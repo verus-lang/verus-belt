@@ -234,6 +234,7 @@
 !assumptions lrust.typing.examples.res_view_case.res_sumany_case_type -- the same with the referent an enum at any variant (`type_case_vplace_res_view_sumany`)
 !assumptions lrust.typing.examples.res_view_case.res_own_case_type -- the same for a local `r` (an owned root, `type_case_oplace_res_view`)
 !assumptions lrust.typing.examples.res_view_case.res_uniq_case_type -- the same for `r: &mut &mut Either<i32, i32>`, `match **r`, at the whole referent of the nested `&mut` in the view
+!assumptions lrust.typing.examples.res_view_case.res_union_case_type -- the same for `r: &mut U`, `union U { a: Either<i32, i32>, b: i32 }`, `match (*r).a`, below the unfolded union in the view
 !assumptions lrust.typing.examples.niche_moved.niche_move_drop_type -- a niche enum (`Option<Box<i32>>`) whose box is moved out on one path: the paths join, and the elaborated drop reads the discriminant through the bytes left by the move
 !assumptions type_elaborated_drop_flags -- the typing rule of elaborated drops with drop flags
 !assumptions lrust.typing.examples.maybe_moved.cond_drop_type -- a conditional move (`if c { drop(x) }`): the paths join with `x` maybe-moved and its drop flag linked; the elaborated drop tests the flag
@@ -1544,7 +1545,7 @@ print discr_rest -- no read of the discriminator overlaps the payload of variant
 print sumany_discr -- the discriminant of an enum at any variant can be read: at each variant, `discr_rest` or the payload owns its bytes (`lty_forget`: moved-out leaves in the payload of an enum keep the bytes of the moved value; a blocked leaf owns none)
 check discr_rest_tagged -- tagged layouts read the tag only
 check type_case_vplace_pshr -- match on an enum place behind `&shr`
-check type_case_vplace_res_view -- match on an enum place in the view of the referent of a resolved `&mut` at the root (`PResUniq κ K2`; also below shared references and at the whole referent of a nested `&mut` in the view): branch `i` at the sum place at variant `i`, the discriminant read through the guards of the view (views own nothing); off unfolded unions (`pctx_unode K2 = false`)
+check type_case_vplace_res_view -- match on an enum place in the view of the referent of a resolved `&mut` at the root (`PResUniq κ K2`; also below shared references and at the whole referent of a nested `&mut` in the view): branch `i` at the sum place at variant `i`, the discriminant read through the guards of the view (views own nothing); also below unfolded unions in the view (the hole closed at the same bytes)
 check type_case_vplace_res_view_sumany -- the same for an enum at any variant in the view (below no shared reference): the discriminant read from the rest of the bytes of the variant (`discr_rest` at every variant)
 check type_case_oplace_res_view -- `type_case_vplace_res_view` at an owned root: the resolved `&mut` at the hole of an owned path `K1` (`p ◁ₗown{n} K1[ResUniqLty (K2[_]) κ]`); the pointer of the borrow is loaded first
 check type_case_oplace_res_view_sumany -- `type_case_vplace_res_view_sumany` at an owned root

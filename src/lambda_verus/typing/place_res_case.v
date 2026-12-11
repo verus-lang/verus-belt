@@ -20,8 +20,8 @@
   [type_case_oplace_res_view_sumany]: the pointer of the borrow is loaded first). The address of
   the hole is computed first (with the credits of a time receipt, or of the step of [GetDiscr]
   if it is the root itself); the reads of the discriminator follow, each with the credits of a
-  time receipt ([vcase_read]). The closer of the view changes the hole only off unfolded unions
-  ([pctx_unode K2 = false]). *)
+  time receipt ([vcase_read]). The hole is closed at the same masks and denotation, so the bytes
+  of the unfolded unions on the path in the view do not change ([hole_vsame]). *)
 
 From iris.proofmode Require Import proofmode.
 From lrust.lang Require Import proofmode.
@@ -77,9 +77,33 @@ Section view_case.
     iIntros "[#R V]". iFrame "R". iExact "V".
   Qed.
 
-  Lemma pctx_unode_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K3: pctx ℭ 𝔅) :
-    pctx_unode K3 = false → pctx_unode (pctx_app K1 K3) = pctx_unode K1.
-  Proof. intros H. induction K1; simpl; by rewrite ?IHK1. Qed.
+  (** The refinements of the hole before and after the case, at a value of variant [j]: the
+      conditions of [res_upers_hole_change] (and the masks and denotations of [hole_vsame]). *)
+  Definition hole_res_ok {EL 𝔄l} (lt0: lty (enumₛ EL 𝔄l)) (lt1: fin (length 𝔄l) → lty (enumₛ EL 𝔄l))
+      : Prop :=
+    ∀ j a ζm q, let r := lty_rfn lt0 (pinj j a) ζm q in let r' := lty_rfn (lt1 j) (pinj j a) ζm q in
+      (∀ n π, prfn_bmask r' n π = prfn_bmask r n π) ∧ (∀ π, prfn_den r' π = prfn_den r π) ∧
+      prfn_wit r' = prfn_wit r ∧
+      (lty_ruleaf (lt1 j) = lty_ruleaf lt0 ∨
+        lty_ruleaf lt0 = Some true ∧ lty_ruleaf (lt1 j) = Some false ∧
+        ∀ π, prfn_den r π = vπ (prfn_wit r) π).
+
+  Lemma hole_res_ok_ofty {EL 𝔄l} (tyl: typel 𝔄l) :
+    hole_res_ok (OfTy (enum_ty EL tyl)) (λ j, SumLty EL tyl j (OfTy (tyl +!! j))).
+  Proof.
+    intros j a ζm q. cbn zeta. rewrite lty_rfn_sum_in. cbn [lty_rfn]. split_and!.
+    - intros n π. by rewrite prfn_bmask_sum !prfn_bmask_inl /= list_inserts_replicate_none.
+    - intros π. rewrite prfn_den_sum !prfn_den_in /= psum_map1_pinj. done.
+    - rewrite prfn_wit_in /prfn_sum /= psum_map1_pinj prfn_wit_in. done.
+    - right. split_and!; [done|done|]. intros π. by rewrite prfn_den_in prfn_wit_in.
+  Qed.
+
+  Lemma hole_res_ok_sumany {EL 𝔄l} (lts: hlist lty 𝔄l) :
+    hole_res_ok (SumAnyLty EL lts) (λ j, SumLty EL (sumany_tyl lts) j (lts +!! j)).
+  Proof.
+    intros j a ζm q. cbn zeta. rewrite lty_rfn_sumany_pinj lty_rfn_sum_in. split_and!; [done..|].
+    by left.
+  Qed.
 
   (** The reads of the discriminator of an enum at [lh] at the variant [j], through [G] (the
       credits of each read from a time receipt), after which [V] holds. *)
@@ -100,7 +124,7 @@ Section view_case.
       κ (tyl: typel 𝔄l) (j: fin (length 𝔄l)) a m z ζm q d g tid (l: loc) M (G R: iProp Σ)
       (e: expr) (Φ: val → iProp Σ) :
     ↑NllftG ⊆ E → pctx_mok K false → Timeless G →
-    pctx_unode K = false → d ≤ M → g ≤ M → pctx_get K z = pinj j a →
+    d ≤ M → g ≤ M → pctx_get K z = pinj j a →
     (G &&{↑NllftG}&&> @[pctx_salv K κ]) -∗ G -∗ £(view_cred M) -∗
     lty_view (pctx_plug K (OfTy (enum_ty EL tyl))) κ m (pctx_pat K (lty_pat (OfTy (enum_ty EL tyl))))
       (pctx_rfn K z ζm q (lty_rfn (OfTy (enum_ty EL tyl)) (pctx_get K z) ζm (pctx_path K q)))
@@ -115,7 +139,7 @@ Section view_case.
       Φ #lh) -∗
     WP pctx_expr K e @ E {{ Φ }}.
   Proof.
-    intros HE Hmk ? Hun Hd Hg Hz.
+    intros HE Hmk ? Hd Hg Hz.
     iIntros "#Gs G £ V WPe HΦ".
     set lt0 := OfTy (enum_ty EL tyl). set lt1 := SumLty EL tyl j (OfTy (tyl +!! j)).
     have Hf1 : lty_fold lt1 = lty_fold lt0 by apply lty_fold_sum_ofty.
@@ -147,11 +171,12 @@ Section view_case.
       + by rewrite !prfn_pmeta_sized.
       + apply lty_rfn_lshape.
       + lia.
-      + by left.
+      + right. rewrite Hz.
+        destruct (hole_res_ok_ofty (EL:=EL) tyl j a ζm (pctx_path K q)) as (? & ? & _).
+        by apply hole_vsame_nil.
       + rewrite Hz. iExact "Vh".
     - (* Below a shared reference at the hole of [K1] in the view. *)
       have ? : PctxNoShr K1 := HK1. have ? : PctxSwf K1 := conj Hsw Htm.
-      have Hun1 : pctx_unode K1 = false by rewrite -(pctx_unode_app K1 (PShr κ' K2)).
       rewrite pctx_get_app in Hz.
       rewrite !pctx_plug_app !pctx_pat_app !pctx_rfn_app pctx_expr_app // pctx_salv_app //.
       cbn [pctx_plug pctx_pat pctx_rfn pctx_get pctx_salv].
@@ -204,7 +229,7 @@ Section view_case.
       + exact Hfs.
       + by right.
       + lia.
-      + by left.
+      + right. by apply hole_vsame_nil.
       + rewrite /sl1 /= /view_leaf (lty_fold_plug_eq' K2 lt1 lt0) //. iSplit.
         { iExists y. by iFrame "Gb Shr". }
         iPureIntro. apply (lty_vin_plug_change K2 lt0 lt1); [done| |done].
@@ -294,7 +319,7 @@ Section view_case.
       κ (lts: hlist lty 𝔄l) (j: fin (length 𝔄l)) a m z ζm q d g tid (l: loc) M (G R: iProp Σ)
       (e: expr) (Φ: val → iProp Σ) :
     ↑NllftG ⊆ E → pctx_mok K false → Timeless G →
-    pctx_unode K = false → discr_rest EL 𝔄l j → d ≤ M → g ≤ M → pctx_get K z = pinj j a →
+    discr_rest EL 𝔄l j → d ≤ M → g ≤ M → pctx_get K z = pinj j a →
     (G &&{↑NllftG}&&> @[pctx_salv K κ]) -∗ G -∗ £(view_cred M) -∗
     lty_view (pctx_plug K (SumAnyLty EL lts)) κ m (pctx_pat K (lty_pat (SumAnyLty EL lts)))
       (pctx_rfn K z ζm q (lty_rfn (SumAnyLty EL lts) (pctx_get K z) ζm (pctx_path K q)))
@@ -309,7 +334,7 @@ Section view_case.
       Φ #lh) -∗
     WP pctx_expr K e @ E {{ Φ }}.
   Proof.
-    intros HE Hmk ? Hun Hr Hd Hg Hz.
+    intros HE Hmk ? Hr Hd Hg Hz.
     iIntros "#Gs G £ V WPe HΦ".
     set lt0 := SumAnyLty EL lts. set lt1 := SumLty EL (sumany_tyl lts) j (lts +!! j).
     have Hf1 : lty_fold lt1 = lty_fold lt0 by apply lty_fold_sumany_sum.
@@ -337,7 +362,9 @@ Section view_case.
     + by rewrite !prfn_pmeta_sized.
     + apply lty_rfn_lshape.
     + lia.
-    + by left.
+    + right. rewrite Hz.
+      destruct (hole_res_ok_sumany (EL:=EL) lts j a ζm (pctx_path K q)) as (? & ? & _).
+      by apply hole_vsame_nil.
     + rewrite Hz. iExact "Vh".
   Qed.
 End view_case.
@@ -434,10 +461,9 @@ Section rules.
     WP pctx_expr K e @ E {{ Φ }}.
 
   Lemma view_case_ofty {EL 𝔄l 𝔅} (K: pctx (enumₛ EL 𝔄l) 𝔅) (tyl: typel 𝔄l) :
-    pctx_unode K = false →
     view_case K (OfTy (enum_ty EL tyl)) (λ j, SumLty EL tyl j (OfTy (tyl +!! j))).
   Proof.
-    intros ? HK HS Hmk E κ j a m z ζm q d g tid l M G R e Φ ?????.
+    intros HK HS Hmk E κ j a m z ζm q d g tid l M G R e Φ ?????.
     iIntros "#Gs G £ V WPe HΦ".
     have ? : pctx_read K := HK. have ? : PctxSized K := HS.
     have Hx : pctx_rext K ∨ ∃ 𝔅' κ' (K1: pctx (uniq_borₛ 𝔅') 𝔅) (K2: pctx (enumₛ EL 𝔄l) 𝔅'),
@@ -459,10 +485,10 @@ Section rules.
   Qed.
 
   Lemma view_case_sumany {EL 𝔄l 𝔅} (K: pctx (enumₛ EL 𝔄l) 𝔅) `{!PctxNoShr K} (lts: hlist lty 𝔄l) :
-    pctx_unode K = false → (∀ j, discr_rest EL 𝔄l j) →
+    (∀ j, discr_rest EL 𝔄l j) →
     view_case K (SumAnyLty EL lts) (λ j, SumLty EL (sumany_tyl lts) j (lts +!! j)).
   Proof.
-    intros Hun Hr HK HS Hmk E κ j a m z ζm q d g tid l M G R e Φ ?????.
+    intros Hr HK HS Hmk E κ j a m z ζm q d g tid l M G R e Φ ?????.
     iIntros "#Gs G £ V WPe HΦ".
     destruct (pctx_read_split K HK)
       as [(HK' & Hsw & Htm)|[(𝔅' & κ' & K1 & K2 & -> & HK1 & Hsw & Htm)|
@@ -478,34 +504,6 @@ Section rules.
         as (dh gh) "(_ & [] & _)"; [solve_lshape|..].
       iApply (guards_transitive with "Gs"). rewrite pctx_salv_app // (pctx_salv_slft_noshr K1) //=.
       iApply llftl_incl_trans; [iApply pctx_salv_incl|]. iApply llftl_intersect_incl_l.
-  Qed.
-
-  (** The refinements of the hole before and after the case, at a value of variant [j]: the
-      conditions of [res_upers_hole_change]. *)
-  Definition hole_res_ok {EL 𝔄l} (lt0: lty (enumₛ EL 𝔄l)) (lt1: fin (length 𝔄l) → lty (enumₛ EL 𝔄l))
-      : Prop :=
-    ∀ j a ζm q, let r := lty_rfn lt0 (pinj j a) ζm q in let r' := lty_rfn (lt1 j) (pinj j a) ζm q in
-      (∀ n π, prfn_bmask r' n π = prfn_bmask r n π) ∧ (∀ π, prfn_den r' π = prfn_den r π) ∧
-      prfn_wit r' = prfn_wit r ∧
-      (lty_ruleaf (lt1 j) = lty_ruleaf lt0 ∨
-        lty_ruleaf lt0 = Some true ∧ lty_ruleaf (lt1 j) = Some false ∧
-        ∀ π, prfn_den r π = vπ (prfn_wit r) π).
-
-  Lemma hole_res_ok_ofty {EL 𝔄l} (tyl: typel 𝔄l) :
-    hole_res_ok (OfTy (enum_ty EL tyl)) (λ j, SumLty EL tyl j (OfTy (tyl +!! j))).
-  Proof.
-    intros j a ζm q. cbn zeta. rewrite lty_rfn_sum_in. cbn [lty_rfn]. split_and!.
-    - intros n π. by rewrite prfn_bmask_sum !prfn_bmask_inl /= list_inserts_replicate_none.
-    - intros π. rewrite prfn_den_sum !prfn_den_in /= psum_map1_pinj. done.
-    - rewrite prfn_wit_in /prfn_sum /= psum_map1_pinj prfn_wit_in. done.
-    - right. split_and!; [done|done|]. intros π. by rewrite prfn_den_in prfn_wit_in.
-  Qed.
-
-  Lemma hole_res_ok_sumany {EL 𝔄l} (lts: hlist lty 𝔄l) :
-    hole_res_ok (SumAnyLty EL lts) (λ j, SumLty EL (sumany_tyl lts) j (lts +!! j)).
-  Proof.
-    intros j a ζm q. cbn zeta. rewrite lty_rfn_sumany_pinj lty_rfn_sum_in. split_and!; [done..|].
-    by left.
   Qed.
 
   (** At the root: the case on the enum at the hole of [K2] in the view of the resolved unique
@@ -786,11 +784,10 @@ Section public.
       borrow at the root (also below shared references in the view): the branch of the variant
       [i] of the value gets the sum place [SumLty EL tyl i (OfTy (tyl +!! i))] at the hole. The
       discriminant is read through the guards of the view; the first step (the address) gives
-      the credits. The hole is off unfolded unions and is not the whole referent of a nested
-      unique borrow in the view. *)
+      the credits. *)
   Lemma type_case_vplace_res_view {EL 𝔄l 𝔅 𝔅l 𝔇} E L I (C: cctx 𝔇) p κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
       (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
-    IntoPlistc el el' → pctx_unode K2 = false →
+    IntoPlistc el el' →
     lctx_lft_alive E L (pctx_alft (PResUniq κ K2)) →
     ([∗ nat] i < length 𝔄l, typed_body E L I C
       (p ◁ₗ pctx_plug (PResUniq κ K2) (SumLty EL tyl i (OfTy (tyl +!! i))) +:: T)
@@ -800,7 +797,7 @@ Section public.
       (λ post '(x -:: cl), let 'xinj i _ := to_xsum (pctx_get (PResUniq κ K2) x.1) in
         (trl -!! i) post (x -:: cl))%type.
   Proof.
-    intros ? Hun ?.
+    intros ? ?.
     apply (type_case_vplace_res_view_gen E L I C p κ K2 (OfTy (enum_ty EL tyl))
       (λ j, SumLty EL tyl j (OfTy (tyl +!! j))));
       [done|by apply view_case_ofty|apply hole_res_ok_ofty|
@@ -815,7 +812,7 @@ Section public.
       payload, [discr_rest]). *)
   Lemma type_case_vplace_res_view_sumany {EL 𝔄l 𝔅 𝔅l 𝔇} E L I (C: cctx 𝔇) p κ
       (K2: pctx (enumₛ EL 𝔄l) 𝔅) `{!PctxNoShr K2} (lts: hlist lty 𝔄l) (T: tctx 𝔅l) el el' trl :
-    IntoPlistc el el' → pctx_unode K2 = false → (∀ j, discr_rest EL 𝔄l j) →
+    IntoPlistc el el' → (∀ j, discr_rest EL 𝔄l j) →
     lctx_lft_alive E L (pctx_alft (PResUniq κ K2)) →
     ([∗ nat] i < length 𝔄l, typed_body E L I C
       (p ◁ₗ pctx_plug (PResUniq κ K2) (SumLty EL (sumany_tyl lts) i (lts +!! i)) +:: T)
@@ -825,7 +822,7 @@ Section public.
       (λ post '(x -:: cl), let 'xinj i _ := to_xsum (pctx_get (PResUniq κ K2) x.1) in
         (trl -!! i) post (x -:: cl))%type.
   Proof.
-    intros ? Hun Hr ?.
+    intros ? Hr ?.
     apply (type_case_vplace_res_view_gen E L I C p κ K2 (SumAnyLty EL lts)
       (λ j, SumLty EL (sumany_tyl lts) j (lts +!! j)));
       [done|by apply view_case_sumany|apply hole_res_ok_sumany|
@@ -838,7 +835,7 @@ Section public.
   Lemma type_case_oplace_res_view {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) p n
       (K1: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxOwnedPath K1} κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
       (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
-    IntoPlistc el el' → pctx_unode K2 = false →
+    IntoPlistc el el' →
     lctx_lft_alive E L (pctx_alft (POwn n (pctx_app K1 (PResUniq κ K2)))) →
     ([∗ nat] i < length 𝔄l, typed_body E L I C
       (p ◁ₗown{n} pctx_plug K1 (ResUniqLty (pctx_plug K2 (SumLty EL tyl i (OfTy (tyl +!! i)))) κ) +:: T)
@@ -851,7 +848,7 @@ Section public.
         let 'xinj i _ := to_xsum (pctx_get (POwn n (pctx_app K1 (PResUniq κ K2))) x.1) in
         (trl -!! i) post (x -:: cl))%type.
   Proof.
-    intros ? Hun ?.
+    intros ? ?.
     apply (type_case_oplace_res_view_gen E L I C p n K1 κ K2 (OfTy (enum_ty EL tyl))
       (λ j, SumLty EL tyl j (OfTy (tyl +!! j))));
       [done|by apply view_case_ofty|apply hole_res_ok_ofty|
@@ -863,7 +860,7 @@ Section public.
   Lemma type_case_oplace_res_view_sumany {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) p n
       (K1: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxOwnedPath K1} κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
       `{!PctxNoShr K2} (lts: hlist lty 𝔄l) (T: tctx 𝔅l) el el' trl :
-    IntoPlistc el el' → pctx_unode K2 = false → (∀ j, discr_rest EL 𝔄l j) →
+    IntoPlistc el el' → (∀ j, discr_rest EL 𝔄l j) →
     lctx_lft_alive E L (pctx_alft (POwn n (pctx_app K1 (PResUniq κ K2)))) →
     ([∗ nat] i < length 𝔄l, typed_body E L I C
       (p ◁ₗown{n} pctx_plug K1 (ResUniqLty (pctx_plug K2 (SumLty EL (sumany_tyl lts) i (lts +!! i))) κ)
@@ -876,7 +873,7 @@ Section public.
         let 'xinj i _ := to_xsum (pctx_get (POwn n (pctx_app K1 (PResUniq κ K2))) x.1) in
         (trl -!! i) post (x -:: cl))%type.
   Proof.
-    intros ? Hun Hr ?.
+    intros ? Hr ?.
     apply (type_case_oplace_res_view_gen E L I C p n K1 κ K2 (SumAnyLty EL lts)
       (λ j, SumLty EL (sumany_tyl lts) j (lts +!! j)));
       [done|by apply view_case_sumany|apply hole_res_ok_sumany|

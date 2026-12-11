@@ -11,9 +11,9 @@ design_docs/view-case-handover.md (§7, the open points). Paths are relative to
 | 1. owned-root form, both rules | done (`type_case_oplace_res_view`, `type_case_oplace_res_view_sumany`) |
 | 2a. `pctx_uend K2 = None` (OfTy rules) | done: premise dropped (internal weakening of the closers of `view_pctx_acc`) |
 | 2b. `pctx_swf K2` (OfTy rules) | done: premise dropped (`pctx_rext`, given by the view case) |
-| 2c. `pctx_unode K2 = false` (both) | not done (planned, §4.1) |
-| 2d. `∀ j, discr_rest …` → `sumany_discr` (SumAny rules) | skipped (decision, §4.2) |
-| 3. examples | owned root: done; whole referent of a nested `&mut`: done; below an unfolded union: not done (needs 2c) |
+| 2c. `pctx_unode K2 = false` (both) | done: premise dropped from all four rules (§2.4) |
+| 2d. `∀ j, discr_rest …` → `sumany_discr` (SumAny rules) | deferred as an optional follow-up (orchestrator decision; niche layouts only, §4.2) |
+| 3. examples | owned root: done; whole referent of a nested `&mut`: done; below an unfolded union: done (`res_union_case_type`) |
 | 4. closing | see §5 |
 
 ## 2. Changes
@@ -53,15 +53,39 @@ and `res_upers_hole_change` take `pctx_rext K` instead of `pctx_swf K`. The cont
 path the view is empty), so the generic root lemmas lost their premise
 `lty_wf _ → pctx_swf K2`, and the public OfTy rules lost `pctx_swf K2`.
 
+### 2.4 `pctx_unode` (place_res_ops.v, place_res_case.v)
+
+`hole_vsame lt lt' r r'` (place_res_ops.v): the masks and the denotation of `r'` are those of
+`r`, `lty_vknown lt' → lty_vknown lt`, `lty_excl lt ⊆ lty_excl lt'`, `lty_blft lt ⊆ lty_blft lt'`
+(as sets of atoms: the new lifetime is shorter). The first closer of `view_pctx_acc_gen` and of
+`view_pctx_acc` takes `pctx_unode K = false ∨ hole_vsame lt lt' r r'` instead of
+`pctx_unode K = false ∨ lt' = lt ∧ p' = p ∧ r' = r` (weaker: `hole_vsame_refl`; the callers in
+place_read.v and place_share.v now pass `hole_vsame_refl`). In the union branch the union keeps
+its `X` and `fbs`: `union_vpin` by `prfn_uchunks_ext_i`, `union_msep` by `union_msep_ext_i` (the
+masks of the field from `pctx_rfn_ext`, moved before `view_pctx_acc_gen`), `uplain_out` by
+`upat_p_pset_some`, the condition of `nu` by `lty_vknown_plug_imp` and `pctx_excl_mono`, the guard
+of the bytes by `lty_blft_plug_sub` and `lft_incl_subseteq`; the pattern of the field may change.
+Both case kinds satisfy `hole_vsame` (`hole_vsame_nil`: same masks and denotation from
+`hole_res_ok_ofty`/`hole_res_ok_sumany`, moved into Section view_case; `lty_vknown` of the sum
+place false; no exclusive bytes and `lty_blft = static` for `OfTy` and `SumAnyLty`), and so does
+the shared reference closed at the same refinement below a shared reference in the view. So
+`wp_view_case_ofty`, `wp_view_case_sumany`, `view_case_ofty`, `view_case_sumany` and the four
+public rules lost `pctx_unode K2 = false`; `pctx_unode_app` was deleted.
+
 ## 3. Public changes (statements)
 
 Premise weakenings (premises removed):
-- `type_case_vplace_res_view`: `pctx_swf K2 →` and `pctx_uend K2 = None →` removed. Now:
+- `type_case_vplace_res_view`: `pctx_swf K2 →`, `pctx_uend K2 = None →` and
+  `pctx_unode K2 = false →` removed;
+- `type_case_vplace_res_view_sumany`, `type_case_oplace_res_view`,
+  `type_case_oplace_res_view_sumany`: `pctx_unode K2 = false →` removed.
+
+Now:
 
 ```coq
 Lemma type_case_vplace_res_view {EL 𝔄l 𝔅 𝔅l 𝔇} E L I (C: cctx 𝔇) p κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
     (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
-  IntoPlistc el el' → pctx_unode K2 = false →
+  IntoPlistc el el' →
   lctx_lft_alive E L (pctx_alft (PResUniq κ K2)) → …
 ```
 
@@ -71,7 +95,7 @@ New rules:
 Lemma type_case_oplace_res_view {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) p n
     (K1: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxOwnedPath K1} κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
     (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
-  IntoPlistc el el' → pctx_unode K2 = false →
+  IntoPlistc el el' →
   lctx_lft_alive E L (pctx_alft (POwn n (pctx_app K1 (PResUniq κ K2)))) →
   ([∗ nat] i < length 𝔄l, typed_body E L I C
     (p ◁ₗown{n} pctx_plug K1 (ResUniqLty (pctx_plug K2 (SumLty EL tyl i (OfTy (tyl +!! i)))) κ) +:: T)
@@ -85,14 +109,14 @@ Lemma type_case_oplace_res_view {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} E L I (C: cctx �
       (trl -!! i) post (x -:: cl))%type.
 (* type_case_oplace_res_view_sumany: the same with `PctxNoShr K2`, hole `SumAnyLty EL lts`,
    branches `SumLty EL (sumany_tyl lts) i (lts +!! i)`, premises IntoPlistc,
-   `pctx_unode K2 = false`, `∀ j, discr_rest EL 𝔄l j`, the alive premise. *)
+   `∀ j, discr_rest EL 𝔄l j`, the alive premise. *)
 ```
 
 `type_case_vplace_res_view_sumany`: statement unchanged. No new axiom.
 
 ## 4. Open points and decisions
 
-### 4.1 `pctx_unode K2 = false` (planned, not done)
+### 4.1 `pctx_unode K2 = false` (done, §2.4; the plan as it was)
 
 The first closer of `view_pctx_acc_gen` closes a changed hole below an unfolded union only as it
 was (`pctx_unode K = false ∨ lt' = lt ∧ p' = p ∧ r' = r`). Plan: a third disjunct
@@ -114,8 +138,8 @@ overlap the payload, so its bytes are needed through a guard of the view. The vi
 forgettable payload gives guards of its leaves only (and of paddings), not one guard of the
 payload's bytes; reading the discriminant would need a new lemma composing the guards of all
 the leaves of the payload with `enum_rest_grd` into a frozen reader (`wp_discr_expr_frozen`).
-Not a premise weakening of the existing machinery; skipped. Decision needed: whether this is
-worth a new view lemma (only niche layouts with forgettable payloads in views benefit).
+Not a premise weakening of the existing machinery. Orchestrator decision: deferred as an
+optional follow-up (only niche layouts with forgettable payloads in views benefit).
 
 ## 5. Closing state (2026-12-11)
 

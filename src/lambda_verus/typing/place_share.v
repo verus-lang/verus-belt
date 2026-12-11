@@ -982,7 +982,7 @@ Section share.
       iApply (wp_wand with "WPe"). iIntros (v) "[-> R]".
       iFrame "Gp £s G". iSplit; [done|]. iIntros "G !>".
       iApply ("HΦ" with "[%] Vs R G"); [lia|].
-      iApply ("Cl" $! lt (lty_pat lt) _ dh gh d g with "[//] [//] [%] [//] [//] [%] [%] Vh"); [by right|lia|by right; split_and!]. }
+      iApply ("Cl" $! lt (lty_pat lt) _ dh gh d g with "[//] [//] [%] [//] [//] [%] [%] Vh"); [by right|lia|right; apply hole_vsame_refl]. }
     destruct (pctx_read_split K ltac:(assumption))
       as [(HK & Hsw & Htm)|[(𝔅' & κ' & K1 & K2 & -> & HK1 & Hsw & Htm)|
         (𝔅' & κ' & K1 & K2 & -> & HK1 & Hsw & Htm & _)]].
@@ -1006,7 +1006,7 @@ Section share.
         iFrame "Gp £s G". iSplit; [done|]. iIntros "G !>".
         iApply ("HΦ" with "[%] Vs R G"); [lia|].
         iApply ("Cl" $! (OfTy ty) (lty_pat (OfTy ty)) _ dh gh d g with "[//] [//] [%] [//] [//] [%] [%]");
-          [by right|lia|by right; split_and!|].
+          [by right|lia|right; apply hole_vsame_refl|].
         rewrite /= /view_leaf. iExists (pctx_get K z). by iFrame "Gpt Shr".
       + (* A shared-blocked place (at [β]), shared at the lifetime of the view and [β]. *)
         rename select (lty_shrin _) into Hsh.
@@ -1031,7 +1031,7 @@ Section share.
           iApply ("HΦ" with "[%] Vs R G"); [lia|].
           iApply ("Cl" $! (ShrBlocked lt0 β) (lty_pat (ShrBlocked lt0 β)) _ dh gh d g
             with "[//] [//] [%] [//] [%] [%] [%]");
-            [by right|exact (lty_rfn_lshape _ _ _ _)|lia|by right; split_and!|].
+            [by right|exact (lty_rfn_lshape _ _ _ _)|lia|right; apply hole_vsame_refl|].
           by rewrite /= Hn /=. }
         iDestruct (view_pctx_acc K κ (ShrBlocked (OfTy ty) β) m (lty_pat (ShrBlocked (OfTy ty) β)) _ z ζm q
           d g tid l G with "Gs V") as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|..].
@@ -1048,7 +1048,7 @@ Section share.
         iFrame "Gp £s G". iSplit; [done|]. iIntros "G !>".
         iApply ("HΦ" with "[%] Vs R G"); [lia|].
         iApply ("Cl" $! (ShrBlocked (OfTy ty) β) (lty_pat (ShrBlocked (OfTy ty) β)) _ dh gh d g
-          with "[//] [//] [%] [//] [//] [%] [%]"); [by right|lia|by right; split_and!|].
+          with "[//] [//] [%] [//] [//] [%] [%]"); [by right|lia|right; apply hole_vsame_refl|].
         rewrite /= /view_leaf. iExists (pctx_get K z). by iFrame "Gpt Shr".
     - (* Below a shared reference at the hole of [K1] in the view. *)
       have ? : PctxNoShr K1 := HK1. have ? : PctxSwf K1 := conj Hsw Htm.
@@ -1090,7 +1090,7 @@ Section share.
       iSplitL "G"; [iExact "G"|]. iIntros "G !>".
       iApply ("HΦ" with "[%] Vh2' R G"); [simpl in *; lia|].
       iApply ("Cl" $! (ShrLty (pctx_plug K2 lt) κ') PatLeaf (inl (PlaceIn y)) dh gh d g
-        with "[//] [//] [%] [//] [//] [%] [%] []"); [by right|lia|by right; split_and!|].
+        with "[//] [//] [%] [//] [//] [%] [%] []"); [by right|lia|right; apply hole_vsame_refl|].
       rewrite /=. iSplit; [|done]. rewrite /view_leaf. iExists y. by iFrame "Gb Shr".
     - (* A resolved unique borrow in a view: nothing is shareable. *)
       by have := pctx_vsleaf_app El Ll K1 (PResUniq κ' K2) α lt ty (pctx_owned_noshr K1 HK1) Hl.
