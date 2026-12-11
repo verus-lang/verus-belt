@@ -1,0 +1,197 @@
+From iris.proofmode Require Import proofmode.
+From lrust.typing Require Export type programs cont int value_ctx own shr_bor uniq_bor array slice
+  place_own place_proj_rules.
+From lrust.typing Require Import uniq_util tyapply.
+From lrust.lang Require Import lang notation.
+Set Default Proof Using "Type".
+
+(** * Slice patterns with elements from the end ([design_docs/subslice.md], [EndLength])
+
+The patterns [[first, .., last]], [[.., last]] and [[a, rest @ .., b]] on a slice [[i32]]. MIR
+elaborates [last] as [ConstantIndex { offset: 1, from_end: true }] and [rest] as
+[Subslice { from: 1, to: 1, from_end: true }]: [PjConstIndex 1] elaborated from the end (the
+context [Kidx i32t (EndLength 1) …]: the slice split at [len - 1], [pj_cindex_slice_end],
+[pu_cindex_uslice_end]) and [PjSubslice 1 1 true] (the right part after the first element, split
+again at [len - 1], its left part: [pj_subslice_slice_end]). [first] is
+[ConstantIndex { offset: 0, from_end: false }] ([PjConstIndex 0], [pj_cindex_slice]).
+
+- [read_shr_first], [read_shr_last]: [let &[first, .., last] = s] for [s: &[i32]] (MIR:
+  [first = copy ( *s)[0 of 2]], [last = copy ( *s)[-1 of 2]]): reads below the shared
+  reference ([type_read_proj_instr]);
+- [share_shr_last]: [let [.., last] = s] (MIR: [last = &( *s)[-1 of 1]]): a shared borrow of the
+  last element ([type_share_proj_instr]);
+- [share_shr_rest]: [let [_, rest @ .., _] = s] (MIR: [rest = &( *s)[1:-1]]): a shared borrow
+  of the middle part, of type [[i32]] ([type_share_proj_instr]; the left part of a split at
+  [EndLength] below the shared reference, [pctx_rtail]); its value is the slice without its
+  first and last elements;
+- [share_box_last], [share_box_rest]: the same for [b: Box<[i32]>], the pointee of the box
+  being shared and blocked as a whole;
+- [read_uniq_last]: [let [.., last] = *s] for a root [s: &mut [i32]] (MIR:
+  [last = copy ( *s)[-1 of 1]]): a read below the borrow ([pu_cindex_uslice_end]);
+- [borrow_uniq_last]: [let [.., last] = p] for a local [p: &mut [i32]] (MIR:
+  [last = &mut ( *p)[-1 of 1]]): a mutable borrow of the last element below the borrow
+  ([type_borrow_proj_instr] with [pu_cindex_uslice_end]); the future of the borrowed slice is
+  its value with the future of [last] at [len - 1];
+- [share_uniq_rest]: [let [_, rest @ .., _] = &*p] for a local [p: &mut [i32]]: the middle
+  part shared, the referent being shared and blocked as a whole.
+
+The context of a from-end element is given explicitly to the rule ([K']): the elaboration
+tactics ([solve_proj_ctx], [solve_proj_unf]) elaborate [PjConstIndex k] from the end when the
+context of the goal is already the from-end one. *)
+
+Section slice_patterns.
+  Context `{!typeG Σ}.
+
+  Notation i32t := (int_ty i32).
+  Notation i32ₛ := (intₛ i32).
+  Notation St := (slice_ty i32t).
+  (** The first element, the last element, and the middle part after the first element and
+      before the last one. *)
+  Notation Kfirst := (Kidx i32t (ConstLength 0) inhabitant PHole).
+  Notation Klast := (Kidx i32t (EndLength 1) inhabitant PHole).
+  Notation Krest := (PConcatR (SliceLty i32t) (PConcatL PHole (SliceLty i32t) (EndLength 1))
+    (ConstLength 1)).
+
+  Lemma read_shr_first ϝ β I (vs: val) :
+    typed_instr [ϝ ⊑ₑ β] [ϝ ⊑ₗ []] I +[vs ◁ₗ ShrLty (OfTy St) β]
+      (Skip;; !ᶜ{MInt i32} (pe_addr (proj_place (PShr β PHole) Kfirst vs)))
+      (λ v, +[v ◁ᵥ i32t; vs ◁ₗ ShrLty (OfTy St) β])
+      (λ post '-[x], λ mask π, (0 < length x.1.2)%nat ∧ post -[x.1.2 !!! 0%nat; x] mask π).
+  Proof.
+    eapply typed_instr_tr_eq.
+    { tyexact (type_read_proj_instr _ _ _ vs (PShr β PHole) _ [PjConstIndex 0] St Kfirst);
+        [solve_proj_rd|apply _|solve_proj_skips; done|rewrite /lty_num_skips /=; lia]. }
+    intros post [[x ζm] []] mask π [Hi Hp]. simpl in *. split; [split; [lia|done]|]. intros x1 ->. done.
+  Qed.
+
+  Lemma read_shr_last ϝ β I (vs: val) :
+    typed_instr [ϝ ⊑ₑ β] [ϝ ⊑ₗ []] I +[vs ◁ₗ ShrLty (OfTy St) β]
+      (Skip;; !ᶜ{MInt i32} (pe_addr (proj_place (PShr β PHole) Klast vs)))
+      (λ v, +[v ◁ᵥ i32t; vs ◁ₗ ShrLty (OfTy St) β])
+      (λ post '-[x], λ mask π, (1 ≤ length x.1.2)%nat ∧
+        post -[x.1.2 !!! (length x.1.2 - 1)%nat; x] mask π).
+  Proof.
+    eapply typed_instr_tr_eq.
+    { tyexact (type_read_proj_instr _ _ _ vs (PShr β PHole) _ [PjConstIndex 1] St Klast);
+        [solve_proj_rd|apply _|solve_proj_skips; done|rewrite /lty_num_skips /=; lia]. }
+    intros post [[x ζm] []] mask π [Hi Hp]. simpl in *. split; [split; [lia|done]|]. intros x1 ->. done.
+  Qed.
+
+  Lemma share_shr_last ϝ β I (vs: val) :
+    typed_instr [ϝ ⊑ₑ β] [ϝ ⊑ₗ []] I +[vs ◁ₗ ShrLty (OfTy St) β]
+      (Skip;; &ˢ (pe_ptr (proj_place (PShr β PHole) Klast vs)))
+      (λ v, +[v ◁ᵥ &shr{β} i32t; vs ◁ₗ ShrLty (OfTy St) β])
+      (λ post '-[x], λ mask π, (1 ≤ length x.1.2)%nat ∧ ∀ l,
+        post -[(l, x.1.2 !!! (length x.1.2 - 1)%nat); x] mask π).
+  Proof.
+    eapply typed_instr_tr_eq.
+    { tyexact (type_share_proj_instr _ _ _ vs (PShr β PHole) β (OfTy St) (OfTy St)
+        [PjConstIndex 1] St Klast); [solve_proj_ctx|done|done|
+        by split|simpl; solve_typing|simpl; solve_typing|
+        simpl; solve_typing|simpl; solve_typing|done]. }
+    intros post [x []] mask π [Hn Hp]. split; [split; [simpl; lia|done]|]. apply Hp.
+  Qed.
+
+  Lemma share_shr_rest ϝ β I (vs: val) :
+    typed_instr [ϝ ⊑ₑ β] [ϝ ⊑ₗ []] I +[vs ◁ₗ ShrLty (OfTy St) β]
+      (Skip;; &ˢ (pe_ptr (proj_place (PShr β PHole) Krest vs)))
+      (λ v, +[v ◁ᵥ &shr{β} St; vs ◁ₗ ShrLty (OfTy St) β])
+      (λ post '-[x], λ mask π, (2 ≤ length x.1.2)%nat ∧ ∀ l,
+        post -[(l, take (length x.1.2 - 1 - 1) (drop 1 x.1.2)); x] mask π).
+  Proof.
+    eapply typed_instr_tr_eq.
+    { tyexact (type_share_proj_instr _ _ _ vs (PShr β PHole) β (OfTy St) (OfTy St)
+        [PjSubslice 1 1 true] St Krest); [solve_proj_ctx|done|done|
+        by split|simpl; solve_typing|simpl; solve_typing|
+        simpl; solve_typing|simpl; solve_typing|done]. }
+    intros post [x []] mask π [Hn Hp]. split; [split; [simpl; lia|done]|]. apply Hp.
+  Qed.
+
+  Lemma share_box_last ϝ α I (vb: val) :
+    typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []; α ⊑ₗ [ϝ]] I +[vb ◁ₗown{0} OfTy St]
+      (Skip;; &ˢ (pe_ptr (proj_place (POwn 0 PHole) Klast vb)))
+      (λ v, +[v ◁ᵥ &shr{α} i32t; vb ◁ₗown{0} ShrBlocked (OfTy St) α])
+      (λ post '-[x], λ mask π, (1 ≤ length x.1.2)%nat ∧ ∀ l,
+        post -[(l, x.1.2 !!! (length x.1.2 - 1)%nat); x] mask π).
+  Proof.
+    eapply typed_instr_tr_eq.
+    { tyexact (type_share_proj_instr _ _ _ vb (POwn 0 PHole) α (OfTy St)
+        (ShrBlocked (OfTy St) α) [PjConstIndex 1] St Klast);
+        [solve_proj_ctx|done|done|apply lty_sleaf_ofty; solve_typing|
+        simpl; solve_typing|simpl; solve_typing|
+        simpl; solve_typing|simpl; solve_typing|done]. }
+    intros post [x []] mask π [Hn Hp]. split; [split; [simpl; lia|done]|]. apply Hp.
+  Qed.
+
+  Lemma share_box_rest ϝ α I (vb: val) :
+    typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []; α ⊑ₗ [ϝ]] I +[vb ◁ₗown{0} OfTy St]
+      (Skip;; &ˢ (pe_ptr (proj_place (POwn 0 PHole) Krest vb)))
+      (λ v, +[v ◁ᵥ &shr{α} St; vb ◁ₗown{0} ShrBlocked (OfTy St) α])
+      (λ post '-[x], λ mask π, (2 ≤ length x.1.2)%nat ∧ ∀ l,
+        post -[(l, take (length x.1.2 - 1 - 1) (drop 1 x.1.2)); x] mask π).
+  Proof.
+    eapply typed_instr_tr_eq.
+    { tyexact (type_share_proj_instr _ _ _ vb (POwn 0 PHole) α (OfTy St)
+        (ShrBlocked (OfTy St) α) [PjSubslice 1 1 true] St Krest);
+        [solve_proj_ctx|done|done|apply lty_sleaf_ofty; solve_typing|
+        simpl; solve_typing|simpl; solve_typing|
+        simpl; solve_typing|simpl; solve_typing|done]. }
+    intros post [x []] mask π [Hn Hp]. split; [split; [simpl; lia|done]|]. apply Hp.
+  Qed.
+
+  Lemma read_uniq_last ϝ α I (vs: val) :
+    typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vs ◁ₗ{α} OfTy St]
+      (skips 17 (!ᶜ{MInt i32} (pe_addr (proj_place (PUniq α PHole) Klast vs))))%E
+      (λ v, +[v ◁ᵥ i32t; vs ◁ₗ{α} OfTy St])
+      (λ post '-[x], λ mask π, (1 ≤ length (uniq_bor_current (𝔄:=sliceₛ i32ₛ) x.1))%nat ∧
+        post -[uniq_bor_current (𝔄:=sliceₛ i32ₛ) x.1 !!!
+          (length (uniq_bor_current (𝔄:=sliceₛ i32ₛ) x.1) - 1)%nat; x] mask π).
+  Proof.
+    eapply typed_instr_tr_eq.
+    { tyexact (type_read_proj_instr _ _ _ vs (PUniq α PHole) _ [PjConstIndex 1] St Klast);
+        [solve_proj_rd|apply _|solve_proj_skips; done|simpl; lia]. }
+    intros post [[x ζm] []] mask π [Hi Hp]. simpl in *. split; [split; [lia|done]|]. intros x1 ->. done.
+  Qed.
+
+  Lemma borrow_uniq_last ϝ κ α I (vp: val) :
+    typed_instr [ϝ ⊑ₑ κ] [ϝ ⊑ₗ []; α ⊑ₗ [ϝ]] I
+      +[vp ◁ₗown{8} UniqLty (OfTy St) κ]
+      (skips 14 (&ᵘ (pe_ptr (proj_place (POwn 8 (PUniq κ PHole)) Klast vp))))%E
+      (λ v, +[v ◁ᵥ &uniq{α} i32t; vp ◁ₗown{8} UniqLty (UniqBlocked St α) κ])
+      (λ post '-[x], λ mask π,
+        (1 ≤ length (uniq_bor_current (𝔄:=sliceₛ i32ₛ) x.1.2))%nat ∧
+        ∀ (mw: ~~ (uniq_borₛ (sliceₛ i32ₛ))) (me: ~~ (uniq_borₛ i32ₛ)),
+          uniq_bor_current mw = uniq_bor_current (𝔄:=sliceₛ i32ₛ) x.1.2 →
+          uniq_bor_current me = uniq_bor_current (𝔄:=sliceₛ i32ₛ) x.1.2 !!!
+            (length (uniq_bor_current (𝔄:=sliceₛ i32ₛ) x.1.2) - 1)%nat →
+          uniq_bor_future mw π = prfn_den (lty_rfn (pctx_plug Klast (UniqBlocked i32t α))
+            (uniq_bor_current (𝔄:=sliceₛ i32ₛ) x.1.2)
+            [(pctx_vpath (PUniq α Klast), uniq_bor_ξi me)] []) π →
+          post -[me; (x.1, (pctx_vpath (𝔅:=sliceₛ i32ₛ) (POwn 8 (PUniq κ PHole)), uniq_bor_ξi mw)
+            :: x.2)] mask π).
+  Proof.
+    eapply typed_instr_tr_eq.
+    { tyexact (type_borrow_proj_instr _ _ _ vp (POwn 8 (PUniq κ PHole)) α [PjConstIndex 1] St Klast);
+        [solve_proj_unf|done|done|solve_proj_side|solve_typing|solve_typing|
+         solve_typing|solve_proj_side|solve_typing|solve_typing|solve_typing|solve_proj_skips; done|simpl; lia]. }
+    intros post [x []] mask π [Hn Hp]. split; [simpl; lia|]. intros mw me ?? Hf. by apply Hp.
+  Qed.
+
+  Lemma share_uniq_rest ϝ κ α I (vp: val) :
+    typed_instr [ϝ ⊑ₑ κ; κ ⊑ₑ α] [ϝ ⊑ₗ []; α ⊑ₗ [ϝ]] I
+      +[vp ◁ₗown{0} UniqLty (OfTy St) κ]
+      (Skip;; &ˢ (pe_ptr (proj_place (POwn 0 (PUniq κ PHole)) Krest vp)))
+      (λ v, +[v ◁ᵥ &shr{α} St; vp ◁ₗown{0} UniqLty (ShrBlocked (OfTy St) α) κ])
+      (λ post '-[x], λ mask π, (2 ≤ length (uniq_bor_current (𝔄:=sliceₛ i32ₛ) x.1.2))%nat ∧ ∀ l,
+        post -[(l, take (length (uniq_bor_current (𝔄:=sliceₛ i32ₛ) x.1.2) - 1 - 1)
+          (drop 1 (uniq_bor_current (𝔄:=sliceₛ i32ₛ) x.1.2))); x] mask π).
+  Proof.
+    eapply typed_instr_tr_eq.
+    { tyexact (type_share_proj_instr _ _ _ vp (POwn 0 (PUniq κ PHole)) α (OfTy St)
+        (ShrBlocked (OfTy St) α) [PjSubslice 1 1 true] St Krest);
+        [solve_proj_ctx|done|done|apply lty_sleaf_ofty; solve_typing|
+        simpl; solve_typing|simpl; solve_typing|
+        simpl; solve_typing|simpl; solve_typing|done]. }
+    intros post [x []] mask π [Hn Hp]. split; [split; [simpl; lia|done]|]. apply Hp.
+  Qed.
+End slice_patterns.

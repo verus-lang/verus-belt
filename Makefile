@@ -19,6 +19,17 @@ clean: Makefile.coq
 	rm -f Makefile.coq .lia.cache
 .PHONY: clean
 
+# Generate the public-interface report (needs an up-to-date build): design_docs/interface.md
+# without links and design_docs/interface.html with links. The Markdown with links is
+# available with `python3 tools/interface/gen_interface.py --md-links [FILE]`.
+interface:
+	python3 tools/interface/gen_interface.py --md design_docs/interface.md --html design_docs/interface.html
+# The same, with the axiom checks (`Print Assumptions` of the manifest's `!assumptions`, slow):
+# fails on an axiom outside functional_extensionality_dep, eq_rect_eq, classic.
+interface-axioms:
+	python3 tools/interface/gen_interface.py --axioms --md design_docs/interface.md --html design_docs/interface.html
+.PHONY: interface interface-axioms
+
 # Create Coq Makefile.
 Makefile.coq: _CoqProject Makefile
 	"$(COQBIN)coq_makefile" -f _CoqProject -o Makefile.coq

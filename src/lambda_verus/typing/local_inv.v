@@ -1,341 +1,282 @@
 From lrust.typing Require Export type.
-From lrust.typing Require Import type_context programs programs_util_own own ghost tracked shr_bor product.
+From lrust.typing Require Import type_context programs ghost tracked value_ctx shr_bor unit.
 From guarding Require Import guard tactics.
 From guarding.lib Require Import cancellable.
 From lrust.lifetime Require Import lifetime_full.
-From iris.algebra Require Import dfrac_agree.
 Set Default Proof Using "Type".
 
 Implicit Type 𝔄 𝔅: syn_type.
 
-Section na_dg_agree_util.
-  Context `{!typeG Σ}. 
-  
-  Local Definition dg_tok γ (k: nat) : iProp Σ :=
-      own γ (to_frac_agree (A:=leibnizO (nat)) (1/2)%Qp k).
-  
-  Local Lemma dg_tok_alloc k :
-      ⊢ |==> ∃ γ, dg_tok γ k ∗ dg_tok γ k.
-  Proof.
-      unfold dg_tok.
-      iMod (own_alloc
-          (to_frac_agree (A:=leibnizO (nat)) (1 / 2) k ⋅ to_frac_agree (A:=leibnizO (nat)) (1 / 2) k)) as (γ) "[Ho Ho2]".
-        - rewrite frac_agree_op_valid. rewrite Qp.half_half. split; trivial.
-        - iModIntro. iExists γ. iFrame.
-  Qed.
-      
-  Local Lemma dg_tok_agree γ k1 k2 :
-      dg_tok γ k1 -∗ dg_tok γ k2 -∗ ⌜k1 = k2⌝.
-  Proof.
-    unfold dg_tok. iIntros "A B". iCombine "A B" as "H".
-    iDestruct (own_valid with "H") as "%v".
-    iPureIntro. rewrite dfrac_agree_op_valid in v. intuition.
-  Qed.
-      
-  Local Lemma dg_tok_update γ (k1 k2 k : nat) :
-      dg_tok γ k1 -∗ dg_tok γ k2 ==∗ dg_tok γ k ∗ dg_tok γ k.
-  Proof.
-    unfold dg_tok. iIntros "A B". iCombine "A B" as "H". rewrite <- own_op.
-    iDestruct (own_update with "H") as "H"; last by iFrame "H".
-    apply frac_agree_update_2. apply Qp.half_half.
-  Qed.
-End na_dg_agree_util.
-
 Section local_invariants.
-  Context `{!typeG Σ}. 
+  Context `{!typeG Σ}.
 
   (*
-  In Verus, the AtomicInvariant is parameterized as:
+  In Verus, the LocalInvariant is parameterized as:
 
   ```
-  AtomicInvariant<K, V, Pred>`
+  LocalInvariant<K, V, Pred>`
   where Pred: InvariantPredicate<K, V>
   ```
 
   The `K` here is given by `ℭ`, the V by `ty: type 𝔄`. The trait bound is given by the `pred`.
- 
+
   We use `abstracted_syn_type` for the predicate since it needs to be independent of the thread id.
   *)
 
-  Program Definition local_inv_ty {𝔄 ℭ} (ty: type 𝔄) (pred: abstracted_syn_type 𝔄 → ~~ℭ → Prop) : type (local_invₛ ℭ) := ({|
-    ty_size := 0;
+  (** The contents of a local invariant: a value of [ty] (at some depth, with a time
+      receipt for it) whose abstraction satisfies [pred] at the constant [c]. *)
+  Definition local_inv_contents {𝔄 ℭ} (ty: type 𝔄) (pred: abstracted_syn_type 𝔄 → ~~ℭ → Prop)
+      (c: ~~ℭ) (tid: thread_id) : iProp Σ :=
+    ∃ x' d' g', ⧖(S d' `max` g') ∗ ty.(ty_gho_own) x' d' g' tid ∗ ⌜pred (syn_abstract x') c⌝.
+
+  (** A local invariant owns its contents (so it is [Send] when [ty] is). Sharing it at [κ]
+      (RustBelt's [na_bor]) puts the contents in an indexed borrow at a lifetime [κ0] that
+      [κ] includes with [g] laters, and the index token of the borrow in a non-atomic
+      invariant of the thread, whose active token is shared at [κ0]. Opening the shared
+      invariant opens the non-atomic invariant and then the borrow. *)
+  Program Definition local_inv_ty {𝔄 ℭ} (ty: type 𝔄) (pred: abstracted_syn_type 𝔄 → ~~ℭ → Prop)
+      : type (local_invₛ ℭ) := ({|
     ty_lfts := [];
     ty_E := [];
-    ty_gho_pers x d g tid := True%I ;
-    ty_gho x d g tid := match x with (N, (γ, γt, d1), c) =>
-        cna_active γ
-          ∗ (⌜d1 < d⌝ ∗ dg_tok γt d1)
-          ∗ cna_inv γ tid N (∃ x' d' g' d1 ,
-            dg_tok γt d1 ∗
-            (*
-            The story with the depth parameters is a little complicated here. The problem is that
-            d' can increase arbitrarily when the invariant is opened and closed.
-            The straightforward solution is to put £(d') credit in here. However, this would
-            still be a problem for Send, since when we open the invariant to change the tid,
-            we would have to use up the credits with no way to refresh them.
-
-            Our solution is to have the credits *make up the difference* between d and d'.
-            Then when we do a Send, we have to update the outer d, bringing the difference to 0.
-            (Yes, this complicates the definition of Send significantly.)
-            Updating the outer d requires the time credits.
-
-            (The time credits are the important thing. We technically don't even need the £ credits, 
-            since we could just generate them when we need them, at the point where we transform
-            the ⧗ into ⧖.  It seems slightly simpler to have the £ credits here, though.)
-            *)
-            ⧖(S d' `max` g') ∗
-            ⧗(d' - d1) ∗
-            £(d' - d1) ∗
-            ty.(ty_gho) x' d' g' tid ∗ ⌜pred (syn_abstract x') c⌝)
-    end;
-    ty_phys x tid := [];
+    ty_gho_pers x d g tid := True%I;
+    ty_gho_own x d g tid := local_inv_contents ty pred x.2 tid;
+    ty_gho_res x d g tid := local_inv_contents ty pred x.2 tid;
+    ty_meta := syn_meta _; ty_val := syn_val; ty_meta_eq := eq_refl; ty_val_eq _ := eq_refl;
+    ty_fval := syn_fval; ty_fval_eq _ := eq_refl;
+    ty_shr κ x d g tid := ∃ κ0 i γ, (@[κ] &&{↑NllftG; g}&&> @[κ0])
+        ∗ &{κ0, i} (local_inv_contents ty pred x.2 tid)
+        ∗ cna_inv γ tid x.1 (idx_bor_tok i)
+        ∗ (@[κ0] &&{↑NllftG}&&> ▷ cna_active γ);
   |})%I.
-  Next Obligation. done. Qed. 
-  Next Obligation. done. Qed. 
-  Next Obligation. done. Qed. 
+  Next Obligation. intros. iIntros "H". iFrame "H". iIntros "$". Qed.
+  Next Obligation. intros. iIntros. done. Qed.
+  Next Obligation. intros. iIntros. done. Qed.
   Next Obligation.
-    destruct x as [[N [[γ γt] d1]] c].
-    iIntros (tid Hineq Hineq2) "[A [[%B B'] C]]". iFrame "A". iFrame "C". iFrame "B'".
-    iSplit. { iPureIntro. lia. }
-    iIntros "[A [[%B1 B1'] C]]". iFrame. done.
+    intros. iIntros "#Incl (%κ0 & %i & %γ & #G & #B & #I & #A)". iExists κ0, i, γ.
+    iFrame "B I A". rewrite Nat.add_comm. iApply (guards_transitive_additive with "Incl G").
   Qed.
-  Next Obligation. iIntros. done. Qed.
-  Next Obligation. set_solver. Qed.
-  Next Obligation. iIntros. done. Qed.
-  
-  Program Definition local_closer_ty {𝔄 ℭ} (κ: lft) (ty: type 𝔄) (pred: (abstracted_syn_type 𝔄) → ~~ℭ → Prop) : type (local_invₛ ℭ) := ({|
-    ty_size := 0;
+  Next Obligation.
+    intros. iIntros "(%κ0 & %i & %γ & #G & #B & #I & #A)". iExists κ0, i, γ.
+    iFrame "B I A". by iApply (lguards_weaken_later _ _ _ g).
+  Qed.
+  Next Obligation.
+    intros. iIntros "#LFT _ _ _ G Bor".
+    iDestruct (llftl_bor_idx with "Bor") as (i) "[#Bi Tok]".
+    iMod (cna_alloc tid x.1 E with "[Tok]") as (γ) "[#Inv Act]". { iNext. iExact "Tok". }
+    iMod (llftl_borrow_shared _ κ with "[Act]") as "[#GA _]"; [solve_ndisj| |].
+    { iNext. iExact "Act". }
+    iModIntro. iApply step_fupdN_intro; [done|]. iIntros "!> !>". iFrame "G".
+    iExists κ, i, γ. iFrame "Bi Inv GA".
+    iApply (lguards_weaken_later _ _ _ 0); [lia|]. iApply guards_refl.
+  Qed.
+  Next Obligation. solve_guard_proph_nil. Qed.
+  Next Obligation. intros. iIntros "$". Qed.
+  Next Obligation. by iIntros. Qed.
+  Next Obligation.
+    intros. iIntros "#LFT _ _ G P".
+    iMod (llftl_borrow _ κ with "LFT [P]") as "[Bor Inh]"; [solve_ndisj|iNext; iExact "P"|].
+    iDestruct (llftl_bor_idx with "Bor") as (i) "[#Bi Tok]".
+    iMod (cna_alloc tid x.1 E with "[Tok]") as (γ) "[#Inv Act]". { iNext. iExact "Tok". }
+    iMod (llftl_borrow_shared _ κ with "[Act]") as "[#GA _]"; [solve_ndisj| |].
+    { iNext. iExact "Act". }
+    iModIntro. iApply step_fupdN_intro; [done|]. iIntros "!> !>". iFrame "G Inh".
+    iExists κ, i, γ. iFrame "Bi Inv GA".
+    iApply (lguards_weaken_later _ _ _ 0); [lia|]. iApply guards_refl.
+  Qed.
+
+  (** The closer of an open local invariant: the closer of the borrow, which gives back the
+      index token and the open tokens [κl] (that kept [κ] alive), the second set of these
+      tokens (an open issues two, [lctx_lft_alive_count]), and the closer of the
+      non-atomic invariant. *)
+  Definition local_closer_own {𝔄 ℭ} (κ: lft) (κl: list lkey) (ty: type 𝔄)
+      (pred: abstracted_syn_type 𝔄 → ~~ℭ → Prop) (x: ~~(local_invₛ ℭ)) (tid: thread_id)
+      : iProp Σ :=
+    ∃ i, (▷ local_inv_contents ty pred x.2 tid ={↑Nllft}=∗ idx_bor_tok i ∗ open_toks κl)
+      ∗ open_toks κl ∗ cna_closer κ tid x.1 (idx_bor_tok i).
+
+  Program Definition local_closer_ty {𝔄 ℭ} (κ: lft) (κl: list lkey) (ty: type 𝔄)
+      (pred: abstracted_syn_type 𝔄 → ~~ℭ → Prop) : type (local_invₛ ℭ) := ({|
     ty_lfts := [];
     ty_E := [];
-    ty_gho_pers x d g tid := True%I ;
-    ty_gho x d g tid := match x with (N, (γ, γt, d1), c) =>
-        dg_tok γt d1 ∗
-        cna_closer κ tid N (∃ x' d' g' d1 ,
-            dg_tok γt d1 ∗
-            ⧖(S d' `max` g') ∗
-            ⧗(d' - d1) ∗
-            £(d' - d1) ∗
-            ty.(ty_gho) x' d' g' tid ∗ ⌜pred (syn_abstract x') c⌝)
-    end;
-    ty_phys x tid := [];
+    ty_gho_pers x d g tid := True%I;
+    ty_gho_own x d g tid := local_closer_own κ κl ty pred x tid;
+    ty_gho_res x d g tid := local_closer_own κ κl ty pred x tid;
+    ty_meta := syn_meta _; ty_val := syn_val; ty_meta_eq := eq_refl; ty_val_eq _ := eq_refl;
+    ty_fval := syn_fval; ty_fval_eq _ := eq_refl;
+    ty_shr := default_shr (λ x d g tid, local_closer_own κ κl ty pred x tid);
   |})%I.
-  Next Obligation. done. Qed. 
-  Next Obligation. done. Qed. 
-  Next Obligation. done. Qed. 
-  Next Obligation. iIntros. iFrame. iIntros. done. Qed.
-  Next Obligation. iIntros. done. Qed.
-  Next Obligation. set_solver. Qed.
-  Next Obligation. iIntros. done. Qed.
-  
-  Lemma local_inv_ty_send {𝔄 ℭ} (ty: type 𝔄) (pred: (abstracted_syn_type 𝔄) → ~~ℭ → Prop)
-      : Send ty → Send (local_inv_ty ty pred).
+  Next Obligation. intros. iIntros "H". iFrame "H". iIntros "$". Qed.
+  Next Obligation. intros. iIntros. done. Qed.
+  Next Obligation. intros. iIntros. done. Qed.
+  Solve All Obligations with solve_default_shr.
+  Next Obligation. intros. iIntros "$". Qed.
+  Next Obligation. by iIntros. Qed.
+
+  (** A local invariant is [Send] if its contents are: its ownership is its contents. *)
+  Global Instance local_inv_ty_send {𝔄 ℭ} (ty: type 𝔄) (pred: abstracted_syn_type 𝔄 → ~~ℭ → Prop) :
+    Send ty → Send (local_inv_ty ty pred).
   Proof.
-    intros Hsend. split; [done|]. intros tid tid' x d g G H κs d0 Hineq TG TH.
-    destruct x as [[N [[γ γt] d1]] c].
-    iIntros "LFT UNIQ #TIME #Hg H #Gg G [Active [[%Hineqs DgTok] #Inv]] ⧖o".
-    iApply fupd_step_fupdN_front.
-    leaf_open "Hg" with "H" as "[cna_lifetimes back]"; first solve_ndisj.
-    iMod (cna_destroy with "Inv cna_lifetimes Active Gg G") as "[cna_lifetimes [G P]]";
-        first by solve_ndisj.
-    iMod ("back" with "cna_lifetimes") as "H". iModIntro. destruct d as [|d]; first lia.
-    simpl. iModIntro. iNext. iModIntro.
-    iDestruct "P" as (x' d' g' d00) "[DgTok1 [⧖1 [⧗ [£ [gho %Hpred]]]]]".
-    iDestruct (dg_tok_agree with "DgTok DgTok1") as "%Heqs". subst d00.
-    iCombine "⧖o ⧖1" as "⧖max".
-    iDestruct (send_change_tid tid tid' _ _ _ G H κs _ _ TG TH with "LFT UNIQ TIME Hg H Gg G gho ⧖max") as "X". Unshelve. 2: { lia. }
-    iDestruct (step_fupdN_nmono _ ((d' - d1) + d) with "X") as "X"; first lia.
-    rewrite step_fupdN_add.
-    iApply fupd_step_fupdN_front.
-    iMod (lc_step_fupdN_elim_later with "£ X") as "X". iModIntro.
-    iApply (step_fupdN_wand with "X"). iIntros "X". iMod "X".
-    iDestruct "X" as (x'' off) "[gho [⧖off [%Habs [G H]]]]".
-    iMod (dg_tok_update _ _ _ (d1+off+(d'-d1)) with "DgTok DgTok1") as "[DgTok DgTok1]".
-    iMod (cumulative_persistent_time_receipt with "TIME ⧗ ⧖off") as "#⧖offoff"; first by solve_ndisj.
-    (* very convenient we can allocate without the thread pool token *)
-    iMod (lc_zero) as "£0".
-    iMod (cumulative_time_receipt_0) as "⧗0".
-    iMod (cna_alloc tid' N with "[DgTok gho ⧗0 £0]") as (γ') "[inv active]"; last first.
-     - iModIntro. iExists (N, (γ', γt, d1+off+(d'-d1)), c), (off+(d'-d1)). iFrame "active DgTok1".
-       iSplit.
-        + iSplit. { iPureIntro. lia. } iApply "inv".
-        + iSplit. { iApply (persistent_time_receipt_mono with "⧖offoff"). lia. }
-          iFrame "G H". iPureIntro. done.
-     - iFrame.
-        iSplit. { iApply (persistent_time_receipt_mono with "⧖offoff"); lia. }
-        iSplitL "⧗0". { iApply (cumulative_time_receipt_mono with "⧗0"). lia. }
-        iSplitL "£0". { iApply (lc_weaken with "£0"). lia. }
-        rewrite Habs. done.
+    move=> Hsend tid tid' x d g /=. rewrite /local_inv_contents.
+    by setoid_rewrite (Hsend tid tid').
   Qed.
-  
-  (* no Sync lemma *)
-  
-  Lemma local_inv_ty_resolve E L {𝔄 ℭ} (ty: type 𝔄) (pred: (abstracted_syn_type 𝔄) → ~~ℭ → Prop)
+
+  (* no Sync instance *)
+
+  Lemma local_inv_ty_resolve E L {𝔄 ℭ} (ty: type 𝔄) (pred: abstracted_syn_type 𝔄 → ~~ℭ → Prop)
       : resolve E L (local_inv_ty ty pred) (const (const True)).
   Proof. apply resolve_just. Qed.
-  
-  Lemma typed_local_inv_alloc {𝔄 ℭ} (p1 p2 : path) (ty : type 𝔄) (pred: (abstracted_syn_type 𝔄) → ~~ℭ → Prop) (tyCN : type (ℭ * namespaceₛ)) E L I :
+
+  Global Instance local_inv_ty_res_own {𝔄 ℭ} (ty: type 𝔄) pred :
+    ResOwn (local_inv_ty (ℭ:=ℭ) ty pred).
+  Proof. done. Qed.
+  Global Instance local_closer_ty_res_own {𝔄 ℭ} κ κl (ty: type 𝔄) pred :
+    ResOwn (local_closer_ty (ℭ:=ℭ) κ κl ty pred).
+  Proof. done. Qed.
+
+  (** The operations take and return ghost values as MiniRust values ([◁ᵥ]): the value
+      [()] of a ghost operation ([GhostOp]). [open] returns two ghost values, the contents
+      and the closer, both at its value [()]. *)
+  Lemma typed_local_inv_alloc {𝔄 ℭ} (p1 p2 : path) (ty : type 𝔄) (pred: abstracted_syn_type 𝔄 → ~~ℭ → Prop) (tyCN : type (ℭ * namespaceₛ)) E L I :
     typed_inv_instr E L I
-      +[p1 ◁ own_ptr 0 (ghost_ty tyCN);
-        p2 ◁ own_ptr 0 ty
-       ]
-      (Seq Skip Skip) I
-      (const +[p2 ◁ own_ptr 0 (local_inv_ty ty pred)])
-      (λ post '-[(_, (c, N)); (_, v)], λ mask π, pred (syn_abstract v) c ∧ ∀ l γ, post -[(l, (N, γ, c))] mask π).
+      +[p1 ◁ᵥ ghost_ty tyCN; p2 ◁ᵥ tracked_ty ty]
+      GhostOp I
+      (λ v, +[v ◁ᵥ local_inv_ty ty pred])
+      (λ post '-[(c, N); v], λ mask π, pred (syn_abstract v) c ∧ post -[(N, c)] mask π).
   Proof.
-    apply typed_instr_of_skip_own2_own. { trivial. } { trivial. }
-    intros l1 l2 x1 x2 d tid post mask iκs.
-    iIntros "#LFT #TIME #PROPH #UNIQ #E L I1 Gho Tra #Obs #⧖ £".
+    apply typed_ctx_instr_ghost_op.
+    iIntros (tid post mask iκs [[c ns] [x []]]) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I (_ & p2 & _) #Obs ⧗ _".
+    iDestruct (tctx_val_elim with "p2") as (vp Hp w d [-> Hw]) "[#⧖ Tra]".
+    iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗ ⧖") as "[#⧖S _]";
+      [solve_ndisj|].
     iMod (proph_obs_sat with "PROPH Obs") as "%Sat". { set_solver. }
-    destruct x1 as [c ns].
-    iMod (dg_tok_alloc d) as (γt) "[tok1 tok2]".
-    iMod (cumulative_time_receipt_0) as "⧗0".
-    iMod (lc_zero) as "£0".
-    iMod (cna_alloc tid ns with "[Tra tok1 ⧗0 £0]") as (γ) "[inv active]"; last first.
-     - iModIntro. iExists (ns, (γ, γt, d), c). iFrame. iSplit; first by (iPureIntro; lia).
-       iApply (proph_obs_impl with "Obs"). intuition.
-     - iNext. iExists x2, d, (S d). iFrame.
-       iSplit. { iApply (persistent_time_receipt_mono with "⧖"). lia. }
-       replace (d - d) with 0 by lia. iFrame.
-       iPureIntro. destruct Sat as [π1 [H1 H2]]. trivial.
+    iModIntro. iExists -[(ns, c)], mask. iFrame "L I".
+    iSplitL; [iSplit; [|done]; rewrite tctx_val_val; iExists d|].
+    { iFrame "⧖". iSplit; [done|]. iExists x, d, d. iFrame "Tra".
+      iSplit. { iApply (persistent_time_receipt_mono with "⧖S"). lia. }
+      iPureIntro. destruct Sat as [π1 [H1 H2]]. trivial. }
+    iApply (proph_obs_impl with "Obs"). intros π [_ Hpost]. apply Hpost.
   Qed.
-  
-  Lemma typed_local_inv_destroy {𝔄 ℭ} (p : path) (ty : type 𝔄) (pred: (abstracted_syn_type 𝔄) → ~~ℭ → Prop) E L I :
-    lctx_ictx_alive E L I →
+
+  Lemma typed_local_inv_destroy {𝔄 ℭ} (p : path) (ty : type 𝔄) (pred: abstracted_syn_type 𝔄 → ~~ℭ → Prop) E L I :
     typed_instr E L I
-      +[p ◁ own_ptr 0 (local_inv_ty ty pred)]
-      (Seq Skip Skip)
-      (const +[p ◁ own_ptr 0 (tracked_ty ty)])
-      (λ post '-[(_, (N, γ, c))], λ mask π, ∀ l v, pred (syn_abstract v) c → post -[(l, v)] mask π).
+      +[p ◁ᵥ local_inv_ty ty pred]
+      GhostOp
+      (λ v, +[v ◁ᵥ tracked_ty ty])
+      (λ post '-[(N, c)], λ mask π, ∀ v, pred (syn_abstract v) c → post -[v] mask π).
   Proof.
-    intros Halive. apply typed_instr_of_skip_own_own_t. { trivial. } { trivial. }
-    intros l [[ns [[γ γt] d0]] c] d tid iκs post mask.
-    iIntros "#LFT #TIME #PROPH #UNIQ #E L I (active & [%Hineq tok] & #inv) #Obs #⧖ ⧗".
-    destruct I as [Il ϝ'].
-    (*iAssert (∀ κ : lft, ⌜κ ∈ invctx_to_multiset Il⌝ -∗ llctx_interp L &&{ ↑NllftG }&&> @[κ])%I as "#Alive". {
-      iIntros (κ) "%Hin". destruct Halive as [Halive1 Halive2].
-      rewrite /invctx_to_multiset elem_of_list_to_set_disj in Hin.
-      iDestruct (Halive2 _ Hin with "L E") as "X". iFrame.
-    }*)
-    
-    iDestruct "I" as (na_mask at_mask) "[%Hm [[cna_lft #ϝincl] Irest]]".
-    
-    iAssert (∀ κ : lft, ⌜κ ∈ invctx_to_multiset Il ⊎ list_to_set_disj iκs⌝ -∗ llctx_interp L &&{ ↑NllftG }&&> @[κ])%I as "#Alive". {
-      iIntros (κ) "%Hin". destruct Halive as [Halive1 Halive2].
-      rewrite gmultiset_elem_of_disj_union in Hin.
-      destruct Hin as [Hin|Hin].
-        - rewrite /invctx_to_multiset elem_of_list_to_set_disj in Hin.
-          iApply (Halive2 _ Hin with "L E").
-        - rewrite elem_of_list_to_set_disj in Hin.
-          iDestruct (Halive1 with "L E") as "#Incl".
-          iDestruct (guards_transitive with "Incl ϝincl") as "Incl2".
-          iApply (guards_transitive with "Incl2 []").
-          iApply (lft_intersect_list_elem_of_incl _ _ Hin).
-    }
-        
-    iMod (cna_destroy with "inv cna_lft active Alive L") as "[I [L P]]". { set_solver. }
-    iMod (bi.later_exist_except_0 with "P") as (x'' d' g' d00) "[>tok2 [>⧖' [>⧗' [>£ [gho >%Hpred]]]]]".
-    iMod (cumulative_persistent_time_receipt with "TIME ⧗ ⧖'") as "#⧖'". { set_solver. }
-    iModIntro. iExists (S d' `max` g'), x''. 
-    iFrame. iFrame "#".
-    iDestruct (ty_gho_depth_mono with "gho") as "[$ _]". { lia. } { lia. }
-    iSplit. { done. }
-    iApply (proph_obs_impl with "Obs").
-    intros π Ha. apply Ha. trivial.
+    apply typed_instr_ghost_op.
+    iIntros (tid post mask iκs [[ns c] []]) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [p _] #Obs ⧗ ⧗1".
+    iDestruct (tctx_val_elim with "p") as (vp Hp w d [-> Hw]) "[_ C]".
+    iDestruct "C" as (x'' d' g') "(#⧖' & gho & %Hpred)".
+    iModIntro. iExists -[x'']. iFrame "L I".
+    iSplitL "gho".
+    { iSplit; [|done]. rewrite tctx_val_val. iExists (S d' `max` g'). iSplit; [done|].
+      iSplit; [done|]. iDestruct (ty_gho_own_depth_mono with "gho") as "[$ _]"; lia. }
+    iApply (proph_obs_impl with "Obs"). intros π Ha. by apply Ha.
   Qed.
-  
+
   Local Lemma mask_lemma (na_mask at_mask X : coPset) :
       na_mask ∪ at_mask = ⊤ →
       X ⊆ na_mask ∩ at_mask →
       (na_mask ∖ X) ∪ at_mask = ⊤.
   Proof.
-    move=> eq sub. apply leibniz_equiv, set_equiv_subseteq. split=>//. 
+    move=> eq sub. apply leibniz_equiv, set_equiv_subseteq. split=>//.
     rewrite -eq. etrans; [|by apply union_mono_r, difference_mono_l].
     move=> a /elem_of_union[?|?]; [|set_solver].
     case (decide (a ∈ at_mask)); set_solver.
   Qed.
-  
-  Lemma typed_local_inv_open {𝔄 ℭ} (p : path) (ty : type 𝔄) (pred: (abstracted_syn_type 𝔄) → ~~ℭ → Prop) E L Il ϝ 𝛼 κ :
-    lctx_lft_alive E L κ →
-    lctx_ictx_alive E L (InvCtx Il ϝ 𝛼) →
-    typed_inv_instr E L
+
+  (** Open a shared local invariant. Open tokens [κl] keep [κ] alive while it is open (the
+      counts of the elements of [κ] go up, [L ⇝ L']); the closer holds them. *)
+  Lemma typed_local_inv_open {𝔄 ℭ} (p : path) (ty : type 𝔄) (pred: abstracted_syn_type 𝔄 → ~~ℭ → Prop) E L L' Il ϝ 𝛼 κ κl :
+    lctx_lft_alive_count E L κ κl L' →
+    typed_ctx_instr E L
       (InvCtx Il ϝ 𝛼)
-      +[p ◁ own_ptr 0 (tracked_ty (&shr{κ} (local_inv_ty ty pred)))]
-      (Seq Skip Skip)
-      (InvCtx (InvCtx_open κ :: Il) ϝ 𝛼)
-      (const +[p ◁ own_ptr 0 (tracked_ty ty * local_closer_ty κ ty pred)])
-      (λ post '-[(_, (_, (N, γ, c)))], λ mask π, (↑N ⊆ mask) ∧ ∀ l v γ', pred (syn_abstract v) c → post -[(l, (v, (N, γ', c)))] (mask ∖ ↑N) π).
+      +[p ◁ᵥ &shr{κ} (local_inv_ty ty pred)]
+      GhostOp
+      L' (InvCtx (InvCtx_open κ :: Il) ϝ 𝛼)
+      (λ v, +[v ◁ᵥ tracked_ty ty; v ◁ᵥ local_closer_ty κ κl ty pred])
+      (λ post '-[(_, (N, c))], λ mask π, (↑N ⊆ mask) ∧
+         ∀ v, pred (syn_abstract v) c → post -[v; (N, c)] (mask ∖ ↑N) π).
   Proof.
-    intros Halive HaliveI. apply typed_inv_instr_of_skip_own_own_t. { trivial. } { trivial. }
-    intros l [l1 [[ns [[γ γt] d0]] c]] d tid iκs post mask.
-    iIntros "#LFT #TIME #PROPH #UNIQ #E L I shrgho #Obs #⧖ ⧗ £".
-    iDestruct (lc_weaken (_ + _)%nat with "£") as "[£1 £2]"; first last.
-    {
+    intros Hcount. apply typed_ctx_instr_ghost_op.
+    iIntros (tid post mask iκs [[l1 [ns c]] []]) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [p _] #Obs ⧗ _".
+    iDestruct (tctx_val_elim with "p") as (vp Hp w d [-> Hw]) "[#⧖ shrgho]".
     destruct d as [|d]; first by done.
-    iDestruct "shrgho" as "[_ [#KguardsGho _]]".
-    iDestruct (Halive with "L E") as "#LguardsK".
-    iDestruct (guards_transitive_right with "LguardsK KguardsGho") as "LguardsGho".
-    
-    leaf_open_laters "LguardsGho" with "L" as "Open". { set_solver. }
-    iMod (lc_fupd_elim_laterN with "£1 Open") as "Open".
-    iMod "Open" as "[[a [tok #inv]] back]".
-    iMod ("back" with "[a tok]") as "L". { iFrame. iFrame "#". }
-    
-    leaf_hyp "KguardsGho" rhs to (cna_active γ) as "KguardsActive".
-      { leaf_by_sep. iIntros "(? & ?)". iFrame. iIntros. done. }
-    
+    iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗ ⧖") as "[_ £]";
+      [solve_ndisj|].
+    iDestruct (lc_weaken ((S d + 1 + 1) + S d + 1)%nat with "£") as "[[£1 £2] £3]";
+      [unfold advance_credits; nia|].
+    iDestruct "shrgho" as "[_ [_ #KShr]]".
+    iDestruct "KShr" as (κ0 i γ) "(#Kκ0 & #Bor & #Inv & #Act)".
+    iDestruct (Hcount with "LCNT E L") as "[L [[Toks #TG] [Toks2 _]]]".
+    iDestruct (guards_transitive_left with "Kκ0 Act") as "KAct".
+    iDestruct (guards_later_absorb_1 with "KAct") as "KAct'".
     iMod (proph_obs_sat with "PROPH Obs") as "%Sat". { set_solver. }
-    destruct Sat as [π [a b]].
-    
+    destruct Sat as [π [Hsub _]].
+    iDestruct "I" as "[#GC I]".
     iDestruct "I" as (na_mask at_mask) "[%Hm [[Ilifetimes ϝIncl] [Iown Iat]]]".
-    iMod (cna_inv_acc_with_lifetime_guard with "inv Iown Ilifetimes LguardsK £2 KguardsActive L") as "[Iown [Ilifetimes [L [P Closer]]]]". { set_solver. } { set_solver. }
-    
-    iMod (bi.later_exist_except_0 with "P") as (x'' d' g' d1) "[>tok2 [>⧖' [>⧗' [>£ [gho >%Hpred]]]]]".
-    iMod (cumulative_persistent_time_receipt with "TIME ⧗ ⧖'") as "#⧖'". { set_solver. }
-    iModIntro. iExists (S d' `max` g'), (x'', (ns, (γ, γt, d1), c)). iExists (mask ∖ ↑ns).
-    iFrame.
-    iSplit. { iApply (persistent_time_receipt_mono with "⧖'"). lia. }
-    iDestruct (ty_gho_depth_mono with "gho") as "[$ _]". { lia. } { lia. }
-    iSplit. { iSplit.
-      { iPureIntro. split; last by set_solver. apply mask_lemma; set_solver. }
-      unfold invctx_to_multiset. simpl. rewrite gmultiset_disj_union_assoc. iFrame.
-    }
+    iMod (cna_inv_acc_with_lifetime_guard with "Inv Iown Ilifetimes TG £1 KAct' Toks")
+      as "[Iown [Ilifetimes [Toks [>Tok Closer]]]]"; [set_solver|set_solver|].
+    iDestruct (guards_transitive_right with "TG Kκ0") as "TG0".
+    iMod (llftl_bor_idx_acc_guarded_later with "LFT Bor Tok TG0 £2 Toks") as "[C BClose]";
+      [solve_ndisj|].
+    iMod (lc_fupd_elim_later with "£3 C") as "C".
+    iDestruct "C" as (x'' d' g') "(#⧖' & gho & %Hpred)".
+    iMod persistent_time_receipt_0 as "⧖0".
+    iModIntro. iExists -[x''; (ns, c)], (mask ∖ ↑ns). iFrame "L".
+    iSplitL "Iown Ilifetimes ϝIncl Iat".
+    { iFrame "GC". iExists (na_mask ∖ ↑ns), at_mask. iFrame "Iown Iat ϝIncl".
+      iSplit. { iPureIntro. split; last by set_solver. apply mask_lemma; set_solver. }
+      unfold invctx_to_multiset. simpl. rewrite gmultiset_disj_union_assoc. iFrame. }
+    iSplitL "gho BClose Closer Toks2 ⧖0".
+    { iSplitL "gho"; [|iSplitL; [|done]].
+      - rewrite tctx_val_val. iExists (S d' `max` g'). iSplit; [done|].
+        iSplit; [done|].
+        iDestruct (ty_gho_own_depth_mono with "gho") as "[$ _]"; lia.
+      - rewrite tctx_val_val. iExists 0%nat. iFrame "⧖0". iSplit; [done|].
+        iExists i. iFrame "BClose Closer Toks2". }
     iApply (proph_obs_impl with "Obs").
     intros π0 Ha. apply Ha. trivial.
-    }
-    lia.
   Qed.
- 
-  Lemma typed_local_inv_close {𝔄 ℭ} (p1 p2 : path) (ty : type 𝔄) (pred: (abstracted_syn_type 𝔄) → ~~ℭ → Prop) E L Il ϝ 𝛼 κ :
-    typed_inv_instr E L
+
+  (** Close a local invariant: the open tokens go back to the context ([L ⇝ L']). *)
+  Lemma typed_local_inv_close {𝔄 ℭ} (p1 p2 : path) (ty : type 𝔄) (pred: abstracted_syn_type 𝔄 → ~~ℭ → Prop) E L L' Il ϝ 𝛼 κ κl :
+    llctx_release L κl L' →
+    typed_ctx_instr E L
       (InvCtx (InvCtx_open κ :: Il) ϝ 𝛼)
-      +[p1 ◁ own_ptr 0 (tracked_ty (ty));
-        p2 ◁ own_ptr 0 (tracked_ty (local_closer_ty κ ty pred))
-      ]
-      (Seq Skip Skip)
-      (InvCtx Il ϝ 𝛼)
-      (const +[])
-      (λ post '-[(_, v); (_, (N, γ, c))], λ mask π,
+      +[p1 ◁ᵥ tracked_ty ty; p2 ◁ᵥ local_closer_ty κ κl ty pred]
+      GhostOp
+      L' (InvCtx Il ϝ 𝛼)
+      (λ _, +[])
+      (λ post '-[v; (N, c)], λ mask π,
         pred (syn_abstract v) c ∧ post -[] (mask ∪ ↑N) π
       ).
   Proof.
-    apply typed_inv_instr_of_skip_own2_emp.
-    intros l1 l2 v [[ns [[γ γt] d0]] c] d tid iκs post mask.
-    iIntros "#LFT #TIME #PROPH #UNIQ E L I gho1 [tok closer] #Obs #⧖ ⧗big £d".
+    intros Hrel. apply typed_ctx_instr_ghost_op.
+    iIntros (tid post mask iκs [v [[ns c] []]]) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I (p1 & p2 & _) #Obs ⧗ _".
+    iDestruct (tctx_val_elim with "p1") as (vp1 Hp1 w1 d [-> Hw1]) "[#⧖ gho1]".
+    iDestruct (tctx_val_elim with "p2") as (vp2 Hp2 w2 d2 [-> Hw2]) "[_ Cl]".
+    iDestruct "Cl" as (i) "(BClose & Toks2 & Closer)".
+    iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗ ⧖") as "[#⧖S _]";
+      [solve_ndisj|].
     iMod (proph_obs_sat with "PROPH Obs") as "%Sat". { set_solver. }
+    iDestruct ("BClose" with "[gho1]") as "BC".
+    { iNext. iExists v, d, d. iFrame "gho1".
+      iSplit. { iApply (persistent_time_receipt_mono with "⧖S"). lia. }
+      iPureIntro. destruct Sat as [π [? ?]]. done. }
+    iMod (fupd_mask_mono with "BC") as "[Tok Toks]"; first done.
+    iDestruct "I" as "[#GC I]".
     iDestruct "I" as (na_mask at_mask) "[%Hm [[Ilifetimes ϝIncl] [Iown Iat]]]".
-    iMod (cna_close with "closer [gho1 ⧗big £d tok] Iown Ilifetimes") as (κs') "[[%LtsEq %Hdisj] [Iown Ilifetimes]]".
-     { solve_ndisj. }
-     { iNext. iExists v, d, (S d). iFrame. 
-        iDestruct (persistent_time_receipt_mono with "⧖") as "$"; first lia.
-        iDestruct (cumulative_time_receipt_mono with "⧗big") as "$"; first lia.
-        iDestruct (lc_weaken with "£d") as "$"; first lia.
-        destruct Sat as [π [a b]]. done.
-     }
-    unfold invctx_to_multiset in LtsEq. simpl in LtsEq. 
+    iMod (cna_close with "Closer [Tok] Iown Ilifetimes") as (κs') "[[%LtsEq %Hdisj] [Iown Ilifetimes]]";
+      [solve_ndisj|by iNext|].
+    iDestruct (llctx_release_sound with "L Toks Toks2") as "L"; first done.
+    unfold invctx_to_multiset in LtsEq. simpl in LtsEq.
     assert (invctx_to_multiset Il ⊎ list_to_set_disj iκs = κs') as LtsEq2 by multiset_solver.
     rewrite <- LtsEq2.
-    iModIntro. iExists (mask ∪ ↑ns). iFrame.
+    iModIntro. iExists -[], (mask ∪ ↑ns). iFrame "GC". iFrame.
     iSplit. { iPureIntro. split; set_solver. }
+    iSplit; [done|].
     iApply (proph_obs_impl with "Obs"). intros π Ha. apply Ha.
   Qed.
 End local_invariants.

@@ -61,48 +61,35 @@ Section cont_context.
     cctx_interp tid iκs post [] ⊣⊢ True.
   Proof. iSplit; [by iIntros|]. iIntros "_ % %In". inversion In. Qed.
 
-  Lemma cctx_interp_app {𝔄} tid iκs postπ (C: cctx 𝔄) C' :
-    cctx_interp tid iκs postπ (C ++ C') ⊣⊢
-    cctx_interp tid iκs postπ C ∧ cctx_interp tid iκs postπ C'.
-  Proof.
-    elim C. { by rewrite/= cctx_interp_nil left_id. }
-    move=>/= ?? IH. by rewrite !cctx_interp_cons IH assoc.
-  Qed.
-
   Lemma cctx_interp_singleton {𝔄} tid iκs postπ (c: cctx_elt 𝔄) :
     cctx_interp tid iκs postπ [c] ⊣⊢ cctx_elt_interp tid iκs postπ c.
   Proof. by rewrite cctx_interp_cons cctx_interp_nil right_id. Qed.
 
   Definition cctx_incl {𝔄} (E: elctx) (C C': cctx 𝔄) : Prop :=
-    ∀tid iκs postπ, llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗
+    ∀tid iκs postπ, llft_ctx -∗ lcnt_ctx -∗ proph_ctx -∗ uniq_ctx -∗
       elctx_interp E -∗ cctx_interp tid iκs postπ C -∗ cctx_interp tid iκs postπ C'.
 
   Global Instance cctx_incl_preorder {𝔄} E : PreOrder (@cctx_incl 𝔄 E).
   Proof.
-    split; [iIntros (????) "_ _ _ _ $"|].
-    iIntros (??? In In' ???) "#LFT #PROPH #UNIQ #E ?".
-    iApply (In' with "LFT PROPH UNIQ E"). by iApply (In with "LFT PROPH UNIQ E").
-  Qed.
-
-  Lemma incl_cctx_incl {𝔄} E (C1 C2: cctx 𝔄) : C1 ⊆ C2 → cctx_incl E C2 C1.
-  Proof.
-    iIntros (Sub ???) "_ _ _ _ C". iIntros (? In). move/Sub in In. by iApply "C".
+    split; [iIntros (????) "_ _ _ _ _ $"|].
+    iIntros (??? In In' ???) "#LFT #LCNT #PROPH #UNIQ #E ?".
+    iApply (In' with "LFT LCNT PROPH UNIQ E"). by iApply (In with "LFT LCNT PROPH UNIQ E").
   Qed.
 
   Lemma cctx_incl_nil {𝔄} E (C: cctx 𝔄) : cctx_incl E C [].
-  Proof. iIntros "%%% _ _ _ _ _ % %In". inversion In. Qed.
+  Proof. iIntros "%%% _ _ _ _ _ _ % %In". inversion In. Qed.
 
   Lemma cctx_incl_cons {𝔄 𝔄l} k L n (T T': vec val n → tctx 𝔄l) tr tr' (I: invctx) (C C': cctx 𝔄) E :
     cctx_incl E C C' → (∀vl, tctx_incl E L (T' vl) (T vl) tr') →
     cctx_incl E (k ◁cont{L, I, T} tr :: C) (k ◁cont{L, I, T'} (tr' ∘ tr) :: C').
   Proof.
-    iIntros (InC InT ???) "LFT PROPH UNIQ E kC". rewrite !cctx_interp_cons. iSplit.
+    iIntros (InC InT ???) "LFT LCNT PROPH UNIQ E kC". rewrite !cctx_interp_cons. iSplit.
     - iDestruct "kC" as "[k _]". iIntros (???) "L I T' Obs".
       iMod (llctx_interp_make_guarded with "L") as (γ) "[H1 [H2 [#guard #back]]]". { solve_ndisj. }
-      iMod (proj2 (InT _) with "LFT PROPH UNIQ E guard H1 T' Obs") as (?) "(H1 & T & Obs)".
+      iMod (proj2 (InT _) with "LFT LCNT PROPH UNIQ E guard H1 T' Obs") as (?) "(H1 & T & Obs)".
       iDestruct ("back" with "H1 H2") as "back'". iMod (fupd_mask_mono with "back'") as "L". { solve_ndisj. }
       iApply ("k" with "L I T Obs").
-    - iDestruct "kC" as "[_ ?]". by iApply (InC with "LFT PROPH UNIQ E").
+    - iDestruct "kC" as "[_ ?]". by iApply (InC with "LFT LCNT PROPH UNIQ E").
   Qed.
 End cont_context.
 

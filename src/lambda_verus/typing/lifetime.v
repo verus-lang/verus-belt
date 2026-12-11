@@ -96,12 +96,6 @@ Section lifetimes.
     (iApply llftl_incl_trans; [|iApply llftl_incl_trans]; [|iApply "H"|]).
   Qed.
 
-  Lemma lft_incl_equiv_proper_l κ1 κ2 κ3 :
-    (⊢ κ1 ≡ₗ κ3) → κ1 ⊑ κ2 ⊣⊢ κ3 ⊑ κ2.
-  Proof.
-    intros. apply lft_incl_equiv_proper; [done|]. iApply lft_equiv_refl.
-  Qed.
-
   Lemma lft_incl_equiv_proper_r κ1 κ2 κ3 :
     (⊢ κ2 ≡ₗ κ3) → κ1 ⊑ κ2 ⊣⊢ κ1 ⊑ κ3.
   Proof.
@@ -126,20 +120,4 @@ Section lifetimes.
     iSplit. { iIntros "_".  iApply llftl_tok_unit. } iIntros "_". done.
   Qed.
   
-  (* original was q.[κ] ={E}=∗ static ⊑ κ, we might need a fractional version *)
-  Lemma lft_eternalize E κ : 
-    (↑NllftG ⊆ E) →
-    @[κ] ={E}=∗ static ⊑ κ.
-  Proof.
-    intros Hmask. iIntros "K". iMod (guards_alloc with "K") as "#g". iModIntro.
-    unfold static. rewrite llftl_tok_unit_equiv.
-    iApply guards_remove_later_rhs. iFrame "g".
-  Qed.
-  
-  Lemma lft_bor_idx1 κ P idx :
-    idx_bor_tok idx ∗ &{κ, idx} P  ⊢ &{κ} P.
-  Proof.
-    iIntros "[A B]".
-    iApply llftl_bor_idx. iExists idx. iFrame.
-  Qed.
 End lifetimes.

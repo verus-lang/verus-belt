@@ -1,39 +1,200 @@
 Require Import guarding.internal.na_invariants_fork.
-From lrust.util Require Import non_atomic_cell_map atomic_lock_counter.
-From guarding Require Import guard.
+From lrust.util Require Import atomic_lock_counter update.
+From guarding Require Import guard factoring_props own_and.
 From Coq.Arith Require Import PeanoNat.
 From stdpp Require Import coPset.
 From iris.algebra Require Import big_op gmap frac agree numbers.
 From iris.algebra Require Import csum excl auth cmra_big_op.
+From iris.algebra.lib Require Import gmap_view excl_auth.
 From iris.bi Require Import fractional.
 From iris.base_logic Require Export lib.own.
 From iris.proofmode Require Export proofmode.
+From iris.base_logic.lib Require Export ghost_map.
+From lrust.lang Require Export fvalue.
 From lrust.lang Require Export lang.
+From lrust.util Require Export gmb_state.
 From iris.prelude Require Import options.
 Import uPred.
 
-Definition lock_stateR : cmra :=
-  csumR (exclR unitO) natR.
+(** * The heap
 
-Definition heapUR : ucmra :=
-  gmapUR loc (prodR (prodR fracR lock_stateR) (agreeR valO)).
+Physical memory holds abstract bytes ([state' = gmap loc (lock_state * abyte)]). Its
+ghost state is a ghost map from locations to a lock state and an abstract byte ([bval]),
+which backs the byte points-to [l ↦b bs]. The physical memory is the authority of this
+map, plus the read counts of the bank of guarded reads ([bytes_ctx]). There is no
+physical cell heap: cells are a ghost layer over plain bytes, [typing/gcont.v]. *)
+
+(** The namespace of the non-atomic accesses (guarded reads and writes). *)
+Definition naN : namespace := nroot .@ "leaf_lifetime_logic" .@ "guarding".
+
+Canonical Structure abyteO := leibnizO abyte.
+
+(** The values of the byte region: a lock state and a byte. *)
+Definition bval : Type := lock_state * abyte.
 
 Definition heap_freeableUR : ucmra :=
   gmapUR block (prodR fracR (gmapR Z (exclR unitO))).
 
+(** The camera of the byte region ([heap_bytes_name]): the byte map (a [gmap_view], as a
+    [ghost_map]), and the [a] sides of the cells of the fancy bytes ([gmb_sstate],
+    [util/gmb_state.v]; an a-store, [heap_cell_astore]), keyed by the cell ids. They are in
+    one camera so that a conjunction of the bytes and the cell rights of disjoint values is
+    their separating conjunction (the combination of guards of the shared bytes, see
+    [design_docs/compound-read-share.md], §5.8). *)
+Definition cell_aR : cmra := excl_authR (leibnizO (gmb_sstate loc FValue)).
+Definition memR : cmra :=
+  prodR (gmap_viewR loc (agreeR (leibnizO bval))) (gmapUR positive cell_aR).
+
 Class heapGS Σ := HeapGS {
-  #[global] heap_inG :: inG Σ (authR heapUR);
+  #[global] heap_bytes_inG :: inG Σ memR;
   #[global] heap_freeable_inG :: inG Σ (authR heap_freeableUR);
-  #[global] heap_na_logicG :: na_logicG loc val Σ;
-  heap_name : gname;
+  #[global] heap_bbank_inG :: inG Σ (gmap_viewR nat (agreeR (prodO (leibnizO (loc * list abyte))
+    (laterO (iPropO Σ)))));
+  heap_bytes_name : gname;
+  heap_bbank_name : gname;
   heap_freeable_name : gname;
   atomic_threadpool: gname;
-  atomic_lock_ctr_name: gname
+  atomic_lock_ctr_name: gname;
+  (** The function heap ([st_fns]): a ghost map with persistent (discarded) fragments. *)
+  #[global] heap_fns_inG :: ghost_mapG Σ block (Z * val);
+  heap_fns_name : gname
 }.
 
+(** The address ranges of different blocks are disjoint: allocations are made at free
+    addresses ([addr_free] in [AllocS]). *)
+Definition addr_disjoint (σ : state') : Prop :=
+  ∀ b1 b2 i, is_Some (σ !! (b1, i)) → is_Some (σ !! (b2, i)) → b1 = b2.
+
+(** The function heap is well formed (MiniRust's [overlaps] check for the zero-sized
+    function allocations, restricted to the live allocations): a function block is not
+    [no_prov] and has no bytes, a function address is valid, it is not the address of an
+    allocated byte, and different functions have different addresses. *)
+Definition fns_ok (σ : state) : Prop :=
+  ∀ b a f, σ.(st_fns) !! b = Some (a, f) →
+    b ≠ no_prov ∧ ptr_valid (b, a) ∧
+    (∀ i, σ.(st_mem) !! (b, i) = None) ∧
+    (∀ b' i, is_Some (σ.(st_mem) !! (b', i)) → i ≠ a) ∧
+    (∀ b' a' f', σ.(st_fns) !! b' = Some (a', f') → a = a' → b = b').
+
+(** The freeable map has exactly the bytes of the heap, whose blocks are disjoint; the
+    function heap is well formed. *)
 Definition heap_freeable_rel (σ : state) (hF : heap_freeableUR) : Prop :=
-  ∀ blk qs, hF !! blk = Some qs →
-    qs.2 ≠ ∅ ∧ ∀ i, is_Some (σ.1 !! (blk, i)) ↔ is_Some (qs.2 !! i).
+  addr_disjoint σ.(st_mem) ∧
+  (∀ blk qs, hF !! blk = Some qs →
+    qs.2 ≠ ∅ ∧ ∀ i, is_Some (σ.(st_mem) !! (blk, i)) ↔ is_Some (qs.2 !! i)) ∧
+  fns_ok σ.
+
+Lemma heap_freeable_rel_empty b : heap_freeable_rel (State ∅ b ∅) ∅.
+Proof.
+  split_and!; [intros ?? i [? Hb]; by rewrite lookup_empty in Hb
+    |intros ?? Hb; by rewrite lookup_empty in Hb|intros ??? Hb; by rewrite lookup_empty in Hb].
+Qed.
+
+(** * The byte region *)
+Section byte_defs.
+  Context `{!heapGS Σ}.
+
+  (** The authority of the byte region. *)
+  Definition bheap (σA : state') : iProp Σ :=
+    own heap_bytes_name
+      (gmap_view_auth (V:=agreeR (leibnizO bval)) (DfracOwn 1) (to_agree <$> σA), ε).
+
+  (** The location [l], with lock state [st] and byte [b]. *)
+  Definition heap_mapsto_st (st : lock_state) (l : loc) (b : abyte) : iProp Σ :=
+    own heap_bytes_name
+      (gmap_view_frag (V:=agreeR (leibnizO bval)) l (DfracOwn 1) (to_agree (st, b)), ε).
+
+  Definition heap_mapsto_st_vec (st : lock_state) (l : loc) (bs : list abyte) : iProp Σ :=
+    [∗ list] i ↦ b ∈ bs, heap_mapsto_st st (l +ₗ i) b.
+
+  (** The byte points-to: [l ↦b bs] owns the bytes [bs] at [l], [l +ₗ 1], .... *)
+  Definition heap_mapsto_bytes_def (l : loc) (bs : list abyte) : iProp Σ :=
+    heap_mapsto_st_vec (RSt 0) l bs.
+  Definition heap_mapsto_bytes_aux : seal (@heap_mapsto_bytes_def). Proof. by eexists. Qed.
+  Definition heap_mapsto_bytes := unseal heap_mapsto_bytes_aux.
+  Definition heap_mapsto_bytes_eq : @heap_mapsto_bytes = @heap_mapsto_bytes_def :=
+    seal_eq heap_mapsto_bytes_aux.
+End byte_defs.
+
+Global Instance: Params (@heap_mapsto_bytes) 3 := {}.
+
+Notation "l ↦b bs" := (heap_mapsto_bytes l bs) (at level 20) : bi_scope.
+
+(** ** The bank of guarded reads of the byte region
+
+A non-atomic read of bytes that are only _guarded_ ([G &&{↑naN; d}&&> l ↦b bs], as
+in the sharing predicate of a shared reference) cannot keep the points-to across the
+two steps of the read. As in the non-atomic map of lambda-Rust (its read bank),
+the guard [G] is deposited in a bank for the duration of the read: an entry of the
+bank records the range [(l, bs)] of the read, and holds [G] together with its guard
+(and the later credits to open it). The physical lock states [σB] of the byte region
+are those of the authoritative heap [σA] plus
+the number of entries of the bank whose range contains the location ([bank_rel]); every
+entry is a range that is being read in [σA] ([bank_wf]). A writer (which owns the
+points-to of its range) learns that no entry overlaps its range by opening the guards
+of the entries ([bbank_disj]): an overlapping entry would give a second points-to of one
+of its locations. *)
+
+Definition bbankR Σ : cmra :=
+  gmap_viewR nat (agreeR (prodO (leibnizO (loc * list abyte)) (laterO (iPropO Σ)))).
+
+(** The range of [n] bytes at [l] contains [l']. *)
+Definition in_rng (l : loc) (n : nat) (l' : loc) : Prop := ∃ i : nat, (i < n)%nat ∧ l' = l +ₗ i.
+Global Instance in_rng_dec l n l' : Decision (in_rng l n l').
+Proof.
+  destruct (loc_range_dec l n l') as [[i [??]]|Hn]; [left; by exists i|].
+  right. intros (i & ? & ?). by eapply Hn.
+Qed.
+
+(** The number of entries of the bank (with ranges [R]) whose range contains [l']. *)
+Definition bcnt (R : gmap nat (loc * list abyte)) (l' : loc) : nat :=
+  size (filter (λ kv : nat * (loc * list abyte), in_rng kv.2.1 (length kv.2.2) l') R).
+
+Definition adj_ls (c : nat) (ls : lock_state) : lock_state :=
+  match ls with RSt n => RSt (n + c) | WSt => WSt end.
+
+(** The physical byte region [σB] is the authoritative one [σA] with the read counts of
+    the bank added. *)
+Definition bank_rel (R : gmap nat (loc * list abyte)) (σA σB : state') : Prop :=
+  ∀ l', σB !! l' = (λ p, (adj_ls (bcnt R l') p.1, p.2)) <$> σA !! l'.
+
+(** The range of each entry is being read, with its bytes. *)
+Definition bank_wf (R : gmap nat (loc * list abyte)) (σA : state') : Prop :=
+  ∀ i e, R !! i = Some e → mem_range is_reading σA e.1 e.2.
+
+(** No entry overlaps the [n] bytes at [l]. *)
+Definition bank_disj (R : gmap nat (loc * list abyte)) (l : loc) (n : nat) : Prop :=
+  ∀ i e, R !! i = Some e → ∀ j : nat, (j < n)%nat → ¬ in_rng e.1 (length e.2) (l +ₗ j).
+
+Section bank_defs.
+  Context `{!heapGS Σ}.
+  Context `{!invGS Σ}.
+
+  Definition bbank_elt (r : loc * list abyte) (G : iProp Σ)
+      : prodO (leibnizO (loc * list abyte)) (laterO (iPropO Σ)) := (r, Next G).
+
+  Definition bbank_auth (M : gmap nat ((loc * list abyte) * iProp Σ)) : iProp Σ :=
+    own heap_bbank_name (gmap_view_auth (DfracOwn 1)
+      ((λ e, to_agree (bbank_elt e.1 e.2)) <$> M)).
+
+  (** An entry holds [G], a guard of some [P] by [G], and the knowledge that [P] contains
+      the points-to of the locations of the range of the entry. *)
+  Definition bbank_entry (e : (loc * list abyte) * iProp Σ) : iProp Σ :=
+    e.2 ∗ ∃ P d, £d ∗ (e.2 &&{↑naN; d}&&> P) ∗
+      □ (P -∗ ∃ bvs : list bval, ⌜length bvs = length e.1.2⌝ ∗
+           [∗ list] i ↦ bv ∈ bvs, heap_mapsto_st bv.1 (e.1.1 +ₗ i) bv.2).
+
+  (** The ghost state of the byte region, at the physical byte region [σB]. *)
+  Definition bytes_ctx (σB : state') : iProp Σ :=
+    ∃ (σA : state') (M : gmap nat ((loc * list abyte) * iProp Σ)),
+      ⌜bank_rel (fst <$> M) σA σB⌝ ∗ ⌜bank_wf (fst <$> M) σA⌝ ∗
+      bheap σA ∗ bbank_auth M ∗ ([∗ map] e ∈ M, bbank_entry e).
+
+  (** The token of a guarded read in progress, of the bytes [bs] at [l], whose guard
+      [G] is in the bank. *)
+  Definition bread_tok (i : nat) (l : loc) (bs : list abyte) (G : iProp Σ) : iProp Σ :=
+    own heap_bbank_name (gmap_view_frag i (DfracOwn 1) (to_agree (bbank_elt (l, bs) G))).
+End bank_defs.
 
 Section definitions.
   Context `{!heapGS Σ}.
@@ -41,16 +202,6 @@ Section definitions.
   Context `{!na_invG Σ}.
   Context `{!alc_logicG Σ}.
   
-  Definition heap_mapsto'
-      (lc: loc + cell_id) (cells: list cell_id) (cv: cell_id + val) : iProp Σ
-      := lc @↦[heap_name][^ cells] cv.
-
-  Definition heap_mapsto (l : loc) (v: val) : iProp Σ :=
-    (inl l) @↦[heap_name][^ []] (inr v).
-
-  Definition heap_mapsto_vec (l : loc) (vl : list val) : iProp Σ :=
-    ([∗ list] i ↦ v ∈ vl, heap_mapsto (l +ₗ i) v)%I.
-
   Fixpoint inter (i0 : Z) (n : nat) : gmapR Z (exclR unitO) :=
     match n with O => ∅ | S n => <[i0 := Excl ()]>(inter (i0+1) n) end.
 
@@ -64,195 +215,66 @@ Section definitions.
   Definition heap_ato_ctx : iProp Σ := 
       na_invariants_fork.na_own atomic_threadpool ⊤ ∗ atomic_lock_ctr atomic_lock_ctr_name 0 ⊤.
 
+
+  Definition heap_maps_ctx (σ : state') : iProp Σ := bytes_ctx σ.
+
   Definition heap_ctx (σ:state) : iProp Σ :=
-    (∃ hF, non_atomic_map heap_name σ.1
+    (∃ hF, heap_maps_ctx σ.(st_mem)
          ∗ own heap_freeable_name (● hF)
          ∗ ⌜heap_freeable_rel σ hF⌝
-         ∗ (match σ.2 with true => True | false => heap_ato_ctx end))%I.
+         ∗ (match σ.(st_lock) with true => True | false => heap_ato_ctx end)
+         ∗ ghost_map_auth heap_fns_name 1 σ.(st_fns))%I.
          
-  Definition cell_id := positive.
-  
-  Inductive fancy_val :=
-    | FVal (v: val)
-    | FCell (c: cell_id).
-    
-  Definition fv2sum (fv: fancy_val) :=
-      match fv with | FVal v => inr v | FCell c => inl c end.
-      
-  Definition sum2fv (cv: cell_id + val) :=
-      match cv with | inl c => FCell c | inr v => FVal v end.
-  
-  Definition cloc1: Type := loc * list cell_id. 
-  Definition cloc: Type := loc * list (list cell_id).
-  
-  Definition of_cloc (l: cloc) : loc := (l.1).
-  
-  Definition to_cloc (l: loc) : cloc := (l, []).
-     
-  Definition heap_mapsto_fancy (l: loc) (fv: fancy_val) : iProp Σ :=
-      inl l @↦[heap_name] (fv2sum fv).
-  
-  Definition heap_mapsto_cells_fancy (l: loc) (cells: list cell_id) (fv: fancy_val) : iProp Σ :=
-      inl l @↦[heap_name][^ cells] (fv2sum fv).
-      
-  Fixpoint heap_mapsto_cells_fancy_vec (l: loc) (cells: list (list cell_id)) (fvs: list fancy_val) : iProp Σ :=
-      match cells, fvs with
-          | [], [] => True%I
-          | cell :: cells', fv :: fvs' => inl l @↦[heap_name][^ cell] (fv2sum fv) ∗ heap_mapsto_cells_fancy_vec (l +ₗ 1) cells' fvs'
-          | _, _ => False%I
-      end.
-  
-  Definition heap_mapsto_fancy_vec (l: loc) (fv: list fancy_val) : iProp Σ :=
-      heap_mapsto_cells_fancy_vec l (repeat [] (length fv)) fv.
-  
-  Definition heap_mapsto_cells_val_vec (l: loc) (cells: list (list cell_id)) (v: list val) : iProp Σ :=
-      heap_mapsto_cells_fancy_vec l cells (FVal <$> v).
-  
-  Definition split_at_last {A} (l: list A) : option (list A * A) :=
-      match List.rev l with
-        | [] => None
-        | x :: xs => Some (List.rev xs, x)
-      end.
-  
-  Definition heap_complete_mapsto (l: cloc1) : iProp Σ :=
-      match split_at_last (snd l) with
-          | Some (cells, last_cell) => inl (fst l) @↦[heap_name][^ cells] (inl last_cell)
-          | None => True%I
-      end.
-      
-  Definition heap_complete_mapsto_fancy (l: cloc1) (fv: fancy_val) : iProp Σ :=
-      (match split_at_last (snd l) with
-          | Some (_, last_cell) => inr last_cell 
-          | None => inl (fst l) 
-      end) @↦[heap_name] (fv2sum fv).
-      
-  Fixpoint heap_complete_mapsto_vec' (l: loc) (cs: list (list cell_id)) : iProp Σ :=
-      match cs with
-        | [] => True%I
-        | c :: cells =>
-            heap_complete_mapsto (l, c) ∗ heap_complete_mapsto_vec' (l +ₗ 1) cells
-      end.
-  
-  Definition heap_complete_mapsto_vec (l: cloc) : iProp Σ :=
-      heap_complete_mapsto_vec' (fst l) (snd l).
-      
-  Fixpoint heap_complete_mapsto_fancy_vec' (l: loc) (cs: list (list cell_id)) (fvs: list fancy_val) : iProp Σ :=
-      match cs, fvs with
-        | [], [] => True%I
-        | c :: cells, fv :: fvs =>
-            heap_complete_mapsto_fancy (l, c) fv ∗ heap_complete_mapsto_fancy_vec' (l +ₗ 1) cells fvs
-        | _, _ => False%I
-      end.
-  
-  Definition heap_complete_mapsto_fancy_vec (l: cloc) (fvs: list fancy_val) : iProp Σ :=
-      heap_complete_mapsto_fancy_vec' (fst l) (snd l) fvs.
-  
-  Definition heap_complete_mapsto_val_vec (l: cloc) (v: list val) : iProp Σ :=
-      heap_complete_mapsto_fancy_vec l (FVal <$> v).
-  
-  Definition cell_points_to_value (c : cell_id) (v : val) : iProp Σ :=
-      inr c @↦[heap_name] (inr v).
-
-  Definition cell_points_to_fancy_value (c : cell_id) (fv : fancy_val) : iProp Σ :=
-      inr c @↦[heap_name] (fv2sum fv).
-  
-  Fixpoint cells_points_to_fancy_value_vec (cells : list cell_id) (fvs : list fancy_val) : iProp Σ := match cells, fvs with
-      | [], [] => True%I
-      | cell :: cells, fv :: fvs => (inr cell) @↦[heap_name] (fv2sum fv) ∗ cells_points_to_fancy_value_vec cells fvs
-      | _, _ => False%I
-      end.
-      
-  Global Instance heap_complete_mapsto_fancy_vec'_timeless l cs fvs : Timeless (heap_complete_mapsto_fancy_vec' l cs fvs). 
-  Proof. generalize l, fvs. clear l. clear fvs. induction cs.
-    - simpl. apply _. - intros l fvs. simpl. destruct fvs; first by apply _.
-      apply sep_timeless; apply _.
-  Qed.
-
-  Global Instance heap_complete_mapsto_fancy_vec_timeless l fv : Timeless (heap_complete_mapsto_fancy_vec l fv). 
-  Proof. apply _. Qed.
-
-  Global Instance cell_points_to_value_timeless c v : Timeless (cell_points_to_value c v).
-  Proof. apply _. Qed.
-  Global Instance cell_points_to_fancy_value_timeless c fv : Timeless (cell_points_to_fancy_value c fv). 
-  Proof. apply _. Qed.
-  Global Instance cells_points_to_fancy_value_vec_timeless cells fv : Timeless (cells_points_to_fancy_value_vec cells fv).
-  Proof.
-    induction cells in fv |- *.
-    - simpl. apply _.
-    - simpl. destruct fv; first by apply _. apply sep_timeless; apply _.
-  Qed.
-
 End definitions.
 
-Global Typeclasses Opaque heap_mapsto heap_freeable heap_mapsto_vec.
-Global Instance: Params (@heap_mapsto) 4 := {}.
+(** The a-store of the cells of the fancy bytes: the [a] side of the cell with key [k] is
+    the element [{[k := a]}] of the second component of the camera of the byte region. *)
+Section cell_astore.
+  Context `{!heapGS Σ}.
+
+  Program Definition heap_cell_astore : gmb_astore Σ (gmb_sstate loc FValue) := {|
+    gas_own k a := own heap_bytes_name ((ε, {[k := a]}) : memR) |}.
+  Next Obligation.
+    intros k a b Hab. apply own_proper. split; [done|]. simpl. by apply (ne_proper (singletonM k)).
+  Qed.
+  Next Obligation. intros k a b. by rewrite -own_op -pair_op left_id singleton_op. Qed.
+  Next Obligation.
+    intros k a. iIntros "H". iDestruct (own_valid with "H") as %[_ Hv]. simpl in Hv.
+    by apply singleton_valid in Hv.
+  Qed.
+  Next Obligation.
+    intros k a b Hab. iIntros "H". iApply (own_update with "H").
+    apply prod_update; simpl; [done|]. by apply singleton_update.
+  Qed.
+  Next Obligation.
+    intros I a HI Ha. iMod (own_unit memR heap_bytes_name) as "U".
+    iMod (own_updateP (λ y : memR, ∃ k, I k ∧ y = (ε, {[k := a]})) with "U") as (y) "[%Hy H]".
+    { apply (prod_updateP (ε =.) (λ m', ∃ i, I i ∧ m' = <[i:=a]> (∅ : gmapUR positive cell_aR) ∧
+          (∅ : gmapUR positive cell_aR) !! i = None)).
+      - by apply cmra_update_updateP.
+      - by apply alloc_updateP_strong'.
+      - intros y1 m' <- (k & Hk & -> & _). exists k. split; [done|]. by rewrite insert_empty. }
+    destruct Hy as (k & Hk & ->). iModIntro. iExists k. by iFrame.
+  Qed.
+  Next Obligation.
+    intros k a b. iIntros "H". iDestruct (and_own_discrete_ucmra with "H") as ([z1 z2]) "[Z [%Ha %Hb]]".
+    apply prod_included in Ha as [_ Ha], Hb as [_ Hb]. simpl in Ha, Hb.
+    apply singleton_included_l in Ha as (c & Hc & Hac), Hb as (c' & Hc' & Hbc).
+    rewrite Hc in Hc'. apply (inj Some) in Hc'.
+    iExists c. iSplitL.
+    - iApply (own_mono with "Z"). apply prod_included. split; [apply ucmra_unit_least|].
+      simpl. rewrite singleton_included_l. exists c. by split.
+    - iPureIntro. rewrite -Hc' in Hbc. split; by apply Some_included_total.
+  Qed.
+  Next Obligation. intros. apply point_prop_own. Qed.
+End cell_astore.
+
+Global Typeclasses Opaque heap_freeable.
 Global Instance: Params (@heap_freeable) 5 := {}.
-
-Notation "l ↦ v" := (heap_mapsto l v) (at level 20) : bi_scope.
-
-Notation "c ^↦ v" := (cell_points_to_value c v) (at level 20) : bi_scope.
-Notation "c ^↦! fv" := (cell_points_to_fancy_value c fv) (at level 20) : bi_scope.
-Notation "cs ^↦!∗ fl" := (cells_points_to_fancy_value_vec cs fl) (at level 20) : bi_scope.
-
-Notation "l #↦_" := (heap_complete_mapsto l) (at level 20) : bi_scope.
-Notation "l #↦! fv" := (heap_complete_mapsto_fancy l fv) (at level 20) : bi_scope.
-Notation "l #↦ v" := (heap_complete_mapsto_fancy l (FVal v)) (at level 20) : bi_scope.
-
-Notation "l #↦∗_" := (heap_complete_mapsto_vec l) (at level 20) : bi_scope.
-Notation "l #↦!∗ fv" := (heap_complete_mapsto_fancy_vec l fv) (at level 20) : bi_scope.
-Notation "l #↦∗ v" := (heap_complete_mapsto_val_vec l v) (at level 20) : bi_scope.
-
-Notation "l ↦[^ c ] v" := (heap_mapsto_cells_fancy l c (FVal v)) (at level 20) : bi_scope.
-Notation "l ↦[^ c ]! fv" := (heap_mapsto_cells_fancy l c fv) (at level 20) : bi_scope.
-Notation "l ↦! fv" := (heap_mapsto_fancy l fv) (at level 20) : bi_scope.
-
-Notation "l ↦[^ c ]∗ v" := (heap_mapsto_cells_val_vec l c v) (at level 20) : bi_scope.
-Notation "l ↦[^ c ]!∗ fv" := (heap_mapsto_cells_fancy_vec l c fv) (at level 20) : bi_scope.
-
-Notation "l ↦!∗ fv" := (heap_mapsto_fancy_vec l fv) (at level 20) : bi_scope.
-
-Notation "l ↦∗ vl" := (heap_mapsto_vec l vl) (at level 20) : bi_scope.
-
-Notation "l ↦∗: P " := (∃ vl, l ↦∗ vl ∗ P vl)%I
-  (at level 20, format "l  ↦∗:  P") : bi_scope.
-Notation "l #↦!∗: P " := (∃ vl, l #↦!∗ vl ∗ P vl)%I
-  (at level 20, format "l  #↦!∗:  P") : bi_scope.
 
 Notation "†{ q } l … n" := (heap_freeable l q n)
   (at level 20, q at level 50, format "†{ q } l … n") : bi_scope.
 Notation "† l … n" := (heap_freeable l 1 n) (at level 20) : bi_scope.
-
-Section kmap_lemmas.
-
-  Local Unset Default Proof Using.
-  Context `{FinMap nat M1} `{FinMap K2 M2}.
-  Context (f : nat → K2) `{!Inj (=) (=) f}.
-  (* Local Notation kmap := (kmap (M1:=M1) (M2:=M2)). *)
-  Lemma kmap_map_seq_shift {A} (n : nat) (l : list A) :
-    @kmap K2 M2 _ _ nat M1 _ A f (@map_seq A (M1 A) _ _ n l) = kmap (λ i, f (n + i)%nat) (map_seq 0 l).
-  Proof using All.
-    apply map_eq. intros i. apply option_eq; intros y.
-    rewrite lookup_kmap_Some.
-    setoid_rewrite lookup_kmap_Some => //.
-    2: { intros a b Heq%Inj0. lia. }
-    split.
-    - intros [j [-> [? Hlookup]%lookup_map_seq_Some]].
-      exists (j - n)%nat.
-      replace (n + (j - n))%nat with j by lia.
-      split => //.
-      rewrite lookup_map_seq_Some.
-      split; first lia.
-      by rewrite Nat.sub_0_r.
-    - intros [j [-> [? Hlookup]%lookup_map_seq_Some]].
-      exists (n + j)%nat.
-      split => //.
-      rewrite lookup_map_seq_Some.
-      split; first lia.
-      move: Hlookup.
-      by rewrite Nat.add_sub' Nat.sub_0_r.
-  Qed.
-
-End kmap_lemmas.
 
 Section heap.
   Context `{!heapGS Σ}.
@@ -263,13 +285,6 @@ Section heap.
   Implicit Types σ : state.
   Implicit Types E : coPset.
 
-  (** General properties of mapsto and freeable *)
-  Global Instance heap_mapsto_timeless l v : Timeless (l ↦ v).
-  Proof. apply points_to_timeless. Qed.
-
-  Global Instance heap_mapsto_vec_timeless l vl : Timeless (l ↦∗ vl).
-  Proof. rewrite /heap_mapsto_vec. apply _. Qed.
-
   Global Instance heap_freeable_timeless q l n : Timeless (†{q}l…n).
   Proof. rewrite heap_freeable_eq /heap_freeable_def. apply _. Qed.
 
@@ -279,111 +294,6 @@ Section heap.
     eapply pure_elim; [done|]=> /auth_frag_valid /=.
     rewrite singleton_op -pair_op singleton_valid=> -[? /to_agree_op_inv_L->]; eauto.
   Qed.*)
-
-  Lemma heap_mapsto_vec_nil l : l ↦∗ [] ⊣⊢ True.
-  Proof. by rewrite /heap_mapsto_vec. Qed.
-  
-  Lemma heap_mapsto_fancy_vec_nil l : l ↦!∗ [] ⊣⊢ True.
-  Proof. done. Qed.
-
-  Lemma heap_mapsto_vec_app l vl1 vl2 :
-    l ↦∗ (vl1 ++ vl2) ⊣⊢ l ↦∗ vl1 ∗ (l +ₗ length vl1) ↦∗ vl2.
-  Proof.
-    rewrite /heap_mapsto_vec big_sepL_app.
-    do 2 f_equiv. intros k v. by rewrite shift_loc_assoc_nat.
-  Qed.
-
-  Lemma heap_mapsto_vec_singleton l v : l ↦∗ [v] ⊣⊢ l ↦ v.
-  Proof. by rewrite /heap_mapsto_vec /= shift_loc_0 right_id. Qed.
-
-  Lemma heap_mapsto_vec_cons l v vl:
-    l ↦∗ (v :: vl) ⊣⊢ l ↦ v ∗ (l +ₗ 1) ↦∗ vl.
-  Proof.
-    by rewrite (heap_mapsto_vec_app l [v] vl) heap_mapsto_vec_singleton.
-  Qed.
-
-(*
-  Lemma heap_mapsto_vec_op l vl1 vl2 :
-    length vl1 = length vl2 →
-    l ↦∗ vl1 ∗ l ↦∗ vl2 ⊣⊢ ⌜vl1 = vl2⌝ ∧ l ↦∗ vl1.
-  Proof.
-    intros Hlen%Forall2_same_length. apply (anti_symm (⊢)).
-    - revert l. induction Hlen as [|v1 v2 vl1 vl2 _ _ IH]=> l.
-      { rewrite !heap_mapsto_vec_nil. iIntros "_"; auto. }
-      rewrite !heap_mapsto_vec_cons. iIntros "[[Hv1 Hvl1] [Hv2 Hvl2]]".
-      iDestruct (IH (l +ₗ 1) with "[$Hvl1 $Hvl2]") as "[% $]"; subst.
-      rewrite (inj_iff (.:: vl2)).
-      iDestruct (heap_mapsto_agree with "[$Hv1 $Hv2]") as %<-.
-      iSplit; first done. iFrame.*)
-    (*- by iIntros "[% [$ Hl2]]"; subst.
-  Qed.*)
-
-  (*Lemma heap_mapsto_pred_op l q1 q2 n (Φ : list val → iProp Σ) :
-    (∀ vl, Φ vl -∗ ⌜length vl = n⌝) →
-    l ↦∗{q1}: Φ ∗ l ↦∗{q2}: (λ vl, ⌜length vl = n⌝) ⊣⊢ l ↦∗{q1+q2}: Φ.
-  Proof.
-    intros Hlen. iSplit.
-    - iIntros "[Hmt1 Hmt2]".
-      iDestruct "Hmt1" as (vl) "[Hmt1 Hown]". iDestruct "Hmt2" as (vl') "[Hmt2 %]".
-      iDestruct (Hlen with "Hown") as %?.
-      iCombine "Hmt1" "Hmt2" as "Hmt". rewrite heap_mapsto_vec_op; last congruence.
-      iDestruct "Hmt" as "[_ Hmt]". iExists vl. by iFrame.
-    - iIntros "Hmt". iDestruct "Hmt" as (vl) "[[Hmt1 Hmt2] Hown]".
-      iDestruct (Hlen with "Hown") as %?.
-      iSplitL "Hmt1 Hown"; iExists _; by iFrame.
-  Qed.*)
-
-  (*Lemma heap_mapsto_pred_wand l q Φ1 Φ2 :
-    l ↦∗{q}: Φ1 -∗ (∀ vl, Φ1 vl -∗ Φ2 vl) -∗ l ↦∗{q}: Φ2.
-  Proof.
-    iIntros "Hm Hwand". iDestruct "Hm" as (vl) "[Hm HΦ]". iExists vl.
-    iFrame "Hm". by iApply "Hwand".
-  Qed.*)
-
-  (*Lemma heap_mapsto_pred_iff_proper l q Φ1 Φ2 :
-    □ (∀ vl, Φ1 vl ↔ Φ2 vl) -∗ □ (l ↦∗{q}: Φ1 ↔ l ↦∗{q}: Φ2).
-  Proof.
-    iIntros "#HΦ !>". iSplit; iIntros; iApply (heap_mapsto_pred_wand with "[-]"); try done; [|];
-    iIntros; by iApply "HΦ".
-  Qed.*)
-
-  (*Lemma heap_mapsto_vec_combine l q vl :
-    vl ≠ [] →
-    l ↦∗{q} vl ⊣⊢ own heap_name (◯ [^op list] i ↦ v ∈ vl,
-      {[l +ₗ i := (q, Cinr 0%nat, to_agree v)]}).
-  Proof.
-    rewrite /heap_mapsto_vec heap_mapsto_eq /heap_mapsto_def /heap_mapsto_st=>?.
-    rewrite (big_opL_commute auth_frag) big_opL_commute1 //.
-  Qed.*)
-
-  (*Global Instance heap_mapsto_pred_fractional l (P : list val → iProp Σ):
-    (∀ vl, Persistent (P vl)) → Fractional (λ q, l ↦∗{q}: P)%I.
-  Proof.
-    intros p q q'. iSplit.
-    - iIntros "H". iDestruct "H" as (vl) "[[Hown1 Hown2] #HP]".
-      iSplitL "Hown1"; eauto.
-    - iIntros "[H1 H2]". iDestruct "H1" as (vl1) "[Hown1 #HP1]".
-      iDestruct "H2" as (vl2) "[Hown2 #HP2]".
-      set (ll := min (length vl1) (length vl2)).
-      rewrite -[vl1](firstn_skipn ll) -[vl2](firstn_skipn ll) 2!heap_mapsto_vec_app.
-      iDestruct "Hown1" as "[Hown1 _]". iDestruct "Hown2" as "[Hown2 _]".
-      iCombine "Hown1" "Hown2" as "Hown". rewrite heap_mapsto_vec_op; last first.*)
-  (*
-      { rewrite !firstn_length. subst ll.
-        rewrite -!min_assoc min_idempotent min_comm -min_assoc min_idempotent min_comm. done. }
-      iDestruct "Hown" as "[H Hown]". iDestruct "H" as %Hl. iExists (take ll vl1). iFrame.
-      destruct (min_spec (length vl1) (length vl2)) as [[Hne Heq]|[Hne Heq]].
-      + iClear "HP2". rewrite take_ge; last first.
-        { rewrite -Heq /ll. done. }
-        rewrite drop_ge; first by rewrite app_nil_r. by rewrite -Heq.
-      + iClear "HP1". rewrite Hl take_ge; last first.
-        { rewrite -Heq /ll. done. }
-        rewrite drop_ge; first by rewrite app_nil_r. by rewrite -Heq.
-  Qed. *)
-  (*
-  Global Instance heap_mapsto_pred_as_fractional l q (P : list val → iProp Σ):
-    (∀ vl, Persistent (P vl)) → AsFractional (l ↦∗{q}: P) (λ q, l ↦∗{q}: P)%I q.
-  Proof. split; first done. apply _. Qed.*)
 
   Lemma inter_lookup_Some i j (n : nat):
     i ≤ j < i+n → inter i n !! j = Excl' ().
@@ -417,10 +327,10 @@ Section heap.
 
   (** Properties about heap_freeable_rel and heap_freeable *)
   Lemma heap_freeable_rel_None σ l hF :
-    (∀ m : Z, σ.1 !! (l +ₗ m) = None) → heap_freeable_rel σ hF →
+    (∀ m : Z, σ.(st_mem) !! (l +ₗ m) = None) → heap_freeable_rel σ hF →
     hF !! l.1 = None.
   Proof.
-    intros FRESH REL. apply eq_None_not_Some. intros [[q s] [Hsne REL']%REL].
+    intros FRESH (_ & REL & _). apply eq_None_not_Some. intros [[q s] [Hsne REL']%REL].
     destruct (map_choose s) as [i []%REL'%not_eq_None_Some]; first done.
     move: (FRESH (i - l.2)). by rewrite /shift_loc Zplus_minus.
   Qed.
@@ -428,23 +338,65 @@ Section heap.
   Lemma heap_freeable_is_Some σ hF l n i :
     heap_freeable_rel σ hF →
     hF !! l.1 = Some (1%Qp, inter (l.2) n) →
-    is_Some (σ.1 !! (l +ₗ i)) ↔ 0 ≤ i ∧ i < n.
+    is_Some (σ.(st_mem) !! (l +ₗ i)) ↔ 0 ≤ i ∧ i < n.
   Proof.
-    destruct l as [b j]; rewrite /shift_loc /=. intros REL Hl.
+    destruct l as [b j]; rewrite /shift_loc /=. intros (_ & REL & _) Hl.
     destruct (REL b (1%Qp, inter j n)) as [_ ->]; simpl in *; auto.
     destruct (decide (0 ≤ i ∧ i < n)).
     - rewrite is_Some_alt inter_lookup_Some; lia.
     - rewrite is_Some_alt inter_lookup_None; lia.
   Qed.
 
+  Lemma is_Some_init_mem (σ : state') l n k :
+    is_Some (init_mem l n σ !! k) → (k.1 = l.1 ∧ l.2 ≤ k.2 < l.2 + n) ∨ is_Some (σ !! k).
+  Proof.
+    destruct (decide (k.1 = l.1 ∧ l.2 ≤ k.2 < l.2 + n)) as [|Hn]; [by left|].
+    rewrite lookup_init_mem_ne; [by right|]. lia.
+  Qed.
+
+  Lemma is_Some_free_mem (σ : state') l n k : is_Some (free_mem l n σ !! k) → is_Some (σ !! k).
+  Proof.
+    revert l. induction n as [|n IH]; intros l; simpl; [done|].
+    rewrite lookup_delete_is_Some. intros [_ ?]. by eapply IH.
+  Qed.
+
+  (** A byte allocation in a block that is not a function block, at addresses that are not
+      function addresses, keeps the function heap well formed. *)
+  Lemma fns_ok_init_mem l n σ :
+    σ.(st_fns) !! l.1 = None → fn_addrs_free σ l.2 n → fns_ok σ →
+    fns_ok (init_mem l n $σ σ).
+  Proof.
+    intros Hfb Hfa Hfns b a f Hb. simpl in Hb. destruct (Hfns b a f Hb) as (? & ? & Hnb & Hna & Hd).
+    split_and!; [done|done| | |done]; simpl.
+    - intros i. rewrite lookup_init_mem_ne; [apply Hnb|]. left. simpl. intros Heq. congruence.
+    - intros b' i [Hi|Hi]%is_Some_init_mem; simpl in *; [|by eapply Hna].
+      intros Heq. subst i. apply (Hfa b a f Hb). lia.
+  Qed.
+
+  Lemma fns_ok_free_mem l n σ : fns_ok σ → fns_ok (free_mem l n $σ σ).
+  Proof.
+    intros Hfns b a f Hb. simpl in Hb. destruct (Hfns b a f Hb) as (? & ? & Hnb & Hna & Hd).
+    split_and!; [done|done| | |done]; simpl.
+    - intros i. apply eq_None_not_Some. intros Hs%is_Some_free_mem.
+      rewrite Hnb in Hs. by destruct Hs.
+    - intros b' i Hs%is_Some_free_mem. by eapply Hna.
+  Qed.
+
   Lemma heap_freeable_rel_init_mem l h n σ:
     n ≠ O →
-    (∀ m : Z, σ.1 !! (l +ₗ m) = None) →
+    (∀ m : Z, σ.(st_mem) !! (l +ₗ m) = None) → addr_free σ.(st_mem) l.2 n →
+    σ.(st_fns) !! l.1 = None → fn_addrs_free σ l.2 n →
     heap_freeable_rel σ h →
     heap_freeable_rel (init_mem l n $σ σ)
                       (<[l.1 := (1%Qp, inter (l.2) n)]> h).
   Proof.
-    move=> Hvlnil FRESH REL blk qs /lookup_insert_Some [[<- <-]|[??]].
+    move=> Hvlnil FRESH Hfree Hfb Hfa [Hdisj [REL Hfns]].
+    split; [|split; [|by apply fns_ok_init_mem]].
+    { intros b1 b2 i H1%is_Some_init_mem H2%is_Some_init_mem; simpl in *.
+      destruct H1 as [[-> ?]|H1], H2 as [[-> ?]|H2]; [done| | |by eapply Hdisj].
+      - exfalso. rewrite Hfree in H2; [by destruct H2|lia].
+      - exfalso. rewrite Hfree in H1; [by destruct H1|lia]. }
+    move=> blk qs /lookup_insert_Some [[<- <-]|[??]].
     - split.
       { destruct n as [|n]; simpl in *; [done|]. apply: insert_non_empty. }
       intros i. destruct (decide (l.2 ≤ i ∧ i < l.2 + n)).
@@ -461,55 +413,777 @@ Section heap.
     heap_freeable_rel σ hF →
     heap_freeable_rel (free_mem l n $σ σ) (delete (l.1) hF).
   Proof.
-    intros Hl REL b qs; rewrite lookup_delete_Some=> -[NEQ ?].
+    intros Hl [Hdisj [REL Hfns]]. split; [|split; [|by apply fns_ok_free_mem]].
+    { intros b1 b2 i H1%is_Some_free_mem H2%is_Some_free_mem. by eapply Hdisj. }
+    intros b qs; rewrite lookup_delete_Some=> -[NEQ ?].
     destruct (REL b qs) as [? REL']; auto.
     split; [done|]=> i. by rewrite -REL' lookup_free_mem_ne.
   Qed.
 
-  Lemma heap_freeable_rel_stable σ h l p :
-    heap_freeable_rel σ h → is_Some (σ.1 !! l) →
-    heap_freeable_rel (<[l := p]>σ.1, σ.2) h.
+
+End heap.
+
+
+Section bytes.
+  Context `{!heapGS Σ}.
+  Implicit Types σA σB : gmap loc (lock_state * abyte).
+  Implicit Types bs : list abyte.
+
+  (** ** Structural lemmas *)
+  Global Instance heap_mapsto_st_timeless st l b : Timeless (heap_mapsto_st st l b).
+  Proof. rewrite /heap_mapsto_st. apply _. Qed.
+
+  Global Instance heap_mapsto_bytes_timeless l bs : Timeless (l ↦b bs).
+  Proof. rewrite heap_mapsto_bytes_eq /heap_mapsto_bytes_def /heap_mapsto_st_vec. apply _. Qed.
+
+  Lemma heap_mapsto_bytes_nil l : l ↦b [] ⊣⊢ True.
+  Proof. by rewrite heap_mapsto_bytes_eq. Qed.
+
+  Lemma heap_mapsto_st_vec_app st l bs1 bs2 :
+    heap_mapsto_st_vec st l (bs1 ++ bs2) ⊣⊢
+    heap_mapsto_st_vec st l bs1 ∗ heap_mapsto_st_vec st (l +ₗ length bs1) bs2.
   Proof.
-    intros REL Hσ blk qs Hqs. destruct (REL blk qs) as [? REL']; first done.
-    split; [done|]=> i. rewrite -REL' lookup_insert_is_Some.
-    destruct (decide (l = (blk, i))); naive_solver.
-  Qed.
-  
-  Lemma lookup_init_mem_prev l n σ :
-      init_mem (l +ₗ 1) n σ.1 !! l = σ.1 !! l.
-  Proof.
-      rewrite lookup_init_mem_ne /=; first by done. right. left. lia.
+    rewrite /heap_mapsto_st_vec big_sepL_app.
+    do 2 f_equiv. intros k b. by rewrite shift_loc_assoc_nat.
   Qed.
 
-  (** Weakest precondition *)
-  Lemma heap_alloc_vs σ l n :
-    (∀ m : Z, σ.1 !! (l +ₗ m) = None) →
-    non_atomic_map heap_name (σ.1) ⊢
-    |==> non_atomic_map heap_name ((init_mem l n σ.1))
-       ∗ l ↦∗ (repeat (LitV LitPoison) n).
+  Lemma heap_mapsto_st_vec_cons st l b bs :
+    heap_mapsto_st_vec st l (b :: bs) ⊣⊢
+    heap_mapsto_st st l b ∗ heap_mapsto_st_vec st (l +ₗ 1) bs.
   Proof.
-    generalize l. clear l. induction n.
-     - iIntros. iFrame. iModIntro. by rewrite /heap_mapsto_vec.
-     - iIntros (l all) "σ". iMod (IHn (l +ₗ 1) with "σ") as "[σ rep]".
-        + intros m. rewrite shift_loc_assoc. apply all.
-        + iMod (non_atomic_map_insert _ l (LitV LitPoison) with "σ") as "[pt σ]".
-           * rewrite lookup_init_mem_prev. rewrite <- (shift_loc_0 l). apply all.
-           * iFrame. rewrite /heap_mapsto_vec. simpl. rewrite shift_loc_0.
-             rewrite /heap_mapsto. iFrame. setoid_rewrite shift_loc_assoc.
-             assert (∀ (i: nat) , (1 + i) = (S i)) as Hi by lia. setoid_rewrite Hi.
-             iFrame. done.
+    rewrite (heap_mapsto_st_vec_app _ _ [b] bs) /heap_mapsto_st_vec /=.
+    by rewrite shift_loc_0 right_id.
   Qed.
 
-  Lemma heap_alloc (σ: state) l n :
+  Lemma heap_mapsto_bytes_app l bs1 bs2 :
+    l ↦b (bs1 ++ bs2) ⊣⊢ l ↦b bs1 ∗ (l +ₗ length bs1) ↦b bs2.
+  Proof. rewrite heap_mapsto_bytes_eq. apply heap_mapsto_st_vec_app. Qed.
+
+  Lemma heap_mapsto_bytes_cons l b bs :
+    l ↦b (b :: bs) ⊣⊢ l ↦b [b] ∗ (l +ₗ 1) ↦b bs.
+  Proof. by rewrite (heap_mapsto_bytes_app l [b] bs). Qed.
+
+  Lemma heap_mapsto_bytes_st_vec l bs : l ↦b bs ⊣⊢ heap_mapsto_st_vec (RSt 0) l bs.
+  Proof. by rewrite heap_mapsto_bytes_eq. Qed.
+
+  Local Lemma bown_op (a b : gmap_viewR loc (agreeR (leibnizO bval))) :
+    own heap_bytes_name ((a ⋅ b, ε) : memR) ⊣⊢
+      own heap_bytes_name ((a, ε) : memR) ∗ own heap_bytes_name ((b, ε) : memR).
+  Proof. by rewrite -own_op -pair_op ucmra_unit_left_id. Qed.
+
+  Local Lemma bown_update (a b : gmap_viewR loc (agreeR (leibnizO bval))) :
+    a ~~> b → own heap_bytes_name ((a, ε) : memR) ==∗ own heap_bytes_name ((b, ε) : memR).
+  Proof. iIntros (?) "H". iApply (own_update with "H"). by apply prod_update. Qed.
+
+  Local Lemma bown_valid (a : gmap_viewR loc (agreeR (leibnizO bval))) :
+    own heap_bytes_name ((a, ε) : memR) -∗ ⌜✓ a⌝.
+  Proof. iIntros "H". by iDestruct (own_valid with "H") as %[? _]. Qed.
+
+  Local Lemma bown_valid_2 (a b : gmap_viewR loc (agreeR (leibnizO bval))) :
+    own heap_bytes_name ((a, ε) : memR) -∗ own heap_bytes_name ((b, ε) : memR) -∗ ⌜✓ (a ⋅ b)⌝.
+  Proof. iIntros "A B". iApply bown_valid. rewrite bown_op. iFrame. Qed.
+
+  Lemma heap_mapsto_st_ne st st' l l' b b' :
+    heap_mapsto_st st l b -∗ heap_mapsto_st st' l' b' -∗ ⌜l ≠ l'⌝.
+  Proof.
+    iIntros "H1 H2". iDestruct (bown_valid_2 with "H1 H2") as %Hv.
+    iPureIntro. intros <-.
+    apply gmap_view_frag_op_valid in Hv as [Hq _]. by apply dfrac_valid_own_r in Hq.
+  Qed.
+
+  Lemma heap_mapsto_st_excl st st' l b b' :
+    heap_mapsto_st st l b -∗ heap_mapsto_st st' l b' -∗ False.
+  Proof. iIntros "H1 H2". by iDestruct (heap_mapsto_st_ne with "H1 H2") as %?. Qed.
+
+  (** ** Single locations *)
+  Lemma heap_mapsto_st_lookup σA l ls b :
+    bheap σA -∗ heap_mapsto_st ls l b -∗ ⌜σA !! l = Some (ls, b)⌝.
+  Proof.
+    iIntros "H● H◯". iDestruct (bown_valid_2 with "H● H◯") as %Hv.
+    iPureIntro.
+    apply gmap_view_both_dfrac_valid_discrete_total in Hv as (av' & _ & _ & Hav' & _ & Hincl).
+    apply lookup_fmap_Some in Hav' as [v' [<- Hv']].
+    apply (to_agree_included_L (A:=leibnizO bval)) in Hincl. by rewrite Hincl.
+  Qed.
+
+  Lemma heap_mapsto_st_update σA l ls b ls' b' :
+    bheap σA -∗ heap_mapsto_st ls l b ==∗
+      ⌜σA !! l = Some (ls, b)⌝ ∗
+      bheap (<[l := (ls', b')]> σA) ∗ heap_mapsto_st ls' l b'.
+  Proof.
+    iIntros "H● H◯". iDestruct (heap_mapsto_st_lookup with "H● H◯") as %Hl.
+    iSplitR; [done|]. rewrite /bheap /heap_mapsto_st.
+    iAssert (own heap_bytes_name
+      ((gmap_view_auth (V:=agreeR (leibnizO bval)) (DfracOwn 1) (to_agree <$> σA) ⋅
+        gmap_view_frag (V:=agreeR (leibnizO bval)) l (DfracOwn 1) (to_agree (ls, b)), ε) : memR))
+      with "[H● H◯]" as "H"; [rewrite bown_op; iFrame|].
+    iMod (bown_update _
+      (gmap_view_auth (V:=agreeR (leibnizO bval)) (DfracOwn 1) (to_agree <$> <[l := (ls', b')]> σA) ⋅
+        gmap_view_frag (V:=agreeR (leibnizO bval)) l (DfracOwn 1) (to_agree (ls', b'))) with "H") as "H";
+      [rewrite fmap_insert; apply: gmap_view_replace; done|].
+    rewrite bown_op. iDestruct "H" as "[$ $]". done.
+  Qed.
+
+  Lemma heap_bytes_alloc_vs σA l b :
+    σA !! l = None →
+    bheap σA ==∗ bheap (<[l := (RSt 0, b)]> σA) ∗ heap_mapsto_st (RSt 0) l b.
+  Proof.
+    iIntros (Hl) "H●". rewrite /bheap /heap_mapsto_st.
+    iMod (bown_update _
+      (gmap_view_auth (V:=agreeR (leibnizO bval)) (DfracOwn 1) (to_agree <$> <[l := (RSt 0, b)]> σA) ⋅
+        gmap_view_frag (V:=agreeR (leibnizO bval)) l (DfracOwn 1) (to_agree (RSt 0, b))) with "H●") as "H".
+    { rewrite fmap_insert. apply: gmap_view_alloc; [|done|done]. rewrite lookup_fmap Hl. done. }
+    rewrite bown_op. iDestruct "H" as "[$ $]". done.
+  Qed.
+
+  Lemma heap_bytes_dealloc_vs σA l b :
+    bheap σA -∗ heap_mapsto_st (RSt 0) l b ==∗
+    ⌜σA !! l = Some (RSt 0, b)⌝ ∗ bheap (delete l σA).
+  Proof.
+    iIntros "H● H◯". iDestruct (heap_mapsto_st_lookup with "H● H◯") as %Hl.
+    iSplitR; [done|]. rewrite /bheap /heap_mapsto_st.
+    iAssert (own heap_bytes_name
+      ((gmap_view_auth (V:=agreeR (leibnizO bval)) (DfracOwn 1) (to_agree <$> σA) ⋅
+        gmap_view_frag (V:=agreeR (leibnizO bval)) l (DfracOwn 1) (to_agree (RSt 0, b)), ε) : memR))
+      with "[H● H◯]" as "H"; [rewrite bown_op; iFrame|].
+    iApply (bown_update with "H"). rewrite fmap_delete. apply: gmap_view_delete.
+  Qed.
+
+  Lemma alter_insert_Some {A} (m : gmap loc A) l (f : A → A) x :
+    m !! l = Some x → alter f l m = <[l := f x]> m.
+  Proof.
+    intros Hl. apply map_eq. intros l'. destruct (decide (l = l')) as [<-|].
+    - by rewrite lookup_alter lookup_insert Hl.
+    - by rewrite lookup_alter_ne // lookup_insert_ne.
+  Qed.
+
+  (** ** Ranges *)
+
+  (** Set the lock states of the [bs] at [l] to [st], and their bytes to [bs]. *)
+  Fixpoint mem_set (st : lock_state) (l : loc) (bs : list abyte) (σ : state') : state' :=
+    match bs with
+    | [] => σ
+    | b :: bs => <[l:=(st, b)]>(mem_set st (l +ₗ 1) bs σ)
+    end.
+
+  Lemma mem_set_write l bs σ : mem_set (RSt 0) l bs σ = mem_write l bs σ.
+  Proof. revert l. induction bs as [|b bs IH]; intros l; [done|]. by rewrite /= IH. Qed.
+
+  Lemma lookup_mem_set_out st l bs σ l' :
+    (∀ i : nat, (i < length bs)%nat → l' ≠ l +ₗ i) → mem_set st l bs σ !! l' = σ !! l'.
+  Proof.
+    revert l. induction bs as [|b bs IH]; intros l Hl'; simpl; [done|].
+    rewrite lookup_insert_ne; last first.
+    { intros ->. apply (Hl' 0%nat); [simpl; lia|]. by rewrite shift_loc_0. }
+    apply IH. intros i ?. rewrite -shift_loc_S. apply Hl'. simpl. lia.
+  Qed.
+
+  Lemma mem_set_alter f st l bs σ :
+    mem_range (.= st) σ l bs → mem_alter f l (length bs) σ = mem_set (f st) l bs σ.
+  Proof.
+    revert l. induction bs as [|b bs IH]; intros l; [done|]. intros [(ls & Hl & ->) Hr].
+    rewrite /= IH // (alter_insert_Some _ _ _ (st, b)) //.
+    rewrite lookup_mem_set_out //. intros i Hi. apply shift_loc_ne_S.
+  Qed.
+
+  Lemma heap_st_vec_lookup σA st l bs :
+    bheap σA -∗ heap_mapsto_st_vec st l bs -∗ ⌜mem_range (.= st) σA l bs⌝.
+  Proof.
+    iInduction bs as [|b bs] "IH" forall (l); iIntros "H● Hbs"; [done|].
+    rewrite heap_mapsto_st_vec_cons. iDestruct "Hbs" as "[Hb Hbs]".
+    iDestruct (heap_mapsto_st_lookup with "H● Hb") as %Hl.
+    iDestruct ("IH" with "H● Hbs") as %Hr. iPureIntro. split; [|done]. by eexists.
+  Qed.
+
+  Lemma heap_st_vec_set σA st st' l bs bs' :
+    length bs' = length bs →
+    bheap σA -∗ heap_mapsto_st_vec st l bs ==∗
+      ⌜mem_range (.= st) σA l bs⌝ ∗ bheap (mem_set st' l bs' σA) ∗ heap_mapsto_st_vec st' l bs'.
+  Proof.
+    iIntros (Hlen) "H● Hbs". iDestruct (heap_st_vec_lookup with "H● Hbs") as %Hr.
+    iSplitR; [done|]. clear Hr.
+    iInduction bs as [|b bs] "IH" forall (l bs' Hlen); destruct bs' as [|b' bs']; try done.
+    { by iFrame. }
+    rewrite !heap_mapsto_st_vec_cons. iDestruct "Hbs" as "[Hb Hbs]".
+    iMod ("IH" $! _ bs' with "[] H● Hbs") as "[H● $]"; [by simplify_eq/=|].
+    iMod (heap_mapsto_st_update _ _ _ _ st' b' with "H● Hb") as "(_ & $ & $)". done.
+  Qed.
+
+  (** A change of the byte heap that keeps its domain (and the function heap). *)
+  Lemma heap_freeable_rel_dom (σ : state) σA' b' hF :
+    (∀ l, is_Some (σ.(st_mem) !! l) ↔ is_Some (σA' !! l)) →
+    heap_freeable_rel σ hF → heap_freeable_rel (State σA' b' σ.(st_fns)) hF.
+  Proof.
+    intros Hdom [Hdisj [REL Hfns]]. split_and!; simpl.
+    - intros b1 b2 i. rewrite -!Hdom. apply Hdisj.
+    - intros blk qs Hqs. destruct (REL blk qs Hqs) as [? REL'].
+      split; [done|]. intros i. by rewrite -Hdom.
+    - intros b a f Hb. destruct (Hfns b a f Hb) as (? & ? & Hnb & Hna & Hd).
+      split_and!; simpl; [done|done| | |done].
+      + intros i. apply eq_None_not_Some. rewrite -Hdom Hnb. by intros [].
+      + intros b'' i. rewrite -Hdom. apply Hna.
+  Qed.
+
+  Lemma is_Some_mem_write' (σ : state') l bs l' :
+    (∀ i : nat, (i < length bs)%nat → is_Some (σ !! (l +ₗ i))) →
+    is_Some (mem_write l bs σ !! l') ↔ is_Some (σ !! l').
+  Proof.
+    intros Hbs. destruct (loc_range_dec l (length bs) l') as [[i [Hi ->]]|Hout].
+    - destruct (lookup_lt_is_Some_2 bs i) as [b' Hb']; [lia|].
+      rewrite (lookup_mem_write_in _ _ _ _ b') //. split; [intros _; by apply Hbs|eauto].
+    - by rewrite lookup_mem_write_out.
+  Qed.
+
+  Lemma is_Some_mem_write P (σ : state') l bs0 bs l' :
+    mem_range P σ l bs0 → length bs = length bs0 →
+    is_Some (mem_write l bs σ !! l') ↔ is_Some (σ !! l').
+  Proof.
+    intros Hbs Hlen. destruct (loc_range_dec l (length bs0) l') as [[i [Hi ->]]|Hout].
+    - destruct (mem_range_lookup_1 _ _ _ _ i Hbs Hi) as (ls & b & Hl & _).
+      destruct (lookup_lt_is_Some_2 bs i) as [b' Hb']; [lia|].
+      rewrite (lookup_mem_write_in _ _ _ _ b') //; rewrite Hl; split; eauto.
+    - rewrite lookup_mem_write_out //. by rewrite Hlen.
+  Qed.
+
+  Lemma mem_alter_mem_write f l bs σB :
+    mem_write l bs (mem_alter f l (length bs) σB) = mem_write l bs σB.
+  Proof.
+    apply map_eq. intros l'. destruct (loc_range_dec l (length bs) l') as [[i [Hi ->]]|Hout].
+    - destruct (lookup_lt_is_Some_2 bs i) as [b Hb]; [lia|].
+      by rewrite !(lookup_mem_write_in _ _ _ _ b).
+    - by rewrite !lookup_mem_write_out // lookup_mem_alter_out.
+  Qed.
+End bytes.
+
+(** * The bank of guarded reads *)
+Section bank_pure.
+  Implicit Types (R : gmap nat (loc * list abyte)) (σA σB : state') (i : nat)
+    (e : loc * list abyte) (bs : list abyte).
+
+  Lemma adj_ls_0 ls : adj_ls 0 ls = ls.
+  Proof. destruct ls; by rewrite /= ?Nat.add_0_r. Qed.
+
+  Lemma bcnt_insert R i e l' :
+    R !! i = None →
+    bcnt (<[i:=e]> R) l' = ((if decide (in_rng e.1 (length e.2) l') then 1 else 0) + bcnt R l')%nat.
+  Proof.
+    intros Hi. rewrite /bcnt map_filter_insert /=. case_decide.
+    - rewrite map_size_insert_None //. apply map_lookup_filter_None_2. by left.
+    - by rewrite delete_notin.
+  Qed.
+
+  Lemma bcnt_delete R i e l' :
+    R !! i = Some e →
+    bcnt R l' = ((if decide (in_rng e.1 (length e.2) l') then 1 else 0) + bcnt (delete i R) l')%nat.
+  Proof.
+    intros Hi. rewrite -{1}(insert_delete R i e) //. apply bcnt_insert. apply lookup_delete.
+  Qed.
+
+  Lemma bcnt_0 R l' : (∀ i e, R !! i = Some e → ¬ in_rng e.1 (length e.2) l') → bcnt R l' = 0%nat.
+  Proof.
+    intros H. rewrite /bcnt. apply map_size_empty_iff, map_filter_empty_iff.
+    intros i e Hi. by apply (H i e).
+  Qed.
+
+  Lemma bank_disj_bcnt R l n (j : nat) : bank_disj R l n → (j < n)%nat → bcnt R (l +ₗ j) = 0%nat.
+  Proof. intros H Hj. apply bcnt_0. intros i e Hi. by apply (H i e). Qed.
+
+  Lemma bank_wf_bcnt R σA l : bank_wf R σA → σA !! l = None → bcnt R l = 0%nat.
+  Proof.
+    intros Hwf Hl. apply bcnt_0. intros i e Hi (j & Hj & ->).
+    destruct (mem_range_lookup_1 _ _ _ _ j (Hwf i e Hi) Hj) as (? & ? & Hl' & _).
+    by rewrite Hl' in Hl.
+  Qed.
+
+  (** ** Ranges of [σB] from ranges of [σA] *)
+  Lemma bank_rel_reading R σA σB l bs :
+    bank_rel R σA σB → mem_range is_reading σA l bs → mem_range is_reading σB l bs.
+  Proof.
+    rewrite !mem_range_lookup. intros Hr H i b Hb. destruct (H i b Hb) as (ls & Hl & [n ->]).
+    rewrite Hr Hl /=. eexists. split; [done|]. by eexists.
+  Qed.
+
+  Lemma bank_rel_reading_S R σA σB l bs :
+    bank_rel R σA σB → mem_range is_reading_S σA l bs → mem_range is_reading_S σB l bs.
+  Proof.
+    rewrite !mem_range_lookup. intros Hr H i b Hb. destruct (H i b Hb) as (ls & Hl & [n ->]).
+    rewrite Hr Hl /=. eexists. split; [done|]. by eexists.
+  Qed.
+
+  Lemma bank_rel_disj P R σA σB l bs :
+    bank_rel R σA σB → bank_disj R l (length bs) →
+    mem_range P σA l bs → mem_range P σB l bs.
+  Proof.
+    rewrite !mem_range_lookup. intros Hr Hd H i b Hb. destruct (H i b Hb) as (ls & Hl & HP).
+    rewrite Hr Hl /= (bank_disj_bcnt _ _ _ i Hd); [|by eapply lookup_lt_Some].
+    rewrite adj_ls_0. eauto.
+  Qed.
+
+  (** ** Updates *)
+  Lemma bank_rel_mem_alter Q f R σA σB l bs :
+    (∀ c ls, Q ls → f (adj_ls c ls) = adj_ls c (f ls)) →
+    bank_rel R σA σB → mem_range Q σA l bs →
+    bank_rel R (mem_alter f l (length bs) σA) (mem_alter f l (length bs) σB).
+  Proof.
+    intros Hf Hr HQ l'. destruct (loc_range_dec l (length bs) l') as [[i [Hi ->]]|Hout].
+    - rewrite !lookup_mem_alter_in // Hr.
+      destruct (mem_range_lookup_1 _ _ _ _ i HQ Hi) as (ls & b & Hl & HQl & _).
+      rewrite Hl /= Hf //.
+    - by rewrite !lookup_mem_alter_out.
+  Qed.
+
+  Lemma bank_rel_mem_alter_inc R σA σB l n :
+    bank_rel R σA σB → bank_rel R (mem_alter ls_inc l n σA) (mem_alter ls_inc l n σB).
+  Proof.
+    intros Hr l'. destruct (loc_range_dec l n l') as [[i [Hi ->]]|Hout].
+    - rewrite !lookup_mem_alter_in // Hr. destruct (σA !! (l +ₗ i)) as [[[]]|]; done.
+    - by rewrite !lookup_mem_alter_out.
+  Qed.
+
+  Lemma bank_rel_mem_alter_wst R σA σB l n :
+    bank_rel R σA σB →
+    bank_rel R (mem_alter (λ _, WSt) l n σA) (mem_alter (λ _, WSt) l n σB).
+  Proof.
+    intros Hr l'. destruct (loc_range_dec l n l') as [[i [Hi ->]]|Hout].
+    - rewrite !lookup_mem_alter_in // Hr. destruct (σA !! (l +ₗ i)) as [[[]]|]; done.
+    - by rewrite !lookup_mem_alter_out.
+  Qed.
+
+  Lemma bank_rel_mem_alter_dec R σA σB l bs :
+    bank_rel R σA σB → mem_range is_reading_S σA l bs →
+    bank_rel R (mem_alter ls_dec l (length bs) σA) (mem_alter ls_dec l (length bs) σB).
+  Proof.
+    intros. eapply bank_rel_mem_alter; [|done..]. intros c ls [n ->]. done.
+  Qed.
+
+  Lemma bank_rel_mem_write R σA σB l bs bs' :
+    length bs' = length bs →
+    bank_rel R σA σB → bank_disj R l (length bs) →
+    bank_rel R (mem_write l bs' σA) (mem_write l bs' σB).
+  Proof.
+    intros Hlen Hr Hd l'. destruct (loc_range_dec l (length bs) l') as [[i [Hi ->]]|Hout].
+    - destruct (lookup_lt_is_Some_2 bs' i) as [b' Hb']; [lia|].
+      rewrite !(lookup_mem_write_in _ _ _ _ b') // (bank_disj_bcnt _ _ _ i Hd) //.
+    - rewrite !lookup_mem_write_out ?Hlen //.
+  Qed.
+
+  Lemma bank_rel_insert R σA σB l p :
+    bank_rel R σA σB → bcnt R l = 0%nat → bank_rel R (<[l:=p]> σA) (<[l:=p]> σB).
+  Proof.
+    intros Hr H0 l'. destruct (decide (l = l')) as [<-|].
+    - rewrite !lookup_insert /= H0 adj_ls_0. by destruct p.
+    - rewrite !lookup_insert_ne //.
+  Qed.
+
+  Lemma bank_rel_delete R σA σB l :
+    bank_rel R σA σB → bank_rel R (delete l σA) (delete l σB).
+  Proof.
+    intros Hr l'. destruct (decide (l = l')) as [<-|].
+    - by rewrite !lookup_delete.
+    - rewrite !lookup_delete_ne //.
+  Qed.
+
+  Lemma bank_rel_lookup_None R σA σB l : bank_rel R σA σB → σB !! l = None → σA !! l = None.
+  Proof. intros Hr. rewrite Hr. by destruct (σA !! l). Qed.
+
+  Lemma bank_rel_add R σA σB i l bs :
+    bank_rel R σA σB → R !! i = None → mem_range is_reading σA l bs →
+    bank_rel (<[i:=(l, bs)]> R) σA (mem_alter ls_inc l (length bs) σB).
+  Proof.
+    intros Hr Hi Hrd l'. rewrite (bcnt_insert _ _ _ _ Hi) /=.
+    destruct (loc_range_dec l (length bs) l') as [[j [Hj ->]]|Hout].
+    - rewrite decide_True; [|by exists j].
+      destruct (mem_range_lookup_1 _ _ _ _ j Hrd Hj) as (ls & b & Hl & [n ->] & _).
+      rewrite lookup_mem_alter_in // Hr Hl /=. do 3 f_equal. lia.
+    - rewrite decide_False; [|intros (j & ? & ?); by eapply Hout].
+      by rewrite lookup_mem_alter_out.
+  Qed.
+
+  Lemma bank_rel_remove R σA σB i l bs :
+    bank_rel R σA σB → R !! i = Some (l, bs) → mem_range is_reading σA l bs →
+    bank_rel (delete i R) σA (mem_alter ls_dec l (length bs) σB).
+  Proof.
+    intros Hr Hi Hrd l'. move: (Hr l'). rewrite (bcnt_delete _ _ _ l' Hi) /=. intros Hrl.
+    destruct (loc_range_dec l (length bs) l') as [[j [Hj ->]]|Hout].
+    - rewrite decide_True in Hrl; [|by exists j].
+      destruct (mem_range_lookup_1 _ _ _ _ j Hrd Hj) as (ls & b & Hl & [n ->] & _).
+      rewrite lookup_mem_alter_in // Hrl Hl /=. do 3 f_equal. lia.
+    - rewrite decide_False in Hrl; [|intros (j & ? & ?); by eapply Hout].
+      by rewrite lookup_mem_alter_out.
+  Qed.
+
+  (** ** Well-formedness *)
+  Lemma bank_wf_mem_alter f R σA l n :
+    (∀ ls, is_reading ls → is_reading (f ls)) →
+    bank_wf R σA → bank_wf R (mem_alter f l n σA).
+  Proof.
+    intros Hf Hwf i e Hi. move: (Hwf i e Hi). rewrite !mem_range_lookup. intros H j b Hb.
+    destruct (H j b Hb) as (ls & Hl & Hrd). destruct (loc_range_dec l n (e.1 +ₗ j)) as [[k [Hk Heq]]|Hout].
+    - rewrite Heq lookup_mem_alter_in // -Heq Hl /=. eauto.
+    - rewrite lookup_mem_alter_out //. eauto.
+  Qed.
+
+  Lemma bank_wf_mem_alter_disj f R σA l n :
+    bank_disj R l n → bank_wf R σA → bank_wf R (mem_alter f l n σA).
+  Proof.
+    intros Hd Hwf i e Hi. move: (Hwf i e Hi). rewrite !mem_range_lookup. intros H j b Hb.
+    destruct (H j b Hb) as (ls & Hl & Hrd). rewrite lookup_mem_alter_out //.
+    - eauto.
+    - intros k Hk Heq. apply (Hd i e Hi k Hk). exists j. split; [by eapply lookup_lt_Some|done].
+  Qed.
+
+  Lemma bank_wf_mem_write R σA l bs :
+    bank_disj R l (length bs) → bank_wf R σA → bank_wf R (mem_write l bs σA).
+  Proof.
+    intros Hd Hwf i e Hi. move: (Hwf i e Hi). rewrite !mem_range_lookup. intros H j b Hb.
+    destruct (H j b Hb) as (ls & Hl & Hrd). rewrite lookup_mem_write_out //.
+    - eauto.
+    - intros k Hk Heq. apply (Hd i e Hi k Hk). exists j. split; [by eapply lookup_lt_Some|done].
+  Qed.
+
+  Lemma bank_wf_insert R σA l p : σA !! l = None → bank_wf R σA → bank_wf R (<[l:=p]> σA).
+  Proof.
+    intros Hl Hwf i e Hi. move: (Hwf i e Hi). rewrite !mem_range_lookup. intros H j b Hb.
+    destruct (H j b Hb) as (ls & Hl' & Hrd). rewrite lookup_insert_ne; [eauto|].
+    intros ->. by rewrite Hl in Hl'.
+  Qed.
+
+  Lemma bank_wf_delete R σA l :
+    bank_disj R l 1 → bank_wf R σA → bank_wf R (delete l σA).
+  Proof.
+    intros Hd Hwf i e Hi. move: (Hwf i e Hi). rewrite !mem_range_lookup. intros H j b Hb.
+    destruct (H j b Hb) as (ls & Hl' & Hrd). rewrite lookup_delete_ne; [eauto|].
+    intros Heq. apply (Hd i e Hi 0%nat); [lia|]. rewrite shift_loc_0 Heq.
+    exists j. split; [by eapply lookup_lt_Some|done].
+  Qed.
+
+  Lemma bank_wf_add R σA i l bs :
+    mem_range is_reading σA l bs → bank_wf R σA → bank_wf (<[i:=(l, bs)]> R) σA.
+  Proof.
+    intros Hrd Hwf i' e. destruct (decide (i = i')) as [<-|].
+    - rewrite lookup_insert. by intros [= <-].
+    - rewrite lookup_insert_ne //. apply Hwf.
+  Qed.
+
+  Lemma bank_wf_remove R σA i : bank_wf R σA → bank_wf (delete i R) σA.
+  Proof.
+    intros Hwf i' e. destruct (decide (i = i')) as [<-|].
+    - by rewrite lookup_delete.
+    - rewrite lookup_delete_ne //. apply Hwf.
+  Qed.
+
+  Lemma bank_disj_tail R l b bs :
+    bank_disj R l (length (b :: bs)) → bank_disj R (l +ₗ 1) (length bs).
+  Proof.
+    intros H i e Hi j Hj. rewrite -shift_loc_S. apply (H i e Hi (S j)). simpl. lia.
+  Qed.
+
+  Lemma bank_disj_head R l b bs : bank_disj R l (length (b :: bs)) → bank_disj R l 1.
+  Proof. intros H i e Hi j Hj. apply (H i e Hi j). simpl. lia. Qed.
+End bank_pure.
+
+Section bank.
+  Context `{!heapGS Σ}.
+  Context `{!invGS Σ}.
+  Implicit Types (σA σB : state') (bs : list abyte).
+  Implicit Types M : gmap nat ((loc * list abyte) * iProp Σ).
+
+  (** An entry of the bank does not overlap the bytes owned by a writer. *)
+  Lemma bbank_entry_disj E e st l bs :
+    ↑naN ⊆ E →
+    bbank_entry e -∗ heap_mapsto_st_vec st l bs ={E}=∗
+      ⌜∀ j : nat, (j < length bs)%nat → ¬ in_rng e.1.1 (length e.1.2) (l +ₗ j)⌝ ∗
+      bbank_entry e ∗ heap_mapsto_st_vec st l bs.
+  Proof.
+    iIntros (?) "Entry Hbs".
+    destruct (decide (Exists (λ j : nat, in_rng e.1.1 (length e.1.2) (l +ₗ j)) (seq 0 (length bs))))
+      as [Hex|Hnex]; last first.
+    { iModIntro. iFrame. iPureIntro. intros j Hj Hin. apply Hnex.
+      apply Exists_exists. exists j. split; [apply elem_of_seq; lia|done]. }
+    apply Exists_exists in Hex as (j & Hj%elem_of_seq & (k & Hk & Heq)).
+    iDestruct "Entry" as "(G & %P & %d & £ & #Guard & #HP)".
+    iMod (guards_open_later with "Guard G") as "Open"; [done|].
+    iMod (lc_fupd_elim_laterN with "£ Open") as ">[P _]".
+    iDestruct ("HP" with "P") as (bvs Hlen') "Pt".
+    destruct (lookup_lt_is_Some_2 bvs k) as [bv Hbv]; [lia|].
+    destruct (lookup_lt_is_Some_2 bs j) as [b Hb]; [lia|].
+    iDestruct (big_sepL_lookup with "Pt") as "Pt"; [done|].
+    iDestruct (big_sepL_lookup with "Hbs") as "Hbs"; [done|].
+    iEval (rewrite -Heq) in "Pt".
+    by iDestruct (heap_mapsto_st_ne with "Hbs Pt") as %?.
+  Qed.
+
+  Lemma bbank_disj E M st l bs :
+    ↑naN ⊆ E →
+    ([∗ map] e ∈ M, bbank_entry e) -∗ heap_mapsto_st_vec st l bs ={E}=∗
+      ⌜bank_disj (fst <$> M) l (length bs)⌝ ∗
+      ([∗ map] e ∈ M, bbank_entry e) ∗ heap_mapsto_st_vec st l bs.
+  Proof.
+    iIntros (?). iInduction M as [|i e M Hi] "IH" using map_ind; iIntros "Entries Hbs".
+    { iFrame. iPureIntro. intros i e. by rewrite fmap_empty lookup_empty. }
+    rewrite big_sepM_insert //. iDestruct "Entries" as "[Entry Entries]".
+    iMod (bbank_entry_disj with "Entry Hbs") as "(%H1 & Entry & Hbs)"; [done|].
+    iMod ("IH" with "Entries Hbs") as "(%H2 & Entries & $)". iFrame. iPureIntro.
+    intros i' e'. rewrite fmap_insert. destruct (decide (i = i')) as [<-|].
+    - rewrite lookup_insert. intros [= <-]. apply H1.
+    - rewrite lookup_insert_ne //. apply H2.
+  Qed.
+
+  (** ** The ghost state of the byte region *)
+  Lemma bytes_ctx_empty : bheap ∅ -∗ bbank_auth ∅ -∗ bytes_ctx ∅.
+  Proof.
+    iIntros "H● Hbank". iExists ∅, ∅. rewrite big_sepM_empty. iFrame "H● Hbank".
+    iSplit. { iPureIntro. intros l. by rewrite fmap_empty !lookup_empty. }
+    iPureIntro. intros i e. by rewrite fmap_empty lookup_empty.
+  Qed.
+
+  Lemma bytes_ctx_lookup σB l bs :
+    bytes_ctx σB -∗ l ↦b bs -∗ ⌜mem_range is_reading σB l bs⌝.
+  Proof.
+    iIntros "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) Hbs".
+    rewrite heap_mapsto_bytes_st_vec.
+    iDestruct (heap_st_vec_lookup with "H● Hbs") as %Hrd. iPureIntro.
+    eapply bank_rel_reading; [done|]. eapply mem_range_impl; [|done]. intros ? ->. by eexists.
+  Qed.
+
+  Lemma bytes_ctx_lookup_reading σB l bs :
+    bytes_ctx σB -∗ heap_mapsto_st_vec (RSt 1) l bs -∗ ⌜mem_range is_reading_S σB l bs⌝.
+  Proof.
+    iIntros "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) Hbs".
+    iDestruct (heap_st_vec_lookup with "H● Hbs") as %Hrd. iPureIntro.
+    eapply bank_rel_reading_S; [done|]. eapply mem_range_impl; [|done]. intros ? ->. by eexists.
+  Qed.
+
+  Lemma bytes_ctx_lookup_1 E σB st l bs :
+    ↑naN ⊆ E →
+    bytes_ctx σB -∗ heap_mapsto_st_vec st l bs ={E}=∗
+      ⌜mem_range (.= st) σB l bs⌝ ∗ bytes_ctx σB ∗ heap_mapsto_st_vec st l bs.
+  Proof.
+    iIntros (?) "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) Hbs".
+    iDestruct (heap_st_vec_lookup with "H● Hbs") as %Hrd.
+    iMod (bbank_disj with "Entries Hbs") as "(%Hd & Entries & $)"; [done|].
+    iModIntro. iSplit; [iPureIntro; by eapply bank_rel_disj|]. iExists σA, M. by iFrame.
+  Qed.
+
+  Lemma bytes_ctx_read_begin σB l bs :
+    bytes_ctx σB -∗ l ↦b bs ==∗
+      ⌜mem_range is_reading σB l bs⌝ ∗
+      bytes_ctx (mem_alter ls_inc l (length bs) σB) ∗ heap_mapsto_st_vec (RSt 1) l bs.
+  Proof.
+    iIntros "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) Hbs".
+    rewrite heap_mapsto_bytes_st_vec.
+    iMod (heap_st_vec_set _ _ (RSt 1) _ _ bs with "H● Hbs") as "(%Hrd & H● & $)"; [done|].
+    have Hrd' : mem_range is_reading σA l bs.
+    { eapply mem_range_impl; [|done]. intros ? ->. by eexists. }
+    iModIntro. iSplit; [iPureIntro; by eapply bank_rel_reading|]. iExists _, M. iFrame. iPureIntro.
+    rewrite -(mem_set_alter ls_inc (RSt 0)) //. split.
+    - by apply bank_rel_mem_alter_inc.
+    - apply bank_wf_mem_alter; [|done]. intros ? [n ->]. by eexists.
+  Qed.
+
+  Lemma bytes_ctx_read_end σB l bs :
+    bytes_ctx σB -∗ heap_mapsto_st_vec (RSt 1) l bs ==∗
+      ⌜mem_range is_reading_S σB l bs⌝ ∗
+      bytes_ctx (mem_alter ls_dec l (length bs) σB) ∗ l ↦b bs.
+  Proof.
+    iIntros "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) Hbs".
+    rewrite heap_mapsto_bytes_st_vec.
+    iMod (heap_st_vec_set _ _ (RSt 0) _ _ bs with "H● Hbs") as "(%Hrd & H● & $)"; [done|].
+    have Hrd' : mem_range is_reading_S σA l bs.
+    { eapply mem_range_impl; [|done]. intros ? ->. by eexists. }
+    iModIntro. iSplit; [iPureIntro; by eapply bank_rel_reading_S|]. iExists _, M. iFrame. iPureIntro.
+    rewrite -(mem_set_alter ls_dec (RSt 1)) //. split.
+    - by apply bank_rel_mem_alter_dec.
+    - apply bank_wf_mem_alter; [|done]. intros ? [n ->]. by eexists.
+  Qed.
+
+  Lemma bytes_ctx_write_begin E σB l bs :
+    ↑naN ⊆ E →
+    bytes_ctx σB -∗ l ↦b bs ={E}=∗
+      ⌜mem_range (.= RSt 0) σB l bs⌝ ∗
+      bytes_ctx (mem_alter (λ _, WSt) l (length bs) σB) ∗ heap_mapsto_st_vec WSt l bs.
+  Proof.
+    iIntros (?) "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) Hbs".
+    iEval (rewrite heap_mapsto_bytes_st_vec) in "Hbs".
+    iMod (bbank_disj with "Entries Hbs") as "(%Hd & Entries & Hbs)"; [done|].
+    iMod (heap_st_vec_set _ _ WSt _ _ bs with "H● Hbs") as "(%Hrd & H● & $)"; [done|].
+    iModIntro. iSplit; [iPureIntro; by eapply bank_rel_disj|]. iExists _, M. iFrame. iPureIntro.
+    rewrite -(mem_set_alter (λ _, WSt) (RSt 0)) //. split.
+    - by apply bank_rel_mem_alter_wst.
+    - by apply bank_wf_mem_alter_disj.
+  Qed.
+
+  Lemma bytes_ctx_write_end E σB l bs bs' :
+    ↑naN ⊆ E → length bs' = length bs →
+    bytes_ctx σB -∗ heap_mapsto_st_vec WSt l bs ={E}=∗
+      ⌜mem_range (.= WSt) σB l bs⌝ ∗ bytes_ctx (mem_write l bs' σB) ∗ l ↦b bs'.
+  Proof.
+    iIntros (? Hlen) "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) Hbs".
+    iMod (bbank_disj with "Entries Hbs") as "(%Hd & Entries & Hbs)"; [done|].
+    rewrite heap_mapsto_bytes_st_vec.
+    iMod (heap_st_vec_set _ _ (RSt 0) _ _ bs' with "H● Hbs") as "(%Hrd & H● & $)"; [done|].
+    iModIntro. iSplit; [iPureIntro; by eapply bank_rel_disj|]. iExists _, M. iFrame.
+    iPureIntro. rewrite mem_set_write. split.
+    - by apply (bank_rel_mem_write _ _ _ _ bs).
+    - apply bank_wf_mem_write; [by rewrite Hlen|done].
+  Qed.
+
+  Lemma bytes_ctx_write E σB l bs bs' :
+    ↑naN ⊆ E → length bs' = length bs →
+    bytes_ctx σB -∗ l ↦b bs ={E}=∗
+      ⌜mem_range (.= RSt 0) σB l bs⌝ ∗ bytes_ctx (mem_write l bs' σB) ∗ l ↦b bs'.
+  Proof.
+    iIntros (? Hlen) "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) Hbs".
+    iEval (rewrite heap_mapsto_bytes_st_vec) in "Hbs".
+    iMod (bbank_disj with "Entries Hbs") as "(%Hd & Entries & Hbs)"; [done|].
+    rewrite heap_mapsto_bytes_st_vec.
+    iMod (heap_st_vec_set _ _ (RSt 0) _ _ bs' with "H● Hbs") as "(%Hrd & H● & $)"; [done|].
+    iModIntro. iSplit; [iPureIntro; by eapply bank_rel_disj|]. iExists _, M. iFrame.
+    iPureIntro. rewrite mem_set_write. split.
+    - by apply (bank_rel_mem_write _ _ _ _ bs).
+    - apply bank_wf_mem_write; [by rewrite Hlen|done].
+  Qed.
+
+  Lemma bytes_ctx_alloc σB l b :
+    σB !! l = None →
+    bytes_ctx σB ==∗ bytes_ctx (<[l:=(RSt 0, b)]> σB) ∗ heap_mapsto_st (RSt 0) l b.
+  Proof.
+    iIntros (Hl) "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries)".
+    have HlA := bank_rel_lookup_None _ _ _ _ Hr Hl.
+    iMod (heap_bytes_alloc_vs _ _ b with "H●") as "[H● $]"; [done|].
+    iModIntro. iExists _, M. iFrame. iPureIntro. split.
+    - apply bank_rel_insert; [done|]. by eapply bank_wf_bcnt.
+    - by apply bank_wf_insert.
+  Qed.
+
+  Lemma bytes_ctx_dealloc E σB l b :
+    ↑naN ⊆ E →
+    bytes_ctx σB -∗ heap_mapsto_st (RSt 0) l b ={E}=∗
+      ⌜σB !! l = Some (RSt 0, b)⌝ ∗ bytes_ctx (delete l σB).
+  Proof.
+    iIntros (?) "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) Hb".
+    iAssert (heap_mapsto_st_vec (RSt 0) l [b]) with "[Hb]" as "Hb".
+    { rewrite /heap_mapsto_st_vec /= shift_loc_0. by iFrame. }
+    iMod (bbank_disj with "Entries Hb") as "(%Hd & Entries & Hb)"; [done|].
+    rewrite /heap_mapsto_st_vec /= shift_loc_0. iDestruct "Hb" as "[Hb _]".
+    iMod (heap_bytes_dealloc_vs with "H● Hb") as "[%HlA H●]". iModIntro.
+    iSplit.
+    { iPureIntro. have H0 := bank_disj_bcnt _ _ _ 0%nat Hd ltac:(simpl; lia).
+      rewrite shift_loc_0_nat in H0. by rewrite Hr HlA /= H0. }
+    iExists _, M. iFrame. iPureIntro. split.
+    - by apply bank_rel_delete.
+    - by apply bank_wf_delete.
+  Qed.
+
+  (** ** Guarded reads *)
+  Lemma bytes_ctx_read_begin_guarded E σB l (Φ : list abyte → Prop) n G P d :
+    ↑naN ⊆ E → (∀ bs, Φ bs → length bs = n) →
+    £(2*d) -∗ (G &&{↑naN; d}&&> P) -∗
+    □ (P -∗ ∃ bs, ⌜Φ bs⌝ ∗ l ↦b bs ∗ (l ↦b bs -∗ P)) -∗ G -∗ bytes_ctx σB ={E}=∗
+      ∃ i bs, ⌜Φ bs⌝ ∗ ⌜mem_range is_reading σB l bs⌝ ∗
+      bytes_ctx (mem_alter ls_inc l n σB) ∗ bread_tok i l bs G.
+  Proof.
+    iIntros (? HΦ) "[£1 £2] #Guard #HP G (%σA & %M & %Hr & %Hwf & H● & Hbank & Entries)".
+    replace (d + 0)%nat with d by lia.
+    iMod (guards_open_later with "Guard G") as "Open"; [done|].
+    iMod (lc_fupd_elim_laterN with "£1 Open") as ">[P Back]".
+    iDestruct ("HP" with "P") as (bs HΦbs) "[Pt Ret]".
+    iEval (rewrite heap_mapsto_bytes_st_vec) in "Pt".
+    iDestruct (heap_st_vec_lookup with "H● Pt") as %Hrd0.
+    have Hrd : mem_range is_reading σA l bs.
+    { eapply mem_range_impl; [|done]. intros ? ->. by eexists. }
+    iEval (rewrite -heap_mapsto_bytes_st_vec) in "Pt".
+    iMod ("Back" with "(Ret Pt)") as "G".
+    have Hn := HΦ _ HΦbs. subst n.
+    set i := fresh (dom M).
+    have Hi : M !! i = None by apply not_elem_of_dom, is_fresh.
+    iMod (own_update _ _ (gmap_view_auth (DfracOwn 1)
+        ((λ e, to_agree (bbank_elt e.1 e.2)) <$> <[i := ((l, bs), G)]> M) ⋅
+      gmap_view_frag i (DfracOwn 1) (to_agree (bbank_elt (l, bs) G))) with "Hbank")
+      as "[Hbank Tok]".
+    { rewrite fmap_insert. apply gmap_view_alloc; [|done..]. by rewrite lookup_fmap Hi. }
+    iModIntro. iExists i, bs. iFrame "Tok". iSplit; [done|].
+    iSplit; [iPureIntro; by eapply bank_rel_reading|].
+    iExists σA, (<[i := ((l, bs), G)]> M). iFrame "H● Hbank". iSplit.
+    { iPureIntro. rewrite fmap_insert. apply bank_rel_add; [done| |done].
+      by rewrite lookup_fmap Hi. }
+    iSplit. { iPureIntro. rewrite fmap_insert. by apply bank_wf_add. }
+    rewrite big_sepM_insert //. iFrame "Entries G". iExists P, d. iFrame "£2 Guard".
+    iIntros "!> P". iDestruct ("HP" with "P") as (bs' Hbs') "[Pt _]".
+    iExists ((λ b, (RSt 0, b)) <$> bs'). iSplit.
+    { iPureIntro. by rewrite length_fmap (HΦ _ Hbs'). }
+    rewrite heap_mapsto_bytes_eq /heap_mapsto_bytes_def /heap_mapsto_st_vec big_sepL_fmap.
+    iFrame "Pt".
+  Qed.
+
+  Lemma bytes_ctx_read_end_guarded σB i l bs G :
+    bytes_ctx σB -∗ bread_tok i l bs G ==∗
+      ⌜mem_range is_reading_S σB l bs⌝ ∗
+      bytes_ctx (mem_alter ls_dec l (length bs) σB) ∗ ▷ G.
+  Proof.
+    iIntros "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) Tok".
+    iDestruct (own_valid_2 with "Hbank Tok") as "#Hv".
+    rewrite gmap_view_both_validI lookup_fmap. iDestruct "Hv" as "(_ & _ & Hv)".
+    destruct (M !! i) as [[[l' bs'] G']|] eqn:Hi; last first.
+    { rewrite option_equivI. done. }
+    rewrite option_equivI /= agree_equivI prod_equivI /=.
+    iDestruct "Hv" as "[%Heq Heq]". simplify_eq.
+    have Hi' : (fst <$> M) !! i = Some (l, bs) by rewrite lookup_fmap Hi.
+    have Hrd := Hwf i _ Hi'.
+    iMod (own_update_2 with "Hbank Tok") as "Hbank"; [apply gmap_view_delete|].
+    rewrite big_sepM_delete //. iDestruct "Entries" as "[[G _] Entries]".
+    iModIntro. iSplit.
+    { iPureIntro. rewrite mem_range_lookup. intros j b Hb.
+      destruct (mem_range_lookup_1 _ _ _ _ j Hrd) as (ls & b' & Hl & [n ->] & Hb');
+        [by eapply lookup_lt_Some|].
+      rewrite Hb in Hb'. simplify_eq. rewrite Hr Hl /=.
+      rewrite (bcnt_delete _ _ _ _ Hi') /= decide_True; [|exists j; split; [by eapply lookup_lt_Some|done]].
+      eexists. split; [done|]. exists (n + bcnt (delete i (fst <$> M)) (l +ₗ j))%nat.
+      f_equal. lia. }
+    iSplitR "G Heq".
+    - iExists σA, (delete i M). rewrite /bbank_auth -fmap_delete. iFrame. iPureIntro. split.
+      + rewrite fmap_delete. by eapply bank_rel_remove.
+      + rewrite fmap_delete. by apply bank_wf_remove.
+    - rewrite later_equivI. iNext. by iRewrite "Heq" in "G".
+  Qed.
+End bank.
+
+
+Section bytes_ctx.
+  Context `{!heapGS Σ}.
+  Context `{!invGS Σ}.
+  Context `{!na_invG Σ}.
+  Context `{!alc_logicG Σ}.
+  Implicit Types bs : list abyte.
+
+  (** ** Allocation and deallocation in the byte region *)
+  Lemma heap_alloc_bytes_vs (σ : state') l n :
+    (∀ m : Z, σ !! (l +ₗ m) = None) →
+    heap_maps_ctx σ ==∗ heap_maps_ctx (init_mem l n σ) ∗ l ↦b (replicate n Uninit).
+  Proof.
+    revert l. induction n as [|n IH]; iIntros (l Hfresh) "σ".
+    { iFrame. by rewrite heap_mapsto_bytes_nil. }
+    iMod (IH (l +ₗ 1) with "σ") as "[σ Hl]".
+    { intros m. rewrite shift_loc_assoc. apply Hfresh. }
+    have Hfr : init_mem (l +ₗ 1) n σ !! l = None.
+    { rewrite lookup_init_mem_ne /=; last lia. rewrite -(shift_loc_0 l). apply Hfresh. }
+    iMod (bytes_ctx_alloc _ _ Uninit with "σ") as "[σ Hb]"; [done|].
+    iModIntro. rewrite /= (heap_mapsto_bytes_cons _ Uninit). iFrame.
+    rewrite heap_mapsto_bytes_eq /heap_mapsto_bytes_def /heap_mapsto_st_vec /=.
+    rewrite shift_loc_0. by iFrame.
+  Qed.
+
+  Lemma heap_alloc_bytes (σ: state) l n :
     0 < n →
-    (∀ m, σ.1 !! (l +ₗ m) = None) →
+    (∀ m, σ.(st_mem) !! (l +ₗ m) = None) → addr_free σ.(st_mem) l.2 (Z.to_nat n) →
+    σ.(st_fns) !! l.1 = None → fn_addrs_free σ l.2 (Z.to_nat n) →
     heap_ctx σ ==∗
       heap_ctx (init_mem l (Z.to_nat n) $σ σ) ∗ †l…(Z.to_nat n) ∗
-      l ↦∗ repeat (LitV LitPoison) (Z.to_nat n).
+      l ↦b replicate (Z.to_nat n) Uninit.
   Proof.
-    intros ??; iDestruct 1 as (hF) "(Hvalσ & HhF & % & ato)".
+    intros ?????; iDestruct 1 as (hF) "(Hvalσ & HhF & % & ato)".
     assert (Z.to_nat n ≠ O). { rewrite -(Nat2Z.id 0)=>/Z2Nat.inj. lia. }
-    iMod (heap_alloc_vs _ _ (Z.to_nat n) with "[$Hvalσ]") as "[Hvalσ Hmapsto]"; first done.
+    iMod (heap_alloc_bytes_vs _ _ (Z.to_nat n) with "[$Hvalσ]") as "[Hvalσ Hmapsto]"; first done.
     iMod (own_update _ (● hF) with "HhF") as "[HhF Hfreeable]".
     { apply auth_update_alloc,
         (alloc_singleton_local_update _ (l.1) (1%Qp, inter (l.2) (Z.to_nat n))).
@@ -521,29 +1195,35 @@ Section heap.
     rewrite heap_freeable_eq /heap_freeable_def //. iFrame.
   Qed.
 
-  Lemma heap_free_vs σ l vl E :
-    ↑naN ⊆ E →
-    non_atomic_map heap_name σ.1 ∗ l ↦∗ vl
-    ⊢ |={E}=> non_atomic_map heap_name (free_mem l (length vl) σ.1).
+  (** Two allocated bytes at the same address are at the same location: the blocks are
+      disjoint. *)
+  Lemma heap_ctx_addr_ne σ l1 l2 ab1 ab2 :
+    heap_ctx σ -∗ l1 ↦b [ab1] -∗ l2 ↦b [ab2] -∗ ⌜l1.2 = l2.2 → l1 = l2⌝.
   Proof.
-      intros Hmask. generalize l. clear l. induction vl.
-     - iIntros (l) "[σ pt]". iFrame. iModIntro. by rewrite /heap_mapsto_vec.
-     - rewrite /heap_mapsto_vec. iIntros (l) "[σ [pt ptsep]]".
-       iMod (IHvl (l +ₗ 1) with "[σ ptsep]") as "σ".
-        { iFrame. rewrite /heap_mapsto_vec.
-          assert (∀ (i: nat), (l +ₗ 1 +ₗ i) = (l +ₗ S i)) as Hi.
-            { intros i. rewrite shift_loc_assoc. f_equal. lia. }
-          setoid_rewrite Hi. iFrame.
-        }
-       simpl. rewrite shift_loc_0 /heap_mapsto.
-       iMod (non_atomic_map_delete with "pt σ") as "[%Hst σ]"; done.
+    iDestruct 1 as (hF) "(HB & _ & %REL & _)". iIntros "H1 H2".
+    iDestruct (bytes_ctx_lookup with "HB H1") as %[[? [H1 _]] _].
+    iDestruct (bytes_ctx_lookup with "HB H2") as %[[? [H2 _]] _].
+    iPureIntro. destruct l1 as [b1 a1], l2 as [b2 a2]; simpl in *. intros <-. f_equal.
+    destruct REL as [Hdisj _]. by eapply (Hdisj _ _ a1); [rewrite H1|rewrite H2].
   Qed.
 
-  Lemma heap_free σ l vl (n : Z) E :
+  Lemma heap_free_bytes_vs (σ : state') l bs E :
     ↑naN ⊆ E →
-    n = length vl →
-    heap_ctx σ -∗ l ↦∗ vl -∗ †l…(length vl)
-    ={E}=∗ ⌜0 < n⌝ ∗ ⌜∀ m, is_Some (σ.1 !! (l +ₗ m)) ↔ (0 ≤ m < n)⌝ ∗
+    heap_maps_ctx σ -∗ l ↦b bs ={E}=∗ heap_maps_ctx (free_mem l (length bs) σ).
+  Proof.
+    iIntros (?). iInduction bs as [|b bs] "IH" forall (l); iIntros "σ Hbs"; [by iFrame|].
+    rewrite heap_mapsto_bytes_cons. iDestruct "Hbs" as "[Hb Hbs]".
+    iMod ("IH" with "σ Hbs") as "σ".
+    rewrite heap_mapsto_bytes_eq /heap_mapsto_bytes_def /heap_mapsto_st_vec /= shift_loc_0.
+    iDestruct "Hb" as "[Hb _]".
+    iMod (bytes_ctx_dealloc with "σ Hb") as "[%Hl σ]"; [done|].
+    by iFrame.
+  Qed.
+
+  Lemma heap_free_bytes σ l bs (n : Z) E :
+    ↑naN ⊆ E → n = length bs →
+    heap_ctx σ -∗ l ↦b bs -∗ †l…(length bs)
+    ={E}=∗ ⌜0 < n⌝ ∗ ⌜∀ m, is_Some (σ.(st_mem) !! (l +ₗ m)) ↔ (0 ≤ m < n)⌝ ∗
         heap_ctx (free_mem l (Z.to_nat n) $σ σ).
   Proof.
     iDestruct 1 as (hF) "(Hvalσ & HhF & REL & ato)"; iDestruct "REL" as %REL.
@@ -552,11 +1232,10 @@ Section heap.
     move: Hl=> /singleton_included_l [[q qs] [/leibniz_equiv_iff Hl Hq]].
     apply (Some_included_exclusive _ _) in Hq as [=<-<-]%leibniz_equiv; last first.
     { move: (Hv (l.1)). rewrite Hl. by intros [??]. }
-    assert (vl ≠ []).
-    { intros ->. by destruct (REL (l.1) (1%Qp, ∅)) as [[] ?]. }
-    assert (0 < n) by (subst n; by destruct vl).
-    iMod (heap_free_vs with "[Hmt Hvalσ]") as "Hvalσ"; first by trivial.
-    { iFrame. }
+    assert (bs ≠ []).
+    { intros ->. by destruct (proj1 (proj2 REL) (l.1) (1%Qp, ∅)) as [[] ?]. }
+    assert (0 < n) by (subst n; by destruct bs).
+    iMod (heap_free_bytes_vs with "Hvalσ Hmt") as "Hvalσ"; [done|].
     iMod (own_update_2 with "HhF Hf") as "HhF".
     { apply auth_update_dealloc, (delete_singleton_local_update _ _ _). }
     iModIntro; subst. repeat iSplit;  eauto using heap_freeable_is_Some.
@@ -564,1095 +1243,109 @@ Section heap.
     eauto using heap_freeable_rel_free_mem.
   Qed.
 
-(*
-  Lemma heap_mapsto_lookup σ l ls q v :
-    own heap_name (● to_heap σ) -∗
-    own heap_name (◯ {[ l := (q, to_lock_stateR ls, to_agree v) ]}) -∗
-    ⌜∃ n' : nat,
-        σ !! l = Some (match ls with RSt n => RSt (n+n') | WSt => WSt end, v)⌝.
+
+  (** A (fractional) freeable permission shows that its bytes are live. *)
+  Lemma heap_freeable_alive σ q l (n : nat) i :
+    0 ≤ i < n → heap_ctx σ -∗ †{q}l…n -∗ ⌜is_Some (σ.(st_mem) !! (l +ₗ i))⌝.
   Proof.
-    iIntros "H● H◯".
-    iDestruct (own_valid_2 with "H● H◯") as %[Hl?]%auth_both_valid_discrete.
-    iPureIntro. move: Hl=> /singleton_included_l [[[q' ls'] dv]].
-    rewrite /to_heap lookup_fmap fmap_Some_equiv.
-    move=> [[[ls'' v'] [?[[/=??]->]]]]; simplify_eq.
-    move=> /Some_pair_included_total_2
-      [/Some_pair_included [_ Hincl] /to_agree_included->].
-    destruct ls as [|n], ls'' as [|n''],
-       Hincl as [[[|n'|]|] [=]%leibniz_equiv]; subst.
-    - by exists O.
-    - eauto.
-    - exists O. by rewrite Nat.add_0_r.
+    iIntros (Hi). iDestruct 1 as (hF) "(_ & HhF & %REL & _)".
+    iIntros "Hf". rewrite heap_freeable_eq /heap_freeable_def.
+    iDestruct (own_valid_2 with "HhF Hf") as % [Hl _]%auth_both_valid_discrete.
+    iPureIntro. move: Hl=> /singleton_included_l [[q' s] [/leibniz_equiv_iff Hl Hq]].
+    apply Some_pair_included in Hq as [_ Hs]. rewrite !Some_included_total in Hs. simpl.
+    destruct (proj1 (proj2 REL) (l.1) (q', s) Hl) as [_ Hiff]. rewrite /shift_loc Hiff.
+    apply (is_Some_included (inter l.2 n !! (l.2 + i))).
+    - move: Hs. rewrite lookup_included. auto.
+    - rewrite inter_lookup_Some; [done|lia].
+  Qed.
+End bytes_ctx.
+
+(** * The function heap
+
+The function heap [st_fns] maps the block of a function allocation to its address and its
+closure ([FnAllocS]). Its entries never change, so the points-to [l ↦ᶠ f] is persistent: a
+discarded fragment of the ghost map [heap_fns_name]. *)
+Section fn_heap.
+  Context `{!heapGS Σ}.
+  Context `{!invGS Σ}.
+  Context `{!na_invG Σ}.
+  Context `{!alc_logicG Σ}.
+
+  (** The function allocation at [l] (its block and its address) has the closure [f]. *)
+  Definition fn_mapsto (l : loc) (f : val) : iProp Σ := l.1 ↪[heap_fns_name]□ (l.2, f).
+
+  Global Instance fn_mapsto_persistent l f : Persistent (fn_mapsto l f).
+  Proof. apply _. Qed.
+  Global Instance fn_mapsto_timeless l f : Timeless (fn_mapsto l f).
+  Proof. apply _. Qed.
+End fn_heap.
+
+Notation "l ↦ᶠ f" := (fn_mapsto l f) (at level 20) : bi_scope.
+
+Section fn_heap_lemmas.
+  Context `{!heapGS Σ}.
+  Context `{!invGS Σ}.
+  Context `{!na_invG Σ}.
+  Context `{!alc_logicG Σ}.
+
+  (** A new function allocation of [f], in an unused block, at an address available for
+      functions. *)
+  Lemma heap_fn_alloc σ b a f :
+    block_unused σ b → fn_addr_ok σ a →
+    heap_ctx σ ==∗
+      heap_ctx (State σ.(st_mem) σ.(st_lock) (<[b := (a, f)]> σ.(st_fns))) ∗ (b, a) ↦ᶠ f.
+  Proof.
+    intros (Hb & Hbm & Hbf) (Hav & Ham & Haf).
+    iDestruct 1 as (hF) "(HB & HhF & %REL & ato & Hfns)".
+    iMod (ghost_map_insert_persist b (a, f) with "Hfns") as "[Hfns Hf]"; [done|].
+    iModIntro. iFrame "Hf". iExists hF. iFrame. iPureIntro.
+    destruct REL as (Hdisj & REL & Hfns). split_and!; [done|done|]. simpl.
+    intros b0 a0 f0. rewrite lookup_insert_Some. intros [[<- [= <- <-]]|[Hne Hb0]].
+    - split_and!; [done|done|done|by intros b' i ?%Ham|].
+      intros b' a' f'. rewrite lookup_insert_Some. intros [[<- _]|[Hne' Hb']] Heq; [done|].
+      exfalso. by apply (Haf b' a' f' Hb').
+    - destruct (Hfns b0 a0 f0 Hb0) as (? & ? & ? & ? & Hd). split_and!; [done..|].
+      intros b' a' f'. rewrite lookup_insert_Some. intros [[<- [= <- _]]|[Hne' Hb']] Heq.
+      + exfalso. by apply (Haf b0 a0 f0 Hb0).
+      + by eapply Hd.
   Qed.
 
-  Lemma heap_mapsto_lookup_1 σ l ls v :
-    own heap_name (● to_heap σ) -∗
-    own heap_name (◯ {[ l := (1%Qp, to_lock_stateR ls, to_agree v) ]}) -∗
-    ⌜σ !! l = Some (ls, v)⌝.
+  Lemma heap_fn_lookup σ l f :
+    heap_ctx σ -∗ l ↦ᶠ f -∗ ⌜σ.(st_fns) !! l.1 = Some (l.2, f)⌝.
   Proof.
-    iIntros "H● H◯".
-    iDestruct (own_valid_2 with "H● H◯") as %[Hl?]%auth_both_valid_discrete.
-    iPureIntro. move: Hl=> /singleton_included_l [[[q' ls'] dv]].
-    rewrite /to_heap lookup_fmap fmap_Some_equiv.
-    move=> [[[ls'' v'] [?[[/=??]->]]] Hincl]; simplify_eq.
-    apply (Some_included_exclusive _ _) in Hincl as [? Hval]; last by destruct ls''.
-    apply (inj to_agree) in Hval. fold_leibniz. subst.
-    destruct ls, ls''; rewrite ?Nat.add_0_r; naive_solver.
-  Qed.
-  *)
-
-  (*Lemma heap_read_vs σ n1 n2 nf l q v:
-    σ !! l = Some (RSt (n1 + nf), v) →
-    non_atomic_map heap_name σ ⊢ heap_mapsto_st (RSt n1) l q v
-    -∗ |==> non_atomic_map heap_name (<[l:=(RSt (n2 + nf), v)]> σ)
-        ∗ heap_mapsto_st (RSt n2) l q v.
-  Proof.
-    intros Hσv. apply wand_intro_r. rewrite -!own_op to_heap_insert.
-    eapply own_update, auth_update, singleton_local_update.
-    { by rewrite /to_heap lookup_fmap Hσv. }
-    apply prod_local_update_1, prod_local_update_2, csum_local_update_r.
-    apply nat_local_update; lia.
-  Qed. 
-  *)
-
-  Lemma heap_read σ l cells v E :
-    ↑naN ⊆ E →
-    heap_ctx σ -∗ l ↦[^ cells] v ={E}=∗
-    heap_ctx σ ∗ l ↦[^ cells] v ∗ ∃ n, ⌜σ.1 !! l = Some (RSt n, v)⌝.
-  Proof.
-    iDestruct 1 as (hF) "(Hσ & HhF & REL)". iIntros "Hmt".
-    iMod (lc_zero) as "£0".
-    iMod (atomic_read with "£0 [] Hmt Hσ") as (n) "[X [Hmt Hσ]]"; first by set_solver.
-      { iApply guards_refl. }
-    iModIntro. iFrame.
+    iDestruct 1 as (hF) "(_ & _ & _ & _ & Hfns)". iIntros "Hf".
+    iApply (ghost_map_lookup with "Hfns Hf").
   Qed.
 
-  (*Lemma heap_read_1 σ l cells v E :
-    ↑naN ⊆ E →
-    heap_ctx σ -∗ l ↦[^ cells] v ={E}=∗
-    heap_ctx σ ∗ l ↦[^ cells] v ∗ ⌜σ !! l = Some (RSt 0, v)⌝.
+  (** A function address is valid. *)
+  Lemma heap_fn_valid σ l f : heap_ctx σ -∗ l ↦ᶠ f -∗ ⌜ptr_valid l⌝.
   Proof.
-    iDestruct 1 as (hF) "(Hσ & HhF & REL)". iIntros "Hmt".
-    iMod (points_to_heap_reading0 with "Hmt Hσ") as "(Hmt & Hσ & Heq0)"; first by trivial.
-    iModIntro. iFrame.
-  Qed.*)
-
-(*
-  Lemma heap_read_na σ l q v :
-    heap_ctx σ -∗ l ↦{q} v ==∗ ∃ n,
-      ⌜σ !! l = Some (RSt n, v)⌝ ∗
-      heap_ctx (<[l:=(RSt (S n), v)]> σ) ∗
-      ∀ σ2, heap_ctx σ2 ==∗ ∃ n2, ⌜σ2 !! l = Some (RSt (S n2), v)⌝ ∗
-        heap_ctx (<[l:=(RSt n2, v)]> σ2) ∗ l ↦{q} v.
-  Proof.
-    iDestruct 1 as (hF) "(Hσ & HhF & %)"; iIntros "Hmt".
-    rewrite heap_mapsto_eq.
-    iDestruct (heap_mapsto_lookup with "Hσ Hmt") as %[n Hσl]; eauto.
-    iMod (heap_read_vs _ 0 1 with "Hσ Hmt") as "[Hσ Hmt]"; first done.
-    iModIntro. iExists n; iSplit; [done|]. iSplitL "HhF Hσ".
-    { iExists hF. iFrame. eauto using heap_freeable_rel_stable. }
-    clear dependent n σ hF. iIntros (σ2). iDestruct 1 as (hF) "(Hσ & HhF & %)".
-    iDestruct (heap_mapsto_lookup with "Hσ Hmt") as %[n Hσl]; eauto.
-    iMod (heap_read_vs _ 1 0 with "Hσ Hmt") as "[Hσ Hmt]"; first done.
-    iExists n; iModIntro; iSplit; [done|]. iFrame "Hmt".
-    iExists hF. iFrame. eauto using heap_freeable_rel_stable.
+    iIntros "Hσ Hf". iDestruct (heap_fn_lookup with "Hσ Hf") as %Hl.
+    iDestruct "Hσ" as (hF) "(_ & _ & %REL & _)". iPureIntro.
+    destruct REL as (_ & _ & Hfns). destruct (Hfns _ _ _ Hl) as (_ & Hv & _).
+    by destruct l.
   Qed.
 
-  Lemma heap_write_vs σ st1 st2 l v v':
-    σ !! l = Some (st1, v) →
-    own heap_name (● to_heap σ) ⊢ heap_mapsto_st st1 l 1%Qp v
-    ==∗ own heap_name (● to_heap (<[l:=(st2, v')]> σ))
-        ∗ heap_mapsto_st st2 l 1%Qp v'.
+  (** Two functions at the same address are the same allocation. *)
+  Lemma heap_fn_addr_ne σ l1 l2 f1 f2 :
+    heap_ctx σ -∗ l1 ↦ᶠ f1 -∗ l2 ↦ᶠ f2 -∗ ⌜l1.2 = l2.2 → l1 = l2 ∧ f1 = f2⌝.
   Proof.
-    intros Hσv. apply wand_intro_r. rewrite -!own_op to_heap_insert.
-    eapply own_update, auth_update, singleton_local_update.
-    { by rewrite /to_heap lookup_fmap Hσv. }
-    apply exclusive_local_update. by destruct st2.
+    iIntros "Hσ Hf1 Hf2". iDestruct (heap_fn_lookup with "Hσ Hf1") as %H1.
+    iDestruct (heap_fn_lookup with "Hσ Hf2") as %H2.
+    iDestruct "Hσ" as (hF) "(_ & _ & %REL & _)". iPureIntro. intros Ha.
+    destruct REL as (_ & _ & Hfns). destruct (Hfns _ _ _ H1) as (_ & _ & _ & _ & Hd).
+    have Hb := Hd _ _ _ H2 Ha. destruct l1 as [b1 a1], l2 as [b2 a2]; simpl in *. subst.
+    rewrite H1 in H2. by simplify_eq.
   Qed.
 
-  Lemma heap_write σ l v v' :
-    heap_ctx σ -∗ l ↦ v ==∗ heap_ctx (<[l:=(RSt 0, v')]> σ) ∗ l ↦ v'.
+  (** A function address is not the address of an allocated byte. *)
+  Lemma heap_fn_data_ne σ l1 l2 f b :
+    heap_ctx σ -∗ l1 ↦ᶠ f -∗ l2 ↦b [b] -∗ ⌜l1.2 ≠ l2.2⌝.
   Proof.
-    iDestruct 1 as (hF) "(Hσ & HhF & %)". iIntros "Hmt".
-    rewrite heap_mapsto_eq.
-    iDestruct (heap_mapsto_lookup_1 with "Hσ Hmt") as %?; auto.
-    iMod (heap_write_vs with "Hσ Hmt") as "[Hσ $]"; first done.
-    iModIntro. iExists _. iFrame. eauto using heap_freeable_rel_stable.
+    iIntros "Hσ Hf Hb". iDestruct (heap_fn_lookup with "Hσ Hf") as %H1.
+    iDestruct "Hσ" as (hF) "(HB & _ & %REL & _)".
+    iDestruct (bytes_ctx_lookup with "HB Hb") as %[[? [H2 _]] _]. iPureIntro.
+    destruct REL as (_ & _ & Hfns). destruct (Hfns _ _ _ H1) as (_ & _ & _ & Hna & _).
+    intros Heq. apply (Hna l2.1 l2.2); [|done]. rewrite -surjective_pairing H2. by eexists.
   Qed.
-
-  Lemma heap_write_na σ l v v' :
-    heap_ctx σ -∗ l ↦ v ==∗
-      ⌜σ !! l = Some (RSt 0, v)⌝ ∗
-      heap_ctx (<[l:=(WSt, v)]> σ) ∗
-      ∀ σ2, heap_ctx σ2 ==∗ ⌜σ2 !! l = Some (WSt, v)⌝ ∗
-        heap_ctx (<[l:=(RSt 0, v')]> σ2) ∗ l ↦ v'.
-  Proof.
-    iDestruct 1 as (hF) "(Hσ & HhF & %)"; iIntros "Hmt".
-    rewrite heap_mapsto_eq.
-    iDestruct (heap_mapsto_lookup_1 with "Hσ Hmt") as %?; eauto.
-    iMod (heap_write_vs with "Hσ Hmt") as "[Hσ Hmt]"; first done.
-    iModIntro. iSplit; [done|]. iSplitL "HhF Hσ".
-    { iExists hF. iFrame. eauto using heap_freeable_rel_stable. }
-    clear dependent σ hF. iIntros (σ2). iDestruct 1 as (hF) "(Hσ & HhF & %)".
-    iDestruct (heap_mapsto_lookup with "Hσ Hmt") as %[n Hσl]; eauto.
-    iMod (heap_write_vs with "Hσ Hmt") as "[Hσ Hmt]"; first done.
-    iModIntro; iSplit; [done|]. iFrame "Hmt".
-    iExists hF. iFrame. eauto using heap_freeable_rel_stable.
-  Qed.
-  *)
-
-    Definition is_concrete (fv: fancy_val) : Prop :=
-      match fv with
-        | FVal _ => True
-        | FCell _ => False
-      end.
-
-  Fixpoint all_concrete (l: list fancy_val) : Prop := 
-    match l with
-      | [] => True
-      | v :: l' => is_concrete v ∧ all_concrete l'
-    end.
-  
-  Lemma heap_complete_mapsto_singleton l₀ c₀ :
-      ((l₀, [c₀]) #↦∗_) ⊣⊢ ((l₀, c₀) #↦_).
-  Proof.
-    apply sep_True. apply _.
-  Qed.
-  
-  Lemma heap_complete_mapsto_val_singleton l₀ c₀ v :
-      ((l₀, [c₀]) #↦∗ [v]) ⊣⊢ ((l₀, c₀) #↦ v).
-  Proof.
-    apply sep_True. apply _.
-  Qed.
-  
-  Lemma heap_complete_mapsto_fancy_singleton l₀ c₀ v :
-      ((l₀, [c₀]) #↦!∗ [v]) ⊣⊢ ((l₀, c₀) #↦! v).
-  Proof.
-    apply sep_True. apply _.
-  Qed.
-  
-  Lemma all_concrete_app (l l' : list fancy_val) : all_concrete l ∧ all_concrete l' ↔ all_concrete (l ++ l').
-  Proof.
-    induction l; simpl; intuition.
-  Qed.
-
-  Lemma all_concrete_take l n : all_concrete l → all_concrete (take n l).
-  Proof.
-    move: l. elim: n=>//= ? IH [|??]//= [??]. split=>//. by apply IH.
-  Qed.
-
-  Lemma all_concrete_repeat v n : is_concrete v → all_concrete (repeat v n).
-  Proof. move=> ?. by elim: n. Qed.
-  
-  Definition to_concrete (l: list fancy_val) : list val := (λ fv, match fv with FVal v => v | FCell _ => inhabitant end) <$> l.
-  
-  Lemma fmap_to_concrete (l: list fancy_val) :
-    all_concrete l → fmap FVal (to_concrete l) = l.
-  Proof.
-    induction l as [|a l]; first done. destruct a.
-      - intros [_ Ha]. simpl. unfold fmap in IHl. rewrite IHl; trivial.
-      - simpl. intuition.
-  Qed.
-  
-  Lemma length_to_concrete (l: list fancy_val) :
-    length (to_concrete l) = length l.
-  Proof.
-    induction l; first done. simpl. rewrite IHl. trivial.
-  Qed.
-  
-  Lemma heap_mapsto_cells_fancy_fmap_eq l c v
-    : l ↦[^ c ]!∗ (fmap FVal v) ⊣⊢ l ↦[^ c ]∗ v.
-  Proof. done. Qed.
-    
-  Lemma heap_complete_mapsto_fancy_fmap_eq l v
-    : l #↦!∗ (fmap FVal v) ⊣⊢ l #↦∗ v.
-  Proof. done. Qed.
-
-  Lemma all_concrete_fmap_fval vl : all_concrete (FVal <$> vl).
-  Proof.
-    induction vl; first done. split; first done. apply IHvl.
-  Qed.
-  
-  Lemma heap_mapsto_fancy_vec_cons l fv fvs
-    : l ↦!∗ (fv :: fvs) ⊣⊢ l ↦! fv ∗ ((l +ₗ 1) ↦!∗ fvs).
-  Proof. done. Qed.
-  
-  Lemma heap_mapsto_val_vec_cons l fv fvs
-    : l ↦∗ (fv :: fvs) ⊣⊢ l ↦ fv ∗ ((l +ₗ 1) ↦∗ fvs).
-  Proof. unfold heap_mapsto_vec. rewrite big_sepL_cons.
-    rewrite shift_loc_0.
-    assert (∀ (i: nat), (l +ₗ 1 +ₗ i) = (l +ₗ S i)) as X. {
-      intros i. rewrite shift_loc_assoc. f_equal. lia.
-    }
-    setoid_rewrite X. done.
-  Qed.
-  
-  Lemma heap_mapsto_cells_fancy_vec_cons l c cs fv fvs
-    : l ↦[^ c :: cs ]!∗ (fv :: fvs) ⊣⊢ l ↦[^ c]! fv ∗ ((l +ₗ 1) ↦[^ cs]!∗ fvs).
-  Proof. done. Qed.
-  
-  Lemma heap_mapsto_cells_val_vec_cons l c cs v vs
-    : l ↦[^ c :: cs ]∗ (v :: vs) ⊣⊢ l ↦[^ c] v ∗ ((l +ₗ 1) ↦[^ cs]∗ vs).
-  Proof. done. Qed.
-  
-  Lemma heap_mapsto_cloc_fancy_vec_cons l c cs fv fvs
-    : (l, c :: cs) #↦!∗ (fv :: fvs) ⊣⊢
-        (l, c) #↦! fv ∗ ((l +ₗ 1), cs) #↦!∗ fvs.
-  Proof. done. Qed.
-  
-  Lemma heap_mapsto_cloc_val_vec_cons l c cs v vs
-    : (l, c :: cs) #↦∗ (v :: vs) ⊣⊢
-        (l, c) #↦ v ∗ ((l +ₗ 1), cs) #↦∗ vs.
-  Proof. done. Qed.
-  
-  Lemma heap_mapsto_cloc_vals_vec_cons l c cs v vs
-    : (l, c :: cs) #↦∗ (v :: vs) ⊣⊢
-        (l, c) #↦ v ∗ ((l +ₗ 1), cs) #↦∗ vs.
-  Proof. done. Qed.
-  
-  Lemma heap_mapsto_cloc_emp_cons l c cs
-    : (l, c :: cs) #↦∗_ ⊣⊢ (l, c) #↦_ ∗ ((l +ₗ 1), cs) #↦∗_.
-  Proof. done. Qed.
-  
-  Lemma heap_cloc_mapsto_fancy_empty l lv :
-      l ↦!∗ lv ⊣⊢ (l, repeat [] (length lv)) #↦!∗ lv.
-  Proof.
-      generalize l. clear l. induction lv; first done. intros l.
-      rewrite heap_mapsto_fancy_vec_cons.
-      rewrite length_cons.
-      replace (repeat [] (S (length lv)) : list (list cell_id)) with (([] :: repeat [] (length lv)) : list (list cell_id)) by done. rewrite heap_mapsto_cloc_fancy_vec_cons.
-      rewrite IHlv. done.
-  Qed.
-  
-  Lemma heap_cloc_mapsto_val_empty l lv :
-      l ↦∗ lv ⊣⊢ (l, repeat [] (length lv)) #↦∗ lv.
-  Proof.
-  induction lv in l |- *.
-  - rewrite heap_mapsto_vec_nil. 
-    rewrite /heap_complete_mapsto_val_vec.
-    cbn[fmap list_fmap].
-    rewrite -(heap_cloc_mapsto_fancy_empty _ []).
-    rewrite heap_mapsto_fancy_vec_nil.
-    done.
-  - rewrite heap_mapsto_val_vec_cons /=.
-    rewrite heap_mapsto_cloc_vals_vec_cons.
-    rewrite IHlv.
-    rewrite -heap_complete_mapsto_fancy_singleton.
-    change [[]] with (@repeat (list cell_id) [] (length [FVal a])).
-    rewrite -heap_cloc_mapsto_fancy_empty.
-    rewrite heap_mapsto_fancy_vec_cons.
-    iSplit => //.
-    + iIntros "[Hhead $]". iSplit => //.
-    + iIntros "[[? ?] $]" => //.
-  Qed.
-
-  Lemma heap_mapsto_cells_fancy_empty l lv :
-      l ↦!∗ lv ⊣⊢ l ↦[^ repeat [] (length lv)]!∗ lv.
-  Proof. done. Qed.
-      
-  Lemma heap_mapsto_cells_empty l lv :
-      l ↦∗ lv ⊣⊢ l ↦[^ repeat [] (length lv)]∗ lv.
-  Proof.
-      generalize l. clear l. induction lv; first done. intros l.
-      rewrite heap_mapsto_val_vec_cons. rewrite IHlv. done.
-  Qed.
-  
-  Lemma heap_cloc_mapsto_empty l len :
-      True ⊣⊢ (l, repeat [] len) #↦∗_.
-  Proof.
-      generalize l. clear l. induction len; first done.
-      intros l. simpl. rewrite heap_mapsto_cloc_emp_cons.
-      rewrite <- IHlen. rewrite sep_True. done.
-  Qed.
-      
-  Lemma heap_mapsto_fancy_fmap_eq l v
-    : l ↦!∗ (fmap FVal v) ⊣⊢ l ↦∗ v.
-  Proof.
-      generalize l; clear l; induction v; first done. intros l.
-      rewrite heap_mapsto_vec_cons. rewrite <- IHv. done.
-  Qed.
-  
-  Lemma heap_cloc_mapsto_fancy_fmap_eq l v
-    : l #↦!∗ (fmap FVal v) ⊣⊢ l #↦∗ v.
-  Proof. done. Qed.
-    
-  Lemma heap_mapsto_cells_fancy_vec_nil l : l ↦[^ []]!∗ [] ⊣⊢ True.
-  Proof. done. Qed.
-
-  Definition cloc_take (l: cloc) (n: nat) : cloc := (l.1, take n l.2).
-  Definition cloc_skip (l: cloc) (n: nat) : cloc := (l.1 +ₗ n, skipn n l.2).
-
-  Lemma heap_mapsto_fancy_vec_app l vl1 vl2 :
-    l ↦!∗ (vl1 ++ vl2) ⊣⊢ l ↦!∗ vl1 ∗ (l +ₗ length vl1) ↦!∗ vl2.
-  Proof.
-    generalize l. clear l. induction vl1; intros l.
-      - simpl. rewrite shift_loc_0. rewrite heap_mapsto_fancy_vec_nil.
-        rewrite bi.sep_comm. rewrite bi.sep_True. done.
-      - simpl. do 2 rewrite heap_mapsto_fancy_vec_cons.
-        rewrite IHvl1. rewrite shift_loc_assoc.
-        replace (Z.of_nat (S (length vl1))) with (1 + (length vl1)) by lia.
-        iSplit. { iIntros "[a [b c]]". iFrame. } { iIntros "[a b]". iFrame. }
-  Qed.
-    
-  Lemma heap_cloc_mapsto_emp_vec_app (l: cloc) (n: nat) :
-    l #↦∗_ ⊣⊢ (cloc_take l n) #↦∗_ ∗ (cloc_skip l n) #↦∗_.
-  Proof.
-    destruct l as [l cells]. simpl. generalize l, cells. clear l. clear cells. induction n.
-       - intros l cells.
-         replace (cloc_take (l, cells) 0) with ((l, []) : cloc) by done.
-         unfold cloc_skip. rewrite drop_0. rewrite shift_loc_0.
-         rewrite bi.sep_comm. rewrite bi.sep_True. done.
-       - intros l cells. destruct cells as [|cells].
-         { unfold cloc_take, cloc_skip. simpl. iSplit; done. }
-         replace (cloc_take (l, cells :: cells0) (S n)) with
-                 (l, cells :: take n cells0) by done.
-         do 2 rewrite heap_mapsto_cloc_emp_cons.
-         replace (cloc_skip (l, cells :: cells0) (S n)) with (cloc_skip (l +ₗ 1, cells0) n).
-         2: { simpl. unfold cloc_skip. f_equal. simpl. rewrite shift_loc_assoc. f_equal. lia. }
-         rewrite IHn.
-         iSplit. { iIntros "[a [b c]]". iFrame. } { iIntros "[a b]". iFrame. }
-  Qed.
-    
-  Lemma heap_cloc_mapsto_fancy_vec_app (l: cloc) vl1 vl2 :
-    l #↦!∗ (vl1 ++ vl2) ⊣⊢ (cloc_take l (length vl1)) #↦!∗ vl1 ∗ (cloc_skip l (length vl1)) #↦!∗ vl2.
-  Proof.
-    destruct l as [l cells]. simpl. generalize l, cells. clear l. clear cells. induction vl1.
-       - intros l cells.
-         replace (cloc_take (l, cells) 0) with ((l, []) : cloc) by done.
-         unfold cloc_skip. rewrite drop_0. rewrite shift_loc_0.
-         rewrite bi.sep_comm. rewrite bi.sep_True. done.
-       - intros l cells. destruct cells as [|cells].
-         { iSplit. { iIntros "a". iExFalso. iFrame. }
-           { iIntros "[a b]". iExFalso. iFrame. } }
-         replace (cloc_take (l, cells :: cells0) (length (a :: vl1))) with
-                 (l, cells :: take (length vl1) cells0) by done.
-         rewrite heap_mapsto_cloc_fancy_vec_cons. 
-         replace ((a :: vl1) ++ vl2) with (a :: (vl1 ++ vl2)) by done.
-         rewrite heap_mapsto_cloc_fancy_vec_cons.
-         replace (cloc_skip (l, cells :: cells0) (length (a :: vl1))) with (cloc_skip (l +ₗ 1, cells0) (length vl1)).
-         2: { simpl. unfold cloc_skip. f_equal. simpl. rewrite shift_loc_assoc. f_equal. lia. }
-         rewrite IHvl1.
-         iSplit. { iIntros "[a [b c]]". iFrame. } { iIntros "[a b]". iFrame. }
-  Qed.
-  
-  Lemma heap_mapsto_cells_fancy_vec_app' l vl1 vl2 cells :
-    l ↦[^ cells]!∗ (vl1 ++ vl2) ⊣⊢ l ↦[^ take (length vl1) cells]!∗ vl1 ∗ (l +ₗ length vl1) ↦[^ skipn (length vl1) cells]!∗ vl2.
-  Proof.
-    generalize l. clear l. generalize cells. clear cells. induction vl1; intros cells l.
-      - simpl. rewrite shift_loc_0. replace (drop 0 cells) with cells by trivial.
-        rewrite bi.sep_comm. rewrite bi.sep_True. done.
-      - simpl. destruct cells as [|cells0 cells].
-        + simpl. iSplit. { iIntros. done. } { iIntros "[? _]". done. }
-        + replace (take (S (length vl1)) (cells0 :: cells)) with (cells0 :: take (length vl1) cells) by trivial.
-          do 2 rewrite heap_mapsto_cells_fancy_vec_cons.
-          rewrite IHvl1. rewrite shift_loc_assoc.
-          replace (Z.of_nat (S (length vl1))) with (Z.add 1 (Z.of_nat (length vl1))) by lia.
-          replace ((S (length vl1))) with (1 + (length vl1))%nat by lia.
-          replace (drop (1 + length vl1) (cells0 :: cells)) with (drop (length vl1) cells) by trivial.
-          iSplit. { iIntros "[a [b c]]". iFrame. } { iIntros "[a b]". iFrame. }
-  Qed.
-  
-  Lemma heap_mapsto_cells_fancy_vec_app l vl1 vl2 :
-    l.1 ↦[^ l.2]!∗ (vl1 ++ vl2) ⊣⊢
-        (l.1 ↦[^ take (length vl1) l.2]!∗ vl1) ∗ ((l.1 +ₗ length vl1) ↦[^ skipn (length vl1) l.2]!∗ vl2).
-  Proof. apply heap_mapsto_cells_fancy_vec_app'. Qed.
-  
-  Lemma heap_cloc_mapsto_fancy_vec_length_eq l vl :
-      l #↦!∗ vl ⊢ ⌜ length l.2 = length vl⌝.
-  Proof.
-      destruct l as [l c]. simpl. generalize l, c. clear l. clear c. induction vl.
-        - intros l c. destruct c.
-          + iIntros. iPureIntro. done.
-          + iIntros "A". iExFalso. iFrame.
-        - intros l c. destruct c.
-          + iIntros "A". iExFalso. iFrame.
-          + rewrite heap_mapsto_cloc_fancy_vec_cons. iIntros "[A B]".
-            iDestruct (IHvl with "B") as "%Hlen".
-            iPureIntro. simpl. rewrite Hlen; trivial.
-  Qed.
-
-  Lemma cells_points_to_fancy_value_vec_cons γ γs fv fvs
-    : (γ :: γs) ^↦!∗ (fv :: fvs) ⊣⊢
-        γ ^↦! fv ∗ γs ^↦!∗ fvs.
-  Proof. done. Qed.
-
-  Lemma cells_points_to_fancy_vec_length_eq cell_ids vl :
-    cell_ids ^↦!∗ vl ⊢ ⌜ length cell_ids = length vl ⌝.
-  Proof.
-    induction cell_ids as [ | ?? IH ] in vl |- *.
-    - destruct vl => //.
-      + iIntros. iPureIntro. done.
-      + iIntros "A". iExFalso. iFrame.
-    - destruct vl.
-      + iIntros "A". iExFalso. iFrame.
-      + rewrite cells_points_to_fancy_value_vec_cons. iIntros "[A B]".
-        iDestruct (IH with "B") as "%Hlen".
-        iPureIntro. simpl. rewrite Hlen; trivial.
-  Qed.
-
-  Lemma heap_complete_mapsto_val_empty l
-    : (l, []) #↦∗ [] ⊣⊢ True. 
-  Proof.
-    replace [] with (@repeat (list cell_id) [] (@length val [])) by done.
-    rewrite -(heap_cloc_mapsto_val_empty).
-    rewrite /heap_mapsto_vec.
-    rewrite big_sepL_nil.
-    done.
-  Qed.
-  
-  Lemma heap_cloc1_mapsto_val l v
-    : (l, []) #↦ v ⊣⊢ l ↦ v. 
-  Proof. done. Qed.
-
-  Lemma heap_complete_mapsto_fancy_empty l
-    : (l, []) #↦!∗ [] ⊣⊢ True. 
-  Proof.
-    replace [] with (@repeat (list cell_id) [] (@length fancy_val [])) by done.
-    rewrite -(heap_cloc_mapsto_fancy_empty).
-    done.
-  Qed.
-
-  Lemma rev_snoc {A} (a : A) (l : list A) :
-    rev (l ++ [a]) = a :: rev l.
-  Proof.
-    induction l in a |-  *; simpl; first done.
-    rewrite IHl.
-    done.
-  Qed.
-
-  Lemma split_at_last_snoc {A} (a : A) (l : list A) :
-    split_at_last (l ++ [a]) = Some (l, a).
-  Proof.
-    rewrite /split_at_last.
-    by rewrite rev_snoc rev_involutive.
-  Qed.
-
-  Lemma heap_mapsto_cells_to_complete_mapsto_fancy (l : cloc1) (fv : fancy_val) :
-    l.1 ↦[^ l.2 ]! fv ⊣⊢ l #↦_ ∗ l #↦! fv. 
-  Proof.
-    destruct l as [l cell_ids]. simpl.
-    rewrite /heap_mapsto_cells_fancy/heap_complete_mapsto/heap_complete_mapsto_fancy.
-    destruct (decide (cell_ids = [])) as [-> | Hnempty].
-    (* induction cell_ids as [ | γ cell_ids IH] using rev_ind in l, fv |- *. *)
-    - simpl. iSplit. + by iIntros "$". + by iIntros "[_ $]".
-    - apply exists_last in Hnempty as (cell_ids' & γ & ->).
-      rewrite split_at_last_snoc/=.
-      rewrite pt_seq_snoc.
-      done.
-  Qed.
-
-  Lemma heap_mapsto_cells_to_complete_mapsto_fancy_vec (l : cloc) (fv : list fancy_val) :
-    l.1 ↦[^ l.2 ]!∗ fv ⊣⊢ l #↦∗_ ∗ l #↦!∗ fv. 
-  Proof.
-    destruct l as [l list_cell_ids]. simpl.
-    induction list_cell_ids as [| cell_ids list_cell_ids IH] in l, fv |- *.
-    - destruct fv => //=.
-      + iSplit => //.
-      + iSplit => //.
-        rewrite /heap_complete_mapsto_fancy_vec/heap_complete_mapsto_fancy_vec'.
-        by iIntros "[_ ?]".
-    - destruct fv as [| fv fvs]; simpl.
-      + iSplit => //.
-        * by iIntros.
-        * rewrite /heap_complete_mapsto_fancy_vec/heap_complete_mapsto_fancy_vec'.
-          by iIntros "[_ ?]".
-      + rewrite heap_mapsto_cloc_emp_cons.
-        rewrite heap_mapsto_cloc_fancy_vec_cons.
-        iSplit.
-        * iIntros "[Hfv Hfvs]".
-          rewrite IH.
-          iDestruct "Hfvs" as "[Hchain Htail]".
-          iFrame.
-          iPoseProof (heap_mapsto_cells_to_complete_mapsto_fancy (l, cell_ids) fv) as "H".
-          iDestruct ("H" with "Hfv") as "[$ $]".
-        * iIntros "[[Hchain Hchain'] [Htail Hfvs]]".
-          rewrite IH.
-          iFrame.
-          iPoseProof (heap_mapsto_cells_to_complete_mapsto_fancy (l, cell_ids) fv) as "[_ H]".
-          iDestruct ("H" with "[$]") as "?".
-          by rewrite /heap_mapsto_cells_fancy/=.
-  Qed.
-
-    Lemma cell_alloc2 l fv :
-    l ↦!∗ fv ==∗ ∃ γs, ⌜ length γs = length fv ⌝ ∗ l ↦[^ ((λ γ, [γ]) <$> γs) ]!∗ fv.
-  Proof.
-    induction fv as [ | fv fvs IH] in l |- *.
-    - iIntros "? !>"; iExists []; iSplit => //.
-    - rewrite heap_mapsto_fancy_vec_cons.
-      iIntros "[Hfv Hfvs]".
-      iMod (IH with "Hfvs") as "[%γs [%Hlen Hfvs]]".
-      rewrite /heap_mapsto_fancy.
-      iMod (pt_alloc_cell with "Hfv") as "[%γ Hfv]".
-      iModIntro.
-      iExists (γ :: γs).
-      iSplit.
-      1: { iPureIntro. simpl; lia. }
-      rewrite fmap_cons heap_mapsto_cells_fancy_vec_cons.
-      iFrame.
-  Qed.
-
-  Lemma heap_complete_mapsto_vec_eq (l : loc) (γs : list cell_id)  :
-    ((l, (λ γ, [γ]) <$> γs) #↦∗_ ⊣⊢ l ↦!∗ (FCell <$> γs))%I . 
-  Proof.
-    induction γs as [ | γ γs IH] in l |- *; simpl.
-    - change (@nil (list cell_id)) with (@repeat (list cell_id) [] 0). 
-      rewrite -heap_cloc_mapsto_empty.
-      rewrite heap_mapsto_fancy_vec_nil.
-      done.
-    - rewrite heap_mapsto_cloc_emp_cons heap_mapsto_fancy_vec_cons.
-      rewrite IH.
-      rewrite /fmap.
-      rewrite /heap_complete_mapsto/heap_mapsto_fancy .
-      simpl.
-      done.
-  Qed.
-
-  Lemma heap_complete_mapsto_fancy_val_vec_eq' (l : loc) (γs : list cell_id) (fl : list fancy_val) :
-    ((l, (λ γ : cell_id, [γ]) <$> γs) #↦!∗ fl ⊣⊢ γs ^↦!∗ fl).
-  Proof.
-    induction γs as [ | γ γs IH] in l, fl |- *; simpl.
-    - destruct fl as [|fv fvs] => //=.
-    - destruct fl as [|fv fvs] => //=.
-      rewrite heap_mapsto_cloc_fancy_vec_cons.
-      rewrite IH.
-      rewrite /heap_complete_mapsto_fancy//=.
-  Qed.
-
-  Definition cloc_flat_insert (l : cloc) (γs : list cell_id) :=
-    let z := zip_with (λ γ cell_ids, cell_ids ++ [γ]) γs l.2 in
-    (l.1, z).
-
-  Lemma heap_complete_mapsto_fancy_val_vec_eq'' γs cl fl :
-    length cl.2 = length γs →
-    γs ^↦!∗ (fl) ⊣⊢ cloc_flat_insert cl γs #↦!∗ fl.
-  Proof.
-    move => Hlen.
-    destruct cl as [l list_cell_ids].
-    induction γs as [ | γ γs IH] in l, list_cell_ids, fl,Hlen |- *; simpl.
-    - destruct fl =>//.
-    - destruct fl as [ | fv fvs ] => //=.
-      + iSplit; first by iIntros.
-        destruct list_cell_ids => //.
-      + rewrite /cloc_flat_insert/=.
-        destruct list_cell_ids as [ | cell_ids list_cell_ids] => //=.
-        rewrite heap_mapsto_cloc_fancy_vec_cons.
-        replace (_, zip_with _ _ _) with (cloc_flat_insert (l +ₗ 1, list_cell_ids) γs).
-        2: by rewrite /cloc_flat_insert.
-        rewrite -IH.
-        2: naive_solver.
-        rewrite /heap_complete_mapsto_fancy/=.
-        by rewrite split_at_last_snoc.
-  Qed.
-
-  Lemma heap_fancy_mapsto_cells_length l cells fvs :
-    l ↦[^ cells ]!∗ fvs ⊢ ⌜ length cells = length fvs ⌝.
-  Proof.
-    induction cells as [ | cell cells IH] in l, fvs |- * => //=.
-    - destruct fvs => //; by iIntros "?".
-    - destruct fvs => //; first by iIntros "?".
-      iIntros "[head tail]".
-      iDestruct (IH with "tail") as "->".
-      by iPureIntro.
-  Qed.
-
-  Lemma heap_complete_mapsto_combine γs cl :
-    length cl.2 = length γs →
-    cl #↦∗_ ∗ cl #↦!∗ (FCell <$> γs)  ⊣⊢ cloc_flat_insert cl γs #↦∗_.
-  Proof.
-    move => Hlen.
-    destruct cl as [l list_cell_ids].
-    induction γs as [ | γ γs IH] in l, list_cell_ids, Hlen |- *; simpl.
-    - destruct list_cell_ids =>//.
-      rewrite /heap_complete_mapsto_vec/heap_complete_mapsto_fancy_vec/heap_complete_mapsto_vec//=.
-      iSplit => //.
-    - destruct list_cell_ids as [ | cell_ids list_cell_ids] => //=.
-      rewrite heap_mapsto_cloc_emp_cons heap_mapsto_cloc_fancy_vec_cons.
-      rewrite /cloc_flat_insert/=.
-      rewrite heap_mapsto_cloc_emp_cons.
-      replace (_, zip_with _ _ _) with (cloc_flat_insert (l +ₗ 1, list_cell_ids) γs).
-      2: by rewrite /cloc_flat_insert.
-      rewrite -IH.
-      2: naive_solver.
-      iSplit.
-      + iIntros "((H1&H2)&H3&H4)".
-        iFrame.
-        rewrite {2} /heap_complete_mapsto/=. 
-        rewrite split_at_last_snoc.
-        iDestruct (heap_mapsto_cells_to_complete_mapsto_fancy with "[$H3 $H1]") as "Hfancy". simpl.
-        rewrite /heap_mapsto_cells_fancy/=.
-        done.
-      + iIntros "(H1&H2&H3)".
-        iFrame.
-        rewrite -heap_mapsto_cells_to_complete_mapsto_fancy.
-        rewrite /heap_complete_mapsto/=. 
-        rewrite split_at_last_snoc.
-        rewrite /heap_mapsto_cells_fancy/=.
-        done.
-  Qed.
-
-  Lemma heap_mapsto_singleton l cell_ids fv :
-    (l ↦[^ [cell_ids]]!∗ [fv]) ⊣⊢ (l ↦[^ cell_ids]! fv).
-  Proof.
-    iSplit.
-    - rewrite heap_mapsto_cells_fancy_vec_cons.
-      iIntros "[$ _]".
-    - rewrite heap_mapsto_cells_fancy_vec_cons.
-      iIntros "$".
-  Qed.
-
-  Lemma cell_points_to_fancy_fmap_eq c v
-    : c ^↦! (FVal v) ⊣⊢ c ^↦ v. 
-  Proof.
-    rewrite /cell_points_to_fancy_value/cell_points_to_value//=.
-  Qed.
-  
-  (* conjunction stuff *)
-    
-  Lemma point_prop_heap_mapsto_cells_fancy_vec l cells vl :
-      factoring_props.point_prop (l ↦[^ cells ]!∗ vl).
-  Proof using heapGS0 invGS0 Σ.
-      generalize l, cells. clear l. clear cells. induction vl.
-      - intros. apply factoring_props.point_prop_of_pers. destruct cells; apply _.
-      - intros. destruct cells. { apply factoring_props.point_prop_of_pers. apply _. }
-        rewrite heap_mapsto_cells_fancy_vec_cons. apply factoring_props.point_prop_sep.
-          + apply pt_seq_point_prop. + apply IHvl.
-  Qed.
-  
-  Local Definition loc_cells_fv_map (l: loc) (cells: list (list cell_id)) (fvl: list fancy_val)
-      : gmap loc (list cell_id * (cell_id + val)) :=
-      kmap (λ (i: nat), l +ₗ i)
-        (map_seq 0 (zip_with (λ c fv, (c, fv2sum fv)) cells fvl)).
-  
-  Local Lemma lookup_loc_cells_fv_map (l: loc) (cells: list (list cell_id)) (fvl: list fancy_val)
-      (l0: loc) (cs: list cell_id) (cv: cell_id + val) :
-      loc_cells_fv_map l cells fvl !! l0 = Some (cs, cv)
-      → ∃ (i: nat), l0 = l +ₗ i ∧ cells !! i = Some cs ∧ fvl !! i = Some (sum2fv cv).
-  Proof.
-      unfold loc_cells_fv_map. intros Ha.
-      rewrite lookup_kmap_Some in Ha. destruct Ha as [i [Hl Ha]]. subst l0.
-      rewrite lookup_map_seq_Some in Ha. destruct Ha as [Hi0 Ha].
-      replace (i - 0)%nat with i in Ha by lia.
-      rewrite lookup_zip_with_Some in Ha. destruct Ha as [cells0 [fv0 [Ha [Hb Hc]]]].
-      inversion Ha. subst cs. subst cv. 
-      exists i. split; first by trivial. split; first by trivial.
-      rewrite Hc. destruct fv0; done.
-  Qed.
-
-  
-  Local Lemma loc_cells_fv_map_cons l cell cells fv fvl :
-      loc_cells_fv_map l (cell :: cells) (fv :: fvl) =
-        <[ l := (cell, fv2sum fv) ]> (loc_cells_fv_map (l +ₗ 1) cells fvl).
-  Proof.
-    rewrite {1} /loc_cells_fv_map.
-    simpl.
-    rewrite kmap_insert shift_loc_0.
-    f_equal.
-    rewrite /loc_cells_fv_map.
-    rewrite (kmap_map_seq_shift _ 1%nat).
-    f_equal.
-    apply FunctionalExtensionality.functional_extensionality => i.
-    rewrite (shift_loc_assoc).
-    f_equal; lia.
-    Qed.
-  
-  Local Lemma loc_cells_fv_map_plus1_not_in l cells fvl :
-    loc_cells_fv_map (l +ₗ 1) cells fvl !! l = None.
-  Proof.
-    unfold loc_cells_fv_map. rewrite lookup_kmap_None. intros i Hl.
-    rewrite shift_loc_assoc in Hl.
-    assert (l +ₗ 0 = l +ₗ (1 + i)) as Hl2. { rewrite shift_loc_0. trivial. }
-    have Hl3 := (shift_loc_inj l _ _ Hl2). lia.
-  Qed.
-  
-  Local Lemma sepM_loc_cells_fv_map_cons l cell cells fv fvl :
-      ([∗ map] l0↦'(cells0, cv) ∈ loc_cells_fv_map l (cell :: cells) (fv :: fvl), 
-          inl l0 @↦[heap_name][^cells0] cv)
-      ⊢ 
-      inl l @↦[heap_name][^cell] (fv2sum fv) ∗
-      ([∗ map] l0↦'(cells0, cv) ∈ loc_cells_fv_map (l +ₗ 1) (cells) (fvl), 
-          inl l0 @↦[heap_name][^cells0] cv).
-  Proof using heapGS0 invGS0 Σ.
-      rewrite loc_cells_fv_map_cons.
-      rewrite big_sepM_insert; first by done.
-      apply loc_cells_fv_map_plus1_not_in.
-  Qed.
-  
-  Local Lemma sepM_entails_mapsto_cells_fancy_vec l cells fvl :
-      length cells = length fvl →
-      ([∗ map] l0 ↦ '(cells, cv) ∈ loc_cells_fv_map l cells fvl, (inl l0) @↦[heap_name][^ cells ] cv)
-      ⊢ l ↦[^ cells ]!∗ fvl.
-  Proof using heapGS0 invGS0 Σ.
-      generalize l, cells. clear l. clear cells. induction fvl.
-       - intros l cells Heq. simpl in Heq. rewrite length_zero_iff_nil in Heq. subst cells.
-          iIntros. done.
-       - intros l cells Heq. destruct cells as [|cell cells]. { simpl in Heq. lia. }
-         rewrite heap_mapsto_cells_fancy_vec_cons.
-         assert (length cells = length fvl) as Heq'. { simpl in Heq. lia. }
-         iIntros "a". iDestruct (sepM_loc_cells_fv_map_cons with "a") as "[a b]".
-         iFrame. iDestruct (IHfvl with "b") as "$". trivial.
-  Qed.
-  
-  Lemma cloc_take_app_length l cs1 cs2 :
-    cloc_take (l, cs1 ++ cs2) (length cs1) = (l, cs1).
-  Proof. by rewrite /cloc_take /= take_app_length. Qed.
-  Lemma cloc_skip_app_length l cs1 cs2:
-    cloc_skip (l, cs1 ++ cs2) (length cs1) = (l +ₗ length cs1, cs2).
-  Proof. by rewrite /cloc_skip /= drop_app_length. Qed.
-
-  Lemma heap_complete_mapsto_fancy_empty_cells l fv :
-    (l, []) #↦! fv ⊣⊢ l ↦! fv.
-  Proof. by rewrite /heap_complete_mapsto_fancy /heap_mapsto_fancy /=. Qed.
-
-  Local Lemma cloc_get_row_no_cells (l: loc) (cs: list (list cell_id)) (fvl: list fancy_val) (i: nat) (cv: cell_id + val) :
-      cs !! i = Some [] →
-      fvl !! i = Some (sum2fv cv) →
-      (l, cs) #↦!∗ fvl ⊢ inl (l +ₗ i) @↦[heap_name] cv.
-  Proof.
-    move => Hlookup1 Hlookup2.
-    apply elem_of_list_split_length in Hlookup1 as [cs1 [cs2 [-> Hi]]].
-    apply elem_of_list_split_length in Hlookup2 as [fvl1 [fvl2 [-> Hi']]].
-    rewrite heap_cloc_mapsto_fancy_vec_app.
-    rewrite -Hi' Hi cloc_take_app_length cloc_skip_app_length.
-    rewrite {1} heap_mapsto_cloc_fancy_vec_cons.
-    iIntros "(_ & H & _)".
-    rewrite heap_complete_mapsto_fancy_empty_cells/heap_mapsto_fancy/= .
-    destruct cv => //.
-  Qed.
-  
-
-  Local Lemma cloc_get_row_last_cell (l: loc) (cs: list (list cell_id)) (fvl: list fancy_val) (i: nat) (cells: list cell_id) (cell: cell_id) (cv: cell_id + val) :
-      cs !! i = Some (cells ++ [cell]) →
-      fvl !! i = Some (sum2fv cv) →
-      (l, cs) #↦!∗ fvl ⊢ inr cell @↦[heap_name] cv.
-  Proof.
-    move => Hlookup1 Hlookup2.
-    apply elem_of_list_split_length in Hlookup1 as [cs1 [cs2 [-> Hi]]].
-    apply elem_of_list_split_length in Hlookup2 as [fvl1 [fvl2 [-> Hi']]].
-    rewrite heap_cloc_mapsto_fancy_vec_app.
-    rewrite -Hi' Hi cloc_take_app_length cloc_skip_app_length.
-    rewrite {1} heap_mapsto_cloc_fancy_vec_cons.
-    iIntros "(_ & H & _)".
-    rewrite /heap_complete_mapsto_fancy/= .
-    rewrite split_at_last_snoc.
-    destruct cv => //.
-  Qed.
-
-  Local Lemma cloc_get_row_prefix (l: loc) (cs: list (list cell_id)) (i: nat) (cells: list cell_id) (cell: cell_id) :
-      cs !! i = Some (cells ++ [cell]) →
-      (l, cs) #↦∗_ ⊢ inl (l +ₗ i) @↦[heap_name][^cells] (inl cell).
-  Proof.
-    move => Hlookup.
-    apply elem_of_list_split_length in Hlookup as [cs1 [cs2 [-> Hi]]].
-    rewrite (heap_cloc_mapsto_emp_vec_app _ i).
-    rewrite Hi cloc_take_app_length cloc_skip_app_length.
-    rewrite heap_mapsto_cloc_emp_cons.
-    iIntros "(_ & H & _)".
-    rewrite /heap_complete_mapsto.
-    rewrite split_at_last_snoc //=.
-  Qed.
-  
-  Local Lemma split_at_last_eq_concat_last (c: cell_id) (cells: list cell_id) :
-      match split_at_last (c :: cells) with
-          | Some (prefix, last_cell) => c :: cells = prefix ++ [last_cell]
-          | None => false
-      end.
-  Proof.
-    induction cells as [ | ?? IH ]in c |- * => //=.
-    opose proof (@exists_last _ (a :: cells) _) as [a_last [cells' ->]] => //.
-    rewrite app_comm_cons split_at_last_snoc //=.
-  Qed.
-  
-  Lemma and_cloc_combine_fancy (l: cloc) (fvl: list fancy_val) :
-      l #↦∗_ ∧ l #↦!∗ fvl ⊢ l.1 ↦[^ l.2 ]!∗ fvl.
-  Proof using heapGS0 invGS0 Σ.
-      iIntros "And".
-      iDestruct (heap_cloc_mapsto_fancy_vec_length_eq with "[And]") as "%HLen".
-        { iDestruct "And" as "[_ $]". }
-      destruct l as [l cs]. simpl.
-      iApply sepM_entails_mapsto_cells_fancy_vec; first by trivial.
-      iApply pt_seq_andM_sepM. iApply big_andM_intro. iIntros (l0 x) "%IsSome".
-      destruct x as [cells cv].
-      destruct (lookup_loc_cells_fv_map l cs fvl l0 cells cv IsSome) as [i [Hl [Hc Hv]]].
-      subst l0. destruct cells.
-       - iApply (cloc_get_row_no_cells _ _ _ _ _ Hc Hv with "[And]").
-         iDestruct "And" as "[_ $]".
-       - have Hsplit := split_at_last_eq_concat_last c cells.
-         destruct (split_at_last (c :: cells)) as [[prefix last_cell]|] eqn:Hsp; last by done.
-         rewrite Hsplit. iApply pt_seq_cons_back_and. iSplit.
-          + iApply cloc_get_row_prefix. { rewrite <- Hsplit. apply Hc. }
-            iDestruct "And" as "[$ _]".
-          + iApply (cloc_get_row_last_cell l cs fvl i prefix last_cell).
-            { rewrite <- Hsplit. apply Hc. } { apply Hv. }
-            iDestruct "And" as "[_ $]".
-  Qed.
-    
-  Lemma and_cloc_combine (l: cloc) (vl: list val) :
-      l #↦∗_ ∧ l #↦∗ vl ⊢ l.1 ↦[^ l.2 ]∗ vl.
-  Proof using heapGS0 invGS0 Σ.
-      apply and_cloc_combine_fancy.
-  Qed.
-  
-  Lemma guard_cloc_combine G E n (l: cloc) (vl: list val) :
-      ⊢ (G &&{E;n}&&> l #↦∗_) -∗ (G &&{E;n}&&> l #↦∗ vl) -∗ (G &&{E;n}&&> (l.1 ↦[^ l.2]∗ vl)).
-  Proof.
-      iApply guards_and_point.
-      - apply point_prop_heap_mapsto_cells_fancy_vec. - apply and_cloc_combine.
-  Qed.
-  
-  Lemma guard_cloc_combine_fancy G E n (l: cloc) (vl: list fancy_val) :
-      ⊢ (G &&{E;n}&&> l #↦∗_) -∗ (G &&{E;n}&&> l #↦!∗ vl)
-          -∗ (G &&{E;n}&&> (l.1 ↦[^ l.2]!∗ vl)).
-  Proof.
-      iApply guards_and_point.
-      - apply point_prop_heap_mapsto_cells_fancy_vec. - apply and_cloc_combine_fancy.
-  Qed.
-
-  Lemma cloc_take_app_length' n l cs1 cs2 :
-    n = length cs1 →
-    cloc_take (l, cs1 ++ cs2) n = (l, cs1).
-  Proof. move => ->; by rewrite /cloc_take /= take_app_length. Qed.
-  Lemma cloc_skip_app_length' n l cs1 cs2:
-    n = length cs1 →
-    cloc_skip (l, cs1 ++ cs2) n = (l +ₗ length cs1, cs2).
-  Proof. move => ->; by rewrite /cloc_skip /= drop_app_length. Qed.
-
-  Lemma guard_cloc_combine_fancy' G E n (l : cloc) (γs : list cell_id) (vl: list fancy_val) :
-      ⊢ (G &&{E;n}&&> l.1 ↦[^ l.2 ]!∗ (FCell <$> γs)) -∗ (G &&{E;n}&&> γs ^↦!∗ vl) -∗ let l' := cloc_flat_insert l γs in (G &&{E;n}&&> (l'.1 ↦[^ l'.2]!∗ vl)).
-  Proof.
-    iApply guards_and_point.
-    - apply point_prop_heap_mapsto_cells_fancy_vec.
-    - iIntros "And".
-      rewrite -(heap_complete_mapsto_fancy_val_vec_eq' l.1).
-      iDestruct (heap_cloc_mapsto_fancy_vec_length_eq with "[And]") as "%HLen".
-      { rewrite heap_mapsto_cells_to_complete_mapsto_fancy_vec.
-        iDestruct "And" as "[[_ $] _]". }
-      iDestruct (heap_cloc_mapsto_fancy_vec_length_eq with "[And]") as "%HLen'".
-      { iDestruct "And" as "[_ $]". }
-      destruct l as [l cs] => /=; simpl in HLen.
-      iApply sepM_entails_mapsto_cells_fancy_vec. 
-      { rewrite length_zip_with.
-        simpl in HLen'.
-        rewrite !length_fmap in HLen, HLen'.
-        lia. }
-      iApply pt_seq_andM_sepM. 
-      iApply big_andM_intro. iIntros (l0 [cells cv]) "%IsSome".
-      destruct (lookup_loc_cells_fv_map l _ _ l0 cells cv IsSome) as [i [Hl [Hc Hv]]].
-      clear IsSome.
-      subst l0. 
-      have [γ [Hγs [cells' [Hcs Hcells]]]] : (∃ γ, γs !! i = Some γ ∧ ∃ cells', cs !! i = Some cells' ∧ cells = cells' ++ [γ]).
-      { apply lookup_zip_with_Some in Hc.
-        destruct Hc as (γ & cells' & ? & ? & ?).
-        eexists; split => //.
-        eexists; split => //. }
-      apply elem_of_list_split_length in Hcs as [cs1 [cs2 [Hcs Hcs1]]].
-      apply elem_of_list_split_length in Hγs as [γs1 [γs2 [Hγs Hγs1]]].
-      rewrite Hcs Hγs.
-      set cl := (l, cs1 ++ cells' :: cs2).
-      change l with cl.1.
-      change (cs1 ++ cells' :: cs2) with cl.2.
-      rewrite fmap_app.
-      rewrite heap_mapsto_cells_fancy_vec_app.
-      unfold cl; simpl.
-      replace (drop (length (FCell <$> γs1)) (cs1 ++ cells' :: cs2)) with (cells' :: cs2).
-      2: {
-        rewrite drop_app_length' => //.
-        rewrite length_fmap; lia.
-      }
-      replace (take (length (FCell <$> γs1)) (cs1 ++ cells' :: cs2)) with cs1.
-      2: {
-        rewrite take_app_length' => //.
-        rewrite length_fmap; lia.
-      }
-      rewrite heap_mapsto_cells_fancy_vec_cons.
-      iDestruct (and_mono_l with "And") as "And".
-      { iIntros "[H1 [H2 H3]]". iExact "H2". }
-      apply elem_of_list_split_length in Hv as [vl1 [vl2 [Hvl Hvl1]]].
-      rewrite Hvl.
-      rewrite heap_cloc_mapsto_fancy_vec_app.
-      rewrite -Hvl1 Hγs1.
-      rewrite fmap_app.
-      rewrite cloc_take_app_length'; first rewrite cloc_skip_app_length'.
-      2,3: by rewrite length_fmap.
-      rewrite fmap_cons.
-      rewrite heap_mapsto_cloc_fancy_vec_cons.
-      iDestruct (and_mono_r with "And") as "And".
-      { iIntros "[H1 [H2 H3]]". iExact "H2". }
-      rewrite Hcells.
-      iApply pt_seq_cons_back_and. iSplit.
-      + iDestruct "And" as "[H _]".
-        rewrite /heap_mapsto_cells_fancy/=.
-        by rewrite length_fmap.
-      + iDestruct "And" as "[_ H]".
-        rewrite /heap_complete_mapsto_fancy.
-        simpl.
-        destruct cv => //.
-  Qed.
-
-
-  (* untethering *)
-  
-  Lemma mapsto_vec_untether1 l fv E F :
-      l #↦! fv ={E}=∗ ∃ (v: val), l #↦ v
-          ∗ (∀ l₁, l₁ #↦_ ∗ l₁ #↦ v ={F}=∗ l₁ #↦_ ∗ l₁ #↦! fv)%I
-          ∗ ⌜ match fv with FVal v0 => v0 = v | _ => True end ⌝.
-  Proof.
-      iIntros "pt". destruct fv.
-       - iModIntro. iExists v. iFrame. iSplit. { iIntros. { iModIntro. iFrame. } } done.
-       - iMod (pt_untether with "pt") as (v) "[pt back]".
-         iModIntro. iExists v. iFrame "pt". iSplit; last by done. iIntros (l₁).
-         destruct l₁ as [l0 c0]. iDestruct ("back" $! l0 c0) as "back".
-         rewrite <- (heap_mapsto_cells_to_complete_mapsto_fancy (l0, c0) (FVal v)).
-         rewrite <- (heap_mapsto_cells_to_complete_mapsto_fancy (l0, c0) (FCell c)).
-         iIntros "A". iMod ("back" with "A"). iModIntro. iFrame.
-  Qed.
- 
-  Lemma mapsto_vec_untether' l fv E F :
-      l #↦!∗ fv ={E}=∗ ∃ (v: list val), l #↦∗ v ∗ ⌜length v = length fv⌝
-          ∗ (∀ l₁, l₁ #↦∗_ ∗ l₁ #↦∗ v ={F}=∗ l₁ #↦∗_ ∗ l₁ #↦!∗ fv)%I
-          ∗ ⌜ all_concrete fv → fv = fmap FVal v ⌝.
-  Proof.
-      destruct l as [l cs]. generalize l, fv. clear l. clear fv. induction cs.
-       - intros l fv. iIntros "A". iModIntro. iExists []. 
-         rewrite heap_complete_mapsto_val_empty.
-         iDestruct (heap_cloc_mapsto_fancy_vec_length_eq with "A") as "%Hlen".
-         iSplit; first by done. iSplit; first by iFrame "%".
-         simpl in Hlen. symmetry in Hlen. rewrite length_zero_iff_nil in Hlen. subst fv. 
-         iSplit; last by done.
-         iIntros (l₁). iIntros "[B C]". iModIntro. iFrame. 
-       - iIntros (l fv) "pt". destruct fv as [|fv fvs]; first by done.
-         rewrite heap_mapsto_cloc_fancy_vec_cons. iDestruct "pt" as "[pt1 pt2]".
-         iMod (IHcs with "pt2") as (vs) "[pt2 [%len [back2 %conc2]]]".
-         iMod (mapsto_vec_untether1 with "pt1") as (v) "[pt1 [back1 %conc1]]".
-         iModIntro. iExists (v :: vs). 
-         rewrite heap_mapsto_cloc_vals_vec_cons. iFrame.
-         iSplit. { iPureIntro. simpl; rewrite len; trivial. }
-         iSplit. {
-          iIntros (l₁). destruct l₁ as [l₁ c₁]. iIntros "[prefix pt]".
-          destruct c₁ as [|c₁ cs₁]; first by done.
-          rewrite heap_mapsto_cloc_emp_cons. rewrite heap_mapsto_cloc_vals_vec_cons.
-          iDestruct "prefix" as "[prefix1 prefix2]".
-          iDestruct "pt" as "[pt1 pt2]".
-          iMod ("back1" with "[pt1 prefix1]") as "[pt1 prefix1]". { iFrame. }
-          iMod ("back2" with "[pt2 prefix2]") as "[pt2 prefix2]". { iFrame. }
-          iModIntro. iFrame.
-         }
-         iPureIntro. simpl. intros [conc1' conc2']. rewrite conc2; trivial.
-         destruct fv. { subst v. trivial. } simpl in conc1'. contradiction.
-  Qed.
-  
-  Lemma mapsto_vec_untether l fv E F :
-      l #↦!∗ fv ={E}=∗ ∃ (v: list val), l #↦∗ v ∗ ⌜length v = length fv⌝
-          ∗ (∀ l₁, l₁ #↦∗_ ∗ l₁ #↦∗ v ={F}=∗ l₁ #↦∗_ ∗ l₁ #↦!∗ fv)%I.
-  Proof.
-      iIntros "pt". iMod (mapsto_vec_untether' _ _ _ F with "pt") as (v) "(A & B & C & D)".
-      iExists v. iModIntro. iFrame.
-  Qed.
-          
-  Lemma mapsto_vec_untether_singleton l f E F :
-      l #↦!∗ [f] ={E}=∗ ∃ v l₀ c₀, ⌜l = (l₀, [c₀])⌝ ∗ (l₀, c₀) #↦ v
-          ∗ (∀ l₁ c₁, (l₁, c₁) #↦_ ∗ (l₁, c₁) #↦ v ={F}=∗ (l₁, c₁) #↦_ ∗ (l₁, [c₁]) #↦!∗ [f]).
-  Proof.
-    iIntros "pt". iMod (mapsto_vec_untether _ _ _ F with "pt") as (v) "[pt [%Heq Hback]]".
-    iModIntro. destruct l as [l cs].
-    iDestruct (heap_cloc_mapsto_fancy_vec_length_eq with "pt") as "%Hlen".
-    rewrite length_fmap in Hlen. rewrite Heq in Hlen. simpl in Hlen.
-    destruct cs as [|c cs]; first by done. destruct cs as [|]; last by done.
-    simpl in Heq.
-    destruct v as [|v vs]; first by done. destruct vs as [|]; last by done.
-    iExists v, l, c. iSplit; first by done. iFrame.
-    rewrite heap_complete_mapsto_val_singleton. iFrame.
-    iIntros (l₁ c₁). iDestruct ("Hback" $! (l₁, [c₁])) as "Hback".
-    rewrite heap_complete_mapsto_val_singleton. 
-    rewrite heap_complete_mapsto_singleton. iFrame.
-  Qed.
-  
-  Lemma mapsto_vec_untether_emp l fv E F :
-      l ↦!∗ fv ={E}=∗ ∃ (v: list val), l ↦∗ v ∗ ⌜length v = length fv⌝
-          ∗ (∀ l₁, l₁ #↦∗_ ∗ l₁ #↦∗ v ={F}=∗ l₁ #↦∗_ ∗ l₁ #↦!∗ fv)
-          ∗ ⌜ all_concrete fv → fv = fmap FVal v ⌝.
-  Proof. 
-      have Ha := (mapsto_vec_untether' (l, repeat [] (length fv)) fv E F).
-      rewrite <- heap_cloc_mapsto_fancy_empty in Ha. 
-      iIntros "A". iMod (Ha with "A") as (v) "(B & %lens & D & E)".
-      rewrite <- lens. rewrite <- heap_cloc_mapsto_val_empty.
-      iModIntro. iExists v. iFrame. done.
-  Qed.
-
-  Lemma heap_mapsto_fancy_to_heap_complete_mapsto l γ : 
-    (l ↦! FCell γ) ⊣⊢ ((l, [γ]) #↦_).
-  Proof.
-    by rewrite /heap_mapsto_fancy/heap_complete_mapsto/=.
-  Qed.
-  
-  Lemma heap_delete_cell (l : loc) (γs : list cell_id) (fl : list fancy_val) :
-    l ↦!∗ (FCell <$> γs) -∗ (l, (λ γ : cell_id, [γ]) <$> γs) #↦!∗ fl ==∗ l ↦!∗ fl.
-  Proof.
-    induction γs as [ | γ γs IH] in l, fl |- *.
-    - simpl. iIntros "_ Hl !>". destruct fl => //.
-    - rewrite !fmap_cons.
-      destruct fl as [| fv fvs].
-      + iIntros "_ H".
-        by iDestruct (heap_cloc_mapsto_fancy_vec_length_eq with "H") as "%".
-      + iIntros "Hcells Hvals".
-        rewrite heap_mapsto_fancy_vec_cons.
-        rewrite heap_mapsto_cloc_fancy_vec_cons.
-        iDestruct "Hcells" as "(Hγ & Hγs)".
-        iDestruct "Hvals" as "(Hfv & Hfvs)".
-        rewrite heap_mapsto_fancy_vec_cons.
-        iSplitL "Hγ Hfv".
-        * rewrite heap_mapsto_fancy_to_heap_complete_mapsto.
-          iCombine "Hγ Hfv" as "H".
-          rewrite -(heap_mapsto_cells_to_complete_mapsto_fancy).
-          rewrite /heap_mapsto_cells_fancy.
-          by iMod (pt_delete_cell with "H") as "H".
-        * by iMod (IH with "Hγs Hfvs").
-  Qed.
-
-  (* writes *)
-  Lemma heap_write σ (l: cloc1) v v' E G d :
-    ↑naN ⊆ E →
-    £(3*d+1) -∗
-    heap_ctx σ -∗ (G &&{↑naN;d}&&> l #↦_) -∗ G -∗ l #↦ v ={E}=∗
-      ⌜σ.1 !! l.1 = Some (RSt 0, v)⌝ ∗
-    heap_ctx (<[l.1 := (RSt 0, v')]> σ.1, σ.2) ∗ G ∗ l #↦ v'.
-  Proof.
-    iIntros (Hmask) "[£ £1] ctx #guards G pt". iDestruct "ctx" as (hF) "(Hσ & HhF & % & ato)".
-    unfold heap_complete_mapsto, heap_complete_mapsto_fancy.
-    destruct (split_at_last (snd l)) as [[cells c]|] eqn:Heq.
-     - iMod (atomic_write_guarded_cells with "£ guards G pt Hσ") as "A". { apply Hmask. }
-       iMod (lc_fupd_elim_later with "£1 A") as "A".
-       iMod "A" as "[%res [G [pt Hσ]]]".
-       iModIntro. iFrame. iPureIntro. eauto using heap_freeable_rel_stable.
-     - iMod (atomic_write with "pt Hσ") as "[%res [pt Hσ]]". { trivial. }
-       iModIntro. iFrame. iPureIntro. eauto using heap_freeable_rel_stable.
-  Qed.
-
-  Lemma heap_write_na σ (l: cloc1) v v' E G d :
-    ↑naN ⊆ E →
-    £(3*d) -∗
-    heap_ctx σ -∗ (G &&{↑naN;d}&&> l #↦_) -∗ G -∗ l #↦ v ={E}=∗
-      ⌜σ.1 !! l.1 = Some (RSt 0, v)⌝ ∗
-      heap_ctx (<[l.1:=(WSt, v)]> σ.1, σ.2) ∗
-      ∀ σ', £1 -∗ heap_ctx σ' ={E}=∗ ⌜∃v0, σ'.1 !! l.1 = Some (WSt, v0)⌝ ∗
-        heap_ctx (<[l.1:=(RSt 0, v')]> σ'.1, σ'.2) ∗ G ∗ l #↦ v'.
-  Proof.
-    iIntros (Hmask) "£ ctx #guards G pt". iDestruct "ctx" as (hF) "(Hσ & HhF & % & ato)".
-    unfold heap_complete_mapsto, heap_complete_mapsto_fancy.
-    destruct (split_at_last (snd l)) as [[cells c]|] eqn:Heq.
-     - iMod (na_write_begin_guarded_cells with "£ guards G pt Hσ") as "[%Hres [wim Hσ]]"; first by trivial.
-       iModIntro. iFrame "%". iSplitR "wim". { iFrame. { iPureIntro. eauto using heap_freeable_rel_stable. } }
-       iIntros (x) "£1 ctx". iDestruct "ctx" as (hF') "(Hσ & HhF & % & ato)".
-       iDestruct (na_write_finish_guarded_cells with "wim Hσ") as "A"; first by apply Hmask.
-       iMod (lc_fupd_elim_later with "£1 A") as "A".
-       iMod "A" as "[%Hres2 [G [pt Hσ]]]".
-       iModIntro. iFrame "%". iFrame. iPureIntro. destruct Hres2 as [v0 Hres2]. eauto using heap_freeable_rel_stable.
-     - iMod (na_write_begin with "pt Hσ") as "[%Hres [wim Hσ]]"; first by trivial.
-       iModIntro. iFrame "%". iSplitR "G wim". { iFrame. { iPureIntro. eauto using heap_freeable_rel_stable. } }
-       iIntros (x) "£1 ctx". iDestruct "ctx" as (hF') "(Hσ & HhF & % & ato)".
-       iMod (na_write_finish with "wim Hσ") as "[%Hres2 [pt Hσ]]"; first by trivial.
-       iModIntro. iFrame "%". iFrame. iPureIntro.
-       destruct Hres2 as [v0 Hres2].
-       eauto using heap_freeable_rel_stable.
-  Qed.
-
-End heap.
+End fn_heap_lemmas.

@@ -1,0 +1,57 @@
+From iris.proofmode Require Import proofmode.
+From lrust.lang Require Import proofmode.
+From lrust.typing Require Import programs cont lpath.
+Set Default Proof Using "Type".
+
+(** * Applying typing rules outside of the proof mode
+
+A typing derivation ([typing/examples/]) applies one rule [Ps → (A -∗ typed_body …)] after
+the other. With [iApply], every step goes through the proof mode, whose proof terms mention
+the goal several times; the goal contains the predicate transformer of the derivation, an
+evar that is instantiated, step by step, with the composition of the transformers of all the
+later steps. So the proof term has a number of copies of the (growing) transformer that is
+quadratic in the length of the derivation, and the kernel check at [Qed] re-typechecks every
+copy. Applying the rules at the level of Coq ([tyapply]: [eapply] through
+[emp_valid_wand_apply]) mentions the goal once per step: for example, the [Qed] of
+[swap_snd_n_type] ([typing/examples/new.v]) takes 12 s instead of 92 s with [iApply].
+
+- [tyapply r]: the goal is [⊢ B] (or a proof-mode goal with an empty context) and [r] proves
+  [Ps → (A -∗ B')]; leaves the goals [Ps] (except the [Closed]/[IntoVecVal] side conditions,
+  solved by type classes, as [iApply] does) and then [⊢ A].
+- [tyexact r]: the same for a rule [Ps → ⊢ B'] without a continuation ([type_jump]). *)
+
+Lemma emp_valid_wand_apply {PROP : bi} (A B : PROP) : (⊢ A -∗ B) → (⊢ A) → ⊢ B.
+Proof. intros HAB HA. iApply HAB. iApply HA. Qed.
+
+(** Leave the proof mode if its context is empty. *)
+Ltac ty_stop := try (iStopProof; lazymatch goal with |- (_ ⊢ _) => idtac end).
+
+Ltac ty_solve_inst := try lazymatch goal with
+  | |- Closed _ _ => solve [apply _]
+  | |- IntoVecVal _ _ => solve [apply _]
+  end.
+
+Tactic Notation "tyapply" uconstr(r) :=
+  ty_stop; eapply emp_valid_wand_apply; [eapply r; ty_solve_inst|].
+Tactic Notation "tyexact" uconstr(r) := ty_stop; eapply r; ty_solve_inst.
+
+(** [wp_bind] without the final [simpl] on the whole goal: only [fill] is reduced. (After the
+    [simpl], the [Qed] of [test_box_pair_swap] ([typing/examples/own.v]) spent about a minute
+    on each [wp_bind] converting the goal with its simplified form.) *)
+Tactic Notation "wp_bind_nosimpl" open_constr(efoc) :=
+  iStartProof;
+  lazymatch goal with
+  | |- environments.envs_entails _ (wp ?s ?E ?e ?Q) =>
+    reshape_expr e ltac:(fun K e' => match e' with efoc => unify e' efoc;
+      apply (tac_wp_bind K); cbn [ectxi_language.fill foldl flip fill_item] end)
+  | _ => fail "wp_bind_nosimpl: not a 'wp'"
+  end.
+
+(** In the examples, [/=] unfolds the programs of a concrete place context
+    ([design_docs/place-expressions.md], §4.4); not in the library, whose proofs keep the
+    programs of abstract contexts folded and use the step equations ([pctx_expr_own],
+    [pctx_vexpr_own], …). *)
+Global Arguments pctx_expr {_ _ _ _} !K e /.
+Global Arguments pctx_ptr {_ _ _ _} !K e /.
+Global Arguments pctx_vexpr {_ _ _ _} !K e /.
+Global Arguments pctx_vptr {_ _ _ _} !K e /.

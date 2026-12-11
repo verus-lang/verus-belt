@@ -1,5 +1,5 @@
 From lrust.typing Require Export type.
-From lrust.typing Require Import product.
+From lrust.typing Require Import unit bytes_layout struct.
 Set Default Proof Using "Type".
 
 Open Scope nat.
@@ -7,141 +7,173 @@ Open Scope nat.
 Section uninit.
   Context `{!typeG Σ}.
 
-  Program Definition uninit n : type (uninitₛ n) := {|
-    ty_size := n;
+  (** Uninitialized memory of the layout metadata [lm] ([MaybeUninit<T>] for a [T] of
+      metadata [lm], [uninit_meta]; for an unsized [T], its value is the length of the
+      slice). *)
+  Program Definition uninit (lm: wf_ulm) : type (uninit_lmₛ lm) := {|
     ty_lfts := [];
     ty_E := [];
-    ty_gho vπ _ _ _ := True;
+    ty_gho_own vπ _ _ _ := True;
+    ty_gho_res vπ _ _ _ := True;
     ty_gho_pers vπ _ _ _ := True;
-    ty_phys x _ := fmap FVal (vec_to_list x);
+    ty_meta := syn_meta _; ty_val := syn_val; ty_meta_eq := eq_refl; ty_val_eq _ := eq_refl;
+    ty_fval := syn_fval; ty_fval_eq _ := eq_refl;
+    ty_shr := default_shr (λ vπ _ _ _, True);
   |}%I.
-  Next Obligation. intros. rewrite length_fmap. rewrite length_vec_to_list. trivial. Qed.
-  Next Obligation. done. Qed.
-  Next Obligation. done. Qed.
   Next Obligation. by iIntros. Qed.
   Next Obligation. set_solver. Qed.
-  Next Obligation. intros. set_solver. Qed.
+  Next Obligation. by iIntros. Qed.
+  Solve All Obligations with solve_default_shr.
+  Next Obligation. by iIntros. Qed.
   Next Obligation. by iIntros. Qed.
 End uninit.
 
-Notation "↯" := uninit : lrust_type_scope.
+(** [n] uninitialized bytes aligned to [a] ([uninit_align] if [a] is not a power of two
+    dividing [n]). *)
+Notation uninit_sz n a := (uninit (ulm_sz n a)).
+Notation "↯{ a } n" := (uninit_sz n a)
+  (at level 10, a at level 200, n at level 9, format "↯{ a }  n") : lrust_type_scope.
+Notation "↯ n" := (uninit_sz n 1) (at level 10, n at level 9) : lrust_type_scope.
 
 Section typing.
   Context `{!typeG Σ}.
 
-  Global Instance uninit_copy n : Copy (↯ n).
-  Proof. split; [apply _|]=>/= *. iIntros. iPureIntro. apply all_concrete_fmap_fval. Qed.
-
-  Global Instance uninit_send n : Send (↯ n).
+  Global Instance uninit_copy n a : Copy (↯{a} n).
   Proof.
-    intros. split.
-      - intros tid tid' x x' Hsyn. unfold syn_abstract in Hsyn. subst x'. trivial.
-      - iIntros. iApply step_fupdN_intro; first done. iNext.
-        iExists x, 0%nat. iModIntro. iFrame. simpl.
-        replace (d0 + 0)%nat with d0 by lia. iFrame "#". done.
+    split; [apply _|apply _|intros; by apply copy_shr_default].
   Qed.
-  
-  Global Instance uninit_sync n : Sync (↯ n).
-  Proof. split => //=. Qed.
 
-  Lemma uninit_resolve n E L : resolve E L (↯ n) (const (const True)).
+  Global Instance uninit_send lm : Send (uninit lm).
+  Proof. done. Qed.
+  
+  Global Instance uninit_sync lm : Sync (uninit lm).
+  Proof. apply sync_default; [done|]. split => //=. Qed.
+
+  Lemma uninit_resolve lm E L : resolve E L (uninit lm) (const (const True)).
   Proof. apply resolve_just. Qed.
 
-  Notation "()" := unit0 : lrust_type_scope.
-  
-  Program Definition uninit0_to_unitₛ : uninitₛ 0 →ₛ Π! [] := {|
-    syn_type_morphism_fn := const -[] ;
-    syn_type_morphism_proph_fn := const -[] ;
-  |}.
-  Next Obligation. done. Qed.
-  Next Obligation. done. Qed.
-   
-  Program Definition unit_to_uninit0ₛ : Π! [] →ₛ uninitₛ 0 := {|
-    syn_type_morphism_fn := const [# ] ;
-    syn_type_morphism_proph_fn := const () ;
-  |}.
-  Next Obligation. done. Qed.
-  Next Obligation. done. Qed.
-  
-  Lemma uninit_unit E L : eqtype E L (↯ 0) () (uninit0_to_unitₛ) (unit_to_uninit0ₛ).
+  Global Instance uninit_res_own lm : ResOwn (uninit lm).
+  Proof. done. Qed.
+
+  (** ** Splitting uninitialized bytes into a struct of two *)
+
+  (** The struct of [↯{a} m] and [↯{a} n], with no padding, aligned to [a]. *)
+  Definition uninit_pair_layout (m n a: nat) : struct_layout := SL [0; m] (m + n) a.
+
+  Lemma uninit_pair_lay m n a :
+    is_pow2 a → Nat.divide a m → Nat.divide a n →
+    struct_lay (uninit_pair_layout m n a) (syn_mty <$> [uninitₛ m a; uninitₛ n a]) =
+    uninit_pair_layout m n a.
   Proof.
-    apply eqtype_unfold. { 
-      split.
-        + split.
-          * fun_ext. intros x. simpl. unfold indep_interp_of_syn_type in x.
-            refine (match x with vnil => _ end). trivial.
-          * fun_ext. intros. destruct x. done.
-        + split.
-          * fun_ext. intros x. destruct x. trivial.
-          * fun_ext. intros x. destruct x. trivial.
-        + done.
-        + intros. refine (match x with vnil => _ end). trivial.
-    }
-    iIntros "_!>_". iSplit; [done|]. iSplit; [iApply lft_equiv_refl|].
-    iSplit; first iModIntro=>/=.
-    - iIntros (??? vl). naive_solver. 
-    - iSplit.
-    + iIntros (??? vl). naive_solver. 
-    + iPureIntro. intros. refine (match x with vnil => _ end). trivial.
+    intros Ha Hm Hn. apply struct_lay_wf_eq. split; [done|].
+    rewrite /sl_mty /uninit_pair_layout /= !uninit_align_eq //.
+    constructor.
+    - intros i j o1 m1 o2 m2 Hij H1 H2.
+      destruct i as [|[|i]], j as [|[|j]]; simplify_eq/=; lia.
+    - repeat constructor; simpl; lia.
+    - do 2 (constructor; [simpl; by apply mty_wf_tuple_nil|]). constructor.
+    - split_and!; [done|by apply Nat.divide_add_r|].
+      repeat constructor; simpl; [apply Nat.divide_0_r|apply Nat.divide_refl|done|apply Nat.divide_refl].
   Qed.
-  Lemma uninit_unit_1 E L : subtype E L (↯ 0) () (uninit0_to_unitₛ).
-  Proof. eapply proj1, uninit_unit. Qed.
-  Lemma uninit_unit_2 E L : subtype E L () (↯ 0) (unit_to_uninit0ₛ).
-  Proof. eapply proj2, uninit_unit. Qed.
 
-  Lemma uninit_plus_prod_helper1 m n (vl : list val) :
-    length vl = m + n →
-    length (take m vl) = m.
-  Proof. rewrite length_take; lia. Qed.
-  Lemma uninit_plus_prod_helper2 m n (vl : list val) :
-    length vl = m + n →
-    length (drop m vl) = n.
-  Proof. rewrite length_drop; lia. Qed.
-
-  Program Definition uninit_joinₛ {n m} : (uninitₛ n * uninitₛ m) →ₛ (uninitₛ (n + m)) := {|
-    syn_type_morphism_fn := uncurry vapp ;
-    syn_type_morphism_proph_fn := const () ;
+  Program Definition uninit_join_structₛ {m n a} :
+      structₛ (uninit_pair_layout m n a) [uninitₛ m a; uninitₛ n a] →ₛ uninitₛ (m + n) a := {|
+    syn_type_morphism_fn := const ();
+    syn_type_morphism_proph_fn := const ();
   |}.
   Next Obligation. done. Qed.
-  Next Obligation. done. Qed.
-  
-  Program Definition uninit_splitₛ {n m} : (uninitₛ (n + m)) →ₛ (uninitₛ n * uninitₛ m) := {|
-    syn_type_morphism_fn := @vsepat _ n m ;
-    syn_type_morphism_proph_fn := const ((), ()) ;
+  Next Obligation. by intros ??? [[] [[] []]]. Qed.
+
+  Program Definition uninit_split_structₛ {m n a} :
+      uninitₛ (m + n) a →ₛ structₛ (uninit_pair_layout m n a) [uninitₛ m a; uninitₛ n a] := {|
+    syn_type_morphism_fn := const -[(); ()];
+    syn_type_morphism_proph_fn := const -[(); ()];
   |}.
   Next Obligation. done. Qed.
   Next Obligation. done. Qed.
 
-  Lemma uninit_plus_prod E L m n :
-    eqtype E L (↯ (m + n)) (↯ m * ↯ n) uninit_splitₛ uninit_joinₛ.
+  Lemma uninit_pair_mty m n a :
+    is_pow2 a → Nat.divide a m → Nat.divide a n →
+    syn_mty (structₛ (uninit_pair_layout m n a) [uninitₛ m a; uninitₛ n a]) =
+    MTuple [(0%nat, MTuple [] m a); (m, MTuple [] n a)] (m + n) a.
   Proof.
+    intros. by rewrite /= /struct_mty uninit_pair_lay // /sl_mty /= !uninit_align_eq.
+  Qed.
+
+  Lemma syn_bincl_uninit_split_struct {m n a} :
+    is_pow2 a → Nat.divide a m → Nat.divide a n →
+    syn_bincl (uninit_split_structₛ (m:=m) (n:=n) (a:=a)).
+  Proof.
+    intros Ha Hm Hn. have Hmn : Nat.divide a (m + n) by apply Nat.divide_add_r.
+    split; [by rewrite syn_bsize_struct /struct_size uninit_pair_lay|].
+    split; last first.
+    { split; [|split].
+      - intros x R fbs fv fv' _ Hx Hx'. simpl in Hx. simplify_eq.
+        rewrite uninit_pair_mty //. simpl in Hx'. by simplify_eq.
+      - rewrite /syn_align syn_mty_struct uninit_pair_lay //= uninit_align_eq //.
+      - intros off it. simpl. match goal with |- context [zip ?os _] => generalize os end.
+        intros [|o1 [|o2 [|o3 os]]]; simpl; repeat case_decide; done. }
+    intros x R fbs. cbn [syn_type_morphism_fn uninit_split_structₛ].
+    rewrite syn_fbytes_struct syn_fbytes_uninit /struct_size /struct_fields /struct_offs
+      uninit_pair_lay //= !syn_fbytes_uninit /list_slice !length_take !length_drop.
+    change (syn_bsize (uninitₛ m a)) with m. change (syn_bsize (uninitₛ n a)) with n.
+    rewrite drop_0 Nat.sub_0_r. split.
+    - intros [Hl [bs ->]]. rewrite length_fmap in Hl. split_and!.
+      + by rewrite length_fmap.
+      + intros i fb Hi _. apply list_lookup_fmap_Some in Hi as (b & Ha' & Hb).
+        simplify_eq. by eexists.
+      + rewrite length_fmap. lia.
+      + exists (take m bs). by rewrite fmap_take.
+      + rewrite length_fmap. lia.
+      + exists (take n (drop m bs)). by rewrite fmap_take fmap_drop.
+      + done.
+    - intros (Hl & Hpad & (_ & bs1 & H1) & (_ & bs2 & H2) & _). split; [done|].
+      apply plain_fbytes. intros i fb Hi.
+      destruct (decide (i < m)%nat) as [Him|Him].
+      + have : (take m fbs) !! i = Some fb by rewrite lookup_take.
+        rewrite H1. intros (b & Ha' & Hb)%list_lookup_fmap_Some. simplify_eq. by eexists.
+      + have Hin : (i - m < n)%nat by (apply lookup_lt_Some in Hi; lia).
+        have : (take n (drop m fbs)) !! (i - m)%nat = Some fb.
+        { rewrite lookup_take // lookup_drop. by replace (m + (i - m))%nat with i by lia. }
+        rewrite H2. intros (b & Ha' & Hb)%list_lookup_fmap_Some. simplify_eq. by eexists.
+  Qed.
+
+  (** [↯{a} (m + n)] is a struct of [↯{a} m] and [↯{a} n] (for an alignment [a] that
+      divides [m] and [n]). *)
+  Lemma uninit_plus_struct E L m n a :
+    is_pow2 a → Nat.divide a m → Nat.divide a n →
+    eqtype E L (↯{a} (m + n)) (struct_ty (uninit_pair_layout m n a) +[↯{a} m; ↯{a} n]%T)
+      uninit_split_structₛ uninit_join_structₛ.
+  Proof.
+    intros Ha Hm Hn. have Hmn : Nat.divide a (m + n) by apply Nat.divide_add_r.
     apply eqtype_unfold.
-    { destruct (@vapp_vsepat_iso val m n) as [A B]. split.
-      - split; trivial.
-      - split; trivial; fun_ext; intro x.
-        + destruct x; done. + destruct x as [[] []]. done.
-      - done.
-      - intros. simpl. destruct (vsepat m x) eqn:Heqn.
-        rewrite <- fmap_app. rewrite <- vec_to_list_app.
-        replace (t) with ((vsepat m x).1); last by rewrite Heqn.
-        replace (t0) with ((vsepat m x).2); last by rewrite Heqn.
-        rewrite <- vsepat_app. trivial.
-    }
-    iIntros "_!>_". iSplit; [done|]. iSplit; [iApply lft_equiv_refl|].
+    { split.
+      - split; fun_ext; by [intros []|intros [[] [[] []]]].
+      - split; fun_ext; by [intros []|intros [[] [[] []]]].
+      - intros [] bs. rewrite uninit_pair_mty //. cbn [syn_mty syn_meta lm_mty sm_mty syn_val ulm_sz mk_wf_ulm proj1_sig].
+        rewrite !uninit_align_eq // decode_pad decode_value_tuple /=.
+        case_decide as Hl; [|done]. rewrite /list_slice !length_take !length_drop.
+        rewrite !decide_True; [done|lia|lia].
+      - by apply syn_bincl_uninit_split_struct. }
+    iIntros "_!>_". iSplit; [iApply lft_equiv_refl|].
     iSplit; first iModIntro=>/=.
-    - iIntros (????). naive_solver. 
-    - iPureIntro. split.
-      + intuition.
-      + rewrite /ty_phys /= .
-        intros x tid. rewrite <- fmap_app. rewrite <- vec_to_list_app. rewrite <- vsepat_app. trivial.
+    - iIntros (????). naive_solver.
+    - iSplit.
+      + iIntros "!>" (????). iSplit; iIntros; done.
+      + iIntros "!>" (?????). iSplit; iIntros; [|iApply default_shr_True].
+        iSplit; [iApply default_shr_True|]. iSplit; [iApply default_shr_True|done].
   Qed.
-  Lemma uninit_plus_prod_1 E L m n :
-    subtype E L (↯ (m + n) ) (↯ m  * ↯ n ) uninit_splitₛ.
-  Proof. eapply proj1, uninit_plus_prod. Qed.
-  Lemma uninit_plus_prod_2 E L m n :
-    subtype E L (↯ m * ↯ n) (↯ (m + n)) uninit_joinₛ.
-  Proof. eapply proj2, uninit_plus_prod. Qed.
+  Lemma uninit_plus_struct_1 E L m n a :
+    is_pow2 a → Nat.divide a m → Nat.divide a n →
+    subtype E L (↯{a} (m + n)) (struct_ty (uninit_pair_layout m n a) +[↯{a} m; ↯{a} n]%T)
+      uninit_split_structₛ.
+  Proof. intros. by eapply proj1, uninit_plus_struct. Qed.
+  Lemma uninit_plus_struct_2 E L m n a :
+    is_pow2 a → Nat.divide a m → Nat.divide a n →
+    subtype E L (struct_ty (uninit_pair_layout m n a) +[↯{a} m; ↯{a} n]%T) (↯{a} (m + n))
+      uninit_join_structₛ.
+  Proof. intros. by eapply proj2, uninit_plus_struct. Qed.
 End typing.
 
-Global Hint Resolve uninit_resolve (*uninit_unit_1 uninit_unit_2*)
-  uninit_plus_prod_1 uninit_plus_prod_2 : lrust_typing.
+Global Hint Resolve uninit_resolve
+  uninit_plus_struct_1 uninit_plus_struct_2 : lrust_typing.

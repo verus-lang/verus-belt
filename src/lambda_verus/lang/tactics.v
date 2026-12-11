@@ -11,20 +11,32 @@ Inductive expr :=
 | Val (v : val) (e : lang.expr) (H : to_val e = Some v)
 | ClosedExpr (e : lang.expr) `{!Closed [] e}
 | Var (x : string)
-| Lit (l : base_lit)
 | Rec (f : binder) (xl : list binder) (e : expr)
 | BinOp (op : bin_op) (e1 e2 : expr)
 | NdInt
 | App (e : expr) (el : list expr)
-| Read (o : order) (e : expr)
-| Write (o : order) (e1 e2: expr)
-| CAS (e0 e1 e2 : expr)
-| Alloc (e : expr)
-| Free (e1 e2 : expr)
+| Alloc (e1 e2 : expr)
+| Free (e1 e2 e3 : expr)
 | Case (e : expr) (el : list expr)
 | Fork (e : expr)
 | GlobalLock
 | GlobalUnlock
+| MLit (v : Value)
+| Load (o : order) (m : mty) (e : expr)
+| Store (o : order) (m : mty) (e1 e2 : expr)
+| MemCopy (o : order) (m : mty) (e1 e2 : expr)
+| MkTuple (el : list expr)
+| Proj (i : nat) (e : expr)
+| MkVariant (t : Z) (e : expr)
+| VariantTag (e : expr)
+| VariantData (e : expr)
+| MCAS (m : mty) (e0 e1 e2 : expr)
+| GetDiscr (m : mty) (e : expr)
+| MkUnion (m : mty) (i : nat) (e : expr)
+| UnOp (op : un_op) (e : expr)
+| FnAlloc (e : expr)
+| FnLoad (e : expr)
+| Abort
 .
 
 Fixpoint to_expr (e : expr) : lang.expr :=
@@ -32,41 +44,48 @@ Fixpoint to_expr (e : expr) : lang.expr :=
   | Val v e' _ => e'
   | ClosedExpr e => e
   | Var x => lang.Var x
-  | Lit l => lang.Lit l
   | Rec f xl e => lang.Rec f xl (to_expr e)
   | BinOp op e1 e2 => lang.BinOp op (to_expr e1) (to_expr e2)
   | NdInt => lang.NdInt
   | App e el => lang.App (to_expr e) (map to_expr el)
-  | Read o e => lang.Read o (to_expr e)
-  | Write o e1 e2 => lang.Write o (to_expr e1) (to_expr e2)
-  | CAS e0 e1 e2 => lang.CAS (to_expr e0) (to_expr e1) (to_expr e2)
-  | Alloc e => lang.Alloc (to_expr e)
-  | Free e1 e2 => lang.Free (to_expr e1) (to_expr e2)
+  | Alloc e1 e2 => lang.Alloc (to_expr e1) (to_expr e2)
+  | Free e1 e2 e3 => lang.Free (to_expr e1) (to_expr e2) (to_expr e3)
   | Case e el => lang.Case (to_expr e) (map to_expr el)
   | Fork e => lang.Fork (to_expr e)
   | GlobalLock => lang.GlobalLock
   | GlobalUnlock => lang.GlobalUnlock
+  | MLit v => lang.MLit v
+  | Load o m e => lang.Load o m (to_expr e)
+  | Store o m e1 e2 => lang.Store o m (to_expr e1) (to_expr e2)
+  | MemCopy o m e1 e2 => lang.MemCopy o m (to_expr e1) (to_expr e2)
+  | MkTuple el => lang.MkTuple (map to_expr el)
+  | Proj i e => lang.Proj i (to_expr e)
+  | MkVariant t e => lang.MkVariant t (to_expr e)
+  | VariantTag e => lang.VariantTag (to_expr e)
+  | VariantData e => lang.VariantData (to_expr e)
+  | MCAS m e0 e1 e2 => lang.MCAS m (to_expr e0) (to_expr e1) (to_expr e2)
+  | GetDiscr m e => lang.GetDiscr m (to_expr e)
+  | MkUnion m i e => lang.MkUnion m i (to_expr e)
+  | UnOp op e => lang.UnOp op (to_expr e)
+  | FnAlloc e => lang.FnAlloc (to_expr e)
+  | FnLoad e => lang.FnLoad (to_expr e)
+  | Abort => lang.Abort
   end.
 
 Ltac of_expr e :=
   lazymatch e with
   | lang.Var ?x => constr:(Var x)
-  | lang.Lit ?l => constr:(Lit l)
   | lang.Rec ?f ?xl ?e => let e := of_expr e in constr:(Rec f xl e)
   | lang.BinOp ?op ?e1 ?e2 =>
     let e1 := of_expr e1 in let e2 := of_expr e2 in constr:(BinOp op e1 e2)
   | lang.NdInt => constr:(NdInt)
   | lang.App ?e ?el =>
     let e := of_expr e in let el := of_expr el in constr:(App e el)
-  | lang.Read ?o ?e => let e := of_expr e in constr:(Read o e)
-  | lang.Write ?o ?e1 ?e2 =>
-    let e1 := of_expr e1 in let e2 := of_expr e2 in constr:(Write o e1 e2)
-  | lang.CAS ?e0 ?e1 ?e2 =>
-     let e0 := of_expr e0 in let e1 := of_expr e1 in let e2 := of_expr e2 in
-     constr:(CAS e0 e1 e2)
-  | lang.Alloc ?e => let e := of_expr e in constr:(Alloc e)
-  | lang.Free ?e1 ?e2 =>
-    let e1 := of_expr e1 in let e2 := of_expr e2 in constr:(Free e1 e2)
+  | lang.Alloc ?e1 ?e2 =>
+    let e1 := of_expr e1 in let e2 := of_expr e2 in constr:(Alloc e1 e2)
+  | lang.Free ?e1 ?e2 ?e3 =>
+    let e1 := of_expr e1 in let e2 := of_expr e2 in let e3 := of_expr e3 in
+    constr:(Free e1 e2 e3)
   | lang.Case ?e ?el =>
      let e := of_expr e in let el := of_expr el in constr:(Case e el)
   | lang.Fork ?e => let e := of_expr e in constr:(Fork e)
@@ -77,6 +96,40 @@ Ltac of_expr e :=
   | of_val ?v => constr:(Val v (of_val v) (to_of_val v))
   | lang.GlobalLock => constr:(GlobalLock)
   | lang.GlobalUnlock => constr:(GlobalUnlock)
+  | lang.MLit ?v => constr:(MLit v)
+  | lang.Load ?o ?m ?e => let e := of_expr e in constr:(Load o m e)
+  | lang.read_copy ?m ?e => let e := of_expr e in constr:(Load Na1Ord m e)
+  | lang.read_move ?m ?e => let e := of_expr e in constr:(Load Na1Ord m e)
+  | lang.write ?m ?e1 ?e2 =>
+    let e1 := of_expr e1 in let e2 := of_expr e2 in constr:(Store Na1Ord m e1 e2)
+  | lang.share ?e =>
+    let e' := eval unfold lang.share in (lang.share e) in of_expr e'
+  | lang.borrow_uniq ?e =>
+    let e' := eval unfold lang.borrow_uniq in (lang.borrow_uniq e) in of_expr e'
+  | lang.array_repeat ?n ?e =>
+    let e' := eval unfold lang.array_repeat in (lang.array_repeat n e) in
+    let e' := eval cbn [replicate] in e' in of_expr e'
+  | lang.memcpy ?n ?e1 ?e2 =>
+    let e' := eval unfold lang.memcpy in (lang.memcpy n e1 e2) in of_expr e'
+  | lang.Store ?o ?m ?e1 ?e2 =>
+    let e1 := of_expr e1 in let e2 := of_expr e2 in constr:(Store o m e1 e2)
+  | lang.MemCopy ?o ?n ?e1 ?e2 =>
+    let e1 := of_expr e1 in let e2 := of_expr e2 in constr:(MemCopy o n e1 e2)
+  | lang.MkTuple ?el => let el := of_expr el in constr:(MkTuple el)
+  | lang.Proj ?i ?e => let e := of_expr e in constr:(Proj i e)
+  | lang.MkVariant ?t ?e => let e := of_expr e in constr:(MkVariant t e)
+  | lang.VariantTag ?e => let e := of_expr e in constr:(VariantTag e)
+  | lang.VariantData ?e => let e := of_expr e in constr:(VariantData e)
+  | lang.MCAS ?m ?e0 ?e1 ?e2 =>
+     let e0 := of_expr e0 in let e1 := of_expr e1 in let e2 := of_expr e2 in
+     constr:(MCAS m e0 e1 e2)
+  | lang.GetDiscr ?m ?e => let e := of_expr e in constr:(GetDiscr m e)
+  | lang.MkUnion ?m ?i ?e => let e := of_expr e in constr:(MkUnion m i e)
+  | lang.UnOp ?op ?e => let e := of_expr e in constr:(UnOp op e)
+  | lang.FnAlloc ?e => let e := of_expr e in constr:(FnAlloc e)
+  | lang.FnLoad ?e => let e := of_expr e in constr:(FnLoad e)
+  | lang.assume ?e => let e' := eval unfold lang.assume in (lang.assume e) in of_expr e'
+  | lang.Abort => constr:(Abort)
   | _ => match goal with
          | H : to_val e = Some ?v |- _ => constr:(Val v e H)
          | H : Closed [] e |- _ => constr:(@ClosedExpr e H)
@@ -87,18 +140,23 @@ Fixpoint is_closed (X : list string) (e : expr) : bool :=
   match e with
   | Val _ _ _ | ClosedExpr _ => true
   | Var x => bool_decide (x ∈ X)
-  | Lit _ | NdInt | GlobalLock | GlobalUnlock => true
+  | NdInt | GlobalLock | GlobalUnlock | MLit _ | Abort => true
   | Rec f xl e => is_closed (f :b: xl +b+ X) e
-  | BinOp _ e1 e2 | Write _ e1 e2 | Free e1 e2 =>
+  | BinOp _ e1 e2 | Alloc e1 e2 | Store _ _ e1 e2 | MemCopy _ _ e1 e2 =>
     is_closed X e1 && is_closed X e2
+  | Free e1 e2 e3 => is_closed X e1 && is_closed X e2 && is_closed X e3
   | App e el | Case e el => is_closed X e && forallb (is_closed X) el
-  | Read _ e | Alloc e | Fork e => is_closed X e
-  | CAS e0 e1 e2 => is_closed X e0 && is_closed X e1 && is_closed X e2
+  | MkTuple el => forallb (is_closed X) el
+  | Fork e | Load _ _ e | Proj _ e | MkVariant _ e
+  | VariantTag e | VariantData e | GetDiscr _ e | MkUnion _ _ e | UnOp _ e
+  | FnAlloc e | FnLoad e => is_closed X e
+  | MCAS _ e0 e1 e2 => is_closed X e0 && is_closed X e1 && is_closed X e2
   end.
 Lemma is_closed_correct X e : is_closed X e → lang.is_closed X (to_expr e).
 Proof.
   revert e X. fix FIX 1; destruct e=>/=;
     try naive_solver eauto using is_closed_to_val, is_closed_weaken_nil.
+  - induction el=>/=; naive_solver.
   - induction el=>/=; naive_solver.
   - induction el=>/=; naive_solver.
 Qed.
@@ -113,7 +171,7 @@ Definition to_val (e : expr) : option val :=
   | Rec f xl e =>
     if decide (is_closed (f :b: xl +b+ []) e) is left H
     then Some (@RecV f xl (to_expr e) (is_closed_correct _ _ H)) else None
-  | Lit l => Some (LitV l)
+  | MLit v => Some (MLitV v)
   | _ => None
   end.
 Lemma to_val_Some e v :
@@ -133,21 +191,33 @@ Fixpoint subst (x : string) (es : expr) (e : expr)  : expr :=
   | Val v e H => Val v e H
   | ClosedExpr e => ClosedExpr e
   | Var y => if bool_decide (y = x) then es else Var y
-  | Lit l => Lit l
   | Rec f xl e =>
     Rec f xl $ if bool_decide (BNamed x ≠ f ∧ BNamed x ∉ xl) then subst x es e else e
   | BinOp op e1 e2 => BinOp op (subst x es e1) (subst x es e2)
   | NdInt => NdInt
   | App e el => App (subst x es e) (map (subst x es) el)
-  | Read o e => Read o (subst x es e)
-  | Write o e1 e2 => Write o (subst x es e1) (subst x es e2)
-  | CAS e0 e1 e2 => CAS (subst x es e0) (subst x es e1) (subst x es e2)
-  | Alloc e => Alloc (subst x es e)
-  | Free e1 e2 => Free (subst x es e1) (subst x es e2)
+  | Alloc e1 e2 => Alloc (subst x es e1) (subst x es e2)
+  | Free e1 e2 e3 => Free (subst x es e1) (subst x es e2) (subst x es e3)
   | Case e el => Case (subst x es e) (map (subst x es) el)
   | Fork e => Fork (subst x es e)
   | GlobalLock => GlobalLock
   | GlobalUnlock => GlobalUnlock
+  | MLit v => MLit v
+  | Load o m e => Load o m (subst x es e)
+  | Store o m e1 e2 => Store o m (subst x es e1) (subst x es e2)
+  | MemCopy o m e1 e2 => MemCopy o m (subst x es e1) (subst x es e2)
+  | MkTuple el => MkTuple (map (subst x es) el)
+  | Proj i e => Proj i (subst x es e)
+  | MkVariant t e => MkVariant t (subst x es e)
+  | VariantTag e => VariantTag (subst x es e)
+  | VariantData e => VariantData (subst x es e)
+  | MCAS m e0 e1 e2 => MCAS m (subst x es e0) (subst x es e1) (subst x es e2)
+  | GetDiscr m e => GetDiscr m (subst x es e)
+  | MkUnion m i e => MkUnion m i (subst x es e)
+  | UnOp op e => UnOp op (subst x es e)
+  | FnAlloc e => FnAlloc (subst x es e)
+  | FnLoad e => FnLoad (subst x es e)
+  | Abort => Abort
   end.
 Lemma to_expr_subst x er e :
   to_expr (subst x er e) = lang.subst x (to_expr er) (to_expr e).
@@ -156,15 +226,22 @@ Proof.
     f_equal; eauto using is_closed_nil_subst, is_closed_to_val, eq_sym.
   - induction el=>//=. f_equal; auto.
   - induction el=>//=. f_equal; auto.
+  - induction el=>//=. f_equal; auto.
 Qed.
 
 Definition is_atomic (e: expr) : bool :=
   match e with
-  | Read (ScOrd | Na2Ord) e | Alloc e => bool_decide (is_Some (to_val e))
-  | Write (ScOrd | Na2Ord) e1 e2 | Free e1 e2 =>
-    bool_decide (is_Some (to_val e1) ∧ is_Some (to_val e2))
-  | CAS e0 e1 e2 =>
+  (* [Alloc] is not atomic: an allocation that does not fit in the address space does not
+     return ([AllocOomS]). *)
+  | Free e1 e2 e3 =>
+    bool_decide (is_Some (to_val e1) ∧ is_Some (to_val e2) ∧ is_Some (to_val e3))
+  | MCAS _ e0 e1 e2 =>
     bool_decide (is_Some (to_val e0) ∧ is_Some (to_val e1) ∧ is_Some (to_val e2))
+  | Load (ScOrd | Na2Ord) _ e => bool_decide (is_Some (to_val e))
+  (* [FnAlloc] is not atomic ([FnAllocOomS]); [FnLoad] is. *)
+  | FnLoad e => bool_decide (is_Some (to_val e))
+  | Store (ScOrd | Na2Ord) _ e1 e2 | MemCopy (ScOrd | Na2Ord) _ e1 e2 =>
+    bool_decide (is_Some (to_val e1) ∧ is_Some (to_val e2))
   | _ => false
   end.
 Lemma is_atomic_correct e : is_atomic e → Atomic WeaklyAtomic (to_expr e).
@@ -172,8 +249,8 @@ Proof.
   intros He. apply ectx_language_atomic.
   - intros σ e' σ' ef.
     destruct e; simpl; try done; repeat (case_match; try done);
-    inversion 1; try (apply val_irreducible; rewrite ?language.to_of_val; naive_solver eauto); [].
-    rewrite -[stuck_term](fill_empty). apply stuck_irreducible.
+    inversion 1; try (apply val_irreducible; rewrite ?language.to_of_val; naive_solver eauto).
+    all: rewrite -[stuck_term](fill_empty); apply stuck_irreducible.
   - apply ectxi_language_sub_redexes_are_values=> /= Ki e' Hfill.
     revert He. destruct e; simpl; try done; repeat (case_match; try done);
     rewrite ?bool_decide_spec;
@@ -237,7 +314,7 @@ Ltac inv_head_step :=
   repeat match goal with
   | _ => progress simplify_map_eq/= (* simplify memory stuff *)
   | H : to_val _ = Some _ |- _ => apply of_to_val in H
-  | H : Lit _ = of_val ?v |- _ =>
+  | H : MLit _ = of_val ?v |- _ =>
     apply (f_equal (to_val)) in H; rewrite to_of_val in H;
     injection H; clear H; intro
   | H : context [to_val (of_val _)] |- _ => rewrite to_of_val in H
@@ -254,7 +331,7 @@ Ltac reshape_val e tac :=
   let rec go e :=
   match e with
   | of_val ?v => v
-  | Lit ?l => constr:(LitV l)
+  | MLit ?v => constr:(MLitV v)
   | Rec ?f ?xl ?e => constr:(RecV f xl e)
   end in let v := go e in tac v.
 
@@ -264,6 +341,11 @@ Ltac reshape_expr e tac :=
     | ?e :: ?es => reshape_val e ltac:(fun v => go_fun K f (v :: vs) es)
     | ?e :: ?es => go (AppRCtx f (reverse vs) es :: K) e
     end
+  with go_tuple K vs es :=
+    match es with
+    | ?e :: ?es => reshape_val e ltac:(fun v => go_tuple K (v :: vs) es)
+    | ?e :: ?es => go (MkTupleCtx (reverse vs) es :: K) e
+    end
   with go K e :=
   match e with
   | _ => tac K e
@@ -272,17 +354,33 @@ Ltac reshape_expr e tac :=
   | BinOp ?op ?e1 ?e2 => go (BinOpLCtx op e2 :: K) e1
   | App ?e ?el => reshape_val e ltac:(fun f => go_fun K f (@nil val) el)
   | App ?e ?el => go (AppLCtx el :: K) e
-  | Read ?o ?e => go (ReadCtx o :: K) e
-  | Write ?o ?e1 ?e2 =>
-    reshape_val e1 ltac:(fun v1 => go (WriteRCtx o v1 :: K) e2)
-  | Write ?o ?e1 ?e2 => go (WriteLCtx o e2 :: K) e1
-  | CAS ?e0 ?e1 ?e2 => reshape_val e0 ltac:(fun v0 => first
-     [ reshape_val e1 ltac:(fun v1 => go (CasRCtx v0 v1 :: K) e2)
-     | go (CasMCtx v0 e2 :: K) e1 ])
-  | CAS ?e0 ?e1 ?e2 => go (CasLCtx e1 e2 :: K) e0
-  | Alloc ?e => go (AllocCtx :: K) e
-  | Free ?e1 ?e2 => reshape_val e1 ltac:(fun v1 => go (FreeRCtx v1 :: K) e2)
-  | Free ?e1 ?e2 => go (FreeLCtx e2 :: K) e1
+  | Alloc ?e1 ?e2 => reshape_val e1 ltac:(fun v1 => go (AllocRCtx v1 :: K) e2)
+  | Alloc ?e1 ?e2 => go (AllocLCtx e2 :: K) e1
+  | Free ?e1 ?e2 ?e3 => reshape_val e1 ltac:(fun v1 => first
+     [ reshape_val e2 ltac:(fun v2 => go (FreeRCtx v1 v2 :: K) e3)
+     | go (FreeMCtx v1 e3 :: K) e2 ])
+  | Free ?e1 ?e2 ?e3 => go (FreeLCtx e2 e3 :: K) e1
   | Case ?e ?el => go (CaseCtx el :: K) e
+  | Load ?o ?m ?e => go (LoadCtx o m :: K) e
+  | Store ?o ?m ?e1 ?e2 =>
+    reshape_val e1 ltac:(fun v1 => go (StoreRCtx o m v1 :: K) e2)
+  | Store ?o ?m ?e1 ?e2 => go (StoreLCtx o m e2 :: K) e1
+  | MemCopy ?o ?m ?e1 ?e2 =>
+    reshape_val e1 ltac:(fun v1 => go (MemCopyRCtx o m v1 :: K) e2)
+  | MemCopy ?o ?m ?e1 ?e2 => go (MemCopyLCtx o m e2 :: K) e1
+  | MkTuple ?el => go_tuple K (@nil val) el
+  | Proj ?i ?e => go (ProjCtx i :: K) e
+  | MkVariant ?t ?e => go (MkVariantCtx t :: K) e
+  | VariantTag ?e => go (VariantTagCtx :: K) e
+  | VariantData ?e => go (VariantDataCtx :: K) e
+  | MCAS ?m ?e0 ?e1 ?e2 => reshape_val e0 ltac:(fun v0 => first
+     [ reshape_val e1 ltac:(fun v1 => go (MCasRCtx m v0 v1 :: K) e2)
+     | go (MCasMCtx m v0 e2 :: K) e1 ])
+  | MCAS ?m ?e0 ?e1 ?e2 => go (MCasLCtx m e1 e2 :: K) e0
+  | GetDiscr ?m ?e => go (GetDiscrCtx m :: K) e
+  | MkUnion ?m ?i ?e => go (MkUnionCtx m i :: K) e
+  | UnOp ?op ?e => go (UnOpCtx op :: K) e
+  | FnAlloc ?e => go (FnAllocCtx :: K) e
+  | FnLoad ?e => go (FnLoadCtx :: K) e
   end
   in go (@nil ectx_item) e.

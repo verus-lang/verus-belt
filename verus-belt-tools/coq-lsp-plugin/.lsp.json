@@ -1,0 +1,16 @@
+{
+  "coq-lsp": {
+    "command": "/path/to/home/.opam/verusbelt/bin/coq-lsp",
+    "args": [],
+    "extensionToLanguage": {
+      ".v": "coq"
+    },
+    "env": {
+      "PATH": "/path/to/home/.opam/verusbelt/bin:/usr/local/bin:/usr/bin:/bin",
+      "OPAM_SWITCH_PREFIX": "/path/to/home/.opam/verusbelt"
+    },
+    "initializationOptions": {},
+    "startupTimeout": 60000,
+    "workspaceFolder": "/path/to/home/verus-belt"
+  }
+}

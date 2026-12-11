@@ -1,0 +1,4 @@
+{
+  "name": "verus-belt-coq-lsp",
+  "description": "coq-lsp (Rocq/Coq language server) for .v files in the verusbelt opam switch"
+}

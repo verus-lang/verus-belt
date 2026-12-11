@@ -1,0 +1,23 @@
+#!/bin/sh
+# coqc with a wall-clock limit per file, so that a looping tactic or a runaway Qed fails the
+# build instead of hanging it. Used by Makefile.coq.local (COQC). The limit is
+# $COQC_TIMEOUT seconds (default 2700 = 45 min; the slowest file takes about 15 min). A
+# killed compilation exits with 124 and is logged to $COQC_TIMEOUT_LOG
+# (default /tmp/verusbelt-hung-builds.log).
+# The virtual memory of each compilation is limited to $COQC_MEM_KB KiB (default 16 GiB), so
+# that a runaway tactic fails with "Fatal error: out of memory" instead of exhausting the
+# machine (parallel builds run several compilations at once).
+limit=${COQC_TIMEOUT:-2700}
+log=${COQC_TIMEOUT_LOG:-/tmp/verusbelt-hung-builds.log}
+ulimit -v "${COQC_MEM_KB:-16777216}"
+timeout --signal=TERM --kill-after=30 "$limit" "${COQBIN}coqc" "$@"
+rc=$?
+if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+  file=""
+  for a in "$@"; do case "$a" in *.v) file=$a ;; esac; done
+  msg="coqc-timeout: $file exceeded ${limit}s and was killed (looping tactic or runaway Qed?)"
+  echo "$msg" >&2
+  echo "$(date -Is) $msg" >> "$log"
+  exit 124
+fi
+exit "$rc"

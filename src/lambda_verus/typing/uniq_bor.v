@@ -1,111 +1,180 @@
+From lrust.prophecy Require Import pbrel.
 From lrust.typing Require Export type.
-From lrust.typing Require Import type_context programs mod_ty uniq_util.
+From lrust.typing Require Import type_context programs mod_ty uniq_util own.
 From lrust.lifetime Require Import lifetime_full.
 From guarding Require Import guard tactics.
 Set Default Proof Using "Type".
 
+(** * Unique borrows of bytes
+
+[&uniq{κ} ty] is the unique borrow with the body of
+[typing/uniq_util.v]: the referent owns bytes that represent its value ([cbytes]).
+It is the parent type of the referents of the places below unique borrows
+([typing/place_puniq.v]). *)
+
 Implicit Type 𝔄 𝔅: syn_type.
 
-Section uniq_bor.
+Section uniq_ty.
   Context `{!typeG Σ}.
 
-  Program Definition uniq_bor {𝔄} (κ: lft) (ty: type 𝔄) : type (uniq_borₛ 𝔄) := {|
-    ty_size := 1;  
+  (** The sharing law of [&uniq{κ} ty] (its [ty_share]), also used for the unresolved
+      disjunct of its resolved ownership ([ty_share_res]). *)
+  Lemma uniq_ty_share_body {𝔄} κ (ty: type 𝔄) E κ0 l x0 ξi d' g' idx d g tid G :
+    ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E → Timeless G →
+    llft_ctx -∗ κ0 ⊑ lft_intersect_list (κ :: ty.(ty_lfts)) -∗
+    (⌜ty_vvalid ty l x0⌝ ∗ ⌜S d' ≤ d ∧ g' ≤ g⌝ ∗
+      uniq_body_pers_component ty x0 ξi d' g' idx κ tid l) -∗
+    (G &&{↑NllftG}&&> @[κ0]) -∗ G -∗
+    &{κ0} (κ ⊑ ty_lft ty ∗ (⌜ty_vvalid ty l x0⌝ ∗ ⌜S d' ≤ d ∧ g' ≤ g⌝ ∗
+      uniq_body ty x0 ξi d' g' idx κ tid l)) ={E}=∗
+    |={E}▷=>^d |={E}=> G ∗ (⌜ty_vvalid ty l x0⌝ ∗ ⌜S d' ≤ d ∧ g' ≤ g⌝ ∗
+      vbytes_shr (κ0 ⊓ κ) (g+1) ty l x0 ∗
+      ((@[κ0 ⊓ κ] &&{↑NllftG; g+1}&&> 1:[uniq_prvar x0 ξi]) ∨
+       ⟨π, (π (uniq_prvar x0 ξi)).1 = vπ x0 π⟩) ∗
+      ▷ ty.(ty_shr) (κ0 ⊓ κ) x0 d' g tid).
+  Proof.
+    intros ??. iIntros "#LFT #Incl0 #Pers #Gκ0 G Bor".
+    iDestruct "Pers" as "(%V & [%Le1 %Le2] & (%κpp & _ & #IdxBor))".
+    iAssert (κ0 ⊑ κ)%I as "#Hκ0κ".
+    { iApply (llftl_incl_trans with "Incl0"). iApply llftl_intersect_incl_l. }
+    iAssert (κ0 ⊓ κ ⊑ ty_lft ty)%I as "#Incl'".
+    { iApply (llftl_incl_trans with "[]"); [iApply llftl_intersect_incl_l|].
+      iApply (llftl_incl_trans with "Incl0"). iApply llftl_intersect_incl_r. }
+    iAssert (G &&{↑NllftG}&&> @[κ0 ⊓ κ])%I as "#Gκ".
+    { iApply guards_llft_glb; [done|]. iApply (guards_transitive with "Gκ0 Hκ0κ"). }
+    (* Unnest the borrow of the payload, at [κ0 ⊓ κ]. *)
+    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [solve_ndisj|].
+    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [solve_ndisj|].
+    iMod (llftl_sep_split with "LFT Bor") as "[_ Body]"; [solve_ndisj|].
+    rewrite uniq_body_unfold.
+    iMod (llftl_bor_freeze with "LFT Body") as (κp) "Body"; [solve_ndisj|].
+    iMod (llftl_bor_freeze with "LFT Body") as (γ) "Body"; [solve_ndisj|].
+    iDestruct (llftl_bor_iff _ _
+      ((proph_bor_tok (uniq_prvar x0 ξi) (uniq_cell x0 d' g' γ) idx ∗
+        ghost_var γ (1/2) (lstate_triv x0)) ∗
+       (uniq_pat_lft κ κp ∗ ⧗1 ∗ uniq_persγ ty x0 ξi idx κ κp tid l)) with "[] Body") as "Body".
+    { iIntros "!> !>". rewrite /uniq_tokγ. iSplit.
+      - iIntros "($ & [$ $] & $ & $)".
+      - iIntros "[[$ $] ($ & $ & $)]". }
+    iMod (llftl_sep_split with "LFT Body") as "[Tok _]"; [solve_ndisj|].
+    iMod (proph_bor_tok_share_gen _ κ κ0 (uniq_prvar x0 ξi) (uniq_cell x0 d' g' γ) idx
+      (uniq_gbody κpp ty (syn_pmeta x0) tid l) (ghost_var γ (1/2) (lstate_triv x0))
+      (ghost_var γ (1/2) (lstate_triv x0) ∗ ghost_var γ (1/2) (lstate_triv x0) ∗
+        guarded_upd lazyE @[ty_lft ty] (⧖(S d' `max` g') ∗ ty.(ty_gho_own) x0 d' g' tid))
+      (λ wπ, ⌜∀ π, (wπ π).1 = vπ x0 π ∧ (wπ π).2.1 = (wπ inhabitant).2.1⌝ ∗
+        vbytes_frz ty l x0 (wπ inhabitant).2.1)%I
+      with "LFT IdxBor [] Tok") as "(PBor & #TokG & %wπ0 & #BG)"; [solve_ndisj| |].
+    { iIntros "!> !>" (wπ). rewrite uniq_gbody_triv_iff /uniq_payload_at. iSplit.
+      - iIntros "(%Hw & %fbs & %Hb & $ & $ & B & $)". rewrite -(Hb inhabitant). iFrame "B".
+        iPureIntro. intros π. by rewrite Hw !Hb.
+      - iIntros "([%Hw B] & G1 & G2 & U)". iSplit; [iPureIntro; apply Hw|].
+        iExists _. iSplit; [iPureIntro; apply Hw|]. iFrame. }
+    iMod (llftl_sep_split with "LFT PBor") as "[_ PBor]"; [solve_ndisj|].
+    iMod (llftl_sep_split with "LFT PBor") as "[_ PBor]"; [solve_ndisj|].
+    iAssert (vbytes_grd (@[κ0 ⊓ κ]) (↑NllftG) 1 ty l x0) as "#Pt".
+    { iSplit; [done|]. iExists _. iApply (guards_transitive_left with "BG"). leaf_by_sep.
+      iIntros "[% $]". by iIntros "$". }
+    (* Open the borrow of the lazy contents before the step (with half of [G]), run the
+       lazy update after the step (with the other half, which also guards the lifetime
+       of the type; this also gives the persistent predicate of the contents), and close
+       the borrow with the non-lazy contents. *)
+    iMod (fractional.frac_split_guard_in_half with "G Gκ") as (γh) "[H1 [H2 [#Gh #Back]]]";
+      [solve_ndisj|].
+    iMod (llftl_bor_acc_guarded with "LFT PBor Gh H1") as "[Upd Close]"; [solve_ndisj|].
+    iModIntro. iApply (step_fupdN_nmono (S d')); [lia|]. simpl.
+    iModIntro. iNext.
+    iMod (guarded_upd_run with "[] H2 Upd") as "(H2 & #⧖ & Gho)";
+      [rewrite /lazyE; solve_ndisj| |].
+    { iApply (guards_transitive with "Gh Incl'"). }
+    iDestruct (ty_gho_pers_impl with "Gho") as "#InnerPers".
+    iMod (fupd_mask_subseteq (↑Nllft)) as "Upd"; [solve_ndisj|].
+    iMod ("Close" $! (ty.(ty_gho_own) x0 d' g' tid)%I
+      with "[Gho]") as "[Gho H1]".
+    { iSplitR; [|iNext; iFrame]. iIntros "!> GP !> !>". iApply guarded_upd_intro.
+      iModIntro. by iFrame "⧖ GP". }
+    iMod "Upd" as "_".
+    iMod (fupd_mask_mono with "(Back H1 H2)") as "G"; [solve_ndisj|].
+    iMod (ty_share with "LFT Incl' InnerPers Gκ G Gho") as "Upd"; [solve_ndisj|].
+    iModIntro. iApply (step_fupdN_wand with "Upd"). iIntros ">[$ Shr] !>".
+    iSplit; [done|]. iSplit; [iPureIntro; lia|].
+    iSplitR "Shr"; last first.
+    { iSplitR. { iLeft. leaf_goal laters to 1. { lia. } iFrame "TokG". }
+      iNext; iApply (ty_shr_depth_mono with "Shr"); lia. }
+    iApply (vbytes_grd_later_mono with "Pt"). lia.
+  Qed.
+
+  Program Definition uniq_ty {𝔄} (κ: lft) (ty: type 𝔄) : type (uniq_borₛ 𝔄) := {|  
     ty_lfts := κ :: ty.(ty_lfts);  
     ty_E := ty.(ty_E) ++ ty_outlives_E ty κ;
     
-    ty_gho (x : ~~ (uniq_borₛ 𝔄)) d g tid :=
+    ty_gho_own (x : ~~ (uniq_borₛ 𝔄)) d g tid :=
       κ ⊑ ty_lft ty ∗
       match x with
         (l, x0, ξi, d', g', idx) =>
-          ⌜S d' ≤ d ∧ g' ≤ g⌝ ∗ uniq_body ty x0 ξi d' g' idx κ tid l
-            ∗ (@[κ] &&{↑NllftG; g+1}&&> l #↦∗_)
-            ∗ (basically_dead κ ∨ ▷ ty.(ty_gho_pers) x0 d' g' tid)
+          ⌜ty_vvalid ty l x0⌝ ∗ ⌜S d' ≤ d ∧ g' ≤ g⌝ ∗
+          uniq_body ty x0 ξi d' g' idx κ tid l
+      end;
+
+    (* The resolved ownership: either the borrow has not been resolved (its body is
+       kept: resolving needs κ to be alive, which is not known when an arbitrary value
+       is resolved by [resolve_keep_just], e.g. at a dead κ), or the prophecy variable
+       has been resolved, and the referent has been shared at κ ([resolve_uniq_body]):
+       a guard of its bytes and its sharing predicate, i.e. the ownership of [&shr{κ} ty] at the current value of the referent; the resolved disjunct also keeps the observation of the
+       resolution and the persistent component of the body, which the persistent and the
+       sharing predicates of the borrow need ([ty_gho_pers_of_res], [ty_share_res]). *)
+    ty_gho_res (x : ~~ (uniq_borₛ 𝔄)) d g tid :=
+      κ ⊑ ty_lft ty ∗
+      match x with
+        (l, x0, ξi, d', g', idx) =>
+          ⌜ty_vvalid ty l x0⌝ ∗ ⌜S d' ≤ d ∧ g' ≤ g⌝ ∗
+            (uniq_body ty x0 ξi d' g' idx κ tid l ∨
+             vbytes_shr κ 1 ty l x0 ∗
+             ty.(ty_shr) κ x0 d' g' tid ∗
+             ⟨π, (π (uniq_prvar x0 ξi)).1 = vπ x0 π⟩ ∗
+             uniq_body_pers_component ty x0 ξi d' g' idx κ tid l)
       end;
     
+    (* The persistent predicate does not contain the persistent predicate of the
+       referent: the referent can change while [&uniq] is reborrowed, and the
+       persistent predicate of its final value is not available when the reborrow
+       ends. *)
     ty_gho_pers (x: ~~ (uniq_borₛ 𝔄)) d g tid :=
       match x with
         (l, x0, ξi, d', g', idx) =>
-            ⌜S d' ≤ d ∧ g' ≤ g⌝
-              ∗ (basically_dead κ ∨ ▷ ty.(ty_gho_pers) x0 d' g' tid)
+            ⌜ty_vvalid ty l x0⌝ ∗ ⌜S d' ≤ d ∧ g' ≤ g⌝
               ∗ uniq_body_pers_component ty x0 ξi d' g' idx κ tid l
       end;
       
-    ty_phys (x : ~~ (uniq_borₛ 𝔄)) tid :=
+    ty_meta := syn_meta _; ty_val := syn_val; ty_meta_eq := eq_refl; ty_val_eq _ := eq_refl;
+    ty_fval := syn_fval; ty_fval_eq _ := eq_refl;
+    
+    (* The sharing predicate is structural: sharing [&uniq{κ} ty] at κ0 gives shared
+       access to the referent at [κ0 ⊓ κ]. For the prophecy variable, it has a guard of
+       its token, or (for a borrow resolved already, see [ty_gho_res]) the observation of
+       its resolution to the value of the referent; this is what [ty_shr_guard_proph]
+       needs for it. The guards have [g+1]
+       laters and the sharing predicate of the referent is at depth [g] (rather than
+       the [g'] of the value), so that lifetime monotonicity can absorb the laters of a
+       lifetime inclusion into [g] (see [ty_shr_lft_mono]). *)
+    ty_shr κ0 (x : ~~ (uniq_borₛ 𝔄)) d g tid :=
       match x with
         (l, x0, ξi, d', g', idx) =>
-            [FVal (LitV l.1)]
+          ⌜ty_vvalid ty l x0⌝ ∗ ⌜S d' ≤ d ∧ g' ≤ g⌝ ∗
+          vbytes_shr (κ0 ⊓ κ) (g+1) ty l x0 ∗
+          ((@[κ0 ⊓ κ] &&{↑NllftG; g+1}&&> 1:[uniq_prvar x0 ξi]) ∨
+           ⟨π, (π (uniq_prvar x0 ξi)).1 = vπ x0 π⟩) ∗
+          ▷ ty.(ty_shr) (κ0 ⊓ κ) x0 d' g tid
       end;
-    
-    (*ty_shr vπ d κ' tid l := [S(d') := d] ∃(l': loc) ξ, ⌜snd ∘ vπ ./ [ξ]⌝ ∗
-      &frac{κ'} (λ q, l ↦{q} #l') ∗ &frac{κ'} (λ q, q:[ξ]) ∗
-      ▷ ty.(ty_shr) (fst ∘ vπ) d' κ' tid l';*)
   |}%I.
-  Next Obligation. intros ? ? ? x. destruct x as [[[[[[l ?] ?] ?] ?] ?] ?]. done. Qed.
-  Next Obligation. done. Qed.
-  Next Obligation. intros ? ? ? x. destruct x as [[[[[[l ?] ?] ?] ?] ?] ?]. done. Qed.
   Next Obligation. intros 𝔄 κ ty d0 g0 d1 g1 x tid Hle Hle2. simpl.
     destruct x as [[[[[l x0] ξi] d'] g'] idx].
-    iIntros "[#A [%B [C [#D E]]]]".
-    iDestruct (lguards_weaken_later _ _ _ _ (g1+1) with "D") as "D'". { lia. }
-    iFrame. iFrame "#".
-    iSplit. { iPureIntro. lia. } iIntros "[#A1 [%B1 [C1 [D1 E1]]]]". iFrame. iFrame "#". done.
+    iIntros "[#A [%V [%B C]]]".
+    iFrame. iFrame "#". iSplit. { iPureIntro. split; [done|lia]. }
+    iIntros "[#A1 [%V1 [%B1 C1]]]". iFrame. iFrame "#". done.
   Qed.
   Next Obligation. intros 𝔄 κ ty d0 g0 d1 g1 x tid Hle Hle2. simpl.
     destruct x as [[[[[l x0] ξi] d'] g'] idx].
-    iIntros "[%B C]". iFrame. iPureIntro. lia.
-  Qed.
-  Next Obligation.
-    intros 𝔄 κ ty κ0 x n d g tid ξ R. simpl. intros Hin.
-    destruct x as [[[[[l x0] ξi] d'] g'] idx].
-    iIntros "#LFT #Incl1 [[%Dle %Gle] [#InnerPers #IdxBor]]".
-    iDestruct "InnerPers" as "[bd|InnerPers]".
-    {
-      iNext. iDestruct "bd" as (κ') "[#Incl' #†κ']".
-      iIntros "#G _". iDestruct (guards_transitive_left with "G Incl1") as "G2".
-      iApply (guards_transitive_additive with "G2 []").
-      leaf_goal lhs to (@[κ])%I. { iApply llftl_intersect_incl_l. }
-      iApply (guards_transitive_right with "Incl'").
-      leaf_by_sep. iIntros "Alive". iExFalso. iApply (llftl_not_own_end with "Alive †κ'").
-    }
-    
-    unfold uniq_body_pers_component.
-    
-    iAssert (κ0 ⊑ κ)%I as "#Hincl0". {
-      iApply (guards_transitive with "Incl1 []"). iApply llftl_intersect_incl_l.
-    }
-    iAssert (κ0 ⊑ foldr meet static (ty_lfts ty))%I as "#Hincl2". {
-      iApply (guards_transitive with "Incl1 []"). iApply llftl_intersect_incl_r.
-    }
-    iAssert (▷ ▷^(d'*(g'+1)) (∀ ξ , ⌜ξ ∈ ξl x0⌝ -∗
-          (R &&{↑NllftG; n+1}&&> @[κ0]) -∗
-          (R &&{↑NllftG; n+1}&&> ty.(ty_gho) x0 d' g' tid) -∗
-          (R &&{↑NllftG; n+1 + d'*(g'+1)}&&> 1:[ξ])
-      ))%I as "Hforall".
-    { iIntros (ξ') "%Hin2". iDestruct (ty_guard_proph with "LFT [] InnerPers") as "GP".
-        { apply Hin2. } { iApply "Hincl2". } iFrame "GP". }
-        
-    iApply (bi.laterN_le (S (d' * (g' + 1)))). { nia. }
-    iNext. iNext.
-    iIntros "#Rk #Rg2".
-    iAssert (R &&{↑NllftG; n}&&> @[κ])%I as "#RkK".
-    { iApply (guards_transitive_left with "Rk Hincl0"). }
-    iAssert (R &&{↑NllftG; n}&&> uniq_tok x0 ξi d' g' idx)%I as "#Rtok".
-    { iApply (guards_transitive_left with "Rg2 []"). leaf_by_sep.
-      iIntros "(A & B & Body & C)". rewrite uniq_body_unfold.
-      iDestruct "Body" as "(T & ⧗ & P)". iFrame "T". iIntros "T". iFrame. }
-    rewrite elem_of_cons in Hin. destruct Hin as [Hξeq|Hin].
-    - subst ξ.
-      leaf_goal laters to (n+1). { lia. }
-      iApply (uniq_tok_guard_proph_tok with "LFT IdxBor RkK Rtok").
-    - iDestruct (uniq_tok_guard_payload with "LFT IdxBor RkK Rtok") as "#G_inst".
-      leaf_goal laters to (n + 1 + d' * (g' + 1)). { nia. }
-      iApply "Hforall".
-        { iPureIntro. apply Hin. }
-        { leaf_goal laters to n. { lia. } iFrame "Rk". }
-        { iApply (guards_transitive_left with "G_inst []").
-          leaf_by_sep. iIntros "[A [B C]]". iFrame "B". iIntros. iFrame.
-        }
+    iIntros "[%V [%B C]]". iFrame. iPureIntro. split; [done|lia].
   Qed.
   Next Obligation.
     destruct x as [[[[[l x0] ξi] d'] g'] idx]. fold indep_interp_of_syn_type. simpl.
@@ -113,142 +182,195 @@ Section uniq_bor.
   Qed.
   Next Obligation.
     destruct x as [[[[[l x0] ξi] d'] g'] idx]. fold indep_interp_of_syn_type. simpl.
-    intros d g tid. iIntros "[A [B [C [D E]]]]". iFrame. iApply uniq_body_pers_component_impl.
-    iFrame.
+    intros d g tid. iIntros "[A [B [C D]]]". iFrame "B C".
+    iApply (uniq_body_pers_component_impl with "D").
+  Qed.
+  Next Obligation.
+    destruct x as [[[[[l x0] ξi] d'] g'] idx]. fold indep_interp_of_syn_type. simpl.
+    typeclasses eauto.
+  Qed.
+  Next Obligation.
+    intros 𝔄 κ ty κ0 κ1 x n d g tid. destruct x as [[[[[l x0] ξi] d'] g'] idx]. simpl.
+    iIntros "#Incl (%V & [%Le1 %Le2] & #Pt & #Tok & Shr)". iSplit; [done|].
+    iAssert (@[κ1 ⊓ κ] &&{↑NllftG; n}&&> @[κ0 ⊓ κ])%I as "#Incl'".
+    { iApply guards_llft_glb.
+      - leaf_goal laters to (0 + n). { lia. }
+        iApply (guards_transitive_additive with "[] Incl"). iApply llftl_intersect_incl_l.
+      - leaf_goal laters to 0. { lia. } iApply llftl_intersect_incl_r. }
+    iSplit. { iPureIntro. lia. }
+    replace (g + n + 1) with (n + (g + 1)) by lia.
+    iSplit; [iApply (vbytes_grd_trans with "Incl' Pt")|].
+    iSplit; [iDestruct "Tok" as "[Tok|$]"; iLeft;
+      iApply (guards_transitive_additive with "Incl' Tok")|].
+    iNext; iApply (ty_shr_lft_mono with "Incl' Shr").
+  Qed.
+  Next Obligation.
+    intros 𝔄 κ ty κ0 d g d1 g1 x tid ??. destruct x as [[[[[l x0] ξi] d'] g'] idx]. simpl.
+    iIntros "(%V & %Le & Pt & Tok & Shr)". iSplit; [done|]. iSplit; [iPureIntro; lia|].
+    iSplitL "Pt". { iApply (vbytes_grd_later_mono with "Pt"). lia. }
+    iSplitL "Tok".
+    { iDestruct "Tok" as "[Tok|$]". iLeft. leaf_goal laters to (g+1). { lia. } iFrame "Tok". }
+    iNext. iApply (ty_shr_depth_mono with "Shr"); lia.
+  Qed.
+  Next Obligation.
+    intros 𝔄 κ ty E κ0 x d g tid G ??. destruct x as [[[[[l x0] ξi] d'] g'] idx]. simpl.
+    by apply uniq_ty_share_body.
+  Qed.
+  Next Obligation.
+    intros 𝔄 κ ty κ0 x n d g tid R. destruct x as [[[[[l x0] ξi] d'] g'] idx]. simpl.
+    iIntros "#LFT #Incl0 (_ & [%Le1 %Le2] & _ & #TokG & #Shr)".
+    iAssert (κ0 ⊑ κ)%I as "#Hκ0κ".
+    { iApply (llftl_incl_trans with "Incl0"). iApply llftl_intersect_incl_l. }
+    iAssert (κ0 ⊓ κ ⊑ ty_lft ty)%I as "#Incl'".
+    { iApply (llftl_incl_trans with "[]"); [iApply llftl_intersect_incl_l|].
+      iApply (llftl_incl_trans with "Incl0"). iApply llftl_intersect_incl_r. }
+    (* The later of the sharing predicate of the referent, then the laters of the referent. *)
+    iApply (bi.laterN_le (S (d' * (g + 2)))). { nia. }
+    iNext.
+    iDestruct (ty_shr_guard_proph ty (κ0 ⊓ κ) x0 n d' g tid R with "LFT Incl' Shr") as "GP".
+    iNext. iIntros "#Rκ".
+    iAssert (R &&{↑NllftG; n}&&> @[κ0 ⊓ κ])%I as "#Rκ'".
+    { iApply guards_llft_glb; [done|]. iApply (guards_transitive_left with "Rκ Hκ0κ"). }
+    iDestruct ("GP" with "Rκ'") as "#GP'".
+    iDestruct (proph_grd_mono _ _ (n + (d+1)*(g+1)) with "GP'") as "#GP''"; [nia|].
+    iApply (proph_grd_eq _ _ (λ π, (vπ x0 π, (π (uniq_prvar x0 ξi)).1)));
+      [intros π; rewrite ?vπ_uniq_bor; done|].
+    iDestruct "TokG" as "[TokG|#Obs]".
+    - iApply (proph_grd_pair with "GP''"). iApply (proph_grd_map _ _ fst (λ π, π (uniq_prvar x0 ξi))).
+      iPoseProof (proph_grd_tok R (n + (d+1)*(g+1)) (uniq_prvar x0 ξi) with "[]") as "T".
+      { iApply (lguards_weaken_later _ _ _ (n + (g + 1))); [nia|].
+        iApply (guards_transitive_additive with "Rκ' TokG"). }
+      iExact "T".
+    - iApply (proph_grd_obs _ _ (λ π, (vπ x0 π, vπ x0 π))).
+      { iApply (proph_obs_impl with "Obs")=> π /= H. by rewrite H. }
+      iApply (proph_grd_map _ _ (λ a, (a, a)) with "GP''").
+  Qed.
+  Next Obligation.
+    intros 𝔄 κ ty x d g tid. destruct x as [[[[[l x0] ξi] d'] g'] idx]. simpl.
+    iIntros "($ & $ & $ & Body)". by iLeft.
+  Qed.
+  Next Obligation.
+    intros 𝔄 κ ty x d g tid. destruct x as [[[[[l x0] ξi] d'] g'] idx]. simpl.
+    iIntros "(_ & $ & $ & [Body|(_ & _ & _ & $)])".
+    iApply (uniq_body_pers_component_impl with "Body").
+  Qed.
+  Next Obligation.
+    intros 𝔄 κ ty E κ0 x d g tid G ??. destruct x as [[[[[l x0] ξi] d'] g'] idx]. simpl.
+    iIntros "#LFT #Incl0 #Gκ0 G (#In & %V & %Le & [Body|(#Pt & #Shr & #Obs & #BP)])".
+    - iDestruct (uniq_body_pers_component_impl with "Body") as "#BP".
+      iMod (llftl_borrow _ κ0 (κ ⊑ ty_lft ty ∗ (⌜ty_vvalid ty l x0⌝ ∗ ⌜S d' ≤ d ∧ g' ≤ g⌝ ∗
+        uniq_body ty x0 ξi d' g' idx κ tid l))%I with "LFT [Body]") as "[Bor Inh]";
+        [solve_ndisj|iNext; by iFrame "In Body"|].
+      iMod (uniq_ty_share_body with "LFT Incl0 [] Gκ0 G Bor") as "Upd"; [done..|by iFrame "BP"|].
+      iModIntro. iApply (step_fupdN_wand with "Upd"). iIntros ">[$ $] !>".
+      iIntros "#†". iMod ("Inh" with "†") as "Own". iModIntro. iNext.
+      iDestruct "Own" as "($ & $ & $ & Body)". by iLeft.
+    - iAssert (κ0 ⊓ κ ⊑ κ)%I as "#Iκ"; [iApply llftl_intersect_incl_r|].
+      iModIntro. iApply step_fupdN_intro; [done|]. iApply bi.laterN_intro. iModIntro.
+      iFrame "G". iSplitR.
+      + iSplit; [done|]. iSplit; [iPureIntro; lia|].
+        iSplit; [iApply (vbytes_grd_later_mono with "[]"); [|iApply (vbytes_grd_trans_r with "Iκ Pt")]; lia|].
+        iSplit; [by iRight|]. iNext.
+        iApply (ty_shr_depth_mono _ _ d' g'); [lia|lia|]. iApply (ty_shr_lft_mono0 with "Iκ Shr").
+      + iIntros "_ !> !>". iFrame "In". iSplit; [done|]. iSplit; [done|]. iRight.
+        by iFrame "Pt Shr Obs BP".
   Qed.
   
-  Global Instance uniq_bor_ne {𝔄} κ : NonExpansive (@uniq_bor 𝔄 κ).
+  Global Instance uniq_bor_ne {𝔄} κ : NonExpansive (@uniq_ty 𝔄 κ).
   Proof. 
     intros n ty ty' Heqv. split.
-     - done.
      - simpl. f_equiv. apply Heqv.
      - simpl. f_equiv. { apply Heqv. } 
         unfold ty_outlives_E. f_equiv. apply Heqv.
-     - intros x d g tid. destruct x as [[[[[l x0] ξi] d'] g'] idx]. simpl. f_equiv.
+     - intros x d g tid. destruct x as [[[[[l x0] ξi] d'] g'] idx]. simpl.
+        rewrite (ty_vvalid_same ty ty'). f_equiv.
         + do 2 f_equiv. apply Heqv.
-        + do 2 f_equiv.
-          * apply uniq_body_ne; intros; apply Heqv.
-          * do 3 f_equiv. apply Heqv.
-     - intros x d g tid. destruct x as [[[[[l x0] ξi] d'] g'] idx]. simpl. do 2 f_equiv.
-        + do 2 f_equiv. apply Heqv.
-        + apply uniq_pers_component_ne; intros; apply Heqv.
-     - intros x tid. done.
+        + do 2 f_equiv. apply uniq_body_ne; [|intros; apply Heqv..].
+          rewrite (ty_lfts_ne _ _ _ Heqv). apply lft_equiv_refl.
+     - intros x d g tid. destruct x as [[[[[l x0] ξi] d'] g'] idx]. simpl.
+       rewrite (ty_vvalid_same ty ty'). do 2 f_equiv.
+       apply uniq_pers_component_ne; [|intros; apply Heqv..].
+       rewrite (ty_lfts_ne _ _ _ Heqv). apply lft_equiv_refl.
+     - intros κ0 x d g tid. destruct x as [[[[[l x0] ξi] d'] g'] idx]. simpl.
+       rewrite (ty_vvalid_same ty ty'). f_equiv.
+       destruct Heqv as [_ _ _ _ EqShr]. rewrite (vbytes_grd_same _ _ _ ty ty').
+       do 4 f_equiv. apply EqShr.
   Qed.
-End uniq_bor.
+End uniq_ty.
 
-Notation "&uniq{ κ }" := (uniq_bor κ) (format "&uniq{ κ }") : lrust_type_scope.
+Notation "&uniq{ κ }" := (uniq_ty κ) (format "&uniq{ κ }") : lrust_type_scope.
 
 Section typing.
   Context `{!typeG Σ}.
 
-  Global Instance uniq_type_contractive {𝔄} κ : TypeContractive (uniq_bor (𝔄:=𝔄) κ).
+  Global Instance uniq_type_contractive {𝔄} κ : TypeContractive (uniq_ty (𝔄:=𝔄) κ).
   Proof.
-    split; [by apply (type_lft_morphism_add_one κ)|done| | |].
-     - intros n ty ty' Heq Heq1 Heq2 Heq3 Heq4 Heq5 x d g tid.
-       destruct x as [[[[[l x0] ξi] d'] g'] idx]. simpl. f_equiv.
+    split; [by apply (type_lft_morphism_add_one κ)| | |].
+     - intros n ty ty' Heq1 Heq2 Heq3 Heq4 _ x d g tid.
+       destruct x as [[[[[l x0] ξi] d'] g'] idx]. simpl.
+       rewrite (ty_vvalid_same ty ty'). f_equiv.
         + apply equiv_dist. iDestruct Heq1 as "#[??]".
           iSplit; iIntros "#H"; (iApply llftl_incl_trans; [iApply "H"|done]).
         + do 2 f_equiv.
-          * apply uniq_body_contractive; intros; [apply Heq3|apply Heq5].
-          * do 2 f_equiv. apply later_contractive. apply Heq4.
-     - intros n ty ty' Heq Heq1 Heq2 Heq3 Heq4 Heq5 x d g tid.
-       destruct x as [[[[[l x0] ξi] d'] g'] idx]. simpl. do 2 f_equiv.
-        + f_equiv. apply later_contractive. apply Heq4.
-        + apply uniq_pers_component_contractive; intros; [apply Heq3|apply Heq5].
-     - intros x tid. done.
+          apply uniq_body_contractive; [done|intros; apply Heq3].
+     - intros n ty ty' Heq1 Heq2 Heq3 Heq4 _ x d g tid.
+       destruct x as [[[[[l x0] ξi] d'] g'] idx]. simpl.
+       rewrite (ty_vvalid_same ty ty'). do 2 f_equiv.
+       apply uniq_pers_component_contractive; [done|intros; apply Heq3].
+     - intros n ty ty' _ _ _ EqPers EqShr κ0 x d g tid.
+       destruct x as [[[[[l x0] ξi] d'] g'] idx]. simpl. rewrite (vbytes_grd_same _ _ _ ty ty').
+       rewrite (ty_vvalid_same ty ty'). f_equiv.
+       do 3 f_equiv. apply later_contractive; apply EqShr.
   Qed.
   
-  Lemma uniq_stack_okay {𝔄} κ (ty: type 𝔄) : StackOkay (&uniq{κ} ty).
-  Proof. intros x tid. destruct x as [[[[[l x0] ξi] d'] g'] idx]. done. Qed.
-  
-  Global Instance uniq_send_static {𝔄} (ty: type 𝔄) : Send ty → Send (&uniq{static} ty).
-  Proof.
-    intros Hsend. split. { intros. 
-      destruct x as [[[[[[l1 ?] ?] ?] ?] ?] ?].
-      destruct x' as [[[[[[l2 ?] ?] ?] ?] ?] ?]. inversion H. subst l2. done.
-    }
-    destruct x as [[[[[l x0] ξi] d'] g'] idx].
-    intros d g G H κs d0 Hineq TG TH.
-    iIntros "#LFT #UNIQ #TIME Hg H Gg G (Incl & %Ineqs & UniqBody & Pt & Pers) ⧖o".
-    destruct d; first by lia.
-    simpl.
-    iMod (uniq_body_acc_rebody ty x0 ξi d' g' idx static tid l _ (uniq_payload ty tid' l)
-      with "LFT UNIQ [] UniqBody") as "Acc". { set_solver. }
-      { iApply llftl_tok_unit. }
-    iModIntro. iNext. iMod "Acc" as "((⧖ & Gho & Pt1) & ⧗ & Close)".
-    iCombine "⧖o ⧖" as "⧖max".
-    iDestruct (send_change_tid tid tid' x0 d' g' G H κs _ _ TG TH with "LFT UNIQ TIME Hg H Gg G Gho ⧖max") as "J". Unshelve. 2: { lia. }
-    iModIntro.
-    iApply (step_fupdN_le d'). { lia. } { solve_ndisj. }
-    iApply (step_fupdN_wand with "J"). iFrame.
-    iIntros "gho". iMod "gho" as (x' off) "[gho [#⧖off [%Habstract [G H]]]]".
-    iDestruct (ty_gho_pers_impl with "gho") as "#ghopers".
-    iMod (fupd_mask_subseteq (↑Nllft)) as "Upd"; first solve_ndisj.
-    iMod ("Close" $! (uniq_cell x' (d'+off) g') with "[Pt1 gho] []") as (idx2) "[Bor Alive]".
-    { rewrite uniq_payload_later_cell. iNext.
-      rewrite (send_change_tid_phys tid tid' x0 x'); [|symmetry; trivial].
-      iFrame "gho Pt1". iApply (persistent_time_receipt_mono with "⧖off"). lia. }
-    { iNext. iIntros (c2) "[_ static]". iExFalso. iApply (llftl_end_unit with "static"). }
-    iMod "Upd" as "_".
-    iDestruct (uniq_body_make ty x' x0 with "Bor ⧗") as "UBody".
-    iModIntro.
-    iExists (l, x', ξi, d'+off, g', idx2), off. iFrame.
-    iSplit.
-      + iSplit; first by (iPureIntro; lia).
-        iFrame "ghopers".
-      + iSplit.
-        * iApply (persistent_time_receipt_mono with "⧖off"); lia.
-        * iPureIntro. rewrite Habstract. trivial.
-  Qed.
-
-(*
-  Global Instance uniq_send {𝔄} κ (ty: type 𝔄) : Send ty → Send (&uniq{κ} ty).
-  Proof.
-    intros SendTy tid tid' x d g.
-    destruct x as [[[[[l x0] ξi] d'] g'] idx].
-    split. { done. }
-    iIntros "[#Incl [Hle [UniqBody Pers]]]".
-    iDestruct "UniqBody" as "[A B]".
-    (*do 10 (f_equiv || move=>?).*)
- *)
-
   Global Instance uniq_sync {𝔄} κ (ty: type 𝔄) : Sync ty → Sync (&uniq{κ} ty).
   Proof. 
     intros SyncTy tid tid' x d g.
     destruct x as [[[[[l x0] ξi] d'] g'] idx].
-    destruct (SyncTy tid tid' x0 d g) as [Hphys [Hgho Hpers]].
-    split. { done. }
-    have Hg: ∀ x d g, ty.(ty_gho) x d g tid ⊣⊢ ty.(ty_gho) x d g tid'.
+    destruct (SyncTy tid tid' x0 d g) as [Hgho [Hpers _]].
+    have Hg: ∀ x d g, ty.(ty_gho_own) x d g tid ⊣⊢ ty.(ty_gho_own) x d g tid'.
     { intros. apply SyncTy. }
-    have Hp: ∀ x, ty.(ty_phys) x tid = ty.(ty_phys) x tid'.
-    { intros x. apply (SyncTy tid tid' x 0 0). }
-    split. { unfold uniq_bor, ty_gho. do 3 f_equiv.
-      { by apply uniq_body_proper. }
-      f_equiv.
-      f_equiv. unfold ty_gho_pers. f_equiv. apply SyncTy.
-    }
-    unfold uniq_bor, ty_gho_pers. do 2 f_equiv.
-      - destruct (SyncTy tid tid' x0 d' g') as [H'phys [H'gho H'pers]].
-        setoid_rewrite H'pers. done.
-      - by apply uniq_pers_component_proper.
+    have Hps: ∀ x d g, ty.(ty_gho_pers) x d g tid ⊣⊢ ty.(ty_gho_pers) x d g tid'.
+    { intros. apply SyncTy. }
+    split. { unfold uniq_ty, ty_gho_own. do 3 f_equiv.
+      apply uniq_body_proper; [apply lft_equiv_refl|done..]. }
+    split. { unfold uniq_ty, ty_gho_pers. do 2 f_equiv.
+      apply uniq_pers_component_proper; [apply lft_equiv_refl|done..]. }
+    intros κ0. simpl. destruct (SyncTy tid tid' x0 d' g) as [_ [_ H'shr]].
+    by rewrite H'shr.
   Qed.
 
-  Global Instance uniq_just_loc {𝔄} κ (ty: type 𝔄) : JustLoc (&uniq{κ} ty).
-  Proof. 
-    iIntros (x d g tid) "A".
-    destruct x as [[[[[l x0] ξi] d'] g'] idx].
-    iExists (l.1). done.
+  (** [&mut T: Send] when [T: Send], as in RustBelt: [Send] is the thread-independence of
+      [ty_gho_own], and the body of the borrow only depends on the thread through the
+      ownership of the referent ([uniq_body_proper]). *)
+  Global Instance uniq_send {𝔄} κ (ty: type 𝔄) : Send ty → Send (&uniq{κ} ty).
+  Proof.
+    intros Hsend tid tid' x d g. destruct x as [[[[[l x0] ξi] d'] g'] idx].
+    unfold uniq_ty, ty_gho_own. do 3 f_equiv.
+    apply uniq_body_proper; [apply lft_equiv_refl|]. intros. apply Hsend.
   Qed.
 
   Lemma uniq_resolve {𝔄} E L κ (ty: type 𝔄) :
     lctx_lft_alive E L κ → resolve E L (&uniq{κ} ty) (λ x π, snd (vπ x π) = fst (vπ x π)).
   Proof.
     intros Alive G F x d g tid TimelessRes Hmask.
-    iIntros "LFT PROPH UNIQ TIME E #Lguard G [In uniq]".
+    iIntros "#LFT #LCNT PROPH UNIQ TIME E #Lguard G [#In uniq]".
     destruct x as [[[[[l x0] ξi] d'] g'] idx].
-    iDestruct "uniq" as "[Hle [uniq pers]]".
-    iMod (resolve_uniq_body with "LFT PROPH UNIQ TIME In E Lguard G uniq") as "[X [G _]]".
-      { done. } { set_solver. }
+    iDestruct "uniq" as "(%Hvr & %Hle & uniq)".
+    (* Settle the borrow first, with a program step, to get the time receipt of its
+       contents, which pays for the later credits of the resolution. *)
+    leaf_open "Lguard" with "G" as "[L Back]". { solve_ndisj. }
+    iDestruct (Alive with "LCNT L E") as "#Alv".
+    iMod ("Back" with "L") as "G".
+    iDestruct (guards_transitive with "Lguard Alv") as "#Gk".
+    destruct d as [|d0]; [lia|].
+    replace (S d0 * (g + 1)) with (S (d0 * (g + 1) + g)) by lia.
+    iModIntro. simpl.
+    iMod (uniq_body_settle_step _ _ _ _ _ _ _ _ _ F G with "LFT Gk In uniq G") as "Upd";
+      [rewrite /lazyE; solve_ndisj|].
+    iModIntro. iNext. iMod "Upd" as "(#⧖ & uniq & G)".
+    iMod (resolve_uniq_body with "LFT LCNT PROPH UNIQ TIME In E Lguard G ⧖ uniq") as "[X [G _]]".
+      { done. } { set_solver. } { done. }
     iModIntro.
     iApply step_fupdN_intro. { set_solver. }
     iModIntro. iModIntro. iFrame "G".
@@ -256,290 +378,73 @@ Section typing.
     f_equal.
   Qed.
 
-  Lemma uniq_subtype {𝔄} E L κ κ' (ty ty': type 𝔄) :
-    lctx_lft_incl E L κ' κ → eqtype E L ty ty' idₛ idₛ →
-    subtype E L (&uniq{κ} ty) (&uniq{κ'} ty') idₛ.
-  Proof.
-    move=> In.
-    intros Eqt. rewrite <-eqtype_id_unfold in Eqt. iIntros "L".
-    iDestruct (Eqt with "L") as "#Eqt". iDestruct (In with "L") as "#In". iIntros "!> #E".
-    iSplit; [done|].
-    iDestruct ("Eqt" with "E") as (?) "[[Lfts1 Lfts2][#EqOwn [#EqPers %EqPhys]]]".
-    iSpecialize ("In" with "E"). iSplit; [by iApply lft_intersect_mono|].
-    iSplit. {
-      iModIntro. iIntros (x d g tid) "[#Incl gho]".
-      destruct x as [[[[[l x0] ξi] d'] g'] idx].
-      iDestruct "gho" as "[#Hineq [UniqBody [#PtBase #Pers]]]".
-      iDestruct (uniq_body_pers_component_impl with "UniqBody") as "#Saved".
-      iDestruct (incl_uniq_body ty ty' x0 ξi d' g' with "In EqOwn [] UniqBody") as "UniqBody".
-      { done. }
-      iAssert (basically_dead κ' ∨ ▷ ty_gho_pers ty' x0 d' g' tid)%I as "Pers'". { iDestruct "Pers" as "[Dead|Pers]". { iLeft. iApply (basically_dead_incl with "In Dead"). } iRight. iApply "EqPers". iFrame "Pers". }
-      iDestruct (guards_transitive with "In Incl") as "Incl'".
-      iDestruct (guards_transitive with "Incl' Lfts1") as "Incl''".
-      iFrame "UniqBody Pers' Incl'' Hineq".
-      iSplit. { iApply (guards_transitive_right with "In PtBase"). }
-      iIntros "[Hincl'' [Hineq'' [UniqBody Pers'']]]".
-      iFrame "#".
-      rewrite !uniq_body_unfold.
-      iDestruct "UniqBody" as "(Tok & ⧗ & _)". iFrame "Tok ⧗ Saved".
-    }
-    iSplit. {
-      iModIntro. iIntros (x d g tid) "#Pers".
-      destruct x as [[[[[l x0] ξi] d'] g'] idx].
-      iDestruct "Pers" as "[A [Pers C]]".
-      iAssert (basically_dead κ' ∨ ▷ ty_gho_pers ty' x0 d' g' tid)%I as "Pers'". { iDestruct "Pers" as "[Dead|Pers]". { iLeft. iApply (basically_dead_incl with "In Dead"). } iRight. iApply "EqPers". iFrame "Pers". }
-      iFrame "#".
-      iApply (incl_uniq_body_pers_component with "In EqOwn [] C").
-      done.
-    }
-    { done. }
-  Qed.
-  
-  Lemma uniq_eqtype {𝔄} E L κ κ' (ty ty': type 𝔄) :
-    lctx_lft_eq E L κ κ' → eqtype E L ty ty' idₛ idₛ →
-    eqtype E L (&uniq{κ} ty) (&uniq{κ} ty') idₛ idₛ.
-  Proof. move=> [??][??]. by split; apply uniq_subtype. Qed.
-  
-  Definition uniq_bor_loc {𝔄} (m: ~~ (uniq_borₛ 𝔄)) : cloc :=
-      match m with (l, x0, ξi, d', g', idx) => l end.
-  
-  Definition uniq_bor_current {𝔄} (m: ~~ (uniq_borₛ 𝔄)) : ~~ 𝔄 :=
-      match m with (l, x0, ξi, d', g', idx) => x0 end.
-      
-  Definition uniq_bor_future {𝔄} (m: ~~ (uniq_borₛ 𝔄)) (π : proph_asn) : 𝔄 := (vπ m π).2.
-      
-  Definition uniq_bor_ξi {𝔄} (m: ~~ (uniq_borₛ 𝔄)) : positive :=
-      match m with (l, x0, ξi, d', g', idx) => ξi end.
-      
-  Definition uniq_bor_update {𝔄} (m: ~~ (uniq_borₛ 𝔄)) (new: ~~ 𝔄) (m': ~~ (uniq_borₛ 𝔄)) :=
-      match m, m' with
-        (l, x0, ξi, _, _, _), (l', x0', ξi', _, _, _) =>
-          l = l' ∧ x0' = new ∧ ξi' = ξi
-      end.
-
-  Lemma write_uniq {𝔄} E L κ (ty: type 𝔄):
+  (** As [uniq_resolve], keeping the shared view of the referent ([ty_gho_res]). *)
+  Lemma uniq_resolve_keep {𝔄} E L κ (ty: type 𝔄) :
     lctx_lft_alive E L κ →
-    typed_write E L (&uniq{κ} ty) ty (&uniq{κ} ty) ty uniq_bor_current uniq_bor_update.
+    resolve_keep E L (&uniq{κ} ty) (λ x π, snd (vπ x π) = fst (vπ x π)).
   Proof.
-    move=> Alv. split; [done|].
-    intros x d v tid G Htimeless.
-    iIntros "#LFT #UNIQ E #GuardsL G [Gho %Phys]".
+    intros Alive G F x d g tid TimelessRes Hmask.
+    iIntros "#LFT #LCNT PROPH UNIQ TIME E #Lguard G [#In uniq]".
     destruct x as [[[[[l x0] ξi] d'] g'] idx].
-    iDestruct "Gho" as "[#Incl [%Hineq [UniqBody [#PtBase Pers]]]]".
-    iMod (lctx_lft_alive_get_guards _ _ _ _ _ Alv with "GuardsL E G") as "[G #GuardsK]".
-      { solve_ndisj. }
-    iDestruct (guards_transitive with "GuardsL GuardsK") as "#G_Guards_K".
-    iMod (fractional.frac_split_guard_in_half with "G G_Guards_K") as (γ2) "[H1 [H2 [#Ghalf #Halfback]]]". { solve_ndisj. }
-    iMod (uniq_body_acc with "LFT UNIQ Ghalf UniqBody H1") as "(P & ⧗ & Gback)".
-      { solve_ndisj. }
-    iDestruct "P" as "(>#⧖ & gho & >pt)".
-    destruct d as [|d]. { lia. }
-    iModIntro. iExists l. iExists d. iExists (fractional.half γ2).
-    assert (v = FVal #(l.1)) as Hvl. { inversion Phys. trivial. }
-    subst v.
-    iSplit; first by done.
-    iSplit; first by done.
-    iSplitL "pt gho". {
-      iExists (ty_phys ty x0 tid).
-      iFrame "pt". simpl. unfold ty_own.
-      iSplit; last by done.
-      iNext. iDestruct (ty_gho_depth_mono with "gho") as "[gho _]"; last by iFrame "gho".
-      { lia. } { lia. }
-    }
-    iFrame "H2". iSplit. { iApply (guards_transitive_right with "Ghalf PtBase"). }
-    iIntros (x1 d1) "pt #⧖1 £new".
-    iCombine "⧖ ⧖1" as "⧖max".
-    iDestruct "pt" as (lv) "[>pt [gho #>%phys]]". subst lv.
-    iDestruct (ty_gho_pers_impl with "gho") as "#ghopers".
-    iDestruct ("Gback" $! x1 d1 (S d1) with "[pt gho] ⧗") as "H1".
-    { iNext. iFrame.
-      iApply (persistent_time_receipt_mono with "⧖max"). lia.
-    }
-    iMod (fupd_mask_mono with "H1") as "[UniqBody H1]". { set_solver. }
-    iIntros "H2". iSpecialize ("Halfback" with "H1 H2"). iMod (fupd_mask_mono with "Halfback") as "G". { solve_ndisj. }
-    iModIntro. iFrame "G". 
-    unfold ty_own.
-    iExists (l, x1, ξi, d1, S d1, idx).
-    iSplit. { iPureIntro. done. }
-    iSplit; last by done.
-    simpl.
-    iSplit; first by done.
-    iSplit. { iPureIntro. lia. }
-    iFrame "ghopers UniqBody".
-    leaf_goal laters to _; last by iFrame "PtBase". lia.
-  Qed.
-  
-  Lemma read_uniq {𝔄} E L κ (ty: type 𝔄):
-    Copy ty → lctx_lft_alive E L κ →
-    typed_read E L (&uniq{κ} ty) ty (&uniq{κ} ty) uniq_bor_current (=).
-  Proof.
-    move=> Cpy Alv.
-    intros x d v tid G Htimeless.
-    iIntros "#LFT #E #GuardsL G [Gho %Phys] [£d £1]".
-    destruct x as [[[[[l x0] ξi] d'] g'] idx].
-    iDestruct "Gho" as "[#Incl [%Hineq [UniqBody [#PtBase Pers]]]]".
-    rewrite uniq_body_unfold. iDestruct "UniqBody" as "(Tok & Credits & #Bor)".
-    
-    iMod (lctx_lft_alive_get_guards _ _ _ _ _ Alv with "GuardsL E G") as "[G #GuardsK]". { solve_ndisj. }
-    
-    assert (v = FVal #l.1) as Hvl. { inversion Phys. trivial. }
-    subst v.
-    
-    iDestruct (uniq_tok_guard_payload ty x0 ξi d' g' idx κ tid l
-      (uniq_tok x0 ξi d' g' idx ∗ G)%I 0 with "LFT Bor [] []") as "BigGuards5".
-      { iApply guards_weaken_lhs_sep_r. iApply (guards_transitive with "GuardsL GuardsK"). }
-      { iApply guards_weaken_sep_l. }
-    
-    iMod (guards_extract_persistent_later _ _ (ty_gho ty x0 d' g' tid)
-        with "BigGuards5 [Tok G] []") as "J".
-      { solve_ndisj. } { iFrame. } { iIntros "(? & ? & ?)". iFrame. }
-    iMod (lc_fupd_elim_later with "£1 J") as "J". iMod "J" as "[[Tok G] #InnerGho]".
-    iDestruct (guards_transitive with "GuardsL GuardsK") as "GGuardsK".
-    iDestruct (guards_transitive_right with "GGuardsK PtBase") as "GGuardsPtBase".
-    
-    iDestruct (copy_concrete with "InnerGho") as "%Conc".
-    
+    iDestruct "uniq" as "(%Hvr & %Hle & uniq)".
+    leaf_open "Lguard" with "G" as "[L Back]". { solve_ndisj. }
+    iDestruct (Alive with "LCNT L E") as "#Alv".
+    iMod ("Back" with "L") as "G".
+    iDestruct (guards_transitive with "Lguard Alv") as "#Gk".
+    destruct d as [|d0]; [lia|].
+    replace (S d0 * (g + 1)) with (S (d0 * (g + 1) + g)) by lia.
+    iModIntro. simpl.
+    iMod (uniq_body_settle_step _ _ _ _ _ _ _ _ _ F G with "LFT Gk In uniq G") as "Upd";
+      [rewrite /lazyE; solve_ndisj|].
+    iModIntro. iNext. iMod "Upd" as "(#⧖ & uniq & G)".
+    iDestruct (uniq_body_pers_component_impl with "uniq") as "#BP".
+    iMod (resolve_uniq_body with "LFT LCNT PROPH UNIQ TIME In E Lguard G ⧖ uniq")
+      as "(#X & G & #Shr & #PtG & #Pers)"; [done|set_solver|done|].
     iModIntro.
-    iExists l. iExists (to_concrete (ty_phys ty x0 tid)). iExists (ty_phys ty x0 tid).
-    iExists (uniq_tok x0 ξi d' g' idx ∗ G)%I.
-    iSplit. { done. }
-    iFrame "G". iFrame "Tok".
-    iSplit. { iPureIntro. apply length_to_concrete. }
-    iSplit. {
-      iApply (guard_cloc_combine _ _ _ l with "[] []").
-      - leaf_goal lhs to G; last by trivial.
-        leaf_by_sep. iIntros "(? & ?)". iFrame. iIntros. done.
-      - leaf_goal laters to 1. { lia. }
-        iApply (guards_transitive_left with "BigGuards5 []").
-        rewrite <- heap_complete_mapsto_fancy_fmap_eq.
-        rewrite fmap_to_concrete.
-         + leaf_by_sep. { iIntros "(A & B & C)". iFrame. iIntros. iFrame. }
-         + inversion Cpy; trivial.
-    }
-    iSplitR. { iIntros.
-        rewrite <- heap_complete_mapsto_fancy_fmap_eq.
-        rewrite fmap_to_concrete. { iFrame. done. } inversion Cpy; trivial.
-    }
-    iSplit. { rewrite fmap_to_concrete; done. }
-    iSplit. {
-      unfold ty_own. simpl. iSplit; last by done.
-      iNext. iDestruct (ty_gho_depth_mono with "InnerGho") as "[InnerGho' _]"; last by iFrame "InnerGho'". { lia. } { lia. }
-    }
-    iIntros "[Tok G]". iModIntro.
-    iExists (l, x0, ξi, d', g', idx).
-    iSplit; [done|]. iFrame "G".
-    rewrite /ty_own /=. iSplit; [|done]. iFrame "Pers". iFrame "Incl PtBase". iSplit; [done|].
-    rewrite uniq_body_unfold. iFrame "∗#".
-  Qed.
-  
-  Lemma tctx_uniq_mod_ty_out {𝔄 𝔅 ℭl} κ (f : 𝔄 →ₛ 𝔅) (fⁱ: 𝔅 →ₛ 𝔄) ty (T: tctx ℭl) p E L
-    `{!Isoₛ f fⁱ} : lctx_lft_alive E L κ →
-    tctx_incl E L (p ◁ &uniq{κ} (<{f;fⁱ}> ty) +:: T) (p ◁ &uniq{κ} ty +:: T)
-      (λ post '(bor -:: cl), λ mask π, ∀ bor' ,
-        uniq_bor_loc bor' = uniq_bor_loc bor →
-        uniq_bor_current bor' = fⁱ ~~$ₛ (uniq_bor_current bor) →
-        uniq_bor_future bor' π = fⁱ $ₛ (uniq_bor_future bor π) →
-        post (bor' -:: cl) mask π).
-  Proof.
-    intros Alv. split.
-    { intros ?? Eq  [[??]?] ??. do 2 apply forall_proper=>?. split=>???; apply Eq; auto. }
-    iIntros (G tid [x y] mask post Gtimeless) "#LFT #PROPH #UNIQ #E #GguardsL G /=[p T] Obs".
-    leaf_open "GguardsL" with "G" as "[L back]". { set_solver. }
-    iDestruct (Alv with "L E") as "#LguardsK". iMod ("back" with "L") as "G".
-    iDestruct (guards_transitive with "GguardsL LguardsK") as "GguardsK".
-    destruct x as [[[[[l x0] ξi] d'] g'] ξidx].
-    iDestruct "p" as (v d) "[%Hp [#⧖ [[#Incl [%Hineq [UniqBody #Pers]]] %Hphys]]]".
-    iMod (uniq_body_transform (<{f;fⁱ}> ty) ty x0 (fⁱ ~~$ₛ x0) d' g' ξi ξidx κ tid l l _ G f
-        (λ d g, (d, g))
-        with "LFT PROPH UNIQ [] GguardsK G UniqBody") as (ζi ζidx) "[Obs2 [UniqBody G]]". { set_solver. }
-    {
-      iIntros "[gho pt]". iModIntro. iFrame "gho". iFrame "pt". iIntros (x2 d2 g2) "(? & ? & ?)".
-      simpl. rewrite semi_iso'. iModIntro. iFrame.
-    }
-    iCombine "Obs Obs2" as "#Obs".
-    iModIntro. iExists ((l, (fⁱ ~~$ₛ x0), ζi, d', g', ζidx) -:: y).
-    iFrame "G". iFrame "T". iSplit.
-      { iExists v, d. iSplit. { done. } iFrame "⧖". iFrame. iFrame "#".
-        iSplit; done. }
-    iApply (proph_obs_impl with "Obs"). intros π [Ha Hb]. apply Ha; trivial.
-    unfold uniq_bor_future. simpl.
-    rewrite Hb.
-    rewrite semi_iso'. trivial.
+    iApply step_fupdN_intro. { set_solver. }
+    iModIntro. iModIntro. iFrame "G In". iSplit.
+    - iApply proph_obs_eq; last by done. intros π. simpl. f_equal.
+    - iSplit; [done|]. iSplit; [iPureIntro; lia|]. iRight. by iFrame "Shr PtG X BP".
   Qed.
 
-  Lemma tctx_uniq_eqtype {𝔄 𝔅 ℭl} κ (f: 𝔄 →ₛ 𝔅) (fⁱ: 𝔅 →ₛ 𝔄) ty ty' (T: tctx ℭl) p E L :
-    eqtype E L ty ty' f fⁱ → Isoₛ f fⁱ → lctx_lft_alive E L κ →
-    tctx_incl E L (p ◁ &uniq{κ} ty +:: T) (p ◁ &uniq{κ} ty' +:: T)
-      (λ post '(bor -:: cl), λ mask π, ∀ bor' ,
-          uniq_bor_loc bor' = uniq_bor_loc bor →
-          uniq_bor_current bor' = f ~~$ₛ (uniq_bor_current bor) →
-          uniq_bor_future bor' π = f $ₛ (uniq_bor_future bor π) →
-          post (bor' -:: cl) mask π).
+  (** ** The metadata of the final value
+
+      The final value of a unique borrow has the metadata of its current value: this is the
+      constraint of the borrow's prophecy variable ([pc_cstr]), which the controller in the
+      borrow knows ([proph_idx_bor_gen_constr]). Reading it needs [κ] alive. The typing form
+      is [uniq_bor_future_pmeta] ([typing/slice_uniq.v]). *)
+  Lemma uniq_own_future_pmeta {𝔄} E G κ (ty: type 𝔄) b d g tid :
+    Timeless G → ↑Nllft ⊆ E →
+    llft_ctx -∗ (G &&{↑NllftG}&&> @[κ]) -∗ G -∗ (&uniq{κ} ty).(ty_gho_own) b d g tid ={E}=∗
+      G ∗ (&uniq{κ} ty).(ty_gho_own) b d g tid ∗
+      ⟨π, sem_pmeta (uniq_bor_future b π) = syn_pmeta (uniq_bor_current b)⟩.
   Proof.
-    intros Heqtype Hiso Alv. split.
-    { intros ?? Eq  [[??]?] ??. do 2 apply forall_proper=>?. split=>???; apply Eq; auto. }
-    iIntros (G tid [x y] mask post Gtimeless) "#LFT #PROPH #UNIQ #E #GguardsL G /=[p T] Obs".
-    rewrite <- eqtype_unfold in Heqtype; last by trivial.
-    
-    leaf_open "GguardsL" with "G" as "[L back]". { set_solver. }
-    iDestruct (Heqtype with "L E") as "(%Hsizeeq & #Hlfts & #EqGho & #EqPers & %EqPhys)".
-    iDestruct (Alv with "L E") as "#LguardsK".
-    iMod ("back" with "L") as "G".
-    
-    destruct x as [[[[[l x0] ξi] d'] g'] ξidx].
-    iDestruct "p" as (v d) "[%Hp [#⧖ [[#Incl [%Hineq [UniqBody [#Pers #Bdead]]]] %Hphys]]]".
-    
-    iDestruct (guards_transitive with "GguardsL LguardsK") as "GguardsK".
-    
-    iMod (uniq_body_transform ty ty' x0 (f ~~$ₛ x0) d' g' ξi ξidx κ tid l l _ G fⁱ (λ d g, (d, g))
-      with "LFT PROPH UNIQ [] GguardsK G UniqBody") as (ζi ζidx) "[Obs2 [UniqBody G]]". { set_solver. }
-    {
-      iIntros "[gho pt]". iModIntro.
-      iDestruct ("EqGho" with "gho") as "$".
-      rewrite EqPhys. iFrame "pt".
-      iIntros (x2 d2 g2) "(gho & pt & ⧖')".
-      iModIntro. simpl.
-        rewrite EqPhys. rewrite semi_iso'. iFrame.
-        iApply ("EqGho"). rewrite semi_iso'. iFrame.
-    }
-    iCombine "Obs Obs2" as "#Obs".
-    iModIntro. iExists ((l, (f ~~$ₛ x0), ζi, d', g', ζidx) -:: y).
-    iFrame "G". iFrame "T". iSplit.
-      { iExists v, d. iSplit. { done. } iFrame "⧖". iFrame.
-        iDestruct "Hlfts" as "[H1 H2]".
-        iSplit.
-          - iSplit. { iApply (guards_transitive with "Incl H1"). }
-            iSplit. { done. }
-            iFrame "Pers".
-            iDestruct "Bdead" as "[$|pers]". iRight. iDestruct ("EqPers" with "pers") as "$".
-          - done.
-      }
-    iApply (proph_obs_impl with "Obs"). intros π [Ha Hb]. apply Ha; trivial.
-    unfold uniq_bor_future. simpl.
-    rewrite Hb.
-    rewrite semi_iso'. trivial.
+    iIntros (??) "#LFT #Gk G [#In uniq]". destruct b as [[[[[l x0] ξi] d'] g'] idx].
+    iDestruct "uniq" as "(%Hvr & %Hle & %κp & %γ & #Pat & [Gv Tok] & ⧗ & #Pers)".
+    iMod (proph_idx_bor_gen_constr with "LFT Gk Tok Pers G") as "(Tok & G & #C)"; [done..|].
+    iModIntro. iFrame "G In ⧗ Gv Tok Pat Pers %".
+    iApply (proph_obs_impl with "[]"); [|by iApply proph_constr_obs].
+    intros π [Hm _]. exact Hm.
   Qed.
 
-  Lemma tctx_extract_uniq_eqtype {𝔄 𝔅 ℭl} κ (f: 𝔅 →ₛ 𝔄) (fⁱ: 𝔄 →ₛ 𝔅) ty ty' (T: tctx ℭl) p E L :
-    lctx_lft_alive E L κ → eqtype E L ty' ty f fⁱ → Isoₛ f fⁱ →
-    tctx_extract_elt E L (p ◁ &uniq{κ} ty) (p ◁ &uniq{κ} ty' +:: T) T
-    (λ post '(bor -:: cl), λ mask π, ∀ bor' ,
-          uniq_bor_loc bor' = uniq_bor_loc bor →
-          uniq_bor_current bor' = f ~~$ₛ (uniq_bor_current bor) →
-          uniq_bor_future bor' π = f $ₛ (uniq_bor_future bor π) →
-          post (bor' -:: cl) mask π).
-  Proof. move=> ???. by eapply tctx_uniq_eqtype. Qed.
+  (** ** The final bytes
+
+      The final bytes of a unique borrow ([uniq_bor_fbytes]) are related to its final value
+      ([pbrel], [design_docs/byte-prophecies.md]): this is the byte part of the constraint of
+      its prophecy variable, at a metadata at which [pbrel] is inhabited ([cbrel_inh]; for a
+      sized type of a value with bytes, e.g. any integer type). *)
+  Lemma uniq_own_future_fbytes {𝔄} E G κ (ty: type 𝔄) b d g tid :
+    Timeless G → ↑Nllft ⊆ E → cbrel_inh (𝔄:=𝔄) (syn_pmeta (uniq_bor_current b)) →
+    llft_ctx -∗ (G &&{↑NllftG}&&> @[κ]) -∗ G -∗ (&uniq{κ} ty).(ty_gho_own) b d g tid ={E}=∗
+      G ∗ (&uniq{κ} ty).(ty_gho_own) b d g tid ∗
+      ⟨π, pbrel (uniq_bor_future b π) (uniq_bor_fbytes b π)⟩.
+  Proof.
+    iIntros (?? Hinh) "#LFT #Gk G [#In uniq]". destruct b as [[[[[l x0] ξi] d'] g'] idx].
+    iDestruct "uniq" as "(%Hvr & %Hle & %κp & %γ & #Pat & [Gv Tok] & ⧗ & #Pers)".
+    iMod (proph_idx_bor_gen_constr with "LFT Gk Tok Pers G") as "(Tok & G & #C)"; [done..|].
+    iModIntro. iFrame "G In ⧗ Gv Tok Pat Pers %".
+    iApply (proph_obs_impl with "[]"); [|by iApply proph_constr_obs].
+    intros π Hc. by apply (pc_cstr_brel _ _ Hc).
+  Qed.
+
 End typing.
-
-Global Hint Resolve uniq_resolve uniq_subtype uniq_eqtype
-  : lrust_typing.
-
-(* Registering [write_uniq]/[read_uniq] to [Hint Resolve]
-  doesnt't help automation in some situations,
-  but the following hints let automation work *)
-Global Hint Extern 0 (typed_write _ _ (&uniq{_} _) _ _ _ _ _) =>
-  simple apply write_uniq : lrust_typing.
-Global Hint Extern 0 (typed_read _ _ (&uniq{_} _) _ _ _ _) =>
-  simple apply read_uniq : lrust_typing.
-
-(*Global Hint Resolve tctx_extract_uniq_eqtype | 5 : lrust_typing.*)

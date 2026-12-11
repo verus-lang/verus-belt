@@ -130,12 +130,18 @@ The `type` record is used to define a semantic type. Types are parameterized by 
 represents the interpreation sort.
 This record is instantiated for all the types we care about in VerusBelt
 
-The most important fields of this record are the `ty_gho` and `ty_phys` functions, which correspond
+The most important fields of this record are the `ty_gho_own` and `ty_phys` functions, which correspond
 to [[T]].own and [[T]].phys from the paper. Also of note are:
 
   * `ty_size`: the size of the type
   * `ty_lfts`: lifetimes the type is included in (e.g., `&'a T` is included in `'a`)
-  * `ty_gho_pers`: the "persistent part of" `ty_gho`.
+  * `ty_gho_pers`: the "persistent part of" `ty_gho_own`.
+  * `ty_shr`: the sharing predicate, a persistent predicate indexed by a lifetime `κ`
+    (see `ty_share` for how it is obtained from a full borrow of `ty_gho_own`).
+    The ownership predicate of a shared reference `&shr{κ} T` contains `T`'s sharing
+    predicate at `κ`; `ty_shr_guard_proph` gives the prophecy tokens from it, and the
+    `Copy` law `copy_shr` gives access to `ty_gho_own` from it. Currently every type
+    uses the default sharing predicate `default_shr` (a guard of `ty_gho_own` by `@[κ]`).
 
 Finally, there are a bunch of well-formedness conditions.
 
@@ -455,10 +461,10 @@ We use the following standard Rocq axioms:
  * [Invariance by substitution of reflexive equality proofs](https://docs.rocq-prover.org/master/stdlib/Stdlib.Logic.Eqdep.html#Eq_rect_eq.eq_rect_eq)
  * [Law of Excluded Middle](https://docs.rocq-prover.org/master/stdlib/Stdlib.Logic.Classical_Prop.html#classic)
 
-When following the instructions at the top, you should see the following output from the `Print Assumptions` line at the end:
+When following the instructions at the top, you should see the following output from the `Print Assumptions` line at the end of `pcell_borrows.v` (the only example that prints its axioms; the axioms of the other main theorems and examples are listed in the table at the top of `design_docs/interface.md`):
 
 ```
-COQC src/lambda_verus/typing/examples/pcell_example.v
+COQC src/lambda_verus/typing/examples/pcell_borrows.v
 Axioms:
 functional_extensionality_dep :
   ∀ (A : Type) (B : A → Type) (f g : ∀ x : A, B x),

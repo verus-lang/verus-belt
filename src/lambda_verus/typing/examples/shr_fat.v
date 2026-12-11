@@ -1,0 +1,333 @@
+From iris.proofmode Require Import proofmode.
+From lrust.typing Require Export type programs cont int value_ctx own shr_bor uniq_bor array slice
+  place_own place_pshr place_read place_share place_slice place_fat place_proj_cases place_proj_base.
+From lrust.typing Require Import tyapply uniq_util place_proj.
+From lrust.typing.examples Require Import tstruct.
+From lrust.lang Require Import lang notation.
+Set Default Proof Using "Type".
+
+(** * Fat nodes in shared views ([design_docs/rule-simplification.md])
+
+- [get_box_slice]: [b[i]] for [b: &Box<[i32]>]: the box below the root shared reference is a
+  fat owned pointer ([POwn] with an unsized pointee in a view: its sharing is
+  metadata-aware, [own_ty]). The referent of [b] is viewed as the owned pointer to a slice
+  place ([tctx_change_vplace_shr]), split at [i] and [1] ([tctx_vplace_shr_split_path],
+  [tctx_vplace_shr_split_const], [tctx_vplace_shr_subslice_to_array]); the element is read
+  with the generic place read rule at [Kbel], whose address loads the fat pointer of the box
+  ([pctx_vexpr]: [Proj 0 (Load (ptr_mty MKLen) b) +ₗ i * #4]); the view is then folded back.
+- [share_box_slice_elem]: [&( **b)[i]], the same element shared ([type_share_place_instr]).
+- [box_shr_tail]: [&( *q).data] for [q: Box<&S>] ([S] of [examples/tstruct.v]): the tail of
+  the referent of a shared reference that is not the root ([type_share_place_instr] on a tail
+  path below the first shared reference, [pctx_stail]: the stored fat pointer is loaded once,
+  its address and metadata give the fat pointer to the tail, [widen]).
+- [box_shr_whole], [shr_whole]: [&**q] (= [&( **q)[..]]) for [q: Box<&[i32]>] (the stored fat
+  pointer loaded) and [&*r] for [r: &[i32]] (the root reference itself): the whole referent of
+  a shared reference shared again ([type_share_place_instr], [pctx_stail]).
+- [box_shr_tail_index]: [( *q).data[1]] for [q: Box<&S>]: the view below the shared reference
+  stored in the box is changed to the struct with its tail split at [1] and [1]
+  ([type_change_vplace_shr_gen_instr], under [2 ≤ len]); the element is read with the generic
+  place read rule (its address needs no metadata: [Proj 0 (Load (ptr_mty MKLen) q) +ₗ
+  #S_data_off +ₗ #4]).
+- [box_shr_tail_rindex], [box_shr_tail_rindex_share]: [( *q).data[i]] and [&( *q).data[i]] at a
+  runtime index [i]: the view split at [i] by the general view change
+  with the index in the context ([box_shr_tail_split]: [type_change_vplace_shr_ctx_instr]), then the generic read and share rules (no dedicated rule). *)
+
+Section shr_fat.
+  Context `{!typeG Σ}.
+
+  Notation i32t := (int_ty i32).
+  Notation i32ₛ := (intₛ i32).
+  Local Definition Bt := own_ty 0 (slice_ty i32t).
+
+  (** The element [( **b)[i]] of the view of the referent of [b: &Box<[i32]>]. *)
+  Notation Kbel α vi := (PShr α (POwn 0 (PConcatR (SliceLty i32t)
+    (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty i32t) (ConstLength 1))
+    (VariableLength (of_val vi))))).
+
+  Lemma Kbel_vexpr α (vb vi: val) :
+    pctx_vexpr (Kbel α vi) vb =
+      (Proj 0 (Load Na1Ord (ptr_mty MKLen) vb) +ₗ vi * #(syn_bsize i32ₛ))%E.
+  Proof. by rewrite /= eval_path_of_val. Qed.
+
+  Definition ret_z : predl_trans' [i32ₛ] i32ₛ := λ post '-[z], post z.
+
+  (*
+  ```
+  fn get_box_slice(b: &Box<[i32]>, i: usize) -> i32 { b[i] }
+  ```
+  *)
+  Definition get_box_slice : expr := (
+    let: "r" := !ᶜ{MInt i32} (Proj 0 (Load Na1Ord (ptr_mty MKLen) "b") +ₗ "i" * #(syn_bsize i32ₛ)) in
+    jump: "return" ["r"])%E.
+
+  Lemma get_box_slice_type ϝ α (k vb vi: val) :
+    ⊢ typed_body [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
+        [k ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed, λ v: vec val 1, +[vhd v ◁ᵥ i32t] } ret_z]
+        +[vb ◁ᵥ &shr{α} Bt; vi ◁ᵥ int_ty usize]
+        (subst "return" k (subst "b" vb (subst "i" vi get_box_slice)))
+        (λ post '-[(_, (_, xs)); i], λ mask π,
+          ((Z.to_nat i < length xs)%nat ∧ post (xs !!! Z.to_nat i) mask π : Prop)).
+  Proof.
+    rewrite /get_box_slice. simpl_subst.
+    tyapply typed_body_impl; last first. {
+      (* the referent of b as a box of a slice place; its element i *)
+      tyapply typed_body_tctx_incl.
+      { eapply tctx_incl_trans; [eapply (tctx_incl_frame_r +[_] +[_]); apply tctx_ty_to_vplace|].
+        eapply tctx_incl_trans;
+          [eapply (tctx_incl_frame_r +[_] +[_]); apply tctx_vplace_unfold_shr|].
+        eapply tctx_incl_trans;
+          [eapply (tctx_incl_frame_r +[_] +[_]);
+           apply (tctx_change_vplace_shr _ _ _ _ PHole (OfTy Bt) (OwnPtrLty 0 (SliceLty i32t)));
+           [done| |by intros|solve_lty_wf_to]|].
+        { apply lty_num_receipts_le_of_eq; fun_ext=> e. by fun_ext=> mm. }
+        eapply tctx_incl_trans;
+          [apply (tctx_vplace_shr_split_path _ _ _ _ (POwn 0 PHole) i32t vi)|].
+        eapply tctx_incl_trans;
+          [apply (tctx_vplace_shr_split_const _ _ _ _
+            (POwn 0 (PConcatR (SliceLty i32t) PHole (VariableLength (of_val vi)))) i32t 1)|].
+        apply (tctx_vplace_shr_subslice_to_array _ _ _ _
+          (POwn 0 (PConcatR (SliceLty i32t) (PConcatL PHole (SliceLty i32t) (ConstLength 1))
+            (VariableLength (of_val vi)))) i32t 1). }
+      simpl.
+      (* b[i] *)
+      tyapply type_let.
+      { rewrite -(Kbel_vexpr α).
+        apply (type_read_place_instr _ _ _ vb (Kbel α vi) (OfTy i32t) i32t static);
+          [done|apply _|solve_typing]. }
+      { solve_typing. } { reflexivity. }
+      iIntros (vr). simpl_subst.
+      (* fold the view back, return b[i] *)
+      tyapply typed_body_tctx_incl.
+      { eapply (tctx_incl_frame_l _ _ +[_]).
+        eapply tctx_incl_trans;
+          [apply (tctx_vplace_shr_array_to_subslice _ _ _ _
+            (POwn 0 (PConcatR (SliceLty i32t) (PConcatL PHole (SliceLty i32t) (ConstLength 1))
+              (VariableLength (of_val vi)))) i32t 1)|].
+        eapply tctx_incl_trans;
+          [apply (tctx_vplace_shr_join_const _ _ _ _
+            (POwn 0 (PConcatR (SliceLty i32t) PHole (VariableLength (of_val vi)))) i32t 1)|].
+        apply (tctx_vplace_shr_join_path _ _ _ _ (POwn 0 PHole) i32t vi). }
+      tyexact type_jump.
+      { rewrite elem_of_list_singleton. reflexivity. }
+      { solve_typing. }
+      { apply resolve_tctx_just. }
+      { reflexivity. }
+    }
+    intros post [[l [l' xs]] [i []]] mask π [Hi Hspec].
+    rewrite /trans_upper /trans_tail /trans_lower /ret_z /=.
+    split; [lia|]. intros Heq. rewrite Heq.
+    destruct (drop (Z.to_nat i) xs) as [|y ys] eqn:Hd.
+    { apply (f_equal length) in Hd. rewrite length_drop /= in Hd. lia. }
+    simpl. split; [lia|]. split; [done|].
+    have Hy : xs !! Z.to_nat i = Some y.
+    { rewrite -(Nat.add_0_r (Z.to_nat i)) -lookup_drop Hd. done. }
+    rewrite (list_lookup_total_correct _ _ _ Hy) in Hspec. exact Hspec.
+  Qed.
+
+  (** The view of the referent of [b: &Box<[i32]>] split at [i] and [1], and [&( **b)[i]]. *)
+  Notation BpS vi := (OwnPtrLty 0 (ConcatLty (SliceLty i32t)
+    (ConcatLty (ArrayLty 1 (OfTy i32t)) (SliceLty i32t) (ConstLength 1))
+    (VariableLength (of_val vi)))).
+
+  Lemma share_box_slice_elem ϝ α I (vb vi: val) :
+    typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vb ◁ₗ ShrLty (BpS vi) α]
+      (&ˢ (Proj 0 (Load Na1Ord (ptr_mty MKLen) vb) +ₗ vi * #(syn_bsize i32ₛ)))
+      (λ v, +[v ◁ᵥ &shr{α} i32t; vb ◁ₗ ShrLty (BpS vi) α])
+      (λ post '-[x], post -[(pctx_vloc (Kbel α vi) (lty_size (OfTy i32t)) x.1,
+        pctx_get (Kbel α vi) x.1); x]).
+  Proof.
+    rewrite -(Kbel_vexpr α).
+    eapply (type_share_place_instr _ _ _ vb (Kbel α vi) α (OfTy i32t) i32t);
+      [done|by split|simpl; solve_typing..].
+  Qed.
+
+  Notation usizet := (int_ty usize).
+  Local Definition Sₛ := tstructₛ S_head ([intₛ usize] ++ [sliceₛ i32ₛ]).
+  (** The view of the referent of [q], its tail a leaf. *)
+  Notation SpS := (GStructLty S_head true +[OfTy usizet; OfTy (slice_ty i32t)]).
+
+  Notation Kqd α := (POwn 16 (PShr α (GPField S_head true +[OfTy usizet]
+    (PHole (𝔅:=sliceₛ i32ₛ)) +[]))).
+
+  Lemma box_shr_tail_expr α (vq: val) :
+    pctx_vptr (Kqd α) vq =
+    (let: "f" := Load Na1Ord (ptr_mty MKLen) vq in MkTuple [Proj 0 "f" +ₗ #S_data_off; Proj 1 "f"])%E.
+  Proof. by rewrite /= /widen /struct_goff S_goffs_data. Qed.
+
+  (** [let t = &( *q).data;] for [q: Box<&S>]: [*q] viewed ([type_unfold_vplace_shr_instr]) as
+      the struct with its tail a leaf ([type_change_vplace_shr_instr]), the tail shared. *)
+  Lemma box_shr_tail ϝ α I (vq: val) :
+    typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vq ◁ₗown{16} OfTy (&shr{α} S_ty)]
+      (Seq Skip Skip;; Seq Skip Skip;;
+        &ˢ (let: "f" := Load Na1Ord (ptr_mty MKLen) vq in
+            MkTuple [Proj 0 "f" +ₗ #S_data_off; Proj 1 "f"]))
+      (λ v, +[v ◁ᵥ &shr{α} (slice_ty i32t); vq ◁ₗown{16} ShrLty SpS α])
+      (λ post '-[x], post -[(x.1.2.1 +ₗ S_data_off, plast x.1.2.2); x]).
+  Proof.
+    eapply typed_instr_tr_impl; last first.
+    { eapply typed_instr_seq; [apply _|
+        apply (type_unfold_vplace_shr_instr _ _ _ vq (POwn 16 PHole) α S_ty); solve_typing|].
+      eapply typed_instr_seq; [apply _|
+        apply (type_change_vplace_shr_instr _ _ _ vq (POwn 16 PHole) α PHole (OfTy S_ty) SpS);
+          [solve_typing|done|done|by intros|solve_lty_wf_to]|].
+      rewrite -(box_shr_tail_expr α).
+      apply (type_share_place_instr _ _ _ vq (Kqd α) α (OfTy (slice_ty i32t)) (slice_ty i32t));
+        [done|by split|solve_typing|solve_typing]. }
+    intros post [x []] mask π Hp. rewrite /pctx_vloc /= /struct_goff S_goffs_data. exact Hp.
+  Qed.
+
+  (** The view of the referent of [q] with its tail split at [1] and [1], and [( *q).data[1]]. *)
+  Notation Sp1 := (GStructLty S_head true +[OfTy usizet; ConcatLty (SliceLty i32t)
+    (ConcatLty (ArrayLty 1 (OfTy i32t)) (SliceLty i32t) (ConstLength 1)) (ConstLength 1)]).
+  Notation Kq1 α := (POwn 16 (PShr α (GPField S_head true +[OfTy usizet] (PConcatR (SliceLty i32t)
+    (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty i32t) (ConstLength 1)) (ConstLength 1)) +[]))).
+
+  Lemma Kq1_vexpr α (vq: val) :
+    pctx_vexpr (Kq1 α) vq = (Proj 0 (Load Na1Ord (ptr_mty MKLen) vq) +ₗ #S_data_off
+      +ₗ #(syn_bsize i32ₛ))%E.
+  Proof. by rewrite /= S_goffs_data. Qed.
+
+  Lemma box_shr_tail_index ϝ α I (vq: val) :
+    typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vq ◁ₗown{16} OfTy (&shr{α} S_ty)]
+      (Seq Skip Skip;; Seq Skip Skip;;
+        !ᶜ{MInt i32} (Proj 0 (Load Na1Ord (ptr_mty MKLen) vq) +ₗ #S_data_off +ₗ #(syn_bsize i32ₛ)))
+      (λ v, +[v ◁ᵥ i32t; vq ◁ₗown{16} ShrLty Sp1 α])
+      (λ post '-[x], λ mask π, (2 ≤ length (plast x.1.2.2))%nat ∧
+        post -[plast x.1.2.2 !!! 1%nat; x] mask π).
+  Proof.
+    eapply typed_instr_tr_impl; last first.
+    { eapply typed_instr_seq; [apply _|
+        apply (type_unfold_vplace_shr_instr _ _ _ vq (POwn 16 PHole) α S_ty); solve_typing|].
+      eapply typed_instr_seq; [apply _|
+        apply (type_change_vplace_shr_gen_instr _ _ _ vq (POwn 16 PHole) α PHole (OfTy S_ty) Sp1
+          (λ y, (2 ≤ length (plast y))%nat));
+          [solve_typing|done|done|solve_lty_wf_to|]|].
+      { intros [n [ys []]] _ Hy. simpl in *.
+        destruct ys as [|y0 [|y1 ys]]; simpl in *; [lia|lia|].
+        split_and!; try done; try lia. by apply Forall_singleton. }
+      rewrite -(Kq1_vexpr α).
+      apply (type_read_place_instr _ _ _ vq (Kq1 α) (OfTy i32t) i32t static);
+        [by split|apply _|solve_typing]. }
+    intros post [x []] mask π [Hl Hp]. split; [done|].
+    destruct x as [[l [l' [n [ys []]]]] ζ]. simpl in *.
+    destruct ys as [|y0 [|y1 ys]]; simpl in *; [lia|lia|done].
+  Qed.
+
+
+  (** [&**q] for [q: Box<&[i32]>]: the stored fat pointer, loaded, is the new shared reference. *)
+  Lemma box_shr_whole ϝ α I (vq: val) :
+    typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vq ◁ₗown{16} OfTy (&shr{α} (slice_ty i32t))]
+      (Seq Skip Skip;; &ˢ (Load Na1Ord (ptr_mty MKLen) vq))
+      (λ v, +[v ◁ᵥ &shr{α} (slice_ty i32t);
+        vq ◁ₗown{16} ShrLty (OfTy (slice_ty i32t)) α])
+      (λ post '-[x], post -[(x.1.2.1, x.1.2.2); x]).
+  Proof.
+    eapply typed_instr_tr_impl; last first.
+    { eapply typed_instr_seq; [apply _|
+        apply (type_unfold_vplace_shr_instr _ _ _ vq (POwn 16 PHole) α (slice_ty i32t));
+          solve_typing|].
+      apply (type_share_place_instr _ _ _ vq (POwn 16 (PShr α PHole)) α
+        (OfTy (slice_ty i32t)) (slice_ty i32t)); [done|by split|solve_typing|solve_typing]. }
+    intros post [x []] mask π Hp. exact Hp.
+  Qed.
+
+  (** [&*r] for [r: &[i32]] (a root shared reference as a place): the reference itself. *)
+  Lemma shr_whole ϝ α I (vr: val) :
+    typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vr ◁ₗ ShrLty (OfTy (slice_ty i32t)) α]
+      (&ˢ vr)
+      (λ v, +[v ◁ᵥ &shr{α} (slice_ty i32t); vr ◁ₗ ShrLty (OfTy (slice_ty i32t)) α])
+      (λ post '-[x], post -[(x.1.1, x.1.2); x]).
+  Proof.
+    apply (type_share_place_instr _ _ _ vr (PShr α PHole) α
+      (OfTy (slice_ty i32t)) (slice_ty i32t)); [done|by split|solve_typing|solve_typing].
+  Qed.
+
+
+  (** [( *q).data[i]] and [&( *q).data[i]] for [q: Box<&S>] at a runtime
+      index [i]: the view below the stored shared reference is changed to the struct with its
+      tail split at [i] and [1] by the general view change with the index in the context
+      ([type_change_vplace_shr_ctx_instr]; the index is consumed, its
+      value is the length of the left part); the element is read or shared by the generic
+      rules (no dedicated rule). *)
+  Notation Spi vi := (GStructLty S_head true +[OfTy usizet; ConcatLty (SliceLty i32t)
+    (ConcatLty (ArrayLty 1 (OfTy i32t)) (SliceLty i32t) (ConstLength 1))
+    (VariableLength (of_val vi))]).
+  Notation Kqi α vi := (POwn 16 (PShr α (GPField S_head true +[OfTy usizet]
+    (PConcatR (SliceLty i32t) (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty i32t)
+      (ConstLength 1)) (VariableLength (of_val vi))) +[]))).
+
+  Lemma Kqi_vexpr α (vq vi: val) :
+    pctx_vexpr (Kqi α vi) vq = (Proj 0 (Load Na1Ord (ptr_mty MKLen) vq) +ₗ #S_data_off
+      +ₗ vi * #(syn_bsize i32ₛ))%E.
+  Proof. by rewrite /= S_goffs_data eval_path_of_val. Qed.
+
+  (** The view of [*q] split at the runtime index [vi] (consumed). *)
+  Lemma box_shr_tail_split ϝ α I (vq vi: val) :
+    typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vq ◁ₗown{16} ShrLty (OfTy S_ty) α; vi ◁ᵥ usizet]
+      (Seq Skip Skip) (const +[vq ◁ₗown{16} ShrLty (Spi vi) α])
+      (λ post '-[x; i], λ mask π, (Z.to_nat i < length (plast x.1.2.2))%nat ∧
+        (px_len (VariableLength vi) 0 = Z.to_nat i → post -[x] mask π)).
+  Proof.
+    eapply typed_instr_tr_impl; last first.
+    { apply (type_change_vplace_shr_ctx_instr _ _ _ vq (POwn 16 PHole) α PHole (OfTy S_ty) (Spi vi)
+        +[vi ◁ᵥ usizet] +[] -[]
+        (λ xl, px_ok (VariableLength vi) ∧ px_len (VariableLength vi) 0 = Z.to_nat (phd xl))
+        (λ (y: ~~Sₛ) (xl: plist (~~) [intₛ usize]), (Z.to_nat (phd xl) < length (plast y))%nat) True).
+      - solve_typing.
+      - done.
+      - done.
+      - solve_lty_wf_to.
+      - iIntros (tid [i []]) "[Ti _]". iDestruct (tctx_val_elim with "Ti") as (v Hp w d [-> Hw]) "_".
+        apply int_ty_val_inv in Hw as [-> Hr]. iPureIntro. split; [by exists i|].
+        by rewrite /px_len Hp.
+      - intros [i []] [n [ys []]] [Hok Hl] Hi _. split; [done|]. simpl in *.
+        rewrite /plast /= in Hi. rewrite Hl.
+        split_and!; try done; rewrite ?length_take ?length_drop; try lia; by apply Forall_true.
+      - by iIntros. }
+    intros post [x [i []]] mask π [Hi Hp]. simpl in *. split; [done|]. intros [_ Hl]. by apply Hp.
+  Qed.
+
+  Lemma box_shr_tail_rindex ϝ α I (vq vi: val) :
+    typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vq ◁ₗown{16} OfTy (&shr{α} S_ty); vi ◁ᵥ usizet]
+      (Seq Skip Skip;; Seq Skip Skip;;
+        !ᶜ{MInt i32} (Proj 0 (Load Na1Ord (ptr_mty MKLen) vq) +ₗ #S_data_off
+          +ₗ vi * #(syn_bsize i32ₛ)))
+      (λ v, +[v ◁ᵥ i32t; vq ◁ₗown{16} ShrLty (Spi vi) α])
+      (λ post '-[x; i], λ mask π, (Z.to_nat i < length (plast x.1.2.2))%nat ∧
+        post -[plast x.1.2.2 !!! Z.to_nat i; x] mask π).
+  Proof.
+    eapply typed_instr_tr_impl; last first.
+    { eapply typed_instr_seq; [apply _|
+        apply (typed_instr_frame_const _ _ _ +[vq ◁ₗown{16} OfTy (&shr{α} S_ty)]
+          +[vq ◁ₗown{16} ShrLty (OfTy S_ty) α] +[vi ◁ᵥ usizet]);
+        apply (type_unfold_vplace_shr_instr _ _ _ vq (POwn 16 PHole) α S_ty); solve_typing|].
+      eapply typed_instr_seq; [apply _|apply box_shr_tail_split|].
+      rewrite -(Kqi_vexpr α).
+      apply (type_read_place_instr _ _ _ vq (Kqi α vi) (OfTy i32t) i32t static);
+        [by split|apply _|solve_typing]. }
+    intros post [x [i []]] mask π [Hi Hp]. simpl in *. split; [done|]. intros Hl.
+    rewrite /px_len in Hl. rewrite Hl hd_take1_drop //.
+  Qed.
+
+  Lemma box_shr_tail_rindex_share ϝ α I (vq vi: val) :
+    typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vq ◁ₗown{16} OfTy (&shr{α} S_ty); vi ◁ᵥ usizet]
+      (Seq Skip Skip;; Seq Skip Skip;;
+        &ˢ (Proj 0 (Load Na1Ord (ptr_mty MKLen) vq) +ₗ #S_data_off +ₗ vi * #(syn_bsize i32ₛ)))
+      (λ v, +[v ◁ᵥ &shr{α} i32t; vq ◁ₗown{16} ShrLty (Spi vi) α])
+      (λ post '-[x; i], λ mask π, (Z.to_nat i < length (plast x.1.2.2))%nat ∧
+        ∀ l, post -[(l, plast x.1.2.2 !!! Z.to_nat i); x] mask π).
+  Proof.
+    eapply typed_instr_tr_impl; last first.
+    { eapply typed_instr_seq; [apply _|
+        apply (typed_instr_frame_const _ _ _ +[vq ◁ₗown{16} OfTy (&shr{α} S_ty)]
+          +[vq ◁ₗown{16} ShrLty (OfTy S_ty) α] +[vi ◁ᵥ usizet]);
+        apply (type_unfold_vplace_shr_instr _ _ _ vq (POwn 16 PHole) α S_ty); solve_typing|].
+      eapply typed_instr_seq; [apply _|apply box_shr_tail_split|].
+      rewrite -(Kqi_vexpr α).
+      apply (type_share_place_instr _ _ _ vq (Kqi α vi) α (OfTy i32t) i32t);
+        [done|by split|solve_typing|solve_typing]. }
+    intros post [x [i []]] mask π [Hi Hp]. simpl in *. split; [done|]. intros Hl.
+    rewrite /px_len in Hl. rewrite Hl hd_take1_drop //.
+  Qed.
+
+End shr_fat.

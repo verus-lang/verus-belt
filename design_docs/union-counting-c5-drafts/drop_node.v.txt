@@ -1,0 +1,386 @@
+
+  (** A fold over the entries of a union that ignores entry [i] is the fold without it. *)
+  Lemma popt_fold_off_pset_none {A B} {F: A → Type} (f: ∀ X, nat → F X → B → B) {Xl: list A}
+      offs (xl: plist (λ X, option (F X)) Xl) (i: fin (length Xl)) b :
+    (∀ a acc, xl -!! i = Some a → f _ (nth (fin_to_nat i) offs 0%nat) a acc = acc) →
+    popt_fold_off f offs (pset xl i None) b = popt_fold_off f offs xl b.
+  Proof.
+    induction Xl as [|X Xl IH] in offs, xl, i |- *; [inv_fin i|]. destruct xl as [o xl].
+    inv_fin i.
+    - intros H. cbn [popt_fold_off pset]. destruct o as [a|]; [|done].
+      have := H a (popt_fold_off f (tail offs) xl b) eq_refl. by destruct offs.
+    - intros i H. cbn [popt_fold_off pset]. rewrite (IH _ _ i); [done|].
+      intros a acc Ha. have := H a acc Ha. simpl. by destruct offs; [destruct (fin_to_nat i)|].
+  Qed.
+
+  (** The number of elements of [l] that satisfy [Q] or are [j], for [j ∈ l], [¬ Q j]. *)
+  Lemma length_filter_or_eq {A} `{!EqDecision A} (Q: A → Prop) `{!∀ x, Decision (Q x)}
+      (l: list A) (j: A) :
+    NoDup l → j ∈ l → ¬ Q j →
+    length (filter (λ x, Q x ∨ x = j) l) = S (length (filter Q l)).
+  Proof.
+    induction l as [|x l IH]; [by intros _ []%elem_of_nil|].
+    intros [Hx Hl]%NoDup_cons Hj Hq. rewrite !filter_cons.
+    destruct (decide (x = j)) as [->|Hne].
+    - rewrite decide_True; [|by right]. rewrite decide_False //. simpl. f_equal.
+      f_equal. apply list_filter_iff. intros y. split; [|by left].
+      intros [?| ->]; [done|]. exfalso. done.
+    - apply elem_of_cons in Hj as [->|Hj]; [done|].
+      destruct (decide (Q x)) as [Hqx|Hqx].
+      + rewrite decide_True; [|by left]. simpl. by rewrite IH.
+      + rewrite decide_False; [|naive_solver]. by apply IH.
+  Qed.
+
+  (** A field that covers the byte [k] is not valid any more: one field less covers it. *)
+  Lemma ucover_insert_false UL 𝔄l (vm: list bool) (j: fin (length 𝔄l)) k :
+    vm !! fin_to_nat j = Some true →
+    ucover UL 𝔄l vm k = ((if bytes_backend.in_range (union_off UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)) k
+      then 1 else 0) + ucover UL 𝔄l (<[fin_to_nat j:=false]> vm) k)%nat.
+  Proof.
+    intros Hj. rewrite /ucover /bytes_backend.in_range.
+    set Q := (λ i: fin (length 𝔄l), <[fin_to_nat j:=false]> vm !! fin_to_nat i = Some true ∧
+      union_off UL 𝔄l i ≤ k < union_off UL 𝔄l i + syn_bsize (𝔄l !!ₗ i))%nat.
+    have HQj : ¬ Q j by rewrite /Q list_lookup_insert; [intros [[=] _]|apply lookup_lt_Some in Hj].
+    have HQ : ∀ i: fin (length 𝔄l), i ≠ j →
+      (vm !! fin_to_nat i = Some true ∧
+        union_off UL 𝔄l i ≤ k < union_off UL 𝔄l i + syn_bsize (𝔄l !!ₗ i))%nat ↔ Q i.
+    { intros i Hne. rewrite /Q list_lookup_insert_ne //. intros ?%fin_to_nat_inj. done. }
+    case_bool_decide as Hr.
+    - rewrite (list_filter_iff _ (λ i, Q i ∨ i = j)); last first.
+      { intros i. destruct (decide (i = j)) as [->|Hne]; [naive_solver|]. rewrite HQ //. naive_solver. }
+      rewrite length_filter_or_eq //; [apply NoDup_fin_enum|apply elem_of_fin_enum].
+    - simpl. f_equal. apply list_filter_iff. intros i.
+      destruct (decide (i = j)) as [->|Hne]; [|by apply HQ]. split; [naive_solver|done].
+  Qed.
+
+  Lemma uentries_rfn_hlist_set_none {𝔄l} (lts: hlist (λ 𝔄, option (lty 𝔄)) 𝔄l) ζm q
+      (xs: plist (λ 𝔅, option (~~𝔅)) 𝔄l) j :
+    uentries_rfn (hlist_set lts j None) ζm q (pset xs j None) = pset (uentries_rfn lts ζm q xs) j None.
+  Proof.
+    apply plist_eq_lookup=> k. destruct (decide (k = j)) as [->|Hk].
+    - rewrite (pset_lookup (F:=λ 𝔅, option (prfn 𝔅))) uentries_rfn_lookup hlookup_hlist_set //.
+    - rewrite (pset_lookup_ne (F:=λ 𝔅, option (prfn 𝔅))) // !uentries_rfn_lookup
+        hlookup_hlist_set_ne // (pset_lookup_ne (F:=λ 𝔅, option (~~𝔅))) //.
+  Qed.
+
+  Lemma uftys_hlist_set_none {𝔄l} (tyl: typel 𝔄l) (fos: hlist (λ 𝔄, option (type 𝔄)) 𝔄l) i :
+    uftys tyl (hlist_set fos i None) = hlist_set (uftys tyl fos) i (tyl +!! i).
+  Proof.
+    rewrite /uftys. induction tyl as [|𝔄 𝔄l ty0 tyl IH] in fos, i |- *; [inv_fin i|].
+    inv_hlist fos=> o fos. inv_fin i; [done|]. intros i. simpl. by rewrite IH.
+  Qed.
+
+  (** The masks and chunks of a union do not depend on a valid entry without masks. *)
+  Lemma prfn_bmask_union_pset_none {UL 𝔄l} rc (rs: plist (λ 𝔅, option (prfn 𝔅)) 𝔄l) j n π :
+    (∀ a, rs -!! j = Some a → prfn_bmask a (syn_bsize (𝔄l !!ₗ j)) π =
+      replicate (syn_bsize (𝔄l !!ₗ j)) None) →
+    prfn_bmask (𝔄:=unionₛ UL 𝔄l) (inr (rc, pset rs j None)) n π =
+      prfn_bmask (𝔄:=unionₛ UL 𝔄l) (inr (rc, rs)) n π.
+  Proof.
+    intros H. cbn [prfn_bmask snd]. apply popt_fold_off_pset_none. intros a acc Ha.
+    rewrite H //. apply bmask_merge_nones.
+  Qed.
+
+  Lemma prfn_uchunks_pset_none {UL 𝔄l} rc (rs: plist (λ 𝔅, option (prfn 𝔅)) 𝔄l) j π :
+    (∀ a, rs -!! j = Some a → prfn_bmask a (syn_bsize (𝔄l !!ₗ j)) π =
+      replicate (syn_bsize (𝔄l !!ₗ j)) None) →
+    prfn_uchunks (UL:=UL) rc (pset rs j None) π = prfn_uchunks (UL:=UL) rc rs π.
+  Proof.
+    intros H. rewrite /prfn_uchunks. apply popt_fold_off_pset_none. intros a acc Ha.
+    rewrite H //. apply uover_none.
+  Qed.
+
+  (** The storage of a union with the valid field [j] made invalid: the bytes of [j] that no
+      other valid field covers are those of the byte state of the union, so those of its chunks
+      (no valid field has a mask there, [union_msep]). *)
+  Lemma union_frest_drop UL 𝔄l rc (rs: plist (λ 𝔅, option (prfn 𝔅)) 𝔄l) vm fbs tπs tπ
+      (j: fin (length 𝔄l)) fbj :
+    vm !! fin_to_nat j = Some true → is_Some (rs -!! j) →
+    length fbs = union_size UL 𝔄l →
+    union_tpin UL 𝔄l fbs vm tπs tπ → union_frest UL 𝔄l rc vm fbs → union_cpins UL rc rs tπ →
+    union_msep UL rs →
+    (∀ a π, rs -!! j = Some a → prfn_bmask a (syn_bsize (𝔄l !!ₗ j)) π =
+      replicate (syn_bsize (𝔄l !!ₗ j)) None) →
+    (∀ π, tπs j π = bt_leaf fbj) → fbj = fslice (union_off UL 𝔄l j) (𝔄l !!ₗ j) fbs →
+    Forall is_plain fbj →
+    union_frest UL 𝔄l rc (<[fin_to_nat j:=false]> vm) fbs.
+  Proof.
+    intros Hvj Hsj Hlen Htp [Hpl (B & HB & Hrc & HBk)] [Hcp _] Hms Hmj Htj Hfj Hpj.
+    set o := union_off UL 𝔄l j. set n := syn_bsize (𝔄l !!ₗ j).
+    have Hbnd : (o + n ≤ length fbs)%nat by rewrite Hlen; apply union_off_bound.
+    have Hfree : ∀ k, ufree UL 𝔄l (<[fin_to_nat j:=false]> vm) k →
+        ufree UL 𝔄l vm k ∨ (o ≤ k < o + n)%nat.
+    { intros k Hk. destruct (decide (o ≤ k < o + n)%nat) as [?|Hr]; [by right|left].
+      intros i Hi. destruct (decide (i = j)) as [->|Hne]; [done|]. apply Hk.
+      rewrite list_lookup_insert_ne //. intros ?%fin_to_nat_inj. done. }
+    have Hfjk : ∀ k, (o ≤ k < o + n)%nat → fbs !! k = fbj !! (k - o)%nat.
+    { intros k Hk. rewrite Hfj /fslice lookup_list_slice decide_True; [|lia]. f_equal. lia. }
+    have HBj : ∀ k, in_ranges (union_chs UL 𝔄l) k → (o ≤ k < o + n)%nat → B !! k = fbs !! k.
+    { intros k Hin Hk. set π := (inhabitant: proph_asn). specialize (Hcp π).
+      rewrite prfn_uchunks_map in Hcp.
+      apply Exists_exists in Hin as ([co cn] & Hch & Hin). rewrite /in_range /= in Hin.
+      apply elem_of_list_lookup_1 in Hch as [kk Hkk].
+      destruct (lookup_lt_is_Some_2 B k) as [b Hb]; [lia|].
+      have Hc : rc !! kk = Some (list_slice co cn B).
+      { by rewrite Hrc /union_fchunks /fchunks list_lookup_fmap Hkk. }
+      have Hcb : list_slice co cn B !! (k - co)%nat = Some b.
+      { rewrite lookup_list_slice decide_True; [|lia]. rewrite -Hb. f_equal. lia. }
+      have HT := fchunks_lookup_map _ _ _ _ Hcp kk (co, cn) _ (k - co)%nat b Hkk Hc Hcb.
+      cbn [fst] in HT. replace (co + (k - co))%nat with k in HT by lia.
+      rewrite popt_fold_uf_at_none in HT; last first.
+      { intros i a Ha Hoi. change (nth (fin_to_nat i) (union_offs UL 𝔄l) 0%nat)
+          with (union_off UL 𝔄l i) in *.
+        destruct (decide (i = j)) as [->|Hne].
+        - rewrite (Hmj a π Ha) lookup_replicate_2 //. lia.
+        - apply (Hms j i a); [done|done|done|]. lia. }
+      destruct (Htp π) as (_ & Hsl & _). have Hs := Hsl j Hvj. rewrite Htj /= in Hs.
+      rewrite Hb Hfjk // -Hs /fslice lookup_list_slice decide_True; [|lia].
+      replace (o + (k - o))%nat with k by lia. by rewrite HT. }
+    split.
+    - intros k fb Hk Hf. destruct (Hfree k Hf) as [Hf'|Hr]; [by apply (Hpl k fb)|].
+      rewrite Hfjk // in Hk. by apply (Forall_lookup_1 _ _ _ _ Hpj Hk).
+    - exists (list_inserts o fbj B). split; [by rewrite length_inserts|]. split.
+      + rewrite Hrc /union_fchunks. apply fchunks_ext. intros k Hin.
+        destruct (decide (o ≤ k < o + n)%nat) as [Hr|Hr].
+        * rewrite lookup_inserts_in; [|rewrite Hfj /fslice length_list_slice; lia|lia].
+          rewrite HBj // Hfjk //.
+        * rewrite list_lookup_inserts_ne //. rewrite Hfj /fslice length_list_slice. lia.
+      + intros k Hk. destruct (Hfree k Hk) as [Hf'|Hr].
+        * destruct (decide (o ≤ k < o + n)%nat) as [Hr|Hr].
+          { exfalso. by apply (Hf' j Hvj). }
+          rewrite list_lookup_inserts_ne; [by apply HBk|]. rewrite Hfj /fslice length_list_slice. lia.
+        * rewrite lookup_inserts_in; [|rewrite Hfj /fslice length_list_slice; lia|lia].
+          by rewrite Hfjk.
+  Qed.
+
+  Lemma pat_nth_union_set_ne {𝔄l} UL (tyl: typel 𝔄l) (lts: hlist (λ 𝔅, option (lty 𝔅)) 𝔄l)
+      (j k: fin (length 𝔄l)) ol :
+    k ≠ j → pat_nth (pat_sum (lty_pat (UnionLty UL tyl (hlist_set lts j ol)))) k =
+      pat_nth (pat_sum (lty_pat (UnionLty UL tyl lts))) k.
+  Proof.
+    intros Hne. rewrite /pat_nth /= hcmap_hlist_set list_lookup_insert_ne //.
+    intros ?%fin_to_nat_inj. done.
+  Qed.
+
+  (** The valid field [j] of an unfolded union with any other fields, an unblocked leaf of its
+      type with no cells, is invalidated at the node: its tokens are retired (its bytes stay in
+      the storage, at one count less) and its ghost ownership is leaked; the byte tree of the
+      union does not change. *)
+  Lemma union_node_drop_ofty_b bk o c v iv m {UL 𝔄l} (tyl: typel 𝔄l)
+      (lts: hlist (λ 𝔄, option (lty 𝔄)) 𝔄l) (j: fin (length 𝔄l)) (y: ~~(unionₛ UL 𝔄l)) ζm q
+      tπ d g tid l :
+    lts +!! j = Some (OfTy (tyl +!! j)) → syn_nocell (𝔄l !!ₗ j) →
+    ltype_obownb bk o c v iv (UnionLty UL tyl lts) m (lty_pat (UnionLty UL tyl lts))
+      (lty_rfn (UnionLty UL tyl lts) y ζm q) tπ d g tid l ⊢
+    ⌜upat_p y.2 = hcmap (λ _ ol, bool_decide (is_Some ol)) lts ∧
+      ∀ π, bt_marks (tπ π) = replicate (length (bt_bytes (tπ π))) None⌝ ∗
+    ltype_obownb bk o c v iv (UnionLty UL tyl (hlist_set lts j None)) m
+      (lty_pat (UnionLty UL tyl (hlist_set lts j None)))
+      (lty_rfn (UnionLty UL tyl (hlist_set lts j None)) (y.1, pset y.2 j None) ζm q) tπ d g tid l.
+  Proof.
+    iIntros (Hj Hnc) "N". destruct y as [rc ys]. cbn [fst snd]. rewrite !lty_rfn_union.
+    set vm := hcmap (λ _ ol, bool_decide (is_Some ol)) lts.
+    have Hvj : vm !! fin_to_nat j = Some true by rewrite /vm hcmap_lookup Hj.
+    have Hvm' : hcmap (λ _ ol, bool_decide (is_Some ol)) (hlist_set lts j None) =
+      <[fin_to_nat j := false]> vm by rewrite hcmap_hlist_set.
+    destruct (decide (upat_p ys = vm)) as [Hp|Hn]; last first.
+    { cbn [ltype_obownb]. rewrite /union_cnode /prfn_dummy. by iDestruct "N" as "[]". }
+    rewrite decide_True; last first. { by rewrite Hvm' upat_p_pset_none Hp. }
+    have Hys : ∀ k, is_Some (ys -!! k) ↔ is_Some (lts +!! k) by apply upat_p_eq.
+    destruct (proj2 (Hys j) (mk_is_Some _ _ Hj)) as [yj Hyj].
+    rewrite uentries_rfn_hlist_set_none.
+    set rs := uentries_rfn lts ζm q ys.
+    have Hrj : rs -!! j = Some (inl (PlaceIn yj)) by rewrite /rs uentries_rfn_lookup Hj Hyj.
+    have Hmj : ∀ a π, rs -!! j = Some a → prfn_bmask a (syn_bsize (𝔄l !!ₗ j)) π =
+        replicate (syn_bsize (𝔄l !!ₗ j)) None.
+    { intros a π. rewrite Hrj. intros [= <-]. apply prfn_bmask_inl. }
+    have Hx : ults_excl (hlist_set lts j None) = ults_excl lts.
+    { rewrite /ults_excl hcmap_hlist_set list_insert_id //. by rewrite hcmap_lookup Hj. }
+    cbn [ltype_obownb]. rewrite /union_cnode.
+    change (hmap _ lts) with (ults_bcs o c m lts).
+    change (hmap _ (hlist_set lts j None)) with (ults_bcs o c m (hlist_set lts j None)).
+    rewrite !ults_bcs_vm Hvm' -/vm Hx.
+    iDestruct "N" as "(%Hpat & %Hap & %γ & %fbs & %tπs & (%Hlen & %Hal & %Htp & %Hfr & %Hcp &
+      %Htd & %Hms & %Hxn) & %Hγ & #Sto & Sl & F)".
+    iSplitR; [iPureIntro; split; [done|apply Hcp]|].
+    rewrite (big_sepL_fin_enum_split j). iDestruct "F" as "[Cj F]".
+    rewrite /uchild {1}/ults_bcs hmap_hlookup Hj Hrj (pat_nth_union _ _ _ _ _ Hj).
+    cbn [ltype_obownb leaf_bownb lty_pat].
+    iDestruct "Cj" as (bπ Ht x fbj ->) "(%Hb & B & _)".
+    rewrite /ofty_owned_atb bkfrz_b bytes_frz_b_g. iDestruct "B" as "[T Fz]".
+    iDestruct (bytes_frz_g_nocell_plain with "Fz") as %Hpj; [done|].
+    iDestruct (bytes_frz_g_length with "Fz") as %Hlj.
+    set o' := union_off UL 𝔄l j. set n := syn_bsize (𝔄l !!ₗ j).
+    have Hbnd : (o' + n ≤ length fbs)%nat by rewrite Hlen; apply union_off_bound.
+    have Hlj' : length fbj = n by rewrite Hlj ty_size_eq.
+    iDestruct (bkslots_agree with "Sl T") as %Hag; [lia|].
+    have Hfj : fbj = fslice o' (𝔄l !!ₗ j) fbs.
+    { apply list_eq=> k. rewrite /fslice lookup_list_slice. case_decide as Hk.
+      - destruct (lookup_lt_is_Some_2 fbj k) as [fb Hfb]; [lia|]. rewrite Hfb. symmetry.
+        by apply Hag.
+      - rewrite lookup_ge_None_2 //. lia. }
+    set X := union_excl UL 𝔄l (ults_excl lts).
+    iAssert (bkslots γ l fbs (uslots UL 𝔄l (<[fin_to_nat j:=false]> vm) X))%I
+      with "[Sl T]" as "Sl".
+    { rewrite (bkslots_issue γ bk l fbs (uslots UL 𝔄l (<[fin_to_nat j:=false]> vm) X) o' n);
+        [|lia|].
+      - rewrite -/(fslice o' (𝔄l !!ₗ j) fbs) -Hfj. iFrame "T".
+        rewrite (bkslots_ext γ l fbs _ (uslots UL 𝔄l vm X)); [done|]. intros i _.
+        rewrite /uslots. case_decide; [by case_bool_decide|].
+        rewrite (ucover_insert_false UL 𝔄l vm j i Hvj). by case_bool_decide.
+      - intros i Hi. rewrite /uslots. case_decide as HX; [|by eexists].
+        destruct (Hag (i - o')%nat) as [_ [k Hk]].
+        { rewrite Hfj /fslice lookup_list_slice decide_True; [|lia].
+          apply lookup_lt_is_Some_2. lia. }
+        replace (o' + (i - o'))%nat with i in Hk by lia.
+        rewrite /uslots decide_True // in Hk. }
+    iSplit; [iPureIntro; by rewrite upat_p_pset_none Hpat|].
+    iSplit; [iPureIntro; by apply uapart_insert_false|].
+    have Hvne : ∀ k: fin (length 𝔄l), k ≠ j →
+        <[fin_to_nat j:=false]> vm !! fin_to_nat k = vm !! fin_to_nat k.
+    { intros k Hne. apply list_lookup_insert_ne. intros ?%fin_to_nat_inj. done. }
+    have Hvj' : <[fin_to_nat j:=false]> vm !! fin_to_nat j ≠ Some true.
+    { rewrite list_lookup_insert; [done|]. by apply lookup_lt_Some in Hvj. }
+    iExists γ, fbs, tπs. iSplit.
+    { iPureIntro. split_and!; [done|done| | | | | |].
+      - intros π. destruct (Htp π) as (H1 & H2 & H3). split; [done|]. split.
+        + intros k Hk. destruct (decide (k = j)) as [->|Hne]; [done|]. apply H2.
+          by rewrite -Hvne.
+        + intros k Hk. destruct (decide (o' ≤ k < o' + n)%nat) as [Hr|Hr].
+          * have Hs := H2 j Hvj. rewrite Ht Hb /= in Hs.
+            have E1 : list_slice o' n (bt_bytes (tπ π)) !! (k - o')%nat = bt_bytes (tπ π) !! k.
+            { rewrite lookup_list_slice decide_True; [|lia]. f_equal. lia. }
+            rewrite -E1. change (list_slice o' n (bt_bytes (tπ π))) with
+              (fslice o' (𝔄l !!ₗ j) (bt_bytes (tπ π))). rewrite Hs Hfj /fslice.
+            rewrite lookup_list_slice decide_True; [|lia]. f_equal. lia.
+          * apply H3. intros i Hi Hir. destruct (decide (i = j)) as [->|Hne]; [done|].
+            apply (Hk i); [by rewrite Hvne|done].
+      - apply (union_frest_drop UL 𝔄l rc rs vm fbs tπs tπ j fbj); try done.
+        + by eexists.
+        + intros π. by rewrite Ht Hb.
+      - split; intros π; [|by apply Hcp]. rewrite prfn_uchunks_pset_none; [apply Hcp|].
+        intros a. by apply Hmj.
+      - intros ζl Hd. apply Htd. intros k Hk. destruct (decide (k = j)) as [->|Hne].
+        + apply (proph_dep_const_fun _ (bt_leaf fbj)). intros π. by rewrite Ht Hb.
+        + apply Hd. by rewrite Hvne.
+      - intros i k rk Hne Hi Hk. destruct (decide (k = j)) as [->|Hkj].
+        { by rewrite (pset_lookup (F:=λ 𝔅, option (prfn 𝔅))) in Hk. }
+        rewrite (pset_lookup_ne (F:=λ 𝔅, option (prfn 𝔅))) // in Hk.
+        destruct (decide (i = j)) as [->|Hij].
+        { by rewrite (pset_lookup (F:=λ 𝔅, option (prfn 𝔅))) in Hi. }
+        rewrite (pset_lookup_ne (F:=λ 𝔅, option (prfn 𝔅))) // in Hi.
+        by apply (Hms i k rk).
+      - intros k ks Hk Hks. apply (Hxn k ks); [|done].
+        destruct (decide (k = fin_to_nat j)) as [->|Hne].
+        + rewrite list_lookup_insert // in Hk. by apply lookup_lt_Some in Hvj.
+        + by rewrite list_lookup_insert_ne in Hk. }
+    iSplit; [done|]. iFrame "Sto Sl".
+    rewrite (big_sepL_fin_enum_split j). iSplitR.
+    { rewrite /uchild /ults_bcs hmap_hlookup hlookup_hlist_set.
+      by rewrite (pset_lookup (F:=λ 𝔅, option (prfn 𝔅))). }
+    iApply (big_sepL_impl with "F"). iIntros "!>" (kk k _) "C". case_decide as Hkj; [done|].
+    rewrite /uchild /ults_bcs !hmap_hlookup hlookup_hlist_set_ne //
+      (pset_lookup_ne (F:=λ 𝔅, option (prfn 𝔅))) // pat_nth_union_set_ne //.
+  Qed.
+
+  Lemma vplace_conv_union_node_drop {UL 𝔄l 𝔄} (K: pctx (unionₛ UL 𝔄l) 𝔄) (tyl: typel 𝔄l)
+      (lts: hlist (λ 𝔄, option (lty 𝔄)) 𝔄l) (j: fin (length 𝔄l)) :
+    pctx_uend K = None → lts +!! j = Some (OfTy (tyl +!! j)) → syn_nocell (𝔄l !!ₗ j) →
+    vplace_conv K (UnionLty UL tyl lts) (UnionLty UL tyl (hlist_set lts j None))
+      (λ y y', y' = (y.1, pset y.2 j None)).
+  Proof.
+    intros Hu Hj Hn. apply vplace_conv_sized.
+    { intros _. rewrite !lty_excl_union /ults_excl hcmap_hlist_set list_insert_id //.
+      by rewrite hcmap_lookup Hj. }
+    iIntros (x ζm dh gh D tid lh tπh bkh G E ? HE ???) "_ _ _ _ _ _ G _ _ _ H".
+    rewrite (pctx_kind_owned K) //. cbn [hole_bown]. set y := pctx_get K x.
+    iDestruct (union_node_drop_ofty_b with "H") as ([Hp Hmk]) "H"; [done|done|].
+    set y' : ~~(unionₛ UL 𝔄l) := (y.1, pset y.2 j None).
+    have Hp' : upat_p y'.2 = hcmap (λ _ ol, bool_decide (is_Some ol)) (hlist_set lts j None).
+    { by rewrite /y' /= upat_p_pset_none Hp hcmap_hlist_set. }
+    have Hr := lty_rfn_union tyl lts y ζm (pctx_vpath K). rewrite decide_True // in Hr.
+    have Hr' := lty_rfn_union tyl (hlist_set lts j None) y' ζm (pctx_vpath K).
+    rewrite decide_True // /y' /= uentries_rfn_hlist_set_none in Hr'.
+    have Hmj : ∀ a π, uentries_rfn lts ζm (pctx_vpath K) y.2 -!! j = Some a →
+        prfn_bmask a (syn_bsize (𝔄l !!ₗ j)) π = replicate (syn_bsize (𝔄l !!ₗ j)) None.
+    { intros a π. rewrite uentries_rfn_lookup Hj. destruct (y.2 -!! j); [|done].
+      intros [= <-]. apply prfn_bmask_inl. }
+    iModIntro. iExists y', [], 1%Qp, tπh. iSplit; [done|].
+    iSplit.
+    { iPureIntro. intros ζl. rewrite app_nil_r Hr Hr' !prfn_rsv_union_all.
+      intros H k r. destruct (decide (k = j)) as [->|Hne].
+      - by rewrite (pset_lookup (F:=λ 𝔅, option (prfn 𝔅))).
+      - rewrite (pset_lookup_ne (F:=λ 𝔅, option (prfn 𝔅))) //. apply H. }
+    iSplit.
+    { iPureIntro. apply hole_keep_ok, hole_keep_bytes; [done| |].
+      - intros n' π. rewrite Hr Hr'. apply prfn_bmask_union_pset_none. intros a. by apply Hmj.
+      - by apply hole_rpin_nomarks. }
+    iSplitR; [done|]. iIntros "_ !>". rewrite /y'. iFrame.
+  Qed.
+
+  Lemma lty_num_receipts_union_drop {UL 𝔄l} (tyl: typel 𝔄l) (lts: hlist (λ 𝔄, option (lty 𝔄)) 𝔄l)
+      (j: fin (length 𝔄l)) (ty: type (𝔄l !!ₗ j)) :
+    lts +!! j = Some (OfTy ty) →
+    lty_num_receipts (UnionLty UL tyl (hlist_set lts j None)) = lty_num_receipts (UnionLty UL tyl lts).
+  Proof.
+    intros Hj. apply functional_extensionality=> e. apply functional_extensionality=> mm.
+    cbn [lty_num_receipts]. clear tyl. induction lts as [|𝔄 𝔄l ol lts IH]; [inv_fin j|].
+    inv_fin j; simpl; [intros ->; done|]. intros j Hj. by rewrite IH.
+  Qed.
+
+  Lemma lty_pat_union_drop {UL 𝔄l} (tyl: typel 𝔄l) (lts: hlist (λ 𝔄, option (lty 𝔄)) 𝔄l)
+      (j: fin (length 𝔄l)) (ty: type (𝔄l !!ₗ j)) :
+    lts +!! j = Some (OfTy ty) →
+    lty_pat (UnionLty UL tyl (hlist_set lts j None)) = lty_pat (UnionLty UL tyl lts).
+  Proof. intros Hj. cbn [lty_pat]. rewrite hcmap_hlist_set list_insert_id // hcmap_lookup Hj //. Qed.
+
+  Lemma lty_wfg_union_drop s {UL 𝔄l} (tyl: typel 𝔄l) (lts: hlist (λ 𝔄, option (lty 𝔄)) 𝔄l) j :
+    lty_wfg s (UnionLty UL tyl lts) → lty_wfg s (UnionLty UL tyl (hlist_set lts j None)).
+  Proof.
+    intros (H1 & H2 & H3 & H4). split_and!; [done|done|done|].
+    rewrite -(hlist_set_hlookup lts j) in H4. rewrite -{1}(hlist_set_hlookup lts j) hlist_set_hlist_set.
+    revert H4. by apply foldr_and_hlist_set.
+  Qed.
+
+  (** (I) at a node: the valid field [j] of an unfolded union with any other fields, an
+      unblocked leaf of its type with no cells, is invalidated (its entry becomes [None]; the
+      bytes stay, its ghost ownership is leaked), outside the whole referent of a unique
+      borrow. *)
+  Lemma type_union_invalidate_node_vplace_instr {UL 𝔄l 𝔄} E L I p (K: pctx (unionₛ UL 𝔄l) 𝔄)
+      `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) (lts: hlist (λ 𝔄, option (lty 𝔄)) 𝔄l)
+      (j: fin (length 𝔄l)) :
+    pctx_uend K = None → lts +!! j = Some (OfTy (tyl +!! j)) → NoCell (𝔄l !!ₗ j) →
+    lctx_lft_alive E L (pctx_alv K (UnionLty UL tyl lts) ⊓ ty_lft (lty_fold (UnionLty UL tyl lts))) →
+    typed_instr E L I +[p ◁ₗ pctx_plug K (UnionLty UL tyl lts)] (Seq Skip Skip)
+      (const +[p ◁ₗ pctx_plug K (UnionLty UL tyl (hlist_set lts j None))])
+      (λ post '-[x], post -[(pctx_set K x.1 ((pctx_get K x.1).1, pset (pctx_get K x.1).2 j None), x.2)]).
+  Proof.
+    rewrite ?(pctx_alv_ulft K). intros Hu Hj Hn Alv. apply typed_instr_of_ghost2.
+    have Hf : lty_fold (UnionLty UL tyl (hlist_set lts j None)) = lty_fold (UnionLty UL tyl lts).
+    { cbn [lty_fold]. rewrite hmap_hlist_set uftys_hlist_set_none.
+      rewrite -{2}(hlist_set_hlookup (hmap _ lts) j) hmap_hlookup Hj uftys_hlist_set //. }
+    eapply vplace_ghost_tr; [|apply (vplace_ghost_change_pre _ _ _ K _ _ (λ _, True)
+      (λ y y', y' = (y.1, pset y.2 j None)))].
+    - intros post [[x₀ ζm] []] mask π Hπ. split; [done|].
+      intros [x₀' ζm'] Hζ Hin (y' & -> & Hx). simpl in *. by subst.
+    - done.
+    - done.
+    - done.
+    - by apply (lty_num_receipts_union_drop _ _ _ (tyl +!! j)).
+    - right. rewrite (lty_pat_union_drop _ _ _ (tyl +!! j)) //.
+    - by apply pctx_hnsl_nslice.
+    - apply lty_wf_to_all=> s. apply lty_wfg_union_drop.
+    - intros ?? ->. apply syn_pmeta_eq_sized.
+    - destruct (vplace_conv_union_node_drop K tyl lts j Hu Hj) as [Hx Hc]; [done|].
+      split; [done|]. iIntros (x ζm dh gh D tid lh tπh bkh G E' _). by apply Hc.
+  Qed.
+
+  Lemma type_union_invalidate_node_oplace_instr {UL 𝔄l 𝔄} E L I p n (K: pctx (unionₛ UL 𝔄l) 𝔄)
+      `{!PctxNoShr K} (tyl: typel 𝔄l) (lts: hlist (λ 𝔄, option (lty 𝔄)) 𝔄l) (j: fin (length 𝔄l)) :
+    pctx_uend K = None → lts +!! j = Some (OfTy (tyl +!! j)) → NoCell (𝔄l !!ₗ j) →
+    lctx_lft_alive E L (pctx_alv K (UnionLty UL tyl lts) ⊓ ty_lft (lty_fold (UnionLty UL tyl lts))) →
+    typed_instr E L I +[p ◁ₗown{n} pctx_plug K (UnionLty UL tyl lts)] (Seq Skip Skip)
+      (const +[p ◁ₗown{n} pctx_plug K (UnionLty UL tyl (hlist_set lts j None))])
+      (λ post '-[x], post -[((x.1.1, pctx_set K x.1.2 ((pctx_get K x.1.2).1,
+        pset (pctx_get K x.1.2).2 j None)), x.2)]).
+  Proof. intros. by apply (type_union_invalidate_node_vplace_instr _ _ _ _ (POwn n K)). Qed.

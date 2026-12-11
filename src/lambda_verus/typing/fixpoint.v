@@ -43,136 +43,110 @@ Section S.
     iApply llftl_incl_trans; [done|]. iDestruct (Tn_ty_lft_const (S n) 0) as "[_ $]".
   Qed.
   
+  (* The ownership predicates converge one step later than the sharing predicates
+     (see [TypeContractive]). *)
   Lemma Tn_cauchy n i : (n ≤ i)%nat →
-    (∀x d g tid,
-      ((Tn (2 + i)).(ty_gho) x d g tid) ≡{n}≡ ((Tn (2 + n)).(ty_gho) x d g tid)) ∧
-    (∀x d g tid,
-      (Tn (2 + i)).(ty_gho_pers) x d g tid ≡{n}≡ (Tn (2 + n)).(ty_gho_pers) x d g tid).
-  Proof using HT.
-    move: i. elim: n=> /=[|n IH]=> i ?.
-    - split.
-      + apply HT=>//.
-        * apply type_contractive_ty_size.
-        * apply (Tn_ty_lft_const (S i) 1).
-        * apply (Tn_ty_E_const i 0).
-        * split. lia.
-        * split. lia.
-        * intros. do 2 (rewrite <- ty_phys_eq2). trivial.
-      + apply HT=>//.
-        * apply type_contractive_ty_size.
-        * apply (Tn_ty_lft_const (S i) 1).
-        * apply (Tn_ty_E_const i 0).
-        * split. lia.
-        * split. lia.
-        * intros. do 2 (rewrite <- ty_phys_eq2). trivial.
-    - case i as [|]; [lia|]. case (IH i) as [??]; [lia|].
-      split.
-      + intros. apply HT.
-        * apply type_contractive_ty_size.
-        * apply (Tn_ty_lft_const (2 + i) (2 + n)).
-        * apply (Tn_ty_E_const (S i) (S n)).
-        * intros. rewrite <- dist_later_S. apply H.
-        * intros. rewrite <- dist_later_S. apply H0.
-        * intros. do 2 (rewrite <- ty_phys_eq2). trivial.
-      + intros. apply HT.
-        * apply type_contractive_ty_size.
-        * apply (Tn_ty_lft_const (2 + i) (2 + n)).
-        * apply (Tn_ty_E_const (S i) (S n)).
-        * intros. rewrite <- dist_later_S. apply H.
-        * intros. rewrite <- dist_later_S. apply H0.
-        * intros. do 2 (rewrite <- ty_phys_eq2). trivial.
-  Qed.
-  
-  (*Lemma Tn_cauchy n i : (n ≤ i)%nat →
     (∀x d g tid, dist_later n
-      ((Tn (2 + i)).(ty_gho) x d g tid) ((Tn (2 + n)).(ty_gho) x d g tid)) ∧
-    (∀x d g tid,
-      (Tn (2 + i)).(ty_gho_pers) x d g tid ≡{n}≡ (Tn (2 + n)).(ty_gho_pers) x d g tid).
+      ((Tn (2 + i)).(ty_gho_own) x d g tid) ((Tn (2 + n)).(ty_gho_own) x d g tid)) ∧
+    (∀x d g tid, dist_later n
+      ((Tn (2 + i)).(ty_gho_pers) x d g tid) ((Tn (2 + n)).(ty_gho_pers) x d g tid)) ∧
+    (∀κ x d g tid,
+      (Tn (2 + i)).(ty_shr) κ x d g tid ≡{n}≡ (Tn (2 + n)).(ty_shr) κ x d g tid).
   Proof using HT.
     move: i. elim: n=> /=[|n IH]=> i ?.
-    - split.
-      + split. lia.
+    - split; [|split].
+      + intros. apply dist_later_0.
+      + intros. apply dist_later_0.
       + apply HT=>//.
-        * apply type_contractive_ty_size.
         * apply (Tn_ty_lft_const (S i) 1).
         * apply (Tn_ty_E_const i 0).
-        * split. lia.
-        * split. lia.
-        * intros. do 2 (rewrite <- ty_phys_eq2). trivial.
-    - case i as [|]; [lia|]. case (IH i) as [??]; [lia|].
-      split.
-      + intros. rewrite <- dist_later_S. apply HT.
-        * apply type_contractive_ty_size.
+        * intros. apply dist_later_0.
+        * intros. apply dist_later_0.
+        * intros. apply dist_later_0.
+    - case i as [|]; [lia|]. case (IH i) as [Own [Pers Shr]]; [lia|].
+      have EqOwn: ∀x d g tid,
+        (Tn (3 + i)).(ty_gho_own) x d g tid ≡{n}≡ (Tn (3 + n)).(ty_gho_own) x d g tid.
+      { intros =>/=. apply HT.
         * apply (Tn_ty_lft_const (2 + i) (2 + n)).
         * apply (Tn_ty_E_const (S i) (S n)).
-        * apply H.
-        * intros. apply dist_dist_later. apply H0.
-        * intros. do 2 (rewrite <- ty_phys_eq2). trivial.
+        * apply Own.
+        * apply Pers.
+        * apply Shr. }
+      have EqPers: ∀x d g tid,
+        (Tn (3 + i)).(ty_gho_pers) x d g tid ≡{n}≡ (Tn (3 + n)).(ty_gho_pers) x d g tid.
+      { intros =>/=. apply HT.
+        * apply (Tn_ty_lft_const (2 + i) (2 + n)).
+        * apply (Tn_ty_E_const (S i) (S n)).
+        * apply Own.
+        * apply Pers.
+        * apply Shr. }
+      split; [|split].
+      + intros. by apply dist_later_S.
+      + intros. by apply dist_later_S.
       + intros. apply HT.
-        * apply type_contractive_ty_size.
         * apply (Tn_ty_lft_const (2 + i) (2 + n)).
         * apply (Tn_ty_E_const (S i) (S n)).
-        * intros. rewrite dist_later_S.
-    
-        apply (Tn_ty_lft_const (S i) 1)|apply (Tn_ty_E_const i 0)].
-    - split; [done|]. apply HT=>//; [apply type_contractive_ty_size|
-        apply (Tn_ty_lft_const (S i) 1)|apply (Tn_ty_E_const i 0)].
-    - case i as [|]; [lia|]. case (IH i) as [??]; [lia|].
-      split; (apply HT=>//; [apply type_contractive_ty_size|
-        apply (Tn_ty_lft_const (2 + i) (2 + n))|apply (Tn_ty_E_const (S i) (S n))]).
-  Qed.*)
-  
+        * apply Own.
+        * apply Pers.
+        * intros. apply dist_later_S, Shr.
+  Qed.
+
+  (* The ownership predicate, the persistent predicate and the sharing predicate. *)
   Program Definition gho_chain :=
-    {| chain_car n := ((Tn (3 + n)).(ty_gho), (Tn (3 + n)).(ty_gho_pers)) :
-        prodO ((~~𝔄) -d> nat -d> nat -d> thread_id -d> iPropO Σ)
-          ((~~𝔄) -d> nat -d> nat -d> thread_id -d> iPropO Σ) |}.
+    {| chain_car n := ((Tn (3 + n)).(ty_gho_own), (Tn (3 + n)).(ty_gho_pers),
+                       (Tn (3 + n)).(ty_shr)) :
+        prodO (prodO ((~~𝔄) -d> nat -d> nat -d> thread_id -d> iPropO Σ)
+          ((~~𝔄) -d> nat -d> nat -d> thread_id -d> iPropO Σ))
+          (lft -d> (~~𝔄) -d> nat -d> nat -d> thread_id -d> iPropO Σ) |}.
   Next Obligation.
-    move=> n i Hni. split=>/=.
-    - move=> >. apply (dist_le (S n)); last by lia. apply (Tn_cauchy (S _)). lia.
-    - move=> >. apply dist_S, Tn_cauchy. lia.
+    move=> n i Hni. split; [split|]=>/=.
+    - move=> >. apply dist_later_S, (Tn_cauchy (S _)). lia.
+    - move=> >. apply dist_later_S, (Tn_cauchy (S _)). lia.
+    - move=> >. apply dist_S, (Tn_cauchy (S _)). lia.
   Qed.
 
   Program Definition Tn' n : type 𝔄 := {|
-    ty_size := (Tn 0).(ty_size);  ty_lfts := (Tn 0).(ty_lfts);  ty_E := (Tn 1).(ty_E);
-    ty_gho := (Tn n).(ty_gho);  ty_gho_pers := (Tn n).(ty_gho_pers);
-    ty_phys := (Tn 0).(ty_phys);
+    ty_lfts := (Tn 0).(ty_lfts);  ty_E := (Tn 1).(ty_E);
+    ty_gho_own := (Tn n).(ty_gho_own);  ty_gho_res := (Tn n).(ty_gho_res);  ty_gho_pers := (Tn n).(ty_gho_pers);
+    ty_meta := syn_meta _; ty_val := syn_val; ty_meta_eq := eq_refl; ty_val_eq _ := eq_refl;
+    ty_fval := syn_fval; ty_fval_eq _ := eq_refl;
+    ty_shr := (Tn n).(ty_shr);
   |}.
-  Next Obligation.
-    move=> *. rewrite ty_size_eq /Tn. (*iIntros "->!%/=". apply type_contractive_ty_size.*)
-    trivial.
-  Qed.
-  Next Obligation. intros. apply ty_size_eq2. Qed.
-  Next Obligation. intros. apply ty_phys_eq2. Qed.
-  Next Obligation. move=> >. apply ty_gho_depth_mono. Qed.
+  Next Obligation. move=> >. apply ty_gho_own_depth_mono. Qed.
   Next Obligation. move=> >. apply ty_gho_pers_depth_mono. Qed.
+  Next Obligation. move=> >. apply ty_gho_pers_impl. Qed.
+  Next Obligation. move=> >. apply ty_shr_lft_mono. Qed.
+  Next Obligation. move=> >. by apply ty_shr_depth_mono. Qed.
   Next Obligation.
-    move=> n *. iIntros "#LFT #?". iApply (ty_guard_proph with "LFT"); [done|].
+    move=> n *. iIntros "#LFT #?". iApply (ty_share with "LFT"); [done..|].
     iApply llftl_incl_trans; [done|]. iDestruct (Tn_ty_lft_const n 0) as "[_ $]".
   Qed.
-  Next Obligation. move=> >. apply ty_gho_pers_impl. Qed.
+  Next Obligation.
+    move=> n *. iIntros "#LFT #?". iApply (ty_shr_guard_proph with "LFT").
+    iApply llftl_incl_trans; [done|]. iDestruct (Tn_ty_lft_const n 0) as "[_ $]".
+  Qed.
+  Next Obligation. move=> >. apply ty_gho_res_of_own. Qed.
+  Next Obligation. move=> >. apply ty_gho_pers_of_res. Qed.
+  Next Obligation.
+    move=> n *. iIntros "#LFT #?". iApply (ty_share_res with "LFT"); [done..|].
+    iApply llftl_incl_trans; [done|]. iDestruct (Tn_ty_lft_const n 0) as "[_ $]".
+  Qed.
 
   Program Definition fix_ty: type 𝔄 := {|
-    ty_size := (Tn 0).(ty_size);  ty_lfts := (Tn 0).(ty_lfts);  ty_E := (Tn 1).(ty_E);
-    ty_gho := (compl gho_chain).1;  ty_gho_pers := (compl gho_chain).2;
-    ty_phys := (Tn 0).(ty_phys);
+    ty_lfts := (Tn 0).(ty_lfts);  ty_E := (Tn 1).(ty_E);
+    ty_gho_own := (compl gho_chain).1.1;  ty_gho_res := (compl gho_chain).1.1;  ty_gho_pers := (compl gho_chain).1.2;
+    ty_meta := syn_meta _; ty_val := syn_val; ty_meta_eq := eq_refl; ty_val_eq _ := eq_refl;
+    ty_fval := syn_fval; ty_fval_eq _ := eq_refl;
+    ty_shr := (compl gho_chain).2;
   |}.
-  Next Obligation. intros. apply ty_size_eq. Qed.
-  Next Obligation. intros. apply ty_size_eq2. Qed.
-  Next Obligation. intros. apply ty_phys_eq2. Qed.
   Next Obligation.
-    move=> *. apply @limit_preserving; [|move=> ?; by apply ty_gho_depth_mono].
+    move=> *. apply @limit_preserving; [|move=> ?; by apply ty_gho_own_depth_mono].
     apply limit_preserving_entails=> ??? Eq. { done. } f_equiv. { apply Eq. }
     f_equiv. { apply Eq. } f_equiv; apply Eq.
   Qed.
   Next Obligation.
     move=> *. apply @limit_preserving; [|move=> ?; by apply ty_gho_pers_depth_mono].
     apply limit_preserving_entails=> ??? Eq. { done. } f_equiv; apply Eq.
-  Qed.
-  Next Obligation.
-    move=> *. apply @limit_preserving; [|move=> ?; by apply (ty_guard_proph _ (Tn' _))].
-    apply limit_preserving_entails; [done|]=> ??? Eq.
-    do 3 f_equiv. { apply Eq. }
-    do 4 f_equiv. { apply Eq. }
   Qed.
   Next Obligation.
     move=> *. apply @limit_preserving, _.
@@ -182,6 +156,45 @@ Section S.
     move=> *. apply @limit_preserving; [|move=> ?; by apply ty_gho_pers_impl].
     apply limit_preserving_entails; [done|]=> ??? Eq.
     f_equiv; apply Eq.
+  Qed.
+  Next Obligation.
+    move=> *. apply @limit_preserving, _.
+    apply limit_preserving_Persistent=> ??? Eq. apply Eq.
+  Qed.
+  Next Obligation.
+    move=> *. apply @limit_preserving; [|move=> ?; by apply (ty_shr_lft_mono (Tn' _))].
+    apply limit_preserving_entails; [done|]=> ??? Eq.
+    do 2 f_equiv; apply Eq.
+  Qed.
+  Next Obligation.
+    move=> *. apply @limit_preserving; [|move=> ?; by apply (ty_shr_depth_mono (Tn' _))].
+    apply limit_preserving_entails=> ??? Eq. { done. } f_equiv; apply Eq.
+  Qed.
+  Next Obligation.
+    move=> *. apply @limit_preserving; [|move=> ?; by apply (ty_share (Tn' _))].
+    apply limit_preserving_entails; [done|]=> ??? Eq.
+    repeat (apply Eq || f_equiv).
+  Qed.
+  Next Obligation.
+    move=> >. apply @limit_preserving; [|move=> ?; by apply (ty_shr_guard_proph (Tn' _))].
+    apply limit_preserving_entails; [done|]=> ??? Eq.
+    repeat (apply Eq || f_equiv).
+  Qed.
+  Next Obligation. intros. iIntros "H". iExact "H". Qed.
+  Next Obligation.
+    move=> *. apply @limit_preserving; [|move=> ?; by apply ty_gho_pers_impl].
+    apply limit_preserving_entails; [done|]=> ??? Eq.
+    f_equiv; apply Eq.
+  Qed.
+  (* The resolved ownership is the ownership: it is borrowed, and shared. *)
+  Next Obligation.
+    intros E κ x d g tid G ??. apply @limit_preserving.
+    { apply limit_preserving_entails; [done|]=> ??? Eq. repeat (apply Eq || f_equiv). }
+    move=> n. iIntros "#LFT #Incl #Gκ G Own".
+    iDestruct (ty_gho_pers_impl _ (Tn' (3 + n)) with "Own") as "#Pers".
+    iMod (llftl_borrow _ κ with "LFT [Own]") as "[Bor Inh]"; [solve_ndisj|iNext; iExact "Own"|].
+    iMod (ty_share (Tn' (3 + n)) with "LFT Incl Pers Gκ G Bor") as "Upd"; [done..|].
+    iModIntro. iApply (step_fupdN_wand with "Upd"). iIntros ">[$ $] !>". iExact "Inh".
   Qed.
 
   Lemma fix_ty_Tn'_dist n : fix_ty ≡{n}≡ Tn' (3 + n).
@@ -198,33 +211,43 @@ Section fix_ty.
   Lemma fix_unfold_fold {𝔄} (T: type 𝔄 → type 𝔄) {HT: TypeContractive T} E L :
     eqtype E L (fix_ty T) (T (fix_ty T)) idₛ idₛ.
   Proof.
-    have EqOwn: ∀n vπ d tid vl, (T $ Tn T (3 + n)).(ty_gho) vπ d tid vl ≡
-      (T $ Tn' T (3 + n)).(ty_gho) vπ d tid vl.
-    { move=> n *. apply equiv_dist=> ?. apply HT=>//; [apply HT|
-        apply (Tn_ty_lft_const T (3 + n) 0)|apply (Tn_ty_E_const T (2 + n) 0)|].
-      intros. by do 2 (rewrite <- ty_phys_eq2).
+    have EqOwn: ∀n vπ d tid vl, (T $ Tn T (3 + n)).(ty_gho_own) vπ d tid vl ≡
+      (T $ Tn' T (3 + n)).(ty_gho_own) vπ d tid vl.
+    { move=> n *. apply equiv_dist=> ?. apply HT=>//;
+        [apply (Tn_ty_lft_const T (3 + n) 0)|apply (Tn_ty_E_const T (2 + n) 0)].
     }
     have EqShr: ∀n vπ d tid l, (T $ Tn T (3 + n)).(ty_gho_pers) vπ d tid l ≡
       (T $ Tn' T (3 + n)).(ty_gho_pers) vπ d tid l.
-    { move=> n *. apply equiv_dist=> n'. apply HT=>//; [apply HT|
-        apply (Tn_ty_lft_const T (3 + n) 0)|apply (Tn_ty_E_const T (2 + n) 0)|].
-      intros. by do 2 (rewrite <- ty_phys_eq2).
+    { move=> n *. apply equiv_dist=> n'. apply HT=>//;
+        [apply (Tn_ty_lft_const T (3 + n) 0)|apply (Tn_ty_E_const T (2 + n) 0)].
     }
-    have EqOwn': ∀vπ d tid vl, (fix_ty T).(ty_gho) vπ d tid vl ≡
-      (T (fix_ty T)).(ty_gho) vπ d tid vl.
+    have EqShr2: ∀n κ vπ d tid l, (T $ Tn T (3 + n)).(ty_shr) κ vπ d tid l ≡
+      (T $ Tn' T (3 + n)).(ty_shr) κ vπ d tid l.
+    { move=> n *. apply equiv_dist=> n'. apply HT=>//;
+        [apply (Tn_ty_lft_const T (3 + n) 0)|apply (Tn_ty_E_const T (2 + n) 0)].
+    }
+    have EqOwn': ∀vπ d tid vl, (fix_ty T).(ty_gho_own) vπ d tid vl ≡
+      (T (fix_ty T)).(ty_gho_own) vπ d tid vl.
     { move=> *. apply equiv_dist=> n. etrans; [apply dist_S, conv_compl|].
-      rewrite/= (EqOwn n). symmetry. apply HT=>// *; [apply lft_equiv_refl| |].
-      - move: n=> [|n]; [apply dist_later_0|].
-        case (fix_ty_Tn'_dist T (S n))=> [_ _ _ Eq _]. intros. apply dist_dist_later, Eq.
-      - case (fix_ty_Tn'_dist T n)=> [_ _ _ _ Eq]. intros. apply dist_dist_later, Eq. }
+      rewrite/= (EqOwn n). symmetry.
+      case (fix_ty_Tn'_dist T n)=> [_ _ EqO EqP EqS].
+      apply HT=>// *; [apply lft_equiv_refl|apply dist_dist_later, EqO
+        |apply dist_dist_later, EqP]. }
     have EqShr': ∀vπ d tid l, (fix_ty T).(ty_gho_pers) vπ d tid l ≡
       (T (fix_ty T)).(ty_gho_pers) vπ d tid l.
     { move=> *. apply equiv_dist=> n. etrans; [apply dist_S, conv_compl|].
-      rewrite/= (EqShr n). symmetry. apply HT=>// *; [apply lft_equiv_refl| |].
-      - move: n=> [|n]; [apply dist_later_0|].
-        case (fix_ty_Tn'_dist T (S n))=> [_ _ _ Eq _]. intros. apply dist_dist_later, Eq.
-      - case (fix_ty_Tn'_dist T n)=> [_ _ _ _ Eq]. intros. apply dist_dist_later, Eq. }
-    apply eqtype_id_unfold. iIntros "*_!>_". iSplit; [iPureIntro; by apply HT|].
+      rewrite/= (EqShr n). symmetry.
+      case (fix_ty_Tn'_dist T n)=> [_ _ EqO EqP EqS].
+      apply HT=>// *; [apply lft_equiv_refl|apply dist_dist_later, EqO
+        |apply dist_dist_later, EqP]. }
+    have EqShr2': ∀κ vπ d tid l, (fix_ty T).(ty_shr) κ vπ d tid l ≡
+      (T (fix_ty T)).(ty_shr) κ vπ d tid l.
+    { move=> *. apply equiv_dist=> n. etrans; [apply dist_S, conv_compl|].
+      rewrite/= (EqShr2 n). symmetry.
+      case (fix_ty_Tn'_dist T n)=> [_ _ EqO EqP EqS].
+      apply HT=>// *; [apply lft_equiv_refl|apply dist_later_pred, dist_dist_later, EqO
+        |apply dist_later_pred, dist_dist_later, EqP|apply dist_dist_later, EqS]. }
+    apply eqtype_id_unfold. iIntros "*_!>_".
     iSplit.
     { case type_contractive_type_lft_morphism=> [α βs E' Hα HE'|α E' Hα HE'].
       + iApply lft_equiv_trans; [|iApply lft_equiv_sym; iApply Hα].
@@ -237,7 +260,7 @@ Section fix_ty.
     }
     iSplit. { iModIntro. iIntros. rewrite EqOwn'. by iApply bi.equiv_iff. }
     iSplit. { iModIntro. iIntros. rewrite EqShr'. by iApply bi.equiv_iff. }
-    { iPureIntro. intros. do 2 (rewrite <- ty_phys_eq2). trivial. }
+    { iModIntro. iIntros. rewrite EqShr2'. by iApply bi.equiv_iff. }
   Qed.
   Lemma fix_fold_unfold {𝔄} (T: type 𝔄 → type 𝔄) {HT: TypeContractive T} E L :
     eqtype E L (T (fix_ty T)) (fix_ty T) idₛ idₛ.
@@ -258,8 +281,9 @@ Section fix_ty.
     { have Eq'': Tn T (3 + n) ≡{n}≡ Tn T' (3 + n).
       { rewrite /Tn. elim (S (3 + n)); [done|]=> ? IH. by rewrite !Nat.iter_succ IH Eq. }
       etrans; [apply conv_compl|]. etrans; [|symmetry; apply conv_compl].
-      split; repeat move=> ? /=; apply Eq''. }
-    split=>/=; try apply Eq; try apply Eq'. by rewrite /Tn /= (Eq base) Eq.
+      split; [split|]; repeat move=> ? /=; apply Eq''. }
+    move: Eq'=> [[EqO EqP] EqS].
+    split=>/=; [apply Eq|by rewrite /Tn /= (Eq base) Eq|apply EqO|apply EqP|apply EqS].
   Qed.
 
   Lemma fix_type_ne {𝔄 𝔅} (T : type 𝔄 → type 𝔅 → type 𝔅)
@@ -278,12 +302,12 @@ Section fix_ty.
       + eapply (type_lft_morphism_const _ α E), HE=> ?.
         iApply lft_equiv_trans; [|iApply Hα]. iApply lft_equiv_sym.
         iApply (Tn_ty_lft_const _ 1 0).
-    - apply HT, _.
     - move=> *. etrans; [apply conv_compl|].
       etrans; [|symmetry; apply conv_compl]. by apply Hne.
     - move=> *. etrans; [apply conv_compl|].
       etrans; [|symmetry; apply conv_compl]. by apply Hne.
-    - intros. do 2 (rewrite <- ty_phys_eq2). trivial.
+    - move=> *. etrans; [apply conv_compl|].
+      etrans; [|symmetry; apply conv_compl]. by apply Hne.
   Qed.
 
   Lemma fix_type_contractive {𝔄 𝔅} (T : type 𝔄 → type 𝔅 → type 𝔅)
@@ -302,47 +326,39 @@ Section fix_ty.
       + eapply (type_lft_morphism_const _ α E), HE=> ?.
         iApply lft_equiv_trans; [|iApply Hα]. iApply lft_equiv_sym.
         iApply (Tn_ty_lft_const _ 1 0).
-    - apply HT, _.
     - move=> *. etrans; [apply conv_compl|].
       etrans; [|symmetry; apply conv_compl]. by apply Hne.
     - move=> *. etrans; [apply conv_compl|].
       etrans; [|symmetry; apply conv_compl]. by apply Hne.
-    - intros. do 2 (rewrite <- ty_phys_eq2). trivial.
+    - move=> *. etrans; [apply conv_compl|].
+      etrans; [|symmetry; apply conv_compl]. by apply Hne.
   Qed.
 End fix_ty.
 
 Section fix_ty.
   Context `{!typeG Σ} {𝔄} (T: type 𝔄 → type 𝔄) {HT: TypeContractive T}.
 
-  Global Instance fix_copy :
+  Global Instance fix_copy `{!NoCell 𝔄} :
     (∀`(!Copy ty), Copy (T ty)) → Copy (fix_ty T).
   Proof.
     move=> ?. have ?: ∀n, Copy (Tn T n) by elim; apply _.
     split; rewrite /fix_ty /=.
+    - exact (copy_nocell (Tn T 0)).
     - move=> >. eapply @limit_preserving; [|apply _].
       apply limit_preserving_Persistent=> ??? Eq. apply Eq.
-    - move=> >. 
-      eapply @limit_preserving.
-      + apply limit_preserving_entails=> ??? Eq.
-        * apply Eq.
-        * done.
-      + intros. iIntros "G". iDestruct (copy_concrete with "G") as "%Hconc".
-        iPureIntro. rewrite <- ty_phys_eq2 in Hconc. rewrite <- ty_phys_eq2. done.
+    - move=> >. eapply @limit_preserving; [|intros; apply copy_shr].
+      apply limit_preserving_entails=> ??? Eq.
+      + apply Eq.
+      + f_equiv. apply Eq.
   Qed.
 
   Global Instance fix_send :
     (∀`(!Send ty), Send (T ty)) → Send (fix_ty T).
   Proof.
-    move=> ?. have ?: ∀n, Send (Tn T n) by elim; apply _. split; rewrite /fix_ty=> > /=.
-    { do 2 (rewrite <- ty_phys_eq2). apply syn_abstract_phys_eq. }
+    move=> ?. have ?: ∀n, Send (Tn T n) by elim; apply _. rewrite /fix_ty=> > /=.
     eapply @limit_preserving.
-    + apply limit_preserving_forall. intro.
-      apply limit_preserving_forall. intro.
-      apply limit_preserving_forall. intro.
-      apply limit_preserving_entails=> ??? Eq; [done|].
-      do 8 f_equiv. { apply Eq. }
-      do 8 f_equiv. apply Eq.
-    + intros. apply send_change_tid; trivial.
+    + apply limit_preserving_equiv=> ??? Eq; apply Eq.
+    + intros. apply send_change_tid.
   Qed.
 
   Global Instance fix_sync :
@@ -351,13 +367,17 @@ Section fix_ty.
     move=> ?. have ?: ∀n, Sync (Tn T n) by elim; apply _. rewrite /fix_ty=> > /=.
     eapply @limit_preserving.
       + apply limit_preserving_and; [|apply limit_preserving_and].
-        * do 2 (rewrite <- ty_phys_eq2). done.
         * apply limit_preserving_equiv=> ??? Eq; apply Eq.
         * apply limit_preserving_equiv=> ??? Eq; apply Eq.
-      + intros. split.
-        * do 2 (rewrite <- ty_phys_eq2). done.
-        * apply sync_change_tid.
+        * apply limit_preserving_forall=> ?.
+          apply limit_preserving_equiv=> ??? Eq; apply Eq.
+      + intros. apply sync_change_tid.
   Qed.
+
+  (** The resolved ownership of [fix_ty] is its ownership (it is not computed as a limit;
+      see [ty_gho_res]). *)
+  Global Instance fix_res_own : ResOwn (fix_ty T).
+  Proof. done. Qed.
 
   Lemma fix_resolve E L Φ :
     (∀ty, resolve E L ty Φ → resolve E L (T ty) Φ) → resolve E L (fix_ty T) Φ.
@@ -366,7 +386,7 @@ Section fix_ty.
     { elim=> [|? H]; apply Loop; [apply base_resolve|apply H]. }
     rewrite /fix_ty=> > /=. eapply @limit_preserving; [|move=> ?; apply Rslv].
     apply limit_preserving_forall=> ?. 2: { done. }
-    apply limit_preserving_entails; [done|]=> ??? Eq. do 8 f_equiv. apply Eq.
+    apply limit_preserving_entails; [done|]=> ??? Eq. do 9 f_equiv. apply Eq.
   Qed.
 End fix_ty.
 
@@ -378,16 +398,20 @@ Section fix_subtyping.
   Local Lemma entails_dist_True (P Q: iProp Σ) : (P ⊢ Q) ↔ ∀n, (P → Q)%I ≡{n}≡ True%I.
   Proof. by rewrite entails_eq_True equiv_dist. Qed.
 
+  (** The hypothesis [syn_bincl f] is needed: a subtyping implies it ([type_incl]; with
+      [E = L = []], [subtype E L ty ty' f] gives [syn_bincl f]), and the step hypothesis
+      cannot give it, since it holds vacuously when no subtyping along [f] exists. It is
+      also what the limit needs at every step ([base_subtype]). It is syntactic, so for a
+      fixpoint through a pointer (a box of the node, as [list_ty]) it holds whatever the
+      map does to the elements ([syn_bincl_same]). *)
   Lemma fix_subtype {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅)
     (T : type 𝔄 → type 𝔄) `{!TypeContractive T}
     (T' : type 𝔅 → type 𝔅) `{!TypeContractive T'} E L :
-    (∀ x, ξl x = ξl ((~~!ₛ) f x)) →
-    (size_of 𝔄 = size_of 𝔅) →
-    (∀ x, syn_phys x = syn_phys ((~~!ₛ) f x)) →
+    syn_bincl f → (∀ x, ξl x = ξl ((~~!ₛ) f x)) →
     (∀ty ty', subtype E L ty ty' f → subtype E L (T ty) (T' ty') f) →
     subtype E L (fix_ty T) (fix_ty T') f.
   Proof.
-    move=> Heq1 Heq2 Heq3 Loop.
+    move=> Hb Heq1 Loop.
     have Incl: llctx_interp L ⊢ □ (elctx_interp E -∗
       ∀n, type_incl (Tn T n) (Tn T' n) f).
     { apply wand_entails.
@@ -400,28 +424,27 @@ Section fix_subtyping.
     rewrite Incl /type_incl -!persistent_and_sep /=. apply entails_wand. do 2 f_equiv.
     (* FIXME : change the definition of limit_preserving so that it
        applies even if the limti is not computed with compl. *)
-    apply and_intro; [|apply and_intro; [|apply and_intro; [|apply and_intro]]].
-    - iIntros "H". iDestruct ("H" $! 0%nat) as "($&_)".
+    apply and_intro; [iIntros "_"; by iPureIntro|].
+    apply and_intro; [|apply and_intro; [|apply and_intro]].
     - iIntros "H". iDestruct ("H" $! 0%nat) as "(_&$&_)".
     - apply entails_dist_True=> ?. setoid_rewrite conv_compl=>/=.
       apply entails_dist_True. iIntros "H". iDestruct ("H" $! _) as "(_&_&$&_)".
     - apply entails_dist_True=> ?. setoid_rewrite conv_compl=>/=.
       apply entails_dist_True. iIntros "H". iDestruct ("H" $! _) as "(_&_&_&$&_)".
-    - iIntros. iPureIntro. intros. do 2 (rewrite <- ty_phys_eq2). done.
+    - apply entails_dist_True=> ?. setoid_rewrite conv_compl=>/=.
+      apply entails_dist_True. iIntros "H". iDestruct ("H" $! _) as "(_&_&_&_&$)".
   Qed.
 
   Lemma fix_eqtype_subtype {𝔄 𝔅} f g
     (T : type 𝔄 → type 𝔄) `{!TypeContractive T}
     (T' : type 𝔅 → type 𝔅) `{!TypeContractive T'} E L :
     (∀ty ty', eqtype E L ty ty' f g → eqtype E L (T ty) (T' ty') f g) →
+    syn_bincl f → syn_bincl g →
     (∀ x, ξl x = ξl ((~~!ₛ) f x)) →
     (∀ x, ξl x = ξl ((~~!ₛ) g x)) →
-    (size_of 𝔄 = size_of 𝔅) →
-    (∀ x, syn_phys x = syn_phys ((~~!ₛ) f x)) →
-    (∀ x, syn_phys x = syn_phys ((~~!ₛ) g x)) →
     subtype E L (fix_ty T) (fix_ty T') f.
   Proof.
-    move=> Loop Eq1 Eq2 Eq3 Eq4 Eq5.
+    move=> Loop Hb Hb' Eq1 Eq2.
     have Incl: llctx_interp L ⊢ □ (elctx_interp E -∗
       ∀n, type_incl (Tn T n) (Tn T' n) f).
     { apply wand_entails.
@@ -431,25 +454,24 @@ Section fix_subtyping.
       apply Loop. elim n=> [|??]; [apply base_eqtype|by apply Loop]; done. }
     unfold subtype.
     rewrite Incl /type_incl -!persistent_and_sep /=. apply entails_wand. do 2 f_equiv.
-    apply and_intro; [|apply and_intro; [|apply and_intro; [|apply and_intro]]].
-    - iIntros "H". iDestruct ("H" $! 0%nat) as "($&_)".
+    apply and_intro; [iIntros "_"; by iPureIntro|].
+    apply and_intro; [|apply and_intro; [|apply and_intro]].
     - iIntros "H". iDestruct ("H" $! 0%nat) as "(_&$&_)".
     - apply entails_dist_True=> ?. setoid_rewrite conv_compl=>/=.
       apply entails_dist_True. iIntros "H". iDestruct ("H" $! _) as "(_&_&$&_)".
     - apply entails_dist_True=> ?. setoid_rewrite conv_compl=>/=.
       apply entails_dist_True. iIntros "H". iDestruct ("H" $! _) as "(_&_&_&$&_)".
-    - iIntros. iPureIntro. intros. do 2 (rewrite <- ty_phys_eq2). done.
+    - apply entails_dist_True=> ?. setoid_rewrite conv_compl=>/=.
+      apply entails_dist_True. iIntros "H". iDestruct ("H" $! _) as "(_&_&_&_&$)".
   Qed.
 
   Lemma fix_eqtype {𝔄 𝔅} f g
     (T: type 𝔄 → type 𝔄) `{!TypeContractive T}
     (T': type 𝔅 → type 𝔅) `{!TypeContractive T'} E L :
     (∀ty ty', eqtype E L ty ty' f g → eqtype E L (T ty) (T' ty') f g) →
+    syn_bincl f → syn_bincl g →
     (∀ x, ξl x = ξl ((~~!ₛ) f x)) →
     (∀ x, ξl x = ξl ((~~!ₛ) g x)) →
-    (size_of 𝔄 = size_of 𝔅) →
-    (∀ x, syn_phys x = syn_phys ((~~!ₛ) f x)) →
-    (∀ x, syn_phys x = syn_phys ((~~!ₛ) g x)) →
     eqtype E L (fix_ty T) (fix_ty T') f g.
   Proof.
     move=> Loop.

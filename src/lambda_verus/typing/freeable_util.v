@@ -1,4 +1,3 @@
-From lrust.lang.lib Require Import memcpy.
 From lrust.typing Require Export type.
 From lrust.typing Require Import uninit type_context programs.
 From guarding Require Import guard tactics.
@@ -22,27 +21,6 @@ Section freeable.
     have ->: Z.of_nat (S n') = 0 ↔ False by done.
     by rewrite right_id /freeable_sz Qp.div_diag.
   Qed.
-
-  Lemma freeable_sz_full_S n l : freeable_sz (S n) (S n) l ⊣⊢ †{1}l…(S n).
-  Proof.
-    rewrite freeable_sz_full. iSplit; [|iIntros; by iLeft]. by iIntros "[$|%]".
-  Qed.
-
-  Lemma freeable_sz_split n sz sz' l :
-    freeable_sz n sz l ∗ freeable_sz n sz' (l +ₗ sz) ⊣⊢
-    freeable_sz n (sz + sz') l.
-  Proof.
-    case sz; [|case sz'; [|rewrite /freeable_sz; case n]]=>/= *.
-    - by rewrite left_id shift_loc_0.
-    - by rewrite right_id Nat.add_0_r.
-    - iSplit; by [iIntros "[??]"|iIntros].
-    - rewrite heap_freeable_op_eq. f_equiv; [|done].
-      by rewrite -Qp.div_add_distr pos_to_Qp_add -Nat2Pos.inj_add.
-  Qed.
-
-  Lemma freeable_sz_eq n sz sz' l :
-    sz = sz' → freeable_sz n sz l -∗ freeable_sz n sz' l.
-  Proof. iIntros (->) "$". Qed.
 
   (* Make sure 'simpl' doesn't unfold. *)
   Global Opaque freeable_sz.

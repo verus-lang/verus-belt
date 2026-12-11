@@ -1,0 +1,3 @@
+# Compile every file through tools/coqc-timeout: a file that takes longer than
+# $COQC_TIMEOUT seconds (default 45 min) is killed and fails the build.
+COQC := "$(CURDIR)/tools/coqc-timeout"

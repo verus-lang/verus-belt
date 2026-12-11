@@ -6,48 +6,69 @@ Set Default Proof Using "Type".
 Inductive access_kind : Type := ReadAcc | WriteAcc | FreeAcc.
 
 (* This is a crucial definition; if we forget to sync it with base_step,
-   the results proven here are worthless. *)
+   the results proven here are worthless. [GetDiscr] has no case: its head step
+   ([GetDiscrS]) is pure, and the reads of the discriminator are the typed [Load]s of
+   [discr_expr]. *)
 Inductive next_access_head : expr → state → access_kind * order → loc → Prop :=
-| Access_read ord l σ :
-    next_access_head (Read ord (Lit $ LitLoc l)) σ (ReadAcc, ord) l
-| Access_write ord l e σ :
-    is_Some (to_val e) →
-    next_access_head (Write ord (Lit $ LitLoc l) e) σ (WriteAcc, ord) l
-| Access_cas_fail l st e1 lit1 e2 lit2 litl σ :
-    to_val e1 = Some (LitV lit1) → to_val e2 = Some (LitV lit2) →
-    lit_neq lit1 litl → σ.1 !! l = Some (st, LitV litl) →
-    next_access_head (CAS (Lit $ LitLoc l) e1 e2) σ (ReadAcc, ScOrd) l
-| Access_cas_suc l st e1 lit1 e2 lit2 litl σ :
-    to_val e1 = Some (LitV lit1) → to_val e2 = Some (LitV lit2) →
-    lit_eq σ lit1 litl → σ.1 !! l = Some (st, LitV litl) →
-    next_access_head (CAS (Lit $ LitLoc l) e1 e2) σ (WriteAcc, ScOrd) l
-| Access_free n l σ i :
+| Access_free n a l σ i :
     0 ≤ i < n →
-    next_access_head (Free (Lit $ LitInt n) (Lit $ LitLoc l))
-                     σ (FreeAcc, Na2Ord) (l +ₗ i).
+    next_access_head (Free (MLit $ VInt n) (MLit $ VInt a) (MLit $ VPtr l))
+                     σ (FreeAcc, Na2Ord) (l +ₗ i)
+(* Typed accesses: to every byte of the range *)
+| Access_load ord m l (i : nat) σ :
+    (i < mty_size m)%nat →
+    next_access_head (Load ord m (MLit $ VPtr l)) σ (ReadAcc, ord) (l +ₗ i)
+| Access_store ord m l e (i : nat) σ :
+    is_Some (to_val e) → (i < mty_size m)%nat →
+    next_access_head (Store ord m (MLit $ VPtr l) e) σ (WriteAcc, ord) (l +ₗ i)
+| Access_memcopy_dst ord m l1 l2 (i : nat) σ :
+    (i < mty_size m)%nat →
+    next_access_head (MemCopy ord m (MLit $ VPtr l1) (MLit $ VPtr l2)) σ (WriteAcc, ord) (l1 +ₗ i)
+| Access_memcopy_src ord m l1 l2 (i : nat) σ :
+    (i < mty_size m)%nat →
+    next_access_head (MemCopy ord m (MLit $ VPtr l1) (MLit $ VPtr l2)) σ (ReadAcc, ord) (l2 +ₗ i)
+(* A typed CAS reads every byte of the range if the comparison fails, and writes every byte
+   if it succeeds. The comparison depends only on the bytes. *)
+| Access_mcas_fail m l (i : nat) e1 v1 e2 v2 bs v σ :
+    to_val e1 = Some (MLitV v1) → to_val e2 = Some (MLitV v2) → (i < mty_size m)%nat →
+    mem_range (λ _, True) σ.(st_mem) l bs → length bs = mty_size m → decode_value m bs = Some v →
+    v ≠ v1 →
+    next_access_head (MCAS m (MLit $ VPtr l) e1 e2) σ (ReadAcc, ScOrd) (l +ₗ i)
+| Access_mcas_suc m l (i : nat) e1 v1 e2 v2 bs σ :
+    to_val e1 = Some (MLitV v1) → to_val e2 = Some (MLitV v2) → (i < mty_size m)%nat →
+    mem_range (λ _, True) σ.(st_mem) l bs → length bs = mty_size m → decode_value m bs = Some v1 →
+    next_access_head (MCAS m (MLit $ VPtr l) e1 e2) σ (WriteAcc, ScOrd) (l +ₗ i).
 
 (* Some sanity checks to make sure the definition above is not entirely insensible. *)
-Goal ∀ e1 e2 e3 σ, base_reducible (CAS e1 e2 e3) σ →
-                   ∃ a l, next_access_head (CAS e1 e2 e3) σ a l.
+Goal ∀ e1 e2 e3 σ, base_reducible (Free e1 e2 e3) σ →
+              ∃ a l, next_access_head (Free e1 e2 e3) σ a l.
 Proof.
-  intros ??? σ (?&?&?&?&?). inversion H; do 2 eexists;
-    (eapply Access_cas_fail; done) || eapply Access_cas_suc; done.
+  intros ??? σ (?&?&?&?&?). inversion H; do 2 eexists; eapply Access_free; done.
 Qed.
-Goal ∀ o e σ, base_reducible (Read o e) σ →
-              ∃ a l, next_access_head (Read o e) σ a l.
+
+Goal ∀ o m e σ, base_reducible (Load o m e) σ → (0 < mty_size m)%nat →
+              ∃ a l, next_access_head (Load o m e) σ a l.
 Proof.
-  intros ?? σ (?&?&?&?&?). inversion H; do 2 eexists; eapply Access_read; done.
+  intros ??? σ (?&?&?&?&?) ?. inversion H; do 2 eexists; by eapply (Access_load _ _ _ 0).
 Qed.
-Goal ∀ o e1 e2 σ, base_reducible (Write o e1 e2) σ →
-              ∃ a l, next_access_head (Write o e1 e2) σ a l.
+Goal ∀ o m e1 e2 σ, base_reducible (Store o m e1 e2) σ → (0 < mty_size m)%nat →
+              ∃ a l, next_access_head (Store o m e1 e2) σ a l.
 Proof.
-  intros ??? σ (?&?&?&?&?). inversion H; do 2 eexists;
-    eapply Access_write; try done; eexists; done.
+  intros ???? σ (?&?&?&?&?) ?. inversion H; do 2 eexists;
+    (eapply (Access_store _ _ _ _ 0); [by eexists|done]).
 Qed.
-Goal ∀ e1 e2 σ, base_reducible (Free e1 e2) σ →
-              ∃ a l, next_access_head (Free e1 e2) σ a l.
+Goal ∀ o m e1 e2 σ, base_reducible (MemCopy o m e1 e2) σ → (0 < mty_size m)%nat →
+              ∃ a l, next_access_head (MemCopy o m e1 e2) σ a l.
 Proof.
-  intros ?? σ (?&?&?&?&?). inversion H; do 2 eexists; eapply Access_free; done.
+  intros ???? σ (?&?&?&?&?) ?. inversion H; do 2 eexists; by eapply (Access_memcopy_dst _ _ _ _ 0).
+Qed.
+Goal ∀ m e0 e1 e2 σ, base_reducible (MCAS m e0 e1 e2) σ → (0 < mty_size m)%nat →
+              ∃ a l, next_access_head (MCAS m e0 e1 e2) σ a l.
+Proof.
+  intros ???? σ (?&?&?&?&H) ?. inversion H; subst; do 2 eexists.
+  - eapply (Access_mcas_fail _ _ 0); try done. eapply mem_range_impl; [|done]. done.
+  - eapply (Access_mcas_suc _ _ 0); try done. eapply mem_range_impl; [|done]. done.
+  - eapply (Access_mcas_suc _ _ 0); try done. eapply mem_range_impl; [|done]. done.
 Qed.
 
 Definition next_access_thread (e: expr) (σ : state)
@@ -79,25 +100,115 @@ Proof.
 Qed.
 
 Definition head_reduce_not_to_stuck (e : expr) (σ : state) :=
-  ∀ κ e' σ' efs, ectx_language.base_step e σ κ e' σ' efs → e' ≠ App (Lit $ LitInt 0) [].
+  ∀ κ e' σ' efs, ectx_language.base_step e σ κ e' σ' efs → e' ≠ App (MLit $ VInt 0) [].
 
 Lemma next_access_base_reducible_state e σ a l :
   next_access_head e σ a l → base_reducible e σ →
   head_reduce_not_to_stuck e σ →
   match a with
-  | (ReadAcc, (ScOrd | Na1Ord)) => ∃ v n, σ.1 !! l = Some (RSt n, v)
-  | (ReadAcc, Na2Ord) => ∃ v n, σ.1 !! l = Some (RSt (S n), v)
-  | (WriteAcc, (ScOrd | Na1Ord)) => ∃ v, σ.1 !! l = Some (RSt 0, v)
-  | (WriteAcc, Na2Ord) => ∃ v, σ.1 !! l = Some (WSt, v)
-  | (FreeAcc, _) => ∃ v ls, σ.1 !! l = Some (ls, v)
+  | (ReadAcc, (ScOrd | Na1Ord)) => ∃ v n, σ.(st_mem) !! l = Some (RSt n, v)
+  | (ReadAcc, Na2Ord) => ∃ v n, σ.(st_mem) !! l = Some (RSt (S n), v)
+  | (WriteAcc, (ScOrd | Na1Ord)) => ∃ v, σ.(st_mem) !! l = Some (RSt 0, v)
+  | (WriteAcc, Na2Ord) => ∃ v, σ.(st_mem) !! l = Some (WSt, v)
+  | (FreeAcc, _) => ∃ v ls, σ.(st_mem) !! l = Some (ls, v)
   end.
 Proof.
-  intros Ha (κ&e'&σ'&ef&Hstep) Hrednonstuck. destruct Ha; inv_head_step; eauto.
-  - destruct n; first by eexists. exfalso. eapply Hrednonstuck; last done.
-    by eapply CasStuckS.
-  - exfalso. eapply Hrednonstuck; last done.
-    eapply CasStuckS; done.
+  intros Ha (κ&e'&σ'&ef&Hstep) Hrednonstuck. destruct Ha; inv_head_step; eauto;
+    try match goal with
+    | H : mem_range ?P _ ?l ?bs |- context [?l +ₗ Z.of_nat ?i] =>
+        let ls := fresh "ls" in let b := fresh "b" in let Hl := fresh "Hl" in
+        let HP := fresh "HP" in
+        destruct (mem_range_lookup_1 _ _ _ _ i H) as (ls & b & Hl & HP & _); [lia|];
+        try unfold is_reading in HP; try unfold is_reading_S in HP; simpl in HP;
+        repeat match type of HP with ∃ _, _ => destruct HP as [? HP] end;
+        subst; by eauto
+    end.
   - match goal with H : ∀ m, _ |- _ => destruct (H i) as [_ [[]?]] end; eauto.
+  - exfalso. match goal with
+      H1 : mem_range (λ _, True) _ _ ?bs1, H2 : mem_range is_reading _ _ ?bs2 |- _ =>
+        have Heq := mem_range_det _ _ _ _ _ _ H1 H2 ltac:(lia) end.
+    subst. congruence.
+  - exfalso. eapply Hrednonstuck; last done. eapply MCasStuckS; done.
+Qed.
+
+(** An access needs its location to be allocated. *)
+Lemma next_access_head_is_Some e σ0 σ a l :
+  next_access_head e σ0 a l → base_reducible e σ → is_Some (σ.(st_mem) !! l).
+Proof.
+  intros Ha (κ&e'&σ'&ef&Hstep). destruct Ha; inv_head_step; eauto;
+    try match goal with
+    | H : mem_range ?P _ ?l ?bs |- context [?l +ₗ Z.of_nat ?i] =>
+        let ls := fresh "ls" in let b := fresh "b" in let Hl := fresh "Hl" in
+        destruct (mem_range_lookup_1 _ _ _ _ i H) as (ls & b & Hl & _); [lia|];
+        by rewrite Hl
+    end.
+  match goal with H : ∀ m, _ |- _ => by apply (H i) end.
+Qed.
+
+(** Accesses that are not atomic do not depend on the state. *)
+Lemma next_access_head_state_indep e σ σ' a l :
+  next_access_head e σ a l → a.2 ≠ ScOrd → next_access_head e σ' a l.
+Proof. destruct 1; simpl; intros ?; try done; by econstructor. Qed.
+
+Lemma mem_range_true_bytes (σ σ' : state') l bs :
+  mem_range (λ _, True) σ l bs → (∀ l', snd <$> σ !! l' = snd <$> σ' !! l') →
+  mem_range (λ _, True) σ' l bs.
+Proof.
+  rewrite !mem_range_lookup. intros H Hσ i b Hb. destruct (H i b Hb) as (ls & Hl & _).
+  specialize (Hσ (l +ₗ i)). rewrite Hl /= in Hσ.
+  destruct (σ' !! (l +ₗ i)) as [[ls' b']|] eqn:Hl'; [|done]. injection Hσ as <-. by exists ls'.
+Qed.
+
+(** Accesses only depend on the bytes and the domain of the state, not on the lock
+    states. *)
+Lemma next_access_head_bytes e σ σ' a l :
+  next_access_head e σ a l →
+  (∀ l', snd <$> σ.(st_mem) !! l' = snd <$> σ'.(st_mem) !! l') →
+  next_access_head e σ' a l.
+Proof.
+  intros Ha Hσ. assert (Hdom : ∀ l', σ.(st_mem) !! l' = None ↔ σ'.(st_mem) !! l' = None).
+  { intros l'. specialize (Hσ l').
+    by rewrite -(fmap_None snd (σ.(st_mem) !! l')) -(fmap_None snd (σ'.(st_mem) !! l')) Hσ. }
+  destruct Ha as [| | | |
+    |m l i e1 v1 e2 v2 bs v σ0 Hv1 Hv2 Hi Hbs Hlen Hd Hne
+    |m l i e1 v1 e2 v2 bs σ0 Hv1 Hv2 Hi Hbs Hlen Hd].
+  6: { eapply Access_mcas_fail; try done. by eapply mem_range_true_bytes. }
+  6: { eapply Access_mcas_suc; try done. by eapply mem_range_true_bytes. }
+  all: by constructor.
+Qed.
+
+Lemma lookup_mem_alter_snd f l n (σ : state') l' :
+  snd <$> mem_alter f l n σ !! l' = snd <$> σ !! l'.
+Proof.
+  revert l. induction n as [|n IH]; intros l; simpl; [done|].
+  destruct (decide (l = l')) as [<-|].
+  - rewrite lookup_alter. rewrite -(IH (l +ₗ 1)). rewrite -option_fmap_compose. by apply option_fmap_ext.
+  - by rewrite lookup_alter_ne.
+Qed.
+
+Lemma next_access_head_Na1Ord_bytes e1 e2 ef σ1 σ2 κ a l :
+  next_access_head e1 σ1 (a, Na1Ord) l →
+  base_step e1 σ1 κ e2 σ2 ef →
+  ∀ l', snd <$> σ1.(st_mem) !! l' = snd <$> σ2.(st_mem) !! l'.
+Proof.
+  intros Ha Hstep l'. inversion Ha; subst; clear Ha; inv_head_step; simpl;
+    rewrite ?lookup_mem_alter_snd //.
+  all: match goal with |- context [<[?k := _]> _ !! ?l'] =>
+    destruct (decide (k = l')) as [<-|];
+      [rewrite lookup_insert; by simplify_map_eq|by rewrite lookup_insert_ne] end.
+Qed.
+
+(** After the second phase of a non-atomic write, the location is not locked. *)
+Lemma next_access_head_Na2Ord_write_step e1 e2 ef σ1 σ2 κ l :
+  next_access_head e1 σ1 (WriteAcc, Na2Ord) l →
+  base_step e1 σ1 κ e2 σ2 ef →
+  ∃ b, σ2.(st_mem) !! l = Some (RSt 0, b).
+Proof.
+  intros Ha Hstep. inversion Ha; subst; clear Ha; inv_head_step; simpl; eauto.
+  - destruct (lookup_lt_is_Some_2 (encode_value m v) i) as [b Hb]; [by rewrite length_encode_value|].
+    exists b. by apply lookup_mem_write_in.
+  - destruct (lookup_lt_is_Some_2 bs2 i) as [b Hb]; [lia|].
+    exists b. by apply lookup_mem_write_in.
 Qed.
 
 Lemma next_access_head_Na1Ord_step e1 e2 ef σ1 σ2 κ a l :
@@ -105,7 +216,8 @@ Lemma next_access_head_Na1Ord_step e1 e2 ef σ1 σ2 κ a l :
   base_step e1 σ1 κ e2 σ2 ef →
   next_access_head e2 σ2 (a, Na2Ord) l.
 Proof.
-  intros Ha Hstep. inversion Ha; subst; clear Ha; inv_head_step; constructor; by rewrite to_of_val.
+  intros Ha Hstep. inversion Ha; subst; clear Ha; inv_head_step; econstructor;
+    rewrite ?to_of_val; eauto.
 Qed.
 
 Lemma next_access_head_Na1Ord_concurent_step e1 e1' e2 e'f σ σ' κ a1 a2 l :
@@ -114,15 +226,8 @@ Lemma next_access_head_Na1Ord_concurent_step e1 e1' e2 e'f σ σ' κ a1 a2 l :
   next_access_head e2 σ a2 l →
   next_access_head e2 σ' a2 l.
 Proof.
-  intros Ha1 Hstep Ha2. inversion Ha1; subst; clear Ha1; inv_head_step;
-  destruct Ha2; simplify_eq; econstructor; eauto; try apply lookup_insert.
-  (* Oh my. FIXME. *)
-  - eapply lit_eq_state; last done.
-    setoid_rewrite <-(not_elem_of_dom (D:=gset loc)). rewrite dom_insert_L.
-    cut (is_Some (σ.1 !! l)); last by eexists. rewrite -(elem_of_dom (D:=gset loc)). set_solver+.
-  - eapply lit_eq_state; last done.
-    setoid_rewrite <-(not_elem_of_dom (D:=gset loc)). rewrite dom_insert_L.
-    cut (is_Some (σ.1 !! l)); last by eexists. rewrite -(elem_of_dom (D:=gset loc)). set_solver+.
+  intros Ha1 Hstep Ha2. eapply next_access_head_bytes; [done|].
+  by eapply next_access_head_Na1Ord_bytes.
 Qed.
 
 Lemma next_access_head_Free_concurent_step e1 e1' e2 e'f σ σ' κ o1 a2 l :
@@ -131,7 +236,7 @@ Lemma next_access_head_Free_concurent_step e1 e1' e2 e'f σ σ' κ o1 a2 l :
   False.
 Proof.
   intros Ha1 Hstep Ha2 Hred2.
-  assert (FREE : ∀ l n i, 0 ≤ i ∧ i < n → free_mem l (Z.to_nat n) σ.1 !! (l +ₗ i) = None).
+  assert (FREE : ∀ l n i, 0 ≤ i ∧ i < n → free_mem l (Z.to_nat n) σ.(st_mem) !! (l +ₗ i) = None).
   { clear. intros l n i Hi.
     replace n with (Z.of_nat (Z.to_nat n)) in Hi by (apply Z2Nat.id; lia).
     revert l i Hi. induction (Z.to_nat n) as [|? IH]=>/=l i Hi. lia.
@@ -140,11 +245,10 @@ Proof.
     - replace i with (1+(i-1)) by lia.
       rewrite lookup_delete_ne -shift_loc_assoc ?IH //. lia.
       destruct l; intros [= ?]. lia. }
-  assert (FREE' : σ'.1 !! l = None).
+  assert (FREE' : σ'.(st_mem) !! l = None).
   { inversion Ha1; clear Ha1; inv_head_step. auto. }
-  destruct Hred2 as (κ'&e2'&σ''&ef&?).
-  inversion Ha2; clear Ha2; inv_head_step.
-  eapply (@is_Some_None (lock_state * val)). rewrite -FREE'. naive_solver.
+  destruct (next_access_head_is_Some _ _ _ _ _ Ha2 Hred2) as [? Hl].
+  by rewrite FREE' in Hl.
 Qed.
 
 Lemma safe_step_not_reduce_to_stuck el σ K e e' σ' ef κ :
@@ -271,20 +375,26 @@ Proof.
   { destruct a2 as [[]?]; inversion 1.
     eauto using next_access_head_Free_concurent_step. }
 
-  destruct Ha1 as [[]|[]| | |], Ha2 as [[]|[]| | |]=>//=; simpl in *;
+  (* Two second phases of non-atomic writes: the first one unlocks the location,
+     but the second one still needs it locked. *)
+  assert (Hw1 : a1 = (WriteAcc, Na2Ord) → ∃ b, σ1'.(st_mem) !! l = Some (RSt 0, b)).
+  { intros ->. by eapply next_access_head_Na2Ord_write_step. }
+  assert (Hw2 : a2 = (WriteAcc, Na2Ord) → ∃ b, σ1'.(st_mem) !! l = Some (WSt, b)).
+  { intros ->.
+    have := next_access_base_reducible_state _ _ _ _
+      (next_access_head_state_indep _ _ σ1' _ _ Ha2 ltac:(done)) Hrede1_2 Hnse1_2.
+    done. }
+
+  clear Ha1 Ha2 Ha1' Ha2' Ha1'2 Ha2'1.
+  destruct a1 as [[] []], a2 as [[] []]=>//=; simpl in *;
     repeat match goal with
     | H : _ = Na1Ord → _ |- _ => specialize (H (eq_refl Na1Ord)) || clear H
+    | H : (WriteAcc, Na2Ord) = (WriteAcc, Na2Ord) → _ |- _ => specialize (H eq_refl)
+    | H : _ = (WriteAcc, Na2Ord) → _ |- _ => clear H
     | H : False |- _ => destruct H
     | H : ∃ _, _ |- _ => destruct H
     end;
     try congruence.
-
-  clear κ2' e2' Hnse2' Hnse2_1 Hstep2 σ2' Hrtc_step2 Hrede2_1.
-  destruct Hrede1_2 as (κ2'&e2'&σ'&ef&?).
-  inv_head_step.
-  (*match goal with
-  | H : <[l:=_]> σ.1 !! l = _ |- _ => by rewrite lookup_insert in H
-  end.*)
 Qed.
 
 Corollary adequate_nonracing e1 t2 σ1 σ2 φ :

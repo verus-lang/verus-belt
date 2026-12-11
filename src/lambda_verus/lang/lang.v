@@ -1,23 +1,55 @@
 From iris.program_logic Require Export language ectx_language ectxi_language.
 From stdpp Require Export strings binders.
 From stdpp Require Import gmap.
+From lrust.lang Require Export minirust_ops.
 Set Default Proof Using "Type".
 
 Open Scope Z_scope.
 
-(** Expressions and vals. *)
-Definition block : Set := positive.
-Definition loc : Set := block * Z.
+(** Expressions and vals.
 
-Declare Scope loc_scope.
-Bind Scope loc_scope with loc.
-Delimit Scope loc_scope with L.
+[block], [loc], the MiniRust values [Value], the MiniRust types [mty] and the
+abstract bytes [AbstractByte] are defined in [minirust.v].
+
+The values are the MiniRust values [MLit v] (with [v : Value], see
+[design_docs/minirust-memory-model.md]) and closures, which are not MiniRust values
+(they have no bytes). Pointers are [VPtr l], integers [VInt z], booleans [VBool b]; the unit
+value [VTuple []] is the result of the instructions without a result. Memory holds
+[AbstractByte]s; it is accessed by typed loads and stores [Load o m e] and
+[Store o m e1 e2] of any [m : mty] (which decode_value and encode_value bytes), a
+verbatim copy [MemCopy o m e1 e2] of the bytes of a value of [m], a typed
+compare-and-exchange [MCAS m e0 e1 e2], [GetDiscr m e]
+(MiniRust's [GetDiscriminant]: it runs the discriminator of the enum type [m] on the bytes
+at [e], with a typed load per branch on the path, [discr_expr]), and the union value
+[MkUnion m i e] of field [i] (MiniRust's [ValueExpr::Union]). Every access at the
+MiniRust type [m] is UB (stuck) on a location that is not aligned to [mty_align m]
+([loc_aligned]); [Alloc e1 e2] allocates [e1] bytes aligned to [e2] (a power of two), and
+[Free e1 e2 e3] frees the [e1] bytes at [e3], which must be aligned to [e2]. *)
 Open Scope loc_scope.
 
-Inductive base_lit : Set :=
-| LitPoison | LitLoc (l : loc) | LitInt (n : Z).
+(** The binary operations (MiniRust's [BinOp], see [minirust_ops.v] and
+    [design_docs/minirust-ops.md]):
+    - [IntOp op it]: [BinOp::Int(op)] on integers of the type [it] (the result is wrapped
+      into [it]; the unchecked operations, division and remainder are UB, stuck, on overflow
+      or a zero divisor: [int_bin_op_eval]);
+    - [IntOvfOp op it]: [BinOp::IntWithOverflow(op)] (the pair of the wrapped result and the
+      overflow flag, [int_ovf_result]);
+    - the comparisons of MiniRust's [RelOp]: [LtOp], [LeOp], [GtOp], [GeOp], [CmpOp],
+      [EqOp], [NeOp] on integers, Booleans, and thin and wide pointers ([val_cmp]: pointers
+      are compared by their addresses, deterministically, as MiniRust's [compare_ptr]);
+    - [OffsetOp]: [PtrOffset { inbounds: false }] (unbounded: the address is not wrapped);
+      [OffsetInbOp]: [PtrOffset { inbounds: true }] (UB unless the range between the pointer
+      and the result is in its live allocation, [signed_deref]);
+    - [OffsetFromOp inb nonneg]: [PtrOffsetFrom { inbounds, nonneg }];
+    - [MultOp]: the multiplication of mathematical integers (unbounded on [Z]), which MiniRust
+      uses internally for the offset of an element of an array or a slice
+      ([PlaceExpr::Index]); it is not a MiniRust operator. *)
 Inductive bin_op : Set :=
-| PlusOp | MinusOp | MultOp | LeOp | EqOp | OffsetOp.
+| MultOp | LtOp | LeOp | GtOp | GeOp | EqOp | NeOp | CmpOp | OffsetOp
+| IntOp (op : int_bin_op) (it : IntType)
+| IntOvfOp (op : int_ovf_op) (it : IntType)
+| OffsetInbOp
+| OffsetFromOp (inb nonneg : bool).
 Inductive order : Set :=
 | ScOrd | Na1Ord | Na2Ord.
 
@@ -31,34 +63,74 @@ Notation "[ x ]" := (@cons binder x%binder (@nil binder)) : binder_scope.
 
 Inductive expr :=
 | Var (x : string)
-| Lit (l : base_lit)
 | Rec (f : binder) (xl : list binder) (e : expr)
 | BinOp (op : bin_op) (e1 e2 : expr)
 | NdInt
 | App (e : expr) (el : list expr)
-| Read (o : order) (e : expr)
-| Write (o : order) (e1 e2: expr)
-| CAS (e0 e1 e2 : expr)
-| Alloc (e : expr)
-| Free (e1 e2 : expr)
+| Alloc (e1 e2 : expr)
+| Free (e1 e2 e3 : expr)
 | Case (e : expr) (el : list expr)
 | Fork (e : expr)
 | GlobalLock
-| GlobalUnlock.
+| GlobalUnlock
+(* MiniRust layer *)
+| MLit (v : Value)
+| Load (o : order) (m : mty) (e : expr)
+| Store (o : order) (m : mty) (e1 e2 : expr)
+| MemCopy (o : order) (m : mty) (e1 e2 : expr)
+| MkTuple (el : list expr)
+| Proj (i : nat) (e : expr)
+| MkVariant (t : Z) (e : expr)
+| VariantTag (e : expr)
+| VariantData (e : expr)
+| MCAS (m : mty) (e0 e1 e2 : expr)
+| GetDiscr (m : mty) (e : expr)
+| MkUnion (m : mty) (i : nat) (e : expr)
+(** MiniRust's unary operators ([minirust_ops.v]) *)
+| UnOp (op : un_op) (e : expr)
+(** Function pointers ([design_docs/function-pointers.md]): [FnAlloc e] ([&ᶠ e]) is a pointer
+    to a new function allocation of the closure [e]; [FnLoad e] ([*ᶠ e]) is the closure of
+    the function pointer [e]. *)
+| FnAlloc (e : expr)
+| FnLoad (e : expr)
+(** MiniRust's [Abort] intrinsic: the machine stops, without UB ([AbortS], [aborted_cfg] and
+    [machine_step] of [adequacy.v]). *)
+| Abort.
 
 Arguments App _%E _%E.
 Arguments Case _%E _%E.
+Arguments MkTuple _%E.
+
+(** A copy of a value of the MiniRust type [m] out of the place at the address [e]: a
+    non-atomic typed [Load]. It is the instruction of the unified place read
+    ([type_read_place_instr] of [typing/place_read.v]); notation [!ᶜ{m} e]. *)
+Definition read_copy (m : mty) (e : expr) : expr := Load Na1Ord m e.
+
+(** A move of a value of the MiniRust type [m] out of the place at the address [e]: a
+    non-atomic typed [Load]; the place is left uninitialized. It is the instruction of the
+    unified place move ([type_move_place_instr] of [typing/place_own.v]); notation
+    [!ᵐ{m} e]. *)
+Definition read_move (m : mty) (e : expr) : expr := Load Na1Ord m e.
+
+(** A write of a value [e2] of the MiniRust type [m] to the place at the address [e1]: a
+    non-atomic typed [Store]. It is the instruction of the unified place write
+    ([type_write_place_instr] of [typing/place_write.v]); notation [e1 <-{m} e2]. *)
+Definition write (m : mty) (e1 e2 : expr) : expr := Store Na1Ord m e1 e2.
 
 Fixpoint is_closed (X : list string) (e : expr) : bool :=
   match e with
   | Var x => bool_decide (x ∈ X)
-  | Lit _ | NdInt | GlobalLock | GlobalUnlock => true
+  | NdInt | GlobalLock | GlobalUnlock | MLit _ | Abort => true
   | Rec f xl e => is_closed (f :b: xl +b+ X) e
-  | BinOp _ e1 e2 | Write _ e1 e2 | Free e1 e2 =>
+  | BinOp _ e1 e2 | Alloc e1 e2 | Store _ _ e1 e2 | MemCopy _ _ e1 e2 =>
     is_closed X e1 && is_closed X e2
+  | Free e1 e2 e3 => is_closed X e1 && is_closed X e2 && is_closed X e3
   | App e el | Case e el => is_closed X e && forallb (is_closed X) el
-  | Read _ e | Alloc e | Fork e => is_closed X e
-  | CAS e0 e1 e2 => is_closed X e0 && is_closed X e1 && is_closed X e2
+  | MkTuple el => forallb (is_closed X) el
+  | Fork e | Load _ _ e | Proj _ e | MkVariant _ e
+  | VariantTag e | VariantData e | GetDiscr _ e | MkUnion _ _ e | UnOp _ e
+  | FnAlloc e | FnLoad e => is_closed X e
+  | MCAS _ e0 e1 e2 => is_closed X e0 && is_closed X e1 && is_closed X e2
   end.
 
 Class Closed (X : list string) (e : expr) := closed : is_closed X e.
@@ -68,33 +140,44 @@ Global Instance closed_decision env e : Decision (Closed env e).
 Proof. rewrite /Closed. apply _. Qed.
 
 Inductive val :=
-| LitV (l : base_lit)
-| RecV (f : binder) (xl : list binder) (e : expr) `{!Closed (f :b: xl +b+ []) e}.
+| RecV (f : binder) (xl : list binder) (e : expr) `{!Closed (f :b: xl +b+ []) e}
+| MLitV (v : Value).
 
 Bind Scope val_scope with val.
 
 Definition of_val (v : val) : expr :=
   match v with
   | RecV f x e => Rec f x e
-  | LitV l => Lit l
+  | MLitV v => MLit v
   end.
 
 Definition to_val (e : expr) : option val :=
   match e with
   | Rec f xl e =>
     if decide (Closed (f :b: xl +b+ []) e) then Some (RecV f xl e) else None
-  | Lit l => Some (LitV l)
+  | MLit v => Some (MLitV v)
   | _ => None
   end.
 
-(** The state: heaps of vals*lockstate. *)
+(** The state: heaps of abstract bytes*lockstate. *)
+Notation abyte := AbstractByte.
+
 Inductive lock_state :=
 | WSt | RSt (n : nat).
-Definition state' : Type := gmap loc (lock_state * val).
-Definition state : Type := gmap loc (lock_state * val) * bool.
+Definition state' : Type := gmap loc (lock_state * abyte).
+
+(** The machine state: the byte heap, the global lock, and the function heap. An entry
+    [st_fns !! b = Some (a, f)] of the function heap is a function allocation with block
+    (provenance) [b] at the address [a], with the closure [f] (MiniRust's zero-sized
+    allocations of [AllocationKind::Function]); its entries are never changed or removed. *)
+Record state := State {
+  st_mem : state';
+  st_lock : bool;
+  st_fns : gmap block (Z * val);
+}.
 
 Definition σ_map : (state' → state') → (state → state) :=
-    λ f s, (f (fst s), snd s).
+    λ f s, State (f s.(st_mem)) s.(st_lock) s.(st_fns).
 Infix "$σ" := σ_map (at level 70).
 
 (** Evaluation contexts *)
@@ -103,16 +186,30 @@ Inductive ectx_item :=
 | BinOpRCtx (op : bin_op) (v1 : val)
 | AppLCtx (e2 : list expr)
 | AppRCtx (v : val) (vl : list val) (el : list expr)
-| ReadCtx (o : order)
-| WriteLCtx (o : order) (e2 : expr)
-| WriteRCtx (o : order) (v1 : val)
-| CasLCtx (e1 e2: expr)
-| CasMCtx (v0 : val) (e2 : expr)
-| CasRCtx (v0 : val) (v1 : val)
-| AllocCtx
-| FreeLCtx (e2 : expr)
-| FreeRCtx (v1 : val)
-| CaseCtx (el : list expr).
+| AllocLCtx (e2 : expr)
+| AllocRCtx (v1 : val)
+| FreeLCtx (e2 e3 : expr)
+| FreeMCtx (v1 : val) (e3 : expr)
+| FreeRCtx (v1 v2 : val)
+| CaseCtx (el : list expr)
+| LoadCtx (o : order) (m : mty)
+| StoreLCtx (o : order) (m : mty) (e2 : expr)
+| StoreRCtx (o : order) (m : mty) (v1 : val)
+| MemCopyLCtx (o : order) (m : mty) (e2 : expr)
+| MemCopyRCtx (o : order) (m : mty) (v1 : val)
+| MkTupleCtx (vl : list val) (el : list expr)
+| ProjCtx (i : nat)
+| MkVariantCtx (t : Z)
+| VariantTagCtx
+| VariantDataCtx
+| MCasLCtx (m : mty) (e1 e2 : expr)
+| MCasMCtx (m : mty) (v0 : val) (e2 : expr)
+| MCasRCtx (m : mty) (v0 : val) (v1 : val)
+| GetDiscrCtx (m : mty)
+| MkUnionCtx (m : mty) (i : nat)
+| UnOpCtx (op : un_op)
+| FnAllocCtx
+| FnLoadCtx.
 
 Definition fill_item (Ki : ectx_item) (e : expr) : expr :=
   match Ki with
@@ -120,37 +217,63 @@ Definition fill_item (Ki : ectx_item) (e : expr) : expr :=
   | BinOpRCtx op v1 => BinOp op (of_val v1) e
   | AppLCtx e2 => App e e2
   | AppRCtx v vl el => App (of_val v) ((of_val <$> vl) ++ e :: el)
-  | ReadCtx o => Read o e
-  | WriteLCtx o e2 => Write o e e2
-  | WriteRCtx o v1 => Write o (of_val v1) e
-  | CasLCtx e1 e2 => CAS e e1 e2
-  | CasMCtx v0 e2 => CAS (of_val v0) e e2
-  | CasRCtx v0 v1 => CAS (of_val v0) (of_val v1) e
-  | AllocCtx => Alloc e
-  | FreeLCtx e2 => Free e e2
-  | FreeRCtx v1 => Free (of_val v1) e
+  | AllocLCtx e2 => Alloc e e2
+  | AllocRCtx v1 => Alloc (of_val v1) e
+  | FreeLCtx e2 e3 => Free e e2 e3
+  | FreeMCtx v1 e3 => Free (of_val v1) e e3
+  | FreeRCtx v1 v2 => Free (of_val v1) (of_val v2) e
   | CaseCtx el => Case e el
+  | LoadCtx o m => Load o m e
+  | StoreLCtx o m e2 => Store o m e e2
+  | StoreRCtx o m v1 => Store o m (of_val v1) e
+  | MemCopyLCtx o m e2 => MemCopy o m e e2
+  | MemCopyRCtx o m v1 => MemCopy o m (of_val v1) e
+  | MkTupleCtx vl el => MkTuple ((of_val <$> vl) ++ e :: el)
+  | ProjCtx i => Proj i e
+  | MkVariantCtx t => MkVariant t e
+  | VariantTagCtx => VariantTag e
+  | VariantDataCtx => VariantData e
+  | MCasLCtx m e1 e2 => MCAS m e e1 e2
+  | MCasMCtx m v0 e2 => MCAS m (of_val v0) e e2
+  | MCasRCtx m v0 v1 => MCAS m (of_val v0) (of_val v1) e
+  | GetDiscrCtx m => GetDiscr m e
+  | MkUnionCtx m i => MkUnion m i e
+  | UnOpCtx op => UnOp op e
+  | FnAllocCtx => FnAlloc e
+  | FnLoadCtx => FnLoad e
   end.
 
 (** Substitution *)
 Fixpoint subst (x : string) (es : expr) (e : expr)  : expr :=
   match e with
   | Var y => if bool_decide (y = x) then es else Var y
-  | Lit l => Lit l
   | Rec f xl e =>
     Rec f xl $ if bool_decide (BNamed x ≠ f ∧ BNamed x ∉ xl) then subst x es e else e
   | BinOp op e1 e2 => BinOp op (subst x es e1) (subst x es e2)
   | NdInt => NdInt
   | App e el => App (subst x es e) (map (subst x es) el)
-  | Read o e => Read o (subst x es e)
-  | Write o e1 e2 => Write o (subst x es e1) (subst x es e2)
-  | CAS e0 e1 e2 => CAS (subst x es e0) (subst x es e1) (subst x es e2)
-  | Alloc e => Alloc (subst x es e)
-  | Free e1 e2 => Free (subst x es e1) (subst x es e2)
+  | Alloc e1 e2 => Alloc (subst x es e1) (subst x es e2)
+  | Free e1 e2 e3 => Free (subst x es e1) (subst x es e2) (subst x es e3)
   | Case e el => Case (subst x es e) (map (subst x es) el)
   | Fork e => Fork (subst x es e)
   | GlobalLock => GlobalLock
   | GlobalUnlock => GlobalUnlock
+  | MLit v => MLit v
+  | Load o m e => Load o m (subst x es e)
+  | Store o m e1 e2 => Store o m (subst x es e1) (subst x es e2)
+  | MemCopy o m e1 e2 => MemCopy o m (subst x es e1) (subst x es e2)
+  | MkTuple el => MkTuple (map (subst x es) el)
+  | Proj i e => Proj i (subst x es e)
+  | MkVariant t e => MkVariant t (subst x es e)
+  | VariantTag e => VariantTag (subst x es e)
+  | VariantData e => VariantData (subst x es e)
+  | MCAS m e0 e1 e2 => MCAS m (subst x es e0) (subst x es e1) (subst x es e2)
+  | GetDiscr m e => GetDiscr m (subst x es e)
+  | MkUnion m i e => MkUnion m i (subst x es e)
+  | UnOp op e => UnOp op (subst x es e)
+  | FnAlloc e => FnAlloc (subst x es e)
+  | FnLoad e => FnLoad (subst x es e)
+  | Abort => Abort
   end.
 
 Definition subst' (mx : binder) (es : expr) : expr → expr :=
@@ -176,23 +299,80 @@ Proof.
 Qed.
 
 (** The stepping relation *)
-(* Be careful to make sure that poison is always stuck when used for anything
-   except for reading from or writing to memory! *)
 Definition Z_of_bool (b : bool) : Z :=
   if b then 1 else 0.
-
-Definition lit_of_bool (b : bool) : base_lit :=
-  LitInt $ Z_of_bool b.
 
 Definition shift_loc (l : loc) (z : Z) : loc := (l.1, l.2 + z).
 
 Notation "l +ₗ z" := (shift_loc l%L z%Z)
   (at level 50, left associativity) : loc_scope.
 
+(** ** Alignment
+
+A location is _aligned_ to [a] if [a] divides its address. Allocation ([AllocS]) picks an
+aligned, valid range of addresses ([ptr_valid_range]: non-null, and in the range of
+[usize]) in an empty block, nondeterministically, as MiniRust's [allocate(size, align)]:
+the addresses must not overlap those of any live allocation ([addr_free], MiniRust's
+[overlaps] check), so the live address ranges of different blocks are disjoint. If there
+is no such range ([AllocOomS]), the allocation does not return (MiniRust stops the
+machine when it runs out of memory). *)
+Definition loc_aligned (l : loc) (a : nat) : Prop := (Z.of_nat a | l.2).
+
+Lemma loc_aligned_1 l : loc_aligned l 1.
+Proof. apply Z.divide_1_l. Qed.
+
+Lemma loc_aligned_divide l a b : Nat.divide b a → loc_aligned l a → loc_aligned l b.
+Proof. intros Hba Ho. eapply Z.divide_trans; [|exact Ho]. by apply Nat2Z.divide. Qed.
+
+Lemma loc_aligned_shift l a z : loc_aligned l a → (Z.of_nat a | z) → loc_aligned (l +ₗ z) a.
+Proof. intros Ho Hz. rewrite /loc_aligned /=. by apply Z.divide_add_r. Qed.
+
+Lemma loc_aligned_shift_nat l a (n : nat) :
+  loc_aligned l a → Nat.divide a n → loc_aligned (l +ₗ n) a.
+Proof. intros ? Hn. apply loc_aligned_shift; [done|]. by apply Nat2Z.divide. Qed.
+
+(** The location of a field at the offset [o] (a multiple of the alignment [a] of the
+    field) in a value aligned to [al] (a multiple of [a]). *)
+Lemma loc_aligned_field l al a (o : nat) :
+  loc_aligned l al → Nat.divide a o → Nat.divide a al → loc_aligned (l +ₗ o) a.
+Proof. intros ? Ho Ha. apply loc_aligned_shift_nat; [|done]. by eapply loc_aligned_divide. Qed.
+
+(** The [n] addresses from [a] are not used by any block (MiniRust's
+    [!any(|a| a.live && a.overlaps(addr, size))]; for [0 < n], the case of equal base
+    addresses of [overlaps] is implied). *)
+Definition addr_free (σ : state') (a : Z) (n : nat) : Prop :=
+  ∀ b i, a ≤ i < a + n → σ !! (b, i) = None.
+
+(** No function allocation is at an address of the [n] addresses from [a] (MiniRust's
+    [overlaps] check, against the zero-sized function allocations). *)
+Definition fn_addrs_free (σ : state) (a : Z) (n : nat) : Prop :=
+  ∀ b a' f, σ.(st_fns) !! b = Some (a', f) → ¬ (a ≤ a' < a + n).
+
+(** [l] is a possible result of an allocation of [n] bytes aligned to [al]: its block is
+    not the reserved block of the pointers without provenance ([no_prov]), is empty and is
+    not a function block, it is aligned, its range of addresses is valid and free (of bytes
+    and of function addresses). *)
+Definition alloc_ok (σ : state) (n al : Z) (l : loc) : Prop :=
+  l.1 ≠ no_prov ∧ (∀ m, σ.(st_mem) !! (l +ₗ m) = None) ∧ σ.(st_fns) !! l.1 = None ∧
+  loc_aligned l (Z.to_nat al) ∧ ptr_valid_range l (Z.to_nat n) ∧
+  addr_free σ.(st_mem) l.2 (Z.to_nat n) ∧ fn_addrs_free σ l.2 (Z.to_nat n).
+
+(** The address [a] is available for a function allocation (MiniRust's [allocate] of a
+    zero-sized allocation of [AllocationKind::Function], with alignment 1): it is valid,
+    it is not the address of an allocated byte, nor that of another function. *)
+Definition fn_addr_ok (σ : state) (a : Z) : Prop :=
+  ptr_valid (no_prov, a) ∧
+  (∀ b i, is_Some (σ.(st_mem) !! (b, i)) → i ≠ a) ∧
+  (∀ b a' f, σ.(st_fns) !! b = Some (a', f) → a' ≠ a).
+
+(** A block not used by the byte heap, the function heap, or [no_prov]. *)
+Definition block_unused (σ : state) (b : block) : Prop :=
+  b ≠ no_prov ∧ (∀ i, σ.(st_mem) !! (b, i) = None) ∧ σ.(st_fns) !! b = None.
+
 Fixpoint init_mem (l:loc) (n:nat) (σ:state') : state' :=
   match n with
   | O => σ
-  | S n => <[l:=(RSt 0, LitV LitPoison)]>(init_mem (l +ₗ 1) n σ)
+  | S n => <[l:=(RSt 0, Uninit)]>(init_mem (l +ₗ 1) n σ)
   end.
 
 Fixpoint free_mem (l:loc) (n:nat) (σ:state') : state' :=
@@ -201,165 +381,293 @@ Fixpoint free_mem (l:loc) (n:nat) (σ:state') : state' :=
   | S n => delete l (free_mem (l +ₗ 1) n σ)
   end.
 
-Inductive lit_eq (σ : state) : base_lit → base_lit → Prop :=
-(* No refl case for poison *)
-| IntRefl z : lit_eq σ (LitInt z) (LitInt z)
-| LocRefl l : lit_eq σ (LitLoc l) (LitLoc l)
-(* Comparing unallocated pointers can non-deterministically say they are equal
-   even if they are not.  Given that our `free` actually makes addresses
-   re-usable, this may not be strictly necessary, but it is the most
-   conservative choice that avoids UB (and we cannot use UB as this operation is
-   possible in safe Rust).  See
-   <https://internals.rust-lang.org/t/comparing-dangling-pointers/3019> for some
-   more background. *)
-| LocUnallocL l1 l2 :
-    σ.1 !! l1 = None →
-    lit_eq σ (LitLoc l1) (LitLoc l2)
-| LocUnallocR l1 l2 :
-    σ.1 !! l2 = None →
-    lit_eq σ (LitLoc l1) (LitLoc l2).
+(** The comparisons ([ord_op] of [minirust_ops.v]). *)
+Definition bin_op_ord (op : bin_op) : option ord_op :=
+  match op with
+  | LtOp => Some OrdLt | LeOp => Some OrdLe | GtOp => Some OrdGt | GeOp => Some OrdGe
+  | CmpOp => Some OrdCmp | EqOp => Some OrdEq | NeOp => Some OrdNe
+  | _ => None
+  end.
 
-Inductive lit_neq : base_lit → base_lit → Prop :=
-| IntNeq z1 z2 :
-    z1 ≠ z2 → lit_neq (LitInt z1) (LitInt z2)
-| LocNeq l1 l2 :
-    l1 ≠ l2 → lit_neq (LitLoc l1) (LitLoc l2)
-| LocNeqNullR l :
-    lit_neq (LitLoc l) (LitInt 0)
-| LocNeqNullL l :
-    lit_neq (LitInt 0) (LitLoc l).
+(** The byte at [l] is allocated (in a live allocation). *)
+Definition loc_alive (σ : state) (l : loc) : Prop := is_Some (σ.(st_mem) !! l).
 
-Inductive bin_op_eval (σ : state) : bin_op → base_lit → base_lit → base_lit → Prop :=
-| BinOpPlus z1 z2 :
-    bin_op_eval σ PlusOp (LitInt z1) (LitInt z2) (LitInt (z1 + z2))
-| BinOpMinus z1 z2 :
-    bin_op_eval σ MinusOp (LitInt z1) (LitInt z2) (LitInt (z1 - z2))
+Inductive bin_op_eval (σ : state) : bin_op → Value → Value → Value → Prop :=
 | BinOpMult z1 z2 :
-    bin_op_eval σ MultOp (LitInt z1) (LitInt z2) (LitInt (z1 * z2))
-| BinOpLe z1 z2 :
-    bin_op_eval σ LeOp (LitInt z1) (LitInt z2) (lit_of_bool $ bool_decide (z1 ≤ z2))
-| BinOpEqTrue l1 l2 :
-    lit_eq σ l1 l2 → bin_op_eval σ EqOp l1 l2 (lit_of_bool true)
-| BinOpEqFalse l1 l2 :
-    lit_neq l1 l2 → bin_op_eval σ EqOp l1 l2 (lit_of_bool false)
+    bin_op_eval σ MultOp (VInt z1) (VInt z2) (VInt (z1 * z2))
+| BinOpInt op it z1 z2 r :
+    int_bin_op_eval op it z1 z2 = Some r →
+    bin_op_eval σ (IntOp op it) (VInt z1) (VInt z2) (VInt (int_wrap it r))
+| BinOpIntOvf op it z1 z2 :
+    bin_op_eval σ (IntOvfOp op it) (VInt z1) (VInt z2) (int_ovf_result op it z1 z2)
+| BinOpOrd op o v1 v2 c :
+    bin_op_ord op = Some o → val_cmp v1 v2 = Some c →
+    bin_op_eval σ op v1 v2 (ord_result o c)
 | BinOpOffset l z :
-    bin_op_eval σ OffsetOp (LitLoc l) (LitInt z) (LitLoc $ l +ₗ z).
+    bin_op_eval σ OffsetOp (VPtr l) (VInt z) (VPtr $ l +ₗ z)
+| BinOpOffsetInb l z :
+    signed_deref (loc_alive σ) l z →
+    bin_op_eval σ OffsetInbOp (VPtr l) (VInt z) (VPtr $ l +ₗ z)
+(* [PtrOffsetFrom]: with [inbounds], the range between the pointers is in the allocation of
+   both (so they are in the same block, unless the distance is 0, since allocations are
+   disjoint) and the distance is an [isize] (MiniRust's allocations are smaller than
+   [isize::MAX]). *)
+| BinOpOffsetFrom (inb nonneg : bool) l1 l2 :
+    (inb = true → int_in_range isize (ptr_distance inb l1 l2) ∧
+      signed_deref (loc_alive σ) l1 (- ptr_distance inb l1 l2) ∧
+      signed_deref (loc_alive σ) l2 (ptr_distance inb l1 l2)) →
+    (nonneg = true → 0 ≤ ptr_distance inb l1 l2) →
+    bin_op_eval σ (OffsetFromOp inb nonneg) (VPtr l1) (VPtr l2) (VInt (ptr_distance inb l1 l2)).
 
-Notation stuck_term := (App (Lit (LitInt 0)) []).
+(** The unit value: the result of the instructions without a result. *)
+Notation unitV := (VTuple []) (only parsing).
+
+Notation stuck_term := (App (MLit (VInt 0)) []).
+
+(** Memory ranges, for the MiniRust layer. *)
+Definition ls_inc (ls : lock_state) : lock_state :=
+  match ls with RSt n => RSt (S n) | WSt => WSt end.
+Definition ls_dec (ls : lock_state) : lock_state :=
+  match ls with RSt n => RSt (pred n) | WSt => WSt end.
+Definition is_reading (ls : lock_state) : Prop := ∃ n, ls = RSt n.
+Definition is_reading_S (ls : lock_state) : Prop := ∃ n, ls = RSt (S n).
+
+(** The bytes at [l], [l +ₗ 1], ... are [bs], and their lock states satisfy [P]. *)
+Fixpoint mem_range (P : lock_state → Prop) (σ : state') (l : loc) (bs : list abyte) : Prop :=
+  match bs with
+  | [] => True
+  | b :: bs => (∃ ls, σ !! l = Some (ls, b) ∧ P ls) ∧ mem_range P σ (l +ₗ 1) bs
+  end.
+
+(** Change the lock states of the [n] bytes at [l] with [f]. *)
+Fixpoint mem_alter (f : lock_state → lock_state) (l : loc) (n : nat) (σ : state') : state' :=
+  match n with
+  | O => σ
+  | S n => alter (λ p, (f p.1, p.2)) l (mem_alter f (l +ₗ 1) n σ)
+  end.
+
+(** Write the bytes [bs] at [l], with lock state [RSt 0]. *)
+Fixpoint mem_write (l : loc) (bs : list abyte) (σ : state') : state' :=
+  match bs with
+  | [] => σ
+  | b :: bs => <[l:=(RSt 0, b)]>(mem_write (l +ₗ 1) bs σ)
+  end.
+
+(** The expression that runs the discriminator [d] of an enum at [l] (MiniRust's
+    [GetDiscriminant], see [GetDiscrS]). Each branch is a non-atomic typed load of its
+    integer, bound to ["z"], followed by the tests of the ranges of its children, in order;
+    [DInvalid] is stuck. So only the bytes of the branches on the path are read. *)
+Definition discr_test (lo hi : Z) : expr :=
+  Case (BinOp LeOp (MLit (VInt lo)) (Var "z"))
+    [MLit (VBool false); BinOp LeOp (Var "z") (MLit (VInt (hi - 1)))].
+
+Fixpoint discr_expr (d : discr) (l : loc) : expr :=
+  match d with
+  | DKnown t => MLit (VInt t)
+  | DInvalid => Case (MLit (VInt (-1))) []
+  | DBranch off it fb ch =>
+      App (Rec BAnon [BNamed "z"]
+        ((fix go ch := match ch with
+          | [] => discr_expr fb l
+          | ((lo, hi), c) :: ch => Case (discr_test lo hi) [go ch; discr_expr c l]
+          end) ch))
+        [Load Na1Ord (MInt it) (MLit (VPtr (l +ₗ Z.of_nat off)))]
+  end.
 
 Inductive head_step : expr → state → list Empty_set → expr → state → list expr → Prop :=
 | BinOpS op l1 l2 l' σ :
     bin_op_eval σ op l1 l2 l' →
-    head_step (BinOp op (Lit l1) (Lit l2)) σ [] (Lit l') σ []
+    head_step (BinOp op (MLit l1) (MLit l2)) σ [] (MLit l') σ []
 | NdIntS z σ :
-    head_step NdInt σ [] (Lit (LitInt z)) σ []
+    head_step NdInt σ [] (MLit (VInt z)) σ []
 | BetaS f xl e e' el σ:
     Forall (λ ei, is_Some (to_val ei)) el →
     Closed (f :b: xl +b+ []) e →
     subst_l (f::xl) (Rec f xl e :: el) e = Some e' →
     head_step (App (Rec f xl e) el) σ [] e' σ []
-| ReadScS l n v σ:
-    σ.1 !! l = Some (RSt n, v) →
-    head_step (Read ScOrd (Lit $ LitLoc l)) σ [] (of_val v) σ []
-| ReadNa1S l n v σ:
-    σ.1 !! l = Some (RSt n, v) →
-    head_step (Read Na1Ord (Lit $ LitLoc l)) σ
+| AllocS n a l σ :
+    0 < n → is_pow2 (Z.to_nat a) → 0 < a → alloc_ok σ n a l →
+    head_step (Alloc (MLit $ VInt n) (MLit $ VInt a)) σ
               []
-              (Read Na2Ord (Lit $ LitLoc l)) ((<[l:=(RSt $ S n, v)]>σ.1), σ.2)
+              (MLit $ VPtr l) (init_mem l (Z.to_nat n) $σ σ)
               []
-| ReadNa2S l n v σ:
-    σ.1 !! l = Some (RSt $ S n, v) →
-    head_step (Read Na2Ord (Lit $ LitLoc l)) σ
+(** An allocation for which there is no free valid range of [n] addresses aligned to [a]
+    (MiniRust's "out of memory") does not return. *)
+| AllocOomS n a σ :
+    0 < n → is_pow2 (Z.to_nat a) → 0 < a → (¬ ∃ l, alloc_ok σ n a l) →
+    head_step (Alloc (MLit $ VInt n) (MLit $ VInt a)) σ
               []
-              (of_val v) ((<[l:=(RSt n, v)]>σ.1), σ.2)
+              (Alloc (MLit $ VInt n) (MLit $ VInt a)) σ
               []
-| WriteScS l e v v' σ:
-    to_val e = Some v →
-    σ.1 !! l = Some (RSt 0, v') →
-    head_step (Write ScOrd (Lit $ LitLoc l) e) σ
+(** [Free n a l] deallocates the [n] bytes of the block at [l], allocated with alignment [a]
+    (MiniRust's [deallocate(ptr, size, align)]). Allocations do not record their alignment,
+    so the check is that [l] is aligned to [a]. *)
+| FreeS n a l σ :
+    0 < n → is_pow2 (Z.to_nat a) → 0 < a → loc_aligned l (Z.to_nat a) →
+    (∀ m, is_Some (σ.(st_mem) !! (l +ₗ m)) ↔ 0 ≤ m < n) →
+    head_step (Free (MLit $ VInt n) (MLit $ VInt a) (MLit $ VPtr l)) σ
               []
-              (Lit LitPoison) ((<[l:=(RSt 0, v)]>σ.1, σ.2))
+              (MLit unitV) (free_mem l (Z.to_nat n) $σ σ)
               []
-| WriteNa1S l e v v' σ:
-    to_val e = Some v →
-    σ.1 !! l = Some (RSt 0, v') →
-    head_step (Write Na1Ord (Lit $ LitLoc l) e) σ
-              []
-              (Write Na2Ord (Lit $ LitLoc l) e) ((<[l:=(WSt, v')]>σ.1, σ.2))
-              []
-| WriteNa2S l e v v' σ:
-    to_val e = Some v →
-    σ.1 !! l = Some (WSt, v') →
-    head_step (Write Na2Ord (Lit $ LitLoc l) e) σ
-              []
-              (Lit LitPoison) ((<[l:=(RSt 0, v)]>σ.1, σ.2))
-              []
-| CasFailS l n e1 lit1 e2 lit2 litl σ :
-    to_val e1 = Some $ LitV lit1 → to_val e2 = Some $ LitV lit2 →
-    σ.1 !! l = Some (RSt n, LitV litl) →
-    lit_neq lit1 litl →
-    head_step (CAS (Lit $ LitLoc l) e1 e2) σ [] (Lit $ lit_of_bool false) σ  []
-| CasSucS l e1 lit1 e2 lit2 litl σ :
-    to_val e1 = Some $ LitV lit1 → to_val e2 = Some $ LitV lit2 →
-    σ.1 !! l = Some (RSt 0, LitV litl) →
-    lit_eq σ lit1 litl →
-    head_step (CAS (Lit $ LitLoc l) e1 e2) σ
-              []
-              (Lit $ lit_of_bool true) (<[l:=(RSt 0, LitV lit2)]>σ.1, σ.2)
-              []
-(* A succeeding CAS has to detect concurrent non-atomic read accesses, and
-   trigger UB if there is one.  In lambdaRust, succeeding and failing CAS are
-   not mutually exclusive, so it could happen that a CAS can both fail (and
-   hence not be stuck) but also succeed (and hence be racing with a concurrent
-   non-atomic read).  In that case, we have to explicitly reduce to a stuck
-   state; due to the possibility of failing CAS, we cannot rely on the current
-   state being stuck like we could in a language where failing and succeeding
-   CAS are mutually exclusive.
-
-   This means that CAS is atomic (it always reducs to an irreducible
-   expression), but not strongly atomic (it does not always reduce to a value).
-
-   If there is a concurrent non-atomic write, the CAS itself is stuck: All its
-   reductions are blocked.  *)
-| CasStuckS l n e1 lit1 e2 lit2 litl σ :
-    to_val e1 = Some $ LitV lit1 → to_val e2 = Some $ LitV lit2 →
-    σ.1 !! l = Some (RSt n, LitV litl) → 0 < n →
-    lit_eq σ lit1 litl →
-    head_step (CAS (Lit $ LitLoc l) e1 e2) σ
-              []
-              stuck_term σ
-              []
-| AllocS n l σ :
-    0 < n →
-    (∀ m, σ.1 !! (l +ₗ m) = None) →
-    head_step (Alloc $ Lit $ LitInt n) σ
-              []
-              (Lit $ LitLoc l) (init_mem l (Z.to_nat n) $σ σ)
-              []
-| FreeS n l σ :
-    0 < n →
-    (∀ m, is_Some (σ.1 !! (l +ₗ m)) ↔ 0 ≤ m < n) →
-    head_step (Free (Lit $ LitInt n) (Lit $ LitLoc l)) σ
-              []
-              (Lit LitPoison) (free_mem l (Z.to_nat n) $σ σ)
-              []
-              | GlobalLockS σ:
+| GlobalLockS σ:
     head_step (GlobalLock) σ
               []
-              (Lit (LitInt (if σ.2 then 1 else 0))) (σ.1, true)
+              (MLit (VBool σ.(st_lock))) (State σ.(st_mem) true σ.(st_fns))
               []
 | GlobalUnlockS σ:
-    σ.2 = true →
+    σ.(st_lock) = true →
     head_step (GlobalUnlock) σ
               []
-              (Lit LitPoison) (σ.1, false)
+              (MLit unitV) (State σ.(st_mem) false σ.(st_fns))
               []
 | CaseS i el e σ :
     0 ≤ i →
     el !! (Z.to_nat i) = Some e →
-    head_step (Case (Lit $ LitInt i) el) σ [] e σ []
+    head_step (Case (MLit $ VInt i) el) σ [] e σ []
+| IfS (b : bool) (el : list expr) e σ :
+    el !! (if b then 1 else 0)%nat = Some e →
+    head_step (Case (MLit $ VBool b) el) σ [] e σ []
 | ForkS e σ:
-    head_step (Fork e) σ [] (Lit LitPoison) σ [e]
+    head_step (Fork e) σ [] (MLit unitV) σ [e]
+(** Typed loads and stores of any size, with a two-phase race detection (as in
+    lambda-Rust), over the whole byte range, at aligned locations. *)
+| LoadScS l m bs v σ :
+    loc_aligned l (mty_align m) →
+    mem_range is_reading σ.(st_mem) l bs → length bs = mty_size m → decode_value m bs = Some v →
+    head_step (Load ScOrd m (MLit $ VPtr l)) σ [] (MLit v) σ []
+| LoadNa1S l m bs σ :
+    loc_aligned l (mty_align m) →
+    mem_range is_reading σ.(st_mem) l bs → length bs = mty_size m →
+    head_step (Load Na1Ord m (MLit $ VPtr l)) σ
+              []
+              (Load Na2Ord m (MLit $ VPtr l)) (State (mem_alter ls_inc l (mty_size m) σ.(st_mem)) σ.(st_lock) σ.(st_fns))
+              []
+| LoadNa2S l m bs v σ :
+    loc_aligned l (mty_align m) →
+    mem_range is_reading_S σ.(st_mem) l bs → length bs = mty_size m → decode_value m bs = Some v →
+    head_step (Load Na2Ord m (MLit $ VPtr l)) σ
+              []
+              (MLit v) (State (mem_alter ls_dec l (mty_size m) σ.(st_mem)) σ.(st_lock) σ.(st_fns))
+              []
+| StoreScS l m e v bs σ :
+    loc_aligned l (mty_align m) → to_val e = Some (MLitV v) → val_wf m v →
+    mem_range (.= RSt 0) σ.(st_mem) l bs → length bs = mty_size m →
+    head_step (Store ScOrd m (MLit $ VPtr l) e) σ
+              []
+              (MLit unitV) (State (mem_write l (encode_value m v) σ.(st_mem)) σ.(st_lock) σ.(st_fns))
+              []
+| StoreNa1S l m e v bs σ :
+    loc_aligned l (mty_align m) → to_val e = Some (MLitV v) → val_wf m v →
+    mem_range (.= RSt 0) σ.(st_mem) l bs → length bs = mty_size m →
+    head_step (Store Na1Ord m (MLit $ VPtr l) e) σ
+              []
+              (Store Na2Ord m (MLit $ VPtr l) e) (State (mem_alter (λ _, WSt) l (mty_size m) σ.(st_mem)) σ.(st_lock) σ.(st_fns))
+              []
+| StoreNa2S l m e v bs σ :
+    loc_aligned l (mty_align m) → to_val e = Some (MLitV v) → val_wf m v →
+    mem_range (.= WSt) σ.(st_mem) l bs → length bs = mty_size m →
+    head_step (Store Na2Ord m (MLit $ VPtr l) e) σ
+              []
+              (MLit unitV) (State (mem_write l (encode_value m v) σ.(st_mem)) σ.(st_lock) σ.(st_fns))
+              []
+(** [MemCopy Na1Ord m l1 l2] copies the [mty_size m] bytes at [l2] to [l1], verbatim
+    (Rust's [copy_nonoverlapping::<T>(l2, l1, 1)]: both locations aligned to
+    [mty_align m]). It is non-atomic: it reads [l2] and writes [l1] in two phases.
+    Overlapping ranges get stuck in the second phase. *)
+| MemCopyNa1S l1 l2 m bs1 bs2 σ :
+    loc_aligned l1 (mty_align m) → loc_aligned l2 (mty_align m) →
+    mem_range (.= RSt 0) σ.(st_mem) l1 bs1 → length bs1 = mty_size m →
+    mem_range is_reading σ.(st_mem) l2 bs2 → length bs2 = mty_size m →
+    head_step (MemCopy Na1Ord m (MLit $ VPtr l1) (MLit $ VPtr l2)) σ
+              []
+              (MemCopy Na2Ord m (MLit $ VPtr l1) (MLit $ VPtr l2))
+              (State (mem_alter (λ _, WSt) l1 (mty_size m) (mem_alter ls_inc l2 (mty_size m) σ.(st_mem)))
+                 σ.(st_lock) σ.(st_fns))
+              []
+| MemCopyNa2S l1 l2 m bs1 bs2 σ :
+    loc_aligned l1 (mty_align m) → loc_aligned l2 (mty_align m) →
+    mem_range (.= WSt) σ.(st_mem) l1 bs1 → length bs1 = mty_size m →
+    mem_range is_reading_S σ.(st_mem) l2 bs2 → length bs2 = mty_size m →
+    head_step (MemCopy Na2Ord m (MLit $ VPtr l1) (MLit $ VPtr l2)) σ
+              []
+              (MLit unitV)
+              (State (mem_write l1 bs2 (mem_alter ls_dec l2 (mty_size m) σ.(st_mem))) σ.(st_lock) σ.(st_fns))
+              []
+(** [GetDiscr m l] reads the discriminant of the enum of type [m] at [l], which must be
+    aligned to the enum (as MiniRust's [GetDiscriminant], also for a discriminator without
+    reads). *)
+| GetDiscrS vars d sz al l σ :
+    loc_aligned l al →
+    head_step (GetDiscr (MEnum vars d sz al) (MLit $ VPtr l)) σ [] (discr_expr d l) σ []
+(** MiniRust's unary operators ([un_op_eval] of [minirust_ops.v]) *)
+| UnOpS op v v' σ :
+    un_op_eval op v = Some v' →
+    head_step (UnOp op (MLit v)) σ [] (MLit v') σ []
+(** MiniRust layer: values *)
+| MkTupleS el vs σ :
+    Forall2 (λ e v, to_val e = Some (MLitV v)) el vs →
+    head_step (MkTuple el) σ [] (MLit (VTuple vs)) σ []
+| ProjS i vs v σ :
+    vs !! i = Some v →
+    head_step (Proj i (MLit (VTuple vs))) σ [] (MLit v) σ []
+| MkVariantS t v σ :
+    head_step (MkVariant t (MLit v)) σ [] (MLit (VVariant t v)) σ []
+(** MiniRust's [ValueExpr::Union] ([step/expressions.md]): the encoding of the value of
+    field [i] at its offset over [Uninit], decoded at the union type (its chunks). *)
+| MkUnionS fs chs sz al i o fm v σ :
+    fs !! i = Some (o, fm) → val_wf fm v →
+    head_step (MkUnion (MUnion fs chs sz al) i (MLit v)) σ []
+      (MLit (VUnion (union_chunks chs (list_inserts o (encode_value fm v) (replicate sz Uninit))))) σ []
+| VariantTagS t v σ :
+    head_step (VariantTag (MLit (VVariant t v))) σ [] (MLit (VInt t)) σ []
+| VariantDataS t v σ :
+    head_step (VariantData (MLit (VVariant t v))) σ [] (MLit v) σ []
+(** A typed compare-and-exchange [MCAS m l e1 e2]. It compares the value
+    decoded at [m] from the bytes at [l] with the expected value [e1] (by equality of
+    [Value]s, for any [m]; padding is not compared), and if they are equal, writes the
+    encoding of the new value [e2]. It is atomic (sequentially consistent). As for the
+    [CAS] of lambda-Rust, a failing [MCAS] is a read; a succeeding one is a write, which
+    detects concurrent non-atomic reads by reducing to a stuck term (a succeeding and a
+    failing [MCAS] are not mutually exclusive, so the racy case has to reduce explicitly
+    to a stuck term). *)
+| MCasFailS l m e1 v1 e2 v2 bs v σ :
+    loc_aligned l (mty_align m) → to_val e1 = Some (MLitV v1) → to_val e2 = Some (MLitV v2) →
+    mem_range is_reading σ.(st_mem) l bs → length bs = mty_size m → decode_value m bs = Some v →
+    v ≠ v1 →
+    head_step (MCAS m (MLit $ VPtr l) e1 e2) σ [] (MLit (VBool false)) σ []
+| MCasSucS l m e1 v1 e2 v2 bs σ :
+    loc_aligned l (mty_align m) → to_val e1 = Some (MLitV v1) → to_val e2 = Some (MLitV v2) → val_wf m v2 →
+    mem_range (.= RSt 0) σ.(st_mem) l bs → length bs = mty_size m → decode_value m bs = Some v1 →
+    head_step (MCAS m (MLit $ VPtr l) e1 e2) σ
+              []
+              (MLit (VBool true)) (State (mem_write l (encode_value m v2) σ.(st_mem)) σ.(st_lock) σ.(st_fns))
+              []
+| MCasStuckS l m e1 v1 e2 v2 bs σ :
+    loc_aligned l (mty_align m) → to_val e1 = Some (MLitV v1) → to_val e2 = Some (MLitV v2) → val_wf m v2 →
+    mem_range is_reading σ.(st_mem) l bs → length bs = mty_size m → decode_value m bs = Some v1 →
+    ¬ mem_range (.= RSt 0) σ.(st_mem) l bs →
+    head_step (MCAS m (MLit $ VPtr l) e1 e2) σ [] stuck_term σ []
+(** [FnAlloc (Rec f xl e)] ([&ᶠ]) makes a new function allocation of the closure: an unused
+    block, at an address available for functions ([fn_addr_ok]). *)
+| FnAllocS f xl e (H : Closed (f :b: xl +b+ []) e) b a σ :
+    block_unused σ b → fn_addr_ok σ a →
+    head_step (FnAlloc (Rec f xl e)) σ [] (MLit (VPtr (b, a)))
+      (State σ.(st_mem) σ.(st_lock) (<[b := (a, @RecV f xl e H)]> σ.(st_fns))) []
+(** If there is no address for a function ("out of memory"), [FnAlloc] does not return. *)
+| FnAllocOomS f xl e σ :
+    Closed (f :b: xl +b+ []) e → (¬ ∃ a, fn_addr_ok σ a) →
+    head_step (FnAlloc (Rec f xl e)) σ [] (FnAlloc (Rec f xl e)) σ []
+(** [FnLoad #l] ([*ᶠ]) is the closure of the function allocation at [l]: the block and the
+    address must both match (MiniRust's [fn_from_ptr]); otherwise it is stuck (UB). *)
+| FnLoadS l f σ :
+    σ.(st_fns) !! l.1 = Some (l.2, f) →
+    head_step (FnLoad (MLit (VPtr l))) σ [] (of_val f) σ []
+(** [Abort] (MiniRust's [Abort] intrinsic) stops the machine. A thread at [Abort] steps to
+    itself without changing the state, so that it is never stuck (it is not UB); the machine
+    ([machine_step] of [adequacy.v]) takes no step from a configuration with a thread at
+    [Abort] ([aborted_cfg]): it is a final configuration. *)
+| AbortS σ :
+    head_step Abort σ [] Abort σ []
     .
 
 (** Basic properties about the language *)
@@ -370,7 +678,7 @@ Qed.
 
 Lemma of_to_val e v : to_val e = Some v → of_val v = e.
 Proof.
-  revert v; induction e; intros v ?; simplify_option_eq; auto with f_equal.
+  revert v; induction e; intros w ?; simplify_option_eq; auto with f_equal.
 Qed.
 
 Global Instance of_val_inj : Inj (=) (=) of_val.
@@ -390,8 +698,8 @@ Proof. destruct 1; naive_solver. Qed.
 Lemma head_ctx_step_val Ki e σ1 κ e2 σ2 ef :
   head_step (fill_item Ki e) σ1 κ e2 σ2 ef → is_Some (to_val e).
 Proof.
-  destruct Ki; inversion_clear 1; decompose_Forall_hyps;
-    simplify_option_eq; by eauto.
+  destruct Ki; [..|by inversion 1; simpl; destruct (decide _)|];
+    inversion_clear 1; decompose_Forall_hyps; simplify_option_eq; by eauto.
 Qed.
 
 Lemma list_expr_val_eq_inv vl1 vl2 e1 e2 el1 el2 :
@@ -410,13 +718,13 @@ Lemma fill_item_no_val_inj Ki1 Ki2 e1 e2 :
   to_val e1 = None → to_val e2 = None →
   fill_item Ki1 e1 = fill_item Ki2 e2 → Ki1 = Ki2.
 Proof.
-  destruct Ki1 as [| | |v1 vl1 el1| | | | | | | | | |],
-           Ki2 as [| | |v2 vl2 el2| | | | | | | | | |];
+  destruct Ki1 as [ | | |w1 wl1 el1 | | | | | | | | | | | |wl1 el1 | | | | | | | | | | | |],
+           Ki2 as [ | | |w2 wl2 el2 | | | | | | | | | | | |wl2 el2 | | | | | | | | | | | |];
   intros He1 He2 EQ; try discriminate; simplify_eq/=;
     repeat match goal with
     | H : to_val (of_val _) = None |- _ => by rewrite to_of_val in H
     end; auto.
-  destruct (list_expr_val_eq_inv vl1 vl2 e1 e2 el1 el2); auto. congruence.
+  all: destruct (list_expr_val_eq_inv wl1 wl2 e1 e2 el1 el2); auto; congruence.
 Qed.
 
 Lemma shift_loc_assoc l n n' : l +ₗ n +ₗ n' = l +ₗ (n + n').
@@ -437,7 +745,7 @@ Proof. done. Qed.
 
 Lemma lookup_init_mem σ (l l' : loc) (n : nat) :
   l.1 = l'.1 → l.2 ≤ l'.2 < l.2 + n →
-  init_mem l n σ !! l' = Some (RSt 0, LitV LitPoison).
+  init_mem l n σ !! l' = Some (RSt 0, Uninit).
 Proof.
   intros ?. destruct l' as [? l']; simplify_eq/=.
   revert l. induction n as [|n IH]=> /= l Hl; [lia|].
@@ -456,29 +764,214 @@ Proof.
   apply lookup_insert_ne. intros ->; intuition lia.
 Qed.
 
-Definition fresh_block (σ : state') : block :=
-  let loclst : list loc := elements (dom σ : gset loc) in
-  let blockset : gset block := foldr (λ l, ({[l.1]} ∪.)) ∅ loclst in
-  fresh blockset.
+(** Memory ranges *)
+Lemma shift_loc_S l (i : nat) : l +ₗ S i = l +ₗ 1 +ₗ i.
+Proof. rewrite shift_loc_assoc. f_equal. lia. Qed.
 
-Lemma is_fresh_block σ i : σ !! (fresh_block σ,i) = None.
+Lemma shift_loc_ne_S l (i : nat) : l ≠ l +ₗ 1 +ₗ i.
+Proof. rewrite shift_loc_assoc. destruct l as [b o]. intros [=]. lia. Qed.
+
+Lemma loc_range_dec (l : loc) (n : nat) (l' : loc) :
+  {i : nat | (i < n)%nat ∧ l' = l +ₗ i} + (∀ i : nat, (i < n)%nat → l' ≠ l +ₗ i).
+Proof.
+  destruct l as [b o], l' as [b' o'].
+  destruct (decide (b' = b ∧ o ≤ o' < o + n)) as [[-> Ho]|Hn].
+  - left. exists (Z.to_nat (o' - o)). split; [lia|]. rewrite /shift_loc /=. f_equal. lia.
+  - right. intros i Hi [= -> ->]. apply Hn. split; [done|lia].
+Qed.
+
+Lemma mem_range_det P Q σ l bs bs' :
+  mem_range P σ l bs → mem_range Q σ l bs' → length bs = length bs' → bs = bs'.
+Proof.
+  revert l bs'. induction bs as [|b bs IH]; intros l [|b' bs'] H H' Hlen; try done.
+  destruct H as [(ls&Hl&_) H], H' as [(ls'&Hl'&_) H'].
+  simpl in Hlen. rewrite Hl in Hl'. simplify_eq. f_equal. eapply IH; [done..|lia].
+Qed.
+
+Lemma lookup_mem_alter_out f l n σ l' :
+  (∀ i : nat, (i < n)%nat → l' ≠ l +ₗ i) → mem_alter f l n σ !! l' = σ !! l'.
+Proof.
+  revert l. induction n as [|n IH]; intros l Hl'; simpl; [done|].
+  rewrite lookup_alter_ne; last first.
+  { intros ->. apply (Hl' 0%nat); [lia|]. by rewrite shift_loc_0. }
+  apply IH. intros i ?. rewrite -shift_loc_S. apply Hl'. lia.
+Qed.
+
+Lemma lookup_mem_alter_in f l n σ (i : nat) :
+  (i < n)%nat → mem_alter f l n σ !! (l +ₗ i) = (λ p, (f p.1, p.2)) <$> σ !! (l +ₗ i).
+Proof.
+  revert l i. induction n as [|n IH]; intros l i Hi; simpl; [lia|].
+  destruct i as [|i].
+  - rewrite shift_loc_0 lookup_alter lookup_mem_alter_out //.
+    intros j _. apply shift_loc_ne_S.
+  - rewrite shift_loc_S lookup_alter_ne; [|apply shift_loc_ne_S]. apply IH. lia.
+Qed.
+
+Lemma lookup_mem_write_out l bs σ l' :
+  (∀ i : nat, (i < length bs)%nat → l' ≠ l +ₗ i) → mem_write l bs σ !! l' = σ !! l'.
+Proof.
+  revert l. induction bs as [|b bs IH]; intros l Hl'; simpl; [done|].
+  rewrite lookup_insert_ne; last first.
+  { intros ->. apply (Hl' 0%nat); [simpl; lia|]. by rewrite shift_loc_0. }
+  apply IH. intros i ?. rewrite -shift_loc_S. apply Hl'. simpl. lia.
+Qed.
+
+Lemma lookup_mem_write_in l bs σ (i : nat) b :
+  bs !! i = Some b → mem_write l bs σ !! (l +ₗ i) = Some (RSt 0, b).
+Proof.
+  revert l i. induction bs as [|b' bs IH]; intros l i Hi; simpl; [done|].
+  destruct i as [|i]; simplify_eq/=.
+  - by rewrite shift_loc_0 lookup_insert.
+  - rewrite shift_loc_S lookup_insert_ne; [|apply shift_loc_ne_S]. by apply IH.
+Qed.
+
+Lemma mem_range_lookup P σ l bs :
+  mem_range P σ l bs ↔
+  ∀ (i : nat) b, bs !! i = Some b → ∃ ls, σ !! (l +ₗ i) = Some (ls, b) ∧ P ls.
+Proof.
+  revert l. induction bs as [|b bs IH]; intros l; simpl; [naive_solver|].
+  rewrite IH. split.
+  - intros [Hb Hbs] [|i] b'; simpl.
+    + intros [= <-]. by rewrite shift_loc_0.
+    + intros Hi. rewrite shift_loc_S. by apply Hbs.
+  - intros H. split.
+    + rewrite -(shift_loc_0_nat l). by apply (H 0%nat).
+    + intros i b' Hi. rewrite -shift_loc_S. by apply (H (S i)).
+Qed.
+
+Lemma mem_range_lookup_1 P σ l bs (i : nat) :
+  mem_range P σ l bs → (i < length bs)%nat →
+  ∃ ls b, σ !! (l +ₗ i) = Some (ls, b) ∧ P ls ∧ bs !! i = Some b.
+Proof.
+  rewrite mem_range_lookup. intros H Hi.
+  destruct (lookup_lt_is_Some_2 bs i Hi) as [b Hb].
+  destruct (H i b Hb) as (ls & ? & ?). eauto.
+Qed.
+
+Lemma mem_range_impl (P Q : lock_state → Prop) σ l bs :
+  (∀ ls, P ls → Q ls) → mem_range P σ l bs → mem_range Q σ l bs.
+Proof.
+  rewrite !mem_range_lookup. intros HPQ H i b Hb.
+  destruct (H i b Hb) as (ls & ? & ?). eauto.
+Qed.
+
+Lemma is_Some_mem_alter f l n σ l' : is_Some (mem_alter f l n σ !! l') ↔ is_Some (σ !! l').
+Proof.
+  revert l. induction n as [|n IH]; intros l; simpl; [done|].
+  by rewrite lookup_alter_is_Some IH.
+Qed.
+
+(** A block that is used neither by the byte heap nor by the function heap. *)
+Definition fresh_block (σ : state) : block :=
+  let loclst : list loc := elements (dom σ.(st_mem) : gset loc) in
+  let blockset : gset block := foldr (λ l, ({[l.1]} ∪.)) ∅ loclst in
+  fresh ({[no_prov]} ∪ blockset ∪ dom σ.(st_fns)).
+
+Lemma is_fresh_block σ i : σ.(st_mem) !! (fresh_block σ,i) = None.
 Proof.
   assert (∀ (l : loc) ls (X : gset block),
     l ∈ ls → l.1 ∈ foldr (λ l, ({[l.1]} ∪.)) X ls) as help.
   { induction 1; set_solver. }
   rewrite /fresh_block /shift_loc /= -(not_elem_of_dom (D := gset loc)) -elem_of_elements.
-  move=> /(help _ _ ∅) /=. apply is_fresh.
+  set Y := foldr _ _ _. move=> /(help _ _ ∅) /= Hin.
+  apply (is_fresh ({[no_prov]} ∪ Y ∪ dom σ.(st_fns))). set_solver.
 Qed.
 
-Lemma alloc_fresh n σ :
-  let l := (fresh_block σ.1, 0) in
-  let init := repeat (LitV $ LitInt 0) (Z.to_nat n) in
-  0 < n →
-  head_step (Alloc $ Lit $ LitInt n) σ [] (Lit $ LitLoc l) (init_mem l (Z.to_nat n) $σ σ) [].
+Lemma fresh_block_fns σ : σ.(st_fns) !! fresh_block σ = None.
 Proof.
-  intros l init Hn. apply AllocS. auto.
-  - intros i. apply (is_fresh_block _ i).
+  apply not_elem_of_dom. rewrite /fresh_block. set X := (_ ∪ dom σ.(st_fns) : gset block).
+  intros Hin. apply (is_fresh X). set_solver.
 Qed.
+
+Lemma fresh_block_ne σ : fresh_block σ ≠ no_prov.
+Proof.
+  rewrite /fresh_block. set X := ({[no_prov]} ∪ _ ∪ _ : gset block). intros Heq.
+  apply (is_fresh X). rewrite Heq. set_solver.
+Qed.
+
+Lemma fresh_block_unused σ : block_unused σ (fresh_block σ).
+Proof. split_and!; [apply fresh_block_ne|apply is_fresh_block|apply fresh_block_fns]. Qed.
+
+(** A possible allocation can be made in a fresh block, at the same address. *)
+Lemma alloc_fresh_ok σ n al l : alloc_ok σ n al l → alloc_ok σ n al (fresh_block σ, l.2).
+Proof.
+  intros (_ & _ & _ & Hal & Hv & Hf & Hff).
+  split_and!; [apply fresh_block_ne| |apply fresh_block_fns|done|done|done|done].
+  intros m. apply is_fresh_block.
+Qed.
+
+(** Whether an allocation is possible is decidable: it is a bounded existential over the
+    valid addresses. *)
+Lemma addr_free_alt σ a n :
+  addr_free σ a n ↔ Forall (λ k : loc, ¬ (a ≤ k.2 < a + Z.of_nat n)) (elements (dom σ : gset loc)).
+Proof.
+  rewrite Forall_forall. split.
+  - intros Hf [b i] Hk Hi. rewrite elem_of_elements elem_of_dom Hf // in Hk. by destruct Hk.
+  - intros H b i Hi. rewrite -(not_elem_of_dom (D := gset loc)) -elem_of_elements.
+    intros Hk. by apply (H _ Hk).
+Qed.
+
+Global Instance addr_free_dec σ a n : Decision (addr_free σ a n).
+Proof.
+  destruct (decide (Forall (λ k : loc, ¬ (a ≤ k.2 < a + Z.of_nat n))
+    (elements (dom σ : gset loc)))) as [H|H]; [left|right]; by rewrite addr_free_alt.
+Defined.
+
+Lemma fn_addrs_free_alt σ a n :
+  fn_addrs_free σ a n ↔ map_Forall (λ _ af, ¬ (a ≤ af.1 < a + Z.of_nat n)) σ.(st_fns).
+Proof.
+  split.
+  - intros H b [a' f] Hb. by apply (H b a' f).
+  - intros H b a' f Hb. by apply (H b (a', f)).
+Qed.
+
+Global Instance fn_addrs_free_dec σ a n : Decision (fn_addrs_free σ a n).
+Proof.
+  destruct (decide (map_Forall (λ _ af, ¬ (a ≤ af.1 < a + Z.of_nat n)) σ.(st_fns)))
+    as [H|H]; [left|right]; by rewrite fn_addrs_free_alt.
+Defined.
+
+Global Instance alloc_ok_dec σ n al : Decision (∃ l, alloc_ok σ n al l).
+Proof.
+  set P := λ a, loc_aligned (fresh_block σ, a) (Z.to_nat al) ∧
+    ptr_valid_range (fresh_block σ, a) (Z.to_nat n) ∧ addr_free σ.(st_mem) a (Z.to_nat n) ∧
+    fn_addrs_free σ a (Z.to_nat n).
+  have HP : (∃ l, alloc_ok σ n al l) ↔ ∃ a, a ∈ seqZ 1 (int_modulus usize - 1) ∧ P a.
+  { split.
+    - intros [l Hl]. apply alloc_fresh_ok in Hl as (_ & _ & _ & ? & Hv & ? & ?). exists l.2.
+      split; [|done]. apply elem_of_seqZ. move: Hv. rewrite /ptr_valid_range /=. lia.
+    - intros (a & _ & ? & ? & ? & ?). exists (fresh_block σ, a).
+      split_and!; [apply fresh_block_ne| |apply fresh_block_fns|done..].
+      intros m. apply is_fresh_block. }
+  have ? : ∀ a, Decision (P a).
+  { intros a. rewrite /P /loc_aligned. apply and_dec; [apply Znumtheory.Zdivide_dec|apply _]. }
+  destruct (decide (Exists P (seqZ 1 (int_modulus usize - 1)))) as [H|H];
+    [left|right]; rewrite HP -Exists_exists //.
+Defined.
+
+(** Whether there is an address for a function allocation is decidable: a bounded
+    existential over the valid addresses. *)
+Global Instance fn_addr_ok_dec σ : Decision (∃ a, fn_addr_ok σ a).
+Proof.
+  have Halt : ∀ a, fn_addr_ok σ a ↔
+    ptr_valid (no_prov, a) ∧ addr_free σ.(st_mem) a 1 ∧ fn_addrs_free σ a 1.
+  { intros a. rewrite /fn_addr_ok /addr_free /fn_addrs_free. split.
+    - intros (? & Hm & Hf). split_and!; [done| |].
+      + intros b i Hi. apply eq_None_not_Some. intros Hs. apply (Hm b i Hs). lia.
+      + intros b a' f Hb ?. apply (Hf b a' f Hb). lia.
+    - intros (? & Hm & Hf). split_and!; [done| |].
+      + intros b i Hs Heq. rewrite Hm in Hs; [by destruct Hs|lia].
+      + intros b a' f Hb Heq. apply (Hf b a' f Hb). lia. }
+  set P := λ a, ptr_valid (no_prov, a) ∧ addr_free σ.(st_mem) a 1 ∧ fn_addrs_free σ a 1.
+  have HP : (∃ a, fn_addr_ok σ a) ↔ ∃ a, a ∈ seqZ 1 (int_modulus usize - 1) ∧ P a.
+  { split.
+    - intros [a Ha]. exists a. split; [|by apply Halt]. apply elem_of_seqZ.
+      destruct Ha as [Hv _]. move: Hv. rewrite /ptr_valid /ptr_valid_range /=. lia.
+    - intros (a & _ & Ha). exists a. by apply Halt. }
+  have ? : ∀ a, Decision (P a). { intros a. rewrite /P /ptr_valid. apply _. }
+  destruct (decide (Exists P (seqZ 1 (int_modulus usize - 1)))) as [H|H];
+    [left|right]; rewrite HP -Exists_exists //.
+Defined.
 
 Lemma lookup_free_mem_ne σ l l' n : l.1 ≠ l'.1 → free_mem l n σ !! l' = σ !! l'.
 Proof.
@@ -502,6 +995,7 @@ Proof.
     induction el=>/=; naive_solver.
   - rewrite !andb_True. intros [He Hel] HXY. split. by eauto.
     induction el=>/=; naive_solver.
+  - intros Hel HXY. induction el=>/=; naive_solver.
 Qed.
 
 Lemma is_closed_weaken_nil X e : is_closed [] e → is_closed X e.
@@ -515,6 +1009,8 @@ Proof.
   - case He=> _. clear He. induction el=>//=. rewrite andb_True=>?.
     f_equal; intuition eauto with set_solver.
   - case He=> _. clear He. induction el=>//=. rewrite andb_True=>?.
+    f_equal; intuition eauto with set_solver.
+  - induction el=>//=. move: He. rewrite /= andb_True=>?.
     f_equal; intuition eauto with set_solver.
 Qed.
 
@@ -538,23 +1034,31 @@ Proof.
     destruct (decide (BNamed x = f)), (decide (BNamed x ∈ xl)); set_solver.
   - split; first naive_solver. induction el; naive_solver.
   - split; first naive_solver. induction el; naive_solver.
+  - induction el; naive_solver.
 Qed.
 
 Lemma subst'_is_closed X b es e :
   is_closed X es → is_closed (b:b:X) e → is_closed X (subst' b es e).
 Proof. destruct b; first done. apply subst_is_closed. Qed.
 
-(* Operations on literals *)
-Lemma lit_eq_state (σ1 σ2 : state) l1 l2 :
-  (∀ l, σ1.1 !! l = None ↔ σ2.1 !! l = None) →
-  lit_eq σ1 l1 l2 → lit_eq σ2 l1 l2.
-Proof. intros Heq. inversion 1; econstructor; eauto; eapply Heq; done. Qed.
-
+(* Operations on values *)
 Lemma bin_op_eval_state σ1 σ2 op l1 l2 l' :
-  (∀ l, σ1.1 !! l = None ↔ σ2.1 !! l = None) →
+  (∀ l, σ1.(st_mem) !! l = None ↔ σ2.(st_mem) !! l = None) →
   bin_op_eval σ1 op l1 l2 l' → bin_op_eval σ2 op l1 l2 l'.
 Proof.
-  intros Heq. inversion 1; econstructor; eauto using lit_eq_state.
+  intros Heq. have Ha : ∀ l, loc_alive σ1 l → loc_alive σ2 l.
+  { intros l. rewrite /loc_alive. destruct (σ1.(st_mem) !! l) eqn:H1, (σ2.(st_mem) !! l) eqn:H2; try done.
+    intros _. apply Heq in H2. congruence. }
+  destruct 1.
+  - by constructor.
+  - by constructor.
+  - by constructor.
+  - by econstructor.
+  - by constructor.
+  - constructor. by eapply signed_deref_impl.
+  - constructor; [|done]. intros Hi.
+    match goal with H : _ = true → _ ∧ _ |- _ => destruct (H Hi) as (?&?&?) end.
+    split_and!; eauto using signed_deref_impl.
 Qed.
 
 (* Misc *)
@@ -563,8 +1067,6 @@ Lemma stuck_not_head_step σ e' κ σ' ef :
 Proof. inversion 1. Qed.
 
 (** Equality and other typeclass stuff *)
-Global Instance base_lit_dec_eq : EqDecision base_lit.
-Proof. solve_decision. Defined.
 Global Instance bin_op_dec_eq : EqDecision bin_op.
 Proof. solve_decision. Defined.
 Global Instance un_op_dec_eq : EqDecision order.
@@ -580,7 +1082,6 @@ Fixpoint expr_beq (e : expr) (e' : expr) : bool :=
   in
   match e, e' with
   | Var x, Var x' => bool_decide (x = x')
-  | Lit l, Lit l' => bool_decide (l = l')
   | Rec f xl e, Rec f' xl' e' =>
     bool_decide (f = f') && bool_decide (xl = xl') && expr_beq e e'
   | BinOp op e1 e2, BinOp op' e1' e2' =>
@@ -590,22 +1091,40 @@ Fixpoint expr_beq (e : expr) (e' : expr) : bool :=
   | GlobalUnlock, GlobalUnlock => true
   | App e el, App e' el' | Case e el, Case e' el' =>
     expr_beq e e' && expr_list_beq el el'
-  | Read o e, Read o' e' => bool_decide (o = o') && expr_beq e e'
-  | Write o e1 e2, Write o' e1' e2' =>
-    bool_decide (o = o') && expr_beq e1 e1' && expr_beq e2 e2'
-  | CAS e0 e1 e2, CAS e0' e1' e2' =>
-    expr_beq e0 e0' && expr_beq e1 e1' && expr_beq e2 e2'
-  | Alloc e, Alloc e' | Fork e, Fork e' => expr_beq e e'
-  | Free e1 e2, Free e1' e2' => expr_beq e1 e1' && expr_beq e2 e2'
+  | Fork e, Fork e' => expr_beq e e'
+  | Alloc e1 e2, Alloc e1' e2' => expr_beq e1 e1' && expr_beq e2 e2'
+  | Free e1 e2 e3, Free e1' e2' e3' => expr_beq e1 e1' && expr_beq e2 e2' && expr_beq e3 e3'
+  | MLit v, MLit v' => bool_decide (v = v')
+  | Load o m e, Load o' m' e' =>
+    bool_decide (o = o') && bool_decide (m = m') && expr_beq e e'
+  | Store o m e1 e2, Store o' m' e1' e2' =>
+    bool_decide (o = o') && bool_decide (m = m') && expr_beq e1 e1' && expr_beq e2 e2'
+  | MemCopy o m e1 e2, MemCopy o' m' e1' e2' =>
+    bool_decide (o = o') && bool_decide (m = m') && expr_beq e1 e1' && expr_beq e2 e2'
+  | MkTuple el, MkTuple el' => expr_list_beq el el'
+  | Proj i e, Proj i' e' => bool_decide (i = i') && expr_beq e e'
+  | MkVariant t e, MkVariant t' e' => bool_decide (t = t') && expr_beq e e'
+  | VariantTag e, VariantTag e' | VariantData e, VariantData e' => expr_beq e e'
+  | MCAS m e0 e1 e2, MCAS m' e0' e1' e2' =>
+    bool_decide (m = m') && expr_beq e0 e0' && expr_beq e1 e1' && expr_beq e2 e2'
+  | GetDiscr m e, GetDiscr m' e' => bool_decide (m = m') && expr_beq e e'
+  | MkUnion m i e, MkUnion m' i' e' => bool_decide (m = m') && bool_decide (i = i') && expr_beq e e'
+  | UnOp op e, UnOp op' e' => bool_decide (op = op') && expr_beq e e'
+  | FnAlloc e, FnAlloc e' | FnLoad e, FnLoad e' => expr_beq e e'
+  | Abort, Abort => true
   | _, _ => false
   end.
 Lemma expr_beq_correct (e1 e2 : expr) : expr_beq e1 e2 ↔ e1 = e2.
 Proof.
   revert e1 e2; fix FIX 1.
-    destruct e1 as [| | | | |? el1| | | | | |? el1| | |],
-             e2 as [| | | | |? el2| | | | | |? el2| | |]; simpl; try done;
+    destruct e1 as [ | | | |? el1 | | |? el1 | | | | | | | |el1 | | | | | | | | | | |],
+             e2 as [ | | | |? el2 | | |? el2 | | | | | | | |el2 | | | | | | | | | | |]; simpl; try done;
   rewrite ?andb_True ?bool_decide_spec ?FIX;
   try (split; intro; [destruct_and?|split_and?]; congruence).
+  - match goal with |- context [?F el1 el2] => assert (F el1 el2 ↔ el1 = el2) end.
+    { revert el2. induction el1 as [|el1h el1q]; destruct el2; try done.
+      specialize (FIX el1h). naive_solver. }
+    clear FIX. naive_solver.
   - match goal with |- context [?F el1 el2] => assert (F el1 el2 ↔ el1 = el2) end.
     { revert el2. induction el1 as [|el1h el1q]; destruct el2; try done.
       specialize (FIX el1h). naive_solver. }
@@ -624,8 +1143,9 @@ Proof.
  refine (λ v1 v2, cast_if (decide (of_val v1 = of_val v2))); abstract naive_solver.
 Defined.
 
-Global Instance expr_inhabited : Inhabited expr := populate (Lit LitPoison).
-Global Instance val_inhabited : Inhabited val := populate (LitV LitPoison).
+Global Instance expr_inhabited : Inhabited expr := populate (MLit unitV).
+Global Instance val_inhabited : Inhabited val := populate (MLitV unitV).
+Global Instance state_inhabited : Inhabited state := populate (State ∅ false ∅).
 
 Canonical Structure stateO := leibnizO state.
 Canonical Structure valO := leibnizO val.
@@ -658,13 +1178,71 @@ Notation Seq e1 e2 := (Let BAnon e1 e2) (only parsing).
 Notation LamV xl e := (RecV BAnon xl e) (only parsing).
 Notation LetCtx x e2 := (AppRCtx (LamV [x] e2) [] []).
 Notation SeqCtx e2 := (LetCtx BAnon e2).
-Notation Skip := (Seq (Lit LitPoison) (Lit LitPoison)).
-Coercion lit_of_bool : bool >-> base_lit.
+Notation Skip := (Seq (MLit unitV) (MLit unitV)).
 Notation If e0 e1 e2 := (Case e0 (@cons expr e2 (@cons expr e1 (@nil expr))))
   (only parsing).
-Notation Newlft := (Lit LitPoison) (only parsing).
+Notation Newlft := (MLit unitV) (only parsing).
 Notation Endlft := (Seq Skip (Seq Skip Skip)) (only parsing).
 Notation Share := (Seq Skip Skip) (only parsing).
 Notation UniqBor := (Seq Skip Skip) (only parsing).
 Notation ReBor := (Seq Skip Skip) (only parsing).
 Notation SplitBor := (Seq Skip Skip) (only parsing).
+
+(** The address of a place as a pointer value: the value of the address [e], after one
+    step. The instructions on places that need a step before they access the place (for
+    later credits and time receipts) take their addresses with it: [share] and [memcpy]. *)
+Notation place_addr e := (Let (BNamed "_v") e (Var "_v")) (only parsing).
+
+(** A shared borrow of the place at the address [e]: the pointer value of the address, after
+    one step (for the credits and the time receipt of the new reference). It is the
+    instruction of the unified shared borrow ([type_share_place_instr] of
+    [typing/place_fat.v]); notation [&ˢ e]. *)
+Definition share (e : expr) : expr := place_addr e.
+
+(** [k] program steps before [e] (for later credits and time receipts). The shared borrow of
+    a compound place takes one step for each leaf and struct node of the place
+    ([type_share_place_instr] of [typing/place_fat.v]). *)
+Fixpoint skips (k : nat) (e : expr) : expr :=
+  match k with O => e | S k => Seq Skip (skips k e) end.
+
+(** A byte copy of the bytes of a value of [m] from the place at the address [e2] to the
+    place at the address [e1]: a non-atomic [MemCopy] (byte-preserving), each address taken
+    in one step ([place_addr]). It is the instruction of the unified place copies
+    ([type_memcpy_copy_place_instr], [type_memcpy_move_place_instr] of
+    [typing/place_memcpy.v]); notation [e1 <-ᵇ{m} e2]. *)
+Definition memcpy (m : mty) (e1 e2 : expr) : expr :=
+  MemCopy Na1Ord m (place_addr e1) (place_addr e2).
+
+(** A mutable (unique) borrow of the place at the address [e]: two steps (for the credits
+    and the time receipts of the new borrow), then the pointer value of the address. It is
+    the instruction of the unified mutable borrow ([type_borrow_place_instr] of
+    [typing/place_puniq.v]); notation [&ᵘ e]. *)
+Definition borrow_uniq (e : expr) : expr := Seq (Seq Skip Skip) e.
+
+(** An array repeat [[e; n]] (MiniRust's [ValueExpr::Repeat]): the array of [n] copies of the
+    value of [e], which is evaluated once (for [n = 0] its value is dropped without being
+    used). It is a derived form, not a language construct: [e] is bound to ["_r"] (one beta
+    step), then a tuple of [n] copies of ["_r"] is built ([MkTuple], one step). Its typing
+    rules are [type_array_repeat_copy_instr] and [type_array_repeat_one_instr] of
+    [typing/array.v]. *)
+Definition array_repeat (n : nat) (e : expr) : expr :=
+  Let (BNamed "_r") e (MkTuple (replicate n (Var "_r"))).
+
+Lemma is_closed_repeat_body X n : "_r" ∈ X → is_closed X (MkTuple (replicate n (Var "_r"))).
+Proof.
+  intros HX. induction n as [|n IH]; [done|]. simpl in *. apply andb_True. split; [|done].
+  by apply bool_decide_pack.
+Qed.
+
+(** ** Intrinsics
+
+MiniRust's [Assume] intrinsic is a derived form; [Abort] is the expression [Abort] (see
+[design_docs/minirust-ops.md] for the other intrinsics). *)
+
+(** [assume e] (MiniRust's [IntrinsicOp::Assume]): the unit value if [e] is [true], UB
+    (stuck) if it is [false]. *)
+Definition assume (e : expr) : expr := If e (MLit unitV) stuck_term.
+
+Global Instance array_repeat_body_closed n :
+  Closed (BAnon :b: [BNamed "_r"] +b+ []) (MkTuple (replicate n (Var "_r"))).
+Proof. apply is_closed_repeat_body. set_solver. Qed.

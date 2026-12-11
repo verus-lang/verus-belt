@@ -1,52 +1,51 @@
 From lrust.lang Require Export notation.
-From lrust.lang Require Import heap proofmode memcpy.
+From lrust.lang Require Import heap lifting proofmode.
 Set Default Proof Using "Type".
 
+(** [new [n; a]] allocates [n] bytes aligned to [a] (a power of two). A zero-sized
+    allocation allocates one byte (which is never freed: [delete] of zero bytes does
+    nothing), so that the pointer is aligned. *)
 Definition new : val :=
-  λ: ["n"],
-    if: "n" ≤ #0 then #((42%positive, 1337):loc)
-    else Alloc "n".
+  λ: ["n"; "a"],
+    if: "n" ≤ #0 then Alloc #1 "a"
+    else Alloc "n" "a".
 
+(** [delete [n; a; l]] frees the [n] bytes at [l], allocated by [new [n; a]]. *)
 Definition delete : val :=
-  λ: ["n"; "loc"],
+  λ: ["n"; "a"; "loc"],
     if: "n" ≤ #0 then #☠
-    else Free "n" "loc".
+    else Free "n" "a" "loc".
 
 Section specs.
   Context `{!lrustGS Σ}.
 
-  Lemma wp_new E n:
-    0 ≤ n →
-    {{{ True }}} new [ #n ] @ E
-    {{{ l, RET LitV $ LitLoc l;
-        (†l…(Z.to_nat n) ∨ ⌜n = 0⌝) ∗ l ↦∗ repeat (LitV LitPoison) (Z.to_nat n) }}}.
+  Lemma wp_new E n (a : nat) :
+    0 ≤ n → is_pow2 a →
+    {{{ True }}} new [ #n; #a ] @ E
+    {{{ l, RET #l;
+        ⌜loc_aligned l a⌝ ∗ ⌜ptr_valid_range l (Z.to_nat n)⌝ ∗ (†l…(Z.to_nat n) ∨ ⌜n = 0⌝) ∗
+        l ↦b replicate (Z.to_nat n) Uninit }}}.
   Proof.
-    iIntros (? Φ) "_ HΦ". wp_lam. wp_op; case_bool_decide.
-    - wp_if. assert (n = 0) as -> by lia. iApply "HΦ".
-      rewrite heap_mapsto_vec_nil. auto.
-    - wp_if. wp_alloc l as "H↦" "H†". lia. iApply "HΦ". subst sz. iFrame.
+    iIntros (? Ha Φ) "_ HΦ". have ? := is_pow2_pos a Ha. wp_lam. wp_op; case_bool_decide.
+    - wp_if. assert (n = 0) as -> by lia.
+      iApply wp_alloc_bytes; [lia|by rewrite Nat2Z.id|lia|done|].
+      iIntros "!>" (l sz) "(_ & %Hal & %Hv & _ & _)". iApply "HΦ". rewrite Nat2Z.id in Hal.
+      rewrite heap_mapsto_bytes_nil. iSplit; [done|]. iSplit; [|by iSplit; [iRight|]].
+      iPureIntro. eapply ptr_valid_range_le; [done|lia].
+    - wp_if. iApply wp_alloc_bytes; [lia|by rewrite Nat2Z.id|lia|done|].
+      iIntros "!>" (l sz) "(-> & %Hal & %Hv & H† & H↦)".
+      iApply "HΦ". rewrite !Nat2Z.id in Hal Hv |- *. iFrame. auto.
   Qed.
 
-  Lemma wp_delete vl (n: Z) l E :
-    ↑non_atomic_cell_map.naN ⊆ E → n = length vl →
-    {{{ l ↦∗ vl ∗ (†l…(length vl) ∨ ⌜n = 0⌝) }}}
-      delete [ #n; #l] @ E
+  Lemma wp_delete bs (n: Z) (a : nat) l E :
+    ↑naN ⊆ E → n = length bs → is_pow2 a → loc_aligned l a →
+    {{{ l ↦b bs ∗ (†l…(length bs) ∨ ⌜n = 0⌝) }}}
+      delete [ #n; #a; #l] @ E
     {{{ RET #☠; True }}}.
   Proof.
-    iIntros (?? Φ) "(H↦ & [H†|%]) HΦ";
-      wp_lam; wp_op; case_bool_decide; try lia;
-      wp_if; try wp_free; by iApply "HΦ".
+    iIntros (?? Ha ? Φ) "(H↦ & [H†|%]) HΦ";
+      wp_lam; wp_op; case_bool_decide; try lia; wp_if; try by iApply "HΦ".
+    have ? := is_pow2_pos a Ha.
+    iApply (wp_free_bytes with "[$H↦ $H†]"); [done|done|by rewrite Nat2Z.id|lia|by rewrite Nat2Z.id|]. iIntros "!> _". by iApply "HΦ".
   Qed.
 End specs.
-
-Notation "letalloc: x <- e1 'in' e2" :=
-  ((Lam [BNamed x%string%E] (Seq (Var x <- e1) e2))
-    [App (of_val new) [ #(LitInt 1)]])%E
-  (at level 102, x at level 1, e1, e2 at level 150) : expr_scope.
-
-Notation "letalloc: x <-{ n } ! e1 'in' e2" :=
-  ((Lam [BNamed x%string%E%E]
-    (Seq (Var x <-{n%Z%E} !e1) e2))
-    [App (of_val new) [ Lit (LitInt n)]])%E
-  (at level 102, x at level 1, e1, e2 at level 150,
-    format "letalloc:  x  <-{ n }  ! e1  'in'  e2") : expr_scope.

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Print the proof state of a VerusBelt .v file just after a given line.
+# Usage: coq-goals FILE LINE
+# Checks only the prefix of FILE (lines 1..LINE) against already-built .vo
+# dependencies, then runs `Show.`; it does not touch the repo.
+set -euo pipefail
+REPO="${REPO:-$(git -C "$(dirname "$(realpath "$1")")" rev-parse --show-toplevel 2>/dev/null || echo "$HOME/verus-belt")}"
+file=$(realpath "$1"); line=$2
+eval "$(opam env --switch=verusbelt --set-switch)"
+tmp=$(mktemp -d /tmp/coq-goals.XXXXXX)
+trap 'rm -rf "$tmp"' EXIT
+{ head -n "$line" "$file"; printf '\nShow.\n'; } > "$tmp/Goals.v"
+cd "$REPO"
+args=$(grep -E '^-[QR] ' _CoqProject | tr '\n' ' ')
+# Errors at EOF about unfinished proofs are expected; show everything else.
+# shellcheck disable=SC2086
+timeout --kill-after=10 "${COQ_GOALS_TIMEOUT:-600}" coqc $args -q "$tmp/Goals.v" 2>&1 | sed "s#$tmp/Goals.v#$file#g" \
+  | awk '/^Error:/{e=1; buf=$0; next} e && /(incomplete proof|pending proofs)/{e=0; next} e{print buf; e=0} {print}' || true

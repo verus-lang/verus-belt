@@ -44,6 +44,11 @@ src/lambda_verus/lifetime/lifetime_internals/reborrow.v
 src/lambda_verus/lifetime/lifetime_internals/unborrow.v
 src/lambda_verus/lifetime/lifetime_internals/unnest.v
 src/lambda_verus/lifetime/lifetime_full.v
+src/lambda_verus/lifetime/lifetime_special_tests.v
+src/lambda_verus/lifetime/guarded_bor.v
+src/lambda_verus/lifetime/guarded_bor_tests.v
+src/lambda_verus/lifetime/guarded_bor_proph.v
+src/lambda_verus/lifetime/guarded_bor_proph_tests.v
 
 src/lambda_verus/util/basic.v
 src/lambda_verus/util/vector.v
@@ -53,8 +58,6 @@ src/lambda_verus/util/fancy_lists.v
 src/lambda_verus/util/adequacy_util.v
 src/lambda_verus/util/cancellable_na_invariants.v
 src/lambda_verus/util/cancellable.v
-src/lambda_verus/util/cellmap.v
-src/lambda_verus/util/non_atomic_cell_map.v
 src/lambda_verus/util/atomic_lock_counter.v
 
 src/lambda_verus/prophecy/syn_type.v
@@ -64,15 +67,16 @@ src/lambda_verus/prophecy/prophecy.v
 
 src/lambda_verus/lang/adequacy.v
 src/lambda_verus/lang/heap.v
+src/lambda_verus/lang/minirust.v
 src/lambda_verus/lang/lang.v
 src/lambda_verus/lang/lifting.v
 src/lambda_verus/lang/notation.v
 src/lambda_verus/lang/proofmode.v
 src/lambda_verus/lang/races.v
+src/lambda_verus/lang/minirust_tests.v
 src/lambda_verus/lang/tactics.v
 src/lambda_verus/lang/time.v
 src/lambda_verus/lang/lib/new_delete.v
-src/lambda_verus/lang/lib/memcpy.v
 src/lambda_verus/lang/lib/spawn.v
 
 # Type-specs
@@ -83,38 +87,58 @@ src/lambda_verus/util/proph_bor.v
 src/lambda_verus/typing/lifetime.v
 src/lambda_verus/typing/lft_contexts.v
 src/lambda_verus/typing/inv_context.v
+src/lambda_verus/typing/lstate.v
 src/lambda_verus/typing/type.v
 src/lambda_verus/typing/type_context.v
 src/lambda_verus/typing/cont_context.v
 src/lambda_verus/typing/cont.v
 src/lambda_verus/typing/product.v
 src/lambda_verus/typing/programs.v
-src/lambda_verus/typing/programs_util.v
-src/lambda_verus/typing/programs_util_own.v
 src/lambda_verus/typing/programs_util_atomic.v
 src/lambda_verus/typing/bool.v
 src/lambda_verus/typing/int.v
-src/lambda_verus/typing/shr_bor.v
 src/lambda_verus/typing/uniq_util.v
 src/lambda_verus/typing/ghost.v
-src/lambda_verus/typing/uniq_bor.v
 src/lambda_verus/typing/uninit.v
 src/lambda_verus/typing/freeable_util.v
+src/lambda_verus/typing/bytes_layout.v
 src/lambda_verus/typing/own.v
+src/lambda_verus/typing/value_ctx.v
+src/lambda_verus/typing/shr_bor.v
+src/lambda_verus/typing/uniq_bor.v
+src/lambda_verus/typing/ltype.v
+src/lambda_verus/typing/lpath.v
+src/lambda_verus/typing/lty_wf.v
+src/lambda_verus/typing/pctx_acc.v
+src/lambda_verus/typing/vplace.v
+src/lambda_verus/typing/place_own.v
+src/lambda_verus/typing/place_shr.v
+src/lambda_verus/typing/place_resolve.v
+src/lambda_verus/typing/place_puniq.v
+src/lambda_verus/typing/place_sum.v
+src/lambda_verus/typing/place_deep.v
+src/lambda_verus/typing/place_pshr.v
+src/lambda_verus/typing/place_res.v
+src/lambda_verus/typing/place_res_view.v
+src/lambda_verus/typing/place_res_rslv.v
+src/lambda_verus/typing/place_res_ops.v
+src/lambda_verus/typing/place_res_copy.v
+src/lambda_verus/typing/function.v
+src/lambda_verus/typing/subtype.v
+src/lambda_verus/typing/place_xprod.v
 src/lambda_verus/typing/pptr.v
 src/lambda_verus/typing/pcell.v
+src/lambda_verus/typing/pcell_borrow.v
+src/lambda_verus/typing/gmb_cells.v
+src/lambda_verus/typing/gmb_cells_tests.v
 src/lambda_verus/typing/tracked.v
 src/lambda_verus/typing/mod_ty.v
-src/lambda_verus/typing/product_split.v
-src/lambda_verus/typing/type_sum.v
-src/lambda_verus/typing/borrow.v
 src/lambda_verus/typing/sum.v
 src/lambda_verus/typing/ra.v
 src/lambda_verus/typing/proph_protocol.v
 src/lambda_verus/typing/protocol.v
 src/lambda_verus/typing/local_inv.v
 src/lambda_verus/typing/atomic_inv.v
-src/lambda_verus/typing/function.v
 src/lambda_verus/typing/base_type.v
 src/lambda_verus/typing/fixpoint.v
 src/lambda_verus/typing/spawn.v
@@ -123,6 +147,18 @@ src/lambda_verus/typing/soundness.v
 src/lambda_verus/typing/examples/assert.v
 src/lambda_verus/typing/examples/list.v
 src/lambda_verus/typing/examples/pcell_example.v
+src/lambda_verus/typing/examples/own.v
+src/lambda_verus/typing/examples/place_own.v
+src/lambda_verus/typing/examples/get_first.v
+src/lambda_verus/typing/examples/place_deep.v
+src/lambda_verus/typing/examples/get_some_first.v
+src/lambda_verus/typing/examples/get_snd.v
+src/lambda_verus/typing/examples/place_pshr.v
+src/lambda_verus/typing/examples/discr_frozen.v
+src/lambda_verus/typing/examples/place_res.v
+src/lambda_verus/typing/examples/function.v
+src/lambda_verus/typing/examples/new.v
+src/lambda_verus/typing/examples/place_struct.v
 
 
 -arg -w -arg -argument-scope-delimiter

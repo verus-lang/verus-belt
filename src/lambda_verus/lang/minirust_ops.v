@@ -1,0 +1,364 @@
+(** * MiniRust's operators: syntax and semantics
+
+This file defines, following MiniRust ([spec/lang/syntax.md], [spec/lang/step/operators.md],
+[spec/lang/types.md]), the pure parts of the semantics of MiniRust's unary and binary
+operators on the values of [minirust.v]:
+
+- [int_wrap]: [IntType::bring_in_bounds] (two's complement wrapping into the range of an
+  integer type);
+- [int_bin_op] and [int_bin_op_eval]: [BinOp::Int(IntBinOp)] ([eval_int_bin_op]; [None] is
+  UB), [int_ovf_op] and [int_ovf_result]: [BinOp::IntWithOverflow];
+- [ord_op], [val_cmp] and [ord_result]: the comparisons of [BinOp::Rel(RelOp)]
+  ([Lt], [Le], [Gt], [Ge], [Cmp], [Eq], [Ne]) of integers, Booleans, and thin and wide
+  pointers (by address, [compare_ptr]);
+- [signed_deref]: [signed_dereferenceable], for [PtrOffset { inbounds: true }] and
+  [PtrOffsetFrom { inbounds: true }];
+- [un_op] and [un_op_eval]: [UnOp] ([IntUnOp], [CastOp::IntToInt], [CastOp::Transmute],
+  [GetThinPointer], [GetMetadata], [ComputeSize], [ComputeAlign]) and the
+  [PointerExposeProvenance] intrinsic.
+
+The expression language ([lang.v]) integrates them: [BinOp (IntOp op it)],
+[BinOp (IntOvfOp op it)], [BinOp CmpOp] and the other comparisons, [BinOp OffsetInbOp],
+[BinOp (OffsetFromOp inb nonneg)] ([bin_op_eval]), and [UnOp op e] ([UnOpS]). MiniRust's [Assume]
+is the derived form [assume e]; [Abort] is the expression [Abort] ([AbortS]). The coverage of
+MiniRust, the deviations and what is blocked are in [design_docs/minirust-ops.md].
+
+MiniRust's binary operators are typed: the type of the left operand decides the wrapping of
+an integer result. Here the values are untyped, so the integer operators carry their
+[IntType] ([IntOp op it], as [eval_bin_op] reads it from [l_ty]). *)
+
+From stdpp Require Import ssreflect.
+From lrust.lang Require Export minirust.
+Set Default Proof Using "Type".
+
+Local Open Scope Z_scope.
+
+(** ** Integers *)
+
+(** The number of bits of an integer type. *)
+Definition int_bits (it : IntType) : Z := 8 * Z.of_nat (int_size it).
+
+(** MiniRust's [IntType::bring_in_bounds]: the integer of [it] that is equal to [z] modulo
+    [2 ^ int_bits it] (the decoding of the encoding of [z], [decode_encode_int_wrap]). *)
+Definition int_wrap (it : IntType) (z : Z) : Z :=
+  let u := z `mod` int_modulus it in
+  if int_signed it && bool_decide (int_modulus it / 2 ≤ u) then u - int_modulus it else u.
+
+Lemma int_modulus_even it : (0 < int_size it)%nat → int_modulus it = 2 * (int_modulus it / 2).
+Proof.
+  intros Hs. rewrite /int_modulus. destruct (int_size it) as [|n]; [lia|].
+  rewrite Nat2Z.inj_succ Z.pow_succ_r; [|lia].
+  have -> : 256 * 256 ^ Z.of_nat n = (256 ^ Z.of_nat n * 128) * 2 by lia.
+  rewrite Z.div_mul; lia.
+Qed.
+
+Lemma int_wrap_in_range it z : (0 < int_size it)%nat → int_in_range it (int_wrap it z).
+Proof.
+  intros Hs. have HM := int_modulus_pos it. have He := int_modulus_even it Hs.
+  have Hu := Z.mod_pos_bound z (int_modulus it) HM.
+  rewrite /int_wrap /int_in_range. destruct (int_signed it); simpl; [|lia].
+  case_bool_decide; lia.
+Qed.
+
+Lemma int_wrap_id it z : int_in_range it z → int_wrap it z = z.
+Proof.
+  intros Hz. have HM := int_modulus_pos it.
+  have Hdiv := Z.div_mod (int_modulus it) 2.
+  have Hmod2 := Z.mod_pos_bound (int_modulus it) 2.
+  rewrite /int_wrap. rewrite /int_in_range in Hz. destruct (int_signed it); simpl.
+  - destruct (decide (0 ≤ z)).
+    + rewrite Z.mod_small; [|lia]. rewrite bool_decide_false //; lia.
+    + rewrite -(Z_mod_plus_full z 1) Z.mod_small; [|lia].
+      rewrite bool_decide_true; lia.
+  - rewrite Z.mod_small //.
+Qed.
+
+(** The bytes of an integer decode to its wrapping, at every integer type of the same
+    (non-zero) size: the transmutation of integers ([TransmuteOp (MInt it1) (MInt it2)]). *)
+Lemma decode_encode_int_wrap it1 it2 z :
+  int_size it1 = int_size it2 → (0 < int_size it2)%nat →
+  decode_int it2 (encode_int it1 z) = Some (int_wrap it2 z).
+Proof.
+  intros Hsz Hs. have HM : int_modulus it1 = int_modulus it2 by rewrite /int_modulus Hsz.
+  rewrite /decode_int length_encode_int decide_True //.
+  rewrite /encode_int mapM_byte_of_Init; [|apply le_digits_range]. simpl.
+  have Hu := Z.mod_pos_bound z (int_modulus it1) (int_modulus_pos it1).
+  rewrite le_value_digits; [|done]. rewrite HM.
+  rewrite decide_True; [done|]. by apply int_wrap_in_range.
+Qed.
+
+(** *** Binary integer operators *)
+
+(** MiniRust's [IntBinOp]. The unchecked operations are UB on overflow; [IDiv], [IDivExact]
+    and [IRem] are UB on a zero divisor and on overflow ([int::MIN / -1]), [IDivExact] also
+    on a non-zero remainder; [IShlUnchecked] and [IShrUnchecked] are UB on a shift amount
+    out of [[0, int_bits it)]. *)
+Inductive int_bin_op : Set :=
+| IAdd | IAddUnchecked | ISub | ISubUnchecked | IMul | IMulUnchecked
+| IDiv | IDivExact | IRem
+| IShl | IShlUnchecked | IShr | IShrUnchecked
+| IBitAnd | IBitOr | IBitXor.
+
+Global Instance int_bin_op_eq_dec : EqDecision int_bin_op.
+Proof. solve_decision. Defined.
+
+(** MiniRust's [eval_int_bin_op op left right left_ty] ([None] is UB), before
+    [bring_in_bounds]. The division and the remainder of [Int] truncate towards zero ([Z.quot],
+    [Z.rem]); the shifts of [Int] are arithmetic ([Z.shiftl], [Z.shiftr]); the wrapping
+    shifts take the shift amount modulo [int_bits it] ([rem_euclid]). *)
+Definition int_bin_op_eval (op : int_bin_op) (it : IntType) (z1 z2 : Z) : option Z :=
+  match op with
+  | IAdd => Some (z1 + z2)
+  | IAddUnchecked => if decide (int_in_range it (z1 + z2)) then Some (z1 + z2) else None
+  | ISub => Some (z1 - z2)
+  | ISubUnchecked => if decide (int_in_range it (z1 - z2)) then Some (z1 - z2) else None
+  | IMul => Some (z1 * z2)
+  | IMulUnchecked => if decide (int_in_range it (z1 * z2)) then Some (z1 * z2) else None
+  | IDiv => if decide (z2 ≠ 0 ∧ int_in_range it (z1 ÷ z2)) then Some (z1 ÷ z2) else None
+  | IDivExact =>
+      if decide (z2 ≠ 0 ∧ int_in_range it (z1 ÷ z2) ∧ Z.rem z1 z2 = 0) then Some (z1 ÷ z2)
+      else None
+  | IRem => if decide (z2 ≠ 0 ∧ int_in_range it (z1 ÷ z2)) then Some (Z.rem z1 z2) else None
+  | IShl => Some (Z.shiftl z1 (z2 `mod` int_bits it))
+  | IShlUnchecked => if decide (0 ≤ z2 < int_bits it) then Some (Z.shiftl z1 z2) else None
+  | IShr => Some (Z.shiftr z1 (z2 `mod` int_bits it))
+  | IShrUnchecked => if decide (0 ≤ z2 < int_bits it) then Some (Z.shiftr z1 z2) else None
+  | IBitAnd => Some (Z.land z1 z2)
+  | IBitOr => Some (Z.lor z1 z2)
+  | IBitXor => Some (Z.lxor z1 z2)
+  end.
+
+(** MiniRust's [IntBinOpWithOverflow]: the wrapped result and whether it overflowed. *)
+Inductive int_ovf_op : Set := OAdd | OSub | OMul.
+
+Global Instance int_ovf_op_eq_dec : EqDecision int_ovf_op.
+Proof. solve_decision. Defined.
+
+Definition int_ovf_op_eval (op : int_ovf_op) (z1 z2 : Z) : Z :=
+  match op with OAdd => z1 + z2 | OSub => z1 - z2 | OMul => z1 * z2 end.
+
+(** The pair (a tuple value) of the wrapped result and the overflow flag. *)
+Definition int_ovf_result (op : int_ovf_op) (it : IntType) (z1 z2 : Z) : Value :=
+  let r := int_ovf_op_eval op z1 z2 in
+  VTuple [VInt (int_wrap it r); VBool (bool_decide (¬ int_in_range it r))].
+
+(** ** Comparisons *)
+
+(** The comparisons of MiniRust's [RelOp]: the orderings [Lt], [Le], [Gt], [Ge], [Cmp],
+    and the equalities [Eq], [Ne] (MiniRust's [eval_rel_op] treats them alike: [Eq] is
+    [ord.is_eq()]). *)
+Inductive ord_op : Set := OrdLt | OrdLe | OrdGt | OrdGe | OrdCmp | OrdEq | OrdNe.
+
+Global Instance ord_op_eq_dec : EqDecision ord_op.
+Proof. solve_decision. Defined.
+
+(** MiniRust's [eval_rel_op]: a Boolean, or for [Cmp] an [i8] ([-1], [0] or [1]). *)
+Definition ord_result (o : ord_op) (c : comparison) : Value :=
+  match o with
+  | OrdLt => VBool (bool_decide (c = Lt))
+  | OrdLe => VBool (bool_decide (c ≠ Gt))
+  | OrdGt => VBool (bool_decide (c = Gt))
+  | OrdGe => VBool (bool_decide (c ≠ Lt))
+  | OrdCmp => VInt (match c with Lt => -1 | Eq => 0 | Gt => 1 end)
+  | OrdEq => VBool (bool_decide (c = Eq))
+  | OrdNe => VBool (bool_decide (c ≠ Eq))
+  end.
+
+Definition bool_to_Z (b : bool) : Z := if b then 1 else 0.
+
+(** The comparison of the metadata of two wide pointers (MiniRust's [compare_ptr]): the
+    lengths ([ElementCount]) as integers; there are no vtable pointers here. *)
+Definition meta_cmp (m1 m2 : Value) : option comparison :=
+  match m1, m2 with
+  | VInt n1, VInt n2 => Some (Z.compare n1 n2)
+  | _, _ => None
+  end.
+
+(** The comparison of two integers, two Booleans ([false < true]), two thin pointers or two
+    wide pointers (MiniRust's [compare_ptr]: lexicographically by the address and then the
+    metadata; the provenance is ignored). Allocations are disjoint ([AllocS] in [lang.v]),
+    so two pointers into live allocations are equal iff they are the same location. A wide
+    pointer is the tuple [VTuple [VPtr l; m]]: a struct of the same value also gets a result,
+    which is harmless, since MiniRust's comparison of such a struct is ill-formed. *)
+Definition val_cmp (v1 v2 : Value) : option comparison :=
+  match v1, v2 with
+  | VInt z1, VInt z2 => Some (Z.compare z1 z2)
+  | VBool b1, VBool b2 => Some (Z.compare (bool_to_Z b1) (bool_to_Z b2))
+  | VPtr l1, VPtr l2 => Some (Z.compare l1.2 l2.2)
+  | VTuple [VPtr l1; m1], VTuple [VPtr l2; m2] =>
+      c ← meta_cmp m1 m2;
+      Some (match Z.compare l1.2 l2.2 with Eq => c | c' => c' end)
+  | _, _ => None
+  end.
+
+Lemma ord_result_lt z1 z2 : ord_result OrdLt (Z.compare z1 z2) = VBool (bool_decide (z1 < z2)).
+Proof. rewrite /=. f_equal. apply bool_decide_ext, Z.compare_lt_iff. Qed.
+Lemma ord_result_le z1 z2 : ord_result OrdLe (Z.compare z1 z2) = VBool (bool_decide (z1 ≤ z2)).
+Proof. rewrite /=. f_equal. apply bool_decide_ext, Z.compare_le_iff. Qed.
+Lemma ord_result_gt z1 z2 : ord_result OrdGt (Z.compare z1 z2) = VBool (bool_decide (z1 > z2)).
+Proof. rewrite /=. f_equal. apply bool_decide_ext. rewrite Z.compare_gt_iff. lia. Qed.
+Lemma ord_result_ge z1 z2 : ord_result OrdGe (Z.compare z1 z2) = VBool (bool_decide (z1 >= z2)).
+Proof. rewrite /=. f_equal. apply bool_decide_ext. rewrite Z.compare_ge_iff. lia. Qed.
+
+(** The three-way comparison of two integers. *)
+Definition cmp_int (z1 z2 : Z) : Z := if decide (z1 < z2) then -1 else if decide (z1 = z2) then 0 else 1.
+
+Lemma ord_result_cmp z1 z2 : ord_result OrdCmp (Z.compare z1 z2) = VInt (cmp_int z1 z2).
+Proof.
+  rewrite /= /cmp_int. destruct (Z.compare_spec z1 z2); repeat case_decide; f_equal; lia.
+Qed.
+
+Lemma ord_result_eq z1 z2 : ord_result OrdEq (Z.compare z1 z2) = VBool (bool_decide (z1 = z2)).
+Proof. rewrite /=. f_equal. apply bool_decide_ext. apply Z.compare_eq_iff. Qed.
+Lemma ord_result_ne z1 z2 : ord_result OrdNe (Z.compare z1 z2) = VBool (bool_decide (z1 ≠ z2)).
+Proof. rewrite /=. f_equal. apply bool_decide_ext. rewrite Z.compare_eq_iff. done. Qed.
+
+(** ** Pointers *)
+
+(** MiniRust's [signed_dereferenceable ptr len]: the [|n|] bytes after [l] (for [n ≥ 0])
+    or before [l] (for [n < 0]) are in the live allocation of [l] (its block): they are all
+    [alive] (allocations are whole blocks, so a range of live bytes of a block is in one
+    allocation). *)
+Definition signed_deref (alive : loc → Prop) (l : loc) (n : Z) : Prop :=
+  ∀ i, 0 ≤ i < Z.abs n → alive (l.1, l.2 + Z.min n 0 + i).
+
+Lemma signed_deref_0 alive l : signed_deref alive l 0.
+Proof. intros i ?. lia. Qed.
+
+Lemma signed_deref_impl (alive alive' : loc → Prop) l n :
+  (∀ l', alive l' → alive' l') → signed_deref alive l n → signed_deref alive' l n.
+Proof. intros Ha H i ?. apply Ha, H. done. Qed.
+
+(** The distance [l1 - l2] in bytes of [PtrOffsetFrom { inbounds, nonneg }]; without
+    [inbounds], it is wrapped into [isize]. *)
+Definition ptr_distance (inb : bool) (l1 l2 : loc) : Z :=
+  if inb then l1.2 - l2.2 else int_wrap isize (l1.2 - l2.2).
+
+(** ** Unary operators *)
+
+(** MiniRust's [IntUnOp]. *)
+Inductive int_un_op : Set := INeg | IBitNot | ICountOnes.
+
+Global Instance int_un_op_eq_dec : EqDecision int_un_op.
+Proof. solve_decision. Defined.
+
+(** MiniRust's [eval_count_ones]: the number of ones among the [int_bits it] low bits of the
+    two's complement representation of [z]. *)
+Definition count_ones (it : IntType) (z : Z) : Z :=
+  foldr (λ i acc, (if Z.testbit z (Z.of_nat i) then 1 else 0) + acc) 0
+    (seq 0 (8 * int_size it)).
+
+(** MiniRust's [LayoutStrategy] (the size and alignment of a type, as a function of the
+    pointer metadata): sized, a slice (element size and alignment), or a struct with an
+    unsized tail (its head [struct_layout], see [minirust.v]). Trait objects (vtables) are not
+    supported. *)
+Inductive lay_strategy : Set :=
+| LSSized (sz al : nat)
+| LSSlice (esz al : nat)
+| LSTail (H : struct_layout) (t : lay_strategy).
+
+Global Instance lay_strategy_eq_dec : EqDecision lay_strategy.
+Proof. solve_decision. Defined.
+
+(** MiniRust's [compute_size_and_align] on the metadata [meta] (a value: [()] for a sized
+    type, the [usize] length of a slice; MiniRust's [PointerMetaKind::decode_value]). *)
+Fixpoint ls_size_align (ls : lay_strategy) (meta : Value) : option (nat * nat) :=
+  match ls with
+  | LSSized sz al => if meta is VTuple [] then Some (sz, al) else None
+  | LSSlice esz al =>
+      match meta with
+      | VInt n => if decide (0 ≤ n) then Some (Z.to_nat n * esz, al)%nat else None
+      | _ => None
+      end
+  | LSTail H t =>
+      '(tsz, tal) ← ls_size_align t meta;
+      let al := hl_full_align H tal in
+      Some (align_up (hl_tail_off H tal + tsz) al, al)
+  end.
+
+(** MiniRust's [UnOp] (and the [PointerExposeProvenance] intrinsic, [ExposeOp]):
+    - [IntUnOp op it]: [UnOp::Int(op)] at the type [it];
+    - [IntCastOp it]: [CastOp::IntToInt(it)];
+    - [TransmuteOp m1 m2]: [CastOp::Transmute], from [m1] to [m2];
+    - [ThinPtrOp], [MetaOp]: [GetThinPointer], [GetMetadata] (a wide pointer is the tuple of
+      a thin pointer and its metadata, [ptr_value] of [syn_type.v]);
+    - [SizeOfOp ls], [AlignOfOp ls]: [ComputeSize], [ComputeAlign] for the layout [ls];
+    - [ExposeOp]: [PointerExposeProvenance] (the address of a thin pointer). *)
+Inductive un_op : Set :=
+| IntUnOp (op : int_un_op) (it : IntType)
+| IntCastOp (it : IntType)
+| TransmuteOp (m1 m2 : mty)
+| ThinPtrOp
+| MetaOp
+| SizeOfOp (ls : lay_strategy)
+| AlignOfOp (ls : lay_strategy)
+| ExposeOp.
+
+Global Instance un_op_eq_dec : EqDecision un_op.
+Proof. solve_decision. Defined.
+
+(** The evaluation of a unary operator ([None] is UB, or an operand of the wrong kind). The
+    transmutation is MiniRust's [transmute]: the value is encoded at [m1] and decoded at
+    [m2], which must have the same size; it is UB if the bytes are not a valid value of
+    [m2]. *)
+Definition un_op_eval (op : un_op) (v : Value) : option Value :=
+  match op, v with
+  | IntUnOp INeg it, VInt z => Some (VInt (int_wrap it (- z)))
+  | IntUnOp IBitNot it, VInt z => Some (VInt (int_wrap it (Z.lnot z)))
+  | IntUnOp ICountOnes it, VInt z => Some (VInt (count_ones it z))
+  | IntCastOp it, VInt z => Some (VInt (int_wrap it z))
+  | TransmuteOp m1 m2, v =>
+      if decide (mty_size m1 = mty_size m2) then decode_value m2 (encode_value m1 v) else None
+  | ThinPtrOp, VPtr l => Some (VPtr l)
+  | ThinPtrOp, VTuple [VPtr l; _] => Some (VPtr l)
+  | MetaOp, VPtr _ => Some (VTuple [])
+  | MetaOp, VTuple [VPtr _; m] => Some m
+  | SizeOfOp ls, m => (λ p, VInt (Z.of_nat p.1)) <$> ls_size_align ls m
+  | AlignOfOp ls, m => (λ p, VInt (Z.of_nat p.2)) <$> ls_size_align ls m
+  | ExposeOp, VPtr l => Some (VInt l.2)
+  | _, _ => None
+  end.
+
+(** ** The layout strategy of a layout metadata (MiniRust's [ComputeSize])
+
+[lm_strategy lm]: MiniRust's [LayoutStrategy] of a type of metadata [lm] (sized, a slice of
+sized elements, or a struct with an unsized tail; an invalid type has the size of an empty
+sized type, it has no values). [pm_mval pm]: the metadata of a pointer as a value ([()] for a
+thin pointer, the [usize] length of a slice, MiniRust's [PointerMeta]). For a valid metadata
+([lm_valid]: no invalid tail) whose kind is that of [pm], [ComputeSize] gives the size of the
+value-dependent MiniRust type and the alignment ([ls_size_align_lm]). *)
+Fixpoint lm_strategy (lm : layout_meta) : lay_strategy :=
+  match lm with
+  | LMSized sm => LSSized (mty_size sm.(sm_mty)) (mty_align sm.(sm_mty))
+  | LMSlice em => LSSlice (mty_size em.(sm_mty)) (mty_align em.(sm_mty))
+  | LMTail H _ tm => LSTail H (lm_strategy tm)
+  | LMInvalid _ => LSSized 0 1
+  end.
+
+Definition pm_mval (pm : ptr_meta) : Value :=
+  match pm with PMThin => VTuple [] | PMLen n => VInt (Z.of_nat n) end.
+
+Fixpoint lm_valid (lm : layout_meta) : Prop :=
+  match lm with LMInvalid _ => False | LMTail _ _ tm => lm_valid tm | _ => True end.
+
+Lemma ls_size_align_lm lm pm :
+  lm_kind lm = pm_kind pm → lm_valid lm →
+  ls_size_align (lm_strategy lm) (pm_mval pm) = Some (mty_size (lm_vmty lm pm), lm_align lm).
+Proof.
+  induction lm as [sm|em|H hms tm IH|k]; cbn [lm_kind lm_valid]; intros Hk Hv; [..|done].
+  - by destruct pm.
+  - destruct pm as [|n]; [done|]. cbn [lm_strategy pm_mval lm_vmty ls_size_align].
+    rewrite decide_True; [|lia]. by rewrite Nat2Z.id mty_size_array.
+  - cbn [lm_strategy ls_size_align]. rewrite IH //. cbn [lm_vmty lm_align mbind option_bind].
+    by rewrite /sl_mty /tail_sized_layout /= lm_vmty_align.
+Qed.
+
+(** The value-dependent MiniRust type of an invalid metadata is not that of any allocation. *)
+Lemma lm_vmty_invalid_size l lm pm :
+  ptr_valid_range l (mty_size (lm_vmty lm pm)) → lm_valid lm.
+Proof.
+  induction lm as [sm|em|H hms tm IH|k]; cbn [lm_valid lm_vmty]; intros Hr; [done|done| |].
+  - apply IH. eapply ptr_valid_range_le; [exact Hr|].
+    rewrite /sl_mty /tail_sized_layout /=. etrans; [|apply align_up_ge]. lia.
+  - apply (never_size_invalid l 1); [done|]. move: Hr. by rewrite /lm_mty /never_mty /=.
+Qed.

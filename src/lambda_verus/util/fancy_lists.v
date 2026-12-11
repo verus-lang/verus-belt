@@ -51,9 +51,19 @@ Fixpoint hlookup {Xl} : ∀(xl: hlist F Xl) i, F (Xl !!ₗ i) :=
 
 Fixpoint hrepeat {X} (x: F X) n : hlist F (repeat X n) :=
   match n with 0 => +[] | S m => x +:: hrepeat x m end.
+(** The same with [replicate] (the element types of arrays). *)
+Fixpoint hreplicate {X} n (x: F X) : hlist F (replicate n X) :=
+  match n with 0 => +[] | S m => x +:: hreplicate m x end.
 
 Fixpoint max_hlist_with {Xl} (f: ∀X, F X → nat) (xl: hlist F Xl) : nat :=
   match xl with +[] => 0 | x +:: xl' => f _ x `max` max_hlist_with f xl' end.
+
+Fixpoint hsum (f: ∀X, F X → nat) {Xl} (xl: hlist F Xl) : nat :=
+  match xl with +[] => 0 | x +:: xl' => f _ x + hsum f xl' end.
+
+Lemma hsum_app {Xl Yl} (f: ∀X, F X → nat) (xl: hlist F Xl) (yl: hlist F Yl) :
+  hsum f (happ xl yl) = hsum f xl + hsum f yl.
+Proof. induction xl as [|?? x xl IH]; [done|]. rewrite /= IH. lia. Qed.
 
 Lemma max_hlist_with_ge {Xl} (f: ∀X, F X → _) (xl: hlist F Xl) i :
   f _ (hlookup xl i) ≤ max_hlist_with f xl.
@@ -66,6 +76,26 @@ Fixpoint happly {Y Xl} (fl: hlist (λ X, Y → F X) Xl) (x: Y)
   : hlist F Xl :=
   match fl with +[] => +[] | f +:: fl' => f x +:: happly fl' x end.
 End hlist.
+
+Lemma hmap_hmap {A} {F G H: A → Type} (f: ∀X, G X → H X) (g: ∀X, F X → G X) {Xl} (xl: hlist F Xl) :
+  hmap f (hmap g xl) = hmap (λ X x, f X (g X x)) xl.
+Proof. induction xl; [done|]. by rewrite /= IHxl. Qed.
+
+Lemma hcmap_hmap {A} {F G: A → Type} {Y} (f: ∀X, G X → Y) (g: ∀X, F X → G X) {Xl} (xl: hlist F Xl) :
+  hcmap f (hmap g xl) = hcmap (λ X x, f X (g X x)) xl.
+Proof. induction xl; [done|]. by rewrite /= IHxl. Qed.
+
+Lemma hmap_app {A} {F G: A → Type} (f: ∀X, F X → G X) {Xl Yl} (xl: hlist F Xl) (yl: hlist F Yl) :
+  hmap f (happ xl yl) = happ (hmap f xl) (hmap f yl).
+Proof. induction xl; [done|]. by rewrite /= IHxl. Qed.
+
+Lemma hcmap_app {A} {F: A → Type} {Y} (f: ∀X, F X → Y) {Xl Yl} (xl: hlist F Xl) (yl: hlist F Yl) :
+  hcmap f (happ xl yl) = hcmap f xl ++ hcmap f yl.
+Proof. induction xl; [done|]. by rewrite /= IHxl. Qed.
+
+Lemma length_hcmap {A} {F: A → Type} {Y} (f: ∀X, F X → Y) {Xl} (xl: hlist F Xl) :
+  length (hcmap f xl) = length Xl.
+Proof. induction xl; [done|]. by rewrite /= IHxl. Qed.
 
 Ltac inv_hlist xl := let A := type of xl in
   match eval hnf in A with hlist _ ?Xl =>
@@ -161,6 +191,9 @@ Proof.
   - move=>/= ?. by rewrite psep_app.
 Qed.
 
+Fixpoint preplicate {X} n (x: F X) : plist (replicate n X) :=
+  match n with 0 => -[] | S m => x -:: preplicate m x end.
+
 Fixpoint hlist_to_plist {Xl} (xl: hlist F Xl) : plist Xl :=
   match xl with +[] => -[] | x +:: xl' => x -:: hlist_to_plist xl' end.
 Fixpoint plist_to_hlist {Xl} (xl: plist Xl) : hlist F Xl :=
@@ -185,6 +218,23 @@ Infix "-++" := papp (at level 60, right associativity).
 Notation psep := (λ xl, (psepl xl, psepr xl)).
 Infix "-!!" := plookup (at level 20, right associativity).
 
+(** The last component of a [plist] over [Xl ++ [X]] (the tail of a struct with a tail),
+    and the [plist] of an initial part and a last component. *)
+Definition plast {A} {F: A → Type} {Xl X} (xl: plist F (Xl ++ [X])) : F X := phd (psepr xl).
+Definition psnoc {A} {F: A → Type} {Xl X} (xl: plist F Xl) (x: F X) : plist F (Xl ++ [X]) :=
+  papp (Yl:=[X]) xl (x -:: -[]).
+
+Lemma psepr_last {A} {F: A → Type} {Xl X} (xl: plist F (Xl ++ [X])) : psepr xl = plast xl -:: -[].
+Proof. rewrite /plast. by destruct (psepr xl) as [? []]. Qed.
+Lemma plast_psnoc {A} {F: A → Type} {Xl X} (xl: plist F Xl) (x: F X) : plast (psnoc xl x) = x.
+Proof. by rewrite /plast /psnoc papp_sepr. Qed.
+Lemma psepl_psnoc {A} {F: A → Type} {Xl X} (xl: plist F Xl) (x: F X) : psepl (psnoc xl x) = xl.
+Proof. by rewrite /psnoc papp_sepl. Qed.
+Lemma psnoc_sep {A} {F: A → Type} {Xl X} (xl: plist F (Xl ++ [X])) : psnoc (psepl xl) (plast xl) = xl.
+Proof.
+  rewrite /psnoc /plast. rewrite -{3}(psep_app xl). f_equal. by destruct (psepr xl) as [? []].
+Qed.
+
 Fixpoint pmap {A} {F G: A → Type} (f: ∀X, F X → G X) {Xl} : plist F Xl → plist G Xl :=
   match Xl with [] => id | _::_ => λ '(x -:: xl'), f _ x -:: pmap f xl' end.
 Infix "-<$>" := pmap (at level 61, left associativity).
@@ -193,6 +243,19 @@ Lemma pmap_app {A} {F G: A → Type} {Xl Yl} (f: ∀X, F X → G X)
       (xl: plist F Xl) (yl: plist F Yl) :
   f -<$> (xl -++ yl) = (f -<$> xl) -++ (f -<$> yl).
 Proof. move: xl. elim Xl; [done|]=>/= ?? IH [??]. by rewrite IH. Qed.
+
+Lemma psepl_pmap {A} {F G: A → Type} {Xl Yl} (f: ∀X, F X → G X) (xl: plist F (Xl ++ Yl)) :
+  psepl (pmap f xl) = pmap f (psepl xl).
+Proof. induction Xl as [|X Xl IH]; [done|]. destruct xl as [x xl]. by rewrite /= IH. Qed.
+Lemma psepr_pmap {A} {F G: A → Type} {Xl Yl} (f: ∀X, F X → G X) (xl: plist F (Xl ++ Yl)) :
+  psepr (pmap f xl) = pmap f (psepr xl).
+Proof. induction Xl as [|X Xl IH]; [done|]. destruct xl as [x xl]. by rewrite /= IH. Qed.
+Lemma plast_pmap {A} {F G: A → Type} {Xl X} (f: ∀X, F X → G X) (xl: plist F (Xl ++ [X])) :
+  plast (pmap f xl) = f X (plast xl).
+Proof. rewrite /plast psepr_pmap. by destruct (psepr xl) as [? []]. Qed.
+Lemma pmap_psnoc {A} {F G: A → Type} {Xl X} (f: ∀X, F X → G X) (xl: plist F Xl) (x: F X) :
+  pmap f (psnoc xl x) = psnoc (pmap f xl) (f X x).
+Proof. by rewrite /psnoc pmap_app. Qed.
 
 Fixpoint papply {A} {F: A → Type} {B Xl}
          (fl: plist (λ X, B → F X) Xl) (x: B) : plist F Xl :=
@@ -286,6 +349,9 @@ Fixpoint p2lookup {Xl Yl} : ∀(xl: plist2 Xl Yl) i,
 End plist2.
 
 Arguments plist2 {_} _ _ _.
+
+Fixpoint p2replicate {A} {F: A → A → Type} {X Y} n (x: F X Y) : plist2 F (replicate n X) (replicate n Y) :=
+  match n with 0 => -[] | S m => x -:: p2replicate m x end.
 
 Infix "-2!!" := p2lookup (at level 20, right associativity).
 
@@ -517,6 +583,37 @@ Lemma TCHForall_impl {Xl} (Φ Ψ: ∀X, F X → Prop) (xl: hlist F Xl) :
   (∀X x, Φ X x → Ψ _ x) → TCHForall Φ xl → TCHForall Ψ xl.
 Proof. move=> Imp. elim; constructor; by [apply Imp|]. Qed.
 
+Lemma HForall_impl {Xl} (Φ Ψ: ∀X, F X → Prop) (xl: hlist F Xl) :
+  (∀X x, Φ X x → Ψ _ x) → HForall Φ xl → HForall Ψ xl.
+Proof. move=> Imp. elim; constructor; by [apply Imp|]. Qed.
+
+Lemma hmap_ext_HForall {Xl} (f g: ∀X, F X → G X) (xl: hlist F Xl) :
+  HForall (λ X x, f X x = g X x) xl → hmap f xl = hmap g xl.
+Proof. induction 1; [done|]. by rewrite /= H IHHForall. Qed.
+
+Lemma hcmap_ext_HForall {Y Xl} (f g: ∀X, F X → Y) (xl: hlist F Xl) :
+  HForall (λ X x, f X x = g X x) xl → hcmap f xl = hcmap g xl.
+Proof. induction 1; [done|]. by rewrite /= H IHHForall. Qed.
+
+Lemma HForall_cons_inv {X Xl} (Φ: ∀X, F X → Prop) (x: F X) (xl: hlist F Xl) :
+  HForall Φ (x +:: xl) → Φ _ x ∧ HForall Φ xl.
+Proof.
+  intros H. refine (match H in @HForall _ Yl yl return
+    match yl with +[] => True | y +:: yl' => Φ _ y ∧ HForall Φ yl' end with
+    | HForall_nil _ => I | HForall_cons _ _ _ Hx Hl => conj Hx Hl end).
+Qed.
+
+Lemma HForall_app {Xl Yl} (Φ: ∀X, F X → Prop) (xl: hlist F Xl) (yl: hlist F Yl) :
+  HForall Φ (happ xl yl) ↔ HForall Φ xl ∧ HForall Φ yl.
+Proof.
+  induction xl as [|X Xl x xl IH]; simpl.
+  - split; [by split; [constructor|]|by intros [_ ?]].
+  - split.
+    + intros [Hx Hr]%HForall_cons_inv. apply IH in Hr as [??].
+      split; [by constructor|done].
+    + intros [[Hx Hc]%HForall_cons_inv ?]. constructor; [done|]. by apply IH.
+Qed.
+
 Lemma HForallTwo_impl {Xl} (Φ Ψ: ∀X, F X → G X → Prop) (xl: hlist F Xl) yl :
   (∀X x y, Φ X x y → Ψ X x y) → HForallTwo Φ xl yl → HForallTwo Ψ xl yl.
 Proof. move=> Imp. elim; constructor; by [apply Imp|]. Qed.
@@ -550,6 +647,32 @@ Proof.
   auto.
 Qed.
 End Forall.
+
+Lemma pforall_app {A} {F: A → Type} {Xl Yl} (Φ: ∀X, F X → Prop) (xl: plist F Xl) (yl: plist F Yl) :
+  pforall Φ (papp xl yl) ↔ pforall Φ xl ∧ pforall Φ yl.
+Proof.
+  induction Xl as [|X Xl IH]; simpl; [tauto|]. destruct xl as [x xl]. simpl. rewrite IH. tauto.
+Qed.
+
+Lemma pforall_impl {A} {F: A → Type} {Xl} (Φ Ψ: ∀X, F X → Prop) (xl: plist F Xl) :
+  (∀X x, Φ X x → Ψ X x) → pforall Φ xl → pforall Ψ xl.
+Proof.
+  intros Imp. induction Xl as [|X Xl IH]; simpl; [done|]. destruct xl as [x xl].
+  intros [??]. split; [by apply Imp|by apply IH].
+Qed.
+
+Lemma HForall_forall {A} {F: A → Type} {Xl} (Φ: ∀X, F X → Prop) (xl: hlist F Xl) :
+  (∀X x, Φ X x) → HForall Φ xl.
+Proof. intros H. induction xl; constructor; [apply H|done]. Qed.
+
+
+Lemma HForall_hmap {A} {F G: A → Type} {Xl} (Φ: ∀X, G X → Prop) (f: ∀X, F X → G X) (xl: hlist F Xl) :
+  HForall Φ (hmap f xl) ↔ HForall (λ X x, Φ X (f X x)) xl.
+Proof.
+  induction xl as [|X Xl x xl IH]; simpl; [split; constructor|].
+  split; intros [??]%HForall_cons_inv; constructor; try done; by apply IH.
+Qed.
+
 
 Section HForallTwo.
 Context {A} {F: A → Type} {Xl: list A} (R: ∀X, F X → F X → Prop).

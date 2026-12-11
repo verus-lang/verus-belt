@@ -1,0 +1,1790 @@
+# Manifest of the VerusBelt public-interface report (design_docs/interface.md).
+# Syntax: see the docstring of tools/interface/gen_interface.py. Regenerate: `make interface`.
+
+!require lrust.lang minirust minirust_ops lang notation lifting proofmode adequacy heap
+!require lrust.lang.lib new_delete
+!require guarding guard
+!require lrust.prophecy pbrel
+!require-all lrust.typing src/lambda_verus/typing
+!require-only lrust.typing.examples.fn_ptr lrust.typing.examples.uniq_fbytes lrust.typing.examples.array lrust.typing.examples.array_repeat lrust.typing.examples.minirust_ops lrust.typing.examples.slice lrust.typing.examples.slice_index lrust.typing.examples.list lrust.typing.examples.own lrust.typing.examples.niche lrust.typing.examples.pcell_example lrust.typing.examples.pcell_borrows lrust.typing.examples.pcell_parts lrust.typing.examples.pcell_slice lrust.typing.examples.pcell_tail lrust.typing.examples.function lrust.typing.examples.unwind lrust.typing.examples.get_some_first lrust.typing.examples.discr_frozen lrust.typing.examples.place_res lrust.typing.examples.slice_borrow lrust.typing.examples.box_slice lrust.typing.examples.box_slice_whole lrust.typing.examples.slice_field lrust.typing.examples.tstruct lrust.typing.examples.tstruct_place lrust.typing.examples.tstruct_uniq lrust.typing.examples.place_proj lrust.typing.examples.subslice lrust.typing.examples.slice_patterns lrust.typing.examples.uniq_slice_whole lrust.typing.examples.tstruct_fat lrust.typing.examples.tstruct_uniq_fat lrust.typing.examples.uniq_shr_blocked lrust.typing.examples.union lrust.typing.examples.union_cells lrust.typing.examples.union_box lrust.typing.examples.union_pool lrust.typing.examples.union_counting lrust.typing.examples.union_counting_nested lrust.typing.examples.union_counting_cells lrust.typing.examples.union_exact_share lrust.typing.examples.union_copy_read lrust.typing.examples.union_res_view lrust.typing.examples.res_view_case lrust.typing.examples.tail_box lrust.typing.examples.two_phase lrust.typing.examples.box_free lrust.typing.examples.compound_share lrust.typing.examples.compound_box_union lrust.typing.examples.compound_fat lrust.typing.examples.shrblk_conv lrust.typing.examples.shrblk_relational lrust.typing.examples.pcell_compound lrust.typing.examples.compound_slice lrust.typing.examples.compound_view lrust.typing.examples.compound_uniq lrust.typing.examples.resolve_opened lrust.typing.examples.write_compound lrust.typing.examples.place_forget lrust.typing.examples.gsp_arena lrust.typing.examples.drop_box lrust.typing.examples.dangle lrust.typing.examples.elaborated_drop lrust.typing.examples.elaborated_drop_cell lrust.typing.examples.sum_any lrust.typing.examples.sum_any_uniq lrust.typing.examples.niche_moved lrust.typing.examples.maybe_moved lrust.typing.examples.whole_referent
+
+!assumptions type_soundness -- main theorem
+!assumptions type_soundness_closed -- closed form
+!assumptions type_soundness_machine -- the machine stopping at `Abort`
+!assumptions lrust.typing.examples.own.test_box_pair_swap -- boxes
+!assumptions lrust.typing.examples.list.list_unfold_fold -- recursive list type
+!assumptions lrust.typing.examples.niche.optbox_is_some_shr_type -- niche enum
+!assumptions lrust.typing.examples.union.mk_type -- unions: a union value of one field (`MkUnion`)
+!assumptions lrust.typing.examples.union.transmute_type -- unions: `u.a = x; u.b` in a box, a read of a field other than the one written ((V) at `b`, (U), the generic read, (F))
+!assumptions lrust.typing.examples.union.set_a_mut_type -- unions: a field write below `&mut` ((IL), (U), the generic write, (F) at the whole referent)
+!assumptions lrust.typing.examples.union.set_su_a_mut_type -- unions: a field write of a union inside the referent of `&mut` ((IL), (U), (F) inside the region)
+!assumptions lrust.typing.examples.union.get_a_mut_type -- unions: `&mut u.a` returned from `u: &mut U` (the final chunks of `u` are its chunks with the final bytes of the reborrow overlaid at the field, `uover`)
+!assumptions lrust.typing.examples.union.get_su_a_mut_type -- unions: `&mut s.u.a` returned from `s: &mut S` (the same inside the region: the final bytes of the reborrow overlaid at the offset of `u.a` in the chunks of `u`)
+!assumptions lrust.typing.examples.union_cells.cell_union_type -- cells in unions: a union value with a cell built by `MkUnion` and stored over a union, the union moved (typed move with a cell entry), the cell moved out ((U), the generic move, the union forgotten)
+!assumptions lrust.typing.examples.union_cells.shr_cell_type -- cells in unions: `PCell::borrow(&r.a, perm)` for `r: &CU` (the shared view of a union unfolded at a cell field)
+!assumptions lrust.typing.examples.union_cells.maybe_uninit_type -- cells in unions: a `MaybeUninit<PCell<i32>>`-like union written and read back
+!assumptions lrust.typing.examples.union_cells.mk_cell_union_type -- cells in unions: `CU { a: *c }` built by `MkUnion` with the cell in transit, stored, and the cell moved out ((U), the generic move, the union forgotten)
+!assumptions lrust.typing.examples.union.union_cell_shr_subtype -- union subtyping with a cell field: `union CR<'a> { c: PCell<i32>, r: &'a u8 }`, `CR<'α> <: CR<'β>`
+!assumptions lrust.typing.examples.union_box.f_type -- unions below a box in a region: `let r = &mut (**s).a; *r = 5` for `s: &mut Box<U>` ((IL), (U) at `PUniq α (POwn n PHole)`, a reborrow of the field, (F))
+!assumptions lrust.typing.examples.union_box.g_type -- unions below a box in a region: `(*s.bx).a = 5` for `s: &mut S`, `S { n: u32, bx: Box<U> }` ((IL), (U), (F) below the box inside the borrowed struct)
+!assumptions lrust.typing.examples.union_pool.share_xy_type -- unions with several valid fields: `&u.x` and `&u.y` (overlapping fields) at independent lifetimes by the generic share at the union field, `&u.y` ending first, and the union folded
+!assumptions lrust.typing.examples.union_pool.share_yx_type -- the same with `&u.x` ending first
+!assumptions lrust.typing.examples.union_pool.read_y_shared_x_type -- unions with several valid fields: `u.y` read (the generic read at the union field) while `u.x` is shared
+!assumptions lrust.typing.examples.union_pool.reset_x_type -- unions: a write into an all-invalid unfolded union ((IL) twice, (U) with no valid field, (W0), (F))
+!assumptions lrust.typing.examples.union_pool.share_whole_xy -- `&*u` for `u: Box<U>` unfolded at both valid fields: the union shared as a whole at the exact value of the place
+!assumptions lrust.typing.examples.union_counting.ex_xz_type -- unions with several valid fields (`U { a: (u32, u32), b: u32 }`): `x = &u.a.0; y = &u.b; end y; z = &mut u.a.1; end x; end z` (two shares at independent lifetimes, (I) at the node of `u` while `a.0` is shared, the borrow of `a.1` below the union, the fold back)
+!assumptions lrust.typing.examples.union_counting.ex_zx_type -- the same with `z` ending before `x`
+!assumptions lrust.typing.examples.union_counting_nested.nest_type -- nested unions (`U { a: V, b: u32 }`, `V { x: (u16, u16), y: u32 }`): `x0 = &u.a.x.0; y = &u.b; w = &u.a.y; end y; end w; z = &mut u.a.x.1; end x0; end z` ((U) at both levels, shares at independent lifetimes at both levels, (I) at the outer and at the inner node, the borrow below both unions, the folds back)
+!assumptions lrust.typing.examples.union_counting_nested.write_inner_type -- nested unions: `u.a.y = v` ((U) of `u`, (I) of `u.b`, a field write of the inner union leaf through the outer field, (F))
+!assumptions lrust.typing.examples.union_counting_cells.cell_next_type -- a cell field shared next to a valid field (`CK { c: PCell<i32>, k: u32 }` with `c` and `k` apart): `x = &u.c`, the read `u.k` next to it, the end of `x`, (F)
+!assumptions lrust.typing.examples.union_counting_cells.cell_nested_type -- a cell nested in a union field (`SB { s: S, b: u32 }`, `S { c: PCell<i32>, k: u32 }`): `x = &u.s.c; y = &u.b; end y; z = &mut u.s.k; end x; end z` ((I) of `b` at the node while the cell is shared, the borrow of the plain part of the cell-carrying field)
+!assumptions lrust.typing.examples.union_exact_share.share_v_type -- an unfolded union shared exactly as a whole while an inner field is shared (`V { x: (u16, u16), y: u32 }`): `x0 = &v.x.0; r = &*v; end r; end x0` (the reference at the value of the place, `lty_shrin` at the union)
+!assumptions lrust.typing.examples.union_exact_share.share_u_type -- the same two levels deep (`U { a: V, b: u32 }`): `x0 = &u.a.x.0; r = &u.a; end r; r2 = &*u; end r2; end x0` (the inner union shared exactly below the outer node, then the outer union containing it)
+!assumptions lrust.typing.examples.union_copy_read.read_ua_own -- an unfolded union read as a whole (`crleaf_union`) while an inner field is shared: `let c = u.a` for `u: Box<U>`, `U { a: V, b: u32 }`, `V { x: (u16, u16), y: u32 }`, with `u.a.x.0` shared
+!assumptions lrust.typing.examples.union_copy_read.read_u_own -- the same two levels deep: `let c = *u` (the outer union containing the unfolded inner one)
+!assumptions lrust.typing.examples.union_copy_read.read_ua_uniq -- the same below a unique borrow: `let c = (*p).a` for `p: &mut U`
+!assumptions lrust.typing.examples.union_copy_read.read_ua_uniq_box -- the same behind a box below a unique borrow: `let c = (**p).a` for `p: &mut Box<U>`
+!assumptions lrust.typing.examples.union_copy_read.read_u_uniq_box -- the same two levels deep: `let c = **p` for `p: &mut Box<U>`
+!assumptions lrust.typing.examples.union_copy_read.share_u_view -- the referent of a resolved `p: &mut U` shared as a whole in its view while `(*p).a.x.0` is shared (`vcleaf_union`)
+!assumptions lrust.typing.examples.union_copy_read.read_u_view -- the same read as a whole: `*p`
+!assumptions lrust.typing.examples.union_copy_read.share_ua_view -- the inner union shared as a whole in the view: `&(*p).a`
+!assumptions lrust.typing.examples.union_copy_read.read_ua_view -- the inner union read as a whole in the view: `(*p).a`
+!assumptions lrust.typing.examples.union_res_view.unblock_read_type -- a leaf below a union unblocked in the view of a resolved `&mut U` (`unblock_tctx_oplace_res` at the union field), then the union read as a whole in the view: `r = &mut (*x).a.0; resolve x; *r = 5; end r; let c = *x` (`c.a = (5, (*x).a.1)`)
+!assumptions lrust.typing.examples.union_res_view.giveup_two_type -- the give-up of `w: &mut W` whose referent is an unfolded union with two valid fields that are not leaves (`&(*w).a.0` and `&(*w).b.0` alive; `lty_no_opened`)
+!assumptions lrust.typing.examples.union_counting_cells.unfold_cu -- a cell in a union below `&mut`: (U) at the cell field inside the opened referent
+!assumptions lrust.typing.examples.union_counting_cells.move_cu -- the cell moved out of the union field below `&mut` (`PctxMoveOk` by `PctxUExcl`)
+!assumptions lrust.typing.examples.union_counting_cells.reinit_cu -- the cell written back into the union field below `&mut`
+!assumptions lrust.typing.examples.union_counting_cells.fold_cu -- the union folded back (F) inside the opened referent
+!assumptions lrust.typing.examples.tail_box.write_uniq_tail_box -- a box unfolded in the unsized tail of a struct below `&mut`: `*s.data[2] = v` for `s: &mut B`, `B { len: usize, data: [Box<i32>] }` (`pu_tcindex_uniq`, then `pu_own` in the tail)
+!assumptions lrust.typing.examples.uniq_fbytes.keep_fbytes_type -- byte prophecies: the final bytes of a `&mut u32` are related to its final value
+!assumptions lrust.typing.examples.array.arr_ops_type -- arrays
+!assumptions lrust.typing.examples.array_repeat.rep1_type -- array repeat of a non-`Copy` element
+!assumptions lrust.typing.examples.minirust_ops.abs_type -- integer comparison and arithmetic with an in-range precondition
+!assumptions lrust.typing.examples.minirust_ops.checked_add_type -- MiniRust's overflowing arithmetic and the `Abort` intrinsic
+!assumptions lrust.typing.examples.pcell_example.pcell_example_type -- PCell
+!assumptions lrust.typing.examples.pcell_borrows.pcell_borrows_type -- PCell borrows
+!assumptions lrust.typing.examples.pcell_parts.pcell_variant_type -- PCell parts
+!assumptions lrust.typing.examples.pcell_slice.len_mut_type -- `PCell<[T]>`: `borrow_mut` of a cell of a slice
+!assumptions lrust.typing.examples.pcell_tail.roundtrip_type -- `PCell<S>` of a struct with an unsized tail: `new`, `into_inner`
+!assumptions lrust.typing.examples.function.call_get_snd_type -- function call
+!assumptions lrust.typing.examples.fn_ptr.main_f_type -- function pointers: `&ᶠ`, a call through a pointer (`apply(inc, 41)`)
+!assumptions lrust.typing.examples.unwind.catch_type -- catching unwinding, resolving a borrow on the unwind path
+!assumptions lrust.typing.examples.get_some_first.get_some_first_type -- `&uniq` into an enum
+!assumptions lrust.typing.examples.discr_frozen.get_or_zero2_pb_type -- frozen discriminant
+!assumptions lrust.typing.examples.place_res.res_nested_type -- resolved places
+!assumptions lrust.typing.examples.place_res.res_field_type -- a single-field resolve on an owned path: `s.0` of `s: Box<(&mut P, i32)>` resolved (`fin = cur`), `s.1` kept as `OfTy i32`
+!assumptions lrust.typing.examples.slice.second_type -- shared slices
+!assumptions lrust.typing.examples.slice.second_box_type -- boxes of slices
+!assumptions lrust.typing.examples.box_slice.set_mut_type -- boxes of slices as places: `&mut b[i]`
+!assumptions lrust.typing.examples.slice.raw_len_type -- raw slice pointers
+!assumptions lrust.typing.examples.tstruct.get_type -- a struct with a slice tail behind `&S`
+!assumptions lrust.typing.examples.tstruct.bx_type -- a struct with a slice tail in a `Box<S>`
+!assumptions lrust.typing.examples.tstruct_place.set_mut_type -- a `Box<S>` place: a head field borrowed, an element of the tail written meanwhile
+!assumptions lrust.typing.examples.tstruct_place.take_get_free_type -- a `Box<S>` place: a head field moved out and rewritten, an element shared, the box freed
+!assumptions lrust.typing.examples.box_free.take_elem_type -- a nested `Box<[T]>` freed with an element moved out
+!assumptions lrust.typing.examples.tstruct_uniq.len_elem_type -- `&mut S` as a place: the head field read and written, an element of the tail borrowed at a runtime index, and the head field borrowed as its sibling
+!assumptions lrust.typing.examples.tstruct_uniq.set_give_type -- `&mut S` as a place: an element of the tail and the head field written, the place given up with its leaves unblocked (resolution)
+!assumptions lrust.typing.examples.slice_index.replace_at_type -- owned indexing by a runtime index
+!assumptions lrust.typing.examples.slice_index.get_at_type -- shared indexing by a runtime index
+!assumptions lrust.typing.examples.slice_index.replace_at_mut_type -- indexing below a unique borrow
+!assumptions lrust.typing.examples.slice.elem_mut_type -- unique borrows of slices
+!assumptions lrust.typing.examples.slice.raw_borrow_len_type -- a shared slice from a raw pointer and a borrowed permission
+!assumptions lrust.typing.examples.slice.raw_borrow_mut_type -- a unique slice borrow from a raw pointer and a borrowed permission
+!assumptions lrust.typing.examples.slice.shorten_slice_incl -- subtyping of shared slices
+!assumptions lrust.typing.examples.slice.box_len_ref_type -- a shared reborrow of the whole slice of a box (`&*b`, at the root of the owned place)
+!assumptions lrust.typing.examples.box_slice_whole.set_whole_type -- a write through a whole-slice mutable reborrow of a box (`&mut *b`, at the root of the owned place)
+!assumptions lrust.typing.examples.slice_field.set_f_type -- a write through a `&mut [i32]` field of a struct in a box, at a runtime index (a fat pointer node in the place)
+!assumptions lrust.typing.examples.slice_field.local_rw_type -- a read and a write through a `Box<&mut [i32]>` (the place `b ◁ₗown{16} UniqLty (OfTy (slice_ty i32t)) α`)
+!assumptions lrust.typing.examples.compound_uniq.giveup_whole_uniq -- `x: &mut (i32, i32)` given up while `&*x` (a shared-blocked compound whole referent) is live
+!assumptions lrust.typing.examples.whole_referent.reborrow_type -- `x: &mut i32` given up right after `&mut *x`: its final value is that of the reborrow
+!assumptions lrust.typing.examples.whole_referent.reborrow_nested_type -- `w: &mut &mut [i32]` given up while `&mut **w` (the unsized whole referent of the nested borrow) lives
+!assumptions lrust.typing.examples.whole_referent.rsv_give_type -- `s: &mut i32` given up while a two-phase borrow of `*s` is reserved
+!assumptions lrust.typing.examples.whole_referent.reborrow_field_type -- `x: &mut (&mut i32, i32)` given up in a step while `&mut *x.0` (the whole referent of a nested borrow) lives
+!assumptions lrust.typing.examples.whole_referent.share_give_type -- `s: &mut [i32]` given up while `&*s` (its unsized whole referent, shared) lives: its final value is its current value
+!assumptions lrust.typing.examples.slice_borrow.elem_mut_m_type -- giving up a slice borrow of prophetic elements with an element borrowed
+!assumptions lrust.typing.examples.uniq_slice_whole.set_whole_type -- a write through a whole-slice reborrow of a unique borrow (`&mut *s`, `s: &mut [i32]`)
+!assumptions lrust.typing.examples.uniq_shr_blocked.read_while_shared_type -- the whole referent of a unique borrow shared while kept (`&*s`), re-shared and read while shared
+!assumptions lrust.typing.examples.uniq_shr_blocked.share_slice_whole_index -- `&(*p)[i]` for a local `p: &mut [i32]` blocking the whole slice shared (the user's slice example, shared form)
+!assumptions lrust.typing.examples.uniq_shr_blocked.len_then_write_type -- `(&*s).len()` for `s: &mut [i32]`, then a write through `s` after the share (the share blocks the whole referent until it ends)
+!assumptions lrust.typing.examples.tstruct_fat.set_tail_type -- a write through a whole-tail reborrow of a box of a struct with a slice tail (`&mut b.data`), the head read meanwhile
+!assumptions lrust.typing.examples.tstruct_uniq_fat.set_tail_uniq_type -- a write through a whole-tail reborrow of `&mut S` (`&mut s.data`, by the unified mutable borrow rule), the head read meanwhile
+!assumptions lrust.typing.examples.place_forget.reset_type -- a box of a struct with a moved-out field forgotten (`Moved`), then re-initialized
+!assumptions lrust.typing.examples.gsp_arena.gsp_arena_type -- a one-slot arena (`gsp`): the slot lent from the shared owner and the owned permission with the value-recording map `Slot`, `7` written; after the lifetime the permission is `Slot 7` and the owner takes out `7`
+!assumptions lrust.typing.examples.two_phase.rsv_read_type -- a two-phase borrow of the whole referent of `&mut i32`: the reserved place read, the activation, the final unblocking
+!assumptions lrust.typing.examples.two_phase.rsv_share_write_type -- a two-phase borrow: the reserved place shared and read, the reservation read, a write after activation
+!assumptions lrust.typing.examples.two_phase.rsv_set_snd_type -- a two-phase borrow of a field of a box: the `Owned`-mode creation, a read while reserved, a write after activation
+!assumptions lrust.typing.examples.compound_share.share_whole_padded -- a `repr(C)` `(u8, u32)` in a box shared as a whole while its second field is shared: the place becomes `ShrBlocked lt α`
+!assumptions lrust.typing.examples.compound_share.share_whole_unpadded -- an `(i32, i32)` in a box shared as a whole while its first field is shared
+!assumptions lrust.typing.examples.compound_share.share_whole_pcell_pair -- the pair `(PCell<i32>, PointsTo<i32>)` of `PCell::new` in a box shared as a whole while its permission field is shared (a cell in the combined guard)
+!assumptions lrust.typing.examples.compound_share.share_whole_below_uniq -- a struct `(i32, i32)` inside the referent of `&mut ((i32, i32), u8)` shared as a whole while a field is shared (one step for each unblocked leaf and struct node)
+!assumptions lrust.typing.examples.compound_share.read_whole_box -- a `(i32, i32)` in a box read as a whole while its first field is shared
+!assumptions lrust.typing.examples.compound_share.read_whole_below_uniq -- a struct `(i32, i32)` inside the referent of `&mut ((i32, i32), u8)` read as a whole while a field is shared
+!assumptions lrust.typing.examples.compound_share.share_whole_nested -- a `((i32, i32), i32)` in a box shared as a whole while its first field (a struct) is shared as a whole (`ShrBlocked` of a struct inside the place)
+!assumptions lrust.typing.examples.compound_share.unblock_whole_box -- after `α`: the box pointee shared as a whole at `α` given back (`unblock_tctx_vplace_shr_deep`), its field still shared at `β`
+!assumptions lrust.typing.examples.compound_share.read_shared_whole_box -- the box pointee shared as a whole read from its shared view (`lty_rleaf_shrblk`)
+!assumptions lrust.typing.examples.compound_share.share_again_whole_box -- the box pointee shared as a whole shared again at a shorter lifetime from its shared view (`lty_sleaf_shrblk`)
+!assumptions lrust.typing.examples.compound_share.share_whole_enum -- a `Box<Option<i32>>` matched at `Some` (`SumLty`) shared as a whole while its payload is shared
+!assumptions lrust.typing.examples.compound_share.share_whole_shr_field -- a struct `{ r: &i32, x: i32 }` in a box, with `r` viewed as a shared reference place (`ShrLty`), shared as a whole
+!assumptions lrust.typing.examples.compound_share.share_whole_uniq_field -- a struct `{ m: &mut i32, x: i32 }` in a box, with `m` unfolded (`UniqLty`), shared as a whole (`type_share_place_comp_instr`)
+!assumptions lrust.typing.examples.compound_share.share_whole_uniq_field_shared -- the same while `*m` is shared (`UniqLty (ShrBlocked (OfTy i32) β) κ`, the token guard of `shr_blocked_uniq`)
+!assumptions lrust.typing.examples.compound_share.share_whole_uniq_cpd_field -- `{ m: &mut (i32, i32), x: i32 }` in a box shared as a whole while `*m` (unfolded) is shared as a whole in the body of `m`: the token of `m` is unreserved and lent
+!assumptions lrust.typing.examples.compound_share.share_whole_uniq_cpd_box_field -- `{ m: &mut R, x: i32 }`, `R { b: Box<(i32, i32)>, n: i32 }`, in a box shared as a whole while `*m` (unfolded, with its box `b` unfolded) is shared as a whole in the body of `m`: a box inside the shared-blocked compound referent of a live unique borrow (`lty_ucpd`)
+!assumptions lrust.typing.examples.compound_share.share_whole_res_field -- the same struct with `m` resolved (`OfRes (&uniq{κ} i32)`), shared as a whole (`ty_share_res`)
+!assumptions lrust.typing.examples.compound_share.share_whole_resuniq_field -- the same struct with `m` unfolded and resolved (`ResUniqLty (OfTy i32) κ`), shared as a whole (`res_upers`)
+!assumptions lrust.typing.examples.compound_share.share_whole_resuniq_cpd_field -- `{ m: &mut (i32, i32), x: i32 }` in a box with `*m` unfolded, a field of it shared and `m` resolved (`ResUniqLty (StructLty …) κ`), shared as a whole: the view of the referent and the observation of the resolution kept in the node
+!assumptions lrust.typing.examples.compound_share.share_whole_resuniq_cpd_box -- `{ m: &mut S3, x: i32 }`, `S3 { b: Box<(i32, i32)>, n: i32 }`, in a box with `*(*m).b` unfolded, a field of it shared and `m` resolved: a box in the resolved compound referent (`lty_vcl`), shared as a whole through the view of the box
+!assumptions lrust.typing.examples.compound_box_union.share_whole_box -- `&*x` for `x: Box<Box<(i32, i32)>>` with `*x` unfolded (`OwnPtrLty`) and `(**x).0` shared: the reference is at the value of the box (`prfn_sval` is exact at boxes)
+!assumptions lrust.typing.examples.compound_box_union.share_whole_box_field_exact -- a struct `{ b: Box<(i32, i32)>, n: i32 }` in a box, with `b` unfolded and `(*b).0` shared, shared as a whole by the exact rule (`lty_sleaf_comp`, `lty_shrin` admits boxes): the reference is at the value of the place
+!assumptions lrust.typing.examples.compound_box_union.share_whole_box_field -- a struct `{ b: Box<(i32, i32)>, n: i32 }` in a box, with `b` unfolded, shared as a whole (`type_share_place_comp_instr`)
+!assumptions lrust.typing.examples.compound_box_union.read_shared_box_field -- `(**x).0` read through `*x: Box<(i32, i32)>` unfolded and shared as a whole (`type_read_proj_ushrblk_instr`)
+!assumptions lrust.typing.examples.compound_box_union.share_whole_union -- `&*x` for `x: Box<U>` unfolded at a field shared earlier: the reference is at the chunks of the place and the value of the field (`prfn_sval` is exact at unions)
+!assumptions lrust.typing.examples.compound_box_union.share_whole_union_field -- `&*x` for `x: Box<S>`, `S { u: U, n: i32 }`, `x.u` unfolded at a field shared earlier: the reference is at the chunks of `x.u` and the values of the fields (`prfn_sval` is exact at unions)
+!assumptions lrust.typing.examples.compound_box_union.share_whole_uniq_cpd_union_field -- `{ m: &mut S, x: i32 }`, `S { u: U, n: i32 }`, in a box shared as a whole while `*m` (unfolded, with `u` unfolded at a field) is shared as a whole in the body of `m`: a union inside the shared-blocked compound referent of a live unique borrow (`lty_ucpd`)
+!assumptions lrust.typing.examples.compound_fat.share_whole_box_slice -- `&*b` for `b: Box<[i32]>` split after its first element, which is shared, the rest a slice of folded elements: the pointee becomes `ShrBlocked lt α` at a fat position (`type_share_place_comp_instr`)
+!assumptions lrust.typing.examples.compound_fat.unblock_whole_box_slice -- after `α`: the shared-blocked slice pointee given back (`unblock_tctx_vplace_shr_deep`)
+!assumptions lrust.typing.examples.compound_fat.share_whole_uniq_slice -- `&*x` for `x: &mut [i32]` split in the same way: the referent shared as a whole in the body of the borrow
+!assumptions lrust.typing.examples.compound_fat.unblock_whole_uniq_slice -- after `α`: the shared-blocked slice referent given back
+!assumptions lrust.typing.examples.compound_fat.share_box_tail_slice -- `&b.data` for `b: Box<S>`, `struct S { len: usize, data: [i32] }`, with the slice tail split in the same way: aligned by the facts of the box (`pctx_vptrs_ltail_aligned`)
+!assumptions lrust.typing.examples.compound_fat.unblock_box_tail_slice -- after `α`: the shared-blocked tail given back
+!assumptions lrust.typing.examples.compound_fat.share_box_box_slice -- `&**b` for `b: Box<Box<[i32]>>`: the pointee of the nested box, aligned by the facts of that box
+!assumptions lrust.typing.examples.compound_fat.unblock_box_box_slice -- after `α`: the shared-blocked pointee given back
+!assumptions lrust.typing.examples.compound_fat.share_uniq_tail_slice -- `&x.data` for `x: &mut S`: the slice tail in the body of the borrow, aligned by the facts of the body (`cpd_meta`)
+!assumptions lrust.typing.examples.compound_fat.share_whole_box_tstruct -- `&*b` for `b: Box<S>` with `S` unfolded and its slice tail split, first element shared: the struct with an unsized tail becomes `ShrBlocked (GStructLty S_head true …) α` (`type_share_place_comp_instr`)
+!assumptions lrust.typing.examples.compound_fat.unblock_whole_box_tstruct -- after `α`: the shared-blocked struct given back
+!assumptions lrust.typing.examples.compound_fat.share_whole_uniq_tstruct -- `&*x` for `x: &mut S`: the referent shared as a whole in the body of the borrow
+!assumptions lrust.typing.examples.compound_fat.unblock_whole_uniq_tstruct -- after `α`: the shared-blocked referent given back
+!assumptions lrust.typing.examples.compound_fat.share_whole_box_field_slice -- `&*x` for `x: Box<T>`, `struct T { v: Box<[i32]>, n: i32 }`, with `x.v` unfolded and its slice pointee split, first element shared: the struct shared as a whole by the exact rule (`lty_sleaf_comp`; `lty_shrin` admits boxes with slice-place pointees)
+!assumptions lrust.typing.examples.compound_fat.unblock_whole_box_field_slice -- after `α`: the shared-blocked struct given back
+!assumptions lrust.typing.examples.shrblk_conv.shrblk_struct_fold -- `*x` for `x: Box<(i32, i32)>` shared as a whole (`ShrBlocked (StructLty …) α`) folded into the shared-blocked leaf of `(i32, i32)`
+!assumptions lrust.typing.examples.shrblk_conv.shrblk_struct_fold_below_uniq -- the same for the field `(*x).0` of `x: &mut ((i32, i32), u8)`, below the unique borrow
+!assumptions lrust.typing.examples.shrblk_conv.shrblk_struct_unfold -- and unfolded again
+!assumptions lrust.typing.examples.shrblk_conv.shrblk_array_fold -- the same for `x: Box<[i32; 2]>`, the slice place of its elements
+!assumptions lrust.typing.examples.shrblk_conv.shrblk_array_unfold -- and unfolded again
+!assumptions lrust.typing.examples.shrblk_conv.read_payload_shr_view -- `r: &Option<i32>` at `Some` viewed as `ShrLty (SumLty …) β`; the payload read through the view, without a case analysis
+!assumptions lrust.typing.examples.shrblk_relational.reshare_whole_uniq_field -- `x: Box<S>`, `S { m: &mut i32, n: i32 }` with `x.m` unfolded, shared as a whole and shared again through its shared view (`type_share_proj_ushrblk_instr`)
+!assumptions lrust.typing.examples.shrblk_relational.read_shared_uniq_field -- `(*x).n` read through the same shared place
+!assumptions lrust.typing.examples.shrblk_relational.share_shared_box_field -- `&(**x).0` through `*x: Box<(i32, i32)>` unfolded and shared as a whole: the reference is at the field of the pointee of the value, at its location (`type_share_proj_ushrblk_exact_instr`)
+!assumptions lrust.typing.examples.shrblk_relational.unblock_box_field -- after `α`, a field shared at `α` in the pointee of an unfolded box is unblocked through the box node (`lty_cunblk`, `cunblk_own`)
+!assumptions lrust.typing.examples.shrblk_relational.share_shared_uniq_field -- `&(*x).n` through the shared place of `reshare_whole_uniq_field` (`x.m` an unfolded `&mut`): the reference is at the field of the value (`type_share_proj_ushrblk_exact_instr`)
+!assumptions lrust.typing.examples.shrblk_relational.read_shared_uniq_deref -- `*(*x).m` read through the same shared place, through the unfolded unique borrow: the value read is its current value (`type_read_proj_ushrblk_exact_instr`)
+!assumptions lrust.typing.examples.pcell_compound.pcell_compound_type -- `PCell::new`'s pair: its permission shared, the pair shared as a whole, `PCell::borrow` through the fields of the result, both lifetimes ended (`unblock_tctx_vplace_comp`), the pair dropped; returns 17
+!assumptions lrust.typing.examples.compound_slice.share_array_whole -- the pointee of `Box<[i32; 4]>` split into array parts, one element shared, shared as a whole (the slice place of an array): the place becomes `ShrBlocked lt α`
+!assumptions lrust.typing.examples.compound_slice.share_array_whole_path -- the same with the split point at the value of a path (`VariableLength`)
+!assumptions lrust.typing.examples.compound_slice.read_array_whole -- the split pointee of `Box<[i32; 4]>` read as a whole while an element is shared (`crleaf_asslice`)
+!assumptions lrust.typing.examples.compound_view.read_view_whole -- the referent of a resolved `&mut (i32, i32)` (its view) read as a whole
+!assumptions lrust.typing.examples.compound_view.share_view_whole -- the same shared as a whole while its first field is shared
+!assumptions lrust.typing.examples.compound_view.share_view_whole_box -- the referent of a resolved `&mut S`, `S { b: Box<(i32, i32)>, n: i32 }`, with `b` unfolded and a field of its pointee shared, shared as a whole in the view (`vcleaf_box`)
+!assumptions lrust.typing.examples.compound_view.share_view_whole_sbox -- the same for `S { b: Box<[i32]>, n: i32 }` with the slice pointee unfolded into two parts and an element shared (`vcleaf_sbox`)
+!assumptions lrust.typing.examples.compound_view.read_view_box -- the same, its pointee `*(*p).b` read as a whole (a compound hole behind a box in a view)
+!assumptions lrust.typing.examples.compound_view.share_view_box -- the same, `&*(*p).b` shared as a whole while a field of it is shared
+!assumptions lrust.typing.examples.compound_view.read_view_uniq -- `**p` read as a whole for a resolved `p: &mut &mut (i32, i32)` whose first field is shared (a compound hole behind a nested unique borrow)
+!assumptions lrust.typing.examples.compound_view.read_view_shr -- `**p` read for a resolved `p: &mut &(i32, i32)` with the shared referent unfolded (below a shared reference in a view)
+!assumptions lrust.typing.examples.compound_uniq.share_whole_uniq -- the whole referent of `x: &mut (i32, i32)` shared as a whole (`&*x`) while `(*x).0` is shared (two steps)
+!assumptions lrust.typing.examples.compound_uniq.read_whole_uniq -- the same referent, `ShrBlocked lt α` in the body of the borrow, read as a whole (`*x`, `lty_rleaf_shrblk`)
+!assumptions lrust.typing.examples.compound_uniq.unblock_whole_uniq -- after `α`: `ShrBlocked lt α` becomes `lt` (`unblock_tctx_vplace_shr_deep`, in the body of the borrow)
+!assumptions lrust.typing.examples.compound_uniq.share_whole_uniq_padded -- the whole referent of `x: &mut (u8, u32)` shared as a whole while `(*x).1` is shared
+!assumptions lrust.typing.examples.compound_uniq.read_whole_uniq_padded -- the same referent read as a whole
+!assumptions lrust.typing.examples.compound_uniq.unblock_whole_uniq_padded -- after `α`: the referent given back
+!assumptions lrust.typing.examples.place_proj.replace_at_type -- a read and a write at a projection (`x[i]`), one rule each
+!assumptions lrust.typing.examples.subslice.read_rest -- a sub-array read at a projection: `rest = copy (*x)[1..4]` for `x: Box<[i32; 4]>` (`PjSubslice`, `pu_subslice_uarr`)
+!assumptions lrust.typing.examples.subslice.borrow_mid -- a mutable borrow of a sub-array: `mid = &mut (*p)[1..3]` for a local `p: &mut [i32; 4]`
+!assumptions lrust.typing.examples.subslice.share_mid -- a shared borrow of a sub-array below a shared reference: `mid = &(*s)[1..3]` for `s: &[i32; 4]` (`pj_subslice_array`)
+!assumptions lrust.typing.examples.subslice.view_rest -- the rest of `let [_, rest @ ..] = s` for `s: &[i32]` in the view: split after the first element, the rest a leaf part `OfTy (slice_ty i32)` (`tctx_vplace_shr_slice_to_ofty`)
+!assumptions lrust.typing.examples.subslice.share_rest -- a shared borrow of the rest of a slice: `rest = &(*s)[1:]` for `fn tail(s: &[i32]) -> &[i32]` (`PjSubslice 1 0 true`, `pj_subslice_slice`; the right part below the shared reference, `pctx_rtail`)
+!assumptions lrust.typing.examples.subslice.share_box_rest -- the rest of a boxed slice shared: `rest = &(*b)[1:]` for `b: Box<[i32]>` (the pointee shared and blocked as a whole, `pj_subslice_slice` below the new reference)
+!assumptions lrust.typing.examples.subslice.share_uniq_rest -- the same at the referent of a local `p: &mut [i32]`
+!assumptions lrust.typing.examples.slice_patterns.read_shr_first -- `let &[first, .., last] = s` for `s: &[i32]`: `first = copy (*s)[0 of 2]` (`PjConstIndex 0`, `pj_cindex_slice`)
+!assumptions lrust.typing.examples.slice_patterns.read_shr_last -- … and `last = copy (*s)[-1 of 2]` (`PjConstIndex 1` from the end, `pj_cindex_slice_end`: the slice split at `EndLength 1`)
+!assumptions lrust.typing.examples.slice_patterns.share_shr_last -- `let [.., last] = s` for `s: &[i32]`: `last = &(*s)[-1 of 1]`, a shared borrow of the last element
+!assumptions lrust.typing.examples.slice_patterns.share_shr_rest -- `let [_, rest @ .., _] = s` for `s: &[i32]`: `rest = &(*s)[1:-1]` (`PjSubslice 1 1 true`, `pj_subslice_slice_end`; the left part of a split at `EndLength` below the shared reference, `pctx_rtail`)
+!assumptions lrust.typing.examples.slice_patterns.share_box_last -- `&(*b)[-1]` for `b: Box<[i32]>` (the pointee shared and blocked as a whole)
+!assumptions lrust.typing.examples.slice_patterns.share_box_rest -- `&(*b)[1:-1]` for `b: Box<[i32]>`
+!assumptions lrust.typing.examples.slice_patterns.read_uniq_last -- `last = copy (*s)[-1 of 1]` for a root `s: &mut [i32]` (`pu_cindex_uslice_end`)
+!assumptions lrust.typing.examples.slice_patterns.borrow_uniq_last -- `last = &mut (*p)[-1 of 1]` for a local `p: &mut [i32]`: a mutable borrow of the last element (`pu_cindex_uslice_end`)
+!assumptions lrust.typing.examples.slice_patterns.share_uniq_rest -- `rest = &(*p)[1:-1]` for a local `p: &mut [i32]` (the referent shared and blocked as a whole)
+!assumptions lrust.typing.examples.resolve_opened.resolve_whole -- the contents of an opened `&mut i32` resolved (a movable position below a `&uniq`); then overwritten (`write_whole`) and closed
+!assumptions lrust.typing.examples.write_compound.overwrite_box_pair -- an unfolded pair whose box field has a pointee lent to a reborrow, overwritten as a whole (`pctx_wty_keep`; the box is leaked)
+!assumptions lrust.typing.examples.write_compound.overwrite_uniq_pair -- the whole referent of `x: &mut (i32, i32)`, unfolded as a pair, overwritten as a whole (its body switched to the leaf body at the new value)
+!assumptions drop_box_fn_type -- the drop function of a box of uninitialized memory of any layout has the type `drop_box_fn_ty lm`
+!assumptions lrust.typing.examples.drop_box.drop_box_i32_type -- dropping a local `Box<i32>` through its drop function: the pointee forgotten into uninitialized memory, a droppable borrow of the slot, the call, the slot unblocked and freed
+!assumptions lrust.typing.examples.drop_box.drop_box_slice_type -- the same for a `Box<[i32]>`: the slice forgotten at its length, the drop function of the layout of a slice
+!assumptions drop_box_forget_fn_type -- the drop function of `Box<T>` that forgets the pointee has the dangling type `drop_fn_ty (box_ty ty)`
+!assumptions drop_box_glue_fn_type -- the drop glue of `Box<T>` from a dangling drop function of `T` is dangling
+!assumptions drop_box_glue_fn_live_type -- the same with the implied bounds
+!assumptions lrust.typing.examples.dangle.drop_box_ref_after_type -- dropping a local `Box<&'a i32>` with nothing known about `α`: the call of the dangling drop function needs only the lifetime of the droppable borrow
+!assumptions lrust.typing.examples.dangle.drop_box_box_ref_type -- the drop glue of `Box<Box<&'a i32>>` composed from the drop of `Box<&'a i32>`, with `α` dangling
+!assumptions lrust.typing.examples.dangle.drop_box_ref_ptr_type -- a function pointer to the dangling drop of `Box<&'a i32>` used as a pointer to a drop function with the implied bounds
+!assumptions type_elaborated_drop -- the typing rule of elaborated drops
+!assumptions lrust.typing.examples.elaborated_drop.drop_P_type -- the elaborated drop of a local struct with a box field (pointee dead, box freed), an `Option<Box<i32>>` field (switch; the box dropped in place below the sum by its drop glue) and a dead field, with the drop ladder
+!assumptions lrust.typing.examples.elaborated_drop.drop_pair_type -- the ladder of two parts dropped by a drop glue with the implied bounds
+!assumptions lrust.typing.examples.elaborated_drop.drop_box_ref_type -- a local `Box<&'a i32>` dropped by a dangling drop glue, with nothing known about `α`
+!assumptions lrust.typing.examples.elaborated_drop.drop_some_box_type -- `Some(b)` of a known variant: the box freed in place in the payload of the sum place
+!assumptions lrust.typing.examples.elaborated_drop_cell.drop_C_type -- the elaborated drop of a local `struct C { c: PCell<i32>, b: Box<i32> }`: the cell dropped by a drop glue that does nothing (the unblock forgets the cell), the box freed
+!assumptions lrust.typing.examples.sum_any.move_join_drop_type -- enums at any variant: two match arms move different payload fields out and join; the elaborated drop of the rest switches on the tag
+!assumptions lrust.typing.examples.sum_any.borrow_join_unblock_type -- enums at any variant: two match arms borrow different payload fields and join with the reference; the borrowed field of the variant is unblocked at the end of the lifetime, and the enum folded back
+!assumptions lrust.typing.examples.sum_any.borrow_skip_join_type -- enums at any variant: one match arm borrows a payload field, the other does nothing; the join on the second path pays the receipt of the blocked leaf with a step (`type_sum_sumany_oplace_instr`)
+!assumptions lrust.typing.examples.sum_any_uniq.join_uniq_type -- enums at any variant below a unique borrow: two match arms reborrow different payload fields of `*b` and join; after a case on the variant, the reborrowed field is unblocked at the end of the lifetime and `*b` folded back
+!assumptions lrust.typing.examples.sum_any_uniq.get_type -- the MIR form of `get`: the arms reborrow `Left.0` / `Right.1` of `*r` at the lifetime of `r` and join; `r` is given up with the joined referent (an enum at any variant) and `x` returned
+!assumptions lrust.typing.examples.sum_any_uniq.get_snd_type -- after a join of reborrows of `Left.0` / `Right.0` below `&mut`, a case on the variant and a read of the unblocked second payload field at each variant, then the give-up of `r`
+!assumptions lrust.typing.examples.sum_any_uniq.get_other_type -- after a join of reborrows of `Left.0` / `Right.1` below `&mut`, a runtime case on the discriminant of the joined referent (`type_case_vplace_sumany_deep`): `Left.1` read at one variant, `Right.0` at the other, then the give-up of `r`
+!assumptions lrust.typing.examples.sum_any_uniq.own_other_type -- the same for an owned enum (`type_case_vplace_sumany_deep` at `POwn n PHole`): reborrows of `Left.0` / `Right.1` join, then `Left.1` / `Right.0` read after a case on the discriminant, and the paths join again
+!assumptions lrust.typing.examples.sum_any_uniq.join_skip_uniq_type -- enums at any variant below a unique borrow: one arm reborrows `Left.0` of `*b`, the other does nothing; the join on the second path pays the receipt with a step and admits the lifetime of the reborrow (`type_sum_sumany_vplace_skips_instr`); a case on the discriminant ends the lifetime and folds `*b` back
+!assumptions lrust.typing.examples.res_view_case.res_case_type -- a runtime case in the view of a resolved `r: &mut Either<i32, i32>` (`type_case_vplace_res_view`), reading the payload of each variant
+!assumptions lrust.typing.examples.res_view_case.res_shr_case_type -- the same for `r: &mut &Either<i32, i32>`, `match **r`, below the shared reference in the view
+!assumptions lrust.typing.examples.res_view_case.res_sumany_case_type -- the same with the referent an enum at any variant (`type_case_vplace_res_view_sumany`)
+!assumptions lrust.typing.examples.niche_moved.niche_move_drop_type -- a niche enum (`Option<Box<i32>>`) whose box is moved out on one path: the paths join, and the elaborated drop reads the discriminant through the bytes left by the move
+!assumptions type_elaborated_drop_flags -- the typing rule of elaborated drops with drop flags
+!assumptions lrust.typing.examples.maybe_moved.cond_drop_type -- a conditional move (`if c { drop(x) }`): the paths join with `x` maybe-moved and its drop flag linked; the elaborated drop tests the flag
+!assumptions lrust.typing.examples.maybe_moved.match_drop_type -- the same variant of an enum in different states (a payload field moved out or not) joined with a maybe-moved field, then with the other variant as an enum at any variant; the drop switches on the variant and tests the flag
+!assumptions lrust.typing.examples.place_forget.forget_slice_uninit -- a box of a slice (a leaf at a fat position) forgotten into uninitialized memory at its length
+!assumptions lrust.typing.examples.place_forget.forget_slice_place_uninit -- the same for a slice place
+
+# =========================================================================== 1. Language
+= Language: memory model and semantics
+
+> The language is λRust extended with a MiniRust-style memory model: memory holds abstract
+> bytes, typed accesses (`Load`/`Store`/`MemCopy`/`MCAS`) are indexed by a MiniRust type
+> `mty` and encode/decode `Value`s, and enums are laid out by a `discr`iminator tree.
+
+== Values, bytes and MiniRust types
+
+print loc -- a location is a block and an address
+print no_prov -- the reserved block of the pointers without provenance (`addr_ptr a := (no_prov, a)`), never allocated
+print prov_of -- the provenance of a pointer: none in `no_prov`
+print prov_frag -- a provenance fragment: the block of a pointer and the position of the byte in it
+print AbstractByte -- a byte in memory: uninitialized, or initialized with an optional provenance fragment
+print Value -- MiniRust values (the results of typed loads)
+print IntType -- integer types (size and signedness)
+print mty -- MiniRust types: the layouts of typed memory accesses
+print discr -- discriminator tree: how an enum's variant is read from its bytes
+check mty_size -- size in bytes
+check mty_align -- alignment in bytes
+print mty_wf -- well-formedness of an `mty` (disjoint, aligned fields; sound discriminator)
+print val_wf -- a value fits an `mty`
+check loc_aligned -- the address of `l` is a multiple of `a`
+
+== Encoding and decoding
+
+check encode_value -- bytes of a value
+check decode_value -- value of a byte list (partial)
+check decode_encode_value -- decoding inverts encoding
+check length_encode_value -- encodings have the size of the `mty`
+check decode_value_mono -- decoding is monotone in byte definedness (more-defined bytes decode to a more-defined value, `value_le`)
+check decode_value_wf -- decoded values are well formed
+check decode_value_length -- only lists of the right size decode
+print ptr_frag -- the provenance fragment of the byte at position `i` of a pointer
+print encode_ptr -- the bytes of a pointer: its address, each byte with its provenance fragment
+print ptr_prov -- the provenance of the bytes of a pointer: `b` if byte `i` has the fragment `(b, i)` for every `i`, else none
+print decode_ptr -- a pointer from its bytes: a non-null address and `ptr_prov` (no provenance for mixed provenances, as MiniRust)
+
+== Layouts
+
+print struct_layout -- field offsets, size and alignment of a struct
+check sl_wf -- the layout fits the field `mty`s
+check struct_mty -- the `mty` of a struct with layout `L` (normalized by `struct_lay`)
+check c_layout -- the C (repr(C)) layout
+check c_layout_wf -- the C layout is well formed
+print enum_layout -- variant payload offsets, taggers, discriminator, size and alignment of an enum
+check el_wf -- the enum layout fits the variants
+print enum_lay -- the effective enum layout: `EL` if well formed and valid for the payloads' possible bytes, else tagged
+check enum_mty -- the `mty` of an enum with layout `EL`
+check tagged_layout -- the default tagged layout (tag at offset 0)
+check tagged_layout_wf -- the tagged layout is well formed
+check null_niche_layout -- the null-pointer niche layout of `Option<Box<_>>`
+check null_niche_wf -- the niche layout is well formed
+check array_mty -- `[m; n]` as a tuple of `n` equally spaced fields
+check array_layout_wf -- the array layout is well formed
+
+== Unions
+
+> MiniRust unions (`design_docs/unions.md`): `MUnion fields chunks size align`, value
+> `VUnion` (one byte list per chunk). Decoding always succeeds (no validity, no niche) and
+> keeps only the chunks; encoding writes the chunks over `Uninit`.
+
+check union_layout_ok -- the layout conditions of a union: fields within the size, disjoint chunks within the size
+check union_chunks -- the chunks of the bytes of a union
+check value_le -- MiniRust's "less defined" order on values (pointwise on union chunks)
+check mty_used -- the bytes that decoding may read
+print union_layout -- field offsets, chunks, size and alignment of a union
+check ul_wf -- the union layout fits the fields and covers them (the bytes each field's decoding reads lie in the chunks)
+check ul_covered -- coverage: the used bytes of each field lie in the chunks
+check c_union_layout -- the repr(C) union layout: every field at 0, one chunk
+check c_union_layout_wf -- the repr(C) union layout is well formed
+check union_lay -- the effective union layout: `UL` if well formed, else repr(C)
+check union_mty -- the `mty` of a union with layout `UL`
+
+== Possible bytes
+
+print pbytes -- a computable description of the possible byte lists of a value (for niche checks)
+print pb_sem -- the byte lists that a description allows
+print pb_read -- the valid reads of a description: integer ranges at offsets
+print discr_valid -- the discriminator of an enum layout is uniform and gives each variant, for payloads with the given possible bytes
+
+== Expressions
+
+print expr -- the expression language; the MiniRust layer adds typed memory accesses
+print order -- access orders: sequentially consistent or non-atomic
+check read_copy -- `!ᶜ{m} e`: copy out of a place (non-atomic typed `Load`)
+check read_move -- `!ᵐ{m} e`: move out of a place
+check write -- `e1 <-{m} e2`: write into a place (non-atomic typed `Store`)
+check memcpy -- `e1 <-ᵇ{m} e2`: byte copy between places
+check share -- `&ˢ e`: create a shared reference (a no-op at runtime)
+print skips -- `k` steps before `e` (the steps of the share of a compound place, `lty_num_skips`)
+check borrow_uniq -- `&ᵘ e`: create a unique borrow (a no-op at runtime)
+notation "!ᶜ{ m } e"
+notation "e1 <-{ m } e2"
+notation "e1 <-ᵇ{ n } e2"
+notation "&ˢ e"
+notation "&ᵘ e"
+
+== Place expressions
+
+> MiniRust's place expressions (`PlaceExpr`) and their evaluation (`eval_place`) for
+> VerusBelt's places (`typing/place_expr.v`, `design_docs/place-expressions.md`). The place
+> context of a typing rule is translated to a `place_expr` (`pctx_place`), which evaluates to
+> the address of the place (`pe_addr`, MiniRust's `place.ptr.thin_pointer`) or to the pointer
+> to it (`pe_ptr`, MiniRust's `place.ptr`, used by `AddrOf`), by structural recursion. Every
+> step decides from its own metadata kind (`pe_kind`) whether its pointer is fat (`MKLen`) or
+> thin: a pointer stored in memory is loaded at the kind of its own referent, a field keeps the
+> metadata only if it is the unsized tail of a struct (`widen`), the other steps drop it.
+>
+> The place expressions of the place contexts of the typing rules are in [Place expressions of contexts](#place-expressions-of-contexts).
+
+print place_expr -- MiniRust's place expressions for VerusBelt's places (`Local`, `Deref`, `Field`, `Downcast`, and four slice steps); `design_docs/place-expressions.md`
+print pe_kind -- the metadata kind of a place
+print pe_addr -- the address of a place (MiniRust's `place.ptr.thin_pointer`): field offsets, a load per pointer step
+print pe_ptr -- the pointer to a place (MiniRust's `place.ptr`): fat exactly for a place of kind `MKLen`
+print ptr_addr -- the address of the referent of a pointer value of kind `k` (MiniRust's `thin_pointer`): the value itself, or the address `Proj 0 v` of a fat pointer
+print pe_load -- MiniRust's `Load {source: q}` of a pointer of kind `k`; a value root (`PELocal`) is not loaded
+print widen -- MiniRust's `ptr.widen(root.ptr.metadata)` for a tail field: the pointer evaluated once
+print sub_ptr -- the pointer to a slice without its first `px` elements (`PESubR`)
+print px_cnt -- the number of elements `px`: a constant, or the value of its path
+print px_expr -- the offset of the right part of a split slice: `px` times the element size
+
+== Operational semantics
+
+> `head_step` (`lang/lang.v`) is the per-thread head reduction. Non-atomic accesses go
+> through two steps (`Na1Ord`, then `Na2Ord`) and take a read/write lock on the bytes, so a
+> racing access gets stuck (data races are undefined behaviour). `Alloc n a` returns a fresh
+> block, `Free n a l` requires the whole block; `MCAS m` compares the decoded values.
+
+check head_step -- head reduction: expression, state → observations (none), expression, state, forked threads
+
+> Helpers used directly by `head_step`:
+
+print bin_op -- binary operators
+print un_op -- unary operators (MiniRust's `UnOp`, and `PointerExposeProvenance`)
+print int_bin_op -- MiniRust's integer operations (`IntBinOp`)
+check int_wrap -- MiniRust's `bring_in_bounds`: the two's complement wrapping into an integer type
+print int_bin_op_eval -- MiniRust's `eval_int_bin_op` (`None` is UB), before the wrapping
+print int_ovf_result -- MiniRust's `IntWithOverflow`: the wrapped result and the overflow flag
+print meta_cmp -- the comparison of the metadata of wide pointers (lengths)
+print val_cmp -- the comparison of integers, Booleans, and thin and wide pointers (by address, MiniRust's `compare_ptr`)
+print ord_result -- the result of a comparison (MiniRust's `eval_rel_op`; `Eq`, `Ne` included)
+print bin_op_ord
+print loc_alive
+print signed_deref -- MiniRust's `signed_dereferenceable`: the range is in the live allocation
+print ptr_distance -- the distance of `PtrOffsetFrom`
+print un_op_eval -- the evaluation of a unary operator (`None` is UB)
+print ls_size_align -- MiniRust's `compute_size_and_align`
+check assume -- MiniRust's `Assume` intrinsic: UB (stuck) if the condition is false
+print lock_state -- per-byte lock: being written, or read by `n` readers
+print state -- the byte heap (lock state and abstract byte per location), the global lock and the function heap (block ↦ address, closure)
+print σ_map -- apply a memory update to a state (`f $σ σ`)
+print init_mem -- fill a fresh range with uninitialized bytes
+print free_mem -- remove a range
+print addr_free -- the addresses `[a, a + n)` are used by no block (MiniRust's `overlaps` check)
+print fn_addrs_free -- no function allocation has an address in `[a, a + n)`
+print alloc_ok -- a possible result of an allocation: an empty block other than `no_prov` and not a function block, aligned, at a valid range free of bytes and of function addresses
+print fn_addr_ok -- an address for a function allocation: valid, not that of an allocated byte nor of another function (MiniRust's `overlaps` for zero-sized allocations)
+print block_unused -- a block used by neither heap (and not `no_prov`)
+print bin_op_eval
+print ls_inc
+print ls_dec
+print is_reading
+print is_reading_S
+print mem_range -- the bytes at `l..` are `bs`, with lock states satisfying `P`
+print mem_alter -- change the lock states of a range
+print mem_write -- write bytes to a range
+print discr_test
+print discr_expr -- the expression that `GetDiscr` unfolds to: reads along the discriminator tree
+
+== Adequacy
+
+check lrust_adequacy -- a WP proof gives safety (no stuck threads) of the program
+print aborted_cfg -- a configuration with a thread at `Abort` (MiniRust's `Abort` intrinsic)
+print machine_step -- the machine: the steps of the thread pool, none from an aborted configuration (aborting stops the machine)
+
+== Auxiliary names
+
+> Names used in the statements above, shown by their signatures only (their definitions are in the
+> sources; the explicit section variables they use are shown as parameters).
+
+sigs usize isize i8 u32 PTR_SIZE int_in_range int_bits bytes_reader bytes_le list_slice is_pow2 abyte fb_erase -- Integers and bytes
+sigs cmp_int minirust_ops.bool_to_Z count_ones int_ovf_op int_ovf_op_eval ord_op -- Operators
+sigs minirust.block addr_ptr ptr_valid ptr_valid_range in_ranges meta_kind pm_kind pm_mval cell_region array_layout sl_mty lay_strategy lm_strategy mty_pbytes -- Pointers and layouts
+sigs val of_val to_val Closed lang.subst subst' Skip Seq Newlft Endlft state' -- Expressions and states
+
+== Definitions used by the statements
+
+> Definitions that the statements above refer to, in full (the interface closure,
+> `tools/interface/closure_check.py`).
+
+print FValue -- Fancy values
+print If -- the conditional expression: a `Case` on a boolean
+print Let -- `let x := e1 in e2`, as the application of a lambda
+print PTR_ALIGN -- the alignment of pointers (sealed)
+print TCHForall -- a predicate holds at every element of a heterogeneous list (type class form)
+print align_up -- `n` rounded up to a multiple of `a` (if `a ≠ 0`)
+print big_sepHL_1 -- the separating conjunction over two heterogeneous lists of the same index list
+print big_sepL -- the separating conjunction over a list
+print byte_of -- The integer of a byte, ignoring its provenance
+print byte_prov -- The provenance fragment of a byte
+print c_align -- the `repr(C)` alignment: the least common multiple of the field alignments
+print c_end -- the `repr(C)` size of the fields from offset `o` (before the final rounding)
+print c_hlayout -- the `repr(C)` struct layout of a list of field types
+print c_offs -- The `repr(C)` layout: the fields in order, each at the next offset that is a multiple of its alignment; the alignment is the least common multiple of those …
+print c_union_size -- The `repr(C)` union layout: every field at offset 0, the alignment of `c_layout`, the size of the largest field rounded up to it, and a single chunk …
+print cell_sm -- The metadata of a cell  A cell (`PCell<T>`, MiniRust's `UnsafeCell<T>`, `#`repr(transparent)``) has the layout of its contents, but every byte of it is a …
+print decode_bool -- the decoding of a boolean from bytes
+print decode_discr -- the value of a discriminant read from bytes
+print decode_int -- the decoding of an integer of type `it` from bytes
+print discr_ok_pb -- The discriminator gives each variant from its tagger and its payload
+print discr_reads -- The reads of all the branches of a discriminator (on any path)
+print discr_uniform_pb -- every variant's possible bytes give the discriminant of the variant
+print el_mty -- the MiniRust type of an enum of a given layout and variant types
+print el_vars_pb -- Discriminators checked against possible bytes  `discr_valid EL pbs`: the discriminator of `EL` is uniform and gives each variant (as `discr_uniform` and …
+print encode_bool -- Booleans
+print encode_int -- the encoding of an integer of type `it` as bytes (little endian)
+print enum_align_ok -- the alignment conditions of an enum layout
+print enum_layout_ok -- The layout conditions of an enum (not recursive)
+print enum_tag -- A one-byte tag for up to 256 variants
+print fields_disjoint -- Layout well-formedness  Fields and variant payloads lie within the type's size, the fields of a tuple do not overlap, and the tagger entries of a variant …
+print fill_fields -- Write the field encodings `ins` (offset, bytes) over `base`
+print hcmap -- the list of the images of the elements of a heterogeneous list
+print hl_full_align -- the alignment of a struct layout with a tail of alignment `ta`
+print hsum -- the sum of the images of the elements of a heterogeneous list
+print int_align -- The alignment of an integer type: its size if it is a power of two (as for every MiniRust integer type), else 1
+print int_modulus -- `2 ^ (8 * int_size it)`
+print int_un_op -- MiniRust's `IntUnOp`
+print le_digits -- Integers
+print le_value -- the value of a list of little-endian digits
+print lm_align -- The alignment of a metadata; it does not depend on the value, also for an unsized type
+print lm_cells -- the cell region of a layout metadata
+print lm_mty -- the MiniRust type of a layout metadata
+print lm_pbytes -- the possible bytes of a layout metadata
+print lm_sized -- The metadata of a sized type
+print mk_wf_lm -- a well-formed layout metadata from its check
+print mk_wf_ulm -- a well-formed unsized layout metadata from its check
+print mty_nfields -- The number of fields of a tuple type (the length of an array)
+print mty_wfb -- Well-formedness of MiniRust types is decidable (`mty_wfb_correct`)
+print never_size -- the size of the never type (sealed)
+print pad_mty -- The metadata of uninitialized memory  `uninit_meta lm` is the metadata of uninitialized memory of the layout of `lm` (`MaybeUninit`, the type `uninit lm` of …
+print pad_sm -- the sized metadata of padding bytes of a MiniRust type
+print papp -- the concatenation of two lists of values
+print pb_size -- the size of a possible-bytes description
+print place_addr -- The address of a place as a pointer value: the value of the address `e`, after one step
+print plistc_to_vec -- the vector of a constant list of values
+print pmap -- the map of a function over a list of values
+print psepl -- the left part of a list of values of a concatenated index list
+print psepr -- the right part of a list of values of a concatenated index list
+print psum -- the sum of the types of a list
+print pzip_with -- the pointwise combination of two lists of values
+print ranges_disjoint -- The ranges `(offset, length)` do not overlap
+print ranges_sub -- The ranges `rs` lie in the ranges `rs'`
+print reg_wf -- The registry gives each group `g` the _canonical_ byte-cells: one per byte of its type, each labelled `g` (so the labels of fancy bytes are determined by …
+print seq_discr -- the discriminant of `n` variants numbered in order
+print shift_ranges -- a list of byte ranges shifted by `o`
+print sl_hwf -- the well-formedness of a struct layout for its field types
+print struct_lay -- The effective layout of a struct: `L` if it is well formed, else `c_layout ms`
+print stuck_term -- a stuck expression
+print subst_l -- the substitution of a list of expressions for a list of binders
+print subst_v -- the substitution of a vector of values for a list of binders
+print tagged_align -- the alignment of the tagged variants of an enum
+print tagged_off -- The tagged layout (`repr(C, u8)`-like): the tag at offset 0, the payloads after it, at the tag size rounded up to the alignment of every payload …
+print tagger -- The integers that a tagger writes to mark a variant (MiniRust's `Variant.tagger`): offset, type and value
+print tuple_align_ok -- the alignment conditions of a tuple of fields at offsets
+print ul_mty -- the MiniRust type of a union of a given layout and field types
+print ulm_sz -- The metadata of `n` uninitialized bytes aligned to `a` (`uninit_align`)
+print unitV -- The unit value: the result of the instructions without a result
+print wf_ulm -- the well-formed unsized layout metadata
+print write_tagger -- Write the integers of a tagger over `base`
+print xsum -- the sum of the types of a list, as an inductive
+print discr_eval -- Running a discriminator with a reader `rd` of the integers at given offsets
+print discr_eval_r -- Running a discriminator with a reader of ranges of integers: a branch goes to the child that `vr_pick` gives
+print discr_ok -- the discriminant of an enum layout reads the tag of every variant
+print discr_uniform -- every value of every variant gives the discriminant of the variant
+print discr_uniform_pbb -- Every read of every branch of the discriminator is within the size and uniform for every variant
+print fchunks -- The chunks of a list of (fancy) bytes: the slices at the chunk ranges
+print fields_aligned -- The alignment conditions of a tuple: its alignment is a power of two that divides its size, and each field is at a multiple of its alignment, which divides …
+print frepr -- the fancy value represented by a list of bytes and cell identifiers at a MiniRust type
+print fv_cells -- The groups that a fancy value embeds
+print fv_fbytes -- the bytes and cell identifiers of a fancy value at a MiniRust type
+print hlist_to_plist -- the list of values of a heterogeneous list
+print int_aligned -- The alignment conditions of an enum: as for a tuple, for the payloads, the tagger entries and the reads of the discriminator (each a typed integer access)
+print is_pow2b -- the boolean test of a power of two
+print na_inv_pool_name -- the name of a pool of non-atomic invariants
+print tagger_wf -- The tagger `tg` of a variant whose payload is at `[o, o + n)`, in an enum of size `sz`
+print ulm_wfb -- A well-formed metadata of uninitialized memory (`uninit_meta lm = lm`), packed as `wf_lm` (the index of the type `uninit_lmₛ` of uninitialized memory, …
+print uninit_align -- The alignment of `n` uninitialized bytes aligned to `a`: `a` if it is a power of two that divides `n`, else 1
+print variant_reader_pb -- The abstract reader of a variant: its tagger gives exact integers, and its payload its valid reads
+print wfb_canon -- the canonical proof of a boolean check
+print Lam -- a lambda (a non-recursive function)
+print fb_mix -- Fancy bytes with new plain bytes  `fb_mix fbs bs'` keeps the byte-cells of `fbs` and takes its plain bytes from `bs'` (the bytes of a value with cells after …
+print fv_lift -- A value without cells
+print fv_unlift -- The MiniRust value of a fancy value without cells (the inverse of `fv_lift`)
+print fwrite_tagger -- The writes of a tagger, as fancy bytes
+print in_field -- The position `i` is in one of the fields `fs`
+print is_plain -- the fancy byte is a plain byte (not a cell)
+print lm_wfb_nc -- `lm_wfb_nc lm` decides `lm_wf lm` (without the cell condition of `lm_wfb`)
+print psum_map1 -- the map of a function at one variant of a sum value
+print vr_pick -- the child of a branch of a discriminator that the integers of `[lo, hi)` go to (the fallback if none), `None` if they do not all go to the same child
+print read_uniform_pb -- The read `(off, it)` of a branch (with fallback `fb` and children `ch`) is _uniform_ for the variant `v`: it is disjoint from its payload, or it is at a …
+print reads_plain -- The reads of a discriminator are on plain bytes (the discriminator of an enum reads no cell, `enum_ly_valid` in `typing/bytes_layout.v`)
+print tagger_ranges -- The ranges of the entries of a tagger
+print tagger_reader -- The reader of the integers written by a tagger
+print vars_pb -- The checks of a MiniRust enum are those of the descriptions of its payloads
+
+# =========================================================================== 2. Types
+= Types
+
+> A VerusBelt `type 𝔄` refines Rust values by a mathematical model of syntactic type
+> `𝔄 : syn_type` (`~~𝔄` is the semantic carrier), with an ownership predicate
+> `ty_gho_own`, a persistent part, a sharing predicate `ty_shr κ`, layout metadata
+> `ty_meta` (MiniRust type `ty_mty`, cells, possible bytes) and a value/bytes view.
+> A resolved value (`resolve_keep`) keeps the resolved ownership `ty_gho_res`, which gives the persistent
+> part and can be shared as the ownership (`ty_share_res`).
+> Types are listed below by their header only; their record bodies are not shown.
+
+== Judgments
+
+decl type -- the type of semantic types, indexed by a syntactic type
+decl typed_body -- a function body is well typed in a type context, with a predicate transformer
+decl typed_instr -- an instruction is well typed: input context, output context, transformer
+decl typed_ctx_instr -- an instruction that may change the lifetime context (`L ⇝ L'`) and the invariant context; `typed_inv_instr` is the notation with `L' = L`
+decl typed_val -- a closed value has a (function) type
+decl tctx_incl -- type-context inclusion (with a transformer)
+decl subtype -- subtyping, witnessed by a model function `f`
+decl eqtype -- type equivalence, witnessed by an isomorphism
+decl resolve -- resolving a value of `ty` gives the prophecy fact `Φ`
+notation "p ◁ᵥ ty" -- a value owned at type `ty`
+notation "p ◁ᶠ ty" -- a function value
+
+== Program rules
+
+check type_let -- `let x := e1 in e2`: type `e1` as an instruction, then the body
+check type_seq -- `e1 ;; e2`
+check typed_instr_seq -- sequencing two instructions; also `typed_instr_let`, `typed_instr_frame`, `typed_instr_incl_l`, `typed_instr_incl_r`
+check type_newlft -- start a local lifetime
+check type_endlft -- end a local lifetime (and resolve/unblock what it blocked)
+check type_endlft_gen -- the same, the unblocked context may change types (claim objects)
+check typed_body_cctx_mono -- a body typed with the continuations `C` is typed with more continuations
+check type_cont_val -- a continuation value (the closure of a closed body) added to the continuation context
+check type_jump_ctx -- jump to a continuation whose context is the whole context
+check typed_body_path_closed -- the paths of the context are closed
+
+== Integers, booleans, unit
+
+check int_ty -- machine integers of type `it`, refined by `Z`
+check type_val_int_instr -- integer literals
+check type_val_bool_instr -- Boolean literals
+check type_lt_instr -- `p1 < p2` to a boolean; also `type_le_instr`, `type_gt_instr`, `type_ge_instr`, `type_int_eq_instr`, `type_int_ne_instr` (and the `let` forms `type_lt` …)
+check bool_ty -- booleans
+check type_if_val -- branching on a boolean value: both branches in the rest of the context, chosen by `b`
+check unit_ty -- `()`
+check type_val_unit_instr -- the unit value
+
+== MiniRust operators and intrinsics
+
+> `typing/minirust_ops.v`, see `design_docs/minirust-ops.md` for the coverage of MiniRust.
+> UB (overflow of the unchecked operations, a zero divisor, ...) is a precondition of the
+> specification; the wrapping operations give `int_wrap`.
+
+check type_int_op_instr -- every integer operation `IntOp op it`: the wrapped result of `int_bin_op_eval`, which must not be UB
+check type_add_instr -- wrapping `+` (MiniRust's `Add`); also `type_sub_instr`, `type_mul_instr`
+check type_add_unchecked_instr -- unchecked `+`: the result must be in the range of `it`; also `type_sub_unchecked_instr`, `type_mul_unchecked_instr`
+check type_div_instr -- `/` (truncating): a non-zero divisor and no overflow; also `type_div_exact_instr`
+check type_rem_instr -- `%` (truncating)
+check type_shl_instr -- wrapping `<<` (the amount modulo the bit width); also `type_shr_instr`
+check type_shr_unchecked_instr -- unchecked `>>`: the amount in `[0, int_bits it)`; also `type_shl_unchecked_instr`
+check type_bitand_instr -- `&`; also `type_bitor_instr`, `type_bitxor_instr`
+check type_int_ovf_instr -- `IntWithOverflow`: the tuple of the wrapped result and the overflow flag, as a struct
+check type_int_ovf_res_instr -- the result of `IntWithOverflow`; also `type_int_ovf_flag_instr` (the overflow flag)
+check type_cmp_instr -- the three-way comparison of integers (an `i8`)
+check type_bool_eq_instr -- the equality of Booleans; also `type_bool_ne_instr`, `type_bool_lt_instr`, `type_bool_le_instr`, `type_bool_gt_instr`, `type_bool_ge_instr`
+check type_bool_cmp_instr -- the three-way comparison of Booleans (an `i8`)
+check type_ptr_eq_instr -- the equality of raw pointers: of their addresses; also `type_ptr_ne_instr`
+check type_ptr_lt_instr -- the order of raw pointers: of their addresses; also `type_ptr_le_instr`, `type_ptr_gt_instr`, `type_ptr_ge_instr`
+check type_ptr_cmp_instr -- the three-way comparison of raw pointers: `-1`/`0`/`1`, of their addresses
+print wptr_cmp -- the comparison of wide raw pointers: lexicographic on the address and the length
+check type_wptr_rel_instr -- a Boolean comparison of wide raw pointers (`rptr_ty MKLen`); also `type_wptr_cmp_instr`
+check type_wptr_eq_instr -- the equality of wide raw pointers: the same address and length; also `type_wptr_ne_instr`
+check type_ptr_offset_instr -- `p +ₗ z` on a raw pointer: the result must be a valid pointer
+check type_ptr_offset_from_instr -- `PtrOffsetFrom` without `inbounds`: the distance wrapped into `isize`
+check loc_in_range -- a location in the range of the bytes at `l0` (or just past it)
+check type_offset_inb_own_instr -- `PtrOffset { inbounds: true }` on a box (kept): an offset in `[0, size]`
+check type_offset_inb_perm_instr -- `PtrOffset { inbounds: true }` on a raw pointer with a permission: the pointer and the result in the range of its bytes
+check type_offset_from_inb_perm_instr -- `PtrOffsetFrom { inbounds: true }` of raw pointers into the bytes of a permission; also `type_offset_from_inb_own_instr` (a box)
+check type_expose_instr -- `PointerExposeProvenance`: the address
+check type_thin_ptr_instr -- `GetThinPointer`
+check type_meta_rptr_instr -- `GetMetadata` of a fat raw pointer: its length; also `type_meta_thin_instr` (`()`)
+check type_size_of_instr -- `ComputeSize` from any metadata: `ls_size_align` must succeed; also `type_align_of_instr`
+check type_size_of_slice_instr -- `ComputeSize` of a slice; also `type_align_of_slice_instr`
+check type_size_of_sized_instr -- `ComputeSize` of a sized type; also `type_align_of_sized_instr`
+check type_size_of_tail_instr -- `ComputeSize` of a struct with a tail whose metadata is a length; also `type_align_of_tail_instr`
+check type_neg_instr -- wrapping `-`; also `type_bitnot_instr`
+check type_count_ones_instr -- `ctpop`: a `u32`
+check type_int_cast_instr -- `IntToInt` casts: the wrapping into the new type
+check type_transmute_instr -- generic transmute: the bytes of the value must represent the result
+check type_transmute_int_instr -- transmutes between integer types of the same size; also `type_transmute_bool_int_instr`, `type_transmute_int_bool_instr` (precondition `0` or `1`)
+check type_transmute_ptr_int_instr -- a pointer to an integer of pointer size: its address, wrapped
+check type_transmute_int_ptr_instr -- an integer of pointer size to a pointer without provenance at its wrapped address (non-null)
+check type_ptr_without_prov_instr -- MiniRust's `PointerWithoutProvenance(addr)`: the literal `addr_ptr a`
+check type_assume_instr -- `Assume`: the condition must hold
+check type_abort -- `Abort`: any specification
+
+== Uninitialized memory
+
+check uninit -- `uninit lm`: uninitialized memory of the layout metadata `lm` (a `wf_ulm`: of the form `uninit_meta _`); its value is nothing, or the length for the layout of a slice
+print uninit_meta -- the metadata of uninitialized memory of a layout: the same sizes, alignments and kind; no cells, any bytes, padding-only MiniRust types
+print ulm_car -- the values of `uninit_lmₛ lm`: nothing when sized, the length when the pointers to it are fat
+print uninit_sz -- `↯{a} n` is `uninit_sz n a`: `n` uninitialized bytes, alignment `a` (`ulm_sz n a`)
+check syn_ulm -- the metadata of uninitialized memory of the layout of `𝔅` (`ulm_sz` of its size and alignment for a sized `𝔅`, `syn_ulm_sized`)
+check uninit_of -- the value of uninitialized memory at the metadata of a value (nothing, or its length)
+check uninit_plus_struct -- splitting uninitialized memory into a pair
+
+== Boxes (owned pointers)
+
+check own_ty -- `own_ty n ty`: an owned pointer to `ty` in a block of `own_blk n ty x` bytes; its value `((l, fbs), x)` has the exact fancy bytes `fbs` of the pointee
+check own_ty_fbytes_ok -- the bytes of a box are fancy bytes of its pointee (`syn_vfbytes_ok`)
+check own_blk -- the block size of a box: `n` for a sized pointee, the size of the value for a slice
+check type_new_bytes_instr -- allocation produces a box of uninitialized bytes
+check type_load_own_ty_copy_instr -- copy out of a box value
+check type_store_own_ty_instr -- a typed store into a box value: the box has the canonical bytes of the new value (`syn_venc`)
+check own_ty_subtype -- boxes are covariant
+check own_ty_resolve -- resolving a box resolves its contents
+
+== Shared references
+
+check shr_ty -- `&shr{κ} ty`
+check type_load_shr_ty_copy_instr -- copy out of a shared reference
+check shr_ty_subtype -- `&shr` is covariant in the type and contravariant in the lifetime
+
+== Unique (mutable) borrows
+
+check uniq_ty -- `&uniq{κ} ty`: refined by (current value, prophesied final value)
+check lrust.typing.uniq_bor.uniq_resolve -- resolving `&uniq` fixes the prophecy to the current value
+check uniq_ty_subtype -- `&uniq` is invariant in the type
+
+== Structs
+
+check gstruct_ty -- `gstruct_ty L u tyl`: a struct of the types `tyl` with layout `L`; `struct_ty L tyl` (notation) is `u = false`, `tstruct_ty L tyl` is `u = true` (the last field is the tail, which may be unsized, §13)
+check cstruct_ty -- `struct_ty` at the C layout (`repr(C)`) of its field types
+check type_mk_struct_val_instr -- build a struct value from its fields
+check struct_subtype -- componentwise subtyping
+check struct_resolve -- componentwise resolution
+
+== Enums
+
+check enum_ty -- an enum of the types `tyl` with enum layout `EL`
+check type_mk_variant_val_instr -- build a variant value
+check enum_subtype -- variantwise subtyping
+check enum_resolve -- variantwise resolution
+
+== Unions
+
+> `unionₛ UL 𝔄l`: the spec value is the chunks (fancy bytes) and an optional value per field
+> (`Some` = valid field); the prophetic value has no chunks. `syn_val` checks that each
+> `Some` entry is what the chunks decode to at its field (`union_val`).
+
+check union_meta -- the layout metadata of a union: the cells of its fields at their offsets (Rust's conservative `!Freeze` for unions), any bytes
+check union_val -- the MiniRust value of a union: `VUnion` of its chunks, if the `Some` entries are valid
+check ufield_okb -- the validity check of one entry
+print uothers_nocell -- the valid entries other than `i` have types without cells (precondition of the field write)
+print uall_nocell -- no valid entry has a type with cells (precondition of R1)
+check union_nocell -- a union has no cells if its fields have none
+check union_ty -- a union of the types `tyl` with union layout `UL`; it owns its `Some` entries
+check ucons_ty -- a union with one more (first) field
+check union_copy -- a union is `Copy` when its fields are
+check union_send -- a union is `Send` when its fields are
+check union_sync -- a union is `Sync` when its fields are
+check union_resolve -- resolving a union resolves its `Some` entries
+check ucanon -- the chunks of the union value of one field (MiniRust's `ValueExpr::Union`)
+check syn_val_ucanon -- the union value of one field is valid
+check type_mk_union_instr -- build a union value of one field (`MkUnion`)
+check ucanon_f -- the chunks of the union value of one field, for any value: the canonical fancy bytes of the field (with the canonical labels of its cells) over `Uninit`
+check type_mk_union_cell_instr -- build a union value of one field whose value may have cells (`MkUnion`; the cells travel with the union value)
+check union_mapₛ -- the field-wise map of a union: the chunks are kept, each `Some` entry is mapped by its field's map
+check union_subtype -- field-wise (covariant) subtyping: same field MiniRust types (fields may have cells)
+check union_eqtype -- field-wise type equality
+
+== Arrays
+
+check ArrayLen -- the length of an array is in the range of `usize` (`n < 2^64`, as rustc)
+check array_ty -- `[ty; n]`
+check array_subtype -- elementwise subtyping
+check array_resolve -- elementwise resolution
+check array_repeat -- `[e; n]`: `e` evaluated once, then a tuple of `n` copies (a derived form)
+check type_array_repeat_copy_instr -- `[v; n]` of a `Copy` element, any `n` (for `n = 0` the value is discarded without being dropped or resolved: it is leaked)
+check type_array_repeat_one_instr -- `[v; 1]` of any element
+
+== Slices
+
+> `[T]` (`design_docs/layout-meta-and-slices.md`) is the first unsized type: its metadata is
+> `LMSlice` of the element's, it has no MiniRust type (`never_mty`) and no MiniRust value,
+> and it is reached only through pointers.
+
+check syn_sized -- the sized syntactic types: all but the slices, the unsized cells (`pcellₛ lm`, `lm` unsized) and the structs with an unsized tail
+check never_mty -- the uninhabited MiniRust type of an unsized type
+check slice_meta -- the metadata of `[T]`: `LMSlice` of the element's (`LMInvalid` if the element is unsized)
+check slice_ty -- `[ty]`: refined by the list of its elements
+check slice_resolve -- elementwise resolution
+check syn_vmty -- the value-dependent MiniRust type: the array of the elements of a slice
+print pctx_sstep -- (used by `pctx_hnsl`) the context is a slice step (`PConcatL`/`PConcatR`/`PElem`), not the hole itself
+print lty_sshape -- (used by `lty_wf` and the slice conversions) the slice place types (`SliceLty`, `ArrayLty`, `ConcatLty` of slice place types), not leaves at a slice type
+check type_slice_len_instr -- the length of a shared slice
+check slice_elem -- the address of an element: `Proj 0 p` offset by `q` elements (no check)
+check type_slice_borrow_instr -- borrowing an element of a shared slice at a runtime index in bounds
+check type_slice_len_own_instr -- the length of a box of a slice
+check type_delete_own_slice_instr -- freeing a box of a slice, its elements resolved
+check type_slice_len_uniq_instr -- the length of a unique borrow of a slice
+check slice_subtype -- slices are covariant, element-wise (`slice_mapₛ f`), for sized elements
+check shr_ty_slice_subtype -- `&shr [T]` is covariant (the `&shr` rule `shr_ty_subtype` takes sized referents)
+check tctx_subtype_shr_slice -- retyping a `&shr [T]` value along `shr_ty_slice_subtype`
+
+== Fat pointers
+
+> Pointers to unsized types (slices, structs with an unsized tail) are fat: the address and the metadata (`ptr_meta`). Unsizing turns a pointer to a sized type into a fat pointer.
+
+print ptr_meta -- the metadata of a pointer: thin, or the length of a slice
+check syn_kind -- the pointers to a slice, or to a struct with an unsized tail (inherited from the tail), are fat
+check syn_pmeta -- the metadata of a pointer to `x`, from the value `x`
+check fat_mty -- the MiniRust type of a fat pointer: address and length
+check ptr_mty -- the MiniRust type of the pointers of a kind
+print ptr_val -- the MiniRust value of a pointer (thin `VPtr l`, fat `VTuple [VPtr l; VInt n]`)
+check pm_valid -- the metadata of a fat pointer is in the range of `usize`
+check ty_vvalid -- the validity of a pointer to `x`: the range of its bytes and, for a slice, its metadata
+check ty_vvalid_vsized -- a type with a valid pointer is not a slice of unsized elements (`syn_vsized`; so the whole referent of a unique borrow can be reborrowed or shared whatever its type, `pctx_uniq_bor_ok`)
+print Unsize -- `Unsize ty ty' n f`: a value `x` of the sized `ty` is laid out as the value `f x` of the unsized `ty'`, of metadata `PMLen n` (§13.6)
+check unsize_array -- `[T; n]` unsizes to `[T]` (`array_to_list`)
+check unsize_tail -- `S<T>` unsizes to `S<U>` if the last field `T` unsizes to `U` (`plast_map f`)
+check type_unsize_shr_gen_instr -- unsizing a shared reference along `Unsize` (the fat pointer `MkTuple [p; #n]`)
+check type_unsize_own_gen_instr -- unsizing a box along `Unsize`
+print UnsizeUniq -- `Unsize` with the way back of the final value of a unique borrow (`g`, `gπ`, `fπ`; the prophetic laws at the metadata `PMLen n`)
+check type_unsize_uniq_gen_instr -- unsizing a unique borrow along `UnsizeUniq` (the final value of the old borrow is `fπ`-related to that of the new one, whose variable is constrained to the metadata `PMLen n`)
+check type_unsize_shr_instr -- unsizing `&shr [T; n]` to `&shr [T]` (the fat pointer is the address and the length; the `unsize_array` instance)
+check type_unsize_own_instr -- unsizing `Box<[T; n]>` to `Box<[T]>` (`own_slice ty := own_ty 0 (slice_ty ty)`)
+check type_unsize_own_path_instr -- `type_unsize_own_instr` with the length given by a runtime value
+check type_unsize_shr_path_instr -- `type_unsize_shr_instr` with the length given by a runtime value
+check type_unsize_uniq_instr -- unsizing `&uniq [T; n]` to `&uniq [T]` (the borrow is replaced; the final array, as a list, is the final slice: no default)
+check uniq_bor_future_pmeta -- the final value of a unique borrow in the context has the metadata of its current value (the constraint of its prophecy variable, as a hypothesis); for a slice, `uniq_bor_future_len`: the length
+check ptr_load_expr -- the address of the referent of a pointer stored at `e`: the load of a pointer of the metadata kind of the referent and its address (`Load Na1Ord MPtr e` for a sized referent); used by `pctx_expr` at every pointer step (`POwn`, `PUniq`, `PShr`, `PResUniq`; a box below a shared reference may point to a slice)
+check oroot_ok -- the facts of the root owned pointer of a place, at the value of its pointee (the range of its value; for a slice, the length in range and the alignment)
+print pctx_stail -- the hole is on a tail path or on right parts of split slices below the first shared reference of a context (below no resolved unique borrow)
+print pctx_sfat -- a tail path below a shared reference (fields only; no opened node)
+print pctx_rtail -- right parts of split slices below a shared reference (sized elements, siblings of the shape of a split slice, `lty_sshapeb`)
+check rptr_ty -- `rptr_ty k`: a raw pointer of metadata kind `k` (`rptrₛ k`: the address and the metadata), owning nothing
+check type_unsize_rptr_instr -- unsizing a thin raw pointer to a fat one (with a length in the range of `usize`)
+check type_rptr_len_instr -- the length of a fat raw pointer
+check typed_pptr_from_own_slice -- a box of a slice gives a fat raw pointer and the permission of the slice
+check typed_pptr_to_own_slice -- a fat raw pointer and the permission of a slice give back the box
+check typed_pptr_borrow_slice -- a fat raw pointer and a shared borrow of the permission of a slice give `&shr [T]`
+check typed_pptr_borrow_mut_slice -- a fat raw pointer and a unique borrow of the permission of a slice give `&uniq [T]` (precondition: address, length, validity)
+check tctx_ptr_to_rptr -- a thin `ptr_ty` is a `rptr_ty MKThin`
+check tctx_rptr_to_ptr -- and back
+
+== Structs with an unsized tail
+
+> `struct S { .., data: [T] }` (`design_docs/layout-meta-and-slices.md`, §11): MiniRust's
+> `Type::Tuple` with an `unsized_field`. Its head is laid out by a head layout, its tail at
+> the end of the head rounded up to the tail's alignment; a pointer to it has the metadata of
+> its tail. It is `tstructₛ L 𝔄l = gstructₛ L true 𝔄l` (§13): the tail is the last field,
+> the value is the `plist` of the fields, `L` is the head layout (a `struct_layout`); a
+> sized last field gives the sized instance `S<T>`. Its owned and shared places use the
+> generic place rules (§13.4): the field step `GPField L true lb K la` (the tail is
+> `GPField L true lb K +[]`), below `Box<S>` (stepwise: `tctx_unfold_oplace_tstruct`,
+> `tctx_oplace_tstruct_tail_to_slice`) and `&S` (the shared views); its unique places
+> too: `&mut S` is the place of its referent (`type_unfold_vplace_tstruct_instr`,
+> `type_uniq_tstruct_tail_to_slice_instr`), whose head fields and tail elements are siblings
+> folded back for the lender at the root of its referent (`lty_uok`, at `URoot`/`UTail`).
+
+check hl_tail_off -- the offset of the tail: the end of the head rounded up to the tail's alignment
+check tail_sized_layout -- the layout of the struct with a sized tail (MiniRust's `full_size_and_align`)
+check struct_hlay -- the effective head layout (the `repr(C)` head `c_hlayout` if ill formed, `sl_hwf`)
+print layout_meta -- the layout metadata: sized, slice, struct with an unsized tail (`LMTail`), invalid (with the kind of its pointers)
+check lm_kind -- the kind of the pointers to a type of a metadata
+check gtail_meta -- the metadata of `tstructₛ L 𝔄l`: `LMTail` for an unsized last field, the sized struct at `tail_sized_layout` for a sized one
+check lm_vmty -- the value-dependent MiniRust type of a metadata (recursive through `LMTail`)
+check tstruct_of_inst -- the value of `S<[T]>` of a value of `S<[T; n]>` (the last component converted)
+check type_delete_own_tstruct_instr -- freeing a box of a struct with a slice tail, at MiniRust's `ComputeSize` (`SizeOfOp (LSTail ..)`) of its metadata
+
+== Functions
+
+decl fn -- function types `fn<p>(E; ity, ..) → oty` (`fn↯` may unwind), with a predicate transformer spec; `fn<p>(live κs; E; ity, ..) → oty`: only the lifetimes `κs` are live, the other lifetimes of the types may dangle
+fn_params -- the parameters of a function type: the extra assumptions `fp_E_ex ϝ`, the argument and result types, and `fp_live`: `None` (`FP`) for the implied bounds of the types, `Some κs` (`FPlive`) for only `ϝ ⊑ κ`, `κ ∈ κs`
+fp_E -- the external lifetime context of a function body (for the function lifetime `ϝ`), which a caller proves (`type_call`): with a live list, no fact about the other lifetimes of the types
+decl fn_spec_opt -- a two-postcondition spec (return, unwind) as a transformer on `option` of the result
+decl fn_cctx -- the continuations of a function body: return, and unwind if it may unwind
+check type_call -- call a function that does not unwind
+check type_call_unwind -- call a function that may unwind, with an unwind continuation
+check type_fn -- type a (non-recursive) function literal
+check fn_subtype_E -- a function whose body context is satisfied by the body context of another (e.g. a live list against the implied bounds) is a subtype of it
+check tctx_fn_weaken_E -- the same for a function value in the context
+check fn_unwind_subtype -- a function that does not unwind is one that may unwind (`fn false ≤ fn true`), for a specification that implies its own
+check typed_val_fn_unwind -- the same for a function value
+
+== Function pointers
+
+check fn_ptr_ty -- `fn_ptr_ty fty`: a pointer to a function allocation whose closure has the function type `fty` (`at_locₛ (exec_funₛ ℭ)`: the location, the closure and the function value); owns `l ↦ᶠ fx.1` and the function
+check type_fn_alloc_instr -- `&ᶠ p`: a function `p ◁ᶠ fn ..` becomes a new function pointer (at a demonic location); the function stays
+check type_fn_load_instr -- `f :=ᶠ *p`: from `p ◁ᵥ fn_ptr_ty fty` to `f ◁ᶠ fty` (the pointer stays)
+check type_letcall_ptr -- a call through a function pointer (`letcallptr:`), with the specification of the pointee at its function value
+check type_fn_ptr_eq_instr -- two function pointers are equal iff they are the same allocation
+check tctx_fn_ptr_to_ptr -- a function pointer is a raw pointer `ptr_ty` (for comparisons of addresses and transmutes)
+check fn_ptr_subtype -- covariance: a subtyping of function types by a map that keeps the closure is a subtyping of function pointers (`at_loc_mapₛ f`)
+check fn_ptr_eqtype -- the same for type equality
+check fn_ptr_subtype_id -- covariance at `idₛ` (e.g. with `fn_subtype_E`)
+check fn_ptr_eqtype_id -- the same for type equality at `idₛ`
+check tctx_fn_ptr_subtype -- `fn_ptr_subtype` for a function pointer in the context
+
+== PCell and its permissions
+
+print cell_meta -- the metadata of a cell: that of its contents, with every byte a cell (only the MiniRust types are kept)
+print lm_wfb -- well-formed cell metadata (decided)
+print wf_lm -- the index of the cell type: a well-formed cell metadata
+check syn_wlm -- the index of the cell of contents of type `𝔄`: `cell_meta (syn_meta 𝔄)`
+check pcell_pmeta -- the metadata of a cell of id `g`: the length encoded in `g` if fat
+print lm_cell_len -- the length encoded in the id of a cell: the metadata of an unsized value, the number of fields of a sized one
+check pcell_ty -- `PCell<T>` for any `T` (`pcellₛ lm`): the id of the cell, registered at the value-dependent MiniRust type of its contents; a sized cell's id encodes its number of fields
+check cell_points_to_ty -- the tracked permission to a cell, refined by its contents
+check type_pcell_new_instr -- `PCell::new` for any `T: ?Sized`: a cell (of the metadata of the contents) and its permission from a box
+check type_pcell_from_own_instr -- turn a box of `ty` into a box of (cell, permission) in place
+check type_pcell_into_inner_instr -- `PCell::into_inner` for any `T: ?Sized`: cell and permission back to the box of the contents
+check type_pcell_load_sc_instr -- read the cell through its permission
+check type_pcell_store_sc_instr -- write the cell through its unique permission
+check type_pcell_mcas_instr -- compare-and-swap on the cell through its permission
+check type_pcell_borrow_instr -- borrow a `&shr` view of the contents through a shared permission
+check type_pcell_borrow_mut_instr -- borrow a `&uniq` view of the contents through a unique permission
+check pcell_slice_len -- the length encoded in the id of a cell (chosen at creation, `gcell_create`)
+check type_unsize_pcell_own_instr -- unsizing `Box<PCell<[T; n]>>` to `Box<PCell<[T]>>` (the same cell)
+check type_unsize_pcell_shr_instr -- unsizing `&PCell<[T; n]>` to `&PCell<[T]>`
+check tctx_cell_points_to_unsize -- unsizing the permission `PointsTo<[T; n]>` to `PointsTo<[T]>`
+check tctx_shr_cell_points_to_unsize -- unsizing a shared permission `&PointsTo<[T; n]>` to `&PointsTo<[T]>` (a thin pointer: the same value)
+
+== Raw pointers and points-to permissions
+
+check ptr_ty -- a raw pointer (refined by its location)
+check points_to_ty -- the tracked points-to permission: a tracked box, value `((l, fbs), x)`
+check typed_pptr_to_own -- pointer + permission → box
+check typed_pptr_from_own -- box → pointer + permission
+check typed_pptr_borrow -- borrow `&shr` contents from a shared points-to permission
+check typed_pptr_borrow_mut -- borrow `&uniq` contents from a unique points-to permission; the permission's final value has the final bytes and value of the new borrow
+
+== Ghost and tracked values
+
+check ghost_ty -- ghost (spec) values: no runtime content
+check tracked_ty -- tracked (proof-only, linear) values
+check ghost_constant -- introduce a ghost constant
+check ghost_snapshot -- snapshot the model of a context element as a ghost value
+check ghost_compute -- compute a ghost value from two context elements
+
+== Resource algebras
+
+print VerusRA -- a Verus resource algebra: prophetic validity, a commutative monoid, validity closed under inclusion
+print vra_incl -- inclusion: `a` is a part of `b`
+print vra_conjunct_shared -- `c` is included in every element that includes both `a` and `b`
+print vra_frame_preserving_update -- deterministic frame-preserving update
+print vra_frame_preserving_update_nondeterministic -- frame-preserving update to one of a set of elements
+check ra_ty -- a tracked element of a Verus resource algebra
+check typed_ra_alloc -- allocate a resource
+check typed_ra_join -- combine two resources
+check typed_ra_split -- split a resource
+check typed_ra_update -- frame-preserving update
+check typed_ra_validate -- a resource is valid
+check typed_ra_weaken -- drop part of a resource
+
+== Storage protocols
+
+print VerusSP -- a Verus storage protocol: a commutative monoid with a prophetic relation to the stored map
+print vsp_incl -- inclusion of protocol elements
+print vsp_guards -- the protocol element guarantees the store contains `b`
+print vsp_exchanges -- exchange: protocol elements and deposits/withdrawals
+print vsp_exchanges_nondeterministic -- exchange to one of a set of outcomes
+print vsp_deposits -- deposit stored values
+print vsp_withdraws -- withdraw stored values
+print vsp_updates -- update the protocol element without touching the store
+print vsp_vra -- the protocol monoid as a `VerusRA` with trivial validity
+check storable_ty -- a tracked value that can be stored in a protocol
+check storable_new -- make a tracked value storable
+check storable_into_inner -- back to the tracked value
+check typed_sp_alloc -- allocate a storage protocol instance
+check typed_sp_exchange -- exchange (protocol step)
+check typed_sp_deposit -- deposit a stored value
+check typed_sp_withdraw -- withdraw a stored value
+check typed_sp_update -- update the protocol state
+check typed_sp_guard -- access a stored value under a guard
+check typed_sp_borrow_mut -- a unique borrow of a stored value, from a unique borrow of the element (withdraw into the borrow, deposit at its end)
+check typed_sp_borrow_mut_with_shr -- the same, with a shared element as an extra guard of the withdrawal
+print vsp_pins -- the protocol element keeps a key in the store
+print vsp_lends -- the lending law of guarded mutable borrows (LND-guard, LND-excl, LND-write)
+decl gsp_ty -- the protocol resource of a lend-capable (`gsp`) instance: owned, shared at an owned lifetime, or a claim of a lazy lend
+decl gsp_sty -- the settled protocol resource (no claim); its sharing registers the element as a share
+check typed_gsp_alloc -- allocate a lend-capable instance
+check typed_gsp_join -- combine two elements
+check typed_gsp_split -- split an element
+check typed_gsp_exchange -- exchange (protocol step)
+check typed_gsp_deposit -- deposit a stored value
+check typed_gsp_withdraw -- withdraw a stored value
+check typed_gsp_update -- update the protocol state
+check typed_gsp_exchange_nondeterministic -- exchange a stored value for one of a set of outcomes
+check typed_gsp_withdraw_nondeterministic -- withdraw a stored value chosen by the store
+check typed_gsp_settle -- take the claim of a finished lend (`gsp_ty` to `gsp_sty`)
+check typed_gsp_unsettle -- `gsp_sty` to `gsp_ty`
+check typed_gsp_guard -- access a stored value under a guard of a shared element
+check typed_gsp_weaken -- weaken a shared element
+check typed_gsp_borrow_mut_with_shr -- a unique borrow of a stored value, from a shared element and a unique borrow of the lender's element (constant lender map)
+check typed_gsp_borrow_mut -- the same, without a shared element
+decl gsp_lent_ty -- the claim object of a lend from an owned element (at the instance and the prophecy variable of the new borrow)
+print gsp_lent_rel -- the lender's element given back by a claim object: the map of the final value of the new borrow
+check typed_gsp_lend_owned_with_shr -- a unique borrow of a stored value, from a shared element and an owned lender's element (any lender map); the lender's element becomes a claim object
+check typed_gsp_lend_owned -- the same, without a shared element
+check unblock_tctx_gsp_lent -- at the end of the lifetime of the lend, the claim object becomes the lender's element at the map of the final value of the borrow
+check typed_gsp_unit -- the unit element of an instance, from a shared element
+
+== Invariants
+
+check local_inv_ty -- a thread-local invariant (owns its contents; shared as RustBelt's `na_bor`)
+check local_closer_ty -- the closer of an open local invariant (holds the open tokens)
+check typed_local_inv_alloc -- allocate
+check typed_local_inv_open -- open (gives the contents and a closer)
+check typed_local_inv_close -- close with the closer (returns the open tokens)
+check typed_local_inv_destroy -- deallocate, getting the contents back
+check atomic_inv_ty -- an atomic invariant
+check atomic_closer_ty -- the obligation to close an opened atomic invariant
+check typed_atomic_inv_alloc -- allocate
+check typed_atomic_inv_open -- open (inside an atomic block)
+check typed_atomic_inv_close -- close
+check typed_atomic_inv_destroy -- deallocate
+
+== Type constructors: modification and fixpoints
+
+check mod_ty -- `<{f; fⁱ}> ty`: change the model along an isomorphism
+check mod_ty_in -- `ty <: <{f;fⁱ}> ty`
+check mod_ty_out -- `<{f;fⁱ}> ty <: ty`
+check fix_ty -- the fixpoint of a contractive type constructor
+check fix_unfold_fold -- `fix_ty T ≅ T (fix_ty T)`
+
+== Threads
+
+check join_handle -- the handle of a spawned thread
+check spawn_type -- typing of `spawn`
+
+== Auxiliary names
+
+> Names used in the statements above, shown by their signatures only (their definitions are in the
+> sources; the explicit section variables they use are shown as parameters).
+
+sigs lft lifetime.static elctx llctx lctx_lft_incl lctx_lft_alive elctx_sat lkey lctx_lft_alive_count lcnt_ctx invctx lctx_ictx_alive ty_lft ty_outlives_E -- Lifetimes and lifetime contexts
+sigs type_context.path tctx_elt tctx tctx_extract_ctx unblock_tctx resolve_unblock_tctx typed_inv_instr cctx Mask proph_asn pred' predl predl_trans predl_trans' trans_upper fn_spec -- Type contexts, continuation contexts, specifications
+sigs syn_type syn_typel abstracted_syn_type indep_interp_of_syn_type syn_abstract vπ structₛ tstructₛ arrayₛ fbyte syn_bsize syn_align syn_layout syn_val syn_fval syn_fbytes sem_pmeta pbrel union_off struct_offs struct_size enum_ly tstruct_lay -- Syntactic types and their layouts
+sigs Isoₛ idₛ at_loc_mapₛ struct_mapₛ enum_mapₛ slice_mapₛ array_mapₛ uninit_pair_layout uninit_split_structₛ uninit_join_structₛ -- Maps between syntactic types
+sigs typeG typel TypeContractive ty_mty ty_bsize ty_align ty_bytes resolvel subtypel eqtypel struct_ty tstruct_ty own_slice int.int ghost_type pcell_pair_ty uniq_bor_loc uniq_bor_current uniq_bor_future uniq_bor_ξi array_to_list parray_to_list -- Semantic types
+sigs GhostOp GhostRet new_delete.delete spawn.spawn -- Programs
+sigs hlist plist plistc plist2 hmap hzip_with hreplicate preplicate psep plast pzip pforall to_xsum pinj pnone ponly IntoPlistc HForall_1 plast_map hlist_set -- Heterogeneous lists
+
+== Definitions used by the statements
+
+> Definitions that the statements above refer to, in full (the interface closure,
+> `tools/interface/closure_check.py`).
+
+print IntoVecVal -- a list of expressions that are the given values (for the argument lists of calls)
+print PCellBorrow -- the program of `PCell::borrow`: the cell pointer itself
+print PCellBorrowMut -- the program of `PCell::borrow_mut`: the cell pointer itself
+print PCellFromOwn -- The form of `PCell::new` where the box holds the cell and the (zero-sized) permission, as a struct (`pcell_pair_ty`: the cell at offset `0`, the permission …
+print PCellIntoInner -- `PCell::into_inner`, for any `T`: a box holding a cell and the permission of the cell give back a box holding the contents (the instance is destroyed, …
+print PCellNew -- `PCell::new`, for any `T` (`T: ?Sized`): the contents of a box become a cell (a new instance of the GMB library, registered, `gcell_create`, with an id that …
+print PPtr2Own -- the program of `PPtr::into_box`-like conversion: the pointer itself
+print PPtrBorrow -- the program of `PPtr::borrow`: the pointer itself
+print PPtrMutBorrow -- the program of `PPtr::borrow_mut`: the pointer itself
+print ResOwn -- The types whose resolved ownership is their ownership (no unique borrow is reachable from their values)
+print array_lay -- Arrays (constant indices)  An array ``𝔄; n`` is the struct of `n` fields of type `𝔄` at the array layout (`array_layout` of `lang/minirust.v`: element `i` …
+print box_addr_expr -- the address of a box value (its thin pointer)
+print box_mapₛ -- The map of the pointee of a box; the location and the bytes are kept
+print bx_fbs -- the bytes of a box value
+print bx_val -- the pointee value of a box value
+print cctx_elt -- an element of a continuation context
+print cells_shift -- a cell region shifted by `o` bytes
+print elctx_elt -- an element of an external lifetime context: an inclusion `κ ⊑ κ'`
+decl elctx_elt_interp -- An element of the local lifetime context: the lifetime, its parents and its count of outstanding open tokens (see `lft_count.v`)
+print enum_discr -- the discriminant of an enum layout
+print enum_meta -- the layout metadata of an enum
+print enum_off -- The offset of the payload of variant `i`
+print eval_path -- the value of a path (`None` if it is not a closed value expression)
+print fields_ty -- the type of a list of fields (as a product)
+decl fun_own -- A function value: the closure `v` of the value `x` of a function type (`exec_funₛ`, whose values carry their closure)
+print gstruct_of -- A type of fields as a struct of layout `L`
+decl invctx_atomic_state -- the atomic state of an invariant context
+print lft_intersect_list -- the intersection of a list of lifetimes
+print llctx_elt -- An element of the local lifetime context: the lifetime, its parents and its count of outstanding open tokens (see `lft_count.v`)
+print llft_empty -- the static lifetime of the local lifetime logic
+print parray_set -- the array of `n` elements from a list (the missing ones at a witness)
+print pcell_pair_layout -- The struct of a cell and its permission, for contents of MiniRust type `m`
+print plain_meta -- A type without cells whose possible bytes are those of its MiniRust type
+print plist_to_list -- the list of a list of values of the same type
+print pm_len -- The length of a raw pointer: its metadata (`0` for a thin pointer)
+print proph -- prophetic values (functions of the prophecy assignment)
+print proph_var -- a prophecy variable: its type and its identifier
+print pset -- Replacing the entry `i` of a `plist`
+print ptr_value -- the MiniRust pointer value of a location and a metadata
+print resolve_keep -- Resolution that keeps the resolved ownership `ty_gho_res` (see the place type `OfRes` of `typing/ltype.v`): as `resolve`, and in addition the resolved …
+print struct_goff -- The offset of field `j` (`struct_off` for `u = false`)
+print struct_meta -- the layout metadata of a struct
+print subst_plv -- the substitution of a list of values for a list of binders
+print syn_cfbytes -- The canonical fancy bytes of a value (`fv_fbytes` of its fancy value): the bytes that a typed store writes, with the canonical labels of its cells
+print syn_nocell -- The syntactic types whose values embed no cells (`pcellₛ`): those with no `pcellₛ` in a product or sum component
+print syn_venc -- The canonical bytes of a value that has a MiniRust value: the plain bytes of its encoding (the bytes that a typed store writes)
+print syn_vfbytes_ok -- The fancy bytes of a value at its value-dependent MiniRust type  `syn_vfbytes_ok x fbs`: `fbs` are fancy bytes of the value `x` at its value-dependent …
+decl tctx_elt_interp -- Type Context Element Interpretation
+print thread_id -- a thread identifier (the name of its non-atomic invariant pool)
+print ty_vsize -- the size of a value of a type (that of its MiniRust type at the value)
+print tyl_E -- the external lifetime contexts of the types of a list
+print tyl_outlives_E -- the types of a list outlive `κ`
+print typel_idx -- The index of a list of types
+print ulm_pmeta -- the pointer metadata of an unsized layout metadata
+print unil_ty -- the union type with no fields
+print uninitₛ -- Uninitialized memory of a layout metadata (`uninit_lmₛ lm`, `lm : wf_ulm`, see `uninit_meta` in `lang/minirust.v`); `uninitₛ n a` is `n` bytes aligned to `a`
+print union_chs -- the chunks of a union of a given layout and field types
+print union_fchunks -- The chunks of a union are part of its prophetic value (`design_docs/unions.md`, §5.5); `fchunks` is in `lang/fvalue.v`
+print union_merge_at -- The chunks `rc` of a union with the bytes at `o, o + length fb) replaced by [fb` (`design_docs/union-cells-and-byte-prophecies.md`, §6.3)
+print union_size -- The size of the effective layout
+print uniq_bor_fbytes -- The final fancy bytes of the referent of a unique borrow: the byte component of its prophecy variable (`design_docs/byte-prophecies.md`)
+print uniq_prvar -- the prophecy variable of a unique borrow
+decl val_own -- the ownership of a value at a type (its validity and the ownership of its value)
+print zst_mty -- the MiniRust type of zero-sized values
+print fields_cons_ty -- the type of a list of fields with a first field
+print fields_nil_ty -- the type of the empty list of fields
+decl llft_ctx -- the invariant of the local lifetime logic
+decl llft_logicGS -- the ghost state of the local lifetime logic
+decl proph_ctx -- The prophecy context is a Leaf guard, so that it can be combined with other guards
+print struct_off -- The offset of field `j`
+print syn_typei -- the inhabited syntactic types
+print tuple_cells -- The regions of the fields of a tuple type, at their offsets
+print ty_vmty -- The value-dependent MiniRust type of a value (`syn_vmty`): the type's, for a sized type; the array of its elements, for a slice (see …
+print uniq_cell_tyi -- The type of the prophecy variable of a unique borrow of current value `x₀`
+decl uniq_ctx -- the invariant of the unique borrows
+decl val_cells -- The cells of a MiniRust value `w` in transit (`gtransit`, `typing/gmb_cells.v`): a typed `Load` of the contents of the fancy value `fv` moves the cells out …
+print variant_cells -- The regions of the payloads of an enum type, at their offsets
+print inh_syn_type' -- the inhabitedness of a syntactic type, decided (the auxiliary function of `inh_syn_type`)
+print inh_syn_type -- the syntactic type is inhabited
+print uniq_cell_dflt -- the default value of the type of the prophecy variable of a unique borrow
+print uniq_cellₛ -- The prophecy variable backing a unique borrow
+
+# =========================================================================== 3. Places
+= Place typing
+
+> Places are typed by place types `lty` (a syntax tree whose leaves are types, blocked
+> types, moved-out types, …) inside a context `p ◁ₗ lt`. A place under focus is written
+> `pctx_plug K lt`, where the place context `K : pctx` records the path from the root
+> (fields, box derefs, enum variants, `&uniq`/`&shr` derefs). Each unified rule is stated
+> once for every context `K` and is limited by the side conditions below.
+
+== Place types and contexts
+
+print plen -- the length of the left part of a split slice place (`ConcatLty`): a constant or a path
+check px_len -- the value of a `plen` (a path is evaluated purely, `eval_path`)
+check px_ok -- a path `plen` evaluates to a `usize` (the place owns `p ◁ᵥ usize`)
+print lty -- place types
+> `OfTy ty`: an owned leaf; `UniqBlocked ty κ`: lent out by `&uniq` until `κ` ends; `ShrBlocked lt κ`:
+> the place `lt` shared until `κ` ends (a leaf `ShrBlocked (OfTy ty) κ`, or a compound place shared as a whole, `lty_shrin`); `Moved ty`: moved out (uninitialized); `OfRes ty`: a leaf under a
+> resolved borrow; `OwnPtrLty`, `UniqLty`, `ShrLty`, `ResUniqLty`: unfolded box, `&uniq`, `&shr`
+> and resolved `&uniq`; `StructLty`/`SumLty`: unfolded struct / enum at a known variant
+> (`GStructLty L true`: a struct with an unsized tail, §13.4); `RsvBlocked ty κ κ'`: the place of a
+> two-phase borrow, blocked at `κ` and shared at `κ'` until `κ'` ends; `DropBlocked ty α`: a moved-out leaf
+> whose memory is lent to a droppable borrow at `α` (`&uniq_droppable{α} ty`), `Moved ty` once `α` ends;
+> `SumAnyLty EL lts`: an enum at the variant `j` of its value whose payload has the place type
+> `lts +!! j` (a place type per variant, the join of paths that opened different variants; not
+> below shared references, no context step into a component); `MaybeMoved φ ty`: `OfTy ty` if the drop flag
+> named `φ` is set, `Moved ty` otherwise (owned positions outside views only, sized).
+print pctx -- place contexts (paths into a place type)
+check pctx_plug -- plug a place type into a context
+check pctx_get -- the model of the focused part
+print pctx_in_region -- the hole is in the byte region of the root of `K`: no pointer step between them
+print pctx_hole_offset -- the byte offset of the hole in the region of the root of `K`, for a place of value `x`
+print pctx_bset -- the bytes at an offset of the hole written into the box and the unions above the hole, up to the nearest pointer above it (the values are unchanged)
+print pctx_bget -- the bytes of the hole (of size `n`) recorded in the nearest box above it, if the hole is in the region of a box
+print pctx_wset -- a write of the value `y` with the bytes `fb` at the hole: `pctx_set`, then `pctx_bset` at offset 0
+notation "p ◁ₗ lt" -- a place `p` of place type `lt` (rooted at a value: box, `&uniq`, `&shr`)
+notation "p ◁ₗown{ n } lt" -- an owned place (a box) of place type `lt`
+notation "p ◁ₗ{ κ } lt" -- a unique borrow whose contents have place type `lt`
+
+== Place expressions of contexts
+
+> The program of a place rule: the place expression of the hole of its context (`pctx_place`; the syntax and the evaluation of place expressions are in [Place expressions](#place-expressions)), its address (`pctx_vexpr`, `pctx_expr`) and the pointer to it (`pctx_vptr`).
+
+check pctx_vexpr -- the address expression of the focused place
+decl pctx_expr -- the address expression of the hole below the address `e` of the root (`PEAt e`)
+print pctx_place -- the place expression (`place_expr`, see [Place expressions](#place-expressions)) of the hole of a context; each step has the metadata kind of its own referent
+print pctx_vptr -- the program of a borrow or a share: the pointer to the hole from the root pointer (MiniRust's `place.ptr`, `AddrOf`): thin for a sized hole (`pctx_vptr_sized`: its address `pctx_vexpr`), fat for a hole of kind `MKLen`: the root itself, the pointer loaded from its cell, or the address of the hole with the metadata of the root or of the loaded pointer (`widen`, the pointer evaluated once)
+print proj_place -- the place expression of a projection: the hole of `K'` below the hole of `K`, in the place rooted at the value `p` (`pctx_place (pctx_app K K') (PELocal p)`); `pe_addr_proj_place`, `pe_ptr_proj_place`: its address and pointer are `pctx_vexpr`/`pctx_vptr` at `pctx_app K K'`
+
+== Side conditions
+
+> Definitions of the side conditions of the place rules below.
+
+print pctx_alft -- the lifetime that must be alive to access the focus (through `&uniq`s and `&shr`s): each `&uniq` with no opened node below it (`pctx_fopen`), `pctx_salv` at the first view; no lifetime of a type; `static` on an owned path
+print pctx_fopen -- the lifetime kept alive by the first opened node on the path (the `&uniq`s above it need not be alive)
+print pctx_blft -- the lifetime under which the focus is borrowed/blocked
+print pctx_slft -- the lifetime of a shared reference to the focus
+print lty_blk_ok -- the blocked lifetimes of a new place type `lt'` at the focus (replacing `lt`): each was blocked in `lt` (and kept alive by an opened node there if it is in `lt'`), or is included in `pctx_blft K`; `lty_blk_ok_nil` (no blocked lifetimes), `lty_blk_ok_same`, `lty_blk_ok_incl`
+print pctx_salv -- the lifetime that must be alive below a `&shr` step
+print pctx_rleaf -- the focus is a readable leaf (a resolved leaf only in the owned part of the place, from `lty_wf`)
+print lty_rleaf -- the readable leaves; also a compound place as a whole (`lty_rleaf_comp`, at its folded type, while `lty_rlft` is alive)
+print lty_crleaf -- a compound place readable as a whole (structs without a tail whose fields have no zero-sized cells, the slice place of an array with its array and split-slice nodes `slty_crleaf`, unfolded unions of `Copy` field types whose valid fields have no zero-sized cells (`ultys_crleaf`), unblocked and shared-blocked leaves of `Copy` types)
+print lty_rlft -- the lifetime of a compound read or share in a view: those of its shared-blocked leaves (also through unfolded boxes and enums at a variant; for an unfolded union, those of its valid fields)
+print lty_compb
+print lty_wf -- the well-formedness of a place type, carried by `p ◁ₗ lt` (see `design_docs/rule-simplification.md`)
+print lty_wfg -- well-formedness at a position: local checks per node (the fold-back shapes `lty_uknode` below `&uniq` and in resolved referents, slice place types at slice parts, sized elements and nested pointees)
+print ukind -- the kinds of positions below unique borrows (inside a referent, at the fat root of a referent, at the tail of a struct there, at a part of a slice place)
+print lty_uknode -- the node shapes at the kinds of positions below unique borrows
+print lty_uok -- foldable for a lender at a position: the node shapes, the referent of a nested `&uniq` at a fat root, slice places at any depth
+print wpos -- a position: root, in a view, a slice part, a resolved referent, and its kind below unique borrows
+print lty_wf_to -- the premise of the conversions with an arbitrary new place type
+print pctx_hnsl -- the hole is not a whole part of a slice place (the generic conversions)
+print PctxVRoot -- the context is rooted at a value (box, `&uniq`, `&shr`, resolved `&uniq`)
+print pctx_no_sum -- no enum-variant step
+print pctx_no_shr -- structural: no `&shr` or resolved-`&uniq` step (`PctxNoShr K := pctx_no_shr K`)
+print pctx_owned -- structural: an owned path, through no reference (no `&uniq`, `&shr`, resolved `&uniq` or opened node; only boxes, fields, variants, union fields, slice steps) (`PctxOwnedPath K := pctx_owned K`)
+print PctxNoExclBlockedUnderUnion -- the exclusive bytes `Xs` (of the components of an enum at any variant) are empty if the frame sees the bytes of the hole as exclusive bytes of an unfolded union (`pctx_xseen K`); decided by computation (`Hint Extern 0 (PctxNoExclBlockedUnderUnion _ _) => exact I`), true on every path without such a union step
+print pctx_xseen -- the exclusive bytes of the hole are seen by the frame: a field step of an unfolded union on the path has the hole in its region (no pointer step between them, `pctx_in_region`)
+print lty_excl -- the exclusive bytes of a place, relative to its location: the bytes of its blocked, reserved-blocked and drop-blocked leaves (they own their bytes in memory at any backend); none below a pointer
+print union_excl -- the exclusive bytes of the fields of a union at their offsets (those in the range of the field)
+print pctx_wty -- the place type after a write: any place that owns its bytes (`lty_forget`, compound places included) becomes a leaf of its folded type, or, on an owned path without sums, of any type of the same layout
+print lty_wres -- the old contents of a write can be resolved
+print lty_sleaf -- a leaf can be shared at `α` (and what remains); in the owned part, also a sized compound place as a whole (`lty_sleaf_comp`)
+print lty_shrok -- a compound place shareable as a whole at `α`: its contents (`lty_shrin`) and the lifetime conditions (`lty_shr_bor_ok`)
+print lty_shrinb -- the contents of a shared-blocked compound place (structs without a tail and enums at a variant whose fields and payloads have no zero-sized cells, structs with a slice-place tail (`ltys_tshrin`), the slice place of an array with its array and split-slice nodes, slices of folded elements, unblocked and shared-blocked leaves, shared references, resolved leaves (`OfRes`, shared by `ty_share_res`), boxes with sized pointees or slice-place pointees of elements without zero-sized cells, unfolded unions whose valid fields have no zero-sized cells (exactly shareable: the shared value of an unfolded union is its value), and with `u = true` (`lty_ushrin`) unique borrows whose referents are leaves or sized shared-blocked compound places shareable inside without unique borrows (`lty_ucpd`: boxes and unions allowed, `lty_nouq`) and resolved unique borrows whose referents are sized leaves (`lty_ruleaf`) or exactly shareable compound places of `lty_vcl` (structs without a tail, boxes with sized pointees, enums at a variant, unfolded unions whose valid fields have no cells and known bytes); no moved-out, blocked, reserved-blocked or opened node); `lty_shrin` is `lty_shrinb false`
+print lty_nouq -- no unique borrow and no resolved unique borrow inside a place
+print ltys_tshrin -- the fields of a struct with an unsized tail shared as a whole: the head fields without zero-sized cells, the last one a slice place of elements without zero-sized cells
+print lty_ushapeb -- the unsized compound places shared as a whole at a fat position (`ShrBlocked` at the flag of a fat position): slice place types, and structs with an unsized tail whose last field is one
+print prfn_sval -- the shared value of a place shared as a whole: the value of its refinement as it is in memory, up to the depths and indices of the nested unique borrows (the unfolded boxes at the location and bytes of the refinement), the unfolded unions at the chunks of the refinement (which agree with the current bytes of their fields) and shared values of their valid fields
+print lty_ruleaf -- the whole referents of resolved unique borrows: leaves that keep what the sharing of the borrow needs (`Some true`: unblocked leaves and shared references), compound referents (`Some false`), and leaves that are never whole referents of a resolved borrow (`None`)
+print lty_shr_bor_ok -- the lifetime conditions of a compound share at `α`: the types of the leaves outlive `α`, `α` is included in the lifetimes of the parts shared earlier
+print lty_scomp -- the compound places shared as a whole below no shared reference and no resolved unique borrow: a sized compound place that may contain unique borrows with leaf referents, unfolded boxes and unfolded unions (`lty_ushrin`), a slice place at a fat position (the whole referent of the innermost `&uniq`, or a hole on a tail path below the last pointer step: the pointee of a box at any depth, the slice tail of a struct; `pctx_falign`), with parts shared earlier, and a struct with an unsized tail whose tail is a slice place (head fields and tail elements without zero-sized cells, `lty_shrok`)
+print shr_comp_val -- the value of the new reference of `type_share_place_comp_instr`: at a thin place a shared value of the place (`prfn_sval` of its refinement), at a fat place the value of the place
+print pctx_falign -- the fat holes at which a slice place is shared as a whole: the whole referent of the innermost unique borrow (aligned by `cpd_meta`) and the holes on a tail path below the last pointer step (`pctx_ltail`; aligned by the facts of that pointer, `oroot_ok` or `cpd_meta`)
+print syn_nozcell -- no zero-sized cell in the values of a syntactic type (`NoZCell 𝔄 := syn_nozcell 𝔄`): the guards of the bytes of disjoint fields combine
+print lty_leafb -- the leaves of place types (unblocked, blocked, shared-blocked, reserved-blocked)
+print pctx_vsleaf -- the shareable leaves in the view of a resolved unique borrow
+print pctx_vcsleaf -- a compound place shared as a whole in a view, at any hole (through boxes and nested unique borrows; below a shared reference as any place), at `α` included in the lifetimes of its shared-blocked leaves
+print pctx_rsleaf -- the shareable places in the view of a resolved referent: `pctx_vsleaf`, and for a compound node also `pctx_vcsleaf`
+print pctx_sleaf -- the focus can be shared at `α` (and what remains of the place)
+print lty_num_skips -- the number of steps of a share: none for a leaf, `lty_scnt` for a compound place
+print lty_scnt -- one step for each unblocked leaf (each element of an array place), slice of folded elements (one for all its elements) and struct node (a receipt and a credit each)
+print lty_vslft -- the lifetime of the shared view of a leaf in a view at `κ` (intersected with that of a shared-blocked leaf, or with `lty_rlft` for a compound node)
+print lty_esized -- a place of a type with a length has sized elements
+print lty_not_rsv -- not a reserved-blocked leaf (the readable places in the view of a resolved referent)
+print lty_vcleaf -- a compound place shared as a whole in a view (structs without a tail whose fields have no zero-sized cells, the slice place of an array, unfolded boxes with sized pointees or slice-place pointees of elements without zero-sized cells (`vcleaf_sbox`), enums at a variant whose payload has no zero-sized cells, unfolded unions whose valid fields have no cells and known bytes (`ultys_vcleaf`, `lty_vknown`); unblocked and shared-blocked leaves)
+decl lty_res -- (semantic) resolving `lt` into `lt'` in `k` steps gives the prophecy fact `Φ`
+decl vroot_res -- (semantic) the same at the root of a place rooted at a value
+print lty_blk_plain -- every leaf is blocked or of a prophecy-independent type (`proph_indep`)
+print proph_indep -- the values of a syntactic type do not depend on prophecies
+print lty_no_opened -- no opened node in the place (the only condition of the giveup rules on the place; every whole referent of a unique borrow, the blocked ones included, can be given up)
+print lty_sbl -- the intersection of the lifetimes of the shared-blocked leaves
+print sized_meta -- the layout metadata of a sized type: MiniRust type, cell region, possible bytes
+print syn_meta -- the layout metadata of a syntactic type (one fixpoint)
+print syn_mty -- its MiniRust type
+print syn_pbytes -- its possible bytes: a cell (`pcellₛ`) has any bytes
+check ty_meta -- a semantic type's metadata, `ty_meta_eq : syn_meta 𝔄 = ty_meta ty`
+
+print pctx_fat -- the hole of a context is at a fat position: the root is, and the context is a tail path (`GPField L true lb K +[]`)
+print pctx_hfat -- the flag of the hole of a context: the root's along tail steps, a fat position in the body of a unique borrow and below an owned pointer (fat box nodes)
+print pctx_hinv -- the validity flag of the hole of a context: `true` in the payload of an enum, `false` in a field of a union, the pointee of a pointer and the referent of a unique borrow, the parent's otherwise
+check pctx_uniq_bor_ok -- the leaves `type_borrow_place_instr` borrows: sized, an unsized whole referent of a unique borrow, or a leaf with a length on a tail path below the last pointer step (`pctx_ltail`)
+print pctx_ltail -- the hole is on a tail path below the last pointer step of a context, an owned pointer (the whole pointee included) or a unique borrow (a nonempty tail path), at any depth
+check pctx_shr_bor_ok -- the leaves `type_share_place_instr` shares: sized, `pctx_no_shr K` and the holes of `pctx_uniq_bor_ok` without its exclusivity `pctx_uexcl`, or of a type with a length on a tail path or on right parts of split slices below the first shared reference (`pctx_stail`)
+
+== Conversions between types and place types
+
+check tctx_ty_to_vplace -- `p ◁ᵥ ty` ⇔ `p ◁ₗ OfTy ty` (value to place view)
+check tctx_vplace_to_ty -- … and back
+check tctx_own_to_oplace -- a box value as an owned place
+check tctx_oplace_to_own -- … and back
+check tctx_vplace_unfold_own -- unfold a box into `OwnPtrLty`
+check tctx_vplace_fold_own -- fold it back
+check tctx_vplace_unfold_shr -- unfold `&shr` into `ShrLty`
+check tctx_vplace_fold_shr -- fold it back
+check type_uniq_to_vplace_instr -- unfold `&uniq` into `UniqLty`
+check tctx_vplace_to_uniq -- fold it back (when not blocked)
+
+== Changing a place type
+
+check type_change_opened_vplace_instr -- the contents of an opened node change for contents of another folded type (`opened_conv`); the opened node keeps its folded type
+decl opened_conv -- a conversion of the contents of an opened node (same refinement, `Owned`-mode entailment)
+check type_change_vplace_shr_gen_instr -- changing the view below a shared reference in a place under a precondition on its referent (e.g. a constant split of a `&shr [T]` field)
+check type_change_vplace_shr_ctx_instr -- changing a view below a shared reference in a place, consuming and producing context elements
+check fhole_ok -- the facts of a hole at a fat position below a box node: valid metadata; at the whole pointee (`al`), the alignment of an unsized pointee
+check fhole_conv -- a conversion of a hole at a fat position in `Owned` mode under the facts of the hole (`fhole_ok`: valid metadata, and, at the whole pointee of a box, the alignment of an unsized hole); instances `fhole_conv_slice_unfold`/`_fold`, `fhole_conv_tstruct_unfold`/`_fold`, `fhole_conv_tail_to_slice`/`fhole_conv_slice_to_tail` (G-b of nested-box-slice-places.md)
+check type_change_vplace_own_fat_instr -- the pointee of a nested box below unique borrows converted at the box node (`fhole_conv`): in `Owned` mode, or at the whole referent of a unique borrow (`Uniq` mode); e.g. `OfTy (slice_ty ty)` ⇄ `SliceLty ty`, a struct with a slice tail ⇄ its fields, the tail ⇄ its slice place (G-b)
+
+== Read, move, write, memcpy
+
+check type_read_place_instr -- copy out of any readable place (a leaf, or a struct or the slice place of an array as a whole, `lty_rleaf_comp`: in `Owned` mode or at the whole referent of a unique borrow, or in a view at any hole, through boxes, nested unique borrows and shared references, `lty_not_rsv`)
+check type_move_place_instr -- move out of a leaf at a movable position (`PctxMovable K`: an owned path, or opened contents below unique borrows; leaves `Moved ty`); below an unfolded union whose field has the hole in its region, a value with cells only if the unions of the path have no valid sibling of the hole's field (`PctxMoveOk K`)
+check type_write_place_instr -- write into a place: any place that owns its bytes, compound places included (strong update where owned)
+check type_memcpy_copy_place_instr -- byte copy of a `Copy` value between places
+check type_memcpy_move_place_instr -- byte move between places (the source at a movable position, as `type_move_place_instr`)
+
+== Share and borrow
+
+check type_share_place_instr -- create `&shr` to a place: a sized leaf, a struct or the slice place of an array as a whole (`lty_shrok`, it becomes `ShrBlocked lt α`; in `Owned` mode or at the whole referent of a unique borrow; in a view at any hole, `pctx_vcsleaf`; after `lty_num_skips lt` steps), or, below no shared reference, an unsized whole referent of a unique borrow or a leaf with a length on a tail path below the last pointer step (the whole pointee of a box, root or nested, `&*b`), or a leaf with a length on a tail path or on right parts of split slices below the first shared reference (`&*r`, `&s.data`, `&(*r)[1..]` for `r: &[T]`, `s: &S`, root or stored; `pctx_shr_bor_ok`); program `skips (lty_num_skips lt) (&ˢ (pctx_vptr K p))`
+check type_share_place_comp_instr -- create `&shr` to a compound place as a whole below no shared reference and no resolved unique borrow (`lty_scomp`: sized, also with unique borrows with leaf referents, unfolded boxes and unfolded unions; a slice place or a struct with a slice-place tail at a fat position, with parts shared earlier): it becomes `ShrBlocked lt α`; the program is the pointer to the hole, after `lty_scnt lt` steps; the new reference is at a value `shr_comp_val` of the place (a shared value at a thin place, the value at a fat place)
+check type_borrow_place_instr -- create `&uniq` to a place (blocks it): a sized leaf, an unsized whole referent of a unique borrow, or a leaf with a length on a tail path below the last pointer step (the whole pointee of a box, root or nested, `&mut *b`, and the tails below it; `pctx_uniq_bor_ok`); program `&ᵘ (pctx_vptr K p)`
+
+== Opened places below unique borrows
+
+check type_open_vplace_instr -- open a subplace inside a referent: `OpenedLty lt ty κo κl`, the tokens `κl` (issued, `L ⇝ L'`) keep `κo ⊑ pctx_blft K` alive; `lt` may have blocked leaves; also the whole referent `OfTy ty` of the innermost unique borrow, any `ty` (also unsized): a compound body whose node holds the tokens
+check type_close_vplace_instr -- close it again (`llctx_release`); blocked leaves in the contents stay blocked leaves of the enclosing body; an opened whole referent back to its leaf
+check lctx_lft_alive_count_static -- side condition of the open rules (`lctx_lft_alive_count E L κ κl L'`: issue open tokens `κl` keeping `κ` alive, `L ⇝ L'`): `static` needs no tokens
+check lctx_lft_alive_count_nil -- the empty intersection needs no tokens
+check lctx_lft_alive_count_intersect -- an intersection: the tokens of both parts, issued in turn
+check lctx_lft_alive_count_cons -- a cons of an intersection list: the tokens of the head and of the rest
+check lctx_lft_alive_count_local -- a local lifetime `κ ⊑ₗ{m} κs` of `L`: the tokens of its parents, then its count goes up by one
+check lctx_lft_alive_count_local' -- as `lctx_lft_alive_count_local`, with a lookup of `κ` in `L` first (for proof search, `solve_lctx_lft_alive_count`)
+check lctx_lft_alive_count_incl -- a lifetime included (`lctx_lft_incl`) in one kept alive by the tokens
+print llctx_release -- side condition of the close rules: return the tokens `κl` (each count goes down by one)
+check llctx_lookup_here -- lookups in `L` for the side conditions above
+check llctx_lookup_there
+print pctx_gmovable -- a sized leaf can be moved out of the hole (leaving `Moved`): no `&shr` or resolved-`&uniq` step, and every `&uniq` step followed deeper by an opened node before the hole, i.e. the hole is on an owned path or in opened contents below the innermost `&uniq` (`pctx_movable K := pctx_gmovable K true`; `PctxMovable K := pctx_movable K`, computed)
+print PctxMoveNoCell -- the moves out of a leaf below an unfolded union whose field has the hole in its region (`pctx_xseen K`) are of values without cells (a value with cells is moved with the whole union); computed, true on paths without such a union step
+print PctxMoveOk -- the side condition of the moves: `PctxMoveNoCell K` or `PctxUExcl K` (the bytes of the hole are exclusive, the cells are moved out with the value); both solved by computation
+print pctx_xseen -- a field step of an unfolded union on the path has the hole in its region (no pointer step between them)
+check pctx_owned_movable -- an owned path is such a context (`type_move_place_instr`, `type_memcpy_move_place_instr`, `type_resolve_place_instr` take `PctxMovable K`)
+check pctx_movable_equiv -- at a well-formed sized leaf, `PctxMovable K` is exactly `PctxNoShr K ∧ lty_wf_to (pctx_pos K) (OfTy ty) (Moved ty)`
+
+== Two-phase borrows
+
+> A two-phase borrow ([design_docs/two-phase-borrows.md]) borrows a place at `α` and, at once,
+> shares its referent at `κ' ⊑ α` (a lifetime-logic reborrow of the borrow, shared): the value
+> is a reservation `&rsv{α, κ'} ty`, the place becomes reserved-blocked `RsvBlocked ty α κ'`;
+> both can read until `κ'` ends, then they become `&uniq{α} ty` and `UniqBlocked ty α`.
+
+check reserved_uniq_ty -- `&rsv{κ, κ'} ty`: the refinement of `&uniq{κ} ty`; the shared view of the referent at `κ'`, a guard of the token of its prophecy variable, and the inheritance that gives back the body of the borrow when `κ'` ends
+check type_two_phase_borrow_place_instr -- create a reservation to a place (reserved-blocks it), at the positions of `type_borrow_place_instr`, with the same program and specification
+check tctx_reserved_uniq_shr -- a reservation gives a shared reference to the current value of the referent at `κ'`
+> A reserved-blocked leaf is read (`lty_rleaf_rsvblk` of `lty_rleaf`, while `κ'` is alive; not below a resolved unique borrow, `pctx_rleaf`) and shared (`lty_sleaf_rsvblk` of `lty_sleaf`, at `α ⊑ κ'`) by `type_read_place_instr` and `type_share_place_instr`.
+
+== Unblocking
+
+> Giving back a shared-blocked, reserved-blocked or drop-blocked place after its lifetime.
+
+check unblock_tctx_vplace_shr_deep -- unblock a shared-blocked place `ShrBlocked lt α` after `α` to `lt`, at the same value, in either mode (also the whole referent of a unique borrow)
+check unblock_tctx_vplace_comp -- unblock the parts shared-blocked at `α` of a place after `α`, at once (`lty_cunblk`): on an owned path (`pctx_owned K`, e.g. `K = POwn n K'`), or below a unique borrow (strictly inside its referent, or the whole referent), then with at least one part given back (`lty_num_receipts`, its receipt pays for the access)
+print lty_cunblk -- the compound unblock at `α`: `ShrBlocked lt α` to `lt`, the rest unchanged (through structs and the slice nodes of the slice place of an array, `slty_cunblk`)
+check unblock_tctx_reserved_uniq -- when `κ'` ends, `&rsv{κ, κ'} ty` becomes `&uniq{κ} ty` at the same value
+check unblock_tctx_vplace_rsv_deep -- when `κ'` ends, the reserved-blocked place becomes `UniqBlocked ty α`, at the same refinement (in either mode)
+check unblock_tctx_oplace_drop -- when `α` ends, a drop-blocked leaf `DropBlocked ty α` of a place rooted at an owned location becomes `Moved ty`, at the same value (its cells dropped); the unions of the path have no valid sibling of the hole's field (`PctxUExcl K`, as `unblock_tctx_oplace`)
+check unblock_tctx_oplace_sumany -- unblock the leaves of an enum at any variant: by an unblocking of the sum place at each variant (e.g. `unblock_tctx_oplace` at the payload); the relation is a case on the variant; the receipts of the variant that holds the most pay; neither the old nor the new components have exclusive bytes (`PctxNoExclBlockedUnderUnion`)
+
+== Resolve
+
+check type_resolve_place_instr -- resolve a place (prophecies of the `&uniq`s it holds) at the hole: at any position a leaf can be moved out of (`PctxMovable K`: an owned path, or the contents of an opened node below the innermost `&uniq`), by `lty_res`, in one more step than `lty_res` (the access); a resolved place can be overwritten (`pctx_wty`)
+check type_resolve_vroot_instr -- resolve the root of a place rooted at a value (a `&uniq` value, `vroot_res`)
+check lty_res_ofty -- a leaf is resolved by `resolve_keep` of its type: it becomes `OfRes ty` in one step
+check lty_res_struct -- a struct place is resolved fieldwise (`fields_res`), each field at its path
+print fields_res -- the fieldwise resolution of a struct place: the steps add up
+print fields_res_pred -- the property learnt from a fieldwise resolution: field `j` at the path `fcode j ++ q`
+check lty_res_uniq_leaf -- an unfolded unique borrow of a leaf becomes a resolved unique borrow; its final value is its current value
+check lty_res_uniq_shr -- the same for a unique borrow of a shared reference viewed as `lt`
+check lty_res_uniq_cpd -- an unfolded unique borrow of a compound referent: the final value is the denotation of the referent
+check lty_res_impl -- weaken the learnt property
+check vroot_res_uniq_leaf -- the root of a place rooted at a `&uniq` value of a leaf
+check vroot_res_uniq_shr -- the same for a `&uniq` of a shared reference
+check vroot_res_uniq_cpd -- the same for a compound referent
+check lty_resolve_slice -- a slice place of folded elements is resolved elementwise
+check lty_resolve_array -- an array place (`ArrayLty`) is resolved elementwise
+check lty_resolve_concat -- a split slice place is resolved by its parts (slice place types, `lty_rsshape`)
+check lty_resolve_struct -- a struct place, also with an unsized tail, is resolved fieldwise
+check lty_resolve_own -- a box node is resolved by its pointee (at a fat position)
+group lty_rslv_array lty_rslv_concat lty_rslv_asslice lty_rslv_struct lty_rslv_own -- the same rules for `lty_rslv` (the properties may depend on the blocking map and the path); those of `lty_resolve` are their instances
+check tctx_drop_vplace_uniq -- give up a unique-borrow place, no step (blocked or prophecy-independent leaves): the final value is the denotation of the referent (`prfn_den`)
+check type_giveup_vplace_uniq_instr -- give up a unique-borrow place in a step (any referent with no opened node, `lty_no_opened`, blocked whole referents included; partial resolution): the final value is the denotation of the referent
+
+== Basic drops
+
+check type_drop_oplace_instr -- drop an owned place
+check type_uninit_oplace_instr -- forget the contents of an owned place
+check type_drop_oplace_fat_instr -- drop an owned place of an unsized type (a slice place, a struct with an unsized tail): its block at the size computed from the metadata of the root pointer (`root_size_expr`, MiniRust's `ComputeSize`) (nested-box-slice-places.md, N5 (a))
+check type_drop_oplace_fat_deep_instr -- the same, resolving nested unique borrows (`lty_rslv`)
+print lty_mfreeb -- the memory of a place at a position of given metadata is owned (slice place types and struct tails included; the children at static positions `lty_freeb`)
+print lty_freeb -- the memory of a sized place is owned (the premise of the drop rules of sized places)
+print own_freeb -- the pointee of a box node is freed with the place: its memory is owned and, for a sized pointee, the block has its size
+print size_expr -- the size of the pointee of a pointer in memory: static, or `SizeOfOp` (`lm_strategy`) of the loaded metadata
+print drop_boxes -- the program freeing the pointees of the box nodes of a place
+check ls_size_align_msize -- MiniRust's `ComputeSize` of the layout of a type at the metadata of a valid pointee is its size `syn_msize`
+check tctx_drop_vplace_shr -- drop a shared-reference place
+
+== Forget
+
+check type_forget_place_instr -- forget a (compound) place at a movable position: it becomes `Moved (lty_fold lt)` at a new (irrelevant) value; its ghost ownership is leaked, nothing resolved (program `Seq Skip Skip`: the cells of its bytes are dropped); below an unfolded union whose field has the hole in its region, only a place without cells (`PctxMoveNoCell K`)
+check type_forget_oplace_uninit_instr -- the same on an owned path without sums, into `OfTy (↯{syn_align 𝔅} (syn_bsize 𝔅))` (the context retyped)
+check type_forget_oplace_uninit_gen_instr -- the same for a place of any size whose memory is owned (`lty_mfreeb`; an unsized place as the whole pointee of the root or of a box, `pctx_ltail`), into `OfTy (uninit (syn_ulm 𝔅))` at the metadata of its value (`uninit_of`)
+print lty_forget -- side condition of the forget rules and of the overwrites (`pctx_wty`): the place owns its bytes (no blocked, shared-blocked or reserved-blocked leaf outside the pointees of its pointers); no slice places
+
+== Unfold and fold
+
+=== Boxes, references, structs, arrays, enums
+
+check type_unfold_vplace_struct_instr -- struct into `StructLty` of its fields
+check type_fold_vplace_struct_instr -- fields back into the struct
+check type_unfold_vplace_uniq_instr -- nested `&uniq` into `UniqLty`
+check type_fold_vplace_uniq_instr -- … and back
+check type_unfold_vplace_own_any_instr -- nested box into `OwnPtrLty` (at any hole below no shared reference, also the whole referent of a unique borrow, below nested unique borrows and in the tail of a struct with an unsized tail)
+check type_fold_vplace_own_any_instr -- fold it back: the box value is unchanged (it records the bytes of its pointee)
+check type_unfold_vplace_shr_instr -- nested `&shr` into `ShrLty`
+check type_fold_vplace_shr_instr -- … and back
+check type_unfold_vplace_array_instr -- array into its elements
+check type_fold_vplace_array_instr -- … and back
+check type_fold_vplace_sum_deep_instr -- fold a `SumLty` (variant known) back into the enum type
+
+=== Under a place shared as a whole
+
+> In `Owned` mode below no unique borrow (`pctx_uend K = None`: the body of a unique borrow is
+> pinned to the place type below it), the contents of `ShrBlocked lt α` whose leaves are
+> unblocked `OfTy` leaves fold into the shared-blocked leaf `ShrBlocked (OfTy (lty_fold lt)) α`,
+> and back (`typing/place_shrblk_conv.v`; an instruction `Seq Skip Skip` each): the shared view
+> does not change, the contents are converted under the inheritance.
+
+check type_shrblk_fold_struct_instr -- a shared-blocked struct of its fields into the shared-blocked leaf of the struct
+check type_shrblk_unfold_struct_instr -- and back (fields without zero-sized cells, `forallb syn_nozcell`)
+check type_shrblk_fold_array_instr -- the shared-blocked slice place of the elements of an array into the shared-blocked leaf of the array
+check type_shrblk_unfold_array_instr -- and back (elements without zero-sized cells)
+
+=== Unique borrows of slices
+
+check type_uniq_slice_to_vplace_instr -- a unique borrow of a slice as the place of its referent, the slice place of its elements (`p ◁ₗ{κ} SliceLty ty`, rooted at the fat pointer)
+check type_vplace_slice_to_uniq_instr -- and back (the slice node folded into the root bytes, at the fixed length of the borrow)
+check type_unfold_vplace_uniq_slice_instr -- the slice referent of a nested unique borrow (`pctx_uend K = Some κ`) as the slice place of its elements; also `type_fold_vplace_uniq_slice_instr`
+
+=== Boxes and fat positions in owned places
+
+check tctx_own_to_oplace_gen -- a box of any pointee that is sized or has a length (e.g. a slice) as an owned place whose leaf at the root is the whole pointee
+check tctx_unfold_oplace_own -- a box inside an owned place (below one owned pointer) unfolded into its node; its pointee sized or with a length
+check tctx_own_slice_to_oplace -- a box of a slice as the place of its pointee, the slice place of its elements (`p ◁ₗown{n} SliceLty ty`, rooted at the fat pointer)
+check tctx_oplace_slice_to_own -- and back
+check tctx_oplace_own_slice_unfold -- a box of a slice inside an owned place (a field, an element, at any depth) as the slice place of its elements
+check tctx_oplace_own_slice_fold -- and back
+check tctx_oplace_ofty_to_slice -- the whole slice at the root of a box as the slice place of its elements
+check tctx_oplace_slice_to_ofty -- and back
+check tctx_oplace_change_fhole -- `tctx_oplace_change_hole` with the validity of the metadata of a hole at a fat position (the root's, `oroot_ok`); the change keeps the bytes and masks of the hole (`hole_keep`); the frame does not see the hole (`pctx_xseen K = false`, true at every fat position: the hole is at the backend `[]`)
+
+=== Structs with an unsized tail
+
+check type_unfold_vplace_tstruct_instr -- the whole referent `OfTy S` of a unique borrow unfolded into the place of its head fields and of its tail as a leaf at a fat position (`tstruct_fplace`, stepwise)
+check type_fold_vplace_tstruct_instr -- and back
+check tctx_unfold_oplace_tstruct -- the leaf `OfTy S` of a struct with a slice tail at a fat position of an owned place unfolded into its head fields and its tail as a leaf (`tstruct_fplace`; a box of `S` with `tctx_own_to_oplace_gen`)
+check tctx_fold_oplace_tstruct -- and back
+check tctx_oplace_tstruct_tail_to_slice -- in place at a fat position of an owned place, the tail leaf `OfTy (slice_ty ty)` of a struct as the slice place of its elements (any, also blocked, head fields; the alignment from the struct's padding)
+check tctx_oplace_tstruct_slice_to_tail -- and back
+check type_uniq_tstruct_tail_to_slice_instr -- the same at the whole referent of a unique borrow (simple, unblocked head fields)
+check type_uniq_tstruct_slice_to_tail_instr -- and back
+
+=== Unions
+
+> An unfolded union is `UnionLty UL tyl lts`, with one optional child per field (`None`:
+> an invalid field). The field `i` is reached by the context step
+> `PUnionF UL tyl os i w K`, whose other fields `os` are the places of the siblings (`None`:
+> an invalid field). The bytes of the union are in a counting storage whose tokens its valid
+> fields hold, so the valid fields (any places, e.g. with shared-blocked or borrowed parts) are
+> used independently; a union whose children are leaves is the leaf of its folded type.
+
+print union_merge -- the chunks `rc` of a union with field `i` at the bytes `fb`
+print syn_fbytes_ok -- some fancy bytes of a value (at some well-formed registry)
+check union_get -- the value of field `i` (a default if the entry is `None`)
+check union_put -- set entry `i` (the other entries are kept)
+
+> Rules (`typing/place_union.v`): the unfold (U) and the fold (F) between the leaf of a union and
+> the unfolded union of the leaves of its valid fields keep the value, in any mode of the hole
+> (also below `&uniq`); the unfolded union owns its bytes in a counting storage whose tokens its
+> fields hold, so the valid fields that may embed cells must be apart from the other valid fields
+> (`uapart`). A cell-free valid field is invalidated (I), (IL) (its entry becomes `None`, the
+> bytes stay). A field is written at the leaf (`type_write_union_field_instr`, below no union
+> field with valid siblings); a valid field is read through `&U` by unfolding the shared view.
+
+check uleaves -- the children of an unfolded union whose fields valid in `vm` are the leaves of their types
+print uapart -- the valid fields of `vm` that may embed cells are apart (field ranges) from the other valid fields of `vm`
+check type_unfold_vplace_union_instr -- (U) unfold a union into the leaves of its fields valid in `vm` (at any hole below no shared reference), if the valid entries of the value are those of `vm`; the fields of `vm` that may embed cells are apart from the others (`uapart`; value unchanged)
+check type_fold_vplace_union_instr -- (F) fold a union whose valid fields are leaves `OfTy u_j` into the leaf of `union_ty UL (uftys tyl os)` (value unchanged)
+check type_union_invalidate_vplace_instr -- (I) invalidate the cell-free valid field `j` of a union of leaves: its entry becomes `None` (the bytes stay, the ghost ownership of the field is leaked), in any mode of the hole
+check type_union_invalidate_leaf_vplace_instr -- (IL) the same on the union leaf `OfTy (union_ty UL tyl)`
+check type_union_validate_leaf_vplace_instr -- (V) validate the cell-free field `j` of a union leaf at the bytes of its chunks (a transmute, for a field type without ghost ownership): entry `j` becomes a value valid at the chunks (`uvalid_at`; one exists: a spec precondition), the bytes stay; a field other than the one written is then read by (U) and the generic read
+print uvalid_at -- a value of field `j` valid at the chunks of a union: the union value with entry `j` at it is valid (its bytes decode to it)
+check type_union_invalidate_node_vplace_instr -- (I) at a node: invalidate the valid field `j` of any unfolded union whose child `j` is the cell-free leaf `OfTy (tyl +!! j)` (the other children are any places, e.g. with shared-blocked parts), outside the whole referent of a unique borrow (`pctx_uend K = None`)
+check type_write_union_field_instr -- write field `i` (its type may have cells; the other valid entries must be cell-free) of a union leaf at any hole below no union field with valid siblings (`PctxUExcl K`), also below `&uniq`
+check type_write_union_empty_instr -- (W0) write field `i` of an unfolded union of leaves (e.g. with no valid field), as `type_write_union_field_instr`; the union becomes the leaf of field `i` only
+check tctx_unfold_vplace_shr_union -- unfold the shared view of a union at some of its valid fields (the others may be valid or not; root form)
+check type_unfold_vplace_shr_union_instr -- the same below a root pointer
+check tctx_fold_vplace_shr_union -- fold the shared view of a union of leaves (root form)
+check type_fold_vplace_shr_union_instr -- the same below a root pointer
+
+> Enums at any variant (`typing/place_sum_any.v`): the join of paths that opened different
+> variants of an owned enum (below unique borrows: `typing/place_sum_any_deep.v`, below). A
+> component is accessed after a case (`type_case_vplace_sumany_deep`) or
+> at the variant known to the specification; the whole node is joined, eliminated, resolved
+> (`lty_resolve_sumany`), forgotten (`lty_forget`) or dropped (`edt_ok_enum_any`). Below an
+> unfolded union field whose exclusive bytes the frame sees (`pctx_xseen K`), the rules that turn
+> the enum into a sum place at a variant or back need components without exclusive bytes
+> (`PctxNoExclBlockedUnderUnion K Xs`: every list of `Xs` is empty; decided by computation, true on every path
+> without such a union step).
+
+check tctx_oplace_sum_sumany -- (join) a sum place at variant `i` as an enum at any variant whose component `i` is its payload; the other components are any places of the folded types of the variants (the payloads of the other paths), with no more receipts; component `i` has no exclusive bytes (`PctxNoExclBlockedUnderUnion K [lty_excl (lts +!! i)]`)
+check type_sum_sumany_oplace_instr -- (join) the same as an instruction of `k` steps that pay up to `k` more receipts of the enum at any variant (`lty_num_receipts` at the place), e.g. a path that did not borrow joined with one that did
+check tctx_oplace_ofty_sumany -- a leaf of an enum as an enum at any variant of leaves
+check tctx_incl_oplace_sumany_elim -- a conversion from the sum place at every variant to the same target holds from the enum at any variant (the transformer is a case on the variant); no component has exclusive bytes (`PctxNoExclBlockedUnderUnion`)
+check tctx_fold_oplace_sumany -- fold an enum at any variant of leaves into the leaf
+check tctx_oplace_sumany_map -- convert the components in place, at every variant; neither the old nor the new components have exclusive bytes (`PctxNoExclBlockedUnderUnion`)
+check tctx_oplace_sumany_sum -- the sum place at the variant known to the specification (no discriminant read); its component has no exclusive bytes (`PctxNoExclBlockedUnderUnion`)
+check lty_wf_to_sum_sumany -- the well-formedness side condition of the join, by components
+check lty_resolve_sumany -- resolve an enum at any variant: a case on the variant of the criteria of the components
+check lty_wf_to_sum_sumany_uk -- the same at any position where an enum at any variant may be (owned, inside the referent of a unique borrow, or that whole referent)
+
+> Below unique borrows (`typing/place_sum_any_deep.v`): the same for places rooted at a value
+> (`p ◁ₗ pctx_plug K _`, `PctxNoShr K`), the enum strictly inside the referent of the innermost
+> unique borrow (`Owned` mode) or that whole referent (`Uniq` mode, a switch of the body of the
+> borrow); each rule is a ghost step of two program steps (`Seq Skip Skip`). The leaves of the
+> components are unblocked after the case (`type_sumany_vplace_elim`), at the sum place. The
+> case on the discriminant is `type_case_vplace_sumany_deep` (with the case rules, below).
+
+check type_sum_sumany_vplace_instr -- (join) a sum place at variant `i` as an enum at any variant whose component `i` is its payload; the other components block only lifetimes (and have only opened keys) that the payload has; same receipts as the payload; component `i` has no exclusive bytes (`PctxNoExclBlockedUnderUnion K [lty_excl (lts +!! i)]`)
+check type_sum_sumany_vplace_skips_instr -- (join) the same as an instruction of `k` more steps that pay up to `k` more receipts of the place (`lty_vnrc`); the other components may block lifetimes that the payload does not, included in `pctx_blft K` (`lty_blk_ok`), e.g. a path that did not reborrow joined with one that did
+print lty_vnrc -- the receipts of a place rooted at a value (the root pointer is not a level)
+check type_sumany_sum_vplace_instr -- the sum place at the variant known to the specification (no discriminant read); its component has no exclusive bytes (`PctxNoExclBlockedUnderUnion`)
+check type_sumany_vplace_elim -- the case on the variant of the value (a ghost step): the continuation typed at the sum place at every variant; no component has exclusive bytes (`PctxNoExclBlockedUnderUnion`)
+check type_fold_vplace_sumany_instr -- fold an enum at any variant of leaves into the leaf
+
+> Drop flags and maybe-moved places (`typing/drop_flag.v`, `typing/maybe_moved.v`,
+> [design_docs/maybe-moved.md]): a drop flag is a bool local with a ghost name `φ` (true:
+> initialized), whose element owns the token of `φ` at its value: all of it (unlinked) or half of
+> it (linked: a maybe-moved leaf `MaybeMoved φ ty` holds the other half). A maybe-moved leaf is
+> introduced from a known unlinked flag and the leaf of its value and eliminated with a linked
+> flag of known value; a branch on the flag splits it into its two cases. It is resolved and
+> forgotten as any place (`lty_forget`), and dropped by a conditional drop (`ECond`).
+
+print dflag_own -- a flag element: the bool local, the token of `φ` at its value (whole if unlinked, half if linked), and the known value
+notation "f ◁ᵇ{ φ , lk } o" -- the flag `f` named `φ`, linked if `lk`, of known value `b` if `o = Some b`
+notation "f ◁ᵇ{ φ } b" -- an unlinked flag known to be `b`
+check typed_body_dflag_new -- a bool local becomes a flag with a new name, at the same value
+check tctx_dflag_abandon -- a flag is a bool local again
+check tctx_dflag_weaken -- forget the known value; give up the whole token for half of it
+check tctx_dflag_known -- the known value in the transformer
+check type_dflag_read_instr -- read the flag
+check type_dflag_write_instr -- set an unlinked flag to a constant
+check type_if_dflag -- branch on the flag: its value is known in each branch
+check tctx_maybe_moved_intro -- (ghost) a known unlinked flag and the leaf of its value give a maybe-moved leaf at any owned path; the flag is linked
+check tctx_maybe_moved_elim -- (ghost) a linked flag of known value turns a maybe-moved leaf back into the leaf of that value; the flag is unlinked
+check type_if_maybe_moved -- branch on the flag of a maybe-moved leaf: the leaf in each case
+
+== Owned slice places (indexing)
+
+> An array place `OfTy (array_ty n ty)` is viewed as a slice (`AsSliceLty n ty (SliceLty ty)`),
+> split at a path or a constant (`ConcatLty`), and a part of one element is viewed as an array
+> of one element (`ArrayLty 1`), whose element is then a hole for the generic place rules. The
+> rules are those below unique borrows (`type_vplace_asslice_*_instr`, `type_vplace_slice_*_instr`,
+> section "Indexing below a unique borrow of an array"), at any hole below no shared reference, owned or
+> not (an instruction `Seq Skip Skip` each); the place value does not change.
+
+== Shared slice places (indexing)
+
+> Below a shared reference the place types of the referent are a view: `lty_vin` records the
+> facts of the slice places (split points in bounds, a path's value a `usize`, the fold
+> equations `pctx_feq`). The shared view of a slice node is that of its elements
+> (`node_view`, `slice_view`), so the slice steps are pushed through by `shr_pctx_view`. The
+> rules are pure changes of the view of the root `p ◁ₗ ShrLty (K[lt]) κ`, at any hole of `K`.
+
+check lty_vin -- the variants and slice facts of a view
+check pctx_feq -- the fold equations of the slice steps of a context, with its hole
+check tctx_vplace_shr_split_path -- split a viewed slice at a path `p ◁ᵥ usize` (consumed; precondition: in bounds)
+check tctx_vplace_shr_split_const -- split a viewed slice at a constant (precondition: in bounds)
+check tctx_vplace_shr_split_end -- split a viewed slice before its last `k` elements (`EndLength k`), at a chain of parts of the root of the view (precondition: `k ≤ len`)
+check tctx_vplace_shr_join_path -- join a split at a path, giving back `p ◁ᵥ usize`
+check tctx_vplace_shr_join_const -- join a split at a constant
+check tctx_vplace_shr_join_end -- join a split at `EndLength k`
+check tctx_vplace_shr_subslice_to_array -- a viewed slice of length `k` as an array of `k` elements
+check tctx_vplace_shr_array_to_subslice -- … and back (unconditional)
+check tctx_vplace_shr_slice_to_ofty -- a viewed slice of folded elements as a leaf of the slice type, at any slice-typed hole of the view, e.g. a part of a split slice (a leaf part, unconditional)
+check tctx_vplace_shr_ofty_to_slice -- … and back (not in the referent of a resolved unique borrow, `wp_res`)
+check tctx_vplace_shr_change_gen -- the general form: change the view of the hole, with a precondition
+check tctx_shr_to_view -- a shared reference `&shr{α} (lty_fold lt)` viewed as `ShrLty lt α` (precondition: its referent of the variants and slice facts of `lt`, `lty_vin`), e.g. the new reference of a share of a place as a whole, viewed by the structure of the place (enum variants, split slices)
+
+== Indexing below a unique borrow of an array
+
+> A unique borrow of `[T; n]` is indexed through the slice place of its referent: the referent
+> is unfolded below the borrow (the body is switched, `cpd_unfold_uniq`), its slice place is
+> split and converted below the borrow (the node of the compound body is switched,
+> `cpd_rebody`), and the generic place rules reach an element through
+> `PUniq κ (PAsSlice n ty …)`, at any depth (`lty_uok`). The fold equations of the slice place
+> are part of the well-formedness (`lty_uknode`); the `Uniq` interpretation of a compound place
+> records those of its node (`lty_ufeq`).
+
+print pctx_concats -- a path of concatenation steps only, whose other parts are slice-shaped (the sub-slice of the rules below a unique borrow is at its hole)
+check lty_ufeq -- the facts recorded by the `Uniq` interpretation of a compound place (the fold equations of `AsSliceLty`)
+check type_unfold_vplace_asslice_instr -- an array as the slice place of its elements, in any mode (also below a unique borrow)
+check type_fold_vplace_asslice_instr -- … and back
+check type_vplace_asslice_split_path_instr -- at the slice place of an array at any hole below no shared reference (below any number of unique borrows, at any depth; in `Uniq` mode at the whole referent of a borrow, in `Owned` mode otherwise, `vhole_conv`): split at a path `p ◁ᵥ usize` (consumed; precondition: in bounds); also `_split_const_`, `_join_path_`, `_join_const_`, `_subslice_to_array_`, `_array_to_subslice_`
+check type_vplace_asslice_subslice_to_asarray_instr -- at the slice place of an array at any hole below no shared reference: a nonempty sub-slice of `k` elements (at the hole of a path of concatenation steps, `pctx_concats`) as the array of its elements, itself as the slice place of its elements (`AsArrayLty k ty w (AsSliceLty k ty (SliceLty ty))`; precondition: its length is `k`)
+check type_vplace_asslice_asarray_to_subslice_instr -- … and back (unconditional)
+check type_vplace_slice_split_path_instr -- the same at a slice-typed hole that is not a part of a slice place (`pctx_hnsl K`): the referent of a unique borrow of a slice (root `K = PUniq κ PHole` or nested), the pointee of a box of a slice (`POwn n PHole`), the tail of a struct with a slice tail (`vhole_conv_concats`); also `_split_const_`, `_join_path_`, `_join_const_`, `_subslice_to_array_`, `_array_to_subslice_`
+
+== Case analysis on enums
+
+check type_case_vplace_deep -- match on an enum place (`p ◁ₗ pctx_plug K _`, `PctxNoShr K`): owned (`K = POwn n K'`, the liveness premise `static` on an owned path) or behind `&uniq`/boxes
+check type_case_vplace_sumany_deep -- the same for an enum at any variant, owned or behind `&uniq`/boxes (`p ◁ₗ pctx_plug K _`, `PctxNoShr K`): strictly inside the referent of the innermost unique borrow, or that whole referent (the discriminant read while the body of the borrow is open); no `Skip`; the lifetimes to access the path alive (`pctx_alft`)
+print discr_rest -- no read of the discriminator overlaps the payload of variant `j` (tagged layouts, `discr_rest_tagged`)
+print sumany_discr -- the discriminant of an enum at any variant can be read: at each variant, `discr_rest` or the payload owns its bytes (`lty_forget`: moved-out leaves in the payload of an enum keep the bytes of the moved value; a blocked leaf owns none)
+check discr_rest_tagged -- tagged layouts read the tag only
+check type_case_vplace_pshr -- match on an enum place behind `&shr`
+check type_case_vplace_res_view -- match on an enum place in the view of the referent of a resolved `&mut` at the root (`PResUniq κ K2`; also below shared references in the view): branch `i` at the sum place at variant `i`, the discriminant read through the guards of the view (views own nothing); off unfolded unions (`pctx_unode K2 = false`), not at the whole referent of a nested `&mut` in the view (`pctx_uend K2 = None`)
+check type_case_vplace_res_view_sumany -- the same for an enum at any variant in the view (below no shared reference): the discriminant read from the rest of the bytes of the variant (`discr_rest` at every variant)
+
+== Resolved unique borrows
+
+check type_oplace_res_uniq_to_shr_instr -- a resolved `&uniq` can be read as `&shr`
+check type_case_oplace_res -- match through a resolved place
+check type_drop_oplace_res_instr -- drop a resolved place
+
+== Projection rules
+
+> The place rules at the place reached by a projection sequence `pjs` (fields, derefs, runtime
+> and constant indices) from the leaf `OfTy T` at the hole of `K` (for the read, also from a
+> shared-blocked leaf or a leaf below a shared reference, `proj_rd`)
+> (`design_docs/deep-projection-rules.md`). All are derived from the rules above. The
+> elaboration `proj_ctx` (and its mode-aware form `proj_unf`, which also gives the number `k` of
+> packages of the ghost unfolding and folding back, paid by leading `Skip`s) gives the context
+> `K'` of the projected place in `T`, its
+> type, and its value `g`, update `s` and bounds `o` in list normal form, as functions of the
+> values `ks` of the runtime indices (the index elements `idx_tctx (proj_paths pjs)`).
+> Derivations: `solve_proj_rd` (the read), `solve_proj_unf`, `solve_proj_ctx`.
+
+print proj -- a projection: a field, a dereference, a runtime index (a path `pi ◁ᵥ int_ty usize`), a constant index, the sub-array of the elements `[from, to)` of an array (`[from, n - to)` at `from_end`; MIR's `Subslice`), elaborated to the part of `sub_len n from to fe` elements of the slice place of the array, seen as an array (`AsArrayLty`, `Kss`)
+check idx_tctx -- the index elements of a projection sequence
+check proj_idx_ok -- the index paths have the values `ks`
+print proj_ctx -- the elaboration of a projection sequence against a type
+check proj_ctx_get -- the value of the projected place in list normal form
+check proj_ctx_set -- the update in list normal form
+print proj_unf -- the mode-aware elaboration: the unfolding step of each projection by the mode of its hole (owned, below a unique borrow, below a shared reference), with the number `k` of packages (`place_ghost.v`) of the ghost unfolding and of the folding back; the tail of a struct with a slice tail at a runtime index at an owned fat position (`pu_tindex_own`) and at the whole referent of a unique borrow at any depth (`pu_tindex_uniq`), and at a constant index likewise (`pu_tcindex_own`, `pu_tcindex_uniq`); a head field of such a struct likewise (`pu_hfield_own`, `pu_hfield_uniq`: the struct indexed by its fields split at the head field, `𝔄lb ++ 𝔄 :: (𝔄la ++ [sliceₛ ℭ])`; item 10)
+check pctx_meq -- the value after the folding back: the metadata of the unfolded unique borrows may change (`x' = x` without them, by computation)
+print proj_rd -- the case of the read at a projection: an unblocked leaf `OfTy T` unfolded along `pjs` by `proj_unf` (`prd_unf`; the value of the place may change as `pctx_meq K' K`), or a leaf that is shared at some `α` without change (`pctx_sleaf E L K α lt T lt`: a shared-blocked leaf `ShrBlocked T β`, a leaf below a shared reference or in a view), read through its shared view along `proj_ctx` (`prd_shr`; the value unchanged); with the number `c` of leading `Skip`s the read needs
+check type_read_proj_instr -- copying the value at a projection, by the case of the leaf (`proj_rd`); the place type unchanged and the leaf not blocked, the index elements given back; one read at the address of the place of the projection, program `skips n (!ᶜ{ty_mty ty} (pe_addr (proj_place K K' p)))` (`c ≤ n`; the unfolding and the folding back are ghost)
+check type_read_proj_ushrblk_instr -- copying the value at a projection inside a shared-blocked compound place (`ShrBlocked lt β`, also with unfolded boxes and unions): the value read is the projection of a shared value of the place (`prfn_sval`)
+check type_share_proj_ushrblk_instr -- sharing a subplace at a projection inside a shared-blocked compound place (`ShrBlocked lt β`, also with nested unique borrows, unfolded boxes and unions): the new reference is at the projection of a shared value of the place (`prfn_sval`)
+print pctx_agree -- two values agree along a place context: the same locations of the pointers on the way to the hole (boxes, shared references, unique borrows) and the same value at the hole
+print lty_sagree -- the shared values of a place (`prfn_sval` of its refinement) agree with its value along `K'` (`pctx_agree`): no nested unique borrow with a structured refinement and no unfolded union on the way to the hole or at it, except unique borrows as pointers on the way
+check lty_sagree_shrin -- an exactly shareable sized place (`lty_shrin`) agrees along any context
+check type_read_proj_ushrblk_exact_instr -- `type_read_proj_ushrblk_instr` when the shared values of the place agree with its value along the projection (`lty_sagree`, e.g. a field beside or through an unfolded unique borrow): the value read is the projection of the value of the place
+check type_share_proj_ushrblk_exact_instr -- `type_share_proj_ushrblk_instr` when the shared values of the place agree with its value along the projection (`lty_sagree`): the new reference is at the projection of the value of the place, at its location
+check type_write_proj_instr -- a same-type write at a projection; one write at the address of the place of the projection, program `skips n (pe_addr (proj_place K K' p) <-{ty_mty ty} pb)` (`k + S (S (pctx_dlev (pctx_app K K')) * k) ≤ n`)
+check type_share_proj_instr -- a shared borrow at a projection blocking the whole leaf (`K[ShrBlocked T α]`; also a shared-blocked leaf, or a leaf below a shared reference, unchanged; the leaf may be unsized as for `type_share_place_instr`, `pctx_shr_bor_ok`; the place below the new reference too, on a tail path or a right part of a split slice of the view, `pctx_shr_bor_ok (PShr α K')`); one shared borrow of the place of the projection, program `skips (S (lty_num_skips lt)) (&ˢ (pe_ptr (proj_place K K' p)))`
+check type_borrow_proj_instr -- a mutable borrow at a projection blocking the whole leaf (`K[UniqBlocked T α]`): the leaf reborrowed, the reborrow reborrowed at `pjs` and given up
+check type_borrow_proj_root_instr -- the root form: a unique borrow value reborrowed at a projection and given up
+
+== Drop elaboration
+
+> A drop function receives a droppable borrow of the value it drops (`&uniq_droppable{κ} ty`): it may move the value out and dispose of its parts, and the lender gets back only the memory of the value: the place is drop-blocked (`DropBlocked ty κ`) and becomes moved-out (`Moved ty`) when `κ` ends, at the same type, so that the borrow works at any owned position (also below enums). A box of uninitialized memory of any layout is freed by `type_delete_own_uninit_instr`; `drop_box_fn lm` does this through a droppable borrow. A drop function whose type has a live list (`drop_fn_ty`) may be called after the lifetimes of the dropped type have ended: the call needs only the lifetime of the borrow. The rules that drop whole places are in "Basic drops".
+
+check uniq_drop_ty -- `&uniq_droppable{κ} ty`: a unique borrow whose lender gets back only the memory of the referent (which may embed cells); its value (`at_locₛ 𝔄`) is the address and the current value of the referent, whose ownership is outside the borrow and is never given back; no final value, no prophecy variable (a one-shot full borrow of the exact contents)
+check uniq_drop_resolve -- a droppable borrow is resolved with nothing
+check type_borrow_droppable_place_instr -- a droppable borrow of a sized leaf at any owned position (sums allowed, cells and zero-sized types allowed), at any lifetime `α`: the hole becomes `DropBlocked ty α`, at the same value; the unions of the path have no valid sibling of the hole's field (`PctxUExcl K`, as `unblock_tctx_oplace_drop`)
+check type_borrow_droppable_box_instr -- the same for a box whose pointee has been dropped (`OwnPtrLty m (Moved t)`): the borrower gets a box of uninitialized memory of the layout of the pointee (to free it); the hole becomes `DropBlocked (own_ty m t) α` (also with `PctxUExcl K`)
+check type_udrop_move_instr -- move the referent out of a droppable borrow, with its cells (the borrow is consumed; its lender gets back the memory, plain bytes)
+check box_ty -- `box_ty ty`: a box whose block has the size of `ty` (of the value, for an unsized `ty`)
+check box_size_expr -- the size of the pointee of a box of `uninit lm`, from the metadata of the pointer (MiniRust's `ComputeSize`); `box_addr_expr` is its address (`ThinPtrOp`)
+check type_delete_own_uninit_instr -- free a box of uninitialized memory of any layout metadata
+check drop_spec -- the specification of a drop function: nothing but termination (`post ()`)
+check drop_fn_ty -- a drop function of `ty` that does not need the lifetimes of `ty` (Rust's `#[may_dangle] T`): only the lifetime `κ` of the droppable borrow is live
+check drop_fn_live_ty -- a drop function of `ty` with the implied bounds (`κ ⊑ ty_lft ty`, `ϝ ⊑ ty_lft ty`)
+check drop_fn_ty_live -- a dangling drop function is one with the implied bounds
+check drop_fn_ptr_live -- a pointer to a dangling drop function is a pointer to one with the implied bounds
+check drop_unwind_spec -- the specification of a drop function that may unwind: termination on both paths (`post () ∧ post_u`)
+check drop_glue_fn_ty -- the drop glue of `ty`: a drop function that may unwind, with the implied bounds
+check drop_glue_dangle_fn_ty -- the same, dangling (only the lifetime of the droppable borrow is live)
+check drop_fn_ty_glue -- a dangling drop function is dangling drop glue
+check drop_fn_live_ty_glue -- a drop function with the implied bounds is drop glue
+check typed_val_drop_glue_dangle -- the same for function values (dangling)
+check typed_val_drop_glue -- the same for function values (implied bounds)
+check drop_box_spec -- the specification of the function that frees a box: termination on both paths (`post () ∧ post_u`)
+check drop_box_fn_ty -- the type of the function that frees a box of `uninit lm`: it takes `&uniq_droppable{κ} (box_ty (uninit lm))` and may unwind
+print drop_box_fn -- moves the box out of the droppable borrow and frees it
+check drop_box_fn_nounwind_type -- `drop_box_fn lm` does not unwind: it has the type `drop_fn_live_ty (box_ty (uninit lm))`
+check drop_box_fn_type -- so it has the type `drop_box_fn_ty lm` (`typed_val_fn_unwind`)
+print drop_box_forget_fn -- frees a box and forgets its pointee (the drop of `Box<T>` for a `T` without drop glue)
+check drop_box_forget_fn_type -- `drop_box_forget_fn ty` is a dangling drop function of `box_ty ty`, e.g. of `Box<&'a i32>`
+print drop_box_glue_fn -- the drop glue of `Box<T>` from a drop function `fT` of `T`: the pointee dropped through a droppable borrow at a local lifetime, then the box freed
+check drop_box_glue_fn_type -- it is dangling if `fT` is
+check drop_box_glue_fn_live_type -- and has the implied bounds if `fT` has
+
+> Elaborated drops ([design_docs/elaborated-drop.md]): a drop tree (rustc's drop styles) says how each part of an owned place is dropped; every part is dropped in place and ends moved-out, so the place ends as `Moved` of its folded type. When a drop unwinds, the remaining parts are dropped in cleanup mode (a second unwind aborts) and the unwind continuation runs.
+
+print edt -- drop trees: `EDead` (forgotten), `EStatic d f` (the drop glue `f`, dangling if `d`), `EOpenStruct` (the fields in order; also arrays), `EOpenEnum` (a switch on the variant), `EVariant i` (an enum of a known variant), `EOpenBox fb t` (the pointee along `t`, then the box freed by `fb`), `ECond f t` (rustc's conditional drop: along `t` if the drop flag `f` is set, otherwise nothing)
+check edt_unwinds -- a tree may unwind: it has a drop glue or a box
+print edt_okf -- the tree lines up with the place type, with the drop flags `Fs` (`edt_ok E L := edt_okf E L []`): dead parts own their bytes, drop glues of sized leaves have drop-glue types (dangling, or with the implied bounds and the lifetimes of the type alive), opened boxes are unfolded boxes of sized pointees freed by a function of `drop_box_fn_ty`, conditional drops are maybe-moved leaves whose flag is in `Fs`
+print elaborated_drop -- the program of the drop of an owned local `p` along `t` (`edrop`)
+print edrop -- the drop of a place expression along a tree, with a normal continuation and an unwind continuation (`None`: cleanup mode, an unwind aborts)
+print edrop_call -- the call of a drop function at a droppable borrow, at a new local lifetime that ends after the call on both paths
+check type_elaborated_drop -- the elaborated drop of `p ◁ₗown{n} lt` along a tree that lines up with `lt` ends with `p ◁ₗown{n} Moved (lty_fold lt)`, then `kn`, or (if the tree may unwind) `ku`; proved from typing rules only
+print dflags -- the linked drop flags `Fs`, of unknown values
+check type_elaborated_drop_flags -- the same with the linked flags `Fs` of the conditional drops in the context; the flags stay linked (`type_elaborated_drop` is the instance `Fs = []`)
+
+== Auxiliary names
+
+> Names used in the statements above, shown by their signatures only (their definitions are in the
+> sources; the explicit section variables they use are shown as parameters).
+
+sigs lpath blk_map StructLty ArrayFieldsLty tstruct_fplace lty_fold lty_pat pat_blk_lfts lty_size lty_align lty_rfn prfn_den lty_num_receipts syn_vsized syn_nslice syn_msize -- Place types
+sigs pctx_set pctx_app pctx_vpath pctx_vloc pctx_pos pctx_in pctx_mode pctx_holeb pctx_uend pctx_balv pctx_gopen pctx_gukpos pctx_reset pctx_retype uniq_bor_set_meta Idx shr_root_expr root_size_expr place_resolve.skipn -- Place contexts and programs
+sigs PctxNoShr PctxOwnedPath PctxMovable lty_wf_at lty_snode lty_gok lty_rsshape lty_resolve lty_rslv fields_rslv_pred fields_rslv_pred' struct_vpad_at fields_shr_view shr_view ltype_vown -- Side conditions and conversions
+sigs proj_paths idx_vals idx_models sub_len sub_wit -- Projections
+
+== Definitions used by the statements
+
+> Definitions that the statements above refer to, in full (the interface closure,
+> `tools/interface/closure_check.py`).
+
+print Kfield -- The context of a field (folded siblings)
+print Khead -- The context of a head field of a struct with a slice tail (the tail a leaf)
+print Kidx -- The context of the element at the index `px` of a slice: the right part of the split at `px`, whose left part of length 1 is the element
+print Kss -- The context of the sub-array of `k` elements from `from` of an array of length `n`: the array as the slice place of its elements, split at `from` and at …
+print Ksub -- The context of the sub-array of `k` elements from `from` of a slice: the left part of length `k` of the right part of the split at `from`, seen as an array
+print Ktail -- The context of the tail of a struct with a slice tail (head fields as leaves)
+print PField -- The field step of a struct whose field is not at a fat position (`u = false`; see `design_docs/layout-meta-and-slices.md`, §13)
+print PctxUExcl -- the class form of `pctx_uexcl`
+print bor_kind -- the borrow kinds of places
+print dflag_id -- The name of a drop flag (`design_docs/maybe-moved.md` §2): a ghost name, bound by `typed_body_dflag_new` (`typing/drop_flag.v`)
+print dflag_set -- The value of the flag after the constant `b` has been written into it (`type_write_place_nocell_instr` at the pointee of the local)
+print dflag_tok -- Drop flags  The token of the drop flag named `φ` at the value `b` (true: initialized), of fraction `q` (`typing/drop_flag.v`): a maybe-moved leaf …
+print dflag_val -- The value of the flag
+print dflagₛ -- The refinement of a flag element: that of the bool local
+print edt_ok -- Without drop flags
+print ejump -- A jump without arguments
+print ekont -- A continuation without arguments, and a return continuation (its argument is ignored): the closures of closed bodies
+print ekont_ret -- the return continuation of a drop elaboration
+print enorm -- Forgetting a node whose parts are moved-out (`type_forget_place_instr`), then `e`
+print fcode -- The selector of field `j` of a struct: `false :: replicate j true`
+print hnilb -- The list is empty
+print lpat -- The `Σ`-independent part of a place type: which subplaces are blocked, and at which lifetime
+print lsnoc -- The list `𝔄l` with `𝔄` at its end (the fields before the next one)
+print lty_bknode -- The places whose byte state is observable (`ltype_bown_obs`: related to the denotation of their refinement by `pbrel`) at a position of kind `k`: the …
+print lty_enozcell -- The elements of a slice place have no zero-sized cells
+print lty_feq -- The parts of the split slices of `lt` have the same folded type, and the slice place of an array folds to the slice of its element type (the condition of …
+print lty_is_cpd -- the place type is a compound node
+print lty_no_open -- No opened nodes, at any pattern (the components of `SumAnyLty`)
+print lty_ofty -- An unblocked leaf `OfTy ty` (the contents of a shared-blocked leaf)
+print lty_shrin -- the place type can be shared as a whole (`lty_shrinb` at `false`)
+print lty_sized -- The type of a place is sized
+print lty_sshapeb -- The slice place types (`lty_sshape` of `typing/lpath.v`), as a boolean
+print lty_uleaf -- The leaf referents of unique borrows that can be shared with the borrow: unblocked, or shared-blocked (`shr_blocked_uniq`: its observer gives the guard of …
+print lty_ushrin -- the place type can be shared as a whole below a unique borrow (`lty_shrinb` at `true`)
+print lty_vcl -- The compound places whose view gives their shared view at their value (`lty_vcleaf` of `typing/place_res_ops.v`, with `lty_shrinb false`): structs without a …
+print lty_vknown -- Whether the bytes of a place outside its exclusive bytes are tied to its byte tree in its view: for the sized leaves and shared-blocked places, the boxes, …
+print lty_wknode -- The node at a position: foldable for the lenders (`lty_uknode`), but a moved-out or a resolved leaf in the contents of an opened node, which is only …
+decl ltype_obown -- the ownership of a place type with no blocked bytes
+print ltys_lsshapeb -- The last field of a struct is a slice place type
+print pat_okeys -- The lifetimes kept alive by the opened nodes of a pattern (`PatOpened κo _ _`), also behind unique borrows (as `pat_blk_lfts`)
+print pctx_dlev -- The number of owned pointers and unique borrows on the path (the depth decreases by at least one at each)
+print pctx_root -- Changing the type of the hole  `pctx_retype K 𝔅'` is the context `K` with a hole of type `𝔅'` (the same siblings and owned pointers), a context for the root …
+print pctx_swf -- The steps of slice places of `K` are well-formed: the part of a split slice, or the slice place of an array, that contains the hole is itself split, or a …
+print pctx_uexcl -- Exclusive union fields  Every field step `PUnionF` of `K` between the hole and the nearest pointer step above it has no valid siblings (`unosibs`): a change …
+print pctx_ulfts -- The lifetimes of the enclosing unique borrows, outermost first
+print pctx_unode -- The path `K` has a step into a field of an unfolded union
+print pctx_vlft -- The lifetime of the view of the hole at the first shared reference or resolved unique borrow on the path, if any
+print prfn -- A refinement is either a place refinement (for a leaf, or a folded compound place) or a structured refinement (for an unfolded compound place)
+print prfn_rsv -- the prophecy variables reserved by a refinement
+print psum_proj -- The payload of a sum, if it is of variant `i`
+print psum_proj_or -- the payload of a sum value at a variant, or the witness `w`
+print sumany_tyl -- The folded types of the components
+print syn_sbytes -- The bytes `fb` that a typed store of the value `x` writes: fancy bytes of `x` at its MiniRust type, the canonical ones (`syn_cfbytes`) if its fancy value …
+print syn_vbsize -- The size of a value: the static size of its type, or (for a slice) the size of its elements
+print uftys -- The field types of a folded union: `fos +!! j` where it is `Some`, else `tyl +!! j`
+print uk_field -- the unique-borrow kind of a field position
+print uk_in -- the unique-borrow kind inside a node
+print uk_own -- The pointee of an owned pointer is at a fat position (`own_node`)
+print uk_slice -- the unique-borrow kind of a slice part
+print uniq_bor_set_current -- a unique borrow value with its current value replaced
+print uofty -- The children of the valid folded fields `os` of an unfolded union (`PUnionF`)
+print upat_p -- The pattern of a `plist` of options: which entries are `Some`
+print usel -- The fields of `tyl` valid in `vm`, as folded types
+decl vplace_own -- The place type is well-formed (`lty_wf`, `typing/lty_wf.v`): every rule may assume it of its input places, and re-establishes it for its output places
+print wpos_child -- the position of a child of a node
+print wpos_field -- the position of a field (`u`: at a fat position, `b`: the last field)
+print wpos_open -- the position of an opened node
+print wpos_own -- The pointee of a box, and a field of a struct (`u`: with an unsized tail; `b`: the last field)
+print wpos_res -- The referent of a resolved unique borrow: its views are evaluated from the address of the referent, so the place has no split at `EndLength` there (`wp_meta`)
+print wpos_shr -- the position of the referent of a shared reference
+print wpos_slice -- the position of the slice place of an array
+print wpos_top -- the position of the root of a place
+print wpos_uniq -- The referent of a unique borrow, and the contents of an opened node (at its position)
+print lty_otoks -- The keys of the opened nodes of `lt` at the pattern `p`, with the lifetimes they keep alive: the pattern is followed as by the interpretation in `Owned` …
+print lty_pshape -- The parts of a split slice (`ltype_own_ogcp`): slice place types or leaf parts (refined by their current values, `prfn_list`), an unblocked leaf, or a …
+print lty_uniq_bor_ok -- the place type admits a unique borrow at its leaves (by the kind of the position)
+decl ltype_obownb -- The byte-indexed interpretation in `Owned` mode (`typing/ltype_bytes.v`): the nodes of `cpd_own` are at it
+print bkend -- the ghost names of the byte back-end of a place (`typing/bytes_backend.v`)
+print btree -- the byte state of a region (up to the next pointer): its bytes and the marks of its reserved leaves
+print oplaceₛ -- The value of a place element rooted at an owned location: a box value (whose bytes are those of when the box was unfolded, `design_docs/box-bytes.md`, §4.1) …
+print pctx_hasptr -- A pointer step
+print place_rfn -- the refinement of a place: a value or a prophetic future
+print place_rfn_rsv -- the prophecy variables reserved by the refinement of a place
+print prfn_struct -- Structured refinements of compound places
+print prfn_wit -- A witness value (only used for inhabitation of prophecy variables)
+print psum_all -- A property of the payload of a sum
+print px_end -- The split point is computed from the metadata of the split slice
+print struct_goffs -- the offsets of the fields of a struct (generalized: `u` for a fat tail)
+print tstruct_goffs -- The offsets of the fields of `gstructₛ L u 𝔄l`: for `u = false` those of `struct_offs`; for `u = true` the head fields at the head layout `struct_hlay L` …
+print uk_uniq -- The referent of a unique borrow is at the root of a referent (`URoot`), unless it is in a view
+print unosibs -- No sibling of `os` but `i` is valid (decided by computation)
+print vplaceₛ -- The value of a place element rooted at a value
+print wpos_blk -- The contents of a shared-blocked node (at the position of the node, of kind `k`)
+print blk_mapₛ -- The value of a blocking map, as stored in a place element
+print idx_dummy -- the default index of a refinement witness
+print pat_nth -- The pattern of the element `j` (of a struct or a slice place)
+print pat_own -- the pattern of an owned pointer: that of its pointee
+print pat_shr -- the pattern of a shared reference: that of its referent
+print pat_struct -- The patterns of the fields of a struct (missing ones are `PatLeaf`)
+print pat_sum -- the pattern of an enum: that of the payload of its variant
+print pat_uniq -- the pattern of a unique borrow: that of its referent
+print place_rfn_wit -- a value witnessing the refinement of a place
+
+# =========================================================================== 4. Send/Sync/Copy
+= Send, Sync, Copy
+
+== Classes
+
+> The class definitions are not shown; their meaning:
+> - `NoCell 𝔄`: the syntactic type contains no `PCell`, so its values are plain bytes.
+> - `NoZCell 𝔄`: the syntactic type has no zero-sized `PCell` (`syn_nozcell`); implied by `NoCell 𝔄`.
+> - `Sized 𝔄`: the syntactic type is sized (`syn_sized`: not a slice); solved by computation.
+> - `Copy ty`: no cells, persistent ownership, and the sharing predicate guards the ownership (so a shared value can be copied out).
+> - `Send ty`: ownership does not depend on the thread id.
+> - `Sync ty`: ownership, persistent part and sharing predicate do not depend on the thread id.
+> - `ResOwn ty`: the resolved ownership `ty_gho_res` equals the ownership (no `&uniq` reachable).
+
+sigs Sized NoCell NoCellL Copy Send Sync ListCopy ListSend ListSync -- Signatures
+
+== Instances
+
+group int_copy bool_copy unit_copy uninit_copy shr_ty_copy struct_copy enum_copy array_copy ghost_copy tracked_copy mod_ty_copy fix_copy ptr_copy rptr_copy fn_ptr_copy -- Copy
+group int_send bool_send unit_send uninit_send own_ty_send shr_send uniq_send struct_send enum_send array_send slice_send fn_send pcell_send cell_points_to_send points_to_send ptr_send rptr_send fn_ptr_send ghost_send tracked_send ra_send mod_ty_send fix_send atomic_inv_ty_send local_inv_ty_send join_handle_send -- Send
+group int_sync bool_sync unit_sync uninit_sync own_ty_sync shr_sync uniq_sync struct_sync enum_sync array_sync slice_sync fn_sync pcell_sync cell_points_to_sync points_to_sync rptr_sync fn_ptr_sync ghost_sync tracked_sync ra_sync mod_ty_sync fix_sync atomic_inv_ty_sync join_handle_sync -- Sync
+
+# =========================================================================== 5. Soundness
+= Soundness
+
+check main_type -- the type of `main`: a function with trivial pre/postcondition
+check type_soundness -- a well-typed `main` runs without data races or getting stuck
+check type_soundness_closed -- the same, instantiated at the concrete `typeΣ`
+check type_soundness_machine -- on the machine, which stops at `Abort`: a run ends only by termination or an abort, never by UB
+check type_soundness_machine_closed -- the same, instantiated at the concrete `typeΣ`
+
+== Auxiliary names
+
+> Names used in the statements above, shown by their signatures only (their definitions are in the
+> sources; the explicit section variables they use are shown as parameters).
+
+sigs typeΣ typePreG lrustGpreS lrustGS time_ctx nonracing_threadpool exit_cont llctx_interp elctx_interp tctx_interp -- Soundness
