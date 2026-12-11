@@ -26,7 +26,7 @@ From iris.proofmode Require Import proofmode.
 From lrust.lang Require Import proofmode.
 From lrust.typing Require Export type ltype lpath vplace place_own place_sum place_sum_any.
 From lrust.typing Require Import type_context programs lft_contexts uniq_util bytes_layout value_ctx
-  pctx_acc place_pshr place_res place_res_view place_res_ops place_read sum bmask_plug.
+  pctx_acc pctx_tree place_pshr place_res place_res_view place_res_ops place_read sum bmask_plug.
 From lrust.lifetime Require Import lifetime_full.
 From guarding Require Import guard tactics.
 Set Default Proof Using "Type".
@@ -588,6 +588,162 @@ Section rules.
       rewrite syn_mty_enum.
       wp_pure (GetDiscr _ _). iApply ("Tail" with "H1 Dr").
   Qed.
+
+  (** At an owned root: the case on the enum at the hole of [K2] in the view of the resolved
+      unique borrow at the hole of the owned path [K1]. The pointer of the resolved borrow is
+      loaded (with the credits of a time receipt), the case is in the view as at the root, and
+      the node of the borrow is closed at the new referent (its pointer cell unchanged). *)
+  Lemma type_case_oplace_res_view_gen {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) p n
+      (K1: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxOwnedPath K1} κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
+      (lt0: lty (enumₛ EL 𝔄l)) (lt1: fin (length 𝔄l) → lty (enumₛ EL 𝔄l))
+      (T: tctx 𝔅l) el el' trl :
+    IntoPlistc el el' →
+    (lty_wf (pctx_plug (POwn n K1) (ResUniqLty (pctx_plug K2 lt0) κ)) → pctx_swf K2) →
+    view_case K2 lt0 lt1 → hole_res_ok lt0 lt1 →
+    (∀ j, lty_fold (lt1 j) = lty_fold lt0) →
+    (∀ j e mm, lty_num_receipts (lt1 j) e mm ≤ lty_num_receipts lt0 e mm) →
+    (∀ j, lty_wf_to (pctx_pos (POwn n (pctx_app K1 (PResUniq κ K2)))) lt0 (lt1 j)) →
+    lctx_lft_alive E L (pctx_alft (POwn n (pctx_app K1 (PResUniq κ K2)))) →
+    ([∗ nat] i < length 𝔄l, typed_body E L I C
+      (p ◁ₗown{n} pctx_plug K1 (ResUniqLty (pctx_plug K2 (lt1 i)) κ) +:: T) (el' -!! i) (trl -!! i)) -∗
+    typed_body E L I C (p ◁ₗown{n} pctx_plug K1 (ResUniqLty (pctx_plug K2 lt0) κ) +:: T)
+      (case: (GetDiscr (syn_mty (enumₛ EL 𝔄l)) (pctx_vexpr (POwn n (pctx_app K1 (PResUniq κ K2))) p)) of el)
+      (λ post '(x -:: cl), let 'xinj i _ := to_xsum (pctx_get (POwn n (pctx_app K1 (PResUniq κ K2))) x.1) in
+        (trl -!! i) post (x -:: cl))%type.
+  Proof.
+    have HKp : ∀ X, OwnPtrLty n (pctx_plug K1 (ResUniqLty (pctx_plug K2 X) κ)) =
+      pctx_plug (POwn n (pctx_app K1 (PResUniq κ K2))) X.
+    { intros X. by rewrite /= pctx_plug_app. }
+    move=> -> HK2s Hvc Hro Hf Hnr Hto Alv. iIntros "el".
+    iIntros (tid [x xl] mask post iκs) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I C [Tp T] #Obs".
+    destruct x as [x₀ ζm].
+    iDestruct "Tp" as (v Hp) "Tp". rewrite HKp. iEval (rewrite vplace_own_open) in "Tp".
+    iDestruct "Tp" as (Hwf D) "(#⧖ & ⧗p & Own)".
+    have Hwf1 : lty_wf (pctx_plug (POwn n K1) (ResUniqLty (pctx_plug K2 lt0) κ)).
+    { rewrite /= HKp. exact Hwf. }
+    have ? : PctxNoShr K1 by apply pctx_owned_noshr.
+    destruct (pctx_res_view_of_wf (POwn n K1) κ K2 lt0 Hwf1) as (Hs𝔅 & HS & HR).
+    have {}HK2s := HK2s Hwf1.
+    have ? : PctxSwf K1.
+    { by apply (pctx_swf_of_wf_ns (POwn n K1) (ResUniqLty (pctx_plug K2 lt0) κ) (λ H, H) Hwf1). }
+    destruct (to_xsum (pctx_get (POwn n (pctx_app K1 (PResUniq κ K2))) x₀)) as [j a] eqn:Hj.
+    have Hy: pctx_get (POwn n (pctx_app K1 (PResUniq κ K2))) x₀ = pinj j a.
+    { by rewrite -(semi_iso' to_xsum of_xsum (pctx_get (POwn n (pctx_app K1 (PResUniq κ K2))) x₀)) Hj. }
+    have Hwf' : lty_wf (pctx_plug (POwn n (pctx_app K1 (PResUniq κ K2))) (lt1 j)).
+    { apply (lty_wf_plug_to (POwn n (pctx_app K1 (PResUniq κ K2))) lt0); [apply Hto|apply Hf|done]. }
+    iDestruct (Alv with "LCNT L E") as "#Alv".
+    destruct x₀ as [[l bs0] x₁].
+    rewrite (pctx_vexpr_app (POwn n K1) (PResUniq κ K2)) // pctx_expr_res;
+      [|by apply pctx_mflag_sized]. rewrite ptr_load_expr_sized; [|exact sized].
+    cbn [pctx_plug pctx_vrfn pctx_get fst snd] in Hy |- *.
+    rewrite pctx_plug_app pctx_rfn_app pctx_get_app ?pctx_path_app_ctx.
+    rewrite pctx_get_app in Hy.
+    cbn [pctx_vpath]. rewrite pctx_path_app_ctx.
+    iDestruct "Own" as (d g -> Hvr Hle) "[Fr Own]".
+    rewrite (oroot_ok_pmeta l x₁) in Hvr; [|apply (pctx_rfn_pmeta_sized K1); [by apply pctx_swf_c|solve_tpmok|exact sized]].
+    iEval (rewrite (oroot_fr_pmeta n x₁); [|apply (pctx_rfn_pmeta_sized K1); [by apply pctx_swf_c|solve_tpmok|exact sized]]) in "Fr".
+    set lr := ResUniqLty (pctx_plug K2 lt0) κ.
+    iDestruct (vroot_bown_gplug_open K1 lr with "Own") as (tπh bkh) "(H & Rest & _)";
+      [solve_lshape|by rewrite prfn_pmeta_sized; [|exact sized]; rewrite syn_pmeta_sized; [|exact sized]|by destruct Hvr|].
+    iDestruct (vroot_bframe_mode_le with "Rest") as %Hk.
+    iDestruct (bi.persistent_entails_r _ _ (vroot_bframe_hole_bk _ _ _ _ _ _ _ _ _ _ _ _ _ _) with "Rest")
+      as "[Rest [_ #Wf]]".
+    set y := pctx_get K1 x₁.
+    set q0 := pctx_path K1 [].
+    set lK := pctx_loc K1 (lty_size lr) x₁ l.
+    destruct y as [[[[[ly z] ξi] d0] g0] idx0] eqn:Hyy.
+    rewrite /= /res_bnodeb /=. iDestruct "H" as "(Pt & %Hvn & N)".
+    iEval (rewrite prfn_pmeta_sized; [|exact sized]) in "Pt".
+    rewrite lty_pat_plug.
+    wp_bind (GetDiscr _ _).
+    match goal with |- environments.envs_entails _ (wp _ _ _ ?Q) => set Ψc := Q end.
+    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
+      [solve_ndisj|].
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_salv K2 κ])%I as "#Hs".
+    { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
+      iApply llftl_incl_trans; [by iApply (pctx_alft_app K1 (PResUniq κ K2))|].
+      iApply llftl_intersect_incl_r. }
+    wp_bind (pctx_expr K2 _).
+    iApply (wp_persistent_time_receipt with "TIME ⧖");
+      [destruct (pctx_expr_val K2 (Load Na1Ord MPtr (pctx_vexpr (POwn n K1) p))) as [Hn|Hn]; rewrite Hn; done|solve_ndisj|].
+    iIntros "£ _".
+    iDestruct (lc_weaken (pctx_mode K1 1 + view_cred D) with "£") as "[£m £]";
+      [rewrite /advance_credits /view_cred pctx_mode_add; nia|].
+    iMod (lc_fupd_elim_laterN with "£m N") as "(#Incl & #Up & %d' & %g' & %Hle' & V)".
+    have Hz : pctx_get K2 z = pinj j a.
+    { move: Hy. rewrite -/y Hyy. done. }
+    have ?: pctx_depth K1 d ≤ d by (rewrite pctx_depth_sub; lia).
+    iApply (Hvc HR HS (pctx_mok_res_of_wf (POwn n K1) κ K2 lt0 Hwf1) (⊤∖↑advN) κ j a 0 z ζm
+      (false :: q0) d' g' tid ly D (fractional.half γh)
+      (ptr_bcellb bkh lK ly PMThin tπh ∗ vroot_bframe K1 (lty_size lr)
+        (prfn_pmeta (inr (ly, pctx_rfn K2 z ζm (false :: q0)
+          (lty_rfn lt0 (pctx_get K2 z) ζm (pctx_path K2 (false :: q0))), ξi) : prfn (uniq_borₛ 𝔅))) x₁ ζm
+        (inr (ly, pctx_rfn K2 z ζm (false :: q0)
+          (lty_rfn lt0 (pctx_get K2 z) ζm (pctx_path K2 (false :: q0))), ξi) : prfn (uniq_borₛ 𝔅))
+        tπh [] bkh bs0 d g tid l)%I
+      _ _ ltac:(solve_ndisj) _ ltac:(lia) ltac:(lia) Hz with "Hs H1 £ V [Pt Rest] [-]").
+    { rewrite /pctx_vexpr; cbn [pctx_place].
+      wp_bind (pe_addr _).
+      iApply (wp_wand with "[Rest]").
+      { iApply (wp_vroot_bframe_ptr _ K1 (lty_size lr) _ x₁ ζm _ tπh _ bkh bs0 d g tid l _ True True with "[] Rest");
+          [solve_ndisj|exact (pctx_mok_of_wf (POwn n K1) _ false Hwf1)|by eapply oroot_ok_pm_valid|].
+        iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->".
+        rewrite (pctx_rfn_pmeta_sized K1); [by iFrame|by apply pctx_swf_c|solve_tpmok|exact sized]. }
+      iIntros (w) "(-> & _ & _ & Rest)".
+      iApply (wp_wand with "[Pt]").
+      { iApply (wp_ptr_bcellb_load _ _ MKThin with "Wf Pt"); [solve_ndisj|done]. }
+      iIntros (w) "[-> Pt]". iSplit; [done|]. iFrame. }
+    iIntros (lh Hal) "[Pt Rest] H1 Dr". rewrite syn_align_enum in Hal.
+    change (enum_mty EL ((λ 𝔄, lm_mty (syn_meta 𝔄)) <$> 𝔄l) ((λ 𝔄, lm_pbytes (syn_meta 𝔄)) <$> 𝔄l)) with (syn_mty (enumₛ EL 𝔄l)).
+    rewrite syn_mty_enum.
+    wp_pure (GetDiscr _ _).
+    iApply ("Dr" $! ⊤ D Ψc with "[%] TIME ⧖ H1");
+      [split_and!; [solve_ndisj|solve_ndisj|apply advance_credits_view]|].
+    iIntros "H1 V". rewrite /Ψc.
+    iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
+    wp_case. { split; [lia|]. by rewrite Nat2Z.id -vlookup_lookup plistc_to_vec_lookup. }
+    iDestruct (big_sepN_lookup _ _ j with "el") as "el".
+    iApply ("el" $! _ ((((l, bs0), x₁), ζm) -:: xl)
+      with "LFT LCNT TIME PROPH UNIQ E L I C [-] []"); last first.
+    { iApply proph_obs_impl; [|done]=>/= ?. by rewrite Hz to_xsum_pinj. }
+    iFrame "T". iExists _. iSplit; [done|].
+    rewrite HKp.
+    iApply (vplace_own_close (POwn n (pctx_app K1 (PResUniq κ K2))) (lt1 j) ((l, bs0), x₁) ζm D
+      with "⧖ [⧗p]"); [done| |].
+    { iApply (cumulative_time_receipt_mono with "⧗p").
+      have := lty_vnrc_plug_le (POwn n (pctx_app K1 (PResUniq κ K2))) lt0 (lt1 j) (Hnr j).
+      rewrite -!HKp /=. lia. }
+    cbn [pctx_plug pctx_vrfn pctx_get fst snd].
+    rewrite pctx_plug_app pctx_rfn_app pctx_get_app. cbn [pctx_vpath]. rewrite pctx_path_app_ctx.
+    rewrite (pctx_rfn_pmeta_sized K1); [|by apply pctx_swf_c|solve_tpmok|exact sized].
+    iApply (vroot_own_own_intro n _ l bs0 _ x₁ D d g with "[//] Fr");
+      [apply (pctx_rfn_pmeta_sized K1); [by apply pctx_swf_c|solve_tpmok|exact sized]|lia|lia|].
+    set r1 : prfn (uniq_borₛ 𝔅) := inr (ly, pctx_rfn K2 z ζm (false :: q0)
+      (lty_rfn (lt1 j) (pctx_get K2 z) ζm (pctx_path K2 (false :: q0))), ξi).
+    iDestruct (vroot_bframe_change K1 _ _ _ _ _ r1 _ tπh _ _ _ _ _ _ _ None with "Rest") as "Rest";
+      [done|by rewrite !prfn_pmeta_sized; [|apply sized..]|by apply hole_cond_nomask|
+       by right; split; [|split]|].
+    rewrite vroot_xbytes_none.
+    rewrite -/y -/q0 Hyy. iEval (rewrite /pctx_xset) in "Rest".
+    cbn [pctx_rfn pctx_get pctx_path pctx_plug].
+    iApply (vroot_bown_gplug_close K1 (ResUniqLty (pctx_plug K2 (lt1 j)) κ) r1 with "[-Rest] [Rest]");
+      [solve_lshape| |].
+    2: { rewrite !prfn_pmeta_sized; [|apply sized..]. iExact "Rest". }
+    have Hf2 : lty_fold (pctx_plug K2 (lt1 j)) = lty_fold (pctx_plug K2 lt0).
+    { apply lty_fold_plug_eq'. apply Hf. }
+    rewrite /= /res_bnodeb /= prfn_pmeta_sized; [|exact sized]. iFrame "Pt". rewrite Hf2.
+    iSplit. { iPureIntro. rewrite ty_vvalid_sized_syn. by rewrite ty_vvalid_sized_syn in Hvn. }
+    iApply bi.laterN_intro. iFrame "Incl". iSplitR.
+    { destruct (Hro j a ζm (pctx_path K2 (false :: q0))) as (Hb & Hden & Hw & Hru).
+      iAssert (res_upers (lty_ruleaf (pctx_plug K2 lt0)) κ (lty_fold (pctx_plug K2 lt0))
+        (pctx_rfn K2 z ζm (false :: q0) (lty_rfn lt0 (pinj j a) ζm (pctx_path K2 (false :: q0))))
+        ξi (pctx_depth K1 d) g tid ly)%I as "Up'".
+      { rewrite -Hz. iExact "Up". }
+      iDestruct (res_upers_hole_change K2 lt0 (lt1 j) with "Up'") as "U";
+        [done|apply Hf|done|done|done|done|].
+      iEval (rewrite -Hz) in "U". iExact "U". }
+    iExists d', g'. iSplit; [done|]. by rewrite lty_pat_plug.
+  Qed.
 End rules.
 
 Section public.
@@ -643,6 +799,59 @@ Section public.
        intros j; apply lty_fold_sumany_sum|intros j e mm; apply lty_num_receipts_sumany_ge|
        intros j; apply lty_wf_to_sumany_sum|done].
     intros Hwf. eapply proj1, (pctx_swf_res_of_wf PHole κ K2 (SumAnyLty EL lts)); [|exact Hwf].
+    by intros [].
+  Qed.
+
+  (** [type_case_vplace_res_view] at an owned root: the resolved unique borrow at the hole of
+      the owned path [K1]. *)
+  Lemma type_case_oplace_res_view {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) p n
+      (K1: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxOwnedPath K1} κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
+      (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
+    IntoPlistc el el' → pctx_swf K2 → pctx_unode K2 = false → pctx_uend K2 = None →
+    lctx_lft_alive E L (pctx_alft (POwn n (pctx_app K1 (PResUniq κ K2)))) →
+    ([∗ nat] i < length 𝔄l, typed_body E L I C
+      (p ◁ₗown{n} pctx_plug K1 (ResUniqLty (pctx_plug K2 (SumLty EL tyl i (OfTy (tyl +!! i)))) κ) +:: T)
+      (el' -!! i) (trl -!! i)) -∗
+    typed_body E L I C
+      (p ◁ₗown{n} pctx_plug K1 (ResUniqLty (pctx_plug K2 (OfTy (enum_ty EL tyl))) κ) +:: T)
+      (case: (GetDiscr (syn_mty (enumₛ EL 𝔄l)) (pctx_vexpr (POwn n (pctx_app K1 (PResUniq κ K2))) p))
+        of el)
+      (λ post '(x -:: cl),
+        let 'xinj i _ := to_xsum (pctx_get (POwn n (pctx_app K1 (PResUniq κ K2))) x.1) in
+        (trl -!! i) post (x -:: cl))%type.
+  Proof.
+    intros ? Hsw Hun Hue ?.
+    apply (type_case_oplace_res_view_gen E L I C p n K1 κ K2 (OfTy (enum_ty EL tyl))
+      (λ j, SumLty EL tyl j (OfTy (tyl +!! j))));
+      [done|by intros _|by apply view_case_ofty|apply hole_res_ok_ofty|
+       intros j; apply lty_fold_sum_ofty|intros j e mm; simpl; lia|
+       intros j; apply lty_wf_to_all=> s; by apply lty_wfg_unfold_sum|done].
+  Qed.
+
+  (** [type_case_vplace_res_view_sumany] at an owned root. *)
+  Lemma type_case_oplace_res_view_sumany {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) p n
+      (K1: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxOwnedPath K1} κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
+      `{!PctxNoShr K2} (lts: hlist lty 𝔄l) (T: tctx 𝔅l) el el' trl :
+    IntoPlistc el el' → pctx_unode K2 = false → (∀ j, discr_rest EL 𝔄l j) →
+    lctx_lft_alive E L (pctx_alft (POwn n (pctx_app K1 (PResUniq κ K2)))) →
+    ([∗ nat] i < length 𝔄l, typed_body E L I C
+      (p ◁ₗown{n} pctx_plug K1 (ResUniqLty (pctx_plug K2 (SumLty EL (sumany_tyl lts) i (lts +!! i))) κ)
+        +:: T) (el' -!! i) (trl -!! i)) -∗
+    typed_body E L I C
+      (p ◁ₗown{n} pctx_plug K1 (ResUniqLty (pctx_plug K2 (SumAnyLty EL lts)) κ) +:: T)
+      (case: (GetDiscr (syn_mty (enumₛ EL 𝔄l)) (pctx_vexpr (POwn n (pctx_app K1 (PResUniq κ K2))) p))
+        of el)
+      (λ post '(x -:: cl),
+        let 'xinj i _ := to_xsum (pctx_get (POwn n (pctx_app K1 (PResUniq κ K2))) x.1) in
+        (trl -!! i) post (x -:: cl))%type.
+  Proof.
+    intros ? Hun Hr ?.
+    apply (type_case_oplace_res_view_gen E L I C p n K1 κ K2 (SumAnyLty EL lts)
+      (λ j, SumLty EL (sumany_tyl lts) j (lts +!! j)));
+      [done| |by apply view_case_sumany|apply hole_res_ok_sumany|
+       intros j; apply lty_fold_sumany_sum|intros j e mm; apply lty_num_receipts_sumany_ge|
+       intros j; apply lty_wf_to_sumany_sum|done].
+    intros Hwf. eapply proj1, (pctx_swf_res_of_wf (POwn n K1) κ K2 (SumAnyLty EL lts)); [|exact Hwf].
     by intros [].
   Qed.
 End public.
