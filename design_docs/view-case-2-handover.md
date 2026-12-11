@@ -1,0 +1,138 @@
+# Case rules in resolved referents, second part: handover
+
+Branch `view-case-2`, from `memory-model` 62258d19. Follow-up of
+design_docs/view-case-handover.md (§7, the open points). Paths are relative to
+`src/lambda_verus/typing/`.
+
+## 1. Status
+
+| item | status |
+|---|---|
+| 1. owned-root form, both rules | done (`type_case_oplace_res_view`, `type_case_oplace_res_view_sumany`) |
+| 2a. `pctx_uend K2 = None` (OfTy rules) | done: premise dropped (internal weakening of the closers of `view_pctx_acc`) |
+| 2b. `pctx_swf K2` (OfTy rules) | done: premise dropped (`pctx_rext`, given by the view case) |
+| 2c. `pctx_unode K2 = false` (both) | not done (planned, §4.1) |
+| 2d. `∀ j, discr_rest …` → `sumany_discr` (SumAny rules) | skipped (decision, §4.2) |
+| 3. examples | owned root: done; whole referent of a nested `&mut`: done; below an unfolded union: not done (needs 2c) |
+| 4. closing | see §5 |
+
+## 2. Changes
+
+### 2.1 Owned roots (place_res_case.v)
+
+`type_case_oplace_res_view_gen` (the analogue of `type_case_vplace_res_view_gen`): the place
+`p ◁ₗown{n} pctx_plug K1 (ResUniqLty (pctx_plug K2 lt0) κ)` (`PctxOwnedPath K1`) is opened at
+the resolved node (`vroot_bown_gplug_open`); the address `pctx_expr K2 (Load (pctx_vexpr (POwn n K1) p))`
+is never a value, so the credits come from a time receipt at its first step; they open the node
+(`pctx_mode K1 1` laters) and pay the view case (`view_case`, shared with the root rules); the
+pointer is loaded through the frame (`wp_vroot_bframe_ptr`, `wp_ptr_bcellb_load`). After the
+reads of the discriminator the node is closed at the new referent (`res_upers_hole_change`, the
+fold unchanged), the frame changed at the same bytes (`vroot_bframe_change` with `ob = None`,
+`hole_cond_nomask`), the root closed (`vroot_bown_gplug_close`, `vroot_own_own_intro`), the
+receipts by `lty_vnrc_plug_le`. The value of the place does not change.
+
+Public rules: see §3.
+
+### 2.2 `pctx_uend` (place_res_ops.v)
+
+`view_pctx_acc_gen` is the former `view_pctx_acc` with the premise of both closers
+`pctx_uend K = None ∨ lty_tokleafb lt' = lty_tokleafb lt` weakened to
+`pctx_uend K = None ∨ (lty_tokleafb lt' → lty_tokleafb lt)`: at the whole referent of a nested
+unique borrow, a new hole with `lty_tokleafb = false` needs nothing of the token part of
+`view_uniq`. `view_pctx_acc` (statement unchanged) is its corollary, so no caller changes.
+`lty_tokleafb_plug_eq` is replaced by `lty_tokleafb_plug_imp`. `wp_view_case_ofty` uses
+`view_pctx_acc_gen` (the sum place has `lty_tokleafb = false`) and lost `pctx_uend K = None`.
+
+### 2.3 `pctx_swf` (place_res_case.v)
+
+`pctx_rext K`: the denotation of `pctx_rfn K x ζm q r` depends only on the denotation, masks
+and metadata of `r`. It holds for `pctx_swf K` (`pctx_rext_swf`, from `pctx_rfn_ext`) and below a
+shared reference (`pctx_rext_shr`: `pctx_rfn (PShr _ _)` ignores its hole). `res_upers_false_change`
+and `res_upers_hole_change` take `pctx_rext K` instead of `pctx_swf K`. The continuation of
+`view_case` gets `⌜pctx_rext K⌝` (from `pctx_read_split`; for a nested resolved borrow on the
+path the view is empty), so the generic root lemmas lost their premise
+`lty_wf _ → pctx_swf K2`, and the public OfTy rules lost `pctx_swf K2`.
+
+## 3. Public changes (statements)
+
+Premise weakenings (premises removed):
+- `type_case_vplace_res_view`: `pctx_swf K2 →` and `pctx_uend K2 = None →` removed. Now:
+
+```coq
+Lemma type_case_vplace_res_view {EL 𝔄l 𝔅 𝔅l 𝔇} E L I (C: cctx 𝔇) p κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
+    (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
+  IntoPlistc el el' → pctx_unode K2 = false →
+  lctx_lft_alive E L (pctx_alft (PResUniq κ K2)) → …
+```
+
+New rules:
+
+```coq
+Lemma type_case_oplace_res_view {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) p n
+    (K1: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxOwnedPath K1} κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
+    (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
+  IntoPlistc el el' → pctx_unode K2 = false →
+  lctx_lft_alive E L (pctx_alft (POwn n (pctx_app K1 (PResUniq κ K2)))) →
+  ([∗ nat] i < length 𝔄l, typed_body E L I C
+    (p ◁ₗown{n} pctx_plug K1 (ResUniqLty (pctx_plug K2 (SumLty EL tyl i (OfTy (tyl +!! i)))) κ) +:: T)
+    (el' -!! i) (trl -!! i)) -∗
+  typed_body E L I C
+    (p ◁ₗown{n} pctx_plug K1 (ResUniqLty (pctx_plug K2 (OfTy (enum_ty EL tyl))) κ) +:: T)
+    (case: (GetDiscr (syn_mty (enumₛ EL 𝔄l)) (pctx_vexpr (POwn n (pctx_app K1 (PResUniq κ K2))) p))
+      of el)
+    (λ post '(x -:: cl),
+      let 'xinj i _ := to_xsum (pctx_get (POwn n (pctx_app K1 (PResUniq κ K2))) x.1) in
+      (trl -!! i) post (x -:: cl))%type.
+(* type_case_oplace_res_view_sumany: the same with `PctxNoShr K2`, hole `SumAnyLty EL lts`,
+   branches `SumLty EL (sumany_tyl lts) i (lts +!! i)`, premises IntoPlistc,
+   `pctx_unode K2 = false`, `∀ j, discr_rest EL 𝔄l j`, the alive premise. *)
+```
+
+`type_case_vplace_res_view_sumany`: statement unchanged. No new axiom.
+
+## 4. Open points and decisions
+
+### 4.1 `pctx_unode K2 = false` (planned, not done)
+
+The first closer of `view_pctx_acc_gen` closes a changed hole below an unfolded union only as it
+was (`pctx_unode K = false ∨ lt' = lt ∧ p' = p ∧ r' = r`). Plan: a third disjunct
+`hole_vsame lt lt' r r'` := equal masks and denotations of `r`, `r'`,
+`lty_vknown lt' → lty_vknown lt`, `lty_excl lt ⊆ lty_excl lt'`. In the union branch of the
+first closer, with `X`, `fbs` unchanged: `union_vpin` by `prfn_uchunks_ext_i`, `union_msep` by
+`union_msep_ext_i` (pctx_tree.v; the masks of the field from `pctx_rfn_ext`), `uplain_out`
+unchanged (`upat_p` of a `pset … (Some _)`), and the condition of `nu`: the new `nu` implies the
+old one (needs `lty_vknown_plug_imp`, monotonicity of `lty_vknown` along `pctx_plug`) and the
+exclusive bytes only grow (needs the monotonicity of `pctx_excl`/`union_excl`). Both case kinds
+satisfy `hole_vsame` (`OfTy`: `vknown` true → false, `excl` [] → []; `SumAnyLty`: `vknown`
+false → false, `excl` [] → anything), so the premise `pctx_unode K2 = false` can then be removed
+from all four rules. Example then: a case below an unfolded union in a view.
+
+### 4.2 `sumany_discr` instead of `∀ j, discr_rest` (skipped, decision)
+
+At a variant with `lty_forget (lts +!! j)` but no `discr_rest`, the discriminator reads
+overlap the payload, so its bytes are needed through a guard of the view. The view of a
+forgettable payload gives guards of its leaves only (and of paddings), not one guard of the
+payload's bytes; reading the discriminant would need a new lemma composing the guards of all
+the leaves of the payload with `enum_rest_grd` into a frozen reader (`wp_discr_expr_frozen`).
+Not a premise weakening of the existing machinery; skipped. Decision needed: whether this is
+worth a new view lemma (only niche layouts with forgettable payloads in views benefit).
+
+## 5. Closing state (2026-12-11)
+
+- Full `make clean && make -j16`: clean (exit 0, no `Admitted`). `make -j16 vos && make -j16 vok`:
+  clean. `make interface`: no warning. `make interface-axioms`: 232 checked theorems, accepted
+  axioms only (`functional_extensionality_dep`, `Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic`).
+  `tools/unused_items.py`: 0 items. `tools/interface/closure_check.py`: 0 referenced
+  definitions without an entry (no `print` added).
+- Statement-level diff of design_docs/interface.md vs memory-model 62258d19 (header, counts and
+  locations aside):
+  - `type_case_vplace_res_view`: premises `pctx_swf K2 →` and `pctx_uend K2 = None →` removed
+    (description updated);
+  - new entries `type_case_oplace_res_view`, `type_case_oplace_res_view_sumany` (statements in §3);
+  - new `!assumptions` entries `res_view_case.res_own_case_type`, `res_view_case.res_uniq_case_type`.
+  No other statement changed.
+- Examples (examples/res_view_case.v): `res_own_case_type` (`vr ◁ₗown{n} ResUniqLty (OfTy et) κ`,
+  `match *r` with the reads of the payloads through `POwn n (PResUniq κ (PSum …))`),
+  `res_uniq_case_type` (`vr ◁ₗ ResUniqLty (UniqLty (OfTy et) κ') κ`, `match **r` at the whole
+  referent of the nested `&mut`). The two existing OfTy examples dropped two `done`s.
+- Not merged (branch `view-case-2`, pushed to `share`).
