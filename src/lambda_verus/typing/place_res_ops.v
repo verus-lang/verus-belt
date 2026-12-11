@@ -32,9 +32,9 @@ Implicit Type 𝔄 𝔅: syn_type.
 Section view_acc.
   Context `{!typeG Σ}.
 
-  Lemma lty_tokleafb_plug_eq {𝔅 𝔄} κ (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) :
-    pctx_uend (PUniq κ K) = None ∨ lty_tokleafb lt' = lty_tokleafb lt →
-    lty_tokleafb (pctx_plug K lt') = lty_tokleafb (pctx_plug K lt).
+  Lemma lty_tokleafb_plug_imp {𝔅 𝔄} κ (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) :
+    pctx_uend (PUniq κ K) = None ∨ (lty_tokleafb lt' → lty_tokleafb lt) →
+    lty_tokleafb (pctx_plug K lt') → lty_tokleafb (pctx_plug K lt).
   Proof. destruct K; simpl; try done. by intros [[=]|?]. Qed.
 
   Lemma pctx_sguards_mono {𝔅 𝔄} (K: pctx 𝔅 𝔄) n k k' G x l :
@@ -442,7 +442,7 @@ Section view_acc.
       second closes the hole with its new bytes [fb] (guarded at the lifetime of the view of the
       hole, [hole_bok]), which are written into the unions and boxes of the region of the hole
       ([pctx_bset]). *)
-  Lemma view_pctx_acc {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m p r x ζm q
+  Lemma view_pctx_acc_gen {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m p r x ζm q
       d g tid l (R: iProp Σ) :
     prfn_lshape lt r →
     (R &&{↑NllftG}&&> @[pctx_salv K κ]) -∗
@@ -453,7 +453,7 @@ Section view_acc.
       pctx_sguards K (lty_size lt) (g + 1) R x l ∗
       ((∀ (lt': lty 𝔅) p' r' dh' gh' dn gn,
          ⌜lty_size lt' = lty_size lt⌝ -∗ ⌜lty_fold lt' = lty_fold lt⌝ -∗
-         ⌜pctx_uend K = None ∨ lty_tokleafb lt' = lty_tokleafb lt⌝ -∗ ⌜prfn_pmeta r' = prfn_pmeta r⌝ -∗ ⌜prfn_lshape lt' r'⌝ -∗
+         ⌜pctx_uend K = None ∨ (lty_tokleafb lt' → lty_tokleafb lt)⌝ -∗ ⌜prfn_pmeta r' = prfn_pmeta r⌝ -∗ ⌜prfn_lshape lt' r'⌝ -∗
          ⌜d ≤ dn ∧ g ≤ gn ∧ dh' + pctx_dlev K ≤ dn ∧ gh' ≤ gn⌝ -∗
          ⌜pctx_unode K = false ∨ lt' = lt ∧ p' = p ∧ r' = r⌝ -∗
          lty_view lt' (pctx_slft K κ) (pctx_hmode K m) p' r' dh' gh' tid
@@ -461,7 +461,7 @@ Section view_acc.
          lty_view (pctx_plug K lt') κ m (pctx_pat K p') (pctx_rfn K x ζm q r') dn gn tid l) ∧
        (∀ (lt': lty 𝔅) p' r' dh' gh' dn gn fb,
          ⌜lty_size lt' = lty_size lt⌝ -∗ ⌜lty_fold lt' = lty_fold lt⌝ -∗
-         ⌜pctx_uend K = None ∨ lty_tokleafb lt' = lty_tokleafb lt⌝ -∗ ⌜prfn_pmeta r' = prfn_pmeta r⌝ -∗ ⌜prfn_lshape lt' r'⌝ -∗
+         ⌜pctx_uend K = None ∨ (lty_tokleafb lt' → lty_tokleafb lt)⌝ -∗ ⌜prfn_pmeta r' = prfn_pmeta r⌝ -∗ ⌜prfn_lshape lt' r'⌝ -∗
          ⌜d ≤ dn ∧ g ≤ gn ∧ dh' + pctx_dlev K ≤ dn ∧ gh' ≤ gn⌝ -∗
          ⌜hole_bok lt lt' r' (syn_vbsize (pctx_get K x)) fb⌝ -∗
          ⌜prfn_pmeta r = syn_pmeta (pctx_get K x)⌝ -∗ ⌜ptr_valid_range l (syn_vbsize x)⌝ -∗
@@ -598,7 +598,7 @@ Section view_acc.
       + iDestruct "Cl" as "[Cl _]".
         iIntros (lt' p' r' dh' gh' dn gn Hsz Hf Hb Hpm Hlsh' Hle' Heq) "V'".
         have Hf': lty_fold (pctx_plug K lt') = lty_fold (pctx_plug K lt) by apply lty_fold_plug_eq'.
-        rewrite /view_uniq Hf' (lty_tokleafb_plug_eq κ' K lt lt' Hb).
+        rewrite /view_uniq Hf'.
         iSplit.
         { iPureIntro. erewrite ty_vvalid_pmeta; [exact Hvv|].
           exact (pctx_rfn_pmeta_change K _ ζm _ r r' Hsw Htm Hpm). }
@@ -608,14 +608,15 @@ Section view_acc.
         iFrame "Incl". iExists (pred dn), gn. iSplit; [iPureIntro; lia|].
         iSplitR "I"; [iApply ("Cl" with "[//] [//] [%] [//] [//] [%] [//] V'"); [|lia]|].
         { destruct Hb as [Hb|Hb]; [left; by destruct K|by right]. }
-        destruct (lty_tokleafb (pctx_plug K lt)); [|done].
+        destruct (lty_tokleafb (pctx_plug K lt')) eqn:Hb'; [|done].
+        iEval (rewrite (Is_true_eq_true _ (lty_tokleafb_plug_imp κ' K lt lt' Hb (Is_true_eq_left _ Hb')))) in "I".
         iDestruct "I" as (x0 idx) "[T P]". iExists x0, idx. iSplitL "T".
         { iDestruct "T" as "[T|$]". iLeft. iApply (lguards_weaken_later with "T"). lia. }
         by iEval (rewrite (uniq_pers_component_retarget _ x0 x0 _ _ _ (pred dn) gn)) in "P".
       + iDestruct "Cl" as "[_ Cl]".
         iIntros (lt' p' r' dh' gh' dn gn fb Hsz Hf Hb Hpm Hlsh' Hle' Hbok Hpm0 Hval) "#Gfb V'".
         have Hf': lty_fold (pctx_plug K lt') = lty_fold (pctx_plug K lt) by apply lty_fold_plug_eq'.
-        rewrite /view_uniq Hf' (lty_tokleafb_plug_eq κ' K lt lt' Hb).
+        rewrite /view_uniq Hf'.
         rewrite ?uniq_bor_current_set ?uniq_bor_loc_set ?uniq_bor_ξi_set.
         iSplit.
         { iPureIntro. erewrite ty_vvalid_pmeta; [exact Hvv|].
@@ -630,7 +631,8 @@ Section view_acc.
         { destruct Hb as [Hb|Hb]; [left; by destruct K|by right]. }
         { erewrite syn_vbsize_pmeta; [exact Hvv'|].
           rewrite -/(prfn_pmeta _) pctx_rfn_rpmeta //. symmetry. by apply pctx_rpmeta_get. }
-        destruct (lty_tokleafb (pctx_plug K lt)); [|done].
+        destruct (lty_tokleafb (pctx_plug K lt')) eqn:Hb'; [|done].
+        iEval (rewrite (Is_true_eq_true _ (lty_tokleafb_plug_imp κ' K lt lt' Hb (Is_true_eq_left _ Hb')))) in "I".
         iDestruct "I" as (x0 idx) "[T P]". iExists x0, idx. iSplitL "T".
         { iDestruct "T" as "[T|$]". iLeft. iApply (lguards_weaken_later with "T"). lia. }
         by iEval (rewrite (uniq_pers_component_retarget _ x0 x0 _ _ _ (pred dn) gn)) in "P".
@@ -946,6 +948,46 @@ Section view_acc.
           [|apply lty_rshape_array|by apply pctx_rfn_lshape].
         iSplit; [done|]. iApply ("Cl" with "[//] [//] [//] [//] [//] [%] [//] [//] [%] Gfb V'"); [lia|].
         simpl in Hval |- *. by rewrite syn_bsize_array -Hl.
+  Qed.
+
+  (** [view_pctx_acc_gen] with closers at a hole of the same [lty_tokleafb] at the whole
+      referent of a unique borrow. *)
+  Lemma view_pctx_acc {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m p r x ζm q
+      d g tid l (R: iProp Σ) :
+    prfn_lshape lt r →
+    (R &&{↑NllftG}&&> @[pctx_salv K κ]) -∗
+    lty_view (pctx_plug K lt) κ m (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l -∗
+    ∃ dh gh, ⌜dh + pctx_dlev K ≤ d ∧ gh ≤ g ∧ pctx_in K x⌝ ∗
+      lty_view lt (pctx_slft K κ) (pctx_hmode K m) p r dh gh tid
+        (pctx_loc K (lty_size lt) x l) ∗
+      pctx_sguards K (lty_size lt) (g + 1) R x l ∗
+      ((∀ (lt': lty 𝔅) p' r' dh' gh' dn gn,
+         ⌜lty_size lt' = lty_size lt⌝ -∗ ⌜lty_fold lt' = lty_fold lt⌝ -∗
+         ⌜pctx_uend K = None ∨ lty_tokleafb lt' = lty_tokleafb lt⌝ -∗ ⌜prfn_pmeta r' = prfn_pmeta r⌝ -∗ ⌜prfn_lshape lt' r'⌝ -∗
+         ⌜d ≤ dn ∧ g ≤ gn ∧ dh' + pctx_dlev K ≤ dn ∧ gh' ≤ gn⌝ -∗
+         ⌜pctx_unode K = false ∨ lt' = lt ∧ p' = p ∧ r' = r⌝ -∗
+         lty_view lt' (pctx_slft K κ) (pctx_hmode K m) p' r' dh' gh' tid
+           (pctx_loc K (lty_size lt) x l) -∗
+         lty_view (pctx_plug K lt') κ m (pctx_pat K p') (pctx_rfn K x ζm q r') dn gn tid l) ∧
+       (∀ (lt': lty 𝔅) p' r' dh' gh' dn gn fb,
+         ⌜lty_size lt' = lty_size lt⌝ -∗ ⌜lty_fold lt' = lty_fold lt⌝ -∗
+         ⌜pctx_uend K = None ∨ lty_tokleafb lt' = lty_tokleafb lt⌝ -∗ ⌜prfn_pmeta r' = prfn_pmeta r⌝ -∗ ⌜prfn_lshape lt' r'⌝ -∗
+         ⌜d ≤ dn ∧ g ≤ gn ∧ dh' + pctx_dlev K ≤ dn ∧ gh' ≤ gn⌝ -∗
+         ⌜hole_bok lt lt' r' (syn_vbsize (pctx_get K x)) fb⌝ -∗
+         ⌜prfn_pmeta r = syn_pmeta (pctx_get K x)⌝ -∗ ⌜ptr_valid_range l (syn_vbsize x)⌝ -∗
+         (@[pctx_slft K κ] &&{↑NllftG; gn+1}&&> gfbytes (pctx_loc K (lty_size lt) x l) fb) -∗
+         lty_view lt' (pctx_slft K κ) (pctx_hmode K m) p' r' dh' gh' tid
+           (pctx_loc K (lty_size lt) x l) -∗
+         lty_view (pctx_plug K lt') κ m (pctx_pat K p') (pctx_rfn K (pctx_bset K x 0 fb) ζm q r')
+           dn gn tid l)).
+  Proof.
+    iIntros (Hlsh) "GR V".
+    iDestruct (view_pctx_acc_gen with "GR V") as (dh gh) "(H & Vh & Gs & Cl)"; [done|].
+    iExists dh, gh. iFrame "H Vh Gs". iSplit.
+    - iDestruct "Cl" as "[Cl _]". iIntros (lt' p' r' dh' gh' dn gn Hsz Hf Hb).
+      iApply ("Cl" with "[//] [//] [%]"). destruct Hb as [?|Hb]; [by left|right; by rewrite Hb].
+    - iDestruct "Cl" as "[_ Cl]". iIntros (lt' p' r' dh' gh' dn gn fb Hsz Hf Hb).
+      iApply ("Cl" with "[//] [//] [%]"). destruct Hb as [?|Hb]; [by left|right; by rewrite Hb].
   Qed.
 
   (** The location of the hole of a view (with [K] below no shared reference) is valid, if
