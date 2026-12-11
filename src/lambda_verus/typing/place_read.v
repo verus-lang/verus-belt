@@ -18,9 +18,9 @@
     [ResOwn ty]; below a shared reference, any place type [lt], read at its folded type
     [ty = lty_fold lt] (the referent of a shared reference is a read-only view). Blocked
     leaves are not readable.
-  - The lifetimes that must be alive ([pctx_alft K]): the enclosing unique borrows
+  - The lifetimes that must be alive ([pctx_lft K]): the enclosing unique borrows
     outside the shared part (to open the borrows), and,
-    below the first shared reference or resolved unique borrow at [κ], [pctx_salv K2 κ] (the
+    below the first shared reference or resolved unique borrow at [κ], [pctx_lft' K2 κ] (the
     lifetimes of the guarded loads of the pointers of the view, [place_pshr.v]).
   - No [Skip]: the first program step (of the address, or the load itself) gives the
     credits.
@@ -275,32 +275,27 @@ Section pctx_read.
     pctx_no_shr K1 → pctx_rleaf (pctx_app K1 K2) lt ty κs → pctx_rleaf K2 lt ty κs.
   Proof. induction K1 in K2 |- *; simpl; try case_match; naive_solver. Qed.
 
-  Lemma pctx_alft_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) :
-    pctx_no_shr K1 → pctx_vstart K2 →
-    ⊢ pctx_alft (pctx_app K1 K2) ⊑ pctx_alft K1 ⊓ pctx_alft K2.
+  (** The lifetimes of a path through a shared reference: those above it, and those of the
+      view ([pctx_lft' K2 κ], with no opened node in the view, [pctx_no_opened_shr_of_wf]). *)
+  Lemma pctx_lft_app_shr {ℭ 𝔅 𝔄} (K1: pctx (at_locₛ 𝔅) 𝔄) κ (K2: pctx ℭ 𝔅) :
+    pctx_no_opened K2 →
+    ⊢ pctx_lft (pctx_app K1 (PShr κ K2)) ⊑ pctx_lft K1 ⊓ pctx_lft' K2 κ.
   Proof.
-    intros HK1 HK2. apply lft_incl_subseteq. revert HK1.
-    induction K1; cbn [pctx_app pctx_alft pctx_no_shr]; intros HK1; try done;
-      try (by apply IHK1); try (apply IHK1; naive_solver).
-    - unfold meet, llft_intersect. set_solver.
-    - rewrite pctx_fopen_app_vstart //.
-      specialize (IHK1 K2 HK2 HK1). unfold meet, llft_intersect in *. set_solver.
+    intros HK2. apply lft_incl_subseteq. rewrite /pctx_lft pctx_lft'_app /=.
+    rewrite (pctx_lft'_no_opened K2 (_ ⊓ κ)) // (pctx_lft'_no_opened K2 κ) //.
+    unfold meet, llft_intersect. set_solver.
   Qed.
 
-  Lemma pctx_alft_app_shr {ℭ 𝔅 𝔄} (K1: pctx (at_locₛ 𝔅) 𝔄) κ (K2: pctx ℭ 𝔅) :
-    pctx_no_shr K1 →
-    ⊢ pctx_alft (pctx_app K1 (PShr κ K2)) ⊑ pctx_alft K1 ⊓ pctx_salv K2 κ.
-  Proof. intros. by apply pctx_alft_app. Qed.
-
-  Lemma pctx_salv_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) κ :
-    pctx_no_shr K1 → pctx_salv (pctx_app K1 K2) κ = pctx_salv K2 (pctx_slft K1 κ).
+  (** Below a resolved unique borrow. *)
+  Lemma pctx_lft_app_res {ℭ 𝔅 𝔄} (K1: pctx (uniq_borₛ 𝔅) 𝔄) κ (K2: pctx ℭ 𝔅) :
+    ⊢ pctx_lft (pctx_app K1 (PResUniq κ K2)) ⊑ pctx_lft' K2 κ.
   Proof.
-    induction K1 in K2, κ |- *; simpl; [done|auto|auto|auto| |done|done|naive_solver..].
-    intros HK. auto.
+    rewrite /pctx_lft pctx_lft'_app /=. apply pctx_lft'_mono. unfold meet, llft_intersect.
+    set_solver.
   Qed.
 
-  Lemma pctx_salv_slft_noshr {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ :
-    pctx_no_shr K → pctx_salv K κ = pctx_slft K κ.
+  Lemma pctx_lft'_slft_noshr {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ :
+    pctx_no_shr K → pctx_no_opened K → pctx_lft' K κ = pctx_slft K κ.
   Proof.
     induction K in κ |- *; simpl; [done|auto|auto|auto| |done|done|naive_solver..].
     intros HK. auto.
@@ -1078,7 +1073,7 @@ Section cpd_acc.
       r x ζm D tid v E G :
     lty_is_cpd lt → pctx_hnsl K → lty_wf (pctx_plug K lt) →
     lazyE ⊆ E → Timeless G → prfn_pmeta r = syn_pmeta (pctx_get K x) → prfn_lshape lt r →
-    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_alft K]) -∗ G -∗
+    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_lft K]) -∗ G -∗
     £(pctx_vacc_cred K D + 1) -∗
     vroot_own (pctx_plug K lt) (pctx_vrfn K x ζm r) D tid v ={E}=∗
     ∃ (G': iProp Σ) dh gh tπh bkh bss, ⌜Timeless G'⌝ ∗ G' ∗ (G' &&{↑NllftG}&&> G) ∗
@@ -1120,12 +1115,12 @@ Section cpd_acc.
     iEval (rewrite ltype_own_gcp_uniq ltype_own_uniq_iv ltype_own_uniq_cpd //) in "H". iDestruct "H" as "[[%Hufeq C] U]".
     iMod (fractional.frac_split_guard_in_half NllftG G' G' with "G' []")
       as (γh) "[H1 [H2 [#Gh #Back]]]"; [done|iApply guards_refl|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Gh"). iApply (guards_transitive with "G'G Gk"). }
     iAssert (fractional.half γh &&{↑NllftG}&&> @[κ])%I as "#Hκ".
-    { iApply (guards_transitive with "Hu"). by iApply pctx_alft_uend. }
+    { iApply (guards_transitive with "Hu"). by iApply pctx_lft_uend. }
     iAssert (fractional.half γh &&{↑NllftG}&&> @[ty_lft (lty_fold lt)])%I as "#Hty".
-    { iApply (guards_transitive with "Hu"). by iApply (pctx_alft_uincl_fold with "UI"). }
+    { iApply (guards_transitive with "Hu"). by iApply (pctx_lft_uincl_fold with "UI"). }
     iMod (cpd_rebody_gen with "LFT PROPH UNIQ Hκ H1 C")
       as (κp x₀p bπ) "(%Hcm & #Mo & #Inclp & #Ok & Upd & Close)"; [done|].
     iMod (lc_fupd_elim_later with "£1 Upd") as "Upd".
@@ -1181,7 +1176,7 @@ Section cpd_acc.
       r x ζm D tid v E G :
     lty_is_cpd lt → lty_wf (pctx_plug K lt) →
     lazyE ⊆ E → Timeless G → prfn_pmeta r = syn_pmeta (pctx_get K x) → prfn_lshape lt r →
-    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_alft K]) -∗ G -∗
+    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_lft K]) -∗ G -∗
     £(pctx_vacc_cred K D + 1) -∗
     vroot_own (pctx_plug K lt) (pctx_vrfn K x ζm r) D tid v ={E}=∗
     ∃ (G': iProp Σ) dh gh tπh bkh bss, ⌜Timeless G'⌝ ∗ G' ∗ (G' &&{↑NllftG}&&> G) ∗
@@ -1239,7 +1234,7 @@ Section read_acc.
     lty_rleaf lt ty κs → lty_compb lt = false → lty_no_res lt ∨ pctx_uend K = None →
     Timeless G → lazyE ⊆ E →
     eval_path p = Some v → lty_wf (pctx_plug K lt) →
-    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_alft K ⊓ κs]) -∗ G -∗
+    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_lft K ⊓ κs]) -∗ G -∗
     £(advance_credits D) -∗ ⧖D -∗ ⧗(lty_vnrc (pctx_plug K lt)) -∗
     vroot_own (pctx_plug K lt) (pctx_vrfn K x ζm (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K)))
       D tid v -∗
@@ -1251,7 +1246,7 @@ Section read_acc.
     have Hdl: 1 ≤ pctx_dlev K by apply pctx_vroot_dlev.
     have ?: ↑NllftG ⊆ E. { trans lazyE; [apply lazyE_NllftG|done]. }
     have ?: ↑Nllft ⊆ E. { trans lazyE; [rewrite /lazyE; solve_ndisj|done]. }
-    iAssert (G &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (G &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Alv").
       iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|]. iApply guards_refl. }
     iAssert (G &&{↑NllftG}&&> @[κs])%I as "#Hκs".
@@ -1266,7 +1261,7 @@ Section read_acc.
     destruct Hdh as (Hdh & Hgh & Hin).
     set lK := pctx_vloc K (lty_size lt) x.
     iDestruct (pctx_vbptrs_valid K _ with "P") as %HlK; [done|].
-    iAssert (G' &&{↑NllftG}&&> @[pctx_alft K])%I as "#G'u".
+    iAssert (G' &&{↑NllftG}&&> @[pctx_lft K])%I as "#G'u".
     { iApply (guards_transitive with "G'G Hu"). }
     iAssert (G' &&{↑NllftG}&&> @[κs])%I as "#G'κs".
     { iApply (guards_transitive with "G'G Hκs"). }
@@ -1345,10 +1340,10 @@ Section read_acc.
         as (γ2) "[A [B [#Gh2 #Back2]]]"; [done|iApply guards_refl|].
       iAssert (fractional.half γ2 &&{↑NllftG}&&> @[κ])%I as "#Aκ".
       { iApply (guards_transitive with "Gh2"). iApply (guards_transitive with "G'u").
-        by iApply pctx_alft_uend. }
+        by iApply pctx_lft_uend. }
       iAssert (fractional.half γ2 &&{↑NllftG}&&> @[ty_lft ty])%I as "#Aty".
       { iApply (guards_transitive with "Gh2"). iApply (guards_transitive with "G'u").
-        by iApply (pctx_alft_uincl_fold K _ (OfTy ty) with "UI"). }
+        by iApply (pctx_lft_uincl_fold K _ (OfTy ty) with "UI"). }
       iMod (uniq_body_acc with "LFT UNIQ Aκ Body A") as "(Pl & ⧗1 & CloseB)"; [done|].
       iMod (lc_fupd_elim_later with "£1 Pl") as "Pl".
       iMod (uniq_payload_run with "Aty B Pl") as "(B & #⧖' & #Gho1 & Pt1)"; [done|].
@@ -1467,7 +1462,7 @@ Section read_acc.
     let K := pctx_app K1 (PShr κ K2) in
     pctx_rleaf K lt ty κs → Timeless G → lazyE ⊆ E → eval_path p = Some v →
     lty_wf (pctx_plug K lt) →
-    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_alft K ⊓ κs]) -∗ G -∗
+    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_lft K ⊓ κs]) -∗ G -∗
     £(advance_credits D) -∗ ⧖D -∗ ⧗(lty_vnrc (pctx_plug K lt)) -∗
     vroot_own (pctx_plug K lt) (pctx_vrfn K x ζm (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K)))
       D tid v -∗
@@ -1482,13 +1477,13 @@ Section read_acc.
     have ? : Sized ℭ by apply nocell_sized; exact (copy_nocell _).
     iIntros "#LFT #PROPH #UNIQ #Alv G £ #⧖ ⧗p Own HΦ".
     iAssert (G &&{↑NllftG}&&>
-      @[pctx_alft K1 ⊓ pctx_salv K2 κ])%I as "#Hus".
+      @[pctx_lft K1 ⊓ pctx_lft' K2 κ])%I as "#Hus".
     { iApply (guards_transitive with "Alv").
       iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|].
-      by iApply pctx_alft_app_shr. }
-    iAssert (G &&{↑NllftG}&&> @[pctx_alft K1])%I as "#Hu".
+      iApply pctx_lft_app_shr. exact (pctx_no_opened_shr_of_wf _ _ _ _ Hwf). }
+    iAssert (G &&{↑NllftG}&&> @[pctx_lft K1])%I as "#Hu".
     { iApply (guards_transitive with "Hus"). iApply llftl_intersect_incl_l. }
-    iAssert (G &&{↑NllftG}&&> @[pctx_salv K2 κ])%I as "#Hs".
+    iAssert (G &&{↑NllftG}&&> @[pctx_lft' K2 κ])%I as "#Hs".
     { iApply (guards_transitive with "Hus"). iApply llftl_intersect_incl_r. }
     iDestruct (lc_weaken (pshr_cred D + 4 * (D + 1)) with "£") as "[£a £r]";
       [apply pshr_cred_step|].
@@ -1500,7 +1495,7 @@ Section read_acc.
     have ? : Sized ℭ by apply nocell_sized; exact (copy_nocell _).
     iEval (rewrite node_view_sized) in "V".
     iAssert (G &&{↑NllftG}&&> @[pctx_slft K2 κ])%I as "#Hsl".
-    { iApply (guards_transitive with "Hs"). iApply pctx_salv_slft. }
+    { iApply (guards_transitive with "Hs"). iApply pctx_lft'_slft. exact (pctx_no_opened_shr_of_wf _ _ _ _ Hwf). }
     iDestruct (lc_weaken (((D + 1) + (D + 1)) + 2 * (D + 1)) with "£r") as "[£c £l]"; [lia|].
     iMod (shr_view_copy with "Hsl G £c V") as (wv Hwv) "[#Gho G]"; [done..|].
     iDestruct "V" as "(Pt & _)". iEval (rewrite vbytes_grd_sized) in "Pt".
@@ -1530,7 +1525,7 @@ Section read_acc.
     ptr_valid_range l (syn_vbsize z) →
     let V := lty_view (pctx_plug K lt) κ m (pctx_pat K (lty_pat lt))
       (pctx_rfn K z ζm q (lty_rfn lt (pctx_get K z) ζm (pctx_path K q))) d g tid l in
-    (G &&{↑NllftG}&&> @[pctx_salv K κ ⊓ κs]) -∗ G -∗ £(view_cred M) -∗ V -∗
+    (G &&{↑NllftG}&&> @[pctx_lft' K κ ⊓ κs]) -∗ G -∗ £(view_cred M) -∗ V -∗
     WP e @ E {{ v, ⌜v = #(l)⌝ ∗ R }} -∗
     (∀ (l': loc) dd dh gh, ⌜is_Some (ty.(ty_val) (pctx_get K z)) ∧ dh ≤ M ∧ gh ≤ M⌝ -∗
       bytes_grd G (↑naN) dd ty l' (pctx_get K z) -∗ £(2 * dd) -∗
@@ -1538,7 +1533,7 @@ Section read_acc.
     WP pctx_expr K e @ E {{ Φ }}.
   Proof.
     intros HE Hmk ? Hl Hnrsv Hd Hg Hvz V. iIntros "#Gs G £ V WPe HΦ".
-    iAssert (G &&{↑NllftG}&&> @[pctx_salv K κ])%I as "#Gs1".
+    iAssert (G &&{↑NllftG}&&> @[pctx_lft' K κ])%I as "#Gs1".
     { iApply (guards_transitive with "Gs"). iApply llftl_intersect_incl_l. }
     iApply wp_fupd.
     destruct (pctx_read_split K ltac:(assumption))
@@ -1548,6 +1543,7 @@ Section read_acc.
       have ? : PctxNoShr K := HK. have ? : PctxSwf K := conj Hsw Htm.
       have Hl' := pctx_rleaf_noshr K lt ty κs HK Hl.
       have ? : Sized ℭ by apply nocell_sized; exact (copy_nocell ty).
+      iDestruct (view_pctx_no_opened K κ lt with "V") as "[V %Hno]"; [solve_lshape|].
       iDestruct (view_pctx_valid K κ lt m (lty_pat lt) _ z ζm q d g tid l with "V")
         as "[V %Hval]"; [apply sized|solve_lshape|done|].
       iDestruct (view_pctx_acc K κ lt m (lty_pat lt) _ z ζm q d g tid l G with "Gs1 V")
@@ -1569,7 +1565,7 @@ Section read_acc.
       iAssert (G &&{↑NllftG}&&> @[pctx_slft K κ ⊓ κs])%I as "#Gsl".
       { iApply (guards_transitive with "Gs"). iApply llftl_incl_glb;
           [|iApply llftl_intersect_incl_r].
-        iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|iApply pctx_salv_slft]. }
+        iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|by iApply pctx_lft'_slft]. }
       iDestruct (lc_weaken (2 * (g + 1) * pctx_dlev K + (((M + 1) + (M + 1)) + 2 * (M + 1)))
         with "£") as "(£s & £c & £l)"; [rewrite /view_cred; nia|].
       iApply (wp_pctx_sexpr E K (lty_size lt) (g + 1) G z l e); [done|by apply pctx_mokb_flag|].
@@ -1585,13 +1581,15 @@ Section read_acc.
       have ? : PctxNoShr K1 := HK1. have ? : PctxSwf K1 := conj Hsw Htm.
       apply pctx_rleaf_app_shr in Hl as [-> ->].
       rewrite /V pctx_plug_app pctx_pat_app pctx_rfn_app pctx_get_app pctx_path_app_ctx
-        pctx_expr_app // pctx_salv_app //.
-      cbn [pctx_plug pctx_pat pctx_rfn pctx_get pctx_salv].
+        pctx_expr_app // pctx_lft'_app //.
+      cbn [pctx_plug pctx_pat pctx_rfn pctx_get pctx_lft'].
+      iDestruct (view_pctx_shr_no_opened with "V") as "[V [%Hno1 %Hno2]]".
+      rewrite (pctx_lft'_slft_noshr K1) //.
       iDestruct (view_pctx_acc K1 κ (ShrLty (pctx_plug K2 lt) κ') m PatLeaf
         (inl (PlaceIn (pctx_get K1 z))) z ζm q d g tid l G with "[] V")
         as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|..].
-      { iApply (guards_transitive with "Gs1"). rewrite (pctx_salv_slft_noshr K1) //.
-        iApply llftl_intersect_incl_l. }
+      { iApply (guards_transitive with "Gs1"). rewrite (pctx_lft'_slft_noshr K1) //.
+        iApply llftl_incl_trans; [by iApply pctx_lft'_incl|]. iApply llftl_intersect_incl_l. }
       set y := pctx_get K1 z. set κh := pctx_slft K1 κ.
       set lh := pctx_loc K1 (lty_size (ShrLty (pctx_plug K2 lt) κ')) z l.
       iDestruct "Vh" as "[Vl %Hvin]". iEval (rewrite /= /view_leaf) in "Vl".
@@ -1613,7 +1611,8 @@ Section read_acc.
       iAssert (G &&{↑NllftG}&&> @[pctx_slft K2 κ'])%I as "#Gsl".
       { iApply (guards_transitive with "Gs"). iApply llftl_incl_trans;
           [iApply llftl_intersect_incl_l|].
-        iApply llftl_incl_trans; [iApply llftl_intersect_incl_r|iApply pctx_salv_slft]. }
+        iApply llftl_incl_trans; [|by iApply pctx_lft'_slft].
+        iApply pctx_lft'_mono. unfold meet, llft_intersect. set_solver. }
       iDestruct (shr_view_depth_mono _ _ _ dh' gh dh' M with "Vh2") as "#Vh2'"; [lia|lia|].
       iApply (wp_pctx_sexpr E (PShr κ' K2) (lty_size lt) (gh + 1) G y lh (pctx_expr K1 e));
         [done|exact (pctx_mokb_flag _ _ _ (pctx_mok_app_r _ _ _ _ Hmk))|].
@@ -1638,8 +1637,7 @@ Section read_acc.
       rewrite /V pctx_plug_app pctx_pat_app pctx_rfn_app.
       iDestruct (view_pctx_acc K1 κ (ResUniqLty (pctx_plug K2 lt) κ') m _ _ _ _ _ _ _ _ _ _ with "[] V")
         as (dh gh) "(_ & [] & _)"; [solve_lshape|..].
-      iApply (guards_transitive with "Gs1"). rewrite pctx_salv_app // (pctx_salv_slft_noshr K1) //=.
-      iApply llftl_incl_trans; [iApply pctx_salv_incl|]. iApply llftl_intersect_incl_l.
+      iApply guards_refl.
   Qed.
 
   (** Below a resolved unique borrow at the hole of [K1] (in the owned part of a place rooted
@@ -1651,7 +1649,7 @@ Section read_acc.
     let K := POwn n (pctx_app K1 (PResUniq κ K2)) in
     pctx_rleaf K lt ty κs → Timeless G → ↑NllftG ⊆ E → eval_path p = Some v →
     lty_wf (pctx_plug K lt) →
-    (G &&{↑NllftG}&&> @[pctx_alft K ⊓ κs]) -∗ G -∗
+    (G &&{↑NllftG}&&> @[pctx_lft K ⊓ κs]) -∗ G -∗
     £(advance_credits D) -∗ ⧖D -∗ ⧗(lty_vnrc (pctx_plug K lt)) -∗
     vroot_own (pctx_plug K lt) (pctx_vrfn K x ζm (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K)))
       D tid v -∗
@@ -1676,12 +1674,11 @@ Section read_acc.
     have HKw : pctx_swf K1 by apply pctx_swf_c.
     rewrite (oroot_ok_pmeta l x₀) in Hvr; [|apply (pctx_rfn_pmeta_sized K1); first [done|solve_tpmok]].
     iEval (rewrite (oroot_fr_pmeta n x₀); [|apply (pctx_rfn_pmeta_sized K1); first [done|solve_tpmok]]) in "Fr".
-    iAssert (G &&{↑NllftG}&&> @[pctx_salv K2 κ ⊓ κs])%I as "#Hs".
+    iAssert (G &&{↑NllftG}&&> @[pctx_lft' K2 κ ⊓ κs])%I as "#Hs".
     { iApply (guards_transitive with "Alv").
       iApply llftl_incl_glb; [|iApply llftl_intersect_incl_r].
       iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|].
-      iApply llftl_incl_trans; [by iApply (pctx_alft_app K1 (PResUniq κ K2))|].
-      iApply llftl_intersect_incl_r. }
+      iApply pctx_lft_app_res. }
     set lt1 := ResUniqLty (pctx_plug K2 lt) κ.
     iDestruct (vroot_bown_gplug_open with "Own") as (tπh bkh) "(H & Rest & _)";
       [solve_lshape|by rewrite prfn_pmeta_sized; [|exact sized]; rewrite syn_pmeta_sized; [|exact sized]|by destruct Hvr|].
@@ -1734,7 +1731,7 @@ Section read_acc.
       (ty: type ℭ) κs `{!Copy ty} x ζm D tid p v (G: iProp Σ) Φ :
     pctx_rleaf (PResUniq κ K2) lt ty κs → Timeless G → ↑NllftG ⊆ E → eval_path p = Some v →
     lty_wf (pctx_plug (PResUniq κ K2) lt) →
-    (G &&{↑NllftG}&&> @[pctx_alft (PResUniq κ K2) ⊓ κs]) -∗ G -∗
+    (G &&{↑NllftG}&&> @[pctx_lft (PResUniq κ K2) ⊓ κs]) -∗ G -∗
     £(advance_credits D) -∗ ⧖D -∗ ⧗(lty_vnrc (pctx_plug (PResUniq κ K2) lt)) -∗
     vroot_own (pctx_plug (PResUniq κ K2) lt)
       (pctx_vrfn (PResUniq κ K2) x ζm
@@ -1743,6 +1740,7 @@ Section read_acc.
     WP pctx_vexpr (PResUniq κ K2) p @ E {{ Φ }}.
   Proof.
     iIntros (Hl ? HE Hp Hwf) "#Alv G £ #⧖ ⧗p Own HΦ". rewrite /vplace_rcont /=.
+    iEval (rewrite pctx_lft_res) in "Alv".
     have ? : Sized ℭ by apply nocell_sized; exact (copy_nocell ty).
     destruct (pctx_res_view_of_wf PHole κ K2 lt Hwf) as (Hs𝔅 & ? & ?).
     rewrite pctx_vexpr_res_sized; [|exact Hs𝔅|exact (pctx_mflag_sized K2 Hs𝔅)].
@@ -1773,7 +1771,7 @@ Section read_acc.
     lty_wf (pctx_plug (PShr κ K2) lt) → (c → pctx_fat K2 true = false) → pctx_mok K2 c →
     (⌜v = MLitV (ptr_value x.1 (syn_pmeta x.2))⌝ -∗ WP ea @ E {{ w, ∃ pm,
       ⌜w = MLitV (ptr_value x.1 pm) ∧ pm_kind pm = k ∧ (c → pm = syn_pmeta x.2)⌝ }}) -∗
-    (G &&{↑NllftG}&&> @[pctx_alft (PShr κ K2) ⊓ κs]) -∗ G -∗
+    (G &&{↑NllftG}&&> @[pctx_lft (PShr κ K2) ⊓ κs]) -∗ G -∗
     £(advance_credits D) -∗ ⧖D -∗ ⧗(lty_vnrc (pctx_plug (PShr κ K2) lt)) -∗
     vroot_own (pctx_plug (PShr κ K2) lt)
       (pctx_vrfn (PShr κ K2) x ζm
@@ -1784,8 +1782,8 @@ Section read_acc.
     intros [-> ->] ? HE Hwf Hcf Hm. iIntros "WPa #Alv G £ #⧖ ⧗p Own HΦ". rewrite /vplace_rcont /=.
     have ? : Sized ℭ by apply nocell_sized; exact (copy_nocell _).
     have ? : PctxSized K2 by apply (pctx_sized_shr_of_wf PHole κ K2 lt Hwf).
-    iAssert (G &&{↑NllftG}&&> @[pctx_salv K2 κ])%I as "#Hs".
-    { iApply (guards_transitive with "Alv"). iApply llftl_intersect_incl_l. }
+    iAssert (G &&{↑NllftG}&&> @[pctx_lft' K2 κ])%I as "#Hs".
+    { iApply (guards_transitive with "Alv"). rewrite -(pctx_lft_shr K2 κ). iApply llftl_intersect_incl_l. }
     iDestruct (lc_weaken (pshr_cred D + 4 * (D + 1)) with "£") as "[£a £r]";
       [apply pshr_cred_step|].
     iApply wp_fupd.
@@ -1795,7 +1793,7 @@ Section read_acc.
     have ? : Sized ℭ by apply nocell_sized; exact (copy_nocell _).
     iEval (rewrite node_view_sized) in "V".
     iAssert (G &&{↑NllftG}&&> @[pctx_slft K2 κ])%I as "#Hsl".
-    { iApply (guards_transitive with "Hs"). iApply pctx_salv_slft. }
+    { iApply (guards_transitive with "Hs"). iApply pctx_lft'_slft. exact (pctx_no_opened_shr_of_wf PHole κ K2 lt Hwf). }
     iDestruct (lc_weaken (((D + 1) + (D + 1)) + 2 * (D + 1)) with "£r") as "[£c £l]"; [lia|].
     iMod (shr_view_copy with "Hsl G £c V") as (wv Hwv) "[#Gho G]"; [done..|].
     iDestruct "V" as "(Pt & _)". iEval (rewrite vbytes_grd_sized) in "Pt".
@@ -1811,7 +1809,7 @@ Section read_acc.
       `{!Copy ty} x ζm D tid p v (G: iProp Σ) Φ :
     pctx_rleaf (PShr κ K2) lt ty κs → Timeless G → ↑NllftG ⊆ E → eval_path p = Some v →
     lty_wf (pctx_plug (PShr κ K2) lt) →
-    (G &&{↑NllftG}&&> @[pctx_alft (PShr κ K2) ⊓ κs]) -∗ G -∗
+    (G &&{↑NllftG}&&> @[pctx_lft (PShr κ K2) ⊓ κs]) -∗ G -∗
     £(advance_credits D) -∗ ⧖D -∗ ⧗(lty_vnrc (pctx_plug (PShr κ K2) lt)) -∗
     vroot_own (pctx_plug (PShr κ K2) lt)
       (pctx_vrfn (PShr κ K2) x ζm
@@ -1841,7 +1839,7 @@ Section read_acc.
       `{!PctxVRoot K} (lt: lty 𝔅) `{!Copy (lty_fold lt)} x ζm D tid p v (G: iProp Σ) Φ :
     lty_crleaf 𝔅 lt → lty_compb lt = true → Timeless G → lazyE ⊆ E → eval_path p = Some v →
     lty_wf (pctx_plug K lt) →
-    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_alft K ⊓ lty_rlft lt]) -∗ G -∗
+    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_lft K ⊓ lty_rlft lt]) -∗ G -∗
     £(advance_credits D) -∗ ⧖D -∗ ⧗(lty_vnrc (pctx_plug K lt)) -∗
     vroot_own (pctx_plug K lt) (pctx_vrfn K x ζm (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K)))
       D tid v -∗
@@ -1852,7 +1850,7 @@ Section read_acc.
     have Hc : lty_is_cpd lt by destruct lt; try discriminate Hcb; simpl in Hcb |- *; try done; by destruct (lty_ofty _).
     have Hdl: 1 ≤ pctx_dlev K by apply pctx_vroot_dlev.
     have ?: ↑NllftG ⊆ E. { trans lazyE; [apply lazyE_NllftG|done]. }
-    iAssert (G &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (G &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Alv").
       iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|]. iApply guards_refl. }
     iAssert (G &&{↑NllftG}&&> @[lty_rlft lt])%I as "#Hκs".
@@ -1911,7 +1909,7 @@ Section read_acc.
       (lt: lty 𝔅) (ty: type 𝔅) κs `{!Copy ty} x ζm D tid p v (G: iProp Σ) Φ :
     pctx_rleaf K lt ty κs → Timeless G → lazyE ⊆ E → eval_path p = Some v →
     lty_wf (pctx_plug K lt) →
-    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_alft K ⊓ κs]) -∗ G -∗
+    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_lft K ⊓ κs]) -∗ G -∗
     £(advance_credits D) -∗ ⧖D -∗ ⧗(lty_vnrc (pctx_plug K lt)) -∗
     vroot_own (pctx_plug K lt) (pctx_vrfn K x ζm (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K)))
       D tid v -∗
@@ -1972,7 +1970,7 @@ Section read.
   (** The read at the depth [D] of the place, its credits from a package. *)
   Lemma wp_read_place {𝔅 𝔄} E L p (K: pctx 𝔅 𝔄) `{!PctxVRoot K} (lt: lty 𝔅) (ty: type 𝔅) κs
       tid x₀ ζm D v :
-    pctx_rleaf K lt ty κs → Copy ty → lctx_lft_alive E L (pctx_alft K ⊓ κs) →
+    pctx_rleaf K lt ty κs → Copy ty → lctx_lft_alive E L (pctx_lft K ⊓ κs) →
     eval_path p = Some v →
     llft_ctx -∗ lcnt_ctx -∗ time_ctx -∗ proph_ctx -∗ uniq_ctx -∗ elctx_interp E -∗
     llctx_interp L -∗ ⧗(S (S D)) -∗ vplace_at (pctx_plug K lt) (x₀, ζm) D tid v -∗
@@ -1988,7 +1986,7 @@ Section read.
     iModIntro. iApply wp_fupd.
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K ⊓ κs])%I as "#Hg".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K ⊓ κs])%I as "#Hg".
     { iApply (guards_transitive with "Ghalf Alv"). }
     wp_bind (pctx_vexpr K p).
     iApply (wp_vplace_racc _ K lt ty κs with "LFT PROPH UNIQ Hg H1 £ ⧖ ⧗p Own");
@@ -2012,7 +2010,7 @@ Section read.
 
   Lemma type_read_place_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxVRoot K}
       (lt: lty 𝔅) (ty: type 𝔅) κs :
-    pctx_rleaf K lt ty κs → Copy ty → lctx_lft_alive E L (pctx_alft K ⊓ κs) →
+    pctx_rleaf K lt ty κs → Copy ty → lctx_lft_alive E L (pctx_lft K ⊓ κs) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (!ᶜ{(ty_mty ty)} (pctx_vexpr K p))
       (λ v, +[v ◁ᵥ ty; p ◁ₗ pctx_plug K lt])
       (λ post '-[x], post -[pctx_get K x.1; x]).
@@ -2032,7 +2030,7 @@ Section read.
       program of the projection rules ([type_read_proj_instr], [prd_shr]). *)
   Lemma type_read_vplace_pshr_root_addr_instr {ℭ 𝔅} E L I la pm κ (K2: pctx ℭ 𝔅) (lt: lty ℭ)
       (ty: type ℭ) κs :
-    pctx_rleaf (PShr κ K2) lt ty κs → Copy ty → lctx_lft_alive E L (pctx_alft (PShr κ K2) ⊓ κs) →
+    pctx_rleaf (PShr κ K2) lt ty κs → Copy ty → lctx_lft_alive E L (pctx_lft (PShr κ K2) ⊓ κs) →
     pctx_mflag K2 false = false → pctx_lnend K2 →
     typed_instr E L I +[MLitV (ptr_value la pm) ◁ₗ pctx_plug (PShr κ K2) lt]
       (!ᶜ{(ty_mty ty)} (pctx_expr K2 #la))
@@ -2054,7 +2052,7 @@ Section read.
     iIntros "£ _". iApply wp_fupd.
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft (PShr κ K2) ⊓ κs])%I as "#Hg".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft (PShr κ K2) ⊓ κs])%I as "#Hg".
     { iApply (guards_transitive with "Ghalf Alv"). }
     wp_bind (pctx_expr K2 _).
     iApply (wp_vplace_racc_pshr_root_at _ κ K2 lt ty κs x₀ ζm D tid MKThin #la false _ (fractional.half γh)

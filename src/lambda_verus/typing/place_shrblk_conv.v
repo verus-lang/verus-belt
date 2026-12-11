@@ -233,7 +233,7 @@ Section shrblk_conv.
   Lemma type_shrblk_unfold_struct_instr {𝔄l 𝔄} E L I p Lay (K: pctx (structₛ Lay 𝔄l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) α :
     pctx_uend K = None → forallb syn_nozcell 𝔄l →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_ctx_instr E L I +[p ◁ₗ pctx_plug K (ShrBlocked (OfTy (struct_ty Lay tyl)) α)] (Seq Skip Skip)
       L I (const +[p ◁ₗ pctx_plug K (ShrBlocked (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl)) α)])
       (λ post '-[x], post -[x]).
@@ -266,7 +266,7 @@ Section shrblk_conv.
   Lemma type_shrblk_fold_struct_instr {𝔄l 𝔄} E L I p Lay (K: pctx (structₛ Lay 𝔄l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) α :
     pctx_uend K = None →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_ctx_instr E L I +[p ◁ₗ pctx_plug K (ShrBlocked (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl)) α)]
       (Seq Skip Skip) L I (const +[p ◁ₗ pctx_plug K (ShrBlocked (OfTy (struct_ty Lay tyl)) α)])
       (λ post '-[x], post -[x]).
@@ -297,7 +297,7 @@ Section shrblk_conv.
   Lemma type_shrblk_unfold_array_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p n `{!ArrayLen n}
       (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) α :
     pctx_uend K = None → syn_nozcell 𝔄 →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_ctx_instr E L I +[p ◁ₗ pctx_plug K (ShrBlocked (OfTy (array_ty n ty)) α)] (Seq Skip Skip)
       L I (const +[p ◁ₗ pctx_plug K (ShrBlocked (AsSliceLty n ty (SliceLty ty)) α)])
       (λ post '-[x], post -[x]).
@@ -325,7 +325,7 @@ Section shrblk_conv.
   Lemma type_shrblk_fold_array_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p n `{!ArrayLen n}
       (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) α :
     pctx_uend K = None →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_ctx_instr E L I +[p ◁ₗ pctx_plug K (ShrBlocked (AsSliceLty n ty (SliceLty ty)) α)]
       (Seq Skip Skip) L I (const +[p ◁ₗ pctx_plug K (ShrBlocked (OfTy (array_ty n ty)) α)])
       (λ post '-[x], post -[x]).

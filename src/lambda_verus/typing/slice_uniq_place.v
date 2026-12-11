@@ -367,7 +367,7 @@ Section slice_uniq_place.
   Lemma ghost_unfold_vplace_uniq_slice {𝔄 𝔅} `{!Sized 𝔄} E L p (K: pctx (sliceₛ 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} κ (ty: type 𝔄) :
     pctx_uend K = Some κ →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (OfTy (slice_ty ty))) +[] (pctx_plug K (SliceLty ty)) +[] 2 (λ post '-[x], post -[x]).
   Proof.
     intros Hu Alv. eapply vplace_ghost_tr;
@@ -384,7 +384,7 @@ Section slice_uniq_place.
   Lemma type_unfold_vplace_uniq_slice_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p (K: pctx (sliceₛ 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} κ (ty: type 𝔄) :
     pctx_uend K = Some κ →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (slice_ty ty))] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (SliceLty ty)]) (λ post '-[x], post -[x]).
   Proof. intros. apply typed_instr_of_ghost2. by eapply ghost_unfold_vplace_uniq_slice. Qed.
@@ -392,7 +392,7 @@ Section slice_uniq_place.
   Lemma ghost_fold_vplace_uniq_slice {𝔄 𝔅} `{!Sized 𝔄} E L p (K: pctx (sliceₛ 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} κ (ty: type 𝔄) :
     pctx_uend K = Some κ →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (SliceLty ty)) +[] (pctx_plug K (OfTy (slice_ty ty))) +[] 2 (λ post '-[x], post -[x]).
   Proof.
     intros Hu Alv. eapply vplace_ghost_tr;
@@ -410,7 +410,7 @@ Section slice_uniq_place.
   Lemma type_fold_vplace_uniq_slice_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p (K: pctx (sliceₛ 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} κ (ty: type 𝔄) :
     pctx_uend K = Some κ →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (SliceLty ty)] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (OfTy (slice_ty ty))]) (λ post '-[x], post -[x]).
   Proof. intros. apply typed_instr_of_ghost2. by eapply ghost_fold_vplace_uniq_slice. Qed.
@@ -438,7 +438,7 @@ Section slice_uniq_place.
 
   Lemma type_change_vplace_shr_gen_instr {ℭ 𝔅 𝔄} E L I p (K: pctx (at_locₛ 𝔅) 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} κ (K2: pctx ℭ 𝔅) (lt lt': lty ℭ) (P: ~~ℭ → Prop) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     lty_fold lt' = lty_fold lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) → lty_wf_to (pctx_pos (PShr κ K2)) lt lt' →
     (∀ y, lty_vin lt y → P y → lty_vin lt' y) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (ShrLty (pctx_plug K2 lt) κ)] (Seq Skip Skip)

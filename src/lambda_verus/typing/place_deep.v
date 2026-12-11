@@ -58,14 +58,14 @@ Section leaf_acc.
   Lemma vplace_leaf_acc {𝔅 𝔄} `{!Sized 𝔅} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K} `{!PctxUExcl K} (ty: type 𝔅)
       x₀ ζm D tid v E (G: iProp Σ) :
     lty_wf (pctx_plug K (OfTy ty)) → Timeless G → lazyE ⊆ E →
-    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_alft K]) -∗ G -∗
+    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_lft K]) -∗ G -∗
     £(3 * D + 5) -∗
     vroot_own (pctx_plug K (OfTy ty)) (pctx_vrfn K x₀ ζm (inl (PlaceIn (pctx_get K x₀)))) D tid v
       ={E}=∗
     ∃ (G': iProp Σ) dh gh bss, ⌜Timeless G'⌝ ∗ G' ∗
       ⌜v = MLitV (ptr_value (pctx_vrloc K (lty_size (OfTy ty)) x₀) (pctx_vrmeta K x₀))⌝ ∗
       ⌜dh + pctx_dlev K ≤ D ∧ gh ≤ D ∧ pctx_in K x₀⌝ ∗
-      (G' &&{↑NllftG}&&> @[pctx_alft K]) ∗
+      (G' &&{↑NllftG}&&> @[pctx_lft K]) ∗
       (∃ B, ⌜pctx_bagree K x₀ B⌝ ∗
         bytes_frz ty (pctx_vloc K (lty_size (OfTy ty)) x₀) (pctx_get K x₀) B) ∗
       ty_gho_own ty (pctx_get K x₀) dh gh tid ∗
@@ -85,7 +85,7 @@ Section leaf_acc.
     { intros _ _. split; [done|]. left. split; [by apply sized|done]. }
     have -> : bkh = [] by apply Hbk.
     destruct Hdh as (Hdh & Hgh & Hin).
-    iAssert (G' &&{↑NllftG}&&> @[pctx_alft K])%I as "#G'u".
+    iAssert (G' &&{↑NllftG}&&> @[pctx_lft K])%I as "#G'u".
     { iApply (guards_transitive with "G'G Gu"). }
     destruct (pctx_uend K) as [κ|] eqn:Hu.
     - (* The hole is the whole referent of the innermost borrow: open its body. *)
@@ -96,10 +96,10 @@ Section leaf_acc.
         as (γ2) "[A [B [#Gh2 #Back2]]]"; [done|iApply guards_refl|].
       iAssert (fractional.half γ2 &&{↑NllftG}&&> @[κ])%I as "#Aκ".
       { iApply (guards_transitive with "Gh2"). iApply (guards_transitive with "G'u").
-        by iApply pctx_alft_uend. }
+        by iApply pctx_lft_uend. }
       iAssert (fractional.half γ2 &&{↑NllftG}&&> @[ty_lft ty])%I as "#Aty".
       { iApply (guards_transitive with "Gh2"). iApply (guards_transitive with "G'u").
-        by iApply (pctx_alft_uincl_fold K _ (OfTy ty) with "UI"). }
+        by iApply (pctx_lft_uincl_fold K _ (OfTy ty) with "UI"). }
       iMod (uniq_body_acc with "LFT UNIQ Aκ Body A") as "(Pl & ⧗1 & CloseB)"; [done|].
       iDestruct (lc_weaken 1 with "£") as "£1"; [lia|].
       iMod (lc_fupd_elim_later with "£1 Pl") as "Pl".
@@ -172,7 +172,7 @@ Section sum_deep.
       with branch [i]. The first step (the address) gives the credits. *)
   Lemma type_case_vplace_deep {EL 𝔄l 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) p (K: pctx (enumₛ EL 𝔄l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
-    IntoPlistc el el' → lctx_lft_alive E L (pctx_alft K) →
+    IntoPlistc el el' → lctx_lft_alive E L (pctx_lft K) →
     ([∗ nat] i < length 𝔄l, typed_body E L I C
       (p ◁ₗ pctx_plug K (SumLty EL tyl i (OfTy (tyl +!! i))) +:: T) (el' -!! i) (trl -!! i)) -∗
     typed_body E L I C (p ◁ₗ pctx_plug K (OfTy (enum_ty EL tyl)) +:: T)
@@ -198,7 +198,7 @@ Section sum_deep.
     iIntros "£ #⧖S". iApply wp_fupd.
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Ghalf Alv"). }
     set lt' := SumLty EL tyl j (OfTy (tyl +!! j)).
     set r' := (prfn_sum j (inl (PlaceIn a)) : prfn (enumₛ EL 𝔄l)).
@@ -208,7 +208,7 @@ Section sum_deep.
       as (G' dh gh tπh bkh bss) "(% & G' & #G'G & -> & %Hdh & %Hagr & #(%Hvf & _ & #BK) & H & P & #UI & Cl)"; [done|solve_ndisj|by rewrite prfn_pmeta_inl|solve_lshape|].
     destruct Hdh as (Hdh & Hgh & Hin).
     set lK := pctx_vloc K (lty_size (OfTy (enum_ty EL tyl))) x₀.
-    iAssert (G' &&{↑NllftG}&&> @[pctx_alft K])%I as "#G'u".
+    iAssert (G' &&{↑NllftG}&&> @[pctx_lft K])%I as "#G'u".
     { iApply (guards_transitive with "G'G Hu"). }
     (* The address of the hole. *)
     wp_bind (pctx_vexpr K p).
@@ -230,12 +230,12 @@ Section sum_deep.
       iMod (fractional.frac_split_guard_in_half NllftG G' G' with "G' []")
         as (γ2) "[A [B [#Gh2 #Back2]]]"; [solve_ndisj|iApply guards_refl|].
       iAssert (G' &&{↑NllftG}&&> @[κ])%I as "#G'κ".
-      { iApply (guards_transitive with "G'u"). by iApply pctx_alft_uend. }
+      { iApply (guards_transitive with "G'u"). by iApply pctx_lft_uend. }
       iAssert (fractional.half γ2 &&{↑NllftG}&&> @[κ])%I as "#Aκ".
       { iApply (guards_transitive with "Gh2 G'κ"). }
       iAssert (fractional.half γ2 &&{↑NllftG}&&> @[ty_lft (enum_ty EL tyl)])%I as "#Aty".
       { iApply (guards_transitive with "Gh2"). iApply (guards_transitive with "G'u").
-        by iApply (pctx_alft_uincl_fold K _ (OfTy (enum_ty EL tyl)) with "UI"). }
+        by iApply (pctx_lft_uincl_fold K _ (OfTy (enum_ty EL tyl)) with "UI"). }
       iMod (uniq_body_acc with "LFT UNIQ Aκ Body A") as "(Pl & ⧗1 & CloseB)"; [solve_ndisj|].
       iMod (lc_fupd_elim_later with "£1 Pl") as "Pl".
       iMod (uniq_payload_run with "Aty B Pl") as "(B & #⧖' & Gho1 & Pt1)"; [solve_ndisj|].
@@ -359,7 +359,7 @@ Section sum_deep.
 
   Lemma type_fold_vplace_sum_deep_instr {EL 𝔄l 𝔄} E L I p (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
       (tyl: typel 𝔄l) i :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (SumLty EL tyl i (OfTy (tyl +!! i)))] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (OfTy (enum_ty EL tyl))])
       (λ post '-[x], post -[x]).

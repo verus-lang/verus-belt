@@ -364,7 +364,7 @@ Section union_rules.
     uapart UL 𝔄l (hcmap (λ _ o, bool_decide (is_Some o)) (usel tyl vm)) →
     Timeless G → lazyE ⊆ E →
     llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ bk_wf bkh -∗
-    (G &&{↑NllftG}&&> @[pctx_alft K]) -∗ G -∗
+    (G &&{↑NllftG}&&> @[pctx_lft K]) -∗ G -∗
     hole_bown bkh false false (pctx_hinv K false) (OfTy (union_ty UL tyl)) (pctx_kind K (Owned 0) x)
       PatLeaf (inl (PlaceIn (pctx_get K x))) tπh dh gh tid lh ={E}=∗
     ⌜hole_ok K (pctx_kind K (Owned 0) x) None (inl (PlaceIn (pctx_get K x)))
@@ -392,7 +392,7 @@ Section union_rules.
     { rewrite (pctx_kind_uniq K κ) //.
       iApply (union_leaves_unfold_uniq with "LFT PROPH UNIQ [] G H"); [done|done|
         trans lazyE; [rewrite /lazyE; solve_ndisj|done]|].
-      iApply (guards_transitive with "Gk"). by iApply pctx_alft_uend. }
+      iApply (guards_transitive with "Gk"). by iApply pctx_lft_uend. }
     iModIntro. iSplit; [done|]. rewrite (pctx_kind_uniq K κ) //. iFrame.
   Qed.
 
@@ -451,7 +451,7 @@ Section union_rules.
     rewrite hole_bown_unfat //.
     iMod (hole_union_unfold K tyl vm x ζm with "LFT PROPH UNIQ Wf [] G H") as (Hok) "[H G]";
       [done|by rewrite hcmap_usel|trans (lazyE ∪ ↑timeN); [set_solver|done]| |].
-    { iApply (guards_transitive with "Gk"). iApply pctx_ulft_alft. }
+    { iApply (guards_transitive with "Gk"). iApply pctx_ulft_lft. }
     iModIntro. iSplit; [done|]. iExists [], 1%Qp, tπh.
     iSplitR; [by iApply prfn_sem_sized|]. iSplit.
     { iPureIntro. intros ζl _. rewrite /uleaves (lty_rfn_union_uofty _ _ _ _ _ Hp). apply prfn_rsv_uin. }
@@ -464,7 +464,7 @@ Section union_rules.
   Lemma type_unfold_vplace_union_instr {UL 𝔄l 𝔄} E L I p (K: pctx (unionₛ UL 𝔄l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) (vm: list bool) :
     uapart UL 𝔄l vm →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl))] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (UnionLty UL tyl (uleaves tyl vm))])
       (λ post '-[x], λ mask π, upat_p (pctx_get K x.1).2 = vm ∧ post -[x] mask π).
@@ -488,7 +488,7 @@ Section union_rules.
   Lemma type_unfold_oplace_union_instr {UL 𝔄l 𝔄} E L I p n (K: pctx (unionₛ UL 𝔄l) 𝔄)
       `{!PctxNoShr K} (tyl: typel 𝔄l) (vm: list bool) :
     uapart UL 𝔄l vm →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (OfTy (union_ty UL tyl))] (Seq Skip Skip)
       (const +[p ◁ₗown{n} pctx_plug K (UnionLty UL tyl (uleaves tyl vm))])
       (λ post '-[x], λ mask π, upat_p (pctx_get K x.1.2).2 = vm ∧ post -[x] mask π).
@@ -509,7 +509,7 @@ Section union_rules.
 
   Lemma type_fold_vplace_union_instr {UL 𝔄l 𝔄} E L I p (K: pctx (unionₛ UL 𝔄l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) (os: hlist (λ 𝔄, option (type 𝔄)) 𝔄l) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (UnionLty UL tyl (uofty os))] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (OfTy (union_ty UL (uftys tyl os)))])
       (λ post '-[x], post -[x]).
@@ -525,7 +525,7 @@ Section union_rules.
 
   Lemma type_fold_oplace_union_instr {UL 𝔄l 𝔄} E L I p n (K: pctx (unionₛ UL 𝔄l) 𝔄)
       `{!PctxNoShr K} (tyl: typel 𝔄l) (os: hlist (λ 𝔄, option (type 𝔄)) 𝔄l) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (UnionLty UL tyl (uofty os))] (Seq Skip Skip)
       (const +[p ◁ₗown{n} pctx_plug K (OfTy (union_ty UL (uftys tyl os)))])
       (λ post '-[x], post -[x]).
@@ -607,7 +607,7 @@ Section union_rules.
   Lemma type_union_invalidate_vplace_instr {UL 𝔄l 𝔄} E L I p (K: pctx (unionₛ UL 𝔄l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) (vm: list bool) (j: fin (length 𝔄l)) :
     NoCell (𝔄l !!ₗ j) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (UnionLty UL tyl (uleaves tyl vm))] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (UnionLty UL tyl (uleaves tyl (<[fin_to_nat j:=false]> vm)))])
       (λ post '-[x], post -[(pctx_set K x.1 ((pctx_get K x.1).1, pset (pctx_get K x.1).2 j None), x.2)]).
@@ -631,7 +631,7 @@ Section union_rules.
   Lemma type_union_invalidate_oplace_instr {UL 𝔄l 𝔄} E L I p n (K: pctx (unionₛ UL 𝔄l) 𝔄)
       `{!PctxNoShr K} (tyl: typel 𝔄l) (vm: list bool) (j: fin (length 𝔄l)) :
     NoCell (𝔄l !!ₗ j) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (UnionLty UL tyl (uleaves tyl vm))] (Seq Skip Skip)
       (const +[p ◁ₗown{n} pctx_plug K (UnionLty UL tyl (uleaves tyl (<[fin_to_nat j:=false]> vm)))])
       (λ post '-[x], post -[((x.1.1, pctx_set K x.1.2 ((pctx_get K x.1.2).1,
@@ -684,7 +684,7 @@ Section union_rules.
   Lemma type_union_invalidate_leaf_vplace_instr {UL 𝔄l 𝔄} E L I p (K: pctx (unionₛ UL 𝔄l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) (j: fin (length 𝔄l)) :
     NoCell (𝔄l !!ₗ j) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl))] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl))])
       (λ post '-[x], post -[(pctx_set K x.1 ((pctx_get K x.1).1, pset (pctx_get K x.1).2 j None), x.2)]).
@@ -700,7 +700,7 @@ Section union_rules.
   Lemma type_union_invalidate_leaf_oplace_instr {UL 𝔄l 𝔄} E L I p n (K: pctx (unionₛ UL 𝔄l) 𝔄)
       `{!PctxNoShr K} (tyl: typel 𝔄l) (j: fin (length 𝔄l)) :
     NoCell (𝔄l !!ₗ j) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (OfTy (union_ty UL tyl))] (Seq Skip Skip)
       (const +[p ◁ₗown{n} pctx_plug K (OfTy (union_ty UL tyl))])
       (λ post '-[x], post -[((x.1.1, pctx_set K x.1.2 ((pctx_get K x.1.2).1,
@@ -830,7 +830,7 @@ Section union_rules.
   Lemma type_union_validate_leaf_vplace_instr {UL 𝔄l 𝔄} E L I p (K: pctx (unionₛ UL 𝔄l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) (j: fin (length 𝔄l)) :
     NoCell (𝔄l !!ₗ j) → (∀ z d g tid, ⊢ (tyl +!! j).(ty_gho_own) z d g tid) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl))] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl))])
       (λ post '-[x], λ mask π, (∃ z, uvalid_at (pctx_get K x.1) j z) ∧
@@ -849,7 +849,7 @@ Section union_rules.
   Lemma type_union_validate_leaf_oplace_instr {UL 𝔄l 𝔄} E L I p n (K: pctx (unionₛ UL 𝔄l) 𝔄)
       `{!PctxNoShr K} (tyl: typel 𝔄l) (j: fin (length 𝔄l)) :
     NoCell (𝔄l !!ₗ j) → (∀ z d g tid, ⊢ (tyl +!! j).(ty_gho_own) z d g tid) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (OfTy (union_ty UL tyl))] (Seq Skip Skip)
       (const +[p ◁ₗown{n} pctx_plug K (OfTy (union_ty UL tyl))])
       (λ post '-[x], λ mask π, (∃ z, uvalid_at (pctx_get K x.1.2) j z) ∧
@@ -1232,7 +1232,7 @@ Section union_rules.
       `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) (lts: hlist (λ 𝔄, option (lty 𝔄)) 𝔄l)
       (j: fin (length 𝔄l)) :
     pctx_uend K = None → lts +!! j = Some (OfTy (tyl +!! j)) → NoCell (𝔄l !!ₗ j) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (UnionLty UL tyl lts)] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (UnionLty UL tyl (hlist_set lts j None))])
       (λ post '-[x], post -[(pctx_set K x.1 ((pctx_get K x.1).1, pset (pctx_get K x.1).2 j None), x.2)]).
@@ -1260,7 +1260,7 @@ Section union_rules.
   Lemma type_union_invalidate_node_oplace_instr {UL 𝔄l 𝔄} E L I p n (K: pctx (unionₛ UL 𝔄l) 𝔄)
       `{!PctxNoShr K} (tyl: typel 𝔄l) (lts: hlist (λ 𝔄, option (lty 𝔄)) 𝔄l) (j: fin (length 𝔄l)) :
     pctx_uend K = None → lts +!! j = Some (OfTy (tyl +!! j)) → NoCell (𝔄l !!ₗ j) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (UnionLty UL tyl lts)] (Seq Skip Skip)
       (const +[p ◁ₗown{n} pctx_plug K (UnionLty UL tyl (hlist_set lts j None))])
       (λ post '-[x], post -[((x.1.1, pctx_set K x.1.2 ((pctx_get K x.1.2).1,
@@ -1283,7 +1283,7 @@ Section union_write.
       The leaf keeps its type. *)
   Lemma type_write_union_field_instr {UL 𝔄l 𝔄} E L I p pb (K: pctx (unionₛ UL 𝔄l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} `{!PctxUExcl K} (tyl: typel 𝔄l) i :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl)); pb ◁ᵥ (tyl +!! i)]
       ((pctx_vexpr K p +ₗ #(union_off UL 𝔄l i))%E <-{(ty_mty (tyl +!! i))} pb)
       (λ _, +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl))])
@@ -1312,7 +1312,7 @@ Section union_write.
       [solve_ndisj|].
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
       iApply guards_refl. }
     have HM: D ≤ M by rewrite /M; lia.
@@ -1399,7 +1399,7 @@ Section union_write.
     lty_wf_to (pctx_pos K) lt lt' → hole_xok K lt lt' →
     (∀ ζl, prfn_rsv (lty_rfn lt (pctx_get K x₀) ζm (pctx_vpath K)) ζl →
       prfn_rsv (lty_rfn lt' (pctx_get K x₀) ζm (pctx_vpath K)) ζl) →
-    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_alft K]) -∗ G -∗
+    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_lft K]) -∗ G -∗
     £(pctx_vacc_cred K D) -∗
     (∀ (G': iProp Σ) tπh bkh dh gh, ⌜Timeless G'⌝ -∗ bk_wf bkh -∗ pctx_uincl K lt -∗ (G' &&{↑NllftG}&&> G) -∗ G' -∗
       hole_bown bkh false false (pctx_hinv K false) lt (pctx_kind K (Owned 0) x₀) (lty_pat lt)
@@ -1451,7 +1451,7 @@ Section union_write.
       leaked). *)
   Lemma type_write_union_empty_instr {UL 𝔄l 𝔄} E L I p pb (K: pctx (unionₛ UL 𝔄l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} `{!PctxUExcl K} (tyl: typel 𝔄l) vm i :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (UnionLty UL tyl (uleaves tyl vm)); pb ◁ᵥ (tyl +!! i)]
       ((pctx_vexpr K p +ₗ #(union_off UL 𝔄l i))%E <-{(ty_mty (tyl +!! i))} pb)
       (λ _, +[p ◁ₗ pctx_plug K (UnionLty UL tyl
@@ -1486,9 +1486,9 @@ Section union_write.
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
     have HfT : lty_fold lt = T by apply lty_fold_union_leaves.
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K ⊓ static])%I as "#Hα".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K ⊓ static])%I as "#Hα".
     { iApply (guards_transitive with "Ghalf"). iApply "Alv". }
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Hα"). iApply llftl_intersect_incl_l. }
     have HM: D ≤ M by rewrite /M; lia.
     iDestruct (lc_weaken ((pctx_vacc_cred K D + 1) + (3 * D + 5) + 2 * M + 1) with "£")
@@ -1632,7 +1632,7 @@ Section union_shr.
   (** Below a root pointer, at the hole of [K]. *)
   Lemma type_unfold_vplace_shr_union_instr {UL 𝔄l 𝔅 𝔄} E L I p (K: pctx (at_locₛ 𝔅) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} κ (K2: pctx (unionₛ UL 𝔄l) 𝔅) (tyl: typel 𝔄l) (vm: list bool) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (ShrLty (pctx_plug K2 (OfTy (union_ty UL tyl))) κ)]
       (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (ShrLty (pctx_plug K2 (UnionLty UL tyl (uleaves tyl vm))) κ)])
@@ -1667,7 +1667,7 @@ Section union_shr.
   Lemma type_fold_vplace_shr_union_instr {UL 𝔄l 𝔅 𝔄} E L I p (K: pctx (at_locₛ 𝔅) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} κ (K2: pctx (unionₛ UL 𝔄l) 𝔅) (tyl: typel 𝔄l)
       (os: hlist (λ 𝔄, option (type 𝔄)) 𝔄l) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (ShrLty (pctx_plug K2 (UnionLty UL tyl (uofty os))) κ)]
       (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (ShrLty (pctx_plug K2 (OfTy (union_ty UL (uftys tyl os)))) κ)])

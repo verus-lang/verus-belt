@@ -34,7 +34,7 @@ Section two_phase.
   Lemma type_two_phase_borrow_vplace_owned {𝔅 𝔄} `{!Sized 𝔅} E L I p α κ' (K: pctx 𝔅 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} `{!PctxUExcl K} (ty: type 𝔅) :
     pctx_uend K = None →
-    lctx_lft_alive E L (pctx_alft K ⊓ κ') → lctx_lft_incl E L α (pctx_blft K) →
+    lctx_lft_alive E L (pctx_lft K ⊓ κ') → lctx_lft_incl E L α (pctx_blft K) →
     lctx_lft_incl E L κ' α → elctx_sat E L (ty_outlives_E ty α) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy ty)] (&ᵘ (pctx_vexpr K p))
       (λ w, +[w ◁ᵥ &rsv{α, κ'} ty; p ◁ₗ pctx_plug K (RsvBlocked ty α κ')])
@@ -65,7 +65,7 @@ Section two_phase.
     iIntros "⧗". wp_let. iModIntro. wp_let.
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
       iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|]. iApply guards_refl. }
     iAssert (fractional.half γh &&{↑NllftG}&&> @[κ'])%I as "#Hκ'".
@@ -196,7 +196,7 @@ Section two_phase.
   Lemma type_two_phase_borrow_vplace_uniq_fat {𝔅 𝔄} E L I p α κ' κ (K: pctx 𝔅 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔅) :
     pctx_uend K = Some κ →
-    lctx_lft_alive E L (pctx_alft K ⊓ α ⊓ κ') → lctx_lft_incl E L α (pctx_blft K) →
+    lctx_lft_alive E L (pctx_lft K ⊓ α ⊓ κ') → lctx_lft_incl E L α (pctx_blft K) →
     lctx_lft_incl E L κ' α → elctx_sat E L (ty_outlives_E ty α) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy ty)] (&ᵘ (pctx_vptr K p))
       (λ w, +[w ◁ᵥ &rsv{α, κ'} ty; p ◁ₗ pctx_plug K (RsvBlocked ty α κ')])
@@ -228,7 +228,7 @@ Section two_phase.
     iIntros "⧗". wp_let. iModIntro. wp_let.
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
       iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|].
       iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|]. iApply guards_refl. }
@@ -328,7 +328,7 @@ Section two_phase.
   Lemma type_two_phase_borrow_vplace_fat_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
       `{!PctxUExcl K} α κ' (ty: type 𝔅) :
     pctx_ltail K = true → syn_kind 𝔅 = MKLen →
-    lctx_lft_alive E L (pctx_alft K ⊓ κ') → lctx_lft_incl E L α (pctx_blft K) →
+    lctx_lft_alive E L (pctx_lft K ⊓ κ') → lctx_lft_incl E L α (pctx_blft K) →
     lctx_lft_incl E L κ' α → elctx_sat E L (ty_outlives_E ty α) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy ty)]
       (&ᵘ (pctx_vptr K p))
@@ -365,7 +365,7 @@ Section two_phase.
     iIntros "⧗". wp_let. iModIntro. wp_let.
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
       iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|]. iApply guards_refl. }
     iAssert (fractional.half γh &&{↑NllftG}&&> @[κ'])%I as "#Hκ'".
@@ -501,7 +501,7 @@ Section two_phase.
     pctx_uniq_bor_ok K →
     elctx_sat E L (ty_outlives_E ty α) → lctx_lft_incl E L α (pctx_blft K) →
     lctx_lft_incl E L κ' α →
-    lctx_lft_alive E L (pctx_alft K ⊓ pctx_balv K α ⊓ κ') →
+    lctx_lft_alive E L (pctx_lft K ⊓ pctx_balv K α ⊓ κ') →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy ty)] (&ᵘ (pctx_vptr K p))
       (λ w, +[w ◁ᵥ &rsv{α, κ'} ty; p ◁ₗ pctx_plug K (RsvBlocked ty α κ')])
       (λ post '-[x], λ mask π, ∀ m1: ~~ (uniq_borₛ 𝔅),
@@ -511,7 +511,7 @@ Section two_phase.
     intros Hok Out Incl Inclκ' Alv. rewrite /pctx_balv in Alv.
     have ? : PctxUExcl K by apply pctx_uniq_bor_ok_uexcl.
     apply pctx_uniq_bor_ok_spec in Hok.
-    have Alv' : pctx_uend K = None → lctx_lft_alive E L (pctx_alft K ⊓ κ').
+    have Alv' : pctx_uend K = None → lctx_lft_alive E L (pctx_lft K ⊓ κ').
     { intros Hn. rewrite Hn in Alv. eapply lctx_lft_alive_incl; [exact Alv|].
       apply lctx_lft_incl_intersect.
       - by apply lctx_lft_incl_intersect_l, lctx_lft_incl_intersect_l, lctx_lft_incl_refl.
@@ -566,7 +566,7 @@ Section two_phase.
       ([lty_num_receipts]). *)
   Lemma unblock_tctx_vplace_rsv_deep {𝔅 𝔄 𝔄l 𝔄l'} p α κ' (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (ty: type 𝔅) (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
-    lctx_lft_alive E L (pctx_alft K) → lctx_lft_incl E L α (pctx_blft K) →
+    lctx_lft_alive E L (pctx_lft K) → lctx_lft_incl E L α (pctx_blft K) →
     unblock_tctx E L κ' T T' f →
     unblock_tctx E L κ' (p ◁ₗ pctx_plug K (RsvBlocked ty α κ') +:: T)
       (p ◁ₗ pctx_plug K (UniqBlocked ty α) +:: T')
@@ -587,7 +587,7 @@ Section two_phase.
     iMod (fractional.frac_split_guard_in_half with "G L") as (γ1) "[GT [GP [#GhT #BackT]]]";
       [solve_ndisj|].
     iMod (Un with "LFT LCNT TIME PROPH UNIQ E GhT GT †κ' T") as (dT xl') "[#⧖T ToT']".
-    iAssert (fractional.half γ1 &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γ1 &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
      { iApply (guards_transitive with "GhT Lα"). }
     (* The credits for the access: none below no unique borrow, otherwise from the receipt. *)
     iAssert (|={⊤}=> £(pctx_vacc_cred K D))%I with "[⧗]" as ">£a".
@@ -630,7 +630,7 @@ Section two_phase.
 
   Lemma unblock_tctx_oplace_rsv_deep {𝔅 𝔄 𝔄l 𝔄l'} p n α κ' (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
       (ty: type 𝔅) (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
-    lctx_lft_alive E L (pctx_alft K) → lctx_lft_incl E L α (pctx_blft K) →
+    lctx_lft_alive E L (pctx_lft K) → lctx_lft_incl E L α (pctx_blft K) →
     unblock_tctx E L κ' T T' f →
     unblock_tctx E L κ' (p ◁ₗown{n} pctx_plug K (RsvBlocked ty α κ') +:: T)
       (p ◁ₗown{n} pctx_plug K (UniqBlocked ty α) +:: T')

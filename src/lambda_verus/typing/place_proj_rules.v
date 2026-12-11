@@ -85,8 +85,8 @@ Section proj_rules.
       at the folded type; without a step, [T] is the type of the hole. *)
   Lemma proj_unf_ulft_start {𝔄 ℭ 𝔅} E L (K: pctx ℭ 𝔄) pjs T (K': pctx 𝔅 ℭ) ty g s o k :
     proj_unf E L K pjs T K' ty g s o k → pctx_ulfts K ≠ [] → lctx_lft_alive E L (ty_lft ty) →
-    (lctx_lft_alive E L (ty_lft T) → lctx_lft_alive E L (pctx_alft K)) →
-    lctx_lft_alive E L (pctx_alft K).
+    (lctx_lft_alive E L (ty_lft T) → lctx_lft_alive E L (pctx_lft K)) →
+    lctx_lft_alive E L (pctx_lft K).
   Proof.
     destruct 1; intros Hne Alv Hs; try by apply Hs.
     all: try done; try by eapply lctx_lft_alive_l.
@@ -97,15 +97,15 @@ Section proj_rules.
       alive if those of the start and the type of the hole are. *)
   Lemma proj_unf_ulft_alive {𝔄 ℭ 𝔅} E L (K: pctx ℭ 𝔄) pjs T (K': pctx 𝔅 ℭ) ty g s o k :
     proj_unf E L K pjs T K' ty g s o k → pctx_ulfts K ≠ [] → pctx_no_shr K' →
-    lctx_lft_alive E L (ty_lft ty) → lctx_lft_alive E L (pctx_alft K) →
-    lctx_lft_alive E L (pctx_alft (pctx_app K K')).
+    lctx_lft_alive E L (ty_lft ty) → lctx_lft_alive E L (pctx_lft K) →
+    lctx_lft_alive E L (pctx_lft (pctx_app K K')).
   Proof.
     induction 1; intros Hne HNS Alv AlvK.
     all: try by (simpl in HNS).
     all: try by rewrite /= pctx_ulfts_owned in Hne.
     { by rewrite pctx_app_hole_r. }
     all: match goal with
-      | IH: _ → _ → _ → _ → lctx_lft_alive _ _ (pctx_alft (pctx_app ?K1 _)),
+      | IH: _ → _ → _ → _ → lctx_lft_alive _ _ (pctx_lft (pctx_app ?K1 _)),
         Hu: proj_unf _ _ ?K1 _ _ _ _ _ _ _ _ |- _ =>
           have Hs := proj_unf_ulft_start _ _ _ _ _ _ _ _ _ _ _ Hu;
           move: IH; rewrite pctx_app_assoc; cbn [pctx_app]; intros IH; apply IH; clear IH
@@ -114,8 +114,8 @@ Section proj_rules.
     all: try (by cbn [pctx_app pctx_no_shr] in HNS).
     all: try done.
     all: apply Hs; [rewrite pctx_ulfts_app; by intros [? _]%app_eq_nil|done|intros Alvt].
-    all: apply lctx_lft_alive_pctx_alft_app; [apply pctx_no_shr_holds|exact AlvK|].
-    all: cbn [pctx_alft pctx_fopen];
+    all: apply lctx_lft_alive_pctx_lft_app; [apply pctx_no_shr_holds|exact AlvK|].
+    all: unfold pctx_lft; cbn [pctx_lft' pctx_fopen];
       repeat apply lctx_lft_alive_intersect; try apply lctx_lft_alive_static; try done.
     by eapply lctx_lft_alive_r.
   Qed.
@@ -126,15 +126,15 @@ Section proj_rules.
       g s o k :
     proj_unf E L (PUniq α PHole) pjs T K' ty g s o k → PctxNoShr (PUniq α K') →
     elctx_sat E L (ty_outlives_E ty α) → lctx_lft_alive E L α →
-    lctx_lft_alive E L (pctx_alft (PUniq α K') ⊓ pctx_balv (PUniq α K') α).
+    lctx_lft_alive E L (pctx_lft (PUniq α K') ⊓ pctx_balv (PUniq α K') α).
   Proof.
     intros Hu HNS Hout Alvα. have Alv := lctx_lft_alive_outlives E L ty α Hout Alvα.
     apply lctx_lft_alive_intersect;
       [|rewrite /pctx_balv; case_match; [done|apply lctx_lft_alive_static]].
     apply (proj_unf_ulft_alive _ _ _ _ _ _ _ _ _ _ _ Hu); [done|exact HNS|done|].
     apply (proj_unf_ulft_start _ _ _ _ _ _ _ _ _ _ _ Hu); [done|done|]. intros AlvT.
-    cbn [pctx_alft pctx_fopen].
-    repeat apply lctx_lft_alive_intersect; [done|apply lctx_lft_alive_static].
+    unfold pctx_lft; cbn [pctx_lft' pctx_fopen].
+    repeat apply lctx_lft_alive_intersect; [apply lctx_lft_alive_static|done].
   Qed.
 
   (** *** Read (a copy) *)
@@ -150,7 +150,7 @@ Section proj_rules.
       (T: type ℭ) (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o k n e :
     proj_unf E L K pjs T K' ty g s o k →
     Copy ty →
-    lctx_lft_alive E L (pctx_alft (pctx_app K K')) →
+    lctx_lft_alive E L (pctx_lft (pctx_app K K')) →
     skips n (!ᶜ{ty_mty ty} (pe_addr (proj_place K K' p)))%E = e → k + S k ≤ n →
     typed_instr E L I (p ◁ₗ pctx_plug K (OfTy T) +:: idx_tctx (proj_paths pjs)) e
       (λ v, v ◁ᵥ ty +:: p ◁ₗ pctx_plug K (OfTy T) +:: idx_tctx (proj_paths pjs))
@@ -205,7 +205,7 @@ Section proj_rules.
       (T: type ℭ) (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o k n Φ e :
     proj_unf E L K pjs T K' ty g s o k →
     PctxNoShr (pctx_app K K') → resolve E L ty Φ →
-    lctx_lft_alive E L (pctx_alft (pctx_app K K')) →
+    lctx_lft_alive E L (pctx_lft (pctx_app K K')) →
     skips n (pe_addr (proj_place K K' p) <-{ty_mty ty} pb)%E = e →
     k + S (S (pctx_dlev (pctx_app K K')) * k) ≤ n →
     typed_instr E L I (p ◁ₗ pctx_plug K (OfTy T) +:: pb ◁ᵥ ty +:: idx_tctx (proj_paths pjs)) e
@@ -273,7 +273,7 @@ Section proj_rules.
     proj_unf E L K pjs T K' ty g s o k → pctx_shr_bor_ok (pctx_app K K') →
     pctx_sleaf E L (pctx_app K K') α (OfTy ty) ty lt' →
     lctx_lft_incl E L α (pctx_blft (pctx_app K K')) →
-    lctx_lft_alive E L (pctx_alft (pctx_app K K')) →
+    lctx_lft_alive E L (pctx_lft (pctx_app K K')) →
     skips n (&ˢ (pe_ptr (proj_place K K' p)))%E = e → k ≤ n →
     typed_instr E L I (p ◁ₗ pctx_plug K (OfTy T) +:: idx_tctx (proj_paths pjs)) e
       (λ v, +[v ◁ᵥ &shr{α} ty; p ◁ₗ pctx_plug (pctx_app K K') lt'])
@@ -300,7 +300,7 @@ Section proj_rules.
     proj_unf E L K pjs T K' ty g s o k → pctx_uniq_bor_ok (pctx_app K K') →
     PctxNoShr (pctx_app K K') →
     elctx_sat E L (ty_outlives_E ty α) → lctx_lft_incl E L α (pctx_blft (pctx_app K K')) →
-    lctx_lft_alive E L (pctx_alft (pctx_app K K') ⊓ pctx_balv (pctx_app K K') α) →
+    lctx_lft_alive E L (pctx_lft (pctx_app K K') ⊓ pctx_balv (pctx_app K K') α) →
     skips n (&ᵘ (pe_ptr (proj_place K K' p)))%E = e → k ≤ n →
     typed_instr E L I (p ◁ₗ pctx_plug K (OfTy T) +:: idx_tctx (proj_paths pjs)) e
       (λ w, +[w ◁ᵥ &uniq{α} ty; p ◁ₗ pctx_plug (pctx_app K K') (UniqBlocked ty α)])
@@ -499,7 +499,7 @@ Section proj_whole.
       (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o k n e :
     proj_unf E L (PUniq α PHole) pjs T K' ty g s o k → pctx_uniq_bor_ok K → pctx_uniq_bor_ok (PUniq α K') →
     PctxNoShr K → elctx_sat E L (ty_outlives_E T α) → lctx_lft_incl E L α (pctx_blft K) →
-    lctx_lft_alive E L (pctx_alft K ⊓ pctx_balv K α) →
+    lctx_lft_alive E L (pctx_lft K ⊓ pctx_balv K α) →
     PctxNoShr (PUniq α K') → elctx_sat E L (ty_outlives_E ty α) →
     lctx_lft_incl E L α (pctx_blft (PUniq α K')) → lctx_lft_alive E L α →
     skips n (&ᵘ (pe_ptr (proj_place K K' p)))%E = e → k + 6 ≤ n →
@@ -552,7 +552,7 @@ Section proj_whole.
   Lemma type_share_shr_root_ctx_instr {ℭ 𝔅} E L I α (K': pctx 𝔅 ℭ) (ty: type 𝔅) l pm :
     pm_kind pm = syn_kind ℭ → pctx_shr_bor_ok (PShr α K') →
     lctx_lft_incl E L α (pctx_blft (PShr α K')) →
-    lctx_lft_alive E L (pctx_alft (PShr α K')) → pctx_lnend K' →
+    lctx_lft_alive E L (pctx_lft (PShr α K')) → pctx_lnend K' →
     typed_instr E L I +[MLitV (ptr_value l pm) ◁ₗ pctx_plug (PShr α K') (OfTy ty)]
       (&ˢ (fill (pctx_pctx K') (if pctx_mflag K' true then MLitV (ptr_value l pm) else #l)))
       (λ v, +[v ◁ᵥ &shr{α} ty; MLitV (ptr_value l pm) ◁ₗ pctx_plug (PShr α K') (OfTy ty)])
@@ -585,7 +585,7 @@ Section proj_whole.
   (** The read of [read_proj_shr_instr] below the new shared reference [ptr_value l pm],
       from the address [l]. *)
   Lemma type_read_shr_root_ctx_instr {ℭ 𝔅} E L I α (K': pctx 𝔅 ℭ) (ty: type 𝔅) l pm :
-    pm_kind pm = syn_kind ℭ → Copy ty → lctx_lft_alive E L (pctx_alft (PShr α K')) →
+    pm_kind pm = syn_kind ℭ → Copy ty → lctx_lft_alive E L (pctx_lft (PShr α K')) →
     pctx_lnend K' →
     typed_instr E L I +[MLitV (ptr_value l pm) ◁ₗ pctx_plug (PShr α K') (OfTy ty)]
       (!ᶜ{ty_mty ty} (fill (pctx_actx K') (if pctx_mflag K' false then MLitV (ptr_value l pm) else #l)))
@@ -611,7 +611,7 @@ Section proj_whole.
   Qed.
 
   Lemma type_read_shr_root_ctx_sized_instr {ℭ 𝔅} `{!Sized ℭ} E L I α (K': pctx 𝔅 ℭ) (ty: type 𝔅) l pm :
-    pm_kind pm = syn_kind ℭ → Copy ty → lctx_lft_alive E L (pctx_alft (PShr α K')) →
+    pm_kind pm = syn_kind ℭ → Copy ty → lctx_lft_alive E L (pctx_lft (PShr α K')) →
     pctx_lnend K' →
     typed_instr E L I +[MLitV (ptr_value l pm) ◁ₗ pctx_plug (PShr α K') (OfTy ty)]
       (!ᶜ{ty_mty ty} (fill (pctx_actx K') #l))
@@ -638,9 +638,9 @@ Section proj_whole.
       pjs (T: type ℭ) (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
     proj_ctx pjs T K' ty g s o → pctx_shr_bor_ok K → pctx_shr_bor_ok (PShr α K') →
     pctx_sleaf E L K α lt T lt' →
-    lctx_lft_incl E L α (pctx_blft K) → lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_incl E L α (pctx_blft K) → lctx_lft_alive E L (pctx_lft K) →
     lctx_lft_incl E L α (pctx_blft (PShr α K')) →
-    lctx_lft_alive E L (pctx_alft (PShr α K')) →
+    lctx_lft_alive E L (pctx_lft (PShr α K')) →
     skips (S (lty_num_skips lt)) (&ˢ (pe_ptr (proj_place K K' p)))%E = e →
     typed_instr E L I (p ◁ₗ pctx_plug K lt +:: idx_tctx (proj_paths pjs)) e
       (λ v, v ◁ᵥ &shr{α} ty +:: p ◁ₗ pctx_plug K lt' +:: idx_tctx (proj_paths pjs))
@@ -701,8 +701,8 @@ Section proj_whole.
       pjs (T: type ℭ) (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
     proj_ctx pjs T K' ty g s o → pctx_shr_bor_ok K →
     pctx_sleaf E L K α lt T lt →
-    lctx_lft_incl E L α (pctx_blft K) → lctx_lft_alive E L (pctx_alft K) →
-    Copy ty → lctx_lft_alive E L (pctx_alft (PShr α K')) →
+    lctx_lft_incl E L α (pctx_blft K) → lctx_lft_alive E L (pctx_lft K) →
+    Copy ty → lctx_lft_alive E L (pctx_lft (PShr α K')) →
     skips (S (lty_num_skips lt)) (!ᶜ{ty_mty ty} (pe_addr (proj_place K K' p)))%E = e →
     typed_instr E L I (p ◁ₗ pctx_plug K lt +:: idx_tctx (proj_paths pjs)) e
       (λ v, v ◁ᵥ ty +:: p ◁ₗ pctx_plug K lt +:: idx_tctx (proj_paths pjs))
@@ -758,8 +758,8 @@ Section proj_whole.
   Lemma type_read_proj_ushrblk_instr {𝔄 ℭ 𝔅} `{!Sized ℭ} E L I p (K: pctx ℭ 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt: lty ℭ) β α pjs (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
     proj_ctx pjs (lty_fold lt) K' ty g s o → lty_ofty lt = false →
-    lctx_lft_incl E L α β → lctx_lft_alive E L (pctx_alft K) →
-    Copy ty → lctx_lft_alive E L (pctx_alft (PShr α K')) →
+    lctx_lft_incl E L α β → lctx_lft_alive E L (pctx_lft K) →
+    Copy ty → lctx_lft_alive E L (pctx_lft (PShr α K')) →
     skips 1 (!ᶜ{ty_mty ty} (pe_addr (proj_place K K' p)))%E = e →
     typed_instr E L I (p ◁ₗ pctx_plug K (ShrBlocked lt β) +:: idx_tctx (proj_paths pjs)) e
       (λ v, v ◁ᵥ ty +:: p ◁ₗ pctx_plug K (ShrBlocked lt β) +:: idx_tctx (proj_paths pjs))
@@ -816,9 +816,9 @@ Section proj_whole.
   Lemma type_share_proj_ushrblk_instr {𝔄 ℭ 𝔅} `{!Sized ℭ} E L I p (K: pctx ℭ 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt: lty ℭ) β α pjs (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
     proj_ctx pjs (lty_fold lt) K' ty g s o → pctx_shr_bor_ok (PShr α K') →
-    lty_ofty lt = false → lctx_lft_incl E L α β → lctx_lft_alive E L (pctx_alft K) →
+    lty_ofty lt = false → lctx_lft_incl E L α β → lctx_lft_alive E L (pctx_lft K) →
     lctx_lft_incl E L α (pctx_blft (PShr α K')) →
-    lctx_lft_alive E L (pctx_alft (PShr α K')) →
+    lctx_lft_alive E L (pctx_lft (PShr α K')) →
     skips 1 (&ˢ (pe_ptr (proj_place K K' p)))%E = e →
     typed_instr E L I (p ◁ₗ pctx_plug K (ShrBlocked lt β) +:: idx_tctx (proj_paths pjs)) e
       (λ v, v ◁ᵥ &shr{α} ty +:: p ◁ₗ pctx_plug K (ShrBlocked lt β) +:: idx_tctx (proj_paths pjs))
@@ -942,8 +942,8 @@ Section proj_whole.
       `{!PctxNoShr K} `{!PctxVRoot K} (lt: lty ℭ) β α pjs (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
     proj_ctx pjs (lty_fold lt) K' ty g s o → lty_sagree lt K' →
     lty_ofty lt = false →
-    lctx_lft_incl E L α β → lctx_lft_alive E L (pctx_alft K) →
-    Copy ty → lctx_lft_alive E L (pctx_alft (PShr α K')) →
+    lctx_lft_incl E L α β → lctx_lft_alive E L (pctx_lft K) →
+    Copy ty → lctx_lft_alive E L (pctx_lft (PShr α K')) →
     skips 1 (!ᶜ{ty_mty ty} (pe_addr (proj_place K K' p)))%E = e →
     typed_instr E L I (p ◁ₗ pctx_plug K (ShrBlocked lt β) +:: idx_tctx (proj_paths pjs)) e
       (λ v, v ◁ᵥ ty +:: p ◁ₗ pctx_plug K (ShrBlocked lt β) +:: idx_tctx (proj_paths pjs))
@@ -965,9 +965,9 @@ Section proj_whole.
       `{!PctxNoShr K} `{!PctxVRoot K} (lt: lty ℭ) β α pjs (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
     proj_ctx pjs (lty_fold lt) K' ty g s o → lty_sagree lt K' → pctx_shr_bor_ok (PShr α K') →
     lty_ofty lt = false → lctx_lft_incl E L α β →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     lctx_lft_incl E L α (pctx_blft (PShr α K')) →
-    lctx_lft_alive E L (pctx_alft (PShr α K')) →
+    lctx_lft_alive E L (pctx_lft (PShr α K')) →
     skips 1 (&ˢ (pe_ptr (proj_place K K' p)))%E = e →
     typed_instr E L I (p ◁ₗ pctx_plug K (ShrBlocked lt β) +:: idx_tctx (proj_paths pjs)) e
       (λ v, v ◁ᵥ &shr{α} ty +:: p ◁ₗ pctx_plug K (ShrBlocked lt β) +:: idx_tctx (proj_paths pjs))
@@ -1006,13 +1006,13 @@ Section proj_read.
       (~~𝔄 → ~~𝔄 → Prop) → nat → Prop :=
   | prd_unf pjs (T: type ℭ) {𝔅} (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o k :
       proj_unf E L K pjs T K' ty g s o k →
-      lctx_lft_alive E L (pctx_alft (pctx_app K K')) →
+      lctx_lft_alive E L (pctx_lft (pctx_app K K')) →
       proj_rd E L K (OfTy T) pjs T K' ty g o (pctx_meq K' K) (k + S k)
   | prd_shr α (lt: lty ℭ) pjs (T: type ℭ) {𝔅} (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o :
       proj_ctx pjs T K' ty g s o → pctx_shr_bor_ok K →
       pctx_sleaf E L K α lt T lt →
-      lctx_lft_incl E L α (pctx_blft K) → lctx_lft_alive E L (pctx_alft K) →
-      lctx_lft_alive E L (pctx_alft (PShr α K')) →
+      lctx_lft_incl E L α (pctx_blft K) → lctx_lft_alive E L (pctx_lft K) →
+      lctx_lft_alive E L (pctx_lft (PShr α K')) →
       proj_rd E L K lt pjs T K' ty g o (λ x x', x' = x) (S (lty_num_skips lt)).
 
   Local Lemma skips_add a b e : skips (a + b) e = skips a (skips b e).

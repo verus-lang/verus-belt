@@ -80,7 +80,7 @@ Section uniq_slice.
   Lemma vplace_ghost_change_gen {𝔅 𝔄 ℭl ℭl'} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt lt': lty 𝔅) (T: tctx ℭl) (T': tctx ℭl') (f: plist (~~) ℭl')
       (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     lty_fold lt' = lty_fold lt → lty_size lt' = lty_size lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
     lty_blk_ok E L K lt lt' →
     pctx_hnsl K → lty_wf_to (pctx_pos K) lt lt' →
@@ -106,7 +106,7 @@ Section uniq_slice.
     { iApply (pat_mix_of_blk_ok with "L E"); [apply pctx_no_shr_holds|done]. }
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Ghalf Alv"). }
     iDestruct (lc_weaken (pctx_vacc_cred K D + (D + 1)) with "£") as "[£a £c]";
       [have := pctx_vacc_cred_le K D; rewrite /advance_credits; nia|].
@@ -138,7 +138,7 @@ Section uniq_slice.
   Lemma type_change_vplace_gen_instr {𝔅 𝔄 ℭl ℭl'} E L I p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt lt': lty 𝔅) (T: tctx ℭl) (T': tctx ℭl') (f: plist (~~) ℭl')
       (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     lty_fold lt' = lty_fold lt → lty_size lt' = lty_size lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
     lty_blk_ok E L K lt lt' →
     pctx_hnsl K → lty_wf_to (pctx_pos K) lt lt' →
@@ -325,7 +325,7 @@ Section uniq_slice.
 
   Lemma ghost_unfold_vplace_asslice {𝔄 𝔅} `{!Sized 𝔄} E L p n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (OfTy (array_ty n ty))) +[] (pctx_plug K (AsSliceLty n ty (SliceLty ty))) +[] 2
       (λ post '-[x], post -[x]).
   Proof.
@@ -340,7 +340,7 @@ Section uniq_slice.
 
   Lemma type_unfold_vplace_asslice_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (array_ty n ty))] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (AsSliceLty n ty (SliceLty ty))])
       (λ post '-[x], post -[x]).
@@ -348,7 +348,7 @@ Section uniq_slice.
 
   Lemma ghost_fold_vplace_asslice {𝔄 𝔅} E L p n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (AsSliceLty n ty (SliceLty ty))) +[] (pctx_plug K (OfTy (array_ty n ty))) +[] 2
       (λ post '-[x], post -[x]).
   Proof.
@@ -363,7 +363,7 @@ Section uniq_slice.
 
   Lemma type_fold_vplace_asslice_instr {𝔄 𝔅} E L I p n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (AsSliceLty n ty (SliceLty ty))] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (OfTy (array_ty n ty))])
       (λ post '-[x], post -[x]).

@@ -1134,12 +1134,12 @@ print proj_place -- the place expression of a projection: the hole of `K'` below
 
 > Definitions of the side conditions of the place rules below.
 
-print pctx_alft -- the lifetime that must be alive to access the focus (through `&uniq`s and `&shr`s): each `&uniq` with no opened node below it (`pctx_fopen`), `pctx_salv` at the first view; no lifetime of a type; `static` on an owned path
+print pctx_lft -- the lifetime that must be alive to access the focus (through `&uniq`s and `&shr`s): `pctx_lft'` from `static`; `static` on an owned path
 print pctx_fopen -- the lifetime kept alive by the first opened node on the path (the `&uniq`s above it need not be alive)
 print pctx_blft -- the lifetime under which the focus is borrowed/blocked
 print pctx_slft -- the lifetime of a shared reference to the focus
 print lty_blk_ok -- the blocked lifetimes of a new place type `lt'` at the focus (replacing `lt`): each was blocked in `lt` (and kept alive by an opened node there if it is in `lt'`), or is included in `pctx_blft K`; `lty_blk_ok_nil` (no blocked lifetimes), `lty_blk_ok_same`, `lty_blk_ok_incl`
-print pctx_salv -- the lifetime that must be alive below a `&shr` step
+print pctx_lft' -- the lifetime that must be alive to access the focus, below lifetimes `κ` that must be alive above: each `&uniq`, `&shr` and resolved `&uniq` on the path adds its lifetime, an opened node drops the lifetimes above it (its outer tokens keep them alive); no lifetime of a type
 print pctx_rleaf -- the focus is a readable leaf (a resolved leaf only in the owned part of the place, from `lty_wf`)
 print lty_rleaf -- the readable leaves; also a compound place as a whole (`lty_rleaf_comp`, at its folded type, while `lty_rlft` is alive)
 print lty_crleaf -- a compound place readable as a whole (structs without a tail whose fields have no zero-sized cells, the slice place of an array with its array and split-slice nodes `slty_crleaf`, unfolded unions of `Copy` field types whose valid fields have no zero-sized cells (`ultys_crleaf`), unblocked and shared-blocked leaves of `Copy` types)
@@ -1540,7 +1540,7 @@ check type_vplace_slice_split_path_instr -- the same at a slice-typed hole that 
 == Case analysis on enums
 
 check type_case_vplace_deep -- match on an enum place (`p ◁ₗ pctx_plug K _`, `PctxNoShr K`): owned (`K = POwn n K'`, the liveness premise `static` on an owned path) or behind `&uniq`/boxes
-check type_case_vplace_sumany_deep -- the same for an enum at any variant, owned or behind `&uniq`/boxes (`p ◁ₗ pctx_plug K _`, `PctxNoShr K`): strictly inside the referent of the innermost unique borrow, or that whole referent (the discriminant read while the body of the borrow is open); no `Skip`; the lifetimes to access the path alive (`pctx_alft`)
+check type_case_vplace_sumany_deep -- the same for an enum at any variant, owned or behind `&uniq`/boxes (`p ◁ₗ pctx_plug K _`, `PctxNoShr K`): strictly inside the referent of the innermost unique borrow, or that whole referent (the discriminant read while the body of the borrow is open); no `Skip`; the lifetimes to access the path alive (`pctx_lft`)
 print discr_rest -- no read of the discriminator overlaps the payload of variant `j` (tagged layouts, `discr_rest_tagged`)
 print sumany_discr -- the discriminant of an enum at any variant can be read: at each variant, `discr_rest` or the payload owns its bytes (`lty_forget`: moved-out leaves in the payload of an enum keep the bytes of the moved value; a blocked leaf owns none)
 check discr_rest_tagged -- tagged layouts read the tag only

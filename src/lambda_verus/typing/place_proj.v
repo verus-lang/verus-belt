@@ -212,7 +212,7 @@ Section steps.
 
   Lemma proj_field_unfold {𝔄lb 𝔄 𝔄la ℭ} E L p Lay (K: pctx (structₛ Lay (𝔄lb ++ 𝔄 :: 𝔄la)) ℭ)
       `{!PctxNoShr K} `{!PctxVRoot K} (tyb: typel 𝔄lb) (ty: type 𝔄) (tya: typel 𝔄la) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (OfTy (struct_ty Lay (tyb h++ ty +:: tya)))) +[]
       (pctx_plug (pctx_app K (Kfield Lay tyb tya)) (OfTy ty)) +[] 2
       (λ post '-[x], post -[x]).
@@ -222,7 +222,7 @@ Section steps.
 
   Lemma proj_field_fold {𝔄lb 𝔄 𝔄la ℭ} E L p Lay (K: pctx (structₛ Lay (𝔄lb ++ 𝔄 :: 𝔄la)) ℭ)
       `{!PctxNoShr K} `{!PctxVRoot K} (tyb: typel 𝔄lb) (ty: type 𝔄) (tya: typel 𝔄la) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug (pctx_app K (Kfield Lay tyb tya)) (OfTy ty)) +[]
       (pctx_plug K (OfTy (struct_ty Lay (tyb h++ ty +:: tya)))) +[] 2
       (λ post '-[x], post -[x]).
@@ -235,14 +235,14 @@ Section steps.
 
   Lemma proj_own_unfold {𝔄 ℭ} `{!Sized 𝔄} E L p (K: pctx (boxₛ 𝔄) ℭ) `{!PctxNoShr K}
       `{!PctxVRoot K} n (ty: type 𝔄) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (OfTy (own_ty n ty))) +[]
       (pctx_plug (pctx_app K (POwn n PHole)) (OfTy ty)) +[] 2 (λ post '-[x], post -[x]).
   Proof. intros. rewrite pctx_plug_app /=. apply ghost_unfold_vplace_own_any; [apply _|apply _|left; apply sized|done]. Qed.
 
   Lemma proj_own_fold {𝔄 ℭ} `{!Sized 𝔄} E L p (K: pctx (boxₛ 𝔄) ℭ) `{!PctxNoShr K}
       `{!PctxVRoot K} n (ty: type 𝔄) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug (pctx_app K (POwn n PHole)) (OfTy ty)) +[]
       (pctx_plug K (OfTy (own_ty n ty))) +[] 2 (λ post '-[x], post -[x]).
   Proof.
@@ -254,14 +254,14 @@ Section steps.
 
   Lemma proj_uniq_unfold {𝔄 ℭ} E L p (K: pctx (uniq_borₛ 𝔄) ℭ) `{!PctxNoShr K}
       `{!PctxVRoot K} κ (ty: type 𝔄) :
-    lctx_lft_alive E L (pctx_alft K ⊓ κ) →
+    lctx_lft_alive E L (pctx_lft K ⊓ κ) →
     vplace_ghost E L p (pctx_plug K (OfTy (&uniq{κ} ty)%T)) +[]
       (pctx_plug (pctx_app K (PUniq κ PHole)) (OfTy ty)) +[] 2 (λ post '-[x], post -[x]).
   Proof. intros. rewrite pctx_plug_app /=. by apply ghost_unfold_vplace_uniq. Qed.
 
   Lemma proj_uniq_fold {𝔄 ℭ} E L p (K: pctx (uniq_borₛ 𝔄) ℭ) `{!PctxNoShr K}
       `{!PctxVRoot K} κ (ty: type 𝔄) :
-    lctx_lft_alive E L (pctx_alft K ⊓ κ) →
+    lctx_lft_alive E L (pctx_lft K ⊓ κ) →
     vplace_ghost E L p (pctx_plug (pctx_app K (PUniq κ PHole)) (OfTy ty)) +[]
       (pctx_plug K (OfTy (&uniq{κ} ty)%T)) +[] 2
       (λ post '-[x], λ mask π, ∀ d g idx,
@@ -281,14 +281,14 @@ Section steps.
 
   Lemma proj_index_uarr_unfold {𝔄 𝔅} `{!Sized 𝔄} E L p n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) pi (w: ~~𝔄) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (OfTy (array_ty n ty))) +[pi ◁ᵥ int_ty usize]
       (pctx_plug (pctx_app K (PAsSlice n ty (Kidx ty (VariableLength pi) w PHole))) (OfTy ty)) +[] (2 + (2 + (2 + 2)))
       (λ post '-[x; z], λ mask π,
         Z.to_nat z < n ∧ (px_len (VariableLength pi) 0 = Z.to_nat z → post -[x] mask π)).
   Proof.
     intros Alv.
-    have Alv' : lctx_lft_alive E L (pctx_alft K).
+    have Alv' : lctx_lft_alive E L (pctx_lft K).
     { done. }
     pose proof (ghost_unfold_vplace_asslice E L p n K ty Alv) as H1.
     pose proof (ghost_vplace_asslice_split_path E L p n K PHole ty pi
@@ -309,13 +309,13 @@ Section steps.
 
   Lemma proj_index_uarr_fold {𝔄 𝔅} `{!Sized 𝔄} E L p n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) pi (w: ~~𝔄) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug (pctx_app K (PAsSlice n ty (Kidx ty (VariableLength pi) w PHole))) (OfTy ty)) +[]
       (pctx_plug K (OfTy (array_ty n ty))) +[pi ◁ᵥ int_ty usize] (2 + (2 + (2 + 2)))
       (λ post '-[x], post -[x; Z.of_nat (px_len (VariableLength pi) 0)]).
   Proof.
     intros Alv.
-    have Alv' : lctx_lft_alive E L (pctx_alft K).
+    have Alv' : lctx_lft_alive E L (pctx_lft K).
     { done. }
     pose proof (ghost_fold_vplace_asslice E L p n K ty Alv') as H1.
     pose proof (ghost_vplace_asslice_join_path E L p n K PHole ty pi
@@ -336,13 +336,13 @@ Section steps.
 
   Lemma proj_cindex_uarr_unfold {𝔄 𝔅} `{!Sized 𝔄} E L p n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) k (w: ~~𝔄) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (OfTy (array_ty n ty))) +[]
       (pctx_plug (pctx_app K (PAsSlice n ty (Kidx ty (ConstLength k) w PHole))) (OfTy ty)) +[] (2 + (2 + (2 + 2)))
       (λ post '-[x], λ mask π, k < n ∧ post -[x] mask π).
   Proof.
     intros Alv.
-    have Alv' : lctx_lft_alive E L (pctx_alft K).
+    have Alv' : lctx_lft_alive E L (pctx_lft K).
     { done. }
     pose proof (ghost_unfold_vplace_asslice E L p n K ty Alv) as H1.
     pose proof (ghost_vplace_asslice_split_const E L p n K PHole ty k
@@ -363,13 +363,13 @@ Section steps.
 
   Lemma proj_cindex_uarr_fold {𝔄 𝔅} `{!Sized 𝔄} E L p n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) k (w: ~~𝔄) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug (pctx_app K (PAsSlice n ty (Kidx ty (ConstLength k) w PHole))) (OfTy ty)) +[]
       (pctx_plug K (OfTy (array_ty n ty))) +[] (2 + (2 + (2 + 2)))
       (λ post '-[x], post -[x]).
   Proof.
     intros Alv.
-    have Alv' : lctx_lft_alive E L (pctx_alft K).
+    have Alv' : lctx_lft_alive E L (pctx_lft K).
     { done. }
     pose proof (ghost_fold_vplace_asslice E L p n K ty Alv') as H1.
     pose proof (ghost_vplace_asslice_join_const E L p n K PHole ty k
@@ -390,14 +390,14 @@ Section steps.
   Lemma proj_index_uslice_unfold {𝔄 𝔅} `{!Sized 𝔄} E L p (K: pctx (sliceₛ 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} κ (ty: type 𝔄) pi (w: ~~𝔄) :
     pctx_uend K = Some κ →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (OfTy (slice_ty ty))) +[pi ◁ᵥ int_ty usize]
       (pctx_plug (pctx_app K (Kidx ty (VariableLength pi) w PHole)) (OfTy ty)) +[] (2 + (2 + (2 + 2)))
       (λ post '-[x; z], λ mask π, Z.to_nat z < length (pctx_get K x.1) ∧
         (px_len (VariableLength pi) 0 = Z.to_nat z → post -[x] mask π)).
   Proof.
     intros Hu Alv.
-    have Alv' : lctx_lft_alive E L (pctx_alft K).
+    have Alv' : lctx_lft_alive E L (pctx_lft K).
     { done. }
     pose proof (ghost_unfold_vplace_uniq_slice E L p K κ ty Hu Alv) as H1.
     pose proof (ghost_vplace_slice_split_path E L p K PHole ty pi (pctx_hnsl_uend K κ Hu)
@@ -420,13 +420,13 @@ Section steps.
   Lemma proj_index_uslice_fold {𝔄 𝔅} `{!Sized 𝔄} E L p (K: pctx (sliceₛ 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} κ (ty: type 𝔄) pi (w: ~~𝔄) :
     pctx_uend K = Some κ →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug (pctx_app K (Kidx ty (VariableLength pi) w PHole)) (OfTy ty)) +[]
       (pctx_plug K (OfTy (slice_ty ty))) +[pi ◁ᵥ int_ty usize] (2 + (2 + (2 + 2)))
       (λ post '-[x], post -[x; Z.of_nat (px_len (VariableLength pi) 0)]).
   Proof.
     intros Hu Alv.
-    have Alv' : lctx_lft_alive E L (pctx_alft K).
+    have Alv' : lctx_lft_alive E L (pctx_lft K).
     { done. }
     pose proof (ghost_fold_vplace_uniq_slice E L p K κ ty Hu Alv') as H1.
     pose proof (ghost_vplace_slice_join_path E L p K PHole ty pi (pctx_hnsl_uend K κ Hu)
@@ -449,13 +449,13 @@ Section steps.
   Lemma proj_cindex_uslice_unfold {𝔄 𝔅} `{!Sized 𝔄} E L p (K: pctx (sliceₛ 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} κ (ty: type 𝔄) k (w: ~~𝔄) :
     pctx_uend K = Some κ →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (OfTy (slice_ty ty))) +[]
       (pctx_plug (pctx_app K (Kidx ty (ConstLength k) w PHole)) (OfTy ty)) +[] (2 + (2 + (2 + 2)))
       (λ post '-[x], λ mask π, k < length (pctx_get K x.1) ∧ post -[x] mask π).
   Proof.
     intros Hu Alv.
-    have Alv' : lctx_lft_alive E L (pctx_alft K).
+    have Alv' : lctx_lft_alive E L (pctx_lft K).
     { done. }
     pose proof (ghost_unfold_vplace_uniq_slice E L p K κ ty Hu Alv) as H1.
     pose proof (ghost_vplace_slice_split_const E L p K PHole ty k (pctx_hnsl_uend K κ Hu)
@@ -478,13 +478,13 @@ Section steps.
   Lemma proj_cindex_uslice_fold {𝔄 𝔅} `{!Sized 𝔄} E L p (K: pctx (sliceₛ 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} κ (ty: type 𝔄) k (w: ~~𝔄) :
     pctx_uend K = Some κ →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug (pctx_app K (Kidx ty (ConstLength k) w PHole)) (OfTy ty)) +[]
       (pctx_plug K (OfTy (slice_ty ty))) +[] (2 + (2 + (2 + 2)))
       (λ post '-[x], post -[x]).
   Proof.
     intros Hu Alv.
-    have Alv' : lctx_lft_alive E L (pctx_alft K).
+    have Alv' : lctx_lft_alive E L (pctx_lft K).
     { done. }
     pose proof (ghost_fold_vplace_uniq_slice E L p K κ ty Hu Alv') as H1.
     pose proof (ghost_vplace_slice_join_const E L p K PHole ty k (pctx_hnsl_uend K κ Hu)
@@ -513,13 +513,13 @@ Section steps.
   Lemma proj_cindex_uslice_end_unfold {𝔄 𝔅} `{!Sized 𝔄} E L p (K: pctx (sliceₛ 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} κ (ty: type 𝔄) k (w: ~~𝔄) :
     0 < k → pctx_uend K = Some κ →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (OfTy (slice_ty ty))) +[]
       (pctx_plug (pctx_app K (Kidx ty (EndLength k) w PHole)) (OfTy ty)) +[] (2 + (2 + (2 + 2)))
       (λ post '-[x], λ mask π, k ≤ length (pctx_get K x.1) ∧ post -[x] mask π).
   Proof.
     intros Hk0 Hu Alv.
-    have Alv' : lctx_lft_alive E L (pctx_alft K).
+    have Alv' : lctx_lft_alive E L (pctx_lft K).
     { done. }
     pose proof (ghost_unfold_vplace_uniq_slice E L p K κ ty Hu Alv) as H1.
     pose proof (ghost_vplace_slice_split_end E L p K PHole ty k (pctx_hnsl_uend K κ Hu)
@@ -543,13 +543,13 @@ Section steps.
   Lemma proj_cindex_uslice_end_fold {𝔄 𝔅} `{!Sized 𝔄} E L p (K: pctx (sliceₛ 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} κ (ty: type 𝔄) k (w: ~~𝔄) :
     pctx_uend K = Some κ →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug (pctx_app K (Kidx ty (EndLength k) w PHole)) (OfTy ty)) +[]
       (pctx_plug K (OfTy (slice_ty ty))) +[] (2 + (2 + (2 + 2)))
       (λ post '-[x], post -[x]).
   Proof.
     intros Hu Alv.
-    have Alv' : lctx_lft_alive E L (pctx_alft K).
+    have Alv' : lctx_lft_alive E L (pctx_lft K).
     { done. }
     pose proof (ghost_fold_vplace_uniq_slice E L p K κ ty Hu Alv') as H1.
     pose proof (ghost_vplace_slice_join_end E L p K PHole ty k (pctx_hnsl_uend K κ Hu)
@@ -628,7 +628,7 @@ Section steps.
   Lemma proj_shr_unfold {𝔄 ℭ 𝔅} E L p (K: pctx (at_locₛ 𝔄) ℭ) `{!PctxNoShr K} `{!PctxVRoot K}
       κ (ty: type 𝔄) pjs (K': pctx 𝔅 𝔄) tyh g s o :
     proj_ctx pjs ty K' tyh g s o →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (OfTy (&shr{κ} ty)%T)) (idx_tctx (proj_paths pjs))
       (pctx_plug (pctx_app K (PShr κ K')) (OfTy tyh)) +[] (2 + 2)
       (λ post '(x -:: zs), λ mask π, o (idx_vals zs) (pctx_get K x.1).2 ∧
@@ -659,7 +659,7 @@ Section steps.
   Lemma proj_shr_fold {𝔄 ℭ 𝔅} E L p (K: pctx (at_locₛ 𝔄) ℭ) `{!PctxNoShr K} `{!PctxVRoot K}
       κ (ty: type 𝔄) pjs (K': pctx 𝔅 𝔄) tyh g s o :
     proj_ctx pjs ty K' tyh g s o →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug (pctx_app K (PShr κ K')) (OfTy tyh)) +[]
       (pctx_plug K (OfTy (&shr{κ} ty)%T)) (idx_tctx (proj_paths pjs)) (2 + 2)
       (λ post '-[x], post (x -:: idx_models (proj_paths pjs))).
@@ -699,8 +699,8 @@ Section steps.
 
 
   (** The lifetimes of the hole of a context at a fat position (tail fields only). *)
-  Lemma lctx_lft_alive_pctx_alft_fat E L {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxOwnedPath K} :
-    pctx_fat K true = true → lctx_lft_alive E L (pctx_alft K).
+  Lemma lctx_lft_alive_pctx_lft_fat E L {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxOwnedPath K} :
+    pctx_fat K true = true → lctx_lft_alive E L (pctx_lft K).
   Proof.
     rename select (PctxOwnedPath K) into HK. rewrite /PctxOwnedPath in HK.
     induction K; simpl in *; try done; [intros _; apply lctx_lft_alive_static|].
@@ -737,8 +737,8 @@ Section steps.
     have Hh : pctx_hnsl Kt by exact (pctx_hnsl_fat _ true Hft).
     have ? : PctxOwnedPath (pctx_app K0 (GPField SL true lb PHole +[])).
     { apply pctx_owned_app; [apply _|done]. }
-    have Alv' : lctx_lft_alive E L (pctx_alft Kt).
-    { exact (lctx_lft_alive_pctx_alft_fat E L _ Hft). }
+    have Alv' : lctx_lft_alive E L (pctx_lft Kt).
+    { exact (lctx_lft_alive_pctx_lft_fat E L _ Hft). }
     pose proof (vplace_ghost_seq _ _ _ _ _ _ _ _ _ _ _ _ _ (ghost_unfold_oplace_tstruct E L p m SL K0 tyl ty (pctx_fat_hfat K0 true Hf))
       (ghost_oplace_tstruct_tail_to_slice E L p m SL K0 lb ty (pctx_fat_hfat K0 true Hf))) as H01.
     pose proof (H01) as H1.
@@ -777,8 +777,8 @@ Section steps.
     have Hh : pctx_hnsl Kt by exact (pctx_hnsl_fat _ true Hft).
     have ? : PctxOwnedPath (pctx_app K0 (GPField SL true lb PHole +[])).
     { apply pctx_owned_app; [apply _|done]. }
-    have Alv' : lctx_lft_alive E L (pctx_alft Kt).
-    { exact (lctx_lft_alive_pctx_alft_fat E L _ Hft). }
+    have Alv' : lctx_lft_alive E L (pctx_lft Kt).
+    { exact (lctx_lft_alive_pctx_lft_fat E L _ Hft). }
     pose proof (vplace_ghost_seq _ _ _ _ _ _ _ _ _ _ _ _ _ (ghost_oplace_tstruct_slice_to_tail E L p m SL K0 lb ty (pctx_fat_hfat K0 true Hf))
       (ghost_fold_oplace_tstruct E L p m SL K0 tyl ty (pctx_fat_hfat K0 true Hf))) as H01.
     pose proof (H01) as H1.
@@ -817,8 +817,8 @@ Section steps.
     have Hh : pctx_hnsl Kt by exact (pctx_hnsl_fat _ true Hft).
     have ? : PctxOwnedPath (pctx_app K0 (GPField SL true lb PHole +[])).
     { apply pctx_owned_app; [apply _|done]. }
-    have Alv' : lctx_lft_alive E L (pctx_alft Kt).
-    { exact (lctx_lft_alive_pctx_alft_fat E L _ Hft). }
+    have Alv' : lctx_lft_alive E L (pctx_lft Kt).
+    { exact (lctx_lft_alive_pctx_lft_fat E L _ Hft). }
     pose proof (vplace_ghost_seq _ _ _ _ _ _ _ _ _ _ _ _ _ (ghost_unfold_oplace_tstruct E L p m SL K0 tyl ty (pctx_fat_hfat K0 true Hf))
       (ghost_oplace_tstruct_tail_to_slice E L p m SL K0 lb ty (pctx_fat_hfat K0 true Hf))) as H01.
     pose proof (H01) as H1.
@@ -857,8 +857,8 @@ Section steps.
     have Hh : pctx_hnsl Kt by exact (pctx_hnsl_fat _ true Hft).
     have ? : PctxOwnedPath (pctx_app K0 (GPField SL true lb PHole +[])).
     { apply pctx_owned_app; [apply _|done]. }
-    have Alv' : lctx_lft_alive E L (pctx_alft Kt).
-    { exact (lctx_lft_alive_pctx_alft_fat E L _ Hft). }
+    have Alv' : lctx_lft_alive E L (pctx_lft Kt).
+    { exact (lctx_lft_alive_pctx_lft_fat E L _ Hft). }
     pose proof (vplace_ghost_seq _ _ _ _ _ _ _ _ _ _ _ _ _ (ghost_oplace_tstruct_slice_to_tail E L p m SL K0 lb ty (pctx_fat_hfat K0 true Hf))
       (ghost_fold_oplace_tstruct E L p m SL K0 tyl ty (pctx_fat_hfat K0 true Hf))) as H01.
     pose proof (H01) as H1.
@@ -893,15 +893,15 @@ Section steps.
       (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) from k `{!ArrayLen k}
       (w: ~~(arrayₛ k 𝔄)) :
     0 < k →
-    lctx_lft_alive E L (pctx_alft K) →
-    lctx_lft_alive E L (pctx_alft (pctx_app K (PAsSlice n ty (Ksub ty from k w PHole)))) →
+    lctx_lft_alive E L (pctx_lft K) →
+    lctx_lft_alive E L (pctx_lft (pctx_app K (PAsSlice n ty (Ksub ty from k w PHole)))) →
     vplace_ghost E L p (pctx_plug K (OfTy (array_ty n ty))) +[]
       (pctx_plug (pctx_app K (PAsSlice n ty (Ksub ty from k w PHole))) (OfTy (array_ty k ty))) +[]
       (2 + (2 + (2 + (2 + 2))))
       (λ post '-[x], λ mask π, from + k ≤ n ∧ post -[x] mask π).
   Proof.
     intros Hk Alv Alvk.
-    have Alv' : lctx_lft_alive E L (pctx_alft K).
+    have Alv' : lctx_lft_alive E L (pctx_lft K).
     { done. }
     have ? : PctxNoShr (pctx_app K (PAsSlice n ty (Ksub ty from k w PHole))).
     { apply pctx_no_shr_app; [done|]. by rewrite /PctxNoShr. }
@@ -912,7 +912,7 @@ Section steps.
       ty k ltac:(done) Alv') as H3.
     pose proof (ghost_vplace_asslice_subslice_to_asarray E L p n K (Ks2k ty from k) ty k w Hk
       ltac:(done) Alv') as H4.
-    have Alvk' : lctx_lft_alive E L (pctx_alft (pctx_app K (PAsSlice n ty (Ksub ty from k w PHole)))).
+    have Alvk' : lctx_lft_alive E L (pctx_lft (pctx_app K (PAsSlice n ty (Ksub ty from k w PHole)))).
     { done. }
     pose proof (ghost_fold_vplace_asslice E L p k (pctx_app K (PAsSlice n ty (Ksub ty from k w PHole))) ty
       Alvk') as H5.
@@ -931,15 +931,15 @@ Section steps.
       (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) from k `{!ArrayLen k}
       (w: ~~(arrayₛ k 𝔄)) :
     0 < k →
-    lctx_lft_alive E L (pctx_alft K) →
-    lctx_lft_alive E L (pctx_alft (pctx_app K (PAsSlice n ty (Ksub ty from k w PHole)))) →
+    lctx_lft_alive E L (pctx_lft K) →
+    lctx_lft_alive E L (pctx_lft (pctx_app K (PAsSlice n ty (Ksub ty from k w PHole)))) →
     vplace_ghost E L p
       (pctx_plug (pctx_app K (PAsSlice n ty (Ksub ty from k w PHole))) (OfTy (array_ty k ty))) +[]
       (pctx_plug K (OfTy (array_ty n ty))) +[] (2 + (2 + (2 + (2 + 2))))
       (λ post '-[x], post -[x]).
   Proof.
     intros Hk Alv Alvk.
-    have Alv' : lctx_lft_alive E L (pctx_alft K).
+    have Alv' : lctx_lft_alive E L (pctx_lft K).
     { done. }
     have ? : PctxNoShr (pctx_app K (PAsSlice n ty (Ksub ty from k w PHole))).
     { apply pctx_no_shr_app; [done|]. by rewrite /PctxNoShr. }
@@ -984,27 +984,20 @@ Section steps.
     apply lctx_lft_incl_intersect_r, lctx_lft_incl_refl.
   Qed.
 
-  Lemma pctx_fopen_app_none {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) :
-    pctx_fopen (pctx_app K1 K2) = None → pctx_fopen K1 = None.
-  Proof. induction K1; simpl; intros; try done; eauto. Qed.
-
-  Lemma lctx_lft_alive_pctx_alft_app E L {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) :
-    pctx_no_shr K1 → lctx_lft_alive E L (pctx_alft K1) → lctx_lft_alive E L (pctx_alft K2) →
-    lctx_lft_alive E L (pctx_alft (pctx_app K1 K2)).
+  Lemma lctx_lft_alive_pctx_lft_app E L {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) :
+    pctx_no_shr K1 → lctx_lft_alive E L (pctx_lft K1) → lctx_lft_alive E L (pctx_lft K2) →
+    lctx_lft_alive E L (pctx_lft (pctx_app K1 K2)).
   Proof.
-    induction K1; cbn [pctx_app pctx_alft pctx_no_shr]; intros HK H1 H2; try done;
-      try (by apply IHK1); try (apply IHK1; naive_solver).
-    apply lctx_lft_alive_intersect.
-    - destruct (pctx_fopen (pctx_app K1 K2)) eqn:Hf; [apply lctx_lft_alive_static|].
-      rewrite (pctx_fopen_app_none K1 K2 Hf) in H1. by eapply lctx_lft_alive_l.
-    - exact (IHK1 _ HK (lctx_lft_alive_r _ _ _ _ H1) H2).
+    intros _ H1 H2. eapply lctx_lft_alive_incl; [exact (lctx_lft_alive_intersect _ _ _ _ H1 H2)|].
+    iIntros "_ !> _". iApply lft_incl_subseteq. rewrite {1}/pctx_lft pctx_lft'_app.
+    apply pctx_lft'_subseteq.
   Qed.
 
   Lemma proj_tindex_uniq_unfold {𝔄l 𝔄 𝔅} `{!Sized 𝔄} E L p SL
       (K: pctx (tstructₛ SL (𝔄l ++ [sliceₛ 𝔄])) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (tyl: typel 𝔄l) (ty: type 𝔄) pi (w: ~~𝔄) :
     is_Some (pctx_uend K) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (OfTy (tstruct_ty SL (tyl h++ +[slice_ty ty])))) +[pi ◁ᵥ int_ty usize]
       (pctx_plug (pctx_app K (GPField SL true (hmap (λ _ ty, OfTy ty) tyl)
         (Kidx ty (VariableLength pi) w PHole) +[])) (OfTy ty)) +[] (2 + (2 + (2 + (2 + 2))))
@@ -1014,13 +1007,13 @@ Section steps.
   Proof.
     intros Hu Alv. set lb := hmap (λ _ ty, OfTy ty) tyl.
     set T := tstruct_ty SL (tyl h++ +[slice_ty ty]).
-    have Alv' : lctx_lft_alive E L (pctx_alft K).
+    have Alv' : lctx_lft_alive E L (pctx_lft K).
     { done. }
     set Kt := pctx_app K (GPField SL true lb (PHole (𝔅:=sliceₛ 𝔄)) +[]).
     have ? : PctxNoShr Kt by apply pctx_no_shr_app.
     have Hh : pctx_hnsl Kt by apply pctx_hnsl_app; [by destruct Hu as [κ Hu]; eapply pctx_hnsl_uend|].
-    have AlvS : lctx_lft_alive E L (pctx_alft Kt).
-    { apply lctx_lft_alive_pctx_alft_app; [apply pctx_no_shr_holds|done|simpl; apply lctx_lft_alive_static]. }
+    have AlvS : lctx_lft_alive E L (pctx_lft Kt).
+    { apply lctx_lft_alive_pctx_lft_app; [apply pctx_no_shr_holds|done|simpl; apply lctx_lft_alive_static]. }
     pose proof (ghost_unfold_vplace_tstruct E L p SL K tyl ty Hu Alv) as H0.
     pose proof (ghost_uniq_tstruct_tail_to_slice E L p SL K lb ty
       Hu (tstruct_place_pat SL tyl ty) Alv') as H1.
@@ -1046,7 +1039,7 @@ Section steps.
       (K: pctx (tstructₛ SL (𝔄l ++ [sliceₛ 𝔄])) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (tyl: typel 𝔄l) (ty: type 𝔄) pi (w: ~~𝔄) :
     is_Some (pctx_uend K) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug (pctx_app K (GPField SL true (hmap (λ _ ty, OfTy ty) tyl)
         (Kidx ty (VariableLength pi) w PHole) +[])) (OfTy ty)) +[]
       (pctx_plug K (OfTy (tstruct_ty SL (tyl h++ +[slice_ty ty])))) +[pi ◁ᵥ int_ty usize] (2 + (2 + (2 + (2 + 2))))
@@ -1054,13 +1047,13 @@ Section steps.
   Proof.
     intros Hu Alv. set lb := hmap (λ _ ty, OfTy ty) tyl.
     set T := tstruct_ty SL (tyl h++ +[slice_ty ty]).
-    have Alv' : lctx_lft_alive E L (pctx_alft K).
+    have Alv' : lctx_lft_alive E L (pctx_lft K).
     { done. }
     set Kt := pctx_app K (GPField SL true lb (PHole (𝔅:=sliceₛ 𝔄)) +[]).
     have ? : PctxNoShr Kt by apply pctx_no_shr_app.
     have Hh : pctx_hnsl Kt by apply pctx_hnsl_app; [by destruct Hu as [κ Hu]; eapply pctx_hnsl_uend|].
-    have AlvS : lctx_lft_alive E L (pctx_alft Kt).
-    { apply lctx_lft_alive_pctx_alft_app; [apply pctx_no_shr_holds|done|simpl; apply lctx_lft_alive_static]. }
+    have AlvS : lctx_lft_alive E L (pctx_lft Kt).
+    { apply lctx_lft_alive_pctx_lft_app; [apply pctx_no_shr_holds|done|simpl; apply lctx_lft_alive_static]. }
     pose proof (ghost_vplace_slice_array_to_subslice E L p Kt
       (Ks2 ty (VariableLength pi)) ty 1 Hh ltac:(done) AlvS) as H4.
     pose proof (ghost_vplace_slice_join_const E L p Kt (Ks1 ty (VariableLength pi)) ty 1
@@ -1087,7 +1080,7 @@ Section steps.
       (K: pctx (tstructₛ SL (𝔄l ++ [sliceₛ 𝔄])) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (tyl: typel 𝔄l) (ty: type 𝔄) k (w: ~~𝔄) :
     is_Some (pctx_uend K) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (OfTy (tstruct_ty SL (tyl h++ +[slice_ty ty])))) +[]
       (pctx_plug (pctx_app K (GPField SL true (hmap (λ _ ty, OfTy ty) tyl)
         (Kidx ty (ConstLength k) w PHole) +[])) (OfTy ty)) +[] (2 + (2 + (2 + (2 + 2))))
@@ -1095,13 +1088,13 @@ Section steps.
   Proof.
     intros Hu Alv. set lb := hmap (λ _ ty, OfTy ty) tyl.
     set T := tstruct_ty SL (tyl h++ +[slice_ty ty]).
-    have Alv' : lctx_lft_alive E L (pctx_alft K).
+    have Alv' : lctx_lft_alive E L (pctx_lft K).
     { done. }
     set Kt := pctx_app K (GPField SL true lb (PHole (𝔅:=sliceₛ 𝔄)) +[]).
     have ? : PctxNoShr Kt by apply pctx_no_shr_app.
     have Hh : pctx_hnsl Kt by apply pctx_hnsl_app; [by destruct Hu as [κ Hu]; eapply pctx_hnsl_uend|].
-    have AlvS : lctx_lft_alive E L (pctx_alft Kt).
-    { apply lctx_lft_alive_pctx_alft_app; [apply pctx_no_shr_holds|done|simpl; apply lctx_lft_alive_static]. }
+    have AlvS : lctx_lft_alive E L (pctx_lft Kt).
+    { apply lctx_lft_alive_pctx_lft_app; [apply pctx_no_shr_holds|done|simpl; apply lctx_lft_alive_static]. }
     pose proof (ghost_unfold_vplace_tstruct E L p SL K tyl ty Hu Alv) as H0.
     pose proof (ghost_uniq_tstruct_tail_to_slice E L p SL K lb ty
       Hu (tstruct_place_pat SL tyl ty) Alv') as H1.
@@ -1127,7 +1120,7 @@ Section steps.
       (K: pctx (tstructₛ SL (𝔄l ++ [sliceₛ 𝔄])) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (tyl: typel 𝔄l) (ty: type 𝔄) k (w: ~~𝔄) :
     is_Some (pctx_uend K) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug (pctx_app K (GPField SL true (hmap (λ _ ty, OfTy ty) tyl)
         (Kidx ty (ConstLength k) w PHole) +[])) (OfTy ty)) +[]
       (pctx_plug K (OfTy (tstruct_ty SL (tyl h++ +[slice_ty ty])))) +[] (2 + (2 + (2 + (2 + 2))))
@@ -1135,13 +1128,13 @@ Section steps.
   Proof.
     intros Hu Alv. set lb := hmap (λ _ ty, OfTy ty) tyl.
     set T := tstruct_ty SL (tyl h++ +[slice_ty ty]).
-    have Alv' : lctx_lft_alive E L (pctx_alft K).
+    have Alv' : lctx_lft_alive E L (pctx_lft K).
     { done. }
     set Kt := pctx_app K (GPField SL true lb (PHole (𝔅:=sliceₛ 𝔄)) +[]).
     have ? : PctxNoShr Kt by apply pctx_no_shr_app.
     have Hh : pctx_hnsl Kt by apply pctx_hnsl_app; [by destruct Hu as [κ Hu]; eapply pctx_hnsl_uend|].
-    have AlvS : lctx_lft_alive E L (pctx_alft Kt).
-    { apply lctx_lft_alive_pctx_alft_app; [apply pctx_no_shr_holds|done|simpl; apply lctx_lft_alive_static]. }
+    have AlvS : lctx_lft_alive E L (pctx_lft Kt).
+    { apply lctx_lft_alive_pctx_lft_app; [apply pctx_no_shr_holds|done|simpl; apply lctx_lft_alive_static]. }
     pose proof (ghost_vplace_slice_array_to_subslice E L p Kt
       (Ks2 ty (ConstLength k)) ty 1 Hh ltac:(done) AlvS) as H4.
     pose proof (ghost_vplace_slice_join_const E L p Kt (Ks1 ty (ConstLength k)) ty 1
@@ -1225,7 +1218,7 @@ Section steps.
       (K: pctx (tstructₛ SL (𝔄lb ++ 𝔄 :: (𝔄la ++ [sliceₛ ℭ]))) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (tyb: typel 𝔄lb) (ty: type 𝔄) (tya: typel 𝔄la) (te: type ℭ) :
     is_Some (pctx_uend K) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (OfTy (tstruct_ty SL (tyb h++ ty +:: (tya h++ +[slice_ty te]))))) +[]
       (pctx_plug (pctx_app K (Khead SL tyb tya te)) (OfTy ty)) +[] 2
       (λ post '-[x], post -[x]).
@@ -1234,7 +1227,7 @@ Section steps.
     generalize dependent K.
     refine (hlist_app_assoc_P (λ 𝔄s tyl, ∀ K: pctx (tstructₛ SL 𝔄s) 𝔅, PctxNoShr K → PctxVRoot K →
       is_Some (pctx_uend K) →
-      lctx_lft_alive E L (pctx_alft K) →
+      lctx_lft_alive E L (pctx_lft K) →
       vplace_ghost E L p (pctx_plug K (OfTy (tstruct_ty SL tyl))) +[]
         (pctx_plug K (GStructLty SL true (hmap (λ _ ty, OfTy ty) tyl))) +[] 2
         (λ post '-[x], post -[x])) tyb (ty +:: tya) +[slice_ty te] _).
@@ -1246,7 +1239,7 @@ Section steps.
       (K: pctx (tstructₛ SL (𝔄lb ++ 𝔄 :: (𝔄la ++ [sliceₛ ℭ]))) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (tyb: typel 𝔄lb) (ty: type 𝔄) (tya: typel 𝔄la) (te: type ℭ) :
     is_Some (pctx_uend K) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug (pctx_app K (Khead SL tyb tya te)) (OfTy ty)) +[]
       (pctx_plug K (OfTy (tstruct_ty SL (tyb h++ ty +:: (tya h++ +[slice_ty te]))))) +[] 2
       (λ post '-[x], post -[x]).
@@ -1255,7 +1248,7 @@ Section steps.
     generalize dependent K.
     refine (hlist_app_assoc_P (λ 𝔄s tyl, ∀ K: pctx (tstructₛ SL 𝔄s) 𝔅, PctxNoShr K → PctxVRoot K →
       is_Some (pctx_uend K) →
-      lctx_lft_alive E L (pctx_alft K) →
+      lctx_lft_alive E L (pctx_lft K) →
       vplace_ghost E L p (pctx_plug K (GStructLty SL true (hmap (λ _ ty, OfTy ty) tyl))) +[]
         (pctx_plug K (OfTy (tstruct_ty SL tyl))) +[] 2
         (λ post '-[x], post -[x])) tyb (ty +:: tya) +[slice_ty te] _).
@@ -1325,7 +1318,7 @@ Section proj_unf.
   | pu_field {𝔄 𝔄lb ℭ 𝔄la 𝔅} Lay (K: pctx (structₛ Lay (𝔄lb ++ ℭ :: 𝔄la)) 𝔄)
       (tyb: typel 𝔄lb) (ty: type ℭ) (tya: typel 𝔄la) pjs (K': pctx 𝔅 ℭ) tyh g s o c :
       PctxNoShr K →
-      lctx_lft_alive E L (pctx_alft K) →
+      lctx_lft_alive E L (pctx_lft K) →
       proj_unf E L (pctx_app K (Kfield Lay tyb tya)) pjs ty K' tyh g s o c →
       proj_unf E L K (PjField (length 𝔄lb) :: pjs) (struct_ty Lay (tyb h++ ty +:: tya))
         (PField Lay (hmap (λ _ ty, OfTy ty) tyb) K' (hmap (λ _ ty, OfTy ty) tya)) tyh
@@ -1335,7 +1328,7 @@ Section proj_unf.
         (2 + c)
   | pu_own {𝔄 ℭ 𝔅} `{!Sized ℭ} (K: pctx (boxₛ ℭ) 𝔄) n (ty: type ℭ) pjs (K': pctx 𝔅 ℭ)
       tyh g s o c :
-      PctxNoShr K → lctx_lft_alive E L (pctx_alft K) →
+      PctxNoShr K → lctx_lft_alive E L (pctx_lft K) →
       proj_unf E L (pctx_app K (POwn n PHole)) pjs ty K' tyh g s o c →
       proj_unf E L K (PjDeref :: pjs) (own_ty n ty) (POwn n K') tyh
         (λ ks x, g ks x.2) (λ ks x y, (x.1, s ks x.2 y)) (λ ks x, o ks x.2)
@@ -1343,7 +1336,7 @@ Section proj_unf.
   | pu_uniq {𝔄 ℭ 𝔅} (K: pctx (uniq_borₛ ℭ) 𝔄) κ (ty: type ℭ) pjs (K': pctx 𝔅 ℭ)
       tyh g s o c :
       PctxNoShr K →
-      lctx_lft_alive E L (pctx_alft K ⊓ κ) →
+      lctx_lft_alive E L (pctx_lft K ⊓ κ) →
       proj_unf E L (pctx_app K (PUniq κ PHole)) pjs ty K' tyh g s o c →
       proj_unf E L K (PjDeref :: pjs) (&uniq{κ} ty)%T (PUniq κ K') tyh
         (λ ks x, g ks (uniq_bor_current x))
@@ -1352,7 +1345,7 @@ Section proj_unf.
         (2 + c)
   | pu_shr {𝔄 ℭ 𝔅} (K: pctx (at_locₛ ℭ) 𝔄) κ (ty: type ℭ) pjs (K': pctx 𝔅 ℭ) tyh g s o :
       PctxNoShr K →
-      lctx_lft_alive E L (pctx_alft K) →
+      lctx_lft_alive E L (pctx_lft K) →
       proj_ctx pjs ty K' tyh g s o →
       proj_unf E L K (PjDeref :: pjs) (&shr{κ} ty)%T (PShr κ K') tyh
         (λ ks x, g ks x.2) (λ ks x y, (x.1, s ks x.2 y)) (λ ks x, o ks x.2)
@@ -1360,7 +1353,7 @@ Section proj_unf.
   | pu_index_uarr {𝔄 ℭ 𝔅} `{!Sized ℭ} `{!Inhabited (~~ℭ)} n `{!ArrayLen n} (K: pctx (arrayₛ n ℭ) 𝔄)
       (ty: type ℭ) pi pjs (K': pctx 𝔅 ℭ) tyh g s o c :
       PctxNoShr K →
-      lctx_lft_alive E L (pctx_alft K) →
+      lctx_lft_alive E L (pctx_lft K) →
       proj_unf E L (pctx_app K (PAsSlice n ty (Kidx ty (VariableLength pi) inhabitant PHole)))
         pjs ty K' tyh g s o c →
       proj_unf E L K (PjIndex pi :: pjs) (array_ty n ty)
@@ -1373,7 +1366,7 @@ Section proj_unf.
   | pu_cindex_uarr {𝔄 ℭ 𝔅} `{!Sized ℭ} `{!Inhabited (~~ℭ)} n `{!ArrayLen n} (K: pctx (arrayₛ n ℭ) 𝔄)
       (ty: type ℭ) k pjs (K': pctx 𝔅 ℭ) tyh g s o c :
       PctxNoShr K →
-      lctx_lft_alive E L (pctx_alft K) →
+      lctx_lft_alive E L (pctx_lft K) →
       proj_unf E L (pctx_app K (PAsSlice n ty (Kidx ty (ConstLength k) inhabitant PHole)))
         pjs ty K' tyh g s o c →
       proj_unf E L K (PjConstIndex k :: pjs) (array_ty n ty)
@@ -1388,8 +1381,8 @@ Section proj_unf.
   | pu_subslice_uarr {𝔄 ℭ 𝔅} `{!Sized ℭ} `{!Inhabited (~~ℭ)} n `{!ArrayLen n} (K: pctx (arrayₛ n ℭ) 𝔄)
       (ty: type ℭ) from to fe k `{!ArrayLen k} pjs (K': pctx 𝔅 (arrayₛ k ℭ)) tyh g s o c :
       sub_len n from to fe = k → 0 < k → PctxNoShr K →
-      lctx_lft_alive E L (pctx_alft K) →
-      lctx_lft_alive E L (pctx_alft (pctx_app K (Kss n ty from k))) →
+      lctx_lft_alive E L (pctx_lft K) →
+      lctx_lft_alive E L (pctx_lft (pctx_app K (Kss n ty from k))) →
       proj_unf E L (pctx_app K (Kss n ty from k)) pjs (array_ty k ty) K' tyh g s o c →
       proj_unf E L K (PjSubslice from to fe :: pjs) (array_ty n ty) (pctx_app (Kss n ty from k) K') tyh
         (λ ks x, g ks (pctx_get (Kss n ty from k) x))
@@ -1399,7 +1392,7 @@ Section proj_unf.
   | pu_index_uslice {𝔄 ℭ 𝔅} `{!Sized ℭ} `{!Inhabited (~~ℭ)} (K: pctx (sliceₛ ℭ) 𝔄) κ
       (ty: type ℭ) pi pjs (K': pctx 𝔅 ℭ) tyh g s o c :
       PctxNoShr K → pctx_uend K = Some κ →
-      lctx_lft_alive E L (pctx_alft K) →
+      lctx_lft_alive E L (pctx_lft K) →
       proj_unf E L (pctx_app K (Kidx ty (VariableLength pi) inhabitant PHole))
         pjs ty K' tyh g s o c →
       proj_unf E L K (PjIndex pi :: pjs) (slice_ty ty)
@@ -1411,7 +1404,7 @@ Section proj_unf.
   | pu_cindex_uslice {𝔄 ℭ 𝔅} `{!Sized ℭ} `{!Inhabited (~~ℭ)} (K: pctx (sliceₛ ℭ) 𝔄) κ
       (ty: type ℭ) k pjs (K': pctx 𝔅 ℭ) tyh g s o c :
       PctxNoShr K → pctx_uend K = Some κ →
-      lctx_lft_alive E L (pctx_alft K) →
+      lctx_lft_alive E L (pctx_lft K) →
       proj_unf E L (pctx_app K (Kidx ty (ConstLength k) inhabitant PHole))
         pjs ty K' tyh g s o c →
       proj_unf E L K (PjConstIndex k :: pjs) (slice_ty ty)
@@ -1441,7 +1434,7 @@ Section proj_unf.
       (K: pctx (tstructₛ SL (𝔄l ++ [sliceₛ ℭ])) 𝔄) (tyl: typel 𝔄l) (ty: type ℭ) pi pjs
       (K': pctx 𝔅 ℭ) tyh g s o c :
       PctxNoShr K → is_Some (pctx_uend K) →
-      lctx_lft_alive E L (pctx_alft K) →
+      lctx_lft_alive E L (pctx_lft K) →
       proj_unf E L (pctx_app K (GPField SL true (hmap (λ _ ty, OfTy ty) tyl)
         (Kidx ty (VariableLength pi) inhabitant PHole) +[])) pjs ty K' tyh g s o c →
       proj_unf E L K (PjField (length 𝔄l) :: PjIndex pi :: pjs)
@@ -1475,7 +1468,7 @@ Section proj_unf.
       (K: pctx (tstructₛ SL (𝔄l ++ [sliceₛ ℭ])) 𝔄) (tyl: typel 𝔄l) (ty: type ℭ) k pjs
       (K': pctx 𝔅 ℭ) tyh g s o c :
       PctxNoShr K → is_Some (pctx_uend K) →
-      lctx_lft_alive E L (pctx_alft K) →
+      lctx_lft_alive E L (pctx_lft K) →
       proj_unf E L (pctx_app K (GPField SL true (hmap (λ _ ty, OfTy ty) tyl)
         (Kidx ty (ConstLength k) inhabitant PHole) +[])) pjs ty K' tyh g s o c →
       proj_unf E L K (PjField (length 𝔄l) :: PjConstIndex k :: pjs)
@@ -1506,7 +1499,7 @@ Section proj_unf.
       (K: pctx (tstructₛ SL (𝔄lb ++ 𝔄h :: (𝔄la ++ [sliceₛ ℭ]))) 𝔄) (tyb: typel 𝔄lb) (ty: type 𝔄h)
       (tya: typel 𝔄la) (te: type ℭ) pjs (K': pctx 𝔅 𝔄h) tyh g s o c :
       PctxNoShr K → is_Some (pctx_uend K) →
-      lctx_lft_alive E L (pctx_alft K) →
+      lctx_lft_alive E L (pctx_lft K) →
       proj_unf E L (pctx_app K (Khead SL tyb tya te)) pjs ty K' tyh g s o c →
       proj_unf E L K (PjField (length 𝔄lb) :: pjs)
         (tstruct_ty SL (tyb h++ ty +:: (tya h++ +[slice_ty te])))
@@ -1521,7 +1514,7 @@ Section proj_unf.
   | pu_cindex_uslice_end {𝔄 ℭ 𝔅} `{!Sized ℭ} `{!Inhabited (~~ℭ)} (K: pctx (sliceₛ ℭ) 𝔄) κ
       (ty: type ℭ) k pjs (K': pctx 𝔅 ℭ) tyh g s o c :
       0 < k → PctxNoShr K → pctx_uend K = Some κ →
-      lctx_lft_alive E L (pctx_alft K) →
+      lctx_lft_alive E L (pctx_lft K) →
       proj_unf E L (pctx_app K (Kidx ty (EndLength k) inhabitant PHole))
         pjs ty K' tyh g s o c →
       proj_unf E L K (PjConstIndex k :: pjs) (slice_ty ty)

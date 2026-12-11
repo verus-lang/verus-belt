@@ -1626,7 +1626,7 @@ Section share_comp.
   Lemma type_share_vplace_noshr_ucomp {𝔅 𝔄} `{!Sized 𝔅} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt: lty 𝔅) α :
     lty_leafb lt = false → lty_is_cpd lt → lty_ushrin lt → lty_shr_bor_ok E L α lt →
-    lctx_lft_incl E L α (pctx_blft K) → lctx_lft_alive E L (pctx_alft K ⊓ α) →
+    lctx_lft_incl E L α (pctx_blft K) → lctx_lft_alive E L (pctx_lft K ⊓ α) →
     share_wp_u E L p K α lt (ShrBlocked lt α) (lty_scnt lt).
   Proof.
     intros Hlb Hc Hs Hok Inclα Alv tid x₀ ζm D v Hp Hwf.
@@ -1646,11 +1646,11 @@ Section share_comp.
     iMod (share_wp_credits with "TIME ⧗ ⧖") as "[£ #⧖S]"; [solve_ndisj|].
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K ⊓ α])%I as "#Hua".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K ⊓ α])%I as "#Hua".
     { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
       iApply llftl_incl_glb; [|iApply llftl_intersect_incl_r].
       iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|]. iApply guards_refl. }
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Hua"). iApply llftl_intersect_incl_l. }
     iAssert (fractional.half γh &&{↑NllftG}&&> @[α])%I as "#Hα".
     { iApply (guards_transitive with "Hua"). iApply llftl_intersect_incl_r. }
@@ -1742,7 +1742,7 @@ Section share_comp.
   Lemma type_share_vplace_noshr_comp {𝔅 𝔄} `{!Sized 𝔅} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt: lty 𝔅) α :
     lty_leafb lt = false → lty_is_cpd lt → lty_shrok E L α lt →
-    lctx_lft_incl E L α (pctx_blft K) → lctx_lft_alive E L (pctx_alft K ⊓ α) →
+    lctx_lft_incl E L α (pctx_blft K) → lctx_lft_alive E L (pctx_lft K ⊓ α) →
     share_wp_b false E L p K α lt (lty_fold lt) (ShrBlocked lt α) (lty_scnt lt).
   Proof.
     intros Hlb Hc [Hs Hok] Inclα Alv tid x₀ ζm D v Hp Hwf.
@@ -2139,7 +2139,7 @@ Section share_comp.
   Lemma type_share_vplace_noshr_fcomp {𝔅 𝔄} E L p (K: pctx (sliceₛ 𝔅) 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt: lty (sliceₛ 𝔅)) α :
     pctx_falign K → pctx_hnsl K → lty_sshape lt → syn_nozcell 𝔅 → lty_shrok E L α lt →
-    lctx_lft_incl E L α (pctx_blft K) → lctx_lft_alive E L (pctx_alft K ⊓ α) →
+    lctx_lft_incl E L α (pctx_blft K) → lctx_lft_alive E L (pctx_lft K ⊓ α) →
     share_wp E L p K α lt (lty_fold lt) (ShrBlocked lt α) (lty_scnt lt).
   Proof.
     intros Hal Hhn Hsh Hnz [Hs Hok] Inclα Alv b tid x₀ ζm D v Hp Hwf.
@@ -2172,11 +2172,11 @@ Section share_comp.
     iDestruct (cumulative_time_receipt_mono 1 with "⧗1") as "⧗1"; [lia|].
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K ⊓ α])%I as "#Hua".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K ⊓ α])%I as "#Hua".
     { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
       iApply llftl_incl_glb; [|iApply llftl_intersect_incl_r].
       iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|]. iApply guards_refl. }
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Hua"). iApply llftl_intersect_incl_l. }
     iAssert (fractional.half γh &&{↑NllftG}&&> @[α])%I as "#Hα".
     { iApply (guards_transitive with "Hua"). iApply llftl_intersect_incl_r. }
@@ -2332,7 +2332,7 @@ Section share_comp.
       (lb: hlist lty 𝔄lb) (lt: lty (sliceₛ 𝔅)) α :
     pctx_falign K → pctx_hnsl K → lty_shrok E L α (GStructLty SL true (lb h++ +[lt])) →
     lctx_lft_incl E L α (pctx_blft K) →
-    lctx_lft_alive E L (pctx_alft K ⊓ α) →
+    lctx_lft_alive E L (pctx_lft K ⊓ α) →
     share_wp E L p K α (GStructLty SL true (lb h++ +[lt]))
       (lty_fold (GStructLty SL true (lb h++ +[lt]))) (ShrBlocked (GStructLty SL true (lb h++ +[lt])) α)
       (lty_scnt (GStructLty SL true (lb h++ +[lt]))).
@@ -2367,11 +2367,11 @@ Section share_comp.
     iDestruct (cumulative_time_receipt_mono 1 with "⧗1") as "⧗1"; [lia|].
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K ⊓ α])%I as "#Hua".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K ⊓ α])%I as "#Hua".
     { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
       iApply llftl_incl_glb; [|iApply llftl_intersect_incl_r].
       iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|]. iApply guards_refl. }
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Hua"). iApply llftl_intersect_incl_l. }
     iAssert (fractional.half γh &&{↑NllftG}&&> @[α])%I as "#Hα".
     { iApply (guards_transitive with "Hua"). iApply llftl_intersect_incl_r. }
@@ -2482,7 +2482,7 @@ Section share_comp.
   Lemma type_share_vplace_noshr_shrblk_fcpd {𝔅 𝔄} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt: lty 𝔅) β α :
     lty_ofty lt = false → lty_shrin lt → pctx_ptail K false → pctx_cfat K = true →
-    lctx_lft_incl E L α β → lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_incl E L α β → lctx_lft_alive E L (pctx_lft K) →
     share_wp E L p K α (ShrBlocked lt β) (lty_fold lt) (ShrBlocked lt β) 0.
   Proof.
     intros Hn Hs Hpt Hcf Inclα Alv b tid x₀ ζm D v Hp Hwf.
@@ -2503,7 +2503,7 @@ Section share_comp.
     iMod (share_wp_credits with "TIME ⧗ ⧖") as "[£ #⧖S]"; [solve_ndisj|].
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
       iApply guards_refl. }
     iDestruct (lc_weaken (pctx_vacc_cred K D + 1) with "£") as "£a";
@@ -2554,7 +2554,7 @@ Section share_comp.
   Lemma type_share_vplace_noshr_shrblk_ucpd {𝔅 𝔄} `{!Sized 𝔅} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt: lty 𝔅) β α :
     lty_ofty lt = false → lctx_lft_incl E L α β →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     share_wp_u E L p K α (ShrBlocked lt β) (ShrBlocked lt β) 0.
   Proof.
     intros Hn Inclα Alv tid x₀ ζm D v Hp Hwf.
@@ -2567,7 +2567,7 @@ Section share_comp.
     iMod (share_wp_credits with "TIME ⧗ ⧖") as "[£ #⧖S]"; [solve_ndisj|].
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
       iApply guards_refl. }
     set y := pctx_get K x₀.
@@ -2614,7 +2614,7 @@ Section share_comp.
   Lemma type_share_vplace_noshr_shrblk_cpd {𝔅 𝔄} `{!Sized 𝔅} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt: lty 𝔅) β α :
     lty_ofty lt = false → lty_shrin lt → lctx_lft_incl E L α β →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     share_wp_b false E L p K α (ShrBlocked lt β) (lty_fold lt) (ShrBlocked lt β) 0.
   Proof.
     intros Hn Hs Inclα Alv tid x₀ ζm D v Hp Hwf.
@@ -2669,7 +2669,7 @@ Section share_comp.
   Lemma type_share_place_comp_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt: lty 𝔅) α :
     lty_scomp E L α K lt → lctx_lft_incl E L α (pctx_blft K) →
-    lctx_lft_alive E L (pctx_alft K ⊓ α) →
+    lctx_lft_alive E L (pctx_lft K ⊓ α) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (skips (lty_scnt lt) (&ˢ (pctx_vptr K p))%E)
       (λ v, +[v ◁ᵥ &shr{α} (lty_fold lt); p ◁ₗ pctx_plug K (ShrBlocked lt α)])
       (λ post '-[x], λ mask π, ∀ y,
@@ -3061,7 +3061,7 @@ Section cunblk.
     syn_sized 𝔅 ∨ pctx_hnsl K →
     pctx_ulfts K ≠ [] → lty_is_cpd lt ∧ lty_is_cpd lt' → lty_cunblk α 𝔅 lt lt' →
     lty_num_receipts lt' 1 0 < lty_num_receipts lt 1 0 →
-    lctx_lft_alive E L (pctx_alft K) → unblock_tctx E L α T T' f →
+    lctx_lft_alive E L (pctx_lft K) → unblock_tctx E L α T T' f →
     unblock_tctx E L α (p ◁ₗ pctx_plug K lt +:: T) (p ◁ₗ pctx_plug K lt' +:: T')
       (λ π '(x -:: xl), λ '(x' -:: xl'), x' = x ∧ f π xl xl').
   Proof.
@@ -3092,7 +3092,7 @@ Section cunblk.
     iMod (fractional.frac_split_guard_in_half with "G L") as (γ1) "[GT [GP [#GhT #BackT]]]";
       [solve_ndisj|].
     iMod (Un with "LFT LCNT TIME PROPH UNIQ E GhT GT †α T") as (dT xl') "[#⧖T ToT']".
-    iAssert (fractional.half γ1 &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γ1 &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "GhT Lα"). }
     have Hh : pctx_hnsl K.
     { destruct Hsu as [Hz|Hh]; [have ? : Sized 𝔅 := Hz; apply pctx_hnsl_sized|done]. }
@@ -3132,7 +3132,7 @@ Section cunblk.
       `{!PctxVRoot K} (lt lt': lty 𝔅) (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
     lty_cunblk α 𝔅 lt lt' →
     pctx_owned K ∨ (pctx_ulfts K ≠ [] ∧ (syn_sized 𝔅 ∨ pctx_hnsl K) ∧ (lty_is_cpd lt ∧ lty_is_cpd lt') ∧
-      lty_num_receipts lt' 1 0 < lty_num_receipts lt 1 0 ∧ lctx_lft_alive E L (pctx_alft K)) →
+      lty_num_receipts lt' 1 0 < lty_num_receipts lt 1 0 ∧ lctx_lft_alive E L (pctx_lft K)) →
     unblock_tctx E L α T T' f →
     unblock_tctx E L α (p ◁ₗ pctx_plug K lt +:: T) (p ◁ₗ pctx_plug K lt' +:: T')
       (λ π '(x -:: xl), λ '(x' -:: xl'), x' = x ∧ f π xl xl').
@@ -3147,7 +3147,7 @@ Section cunblk.
   Lemma unblock_tctx_vplace_shr_owned {𝔅 𝔄 𝔄l 𝔄l'} p α (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt: lty 𝔅) (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
     pctx_uend K = None → lty_ushrin lt → lty_ofty lt = false →
-    lctx_lft_alive E L (pctx_alft K) → unblock_tctx E L α T T' f →
+    lctx_lft_alive E L (pctx_lft K) → unblock_tctx E L α T T' f →
     unblock_tctx E L α (p ◁ₗ pctx_plug K (ShrBlocked lt α) +:: T)
       (p ◁ₗ pctx_plug K lt +:: T')
       (λ π '(x -:: xl), λ '(x' -:: xl'), x' = x ∧ f π xl xl').
@@ -3170,7 +3170,7 @@ Section cunblk.
     iMod (fractional.frac_split_guard_in_half with "G L") as (γ1) "[GT [GP [#GhT #BackT]]]";
       [solve_ndisj|].
     iMod (Un with "LFT LCNT TIME PROPH UNIQ E GhT GT †α T") as (dT xl') "[#⧖T ToT']".
-    iAssert (fractional.half γ1 &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γ1 &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "GhT Lα"). }
     iAssert (|={⊤}=> £(pctx_vacc_cred K D))%I with "[⧗]" as ">£a".
     { destruct (pctx_vne K) as [|ne'] eqn:Hne.
@@ -3218,7 +3218,7 @@ Section cunblk.
       borrow, the state of its body goes back from [PatShrBlocked α p] to [p] ([vroot_bacc_cpd]). *)
   Lemma unblock_tctx_vplace_shr_deep {𝔅 𝔄 𝔄l 𝔄l'} p α (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt: lty 𝔅) (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
-    lctx_lft_alive E L (pctx_alft K) → unblock_tctx E L α T T' f →
+    lctx_lft_alive E L (pctx_lft K) → unblock_tctx E L α T T' f →
     unblock_tctx E L α (p ◁ₗ pctx_plug K (ShrBlocked lt α) +:: T)
       (p ◁ₗ pctx_plug K lt +:: T')
       (λ π '(x -:: xl), λ '(x' -:: xl'), x' = x ∧ f π xl xl').
@@ -3232,7 +3232,7 @@ Section cunblk.
     { iExists v. iSplit; [done|]. rewrite vplace_own_open. by iFrame. }
     have Hw := lty_wf_plug K _ Hwf. destruct Hw as (_ & _ & _ & (Hs & Hzc) & _).
     destruct (Hzc Hn) as [Hzs Hc].
-    have Alv' : lctx_lft_alive E L (pctx_alft K) by done.
+    have Alv' : lctx_lft_alive E L (pctx_lft K) by done.
     destruct (pctx_uend K) as [κ|] eqn:Hu.
     - have Hc' : lty_is_cpd (ShrBlocked lt α) by rewrite /= Hn.
       have Hlem := unblock_tctx_vplace_comp_deep p α K (ShrBlocked lt α) lt T T' E L f
