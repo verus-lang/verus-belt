@@ -1580,7 +1580,7 @@ Section read_acc.
       iModIntro. iApply ("HΦ" with "[%] [] £l Gho R G"); [split_and!; [by eexists|lia|lia]| |].
       { iApply (bytes_grd_trans_r with "Gsl Pt"). }
       iApply ("Cl" $! lt (lty_pat lt) rh dh gh d g
-        with "[//] [//] [%] [//] [//] [%] [%] [Vh]"); [by right|lia|by right; split_and!|iExact "Vh"].
+        with "[//] [//] [%] [//] [//] [%] [%] [Vh]"); [by right|lia|right; apply hole_vsame_refl|iExact "Vh"].
     - (* Below a shared reference at the hole of [K1] in the view. *)
       have ? : PctxNoShr K1 := HK1. have ? : PctxSwf K1 := conj Hsw Htm.
       apply pctx_rleaf_app_shr in Hl as [-> ->].
@@ -1631,7 +1631,7 @@ Section read_acc.
         [split_and!; [by eexists|simpl in *; lia..]| |].
       { iApply (bytes_grd_trans_r with "Gsl Pt"). }
       iApply ("Cl" $! (ShrLty (pctx_plug K2 lt) κ') PatLeaf (inl (PlaceIn y)) dh gh d g
-        with "[//] [//] [%] [//] [//] [%] [%] []"); [by right|lia|by right; split_and!|].
+        with "[//] [//] [%] [//] [//] [%] [%] []"); [by right|lia|right; apply hole_vsame_refl|].
       rewrite /=. iSplit; [|done]. rewrite /view_leaf. iExists y. by iFrame "Gb Shr".
     - (* A resolved unique borrow in a view: its view is empty. *)
       have ? : PctxNoShr K1 := pctx_owned_noshr K1 HK1. have ? : PctxSwf K1 := conj Hsw Htm.

@@ -4,10 +4,10 @@
 
 ## Status
 
-- Generated: 2026-12-11; branch `gaps`, HEAD `4e7b1418 G4 steps 4-5: rest of [a, rest @ .., b] below & (pctx_rtail PConcatL at EndLength, shr_view_slice_take); examples slice_patterns.v; from-end tactic side goals; generator: mutual fixpoints; closure-check script; handover (2026-12-11)`.
-- VerusBelt sources (`src/lambda_verus`): 277 files (97 examples), 167165 lines, 6805 lemmas/theorems, 0 `Admitted`.
-- This report: 1117 items in 5 sections.
-- Axioms (`Print Assumptions` of the 230 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
+- Generated: 2026-12-11; branch `view-case-main`, HEAD `dde97973 view-case 2c: interface regenerated (2026-12-11)`.
+- VerusBelt sources (`src/lambda_verus`): 277 files (97 examples), 167711 lines, 6818 lemmas/theorems, 0 `Admitted`.
+- This report: 1118 items in 5 sections.
+- Axioms (`Print Assumptions` of the 233 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
 
 ## Contents
 
@@ -6256,7 +6256,7 @@ Fixpoint pctx_rleaf {𝔅 𝔄} (K: pctx 𝔅 𝔄) : lty 𝔅 → type 𝔅 →
   end.
 ```
 
-**`lty_rleaf`** — the readable leaves; also a compound place as a whole (`lty_rleaf_comp`, at its folded type, while `lty_rlft` is alive) *(typing/place_res_ops.v:1284)*
+**`lty_rleaf`** — the readable leaves; also a compound place as a whole (`lty_rleaf_comp`, at its folded type, while `lty_rlft` is alive) *(typing/place_res_ops.v:1584)*
 ```coq
 Inductive lty_rleaf {ℭ} : lty ℭ → type ℭ → lft → Prop :=
 | lty_rleaf_ofty ty : lty_rleaf (OfTy ty) ty static
@@ -6267,7 +6267,7 @@ Inductive lty_rleaf {ℭ} : lty ℭ → type ℭ → lft → Prop :=
     lty_rleaf lt (lty_fold lt) (lty_rlft lt).
 ```
 
-**`lty_crleaf`** — a compound place readable as a whole (structs without a tail whose fields have no zero-sized cells, the slice place of an array with its array and split-slice nodes `slty_crleaf`, unfolded unions of `Copy` field types whose valid fields have no zero-sized cells (`ultys_crleaf`), unblocked and shared-blocked leaves of `Copy` types) *(typing/place_res_ops.v:1222)*
+**`lty_crleaf`** — a compound place readable as a whole (structs without a tail whose fields have no zero-sized cells, the slice place of an array with its array and split-slice nodes `slty_crleaf`, unfolded unions of `Copy` field types whose valid fields have no zero-sized cells (`ultys_crleaf`), unblocked and shared-blocked leaves of `Copy` types) *(typing/place_res_ops.v:1522)*
 ```coq
 Inductive lty_crleaf : ∀ 𝔄, lty 𝔄 → Prop :=
 | crleaf_ofty {𝔄} (ty: type 𝔄) : Copy ty → lty_crleaf 𝔄 (OfTy ty)
@@ -6298,7 +6298,7 @@ with ultys_crleaf : ∀ 𝔄l, hlist (λ 𝔅, option (lty 𝔅)) 𝔄l → Prop
     ultys_crleaf (𝔄 :: 𝔄l) (Some lt +:: lts).
 ```
 
-**`lty_rlft`** — the lifetime of a compound read or share in a view: those of its shared-blocked leaves (also through unfolded boxes and enums at a variant; for an unfolded union, those of its valid fields) *(typing/place_res_ops.v:1259)*
+**`lty_rlft`** — the lifetime of a compound read or share in a view: those of its shared-blocked leaves (also through unfolded boxes and enums at a variant; for an unfolded union, those of its valid fields) *(typing/place_res_ops.v:1559)*
 ```coq
 Fixpoint lty_rlft {𝔄} (lt: lty 𝔄) : lft :=
   match lt with
@@ -6312,7 +6312,7 @@ Fixpoint lty_rlft {𝔄} (lt: lty 𝔄) : lft :=
   end.
 ```
 
-**`lty_compb`** *(typing/place_res_ops.v:1206)*
+**`lty_compb`** *(typing/place_res_ops.v:1506)*
 ```coq
 Definition lty_compb {𝔄} (lt: lty 𝔄) : bool :=
   match lt with
@@ -6934,13 +6934,13 @@ Definition lty_esized {𝔄} (lt: lty 𝔄) : Prop :=
   match 𝔄 with sliceₛ 𝔅 => syn_sized 𝔅 | _ => False end.
 ```
 
-**`lty_not_rsv`** — not a reserved-blocked leaf (the readable places in the view of a resolved referent) *(typing/place_res_ops.v:1311)*
+**`lty_not_rsv`** — not a reserved-blocked leaf (the readable places in the view of a resolved referent) *(typing/place_res_ops.v:1611)*
 ```coq
 Definition lty_not_rsv {𝔅} (lt: lty 𝔅) : Prop :=
   if lt is RsvBlocked _ _ _ then False else True.
 ```
 
-**`lty_vcleaf`** — a compound place shared as a whole in a view (structs without a tail whose fields have no zero-sized cells, the slice place of an array, unfolded boxes with sized pointees or slice-place pointees of elements without zero-sized cells (`vcleaf_sbox`), enums at a variant whose payload has no zero-sized cells, unfolded unions whose valid fields have no cells and known bytes (`ultys_vcleaf`, `lty_vknown`); unblocked and shared-blocked leaves) *(typing/place_res_ops.v:1458)*
+**`lty_vcleaf`** — a compound place shared as a whole in a view (structs without a tail whose fields have no zero-sized cells, the slice place of an array, unfolded boxes with sized pointees or slice-place pointees of elements without zero-sized cells (`vcleaf_sbox`), enums at a variant whose payload has no zero-sized cells, unfolded unions whose valid fields have no cells and known bytes (`ultys_vcleaf`, `lty_vknown`); unblocked and shared-blocked leaves) *(typing/place_res_ops.v:1758)*
 ```coq
 Inductive lty_vcleaf : ∀ 𝔄, lty 𝔄 → Prop :=
 | vcleaf_ofty {𝔄} (ty: type 𝔄) : lty_vcleaf 𝔄 (OfTy ty)
@@ -9232,11 +9232,11 @@ Lemma type_case_vplace_pshr {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} `{!Sized 𝔅} E L I
       (trl -!! i) post (x -:: cl))%type.
 ```
 
-**`type_case_vplace_res_view`** — match on an enum place in the view of the referent of a resolved `&mut` at the root (`PResUniq κ K2`; also below shared references in the view): branch `i` at the sum place at variant `i`, the discriminant read through the guards of the view (views own nothing); off unfolded unions (`pctx_unode K2 = false`), not at the whole referent of a nested `&mut` in the view (`pctx_uend K2 = None`) *(typing/place_res_case.v:602)*
+**`type_case_vplace_res_view`** — match on an enum place in the view of the referent of a resolved `&mut` at the root (`PResUniq κ K2`; also below shared references and at the whole referent of a nested `&mut` in the view): branch `i` at the sum place at variant `i`, the discriminant read through the guards of the view (views own nothing); also below unfolded unions in the view (the hole closed at the same bytes) *(typing/place_res_case.v:788)*
 ```coq
 Lemma type_case_vplace_res_view {EL 𝔄l 𝔅 𝔅l 𝔇} E L I (C: cctx 𝔇) p κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
     (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
-  IntoPlistc el el' → pctx_swf K2 → pctx_unode K2 = false → pctx_uend K2 = None →
+  IntoPlistc el el' →
   lctx_lft_alive E L (pctx_alft (PResUniq κ K2)) →
   ([∗ nat] i < length 𝔄l, typed_body E L I C
     (p ◁ₗ pctx_plug (PResUniq κ K2) (SumLty EL tyl i (OfTy (tyl +!! i))) +:: T)
@@ -9247,11 +9247,11 @@ Lemma type_case_vplace_res_view {EL 𝔄l 𝔅 𝔅l 𝔇} E L I (C: cctx 𝔇) 
       (trl -!! i) post (x -:: cl))%type.
 ```
 
-**`type_case_vplace_res_view_sumany`** — the same for an enum at any variant in the view (below no shared reference): the discriminant read from the rest of the bytes of the variant (`discr_rest` at every variant) *(typing/place_res_case.v:627)*
+**`type_case_vplace_res_view_sumany`** — the same for an enum at any variant in the view (below no shared reference): the discriminant read from the rest of the bytes of the variant (`discr_rest` at every variant) *(typing/place_res_case.v:813)*
 ```coq
 Lemma type_case_vplace_res_view_sumany {EL 𝔄l 𝔅 𝔅l 𝔇} E L I (C: cctx 𝔇) p κ
     (K2: pctx (enumₛ EL 𝔄l) 𝔅) `{!PctxNoShr K2} (lts: hlist lty 𝔄l) (T: tctx 𝔅l) el el' trl :
-  IntoPlistc el el' → pctx_unode K2 = false → (∀ j, discr_rest EL 𝔄l j) →
+  IntoPlistc el el' → (∀ j, discr_rest EL 𝔄l j) →
   lctx_lft_alive E L (pctx_alft (PResUniq κ K2)) →
   ([∗ nat] i < length 𝔄l, typed_body E L I C
     (p ◁ₗ pctx_plug (PResUniq κ K2) (SumLty EL (sumany_tyl lts) i (lts +!! i)) +:: T)
@@ -9259,6 +9259,44 @@ Lemma type_case_vplace_res_view_sumany {EL 𝔄l 𝔅 𝔅l 𝔇} E L I (C: cctx
   typed_body E L I C (p ◁ₗ pctx_plug (PResUniq κ K2) (SumAnyLty EL lts) +:: T)
     (case: (GetDiscr (syn_mty (enumₛ EL 𝔄l)) (pctx_vexpr (PResUniq κ K2) p)) of el)
     (λ post '(x -:: cl), let 'xinj i _ := to_xsum (pctx_get (PResUniq κ K2) x.1) in
+      (trl -!! i) post (x -:: cl))%type.
+```
+
+**`type_case_oplace_res_view`** — `type_case_vplace_res_view` at an owned root: the resolved `&mut` at the hole of an owned path `K1` (`p ◁ₗown{n} K1[ResUniqLty (K2[_]) κ]`); the pointer of the borrow is loaded first *(typing/place_res_case.v:835)*
+```coq
+Lemma type_case_oplace_res_view {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) p n
+    (K1: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxOwnedPath K1} κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
+    (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
+  IntoPlistc el el' →
+  lctx_lft_alive E L (pctx_alft (POwn n (pctx_app K1 (PResUniq κ K2)))) →
+  ([∗ nat] i < length 𝔄l, typed_body E L I C
+    (p ◁ₗown{n} pctx_plug K1 (ResUniqLty (pctx_plug K2 (SumLty EL tyl i (OfTy (tyl +!! i)))) κ) +:: T)
+    (el' -!! i) (trl -!! i)) -∗
+  typed_body E L I C
+    (p ◁ₗown{n} pctx_plug K1 (ResUniqLty (pctx_plug K2 (OfTy (enum_ty EL tyl))) κ) +:: T)
+    (case: (GetDiscr (syn_mty (enumₛ EL 𝔄l)) (pctx_vexpr (POwn n (pctx_app K1 (PResUniq κ K2))) p))
+      of el)
+    (λ post '(x -:: cl),
+      let 'xinj i _ := to_xsum (pctx_get (POwn n (pctx_app K1 (PResUniq κ K2))) x.1) in
+      (trl -!! i) post (x -:: cl))%type.
+```
+
+**`type_case_oplace_res_view_sumany`** — `type_case_vplace_res_view_sumany` at an owned root *(typing/place_res_case.v:860)*
+```coq
+Lemma type_case_oplace_res_view_sumany {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) p n
+    (K1: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxOwnedPath K1} κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
+    `{!PctxNoShr K2} (lts: hlist lty 𝔄l) (T: tctx 𝔅l) el el' trl :
+  IntoPlistc el el' → (∀ j, discr_rest EL 𝔄l j) →
+  lctx_lft_alive E L (pctx_alft (POwn n (pctx_app K1 (PResUniq κ K2)))) →
+  ([∗ nat] i < length 𝔄l, typed_body E L I C
+    (p ◁ₗown{n} pctx_plug K1 (ResUniqLty (pctx_plug K2 (SumLty EL (sumany_tyl lts) i (lts +!! i))) κ)
+      +:: T) (el' -!! i) (trl -!! i)) -∗
+  typed_body E L I C
+    (p ◁ₗown{n} pctx_plug K1 (ResUniqLty (pctx_plug K2 (SumAnyLty EL lts)) κ) +:: T)
+    (case: (GetDiscr (syn_mty (enumₛ EL 𝔄l)) (pctx_vexpr (POwn n (pctx_app K1 (PResUniq κ K2))) p))
+      of el)
+    (λ post '(x -:: cl),
+      let 'xinj i _ := to_xsum (pctx_get (POwn n (pctx_app K1 (PResUniq κ K2))) x.1) in
       (trl -!! i) post (x -:: cl))%type.
 ```
 
@@ -9289,7 +9327,7 @@ Lemma type_case_oplace_res {EL 𝔄l 𝔄 𝔅l 𝔇} `{!Sized 𝔄} E L I (C: c
       (trl -!! i) post (x -:: cl))%type.
 ```
 
-**`type_drop_oplace_res_instr`** — drop a resolved place *(typing/place_res_ops.v:2863)*
+**`type_drop_oplace_res_instr`** — drop a resolved place *(typing/place_res_ops.v:3054)*
 ```coq
 Lemma type_drop_oplace_res_instr {𝔄} E L I p n (nz: Z) {az: Z} (lt: lty 𝔄) :
   lty_freeb lt = true → n = lty_size lt → nz = Z.of_nat n → az = Z.of_nat (lty_align lt) →
@@ -10362,7 +10400,7 @@ Fixpoint fields_rslv_pred' {𝔄l} :
 (* typing/bytes_exact.v:59 *)
 Definition struct_vpad_at (L: struct_layout) (u: bool) (𝔄l: syn_typel) (pm: ptr_meta) (l: loc)
     (bs: list abyte) : iProp Σ.
-(* typing/place_res_ops.v:1075 *)
+(* typing/place_res_ops.v:1375 *)
 Fixpoint fields_shr_view (κ: lft) {𝔄l} (tyl: typel 𝔄l) (offs: list nat) (d g: nat)
     (tid: thread_id) (l: loc) {struct tyl} : plist (~~) 𝔄l → iProp Σ.
 (* typing/ltype.v:1225 *)
@@ -10767,18 +10805,6 @@ Fixpoint pctx_ulfts {𝔅 𝔄} (K: pctx 𝔅 𝔄) : list lft :=
   | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
   | PAsArray _ _ _ K => pctx_ulfts K
   | PUniq κ K => κ :: pctx_ulfts K
-  end.
-```
-
-**`pctx_unode`** — The path `K` has a step into a field of an unfolded union *(typing/place_res_ops.v:91)*
-```coq
-Fixpoint pctx_unode {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
-  match K with
-  | PHole | PShr _ _ => false
-  | PUnionF _ _ _ _ _ _ => true
-  | GPField _ _ _ K _ | POwn _ K | PSum _ _ _ _ K | PUniq _ K | PResUniq _ K
-  | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
-  | PAsArray _ _ _ K => pctx_unode K
   end.
 ```
 
