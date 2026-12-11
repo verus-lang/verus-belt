@@ -4,9 +4,9 @@
 
 ## Status
 
-- Generated: 2026-12-11; branch `view-case-main`, HEAD `7a76ab06 view-case 2c: first closer of view_pctx_acc_gen at hole_vsame below unfolded unions; case rules in views without pctx_unode K2 = false; example res_union_case_type (2026-12-11)`.
+- Generated: 2026-12-11; branch `view-case-main`, HEAD `dde97973 view-case 2c: interface regenerated (2026-12-11)`.
 - VerusBelt sources (`src/lambda_verus`): 277 files (97 examples), 167711 lines, 6818 lemmas/theorems, 0 `Admitted`.
-- This report: 1119 items in 5 sections.
+- This report: 1118 items in 5 sections.
 - Axioms (`Print Assumptions` of the 233 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
 
 ## Contents
@@ -10805,18 +10805,6 @@ Fixpoint pctx_ulfts {𝔅 𝔄} (K: pctx 𝔅 𝔄) : list lft :=
   | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
   | PAsArray _ _ _ K => pctx_ulfts K
   | PUniq κ K => κ :: pctx_ulfts K
-  end.
-```
-
-**`pctx_unode`** — The path `K` has a step into a field of an unfolded union *(typing/place_res_ops.v:91)*
-```coq
-Fixpoint pctx_unode {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
-  match K with
-  | PHole | PShr _ _ => false
-  | PUnionF _ _ _ _ _ _ => true
-  | GPField _ _ _ K _ | POwn _ K | PSum _ _ _ _ K | PUniq _ K | PResUniq _ K
-  | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
-  | PAsArray _ _ _ K => pctx_unode K
   end.
 ```
 

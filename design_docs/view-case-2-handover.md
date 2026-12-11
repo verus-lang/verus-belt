@@ -141,22 +141,31 @@ the leaves of the payload with `enum_rest_grd` into a frozen reader (`wp_discr_e
 Not a premise weakening of the existing machinery. Orchestrator decision: deferred as an
 optional follow-up (only niche layouts with forgettable payloads in views benefit).
 
-## 5. Closing state (2026-12-11)
+## 5. Closing state (2026-12-11, after 2c)
 
-- Full `make clean && make -j16`: clean (exit 0, no `Admitted`). `make -j16 vos && make -j16 vok`:
-  clean. `make interface`: no warning. `make interface-axioms`: 232 checked theorems, accepted
-  axioms only (`functional_extensionality_dep`, `Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic`).
-  `tools/unused_items.py`: 0 items. `tools/interface/closure_check.py`: 0 referenced
-  definitions without an entry (no `print` added).
-- Statement-level diff of design_docs/interface.md vs memory-model 62258d19 (header, counts and
-  locations aside):
-  - `type_case_vplace_res_view`: premises `pctx_swf K2 →` and `pctx_uend K2 = None →` removed
-    (description updated);
+Branch `view-case-main` (from `origin/main`; the work of `view-case-2` plus 2c), pushed to
+`origin`, not merged.
+
+- Full `make clean && make -j16`: clean (exit 0, no `Admitted`). `make -j16 vos && make -j16 vok`
+  afterwards: up to date (nothing rebuilt; the full `.vo` build checked all proofs). `make interface`:
+  no warning. `make interface-axioms`: 233 checked theorems, accepted axioms only
+  (`functional_extensionality_dep`, `Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic`).
+  `tools/unused_items.py`: 0 items. `tools/interface/closure_check.py`: 0 referenced definitions
+  without an entry (at a fixpoint; the `print pctx_unode` entry was removed, as no statement of
+  the report uses it any more).
+- Statement-level diff of design_docs/interface.md vs `origin/main` (header, counts and locations
+  aside):
+  - `type_case_vplace_res_view`: premises `pctx_swf K2 →`, `pctx_unode K2 = false →` and
+    `pctx_uend K2 = None →` removed (description updated);
+  - `type_case_vplace_res_view_sumany`: premise `pctx_unode K2 = false →` removed;
   - new entries `type_case_oplace_res_view`, `type_case_oplace_res_view_sumany` (statements in §3);
-  - new `!assumptions` entries `res_view_case.res_own_case_type`, `res_view_case.res_uniq_case_type`.
+  - entry `pctx_unode` (print) removed;
+  - new `!assumptions` entries `res_view_case.res_own_case_type`, `res_view_case.res_uniq_case_type`,
+    `res_view_case.res_union_case_type`.
   No other statement changed.
-- Examples (examples/res_view_case.v): `res_own_case_type` (`vr ◁ₗown{n} ResUniqLty (OfTy et) κ`,
-  `match *r` with the reads of the payloads through `POwn n (PResUniq κ (PSum …))`),
-  `res_uniq_case_type` (`vr ◁ₗ ResUniqLty (UniqLty (OfTy et) κ') κ`, `match **r` at the whole
-  referent of the nested `&mut`). The two existing OfTy examples dropped two `done`s.
-- Not merged (branch `view-case-2`, pushed to `share`).
+- Examples (examples/res_view_case.v): `res_own_case_type`, `res_uniq_case_type` (§1), and
+  `res_union_case_type`: `r: &mut U`, `union U { a: Either<i32, i32>, b: i32 }` (c layout), the
+  referent `UnionLty` unfolded at `a` (`K2 = PUnionF UL utyl +[None; None] 0 _ PHole`),
+  `match (*r).a` with the reads of the payloads below the union in the view. The existing
+  examples dropped one `done` each (the removed premise).
+- Decision recorded: 2d deferred as an optional follow-up (§4.2).

@@ -1698,7 +1698,6 @@ print pctx_root -- Changing the type of the hole  `pctx_retype K 𝔅'` is the c
 print pctx_swf -- The steps of slice places of `K` are well-formed: the part of a split slice, or the slice place of an array, that contains the hole is itself split, or a …
 print pctx_uexcl -- Exclusive union fields  Every field step `PUnionF` of `K` between the hole and the nearest pointer step above it has no valid siblings (`unosibs`): a change …
 print pctx_ulfts -- The lifetimes of the enclosing unique borrows, outermost first
-print pctx_unode -- The path `K` has a step into a field of an unfolded union
 print pctx_vlft -- The lifetime of the view of the hole at the first shared reference or resolved unique borrow on the path, if any
 print prfn -- A refinement is either a place refinement (for a leaf, or a folded compound place) or a structured refinement (for an unfolded compound place)
 print prfn_rsv -- the prophecy variables reserved by a refinement
