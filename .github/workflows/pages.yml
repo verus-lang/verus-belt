@@ -1,0 +1,42 @@
+# Publishes design_docs/interface.html to GitHub Pages as the site index.
+name: Deploy interface.html to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - design_docs/interface.html
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: design_docs/interface.html
+          sparse-checkout-cone-mode: false
+      - name: Stage site
+        run: |
+          mkdir _site
+          cp design_docs/interface.html _site/index.html
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
