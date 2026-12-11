@@ -5,6 +5,10 @@ This contains the Rocq development validating the contributions of _VerusBelt: A
 VerusBelt has had substantial enhancements since the publication. For the artifact associated with the paper, see https://zenodo.org/records/19080059
 or see the branch `artifact-2026-with-small-improvements` for the artifact with only minor enhancements.
 
+# Documentation
+
+See [https://verus-lang.github.io/verus-belt/] for language semantics and typing rules.
+
 # Installation
 
 First, install Rocq (formerly Coq) 8.20.0.
@@ -40,7 +44,3 @@ and run:
 ```
 make all_using_opam -j4
 ```
-
-# Documentation
-
-See `design_docs/interface.html` for the documentation.
