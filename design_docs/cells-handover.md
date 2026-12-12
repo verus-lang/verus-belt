@@ -393,33 +393,48 @@ Done (commit after `make -j16 vos && make -j16 vok`):
   premise is now unused).
 - gmb_cells_tests.v: the decode premise of `gcell_create` (by computation).
 
-Not done yet (S2 continued, in this order):
+### 4.9 S2 (a′) continued: `syn_nozcell` deleted
 
-1. bytes_comb.v: delete `syn_nozcell`, `NoZCell`, `syn_nocell_nozcell`, `nocell_nozcell`,
-   `forallb_nocell_nozcell`, `syn_nozcell_mcells`, `syn_nozcell_sized`,
-   `forallb_nozcell_sized`; the `forallb syn_nozcell 𝔄l` premises of `mfp_fields_bytes_frz`,
-   `guards_fields_xfrz`, `bytes_xgrd_struct_r`, `bytes_grd_struct_r`, `bytes_grd_struct` are
-   unused now except where the proofs need sizedness (`forallb_nozcell_sized`): there use
-   `forallb syn_sized 𝔄l` (a weaker premise; a generic `T: Sized` has it).
-2. Place layer (rows 27, 29–31, 33–37): the same replacement policy: a `syn_nozcell X` conjunct
-   or premise is deleted where nothing uses it, and becomes `syn_sized X` where the proof uses
-   `syn_nozcell_sized` (lty_wf.v `lty_shrinb`, `ltys_tshrin`, `lty_enozcell` (rename
-   `lty_esized`), `lty_wfg`; ltype.v `lty_vin`; place_proj_base.v `proj_ctx`; place_pshr.v,
-   place_read.v, place_res_ops.v (`lty_vcleaf`, `lty_crleaf` helpers), place_share.v,
-   place_share_comp.v (`lty_scomp`), place_shrblk_conv.v (`type_shrblk_unfold_*`),
-   place_proj_rules.v, examples/compound_share.v). `syn_nocell_nozcell` uses become
-   `nocell_sized`. `grep -rn "nozcell\|NoZCell"` lists all 150 sites.
-3. Examples: `struct S<T> { a: T, b: u32 }` shared as a whole while `&s.a` lives (generic
-   `ty`), and the zero-sized cell (`PCell<()>` borrow/replace; a struct of two `PCell<()>`
-   shared).
-4. F-u (audit §2.3), then S8 closing.
+Decision (orchestrator, 2026-12-12): where `syn_nozcell` supplied sizedness
+(`syn_nozcell_sized`), it is replaced by `syn_sized X` (a weakening: Rust has `Sized` there);
+elsewhere it is deleted.
+
+- bytes_comb.v: `syn_nozcell`, `NoZCell`, `syn_nocell_nozcell`, `nocell_nozcell`,
+  `forallb_nocell_nozcell`, `mapM_fval_lookup`, `syn_nozcell_mcells`, `syn_nozcell_sized`,
+  `forallb_nozcell_sized` deleted; new `forallb_nocell_sized`; the `forallb syn_nozcell 𝔄l`
+  premises of `mfp_fields_bytes_frz`, `guards_fields_xfrz`, `bytes_xgrd_struct_r`,
+  `bytes_grd_struct_r`, `bytes_grd_struct` deleted (none needs sizedness).
+- The former `syn_nozcell` premise deleted (unused, or redundant with a `Sized` class premise)
+  from: `mfp_bytes_frz_g_syn`
+  (place_read.v); `bytes_grd_array_r`, `bytes_xgrd_array_r`, `bytes_grd_array_of_elems` (place_pshr.v;
+  the lemma `forallb_replicate` deleted); `bytes_xgrd_sum_r`, `bytes_grd_sum_r`,
+  `bytes_grd_array_pad` (place_res_ops.v); `vbytes_grd_tstruct_r` (both premises),
+  `shr_view_tstruct_r` (the tail one; `Sized 𝔅` is a class premise) (place_share_comp.v);
+  `type_shrblk_unfold_array_instr` (`Sized 𝔄` is a class premise); the constructor
+  `pj_subslice_array` of `proj_ctx` (`Sized 𝔄` is a class premise).
+- Replaced by `syn_sized` (the proofs use sizedness): `lty_shrinb` (struct fields, enum
+  payload, union fields, `AsSliceLty` elements), `ltys_tshrin`, `lty_enozcell` renamed
+  `lty_esized` (`lty_box_shrin_enozcell` → `lty_box_shrin_esized`), `lty_wfg`
+  (`ShrBlocked`), `lty_vin`/`pctx_vin` (`AsArrayLty`/`PAsArray`: no `Sized` in the
+  constructor), `lty_vcleaf` (struct, asslice, sbox, sum), `lty_scomp` (`scomp_slice`),
+  `type_shrblk_unfold_struct_instr`, `type_share_vplace_noshr_fcomp`/`tcomp` and the internal
+  lemmas of place_pshr.v, place_read.v, place_res_ops.v, place_share_comp.v, lty_wf.v.
+- `grep -rn "nozcell\|NoZCell" src` finds nothing.
+- Row 28 (F-u, `lty_shrinb` `UnionLty`) is done with this: the valid fields need only be
+  sized (the share of unions already handles fields with cells, place_share_comp.v). Row 32
+  (`lty_vcl`, `ultys_vcleaf`: `syn_nocell` of the valid fields, the view of a resolved `&mut`)
+  remains (§5).
+- examples/cells_share.v: `share_generic` (`struct S<T> { a: T, b: u32 }`, generic sized `ty`,
+  `&*x` while `x.a` is shared), `share_union_generic` (`union U<T> { a: ManuallyDrop<T>, b: u32
+  }` unfolded at `a`, `&*x` while `x.a` is shared), `unfold_generic` (the shared-blocked leaf
+  of `S<T>` unfolded), `share_zst_cells` (`(PCell<()>, PCell<()>)` shared as a whole while a
+  cell is shared), `zst_borrow`, `zst_borrow_mut`, `zst_replace` (`PCell<()>`).
 
 ## 5. Next steps (in order)
 
 1. (Done: the state of §4 passes `make -j16 vos && make -j16 vok`.)
 2. (Done: O5 `type_store_own_ty_instr`, §4.5; origin/main merged into `cells`.)
-3. S2 (option (a′), §3.2): core done; continue with the steps of §4.8 (bytes_comb.v
-   deletions, place layer, examples).
+3. (Done: S2 (option (a′), §3.2): §4.8, §4.9.)
 4. S3 (B-a): done except node (I-c) (§4.6). Original plan: (I-c), (IL-c), node (I-c) in place_union.v with `PctxUExcl K` and the spec of
    decision 4 (a) of union-counting-handover.md; the cell-capable companion of the folded-level
    invalidation. S3 does not depend on S2 and can go first while decision A' is open. Start
@@ -438,9 +453,23 @@ Not done yet (S2 continued, in this order):
    `union_node_drop_ofty_b`, a cell version at `bk = []` (`bkslots_exchange`, `gcells_forget_agree`,
    `bkslots_return`, then the node facts at the new stored bytes) and a rule with `PctxUExcl K` and
    the (IL-c) spec through `vplace_conv` replaced by the closer at `ob = Some fb`.
-5. F-u (audit §2.3), after S2.
+5. F-u (audit §2.3): row 28 done by S2 (§4.9). Row 32 remains: `lty_vcl` (lty_wf.v) and
+   `uvcleafs_some` (place_res_ops.v) require `syn_nocell` of the valid fields of an unfolded
+   union in the view of a resolved `&mut`. The union case of `vcleaf_view_gen`
+   (place_res_ops.v, the `bytes_frz_g_union_fold_all` step) uses it twice: the frozen bytes of
+   each valid field are plain (`bytes_frz_g_nocell_plain`, to agree with the chunks `fbs` byte
+   by byte, `gfbytes_and_agree`), and the fold gets `gcells` of each field as `True`
+   (`syn_fval_nocell_cells`). The fix: keep the guard of the `gcells` part of each valid field
+   (`mfpk` component `false`, combined as for structs by `guards_and_pure_list`), let the
+   chunks agree with the fields at the label bytes through `gfbytes` of the labels, and pass
+   the `gcells` of the fields to `bytes_frz_g_union_fold_all` (it must then accept cells,
+   with the apartness of the valid entries with cells from `union_fok`); `lty_vknown` of the
+   field stays. The resolved-view byte layer (`sv_bytes_at`, `fbs_plain` in place_res_ops.v
+   §hole facts, `syn_nocellv`) states that the bytes of a known place are plain only if its
+   values have no cells, so it seems to cover fields with cells (not checked). Estimate 2–3
+   days.
 6. O3 (`uapart` option 2), O4 (D14 in `union_fok`).
-7. S8 closing (task list in the stage brief).
+7. S8 closing (task list in the stage brief): see §4.10 for the run on the S2 state.
 
 ## 6. S0 target examples (to be added as example files when their stage lands)
 
