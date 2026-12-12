@@ -49,7 +49,7 @@ JUDGMENTS = {
     "tctx_incl": (5, 2),          # E L | T T' tr
     "tctx_extract_elt": (6, 2),   # E L | t T T' tr
     "tctx_extract_ctx": (6, 2),   # E L | T T1 T2 tr
-    "unblock_tctx": (6, 2),       # E L | κ T T' f
+    "unblock_tctx": (6, 3),       # E L κ | T T' f
 }
 
 OPEN = "([{⌜⎡⟦⌊"

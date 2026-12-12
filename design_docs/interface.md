@@ -4,7 +4,7 @@
 
 ## Status
 
-- Generated: 2026-12-12; branch `main`, HEAD `88ed5090 Merge branch 'iface-format': interface doc lays out typing rules one side condition per line, judgment arguments on their own lines (2026-12-12) (2026-12-12)`.
+- Generated: 2026-12-12; branch `main`, HEAD `d43be4be interface doc: typed_body keeps C on the head line (2026-12-12)`.
 - VerusBelt sources (`src/lambda_verus`): 277 files (97 examples), 167823 lines, 6830 lemmas/theorems, 0 `Admitted`.
 - This report: 1372 items in 5 sections.
 
@@ -5536,8 +5536,7 @@ Lemma typed_gsp_lend_owned (k : K) (upd : ~~ℭ → ~~𝔄) κ (p1 p2 : path) E 
 Lemma unblock_tctx_gsp_lent {𝔄l 𝔄l'} (k : K) (upd : ~~ℭ → ~~𝔄) κ (p : path)
     (T : tctx 𝔄l) (T' : tctx 𝔄l') E L f :
   unblock_tctx E L κ T T' f →
-  unblock_tctx E L
-    κ
+  unblock_tctx E L κ
     (p ◁ᵥ gsp_lent_ty tyC k upd κ +:: T)
     (p ◁ᵥ gsty +:: T')
     (λ π '(x -:: xl), λ '(x' -:: xl'), gsp_lent_rel upd π x x' ∧ f π xl xl').
@@ -9347,8 +9346,7 @@ Lemma unblock_tctx_vplace_shr_deep {𝔅 𝔄 𝔄l 𝔄l'} p α (K: pctx 𝔅 �
     `{!PctxVRoot K} (lt: lty 𝔅) (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
   lctx_lft_alive E L (pctx_lft K) →
   unblock_tctx E L α T T' f →
-  unblock_tctx E L
-    α
+  unblock_tctx E L α
     (p ◁ₗ pctx_plug K (ShrBlocked lt α) +:: T)
     (p ◁ₗ pctx_plug K lt +:: T')
     (λ π '(x -:: xl), λ '(x' -:: xl'), x' = x ∧ f π xl xl').
@@ -9363,8 +9361,7 @@ Lemma unblock_tctx_vplace_comp {𝔅 𝔄 𝔄l 𝔄l'} p α (K: pctx 𝔅 𝔄)
     (pctx_ulfts K ≠ [] ∧ (syn_sized 𝔅 ∨ pctx_hnsl K) ∧ (lty_is_cpd lt ∧ lty_is_cpd lt') ∧
     lty_num_receipts lt' 1 0 < lty_num_receipts lt 1 0 ∧ lctx_lft_alive E L (pctx_lft K)) →
   unblock_tctx E L α T T' f →
-  unblock_tctx E L
-    α
+  unblock_tctx E L α
     (p ◁ₗ pctx_plug K lt +:: T)
     (p ◁ₗ pctx_plug K lt' +:: T')
     (λ π '(x -:: xl), λ '(x' -:: xl'), x' = x ∧ f π xl xl').
@@ -9400,8 +9397,7 @@ with slty_cunblk (α: lft) : ∀ 𝔄, lty 𝔄 → lty 𝔄 → Prop :=
 Lemma unblock_tctx_reserved_uniq {𝔄 𝔄l 𝔄l'} E L κ κ' (ty: type 𝔄) p
     (T: tctx 𝔄l) (T': tctx 𝔄l') f :
   unblock_tctx E L κ' T T' f →
-  unblock_tctx E L
-    κ'
+  unblock_tctx E L κ'
     (p ◁ᵥ &rsv{κ, κ'} ty +:: T)
     (p ◁ᵥ &uniq{κ} ty +:: T')
     (λ π '(a -:: xl), λ '(a' -:: xl'), a' = a ∧ f π xl xl').
@@ -9414,8 +9410,7 @@ Lemma unblock_tctx_vplace_rsv_deep {𝔅 𝔄 𝔄l 𝔄l'} p α κ' (K: pctx �
   lctx_lft_alive E L (pctx_lft K) →
   lctx_lft_incl E L α (pctx_blft K) →
   unblock_tctx E L κ' T T' f →
-  unblock_tctx E L
-    κ'
+  unblock_tctx E L κ'
     (p ◁ₗ pctx_plug K (RsvBlocked ty α κ') +:: T)
     (p ◁ₗ pctx_plug K (UniqBlocked ty α) +:: T')
     (λ π '(x -:: xl), λ '(x' -:: xl'), x' = x ∧ f π xl xl').
@@ -9426,8 +9421,7 @@ Lemma unblock_tctx_vplace_rsv_deep {𝔅 𝔄 𝔄l 𝔄l'} p α κ' (K: pctx �
 Lemma unblock_tctx_oplace_drop {𝔅 𝔄 𝔄l 𝔄l'} p n α (K: pctx 𝔅 𝔄) `{!PctxOwnedPath K} `{!PctxUExcl K}
     (ty: type 𝔅) (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
   unblock_tctx E L α T T' f →
-  unblock_tctx E L
-    α
+  unblock_tctx E L α
     (p ◁ₗown{n} pctx_plug K (DropBlocked ty α) +:: T)
     (p ◁ₗown{n} pctx_plug K (Moved ty) +:: T')
     (λ π '(x -:: xl), λ '(x' -:: xl'), x' = x ∧ f π xl xl').
@@ -9447,8 +9441,7 @@ Lemma unblock_tctx_oplace_sumany {EL 𝔄l 𝔄 𝔄l1 𝔄l1'} p n α (K: pctx 
   (∀ j, unblock_tctx E L α +[p ◁ₗown{n} pctx_plug K (SumLty EL (sumany_tyl lts) j (lts +!! j))]
     +[p ◁ₗown{n} pctx_plug K (SumLty EL (sumany_tyl lts) j (lts' +!! j))] (fs j)) →
   unblock_tctx E L α T T' f →
-  unblock_tctx E L
-    α
+  unblock_tctx E L α
     (p ◁ₗown{n} pctx_plug K (SumAnyLty EL lts) +:: T)
     (p ◁ₗown{n} pctx_plug K (SumAnyLty EL lts') +:: T')
     (λ π '(x -:: xl) '(x' -:: xl'),
