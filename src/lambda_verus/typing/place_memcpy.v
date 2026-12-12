@@ -160,8 +160,8 @@ Section memcpy.
       `{!PctxNoShr Kd} `{!PctxVRoot Kd} (ltd: lty 𝔅d) (Kd': pctx 𝔅 𝔄d') fd Φ
       (Ks: pctx 𝔅 𝔄) `{!PctxVRoot Ks} (lt: lty 𝔅) (ty: type 𝔅) κs :
     pctx_wty Kd ltd ty Kd' fd → lty_wres E L ltd Φ →
-    lctx_lft_alive E L (pctx_alft Kd) →
-    pctx_rleaf Ks lt ty κs → Copy ty → lctx_lft_alive E L (pctx_alft Ks ⊓ κs) →
+    lctx_lft_alive E L (pctx_lft Kd) →
+    pctx_rleaf Ks lt ty κs → Copy ty → lctx_lft_alive E L (pctx_lft Ks ⊓ κs) →
     typed_instr E L I +[pd ◁ₗ pctx_plug Kd ltd; ps ◁ₗ pctx_plug Ks lt]
       (pctx_vexpr Kd pd <-ᵇ{(ty_mty ty)} pctx_vexpr Ks ps)
       (λ _, +[pd ◁ₗ pctx_plug Kd' (OfTy ty); ps ◁ₗ pctx_plug Ks lt])
@@ -184,10 +184,10 @@ Section memcpy.
     iMod (fractional.frac_split_guard_in_half NllftG (fractional.half γh)
       (fractional.half γh) with "H1 []") as (γ2) "[A [B [#Gh2 #Back2]]]";
       [solve_ndisj|iApply guards_refl|].
-    iAssert (fractional.half γ2 &&{↑NllftG}&&> @[pctx_alft Kd])%I as "#GAd".
+    iAssert (fractional.half γ2 &&{↑NllftG}&&> @[pctx_lft Kd])%I as "#GAd".
     { iApply (guards_transitive with "Gh2"). iApply (guards_transitive with "Ghalf").
       iApply (guards_transitive with "Alvd"). iApply guards_refl. }
-    iAssert (fractional.half γ2 &&{↑NllftG}&&> @[pctx_alft Ks ⊓ κs])%I as "#GBs".
+    iAssert (fractional.half γ2 &&{↑NllftG}&&> @[pctx_lft Ks ⊓ κs])%I as "#GBs".
     { iApply (guards_transitive with "Gh2"). iApply (guards_transitive with "Ghalf Alvs"). }
     iCombine "⧖d ⧖s" as "⧖m". set M := Dd `max` Ds.
     have HM: Dd ≤ M ∧ Ds ≤ M by rewrite /M; lia.
@@ -268,7 +268,7 @@ Section memcpy.
       `{!PctxNoShr Kd} `{!PctxVRoot Kd} (ltd: lty 𝔅d) (Kd': pctx 𝔅 𝔄d') fd Φ
       (Ks: pctx 𝔅 𝔄) `{!PctxVRoot Ks} `{!PctxMovable Ks} `{!PctxMoveNoCell Ks} (ty: type 𝔅) :
     pctx_wty Kd ltd ty Kd' fd → lty_wres E L ltd Φ →
-    lctx_lft_alive E L (pctx_alft Kd) →
+    lctx_lft_alive E L (pctx_lft Kd) →
     typed_instr E L I +[pd ◁ₗ pctx_plug Kd ltd; ps ◁ₗ pctx_plug Ks (OfTy ty)]
       (pctx_vexpr Kd pd <-ᵇ{(ty_mty ty)} pctx_vexpr Ks ps)
       (λ _, +[pd ◁ₗ pctx_plug Kd' (OfTy ty); ps ◁ₗ pctx_plug Ks (Moved ty)])
@@ -289,7 +289,7 @@ Section memcpy.
     iDestruct (Alvd with "LCNT L E") as "#Alvd".
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft Kd])%I as "#GAd".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft Kd])%I as "#GAd".
     { iApply (guards_transitive with "Ghalf").
       iApply (guards_transitive with "Alvd"). iApply guards_refl. }
     iCombine "⧖d ⧖s" as "⧖m". set M := Dd `max` Ds.

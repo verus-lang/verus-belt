@@ -27,7 +27,7 @@
     continues at [κ ⊓ κ'] and a shared reference at [κ'] at [κ'] ([pctx_slft]). The
     pointers on the path are loaded with guarded typed loads of [MPtr]
     ([wp_load_na_guarded_gen]) from the guards of their bytes ([pctx_sguards],
-    [wp_pctx_sexpr]), for which all lifetimes on the path must be alive ([pctx_salv]).
+    [wp_pctx_sexpr]), for which all lifetimes on the path must be alive ([pctx_lft']).
 
   The leaf below [PShr] is read with a guarded typed [Load] of its MiniRust type, so a
   [Copy] value of any size can be read. The credits come from the first program step of the
@@ -345,6 +345,19 @@ Section pctx_vin.
     (* (No opened node in a view.) *)
     | POpened _ _ _ _ => λ _, False
     end.
+
+  (** No opened node in a view. *)
+  Lemma pctx_vin_no_opened {𝔅 𝔄} (K: pctx 𝔅 𝔄) y : pctx_vin K y → pctx_no_opened K.
+  Proof.
+    induction K in y |- *; cbn [pctx_vin pctx_no_opened]; intros H; try done;
+      first [by eapply IHK
+            |destruct H as (_ & H & _); by eapply IHK
+            |destruct H as (_ & _ & _ & H); by eapply IHK
+            |destruct H as (_ & _ & H & _); by eapply IHK
+            |destruct H as [_ H]; by eapply IHK
+            |destruct (psum_proj _ _); [by eapply IHK|done]
+            |destruct H as [_ H]; destruct (_ -!! _); [by eapply IHK|done]].
+  Qed.
 
   (** The equations of the folded types of the slice steps of [K] (part of [lty_vin], see
       there), with the hole [lt]. *)
@@ -802,7 +815,7 @@ Section pctx_shr.
       of the nodes are [node_view]s: the slice steps split the views of the elements. *)
   Lemma shr_pctx_view {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ (lt: lty 𝔅) y d g tid (l: loc) (G: iProp Σ) E :
     pctx_vin K y → pctx_feq K lt → pctx_sized K →
-    (G &&{↑NllftG}&&> @[pctx_salv K κ]) -∗ £(d * (g + 3)) -∗
+    (G &&{↑NllftG}&&> @[pctx_lft' K κ]) -∗ £(d * (g + 3)) -∗
     node_view κ (lty_fold (pctx_plug K lt)) y d g tid l ={E}=∗
       pctx_sguards K (lty_size lt) (g + 1) G y l ∗
       ∃ dh, ⌜dh + pctx_dlev K ≤ d⌝ ∗
@@ -849,7 +862,7 @@ Section pctx_shr.
         iApply (ptr_vgrd_trans_r with "[] [Pt]");
           [|iApply (bytes_grd_box_gen _ _ _ ((l', bs'), z));
             [by eapply ty_vvalid_ptr_valid|by eapply ty_vvalid_pm_valid|done]].
-        iApply (guards_transitive with "Gs"). iApply pctx_salv_incl.
+        iApply (guards_transitive with "Gs"). iApply pctx_lft'_incl. by eapply pctx_vin_no_opened.
       + iExists dh. iFrame "V". iPureIntro. lia.
     - destruct (pctx_vin_sum_inv tyl i w K y Hin) as (z & Hy & Hin').
       simpl in Hy. subst y. rewrite psum_proj_or_pinj.
@@ -878,7 +891,7 @@ Section pctx_shr.
       + rewrite /ptr_sgrd. iExists (syn_pmeta z). iSplit; [iPureIntro; split; [apply syn_kind_pmeta|intros _; by split]|].
         iApply (ptr_vgrd_trans_r with "[] [Pt]");
           [|by iApply bytes_grd_uniq_bor_gen].
-        iApply (guards_transitive with "Gs"). iApply llftl_incl_trans; [iApply pctx_salv_incl|].
+        iApply (guards_transitive with "Gs"). iApply llftl_incl_trans; [iApply pctx_lft'_incl; by eapply pctx_vin_no_opened|].
         iApply llftl_intersect_incl_l.
       + iExists dh. iFrame "V". iPureIntro. lia.
     - iIntros "#Gs £ #(Pt & [_ Own0])". destruct y as [l' z].
@@ -890,8 +903,9 @@ Section pctx_shr.
       iDestruct (shr_ty_gho_vvalid with "Own") as %Hvl'.
       iDestruct (shr_bor_gho_view with "Own") as "[%Hd Own']".
       iMod (lc_fupd_elim_laterN with "£g Own'") as "#V".
-      iAssert (G &&{↑NllftG}&&> @[pctx_salv K κ'])%I as "#Gs'".
-      { iApply (guards_transitive with "Gs"). iApply llftl_intersect_incl_r. }
+      iAssert (G &&{↑NllftG}&&> @[pctx_lft' K κ'])%I as "#Gs'".
+      { iApply (guards_transitive with "Gs"). iApply pctx_lft'_mono.
+        unfold meet, llft_intersect. set_solver. }
       iMod (IH κ' lt z d0 l' with "Gs' £ []") as "[$ (%dh & %Hdh & V')]";
         [done|done|done|by iApply node_view_intro|].
       have [Hl' Hpv] : ptr_valid l' ∧ pm_valid (syn_pmeta z).
@@ -900,7 +914,8 @@ Section pctx_shr.
       iModIntro. iSplit.
       + rewrite /ptr_sgrd. iExists (syn_pmeta z). iSplit; [iPureIntro; split; [apply syn_kind_pmeta|intros _; by split]|].
         iApply (ptr_vgrd_trans_r with "[] [Pt]"); [|by iApply (bytes_grd_at_loc_gen _ _ _ (l', z))].
-        iApply (guards_transitive with "Gs"). iApply llftl_intersect_incl_l.
+        iApply (guards_transitive with "Gs"). iApply llftl_incl_trans;
+          [iApply pctx_lft'_incl; by eapply pctx_vin_no_opened|]. iApply llftl_intersect_incl_l.
       + iExists dh. iFrame "V'". iPureIntro. lia.
     - iIntros "#Gs £ #(Pt & Shr)". destruct y as [[[[[l' z] ξi] d'] g'] idx].
       destruct HS as [Hs HS]. have ? : Sized 𝔄' := Hs.
@@ -915,7 +930,7 @@ Section pctx_shr.
       + rewrite /ptr_sgrd. iExists (syn_pmeta z). iSplit; [iPureIntro; split; [apply syn_kind_pmeta|intros _; split; [done|by rewrite syn_pmeta_sized]]|].
         iApply (ptr_vgrd_trans_r with "[] [Pt]");
           [|iApply bytes_grd_uniq_bor_gen; [by eapply ptr_valid_range_valid|by rewrite syn_pmeta_sized|done]].
-        iApply (guards_transitive with "Gs"). iApply llftl_incl_trans; [iApply pctx_salv_incl|].
+        iApply (guards_transitive with "Gs"). iApply llftl_incl_trans; [iApply pctx_lft'_incl; by eapply pctx_vin_no_opened|].
         iApply llftl_intersect_incl_l.
       + iExists dh. iFrame "V". iPureIntro. lia.
     - (* The left part of a split slice: the views of its elements. *)
@@ -1019,7 +1034,7 @@ Section pshr_addr.
   Lemma wp_pshr_hole {𝔅 𝔄'} E κ (K2: pctx 𝔅 𝔄') `{!PctxSized K2} (lt: lty 𝔅) (y: ~~ (at_locₛ 𝔄')) D tid
       k (e: expr) (c: bool) (G: iProp Σ) (Φ: val → iProp Σ) :
     ↑NllftG ⊆ E → (c → pctx_fat K2 true = false) → pctx_mok K2 c →
-    (G &&{↑NllftG}&&> @[pctx_salv K2 κ]) -∗
+    (G &&{↑NllftG}&&> @[pctx_lft' K2 κ]) -∗
     WP e @ E {{ v, (∃ pm, ⌜v = MLitV (ptr_value y.1 pm) ∧ pm_kind pm = k ∧
         (c → pm = syn_pmeta y.2 ∧ pm_valid pm)⌝) ∗
       ∃ dh, ⌜dh ≤ D⌝ ∗ ⌜pctx_vin K2 y.2 ∧ pctx_feq K2 lt⌝ ∗ G ∗
@@ -1054,7 +1069,7 @@ Section pshr_addr.
     ↑NllftG ⊆ E → lty_fold lt'' = lty_fold (pctx_plug K2 lt) →
     (lty_vin (pctx_plug K2 lt) x.2 → lty_vin lt'' x.2) →
     (c → pctx_fat K2 true = false) → pctx_mok K2 c →
-    (G &&{↑NllftG}&&> @[pctx_salv K2 κ]) -∗ G -∗ £(pshr_cred D) -∗
+    (G &&{↑NllftG}&&> @[pctx_lft' K2 κ]) -∗ G -∗ £(pshr_cred D) -∗
     (⌜v = MLitV (ptr_value x.1 (syn_pmeta x.2))⌝ -∗ WP e @ E {{ w, ∃ pm,
       ⌜w = MLitV (ptr_value x.1 pm) ∧ pm_kind pm = k ∧ (c → pm = syn_pmeta x.2)⌝ }}) -∗
     vroot_own (ShrLty (pctx_plug K2 lt) κ) (inl (PlaceIn x)) D tid v -∗
@@ -1096,7 +1111,7 @@ Section pshr_addr.
       (v: val) (e: expr) (G: iProp Σ) (Φ: val → iProp Σ) :
     ↑NllftG ⊆ E → lty_fold lt'' = lty_fold (pctx_plug K2 lt) →
     (lty_vin (pctx_plug K2 lt) x.2 → lty_vin lt'' x.2) → pctx_mok K2 true →
-    (G &&{↑NllftG}&&> @[pctx_salv K2 κ]) -∗ G -∗ £(pshr_cred D) -∗
+    (G &&{↑NllftG}&&> @[pctx_lft' K2 κ]) -∗ G -∗ £(pshr_cred D) -∗
     WP e @ E {{ w, ⌜w = v⌝ }} -∗
     vroot_own (ShrLty (pctx_plug K2 lt) κ) (inl (PlaceIn x)) D tid v -∗
     (∀ dh, ⌜dh < D⌝ -∗
@@ -1120,7 +1135,7 @@ Section pshr_addr.
       (v: val) (e: expr) (G: iProp Σ) (Φ: val → iProp Σ) :
     ↑NllftG ⊆ E → lty_fold lt'' = lty_fold (pctx_plug K2 lt) →
     (lty_vin (pctx_plug K2 lt) x.2 → lty_vin lt'' x.2) → pctx_mok K2 true →
-    (G &&{↑NllftG}&&> @[pctx_salv K2 κ]) -∗ G -∗ £(pshr_cred D) -∗
+    (G &&{↑NllftG}&&> @[pctx_lft' K2 κ]) -∗ G -∗ £(pshr_cred D) -∗
     WP e @ E {{ w, ⌜w = v⌝ }} -∗
     vroot_own (ShrLty (pctx_plug K2 lt) κ) (inl (PlaceIn x)) D tid v -∗
     (∀ dh, ⌜dh < D⌝ -∗
@@ -1168,7 +1183,7 @@ Section pshr_addr.
     lty_wf (pctx_plug K1 lt1) →
     (lty_vin lt2 y.2 → lty_vin lt'' y.2) →
     llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗
-    (G &&{↑NllftG}&&> @[pctx_alft K1]) -∗
+    (G &&{↑NllftG}&&> @[pctx_lft K1]) -∗
     G -∗ £(pshr_cred D) -∗ ⧖D -∗ WP e @ E {{ w, ⌜w = v⌝ }} -∗
     vroot_own (pctx_plug K1 lt1) (pctx_vrfn K1 x₀ ζm (inl (PlaceIn y))) D tid v -∗
     (∀ dh, ⌜dh < D⌝ -∗ ⌜pctx_in K1 x₀ ∧ lty_vin lt2 y.2⌝ -∗ G -∗
@@ -1190,7 +1205,7 @@ Section pshr_addr.
       as (G' dh1 gh1 tπh bkh bss) "(% & G' & #G'G & -> & %Hdh & %Hagr & #(_ & _ & #BK) & H & P & #UI & Cl)"; [done|done|by rewrite prfn_pmeta_inl|solve_lshape|].
     destruct Hdh as (Hdh1 & Hgh1 & Hin1).
     set lK := pctx_vloc K1 (lty_size lt1) x₀.
-    iAssert (G' &&{↑NllftG}&&> @[pctx_alft K1])%I as "#G'u".
+    iAssert (G' &&{↑NllftG}&&> @[pctx_lft K1])%I as "#G'u".
     { iApply (guards_transitive with "G'G Gu"). }
     have Hrest: (D + 1) + ((D + 1) +
       (D * (3 * D + 5))) ≤ pshr_cred D - pctx_vacc_cred K1 D.
@@ -1219,10 +1234,10 @@ Section pshr_addr.
           as (γ2) "[A [B [#Gh2 #Back2]]]"; [done|iApply guards_refl|].
         iAssert (fractional.half γ2 &&{↑NllftG}&&> @[κ1])%I as "#Aκ".
         { iApply (guards_transitive with "Gh2"). iApply (guards_transitive with "G'u").
-          by iApply pctx_alft_uend. }
+          by iApply pctx_lft_uend. }
         iAssert (fractional.half γ2 &&{↑NllftG}&&> @[ty_lft (shr_ty κ T)])%I as "#Aty".
         { iApply (guards_transitive with "Gh2"). iApply (guards_transitive with "G'u").
-          by iApply (pctx_alft_uincl_fold K1 _ lt1 with "UI"). }
+          by iApply (pctx_lft_uincl_fold K1 _ lt1 with "UI"). }
         iMod (uniq_body_acc with "LFT UNIQ Aκ Body A") as "(Pl & ⧗1 & CloseB)"; [done|].
         iDestruct (lc_weaken 1 with "£m") as "£1"; [lia|].
         iMod (lc_fupd_elim_later with "£1 Pl") as "Pl".
@@ -1294,7 +1309,7 @@ Section pshr_addr.
     lty_wf (pctx_plug K1 lt1) →
     (lty_vin (pctx_plug K2 lt) y.2 → lty_vin lt'' y.2) →
     llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗
-    (G &&{↑NllftG}&&> @[pctx_alft K1]) -∗ (G &&{↑NllftG}&&> @[pctx_salv K2 κ]) -∗
+    (G &&{↑NllftG}&&> @[pctx_lft K1]) -∗ (G &&{↑NllftG}&&> @[pctx_lft' K2 κ]) -∗
     G -∗ £(pshr_cred D) -∗ ⧖D -∗ WP e @ E {{ w, ⌜w = v⌝ }} -∗
     vroot_own (pctx_plug K1 lt1) (pctx_vrfn K1 x₀ ζm (inl (PlaceIn y))) D tid v -∗
     (∀ dh, ⌜dh < D⌝ -∗
@@ -1381,7 +1396,7 @@ Section typing.
 
   Lemma ghost_unfold_vplace_shr {𝔅 𝔄} E L p (K: pctx (at_locₛ 𝔅) 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} κ (ty: type 𝔅) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (OfTy (&shr{κ} ty)%T)) +[] (pctx_plug K (ShrLty (OfTy ty) κ)) +[] 2
       (λ post '-[x], post -[x]).
   Proof.
@@ -1395,7 +1410,7 @@ Section typing.
 
   Lemma type_unfold_vplace_shr_instr {𝔅 𝔄} E L I p (K: pctx (at_locₛ 𝔅) 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} κ (ty: type 𝔅) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (&shr{κ} ty)%T)] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (ShrLty (OfTy ty) κ)])
       (λ post '-[x], post -[x]).
@@ -1403,7 +1418,7 @@ Section typing.
 
   Lemma type_unfold_oplace_shr_instr {𝔅 𝔄} E L I p n (K: pctx (at_locₛ 𝔅) 𝔄) `{!PctxNoShr K}
       κ (ty: type 𝔅) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (OfTy (&shr{κ} ty)%T)] (Seq Skip Skip)
       (const +[p ◁ₗown{n} pctx_plug K (ShrLty (OfTy ty) κ)])
       (λ post '-[x], post -[x]).
@@ -1411,7 +1426,7 @@ Section typing.
 
   Lemma ghost_fold_vplace_shr {𝔅 𝔄} E L p (K: pctx (at_locₛ 𝔅) 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} κ (ty: type 𝔅) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (ShrLty (OfTy ty) κ)) +[] (pctx_plug K (OfTy (&shr{κ} ty)%T)) +[] 2
       (λ post '-[x], post -[x]).
   Proof.
@@ -1426,7 +1441,7 @@ Section typing.
 
   Lemma type_fold_vplace_shr_instr {𝔅 𝔄} E L I p (K: pctx (at_locₛ 𝔅) 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} κ (ty: type 𝔅) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (ShrLty (OfTy ty) κ)] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (OfTy (&shr{κ} ty)%T)])
       (λ post '-[x], post -[x]).
@@ -1434,7 +1449,7 @@ Section typing.
 
   Lemma type_fold_oplace_shr_instr {𝔅 𝔄} E L I p n (K: pctx (at_locₛ 𝔅) 𝔄) `{!PctxNoShr K}
       κ (ty: type 𝔅) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (ShrLty (OfTy ty) κ)] (Seq Skip Skip)
       (const +[p ◁ₗown{n} pctx_plug K (OfTy (&shr{κ} ty)%T)])
       (λ post '-[x], post -[x]).
@@ -1445,7 +1460,7 @@ Section typing.
       ([ShrLty] again) below [PShr]. *)
   Lemma type_change_vplace_shr_instr {ℭ 𝔅 𝔄} E L I p (K: pctx (at_locₛ 𝔅) 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} κ (K2: pctx ℭ 𝔅) (lt lt': lty ℭ) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     lty_fold lt' = lty_fold lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
     (∀ y, lty_vin lt y → lty_vin lt' y) → lty_wf_to (pctx_pos (PShr κ K2)) lt lt' →
     typed_instr E L I +[p ◁ₗ pctx_plug K (ShrLty (pctx_plug K2 lt) κ)] (Seq Skip Skip)
@@ -1467,7 +1482,7 @@ Section typing.
 
   Lemma type_change_oplace_shr_instr {ℭ 𝔅 𝔄} E L I p n (K: pctx (at_locₛ 𝔅) 𝔄) `{!PctxNoShr K}
       κ (K2: pctx ℭ 𝔅) (lt lt': lty ℭ) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     lty_fold lt' = lty_fold lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
     (∀ y, lty_vin lt y → lty_vin lt' y) → lty_wf_to (pctx_pos (PShr κ K2)) lt lt' →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (ShrLty (pctx_plug K2 lt) κ)] (Seq Skip Skip)
@@ -1579,7 +1594,7 @@ Section case.
   Lemma type_case_vplace_pshr_root {EL 𝔄l 𝔅 𝔅l 𝔇} `{!Sized 𝔅} E L I (C: cctx 𝔇) p κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
       (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
     IntoPlistc el el' →
-    lctx_lft_alive E L (pctx_salv K2 κ) →
+    lctx_lft_alive E L (pctx_lft' K2 κ) →
     ([∗ nat] i < length 𝔄l, typed_body E L I C
       (p ◁ₗ ShrLty (pctx_plug K2 (SumLty EL tyl i (OfTy (tyl +!! i)))) κ +:: T)
       (el' -!! i) (trl -!! i)) -∗
@@ -1605,10 +1620,10 @@ Section case.
     wp_bind (GetDiscr _ _)%E. iApply wp_fupd.
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_salv K2 κ])%I as "#Hs".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft' K2 κ])%I as "#Hs".
     { iApply (guards_transitive with "Ghalf Alv"). }
     iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_slft K2 κ])%I as "#Hsl".
-    { iApply (guards_transitive with "Hs"). iApply pctx_salv_slft. }
+    { iApply (guards_transitive with "Hs"). iApply pctx_lft'_slft. exact (pctx_no_opened_shr_of_wf PHole _ _ _ Hwf). }
     set lt'' := pctx_plug K2 (SumLty EL tyl j (OfTy (tyl +!! j))).
     destruct (to_val (pctx_expr K2 p)) as [w|] eqn:Htv.
     - (* The address is the root, a value: the credits of the step of [GetDiscr]. *)
@@ -1697,8 +1712,8 @@ Section case.
       `{!PctxNoShr K} `{!PctxVRoot K} κ (K2: pctx (enumₛ EL 𝔄l) 𝔅) (tyl: typel 𝔄l)
       (T: tctx 𝔅l) el el' trl :
     IntoPlistc el el' →
-    lctx_lft_alive E L (pctx_alft K) →
-    lctx_lft_alive E L (pctx_salv K2 κ) →
+    lctx_lft_alive E L (pctx_lft K) →
+    lctx_lft_alive E L (pctx_lft' K2 κ) →
     ([∗ nat] i < length 𝔄l, typed_body E L I C
       (p ◁ₗ pctx_plug K (ShrLty (pctx_plug K2 (SumLty EL tyl i (OfTy (tyl +!! i)))) κ) +:: T)
       (el' -!! i) (trl -!! i)) -∗
@@ -1723,9 +1738,9 @@ Section case.
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
     iAssert (fractional.half γh &&{↑NllftG}&&>
-      @[pctx_alft K])%I
+      @[pctx_lft K])%I
       as "#Hu". { iApply (guards_transitive with "Ghalf Alv1"). }
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_salv K2 κ])%I as "#Hs".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft' K2 κ])%I as "#Hs".
     { iApply (guards_transitive with "Ghalf Alv2"). }
     set lt'' := pctx_plug K2 (SumLty EL tyl j (OfTy (tyl +!! j))).
     wp_bind (pctx_expr K2 _).
@@ -1743,7 +1758,7 @@ Section case.
     { iApply wp_wand; [by iApply wp_eval_path|]. by iIntros (?) "->". }
     iIntros (dh Hdh (Hin1 & Hin2 & Hvin & _)) "H1 Own #V".
     iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_slft K2 κ])%I as "#Hsl".
-    { iApply (guards_transitive with "Hs"). iApply pctx_salv_slft. }
+    { iApply (guards_transitive with "Hs"). iApply pctx_lft'_slft. exact (pctx_no_opened_shr_of_wf _ _ _ _ Hwf). }
     rewrite -Hz.
     iApply (wp_get_discr_shr_view with "TIME ⧖ Hsl H1 £d V"); [solve_ndisj|solve_ndisj|
       apply advance_credits_view|].
@@ -1767,8 +1782,8 @@ Section case.
       `{!PctxNoShr K} κ (K2: pctx (enumₛ EL 𝔄l) 𝔅) (tyl: typel 𝔄l)
       (T: tctx 𝔅l) el el' trl :
     IntoPlistc el el' →
-    lctx_lft_alive E L (pctx_alft K) →
-    lctx_lft_alive E L (pctx_salv K2 κ) →
+    lctx_lft_alive E L (pctx_lft K) →
+    lctx_lft_alive E L (pctx_lft' K2 κ) →
     ([∗ nat] i < length 𝔄l, typed_body E L I C
       (p ◁ₗown{n} pctx_plug K (ShrLty (pctx_plug K2 (SumLty EL tyl i (OfTy (tyl +!! i)))) κ) +:: T)
       (el' -!! i) (trl -!! i)) -∗

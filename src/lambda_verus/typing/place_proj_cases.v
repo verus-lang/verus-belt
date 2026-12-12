@@ -129,7 +129,7 @@ Section proj_cases.
   Lemma vplace_ghost_change_hole {𝔅 𝔄 ℭl ℭl'} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt lt': lty 𝔅) (T: tctx ℭl) (T': tctx ℭl') (f: plist (~~) ℭl')
       (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     lty_fold lt' = lty_fold lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
     lty_blk_ok E L K lt lt' → pctx_hnsl K → lty_wf_to (pctx_pos K) lt lt' →
     (∀ y ζm q, lty_rfn lt' y ζm q = lty_rfn lt y ζm q) →
@@ -185,7 +185,7 @@ Section proj_cases.
     let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
     let lt' := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (VariableLength pi))) in
     pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[pi ◁ᵥ int_ty usize] (pctx_plug K lt') +[] 2
       (λ post '-[a; i], λ mask π,
         Z.to_nat i ≤ length (pctx_get Ks (array_to_list (pctx_get K a.1))) ∧
@@ -221,7 +221,7 @@ Section proj_cases.
     let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
     let lt' := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (VariableLength pi))) in
     pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt; pi ◁ᵥ int_ty usize] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K lt'])
       (λ post '-[a; i], λ mask π,
@@ -235,7 +235,7 @@ Section proj_cases.
     let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
     let lt' := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (ConstLength k))) in
     pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
       (λ post '-[a], λ mask π,
         k ≤ length (pctx_get Ks (array_to_list (pctx_get K a.1))) ∧ post -[a] mask π).
@@ -265,7 +265,7 @@ Section proj_cases.
     let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
     let lt' := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (ConstLength k))) in
     pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
       (λ post '-[a], λ mask π,
         k ≤ length (pctx_get Ks (array_to_list (pctx_get K a.1))) ∧ post -[a] mask π).
@@ -279,7 +279,7 @@ Section proj_cases.
     let lt := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (VariableLength pi))) in
     let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
     pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[pi ◁ᵥ int_ty usize] 2
       (λ post '-[a], post -[a; Z.of_nat (px_len (VariableLength pi) 0)]).
   Proof.
@@ -310,7 +310,7 @@ Section proj_cases.
     let lt := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (VariableLength pi))) in
     let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
     pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K lt'; pi ◁ᵥ int_ty usize])
       (λ post '-[a], post -[a; Z.of_nat (px_len (VariableLength pi) 0)]).
@@ -324,7 +324,7 @@ Section proj_cases.
     let lt := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (ConstLength k))) in
     let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
     pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
       (λ post '-[a], post -[a]).
   Proof.
@@ -354,7 +354,7 @@ Section proj_cases.
     let lt := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (ConstLength k))) in
     let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
     pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
       (λ post '-[a], post -[a]).
   Proof.
@@ -367,7 +367,7 @@ Section proj_cases.
     let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
     let lt' := AsSliceLty n ty (pctx_plug Ks (ArrayLty k (OfTy ty))) in
     pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
       (λ post '-[a], λ mask π,
         length (pctx_get Ks (array_to_list (pctx_get K a.1))) = k ∧ post -[a] mask π).
@@ -397,7 +397,7 @@ Section proj_cases.
     let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
     let lt' := AsSliceLty n ty (pctx_plug Ks (ArrayLty k (OfTy ty))) in
     pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
       (λ post '-[a], λ mask π,
         length (pctx_get Ks (array_to_list (pctx_get K a.1))) = k ∧ post -[a] mask π).
@@ -411,7 +411,7 @@ Section proj_cases.
     let lt := AsSliceLty n ty (pctx_plug Ks (ArrayLty k (OfTy ty))) in
     let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
     pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
       (λ post '-[a], post -[a]).
   Proof.
@@ -440,7 +440,7 @@ Section proj_cases.
     let lt := AsSliceLty n ty (pctx_plug Ks (ArrayLty k (OfTy ty))) in
     let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
     pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
       (λ post '-[a], post -[a]).
   Proof.
@@ -478,7 +478,7 @@ Section proj_cases.
     let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
     let lt' := AsSliceLty n ty (pctx_plug Ks (AsArrayLty k ty w (AsSliceLty k ty (SliceLty ty)))) in
     0 < k → pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
       (λ post '-[a], λ mask π,
         length (pctx_get Ks (array_to_list (pctx_get K a.1))) = k ∧ post -[a] mask π).
@@ -511,7 +511,7 @@ Section proj_cases.
     let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
     let lt' := AsSliceLty n ty (pctx_plug Ks (AsArrayLty k ty w (AsSliceLty k ty (SliceLty ty)))) in
     0 < k → pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
       (λ post '-[a], λ mask π,
         length (pctx_get Ks (array_to_list (pctx_get K a.1))) = k ∧ post -[a] mask π).
@@ -525,7 +525,7 @@ Section proj_cases.
     let lt := AsSliceLty n ty (pctx_plug Ks (AsArrayLty k ty w (AsSliceLty k ty (SliceLty ty)))) in
     let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
     0 < k → pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
       (λ post '-[a], post -[a]).
   Proof.
@@ -555,7 +555,7 @@ Section proj_cases.
     let lt := AsSliceLty n ty (pctx_plug Ks (AsArrayLty k ty w (AsSliceLty k ty (SliceLty ty)))) in
     let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
     0 < k → pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
       (λ post '-[a], post -[a]).
   Proof.
@@ -599,7 +599,7 @@ Section proj_cases.
     let lt := pctx_plug Ks (SliceLty ty) in
     let lt' := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (VariableLength pi)) in
     pctx_hnsl K → pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[pi ◁ᵥ int_ty usize] (pctx_plug K lt') +[] 2
       (λ post '-[a; i], λ mask π,
         Z.to_nat i ≤ length (pctx_get Ks (pctx_get K a.1)) ∧
@@ -634,7 +634,7 @@ Section proj_cases.
     let lt := pctx_plug Ks (SliceLty ty) in
     let lt' := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (VariableLength pi)) in
     pctx_hnsl K → pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt; pi ◁ᵥ int_ty usize] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K lt'])
       (λ post '-[a; i], λ mask π,
@@ -648,7 +648,7 @@ Section proj_cases.
     let lt := pctx_plug Ks (SliceLty ty) in
     let lt' := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (ConstLength k)) in
     pctx_hnsl K → pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
       (λ post '-[a], λ mask π, k ≤ length (pctx_get Ks (pctx_get K a.1)) ∧ post -[a] mask π).
   Proof.
@@ -678,7 +678,7 @@ Section proj_cases.
     let lt := pctx_plug Ks (SliceLty ty) in
     let lt' := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (EndLength k)) in
     pctx_hnsl K → pctx_concats Ks → wp_meta (pctx_pos K) = true →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
       (λ post '-[a], λ mask π, k ≤ length (pctx_get Ks (pctx_get K a.1)) ∧ post -[a] mask π).
   Proof.
@@ -710,7 +710,7 @@ Section proj_cases.
     let lt := pctx_plug Ks (SliceLty ty) in
     let lt' := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (ConstLength k)) in
     pctx_hnsl K → pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
       (λ post '-[a], λ mask π, k ≤ length (pctx_get Ks (pctx_get K a.1)) ∧ post -[a] mask π).
   Proof.
@@ -723,7 +723,7 @@ Section proj_cases.
     let lt := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (VariableLength pi)) in
     let lt' := pctx_plug Ks (SliceLty ty) in
     pctx_hnsl K → pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[pi ◁ᵥ int_ty usize] 2
       (λ post '-[a], post -[a; Z.of_nat (px_len (VariableLength pi) 0)]).
   Proof.
@@ -754,7 +754,7 @@ Section proj_cases.
     let lt := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (VariableLength pi)) in
     let lt' := pctx_plug Ks (SliceLty ty) in
     pctx_hnsl K → pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K lt'; pi ◁ᵥ int_ty usize])
       (λ post '-[a], post -[a; Z.of_nat (px_len (VariableLength pi) 0)]).
@@ -768,7 +768,7 @@ Section proj_cases.
     let lt := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (ConstLength k)) in
     let lt' := pctx_plug Ks (SliceLty ty) in
     pctx_hnsl K → pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
       (λ post '-[a], post -[a]).
   Proof.
@@ -798,7 +798,7 @@ Section proj_cases.
     let lt := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (EndLength k)) in
     let lt' := pctx_plug Ks (SliceLty ty) in
     pctx_hnsl K → pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
       (λ post '-[a], post -[a]).
   Proof.
@@ -828,7 +828,7 @@ Section proj_cases.
     let lt := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (ConstLength k)) in
     let lt' := pctx_plug Ks (SliceLty ty) in
     pctx_hnsl K → pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
       (λ post '-[a], post -[a]).
   Proof.
@@ -841,7 +841,7 @@ Section proj_cases.
     let lt := pctx_plug Ks (SliceLty ty) in
     let lt' := pctx_plug Ks (ArrayLty k (OfTy ty)) in
     pctx_hnsl K → pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
       (λ post '-[a], λ mask π, length (pctx_get Ks (pctx_get K a.1)) = k ∧ post -[a] mask π).
   Proof.
@@ -870,7 +870,7 @@ Section proj_cases.
     let lt := pctx_plug Ks (SliceLty ty) in
     let lt' := pctx_plug Ks (ArrayLty k (OfTy ty)) in
     pctx_hnsl K → pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
       (λ post '-[a], λ mask π, length (pctx_get Ks (pctx_get K a.1)) = k ∧ post -[a] mask π).
   Proof.
@@ -883,7 +883,7 @@ Section proj_cases.
     let lt := pctx_plug Ks (ArrayLty k (OfTy ty)) in
     let lt' := pctx_plug Ks (SliceLty ty) in
     pctx_hnsl K → pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
       (λ post '-[a], post -[a]).
   Proof.
@@ -912,7 +912,7 @@ Section proj_cases.
     let lt := pctx_plug Ks (ArrayLty k (OfTy ty)) in
     let lt' := pctx_plug Ks (SliceLty ty) in
     pctx_hnsl K → pctx_concats Ks →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
       (λ post '-[a], post -[a]).
   Proof.
@@ -1020,7 +1020,7 @@ Section proj_cases.
   Lemma ghost_unfold_vplace_own_any {𝔅 𝔄} E L p (K: pctx (boxₛ 𝔅) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} n (ty: type 𝔅) :
     syn_sized 𝔅 ∨ syn_kind 𝔅 = MKLen →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (OfTy (own_ty n ty))) +[] (pctx_plug K (OwnPtrLty n (OfTy ty))) +[] 2
       (λ post '-[x], post -[x]).
   Proof.
@@ -1037,7 +1037,7 @@ Section proj_cases.
   Lemma type_unfold_vplace_own_any_instr {𝔅 𝔄} E L I p (K: pctx (boxₛ 𝔅) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} n (ty: type 𝔅) :
     syn_sized 𝔅 ∨ syn_kind 𝔅 = MKLen →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (own_ty n ty))] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (OwnPtrLty n (OfTy ty))])
       (λ post '-[x], post -[x]).
@@ -1046,7 +1046,7 @@ Section proj_cases.
   (** Folding a box: its value is unchanged (it records the bytes of its pointee). *)
   Lemma ghost_fold_vplace_own_any {𝔅 𝔄} E L p (K: pctx (boxₛ 𝔅) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} n (ty: type 𝔅) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (OwnPtrLty n (OfTy ty))) +[] (pctx_plug K (OfTy (own_ty n ty))) +[] 2
       (λ post '-[x], post -[x]).
   Proof.
@@ -1063,7 +1063,7 @@ Section proj_cases.
 
   Lemma type_fold_vplace_own_any_instr {𝔅 𝔄} E L I p (K: pctx (boxₛ 𝔅) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} n (ty: type 𝔅) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OwnPtrLty n (OfTy ty))] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (OfTy (own_ty n ty))]) (λ post '-[x], post -[x]).
   Proof. intros. apply typed_instr_of_ghost2. by eapply ghost_fold_vplace_own_any. Qed.
@@ -1094,7 +1094,7 @@ Section proj_cases.
       `{!PctxNoShr K} `{!PctxVRoot K} κ (K2: pctx ℭ 𝔅) (lt lt': lty ℭ) (T: tctx 𝔇l)
       (T': tctx 𝔇l') (f: plist (~~) 𝔇l') (Q: plist (~~) 𝔇l → Prop)
       (P: ~~ℭ → plist (~~) 𝔇l → Prop) (R: Prop) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     lty_fold lt' = lty_fold lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) → lty_wf_to (pctx_pos (PShr κ K2)) lt lt' →
     (∀ tid xl, tctx_interp tid T xl -∗ ⌜Q xl⌝) →
     (∀ xl y, Q xl → P y xl → lty_vin lt y → R ∧ lty_vin lt' y) →
@@ -1127,7 +1127,7 @@ Section proj_cases.
       `{!PctxNoShr K} `{!PctxVRoot K} κ (K2: pctx ℭ 𝔅) (lt lt': lty ℭ) (T: tctx 𝔇l)
       (T': tctx 𝔇l') (f: plist (~~) 𝔇l') (Q: plist (~~) 𝔇l → Prop)
       (P: ~~ℭ → plist (~~) 𝔇l → Prop) (R: Prop) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     lty_fold lt' = lty_fold lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) → lty_wf_to (pctx_pos (PShr κ K2)) lt lt' →
     (∀ tid xl, tctx_interp tid T xl -∗ ⌜Q xl⌝) →
     (∀ xl y, Q xl → P y xl → lty_vin lt y → R ∧ lty_vin lt' y) →

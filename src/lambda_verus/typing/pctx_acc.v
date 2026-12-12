@@ -251,17 +251,30 @@ Section pctx_fun.
     | PShr κ' K => pctx_slft K κ'
     end.
 
-  (** The lifetimes that must be alive to load the pointers on the path below a shared
-      reference (or a resolved unique borrow) at [κ], and the hole: their intersection. *)
-  Fixpoint pctx_salv {𝔅 𝔄} (K: pctx 𝔅 𝔄) (κ: lft) : lft :=
+  (** The lifetimes that must be alive to access the hole of [K] (to read, write, share or
+      borrow it, and to convert it), below lifetimes [κ] that must be alive above [K]: their
+      intersection. Each unique borrow, shared reference and resolved unique borrow on the
+      path adds its lifetime (below a shared reference or a resolved unique borrow: the
+      guarded loads of the pointers of the view). An opened node ([POpened]) drops the
+      lifetimes above it: the outer tokens of the opened node, held by the outermost unique
+      borrow node, keep them alive ([pctx_olft]); an opened node is never below a shared
+      reference or a resolved unique borrow ([pctx_vin_no_opened]). No lifetime of a type: at
+      the whole referent of a unique borrow at [κ], the access gives
+      [κ ⊑ ty_lft (lty_fold lt)] ([pctx_uincl]). *)
+  Fixpoint pctx_lft' {𝔅 𝔄} (K: pctx 𝔅 𝔄) (κ: lft) : lft :=
     match K with
     | PHole => κ
-    | GPField _ _ _ K _ | POwn _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K => pctx_salv K κ
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
-    | PAsArray _ _ _ K => pctx_salv K κ
-    | PUniq κ' K | PResUniq κ' K => pctx_salv K (κ ⊓ κ')
-    | PShr κ' K => κ ⊓ pctx_salv K κ'
+    | GPField _ _ _ K _ | POwn _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K
+    | PAsArray _ _ _ K => pctx_lft' K κ
+    | POpened _ _ _ K => pctx_lft' K static
+    | PUniq κ' K | PShr κ' K | PResUniq κ' K => pctx_lft' K (κ ⊓ κ')
     end.
+
+  (** The lifetimes that must be alive to access the hole of [K] ([pctx_lft']; [static] for an
+      owned path). *)
+  Definition pctx_lft {𝔅 𝔄} (K: pctx 𝔅 𝔄) : lft :=
+    pctx_lft' K static.
 
   (** The lifetime of the view of the hole at the first shared reference or resolved unique
       borrow on the path, if any. *)
@@ -320,28 +333,6 @@ Section pctx_fun.
     | PShr κ K | PResUniq κ K => pctx_slft K κ
     end.
 
-  (** The context is empty or starts with a shared reference or a resolved unique borrow. *)
-  Definition pctx_vstart {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
-    match K with PHole | PShr _ _ | PResUniq _ _ => true | _ => false end.
-
-  (** The lifetimes that must be alive to access the hole of [K] (to read, write, share or
-      borrow it, and to convert it): each enclosing unique borrow at [κ] above the first shared
-      reference or resolved unique borrow that has no opened node ([POpened]) below it
-      ([pctx_fopen]; otherwise the outer tokens of the opened node keep [κ] alive,
-      [pctx_olft]); at the first shared reference or resolved unique borrow, at [κ],
-      [pctx_salv K' κ] (the guarded loads of the pointers of the view). No lifetime of a type
-      ([static] for an owned path): at the whole referent of a unique borrow at [κ], the access
-      gives [κ ⊑ ty_lft (lty_fold lt)] ([pctx_uincl]). *)
-  Fixpoint pctx_alft {𝔅 𝔄} (K: pctx 𝔅 𝔄) : lft :=
-    match K with
-    | PHole => static
-    | GPField _ _ _ K _ | POwn _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K => pctx_alft K
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
-    | PAsArray _ _ _ K => pctx_alft K
-    | PUniq κ K => (match pctx_fopen K with Some _ => static | None => κ end) ⊓ pctx_alft K
-    | PShr κ K | PResUniq κ K => pctx_salv K κ
-    end.
-
   (** The number of owned pointers and unique borrows on the path (the depth decreases by
       at least one at each). *)
   Fixpoint pctx_dlev {𝔅 𝔄} (K: pctx 𝔅 𝔄) : nat :=
@@ -375,11 +366,11 @@ Section pctx_fun.
     end.
 
   (** The lifetimes a conversion of the hole of [K] at [lt] gets (below no shared reference and
-      no resolved unique borrow): [pctx_alft K] and, at the whole referent of a unique borrow
+      no resolved unique borrow): [pctx_lft K] and, at the whole referent of a unique borrow
       ([pctx_uend]), the lifetime of the folded type of the hole (its guarded update is run in
       [Uniq] mode). *)
   Definition pctx_ulft {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt: lty 𝔅) : lft :=
-    pctx_alft K ⊓ match pctx_uend K with Some _ => ty_lft (lty_fold lt) | None => static end.
+    pctx_lft K ⊓ match pctx_uend K with Some _ => ty_lft (lty_fold lt) | None => static end.
 
   (** The whole referent of a unique borrow is at an invalid position ([pctx_hinv]). *)
   Lemma pctx_uend_hinv {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ b : pctx_uend K = Some κ → pctx_hinv K b = false.
@@ -531,22 +522,6 @@ Section pctx_fun.
       intros; rewrite pctx_kind_nonempty //; by apply IHK.
   Qed.
 
-  Lemma pctx_salv_incl {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ : ⊢ pctx_salv K κ ⊑ κ.
-  Proof.
-    induction K in κ |- *; simpl; [iApply guards_refl|by iApply IHK|by iApply IHK|
-      by iApply IHK| | | |by iApply IHK..].
-    - iApply llftl_incl_trans; [iApply IHK|]. iApply llftl_intersect_incl_l.
-    - iApply llftl_intersect_incl_l.
-    - iApply llftl_incl_trans; [iApply IHK|]. iApply llftl_intersect_incl_l.
-  Qed.
-
-  Lemma pctx_salv_slft {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ : ⊢ pctx_salv K κ ⊑ pctx_slft K κ.
-  Proof.
-    induction K in κ |- *; simpl; [iApply guards_refl|by iApply IHK|by iApply IHK|
-      by iApply IHK|by iApply IHK| |by iApply IHK|by iApply IHK..].
-    iApply llftl_incl_trans; [iApply llftl_intersect_incl_r|]. iApply IHK.
-  Qed.
-
   Lemma pctx_vlft_noshr {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_no_shr K → pctx_vlft K = None.
   Proof. induction K; simpl; [done|auto|auto|auto| |done|done|naive_solver..]. intros HK. auto. Qed.
 
@@ -658,36 +633,138 @@ Section pctx_fun.
     intros H. rewrite pctx_olft_movable // -llftl_tok_unit_equiv. iApply guards_true.
   Qed.
 
-  (** ** The lifetimes [pctx_alft] and [pctx_ulft] *)
+  (** ** The lifetimes [pctx_lft] and [pctx_ulft] *)
 
-  Lemma pctx_salv_uend_subseteq {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ κ' :
-    pctx_uend K = Some κ → κ ⊆ pctx_salv K κ'.
+  (** No opened node ([POpened]) on the path: below a shared reference, from the
+      well-formedness of the place ([pctx_no_opened_shr_of_wf]), from the values of the
+      reference ([pctx_vin_no_opened], [typing/place_pshr.v]), or from a view
+      ([view_pctx_no_opened], [typing/place_res_ops.v]). *)
+  Fixpoint pctx_no_opened {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
+    match K with
+    | PHole => true
+    | GPField _ _ _ K _ | POwn _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K
+    | PAsArray _ _ _ K | PUniq _ K | PShr _ K | PResUniq _ K => pctx_no_opened K
+    | POpened _ _ _ _ => false
+    end.
+
+  Lemma pctx_lft'_mono_subseteq {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ κ' :
+    κ ⊆ κ' → pctx_lft' K κ ⊆ pctx_lft' K κ'.
   Proof.
-    induction K in κ' |- *; cbn [pctx_uend pctx_salv]; intros Hu; try done; try by apply IHK.
-    - destruct K; [injection Hu as <-; cbn [pctx_salv]; unfold meet, llft_intersect; set_solver|by apply IHK..].
-    - specialize (IHK κ0 Hu). unfold meet, llft_intersect. set_solver.
+    induction K in κ, κ' |- *; cbn [pctx_lft']; intros H; try done; try by apply IHK.
+    all: apply IHK; unfold meet, llft_intersect; set_solver.
   Qed.
 
-  Lemma pctx_alft_uend_subseteq {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ :
-    pctx_uend K = Some κ → κ ⊆ pctx_alft K.
+  (** No opened node in a view ([OpenedLty] is well-formed only outside views, [lty_wfg]). *)
+  Lemma pctx_no_opened_of_wfg {𝔅 𝔄} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) :
+    wp_view s = true → lty_wfg s (pctx_plug K lt) → pctx_no_opened K.
   Proof.
-    induction K; cbn [pctx_uend pctx_alft]; intros Hu; try done; try by apply IHK.
-    2,3: by apply pctx_salv_uend_subseteq.
-    destruct K; cbn [pctx_uend pctx_alft pctx_fopen] in *; unfold meet, llft_intersect in *;
-      [injection Hu as <-; set_solver|..]; specialize (IHK Hu); set_solver.
+    induction K in s, lt |- *; cbn [pctx_plug pctx_no_opened]; intros Hv; [done|..];
+      first [rewrite lty_wfg_struct ltys_wfg_app; intros (_ & _ & _ & _ & H & _); by eapply IHK; [|exact H]
+            |intros (_ & _ & _ & _ & Hv' & _); by rewrite Hv in Hv'
+            |intros (_ & _ & _ & H); by eapply IHK; [|exact H]
+            |intros (_ & _ & _ & _ & H); by eapply IHK; [|exact H]
+            |intros (_ & _ & _ & _ & H & _); by eapply IHK; [|exact H]
+            |intros (_ & _ & _ & _ & _ & H); by eapply IHK; [|exact H]
+            |intros (_ & _ & _ & _ & _ & _ & H); by eapply IHK; [|exact H]
+            |intros (_ & _ & _ & H); apply foldr_and_hlist_set_at in H; by eapply IHK; [|exact H]].
   Qed.
 
-  (** At the whole referent of a unique borrow at [κ], [pctx_alft] includes [κ]. *)
-  Lemma pctx_alft_uend {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ :
-    pctx_uend K = Some κ → ⊢ pctx_alft K ⊑ κ.
-  Proof. intros Hu. apply lft_incl_subseteq. by apply pctx_alft_uend_subseteq. Qed.
+  (** No opened node below a shared reference of a well-formed place. *)
+  Lemma pctx_no_opened_shr_of_wf {𝔅 𝔄 ℭ} (K: pctx (at_locₛ 𝔅) 𝔄) κ (K2: pctx ℭ 𝔅) (lt: lty ℭ) :
+    lty_wf (pctx_plug K (ShrLty (pctx_plug K2 lt) κ)) → pctx_no_opened K2.
+  Proof. intros H. apply lty_wf_shr_inner in H. by eapply pctx_no_opened_of_wfg; [|exact H]. Qed.
 
-  Lemma pctx_ulft_alft {𝔅 𝔄} (K: pctx 𝔅 𝔄) lt : ⊢ pctx_ulft K lt ⊑ pctx_alft K.
+  Lemma pctx_lft'_union_subseteq {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ κ' :
+    pctx_lft' K (κ ⊓ κ') ⊆ κ ⊓ pctx_lft' K κ'.
+  Proof.
+    induction K in κ' |- *; cbn [pctx_lft']; try done; try (by apply IHK).
+    all: unfold meet, llft_intersect in *.
+    1-3: etrans; [|apply IHK]; apply pctx_lft'_mono_subseteq; unfold meet, llft_intersect; set_solver.
+    set_solver.
+  Qed.
+
+  Lemma pctx_lft'_subseteq {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ : pctx_lft' K κ ⊆ κ ⊓ pctx_lft K.
+  Proof.
+    etrans; [|apply pctx_lft'_union_subseteq]. apply pctx_lft'_mono_subseteq.
+    unfold meet, llft_intersect. set_solver.
+  Qed.
+
+  Lemma pctx_lft'_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) κ :
+    pctx_lft' (pctx_app K1 K2) κ = pctx_lft' K2 (pctx_lft' K1 κ).
+  Proof. induction K1 in K2, κ |- *; simpl; auto. Qed.
+
+  Lemma pctx_lft'_mono {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ κ' :
+    κ' ⊆ κ → ⊢ pctx_lft' K κ ⊑ pctx_lft' K κ'.
+  Proof. intros H. apply lft_incl_subseteq. by apply pctx_lft'_mono_subseteq. Qed.
+
+  Lemma pctx_lft_shr {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ : pctx_lft (PShr κ K) = pctx_lft' K κ.
+  Proof. rewrite /pctx_lft /=. f_equal. unfold meet, llft_intersect. set_solver. Qed.
+
+  Lemma pctx_lft_res {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ : pctx_lft (PResUniq κ K) = pctx_lft' K κ.
+  Proof. rewrite /pctx_lft /=. f_equal. unfold meet, llft_intersect. set_solver. Qed.
+
+  (** Below no opened node, [pctx_lft' K κ] is [κ] and the lifetimes of the path. *)
+  Lemma pctx_lft'_no_opened {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ :
+    pctx_no_opened K → pctx_lft' K κ = κ ⊓ pctx_lft K.
+  Proof.
+    rewrite /pctx_lft. induction K in κ |- *; cbn [pctx_lft' pctx_no_opened]; intros HK;
+      try done; try by apply IHK.
+    1: by unfold meet, llft_intersect; set_solver.
+    all: rewrite (IHK (κ ⊓ _)) // (IHK (static ⊓ _)) //; unfold meet, llft_intersect; set_solver.
+  Qed.
+
+  (** Below no shared reference and no resolved unique borrow, [pctx_lft' K κ] has [κ] if
+      there is no opened node on the path ([pctx_fopen]). *)
+  Lemma pctx_lft'_fopen {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ :
+    pctx_no_shr K →
+    pctx_lft' K κ = (match pctx_fopen K with Some _ => static | None => κ end) ⊓ pctx_lft K.
+  Proof.
+    rewrite /pctx_lft. induction K in κ |- *; cbn [pctx_lft' pctx_no_shr pctx_fopen]; intros HK;
+      try done; try by apply IHK.
+    - unfold meet, llft_intersect. set_solver.
+    - rewrite (IHK (κ ⊓ _)) // (IHK (static ⊓ _)) //. unfold meet, llft_intersect.
+      destruct (pctx_fopen K); set_solver.
+    - unfold meet, llft_intersect. set_solver.
+  Qed.
+
+  Lemma pctx_lft'_incl {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ : pctx_no_opened K → ⊢ pctx_lft' K κ ⊑ κ.
+  Proof. intros HK. rewrite pctx_lft'_no_opened //. iApply llftl_intersect_incl_l. Qed.
+
+  Lemma pctx_slft_subseteq {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ :
+    pctx_no_opened K → pctx_slft K κ ⊆ pctx_lft' K κ.
+  Proof.
+    induction K in κ |- *; cbn [pctx_slft pctx_lft' pctx_no_opened]; intros HK;
+      try done; try by apply IHK.
+    etrans; [by apply IHK|]. apply pctx_lft'_mono_subseteq. unfold meet, llft_intersect. set_solver.
+  Qed.
+
+  Lemma pctx_lft'_slft {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ :
+    pctx_no_opened K → ⊢ pctx_lft' K κ ⊑ pctx_slft K κ.
+  Proof. intros HK. apply lft_incl_subseteq. by apply pctx_slft_subseteq. Qed.
+
+  Lemma pctx_lft'_uend_subseteq {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ κ' :
+    pctx_uend K = Some κ → κ ⊆ pctx_lft' K κ'.
+  Proof.
+    induction K in κ' |- *; cbn [pctx_uend pctx_lft']; intros Hu; try done; try by apply IHK.
+    destruct K; [injection Hu as <-; cbn [pctx_lft']; unfold meet, llft_intersect; set_solver|by apply IHK..].
+  Qed.
+
+  Lemma pctx_lft_uend_subseteq {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ :
+    pctx_uend K = Some κ → κ ⊆ pctx_lft K.
+  Proof. apply pctx_lft'_uend_subseteq. Qed.
+
+  (** At the whole referent of a unique borrow at [κ], [pctx_lft] includes [κ]. *)
+  Lemma pctx_lft_uend {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ :
+    pctx_uend K = Some κ → ⊢ pctx_lft K ⊑ κ.
+  Proof. intros Hu. apply lft_incl_subseteq. by apply pctx_lft_uend_subseteq. Qed.
+
+  Lemma pctx_ulft_lft {𝔅 𝔄} (K: pctx 𝔅 𝔄) lt : ⊢ pctx_ulft K lt ⊑ pctx_lft K.
   Proof. iApply llftl_intersect_incl_l. Qed.
 
   Lemma pctx_ulft_uend {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ lt :
     pctx_uend K = Some κ → ⊢ pctx_ulft K lt ⊑ κ.
-  Proof. intros Hu. iApply llftl_incl_trans; [iApply pctx_ulft_alft|]. by iApply pctx_alft_uend. Qed.
+  Proof. intros Hu. iApply llftl_incl_trans; [iApply pctx_ulft_lft|]. by iApply pctx_lft_uend. Qed.
 
   (** At the whole referent of a unique borrow, [pctx_ulft] includes the lifetime of the folded
       type of the hole. *)
@@ -701,22 +778,17 @@ Section pctx_fun.
     intros Hu. iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|]. by iApply pctx_ulft_uend_fold.
   Qed.
 
-  (** Below no shared reference and no resolved unique borrow, [pctx_alft] includes the
+  (** Below no shared reference and no resolved unique borrow, [pctx_lft] includes the
       lifetime of the access ([pctx_olft] at [o = false]). *)
-  Lemma pctx_alft_olft {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
-    pctx_no_shr K → ⊢ pctx_alft K ⊑ pctx_olft K false.
+  Lemma pctx_lft_olft {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
+    pctx_no_shr K → ⊢ pctx_lft K ⊑ pctx_olft K false.
   Proof.
-    intros HK. apply lft_incl_subseteq. revert HK.
-    induction K; cbn [pctx_alft pctx_olft pctx_no_shr]; intros HK; try done; try (by apply IHK);
+    intros HK. apply lft_incl_subseteq. revert HK. rewrite /pctx_lft.
+    induction K; cbn [pctx_lft' pctx_olft pctx_no_shr]; intros HK; try done; try (by apply IHK);
       try (apply IHK; naive_solver).
-    rewrite pctx_vlft_noshr //. specialize (IHK HK). unfold meet, llft_intersect in *.
+    rewrite pctx_vlft_noshr // pctx_lft'_fopen //. specialize (IHK HK).
+    rewrite /pctx_lft in IHK. unfold meet, llft_intersect in *.
     destruct (pctx_fopen K); set_solver.
-  Qed.
-
-  Lemma pctx_fopen_app_vstart {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) :
-    pctx_no_shr K1 → pctx_vstart K2 → pctx_fopen (pctx_app K1 K2) = pctx_fopen K1.
-  Proof.
-    intros HK1 HK2. induction K1; simpl in *; try done; try naive_solver. by destruct K2.
   Qed.
 
   (** A new blocked (or shared-blocked) lifetime [α] below [pctx_blft K] is below every
@@ -1855,7 +1927,7 @@ Section pctx_acc.
 
   (** At the whole referent of a unique borrow at [κ] ([pctx_uend]), the inclusion of [κ] in
       the lifetime of the folded type of the hole, which the node of the borrow holds: the
-      access results export it, so that [pctx_alft K] gives the lifetimes of a conversion
+      access results export it, so that [pctx_lft K] gives the lifetimes of a conversion
       ([pctx_ulft K lt], [pctx_ulft_uincl]). *)
   Definition pctx_uincl {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt: lty 𝔅) : iProp Σ :=
     match pctx_uend K with Some κ => κ ⊑ ty_lft (lty_fold lt) | None => True end.
@@ -1866,16 +1938,16 @@ Section pctx_acc.
   Lemma pctx_uincl_none {𝔅 𝔄} (K: pctx 𝔅 𝔄) lt : pctx_uend K = None → ⊢ pctx_uincl K lt.
   Proof. intros Hu. by rewrite /pctx_uincl Hu. Qed.
 
-  Lemma pctx_ulft_uincl {𝔅 𝔄} (K: pctx 𝔅 𝔄) lt : pctx_uincl K lt -∗ pctx_alft K ⊑ pctx_ulft K lt.
+  Lemma pctx_ulft_uincl {𝔅 𝔄} (K: pctx 𝔅 𝔄) lt : pctx_uincl K lt -∗ pctx_lft K ⊑ pctx_ulft K lt.
   Proof.
     rewrite /pctx_uincl /pctx_ulft. destruct (pctx_uend K) as [κ|] eqn:Hu; iIntros "#I";
       (iApply llftl_incl_glb; [iApply guards_refl|]).
-    - iApply llftl_incl_trans; [by iApply pctx_alft_uend|done].
+    - iApply llftl_incl_trans; [by iApply pctx_lft_uend|done].
     - iApply lft_incl_static.
   Qed.
 
   Lemma pctx_ulft_uincl_l {𝔅 𝔄} (K: pctx 𝔅 𝔄) lt κx :
-    pctx_uincl K lt -∗ pctx_alft K ⊓ κx ⊑ pctx_ulft K lt ⊓ κx.
+    pctx_uincl K lt -∗ pctx_lft K ⊓ κx ⊑ pctx_ulft K lt ⊓ κx.
   Proof.
     iIntros "#I". iApply llftl_incl_glb; [|iApply llftl_intersect_incl_r].
     iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|]. by iApply pctx_ulft_uincl.
@@ -1885,15 +1957,15 @@ Section pctx_acc.
     pctx_nonempty K → pctx_uincl (PUniq κ K) lt ⊣⊢ pctx_uincl K lt.
   Proof. intros HK. by destruct K. Qed.
 
-  Lemma pctx_alft_uincl_fold {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ lt :
-    pctx_uend K = Some κ → pctx_uincl K lt -∗ pctx_alft K ⊑ ty_lft (lty_fold lt).
+  Lemma pctx_lft_uincl_fold {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ lt :
+    pctx_uend K = Some κ → pctx_uincl K lt -∗ pctx_lft K ⊑ ty_lft (lty_fold lt).
   Proof.
     iIntros (Hu) "#I". iApply llftl_incl_trans; [by iApply pctx_ulft_uincl|]. by iApply pctx_ulft_uend_fold.
   Qed.
 
-  (** A guard of [pctx_alft K] (and [κx]) is one of [pctx_ulft K lt] given [pctx_uincl K lt]. *)
+  (** A guard of [pctx_lft K] (and [κx]) is one of [pctx_ulft K lt] given [pctx_uincl K lt]. *)
   Lemma guards_ulft_uincl {𝔅 𝔄} (K: pctx 𝔅 𝔄) lt κx (G: iProp Σ) :
-    pctx_uincl K lt -∗ (G &&{↑NllftG}&&> @[pctx_alft K ⊓ κx]) -∗ G &&{↑NllftG}&&> @[pctx_ulft K lt ⊓ κx].
+    pctx_uincl K lt -∗ (G &&{↑NllftG}&&> @[pctx_lft K ⊓ κx]) -∗ G &&{↑NllftG}&&> @[pctx_ulft K lt ⊓ κx].
   Proof. iIntros "#I #G". iApply (guards_transitive with "G"). by iApply pctx_ulft_uincl_l. Qed.
 
   (** The closer of an access to the hole of [K] (see the head of the file), whose root is at
@@ -3849,13 +3921,13 @@ Section vroot.
     hole_xhook xb → pctx_hnsl K → lty_wf (pctx_plug K lt) →
     lazyE ⊆ E → Timeless G → prfn_pmeta r = syn_pmeta (pctx_get K x) → prfn_lshape lt r →
     hole_xpre xb K lt (lty_pat lt) →
-    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_alft K]) -∗ G -∗
+    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_lft K]) -∗ G -∗
     £(pctx_vacc_cred K D) -∗
     vroot_own (pctx_plug K lt) (pctx_vrfn K x ζm r) D tid v ={E}=∗
     pctx_vbacc_res xb K lt r x ζm D tid v E G.
   Proof.
     iIntros (????????) "LFT PROPH UNIQ #Gk". iApply (vroot_bacc_gen_olft_m xb K lt with "LFT PROPH UNIQ"); [done..|].
-    iApply (guards_transitive with "Gk"). iApply pctx_alft_olft. apply pctx_no_shr_holds.
+    iApply (guards_transitive with "Gk"). iApply pctx_lft_olft. apply pctx_no_shr_holds.
   Qed.
 
   (** The accesses to a sized hole, at byte trees (the flag of a fat position does not
@@ -3881,13 +3953,13 @@ Section vroot.
     hole_xhook xb → lty_wf (pctx_plug K lt) →
     lazyE ⊆ E → Timeless G → prfn_pmeta r = syn_pmeta (pctx_get K x) → prfn_lshape lt r →
     hole_xpre xb K lt (lty_pat lt) →
-    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_alft K]) -∗ G -∗
+    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_lft K]) -∗ G -∗
     £(pctx_vacc_cred K D) -∗
     vroot_own (pctx_plug K lt) (pctx_vrfn K x ζm r) D tid v ={E}=∗
     pctx_vbacc_res_gen xb false K lt r x ζm D tid v E G.
   Proof.
     iIntros (???????) "LFT PROPH UNIQ #Gk". iApply (vroot_bacc_olft_m xb K lt with "LFT PROPH UNIQ"); [done..|].
-    iApply (guards_transitive with "Gk"). iApply pctx_alft_olft. apply pctx_no_shr_holds.
+    iApply (guards_transitive with "Gk"). iApply pctx_lft_olft. apply pctx_no_shr_holds.
   Qed.
 
   (** The shared accesses. *)
@@ -3905,7 +3977,7 @@ Section vroot.
       tid v E G :
     pctx_hnsl K → lty_wf (pctx_plug K lt) →
     lazyE ⊆ E → Timeless G → prfn_pmeta r = syn_pmeta (pctx_get K x) → prfn_lshape lt r →
-    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_alft K]) -∗ G -∗
+    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_lft K]) -∗ G -∗
     £(pctx_vacc_cred K D) -∗
     vroot_own (pctx_plug K lt) (pctx_vrfn K x ζm r) D tid v ={E}=∗
     pctx_vbacc_res false K lt r x ζm D tid v E G.
@@ -3915,7 +3987,7 @@ Section vroot.
       ζm D tid v E G :
     lty_wf (pctx_plug K lt) →
     lazyE ⊆ E → Timeless G → prfn_pmeta r = syn_pmeta (pctx_get K x) → prfn_lshape lt r →
-    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_alft K]) -∗ G -∗
+    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_lft K]) -∗ G -∗
     £(pctx_vacc_cred K D) -∗
     vroot_own (pctx_plug K lt) (pctx_vrfn K x ζm r) D tid v ={E}=∗
     pctx_vbacc_res_gen false false K lt r x ζm D tid v E G.

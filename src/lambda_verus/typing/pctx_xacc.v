@@ -1258,7 +1258,7 @@ Section xacc.
     pctx_hnsl K → lty_wf (pctx_plug K lt) →
     lazyE ⊆ E → Timeless G → prfn_pmeta r = syn_pmeta (pctx_get K x) → prfn_lshape lt r →
     hole_xpre true K lt (lty_pat lt) →
-    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_alft K]) -∗ G -∗
+    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_lft K]) -∗ G -∗
     £(pctx_vacc_cred K D) -∗
     vroot_own (pctx_plug K lt) (pctx_vrfn K x ζm r) D tid v ={E}=∗
     pctx_vbacc_res true K lt r x ζm D tid v E G.
@@ -1269,7 +1269,7 @@ Section xacc.
     lty_wf (pctx_plug K lt) →
     lazyE ⊆ E → Timeless G → prfn_pmeta r = syn_pmeta (pctx_get K x) → prfn_lshape lt r →
     hole_xpre true K lt (lty_pat lt) →
-    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_alft K]) -∗ G -∗
+    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_lft K]) -∗ G -∗
     £(pctx_vacc_cred K D) -∗
     vroot_own (pctx_plug K lt) (pctx_vrfn K x ζm r) D tid v ={E}=∗
     pctx_vbacc_res_gen true false K lt r x ζm D tid v E G.

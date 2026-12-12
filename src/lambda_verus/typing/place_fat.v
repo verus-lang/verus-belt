@@ -56,7 +56,7 @@ Section place_fat.
       α (ty: type 𝔅) :
     pctx_ltail K = true → syn_kind 𝔅 = MKLen →
     elctx_sat E L (ty_outlives_E ty α) → lctx_lft_incl E L α (pctx_blft K) →
-    lctx_lft_alive E L (pctx_alft K ⊓ α) →
+    lctx_lft_alive E L (pctx_lft K ⊓ α) →
     share_wp E L p K α (OfTy ty) ty (ShrBlocked (OfTy ty) α) 0.
   Proof.
     intros Ht Hk Out Inclα Alv b tid x₀ ζm D v Hp Hwf.
@@ -79,11 +79,11 @@ Section place_fat.
     iDestruct (cumulative_time_receipt_mono 1 with "⧗1") as "⧗1"; [lia|].
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K ⊓ α])%I as "#Hua".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K ⊓ α])%I as "#Hua".
     { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
       iApply llftl_incl_glb; [|iApply llftl_intersect_incl_r].
       iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|]. iApply guards_refl. }
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Hua"). iApply llftl_intersect_incl_l. }
     iAssert (fractional.half γh &&{↑NllftG}&&> @[α])%I as "#Hα".
     { iApply (guards_transitive with "Hua"). iApply llftl_intersect_incl_r. }
@@ -279,7 +279,7 @@ Section place_fat.
   Local Lemma type_share_vplace_shr_tail_root {𝔅 𝔄'} E L p κ (K2: pctx 𝔅 𝔄') (lt: lty 𝔅) α :
     pctx_sfat K2 = true → syn_kind 𝔅 = MKLen →
     lctx_lft_incl E L α (pctx_slft K2 κ) →
-    lctx_lft_alive E L (pctx_alft (PShr κ K2)) →
+    lctx_lft_alive E L (pctx_lft (PShr κ K2)) →
     share_wp E L p (PShr κ K2) α lt (lty_fold lt) lt 0.
   Proof.
     intros Hsf. have Hf := pctx_sfat_fat K2 Hsf. revert Hf.
@@ -323,7 +323,7 @@ Section place_fat.
     let K := pctx_app K1 (PShr κ K2) in
     pctx_sfat K2 = true → syn_kind 𝔅 = MKLen →
     lctx_lft_incl E L α (pctx_slft K2 κ) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     share_wp E L p K α lt (lty_fold lt) lt 0.
   Proof.
     intros K Hsf Hk Inclα Alv b tid x₀ ζm D v Hp Hwf. have Hf := pctx_sfat_fat K2 Hsf.
@@ -339,10 +339,10 @@ Section place_fat.
     iMod (share_wp_credits with "TIME ⧗ ⧖") as "[£ #⧖S]"; [solve_ndisj|]. iApply wp_fupd.
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K1])%I
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K1])%I
       as "#Hu".
     { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
-      iApply llftl_incl_trans; [by iApply pctx_alft_app_shr|]. iApply llftl_intersect_incl_l. }
+      iApply llftl_incl_trans; [iApply pctx_lft_app_shr; exact (pctx_no_opened_shr_of_wf _ _ _ _ Hwf)|]. iApply llftl_intersect_incl_l. }
     iDestruct (lc_weaken (pshr_cred D) with "£") as "£a";
       [have := pshr_cred_step D; lia|].
     (* The stored fat pointer, loaded once. *)
@@ -388,7 +388,7 @@ Section place_fat.
       `{!PctxVRoot (pctx_app K1 (PShr κ K2))} :
     let K := pctx_app K1 (PShr κ K2) in
     pctx_sfat K2 = true → syn_kind 𝔅 = MKLen →
-    lctx_lft_incl E L α (pctx_slft K2 κ) → lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_incl E L α (pctx_slft K2 κ) → lctx_lft_alive E L (pctx_lft K) →
     share_wp E L p K α lt (lty_fold lt) lt 0.
   Proof.
     rename select (PctxVRoot _) into HR.
@@ -621,7 +621,7 @@ Section place_fat.
   Local Lemma type_share_vplace_shr_rtail_root {𝔅 𝔄'} E L p κ (K2: pctx 𝔅 𝔄') (lt: lty 𝔅) α :
     pctx_rtail K2 = true →
     lctx_lft_incl E L α (pctx_slft K2 κ) →
-    lctx_lft_alive E L (pctx_alft (PShr κ K2)) →
+    lctx_lft_alive E L (pctx_lft (PShr κ K2)) →
     share_wp E L p (PShr κ K2) α lt (lty_fold lt) lt 0.
   Proof.
     iIntros (Hf Inclα Alv b tid x ζm D v Hp Hwf)
@@ -665,7 +665,7 @@ Section place_fat.
     let K := pctx_app K1 (PShr κ K2) in
     pctx_rtail K2 = true →
     lctx_lft_incl E L α (pctx_slft K2 κ) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     share_wp E L p K α lt (lty_fold lt) lt 0.
   Proof.
     intros K Hf Inclα Alv b tid x₀ ζm D v Hp Hwf.
@@ -681,10 +681,10 @@ Section place_fat.
     iMod (share_wp_credits with "TIME ⧗ ⧖") as "[£ #⧖S]"; [solve_ndisj|]. iApply wp_fupd.
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K1])%I
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K1])%I
       as "#Hu".
     { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
-      iApply llftl_incl_trans; [by iApply pctx_alft_app_shr|]. iApply llftl_intersect_incl_l. }
+      iApply llftl_incl_trans; [iApply pctx_lft_app_shr; exact (pctx_no_opened_shr_of_wf _ _ _ _ Hwf)|]. iApply llftl_intersect_incl_l. }
     iDestruct (lc_weaken (pshr_cred D) with "£") as "£a";
       [have := pshr_cred_step D; lia|].
     (* The stored fat pointer, loaded once. *)
@@ -722,7 +722,7 @@ Section place_fat.
       `{!PctxVRoot (pctx_app K1 (PShr κ K2))} :
     let K := pctx_app K1 (PShr κ K2) in
     pctx_rtail K2 = true →
-    lctx_lft_incl E L α (pctx_slft K2 κ) → lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_incl E L α (pctx_slft K2 κ) → lctx_lft_alive E L (pctx_lft K) →
     share_wp E L p K α lt (lty_fold lt) lt 0.
   Proof.
     rename select (PctxVRoot _) into HR.
@@ -802,7 +802,7 @@ Section place_fat.
       `{!PctxVRoot K} (lt: lty 𝔅) (ty: type 𝔅) β α :
     lt = ShrBlocked (OfTy ty) β ∨ (∃ α', lt = RsvBlocked ty α' β) →
     pctx_uend K = None → lctx_lft_incl E L α β →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     share_wp_b false E L p K α lt ty lt 0.
   Proof.
     intros Hlt Hu Inclα Alv tid x₀ ζm D v Hp Hwf.
@@ -815,7 +815,7 @@ Section place_fat.
     iMod (share_wp_credits with "TIME ⧗ ⧖") as "[£ #⧖S]"; [solve_ndisj|].
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
       iApply guards_refl. }
     set y := pctx_get K x₀.
@@ -887,7 +887,7 @@ Section place_fat.
       `{!PctxVRoot K} (lt: lty 𝔅) (ty: type 𝔅) β α κ :
     lt = ShrBlocked (OfTy ty) β ∨ (∃ α', lt = RsvBlocked ty α' β) →
     pctx_uend K = Some κ → lctx_lft_incl E L α β →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     share_wp E L p K α lt ty lt 0.
   Proof.
     intros Hlt Hu Inclα Alv b tid x₀ ζm D v Hp Hwf.
@@ -899,7 +899,7 @@ Section place_fat.
     iMod (share_wp_credits with "TIME ⧗ ⧖") as "[£ #⧖S]"; [solve_ndisj|].
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
       iApply guards_refl. }
     set y := pctx_get K x₀.
@@ -977,7 +977,7 @@ Section place_fat.
       (lt: lty 𝔅) (ty: type 𝔅) β α :
     lt = ShrBlocked (OfTy ty) β ∨ (∃ α', lt = RsvBlocked ty α' β) →
     pctx_ltail K = true → syn_kind 𝔅 = MKLen → lctx_lft_incl E L α β →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     share_wp E L p K α lt ty lt 0.
   Proof.
     intros Hlt Ht Hk Inclα Alv b tid x₀ ζm D v Hp Hwf.
@@ -995,7 +995,7 @@ Section place_fat.
     iMod (share_wp_credits with "TIME ⧗ ⧖") as "[£ #⧖S]"; [solve_ndisj|].
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
       iApply guards_refl. }
     iDestruct (lc_weaken (pctx_vacc_cred K D) with "£") as "£a";
@@ -1075,7 +1075,7 @@ Section place_fat.
   Lemma share_place_wp {𝔅 𝔄} E L p (K: pctx 𝔅 𝔄) `{!PctxVRoot K}
       α (lt: lty 𝔅) (ty: type 𝔅) (lt': lty 𝔅) :
     pctx_shr_bor_ok K → pctx_sleaf E L K α lt ty lt' → lctx_lft_incl E L α (pctx_blft K) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     share_wp E L p K α lt ty lt' (lty_num_skips lt).
   Proof.
     intros Hok Hl Incl Alv. apply share_wp_wf. intros Hwf.
@@ -1086,7 +1086,7 @@ Section place_fat.
       (* Below no shared reference: an unblocked or a shared-blocked leaf. *)
       have Hnoshr: ∀ K: pctx 𝔅 𝔄, PctxNoShr K → PctxVRoot K →
         pctx_sleaf E L K α lt ty lt' → lctx_lft_incl E L α (pctx_blft K) →
-        lctx_lft_alive E L (pctx_alft K) →
+        lctx_lft_alive E L (pctx_lft K) →
         share_wp_b false E L p K α lt ty lt' (lty_num_skips lt).
       { clear dependent K. intros K ?? Hl Incl Alv.
         have Hl' : lty_sleaf E L α true lt ty lt'
@@ -1192,7 +1192,7 @@ Section place_fat.
       the bound [pctx_blft K] (the enclosing unique borrow lifetimes, or the lifetime of the
       view below a shared reference or a resolved unique borrow), and in the lifetime of a
       shared-blocked leaf ([pctx_sleaf]); the lifetimes to access the hole are alive
-      ([pctx_alft]). The leaf is sized, or of a type with a length on a tail path below the last
+      ([pctx_lft]). The leaf is sized, or of a type with a length on a tail path below the last
       pointer step or the first shared reference ([pctx_shr_bor_ok]). The program is the pointer to
       the hole ([pctx_vptr]: its address for a sized leaf, a fat pointer otherwise), after
       [lty_num_skips lt] steps (none for a leaf; for a compound hole shared as a whole, one for
@@ -1200,7 +1200,7 @@ Section place_fat.
   Lemma type_share_place_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxVRoot K}
       α (lt: lty 𝔅) (ty: type 𝔅) (lt': lty 𝔅) :
     pctx_shr_bor_ok K → pctx_sleaf E L K α lt ty lt' → lctx_lft_incl E L α (pctx_blft K) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (skips (lty_num_skips lt) (&ˢ (pctx_vptr K p))%E)
       (λ v, +[v ◁ᵥ &shr{α} ty; p ◁ₗ pctx_plug K lt'])
       (λ post '-[x], post -[(pctx_vloc K (lty_size lt) x.1, pctx_get K x.1); x]).
@@ -1416,7 +1416,7 @@ Section place_fat.
       (K: pctx (tstructₛ H (𝔄l ++ [sliceₛ 𝔅])) 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
       (tyl: typel 𝔄l) (ty: type 𝔅) :
     is_Some (pctx_uend K) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (OfTy (tstruct_ty H (tyl h++ +[slice_ty ty])))) +[] (pctx_plug K (tstruct_fplace H tyl ty)) +[] 2
       (λ post '-[x], post -[x]).
   Proof.
@@ -1435,7 +1435,7 @@ Section place_fat.
       (K: pctx (tstructₛ H (𝔄l ++ [sliceₛ 𝔅])) 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
       (tyl: typel 𝔄l) (ty: type 𝔅) :
     is_Some (pctx_uend K) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (tstruct_ty H (tyl h++ +[slice_ty ty])))] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (tstruct_fplace H tyl ty)])
       (λ post '-[x], post -[x]).
@@ -1445,7 +1445,7 @@ Section place_fat.
       (K: pctx (tstructₛ H (𝔄l ++ [sliceₛ 𝔅])) 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
       (tyl: typel 𝔄l) (ty: type 𝔅) :
     is_Some (pctx_uend K) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (tstruct_fplace H tyl ty)) +[] (pctx_plug K (OfTy (tstruct_ty H (tyl h++ +[slice_ty ty])))) +[] 2
       (λ post '-[x], post -[x]).
   Proof.
@@ -1463,7 +1463,7 @@ Section place_fat.
       (K: pctx (tstructₛ H (𝔄l ++ [sliceₛ 𝔅])) 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
       (tyl: typel 𝔄l) (ty: type 𝔅) :
     is_Some (pctx_uend K) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (tstruct_fplace H tyl ty)] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (OfTy (tstruct_ty H (tyl h++ +[slice_ty ty])))])
       (λ post '-[x], post -[x]).
@@ -2171,7 +2171,7 @@ Section place_fat.
       (lb: hlist lty 𝔄lb) (ty: type 𝔅) :
     is_Some (pctx_uend K) →
     pat_blk_lfts (lty_pat (GStructLty H true (lb h++ +[SliceLty ty]))) = [] →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (GStructLty H true (lb h++ +[OfTy (slice_ty ty)]))) +[] (pctx_plug K (GStructLty H true (lb h++ +[SliceLty ty]))) +[] 2
       (λ post '-[x], post -[x]).
   Proof.
@@ -2200,7 +2200,7 @@ Section place_fat.
       (lb: hlist lty 𝔄lb) (ty: type 𝔅) :
     is_Some (pctx_uend K) →
     pat_blk_lfts (lty_pat (GStructLty H true (lb h++ +[SliceLty ty]))) = [] →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (GStructLty H true (lb h++ +[OfTy (slice_ty ty)]))]
       (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K (GStructLty H true (lb h++ +[SliceLty ty]))])
       (λ post '-[x], post -[x]).
@@ -2211,7 +2211,7 @@ Section place_fat.
       (lb: hlist lty 𝔄lb) (ty: type 𝔅) :
     is_Some (pctx_uend K) →
     pat_blk_lfts (lty_pat (GStructLty H true (lb h++ +[OfTy (slice_ty ty)]))) = [] →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (GStructLty H true (lb h++ +[SliceLty ty]))) +[] (pctx_plug K (GStructLty H true (lb h++ +[OfTy (slice_ty ty)]))) +[] 2
       (λ post '-[x], post -[x]).
   Proof.
@@ -2240,7 +2240,7 @@ Section place_fat.
       (lb: hlist lty 𝔄lb) (ty: type 𝔅) :
     is_Some (pctx_uend K) →
     pat_blk_lfts (lty_pat (GStructLty H true (lb h++ +[OfTy (slice_ty ty)]))) = [] →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (GStructLty H true (lb h++ +[SliceLty ty]))]
       (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K (GStructLty H true (lb h++ +[OfTy (slice_ty ty)]))])
       (λ post '-[x], post -[x]).
@@ -2286,7 +2286,7 @@ Section place_fat.
 
   Lemma type_change_vplace_own_fat_instr {𝔄h ℭ 𝔄} E L I p (K: pctx (boxₛ ℭ) 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} n (K2: pctx 𝔄h ℭ) `{!PctxOwnedPath K2} (lt lt': lty 𝔄h) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     pctx_fat K2 true = true → fhole_conv (pctx_holeb K2) lt lt' →
     lty_fold lt' = lty_fold lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
     pat_blk_lfts (lty_pat (pctx_plug K2 lt')) = [] →

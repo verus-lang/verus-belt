@@ -60,7 +60,7 @@ Section opened.
       `{!PctxVRoot K} (lt lt': lty 𝔅) f (Rin Rout: iProp Σ) :
     (⊢ lcnt_ctx -∗ elctx_interp E -∗ llctx_interp L -∗ llctx_interp L1 ∗ Rin) →
     (⊢ llctx_interp L1 -∗ Rout -∗ llctx_interp L') →
-    lctx_lft_alive E L1 (pctx_alft K) →
+    lctx_lft_alive E L1 (pctx_lft K) →
     lty_fold lt' = lty_fold lt → lty_size lt' = lty_size lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
     lty_blk_ok E L1 K lt lt' →
     pctx_hnsl K → lty_wf_to (pctx_pos K) lt lt' → (∀ y y', f y y' → syn_pmeta y' = syn_pmeta y) →
@@ -90,7 +90,7 @@ Section opened.
     iDestruct (Alv with "LCNT L E") as "#Alv".
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Ghalf Alv"). }
     iDestruct (lc_weaken (pctx_vacc_cred K D + (D + 1)) with "£") as "[£a £c]";
       [have := pctx_vacc_cred_le K D; rewrite /advance_credits; nia|].
@@ -296,7 +296,7 @@ Section opened.
       `{!PctxVRoot K} (lt: lty 𝔅) κo κl :
     match pctx_uend K with Some _ => lty_ofty lt = true | None => True end → pctx_hnsl K →
     lctx_lft_alive_count E L κo κl L' → lctx_lft_incl E L' κo (pctx_blft K) →
-    lctx_lft_alive E L' (pctx_alft K) →
+    lctx_lft_alive E L' (pctx_lft K) →
     lty_wf_to (pctx_pos K) lt (OpenedLty lt (lty_fold lt) κo κl) →
     typed_ctx_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) L' I
       (const +[p ◁ₗ pctx_plug K (OpenedLty lt (lty_fold lt) κo κl)]) (λ post '-[x], post -[x]).
@@ -371,7 +371,7 @@ Section opened.
       `{!PctxVRoot K} (lt: lty 𝔅) ty κo κl :
     match pctx_uend K with Some _ => lty_ofty lt = true | None => True end → pctx_hnsl K →
     lty_fold lt = ty → llctx_release L κl L' →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     lty_wf_to (pctx_pos K) (OpenedLty lt ty κo κl) lt →
     typed_ctx_instr E L I +[p ◁ₗ pctx_plug K (OpenedLty lt ty κo κl)] (Seq Skip Skip) L' I
       (const +[p ◁ₗ pctx_plug K lt]) (λ post '-[x], post -[x]).
@@ -431,7 +431,7 @@ Section opened.
     pctx_uend K = None → pctx_hnsl K → opened_conv lt lt' →
     lty_size lt' = lty_size lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
     lty_blk_ok E L K (OpenedLty lt ty κo κl) (OpenedLty lt' ty κo κl) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     lty_wf_to (pctx_pos K) (OpenedLty lt ty κo κl) (OpenedLty lt' ty κo κl) →
     typed_ctx_instr E L I +[p ◁ₗ pctx_plug K (OpenedLty lt ty κo κl)] (Seq Skip Skip) L I
       (const +[p ◁ₗ pctx_plug K (OpenedLty lt' ty κo κl)]) (λ post '-[x], post -[x]).

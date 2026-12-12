@@ -762,7 +762,7 @@ Section typing.
 
   (** On an owned path, the access needs no alive lifetime. *)
   Lemma lctx_lft_alive_alft_owned E L {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
-    pctx_owned K → lctx_lft_alive E L (pctx_alft K).
+    pctx_owned K → lctx_lft_alive E L (pctx_lft K).
   Proof. induction K; simpl; intros H; try done; try by apply IHK. apply lctx_lft_alive_static. Qed.
 
   Lemma pctx_vacc_cred_own {𝔅 𝔄} n (K: pctx 𝔅 𝔄) `{!PctxOwnedPath K} D :

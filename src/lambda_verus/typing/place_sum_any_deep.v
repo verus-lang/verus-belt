@@ -339,7 +339,7 @@ Section sum_any_deep.
   Lemma type_sum_sumany_vplace_skips_instr {EL 𝔄l 𝔄} E L I p (K: pctx (enumₛ EL 𝔄l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) i (lts: hlist lty 𝔄l) k
       `{!PctxNoExclBlockedUnderUnion K ([lty_excl (lts +!! i)])} :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     sumany_tyl lts = hlist_set tyl i (lty_fold (lts +!! i)) →
     lty_wf_to (pctx_pos K) (SumLty EL tyl i (lts +!! i)) (SumAnyLty EL lts) →
     lty_vnrc (pctx_plug K (SumAnyLty EL lts)) ≤ lty_vnrc (pctx_plug K (SumLty EL tyl i (lts +!! i))) + k →
@@ -361,7 +361,7 @@ Section sum_any_deep.
   (** The same with the receipts of the payload and only lifetimes that the payload blocks. *)
   Lemma type_sum_sumany_vplace_instr {EL 𝔄l 𝔄} E L I p (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (tyl: typel 𝔄l) i (lts: hlist lty 𝔄l) `{!PctxNoExclBlockedUnderUnion K ([lty_excl (lts +!! i)])} :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     sumany_tyl lts = hlist_set tyl i (lty_fold (lts +!! i)) →
     lty_wf_to (pctx_pos K) (SumLty EL tyl i (lts +!! i)) (SumAnyLty EL lts) →
     lty_num_receipts (SumAnyLty EL lts) = lty_num_receipts (lts +!! i) →
@@ -380,7 +380,7 @@ Section sum_any_deep.
       variant (without reading its discriminant). *)
   Lemma type_sumany_sum_vplace_instr {EL 𝔄l 𝔄} E L I p (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lts: hlist lty 𝔄l) j `{!PctxNoExclBlockedUnderUnion K ([lty_excl (lts +!! j)])} :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (SumAnyLty EL lts)] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (SumLty EL (sumany_tyl lts) j (lts +!! j))])
       (λ post '-[x], λ mask π, (∃ a, pctx_get K x.1 = pinj j a) ∧ post -[x] mask π).
@@ -401,7 +401,7 @@ Section sum_any_deep.
       `{!PctxNoShr K} `{!PctxVRoot K} (lts: hlist lty 𝔄l)
       `{!PctxNoExclBlockedUnderUnion K (hcmap (λ _ lt, lty_excl lt) lts)} (T: tctx 𝔄l') e trs :
     Closed [] e →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     (∀ j, typed_body E L I C (p ◁ₗ pctx_plug K (SumLty EL (sumany_tyl lts) j (lts +!! j)) +:: T) e
       (trs j)) -∗
     typed_body E L I C (p ◁ₗ pctx_plug K (SumAnyLty EL lts) +:: T) (Seq Skip Skip;; e)
@@ -426,7 +426,7 @@ Section sum_any_deep.
       leaf of the enum. *)
   Lemma type_fold_vplace_sumany_instr {EL 𝔄l 𝔄} E L I p (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (tyl: typel 𝔄l) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (SumAnyLty EL (hmap (λ _ ty, OfTy ty) tyl))] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (OfTy (enum_ty EL tyl))])
       (λ post '-[x], post -[x]).
@@ -453,7 +453,7 @@ Section sum_any_deep.
       `{!PctxNoShr K} `{!PctxVRoot K} (lts: hlist lty 𝔄l)
       `{!PctxNoExclBlockedUnderUnion K (hcmap (λ _ lt, lty_excl lt) lts)} (T: tctx 𝔅l) el el' trl :
     IntoPlistc el el' → sumany_discr EL lts →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     ([∗ nat] i < length 𝔄l, typed_body E L I C
       (p ◁ₗ pctx_plug K (SumLty EL (sumany_tyl lts) i (lts +!! i)) +:: T) (el' -!! i) (trl -!! i)) -∗
     typed_body E L I C (p ◁ₗ pctx_plug K (SumAnyLty EL lts) +:: T)
@@ -492,9 +492,9 @@ Section sum_any_deep.
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
     iAssert (fractional.half γh &&{↑NllftG}&&>
-      @[pctx_alft K ⊓ static])%I as "#Hα0".
+      @[pctx_lft K ⊓ static])%I as "#Hα0".
     { iApply (guards_transitive with "Ghalf Alv"). }
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Hα0"). iApply llftl_intersect_incl_l. }
     iDestruct (lc_weaken (pctx_vacc_cred K D + 1) with "£") as "[£a £1]";
       [have := pctx_vacc_cred_le K D; rewrite /advance_credits; nia|].

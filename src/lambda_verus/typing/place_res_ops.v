@@ -665,7 +665,7 @@ Section view_acc.
 
   (** The view of a place [K[lt]] (with [K] below no shared reference) gives the view of
       its hole at the lifetime [pctx_slft K κ], the guards of the pointer cells on the
-      path, and two closers for a new hole of the same folded type and size. With the first,
+      path (there is no opened node on the path, [pctx_no_opened]), and two closers for a new hole of the same folded type and size. With the first,
       below an unfolded union ([pctx_unode K]), the hole is closed at the same bytes of the
       unions ([hole_vsame]: the view of the union ties its bytes to its chunks and to the masks
       of its fields, and to its exclusive bytes if its bytes are known). The
@@ -675,9 +675,9 @@ Section view_acc.
   Lemma view_pctx_acc_gen {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m p r x ζm q
       d g tid l (R: iProp Σ) :
     prfn_lshape lt r →
-    (R &&{↑NllftG}&&> @[pctx_salv K κ]) -∗
+    (R &&{↑NllftG}&&> @[pctx_lft' K κ]) -∗
     lty_view (pctx_plug K lt) κ m (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l -∗
-    ∃ dh gh, ⌜dh + pctx_dlev K ≤ d ∧ gh ≤ g ∧ pctx_in K x⌝ ∗
+    ∃ dh gh, ⌜dh + pctx_dlev K ≤ d ∧ gh ≤ g ∧ pctx_in K x ∧ pctx_no_opened K⌝ ∗
       lty_view lt (pctx_slft K κ) (pctx_hmode K m) p r dh gh tid
         (pctx_loc K (lty_size lt) x l) ∗
       pctx_sguards K (lty_size lt) (g + 1) R x l ∗
@@ -754,7 +754,7 @@ Section view_acc.
       iFrame "Gs". iSplit.
       { rewrite /ptr_sgrd. iExists _. iSplitR; last first.
         { iApply (ptr_vgrd_trans_r with "[] Gp").
-          iApply (guards_transitive with "GR"). iApply pctx_salv_incl. }
+          iApply (guards_transitive with "GR"). iApply pctx_lft'_incl. naive_solver. }
         iPureIntro. split; [rewrite /prfn_pmeta; apply syn_kind_pmeta|]. intros Hf.
         split; [rewrite pctx_rfn_rpmeta // pctx_rpmeta_nfat //|by eapply oroot_ok_pm_valid]. }
       iSplit.
@@ -818,7 +818,7 @@ Section view_acc.
       { iSplit.
         - rewrite /ptr_sgrd. iExists _. iSplitR; last first.
           { iApply (ptr_vgrd_trans_r with "[] Gp").
-            iApply (guards_transitive with "GR"). iApply llftl_incl_trans; [iApply pctx_salv_incl|].
+            iApply (guards_transitive with "GR"). iApply llftl_incl_trans; [iApply pctx_lft'_incl; naive_solver|].
             iApply llftl_intersect_incl_l. }
           iPureIntro. split; [rewrite /prfn_pmeta; apply syn_kind_pmeta|]. intros Hf.
           split; [rewrite pctx_rfn_rpmeta // pctx_rpmeta_nfat //|by eapply ty_vvalid_pm_valid].
@@ -1020,7 +1020,7 @@ Section view_acc.
         iIntros (lt' p' r' dh' gh' dn gn fb Hsz Hf' Hb Hpm Hlsh' Hle Hbok Hpm0 Hval) "#Gfb V'".
         have Hbok0 := Hbok.
         destruct Hbok as (Hlfb & Hx' & Hxl & Hbl & Hvk & Hmk & Hpl).
-        destruct HIH as (_ & _ & Hiny).
+        destruct HIH as (_ & _ & Hiny & _).
         destruct Hf as (Hnu & Hlen & Hal & Hpin & Hup & Hmsep).
         simpl in Hpm0, Hval.
         have Hupx : upat_p (pset x.2 i (Some (pctx_bset K y 0 fb))) = uf_pat os i.
@@ -1213,7 +1213,7 @@ Section view_acc.
   Lemma view_pctx_acc {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m p r x ζm q
       d g tid l (R: iProp Σ) :
     prfn_lshape lt r →
-    (R &&{↑NllftG}&&> @[pctx_salv K κ]) -∗
+    (R &&{↑NllftG}&&> @[pctx_lft' K κ]) -∗
     lty_view (pctx_plug K lt) κ m (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l -∗
     ∃ dh gh, ⌜dh + pctx_dlev K ≤ d ∧ gh ≤ g ∧ pctx_in K x⌝ ∗
       lty_view lt (pctx_slft K κ) (pctx_hmode K m) p r dh gh tid
@@ -1240,12 +1240,43 @@ Section view_acc.
            dn gn tid l)).
   Proof.
     iIntros (Hlsh) "GR V".
-    iDestruct (view_pctx_acc_gen with "GR V") as (dh gh) "(H & Vh & Gs & Cl)"; [done|].
-    iExists dh, gh. iFrame "H Vh Gs". iSplit.
+    iDestruct (view_pctx_acc_gen with "GR V") as (dh gh) "((% & % & % & _) & Vh & Gs & Cl)"; [done|].
+    iExists dh, gh. iFrame "Vh Gs". iSplit; [iPureIntro; by split_and!|]. iSplit.
     - iDestruct "Cl" as "[Cl _]". iIntros (lt' p' r' dh' gh' dn gn Hsz Hf Hb).
       iApply ("Cl" with "[//] [//] [%]"). destruct Hb as [?|Hb]; [by left|right; by rewrite Hb].
     - iDestruct "Cl" as "[_ Cl]". iIntros (lt' p' r' dh' gh' dn gn fb Hsz Hf Hb).
       iApply ("Cl" with "[//] [//] [%]"). destruct Hb as [?|Hb]; [by left|right; by rewrite Hb].
+  Qed.
+
+  (** No opened node in a view ([lty_view] of [OpenedLty] is [False]), by an access with the
+      lifetime token itself as the guard. *)
+  Lemma view_pctx_no_opened {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m p r
+      x ζm q d g tid l :
+    prfn_lshape lt r →
+    lty_view (pctx_plug K lt) κ m (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l ⊢
+    lty_view (pctx_plug K lt) κ m (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l ∗
+    ⌜pctx_no_opened K⌝.
+  Proof.
+    intros Hlsh. apply bi.persistent_entails_r; [apply _|]. iIntros "V".
+    iDestruct (view_pctx_acc_gen K κ lt m p r x ζm q d g tid l (@[pctx_lft' K κ]) with "[] V")
+      as (dh gh) "((_ & _ & _ & %) & _)"; [done|iApply guards_refl|done].
+  Qed.
+
+  (** No opened node in the view of a shared reference in a view. *)
+  Lemma view_pctx_shr_no_opened {ℭ 𝔅 𝔄} (K1: pctx (at_locₛ 𝔅) 𝔄) `{!PctxNoShr K1} `{!PctxSwf K1}
+      κ κ' (K2: pctx ℭ 𝔅) (lt: lty ℭ) m z ζm q d g tid l :
+    lty_view (pctx_plug K1 (ShrLty (pctx_plug K2 lt) κ')) κ m (pctx_pat K1 PatLeaf)
+      (pctx_rfn K1 z ζm q (inl (PlaceIn (pctx_get K1 z)))) d g tid l ⊢
+    lty_view (pctx_plug K1 (ShrLty (pctx_plug K2 lt) κ')) κ m (pctx_pat K1 PatLeaf)
+      (pctx_rfn K1 z ζm q (inl (PlaceIn (pctx_get K1 z)))) d g tid l ∗
+    ⌜pctx_no_opened K1 ∧ pctx_no_opened K2⌝.
+  Proof.
+    apply bi.persistent_entails_r; [apply _|]. iIntros "V".
+    iDestruct (view_pctx_acc_gen K1 κ (ShrLty (pctx_plug K2 lt) κ') m PatLeaf
+      (inl (PlaceIn (pctx_get K1 z))) z ζm q d g tid l (@[pctx_lft' K1 κ]) with "[] V")
+      as (dh gh) "((_ & _ & _ & %) & Vh & _)"; [solve_lshape|iApply guards_refl|].
+    iDestruct "Vh" as "[_ %Hvin]". iPureIntro. split; [done|].
+    simpl in Hvin. apply lty_vin_plug in Hvin as (Hvin & _). by eapply pctx_vin_no_opened.
   Qed.
 
   (** The location of the hole of a view (with [K] below no shared reference) is valid, if
@@ -2814,7 +2845,7 @@ Section unblock.
       `{!PctxOwnedPath K} κ (K2: pctx ℭ 𝔅) `{!PctxNoShr K2} (ty: type ℭ)
       (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
     pctx_uend K2 = None →
-    lctx_lft_alive E L (pctx_salv K2 κ ⊓ ty_lft ty) →
+    lctx_lft_alive E L (pctx_lft' K2 κ ⊓ ty_lft ty) →
     lctx_lft_incl E L (pctx_slft K2 κ) (ty_lft ty) →
     unblock_tctx E L α T T' f →
     unblock_tctx E L α
@@ -2861,11 +2892,9 @@ Section unblock.
     iMod (fractional.frac_split_guard_in_half with "G L") as (γ1) "[GT [GP [#GhT #BackT]]]";
       [solve_ndisj|].
     iMod (Un with "LFT LCNT TIME PROPH UNIQ E GhT GT †α T") as (dT xl') "[#⧖T ToT']".
-    iAssert (fractional.half γ1 &&{↑NllftG}&&> @[pctx_salv K2 κ])%I as "#Hs".
+    iAssert (fractional.half γ1 &&{↑NllftG}&&> @[pctx_lft' K2 κ])%I as "#Hs".
     { iApply (guards_transitive with "GhT"). iApply (guards_transitive with "Lα").
       iApply llftl_intersect_incl_l. }
-    iAssert (fractional.half γ1 &&{↑NllftG}&&> @[pctx_slft K2 κ])%I as "#Hsl".
-    { iApply (guards_transitive with "Hs"). iApply pctx_salv_slft. }
     iAssert (fractional.half γ1 &&{↑NllftG}&&> @[ty_lft ty])%I as "#Hty".
     { iApply (guards_transitive with "GhT"). iApply (guards_transitive with "Lα").
       iApply llftl_intersect_incl_r. }
@@ -2896,6 +2925,10 @@ Section unblock.
     iDestruct (bi.persistent_entails_r _ _ (view_pctx_dfits_pure K2 κ (UniqBlocked ty α) 0
       (PatUniqBlocked α) (inl (PlaceGhost w ζi)) z ζm (false :: q0) d' g' tid ly
       ltac:(solve_lshape) (prfn_pmeta_inl (PlaceGhost w ζi))) with "V") as "[V %Hdf2]".
+    iDestruct (view_pctx_no_opened K2 κ (UniqBlocked ty α) with "V") as "[V %Hno]";
+      [solve_lshape|].
+    iAssert (fractional.half γ1 &&{↑NllftG}&&> @[pctx_slft K2 κ])%I as "#Hsl".
+    { iApply (guards_transitive with "Hs"). by iApply pctx_lft'_slft. }
     iDestruct (view_pctx_acc K2 κ (UniqBlocked ty α) 0 (PatUniqBlocked α)
       (inl (PlaceGhost w ζi)) z ζm (false :: q0) d' g' tid ly (fractional.half γ1) with "Hs V") as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gs & Cl)";
       [solve_lshape|].

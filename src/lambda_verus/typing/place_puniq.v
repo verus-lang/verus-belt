@@ -403,7 +403,7 @@ Section puniq.
       of the new hole; [k] more packages pay for at most [k] more receipts of the place. *)
   Lemma vplace_ghost_change_bmix_gen {𝔅 𝔄} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
       κx (lt lt': lty 𝔅) P f k :
-    lctx_lft_alive E L (pctx_alft K ⊓ κx) →
+    lctx_lft_alive E L (pctx_lft K ⊓ κx) →
     lty_fold lt' = lty_fold lt → lty_size lt' = lty_size lt →
     lty_vnrc (pctx_plug K lt') ≤ lty_vnrc (pctx_plug K lt) + k →
     lty_blk_ok E L K lt lt' →
@@ -432,8 +432,8 @@ Section puniq.
     { iApply (pat_mix_of_blk_ok with "L E"); [apply pctx_no_shr_holds|done]. }
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K ⊓ κx])%I as "#Hα0". { iApply (guards_transitive with "Ghalf Alv"). }
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K ⊓ κx])%I as "#Hα0". { iApply (guards_transitive with "Ghalf Alv"). }
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Hα0"). iApply llftl_intersect_incl_l. }
     iDestruct (lc_weaken (pctx_vacc_cred K D + (D + 1)) with "£") as "[£a £c]";
       [have := pctx_vacc_cred_le K D; rewrite /advance_credits; nia|].
@@ -465,7 +465,7 @@ Section puniq.
 
   Lemma vplace_ghost_change_pre_gen {𝔅 𝔄} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
       κx (lt lt': lty 𝔅) P f :
-    lctx_lft_alive E L (pctx_alft K ⊓ κx) →
+    lctx_lft_alive E L (pctx_lft K ⊓ κx) →
     lty_fold lt' = lty_fold lt → lty_size lt' = lty_size lt →
     (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
     lty_blk_ok E L K lt lt' →
@@ -483,7 +483,7 @@ Section puniq.
 
   Lemma vplace_ghost_change_pre {𝔅 𝔄} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
       κx (lt lt': lty 𝔅) P f :
-    lctx_lft_alive E L (pctx_alft K ⊓ κx) →
+    lctx_lft_alive E L (pctx_lft K ⊓ κx) →
     lty_fold lt' = lty_fold lt → lty_size lt' = lty_size lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
     lty_blk_ok E L K lt lt' →
     pctx_hnsl K → lty_wf_to (pctx_pos K) lt lt' → (∀ y y', f y y' → syn_pmeta y' = syn_pmeta y) →
@@ -498,7 +498,7 @@ Section puniq.
 
   Lemma vplace_ghost_change {𝔅 𝔄} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
       κx (lt lt': lty 𝔅) f :
-    lctx_lft_alive E L (pctx_alft K ⊓ κx) →
+    lctx_lft_alive E L (pctx_lft K ⊓ κx) →
     lty_fold lt' = lty_fold lt → lty_size lt' = lty_size lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
     lty_blk_ok E L K lt lt' →
     pctx_hnsl K → lty_wf_to (pctx_pos K) lt lt' → (∀ y y', f y y' → syn_pmeta y' = syn_pmeta y) →
@@ -516,7 +516,7 @@ Section puniq.
 
   Lemma type_change_vplace_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
       κx (lt lt': lty 𝔅) f :
-    lctx_lft_alive E L (pctx_alft K ⊓ κx) →
+    lctx_lft_alive E L (pctx_lft K ⊓ κx) →
     lty_fold lt' = lty_fold lt → lty_size lt' = lty_size lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
     lty_blk_ok E L K lt lt' →
     pctx_hnsl K → lty_wf_to (pctx_pos K) lt lt' → (∀ y y', f y y' → syn_pmeta y' = syn_pmeta y) →
@@ -588,7 +588,7 @@ Section puniq.
 
   Lemma ghost_unfold_vplace_struct {𝔅l 𝔄} E L p Lay (K: pctx (structₛ Lay 𝔅l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔅l) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (OfTy (struct_ty Lay tyl))) +[] (pctx_plug K (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl))) +[] 2
       (λ post '-[x], post -[x]).
   Proof.
@@ -604,7 +604,7 @@ Section puniq.
 
   Lemma type_unfold_vplace_struct_instr {𝔅l 𝔄} E L I p Lay (K: pctx (structₛ Lay 𝔅l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔅l) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (struct_ty Lay tyl))] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl))])
       (λ post '-[x], post -[x]).
@@ -612,7 +612,7 @@ Section puniq.
 
   Lemma type_unfold_oplace_struct_instr {𝔅l 𝔄} E L I p n Lay (K: pctx (structₛ Lay 𝔅l) 𝔄)
       `{!PctxNoShr K} (tyl: typel 𝔅l) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (OfTy (struct_ty Lay tyl))] (Seq Skip Skip)
       (const +[p ◁ₗown{n} pctx_plug K (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl))])
       (λ post '-[x], post -[x]).
@@ -620,7 +620,7 @@ Section puniq.
 
   Lemma ghost_fold_vplace_struct {𝔅l 𝔄} E L p Lay (K: pctx (structₛ Lay 𝔅l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔅l) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl))) +[] (pctx_plug K (OfTy (struct_ty Lay tyl))) +[] 2
       (λ post '-[x], post -[x]).
   Proof.
@@ -636,7 +636,7 @@ Section puniq.
 
   Lemma type_fold_vplace_struct_instr {𝔅l 𝔄} E L I p Lay (K: pctx (structₛ Lay 𝔅l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔅l) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl))]
       (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K (OfTy (struct_ty Lay tyl))])
       (λ post '-[x], post -[x]).
@@ -644,7 +644,7 @@ Section puniq.
 
   Lemma type_fold_oplace_struct_instr {𝔅l 𝔄} E L I p n Lay (K: pctx (structₛ Lay 𝔅l) 𝔄)
       `{!PctxNoShr K} (tyl: typel 𝔅l) :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl))]
       (Seq Skip Skip) (const +[p ◁ₗown{n} pctx_plug K (OfTy (struct_ty Lay tyl))])
       (λ post '-[x], post -[x]).
@@ -925,7 +925,7 @@ Section puniq.
   (** Unfolding the unique borrow at the hole of [K] (at any path, also below other unique
       borrows) into a nested place. *)
   Lemma ghost_unfold_vplace_uniq {𝔅 𝔄} E L p (K: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔅) κ' :
-    lctx_lft_alive E L (pctx_alft K ⊓ κ') →
+    lctx_lft_alive E L (pctx_lft K ⊓ κ') →
     vplace_ghost E L p (pctx_plug K (OfTy (&uniq{κ'} ty))) +[] (pctx_plug K (UniqLty (OfTy ty) κ')) +[] 2
       (λ post '-[x], post -[x]).
   Proof.
@@ -937,14 +937,14 @@ Section puniq.
   Qed.
 
   Lemma type_unfold_vplace_uniq_instr {𝔅 𝔄} E L I p (K: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔅) κ' :
-    lctx_lft_alive E L (pctx_alft K ⊓ κ') →
+    lctx_lft_alive E L (pctx_lft K ⊓ κ') →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (&uniq{κ'} ty))] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (UniqLty (OfTy ty) κ')])
       (λ post '-[x], post -[x]).
   Proof. intros. apply typed_instr_of_ghost2. by eapply ghost_unfold_vplace_uniq. Qed.
 
   Lemma type_unfold_oplace_uniq_instr {𝔅 𝔄} E L I p n (K: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxNoShr K} (ty: type 𝔅) κ' :
-    lctx_lft_alive E L (pctx_alft K ⊓ κ') →
+    lctx_lft_alive E L (pctx_lft K ⊓ κ') →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (OfTy (&uniq{κ'} ty))] (Seq Skip Skip)
       (const +[p ◁ₗown{n} pctx_plug K (UniqLty (OfTy ty) κ')])
       (λ post '-[x], post -[x]).
@@ -952,7 +952,7 @@ Section puniq.
 
   (** Folding it back. *)
   Lemma ghost_fold_vplace_uniq {𝔅 𝔄} E L p (K: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔅) κ' :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (UniqLty (OfTy ty) κ')) +[] (pctx_plug K (OfTy (&uniq{κ'} ty))) +[] 2
       (λ post '-[x], λ mask π, ∀ d g idx,
         post -[(pctx_set K x.1 (uniq_bor_set_meta (pctx_get K x.1) d g idx), x.2)]
@@ -967,7 +967,7 @@ Section puniq.
   Qed.
 
   Lemma type_fold_vplace_uniq_instr {𝔅 𝔄} E L I p (K: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔅) κ' :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (UniqLty (OfTy ty) κ')] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (OfTy (&uniq{κ'} ty))])
       (λ post '-[x], λ mask π, ∀ d g idx,
@@ -976,7 +976,7 @@ Section puniq.
   Proof. intros. apply typed_instr_of_ghost2. by eapply ghost_fold_vplace_uniq. Qed.
 
   Lemma type_fold_oplace_uniq_instr {𝔅 𝔄} E L I p n (K: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxNoShr K} (ty: type 𝔅) κ' :
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (UniqLty (OfTy ty) κ')] (Seq Skip Skip)
       (const +[p ◁ₗown{n} pctx_plug K (OfTy (&uniq{κ'} ty))])
       (λ post '-[x], λ mask π, ∀ d g idx,
@@ -1217,7 +1217,7 @@ Section puniq.
   Lemma borrow_wp_owned {𝔅 𝔄} `{!Sized 𝔅} E L p α (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
       `{!PctxUExcl K} (ty: type 𝔅) b e :
     pctx_uend K = None →
-    lctx_lft_alive E L (pctx_alft K) → lctx_lft_incl E L α (pctx_blft K) →
+    lctx_lft_alive E L (pctx_lft K) → lctx_lft_incl E L α (pctx_blft K) →
     elctx_sat E L (ty_outlives_E ty α) → pctx_beval K p b e →
     borrow_wp E L p K α ty b e.
   Proof.
@@ -1233,7 +1233,7 @@ Section puniq.
     iMod (borrow_pkgs with "TIME ⧗2 ⧖") as "[£ ⧗]"; [solve_ndisj|].
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
       iApply guards_refl. }
     set y := pctx_get K x₀.
@@ -1367,7 +1367,7 @@ Section puniq.
   Lemma unblock_tctx_vplace_deep {𝔅 𝔄 𝔄l 𝔄l'} p α (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K} `{!PctxUExcl K}
       (ty: type 𝔅) (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
     pctx_uend K = None →
-    lctx_lft_alive E L (pctx_alft K ⊓ ty_lft ty) → unblock_tctx E L α T T' f →
+    lctx_lft_alive E L (pctx_lft K ⊓ ty_lft ty) → unblock_tctx E L α T T' f →
     unblock_tctx E L α (p ◁ₗ pctx_plug K (UniqBlocked ty α) +:: T)
       (p ◁ₗ pctx_plug K (OfTy ty) +:: T')
       (λ π '(x -:: xl), λ '(x' -:: xl'),
@@ -1390,7 +1390,7 @@ Section puniq.
     iMod (Un with "LFT LCNT TIME PROPH UNIQ E GhT GT †α T") as (dT xl') "[#⧖T ToT']".
     iMod (fractional.frac_split_guard_in_half NllftG (fractional.half γ1) (fractional.half γ1)
       with "GP []") as (γ2) "[H1 [H2 [#Gh2 #Back2]]]"; [solve_ndisj|iApply guards_refl|].
-    iAssert (fractional.half γ2 &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γ2 &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Gh2"). iApply (guards_transitive with "GhT").
       iApply (guards_transitive with "Lα"). iApply llftl_intersect_incl_l. }
     iAssert (fractional.half γ2 &&{↑NllftG}&&> @[ty_lft ty])%I as "#Hty".
@@ -1496,7 +1496,7 @@ Section puniq.
   Lemma unblock_tctx_oplace_deep {𝔅 𝔄 𝔄l 𝔄l'} p n α (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxUExcl K} (ty: type 𝔅)
       (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
     pctx_uend K = None →
-    lctx_lft_alive E L (pctx_alft K ⊓ ty_lft ty) → unblock_tctx E L α T T' f →
+    lctx_lft_alive E L (pctx_lft K ⊓ ty_lft ty) → unblock_tctx E L α T T' f →
     unblock_tctx E L α (p ◁ₗown{n} pctx_plug K (UniqBlocked ty α) +:: T)
       (p ◁ₗown{n} pctx_plug K (OfTy ty) +:: T')
       (λ π '(x -:: xl), λ '(x' -:: xl'),
@@ -1628,7 +1628,7 @@ Section puniq.
   Lemma borrow_wp_uniq {𝔅 𝔄} E L p α κ (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
       (ty: type 𝔅) b e :
     pctx_uend K = Some κ →
-    lctx_lft_alive E L (pctx_alft K ⊓ α) → lctx_lft_incl E L α (pctx_blft K) →
+    lctx_lft_alive E L (pctx_lft K ⊓ α) → lctx_lft_incl E L α (pctx_blft K) →
     elctx_sat E L (ty_outlives_E ty α) → pctx_beval K p b e →
     borrow_wp E L p K α ty b e.
   Proof.
@@ -1645,7 +1645,7 @@ Section puniq.
     iMod (borrow_pkgs with "TIME ⧗2 ⧖") as "[£ ⧗]"; [solve_ndisj|].
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
       iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|]. iApply guards_refl. }
     iAssert (fractional.half γh &&{↑NllftG}&&> @[α])%I as "#Hα".
@@ -1729,7 +1729,7 @@ Section puniq.
       [α] ends, and the blocking map records the prophecy variable of the new borrow at the
       path of the hole. Side conditions: the type outlives [α]; [α] is included in all
       enclosing borrow lifetimes ([pctx_blft K]); the lifetimes to access the hole are alive
-      ([pctx_alft]), and so is [α] if the hole is the whole referent of the innermost unique
+      ([pctx_lft]), and so is [α] if the hole is the whole referent of the innermost unique
       borrow ([pctx_uend K = Some κ], e.g. [&mut **x]: that borrow is reborrowed,
       [borrow_wp_uniq]); otherwise the leaf is borrowed in [Owned] mode
       ([borrow_wp_owned]) and [α] need not be alive ([pctx_balv K α = static]). *)
@@ -1937,7 +1937,7 @@ Section puniq.
   Lemma borrow_wp_fat {𝔅 𝔄} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K} `{!PctxUExcl K}
       α (ty: type 𝔅) b e :
     pctx_ltail K = true → syn_kind 𝔅 = MKLen →
-    lctx_lft_alive E L (pctx_alft K) → lctx_lft_incl E L α (pctx_blft K) →
+    lctx_lft_alive E L (pctx_lft K) → lctx_lft_incl E L α (pctx_blft K) →
     elctx_sat E L (ty_outlives_E ty α) → pctx_beval K p b e →
     borrow_wp E L p K α ty b e.
   Proof.
@@ -1958,7 +1958,7 @@ Section puniq.
     iMod (borrow_pkgs with "TIME ⧗2 ⧖") as "[£ ⧗]"; [solve_ndisj|].
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
       iApply guards_refl. }
     iDestruct (lc_weaken (pctx_vacc_cred K D + (D + 1)) with "£")
@@ -2125,14 +2125,14 @@ Section puniq.
       α (ty: type 𝔅) b e :
     pctx_uniq_bor_ok K →
     elctx_sat E L (ty_outlives_E ty α) → lctx_lft_incl E L α (pctx_blft K) →
-    lctx_lft_alive E L (pctx_alft K ⊓ pctx_balv K α) →
+    lctx_lft_alive E L (pctx_lft K ⊓ pctx_balv K α) →
     pctx_beval K p b e → borrow_wp E L p K α ty b e.
   Proof.
     intros Hok Out Incl Alv Hev. have ? := pctx_uniq_bor_ok_uexcl K Hok.
     apply pctx_uniq_bor_ok_spec in Hok. move: Alv. rewrite /pctx_balv.
     destruct (pctx_uend K) as [κ|] eqn:Hu; intros Alv.
     { by apply (borrow_wp_uniq _ _ _ α κ K). }
-    have Alv': lctx_lft_alive E L (pctx_alft K).
+    have Alv': lctx_lft_alive E L (pctx_lft K).
     { eapply lctx_lft_alive_incl; [done|]. apply lctx_lft_incl_intersect_l, lctx_lft_incl_refl. }
     destruct (syn_sized 𝔅) eqn:Hs.
     - have ?: Sized 𝔅 by rewrite /Sized Hs. by apply (borrow_wp_owned _ _ _ α K).
@@ -2174,7 +2174,7 @@ Section puniq.
       α (ty: type 𝔅) :
     pctx_uniq_bor_ok K →
     elctx_sat E L (ty_outlives_E ty α) → lctx_lft_incl E L α (pctx_blft K) →
-    lctx_lft_alive E L (pctx_alft K ⊓ pctx_balv K α) →
+    lctx_lft_alive E L (pctx_lft K ⊓ pctx_balv K α) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy ty)] (&ᵘ (pctx_vptr K p))
       (λ w, +[w ◁ᵥ &uniq{α} ty; p ◁ₗ pctx_plug K (UniqBlocked ty α)])
       (λ post '-[x], λ mask π, ∀ m1: ~~ (uniq_borₛ 𝔅),
@@ -2193,7 +2193,7 @@ Section puniq.
   Lemma unblock_tctx_vplace_uniq {𝔅 𝔄 𝔄l 𝔄l'} p α κ (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔅)
       (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
     pctx_uend K = Some κ →
-    lctx_lft_alive E L (pctx_alft K) → unblock_tctx E L α T T' f →
+    lctx_lft_alive E L (pctx_lft K) → unblock_tctx E L α T T' f →
     unblock_tctx E L α (p ◁ₗ pctx_plug K (UniqBlocked ty α) +:: T)
       (p ◁ₗ pctx_plug K (OfTy ty) +:: T')
       (λ π '(x -:: xl), λ '(x' -:: xl'),
@@ -2224,10 +2224,10 @@ Section puniq.
     iMod (Un with "LFT LCNT TIME PROPH UNIQ E GhT GT †α T") as (dT xl') "[#⧖T ToT']".
     iMod (fractional.frac_split_guard_in_half NllftG (fractional.half γ1) (fractional.half γ1)
       with "GP []") as (γ2) "[H1 [H2 [#Gh2 #Back2]]]"; [solve_ndisj|iApply guards_refl|].
-    iAssert (fractional.half γ2 &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γ2 &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Gh2"). iApply (guards_transitive with "GhT Lα"). }
     iAssert (fractional.half γ2 &&{↑NllftG}&&> @[κ])%I as "#Hκ".
-    { iApply (guards_transitive with "Hu"). by iApply pctx_alft_uend. }
+    { iApply (guards_transitive with "Hu"). by iApply pctx_lft_uend. }
     (* The credits for the access. *)
     iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗a ⧖0") as "[_ £a]";
       [solve_ndisj|].
@@ -2237,7 +2237,7 @@ Section puniq.
       as (G' dh gh tπh bkh bss) "(% & G' & #G'G & -> & %Hdh & %Hagr & _ & Hb & P & #UI & Cl)"; [solve_hnsl|done|solve_ndisj|solve_pmeta|solve_lshape|].
     destruct Hdh as (Hdh & Hgh & Hin).
     iAssert (fractional.half γ2 &&{↑NllftG}&&> @[ty_lft ty])%I as "#Hty".
-    { iApply (guards_transitive with "Hu"). by iApply (pctx_alft_uincl_fold K _ (UniqBlocked ty α) with "UI"). }
+    { iApply (guards_transitive with "Hu"). by iApply (pctx_lft_uincl_fold K _ (UniqBlocked ty α) with "UI"). }
     iEval (rewrite (pctx_kind_uniq K κ) //) in "Hb". iEval (rewrite /hole_bown) in "Hb".
     iEval (rewrite ltype_own_gcp_uniq) in "Hb".
     iEval (rewrite /pctx_vbcloser_gen (pctx_kind_uniq K κ) //) in "Cl". iEval (rewrite /hole_bown) in "Cl".
@@ -2320,7 +2320,7 @@ Section puniq.
 
   Lemma unblock_tctx_vplace_shr_deep_ofty {𝔅 𝔄 𝔄l 𝔄l'} p α (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔅)
       (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
-    lctx_lft_alive E L (pctx_alft K) → unblock_tctx E L α T T' f →
+    lctx_lft_alive E L (pctx_lft K) → unblock_tctx E L α T T' f →
     unblock_tctx E L α (p ◁ₗ pctx_plug K (ShrBlocked (OfTy ty) (α)) +:: T)
       (p ◁ₗ pctx_plug K (OfTy ty) +:: T')
       (λ π '(x -:: xl), λ '(x' -:: xl'), x' = x ∧ f π xl xl').
@@ -2337,7 +2337,7 @@ Section puniq.
     iMod (fractional.frac_split_guard_in_half with "G L") as (γ1) "[GT [GP [#GhT #BackT]]]";
       [solve_ndisj|].
     iMod (Un with "LFT LCNT TIME PROPH UNIQ E GhT GT †α T") as (dT xl') "[#⧖T ToT']".
-    iAssert (fractional.half γ1 &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γ1 &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "GhT Lα"). }
     (* The credits for the access: none below no unique borrow, otherwise from the receipt
        (with one more, for the unblock of a whole referent). *)
@@ -2352,7 +2352,7 @@ Section puniq.
     (* Half of the guard for the access, the other half for the unblock. *)
     iMod (fractional.frac_split_guard_in_half NllftG (fractional.half γ1) (fractional.half γ1)
       with "GP []") as (γ2) "[H1 [H2 [#Gh2 #Back2]]]"; [solve_ndisj|iApply guards_refl|].
-    iAssert (fractional.half γ2 &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu2".
+    iAssert (fractional.half γ2 &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu2".
     { iApply (guards_transitive with "Gh2 Hu"). }
     iMod (vroot_bacc_gen K (ShrBlocked (OfTy ty) α) with "LFT PROPH UNIQ Hu2 H1 £a Own")
       as (G' dh gh tπh bkh bss) "(% & G' & #G'G & -> & %Hdh & %Hagr & _ & Hb & P & #UI & Cl)"; [solve_hnsl|done|solve_ndisj|solve_pmeta|solve_lshape|].
@@ -2367,10 +2367,10 @@ Section puniq.
         iDestruct "£u" as "[%Hne|£u]".
         { exfalso. by apply (pctx_uend_ulfts_ne K κ), pctx_vne_ulfts. }
         iAssert (fractional.half γ2 &&{↑NllftG}&&> @[κ])%I as "#Hκ".
-        { iApply (guards_transitive with "Hu2"). by iApply pctx_alft_uend. }
+        { iApply (guards_transitive with "Hu2"). by iApply pctx_lft_uend. }
         iAssert (fractional.half γ2 &&{↑NllftG}&&> @[ty_lft ty])%I as "#Hty".
         { iApply (guards_transitive with "Hu2").
-          by iApply (pctx_alft_uincl_fold K _ (ShrBlocked (OfTy ty) α) with "UI"). }
+          by iApply (pctx_lft_uincl_fold K _ (ShrBlocked (OfTy ty) α) with "UI"). }
         iDestruct (shr_blocked_uniq_unblock κ (pctx_hξi K x₀) ty α (PlaceIn (pctx_get K x₀)) dh gh tid
           (pctx_vloc K (lty_size (ShrBlocked (OfTy ty) α)) x₀) with "LFT PROPH UNIQ Hκ Hty †α H2 £u Hb")
           as "Upd".

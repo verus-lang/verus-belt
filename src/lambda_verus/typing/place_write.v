@@ -8,7 +8,7 @@
   root step is an owned pointer (a place rooted at an owned location, [p ◁ₗown{n} …]) or a
   unique borrow ([PctxVRoot]). The old value of a leaf [OfTy ty] is resolved
   ([lty_wres E L lt Φ]: [resolve E L ty Φ]; nothing for any other place); the lifetimes
-  needed to access the hole must be alive ([pctx_alft], [pctx_acc.v]: the enclosing unique
+  needed to access the hole must be alive ([pctx_lft], [pctx_acc.v]: the enclosing unique
   borrows, [static] if there is none).
 
   - The place and the new type ([pctx_wty K lt ty' K' f]): any place that owns its bytes
@@ -186,7 +186,7 @@ Section write_acc.
   Lemma wp_vplace_wacc_same {𝔅 𝔄} `{!Sized 𝔅} E (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
       `{!PctxUExcl K} (ty: type 𝔅) x₀ ζm D tid p v (G: iProp Σ) Φ :
     Timeless G → lazyE ⊆ E → eval_path p = Some v → lty_wf (pctx_plug K (OfTy ty)) →
-    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_alft K]) -∗ G -∗
+    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_lft K]) -∗ G -∗
     £(3 * D + 5) -∗ ⧖D -∗ ⧗(lty_vnrc (pctx_plug K (OfTy ty))) -∗
     vroot_own (pctx_plug K (OfTy ty)) (pctx_vrfn K x₀ ζm (inl (PlaceIn (pctx_get K x₀)))) D
       tid v -∗
@@ -229,7 +229,7 @@ Section write_acc.
       `{!PctxUExcl K} (lt: lty 𝔅) x₀ ζm D tid p v (G: iProp Σ) Φ :
     lty_forget lt → Timeless G → lazyE ⊆ E → eval_path p = Some v → lty_wf (pctx_plug K lt) →
     pctx_uend K = None →
-    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_alft K]) -∗ G -∗
+    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_lft K]) -∗ G -∗
     £(3 * D + 5) -∗ ⧖D -∗ ⧗(lty_vnrc (pctx_plug K lt)) -∗
     vroot_own (pctx_plug K lt)
       (pctx_vrfn K x₀ ζm (lty_rfn lt (pctx_get K x₀) ζm (pctx_vpath K))) D tid v -∗
@@ -302,7 +302,7 @@ Section write_acc.
       (lt: lty 𝔅) κ x₀ ζm D tid p v (G: iProp Σ) Φ :
     lty_forget lt → lty_ofty lt = false → Timeless G → lazyE ⊆ E → eval_path p = Some v →
     lty_wf (pctx_plug K lt) → pctx_uend K = Some κ →
-    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_alft K]) -∗ G -∗
+    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_lft K]) -∗ G -∗
     £(3 * D + 5) -∗ ⧖D -∗ ⧗(lty_vnrc (pctx_plug K lt)) -∗
     vroot_own (pctx_plug K lt)
       (pctx_vrfn K x₀ ζm (lty_rfn lt (pctx_get K x₀) ζm (pctx_vpath K))) D tid v -∗
@@ -326,7 +326,7 @@ Section write_acc.
       as (G' dh gh tπh bkh bss) "(% & G' & #G'G & -> & %Hdh & %Hag & _ & H & P & #UI & Cl)";
       [done|done|apply lty_rfn_pmeta, (lty_pmok_of_wf K lt Hwf)|solve_lshape|].
     destruct Hdh as (Hdh & Hgh & Hin).
-    iAssert (G' &&{↑NllftG}&&> @[pctx_alft K])%I as "#G'u".
+    iAssert (G' &&{↑NllftG}&&> @[pctx_lft K])%I as "#G'u".
     { iApply (guards_transitive with "G'G Gu"). }
     iEval (rewrite (pctx_kind_uniq K κ) //) in "H". iEval (rewrite /hole_bown) in "H".
     iEval (rewrite /pctx_vbcloser_gen (pctx_kind_uniq K κ) //) in "Cl". iEval (rewrite /hole_bown) in "Cl".
@@ -334,10 +334,10 @@ Section write_acc.
       as (γ2) "[A [B [#Gh2 #Back2]]]"; [done|iApply guards_refl|].
     iAssert (fractional.half γ2 &&{↑NllftG}&&> @[κ])%I as "#Aκ".
     { iApply (guards_transitive with "Gh2"). iApply (guards_transitive with "G'u").
-      by iApply pctx_alft_uend. }
+      by iApply pctx_lft_uend. }
     iAssert (fractional.half γ2 &&{↑NllftG}&&> @[ty_lft (lty_fold lt)])%I as "#Aty".
     { iApply (guards_transitive with "Gh2"). iApply (guards_transitive with "G'u").
-      by iApply (pctx_alft_uincl_fold K _ lt with "UI"). }
+      by iApply (pctx_lft_uincl_fold K _ lt with "UI"). }
     set ξi := pctx_hξi K x₀.
     set l := pctx_vloc K (lty_size lt) x₀.
     (* The old contents, and the switch of the body to the leaf at a new value. *)
@@ -574,7 +574,7 @@ Section write_acc.
       (lt: lty 𝔅) (ty': type 𝔅') (K': pctx 𝔅' 𝔄') f x₀ ζm D tid p v (G: iProp Σ) Φ :
     pctx_wty K lt ty' K' f → Timeless G → lazyE ⊆ E → eval_path p = Some v →
     lty_wf (pctx_plug K lt) →
-    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_alft K]) -∗ G -∗
+    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[pctx_lft K]) -∗ G -∗
     £(3 * D + 5) -∗ ⧖D -∗ ⧗(lty_vnrc (pctx_plug K lt)) -∗
     vroot_own (pctx_plug K lt)
       (pctx_vrfn K x₀ ζm (lty_rfn lt (pctx_get K x₀) ζm (pctx_vpath K))) D tid v -∗
@@ -646,7 +646,7 @@ Section write.
       place is closed at the depth of the new value below its root. *)
   Lemma wp_write_place {𝔅 𝔄 𝔅' 𝔄'} E L I p pb (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt: lty 𝔅) (ty': type 𝔅') (K': pctx 𝔅' 𝔄') f Φ tid mask iκs x₀ ζm b D db v vb :
-    pctx_wty K lt ty' K' f → lty_wres E L lt Φ → lctx_lft_alive E L (pctx_alft K) →
+    pctx_wty K lt ty' K' f → lty_wres E L lt Φ → lctx_lft_alive E L (pctx_lft K) →
     eval_path p = Some v → eval_path pb = Some vb →
     llft_ctx -∗ lcnt_ctx -∗ time_ctx -∗ proph_ctx -∗ uniq_ctx -∗ elctx_interp E -∗
     llctx_interp L -∗ invctx_interp tid mask iκs I -∗ ⧗(S (S D)) -∗
@@ -669,7 +669,7 @@ Section write.
       [solve_ndisj|].
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_alft K])%I as "#Hu".
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
       iApply guards_refl. }
     iDestruct (lc_weaken ((3 * D + 5) + (1 + (1 + D * (D + 1))) + 1) with "£")
@@ -721,7 +721,7 @@ Section write.
       the unions above the hole, up to the nearest pointer ([pctx_bset]). *)
   Lemma type_write_place_instr {𝔅 𝔄 𝔅' 𝔄'} E L I p pb (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt: lty 𝔅) (ty': type 𝔅') (K': pctx 𝔅' 𝔄') f Φ :
-    pctx_wty K lt ty' K' f → lty_wres E L lt Φ → lctx_lft_alive E L (pctx_alft K) →
+    pctx_wty K lt ty' K' f → lty_wres E L lt Φ → lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt; pb ◁ᵥ ty']
       (pctx_vexpr K p <-{(ty_mty ty')} pb)
       (λ _, +[p ◁ₗ pctx_plug K' (OfTy ty')])
@@ -746,7 +746,7 @@ Section write.
   (** The same for a value type without cells: the bytes are the canonical ones. *)
   Lemma type_write_place_nocell_instr {𝔅 𝔄 𝔅' 𝔄'} `{!NoCell 𝔅'} E L I p pb (K: pctx 𝔅 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} (lt: lty 𝔅) (ty': type 𝔅') (K': pctx 𝔅' 𝔄') f Φ :
-    pctx_wty K lt ty' K' f → lty_wres E L lt Φ → lctx_lft_alive E L (pctx_alft K) →
+    pctx_wty K lt ty' K' f → lty_wres E L lt Φ → lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt; pb ◁ᵥ ty']
       (pctx_vexpr K p <-{(ty_mty ty')} pb)
       (λ _, +[p ◁ₗ pctx_plug K' (OfTy ty')])
