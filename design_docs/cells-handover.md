@@ -40,8 +40,8 @@ S3 (B-a), S6 (F-u), S7 (clean-ups O1–O5), the items 5–6 of the user's list (
 | S1 spike (Group A) | done (§3): choice A1 |
 | S0 targets | written as targets (§6), not as `.v` files (they do not type-check yet) |
 | S2 (Group A) | done: (a′) (§3.2), core §4.8, `syn_nozcell` deleted and examples §4.9 |
-| S3 (B-a) | (IL-c), (I-c) and the value layer done (§4.6); node (I-c) not done (§4.6, decision needed) |
-| O3, O4 | recorded, not done (§4.7): not premise weakenings |
+| S3 (B-a) | (IL-c), (I-c) and the value layer done (§4.6); node (I-c) deferred (§4.6) |
+| O3, O4 | deferred (§4.7): not premise weakenings |
 | F-u | row 28 done with S2 (§4.9); row 32 (`lty_vcl`, `ultys_vcleaf`) not started (§5 item 5) |
 | S8 closing | run on the S2 state (§4.10); to repeat at the end |
 
@@ -483,7 +483,7 @@ decision:
    that agrees with the plain bytes of the slice of `rc` at field `j`. (IL-c) needs a program
    step for the access (`pctx_vexpr K p`), unlike (I)/(IL)'s `Seq Skip Skip`, unless a ghost
    leaf access without WP is added.
-4a. Node (I-c): decision needed (§4.6). If approved: in place_union.v after
+4a. Node (I-c): deferred (§4.6). Plan if taken up: in place_union.v after
    `union_node_drop_ofty_b`, a cell version at `bk = []` (`bkslots_exchange`, `gcells_forget_agree`,
    `bkslots_return`, then the node facts at the new stored bytes) and a rule with `PctxUExcl K` and
    the (IL-c) spec through `vplace_conv` replaced by the closer at `ob = Some fb`.
@@ -502,7 +502,7 @@ decision:
    §hole facts, `syn_nocellv`) states that the bytes of a known place are plain only if its
    values have no cells, so it seems to cover fields with cells (not checked). Estimate 2–3
    days.
-6. O3 (`uapart` option 2), O4 (D14 in `union_fok`).
+6. O3 (`uapart` option 2), O4 (D14 in `union_fok`): deferred.
 7. S8 closing (task list in the stage brief): see §4.10 for the run on the S2 state.
 
 ## 6. S0 target examples (to be added as example files when their stage lands)
