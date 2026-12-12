@@ -543,3 +543,56 @@ decision:
   patterns on `[T; n]` and `&[T]`.
 - Union share (F-u): `let r = unsafe { &u.value }; let s = &u;` with `u: MaybeUninit<T>`.
 - `size_of_val`/`align_of_val` with a generic metadata type: covered by §4.1.
+
+## 7. Row 32 (branch `cells-row32`, from `origin/main` `5e12a457`)
+
+Decision (user, 2026-12-12): F-u row 32 via (a2), way (ii) (an extraction lemma), estimate
+6–9 days accepted. Stop and report if a public statement would gain a premise or a stronger
+spec, or if the estimate grows well past 9 days. Status: the tree is rebuilt on the branch
+(`make -j16`); no `.v` change yet.
+
+Steps (in order):
+
+1. Extraction lemma (new, in bown_obs.v or a new file after it): by the `lty` induction
+   (`lty_ind'`) over the byte-indexed owned interpretation (`ltype_obownb`, ltype.v ≈3040),
+   `ltype_obownb bk … lt m p (lty_rfn lt x ζm q) bπ d g tid l ⊢ ⌜lty_vknown lt → ∀ π, ∃ R fv,
+   syn_fval x = Some fv ∧ frepr R (syn_mty 𝔄) (bt_bytes (bπ π)) fv ∧ reg_wf R⌝` (or at
+   `inhabitant` and with the constancy of the bytes outside the exclusive ones). The cases are
+   those of `lty_vknown` (ltype.v:2141): the leaves `OfTy`, `UniqBlocked`, `RsvBlocked`,
+   `ShrBlocked` (sized), `OwnPtrLty` (pointer bytes), structs (`frepr_tuple_iff`), unions
+   (`union_frepr_fold`, bytes_exact.v), arrays/slices (`ArrayLty`, `ConcatLty`, `AsSliceLty`).
+   `SumLty` and `UniqLty` are not known (no prophecy issue). Check first, on paper, the
+   blocked leaves: whether the bytes of a `UniqBlocked`/`RsvBlocked` leaf in the owned
+   predicate are the fancy bytes of the place value `x` (if they are not, restrict `B j` to
+   places without such leaves, or condition it on a new flag; a restriction of the union
+   case of `lty_vcleaf` is a statement change of an internal definition only, but report it).
+   Found (reading, 2026-12-12): `UniqBlocked ty _` and `RsvBlocked ty _ _` have the same owned
+   interpretation as `OfTy ty` (`leaf_own`/`gleaf_own`, ltype.v ≈3040–3061), so their bytes
+   are those of a leaf at the place value; what the blocking pattern (`lpat`) changes in
+   `leaf_owned_s` (ltype.v:2516) at a blocked position, and whether the value of a
+   `UniqBlocked` leaf is the current one, is the first thing to check.
+2. `B j` in `view_union` (ltype.v:2725): for each valid field `j` with refinement `rj` that is
+   known (a per-field flag from `lty_vknown` of the child in `lty_view`, ltype.v:2779, if the
+   global `nu` is not enough) and may have cells: `∃ R fv, syn_fval (prfn_wit rj) = Some fv ∧
+   frepr R (syn_mty (𝔅l !!ₗ j)) (list_slice (union_off j) (size j) fbs) fv ∧ reg_wf R`.
+3. Creation in `share_view_union` (place_res_view.v:2497): take the extraction fact out of
+   each field's borrow before the parallel share (`llftl_bor_guarded_pers`, as for `Hf`), with
+   `FB` = the node's byte state (`Hsl`: the slice of `bt_bytes (bπ π)` at `j` is the field's
+   bytes; `Hcov`: `FB` is the byte state outside `X`).
+4. Keep `B` in the rules that re-form a union view (place_res_ops.v ≈952–1058; the other uses
+   of `view_union` only destruct it: place_res_ops.v 522–533, 1357–1374, 2800–2811,
+   place_res_view.v 309, 802, 3978, place_share_comp.v 522–525): a cell analogue of
+   `fbs_plain` in the hole facts (`hole_vsame`, place_res_ops.v:129): `lty_vknown lt →
+   frepr … fb (wit …)` for the new bytes of the hole.
+5. The union case of `vcleaf_view_gen` (place_res_ops.v, "An unfolded union …"): `frepr` of
+   the slice from `B j` (with `prfn_wit (lty_rfn lt y_j …) = y_j`), the `gcells` of the fields
+   from the guards of their frozen bytes (the `false` component, `mfpk_bytes_frz_g`, combined
+   with `guards_and_pure_list` as now), the apartness of the cell fields from `uapart` (the
+   node) or `union_fok`, then `bytes_frz_g_union_fold_all` (bytes_exact.v:1252, which already
+   accepts cells). Delete `syn_nocell` from `lty_vcl` (lty_wf.v:165) and `uvcleafs_some`
+   (place_res_ops.v:1845) and from `vcleaf_view_gen`'s union statement (`HForall … syn_nocell
+   𝔅 ∧ vcleaf_vstmt κ lt`).
+6. Example: `fn f<T>(x: &mut U<T>) { let r = &x.a; let s = &*x; … }` with `union U<T> { a:
+   ManuallyDrop<T>, b: u32 }` (generic `ty`), at the resolved `&mut` (as the union examples
+   of union_res_view.v), with an `!assumptions` line.
+7. S8 closing (as §4.10) and the handover (§2, the statement diff, §5).
