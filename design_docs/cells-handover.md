@@ -36,10 +36,10 @@ S3 (B-a), S6 (F-u), S7 (clean-ups O1–O5), the items 5–6 of the user's list (
 | O1 `lty_crleaf` | done (§4.3) |
 | O2 `PctxMoveOk` | done (§4.4) |
 | O5 `type_mk_union_instr` | done (§4.5): premise deleted, conditional spec |
-| O5 `type_store_own_ty_instr` | kept for now (§4.5); plan in §5 |
+| O5 `type_store_own_ty_instr` | done (§4.5): premise deleted, conditional spec |
 | S1 spike (Group A) | done (§3): choice A1 |
 | S0 targets | written as targets (§6), not as `.v` files (they do not type-check yet) |
-| S2 (Group A, A1) | not started (§5) |
+| S2 (Group A, A1) | not started: the A1 plan of §3 has a gap (§3.1), decision needed |
 | S3 (B-a), F-u, O3, O4 | not started (§5) |
 | S8 closing | not started |
 
@@ -106,6 +106,35 @@ registry invariant must be compatible with `gmb_freeze`/`gmb_lend` (they take `g
 argument, so the invariant's copy is passed through an invariant opening). A3 stays the
 fallback.
 
+### 3.1 Gap in the A1 plan (found 2026-12-12, before any code change)
+
+The list above misses the cell operations that *consume* the move right: `gmb_acc` (used by
+`gcell_acc`) and `gmb_destroy` (used by `gcell_destroy`, hence `type_pcell_into_inner_instr`,
+pcell.v:613) take `gmb_a γ s` as an owned resource, and `gmb_acc` returns it only in its closer,
+a later step. If the registry invariant owns the move right `gca γ k` of a zero-sized cell,
+these lemmas would have to keep it out of the invariant across steps (acc) or forever
+(destroy), and the guards of the shared `PCell` (`True &&{↑gcellsN}&&> gca γ k`, from the
+invariant) need it to be always there. So A1 needs extra ghost state in the registry, e.g. per
+zero-sized cell `gca γ k ∨ gmb_dead γ` with a persistent witness of the `GmbGone` state from
+`gmb_destroy` (a new law of guarded_bor.v), and acc for zero-sized cells by a lend at a fresh
+lifetime (`gcell_lend_pred` with `Φ fv' := ⌜fv' = fv⌝`): the contents of a zero-sized cell are
+persistent under A1 (no bytes, only registrations of nested zero-sized cells), so they can be
+read out of the lend and the lend ended. The shared guards then need the liveness of the cell
+too (a guard of `gca γ k ∨ gmb_dead γ` plus a reason the cell is not dead). This is a change of
+the generic protocol or a zero-sized bypass of it, not the local change estimated in §3.
+
+A second, smaller point: `gcells_disj` (gcont.v), used by `gconts_c_union` (own.v) and
+bytes_exact.v (`gcells_disj_list`, `gcells_disj_merge`, `frepr_union_l`), derives the
+distinctness of the cells of separate contents from the exclusivity of `gca`. Without the move
+rights of zero-sized cells it must be replaced by agreement: a cell in both contents has the same
+registry entry (`gcell_reg_agree`), which is all `frepr_union_l` needs (`frepr_restrict`).
+
+Decision needed (A'): (a) A1 with the registry state above (estimate 4–6 days: guarded_bor.v
+witness of `GmbGone`, gcont.v/gmb_cells.v zero-sized cases of every operation, pcell.v);
+(b) A2 (§3: a slot for sibling facts in the place types; larger); (c) A3 (structural
+`syn_nozcell`, keeps a premise for a generic `T`). Not started; no `.v` file of Group A was
+changed.
+
 ## 4. Done
 
 ### 4.1 `type_size_of_instr`, `type_align_of_instr` (minirust_ops.v)
@@ -171,16 +200,32 @@ place_forget.v).
   `type_mk_union_nocell_instr`. It is not deleted: it is not derivable from
   `type_mk_union_cell_instr` by weakening (`ucanon_f = ucanon` needs `syn_val a = Some _`
   (`ucanon_f_val`), which comes from the ownership of the value, not from the spec).
-- `type_store_own_ty_instr` (value_ctx.v) is kept as it is for now: it is not derivable from
-  `type_write_place_instr` by weakening (another context and instruction). Plan in §5.
+- `type_store_own_ty_instr` (value_ctx.v) loses its premise `` `{!NoCell 𝔄} ``. The old
+  pointee's bytes are forgotten (`bytes_own_forget`, its cells are moved out and leaked), the
+  new value is stored with its cells in transit (`wp_val_cells_store_frz`), and the spec gets
+  the bytes written by the store as for `type_write_place_instr`:
+
+  ```coq
+  Lemma type_store_own_ty_instr {𝔄} n (ty: type 𝔄) p q E L I :
+    typed_instr E L I +[p ◁ᵥ own_ty n ty; q ◁ᵥ ty] (Store Na1Ord (ty_mty ty) p q)
+      (λ _, +[p ◁ᵥ own_ty n ty])
+      (λ post '-[a; y], λ mask π, ∀ fb, (syn_nocell 𝔄 → syn_venc y = Some fb) →
+        syn_sbytes y fb → post -[((a.1.1, fb), y)] mask π).
+  ```
+
+  The old spec was `∀ fb, syn_venc y = Some fb → post …`; the new one only adds hypotheses for
+  a type without cells, so it implies the old one. (The canonical labels `fb = syn_cfbytes y`
+  suggested in the plan are not what the store gives for a value with cells: the store writes
+  `fb_mix (fv_fbytes m fv) (encode_value m v)`, which is why `syn_sbytes`, the notion of
+  `type_write_place_instr`, is used.) `syn_sbytes` and `syn_sbytes_nocell` moved from
+  place_own.v to value_ctx.v (all their users import value_ctx). The example box_bytes.v
+  instantiates the new hypothesis at `u32`.
 
 ## 5. Next steps (in order)
 
 1. (Done: the state of §4 passes `make -j16 vos && make -j16 vok`.)
-2. O5, `type_store_own_ty_instr`: delete the premise with the conditional spec
-   `∀ fb, (if syn_nocell 𝔄 then syn_venc y = Some fb else fb = syn_cfbytes y) → post -[((a.1.1, fb), y)] mask π`;
-   the cell case stores the value in transit with `wp_gtransit_store_c` (canonical labels).
-3. S2 (A1), §3: gcont.v/gmb_cells.v first (registry owns the move rights of zero-sized cells,
+2. (Done: O5 `type_store_own_ty_instr`, §4.5; origin/main merged into `cells`.)
+3. S2 (A1), §3, after decision A' (§3.1): gcont.v/gmb_cells.v first (registry owns the move rights of zero-sized cells,
    `gcell_at` persistent at size 0), then pcell.v, then bytes_comb.v (`mfp_bytes_frz` without
    hypothesis; delete `syn_nozcell`, `NoZCell`, `syn_nozcell_mcells`, `mfp_bytes_frz_syn`'s
    premise), then the place layer (delete the premises of audit rows 27, 29–31, 33–36 and

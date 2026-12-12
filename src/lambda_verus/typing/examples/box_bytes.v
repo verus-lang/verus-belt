@@ -125,7 +125,8 @@ Section box_bytes.
     }
     intros post [b []] mask π. simpl.
     rewrite /trans_upper /trans_tail /trans_lower /ret_box /=.
-    intros Hpost fb Hfb. move: Hpost. rewrite /syn_venc /= in Hfb |- *.
+    intros Hpost fb Hfb _. specialize (Hfb I). move: Hpost.
+    rewrite /syn_venc /= in Hfb |- *.
     injection Hfb as <-. done.
   Qed.
 End box_bytes.

@@ -42,16 +42,6 @@ Implicit Type 𝔄 𝔅: syn_type.
 Section pctx_bset_set.
   Context `{!typeG Σ}.
 
-  (** The bytes [fb] that a typed store of the value [x] writes: fancy bytes of [x] at its
-      MiniRust type, the canonical ones ([syn_cfbytes]) if its fancy value has no cells. *)
-  Definition syn_sbytes {𝔄} (x: ~~𝔄) (fb: list fbyte) : Prop :=
-    syn_vfbytes_ok x fb ∧ ∀ fv, syn_fval x = Some fv → fv_cells fv = [] → fb = syn_cfbytes x.
-
-  Lemma syn_sbytes_nocell {𝔄} `{!NoCell 𝔄} (x: ~~𝔄) fb : syn_sbytes x fb → fb = syn_cfbytes x.
-  Proof.
-    intros [(R & _ & _ & fv & Hfv & _) H]. apply (H fv Hfv). by eapply syn_fval_nocell_cells.
-  Qed.
-
   Lemma parray_set_indep {A} {F: A → Type} {X} n (xs xs': plist F (replicate n X)) ys :
     length ys = n → parray_set n xs ys = parray_set n xs' ys.
   Proof.

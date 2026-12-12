@@ -716,7 +716,7 @@ check own_ty_fbytes_ok -- the bytes of a box are fancy bytes of its pointee (`sy
 check own_blk -- the block size of a box: `n` for a sized pointee, the size of the value for a slice
 check type_new_bytes_instr -- allocation produces a box of uninitialized bytes
 check type_load_own_ty_copy_instr -- copy out of a box value
-check type_store_own_ty_instr -- a typed store into a box value: the box has the canonical bytes of the new value (`syn_venc`)
+check type_store_own_ty_instr -- a typed store into a box value: the box has the bytes written by the store (`syn_sbytes`), the canonical bytes of the new value (`syn_venc`) for a type without cells
 check own_ty_subtype -- boxes are covariant
 check own_ty_resolve -- resolving a box resolves its contents
 

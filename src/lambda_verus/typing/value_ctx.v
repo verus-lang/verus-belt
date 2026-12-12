@@ -45,6 +45,16 @@ Notation "p ◁ᵥ ty" := (TCtx_sem _ p (val_own ty%T)) (at level 55).
 Section value_plain.
   Context `{!typeG Σ}.
 
+  (** The bytes [fb] that a typed store of the value [x] writes: fancy bytes of [x] at its
+      MiniRust type, the canonical ones ([syn_cfbytes]) if its fancy value has no cells. *)
+  Definition syn_sbytes {𝔄} (x: ~~𝔄) (fb: list fbyte) : Prop :=
+    syn_vfbytes_ok x fb ∧ ∀ fv, syn_fval x = Some fv → fv_cells fv = [] → fb = syn_cfbytes x.
+
+  Lemma syn_sbytes_nocell {𝔄} `{!NoCell 𝔄} (x: ~~𝔄) fb : syn_sbytes x fb → fb = syn_cfbytes x.
+  Proof.
+    intros [(R & _ & _ & fv & Hfv & _) H]. apply (H fv Hfv). by eapply syn_fval_nocell_cells.
+  Qed.
+
   Lemma val_cells_plain m w0 w : val_cells m (fv_lift w0) w -∗ ⌜w = w0⌝.
   Proof. apply gtransit_lift_inv. Qed.
 
@@ -624,35 +634,54 @@ Section value_rules.
       iFrame "⧖ Gho'".
   Qed.
 
-  (** Writing the pointee of a box (of a type without cells) with a typed [Store] of a value:
-      the box has the new value at the plain bytes of its encoding ([syn_venc]); the old
-      pointee is dropped. *)
-  Lemma type_store_own_ty_instr {𝔄} `{!NoCell 𝔄} n (ty: type 𝔄) p q E L I :
+  (** Writing the pointee of a box with a typed [Store] of a value: the box has the new value
+      at the bytes [fb] written by the store ([syn_sbytes]; for a type without cells, the plain
+      bytes of its encoding, [syn_venc]); the old pointee is dropped (its cells are forgotten). *)
+  Lemma type_store_own_ty_instr {𝔄} n (ty: type 𝔄) p q E L I :
     typed_instr E L I +[p ◁ᵥ own_ty n ty; q ◁ᵥ ty] (Store Na1Ord (ty_mty ty) p q)
       (λ _, +[p ◁ᵥ own_ty n ty])
-      (λ post '-[a; y], λ mask π, ∀ fb, syn_venc y = Some fb → post -[((a.1.1, fb), y)] mask π).
+      (λ post '-[a; y], λ mask π, ∀ fb, (syn_nocell 𝔄 → syn_venc y = Some fb) →
+        syn_sbytes y fb → post -[((a.1.1, fb), y)] mask π).
   Proof.
-    have ? := nocell_sized 𝔄 _.
-    iIntros (tid post mask iκs [[[l bs] x] [y []]]) "_ _ #TIME _ _ _ $ $ (p & q & _) Obs".
+    iIntros (tid post mask iκs [[[l bs] x] [y []]]) "_ _ #TIME _ _ _ $ I (p & q & _) Obs".
+    iDestruct (invctx_interp_gcells with "I") as "[#GC $]".
+    iDestruct "q" as (vq Hq v d' fv [-> Hfv]) "(Hc & #⧖' & Gho)".
+    iDestruct (val_cells_wf with "Hc") as %Hwf.
+    have ?: Sized 𝔄 by apply (val_wf_sized v); rewrite (ty_mty_eq ty).
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ Own".
     inv_ptr_val Hw. cbn [of_val].
-    wp_bind q. iApply (wp_val with "q"). iIntros (v d' Hq Hv) "#⧖' Gho".
+    wp_bind q. iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->".
     iCombine "⧖ ⧖'" as "⧖m".
-    iApply (wp_persistent_time_receipt with "TIME ⧖m"); [solve_ndisj|]. iIntros "_ #⧖S".
-    iAssert ((own_ty n ty).(ty_gho_own) ((l, bs), x) d d tid) with "[Own]" as "Own"; [done|].
-    iDestruct (ty_gho_own_depth_mono _ d d (S (d `max` d')) (S (d `max` d')) with "Own")
-      as "[Own _]"; [lia..|].
-    iDestruct (ty_gho_own_depth_mono _ d' d' (d `max` d') (S (d `max` d')) with "Gho")
+    iApply (wp_persistent_time_receipt with "TIME ⧖m"); [solve_ndisj|]. iIntros "£ #⧖S".
+    iDestruct (lc_weaken 1 with "£") as "£"; [rewrite /advance_credits; lia|].
+    destruct d as [|d]; [done|].
+    iEval (rewrite /= vbytes_frz_sized ?own_blk_sized ty_vsize_sized ty_vvalid_sized) in "Own".
+    iDestruct "Own" as "(Bytes & Free & _)".
+    iDestruct (bytes_frz_aligned with "Bytes") as %Hal.
+    iDestruct (bytes_frz_own with "Bytes") as "Bytes".
+    iMod (bytes_own_forget with "GC £ Bytes") as (bs0) "[Hbs %Hlen]"; [solve_lazyE|].
+    iApply wp_fupd.
+    iApply (wp_val_cells_store_frz with "[$Hbs $Hc]"); [solve_lazyE|done|done|done|].
+    iIntros "!>" (fb) "[Bytes %Hc]".
+    iEval (rewrite -vbytes_frz_sized) in "Bytes".
+    iDestruct (vbytes_frz_vfbytes_ok with "Bytes") as %Hok.
+    iEval (rewrite vbytes_frz_sized) in "Bytes".
+    rewrite -(ty_fval_eq ty) in Hfv.
+    have Hsb : syn_sbytes y fb.
+    { split; [done|]. intros fv' Hfv'. rewrite Hfv in Hfv'. by injection Hfv' as <-. }
+    have Hvenc : syn_nocell 𝔄 → syn_venc y = Some fb.
+    { intros Hnc. rewrite (syn_sbytes_nocell (NoCell0:=Hnc) y fb Hsb) /syn_cfbytes /syn_venc Hfv.
+      rewrite syn_fval_nocell // in Hfv. apply fmap_Some in Hfv as (w0 & -> & ->).
+      by rewrite fv_fbytes_lift. }
+    iDestruct (ty_gho_own_depth_mono _ d' d' (S d `max` d') (S (S d `max` d')) with "Gho")
       as "[Gho _]"; [lia..|].
-    iApply (wp_own_ty_store with "[$Own $Gho]"); [solve_ndisj|done|].
-    iIntros "!> [Own _]". iExists -[((l, inr <$> encode_value (ty_mty ty) v), y)].
-    iSplitR "Obs".
+    iModIntro. iExists -[((l, fb), y)]. iSplitR "Obs".
     - iSplit; [|done]. iExists _. iSplit; [done|].
-      rewrite -(val_own_intro_sep _ _ _ _ (VPtr l) (S (d `max` d'))); [|done|].
-      2:{ by eapply (syn_val_box_valid ((l, inr <$> encode_value (ty_mty ty) v), y)). }
-      iFrame "⧖S Own".
-    - iApply (proph_obs_impl with "Obs"). intros π Hπ. apply Hπ.
-      by rewrite /syn_venc (ty_val_eq ty) Hv /= (ty_mty_eq ty).
+      rewrite -(val_own_intro_sep _ _ _ _ (VPtr l) (S (S d `max` d'))); [|done|].
+      2:{ by eapply (syn_val_box_valid ((l, fb), y)). }
+      rewrite /= vbytes_frz_sized ?own_blk_sized ty_vsize_sized ty_vvalid_sized.
+      iFrame "⧖S Free Bytes Gho".
+    - iApply (proph_obs_impl with "Obs"). intros π Hπ. by apply Hπ.
   Qed.
 
   (** Resolving a value. *)
