@@ -42,7 +42,7 @@ S3 (B-a), S6 (F-u), S7 (clean-ups O1–O5), the items 5–6 of the user's list (
 | S2 (Group A) | done: (a′) (§3.2), core §4.8, `syn_nozcell` deleted and examples §4.9 |
 | S3 (B-a) | (IL-c), (I-c) and the value layer done (§4.6); node (I-c) deferred (§4.6) |
 | O3, O4 | deferred (§4.7): not premise weakenings |
-| F-u | row 28 done with S2 (§4.9); row 32 (`lty_vcl`, `ultys_vcleaf`) not started (§5 item 5) |
+| F-u | row 28 done with S2 (§4.9); row 32 (`lty_vcl`, `ultys_vcleaf`): decision needed (§5 item 5) |
 | S8 closing | run on the S2 state (§4.10); to repeat at the end |
 
 ## 3. Group A spike (S1) and the choice
@@ -487,21 +487,31 @@ decision:
    `union_node_drop_ofty_b`, a cell version at `bk = []` (`bkslots_exchange`, `gcells_forget_agree`,
    `bkslots_return`, then the node facts at the new stored bytes) and a rule with `PctxUExcl K` and
    the (IL-c) spec through `vplace_conv` replaced by the closer at `ob = Some fb`.
-5. F-u (audit §2.3): row 28 done by S2 (§4.9). Row 32 remains: `lty_vcl` (lty_wf.v) and
-   `uvcleafs_some` (place_res_ops.v) require `syn_nocell` of the valid fields of an unfolded
-   union in the view of a resolved `&mut`. The union case of `vcleaf_view_gen`
-   (place_res_ops.v, the `bytes_frz_g_union_fold_all` step) uses it twice: the frozen bytes of
-   each valid field are plain (`bytes_frz_g_nocell_plain`, to agree with the chunks `fbs` byte
-   by byte, `gfbytes_and_agree`), and the fold gets `gcells` of each field as `True`
-   (`syn_fval_nocell_cells`). The fix: keep the guard of the `gcells` part of each valid field
-   (`mfpk` component `false`, combined as for structs by `guards_and_pure_list`), let the
-   chunks agree with the fields at the label bytes through `gfbytes` of the labels, and pass
-   the `gcells` of the fields to `bytes_frz_g_union_fold_all` (it must then accept cells,
-   with the apartness of the valid entries with cells from `union_fok`); `lty_vknown` of the
-   field stays. The resolved-view byte layer (`sv_bytes_at`, `fbs_plain` in place_res_ops.v
-   §hole facts, `syn_nocellv`) states that the bytes of a known place are plain only if its
-   values have no cells, so it seems to cover fields with cells (not checked). Estimate 2–3
-   days.
+5. F-u (audit §2.3): row 28 done by S2 (§4.9). Row 32 (`syn_nocell` of the valid fields in
+   `lty_vcl` (lty_wf.v) and `uvcleafs_some` (place_res_ops.v), the view of a resolved `&mut`
+   to an unfolded union): **blocked on a design decision** (found 2026-12-12, before any code
+   change). The union case of `vcleaf_view_gen` must give the shared view of the union at its
+   value `(rc, ys)`, i.e. frozen bytes `fbs` with `union_fchunks fbs = rc` (`Hrc`) and
+   `frepr` of each valid field `j` at `list_slice (union_off j) _ fbs`
+   (`bytes_frz_g_union_fold_all`, which already accepts fields with cells and their
+   `gcells`, given the apartness of the cell fields). The field gives its frozen bytes `fbj`
+   (its node view). The plain bytes of `fbj` and `fbs` agree through the guards
+   (`gfbytes_and_agree`), but a cell label has no ownership in the bytes (`gfb l (inl _) =
+   True`, gcont.v), so nothing ties the labels of `fbs` (i.e. of the chunks `rc`) inside a
+   valid field with cells to those of `fbj`: the facts of `view_union` (ltype.v:
+   `union_vpin` (`fbs` are the chunks `prfn_uchunks rc rs`), `uplain_out` (plain outside the
+   cell fields), `union_msep`) say nothing about the bytes inside a cell field. (The plan
+   recorded here before, agreement "through `gfbytes` of the labels", does not work for that
+   reason.) Options:
+   - (a) a new pure fact in `view_union` (a definition change of the view): for each valid
+     field `j` that may have cells, the slice of `fbs` at `j` is the byte state of the field
+     (e.g. agrees with the bytes of the field's byte tree, or `frepr` of the field's value at
+     some registry), established where union views are made (the view of an unfolded union
+     from its owned node, ltype.v / place_res_view.v) and kept by every rule that changes a
+     union view; then the union case of `vcleaf_view_gen` uses it with the plain agreement
+     and the `gcells` guards of the fields. Estimate 3–5 days.
+   - (b) keep row 32 as an exception (bonus, audit decision C): sharing an unfolded union
+     with cell fields as a whole in the view of a resolved `&mut`.
 6. O3 (`uapart` option 2), O4 (D14 in `union_fok`): deferred.
 7. S8 closing (task list in the stage brief): see §4.10 for the run on the S2 state.
 
