@@ -94,7 +94,7 @@ Section StorageProtocol_borrow.
       - iIntros (w' fbs') "(%y & %Hy & _ & _)". iModIntro. iExists w'. iSplitL; [|done].
         iExists (γ, p). iSplit; [iPureIntro; by rewrite -Hy|]. iSplit; [done|].
         iApply vbytes_frz_sr.
-      - iIntros (y1 d1 g1 w' w Hy1) "-> Gho". simpl.
+      - iIntros (y1 d1 g1 w' w Hy1 _) "-> Gho". simpl.
         have ? : ↑NllftG ⊆ lazyE by rewrite /lazyE; solve_ndisj.
         have ? : ↑prophN ⊆ lazyE by rewrite /lazyE; solve_ndisj.
         iMod (sp_deposit lent (upd y1) {[k := y1]} γ _ lazyE with "PROPH Hsto [] Hown [Gho]")

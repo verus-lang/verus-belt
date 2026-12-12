@@ -1781,7 +1781,7 @@ Section uniq_util_bytes.
     ghost_var γ (1/2) s -∗ ghost_var γ (1/2) s -∗
     (∀ d1 g1, ⧖(S d1 `max` g1) ={lazyE}=∗ ⧖(S (h d1 g1).1 `max` (h d1 g1).2)) -∗
     (∀ w' fbs', rfbytes_at ty' pm' l' w' fbs' ={lazyB}=∗ ∃ w, rfbytes_at ty pm l w (fb fbs') ∗ RB fbs' w' w) -∗
-    (∀ y1 fbs1 d1 g1 w' w, ⌜ty'.(ty_fval) y1 = Some w'⌝ -∗ RB fbs1 w' w -∗
+    (∀ y1 fbs1 d1 g1 w' w, ⌜ty'.(ty_fval) y1 = Some w'⌝ -∗ ⌜syn_pmeta y1 = pm'⌝ -∗ RB fbs1 w' w -∗
        ty_gho_own ty' y1 d1 g1 tid ={lazyE}=∗
        ⌜ty.(ty_fval) (fv y1 fbs1) = Some w⌝ ∗ ⌜∀ π, vπ (fv y1 fbs1) π = fp (vπ y1 π) fbs1⌝ ∗
        ⌜∃ gp, ∀ π, gp (fp (vπ y1 π) fbs1) = vπ y1 π⌝ ∗
@@ -1834,11 +1834,11 @@ Section uniq_util_bytes.
     iApply (guarded_upd_weaken with "Incl").
     iApply (guarded_upd_mono with "[Bump BackG RB Pc] Upd").
     iIntros "(%d2 & %g2 & ⧖2 & %x & %Hx & R & Gho)".
-    iMod ("BackG" with "[//] RB Gho") as "(%Hx' & %Hcomm & %Hdep & Gho)".
+    destruct (Hb x Hx) as [Hm Hbx].
+    iMod ("BackG" with "[//] [//] RB Gho") as "(%Hx' & %Hcomm & %Hdep & Gho)".
     iMod ("Bump" with "⧖2") as "⧖2".
     iModIntro. iExists (h d2 g2).1, (h d2 g2).2. iFrame "⧖2".
     iExists (fv x fbs'). iFrame "Gho". iSplit; [done|].
-    destruct (Hb x Hx) as [Hm Hbx].
     iApply ("Rel" with "[//] [//] [] [//] Pc R"). iPureIntro. by rewrite Hm Hym.
   Qed.
 
@@ -1871,8 +1871,8 @@ Section uniq_util_bytes.
         (∀ d1 g1, ⧖(S d1 `max` g1) ={lazyE}=∗ ⧖(S (h d1 g1).1 `max` (h d1 g1).2)) ∗
         (∀ w' fbs', rfbytes_at ty' (syn_pmeta x') l' w' fbs' ={lazyB}=∗
           ∃ w, rfbytes_at ty (syn_pmeta x) l w (fb fbs') ∗ RB fbs' w' w) ∗
-        (∀ y1 fbs1 d1 g1 w' w, ⌜ty'.(ty_fval) y1 = Some w'⌝ -∗ RB fbs1 w' w -∗
-          ty_gho_own ty' y1 d1 g1 tid ={lazyE}=∗
+        (∀ y1 fbs1 d1 g1 w' w, ⌜ty'.(ty_fval) y1 = Some w'⌝ -∗ ⌜syn_pmeta y1 = syn_pmeta x'⌝ -∗
+          RB fbs1 w' w -∗ ty_gho_own ty' y1 d1 g1 tid ={lazyE}=∗
           ⌜ty.(ty_fval) (fv y1 fbs1) = Some w⌝ ∗ ⌜∀ π, vπ (fv y1 fbs1) π = fp (vπ y1 π) fbs1⌝ ∗
           ⌜∃ gp, ∀ π, gp (fp (vπ y1 π) fbs1) = vπ y1 π⌝ ∗
           ty_gho_own ty (fv y1 fbs1) (h d1 g1).1 (h d1 g1).2 tid)) -∗
@@ -1940,8 +1940,8 @@ Section uniq_util_bytes.
         (∀ d1 g1, ⧖(S d1 `max` g1) ={lazyE}=∗ ⧖(S (h d1 g1).1 `max` (h d1 g1).2)) ∗
         (∀ w' fbs', rfbytes_at ty' (syn_pmeta x') l' w' fbs' ={lazyB}=∗
           ∃ w, rfbytes_at ty (syn_pmeta x) l w (fb fbs') ∗ RB w' w) ∗
-        (∀ y1 d1 g1 w' w, ⌜ty'.(ty_fval) y1 = Some w'⌝ -∗ RB w' w -∗
-          ty_gho_own ty' y1 d1 g1 tid ={lazyE}=∗
+        (∀ y1 d1 g1 w' w, ⌜ty'.(ty_fval) y1 = Some w'⌝ -∗ ⌜syn_pmeta y1 = syn_pmeta x'⌝ -∗
+          RB w' w -∗ ty_gho_own ty' y1 d1 g1 tid ={lazyE}=∗
           ⌜ty.(ty_fval) (fv y1) = Some w⌝ ∗ ⌜∀ π, vπ (fv y1) π = fp (vπ y1 π)⌝ ∗
           ⌜∃ gp, ∀ π, gp (fp (vπ y1 π)) = vπ y1 π⌝ ∗
           ty_gho_own ty (fv y1) (h d1 g1).1 (h d1 g1).2 tid)) -∗
@@ -1960,7 +1960,7 @@ Section uniq_util_bytes.
       with "LFT PROPH UNIQ Incl [wand] GuardsK G Body").
     iIntros (G' ?) "#G'κ G' P".
     iMod ("wand" with "[//] G'κ G' P") as "($ & $ & $ & $ & BackG)". iModIntro.
-    iIntros (y1 fbs1 d1 g1 w' w ?) "RB Gho". by iApply ("BackG" with "[//] RB Gho").
+    iIntros (y1 fbs1 d1 g1 w' w ??) "RB Gho". by iApply ("BackG" with "[//] [//] RB Gho").
   Qed.
 
   (** [uniq_body_transform_bdep] where the old payload is forced, and the old value is [fp] of the value and the bytes of the
@@ -1982,8 +1982,8 @@ Section uniq_util_bytes.
         (∀ d1 g1, ⧖(S d1 `max` g1) ={lazyE}=∗ ⧖(S (h d1 g1).1 `max` (h d1 g1).2)) ∗
         (∀ w' fbs', rfbytes_at ty' (syn_pmeta x') l' w' fbs' ={lazyB}=∗
           ∃ w, rfbytes_at ty (syn_pmeta x) l w (fb fbs') ∗ RB fbs' w' w) ∗
-        (∀ y1 fbs1 d1 g1 w' w, ⌜ty'.(ty_fval) y1 = Some w'⌝ -∗ RB fbs1 w' w -∗
-          ty_gho_own ty' y1 d1 g1 tid ={lazyE}=∗
+        (∀ y1 fbs1 d1 g1 w' w, ⌜ty'.(ty_fval) y1 = Some w'⌝ -∗ ⌜syn_pmeta y1 = syn_pmeta x'⌝ -∗
+          RB fbs1 w' w -∗ ty_gho_own ty' y1 d1 g1 tid ={lazyE}=∗
           ⌜ty.(ty_fval) (fv y1 fbs1) = Some w⌝ ∗
           ty_gho_own ty (fv y1 fbs1) (h d1 g1).1 (h d1 g1).2 tid)
         ) -∗
@@ -2006,7 +2006,7 @@ Section uniq_util_bytes.
     { iApply (guards_transitive with "G'κ In"). }
     iMod ("wand" with "[$Gho $Pt]") as "(Gho' & Pt' & $ & $ & BackG)".
     iModIntro. iSplitL "Gho' Pt'". { iApply uniq_payload_intro_later. iNext. iFrame "∗#". }
-    iIntros (y1 fbs1 d1 g1 w' w ?) "RB Gho". iMod ("BackG" with "[//] RB Gho") as "[$ $]".
+    iIntros (y1 fbs1 d1 g1 w' w ??) "RB Gho". iMod ("BackG" with "[//] [//] RB Gho") as "[$ $]".
     iPureIntro. split; [done|]. exists gp. intros π. apply Hgp.
   Qed.
 

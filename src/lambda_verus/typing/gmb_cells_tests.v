@@ -39,7 +39,7 @@ Section gmb_cells_tests.
       gmb_inv (gcont_c (MInt i32)) γ ∗ gmb_b γ (fv_lift v) ∗ gcont l (MInt i32) (FVCell g).
   Proof.
     iIntros (HE Hd) "#GC Hbs". iDestruct (gcont_of_bytes with "Hbs") as "C"; [done|].
-    iMod (gcell_create _ _ _ _ 0 with "GC C") as (g γ) "(_ & #Hreg & #GI & B & C)"; [done|].
+    iMod (gcell_create _ _ _ _ 0 with "GC C") as (g γ) "(_ & #Hreg & #GI & B & C)"; [done|done|].
     iModIntro. iExists g, γ. by iFrame "∗#".
   Qed.
 
@@ -176,7 +176,7 @@ Section gmb_cells_tests.
     iMod (gcell_new_i32 _ (l +ₗ 4) (VInt 9) with "GC Hl2") as (g1 γ1) "(#Hreg1 & #GI1 & B1 & C1)";
       [set_solver|done|].
     iDestruct (gcont_pair_intro _ (VInt 5) with "Hl1 C1") as "C0"; [done|].
-    iMod (gcell_create _ _ _ _ 0 with "GC C0") as (g0 γ0) "(_ & #Hreg0 & #GI0 & B0 & C0)"; [set_solver|].
+    iMod (gcell_create _ _ _ _ 0 with "GC C0") as (g0 γ0) "(_ & #Hreg0 & #GI0 & B0 & C0)"; [set_solver|done|].
     (* write the first field *)
     iMod (gcell_acc with "Hreg0 GI0 C0 B0") as "[C Cl]"; [set_solver|].
     wp_bind (Store _ _ _ _). rewrite {1}loc_0.

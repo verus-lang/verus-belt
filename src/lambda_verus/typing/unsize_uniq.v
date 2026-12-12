@@ -135,7 +135,7 @@ Section unsize_uniq.
             (unsize_set (ty:=ty) (ty':=ty') (fπ:=fπ) (gπ:=gπ)).
         + iPureIntro. split; [done|]. intros y' Hy'.
           have := ty_pmeta_fval _ _ _ _ Hy Hy'. by intros <-.
-      - iIntros (y1 d1 g1 w' w Hy1) "[-> %HRB] Gho". iModIntro.
+      - iIntros (y1 d1 g1 w' w Hy1 _) "[-> %HRB] Gho". iModIntro.
         have Hlen := HRB y1 Hy1.
         iSplit.
         { iPureIntro. have Hs := unsize_set (ty:=ty) (ty':=ty') (fπ:=fπ) (gπ:=gπ) x₀ y1 Hlen.

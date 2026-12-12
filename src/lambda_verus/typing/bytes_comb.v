@@ -58,14 +58,6 @@ Proof.
   split; [by apply syn_nocell_nozcell|by apply IH].
 Qed.
 
-Lemma Forall_concat_imap {A B} (P: B → Prop) (f: nat → A → list B) (xs: list A) :
-  (∀ k x, xs !! k = Some x → Forall P (f k x)) → Forall P (concat (imap f xs)).
-Proof.
-  revert f. induction xs as [|x xs IH]; intros f Hf; [constructor|].
-  rewrite imap_cons /=. apply Forall_app. split; [by apply (Hf 0%nat)|].
-  apply IH. intros k y Hk. by apply (Hf (S k)).
-Qed.
-
 Lemma mapM_fval_lookup {𝔄l} (xs: plist (~~) 𝔄l) fvs k fv :
   mapM id (plist_to_list (pmap (λ _ x, syn_fval x) xs)) = Some fvs → fvs !! k = Some fv →
   ∃ 𝔅, 𝔄l !! k = Some 𝔅 ∧ ∃ x: ~~𝔅, syn_fval x = Some fv.
@@ -292,41 +284,6 @@ Section mel_incl.
   Qed.
 End mel_incl.
 
-Lemma Forall_concat_fmap {A B} (P: B → Prop) (f: A → list B) (xs: list A) :
-  (∀ j x, xs !! j = Some x → Forall P (f x)) → Forall P (concat (f <$> xs)).
-Proof.
-  induction xs as [|x xs IH]; intros Hf; [constructor|]. simpl. apply Forall_app.
-  split; [by apply (Hf 0%nat)|]. apply IH. intros j y Hj. by apply (Hf (S j)).
-Qed.
-
-Lemma Forall_mshift (P: nat * positive * mty → Prop) o cl :
-  Forall (λ c, P ((o + c.1.1)%nat, c.1.2, c.2)) cl → Forall P (mshift o cl).
-Proof. intros H. rewrite /mshift Forall_fmap. done. Qed.
-
-(** The cells of a value of nonzero size lie within its bytes. *)
-Lemma frepr_mcells_bound R m fbs fv :
-  reg_wf R → frepr R m fbs fv →
-  Forall (λ c, mty_size c.2 ≠ 0%nat → (c.1.1 + mty_size c.2 ≤ length fbs)%nat) (mcells m fv).
-Proof.
-  intros HR. induction 1 as [m g cs Hg|m bs v Hdec|fs sz al fbs fvs Hlen Hlenf Hfs IH Hpad
-    |vars d sz al fbs t vm o tg w Hlen Hd Ht0 Hvm Hw IH Hpad Hrd
-    |fs chs sz al fbs ces ufs Hlen Hnd Hufs Hdisj Hce Hfs IH Hpad].
-  - simpl. apply Forall_singleton. intros _. rewrite length_fmap /=. by rewrite (reg_wf_length _ _ _ _ HR Hg).
-  - rewrite mcells_lift. constructor.
-  - rewrite mcells_tuple. apply Forall_concat_imap. intros k fvk Hk.
-    destruct (fs !! k) as [[o fm]|] eqn:Hf; [|constructor].
-    apply Forall_mshift. eapply Forall_impl; [exact (IH k (o, fm) fvk Hf Hk)|].
-    intros c Hc Hs. specialize (Hc Hs). simpl in Hc.
-    rewrite /list_slice length_take length_drop in Hc. simpl in Hs |- *. lia.
-  - rewrite mcells_enum Hvm. apply Forall_mshift. eapply Forall_impl; [exact IH|].
-    intros c Hc Hs. specialize (Hc Hs). rewrite /list_slice length_take length_drop in Hc. simpl in Hs |- *. lia.
-  - rewrite mcells_union. apply Forall_concat_fmap. intros j e Hj.
-    destruct (Forall2_lookup_l _ _ _ _ _ Hufs Hj) as ([o fm] & Hf & Hef). rewrite Hef.
-    apply Forall_mshift. eapply Forall_impl; [exact (IH j e (o, fm) Hj Hf)|].
-    intros c Hc Hs. specialize (Hc Hs). simpl in Hc.
-    rewrite /list_slice length_take length_drop in Hc. simpl in Hs |- *. lia.
-Qed.
-
 (** ** Ownership of elements, and their footprints *)
 
 Section mown.
@@ -478,11 +435,16 @@ Section footprints.
     gmb_a (S:=loc) (T:=FValue) γ k ⊣⊢ own heap_bytes_name (mel_elem (MCell (gmb_a_name γ) k)).
   Proof. rewrite /gmb_a /guarded_bor.xa_frag. done. Qed.
 
-  (** The move right of a cell is the element at the key of its id. *)
-  Lemma mfp_gcell_at l c : mfp (gcell_at l c) (λ k, k = l +ₗ c.1.1).
+  (** The move right held by the bytes of a cell ([gcell_mr]) is the element at the key of
+      its id, at its location (none for a zero-sized cell). *)
+  Lemma mfp_gcell_at l c : mfp (gcell_at l c) (λ k, mty_size c.2 ≠ 0%nat ∧ k = l +ₗ c.1.1).
   Proof.
+    destruct (decide (mty_size c.2 = 0%nat)) as [Hz|Hnz].
+    { exists [], (∃ γ, gcell_reg c.1.2 γ c.2)%I. split; [apply _|]. split.
+      - rewrite /gcell_at /mown big_sepL_nil left_id. f_equiv=> γ. by rewrite gcell_mr_zst // right_id.
+      - iIntros "_ %x %Hx". by apply elem_of_nil in Hx. }
     exists [MCell c.1.2 (l +ₗ c.1.1)], (∃ γ, gcell_reg c.1.2 γ c.2)%I. split; [apply _|]. split.
-    - rewrite /gcell_at /mown big_sepL_singleton. iSplit.
+    - rewrite /gcell_at /mown big_sepL_singleton. setoid_rewrite gcell_mr_nz; [|done..]. iSplit.
       + iIntros "(%γ & #R & A)". iDestruct (gcell_reg_key with "R") as %<-.
         rewrite gmb_a_cell_own. iFrame "A". by iExists γ.
       + iIntros "[A (%γ & #R)]". iDestruct (gcell_reg_key with "R") as %Hk.
@@ -491,21 +453,22 @@ Section footprints.
   Qed.
 
   Lemma mfp_gcells l m fv :
-    mfp (gcells l m fv) (λ k, ∃ c : nat * positive * mty, c ∈ mcells m fv ∧ k = l +ₗ c.1.1).
+    mfp (gcells l m fv) (λ k, ∃ c : nat * positive * mty, c ∈ mcells m fv ∧ mty_size c.2 ≠ 0%nat ∧
+      k = l +ₗ c.1.1).
   Proof.
     eapply mfp_proper; [symmetry; apply gcells_mcells|].
-    eapply mfp_mono; [|apply (mfp_big_sepL (λ _ c, gcell_at l c) (λ _ (c : nat * positive * mty) k, k = l +ₗ c.1.1))].
-    - iIntros "_ !%". intros k (i & c & Hi & ->). exists c. split; [|done].
+    eapply mfp_mono; [|apply (mfp_big_sepL (λ _ c, gcell_at l c)
+      (λ _ (c : nat * positive * mty) k, mty_size c.2 ≠ 0%nat ∧ k = l +ₗ c.1.1))].
+    - iIntros "_ !%". intros k (i & c & Hi & Hc & ->). exists c. split; [|done].
       by eapply elem_of_list_lookup_2.
     - intros i c _. apply mfp_gcell_at.
   Qed.
 
-  (** The frozen bytes of a value whose cells have nonzero sizes are at its locations. *)
+  (** The frozen bytes of a value are at its locations. *)
   Lemma mfp_bytes_frz {𝔄} (ty: type 𝔄) l x fbs :
-    (∀ fv, ty.(ty_fval) x = Some fv → Forall (λ c, mty_size c.2 ≠ 0%nat) (mcells (ty_mty ty) fv)) →
     mfp (bytes_frz ty l x fbs) (lrange l (ty_bsize ty)).
   Proof.
-    intros Hnz. destruct (ty.(ty_fval) x) as [fv|] eqn:Hfv; last first.
+    destruct (ty.(ty_fval) x) as [fv|] eqn:Hfv; last first.
     { apply (mfp_proper False%I); [|apply mfp_pers; apply _].
       rewrite /bytes_frz. iSplit; [by iIntros "[]"|]. iIntros "[_ (%R & %fv & _ & (_ & _ & %Hf) & _)]".
       by rewrite Hfv in Hf. }
@@ -520,20 +483,16 @@ Section footprints.
       [|apply mfp_sep; [apply mfp_sep; [apply mfp_gfbytes|apply mfp_gcells]|apply (mfp_pers _ (λ _, False)); apply _]].
     iIntros "[_ [%Hal (%R & %Hfb & %HR)]] !%".
     destruct Hfb as [Hlen (fv' & Hfv' & Hrep)]. rewrite Hfv in Hfv'. injection Hfv' as <-.
-    have Hb := frepr_mcells_bound _ _ _ _ HR Hrep. have Hz := Hnz fv eq_refl.
-    intros k [[Hk|(c & Hc & ->)]|[]].
+    have Hb := frepr_mcells_bound _ _ _ _ HR Hrep.
+    intros k [[Hk|(c & Hc & Hzc & ->)]|[]].
     - by rewrite -Hlen.
     - exists c.1.1. split; [|done]. rewrite -Hlen.
-      have Hzc := proj1 (Forall_forall _ _) Hz c Hc. have Hbc := proj1 (Forall_forall _ _) Hb c Hc.
-      specialize (Hbc Hzc). lia.
+      have Hbc := proj1 (Forall_forall _ _) Hb c Hc. specialize (Hbc Hzc). lia.
   Qed.
 
   Lemma mfp_bytes_frz_syn {𝔄} (ty: type 𝔄) l x fbs :
-    syn_nozcell 𝔄 → mfp (bytes_frz ty l x fbs) (lrange l (syn_bsize 𝔄)).
-  Proof.
-    intros Hnz. rewrite -(ty_bsize_eq ty). apply mfp_bytes_frz. intros fv Hfv.
-    rewrite -ty_mty_eq. apply (syn_nozcell_mcells _ Hnz x). by rewrite (ty_fval_eq ty).
-  Qed.
+    mfp (bytes_frz ty l x fbs) (lrange l (syn_bsize 𝔄)).
+  Proof. rewrite -(ty_bsize_eq ty). apply mfp_bytes_frz. Qed.
 
   (** *** Elements of one component
 
@@ -633,9 +592,11 @@ Section footprints.
   Proof.
     eapply mfpk_proper; [symmetry; apply gcells_mcells|].
     apply mfpk_big_sepL. intros i c _.
+    destruct (decide (mty_size c.2 = 0%nat)) as [Hz|Hnz].
+    { apply mfpk_pers. rewrite /gcell_at. setoid_rewrite gcell_mr_zst; [|done..]. apply _. }
     exists [MCell c.1.2 (l +ₗ c.1.1)], (∃ γ, gcell_reg c.1.2 γ c.2)%I. split; [apply _|].
     split; [|by repeat constructor].
-    rewrite /gcell_at /mown big_sepL_singleton. iSplit.
+    rewrite /gcell_at /mown big_sepL_singleton. setoid_rewrite gcell_mr_nz; [|done..]. iSplit.
     - iIntros "(%γ & #R & A)". iDestruct (gcell_reg_key with "R") as %<-.
       rewrite gmb_a_cell_own. iFrame "A". by iExists γ.
     - iIntros "[A (%γ & #R)]". iDestruct (gcell_reg_key with "R") as %Hk.

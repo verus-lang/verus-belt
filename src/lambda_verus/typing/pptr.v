@@ -222,7 +222,7 @@ Section typing.
           iApply (vbytes_own_zst (points_to_ty ty) _ ((l, bs), x)); [by rewrite ty_vsize_sized|].
           rewrite -/(rbytes _ _ _) rbytes_sized /cbytes bytes_own_zst_true //.
         - by iFrame "B". }
-      iIntros (x2 fbs2 d2 g2 fw' fw Hx2) "[B ->] gho". iModIntro. iSplit; [done|].
+      iIntros (x2 fbs2 d2 g2 fw' fw Hx2 _) "[B ->] gho". iModIntro. iSplit; [done|].
       rewrite (rfbytes_at_vbytes_frz ty _ l x2 fw' fbs2 Hx2). iDestruct "B" as "[_ B]".
       rewrite /= ?own_blk_sized !ty_vsize_sized !ty_vvalid_sized.
       by iFrame "free gho B". }

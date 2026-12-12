@@ -493,15 +493,13 @@ Section crleaf.
     destruct Hfb as [Hlen (fv' & Hfv' & Hrep)]. rewrite Hfv in Hfv'. injection Hfv' as <-.
     have Hb := frepr_mcells_bound _ _ _ _ HR Hrep.
     rewrite -(ty_fval_eq ty) in Hfv.
-    have Hz := syn_nozcell_mcells _ Hnz x fv Hfv. rewrite (ty_mty_eq ty) in Hz.
-    intros k [(c & Hc & ->)|[]]. split.
+    intros k [(c & Hc & Hzc & ->)|[]]. split.
     - intros Hn. have Hcs := frepr_mcells_ids _ _ _ _ Hrep.
       rewrite (syn_fval_nocell_cells x fv Hn Hfv) in Hcs.
       apply elem_of_list_lookup in Hc as [i Hi].
       have Hl0 := f_equal length Hcs. rewrite length_fmap /= in Hl0. apply lookup_lt_Some in Hi. lia.
     - exists c.1.1. split; [|done]. rewrite -(ty_bsize_eq ty) -Hlen.
-      have Hzc := proj1 (Forall_forall _ _) Hz c Hc. have Hbc := proj1 (Forall_forall _ _) Hb c Hc.
-      specialize (Hbc Hzc). lia.
+      have Hbc := proj1 (Forall_forall _ _) Hb c Hc. specialize (Hbc Hzc). lia.
   Qed.
 
   (** A lifetime of the intersection [κs] is outlived by it. *)

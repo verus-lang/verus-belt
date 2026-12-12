@@ -39,7 +39,7 @@ S3 (B-a), S6 (F-u), S7 (clean-ups O1–O5), the items 5–6 of the user's list (
 | O5 `type_store_own_ty_instr` | done (§4.5): premise deleted, conditional spec |
 | S1 spike (Group A) | done (§3): choice A1 |
 | S0 targets | written as targets (§6), not as `.v` files (they do not type-check yet) |
-| S2 (Group A, A1) | not started: the A1 plan of §3 has a gap (§3.1), decision needed |
+| S2 (Group A) | decision A′ = (a′) (§3.2); in progress (§4.8) |
 | S3 (B-a) | (IL-c), (I-c) and the value layer done (§4.6); node (I-c) not done (§4.6, decision needed) |
 | O3, O4 | recorded, not done (§4.7): not premise weakenings |
 | F-u | not started (§5) |
@@ -136,6 +136,68 @@ witness of `GmbGone`, gcont.v/gmb_cells.v zero-sized cases of every operation, p
 (b) A2 (§3: a slot for sibling facts in the place types; larger); (c) A3 (structural
 `syn_nozcell`, keeps a premise for a generic `T`). Not started; no `.v` file of Group A was
 changed.
+
+### 3.2 Decision A′ (2026-12-12): option (a′)
+
+The user chose (a′): zero-sized cells' bytes own only the registration, and the points-to
+permission holds both halves of the instance at a fixed dummy placement. This replaces the
+A1 plan of §3 and the gap of §3.1. The design record (the evaluation, as approved):
+
+**Verdict.** Sound and feasible, simpler than (a), with no change to guarded_bor.v. At size 0
+the permission holds **both halves** of the GMB instance: the move right `gmb_a γ gcell_zloc`
+at a fixed placement `gcell_zloc` and `gmb_b γ fv`. Every size-0 operation then uses a law that
+already exists for "the owner of both sides": `gmb_acc` (read or update the contents in one
+ghost step), `gmb_destroy` (into_inner), and `gmb_share`/`gmb_freeze` (borrow, from the guards
+of both halves inside the permission's guard). The two problems of §3.1 go away: the move right
+is never in an invariant or a registry.
+
+Why the size-0 path closes: the contents of a zero-sized cell are persistent and independent
+of the location: `gcont_c m l fv fbs` with `mty_size m = 0` is `gfbytes l [] ∗ ⌜frepr R m [] fv
+∧ reg_wf R⌝ ∗ gcells l m fv`; `gfbytes l []` is `True`, and every cell nested in `fv` has size
+0 (`frepr_mcells_bound` bounds every cell of nonzero size by `length fbs = 0`), so `gcells` is
+only `gcell_reg` facts. The contents can be read at `gcell_zloc` and moved to any `l`.
+`gmb_b` alone would not be enough: nobody could read the contents (the state invariant gives
+them only with `gmb_a` or a guard of it) or update them (only `gmb_acc` and lends do that).
+A fresh ghost variable instead of the instance at size 0 would be sound too, but needs a new
+camera in `gcellsGS` and adequacy: not chosen.
+
+Each use of the move right at size 0 (case split `decide (mty_size m = 0)` on the registered
+type `m`, which is semantic, so it works for a generic `T` at `()`):
+
+- `gcells` FVCell case, `gcell_at`, `gcont_cell(_inv)`: `gcell_mr γ m l` (the move right for
+  nonzero sizes, `True` at size 0).
+- moves (`gopen_rec` cell case): a zero-sized cell is not opened (no `gmb_move_tok`); the
+  bytes are `[]`, and a value with `decode_value m [] = Some v` comes from the pure conjunct of
+  `gcell_reg` (R1); the closer gives back the persistent registration. `gtoks`, `reg_count`,
+  `gtransit_close`, `wp_gcont_*`, `gcont_forget(_open)`, `gcells_sub`, `gcells_repl`,
+  `gcont_sub_acc`, `gcont_(c_)sub_view`: unchanged.
+- `gcells_disj` no longer holds (two contents may share a zero-sized id); replaced by
+  agreement (`gcells_agree`, `gcells_agree_list`, `gcells_agree_merge`: a cell in both has the
+  same registry entry). Its 3 users only fed `frepr_union_l`, which takes the agreement.
+- creation (`gcell_create`): `gmb_create_key` at the placement `gcell_loc m l` (= `gcell_zloc`
+  at size 0); it returns the bytes `gcont l m (FVCell g)` and the permission `gcell_perm`.
+- `gcell_destroy`, `gcell_acc`: through `gcell_perm` (both halves at size 0).
+- `type_pcell_borrow_instr`: the guards of both halves come from the guard of the permission
+  (`gcell_perm_guards`), freeze and share at `gcell_loc m l`, then the location rewrite
+  (`gcont_c_loc`).
+- `pcell_lend_uniq` (borrow_mut, store_sc, mcas): no lend at size 0; the size-0 branch uses
+  `uniq_body_transform_bytes` with `fv y _ := (g, y)`, `fp v _ := (g, v)`, `fb := λ _, []`; the
+  forward map runs `gmb_acc` and closes at once (persistent contents), the ghost back-map owns
+  both halves and closes `gmb_acc` at the new contents; the statement of `pcell_lend_uniq` is
+  unchanged.
+- `type_pcell_load_sc_instr`: `wp_gcell_load_sc_shared_loc` at `gcell_loc m l`.
+- `pcell_slice.v`, drops/forgets, the union layer: unchanged.
+- `mown`/`mfp` (bytes_comb.v): the size-0 case of `mfp_gcell_at`/`mfpk_gcells` is persistent
+  (no element); `mfp_bytes_frz` holds without hypothesis, so `syn_nozcell_mcells`,
+  `syn_nozcell`, `NoZCell`, `nocell_nozcell` and the dependent premises are deleted.
+
+Risks (from the evaluation): R1 decode fact (done: proved at creation by a deep opening that is
+closed at once, `gcont_zst_decode`); R2 the size-0 lend through `uniq_body_transform_bytes`
+(done; it needed the back-map of the transform lemmas to get `syn_pmeta y1 = syn_pmeta x'`,
+a weaker premise of `uniq_gbody_map_dep`/`uniq_body_transform_(bdep|dep|bytes)`); R3 hidden
+uses of cell-id distinctness (none found besides `gcells_disj`); R4 a zero-sized `PCell`
+value's bytes are persistent (no rule duplicates a non-`Copy` value; uniqueness and contents
+are in the permission); R5 the place-layer premise deletions (mechanical).
 
 ## 4. Done
 
@@ -294,15 +356,70 @@ bytes), or leave node (I-c) out (fold the union first when possible).
   value (`union_fval`), i.e. the semantics of union values, and all its lemmas; not a premise
   weakening. Skipped (the audit recommends against it).
 
+### 4.8 S2 (Group A, option (a′)): core done
+
+Done (commit after `make -j16 vos && make -j16 vok`):
+
+- gcont.v: `gcell_zloc` (fixed placement), `gcell_mr γ m l` (the move right held by the bytes:
+  `gca γ l` at nonzero size, `True` at size 0), `gcell_perm γ m fv` (the permission: `gmb_b γ fv`,
+  and `gca γ gcell_zloc` at size 0); `gcell_reg` has the pure conjunct
+  `mty_size m = 0 → ∃ v, decode_value m [] = Some v` (`gcell_reg_zst`); `gcells` (FVCell case)
+  and `gcell_at` use `gcell_mr`; `gcells_cell_in` gives the registry entry;
+  `gcells_disj`/`gcells_disj_list` are replaced by `gcells_agree`/`gcells_agree_list` (common
+  cells have the same entry), and `frepr_union_l` takes that agreement; new
+  `gcells_zst_pers`, `gcont_c_zst_pers`, `gcont_c_zst_loc`, `gcont_zst_loc`;
+  `frepr_mcells_bound` (and `Forall_concat_imap`, `Forall_concat_fmap`, `Forall_mshift`) moved
+  here from bytes_comb.v.
+- gmb_cells.v: `gopen_rec` does not open a zero-sized cell; `gcont_cell(_inv)` with
+  `gcell_mr`; `gcont_zst_decode` (the decode fact, by a deep opening closed at once; needs
+  `£ 1`); `gcell_create` (premise: the decode fact; returns `gcell_perm`; places a zero-sized
+  instance at `gcell_zloc`), `gcell_destroy`, `gcell_acc` through `gcell_perm`; `gcell_loc`,
+  `gcell_perm_guards`, `gcont_c_loc`, `wp_gcell_load_sc_shared_loc`.
+- own.v (`gconts_c_union`), bytes_exact.v (`gcells_agree_merge`, `gcont_g_merge`, the tuple
+  merge): agreement instead of disjointness.
+- uniq_util.v: the ghost back-map of `uniq_gbody_map_dep`, `uniq_body_transform_bdep`,
+  `uniq_body_transform_dep`, `uniq_body_transform_bytes` also gets `⌜syn_pmeta y1 = pm'⌝`
+  (weaker premise; callers pptr.v, rptr.v, protocol_borrow.v, unsize_uniq.v ignore it).
+- pcell.v: `cell_own`/`cell_shr` use `gcell_perm`; `cell_own_gmb_b` is now
+  `cell_own_gcell_perm`; `vbytes_own_pcell_gca`, `guard_pcell_gca` take
+  `mty_size (ty_vmty (pcell_ty lm) g) ≠ 0`; new `guard_pcell_mr`; `type_pcell_new_instr`,
+  `type_pcell_from_own_instr` run `gcont_zst_decode` (one credit of the step);
+  `pcell_lend_uniq` has a size-0 branch (no lend: `uniq_body_transform_bytes`, see §3.2);
+  `type_pcell_load_sc_instr` reads at `gcell_loc`. pcell_borrow.v: `type_pcell_borrow_instr`
+  freezes at `gcell_loc`. No typing-rule statement changed.
+- bytes_comb.v: `mfp_gcell_at`/`mfp_gcells` have the footprint of the cells of nonzero size;
+  `mfp_bytes_frz` and `mfp_bytes_frz_syn` hold without hypothesis; `mfpk_gcells` at size 0.
+- place_read.v: `mfp_bytes_frz_g_syn` no longer uses `syn_nozcell_mcells` (its `syn_nozcell`
+  premise is now unused).
+- gmb_cells_tests.v: the decode premise of `gcell_create` (by computation).
+
+Not done yet (S2 continued, in this order):
+
+1. bytes_comb.v: delete `syn_nozcell`, `NoZCell`, `syn_nocell_nozcell`, `nocell_nozcell`,
+   `forallb_nocell_nozcell`, `syn_nozcell_mcells`, `syn_nozcell_sized`,
+   `forallb_nozcell_sized`; the `forallb syn_nozcell 𝔄l` premises of `mfp_fields_bytes_frz`,
+   `guards_fields_xfrz`, `bytes_xgrd_struct_r`, `bytes_grd_struct_r`, `bytes_grd_struct` are
+   unused now except where the proofs need sizedness (`forallb_nozcell_sized`): there use
+   `forallb syn_sized 𝔄l` (a weaker premise; a generic `T: Sized` has it).
+2. Place layer (rows 27, 29–31, 33–37): the same replacement policy: a `syn_nozcell X` conjunct
+   or premise is deleted where nothing uses it, and becomes `syn_sized X` where the proof uses
+   `syn_nozcell_sized` (lty_wf.v `lty_shrinb`, `ltys_tshrin`, `lty_enozcell` (rename
+   `lty_esized`), `lty_wfg`; ltype.v `lty_vin`; place_proj_base.v `proj_ctx`; place_pshr.v,
+   place_read.v, place_res_ops.v (`lty_vcleaf`, `lty_crleaf` helpers), place_share.v,
+   place_share_comp.v (`lty_scomp`), place_shrblk_conv.v (`type_shrblk_unfold_*`),
+   place_proj_rules.v, examples/compound_share.v). `syn_nocell_nozcell` uses become
+   `nocell_sized`. `grep -rn "nozcell\|NoZCell"` lists all 150 sites.
+3. Examples: `struct S<T> { a: T, b: u32 }` shared as a whole while `&s.a` lives (generic
+   `ty`), and the zero-sized cell (`PCell<()>` borrow/replace; a struct of two `PCell<()>`
+   shared).
+4. F-u (audit §2.3), then S8 closing.
+
 ## 5. Next steps (in order)
 
 1. (Done: the state of §4 passes `make -j16 vos && make -j16 vok`.)
 2. (Done: O5 `type_store_own_ty_instr`, §4.5; origin/main merged into `cells`.)
-3. S2 (A1), §3, after decision A' (§3.1): gcont.v/gmb_cells.v first (registry owns the move rights of zero-sized cells,
-   `gcell_at` persistent at size 0), then pcell.v, then bytes_comb.v (`mfp_bytes_frz` without
-   hypothesis; delete `syn_nozcell`, `NoZCell`, `syn_nozcell_mcells`, `mfp_bytes_frz_syn`'s
-   premise), then the place layer (delete the premises of audit rows 27, 29–31, 33–36 and
-   `lty_enozcell`).
+3. S2 (option (a′), §3.2): core done; continue with the steps of §4.8 (bytes_comb.v
+   deletions, place layer, examples).
 4. S3 (B-a): done except node (I-c) (§4.6). Original plan: (I-c), (IL-c), node (I-c) in place_union.v with `PctxUExcl K` and the spec of
    decision 4 (a) of union-counting-handover.md; the cell-capable companion of the folded-level
    invalidation. S3 does not depend on S2 and can go first while decision A' is open. Start
