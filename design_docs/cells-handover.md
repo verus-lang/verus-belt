@@ -232,7 +232,18 @@ place_forget.v).
    `lty_enozcell`).
 4. S3 (B-a): (I-c), (IL-c), node (I-c) in place_union.v with `PctxUExcl K` and the spec of
    decision 4 (a) of union-counting-handover.md; the cell-capable companion of the folded-level
-   invalidation.
+   invalidation. S3 does not depend on S2 and can go first while decision A' is open. Start
+   with (IL-c), modelled on the proof of `type_write_union_field_instr` (U-6: the leaf access
+   `wp_vplace_wacc_same`, the closer `Cl` at new bytes, `pctx_bset_set` for the record). The
+   missing piece is in the value layer: `bytes_frz_union_forget_split` (place_union.v) and
+   `bytes_frz_union_split_exact'` need `uothers_nocell i`; (IL-c) needs a split at field `j`
+   that keeps the cells of the other valid entries in the rest (they are apart from `j`,
+   `union_fok`), forgets those of `j` (`bytes_own_forget`, giving plain `bs` with `fb_agree`),
+   and a fold of the rest with entry `j` at `None` and chunks `union_merge rc j (inr <$> bs)`.
+   `ufield_forget UL 𝔄l j rc fb` is then: `fb = inr <$> bs` for some `bs` of the field's size
+   that agrees with the plain bytes of the slice of `rc` at field `j`. (IL-c) needs a program
+   step for the access (`pctx_vexpr K p`), unlike (I)/(IL)'s `Seq Skip Skip`, unless a ghost
+   leaf access without WP is added.
 5. F-u (audit §2.3), after S2.
 6. O3 (`uapart` option 2), O4 (D14 in `union_fok`).
 7. S8 closing (task list in the stage brief).
