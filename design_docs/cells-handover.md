@@ -42,7 +42,7 @@ S3 (B-a), S6 (F-u), S7 (clean-ups O1–O5), the items 5–6 of the user's list (
 | S2 (Group A) | done: (a′) (§3.2), core §4.8, `syn_nozcell` deleted and examples §4.9 |
 | S3 (B-a) | (IL-c), (I-c) and the value layer done (§4.6); node (I-c) deferred (§4.6) |
 | O3, O4 | deferred (§4.7): not premise weakenings |
-| F-u | row 28 done with S2 (§4.9); row 32 (`lty_vcl`, `ultys_vcleaf`): decision needed (§5 item 5) |
+| F-u | row 28 done with S2 (§4.9); row 32: decided (a2) (user), not started, estimate 6–9 days (§5 item 5) |
 | S8 closing | run on the S2 state (§4.10); to repeat at the end |
 
 ## 3. Group A spike (S1) and the choice
@@ -502,16 +502,34 @@ decision:
    `union_vpin` (`fbs` are the chunks `prfn_uchunks rc rs`), `uplain_out` (plain outside the
    cell fields), `union_msep`) say nothing about the bytes inside a cell field. (The plan
    recorded here before, agreement "through `gfbytes` of the labels", does not work for that
-   reason.) Options:
-   - (a) a new pure fact in `view_union` (a definition change of the view): for each valid
-     field `j` that may have cells, the slice of `fbs` at `j` is the byte state of the field
-     (e.g. agrees with the bytes of the field's byte tree, or `frepr` of the field's value at
-     some registry), established where union views are made (the view of an unfolded union
-     from its owned node, ltype.v / place_res_view.v) and kept by every rule that changes a
-     union view; then the union case of `vcleaf_view_gen` uses it with the plain agreement
-     and the `gcells` guards of the fields. Estimate 3–5 days.
-   - (b) keep row 32 as an exception (bonus, audit decision C): sharing an unfolded union
-     with cell fields as a whole in the view of a resolved `&mut`.
+   reason.)
+   Options were (a) a pure fact in `view_union`, (b) an exception, (c) guards of the labels
+   (evaluated, does not close the gap: labels own no location-exclusive resource).
+   Decision (user, 2026-12-12): row 32 via (a2): a pure fact `B j` in `view_union`, for each
+   valid known field `j` that may have cells: `∃ R fv, syn_fval (prfn_wit rj) = Some fv ∧
+   frepr R (syn_mty (𝔅l !!ₗ j)) (list_slice (union_off j) (size j) fbs) fv ∧ reg_wf R` (at the
+   witness of the field's refinement, the field value in `vcleaf_view_gen`; a per-field known
+   flag from `lty_vknown` in `lty_view` if needed).
+   Implementation status (2026-12-12): not started, stopped on the estimate. The creation of
+   `B j` in `share_view_union` needs the bytes of a known field to be the fancy bytes of its
+   value, and nothing provides that today: `lty_sv`/`sv_bytes` (place_res_view.v:1366, 1494)
+   only say that the bytes are constant outside the exclusive bytes, plain if the type has no
+   cells, and guarded; the owned union node (`union_cnode`, ltype.v:2244) has no `frepr` fact
+   of its fields. Two ways, both recursive over all place types:
+   - a new conjunct of `sv_bytes`/`lty_sv` ("`lty_vknown lt` → the bytes `bt_bytes (bπ _)` are
+     `frepr` of `syn_fval x`"), proved in each of the 39 `share_view_*` lemmas of
+     place_res_view.v (`share_view_bstmt`, at the value `x`) and kept by the rules that use
+     `lty_sv`;
+   - or a separate extraction lemma from the owned predicate (`ltype_obownb … lt … (lty_rfn lt
+     x) bπ ⊢ ⌜lty_vknown lt → frepr …⌝`), by the `lty` induction (leaves: `ty_fbytes`;
+     structs, enums, unions, arrays, slices: composition of `frepr`; pointers: their bytes),
+     taken out of each field's borrow in `share_view_union` before the field is shared.
+   Then: the maintenance of `B` in the rules that re-form a union view after a field change
+   (place_res_ops.v ≈952–1058, a cell analogue of `fbs_plain` in the hole facts,
+   place_res_ops.v:129), the union case of `vcleaf_view_gen` (`frepr` from `B j`, `gcont_g`
+   from the guards of the fields' `gcells`, `bytes_frz_g_union_fold_all`), and the deletion of
+   `syn_nocell` from `lty_vcl` and `uvcleafs_some`. No public statement change is expected.
+   Revised estimate: 6–9 days (the recursive `frepr` invariant is most of it).
 6. O3 (`uapart` option 2), O4 (D14 in `union_fok`): deferred.
 7. S8 closing (task list in the stage brief): see §4.10 for the run on the S2 state.
 
