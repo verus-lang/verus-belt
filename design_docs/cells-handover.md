@@ -40,7 +40,9 @@ S3 (B-a), S6 (F-u), S7 (clean-ups O1–O5), the items 5–6 of the user's list (
 | S1 spike (Group A) | done (§3): choice A1 |
 | S0 targets | written as targets (§6), not as `.v` files (they do not type-check yet) |
 | S2 (Group A, A1) | not started: the A1 plan of §3 has a gap (§3.1), decision needed |
-| S3 (B-a), F-u, O3, O4 | not started (§5) |
+| S3 (B-a) | (IL-c), (I-c) and the value layer done (§4.6); node (I-c) not done (§4.6, decision needed) |
+| O3, O4 | recorded, not done (§4.7): not premise weakenings |
+| F-u | not started (§5) |
 | S8 closing | not started |
 
 ## 3. Group A spike (S1) and the choice
@@ -221,6 +223,77 @@ place_forget.v).
   place_own.v to value_ctx.v (all their users import value_ctx). The example box_bytes.v
   instantiates the new hypothesis at `u32`.
 
+### 4.6 S3 (B-a): invalidating a field that may have cells (place_union.v)
+
+Value layer (section `union_leaves`): `union_fval_forget` (pure: dropping the cell entry `j` of a
+represented union value and replacing the bytes of field `j` by plain bytes keeps the other cell
+entries, which are apart from field `j`), `gcells_forget_agree` (the deep opening `gopen_rec`
+without the closer: plain bytes that keep the plain bytes, `fb_agree`), and
+`bytes_frz_union_forget_field`: the frozen bytes of a union at `x` become those of
+`(union_merge UL 𝔄l x.1 j fb, pset x.2 j None)` at `list_inserts (union_off j) fb B`, with
+`ufield_forget j x fb` (new public definition):
+
+```coq
+Definition ufield_forget {UL 𝔄l} (j: fin (length 𝔄l)) (y: ~~(unionₛ UL 𝔄l)) (fb: list fbyte) : Prop :=
+  length fb = syn_bsize (𝔄l !!ₗ j) ∧
+  match y.2 -!! j with
+  | Some _ => (∃ bs, fb = inr <$> bs) ∧ ∀ k p b, y.1 !! k ≫= (.!! p) = Some (inr b) →
+      union_merge UL 𝔄l y.1 j fb !! k ≫= (.!! p) = Some (inr b)
+  | None => union_merge UL 𝔄l y.1 j fb = y.1
+  end.
+```
+
+(the handover's sketch `fb = inr <$> bs` agreeing with the slice of `rc` is refined: at an
+invalid entry the bytes are not changed, since another cell entry may overlap field `j`; the
+agreement is stated on the chunks, the only bytes the value records.)
+
+New rules (no existing statement changed):
+
+- (IL-c) `type_union_invalidate_leaf_cell_vplace_instr` (and `_oplace_`, stated at `POwn n K`):
+  `PctxNoShr K`, `PctxVRoot K`, `PctxUExcl K`, `lctx_lft_alive E L (pctx_lft K)`;
+  `p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl))` kept, instruction `Seq Skip Skip` (the ghost leaf
+  access `vplace_leaf_acc`, no program step needed), spec
+  `λ post '-[x], λ mask π, ∀ fb, ufield_forget j (pctx_get K x.1) fb → post -[(pctx_bset K
+  (pctx_set K x.1 (union_merge UL 𝔄l (pctx_get K x.1).1 j fb, pset (pctx_get K x.1).2 j None))
+  (union_off UL 𝔄l j) fb, x.2)] mask π`.
+- (I-c) `type_union_invalidate_cell_vplace_instr` (and `_oplace_`): the same premises and spec on
+  `UnionLty UL tyl (uleaves tyl vm)`, which becomes `uleaves tyl (<[j:=false]> vm)` (fold, (IL-c)
+  core, unfold in one instruction, as (W0)).
+- I read "the folded-level companion" as (IL-c) (the companion of (IL) on the folded leaf).
+
+Internal changes: `hole_union_fold` also returns the pattern facts (`upat_p`, `uapart`) of the
+value; `vplace_at_change_hole_gen` (the conversion may establish a pure fact; the old lemma is its
+instance); `union_ty_own_laterN_drop_at` (any chunks); `syn_fval_union_pset_none_val` (an entry
+whose value has no cells; the old type-level lemma is derived).
+
+Example `typing/examples/union_generic.v`: `gen_write_type` (`union U<T> { a: ManuallyDrop<T>,
+b: u32 }`, generic `ty: type 𝔄`: `u.a = t; (IL-c) a; u.b = 5`) and `gen_borrow_type`
+(`u.a = t; (U); (I-c) a; u.b = 5 (W0); &mut u.b; end; (F)`; an invalid field has no place, so
+`&mut u.b` directly after `u.a = …` needs a validation of `b`, which needs known bytes).
+
+Node (I-c) (`type_union_invalidate_node_vplace_instr` for a field that may have cells) is not
+done. It is not a variant of the leaf proof: at a node the bytes of field `j` are stored in the
+counting storage of the node (`bkslots`), so forgetting the cells changes the stored bytes. A
+proof needs: exchange the slots of field `j` (count 1, since the other valid fields are apart
+from a cell entry) to the backend below (`bkslots_exchange`), forget the cells there (only at
+`bk = []`, where the bytes are points-to; below another storage the bytes are tokens and the
+cells cannot be dropped without a recursion through the storages), return plain bytes
+(`bkslots_return`) and retire them, re-establish `union_frest`/`union_tpin`/`union_cpins` at the
+new stored bytes, and close the hole at a new tree (`ob = Some _`, `PctxUExcl K`). Estimate 2–3
+days; decision: do it (perhaps only at `bk = []`, i.e. a node whose storage owns points-to
+bytes), or leave node (I-c) out (fold the union first when possible).
+
+### 4.7 O3, O4: recorded, not done
+
+- O3 (`uapart` option 2): replacing the computed premise `uapart UL 𝔄l vm` of (U) by a value
+  condition (apartness only of the valid entries whose values have cells) moves a premise into
+  the spec (a spec precondition): not a premise deletion, and the node representation
+  (`union_uofty_unfold_b`, the slots `uslots`) uses `uapart` of the types. It helps only concrete
+  types (e.g. `Option<PCell<_>>` at `None`), not a generic `T`.
+- O4 (D14): apartness only at label bytes in `union_fok` changes the definition of the union
+  value (`union_fval`), i.e. the semantics of union values, and all its lemmas; not a premise
+  weakening. Skipped (the audit recommends against it).
+
 ## 5. Next steps (in order)
 
 1. (Done: the state of §4 passes `make -j16 vos && make -j16 vok`.)
@@ -230,7 +303,7 @@ place_forget.v).
    hypothesis; delete `syn_nozcell`, `NoZCell`, `syn_nozcell_mcells`, `mfp_bytes_frz_syn`'s
    premise), then the place layer (delete the premises of audit rows 27, 29–31, 33–36 and
    `lty_enozcell`).
-4. S3 (B-a): (I-c), (IL-c), node (I-c) in place_union.v with `PctxUExcl K` and the spec of
+4. S3 (B-a): done except node (I-c) (§4.6). Original plan: (I-c), (IL-c), node (I-c) in place_union.v with `PctxUExcl K` and the spec of
    decision 4 (a) of union-counting-handover.md; the cell-capable companion of the folded-level
    invalidation. S3 does not depend on S2 and can go first while decision A' is open. Start
    with (IL-c), modelled on the proof of `type_write_union_field_instr` (U-6: the leaf access
@@ -244,6 +317,10 @@ place_forget.v).
    that agrees with the plain bytes of the slice of `rc` at field `j`. (IL-c) needs a program
    step for the access (`pctx_vexpr K p`), unlike (I)/(IL)'s `Seq Skip Skip`, unless a ghost
    leaf access without WP is added.
+4a. Node (I-c): decision needed (§4.6). If approved: in place_union.v after
+   `union_node_drop_ofty_b`, a cell version at `bk = []` (`bkslots_exchange`, `gcells_forget_agree`,
+   `bkslots_return`, then the node facts at the new stored bytes) and a rule with `PctxUExcl K` and
+   the (IL-c) spec through `vplace_conv` replaced by the closer at `ob = Some fb`.
 5. F-u (audit §2.3), after S2.
 6. O3 (`uapart` option 2), O4 (D14 in `union_fok`).
 7. S8 closing (task list in the stage brief).

@@ -485,6 +485,7 @@ src/lambda_verus/typing/examples/union_pool.v
 src/lambda_verus/typing/examples/union_counting.v
 src/lambda_verus/typing/examples/union_counting_nested.v
 src/lambda_verus/typing/examples/union_counting_cells.v
+src/lambda_verus/typing/examples/union_generic.v
 src/lambda_verus/typing/examples/union_exact_share.v
 src/lambda_verus/typing/examples/union_copy_read.v
 src/lambda_verus/typing/examples/union_res_view.v
