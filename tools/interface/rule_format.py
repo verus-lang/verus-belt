@@ -43,7 +43,7 @@ WIDTH = 100
 # Judgment -> (arity, number of leading arguments kept on the head's line).
 JUDGMENTS = {
     "typed_instr": (7, 3),        # E L I | T e T' tr
-    "typed_body": (7, 3),         # E L I | C T e tr
+    "typed_body": (7, 4),         # E L I C | T e tr
     "typed_ctx_instr": (9, 3),    # E L I | T e L' I' T' tr
     "typed_inv_instr": (8, 3),    # E L I | T e I' T' tr  (a notation)
     "tctx_incl": (5, 2),          # E L | T T' tr
