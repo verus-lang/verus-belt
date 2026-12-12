@@ -39,11 +39,11 @@ S3 (B-a), S6 (F-u), S7 (clean-ups O1–O5), the items 5–6 of the user's list (
 | O5 `type_store_own_ty_instr` | done (§4.5): premise deleted, conditional spec |
 | S1 spike (Group A) | done (§3): choice A1 |
 | S0 targets | written as targets (§6), not as `.v` files (they do not type-check yet) |
-| S2 (Group A) | decision A′ = (a′) (§3.2); in progress (§4.8) |
+| S2 (Group A) | done: (a′) (§3.2), core §4.8, `syn_nozcell` deleted and examples §4.9 |
 | S3 (B-a) | (IL-c), (I-c) and the value layer done (§4.6); node (I-c) not done (§4.6, decision needed) |
 | O3, O4 | recorded, not done (§4.7): not premise weakenings |
-| F-u | not started (§5) |
-| S8 closing | not started |
+| F-u | row 28 done with S2 (§4.9); row 32 (`lty_vcl`, `ultys_vcleaf`) not started (§5 item 5) |
+| S8 closing | run on the S2 state (§4.10); to repeat at the end |
 
 ## 3. Group A spike (S1) and the choice
 
@@ -429,6 +429,40 @@ elsewhere it is deleted.
   }` unfolded at `a`, `&*x` while `x.a` is shared), `unfold_generic` (the shared-blocked leaf
   of `S<T>` unfolded), `share_zst_cells` (`(PCell<()>, PCell<()>)` shared as a whole while a
   cell is shared), `zst_borrow`, `zst_borrow_mut`, `zst_replace` (`PCell<()>`).
+
+### 4.10 Closing run on the S2 state (2026-12-12)
+
+`make clean && make -j16`, `make -j16 vos && make -j16 vok`: clean; `make interface`,
+`make interface-axioms`: no warning, axioms only `functional_extensionality_dep`,
+`Eqdep.Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic`; `tools/unused_items.py`: 0 items;
+`tools/interface/closure_check.py`: 0 missing. (After the build, one comment of ltype.v was
+reflowed, same lines.) This run must be repeated after F-u and the remaining items.
+
+Statement-level diff of design_docs/interface.md against origin/main, each tied to its
+decision:
+
+- `type_size_of_instr` (also `type_align_of_instr`): `NoCell 𝔄` deleted; the spec takes
+  `syn_nocell 𝔄 → ty_val x = Some w` (user decision, items 5–6, §4.1).
+- `type_store_own_ty_instr`: `NoCell 𝔄` deleted; spec `(syn_nocell 𝔄 → syn_venc y = Some fb)
+  → syn_sbytes y fb → …` (O5, §4.5).
+- `type_mk_union_instr`: `NoCell (𝔄l !!ₗ i)` deleted; the value is `ucanon` or `ucanon_f`
+  by `syn_nocell` (O5, §4.5).
+- `lty_crleaf` (`crleaf_struct`, `crleaf_asslice`, `ucrleafs_some`): `syn_nozcell` premises
+  deleted (O1, §4.3).
+- `type_memcpy_move_place_instr`, `type_forget_place_instr`: `PctxMoveNoCell` → `PctxMoveOk`
+  (weaker, O2, §4.4).
+- New rules `type_union_invalidate_cell_vplace_instr`,
+  `type_union_invalidate_leaf_cell_vplace_instr` and the definition `ufield_forget` (S3 B-a,
+  (I-c)/(IL-c), §4.6).
+- `syn_nozcell` deleted and with it `NoZCell` (class note); `syn_nozcell` → `syn_sized` in
+  `lty_shrinb` (struct fields, enum payload, union fields, `AsSliceLty` elements),
+  `ltys_tshrin`, `lty_wfg` (`ShrBlocked`), `lty_vcleaf` (struct, asslice, sbox, sum), `lty_vin`
+  (`AsArrayLty`), `scomp_slice`, `type_share_vplace_noshr_fcomp`,
+  `type_shrblk_unfold_struct_instr`; `lty_enozcell` → `lty_esized`; the premise deleted from
+  `type_shrblk_unfold_array_instr` and `pj_subslice_array` (`Sized` is a class premise there)
+  (orchestrator decision, §4.9).
+- New examples (manifest `!assumptions`): `cells_share.share_generic`, `share_union_generic`,
+  `unfold_generic`, `share_zst_cells`, `zst_borrow`, `zst_borrow_mut`, `zst_replace` (§4.9).
 
 ## 5. Next steps (in order)
 

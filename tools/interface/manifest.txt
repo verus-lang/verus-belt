@@ -1345,7 +1345,7 @@ print lty_blk_ok -- the blocked lifetimes of a new place type `lt'` at the focus
 print pctx_lft' -- the lifetime that must be alive to access the focus, below lifetimes `κ` that must be alive above: each `&uniq`, `&shr` and resolved `&uniq` on the path adds its lifetime, an opened node drops the lifetimes above it (its outer tokens keep them alive); no lifetime of a type
 print pctx_rleaf -- the focus is a readable leaf (a resolved leaf only in the owned part of the place, from `lty_wf`)
 print lty_rleaf -- the readable leaves; also a compound place as a whole (`lty_rleaf_comp`, at its folded type, while `lty_rlft` is alive)
-print lty_crleaf -- a compound place readable as a whole (structs without a tail whose fields have no zero-sized cells, the slice place of an array with its array and split-slice nodes `slty_crleaf`, unfolded unions of `Copy` field types whose valid fields have no zero-sized cells (`ultys_crleaf`), unblocked and shared-blocked leaves of `Copy` types)
+print lty_crleaf -- a compound place readable as a whole (structs without a tail, the slice place of an array with its array and split-slice nodes `slty_crleaf`, unfolded unions of `Copy` field types (`ultys_crleaf`), unblocked and shared-blocked leaves of `Copy` types)
 print lty_rlft -- the lifetime of a compound read or share in a view: those of its shared-blocked leaves (also through unfolded boxes and enums at a variant; for an unfolded union, those of its valid fields)
 print lty_compb
 print lty_wf -- the well-formedness of a place type, carried by `p ◁ₗ lt` (see `design_docs/rule-simplification.md`)
@@ -1368,17 +1368,16 @@ print pctx_wty -- the place type after a write: any place that owns its bytes (`
 print lty_wres -- the old contents of a write can be resolved
 print lty_sleaf -- a leaf can be shared at `α` (and what remains); in the owned part, also a sized compound place as a whole (`lty_sleaf_comp`)
 print lty_shrok -- a compound place shareable as a whole at `α`: its contents (`lty_shrin`) and the lifetime conditions (`lty_shr_bor_ok`)
-print lty_shrinb -- the contents of a shared-blocked compound place (structs without a tail and enums at a variant whose fields and payloads have no zero-sized cells, structs with a slice-place tail (`ltys_tshrin`), the slice place of an array with its array and split-slice nodes, slices of folded elements, unblocked and shared-blocked leaves, shared references, resolved leaves (`OfRes`, shared by `ty_share_res`), boxes with sized pointees or slice-place pointees of elements without zero-sized cells, unfolded unions whose valid fields have no zero-sized cells (exactly shareable: the shared value of an unfolded union is its value), and with `u = true` (`lty_ushrin`) unique borrows whose referents are leaves or sized shared-blocked compound places shareable inside without unique borrows (`lty_ucpd`: boxes and unions allowed, `lty_nouq`) and resolved unique borrows whose referents are sized leaves (`lty_ruleaf`) or exactly shareable compound places of `lty_vcl` (structs without a tail, boxes with sized pointees, enums at a variant, unfolded unions whose valid fields have no cells and known bytes); no moved-out, blocked, reserved-blocked or opened node); `lty_shrin` is `lty_shrinb false`
+print lty_shrinb -- the contents of a shared-blocked compound place (structs without a tail and enums at a variant whose fields and payloads are sized, structs with a slice-place tail (`ltys_tshrin`), the slice place of an array with its array and split-slice nodes, slices of folded elements, unblocked and shared-blocked leaves, shared references, resolved leaves (`OfRes`, shared by `ty_share_res`), boxes with sized pointees or slice-place pointees of sized elements, unfolded unions whose valid fields are sized (exactly shareable: the shared value of an unfolded union is its value), and with `u = true` (`lty_ushrin`) unique borrows whose referents are leaves or sized shared-blocked compound places shareable inside without unique borrows (`lty_ucpd`: boxes and unions allowed, `lty_nouq`) and resolved unique borrows whose referents are sized leaves (`lty_ruleaf`) or exactly shareable compound places of `lty_vcl` (structs without a tail, boxes with sized pointees, enums at a variant, unfolded unions whose valid fields have no cells and known bytes); no moved-out, blocked, reserved-blocked or opened node); `lty_shrin` is `lty_shrinb false`
 print lty_nouq -- no unique borrow and no resolved unique borrow inside a place
-print ltys_tshrin -- the fields of a struct with an unsized tail shared as a whole: the head fields without zero-sized cells, the last one a slice place of elements without zero-sized cells
+print ltys_tshrin -- the fields of a struct with an unsized tail shared as a whole: the head fields sized, the last one a slice place of sized elements
 print lty_ushapeb -- the unsized compound places shared as a whole at a fat position (`ShrBlocked` at the flag of a fat position): slice place types, and structs with an unsized tail whose last field is one
 print prfn_sval -- the shared value of a place shared as a whole: the value of its refinement as it is in memory, up to the depths and indices of the nested unique borrows (the unfolded boxes at the location and bytes of the refinement), the unfolded unions at the chunks of the refinement (which agree with the current bytes of their fields) and shared values of their valid fields
 print lty_ruleaf -- the whole referents of resolved unique borrows: leaves that keep what the sharing of the borrow needs (`Some true`: unblocked leaves and shared references), compound referents (`Some false`), and leaves that are never whole referents of a resolved borrow (`None`)
 print lty_shr_bor_ok -- the lifetime conditions of a compound share at `α`: the types of the leaves outlive `α`, `α` is included in the lifetimes of the parts shared earlier
-print lty_scomp -- the compound places shared as a whole below no shared reference and no resolved unique borrow: a sized compound place that may contain unique borrows with leaf referents, unfolded boxes and unfolded unions (`lty_ushrin`), a slice place at a fat position (the whole referent of the innermost `&uniq`, or a hole on a tail path below the last pointer step: the pointee of a box at any depth, the slice tail of a struct; `pctx_falign`), with parts shared earlier, and a struct with an unsized tail whose tail is a slice place (head fields and tail elements without zero-sized cells, `lty_shrok`)
+print lty_scomp -- the compound places shared as a whole below no shared reference and no resolved unique borrow: a sized compound place that may contain unique borrows with leaf referents, unfolded boxes and unfolded unions (`lty_ushrin`), a slice place at a fat position (the whole referent of the innermost `&uniq`, or a hole on a tail path below the last pointer step: the pointee of a box at any depth, the slice tail of a struct; `pctx_falign`), with parts shared earlier, and a struct with an unsized tail whose tail is a slice place (sized head fields and tail elements, `lty_shrok`)
 print shr_comp_val -- the value of the new reference of `type_share_place_comp_instr`: at a thin place a shared value of the place (`prfn_sval` of its refinement), at a fat place the value of the place
 print pctx_falign -- the fat holes at which a slice place is shared as a whole: the whole referent of the innermost unique borrow (aligned by `cpd_meta`) and the holes on a tail path below the last pointer step (`pctx_ltail`; aligned by the facts of that pointer, `oroot_ok` or `cpd_meta`)
-print syn_nozcell -- no zero-sized cell in the values of a syntactic type (`NoZCell 𝔄 := syn_nozcell 𝔄`): the guards of the bytes of disjoint fields combine
 print lty_leafb -- the leaves of place types (unblocked, blocked, shared-blocked, reserved-blocked)
 print pctx_vsleaf -- the shareable leaves in the view of a resolved unique borrow
 print pctx_vcsleaf -- a compound place shared as a whole in a view, at any hole (through boxes and nested unique borrows; below a shared reference as any place), at `α` included in the lifetimes of its shared-blocked leaves
@@ -1389,7 +1388,7 @@ print lty_scnt -- one step for each unblocked leaf (each element of an array pla
 print lty_vslft -- the lifetime of the shared view of a leaf in a view at `κ` (intersected with that of a shared-blocked leaf, or with `lty_rlft` for a compound node)
 print lty_esized -- a place of a type with a length has sized elements
 print lty_not_rsv -- not a reserved-blocked leaf (the readable places in the view of a resolved referent)
-print lty_vcleaf -- a compound place shared as a whole in a view (structs without a tail whose fields have no zero-sized cells, the slice place of an array, unfolded boxes with sized pointees or slice-place pointees of elements without zero-sized cells (`vcleaf_sbox`), enums at a variant whose payload has no zero-sized cells, unfolded unions whose valid fields have no cells and known bytes (`ultys_vcleaf`, `lty_vknown`); unblocked and shared-blocked leaves)
+print lty_vcleaf -- a compound place shared as a whole in a view (structs without a tail whose fields are sized, the slice place of an array, unfolded boxes with sized pointees or slice-place pointees of sized elements (`vcleaf_sbox`), enums at a variant whose payload is sized, unfolded unions whose valid fields have no cells and known bytes (`ultys_vcleaf`, `lty_vknown`); unblocked and shared-blocked leaves)
 decl lty_res -- (semantic) resolving `lt` into `lt'` in `k` steps gives the prophecy fact `Φ`
 decl vroot_res -- (semantic) the same at the root of a place rooted at a value
 print lty_blk_plain -- every leaf is blocked or of a prophecy-independent type (`proph_indep`)
@@ -1561,9 +1560,9 @@ check type_fold_vplace_sum_deep_instr -- fold a `SumLty` (variant known) back in
 > does not change, the contents are converted under the inheritance.
 
 check type_shrblk_fold_struct_instr -- a shared-blocked struct of its fields into the shared-blocked leaf of the struct
-check type_shrblk_unfold_struct_instr -- and back (fields without zero-sized cells, `forallb syn_nozcell`)
+check type_shrblk_unfold_struct_instr -- and back (sized fields, `forallb syn_sized`)
 check type_shrblk_fold_array_instr -- the shared-blocked slice place of the elements of an array into the shared-blocked leaf of the array
-check type_shrblk_unfold_array_instr -- and back (elements without zero-sized cells)
+check type_shrblk_unfold_array_instr -- and back
 
 === Unique borrows of slices
 
@@ -1873,7 +1872,7 @@ print hnilb -- The list is empty
 print lpat -- The `Σ`-independent part of a place type: which subplaces are blocked, and at which lifetime
 print lsnoc -- The list `𝔄l` with `𝔄` at its end (the fields before the next one)
 print lty_bknode -- The places whose byte state is observable (`ltype_bown_obs`: related to the denotation of their refinement by `pbrel`) at a position of kind `k`: the …
-print lty_enozcell -- The elements of a slice place have no zero-sized cells
+print lty_esized -- The elements of a slice place are sized
 print lty_feq -- The parts of the split slices of `lt` have the same folded type, and the slice place of an array folds to the slice of its element type (the condition of …
 print lty_is_cpd -- the place type is a compound node
 print lty_no_open -- No opened nodes, at any pattern (the components of `SumAnyLty`)
@@ -2045,7 +2044,6 @@ print sub_wit -- the witness of a sub-array context: the inhabitant at every ele
 
 > The class definitions are not shown; their meaning:
 > - `NoCell 𝔄`: the syntactic type contains no `PCell`, so its values are plain bytes.
-> - `NoZCell 𝔄`: the syntactic type has no zero-sized `PCell` (`syn_nozcell`); implied by `NoCell 𝔄`.
 > - `Sized 𝔄`: the syntactic type is sized (`syn_sized`: not a slice); solved by computation.
 > - `Copy ty`: no cells, persistent ownership, and the sharing predicate guards the ownership (so a shared value can be copied out).
 > - `Send ty`: ownership does not depend on the thread id.
