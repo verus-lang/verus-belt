@@ -232,7 +232,7 @@ Section shrblk_conv.
 
   Lemma type_shrblk_unfold_struct_instr {𝔄l 𝔄} E L I p Lay (K: pctx (structₛ Lay 𝔄l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) α :
-    pctx_uend K = None → forallb syn_nozcell 𝔄l →
+    pctx_uend K = None → forallb syn_sized 𝔄l →
     lctx_lft_alive E L (pctx_lft K) →
     typed_ctx_instr E L I +[p ◁ₗ pctx_plug K (ShrBlocked (OfTy (struct_ty Lay tyl)) α)] (Seq Skip Skip)
       L I (const +[p ◁ₗ pctx_plug K (ShrBlocked (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl)) α)])
@@ -296,13 +296,13 @@ Section shrblk_conv.
 
   Lemma type_shrblk_unfold_array_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p n `{!ArrayLen n}
       (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) α :
-    pctx_uend K = None → syn_nozcell 𝔄 →
+    pctx_uend K = None →
     lctx_lft_alive E L (pctx_lft K) →
     typed_ctx_instr E L I +[p ◁ₗ pctx_plug K (ShrBlocked (OfTy (array_ty n ty)) α)] (Seq Skip Skip)
       L I (const +[p ◁ₗ pctx_plug K (ShrBlocked (AsSliceLty n ty (SliceLty ty)) α)])
       (λ post '-[x], post -[x]).
   Proof.
-    intros Hu Hnz Alv. have ? : Sized (arrayₛ n 𝔄) by apply _.
+    intros Hu Alv. have ? : Sized (arrayₛ n 𝔄) by apply _.
     eapply typed_ctx_instr_tr_impl; [|eapply (type_change_vplace_ctx_instr E L L L I p K _ _ (=) True%I True%I);
       [iIntros "_ _ $"|by iIntros "$ _"|exact Alv|..]].
     - intros post [[x₀ ζm] []] mask π Hπ [x₀' ζm'] Hζ Hin (y' & <- & Hx). simpl in *. subst.

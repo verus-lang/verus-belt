@@ -8,7 +8,8 @@ Set Default Proof Using "Type".
 
 [PCell::borrow] gives a shared reference [&shr{κ} ty] to the contents of a cell, given shared
 references to the cell and to its permission: the guards of the move right and of the
-permission give a guard of the contents ((L2), [gcell_share]), which are the bytes of the
+permission give a guard of the contents ((L2), [gcell_share]; for a zero-sized cell, the move
+right is in the permission, [gcell_perm_guards]), which are the bytes of the
 contents at the location of the cell ([bytes_own ty l x]). [PCell::borrow_mut] gives a unique
 borrow [&uniq{κ} ty] of the contents, given a shared reference to the cell and a unique
 borrow of the permission: the contents are lent ((L3p), [pcell_lend_uniq]); the prophecy of
@@ -50,9 +51,11 @@ Section cell_borrow.
     { rewrite /D Nat.succ_max_distr persistent_time_receipt_sep. by iFrame "⧖p ⧖q". }
     (* (L2): the guards of the move right and of the permission give a guard of the
        contents *)
-    iDestruct (guard_pcell_gca _ _ (syn_wlm 𝔄) l g γ with "[] Gp") as "Ga"; [by rewrite Hvm|].
-    iDestruct (lguards_weaken_later _ _ _ _ (S D + 1) with "Ga") as "GaD"; [lia|].
-    iDestruct (lguards_weaken_later _ _ _ _ (S D + 1) with "Gb") as "GbD"; [lia|].
+    iDestruct (guard_pcell_mr _ _ (syn_wlm 𝔄) l g γ with "[] Gp") as "Ga"; [by rewrite Hvm|].
+    iEval (rewrite Hvm) in "Ga".
+    iDestruct (lguards_weaken_later _ _ _ _ (S D + 1) with "Ga") as "Ga'"; [lia|].
+    iDestruct (lguards_weaken_later _ _ _ _ (S D + 1) with "Gb") as "Gb'"; [lia|].
+    iDestruct (gcell_perm_guards with "Ga' Gb'") as "[GaD GbD]".
     iDestruct "Hp" as "(_ & #GI & _)".
     (* (L2f): freeze the contents at [κ]; the shared reference is to the frozen bytes *)
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Gh #Back]]]"; [solve_ndisj|].
@@ -71,6 +74,7 @@ Section cell_borrow.
       [solve_ndisj|].
     iDestruct (lguards_weaken_later _ _ _ _ (S D + 1) with "Gs") as "GsD"; [lia|].
     iDestruct (gcell_share_frz with "GI GaD GbD GsD") as "#Gc"; [solve_ndisj|].
+    iEval (rewrite gcont_c_loc) in "Gc".
     iMod (fupd_mask_mono with "(Back H1 H2)") as "L"; [solve_ndisj|].
     wp_rec. iFrame "L". iExists -[(l, x)]. iSplitR "Obs"; last first.
     { iApply (proph_obs_impl with "Obs"). by intros π [_ ?]. }

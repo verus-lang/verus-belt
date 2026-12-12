@@ -266,7 +266,7 @@ Section memcpy.
       above the source records ([pctx_bget]). *)
   Lemma type_memcpy_move_place_instr {𝔅d 𝔄d 𝔅 𝔄 𝔄d'} `{!Sized 𝔅} E L I pd ps (Kd: pctx 𝔅d 𝔄d)
       `{!PctxNoShr Kd} `{!PctxVRoot Kd} (ltd: lty 𝔅d) (Kd': pctx 𝔅 𝔄d') fd Φ
-      (Ks: pctx 𝔅 𝔄) `{!PctxVRoot Ks} `{!PctxMovable Ks} `{!PctxMoveNoCell Ks} (ty: type 𝔅) :
+      (Ks: pctx 𝔅 𝔄) `{!PctxVRoot Ks} `{!PctxMovable Ks} `{!PctxMoveOk Ks} (ty: type 𝔅) :
     pctx_wty Kd ltd ty Kd' fd → lty_wres E L ltd Φ →
     lctx_lft_alive E L (pctx_lft Kd) →
     typed_instr E L I +[pd ◁ₗ pctx_plug Kd ltd; ps ◁ₗ pctx_plug Ks (OfTy ty)]
@@ -332,7 +332,7 @@ Section memcpy.
     { destruct bkhs as [|γ bk].
       - iApply (wp_bytes_frz_memcopy with "[$GC $£m $Pts $Hbsd]"); [solve_ndisj|done|done|].
         iIntros "!>" (bs) "(Hbs & ? & ? & ?)". iExists bs. iFrame.
-      - have Hnc : syn_nocell 𝔅 by apply (pctx_move_nocell_xseen Ks), (Hbkx ltac:(done)).
+      - have Hnc : syn_nocell 𝔅 by destruct (Hbkx ltac:(done)); apply (pctx_move_ok_nocell Ks).
         iApply (wp_bkfrz_memcopy_nocell with "Wfs Pts Hbsd"); [solve_ndisj|done..]. }
     iIntros (?) "(%bs & Hbs & %Hlen & %Hrd & Cd)".
     iMod (fupd_mask_subseteq (⊤ ∖ ↑advN)) as "Hcl"; [solve_ndisj|].

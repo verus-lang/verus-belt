@@ -930,7 +930,7 @@ Section proj_whole.
     lty_shrin lt → syn_sized ℭ → lty_sagree lt K'.
   Proof.
     intros Hs Hz x ζm q y Hy.
-    have He : ∀ 𝔇, ℭ = sliceₛ 𝔇 → syn_nozcell 𝔇 by intros ? ->; apply syn_sized_slice in Hz.
+    have He : ∀ 𝔇, ℭ = sliceₛ 𝔇 → syn_sized 𝔇 by intros ? ->; apply syn_sized_slice in Hz.
     rewrite (lty_rfn_sval_exact lt Hs (or_introl Hz) He _ _ _ _ Hy). apply pctx_agree_refl.
   Qed.
 
@@ -1088,7 +1088,7 @@ Ltac solve_proj_ctx_with fe :=
     eapply pj_index_array | eapply pj_index_slice | eapply pj_cindex_array | eapply pj_cindex_slice |
     match goal with |- proj_ctx (PjSubslice ?from ?to ?fe :: _) (array_ty ?n _) _ _ _ _ _ =>
       let k := eval vm_compute in (sub_len n from to fe) in
-      eapply (pj_subslice_array n _ from to fe k); [done|lia|done|] end |
+      eapply (pj_subslice_array n _ from to fe k); [done|lia|] end |
     match goal with |- proj_ctx (PjSubslice _ 0 true :: _) (slice_ty _) _ _ _ _ _ =>
       eapply pj_subslice_slice end ]).
 Ltac solve_proj_ctx := solve_proj_ctx_with false.

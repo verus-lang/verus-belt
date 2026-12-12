@@ -17,9 +17,10 @@ exact fancy bytes of the fancy value [fv] at [l], at the MiniRust type [m]):
 
 - [gfbytes l fbs] owns the plain bytes of [fbs] at their locations ([inr b] at [l +ₗ i]);
   the positions of the cells ([inl _]) are not owned there;
-- [gcells l m fv] owns the move right [gmb_a γ (l +ₗ o)] of every cell [FVCell g] embedded
-  in [fv] (at its offset [o], following the structure of [m]), with the registry fact
-  [gcell_reg g γ m'] that names its instance and type.
+- [gcells l m fv] owns the move right [gmb_a γ (l +ₗ o)] of every cell [FVCell g] of nonzero
+  size embedded in [fv] (at its offset [o], following the structure of [m]), with the registry
+  fact [gcell_reg g γ m'] that names its instance and type; a zero-sized cell has only its
+  registry fact there (its move right is in its permission, [gcell_perm]).
 
 The registry of the cells ([gcells_ctx]: a ghost map [g ↦ (γ, m)] with persistent
 fragments, and the instance invariants of all cells) is global; its ghost state is part of
@@ -33,6 +34,9 @@ the byte-preserving maps of subtyping preserve ([syn_bincl]), is in [prophecy/sy
 
 (** ** The registry *)
 Definition gcellsN : namespace := nroot .@ "gcells".
+
+(** The placement of the instances of the zero-sized cells ([gcell_perm]). *)
+Definition gcell_zloc : loc := inhabitant.
 
 Class gcellsGS Σ := GCellsGS {
   (* The [b] side, tokens, witnesses and freezes of the cell instances (their [a] sides are
@@ -114,6 +118,49 @@ Global Hint Resolve lazyE_disj lazyB_disj : ndisj.
 (** The layout of the cells of a fancy value ([mcells], [mshift]) is in
     [prophecy/syn_type.v], next to the byte-preserving maps ([syn_bincl]). *)
 
+Lemma Forall_concat_imap {A B} (P: B → Prop) (f: nat → A → list B) (xs: list A) :
+  (∀ k x, xs !! k = Some x → Forall P (f k x)) → Forall P (concat (imap f xs)).
+Proof.
+  revert f. induction xs as [|x xs IH]; intros f Hf; [constructor|].
+  rewrite imap_cons /=. apply Forall_app. split; [by apply (Hf 0%nat)|].
+  apply IH. intros k y Hk. by apply (Hf (S k)).
+Qed.
+
+Lemma Forall_concat_fmap {A B} (P: B → Prop) (f: A → list B) (xs: list A) :
+  (∀ j x, xs !! j = Some x → Forall P (f x)) → Forall P (concat (f <$> xs)).
+Proof.
+  induction xs as [|x xs IH]; intros Hf; [constructor|]. simpl. apply Forall_app.
+  split; [by apply (Hf 0%nat)|]. apply IH. intros j y Hj. by apply (Hf (S j)).
+Qed.
+
+Lemma Forall_mshift (P: nat * positive * mty → Prop) o cl :
+  Forall (λ c, P ((o + c.1.1)%nat, c.1.2, c.2)) cl → Forall P (mshift o cl).
+Proof. intros H. rewrite /mshift Forall_fmap. done. Qed.
+
+(** The cells of a value of nonzero size lie within its bytes. *)
+Lemma frepr_mcells_bound R m fbs fv :
+  reg_wf R → frepr R m fbs fv →
+  Forall (λ c, mty_size c.2 ≠ 0%nat → (c.1.1 + mty_size c.2 ≤ length fbs)%nat) (mcells m fv).
+Proof.
+  intros HR. induction 1 as [m g cs Hg|m bs v Hdec|fs sz al fbs fvs Hlen Hlenf Hfs IH Hpad
+    |vars d sz al fbs t vm o tg w Hlen Hd Ht0 Hvm Hw IH Hpad Hrd
+    |fs chs sz al fbs ces ufs Hlen Hnd Hufs Hdisj Hce Hfs IH Hpad].
+  - simpl. apply Forall_singleton. intros _. rewrite length_fmap /=. by rewrite (reg_wf_length _ _ _ _ HR Hg).
+  - rewrite mcells_lift. constructor.
+  - rewrite mcells_tuple. apply Forall_concat_imap. intros k fvk Hk.
+    destruct (fs !! k) as [[o fm]|] eqn:Hf; [|constructor].
+    apply Forall_mshift. eapply Forall_impl; [exact (IH k (o, fm) fvk Hf Hk)|].
+    intros c Hc Hs. specialize (Hc Hs). simpl in Hc.
+    rewrite /list_slice length_take length_drop in Hc. simpl in Hs |- *. lia.
+  - rewrite mcells_enum Hvm. apply Forall_mshift. eapply Forall_impl; [exact IH|].
+    intros c Hc Hs. specialize (Hc Hs). rewrite /list_slice length_take length_drop in Hc. simpl in Hs |- *. lia.
+  - rewrite mcells_union. apply Forall_concat_fmap. intros j e Hj.
+    destruct (Forall2_lookup_l _ _ _ _ _ Hufs Hj) as ([o fm] & Hf & Hef). rewrite Hef.
+    apply Forall_mshift. eapply Forall_impl; [exact (IH j e (o, fm) Hj Hf)|].
+    intros c Hc Hs. specialize (Hc Hs). simpl in Hc.
+    rewrite /list_slice length_take length_drop in Hc. simpl in Hs |- *. lia.
+Qed.
+
 Section gcells_defs.
   Context `{!lrustGS Σ, !llft_logicGS Σ, !gcellsGS Σ}.
   Implicit Types (l : loc) (m : mty) (fv : FValue) (fbs : list (positive + abyte)).
@@ -129,18 +176,32 @@ Section gcells_defs.
       creation, [gcell_create]; the facts about it are in the types of the cell and of its
       permission, [typing/pcell.v].) *)
   Definition gcell_reg (g : positive) (γ : gmb_name) (m : mty) : iProp Σ :=
-    g ↪[gcells_name]□ (γ, m) ∗ ⌜(∀ a, m ≠ never_mty a) ∧ gmb_a_name γ = g⌝.
+    g ↪[gcells_name]□ (γ, m) ∗ ⌜(∀ a, m ≠ never_mty a) ∧ gmb_a_name γ = g ∧
+      (mty_size m = 0 → ∃ v, decode_value m [] = Some v)⌝.
+
+  (** The move right of a cell of type [m] at [l], as owned by its bytes: the move right
+      [gca γ l] for a cell of nonzero size; nothing for a zero-sized cell, whose contents
+      have no bytes (its move right is held by its permission, [gcell_perm]). *)
+  Definition gcell_mr (γ : gmb_name) (m : mty) (l : loc) : iProp Σ :=
+    (if decide (mty_size m = 0) then True else gca γ l)%I.
+
+  (** The permission of a cell of type [m] at the contents [fv]: the [b] side of its
+      instance; for a zero-sized cell also its move right, at the fixed placement
+      [gcell_zloc] (the contents of a zero-sized cell do not depend on their location,
+      [gcont_c_zst_loc]). *)
+  Definition gcell_perm (γ : gmb_name) (m : mty) (fv : FValue) : iProp Σ :=
+    (if decide (mty_size m = 0) then gca γ gcell_zloc ∗ gmb_b (S:=loc) γ fv else gmb_b (S:=loc) γ fv)%I.
 
   (** Plain bytes of fancy bytes, at their locations. *)
   Definition gfb l (fb : positive + abyte) : iProp Σ :=
     match fb with inl _ => True | inr b => l ↦b [b] end.
   Definition gfbytes l fbs : iProp Σ := [∗ list] i ↦ fb ∈ fbs, gfb (l +ₗ i) fb.
 
-  (** The move rights of the cells nested in [fv], at their locations (following the
-      structure of [m]). *)
+  (** The move rights of the cells of nonzero size nested in [fv], at their locations
+      (following the structure of [m]), and the registry facts of all of them. *)
   Fixpoint gcells l m fv {struct fv} : iProp Σ :=
     match fv with
-    | FVCell g => ∃ γ, gcell_reg g γ m ∗ gca γ l
+    | FVCell g => ∃ γ, gcell_reg g γ m ∗ gcell_mr γ m l
     | FVTuple fvs =>
         match m with
         | MTuple fs _ _ =>
@@ -218,6 +279,22 @@ Section gcells_defs.
   Proof. apply _. Qed.
   Global Instance gcells_ctx_persistent : Persistent gcells_ctx.
   Proof. apply _. Qed.
+  Global Instance gcell_mr_timeless γ m l : Timeless (gcell_mr γ m l).
+  Proof. rewrite /gcell_mr. case_decide; apply _. Qed.
+  Global Instance gcell_perm_timeless γ m fv : Timeless (gcell_perm γ m fv).
+  Proof. rewrite /gcell_perm. case_decide; apply _. Qed.
+
+  Lemma gcell_mr_zst γ m l : mty_size m = 0 → gcell_mr γ m l ⊣⊢ True.
+  Proof. intros. rewrite /gcell_mr decide_True //. Qed.
+  Lemma gcell_mr_zst_intro γ m l : mty_size m = 0 → ⊢ gcell_mr γ m l.
+  Proof. intros. rewrite /gcell_mr decide_True //. Qed.
+  Lemma gcell_mr_nz γ m l : mty_size m ≠ 0 → gcell_mr γ m l ⊣⊢ gca γ l.
+  Proof. intros. rewrite /gcell_mr decide_False //. Qed.
+  Lemma gcell_perm_zst γ m fv :
+    mty_size m = 0 → gcell_perm γ m fv ⊣⊢ gca γ gcell_zloc ∗ gmb_b (S:=loc) γ fv.
+  Proof. intros. rewrite /gcell_perm decide_True //. Qed.
+  Lemma gcell_perm_nz γ m fv : mty_size m ≠ 0 → gcell_perm γ m fv ⊣⊢ gmb_b (S:=loc) γ fv.
+  Proof. intros. rewrite /gcell_perm decide_False //. Qed.
   Global Instance gfb_timeless l fb : Timeless (gfb l fb).
   Proof. destruct fb; apply _. Qed.
   Global Instance gfbytes_timeless l fbs : Timeless (gfbytes l fbs).
@@ -288,7 +365,7 @@ Section gcells_defs.
 
   (** The cells, as a list ([mcells]). *)
   Definition gcell_at l (c : nat * positive * mty) : iProp Σ :=
-    ∃ γ, gcell_reg c.1.2 γ c.2 ∗ gca γ (l +ₗ Z.of_nat c.1.1).
+    ∃ γ, gcell_reg c.1.2 γ c.2 ∗ gcell_mr γ c.2 (l +ₗ Z.of_nat c.1.1).
 
   Lemma gcell_at_shift l o c : gcell_at (l +ₗ Z.of_nat o) c ⊣⊢ gcell_at l ((o + c.1.1)%nat, c.1.2, c.2).
   Proof. rewrite /gcell_at /= shift_loc_assoc_nat. done. Qed.
@@ -422,32 +499,28 @@ Section gcells_defs.
     rewrite gfbytes_bytes. iExists bs. by iFrame.
   Qed.
 
-  (** ** The cells of the contents are distinct *)
+  (** ** The cells of separate contents agree *)
 
-  (** A cell embedded in [fv] (at the structure of [m]) is owned by [gcells]. *)
+  (** A cell embedded in [fv] (at the structure of [m]) is registered at its type in [R]. *)
   Lemma gcells_cell_in R m fbs fv l g :
     frepr R m fbs fv → g ∈ fv_cells fv →
-    gcells l m fv -∗ ∃ γ m' (o : nat), gcell_reg g γ m' ∗ gca γ (l +ₗ o).
+    gcells l m fv -∗ ∃ γ m' cs, ⌜R !! g = Some (m', cs)⌝ ∗ gcell_reg g γ m'.
   Proof.
     intros Hrep. revert l. induction Hrep as [m g' cs Hg'|m bs v Hdec|fs sz al fbs fvs Hlen Hlenf Hfs IH Hpad
       |vars dc sz al fbs t vm o tg d Hlen Hdc Ht0 Hvm Hd IH Hpad
       |fs chs sz al fbs ces ufs Hlen Hnd Hufs Hdisj Hce Hfs IH Hpad]; intros l Hg.
-    - apply elem_of_list_singleton in Hg as ->. iIntros "(%γ & Hreg & Ha)". iExists γ, m, 0%nat.
-      rewrite shift_loc_0_nat. iFrame.
+    - apply elem_of_list_singleton in Hg as ->. iIntros "(%γ & Hreg & _)". iExists γ, m, cs.
+      by iFrame.
     - rewrite fv_cells_lift in Hg. by apply not_elem_of_nil in Hg.
     - destruct (fv_cells_tuple_inv _ _ Hg) as (k & fvk & Hk & Hgk).
       destruct (fs !! k) as [[o fm]|] eqn:Hf; [|apply lookup_ge_None in Hf; apply lookup_lt_Some in Hk; lia].
       rewrite gcells_tuple. iIntros "H". iDestruct (big_sepL_lookup with "H") as "H"; [done|].
-      rewrite Hf. iDestruct (IH k (o, fm) fvk Hf Hk (l +ₗ o) Hgk with "H") as (γ m' o') "[Hreg Ha]".
-      iExists γ, m', (o + o')%nat. rewrite shift_loc_assoc_nat. iFrame.
-    - rewrite gcells_enum Hvm. iIntros "H".
-      iDestruct (IH (l +ₗ o) Hg with "H") as (γ m' o') "[Hreg Ha]".
-      iExists γ, m', (o + o')%nat. rewrite shift_loc_assoc_nat. iFrame.
+      rewrite Hf. iApply (IH k (o, fm) fvk Hf Hk (l +ₗ o) Hgk with "H").
+    - rewrite gcells_enum Hvm. iIntros "H". iApply (IH (l +ₗ o) Hg with "H").
     - destruct (fv_cells_union_inv _ _ _ Hg) as (j & e & Hj & Hge).
       destruct (Forall2_lookup_l _ _ _ _ _ Hufs Hj) as ([o fm] & Hf & Hef).
       rewrite gcells_union. iIntros "H". iDestruct (big_sepL_lookup with "H") as "H"; [done|].
-      rewrite Hef. iDestruct (IH j e (o, fm) Hj Hf (l +ₗ o) Hge with "H") as (γ m' o') "[Hreg Ha]".
-      iExists γ, m', (o + o')%nat. rewrite shift_loc_assoc_nat. iFrame.
+      rewrite Hef. iApply (IH j e (o, fm) Hj Hf (l +ₗ o) Hge with "H").
   Qed.
 
   Lemma gcell_reg_agree g γ γ' m m' : gcell_reg g γ m -∗ gcell_reg g γ' m' -∗ ⌜γ = γ' ∧ m = m'⌝.
@@ -460,18 +533,24 @@ Section gcells_defs.
   Proof. by iIntros "[_ [$ _]]". Qed.
 
   Lemma gcell_reg_key g γ m : gcell_reg g γ m -∗ ⌜gmb_a_name γ = g⌝.
-  Proof. by iIntros "[_ [_ $]]". Qed.
+  Proof. by iIntros "[_ [_ [$ _]]]". Qed.
 
-  (** Two separate contents have no common cell. *)
-  Lemma gcells_disj R1 R2 m1 m2 fbs1 fbs2 fv1 fv2 l1 l2 :
-    frepr R1 m1 fbs1 fv1 → frepr R2 m2 fbs2 fv2 →
-    gcells l1 m1 fv1 -∗ gcells l2 m2 fv2 -∗ ⌜∀ g, g ∈ fv_cells fv1 → g ∉ fv_cells fv2⌝.
+  (** A zero-sized registered type has a value of no bytes. *)
+  Lemma gcell_reg_zst g γ m :
+    mty_size m = 0 → gcell_reg g γ m -∗ ⌜∃ v, decode_value m [] = Some v⌝.
+  Proof. iIntros (Hz) "[_ [_ [_ %H]]]". iPureIntro. by apply H. Qed.
+
+  (** Two contents (separate or not) register their common cells at the same entry. *)
+  Lemma gcells_agree R1 R2 m1 m2 fbs1 fbs2 fv1 fv2 l1 l2 :
+    reg_wf R1 → reg_wf R2 → frepr R1 m1 fbs1 fv1 → frepr R2 m2 fbs2 fv2 →
+    gcells l1 m1 fv1 -∗ gcells l2 m2 fv2 -∗
+    ⌜∀ g, g ∈ fv_cells fv1 → g ∈ fv_cells fv2 → R1 !! g = R2 !! g⌝.
   Proof.
-    iIntros (H1 H2) "C1 C2 %g %Hg1 %Hg2".
-    iDestruct (gcells_cell_in with "C1") as (γ1 m1' o1) "[Hreg1 Ha1]"; [done..|].
-    iDestruct (gcells_cell_in with "C2") as (γ2 m2' o2) "[Hreg2 Ha2]"; [done..|].
-    iDestruct (gcell_reg_agree with "Hreg1 Hreg2") as %[<- _].
-    iApply (gmb_a_excl with "Ha1 Ha2").
+    iIntros (HR1 HR2 H1 H2) "C1 C2 %g %Hg1 %Hg2".
+    iDestruct (gcells_cell_in with "C1") as (γ1 m1' cs1 HL1) "Hreg1"; [done..|].
+    iDestruct (gcells_cell_in with "C2") as (γ2 m2' cs2 HL2) "Hreg2"; [done..|].
+    iDestruct (gcell_reg_agree with "Hreg1 Hreg2") as %[_ <-].
+    rewrite HL1 HL2. rewrite (proj1 (HR1 _ _ _ HL1)) (proj1 (HR2 _ _ _ HL2)). done.
   Qed.
 
   (** ** Contents of tuples and enums *)
@@ -493,11 +572,12 @@ Section gcells_defs.
   Qed.
 
   (** A representation can be moved to a registry that also contains another registry
-      [R2], in which the representations of values with other cells stay valid. *)
+      [R2], in which the representations of values whose common cells have the same entries
+      stay valid. *)
   Lemma frepr_union_l R1 R2 m1 fbs1 fv1 :
     frepr R1 m1 fbs1 fv1 → reg_wf R1 → reg_wf R2 →
     ∃ R, frepr R m1 fbs1 fv1 ∧ reg_wf R ∧
-      ∀ m fbs fv, frepr R2 m fbs fv → (∀ g, g ∈ fv_cells fv1 → g ∉ fv_cells fv) →
+      ∀ m fbs fv, frepr R2 m fbs fv → (∀ g, g ∈ fv_cells fv1 → g ∈ fv_cells fv → R1 !! g = R2 !! g) →
         frepr R m fbs fv.
   Proof.
     intros H1 HR1 HR2.
@@ -512,24 +592,70 @@ Section gcells_defs.
       + apply map_lookup_filter_Some in HL as [HL _]. by eapply HR1.
       + by eapply HR2.
     - intros m fbs fv H2 Hd. eapply frepr_restrict; [done|]. intros g Hg.
-      rewrite lookup_union_r //. apply map_lookup_filter_None. right. intros e _ Hin.
-      by apply (Hd g).
+      destruct (decide (g ∈ fv_cells fv1)) as [Hg1|Hg1].
+      + destruct (frepr_cells_in _ _ _ _ _ H1 Hg1) as (m' & cs & HR & _).
+        rewrite (lookup_union_Some_l _ _ _ (m', cs)); [by rewrite -(Hd g Hg1 Hg) HR|].
+        by apply map_lookup_filter_Some.
+      + rewrite lookup_union_r //. apply map_lookup_filter_None. right. intros e _ Hin.
+        by apply Hg1.
   Qed.
 
-  (** The cells of separate contents are distinct from those of a list of contents. *)
-  Lemma gcells_disj_list R1 R2 m1 fbs1 fv1 l1 l (ps : list ((nat * mty) * FValue)) :
+  (** The cells of contents agree with those of a list of contents. *)
+  Lemma gcells_agree_list R1 R2 m1 fbs1 fv1 l1 l (ps : list ((nat * mty) * FValue)) :
+    reg_wf R1 → reg_wf R2 →
     frepr R1 m1 fbs1 fv1 → (∀ k p, ps !! k = Some p → ∃ fbs, frepr R2 p.1.2 fbs p.2) →
     gcells l1 m1 fv1 -∗ ([∗ list] p ∈ ps, gcells (l +ₗ Z.of_nat p.1.1) p.1.2 p.2) -∗
-    ⌜∀ k p g, ps !! k = Some p → g ∈ fv_cells fv1 → g ∉ fv_cells p.2⌝.
+    ⌜∀ k p g, ps !! k = Some p → g ∈ fv_cells fv1 → g ∈ fv_cells p.2 → R1 !! g = R2 !! g⌝.
   Proof.
-    iIntros (H1 Hps) "C Cs". iInduction ps as [|p ps] "IH" forall (Hps).
+    iIntros (HR1 HR2 H1 Hps) "C Cs". iInduction ps as [|p ps] "IH" forall (Hps).
     - iPureIntro. intros ???. by rewrite lookup_nil.
     - rewrite big_sepL_cons. iDestruct "Cs" as "[C' Cs]".
       destruct (Hps 0%nat p eq_refl) as [fbs Hp].
-      iDestruct (gcells_disj with "C C'") as %Hd0; [done|done|].
+      iDestruct (gcells_agree R1 R2 with "C C'") as %Hd0; [done..|].
       iDestruct ("IH" with "[%] C Cs") as %Hd1.
       { intros k p' Hk. by apply (Hps (S k)). }
       iPureIntro. intros [|k] p' g Hk; simplify_eq/=; [apply Hd0|by apply (Hd1 k)].
+  Qed.
+
+  (** ** Zero-sized contents
+
+  The contents of a zero-sized type have no bytes, and all their nested cells are
+  zero-sized ([frepr_mcells_bound]): they are only registry facts, persistent and
+  independent of the location. *)
+  Lemma gcells_zst_pers R l m fbs fv :
+    reg_wf R → frepr R m fbs fv → mty_size m = 0 →
+    gcells l m fv -∗ □ ∀ l', gcells l' m fv.
+  Proof.
+    iIntros (HR Hrep Hz) "C". have Hb := frepr_mcells_bound _ _ _ _ HR Hrep.
+    rewrite (frepr_length _ _ _ _ HR Hrep) Hz in Hb.
+    rewrite gcells_mcells.
+    iDestruct (big_sepL_impl _ (λ _ c, ∃ γ, gcell_reg c.1.2 γ c.2)%I with "C []") as "#H".
+    { iIntros "!>" (k c _) "(%γ & #Hreg & _)". by iExists γ. }
+    iIntros "!>" (l'). rewrite gcells_mcells. iApply (big_sepL_impl with "H").
+    iIntros "!>" (k c Hk) "(%γ & Hreg)". iExists γ. iFrame "Hreg".
+    have Hc := Forall_lookup_1 _ _ _ _ Hb Hk. simpl in Hc.
+    rewrite gcell_mr_zst //. lia.
+  Qed.
+
+  Lemma gcont_c_zst_pers m l l' fv fbs :
+    mty_size m = 0 → gcont_c m l fv fbs -∗ □ gcont_c m l' fv fbs.
+  Proof.
+    iIntros (Hz) "(%R & _ & [%Hrep %HR] & C)".
+    iDestruct (gcells_zst_pers with "C") as "#Cp"; [done..|].
+    have Hl := frepr_length _ _ _ _ HR Hrep. rewrite Hz in Hl.
+    destruct fbs; [|done]. iIntros "!>". iExists R. iSplit; [by rewrite /gfbytes|]. iSplit; [done|].
+    iApply "Cp".
+  Qed.
+
+  Lemma gcont_c_zst_loc m l l' fv fbs :
+    mty_size m = 0 → gcont_c m l fv fbs -∗ gcont_c m l' fv fbs.
+  Proof. iIntros (Hz) "C". by iDestruct (gcont_c_zst_pers _ _ l' with "C") as "#$". Qed.
+
+  Lemma gcont_zst_loc m l l' fv :
+    mty_size m = 0 → gcont l m fv -∗ gcont l' m fv.
+  Proof.
+    rewrite !gcont_c_ex. iIntros (Hz) "[%fbs C]". iExists fbs.
+    by iApply (gcont_c_zst_loc with "C").
   Qed.
 
 End gcells_defs.

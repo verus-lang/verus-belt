@@ -658,7 +658,7 @@ Section bytes_exact.
       split_and!; [by intros ???|done|]. intros ???. by rewrite lookup_nil.
     - iIntros "H". iDestruct (big_sepL2_cons_inv_l with "H") as (fbs1 fbss' ->) "[(%R1 & [%H1 %HR1] & C1) Hs]".
       iDestruct (IH with "Hs") as (R2) "([%HR2 [%Hlen %Hreps]] & Cs)".
-      iDestruct (gcells_disj_list R1 R2 with "C1 Cs") as %Hd; [done| |].
+      iDestruct (gcells_agree_list R1 R2 with "C1 Cs") as %Hd; [done|done|done| |].
       { intros k p' Hk. destruct (lookup_lt_is_Some_2 fbss' k) as [fbs' Hfbs'].
         { rewrite Hlen. by eapply lookup_lt_Some. }
         exists fbs'. by eapply Hreps. }
@@ -666,7 +666,7 @@ Section bytes_exact.
       iExists R. rewrite big_sepL_cons. iFrame.
       iPureIntro. split_and!; [done|simpl; lia|].
       intros [|k] p' fbs; simpl; intros Hk Hf; simplify_eq; [done|].
-      apply Htr; [by eapply Hreps|]. intros g Hg. by eapply Hd.
+      apply Htr; [by eapply Hreps|]. intros g Hg Hg'. by eapply Hd.
   Qed.
 
   (** The contents of a tuple from those of its fields, over plain bytes [bs] outside the
@@ -1193,15 +1193,17 @@ Qed.
 Section union_fold.
   Context `{!typeG Σ}.
 
-  Local Lemma gcells_disj_merge {I} R1 R2 m1 fbs1 fv1 l1 l (js: list I) (m: I → mty) (o: I → nat)
+  Local Lemma gcells_agree_merge {I} R1 R2 m1 fbs1 fv1 l1 l (js: list I) (m: I → mty) (o: I → nat)
       (ofv: I → option FValue) (fbsf: I → list fbyte) :
+    reg_wf R1 → reg_wf R2 →
     frepr R1 m1 fbs1 fv1 → (∀ j fv, j ∈ js → ofv j = Some fv → frepr R2 (m j) (fbsf j) fv) →
     gcells l1 m1 fv1 -∗
     ([∗ list] j ∈ js, match ofv j with Some fv => gcells (l +ₗ o j) (m j) fv | None => True end) -∗
-    ⌜∀ j fv g, j ∈ js → ofv j = Some fv → g ∈ fv_cells fv1 → g ∉ fv_cells fv⌝ ∗ gcells l1 m1 fv1 ∗
+    ⌜∀ j fv g, j ∈ js → ofv j = Some fv → g ∈ fv_cells fv1 → g ∈ fv_cells fv → R1 !! g = R2 !! g⌝ ∗
+    gcells l1 m1 fv1 ∗
     ([∗ list] j ∈ js, match ofv j with Some fv => gcells (l +ₗ o j) (m j) fv | None => True end).
   Proof.
-    iIntros (H1 Hjs) "C Cs". iInduction js as [|j js] "IH" forall (Hjs).
+    iIntros (HR1 HR2 H1 Hjs) "C Cs". iInduction js as [|j js] "IH" forall (Hjs).
     - iFrame. iPureIntro. intros ??? Hj. by apply not_elem_of_nil in Hj.
     - rewrite !big_sepL_cons. iDestruct "Cs" as "[C' Cs]".
       iDestruct ("IH" with "[%] C Cs") as "(%Hd1 & C & Cs)".
@@ -1209,7 +1211,7 @@ Section union_fold.
       destruct (ofv j) as [fv|] eqn:Hj; last first.
       { iFrame. iPureIntro. intros j' fv' g [->|Hj']%elem_of_cons; [by rewrite Hj|]. by apply Hd1. }
       have Hr := Hjs j fv (elem_of_list_here _ _) Hj.
-      iDestruct (gcells_disj with "C C'") as %Hd0; [done|done|]. iFrame.
+      iDestruct (gcells_agree R1 R2 with "C C'") as %Hd0; [done..|]. iFrame.
       iPureIntro. intros j' fv' g [->|Hj']%elem_of_cons; [rewrite Hj; intros [= <-]; apply Hd0|by apply Hd1].
   Qed.
 
@@ -1228,11 +1230,11 @@ Section union_fold.
       { iExists R2. rewrite big_sepL_cons Hj. iSplit; [|by iFrame]. iPureIntro. split; [done|].
         intros j' fv' [->|Hj']%elem_of_cons; [by rewrite Hj|]. by apply Hr2. }
       iDestruct "G" as (R1) "([%H1 %HR1] & C)".
-      iDestruct (gcells_disj_merge R1 R2 with "C Cs") as "(%Hd & C & Cs)"; [done|done|].
+      iDestruct (gcells_agree_merge R1 R2 with "C Cs") as "(%Hd & C & Cs)"; [done..|].
       destruct (frepr_union_l _ _ _ _ _ H1 HR1 HR2) as (R & H1' & HR & Htr).
       iExists R. rewrite big_sepL_cons Hj. iSplit; [|by iFrame]. iPureIntro. split; [done|].
       intros j' fv' [->|Hj']%elem_of_cons Hf; [rewrite Hj in Hf; by injection Hf as <-|].
-      apply Htr; [by apply Hr2|]. intros g Hg. by eapply Hd.
+      apply Htr; [by apply Hr2|]. intros g Hg Hg'. by eapply Hd.
   Qed.
 
   Lemma union_gho_own_fin {𝔄l} UL (tyl: typel 𝔄l) x d g tid :

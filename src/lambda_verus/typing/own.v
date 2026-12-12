@@ -150,7 +150,7 @@ Section own_ty.
         iSplitL "H"; [by iExists y|by iExists ys].
   Qed.
 
-  (** Separate exact contents at offsets of [l] have a common registry. *)
+  (** Exact contents at offsets of [l] have a common registry. *)
   Lemma gconts_c_union l (ps : list ((nat * mty) * FValue)) (fbss : list (list fbyte)) :
     ([∗ list] p; fbs ∈ ps; fbss, gcont_c p.1.2 (l +ₗ Z.of_nat p.1.1) p.2 fbs) ⊢
     ∃ R, ⌜reg_wf R ∧ length fbss = length ps ∧
@@ -164,7 +164,7 @@ Section own_ty.
       split_and!; [by intros ???|done|]. intros ???. by rewrite lookup_nil.
     - iIntros "H". iDestruct (big_sepL2_cons_inv_l with "H") as (fbs1 fbss' ->) "[(%R1 & F1 & [%H1 %HR1] & C1) Hs]".
       iDestruct (IH with "Hs") as (R2) "([%HR2 [%Hlen %Hreps]] & Fs & Cs)".
-      iDestruct (gcells_disj_list R1 R2 with "C1 Cs") as %Hd; [done| |].
+      iDestruct (gcells_agree_list R1 R2 with "C1 Cs") as %Hd; [done|done|done| |].
       { intros k p' Hk. destruct (lookup_lt_is_Some_2 fbss' k) as [fbs' Hfbs'].
         { rewrite Hlen. by eapply lookup_lt_Some. }
         exists fbs'. by eapply Hreps. }
@@ -172,7 +172,7 @@ Section own_ty.
       iExists R. rewrite big_sepL2_cons big_sepL_cons. iFrame.
       iPureIntro. split_and!; [done|simpl; lia|].
       intros [|k] p' fbs; simpl; intros Hk Hf; simplify_eq; [done|].
-      apply Htr; [by eapply Hreps|]. intros g Hg. by eapply Hd.
+      apply Htr; [by eapply Hreps|]. intros g Hg Hg'. by eapply Hd.
   Qed.
 
   (** The exact contents of a tuple: those of its fields at their offsets, over the bytes

@@ -1,8 +1,8 @@
 (** * Sharing compound places (see [design_docs/shrblocked-lty.md], §3)
 
   - The shared view of a struct is the separating conjunction of the shared views of its
-    fields and a guard of its padding ([shr_view_struct]), for fields without zero-sized cells
-    ([NoZCell]; the guards of their bytes combine, [bytes_grd_struct] of [bytes_comb.v]).
+    fields and a guard of its padding ([shr_view_struct]), for sized fields (the guards of
+    their bytes combine, [bytes_grd_struct] of [bytes_comb.v]).
   - The compound share ([lty_shrok] of [place_share.v]): a sized compound place below no
     shared reference and no resolved unique borrow, in [Owned] mode or at the whole referent of
     a unique borrow (in its body, [vroot_bacc_cpd] of [place_read.v]), is shared as a whole at
@@ -125,7 +125,7 @@ Section shrin_share.
 
   (** The value shared of an exactly shareable place of [lty_ushapeb] is its value. *)
   Lemma lty_rfn_sval_exact_u {𝔄} (lt: lty 𝔄) :
-    lty_shrin lt → syn_sized 𝔄 ∨ lty_ushapeb lt = true → (∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_nozcell 𝔅) →
+    lty_shrin lt → syn_sized 𝔄 ∨ lty_ushapeb lt = true → (∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_sized 𝔅) →
     ∀ x ζm q y, prfn_sval (lty_rfn lt x ζm q) y → y = x.
   Proof.
     intros Hs [Hz|Hu] He; [by apply lty_rfn_sval_exact; [|left|]|].
@@ -211,7 +211,7 @@ Section shrin_share.
       is in memory ([node_xsview]). *)
   Definition shrin_share_stmt (F: coPset) (α: lft) {𝔄} (lt: lty 𝔄) : Prop :=
     lty_ushrin lt → syn_sized 𝔄 ∨ lty_sshape lt →
-    ∀ bk iv m y ζm q tπ d g tid l, (∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_nozcell 𝔅) →
+    ∀ bk iv m y ζm q tπ d g tid l, (∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_sized 𝔅) →
     ptr_valid_range l (syn_vbsize y) →
     ⊢ llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ bk_wf bk -∗ lty_cfacts α lt -∗ £(lty_scnt lt) -∗
       ltype_obownb bk true false false iv lt m (lty_pat lt) (lty_rfn lt y ζm q) tπ d g tid l ={F}=∗
@@ -499,17 +499,17 @@ Section shrin_share.
       destruct y as [y ys]. destruct Hv as [Hv1 Hv2], Hs as [Hs1 Hs2].
       move: Hnz => /andb_True [Hz1 Hz2]. destruct offs as [|o offs]; [by iIntros "[]"|].
       rewrite fields_rfn_cons /=. iIntros "[F Fs]".
-      iDestruct (Hlt Hv1 Hs1 (syn_nozcell_sized _ Hz1) with "F") as %H1.
+      iDestruct (Hlt Hv1 Hs1 Hz1 with "F") as %H1.
       iDestruct (IH' ys Hv2 Hs2 Hz2 (S j) offs with "Fs") as %H2. done.
     - (* A shared-blocked place: a leaf, or the shared value of its shared view, which is the
          value. *)
       destruct Hs as [Hs _]. destruct (lty_ofty_case ltc) as [[ty ->]|Hn].
       { iIntros "_ !%". apply prfn_sval_in_refl. }
-      have He : ∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_nozcell 𝔅 by intros ? ->; apply syn_sized_slice in Hz.
+      have He : ∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_sized 𝔅 by intros ? ->; apply syn_sized_slice in Hz.
       rewrite /= Hn /=. iIntros "V". iDestruct "V" as (y' Hy') "_".
       have Heq := lty_rfn_sval_exact ltc Hs (or_introl Hz) He _ _ _ _ Hy'. by subst y'.
     - (* An enum: at the variant of the value, the shared value of its payload. *)
-      destruct Hs as [Hnz Hs]. have Hzi := syn_nozcell_sized _ Hnz.
+      destruct Hs as [Hnz Hs]. have Hzi := Hnz.
       cbn [lty_view lty_pat lty_rfn pat_sum].
       destruct (psum_proj i y) as [y0|] eqn:Hy; last first.
       { rewrite /prfn_dummy /view_sum. by iIntros "[]". }
@@ -535,7 +535,7 @@ Section shrin_share.
         cbn [uvchild]. rewrite (_: pat_nth _ j = lty_pat lt); [|by rewrite /pat_nth /= hcmap_lookup Hlt].
         have Hvj := Hv j. have Hsj := Hs j. rewrite Hlt in Hvj Hsj.
         destruct Hvj as (_ & _ & Hvj). destruct Hsj as [Hnz Hsj].
-        iDestruct (IH j lt Hlt Hvj Hsj (syn_nozcell_sized _ Hnz) with "V") as %H.
+        iDestruct (IH j lt Hlt Hvj Hsj Hnz with "V") as %H.
         iPureIntro. by eexists. }
       iPureIntro. by apply prfn_sval_union_entries.
   Qed.
@@ -628,7 +628,7 @@ Section shrin_share.
   (** The fields of a struct, in parallel. *)
   Lemma fields_shrin_share {iv: bool} F α bk {𝔄l} (lts: hlist lty 𝔄l) :
     lazyE ⊆ F → HForall (λ _ lt, shrin_share_stmt F α lt) lts → ltys_shrinb true lts →
-    ∀ m ζm q j ys offs tπs d g tid l, forallb syn_nozcell 𝔄l → length offs = length 𝔄l →
+    ∀ m ζm q j ys offs tπs d g tid l, forallb syn_sized 𝔄l → length offs = length 𝔄l →
     (∀ k (o: nat) 𝔅, offs !! k = Some o → 𝔄l !! k = Some 𝔅 →
       ptr_valid_range (l +ₗ o) (syn_bsize 𝔅)) →
     ⊢ llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ bk_wf bk -∗ foldr bi_sep True (hcmap (λ _ lt, lty_cfacts α lt) lts) -∗
@@ -649,7 +649,7 @@ Section shrin_share.
     { iIntros "_ _ _ _ _ _ %Ht". subst tπs. iApply (keep_share with "[]"); [by iPureIntro|].
       by iExists -[], []. }
     destruct Hs as [Hs1 Hs2]. move: Hnz => /andb_True [Hz1 Hz2].
-    have Hsz := syn_nozcell_sized _ Hz1. have ? : Sized 𝔄 := Hsz.
+    have Hsz := Hz1. have ? : Sized 𝔄 := Hsz.
     destruct offs as [|o offs]; [done|]. simpl in Hlen.
     iIntros "#LFT #PROPH #UNIQ #W [#Hf #Hfs] £". iDestruct (lc_split with "£") as "[£1 £s]".
     destruct tπs as [|tπ tπs]; [by iIntros "[]"|]. iIntros "[C Cs]".
@@ -1020,7 +1020,7 @@ Section shrin_share.
          is aligned by the facts of the box ([oroot_ok], [node_view_box_pointee]). *)
       destruct Hs as (Hzp & Hs). destruct Hz as [Hz|[]]. have ? : Sized _ := Hz.
       rewrite syn_vbsize_sized // in Hv.
-      have Hep := lty_box_shrin_enozcell lt Hzp. have Hzs := lty_box_shrin_ssized lt Hzp.
+      have Hep := lty_box_shrin_esized lt Hzp. have Hzs := lty_box_shrin_ssized lt Hzp.
       iIntros "#LFT #PROPH #UNIQ #W #Hf £ Own". iDestruct (lc_split 1 with "£") as "[_ £]".
       destruct y as [[l' bs0] y0]. set r' := lty_rfn lt y0 ζm (false :: q).
       have Hpm0 : prfn_pmeta r' = syn_pmeta y0 by apply lty_box_rfn_pmeta.
@@ -1117,7 +1117,7 @@ Section shrin_share.
         * by iApply (vbytes_xgrd_trans_r with "Inclα").
     - (* An enum at a variant: its payload, and the rest of its bytes, lent to [α]. *)
       destruct Hs as [Hnz Hs]. destruct Hz as [Hz|[]]. have ? : Sized _ := Hz.
-      have Hzi := syn_nozcell_sized _ Hnz. have ? : Sized (𝔄l !!ₗ i) := Hzi.
+      have Hzi := Hnz. have ? : Sized (𝔄l !!ₗ i) := Hzi.
       rewrite syn_vbsize_sized // in Hv.
       iIntros "#LFT #PROPH #UNIQ #W #Hf £ Own". iDestruct (lc_split 1 with "£") as "[_ £]".
       cbn [lty_rfn]. destruct (psum_proj i y) as [y0|] eqn:Hy; last first.
@@ -1148,7 +1148,7 @@ Section shrin_share.
         rewrite !node_view_sized !node_xgrd_sized. iSplit.
         * iApply (shr_view_sum with "[] V"); [done|done|].
           iExists b1, b2. iApply (lguards_weaken_later with "GR"). lia.
-        * by iApply (bytes_xgrd_sum_r with "GR Z"); [done|by rewrite ty_bsize_eq].
+        * iApply (bytes_xgrd_sum_r with "GR Z"). by rewrite ty_bsize_eq.
     - (* A shared reference: as an unblocked leaf of its folded type. *)
       destruct Hz as [Hz|[]]. have ? : Sized _ := Hz. rewrite syn_vbsize_sized // in Hv.
       iIntros "#LFT #PROPH #UNIQ #W #Hf £ [Own %Hvin]".
@@ -1181,7 +1181,7 @@ Section shrin_share.
         by iApply (res_bnode_cpd_share with "LFT W Hf Hr Own").
     - (* A slice of folded elements: each is shared, in parallel; one credit pays for the
          later of all their inheritances. *)
-      have Hz' := He 𝔄 eq_refl. have Hsz : Sized 𝔄 by apply syn_nozcell_sized.
+      have Hz' := He 𝔄 eq_refl. have Hsz : Sized 𝔄 by done.
       iIntros "#LFT #PROPH #UNIQ #W #Hf £ Own".
       iEval (cbn [ltype_obownb lty_rfn lty_pat]; rewrite /slice_bnode) in "Own".
       iDestruct "Own" as (tπs Htπ) "Own". iEval (rewrite /elems_bnode big_sepL2_fmap_l) in "Own".
@@ -1228,14 +1228,14 @@ Section shrin_share.
         iIntros "!>" (ty' Hty _). rewrite big_sepL2_fmap_r. iApply (big_sepL2_impl with "Z").
         iIntros "!>" (j x tπ' _ _) "Zy". by rewrite (bytes_xgrd_same _ _ _ _ ty').
     - (* An array of elements: each is shared, in parallel. *)
-      have Hz' := He 𝔄 eq_refl. have Hsz : Sized 𝔄 by apply syn_nozcell_sized.
+      have Hz' := He 𝔄 eq_refl. have Hsz : Sized 𝔄 by done.
       iIntros "#LFT #PROPH #UNIQ #W #Hf £ Own".
       iEval (cbn [ltype_obownb]; rewrite (array_bnode_rfn n lt (λ p, ltype_obownb bk true false false iv lt m p) y ζm q tπ d g tid l)) in "Own".
       iDestruct "Own" as (Hn tπs Htπ) "Own". subst n.
       iDestruct (big_sepL2_length with "Own") as %Hl.
       iDestruct (lc_big_sepL2 (lty_scnt lt) y tπs Hl with "£") as "£s".
       iCombine "£s Own" as "Own". rewrite -big_sepL2_sep.
-      have He' : ∀ ℭ, 𝔄 = sliceₛ ℭ → syn_nozcell ℭ by intros ? ->; apply syn_sized_slice in Hsz.
+      have He' : ∀ ℭ, 𝔄 = sliceₛ ℭ → syn_sized ℭ by intros ? ->; apply syn_sized_slice in Hsz.
       iMod (big_sepL2_shr_proc _ α m d _ (λ j x tπ',
         ([†α] ={lazyB}=∗ ltype_obownb bk true false false iv lt m (lty_pat lt)
           (lty_rfn lt x ζm (fcode j ++ q)) tπ' d g tid (l +ₗ (j * syn_bsize 𝔄)%nat)) ∗
@@ -1289,7 +1289,7 @@ Section shrin_share.
     - (* A split slice: its parts in parallel. *)
       destruct Hs as (Hlr & Hs1 & Hs2). destruct Hz as [Hz|[Hsh1 Hsh2]];
         [by apply syn_sized_slice in Hz|].
-      have Hz' := He 𝔄 eq_refl. have ? : Sized 𝔄 by apply syn_nozcell_sized.
+      have Hz' := He 𝔄 eq_refl. have ? : Sized 𝔄 by done.
       iIntros "#LFT #PROPH #UNIQ #W [#Hf1 #Hf2] £ Own".
       iEval (cbn [ltype_obownb]; rewrite (concat_bnode_rfn lt1 lt2 px _ _ y ζm q tπ d g tid l) //) in "Own".
       iDestruct "Own" as (Hpx tπ1 tπ2 Htπ) "(Own1 & Own2)". destruct Hpx as [Hok Hk].
@@ -1333,13 +1333,13 @@ Section shrin_share.
     - (* The slice place of an array: the shared views of its elements give its shared
          view. *)
       destruct Hs as (Hnz & Hfold & Hsh & Hs). destruct Hz as [Hz|[]]. have ? : Sized _ := Hz.
-      have ? : Sized 𝔄 by apply syn_nozcell_sized.
+      have ? : Sized 𝔄 by done.
       iIntros "#LFT #PROPH #UNIQ #W #Hf £ Own". iDestruct (lc_split 1 with "£") as "[_ £]".
       iEval (rewrite ltype_bown_asslice_sshape //) in "Own". iDestruct "Own" as "[Own Pd]".
       iAssert ⌜loc_aligned l (syn_align 𝔄)⌝%I as %Hal.
       { iDestruct "Pd" as "[_ %Hal]". by rewrite syn_align_array in Hal. }
       rewrite syn_vbsize_sized // syn_bsize_array in Hv.
-      have He' : ∀ ℭ, sliceₛ 𝔄 = sliceₛ ℭ → syn_nozcell ℭ by intros ? [= <-].
+      have He' : ∀ ℭ, sliceₛ 𝔄 = sliceₛ ℭ → syn_sized ℭ by intros ? [= <-].
       iMod (IH (lty_shrin_ushrin _ Hs) (or_intror Hsh) with "LFT PROPH UNIQ W Hf £ Own") as "Own";
         [done|by rewrite /= length_array_to_list|].
       iModIntro. iApply (step_fupdN_wand with "Own"). iIntros "Own".
@@ -1354,9 +1354,9 @@ Section shrin_share.
         iSplit; [done|].
         rewrite node_view_sized node_xgrd_sized /= Hfold. iSplit.
         { iApply shr_view_array_of_slice_view; [done|done|done|].
-          iApply "V"; iPureIntro; [done|by apply syn_nozcell_sized]. }
-        rewrite Hc. iApply bytes_xgrd_array_r; [done|done|done|done|].
-        iApply "Z"; iPureIntro; [done|by apply syn_nozcell_sized].
+          iApply "V"; iPureIntro; [done|done]. }
+        rewrite Hc. iApply bytes_xgrd_array_r; [done|done|done|].
+        iApply "Z"; iPureIntro; [done|done].
     - (* An unfolded union: its valid fields are shared in parallel at the backend of its
          storage, whose slots are lent to [α]. The shared value has the chunks of the
          refinement and the shared values of the fields. The guard of its frozen bytes is
@@ -1428,7 +1428,7 @@ Section shrin_share.
           iModIntro. iApply step_fupdN_intro; [done|]. iNext. iApply shr_proc_intro.
           iSplitR; [by iIntros "_ !>"|]. by iExists None. }
         destruct (ys -!! j) as [z|] eqn:Ez; [|by destruct (proj2 Hsomej (mk_is_Some _ _ eq_refl))].
-        destruct Hsj as [Hnz Hsj]. have Hzj := syn_nozcell_sized _ Hnz. have ? : Sized _ := Hzj.
+        destruct Hsj as [Hnz Hsj]. have Hzj := Hnz. have ? : Sized _ := Hzj.
         rewrite /uchild (Hp _ _ Ej).
         iDestruct (ultys_cfacts_lookup _ _ _ _ Ej with "Hf") as "#Hfj".
         iMod (IH j lt Ej Hsj (or_introl Hzj) (γ :: bk) false m z ζm (fcode j ++ q) (tπs j) d g tid
@@ -1634,7 +1634,7 @@ Section share_comp.
     have Hn : lty_ofty lt = false by destruct lt.
     have Hsn : ¬ lty_snode lt by intros ?; by apply (lty_snode_sized lt).
     have Ho : lty_openedb lt = false by destruct lt.
-    have He : ∀ ℭ, 𝔅 = sliceₛ ℭ → syn_nozcell ℭ.
+    have He : ∀ ℭ, 𝔅 = sliceₛ ℭ → syn_sized ℭ.
     { intros ? ->. by apply syn_sized_slice in Hz. }
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L #⧖ ⧗ ⧗s £s ⧗p Own".
     rewrite (syn_pmeta_sized _ sized). have Hdl: 1 ≤ pctx_dlev K by apply pctx_vroot_dlev.
@@ -1747,7 +1747,7 @@ Section share_comp.
   Proof.
     intros Hlb Hc [Hs Hok] Inclα Alv tid x₀ ζm D v Hp Hwf.
     have Hz : syn_sized 𝔅 by rename select (Sized _) into Hz'; exact Hz'.
-    have He : ∀ ℭ, 𝔅 = sliceₛ ℭ → syn_nozcell ℭ by intros ? ->; apply syn_sized_slice in Hz.
+    have He : ∀ ℭ, 𝔅 = sliceₛ ℭ → syn_sized ℭ by intros ? ->; apply syn_sized_slice in Hz.
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L #⧖ ⧗ ⧗s £s ⧗p Own".
     iApply (wp_wand with "[-]").
     { iApply (type_share_vplace_noshr_ucomp E L p K lt α Hlb Hc (lty_shrin_ushrin _ Hs) Hok Inclα Alv
@@ -1912,13 +1912,13 @@ Section share_comp.
       head fields, of its tail and of its padding (at its sized instance, [bytes_grd_struct_r]). *)
   Lemma vbytes_grd_tstruct_r {𝔄l 𝔅} `{!Sized 𝔅} G F n L (tyl: typel 𝔄l) (ty: type 𝔅) l
       (x: ~~(tstructₛ L (𝔄l ++ [sliceₛ 𝔅]))) :
-    forallb syn_nozcell 𝔄l → syn_nozcell 𝔅 → ptr_valid_range l (syn_vbsize x) →
+    ptr_valid_range l (syn_vbsize x) →
     fields_frz_grd G F n l (tstruct_lay L 𝔄l).(sl_offs) tyl (psepl x) -∗
     vbytes_grd G F n (slice_ty ty) (l +ₗ tstruct_toff L 𝔄l (syn_align 𝔅)) (plast x) -∗
     (∃ bs, G &&{F; n}&&> struct_vpad_at L true (𝔄l ++ [sliceₛ 𝔅]) (syn_pmeta x) l bs) -∗
     vbytes_grd G F n (tstruct_ty L (tyl h++ +[slice_ty ty])) l x.
   Proof.
-    iIntros (Hnz Hnzt Hv) "Fh Ft (%bs & #Pd)".
+    iIntros (Hv) "Fh Ft (%bs & #Pd)".
     iDestruct (vbytes_grd_valid with "Ft") as %Hvt.
     set n0 := length (plast x).
     have ? : ArrayLen n0.
@@ -1930,8 +1930,6 @@ Section share_comp.
     iAssert (bytes_grd G F n (struct_ty SL (tyl h++ +[array_ty n0 ty])) l xs)%I
       with "[Fh Ft]" as "B".
     { iApply (bytes_grd_struct_r G F n SL _ (tyl h++ +[array_ty n0 ty]) with "[Fh Ft] [] [Pd]").
-      - rewrite forallb_app. apply andb_True. split; [done|]. simpl. apply andb_True. split; [|done].
-        clear -Hnzt. induction n0 as [|k IH]; [done|]. simpl. by apply andb_True.
       - rewrite struct_offs_tail_sized syn_align_array.
         rewrite /xs /tstruct_to_inst /psnoc fields_frz_grd_app; [|by rewrite length_tstruct_offs].
         iFrame "Fh". by iFrame "Ft".
@@ -1950,14 +1948,14 @@ Section share_comp.
       and a guard of its padding. *)
   Lemma shr_view_tstruct_r κ {𝔄l 𝔅} `{!Sized 𝔅} L (tyl: typel 𝔄l) (ty: type 𝔅)
       (x: ~~(tstructₛ L (𝔄l ++ [sliceₛ 𝔅]))) d g tid l :
-    forallb syn_nozcell 𝔄l → syn_nozcell 𝔅 → ptr_valid_range l (syn_vbsize x) →
+    forallb syn_sized 𝔄l → ptr_valid_range l (syn_vbsize x) →
     fields_shr_view κ tyl (tstruct_lay L 𝔄l).(sl_offs) d g tid l (psepl x) -∗
     shr_view κ (slice_ty ty) (plast x) d g tid (l +ₗ tstruct_toff L 𝔄l (syn_align 𝔅)) -∗
     (∃ bs, @[κ] &&{↑NllftG; g+1}&&> struct_vpad_at L true (𝔄l ++ [sliceₛ 𝔅]) (syn_pmeta x) l bs) -∗
     shr_view κ (tstruct_ty L (tyl h++ +[slice_ty ty])) x d g tid l.
   Proof.
-    iIntros (Hnz Hnzt Hv) "Fh [Bt St] Pd".
-    rewrite (fields_shr_view_split κ tyl); [|by apply forallb_nozcell_sized].
+    iIntros (Hnz Hv) "Fh [Bt St] Pd".
+    rewrite (fields_shr_view_split κ tyl); [|done].
     iDestruct "Fh" as "[Bh Sh]". iSplit.
     - by iApply (vbytes_grd_tstruct_r with "Bh Bt Pd").
     - rewrite /= fields_ty_shr_app. iFrame "Sh". by iFrame "St".
@@ -2014,7 +2012,7 @@ Section share_comp.
       [shrin_share]); the shared view of the struct is that of its head fields and of the slice of
       its tail, aligned by the padding ([shr_view_tstruct_r]). *)
   Lemma tstruct_shrin_share {iv: bool} F α {𝔄lb 𝔅} L (lb: hlist lty 𝔄lb) (lt: lty (sliceₛ 𝔅)) :
-    lazyE ⊆ F → forallb syn_nozcell 𝔄lb → lty_sshape lt → syn_nozcell 𝔅 →
+    lazyE ⊆ F → forallb syn_sized 𝔄lb → lty_sshape lt → syn_sized 𝔅 →
     ltys_shrinb true lb → lty_shrinb true lt →
     ∀ m y ζm q tπ d g tid l, ptr_valid_range l (syn_vbsize y) → pm_valid (syn_pmeta y) →
     ⊢ llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ lty_cfacts α (GStructLty L true (lb h++ +[lt])) -∗
@@ -2032,7 +2030,7 @@ Section share_comp.
     intros HF Hnz Hsh Hnzt Hsb Hst m y ζm q tπ d g tid l Hv Hpv.
     have ?: ↑Nllft ⊆ F by trans lazyE; [rewrite /lazyE; solve_ndisj|done].
     have ?: ↑NllftG ⊆ F by trans lazyE; [apply lazyE_NllftG|done].
-    have ? : Sized 𝔅 by apply syn_nozcell_sized.
+    have ? : Sized 𝔅 by done.
     iIntros "#LFT #PROPH #UNIQ #Hfs £ Own".
     iEval (cbn [lty_scnt]; rewrite hsum_app) in "£".
     iDestruct (lc_split 1 with "£") as "[_ £]". iDestruct (lc_split with "£") as "[£b £t]".
@@ -2121,35 +2119,35 @@ Section share_comp.
       have Hvt' : ptr_valid_range (l +ₗ lt0) (length yt * syn_bsize 𝔅) by rewrite Hlt.
       have ? : ArrayLen (length yt) by rewrite Hlt.
       iSplit.
-      + iApply (shr_view_tstruct_r with "[Vh] [Vt] [GP]"); [done|done|done|rewrite psepl_psnoc; iExact "Vh"|..].
+      + iApply (shr_view_tstruct_r with "[Vh] [Vt] [GP]"); [done|done|rewrite psepl_psnoc; iExact "Vh"|..].
         * rewrite plast_psnoc. iApply shr_view_slice_of_slice_view; [done..|].
           iApply "Vt"; iPureIntro; [done|done].
         * iExists bs. rewrite Hpmy -Hpmr. iApply (lguards_weaken_later with "GP"). lia.
-      + iApply (vbytes_grd_tstruct_r with "[Zh] [Zt] [GP]"); [done|done|done|rewrite psepl_psnoc; iExact "Zh"|..].
+      + iApply (vbytes_grd_tstruct_r with "[Zh] [Zt] [GP]"); [done|rewrite psepl_psnoc; iExact "Zh"|..].
         * rewrite plast_psnoc. iApply vbytes_grd_slice_of_elems; [done..|].
           by iApply (node_xgrd_slice_elems with "Zt").
         * iExists bs. by rewrite Hpmy -Hpmr.
   Qed.
 
   (** Sharing a slice place at a fat position below no shared reference and no resolved unique
-      borrow as a whole ([lty_shrok], with elements without zero-sized cells), at the whole
+      borrow as a whole ([lty_shrok], with sized elements), at the whole
       referent of the innermost unique borrow or on a tail path below the last pointer step
       ([pctx_falign]): it becomes [ShrBlocked lt α]; the shared reference is the fat pointer to
       the hole. *)
   Lemma type_share_vplace_noshr_fcomp {𝔅 𝔄} E L p (K: pctx (sliceₛ 𝔅) 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt: lty (sliceₛ 𝔅)) α :
-    pctx_falign K → pctx_hnsl K → lty_sshape lt → syn_nozcell 𝔅 → lty_shrok E L α lt →
+    pctx_falign K → pctx_hnsl K → lty_sshape lt → syn_sized 𝔅 → lty_shrok E L α lt →
     lctx_lft_incl E L α (pctx_blft K) → lctx_lft_alive E L (pctx_lft K ⊓ α) →
     share_wp E L p K α lt (lty_fold lt) (ShrBlocked lt α) (lty_scnt lt).
   Proof.
     intros Hal Hhn Hsh Hnz [Hs Hok] Inclα Alv b tid x₀ ζm D v Hp Hwf.
-    have Hsz : Sized 𝔅 by apply syn_nozcell_sized.
+    have Hsz : Sized 𝔅 by done.
     have Hsb : lty_sshapeb lt = true by apply lty_sshapeb_sshape.
     have Hn : lty_ofty lt = false by destruct lt.
     have Hc : lty_is_cpd lt by destruct lt.
     have Ho : lty_openedb lt = false by destruct lt.
     have Hf : lty_fatb lt = false by apply lty_sshapeb_fatb.
-    have He : ∀ ℭ, sliceₛ 𝔅 = sliceₛ ℭ → syn_nozcell ℭ by intros ? [= <-].
+    have He : ∀ ℭ, sliceₛ 𝔅 = sliceₛ ℭ → syn_sized ℭ by intros ? [= <-].
     have Hpt := pctx_falign_ptail K Hal.
     destruct (pctx_falign_pos K Hal) as (Hpp & Hpr & Hpk).
     have Hcf := pctx_falign_cfat K Hal.
@@ -2293,7 +2291,7 @@ Section share_comp.
   Qed.
 
   Lemma ltys_tshrin_app {𝔄lb 𝔅} (lb: hlist lty 𝔄lb) (lt: lty (sliceₛ 𝔅)) :
-    ltys_tshrin (lb h++ +[lt]) → forallb syn_nozcell 𝔄lb ∧ lty_sshape lt ∧ syn_nozcell 𝔅.
+    ltys_tshrin (lb h++ +[lt]) → forallb syn_sized 𝔄lb ∧ lty_sshape lt ∧ syn_sized 𝔅.
   Proof.
     induction lb as [|𝔄 𝔄lb lt0 lb IH]; [intros [??]; by split_and!|].
     intros H. simpl in H. rewrite hnilb_app_cons in H. destruct H as [Hz Ht].
@@ -2310,21 +2308,21 @@ Section share_comp.
   (** A struct with a slice tail, exactly shareable, is byte-observable at the root of a
       region. *)
   Lemma lty_uniq_bor_ok_tstruct u {𝔄lb 𝔅} L (lb: hlist lty 𝔄lb) (lt: lty (sliceₛ 𝔅)) :
-    forallb syn_nozcell 𝔄lb → lty_sshape lt → syn_nozcell 𝔅 → ltys_shrinb u lb → lty_shrinb u lt →
+    forallb syn_sized 𝔄lb → lty_sshape lt → syn_sized 𝔅 → ltys_shrinb u lb → lty_shrinb u lt →
     lty_uniq_bor_ok URoot (GStructLty L true (lb h++ +[lt])).
   Proof.
     intros Hnz Hsh Hnzt Hsb Hst. apply lty_uniq_bor_ok_struct. split; [simpl; by destruct lb|].
     induction lb as [|𝔄 𝔄lb lt0 lb IH]; simpl.
-    - split; [|done]. apply lty_uniq_bor_ok_sshape_utail; [by apply syn_nozcell_sized|done|].
+    - split; [|done]. apply lty_uniq_bor_ok_sshape_utail; [done|done|].
       apply (lty_shrin_bok u lt Hst); [by intros ? [= <-]|done].
     - move: Hnz => /andb_True [Hz1 Hz2]. destruct Hsb as [Hs1 Hs2]. split; [|by apply IH].
-      rewrite hnilb_app_cons /=. have Hz := syn_nozcell_sized _ Hz1.
+      rewrite hnilb_app_cons /=. have Hz := Hz1.
       apply (lty_shrin_bok u lt0 Hs1); [|done]. intros ? ->. by apply syn_sized_slice in Hz.
   Qed.
 
   (** Sharing a struct with a slice tail at a fat position below no shared reference and no
-      resolved unique borrow as a whole ([lty_shrok]: head fields and tail elements without
-      zero-sized cells), at the whole referent of the innermost unique borrow or on a tail path
+      resolved unique borrow as a whole ([lty_shrok]: sized head fields and tail elements), at
+      the whole referent of the innermost unique borrow or on a tail path
       below the last pointer step ([pctx_falign]): it becomes [ShrBlocked lt α]; the shared
       reference is the fat pointer to the hole. *)
   Lemma type_share_vplace_noshr_tcomp {𝔄lb 𝔅 𝔄} E L p SL
@@ -2340,14 +2338,14 @@ Section share_comp.
     intros Hal Hhn [Hs Hok] Inclα Alv b tid x₀ ζm D v Hp Hwf.
     have Hs' := Hs. apply lty_shrin_struct in Hs' as [Ht Hsf].
     apply ltys_shrinb_app in Hsf as [Hsb [Hst _]]. destruct (ltys_tshrin_app lb lt Ht) as (Hnz & Hsh & Hnzt).
-    have Hsz : Sized 𝔅 by apply syn_nozcell_sized.
+    have Hsz : Sized 𝔅 by done.
     have Hush := lty_ushapeb_tstruct SL lb lt Hsh.
     set ls := GStructLty SL true (lb h++ +[lt]).
     have Hn : lty_ofty ls = false by done.
     have Hc : lty_is_cpd ls by done.
     have Ho : lty_openedb ls = false by done.
     have Hf : lty_fatb ls = false by apply lty_ushapeb_fatb.
-    have He : ∀ ℭ, tstructₛ SL (𝔄lb ++ [sliceₛ 𝔅]) = sliceₛ ℭ → syn_nozcell ℭ by intros ? [=].
+    have He : ∀ ℭ, tstructₛ SL (𝔄lb ++ [sliceₛ 𝔅]) = sliceₛ ℭ → syn_sized ℭ by intros ? [=].
     have Hpt := pctx_falign_ptail K Hal.
     destruct (pctx_falign_pos K Hal) as (Hpp & Hpr & Hpk).
     have Hcf := pctx_falign_cfat K Hal.
@@ -2492,7 +2490,7 @@ Section share_comp.
     have Hh : pctx_hnsl K := pctx_hnsl_of_wf K (ShrBlocked lt β) ltac:(by intros []) Hwf.
     have Hw := lty_wf_plug K _ Hwf. destruct Hw as (_ & _ & _ & (_ & Hzc) & _).
     set y := pctx_get K x₀.
-    have [Hz He] : (syn_sized 𝔅 ∨ lty_ushapeb lt = true) ∧ (∀ ℭ, 𝔅 = sliceₛ ℭ → syn_nozcell ℭ).
+    have [Hz He] : (syn_sized 𝔅 ∨ lty_ushapeb lt = true) ∧ (∀ ℭ, 𝔅 = sliceₛ ℭ → syn_sized ℭ).
     { destruct (proj1 (Hzc Hn)) as [Hz|(Hsh & _ & He)]; [|by split; [right|]].
       split; [by left|]. intros ? ->. by apply syn_sized_slice in Hz. }
     have Hpm : prfn_pmeta (lty_rfn (ShrBlocked lt β) y ζm (pctx_vpath K)) = syn_pmeta y.
@@ -2619,7 +2617,7 @@ Section share_comp.
   Proof.
     intros Hn Hs Inclα Alv tid x₀ ζm D v Hp Hwf.
     have Hz : syn_sized 𝔅 by rename select (Sized _) into Hz'; exact Hz'.
-    have He : ∀ ℭ, 𝔅 = sliceₛ ℭ → syn_nozcell ℭ by intros ? ->; apply syn_sized_slice in Hz.
+    have He : ∀ ℭ, 𝔅 = sliceₛ ℭ → syn_sized ℭ by intros ? ->; apply syn_sized_slice in Hz.
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L #⧖ ⧗ ⧗s £s ⧗p Own".
     iApply (wp_wand with "[-]").
     { iApply (type_share_vplace_noshr_shrblk_ucpd E L p K lt β α Hn Inclα Alv
@@ -2648,14 +2646,14 @@ Section share_comp.
         [&b.data] for [b: Box<S>] with [S { len: usize, data: [T] }]; [pctx_falign]), with parts
         shared earlier;
       - a struct with a slice tail whose tail is a slice place, at such a position ([&*x] for
-        [x: &mut S], [&*b] for [b: Box<S>]; head fields and tail elements without zero-sized
-        cells, [lty_shrok]). *)
+        [x: &mut S], [&*b] for [b: Box<S>]; sized head fields and tail elements,
+        [lty_shrok]). *)
   Inductive lty_scomp (E: elctx) (L: llctx) (α: lft) {𝔄} : ∀ {𝔅}, pctx 𝔅 𝔄 → lty 𝔅 → Prop :=
   | scomp_sized {𝔅} `{!Sized 𝔅} (K: pctx 𝔅 𝔄) (lt: lty 𝔅) :
       lty_leafb lt = false → lty_is_cpd lt → lty_ushrin lt → lty_shr_bor_ok E L α lt →
       lty_scomp E L α K lt
   | scomp_slice {𝔅} (K: pctx (sliceₛ 𝔅) 𝔄) (lt: lty (sliceₛ 𝔅)) :
-      pctx_falign K → pctx_hnsl K → lty_sshape lt → syn_nozcell 𝔅 → lty_shrok E L α lt →
+      pctx_falign K → pctx_hnsl K → lty_sshape lt → syn_sized 𝔅 → lty_shrok E L α lt →
       lty_scomp E L α K lt
   | scomp_tstruct {𝔄lb 𝔅} SL (K: pctx (tstructₛ SL (𝔄lb ++ [sliceₛ 𝔅])) 𝔄)
       (lb: hlist lty 𝔄lb) (lt: lty (sliceₛ 𝔅)) :

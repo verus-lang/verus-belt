@@ -408,8 +408,20 @@ Section gcells_open.
       |vars dc sz al fbs t vm o tg d Hlen Hdc Ht0 Hvm Hd IH Hpad Hrp
       |fs chs sz al fbs ces ufs Hlen Hnd Hufs Hdisj Hce Hfs IH Hpad];
       intros A l Hwf HA Hrng Hsz; iIntros "#Ctx Auth Toks Hfb Hc".
-    - (* a cell: move it, and open its contents with less fuel *)
+    - (* a cell: move it, and open its contents with less fuel; a zero-sized cell is not
+         opened (no bytes; its contents stay in the instance) *)
       iEval (simpl) in "Hc". iDestruct "Hc" as (γ) "[#Hreg Ha]".
+      destruct (decide (mty_size m = 0)) as [Hz|Hnz].
+      { iDestruct (gcell_reg_zst with "Hreg") as %[v Hdv]; [done|].
+        have Hcs := reg_wf_length _ _ _ _ HR Hg. rewrite Hz in Hcs. destruct cs; [|done].
+        iModIntro. iExists [], v. iFrame "Auth Toks". iSplitR; [by rewrite heap_mapsto_bytes_nil|].
+        iSplit; [done|]. iSplit.
+        { iPureIntro. intros i b Hi. by rewrite lookup_nil in Hi. }
+        iIntros (l' bs' Hd') "Hbs'". have Hl' := decode_value_length _ _ _ Hd'. rewrite Hz in Hl'.
+        destruct bs'; [|done]. iModIntro. iSplitR; [by rewrite /gfbytes|]. iSplitL.
+        - iEval (simpl). iExists γ. iFrame "Hreg". by iApply gcell_mr_zst_intro.
+        - iPureIntro. exact (frepr_cell R m g [] Hg). }
+      rewrite gcell_mr_nz //.
       iDestruct (ghost_map_lookup with "Auth [Hreg]") as %Hγ; [by iApply gcell_reg_elem|].
       iDestruct (big_sepM_lookup with "Ctx") as "[#GI %Hbm]"; [exact Hγ|]. simpl in Hbm.
       iDestruct (gtoks_excl with "Toks Ha") as %Hnin.
@@ -433,7 +445,7 @@ Section gcells_open.
       { rewrite /gmb_c /gcont_c. iExists _, R'. by iFrame. }
       iModIntro. have Hlen := decode_value_length _ _ _ Hd'. have Hcs := reg_wf_length _ _ _ _ HR Hg.
       rewrite fb_mix_cells; [|lia]. iSplitR; [by rewrite gfbytes_cells|]. iSplitL.
-      + iEval (simpl). iExists γ. by iFrame "Hreg Ha'".
+      + iEval (simpl). iExists γ. rewrite gcell_mr_nz //. by iFrame "Hreg Ha'".
       + iPureIntro. by constructor.
     - (* plain bytes *)
       rewrite gfbytes_bytes. iModIntro. iExists bs, v. iFrame. iSplit; [done|]. iSplit.
@@ -749,7 +761,7 @@ Section gcells_api.
   Qed.
 
   (** *** Cells: create, destroy, access by the owner of both sides *)
-  Lemma gcont_cell l m g γ : gcell_reg g γ m -∗ gca γ l -∗ gcont l m (FVCell g).
+  Lemma gcont_cell l m g γ : gcell_reg g γ m -∗ gcell_mr γ m l -∗ gcont l m (FVCell g).
   Proof.
     iIntros "#Hreg Ha". iDestruct (gcell_reg_never with "Hreg") as %Hnv.
     iExists {[g := (m, replicate (mty_size m) g)]}, (inl <$> replicate (mty_size m) g).
@@ -760,12 +772,9 @@ Section gcells_api.
     - iEval (simpl). iExists γ. by iFrame "Hreg Ha".
   Qed.
 
-  Lemma gcont_cell_inv l m g : gcont l m (FVCell g) -∗ ∃ γ, gcell_reg g γ m ∗ gca γ l.
+  Lemma gcont_cell_inv l m g : gcont l m (FVCell g) -∗ ∃ γ, gcell_reg g γ m ∗ gcell_mr γ m l.
   Proof. iIntros "(%R & %fbs & _ & _ & Hc)". by iEval (simpl) in "Hc". Qed.
 
-  (** (L0) Creation ([PCell::new]): the contents at [l] become a cell, an instance with
-      bytes mask [lazyB], registered as [g]. The location then holds the cell
-      itself ([gcont l m (FVCell g)], i.e. the move right). *)
   (** Contents are never of an uninhabited type [never_mty a]. *)
   Lemma gcont_never l m fv : gcont l m fv -∗ ⌜∀ a, m ≠ never_mty a⌝.
   Proof.
@@ -773,15 +782,44 @@ Section gcells_api.
     by eapply frepr_never_false.
   Qed.
 
-  Lemma gcell_create E l m fv k :
-    ↑gcellsN ⊆ E →
-    gcells_ctx -∗ gcont l m fv ={E}=∗ ∃ g γ, ⌜gmb_bmask γ = lazyB ∧ pcell_slice_len g = k⌝ ∗
-      gcell_reg g γ m ∗ gmb_inv (gcont_c m) γ ∗ gmb_b γ fv ∗ gcont l m (FVCell g).
+  (** Zero-sized contents give a value of no bytes (by a deep opening, which is closed at
+      once): the fact recorded by the registry for a zero-sized cell ([gcell_create]). *)
+  Lemma gcont_zst_decode E l m fv :
+    lazyE ∪ ↑gcellsN ⊆ E → mty_wf m →
+    gcells_ctx -∗ £ 1 -∗ gcont l m fv ={E}=∗
+      gcont l m fv ∗ ⌜mty_size m = 0 → ∃ v, decode_value m [] = Some v⌝.
   Proof.
-    iIntros (HE) "#GC C". iDestruct (gcont_never with "C") as %Hnv. rewrite gcont_c_ex.
+    iIntros (HE Hwf) "#GC Lc C".
+    destruct (decide (mty_size m = 0)) as [Hz|Hnz]; last first.
+    { iModIntro. iFrame "C". iPureIntro. lia. }
+    iApply (gcells_open_with with "GC Lc [] C"); [done|].
+    iIntros (Reg) "[#Ctx Auth] (%R & %fbs & Hfb & [%Hrep %HR] & Hc)".
+    iMod (gopen_rec Reg (size Reg) R m fbs fv HR Hrep [] l Hwf with "Ctx Auth [] Hfb Hc")
+      as (bs v) "(Auth & _ & Hbs & %Hd & _ & Cl)".
+    { constructor. } { by intros ? ?%elem_of_nil. } { simpl. lia. } { by rewrite /gtoks. }
+    have Hl := decode_value_length _ _ _ Hd. rewrite Hz in Hl.
+    iMod ("Cl" with "[//] Hbs") as "(Hfb & Hc & %Hrep')".
+    iModIntro. iFrame "Ctx Auth". iSplitL; [iExists R, _; by iFrame|].
+    iPureIntro. intros _. destruct bs; [by exists v|done].
+  Qed.
+
+  (** (L0) Creation ([PCell::new]): the contents at [l] become a cell, an instance with
+      bytes mask [lazyB], registered as [g]. The location then holds the cell
+      itself ([gcont l m (FVCell g)], i.e. the move right if the cell is not zero-sized), and
+      the permission [gcell_perm] is returned. A zero-sized instance is placed at
+      [gcell_zloc] (its contents are moved there, [gcont_zst_loc]). *)
+  Lemma gcell_create E l m fv k :
+    ↑gcellsN ⊆ E → (mty_size m = 0 → ∃ v, decode_value m [] = Some v) →
+    gcells_ctx -∗ gcont l m fv ={E}=∗ ∃ g γ, ⌜gmb_bmask γ = lazyB ∧ pcell_slice_len g = k⌝ ∗
+      gcell_reg g γ m ∗ gmb_inv (gcont_c m) γ ∗ gcell_perm γ m fv ∗ gcont l m (FVCell g).
+  Proof.
+    iIntros (HE Hdz) "#GC C". iDestruct (gcont_never with "C") as %Hnv.
+    set s := if decide (mty_size m = 0) then gcell_zloc else l.
+    iAssert (gmb_c (gcont_c m) s fv) with "[C]" as "C".
+    { rewrite -gcont_c_ex /s. case_decide; [by iApply gcont_zst_loc|done]. }
     iInv "GC" as (Reg) "[>Auth Ctx]" "Hcl".
     (* the key of the [a] side of the instance is a fresh id that encodes [k] *)
-    iMod (gmb_create_key (gcont_c m) _ lazyB (λ g, g ∉ dom Reg ∧ pcell_slice_len g = k) l fv
+    iMod (gmb_create_key (gcont_c m) _ lazyB (λ g, g ∉ dom Reg ∧ pcell_slice_len g = k) s fv
       with "C") as (γ) "([%Hb [%Hgd %Hlen]] & #GI & Ha & Hb)".
     { rewrite /lazyB /gmbN /uniqN /NllftUsr /prophN /Nllft. solve_ndisj. }
     { intros xs. destruct (pcell_slice_len_fresh (dom Reg ∪ list_to_set xs) k) as (g & Hg & Hl).
@@ -792,34 +830,47 @@ Section gcells_api.
     iMod ("Hcl" with "[Auth Ctx]") as "_".
     { iNext. iExists (<[g := (γ, m)]> Reg). iFrame "Auth". rewrite /greg_ctx big_sepM_insert //.
       iFrame "Ctx". by iFrame "GI". }
-    iAssert (gcell_reg g γ m) as "#Hreg'"; [by iFrame "Hreg"|].
-    iModIntro. iExists g, γ. iSplit; [done|]. iSplitR; [iExact "Hreg'"|].
-    iFrame "GI Hb". by iApply (gcont_cell with "Hreg' Ha").
+    iAssert (gcell_reg g γ m) as "#Hreg'"; [iFrame "Hreg"; iPureIntro; done|].
+    iModIntro. iExists g, γ. iSplit; [done|]. iSplitR; [iExact "Hreg'"|]. iFrame "GI".
+    rewrite /gcell_perm /s. case_decide.
+    - iFrame "Ha Hb". iApply (gcont_cell with "Hreg'"). by iApply gcell_mr_zst_intro.
+    - iFrame "Hb". iApply (gcont_cell with "Hreg' [Ha]"). by rewrite gcell_mr_nz.
   Qed.
 
   (** (L0) Destruction ([PCell::into_inner]). *)
   Lemma gcell_destroy E l m g γ fv :
     ↑Nllft ⊆ E →
-    gcell_reg g γ m -∗ gmb_inv (gcont_c m) γ -∗ gcont l m (FVCell g) -∗ gmb_b γ fv ={E}=∗
+    gcell_reg g γ m -∗ gmb_inv (gcont_c m) γ -∗ gcont l m (FVCell g) -∗ gcell_perm γ m fv ={E}=∗
       gcont l m fv.
   Proof.
-    iIntros (HE) "#Hreg #GI C Hb". iDestruct (gcont_cell_inv with "C") as (γ') "[Hreg' Ha]".
+    iIntros (HE) "#Hreg #GI C P". iDestruct (gcont_cell_inv with "C") as (γ') "[Hreg' Ha]".
     iDestruct (gcell_reg_agree with "Hreg Hreg'") as %[<- _].
-    rewrite gcont_c_ex. by iMod (gmb_destroy (gcont_c m) with "GI Ha Hb") as "C".
+    rewrite /gcell_perm /gcell_mr. case_decide as Hz.
+    - iDestruct "P" as "[Ha' Hb]".
+      iMod (gmb_destroy (gcont_c m) with "GI Ha' Hb") as "C"; [done|].
+      rewrite -gcont_c_ex. by iApply (gcont_zst_loc with "C").
+    - rewrite gcont_c_ex. by iMod (gmb_destroy (gcont_c m) with "GI Ha P") as "C".
   Qed.
 
   (** Access by the owner of the cell and of its permission: the contents can be changed. *)
   Lemma gcell_acc E l m g γ fv :
     ↑Nllft ⊆ E →
-    gcell_reg g γ m -∗ gmb_inv (gcont_c m) γ -∗ gcont l m (FVCell g) -∗ gmb_b γ fv ={E}=∗
-      gcont l m fv ∗ (∀ fv', gcont l m fv' ={E}=∗ gcont l m (FVCell g) ∗ gmb_b γ fv').
+    gcell_reg g γ m -∗ gmb_inv (gcont_c m) γ -∗ gcont l m (FVCell g) -∗ gcell_perm γ m fv ={E}=∗
+      gcont l m fv ∗ (∀ fv', gcont l m fv' ={E}=∗ gcont l m (FVCell g) ∗ gcell_perm γ m fv').
   Proof.
-    iIntros (HE) "#Hreg #GI C Hb". iDestruct (gcont_cell_inv with "C") as (γ') "[Hreg' Ha]".
+    iIntros (HE) "#Hreg #GI C P". iDestruct (gcont_cell_inv with "C") as (γ') "[Hreg' Ha]".
     iDestruct (gcell_reg_agree with "Hreg Hreg'") as %[<- _].
-    iMod (gmb_acc (gcont_c m) with "GI Ha Hb") as "[C Cl]"; [done|].
-    rewrite gcont_c_ex. iFrame "C".
-    iIntros "!>" (fv') "C". rewrite gcont_c_ex. iMod ("Cl" $! l fv' with "C") as "[Ha $]".
-    iModIntro. by iApply (gcont_cell with "Hreg Ha").
+    rewrite /gcell_perm /gcell_mr. case_decide as Hz.
+    - iDestruct "P" as "[Ha' Hb]".
+      iMod (gmb_acc (gcont_c m) with "GI Ha' Hb") as "[C Cl]"; [done|].
+      rewrite -gcont_c_ex. iDestruct (gcont_zst_loc _ _ l with "C") as "$"; [done|].
+      iIntros "!>" (fv') "C". iDestruct (gcont_zst_loc _ _ gcell_zloc with "C") as "C"; [done|].
+      rewrite gcont_c_ex. iMod ("Cl" $! gcell_zloc fv' with "C") as "[Ha' $]". iFrame "Ha'".
+      iModIntro. iApply (gcont_cell with "Hreg"). by iApply gcell_mr_zst_intro.
+    - iMod (gmb_acc (gcont_c m) with "GI Ha P") as "[C Cl]"; [done|].
+      rewrite gcont_c_ex. iFrame "C".
+      iIntros "!>" (fv') "C". rewrite gcont_c_ex. iMod ("Cl" $! l fv' with "C") as "[Ha $]".
+      iModIntro. iApply (gcont_cell with "Hreg"). by rewrite /gcell_mr decide_False.
   Qed.
 
   (** (L2) Shared access: guards of the move right and of the permission give a guard of
@@ -847,6 +898,26 @@ Section gcells_api.
     gmb_inv (gcont_c m) γ -∗ (G &&{F; n}&&> gca γ l) -∗ (G &&{F; n}&&> gmb_b γ fv) -∗
     (G &&{F; n}&&> gmb_snap γ q fbs) -∗ (G &&{F; n}&&> gcont_c m l fv fbs).
   Proof. iIntros (?) "GI Ga Gb Gs". by iApply (gmb_share_frz (gcont_c m) with "GI Ga Gb Gs"). Qed.
+
+  (** The placement of the instance of a cell of type [m] at [l]: [l], or [gcell_zloc] for a
+      zero-sized cell. The guards of the move right in the bytes ([gcell_mr]) and of the
+      permission ([gcell_perm]) give the guards of both sides of the instance there. *)
+  Definition gcell_loc m l : loc := if decide (mty_size m = 0) then gcell_zloc else l.
+
+  Lemma gcell_perm_guards G F n γ m l fv :
+    (G &&{F; n}&&> gcell_mr γ m l) -∗ (G &&{F; n}&&> gcell_perm γ m fv) -∗
+    (G &&{F; n}&&> gca γ (gcell_loc m l)) ∗ (G &&{F; n}&&> gmb_b γ fv).
+  Proof.
+    rewrite /gcell_loc /gcell_mr /gcell_perm. case_decide; iIntros "#Ga #Gp".
+    - iSplit; [iApply (guards_weaken_rhs_sep_l with "Gp")|iApply (guards_weaken_rhs_sep_r with "Gp")].
+    - by iSplit.
+  Qed.
+
+  Lemma gcont_c_loc m l fv fbs : gcont_c m (gcell_loc m l) fv fbs ⊣⊢ gcont_c m l fv fbs.
+  Proof.
+    rewrite /gcell_loc. case_decide; [|done].
+    iSplit; iIntros "C"; by iApply (gcont_c_zst_loc with "C").
+  Qed.
 
   (** (L3) Mutable access: a lend of the contents, with a share guard at step-index [0]
       (the lend prepays a credit for the moves). *)
@@ -1217,6 +1288,26 @@ Section gcells_wp.
     iDestruct (gcont_c_sub_view with "C") as (bs Hd) "[Hbs Cl]"; [done..|].
     iExists bs. iFrame "Hbs". iSplit; [done|]. iIntros "Hbs". iExists fbs. iFrame "Pin".
     by iApply "Cl".
+  Qed.
+  (** The same, at the placement [gcell_loc m l] of the instance (for a zero-sized cell,
+      [gcell_zloc]): the contents are read at the location [l] of the cell. *)
+  Lemma wp_gcell_load_sc_shared_loc E γ l m fv o m' vo G d :
+    ↑naN ⊆ E → mty_wf m → loc_aligned (l +ₗ Z.of_nat o) (mty_align m') →
+    fv_sub m fv o m' (fv_lift vo) →
+    {{{ gmb_inv (gcont_c m) γ ∗ (G &&{↑naN; d}&&> gca γ (gcell_loc m l)) ∗
+        (G &&{↑naN; d}&&> gmb_b γ fv) ∗ G ∗ £ d }}}
+      Load ScOrd m' (MLit $ VPtr (l +ₗ o)) @ E
+    {{{ RET MLitV vo; G }}}.
+  Proof.
+    iIntros (HE Hwf Hal Hsub Φ) "(#GI & #Ga & #Gb & G & £) HΦ".
+    iDestruct (gcell_share with "GI Ga Gb") as "Gc".
+    { rewrite /naN /NllftUsr2. solve_ndisj. }
+    iApply (wp_load_sc_guarded_gen _ _ _ _ _ (∃ fbs, gcont_c m (gcell_loc m l) fv fbs ∗ gmb_pin γ fbs)
+      (λ bs, decode_value m' bs = Some vo) with "[$Gc $G $£]"); [done|intros ??; exact Hal|by intros ? ->| |done].
+    iIntros "!> (%fbs & C & Pin)". rewrite gcont_c_loc.
+    iDestruct (gcont_c_sub_view with "C") as (bs Hd) "[Hbs Cl]"; [done..|].
+    iExists bs. iFrame "Hbs". iSplit; [done|]. iIntros "Hbs". iExists fbs. iFrame "Pin".
+    rewrite gcont_c_loc. by iApply "Cl".
   Qed.
 End gcells_wp.
 

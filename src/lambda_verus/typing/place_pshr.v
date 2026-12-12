@@ -340,7 +340,7 @@ Section pctx_vin.
         lty_vin l (take (px_len px (length ys)) ys) ∧ pctx_vin K (drop (px_len px (length ys)) ys)
     | PElem w K => λ ys, length ys = 1 ∧ pctx_vin K (hd w ys)
     | PAsSlice _ _ K => λ ys, pctx_vin K (array_to_list ys)
-    | @PAsArray _ _ _ 𝔄' k _ _ w K => λ ys, 0 < k ∧ syn_nozcell 𝔄' ∧ length ys = k ∧
+    | @PAsArray _ _ _ 𝔄' k _ _ w K => λ ys, 0 < k ∧ syn_sized 𝔄' ∧ length ys = k ∧
         pctx_vin K (parray_set k w ys)
     (* (No opened node in a view.) *)
     | POpened _ _ _ _ => λ _, False
@@ -423,9 +423,6 @@ End pctx_vin.
 Section array_grd.
   Context `{!typeG Σ}.
 
-  Lemma forallb_replicate {A} (f: A → bool) n x : f x → forallb f (replicate n x).
-  Proof. intros Hx. induction n as [|n IH]; [done|]. simpl. by apply andb_True. Qed.
-
   (** The guards of the frozen bytes of the fields of an array are those of its elements. *)
   Lemma fields_frz_grd_array G F k {𝔄} (ty: type 𝔄) n j (xs: plist (~~) (replicate n 𝔄)) l :
     fields_frz_grd G F k l ((λ i, i * syn_bsize 𝔄)%nat <$> seq j n) (hreplicate n ty) xs ⊣⊢
@@ -463,16 +460,15 @@ Section array_grd.
     by rewrite decide_True; [|apply in_field_array].
   Qed.
 
-  (** The guards of the frozen bytes of the elements of an array (without zero-sized cells)
-      combine into a guard of its bytes. *)
+  (** The guards of the frozen bytes of the elements of an array combine into a guard of its
+      bytes. *)
   Lemma bytes_grd_array_r {𝔄} G F k n `{!ArrayLen n} (ty: type 𝔄) l (xs: ~~(arrayₛ n 𝔄)) :
-    syn_nozcell 𝔄 → loc_aligned l (syn_align 𝔄) → ptr_valid_range l (n * syn_bsize 𝔄) →
+    loc_aligned l (syn_align 𝔄) → ptr_valid_range l (n * syn_bsize 𝔄) →
     ([∗ list] j ↦ x ∈ array_to_list xs, bytes_grd G F k ty (l +ₗ (j * syn_bsize 𝔄)%nat) x) -∗
     bytes_grd G F k (array_ty n ty) l xs.
   Proof.
-    iIntros (Hnz Hal Hv) "#Gs".
+    iIntros (Hal Hv) "#Gs".
     iApply (bytes_grd_struct_r _ _ _ (array_lay n 𝔄) _ (hreplicate n ty) with "[] [%] []").
-    - by apply forallb_replicate.
     - rewrite struct_offs_array /array_offs fields_frz_grd_array. done.
     - by rewrite /struct_size struct_lay_array_syn.
     - iExists (replicate (struct_size (array_lay n 𝔄) (replicate n 𝔄)) inhabitant).
@@ -482,12 +478,12 @@ Section array_grd.
 
   (** The same at the frozen bytes of the elements: the concatenation of their bytes. *)
   Lemma bytes_xgrd_array_r {𝔄} G F k n `{!ArrayLen n} (ty: type 𝔄) l (xs: ~~(arrayₛ n 𝔄)) fbss :
-    syn_nozcell 𝔄 → loc_aligned l (syn_align 𝔄) → ptr_valid_range l (n * syn_bsize 𝔄) →
+    loc_aligned l (syn_align 𝔄) → ptr_valid_range l (n * syn_bsize 𝔄) →
     Forall (λ fb, length fb = syn_bsize 𝔄) fbss →
     ([∗ list] j ↦ x; fb ∈ array_to_list xs; fbss, bytes_xgrd G F k ty (l +ₗ (j * syn_bsize 𝔄)%nat) x fb) -∗
     bytes_xgrd G F k (array_ty n ty) l xs (concat fbss).
   Proof.
-    iIntros (Hnz Hal Hv Hls) "#Gs". iDestruct (big_sepL2_length with "Gs") as %Hlen.
+    iIntros (Hal Hv Hls) "#Gs". iDestruct (big_sepL2_length with "Gs") as %Hlen.
     rewrite length_array_to_list in Hlen.
     set bs : list abyte := replicate (struct_size (array_lay n 𝔄) (replicate n 𝔄)) inhabitant.
     have Hsz : struct_size (array_lay n 𝔄) (replicate n 𝔄) = (n * syn_bsize 𝔄)%nat.
@@ -498,7 +494,6 @@ Section array_grd.
       by rewrite length_fmap length_replicate Hsz Hlen. }
     rewrite -Hfill.
     iApply (bytes_xgrd_struct_r _ _ _ (array_lay n 𝔄) _ (hreplicate n ty) with "[] [%] []").
-    - by apply forallb_replicate.
     - rewrite struct_offs_array /array_offs fields_frz_xgrd_array. done.
     - by rewrite Hsz.
     - iApply (guards_weaken_rhs_wand with "[]"); [iApply (guards_true _ G)|].
@@ -520,10 +515,10 @@ Section array_grd.
   (** The shared views of the elements of an array give its shared view. *)
   Lemma shr_view_array_of_slice_view {𝔄} κ n `{!ArrayLen n} (ty: type 𝔄) (xs: ~~(arrayₛ n 𝔄))
       d g tid l :
-    syn_nozcell 𝔄 → loc_aligned l (syn_align 𝔄) → ptr_valid_range l (n * syn_bsize 𝔄) →
+    syn_sized 𝔄 → loc_aligned l (syn_align 𝔄) → ptr_valid_range l (n * syn_bsize 𝔄) →
     slice_view κ ty (array_to_list xs) d g tid l -∗ shr_view κ (array_ty n ty) xs d g tid l.
   Proof.
-    intros Hnz Hal Hv. have ? : Sized 𝔄 by apply syn_nozcell_sized.
+    intros Hnz Hal Hv. have ? : Sized 𝔄 by done.
     rewrite shr_view_sized array_ty_shr_slice /slice_view.
     setoid_rewrite shr_view_sized. iIntros "#V". iSplit.
     - iApply bytes_grd_array_r; [done..|]. iApply (big_sepL_impl with "V").
@@ -531,16 +526,16 @@ Section array_grd.
     - iApply (big_sepL_impl with "V"). iIntros "!>" (???) "(_ & $)".
   Qed.
 
-  (** The guards of the frozen bytes of the elements of a nonempty array (without zero-sized
-      cells) combine into a guard of its bytes: the range is that of the first and the last
-      element, the alignment that of the first element. *)
+  (** The guards of the frozen bytes of the elements of a nonempty array combine into a guard
+      of its bytes: the range is that of the first and the last element, the alignment that of
+      the first element. *)
   Lemma bytes_grd_array_of_elems {𝔄} G F k n `{!ArrayLen n} (ty: type 𝔄) l
       (xs: ~~(arrayₛ n 𝔄)) :
-    syn_nozcell 𝔄 → 0 < n →
+    0 < n →
     ([∗ list] j ↦ x ∈ array_to_list xs, bytes_grd G F k ty (l +ₗ (j * syn_bsize 𝔄)%nat) x) -∗
     bytes_grd G F k (array_ty n ty) l xs.
   Proof.
-    iIntros (Hnz Hn) "#Gs".
+    iIntros (Hn) "#Gs".
     destruct (lookup_lt_is_Some_2 (array_to_list xs) 0) as [x0 Hx0];
       [rewrite length_array_to_list; lia|].
     destruct (lookup_lt_is_Some_2 (array_to_list xs) (n - 1)) as [x1 Hx1];
@@ -552,7 +547,6 @@ Section array_grd.
     have Hv : ptr_valid_range l (n * syn_bsize 𝔄).
     { revert Hv0 Hv1. rewrite /ptr_valid_range /shift_loc /=. nia. }
     iApply (bytes_grd_struct_r _ _ _ (array_lay n 𝔄) _ (hreplicate n ty) with "[] [%] []").
-    - by apply forallb_replicate.
     - rewrite struct_offs_array /array_offs fields_frz_grd_array. done.
     - by rewrite /struct_size struct_lay_array_syn.
     - iExists (replicate (struct_size (array_lay n 𝔄) (replicate n 𝔄)) inhabitant).
@@ -565,10 +559,10 @@ Section array_grd.
   (** The shared views of the elements of a nonempty array give its shared view. *)
   Lemma shr_view_array_of_elems {𝔄} κ n `{!ArrayLen n} (ty: type 𝔄) (xs: ~~(arrayₛ n 𝔄))
       d g tid l :
-    syn_nozcell 𝔄 → 0 < n →
+    syn_sized 𝔄 → 0 < n →
     slice_view κ ty (array_to_list xs) d g tid l -∗ shr_view κ (array_ty n ty) xs d g tid l.
   Proof.
-    intros Hnz Hn. have ? : Sized 𝔄 by apply syn_nozcell_sized.
+    intros Hnz Hn. have ? : Sized 𝔄 by done.
     rewrite shr_view_sized array_ty_shr_slice /slice_view.
     setoid_rewrite shr_view_sized. iIntros "#V". iSplit.
     - iApply bytes_grd_array_of_elems; [done..|]. iApply (big_sepL_impl with "V").

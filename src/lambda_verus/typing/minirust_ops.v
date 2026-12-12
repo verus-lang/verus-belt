@@ -954,15 +954,19 @@ Section minirust_ops.
   (** ** Size and alignment ([ComputeSize], [ComputeAlign]) of the layout [ls], from the
       metadata [p ◁ᵥ ty] (the value [()] for a sized type, the length of a slice); UB if
       [ls_size_align] fails, so its success is a precondition. *)
-  Local Lemma type_size_align_gen_instr {𝔄} `{!NoCell 𝔄} (sz_of: bool) ls (ty: type 𝔄) p E L I :
+  Local Lemma type_size_align_gen_instr {𝔄} (sz_of: bool) ls (ty: type 𝔄) p E L I :
     typed_instr E L I +[p ◁ᵥ ty] (UnOp (if sz_of then SizeOfOp ls else AlignOfOp ls) p)
       (λ v, +[v ◁ᵥ int_ty usize])
-      (λ post '-[x], λ mask π, ∀ w, ty.(ty_val) x = Some w → ∃ sz al,
+      (λ post '-[x], λ mask π, ∀ w, (syn_nocell 𝔄 → ty.(ty_val) x = Some w) → ∃ sz al,
         ls_size_align ls w = Some (sz, al) ∧ int_in_range usize (if sz_of then sz else al) ∧
         post -[Z.of_nat (if sz_of then sz else al)] mask π).
   Proof.
     iIntros (tid post mask iκs [x []]) "_ _ _ #PROPH _ _ $$ (p & _) #Obs".
-    wp_bind p. iApply (wp_val with "p"). iIntros (w d _ Hw) "_ _". simpl.
+    wp_bind p. iApply (wp_val_own with "p"). iIntros (w) "Own". simpl.
+    iAssert ⌜syn_nocell 𝔄 → ty.(ty_val) x = Some w⌝%I with "[Own]" as %Hw.
+    { destruct (decide (syn_nocell 𝔄)) as [Hnc|Hnc]; [|by iPureIntro].
+      rewrite (@val_own_nocell _ _ 𝔄 Hnc). iDestruct "Own" as (w' d [[= <-] Hx]) "_".
+      by iPureIntro. }
     iMod (proph_obs_sat with "PROPH Obs") as %[π0 Hpre]; [solve_ndisj|].
     destruct (Hpre w Hw) as (sz & al & Hs & Hr & _).
     iMod persistent_time_receipt_0 as "⧖".
@@ -976,15 +980,15 @@ Section minirust_ops.
       rewrite Hs in Hs'. by simplify_eq.
   Qed.
 
-  Lemma type_size_of_instr {𝔄} `{!NoCell 𝔄} ls (ty: type 𝔄) p E L I :
+  Lemma type_size_of_instr {𝔄} ls (ty: type 𝔄) p E L I :
     typed_instr E L I +[p ◁ᵥ ty] (UnOp (SizeOfOp ls) p) (λ v, +[v ◁ᵥ int_ty usize])
-      (λ post '-[x], λ mask π, ∀ w, ty.(ty_val) x = Some w → ∃ sz al,
+      (λ post '-[x], λ mask π, ∀ w, (syn_nocell 𝔄 → ty.(ty_val) x = Some w) → ∃ sz al,
         ls_size_align ls w = Some (sz, al) ∧ int_in_range usize sz ∧ post -[Z.of_nat sz] mask π).
   Proof. apply (type_size_align_gen_instr true). Qed.
 
-  Lemma type_align_of_instr {𝔄} `{!NoCell 𝔄} ls (ty: type 𝔄) p E L I :
+  Lemma type_align_of_instr {𝔄} ls (ty: type 𝔄) p E L I :
     typed_instr E L I +[p ◁ᵥ ty] (UnOp (AlignOfOp ls) p) (λ v, +[v ◁ᵥ int_ty usize])
-      (λ post '-[x], λ mask π, ∀ w, ty.(ty_val) x = Some w → ∃ sz al,
+      (λ post '-[x], λ mask π, ∀ w, (syn_nocell 𝔄 → ty.(ty_val) x = Some w) → ∃ sz al,
         ls_size_align ls w = Some (sz, al) ∧ int_in_range usize al ∧ post -[Z.of_nat al] mask π).
   Proof. apply (type_size_align_gen_instr false). Qed.
 
@@ -995,7 +999,7 @@ Section minirust_ops.
       (λ post '-[_], post -[Z.of_nat sz]).
   Proof.
     intros Hr. eapply typed_instr_wkn; [|apply type_size_of_instr].
-    intros post [[] []] mask π Hpost w [= <-]. by exists sz, al.
+    intros post [[] []] mask π Hpost w Hw. move: (Hw Logic.I)=> [= <-]. by exists sz, al.
   Qed.
 
   Lemma type_align_of_sized_instr (sz al: nat) p E L I :
@@ -1004,7 +1008,7 @@ Section minirust_ops.
       (λ post '-[_], post -[Z.of_nat al]).
   Proof.
     intros Hr. eapply typed_instr_wkn; [|apply type_align_of_instr].
-    intros post [[] []] mask π Hpost w [= <-]. by exists sz, al.
+    intros post [[] []] mask π Hpost w Hw. move: (Hw Logic.I)=> [= <-]. by exists sz, al.
   Qed.
 
   (** A slice: the alignment of its elements. *)
@@ -1014,7 +1018,7 @@ Section minirust_ops.
       (λ v, +[v ◁ᵥ int_ty usize]) (λ post '-[_], post -[Z.of_nat al]).
   Proof.
     intros Hr. eapply typed_instr_wkn; [|apply type_align_of_instr].
-    intros post [n []] mask π Hpost w [-> Hn]%int_ty_val_inv.
+    intros post [n []] mask π Hpost w Hw. move: (Hw Logic.I)=> /int_ty_val_inv [-> Hn].
     exists (Z.to_nat n * esz)%nat, al. rewrite /= decide_True //.
     move: Hn. rewrite /int_in_range /=. lia.
   Qed.
@@ -1028,7 +1032,7 @@ Section minirust_ops.
         int_in_range usize sz ∧ post -[Z.of_nat sz] mask π).
   Proof.
     eapply typed_instr_wkn; [|apply type_size_of_instr].
-    intros post [n []] mask π Hpost w [-> _]%int_ty_val_inv. done.
+    intros post [n []] mask π Hpost w Hw. by move: (Hw Logic.I)=> /int_ty_val_inv [-> _].
   Qed.
 
   Lemma type_align_of_tail_instr H t p E L I :
@@ -1038,7 +1042,7 @@ Section minirust_ops.
         int_in_range usize al ∧ post -[Z.of_nat al] mask π).
   Proof.
     eapply typed_instr_wkn; [|apply type_align_of_instr].
-    intros post [n []] mask π Hpost w [-> _]%int_ty_val_inv. done.
+    intros post [n []] mask π Hpost w Hw. by move: (Hw Logic.I)=> /int_ty_val_inv [-> _].
   Qed.
 
   (** ** Transmutes ([CastOp::Transmute]) *)
