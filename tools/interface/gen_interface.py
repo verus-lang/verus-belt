@@ -45,8 +45,12 @@ Manifest syntax (one directive per line; blank lines are ignored):
 
 Modes. By default (source mode) every item is quoted from its .v file, located with Coq's
 `Locate`: lemmas and instances without their proof; definitions, fixpoints, inductives,
-records, classes and notations in full; Program Definitions (the types) up to `:=`. With
-`--coq` (or INTERFACE_MODE=coq) statements are printed by Coq instead, as below.
+records, classes and notations in full; Program Definitions (the types) up to `:=`. The
+statements of lemmas, theorems and instances are laid out by rule_format.format_rule: each
+premise on its own line, and the trailing arguments of a typing judgment (`typed_instr`,
+`typed_body`, `tctx_incl`, ...) each on its own line; a statement it cannot parse is quoted
+as it is, with a note. With `--coq` (or INTERFACE_MODE=coq) statements are printed by Coq
+instead, as below (without that layout).
 
 Item modes:
     decl             source mode: only the header up to `:=`; coq mode: as `check`.
@@ -101,6 +105,10 @@ import tempfile
 import threading
 import time
 import unicodedata
+
+sys.dont_write_bytecode = True          # no __pycache__ next to the helper module
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from rule_format import format_rule     # noqa: E402
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 MARK = "__IFACE_MARK_"
@@ -1437,6 +1445,10 @@ def main():
             else:
                 it.out = (extract_sig(it.loc) if it.mode == "sig" else
                           extract_source(it.loc, decl_only=(it.mode == "decl")))
+                if it.mode == "check":
+                    it.out, why = format_rule(it.out)
+                    if why:
+                        notes.append(f"manifest line {it.lineno}: {it.name}: rule layout: {why}")
             continue
         if it.mode in ("check", "decl", "sig"):
             it.out = clean_check(it.name, out)
