@@ -42,7 +42,7 @@ S3 (B-a), S6 (F-u), S7 (clean-ups O1–O5), the items 5–6 of the user's list (
 | S2 (Group A) | done: (a′) (§3.2), core §4.8, `syn_nozcell` deleted and examples §4.9 |
 | S3 (B-a) | (IL-c), (I-c) and the value layer done (§4.6); node (I-c) deferred (§4.6) |
 | O3, O4 | deferred (§4.7): not premise weakenings |
-| F-u | row 28 done with S2 (§4.9); row 32: decided (a2) (user), estimate 6–9 days (§5 item 5); on branch `cells-row32`: step 1 (extraction lemma) done, steps 2–7 open (§7.1) |
+| F-u | row 28 done with S2 (§4.9); row 32: decided (a2) (user), estimate 6–9 days (§5 item 5); on branch `cells-row32`: step 1 (extraction lemma) done; steps 2–7 **blocked on a design decision** (§7.1, "Gap in step 4") |
 | S8 closing | run on the S2 state (§4.10); to repeat at the end |
 
 ## 3. Group A spike (S1) and the choice
@@ -648,7 +648,48 @@ Extend `lty_fknown` (`AsSliceLty _ _ lt' => lty_fknown lt'`, `ArrayLty _ lt' => 
 `ArrayLty`/`AsSliceLty` cases of `ltype_bown_obs_gen`). `SumLty` is not needed (`lty_vknown`
 is false on it, so it is never a field of `uvcleafs_some`).
 
-**Next steps (2–7 of §7), with what the step-1 work showed:**
+**Gap in step 4 (found 2026-12-12, before any change of step 2).** A per-field fact `B j`
+(conditioned on `lty_fknown` of the field) cannot be kept by the second closer of
+`view_pctx_acc_gen` (new bytes `fb`, `hole_bok`, place_res_ops.v, the `PUnionF` case). Its
+only producer is the unblock of a unique-blocked leaf in a view (`unblock_tctx_oplace_res`, with
+a general `K2`, so the hole can be inside a field). Example: a valid field `i` that is a struct
+`{a: UniqBlocked _ _, b: OfTy ty_c}` (`ty_c` with cells). Before the unblock the field is not
+`lty_fknown`, so the view has no `B i`. After the unblock it is `{a: OfTy _, b: OfTy ty_c}`,
+which is `lty_fknown`, so `B i` is needed: `frepr` of the whole slice of the union bytes `fbs`
+at `i`. The closer knows `frepr` of the new bytes of `a` (the producer can give it). For `b` it
+knows nothing: its view gives its own frozen bytes, tied to `fbs` only at the plain bytes (the
+gap of §5 item 5). The flag is computed from the place type, and the new field cannot be told
+apart from a field that was never blocked, so the flag cannot exclude this case. The first
+closer (`hole_vsame`, same bytes) has no such problem: its producers are `hole_vsame_refl` and
+`hole_vsame_nil` (new hole `SumLty`/`SumAnyLty`/`ShrLty`, not `lty_fknown`), and it only needs
+`lty_fknown lt' → lty_fknown lt` and the fancy value of the witness to be unchanged.
+
+Ways out:
+- (R) Recursive invariant: instead of one fact per field, `view_union` keeps, for each valid
+  field, a persistent tree of facts on the slice of `fbs` (guarded at `κ ⊓ β`). It holds a
+  `bfrepr`-like fact (with `greg`, needed to merge registries) at each leaf `OfTy`,
+  `ShrBlocked`, `OwnPtrLty`, plain padding at struct nodes, the chunk, plain-rest and apartness
+  facts at nested union nodes, and the facts of the elements at array and slice nodes; blocked
+  and other leaves hold `True`. Needed: pure-plus-`greg` composition lemmas (struct, union,
+  array, slice, concat, as-slice) giving the whole `frepr` of a `lty_fknown` node; the extraction
+  from the owned predicate for every place type (a generalization of `ltype_bown_frepr_gen`);
+  two plug lemmas through every `pctx` step (same bytes; bytes written by `pctx_bset`); a cell
+  analogue of `fbs_plain` in `hole_bok` (`lty_fknown lt' → frepr` of `fb` at the witness of
+  `r'`, which the unblock gives from the frozen bytes of the leaf). No public statement change.
+  Estimate: 8–9 more days (10–11 in total), past the accepted 9.
+- (L) Leaf-rooted fields only: `B j` only for valid fields whose place type is `OfTy _` or
+  `ShrBlocked _ _` (one `frepr` fact each, from `ltype_bown_frepr`, which already covers both).
+  The closers keep it: a `pctx` cannot enter a `ShrBlocked` node (`PctxNoShr`), a nonempty
+  path makes the new field compound (flag false), and with the empty path the new hole is
+  `OfTy` (unblock: the `hole_bok` analogue above), the same hole (`hole_vsame_refl`) or not
+  leaf-rooted (`hole_vsame_nil`). Public effect: in `lty_vcl` and `uvcleafs_some`,
+  `syn_nocell 𝔄` becomes `syn_nocell 𝔄 ∨ (the field is OfTy or ShrBlocked)` (a weaker premise;
+  `syn_nocell` is not deleted). Covers the target `union U<T> { a: ManuallyDrop<T>, b: u32 }`
+  with `&x.a` then `&*x`; compound fields with cells (structs, arrays) stay an exception. The
+  array/slice cases of `lty_fknown` (below) are not needed. Estimate: 3–4 more days.
+- (b) Keep row 32 as an exception (no further work; the step-1 file can stay or go).
+
+**Next steps (2–7 of §7), with what the step-1 work showed (for the per-field plan; see the gap above):**
 
 2. Move `lty_fknown` to ltype.v. `view_union` gets the flags (e.g. a list `ks` from
    `hcmap (λ _ ol, match ol with Some lt => ... lty_fknown lt ...)`, or a predicate on fields)
