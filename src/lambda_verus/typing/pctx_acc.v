@@ -333,10 +333,6 @@ Section pctx_fun.
     | PShr κ K | PResUniq κ K => pctx_slft K κ
     end.
 
-  (** The context is empty or starts with a shared reference or a resolved unique borrow. *)
-  Definition pctx_vstart {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
-    match K with PHole | PShr _ _ | PResUniq _ _ => true | _ => false end.
-
   (** The number of owned pointers and unique borrows on the path (the depth decreases by
       at least one at each). *)
   Fixpoint pctx_dlev {𝔅 𝔄} (K: pctx 𝔅 𝔄) : nat :=
@@ -702,12 +698,6 @@ Section pctx_fun.
     κ' ⊆ κ → ⊢ pctx_lft' K κ ⊑ pctx_lft' K κ'.
   Proof. intros H. apply lft_incl_subseteq. by apply pctx_lft'_mono_subseteq. Qed.
 
-  Lemma pctx_lft'_lft {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ : ⊢ pctx_lft' K κ ⊑ pctx_lft K.
-  Proof. apply pctx_lft'_mono. set_solver. Qed.
-
-  Lemma pctx_lft_uniq {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ : pctx_lft (PUniq κ K) = pctx_lft' K κ.
-  Proof. rewrite /pctx_lft /=. f_equal. unfold meet, llft_intersect. set_solver. Qed.
-
   Lemma pctx_lft_shr {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ : pctx_lft (PShr κ K) = pctx_lft' K κ.
   Proof. rewrite /pctx_lft /=. f_equal. unfold meet, llft_intersect. set_solver. Qed.
 
@@ -799,12 +789,6 @@ Section pctx_fun.
     rewrite pctx_vlft_noshr // pctx_lft'_fopen //. specialize (IHK HK).
     rewrite /pctx_lft in IHK. unfold meet, llft_intersect in *.
     destruct (pctx_fopen K); set_solver.
-  Qed.
-
-  Lemma pctx_fopen_app_vstart {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) :
-    pctx_no_shr K1 → pctx_vstart K2 → pctx_fopen (pctx_app K1 K2) = pctx_fopen K1.
-  Proof.
-    intros HK1 HK2. induction K1; simpl in *; try done; try naive_solver. by destruct K2.
   Qed.
 
   (** A new blocked (or shared-blocked) lifetime [α] below [pctx_blft K] is below every

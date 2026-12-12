@@ -28,10 +28,10 @@ manifest, examples). `pctx_slft` and `pctx_blft` are unchanged.
 
 | item | status |
 |---|---|
-| definitions, rename | in progress |
-| lemmas in pctx_acc.v | in progress |
-| proofs downstream | in progress |
-| full build, interface, axioms, unused items, closure check | open |
+| definitions, rename | done |
+| lemmas in pctx_acc.v | done |
+| proofs downstream | done |
+| full build, interface, axioms, unused items, closure check | see §7 |
 
 ## 3. The invariant
 
@@ -43,12 +43,12 @@ reference or a resolved unique borrow (`pctx_lft'` drops the lifetimes above an 
 - `pctx_lft'_no_opened`: `pctx_no_opened K → pctx_lft' K κ = κ ⊓ pctx_lft K`;
 - `pctx_lft'_fopen`: below no shared reference, `pctx_lft' K κ` is `κ` (if there is no opened
   node, `pctx_fopen`) and `pctx_lft K` (the former `pctx_alft` at a `PUniq`);
-- unconditional: `pctx_lft'_app`, `pctx_lft'_mono(_subseteq)`, `pctx_lft'_lft`,
-  `pctx_lft'_uend_subseteq`, `pctx_lft_uniq`/`_shr`/`_res`;
+- unconditional: `pctx_lft'_app`, `pctx_lft'_mono(_subseteq)`, `pctx_lft'_union_subseteq`,
+  `pctx_lft'_subseteq`, `pctx_lft'_uend_subseteq`, `pctx_lft_shr`/`_res`;
 - under `pctx_no_opened`: `pctx_lft'_incl`, `pctx_lft'_slft` (the former `pctx_salv_incl`,
   `pctx_salv_slft`).
 
-Where the invariant comes from: see §4 (filled in as the proofs are fixed).
+Where the invariant comes from: see §4.
 
 ## 4. Where the invariant is derived
 
@@ -83,4 +83,55 @@ up to set equality (`pctx_lft_app_res`, `pctx_lft_res`): no invariant is needed 
 
 ## 5. Statement changes
 
-(to be completed: statement-level diff of design_docs/interface.md vs origin/main)
+Statement-level diff of design_docs/interface.md against `origin/main` (locations, status lines
+and the axiom sentence ignored): every rule statement changes only by the rename
+`pctx_alft` → `pctx_lft` (about 110 occurrences, e.g. `lctx_lft_alive E L (pctx_lft K)`,
+`lctx_lft_alive E L (pctx_lft (PShr α K'))`) and `pctx_salv` → `pctx_lft'`
+(`lctx_lft_alive E L (pctx_lft' K2 κ)` in `type_case_vplace_pshr_root`,
+`type_case_vplace_pshr`, `type_case_oplace_pshr`, `unblock_tctx_oplace_res`). No premise was
+added or removed. The only other changes are the two definitions:
+
+```coq
+(* removed *)
+Fixpoint pctx_alft {𝔅 𝔄} (K: pctx 𝔅 𝔄) : lft :=
+  match K with
+  | PHole => static
+  | GPField _ _ _ K _ | POwn _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K => pctx_alft K
+  | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
+  | PAsArray _ _ _ K => pctx_alft K
+  | PUniq κ K => (match pctx_fopen K with Some _ => static | None => κ end) ⊓ pctx_alft K
+  | PShr κ K | PResUniq κ K => pctx_salv K κ
+  end.
+Fixpoint pctx_salv {𝔅 𝔄} (K: pctx 𝔅 𝔄) (κ: lft) : lft :=
+  match K with
+  | PHole => κ
+  | GPField _ _ _ K _ | POwn _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K => pctx_salv K κ
+  | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
+  | PAsArray _ _ _ K => pctx_salv K κ
+  | PUniq κ' K | PResUniq κ' K => pctx_salv K (κ ⊓ κ')
+  | PShr κ' K => κ ⊓ pctx_salv K κ'
+  end.
+(* added: pctx_lft' and pctx_lft as in §1 *)
+```
+
+## 6. Internal statement changes
+
+- `view_pctx_acc_gen` (place_res_ops.v) also returns `pctx_no_opened K`;
+  `view_pctx_no_opened`, `view_pctx_shr_no_opened` are new.
+- place_read.v: `pctx_lft_app` (with `pctx_vstart`) is replaced by `pctx_lft_app_shr`
+  (premise `pctx_no_opened K2` instead of `pctx_no_shr K1`) and `pctx_lft_app_res`; the
+  former `pctx_salv_app` is the general `pctx_lft'_app` (pctx_acc.v);
+  `pctx_lft'_slft_noshr` has the extra premise `pctx_no_opened K`.
+- `lctx_lft_alive_pctx_lft_app` (place_proj.v): same statement, proved from
+  `pctx_lft'_subseteq` (its `pctx_no_shr K1` premise is no longer needed).
+- Deleted as unused: `pctx_vstart`, `pctx_fopen_app_vstart`, `pctx_fopen_app_none`.
+
+## 7. Checks
+
+- `make clean && make -j16`: clean (then an incremental `make -j16` after deleting the unused
+  items: clean); no `Admitted`.
+- `make interface`, `make interface-axioms`: accepted axioms only
+  (`functional_extensionality_dep`, `Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic`).
+- `tools/interface/closure_check.py`: 0 referenced definitions without an entry.
+- `tools/unused_items.py`: 0 items (after deleting `pctx_vstart`, `pctx_fopen_app_vstart` and
+  two unused new lemmas).

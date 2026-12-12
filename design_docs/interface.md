@@ -4,8 +4,8 @@
 
 ## Status
 
-- Generated: 2026-12-11; branch `view-case-main`, HEAD `dde97973 view-case 2c: interface regenerated (2026-12-11)`.
-- VerusBelt sources (`src/lambda_verus`): 277 files (97 examples), 167711 lines, 6818 lemmas/theorems, 0 `Admitted`.
+- Generated: 2026-12-12; branch `pctx-lft`, HEAD `5f350559 pctx-lft: pctx_lft/pctx_lft' (accumulator) replace pctx_alft/pctx_salv; invariant pctx_no_opened in views (from lty_wf, pctx_vin, views); WIP (vok clean) (2026-12-11)`.
+- VerusBelt sources (`src/lambda_verus`): 277 files (97 examples), 167823 lines, 6830 lemmas/theorems, 0 `Admitted`.
 - This report: 1118 items in 5 sections.
 - Axioms (`Print Assumptions` of the 233 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
 
@@ -6169,20 +6169,13 @@ Definition proj_place {ℭ 𝔅 𝔄} (K: pctx 𝔅 𝔄) (K': pctx ℭ 𝔅) (p
 
 Definitions of the side conditions of the place rules below.
 
-**`pctx_alft`** — the lifetime that must be alive to access the focus (through `&uniq`s and `&shr`s): each `&uniq` with no opened node below it (`pctx_fopen`), `pctx_salv` at the first view; no lifetime of a type; `static` on an owned path *(typing/pctx_acc.v:335)*
+**`pctx_lft`** — the lifetime that must be alive to access the focus (through `&uniq`s and `&shr`s): `pctx_lft'` from `static`; `static` on an owned path *(typing/pctx_acc.v:276)*
 ```coq
-Fixpoint pctx_alft {𝔅 𝔄} (K: pctx 𝔅 𝔄) : lft :=
-  match K with
-  | PHole => static
-  | GPField _ _ _ K _ | POwn _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K => pctx_alft K
-  | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
-  | PAsArray _ _ _ K => pctx_alft K
-  | PUniq κ K => (match pctx_fopen K with Some _ => static | None => κ end) ⊓ pctx_alft K
-  | PShr κ K | PResUniq κ K => pctx_salv K κ
-  end.
+Definition pctx_lft {𝔅 𝔄} (K: pctx 𝔅 𝔄) : lft :=
+  pctx_lft' K static.
 ```
 
-**`pctx_fopen`** — the lifetime kept alive by the first opened node on the path (the `&uniq`s above it need not be alive) *(typing/pctx_acc.v:294)*
+**`pctx_fopen`** — the lifetime kept alive by the first opened node on the path (the `&uniq`s above it need not be alive) *(typing/pctx_acc.v:307)*
 ```coq
 Fixpoint pctx_fopen {𝔅 𝔄} (K: pctx 𝔅 𝔄) : option lft :=
   match K with
@@ -6194,7 +6187,7 @@ Fixpoint pctx_fopen {𝔅 𝔄} (K: pctx 𝔅 𝔄) : option lft :=
   end.
 ```
 
-**`pctx_blft`** — the lifetime under which the focus is borrowed/blocked *(typing/pctx_acc.v:282)*
+**`pctx_blft`** — the lifetime under which the focus is borrowed/blocked *(typing/pctx_acc.v:295)*
 ```coq
 Fixpoint pctx_blft {𝔅 𝔄} (K: pctx 𝔅 𝔄) : lft :=
   match K with
@@ -6229,16 +6222,16 @@ Definition lty_blk_ok (E: elctx) (L: llctx) {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt 
     (pat_blk_lfts (lty_pat lt')).
 ```
 
-**`pctx_salv`** — the lifetime that must be alive below a `&shr` step *(typing/pctx_acc.v:256)*
+**`pctx_lft'`** — the lifetime that must be alive to access the focus, below lifetimes `κ` that must be alive above: each `&uniq`, `&shr` and resolved `&uniq` on the path adds its lifetime, an opened node drops the lifetimes above it (its outer tokens keep them alive); no lifetime of a type *(typing/pctx_acc.v:264)*
 ```coq
-Fixpoint pctx_salv {𝔅 𝔄} (K: pctx 𝔅 𝔄) (κ: lft) : lft :=
+Fixpoint pctx_lft' {𝔅 𝔄} (K: pctx 𝔅 𝔄) (κ: lft) : lft :=
   match K with
   | PHole => κ
-  | GPField _ _ _ K _ | POwn _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K => pctx_salv K κ
-  | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
-  | PAsArray _ _ _ K => pctx_salv K κ
-  | PUniq κ' K | PResUniq κ' K => pctx_salv K (κ ⊓ κ')
-  | PShr κ' K => κ ⊓ pctx_salv K κ'
+  | GPField _ _ _ K _ | POwn _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K
+  | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K
+  | PAsArray _ _ _ K => pctx_lft' K κ
+  | POpened _ _ _ K => pctx_lft' K static
+  | PUniq κ' K | PShr κ' K | PResUniq κ' K => pctx_lft' K (κ ⊓ κ')
   end.
 ```
 
@@ -6256,7 +6249,7 @@ Fixpoint pctx_rleaf {𝔅 𝔄} (K: pctx 𝔅 𝔄) : lty 𝔅 → type 𝔅 →
   end.
 ```
 
-**`lty_rleaf`** — the readable leaves; also a compound place as a whole (`lty_rleaf_comp`, at its folded type, while `lty_rlft` is alive) *(typing/place_res_ops.v:1584)*
+**`lty_rleaf`** — the readable leaves; also a compound place as a whole (`lty_rleaf_comp`, at its folded type, while `lty_rlft` is alive) *(typing/place_res_ops.v:1615)*
 ```coq
 Inductive lty_rleaf {ℭ} : lty ℭ → type ℭ → lft → Prop :=
 | lty_rleaf_ofty ty : lty_rleaf (OfTy ty) ty static
@@ -6267,7 +6260,7 @@ Inductive lty_rleaf {ℭ} : lty ℭ → type ℭ → lft → Prop :=
     lty_rleaf lt (lty_fold lt) (lty_rlft lt).
 ```
 
-**`lty_crleaf`** — a compound place readable as a whole (structs without a tail whose fields have no zero-sized cells, the slice place of an array with its array and split-slice nodes `slty_crleaf`, unfolded unions of `Copy` field types whose valid fields have no zero-sized cells (`ultys_crleaf`), unblocked and shared-blocked leaves of `Copy` types) *(typing/place_res_ops.v:1522)*
+**`lty_crleaf`** — a compound place readable as a whole (structs without a tail whose fields have no zero-sized cells, the slice place of an array with its array and split-slice nodes `slty_crleaf`, unfolded unions of `Copy` field types whose valid fields have no zero-sized cells (`ultys_crleaf`), unblocked and shared-blocked leaves of `Copy` types) *(typing/place_res_ops.v:1553)*
 ```coq
 Inductive lty_crleaf : ∀ 𝔄, lty 𝔄 → Prop :=
 | crleaf_ofty {𝔄} (ty: type 𝔄) : Copy ty → lty_crleaf 𝔄 (OfTy ty)
@@ -6298,7 +6291,7 @@ with ultys_crleaf : ∀ 𝔄l, hlist (λ 𝔅, option (lty 𝔅)) 𝔄l → Prop
     ultys_crleaf (𝔄 :: 𝔄l) (Some lt +:: lts).
 ```
 
-**`lty_rlft`** — the lifetime of a compound read or share in a view: those of its shared-blocked leaves (also through unfolded boxes and enums at a variant; for an unfolded union, those of its valid fields) *(typing/place_res_ops.v:1559)*
+**`lty_rlft`** — the lifetime of a compound read or share in a view: those of its shared-blocked leaves (also through unfolded boxes and enums at a variant; for an unfolded union, those of its valid fields) *(typing/place_res_ops.v:1590)*
 ```coq
 Fixpoint lty_rlft {𝔄} (lt: lty 𝔄) : lft :=
   match lt with
@@ -6312,7 +6305,7 @@ Fixpoint lty_rlft {𝔄} (lt: lty 𝔄) : lft :=
   end.
 ```
 
-**`lty_compb`** *(typing/place_res_ops.v:1506)*
+**`lty_compb`** *(typing/place_res_ops.v:1537)*
 ```coq
 Definition lty_compb {𝔄} (lt: lty 𝔄) : bool :=
   match lt with
@@ -6538,7 +6531,7 @@ Class PctxNoExclBlockedUnderUnion {𝔅 𝔄} (K: pctx 𝔅 𝔄) (Xs: list (lis
   pctx_no_excl_blocked_under_union : implb (pctx_xseen K) (forallb (λ X, bool_decide (X = [])) Xs).
 ```
 
-**`pctx_xseen`** — the exclusive bytes of the hole are seen by the frame: a field step of an unfolded union on the path has the hole in its region (no pointer step between them, `pctx_in_region`) *(typing/pctx_acc.v:1436)*
+**`pctx_xseen`** — the exclusive bytes of the hole are seen by the frame: a field step of an unfolded union on the path has the hole in its region (no pointer step between them, `pctx_in_region`) *(typing/pctx_acc.v:1508)*
 ```coq
 Fixpoint pctx_xseen {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
   match K with
@@ -6934,13 +6927,13 @@ Definition lty_esized {𝔄} (lt: lty 𝔄) : Prop :=
   match 𝔄 with sliceₛ 𝔅 => syn_sized 𝔅 | _ => False end.
 ```
 
-**`lty_not_rsv`** — not a reserved-blocked leaf (the readable places in the view of a resolved referent) *(typing/place_res_ops.v:1611)*
+**`lty_not_rsv`** — not a reserved-blocked leaf (the readable places in the view of a resolved referent) *(typing/place_res_ops.v:1642)*
 ```coq
 Definition lty_not_rsv {𝔅} (lt: lty 𝔅) : Prop :=
   if lt is RsvBlocked _ _ _ then False else True.
 ```
 
-**`lty_vcleaf`** — a compound place shared as a whole in a view (structs without a tail whose fields have no zero-sized cells, the slice place of an array, unfolded boxes with sized pointees or slice-place pointees of elements without zero-sized cells (`vcleaf_sbox`), enums at a variant whose payload has no zero-sized cells, unfolded unions whose valid fields have no cells and known bytes (`ultys_vcleaf`, `lty_vknown`); unblocked and shared-blocked leaves) *(typing/place_res_ops.v:1758)*
+**`lty_vcleaf`** — a compound place shared as a whole in a view (structs without a tail whose fields have no zero-sized cells, the slice place of an array, unfolded boxes with sized pointees or slice-place pointees of elements without zero-sized cells (`vcleaf_sbox`), enums at a variant whose payload has no zero-sized cells, unfolded unions whose valid fields have no cells and known bytes (`ultys_vcleaf`, `lty_vknown`); unblocked and shared-blocked leaves) *(typing/place_res_ops.v:1789)*
 ```coq
 Inductive lty_vcleaf : ∀ 𝔄, lty 𝔄 → Prop :=
 | vcleaf_ofty {𝔄} (ty: type 𝔄) : lty_vcleaf 𝔄 (OfTy ty)
@@ -7220,7 +7213,7 @@ Lemma type_change_opened_vplace_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{
   pctx_uend K = None → pctx_hnsl K → opened_conv lt lt' →
   lty_size lt' = lty_size lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
   lty_blk_ok E L K (OpenedLty lt ty κo κl) (OpenedLty lt' ty κo κl) →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   lty_wf_to (pctx_pos K) (OpenedLty lt ty κo κl) (OpenedLty lt' ty κo κl) →
   typed_ctx_instr E L I +[p ◁ₗ pctx_plug K (OpenedLty lt ty κo κl)] (Seq Skip Skip) L I
     (const +[p ◁ₗ pctx_plug K (OpenedLty lt' ty κo κl)]) (λ post '-[x], post -[x]).
@@ -7235,7 +7228,7 @@ Definition opened_conv {𝔅} (lt lt': lty 𝔅) : Prop := …
 ```coq
 Lemma type_change_vplace_shr_gen_instr {ℭ 𝔅 𝔄} E L I p (K: pctx (at_locₛ 𝔅) 𝔄) `{!PctxNoShr K}
     `{!PctxVRoot K} κ (K2: pctx ℭ 𝔅) (lt lt': lty ℭ) (P: ~~ℭ → Prop) :
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   lty_fold lt' = lty_fold lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) → lty_wf_to (pctx_pos (PShr κ K2)) lt lt' →
   (∀ y, lty_vin lt y → P y → lty_vin lt' y) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (ShrLty (pctx_plug K2 lt) κ)] (Seq Skip Skip)
@@ -7249,7 +7242,7 @@ Lemma type_change_vplace_shr_ctx_instr {ℭ 𝔅 𝔄 𝔇l 𝔇l'} E L I p (K: 
     `{!PctxNoShr K} `{!PctxVRoot K} κ (K2: pctx ℭ 𝔅) (lt lt': lty ℭ) (T: tctx 𝔇l)
     (T': tctx 𝔇l') (f: plist (~~) 𝔇l') (Q: plist (~~) 𝔇l → Prop)
     (P: ~~ℭ → plist (~~) 𝔇l → Prop) (R: Prop) :
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   lty_fold lt' = lty_fold lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) → lty_wf_to (pctx_pos (PShr κ K2)) lt lt' →
   (∀ tid xl, tctx_interp tid T xl -∗ ⌜Q xl⌝) →
   (∀ xl y, Q xl → P y xl → lty_vin lt y → R ∧ lty_vin lt' y) →
@@ -7280,7 +7273,7 @@ Definition fhole_conv {𝔅} (al: bool) (lt lt': lty 𝔅) : Prop :=
 ```coq
 Lemma type_change_vplace_own_fat_instr {𝔄h ℭ 𝔄} E L I p (K: pctx (boxₛ ℭ) 𝔄) `{!PctxNoShr K}
     `{!PctxVRoot K} n (K2: pctx 𝔄h ℭ) `{!PctxOwnedPath K2} (lt lt': lty 𝔄h) :
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   pctx_fat K2 true = true → fhole_conv (pctx_holeb K2) lt lt' →
   lty_fold lt' = lty_fold lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
   pat_blk_lfts (lty_pat (pctx_plug K2 lt')) = [] →
@@ -7291,11 +7284,11 @@ Lemma type_change_vplace_own_fat_instr {𝔄h ℭ 𝔄} E L I p (K: pctx (boxₛ
 
 ### Read, move, write, memcpy
 
-**`type_read_place_instr`** — copy out of any readable place (a leaf, or a struct or the slice place of an array as a whole, `lty_rleaf_comp`: in `Owned` mode or at the whole referent of a unique borrow, or in a view at any hole, through boxes, nested unique borrows and shared references, `lty_not_rsv`) *(typing/place_read.v:2013)*
+**`type_read_place_instr`** — copy out of any readable place (a leaf, or a struct or the slice place of an array as a whole, `lty_rleaf_comp`: in `Owned` mode or at the whole referent of a unique borrow, or in a view at any hole, through boxes, nested unique borrows and shared references, `lty_not_rsv`) *(typing/place_read.v:2011)*
 ```coq
 Lemma type_read_place_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxVRoot K}
     (lt: lty 𝔅) (ty: type 𝔅) κs :
-  pctx_rleaf K lt ty κs → Copy ty → lctx_lft_alive E L (pctx_alft K ⊓ κs) →
+  pctx_rleaf K lt ty κs → Copy ty → lctx_lft_alive E L (pctx_lft K ⊓ κs) →
   typed_instr E L I +[p ◁ₗ pctx_plug K lt] (!ᶜ{(ty_mty ty)} (pctx_vexpr K p))
     (λ v, +[v ◁ᵥ ty; p ◁ₗ pctx_plug K lt])
     (λ post '-[x], post -[pctx_get K x.1; x]).
@@ -7314,7 +7307,7 @@ Lemma type_move_place_instr {𝔅 𝔄} `{!Sized 𝔅} E L I p (K: pctx 𝔅 �
 ```coq
 Lemma type_write_place_instr {𝔅 𝔄 𝔅' 𝔄'} E L I p pb (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
     `{!PctxVRoot K} (lt: lty 𝔅) (ty': type 𝔅') (K': pctx 𝔅' 𝔄') f Φ :
-  pctx_wty K lt ty' K' f → lty_wres E L lt Φ → lctx_lft_alive E L (pctx_alft K) →
+  pctx_wty K lt ty' K' f → lty_wres E L lt Φ → lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K lt; pb ◁ᵥ ty']
     (pctx_vexpr K p <-{(ty_mty ty')} pb)
     (λ _, +[p ◁ₗ pctx_plug K' (OfTy ty')])
@@ -7328,8 +7321,8 @@ Lemma type_memcpy_copy_place_instr {𝔅d 𝔄d 𝔅 𝔄 𝔄d'} E L I pd ps (K
     `{!PctxNoShr Kd} `{!PctxVRoot Kd} (ltd: lty 𝔅d) (Kd': pctx 𝔅 𝔄d') fd Φ
     (Ks: pctx 𝔅 𝔄) `{!PctxVRoot Ks} (lt: lty 𝔅) (ty: type 𝔅) κs :
   pctx_wty Kd ltd ty Kd' fd → lty_wres E L ltd Φ →
-  lctx_lft_alive E L (pctx_alft Kd) →
-  pctx_rleaf Ks lt ty κs → Copy ty → lctx_lft_alive E L (pctx_alft Ks ⊓ κs) →
+  lctx_lft_alive E L (pctx_lft Kd) →
+  pctx_rleaf Ks lt ty κs → Copy ty → lctx_lft_alive E L (pctx_lft Ks ⊓ κs) →
   typed_instr E L I +[pd ◁ₗ pctx_plug Kd ltd; ps ◁ₗ pctx_plug Ks lt]
     (pctx_vexpr Kd pd <-ᵇ{(ty_mty ty)} pctx_vexpr Ks ps)
     (λ _, +[pd ◁ₗ pctx_plug Kd' (OfTy ty); ps ◁ₗ pctx_plug Ks lt])
@@ -7344,7 +7337,7 @@ Lemma type_memcpy_move_place_instr {𝔅d 𝔄d 𝔅 𝔄 𝔄d'} `{!Sized 𝔅}
     `{!PctxNoShr Kd} `{!PctxVRoot Kd} (ltd: lty 𝔅d) (Kd': pctx 𝔅 𝔄d') fd Φ
     (Ks: pctx 𝔅 𝔄) `{!PctxVRoot Ks} `{!PctxMovable Ks} `{!PctxMoveNoCell Ks} (ty: type 𝔅) :
   pctx_wty Kd ltd ty Kd' fd → lty_wres E L ltd Φ →
-  lctx_lft_alive E L (pctx_alft Kd) →
+  lctx_lft_alive E L (pctx_lft Kd) →
   typed_instr E L I +[pd ◁ₗ pctx_plug Kd ltd; ps ◁ₗ pctx_plug Ks (OfTy ty)]
     (pctx_vexpr Kd pd <-ᵇ{(ty_mty ty)} pctx_vexpr Ks ps)
     (λ _, +[pd ◁ₗ pctx_plug Kd' (OfTy ty); ps ◁ₗ pctx_plug Ks (Moved ty)])
@@ -7361,7 +7354,7 @@ Lemma type_memcpy_move_place_instr {𝔅d 𝔄d 𝔅 𝔄 𝔄d'} `{!Sized 𝔅}
 Lemma type_share_place_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxVRoot K}
     α (lt: lty 𝔅) (ty: type 𝔅) (lt': lty 𝔅) :
   pctx_shr_bor_ok K → pctx_sleaf E L K α lt ty lt' → lctx_lft_incl E L α (pctx_blft K) →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K lt] (skips (lty_num_skips lt) (&ˢ (pctx_vptr K p))%E)
     (λ v, +[v ◁ᵥ &shr{α} ty; p ◁ₗ pctx_plug K lt'])
     (λ post '-[x], post -[(pctx_vloc K (lty_size lt) x.1, pctx_get K x.1); x]).
@@ -7372,7 +7365,7 @@ Lemma type_share_place_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxVRoo
 Lemma type_share_place_comp_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
     `{!PctxVRoot K} (lt: lty 𝔅) α :
   lty_scomp E L α K lt → lctx_lft_incl E L α (pctx_blft K) →
-  lctx_lft_alive E L (pctx_alft K ⊓ α) →
+  lctx_lft_alive E L (pctx_lft K ⊓ α) →
   typed_instr E L I +[p ◁ₗ pctx_plug K lt] (skips (lty_scnt lt) (&ˢ (pctx_vptr K p))%E)
     (λ v, +[v ◁ᵥ &shr{α} (lty_fold lt); p ◁ₗ pctx_plug K (ShrBlocked lt α)])
     (λ post '-[x], λ mask π, ∀ y,
@@ -7386,7 +7379,7 @@ Lemma type_borrow_place_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxNoS
     α (ty: type 𝔅) :
   pctx_uniq_bor_ok K →
   elctx_sat E L (ty_outlives_E ty α) → lctx_lft_incl E L α (pctx_blft K) →
-  lctx_lft_alive E L (pctx_alft K ⊓ pctx_balv K α) →
+  lctx_lft_alive E L (pctx_lft K ⊓ pctx_balv K α) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy ty)] (&ᵘ (pctx_vptr K p))
     (λ w, +[w ◁ᵥ &uniq{α} ty; p ◁ₗ pctx_plug K (UniqBlocked ty α)])
     (λ post '-[x], λ mask π, ∀ m1: ~~ (uniq_borₛ 𝔅),
@@ -7402,7 +7395,7 @@ Lemma type_open_vplace_instr {𝔅 𝔄} E L L' I p (K: pctx 𝔅 𝔄) `{!PctxN
     `{!PctxVRoot K} (lt: lty 𝔅) κo κl :
   match pctx_uend K with Some _ => lty_ofty lt = true | None => True end → pctx_hnsl K →
   lctx_lft_alive_count E L κo κl L' → lctx_lft_incl E L' κo (pctx_blft K) →
-  lctx_lft_alive E L' (pctx_alft K) →
+  lctx_lft_alive E L' (pctx_lft K) →
   lty_wf_to (pctx_pos K) lt (OpenedLty lt (lty_fold lt) κo κl) →
   typed_ctx_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) L' I
     (const +[p ◁ₗ pctx_plug K (OpenedLty lt (lty_fold lt) κo κl)]) (λ post '-[x], post -[x]).
@@ -7414,7 +7407,7 @@ Lemma type_close_vplace_instr {𝔅 𝔄} E L L' I p (K: pctx 𝔅 𝔄) `{!Pctx
     `{!PctxVRoot K} (lt: lty 𝔅) ty κo κl :
   match pctx_uend K with Some _ => lty_ofty lt = true | None => True end → pctx_hnsl K →
   lty_fold lt = ty → llctx_release L κl L' →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   lty_wf_to (pctx_pos K) (OpenedLty lt ty κo κl) lt →
   typed_ctx_instr E L I +[p ◁ₗ pctx_plug K (OpenedLty lt ty κo κl)] (Seq Skip Skip) L' I
     (const +[p ◁ₗ pctx_plug K lt]) (λ post '-[x], post -[x]).
@@ -7513,7 +7506,7 @@ Class PctxMoveOk {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
   pctx_move_ok : PctxMoveNoCell K ∨ PctxUExcl K.
 ```
 
-**`pctx_xseen`** — a field step of an unfolded union on the path has the hole in its region (no pointer step between them) *(typing/pctx_acc.v:1436)*
+**`pctx_xseen`** — a field step of an unfolded union on the path has the hole in its region (no pointer step between them) *(typing/pctx_acc.v:1508)*
 ```coq
 Fixpoint pctx_xseen {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
   match K with
@@ -7553,7 +7546,7 @@ Lemma type_two_phase_borrow_place_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) 
   pctx_uniq_bor_ok K →
   elctx_sat E L (ty_outlives_E ty α) → lctx_lft_incl E L α (pctx_blft K) →
   lctx_lft_incl E L κ' α →
-  lctx_lft_alive E L (pctx_alft K ⊓ pctx_balv K α ⊓ κ') →
+  lctx_lft_alive E L (pctx_lft K ⊓ pctx_balv K α ⊓ κ') →
   typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy ty)] (&ᵘ (pctx_vptr K p))
     (λ w, +[w ◁ᵥ &rsv{α, κ'} ty; p ◁ₗ pctx_plug K (RsvBlocked ty α κ')])
     (λ post '-[x], λ mask π, ∀ m1: ~~ (uniq_borₛ 𝔅),
@@ -7578,7 +7571,7 @@ Giving back a shared-blocked, reserved-blocked or drop-blocked place after its l
 ```coq
 Lemma unblock_tctx_vplace_shr_deep {𝔅 𝔄 𝔄l 𝔄l'} p α (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
     `{!PctxVRoot K} (lt: lty 𝔅) (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
-  lctx_lft_alive E L (pctx_alft K) → unblock_tctx E L α T T' f →
+  lctx_lft_alive E L (pctx_lft K) → unblock_tctx E L α T T' f →
   unblock_tctx E L α (p ◁ₗ pctx_plug K (ShrBlocked lt α) +:: T)
     (p ◁ₗ pctx_plug K lt +:: T')
     (λ π '(x -:: xl), λ '(x' -:: xl'), x' = x ∧ f π xl xl').
@@ -7590,7 +7583,7 @@ Lemma unblock_tctx_vplace_comp {𝔅 𝔄 𝔄l 𝔄l'} p α (K: pctx 𝔅 𝔄)
     `{!PctxVRoot K} (lt lt': lty 𝔅) (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
   lty_cunblk α 𝔅 lt lt' →
   pctx_owned K ∨ (pctx_ulfts K ≠ [] ∧ (syn_sized 𝔅 ∨ pctx_hnsl K) ∧ (lty_is_cpd lt ∧ lty_is_cpd lt') ∧
-    lty_num_receipts lt' 1 0 < lty_num_receipts lt 1 0 ∧ lctx_lft_alive E L (pctx_alft K)) →
+    lty_num_receipts lt' 1 0 < lty_num_receipts lt 1 0 ∧ lctx_lft_alive E L (pctx_lft K)) →
   unblock_tctx E L α T T' f →
   unblock_tctx E L α (p ◁ₗ pctx_plug K lt +:: T) (p ◁ₗ pctx_plug K lt' +:: T')
     (λ π '(x -:: xl), λ '(x' -:: xl'), x' = x ∧ f π xl xl').
@@ -7634,7 +7627,7 @@ Lemma unblock_tctx_reserved_uniq {𝔄 𝔄l 𝔄l'} E L κ κ' (ty: type 𝔄) 
 ```coq
 Lemma unblock_tctx_vplace_rsv_deep {𝔅 𝔄 𝔄l 𝔄l'} p α κ' (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
     `{!PctxVRoot K} (ty: type 𝔅) (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
-  lctx_lft_alive E L (pctx_alft K) → lctx_lft_incl E L α (pctx_blft K) →
+  lctx_lft_alive E L (pctx_lft K) → lctx_lft_incl E L α (pctx_blft K) →
   unblock_tctx E L κ' T T' f →
   unblock_tctx E L κ' (p ◁ₗ pctx_plug K (RsvBlocked ty α κ') +:: T)
     (p ◁ₗ pctx_plug K (UniqBlocked ty α) +:: T')
@@ -7985,7 +7978,7 @@ Lemma ls_size_align_msize 𝔄 pm l :
   ls_size_align (lm_strategy (syn_meta 𝔄)) (pm_mval pm) = Some (syn_msize 𝔄 pm, syn_align 𝔄).
 ```
 
-**`tctx_drop_vplace_shr`** — drop a shared-reference place *(typing/place_pshr.v:1801)*
+**`tctx_drop_vplace_shr`** — drop a shared-reference place *(typing/place_pshr.v:1816)*
 ```coq
 Lemma tctx_drop_vplace_shr {𝔄} E L p κ (lt: lty 𝔄) :
   tctx_incl E L +[p ◁ₗ ShrLty lt κ] +[] (λ post _, post -[]).
@@ -8060,7 +8053,7 @@ Fixpoint lty_forget {𝔄} (lt: lty 𝔄) : Prop :=
 ```coq
 Lemma type_unfold_vplace_struct_instr {𝔅l 𝔄} E L I p Lay (K: pctx (structₛ Lay 𝔅l) 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔅l) :
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (struct_ty Lay tyl))] (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl))])
     (λ post '-[x], post -[x]).
@@ -8070,7 +8063,7 @@ Lemma type_unfold_vplace_struct_instr {𝔅l 𝔄} E L I p Lay (K: pctx (struct�
 ```coq
 Lemma type_fold_vplace_struct_instr {𝔅l 𝔄} E L I p Lay (K: pctx (structₛ Lay 𝔅l) 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔅l) :
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl))]
     (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K (OfTy (struct_ty Lay tyl))])
     (λ post '-[x], post -[x]).
@@ -8079,7 +8072,7 @@ Lemma type_fold_vplace_struct_instr {𝔅l 𝔄} E L I p Lay (K: pctx (structₛ
 **`type_unfold_vplace_uniq_instr`** — nested `&uniq` into `UniqLty` *(typing/place_puniq.v:939)*
 ```coq
 Lemma type_unfold_vplace_uniq_instr {𝔅 𝔄} E L I p (K: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔅) κ' :
-  lctx_lft_alive E L (pctx_alft K ⊓ κ') →
+  lctx_lft_alive E L (pctx_lft K ⊓ κ') →
   typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (&uniq{κ'} ty))] (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (UniqLty (OfTy ty) κ')])
     (λ post '-[x], post -[x]).
@@ -8088,7 +8081,7 @@ Lemma type_unfold_vplace_uniq_instr {𝔅 𝔄} E L I p (K: pctx (uniq_borₛ �
 **`type_fold_vplace_uniq_instr`** — … and back *(typing/place_puniq.v:969)*
 ```coq
 Lemma type_fold_vplace_uniq_instr {𝔅 𝔄} E L I p (K: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔅) κ' :
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (UniqLty (OfTy ty) κ')] (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (OfTy (&uniq{κ'} ty))])
     (λ post '-[x], λ mask π, ∀ d g idx,
@@ -8101,7 +8094,7 @@ Lemma type_fold_vplace_uniq_instr {𝔅 𝔄} E L I p (K: pctx (uniq_borₛ 𝔅
 Lemma type_unfold_vplace_own_any_instr {𝔅 𝔄} E L I p (K: pctx (boxₛ 𝔅) 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} n (ty: type 𝔅) :
   syn_sized 𝔅 ∨ syn_kind 𝔅 = MKLen →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (own_ty n ty))] (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (OwnPtrLty n (OfTy ty))])
     (λ post '-[x], post -[x]).
@@ -8111,26 +8104,26 @@ Lemma type_unfold_vplace_own_any_instr {𝔅 𝔄} E L I p (K: pctx (boxₛ 𝔅
 ```coq
 Lemma type_fold_vplace_own_any_instr {𝔅 𝔄} E L I p (K: pctx (boxₛ 𝔅) 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} n (ty: type 𝔅) :
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (OwnPtrLty n (OfTy ty))] (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (OfTy (own_ty n ty))]) (λ post '-[x], post -[x]).
 ```
 
-**`type_unfold_vplace_shr_instr`** — nested `&shr` into `ShrLty` *(typing/place_pshr.v:1396)*
+**`type_unfold_vplace_shr_instr`** — nested `&shr` into `ShrLty` *(typing/place_pshr.v:1411)*
 ```coq
 Lemma type_unfold_vplace_shr_instr {𝔅 𝔄} E L I p (K: pctx (at_locₛ 𝔅) 𝔄) `{!PctxNoShr K}
     `{!PctxVRoot K} κ (ty: type 𝔅) :
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (&shr{κ} ty)%T)] (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (ShrLty (OfTy ty) κ)])
     (λ post '-[x], post -[x]).
 ```
 
-**`type_fold_vplace_shr_instr`** — … and back *(typing/place_pshr.v:1427)*
+**`type_fold_vplace_shr_instr`** — … and back *(typing/place_pshr.v:1442)*
 ```coq
 Lemma type_fold_vplace_shr_instr {𝔅 𝔄} E L I p (K: pctx (at_locₛ 𝔅) 𝔄) `{!PctxNoShr K}
     `{!PctxVRoot K} κ (ty: type 𝔅) :
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (ShrLty (OfTy ty) κ)] (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (OfTy (&shr{κ} ty)%T)])
     (λ post '-[x], post -[x]).
@@ -8140,7 +8133,7 @@ Lemma type_fold_vplace_shr_instr {𝔅 𝔄} E L I p (K: pctx (at_locₛ 𝔅) �
 ```coq
 Lemma type_unfold_vplace_array_instr {𝔄 𝔅} E L I p n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅)
     `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) :
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (array_ty n ty))] (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (ArrayFieldsLty n 𝔄 (hmap (λ _ ty, OfTy ty) (hreplicate n ty)))])
     (λ post '-[x], post -[x]).
@@ -8150,7 +8143,7 @@ Lemma type_unfold_vplace_array_instr {𝔄 𝔅} E L I p n `{!ArrayLen n} (K: pc
 ```coq
 Lemma type_fold_vplace_array_instr {𝔄 𝔅} E L I p n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅)
     `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) :
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (ArrayFieldsLty n 𝔄 (hmap (λ _ ty, OfTy ty) (hreplicate n ty)))]
     (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K (OfTy (array_ty n ty))])
     (λ post '-[x], post -[x]).
@@ -8160,7 +8153,7 @@ Lemma type_fold_vplace_array_instr {𝔄 𝔅} E L I p n `{!ArrayLen n} (K: pctx
 ```coq
 Lemma type_fold_vplace_sum_deep_instr {EL 𝔄l 𝔄} E L I p (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
     (tyl: typel 𝔄l) i :
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (SumLty EL tyl i (OfTy (tyl +!! i)))] (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (OfTy (enum_ty EL tyl))])
     (λ post '-[x], post -[x]).
@@ -8175,7 +8168,7 @@ In `Owned` mode below no unique borrow (`pctx_uend K = None`: the body of a uniq
 Lemma type_shrblk_fold_struct_instr {𝔄l 𝔄} E L I p Lay (K: pctx (structₛ Lay 𝔄l) 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) α :
   pctx_uend K = None →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_ctx_instr E L I +[p ◁ₗ pctx_plug K (ShrBlocked (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl)) α)]
     (Seq Skip Skip) L I (const +[p ◁ₗ pctx_plug K (ShrBlocked (OfTy (struct_ty Lay tyl)) α)])
     (λ post '-[x], post -[x]).
@@ -8186,7 +8179,7 @@ Lemma type_shrblk_fold_struct_instr {𝔄l 𝔄} E L I p Lay (K: pctx (structₛ
 Lemma type_shrblk_unfold_struct_instr {𝔄l 𝔄} E L I p Lay (K: pctx (structₛ Lay 𝔄l) 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) α :
   pctx_uend K = None → forallb syn_nozcell 𝔄l →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_ctx_instr E L I +[p ◁ₗ pctx_plug K (ShrBlocked (OfTy (struct_ty Lay tyl)) α)] (Seq Skip Skip)
     L I (const +[p ◁ₗ pctx_plug K (ShrBlocked (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl)) α)])
     (λ post '-[x], post -[x]).
@@ -8197,7 +8190,7 @@ Lemma type_shrblk_unfold_struct_instr {𝔄l 𝔄} E L I p Lay (K: pctx (struct�
 Lemma type_shrblk_fold_array_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p n `{!ArrayLen n}
     (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) α :
   pctx_uend K = None →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_ctx_instr E L I +[p ◁ₗ pctx_plug K (ShrBlocked (AsSliceLty n ty (SliceLty ty)) α)]
     (Seq Skip Skip) L I (const +[p ◁ₗ pctx_plug K (ShrBlocked (OfTy (array_ty n ty)) α)])
     (λ post '-[x], post -[x]).
@@ -8208,7 +8201,7 @@ Lemma type_shrblk_fold_array_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p n `{!Array
 Lemma type_shrblk_unfold_array_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p n `{!ArrayLen n}
     (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) α :
   pctx_uend K = None → syn_nozcell 𝔄 →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_ctx_instr E L I +[p ◁ₗ pctx_plug K (ShrBlocked (OfTy (array_ty n ty)) α)] (Seq Skip Skip)
     L I (const +[p ◁ₗ pctx_plug K (ShrBlocked (AsSliceLty n ty (SliceLty ty)) α)])
     (λ post '-[x], post -[x]).
@@ -8238,7 +8231,7 @@ Lemma type_vplace_slice_to_uniq_instr {𝔄} `{!Sized 𝔄} E L I p κ (ty: type
 Lemma type_unfold_vplace_uniq_slice_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p (K: pctx (sliceₛ 𝔄) 𝔅)
     `{!PctxNoShr K} `{!PctxVRoot K} κ (ty: type 𝔄) :
   pctx_uend K = Some κ →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (slice_ty ty))] (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (SliceLty ty)]) (λ post '-[x], post -[x]).
 ```
@@ -8327,7 +8320,7 @@ Lemma type_unfold_vplace_tstruct_instr {𝔄l 𝔅 𝔄} `{!Sized 𝔅} E L I p 
     (K: pctx (tstructₛ H (𝔄l ++ [sliceₛ 𝔅])) 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
     (tyl: typel 𝔄l) (ty: type 𝔅) :
   is_Some (pctx_uend K) →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (tstruct_ty H (tyl h++ +[slice_ty ty])))] (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (tstruct_fplace H tyl ty)])
     (λ post '-[x], post -[x]).
@@ -8339,7 +8332,7 @@ Lemma type_fold_vplace_tstruct_instr {𝔄l 𝔅 𝔄} `{!Sized 𝔅} E L I p H
     (K: pctx (tstructₛ H (𝔄l ++ [sliceₛ 𝔅])) 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
     (tyl: typel 𝔄l) (ty: type 𝔅) :
   is_Some (pctx_uend K) →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (tstruct_fplace H tyl ty)] (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (OfTy (tstruct_ty H (tyl h++ +[slice_ty ty])))])
     (λ post '-[x], post -[x]).
@@ -8388,7 +8381,7 @@ Lemma type_uniq_tstruct_tail_to_slice_instr {𝔄lb 𝔅 𝔄} `{!Sized 𝔅} E 
     (lb: hlist lty 𝔄lb) (ty: type 𝔅) :
   is_Some (pctx_uend K) →
   pat_blk_lfts (lty_pat (GStructLty H true (lb h++ +[SliceLty ty]))) = [] →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (GStructLty H true (lb h++ +[OfTy (slice_ty ty)]))]
     (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K (GStructLty H true (lb h++ +[SliceLty ty]))])
     (λ post '-[x], post -[x]).
@@ -8401,7 +8394,7 @@ Lemma type_uniq_tstruct_slice_to_tail_instr {𝔄lb 𝔅 𝔄} `{!Sized 𝔅} E 
     (lb: hlist lty 𝔄lb) (ty: type 𝔅) :
   is_Some (pctx_uend K) →
   pat_blk_lfts (lty_pat (GStructLty H true (lb h++ +[OfTy (slice_ty ty)]))) = [] →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (GStructLty H true (lb h++ +[SliceLty ty]))]
     (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K (GStructLty H true (lb h++ +[OfTy (slice_ty ty)]))])
     (λ post '-[x], post -[x]).
@@ -8460,7 +8453,7 @@ Definition uapart (UL: union_layout) (𝔅l: syn_typel) (vm: list bool) : Prop :
 Lemma type_unfold_vplace_union_instr {UL 𝔄l 𝔄} E L I p (K: pctx (unionₛ UL 𝔄l) 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) (vm: list bool) :
   uapart UL 𝔄l vm →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl))] (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (UnionLty UL tyl (uleaves tyl vm))])
     (λ post '-[x], λ mask π, upat_p (pctx_get K x.1).2 = vm ∧ post -[x] mask π).
@@ -8470,7 +8463,7 @@ Lemma type_unfold_vplace_union_instr {UL 𝔄l 𝔄} E L I p (K: pctx (unionₛ 
 ```coq
 Lemma type_fold_vplace_union_instr {UL 𝔄l 𝔄} E L I p (K: pctx (unionₛ UL 𝔄l) 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) (os: hlist (λ 𝔄, option (type 𝔄)) 𝔄l) :
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (UnionLty UL tyl (uofty os))] (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (OfTy (union_ty UL (uftys tyl os)))])
     (λ post '-[x], post -[x]).
@@ -8481,7 +8474,7 @@ Lemma type_fold_vplace_union_instr {UL 𝔄l 𝔄} E L I p (K: pctx (unionₛ UL
 Lemma type_union_invalidate_vplace_instr {UL 𝔄l 𝔄} E L I p (K: pctx (unionₛ UL 𝔄l) 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) (vm: list bool) (j: fin (length 𝔄l)) :
   NoCell (𝔄l !!ₗ j) →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (UnionLty UL tyl (uleaves tyl vm))] (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (UnionLty UL tyl (uleaves tyl (<[fin_to_nat j:=false]> vm)))])
     (λ post '-[x], post -[(pctx_set K x.1 ((pctx_get K x.1).1, pset (pctx_get K x.1).2 j None), x.2)]).
@@ -8492,7 +8485,7 @@ Lemma type_union_invalidate_vplace_instr {UL 𝔄l 𝔄} E L I p (K: pctx (union
 Lemma type_union_invalidate_leaf_vplace_instr {UL 𝔄l 𝔄} E L I p (K: pctx (unionₛ UL 𝔄l) 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) (j: fin (length 𝔄l)) :
   NoCell (𝔄l !!ₗ j) →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl))] (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl))])
     (λ post '-[x], post -[(pctx_set K x.1 ((pctx_get K x.1).1, pset (pctx_get K x.1).2 j None), x.2)]).
@@ -8503,7 +8496,7 @@ Lemma type_union_invalidate_leaf_vplace_instr {UL 𝔄l 𝔄} E L I p (K: pctx (
 Lemma type_union_validate_leaf_vplace_instr {UL 𝔄l 𝔄} E L I p (K: pctx (unionₛ UL 𝔄l) 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) (j: fin (length 𝔄l)) :
   NoCell (𝔄l !!ₗ j) → (∀ z d g tid, ⊢ (tyl +!! j).(ty_gho_own) z d g tid) →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl))] (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl))])
     (λ post '-[x], λ mask π, (∃ z, uvalid_at (pctx_get K x.1) j z) ∧
@@ -8523,7 +8516,7 @@ Lemma type_union_invalidate_node_vplace_instr {UL 𝔄l 𝔄} E L I p (K: pctx (
     `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) (lts: hlist (λ 𝔄, option (lty 𝔄)) 𝔄l)
     (j: fin (length 𝔄l)) :
   pctx_uend K = None → lts +!! j = Some (OfTy (tyl +!! j)) → NoCell (𝔄l !!ₗ j) →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (UnionLty UL tyl lts)] (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (UnionLty UL tyl (hlist_set lts j None))])
     (λ post '-[x], post -[(pctx_set K x.1 ((pctx_get K x.1).1, pset (pctx_get K x.1).2 j None), x.2)]).
@@ -8533,7 +8526,7 @@ Lemma type_union_invalidate_node_vplace_instr {UL 𝔄l 𝔄} E L I p (K: pctx (
 ```coq
 Lemma type_write_union_field_instr {UL 𝔄l 𝔄} E L I p pb (K: pctx (unionₛ UL 𝔄l) 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} `{!PctxUExcl K} (tyl: typel 𝔄l) i :
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl)); pb ◁ᵥ (tyl +!! i)]
     ((pctx_vexpr K p +ₗ #(union_off UL 𝔄l i))%E <-{(ty_mty (tyl +!! i))} pb)
     (λ _, +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl))])
@@ -8548,7 +8541,7 @@ Lemma type_write_union_field_instr {UL 𝔄l 𝔄} E L I p pb (K: pctx (unionₛ
 ```coq
 Lemma type_write_union_empty_instr {UL 𝔄l 𝔄} E L I p pb (K: pctx (unionₛ UL 𝔄l) 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} `{!PctxUExcl K} (tyl: typel 𝔄l) vm i :
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (UnionLty UL tyl (uleaves tyl vm)); pb ◁ᵥ (tyl +!! i)]
     ((pctx_vexpr K p +ₗ #(union_off UL 𝔄l i))%E <-{(ty_mty (tyl +!! i))} pb)
     (λ _, +[p ◁ₗ pctx_plug K (UnionLty UL tyl
@@ -8574,7 +8567,7 @@ Lemma tctx_unfold_vplace_shr_union {UL 𝔄l 𝔅} E L p κ (K: pctx (unionₛ U
 ```coq
 Lemma type_unfold_vplace_shr_union_instr {UL 𝔄l 𝔅 𝔄} E L I p (K: pctx (at_locₛ 𝔅) 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} κ (K2: pctx (unionₛ UL 𝔄l) 𝔅) (tyl: typel 𝔄l) (vm: list bool) :
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (ShrLty (pctx_plug K2 (OfTy (union_ty UL tyl))) κ)]
     (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (ShrLty (pctx_plug K2 (UnionLty UL tyl (uleaves tyl vm))) κ)])
@@ -8596,7 +8589,7 @@ Lemma tctx_fold_vplace_shr_union {UL 𝔄l 𝔅} E L p κ (K: pctx (unionₛ UL 
 Lemma type_fold_vplace_shr_union_instr {UL 𝔄l 𝔅 𝔄} E L I p (K: pctx (at_locₛ 𝔅) 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} κ (K2: pctx (unionₛ UL 𝔄l) 𝔅) (tyl: typel 𝔄l)
     (os: hlist (λ 𝔄, option (type 𝔄)) 𝔄l) :
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (ShrLty (pctx_plug K2 (UnionLty UL tyl (uofty os))) κ)]
     (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (ShrLty (pctx_plug K2 (OfTy (union_ty UL (uftys tyl os)))) κ)])
@@ -8711,7 +8704,7 @@ Below unique borrows (`typing/place_sum_any_deep.v`): the same for places rooted
 ```coq
 Lemma type_sum_sumany_vplace_instr {EL 𝔄l 𝔄} E L I p (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxNoShr K}
     `{!PctxVRoot K} (tyl: typel 𝔄l) i (lts: hlist lty 𝔄l) `{!PctxNoExclBlockedUnderUnion K ([lty_excl (lts +!! i)])} :
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   sumany_tyl lts = hlist_set tyl i (lty_fold (lts +!! i)) →
   lty_wf_to (pctx_pos K) (SumLty EL tyl i (lts +!! i)) (SumAnyLty EL lts) →
   lty_num_receipts (SumAnyLty EL lts) = lty_num_receipts (lts +!! i) →
@@ -8726,7 +8719,7 @@ Lemma type_sum_sumany_vplace_instr {EL 𝔄l 𝔄} E L I p (K: pctx (enumₛ EL 
 Lemma type_sum_sumany_vplace_skips_instr {EL 𝔄l 𝔄} E L I p (K: pctx (enumₛ EL 𝔄l) 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) i (lts: hlist lty 𝔄l) k
     `{!PctxNoExclBlockedUnderUnion K ([lty_excl (lts +!! i)])} :
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   sumany_tyl lts = hlist_set tyl i (lty_fold (lts +!! i)) →
   lty_wf_to (pctx_pos K) (SumLty EL tyl i (lts +!! i)) (SumAnyLty EL lts) →
   lty_vnrc (pctx_plug K (SumAnyLty EL lts)) ≤ lty_vnrc (pctx_plug K (SumLty EL tyl i (lts +!! i))) + k →
@@ -8745,7 +8738,7 @@ Definition lty_vnrc {𝔄} (lt: lty 𝔄) : nat :=
 ```coq
 Lemma type_sumany_sum_vplace_instr {EL 𝔄l 𝔄} E L I p (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxNoShr K}
     `{!PctxVRoot K} (lts: hlist lty 𝔄l) j `{!PctxNoExclBlockedUnderUnion K ([lty_excl (lts +!! j)])} :
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (SumAnyLty EL lts)] (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (SumLty EL (sumany_tyl lts) j (lts +!! j))])
     (λ post '-[x], λ mask π, (∃ a, pctx_get K x.1 = pinj j a) ∧ post -[x] mask π).
@@ -8757,7 +8750,7 @@ Lemma type_sumany_vplace_elim {EL 𝔄l 𝔄 𝔄l' ℭ} E L I (C: cctx ℭ) p (
     `{!PctxNoShr K} `{!PctxVRoot K} (lts: hlist lty 𝔄l)
     `{!PctxNoExclBlockedUnderUnion K (hcmap (λ _ lt, lty_excl lt) lts)} (T: tctx 𝔄l') e trs :
   Closed [] e →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   (∀ j, typed_body E L I C (p ◁ₗ pctx_plug K (SumLty EL (sumany_tyl lts) j (lts +!! j)) +:: T) e
     (trs j)) -∗
   typed_body E L I C (p ◁ₗ pctx_plug K (SumAnyLty EL lts) +:: T) (Seq Skip Skip;; e)
@@ -8768,7 +8761,7 @@ Lemma type_sumany_vplace_elim {EL 𝔄l 𝔄 𝔄l' ℭ} E L I (C: cctx ℭ) p (
 ```coq
 Lemma type_fold_vplace_sumany_instr {EL 𝔄l 𝔄} E L I p (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxNoShr K}
     `{!PctxVRoot K} (tyl: typel 𝔄l) :
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (SumAnyLty EL (hmap (λ _ ty, OfTy ty) tyl))] (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (OfTy (enum_ty EL tyl))])
     (λ post '-[x], post -[x]).
@@ -8938,7 +8931,7 @@ Fixpoint lty_vin {𝔄} (lt: lty 𝔄) : ~~𝔄 → Prop :=
   end.
 ```
 
-**`pctx_feq`** — the fold equations of the slice steps of a context, with its hole *(typing/place_pshr.v:351)*
+**`pctx_feq`** — the fold equations of the slice steps of a context, with its hole *(typing/place_pshr.v:364)*
 ```coq
 Fixpoint pctx_feq {𝔅 𝔄} (K: pctx 𝔅 𝔄) : lty 𝔅 → Prop :=
   match K in pctx 𝔅 𝔄 return lty 𝔅 → Prop with
@@ -9090,7 +9083,7 @@ Definition lty_ufeq {𝔄} (lt: lty 𝔄) : Prop :=
 ```coq
 Lemma type_unfold_vplace_asslice_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅)
     `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) :
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (array_ty n ty))] (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (AsSliceLty n ty (SliceLty ty))])
     (λ post '-[x], post -[x]).
@@ -9100,7 +9093,7 @@ Lemma type_unfold_vplace_asslice_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p n `{!A
 ```coq
 Lemma type_fold_vplace_asslice_instr {𝔄 𝔅} E L I p n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅)
     `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) :
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K (AsSliceLty n ty (SliceLty ty))] (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (OfTy (array_ty n ty))])
     (λ post '-[x], post -[x]).
@@ -9114,7 +9107,7 @@ Lemma type_vplace_asslice_split_path_instr {𝔄 𝔅} E L I p n `{!ArrayLen n}
   let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
   let lt' := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (VariableLength pi))) in
   pctx_concats Ks →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K lt; pi ◁ᵥ int_ty usize] (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K lt'])
     (λ post '-[a; i], λ mask π,
@@ -9130,7 +9123,7 @@ Lemma type_vplace_asslice_subslice_to_asarray_instr {𝔄 𝔅} E L I p n `{!Arr
   let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
   let lt' := AsSliceLty n ty (pctx_plug Ks (AsArrayLty k ty w (AsSliceLty k ty (SliceLty ty)))) in
   0 < k → pctx_concats Ks →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
     (λ post '-[a], λ mask π,
       length (pctx_get Ks (array_to_list (pctx_get K a.1))) = k ∧ post -[a] mask π).
@@ -9144,7 +9137,7 @@ Lemma type_vplace_asslice_asarray_to_subslice_instr {𝔄 𝔅} E L I p n `{!Arr
   let lt := AsSliceLty n ty (pctx_plug Ks (AsArrayLty k ty w (AsSliceLty k ty (SliceLty ty)))) in
   let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
   0 < k → pctx_concats Ks →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
     (λ post '-[a], post -[a]).
 ```
@@ -9157,7 +9150,7 @@ Lemma type_vplace_slice_split_path_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p
   let lt := pctx_plug Ks (SliceLty ty) in
   let lt' := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (VariableLength pi)) in
   pctx_hnsl K → pctx_concats Ks →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I +[p ◁ₗ pctx_plug K lt; pi ◁ᵥ int_ty usize] (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K lt'])
     (λ post '-[a; i], λ mask π,
@@ -9171,7 +9164,7 @@ Lemma type_vplace_slice_split_path_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p
 ```coq
 Lemma type_case_vplace_deep {EL 𝔄l 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) p (K: pctx (enumₛ EL 𝔄l) 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
-  IntoPlistc el el' → lctx_lft_alive E L (pctx_alft K) →
+  IntoPlistc el el' → lctx_lft_alive E L (pctx_lft K) →
   ([∗ nat] i < length 𝔄l, typed_body E L I C
     (p ◁ₗ pctx_plug K (SumLty EL tyl i (OfTy (tyl +!! i))) +:: T) (el' -!! i) (trl -!! i)) -∗
   typed_body E L I C (p ◁ₗ pctx_plug K (OfTy (enum_ty EL tyl)) +:: T)
@@ -9180,13 +9173,13 @@ Lemma type_case_vplace_deep {EL 𝔄l 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) p (K
       (trl -!! i) post (x -:: cl))%type.
 ```
 
-**`type_case_vplace_sumany_deep`** — the same for an enum at any variant, owned or behind `&uniq`/boxes (`p ◁ₗ pctx_plug K _`, `PctxNoShr K`): strictly inside the referent of the innermost unique borrow, or that whole referent (the discriminant read while the body of the borrow is open); no `Skip`; the lifetimes to access the path alive (`pctx_alft`) *(typing/place_sum_any_deep.v:452)*
+**`type_case_vplace_sumany_deep`** — the same for an enum at any variant, owned or behind `&uniq`/boxes (`p ◁ₗ pctx_plug K _`, `PctxNoShr K`): strictly inside the referent of the innermost unique borrow, or that whole referent (the discriminant read while the body of the borrow is open); no `Skip`; the lifetimes to access the path alive (`pctx_lft`) *(typing/place_sum_any_deep.v:452)*
 ```coq
 Lemma type_case_vplace_sumany_deep {EL 𝔄l 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) p (K: pctx (enumₛ EL 𝔄l) 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} (lts: hlist lty 𝔄l)
     `{!PctxNoExclBlockedUnderUnion K (hcmap (λ _ lt, lty_excl lt) lts)} (T: tctx 𝔅l) el el' trl :
   IntoPlistc el el' → sumany_discr EL lts →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   ([∗ nat] i < length 𝔄l, typed_body E L I C
     (p ◁ₗ pctx_plug K (SumLty EL (sumany_tyl lts) i (lts +!! i)) +:: T) (el' -!! i) (trl -!! i)) -∗
   typed_body E L I C (p ◁ₗ pctx_plug K (SumAnyLty EL lts) +:: T)
@@ -9214,14 +9207,14 @@ Lemma discr_rest_tagged (𝔄l: syn_typel) (j: fin (length 𝔄l)) :
   discr_rest (tagged_layout (syn_mty <$> 𝔄l)) 𝔄l j.
 ```
 
-**`type_case_vplace_pshr`** — match on an enum place behind `&shr` *(typing/place_pshr.v:1696)*
+**`type_case_vplace_pshr`** — match on an enum place behind `&shr` *(typing/place_pshr.v:1711)*
 ```coq
 Lemma type_case_vplace_pshr {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} `{!Sized 𝔅} E L I (C: cctx 𝔇) p (K: pctx (at_locₛ 𝔅) 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} κ (K2: pctx (enumₛ EL 𝔄l) 𝔅) (tyl: typel 𝔄l)
     (T: tctx 𝔅l) el el' trl :
   IntoPlistc el el' →
-  lctx_lft_alive E L (pctx_alft K) →
-  lctx_lft_alive E L (pctx_salv K2 κ) →
+  lctx_lft_alive E L (pctx_lft K) →
+  lctx_lft_alive E L (pctx_lft' K2 κ) →
   ([∗ nat] i < length 𝔄l, typed_body E L I C
     (p ◁ₗ pctx_plug K (ShrLty (pctx_plug K2 (SumLty EL tyl i (OfTy (tyl +!! i)))) κ) +:: T)
     (el' -!! i) (trl -!! i)) -∗
@@ -9237,7 +9230,7 @@ Lemma type_case_vplace_pshr {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} `{!Sized 𝔅} E L I
 Lemma type_case_vplace_res_view {EL 𝔄l 𝔅 𝔅l 𝔇} E L I (C: cctx 𝔇) p κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
     (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
   IntoPlistc el el' →
-  lctx_lft_alive E L (pctx_alft (PResUniq κ K2)) →
+  lctx_lft_alive E L (pctx_lft (PResUniq κ K2)) →
   ([∗ nat] i < length 𝔄l, typed_body E L I C
     (p ◁ₗ pctx_plug (PResUniq κ K2) (SumLty EL tyl i (OfTy (tyl +!! i))) +:: T)
     (el' -!! i) (trl -!! i)) -∗
@@ -9252,7 +9245,7 @@ Lemma type_case_vplace_res_view {EL 𝔄l 𝔅 𝔅l 𝔇} E L I (C: cctx 𝔇) 
 Lemma type_case_vplace_res_view_sumany {EL 𝔄l 𝔅 𝔅l 𝔇} E L I (C: cctx 𝔇) p κ
     (K2: pctx (enumₛ EL 𝔄l) 𝔅) `{!PctxNoShr K2} (lts: hlist lty 𝔄l) (T: tctx 𝔅l) el el' trl :
   IntoPlistc el el' → (∀ j, discr_rest EL 𝔄l j) →
-  lctx_lft_alive E L (pctx_alft (PResUniq κ K2)) →
+  lctx_lft_alive E L (pctx_lft (PResUniq κ K2)) →
   ([∗ nat] i < length 𝔄l, typed_body E L I C
     (p ◁ₗ pctx_plug (PResUniq κ K2) (SumLty EL (sumany_tyl lts) i (lts +!! i)) +:: T)
     (el' -!! i) (trl -!! i)) -∗
@@ -9268,7 +9261,7 @@ Lemma type_case_oplace_res_view {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} E L I (C: cctx �
     (K1: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxOwnedPath K1} κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
     (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
   IntoPlistc el el' →
-  lctx_lft_alive E L (pctx_alft (POwn n (pctx_app K1 (PResUniq κ K2)))) →
+  lctx_lft_alive E L (pctx_lft (POwn n (pctx_app K1 (PResUniq κ K2)))) →
   ([∗ nat] i < length 𝔄l, typed_body E L I C
     (p ◁ₗown{n} pctx_plug K1 (ResUniqLty (pctx_plug K2 (SumLty EL tyl i (OfTy (tyl +!! i)))) κ) +:: T)
     (el' -!! i) (trl -!! i)) -∗
@@ -9287,7 +9280,7 @@ Lemma type_case_oplace_res_view_sumany {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} E L I (C:
     (K1: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxOwnedPath K1} κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
     `{!PctxNoShr K2} (lts: hlist lty 𝔄l) (T: tctx 𝔅l) el el' trl :
   IntoPlistc el el' → (∀ j, discr_rest EL 𝔄l j) →
-  lctx_lft_alive E L (pctx_alft (POwn n (pctx_app K1 (PResUniq κ K2)))) →
+  lctx_lft_alive E L (pctx_lft (POwn n (pctx_app K1 (PResUniq κ K2)))) →
   ([∗ nat] i < length 𝔄l, typed_body E L I C
     (p ◁ₗown{n} pctx_plug K1 (ResUniqLty (pctx_plug K2 (SumLty EL (sumany_tyl lts) i (lts +!! i))) κ)
       +:: T) (el' -!! i) (trl -!! i)) -∗
@@ -9327,7 +9320,7 @@ Lemma type_case_oplace_res {EL 𝔄l 𝔄 𝔅l 𝔇} `{!Sized 𝔄} E L I (C: c
       (trl -!! i) post (x -:: cl))%type.
 ```
 
-**`type_drop_oplace_res_instr`** — drop a resolved place *(typing/place_res_ops.v:3054)*
+**`type_drop_oplace_res_instr`** — drop a resolved place *(typing/place_res_ops.v:3087)*
 ```coq
 Lemma type_drop_oplace_res_instr {𝔄} E L I p n (nz: Z) {az: Z} (lt: lty 𝔄) :
   lty_freeb lt = true → n = lty_size lt → nz = Z.of_nat n → az = Z.of_nat (lty_align lt) →
@@ -9477,7 +9470,7 @@ Lemma proj_ctx_set {𝔄 𝔅} pjs (T: type 𝔄) (K: pctx 𝔅 𝔄) ty g s o :
   pctx_set K x y = s ks x y.
 ```
 
-**`proj_unf`** — the mode-aware elaboration: the unfolding step of each projection by the mode of its hole (owned, below a unique borrow, below a shared reference), with the number `k` of packages (`place_ghost.v`) of the ghost unfolding and of the folding back; the tail of a struct with a slice tail at a runtime index at an owned fat position (`pu_tindex_own`) and at the whole referent of a unique borrow at any depth (`pu_tindex_uniq`), and at a constant index likewise (`pu_tcindex_own`, `pu_tcindex_uniq`); a head field of such a struct likewise (`pu_hfield_own`, `pu_hfield_uniq`: the struct indexed by its fields split at the head field, `𝔄lb ++ 𝔄 :: (𝔄la ++ [sliceₛ ℭ])`; item 10) *(typing/place_proj.v:1319)*
+**`proj_unf`** — the mode-aware elaboration: the unfolding step of each projection by the mode of its hole (owned, below a unique borrow, below a shared reference), with the number `k` of packages (`place_ghost.v`) of the ghost unfolding and of the folding back; the tail of a struct with a slice tail at a runtime index at an owned fat position (`pu_tindex_own`) and at the whole referent of a unique borrow at any depth (`pu_tindex_uniq`), and at a constant index likewise (`pu_tcindex_own`, `pu_tcindex_uniq`); a head field of such a struct likewise (`pu_hfield_own`, `pu_hfield_uniq`: the struct indexed by its fields split at the head field, `𝔄lb ++ 𝔄 :: (𝔄la ++ [sliceₛ ℭ])`; item 10) *(typing/place_proj.v:1312)*
 ```coq
 Inductive proj_unf (E: elctx) (L: llctx) : ∀ {𝔄 ℭ}, pctx ℭ 𝔄 → list proj → type ℭ →
     ∀ {𝔅}, pctx 𝔅 ℭ → type 𝔅 →
@@ -9488,7 +9481,7 @@ Inductive proj_unf (E: elctx) (L: llctx) : ∀ {𝔄 ℭ}, pctx ℭ 𝔄 → lis
 | pu_field {𝔄 𝔄lb ℭ 𝔄la 𝔅} Lay (K: pctx (structₛ Lay (𝔄lb ++ ℭ :: 𝔄la)) 𝔄)
     (tyb: typel 𝔄lb) (ty: type ℭ) (tya: typel 𝔄la) pjs (K': pctx 𝔅 ℭ) tyh g s o c :
     PctxNoShr K →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     proj_unf E L (pctx_app K (Kfield Lay tyb tya)) pjs ty K' tyh g s o c →
     proj_unf E L K (PjField (length 𝔄lb) :: pjs) (struct_ty Lay (tyb h++ ty +:: tya))
       (PField Lay (hmap (λ _ ty, OfTy ty) tyb) K' (hmap (λ _ ty, OfTy ty) tya)) tyh
@@ -9498,7 +9491,7 @@ Inductive proj_unf (E: elctx) (L: llctx) : ∀ {𝔄 ℭ}, pctx ℭ 𝔄 → lis
       (2 + c)
 | pu_own {𝔄 ℭ 𝔅} `{!Sized ℭ} (K: pctx (boxₛ ℭ) 𝔄) n (ty: type ℭ) pjs (K': pctx 𝔅 ℭ)
     tyh g s o c :
-    PctxNoShr K → lctx_lft_alive E L (pctx_alft K) →
+    PctxNoShr K → lctx_lft_alive E L (pctx_lft K) →
     proj_unf E L (pctx_app K (POwn n PHole)) pjs ty K' tyh g s o c →
     proj_unf E L K (PjDeref :: pjs) (own_ty n ty) (POwn n K') tyh
       (λ ks x, g ks x.2) (λ ks x y, (x.1, s ks x.2 y)) (λ ks x, o ks x.2)
@@ -9506,7 +9499,7 @@ Inductive proj_unf (E: elctx) (L: llctx) : ∀ {𝔄 ℭ}, pctx ℭ 𝔄 → lis
 | pu_uniq {𝔄 ℭ 𝔅} (K: pctx (uniq_borₛ ℭ) 𝔄) κ (ty: type ℭ) pjs (K': pctx 𝔅 ℭ)
     tyh g s o c :
     PctxNoShr K →
-    lctx_lft_alive E L (pctx_alft K ⊓ κ) →
+    lctx_lft_alive E L (pctx_lft K ⊓ κ) →
     proj_unf E L (pctx_app K (PUniq κ PHole)) pjs ty K' tyh g s o c →
     proj_unf E L K (PjDeref :: pjs) (&uniq{κ} ty)%T (PUniq κ K') tyh
       (λ ks x, g ks (uniq_bor_current x))
@@ -9515,7 +9508,7 @@ Inductive proj_unf (E: elctx) (L: llctx) : ∀ {𝔄 ℭ}, pctx ℭ 𝔄 → lis
       (2 + c)
 | pu_shr {𝔄 ℭ 𝔅} (K: pctx (at_locₛ ℭ) 𝔄) κ (ty: type ℭ) pjs (K': pctx 𝔅 ℭ) tyh g s o :
     PctxNoShr K →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     proj_ctx pjs ty K' tyh g s o →
     proj_unf E L K (PjDeref :: pjs) (&shr{κ} ty)%T (PShr κ K') tyh
       (λ ks x, g ks x.2) (λ ks x y, (x.1, s ks x.2 y)) (λ ks x, o ks x.2)
@@ -9523,7 +9516,7 @@ Inductive proj_unf (E: elctx) (L: llctx) : ∀ {𝔄 ℭ}, pctx ℭ 𝔄 → lis
 | pu_index_uarr {𝔄 ℭ 𝔅} `{!Sized ℭ} `{!Inhabited (~~ℭ)} n `{!ArrayLen n} (K: pctx (arrayₛ n ℭ) 𝔄)
     (ty: type ℭ) pi pjs (K': pctx 𝔅 ℭ) tyh g s o c :
     PctxNoShr K →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     proj_unf E L (pctx_app K (PAsSlice n ty (Kidx ty (VariableLength pi) inhabitant PHole)))
       pjs ty K' tyh g s o c →
     proj_unf E L K (PjIndex pi :: pjs) (array_ty n ty)
@@ -9536,7 +9529,7 @@ Inductive proj_unf (E: elctx) (L: llctx) : ∀ {𝔄 ℭ}, pctx ℭ 𝔄 → lis
 | pu_cindex_uarr {𝔄 ℭ 𝔅} `{!Sized ℭ} `{!Inhabited (~~ℭ)} n `{!ArrayLen n} (K: pctx (arrayₛ n ℭ) 𝔄)
     (ty: type ℭ) k pjs (K': pctx 𝔅 ℭ) tyh g s o c :
     PctxNoShr K →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     proj_unf E L (pctx_app K (PAsSlice n ty (Kidx ty (ConstLength k) inhabitant PHole)))
       pjs ty K' tyh g s o c →
     proj_unf E L K (PjConstIndex k :: pjs) (array_ty n ty)
@@ -9551,8 +9544,8 @@ Inductive proj_unf (E: elctx) (L: llctx) : ∀ {𝔄 ℭ}, pctx ℭ 𝔄 → lis
 | pu_subslice_uarr {𝔄 ℭ 𝔅} `{!Sized ℭ} `{!Inhabited (~~ℭ)} n `{!ArrayLen n} (K: pctx (arrayₛ n ℭ) 𝔄)
     (ty: type ℭ) from to fe k `{!ArrayLen k} pjs (K': pctx 𝔅 (arrayₛ k ℭ)) tyh g s o c :
     sub_len n from to fe = k → 0 < k → PctxNoShr K →
-    lctx_lft_alive E L (pctx_alft K) →
-    lctx_lft_alive E L (pctx_alft (pctx_app K (Kss n ty from k))) →
+    lctx_lft_alive E L (pctx_lft K) →
+    lctx_lft_alive E L (pctx_lft (pctx_app K (Kss n ty from k))) →
     proj_unf E L (pctx_app K (Kss n ty from k)) pjs (array_ty k ty) K' tyh g s o c →
     proj_unf E L K (PjSubslice from to fe :: pjs) (array_ty n ty) (pctx_app (Kss n ty from k) K') tyh
       (λ ks x, g ks (pctx_get (Kss n ty from k) x))
@@ -9562,7 +9555,7 @@ Inductive proj_unf (E: elctx) (L: llctx) : ∀ {𝔄 ℭ}, pctx ℭ 𝔄 → lis
 | pu_index_uslice {𝔄 ℭ 𝔅} `{!Sized ℭ} `{!Inhabited (~~ℭ)} (K: pctx (sliceₛ ℭ) 𝔄) κ
     (ty: type ℭ) pi pjs (K': pctx 𝔅 ℭ) tyh g s o c :
     PctxNoShr K → pctx_uend K = Some κ →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     proj_unf E L (pctx_app K (Kidx ty (VariableLength pi) inhabitant PHole))
       pjs ty K' tyh g s o c →
     proj_unf E L K (PjIndex pi :: pjs) (slice_ty ty)
@@ -9574,7 +9567,7 @@ Inductive proj_unf (E: elctx) (L: llctx) : ∀ {𝔄 ℭ}, pctx ℭ 𝔄 → lis
 | pu_cindex_uslice {𝔄 ℭ 𝔅} `{!Sized ℭ} `{!Inhabited (~~ℭ)} (K: pctx (sliceₛ ℭ) 𝔄) κ
     (ty: type ℭ) k pjs (K': pctx 𝔅 ℭ) tyh g s o c :
     PctxNoShr K → pctx_uend K = Some κ →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     proj_unf E L (pctx_app K (Kidx ty (ConstLength k) inhabitant PHole))
       pjs ty K' tyh g s o c →
     proj_unf E L K (PjConstIndex k :: pjs) (slice_ty ty)
@@ -9604,7 +9597,7 @@ Inductive proj_unf (E: elctx) (L: llctx) : ∀ {𝔄 ℭ}, pctx ℭ 𝔄 → lis
     (K: pctx (tstructₛ SL (𝔄l ++ [sliceₛ ℭ])) 𝔄) (tyl: typel 𝔄l) (ty: type ℭ) pi pjs
     (K': pctx 𝔅 ℭ) tyh g s o c :
     PctxNoShr K → is_Some (pctx_uend K) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     proj_unf E L (pctx_app K (GPField SL true (hmap (λ _ ty, OfTy ty) tyl)
       (Kidx ty (VariableLength pi) inhabitant PHole) +[])) pjs ty K' tyh g s o c →
     proj_unf E L K (PjField (length 𝔄l) :: PjIndex pi :: pjs)
@@ -9638,7 +9631,7 @@ Inductive proj_unf (E: elctx) (L: llctx) : ∀ {𝔄 ℭ}, pctx ℭ 𝔄 → lis
     (K: pctx (tstructₛ SL (𝔄l ++ [sliceₛ ℭ])) 𝔄) (tyl: typel 𝔄l) (ty: type ℭ) k pjs
     (K': pctx 𝔅 ℭ) tyh g s o c :
     PctxNoShr K → is_Some (pctx_uend K) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     proj_unf E L (pctx_app K (GPField SL true (hmap (λ _ ty, OfTy ty) tyl)
       (Kidx ty (ConstLength k) inhabitant PHole) +[])) pjs ty K' tyh g s o c →
     proj_unf E L K (PjField (length 𝔄l) :: PjConstIndex k :: pjs)
@@ -9669,7 +9662,7 @@ Inductive proj_unf (E: elctx) (L: llctx) : ∀ {𝔄 ℭ}, pctx ℭ 𝔄 → lis
     (K: pctx (tstructₛ SL (𝔄lb ++ 𝔄h :: (𝔄la ++ [sliceₛ ℭ]))) 𝔄) (tyb: typel 𝔄lb) (ty: type 𝔄h)
     (tya: typel 𝔄la) (te: type ℭ) pjs (K': pctx 𝔅 𝔄h) tyh g s o c :
     PctxNoShr K → is_Some (pctx_uend K) →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     proj_unf E L (pctx_app K (Khead SL tyb tya te)) pjs ty K' tyh g s o c →
     proj_unf E L K (PjField (length 𝔄lb) :: pjs)
       (tstruct_ty SL (tyb h++ ty +:: (tya h++ +[slice_ty te])))
@@ -9684,7 +9677,7 @@ Inductive proj_unf (E: elctx) (L: llctx) : ∀ {𝔄 ℭ}, pctx ℭ 𝔄 → lis
 | pu_cindex_uslice_end {𝔄 ℭ 𝔅} `{!Sized ℭ} `{!Inhabited (~~ℭ)} (K: pctx (sliceₛ ℭ) 𝔄) κ
     (ty: type ℭ) k pjs (K': pctx 𝔅 ℭ) tyh g s o c :
     0 < k → PctxNoShr K → pctx_uend K = Some κ →
-    lctx_lft_alive E L (pctx_alft K) →
+    lctx_lft_alive E L (pctx_lft K) →
     proj_unf E L (pctx_app K (Kidx ty (EndLength k) inhabitant PHole))
       pjs ty K' tyh g s o c →
     proj_unf E L K (PjConstIndex k :: pjs) (slice_ty ty)
@@ -9695,7 +9688,7 @@ Inductive proj_unf (E: elctx) (L: llctx) : ∀ {𝔄 ℭ}, pctx ℭ 𝔄 → lis
       (8 + c).
 ```
 
-**`pctx_meq`** — the value after the folding back: the metadata of the unfolded unique borrows may change (`x' = x` without them, by computation) *(typing/place_proj.v:1286)*
+**`pctx_meq`** — the value after the folding back: the metadata of the unfolded unique borrows may change (`x' = x` without them, by computation) *(typing/place_proj.v:1279)*
 ```coq
 Fixpoint pctx_meq {𝔅 ℭ} (K': pctx 𝔅 ℭ) : ∀ {𝔄}, pctx ℭ 𝔄 → ~~𝔄 → ~~𝔄 → Prop :=
   match K' in pctx 𝔅 ℭ return ∀ {𝔄}, pctx ℭ 𝔄 → ~~𝔄 → ~~𝔄 → Prop with
@@ -9724,13 +9717,13 @@ Inductive proj_rd (E: elctx) (L: llctx) {𝔄 ℭ} (K: pctx ℭ 𝔄) : lty ℭ 
     (~~𝔄 → ~~𝔄 → Prop) → nat → Prop :=
 | prd_unf pjs (T: type ℭ) {𝔅} (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o k :
     proj_unf E L K pjs T K' ty g s o k →
-    lctx_lft_alive E L (pctx_alft (pctx_app K K')) →
+    lctx_lft_alive E L (pctx_lft (pctx_app K K')) →
     proj_rd E L K (OfTy T) pjs T K' ty g o (pctx_meq K' K) (k + S k)
 | prd_shr α (lt: lty ℭ) pjs (T: type ℭ) {𝔅} (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o :
     proj_ctx pjs T K' ty g s o → pctx_shr_bor_ok K →
     pctx_sleaf E L K α lt T lt →
-    lctx_lft_incl E L α (pctx_blft K) → lctx_lft_alive E L (pctx_alft K) →
-    lctx_lft_alive E L (pctx_alft (PShr α K')) →
+    lctx_lft_incl E L α (pctx_blft K) → lctx_lft_alive E L (pctx_lft K) →
+    lctx_lft_alive E L (pctx_lft (PShr α K')) →
     proj_rd E L K lt pjs T K' ty g o (λ x x', x' = x) (S (lty_num_skips lt)).
 ```
 
@@ -9751,8 +9744,8 @@ Lemma type_read_proj_instr {𝔄 ℭ 𝔅} E L I p (K: pctx ℭ 𝔄) `{!PctxVRo
 Lemma type_read_proj_ushrblk_instr {𝔄 ℭ 𝔅} `{!Sized ℭ} E L I p (K: pctx ℭ 𝔄) `{!PctxNoShr K}
     `{!PctxVRoot K} (lt: lty ℭ) β α pjs (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
   proj_ctx pjs (lty_fold lt) K' ty g s o → lty_ofty lt = false →
-  lctx_lft_incl E L α β → lctx_lft_alive E L (pctx_alft K) →
-  Copy ty → lctx_lft_alive E L (pctx_alft (PShr α K')) →
+  lctx_lft_incl E L α β → lctx_lft_alive E L (pctx_lft K) →
+  Copy ty → lctx_lft_alive E L (pctx_lft (PShr α K')) →
   skips 1 (!ᶜ{ty_mty ty} (pe_addr (proj_place K K' p)))%E = e →
   typed_instr E L I (p ◁ₗ pctx_plug K (ShrBlocked lt β) +:: idx_tctx (proj_paths pjs)) e
     (λ v, v ◁ᵥ ty +:: p ◁ₗ pctx_plug K (ShrBlocked lt β) +:: idx_tctx (proj_paths pjs))
@@ -9766,9 +9759,9 @@ Lemma type_read_proj_ushrblk_instr {𝔄 ℭ 𝔅} `{!Sized ℭ} E L I p (K: pct
 Lemma type_share_proj_ushrblk_instr {𝔄 ℭ 𝔅} `{!Sized ℭ} E L I p (K: pctx ℭ 𝔄) `{!PctxNoShr K}
     `{!PctxVRoot K} (lt: lty ℭ) β α pjs (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
   proj_ctx pjs (lty_fold lt) K' ty g s o → pctx_shr_bor_ok (PShr α K') →
-  lty_ofty lt = false → lctx_lft_incl E L α β → lctx_lft_alive E L (pctx_alft K) →
+  lty_ofty lt = false → lctx_lft_incl E L α β → lctx_lft_alive E L (pctx_lft K) →
   lctx_lft_incl E L α (pctx_blft (PShr α K')) →
-  lctx_lft_alive E L (pctx_alft (PShr α K')) →
+  lctx_lft_alive E L (pctx_lft (PShr α K')) →
   skips 1 (&ˢ (pe_ptr (proj_place K K' p)))%E = e →
   typed_instr E L I (p ◁ₗ pctx_plug K (ShrBlocked lt β) +:: idx_tctx (proj_paths pjs)) e
     (λ v, v ◁ᵥ &shr{α} ty +:: p ◁ₗ pctx_plug K (ShrBlocked lt β) +:: idx_tctx (proj_paths pjs))
@@ -9812,8 +9805,8 @@ Lemma type_read_proj_ushrblk_exact_instr {𝔄 ℭ 𝔅} `{!Sized ℭ} E L I p (
     `{!PctxNoShr K} `{!PctxVRoot K} (lt: lty ℭ) β α pjs (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
   proj_ctx pjs (lty_fold lt) K' ty g s o → lty_sagree lt K' →
   lty_ofty lt = false →
-  lctx_lft_incl E L α β → lctx_lft_alive E L (pctx_alft K) →
-  Copy ty → lctx_lft_alive E L (pctx_alft (PShr α K')) →
+  lctx_lft_incl E L α β → lctx_lft_alive E L (pctx_lft K) →
+  Copy ty → lctx_lft_alive E L (pctx_lft (PShr α K')) →
   skips 1 (!ᶜ{ty_mty ty} (pe_addr (proj_place K K' p)))%E = e →
   typed_instr E L I (p ◁ₗ pctx_plug K (ShrBlocked lt β) +:: idx_tctx (proj_paths pjs)) e
     (λ v, v ◁ᵥ ty +:: p ◁ₗ pctx_plug K (ShrBlocked lt β) +:: idx_tctx (proj_paths pjs))
@@ -9827,9 +9820,9 @@ Lemma type_share_proj_ushrblk_exact_instr {𝔄 ℭ 𝔅} `{!Sized ℭ} E L I p 
     `{!PctxNoShr K} `{!PctxVRoot K} (lt: lty ℭ) β α pjs (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
   proj_ctx pjs (lty_fold lt) K' ty g s o → lty_sagree lt K' → pctx_shr_bor_ok (PShr α K') →
   lty_ofty lt = false → lctx_lft_incl E L α β →
-  lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_alive E L (pctx_lft K) →
   lctx_lft_incl E L α (pctx_blft (PShr α K')) →
-  lctx_lft_alive E L (pctx_alft (PShr α K')) →
+  lctx_lft_alive E L (pctx_lft (PShr α K')) →
   skips 1 (&ˢ (pe_ptr (proj_place K K' p)))%E = e →
   typed_instr E L I (p ◁ₗ pctx_plug K (ShrBlocked lt β) +:: idx_tctx (proj_paths pjs)) e
     (λ v, v ◁ᵥ &shr{α} ty +:: p ◁ₗ pctx_plug K (ShrBlocked lt β) +:: idx_tctx (proj_paths pjs))
@@ -9845,7 +9838,7 @@ Lemma type_write_proj_instr {𝔄 ℭ 𝔅} E L I p pb (K: pctx ℭ 𝔄) `{!Pct
     (T: type ℭ) (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o k n Φ e :
   proj_unf E L K pjs T K' ty g s o k →
   PctxNoShr (pctx_app K K') → resolve E L ty Φ →
-  lctx_lft_alive E L (pctx_alft (pctx_app K K')) →
+  lctx_lft_alive E L (pctx_lft (pctx_app K K')) →
   skips n (pe_addr (proj_place K K' p) <-{ty_mty ty} pb)%E = e →
   k + S (S (pctx_dlev (pctx_app K K')) * k) ≤ n →
   typed_instr E L I (p ◁ₗ pctx_plug K (OfTy T) +:: pb ◁ᵥ ty +:: idx_tctx (proj_paths pjs)) e
@@ -9863,9 +9856,9 @@ Lemma type_share_proj_instr {𝔄 ℭ 𝔅} E L I p (K: pctx ℭ 𝔄) `{!PctxVR
     pjs (T: type ℭ) (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
   proj_ctx pjs T K' ty g s o → pctx_shr_bor_ok K → pctx_shr_bor_ok (PShr α K') →
   pctx_sleaf E L K α lt T lt' →
-  lctx_lft_incl E L α (pctx_blft K) → lctx_lft_alive E L (pctx_alft K) →
+  lctx_lft_incl E L α (pctx_blft K) → lctx_lft_alive E L (pctx_lft K) →
   lctx_lft_incl E L α (pctx_blft (PShr α K')) →
-  lctx_lft_alive E L (pctx_alft (PShr α K')) →
+  lctx_lft_alive E L (pctx_lft (PShr α K')) →
   skips (S (lty_num_skips lt)) (&ˢ (pe_ptr (proj_place K K' p)))%E = e →
   typed_instr E L I (p ◁ₗ pctx_plug K lt +:: idx_tctx (proj_paths pjs)) e
     (λ v, v ◁ᵥ &shr{α} ty +:: p ◁ₗ pctx_plug K lt' +:: idx_tctx (proj_paths pjs))
@@ -9881,7 +9874,7 @@ Lemma type_borrow_proj_instr {𝔄 ℭ 𝔅} E L I p (K: pctx ℭ 𝔄) `{!PctxV
     (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o k n e :
   proj_unf E L (PUniq α PHole) pjs T K' ty g s o k → pctx_uniq_bor_ok K → pctx_uniq_bor_ok (PUniq α K') →
   PctxNoShr K → elctx_sat E L (ty_outlives_E T α) → lctx_lft_incl E L α (pctx_blft K) →
-  lctx_lft_alive E L (pctx_alft K ⊓ pctx_balv K α) →
+  lctx_lft_alive E L (pctx_lft K ⊓ pctx_balv K α) →
   PctxNoShr (PUniq α K') → elctx_sat E L (ty_outlives_E ty α) →
   lctx_lft_incl E L α (pctx_blft (PUniq α K')) → lctx_lft_alive E L α →
   skips n (&ᵘ (pe_ptr (proj_place K K' p)))%E = e → k + 6 ≤ n →
@@ -10343,7 +10336,7 @@ Fixpoint pctx_in {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → Prop.
 Fixpoint pctx_mode {𝔅 𝔄} (K: pctx 𝔅 𝔄) (m: nat) : nat.
 (* typing/lpath.v:3528 *)
 Definition pctx_holeb {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool.
-(* typing/pctx_acc.v:368 *)
+(* typing/pctx_acc.v:359 *)
 Fixpoint pctx_uend {𝔅 𝔄} (K: pctx 𝔅 𝔄) : option lft.
 (* typing/place_puniq.v:1736 *)
 Definition pctx_balv {𝔅 𝔄} (K: pctx 𝔅 𝔄) (α: lft) : lft.
@@ -10400,7 +10393,7 @@ Fixpoint fields_rslv_pred' {𝔄l} :
 (* typing/bytes_exact.v:59 *)
 Definition struct_vpad_at (L: struct_layout) (u: bool) (𝔄l: syn_typel) (pm: ptr_meta) (l: loc)
     (bs: list abyte) : iProp Σ.
-(* typing/place_res_ops.v:1375 *)
+(* typing/place_res_ops.v:1406 *)
 Fixpoint fields_shr_view (κ: lft) {𝔄l} (tyl: typel 𝔄l) (offs: list nat) (d g: nat)
     (tid: thread_id) (l: loc) {struct tyl} : plist (~~) 𝔄l → iProp Σ.
 (* typing/ltype.v:1225 *)
@@ -10460,7 +10453,7 @@ Notation Ksub ty from k w K :=
     (ConstLength from)).
 ```
 
-**`Ktail`** — The context of the tail of a struct with a slice tail (head fields as leaves) *(typing/place_proj.v:1269)*
+**`Ktail`** — The context of the tail of a struct with a slice tail (head fields as leaves) *(typing/place_proj.v:1262)*
 ```coq
 Notation Ktail SL tyl := (GPField SL true (hmap (λ _ ty, OfTy ty) tyl) PHole +[]).
 ```
@@ -10740,7 +10733,7 @@ Fixpoint pat_okeys (p: lpat) : list lft :=
   end.
 ```
 
-**`pctx_dlev`** — The number of owned pointers and unique borrows on the path (the depth decreases by at least one at each) *(typing/pctx_acc.v:347)*
+**`pctx_dlev`** — The number of owned pointers and unique borrows on the path (the depth decreases by at least one at each) *(typing/pctx_acc.v:338)*
 ```coq
 Fixpoint pctx_dlev {𝔅 𝔄} (K: pctx 𝔅 𝔄) : nat :=
   match K with
@@ -10808,7 +10801,7 @@ Fixpoint pctx_ulfts {𝔅 𝔄} (K: pctx 𝔅 𝔄) : list lft :=
   end.
 ```
 
-**`pctx_vlft`** — The lifetime of the view of the hole at the first shared reference or resolved unique borrow on the path, if any *(typing/pctx_acc.v:268)*
+**`pctx_vlft`** — The lifetime of the view of the hole at the first shared reference or resolved unique borrow on the path, if any *(typing/pctx_acc.v:281)*
 ```coq
 Fixpoint pctx_vlft {𝔅 𝔄} (K: pctx 𝔅 𝔄) : option lft :=
   match K with
