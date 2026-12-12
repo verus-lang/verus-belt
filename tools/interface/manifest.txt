@@ -767,7 +767,7 @@ check union_sync -- a union is `Sync` when its fields are
 check union_resolve -- resolving a union resolves its `Some` entries
 check ucanon -- the chunks of the union value of one field (MiniRust's `ValueExpr::Union`)
 check syn_val_ucanon -- the union value of one field is valid
-check type_mk_union_instr -- build a union value of one field (`MkUnion`)
+check type_mk_union_instr -- build a union value of one field (`MkUnion`); its chunks are `ucanon` for a field type without cells, `ucanon_f` otherwise
 check ucanon_f -- the chunks of the union value of one field, for any value: the canonical fancy bytes of the field (with the canonical labels of its cells) over `Uninit`
 check type_mk_union_cell_instr -- build a union value of one field whose value may have cells (`MkUnion`; the cells travel with the union value)
 check union_mapₛ -- the field-wise map of a union: the chunks are kept, each `Some` entry is mapped by its field's map
@@ -1523,7 +1523,7 @@ check tctx_drop_vplace_shr -- drop a shared-reference place
 
 == Forget
 
-check type_forget_place_instr -- forget a (compound) place at a movable position: it becomes `Moved (lty_fold lt)` at a new (irrelevant) value; its ghost ownership is leaked, nothing resolved (program `Seq Skip Skip`: the cells of its bytes are dropped); below an unfolded union whose field has the hole in its region, only a place without cells (`PctxMoveNoCell K`)
+check type_forget_place_instr -- forget a (compound) place at a movable position: it becomes `Moved (lty_fold lt)` at a new (irrelevant) value; its ghost ownership is leaked, nothing resolved (program `Seq Skip Skip`: the cells of its bytes are dropped); below an unfolded union whose field has the hole in its region, and with a valid sibling, only a place without cells (`PctxMoveOk K`: `PctxMoveNoCell K` or `PctxUExcl K`)
 check type_forget_oplace_uninit_instr -- the same on an owned path without sums, into `OfTy (↯{syn_align 𝔅} (syn_bsize 𝔅))` (the context retyped)
 check type_forget_oplace_uninit_gen_instr -- the same for a place of any size whose memory is owned (`lty_mfreeb`; an unsized place as the whole pointee of the root or of a box, `pctx_ltail`), into `OfTy (uninit (syn_ulm 𝔅))` at the metadata of its value (`uninit_of`)
 print lty_forget -- side condition of the forget rules and of the overwrites (`pctx_wty`): the place owns its bytes (no blocked, shared-blocked or reserved-blocked leaf outside the pointees of its pointers); no slice places

@@ -53,17 +53,17 @@ Section union_copy_read.
 
   Local Lemma crleaf_NVα α : lty_crleaf Vₛ (NVα α).
   Proof.
-    apply crleaf_union; [apply _|]. apply ucrleafs_some; [done| |].
-    { apply crleaf_struct; [done|].
+    apply crleaf_union; [apply _|]. apply ucrleafs_some.
+    { apply crleaf_struct.
       apply crleafs_cons; [apply crleaf_shrblk; [apply _|solve_lty_shrin]|].
       apply crleafs_cons; [apply crleaf_ofty; apply _|]. apply crleafs_nil. }
-    apply ucrleafs_some; [done|apply crleaf_ofty; apply _|apply ucrleafs_nil].
+    apply ucrleafs_some; [apply crleaf_ofty; apply _|apply ucrleafs_nil].
   Qed.
 
   Local Lemma crleaf_NUα α : lty_crleaf Uₛ (NUα α).
   Proof.
-    apply crleaf_union; [apply _|]. apply ucrleafs_some; [done|apply crleaf_NVα|].
-    apply ucrleafs_some; [done|apply crleaf_ofty; apply _|apply ucrleafs_nil].
+    apply crleaf_union; [apply _|]. apply ucrleafs_some; [apply crleaf_NVα|].
+    apply ucrleafs_some; [apply crleaf_ofty; apply _|apply ucrleafs_nil].
   Qed.
 
   Local Lemma vcleaf_NVα α : lty_vcleaf Vₛ (NVα α).

@@ -87,7 +87,7 @@ Section union_example.
     intros [] ϝ k ku wl. destruct wl as [vx []]. simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let.
-      { apply (type_mk_union_instr UL +[u32t; Bt] 0%fin vx). apply _. }
+      { apply (type_mk_union_instr UL +[u32t; Bt] 0%fin vx). }
       { solve_typing. } { reflexivity. }
       iIntros (vu). simpl_subst.
       tyexact type_jump.

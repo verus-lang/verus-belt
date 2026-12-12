@@ -50,8 +50,8 @@ Section union_res_view.
 
   Local Lemma crleaf_NUa : lty_crleaf Uₛ NUa.
   Proof.
-    apply crleaf_union; [apply _|]. apply ucrleafs_some; [done| |].
-    { apply crleaf_struct; [done|].
+    apply crleaf_union; [apply _|]. apply ucrleafs_some.
+    { apply crleaf_struct.
       apply crleafs_cons; [apply crleaf_ofty; apply _|].
       apply crleafs_cons; [apply crleaf_ofty; apply _|]. apply crleafs_nil. }
     apply ucrleafs_none, ucrleafs_nil.

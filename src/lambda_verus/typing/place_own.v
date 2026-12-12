@@ -341,6 +341,9 @@ Section move_nocell.
   Class PctxMoveOk {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
     pctx_move_ok : PctxMoveNoCell K ∨ PctxUExcl K.
 
+  Global Instance pctx_move_ok_of_nocell {𝔅 𝔄} (K: pctx 𝔅 𝔄) : PctxMoveNoCell K → PctxMoveOk K.
+  Proof. by left. Qed.
+
   Lemma pctx_move_ok_nocell {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxMoveOk K} :
     pctx_xseen K → ¬ pctx_uexcl K → syn_nocell 𝔅.
   Proof.

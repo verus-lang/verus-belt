@@ -13,9 +13,9 @@ Separate from [union.v], which [ltype.v] imports and which must not depend on [p
 Section union_mk.
   Context `{!typeG Σ}.
 
-  (** [MkUnion] (MiniRust's [ValueExpr::Union], U-8): the union of field [i], whose
-      ownership is that of the field. The field has no cells (its value is plain). *)
-  Lemma type_mk_union_instr {𝔄l} UL (tyl: typel 𝔄l) (i: fin (length 𝔄l)) p E L I :
+  (** [MkUnion] (MiniRust's [ValueExpr::Union], U-8) of a field without cells: the union of
+      field [i], whose ownership is that of the field. *)
+  Local Lemma type_mk_union_nocell_instr {𝔄l} UL (tyl: typel 𝔄l) (i: fin (length 𝔄l)) p E L I :
     NoCell (𝔄l !!ₗ i) →
     typed_instr E L I +[p ◁ᵥ tyl +!! i] (MkUnion (syn_mty (unionₛ UL 𝔄l)) i p)
       (λ v, +[v ◁ᵥ union_ty UL tyl])
@@ -70,5 +70,20 @@ Section union_mk.
           (proj2 (list_lookup_fmap_Some _ _ _ _) (ex_intro _ _ (conj (llookup_lookup _ _) eq_refl)))).
       + intros Hnc. destruct (Hlift Hnc) as (v & -> & _). by exists v.
     - iApply proph_obs_impl; [|done]=> π. by apply.
+  Qed.
+
+  (** [MkUnion] (MiniRust's [ValueExpr::Union], U-8): the union of field [i], whose
+      ownership is that of the field. For a field type without cells, the chunks of the union
+      value are the plain canonical bytes of the field over [Uninit] ([ucanon]); otherwise
+      those of [type_mk_union_cell_instr] ([ucanon_f]). *)
+  Lemma type_mk_union_instr {𝔄l} UL (tyl: typel 𝔄l) (i: fin (length 𝔄l)) p E L I :
+    typed_instr E L I +[p ◁ᵥ tyl +!! i] (MkUnion (syn_mty (unionₛ UL 𝔄l)) i p)
+      (λ v, +[v ◁ᵥ union_ty UL tyl])
+      (λ post '-[a], post -[(if syn_nocell (𝔄l !!ₗ i) then ucanon UL 𝔄l i a else ucanon_f UL 𝔄l i a,
+        ponly i (Some a))]).
+  Proof.
+    destruct (syn_nocell (𝔄l !!ₗ i)) eqn:Hnc.
+    - apply type_mk_union_nocell_instr. by rewrite /NoCell Hnc.
+    - apply type_mk_union_cell_instr.
   Qed.
 End union_mk.

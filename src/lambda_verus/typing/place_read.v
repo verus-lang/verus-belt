@@ -353,7 +353,7 @@ Section crleaf.
     - intros 𝔄l UL tyl lts Hc _ IH. apply union_copy. apply TCHForall_of_lookup=> j.
       rewrite uftys_hlookup hmap_hlookup. move: (proj1 (HForall_hlookup_iff _ _) IH j).
       destruct (lts +!! j) as [lt|]; simpl; [intros H; by apply H|intros _; by apply TCHForall_lookup].
-    - intros 𝔄 𝔄l lt lts _ _ ? _ IH. constructor; [by intros ? [= <-]|done].
+    - intros 𝔄 𝔄l lt lts _ ? _ IH. constructor; [by intros ? [= <-]|done].
   Qed.
 
   Lemma lty_crleaf_copy {𝔄} (lt: lty 𝔄) : lty_crleaf 𝔄 lt → Copy (lty_fold lt).
@@ -604,7 +604,8 @@ Section crleaf.
       + iDestruct (copy_shr with "Shr") as "#GG".
         iApply (lguards_weaken_later _ _ _ (g+1)); [lia|]. iApply (guards_transitive_right with "Gl GG").
     - (* A struct: its fields and its padding. *)
-      intros 𝔄l Ly lts Hnz _ IH bk iv m y ζm q tπ d g tid l _ Hv.
+      intros 𝔄l Ly lts Hl IH bk iv m y ζm q tπ d g tid l _ Hv.
+      have Hnz := forallb_nocell_nozcell _ (ltys_crleaf_nocell _ Hl).
       rewrite lty_rfn_struct. cbn [ltype_obownb lty_pat pat_struct].
       rewrite (hmap_lastb_const (λ _ lt, ltype_obownb bk false false false iv lt m)).
       iIntros "#Wf (%tπs & %bs & %Htπ & Fs & Pd)".
@@ -630,7 +631,8 @@ Section crleaf.
       iApply (struct_vpad_atb_grd with "Wf"); [solve_ndisj|].
       iApply (guards_transitive with "GR"). iApply guards_weaken_sep_r.
     - (* The slice place of an array: the guards of its elements. *)
-      intros 𝔄 n ? ty lt Hnz ? Hfold Hs IH bk iv m y ζm q tπ d g tid l _ Hv.
+      intros 𝔄 n ? ty lt Hcp Hfold Hs IH bk iv m y ζm q tπ d g tid l _ Hv.
+      have Hnz : syn_nozcell 𝔄 by apply syn_nocell_nozcell, (@copy_nocell _ _ _ ty Hcp).
       have ? : Sized 𝔄 by apply syn_nozcell_sized.
       have Hsh := slty_crleaf_sshape _ Hs.
       iIntros "#Wf Own". iEval (rewrite ltype_obown_asslice_sshape //) in "Own".
@@ -982,7 +984,8 @@ Section crleaf.
     - (* An invalid union field. *)
       intros 𝔄 𝔄l lts _ IH. constructor; [by intros ? [=]|done].
     - (* A valid union field. *)
-      intros 𝔄 𝔄l lt lts Hnz Hl IH _ IHs. constructor; [|done]. intros ? [= <-]. by split_and!.
+      intros 𝔄 𝔄l lt lts Hl IH _ IHs. constructor; [|done]. intros ? [= <-].
+      split_and!; [by apply syn_nocell_nozcell, (lty_crleaf_nocell lt Hl)|done|done].
   Qed.
 
   Lemma crleaf_bown_read {iv: bool} {𝔄} bk (lt: lty 𝔄) :

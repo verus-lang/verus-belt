@@ -1542,22 +1542,21 @@ Section read.
     | _ => false
     end.
 
-  (** A compound place readable as a whole ([lty_rleaf_comp]): structs without a tail whose
-      fields have no zero-sized cells ([NoZCell]: the guards of the bytes of the fields combine
-      into a guard of the bytes of the struct, [bytes_grd_struct] of [bytes_comb.v]), with
+  (** A compound place readable as a whole ([lty_rleaf_comp]): structs without a tail, with
       unblocked and shared-blocked leaves of [Copy] types, the
-      slice place of an array [AsSliceLty n ty lt] of a [Copy] element type without zero-sized
-      cells, with the slice nodes [slty_crleaf] in [lt] (arrays of elements and split slices
-      whose parts have the same folded type), and unfolded unions of [Copy] field types whose
-      valid fields have no zero-sized cells. *)
+      slice place of an array [AsSliceLty n ty lt] of a [Copy] element type, with the slice
+      nodes [slty_crleaf] in [lt] (arrays of elements and split slices whose parts have the
+      same folded type), and unfolded unions of [Copy] field types. Its leaves have no cells
+      ([lty_crleaf_nocell]), so the guards of the bytes of its fields combine into a guard of
+      its bytes ([bytes_grd_struct] of [bytes_comb.v]). *)
   Inductive lty_crleaf : ∀ 𝔄, lty 𝔄 → Prop :=
   | crleaf_ofty {𝔄} (ty: type 𝔄) : Copy ty → lty_crleaf 𝔄 (OfTy ty)
   | crleaf_shrblk {𝔄} (lt: lty 𝔄) β :
       Copy (lty_fold lt) → lty_shrin lt → lty_crleaf 𝔄 (ShrBlocked lt β)
   | crleaf_struct {𝔄l} (Ly: struct_layout) (lts: hlist lty 𝔄l) :
-      forallb syn_nozcell 𝔄l → ltys_crleaf 𝔄l lts → lty_crleaf _ (GStructLty Ly false lts)
+      ltys_crleaf 𝔄l lts → lty_crleaf _ (GStructLty Ly false lts)
   | crleaf_asslice {𝔄} n `{!ArrayLen n} (ty: type 𝔄) (lt: lty (sliceₛ 𝔄)) :
-      syn_nozcell 𝔄 → Copy ty → lty_fold lt = slice_ty ty → slty_crleaf _ lt →
+      Copy ty → lty_fold lt = slice_ty ty → slty_crleaf _ lt →
       lty_crleaf _ (AsSliceLty n ty lt)
   | crleaf_union {𝔄l} (UL: union_layout) (tyl: typel 𝔄l) (lts: hlist (λ 𝔅, option (lty 𝔅)) 𝔄l) :
       ListCopy tyl → ultys_crleaf 𝔄l lts → lty_crleaf _ (UnionLty UL tyl lts)
@@ -1575,7 +1574,7 @@ Section read.
   | ucrleafs_none {𝔄 𝔄l} (lts: hlist (λ 𝔅, option (lty 𝔅)) 𝔄l) :
       ultys_crleaf 𝔄l lts → ultys_crleaf (𝔄 :: 𝔄l) (None +:: lts)
   | ucrleafs_some {𝔄 𝔄l} (lt: lty 𝔄) (lts: hlist (λ 𝔅, option (lty 𝔅)) 𝔄l) :
-      syn_nozcell 𝔄 → lty_crleaf 𝔄 lt → ultys_crleaf 𝔄l lts →
+      lty_crleaf 𝔄 lt → ultys_crleaf 𝔄l lts →
       ultys_crleaf (𝔄 :: 𝔄l) (Some lt +:: lts).
 
   Scheme lty_crleaf_mut := Induction for lty_crleaf Sort Prop
@@ -1584,6 +1583,36 @@ Section read.
   with ultys_crleaf_mut := Induction for ultys_crleaf Sort Prop.
   Combined Scheme lty_crleaf_comb from lty_crleaf_mut, ltys_crleaf_mut, slty_crleaf_mut,
     ultys_crleaf_mut.
+
+  (** The places of [lty_crleaf] have no cells: their leaves are [Copy] ([copy_nocell]). *)
+  Lemma crleaf_nocell_gen :
+    (∀ 𝔄 lt, lty_crleaf 𝔄 lt → syn_nocell 𝔄) ∧
+    (∀ 𝔄l lts, ltys_crleaf 𝔄l lts → forallb syn_nocell 𝔄l) ∧
+    (∀ 𝔄 lt, slty_crleaf 𝔄 lt → ∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_nocell 𝔅) ∧
+    (∀ 𝔄l lts, ultys_crleaf 𝔄l lts →
+      HForall (λ 𝔅 (ol: option (lty 𝔅)), is_Some ol → syn_nocell 𝔅) lts).
+  Proof.
+    apply lty_crleaf_comb.
+    - intros 𝔄 ty Hc. exact (copy_nocell ty).
+    - intros 𝔄 lt β Hc _. exact (copy_nocell (lty_fold lt)).
+    - by intros 𝔄l Ly lts _ Hk.
+    - intros 𝔄 n ? ty lt Hc _ _ _. have Hn : syn_nocell 𝔄 := @copy_nocell _ _ _ ty Hc.
+      simpl. clear -Hn. induction n as [|n IH]; simpl; [done|]. apply andb_True. split; [exact Hn|exact IH].
+    - intros 𝔄l UL tyl lts Hc _ _. exact (list_copy_nocell tyl Hc).
+    - done.
+    - intros 𝔄 𝔄l lt lts _ Hk _ Hks. simpl. by apply andb_True.
+    - intros 𝔄 n lt _ Hk 𝔅 [= <-]. done.
+    - intros 𝔄 l r px _ _ Hk _ _ _ 𝔅 H. by apply Hk.
+    - constructor.
+    - intros 𝔄 𝔄l lts _ Hk. constructor; [by intros []|done].
+    - intros 𝔄 𝔄l lt lts _ Hk _ Hks. by constructor.
+  Qed.
+
+  Lemma lty_crleaf_nocell {𝔄} (lt: lty 𝔄) : lty_crleaf 𝔄 lt → syn_nocell 𝔄.
+  Proof. apply crleaf_nocell_gen. Qed.
+
+  Lemma ltys_crleaf_nocell {𝔄l} (lts: hlist lty 𝔄l) : ltys_crleaf 𝔄l lts → forallb syn_nocell 𝔄l.
+  Proof. apply crleaf_nocell_gen. Qed.
 
   (** The lifetime of a compound read: the intersection of the lifetimes of its shared-blocked
       leaves (for a union, those of its valid fields). *)
@@ -1835,9 +1864,10 @@ Section vcleaf.
     apply lty_crleaf_comb.
     - by intros 𝔄 ty _ ?.
     - by intros 𝔄 lt β _ _ ?.
-    - intros 𝔄l Ly lts Hnz _ Hk Hs. apply andb_prop_intro. split; [done|].
-      apply Hk. by apply forallb_nozcell_sized.
-    - intros 𝔄 n ? ty lt Hnz _ _ _ Hk _. apply Hk. intros ? [= <-]. by apply syn_nozcell_sized.
+    - intros 𝔄l Ly lts Hl Hk Hs. apply andb_prop_intro. split; [done|].
+      apply Hk. by apply forallb_nozcell_sized, forallb_nocell_nozcell, (ltys_crleaf_nocell lts Hl).
+    - intros 𝔄 n ? ty lt Hc _ _ Hk _. apply Hk. intros ? [= <-].
+      by apply syn_nozcell_sized, syn_nocell_nozcell, (@copy_nocell _ _ _ ty Hc).
     - by intros 𝔄l UL tyl lts _ _ Hk _.
     - done.
     - intros 𝔄 𝔄l lt lts _ Hk1 _ Hk [Hs Hs']%andb_prop_elim. apply andb_prop_intro.
@@ -1847,8 +1877,8 @@ Section vcleaf.
       split; [apply andb_prop_intro; split; [by rewrite He|by apply Hk1]|by apply Hk2].
     - done.
     - by intros 𝔄 𝔄l lts _ Hk.
-    - intros 𝔄 𝔄l lt lts Hnz _ Hk1 _ Hk. apply andb_prop_intro. split; [|done].
-      apply Hk1. by apply syn_nozcell_sized.
+    - intros 𝔄 𝔄l lt lts Hl Hk1 _ Hk. apply andb_prop_intro. split; [|done].
+      apply Hk1. by apply syn_nozcell_sized, syn_nocell_nozcell, (lty_crleaf_nocell lt Hl).
   Qed.
 
   (** The valid fields of a union of [Copy] field types have no cells ([list_copy_nocell]). *)
@@ -1858,10 +1888,15 @@ Section vcleaf.
     (∀ 𝔄l lts, ultys_crleaf 𝔄l lts → forallb syn_nocell 𝔄l → ultys_vcleaf 𝔄l lts).
   Proof.
     apply lty_crleaf_comb; try (intros; by econstructor).
-    - intros 𝔄l UL tyl lts Hc _ IH. constructor. apply IH. exact (list_copy_nocell tyl Hc).
-    - intros 𝔄 𝔄l lts _ IH [_ H]%andb_True. constructor. by apply IH.
-    - intros 𝔄 𝔄l lt lts _ Hl IH _ IHs [H1 H2]%andb_True. constructor; [done| |done|by apply IHs].
-      apply (proj1 crleaf_vknown_gen _ _ Hl). by apply syn_nozcell_sized, syn_nocell_nozcell.
+    all: first
+      [ intros 𝔄l Ly lts Hl IH; constructor; [|done];
+        exact (forallb_nocell_nozcell _ (ltys_crleaf_nocell lts Hl))
+      | intros 𝔄 n ? ty lt Hc Hf Hs IH; constructor; [|done|done];
+        exact (syn_nocell_nozcell _ (@copy_nocell _ _ _ ty Hc))
+      | intros 𝔄l UL tyl lts Hc _ IH; constructor; apply IH; exact (list_copy_nocell tyl Hc)
+      | intros 𝔄 𝔄l lt lts Hl IH _ IHs [H1 H2]%andb_True; constructor; [done| |done|by apply IHs];
+        apply (proj1 crleaf_vknown_gen _ _ Hl); by apply syn_nozcell_sized, syn_nocell_nozcell
+      | intros 𝔄 𝔄l lts _ IH [_ H]%andb_True; constructor; by apply IH ].
   Qed.
 
   Lemma lty_crleaf_vcleaf {𝔄} (lt: lty 𝔄) : lty_crleaf 𝔄 lt → lty_vcleaf 𝔄 lt.

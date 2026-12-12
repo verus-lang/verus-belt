@@ -52,6 +52,12 @@ Qed.
 Global Instance nocell_nozcell 𝔄 : NoCell 𝔄 → NoZCell 𝔄.
 Proof. apply syn_nocell_nozcell. Qed.
 
+Lemma forallb_nocell_nozcell 𝔄l : forallb syn_nocell 𝔄l → forallb syn_nozcell 𝔄l.
+Proof.
+  induction 𝔄l as [|𝔄 𝔄l IH]; [done|]. simpl. intros [??]%andb_True. apply andb_True.
+  split; [by apply syn_nocell_nozcell|by apply IH].
+Qed.
+
 Lemma Forall_concat_imap {A B} (P: B → Prop) (f: nat → A → list B) (xs: list A) :
   (∀ k x, xs !! k = Some x → Forall P (f k x)) → Forall P (concat (imap f xs)).
 Proof.

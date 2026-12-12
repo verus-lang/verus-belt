@@ -65,12 +65,12 @@ Section forget.
       borrow on the path followed by an opened node before the hole): it becomes a moved-out
       leaf of its folded type, at a new value (irrelevant: the value of a moved-out leaf
       cannot be used). The place must own its bytes ([lty_forget]); its ghost ownership is leaked,
-      nothing is resolved. Below an unfolded union whose field has the hole in its region, the
-      bytes of the hole are shared with the storage of the union, and only a place without
-      cells is forgotten ([PctxMoveNoCell K]; a place with cells is forgotten with the whole
-      union). *)
+      nothing is resolved. Below an unfolded union whose field has the hole in its region and
+      has a valid sibling, the bytes of the hole are shared with the storage of the union, and
+      only a place without cells is forgotten ([PctxMoveOk K]: [PctxMoveNoCell K] or
+      [PctxUExcl K]; a place with cells is forgotten with the whole union). *)
   Lemma type_forget_place_instr {𝔅 𝔄} `{!Sized 𝔅} E L I p (K: pctx 𝔅 𝔄) `{!PctxVRoot K}
-      `{!PctxMovable K} `{!PctxMoveNoCell K} (lt: lty 𝔅) :
+      `{!PctxMovable K} `{!PctxMoveOk K} (lt: lty 𝔅) :
     lty_forget lt →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (Moved (lty_fold lt))])
@@ -90,13 +90,16 @@ Section forget.
       [have := pctx_vacc_cred_le K D; rewrite /advance_credits; nia|].
     iAssert (True &&{↑NllftG}&&> @[pctx_olft K false])%I as "#Gu".
     { by iApply pctx_olft_movable_guard. }
-    (* The access is exclusive unless the frame sees the bytes of the hole. *)
-    set xb := negb (pctx_xseen K).
+    (* The access is exclusive unless the frame sees the bytes of the hole as shared with a
+       valid sibling. *)
+    set xb := negb (pctx_xseen K) || pctx_uexcl K.
     iMod (vroot_bacc_olft_m xb K lt _ _ _ _ _ _ _ True%I with "LFT PROPH UNIQ Gu [//] £a Own")
       as (G' dh gh tπh bkh bss) "(% & G' & #G'G & -> & %Hdh & %Hagr & #(_ & %Hbk & Wf) & H & P & #UI & Cl)";
-      [rewrite /xb; destruct (pctx_xseen K); [exact hole_xhook_shared|exact hole_xhook_excl]|
+      [rewrite /xb; destruct (negb (pctx_xseen K) || pctx_uexcl K);
+         [exact hole_xhook_excl|exact hole_xhook_shared]|
        done|solve_ndisj|apply lty_rfn_pmeta, (lty_pmok_of_wf K lt Hwf)|solve_lshape|
-       rewrite /hole_xpre /xb; by destruct (pctx_xseen K)|].
+       rewrite /hole_xpre /PctxUExcl /xb; destruct (pctx_xseen K), (pctx_uexcl K); simpl; try done;
+         intros _ _; split; [done|left; split_and!; [apply sized|done|by apply lty_pat_tok]]|].
     destruct Hdh as (Hdh & Hgh & Hin).
     iEval (rewrite (pctx_kind_owned K) //) in "H". iEval (rewrite /hole_bown) in "H".
     iEval (rewrite /pctx_vbcloser_gen (pctx_kind_owned K) //) in "Cl".
@@ -116,8 +119,9 @@ Section forget.
           [solve_ndisj|done|apply lty_rok_rfn|].
         iModIntro. iExists bs. by iFrame.
       - have Hnc : syn_nocell 𝔅.
-        { apply (pctx_move_nocell_xseen K). destruct (pctx_xseen K) eqn:Hx; [done|].
-          rewrite /xb in Hbk. discriminate (Hbk Logic.I). }
+        { apply (pctx_move_ok_nocell K); rewrite /xb in Hbk;
+            destruct (pctx_xseen K), (pctx_uexcl K); simpl in Hbk;
+            try discriminate (Hbk Logic.I); by [|intros ?]. }
         iMod (ltype_obownb_nb with "Wf H") as (bs Hbs) "Hbs";
           [solve_ndisj|done|done|by apply lty_pat_tok|].
         iModIntro. iExists bs. by iFrame. }
@@ -129,8 +133,8 @@ Section forget.
     { lia. }
     { apply hole_keep_ok, hole_keep_bytes;
         [intros π; by rewrite /= (Hb π)|intros n π; by rewrite Hm prfn_bmask_inl|apply hole_rpin_leaf]. }
-    { rewrite /hole_xcond /xb. destruct (pctx_xseen K); simpl; [|done].
-      intros _. by rewrite (lty_excl_forget lt Hfg). }
+    { rewrite /hole_xcond /xb. destruct (pctx_xseen K), (pctx_uexcl K); simpl;
+        first [by intros _; left; split|by intros _; rewrite (lty_excl_forget lt Hfg)|done]. }
     { iApply prfn_sem_sized. apply sized. }
     { iLeft. iPureIntro. split; apply list_subseteq_nil. }
     { done. }
