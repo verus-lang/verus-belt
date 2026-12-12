@@ -4,9 +4,9 @@
 
 ## Status
 
-- Generated: 2026-12-12; branch `pctx-lft`, HEAD `5f350559 pctx-lft: pctx_lft/pctx_lft' (accumulator) replace pctx_alft/pctx_salv; invariant pctx_no_opened in views (from lty_wf, pctx_vin, views); WIP (vok clean) (2026-12-11)`.
+- Generated: 2026-12-12; branch `pctx-lft`, HEAD `df21d801 pctx-lft: delete unused items; interface regenerated (accepted axioms only, closure check clean); handover (2026-12-12)`.
 - VerusBelt sources (`src/lambda_verus`): 277 files (97 examples), 167823 lines, 6830 lemmas/theorems, 0 `Admitted`.
-- This report: 1118 items in 5 sections.
+- This report: 1372 items in 5 sections.
 - Axioms (`Print Assumptions` of the 233 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
 
 ## Contents
@@ -21,8 +21,11 @@
   - [Place expressions](#place-expressions)
   - [Operational semantics](#operational-semantics)
   - [Adequacy](#adequacy)
-  - [Auxiliary names](#auxiliary-names)
   - [Definitions used by the statements](#definitions-used-by-the-statements)
+    - [Integers and bytes](#integers-and-bytes)
+    - [Operators](#operators)
+    - [Pointers and layouts](#pointers-and-layouts)
+    - [Expressions and states](#expressions-and-states)
 - [Types](#types)
   - [Judgments](#judgments)
   - [Program rules](#program-rules)
@@ -49,8 +52,14 @@
   - [Invariants](#invariants)
   - [Type constructors: modification and fixpoints](#type-constructors-modification-and-fixpoints)
   - [Threads](#threads)
-  - [Auxiliary names](#auxiliary-names-1)
   - [Definitions used by the statements](#definitions-used-by-the-statements-1)
+    - [Lifetimes and lifetime contexts](#lifetimes-and-lifetime-contexts)
+    - [Type contexts, continuation contexts, specifications](#type-contexts-continuation-contexts-specifications)
+    - [Syntactic types and their layouts](#syntactic-types-and-their-layouts)
+    - [Maps between syntactic types](#maps-between-syntactic-types)
+    - [Semantic types](#semantic-types)
+    - [Programs](#programs)
+    - [Heterogeneous lists](#heterogeneous-lists)
 - [Place typing](#place-typing)
   - [Place types and contexts](#place-types-and-contexts)
   - [Place expressions of contexts](#place-expressions-of-contexts)
@@ -79,13 +88,17 @@
   - [Resolved unique borrows](#resolved-unique-borrows)
   - [Projection rules](#projection-rules)
   - [Drop elaboration](#drop-elaboration)
-  - [Auxiliary names](#auxiliary-names-2)
   - [Definitions used by the statements](#definitions-used-by-the-statements-2)
+    - [Place types](#place-types)
+    - [Place contexts and programs](#place-contexts-and-programs)
+    - [Side conditions and conversions](#side-conditions-and-conversions)
+    - [Projections](#projections)
 - [Send, Sync, Copy](#send-sync-copy)
   - [Classes](#classes)
   - [Instances](#instances)
 - [Soundness](#soundness)
-  - [Auxiliary names](#auxiliary-names-3)
+  - [Definitions used by the statements](#definitions-used-by-the-statements-3)
+    - [Soundness](#soundness-1)
 
 ## Language: memory model and semantics
 
@@ -1382,114 +1395,6 @@ Definition machine_step (ρ1 ρ2 : cfg lrust_lang) : Prop :=
   ¬ aborted_cfg ρ1.1 ∧ erased_step ρ1 ρ2.
 ```
 
-### Auxiliary names
-
-Names used in the statements above, shown by their signatures only (their definitions are in the sources; the explicit section variables they use are shown as parameters).
-
-**Integers and bytes**
-```coq
-(* lang/minirust.v:164 *)
-Definition usize : IntType.
-(* lang/minirust.v:165 *)
-Definition isize : IntType.
-(* lang/minirust.v:166 *)
-Definition i8 : IntType.
-(* lang/minirust.v:172 *)
-Definition u32 : IntType.
-(* lang/minirust.v:136 *)
-Definition PTR_SIZE : nat.
-(* lang/minirust.v:197 *)
-Definition int_in_range (it : IntType) (z : Z) : Prop.
-(* lang/minirust_ops.v:39 *)
-Definition int_bits (it : IntType) : Z.
-(* lang/minirust.v:1322 *)
-Definition bytes_reader bs (off : nat) (it : IntType) : option Z.
-(* lang/minirust.v:246 *)
-Definition bytes_le : list (AbstractByte) → list (AbstractByte) → Prop.
-(* lang/minirust.v:1236 *)
-Definition list_slice {A} (off len : nat) (l : list A) : list A.
-(* lang/minirust.v:86 *)
-Definition is_pow2 (n : nat) : Prop.
-(* lang/lang.v:163 *)
-Notation abyte := AbstractByte.
-(* lang/fvalue.v:161 *)
-Definition fb_erase (fb : positive + AbstractByte) : AbstractByte.
-```
-
-**Operators**
-```coq
-(* lang/minirust_ops.v:204 *)
-Definition cmp_int (z1 z2 : Z) : Z.
-(* lang/minirust_ops.v:167 *)
-Definition bool_to_Z (b : bool) : Z.
-(* lang/minirust_ops.v:247 *)
-Definition count_ones (it : IntType) (z : Z) : Z.
-(* lang/minirust_ops.v:132 *)
-Inductive int_ovf_op : Set.
-(* lang/minirust_ops.v:137 *)
-Definition int_ovf_op_eval (op : int_ovf_op) (z1 z2 : Z) : Z.
-(* lang/minirust_ops.v:150 *)
-Inductive ord_op : Set.
-```
-
-**Pointers and layouts**
-```coq
-(* lang/minirust.v:66 *)
-Definition block : Set.
-(* lang/minirust.v:77 *)
-Notation addr_ptr a := ((no_prov, a%Z) : loc).
-(* lang/minirust.v:214 *)
-Definition ptr_valid (l : loc) : Prop.
-(* lang/minirust.v:212 *)
-Definition ptr_valid_range (l : loc) (n : nat) : Prop.
-(* lang/minirust.v:3075 *)
-Definition in_ranges (rs : list (nat * nat)) (j : nat) : Prop.
-(* lang/minirust.v:3397 *)
-Inductive meta_kind := MKThin | MKLen.
-(* lang/minirust.v:3404 *)
-Definition pm_kind (pm : ptr_meta) : meta_kind.
-(* lang/minirust_ops.v:338 *)
-Definition pm_mval (pm : ptr_meta) : Value.
-(* lang/minirust.v:3407 *)
-Definition cell_region := list (nat * nat).
-(* lang/minirust.v:2455 *)
-Definition array_layout (n sz al : nat) : struct_layout.
-(* lang/minirust.v:2224 *)
-Definition sl_mty (L : struct_layout) (ms : list mty) : mty.
-(* lang/minirust_ops.v:255 *)
-Inductive lay_strategy : Set.
-(* lang/minirust_ops.v:330 *)
-Fixpoint lm_strategy (lm : layout_meta) : lay_strategy.
-(* lang/minirust.v:713 *)
-Fixpoint mty_pbytes (m : mty) : pbytes.
-```
-
-**Expressions and states**
-```coq
-(* lang/lang.v:142 *)
-Inductive val.
-(* lang/lang.v:148 *)
-Definition of_val (v : val) : expr.
-(* lang/lang.v:154 *)
-Definition to_val (e : expr) : option val.
-(* lang/lang.v:136 *)
-Class Closed (X : list string) (e : expr).
-(* lang/lang.v:247 *)
-Fixpoint subst (x : string) (es : expr) (e : expr)  : expr.
-(* lang/lang.v:279 *)
-Definition subst' (mx : binder) (es : expr) : expr → expr.
-(* lang/lang.v:1181 *)
-Notation Skip := (Seq (MLit unitV) (MLit unitV)).
-(* lang/lang.v:1177 *)
-Notation Seq e1 e2 := (Let BAnon e1 e2) (only parsing).
-(* lang/lang.v:1184 *)
-Notation Newlft := (MLit unitV) (only parsing).
-(* lang/lang.v:1185 *)
-Notation Endlft := (Seq Skip (Seq Skip Skip)) (only parsing).
-(* lang/lang.v:167 *)
-Definition state' : Type.
-```
-
 ### Definitions used by the statements
 
 Definitions that the statements above refer to, in full (the interface closure, `tools/interface/closure_check.py`).
@@ -2365,6 +2270,363 @@ Fixpoint tagger_reader (tg : tagger) (off : nat) (it : IntType) : option Z :=
 ```coq
 Definition vars_pb (vars : list (mty * nat * tagger)) : list (pbytes * nat * tagger) :=
   (λ v, (mty_pbytes v.1.1, v.1.2, v.2)) <$> vars.
+```
+
+**`array_offs`** — the offsets of the elements of an array *(lang/minirust.v:2454)*
+```coq
+Definition array_offs (n sz : nat) : list nat := (λ i, i * sz)%nat <$> seq 0 n.
+```
+
+**`byte_le`** — the less-defined order on bytes: `Uninit` is below everything *(lang/minirust.v:245)*
+```coq
+Definition byte_le (b1 b2 : AbstractByte) : Prop := b1 = Uninit ∨ b1 = b2.
+```
+
+**`in_range`** — an offset is in the range `(offset, length)` *(lang/minirust.v:3074)*
+```coq
+Definition in_range (r : nat * nat) (j : nat) : Prop := (r.1 ≤ j < r.1 + r.2)%nat.
+```
+
+**`int_hi`** — the largest integer of an integer type *(lang/minirust.v:607)*
+```coq
+Definition int_hi (it : IntType) : Z :=
+  if int_signed it then int_modulus it / 2 else int_modulus it.
+```
+
+**`int_lo`** — the smallest integer of an integer type *(lang/minirust.v:606)*
+```coq
+Definition int_lo (it : IntType) : Z := if int_signed it then - (int_modulus it / 2) else 0.
+```
+
+**`is_closed`** — the expression has no free variables but `X` (computed) *(lang/lang.v:120)*
+```coq
+Fixpoint is_closed (X : list string) (e : expr) : bool :=
+  match e with
+  | Var x => bool_decide (x ∈ X)
+  | NdInt | GlobalLock | GlobalUnlock | MLit _ | Abort => true
+  | Rec f xl e => is_closed (f :b: xl +b+ X) e
+  | BinOp _ e1 e2 | Alloc e1 e2 | Store _ _ e1 e2 | MemCopy _ _ e1 e2 =>
+    is_closed X e1 && is_closed X e2
+  | Free e1 e2 e3 => is_closed X e1 && is_closed X e2 && is_closed X e3
+  | App e el | Case e el => is_closed X e && forallb (is_closed X) el
+  | MkTuple el => forallb (is_closed X) el
+  | Fork e | Load _ _ e | Proj _ e | MkVariant _ e
+  | VariantTag e | VariantData e | GetDiscr _ e | MkUnion _ _ e | UnOp _ e
+  | FnAlloc e | FnLoad e => is_closed X e
+  | MCAS _ e0 e1 e2 => is_closed X e0 && is_closed X e1 && is_closed X e2
+  end.
+```
+
+**`finish`** — the finishing function of a spawned thread *(lang/lib/spawn.v:18)*
+```coq
+Definition finish (m : mty) : val :=
+  λ: ["c"; "v"],
+    Store Na1Ord m ("c" +ₗ #(Z.of_nat (mty_align m))) "v";; (* Store the result (non-atomically). *)
+    Store ScOrd MBool "c" (MLit (VBool true));; (* Signal that we finished (atomically!) *)
+    #☠.
+```
+
+#### Integers and bytes
+
+**`usize`** — MiniRust's `usize`: unsigned, pointer-sized *(lang/minirust.v:164)*
+```coq
+Definition usize : IntType := IntTy false PTR_SIZE.
+```
+
+**`isize`** — MiniRust's `isize`: signed, pointer-sized *(lang/minirust.v:165)*
+```coq
+Definition isize : IntType := IntTy true PTR_SIZE.
+```
+
+**`i8`** — MiniRust's `i8` *(lang/minirust.v:166)*
+```coq
+Definition i8 : IntType := IntTy true 1.
+```
+
+**`u32`** — MiniRust's `u32` *(lang/minirust.v:172)*
+```coq
+Definition u32 : IntType := IntTy false 4.
+```
+
+**`PTR_SIZE`** — the size of a pointer in bytes *(lang/minirust.v:136)*
+```coq
+Definition PTR_SIZE : nat := PTR_SIZE_aux.(unseal).
+```
+
+**`int_in_range`** — the integer is in the range of the integer type *(lang/minirust.v:197)*
+```coq
+Definition int_in_range (it : IntType) (z : Z) : Prop :=
+  if int_signed it then - (int_modulus it / 2) ≤ z < int_modulus it / 2
+  else 0 ≤ z < int_modulus it.
+```
+
+**`int_bits`** — the number of bits of an integer type *(lang/minirust_ops.v:39)*
+```coq
+Definition int_bits (it : IntType) : Z := 8 * Z.of_nat (int_size it).
+```
+
+**`bytes_reader`** — the integer that the bytes decode to at an integer type, read at an offset *(lang/minirust.v:1322)*
+```coq
+Definition bytes_reader bs (off : nat) (it : IntType) : option Z :=
+  decode_int it (list_slice off (int_size it) bs).
+```
+
+**`bytes_le`** — bytes are less defined than others (byte-wise: `Uninit` below anything) *(lang/minirust.v:246)*
+```coq
+Definition bytes_le : list (AbstractByte) → list (AbstractByte) → Prop :=
+  Forall2 byte_le.
+```
+
+**`list_slice`** — the slice of `len` elements of a list starting at `off` *(lang/minirust.v:1236)*
+```coq
+Definition list_slice {A} (off len : nat) (l : list A) : list A := take len (drop off l).
+```
+
+**`is_pow2`** — the number is a power of two *(lang/minirust.v:86)*
+```coq
+Definition is_pow2 (n : nat) : Prop := ∃ k, n = (2 ^ k)%nat.
+```
+
+**`abyte`** — MiniRust's abstract bytes *(lang/lang.v:163)*
+```coq
+Notation abyte := AbstractByte.
+```
+
+**`fb_erase`** — the plain byte of a fancy byte (a byte-cell as `Uninit`) *(lang/fvalue.v:161)*
+```coq
+Definition fb_erase (fb : positive + AbstractByte) : AbstractByte :=
+  match fb with inl _ => Uninit | inr b => b end.
+```
+
+#### Operators
+
+**`cmp_int`** — the three-way comparison of two integers (`-1`, `0`, `1`) *(lang/minirust_ops.v:204)*
+```coq
+Definition cmp_int (z1 z2 : Z) : Z := if decide (z1 < z2) then -1 else if decide (z1 = z2) then 0 else 1.
+```
+
+**`bool_to_Z`** — a boolean as an integer (`1` or `0`) *(lang/minirust_ops.v:167)*
+```coq
+Definition bool_to_Z (b : bool) : Z := if b then 1 else 0.
+```
+
+**`count_ones`** — MiniRust's `count_ones`: the number of one bits of the two's complement of an integer, at an integer type *(lang/minirust_ops.v:247)*
+```coq
+Definition count_ones (it : IntType) (z : Z) : Z :=
+  foldr (λ i acc, (if Z.testbit z (Z.of_nat i) then 1 else 0) + acc) 0
+    (seq 0 (8 * int_size it)).
+```
+
+**`int_ovf_op`** — MiniRust's `IntBinOpWithOverflow` operators *(lang/minirust_ops.v:132)*
+```coq
+Inductive int_ovf_op : Set := OAdd | OSub | OMul.
+```
+
+**`int_ovf_op_eval`** — the mathematical result of an operator with overflow (before wrapping) *(lang/minirust_ops.v:137)*
+```coq
+Definition int_ovf_op_eval (op : int_ovf_op) (z1 z2 : Z) : Z :=
+  match op with OAdd => z1 + z2 | OSub => z1 - z2 | OMul => z1 * z2 end.
+```
+
+**`ord_op`** — the comparison operators of MiniRust's `RelOp` *(lang/minirust_ops.v:150)*
+```coq
+Inductive ord_op : Set := OrdLt | OrdLe | OrdGt | OrdGe | OrdCmp | OrdEq | OrdNe.
+```
+
+#### Pointers and layouts
+
+**`block`** — the allocation blocks (provenances) of locations *(lang/minirust.v:66)*
+```coq
+Definition block : Set := positive.
+```
+
+**`addr_ptr`** — the location of an address without provenance *(lang/minirust.v:77)*
+```coq
+Notation addr_ptr a := ((no_prov, a%Z) : loc).
+```
+
+**`ptr_valid`** — a valid pointer: non-null, its address in the range of `usize` *(lang/minirust.v:214)*
+```coq
+Definition ptr_valid (l : loc) : Prop := ptr_valid_range l 0.
+```
+
+**`ptr_valid_range`** — the `n` bytes at a location are at valid addresses *(lang/minirust.v:212)*
+```coq
+Definition ptr_valid_range (l : loc) (n : nat) : Prop :=
+  0 < l.2 ∧ l.2 + Z.of_nat n < int_modulus usize.
+```
+
+**`in_ranges`** — an offset is in one of the ranges `(offset, length)` *(lang/minirust.v:3075)*
+```coq
+Definition in_ranges (rs : list (nat * nat)) (j : nat) : Prop := Exists (λ r, in_range r j) rs.
+```
+
+**`meta_kind`** — the kind of pointer metadata: thin, or a length *(lang/minirust.v:3397)*
+```coq
+Inductive meta_kind := MKThin | MKLen.
+```
+
+**`pm_kind`** — the kind of a pointer metadata *(lang/minirust.v:3404)*
+```coq
+Definition pm_kind (pm : ptr_meta) : meta_kind := if pm is PMLen _ then MKLen else MKThin.
+```
+
+**`pm_mval`** — the MiniRust value of a pointer metadata *(lang/minirust_ops.v:338)*
+```coq
+Definition pm_mval (pm : ptr_meta) : Value :=
+  match pm with PMThin => VTuple [] | PMLen n => VInt (Z.of_nat n) end.
+```
+
+**`cell_region`** — the byte ranges `(offset, length)` of the cells of a type *(lang/minirust.v:3407)*
+```coq
+Definition cell_region := list (nat * nat).
+```
+
+**`array_layout`** — the struct layout of an array of `n` elements of size `sz` and alignment `al` *(lang/minirust.v:2455)*
+```coq
+Definition array_layout (n sz al : nat) : struct_layout := SL (array_offs n sz) (n * sz) al.
+```
+
+**`sl_mty`** — the MiniRust tuple type of fields laid out by a struct layout *(lang/minirust.v:2224)*
+```coq
+Definition sl_mty (L : struct_layout) (ms : list mty) : mty :=
+  MTuple (zip L.(sl_offs) ms) L.(sl_size) L.(sl_align).
+```
+
+**`lay_strategy`** — MiniRust's `LayoutStrategy`: sized, a slice, or a struct with a tail *(lang/minirust_ops.v:255)*
+```coq
+Inductive lay_strategy : Set :=
+| LSSized (sz al : nat)
+| LSSlice (esz al : nat)
+| LSTail (H : struct_layout) (t : lay_strategy).
+```
+
+**`lm_strategy`** — the layout strategy of a layout metadata (MiniRust's `ComputeSize`) *(lang/minirust_ops.v:330)*
+```coq
+Fixpoint lm_strategy (lm : layout_meta) : lay_strategy :=
+  match lm with
+  | LMSized sm => LSSized (mty_size sm.(sm_mty)) (mty_align sm.(sm_mty))
+  | LMSlice em => LSSlice (mty_size em.(sm_mty)) (mty_align em.(sm_mty))
+  | LMTail H _ tm => LSTail H (lm_strategy tm)
+  | LMInvalid _ => LSSized 0 1
+  end.
+```
+
+**`mty_pbytes`** — the payloads of the enums of a MiniRust type, at their offsets *(lang/minirust.v:713)*
+```coq
+Fixpoint mty_pbytes (m : mty) : pbytes :=
+  match m with
+  | MInt it => PBInt it (int_lo it) (int_hi it)
+  | MBool => PBBool
+  | MPtr => PBPtr
+  | MTuple fs sz _ =>
+      PBTuple ((fix go fs := match fs with
+        | [] => [] | (o, f) :: fs => (o, mty_pbytes f) :: go fs end) fs) sz
+  | MEnum vars d sz _ =>
+      PBEnum d ((fix go vars := match vars with
+        | [] => [] | (vm, o, _) :: vars => (o, mty_pbytes vm) :: go vars end) vars) sz
+  | MUnion _ _ sz _ => PBAny sz  (* no validity, so no valid read and no niche *)
+  end.
+```
+
+#### Expressions and states
+
+**`val`** — the values of the language *(lang/lang.v:142)*
+```coq
+Inductive val :=
+| RecV (f : binder) (xl : list binder) (e : expr) `{!Closed (f :b: xl +b+ []) e}
+| MLitV (v : Value).
+```
+
+**`of_val`** — a value as an expression *(lang/lang.v:148)*
+```coq
+Definition of_val (v : val) : expr :=
+  match v with
+  | RecV f x e => Rec f x e
+  | MLitV v => MLit v
+  end.
+```
+
+**`to_val`** — the value of an expression that is a value *(lang/lang.v:154)*
+```coq
+Definition to_val (e : expr) : option val :=
+  match e with
+  | Rec f xl e =>
+    if decide (Closed (f :b: xl +b+ []) e) then Some (RecV f xl e) else None
+  | MLit v => Some (MLitV v)
+  | _ => None
+  end.
+```
+
+**`Closed`** — the expression has no free variables but `X` *(lang/lang.v:136)*
+```coq
+Class Closed (X : list string) (e : expr) := closed : is_closed X e.
+```
+
+**`subst`** — the substitution of a variable by an expression *(lang/lang.v:247)*
+```coq
+Fixpoint subst (x : string) (es : expr) (e : expr)  : expr :=
+  match e with
+  | Var y => if bool_decide (y = x) then es else Var y
+  | Rec f xl e =>
+    Rec f xl $ if bool_decide (BNamed x ≠ f ∧ BNamed x ∉ xl) then subst x es e else e
+  | BinOp op e1 e2 => BinOp op (subst x es e1) (subst x es e2)
+  | NdInt => NdInt
+  | App e el => App (subst x es e) (map (subst x es) el)
+  | Alloc e1 e2 => Alloc (subst x es e1) (subst x es e2)
+  | Free e1 e2 e3 => Free (subst x es e1) (subst x es e2) (subst x es e3)
+  | Case e el => Case (subst x es e) (map (subst x es) el)
+  | Fork e => Fork (subst x es e)
+  | GlobalLock => GlobalLock
+  | GlobalUnlock => GlobalUnlock
+  | MLit v => MLit v
+  | Load o m e => Load o m (subst x es e)
+  | Store o m e1 e2 => Store o m (subst x es e1) (subst x es e2)
+  | MemCopy o m e1 e2 => MemCopy o m (subst x es e1) (subst x es e2)
+  | MkTuple el => MkTuple (map (subst x es) el)
+  | Proj i e => Proj i (subst x es e)
+  | MkVariant t e => MkVariant t (subst x es e)
+  | VariantTag e => VariantTag (subst x es e)
+  | VariantData e => VariantData (subst x es e)
+  | MCAS m e0 e1 e2 => MCAS m (subst x es e0) (subst x es e1) (subst x es e2)
+  | GetDiscr m e => GetDiscr m (subst x es e)
+  | MkUnion m i e => MkUnion m i (subst x es e)
+  | UnOp op e => UnOp op (subst x es e)
+  | FnAlloc e => FnAlloc (subst x es e)
+  | FnLoad e => FnLoad (subst x es e)
+  | Abort => Abort
+  end.
+```
+
+**`subst'`** — the substitution of a binder (none for an anonymous one) *(lang/lang.v:279)*
+```coq
+Definition subst' (mx : binder) (es : expr) : expr → expr :=
+  match mx with BNamed x => subst x es | BAnon => id end.
+```
+
+**`Skip`** — a step that does nothing *(lang/lang.v:1181)*
+```coq
+Notation Skip := (Seq (MLit unitV) (MLit unitV)).
+```
+
+**`Seq`** — sequencing *(lang/lang.v:1177)*
+```coq
+Notation Seq e1 e2 := (Let BAnon e1 e2) (only parsing).
+```
+
+**`Newlft`** — the program of a new local lifetime (no operation) *(lang/lang.v:1184)*
+```coq
+Notation Newlft := (MLit unitV) (only parsing).
+```
+
+**`Endlft`** — the program of the end of a local lifetime (three steps) *(lang/lang.v:1185)*
+```coq
+Notation Endlft := (Seq Skip (Seq Skip Skip)) (only parsing).
+```
+
+**`state'`** — the state of the language *(lang/lang.v:167)*
+```coq
+Definition state' : Type := gmap loc (lock_state * abyte).
 ```
 
 ## Types
@@ -5028,275 +5290,6 @@ Lemma spawn_type {𝔄 𝔅 ℭ} (c: ~~ℭ) (Φ: (~~ℭ) → pred' (~~𝔅)) cal
     (spawn (syn_mty 𝔅) call_once, c).
 ```
 
-### Auxiliary names
-
-Names used in the statements above, shown by their signatures only (their definitions are in the sources; the explicit section variables they use are shown as parameters).
-
-**Lifetimes and lifetime contexts**
-```coq
-(* lifetime/lifetime_full.v:88 *)
-Definition lft := gset nat.
-(* typing/lifetime.v:7 *)
-Definition static := llft_empty.
-(* typing/lft_contexts.v:11 *)
-Notation elctx := (list elctx_elt).
-(* typing/lft_contexts.v:25 *)
-Notation llctx := (list llctx_elt).
-(* typing/lft_contexts.v:104 *)
-Definition lctx_lft_incl (E : elctx) (L : llctx) κ κ' : Prop.
-(* typing/lft_contexts.v:199 *)
-Definition lctx_lft_alive (E : elctx) (L : llctx) (κ : lft) : Prop.
-(* typing/lft_contexts.v:260 *)
-Definition elctx_sat (E : elctx) (L : llctx) E' : Prop.
-(* typing/lft_count.v:22 *)
-Definition lkey : Type.
-(* typing/lft_contexts.v:368 *)
-Definition lctx_lft_alive_count (E: elctx) (L: llctx) (κ: lft) (κl: list lkey) (L': llctx)
-  : Prop.
-(* typing/lft_count.v:41 *)
-Definition lcnt_ctx : iProp Σ.
-(* typing/inv_context.v:19 *)
-Inductive invctx : Type.
-(* typing/inv_context.v:78 *)
-Definition lctx_ictx_alive (E: elctx) (L: llctx) (I: invctx) : Prop.
-(* typing/type.v:753 *)
-Notation ty_lft ty := (lft_intersect_list ty.(ty_lfts)).
-(* typing/type.v:1038 *)
-Definition ty_outlives_E `{!typeG Σ} {𝔄} (ty: type 𝔄) (κ: lft) : elctx.
-```
-
-**Type contexts, continuation contexts, specifications**
-```coq
-(* typing/type_context.v:9 *)
-Definition path := expr.
-(* typing/type_context.v:15 *)
-Inductive tctx_elt `{!typeG Σ} 𝔄 : Type.
-(* typing/type_context.v:18 *)
-Notation tctx := (hlist tctx_elt).
-(* typing/type_context.v:295 *)
-Definition tctx_extract_ctx {𝔄l 𝔅l ℭl} E L (T: tctx 𝔄l)
-  (T1: tctx 𝔅l) (T2: tctx ℭl) (tr: predl_trans 𝔅l (𝔄l ++ ℭl)) : Prop.
-(* typing/type_context.v:370 *)
-Definition unblock_tctx {𝔄l 𝔄l'} (E: elctx) (L: llctx) (κ: lft) (T: tctx 𝔄l) (T': tctx 𝔄l')
-  (f: proph_asn → plist indep_interp_of_syn_type 𝔄l → plist indep_interp_of_syn_type 𝔄l' → Prop) : Prop.
-(* typing/type_context.v:327 *)
-Definition resolve_unblock_tctx {𝔄l 𝔅l} (E: elctx) (L: llctx) (κ: lft)
-    (T: tctx 𝔄l) (T': tctx 𝔅l) (tr: predl_trans 𝔄l 𝔅l) : Prop.
-(* typing/programs.v:331 *)
-Notation typed_inv_instr E L I T e I' T' tr := (typed_ctx_instr E L I T e L I' T' tr).
-(* typing/cont_context.v:37 *)
-Notation cctx 𝔄 := (list (cctx_elt 𝔄)).
-(* prophecy/syn_type.v:9 *)
-Definition Mask := coPset.
-(* prophecy/syn_type.v:469 *)
-Definition proph_asn := ∀ξ: proph_var, ξ.(pv_ty).
-(* typing/type_context.v:21 *)
-Notation pred' A := (A → Mask → proph_asn → Prop) (only parsing).
-(* typing/type_context.v:22 *)
-Notation predl 𝔄l := (pred' (plist indep_interp_of_syn_type 𝔄l)).
-(* typing/type_context.v:23 *)
-Notation predl_trans 𝔄l 𝔅l := (predl 𝔅l → predl 𝔄l).
-(* typing/type_context.v:24 *)
-Notation predl_trans' 𝔄l 𝔅 := (pred' (~~𝔅) → predl 𝔄l).
-(* typing/type_context.v:51 *)
-Definition trans_upper {𝔄l 𝔅l ℭl} (tr: predl_trans 𝔄l 𝔅l)
-  : predl_trans (𝔄l ++ ℭl) (𝔅l ++ ℭl).
-(* typing/function.v:96 *)
-Notation fn_spec 𝔄l 𝔅 ℭ := ((~~ℭ) → pred' (~~𝔅) → (Mask → proph_asn → Prop) → predl 𝔄l).
-```
-
-**Syntactic types and their layouts**
-```coq
-(* prophecy/syn_type.v:14 *)
-Inductive syn_type.
-(* prophecy/syn_type.v:80 *)
-Notation syn_typel := (list syn_type).
-(* prophecy/syn_type.v:193 *)
-Fixpoint abstracted_syn_type (𝔄: syn_type) : Type.
-(* prophecy/syn_type.v:118 *)
-Fixpoint indep_interp_of_syn_type (𝔄: syn_type) : Type.
-(* prophecy/syn_type.v:665 *)
-Fixpoint syn_abstract {𝔄} : ~~𝔄 → abstracted_syn_type 𝔄.
-(* prophecy/syn_type.v:489 *)
-Fixpoint vπ {𝔄} : ~~𝔄 → proph_asn → 𝔄.
-(* prophecy/syn_type.v:66 *)
-Notation structₛ L 𝔄l := (gstructₛ L false 𝔄l).
-(* prophecy/syn_type.v:67 *)
-Notation tstructₛ L 𝔄l := (gstructₛ L true 𝔄l).
-(* typing/bytes_layout.v:764 *)
-Notation arrayₛ n 𝔄 := (structₛ (array_lay n 𝔄) (replicate n 𝔄%ST)).
-(* prophecy/syn_type.v:84 *)
-Notation fbyte := (positive + AbstractByte)%type.
-(* prophecy/syn_type.v:1120 *)
-Definition syn_bsize (𝔄: syn_type) : nat.
-(* prophecy/syn_type.v:1121 *)
-Definition syn_align (𝔄: syn_type) : nat.
-(* prophecy/syn_type.v:1125 *)
-Definition syn_layout (𝔄: syn_type) : nat * nat.
-(* prophecy/syn_type.v:1038 *)
-Fixpoint syn_val {𝔄} : ~~𝔄 → option Value.
-(* prophecy/syn_type.v:1070 *)
-Fixpoint syn_fval {𝔄} : ~~𝔄 → option FValue.
-(* prophecy/syn_type.v:2460 *)
-Definition syn_fbytes {𝔄} (R: gmap positive (mty * list positive)) (x: ~~𝔄)
-    (fbs: list (positive + abyte)) : Prop.
-(* prophecy/syn_type.v:1291 *)
-Fixpoint sem_pmeta {𝔄} : 𝔄 → ptr_meta.
-(* prophecy/pbrel.v:124 *)
-Fixpoint pbrel {𝔄} : 𝔄 → list fbyte → Prop.
-(* prophecy/syn_type.v:2568 *)
-Definition union_off (UL: union_layout) (𝔄l: syn_typel) (i: nat) : nat.
-(* typing/lstate.v:308 *)
-Definition struct_offs (L: struct_layout) (𝔄l: syn_typel) : list nat.
-(* typing/bytes_layout.v:618 *)
-Definition struct_size (L: struct_layout) (𝔄l: syn_typel) : nat.
-(* typing/lstate.v:303 *)
-Definition enum_ly (EL: enum_layout) (𝔄l: syn_typel) : enum_layout.
-(* typing/tstruct_ty.v:30 *)
-Notation tstruct_lay L 𝔄l := (struct_hlay L (syn_mty <$> 𝔄l)).
-```
-
-**Maps between syntactic types**
-```coq
-(* prophecy/syn_type.v:2840 *)
-Class Isoₛ {𝔄 𝔅 : syn_type} (f : 𝔄 →ₛ 𝔅) (g : 𝔅 →ₛ 𝔄).
-(* prophecy/syn_type.v:2135 *)
-Program Definition idₛ {𝔄} : 𝔄 →ₛ 𝔄.
-(* prophecy/syn_type.v:2155 *)
-Program Definition at_loc_mapₛ {𝔄 𝔄'} (f : 𝔄 →ₛ 𝔄') : ((at_locₛ 𝔄) →ₛ (at_locₛ 𝔄')).
-(* prophecy/syn_type.v:2224 *)
-Fixpoint struct_mapₛ {𝔄l 𝔅l} (L: struct_layout) :
-  (plist2 (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) 𝔄l 𝔅l) → (structₛ L 𝔄l →ₛ structₛ L 𝔅l).
-(* prophecy/syn_type.v:2280 *)
-Program Definition enum_mapₛ {𝔄l 𝔅l} (EL: enum_layout) (fl : plist2 (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) 𝔄l 𝔅l)
-    : enumₛ EL 𝔄l →ₛ enumₛ EL 𝔅l.
-(* typing/slice_subtype.v:23 *)
-Program Definition slice_mapₛ {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) : sliceₛ 𝔄 →ₛ sliceₛ 𝔅.
-(* typing/slice_ty.v:105 *)
-Definition array_mapₛ {𝔄 𝔅} n (f: 𝔄 →ₛ 𝔅) : arrayₛ n 𝔄 →ₛ arrayₛ n 𝔅.
-(* typing/uninit.v:61 *)
-Definition uninit_pair_layout (m n a: nat) : struct_layout.
-(* typing/uninit.v:87 *)
-Program Definition uninit_split_structₛ {m n a} :
-    uninitₛ (m + n) a →ₛ structₛ (uninit_pair_layout m n a) [uninitₛ m a; uninitₛ n a].
-(* typing/uninit.v:79 *)
-Program Definition uninit_join_structₛ {m n a} :
-    structₛ (uninit_pair_layout m n a) [uninitₛ m a; uninitₛ n a] →ₛ uninitₛ (m + n) a.
-```
-
-**Semantic types**
-```coq
-(* typing/type.v:27 *)
-Class typeG Σ.
-(* typing/type.v:1036 *)
-Notation typel := (hlist type).
-(* typing/type.v:1618 *)
-Class TypeContractive `{!typeG Σ} {𝔄 𝔅} (T: type 𝔄 → type 𝔅) : Prop.
-(* typing/type.v:756 *)
-Definition ty_mty `{!typeG Σ} {𝔄} (ty: type 𝔄) : mty.
-(* typing/type.v:776 *)
-Definition ty_bsize `{!typeG Σ} {𝔄} (ty: type 𝔄) : nat.
-(* typing/type.v:779 *)
-Definition ty_align `{!typeG Σ} {𝔄} (ty: type 𝔄) : nat.
-(* typing/type.v:845 *)
-Definition ty_bytes `{!typeG Σ} {𝔄} (ty: type 𝔄) (x: ~~𝔄) (bs: list abyte) : Prop.
-(* typing/type.v:1930 *)
-Definition resolvel `{!typeG Σ} {𝔄l} (E: elctx) (L: llctx) (tyl: typel 𝔄l)
-                 (Φl: plist (λ 𝔄, ~~ 𝔄 → proph_asn → Prop) 𝔄l) : Prop.
-(* typing/type.v:2057 *)
-Definition subtypel `{!typeG Σ} {𝔄l 𝔅l} E L (tyl: typel 𝔄l) (tyl': typel 𝔅l)
-  (fl: plist2 (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) 𝔄l 𝔅l) : Prop.
-(* typing/type.v:2060 *)
-Definition eqtypel `{!typeG Σ} {𝔄l 𝔅l} E L (tyl: typel 𝔄l) (tyl': typel 𝔅l)
-  (fl: plist2 (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) 𝔄l 𝔅l) (gl: plist2 (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) 𝔅l 𝔄l) : Prop.
-(* typing/struct.v:223 *)
-Notation struct_ty L tyl := (gstruct_ty L false tyl).
-(* typing/struct.v:224 *)
-Notation tstruct_ty L tyl := (gstruct_ty L true tyl).
-(* typing/slice.v:104 *)
-Notation own_slice ty := (own_ty 0 (slice_ty ty)).
-(* typing/int.v:32 *)
-Notation int := (int_ty isize).
-(* typing/type.v:1213 *)
-Record ghost_type `{!typeG Σ} 𝔄.
-(* typing/pcell.v:481 *)
-Definition pcell_pair_ty {𝔄} (ty: type 𝔄) :
-    type (structₛ (pcell_pair_layout (syn_mty 𝔄))
-      [pcellₛ (syn_wlm 𝔄); trackedₛ (pcellₛ (syn_wlm 𝔄) * 𝔄)]).
-(* typing/uniq_util.v:170 *)
-Definition uniq_bor_loc {𝔄} (m: ~~ (uniq_borₛ 𝔄)) : loc.
-(* typing/uniq_util.v:173 *)
-Definition uniq_bor_current {𝔄} (m: ~~ (uniq_borₛ 𝔄)) : ~~ 𝔄.
-(* typing/uniq_util.v:176 *)
-Definition uniq_bor_future {𝔄} (m: ~~ (uniq_borₛ 𝔄)) (π : proph_asn) : 𝔄.
-(* typing/uniq_util.v:178 *)
-Definition uniq_bor_ξi {𝔄} (m: ~~ (uniq_borₛ 𝔄)) : positive.
-(* typing/slice_ty.v:294 *)
-Definition array_to_list {𝔄 n} (xs: ~~(arrayₛ n 𝔄)) : list (~~𝔄).
-(* typing/slice_ty.v:385 *)
-Definition parray_to_list {A} {F: A → Type} {X n} (xs: plist F (replicate n X)) : list (F X).
-```
-
-**Programs**
-```coq
-(* typing/ghost.v:10 *)
-Definition GhostOp : expr.
-(* typing/ghost.v:11 *)
-Definition GhostRet : val.
-(* lang/lib/new_delete.v:14 *)
-Definition delete : val.
-(* typing/spawn.v:95 *)
-Definition spawn (m: mty) (call_once: val) : val.
-```
-
-**Heterogeneous lists**
-```coq
-(* util/fancy_lists.v:9 *)
-Inductive hlist {A} (F: A → Type) : list A → Type.
-(* util/fancy_lists.v:157 *)
-Fixpoint plist {A: Type} {F: A → Type} (Xl: list A) : Type.
-(* util/fancy_lists.v:386 *)
-Definition plistc {A} (B: Type) (Xl: list A) : Type.
-(* util/fancy_lists.v:320 *)
-Fixpoint plist2 {A: Type} {F: A → A → Type} Xl Yl : Type.
-(* util/fancy_lists.v:37 *)
-Fixpoint hmap {A: Type} {F: A → Type} {G} (f: ∀X, F X → G X) {Xl} (xl: hlist F Xl)
-  : hlist G Xl.
-(* util/fancy_lists.v:274 *)
-Fixpoint hzip_with {A} {F G H: A → Type} {Xl} (f: ∀X, F X → G X → H X)
-  (xl: hlist F Xl) (yl: plist G Xl) : hlist H Xl.
-(* util/fancy_lists.v:55 *)
-Fixpoint hreplicate {A: Type} {F: A → Type} {X} n (x: F X) : hlist F (replicate n X).
-(* util/fancy_lists.v:194 *)
-Fixpoint preplicate {A: Type} {F: A → Type} {X} n (x: F X) : plist (replicate n X).
-(* util/fancy_lists.v:218 *)
-Notation psep := (λ xl, (psepl xl, psepr xl)).
-(* util/fancy_lists.v:223 *)
-Definition plast {A} {F: A → Type} {Xl X} (xl: plist F (Xl ++ [X])) : F X.
-(* util/fancy_lists.v:288 *)
-Notation pzip := (pzip_with (λ _, pair)).
-(* util/fancy_lists.v:540 *)
-Fixpoint pforall {A} {F G: A → Type} {Xl} (Φ: ∀X, F X → Prop) (xl: plist F Xl) : Prop.
-(* util/fancy_lists.v:500 *)
-Fixpoint to_xsum {A} {F: A → Type} {Xl} : psum F Xl → xsum Xl.
-(* util/fancy_lists.v:433 *)
-Fixpoint pinj {A} {F: A → Type} {Xl: list A} : ∀i, F (Xl !!ₗ i) → psum Xl.
-(* prophecy/syn_type.v:87 *)
-Fixpoint pnone {A} {F : A → Type} (l : list A) : plist (λ a, option (F a)) l.
-(* prophecy/syn_type.v:93 *)
-Fixpoint ponly {A} {F : A → Type} {Xl : list A} : ∀ i, option (F (Xl !!ₗ i)) → plist (λ a, option (F a)) Xl.
-(* util/fancy_lists.v:411 *)
-Class IntoPlistc {A} {Xl: list A} {B} (xl: list B) (yl: plistc B Xl).
-(* util/fancy_lists.v:551 *)
-Inductive HForall_1 {A} {F G: A → Type} (Φ: ∀X, F X → G X → Prop)
-  : ∀{Xl}, hlist F Xl → plist G Xl → Prop.
-(* typing/tstruct_ty.v:77 *)
-Definition plast_map {A} {F: A → Type} {Xl X Y} (f: F X → F Y) (xl: plist F (Xl ++ [X]))
-    : plist F (Xl ++ [Y]).
-(* typing/lstate.v:74 *)
-Fixpoint hlist_set {A: Type} {F: A → Type} {Xl} (xl: hlist F Xl) : ∀ i, F (Xl !!ₗ i) → hlist F Xl.
-```
-
 ### Definitions used by the statements
 
 Definitions that the statements above refer to, in full (the interface closure, `tools/interface/closure_check.py`).
@@ -5817,6 +5810,1243 @@ Definition uniq_cell_dflt {𝔄} (v: 𝔄) : uniq_cellₛ 𝔄 := (v, ([], (1%po
 **`uniq_cellₛ`** — The prophecy variable backing a unique borrow *(prophecy/syn_type.v:486)*
 ```coq
 Definition uniq_cellₛ (𝔄: syn_type) : syn_type := (𝔄 * (fbytesₛ * (positiveₛ * (positiveₛ * positiveₛ))))%ST.
+```
+
+**`HForall2_1`** — a relation holds between the elements at the same positions of two heterogeneous lists *(util/fancy_lists.v:564)*
+```coq
+Inductive HForall2_1 {H: A → A → Type} (Φ: ∀X Y, F X → G Y → H X Y → Prop)
+  : ∀{Xl Yl}, hlist F Xl → hlist G Yl → plist2 H Xl Yl → Prop :=
+| HForall2_1_nil: HForall2_1 Φ +[] +[] -[]
+| HForall2_1_cons {X Y Xl Yl} (x: _ X) (y: _ Y) z (xl: _ Xl) (yl: _ Yl) zl :
+    Φ _ _ x y z → HForall2_1 Φ xl yl zl → HForall2_1 Φ (x +:: xl) (y +:: yl) (z -:: zl).
+```
+
+**`HForall2_2flip`** — a relation holds between the elements of two heterogeneous lists, both ways (for type equality) *(util/fancy_lists.v:570)*
+```coq
+Inductive HForall2_2flip {H K: A → A → Type} (Φ: ∀X Y, F X → G Y → H X Y → K Y X → Prop)
+  : ∀{Xl Yl}, hlist F Xl → hlist G Yl → plist2 H Xl Yl → plist2 K Yl Xl → Prop :=
+| HForall2_2flip_nil: HForall2_2flip Φ +[] +[] -[] -[]
+| HForall2_2flip_cons {X Y Xl Yl} (x: _ X) (y: _ Y) z w (xl: _ Xl) (yl: _ Yl) zl wl :
+    Φ _ _ x y z w → HForall2_2flip Φ xl yl zl wl →
+    HForall2_2flip Φ (x +:: xl) (y +:: yl) (z -:: zl) (w -:: wl).
+```
+
+**`Iso`** — an isomorphism of functions (`f` and `g` inverse to each other) *(util/basic.v:15)*
+```coq
+Class Iso {A B} (f: A → B) (g: B → A) :=
+  { #[global] iso_semi_iso_l :: SemiIso f g; #[global] iso_semi_iso_r :: SemiIso g f }.
+```
+
+**`SemiIso`** — `g` is a left inverse of `f` *(util/basic.v:10)*
+```coq
+Class SemiIso {A B} (f: A → B) (g: B → A) := semi_iso: g ∘ f = id.
+```
+
+**`TypeLftMorphism`** — a type morphism with lifetimes and outlives-conditions computed from those of its argument *(typing/type.v:1500)*
+```coq
+Inductive TypeLftMorphism `{!typeG Σ} {𝔄 𝔅} (T: type 𝔄 → type 𝔅) : Prop :=
+| type_lft_morphism_add α βs E :
+    (∀ty, ⊢ ty_lft (T ty) ≡ₗ α ⊓ ty_lft ty) →
+    (∀ty, elctx_interp (T ty).(ty_E) ⊣⊢
+      elctx_interp E ∗ elctx_interp ty.(ty_E) ∗ [∗ list] β ∈ βs, β ⊑ ty_lft ty) →
+    TypeLftMorphism T
+| type_lft_morphism_const α E :
+    (∀ty, ⊢ ty_lft (T ty) ≡ₗ α) →
+    (∀ty, elctx_interp (T ty).(ty_E) ⊣⊢ elctx_interp E) →
+    TypeLftMorphism T.
+```
+
+**`fb_plain`** — the plain byte of a fancy byte, if it is not a byte-cell *(prophecy/syn_type.v:964)*
+```coq
+Definition fb_plain (fb : fbyte) : option AbstractByte :=
+  match fb with inl _ => None | inr b => Some b end.
+```
+
+**`fbs_decode`** — the fancy bytes are plain and decode to the value at the MiniRust type *(prophecy/pbrel.v:121)*
+```coq
+Definition fbs_decode (m: mty) (fbs: list fbyte) (w: Value) : Prop :=
+  ∃ bs, fbs = inr <$> bs ∧ decode_value m bs = Some w.
+```
+
+**`invctx_elt`** — the elements of invariant contexts *(typing/inv_context.v:12)*
+```coq
+Inductive invctx_elt : Type :=
+  | InvCtx_open (κ: lft).
+```
+
+**`invctx_elt_unwrap`** — the lifetime of an element of an invariant context *(typing/inv_context.v:33)*
+```coq
+Definition invctx_elt_unwrap (elt: invctx_elt) : lft :=
+    match elt with InvCtx_open κ => κ end.
+```
+
+**`lft_open`** — the open tokens that keep `κ` alive *(typing/lft_count.v:48)*
+```coq
+Definition lft_open κ (xl: list lkey) : iProp Σ := …
+```
+
+**`p2replicate`** — a product list over two lists of indices with `n` copies *(util/fancy_lists.v:353)*
+```coq
+Fixpoint p2replicate {A} {F: A → A → Type} {X Y} n (x: F X Y) : plist2 F (replicate n X) (replicate n Y) :=
+  match n with 0 => -[] | S m => x -:: p2replicate m x end.
+```
+
+**`pad_plain`** — the bytes outside the fields of a tuple are plain *(prophecy/pbrel.v:51)*
+```coq
+Definition pad_plain (fs: list (nat * mty)) (fbs: list fbyte) : Prop :=
+  ∀ i fb, fbs !! i = Some fb → ¬ in_field fs i → is_plain fb.
+```
+
+**`plist_to_vec`** — a product list over `replicate n X` as a vector *(util/fancy_lists.v:211)*
+```coq
+Fixpoint plist_to_vec {X n} (xl: plist (replicate n X)) : vec (F X) n :=
+  match n, xl with 0, _ => [#] | S _, x -:: xl' => x ::: plist_to_vec xl' end.
+```
+
+**`proph_interp_of_syn_type`** — the prophetic values of a syntactic type *(prophecy/syn_type.v:154)*
+```coq
+Fixpoint proph_interp_of_syn_type (𝔄: syn_type) : Type :=
+  match 𝔄 with
+  | intₛ _ => Z | boolₛ => bool | unitₛ => () | Propₛ => Prop | positiveₛ => positive
+  | optionₛ 𝔄₀ => option (proph_interp_of_syn_type 𝔄₀) | listₛ 𝔄₀ => list (proph_interp_of_syn_type 𝔄₀)
+  | vecₛ 𝔄₀ n => vec (proph_interp_of_syn_type 𝔄₀) n
+  | prodₛ 𝔄₀ 𝔄₁ => proph_interp_of_syn_type 𝔄₀ * proph_interp_of_syn_type 𝔄₁
+  | sumₛ 𝔄₀ 𝔄₁ => proph_interp_of_syn_type 𝔄₀ + proph_interp_of_syn_type 𝔄₁
+  | xprodₛ 𝔄l => plist proph_interp_of_syn_type 𝔄l
+  | xsumₛ 𝔄l => psum proph_interp_of_syn_type 𝔄l
+  | at_locₛ 𝔄 => loc * proph_interp_of_syn_type 𝔄
+  | uniq_borₛ 𝔄 => proph_interp_of_syn_type 𝔄 * proph_interp_of_syn_type 𝔄
+  | blockedₛ 𝔄₀  => ()
+  | ghostₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀
+  | trackedₛ 𝔄₀ => proph_interp_of_syn_type 𝔄₀
+  | storableₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀ * (nat * nat) * lft
+  | uninit_lmₛ lm => ulm_car (lm_kind (`lm))
+  | pcellₛ _ => positive
+  | locₛ => loc
+  | invₛ 𝔄₀ => namespace * gname * indep_interp_of_syn_type 𝔄₀
+  | local_invₛ 𝔄₀ => namespace * indep_interp_of_syn_type 𝔄₀
+  | namespaceₛ => namespace
+  | funₛ 𝔄₀ 𝔄₁ => indep_interp_of_syn_type 𝔄₀ → indep_interp_of_syn_type 𝔄₁
+  | exec_funₛ 𝔄₀ => val * indep_interp_of_syn_type 𝔄₀
+  | join_handleₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀
+  | maskₛ => Mask
+  | gstructₛ _ _ 𝔄l => plist proph_interp_of_syn_type 𝔄l
+  | enumₛ _ 𝔄l => psum proph_interp_of_syn_type 𝔄l
+  | sliceₛ 𝔄₀ => list (proph_interp_of_syn_type 𝔄₀)
+  | rptrₛ _ => loc * ptr_meta
+  (* The chunks of the bytes, and the entries ([design_docs/unions.md], §5.5,
+     [design_docs/byte-prophecies.md], §7.1): the final value of a [&mut U] determines the
+     final chunks of its bytes. *)
+  | unionₛ _ 𝔄l => list (list fbyte) * plist (λ 𝔄, option (proph_interp_of_syn_type 𝔄)) 𝔄l
+  (* The location and the fancy bytes of the pointee are current state, not prophecies. *)
+  | boxₛ 𝔄₀ => (loc * list fbyte) * proph_interp_of_syn_type 𝔄₀
+  | fbytesₛ => list fbyte
+  end.
+```
+
+**`psnoc`** — a product list extended with a last component *(util/fancy_lists.v:224)*
+```coq
+Definition psnoc {A} {F: A → Type} {Xl X} (xl: plist F Xl) (x: F X) : plist F (Xl ++ [X]) :=
+  papp (Yl:=[X]) xl (x -:: -[]).
+```
+
+**`rest_plain`** — the bytes outside the payload of an enum (and outside the fields) are plain *(prophecy/pbrel.v:49)*
+```coq
+Definition rest_plain (o n: nat) (fbs: list fbyte) : Prop :=
+  ∀ i fb, fbs !! i = Some fb → ¬ (o ≤ i < o + n)%nat → is_plain fb.
+```
+
+**`struct_consₛ`** — the map of a struct with a first field, from the maps of the field and of the rest *(prophecy/syn_type.v:2211)*
+```coq
+Program Definition struct_consₛ {𝔄 𝔄l 𝔅 𝔅l} (L: struct_layout) (f: 𝔄 →ₛ 𝔅)
+    (fl: structₛ L 𝔄l →ₛ structₛ L 𝔅l) : (structₛ L (𝔄 :: 𝔄l) →ₛ structₛ L (𝔅 :: 𝔅l)) := …
+```
+
+**`struct_relayₛ`** — a struct seen at another layout parameter *(prophecy/syn_type.v:2234)*
+```coq
+Program Definition struct_relayₛ {𝔄l} (L L': struct_layout) : structₛ L 𝔄l →ₛ structₛ L' 𝔄l := …
+```
+
+**`syn_bincl`** — the map preserves fancy byte representations *(prophecy/syn_type.v:2771)*
+```coq
+Definition syn_bincl {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) : Prop := …
+```
+
+**`syn_bytes_pres`** — the map preserves plain byte representations *(prophecy/syn_type.v:2829)*
+```coq
+Definition syn_bytes_pres {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) : Prop := …
+```
+
+**`ucfields`** — the fields of the valid entries of a union whose types may have cells *(prophecy/pbrel.v:90)*
+```coq
+Fixpoint ucfields {F : syn_type → Type} (𝔄l : syn_typel) (os : list nat)
+    : plist (λ 𝔄, option (F 𝔄)) 𝔄l → list (nat * mty) :=
+  match 𝔄l return plist (λ 𝔄, option (F 𝔄)) 𝔄l → list (nat * mty) with
+  | [] => λ _, []
+  | 𝔄 :: 𝔄l' => λ v,
+      (if phd v is Some _ then if syn_nocell 𝔄 then [] else [(nth 0 os 0%nat, syn_mty 𝔄)] else []) ++
+      @ucfields F 𝔄l' (tail os) (ptl v)
+  end.
+```
+
+**`ulm_val`** — the value every byte list of the right length decodes to at the type of an uninitialized block *(lang/minirust.v:3792)*
+```coq
+Fixpoint ulm_val (lm : layout_meta) (pm : ptr_meta) : Value :=
+  match lm with
+  | LMSized _ => VTuple []
+  | LMSlice _ | LMInvalid _ => if pm is PMLen n then VTuple (replicate n (VTuple [])) else VTuple []
+  | LMTail _ hms tm => VTuple (replicate (length hms) (VTuple []) ++ [ulm_val tm pm])
+  end.
+```
+
+**`union_fval`** — the fancy value of a union from its chunks *(prophecy/syn_type.v:1033)*
+```coq
+Definition union_fval (UL : union_layout) (ms : list mty) (cs : list (list fbyte))
+    (ovs : list (option (option FValue))) : option FValue := …
+```
+
+**`union_offs`** — the offsets of the fields of the effective layout of a union *(prophecy/syn_type.v:1132)*
+```coq
+Definition union_offs (UL: union_layout) (𝔄l: list syn_type) : list nat :=
+  (union_lay UL (syn_mty <$> 𝔄l)).(ul_offs).
+```
+
+**`ξl`** — the prophecy variables of a value *(prophecy/syn_type.v:580)*
+```coq
+Fixpoint ξl {𝔄} : ~~𝔄 → list proph_var :=
+  match 𝔄 return ~~𝔄 → list proph_var with
+  | intₛ _ => λ x , []
+  | boolₛ => λ x , []
+  | unitₛ => λ x , []
+  | Propₛ => λ x , []
+  | positiveₛ => λ x , []
+  | locₛ => λ x , []
+  | optionₛ 𝔄₀ => λ x , (match x with Some x0 => (@ξl 𝔄₀ x0) | None => [] end)
+  | listₛ 𝔄₀ => λ x , List.concat (fmap (λ x0 , @ξl 𝔄₀ x0) x)
+  | vecₛ 𝔄₀ n => λ x , List.concat (fmap (λ x0 , @ξl 𝔄₀ x0) (vec_to_list x))
+  | prodₛ 𝔄₀ 𝔄₁ => λ x , (@ξl 𝔄₀ (fst x) ++ @ξl 𝔄₁ (snd x))
+  | sumₛ 𝔄₀ 𝔄₁ => λ x , match x with inl x0 => (@ξl 𝔄₀ x0) | inr x1 => (@ξl 𝔄₁ x1) end
+  | xprodₛ 𝔄l => λ x , List.concat (plist_to_list (pmap (λ _ x0 , ξl x0) x))
+  | xsumₛ 𝔄l => λ x ,
+      match to_xsum (psum_map1 (λ _ x0, ξl x0) x) return (list proph_var) with
+          xinj _ l => l
+      end
+  | at_locₛ 𝔄₀  => λ x , (@ξl 𝔄₀ (snd x))
+  | invₛ 𝔄₀  => λ x , []
+  | local_invₛ 𝔄₀  => λ x , []
+  | uniq_borₛ 𝔄₀  => λ x ,
+      (match x with
+        (l, x₀, ξi, d', g', idx) =>
+          let ξ := PrVar (uniq_cellₛ 𝔄₀ ↾ to_inh_syn_type (uniq_cell_dflt (@vπ 𝔄₀ x₀ inhabitant))) ξi in
+          ξ :: @ξl 𝔄₀ x₀
+      end)
+  | blockedₛ 𝔄₀ => λ '(x₀, ξi, ζi) , []
+  (*| blockedₛ 𝔄₀  => λ '(x₀, ξi) π , π (PrVar (𝔄₀ ↾ to_inh_syn_type (@vπ 𝔄₀ x₀ inhabitant)) ξi)*)
+  | ghostₛ 𝔄₀ => λ x, []
+  | trackedₛ 𝔄₀ => λ x, (@ξl 𝔄₀ x)
+  | storableₛ 𝔄₀ => λ x , []
+  | uninit_lmₛ _ => λ x , []
+  | pcellₛ _ => λ x , []
+  | funₛ 𝔄₀ 𝔄₁ => λ x , []
+  | join_handleₛ 𝔄₀  => λ x , []
+  | exec_funₛ 𝔄₀  => λ x , []
+  | maskₛ => λ x , []
+  | namespaceₛ => λ x , []
+  | gstructₛ _ _ 𝔄l => λ x , List.concat (plist_to_list (pmap (λ _ x0 , ξl x0) x))
+  | enumₛ _ 𝔄l => λ x ,
+      match to_xsum (psum_map1 (λ _ x0, ξl x0) x) return (list proph_var) with
+          xinj _ l => l
+      end
+  | sliceₛ 𝔄₀ => λ x , List.concat (fmap (λ x0 , @ξl 𝔄₀ x0) x)
+  | rptrₛ _ => λ x , []
+  | unionₛ _ 𝔄l => λ x ,
+      List.concat (plist_to_list (pmap (λ _ o, match o with Some y => ξl y | None => [] end) x.2))
+  | boxₛ 𝔄₀ => λ x, @ξl 𝔄₀ x.2
+  | fbytesₛ => λ x, []
+  end.
+```
+
+#### Lifetimes and lifetime contexts
+
+**`lft`** — lifetimes: finite sets of atomic lifetimes (intersection is union) *(lifetime/lifetime_full.v:88)*
+```coq
+Definition lft := gset nat.
+```
+
+**`static`** — the static lifetime (the empty intersection) *(typing/lifetime.v:7)*
+```coq
+Definition static := llft_empty.
+```
+
+**`elctx`** — external lifetime contexts: inclusions between lifetimes *(typing/lft_contexts.v:11)*
+```coq
+Notation elctx := (list elctx_elt).
+```
+
+**`llctx`** — local lifetime contexts: local lifetimes with their parents *(typing/lft_contexts.v:25)*
+```coq
+Notation llctx := (list llctx_elt).
+```
+
+**`lctx_lft_incl`** — the lifetime contexts give the inclusion `κ ⊑ κ'` *(typing/lft_contexts.v:104)*
+```coq
+Definition lctx_lft_incl κ κ' : Prop :=
+  llctx_interp L -∗ □ (elctx_interp E -∗ κ ⊑ κ').
+```
+
+**`lctx_lft_alive`** — the lifetime contexts guard the aliveness of `κ` *(typing/lft_contexts.v:199)*
+```coq
+Definition lctx_lft_alive (κ : lft) : Prop :=
+  ⊢ lcnt_ctx -∗ llctx_interp L -∗ elctx_interp E -∗ (llctx_interp L &&{↑NllftG}&&> @[κ]).
+```
+
+**`elctx_sat`** — the lifetime contexts satisfy the external lifetime context `E'` *(typing/lft_contexts.v:260)*
+```coq
+Definition elctx_sat E' : Prop :=
+  llctx_interp L -∗ □ (elctx_interp E -∗ elctx_interp E').
+```
+
+**`lkey`** — the key of a local lifetime: the lifetime and its parents *(typing/lft_count.v:22)*
+```coq
+Definition lkey : Type := lft * list lft.
+```
+
+**`lctx_lft_alive_count`** — opening tokens `κl` that keep `κ` alive changes the local lifetime context from `L` to `L'` (counts increased) *(typing/lft_contexts.v:368)*
+```coq
+Definition lctx_lft_alive_count (E: elctx) (L: llctx) (κ: lft) (κl: list lkey) (L': llctx)
+  : Prop :=
+  ⊢ lcnt_ctx -∗ elctx_interp E -∗ llctx_interp L -∗
+    llctx_interp L' ∗ lft_open κ κl ∗ lft_open κ κl.
+```
+
+**`lcnt_ctx`** — the persistent part of the counting protocol of the local lifetimes *(typing/lft_count.v:41)*
+```coq
+Definition lcnt_ctx : iProp Σ := …
+```
+
+**`invctx`** — invariant contexts: the invariants that may be open *(typing/inv_context.v:19)*
+```coq
+Inductive invctx : Type :=
+  | InvCtx (l: list invctx_elt) (ϝ: lft) (𝛼: invctx_atomic_state) : invctx.
+```
+
+**`lctx_ictx_alive`** — the lifetimes of the invariant context are alive *(typing/inv_context.v:78)*
+```coq
+Definition lctx_ictx_alive (E: elctx) (L: llctx) (I: invctx) : Prop :=
+    match I with
+      InvCtx ictx_elts ϝ astate =>
+        lctx_lft_alive E L ϝ ∧
+        ∀ κ : lft, κ ∈ (fmap invctx_elt_unwrap ictx_elts) → lctx_lft_alive E L κ
+    end.
+```
+
+**`ty_lft`** — the lifetime of a type: the intersection of its lifetimes *(typing/type.v:753)*
+```coq
+Notation ty_lft ty := (lft_intersect_list ty.(ty_lfts)).
+```
+
+**`ty_outlives_E`** — the external lifetime context that a type outlives `κ` *(typing/type.v:1038)*
+```coq
+Definition ty_outlives_E `{!typeG Σ} {𝔄} (ty: type 𝔄) (κ: lft) : elctx :=
+  (λ α, κ ⊑ₑ α) <$> ty.(ty_lfts).
+```
+
+#### Type contexts, continuation contexts, specifications
+
+**`path`** — paths (the expressions of places) *(typing/type_context.v:9)*
+```coq
+Definition path := expr.
+```
+
+**`tctx_elt`** — type context elements: a path with an interpretation of its value *(typing/type_context.v:15)*
+```coq
+Inductive tctx_elt `{!typeG Σ} 𝔄 : Type :=
+| TCtx_sem (p: path) (Φ: ~~𝔄 → thread_id → val → iProp Σ).
+```
+
+**`tctx`** — type contexts: heterogeneous lists of elements *(typing/type_context.v:18)*
+```coq
+Notation tctx := (hlist tctx_elt).
+```
+
+**`tctx_extract_ctx`** — a type context is extracted from another, with the predicate transformer of the rearrangement *(typing/type_context.v:295)*
+```coq
+Definition tctx_extract_ctx {𝔄l 𝔅l ℭl} E L (T: tctx 𝔄l)
+  (T1: tctx 𝔅l) (T2: tctx ℭl) (tr: predl_trans 𝔅l (𝔄l ++ ℭl)) : Prop :=
+  tctx_incl E L T1 (T h++ T2) tr.
+```
+
+**`unblock_tctx`** — the type context after the end of the lifetime `κ`: the places blocked at `κ` unblocked *(typing/type_context.v:370)*
+```coq
+Definition unblock_tctx {𝔄l 𝔄l'} (E: elctx) (L: llctx) (κ: lft) (T: tctx 𝔄l) (T': tctx 𝔄l')
+  (f: proph_asn → plist indep_interp_of_syn_type 𝔄l → plist indep_interp_of_syn_type 𝔄l' → Prop) : Prop :=
+  ∀G tid xl, Timeless G → llft_ctx -∗ lcnt_ctx -∗ time_ctx -∗ proph_ctx -∗ uniq_ctx -∗ elctx_interp E -∗
+    (G &&{↑NllftG}&&> llctx_interp L) -∗ G -∗ [†κ] -∗
+    tctx_interp tid T xl ={⊤}=∗ ∃d xl', ⧖d ∗ |={⊤}▷=> |={⊤}▷=>^(d*(d+1)) |={⊤}=>
+      G ∗ tctx_interp tid T' xl' ∗ ⟨π, f π xl xl'⟩.
+```
+
+**`resolve_unblock_tctx`** — the resolution of a type context before the unblocking at `κ` *(typing/type_context.v:327)*
+```coq
+Definition resolve_unblock_tctx {𝔄l 𝔅l} (E: elctx) (L: llctx) (κ: lft)
+    (T: tctx 𝔄l) (T': tctx 𝔅l) (tr: predl_trans 𝔄l 𝔅l) : Prop :=
+  ∀G tid xl post mask, Timeless G → llft_ctx -∗ lcnt_ctx -∗ proph_ctx -∗ uniq_ctx -∗ time_ctx -∗ elctx_interp E -∗ 
+    (G &&{↑NllftG}&&> llctx_interp L) -∗ G -∗
+    tctx_interp tid T xl -∗ ⟨π, tr post xl mask π⟩ ={⊤}=∗
+      ∃d xl', ⧖d ∗ |={⊤}▷=>^(d*(d+1)) |={⊤}=>
+        G ∗ tctx_interp tid T' xl' ∗ ⟨π, post xl' mask π⟩.
+```
+
+**`typed_inv_instr`** — typing of an instruction that keeps the local lifetime context *(typing/programs.v:331)*
+```coq
+Notation typed_inv_instr E L I T e I' T' tr := (typed_ctx_instr E L I T e L I' T' tr).
+```
+
+**`cctx`** — continuation contexts *(typing/cont_context.v:37)*
+```coq
+Notation cctx 𝔄 := (list (cctx_elt 𝔄)).
+```
+
+**`Mask`** — masks of invariant namespaces *(prophecy/syn_type.v:9)*
+```coq
+Definition Mask := coPset.
+```
+
+**`proph_asn`** — prophecy assignments: a value for each prophecy variable *(prophecy/syn_type.v:469)*
+```coq
+Definition proph_asn := ∀ξ: proph_var, ξ.(pv_ty).
+```
+
+**`pred'`** — predicates over a value, a mask and a prophecy assignment *(typing/type_context.v:21)*
+```coq
+Notation pred' A := (A → Mask → proph_asn → Prop) (only parsing).
+```
+
+**`predl`** — predicates over the values of a type context *(typing/type_context.v:22)*
+```coq
+Notation predl 𝔄l := (pred' (plist indep_interp_of_syn_type 𝔄l)).
+```
+
+**`predl_trans`** — predicate transformers between the values of two type contexts *(typing/type_context.v:23)*
+```coq
+Notation predl_trans 𝔄l 𝔅l := (predl 𝔅l → predl 𝔄l).
+```
+
+**`predl_trans'`** — predicate transformers from a predicate on one value *(typing/type_context.v:24)*
+```coq
+Notation predl_trans' 𝔄l 𝔅 := (pred' (~~𝔅) → predl 𝔄l).
+```
+
+**`trans_upper`** — a predicate transformer on the upper part of a split type context *(typing/type_context.v:51)*
+```coq
+Definition trans_upper {𝔄l 𝔅l ℭl} (tr: predl_trans 𝔄l 𝔅l)
+  : predl_trans (𝔄l ++ ℭl) (𝔅l ++ ℭl) := λ post acl,
+  let '(al, cl) := psep acl in tr (λ bl, post (bl -++ cl)) al.
+```
+
+**`fn_spec`** — function specifications: the precondition from the postconditions of the return and unwind paths *(typing/function.v:96)*
+```coq
+Notation fn_spec 𝔄l 𝔅 ℭ := ((~~ℭ) → pred' (~~𝔅) → (Mask → proph_asn → Prop) → predl 𝔄l).
+```
+
+#### Syntactic types and their layouts
+
+**`syn_type`** — syntactic types: the shapes of the values of types *(prophecy/syn_type.v:14)*
+```coq
+Inductive syn_type := intₛ (_: IntType) | boolₛ | unitₛ | Propₛ | positiveₛ
+| optionₛ (_: syn_type) | listₛ (_: syn_type) | vecₛ (_: syn_type) (_: nat)
+| prodₛ (_ _: syn_type) | sumₛ (_ _: syn_type)
+| xprodₛ (_: list syn_type) | xsumₛ (_: list syn_type)
+| at_locₛ (_: syn_type)
+| uniq_borₛ (_: syn_type)
+| blockedₛ (_: syn_type)
+| ghostₛ (_: syn_type)
+| trackedₛ (_: syn_type)
+| storableₛ (_: syn_type)
+| invₛ (_: syn_type)
+| local_invₛ (_: syn_type)
+| pcellₛ (_: wf_lm)
+| namespaceₛ
+| uninit_lmₛ (_: wf_ulm)
+| locₛ
+| funₛ (_: syn_type) (_: syn_type)
+| exec_funₛ (_: syn_type)
+| join_handleₛ (_: syn_type)
+| maskₛ
+| gstructₛ (_: struct_layout) (_: bool) (_: list syn_type)
+| enumₛ (_: enum_layout) (_: list syn_type)
+| sliceₛ (_: syn_type)
+| rptrₛ (_: meta_kind)
+| unionₛ (_: union_layout) (_: list syn_type)
+| boxₛ (_: syn_type)
+| fbytesₛ
+.
+```
+
+**`syn_typel`** — lists of syntactic types *(prophecy/syn_type.v:80)*
+```coq
+Notation syn_typel := (list syn_type).
+```
+
+**`abstracted_syn_type`** — the abstract (prophetic) values of a syntactic type *(prophecy/syn_type.v:193)*
+```coq
+Fixpoint abstracted_syn_type (𝔄: syn_type) : Type :=
+  match 𝔄 with
+  | intₛ _ => Z | boolₛ => bool | unitₛ => () | Propₛ => Prop | positiveₛ => positive
+  | optionₛ 𝔄₀ => option (abstracted_syn_type 𝔄₀) | listₛ 𝔄₀ => list (abstracted_syn_type 𝔄₀)
+  | vecₛ 𝔄₀ n => vec (abstracted_syn_type 𝔄₀) n
+  | prodₛ 𝔄₀ 𝔄₁ => abstracted_syn_type 𝔄₀ * abstracted_syn_type 𝔄₁
+  | sumₛ 𝔄₀ 𝔄₁ => abstracted_syn_type 𝔄₀ + abstracted_syn_type 𝔄₁
+  | xprodₛ 𝔄l => plist abstracted_syn_type 𝔄l
+  | xsumₛ 𝔄l => psum abstracted_syn_type 𝔄l
+  | at_locₛ 𝔄₀  => loc * abstracted_syn_type 𝔄₀ 
+  | uniq_borₛ 𝔄₀  => loc * abstracted_syn_type 𝔄₀ * positive
+  | blockedₛ 𝔄₀ => ()
+  | ghostₛ 𝔄₀ => abstracted_syn_type 𝔄₀
+  | trackedₛ 𝔄₀ => abstracted_syn_type 𝔄₀
+  | storableₛ 𝔄₀ => abstracted_syn_type 𝔄₀ * (nat * nat) * lft
+  | invₛ 𝔄₀ => namespace * gname * abstracted_syn_type 𝔄₀
+  | local_invₛ 𝔄₀ => namespace * abstracted_syn_type 𝔄₀
+  | namespaceₛ => namespace
+  | uninit_lmₛ lm => ulm_car (lm_kind (`lm))
+  | pcellₛ _ => positive
+  | locₛ => loc
+  | funₛ 𝔄₀ 𝔄₁ => (indep_interp_of_syn_type 𝔄₀ → indep_interp_of_syn_type 𝔄₁)
+  | exec_funₛ 𝔄₀ => val * abstracted_syn_type 𝔄₀
+  | join_handleₛ 𝔄₀ => abstracted_syn_type 𝔄₀
+  | maskₛ => Mask
+  | gstructₛ _ _ 𝔄l => plist abstracted_syn_type 𝔄l
+  | enumₛ _ 𝔄l => psum abstracted_syn_type 𝔄l
+  | sliceₛ 𝔄₀ => list (abstracted_syn_type 𝔄₀)
+  | rptrₛ _ => loc * ptr_meta
+  | unionₛ _ 𝔄l => list (list fbyte) * plist (λ 𝔄, option (abstracted_syn_type 𝔄)) 𝔄l
+  | boxₛ 𝔄₀ => (loc * list fbyte) * abstracted_syn_type 𝔄₀
+  | fbytesₛ => list fbyte
+  end.
+```
+
+**`indep_interp_of_syn_type`** — the concrete values of a syntactic type (`~~𝔄`) *(prophecy/syn_type.v:118)*
+```coq
+Fixpoint indep_interp_of_syn_type (𝔄: syn_type) : Type :=
+  match 𝔄 with
+  | intₛ _ => Z | boolₛ => bool | unitₛ => () | Propₛ => Prop | positiveₛ => positive
+  | optionₛ 𝔄₀ => option (indep_interp_of_syn_type 𝔄₀) | listₛ 𝔄₀ => list (indep_interp_of_syn_type 𝔄₀)
+  | vecₛ 𝔄₀ n => vec (indep_interp_of_syn_type 𝔄₀) n
+  | prodₛ 𝔄₀ 𝔄₁ => indep_interp_of_syn_type 𝔄₀ * indep_interp_of_syn_type 𝔄₁
+  | sumₛ 𝔄₀ 𝔄₁ => indep_interp_of_syn_type 𝔄₀ + indep_interp_of_syn_type 𝔄₁
+  | xprodₛ 𝔄l => plist indep_interp_of_syn_type 𝔄l
+  | xsumₛ 𝔄l => psum indep_interp_of_syn_type 𝔄l
+  | at_locₛ 𝔄₀  => loc * indep_interp_of_syn_type 𝔄₀ 
+  | uniq_borₛ 𝔄₀  => loc * indep_interp_of_syn_type 𝔄₀ * positive * nat * nat * Idx
+  | blockedₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀ * positive * positive  (* first elem is only to show inhabitness *)
+  | ghostₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀
+  | trackedₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀
+  | storableₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀ * (nat * nat) * lft
+  | invₛ 𝔄₀ => namespace * gname * indep_interp_of_syn_type 𝔄₀
+  | local_invₛ 𝔄₀ => namespace * indep_interp_of_syn_type 𝔄₀
+  | namespaceₛ => namespace
+  | uninit_lmₛ lm => ulm_car (lm_kind (`lm))
+  | pcellₛ _ => positive
+  | locₛ => loc
+  | funₛ 𝔄₀ 𝔄₁ => (indep_interp_of_syn_type 𝔄₀ → indep_interp_of_syn_type 𝔄₁)
+  | exec_funₛ 𝔄₀ => val * indep_interp_of_syn_type 𝔄₀
+  | join_handleₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀
+  | maskₛ => Mask
+  | gstructₛ _ _ 𝔄l => plist indep_interp_of_syn_type 𝔄l
+  | enumₛ _ 𝔄l => psum indep_interp_of_syn_type 𝔄l
+  | sliceₛ 𝔄₀ => list (indep_interp_of_syn_type 𝔄₀)
+  | rptrₛ _ => loc * ptr_meta
+  | unionₛ _ 𝔄l => list (list fbyte) * plist (λ 𝔄, option (indep_interp_of_syn_type 𝔄)) 𝔄l
+  | boxₛ 𝔄₀ => (loc * list fbyte) * indep_interp_of_syn_type 𝔄₀
+  | fbytesₛ => list fbyte
+  end.
+```
+
+**`syn_abstract`** — the abstract value of a concrete value *(prophecy/syn_type.v:665)*
+```coq
+Fixpoint syn_abstract {𝔄} : ~~𝔄 → abstracted_syn_type 𝔄 :=
+  match 𝔄 return ~~𝔄 → abstracted_syn_type 𝔄 with
+  | intₛ _ => λ x , x
+  | boolₛ => λ x , x
+  | unitₛ => λ x , x
+  | Propₛ => λ x , x
+  | positiveₛ => λ x , x
+  | locₛ => λ x , x
+  | optionₛ 𝔄₀ => λ x , (match x with Some x0 => Some (@syn_abstract 𝔄₀ x0) | None => None end)
+  | listₛ 𝔄₀ => λ x , fmap (λ x0 , @syn_abstract 𝔄₀ x0) x
+  | vecₛ 𝔄₀ n => λ x , vmap (λ x0 , @syn_abstract 𝔄₀ x0) x
+  | prodₛ 𝔄₀ 𝔄₁ => λ x , (@syn_abstract 𝔄₀ (fst x), @syn_abstract 𝔄₁ (snd x))
+  | sumₛ 𝔄₀ 𝔄₁ => λ x , match x with inl x0 => inl (@syn_abstract 𝔄₀ x0) | inr x1 => inr (@syn_abstract 𝔄₁ x1) end
+  | xprodₛ 𝔄l => λ x , pmap (λ _ x0 , syn_abstract x0) x
+  | xsumₛ 𝔄l => λ x , psum_map1 (λ _ x0, syn_abstract x0) x
+  | at_locₛ 𝔄₀  => λ x , (fst x, @syn_abstract 𝔄₀ (snd x))
+  | invₛ 𝔄₀  => λ x , (fst (fst x), snd (fst x), @syn_abstract 𝔄₀ (snd x))
+  | local_invₛ 𝔄₀  => λ x , (fst x, @syn_abstract 𝔄₀ (snd x))
+  | uniq_borₛ 𝔄₀  => λ x ,
+      (match x with (l, x₀, ξi, d', g', idx) => (l, @syn_abstract 𝔄₀ x₀, ξi) end)
+  | blockedₛ 𝔄₀ => λ '(x₀, ξi, ζi) , ()
+  | ghostₛ 𝔄₀ => λ x , @syn_abstract 𝔄₀ x
+  | trackedₛ 𝔄₀ => λ x , @syn_abstract 𝔄₀ x
+  | storableₛ 𝔄₀ => λ x , (@syn_abstract 𝔄₀ x.1.1, x.1.2, x.2)
+  | uninit_lmₛ _ => λ x , x
+  | pcellₛ _ => λ x , x
+  | funₛ 𝔄₀ 𝔄₁ => λ x , x
+  | join_handleₛ 𝔄₀  => λ x , @syn_abstract 𝔄₀ x
+  | exec_funₛ 𝔄₀  => λ x  , (fst x, @syn_abstract 𝔄₀ (snd x))
+  | maskₛ => λ x , x
+  | namespaceₛ => λ x , x
+  | gstructₛ _ _ 𝔄l => λ x , pmap (λ _ x0 , syn_abstract x0) x
+  | enumₛ _ 𝔄l => λ x , psum_map1 (λ _ x0, syn_abstract x0) x
+  | sliceₛ 𝔄₀ => λ x , fmap (λ x0 , @syn_abstract 𝔄₀ x0) x
+  | rptrₛ _ => λ x , x
+  | unionₛ _ 𝔄l => λ x ,
+      (x.1, pmap (λ _ o, match o with Some y => Some (syn_abstract y) | None => None end) x.2)
+  | boxₛ 𝔄₀ => λ x, (x.1, @syn_abstract 𝔄₀ x.2)
+  | fbytesₛ => λ x, x
+  end.
+```
+
+**`vπ`** — the prophetic value of a concrete value at a prophecy assignment *(prophecy/syn_type.v:489)*
+```coq
+Fixpoint vπ {𝔄} : ~~𝔄 → proph_asn → 𝔄 :=
+  match 𝔄 return ~~𝔄 → proph_asn → 𝔄 with
+  | intₛ _ => λ x π , x
+  | boolₛ => λ x π , x
+  | unitₛ => λ x π , x
+  | Propₛ => λ x π , x
+  | positiveₛ => λ x π , x
+  | locₛ => λ x π , x
+  | optionₛ 𝔄₀ => λ x π , (match x with Some x0 => Some (@vπ 𝔄₀ x0 π) | None => None end)
+  | listₛ 𝔄₀ => λ x π , fmap (λ x0 , @vπ 𝔄₀ x0 π) x
+  | vecₛ 𝔄₀ n => λ x π , vmap (λ x0 , @vπ 𝔄₀ x0 π) x
+  | prodₛ 𝔄₀ 𝔄₁ => λ x π , (@vπ 𝔄₀ (fst x) π, @vπ 𝔄₁ (snd x) π)
+  | sumₛ 𝔄₀ 𝔄₁ => λ x π , match x with inl x0 => inl (@vπ 𝔄₀ x0 π) | inr x1 => inr (@vπ 𝔄₁ x1 π) end
+  | xprodₛ 𝔄l => λ x π , pmap (λ _ x0 , vπ x0 π) x
+  | xsumₛ 𝔄l => λ x π , psum_map1 (λ _ x0, vπ x0 π) x
+  | at_locₛ 𝔄₀  => λ x π , (fst x, @vπ 𝔄₀ (snd x) π)
+  | invₛ 𝔄₀  => λ x π , (fst (fst x), snd (fst x), snd x)
+  | local_invₛ 𝔄₀  => λ x π , (fst x, snd x)
+  | uniq_borₛ 𝔄₀  => λ x π ,
+      (match x with
+        (l, x₀, ξi, d', g', idx) =>
+          (@vπ 𝔄₀ x₀ π,
+           (π (PrVar (uniq_cellₛ 𝔄₀ ↾ to_inh_syn_type (uniq_cell_dflt (@vπ 𝔄₀ x₀ inhabitant))) ξi)).1)
+      end)
+  | blockedₛ 𝔄₀ => λ '(x₀, ξi, ζi) π , ()
+  (*| blockedₛ 𝔄₀  => λ '(x₀, ξi) π , π (PrVar (𝔄₀ ↾ to_inh_syn_type (@vπ 𝔄₀ x₀ inhabitant)) ξi)*)
+  | ghostₛ 𝔄₀ => λ x π, x
+  | trackedₛ 𝔄₀ => λ x π, (@vπ 𝔄₀ x π)
+  | storableₛ 𝔄₀ => λ x π, x
+  | uninit_lmₛ _ => λ x π, x
+  | pcellₛ _ => λ x π, x
+  | funₛ 𝔄₀ 𝔄₁ => λ x π, x
+  | join_handleₛ 𝔄₀  => λ x π , x
+  | exec_funₛ 𝔄₀  => λ x π , x
+  | maskₛ => λ x π, x
+  | namespaceₛ => λ x π, x
+  | gstructₛ _ _ 𝔄l => λ x π , pmap (λ _ x0 , vπ x0 π) x
+  | enumₛ _ 𝔄l => λ x π , psum_map1 (λ _ x0, vπ x0 π) x
+  | sliceₛ 𝔄₀ => λ x π , fmap (λ x0 , @vπ 𝔄₀ x0 π) x
+  | rptrₛ _ => λ x π , x
+  | unionₛ _ 𝔄l => λ x π ,
+      (x.1, pmap (λ _ o, match o with Some y => Some (vπ y π) | None => None end) x.2)
+  | boxₛ 𝔄₀ => λ x π, (x.1, @vπ 𝔄₀ x.2 π)
+  | fbytesₛ => λ x π, x
+  end.
+```
+
+**`structₛ`** — the syntactic type of a struct (without an unsized tail) *(prophecy/syn_type.v:66)*
+```coq
+Notation structₛ L 𝔄l := (gstructₛ L false 𝔄l).
+```
+
+**`tstructₛ`** — the syntactic type of a struct with an unsized tail *(prophecy/syn_type.v:67)*
+```coq
+Notation tstructₛ L 𝔄l := (gstructₛ L true 𝔄l).
+```
+
+**`arrayₛ`** — the syntactic type of an array: a struct of `n` elements *(typing/bytes_layout.v:764)*
+```coq
+Notation arrayₛ n 𝔄 := (structₛ (array_lay n 𝔄) (replicate n 𝔄%ST)).
+```
+
+**`fbyte`** — fancy bytes: a byte-cell or a plain byte *(prophecy/syn_type.v:84)*
+```coq
+Notation fbyte := (positive + AbstractByte)%type.
+```
+
+**`syn_bsize`** — the size in bytes of a syntactic type *(prophecy/syn_type.v:1120)*
+```coq
+Definition syn_bsize (𝔄: syn_type) : nat := mty_size (syn_mty 𝔄).
+```
+
+**`syn_align`** — the alignment of a syntactic type *(prophecy/syn_type.v:1121)*
+```coq
+Definition syn_align (𝔄: syn_type) : nat := mty_align (syn_mty 𝔄).
+```
+
+**`syn_layout`** — the size and alignment of a syntactic type *(prophecy/syn_type.v:1125)*
+```coq
+Definition syn_layout (𝔄: syn_type) : nat * nat := (syn_bsize 𝔄, syn_align 𝔄).
+```
+
+**`syn_val`** — the MiniRust value of a concrete value, if any *(prophecy/syn_type.v:1038)*
+```coq
+Fixpoint syn_val {𝔄} : ~~𝔄 → option Value :=
+  match 𝔄 return ~~𝔄 → option Value with
+  | intₛ it => λ z, if decide (int_in_range it z) then Some (VInt z) else None
+  | boolₛ => λ b, Some (VBool b)
+  | locₛ => λ l, if decide (ptr_valid l) then Some (VPtr l) else None
+  | at_locₛ _ => λ x, ptr_val x.1 (syn_pmeta x.2)
+  | boxₛ _ => λ x, ptr_val x.1.1 (syn_pmeta x.2)
+  | uniq_borₛ _ => λ x, match x with (l, x0, _, _, _, _) => ptr_val l (syn_pmeta x0) end
+  | exec_funₛ _ => λ _, None
+  | pcellₛ _ => λ _, None
+  | sliceₛ _ => λ _, None
+  | uninit_lmₛ lm => λ _, if lm_sized (`lm) then Some (VTuple []) else None
+  | rptrₛ k => λ x, if decide (pm_kind x.2 = k) then ptr_val x.1 x.2 else None
+  | gstructₛ _ _ 𝔄l => λ x, VTuple <$> mapM id (plist_to_list (pmap (λ _ x0, syn_val x0) x))
+  | enumₛ _ 𝔄l => λ x,
+      match to_xsum (psum_map1 (λ _ x0, syn_val x0) x) return option Value with
+        xinj i ov => VVariant (Z.of_nat (fin_to_nat i)) <$> ov
+      end
+  | unionₛ UL 𝔄l => λ x,
+      cs ← mapM (mapM fb_plain) x.1;
+      union_val UL ((λ 𝔄, lm_mty (syn_meta 𝔄)) <$> 𝔄l) cs
+        (plist_to_list (pmap (λ _ o, match o with Some y => Some (syn_val y) | None => None end) x.2))
+  | _ => λ _, Some (VTuple [])
+  end.
+```
+
+**`syn_fval`** — the fancy value of a concrete value (a cell is its group) *(prophecy/syn_type.v:1070)*
+```coq
+Fixpoint syn_fval {𝔄} : ~~𝔄 → option FValue :=
+  match 𝔄 return ~~𝔄 → option FValue with
+  | pcellₛ _ => λ g, Some (FVCell g)
+  | uninit_lmₛ lm => λ x, Some (fv_lift (ulm_val (`lm) (ulm_pmeta _ x)))
+  | sliceₛ 𝔄₀ => λ xs, FVTuple <$> mapM (@syn_fval 𝔄₀) xs
+  | gstructₛ _ _ 𝔄l => λ x, FVTuple <$> mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) x))
+  | enumₛ _ 𝔄l => λ x,
+      match to_xsum (psum_map1 (λ _ x0, syn_fval x0) x) return option FValue with
+        xinj i ofv => FVVariant (Z.of_nat (fin_to_nat i)) <$> ofv
+      end
+  | unionₛ UL 𝔄l => λ x,
+      union_fval UL ((λ 𝔄, lm_mty (syn_meta 𝔄)) <$> 𝔄l) x.1
+        (plist_to_list (pmap (λ _ o, match o with
+           Some y => Some (syn_fval y) | None => None end) x.2))
+  | 𝔄 => λ x, fv_lift <$> @syn_val 𝔄 x
+  end.
+```
+
+**`syn_fbytes`** — the fancy bytes represent the value, with the cells of the regions `R` *(prophecy/syn_type.v:2460)*
+```coq
+Definition syn_fbytes {𝔄} (R: gmap positive (mty * list positive)) (x: ~~𝔄)
+    (fbs: list (positive + abyte)) : Prop :=
+  length fbs = syn_bsize 𝔄 ∧ ∃ fv, syn_fval x = Some fv ∧ frepr R (syn_mty 𝔄) fbs fv.
+```
+
+**`sem_pmeta`** — the pointer metadata of a prophetic value *(prophecy/syn_type.v:1291)*
+```coq
+Fixpoint sem_pmeta {𝔄} : 𝔄 → ptr_meta :=
+  match 𝔄 return 𝔄 → ptr_meta with
+  | sliceₛ _ => λ xs, PMLen (length xs)
+  | pcellₛ lm => λ g, pcell_pmeta (lm_kind (`lm)) g
+  | uninit_lmₛ lm => ulm_pmeta (lm_kind (`lm))
+  | gstructₛ _ u 𝔄l => λ x,
+      if u then default PMThin (last (plist_to_list (pmap (λ 𝔅 x0, @sem_pmeta 𝔅 x0) x)))
+      else PMThin
+  | _ => λ _, PMThin
+  end.
+```
+
+**`pbrel`** — the prophetic value is represented by the fancy bytes *(prophecy/pbrel.v:124)*
+```coq
+Fixpoint pbrel {𝔄} : 𝔄 → list fbyte → Prop :=
+  match 𝔄 return 𝔄 → list fbyte → Prop with
+  | intₛ it => λ z fbs, fbs_decode (MInt it) fbs (VInt z)
+  | boolₛ => λ b fbs, fbs_decode MBool fbs (VBool b)
+  | locₛ => λ l fbs, fbs_decode MPtr fbs (VPtr l)
+  | exec_funₛ _ => λ _ fbs, ∃ w, fbs_decode MPtr fbs w
+  | at_locₛ 𝔅 => λ v fbs, fbs_decode (ptr_mty (syn_kind 𝔅)) fbs (ptr_value v.1 (sem_pmeta v.2))
+  | boxₛ 𝔅 => λ v fbs, fbs_decode (ptr_mty (syn_kind 𝔅)) fbs (ptr_value v.1.1 (sem_pmeta v.2))
+  | uniq_borₛ 𝔅 => λ v fbs, ∃ l, fbs_decode (ptr_mty (syn_kind 𝔅)) fbs (ptr_value l (sem_pmeta v.1))
+  | rptrₛ k => λ v fbs, fbs_decode (ptr_mty k) fbs (ptr_value v.1 v.2)
+  | uninit_lmₛ lm => λ x fbs, ∃ bs, fbs = inr <$> bs ∧
+      length bs = mty_size (lm_vmty (`lm) (ulm_pmeta (lm_kind (`lm)) x))
+  | pcellₛ lm => λ g fbs, ∃ cs, fbs = inl <$> cs ∧
+      length cs = mty_size (lm_vmty (`lm) (pcell_pmeta (lm_kind (`lm)) g))
+  | sliceₛ 𝔅 => λ vs fbs, length fbs = (length vs * syn_bsize 𝔅)%nat ∧
+      ∀ j v, vs !! j = Some v → pbrel v (list_slice (j * syn_bsize 𝔅) (syn_bsize 𝔅) fbs)
+  | gstructₛ L u 𝔄l => λ v fbs,
+      match lm_vmty (syn_meta (gstructₛ L u 𝔄l)) (sem_pmeta (𝔄:=gstructₛ L u 𝔄l) v) with
+      | MTuple fs sz _ => length fbs = sz ∧ pad_plain fs fbs ∧
+          (fix go (𝔄l: list syn_type) (fs: list (nat * mty)) {struct 𝔄l} : plist proph_interp_of_syn_type 𝔄l → Prop :=
+             match 𝔄l return plist proph_interp_of_syn_type 𝔄l → Prop with
+             | [] => λ _, fs = []
+             | 𝔄 :: 𝔄l' => λ v, match fs with
+                 | f :: fs' => pbrel (phd v) (list_slice f.1 (mty_size f.2) fbs) ∧ go 𝔄l' fs' (ptl v)
+                 | [] => False end
+             end) 𝔄l fs v
+      | _ => False
+      end
+  | enumₛ EL 𝔄l => λ v fbs,
+      match lm_mty (syn_meta (enumₛ EL 𝔄l)) with
+      | MEnum vars d sz _ => length fbs = sz ∧
+          (fix go (𝔄l: list syn_type) (k: nat) {struct 𝔄l} : psum proph_interp_of_syn_type 𝔄l → Prop :=
+             match 𝔄l return psum proph_interp_of_syn_type 𝔄l → Prop with
+             | [] => λ _, False
+             | 𝔄 :: 𝔄l' => λ v, match v with
+                 | inl a => decode_discr d (fb_erase <$> fbs) = Some (Z.of_nat k) ∧
+                     ∃ vm o tg, vars !! k = Some (vm, o, tg) ∧ rest_plain o (mty_size vm) fbs ∧
+                       pbrel a (list_slice o (mty_size vm) fbs)
+                 | inr v' => go 𝔄l' (S k) v' end
+             end) 𝔄l 0%nat v
+      | _ => False
+      end
+  | unionₛ UL 𝔄l => λ v fbs,
+      length fbs = syn_bsize (unionₛ UL 𝔄l) ∧
+      (∀ i fb, fbs !! i = Some fb → ¬ in_field (ucfields 𝔄l (union_offs UL 𝔄l) v.2) i → is_plain fb) ∧
+      v.1 = union_fchunks UL 𝔄l fbs ∧
+      (fix go (𝔅l: list syn_type) (os: list nat) {struct 𝔅l}
+           : plist (λ 𝔅, option (proph_interp_of_syn_type 𝔅)) 𝔅l → Prop :=
+         match 𝔅l return plist (λ 𝔅, option (proph_interp_of_syn_type 𝔅)) 𝔅l → Prop with
+         | [] => λ _, True
+         | 𝔅 :: 𝔅l' => λ v,
+             (∀ y, phd v = Some y → pbrel y (list_slice (nth 0 os 0%nat) (syn_bsize 𝔅) fbs)) ∧
+             go 𝔅l' (tail os) (ptl v)
+         end) 𝔄l (union_offs UL 𝔄l) v.2
+  | _ => λ _ fbs, fbs = []
+  end.
+```
+
+**`union_off`** — the offset of field `i` of a union in its effective layout *(prophecy/syn_type.v:2568)*
+```coq
+Definition union_off (UL: union_layout) (𝔄l: syn_typel) (i: nat) : nat :=
+  nth i (union_lay UL (syn_mty <$> 𝔄l)).(ul_offs) 0%nat.
+```
+
+**`struct_offs`** — the offsets of the fields of a struct *(typing/lstate.v:308)*
+```coq
+Definition struct_offs (L: struct_layout) (𝔄l: syn_typel) : list nat :=
+  (struct_lay L (syn_mty <$> 𝔄l)).(sl_offs).
+```
+
+**`struct_size`** — the size of a struct *(typing/bytes_layout.v:618)*
+```coq
+Definition struct_size (L: struct_layout) (𝔄l: syn_typel) : nat :=
+  (struct_lay L (syn_mty <$> 𝔄l)).(sl_size).
+```
+
+**`enum_ly`** — the effective layout of an enum *(typing/lstate.v:303)*
+```coq
+Definition enum_ly (EL: enum_layout) (𝔄l: syn_typel) : enum_layout :=
+  enum_lay EL (syn_mty <$> 𝔄l) (syn_pbytes <$> 𝔄l).
+```
+
+**`tstruct_lay`** — the effective head layout of a struct with an unsized tail *(typing/tstruct_ty.v:30)*
+```coq
+Notation tstruct_lay L 𝔄l := (struct_hlay L (syn_mty <$> 𝔄l)).
+```
+
+#### Maps between syntactic types
+
+**`Isoₛ`** — an isomorphism of syntactic types (preserving byte representations) *(prophecy/syn_type.v:2840)*
+```coq
+Class Isoₛ {𝔄 𝔅 : syn_type} (f : 𝔄 →ₛ 𝔅) (g : 𝔅 →ₛ 𝔄) := {
+    syn_iso : Iso (syn_type_morphism_fn f) (syn_type_morphism_fn g) ;
+    syn_iso_proph : Iso (syn_type_morphism_proph_fn f) (syn_type_morphism_proph_fn g) ;
+    syn_iso_bytes : syn_bytes_pres f ;
+    syn_iso_bincl : syn_bincl f ;
+}.
+```
+
+**`idₛ`** — the identity map of a syntactic type *(prophecy/syn_type.v:2135)*
+```coq
+Program Definition idₛ {𝔄} : 𝔄 →ₛ 𝔄 := …
+```
+
+**`at_loc_mapₛ`** — the map of a located value (shared references), from a map of its pointee *(prophecy/syn_type.v:2155)*
+```coq
+Program Definition at_loc_mapₛ {𝔄 𝔄'} (f : 𝔄 →ₛ 𝔄') : ((at_locₛ 𝔄) →ₛ (at_locₛ 𝔄')) := …
+```
+
+**`struct_mapₛ`** — the field-wise map of structs *(prophecy/syn_type.v:2224)*
+```coq
+Fixpoint struct_mapₛ {𝔄l 𝔅l} (L: struct_layout) :
+  (plist2 (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) 𝔄l 𝔅l) → (structₛ L 𝔄l →ₛ structₛ L 𝔅l) :=
+  match 𝔄l, 𝔅l with
+  | [], [] => λ _, idₛ
+  | _::_, _::_ => λ '(f -:: fl'), struct_consₛ L f (struct_mapₛ L fl')
+  | _, _ => absurd
+  end.
+```
+
+**`enum_mapₛ`** — the variant-wise map of enums *(prophecy/syn_type.v:2280)*
+```coq
+Program Definition enum_mapₛ {𝔄l 𝔅l} (EL: enum_layout) (fl : plist2 (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) 𝔄l 𝔅l)
+    : enumₛ EL 𝔄l →ₛ enumₛ EL 𝔅l := …
+```
+
+**`slice_mapₛ`** — the element-wise map of slices *(typing/slice_subtype.v:23)*
+```coq
+Program Definition slice_mapₛ {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) : sliceₛ 𝔄 →ₛ sliceₛ 𝔅 := …
+```
+
+**`array_mapₛ`** — the element-wise map of arrays *(typing/slice_ty.v:105)*
+```coq
+Definition array_mapₛ {𝔄 𝔅} n (f: 𝔄 →ₛ 𝔅) : arrayₛ n 𝔄 →ₛ arrayₛ n 𝔅 :=
+  struct_relayₛ (array_lay n 𝔄) (array_lay n 𝔅) ∘ₛ struct_mapₛ (array_lay n 𝔄) (p2replicate n f).
+```
+
+**`uninit_pair_layout`** — the struct layout of two uninitialized parts with no padding *(typing/uninit.v:61)*
+```coq
+Definition uninit_pair_layout (m n a: nat) : struct_layout := SL [0; m] (m + n) a.
+```
+
+**`uninit_split_structₛ`** — the map splitting an uninitialized block into a pair of blocks *(typing/uninit.v:87)*
+```coq
+Program Definition uninit_split_structₛ {m n a} :
+    uninitₛ (m + n) a →ₛ structₛ (uninit_pair_layout m n a) [uninitₛ m a; uninitₛ n a] := …
+```
+
+**`uninit_join_structₛ`** — the map joining a pair of uninitialized blocks into one *(typing/uninit.v:79)*
+```coq
+Program Definition uninit_join_structₛ {m n a} :
+    structₛ (uninit_pair_layout m n a) [uninitₛ m a; uninitₛ n a] →ₛ uninitₛ (m + n) a := …
+```
+
+#### Semantic types
+
+**`typeG`** — the ghost state of the type system *(typing/type.v:27)*
+```coq
+Class typeG Σ := …
+```
+
+**`typel`** — lists of types (heterogeneous) *(typing/type.v:1036)*
+```coq
+Notation typel := (hlist type).
+```
+
+**`TypeContractive`** — a type constructor is contractive (for recursive types) *(typing/type.v:1618)*
+```coq
+Class TypeContractive `{!typeG Σ} {𝔄 𝔅} (T: type 𝔄 → type 𝔅) : Prop := {
+  type_contractive_type_lft_morphism : TypeLftMorphism T;
+  type_contractive_ty_gho_own n ty ty' :
+    (⊢ ty_lft ty ≡ₗ ty_lft ty') →
+    elctx_interp ty.(ty_E) ≡ elctx_interp ty'.(ty_E) →
+    (∀vπ d g tid, dist_later n (ty.(ty_gho_own) vπ d g tid) (ty'.(ty_gho_own) vπ d g tid)) →
+    (∀vπ d g tid, dist_later n (ty.(ty_gho_pers) vπ d g tid) (ty'.(ty_gho_pers) vπ d g tid)) →
+    (∀κ vπ d g tid, ty.(ty_shr) κ vπ d g tid ≡{n}≡ ty'.(ty_shr) κ vπ d g tid) →
+    (∀vπ d g tid, (T ty).(ty_gho_own) vπ d g tid ≡{n}≡ (T ty').(ty_gho_own) vπ d g tid);
+  type_contractive_ty_gho_pers n ty ty' :
+    (⊢ ty_lft ty ≡ₗ ty_lft ty') →
+    elctx_interp ty.(ty_E) ≡ elctx_interp ty'.(ty_E) →
+    (∀vπ d g tid, dist_later n (ty.(ty_gho_own) vπ d g tid) (ty'.(ty_gho_own) vπ d g tid)) →
+    (∀vπ d g tid, dist_later n (ty.(ty_gho_pers) vπ d g tid) (ty'.(ty_gho_pers) vπ d g tid)) →
+    (∀κ vπ d g tid, ty.(ty_shr) κ vπ d g tid ≡{n}≡ ty'.(ty_shr) κ vπ d g tid) →
+    (∀vπ d g tid, (T ty).(ty_gho_pers) vπ d g tid ≡{n}≡ (T ty').(ty_gho_pers) vπ d g tid);
+  (* The ownership predicates are only required to be (n-2)-close here. *)
+  type_contractive_ty_shr n ty ty' :
+    (⊢ ty_lft ty ≡ₗ ty_lft ty') →
+    elctx_interp ty.(ty_E) ≡ elctx_interp ty'.(ty_E) →
+    (∀vπ d g tid, dist_later (pred n) (ty.(ty_gho_own) vπ d g tid) (ty'.(ty_gho_own) vπ d g tid)) →
+    (∀vπ d g tid, dist_later (pred n) (ty.(ty_gho_pers) vπ d g tid) (ty'.(ty_gho_pers) vπ d g tid)) →
+    (∀κ vπ d g tid, dist_later n (ty.(ty_shr) κ vπ d g tid) (ty'.(ty_shr) κ vπ d g tid)) →
+    (∀κ vπ d g tid, (T ty).(ty_shr) κ vπ d g tid ≡{n}≡ (T ty').(ty_shr) κ vπ d g tid);
+}.
+```
+
+**`ty_mty`** — the MiniRust type of a type *(typing/type.v:756)*
+```coq
+Definition ty_mty `{!typeG Σ} {𝔄} (ty: type 𝔄) : mty := lm_mty ty.(ty_meta).
+```
+
+**`ty_bsize`** — the size in bytes of a type *(typing/type.v:776)*
+```coq
+Definition ty_bsize `{!typeG Σ} {𝔄} (ty: type 𝔄) : nat := mty_size (ty_mty ty).
+```
+
+**`ty_align`** — the alignment of a type *(typing/type.v:779)*
+```coq
+Definition ty_align `{!typeG Σ} {𝔄} (ty: type 𝔄) : nat := mty_align (ty_mty ty).
+```
+
+**`ty_bytes`** — the bytes represent the value of a type *(typing/type.v:845)*
+```coq
+Definition ty_bytes `{!typeG Σ} {𝔄} (ty: type 𝔄) (x: ~~𝔄) (bs: list abyte) : Prop :=
+  ∃ v, ty.(ty_val) x = Some v ∧ decode_value (ty_mty ty) bs = Some v.
+```
+
+**`resolvel`** — the resolutions of a list of types *(typing/type.v:1930)*
+```coq
+Definition resolvel `{!typeG Σ} {𝔄l} (E: elctx) (L: llctx) (tyl: typel 𝔄l)
+                 (Φl: plist (λ 𝔄, ~~ 𝔄 → proph_asn → Prop) 𝔄l) : Prop :=
+  HForall_1 (λ _, resolve E L) tyl Φl.
+```
+
+**`subtypel`** — element-wise subtyping of lists of types *(typing/type.v:2057)*
+```coq
+Definition subtypel `{!typeG Σ} {𝔄l 𝔅l} E L (tyl: typel 𝔄l) (tyl': typel 𝔅l)
+  (fl: plist2 (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) 𝔄l 𝔅l) : Prop :=
+  HForall2_1 (λ _ _ ty ty' f, subtype E L ty ty' f) tyl tyl' fl.
+```
+
+**`eqtypel`** — element-wise type equality of lists of types *(typing/type.v:2060)*
+```coq
+Definition eqtypel `{!typeG Σ} {𝔄l 𝔅l} E L (tyl: typel 𝔄l) (tyl': typel 𝔅l)
+  (fl: plist2 (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) 𝔄l 𝔅l) (gl: plist2 (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) 𝔅l 𝔄l) : Prop :=
+  HForall2_2flip (λ _ _ ty ty' f g, eqtype E L ty ty' f g) tyl tyl' fl gl.
+```
+
+**`struct_ty`** — the type of a struct (without an unsized tail) *(typing/struct.v:223)*
+```coq
+Notation struct_ty L tyl := (gstruct_ty L false tyl).
+```
+
+**`tstruct_ty`** — the type of a struct with an unsized tail *(typing/struct.v:224)*
+```coq
+Notation tstruct_ty L tyl := (gstruct_ty L true tyl).
+```
+
+**`own_slice`** — boxes of slices *(typing/slice.v:104)*
+```coq
+Notation own_slice ty := (own_ty 0 (slice_ty ty)).
+```
+
+**`int`** — the integer type `isize` *(typing/int.v:32)*
+```coq
+Notation int := (int_ty isize).
+```
+
+**`ghost_type`** — ghost types: ownership without bytes *(typing/type.v:1213)*
+```coq
+Record ghost_type `{!typeG Σ} 𝔄 := {
+  gt_gho : ~~𝔄 → thread_id → iProp Σ;
+  gt_const : ∀ (x : ~~𝔄) π1 π2 , @vπ 𝔄 x π1 = @vπ 𝔄 x π2;
+  gt_non_prophetic (x: ~~𝔄) : @ξl 𝔄 x = [];
+}.
+```
+
+**`pcell_pair_ty`** — the pair of a `PCell` and its permission *(typing/pcell.v:481)*
+```coq
+Definition pcell_pair_ty {𝔄} (ty: type 𝔄) :
+    type (structₛ (pcell_pair_layout (syn_mty 𝔄))
+      [pcellₛ (syn_wlm 𝔄); trackedₛ (pcellₛ (syn_wlm 𝔄) * 𝔄)]) :=
+  struct_ty (pcell_pair_layout (syn_mty 𝔄)) +[pcell_ty (syn_wlm 𝔄); cell_points_to_ty ty].
+```
+
+**`uniq_bor_loc`** — the location of the referent of a unique borrow *(typing/uniq_util.v:170)*
+```coq
+Definition uniq_bor_loc {𝔄} (m: ~~ (uniq_borₛ 𝔄)) : loc :=
+    match m with (l, x0, ξi, d', g', idx) => l end.
+```
+
+**`uniq_bor_current`** — the current value of the referent of a unique borrow *(typing/uniq_util.v:173)*
+```coq
+Definition uniq_bor_current {𝔄} (m: ~~ (uniq_borₛ 𝔄)) : ~~ 𝔄 :=
+    match m with (l, x0, ξi, d', g', idx) => x0 end.
+```
+
+**`uniq_bor_future`** — the prophesied final value of the referent of a unique borrow *(typing/uniq_util.v:176)*
+```coq
+Definition uniq_bor_future {𝔄} (m: ~~ (uniq_borₛ 𝔄)) (π : proph_asn) : 𝔄 := (vπ m π).2.
+```
+
+**`uniq_bor_ξi`** — the prophecy variable of a unique borrow *(typing/uniq_util.v:178)*
+```coq
+Definition uniq_bor_ξi {𝔄} (m: ~~ (uniq_borₛ 𝔄)) : positive :=
+    match m with (l, x0, ξi, d', g', idx) => ξi end.
+```
+
+**`array_to_list`** — the list of the elements of an array *(typing/slice_ty.v:294)*
+```coq
+Definition array_to_list {𝔄 n} (xs: ~~(arrayₛ n 𝔄)) : list (~~𝔄) := vec_to_list (plist_to_vec xs).
+```
+
+**`parray_to_list`** — the list of the components of a `plist` over `replicate n X` *(typing/slice_ty.v:385)*
+```coq
+Definition parray_to_list {A} {F: A → Type} {X n} (xs: plist F (replicate n X)) : list (F X) :=
+  vec_to_list (plist_to_vec xs).
+```
+
+#### Programs
+
+**`GhostOp`** — a ghost operation: a no-op *(typing/ghost.v:10)*
+```coq
+Definition GhostOp : expr := (Skip ;; MkTuple [])%E.
+```
+
+**`GhostRet`** — the function of a ghost operation returning its argument *(typing/ghost.v:11)*
+```coq
+Definition GhostRet : val := (λ: ["p"], "p")%V.
+```
+
+**`delete`** — `delete [n; a; l]` frees the `n` bytes at `l` *(lang/lib/new_delete.v:14)*
+```coq
+Definition delete : val :=
+  λ: ["n"; "a"; "loc"],
+    if: "n" ≤ #0 then #☠
+    else Free "n" "a" "loc".
+```
+
+**`spawn`** — Rust's `thread::spawn` *(typing/spawn.v:95)*
+```coq
+Definition spawn (m: mty) (call_once: val) : val :=
+  fn: ["f"] :=
+    let: "call_once" := call_once in
+    let: "j" := (spawn m
+      [λ: ["c"], letcall: "r" := "call_once" ["f"] in finish m ["c"; "r"]]) in
+    return: ["j"].
+```
+
+#### Heterogeneous lists
+
+**`hlist`** — heterogeneous lists *(util/fancy_lists.v:9)*
+```coq
+Inductive hlist {A} (F: A → Type) : list A → Type :=
+| hnil: hlist F []
+| hcons {X Xl} : F X → hlist F Xl → hlist F (X :: Xl).
+```
+
+**`plist`** — product lists (tuples over a list of indices) *(util/fancy_lists.v:157)*
+```coq
+Fixpoint plist (Xl: list A) : Type :=
+  match Xl with [] => *[] | X :: Xl' => F X *:: plist Xl' end.
+```
+
+**`plistc`** — product lists of a constant type *(util/fancy_lists.v:386)*
+```coq
+Definition plistc {A} (B: Type) (Xl: list A) : Type := plist (const B) Xl.
+```
+
+**`plist2`** — product lists over two lists of indices *(util/fancy_lists.v:320)*
+```coq
+Fixpoint plist2 Xl Yl : Type :=
+  match Xl, Yl with
+  | [], [] => *[]
+  | X :: Xl', Y :: Yl' => (F X Y) *:: (plist2 Xl' Yl')
+  | _, _ => ∅
+  end.
+```
+
+**`hmap`** — the map of a heterogeneous list *(util/fancy_lists.v:37)*
+```coq
+Fixpoint hmap {G} (f: ∀X, F X → G X) {Xl} (xl: hlist F Xl)
+  : hlist G Xl :=
+  match xl with +[] => +[] | x +:: xl' => f _ x +:: hmap f xl' end.
+```
+
+**`hzip_with`** — the zip of two heterogeneous lists *(util/fancy_lists.v:274)*
+```coq
+Fixpoint hzip_with {A} {F G H: A → Type} {Xl} (f: ∀X, F X → G X → H X)
+  (xl: hlist F Xl) (yl: plist G Xl) : hlist H Xl :=
+  match xl, yl with
+  | +[], _ => +[]
+  | x +:: xl', y -:: yl' => f _ x y +:: hzip_with f xl' yl'
+  end.
+```
+
+**`hreplicate`** — a heterogeneous list of `n` copies *(util/fancy_lists.v:55)*
+```coq
+Fixpoint hreplicate {X} n (x: F X) : hlist F (replicate n X) :=
+  match n with 0 => +[] | S m => x +:: hreplicate m x end.
+```
+
+**`preplicate`** — a product list of `n` copies *(util/fancy_lists.v:194)*
+```coq
+Fixpoint preplicate {X} n (x: F X) : plist (replicate n X) :=
+  match n with 0 => -[] | S m => x -:: preplicate m x end.
+```
+
+**`psep`** — the split of a product list over `Xl ++ Yl` *(util/fancy_lists.v:218)*
+```coq
+Notation psep := (λ xl, (psepl xl, psepr xl)).
+```
+
+**`plast`** — the last component of a product list over `Xl ++ [X]` *(util/fancy_lists.v:223)*
+```coq
+Definition plast {A} {F: A → Type} {Xl X} (xl: plist F (Xl ++ [X])) : F X := phd (psepr xl).
+```
+
+**`pzip`** — the zip of two product lists into pairs *(util/fancy_lists.v:288)*
+```coq
+Notation pzip := (pzip_with (λ _, pair)).
+```
+
+**`pforall`** — a predicate holds at every component of a product list *(util/fancy_lists.v:540)*
+```coq
+Fixpoint pforall {Xl} (Φ: ∀X, F X → Prop) (xl: plist F Xl) : Prop :=
+  match Xl, xl with [], _ => True | _::_, x -:: xl' => Φ _ x ∧ pforall Φ xl' end.
+```
+
+**`to_xsum`** — a sum over a list of indices as an index and its component *(util/fancy_lists.v:500)*
+```coq
+Fixpoint to_xsum {Xl} : psum F Xl → xsum Xl :=
+  match Xl with
+  | [] => absurd
+  | _::_ => λ s, match s with
+    | inl a => @xinj (_::_) 0%fin a
+    | inr s' => let 'xinj j b := to_xsum s' in @xinj (_::_) (FS j) b
+    end
+  end.
+```
+
+**`pinj`** — the injection at `i` into a sum over a list of indices *(util/fancy_lists.v:433)*
+```coq
+Fixpoint pinj {Xl: list A} : ∀i, F (Xl !!ₗ i) → psum Xl :=
+  match Xl with
+  | [] => fin_0_inv _
+  | X :: Xl' => fin_S_inv (λ i, F ((X :: Xl') !!ₗ i) → F X + psum Xl')
+      inl (λ j x, inr (@pinj Xl' j x))
+  end.
+```
+
+**`pnone`** — the product list of options with `None` everywhere *(prophecy/syn_type.v:87)*
+```coq
+Fixpoint pnone {A} {F : A → Type} (l : list A) : plist (λ a, option (F a)) l :=
+  match l with [] => -[] | _ :: l => None -:: pnone l end.
+```
+
+**`ponly`** — the product list of options with `o` at `i` and `None` elsewhere *(prophecy/syn_type.v:93)*
+```coq
+Fixpoint ponly {A} {F : A → Type} {Xl : list A} : ∀ i, option (F (Xl !!ₗ i)) → plist (λ a, option (F a)) Xl :=
+  match Xl return ∀ i : fin (length Xl), option (F (Xl !!ₗ i)) → plist (λ a, option (F a)) Xl with
+  | [] => fin_0_inv _
+  | X :: Xl' => fin_S_inv (λ i, option (F ((X :: Xl') !!ₗ i)) → option (F X) *:: plist (λ a, option (F a)) Xl')
+      (λ o, o -:: pnone Xl') (λ j o, None -:: @ponly A F Xl' j o)
+  end.
+```
+
+**`IntoPlistc`** — a list is the constant product list `yl` *(util/fancy_lists.v:411)*
+```coq
+Class IntoPlistc {A} {Xl: list A} {B} (xl: list B) (yl: plistc B Xl) :=
+  into_plistc: xl = yl.
+```
+
+**`HForall_1`** — a relation holds between the elements of two heterogeneous lists *(util/fancy_lists.v:551)*
+```coq
+Inductive HForall_1 (Φ: ∀X, F X → G X → Prop)
+  : ∀{Xl}, hlist F Xl → plist G Xl → Prop :=
+| HForall_1_nil: HForall_1 Φ +[] -[]
+| HForall_1_cons {X Xl} (x: _ X) y (xl: _ Xl) yl :
+    Φ _ x y → HForall_1 Φ xl yl → HForall_1 Φ (x +:: xl) (y -:: yl).
+```
+
+**`plast_map`** — the last component of a product list changed by `f` *(typing/tstruct_ty.v:77)*
+```coq
+Definition plast_map {A} {F: A → Type} {Xl X Y} (f: F X → F Y) (xl: plist F (Xl ++ [X]))
+    : plist F (Xl ++ [Y]) :=
+  psnoc (psepl xl) (f (plast xl)).
+```
+
+**`hlist_set`** — replacing the element at `i` of a heterogeneous list *(typing/lstate.v:74)*
+```coq
+Fixpoint hlist_set {Xl} (xl: hlist F Xl) : ∀ i, F (Xl !!ₗ i) → hlist F Xl :=
+  match xl in hlist _ Xl return ∀ i, F (Xl !!ₗ i) → hlist F Xl with
+  | +[] => fin_0_inv _
+  | @hcons _ _ X Xl' x xl' => fin_S_inv (λ i, F ((X :: Xl') !!ₗ i) → hlist F (X :: Xl'))
+      (λ y, y +:: xl') (λ j y, x +:: hlist_set xl' j y)
+  end.
 ```
 
 ## Place typing
@@ -10277,147 +11507,6 @@ Lemma type_elaborated_drop_flags {𝔄 𝔄l ℭ} `{!Sized 𝔄} E L Il ϝ' (C: 
          trn post (y -:: xl) mask π ∧ (edt_unwinds t → tru post (y -:: xl) mask π))%type.
 ```
 
-### Auxiliary names
-
-Names used in the statements above, shown by their signatures only (their definitions are in the sources; the explicit section variables they use are shown as parameters).
-
-**Place types**
-```coq
-(* typing/lpath.v:66 *)
-Notation lpath := (list bool).
-(* typing/lpath.v:70 *)
-Notation blk_map := (list (list bool * positive)).
-(* typing/ltype.v:1038 *)
-Notation StructLty L lts := (GStructLty L false lts).
-(* typing/array.v:25 *)
-Notation ArrayFieldsLty n 𝔄 lts := (StructLty (array_lay n 𝔄) lts) (only parsing).
-(* typing/place_fat.v:42 *)
-Notation tstruct_fplace L tyl ty :=
-  (GStructLty L true (hmap (λ _ ty', OfTy ty') tyl h++ +[OfTy (slice_ty ty)])).
-(* typing/ltype.v:652 *)
-Fixpoint lty_fold {𝔄} (lt: lty 𝔄) : type 𝔄.
-(* typing/ltype.v:485 *)
-Fixpoint lty_pat {𝔄} (lt: lty 𝔄) : lpat.
-(* typing/lstate.v:890 *)
-Fixpoint pat_blk_lfts (p: lpat) : list lft.
-(* typing/ltype.v:695 *)
-Definition lty_size {𝔄} (lt: lty 𝔄) : nat.
-(* typing/ltype.v:697 *)
-Definition lty_align {𝔄} (lt: lty 𝔄) : nat.
-(* typing/lpath.v:196 *)
-Fixpoint lty_rfn {𝔄} (lt: lty 𝔄) : ~~𝔄 → blk_map → lpath → prfn 𝔄.
-(* typing/lstate.v:468 *)
-Fixpoint prfn_den {𝔄} : prfn 𝔄 → proph 𝔄.
-(* typing/lpath.v:618 *)
-Fixpoint lty_num_receipts {𝔄} (lt: lty 𝔄) (e mm: nat) : nat.
-(* typing/ltype.v:1584 *)
-Definition syn_vsized (𝔄: syn_type) : bool.
-(* typing/lty_wf.v:683 *)
-Definition syn_nslice (𝔄: syn_type) : bool.
-(* typing/ltype.v:5001 *)
-Definition syn_msize (𝔄: syn_type) (pm: ptr_meta) : nat.
-```
-
-**Place contexts and programs**
-```coq
-(* typing/lpath.v:985 *)
-Fixpoint pctx_set {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → ~~𝔅 → ~~𝔄.
-(* typing/lpath.v:4490 *)
-Fixpoint pctx_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) {struct K1} : pctx ℭ 𝔄.
-(* typing/lpath.v:4340 *)
-Definition pctx_vpath {𝔅 𝔄} (K: pctx 𝔅 𝔄) : lpath.
-(* typing/lpath.v:4483 *)
-Definition pctx_vloc {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) (x: ~~𝔄) : loc.
-(* typing/lty_wf.v:382 *)
-Definition pctx_pos {𝔅 𝔄} (K: pctx 𝔅 𝔄) : wpos.
-(* typing/lpath.v:1237 *)
-Fixpoint pctx_in {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → Prop.
-(* typing/lpath.v:1282 *)
-Fixpoint pctx_mode {𝔅 𝔄} (K: pctx 𝔅 𝔄) (m: nat) : nat.
-(* typing/lpath.v:3528 *)
-Definition pctx_holeb {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool.
-(* typing/pctx_acc.v:359 *)
-Fixpoint pctx_uend {𝔅 𝔄} (K: pctx 𝔅 𝔄) : option lft.
-(* typing/place_puniq.v:1736 *)
-Definition pctx_balv {𝔅 𝔄} (K: pctx 𝔅 𝔄) (α: lft) : lft.
-(* typing/lpath.v:4022 *)
-Fixpoint pctx_gopen {𝔅 𝔄} (K: pctx 𝔅 𝔄) (b: bool) : bool.
-(* typing/lpath.v:1119 *)
-Fixpoint pctx_gukpos {𝔅 𝔄} (K: pctx 𝔅 𝔄) (k: ukind) : ukind.
-(* typing/lpath.v:4184 *)
-Fixpoint pctx_reset {𝔅 𝔄} (K: pctx 𝔅 𝔄) {𝔅'} : ~~𝔄 → ~~𝔅' → ~~(pctx_root K 𝔅').
-(* typing/lpath.v:4163 *)
-Fixpoint pctx_retype {𝔅 𝔄} (K: pctx 𝔅 𝔄) (𝔅': syn_type) : pctx 𝔅' (pctx_root K 𝔅').
-(* typing/lpath.v:672 *)
-Definition uniq_bor_set_meta {𝔄} (m: ~~ (uniq_borₛ 𝔄)) (d g: nat) (idx: Idx) :
-    ~~ (uniq_borₛ 𝔄).
-(* lifetime/lifetime_full.v:892 *)
-Definition Idx: Type.
-(* typing/lpath.v:706 *)
-Notation shr_root_expr 𝔄 e := (ptr_addr (syn_kind 𝔄) e).
-(* typing/place_resolve.v:1412 *)
-Definition root_size_expr (𝔄: syn_type) (e: expr) : expr.
-(* typing/place_resolve.v:90 *)
-Fixpoint skipn (k: nat) : expr.
-```
-
-**Side conditions and conversions**
-```coq
-(* typing/lpath.v:1084 *)
-Class PctxNoShr {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop.
-(* typing/lpath.v:1095 *)
-Class PctxOwnedPath {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop.
-(* typing/lpath.v:1114 *)
-Class PctxMovable {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop.
-(* typing/lty_wf.v:365 *)
-Definition lty_wf_at (s: wpos) {𝔄} (lt: lty 𝔄) : Prop.
-(* typing/lty_wf.v:84 *)
-Definition lty_snode {𝔄} (lt: lty 𝔄) : Prop.
-(* typing/lpath.v:4014 *)
-Definition lty_gok (b: bool) (k: ukind) {𝔄} (lt: lty 𝔄) : Prop.
-(* typing/lpath.v:429 *)
-Fixpoint lty_rsshape {𝔄} (lt: lty 𝔄) : Prop.
-(* typing/place_resolve.v:676 *)
-Definition lty_resolve `{!typeG Σ} {𝔄} (E: elctx) (L: llctx) (lt: lty 𝔄)
-    (Φ: ~~𝔄 → proph_asn → Prop) : Prop.
-(* typing/place_resolve.v:1605 *)
-Definition lty_rslv `{!typeG Σ} {𝔄} (E: elctx) (L: llctx) (lt: lty 𝔄)
-    (Φ: ~~𝔄 → blk_map → lpath → proph_asn → Prop) : Prop.
-(* typing/place_resolve.v:1864 *)
-Fixpoint fields_rslv_pred {𝔄l} :
-    plist (λ 𝔄, ~~𝔄 → proph_asn → Prop) 𝔄l → plist (~~) 𝔄l → proph_asn → Prop.
-(* typing/place_resolve.v:1628 *)
-Fixpoint fields_rslv_pred' {𝔄l} :
-    plist (λ 𝔄, ~~𝔄 → blk_map → lpath → proph_asn → Prop) 𝔄l →
-    plist (~~) 𝔄l → blk_map → lpath → nat → proph_asn → Prop.
-(* typing/bytes_exact.v:59 *)
-Definition struct_vpad_at (L: struct_layout) (u: bool) (𝔄l: syn_typel) (pm: ptr_meta) (l: loc)
-    (bs: list abyte) : iProp Σ.
-(* typing/place_res_ops.v:1406 *)
-Fixpoint fields_shr_view (κ: lft) {𝔄l} (tyl: typel 𝔄l) (offs: list nat) (d g: nat)
-    (tid: thread_id) (l: loc) {struct tyl} : plist (~~) 𝔄l → iProp Σ.
-(* typing/ltype.v:1225 *)
-Definition shr_view {𝔄} (κ: lft) (ty: type 𝔄) (y: ~~𝔄) (d g: nat) (tid: thread_id)
-    (l: loc) : iProp Σ.
-(* typing/ltype.v:3343 *)
-Definition ltype_vown (v: bool) (k: bor_kind) {𝔄} (lt: lty 𝔄) (r: prfn 𝔄) (d g: nat)
-    (tid: thread_id) (l: loc) : iProp Σ.
-```
-
-**Projections**
-```coq
-(* typing/place_proj_base.v:135 *)
-Fixpoint proj_paths (pjs: list proj) : list path.
-(* typing/place_proj_base.v:143 *)
-Fixpoint idx_vals {n} : plist (~~) (replicate n (intₛ usize)) → list nat.
-(* typing/place_proj_base.v:150 *)
-Fixpoint idx_models (pis: list path) : plist (~~) (replicate (length pis) (intₛ usize)).
-(* typing/place_proj_base.v:128 *)
-Definition sub_len (n from to: nat) (fe: bool) : nat.
-(* typing/place_proj_base.v:131 *)
-Definition sub_wit {𝔄} `{!Inhabited (~~𝔄)} (k: nat) : ~~(arrayₛ k 𝔄).
-```
-
 ### Definitions used by the statements
 
 Definitions that the statements above refer to, in full (the interface closure, `tools/interface/closure_check.py`).
@@ -11273,6 +12362,824 @@ Definition place_rfn_wit {𝔄} (r: place_rfn 𝔄) : ~~𝔄 :=
   match r with PlaceIn x => x | PlaceProph x₀ _ _ => x₀ end.
 ```
 
+**`PlaceGhost`** — the refinement of a place whose current value is given and whose final value is a prophecy variable *(typing/lstate.v:231)*
+```coq
+Definition PlaceGhost {𝔄} (x₀: ~~𝔄) (ζi: positive) : place_rfn 𝔄 := …
+```
+
+**`arr_rfn`** — the element refinements of a part seen as an array *(typing/ltype.v:249)*
+```coq
+Definition arr_rfn {𝔄} (k: nat) (xs: list (~~𝔄)) (r: prfn (arrayₛ k 𝔄)) : list (prfn 𝔄) :=
+  if decide (length xs = k) then arr_split r else (λ x, inl (PlaceIn x)) <$> xs.
+```
+
+**`arr_split`** — the element refinements of an array refinement *(typing/ltype.v:238)*
+```coq
+Definition arr_split {𝔄 k} (r: prfn (arrayₛ k 𝔄)) : list (prfn 𝔄) :=
+  match r with
+  | inl (PlaceIn x) => (λ y, inl (PlaceIn y)) <$> array_to_list x
+  | inl (PlaceProph x₀ f fb) => imap (λ j y, inl (PlaceProph y
+      (λ π, default (vπ y π) (parray_to_list (f π) !! j)) (λ π, fb_chunk (syn_bsize 𝔄) j (fb π))))
+      (array_to_list x₀)
+  | inr rs => parray_to_list rs
+  end.
+```
+
+**`fb_chunk`** — the bytes of element `j` of an array of elements of size `sz` *(typing/ltype.v:236)*
+```coq
+Definition fb_chunk (sz j: nat) (fbs: list fbyte) : list fbyte := take sz (drop (j * sz) fbs).
+```
+
+**`blk_lookup`** — the prophecy index of the blocked place at a path *(typing/lpath.v:72)*
+```coq
+Fixpoint blk_lookup (ζm: blk_map) (q: lpath) : positive :=
+  match ζm with
+  | [] => 1%positive
+  | (q', ζi) :: ζm' => if decide (q = q') then ζi else blk_lookup ζm' q
+  end.
+```
+
+**`loc_dummy`** — a dummy location *(typing/lpath.v:4472)*
+```coq
+Definition loc_dummy : loc := (1%positive, 0%Z).
+```
+
+**`mty_tfields`** — the fields of a MiniRust tuple type, with their offsets *(typing/own.v:479)*
+```coq
+Definition mty_tfields (m: mty) : list (nat * mty) := if m is MTuple fs _ _ then fs else [].
+```
+
+**`pad_own_at`** — the bytes of a tuple outside its fields *(typing/own.v:95)*
+```coq
+Definition pad_own_at (l: loc) (fs: list (nat * mty)) (sz: nat) (bs: list abyte) : iProp Σ :=
+  ⌜length bs = sz⌝ ∗
+    [∗ list] i ↦ b ∈ bs, if decide (in_field fs i) then emp else (l +ₗ i) ↦b [b].
+```
+
+**`pctx_gpos`** — the position of the hole of a context, below a place at a position *(typing/lty_wf.v:368)*
+```coq
+Fixpoint pctx_gpos {𝔅 𝔄} (K: pctx 𝔅 𝔄) (s: wpos) : wpos :=
+  match K with
+  | PHole => s
+  | GPField _ u _ K la => pctx_gpos K (wpos_field s u (hnilb la))
+  | POwn _ K => pctx_gpos K (wpos_own s)
+  | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K => pctx_gpos K (wpos_child s (uk_in (wp_uk s)))
+  | PUniq _ K => pctx_gpos K (wpos_uniq s)
+  | PShr _ K => pctx_gpos K wpos_shr
+  | PResUniq _ K => pctx_gpos K (wpos_res s)
+  | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K => pctx_gpos K (wpos_slice s)
+  | POpened _ _ _ K => pctx_gpos K (wpos_open s)
+  | PAsArray _ _ _ K => pctx_gpos K (wpos_child s (uk_in (wp_uk s)))
+  end.
+```
+
+**`pctx_loc`** — the location of the hole (of size `n`) in a place at a location with a value *(typing/lpath.v:1258)*
+```coq
+Fixpoint pctx_loc {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) : ~~𝔄 → loc → loc :=
+  match K in pctx 𝔅 𝔄 return ~~𝔄 → loc → loc with
+  | PHole => λ _ l, l
+  | @GPField _ 𝔄lb 𝔄 𝔄la L u _ K _ => λ x l,
+      pctx_loc K n (phd (psepr x)) (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
+  | POwn _ K => λ x _, pctx_loc K n x.2 x.1.1
+  | @PSum _ 𝔄l EL _ i w K => λ x l,
+      pctx_loc K n (psum_proj_or i x w) (l +ₗ enum_off EL 𝔄l i)
+  | @PUnionF _ 𝔄l UL _ _ i w K => λ x l,
+      pctx_loc K n (union_get i x w) (l +ₗ union_off UL 𝔄l i)
+  | POpened _ _ _ K => pctx_loc K n
+  | PUniq _ K => λ x _, pctx_loc K n (uniq_bor_current x) (uniq_bor_loc x)
+  | PShr _ K => λ x _, pctx_loc K n x.2 x.1
+  | PResUniq _ K => λ x _, pctx_loc K n (uniq_bor_current x) (uniq_bor_loc x)
+  | PConcatL K _ px => λ xs l, pctx_loc K n (take (px_len px (length xs)) xs) l
+  | @PConcatR _ 𝔄' _ K px => λ xs l,
+      pctx_loc K n (drop (px_len px (length xs)) xs) (l +ₗ (px_len px (length xs) * syn_bsize 𝔄')%nat)
+  | PElem w K => λ xs l, pctx_loc K n (hd w xs) l
+  | PAsSlice _ _ K => λ xs l, pctx_loc K n (array_to_list xs) l
+  | PAsArray k _ w K => λ xs l, pctx_loc K n (parray_set k w xs) l
+  end.
+```
+
+**`pctx_movable`** — the hole is a position a sized leaf can be moved out of *(typing/lpath.v:1113)*
+```coq
+Definition pctx_movable {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool := pctx_gmovable K true.
+```
+
+**`pctx_path`** — the path of the hole, from a place at a path *(typing/lpath.v:1006)*
+```coq
+Fixpoint pctx_path {𝔅 𝔄} (K: pctx 𝔅 𝔄) (q: lpath) : lpath :=
+  match K with
+  | PHole => q
+  | @GPField _ 𝔄lb _ _ _ _ _ K _ => pctx_path K (fcode (length 𝔄lb) ++ q)
+  | POwn _ K => pctx_path K (false :: q)
+  | PSum _ _ _ _ K => pctx_path K (false :: q)
+  | PUnionF _ _ _ i _ K => pctx_path K (fcode i ++ q)
+  | PUniq _ K | PShr _ K | PResUniq _ K => pctx_path K (false :: q)
+  | PConcatL K _ _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_path K (fcode 0 ++ q)
+  | PConcatR _ K _ => pctx_path K (fcode 1 ++ q)
+  | POpened _ _ _ K => pctx_path K q
+  end.
+```
+
+**`prfn_dummy`** — a refinement with a constant denotation *(typing/lpath.v:109)*
+```coq
+Definition prfn_dummy {𝔄} (x: ~~𝔄) : prfn 𝔄 :=
+  inl (PlaceProph x (λ _, vπ x inhabitant) (λ _, [])).
+```
+
+**`prfn_list`** — the element refinements of a slice place *(typing/ltype.v:297)*
+```coq
+Definition prfn_list {𝔄} (r: prfn (sliceₛ 𝔄)) : list (prfn 𝔄) :=
+  match r with
+  | inl (PlaceIn xs) => (λ x, inl (PlaceIn x)) <$> xs
+  | inl _ => []
+  | inr es => es
+  end.
+```
+
+**`prfn_sum`** — the refinement of an enum at a variant, from that of its payload *(typing/lstate.v:692)*
+```coq
+Definition prfn_sum {EL 𝔄l} (i: fin (length 𝔄l)) (r: prfn (𝔄l !!ₗ i)) : prfn (enumₛ EL 𝔄l) :=
+  inr (pinj (F:=λ 𝔅, (place_rfn 𝔅 + prfn_struct 𝔅)%type) i r).
+```
+
+**`shr_num_receipts`** — the number of time receipts held by an owned place for a blocked leaf *(typing/lpath.v:615)*
+```coq
+Definition shr_num_receipts (e: nat) : nat := match e with O => 0 | S _ => 1 end.
+```
+
+**`struct_fields`** — the fields of the MiniRust type of a struct, with their offsets *(typing/bytes_layout.v:621)*
+```coq
+Definition struct_fields (L: struct_layout) (𝔄l: syn_typel) : list (nat * mty) :=
+  zip (struct_offs L 𝔄l) (syn_mty <$> 𝔄l).
+```
+
+**`uf_pat`** — the valid entries of a union whose valid fields are the siblings and the field `i` *(typing/lpath.v:720)*
+```coq
+Definition uf_pat {F: syn_type → Type} {𝔄l} (os: hlist (λ 𝔄, option (F 𝔄)) 𝔄l)
+    (i: fin (length 𝔄l)) : list bool :=
+  <[fin_to_nat i := true]> (hcmap (λ _ o, bool_decide (is_Some o)) os).
+```
+
+**`uniq_bor_retype`** — the value of a unique borrow with a current value of another type *(typing/lpath.v:677)*
+```coq
+Definition uniq_bor_retype {𝔄 𝔅} (m: ~~ (uniq_borₛ 𝔄)) (y: ~~𝔅) : ~~ (uniq_borₛ 𝔅) :=
+  match m with (l, _, ξi, d, g, idx) => (l, y, ξi, d, g, idx) end.
+```
+
+**`urfn_entries`** — the refinements of the entries of an unfolded union *(typing/lpath.v:170)*
+```coq
+Fixpoint urfn_entries {𝔅l} (fs: hlist (λ 𝔅, option (~~𝔅 → blk_map → lpath → prfn 𝔅)) 𝔅l)
+    (ζm: blk_map) (q: lpath) (j: nat) :
+    plist (λ 𝔅, option (~~𝔅)) 𝔅l → plist (λ 𝔅, option (prfn 𝔅)) 𝔅l :=
+  match fs in hlist _ 𝔅l return plist (λ 𝔅, option (~~𝔅)) 𝔅l → plist (λ 𝔅, option (prfn 𝔅)) 𝔅l with
+  | +[] => λ _, -[]
+  | ofn +:: fs' => λ xs,
+      match ofn, phd xs with Some f, Some y => Some (f y ζm (fcode j ++ q)) | _, _ => None end
+        -:: urfn_entries fs' ζm q (S j) (ptl xs)
+  end.
+```
+
+#### Place types
+
+**`lpath`** — paths from the root of a place: field selectors, innermost first *(typing/lpath.v:66)*
+```coq
+Notation lpath := (list bool).
+```
+
+**`blk_map`** — blocking maps: the prophecy indices of the blocked places, by path *(typing/lpath.v:70)*
+```coq
+Notation blk_map := (list (list bool * positive)).
+```
+
+**`StructLty`** — the place type of a struct without an unsized tail *(typing/ltype.v:1038)*
+```coq
+Notation StructLty L lts := (GStructLty L false lts).
+```
+
+**`ArrayFieldsLty`** — the place type of an unfolded array *(typing/array.v:25)*
+```coq
+Notation ArrayFieldsLty n 𝔄 lts := (StructLty (array_lay n 𝔄) lts) (only parsing).
+```
+
+**`tstruct_fplace`** — the place of a struct with a slice tail at a fat position: its head fields and its tail as a leaf *(typing/place_fat.v:42)*
+```coq
+Notation tstruct_fplace L tyl ty :=
+  (GStructLty L true (hmap (λ _ ty', OfTy ty') tyl h++ +[OfTy (slice_ty ty)])).
+```
+
+**`lty_fold`** — the type of a place type, once folded *(typing/ltype.v:652)*
+```coq
+Fixpoint lty_fold {𝔄} (lt: lty 𝔄) : type 𝔄 :=
+  match lt in lty 𝔄 return type 𝔄 with
+  | OfTy ty => ty
+  | UniqBlocked ty _ => ty
+  | UniqLty lt κ => uniq_ty κ (lty_fold lt)
+  | OwnPtrLty n lt => own_ty n (lty_fold lt)
+  | GStructLty L u lts => gstruct_ty L u (hmap (λ _ lt, lty_fold lt) lts)
+  | ShrBlocked lt _ => lty_fold lt
+  | @SumLty _ EL tyl i lt => @enum_ty _ _ _ EL (hlist_set tyl i (lty_fold lt))
+  | ShrLty lt κ => shr_ty κ (lty_fold lt)
+  | OfRes ty => ty
+  | ResUniqLty lt κ => uniq_ty κ (lty_fold lt)
+  | Moved ty => ty
+  | SliceLty ty => slice_ty ty
+  | ArrayLty _ lt => slice_ty (lty_fold lt)
+  | ConcatLty l _ _ => lty_fold l
+  | AsSliceLty n ty _ => array_ty n ty
+  | UnionLty UL tyl lts => union_ty UL (uftys tyl
+      (hmap (λ _ ol, match ol with Some lt => Some (lty_fold lt) | None => None end) lts))
+  | OpenedLty _ ty _ _ => ty
+  | RsvBlocked ty _ _ => ty
+  | DropBlocked ty _ => ty
+  | AsArrayLty _ ty _ _ => slice_ty ty
+  | SumAnyLty EL lts => enum_ty EL (hmap (λ _ lt, lty_fold lt) lts)
+  | MaybeMoved _ ty => ty
+  end.
+```
+
+**`lty_pat`** — the pattern of a place type (its blocked lifetimes) *(typing/ltype.v:485)*
+```coq
+Fixpoint lty_pat {𝔄} (lt: lty 𝔄) : lpat :=
+  match lt with
+  | OfTy _ => PatLeaf
+  | UniqBlocked _ κ => PatUniqBlocked κ
+  | UniqLty lt _ => PatUniq (lty_pat lt)
+  | OwnPtrLty _ lt => PatOwn (lty_pat lt)
+  | GStructLty _ _ lts => PatStruct (hcmap (λ _ lt, lty_pat lt) lts)
+  | ShrBlocked lt κ => PatShrBlocked κ (lty_pat lt)
+  | SumLty _ _ _ lt => PatSum (lty_pat lt)
+  | ShrLty _ _ => PatLeaf
+  | OfRes _ => PatLeaf
+  | ResUniqLty lt _ => PatUniq (lty_pat lt)
+  | Moved _ => PatLeaf
+  | SliceLty _ => PatLeaf
+  | ArrayLty n lt => PatStruct (replicate n (lty_pat lt))
+  | ConcatLty l r _ => PatStruct [lty_pat l; lty_pat r]
+  | AsSliceLty _ _ lt => PatStruct [lty_pat lt]
+  | UnionLty _ _ lts =>
+      PatSum (PatStruct (hcmap (λ _ ol, match ol with Some lt => lty_pat lt | None => PatLeaf end) lts))
+  | OpenedLty lt _ κo κl => PatOpened κo κl (lty_pat lt)
+  | RsvBlocked _ κ κ' => PatRsvBlocked κ κ'
+  | DropBlocked _ _ => PatLeaf
+  | AsArrayLty _ _ _ lt => PatStruct [lty_pat lt]
+  | SumAnyLty _ lts => PatSum (PatStruct (hcmap (λ _ lt, lty_pat lt) lts))
+  | MaybeMoved _ _ => PatLeaf
+  end.
+```
+
+**`pat_blk_lfts`** — the blocked lifetimes of a pattern *(typing/lstate.v:890)*
+```coq
+Fixpoint pat_blk_lfts (p: lpat) : list lft :=
+  match p with
+  | PatLeaf => []
+  | PatUniq p' => pat_blk_lfts p'
+  | PatUniqBlocked α => [α]
+  | PatOwn p' => pat_blk_lfts p'
+  | PatStruct ps =>
+      (fix go ps := match ps with [] => [] | p :: ps => pat_blk_lfts p ++ go ps end) ps
+  | PatSum p' => pat_blk_lfts p'
+  | PatShrBlocked α p' => α :: pat_blk_lfts p'
+  (* The lifetime kept alive by the tokens, and the blocked lifetimes of the contents. *)
+  | PatOpened κo _ p' => κo :: pat_blk_lfts p'
+  (* Only the blocking at [α] needs a death (see [design_docs/two-phase-borrows.md]). *)
+  | PatRsvBlocked α _ => [α]
+  end.
+```
+
+**`lty_size`** — the size in bytes of a place type *(typing/ltype.v:695)*
+```coq
+Definition lty_size {𝔄} (lt: lty 𝔄) : nat := syn_bsize 𝔄.
+```
+
+**`lty_align`** — the alignment of a place type *(typing/ltype.v:697)*
+```coq
+Definition lty_align {𝔄} (lt: lty 𝔄) : nat := syn_align 𝔄.
+```
+
+**`lty_rfn`** — the refinement of a place type, from its value, blocking map and path *(typing/lpath.v:196)*
+```coq
+Fixpoint lty_rfn {𝔄} (lt: lty 𝔄) : ~~𝔄 → blk_map → lpath → prfn 𝔄 :=
+  match lt in lty 𝔄 return ~~𝔄 → blk_map → lpath → prfn 𝔄 with
+  | OfTy _ => λ x _ _, inl (PlaceIn x)
+  | UniqBlocked _ _ => λ x ζm q, inl (PlaceGhost x (blk_lookup ζm q))
+  (* A nested unique borrow: the referent location, the refinement of the
+     referent (below the path [false :: q]) and the prophecy variable id. *)
+  | UniqLty lt _ => λ x ζm q,
+      inr (uniq_bor_loc x, lty_rfn lt (uniq_bor_current x) ζm (false :: q), uniq_bor_ξi x)
+  (* A box: its location and bytes, and the refinement of the pointee (below the path
+     [false :: q]). *)
+  | OwnPtrLty _ lt => λ x ζm q, inr (x.1.1, x.1.2, lty_rfn lt x.2 ζm (false :: q))
+  (* A struct: the refinements of the fields (field [j] below the path [fcode j ++ q]). *)
+  | GStructLty _ _ lts => λ x ζm q, inr ((fix go {𝔅l} (lts: hlist lty 𝔅l) (j: nat) :
+        plist (~~) 𝔅l → plist (λ 𝔅, prfn 𝔅) 𝔅l :=
+      match lts in hlist _ 𝔅l return plist (~~) 𝔅l → plist (λ 𝔅, prfn 𝔅) 𝔅l with
+      | +[] => λ _, -[]
+      | lt +:: lts' => λ x, lty_rfn lt (phd x) ζm (fcode j ++ q) -:: go lts' (S j) (ptl x)
+      end) _ lts 0 x)
+  (* A shared-blocked place keeps the refinement of its contents. *)
+  | ShrBlocked lt _ => lty_rfn lt
+  (* A sum at variant [i]: the refinement of the payload (below the path
+     [false :: q]) and the padding. (If the value is of another variant, the place is
+     not owned, see [sum_node]; the refinement is a constant.) *)
+  | SumLty _ _ i lt => λ x ζm q,
+      match psum_proj i x with
+      | Some y => prfn_sum i (lty_rfn lt y ζm (false :: q))
+      | None => prfn_dummy x
+      end
+  (* An unfolded union: its chunks and the refinements of its valid entries (field [j] below
+     the path [fcode j ++ q]), if its valid entries are those of the valid fields (otherwise
+     the place is not owned, see [union_cnode]; the refinement is a constant). *)
+  | UnionLty _ _ lts => λ x ζm q,
+      if decide (upat_p x.2 = hcmap (λ _ ol, bool_decide (is_Some ol)) lts) then
+        inr (x.1, urfn_entries
+          (hmap (λ _ ol, match ol with Some lt => Some (lty_rfn lt) | None => None end) lts)
+          ζm q 0 x.2)
+      else prfn_dummy x
+  (* A shared reference (whose referent does not change) keeps its value. *)
+  | ShrLty _ _ => λ x _ _, inl (PlaceIn x)
+  (* A resolved leaf keeps its value; a resolved unique borrow is refined as a nested
+     unique borrow. *)
+  | OfRes _ => λ x _ _, inl (PlaceIn x)
+  | ResUniqLty lt _ => λ x ζm q,
+      inr (uniq_bor_loc x, lty_rfn lt (uniq_bor_current x) ζm (false :: q), uniq_bor_ξi x)
+  (* A moved-out leaf keeps its (irrelevant) value. *)
+  | Moved _ => λ x _ _, inl (PlaceIn x)
+  (* A drop-blocked leaf keeps its value. *)
+  | DropBlocked _ _ => λ x _ _, inl (PlaceIn x)
+  (* Slice places: the list of the refinements of the elements (element [j] below the path
+     [fcode j ++ q], the parts of a split slice below [fcode 0 ++ q] and [fcode 1 ++ q]). The
+     elements of [ArrayLty n lt] beyond the [n]-th ones (which it does not own) keep their
+     values, so that the refinement has the length of the value. *)
+  | SliceLty _ => λ xs _ _, inr ((λ x, inl (PlaceIn x)) <$> xs)
+  | ArrayLty n lt => λ xs ζm q,
+      inr (imap (λ j x, lty_rfn lt x ζm (fcode j ++ q)) (take n xs) ++
+        ((λ x, inl (PlaceIn x)) <$> drop n xs))
+
+  | ConcatLty lt1 lt2 px => λ xs ζm q,
+      inr (prfn_list (lty_rfn lt1 (take (px_len px (length xs)) xs) ζm (fcode 0 ++ q)) ++
+        prfn_list (lty_rfn lt2 (drop (px_len px (length xs)) xs) ζm (fcode 1 ++ q)))
+  (* An array viewed as a slice: the refinements of its elements, as the fields of the
+     array. *)
+  | AsSliceLty n _ lt => λ xs ζm q,
+      inr (parray_set n (pmap (G:=λ 𝔅, prfn 𝔅) (λ _ x, inl (PlaceIn x)) xs)
+        (prfn_list (lty_rfn lt (array_to_list xs) ζm (fcode 0 ++ q))))
+  (* A part seen as an array: the element refinements of the array refinement
+     ([arr_split]); the elements beyond the [k]-th ones keep their values, as for
+     [ArrayLty]. *)
+  | AsArrayLty k _ w lt => λ xs ζm q,
+      inr (arr_rfn k xs (lty_rfn lt (parray_set k w xs) ζm (fcode 0 ++ q)))
+  (* An opened node is transparent (same value, same path). *)
+  | OpenedLty lt _ _ _ => lty_rfn lt
+  (* A reserved-blocked leaf is refined as a blocked leaf: its witness is its current value
+     (which it keeps while it is reserved), the blocking map gives its final value. *)
+  | RsvBlocked _ _ _ => λ x ζm q, inl (PlaceGhost x (blk_lookup ζm q))
+  (* An enum at any variant: as a sum at the variant [j] of the value (the payloads of all
+     variants are below the path [false :: q]). *)
+  | SumAnyLty _ lts => λ x ζm q, let 'xinj j y := to_xsum x in
+      prfn_sum j ((hmap (λ _ lt, lty_rfn lt) lts +!! j) y ζm (false :: q))
+  (* A maybe-moved leaf keeps its value (the value it had when moved out, if moved out). *)
+  | MaybeMoved _ _ => λ x _ _, inl (PlaceIn x)
+  end.
+```
+
+**`prfn_den`** — the denotation of a refinement *(typing/lstate.v:468)*
+```coq
+Fixpoint prfn_den {𝔄} : prfn 𝔄 → proph 𝔄 := …
+```
+
+**`lty_num_receipts`** — the number of time receipts of a place type *(typing/lpath.v:618)*
+```coq
+Fixpoint lty_num_receipts {𝔄} (lt: lty 𝔄) (e mm: nat) : nat :=
+  match lt with
+  | UniqBlocked _ _ => S e
+  | ShrBlocked lt _ => shr_num_receipts e + lty_num_receipts lt e mm
+  (* A reserved-blocked leaf: the receipts of a blocked leaf, and one for the change of its
+     pattern below a unique borrow when it becomes blocked. *)
+  | RsvBlocked _ _ _ => S e + match e with O => 0 | S _ => 1 end
+  | UniqLty lt _ | ResUniqLty lt _ => lty_num_receipts lt (e + mm + 1) 0
+  | OwnPtrLty _ lt => lty_num_receipts lt e (S mm)
+  | SumLty _ _ _ lt | OpenedLty lt _ _ _ => lty_num_receipts lt e mm
+  (* The receipts of all valid fields of an unfolded union. *)
+  | UnionLty _ _ lts =>
+      hsum (λ _ ol, match ol with Some lt => lty_num_receipts lt e mm | None => 0 end) lts
+  | ShrLty lt _ => lty_num_receipts lt e (S mm)
+  | GStructLty _ _ lts => hsum (λ _ lt, lty_num_receipts lt e mm) lts
+  | ArrayLty n lt => n * lty_num_receipts lt e mm
+  | ConcatLty lt1 lt2 _ => lty_num_receipts lt1 e mm + lty_num_receipts lt2 e mm
+  | AsSliceLty _ _ lt | AsArrayLty _ _ _ lt => lty_num_receipts lt e mm
+  (* The receipts of the variant that holds the most (the variant is not known statically). *)
+  | SumAnyLty _ lts => foldr max 0 (hcmap (λ _ lt, lty_num_receipts lt e mm) lts)
+  | _ => 0
+  end.
+```
+
+**`syn_vsized`** — the values are at the size of their MiniRust type (all but slices of unsized elements) *(typing/ltype.v:1584)*
+```coq
+Definition syn_vsized (𝔄: syn_type) : bool :=
+  match 𝔄 with sliceₛ 𝔅 => syn_sized 𝔅 | _ => true end.
+```
+
+**`syn_nslice`** — not a slice type *(typing/lty_wf.v:683)*
+```coq
+Definition syn_nslice (𝔄: syn_type) : bool := if 𝔄 is sliceₛ _ then false else true.
+```
+
+**`syn_msize`** — the size of the pointee of a pointer at a metadata *(typing/ltype.v:5001)*
+```coq
+Definition syn_msize (𝔄: syn_type) (pm: ptr_meta) : nat :=
+  match 𝔄 with
+  | sliceₛ 𝔅 => ((if pm is PMLen n then n else 0) * syn_bsize 𝔅)%nat
+  | gstructₛ L u 𝔄l => if u then mty_size (lm_vmty (syn_meta (gstructₛ L u 𝔄l)) pm)
+      else syn_bsize (gstructₛ L u 𝔄l)
+  | pcellₛ lm => mty_size (lm_vmty (syn_meta (pcellₛ lm)) pm)
+  | uninit_lmₛ lm => mty_size (lm_vmty (syn_meta (uninit_lmₛ lm)) pm)
+  | 𝔄' => syn_bsize 𝔄'
+  end.
+```
+
+#### Place contexts and programs
+
+**`pctx_set`** — the value with the hole of the context replaced *(typing/lpath.v:985)*
+```coq
+Fixpoint pctx_set {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → ~~𝔅 → ~~𝔄 :=
+  match K in pctx 𝔅 𝔄 return ~~𝔄 → ~~𝔅 → ~~𝔄 with
+  | PHole => λ _ y, y
+  | @GPField _ 𝔄lb 𝔄 𝔄la _ _ _ K _ => λ x y,
+      papp (Xl:=𝔄lb) (Yl:=𝔄 :: 𝔄la) (psepl x) (pctx_set K (phd (psepr x)) y -:: ptl (psepr x))
+  | POwn _ K => λ x y, (x.1, pctx_set K x.2 y)
+  | PSum _ _ i w K => λ x y, (pinj i (pctx_set K (psum_proj_or i x w) y))
+  | PUniq _ K => λ x y, uniq_bor_set_current x (pctx_set K (uniq_bor_current x) y)
+  | PShr _ K => λ x y, (x.1, pctx_set K x.2 y)
+  | PResUniq _ K => λ x y, uniq_bor_set_current x (pctx_set K (uniq_bor_current x) y)
+  | PConcatL K _ px => λ xs y, pctx_set K (take (px_len px (length xs)) xs) y ++ drop (px_len px (length xs)) xs
+  | PConcatR _ K px => λ xs y, take (px_len px (length xs)) xs ++ pctx_set K (drop (px_len px (length xs)) xs) y
+  | PElem w K => λ xs y, pctx_set K (hd w xs) y :: tail xs
+  | PAsSlice n _ K => λ xs y, parray_set n xs (pctx_set K (array_to_list xs) y)
+  | PUnionF _ _ _ i w K => λ x y, union_put i x (pctx_set K (union_get i x w) y)
+  | POpened _ _ _ K => pctx_set K
+  | PAsArray k _ w K => λ xs y,
+      take (length xs) (array_to_list (pctx_set K (parray_set k w xs) y)) ++ drop k xs
+  end.
+```
+
+**`pctx_app`** — the composition of contexts: the hole of `K1` filled by `K2` *(typing/lpath.v:4490)*
+```coq
+Fixpoint pctx_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) {struct K1} : pctx ℭ 𝔄 :=
+  match K1 in pctx 𝔅 𝔄 return pctx ℭ 𝔅 → pctx ℭ 𝔄 with
+  | PHole => λ K2, K2
+  | GPField L u lb K la => λ K2, GPField L u lb (pctx_app K K2) la
+  | POwn n K => λ K2, POwn n (pctx_app K K2)
+  | @PSum _ _ EL tyl i w K => λ K2, @PSum _ _ EL tyl i w (pctx_app K K2)
+  | @PUnionF _ _ UL tyl os i w K => λ K2, @PUnionF _ _ UL tyl os i w (pctx_app K K2)
+  | POpened ty κo κl K => λ K2, POpened ty κo κl (pctx_app K K2)
+  | PUniq κ K => λ K2, PUniq κ (pctx_app K K2)
+  | PShr κ K => λ K2, PShr κ (pctx_app K K2)
+  | PResUniq κ K => λ K2, PResUniq κ (pctx_app K K2)
+  | PConcatL K r px => λ K2, PConcatL (pctx_app K K2) r px
+  | PConcatR l K px => λ K2, PConcatR l (pctx_app K K2) px
+  | PElem w K => λ K2, PElem w (pctx_app K K2)
+  | PAsSlice n ty K => λ K2, PAsSlice n ty (pctx_app K K2)
+  | PAsArray k ty w K => λ K2, PAsArray k ty w (pctx_app K K2)
+  end K2.
+```
+
+**`pctx_vpath`** — the path of the hole of a context below a place rooted at a value *(typing/lpath.v:4340)*
+```coq
+Definition pctx_vpath {𝔅 𝔄} (K: pctx 𝔅 𝔄) : lpath :=
+  match K with
+  | POwn _ K' => pctx_path K' []
+  | PUniq _ K' => pctx_path K' []
+  | PShr _ K' => pctx_path K' []
+  | PResUniq _ K' => pctx_path K' []
+  | K' => pctx_path K' []
+  end.
+```
+
+**`pctx_vloc`** — the location of the hole of a context below a place rooted at a value *(typing/lpath.v:4483)*
+```coq
+Definition pctx_vloc {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) (x: ~~𝔄) : loc :=
+  pctx_loc K n x loc_dummy.
+```
+
+**`pctx_pos`** — the position of the hole of a context *(typing/lty_wf.v:382)*
+```coq
+Definition pctx_pos {𝔅 𝔄} (K: pctx 𝔅 𝔄) : wpos := pctx_gpos K wpos_top.
+```
+
+**`pctx_in`** — the value is of the variants, valid union fields and slice lengths of the context *(typing/lpath.v:1237)*
+```coq
+Fixpoint pctx_in {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → Prop :=
+  match K in pctx 𝔅 𝔄 return ~~𝔄 → Prop with
+  | PHole => λ _, True
+  | GPField _ _ _ K _ => λ x, pctx_in K (phd (psepr x))
+  | POwn _ K | PShr _ K => λ x, pctx_in K x.2
+  | PSum _ _ i _ K => λ x, match psum_proj i x with Some y => pctx_in K y | None => False end
+  (* The valid entries are those of the valid fields. *)
+  | PUnionF _ _ os i _ K => λ x, upat_p x.2 = uf_pat os i ∧
+      match x.2 -!! i with Some y => pctx_in K y | None => False end
+  | POpened _ _ _ K => pctx_in K
+  | PUniq _ K | PResUniq _ K => λ x, pctx_in K (uniq_bor_current x)
+  | PConcatL K r px => λ xs, px_ok px ∧ px_len px (length xs) ≤ length xs ∧ pctx_sstep K ∧ lty_pshape r ∧
+      pctx_in K (take (px_len px (length xs)) xs)
+  | PConcatR l K px => λ xs, px_ok px ∧ px_len px (length xs) ≤ length xs ∧ lty_pshape l ∧ pctx_sstep K ∧
+      pctx_in K (drop (px_len px (length xs)) xs)
+  | PElem w K => λ xs, length xs = 1 ∧ pctx_in K (hd w xs)
+  | PAsSlice _ _ K => λ xs, pctx_sstep K ∧ pctx_in K (array_to_list xs)
+  | PAsArray k _ w K => λ xs, length xs = k ∧ pctx_in K (parray_set k w xs)
+  end.
+```
+
+**`pctx_mode`** — the number of laters of the hole, in a place with `m` laters *(typing/lpath.v:1282)*
+```coq
+Fixpoint pctx_mode {𝔅 𝔄} (K: pctx 𝔅 𝔄) (m: nat) : nat :=
+  match K with
+  | PHole => m
+  | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | POpened _ _ _ K => pctx_mode K m
+  | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_mode K m
+  | POwn _ K | PUniq _ K | PShr _ K | PResUniq _ K => pctx_mode K (m + 1)
+  end.
+```
+
+**`pctx_holeb`** — the context is the empty one *(typing/lpath.v:3528)*
+```coq
+Definition pctx_holeb {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool := match K with PHole => true | _ => false end.
+```
+
+**`pctx_uend`** — the hole is the whole referent of the innermost unique borrow (its lifetime) *(typing/pctx_acc.v:359)*
+```coq
+Fixpoint pctx_uend {𝔅 𝔄} (K: pctx 𝔅 𝔄) : option lft :=
+  match K with
+  | PHole => None
+  | GPField _ _ _ K _ | POwn _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PShr _ K | PResUniq _ K => pctx_uend K
+  | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
+  | PAsArray _ _ _ K => pctx_uend K
+  | PUniq κ K => match K with PHole => Some κ | _ => pctx_uend K end
+  end.
+```
+
+**`pctx_balv`** — the lifetime to keep alive for a mutable borrow of the hole *(typing/place_puniq.v:1736)*
+```coq
+Definition pctx_balv {𝔅 𝔄} (K: pctx 𝔅 𝔄) (α: lft) : lft :=
+  match pctx_uend K with Some _ => α | None => static end.
+```
+
+**`pctx_gopen`** — the hole is in the contents of an opened node below the innermost unique borrow *(typing/lpath.v:4022)*
+```coq
+Fixpoint pctx_gopen {𝔅 𝔄} (K: pctx 𝔅 𝔄) (b: bool) : bool :=
+  match K with
+  | PHole => b
+  | POpened _ _ _ K => pctx_gopen K true
+  | PUniq _ K | PResUniq _ K | PShr _ K => pctx_gopen K false
+  | GPField _ _ _ K _ | POwn _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K
+  | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_gopen K b
+  end.
+```
+
+**`pctx_gukpos`** — the kind of the position of the hole below the unique borrows *(typing/lpath.v:1119)*
+```coq
+Fixpoint pctx_gukpos {𝔅 𝔄} (K: pctx 𝔅 𝔄) (k: ukind) : ukind :=
+  match K with
+  | PHole => k
+  | GPField _ u _ K la => pctx_gukpos K (uk_field k u (hnilb la))
+  | POwn _ K => pctx_gukpos K (uk_own k)
+  | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K => pctx_gukpos K (uk_in k)
+  | PUniq _ K | PResUniq _ K => pctx_gukpos K URoot
+  | PShr _ K => pctx_gukpos K UNone
+  | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K => pctx_gukpos K (uk_slice k)
+  (* The array of a part is at a position that is not fat. *)
+  | PAsArray _ _ _ K => pctx_gukpos K (uk_in k)
+  (* The contents of an opened node are at its position (for their bytes, [pctx_gopen]). *)
+  | POpened _ _ _ K => pctx_gukpos K k
+  end.
+```
+
+**`pctx_reset`** — the value of the root with the hole replaced by a value of another type *(typing/lpath.v:4184)*
+```coq
+Fixpoint pctx_reset {𝔅 𝔄} (K: pctx 𝔅 𝔄) {𝔅'} : ~~𝔄 → ~~𝔅' → ~~(pctx_root K 𝔅') :=
+  match K as K0 in pctx _ 𝔄0 return ~~𝔄0 → ~~𝔅' → ~~(pctx_root K0 𝔅') with
+  | PHole => λ _ y, y
+  | @GPField _ 𝔄lb _ 𝔄la _ _ _ K _ => λ x y,
+      papp (Xl:=𝔄lb) (Yl:=_ :: 𝔄la) (psepl x) (pctx_reset K (phd (psepr x)) y -:: ptl (psepr x))
+  | POwn _ K => λ x y, (x.1, pctx_reset K x.2 y)
+  | PSum _ _ i w K => λ x y, pctx_reset K (psum_proj_or i x w) y
+  | PUnionF _ _ _ i w K => λ x y, pctx_reset K (union_get i x w) y
+  | POpened _ _ _ K => pctx_reset K
+  | PUniq _ K => λ x y, uniq_bor_retype x (pctx_reset K (uniq_bor_current x) y)
+  | PShr _ K => λ x y, (x.1, pctx_reset K x.2 y)
+  | PResUniq _ K => λ x y, uniq_bor_retype x (pctx_reset K (uniq_bor_current x) y)
+  | PConcatL K _ px => λ xs y, pctx_reset K (take (px_len px (length xs)) xs) y
+  | PConcatR _ K px => λ xs y, pctx_reset K (drop (px_len px (length xs)) xs) y
+  | PElem w K => λ xs y, pctx_reset K (hd w xs) y
+  | PAsSlice _ _ K => λ xs y, pctx_reset K (array_to_list xs) y
+  | PAsArray k _ w K => λ xs y, pctx_reset K (parray_set k w xs) y
+  end.
+```
+
+**`pctx_retype`** — the context with a hole of another type *(typing/lpath.v:4163)*
+```coq
+Fixpoint pctx_retype {𝔅 𝔄} (K: pctx 𝔅 𝔄) (𝔅': syn_type) : pctx 𝔅' (pctx_root K 𝔅') :=
+  match K as K0 in pctx _ _ return pctx 𝔅' (pctx_root K0 𝔅') with
+  | PHole => PHole
+  | GPField L u lb K la => GPField L u lb (pctx_retype K 𝔅') la
+  | POwn n K => POwn n (pctx_retype K 𝔅')
+  | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K
+  | POpened _ _ _ K | PAsArray _ _ _ K =>
+      pctx_retype K 𝔅'
+  | PUniq κ K => PUniq κ (pctx_retype K 𝔅')
+  | PShr κ K => PShr κ (pctx_retype K 𝔅')
+  | PResUniq κ K => PResUniq κ (pctx_retype K 𝔅')
+  end.
+```
+
+**`uniq_bor_set_meta`** — the value of a unique borrow with its depths and index replaced *(typing/lpath.v:672)*
+```coq
+Definition uniq_bor_set_meta {𝔄} (m: ~~ (uniq_borₛ 𝔄)) (d g: nat) (idx: Idx) :
+    ~~ (uniq_borₛ 𝔄) :=
+  match m with (l, y, ξi, _, _, _) => (l, y, ξi, d, g, idx) end.
+```
+
+**`Idx`** — the indices of borrows *(lifetime/lifetime_full.v:892)*
+```coq
+Definition Idx: Type := slice_name * gset nat.
+```
+
+**`shr_root_expr`** — the address of the referent of a pointer value *(typing/lpath.v:706)*
+```coq
+Notation shr_root_expr 𝔄 e := (ptr_addr (syn_kind 𝔄) e).
+```
+
+**`root_size_expr`** — the program computing the size of the pointee of a fat pointer *(typing/place_resolve.v:1412)*
+```coq
+Definition root_size_expr (𝔄: syn_type) (e: expr) : expr :=
+  UnOp (SizeOfOp (lm_strategy (syn_meta 𝔄))) (Proj 1 e).
+```
+
+**`skipn`** — a sequence of `k` program steps *(typing/place_resolve.v:90)*
+```coq
+Fixpoint skipn (k: nat) : expr :=
+  match k with O => #☠ | S k => Skip;; skipn k end%E.
+```
+
+#### Side conditions and conversions
+
+**`PctxNoShr`** — the hole is below no shared reference and no resolved unique borrow *(typing/lpath.v:1084)*
+```coq
+Class PctxNoShr {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop := pctx_no_shr_holds : pctx_no_shr K.
+```
+
+**`PctxOwnedPath`** — the hole is below owned pointers only *(typing/lpath.v:1095)*
+```coq
+Class PctxOwnedPath {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop := pctx_owned_path : pctx_owned K.
+```
+
+**`PctxMovable`** — the hole is a position a sized leaf can be moved out of *(typing/lpath.v:1114)*
+```coq
+Class PctxMovable {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop := pctx_movable_holds : pctx_movable K.
+```
+
+**`lty_wf_at`** — the well-formedness of a place type at a position *(typing/lty_wf.v:365)*
+```coq
+Definition lty_wf_at (s: wpos) {𝔄} (lt: lty 𝔄) : Prop := lty_wfg s lt.
+```
+
+**`lty_snode`** — the nodes of slice place types *(typing/lty_wf.v:84)*
+```coq
+Definition lty_snode {𝔄} (lt: lty 𝔄) : Prop :=
+  match lt with SliceLty _ | ArrayLty _ _ | ConcatLty _ _ _ | AsArrayLty _ _ _ _ => True | _ => False end.
+```
+
+**`lty_gok`** — the condition of a hole below an opened node (its byte observation) or not (its fold for the lenders) *(typing/lpath.v:4014)*
+```coq
+Definition lty_gok (b: bool) (k: ukind) {𝔄} (lt: lty 𝔄) : Prop :=
+  if b then lty_uniq_bor_ok k lt else lty_uok k lt.
+```
+
+**`lty_rsshape`** — the shape of a resolved place type, through opened nodes *(typing/lpath.v:429)*
+```coq
+Fixpoint lty_rsshape {𝔄} (lt: lty 𝔄) : Prop :=
+  match lt with
+  | SliceLty _ | ArrayLty _ _ => True
+  | ConcatLty lt1 lt2 _ => lty_rsshape lt1 ∧ lty_rsshape lt2
+  | OpenedLty lt _ _ _ => lty_rsshape lt
+  (* A part seen as an array. *)
+  | AsArrayLty _ _ _ _ => True
+  | _ => False
+  end.
+```
+
+**`lty_resolve`** — the resolution of a place type *(typing/place_resolve.v:676)*
+```coq
+Definition lty_resolve `{!typeG Σ} {𝔄} (E: elctx) (L: llctx) (lt: lty 𝔄)
+    (Φ: ~~𝔄 → proph_asn → Prop) : Prop := …
+```
+
+**`lty_rslv`** — the resolution of a place type, with the predicate on its value *(typing/place_resolve.v:1605)*
+```coq
+Definition lty_rslv `{!typeG Σ} {𝔄} (E: elctx) (L: llctx) (lt: lty 𝔄)
+    (Φ: ~~𝔄 → blk_map → lpath → proph_asn → Prop) : Prop := …
+```
+
+**`fields_rslv_pred`** — the resolution of the fields of a struct, with a property for each field *(typing/place_resolve.v:1864)*
+```coq
+Fixpoint fields_rslv_pred {𝔄l} :
+    plist (λ 𝔄, ~~𝔄 → proph_asn → Prop) 𝔄l → plist (~~) 𝔄l → proph_asn → Prop :=
+  match 𝔄l with
+  | [] => λ _ _ _, True
+  | _ :: _ => λ '(Φ -:: Φl) '(x -:: xl) π, Φ x π ∧ fields_rslv_pred Φl xl π
+  end.
+```
+
+**`fields_rslv_pred'`** — the resolution of the fields of a struct, field `j` at path `fcode j ++ q` *(typing/place_resolve.v:1628)*
+```coq
+Fixpoint fields_rslv_pred' {𝔄l} :
+    plist (λ 𝔄, ~~𝔄 → blk_map → lpath → proph_asn → Prop) 𝔄l →
+    plist (~~) 𝔄l → blk_map → lpath → nat → proph_asn → Prop :=
+  match 𝔄l with
+  | [] => λ _ _ _ _ _ _, True
+  | _ :: _ => λ '(Φ -:: Φl) '(x -:: xl) ζm q j π,
+      Φ x ζm (fcode j ++ q) π ∧ fields_rslv_pred' Φl xl ζm q (S j) π
+  end.
+```
+
+**`struct_vpad_at`** — the padding bytes of a struct at a location *(typing/bytes_exact.v:59)*
+```coq
+Definition struct_vpad_at (L: struct_layout) (u: bool) (𝔄l: syn_typel) (pm: ptr_meta) (l: loc)
+    (bs: list abyte) : iProp Σ :=
+  (if u then
+    pad_own_at l (mty_tfields (lm_vmty (syn_meta (gstructₛ L true 𝔄l)) pm))
+      (mty_size (lm_vmty (syn_meta (gstructₛ L true 𝔄l)) pm)) bs ∗
+    ⌜loc_aligned l (syn_align (gstructₛ L true 𝔄l))⌝
+  else pad_own_at l (struct_fields L 𝔄l) (struct_size L 𝔄l) bs ∗
+    ⌜loc_aligned l (syn_align (structₛ L 𝔄l))⌝)%I.
+```
+
+**`fields_shr_view`** — the shared views of the fields of a struct at their offsets *(typing/place_res_ops.v:1406)*
+```coq
+Fixpoint fields_shr_view (κ: lft) {𝔄l} (tyl: typel 𝔄l) (offs: list nat) (d g: nat)
+    (tid: thread_id) (l: loc) {struct tyl} : plist (~~) 𝔄l → iProp Σ :=
+  match tyl in hlist _ 𝔄l return plist (~~) 𝔄l → iProp Σ with
+  | +[] => λ _, True
+  | ty +:: tyl' => λ xs,
+      match offs with
+      | o :: offs' => shr_view κ ty (phd xs) d g tid (l +ₗ o) ∗
+          fields_shr_view κ tyl' offs' d g tid l (ptl xs)
+      | [] => False
+      end
+  end%I.
+```
+
+**`shr_view`** — the shared view of a value of a type at a location and lifetime *(typing/ltype.v:1225)*
+```coq
+Definition shr_view {𝔄} (κ: lft) (ty: type 𝔄) (y: ~~𝔄) (d g: nat) (tid: thread_id)
+    (l: loc) : iProp Σ := …
+```
+
+**`ltype_vown`** — the interpretation of a place type, at a fat position or not *(typing/ltype.v:3343)*
+```coq
+Definition ltype_vown (v: bool) (k: bor_kind) {𝔄} (lt: lty 𝔄) (r: prfn 𝔄) (d g: nat)
+    (tid: thread_id) (l: loc) : iProp Σ := …
+```
+
+#### Projections
+
+**`proj_paths`** — the paths of the runtime indices of a projection *(typing/place_proj_base.v:135)*
+```coq
+Fixpoint proj_paths (pjs: list proj) : list path :=
+  match pjs with
+  | [] => []
+  | PjIndex pi :: pjs => pi :: proj_paths pjs
+  | _ :: pjs => proj_paths pjs
+  end.
+```
+
+**`idx_vals`** — the values of the index paths *(typing/place_proj_base.v:143)*
+```coq
+Fixpoint idx_vals {n} : plist (~~) (replicate n (intₛ usize)) → list nat :=
+  match n with
+  | O => λ _, []
+  | S n => λ zs, Z.to_nat (phd zs) :: idx_vals (ptl zs)
+  end.
+```
+
+**`idx_models`** — the models of the index paths *(typing/place_proj_base.v:150)*
+```coq
+Fixpoint idx_models (pis: list path) : plist (~~) (replicate (length pis) (intₛ usize)) :=
+  match pis with
+  | [] => -[]
+  | pi :: pis => Z.of_nat (px_len (VariableLength pi) 0) -:: idx_models pis
+  end.
+```
+
+**`sub_len`** — the length of a sub-array of an array of length `n` *(typing/place_proj_base.v:128)*
+```coq
+Definition sub_len (n from to: nat) (fe: bool) : nat := if fe then n - from - to else to - from.
+```
+
+**`sub_wit`** — the witness of a sub-array context: the inhabitant at every element *(typing/place_proj_base.v:131)*
+```coq
+Definition sub_wit {𝔄} `{!Inhabited (~~𝔄)} (k: nat) : ~~(arrayₛ k 𝔄) :=
+  preplicate (F:=~~) k inhabitant.
+```
+
 ## Send, Sync, Copy
 
 ### Classes
@@ -11435,31 +13342,59 @@ Theorem type_soundness_machine_closed (main : val) σ t c :
   ((∀ e, e ∈ t → is_Some (to_val e)) ∨ aborted_cfg t ∨ ∃ ρ, machine_step (t, σ) ρ).
 ```
 
-### Auxiliary names
+### Definitions used by the statements
 
-Names used in the statements above, shown by their signatures only (their definitions are in the sources; the explicit section variables they use are shown as parameters).
+Definitions that the statements above refer to, in full (the interface closure, `tools/interface/closure_check.py`).
 
-**Soundness**
+#### Soundness
+
+**`typeΣ`** — the global ghost state of the type system *(typing/soundness.v:26)*
 ```coq
-(* typing/soundness.v:26 *)
-Definition typeΣ : gFunctors.
-(* typing/soundness.v:12 *)
-Class typePreG Σ.
-(* lang/adequacy.v:12 *)
-Class lrustGpreS Σ.
-(* lang/lifting.v:14 *)
-Class lrustGS Σ.
-(* lang/time.v:113 *)
-Definition time_ctx `{!invGS Σ} : iProp Σ.
-(* lang/races.v:90 *)
-Definition nonracing_threadpool (el : list expr) (σ : state) : Prop.
-(* typing/soundness.v:42 *)
-Definition exit_cont : val.
-(* typing/lft_contexts.v:62 *)
-Definition llctx_interp (L : llctx) : iProp Σ.
-(* typing/lft_contexts.v:34 *)
+Definition typeΣ : gFunctors := …
+```
+
+**`typePreG`** — the ghost state of the type system, before initialization *(typing/soundness.v:12)*
+```coq
+Class typePreG Σ := …
+```
+
+**`lrustGpreS`** — the ghost state of the language, before initialization *(lang/adequacy.v:12)*
+```coq
+Class lrustGpreS Σ := …
+```
+
+**`lrustGS`** — the ghost state of the language *(lang/lifting.v:14)*
+```coq
+Class lrustGS Σ := …
+```
+
+**`time_ctx`** — the invariant of the time receipts *(lang/time.v:113)*
+```coq
+Definition time_ctx `{!invGS Σ} : iProp Σ := …
+```
+
+**`nonracing_threadpool`** — no two threads of the pool race on a location *(lang/races.v:90)*
+```coq
+Definition nonracing_threadpool (el : list expr) (σ : state) : Prop := …
+```
+
+**`exit_cont`** — the continuation that ends the program *(typing/soundness.v:42)*
+```coq
+Definition exit_cont : val := λ: [<>], #☠.
+```
+
+**`llctx_interp`** — the interpretation of a local lifetime context *(typing/lft_contexts.v:62)*
+```coq
+Definition llctx_interp (L : llctx) : iProp Σ := …
+```
+
+**`elctx_interp`** — the interpretation of an external lifetime context *(typing/lft_contexts.v:34)*
+```coq
 Notation elctx_interp := (big_sepL (λ _, elctx_elt_interp)).
-(* typing/type_context.v:109 *)
+```
+
+**`tctx_interp`** — the interpretation of a type context *(typing/type_context.v:109)*
+```coq
 Notation tctx_interp tid :=
   (big_sepHL_1 (λ 𝔄 t x, tctx_elt_interp (𝔄:=𝔄) tid t x)).
 ```

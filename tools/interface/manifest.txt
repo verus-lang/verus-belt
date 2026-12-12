@@ -418,16 +418,6 @@ check lrust_adequacy -- a WP proof gives safety (no stuck threads) of the progra
 print aborted_cfg -- a configuration with a thread at `Abort` (MiniRust's `Abort` intrinsic)
 print machine_step -- the machine: the steps of the thread pool, none from an aborted configuration (aborting stops the machine)
 
-== Auxiliary names
-
-> Names used in the statements above, shown by their signatures only (their definitions are in the
-> sources; the explicit section variables they use are shown as parameters).
-
-sigs usize isize i8 u32 PTR_SIZE int_in_range int_bits bytes_reader bytes_le list_slice is_pow2 abyte fb_erase -- Integers and bytes
-sigs cmp_int minirust_ops.bool_to_Z count_ones int_ovf_op int_ovf_op_eval ord_op -- Operators
-sigs minirust.block addr_ptr ptr_valid ptr_valid_range in_ranges meta_kind pm_kind pm_mval cell_region array_layout sl_mty lay_strategy lm_strategy mty_pbytes -- Pointers and layouts
-sigs val of_val to_val Closed lang.subst subst' Skip Seq Newlft Endlft state' -- Expressions and states
-
 == Definitions used by the statements
 
 > Definitions that the statements above refer to, in full (the interface closure,
@@ -547,6 +537,69 @@ print reads_plain -- The reads of a discriminator are on plain bytes (the discri
 print tagger_ranges -- The ranges of the entries of a tagger
 print tagger_reader -- The reader of the integers written by a tagger
 print vars_pb -- The checks of a MiniRust enum are those of the descriptions of its payloads
+print array_offs -- the offsets of the elements of an array
+print byte_le -- the less-defined order on bytes: `Uninit` is below everything
+print in_range -- an offset is in the range `(offset, length)`
+print int_hi -- the largest integer of an integer type
+print int_lo -- the smallest integer of an integer type
+print is_closed -- the expression has no free variables but `X` (computed)
+print finish -- the finishing function of a spawned thread
+
+=== Integers and bytes
+
+print usize -- MiniRust's `usize`: unsigned, pointer-sized
+print isize -- MiniRust's `isize`: signed, pointer-sized
+print i8 -- MiniRust's `i8`
+print u32 -- MiniRust's `u32`
+print PTR_SIZE -- the size of a pointer in bytes
+print int_in_range -- the integer is in the range of the integer type
+print int_bits -- the number of bits of an integer type
+print bytes_reader -- the integer that the bytes decode to at an integer type, read at an offset
+print bytes_le -- bytes are less defined than others (byte-wise: `Uninit` below anything)
+print list_slice -- the slice of `len` elements of a list starting at `off`
+print is_pow2 -- the number is a power of two
+print abyte -- MiniRust's abstract bytes
+print fb_erase -- the plain byte of a fancy byte (a byte-cell as `Uninit`)
+
+=== Operators
+
+print cmp_int -- the three-way comparison of two integers (`-1`, `0`, `1`)
+print minirust_ops.bool_to_Z -- a boolean as an integer (`1` or `0`)
+print count_ones -- MiniRust's `count_ones`: the number of one bits of the two's complement of an integer, at an integer type
+print int_ovf_op -- MiniRust's `IntBinOpWithOverflow` operators
+print int_ovf_op_eval -- the mathematical result of an operator with overflow (before wrapping)
+print ord_op -- the comparison operators of MiniRust's `RelOp`
+
+=== Pointers and layouts
+
+print minirust.block -- the allocation blocks (provenances) of locations
+print addr_ptr -- the location of an address without provenance
+print ptr_valid -- a valid pointer: non-null, its address in the range of `usize`
+print ptr_valid_range -- the `n` bytes at a location are at valid addresses
+print in_ranges -- an offset is in one of the ranges `(offset, length)`
+print meta_kind -- the kind of pointer metadata: thin, or a length
+print pm_kind -- the kind of a pointer metadata
+print pm_mval -- the MiniRust value of a pointer metadata
+print cell_region -- the byte ranges `(offset, length)` of the cells of a type
+print array_layout -- the struct layout of an array of `n` elements of size `sz` and alignment `al`
+print sl_mty -- the MiniRust tuple type of fields laid out by a struct layout
+print lay_strategy -- MiniRust's `LayoutStrategy`: sized, a slice, or a struct with a tail
+print lm_strategy -- the layout strategy of a layout metadata (MiniRust's `ComputeSize`)
+print mty_pbytes -- the payloads of the enums of a MiniRust type, at their offsets
+
+=== Expressions and states
+
+print val -- the values of the language
+print of_val -- a value as an expression
+print to_val -- the value of an expression that is a value
+print Closed -- the expression has no free variables but `X`
+print lang.subst -- the substitution of a variable by an expression
+print subst' -- the substitution of a binder (none for an anonymous one)
+print Skip -- a step that does nothing
+print Seq -- sequencing
+print Newlft -- the program of a new local lifetime (no operation)
+print Endlft -- the program of the end of a local lifetime (three steps)
+print state' -- the state of the language
 
 # =========================================================================== 2. Types
 = Types
@@ -982,19 +1035,6 @@ check fix_unfold_fold -- `fix_ty T ≅ T (fix_ty T)`
 check join_handle -- the handle of a spawned thread
 check spawn_type -- typing of `spawn`
 
-== Auxiliary names
-
-> Names used in the statements above, shown by their signatures only (their definitions are in the
-> sources; the explicit section variables they use are shown as parameters).
-
-sigs lft lifetime.static elctx llctx lctx_lft_incl lctx_lft_alive elctx_sat lkey lctx_lft_alive_count lcnt_ctx invctx lctx_ictx_alive ty_lft ty_outlives_E -- Lifetimes and lifetime contexts
-sigs type_context.path tctx_elt tctx tctx_extract_ctx unblock_tctx resolve_unblock_tctx typed_inv_instr cctx Mask proph_asn pred' predl predl_trans predl_trans' trans_upper fn_spec -- Type contexts, continuation contexts, specifications
-sigs syn_type syn_typel abstracted_syn_type indep_interp_of_syn_type syn_abstract vπ structₛ tstructₛ arrayₛ fbyte syn_bsize syn_align syn_layout syn_val syn_fval syn_fbytes sem_pmeta pbrel union_off struct_offs struct_size enum_ly tstruct_lay -- Syntactic types and their layouts
-sigs Isoₛ idₛ at_loc_mapₛ struct_mapₛ enum_mapₛ slice_mapₛ array_mapₛ uninit_pair_layout uninit_split_structₛ uninit_join_structₛ -- Maps between syntactic types
-sigs typeG typel TypeContractive ty_mty ty_bsize ty_align ty_bytes resolvel subtypel eqtypel struct_ty tstruct_ty own_slice int.int ghost_type pcell_pair_ty uniq_bor_loc uniq_bor_current uniq_bor_future uniq_bor_ξi array_to_list parray_to_list -- Semantic types
-sigs GhostOp GhostRet new_delete.delete spawn.spawn -- Programs
-sigs hlist plist plistc plist2 hmap hzip_with hreplicate preplicate psep plast pzip pforall to_xsum pinj pnone ponly IntoPlistc HForall_1 plast_map hlist_set -- Heterogeneous lists
-
 == Definitions used by the statements
 
 > Definitions that the statements above refer to, in full (the interface closure,
@@ -1081,6 +1121,161 @@ print inh_syn_type' -- the inhabitedness of a syntactic type, decided (the auxil
 print inh_syn_type -- the syntactic type is inhabited
 print uniq_cell_dflt -- the default value of the type of the prophecy variable of a unique borrow
 print uniq_cellₛ -- The prophecy variable backing a unique borrow
+print HForall2_1 -- a relation holds between the elements at the same positions of two heterogeneous lists
+print HForall2_2flip -- a relation holds between the elements of two heterogeneous lists, both ways (for type equality)
+print Iso -- an isomorphism of functions (`f` and `g` inverse to each other)
+print SemiIso -- `g` is a left inverse of `f`
+print TypeLftMorphism -- a type morphism with lifetimes and outlives-conditions computed from those of its argument
+print fb_plain -- the plain byte of a fancy byte, if it is not a byte-cell
+print fbs_decode -- the fancy bytes are plain and decode to the value at the MiniRust type
+print invctx_elt -- the elements of invariant contexts
+print invctx_elt_unwrap -- the lifetime of an element of an invariant context
+decl lft_open -- the open tokens that keep `κ` alive
+print p2replicate -- a product list over two lists of indices with `n` copies
+print pad_plain -- the bytes outside the fields of a tuple are plain
+print plist_to_vec -- a product list over `replicate n X` as a vector
+print proph_interp_of_syn_type -- the prophetic values of a syntactic type
+print psnoc -- a product list extended with a last component
+print rest_plain -- the bytes outside the payload of an enum (and outside the fields) are plain
+print struct_consₛ -- the map of a struct with a first field, from the maps of the field and of the rest
+print struct_relayₛ -- a struct seen at another layout parameter
+decl syn_bincl -- the map preserves fancy byte representations
+decl syn_bytes_pres -- the map preserves plain byte representations
+print ucfields -- the fields of the valid entries of a union whose types may have cells
+print ulm_val -- the value every byte list of the right length decodes to at the type of an uninitialized block
+decl union_fval -- the fancy value of a union from its chunks
+print union_offs -- the offsets of the fields of the effective layout of a union
+print ξl -- the prophecy variables of a value
+
+=== Lifetimes and lifetime contexts
+
+print lft -- lifetimes: finite sets of atomic lifetimes (intersection is union)
+print lifetime.static -- the static lifetime (the empty intersection)
+print elctx -- external lifetime contexts: inclusions between lifetimes
+print llctx -- local lifetime contexts: local lifetimes with their parents
+print lctx_lft_incl -- the lifetime contexts give the inclusion `κ ⊑ κ'`
+print lctx_lft_alive -- the lifetime contexts guard the aliveness of `κ`
+print elctx_sat -- the lifetime contexts satisfy the external lifetime context `E'`
+print lkey -- the key of a local lifetime: the lifetime and its parents
+print lctx_lft_alive_count -- opening tokens `κl` that keep `κ` alive changes the local lifetime context from `L` to `L'` (counts increased)
+decl lcnt_ctx -- the persistent part of the counting protocol of the local lifetimes
+print invctx -- invariant contexts: the invariants that may be open
+print lctx_ictx_alive -- the lifetimes of the invariant context are alive
+print ty_lft -- the lifetime of a type: the intersection of its lifetimes
+print ty_outlives_E -- the external lifetime context that a type outlives `κ`
+
+=== Type contexts, continuation contexts, specifications
+
+print type_context.path -- paths (the expressions of places)
+print tctx_elt -- type context elements: a path with an interpretation of its value
+print tctx -- type contexts: heterogeneous lists of elements
+print tctx_extract_ctx -- a type context is extracted from another, with the predicate transformer of the rearrangement
+print unblock_tctx -- the type context after the end of the lifetime `κ`: the places blocked at `κ` unblocked
+print resolve_unblock_tctx -- the resolution of a type context before the unblocking at `κ`
+print typed_inv_instr -- typing of an instruction that keeps the local lifetime context
+print cctx -- continuation contexts
+print Mask -- masks of invariant namespaces
+print proph_asn -- prophecy assignments: a value for each prophecy variable
+print pred' -- predicates over a value, a mask and a prophecy assignment
+print predl -- predicates over the values of a type context
+print predl_trans -- predicate transformers between the values of two type contexts
+print predl_trans' -- predicate transformers from a predicate on one value
+print trans_upper -- a predicate transformer on the upper part of a split type context
+print fn_spec -- function specifications: the precondition from the postconditions of the return and unwind paths
+
+=== Syntactic types and their layouts
+
+print syn_type -- syntactic types: the shapes of the values of types
+print syn_typel -- lists of syntactic types
+print abstracted_syn_type -- the abstract (prophetic) values of a syntactic type
+print indep_interp_of_syn_type -- the concrete values of a syntactic type (`~~𝔄`)
+print syn_abstract -- the abstract value of a concrete value
+print vπ -- the prophetic value of a concrete value at a prophecy assignment
+print structₛ -- the syntactic type of a struct (without an unsized tail)
+print tstructₛ -- the syntactic type of a struct with an unsized tail
+print arrayₛ -- the syntactic type of an array: a struct of `n` elements
+print fbyte -- fancy bytes: a byte-cell or a plain byte
+print syn_bsize -- the size in bytes of a syntactic type
+print syn_align -- the alignment of a syntactic type
+print syn_layout -- the size and alignment of a syntactic type
+print syn_val -- the MiniRust value of a concrete value, if any
+print syn_fval -- the fancy value of a concrete value (a cell is its group)
+print syn_fbytes -- the fancy bytes represent the value, with the cells of the regions `R`
+print sem_pmeta -- the pointer metadata of a prophetic value
+print pbrel -- the prophetic value is represented by the fancy bytes
+print union_off -- the offset of field `i` of a union in its effective layout
+print struct_offs -- the offsets of the fields of a struct
+print struct_size -- the size of a struct
+print enum_ly -- the effective layout of an enum
+print tstruct_lay -- the effective head layout of a struct with an unsized tail
+
+=== Maps between syntactic types
+
+print Isoₛ -- an isomorphism of syntactic types (preserving byte representations)
+print idₛ -- the identity map of a syntactic type
+print at_loc_mapₛ -- the map of a located value (shared references), from a map of its pointee
+print struct_mapₛ -- the field-wise map of structs
+print enum_mapₛ -- the variant-wise map of enums
+print slice_mapₛ -- the element-wise map of slices
+print array_mapₛ -- the element-wise map of arrays
+print uninit_pair_layout -- the struct layout of two uninitialized parts with no padding
+print uninit_split_structₛ -- the map splitting an uninitialized block into a pair of blocks
+print uninit_join_structₛ -- the map joining a pair of uninitialized blocks into one
+
+=== Semantic types
+
+decl typeG -- the ghost state of the type system
+print typel -- lists of types (heterogeneous)
+print TypeContractive -- a type constructor is contractive (for recursive types)
+print ty_mty -- the MiniRust type of a type
+print ty_bsize -- the size in bytes of a type
+print ty_align -- the alignment of a type
+print ty_bytes -- the bytes represent the value of a type
+print resolvel -- the resolutions of a list of types
+print subtypel -- element-wise subtyping of lists of types
+print eqtypel -- element-wise type equality of lists of types
+print struct_ty -- the type of a struct (without an unsized tail)
+print tstruct_ty -- the type of a struct with an unsized tail
+print own_slice -- boxes of slices
+print int.int -- the integer type `isize`
+print ghost_type -- ghost types: ownership without bytes
+print pcell_pair_ty -- the pair of a `PCell` and its permission
+print uniq_bor_loc -- the location of the referent of a unique borrow
+print uniq_bor_current -- the current value of the referent of a unique borrow
+print uniq_bor_future -- the prophesied final value of the referent of a unique borrow
+print uniq_bor_ξi -- the prophecy variable of a unique borrow
+print array_to_list -- the list of the elements of an array
+print parray_to_list -- the list of the components of a `plist` over `replicate n X`
+
+=== Programs
+
+print GhostOp -- a ghost operation: a no-op
+print GhostRet -- the function of a ghost operation returning its argument
+print new_delete.delete -- `delete [n; a; l]` frees the `n` bytes at `l`
+print spawn.spawn -- Rust's `thread::spawn`
+
+=== Heterogeneous lists
+
+print hlist -- heterogeneous lists
+print plist -- product lists (tuples over a list of indices)
+print plistc -- product lists of a constant type
+print plist2 -- product lists over two lists of indices
+print hmap -- the map of a heterogeneous list
+print hzip_with -- the zip of two heterogeneous lists
+print hreplicate -- a heterogeneous list of `n` copies
+print preplicate -- a product list of `n` copies
+print psep -- the split of a product list over `Xl ++ Yl`
+print plast -- the last component of a product list over `Xl ++ [X]`
+print pzip -- the zip of two product lists into pairs
+print pforall -- a predicate holds at every component of a product list
+print to_xsum -- a sum over a list of indices as an index and its component
+print pinj -- the injection at `i` into a sum over a list of indices
+print pnone -- the product list of options with `None` everywhere
+print ponly -- the product list of options with `o` at `i` and `None` elsewhere
+print IntoPlistc -- a list is the constant product list `yl`
+print HForall_1 -- a relation holds between the elements of two heterogeneous lists
+print plast_map -- the last component of a product list changed by `f`
+print hlist_set -- replacing the element at `i` of a heterogeneous list
 
 # =========================================================================== 3. Places
 = Place typing
@@ -1638,16 +1833,6 @@ check type_elaborated_drop -- the elaborated drop of `p ◁ₗown{n} lt` along a
 print dflags -- the linked drop flags `Fs`, of unknown values
 check type_elaborated_drop_flags -- the same with the linked flags `Fs` of the conditional drops in the context; the flags stay linked (`type_elaborated_drop` is the instance `Fs = []`)
 
-== Auxiliary names
-
-> Names used in the statements above, shown by their signatures only (their definitions are in the
-> sources; the explicit section variables they use are shown as parameters).
-
-sigs lpath blk_map StructLty ArrayFieldsLty tstruct_fplace lty_fold lty_pat pat_blk_lfts lty_size lty_align lty_rfn prfn_den lty_num_receipts syn_vsized syn_nslice syn_msize -- Place types
-sigs pctx_set pctx_app pctx_vpath pctx_vloc pctx_pos pctx_in pctx_mode pctx_holeb pctx_uend pctx_balv pctx_gopen pctx_gukpos pctx_reset pctx_retype uniq_bor_set_meta Idx shr_root_expr root_size_expr place_resolve.skipn -- Place contexts and programs
-sigs PctxNoShr PctxOwnedPath PctxMovable lty_wf_at lty_snode lty_gok lty_rsshape lty_resolve lty_rslv fields_rslv_pred fields_rslv_pred' struct_vpad_at fields_shr_view shr_view ltype_vown -- Side conditions and conversions
-sigs proj_paths idx_vals idx_models sub_len sub_wit -- Projections
-
 == Definitions used by the statements
 
 > Definitions that the statements above refer to, in full (the interface closure,
@@ -1754,6 +1939,93 @@ print pat_struct -- The patterns of the fields of a struct (missing ones are `Pa
 print pat_sum -- the pattern of an enum: that of the payload of its variant
 print pat_uniq -- the pattern of a unique borrow: that of its referent
 print place_rfn_wit -- a value witnessing the refinement of a place
+decl PlaceGhost -- the refinement of a place whose current value is given and whose final value is a prophecy variable
+print arr_rfn -- the element refinements of a part seen as an array
+print arr_split -- the element refinements of an array refinement
+print fb_chunk -- the bytes of element `j` of an array of elements of size `sz`
+print blk_lookup -- the prophecy index of the blocked place at a path
+print loc_dummy -- a dummy location
+print mty_tfields -- the fields of a MiniRust tuple type, with their offsets
+print pad_own_at -- the bytes of a tuple outside its fields
+print pctx_gpos -- the position of the hole of a context, below a place at a position
+print pctx_loc -- the location of the hole (of size `n`) in a place at a location with a value
+print pctx_movable -- the hole is a position a sized leaf can be moved out of
+print pctx_path -- the path of the hole, from a place at a path
+print prfn_dummy -- a refinement with a constant denotation
+print prfn_list -- the element refinements of a slice place
+print prfn_sum -- the refinement of an enum at a variant, from that of its payload
+print shr_num_receipts -- the number of time receipts held by an owned place for a blocked leaf
+print struct_fields -- the fields of the MiniRust type of a struct, with their offsets
+print uf_pat -- the valid entries of a union whose valid fields are the siblings and the field `i`
+print uniq_bor_retype -- the value of a unique borrow with a current value of another type
+print urfn_entries -- the refinements of the entries of an unfolded union
+
+=== Place types
+
+print lpath -- paths from the root of a place: field selectors, innermost first
+print blk_map -- blocking maps: the prophecy indices of the blocked places, by path
+print StructLty -- the place type of a struct without an unsized tail
+print ArrayFieldsLty -- the place type of an unfolded array
+print tstruct_fplace -- the place of a struct with a slice tail at a fat position: its head fields and its tail as a leaf
+print lty_fold -- the type of a place type, once folded
+print lty_pat -- the pattern of a place type (its blocked lifetimes)
+print pat_blk_lfts -- the blocked lifetimes of a pattern
+print lty_size -- the size in bytes of a place type
+print lty_align -- the alignment of a place type
+print lty_rfn -- the refinement of a place type, from its value, blocking map and path
+decl prfn_den -- the denotation of a refinement
+print lty_num_receipts -- the number of time receipts of a place type
+print syn_vsized -- the values are at the size of their MiniRust type (all but slices of unsized elements)
+print syn_nslice -- not a slice type
+print syn_msize -- the size of the pointee of a pointer at a metadata
+
+=== Place contexts and programs
+
+print pctx_set -- the value with the hole of the context replaced
+print pctx_app -- the composition of contexts: the hole of `K1` filled by `K2`
+print pctx_vpath -- the path of the hole of a context below a place rooted at a value
+print pctx_vloc -- the location of the hole of a context below a place rooted at a value
+print pctx_pos -- the position of the hole of a context
+print pctx_in -- the value is of the variants, valid union fields and slice lengths of the context
+print pctx_mode -- the number of laters of the hole, in a place with `m` laters
+print pctx_holeb -- the context is the empty one
+print pctx_uend -- the hole is the whole referent of the innermost unique borrow (its lifetime)
+print pctx_balv -- the lifetime to keep alive for a mutable borrow of the hole
+print pctx_gopen -- the hole is in the contents of an opened node below the innermost unique borrow
+print pctx_gukpos -- the kind of the position of the hole below the unique borrows
+print pctx_reset -- the value of the root with the hole replaced by a value of another type
+print pctx_retype -- the context with a hole of another type
+print uniq_bor_set_meta -- the value of a unique borrow with its depths and index replaced
+print Idx -- the indices of borrows
+print shr_root_expr -- the address of the referent of a pointer value
+print root_size_expr -- the program computing the size of the pointee of a fat pointer
+print place_resolve.skipn -- a sequence of `k` program steps
+
+=== Side conditions and conversions
+
+print PctxNoShr -- the hole is below no shared reference and no resolved unique borrow
+print PctxOwnedPath -- the hole is below owned pointers only
+print PctxMovable -- the hole is a position a sized leaf can be moved out of
+print lty_wf_at -- the well-formedness of a place type at a position
+print lty_snode -- the nodes of slice place types
+print lty_gok -- the condition of a hole below an opened node (its byte observation) or not (its fold for the lenders)
+print lty_rsshape -- the shape of a resolved place type, through opened nodes
+decl lty_resolve -- the resolution of a place type
+decl lty_rslv -- the resolution of a place type, with the predicate on its value
+print fields_rslv_pred -- the resolution of the fields of a struct, with a property for each field
+print fields_rslv_pred' -- the resolution of the fields of a struct, field `j` at path `fcode j ++ q`
+print struct_vpad_at -- the padding bytes of a struct at a location
+print fields_shr_view -- the shared views of the fields of a struct at their offsets
+decl shr_view -- the shared view of a value of a type at a location and lifetime
+decl ltype_vown -- the interpretation of a place type, at a fat position or not
+
+=== Projections
+
+print proj_paths -- the paths of the runtime indices of a projection
+print idx_vals -- the values of the index paths
+print idx_models -- the models of the index paths
+print sub_len -- the length of a sub-array of an array of length `n`
+print sub_wit -- the witness of a sub-array context: the inhabitant at every element
 
 # =========================================================================== 4. Send/Sync/Copy
 = Send, Sync, Copy
@@ -1786,9 +2058,20 @@ check type_soundness_closed -- the same, instantiated at the concrete `typeΣ`
 check type_soundness_machine -- on the machine, which stops at `Abort`: a run ends only by termination or an abort, never by UB
 check type_soundness_machine_closed -- the same, instantiated at the concrete `typeΣ`
 
-== Auxiliary names
+== Definitions used by the statements
 
-> Names used in the statements above, shown by their signatures only (their definitions are in the
-> sources; the explicit section variables they use are shown as parameters).
+> Definitions that the statements above refer to, in full (the interface closure,
+> `tools/interface/closure_check.py`).
 
-sigs typeΣ typePreG lrustGpreS lrustGS time_ctx nonracing_threadpool exit_cont llctx_interp elctx_interp tctx_interp -- Soundness
+=== Soundness
+
+decl typeΣ -- the global ghost state of the type system
+decl typePreG -- the ghost state of the type system, before initialization
+decl lrustGpreS -- the ghost state of the language, before initialization
+decl lrustGS -- the ghost state of the language
+decl time_ctx -- the invariant of the time receipts
+decl nonracing_threadpool -- no two threads of the pool race on a location
+print exit_cont -- the continuation that ends the program
+decl llctx_interp -- the interpretation of a local lifetime context
+print elctx_interp -- the interpretation of an external lifetime context
+print tctx_interp -- the interpretation of a type context

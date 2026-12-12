@@ -135,3 +135,33 @@ Fixpoint pctx_salv {𝔅 𝔄} (K: pctx 𝔅 𝔄) (κ: lft) : lft :=
 - `tools/interface/closure_check.py`: 0 referenced definitions without an entry.
 - `tools/unused_items.py`: 0 items (after deleting `pctx_vstart`, `pctx_fopen_app_vstart` and
   two unused new lemmas).
+
+## 8. Follow-up request: no "Auxiliary names" sections (user, 2026-12-12)
+
+Request: remove the "Auxiliary names" subsections of the interface report; print every item of
+them, with its definition in most or all cases, in a fitting section.
+
+Done in tools/interface/manifest.txt only (no .v change):
+
+- The five `== Auxiliary names` subsections (Language, Types, Place typing, Soundness) and their
+  `sigs` lines are deleted. Each `sigs` group became a `=== TITLE` sub-subsection (same titles:
+  "Integers and bytes", "Operators", …) of the `== Definitions used by the statements`
+  subsection of the same section, with one `print NAME -- DESCRIPTION` entry per name (218
+  names). Soundness had no such subsection; it now has one.
+- `closure_check.py` run to a fixpoint: 52 further definitions referenced by the new prints
+  were added as `print` entries to the flat lists of the `Definitions used by the statements`
+  subsections (final: 0 referenced definitions without an entry).
+- Header only (`decl`) instead of `print`, because their bodies pull in the ownership model,
+  the ghost-state plumbing or the byte/prophecy machinery (each would cascade into dozens of
+  internal definitions):
+  - ghost state: `typeG`, `typePreG`, `typeΣ`, `lrustGpreS`, `lrustGS`;
+  - lifetime logic and counting: `llctx_interp`, `lcnt_ctx`, `lft_open`;
+  - time receipts and races: `time_ctx`, `nonracing_threadpool`;
+  - ownership/sharing model: `ltype_vown`, `shr_view`, `lty_resolve`, `lty_rslv`;
+  - byte/prophecy machinery: `prfn_den`, `PlaceGhost`, `union_fval`, `syn_bincl`,
+    `syn_bytes_pres`.
+- Not changed: the `sigs Sized NoCell NoCellL Copy Send Sync ListCopy ListSend ListSync`
+  block of the Classes subsection ("Send, Sync, Copy"), which is not an "Auxiliary names"
+  section (the classes are explained in the prose above it).
+- `make interface`, `make interface-axioms` (accepted axioms only), `tools/unused_items.py`: see
+  §7 (unchanged results).
