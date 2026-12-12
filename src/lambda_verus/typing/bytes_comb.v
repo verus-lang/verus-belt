@@ -19,87 +19,18 @@ element only if their composition is: their conjunction is their separating conj
 ([mown_and]). Then guards with the same left-hand side of the frozen bytes of disjoint
 ranges combine into one guard ([guards_and_point]; [guards_mfp_sep]).
 
-A cell of size zero has no byte, so two of them may be at the same location in two disjoint
-ranges (at the end of one and the start of the other); the combination of disjoint ranges is
-stated for the types without zero-sized cells ([NoZCell]). The plain bytes and the move rights
-of the cells of one value are in different components of the camera and combine with no such
-condition ([mfpk], [guards_bytes_frz_b]). *)
+The frozen bytes of a cell of size zero hold no move right (its move right is in its
+permission, [gcell_perm]), so they are at no location: the frozen bytes of every value are at
+the locations of its range ([mfp_bytes_frz]). The plain bytes and the move rights of the cells
+of one value are in different components of the camera ([mfpk], [guards_bytes_frz_b]). *)
 
 Implicit Type 𝔄 𝔅: syn_type.
 
-(** ** Types without zero-sized cells *)
-
-(** A cell must be sized and of nonzero size; a struct without a tail has no zero-sized
-    cell if its fields have none; the other types must have no cell ([syn_nocell]). *)
-Fixpoint syn_nozcell (𝔄: syn_type) : bool :=
-  match 𝔄 with
-  | pcellₛ lm => lm_sized (`lm) && bool_decide (mty_size (lm_mty (`lm)) ≠ 0%nat)
-  | gstructₛ _ false 𝔄l => forallb syn_nozcell 𝔄l
-  | _ => syn_nocell 𝔄
-  end.
-
-(** As a class, solved by computation for a concrete type (as [NoCell]). *)
-Class NoZCell (𝔄: syn_type) : Prop := no_zcell : syn_nozcell 𝔄.
-Global Hint Extern 1 (NoZCell _) => exact I : typeclass_instances.
-
-Lemma syn_nocell_nozcell 𝔄 : syn_nocell 𝔄 → syn_nozcell 𝔄.
-Proof.
-  move: 𝔄. fix FIX 1. move=> 𝔄. destruct 𝔄; simpl; try (clear FIX; done).
-  destruct b; [clear FIX; done|]. intros H. induction l as [|𝔄 l IH]; [done|].
-  move: H => /= /andb_True [H1 H2]. apply andb_True. split; [by apply FIX|by apply IH].
-Qed.
-
-Global Instance nocell_nozcell 𝔄 : NoCell 𝔄 → NoZCell 𝔄.
-Proof. apply syn_nocell_nozcell. Qed.
-
-Lemma forallb_nocell_nozcell 𝔄l : forallb syn_nocell 𝔄l → forallb syn_nozcell 𝔄l.
+(** The types without cells are sized. *)
+Lemma forallb_nocell_sized 𝔄l : forallb syn_nocell 𝔄l → forallb syn_sized 𝔄l.
 Proof.
   induction 𝔄l as [|𝔄 𝔄l IH]; [done|]. simpl. intros [??]%andb_True. apply andb_True.
-  split; [by apply syn_nocell_nozcell|by apply IH].
-Qed.
-
-Lemma mapM_fval_lookup {𝔄l} (xs: plist (~~) 𝔄l) fvs k fv :
-  mapM id (plist_to_list (pmap (λ _ x, syn_fval x) xs)) = Some fvs → fvs !! k = Some fv →
-  ∃ 𝔅, 𝔄l !! k = Some 𝔅 ∧ ∃ x: ~~𝔅, syn_fval x = Some fv.
-Proof.
-  revert fvs k. induction 𝔄l as [|𝔄 𝔄l IH]; intros fvs k; simpl.
-  - intros [= <-]. done.
-  - destruct xs as [x xs]. destruct (syn_fval x) as [fv0|] eqn:Hx; [|done]. simpl.
-    destruct (mapM id _) as [fvs'|] eqn:Hm; [|done]. intros [= <-].
-    destruct k as [|k]; simpl.
-    + intros [= <-]. exists 𝔄. split; [done|]. by exists x.
-    + intros Hk. by apply (IH xs fvs').
-Qed.
-
-(** The cells of a value of a type without zero-sized cells have nonzero sizes. *)
-Lemma syn_nozcell_mcells 𝔄 : syn_nozcell 𝔄 →
-  ∀ (x: ~~𝔄) fv, syn_fval x = Some fv →
-    Forall (λ c, mty_size c.2 ≠ 0%nat) (mcells (syn_mty 𝔄) fv).
-Proof.
-  move: 𝔄. fix FIX 1. move=> 𝔄.
-  have Hnc : syn_nocell 𝔄 → ∀ (x: ~~𝔄) fv, syn_fval x = Some fv →
-    Forall (λ c, mty_size c.2 ≠ 0%nat) (mcells (syn_mty 𝔄) fv).
-  { clear FIX. intros Hn x fv Hx. rewrite syn_fval_nocell // in Hx.
-    apply fmap_Some in Hx as (v & _ & ->). rewrite mcells_lift. constructor. }
-  destruct 𝔄; try exact Hnc.
-  - clear FIX Hnc. simpl. intros [_ Hs]%andb_True x fv [= <-]. simpl.
-    apply Forall_singleton. by apply bool_decide_unpack in Hs.
-  - destruct b; [exact Hnc|]. clear Hnc. intros Hnz.
-    have HP : ∀ k 𝔅, l !! k = Some 𝔅 → ∀ (x: ~~𝔅) fv, syn_fval x = Some fv →
-      Forall (λ c, mty_size c.2 ≠ 0%nat) (mcells (syn_mty 𝔅) fv).
-    { induction l as [|𝔅 l IH]; intros k 𝔅' Hk; [done|].
-      move: Hnz => /= /andb_True [H1 H2]. destruct k as [|k]; simpl in Hk.
-      - injection Hk as <-. by apply FIX.
-      - by apply (IH H2 k). }
-    clear FIX. intros xs fv Hfv.
-    change (syn_fval (𝔄:=structₛ s l) xs) with
-      (FVTuple <$> mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) xs))) in Hfv.
-    apply fmap_Some in Hfv as (fvs & Hfvs & ->).
-    rewrite syn_mty_struct mcells_tuple. apply Forall_concat_imap. intros k fvk Hk.
-    destruct (mapM_fval_lookup xs fvs k fvk Hfvs Hk) as (𝔅 & H𝔅 & x & Hx).
-    rewrite /struct_fields lookup_zip_with list_lookup_fmap H𝔅 /=.
-    destruct (struct_offs s l !! k) as [o|]; simpl; [|constructor].
-    rewrite /mshift Forall_fmap. eapply Forall_impl; [by apply (HP k 𝔅 H𝔅 x)|]. done.
+  split; [by apply nocell_sized|by apply IH].
 Qed.
 
 (** ** Elements of the camera of the byte region *)
@@ -499,7 +430,7 @@ Section footprints.
       The plain bytes are elements of the byte map only, the move rights of the cells elements
       of the cells only. Two elements of different components combine whatever their
       locations, so the plain bytes and the move rights of the cells of a value combine with
-      no condition on zero-sized cells ([guards_bytes_frz_b]). *)
+      no condition ([guards_bytes_frz_b]). *)
 
   (** [P] is an element of one component ([b = true]: the byte map, [b = false]: the cells),
       with persistent facts. *)
@@ -654,13 +585,11 @@ Section footprints.
   Qed.
 
   Lemma mfp_fields_bytes_frz {𝔄l} l offs (tyl: typel 𝔄l) xs fbss :
-    forallb syn_nozcell 𝔄l →
     mfp (fields_bytes_frz l offs tyl xs fbss)
       (λ k, ∃ j (o: nat) 𝔅, offs !! j = Some o ∧ 𝔄l !! j = Some 𝔅 ∧ lrange (l +ₗ o) (syn_bsize 𝔅) k).
   Proof.
-    revert offs fbss. induction tyl as [|𝔄 𝔄l ty tyl IH]; intros offs fbss Hnz; simpl.
+    revert offs fbss. induction tyl as [|𝔄 𝔄l ty tyl IH]; intros offs fbss; simpl.
     { apply mfp_pers; apply _. }
-    move: Hnz => /andb_True [H1 H2].
     destruct offs as [|o offs], fbss as [|fb fbss]; try (apply mfp_pers; apply _).
     eapply mfp_mono; [|apply mfp_sep; [by apply mfp_bytes_frz_syn|by apply IH]].
     iIntros "_ !%". intros k [Hk|(j & o' & 𝔅 & Hj & H𝔅 & Hk)].
@@ -727,15 +656,15 @@ Section struct_grd.
 
   (** Combining the exact guards of the fields. *)
   Lemma guards_fields_xfrz {𝔄l} G F n l offs (tyl: typel 𝔄l) xs fbss :
-    forallb syn_nozcell 𝔄l → fields_disjoint (zip offs (syn_mty <$> 𝔄l)) →
+    fields_disjoint (zip offs (syn_mty <$> 𝔄l)) →
     fields_frz_xgrd G F n l offs tyl xs fbss ⊢ G &&{F; n}&&> fields_bytes_frz l offs tyl xs fbss.
   Proof.
-    revert offs fbss. induction tyl as [|𝔄 𝔄l ty tyl IH]; intros offs fbss Hnz Hd; simpl.
+    revert offs fbss. induction tyl as [|𝔄 𝔄l ty tyl IH]; intros offs fbss Hd; simpl.
     { iIntros "->". iApply (guards_weaken_rhs_wand with "[]"); [iApply (guards_true _ G)|].
       iIntros "!> _". iSplit; [done|]. by iIntros. }
-    move: Hnz => /andb_True [H1 H2]. destruct offs as [|o offs], fbss as [|fb fbss]; try by iIntros "[]".
+    destruct offs as [|o offs], fbss as [|fb fbss]; try by iIntros "[]".
     simpl in Hd. apply fields_disjoint_cons in Hd as [Hd0 Hd].
-    iIntros "[[_ #G0] Fs]". iDestruct (IH with "Fs") as "#Gs"; [done|done|].
+    iIntros "[[_ #G0] Fs]". iDestruct (IH with "Fs") as "#Gs"; [done|].
     iApply (guards_mfp_sep with "G0 Gs"); [by apply mfp_bytes_frz_syn|by apply mfp_fields_bytes_frz|].
     intros k Hk (j & o' & 𝔅 & Hj & H𝔅 & Hk').
     have Hz : zip offs (syn_mty <$> 𝔄l) !! j = Some (o', syn_mty 𝔅).
@@ -886,17 +815,15 @@ Section struct_grd.
     iSplit; [done|]. by iApply Hag.
   Qed.
 
-  (** ... and back, for fields without zero-sized cells, at the frozen bytes of the fields and
-      of the padding, ... *)
+  (** ... and back, at the frozen bytes of the fields and of the padding, ... *)
   Lemma bytes_xgrd_struct_r {𝔄l} G F n L (ty: type (structₛ L 𝔄l)) (tyl: typel 𝔄l) l
       (xs: ~~(structₛ L 𝔄l)) fbss bs :
-    forallb syn_nozcell 𝔄l →
     fields_frz_xgrd G F n l (struct_offs L 𝔄l) tyl xs fbss -∗ ⌜ptr_valid_range l (struct_size L 𝔄l)⌝ -∗
       (G &&{F; n}&&> struct_vpad_at L false 𝔄l (syn_pmeta xs) l bs) -∗
       bytes_xgrd G F n ty l xs (fill_fields (zip (struct_offs L 𝔄l) fbss) (inr <$> bs)).
   Proof.
-    iIntros (Hnz) "Fg %Hv #Pg".
-    iDestruct (guards_fields_xfrz with "Fg") as "#Gf"; [done|apply struct_fields_disjoint|].
+    iIntros "Fg %Hv #Pg".
+    iDestruct (guards_fields_xfrz with "Fg") as "#Gf"; [apply struct_fields_disjoint|].
     iDestruct (guards_mfp_sep with "Gf Pg") as "#G2";
       [by apply mfp_fields_bytes_frz|apply mfp_struct_vpad_at|..].
     { intros k (j & o & 𝔅 & Ho & H𝔅 & i & Hi & ->) (i' & Hi' & Hn & Heq).
@@ -929,41 +856,23 @@ Section struct_grd.
   (** ... and at some frozen bytes, ... *)
   Lemma bytes_grd_struct_r {𝔄l} G F n L (ty: type (structₛ L 𝔄l)) (tyl: typel 𝔄l) l
       (xs: ~~(structₛ L 𝔄l)) :
-    forallb syn_nozcell 𝔄l →
     fields_frz_grd G F n l (struct_offs L 𝔄l) tyl xs -∗ ⌜ptr_valid_range l (struct_size L 𝔄l)⌝ -∗
       (∃ bs, G &&{F; n}&&> struct_vpad_at L false 𝔄l (syn_pmeta xs) l bs) -∗
       bytes_grd G F n ty l xs.
   Proof.
-    iIntros (Hnz) "Fg %Hv (%bs & #Pg)". iDestruct (fields_frz_grd_xgrd with "Fg") as (fbss) "Fg".
+    iIntros "Fg %Hv (%bs & #Pg)". iDestruct (fields_frz_grd_xgrd with "Fg") as (fbss) "Fg".
     iApply bytes_xgrd_grd. by iApply (bytes_xgrd_struct_r with "Fg [] Pg").
   Qed.
 
   Lemma bytes_grd_struct {𝔄l} G F n L (ty: type (structₛ L 𝔄l)) (tyl: typel 𝔄l) l
       (xs: ~~(structₛ L 𝔄l)) :
-    forallb syn_nozcell 𝔄l →
     bytes_grd G F n ty l xs ⊣⊢
       fields_frz_grd G F n l (struct_offs L 𝔄l) tyl xs ∗ ⌜ptr_valid_range l (struct_size L 𝔄l)⌝ ∗
       ∃ bs, G &&{F; n}&&> struct_vpad_at L false 𝔄l (syn_pmeta xs) l bs.
   Proof.
-    intros Hnz. iSplit; [iApply bytes_grd_struct_l|].
-    iIntros "(Fs & Hv & Pd)". iApply (bytes_grd_struct_r with "Fs Hv Pd"). done.
+    iSplit; [iApply bytes_grd_struct_l|].
+    iIntros "(Fs & Hv & Pd)". iApply (bytes_grd_struct_r with "Fs Hv Pd").
   Qed.
 End struct_grd.
 
-Section frz_sep.
-  Context `{!typeG Σ}.
 
-End frz_sep.
-
-Lemma syn_nozcell_sized 𝔄 : syn_nozcell 𝔄 → syn_sized 𝔄.
-Proof.
-  intros H. destruct 𝔄; try (apply nocell_sized; exact H).
-  - simpl in H. apply andb_True in H as [? _]. by rewrite syn_sized_pcell.
-  - destruct b; [apply nocell_sized; exact H|done].
-Qed.
-
-Lemma forallb_nozcell_sized 𝔄l : forallb syn_nozcell 𝔄l → forallb syn_sized 𝔄l.
-Proof.
-  induction 𝔄l as [|𝔄 𝔄l IH]; [done|]. move=> /= /andb_True [??]. apply andb_True.
-  split; [by apply syn_nozcell_sized|by apply IH].
-Qed.

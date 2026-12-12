@@ -13,7 +13,7 @@ shared views.
   [x.1] is shared at [β];
 - [&*x] for [x: Box<(i32, i32)>] (no padding) whose field [x.0] is shared at [β];
 - [&*x] for the pair [x: Box<(PCell<i32>, PointsTo<i32>)>] of [PCell::new] ([pcell_pair_ty]:
-  a cell of 4 bytes, so [NoZCell]) whose permission field is shared at [β]: the move right
+  a cell of 4 bytes) whose permission field is shared at [β]: the move right
   of the cell and the guards of the bytes combine ([shr_view_struct]); [PCell::borrow] takes
   shared references to the two fields, which are fields of the result
   ([type_shr_ty_field_instr], as in [pcell_example.v]);

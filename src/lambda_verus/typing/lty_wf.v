@@ -109,11 +109,10 @@ Section lty_wf.
       [design_docs/shrblocked-lty.md] §2.3): no moved-out, blocked, reserved-blocked or opened
       node, unique borrows only with a leaf referent ([lty_uleaf]) and resolved unique borrows
       only with a sized leaf referent ([lty_ruleaf]); the compound nodes are structs (without a
-      tail, or with a slice place of elements without zero-sized cells as their tail,
-      [ltys_tshrin]), enums at a variant and unions at a field whose fields (but such a tail) and
-      payloads have no zero-sized cells ([NoZCell]: the guards of their bytes combine), boxes
-      with a sized pointee or with a slice place of elements without zero-sized cells as their
-      pointee, the slice place of an array of elements without zero-sized cells, and slice
+      tail, or with a slice place of sized elements as their tail, [ltys_tshrin]), enums at a
+      variant and unions at a field whose fields (but such a tail) and payloads are sized,
+      boxes with a sized pointee or with a slice place of sized elements as their pointee, the
+      slice place of an array of sized elements, and slice
       places: arrays, split slices of the same folded types and slices of folded elements
       ([lty_sshape]); the leaves are unblocked and shared-blocked leaves (a nested
       shared-blocked compound place is sized), shared references and resolved leaves ([OfRes],
@@ -168,17 +167,17 @@ Section lty_wf.
     | _ => False
     end.
 
-  (** The elements of a slice place have no zero-sized cells. *)
-  Definition lty_enozcell {𝔄} (lt: lty 𝔄) : Prop :=
-    match 𝔄 with sliceₛ 𝔅 => syn_nozcell 𝔅 | _ => False end.
+  (** The elements of a slice place are sized. *)
+  Definition lty_esized {𝔄} (lt: lty 𝔄) : Prop :=
+    match 𝔄 with sliceₛ 𝔅 => syn_sized 𝔅 | _ => False end.
 
-  (** The fields of a struct with an unsized tail shared as a whole: the head fields have no
-      zero-sized cells, the last one is a slice place of elements without zero-sized cells. *)
+  (** The fields of a struct with an unsized tail shared as a whole: the head fields are sized,
+      the last one is a slice place of sized elements. *)
   Fixpoint ltys_tshrin {𝔅l} (lts: hlist lty 𝔅l) : Prop :=
     match lts with
     | +[] => False
-    | @hcons _ _ 𝔅 _ lt lts' => if hnilb lts' then lty_sshape lt ∧ lty_enozcell lt
-        else syn_nozcell 𝔅 ∧ ltys_tshrin lts'
+    | @hcons _ _ 𝔅 _ lt lts' => if hnilb lts' then lty_sshape lt ∧ lty_esized lt
+        else syn_sized 𝔅 ∧ ltys_tshrin lts'
     end.
 
   Fixpoint lty_shrinb (u: bool) {𝔄} (lt: lty 𝔄) : Prop :=
@@ -204,26 +203,26 @@ Section lty_wf.
         lty_is_cpd lt' ∧ lty_vcl lt' ∧ lty_shrinb false lt')
     | @ShrBlocked _ _ 𝔅 lt' _ =>
         lty_shrinb u lt' ∧ (lty_ofty lt' = false → syn_sized 𝔅 ∧ lty_is_cpd lt')
-    | @GStructLty _ _ 𝔄l _ u' lts => (if u' then ltys_tshrin lts else forallb syn_nozcell 𝔄l) ∧
+    | @GStructLty _ _ 𝔄l _ u' lts => (if u' then ltys_tshrin lts else forallb syn_sized 𝔄l) ∧
         (fix go {𝔅l} (lts: hlist lty 𝔅l) : Prop :=
           match lts with
           | +[] => True
           | lt' +:: lts' => lty_shrinb u lt' ∧ go lts'
           end) _ lts
-    | @SumLty _ _ 𝔅l _ _ i lt' => syn_nozcell (𝔅l !!ₗ i) ∧ lty_shrinb u lt'
-    (* A box with a sized pointee, or with a slice place of elements without zero-sized cells
-       as its pointee: its shared value has the location and the bytes of the refinement
+    | @SumLty _ _ 𝔅l _ _ i lt' => syn_sized (𝔅l !!ₗ i) ∧ lty_shrinb u lt'
+    (* A box with a sized pointee, or with a slice place of sized elements as its pointee: its
+       shared value has the location and the bytes of the refinement
        ([prfn_sval]). *)
-    | @OwnPtrLty _ _ 𝔅 _ lt' => (syn_sized 𝔅 ∨ lty_sshape lt' ∧ lty_enozcell lt') ∧ lty_shrinb u lt'
-    (* An unfolded union whose valid fields have no zero-sized cells: its shared value has the
+    | @OwnPtrLty _ _ 𝔅 _ lt' => (syn_sized 𝔅 ∨ lty_sshape lt' ∧ lty_esized lt') ∧ lty_shrinb u lt'
+    (* An unfolded union whose valid fields are sized: its shared value has the
        chunks of the refinement and the shared values of the valid fields ([prfn_sval]). *)
     | UnionLty _ _ lts => foldr and True
-        (hcmap (λ 𝔅 ol, match ol with Some lt' => syn_nozcell 𝔅 ∧ lty_shrinb u lt' | None => True end) lts)
+        (hcmap (λ 𝔅 ol, match ol with Some lt' => syn_sized 𝔅 ∧ lty_shrinb u lt' | None => True end) lts)
     (* The elements of a slice place of folded elements are unblocked leaves. *)
     | SliceLty _ => True
     (* The contents of the slice nodes are exactly shareable. *)
     | @AsSliceLty _ _ 𝔅 _ _ ty lt' =>
-        syn_nozcell 𝔅 ∧ lty_fold lt' = slice_ty ty ∧ lty_sshape lt' ∧ lty_shrinb false lt'
+        syn_sized 𝔅 ∧ lty_fold lt' = slice_ty ty ∧ lty_sshape lt' ∧ lty_shrinb false lt'
     | ArrayLty _ lt' => lty_shrinb false lt'
     | ConcatLty l r _ => lty_fold r = lty_fold l ∧ lty_shrinb false l ∧ lty_shrinb false r
     | _ => False
@@ -239,14 +238,13 @@ Section lty_wf.
     | _ => False
     end.
 
-  (** The pointee of a shareable box: sized, or a slice place of elements without zero-sized
-      cells. *)
-  Lemma lty_box_shrin_enozcell {𝔄} (lt: lty 𝔄) :
-    syn_sized 𝔄 ∨ lty_sshape lt ∧ lty_enozcell lt → ∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_nozcell 𝔅.
+  (** The pointee of a shareable box: sized, or a slice place of sized elements. *)
+  Lemma lty_box_shrin_esized {𝔄} (lt: lty 𝔄) :
+    syn_sized 𝔄 ∨ lty_sshape lt ∧ lty_esized lt → ∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_sized 𝔅.
   Proof. intros [Hz|[_ He]] ? ->; [by apply syn_sized_slice in Hz|exact He]. Qed.
 
   Lemma lty_box_shrin_ssized {𝔄} (lt: lty 𝔄) :
-    syn_sized 𝔄 ∨ lty_sshape lt ∧ lty_enozcell lt → syn_sized 𝔄 ∨ lty_sshape lt.
+    syn_sized 𝔄 ∨ lty_sshape lt ∧ lty_esized lt → syn_sized 𝔄 ∨ lty_sshape lt.
   Proof. intros [?|[? _]]; by [left|right]. Qed.
 
   Fixpoint ltys_shrinb (u: bool) {𝔄l} (lts: hlist lty 𝔄l) : Prop :=
@@ -262,14 +260,14 @@ Section lty_wf.
 
   Lemma lty_shrin_struct u {𝔄l} L u' (lts: hlist lty 𝔄l) :
     lty_shrinb u (GStructLty L u' lts) ↔
-      (if u' then ltys_tshrin lts else forallb syn_nozcell 𝔄l) ∧ ltys_shrinb u lts.
+      (if u' then ltys_tshrin lts else forallb syn_sized 𝔄l) ∧ ltys_shrinb u lts.
   Proof. cbn [lty_shrinb]. by rewrite ltys_shrin_fix. Qed.
 
   Lemma ltys_tshrin_inv {𝔄l} (lts: hlist lty 𝔄l) :
     ltys_tshrin lts →
     ∃ 𝔄lb 𝔅 (lb: hlist lty 𝔄lb) (lt: lty (sliceₛ 𝔅)),
       existT 𝔄l lts = existT (𝔄lb ++ [sliceₛ 𝔅]) (lb h++ +[lt]) ∧
-      forallb syn_nozcell 𝔄lb ∧ lty_sshape lt ∧ syn_nozcell 𝔅.
+      forallb syn_sized 𝔄lb ∧ lty_sshape lt ∧ syn_sized 𝔅.
   Proof.
     induction lts as [|𝔄 𝔄l lt lts IH]; [done|]. destruct lts as [|lt' lts'].
     - intros [Hs Hz]. destruct 𝔄; try done. exists [], _, +[], lt. by split_and!.
@@ -290,7 +288,7 @@ Section lty_wf.
   (** A sized shareable struct has no tail. *)
   Lemma lty_shrin_struct_sized u {𝔄l} L u' (lts: hlist lty 𝔄l) :
     lty_shrinb u (GStructLty L u' lts) → syn_sized (gstructₛ L u' 𝔄l) →
-    u' = false ∧ forallb syn_nozcell 𝔄l ∧ ltys_shrinb u lts.
+    u' = false ∧ forallb syn_sized 𝔄l ∧ ltys_shrinb u lts.
   Proof.
     rewrite lty_shrin_struct. intros [Ht Hs] Hz. destruct u'; [|done].
     exfalso. by apply (ltys_tshrin_unsized L lts).
@@ -316,12 +314,12 @@ Section lty_wf.
     match lt with
     | OfTy _ | UniqBlocked _ _ | RsvBlocked _ _ _ | OfRes _ | Moved _ | DropBlocked _ _ => True
     (* The contents of a shared-blocked place ([lty_shrin]): sized, not at a fat position, or
-       of [lty_ushapeb] (a slice place of elements without zero-sized cells, or a struct with
-       such a tail) at the position of the node. *)
+       of [lty_ushapeb] (a slice place of sized elements, or a struct with such a tail) at the
+       position of the node. *)
     | @ShrBlocked _ _ 𝔅 lt' _ =>
         (lty_shrinb true lt' ∧
           (lty_ofty lt' = false → (syn_sized 𝔅 ∨ lty_ushapeb lt' = true ∧ wp_res s = false ∧
-            ∀ ℭ, 𝔅 = sliceₛ ℭ → syn_nozcell ℭ) ∧ lty_is_cpd lt')) ∧
+            ∀ ℭ, 𝔅 = sliceₛ ℭ → syn_sized ℭ) ∧ lty_is_cpd lt')) ∧
         lty_wfg (wpos_blk s (if lty_ushapeb lt' then wp_uk s else uk_in (wp_uk s))) lt'
     | UniqLty lt' _ => lty_wfg (wpos_uniq s) lt'
     (* The pointee of a box is at a fat position ([own_node]): it may be unsized. *)
@@ -1312,18 +1310,17 @@ Section lty_shrin.
     all: by destruct (lty_shrin_struct_sized _ _ _ _ Hs Hz) as (-> & _).
   Qed.
 
-  (** A slice place of elements without zero-sized cells byte-observable as a part of a slice
+  (** A slice place of sized elements byte-observable as a part of a slice
       place is byte-observable at the root of a region. *)
   Lemma lty_uniq_bor_ok_sshape_uroot {𝔄} (lt: lty 𝔄) :
-    lty_sshape lt → lty_enozcell lt → lty_uniq_bor_ok UESl lt → lty_uniq_bor_ok URoot lt.
+    lty_sshape lt → lty_esized lt → lty_uniq_bor_ok UESl lt → lty_uniq_bor_ok URoot lt.
   Proof.
-    destruct lt; simpl; try done; intros _ He [Hn H]; split; simpl in *; try done;
-      try (by apply syn_nozcell_sized); split; [by apply syn_nozcell_sized|done].
+    destruct lt; simpl; try done; intros _ He [Hn H]; split; simpl in *; done.
   Qed.
 
   (** A shareable place is byte-observable where it is not fat. *)
   Lemma lty_shrin_bok u {𝔄} (lt: lty 𝔄) :
-    lty_shrinb u lt → (∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_nozcell 𝔅) →
+    lty_shrinb u lt → (∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_sized 𝔅) →
     (syn_sized 𝔄 → lty_uniq_bor_ok UIn lt) ∧ (lty_sshape lt → lty_uniq_bor_ok UESl lt).
   Proof.
     revert u. induction 𝔄, lt as [𝔄 ty|𝔄 ty α0|𝔄 lt0 κ0 IH0|𝔄 n0 lt0 IH0|𝔄l L u' lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt0 κ0 IH0|𝔄 ty|𝔄 lt0 κ0 IH0|𝔄 ty|𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind'; intros u Hs He; simpl in Hs; try done;
@@ -1334,12 +1331,12 @@ Section lty_shrin.
       [apply (lty_uniq_bor_ok_uin_uroot u); [|done|done];
        apply (IH0 u); [done| |done]; intros ? ->; by apply syn_sized_slice in Hzp
       |apply lty_uniq_bor_ok_sshape_uroot; [done|done|];
-       apply (IH0 u); [done|by apply (lty_box_shrin_enozcell lt0); right|done]]).
+       apply (IH0 u); [done|by apply (lty_box_shrin_esized lt0); right|done]]).
     all: try (lazymatch goal with |- lty_uniq_bor_ok _ (UnionLty _ _ _) => idtac end;
       split; [done|]; rewrite foldr_and_hcmap HForall_hlookup_iff=> j;
       move: Hs; rewrite foldr_and_hcmap HForall_hlookup_iff=> Hs; specialize (Hs j);
       have Hl := HForall_hlookup _ _ j IH; cbn beta in *; destruct (lts +!! j) as [lt|]; [|done];
-      destruct Hs as [Hnz Hs]; have Hz' := syn_nozcell_sized _ Hnz;
+      destruct Hs as [Hnz Hs]; have Hz' := Hnz;
       apply (Hl lt eq_refl u); [done| |done]; intros ? Heq; rewrite Heq in Hz'; by apply syn_sized_slice in Hz').
     - destruct Hs as [_ [Hl|Hl]]; destruct lt0; simpl in Hl; try done; cbn; repeat split; try done.
       + by destruct lt0.
@@ -1348,19 +1345,19 @@ Section lty_shrin.
     - apply (lty_shrin_struct_sized _ L) in Hs as (-> & Hnz & Hs); [|done]. split; [done|].
       rewrite ltys_bok_fix. clear He Hz. induction IH as [|𝔅 𝔅l lt lts Hlt _ IH']; [done|].
       move: Hnz => /andb_True [Hz1 Hz2]. destruct Hs as [Hs1 Hs2]. split; [|by apply IH'].
-      have Hz1' := syn_nozcell_sized _ Hz1. apply (Hlt u); [done| |done].
+      have Hz1' := Hz1. apply (Hlt u); [done| |done].
       intros ? ->. by apply syn_sized_slice in Hz1'.
     - destruct Hs as [Hs _]. split; [done|].
       destruct (lty_ushapeb ltc) eqn:Hsh; [exfalso; by eapply lty_ushapeb_sized|].
       apply (IHc u); [done| |done]. intros ? ->. by apply syn_sized_slice in Hz.
-    - destruct Hs as [Hnz Hs]. have Hz' := syn_nozcell_sized _ Hnz. split; [done|].
+    - destruct Hs as [Hnz Hs]. have Hz' := Hnz. split; [done|].
       apply (IH u); [done| |done]. intros ? Heq. rewrite Heq in Hz'. by apply syn_sized_slice in Hz'.
     - destruct Hs as (_ & Hzr & _). by split.
-    - have Hz := syn_nozcell_sized _ (He _ eq_refl). split; [done|]. apply (IH false); [done| |done].
+    - have Hz := (He _ eq_refl). split; [done|]. apply (IH false); [done| |done].
       intros ? ->. by apply syn_sized_slice in Hz.
     - destruct Hs as (Hlr & Hs1 & Hs2). destruct Hsh as [Hsh1 Hsh2].
       split; [done|]. split; [by apply (IH1 false)|by apply (IH2 false)].
-    - destruct Hs as (Hnz & Hf & Hsh & Hs). have ? := syn_nozcell_sized _ Hnz.
+    - destruct Hs as (Hnz & Hf & Hsh & Hs). have ? := Hnz.
       split; [done|]. apply (IH false); [done|by intros ? [= <-]|done].
   Qed.
 
@@ -1410,7 +1407,7 @@ Section lty_shrin.
   (** A place of [lty_ushapeb] at a fat position (not a part of a slice place, nor in the
       referent of a resolved unique borrow) can become shared-blocked. *)
   Lemma lty_wfg_shrblk_intro_ufat s {𝔄} (lt: lty 𝔄) α :
-    lty_ushrin lt → lty_ushapeb lt = true → (∀ ℭ, 𝔄 = sliceₛ ℭ → syn_nozcell ℭ) →
+    lty_ushrin lt → lty_ushapeb lt = true → (∀ ℭ, 𝔄 = sliceₛ ℭ → syn_sized ℭ) →
     wp_part s = false → wp_res s = false → wp_uk s ≠ UESl →
     lty_wfg s lt → lty_wfg s (ShrBlocked lt α).
   Proof.
@@ -1423,7 +1420,7 @@ Section lty_shrin.
   Qed.
 
   Lemma lty_wfg_shrblk_intro_fat s {𝔄} (lt: lty 𝔄) α :
-    lty_ushrin lt → lty_sshape lt → (∀ ℭ, 𝔄 = sliceₛ ℭ → syn_nozcell ℭ) →
+    lty_ushrin lt → lty_sshape lt → (∀ ℭ, 𝔄 = sliceₛ ℭ → syn_sized ℭ) →
     wp_part s = false → wp_res s = false → wp_uk s ≠ UESl →
     lty_wfg s lt → lty_wfg s (ShrBlocked lt α).
   Proof.
@@ -1448,7 +1445,7 @@ Section lty_shrin.
 
   (** The witness of the refinement of a shareable place is its value. *)
   Lemma lty_rfn_wit {𝔄} (lt: lty 𝔄) :
-    lty_shrin lt → syn_sized 𝔄 ∨ lty_sshape lt → (∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_nozcell 𝔅) →
+    lty_shrin lt → syn_sized 𝔄 ∨ lty_sshape lt → (∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_sized 𝔅) →
     ∀ x ζm q, prfn_wit (lty_rfn lt x ζm q) = x.
   Proof.
     induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|
@@ -1459,28 +1456,28 @@ Section lty_shrin.
     - (* A box. *)
       destruct Hs as [Hzp Hs]. destruct x as [[l' bs] y]. simpl. f_equal.
       apply IH; [done|by apply lty_box_shrin_ssized|].
-      by apply (lty_box_shrin_enozcell lt).
+      by apply (lty_box_shrin_esized lt).
     - (* A struct (sized: without a tail). *)
       destruct Hz as [Hz|[]]. apply (lty_shrin_struct_sized _ L) in Hs as (_ & Hnz & Hs); [|done].
       rewrite lty_rfn_struct /=. generalize 0%nat as j. revert x. clear Hz He.
       induction IH as [|𝔅 𝔅l lt lts Hlt _ IH']; intros x j; [by destruct x|].
       destruct x as [y x]. move: Hnz => /andb_True [Hz1 Hz2]. destruct Hs as [Hs1 Hs2].
       rewrite fields_rfn_cons /=. f_equal; [|by apply IH'].
-      apply Hlt; [done|left; by apply syn_nozcell_sized|]. intros ? ->.
-      by apply syn_nozcell_sized, syn_sized_slice in Hz1.
+      apply Hlt; [done|left; done|]. intros ? ->.
+      by apply syn_sized_slice in Hz1.
     - (* A shared-blocked place. *)
       destruct Hs as [Hs _]. destruct Hz as [Hz|[]]. simpl. apply IHc; [done|by left|done].
     - (* An enum. *)
       destruct Hs as [Hnz Hs]. simpl. destruct (psum_proj i x) as [y|] eqn:Hy;
         [|by rewrite /prfn_dummy ?prfn_wit_inl].
       rewrite /prfn_sum /= psum_map1_pinj (psum_proj_Some _ _ _ Hy). f_equal.
-      apply IH; [done|left; by apply syn_nozcell_sized|]. intros ? Heq.
-      have Hz' := syn_nozcell_sized _ Hnz. rewrite Heq in Hz'. by apply syn_sized_slice in Hz'.
+      apply IH; [done|left; done|]. intros ? Heq.
+      have Hz' := Hnz. rewrite Heq in Hz'. by apply syn_sized_slice in Hz'.
     - (* A slice of folded elements. *)
       rewrite /= -list_fmap_compose (list_fmap_ext _ id); [apply list_fmap_id|].
       intros ??. by rewrite /= prfn_wit_in.
     - (* An array of elements. *)
-      have Hz' := He _ eq_refl. have Hs' := syn_nozcell_sized _ Hz'.
+      have Hz' := He _ eq_refl. have Hs' := Hz'.
       rewrite /= fmap_app -{3}(take_drop n x). f_equal.
       + apply list_eq=> j. rewrite list_lookup_fmap list_lookup_imap.
         rewrite -option_fmap_compose (option_fmap_ext _ id); [apply option_fmap_id|].
@@ -1497,7 +1494,7 @@ Section lty_shrin.
       have Hl := length_lty_rfn_sshape lt (array_to_list x) ζm (fcode 0 ++ q) Hsh.
       rewrite length_array_to_list in Hl.
       rewrite pmap_parray_set //.
-      have He' : ∀ 𝔅, sliceₛ 𝔄 = sliceₛ 𝔅 → syn_nozcell 𝔅 by intros ? [= <-].
+      have He' : ∀ 𝔅, sliceₛ 𝔄 = sliceₛ 𝔅 → syn_sized 𝔅 by intros ? [= <-].
       have W := IH Hs (or_intror Hsh) He' (array_to_list x) ζm (fcode 0 ++ q).
       rewrite (lty_rfn_sshape lt) // in W. simpl in W. rewrite W.
       rewrite (parray_set_full _ _ x); [|by rewrite length_array_to_list].
@@ -1512,7 +1509,7 @@ Section lty_shrin.
       have Hl := HForall_hlookup _ _ j IH. cbn beta in *.
       destruct (lts +!! j) as [lt|], (xs -!! j) as [y|]; simpl;
         [|by destruct (proj2 Hj) as [? ?]; [eexists|]|by destruct (proj1 Hj) as [? ?]; [eexists|]|done].
-      destruct Hs as [Hnz Hs]. have Hz' := syn_nozcell_sized _ Hnz. f_equal.
+      destruct Hs as [Hnz Hs]. have Hz' := Hnz. f_equal.
       apply (Hl lt eq_refl); [done|by left|]. intros ? Heq. rewrite Heq in Hz'. by apply syn_sized_slice in Hz'.
   Qed.
 
@@ -1626,13 +1623,13 @@ Section lty_shrin.
     - destruct Ht as [Hsh He]. destruct x. f_equal. apply lty_rfn_wit; [done|by right|].
       intros ? ->. exact He.
     - destruct Ht as [Hz1 Ht]. f_equal; [|by apply IH].
-      apply lty_rfn_wit; [done|left; by apply syn_nozcell_sized|]. intros ? ->.
-      by apply syn_nozcell_sized, syn_sized_slice in Hz1.
+      apply lty_rfn_wit; [done|left; done|]. intros ? ->.
+      by apply syn_sized_slice in Hz1.
   Qed.
 
   (** The value shared of an exactly shareable place is its value. *)
   Lemma lty_rfn_sval_exact {𝔄} (lt: lty 𝔄) :
-    lty_shrin lt → syn_sized 𝔄 ∨ lty_sshape lt → (∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_nozcell 𝔅) →
+    lty_shrin lt → syn_sized 𝔄 ∨ lty_sshape lt → (∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_sized 𝔅) →
     ∀ x ζm q y, prfn_sval (lty_rfn lt x ζm q) y → y = x.
   Proof.
     intros Hs Hz He x ζm q y Hy. rewrite (prfn_sval_nu _ _ (lty_rfn_nu lt Hs x ζm q) Hy).

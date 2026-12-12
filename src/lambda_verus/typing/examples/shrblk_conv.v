@@ -89,7 +89,7 @@ Section shrblk_conv.
       (λ post '-[x], post -[x]).
   Proof.
     intros K. apply (type_shrblk_unfold_array_instr _ _ _ p 2 K i32t α);
-      [done|by vm_compute|solve_typing].
+      [done|solve_typing].
   Qed.
 
   (* [Option<i32>], at the tagged layout. *)

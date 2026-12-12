@@ -1017,7 +1017,7 @@ Section share.
             d g tid l G with "Gs V") as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|..].
           iEval (cbn [lty_view]; rewrite Hn /=) in "Vh". iDestruct "Vh" as "#Vh".
           have Hz : syn_sized ℭ by rename select (Sized ℭ) into Hz'; exact Hz'.
-          have He : ∀ 𝔇, ℭ = sliceₛ 𝔇 → syn_nozcell 𝔇 by intros ? ->; apply syn_sized_slice in Hz.
+          have He : ∀ 𝔇, ℭ = sliceₛ 𝔇 → syn_sized 𝔇 by intros ? ->; apply syn_sized_slice in Hz.
           iAssert (shr_view (pctx_slft K κ ⊓ β) (lty_fold lt0) (pctx_get K z) dh M tid
             (pctx_loc K (lty_size (ShrBlocked lt0 β)) z l)) as "#Vs".
           { iDestruct "Vh" as (y' Hy') "Vh'".

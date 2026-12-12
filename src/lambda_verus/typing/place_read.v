@@ -471,13 +471,12 @@ Section crleaf.
     destruct bk; rewrite /struct_vpad_atb ?/struct_vpad_at ?/pad_own_at /pad_own_atb; destruct u; apply _.
   Qed.
 
-  (** The move rights of the cells of a value without zero-sized cells are in its range, and
-      there are none for a type without cells. *)
+  (** The move rights of the cells of a value are in its range, and there are none for a type
+      without cells. *)
   Lemma mfp_bytes_frz_g_syn {𝔄} (ty: type 𝔄) l x fbs :
-    syn_nozcell 𝔄 →
     mfp (bytes_frz_g ty l x fbs) (λ k, ¬ syn_nocell 𝔄 ∧ lrange l (syn_bsize 𝔄) k).
   Proof.
-    intros Hnz. destruct (ty.(ty_fval) x) as [fv|] eqn:Hfv; last first.
+    destruct (ty.(ty_fval) x) as [fv|] eqn:Hfv; last first.
     { apply (mfp_proper False%I); [|apply mfp_pers; apply _].
       rewrite /bytes_frz_g. iSplit; [by iIntros "[]"|]. iIntros "[_ (%R & %fv & (_ & _ & %Hf) & _)]".
       by rewrite Hfv in Hf. }
@@ -557,7 +556,7 @@ Section crleaf.
         □ ∀ G2, (G2 &&{↑NllftG}&&> @[lty_rlft lt]) -∗ (G2 &&{↑NllftG}&&> R) -∗
           slice_rgrd G2 (g+1) (g+1+m) (lty_fold lt) y tπ d g tid l) ∧
     (∀ 𝔄l lts, ultys_crleaf 𝔄l lts →
-      HForall (λ 𝔅 ol, ∀ lt, ol = Some lt → syn_nozcell 𝔅 ∧ lty_crleaf 𝔅 lt ∧ crleaf_bstmt lt) lts).
+      HForall (λ 𝔅 ol, ∀ lt, ol = Some lt → syn_sized 𝔅 ∧ lty_crleaf 𝔅 lt ∧ crleaf_bstmt lt) lts).
   Proof.
     apply lty_crleaf_comb.
     - (* An unblocked leaf: its bytes are taken out. *)
@@ -577,7 +576,7 @@ Section crleaf.
       intros 𝔄 lt β ? Hsh bk iv m y ζm q tπ d g tid l Hs Hv. have ? : Sized 𝔄 := Hs.
       destruct (lty_ofty_case lt) as [[ty ->]|Hn]; last first.
       { (* A compound place: the shared view of its folded type, at its node. *)
-        have He : ∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_nozcell 𝔅 by intros ? ->; apply syn_sized_slice in Hs.
+        have He : ∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_sized 𝔅 by intros ? ->; apply syn_sized_slice in Hs.
         rewrite /= Hn /=. iIntros "_ (Fa & #V & Inh)".
         iDestruct "V" as (y' fbs Hy' Hfb) "[#V' #Z']".
         iSplit; [iPureIntro; intros n π; exact (prfn_sval_bmask _ _ n π Hy')|].
@@ -603,13 +602,13 @@ Section crleaf.
         iApply (lguards_weaken_later _ _ _ (g+1)); [lia|]. iApply (guards_transitive_right with "Gl GG").
     - (* A struct: its fields and its padding. *)
       intros 𝔄l Ly lts Hl IH bk iv m y ζm q tπ d g tid l _ Hv.
-      have Hnz := forallb_nocell_nozcell _ (ltys_crleaf_nocell _ Hl).
+      have Hnz := forallb_nocell_sized _ (ltys_crleaf_nocell _ Hl).
       rewrite lty_rfn_struct. cbn [ltype_obownb lty_pat pat_struct].
       rewrite (hmap_lastb_const (λ _ lt, ltype_obownb bk false false false iv lt m)).
       iIntros "#Wf (%tπs & %bs & %Htπ & Fs & Pd)".
       have Hb := struct_fields_bounds Ly 𝔄l.
       iDestruct (IH with "Wf Fs") as (Hm Rf ?) "(Rf & Clf & #Gf)";
-        [by apply forallb_nozcell_sized|apply length_struct_offs| |].
+        [done|apply length_struct_offs| |].
       { intros k o 𝔅 Ho H𝔅. apply (ptr_valid_range_shift _ _ _ _ Hv).
         have Hf : struct_fields Ly 𝔄l !! k = Some (o, syn_mty 𝔅).
         { by rewrite /struct_fields lookup_zip_with Ho list_lookup_fmap H𝔅. }
@@ -624,14 +623,14 @@ Section crleaf.
       { iApply (guards_transitive with "GR"). iApply guards_weaken_sep_l. }
       iSplit; [|done].
       rewrite Htπ /struct_tree /bt_fill /= -list_fmap_compose.
-      iApply (bytes_xgrd_struct_r with "Fg [%] [GR]"); [done|done|].
+      iApply (bytes_xgrd_struct_r with "Fg [%] [GR]"); [done|].
       iApply (lguards_weaken_later _ _ _ 0); [lia|].
       iApply (struct_vpad_atb_grd with "Wf"); [solve_ndisj|].
       iApply (guards_transitive with "GR"). iApply guards_weaken_sep_r.
     - (* The slice place of an array: the guards of its elements. *)
       intros 𝔄 n ? ty lt Hcp Hfold Hs IH bk iv m y ζm q tπ d g tid l _ Hv.
-      have Hnz : syn_nozcell 𝔄 by apply syn_nocell_nozcell, (@copy_nocell _ _ _ ty Hcp).
-      have ? : Sized 𝔄 by apply syn_nozcell_sized.
+      have Hnz : syn_sized 𝔄 by apply nocell_sized, (@copy_nocell _ _ _ ty Hcp).
+      have ? : Sized 𝔄 by done.
       have Hsh := slty_crleaf_sshape _ Hs.
       iIntros "#Wf Own". iEval (rewrite ltype_obown_asslice_sshape //) in "Own".
       iDestruct "Own" as "[Own [Pd %Hal]]". rewrite syn_bsize_array in Hv.
@@ -647,7 +646,7 @@ Section crleaf.
       iIntros "!>" (G2) "#Gl #GR". iDestruct ("Gs" $! G2 with "Gl GR") as "Gs'".
       rewrite /= Hfold. iDestruct ("Gs'" $! ty with "[//] [//]") as "[(%fbss & [%Hc %Hls] & #B) #G]".
       iSplit.
-      + rewrite Hc. iApply bytes_xgrd_array_r; [done|by rewrite syn_align_array in Hal|done|done|done].
+      + rewrite Hc. iApply bytes_xgrd_array_r; [by rewrite syn_align_array in Hal|done|done|done].
       + iApply (guards_weaken_rhs_wand with "G"). iIntros "!> A".
         rewrite array_ty_own_slice. iFrame "A". by iIntros.
     - (* An unfolded union: its valid fields are read in parallel at the backend of its
@@ -709,7 +708,7 @@ Section crleaf.
           iSplit; [iPureIntro; apply _|]. iSplitR; [done|]. iSplitL "C"; [by iIntros "_"|].
           by iIntros "!> % _". }
         destruct (ys -!! j) as [z|] eqn:Ez; [|by destruct (proj2 Hsomej (mk_is_Some _ _ eq_refl))].
-        destruct (IH j lt Ej) as (Hnz & _ & IHj). have Hzj := syn_nozcell_sized _ Hnz.
+        destruct (IH j lt Ej) as (Hnz & _ & IHj). have Hzj := Hnz.
         rewrite /uchild (Hp _ _ Ej). iIntros "C".
         iDestruct (IHj (γ :: bk) false m z ζm (fcode j ++ q) (tπs j) d g tid (l +ₗ union_off UL 𝔄l j)
           with "W' C") as (Hm R ?) "(R & Cl & #G)"; [done| |].
@@ -983,7 +982,7 @@ Section crleaf.
       intros 𝔄 𝔄l lts _ IH. constructor; [by intros ? [=]|done].
     - (* A valid union field. *)
       intros 𝔄 𝔄l lt lts Hl IH _ IHs. constructor; [|done]. intros ? [= <-].
-      split_and!; [by apply syn_nocell_nozcell, (lty_crleaf_nocell lt Hl)|done|done].
+      split_and!; [by apply nocell_sized, (lty_crleaf_nocell lt Hl)|done|done].
   Qed.
 
   Lemma crleaf_bown_read {iv: bool} {𝔄} bk (lt: lty 𝔄) :

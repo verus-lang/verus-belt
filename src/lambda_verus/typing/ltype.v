@@ -1020,10 +1020,9 @@ Section lty.
                | None, _ => True
                end ∧ go lts' (ptl xs)
            end) _ lts x.2
-    (* A part of a slice place seen as an array: nonempty, of elements without zero-sized
-       cells (the guard of the bytes of the array is made from those of its elements,
+    (* A part of a slice place seen as an array: nonempty, of sized elements (the guard of the bytes of the array is made from those of its elements,
        [shr_view_array_of_elems] of [place_pshr.v]). *)
-    | @AsArrayLty 𝔄' k _ ty w lt => λ xs, 0 < k ∧ syn_nozcell 𝔄' ∧ length xs = k ∧
+    | @AsArrayLty 𝔄' k _ ty w lt => λ xs, 0 < k ∧ syn_sized 𝔄' ∧ length xs = k ∧
         lty_fold lt = array_ty k ty ∧ lty_vin lt (parray_set k w xs)
     (* No opened node below a shared reference, nor an enum at any variant (owned positions
        only). *)

@@ -1434,18 +1434,18 @@ Section shr_view_struct.
     - iIntros "[[B Bs] [S Ss]]". iFrame.
   Qed.
 
-  (** The shared view of a struct (whose fields have no zero-sized cells) is that of its
-      fields and a guard of its padding. *)
+  (** The shared view of a struct (whose fields are sized) is that of its fields and a guard of
+      its padding. *)
   Lemma shr_view_struct κ {𝔄l} L (tyl: typel 𝔄l) xs d g tid l :
-    forallb syn_nozcell 𝔄l →
+    forallb syn_sized 𝔄l →
     shr_view κ (struct_ty L tyl) xs d g tid l ⊣⊢
       fields_shr_view κ tyl (struct_offs L 𝔄l) d g tid l xs ∗
       ⌜ptr_valid_range l (struct_size L 𝔄l)⌝ ∗
       ∃ bs, @[κ] &&{↑NllftG; g+1}&&> struct_vpad_at L false 𝔄l (syn_pmeta xs) l bs.
   Proof.
     intros Hnz. have ? : Sized (structₛ L 𝔄l) by done.
-    rewrite shr_view_sized fields_shr_view_split; [|by apply forallb_nozcell_sized].
-    rewrite (bytes_grd_struct _ _ _ L _ tyl) //. simpl. iSplit.
+    rewrite shr_view_sized fields_shr_view_split; [|done].
+    rewrite (bytes_grd_struct _ _ _ L _ tyl). simpl. iSplit.
     - iIntros "[(F & V & P) S]". iFrame.
     - iIntros "[(F & S) (V & P)]". iFrame.
   Qed.
@@ -1466,15 +1466,15 @@ Section shr_view_struct.
   Qed.
 
   (** The guards of the rest and of the payload (at the frozen bytes [fp]) of an enum at a
-      variant whose payload has no zero-sized cells give a guard of its bytes (the converse of
-      [bytes_grd_sum]), at the rest with the payload at [fp] ... *)
+      variant give a guard of its bytes (the converse of [bytes_grd_sum]), at the rest with the
+      payload at [fp] ... *)
   Lemma bytes_xgrd_sum_r {EL 𝔄l} G n (ty: type (enumₛ EL 𝔄l)) i (tyi: type (𝔄l !!ₗ i)) y l b1 b2 fp :
-    syn_nozcell (𝔄l !!ₗ i) → ptr_valid_range l (ty_bsize ty) →
+    ptr_valid_range l (ty_bsize ty) →
     (G &&{↑NllftG; n}&&> enum_rest_at EL 𝔄l i l b1 b2) -∗
     bytes_xgrd G (↑NllftG) n tyi (l +ₗ enum_off EL 𝔄l i) y fp -∗
       bytes_xgrd G (↑NllftG) n ty l (pinj i y) ((inr <$> b1) ++ fp ++ (inr <$> b2)).
   Proof.
-    iIntros (Hnz Hv) "#GR (_ & #GP)".
+    iIntros (Hv) "#GR (_ & #GP)".
     set o := enum_off EL 𝔄l i. set k := syn_bsize (𝔄l !!ₗ i).
     have Hmr : mfp (enum_rest_at EL 𝔄l i l b1 b2)
       (λ a, lrange (l +ₗ 0%nat) o a ∨ lrange (l +ₗ (o + k)%nat) (length b2) a).
@@ -1505,26 +1505,26 @@ Section shr_view_struct.
 
   (** ... and at some frozen bytes. *)
   Lemma bytes_grd_sum_r {EL 𝔄l} G n (ty: type (enumₛ EL 𝔄l)) i (tyi: type (𝔄l !!ₗ i)) y l :
-    syn_nozcell (𝔄l !!ₗ i) → ptr_valid_range l (ty_bsize ty) →
+    ptr_valid_range l (ty_bsize ty) →
     enum_rest_grd G n EL 𝔄l i l -∗ bytes_grd G (↑NllftG) n tyi (l +ₗ enum_off EL 𝔄l i) y -∗
       bytes_grd G (↑NllftG) n ty l (pinj i y).
   Proof.
-    iIntros (Hnz Hv) "(%b1 & %b2 & #GR) (% & %fp & #GP)".
-    iDestruct (bytes_xgrd_sum_r _ _ ty i tyi y l b1 b2 fp with "GR [GP]") as "X"; [done|done|by iSplit|].
+    iIntros (Hv) "(%b1 & %b2 & #GR) (% & %fp & #GP)".
+    iDestruct (bytes_xgrd_sum_r _ _ ty i tyi y l b1 b2 fp with "GR [GP]") as "X"; [done|by iSplit|].
     iApply (bytes_xgrd_grd with "X").
   Qed.
 
   (** The shared view of an enum at a variant, from those of its rest and its payload. *)
   Lemma shr_view_sum κ {EL 𝔄l} `{!Sized (enumₛ EL 𝔄l)} (tyl: typel 𝔄l) i (ty: type (𝔄l !!ₗ i))
       y d g tid l :
-    syn_nozcell (𝔄l !!ₗ i) → ptr_valid_range l (syn_bsize (enumₛ EL 𝔄l)) →
+    syn_sized (𝔄l !!ₗ i) → ptr_valid_range l (syn_bsize (enumₛ EL 𝔄l)) →
     enum_rest_grd (@[κ]) (g+1) EL 𝔄l i l -∗ shr_view κ ty y d g tid (l +ₗ enum_off EL 𝔄l i) -∗
     shr_view κ (enum_ty EL (hlist_set tyl i ty)) (pinj i y) d g tid l.
   Proof.
-    intros Hnz Hv. have ? : Sized (𝔄l !!ₗ i) by apply syn_nozcell_sized.
+    intros Hnz Hv. have ? : Sized (𝔄l !!ₗ i) by done.
     rewrite !shr_view_sized. iIntros "#R #(Pt & Shr)".
     rewrite enum_shr_pinj hlookup_hlist_set. iFrame "Shr".
-    iApply (bytes_grd_sum_r with "R Pt"); [done|by rewrite ty_bsize_eq].
+    iApply (bytes_grd_sum_r with "R Pt"). by rewrite ty_bsize_eq.
   Qed.
 
 End shr_view_struct.
@@ -1724,24 +1724,24 @@ Section slice_view.
   (** The guard of the frozen bytes of a slice from those of its elements, at an aligned
       location. *)
   Lemma vbytes_grd_slice_of_elems {𝔅} G F k (ty: type 𝔅) (ys: list (~~𝔅)) l :
-    syn_nozcell 𝔅 → loc_aligned l (syn_align 𝔅) → ptr_valid_range l (length ys * syn_bsize 𝔅) →
+    syn_sized 𝔅 → loc_aligned l (syn_align 𝔅) → ptr_valid_range l (length ys * syn_bsize 𝔅) →
     ArrayLen (length ys) →
     ([∗ list] j ↦ y ∈ ys, bytes_grd G F k ty (l +ₗ (j * syn_bsize 𝔅)%nat) y) -∗
     vbytes_grd G F k (slice_ty ty) l ys.
   Proof.
-    intros Hnz Hal Hv ?. have ? : Sized 𝔅 by apply syn_nozcell_sized.
+    intros Hnz Hal Hv ?. have ? : Sized 𝔅 by done.
     have E := vbytes_grd_slice_array G F k (length ys) ty l (list_to_array ys).
     rewrite array_to_list_to_array in E. rewrite E.
-    iIntros "#Gs". iApply bytes_grd_array_r; [done|done|done|]. by rewrite array_to_list_to_array.
+    iIntros "#Gs". iApply bytes_grd_array_r; [done|done|]. by rewrite array_to_list_to_array.
   Qed.
 
   (** The shared view of a slice from the shared views of its elements, at an aligned location. *)
   Lemma shr_view_slice_of_slice_view {𝔅} κ (ty: type 𝔅) (ys: list (~~𝔅)) d g tid l :
-    syn_nozcell 𝔅 → loc_aligned l (syn_align 𝔅) → ptr_valid_range l (length ys * syn_bsize 𝔅) →
+    syn_sized 𝔅 → loc_aligned l (syn_align 𝔅) → ptr_valid_range l (length ys * syn_bsize 𝔅) →
     ArrayLen (length ys) →
     slice_view κ ty ys d g tid l -∗ shr_view κ (slice_ty ty) ys d g tid l.
   Proof.
-    intros Hnz Hal Hv ?. have ? : Sized 𝔅 by apply syn_nozcell_sized.
+    intros Hnz Hal Hv ?. have ? : Sized 𝔅 by done.
     iIntros "#V". rewrite /shr_view /slice_view. setoid_rewrite shr_view_sized. iSplit.
     - iApply vbytes_grd_slice_of_elems; [done..|].
       iApply (big_sepL_impl with "V"). iIntros "!>" (???) "($ & _)".
@@ -1787,14 +1787,14 @@ Section slice_view.
       alignment and the valid metadata of the facts of the box ([oroot_ok], at a value [x] of the
       same metadata). *)
   Lemma node_view_box_pointee {𝔄} (lt: lty 𝔄) κ y' d g tid l' (x: ~~𝔄) :
-    syn_sized 𝔄 ∨ lty_sshape lt ∧ lty_enozcell lt → oroot_ok l' x → syn_pmeta y' = syn_pmeta x →
+    syn_sized 𝔄 ∨ lty_sshape lt ∧ lty_esized lt → oroot_ok l' x → syn_pmeta y' = syn_pmeta x →
     node_view κ (lty_fold lt) y' d g tid l' -∗ shr_view κ (lty_fold lt) y' d g tid l'.
   Proof.
     intros [Hz|[Hsh He]] Hok Hpm.
     { have ? : Sized 𝔄 := Hz. rewrite node_view_sized. by iIntros "$". }
     destruct 𝔄; simpl in He; try done.
     destruct (lty_sshape_fold lt Hsh) as [ty Hf]. rewrite Hf. iIntros "#V".
-    have ? : Sized _ := syn_nozcell_sized _ He.
+    have ? : Sized _ := He.
     destruct Hok as [Hv [Hz|(_ & Hpv & Hal & _)]]; [by apply syn_sized_slice in Hz|].
     rewrite -(syn_vbsize_pmeta y' x Hpm) in Hv. rewrite -Hpm in Hpv. rewrite syn_align_slice in Hal.
     iApply shr_view_slice_of_slice_view; [done|done|done|by apply array_len_of_range|].
@@ -1808,10 +1808,9 @@ Section vcleaf.
   Context `{!typeG Σ}.
 
   (** A compound place shared or read as a whole in a view (below a resolved unique borrow):
-      structs without a tail whose fields have no zero-sized cells and the slice place of an
-      array of elements without zero-sized cells (as [lty_crleaf], for any types), unfolded
-      boxes with sized pointees or with slice places of elements without zero-sized cells,
-      enums at a variant whose payload has no zero-sized cells and
+      structs without a tail whose fields are sized and the slice place of an array of sized
+      elements (as [lty_crleaf], for any types), unfolded boxes with sized pointees or with
+      slice places of sized elements, enums at a variant whose payload is sized and
       unfolded unions whose valid fields have no cells and known bytes ([lty_vknown]), with
       unblocked and shared-blocked leaves. Its shared view is at the lifetime of the view and
       those of its shared-blocked leaves ([vcleaf_view_shared]). *)
@@ -1819,15 +1818,15 @@ Section vcleaf.
   | vcleaf_ofty {𝔄} (ty: type 𝔄) : lty_vcleaf 𝔄 (OfTy ty)
   | vcleaf_shrblk {𝔄} (lt: lty 𝔄) β : lty_shrin lt → lty_vcleaf 𝔄 (ShrBlocked lt β)
   | vcleaf_struct {𝔄l} (Ly: struct_layout) (lts: hlist lty 𝔄l) :
-      forallb syn_nozcell 𝔄l → ltys_vcleaf 𝔄l lts → lty_vcleaf _ (GStructLty Ly false lts)
+      forallb syn_sized 𝔄l → ltys_vcleaf 𝔄l lts → lty_vcleaf _ (GStructLty Ly false lts)
   | vcleaf_asslice {𝔄} n `{!ArrayLen n} (ty: type 𝔄) (lt: lty (sliceₛ 𝔄)) :
-      syn_nozcell 𝔄 → lty_fold lt = slice_ty ty → slty_vcleaf _ lt →
+      syn_sized 𝔄 → lty_fold lt = slice_ty ty → slty_vcleaf _ lt →
       lty_vcleaf _ (AsSliceLty n ty lt)
   | vcleaf_box {𝔄} n (lt: lty 𝔄) : syn_sized 𝔄 → lty_vcleaf 𝔄 lt → lty_vcleaf _ (OwnPtrLty n lt)
   | vcleaf_sbox {𝔄} n (lt: lty (sliceₛ 𝔄)) :
-      syn_nozcell 𝔄 → slty_vcleaf _ lt → lty_vcleaf _ (OwnPtrLty n lt)
+      syn_sized 𝔄 → slty_vcleaf _ lt → lty_vcleaf _ (OwnPtrLty n lt)
   | vcleaf_sum {𝔄l} (EL: enum_layout) (tyl: typel 𝔄l) (i: fin (length 𝔄l)) (lt: lty (𝔄l !!ₗ i)) :
-      syn_nozcell (𝔄l !!ₗ i) → lty_vcleaf _ lt → lty_vcleaf _ (SumLty EL tyl i lt)
+      syn_sized (𝔄l !!ₗ i) → lty_vcleaf _ lt → lty_vcleaf _ (SumLty EL tyl i lt)
   | vcleaf_union {𝔄l} (UL: union_layout) (tyl: typel 𝔄l) (lts: hlist (λ 𝔅, option (lty 𝔅)) 𝔄l) :
       ultys_vcleaf 𝔄l lts → lty_vcleaf _ (UnionLty UL tyl lts)
   with ltys_vcleaf : ∀ 𝔄l, hlist lty 𝔄l → Prop :=
@@ -1865,9 +1864,9 @@ Section vcleaf.
     - by intros 𝔄 ty _ ?.
     - by intros 𝔄 lt β _ _ ?.
     - intros 𝔄l Ly lts Hl Hk Hs. apply andb_prop_intro. split; [done|].
-      apply Hk. by apply forallb_nozcell_sized, forallb_nocell_nozcell, (ltys_crleaf_nocell lts Hl).
+      apply Hk. by apply forallb_nocell_sized, (ltys_crleaf_nocell lts Hl).
     - intros 𝔄 n ? ty lt Hc _ _ Hk _. apply Hk. intros ? [= <-].
-      by apply syn_nozcell_sized, syn_nocell_nozcell, (@copy_nocell _ _ _ ty Hc).
+      by apply nocell_sized, (@copy_nocell _ _ _ ty Hc).
     - by intros 𝔄l UL tyl lts _ _ Hk _.
     - done.
     - intros 𝔄 𝔄l lt lts _ Hk1 _ Hk [Hs Hs']%andb_prop_elim. apply andb_prop_intro.
@@ -1878,7 +1877,7 @@ Section vcleaf.
     - done.
     - by intros 𝔄 𝔄l lts _ Hk.
     - intros 𝔄 𝔄l lt lts Hl Hk1 _ Hk. apply andb_prop_intro. split; [|done].
-      apply Hk1. by apply syn_nozcell_sized, syn_nocell_nozcell, (lty_crleaf_nocell lt Hl).
+      apply Hk1. by apply nocell_sized, (lty_crleaf_nocell lt Hl).
   Qed.
 
   (** The valid fields of a union of [Copy] field types have no cells ([list_copy_nocell]). *)
@@ -1890,12 +1889,12 @@ Section vcleaf.
     apply lty_crleaf_comb; try (intros; by econstructor).
     all: first
       [ intros 𝔄l Ly lts Hl IH; constructor; [|done];
-        exact (forallb_nocell_nozcell _ (ltys_crleaf_nocell lts Hl))
+        exact (forallb_nocell_sized _ (ltys_crleaf_nocell lts Hl))
       | intros 𝔄 n ? ty lt Hc Hf Hs IH; constructor; [|done|done];
-        exact (syn_nocell_nozcell _ (@copy_nocell _ _ _ ty Hc))
+        exact (nocell_sized _ (@copy_nocell _ _ _ ty Hc))
       | intros 𝔄l UL tyl lts Hc _ IH; constructor; apply IH; exact (list_copy_nocell tyl Hc)
       | intros 𝔄 𝔄l lt lts Hl IH _ IHs [H1 H2]%andb_True; constructor; [done| |done|by apply IHs];
-        apply (proj1 crleaf_vknown_gen _ _ Hl); by apply syn_nozcell_sized, syn_nocell_nozcell
+        apply (proj1 crleaf_vknown_gen _ _ Hl); by apply nocell_sized
       | intros 𝔄 𝔄l lts _ IH [_ H]%andb_True; constructor; by apply IH ].
   Qed.
 
@@ -1923,14 +1922,13 @@ Section vcleaf.
   (** The guards of the elements of an array and a guard of its padding give a guard of its
       bytes. *)
   Lemma bytes_grd_array_pad {𝔄} G F k n `{!ArrayLen n} (ty: type 𝔄) l (xs: ~~(arrayₛ n 𝔄)) :
-    syn_nozcell 𝔄 → ptr_valid_range l (n * syn_bsize 𝔄) →
+    ptr_valid_range l (n * syn_bsize 𝔄) →
     (G &&{F; k}&&> struct_pad (array_lay n 𝔄) (replicate n 𝔄) l) -∗
     ([∗ list] j ↦ x ∈ array_to_list xs, bytes_grd G F k ty (l +ₗ (j * syn_bsize 𝔄)%nat) x) -∗
     bytes_grd G F k (array_ty n ty) l xs.
   Proof.
-    iIntros (Hnz Hv) "#Gp #Gs".
+    iIntros (Hv) "#Gp #Gs".
     iApply (bytes_grd_struct_r _ _ _ (array_lay n 𝔄) _ (hreplicate n ty) with "[] [%] []").
-    - by apply forallb_replicate.
     - rewrite struct_offs_array /array_offs fields_frz_grd_array. done.
     - by rewrite /struct_size struct_lay_array_syn.
     - iExists (replicate (struct_size (array_lay n 𝔄) (replicate n 𝔄)) inhabitant).
@@ -1941,11 +1939,11 @@ Section vcleaf.
 
   Lemma shr_view_array_of_slice_view_pad {𝔄} κ n `{!ArrayLen n} (ty: type 𝔄) (xs: ~~(arrayₛ n 𝔄))
       d g tid l :
-    syn_nozcell 𝔄 → ptr_valid_range l (n * syn_bsize 𝔄) →
+    syn_sized 𝔄 → ptr_valid_range l (n * syn_bsize 𝔄) →
     (@[κ] &&{↑NllftG; g+1}&&> struct_pad (array_lay n 𝔄) (replicate n 𝔄) l) -∗
     slice_view κ ty (array_to_list xs) d g tid l -∗ shr_view κ (array_ty n ty) xs d g tid l.
   Proof.
-    intros Hnz Hv. have ? : Sized 𝔄 by apply syn_nozcell_sized.
+    intros Hnz Hv. have ? : Sized 𝔄 by done.
     rewrite shr_view_sized array_ty_shr_slice /slice_view.
     setoid_rewrite shr_view_sized. iIntros "#Gp #V". iSplit.
     - iApply (bytes_grd_array_pad with "Gp"); [done..|]. iApply (big_sepL_impl with "V").
@@ -2117,7 +2115,7 @@ Section vcleaf.
       □ fields_shr_view (κ ⊓ foldr (λ κ κ', κ ⊓ κ') static (hcmap (λ _ lt, lty_rlft lt) lts))
           (hmap (λ _ lt, lty_fold lt) lts) offs d g tid l ys ∗
       ⌜pforall (λ _ r, ∀ n π, prfn_bmask r n π = replicate n None) (fields_rfn ζm q lts j ys)⌝) ∧
-    (∀ 𝔄 lt, slty_vcleaf 𝔄 lt → ∀ m y ζm q d g tid l, (∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_nozcell 𝔅) →
+    (∀ 𝔄 lt, slty_vcleaf 𝔄 lt → ∀ m y ζm q d g tid l, (∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_sized 𝔅) →
       ptr_valid_range l (syn_vbsize y) →
       lty_view lt κ m (lty_pat lt) (lty_rfn lt y ζm q) d g tid l ⊢
       lty_view lt κ m (lty_pat lt) (lty_rfn lt y ζm q) d g tid l ∗
@@ -2135,7 +2133,7 @@ Section vcleaf.
       { iIntros "V". iDestruct (lty_rleaf_shared _ ty β κ m y d g tid l with "V") as "[$ #S]";
           [by constructor|done|]. iSplit; [done|]. iPureIntro. intros n π. by rewrite /= prfn_bmask_inl. }
       (* A shared-blocked compound place: its view is its shared view. *)
-      have He : ∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_nozcell 𝔅 by intros ? ->; apply syn_sized_slice in Hs.
+      have He : ∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_sized 𝔅 by intros ? ->; apply syn_sized_slice in Hs.
       rewrite /= Hn /=. iIntros "#V". iFrame "V". iDestruct "V" as (y' Hy') "V'".
       have Hm := prfn_sval_bmask _ _ _ _ Hy'.
       rewrite (lty_rfn_sval_exact lt Hsh (or_introl Hs) He _ _ _ _ Hy'). iSplit; [done|].
@@ -2147,7 +2145,7 @@ Section vcleaf.
       rewrite lty_rfn_struct /=. iIntros "[Fs #Pd]".
       have Hb := struct_fields_bounds Ly 𝔄l.
       iDestruct (IH m with "Fs") as "[$ [#Vs %Hm]]";
-        [by apply forallb_nozcell_sized|apply length_struct_offs| |].
+        [done|apply length_struct_offs| |].
       { intros k o 𝔅 Ho H𝔅. apply (ptr_valid_range_shift _ _ _ _ Hv).
         have Hf : struct_fields Ly 𝔄l !! k = Some (o, syn_mty 𝔅).
         { by rewrite /struct_fields lookup_zip_with Ho list_lookup_fmap H𝔅. }
@@ -2173,7 +2171,7 @@ Section vcleaf.
       iFrame "Gp". iSplit; [|iPureIntro; exact (Hmk Hm)]. iModIntro. rewrite /= Hfold.
       iApply (shr_view_array_of_slice_view_pad with "[] [N]"); [done|done| |].
       + iApply (guards_transitive_right with "[] Gp"). iApply llftl_intersect_incl_l.
-      + iApply "N"; iPureIntro; [done|by apply syn_nozcell_sized].
+      + iApply "N"; iPureIntro; [done|done].
     - (* A box: the guard of its pointer cell, the facts of its pointee's location and the
          shared view of its pointee give its shared view. *)
       intros 𝔄 n lt Hz _ IH m y ζm q d g tid l _ Hv. have ? : Sized 𝔄 := Hz.
@@ -2229,7 +2227,7 @@ Section vcleaf.
     - (* An enum at a variant: the guard of the rest of its bytes and the shared view of its
          payload give its shared view. *)
       intros 𝔄l EL tyl i lt Hnz _ IH m y ζm q d g tid l Hs Hv.
-      have Hzi := syn_nozcell_sized _ Hnz. have ? : Sized (𝔄l !!ₗ i) := Hzi.
+      have Hzi := Hnz. have ? : Sized (𝔄l !!ₗ i) := Hzi.
       have ? : Sized (enumₛ EL 𝔄l) := Hs.
       cbn [lty_view lty_pat lty_rfn lty_fold lty_rlft pat_sum].
       destruct (psum_proj i y) as [y0|] eqn:Hy; last first.
@@ -2262,7 +2260,7 @@ Section vcleaf.
           syn_nocell (𝔄l !!ₗ j) ∧ Sized (𝔄l !!ₗ j) ∧
           ptr_valid_range (l +ₗ union_off UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)).
       { intros j lt Hj. destruct (IH j lt Hj) as [Hnc _]. split_and!; [done| |].
-        - by apply syn_nozcell_sized, syn_nocell_nozcell.
+        - by apply nocell_sized.
         - eapply ptr_valid_range_shift; [exact Hv|]. rewrite syn_bsize_union. apply union_off_bound. }
       destruct y as [rc ys]. rewrite lty_rfn_union. case_decide as Hpx; last first.
       { rewrite /prfn_dummy. cbn [lty_view]. rewrite /view_union. by iIntros "[]". }
@@ -2420,7 +2418,7 @@ Section vcleaf.
         iApply llftl_incl_glb; [iApply llftl_intersect_incl_l|].
         iApply llftl_incl_trans; [iApply llftl_intersect_incl_r|iApply llftl_intersect_incl_r].
     - intros 𝔄 n lt Hl IH m ys ζm q d g tid l Hnz Hv.
-      have Hz := Hnz 𝔄 eq_refl. have ? : Sized 𝔄 by apply syn_nozcell_sized.
+      have Hz := Hnz 𝔄 eq_refl. have ? : Sized 𝔄 by done.
       cbn [lty_view]. rewrite (array_node_rfn n lt (lty_view lt κ m) ys ζm q). iIntros "[%Hn V]".
       iAssert ([∗ list] j ↦ y ∈ ys, lty_view lt κ m (lty_pat lt) (lty_rfn lt y ζm (fcode j ++ q)) d g tid
         (l +ₗ (j * syn_bsize 𝔄)%nat) ∗ (□ shr_view (κ ⊓ lty_rlft lt) (lty_fold lt) y d g tid
@@ -2439,7 +2437,7 @@ Section vcleaf.
           intros (y & Hy & ->)%fmap_Some. by apply (Hm j y Hy).
         * rewrite drop_ge; [|lia]. constructor.
     - intros 𝔄 l0 r0 px Hlr Hl IH1 Hr IH2 m ys ζm q d g tid l Hnz Hv.
-      have Hz := Hnz 𝔄 eq_refl. have ? : Sized 𝔄 by apply syn_nozcell_sized.
+      have Hz := Hnz 𝔄 eq_refl. have ? : Sized 𝔄 by done.
       have Hs1 := slty_vcleaf_sshape _ Hl. have Hs2 := slty_vcleaf_sshape _ Hr.
       cbn [lty_view]. rewrite (concat_node_rfn l0 r0 px _ _ ys ζm q) //.
       iIntros "(%Hpx & V1 & V2)". destruct Hpx as [Hok Hk]. rewrite /= in Hv.
