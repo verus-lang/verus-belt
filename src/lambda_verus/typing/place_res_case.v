@@ -12,8 +12,10 @@
     ([shr_pctx_view]) and the shared reference keeps its folded type.
   - An enum at any variant ([wp_view_case_sumany]) becomes the sum place at the variant of its
     value (the views coincide, [view_sumany_sum]); the discriminant is read from the guard of
-    the rest of the bytes of the variant ([wp_get_discr_rest_grd]: no read of the discriminator
-    overlaps a payload, [discr_rest]).
+    the rest of the bytes of the variant if no read of the discriminator overlaps the payload
+    ([wp_discr_expr_rest_grd], [discr_rest]), and else also through the guards of the bytes of
+    the valid reads of the payload, which owns its bytes ([wp_discr_expr_rest_view],
+    [lty_forget]; [sumany_discr]).
   The rules are for the resolved unique borrow at the root ([p ◁ₗ pctx_plug (PResUniq κ K2) _],
   [type_case_vplace_res_view], [type_case_vplace_res_view_sumany]) and at the hole of an owned
   path ([p ◁ₗown{n} pctx_plug K1 (ResUniqLty (pctx_plug K2 _) κ)], [type_case_oplace_res_view],
@@ -27,7 +29,8 @@ From iris.proofmode Require Import proofmode.
 From lrust.lang Require Import proofmode.
 From lrust.typing Require Export type ltype lpath vplace place_own place_sum place_sum_any.
 From lrust.typing Require Import type_context programs lft_contexts uniq_util bytes_layout value_ctx
-  pctx_acc pctx_tree place_pshr place_res place_res_view place_res_ops place_read sum bmask_plug.
+  pctx_acc pctx_tree place_pshr place_res place_res_view place_res_ops place_read sum bmask_plug
+  view_discr.
 From lrust.lifetime Require Import lifetime_full.
 From guarding Require Import guard tactics.
 Set Default Proof Using "Type".
@@ -313,12 +316,13 @@ Section view_case.
 
       As [wp_view_case_ofty], for an enum at any variant below no shared reference in the
       view: the view of the hole at the variant [j] of its value is that of the sum place at
-      [j], and the discriminant is read from the guard of the rest of the bytes. *)
+      [j], and the discriminant is read from the guard of the rest of the bytes, and from the
+      guards of the bytes of the view of the payload if a read overlaps it ([view_sum_rd]). *)
   Lemma wp_view_case_sumany {EL 𝔄l 𝔅} E (K: pctx (enumₛ EL 𝔄l) 𝔅) `{!PctxNoShr K} `{!PctxSwf K}
       κ (lts: hlist lty 𝔄l) (j: fin (length 𝔄l)) a m z ζm q d g tid (l: loc) M (G R: iProp Σ)
       (e: expr) (Φ: val → iProp Σ) :
     ↑NllftG ⊆ E → pctx_mok K false → Timeless G →
-    discr_rest EL 𝔄l j → d ≤ M → g ≤ M → pctx_get K z = pinj j a →
+    discr_rest EL 𝔄l j ∨ lty_forget (lts +!! j) → d ≤ M → g ≤ M → pctx_get K z = pinj j a →
     (G &&{↑NllftG}&&> @[pctx_lft' K κ]) -∗ G -∗ £(view_cred M) -∗
     lty_view (pctx_plug K (SumAnyLty EL lts)) κ m (pctx_pat K (lty_pat (SumAnyLty EL lts)))
       (pctx_rfn K z ζm q (lty_rfn (SumAnyLty EL lts) (pctx_get K z) ζm (pctx_path K q)))
@@ -348,11 +352,19 @@ Section view_case.
       [rewrite /view_cred; nia|].
     iMod (enum_rest_grd_ok E with "Gsl G £d Gr") as "[G (%b1 & %b2 & [%Hok %Hal] & #Gr')]";
       [done|].
+    iAssert (⌜discr_rest EL 𝔄l j⌝ ∨ view_rd G (gh + 1) (syn_pbytes (𝔄l !!ₗ j)) (syn_bsize (𝔄l !!ₗ j))
+      (pctx_loc K (lty_size lt0) z l +ₗ enum_off EL 𝔄l j))%I as "#Pay".
+    { destruct Hr as [Hr|Hf]; [by iLeft|iRight]. iApply (view_rdd_trans with "Gsl").
+      by iApply (view_sum_rd with "Vh"). }
     iApply (wp_pctx_sexpr E K (lty_size lt0) (g + 1) G z l e); [done|by apply pctx_mokb_flag|].
     iApply (wp_wand with "WPe"). iIntros (v) "[-> R]".
     iFrame "Gp £s G". iSplit; [done|]. iIntros "G".
     iApply ("HΦ" with "[//] R G"). iIntros (E' n Ψ (?&?&?)) "TIME ⧖ G HΨ".
-    iApply (wp_discr_expr_rest_grd with "TIME ⧖ Gr' G"); [done|done|lia|done|done|done|].
+    iAssert (G -∗ Ψ (MLitV (VInt (Z.of_nat (fin_to_nat j)))))%I with "[- TIME ⧖ G]" as "HΨ";
+      last first.
+    { iDestruct "Pay" as "[%Hr'|Pay]".
+      - iApply (wp_discr_expr_rest_grd with "TIME ⧖ Gr' G HΨ"); [done|done|lia|done|done|done].
+      - iApply (wp_discr_expr_rest_view with "TIME ⧖ Gr' Pay G HΨ"); [done|done|lia|done|done]. }
     iIntros "G". iApply ("HΨ" with "G").
     iApply ("Cl" $! lt1 (lty_pat lt1) (lty_rfn lt1 (pctx_get K z) ζm (pctx_path K q)) dh gh d g
       with "[%] [%] [%] [%] [%] [%] [%] [Vh]").
@@ -484,7 +496,7 @@ Section rules.
   Qed.
 
   Lemma view_case_sumany {EL 𝔄l 𝔅} (K: pctx (enumₛ EL 𝔄l) 𝔅) `{!PctxNoShr K} (lts: hlist lty 𝔄l) :
-    (∀ j, discr_rest EL 𝔄l j) →
+    sumany_discr EL lts →
     view_case K (SumAnyLty EL lts) (λ j, SumLty EL (sumany_tyl lts) j (lts +!! j)).
   Proof.
     intros Hr HK HS Hmk E κ j a m z ζm q d g tid l M G R e Φ ?????.
@@ -493,7 +505,7 @@ Section rules.
       as [(HK' & Hsw & Htm)|[(𝔅' & κ' & K1 & K2 & -> & HK1 & Hsw & Htm)|
         (𝔅' & κ' & K1 & K2 & -> & HK1 & Hsw & Htm & _)]].
     - have ? : PctxSwf K := conj Hsw Htm.
-      iApply (wp_view_case_sumany with "Gs G £ V WPe [HΦ]"); try done.
+      iApply (wp_view_case_sumany with "Gs G £ V WPe [HΦ]"); try done; try exact (Hr j).
       iIntros (lh Hal). iApply "HΦ"; [done|]. iPureIntro. by apply pctx_rext_swf.
     - exfalso. rename select (PctxNoShr _) into Hns. rewrite /PctxNoShr pctx_no_shr_app_false in Hns; done.
     - (* A resolved unique borrow in a view: its view is empty. *)
@@ -805,11 +817,11 @@ Section public.
   (** A runtime case on an enum at any variant ([SumAnyLty EL lts]) at the hole of [K2] in the
       view of the resolved unique borrow at the root: the branch of the variant [i] of the
       value gets the sum place at [i] whose payload is the component [i]. The discriminant is
-      read from the rest of the bytes of the variant (no read of the discriminator overlaps a
-      payload, [discr_rest]). *)
+      read from the rest of the bytes of the variant, and from the bytes of the payload if a
+      read of the discriminator overlaps it and the payload owns its bytes ([sumany_discr]). *)
   Lemma type_case_vplace_res_view_sumany {EL 𝔄l 𝔅 𝔅l 𝔇} E L I (C: cctx 𝔇) p κ
       (K2: pctx (enumₛ EL 𝔄l) 𝔅) `{!PctxNoShr K2} (lts: hlist lty 𝔄l) (T: tctx 𝔅l) el el' trl :
-    IntoPlistc el el' → (∀ j, discr_rest EL 𝔄l j) →
+    IntoPlistc el el' → sumany_discr EL lts →
     lctx_lft_alive E L (pctx_lft (PResUniq κ K2)) →
     ([∗ nat] i < length 𝔄l, typed_body E L I C
       (p ◁ₗ pctx_plug (PResUniq κ K2) (SumLty EL (sumany_tyl lts) i (lts +!! i)) +:: T)
@@ -857,7 +869,7 @@ Section public.
   Lemma type_case_oplace_res_view_sumany {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) p n
       (K1: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxOwnedPath K1} κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
       `{!PctxNoShr K2} (lts: hlist lty 𝔄l) (T: tctx 𝔅l) el el' trl :
-    IntoPlistc el el' → (∀ j, discr_rest EL 𝔄l j) →
+    IntoPlistc el el' → sumany_discr EL lts →
     lctx_lft_alive E L (pctx_lft (POwn n (pctx_app K1 (PResUniq κ K2)))) →
     ([∗ nat] i < length 𝔄l, typed_body E L I C
       (p ◁ₗown{n} pctx_plug K1 (ResUniqLty (pctx_plug K2 (SumLty EL (sumany_tyl lts) i (lts +!! i))) κ)

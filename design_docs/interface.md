@@ -4,10 +4,10 @@
 
 ## Status
 
-- Generated: 2026-12-13; branch `endlength-followups`, HEAD `4bd17fe6 proj_unf: pu_index_oslice/pu_cindex_oslice (an element of the slice pointee of a root Box<[T]>; vplace_ghost_oroot_fhole, ghost_unfold/fold_oroot_slice); example read_box_index (2026-12-13)`.
-- VerusBelt sources (`src/lambda_verus`): 280 files (99 examples), 169006 lines, 6941 lemmas/theorems, 0 `Admitted`.
+- Generated: 2026-12-13; branch `view-case-2d`, HEAD `d164e0c6 View-level SumAny case rules: sumany_discr instead of ∀ j, discr_rest (2026-12-13)`.
+- VerusBelt sources (`src/lambda_verus`): 281 files (99 examples), 169497 lines, 6961 lemmas/theorems, 0 `Admitted`.
 - This report: 1373 items in 5 sections.
-- Axioms (`Print Assumptions` of the 247 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
+- Axioms (`Print Assumptions` of the 248 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
 
 ## Contents
 
@@ -11320,7 +11320,7 @@ Lemma type_case_vplace_pshr {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} `{!Sized 𝔅} E L I
       (trl -!! i) post (x -:: cl))%type.
 ```
 
-**`type_case_vplace_res_view`** — match on an enum place in the view of the referent of a resolved `&mut` at the root (`PResUniq κ K2`; also below shared references and at the whole referent of a nested `&mut` in the view): branch `i` at the sum place at variant `i`, the discriminant read through the guards of the view (views own nothing); also below unfolded unions in the view (the hole closed at the same bytes) *(typing/place_res_case.v:785)*
+**`type_case_vplace_res_view`** — match on an enum place in the view of the referent of a resolved `&mut` at the root (`PResUniq κ K2`; also below shared references and at the whole referent of a nested `&mut` in the view): branch `i` at the sum place at variant `i`, the discriminant read through the guards of the view (views own nothing); also below unfolded unions in the view (the hole closed at the same bytes) *(typing/place_res_case.v:797)*
 ```coq
 Lemma type_case_vplace_res_view {EL 𝔄l 𝔅 𝔅l 𝔇} E L I (C: cctx 𝔇) p κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
     (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
@@ -11336,12 +11336,12 @@ Lemma type_case_vplace_res_view {EL 𝔄l 𝔅 𝔅l 𝔇} E L I (C: cctx 𝔇) 
       (trl -!! i) post (x -:: cl))%type.
 ```
 
-**`type_case_vplace_res_view_sumany`** — the same for an enum at any variant in the view (below no shared reference): the discriminant read from the rest of the bytes of the variant (`discr_rest` at every variant) *(typing/place_res_case.v:810)*
+**`type_case_vplace_res_view_sumany`** — the same for an enum at any variant in the view (below no shared reference): the discriminant read from the rest of the bytes of the variant, and from the guards of the bytes of the view of the payload where a read of the discriminator overlaps it (`sumany_discr`: niche layouts with payloads that own their bytes) *(typing/place_res_case.v:822)*
 ```coq
 Lemma type_case_vplace_res_view_sumany {EL 𝔄l 𝔅 𝔅l 𝔇} E L I (C: cctx 𝔇) p κ
     (K2: pctx (enumₛ EL 𝔄l) 𝔅) `{!PctxNoShr K2} (lts: hlist lty 𝔄l) (T: tctx 𝔅l) el el' trl :
   IntoPlistc el el' →
-  (∀ j, discr_rest EL 𝔄l j) →
+  sumany_discr EL lts →
   lctx_lft_alive E L (pctx_lft (PResUniq κ K2)) →
   ([∗ nat] i < length 𝔄l, typed_body E L I C
     (p ◁ₗ pctx_plug (PResUniq κ K2) (SumLty EL (sumany_tyl lts) i (lts +!! i)) +:: T)
@@ -11353,7 +11353,7 @@ Lemma type_case_vplace_res_view_sumany {EL 𝔄l 𝔅 𝔅l 𝔇} E L I (C: cctx
       (trl -!! i) post (x -:: cl))%type.
 ```
 
-**`type_case_oplace_res_view`** — `type_case_vplace_res_view` at an owned root: the resolved `&mut` at the hole of an owned path `K1` (`p ◁ₗown{n} K1[ResUniqLty (K2[_]) κ]`); the pointer of the borrow is loaded first *(typing/place_res_case.v:832)*
+**`type_case_oplace_res_view`** — `type_case_vplace_res_view` at an owned root: the resolved `&mut` at the hole of an owned path `K1` (`p ◁ₗown{n} K1[ResUniqLty (K2[_]) κ]`); the pointer of the borrow is loaded first *(typing/place_res_case.v:844)*
 ```coq
 Lemma type_case_oplace_res_view {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) p n
     (K1: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxOwnedPath K1} κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
@@ -11373,13 +11373,13 @@ Lemma type_case_oplace_res_view {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} E L I (C: cctx �
       (trl -!! i) post (x -:: cl))%type.
 ```
 
-**`type_case_oplace_res_view_sumany`** — `type_case_vplace_res_view_sumany` at an owned root *(typing/place_res_case.v:857)*
+**`type_case_oplace_res_view_sumany`** — `type_case_vplace_res_view_sumany` at an owned root *(typing/place_res_case.v:869)*
 ```coq
 Lemma type_case_oplace_res_view_sumany {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) p n
     (K1: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxOwnedPath K1} κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
     `{!PctxNoShr K2} (lts: hlist lty 𝔄l) (T: tctx 𝔅l) el el' trl :
   IntoPlistc el el' →
-  (∀ j, discr_rest EL 𝔄l j) →
+  sumany_discr EL lts →
   lctx_lft_alive E L (pctx_lft (POwn n (pctx_app K1 (PResUniq κ K2)))) →
   ([∗ nat] i < length 𝔄l, typed_body E L I C
     (p ◁ₗown{n} pctx_plug K1
