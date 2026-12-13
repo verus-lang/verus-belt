@@ -148,7 +148,7 @@ Section view_laws.
       d g tid l ⊣⊢
     ⌜length ys = k⌝ ∗ lty_view lt κ m p (lty_rfn lt (parray_set k w ys) ζm (fcode 0 ++ q)) d g tid l.
   Proof.
-    cbn [lty_view lty_rfn]. rewrite /view_asarray /pat_nth /=.
+    cbn [lty_view lty_rfn]. rewrite /asarray_node /pat_nth /=.
     destruct (decide (length ys = k)) as [Hl|Hl].
     - rewrite arr_rfn_len // arr_join_split; [|apply lty_rshape_array|apply lty_rfn_lshape].
       rewrite !(bi.pure_True (_ = _)) //.
@@ -296,7 +296,7 @@ Section view_laws.
       case_match; [|done]. iApply (HForall_hlookup _ _ j IH lt Hj with "V"); lia.
     - done.
     - done.
-    - destruct r as [|es]; [done|]. rewrite /view_asarray.
+    - destruct r as [|es]; [done|]. rewrite /asarray_node.
       iIntros "[$ C]". iApply (IHa with "C"); lia.
     - destruct r as [?|s]; [done|]. rewrite /view_sum_any.
       destruct (to_xsum s) as [j r']. rewrite hmap_hlookup. iIntros "(#G1 & C)".

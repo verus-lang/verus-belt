@@ -2928,15 +2928,6 @@ Section ltype_own.
         (@[κ] &&{↑NllftG; g+1}&&> struct_pad (array_lay n 𝔅) (replicate n 𝔅) l)
     end%I.
 
-  (** The view of a part of a slice place seen as an array: the view of the array. *)
-  Definition view_asarray {𝔅} (k: nat) (sh: rshape) (w: ~~(arrayₛ k 𝔅))
-      (child: prfn (arrayₛ k 𝔅) → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn (sliceₛ 𝔅)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
-    match r with
-    | inl _ => False
-    | inr es => ⌜arr_split (arr_join k sh w es) = es⌝ ∗ child (arr_join k sh w es) d g tid l
-    end%I.
-
   (** The view of the referent [lt] of a resolved unique borrow, at the lifetime [κ] (the
       lifetime of the resolved borrow, intersected with those of the nested unique
       borrows above), with [m] owned pointers above (for the inheritances of the blocked
@@ -2972,7 +2963,7 @@ Section ltype_own.
         concat_node px (lty_rshape lt1) (lty_rshape lt2)
           (lty_view lt1 κ m (pat_nth p 0)) (lty_view lt2 κ m (pat_nth p 1))
     | AsSliceLty n ty lt' => λ m p, view_asslice κ n (lty_view lt' κ m (pat_nth p 0))
-    | AsArrayLty k ty w lt' => λ m p, view_asarray k (lty_rshape lt') w (lty_view lt' κ m (pat_nth p 0))
+    | AsArrayLty k ty w lt' => λ m p, asarray_node k (lty_rshape lt') w (lty_view lt' κ m (pat_nth p 0))
     (* An enum at any variant: the view of the variant of the refinement. *)
     | SumAnyLty EL lts => λ m p,
         view_sum_any κ EL (hmap (λ _ lt, lty_view lt κ m) lts) (pat_sum p)
