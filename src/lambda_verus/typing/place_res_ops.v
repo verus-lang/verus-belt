@@ -138,10 +138,15 @@ Section view_acc.
     intros H. induction K; simpl; rewrite ?hcmap_app ?hcmap_hlist_set /= ?(IHK lt lt' H) //.
   Qed.
 
+  (** (With no split at [EndLength] above the first pointer step: whether the bytes of such a
+      split are known depends on the exclusive bytes of its right part.) *)
   Lemma lty_vknown_plug_eq {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) :
-    lty_vknown lt' = lty_vknown lt → lty_vknown (pctx_plug K lt') = lty_vknown (pctx_plug K lt).
+    pctx_nend K → lty_vknown lt' = lty_vknown lt →
+    lty_vknown (pctx_plug K lt') = lty_vknown (pctx_plug K lt).
   Proof.
-    intros H. induction K; simpl; rewrite ?hcmap_app ?hcmap_hlist_set /= ?(IHK lt lt' H) //.
+    intros Hn H. induction K; cbn [pctx_nend] in Hn; simpl;
+      try (match type of Hn with _ = false ∧ _ => destruct Hn as [He Hn]; rewrite He /= end);
+      rewrite ?hcmap_app ?hcmap_hlist_set /= ?(IHK lt lt' Hn H) //.
   Qed.
 
   Local Lemma foldr_andb_true_iff (bs: list bool) :
@@ -171,16 +176,19 @@ Section view_acc.
   (** The bytes of a plugged place are known only if they are with the old hole, if those of
       the new hole are known only if those of the old hole are. *)
   Lemma lty_vknown_plug_imp {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) :
-    (lty_vknown lt' → lty_vknown lt) → lty_vknown (pctx_plug K lt') → lty_vknown (pctx_plug K lt).
+    pctx_nend K → (lty_vknown lt' → lty_vknown lt) →
+    lty_vknown (pctx_plug K lt') → lty_vknown (pctx_plug K lt).
   Proof.
-    intros H. induction K; simpl; rewrite ?hcmap_app ?hcmap_hlist_set /=; try done.
-    all: try (by apply foldr_andb_insert_imp, (IHK lt lt' H)).
-    all: try (by apply (IHK lt lt' H)).
-    all: try (intros [[? ?]%andb_prop_elim ?]%andb_prop_elim; apply andb_prop_intro;
-      split; [apply andb_prop_intro; split; [done|]|]; first [done|by apply (IHK lt lt')]).
+    intros Hn H. induction K; cbn [pctx_nend] in Hn; simpl;
+      try (match type of Hn with _ = false ∧ _ => destruct Hn as [He Hn]; rewrite He /= end);
+      rewrite ?hcmap_app ?hcmap_hlist_set /=; try done.
+    all: try (by apply foldr_andb_insert_imp, (IHK lt lt' Hn H)).
+    all: try (by apply (IHK lt lt' Hn H)).
+    all: try (intros [? ?]%andb_prop_elim; apply andb_prop_intro;
+      split; first [done|by apply (IHK lt lt' Hn H)]).
     all: intros [? Hk]%andb_prop_elim; apply andb_prop_intro; split; [done|].
-    all: first [by apply (IHK lt lt')|move: Hk; apply foldr_andb_mid_imp].
-    all: intros [? ?]%andb_prop_elim; apply andb_prop_intro; split; [done|]; by apply (IHK lt lt').
+    all: move: Hk; apply foldr_andb_mid_imp.
+    all: intros [? ?]%andb_prop_elim; apply andb_prop_intro; split; [done|]; by apply (IHK lt lt' Hn H).
   Qed.
 
   Local Lemma concat_zip_mid_sub (offs: list nat) (L1 L2: list (list nat)) (M M': list nat) :
@@ -1626,7 +1634,7 @@ Section view_acc.
             by rewrite (upat_p_pset_some _ _ _ a)].
           - intros Hn k' Hk'. rewrite Hexo. apply (pctx_excl_mono _ _ _ Hvx).
             rewrite -Hexo. apply Hnu; [|done].
-            exact (lty_vknown_plug_imp (PUnionF UL tyl os i w K) lt lt' Hvk Hn).
+            exact (lty_vknown_plug_imp (PUnionF UL tyl os i w K) lt lt' Hnend Hvk Hn).
           - destruct Hpin as (bπ & Hb1 & Hb2 & Hb3). exists bπ. split_and!; [done| |done].
             intros π. rewrite Hb2. symmetry. by apply prfn_uchunks_ext_i.
           - by apply (union_msep_ext_i UL rs0 i a a'). }
@@ -1693,7 +1701,7 @@ Section view_acc.
         { exact (lty_blft_plug_eq (PUnionF UL tyl os i w K) lt lt' Hbl). }
         have Hvk' : ults_vknown (hlist_set os i (Some (pctx_plug K lt'))) =
             ults_vknown (hlist_set os i (Some (pctx_plug K lt))).
-        { exact (lty_vknown_plug_eq (PUnionF UL tyl os i w K) lt lt' Hvk). }
+        { exact (lty_vknown_plug_eq (PUnionF UL tyl os i w K) lt lt' Hnend Hvk). }
         have Hexo : ∀ X0, union_excl UL 𝔄l (ults_excl (hlist_set os i (Some (pctx_plug K X0)))) =
             pctx_excl (PUnionF UL tyl os i w K) (lty_excl X0).
         { intros X0. rewrite -(lty_excl_plug (PUnionF UL tyl os i w K)). done. }
@@ -2258,7 +2266,7 @@ Section read.
   with slty_crleaf : ∀ 𝔄, lty 𝔄 → Prop :=
   | scrleaf_array {𝔄} n (lt: lty 𝔄) : lty_crleaf 𝔄 lt → slty_crleaf _ (ArrayLty n lt)
   | scrleaf_concat {𝔄} (l r: lty (sliceₛ 𝔄)) px :
-      lty_fold r = lty_fold l → slty_crleaf _ l → slty_crleaf _ r → px_end px = false →
+      lty_fold r = lty_fold l → slty_crleaf _ l → slty_crleaf _ r →
       slty_crleaf _ (ConcatLty l r px)
   with ultys_crleaf : ∀ 𝔄l, hlist (λ 𝔅, option (lty 𝔅)) 𝔄l → Prop :=
   | ucrleafs_nil : ultys_crleaf [] +[]
@@ -2293,7 +2301,7 @@ Section read.
     - done.
     - intros 𝔄 𝔄l lt lts _ Hk _ Hks. simpl. by apply andb_True.
     - intros 𝔄 n lt _ Hk 𝔅 [= <-]. done.
-    - intros 𝔄 l r px _ _ Hk _ _ _ 𝔅 H. by apply Hk.
+    - intros 𝔄 l r px _ _ Hk _ _ 𝔅 H. by apply Hk.
     - constructor.
     - intros 𝔄 𝔄l lts _ Hk. constructor; [by intros []|done].
     - intros 𝔄 𝔄l lt lts _ Hk _ Hks. by constructor.
@@ -2573,6 +2581,67 @@ Section vcleaf.
   Combined Scheme lty_vcleaf_comb from lty_vcleaf_mut, ltys_vcleaf_mut, slty_vcleaf_mut,
     ultys_vcleaf_mut.
 
+  Lemma union_excl_nil UL 𝔄l (Xs: list (list nat)) :
+    Forall (λ ks, ks = []) Xs → union_excl UL 𝔄l Xs = [].
+  Proof.
+    intros HX. apply elem_of_nil_inv. intros k Hk.
+    apply elem_of_list_In, in_concat in Hk as (ys & Hys & Hk).
+    apply elem_of_list_In, elem_of_lookup_imap in Hys as (j & ks & -> & Hj).
+    apply elem_of_list_In, elem_of_list_fmap in Hk as (k' & _ & Hk').
+    apply elem_of_list_filter in Hk' as [_ Hk']. rewrite (Forall_lookup_1 _ _ _ _ HX Hj) in Hk'.
+    by apply not_elem_of_nil in Hk'.
+  Qed.
+
+  (** The shareable places have no exclusive bytes. *)
+  Lemma lty_shrinb_excl {𝔄} (lt: lty 𝔄) : ∀ u, lty_shrinb u lt → lty_excl lt = [].
+  Proof.
+    induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u' lts IH|𝔄 ltc β IHc|𝔄l EL tyl i lt IH|
+      𝔄 lt κ IH|𝔄 ty|𝔄 lt κ IH| |𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|
+      𝔄 lto tyo κo κlo IHo| | |Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      intros u Hs; simpl in Hs; try done.
+    - (* A struct. *)
+      destruct Hs as [_ Hs]. rewrite ltys_shrin_fix in Hs. cbn [lty_excl].
+      generalize (struct_goffs L u' 𝔄l) as offs.
+      induction IH as [|𝔅 𝔅l lt lts Hlt _ IH']; intros offs; [by destruct offs|].
+      destruct Hs as [Hs1 Hs2]. destruct offs as [|o offs]; [done|]. simpl.
+      rewrite (Hlt u Hs1) /=. by apply IH'.
+    - destruct Hs as [Hs _]. by apply (IHc u).
+    - destruct Hs as [_ Hs]. by rewrite /= (IH u Hs).
+    - by rewrite /= (IH false Hs); induction (seq 0 n).
+    - destruct Hs as (_ & Hs1 & Hs2). by rewrite /= (IH1 false Hs1) (IH2 false Hs2).
+    - destruct Hs as (_ & _ & _ & Hs). by apply (IH false).
+    - rewrite foldr_and_hcmap HForall_hlookup_iff in Hs.
+      rewrite HForall_hlookup_iff in IH. rewrite lty_excl_union. apply union_excl_nil.
+      apply Forall_lookup_2. intros k ks Hks. apply hcmap_lookup_inv in Hks as (j & <- & ->).
+      have Hsj := Hs j. destruct (lts +!! j) as [lt|] eqn:Ej; [|done].
+      destruct Hsj as [_ Hsj]. by apply (IH j lt Ej u).
+  Qed.
+
+  (** The places of [lty_crleaf] have no exclusive bytes. *)
+  Lemma crleaf_excl_gen :
+    (∀ 𝔄 lt, lty_crleaf 𝔄 lt → lty_excl lt = []) ∧
+    (∀ 𝔄l lts, ltys_crleaf 𝔄l lts → Forall (λ ks, ks = []) (hcmap (λ _ lt, lty_excl lt) lts)) ∧
+    (∀ 𝔄 lt, slty_crleaf 𝔄 lt → lty_excl lt = []) ∧
+    (∀ 𝔄l lts, ultys_crleaf 𝔄l lts → Forall (λ ks, ks = []) (ults_excl lts)).
+  Proof.
+    apply lty_crleaf_comb.
+    - done.
+    - intros 𝔄 lt β _ Hs. exact (lty_shrinb_excl lt false Hs).
+    - intros 𝔄l Ly lts _ Hk. cbn [lty_excl]. revert Hk.
+      generalize (hcmap (λ _ lt, lty_excl lt) lts) (struct_goffs Ly false 𝔄l).
+      intros kss offs Hk. induction Hk as [|ks kss0 -> _ IH] in offs |- *; [by destruct offs|].
+      destruct offs as [|o offs]; [done|]. exact (IH offs).
+    - by intros 𝔄 n ? ty lt _ _ _ Hk.
+    - intros 𝔄l UL tyl lts _ _ Hk. rewrite lty_excl_union. by apply union_excl_nil.
+    - constructor.
+    - intros 𝔄 𝔄l lt lts _ Hk _ Hks. by constructor.
+    - intros 𝔄 n lt _ Hk. cbn [lty_excl]. rewrite Hk. by induction (seq 0 n).
+    - intros 𝔄 l r px _ _ Hk1 _ Hk2. by rewrite /= Hk1 Hk2.
+    - constructor.
+    - intros 𝔄 𝔄l lts _ Hk. by constructor.
+    - intros 𝔄 𝔄l lt lts _ Hk _ Hks. by constructor.
+  Qed.
+
   (** The bytes of the sized places of [lty_crleaf] are known in their views. *)
   Lemma crleaf_vknown_gen :
     (∀ 𝔄 lt, lty_crleaf 𝔄 lt → syn_sized 𝔄 → lty_vknown lt) ∧
@@ -2593,8 +2662,9 @@ Section vcleaf.
     - intros 𝔄 𝔄l lt lts _ Hk1 _ Hk [Hs Hs']%andb_prop_elim. apply andb_prop_intro.
       split; [|by apply Hk]. apply andb_prop_intro. split; [done|by apply Hk1].
     - intros 𝔄 n lt _ Hk Hs. apply andb_prop_intro. split; [by apply Hs|]. by apply Hk, Hs.
-    - intros 𝔄 l r px _ _ Hk1 _ Hk2 He Hs. apply andb_prop_intro.
-      split; [apply andb_prop_intro; split; [by rewrite He|by apply Hk1]|by apply Hk2].
+    - intros 𝔄 l r px _ _ Hk1 Hr Hk2 Hs. apply andb_prop_intro.
+      split; [apply andb_prop_intro; split; [|by apply Hk1]|by apply Hk2].
+      by rewrite (proj1 (proj2 (proj2 crleaf_excl_gen)) _ _ Hr) bool_decide_eq_true_2 // orb_true_r.
     - done.
     - by intros 𝔄 𝔄l lts _ Hk.
     - intros 𝔄 𝔄l lt lts Hl Hk1 _ Hk. apply andb_prop_intro. split; [|done].
@@ -2908,42 +2978,6 @@ Section vcleaf.
     - iApply (bytes_grd_array_pad with "Gp"); [done..|]. iApply (big_sepL_impl with "V").
       iIntros "!>" (???) "($ & _)".
     - iApply (big_sepL_impl with "V"). iIntros "!>" (???) "(_ & $)".
-  Qed.
-
-  Lemma union_excl_nil UL 𝔄l (Xs: list (list nat)) :
-    Forall (λ ks, ks = []) Xs → union_excl UL 𝔄l Xs = [].
-  Proof.
-    intros HX. apply elem_of_nil_inv. intros k Hk.
-    apply elem_of_list_In, in_concat in Hk as (ys & Hys & Hk).
-    apply elem_of_list_In, elem_of_lookup_imap in Hys as (j & ks & -> & Hj).
-    apply elem_of_list_In, elem_of_list_fmap in Hk as (k' & _ & Hk').
-    apply elem_of_list_filter in Hk' as [_ Hk']. rewrite (Forall_lookup_1 _ _ _ _ HX Hj) in Hk'.
-    by apply not_elem_of_nil in Hk'.
-  Qed.
-
-  (** The shareable places have no exclusive bytes. *)
-  Lemma lty_shrinb_excl {𝔄} (lt: lty 𝔄) : ∀ u, lty_shrinb u lt → lty_excl lt = [].
-  Proof.
-    induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u' lts IH|𝔄 ltc β IHc|𝔄l EL tyl i lt IH|
-      𝔄 lt κ IH|𝔄 ty|𝔄 lt κ IH| |𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|
-      𝔄 lto tyo κo κlo IHo| | |Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
-      intros u Hs; simpl in Hs; try done.
-    - (* A struct. *)
-      destruct Hs as [_ Hs]. rewrite ltys_shrin_fix in Hs. cbn [lty_excl].
-      generalize (struct_goffs L u' 𝔄l) as offs.
-      induction IH as [|𝔅 𝔅l lt lts Hlt _ IH']; intros offs; [by destruct offs|].
-      destruct Hs as [Hs1 Hs2]. destruct offs as [|o offs]; [done|]. simpl.
-      rewrite (Hlt u Hs1) /=. by apply IH'.
-    - destruct Hs as [Hs _]. by apply (IHc u).
-    - destruct Hs as [_ Hs]. by rewrite /= (IH u Hs).
-    - by rewrite /= (IH false Hs); induction (seq 0 n).
-    - destruct Hs as (_ & Hs1 & Hs2). by rewrite /= (IH1 false Hs1) (IH2 false Hs2).
-    - destruct Hs as (_ & _ & _ & Hs). by apply (IH false).
-    - rewrite foldr_and_hcmap HForall_hlookup_iff in Hs.
-      rewrite HForall_hlookup_iff in IH. rewrite lty_excl_union. apply union_excl_nil.
-      apply Forall_lookup_2. intros k ks Hks. apply hcmap_lookup_inv in Hks as (j & <- & ->).
-      have Hsj := Hs j. destruct (lts +!! j) as [lt|] eqn:Ej; [|done].
-      destruct Hsj as [_ Hsj]. by apply (IH j lt Ej u).
   Qed.
 
   (** The sharing predicate of a union from those of its entries. *)

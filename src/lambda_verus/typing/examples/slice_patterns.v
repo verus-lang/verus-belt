@@ -37,6 +37,8 @@ again at [len - 1], its left part: [pj_subslice_slice_end]). [first] is
 - [read_res_last]: [let [.., last] = *p] for a resolved [p: &mut [i32; 3]] whose referent is the
   slice place of the array split before its last element: a read in the view of the referent
   of the resolved borrow, with a split at [EndLength] in its top region ([res_last_wf]).
+- [read_res_whole]: [let x = *p] for the same [p] whose referent is split into two arrays at
+  [EndLength 1]: the referent read as a whole ([res_split_wf]).
 
 The context of a from-end element is given explicitly to the rule ([K']): the elaboration
 tactics ([solve_proj_ctx], [solve_proj_unf]) elaborate [PjConstIndex k] from the end when the
@@ -214,5 +216,29 @@ Section slice_patterns.
   Proof.
     apply (type_read_place_instr _ _ _ p (Kres_last κ) (OfTy i32t) i32t static);
       [split; [apply lty_rleaf_ofty|done]|apply _|simpl; solve_typing].
+  Qed.
+  (** [let x = *p] for the same resolved [p: &mut [i32; 3]] whose referent is the slice place of
+      the array split before its last element, as arrays: the referent read as a whole
+      ([lty_rleaf_comp], [scrleaf_concat] at [EndLength 1]: the bytes of the right part, at an
+      offset that is not static, are known in the view, as it has no exclusive bytes). *)
+  Notation Xres := (AsSliceLty 3 i32t
+    (ConcatLty (ArrayLty 2 (OfTy i32t)) (ArrayLty 1 (OfTy i32t)) (EndLength 1))).
+
+  Notation Kres κ := (PResUniq κ (PHole (𝔅:=arrayₛ 3 i32ₛ))).
+
+  Lemma res_split_wf κ : lty_wf (pctx_plug (Kres κ) Xres).
+  Proof. cbn. split_and!; try done; try exact I; naive_solver. Qed.
+
+  Lemma read_res_whole κ I p :
+    typed_instr [] [κ ⊑ₗ []] I +[p ◁ₗ pctx_plug (Kres κ) Xres]
+      (!ᶜ{ty_mty (array_ty 3 i32t)} (pctx_vexpr (Kres κ) p))
+      (λ v, +[v ◁ᵥ array_ty 3 i32t; p ◁ₗ pctx_plug (Kres κ) Xres])
+      (λ post '-[x], post -[pctx_get (Kres κ) x.1; x]).
+  Proof.
+    apply (type_read_place_instr _ _ _ p (Kres κ) Xres (array_ty 3 i32t) (lty_rlft Xres));
+      [|apply _|simpl; solve_typing].
+    split; [|done]. apply (lty_rleaf_comp Xres); [done|]. apply crleaf_asslice; [apply _|done|].
+    apply scrleaf_concat; [done|apply scrleaf_array, crleaf_ofty; apply _|].
+    apply scrleaf_array, crleaf_ofty; apply _.
   Qed.
 End slice_patterns.

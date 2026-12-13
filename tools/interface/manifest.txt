@@ -213,6 +213,7 @@
 !assumptions lrust.typing.examples.slice_patterns.borrow_uniq_last -- `last = &mut (*p)[-1 of 1]` for a local `p: &mut [i32]`: a mutable borrow of the last element (`pu_cindex_uslice_end`)
 !assumptions lrust.typing.examples.slice_patterns.share_uniq_rest -- `rest = &(*p)[1:-1]` for a local `p: &mut [i32]` (the referent shared and blocked as a whole)
 !assumptions lrust.typing.examples.slice_patterns.read_res_last -- `last = copy (*p)[-1 of 1]` for a resolved `p: &mut [i32; 3]` whose referent is split at `EndLength 1` (a split at `EndLength` in the top region of a resolved referent, `wpos_res`)
+!assumptions lrust.typing.examples.slice_patterns.read_res_whole -- `x = copy *p` for a resolved `p: &mut [i32; 3]` whose referent is split into two arrays at `EndLength 1`: a split slice read as a whole at an offset that is not static (`scrleaf_concat`)
 !assumptions lrust.typing.examples.resolve_opened.resolve_whole -- the contents of an opened `&mut i32` resolved (a movable position below a `&uniq`); then overwritten (`write_whole`) and closed
 !assumptions lrust.typing.examples.write_compound.overwrite_box_pair -- an unfolded pair whose box field has a pointee lent to a reborrow, overwritten as a whole (`pctx_wty_keep`; the box is leaked)
 !assumptions lrust.typing.examples.write_compound.overwrite_uniq_pair -- the whole referent of `x: &mut (i32, i32)`, unfolded as a pair, overwritten as a whole (its body switched to the leaf body at the new value)
