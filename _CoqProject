@@ -366,6 +366,7 @@ src/lambda_verus/typing/tstruct_place.v
 src/lambda_verus/typing/place_root.v
 src/lambda_verus/typing/place_fat.v
 src/lambda_verus/typing/place_sum_any_deep.v
+src/lambda_verus/typing/view_discr.v
 src/lambda_verus/typing/place_res_case.v
 src/lambda_verus/typing/place_slice_uniq.v
 src/lambda_verus/typing/slice_uniq_place.v

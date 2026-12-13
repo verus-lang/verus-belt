@@ -1,6 +1,8 @@
 From iris.proofmode Require Import proofmode.
 From lrust.typing Require Export type programs cont int unit sum value_ctx own shr_bor uniq_util uniq_bor place_own place_res place_read place_res_case.
 From lrust.typing Require Import tyapply.
+From lrust.typing Require Import bool.
+From lrust.typing.examples Require Import niche.
 From lrust.lang Require Import lang notation.
 Set Default Proof Using "Type".
 
@@ -15,12 +17,16 @@ The referent of a resolved unique borrow [r: &mut Either<i32, i32>] (at the root
   view;
 - the same with the referent an enum at any variant ([SumAnyLty], as left by a join before the
   resolution, [lty_res_uniq_cpd]; [type_case_vplace_res_view_sumany], tagged layout:
-  [discr_rest_tagged]);
+  [sumany_discr_tagged]);
 - [match *r] for a local [r] (an owned root, [type_case_oplace_res_view]);
 - [match **r] for [r: &mut &mut Either<i32, i32>], at the whole referent of the nested unique
   borrow in the view;
 - [match ( *r).a] for [r: &mut U], [union U { a: Either<i32, i32>, b: i32 }], below the union
-  unfolded at [a] in the view. *)
+  unfolded at [a] in the view;
+- [match *r] for [r: &mut Option<bool>] at the niche layout [optb_layout] ([examples/niche.v]),
+  the referent an enum at any variant: the discriminator reads the byte of the payload of
+  [Some], through the guard of its bytes in the view ([type_case_vplace_res_view_sumany],
+  [sumany_discr]: the payloads own their bytes). *)
 
 Section res_view_case.
   Context `{!typeG Σ}.
@@ -131,7 +137,7 @@ Section res_view_case.
     rewrite /res_case.
     tyapply typed_body_impl; last first. {
     iApply (type_case_vplace_res_view_sumany _ _ _ _ vr κ PHole lts +[] _ _ -[_; _]);
-      [intros j; apply discr_rest_tagged|simpl; solve_typing|].
+      [apply sumany_discr_tagged|simpl; solve_typing|].
     iSplitL; [|iSplitL; [|done]].
     - tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (PResUniq κ (PSum EL (sumany_tyl lts) 0%fin 0%Z PHole))
@@ -263,6 +269,59 @@ Section res_view_case.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
       { by apply elem_of_list_here. } { solve_typing. } { apply resolve_tctx_just. }
       { simpl. reflexivity. } }
+    intros post [x []] mask π Hπ. simpl. case_match.
+    inv_fin i; [|intros i; inv_fin i; [|intros i; inv_fin i]]; simpl; intros; apply Hπ.
+  Qed.
+
+  (** [Option<bool>] at the niche layout [optb_layout]: [None] is the byte [2], which the
+      discriminator reads in the payload of [Some]. *)
+  Local Definition Ol : syn_typel := [unitₛ; boolₛ].
+  Local Definition oₛ := (enumₛ optb_layout Ol)%ST.
+  Local Definition olts : hlist lty Ol := +[OfTy ()%T; OfTy bool_ty].
+
+  Definition ret_nb : predl_trans' [] boolₛ := λ post '-[], post false.
+  Definition ret_b : predl_trans' [boolₛ] boolₛ := λ post '-[b], post b.
+
+  (** The case on the enum at the hole of [K2] in the view of [vr]: [None] jumps to [kn], [Some]
+      reads its payload at the hole of [K1] and jumps to [ks]. *)
+  Definition res_niche_case {ℛ: syn_type} (m: mty) (K2: pctx oₛ ℛ) (K1: pctx boolₛ ℛ)
+      (kn ks vr: val) : expr := (
+    case: GetDiscr m (pctx_vexpr K2 vr) of
+      [ jump: kn [];
+        let: "y" := !ᶜ{ty_mty bool_ty} (pctx_vexpr K1 vr) in
+        jump: ks ["y"] ])%E.
+
+  (** [match *r { None => false, Some(b) => b }] for the resolved [r: &mut Option<bool>] whose
+      referent is an enum at any variant. *)
+  Lemma res_niche_case_type κ I (kn ks vr: val) :
+    ⊢ typed_body [] [κ ⊑ₗ []] I
+        [kn ◁cont{[κ ⊑ₗ []], I, λ v: vec val 0, +[] } ret_nb;
+         ks ◁cont{[κ ⊑ₗ []], I, λ v: vec val 1, +[vhd v ◁ᵥ bool_ty] } ret_b]
+        +[vr ◁ₗ pctx_plug (PResUniq κ PHole) (SumAnyLty optb_layout olts)]
+        (res_niche_case (syn_mty oₛ) (PResUniq κ PHole)
+          (PResUniq κ (PSum optb_layout (sumany_tyl olts) 1%fin false PHole)) kn ks vr)
+        (λ post '-[_], λ mask π, ∀ y, post y mask π)%type.
+  Proof.
+    rewrite /res_niche_case.
+    tyapply typed_body_impl; last first. {
+    iApply (type_case_vplace_res_view_sumany _ _ _ _ vr κ PHole olts +[] _ _ -[_; _]);
+      [|simpl; solve_typing|].
+    { intros j. right. inv_fin j; [done|]. intros j. inv_fin j; [done|]. intros j. inv_fin j. }
+    iSplitL; [|iSplitL; [|done]].
+    - (* None *)
+      tyexact (type_jump (𝔅l:=[]) _ _ _ [#]).
+      { by apply elem_of_list_here. } { solve_typing. } { apply resolve_tctx_just. }
+      { simpl. reflexivity. }
+    - (* Some(b): the payload read in the view *)
+      tyapply type_let.
+      { apply (type_read_place_instr _ _ _ vr
+          (PResUniq κ (PSum optb_layout (sumany_tyl olts) 1%fin false PHole))
+          (OfTy bool_ty) bool_ty static); [split; [constructor|done]|apply _|simpl; solve_typing]. }
+      { solve_typing. } { simpl. reflexivity. }
+      iIntros (vy). simpl_subst.
+      tyexact (type_jump (𝔅l:=[boolₛ]) _ _ _ [# vy]).
+      { by apply elem_of_list_further, elem_of_list_here. } { solve_typing. }
+      { apply resolve_tctx_just. } { simpl. reflexivity. } }
     intros post [x []] mask π Hπ. simpl. case_match.
     inv_fin i; [|intros i; inv_fin i; [|intros i; inv_fin i]]; simpl; intros; apply Hπ.
   Qed.
