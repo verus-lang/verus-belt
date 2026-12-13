@@ -4,9 +4,9 @@
 
 ## Status
 
-- Generated: 2026-12-13; branch `proof-cleanup`, HEAD `06ce89ff Proof clean-up: delete wp_ptr_bkcell_load (unused since pctx_ptrs_pe_wp is derived) (2026-12-13)`.
-- VerusBelt sources (`src/lambda_verus`): 280 files (99 examples), 168665 lines, 6928 lemmas/theorems, 0 `Admitted`.
-- This report: 1374 items in 5 sections.
+- Generated: 2026-12-13; branch `cells-specs`, HEAD `885ba8c1 Merge branch 'proof-cleanup': audit items 1–8 and the asarray_node/view_asarray merge (slow proofs, duplicate lemmas, share_view_uniq_leaf_gen, pctx_ptrs from pctx_bptrs, example tactics tyseq/tylet/ty_jump_ret, lang lemmas from general forms, ghost_vplace_slice_join_len, llctx_interp_make_guarded_lft); no statement changes (2026-12-13)`.
+- VerusBelt sources (`src/lambda_verus`): 280 files (99 examples), 168664 lines, 6927 lemmas/theorems, 0 `Admitted`.
+- This report: 1373 items in 5 sections.
 - Axioms (`Print Assumptions` of the 243 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
 
 ## Contents
@@ -2875,7 +2875,7 @@ Lemma type_val_bool_instr (b: bool) E L I :
     (λ post _, post -[b]).
 ```
 
-**`type_lt_instr`** — `p1 < p2` to a boolean; also `type_le_instr`, `type_gt_instr`, `type_ge_instr`, `type_int_eq_instr`, `type_int_ne_instr` (and the `let` forms `type_lt` …) *(typing/minirust_ops.v:1251)*
+**`type_lt_instr`** — `p1 < p2` to a boolean; also `type_le_instr`, `type_gt_instr`, `type_ge_instr`, `type_int_eq_instr`, `type_int_ne_instr` (and the `let` forms `type_lt` …) *(typing/minirust_ops.v:1248)*
 ```coq
 Lemma type_lt_instr it p1 p2 E L I :
   typed_instr E L I
@@ -3206,14 +3206,14 @@ Lemma type_meta_rptr_instr p E L I :
     (λ post '-[x], post -[Z.of_nat (pm_len x.2)]).
 ```
 
-**`type_size_of_instr`** — `ComputeSize` from any metadata: `ls_size_align` must succeed; also `type_align_of_instr` *(typing/minirust_ops.v:976)*
+**`type_size_of_instr`** — `ComputeSize` from any metadata: `ls_size_align` must succeed; also `type_align_of_instr` *(typing/minirust_ops.v:973)*
 ```coq
-Lemma type_size_of_instr {𝔄} ls (ty: type 𝔄) p E L I :
+Lemma type_size_of_instr {𝔄} `{!NoCell 𝔄} ls (ty: type 𝔄) p E L I :
   typed_instr E L I
     +[p ◁ᵥ ty]
     (UnOp (SizeOfOp ls) p)
     (λ v, +[v ◁ᵥ int_ty usize])
-    (λ post '-[x], λ mask π, ∀ w, (syn_nocell 𝔄 → ty.(ty_val) x = Some w) → ∃ sz al,
+    (λ post '-[x], λ mask π, ∀ w, ty.(ty_val) x = Some w → ∃ sz al,
       ls_size_align ls w = Some (sz, al) ∧ int_in_range usize sz ∧ post -[Z.of_nat sz] mask π).
 ```
 
@@ -3227,7 +3227,7 @@ Lemma type_size_of_slice_instr esz al p E L I :
     (λ post '-[n], λ mask π, int_in_range usize (n * esz) ∧ post -[n * esz] mask π).
 ```
 
-**`type_size_of_sized_instr`** — `ComputeSize` of a sized type; also `type_align_of_sized_instr` *(typing/minirust_ops.v:989)*
+**`type_size_of_sized_instr`** — `ComputeSize` of a sized type; also `type_align_of_sized_instr` *(typing/minirust_ops.v:986)*
 ```coq
 Lemma type_size_of_sized_instr (sz al: nat) p E L I :
   int_in_range usize sz →
@@ -3238,7 +3238,7 @@ Lemma type_size_of_sized_instr (sz al: nat) p E L I :
     (λ post '-[_], post -[Z.of_nat sz]).
 ```
 
-**`type_size_of_tail_instr`** — `ComputeSize` of a struct with a tail whose metadata is a length; also `type_align_of_tail_instr` *(typing/minirust_ops.v:1021)*
+**`type_size_of_tail_instr`** — `ComputeSize` of a struct with a tail whose metadata is a length; also `type_align_of_tail_instr` *(typing/minirust_ops.v:1018)*
 ```coq
 Lemma type_size_of_tail_instr H t p E L I :
   typed_instr E L I
@@ -3249,7 +3249,7 @@ Lemma type_size_of_tail_instr H t p E L I :
       int_in_range usize sz ∧ post -[Z.of_nat sz] mask π).
 ```
 
-**`type_neg_instr`** — wrapping `-`; also `type_bitnot_instr` *(typing/minirust_ops.v:1167)*
+**`type_neg_instr`** — wrapping `-`; also `type_bitnot_instr` *(typing/minirust_ops.v:1164)*
 ```coq
 Lemma type_neg_instr it p E L I :
   typed_instr E L I
@@ -3259,7 +3259,7 @@ Lemma type_neg_instr it p E L I :
     (λ post '-[z], post -[int_wrap it (- z)]).
 ```
 
-**`type_count_ones_instr`** — `ctpop`: a `u32` *(typing/minirust_ops.v:1196)*
+**`type_count_ones_instr`** — `ctpop`: a `u32` *(typing/minirust_ops.v:1193)*
 ```coq
 Lemma type_count_ones_instr it p E L I :
   (int_size it ≤ 16)%nat →
@@ -3270,7 +3270,7 @@ Lemma type_count_ones_instr it p E L I :
     (λ post '-[z], post -[count_ones it z]).
 ```
 
-**`type_int_cast_instr`** — `IntToInt` casts: the wrapping into the new type *(typing/minirust_ops.v:1207)*
+**`type_int_cast_instr`** — `IntToInt` casts: the wrapping into the new type *(typing/minirust_ops.v:1204)*
 ```coq
 Lemma type_int_cast_instr it it' p E L I :
   (0 < int_size it')%nat →
@@ -3281,7 +3281,7 @@ Lemma type_int_cast_instr it it' p E L I :
     (λ post '-[z], post -[int_wrap it' z]).
 ```
 
-**`type_transmute_instr`** — generic transmute: the bytes of the value must represent the result *(typing/minirust_ops.v:1045)*
+**`type_transmute_instr`** — generic transmute: the bytes of the value must represent the result *(typing/minirust_ops.v:1042)*
 ```coq
 Lemma type_transmute_instr {𝔄 𝔅} `{!NoCell 𝔄, !NoCell 𝔅} (ty1: type 𝔄) (ty2: type 𝔅)
     (f: ~~𝔄 → ~~𝔅) (P: ~~𝔄 → Prop) p E L I :
@@ -3295,7 +3295,7 @@ Lemma type_transmute_instr {𝔄 𝔅} `{!NoCell 𝔄, !NoCell 𝔅} (ty1: type 
     (λ post '-[x], λ mask π, P x ∧ post -[f x] mask π).
 ```
 
-**`type_transmute_int_instr`** — transmutes between integer types of the same size; also `type_transmute_bool_int_instr`, `type_transmute_int_bool_instr` (precondition `0` or `1`) *(typing/minirust_ops.v:1219)*
+**`type_transmute_int_instr`** — transmutes between integer types of the same size; also `type_transmute_bool_int_instr`, `type_transmute_int_bool_instr` (precondition `0` or `1`) *(typing/minirust_ops.v:1216)*
 ```coq
 Lemma type_transmute_int_instr it it' p E L I :
   int_size it = int_size it' →
@@ -3307,7 +3307,7 @@ Lemma type_transmute_int_instr it it' p E L I :
     (λ post '-[z], post -[int_wrap it' z]).
 ```
 
-**`type_transmute_ptr_int_instr`** — a pointer to an integer of pointer size: its address, wrapped *(typing/minirust_ops.v:1152)*
+**`type_transmute_ptr_int_instr`** — a pointer to an integer of pointer size: its address, wrapped *(typing/minirust_ops.v:1149)*
 ```coq
 Lemma type_transmute_ptr_int_instr it p E L I :
   int_size it = PTR_SIZE →
@@ -3318,7 +3318,7 @@ Lemma type_transmute_ptr_int_instr it p E L I :
     (λ post '-[l], post -[int_wrap it l.2]).
 ```
 
-**`type_transmute_int_ptr_instr`** — an integer of pointer size to a pointer without provenance at its wrapped address (non-null) *(typing/minirust_ops.v:1122)*
+**`type_transmute_int_ptr_instr`** — an integer of pointer size to a pointer without provenance at its wrapped address (non-null) *(typing/minirust_ops.v:1119)*
 ```coq
 Lemma type_transmute_int_ptr_instr it p E L I :
   int_size it = PTR_SIZE →
@@ -3329,7 +3329,7 @@ Lemma type_transmute_int_ptr_instr it p E L I :
     (λ post '-[z], λ mask π, int_wrap usize z ≠ 0 ∧ post -[addr_ptr (int_wrap usize z)] mask π).
 ```
 
-**`type_ptr_without_prov_instr`** — MiniRust's `PointerWithoutProvenance(addr)`: the literal `addr_ptr a` *(typing/minirust_ops.v:1140)*
+**`type_ptr_without_prov_instr`** — MiniRust's `PointerWithoutProvenance(addr)`: the literal `addr_ptr a` *(typing/minirust_ops.v:1137)*
 ```coq
 Lemma type_ptr_without_prov_instr a E L I :
   ptr_valid (addr_ptr a) →
@@ -3340,7 +3340,7 @@ Lemma type_ptr_without_prov_instr a E L I :
     (λ post _, post -[addr_ptr a]).
 ```
 
-**`type_assume_instr`** — `Assume`: the condition must hold *(typing/minirust_ops.v:1234)*
+**`type_assume_instr`** — `Assume`: the condition must hold *(typing/minirust_ops.v:1231)*
 ```coq
 Lemma type_assume_instr p E L I :
   typed_instr E L I
@@ -3350,7 +3350,7 @@ Lemma type_assume_instr p E L I :
     (λ post '-[b], λ mask π, b = true ∧ post -[] mask π).
 ```
 
-**`type_abort`** — `Abort`: any specification *(typing/minirust_ops.v:1246)*
+**`type_abort`** — `Abort`: any specification *(typing/minirust_ops.v:1243)*
 ```coq
 Lemma type_abort {𝔄l 𝔅} (C: cctx 𝔅) (T: tctx 𝔄l) E L I :
   ⊢ typed_body E L I C
@@ -3717,7 +3717,7 @@ Lemma syn_val_ucanon UL 𝔄l (i: fin (length 𝔄l)) (a: ~~(𝔄l !!ₗ i)) v :
         (replicate (union_lay UL (syn_mty <$> 𝔄l)).(ul_size) Uninit)))).
 ```
 
-**`type_mk_union_instr`** — build a union value of one field (`MkUnion`); its chunks are `ucanon` for a field type without cells, `ucanon_f` otherwise *(typing/union_val.v:79)*
+**`type_mk_union_instr`** — build a union value of one field (`MkUnion`); its chunks are `ucanon` for a field type without cells, `ucanon_f` otherwise *(typing/union_val.v:80)*
 ```coq
 Lemma type_mk_union_instr {𝔄l} UL (tyl: typel 𝔄l) (i: fin (length 𝔄l)) p E L I :
   typed_instr E L I
@@ -3734,16 +3734,6 @@ Definition ucanon_f (UL: union_layout) (𝔄l: syn_typel) (i: fin (length 𝔄l)
     : list (list fbyte) :=
   union_fchunks UL 𝔄l
     (list_inserts (union_off UL 𝔄l i) (syn_cfbytes a) (replicate (union_size UL 𝔄l) (inr Uninit))).
-```
-
-**`type_mk_union_cell_instr`** — build a union value of one field whose value may have cells (`MkUnion`; the cells travel with the union value) *(typing/union_val.v:44)*
-```coq
-Lemma type_mk_union_cell_instr {𝔄l} UL (tyl: typel 𝔄l) (i: fin (length 𝔄l)) p E L I :
-  typed_instr E L I
-    +[p ◁ᵥ tyl +!! i]
-    (MkUnion (syn_mty (unionₛ UL 𝔄l)) i p)
-    (λ v, +[v ◁ᵥ union_ty UL tyl])
-    (λ post '-[a], post -[(ucanon_f UL 𝔄l i a, ponly i (Some a))]).
 ```
 
 **`union_mapₛ`** — the field-wise map of a union: the chunks are kept, each `Some` entry is mapped by its field's map *(prophecy/syn_type.v:2307)*

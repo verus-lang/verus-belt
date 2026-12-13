@@ -15,7 +15,8 @@ the cell in transit; the union's fancy value has the cell entry [a]); the whole 
 into another box (a typed move of a union with a cell entry, [gcont_open]); it is unfolded at
 its valid field [a] (U) and the cell is moved out of it into a third box; the union, with the
 moved-out field, is then forgotten. In [mk_cell_union], the union value is built by [MkUnion]
-from the cell in transit ([type_mk_union_cell_instr]) and stored into the uninitialized box. *)
+from the cell in transit ([type_mk_union_instr]; for a field with cells, the chunks of the union
+value are [ucanon_f]) and stored into the uninitialized box. *)
 
 Section union_cells.
   Context `{!typeG Σ}.
@@ -177,7 +178,7 @@ Section union_cells.
       tylet (apply (type_move_place_instr _ _ _ vc (POwn 4 PHole) cellt)).
       iIntros (vw). simpl_subst.
       (* CU { a: w }: the cell travels with the union value *)
-      tylet (apply (type_mk_union_cell_instr CUL +[cellt; u32t] 0%fin vw)).
+      tylet (apply (type_mk_union_instr CUL +[cellt; u32t] 0%fin vw)).
       iIntros (vu). simpl_subst.
       (* *v = u *)
       tyapply typed_body_tctx_incl.
