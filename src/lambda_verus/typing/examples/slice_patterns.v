@@ -1,7 +1,7 @@
 From iris.proofmode Require Import proofmode.
 From lrust.typing Require Export type programs cont int value_ctx own shr_bor uniq_bor array slice
-  place_own place_proj_rules.
-From lrust.typing Require Import uniq_util tyapply.
+  place_own place_proj_rules place_read.
+From lrust.typing Require Import uniq_util tyapply place_res_ops.
 From lrust.lang Require Import lang notation.
 Set Default Proof Using "Type".
 
@@ -34,6 +34,9 @@ again at [len - 1], its left part: [pj_subslice_slice_end]). [first] is
   its value with the future of [last] at [len - 1];
 - [share_uniq_rest]: [let [_, rest @ .., _] = &*p] for a local [p: &mut [i32]]: the middle
   part shared, the referent being shared and blocked as a whole.
+- [read_res_last]: [let [.., last] = *p] for a resolved [p: &mut [i32; 3]] whose referent is the
+  slice place of the array split before its last element: a read in the view of the referent
+  of the resolved borrow, with a split at [EndLength] in its top region ([res_last_wf]).
 
 The context of a from-end element is given explicitly to the rule ([K']): the elaboration
 tactics ([solve_proj_ctx], [solve_proj_unf]) elaborate [PjConstIndex k] from the end when the
@@ -193,5 +196,23 @@ Section slice_patterns.
         simpl; solve_typing|simpl; solve_typing|
         simpl; solve_typing|simpl; solve_typing|done]. }
     intros post [x []] mask π [Hn Hp]. split; [split; [simpl; lia|done]|]. apply Hp.
+  Qed.
+  (** [let [.., last] = *p] for a resolved [p: &mut [i32; 3]] whose referent is the slice place
+      of the array split before its last element ([EndLength 1] at the top region of the
+      referent of a resolved unique borrow): the last element is read in the view of the
+      referent ([type_read_place_instr]). *)
+  Notation Kres_last κ := (PResUniq κ (PAsSlice 3 i32t Klast)).
+
+  Lemma res_last_wf κ : lty_wf (pctx_plug (Kres_last κ) (OfTy i32t)).
+  Proof. cbn. split_and!; try done; try exact I; naive_solver. Qed.
+
+  Lemma read_res_last κ I p :
+    typed_instr [] [κ ⊑ₗ []] I +[p ◁ₗ pctx_plug (Kres_last κ) (OfTy i32t)]
+      (!ᶜ{MInt i32} (pctx_vexpr (Kres_last κ) p))
+      (λ v, +[v ◁ᵥ i32t; p ◁ₗ pctx_plug (Kres_last κ) (OfTy i32t)])
+      (λ post '-[x], post -[pctx_get (Kres_last κ) x.1; x]).
+  Proof.
+    apply (type_read_place_instr _ _ _ p (Kres_last κ) (OfTy i32t) i32t static);
+      [split; [apply lty_rleaf_ofty|done]|apply _|simpl; solve_typing].
   Qed.
 End slice_patterns.

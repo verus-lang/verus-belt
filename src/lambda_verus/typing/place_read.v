@@ -158,8 +158,8 @@ Section pctx_read.
 
   (** The conditions of the read in the view of a resolved unique borrow (at the hole of
       [K1]), for a sized hole, from the well-formedness of the place. *)
-  (** The referent of a resolved unique borrow has no split at [EndLength] down to its next
-      pointer step ([wpos_res]). *)
+  (** The referent of a resolved unique borrow (sized or a leaf) is evaluated from its
+      address ([pctx_mok_res_of_wfg]). *)
   Lemma pctx_mok_res_of_wf {𝔅 𝔄 ℭ} (K1: pctx (uniq_borₛ 𝔅) 𝔄) κ (K2: pctx ℭ 𝔅) (lt: lty ℭ) :
     lty_wf (pctx_plug K1 (ResUniqLty (pctx_plug K2 lt) κ)) → pctx_mok K2 false.
   Proof. intros H. apply lty_wf_plug in H. by eapply pctx_mok_res_of_wfg. Qed.

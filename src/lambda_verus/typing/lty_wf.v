@@ -31,8 +31,7 @@ Implicit Type 𝔄 𝔅: syn_type.
     leaf), its kind below unique borrows, and whether it is in the contents of an opened node
     below the innermost unique borrow ([wp_op]: there the nodes need only their byte
     observation, [lty_bknode], not their fold for the lenders), and whether the program of
-    the place has the metadata of a node there ([wp_meta]: the referent of a pointer but a
-    resolved unique borrow, and the
+    the place has the metadata of a node there ([wp_meta]: the referent of a pointer, the
     tail of a struct, a part of a slice place, the slice place of an array and the contents
     of an opened or shared-blocked node at such a position; not the root, the payload of an
     enum, a field of a union, a field that is not the unsized tail of a struct, nor an
@@ -51,10 +50,9 @@ Definition wpos_child (s: wpos) (k: ukind) : wpos :=
 Definition wpos_slice (s: wpos) : wpos :=
   WPos false (wp_view s) (negb (wp_view s)) false (uk_slice (wp_uk s)) (wp_op s) (wp_meta s).
 Definition wpos_shr : wpos := WPos false true false false UNone false true.
-(** The referent of a resolved unique borrow: its views are evaluated from the address of the
-    referent, so the place has no split at [EndLength] there ([wp_meta]). *)
+(** The referent of a resolved unique borrow (sized or a leaf). *)
 Definition wpos_res (s: wpos) : wpos :=
-  WPos false (wp_view s) false true (uk_uniq (wp_view s)) false false.
+  WPos false (wp_view s) false true (uk_uniq (wp_view s)) false true.
 (** The referent of a unique borrow, and the contents of an opened node (at its position). *)
 Definition wpos_uniq (s: wpos) : wpos :=
   WPos false (wp_view s) false false (uk_uniq (wp_view s)) false true.
@@ -458,14 +456,6 @@ Section lty_wf.
     lty_wf (pctx_plug K lt) → pctx_mok K c.
   Proof. intros Hw. by apply (pctx_mok_of_wfg K wpos_top lt). Qed.
 
-  (** The referent of a resolved unique borrow is evaluated from its address. *)
-  Lemma pctx_mok_res_of_wfg {𝔅 ℭ} s κ (K2: pctx ℭ 𝔅) (lt: lty ℭ) :
-    lty_wfg s (ResUniqLty (pctx_plug K2 lt) κ) → pctx_mok K2 false.
-  Proof.
-    intros H. apply (pctx_mok_of_wfg K2 (wpos_res s) lt false); [|done].
-    by destruct H as (_ & _ & _ & H).
-  Qed.
-
   (** Where the program has no metadata, a well-formed place has no split at [EndLength] down
       to the next pointer step. *)
   Lemma pctx_nend_of_wfg {𝔅 𝔄} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) :
@@ -800,6 +790,18 @@ Section pctx_wf.
     lty_wfg s lt → (if wp_part s then lty_snode lt else True) ∧
       (if wp_res s then Sized 𝔄 ∨ lty_leafb lt = true else True) ∧ lty_wknode s lt.
   Proof. destruct lt; by intros (?&?&?&_). Qed.
+
+  (** The referent of a resolved unique borrow is evaluated from its address: it is sized
+      or a leaf. *)
+  Lemma pctx_mok_res_of_wfg {𝔅 ℭ} s κ (K2: pctx ℭ 𝔅) (lt: lty ℭ) :
+    lty_wfg s (ResUniqLty (pctx_plug K2 lt) κ) → pctx_mok K2 false.
+  Proof.
+    intros (_ & _ & _ & H).
+    have [_ [Hres _]] := lty_wfg_node _ _ H. cbn [wpos_res wp_res] in Hres.
+    destruct Hres as [Hs|Hl]; [|by destruct K2].
+    apply (pctx_mok_sized K2 true); [exact Hs|].
+    by apply (pctx_mok_of_wfg K2 (wpos_res s) lt true).
+  Qed.
 
   (** The well-formedness of the slice steps and of the struct tails of the path ([PctxSwf]),
       below no shared reference, for a hole that is not a whole part of a slice place
