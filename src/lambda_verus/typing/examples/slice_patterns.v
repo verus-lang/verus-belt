@@ -41,6 +41,8 @@ again at [len - 1], its left part: [pj_subslice_slice_end]). [first] is
   [EndLength 1]: the referent read as a whole ([res_split_wf]).
 - [share_shr_left]: [&( *s)[..2]] for [s: &[i32]] whose view is split at the constant [2]: the
   left part shared below the shared reference (a left part at [ConstLength], [pctx_rtail]).
+- [read_box_index]: [let x = ( *b)[i]] for [b: Box<[i32]>]: a copy of an element of the slice
+  pointee of a box by a projection ([pu_index_oslice]).
 
 The context of a from-end element is given explicitly to the rule ([K']): the elaboration
 tactics ([solve_proj_ctx], [solve_proj_unf]) elaborate [PjConstIndex k] from the end when the
@@ -258,5 +260,24 @@ Section slice_patterns.
   Proof.
     apply (type_share_place_instr _ _ _ vs (PShr β Kleft) β (SliceLty i32t) St (SliceLty i32t));
       [done|by split|simpl; solve_typing|simpl; solve_typing].
+  Qed.
+  (** [let x = ( *b)[i]] for [b: Box<[i32]>] (MIR: [x = copy ( *b)[i]]): a copy of an element of
+      the slice pointee of a box by a projection ([type_read_proj_instr] with
+      [pu_index_oslice]: the pointee unfolded to the slice place of its elements, split at [i]
+      and [1], read, and folded back). *)
+  Lemma read_box_index I (vb vi: val) :
+    typed_instr [] [] I +[vb ◁ₗown{0} OfTy St; vi ◁ᵥ int_ty usize]
+      (skips 13 (!ᶜ{MInt i32} (pe_addr (proj_place (POwn 0 PHole)
+        (Kidx i32t (VariableLength vi) inhabitant PHole) vb))))%E
+      (λ v, +[v ◁ᵥ i32t; vb ◁ₗown{0} OfTy St; vi ◁ᵥ int_ty usize])
+      (λ post '-[x; i], λ mask π, Z.to_nat i < length x.1.2 ∧
+        post -[x.1.2 !!! Z.to_nat i; x; i] mask π).
+  Proof.
+    eapply typed_instr_tr_eq.
+    { tyexact (type_read_proj_instr _ _ _ vb (POwn 0 PHole) _ [PjIndex vi] St
+        (Kidx i32t (VariableLength vi) inhabitant PHole));
+        [solve_proj_rd|apply _|solve_proj_skips; done|simpl; lia]. }
+    intros post [[x ζm] [i []]] mask π [Hi Hp]. simpl in *. split; [split; [lia|done]|].
+    intros x1 ->. done.
   Qed.
 End slice_patterns.

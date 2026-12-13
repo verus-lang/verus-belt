@@ -1123,6 +1123,7 @@ Ltac solve_proj_unf_with fe :=
       let k := eval vm_compute in (sub_len n from to fe) in
       eapply (pu_subslice_uarr _ _ n _ _ from to fe k); [done|lia|solve_proj_side..|] end |
     (eapply pu_index_uslice; [solve_proj_side..|]) | (eapply pu_cindex_uslice; [solve_proj_side..|]) |
+    (eapply pu_index_oslice; [solve_proj_side..|]) | (eapply pu_cindex_oslice; [solve_proj_side..|]) |
     (eapply pu_own; [solve_proj_side..|]) | (eapply pu_uniq; [solve_proj_side..|]) |
     (eapply pu_shr; [solve_proj_side..|solve_proj_ctx_with fe]) |
     match goal with |- proj_unf _ _ _ (PjField ?i :: _) (struct_ty ?Lay ?tyl) _ _ _ _ _ _ =>
