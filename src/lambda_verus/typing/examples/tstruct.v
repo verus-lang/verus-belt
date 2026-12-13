@@ -103,9 +103,7 @@ Section tstruct_example.
     rewrite /get /tstruct_field. simpl_subst.
     tyapply typed_body_impl; last first. {
       (* a as &S *)
-      tyapply type_let.
-      { apply (type_unsize_shr_gen_instr α S3_ty S_ty 3 tstruct_of_inst). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_unsize_shr_gen_instr α S3_ty S_ty 3 tstruct_of_inst)).
       iIntros (vs). simpl_subst.
       (* s as the view of a struct place *)
       tyapply typed_body_tctx_incl.
@@ -138,11 +136,7 @@ Section tstruct_example.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]). eapply (tctx_incl_frame_r +[_] +[] +[_]).
         apply tctx_drop_vplace_shr. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[l xs] []] mask π. simpl.
     rewrite /trans_upper /trans_tail /ret_nz /=. intros Hp.
@@ -219,18 +213,12 @@ Section tstruct_example.
       { solve_typing. } { reflexivity. }
       iIntros (vn). simpl_subst.
       (* the tail split at i and 1 *)
-      tyapply type_seq.
-      { apply (type_vplace_slice_split_path_instr _ _ _ vs Ktl PHole i32t vi);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_split_const_instr _ _ _ vs Ktl (Ks1 vi) i32t 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_subslice_to_array_instr _ _ _ vs Ktl (Ks2 vi) i32t 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_slice_split_path_instr _ _ _ vs Ktl PHole i32t vi);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_split_const_instr _ _ _ vs Ktl (Ks1 vi) i32t 1);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_subslice_to_array_instr _ _ _ vs Ktl (Ks2 vi) i32t 1);
+          [done|done|solve_typing]).
       simpl.
       tyapply type_let.
       { apply (type_val_int_instr i32 7). apply (bool_decide_unpack _); by vm_compute. }
@@ -250,27 +238,17 @@ Section tstruct_example.
       { solve_typing. } { reflexivity. }
       iIntros (vv). simpl_subst.
       (* fold back *)
-      tyapply type_seq.
-      { apply (type_vplace_slice_array_to_subslice_instr _ _ _ vs Ktl (Ks2 vi) i32t 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_join_const_instr _ _ _ vs Ktl (Ks1 vi) i32t 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_join_path_instr _ _ _ vs Ktl PHole i32t vi);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_slice_array_to_subslice_instr _ _ _ vs Ktl (Ks2 vi) i32t 1);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_join_const_instr _ _ _ vs Ktl (Ks1 vi) i32t 1);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_join_path_instr _ _ _ vs Ktl PHole i32t vi);
+          [done|done|solve_typing]).
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_; _] +[_; _]). eapply (tctx_incl_frame_r +[_] +[_]);
         (eapply tctx_incl_trans; [by apply (tctx_oplace_tstruct_slice_to_tail _ _ _ _ S_head PHole)|]; eapply tctx_incl_trans; [by apply (tctx_fold_oplace_tstruct _ _ _ _ S_head PHole (+[usizet]: typel [intₛ usize]) i32t)|]; apply tctx_oplace_to_own). }
       simpl. fold S_ty.
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { apply resolve_tctx_cons_just. apply resolve_tctx_nil. }
-      { reflexivity. }
+      ty_jump_ret with (apply resolve_tctx_cons_just; apply resolve_tctx_nil).
     }
     intros post [i [[[l bs] xs] []]] mask π [Hi Hp].
     destruct xs as [n [ys []]]. destruct ys as [y0 [y1 [y2 []]]].

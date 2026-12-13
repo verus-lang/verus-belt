@@ -64,15 +64,9 @@ Section uniq_giveup.
       { apply (type_unfold_vplace_uniq_instr _ _ _ vw (PUniq α PHole) St β). solve_typing. }
       { solve_typing. } { reflexivity. }
       (* give up w: the inner referent is a leaf of an unsized type *)
-      tyapply type_seq.
-      { apply (type_giveup_vplace_uniq_instr _ _ _ vw α (UniqLty (OfTy St) β));
-          [solve_typing|solve_typing|done]. }
-      { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vw α (UniqLty (OfTy St) β));
+          [solve_typing|solve_typing|done]).
+      ty_jump_ret.
     }
     intros post [w []] mask π. simpl. intros Hp. rewrite /trans_upper /trans_tail /ret_none /=.
     intros. done.
@@ -117,21 +111,13 @@ Section uniq_giveup.
       tyapply type_seq.
       { apply (type_unfold_vplace_uniq_instr _ _ _ vw (PUniq α PHole) St β). solve_typing. }
       { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_unfold_vplace_uniq_slice_instr _ _ _ vw (Kw α β) β i32t); [done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_split_path_instr _ _ _ vw (Kw α β) PHole i32t vi);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_split_const_instr _ _ _ vw (Kw α β) (Ks1 vi) i32t 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_subslice_to_array_instr _ _ _ vw (Kw α β) (Ks2 vi) i32t 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_unfold_vplace_uniq_slice_instr _ _ _ vw (Kw α β) β i32t); [done|solve_typing]).
+      tyseq (apply (type_vplace_slice_split_path_instr _ _ _ vw (Kw α β) PHole i32t vi);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_split_const_instr _ _ _ vw (Kw α β) (Ks1 vi) i32t 1);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_subslice_to_array_instr _ _ _ vw (Kw α β) (Ks2 vi) i32t 1);
+          [done|done|solve_typing]).
       (* ( **w)[i] = v *)
       tyapply type_seq.
       { rewrite -(Kel_vexpr α β).
@@ -139,15 +125,9 @@ Section uniq_giveup.
           [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       (* give up w: the inner referent is a split slice place *)
-      tyapply type_seq.
-      { apply (type_giveup_vplace_uniq_instr _ _ _ vw α (UniqLty (Dsplit (OfTy i32t) vi) β));
-          [solve_typing|solve_typing|done]. }
-      { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vw α (UniqLty (Dsplit (OfTy i32t) vi) β));
+          [solve_typing|solve_typing|done]).
+      ty_jump_ret.
     }
     intros post [w [i [v []]]] mask π. simpl.
     rewrite /trans_upper /trans_tail /trans_lower /ret_none /=.

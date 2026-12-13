@@ -94,37 +94,23 @@ Section union_tail_example.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs α T_ty). }
       { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_unfold_vplace_tstruct_instr _ _ _ vs T_head (PUniq α PHole) +[Ut] u32t);
-          [by eexists|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_union_invalidate_leaf_vplace_instr (UL:=UL) _ _ _ vs (Ku α) +[u32t; u32t] 1%fin);
-          [apply _|simpl; solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_unfold_vplace_union_instr (UL:=UL) _ _ _ vs (Ku α) +[u32t; u32t] [true; false]);
-          [solve_uapart|simpl; solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_unfold_vplace_tstruct_instr _ _ _ vs T_head (PUniq α PHole) +[Ut] u32t);
+          [by eexists|solve_typing]).
+      tyseq (apply (type_union_invalidate_leaf_vplace_instr (UL:=UL) _ _ _ vs (Ku α) +[u32t; u32t] 1%fin);
+          [apply _|simpl; solve_typing]).
+      tyseq (apply (type_unfold_vplace_union_instr (UL:=UL) _ _ _ vs (Ku α) +[u32t; u32t] [true; false]);
+          [solve_uapart|simpl; solve_typing]).
       tyapply type_seq.
       { rewrite -(Kua_vexpr α vs).
         eapply (type_write_place_instr _ _ _ vs vx (Kua α) (OfTy u32t) u32t);
           [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
       { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_fold_vplace_union_instr (UL:=UL) _ _ _ vs (Ku α) +[u32t; u32t] Ua);
-          simpl; solve_typing. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_giveup_vplace_uniq_instr _ _ _ vs α
+      tyseq (apply (type_fold_vplace_union_instr (UL:=UL) _ _ _ vs (Ku α) +[u32t; u32t] Ua);
+          simpl; solve_typing).
+      tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vs α
           (GStructLty T_head true +[OfTy Ut; OfTy (slice_ty u32t)]));
-          [solve_typing|solve_typing|done]. }
-      { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+          [solve_typing|solve_typing|done]).
+      ty_jump_ret.
     }
     intros post [m [x []]] mask π.
     rewrite /trans_upper /trans_tail /trans_lower /ret_unit /=.

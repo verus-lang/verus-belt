@@ -60,32 +60,20 @@ Section pcell_slice_example.
   Proof.
     rewrite /roundtrip. simpl_subst.
     tyapply typed_body_impl; last first. {
-      tyapply type_let.
-      { by apply (type_unsize_own_instr 12 3 i32t). }
-      { solve_typing. } { reflexivity. }
+      tylet (by apply (type_unsize_own_instr 12 3 i32t)).
       iIntros (s). simpl_subst.
       (* PCell::new *)
-      tyapply type_let.
-      { apply (type_pcell_new_instr 0 (slice_ty i32t)). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_pcell_new_instr 0 (slice_ty i32t))).
       iIntros (perm). simpl_subst.
       (* PCell::into_inner *)
-      tyapply type_let.
-      { apply (type_pcell_into_inner_instr 0 (slice_ty i32t)). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_pcell_into_inner_instr 0 (slice_ty i32t))).
       iIntros (t). simpl_subst.
-      tyapply type_let.
-      { apply (type_slice_len_own_instr 0 i32t). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_slice_len_own_instr 0 i32t)).
       iIntros (n). simpl_subst.
       tyapply type_seq.
       { apply (type_delete_own_slice_instr 0 i32t t (const (const True))). apply resolve_just. }
       { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[[l bs] xs] []] mask π. simpl.
     rewrite /trans_upper /trans_tail /ret_n /=. intros Hp.
@@ -123,35 +111,23 @@ Section pcell_slice_example.
     rewrite /unsize. simpl_subst.
     tyapply typed_body_impl; last first. {
       (* PCell::new *)
-      tyapply type_let.
-      { apply (type_pcell_new_instr 12 (array_ty 3 i32t)). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_pcell_new_instr 12 (array_ty 3 i32t))).
       iIntros (perm). simpl_subst.
       (* unsize the cell, and the permission *)
-      tyapply type_let.
-      { by apply (type_unsize_pcell_own_instr 12 3 i32t). }
-      { solve_typing. } { reflexivity. }
+      tylet (by apply (type_unsize_pcell_own_instr 12 3 i32t)).
       iIntros (c). simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_incl_swap|].
         apply (tctx_cell_points_to_unsize 3 i32t). }
       (* PCell::into_inner *)
-      tyapply type_let.
-      { apply (type_pcell_into_inner_instr 0 (slice_ty i32t)). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_pcell_into_inner_instr 0 (slice_ty i32t))).
       iIntros (t). simpl_subst.
-      tyapply type_let.
-      { apply (type_slice_len_own_instr 0 i32t). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_slice_len_own_instr 0 i32t)).
       iIntros (n). simpl_subst.
       tyapply type_seq.
       { apply (type_delete_own_slice_instr 0 i32t t (const (const True))). apply resolve_just. }
       { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[[l bs] xs] []] mask π. simpl.
     rewrite /trans_upper /trans_tail /ret_n /=. intros Hp g fb0 _ _. split; [done|]. intros fb _ _.
@@ -184,27 +160,19 @@ Section pcell_slice_example.
   Proof.
     rewrite /len. simpl_subst.
     tyapply typed_body_impl; last first. {
-      tyapply type_let.
-      { apply (type_unsize_pcell_shr_instr α 3 i32t). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_unsize_pcell_shr_instr α 3 i32t)).
       iIntros (c'). simpl_subst.
       (* c.borrow(perm) *)
       tyapply type_let.
       { apply (type_pcell_borrow_instr α (slice_ty i32t) c' vp). solve_typing. }
       { solve_typing. } { reflexivity. }
       iIntros (s). simpl_subst.
-      tyapply type_let.
-      { apply (type_slice_len_instr α i32t). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_slice_len_instr α i32t)).
       iIntros (n). simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr s (&shr{α} (slice_ty i32t))).
         apply resolve_just. }
       { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[l g] [[l' [g' xs]] []]] mask π. simpl.
     rewrite /trans_upper /trans_tail /ret_n /=. intros [-> Hp]. split; [done|]. done.
@@ -228,9 +196,7 @@ Section pcell_slice_example.
   Proof.
     rewrite /len. simpl_subst.
     tyapply typed_body_impl; last first. {
-      tyapply type_let.
-      { apply (type_unsize_pcell_shr_instr α 3 i32t). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_unsize_pcell_shr_instr α 3 i32t)).
       iIntros (c'). simpl_subst.
       (* the permission as &PointsTo<[i32]> *)
       tyapply typed_body_tctx_incl.
@@ -241,18 +207,12 @@ Section pcell_slice_example.
       { apply (type_pcell_borrow_instr α (slice_ty i32t) c' vp). solve_typing. }
       { solve_typing. } { reflexivity. }
       iIntros (s). simpl_subst.
-      tyapply type_let.
-      { apply (type_slice_len_instr α i32t). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_slice_len_instr α i32t)).
       iIntros (n). simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr s (&shr{α} (slice_ty i32t))).
         apply resolve_just. }
       { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[l g] [[l' [g' xs]] []]] mask π. simpl.
     rewrite /trans_upper /trans_tail /ret_n /=. intros [-> Hp]. split; [done|].
@@ -290,18 +250,12 @@ Section pcell_slice_example.
       { apply (type_pcell_borrow_mut_instr α (slice_ty i32t) vc vp). solve_typing. }
       { solve_typing. } { reflexivity. }
       iIntros (s). simpl_subst.
-      tyapply type_let.
-      { apply (type_slice_len_uniq_instr α i32t). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_slice_len_uniq_instr α i32t)).
       iIntros (n). simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr s (&uniq{α} (slice_ty i32t))).
         apply lrust.typing.uniq_bor.uniq_resolve. solve_typing. }
       { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[l g] [[[[[[l' [g' xs]] ξi] d] g0] idx] []]] mask π. simpl.
     rewrite /trans_upper /trans_tail /ret_n /=. intros [-> Hp]. split; [done|].

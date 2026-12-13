@@ -262,10 +262,8 @@ Section sum_any_uniq.
     2: { iIntros (k v). inv_vec v=> vr. simpl_subst.
       tyapply typed_body_impl; last first.
       { (* give up r, its referent joined *)
-        tyapply type_seq.
-        { apply (type_giveup_vplace_uniq_instr _ _ _ vb α (SumAnyLty EL (ltsb α)));
-            [solve_typing|simpl; solve_typing|done]. }
-        { solve_typing. } { reflexivity. }
+        tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vb α (SumAnyLty EL (ltsb α)));
+            [solve_typing|simpl; solve_typing|done]).
         tyexact (type_jump (𝔅l:=[uniq_borₛ (intₛ i32)]) _ _ _ [# vr]).
         { by apply elem_of_list_here. }
         { solve_typing. }
@@ -395,16 +393,12 @@ Section sum_any_uniq.
         iIntros (j). inv_fin j; [|intros j; inv_fin j; [|intros j; inv_fin j]].
         - (* Left: read Left.1, give up r *)
           tyapply typed_body_impl; last first. {
-          tyapply type_let.
-          { apply (type_read_place_instr _ _ _ vb (Kr α 0%fin) (OfTy i32t) i32t static);
-              [by constructor|apply _|solve_typing]. }
-          { solve_typing. } { reflexivity. }
+          tylet (apply (type_read_place_instr _ _ _ vb (Kr α 0%fin) (OfTy i32t) i32t static);
+              [by constructor|apply _|solve_typing]).
           iIntros (vy). simpl_subst.
-          tyapply type_seq.
-          { apply (type_giveup_vplace_uniq_instr _ _ _ vb α
+          tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vb α
               (SumLty EL (sumany_tyl (ltsc α)) 0%fin (StructLty PL +[UniqBlocked i32t α; OfTy i32t])));
-              [solve_typing|simpl; solve_typing|done]. }
-          { solve_typing. } { reflexivity. }
+              [solve_typing|simpl; solve_typing|done]).
           tyexact (type_jump (𝔅l:=[uniq_borₛ (intₛ i32); intₛ i32]) _ _ _ [# vr; vy]).
           { by apply elem_of_list_here. }
           { solve_typing. }
@@ -414,16 +408,12 @@ Section sum_any_uniq.
         - (* Right: read Right.1 (the same address), give up r *)
           rewrite -enum_off_eq.
           tyapply typed_body_impl; last first. {
-          tyapply type_let.
-          { apply (type_read_place_instr _ _ _ vb (Kr α 1%fin) (OfTy i32t) i32t static);
-              [by constructor|apply _|solve_typing]. }
-          { solve_typing. } { reflexivity. }
+          tylet (apply (type_read_place_instr _ _ _ vb (Kr α 1%fin) (OfTy i32t) i32t static);
+              [by constructor|apply _|solve_typing]).
           iIntros (vy). simpl_subst.
-          tyapply type_seq.
-          { apply (type_giveup_vplace_uniq_instr _ _ _ vb α
+          tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vb α
               (SumLty EL (sumany_tyl (ltsc α)) 1%fin (StructLty PL +[UniqBlocked i32t α; OfTy i32t])));
-              [solve_typing|simpl; solve_typing|done]. }
-          { solve_typing. } { reflexivity. }
+              [solve_typing|simpl; solve_typing|done]).
           tyexact (type_jump (𝔅l:=[uniq_borₛ (intₛ i32); intₛ i32]) _ _ _ [# vr; vy]).
           { by apply elem_of_list_here. }
           { solve_typing. }

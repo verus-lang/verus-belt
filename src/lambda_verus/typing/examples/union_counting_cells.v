@@ -84,16 +84,12 @@ Section union_counting_cells.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       (* (U) at c, k *)
-      tyapply type_seq.
-      { apply (type_unfold_oplace_union_instr (UL:=CKL) _ _ _ vu 4 PHole +[cellt; u32t] [true; true]);
-          [apply uapart_ck|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_unfold_oplace_union_instr (UL:=CKL) _ _ _ vu 4 PHole +[cellt; u32t] [true; true]);
+          [apply uapart_ck|solve_typing]).
       tyapply (type_newlft [ϝ]). iIntros (α).
       (* &u.c at α *)
-      tyapply type_let.
-      { apply (type_share_place_instr _ _ _ vu (POwn 4 (Fc (Some (OfTy u32t)))) α
-          (OfTy cellt) cellt); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_share_place_instr _ _ _ vu (POwn 4 (Fc (Some (OfTy u32t)))) α
+          (OfTy cellt) cellt); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
       iIntros (vx). simpl_subst.
       (* u.k, next to the shared cell field *)
       tyapply type_let.
@@ -122,11 +118,7 @@ Section union_counting_cells.
       (* the read value and the dead shared reference are dropped *)
       tyapply typed_body_tctx_incl.
       { apply (tctx_incl_tail _ _ +[]). eapply tctx_incl_trans; apply tctx_incl_resolve_head. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[lb u] []] mask π.
     rewrite /trans_upper /trans_tail /trans_lower /ret_box. cbn - [union_merge syn_val syn_fval syn_fbytes_ok].
@@ -204,10 +196,8 @@ Section union_counting_cells.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       (* (U) at s, b *)
-      tyapply type_seq.
-      { apply (type_unfold_oplace_union_instr (UL:=SBL) _ _ _ vu 4 PHole +[St; u32t] [true; true]);
-          [apply uapart_sb|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_unfold_oplace_union_instr (UL:=SBL) _ _ _ vu 4 PHole +[St; u32t] [true; true]);
+          [apply uapart_sb|solve_typing]).
       (* u.s at its fields *)
       tyapply type_seq.
       { apply (type_unfold_oplace_struct_instr _ _ _ vu 4 SL (Fs (Some (OfTy u32t)) PHole) +[cellt; u32t]).
@@ -216,10 +206,8 @@ Section union_counting_cells.
       tyapply (type_newlft [ϝ]). iIntros (γ).
       tyapply (type_newlft [ϝ]). iIntros (α).
       (* &u.s.c at α *)
-      tyapply type_let.
-      { apply (type_share_place_instr _ _ _ vu (POwn 4 (Fs (Some (OfTy u32t)) (F0 (OfTy u32t)))) α
-          (OfTy cellt) cellt); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_share_place_instr _ _ _ vu (POwn 4 (Fs (Some (OfTy u32t)) (F0 (OfTy u32t)))) α
+          (OfTy cellt) cellt); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
       iIntros (vx). simpl_subst.
       tyapply (type_newlft [ϝ]). iIntros (β).
       (* &u.b at β *)
@@ -241,11 +229,9 @@ Section union_counting_cells.
           apply unblock_tctx_cons_just. apply unblock_tctx_nil. }
         intros π xl xl' H. exact H. }
       (* (I) at u.b *)
-      tyapply type_seq.
-      { apply (type_union_invalidate_node_oplace_instr (UL:=SBL) _ _ _ vu 4 PHole +[St; u32t]
+      tyseq (apply (type_union_invalidate_node_oplace_instr (UL:=SBL) _ _ _ vu 4 PHole +[St; u32t]
           (+[Some (Ps (ShrBlocked (OfTy cellt) α) (OfTy u32t)); Some (OfTy u32t)]) 1%fin);
-          [done|done|apply _|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+          [done|done|apply _|solve_typing]).
       (* &mut u.s.k at γ *)
       tyapply type_let.
       { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [uniq_borₛ (intₛ u32); oplaceₛ SBₛ])
@@ -290,11 +276,7 @@ Section union_counting_cells.
       (* the dead shared references are dropped *)
       tyapply typed_body_tctx_incl.
       { apply (tctx_incl_tail _ _ +[]). eapply tctx_incl_trans; apply tctx_incl_resolve_head. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[lb u] []] mask π.
     rewrite /trans_upper /trans_tail /trans_lower /ret_box. cbn - [union_merge syn_val syn_fval syn_fbytes_ok].

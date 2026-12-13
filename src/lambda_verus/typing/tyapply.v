@@ -35,6 +35,20 @@ Tactic Notation "tyapply" uconstr(r) :=
   ty_stop; eapply emp_valid_wand_apply; [eapply r; ty_solve_inst|].
 Tactic Notation "tyexact" uconstr(r) := ty_stop; eapply r; ty_solve_inst.
 
+(** Shorthands for the most frequent steps of the examples:
+- [tyseq t], [tylet t]: [type_seq], [type_let] with the instruction proved by [t], then the
+  extraction of its context ([solve_typing]) and the equation of the transformer
+  ([reflexivity]); leave the continuation.
+- [ty_jump_ret]: [type_jump] to the single continuation of the context (the return), with
+  the extraction of its arguments and the resolution of the rest of the context
+  ([solve_typing]) and the equation of the transformer; [ty_jump_ret with t] resolves the rest
+  with [t]. *)
+Tactic Notation "tyseq" tactic3(t) := tyapply type_seq; [t|solve_typing|reflexivity|].
+Tactic Notation "tylet" tactic3(t) := tyapply type_let; [t|solve_typing|reflexivity|].
+Tactic Notation "ty_jump_ret" "with" tactic3(t) :=
+  tyexact type_jump; [rewrite elem_of_list_singleton; reflexivity|solve_typing|t|reflexivity].
+Tactic Notation "ty_jump_ret" := ty_jump_ret with solve_typing.
+
 (** [wp_bind] without the final [simpl] on the whole goal: only [fill] is reduced. (After the
     [simpl], the [Qed] of [test_box_pair_swap] ([typing/examples/own.v]) spent about a minute
     on each [wp_bind] converting the goal with its simplified form.) *)

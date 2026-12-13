@@ -55,8 +55,7 @@ Section fn_ptr_examples.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
       iIntros (v1). simpl_subst.
-      tyapply type_let.
-      { apply (type_add_instr i32 vx v1). } { solve_typing. } { reflexivity. }
+      tylet (apply (type_add_instr i32 vx v1)).
       iIntros (vr). simpl_subst.
       tyexact type_jump.
       { apply fn_cctx_ret. }
@@ -121,9 +120,7 @@ Section fn_ptr_examples.
     tyapply typed_body_impl; last first. {
       tyapply type_let. { apply inc_type. } { solve_typing. } { reflexivity. }
       iIntros (vf). simpl_subst.
-      tyapply type_let.
-      { apply (type_fn_alloc_instr false (λ _: (), FP ∅ +[i32t] i32t AtomicClosed) fz_spec vf). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_fn_alloc_instr false (λ _: (), FP ∅ +[i32t] i32t AtomicClosed) fz_spec vf)).
       iIntros (vp). simpl_subst.
       (* the function [inc] is not needed any more *)
       tyapply (typed_body_tctx_incl _ _ _ +[vp ◁ᵥ fn_ptr_ty fz]).
@@ -219,15 +216,11 @@ Section fn_ptr_examples.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
-      tyapply type_let.
-      { apply (type_read_place_instr _ _ _ vb (POwn PTR_SIZE PHole) (OfTy (fn_ptr_ty fz))
-          (fn_ptr_ty fz) static); [by constructor|apply _|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_read_place_instr _ _ _ vb (POwn PTR_SIZE PHole) (OfTy (fn_ptr_ty fz))
+          (fn_ptr_ty fz) static); [by constructor|apply _|solve_typing]).
       iIntros (vf). simpl_subst.
-      tyapply type_seq.
-      { apply (type_drop_oplace_instr _ _ _ vb PTR_SIZE (Z.of_nat PTR_SIZE) (OfTy (fn_ptr_ty fz))
-          (const (const True))); [done|done|done|done|apply lty_resolve_just]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_drop_oplace_instr _ _ _ vb PTR_SIZE (Z.of_nat PTR_SIZE) (OfTy (fn_ptr_ty fz))
+          (const (const True))); [done|done|done|done|apply lty_resolve_just]).
       iApply (type_letcall_ptr () (λ _: (), FP ∅ +[i32t] i32t AtomicClosed) fz_spec vf [vx: expr]).
       { solve_typing. } { apply lctx_ictx_alive_nil. solve_typing. }
       { solve_typing. } { solve_typing. }
@@ -298,11 +291,7 @@ Section fn_ptr_examples.
         tyapply type_let. { apply (type_val_int_instr i32 0). apply (bool_decide_unpack _); by vm_compute. }
         { solve_typing. } { reflexivity. }
         iIntros (vz). simpl_subst.
-        tyexact type_jump.
-        { rewrite elem_of_list_singleton. reflexivity. }
-        { solve_typing. }
-        { solve_typing. }
-        { reflexivity. }
+        ty_jump_ret.
       - (* Some(f): read f, drop o, call f *)
         tyapply type_let.
         { apply (type_read_place_instr _ _ _ vo
@@ -310,22 +299,16 @@ Section fn_ptr_examples.
             (OfTy (fn_ptr_ty fz)) (fn_ptr_ty fz) static); [by constructor|apply _|solve_typing]. }
         { solve_typing. } { simpl. reflexivity. }
         iIntros (vf). simpl_subst.
-        tyapply type_seq.
-        { apply (type_drop_oplace_instr _ _ _ vo PTR_SIZE (Z.of_nat PTR_SIZE)
+        tyseq (apply (type_drop_oplace_instr _ _ _ vo PTR_SIZE (Z.of_nat PTR_SIZE)
             (SumLty null_niche_layout +[(); fn_ptr_ty fz]%T 1%fin (OfTy (fn_ptr_ty fz)))
             (const (const True)));
             [done|by rewrite /lty_size null_niche_bsize|done|by rewrite /lty_align null_niche_align|
-             apply lty_resolve_just]. }
-        { solve_typing. } { reflexivity. }
+             apply lty_resolve_just]).
         iApply (type_letcall_ptr () (λ _: (), FP ∅ +[i32t] i32t AtomicClosed) fz_spec vf [vx: expr]).
         { solve_typing. } { apply lctx_ictx_alive_nil. solve_typing. }
         { solve_typing. } { solve_typing. }
         iIntros (vr). simpl_subst.
-        tyexact type_jump.
-        { rewrite elem_of_list_singleton. reflexivity. }
-        { solve_typing. }
-        { solve_typing. }
-        { reflexivity. }
+        ty_jump_ret.
     }
     intros post [[[l bs] m] [z []]] mask π. simpl.
     intros [Hnone Hsome]. destruct m as [[]|[p|[]]];

@@ -85,11 +85,7 @@ Section union_generic.
       { solve_typing. } { reflexivity. }
       tyapply typed_body_tctx_incl.
       { apply tctx_oplace_to_own. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[lb u] [t []]] mask π.
     rewrite /trans_upper /trans_tail /trans_lower /ret_ubox.
@@ -146,11 +142,9 @@ Section union_generic.
         solve_typing. }
       { solve_typing. } { reflexivity. }
       (* (U) at a *)
-      tyapply type_seq.
-      { apply (type_unfold_oplace_union_instr (UL:=UL) _ _ _ vu 4 PHole +[ty; u32t] [true; false]);
+      tyseq (apply (type_unfold_oplace_union_instr (UL:=UL) _ _ _ vu 4 PHole +[ty; u32t] [true; false]);
           [apply (uapart_one UL Ul _ 0%fin)=> j; inv_fin j; [done|];
-           intros j; inv_fin j; [by intros [=]|]; intros j; inv_fin j|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+           intros j; inv_fin j; [by intros [=]|]; intros j; inv_fin j|solve_typing]).
       (* (I-c) at a *)
       tyapply type_seq.
       { apply (type_union_invalidate_cell_oplace_instr (UL:=UL) _ _ _ vu 4 PHole +[ty; u32t]
@@ -196,11 +190,7 @@ Section union_generic.
       { solve_typing. } { reflexivity. }
       tyapply typed_body_tctx_incl.
       { apply tctx_oplace_to_own. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[lb u] [t []]] mask π.
     rewrite /trans_upper /trans_tail /trans_lower /ret_ubox.

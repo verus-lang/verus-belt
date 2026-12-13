@@ -72,11 +72,7 @@ Section dangle_examples.
       { apply (type_drop_oplace_instr _ _ _ vx PTR_SIZE (Z.of_nat PTR_SIZE)
           (Moved (box_ty (&shr{α} i32t))) (const (const True))); [done|done|done|done|apply lty_resolve_just]. }
       { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [x []] mask π Hspec.
     rewrite /trans_upper /trans_tail /ret_unit /drop_spec /fn_spec_opt /=.
@@ -126,11 +122,7 @@ Section dangle_examples.
       tyapply typed_body_tctx_incl.
       { apply (tctx_fn_ptr_subtype _ (drop_fn_live_ty (box_ty (&shr{α} i32t))) idₛ);
           [done|apply drop_fn_ty_live]. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [] mask π Hpost. rewrite /ret_fn_ptr /=. done.
   Qed.

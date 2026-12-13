@@ -246,10 +246,8 @@ Section sp_mutex.
       tyapply type_let. { apply (ghost_constant _ _ _ gint 0%Z). }
       { solve_typing. } { reflexivity. }
       iIntros (vs). simpl_subst.
-      tyapply type_let.
-      { apply (typed_sp_borrow_mut mutex_const gint () Held Held κ vq vlent vs gmx);
-          [done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (typed_sp_borrow_mut mutex_const gint () Held Held κ vq vlent vs gmx);
+          [done|solve_typing]).
       iIntros (vm). simpl_subst.
       (* *m = 7, through m as a place; resolve m *)
       tyapply type_let. { apply (tracked_gint_new _ _ _ 7). }
@@ -275,10 +273,8 @@ Section sp_mutex.
       tyapply type_let. { apply (type_move_place_instr _ _ _ vb (POwn 0 PHole) srt). }
       { solve_typing. } { reflexivity. }
       iIntros (vh2). simpl_subst.
-      tyapply type_seq.
-      { apply (type_drop_oplace_instr _ _ _ vb 0 0 (Moved srt) (const (const True)));
-          [done|done|done|done|apply lty_resolve_just]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_drop_oplace_instr _ _ _ vb 0 0 (Moved srt) (const (const True)));
+          [done|done|done|done|apply lty_resolve_just]).
       (* unlock *)
       tyapply type_let. { apply (typed_sp_join mutex_const gint vr1 vh2). }
       { solve_typing. } { reflexivity. }
@@ -307,11 +303,7 @@ Section sp_mutex.
       iIntros (vw). simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr vr4 srt). apply resolve_just. }
       { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[lb junk] []] mask π Hspec. rewrite /trans_upper /trans_tail /ret_t /=.
     split; [done|]. intros γ. split; [apply (mutex_lock 0 π)|]. split; [done|].

@@ -128,29 +128,17 @@ Section tstruct_uniq_example.
       { solve_typing. } { reflexivity. }
       iIntros (s). simpl_subst.
       (* s as a place; its tail split at i and 1 *)
-      tyapply type_seq.
-      { apply (type_uniq_to_vplace_instr _ _ _ s α S_ty). }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_unfold_vplace_tstruct_instr _ _ _ s S_head (PUniq α PHole) +[usizet] i32t);
-          [by eexists|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_uniq_tstruct_tail_to_slice_instr _ _ _ s S_head (PUniq α PHole) +[OfTy usizet] i32t);
-          [by eexists|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_split_path_instr _ _ _ s (Ktl α) PHole i32t vi);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_split_const_instr _ _ _ s (Ktl α) (Ks1 vi) i32t 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_subslice_to_array_instr _ _ _ s (Ktl α) (Ks2 vi) i32t 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_uniq_to_vplace_instr _ _ _ s α S_ty)).
+      tyseq (apply (type_unfold_vplace_tstruct_instr _ _ _ s S_head (PUniq α PHole) +[usizet] i32t);
+          [by eexists|solve_typing]).
+      tyseq (apply (type_uniq_tstruct_tail_to_slice_instr _ _ _ s S_head (PUniq α PHole) +[OfTy usizet] i32t);
+          [by eexists|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_split_path_instr _ _ _ s (Ktl α) PHole i32t vi);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_split_const_instr _ _ _ s (Ktl α) (Ks1 vi) i32t 1);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_subslice_to_array_instr _ _ _ s (Ktl α) (Ks2 vi) i32t 1);
+          [done|done|solve_typing]).
       (* let n = s.len *)
       tyapply type_let.
       { rewrite -(Klen_vexpr α (Dsplit (OfTy i32t) vi)).
@@ -189,11 +177,7 @@ Section tstruct_uniq_example.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]). eapply (tctx_incl_frame_r +[_] +[] +[_; _; _]).
         apply tctx_drop_vplace_uniq; [solve_typing|done|]. simpl. split_and!; try done; by intros ???. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [a [i [v []]]] mask π. simpl.
     rewrite /trans_upper /trans_tail /trans_lower /ret_nmhe /=. intros [Hi Hspec].
@@ -258,29 +242,17 @@ Section tstruct_uniq_example.
       { solve_typing. } { reflexivity. }
       iIntros (s). simpl_subst.
       (* s as a place; its tail split at i and 1 *)
-      tyapply type_seq.
-      { apply (type_uniq_to_vplace_instr _ _ _ s α S_ty). }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_unfold_vplace_tstruct_instr _ _ _ s S_head (PUniq α PHole) +[usizet] i32t);
-          [by eexists|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_uniq_tstruct_tail_to_slice_instr _ _ _ s S_head (PUniq α PHole) +[OfTy usizet] i32t);
-          [by eexists|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_split_path_instr _ _ _ s (Ktl α) PHole i32t vi);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_split_const_instr _ _ _ s (Ktl α) (Ks1 vi) i32t 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_subslice_to_array_instr _ _ _ s (Ktl α) (Ks2 vi) i32t 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_uniq_to_vplace_instr _ _ _ s α S_ty)).
+      tyseq (apply (type_unfold_vplace_tstruct_instr _ _ _ s S_head (PUniq α PHole) +[usizet] i32t);
+          [by eexists|solve_typing]).
+      tyseq (apply (type_uniq_tstruct_tail_to_slice_instr _ _ _ s S_head (PUniq α PHole) +[OfTy usizet] i32t);
+          [by eexists|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_split_path_instr _ _ _ s (Ktl α) PHole i32t vi);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_split_const_instr _ _ _ s (Ktl α) (Ks1 vi) i32t 1);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_subslice_to_array_instr _ _ _ s (Ktl α) (Ks2 vi) i32t 1);
+          [done|done|solve_typing]).
       (* s.data[i] = v *)
       tyapply type_seq.
       { rewrite -(Kel_vexpr α (OfTy usizet)).
@@ -294,15 +266,9 @@ Section tstruct_uniq_example.
           [by apply pctx_wty_same|apply resolve_just|solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       (* give up s: its prophecy is resolved to the current values of its leaves *)
-      tyapply type_seq.
-      { apply (type_giveup_vplace_uniq_instr _ _ _ s α
-          (GStructLty S_head true +[OfTy usizet; Dsplit (OfTy i32t) vi])); [solve_typing|solve_typing|done]. }
-      { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ s α
+          (GStructLty S_head true +[OfTy usizet; Dsplit (OfTy i32t) vi])); [solve_typing|solve_typing|done]).
+      ty_jump_ret.
     }
     intros post [a [i [v [m []]]]] mask π. simpl.
     rewrite /trans_upper /trans_tail /trans_lower /ret_none /=. intros [Hi Hspec].
@@ -350,13 +316,9 @@ Section tstruct_uniq_example.
         apply lctx_lft_incl_static. }
       { solve_typing. } { reflexivity. }
       iIntros (s). simpl_subst.
-      tyapply type_seq.
-      { apply (type_uniq_to_vplace_instr _ _ _ s α S_ty). }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_unfold_vplace_tstruct_instr _ _ _ s S_head (PUniq α PHole) +[usizet] i32t);
-          [by eexists|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_uniq_to_vplace_instr _ _ _ s α S_ty)).
+      tyseq (apply (type_unfold_vplace_tstruct_instr _ _ _ s S_head (PUniq α PHole) +[usizet] i32t);
+          [by eexists|solve_typing]).
       (* s.len = m *)
       tyapply type_seq.
       { rewrite -(Klen_vexpr α (OfTy (slice_ty i32t))).
@@ -364,15 +326,9 @@ Section tstruct_uniq_example.
           [by apply pctx_wty_same|apply resolve_just|solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       (* give up s: a struct with its tail a leaf of an unsized type *)
-      tyapply type_seq.
-      { apply (type_giveup_vplace_uniq_instr _ _ _ s α
-          (GStructLty S_head true +[OfTy usizet; OfTy (slice_ty i32t)])); [solve_typing|solve_typing|done]. }
-      { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ s α
+          (GStructLty S_head true +[OfTy usizet; OfTy (slice_ty i32t)])); [solve_typing|solve_typing|done]).
+      ty_jump_ret.
     }
     intros post [a [m []]] mask π. simpl.
     rewrite /trans_upper /trans_tail /trans_lower /ret_none /=. intros Hp. intros. done.

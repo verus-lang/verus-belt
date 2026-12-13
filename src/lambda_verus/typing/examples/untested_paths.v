@@ -58,27 +58,19 @@ Section untested_paths.
       { eapply tctx_incl_trans; [apply tctx_own_to_oplace|].
         apply (tctx_unfold_oplace_struct _ _ _ _ PL PHole +[i32t; i32t]). }
       (* resolve *x *)
-      tyapply type_seq.
-      { eapply (type_resolve_place_instr _ _ _ vx (POwn (struct_size PL Pl) PHole)
+      tyseq (eapply (type_resolve_place_instr _ _ _ vx (POwn (struct_size PL Pl) PHole)
           (StructLty PL +[OfTy i32t; OfTy i32t]));
           [apply lty_res_struct;
             apply fields_res_cons; [apply lty_res_ofty; apply resolve_keep_just|];
             apply fields_res_cons; [apply lty_res_ofty; apply resolve_keep_just|];
-            apply fields_res_nil|by intros []|solve_lty_wf_to|done]. }
-      { solve_typing. } { reflexivity. }
+            apply fields_res_nil|by intros []|solve_lty_wf_to|done]).
       (* ( *x).0: a resolved leaf, read as it is *)
-      tyapply type_let.
-      { apply (type_read_place_instr _ _ _ vx
+      tylet (apply (type_read_place_instr _ _ _ vx
           (POwn (struct_size PL Pl) (PField PL +[] PHole +[OfRes i32t]))
-          (OfRes i32t) i32t static); [by constructor|apply _|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+          (OfRes i32t) i32t static); [by constructor|apply _|solve_typing]).
       iIntros (va). simpl_subst.
       tyapply typed_body_tctx_incl. { apply (tctx_incl_resolve_lower +[_] +[_]). }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[lx [z1 [z2 []]]] []] mask π. simpl.
     rewrite /trans_upper /trans_tail /ret_z /=. intros Hp _. exact Hp.
@@ -124,23 +116,15 @@ Section untested_paths.
       { apply (type_unfold_oplace_uniq_instr _ _ _ vb PTR_SIZE PHole Pt α). solve_typing. }
       { solve_typing. } { reflexivity. }
       (* resolve *b *)
-      tyapply type_seq.
-      { eapply (type_resolve_place_instr _ _ _ vb (POwn PTR_SIZE PHole) (UniqLty (OfTy Pt) α));
+      tyseq (eapply (type_resolve_place_instr _ _ _ vb (POwn PTR_SIZE PHole) (UniqLty (OfTy Pt) α));
           [apply lty_res_uniq_leaf; solve_typing|by intros []|
-           solve_lty_wf_to|done]. }
-      { solve_typing. } { reflexivity. }
+           solve_lty_wf_to|done]).
       (* &**b, below the resolved borrow *)
-      tyapply type_let.
-      { eapply (type_share_place_instr _ _ _ vb (POwn PTR_SIZE (PResUniq α PHole)) α
-          (OfTy Pt) Pt); [done|split; [constructor|done]|simpl; solve_typing..]. }
-      { solve_typing. } { reflexivity. }
+      tylet (eapply (type_share_place_instr _ _ _ vb (POwn PTR_SIZE (PResUniq α PHole)) α
+          (OfTy Pt) Pt); [done|split; [constructor|done]|simpl; solve_typing..]).
       iIntros (vr). simpl_subst.
       tyapply typed_body_tctx_incl. { apply (tctx_incl_resolve_lower +[_] +[_]). }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[lb m] []] mask π. simpl.
     destruct m as [[[[[l [z1 [z2 []]]] ξi] d] g] idx]. simpl.
@@ -203,11 +187,9 @@ Section untested_paths.
       { solve_typing. } { reflexivity. }
       tyapply (type_newlft [α]). iIntros (γ).
       (* r = &mut ( **b).0, at γ *)
-      tyapply type_let.
-      { apply (type_borrow_place_instr _ _ _ vb
+      tylet (apply (type_borrow_place_instr _ _ _ vb
           (POwn PTR_SIZE (PUniq α (PField PL +[] PHole +[OfTy i32t]))) γ i32t);
-          [done|simpl; solve_typing..]. }
-      { solve_typing. } { reflexivity. }
+          [done|simpl; solve_typing..]).
       iIntros (vr). simpl_subst.
       (* resolve *b *)
       tyapply type_seq.
@@ -239,11 +221,7 @@ Section untested_paths.
       tyapply (type_endlft _ _ _ _ γ).
       { solve_typing. }
       { apply unblock_tctx_cons_just, unblock_tctx_nil. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[lb m] []] mask π. simpl. intros Hspec.
     rewrite /trans_upper /trans_tail /ret_shr_z /=.
@@ -297,31 +275,21 @@ Section untested_paths.
       { apply (type_unfold_oplace_shr_instr _ _ _ vx PTR_SIZE (PUniq α PHole) β Pt).
         solve_typing. }
       { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_change_oplace_shr_instr _ _ _ vx PTR_SIZE (PUniq α PHole) β PHole
+      tyseq (apply (type_change_oplace_shr_instr _ _ _ vx PTR_SIZE (PUniq α PHole) β PHole
           (OfTy Pt) (StructLty PL +[OfTy i32t; OfTy i32t]));
-          [solve_typing|done|done|by intros|solve_lty_wf_to]. }
-      { solve_typing. } { reflexivity. }
+          [solve_typing|done|done|by intros|solve_lty_wf_to]).
       (* resolve *x *)
-      tyapply type_seq.
-      { eapply (type_resolve_place_instr _ _ _ vx (POwn PTR_SIZE PHole)
+      tyseq (eapply (type_resolve_place_instr _ _ _ vx (POwn PTR_SIZE PHole)
           (UniqLty (ShrLty (StructLty PL +[OfTy i32t; OfTy i32t]) β) α));
           [apply lty_res_uniq_shr; solve_typing|
-           by intros []|solve_lty_wf_to|done]. }
-      { solve_typing. } { reflexivity. }
+           by intros []|solve_lty_wf_to|done]).
       (* ( ***x).0: below a shared reference in the view of the resolved borrow *)
-      tyapply type_let.
-      { apply (type_read_place_instr _ _ _ vx
+      tylet (apply (type_read_place_instr _ _ _ vx
           (POwn PTR_SIZE (PResUniq α (PShr β (PField PL +[] PHole +[OfTy i32t]))))
-          (OfTy i32t) i32t static); [split; [by split|done]|apply _|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+          (OfTy i32t) i32t static); [split; [by split|done]|apply _|solve_typing]).
       iIntros (va). simpl_subst.
       tyapply typed_body_tctx_incl. { apply (tctx_incl_resolve_lower +[_] +[_]). }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[lx m] []] mask π. simpl.
     intros Hspec. rewrite /trans_upper /trans_tail /ret_z /=.
@@ -374,30 +342,20 @@ Section untested_paths.
       tyapply type_seq.
       { apply (type_unfold_vplace_shr_instr _ _ _ vp (PUniq α PHole) β Pt). solve_typing. }
       { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_change_vplace_shr_instr _ _ _ vp (PUniq α PHole) β PHole
+      tyseq (apply (type_change_vplace_shr_instr _ _ _ vp (PUniq α PHole) β PHole
           (OfTy Pt) (StructLty PL +[OfTy i32t; OfTy i32t]));
-          [solve_typing|done|done|by intros|solve_lty_wf_to]. }
-      { solve_typing. } { reflexivity. }
+          [solve_typing|done|done|by intros|solve_lty_wf_to]).
       (* resolve p at its root *)
-      tyapply type_seq.
-      { eapply (type_resolve_vroot_instr _ _ _ vp
+      tyseq (eapply (type_resolve_vroot_instr _ _ _ vp
           (UniqLty (ShrLty (StructLty PL +[OfTy i32t; OfTy i32t]) β) α));
-          [apply vroot_res_uniq_shr; solve_typing|solve_lty_wf_to|done]. }
-      { solve_typing. } { reflexivity. }
+          [apply vroot_res_uniq_shr; solve_typing|solve_lty_wf_to|done]).
       (* ( **p).0: below a shared reference in the view of the resolved borrow *)
-      tyapply type_let.
-      { apply (type_read_place_instr _ _ _ vp
+      tylet (apply (type_read_place_instr _ _ _ vp
           (PResUniq α (PShr β (PField PL +[] PHole +[OfTy i32t])))
-          (OfTy i32t) i32t static); [split; [by split|done]|apply _|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+          (OfTy i32t) i32t static); [split; [by split|done]|apply _|solve_typing]).
       iIntros (va). simpl_subst.
       tyapply typed_body_tctx_incl. { apply (tctx_incl_resolve_lower +[_] +[_]). }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [m []] mask π. simpl.
     intros Hspec. rewrite /trans_upper /trans_tail /ret_z /=.

@@ -77,24 +77,18 @@ Section array.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
       iIntros (v5). simpl_subst.
-      tyapply type_seq.
-      { eapply (type_write_place_instr _ _ _ vx v5
+      tyseq (eapply (type_write_place_instr _ _ _ vx v5
           (POwn 12 (PFieldIndex 3 i32ₛ +[OfTy i32t] PHole +[OfTy i32t])) (OfTy i32t) i32t);
-          [by apply pctx_wty_same|apply resolve_just|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+          [by apply pctx_wty_same|apply resolve_just|solve_typing]).
       (* let v = x[1] *)
-      tyapply type_let.
-      { apply (type_read_place_instr _ _ _ vx
+      tylet (apply (type_read_place_instr _ _ _ vx
           (POwn 12 (PFieldIndex 3 i32ₛ +[OfTy i32t] PHole +[OfTy i32t])) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+          [by constructor|apply _|solve_typing]).
       iIntros (vv). simpl_subst.
       (* &mut x[2] *)
       tyapply (type_newlft []). iIntros (β).
-      tyapply type_let.
-      { eapply (type_borrow_place_instr _ _ _ vx
-          (POwn _ (PFieldIndex 3 i32ₛ +[OfTy i32t; OfTy i32t] PHole +[])) β i32t); [done|solve_typing..]. }
-      { solve_typing. } { reflexivity. }
+      tylet (eapply (type_borrow_place_instr _ _ _ vx
+          (POwn _ (PFieldIndex 3 i32ₛ +[OfTy i32t; OfTy i32t] PHole +[])) β i32t); [done|solve_typing..]).
       iIntros (vr). simpl_subst.
       (* *r = v, as a place; resolve r *)
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vr β i32t). }
@@ -114,15 +108,11 @@ Section array.
           [solve_typing|]. apply unblock_tctx_nil. }
       (* &x[0], read through it *)
       tyapply (type_newlft []). iIntros (κ).
-      tyapply type_let.
-      { eapply (type_share_place_instr _ _ _ vx
+      tylet (eapply (type_share_place_instr _ _ _ vx
           (POwn 12 (PFieldIndex 3 i32ₛ +[] PHole +[OfTy i32t; OfTy i32t])) κ (OfTy i32t) i32t);
-          [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]. }
-      { solve_typing. } { reflexivity. }
+          [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
       iIntros (vs). simpl_subst.
-      tyapply type_let.
-      { apply (type_load_shr_ty_copy_instr κ i32t); [apply _|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_load_shr_ty_copy_instr κ i32t); [apply _|solve_typing]).
       iIntros (vw). simpl_subst.
       tyapply typed_body_tctx_incl. { apply tctx_incl_resolve_head. }
       (* end κ: unblock x[0] *)
@@ -132,20 +122,14 @@ Section array.
         apply (unblock_tctx_oplace_shr _ _ _ (PFieldIndex 3 i32ₛ +[] PHole +[OfTy i32t; OfTy i32t]) i32t).
         apply unblock_tctx_nil. }
       (* x[1] = w *)
-      tyapply type_seq.
-      { eapply (type_write_place_instr _ _ _ vx vw
+      tyseq (eapply (type_write_place_instr _ _ _ vx vw
           (POwn 12 (PFieldIndex 3 i32ₛ +[OfTy i32t] PHole +[OfTy i32t])) (OfTy i32t) i32t);
-          [by apply pctx_wty_same|apply resolve_just|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+          [by apply pctx_wty_same|apply resolve_just|solve_typing]).
       (* fold back, return x *)
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply (tctx_fold_oplace_array _ _ _ _ 3 PHole i32t)|].
         apply tctx_oplace_to_own. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[[l bs] [a0 [a1 [a2 []]]]] []] mask π Hspec.
     rewrite /trans_upper /trans_tail /ret_arr /=.
@@ -194,33 +178,23 @@ Section array.
         apply (tctx_unfold_oplace_array _ _ _ _ 2 PHole boxt). }
       simpl.
       (* move x[0] out *)
-      tyapply type_let.
-      { apply (type_move_place_instr _ _ _ vx
-          (POwn (syn_bsize Bₛ) (PFieldIndex 2 bxₛ +[] PHole +[OfTy boxt])) boxt). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_move_place_instr _ _ _ vx
+          (POwn (syn_bsize Bₛ) (PFieldIndex 2 bxₛ +[] PHole +[OfTy boxt])) boxt)).
       iIntros (vz). simpl_subst.
       (* x[0] = y *)
-      tyapply type_seq.
-      { eapply (type_write_place_instr _ _ _ vx vy
+      tyseq (eapply (type_write_place_instr _ _ _ vx vy
           (POwn (syn_bsize Bₛ) (PFieldIndex 2 bxₛ +[] PHole +[OfTy boxt])) (Moved boxt) boxt);
-          [by apply pctx_wty_moved|apply lty_wres_moved|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+          [by apply pctx_wty_moved|apply lty_wres_moved|solve_typing]).
       (* drop z *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]). apply tctx_own_to_oplace. }
-      tyapply type_seq.
-      { apply (type_drop_oplace_instr _ _ _ vz 4 4 (OfTy i32t) (const (const True)));
-          [done|done|done|done|apply lty_resolve_just]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_drop_oplace_instr _ _ _ vz 4 4 (OfTy i32t) (const (const True)));
+          [done|done|done|done|apply lty_resolve_just]).
       (* fold back, return x *)
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply (tctx_fold_oplace_array _ _ _ _ 2 PHole boxt)|].
         apply tctx_oplace_to_own. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[[l bs] [b0 [b1 []]]] [b []]] mask π Hspec.
     rewrite /trans_upper /trans_tail /trans_lower /ret_barr /=. intros _ fb _ _. apply Hspec.
@@ -270,34 +244,24 @@ Section array.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
       iIntros (v3). simpl_subst.
-      tyapply type_seq.
-      { eapply (type_write_place_instr _ _ _ vs v3
+      tyseq (eapply (type_write_place_instr _ _ _ vs v3
           (POwn 12 (PField SL +[OfTy i32t] (PFieldIndex 2 i32ₛ +[OfTy i32t] PHole +[]) +[])) (OfTy i32t) i32t);
-          [by apply pctx_wty_same|apply resolve_just|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+          [by apply pctx_wty_same|apply resolve_just|solve_typing]).
       (* s.a *)
-      tyapply type_let.
-      { apply (type_read_place_instr _ _ _ vs
+      tylet (apply (type_read_place_instr _ _ _ vs
           (POwn 12 (PField SL +[] PHole +[StructLty (array_lay 2 i32ₛ) +[OfTy i32t; OfTy i32t]]))
-          (OfTy i32t) i32t static); [by constructor|apply _|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+          (OfTy i32t) i32t static); [by constructor|apply _|solve_typing]).
       iIntros (va). simpl_subst.
       (* s.b[0] = s.a *)
-      tyapply type_seq.
-      { eapply (type_write_place_instr _ _ _ vs va
+      tyseq (eapply (type_write_place_instr _ _ _ vs va
           (POwn 12 (PField SL +[OfTy i32t] (PFieldIndex 2 i32ₛ +[] PHole +[OfTy i32t]) +[])) (OfTy i32t) i32t);
-          [by apply pctx_wty_same|apply resolve_just|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+          [by apply pctx_wty_same|apply resolve_just|solve_typing]).
       (* fold back, return s *)
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply (tctx_fold_oplace_array _ _ _ _ 2 (PField SL +[OfTy i32t] PHole +[]) i32t)|].
         eapply tctx_incl_trans; [apply (tctx_fold_oplace_struct _ _ _ _ SL PHole +[i32t; array_ty 2 i32t])|].
         apply tctx_oplace_to_own. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[[l bs] [a [[b0 [b1 []]] []]]] []] mask π Hspec.
     rewrite /trans_upper /trans_tail /ret_s /=. intros. apply Hspec.
@@ -354,11 +318,7 @@ Section array.
       { apply (type_fold_vplace_array_instr _ _ _ vb 3 (PUniq α PHole) i32t). simpl. solve_typing. }
       { solve_typing. } { reflexivity. }
       tyapply typed_body_tctx_incl. { apply tctx_vplace_to_uniq. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [m []] mask π. simpl.
     destruct m as [[[[[l [c0 [c1 [c2 []]]]] ξi] d0] g0] idx0].

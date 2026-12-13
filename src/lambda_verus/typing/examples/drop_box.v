@@ -50,10 +50,8 @@ Section drop_box_examples.
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_own_to_oplace|].
         apply (tctx_unfold_oplace_own _ _ _ _ PHole); [by left|done]. }
-      tyapply type_seq.
-      { apply (type_forget_oplace_uninit_instr _ _ _ vx PTR_SIZE (POwn 4 PHole) (OfTy (int_ty i32)));
-          done. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_forget_oplace_uninit_instr _ _ _ vx PTR_SIZE (POwn 4 PHole) (OfTy (int_ty i32)));
+          done).
       tyapply typed_body_tctx_incl. { apply (tctx_fold_oplace_own _ _ _ _ PHole 4 (↯{4} 4)). }
       tyapply (type_newlft []). iIntros (α).
       tyapply type_let.
@@ -75,11 +73,7 @@ Section drop_box_examples.
       { apply (type_drop_oplace_instr _ _ _ vx PTR_SIZE (Z.of_nat PTR_SIZE)
           (Moved (box_ty (↯{4} 4))) (const (const True))); [done|done|done|done|apply lty_resolve_just]. }
       { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [x []] mask π Hspec.
     rewrite /trans_upper /trans_tail /ret_unit /drop_spec /fn_spec_opt /=.
@@ -110,17 +104,13 @@ Section drop_box_examples.
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_own_to_oplace|].
         apply (tctx_unfold_oplace_own _ _ _ _ PHole); [by right|done]. }
-      tyapply type_seq.
-      { apply (type_forget_oplace_uninit_gen_instr _ _ _ vx (2 * PTR_SIZE) (POwn 0 PHole)
-          (OfTy (slice_ty i32t))); [done|done|by right]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_forget_oplace_uninit_gen_instr _ _ _ vx (2 * PTR_SIZE) (POwn 0 PHole)
+          (OfTy (slice_ty i32t))); [done|done|by right]).
       tyapply typed_body_tctx_incl.
       { apply (tctx_fold_oplace_own _ _ _ _ PHole (ty_bsize (slice_ty i32t)) (uninit lms)). }
       tyapply (type_newlft []). iIntros (α).
-      tyapply type_let.
-      { apply (type_borrow_droppable_place_instr _ _ _ vx (2 * PTR_SIZE) PHole α
-          (box_ty (uninit lms))). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_borrow_droppable_place_instr _ _ _ vx (2 * PTR_SIZE) PHole α
+          (box_ty (uninit lms)))).
       iIntros (vb). simpl_subst.
       tyapply type_let. { apply drop_box_fn_nounwind_type. } { solve_typing. } { reflexivity. }
       iIntros (vf). simpl_subst.
@@ -133,15 +123,9 @@ Section drop_box_examples.
       { solve_typing. }
       { apply unblock_tctx_cons_just.
         apply (unblock_tctx_oplace_drop _ _ _ PHole (box_ty (uninit lms))). apply unblock_tctx_nil. }
-      tyapply type_seq.
-      { apply (type_drop_oplace_instr _ _ _ vx (2 * PTR_SIZE) (Z.of_nat (2 * PTR_SIZE))
-          (Moved (box_ty (uninit lms))) (const (const True))); [done|done|done|done|apply lty_resolve_just]. }
-      { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      tyseq (apply (type_drop_oplace_instr _ _ _ vx (2 * PTR_SIZE) (Z.of_nat (2 * PTR_SIZE))
+          (Moved (box_ty (uninit lms))) (const (const True))); [done|done|done|done|apply lty_resolve_just]).
+      ty_jump_ret.
     }
     intros post [x []] mask π Hspec.
     rewrite /trans_upper /trans_tail /ret_unit /drop_spec /fn_spec_opt /=.

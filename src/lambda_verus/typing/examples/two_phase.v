@@ -68,16 +68,12 @@ Section two_phase.
       tyapply (type_newlft [ϝ]). iIntros (β).
       tyapply (type_newlft [β]). iIntros (β').
       (* the two-phase borrow of *s: a reservation, the referent reserved-blocked *)
-      tyapply type_let.
-      { apply (type_two_phase_borrow_place_instr _ _ _ vs (PUniq κ PHole) β β' i32t);
-          [done|solve_typing|solve_typing|solve_typing|simpl; solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_two_phase_borrow_place_instr _ _ _ vs (PUniq κ PHole) β β' i32t);
+          [done|solve_typing|solve_typing|solve_typing|simpl; solve_typing]).
       iIntros (vr). simpl_subst.
       (* *s, while reserved *)
-      tyapply type_let.
-      { apply (type_read_place_instr _ _ _ vs (PUniq κ PHole) (RsvBlocked i32t β β') i32t β');
-          [by constructor|apply _|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_read_place_instr _ _ _ vs (PUniq κ PHole) (RsvBlocked i32t β β') i32t β');
+          [by constructor|apply _|solve_typing]).
       iIntros (vb). simpl_subst.
       (* end β': the reservation becomes the borrow, the place blocked *)
       tyapply (type_endlft _ _ _ _ β').
@@ -98,11 +94,7 @@ Section two_phase.
         apply unblock_tctx_nil. }
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]). apply tctx_vplace_to_uniq. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { apply resolve_tctx_nil. }
-      { reflexivity. }
+      ty_jump_ret with (apply resolve_tctx_nil).
     }
     intros post [s []] mask π. simpl.
     rewrite /trans_upper /trans_tail /trans_lower /ret_sb /=.
@@ -162,10 +154,8 @@ Section two_phase.
       { solve_typing. } { reflexivity. }
       tyapply (type_newlft [ϝ]). iIntros (β).
       tyapply (type_newlft [β]). iIntros (β').
-      tyapply type_let.
-      { apply (type_two_phase_borrow_place_instr _ _ _ vs (PUniq κ PHole) β β' i32t);
-          [done|solve_typing|solve_typing|solve_typing|simpl; solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_two_phase_borrow_place_instr _ _ _ vs (PUniq κ PHole) β β' i32t);
+          [done|solve_typing|solve_typing|solve_typing|simpl; solve_typing]).
       iIntros (vr). simpl_subst.
       tyapply (type_newlft [β']). iIntros (α).
       (* &*s, reserved: the place does not change *)
@@ -180,9 +170,7 @@ Section two_phase.
         intros ? [? []] ?? H. exact H. }
       { solve_typing. } { reflexivity. }
       iIntros (vq). simpl_subst.
-      tyapply type_let.
-      { apply (type_load_shr_ty_copy_instr α i32t); [apply _|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_load_shr_ty_copy_instr α i32t); [apply _|solve_typing]).
       iIntros (vc). simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr vq (&shr{α} i32t)). apply resolve_just. }
       { solve_typing. } { reflexivity. }
@@ -193,9 +181,7 @@ Section two_phase.
       (* *&*r: the reservation reads *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _]). apply tctx_reserved_uniq_shr. }
-      tyapply type_let.
-      { apply (type_load_shr_ty_copy_instr β' i32t); [apply _|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_load_shr_ty_copy_instr β' i32t); [apply _|solve_typing]).
       iIntros (ve). simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr vr (&shr{β'} i32t)). apply resolve_just. }
       { solve_typing. } { reflexivity. }
@@ -227,11 +213,7 @@ Section two_phase.
         apply unblock_tctx_nil. }
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]). apply tctx_vplace_to_uniq. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { apply resolve_tctx_nil. }
-      { reflexivity. }
+      ty_jump_ret with (apply resolve_tctx_nil).
     }
     intros post [s []] mask π. simpl.
     unfold trans_upper, trans_tail, trans_lower, ret_sb; simpl.
@@ -293,16 +275,12 @@ Section two_phase.
       tyapply (type_newlft []). iIntros (β).
       tyapply (type_newlft [β]). iIntros (β').
       (* two-phase &mut x.1 *)
-      tyapply type_let.
-      { eapply (type_two_phase_borrow_place_instr _ _ _ vx (POwn _ (PField PL +[OfTy i32t] PHole +[]))
-          β β' i32t); [done|solve_typing..]. }
-      { solve_typing. } { reflexivity. }
+      tylet (eapply (type_two_phase_borrow_place_instr _ _ _ vx (POwn _ (PField PL +[OfTy i32t] PHole +[]))
+          β β' i32t); [done|solve_typing..]).
       iIntros (vr). simpl_subst.
       (* x.1, reserved *)
-      tyapply type_let.
-      { apply (type_read_place_instr _ _ _ vx (POwn 8 (PField PL +[OfTy i32t] PHole +[]))
-          (RsvBlocked i32t β β') i32t β'); [by constructor|apply _|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_read_place_instr _ _ _ vx (POwn 8 (PField PL +[OfTy i32t] PHole +[]))
+          (RsvBlocked i32t β β') i32t β'); [by constructor|apply _|solve_typing]).
       iIntros (va). simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr va i32t). apply resolve_just. }
       { solve_typing. } { reflexivity. }
@@ -333,21 +311,13 @@ Section two_phase.
       { apply (unblock_tctx_oplace _ _ _ (PField PL +[OfTy i32t] PHole +[]) i32t); [solve_typing|].
         apply unblock_tctx_nil. }
       (* x.1 *)
-      tyapply type_let.
-      { apply (type_read_place_instr _ _ _ vx (POwn 8 (PField PL +[OfTy i32t] PHole +[])) (OfTy i32t) i32t
-          static); [by constructor|apply _|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_read_place_instr _ _ _ vx (POwn 8 (PField PL +[OfTy i32t] PHole +[])) (OfTy i32t) i32t
+          static); [by constructor|apply _|solve_typing]).
       iIntros (vv). simpl_subst.
       (* drop x *)
-      tyapply type_seq.
-      { apply (type_drop_oplace_instr _ _ _ vx 8 8 (StructLty PL +[OfTy i32t; OfTy i32t])
-          (const (const True))); [done|done|done|done|apply lty_resolve_just]. }
-      { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      tyseq (apply (type_drop_oplace_instr _ _ _ vx 8 8 (StructLty PL +[OfTy i32t; OfTy i32t])
+          (const (const True))); [done|done|done|done|apply lty_resolve_just]).
+      ty_jump_ret.
     }
     intros post [[lx [a [b []]]] []] mask π Hspec. unfold trans_upper, trans_tail, ret_z; simpl.
     intros [[[[[l1 w1] ζi] d1] g1] idx1] Hc1 _ [[[lx' xs] ζ] [r []]] (Hx & Hr & _) _ ? _ d g idx Hres

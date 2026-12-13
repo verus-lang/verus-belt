@@ -57,10 +57,8 @@ Section box_bytes.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vb κ (own_ty 4 u32t)). }
       { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_unfold_vplace_own_any_instr _ _ _ vb (PUniq κ PHole) 4 u32t);
-          [by left|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_unfold_vplace_own_any_instr _ _ _ vb (PUniq κ PHole) 4 u32t);
+          [by left|solve_typing]).
       tyapply type_let.
       { apply (type_val_int_instr u32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
@@ -75,11 +73,7 @@ Section box_bytes.
       { solve_typing. } { reflexivity. }
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_vplace_to_uniq. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { repeat apply resolve_tctx_cons_just. apply resolve_tctx_nil. }
-      { reflexivity. }
+      ty_jump_ret with ((repeat apply resolve_tctx_cons_just); apply resolve_tctx_nil).
     }
     intros post [b []] mask π. simpl.
     rewrite /trans_upper /trans_tail /trans_lower /ret_b /=.
@@ -114,14 +108,8 @@ Section box_bytes.
       { apply (type_val_int_instr u32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
       iIntros (v5). simpl_subst.
-      tyapply type_seq.
-      { apply (type_store_own_ty_instr 4 u32t vb v5). }
-      { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { repeat apply resolve_tctx_cons_just. apply resolve_tctx_nil. }
-      { reflexivity. }
+      tyseq (apply (type_store_own_ty_instr 4 u32t vb v5)).
+      ty_jump_ret with ((repeat apply resolve_tctx_cons_just); apply resolve_tctx_nil).
     }
     intros post [b []] mask π. simpl.
     rewrite /trans_upper /trans_tail /trans_lower /ret_box /=.

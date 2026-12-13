@@ -60,18 +60,14 @@ Section union_nested_example.
       { apply (type_unfold_vplace_uniq_instr _ _ _ vx (PUniq α PHole) (own_ty 4 u32t) β).
         solve_typing. }
       { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_unfold_vplace_own_any_instr _ _ _ vx (PUniq α (PUniq β PHole)) 4 u32t);
-          [by left|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_unfold_vplace_own_any_instr _ _ _ vx (PUniq α (PUniq β PHole)) 4 u32t);
+          [by left|solve_typing]).
       tyapply type_let.
       { apply (type_val_int_instr u32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
       iIntros (v5). simpl_subst.
-      tyapply type_seq.
-      { eapply (type_write_place_instr _ _ _ vx v5 (PUniq α (PUniq β (POwn 4 PHole))) (OfTy u32t) u32t);
-          [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (eapply (type_write_place_instr _ _ _ vx v5 (PUniq α (PUniq β (POwn 4 PHole))) (OfTy u32t) u32t);
+          [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]).
       tyapply type_seq.
       { apply (type_fold_vplace_own_any_instr _ _ _ vx (PUniq α (PUniq β PHole)) 4 u32t). solve_typing. }
       { solve_typing. } { reflexivity. }
@@ -83,11 +79,7 @@ Section union_nested_example.
       { apply (type_resolve_val_instr vx (&uniq{α} (&uniq{β} (own_ty 4 u32t)))).
         apply uniq_bor.uniq_resolve. solve_typing. }
       { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [m []] mask π H.
     rewrite /trans_upper /trans_tail /trans_lower /ret_unit.

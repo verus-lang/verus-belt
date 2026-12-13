@@ -80,10 +80,8 @@ Section uniq_slice_whole.
       { solve_typing. } { reflexivity. }
       tyapply (type_newlft [ϝ]). iIntros (β).
       (* &mut *s, at β *)
-      tyapply type_let.
-      { apply (type_borrow_place_instr _ _ _ vs (PUniq κ PHole) β St);
-          [done|solve_typing|solve_typing|simpl; solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_borrow_place_instr _ _ _ vs (PUniq κ PHole) β St);
+          [done|solve_typing|solve_typing|simpl; solve_typing]).
       iIntros (vr). simpl_subst.
       (* r as a place; its element i *)
       (* (the transformers of [type_vplace_slice_*_instr] mention the local [β] through
@@ -121,9 +119,7 @@ Section uniq_slice_whole.
       { apply (type_vplace_slice_join_path_instr _ _ _ vr (PUniq β PHole) PHole i32t vi);
           [done|done|solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_to_uniq_instr _ _ _ vr β i32t); solve_typing. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_slice_to_uniq_instr _ _ _ vr β i32t); solve_typing).
       (* drop r *)
       tyapply type_seq.
       { apply (type_resolve_val_instr vr (&uniq{β} St)). apply uniq_bor.uniq_resolve. solve_typing. }
@@ -136,11 +132,7 @@ Section uniq_slice_whole.
         apply unblock_tctx_nil. }
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]). apply tctx_vplace_to_uniq. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { apply resolve_tctx_cons_just. apply resolve_tctx_nil. }
-      { reflexivity. }
+      ty_jump_ret with (apply resolve_tctx_cons_just; apply resolve_tctx_nil).
     }
     intros post [s [i [v []]]] mask π. simpl.
     rewrite /trans_upper /trans_tail /trans_lower /ret_s /=.

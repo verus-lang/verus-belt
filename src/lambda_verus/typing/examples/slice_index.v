@@ -72,22 +72,14 @@ Section slice_index.
       (* x as an owned place; its element i *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]); apply tctx_own_to_oplace. }
-      tyapply type_seq.
-      { apply (type_unfold_vplace_asslice_instr _ _ _ vx 3 (POwn 12 PHole) i32t);
-          solve_typing. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_asslice_split_path_instr _ _ _ vx 3 (POwn 12 PHole) PHole i32t vi);
-          [done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_asslice_split_const_instr _ _ _ vx 3 (POwn 12 PHole) (Ks1 vi) i32t 1);
-          [done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_asslice_subslice_to_array_instr _ _ _ vx 3 (POwn 12 PHole) (Ks2 vi) i32t 1);
-          [done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_unfold_vplace_asslice_instr _ _ _ vx 3 (POwn 12 PHole) i32t);
+          solve_typing).
+      tyseq (apply (type_vplace_asslice_split_path_instr _ _ _ vx 3 (POwn 12 PHole) PHole i32t vi);
+          [done|solve_typing]).
+      tyseq (apply (type_vplace_asslice_split_const_instr _ _ _ vx 3 (POwn 12 PHole) (Ks1 vi) i32t 1);
+          [done|solve_typing]).
+      tyseq (apply (type_vplace_asslice_subslice_to_array_instr _ _ _ vx 3 (POwn 12 PHole) (Ks2 vi) i32t 1);
+          [done|solve_typing]).
       simpl.
       (* let r = x[i] *)
       tyapply type_let.
@@ -103,29 +95,17 @@ Section slice_index.
           [by apply pctx_wty_same|apply resolve_just|solve_typing]. }
       { solve_typing. } { reflexivity. }
       (* fold back, return (x, r) *)
-      tyapply type_seq.
-      { apply (type_vplace_asslice_array_to_subslice_instr _ _ _ vx 3 (POwn 12 PHole) (Ks2 vi) i32t 1);
-          [done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_asslice_join_const_instr _ _ _ vx 3 (POwn 12 PHole) (Ks1 vi) i32t 1);
-          [done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_asslice_join_path_instr _ _ _ vx 3 (POwn 12 PHole) PHole i32t vi);
-          [done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_fold_vplace_asslice_instr _ _ _ vx 3 (POwn 12 PHole) i32t);
-          solve_typing. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_asslice_array_to_subslice_instr _ _ _ vx 3 (POwn 12 PHole) (Ks2 vi) i32t 1);
+          [done|solve_typing]).
+      tyseq (apply (type_vplace_asslice_join_const_instr _ _ _ vx 3 (POwn 12 PHole) (Ks1 vi) i32t 1);
+          [done|solve_typing]).
+      tyseq (apply (type_vplace_asslice_join_path_instr _ _ _ vx 3 (POwn 12 PHole) PHole i32t vi);
+          [done|solve_typing]).
+      tyseq (apply (type_fold_vplace_asslice_instr _ _ _ vx 3 (POwn 12 PHole) i32t);
+          solve_typing).
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]); apply tctx_oplace_to_own. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { apply resolve_tctx_just. }
-      { reflexivity. }
+      ty_jump_ret with (apply resolve_tctx_just).
     }
     intros post [[[l bs] a] [i [v []]]] mask π [Hi Hspec].
     rewrite /trans_upper /trans_tail /trans_lower /ret_az /=.
@@ -179,9 +159,7 @@ Section slice_index.
     rewrite /get_at. simpl_subst.
     tyapply typed_body_impl; last first. {
       (* a as &[i32] *)
-      tyapply type_let.
-      { apply (type_unsize_shr_instr α 3 i32t). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_unsize_shr_instr α 3 i32t)).
       iIntros (vs). simpl_subst.
       (* s as a view; its element i *)
       tyapply typed_body_tctx_incl.
@@ -220,11 +198,7 @@ Section slice_index.
           [apply (tctx_vplace_shr_join_const _ _ _ _
             (PConcatR (SliceLty i32t) PHole (VariableLength (of_val vi))) i32t 1)|].
         apply (tctx_vplace_shr_join_path _ _ _ _ PHole i32t vi). }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { apply resolve_tctx_just. }
-      { reflexivity. }
+      ty_jump_ret with (apply resolve_tctx_just).
     }
     intros post [[l a] [i []]] mask π [Hi Hspec].
     rewrite /trans_upper /trans_tail /trans_lower /ret_z /=.
@@ -291,18 +265,12 @@ Section slice_index.
       tyapply type_seq.
       { apply (type_unfold_vplace_asslice_instr _ _ _ vb 3 (PUniq κ PHole) i32t). solve_typing. }
       { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_asslice_split_path_instr _ _ _ vb 3 (PUniq κ PHole) PHole i32t vi);
-          [done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_asslice_split_const_instr _ _ _ vb 3 (PUniq κ PHole) (Ks1 vi) i32t 1);
-          [done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_asslice_subslice_to_array_instr _ _ _ vb 3 (PUniq κ PHole) (Ks2 vi) i32t 1);
-          [done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_asslice_split_path_instr _ _ _ vb 3 (PUniq κ PHole) PHole i32t vi);
+          [done|solve_typing]).
+      tyseq (apply (type_vplace_asslice_split_const_instr _ _ _ vb 3 (PUniq κ PHole) (Ks1 vi) i32t 1);
+          [done|solve_typing]).
+      tyseq (apply (type_vplace_asslice_subslice_to_array_instr _ _ _ vb 3 (PUniq κ PHole) (Ks2 vi) i32t 1);
+          [done|solve_typing]).
       (* let r = b[i] *)
       tyapply type_let.
       { rewrite -(Kuniq_vexpr κ).
@@ -317,28 +285,18 @@ Section slice_index.
           [by apply pctx_wty_same|apply resolve_just|solve_typing]. }
       { solve_typing. } { reflexivity. }
       (* fold back *)
-      tyapply type_seq.
-      { apply (type_vplace_asslice_array_to_subslice_instr _ _ _ vb 3 (PUniq κ PHole) (Ks2 vi) i32t 1);
-          [done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_asslice_join_const_instr _ _ _ vb 3 (PUniq κ PHole) (Ks1 vi) i32t 1);
-          [done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_asslice_join_path_instr _ _ _ vb 3 (PUniq κ PHole) PHole i32t vi);
-          [done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_asslice_array_to_subslice_instr _ _ _ vb 3 (PUniq κ PHole) (Ks2 vi) i32t 1);
+          [done|solve_typing]).
+      tyseq (apply (type_vplace_asslice_join_const_instr _ _ _ vb 3 (PUniq κ PHole) (Ks1 vi) i32t 1);
+          [done|solve_typing]).
+      tyseq (apply (type_vplace_asslice_join_path_instr _ _ _ vb 3 (PUniq κ PHole) PHole i32t vi);
+          [done|solve_typing]).
       tyapply type_seq.
       { apply (type_fold_vplace_asslice_instr _ _ _ vb 3 (PUniq κ PHole) i32t). solve_typing. }
       { solve_typing. } { reflexivity. }
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_vplace_to_uniq. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { apply resolve_tctx_just. }
-      { reflexivity. }
+      ty_jump_ret with (apply resolve_tctx_just).
     }
     intros post [m [i [v []]]] mask π. simpl.
     destruct m as [[[[[l [c0 [c1 [c2 []]]]] ξi] d0] g0] idx0]. intros [Hi Hspec].

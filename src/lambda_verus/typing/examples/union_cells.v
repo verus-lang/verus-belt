@@ -73,9 +73,7 @@ Section union_cells.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]). eapply (tctx_incl_frame_r +[_] +[_]).
         apply tctx_own_to_oplace. }
-      tyapply type_let.
-      { apply (type_move_place_instr _ _ _ vc (POwn 4 PHole) cellt). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_move_place_instr _ _ _ vc (POwn 4 PHole) cellt)).
       iIntros (vw). simpl_subst.
       (* u.a = w: a field write of the cell into the union leaf (the old entries are leaked) *)
       tyapply typed_body_tctx_incl.
@@ -86,9 +84,7 @@ Section union_cells.
         solve_typing. }
       { solve_typing. } { reflexivity. }
       (* move *u out: a typed move of a union with a cell entry *)
-      tyapply type_let.
-      { apply (type_move_place_instr _ _ _ vu (POwn 4 PHole) CUt). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_move_place_instr _ _ _ vu (POwn 4 PHole) CUt)).
       iIntros (vx). simpl_subst.
       (* *v = x *)
       tyapply typed_body_tctx_incl.
@@ -99,15 +95,11 @@ Section union_cells.
           [by apply pctx_wty_strong|apply uninit_resolve|solve_typing]. }
       { solve_typing. } { reflexivity. }
       (* (U): unfold v at a (the cell entry; no other valid entry) *)
-      tyapply type_seq.
-      { apply (type_unfold_oplace_union_instr (UL:=CUL) _ _ _ vv 4 PHole +[cellt; u32t] [true; false]);
+      tyseq (apply (type_unfold_oplace_union_instr (UL:=CUL) _ _ _ vv 4 PHole +[cellt; u32t] [true; false]);
           [apply (uapart_one CUL CUl _ 0%fin)=> j; inv_fin j; [done|];
-           intros j; inv_fin j; [by intros [=]|]; intros j; inv_fin j|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+           intros j; inv_fin j; [by intros [=]|]; intros j; inv_fin j|solve_typing]).
       (* move v.a out *)
-      tyapply type_let.
-      { apply (type_move_place_instr _ _ _ vv Ka cellt). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_move_place_instr _ _ _ vv Ka cellt)).
       iIntros (vy). simpl_subst.
       (* *s = y *)
       tyapply typed_body_tctx_incl.
@@ -125,24 +117,14 @@ Section union_cells.
         cbn. tauto. }
       { solve_typing. } { reflexivity. }
       (* drop c, u, v *)
-      tyapply type_seq.
-      { apply (type_drop_oplace_instr _ _ _ vc 4 4 (Moved cellt) (const (const True)));
-          [done|done|done|done|apply lty_resolve_just]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_drop_oplace_instr _ _ _ vu 4 4 (Moved CUt) (const (const True)));
-          [done|done|done|done|apply lty_resolve_just]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_drop_oplace_instr _ _ _ vv 4 4 (Moved CUt) (const (const True)));
-          [done|done|done|done|apply lty_resolve_just]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_drop_oplace_instr _ _ _ vc 4 4 (Moved cellt) (const (const True)));
+          [done|done|done|done|apply lty_resolve_just]).
+      tyseq (apply (type_drop_oplace_instr _ _ _ vu 4 4 (Moved CUt) (const (const True)));
+          [done|done|done|done|apply lty_resolve_just]).
+      tyseq (apply (type_drop_oplace_instr _ _ _ vv 4 4 (Moved CUt) (const (const True)));
+          [done|done|done|done|apply lty_resolve_just]).
       tyapply typed_body_tctx_incl. { apply tctx_oplace_to_own. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[[lu bu] u] [[[lc bc] g] [[[lv bv] x] [[[ls bsy] y] []]]]] mask π.
     rewrite /trans_upper /trans_tail /trans_lower /ret_cell. cbn - [union_merge syn_val syn_fval syn_fbytes_ok ucanon_f].
@@ -192,14 +174,10 @@ Section union_cells.
       (* move *c out: the cell is in transit *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
-      tyapply type_let.
-      { apply (type_move_place_instr _ _ _ vc (POwn 4 PHole) cellt). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_move_place_instr _ _ _ vc (POwn 4 PHole) cellt)).
       iIntros (vw). simpl_subst.
       (* CU { a: w }: the cell travels with the union value *)
-      tyapply type_let.
-      { apply (type_mk_union_cell_instr CUL +[cellt; u32t] 0%fin vw). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_mk_union_cell_instr CUL +[cellt; u32t] 0%fin vw)).
       iIntros (vu). simpl_subst.
       (* *v = u *)
       tyapply typed_body_tctx_incl.
@@ -210,15 +188,11 @@ Section union_cells.
           [by apply pctx_wty_strong|apply uninit_resolve|solve_typing]. }
       { solve_typing. } { reflexivity. }
       (* (U): unfold v at a (the cell entry; no other valid entry) *)
-      tyapply type_seq.
-      { apply (type_unfold_oplace_union_instr (UL:=CUL) _ _ _ vv 4 PHole +[cellt; u32t] [true; false]);
+      tyseq (apply (type_unfold_oplace_union_instr (UL:=CUL) _ _ _ vv 4 PHole +[cellt; u32t] [true; false]);
           [apply (uapart_one CUL CUl _ 0%fin)=> j; inv_fin j; [done|];
-           intros j; inv_fin j; [by intros [=]|]; intros j; inv_fin j|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+           intros j; inv_fin j; [by intros [=]|]; intros j; inv_fin j|solve_typing]).
       (* move v.a out *)
-      tyapply type_let.
-      { apply (type_move_place_instr _ _ _ vv Ka cellt). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_move_place_instr _ _ _ vv Ka cellt)).
       iIntros (vy). simpl_subst.
       (* *s = y *)
       tyapply typed_body_tctx_incl.
@@ -236,20 +210,12 @@ Section union_cells.
         cbn. tauto. }
       { solve_typing. } { reflexivity. }
       (* drop c, v *)
-      tyapply type_seq.
-      { apply (type_drop_oplace_instr _ _ _ vc 4 4 (Moved cellt) (const (const True)));
-          [done|done|done|done|apply lty_resolve_just]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_drop_oplace_instr _ _ _ vv 4 4 (Moved CUt) (const (const True)));
-          [done|done|done|done|apply lty_resolve_just]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_drop_oplace_instr _ _ _ vc 4 4 (Moved cellt) (const (const True)));
+          [done|done|done|done|apply lty_resolve_just]).
+      tyseq (apply (type_drop_oplace_instr _ _ _ vv 4 4 (Moved CUt) (const (const True)));
+          [done|done|done|done|apply lty_resolve_just]).
       tyapply typed_body_tctx_incl. { apply tctx_oplace_to_own. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[[lc bc] g] [[[lv bv] x] [[[ls bsy] y] []]]] mask π.
     rewrite /trans_upper /trans_tail /trans_lower /ret_cell. cbn - [union_merge syn_val syn_fval syn_fbytes_ok ucanon_f].
@@ -287,22 +253,16 @@ Section union_cells.
         eapply tctx_incl_trans; [apply tctx_ty_to_vplace|].
         eapply tctx_incl_trans; [apply tctx_vplace_unfold_shr|].
         apply (tctx_unfold_vplace_shr_union (UL:=CUL) _ _ vr α PHole +[cellt; u32t] [true; false]). }
-      tyapply type_let.
-      { eapply (type_share_place_instr _ _ _ vr (PShr α (PUnionF CUL +[cellt; u32t] Unone 0%fin
+      tylet (eapply (type_share_place_instr _ _ _ vr (PShr α (PUnionF CUL +[cellt; u32t] Unone 0%fin
           (1%positive: ~~ cellₛ) PHole)) α (OfTy cellt) cellt);
-          [done|by split|simpl; solve_typing..]. }
-      { solve_typing. } { reflexivity. }
+          [done|by split|simpl; solve_typing..]).
       iIntros (vc). simpl_subst.
       tyapply type_let.
       { apply (type_pcell_borrow_instr α (int_ty i32) vc vq). solve_typing. }
       { solve_typing. } { reflexivity. }
       iIntros (vb). simpl_subst.
       tyapply typed_body_tctx_incl. { eapply tctx_incl_tail. apply tctx_drop_vplace_shr. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[l [cs [o0 [o1 []]]]] [[lq [g' z]] []]] mask π.
     rewrite /trans_upper /trans_tail /trans_lower /ret_shr. cbn - [union_merge syn_val syn_fval syn_fbytes_ok].
@@ -357,9 +317,7 @@ Section union_cells.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]). eapply (tctx_incl_frame_r +[_] +[_]).
         apply tctx_own_to_oplace. }
-      tyapply type_let.
-      { apply (type_move_place_instr _ _ _ vc (POwn 4 PHole) cellt). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_move_place_instr _ _ _ vc (POwn 4 PHole) cellt)).
       iIntros (vw). simpl_subst.
       (* m.value = w: a field write of the cell into the union leaf (the old entries are leaked) *)
       tyapply typed_body_tctx_incl.
@@ -370,16 +328,12 @@ Section union_cells.
         solve_typing. }
       { solve_typing. } { reflexivity. }
       (* (U): unfold m at value *)
-      tyapply type_seq.
-      { apply (type_unfold_oplace_union_instr (UL:=MUL) _ _ _ vm 4 PHole +[unit_ty; cellt] [false; true]);
+      tyseq (apply (type_unfold_oplace_union_instr (UL:=MUL) _ _ _ vm 4 PHole +[unit_ty; cellt] [false; true]);
           [apply (uapart_one MUL MUl _ 1%fin)=> j; inv_fin j; [by intros [=]|];
-           intros j; inv_fin j; [done|]; intros j; inv_fin j|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+           intros j; inv_fin j; [done|]; intros j; inv_fin j|solve_typing]).
       (* move m.value out *)
-      tyapply type_let.
-      { apply (type_move_place_instr _ _ _ vm (POwn 4 (PUnionF MUL +[unit_ty; cellt] MUnone 1%fin
-          (1%positive: ~~ cellₛ) PHole)) cellt). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_move_place_instr _ _ _ vm (POwn 4 (PUnionF MUL +[unit_ty; cellt] MUnone 1%fin
+          (1%positive: ~~ cellₛ) PHole)) cellt)).
       iIntros (vy). simpl_subst.
       (* *s = y *)
       tyapply typed_body_tctx_incl.
@@ -397,20 +351,12 @@ Section union_cells.
         cbn. tauto. }
       { solve_typing. } { reflexivity. }
       (* drop c, m *)
-      tyapply type_seq.
-      { apply (type_drop_oplace_instr _ _ _ vc 4 4 (Moved cellt) (const (const True)));
-          [done|done|done|done|apply lty_resolve_just]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_drop_oplace_instr _ _ _ vm 4 4 (Moved MUt) (const (const True)));
-          [done|done|done|done|apply lty_resolve_just]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_drop_oplace_instr _ _ _ vc 4 4 (Moved cellt) (const (const True)));
+          [done|done|done|done|apply lty_resolve_just]).
+      tyseq (apply (type_drop_oplace_instr _ _ _ vm 4 4 (Moved MUt) (const (const True)));
+          [done|done|done|done|apply lty_resolve_just]).
       tyapply typed_body_tctx_incl. { apply tctx_oplace_to_own. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[[lm bm] m] [[[lc bc] g] [[[ls bsy] y] []]]] mask π.
     rewrite /trans_upper /trans_tail /trans_lower /ret_cell. cbn - [union_merge syn_val syn_fval syn_fbytes_ok ucanon_f].

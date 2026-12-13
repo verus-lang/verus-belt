@@ -123,16 +123,10 @@ Section place_forget.
       { apply (type_forget_place_instr _ _ _ vx (POwn 8 PHole) (StructLty PL +[OfTy i32t; Moved i32t])).
         solve_lty_forget. }
       { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { eapply (type_write_place_instr _ _ _ vx vy (POwn 8 PHole) (Moved Pt) Pt);
-          [by apply pctx_wty_moved|apply lty_wres_moved|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (eapply (type_write_place_instr _ _ _ vx vy (POwn 8 PHole) (Moved Pt) Pt);
+          [by apply pctx_wty_moved|apply lty_wres_moved|solve_typing]).
       tyapply typed_body_tctx_incl. { apply tctx_oplace_to_own. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[[[l bs] x] ζm] [b []]] mask π Hspec.
     rewrite /trans_upper /trans_tail /trans_lower /ret_box /=. intros y _ fb _. apply Hspec.

@@ -99,12 +99,10 @@ Section place_deep.
       (* ( **x).1 = y *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _]). apply tctx_own_to_oplace. }
-      tyapply type_seq.
-      { eapply (type_memcpy_move_place_instr _ _ _ vx vy
+      tyseq (eapply (type_memcpy_move_place_instr _ _ _ vx vy
           (POwn PTR_SIZE (PUniq α (PUniq β (PField TL +[OfTy i32t] PHole +[])))) (OfTy Pt) _ _ _
           (POwn 8 PHole) Pt);
-          [by apply pctx_wty_same|apply resolve_just|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+          [by apply pctx_wty_same|apply resolve_just|solve_typing]).
       (* fold back *)
       tyapply type_seq.
       { apply (type_fold_oplace_struct_instr _ _ _ vx PTR_SIZE TL (PUniq α (PUniq β PHole)) +[i32t; Pt]).
@@ -125,17 +123,11 @@ Section place_deep.
         apply lty_rslv_of, lty_resolve_ofty, uniq_bor.uniq_resolve. solve_typing. }
       { solve_typing. } { reflexivity. }
       (* drop y *)
-      tyapply type_seq.
-      { apply (type_drop_oplace_instr _ _ _ vy 8 8 (Moved Pt) (const (const True)));
-          [done|done|done|done|apply lty_resolve_just]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_drop_oplace_instr _ _ _ vy 8 8 (Moved Pt) (const (const True)));
+          [done|done|done|done|apply lty_resolve_just]).
       (* c as a box *)
       tyapply typed_body_tctx_incl. { apply tctx_oplace_to_own. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[lx m] [[ly [y1 [y2 []]]] [[[lc bsc] junk] []]]] mask π. simpl.
     destruct m as [[[[[l [[[[[l' [x1 [x2 []]]] ξb] db] gb] idxb]] ξa] da] ga] idxa].

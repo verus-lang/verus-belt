@@ -57,23 +57,15 @@ Section place_res_root.
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vx α Pt). }
       { solve_typing. } { reflexivity. }
       (* resolve x at its root *)
-      tyapply type_seq.
-      { eapply (type_resolve_vroot_instr _ _ _ vx (UniqLty (OfTy Pt) α));
-          [apply vroot_res_uniq_leaf; solve_typing|solve_lty_wf_to|done]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (eapply (type_resolve_vroot_instr _ _ _ vx (UniqLty (OfTy Pt) α));
+          [apply vroot_res_uniq_leaf; solve_typing|solve_lty_wf_to|done]).
       (* &*x, below the resolved borrow *)
-      tyapply type_let.
-      { eapply (type_share_place_instr _ _ _ vx (PResUniq α PHole) α
-          (OfTy Pt) Pt); [done|split; [constructor|done]|simpl; solve_typing..]. }
-      { solve_typing. } { reflexivity. }
+      tylet (eapply (type_share_place_instr _ _ _ vx (PResUniq α PHole) α
+          (OfTy Pt) Pt); [done|split; [constructor|done]|simpl; solve_typing..]).
       iIntros (vr). simpl_subst.
       (* forget the resolved place *)
       tyapply typed_body_tctx_incl. { apply (tctx_incl_resolve_lower +[_] +[_]). }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [m []] mask π. simpl.
     destruct m as [[[[[l [z1 [z2 []]]] ξi] d] g] idx]. simpl.

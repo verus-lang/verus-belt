@@ -99,29 +99,21 @@ Section get_some_first.
         { apply (type_mk_variant_val_instr (EL:=RL) +[(); &uniq{α} i32t]%T 0%fin). done. }
         { solve_typing. } { reflexivity. }
         iIntros (vr). simpl_subst.
-        tyexact type_jump.
-        { rewrite elem_of_list_singleton. reflexivity. }
-        { solve_typing. }
-        { solve_typing. }
-        { reflexivity. }
+        ty_jump_ret.
       - (* Some(p): unfold the payload *)
         tyapply type_seq.
         { apply (type_unfold_vplace_struct_instr _ _ _ vb SL
             (PUniq α (PSum OL +[(); St]%T 1%fin -[0%Z; 0%Z] PHole)) +[i32t; i32t]). simpl. solve_typing. }
         { solve_typing. } { simpl. reflexivity. }
         (* &mut p.0, at α *)
-        tyapply type_let.
-        { apply (type_borrow_place_instr _ _ _ vb
+        tylet (apply (type_borrow_place_instr _ _ _ vb
             (PUniq α (PSum OL +[(); St]%T 1%fin -[0%Z; 0%Z] (PField SL +[] PHole +[OfTy i32t]))) α i32t);
-            [done|solve_typing|simpl; solve_typing..]. }
-        { solve_typing. } { reflexivity. }
+            [done|solve_typing|simpl; solve_typing..]).
         iIntros (vr0). simpl_subst.
         (* &mut p.1, at α *)
-        tyapply type_let.
-        { apply (type_borrow_place_instr _ _ _ vb
+        tylet (apply (type_borrow_place_instr _ _ _ vb
             (PUniq α (PSum OL +[(); St]%T 1%fin -[0%Z; 0%Z] (PField SL +[UniqBlocked i32t α] PHole +[])))
-            α i32t); [done|solve_typing|simpl; solve_typing..]. }
-        { solve_typing. } { reflexivity. }
+            α i32t); [done|solve_typing|simpl; solve_typing..]).
         iIntros (vr1). simpl_subst.
         (* resolve the borrow of p.1 *)
         tyapply type_seq.
@@ -136,11 +128,7 @@ Section get_some_first.
         { apply (type_mk_variant_val_instr (EL:=RL) +[(); &uniq{α} i32t]%T 1%fin). done. }
         { solve_typing. } { reflexivity. }
         iIntros (vr). simpl_subst.
-        tyexact type_jump.
-        { rewrite elem_of_list_singleton. reflexivity. }
-        { solve_typing. }
-        { solve_typing. }
-        { reflexivity. }
+        ty_jump_ret.
     }
     intros post [m []] mask π. simpl.
     destruct m as [[[[[l s] ξi] d] g] idx]. simpl.

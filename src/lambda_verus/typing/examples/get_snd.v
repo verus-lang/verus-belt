@@ -61,14 +61,10 @@ Section get_snd.
       { solve_typing. } { reflexivity. }
       iIntros (v2). simpl_subst.
       (* &( **x).1 *)
-      tyapply type_let.
-      { apply (type_shr_ty_field_instr β PL +[i32t] i32t +[]). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_shr_ty_field_instr β PL +[i32t] i32t +[])).
       iIntros (v3). simpl_subst.
       (* ( **x).1 *)
-      tyapply type_let.
-      { apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing]).
       iIntros (vv). simpl_subst.
       (* drop the shared references *)
       tyapply type_seq. { apply (type_resolve_val_instr v1 (&shr{α} (&shr{β} Pt))).
@@ -84,11 +80,7 @@ Section get_snd.
           (OfTy (&shr{α} (&shr{β} Pt))) (const (const True)));
           [done|done|done|done|apply lty_resolve_just]. }
       { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[lx [l1 [l2 [z1 [z2 []]]]]] []] mask π. simpl.
     rewrite /trans_upper /trans_tail /ret_z /=. auto.
