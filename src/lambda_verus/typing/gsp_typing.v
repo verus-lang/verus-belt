@@ -577,8 +577,8 @@ Section gsp_typing.
     iDestruct (lc_weaken (7 + (S d' + 1) + (S d' + 1)) with "£") as "[[£ £n] £m]";
       [rewrite /advance_credits; nia|].
     wp_rec.
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Gh #Back]]]"; [solve_ndisj|].
-    iDestruct (guards_transitive with "Gh Alv") as "#Gκ".
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Gh & #Gκ & #Back)"; [solve_ndisj|].
     iMod (gsp_lend_uniq 𝔄_const tyC γ i pr α pm pm' k s ξi d g ξidx κ tid l ⊤ _
       (S d' + 1) (S d' + 1) with "LFT PROPH UNIQ [] Gr Gα Gκ H1 £ £n £m Body")
       as (ζi ζidx) "(#Obs2 & Body & H1)"; [set_solver| |].
@@ -621,8 +621,8 @@ Section gsp_typing.
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [done|]. iIntros "£ _".
     iDestruct (lc_weaken 7 with "£") as "£"; [rewrite /advance_credits; nia|].
     wp_rec.
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Gh #Back]]]"; [solve_ndisj|].
-    iDestruct (guards_transitive with "Gh Alv") as "#Gκ".
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Gh & #Gκ & #Back)"; [solve_ndisj|].
     iMod (gsp_lend_uniq_unit 𝔄_const tyC γ pm pm' k s ξi d g ξidx κ tid l ⊤ _
       with "LFT PROPH UNIQ [] Gκ H1 £ Body") as (ζi ζidx) "(#Obs2 & Body & H1)";
       [set_solver| |].
@@ -741,8 +741,8 @@ Section gsp_lent_typing.
     iDestruct (lend_time_credits with "£") as "(£ & £n & £m)".
     iDestruct (lc_split 1 7 with "£") as "[£1 £]".
     iMod (gsp_sgho_own with "LFT G1 £1") as "[#Sto Own]"; [set_solver|].
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Gh #Back]]]"; [solve_ndisj|].
-    iDestruct (guards_transitive with "Gh Alv") as "#Gκ".
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Gh & #Gκ & #Back)"; [solve_ndisj|].
     iMod (gsp_lend_owned tyC γ i pr α pm upd k s (S d0) (S d0) κ tid l ⊤ _
       (S d0 + 1) (S d0 + 1) with "LFT PROPH UNIQ Sto [] Gr Gα Gκ H1 [] ⧗' £ £n £m Own")
       as (ζi ζidx) "(Body & Lent & H1)"; [set_solver| | |].
@@ -787,8 +787,8 @@ Section gsp_lent_typing.
     iDestruct (lc_weaken 8 with "£") as "£"; [rewrite /advance_credits; nia|].
     iDestruct (lc_split 1 7 with "£") as "[£1 £]".
     iMod (gsp_sgho_own with "LFT G1 £1") as "[#Sto Own]"; [set_solver|].
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Gh #Back]]]"; [solve_ndisj|].
-    iDestruct (guards_transitive with "Gh Alv") as "#Gκ".
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Gh & #Gκ & #Back)"; [solve_ndisj|].
     iMod (gsp_lend_owned_unit tyC γ pm upd k s d1 d1 κ tid gsp_dangling ⊤ _
       with "LFT PROPH UNIQ Sto [] Gκ H1 [] ⧗' £ Own")
       as (ζi ζidx) "(Body & Lent & H1)"; [set_solver| | |].

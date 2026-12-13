@@ -799,13 +799,9 @@ Section pcell_atomics.
     iDestruct "Own" as "(_ & #Gp & _ & _)". iDestruct "Own'" as "(_ & _ & [#Pt #TyShr])".
     iEval (rewrite shr_ty_own_sized) in "Gp".
     iEval (rewrite cell_shr_sized) in "Pt". iDestruct "Pt" as (γ fv Hfv Hid) "[#Hp #Gb]".
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Gh #Back]]]"; [solve_ndisj|].
-    iAssert (|={⊤}=> fractional.half γh ∗ (fractional.half γh &&{↑NllftG}&&> @[κ]))%I
-      with "[H1]" as ">[H1 #Gκ]".
-    { leaf_open "Gh" with "H1" as "[InterpL back]". { solve_ndisj. }
-      iDestruct (Alv with "LCNT InterpL E") as "#Alv".
-      iMod ("back" with "InterpL") as "$". iModIntro.
-      iApply (guards_transitive with "Gh Alv"). }
+    iDestruct (Alv with "LCNT L E") as "#Alv".
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Gh & #Gκ & #Back)"; [solve_ndisj|].
     set D := S d0 `max` S dq0.
     iAssert (⧖D)%I as "#⧖D"; [rewrite persistent_time_receipt_sep; by iFrame "⧖ ⧖q"|].
     iApply (wp_persistent_time_receipt with "TIME ⧖D"); [done|]. iIntros "£ #⧖S".
@@ -908,8 +904,8 @@ Section pcell_atomics.
       [solve_ndisj|].
     iDestruct (lc_weaken (((S d0 + 1) + (5 + (S d0 + 1) + (1 + (S d0 + 1)) + (S d0 + 1)) + 1)) with "£")
       as "£"; [rewrite /advance_credits; lia|].
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Gh #Back]]]"; [solve_ndisj|].
-    iDestruct (guards_transitive with "Gh Alv") as "#Gκ".
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Gh & #Gκ & #Back)"; [solve_ndisj|].
     iMod (pcell_lend_open with "LFT PROPH UNIQ Own Uniq Gκ Gκ H1 H2 £")
       as (ζi ζidx) "(#Obsl & #Incl & H2 & ⧗s & _ & _ & Bytes & Close)".
     iDestruct (bytes_own_val with "Bytes") as %[vx Hvx].
@@ -972,8 +968,8 @@ Section pcell_atomics.
       [solve_ndisj|].
     iDestruct (lc_weaken (((S d0 + 1) + (5 + (S d0 + 1) + (1 + (S d0 + 1)) + (S d0 + 1)) + 1)) with "£")
       as "£"; [rewrite /advance_credits; lia|].
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Gh #Back]]]"; [solve_ndisj|].
-    iDestruct (guards_transitive with "Gh Alv") as "#Gκ".
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Gh & #Gκ & #Back)"; [solve_ndisj|].
     iMod (pcell_lend_open with "LFT PROPH UNIQ Own Uniq Gκ Gκ H1 H2 £")
       as (ζi ζidx) "(#Obsl & #Incl & H2 & ⧗s & #⧖x & Gx & Bytes & Close)".
     iDestruct (bytes_own_val with "Bytes") as %[vx Hvx].

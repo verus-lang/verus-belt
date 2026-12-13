@@ -133,8 +133,8 @@ Section StorageProtocol_borrow.
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [done|]. iIntros "£ _".
     iDestruct (lc_weaken 1 with "£") as "£"; [rewrite /advance_credits; nia|].
     wp_rec.
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Gh #Back]]]"; [solve_ndisj|].
-    iDestruct (guards_transitive with "Gh Alv") as "#Gκ".
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Gh & #Gκ & #Back)"; [solve_ndisj|].
     iMod (sp_borrow_body k upd updπ γ p lent s d g ξi ξidx κ tid l ⊤ _ Hupd
       with "LFT PROPH UNIQ Incl [] [] Gκ H1 £ Body") as (ζi ζidx) "(#Obs2 & Body & H1)";
       [solve_ndisj| | |].
@@ -188,8 +188,8 @@ Section StorageProtocol_borrow.
     iApply (wp_persistent_time_receipt with "TIME ⧖'"); [done|]. iIntros "£ _".
     iDestruct (lc_weaken (1 + (S d' + 1)) with "£") as "[£ £s]"; [rewrite /advance_credits; nia|].
     wp_rec.
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Gh #Back]]]"; [solve_ndisj|].
-    iDestruct (guards_transitive with "Gh Alv") as "#Gκ".
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Gh & #Gκ & #Back)"; [solve_ndisj|].
     iMod (sp_borrow_body k upd updπ γ p lent s d g ξi ξidx κ tid l ⊤ _ Hupd
       with "LFT PROPH UNIQ Incl [] [£s] Gκ H1 £ Body") as (ζi ζidx) "(#Obs2 & Body & H1)";
       [solve_ndisj| | |].

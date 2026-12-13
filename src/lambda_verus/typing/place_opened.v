@@ -88,10 +88,8 @@ Section opened.
     iApply (wp_cumulative_time_receipt_linear with "TIME ⧖S"); [set_solver|].
     iIntros "⧗". wp_let.
     iDestruct (Alv with "LCNT L E") as "#Alv".
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
-      [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
-    { iApply (guards_transitive with "Ghalf Alv"). }
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Ghalf & #Hu & #Halfback)"; [solve_ndisj|].
     iDestruct (lc_weaken (pctx_vacc_cred K D + (D + 1)) with "£") as "[£a £c]";
       [have := pctx_vacc_cred_le K D; rewrite /advance_credits; nia|].
     iMod (vroot_bacc_gen K lt with "LFT PROPH UNIQ Hu H1 £a Own")

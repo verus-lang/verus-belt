@@ -196,10 +196,8 @@ Section sum_deep.
     wp_bind (GetDiscr _ (pctx_vexpr K p))%E.
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [solve_ndisj|].
     iIntros "£ #⧖S". iApply wp_fupd.
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
-      [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
-    { iApply (guards_transitive with "Ghalf Alv"). }
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Ghalf & #Hu & #Halfback)"; [solve_ndisj|].
     set lt' := SumLty EL tyl j (OfTy (tyl +!! j)).
     set r' := (prfn_sum j (inl (PlaceIn a)) : prfn (enumₛ EL 𝔄l)).
     iDestruct (lc_weaken (pctx_vacc_cred K D + 1) with "£") as "[£a £1]";
