@@ -2558,11 +2558,11 @@ Section lty_share_view2.
       destruct (x.2 -!! j) as [y|] eqn:Hy; [|by destruct (proj2 Hs (mk_is_Some _ _ eq_refl))].
       have Hri : rs -!! j = Some (lty_rfn lt y ζm (fcode j ++ q)).
       { by rewrite /rs uentries_rfn_lookup Hj Hy. }
-      have Hsj : syn_sized (𝔄l !!ₗ j).
-      { apply (ptr_valid_range_Sized (l +ₗ union_off UL 𝔄l j)).
-        eapply ptr_valid_range_shift; [done|apply union_off_bound]. }
+      have Hvj : ptr_valid_range (l +ₗ union_off UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)).
+      { eapply ptr_valid_range_shift; [done|apply union_off_bound]. }
+      have Hsj : syn_sized (𝔄l !!ₗ j) by apply (ptr_valid_range_Sized (l +ₗ union_off UL 𝔄l j)).
       rewrite Hri /uchild (Hp _ _ Hj).
-      iDestruct (bi.persistent_entails_r _ _ (ltype_bown_bfacts lt _ _ _ _ _ _ _ _ _ _ _ _ Hsj)
+      iDestruct (bi.persistent_entails_r _ _ (ltype_bown_bfacts lt _ _ _ _ _ _ _ _ _ _ _ _ Hsj Hvj)
         with "U") as "[$ #B]".
       iIntros (lt' y' [= <-] [= <-]). iExact "B". }
     iEval (rewrite big_sepL_sep) in "Fs". iDestruct "Fs" as "[Fs #BF]".

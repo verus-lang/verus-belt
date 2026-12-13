@@ -18,6 +18,9 @@ field is shared whatever the types of its fields, provided they are sized.
   have cells is shared);
 - [share_view_union_generic]: the same union as the referent of a resolved [p: &mut U<T>]:
   [&*p] while [( *p).a] is shared at [β], in the view of the borrow ([lty_vcleaf]);
+- [share_view_union_struct_generic]: [union V<T> { a: ManuallyDrop<(T, u32)>, b: u32 }] as the
+  referent of a resolved [p: &mut V<T>]: [&*p] while [( *p).a.0] is shared at [β] (a compound
+  field that may have cells);
 - [unfold_generic]: the shared-blocked leaf of [S<T>] unfolded into its fields
   ([type_shrblk_unfold_struct_instr]), as for [&x.a] after [&*x];
 - [share_zst_cells]: [&*x] for [x: Box<(PCell<()>, PCell<()>)>] while [x.0] is shared at [β];
@@ -97,8 +100,35 @@ Section cells_share.
       intros K lt. apply (type_share_place_instr _ _ _ p K α lt (lty_fold lt) lt);
         [done| |simpl; solve_typing..].
       split; [|done]. right. split_and!; [done| |simpl; solve_typing|done].
-      apply vcleaf_union. apply uvcleafs_some; [by right|done|by apply vcleaf_shrblk|].
+      apply vcleaf_union. apply uvcleafs_some; [done|by apply vcleaf_shrblk|].
       apply uvcleafs_none, uvcleafs_nil.
+    Qed.
+
+    (* [union V<T> { a: ManuallyDrop<(T, u32)>, b: u32 }], laid out by [repr(C)]. *)
+    Local Definition Vl : syn_typel := [Sₛ; intₛ u32].
+    Local Definition VL := c_union_layout (syn_mty <$> Vl).
+    Local Definition Vₛ := unionₛ VL Vl.
+
+    (** [&*p] for the resolved [p: &mut V<T>] unfolded at [a], whose field [( *p).a.0] is
+        shared at [β] ([let r = unsafe { &( *p).a.0 }; let s = &*p;]: a union shared as a whole
+        in a view while a part of a compound field that may have cells is shared). *)
+    Lemma share_view_union_struct_generic α β κ I p :
+      let K := PResUniq κ (PHole (𝔅:=Vₛ)) in
+      let lt := UnionLty VL +[St; u32t]
+        +[Some (StructLty SL +[ShrBlocked (OfTy ty) β; OfTy u32t]); None] in
+      typed_instr E [α ⊑ₗ [β; κ]; β ⊑ₗ []; κ ⊑ₗ []] I +[p ◁ₗ pctx_plug K lt]
+        (skips (lty_num_skips lt) (&ˢ (pctx_vptr K p))%E)
+        (λ v, +[v ◁ᵥ &shr{α} (lty_fold lt); p ◁ₗ pctx_plug K lt])
+        (λ post '-[x], post -[(pctx_vloc K (lty_size lt) x.1, pctx_get K x.1); x]).
+    Proof using Hsz.
+      intros K lt. apply (type_share_place_instr _ _ _ p K α lt (lty_fold lt) lt);
+        [done| |simpl; solve_typing..].
+      split; [|done]. right. split_and!; [done| |simpl; solve_typing|done].
+      apply vcleaf_union. apply uvcleafs_some; [|apply vcleaf_struct; [exact Sl_sized|]|].
+      - cbn. rewrite !andb_True. naive_solver.
+      - apply vcleafs_cons; [by apply vcleaf_shrblk|].
+        apply vcleafs_cons; [apply vcleaf_ofty|apply vcleafs_nil].
+      - apply uvcleafs_none, uvcleafs_nil.
     Qed.
 
     (** The shared-blocked leaf of [S<T>] in a box, unfolded into its fields. *)

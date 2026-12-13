@@ -455,8 +455,8 @@ Section shrin_share.
       clear tyl. induction IH as [|𝔅 𝔅l ol lts Hol _ IH']; [constructor|].
       apply HForall_cons_inv in Hv as [Hv1 Hv2]. apply HForall_cons_inv in Hs as [Hs1 Hs2].
       destruct ol as [lt|]; [|constructor; by apply IH'].
-      destruct Hv1 as (Hnc & Hk & Hv1). destruct Hs1 as [_ Hs1].
-      constructor; [done|done|by apply (Hol lt)|by apply IH'].
+      destruct Hv1 as (Hk & Hv1). destruct Hs1 as [_ Hs1].
+      constructor; [done|by apply (Hol lt)|by apply IH'].
   Qed.
 
   (** A shared value of an unfolded union from shared values of its valid entries. *)
@@ -534,7 +534,7 @@ Section shrin_share.
         destruct (proj1 (Hsome j) (mk_is_Some _ _ Hy)) as [lt Hlt]. rewrite Hlt.
         cbn [uvchild]. rewrite (_: pat_nth _ j = lty_pat lt); [|by rewrite /pat_nth /= hcmap_lookup Hlt].
         have Hvj := Hv j. have Hsj := Hs j. rewrite Hlt in Hvj Hsj.
-        destruct Hvj as (_ & _ & Hvj). destruct Hsj as [Hnz Hsj].
+        destruct Hvj as (_ & Hvj). destruct Hsj as [Hnz Hsj].
         iDestruct (IH j lt Hlt Hvj Hsj Hnz with "V") as %H.
         iPureIntro. by eexists. }
       iPureIntro. by apply prfn_sval_union_entries.

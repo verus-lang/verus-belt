@@ -42,7 +42,7 @@ S3 (B-a), S6 (F-u), S7 (clean-ups O1–O5), the items 5–6 of the user's list (
 | S2 (Group A) | done: (a′) (§3.2), core §4.8, `syn_nozcell` deleted and examples §4.9 |
 | S3 (B-a) | (IL-c), (I-c) and the value layer done (§4.6); node (I-c) deferred (§4.6) |
 | O3, O4 | deferred (§4.7): not premise weakenings |
-| F-u | row 28 done with S2 (§4.9); row 32 on branch `cells-row32`: way (L) done (§7.2: union fields that are unblocked or shared-blocked leaves may have cells, example `share_view_union_generic`); way (R) (any field, the recursive byte facts) not started, next steps in §7.2 |
+| F-u | row 28 done with S2 (§4.9); row 32 on branch `cells-row32`: done by way (R) (§7.3): the union cases of `lty_vcl` and `uvcleafs_some` have no `syn_nocell` premise; examples `share_view_union_generic`, `share_view_union_struct_generic` |
 | S8 closing | run on the S2 state (§4.10); to repeat at the end |
 
 ## 3. Group A spike (S1) and the choice
@@ -756,7 +756,7 @@ Ways out:
   `uvcleafs_some` is `syn_nocell 𝔅 ∨ lty_bleaf lt` (was `syn_nocell 𝔅`). Example
   `cells_share.share_view_union_generic` (`!assumptions`).
 
-**Next steps (way (R)): the premise `syn_nocell 𝔅 ∨ lty_bleaf lt` deleted.**
+**Way (R), done (§7.3); the plan it followed:**
 
 1. ltype.v: `lty_bfacts` becomes a `Fixpoint` (the tree): `lbfrepr` at `OfTy`, `ShrBlocked`,
    `OwnPtrLty` (the pointer bytes); at `GStructLty L false lts` the plain padding
@@ -788,3 +788,56 @@ Ways out:
    resolved `&mut` (`UnionLty … +[Some (StructLty … +[ShrBlocked (OfTy ty) β; OfTy u32t]); None]`).
 7. Closing (§4.10) and the statement diff.
 
+### 7.3 Way (R) on `cells-row32`
+
+**The recursive byte facts** (ltype.v, before `view_union`): `lty_bfacts lt r F` is a `Fixpoint`:
+
+- `OfTy` (sized): `pbfrepr r F` (`lbfrepr` but `True` at a prophetic refinement `PlaceProph`);
+  `ShrBlocked lt' _` (sized): `pbfrepr` if `lty_ofty lt'`, else `lbfrepr`; `OwnPtrLty`: `lbfrepr`.
+  `lbfrepr r F` now also says that the masks of `r` are `None`.
+- `GStructLty L false lts` (sized fields): `struct_bfacts`: plain padding (`¬ in_field`) and
+  `fields_bfacts` (the facts of each field at its slice, offsets `struct_goffs L false`).
+- `UnionLty`: `False` at a constant refinement (`inl`, where the node is not owned); at
+  `inr (rc, rs)`: `⌜ubpure UL rc rs F⌝ ∗ ufields_bfacts` — `ubpure`: the shape of the chunks
+  (`length rc`, the length of each chunk is that of its slice of `F`), the chunks are the bytes
+  of `F` at every position where no valid field has a mask (`uunmasked`, at every `π`), the bytes
+  that no valid field covers are plain, `union_msep`, `uapart`; `ufields_bfacts`: the facts of
+  every valid field of a sized type at its slice (all fields, also those without cells: the
+  bytes written by a plug at the field `i` are disjoint from the ranges of the other valid fields,
+  by `union_msep` and the mask of the old hole, `hole_bok`).
+- `ArrayLty n lt'` (sized elements): `⌜length (prfn_list r) = n⌝` and the facts of the elements
+  at their slices; `ConcatLty l r px` (sized elements): `concat_bfacts` (as `concat_node`, the
+  parts at `slice_join (lty_rshape _) (take/drop …)` and `take/drop (k * size) F`);
+  `AsSliceLty`: the facts of the slice place at `inr (parray_to_list rs)`.
+- `True` elsewhere (`SumLty`, `UniqLty`, blocked leaves, …).
+
+**Extraction** (bown_frepr.v, `ltype_bown_bfacts_gen` by `lty_ind'`): for any refinement `r` and
+any `v` (`v → ¬ syn_sized`), at a valid range of the size of the witness, the owned predicate
+gives `@[lty_blft lt] &&{↑NllftG; 1}&&> lty_bfacts lt r (bt_bytes (tπ inhabitant))`. The lengths
+of the byte trees of struct fields and array elements come from `ltype_bown_len`.
+
+**Composition** (place_res_ops.v, `vcleaf_bfacts_gen` by `lty_vcleaf_comb`): a known
+(`lty_vknown`) place of `lty_vcleaf` at `lty_rfn lt y` and bytes `F` of its size: `lty_bfacts ⊢
+lbfrepr` (struct: `ffrepr_at` and `ffrepr_at_struct`; union: `uentry_lbfrepr_union` from
+`union_frepr_fold`; slices: `sfrepr`, `sfrepr_app`, `sfrepr_elems`, `sfrepr_array`). With
+`vcleaf_rfn_fval_gen` (the witness has the fancy value of `y`) it gives `φ j` in the union case of
+`vcleaf_view_gen` for every field that may have cells.
+
+**Plugs** (place_res_ops.v): `lty_bfacts_plug_same` (same bytes, same masks, denotation and
+metadata of the hole), `lty_bfacts_plug_bset` (the new bytes of the hole in the region; the old
+hole has a mask at every byte, the new one none), `lty_bfacts_plug_noreg` (below a pointer), by
+induction on `K`.
+
+**Statement diff of `design_docs/interface.md` against `origin/main`** (besides locations and the
+header): `uvcleafs_some` loses its premise `syn_nocell 𝔄`, and the union case of `lty_vcl` loses
+its conjunct `syn_nocell 𝔅` (premise weakenings only); `lty_bleaf` is deleted (it was only on
+the branch). New example `cells_share.share_view_union_struct_generic` (`!assumptions`).
+
+**Closing on this state:** `make -j16` (incremental from ltype.v, all files), `make interface`
+(no warnings), `make interface-axioms` (243 theorems: `functional_extensionality_dep`,
+`eq_rect_eq`, `classic`), `tools/unused_items.py` 0 items, `closure_check.py` 0 missing. Internal
+changes: `hole_bok` takes the old refinement and requires a mask at every byte of the old hole
+(the unblock gives it, `PlaceGhost`); `lbfrepr` includes that the masks are `None`;
+`ltype_bown_bfacts` takes a valid range.
+
+**Next steps:** none for row 32 (merge of `cells-row32` into `cells` when the user decides).

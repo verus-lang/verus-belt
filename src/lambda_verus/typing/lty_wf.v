@@ -144,16 +144,11 @@ Section lty_wf.
   Definition lty_uleaf {𝔄} (lt: lty 𝔄) : Prop :=
     match lt with OfTy _ => True | ShrBlocked lt' _ => lty_ofty lt' = true | _ => False end.
 
-  (** The unblocked and shared-blocked leaves, whose bytes in an unfolded union are kept by
-      its view ([lty_bfacts]). *)
-  Definition lty_bleaf {𝔄} (lt: lty 𝔄) : Prop :=
-    match lt with OfTy _ | ShrBlocked _ _ => True | _ => False end.
-
   (** The compound places whose view gives their shared view at their value ([lty_vcleaf] of
       [typing/place_res_ops.v], with [lty_shrinb false]): structs without a tail, unfolded
       boxes with sized pointees, enums at a variant and unfolded unions whose valid fields have
-      known bytes ([lty_vknown]) and no cells or are leaves ([lty_bleaf]), of unblocked leaves
-      and of such places, shared-blocked or not. *)
+      known bytes ([lty_vknown]), of unblocked leaves and of such places, shared-blocked or
+      not. *)
   Fixpoint lty_vcl {𝔄} (lt: lty 𝔄) : Prop :=
     match lt with
     | OfTy _ => True
@@ -167,7 +162,7 @@ Section lty_wf.
     | @OwnPtrLty _ _ 𝔅 _ lt' => syn_sized 𝔅 ∧ lty_vcl lt'
     | SumLty _ _ _ lt' => lty_vcl lt'
     | UnionLty _ _ lts => foldr and True (hcmap (λ 𝔅 ol, match ol with
-        | Some lt' => (syn_nocell 𝔅 ∨ lty_bleaf lt') ∧ lty_vknown lt' ∧ lty_vcl lt'
+        | Some lt' => lty_vknown lt' ∧ lty_vcl lt'
         | None => True end) lts)
     | _ => False
     end.
