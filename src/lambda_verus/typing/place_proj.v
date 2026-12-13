@@ -548,7 +548,7 @@ Section steps.
     have Alv' : lctx_lft_alive E L (pctx_lft K).
     { done. }
     pose proof (ghost_fold_vplace_uniq_slice E L p K κ ty Hu Alv') as H1.
-    pose proof (ghost_vplace_slice_join_end E L p K PHole ty k (pctx_hnsl_uend K κ Hu)
+    pose proof (ghost_vplace_slice_join_len E L p K PHole ty (EndLength k) (pctx_hnsl_uend K κ Hu)
       ltac:(done) Alv') as H2.
     pose proof (ghost_vplace_slice_join_const E L p K (Ks1 ty (EndLength k))
       ty 1 (pctx_hnsl_uend K κ Hu) ltac:(done) Alv') as H3.
