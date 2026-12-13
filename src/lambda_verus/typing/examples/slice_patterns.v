@@ -39,6 +39,8 @@ again at [len - 1], its left part: [pj_subslice_slice_end]). [first] is
   of the resolved borrow, with a split at [EndLength] in its top region ([res_last_wf]).
 - [read_res_whole]: [let x = *p] for the same [p] whose referent is split into two arrays at
   [EndLength 1]: the referent read as a whole ([res_split_wf]).
+- [share_shr_left]: [&( *s)[..2]] for [s: &[i32]] whose view is split at the constant [2]: the
+  left part shared below the shared reference (a left part at [ConstLength], [pctx_rtail]).
 
 The context of a from-end element is given explicitly to the rule ([K']): the elaboration
 tactics ([solve_proj_ctx], [solve_proj_unf]) elaborate [PjConstIndex k] from the end when the
@@ -240,5 +242,21 @@ Section slice_patterns.
     split; [|done]. apply (lty_rleaf_comp Xres); [done|]. apply crleaf_asslice; [apply _|done|].
     apply scrleaf_concat; [done|apply scrleaf_array, crleaf_ofty; apply _|].
     apply scrleaf_array, crleaf_ofty; apply _.
+  Qed.
+  (** [&( *s)[..2]] for [s: &[i32]] whose view is split at the constant [2]
+      ([tctx_vplace_shr_split_const]): the left part, of type [[i32]], shared below the shared
+      reference ([type_share_place_instr]; a left part at [ConstLength] on the parts of split
+      slices, [pctx_rtail]). Its pointer is the address of the referent with the length [2]. *)
+  Notation Kleft := (PConcatL PHole (SliceLty i32t) (ConstLength 2)).
+
+  Lemma share_shr_left β I (vs: val) :
+    typed_instr [] [β ⊑ₗ []] I +[vs ◁ₗ pctx_plug (PShr β Kleft) (SliceLty i32t)]
+      (skips (lty_num_skips (SliceLty i32t)) (&ˢ (pctx_vptr (PShr β Kleft) vs)))%E
+      (λ v, +[v ◁ᵥ &shr{β} St; vs ◁ₗ pctx_plug (PShr β Kleft) (SliceLty i32t)])
+      (λ post '-[x], post -[(pctx_vloc (PShr β Kleft) (lty_size (SliceLty i32t)) x.1,
+        pctx_get (PShr β Kleft) x.1); x]).
+  Proof.
+    apply (type_share_place_instr _ _ _ vs (PShr β Kleft) β (SliceLty i32t) St (SliceLty i32t));
+      [done|by split|simpl; solve_typing|simpl; solve_typing].
   Qed.
 End slice_patterns.

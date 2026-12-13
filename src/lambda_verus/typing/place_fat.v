@@ -402,30 +402,22 @@ Section place_fat.
   (** * The parts of split slices below a shared reference
 
       A hole reached from a shared reference by parts of split slices of sized elements whose
-      other parts are slice place types ([pctx_rtail]): right parts, and left parts of splits
-      at [EndLength] (the middle part of [[a, rest @ .., b]]). Its shared view is a part of the
-      view of the referent ([shr_view_rtail]), and its pointer is computed from the metadata of
-      the referent ([pe_wp_rtail]: a right part by [sub_ptr], the address [from * size] further
-      and the length [from] less; a left part at the same address with the length of the part).
-      The pointer of such a hole always needs the metadata of the referent
-      ([pctx_rtail_mflag]). *)
+      other parts are slice place types ([pctx_rtail]): right parts and left parts (e.g. the
+      middle part of [[a, rest @ .., b]], a left part at [EndLength]). Its shared view is a part
+      of the view of the referent ([shr_view_rtail]), and its pointer is computed from the
+      metadata of the referent ([pe_wp_rtail]: a right part by [sub_ptr], the address
+      [from * size] further and the length [from] less; a left part at the same address with
+      the length of the part). *)
   Fixpoint pctx_rtail {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
     match K with
     | PHole => true
-    | @PConcatL _ _ _ 𝔄' K r px => px_end px && syn_sized 𝔄' && lty_sshapeb r && pctx_rtail K
+    | @PConcatL _ _ _ 𝔄' K r _ => syn_sized 𝔄' && lty_sshapeb r && pctx_rtail K
     | @PConcatR _ _ _ 𝔄' l K _ => syn_sized 𝔄' && lty_sshapeb l && pctx_rtail K
     | _ => false
     end.
 
   Lemma pctx_rtail_slft {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ : pctx_rtail K = true → pctx_slft K κ = κ.
   Proof. induction K; simpl; try done; intros [_ ?]%andb_prop; by apply IHK. Qed.
-
-  Lemma pctx_rtail_mflag {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_rtail K = true → pctx_mflag K true = true.
-  Proof.
-    induction K; simpl; try done.
-    - intros [[[He _]%andb_prop _]%andb_prop ?]%andb_prop. by rewrite IHK // He.
-    - intros [_ ?]%andb_prop. by rewrite IHK.
-  Qed.
 
   Local Lemma concat_drop_uniform {A} (fbss: list (list A)) sz k :
     Forall (λ fb, length fb = sz) fbss →
@@ -544,7 +536,7 @@ Section place_fat.
   Proof.
     induction K as [| | | | | | |𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px| | | | |] in y, l, lt |- *; simpl; try done.
     - by iIntros (_ _) "$".
-    - intros [[[_ Hz]%andb_prop Hs]%andb_prop Hr]%andb_prop (_ & Hk & Hf & Hv & _).
+    - intros [[Hz Hs]%andb_prop Hr]%andb_prop (_ & Hk & Hf & Hv & _).
       have ? : Sized 𝔄s by apply Is_true_true_2.
       destruct (lty_sshape_fold r0) as [ty Hty]; [by apply lty_sshapeb_sshape|].
       iIntros "V". iApply IH; [done|done|]. rewrite Hf Hty. iApply (shr_view_slice_take with "[V]"); [done|].
