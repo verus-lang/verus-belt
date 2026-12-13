@@ -75,53 +75,37 @@ Section pcell_example.
       { solve_typing. } { reflexivity. }
       tyapply typed_body_tctx_incl. { apply tctx_oplace_to_own. }
       (* PCell::new *)
-      tyapply type_let.
-      { apply (type_pcell_from_own_instr 4 i32t). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_pcell_from_own_instr 4 i32t)).
       iIntros (vpair). simpl_subst.
       tyapply (type_newlft []). iIntros (κ).
       (* &pair, and its fields *)
       tyapply typed_body_tctx_incl. { apply tctx_own_to_oplace. }
-      tyapply type_let.
-      { eapply (type_share_place_instr _ _ _ vpair (POwn 4 PHole) κ (OfTy pairt) pairt);
-          [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]. }
-      { solve_typing. } { reflexivity. }
+      tylet (eapply (type_share_place_instr _ _ _ vpair (POwn 4 PHole) κ (OfTy pairt) pairt);
+          [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
       iIntros (vr). simpl_subst.
       tyapply typed_body_tctx_incl.
       { apply (copy_val_tctx_incl _ _ _ _ _ (Copy0:=shr_ty_copy κ pairt)). }
-      tyapply type_let.
-      { apply (type_shr_ty_field_instr κ PPL +[] (pcell_ty (syn_wlm (intₛ i32)))
-          +[cell_points_to_ty i32t]). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_shr_ty_field_instr κ PPL +[] (pcell_ty (syn_wlm (intₛ i32)))
+          +[cell_points_to_ty i32t])).
       iIntros (vpc). simpl_subst.
-      tyapply type_let.
-      { apply (type_shr_ty_field_instr κ PPL +[pcell_ty (syn_wlm (intₛ i32))]
-          (cell_points_to_ty i32t) +[]). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_shr_ty_field_instr κ PPL +[pcell_ty (syn_wlm (intₛ i32))]
+          (cell_points_to_ty i32t) +[])).
       iIntros (vpt). simpl_subst.
       (* borrow the contents, and read them *)
       tyapply type_let.
       { apply (type_pcell_borrow_instr κ i32t vpc vpt). solve_typing. }
       { solve_typing. } { reflexivity. }
       iIntros (vi). simpl_subst.
-      tyapply type_let.
-      { apply (type_load_shr_ty_copy_instr κ i32t); [apply _|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_load_shr_ty_copy_instr κ i32t); [apply _|solve_typing]).
       iIntros (vx). simpl_subst.
       tyapply typed_body_tctx_incl. { apply tctx_incl_resolve_head. }
       (* end κ: unblock the pair; drop it *)
       tyapply (type_endlft _ _ _ _ κ).
       { solve_typing. }
       { apply unblock_tctx_cons_just. apply (unblock_tctx_oplace_shr _ _ _ PHole pairt). apply unblock_tctx_nil. }
-      tyapply type_seq.
-      { apply (type_drop_oplace_instr _ _ _ vpair 4 4 (OfTy pairt) (const (const True)));
-          [done|done|done|done|apply lty_resolve_just]. }
-      { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      tyseq (apply (type_drop_oplace_instr _ _ _ vpair 4 4 (OfTy pairt) (const (const True)));
+          [done|done|done|done|apply lty_resolve_just]).
+      ty_jump_ret.
     }
     intros post [] mask π Hspec. rewrite /trans_upper /trans_tail /ret_z /=.
     intros l junk _ g. split; [done|]. intros [x' [y' []]] [<- _] _. done.

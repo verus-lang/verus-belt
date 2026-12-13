@@ -667,11 +667,8 @@ Section write.
     iDestruct (cumulative_time_receipt_sep 1 (S D) with "⧗") as "[⧗c ⧗k]".
     iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗c ⧖") as "[_ £]";
       [solve_ndisj|].
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
-      [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
-    { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
-      iApply guards_refl. }
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Ghalf & #Hu & #Halfback)"; [solve_ndisj|].
     iDestruct (lc_weaken ((3 * D + 5) + (1 + (1 + D * (D + 1))) + 1) with "£")
       as "[[£a [£r £s]] £f]"; [rewrite /advance_credits; nia|].
     iDestruct (invctx_interp_gcells with "I") as "[#GC I]".

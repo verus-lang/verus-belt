@@ -73,10 +73,8 @@ Section uniq_shr_blocked.
       { solve_typing. } { reflexivity. }
       tyapply (type_newlft [ϝ]). iIntros (β).
       (* &*s: the whole referent becomes shared-blocked at β *)
-      tyapply type_let.
-      { apply (type_share_place_instr _ _ _ vs (PUniq κ PHole) β (OfTy i32t) i32t
-          (ShrBlocked (OfTy i32t) β)); [done|by constructor; solve_typing|solve_typing|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_share_place_instr _ _ _ vs (PUniq κ PHole) β (OfTy i32t) i32t
+          (ShrBlocked (OfTy i32t) β)); [done|by constructor; solve_typing|solve_typing|solve_typing]).
       iIntros (vr). simpl_subst.
       (* &*s again: a re-share of the shared-blocked referent *)
       tyapply type_let.
@@ -91,15 +89,11 @@ Section uniq_shr_blocked.
       { solve_typing. } { reflexivity. }
       iIntros (vr2). simpl_subst.
       (* *s, while shared *)
-      tyapply type_let.
-      { apply (type_read_place_instr _ _ _ vs (PUniq κ PHole) (ShrBlocked (OfTy i32t) β) i32t β);
-          [by constructor|apply _|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_read_place_instr _ _ _ vs (PUniq κ PHole) (ShrBlocked (OfTy i32t) β) i32t β);
+          [by constructor|apply _|solve_typing]).
       iIntros (vb). simpl_subst.
       (* *r2 *)
-      tyapply type_let.
-      { apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing]).
       iIntros (vc). simpl_subst.
       (* drop r, r2 *)
       tyapply type_seq. { apply (type_resolve_val_instr vr (&shr{β} i32t)). apply resolve_just. }
@@ -114,11 +108,7 @@ Section uniq_shr_blocked.
         apply unblock_tctx_nil. }
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _]). apply tctx_vplace_to_uniq. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { apply resolve_tctx_nil. }
-      { reflexivity. }
+      ty_jump_ret with (apply resolve_tctx_nil).
     }
     intros post [s []] mask π. simpl.
     rewrite /trans_upper /trans_tail /trans_lower /ret_sbc /=.
@@ -219,18 +209,12 @@ Section uniq_shr_blocked.
         apply tctx_vplace_to_uniq. }
       tyapply type_seq. { apply (type_uniq_slice_to_vplace_instr _ _ _ vs κ i32t). solve_typing. }
       { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_split_path_instr _ _ _ vs (PUniq κ PHole) PHole i32t vi);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_split_const_instr _ _ _ vs (PUniq κ PHole) (Ks1 vi) i32t 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_subslice_to_array_instr _ _ _ vs (PUniq κ PHole) (Ks2 vi) i32t 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_slice_split_path_instr _ _ _ vs (PUniq κ PHole) PHole i32t vi);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_split_const_instr _ _ _ vs (PUniq κ PHole) (Ks1 vi) i32t 1);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_subslice_to_array_instr _ _ _ vs (PUniq κ PHole) (Ks2 vi) i32t 1);
+          [done|done|solve_typing]).
       (* s[i] = v *)
       tyapply type_seq.
       { rewrite -(Kel_vexpr κ vs vi).
@@ -238,26 +222,14 @@ Section uniq_shr_blocked.
           [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       (* fold the slice place back; s as a borrow *)
-      tyapply type_seq.
-      { apply (type_vplace_slice_array_to_subslice_instr _ _ _ vs (PUniq κ PHole) (Ks2 vi) i32t 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_join_const_instr _ _ _ vs (PUniq κ PHole) (Ks1 vi) i32t 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_join_path_instr _ _ _ vs (PUniq κ PHole) PHole i32t vi);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_to_uniq_instr _ _ _ vs κ i32t); solve_typing. }
-      { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { apply resolve_tctx_cons_just. apply resolve_tctx_nil. }
-      { reflexivity. }
+      tyseq (apply (type_vplace_slice_array_to_subslice_instr _ _ _ vs (PUniq κ PHole) (Ks2 vi) i32t 1);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_join_const_instr _ _ _ vs (PUniq κ PHole) (Ks1 vi) i32t 1);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_join_path_instr _ _ _ vs (PUniq κ PHole) PHole i32t vi);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_to_uniq_instr _ _ _ vs κ i32t); solve_typing).
+      ty_jump_ret with (apply resolve_tctx_cons_just; apply resolve_tctx_nil).
     }
     intros post [s [i [v []]]] mask π. simpl.
     rewrite /trans_upper /trans_tail /trans_lower /ret_sn /=.

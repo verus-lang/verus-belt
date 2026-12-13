@@ -75,18 +75,12 @@ Section slice_borrow.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_slice_to_vplace_instr _ _ _ vs α i32t). solve_typing. }
       { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_split_path_instr _ _ _ vs (PUniq α PHole) PHole i32t vi);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_split_const_instr _ _ _ vs (PUniq α PHole) (Ks1 i32t vi) i32t 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_subslice_to_array_instr _ _ _ vs (PUniq α PHole) (Ks2 i32t vi) i32t 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_slice_split_path_instr _ _ _ vs (PUniq α PHole) PHole i32t vi);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_split_const_instr _ _ _ vs (PUniq α PHole) (Ks1 i32t vi) i32t 1);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_subslice_to_array_instr _ _ _ vs (PUniq α PHole) (Ks2 i32t vi) i32t 1);
+          [done|done|solve_typing]).
       (* &mut s[i], at α *)
       tyapply type_let.
       { rewrite -(Kel_vexpr (𝔄:=i32ₛ) α i32t 0%Z).
@@ -98,11 +92,7 @@ Section slice_borrow.
       tyapply typed_body_tctx_incl.
       { apply (tctx_incl_frame_l +[_] +[] +[_]). apply tctx_drop_vplace_uniq;
           [solve_typing|done|]. simpl. split_and!; try done; by intros ???. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [s [i []]] mask π. simpl.
     destruct s as [[[[[l xs] ξi] d] g] idx].
@@ -164,18 +154,12 @@ Section slice_borrow.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_slice_to_vplace_instr _ _ _ vs α i32t). solve_typing. }
       { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_split_path_instr _ _ _ vs (PUniq α PHole) PHole i32t vi);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_split_const_instr _ _ _ vs (PUniq α PHole) (Ks1 i32t vi) i32t 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_subslice_to_array_instr _ _ _ vs (PUniq α PHole) (Ks2 i32t vi) i32t 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_slice_split_path_instr _ _ _ vs (PUniq α PHole) PHole i32t vi);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_split_const_instr _ _ _ vs (PUniq α PHole) (Ks1 i32t vi) i32t 1);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_subslice_to_array_instr _ _ _ vs (PUniq α PHole) (Ks2 i32t vi) i32t 1);
+          [done|done|solve_typing]).
       tyapply (type_newlft [α]). iIntros (β).
       (* &mut s[i], at β *)
       tyapply type_let.
@@ -204,26 +188,14 @@ Section slice_borrow.
             [done|solve_typing|]. apply unblock_tctx_nil. }
         intros π xl xl' H. exact H. }
       (* fold the slice place back; s as a borrow *)
-      tyapply type_seq.
-      { apply (type_vplace_slice_array_to_subslice_instr _ _ _ vs (PUniq α PHole) (Ks2 i32t vi) i32t 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_join_const_instr _ _ _ vs (PUniq α PHole) (Ks1 i32t vi) i32t 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_join_path_instr _ _ _ vs (PUniq α PHole) PHole i32t vi);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_to_uniq_instr _ _ _ vs α i32t); solve_typing. }
-      { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { apply resolve_tctx_cons_just. apply resolve_tctx_nil. }
-      { reflexivity. }
+      tyseq (apply (type_vplace_slice_array_to_subslice_instr _ _ _ vs (PUniq α PHole) (Ks2 i32t vi) i32t 1);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_join_const_instr _ _ _ vs (PUniq α PHole) (Ks1 i32t vi) i32t 1);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_join_path_instr _ _ _ vs (PUniq α PHole) PHole i32t vi);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_to_uniq_instr _ _ _ vs α i32t); solve_typing).
+      ty_jump_ret with (apply resolve_tctx_cons_just; apply resolve_tctx_nil).
     }
     intros post [s [i [v []]]] mask π. simpl.
     destruct s as [[[[[l xs] ξi] d] g] idx].
@@ -292,18 +264,12 @@ Section slice_borrow.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_slice_to_vplace_instr _ _ _ vs α (Mt α)). solve_typing. }
       { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_split_path_instr _ _ _ vs (PUniq α PHole) PHole (Mt α) vi);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_split_const_instr _ _ _ vs (PUniq α PHole) (Ks1 (Mt α) vi) (Mt α) 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_subslice_to_array_instr _ _ _ vs (PUniq α PHole) (Ks2 (Mt α) vi) (Mt α) 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_slice_split_path_instr _ _ _ vs (PUniq α PHole) PHole (Mt α) vi);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_split_const_instr _ _ _ vs (PUniq α PHole) (Ks1 (Mt α) vi) (Mt α) 1);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_subslice_to_array_instr _ _ _ vs (PUniq α PHole) (Ks2 (Mt α) vi) (Mt α) 1);
+          [done|done|solve_typing]).
       tyapply (type_newlft [α]). iIntros (β).
       (* &mut s[i], at β *)
       tyapply type_let.
@@ -324,26 +290,14 @@ Section slice_borrow.
             [done|solve_typing|]. apply unblock_tctx_nil. }
         intros π xl xl' H. exact H. }
       (* fold the slice place back; s as a borrow *)
-      tyapply type_seq.
-      { apply (type_vplace_slice_array_to_subslice_instr _ _ _ vs (PUniq α PHole) (Ks2 (Mt α) vi) (Mt α) 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_join_const_instr _ _ _ vs (PUniq α PHole) (Ks1 (Mt α) vi) (Mt α) 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_join_path_instr _ _ _ vs (PUniq α PHole) PHole (Mt α) vi);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_to_uniq_instr _ _ _ vs α (Mt α)); solve_typing. }
-      { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { apply resolve_tctx_cons_just. apply resolve_tctx_nil. }
-      { reflexivity. }
+      tyseq (apply (type_vplace_slice_array_to_subslice_instr _ _ _ vs (PUniq α PHole) (Ks2 (Mt α) vi) (Mt α) 1);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_join_const_instr _ _ _ vs (PUniq α PHole) (Ks1 (Mt α) vi) (Mt α) 1);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_join_path_instr _ _ _ vs (PUniq α PHole) PHole (Mt α) vi);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_to_uniq_instr _ _ _ vs α (Mt α)); solve_typing).
+      ty_jump_ret with (apply resolve_tctx_cons_just; apply resolve_tctx_nil).
     }
     intros post [s [i []]] mask π. simpl.
     destruct s as [[[[[l xs] ξi] d] g] idx].
@@ -403,18 +357,12 @@ Section slice_borrow.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_slice_to_vplace_instr _ _ _ vs α (Mt α)). solve_typing. }
       { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_split_path_instr _ _ _ vs (PUniq α PHole) PHole (Mt α) vi);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_split_const_instr _ _ _ vs (PUniq α PHole) (Ks1 (Mt α) vi) (Mt α) 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_subslice_to_array_instr _ _ _ vs (PUniq α PHole) (Ks2 (Mt α) vi) (Mt α) 1);
-          [done|done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_slice_split_path_instr _ _ _ vs (PUniq α PHole) PHole (Mt α) vi);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_split_const_instr _ _ _ vs (PUniq α PHole) (Ks1 (Mt α) vi) (Mt α) 1);
+          [done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_subslice_to_array_instr _ _ _ vs (PUniq α PHole) (Ks2 (Mt α) vi) (Mt α) 1);
+          [done|done|solve_typing]).
       (* &mut s[i], at α *)
       tyapply type_let.
       { rewrite -(Kel_vexpr (𝔄:=Mₛ) α (Mt α) inhabitant).
@@ -423,17 +371,11 @@ Section slice_borrow.
       { solve_typing. } { reflexivity. }
       iIntros (ve). simpl_subst.
       (* give up s with the element borrowed, in a step *)
-      tyapply type_seq.
-      { apply (type_giveup_vplace_uniq_instr _ _ _ vs α
+      tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vs α
           (ConcatLty (SliceLty (Mt α)) (ConcatLty (ArrayLty 1 (UniqBlocked (Mt α) α))
             (SliceLty (Mt α)) (ConstLength 1)) (VariableLength (of_val vi))));
-          [solve_typing|solve_typing|done]. }
-      { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+          [solve_typing|solve_typing|done]).
+      ty_jump_ret.
     }
     intros post [s [i []]] mask π. simpl.
     destruct s as [[[[[l xs] ξi] d] g] idx].

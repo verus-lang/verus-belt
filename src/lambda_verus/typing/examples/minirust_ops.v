@@ -60,22 +60,19 @@ Section minirust_ops_examples.
     unlock in H. apply H. clear H.
     intros [] ϝ k ku wl. destruct wl as [vx [vy []]]. simpl_subst.
     tyapply typed_body_impl; last first. {
-      tyapply type_let.
-      { apply (type_add_unchecked_instr i32 vx vy). } { solve_typing. } { reflexivity. }
+      tylet (apply (type_add_unchecked_instr i32 vx vy)).
       iIntros (vs). simpl_subst.
       tyapply type_let.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
       iIntros (v2). simpl_subst.
-      tyapply type_let.
-      { apply (type_mul_unchecked_instr i32 vs v2). } { solve_typing. } { reflexivity. }
+      tylet (apply (type_mul_unchecked_instr i32 vs v2)).
       iIntros (vd). simpl_subst.
       tyapply type_let.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
       iIntros (v1). simpl_subst.
-      tyapply type_let.
-      { apply (type_sub_unchecked_instr i32 vd v1). } { solve_typing. } { reflexivity. }
+      tylet (apply (type_sub_unchecked_instr i32 vd v1)).
       iIntros (vr). simpl_subst.
       tyexact type_jump.
       + apply fn_cctx_ret.
@@ -179,8 +176,7 @@ Section minirust_ops_examples.
         { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
         { solve_typing. } { reflexivity. }
         iIntros (vz). simpl_subst.
-        tyapply type_let.
-        { apply (type_sub_unchecked_instr i32 vz vx). } { solve_typing. } { reflexivity. }
+        tylet (apply (type_sub_unchecked_instr i32 vz vx)).
         iIntros (vr). simpl_subst. tyexact type_jump.
         + apply fn_cctx_ret.
         + solve_typing.
@@ -228,13 +224,10 @@ Section minirust_ops_examples.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
       iIntros (v0). simpl_subst.
-      tyapply type_let.
-      { apply (type_int_ne_instr i32 vd v0). } { solve_typing. } { reflexivity. }
+      tylet (apply (type_int_ne_instr i32 vd v0)).
       iIntros (vc). simpl_subst.
-      tyapply type_seq.
-      { apply (type_assume_instr vc). } { solve_typing. } { reflexivity. }
-      tyapply type_let.
-      { apply (type_div_instr i32 vn vd). } { solve_typing. } { reflexivity. }
+      tyseq (apply (type_assume_instr vc)).
+      tylet (apply (type_div_instr i32 vn vd)).
       iIntros (vr). simpl_subst.
       tyexact type_jump.
       + apply fn_cctx_ret.
@@ -276,11 +269,9 @@ Section minirust_ops_examples.
       (* copies of x and y for the two components *)
       tyapply typed_body_tctx_incl. { eapply tctx_incl_tail. apply (copy_val_tctx_incl i32t). }
       tyapply typed_body_tctx_incl. { apply (copy_val_tctx_incl i32t). }
-      tyapply type_let.
-      { apply (type_int_ovf_res_instr OAdd i32 vx vy). } { solve_typing. } { reflexivity. }
+      tylet (apply (type_int_ovf_res_instr OAdd i32 vx vy)).
       iIntros (vr). simpl_subst.
-      tyapply type_let.
-      { apply (type_int_ovf_flag_instr OAdd i32 vx vy). } { solve_typing. } { reflexivity. }
+      tylet (apply (type_int_ovf_flag_instr OAdd i32 vx vy)).
       iIntros (vo). simpl_subst.
       iApply (type_if_val _ _ +[_]). { solve_typing. }
       - iApply type_abort.
@@ -320,8 +311,7 @@ Section minirust_ops_examples.
     unlock in H. apply H. clear H.
     intros [] ϝ k ku wl. destruct wl as [vx [vy []]]. simpl_subst.
     tyapply typed_body_impl; last first. {
-      tyapply type_let.
-      { apply (type_add_instr u8 vx vy). } { solve_typing. } { reflexivity. }
+      tylet (apply (type_add_instr u8 vx vy)).
       iIntros (vs). simpl_subst.
       tyapply type_let.
       { apply (type_int_cast_instr u8 i8 vs). rewrite /i8 /=. lia. } { solve_typing. } { reflexivity. }
@@ -360,14 +350,9 @@ Section minirust_ops_examples.
   Proof.
     rewrite /bool_cmp. simpl_subst.
     tyapply typed_body_impl; last first. {
-      tyapply type_let.
-      { apply (type_bool_cmp_instr va vb). } { solve_typing. } { reflexivity. }
+      tylet (apply (type_bool_cmp_instr va vb)).
       iIntros (c). simpl_subst.
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [a [b []]] mask π. rewrite /trans_upper /trans_tail /ret1 /=.
     by destruct a, b.
@@ -396,14 +381,9 @@ Section minirust_ops_examples.
   Proof.
     rewrite /ovf_pair. simpl_subst.
     tyapply typed_body_impl; last first. {
-      tyapply type_let.
-      { apply (type_int_ovf_instr OAdd i32 OL vx vy). } { solve_typing. } { reflexivity. }
+      tylet (apply (type_int_ovf_instr OAdd i32 OL vx vy)).
       iIntros (r). simpl_subst.
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [x [y []]] mask π. rewrite /trans_upper /trans_tail /ret1 /=. done.
   Qed.
@@ -438,25 +418,17 @@ Section minirust_ops_examples.
       { apply (type_val_int_instr isize). apply int_in_range_small; [apply PTR_SIZE_pos|lia]. }
       { solve_typing. } { reflexivity. }
       iIntros (z). simpl_subst.
-      tyapply type_let.
-      { apply (type_offset_inb_own_instr 4 i32t vb z). } { solve_typing. } { reflexivity. }
+      tylet (apply (type_offset_inb_own_instr 4 i32t vb z)).
       iIntros (vs). simpl_subst.
       tyapply type_let.
       { apply (type_val_int_instr isize). apply int_in_range_small; [apply PTR_SIZE_pos|lia]. }
       { solve_typing. } { reflexivity. }
       iIntros (four). simpl_subst.
-      tyapply type_let.
-      { apply (type_offset_inb_own_instr 4 i32t vb four). } { solve_typing. } { reflexivity. }
+      tylet (apply (type_offset_inb_own_instr 4 i32t vb four)).
       iIntros (ve). simpl_subst.
-      tyapply type_let.
-      { apply (type_offset_from_inb_own_instr 4 i32t true ve vs vb). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_offset_from_inb_own_instr 4 i32t true ve vs vb)).
       iIntros (d). simpl_subst.
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { apply resolve_tctx_just. }
-      { reflexivity. }
+      ty_jump_ret with (apply resolve_tctx_just).
     }
     intros post [[[l bs] x] []] mask π. rewrite /trans_upper /trans_tail /ret1 /loc_in_range /=.
     intros Hpost. split; [lia|]. split; [lia|].
@@ -490,26 +462,18 @@ Section minirust_ops_examples.
   Proof.
     rewrite /raw_span /GhostOp. simpl_subst.
     tyapply typed_body_impl; last first. {
-      tyapply type_let.
-      { apply (typed_pptr_from_own vb i32t). } { solve_typing. } { reflexivity. }
+      tylet (apply (typed_pptr_from_own vb i32t)).
       iIntros (perm). simpl_subst.
       tyapply typed_body_tctx_incl. { apply (copy_val_tctx_incl ptr_ty). }
       tyapply type_let.
       { apply (type_val_int_instr isize). apply int_in_range_small; [apply PTR_SIZE_pos|lia]. }
       { solve_typing. } { reflexivity. }
       iIntros (four). simpl_subst.
-      tyapply type_let.
-      { apply (type_offset_inb_perm_instr i32t vb four perm). } { solve_typing. } { reflexivity. }
+      tylet (apply (type_offset_inb_perm_instr i32t vb four perm)).
       iIntros (ve). simpl_subst.
-      tyapply type_let.
-      { apply (type_offset_from_inb_perm_instr i32t false ve vb perm). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_offset_from_inb_perm_instr i32t false ve vb perm)).
       iIntros (d). simpl_subst.
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { apply resolve_tctx_just. }
-      { reflexivity. }
+      ty_jump_ret with (apply resolve_tctx_just).
     }
     intros post [[[l bs] x] []] mask π. rewrite /trans_upper /trans_tail /ret1 /loc_in_range /=.
     intros Hpost. replace (l.2 + 4 - l.2) with 4 by lia.
@@ -568,11 +532,7 @@ Section minirust_ops_examples.
       iIntros (a). simpl_subst.
       tyapply type_let. { apply (type_add_instr usize a tl). } { solve_typing. } { reflexivity. }
       iIntros (r). simpl_subst.
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [] mask π. rewrite /trans_upper /trans_tail /ret1 /=. intros Hpost.
     have Hs : ∀ z, 0 ≤ z < 128 → int_in_range usize z.
@@ -618,11 +578,7 @@ Section minirust_ops_examples.
       tyapply type_let. { by apply (type_transmute_ptr_int_instr usize vp). }
       { solve_typing. } { reflexivity. }
       iIntros (a). simpl_subst.
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [b [l []]] mask π. rewrite /trans_upper /trans_tail /ret2 /=. intros Hpost.
     split; [by destruct b; auto|]. by destruct b.
@@ -670,11 +626,7 @@ Section minirust_ops_examples.
       tyapply type_let. { apply (type_expose_instr p). }
       { solve_typing. } { reflexivity. }
       iIntros (r). simpl_subst.
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [a []] mask π. rewrite /trans_upper /trans_tail /ret2 /=. intros [Ha Hpost].
     by split.
@@ -702,11 +654,7 @@ Section minirust_ops_examples.
       tyapply type_let. { apply (type_wptr_eq_instr vp vq). }
       { solve_typing. } { reflexivity. }
       iIntros (b). simpl_subst.
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [x [y []]] mask π. rewrite /trans_upper /trans_tail /ret1 /=. done.
   Qed.

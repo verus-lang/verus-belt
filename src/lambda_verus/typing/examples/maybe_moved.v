@@ -140,9 +140,7 @@ Section maybe_moved_examples.
         { ex_closed. }
         { apply (type_dflag_write_instr _ _ _ vf φ (Some true) false). }
         { solve_typing. } { reflexivity. }
-        tyapply type_let.
-        { apply (type_move_place_instr _ _ _ vx (POwn n PHole) boxt). }
-        { solve_typing. } { reflexivity. }
+        tylet (apply (type_move_place_instr _ _ _ vx (POwn n PHole) boxt)).
         iIntros (vy). rewrite /subst' is_closed_nil_subst; [|ex_closed].
         tyapply (typed_body_tctx_incl _ _ _
           +[vy ◁ᵥ boxt; vf ◁ᵇ{φ, true} None; vx ◁ₗown{n} MaybeMoved φ boxt]).
@@ -315,9 +313,7 @@ Section maybe_moved_examples.
           { ex_closed. }
           { apply (type_dflag_write_instr _ _ _ vf φ (Some true) false). }
           { solve_typing. } { reflexivity. }
-          tyapply type_let.
-          { apply (type_move_place_instr _ _ _ vx (POwn n KL) boxt). }
-          { solve_typing. } { reflexivity. }
+          tylet (apply (type_move_place_instr _ _ _ vx (POwn n KL) boxt)).
           iIntros (vy). rewrite /subst' is_closed_nil_subst; [|ex_closed].
           tyapply (typed_body_tctx_incl _ _ _
             +[vy ◁ᵥ boxt; vf ◁ᵇ{φ, true} None; vx ◁ₗown{n} pctx_plug PHole (SumAnyLty EL (lts φ))]).

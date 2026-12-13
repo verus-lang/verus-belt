@@ -762,10 +762,11 @@ Section proj_cases.
     intros.
     apply typed_instr_of_ghost2. by eapply ghost_vplace_slice_join_path. Qed.
 
-  Lemma ghost_vplace_slice_join_const {𝔄 𝔅} `{!Sized 𝔄} E L p
+  (** The join of a split at any length. *)
+  Lemma ghost_vplace_slice_join_len {𝔄 𝔅} `{!Sized 𝔄} E L p
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
-      (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k :
-    let lt := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (ConstLength k)) in
+      (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) px :
+    let lt := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) px) in
     let lt' := pctx_plug Ks (SliceLty ty) in
     pctx_hnsl K → pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
@@ -792,35 +793,16 @@ Section proj_cases.
     - by iIntros.
   Qed.
 
-  Lemma ghost_vplace_slice_join_end {𝔄 𝔅} `{!Sized 𝔄} E L p
+  Lemma ghost_vplace_slice_join_const {𝔄 𝔅} `{!Sized 𝔄} E L p
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k :
-    let lt := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (EndLength k)) in
+    let lt := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (ConstLength k)) in
     let lt' := pctx_plug Ks (SliceLty ty) in
     pctx_hnsl K → pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
       (λ post '-[a], post -[a]).
-  Proof.
-    intros lt lt' Hh HKs Alv. eapply vplace_ghost_tr;
-      [|apply (vplace_ghost_change_hole E L p K lt lt' +[] +[] -[] (λ _, True)
-      (λ _ _, True) True)].
-    - intros post [a []] mask π Hpost. split; [done|]. by intros _.
-    - done.
-    - by apply lty_fold_plug_eq'.
-    - apply lty_num_receipts_le_of_eq, lty_num_receipts_concats. fun_ext=> e. by fun_ext=> mm.
-    - apply (lty_blk_ok_plug_nil _ _ _ Ks); [by apply (pctx_concats_noshr Ks)|done].
-    - done.
-    - apply lty_wf_to_all=> s. apply lty_wfg_concats_conv; [done|]. intros s'. apply lty_wfg_slice_join.
-    - intros. by rewrite /lt /lt' !lty_rfn_plug lty_rfn_concat_slice.
-    - by iIntros.
-    - apply (vhole_conv_concats K Ks _ _ _ (λ _ (_: plist (~~) []), True));
-        [done|done|done|done|done|by rewrite ?lty_excl_array_ofty| |].
-      + intros. symmetry. apply lty_rfn_concat_slice.
-      + intros xl _ ? ? E' ? ζm ys q tπ d g tid l _. iIntros "H".
-        iMod (slice_join_bconv with "H") as "[_ $]". done.
-    - by iIntros.
-  Qed.
+  Proof. intros. by apply ghost_vplace_slice_join_len. Qed.
 
   Lemma type_vplace_slice_join_const_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}

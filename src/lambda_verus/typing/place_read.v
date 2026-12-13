@@ -1954,10 +1954,8 @@ Section read.
     iDestruct (Alv with "LCNT L E") as "#Alv".
     iApply fupd_wp. iMod (pkg_credits with "TIME ⧗ ⧖") as "[£ _]"; [solve_ndisj|].
     iModIntro. iApply wp_fupd.
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
-      [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K ⊓ κs])%I as "#Hg".
-    { iApply (guards_transitive with "Ghalf Alv"). }
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Ghalf & #Hg & #Halfback)"; [solve_ndisj|].
     wp_bind (pctx_vexpr K p).
     iApply (wp_vplace_racc _ K lt ty κs with "LFT PROPH UNIQ Hg H1 £ ⧖ ⧗p Own");
       [done|solve_ndisj|done|done|].
@@ -2020,10 +2018,8 @@ Section read.
     (* The first step gives the credits. *)
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [solve_ndisj|].
     iIntros "£ _". iApply wp_fupd.
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
-      [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft (PShr κ K2) ⊓ κs])%I as "#Hg".
-    { iApply (guards_transitive with "Ghalf Alv"). }
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Ghalf & #Hg & #Halfback)"; [solve_ndisj|].
     wp_bind (pctx_expr K2 _).
     iApply (wp_vplace_racc_pshr_root_at _ κ K2 lt ty κs x₀ ζm D tid MKThin #la false _ (fractional.half γh)
       with "[] Hg H1 £ ⧖ ⧗p Own"); [done|solve_ndisj|done|by intros []|done|..].

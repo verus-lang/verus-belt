@@ -236,9 +236,7 @@ Section gsp_arena.
       tyapply type_let. { apply (ghost_constant _ _ _ gint 0%Z). }
       { solve_typing. } { reflexivity. }
       iIntros (vs). simpl_subst.
-      tyapply type_let.
-      { apply (typed_gsp_lend_owned_with_shr gint () Slot κ vso vh vs); solve_typing. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (typed_gsp_lend_owned_with_shr gint () Slot κ vso vh vs); solve_typing).
       iIntros (vm). simpl_subst.
       (* *m = 7, through m as a place; resolve m *)
       tyapply type_let. { apply (tracked_gint_new _ _ _ 7). }
@@ -268,9 +266,7 @@ Section gsp_arena.
       { solve_typing. } { reflexivity. }
       iIntros (va). simpl_subst.
       (* w = a.take() *)
-      tyapply type_let.
-      { apply (ghost_constant _ _ _ gar (vsp_op (OwnMoved 7) (Slot 7))). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (ghost_constant _ _ _ gar (vsp_op (OwnMoved 7) (Slot 7)))).
       iIntros (vpw). simpl_subst.
       tyapply type_let. { apply (ghost_constant _ _ _ gint 7%Z). }
       { solve_typing. } { reflexivity. }
@@ -280,15 +276,9 @@ Section gsp_arena.
       iIntros (vw). simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr va gst). apply resolve_just. }
       { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_drop_oplace_instr _ _ _ vo 0 0 (Moved gst) (const (const True)));
-          [done|done|done|done|apply lty_resolve_just]. }
-      { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      tyseq (apply (type_drop_oplace_instr _ _ _ vo 0 0 (Moved gst) (const (const True)));
+          [done|done|done|done|apply lty_resolve_just]).
+      ty_jump_ret.
     }
     intros post [[lo junk] []] mask π Hspec. rewrite /trans_upper /trans_tail /ret_t /=.
     split; [done|]. intros γ. split; [done|]. rewrite /trans_lower /=. intros _.

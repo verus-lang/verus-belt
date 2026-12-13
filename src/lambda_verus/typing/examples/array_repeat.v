@@ -102,9 +102,7 @@ Section array_repeat_examples.
     unlock in H. apply H. clear H.
     intros [] ϝ k ku wl. destruct wl as [vb []]. simpl_subst.
     tyapply typed_body_impl; last first. {
-      tyapply type_let.
-      { apply (type_array_repeat_one_instr boxt vb). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_array_repeat_one_instr boxt vb)).
       iIntros (va). simpl_subst. tyexact type_jump.
       + apply fn_cctx_ret.
       + solve_typing.

@@ -175,13 +175,9 @@ Section shr_ty_rules.
     destruct d as [|d]; [done|]. rewrite /= /by_succ.
     iDestruct "Own" as "(%Hvr0 & #Pt & #Shr)". iEval (rewrite shr_ty_own_sized) in "Pt".
     iDestruct (copy_shr with "Shr") as "#GOwn".
-    iMod (llctx_interp_make_guarded with "L") as (γ) "[H1 [H2 [#Gh #Back]]]"; [solve_ndisj|].
-    iAssert (|={⊤}=> fractional.half γ ∗ (fractional.half γ &&{↑NllftG}&&> @[κ]))%I
-      with "[H1]" as ">[H1 #Gκ]".
-    { leaf_open "Gh" with "H1" as "[InterpL back]". { solve_ndisj. }
-      iDestruct (Alv with "LCNT InterpL E") as "#Alv".
-      iMod ("back" with "InterpL") as "$". iModIntro.
-      iApply (guards_transitive with "Gh Alv"). }
+    iDestruct (Alv with "LCNT L E") as "#Alv".
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γ)
+      "(H1 & H2 & #Gh & #Gκ & #Back)"; [solve_ndisj|].
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [done|]. iIntros "£ _".
     iDestruct (lc_weaken ((S d + 1) + 2 * (S d + 1)) with "£") as "[£1 £2]";
       [rewrite /advance_credits; lia|].

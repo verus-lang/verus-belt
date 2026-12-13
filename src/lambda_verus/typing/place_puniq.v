@@ -430,9 +430,8 @@ Section puniq.
     iDestruct (Alv with "LCNT L E") as "#Alv".
     iAssert (pat_mix (pctx_ulfts K) (lty_pat lt) (lty_pat lt'))%I as "#Mix".
     { iApply (pat_mix_of_blk_ok with "L E"); [apply pctx_no_shr_holds|done]. }
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
-      [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K ⊓ κx])%I as "#Hα0". { iApply (guards_transitive with "Ghalf Alv"). }
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Ghalf & #Hα0 & #Halfback)"; [solve_ndisj|].
     iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Hα0"). iApply llftl_intersect_incl_l. }
     iDestruct (lc_weaken (pctx_vacc_cred K D + (D + 1)) with "£") as "[£a £c]";
@@ -1231,11 +1230,8 @@ Section puniq.
     iDestruct (Alv with "LCNT L E") as "#Alv".
     (* The two packages: the credits, and a cumulative time receipt. *)
     iMod (borrow_pkgs with "TIME ⧗2 ⧖") as "[£ ⧗]"; [solve_ndisj|].
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
-      [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
-    { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
-      iApply guards_refl. }
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Ghalf & #Hu & #Halfback)"; [solve_ndisj|].
     set y := pctx_get K x₀.
     iDestruct (lc_weaken (pctx_vacc_cred K D + (D + 1)) with "£")
       as "[£a [£k £c]]"; [have := pctx_vacc_cred_le K D; rewrite /advance_credits; nia|].
@@ -1900,12 +1896,6 @@ Section puniq.
     iIntros (v) "($ & $ & _ & $)".
   Qed.
 
-  (** The metadata of a fat root pointer is valid. *)
-  Lemma oroot_ok_pm_valid {𝔄} l (x: ~~𝔄) : oroot_ok l x → pm_valid (syn_pmeta x).
-  Proof.
-    intros [_ [Hs|(_ & ? & _)]]; [|done]. by rewrite syn_pmeta_sized.
-  Qed.
-
   (** The metadata of the root pointer is valid. *)
   Lemma vroot_own_vrmeta_valid {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K} lt r x ζm D
       tid v :
@@ -1956,11 +1946,8 @@ Section puniq.
     iDestruct (Alv with "LCNT L E") as "#Alv".
     (* The two packages: the credits, and a cumulative time receipt. *)
     iMod (borrow_pkgs with "TIME ⧗2 ⧖") as "[£ ⧗]"; [solve_ndisj|].
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
-      [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
-    { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
-      iApply guards_refl. }
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Ghalf & #Hu & #Halfback)"; [solve_ndisj|].
     iDestruct (lc_weaken (pctx_vacc_cred K D + (D + 1)) with "£")
       as "[£a [£k £c]]"; [have := pctx_vacc_cred_le K D; rewrite /advance_credits; nia|].
     iMod (vroot_bacc_gen K (OfTy ty) with "LFT PROPH UNIQ Hu H1 £a Own")

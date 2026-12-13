@@ -83,11 +83,7 @@ Section uniq_partial.
       { apply (type_resolve_val_instr vr0 (&uniq{α} i32t)). apply uniq_bor.uniq_resolve.
         solve_typing. }
       { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [m []] mask π. simpl.
     destruct m as [[[[[l [x1 [x2 []]]] ξi] d] g] idx]. simpl.
@@ -153,11 +149,7 @@ Section uniq_partial.
           (StructLty XL +[OfTy (&uniq{α} i32t)%T; UniqBlocked i32t α]));
           [solve_typing|solve_typing|done]. }
       { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [m []] mask π. simpl.
     destruct m as [[[[[l [x1 [x2 []]]] ξi] d] g] idx]. simpl.

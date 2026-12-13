@@ -91,11 +91,7 @@ Section discr_frozen.
         tyapply type_let. { by apply (type_val_int_instr i32 0). }
         { solve_typing. } { reflexivity. }
         iIntros (vz). simpl_subst.
-        tyexact type_jump.
-        { rewrite elem_of_list_singleton. reflexivity. }
-        { solve_typing. }
-        { solve_typing. }
-        { reflexivity. }
+        ty_jump_ret.
       - (* Some(v): read v *)
         tyapply type_let.
         { apply (type_read_place_instr _ _ _ vb
@@ -108,11 +104,7 @@ Section discr_frozen.
             (ShrLty (SumLty OL2 +[(); i32t]%T 1%fin (OfTy i32t)) α)); [done|done|done|done|].
           apply lty_rslv_shr. }
         { solve_typing. } { reflexivity. }
-        tyexact type_jump.
-        { rewrite elem_of_list_singleton. reflexivity. }
-        { solve_typing. }
-        { solve_typing. }
-        { reflexivity. }
+        ty_jump_ret.
     }
     intros post [[[lb bs] [l1 s]] []] mask π. simpl.
     intros [Hnone Hsome]. destruct s as [[]|[v|[]]]; simpl.
@@ -170,11 +162,7 @@ Section discr_frozen.
         tyapply type_let. { by apply (type_val_int_instr i32 0). }
         { solve_typing. } { reflexivity. }
         iIntros (vz). simpl_subst.
-        tyexact type_jump.
-        { rewrite elem_of_list_singleton. reflexivity. }
-        { solve_typing. }
-        { solve_typing. }
-        { reflexivity. }
+        ty_jump_ret.
       - (* Some(v): read v *)
         tyapply type_let.
         { apply (type_read_place_instr _ _ _ vr
@@ -183,11 +171,7 @@ Section discr_frozen.
         { solve_typing. } { simpl. reflexivity. }
         iIntros (vv). simpl_subst.
         tyapply typed_body_tctx_incl. { eapply tctx_incl_tail. apply tctx_drop_vplace_shr. }
-        tyexact type_jump.
-        { rewrite elem_of_list_singleton. reflexivity. }
-        { solve_typing. }
-        { solve_typing. }
-        { reflexivity. }
+        ty_jump_ret.
     }
     intros post [[lc g] [[lp [g' m]] []]] mask π. simpl.
     intros (-> & Hnone & Hsome). split; [done|]. destruct m as [[]|[v|[]]]; simpl.

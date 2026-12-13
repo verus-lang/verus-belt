@@ -60,11 +60,7 @@ Section uniq_fbytes.
       (* the bytes of the final value of x *)
       tyapply typed_body_tctx_incl.
       { apply (uniq_bor_future_fbytes _ _ α u32t); [solve_typing|apply cbrel_inh_u32]. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [x []] mask π. by rewrite /keep_fbytes_spec /ret_uniq_u32 /=.
   Qed.

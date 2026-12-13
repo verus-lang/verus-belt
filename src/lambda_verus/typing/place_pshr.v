@@ -1583,7 +1583,7 @@ Section case.
       at the root; the branch of the variant [i] gets the view
       [SumLty EL tyl i (OfTy (tyl +!! i))] at the hole. The address of the hole is computed
       with the credits of a time receipt (if it is a value, the root itself, the credits
-      are those of the step of [GetDiscr], [wp_pure_persistent_time_receipt]); each read of
+      are those of the step of [GetDiscr], [wp_pure_persistent_time_receipt_pre]); each read of
       the discriminator is paid with the credits of another one. *)
   Lemma type_case_vplace_pshr_root {EL 𝔄l 𝔅 𝔅l 𝔇} `{!Sized 𝔅} E L I (C: cctx 𝔇) p κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
       (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
@@ -1612,10 +1612,8 @@ Section case.
     { by rewrite -(semi_iso' to_xsum of_xsum (pctx_get K2 x.2)) Hj. }
     try rewrite -Hz.
     wp_bind (GetDiscr _ _)%E. iApply wp_fupd.
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
-      [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft' K2 κ])%I as "#Hs".
-    { iApply (guards_transitive with "Ghalf Alv"). }
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Ghalf & #Hs & #Halfback)"; [solve_ndisj|].
     iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_slft K2 κ])%I as "#Hsl".
     { iApply (guards_transitive with "Hs"). iApply pctx_lft'_slft. exact (pctx_no_opened_shr_of_wf PHole _ _ _ Hwf). }
     set lt'' := pctx_plug K2 (SumLty EL tyl j (OfTy (tyl +!! j))).
@@ -1729,11 +1727,8 @@ Section case.
     { by rewrite -(semi_iso' to_xsum of_xsum (pctx_get K2 y.2)) Hj. }
     try rewrite -Hz.
     wp_bind (GetDiscr _ _)%E. iApply wp_fupd.
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
-      [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&>
-      @[pctx_lft K])%I
-      as "#Hu". { iApply (guards_transitive with "Ghalf Alv1"). }
+    iMod (llctx_interp_make_guarded_lft with "Alv1 L") as (γh)
+      "(H1 & H2 & #Ghalf & #Hu & #Halfback)"; [solve_ndisj|].
     iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft' K2 κ])%I as "#Hs".
     { iApply (guards_transitive with "Ghalf Alv2"). }
     set lt'' := pctx_plug K2 (SumLty EL tyl j (OfTy (tyl +!! j))).

@@ -107,11 +107,7 @@ Section shr_fat.
           [apply (tctx_vplace_shr_join_const _ _ _ _
             (POwn 0 (PConcatR (SliceLty i32t) PHole (VariableLength (of_val vi)))) i32t 1)|].
         apply (tctx_vplace_shr_join_path _ _ _ _ (POwn 0 PHole) i32t vi). }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { apply resolve_tctx_just. }
-      { reflexivity. }
+      ty_jump_ret with (apply resolve_tctx_just).
     }
     intros post [[l [l' xs]] [i []]] mask π [Hi Hspec].
     rewrite /trans_upper /trans_tail /trans_lower /ret_z /=.

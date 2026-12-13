@@ -192,9 +192,6 @@ Section Ra.
   Local Lemma ra_inv_inv γ : ra_inv γ ⊢ inv raN (ra_body γ).
   Proof. apply inv_from_guards. Qed.
 
-  Local Lemma keep_pure (P: iProp Σ) (φ: Prop) : (P ⊢ ⌜φ⌝) → P ⊢ ⌜φ⌝ ∗ P.
-  Proof. intros H. apply (bi.pure_elim φ); [done|]. intros. iIntros "$". done. Qed.
-
   Set Printing Coercions.
   Program Definition ra_ty  : type (ghostₛ (positiveₛ * 𝔄)) :=
     ty_of_gt ({|

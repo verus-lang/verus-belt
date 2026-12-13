@@ -63,11 +63,7 @@ Section whole_referent.
       (* give up x, its whole referent reborrowed *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]). apply tctx_drop_vplace_uniq; [solve_typing|done|done]. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [m []] mask π. simpl.
     intros Hspec. rewrite /trans_upper /trans_tail /ret_uniq_i32 /=.
@@ -111,15 +107,9 @@ Section whole_referent.
       { solve_typing. } { simpl. reflexivity. }
       iIntros (vr). simpl_subst.
       (* give up w, the whole referent of the nested borrow reborrowed *)
-      tyapply type_seq.
-      { apply (type_giveup_vplace_uniq_instr _ _ _ vw α (UniqLty (UniqBlocked St α) β));
-          [solve_typing|solve_typing|done]. }
-      { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vw α (UniqLty (UniqBlocked St α) β));
+          [solve_typing|solve_typing|done]).
+      ty_jump_ret.
     }
     intros post [w []] mask π. simpl.
     intros Hspec. rewrite /trans_upper /trans_tail /trans_lower /ret_uniq_s /=.
@@ -153,10 +143,8 @@ Section whole_referent.
       { solve_typing. } { reflexivity. }
       tyapply (type_newlft [ϝ]). iIntros (β).
       tyapply (type_newlft [β]). iIntros (β').
-      tyapply type_let.
-      { apply (type_two_phase_borrow_place_instr _ _ _ vs (PUniq κ PHole) β β' i32t);
-          [done|solve_typing|solve_typing|solve_typing|simpl; solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_two_phase_borrow_place_instr _ _ _ vs (PUniq κ PHole) β β' i32t);
+          [done|solve_typing|solve_typing|solve_typing|simpl; solve_typing]).
       iIntros (vr). simpl_subst.
       (* give up s while its two-phase borrow is reserved *)
       tyapply typed_body_tctx_incl.
@@ -177,11 +165,7 @@ Section whole_referent.
       tyapply (type_endlft _ _ _ _ β).
       { solve_typing. }
       { apply unblock_tctx_nil. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { apply resolve_tctx_nil. }
-      { reflexivity. }
+      ty_jump_ret with (apply resolve_tctx_nil).
     }
     intros post [s []] mask π. simpl.
     rewrite /trans_upper /trans_tail /trans_lower /ret_none /=.
@@ -213,21 +197,13 @@ Section whole_referent.
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs κ St). }
       { solve_typing. } { reflexivity. }
       (* &*s: the whole referent becomes shared-blocked at κ *)
-      tyapply type_let.
-      { apply (type_share_place_instr _ _ _ vs (PUniq κ PHole) κ (OfTy St) St
-          (ShrBlocked (OfTy St) κ)); [done|by constructor; solve_typing|solve_typing|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_share_place_instr _ _ _ vs (PUniq κ PHole) κ (OfTy St) St
+          (ShrBlocked (OfTy St) κ)); [done|by constructor; solve_typing|solve_typing|solve_typing]).
       iIntros (vr). simpl_subst.
       (* give up s while its whole referent is shared *)
-      tyapply type_seq.
-      { apply (type_giveup_vplace_uniq_instr _ _ _ vs κ (ShrBlocked (OfTy St) κ));
-          [solve_typing|solve_typing|done]. }
-      { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vs κ (ShrBlocked (OfTy St) κ));
+          [solve_typing|solve_typing|done]).
+      ty_jump_ret.
     }
     intros post [s []] mask π. simpl.
     rewrite /trans_upper /trans_tail /trans_lower /ret_shr_s /=.
@@ -281,16 +257,10 @@ Section whole_referent.
       { solve_typing. } { simpl. reflexivity. }
       iIntros (vr). simpl_subst.
       (* give up x, with a nested borrow whose whole referent is reborrowed *)
-      tyapply type_seq.
-      { apply (type_giveup_vplace_uniq_instr _ _ _ vx α
+      tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vx α
           (StructLty FL +[UniqLty (UniqBlocked i32t α) β; OfTy i32t]));
-          [solve_typing|solve_typing|done]. }
-      { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+          [solve_typing|solve_typing|done]).
+      ty_jump_ret.
     }
     intros post [x []] mask π. simpl.
     rewrite /trans_upper /trans_tail /trans_lower /ret_uniq_i32 /=.

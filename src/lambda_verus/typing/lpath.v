@@ -3039,9 +3039,6 @@ Section pctx.
   Lemma le_add_sub_le (a b: nat) : a ≤ b → a + (b - a) ≤ b.
   Proof. lia. Qed.
 
-  Lemma ptr_valid_range_le l (n n': nat) : ptr_valid_range l n → n' ≤ n → ptr_valid_range l n'.
-  Proof. intros ??. rewrite -(shift_loc_0_nat l). eapply ptr_valid_range_shift; [done|lia]. Qed.
-
   (** The depth of the place is at least the number of owned pointers above the hole. *)
   Lemma pctx_obgownb_mode_le {iv: bool} {o v: bool} {𝔅 𝔄} bk (K: pctx 𝔅 𝔄) n pm m x ζm q r tπh Xh bkh
       tπ d g tid l :
@@ -4512,8 +4509,8 @@ Section pctx.
   Lemma pctx_mok_app_l {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) c b :
     pctx_mokb (pctx_app K1 K2) c b → pctx_mokb K1 c (pctx_mflag K2 b).
   Proof.
-    induction K1 in K2, c |- *; cbn [pctx_app pctx_mokb]; try naive_solver.
-    all: intros [He H]; rewrite pctx_mflag_app in He; naive_solver.
+    induction K1 in K2, c |- *; cbn [pctx_app pctx_mokb]; try done; try (by apply IHK1).
+    all: rewrite ?pctx_mflag_app; intros [He H]; split; [done|by apply IHK1].
   Qed.
 
   Lemma pctx_mok_app_r {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) c b :

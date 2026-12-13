@@ -186,10 +186,8 @@ Section uniq_drop_rules.
     cbn [fst snd] in *. rewrite (syn_pmeta_sized x sized) /=.
     destruct d as [|d]; [done|]. iDestruct "Own" as "(%Hv & (%γ & Tok & Bor) & Gho)".
     iDestruct (Alv with "LCNT L E") as "#Alv".
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
-      [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[κ])%I as "#Gk".
-    { iApply (guards_transitive with "Ghalf Alv"). }
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Ghalf & #Gk & #Halfback)"; [solve_ndisj|].
     iMod (llftl_bor_acc_guarded with "LFT Bor Gk H1") as "[Body Close]"; [solve_ndisj|].
     iDestruct "Body" as "[>[Tok' _]|>B]".
     { by iDestruct (udrop_tok_excl with "Tok Tok'") as %[]. }

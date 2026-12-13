@@ -90,18 +90,12 @@ Section union_box_example.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs α (own_ty 4 Ut)). }
       { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_unfold_vplace_own_any_instr _ _ _ vs (PUniq α PHole) 4 Ut);
-          [by left|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_union_invalidate_leaf_vplace_instr (UL:=UL) _ _ _ vs (Kb α 4) +[u32t; Bt] 1%fin);
-          [apply _|simpl; solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_unfold_vplace_union_instr (UL:=UL) _ _ _ vs (Kb α 4) +[u32t; Bt] [true; false]);
-          [solve_uapart|simpl; solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_unfold_vplace_own_any_instr _ _ _ vs (PUniq α PHole) 4 Ut);
+          [by left|solve_typing]).
+      tyseq (apply (type_union_invalidate_leaf_vplace_instr (UL:=UL) _ _ _ vs (Kb α 4) +[u32t; Bt] 1%fin);
+          [apply _|simpl; solve_typing]).
+      tyseq (apply (type_unfold_vplace_union_instr (UL:=UL) _ _ _ vs (Kb α 4) +[u32t; Bt] [true; false]);
+          [solve_uapart|simpl; solve_typing]).
       tyapply (type_newlft [ϝ]). iIntros (β).
       tyapply type_let.
       { apply (type_borrow_place_instr _ _ _ vs (Kba α 4) β u32t);
@@ -129,20 +123,14 @@ Section union_box_example.
         { apply (unblock_tctx_vplace_deep _ _ (Kba α 4) u32t); [done|solve_typing|].
           apply unblock_tctx_nil. }
         intros π xl xl' H. unfold vplace_blk_fin in H. cbn [pctx_get pctx_set pctx_vpath] in H. exact H. }
-      tyapply type_seq.
-      { apply (type_fold_vplace_union_instr (UL:=UL) _ _ _ vs (Kb α 4) +[u32t; Bt] Ua);
-          simpl; solve_typing. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_fold_vplace_union_instr (UL:=UL) _ _ _ vs (Kb α 4) +[u32t; Bt] Ua);
+          simpl; solve_typing).
       tyapply type_seq.
       { apply (type_fold_vplace_own_any_instr _ _ _ vs (PUniq α PHole) 4 Ut). solve_typing. }
       { solve_typing. } { reflexivity. }
       tyapply typed_body_tctx_incl.
       { apply tctx_drop_vplace_uniq; [solve_typing|done|done]. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [m []] mask π H.
     destruct m as [[[[[l [l' [cs [o0 [o1 []]]]]] ξi] d0] g0] idx0].
@@ -221,39 +209,25 @@ Section union_box_example.
       { apply (type_unfold_vplace_struct_instr _ _ _ vs SL (PUniq α PHole) +[u32t; own_ty 4 Ut]).
         simpl. solve_typing. }
       { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_unfold_vplace_own_any_instr _ _ _ vs (Kx α) 4 Ut); [by left|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_union_invalidate_leaf_vplace_instr (UL:=UL) _ _ _ vs (Kxb α) +[u32t; Bt] 1%fin);
-          [apply _|simpl; solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_unfold_vplace_union_instr (UL:=UL) _ _ _ vs (Kxb α) +[u32t; Bt] [true; false]);
-          [solve_uapart|simpl; solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_unfold_vplace_own_any_instr _ _ _ vs (Kx α) 4 Ut); [by left|solve_typing]).
+      tyseq (apply (type_union_invalidate_leaf_vplace_instr (UL:=UL) _ _ _ vs (Kxb α) +[u32t; Bt] 1%fin);
+          [apply _|simpl; solve_typing]).
+      tyseq (apply (type_unfold_vplace_union_instr (UL:=UL) _ _ _ vs (Kxb α) +[u32t; Bt] [true; false]);
+          [solve_uapart|simpl; solve_typing]).
       tyapply type_let.
       { apply (type_val_int_instr u32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
       iIntros (v5). simpl_subst.
-      tyapply type_seq.
-      { eapply (type_write_place_instr _ _ _ vs v5 (Kxba α) (OfTy u32t) u32t);
-          [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_fold_vplace_union_instr (UL:=UL) _ _ _ vs (Kxb α) +[u32t; Bt] Ua);
-          simpl; solve_typing. }
-      { solve_typing. } { reflexivity. }
+      tyseq (eapply (type_write_place_instr _ _ _ vs v5 (Kxba α) (OfTy u32t) u32t);
+          [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]).
+      tyseq (apply (type_fold_vplace_union_instr (UL:=UL) _ _ _ vs (Kxb α) +[u32t; Bt] Ua);
+          simpl; solve_typing).
       tyapply type_seq.
       { apply (type_fold_vplace_own_any_instr _ _ _ vs (Kx α) 4 Ut). solve_typing. }
       { solve_typing. } { reflexivity. }
       tyapply typed_body_tctx_incl.
       { apply tctx_drop_vplace_uniq; [solve_typing|done|done]. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [m []] mask π H.
     rewrite /trans_upper /trans_tail /trans_lower /ret_unit.

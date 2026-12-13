@@ -2928,15 +2928,6 @@ Section ltype_own.
         (@[κ] &&{↑NllftG; g+1}&&> struct_pad (array_lay n 𝔅) (replicate n 𝔅) l)
     end%I.
 
-  (** The view of a part of a slice place seen as an array: the view of the array. *)
-  Definition view_asarray {𝔅} (k: nat) (sh: rshape) (w: ~~(arrayₛ k 𝔅))
-      (child: prfn (arrayₛ k 𝔅) → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn (sliceₛ 𝔅)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
-    match r with
-    | inl _ => False
-    | inr es => ⌜arr_split (arr_join k sh w es) = es⌝ ∗ child (arr_join k sh w es) d g tid l
-    end%I.
-
   (** The view of the referent [lt] of a resolved unique borrow, at the lifetime [κ] (the
       lifetime of the resolved borrow, intersected with those of the nested unique
       borrows above), with [m] owned pointers above (for the inheritances of the blocked
@@ -2972,7 +2963,7 @@ Section ltype_own.
         concat_node px (lty_rshape lt1) (lty_rshape lt2)
           (lty_view lt1 κ m (pat_nth p 0)) (lty_view lt2 κ m (pat_nth p 1))
     | AsSliceLty n ty lt' => λ m p, view_asslice κ n (lty_view lt' κ m (pat_nth p 0))
-    | AsArrayLty k ty w lt' => λ m p, view_asarray k (lty_rshape lt') w (lty_view lt' κ m (pat_nth p 0))
+    | AsArrayLty k ty w lt' => λ m p, asarray_node k (lty_rshape lt') w (lty_view lt' κ m (pat_nth p 0))
     (* An enum at any variant: the view of the variant of the refinement. *)
     | SumAnyLty EL lts => λ m p,
         view_sum_any κ EL (hmap (λ _ lt, lty_view lt κ m) lts) (pat_sum p)
@@ -6644,7 +6635,7 @@ Section cpd.
     split; [exact Hu|by rewrite Hbπ -Hb /elems_tree /= -list_fmap_compose].
   Qed.
 
-  Local Lemma mapM_app_Some {A B} (f: A → option B) xs1 xs2 ys1 ys2 :
+  Lemma mapM_app_Some {A B} (f: A → option B) xs1 xs2 ys1 ys2 :
     mapM f xs1 = Some ys1 → mapM f xs2 = Some ys2 → mapM f (xs1 ++ xs2) = Some (ys1 ++ ys2).
   Proof. rewrite !mapM_Some. by apply Forall2_app. Qed.
 
@@ -7236,9 +7227,6 @@ Section cpd.
   Section popt.
     Context {A: Type} {F: A → Type}.
 
-    Local Lemma nth_S_tail (offs: list nat) (j: nat) : nth (S j) offs 0%nat = nth j (tail offs) 0%nat.
-    Proof. destruct offs; [by destruct j|done]. Qed.
-
   End popt.
 
 
@@ -7297,15 +7285,6 @@ Section cpd.
     - iIntros "[U Us]". iDestruct (IH with "Us") as "Us". iApply (guarded_upd_sep with "U Us").
   Qed.
 
-  Local Lemma big_sepL_exist_list {A B} (Φ: nat → A → B → iProp Σ) (l: list A) :
-    ([∗ list] k ↦ x ∈ l, ∃ y, Φ k x y) ⊢ ∃ l', [∗ list] k ↦ x; y ∈ l; l', Φ k x y.
-  Proof.
-    induction l as [|x l IH] in Φ |- *; simpl.
-    - iIntros "_". by iExists [].
-    - iIntros "[[%y A] B]". iDestruct (IH (λ k, Φ (S k)) with "B") as (l') "B".
-      iExists (y :: l'). iFrame.
-  Qed.
-
 
 
   Lemma elem_of_fin_enum {n} (j: fin n) : j ∈ fin_enum n.
@@ -7338,11 +7317,6 @@ Section cpd.
     intros H. rewrite !syn_fval_union /union.uentries /=. do 2 f_equal. apply plist_eq_lookup=> j.
     rewrite !plookup_pmap. have := H j. destruct (xs -!! j), (xs' -!! j); simpl; congruence.
   Qed.
-
-  (** The chunks of a union whose chunks are those of bytes [B], with the bytes of the valid
-      fields read from [bs] that agree with [B] elsewhere. *)
-  Local Lemma llookup_lookup {A} (xl: list A) (j: fin (length xl)) : xl !! fin_to_nat j = Some (xl !!ₗ j).
-  Proof. induction xl as [|x xl IH]; [inv_fin j|]. inv_fin j; [done|]. intros j. apply IH. Qed.
 
   Lemma hcmap_lookup_inv {F: syn_type → Type} {Y} (f: ∀ X, F X → Y) {Xl} (xl: hlist F Xl) i y :
     hcmap f xl !! i = Some y → ∃ j: fin (length Xl), fin_to_nat j = i ∧ y = f _ (xl +!! j).
@@ -7506,7 +7480,7 @@ Section cpd.
       - rewrite /uslots. case_decide; [|done]. intros _. by apply Hs1.
       - rewrite /uslots. case_decide; [done|]. intros n [= <-]. apply Hs2.
       - apply Hs3. }
-    iDestruct (big_sepL_exist_list with "Bu") as (fbs_u) "Bu".
+    iDestruct (big_sepL_exist_list with "Bu") as (fbs_u) "[_ Bu]".
     iDestruct (big_sepL2_length with "Bu") as %Hlu.
     iDestruct (big_sepL2_sep with "Bu") as "[Hu Bu]". iDestruct (big_sepL2_pure_1 with "Hu") as %Hu.
     iClear "Hu". iDestruct (big_sepL2_const_sepL_r with "Bu") as "[_ Bu]".

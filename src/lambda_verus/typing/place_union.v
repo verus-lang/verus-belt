@@ -689,9 +689,6 @@ End union_leaves.
 Section union_rules.
   Context `{!typeG Σ}.
 
-  Lemma bkN_lazyE : ↑bkN ⊆ lazyE.
-  Proof. trans (↑NllftG : coPset); [rewrite /bkN; solve_ndisj|apply lazyE_NllftG]. Qed.
-
   (** In [Uniq] mode: the body of the borrow of a union leaf whose valid entries are the fields
       valid in [vm] is switched to the node of the union of the leaves of [vm] (same
       denotation). *)
@@ -1145,11 +1142,8 @@ Section union_rules.
     iDestruct "Tp" as (Hwfp D) "(#⧖ & ⧗p & Own)".
     iDestruct (Alv with "LCNT L E") as "#Alv".
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [solve_ndisj|]. iIntros "£ _".
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
-      [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
-    { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
-      iApply guards_refl. }
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Ghalf & #Hu & #Halfback)"; [solve_ndisj|].
     iDestruct (lc_weaken ((3 * D + 5) + 1) with "£") as "[£a £g]"; [rewrite /advance_credits; nia|].
     iMod (vplace_leaf_acc K (union_ty UL tyl) x₀ ζm D tid v _ (fractional.half γh)
       with "LFT PROPH UNIQ Hu H1 £a Own")
@@ -1793,11 +1787,8 @@ Section union_write.
     iDestruct (cumulative_time_receipt_sep 1 (S M) with "⧗") as "[⧗c ⧗k]".
     iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗c ⧖m") as "[_ £]";
       [solve_ndisj|].
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
-      [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
-    { iApply (guards_transitive with "Ghalf"). iApply (guards_transitive with "Alv").
-      iApply guards_refl. }
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Ghalf & #Hu & #Halfback)"; [solve_ndisj|].
     have HM: D ≤ M by rewrite /M; lia.
     iDestruct (lc_weaken ((3 * D + 5) + 1) with "£") as "[£a £g]"; [rewrite /advance_credits; nia|].
     (* The access to the leaf, and its address. *)

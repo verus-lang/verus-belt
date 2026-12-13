@@ -502,7 +502,7 @@ End sum_any.
 Section peek.
   Context `{!typeG Σ}.
 
-  Local Lemma fb_erase_inr' (bs: list abyte) : fb_erase <$> ((inr <$> bs): list fbyte) = bs.
+  Lemma fb_erase_inr (bs: list abyte) : fb_erase <$> ((inr <$> bs): list fbyte) = bs.
   Proof. induction bs as [|b bs IH]; [done|]. rewrite !fmap_cons IH. done. Qed.
 
   Local Lemma moved_rd_sem iv {𝔄} (v: 𝔄) fbs :
@@ -549,7 +549,7 @@ Section peek.
     destruct r as [lr|]; [|by iIntros "[]"].
     iIntros "(%bs & %fbs & %Ht & %Hw & [Pt %Hl] & %Ha & %Hs & %Hrd)". rewrite bkmt_b /bkbytes.
     iExists (inr <$> bs). iFrame "Pt".
-    iSplit; [iPureIntro; rewrite fb_erase_inr'; split; [by rewrite length_fmap Hl ty_bsize_eq|done]|].
+    iSplit; [iPureIntro; rewrite fb_erase_inr; split; [by rewrite length_fmap Hl ty_bsize_eq|done]|].
     iIntros (bk') "_ B !>". iExists bs, fbs. rewrite bkmt_b /bkbytes. by iFrame.
   Qed.
 
@@ -570,7 +570,7 @@ Section peek.
   Proof.
     iIntros (Hsz Hrd) "[C Q]". iDestruct "C" as (bs Ht) "C". rewrite ptr_vcell_atb_eq bkmt_b /bkbytes.
     iDestruct "C" as "(B & %Hpv & %Ha)". iExists (inr <$> bs). iFrame "B". iSplit.
-    { iPureIntro. rewrite fb_erase_inr'. split; [|by apply moved_rd_reads, Hrd].
+    { iPureIntro. rewrite fb_erase_inr. split; [|by apply moved_rd_reads, Hrd].
       rewrite length_fmap (ptr_vbytes_length _ _ _ Hpv) Hsz /prfn_pmeta syn_kind_pmeta. done. }
     iIntros (bk') "_ B !>". iApply "Q". iExists bs. iSplit; [done|].
     rewrite ptr_vcell_atb_eq bkmt_b /bkbytes. by iFrame.
@@ -791,9 +791,6 @@ Section discr.
     sumany_discr (tagged_layout (syn_mty <$> 𝔄l)) lts.
   Proof. intros j. left. apply discr_rest_tagged. Qed.
 
-  Local Lemma fb_erase_inr (bs: list abyte) : fb_erase <$> ((inr <$> bs): list fbyte) = bs.
-  Proof. induction bs as [|b bs IH]; [done|]. rewrite !fmap_cons IH. done. Qed.
-
   (** Reading the discriminant of an enum at variant [j] from the rest of its bytes, if no
       read of the discriminator overlaps the payload, through a guard [G] of the rest. *)
   Lemma wp_get_discr_rest E EL 𝔄l (j: fin (length 𝔄l)) l b1 b2 (G: iProp Σ) Φ :
@@ -837,7 +834,7 @@ Section discr.
     iIntros "!> G". iSplit; [done|]. iFrame.
   Qed.
 
-  Local Lemma enum_rest_atb_pure bk EL 𝔄l (j: fin (length 𝔄l)) l b1 b2 :
+  Lemma enum_rest_atb_pure bk EL 𝔄l (j: fin (length 𝔄l)) l b1 b2 :
     enum_rest_atb bk EL 𝔄l j l b1 b2 ⊢
       ⌜enum_rest_ok EL 𝔄l j b1 b2 ∧ loc_aligned l (syn_align (enumₛ EL 𝔄l))⌝.
   Proof. rewrite enum_rest_atb_eq. iIntros "(_ & _ & % & %)". done. Qed.

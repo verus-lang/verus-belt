@@ -570,7 +570,7 @@ Section xframe.
   Lemma pctx_xfree_ufit {𝔅 𝔄} (K: pctx 𝔅 𝔄) n : pctx_xfree K n → pctx_ufit K n.
   Proof. induction K; simpl; tauto. Qed.
 
-  Local Lemma elem_of_concat_lookup {A} (x: A) (ls: list (list A)) :
+  Lemma elem_of_concat_lookup {A} (x: A) (ls: list (list A)) :
     x ∈ concat ls ↔ ∃ ys, (∃ j, ls !! j = Some ys) ∧ x ∈ ys.
   Proof.
     induction ls as [|l ls IH]; simpl.

@@ -82,20 +82,12 @@ Section pcell_tail_example.
       { solve_typing. } { reflexivity. }
       iIntros (s). simpl_subst.
       (* PCell::new *)
-      tyapply type_let.
-      { apply (type_pcell_new_instr 0 S_ty). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_pcell_new_instr 0 S_ty)).
       iIntros (perm). simpl_subst.
       (* PCell::into_inner *)
-      tyapply type_let.
-      { apply (type_pcell_into_inner_instr 0 S_ty). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_pcell_into_inner_instr 0 S_ty)).
       iIntros (t). simpl_subst.
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[[l bs] xs] []] mask π. simpl.
     rewrite /trans_upper /trans_tail /ret_box /=. intros Hp g fb0 _ _. split; [done|].
@@ -145,19 +137,13 @@ Section pcell_tail_example.
       { solve_typing. } { reflexivity. }
       iIntros (ph). simpl_subst.
       (* s.head *)
-      tyapply type_let.
-      { apply (type_load_shr_ty_copy_instr α i32t); [apply _|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_load_shr_ty_copy_instr α i32t); [apply _|solve_typing]).
       iIntros (h). simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _]). apply tctx_drop_vplace_shr. }
       tyapply type_seq. { apply (type_resolve_val_instr ph (&shr{α} i32t)). apply resolve_just. }
       { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[l g] [[l' [g' x]] []]] mask π. simpl.
     rewrite /trans_upper /trans_tail /ret_z /=. intros [-> Hp]. split; [done|]. rewrite /trans_lower /=. intros _. destruct x. exact Hp.

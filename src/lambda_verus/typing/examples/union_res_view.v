@@ -107,31 +107,23 @@ Section union_res_view.
       tyapply type_seq.
       { apply (type_unfold_oplace_uniq_instr _ _ _ vx PTR_SIZE PHole Ut α). solve_typing. }
       { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_union_invalidate_leaf_oplace_instr (UL:=UL) _ _ _ vx PTR_SIZE (PUniq α PHole)
-          +[At; u32t] 1%fin); [apply _|simpl; solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_unfold_oplace_union_instr (UL:=UL) _ _ _ vx PTR_SIZE (PUniq α PHole)
-          +[At; u32t] [true; false]); [solve_uapart|simpl; solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_union_invalidate_leaf_oplace_instr (UL:=UL) _ _ _ vx PTR_SIZE (PUniq α PHole)
+          +[At; u32t] 1%fin); [apply _|simpl; solve_typing]).
+      tyseq (apply (type_unfold_oplace_union_instr (UL:=UL) _ _ _ vx PTR_SIZE (PUniq α PHole)
+          +[At; u32t] [true; false]); [solve_uapart|simpl; solve_typing]).
       tyapply type_seq.
       { apply (type_unfold_oplace_struct_instr _ _ _ vx PTR_SIZE AL (PUniq α (Fa None PHole))
           +[u32t; u32t]). solve_typing. }
       { solve_typing. } { reflexivity. }
       tyapply (type_newlft [α]). iIntros (γ).
-      tyapply type_let.
-      { apply (type_borrow_place_instr _ _ _ vx (POwn PTR_SIZE (PUniq α (Fa None (F0 (OfTy u32t)))))
-          γ u32t); [done|simpl; solve_typing..]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_borrow_place_instr _ _ _ vx (POwn PTR_SIZE (PUniq α (Fa None (F0 (OfTy u32t)))))
+          γ u32t); [done|simpl; solve_typing..]).
       iIntros (vr). simpl_subst.
       (* resolve x *)
-      tyapply type_seq.
-      { eapply (type_resolve_place_instr _ _ _ vx (POwn PTR_SIZE PHole)
+      tyseq (eapply (type_resolve_place_instr _ _ _ vx (POwn PTR_SIZE PHole)
           (UniqLty (NU (Some (Pa (UniqBlocked u32t γ) (OfTy u32t))) None) α) _ _ (λ _ _ _ _, True));
           [eapply lty_res_impl;
-            [apply lty_res_uniq_cpd; [solve_typing|solve_typing|done|done]|done]|by intros []|solve_lty_wf_to|done]. }
-      { solve_typing. } { reflexivity. }
+            [apply lty_res_uniq_cpd; [solve_typing|solve_typing|done|done]|done]|by intros []|solve_lty_wf_to|done]).
       tyapply type_let.
       { apply (type_val_int_instr u32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
@@ -162,15 +154,9 @@ Section union_res_view.
       { solve_typing. } { reflexivity. }
       iIntros (vc). simpl_subst.
       (* drop x *)
-      tyapply type_seq.
-      { apply (type_drop_oplace_res_instr _ _ _ vx PTR_SIZE (Z.of_nat PTR_SIZE)
-          (ResUniqLty NUa α)); [done|done|done|done]. }
-      { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      tyseq (apply (type_drop_oplace_res_instr _ _ _ vx PTR_SIZE (Z.of_nat PTR_SIZE)
+          (ResUniqLty NUa α)); [done|done|done|done]).
+      ty_jump_ret.
     }
     intros post [[lx m] []] mask π.
     rewrite /trans_upper /trans_tail /trans_lower /ret_c.
@@ -243,10 +229,8 @@ Section union_res_view.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vw α Wt). }
       { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_unfold_vplace_union_instr (UL:=WL) _ _ _ vw (PUniq α PHole) +[At; Bt] [true; true]);
-          [solve_uapart|simpl; solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_unfold_vplace_union_instr (UL:=WL) _ _ _ vw (PUniq α PHole) +[At; Bt] [true; true]);
+          [solve_uapart|simpl; solve_typing]).
       tyapply type_seq.
       { apply (type_unfold_vplace_struct_instr _ _ _ vw AL (PUniq α (Wa (Some (OfTy Bt)) PHole)) +[u32t; u32t]).
         solve_typing. }
@@ -257,10 +241,8 @@ Section union_res_view.
         solve_typing. }
       { solve_typing. } { reflexivity. }
       tyapply (type_newlft [α]). iIntros (β).
-      tyapply type_let.
-      { apply (type_share_place_instr _ _ _ vw (PUniq α (Wa (Some (Pb (OfTy u16t) (OfTy u16t))) (F0 (OfTy u32t)))) β
-          (OfTy u32t) u32t); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_share_place_instr _ _ _ vw (PUniq α (Wa (Some (Pb (OfTy u16t) (OfTy u16t))) (F0 (OfTy u32t)))) β
+          (OfTy u32t) u32t); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
       iIntros (vx). simpl_subst.
       tyapply (type_newlft [α]). iIntros (δ).
       tyapply type_let.
@@ -293,11 +275,7 @@ Section union_res_view.
       (* the dead shared references are dropped *)
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; apply tctx_incl_resolve_head. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [m []] mask π.
     rewrite /trans_upper /trans_tail /trans_lower /ret_none /=.

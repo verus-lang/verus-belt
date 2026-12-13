@@ -98,6 +98,19 @@ Section lft_contexts.
     iApply guards_refl.
   Qed.
 
+  (** The same, with the guard of the half token at a lifetime [κ] whose token [L] guards
+      (e.g. from [lctx_lft_alive]). *)
+  Lemma llctx_interp_make_guarded_lft `{fractional.frac_logicG Σ} (L : llctx) κ (E: coPset) :
+    (↑NllftG ⊆ E) →
+    (llctx_interp L &&{↑NllftG}&&> @[κ]) -∗ llctx_interp L ={E}=∗ ∃ (γ: gname),
+      fractional.half γ ∗ fractional.half γ ∗ (fractional.half γ &&{↑NllftG}&&> llctx_interp L) ∗
+      (fractional.half γ &&{↑NllftG}&&> @[κ]) ∗
+      □ (fractional.half γ -∗ fractional.half γ ={↑NllftG}=∗ llctx_interp L).
+  Proof.
+    iIntros (?) "#Alv L". iMod (llctx_interp_make_guarded with "L") as (γ) "(H1 & H2 & #G & #B)"; [done|].
+    iModIntro. iExists γ. iFrame "H1 H2 G B". by iApply (guards_transitive with "G Alv").
+  Qed.
+
   Context (E : elctx) (L : llctx).
 
   (* Lifetime inclusion *)

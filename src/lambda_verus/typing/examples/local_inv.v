@@ -44,11 +44,7 @@ Section local_inv_example.
       tyapply (type_endlft _ _ _ _ κ).
       { solve_typing. }
       { apply unblock_tctx_nil. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[l [N c]] []] mask π [HN Hpost].
     rewrite /trans_upper /trans_tail /ret_unit /=. split; [done|]. intros v Hv.

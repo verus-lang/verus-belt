@@ -218,33 +218,8 @@ Lemma wp_cumulative_time_receipt2 E e Φ :
   (⧗2 -∗ WP e @ (E∖↑advN) {{ v, Φ v }}) -∗
   WP e @ E {{ Φ }}. 
 Proof.
-  rewrite !wp_unfold /wp_pre /=. iIntros (-> ?) "#TIME Hwp".
-  iIntros (?????) "[Hσ Ht]".
-  iMod persistent_time_receipt_0 as "⧖".
-  iMod (step_cumulative_time_receipt with "TIME Ht ⧖") as "[%ns1 [Ht [EnFalse [[⧗1 ⧗2] Hclose]]]]"=>//. { solve_ndisj. }
-  iDestruct ("Hwp" with "⧗2") as "Hwp".
-  iMod ("Hwp" $! _ (ns-1)%nat _ [] 0%nat with "[$]") as "[$ Hwp]".
-  iIntros "!>" (e2 σ2 efs stp) "credit".
-  iDestruct "credit" as "[Hc1 credit]".
-  rewrite (sum_advance_credits_ge1 (ns+1)); last by lia.
-  iDestruct "credit" as "[credit1 credit2]".
-  iCombine "credit2 Hc1" as "credit2".
-  replace (ns - 1 + 1)%nat with ns by lia.
-  replace (ns + 1 - 1)%nat with ns by lia.
-  iMod ("Hwp" $! e2 σ2 efs stp with "credit2") as "Hwp".
-  iIntros "!> !>". iMod "Hwp". iModIntro.
-  iApply (step_fupdN_nmono (sum_advance_credits (ns))); first by lia.
-  iApply (step_fupdN_wand with "Hwp"). iIntros ">([$ Ht] & Hwp & $)".
-  replace (S (ns - 1))%nat with ns by lia.
-  iMod ("Hclose" with "[EnFalse Ht credit1]") as "?". {
-    iFrame. iApply (lc_weaken with "credit1"). 
-    rewrite !Nat.add_1_r.
-    cbn [Nat.pow].
-    opose proof (advance_credits_mono (2 * 2 ^ ns) (2 * (2 * 2 ^ ns)) _);nia.
-  }
-  iFrame.
-  iApply (wp_wand with "[Hwp]"); [iApply (wp_mask_mono with "Hwp"); solve_ndisj|].
-  iIntros "!> % H". by iApply "H".
+  iIntros (??) "#TIME Hwp". iMod persistent_time_receipt_0 as "⧖".
+  by iApply (wp_cumulative_time_receipt_linear with "TIME ⧖").
 Qed.
 
 Lemma wp_cumulative_time_receipt1 E e Φ :
@@ -253,35 +228,8 @@ Lemma wp_cumulative_time_receipt1 E e Φ :
   (⧗1 -∗ WP e @ (E∖↑advN) {{ v, Φ v }}) -∗
   WP e @ E {{ Φ }}.
 Proof.
-  rewrite !wp_unfold /wp_pre /=. iIntros (-> ?) "#TIME Hwp".
-  iIntros (?????) "[Hσ Ht]".
-  iMod persistent_time_receipt_0 as "⧖".
-  iMod (step_cumulative_time_receipt with "TIME Ht ⧖") as "[%ns1 [Ht [EnFalse [[_ ⧗ ] Hclose]]]]"=>//. { solve_ndisj. }
-  replace 2 with (1+1) by lia.
-  iDestruct "⧗" as "[⧗ _]".
-  iDestruct ("Hwp" with "⧗") as "Hwp".
-  iMod ("Hwp" $! _ (ns-1)%nat _ [] 0%nat with "[$]") as "[$ Hwp]".
-  iIntros "!>" (e2 σ2 efs stp) "credit".
-  iDestruct "credit" as "[Hc1 credit]".
-  rewrite (sum_advance_credits_ge1 (ns+1)); last by lia.
-  iDestruct "credit" as "[credit1 credit2]".
-  iCombine "credit2 Hc1" as "credit2".
-  replace (ns - 1 + 1)%nat with ns by lia.
-  replace (ns + 1 - 1)%nat with ns by lia.
-  iMod ("Hwp" $! e2 σ2 efs stp with "credit2") as "Hwp".
-  iIntros "!> !>". iMod "Hwp". iModIntro.
-  iApply (step_fupdN_nmono (sum_advance_credits (ns))); first by lia.
-  iApply (step_fupdN_wand with "Hwp"). iIntros ">([$ Ht] & Hwp & $)".
-  replace (S (ns - 1))%nat with ns by lia.
-  iMod ("Hclose" with "[EnFalse Ht credit1]") as "?". {
-    iFrame. iApply (lc_weaken with "credit1"). 
-    rewrite !Nat.add_1_r.
-    cbn [Nat.pow].
-    nia.
-  }
-  iFrame.
-  iApply (wp_wand with "[Hwp]"); [iApply (wp_mask_mono with "Hwp"); solve_ndisj|].
-  iIntros "!> % H". by iApply "H".
+  iIntros (??) "#TIME Hwp". iApply (wp_cumulative_time_receipt2 with "TIME"); [done|].
+  iIntros "⧗". iDestruct (cumulative_time_receipt_sep 1 1 with "⧗") as "[⧗ _]". by iApply "Hwp".
 Qed.
 
 Lemma wp_persistent_time_receipt n E e Φ :
@@ -299,47 +247,12 @@ Proof.
   iApply ("Hwp" with "£ ⧖S").
 Qed.
 
-(** A persistent time receipt at a pure step, whose continuation is at the full mask
-    [E] (in [wp_persistent_time_receipt], the rest of the expression is at [E∖↑advN]):
-    the expression after the step may use time receipts again. *)
-Lemma wp_pure_persistent_time_receipt n E e1 e2 Φ :
-  TCEq (to_val e1) None → PureExec True 1 e1 e2 → ↑advN ∪ ↑timeN ⊆ E →
-  time_ctx -∗ ⧖n -∗
-  (£(advance_credits n) -∗ ⧖(S n) -∗ WP e2 @ E {{ Φ }}) -∗
-  WP e1 @ E {{ Φ }}.
-Proof.
-  intros Htv Hpe ?. have [Hsafe Hdet] : pure_step e1 e2 by apply nsteps_once_inv, Hpe.
-  have He : to_val e1 = None by inversion Htv.
-  iIntros "#TIME #⧖ Hwp". iEval (rewrite wp_unfold /wp_pre /= He).
-  iIntros (σ1 ns κ κs nt) "[Hσ Ht]".
-  iMod persistent_time_receipt_0 as "⧖0".
-  iMod (step_cumulative_time_receipt with "TIME Ht ⧖0") as "[%ns1 [Ht [EnFalse [[_ ⧗ ] Hclose]]]]"=>//.
-  { solve_ndisj. }
-  replace 2 with (1+1) by lia.
-  iDestruct "⧗" as "[⧗ _]".
-  iMod (fupd_mask_subseteq ∅) as "Hclose'"; [set_solver|].
-  iModIntro. iSplit; [iPureIntro; by apply reducible_no_obs_reducible|].
-  iIntros (e2' σ2 efs Hstep) "credit".
-  destruct (Hdet _ _ _ _ _ Hstep) as (-> & -> & -> & ->).
-  iDestruct "credit" as "[_ credit]".
-  rewrite (sum_advance_credits_ge1 (ns+1)); last by lia.
-  iDestruct "credit" as "[credit1 _]".
-  iIntros "!> !> !>". iApply step_fupdN_intro; [done|]. iNext.
-  iMod "Hclose'" as "_". iMod (time_interp_step with "Ht") as "Ht".
-  replace (S (ns - 1))%nat with ns by lia.
-  iMod ("Hclose" with "[EnFalse Ht credit1]") as "Ht".
-  { iFrame. iApply (lc_weaken with "credit1").
-    rewrite !Nat.add_1_r. cbn [Nat.pow]. nia. }
-  iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗ ⧖") as "[⧖S £]";
-    first by solve_ndisj.
-  iModIntro. iFrame "Hσ Ht". iSplitL; [|done].
-  replace (n + 1)%nat with (S n) by lia. iApply ("Hwp" with "£ ⧖S").
-Qed.
-
-(** The same, with the credits before the step: they are spent by an update [Hpre] (at
-    [E∖↑advN]) that gives the premise [φ] of the pure step, and some [R] for the
-    continuation (at the full mask [E]). E.g. [φ] is the alignment of a location, known by
-    opening a guard. *)
+(** A persistent time receipt at a pure step, whose continuation is at the full mask [E] (in
+    [wp_persistent_time_receipt], the rest of the expression is at [E∖↑advN]): the expression
+    after the step may use time receipts again. The credits are given before the step: they
+    are spent by an update [Hpre] (at [E∖↑advN]) that gives the premise [φ] of the pure step,
+    and some [R] for the continuation (at the full mask [E]). E.g. [φ] is the alignment of a
+    location, known by opening a guard. *)
 Lemma wp_pure_persistent_time_receipt_pre n E e1 e2 (φ : Prop) (R : iProp Σ) Φ :
   TCEq (to_val e1) None → PureExec φ 1 e1 e2 → ↑advN ∪ ↑timeN ⊆ E →
   time_ctx -∗ ⧖n -∗
@@ -1090,53 +1003,10 @@ Proof.
   iSplitR "HΦ G"; [by iFrame|]. by iApply "HΦ".
 Qed.
 
-(** The general form: [G] guards some [P] that contains a fraction of bytes [bs] with
-    [Ψ bs], which all decode to [v]; [Ψ] may give the alignment of [l] (known once the guard
-    is opened, e.g. below a shared reference). *)
-Lemma wp_load_na_guarded_gen E l m v G P (Ψ : list abyte → Prop) d :
-  ↑naN ⊆ E → (∀ bs, Ψ bs → loc_aligned l (mty_align m)) →
-  (∀ bs, Ψ bs → decode_value m bs = Some v) →
-  {{{ (G &&{↑naN; d}&&> P) ∗ □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ l ↦b bs ∗ (l ↦b bs -∗ P)) ∗
-      G ∗ £(2*d) }}}
-    Load Na1Ord m (MLit $ VPtr l) @ E
-  {{{ RET MLitV v; G }}}.
-Proof.
-  iIntros (? Hal HΨ Φ) "(#Guard & #HP & G & £) HΦ".
-  iApply wp_lift_base_step; auto.
-  iIntros (σ1 stepcnt κ κs n) "[Hσ Ht]". heap_split.
-  iMod (bytes_ctx_read_begin_guarded _ _ _ Ψ (mty_size m) with "£ Guard HP G HB")
-    as (i bs) "(%HΨbs & %Hrange & HB & Tok)";
-    [done|intros ??; by eapply decode_value_length, HΨ|].
-  have Hdec := HΨ _ HΨbs. have Hlen := decode_value_length _ _ _ Hdec.
-  have {}Hal := Hal _ HΨbs. have Hrange' := Hrange.
-  iApply fupd_mask_intro; first set_solver. iIntros "Hclose". iSplit.
-  { iPureIntro. eexists _, _, _, _. by eapply LoadNa1S. }
-  iNext; iIntros (e2 σ2 efs Hstep); inv_head_step. iMod "Hclose" as "_".
-  iMod (time_interp_step with "Ht") as "$". iIntros "credit !>".
-  iSplitR "HΦ Tok credit".
-  { iExists hF. rewrite -Hlen. iFrame. iPureIntro.
-    eapply heap_freeable_rel_dom; [|done]. intros ?. by rewrite is_Some_mem_alter. }
-  iSplit; last done.
-  clear dependent σ1 hF. iApply wp_lift_atomic_base_step_no_fork; auto.
-  iIntros (σ1 stepcnt' κ' κs' n') "[Hσ Ht]".
-  iMod (time_interp_step with "Ht") as "$". heap_split.
-  iMod (bytes_ctx_read_end_guarded with "HB Tok") as "(%Hrange & HB & G)".
-  iMod (lc_fupd_elim_later with "credit G") as "G".
-  have Hrange' := Hrange.
-  iModIntro; iSplit.
-  { iPureIntro. eexists _, _, _, _. by eapply LoadNa2S. }
-  iNext. iIntros (e2 σ2 efs Hstep) "credit2 !>"; inv_head_step.
-  match goal with H : mem_range _ _ _ ?bs' |- _ =>
-    have Heq := mem_range_det _ _ _ _ _ _ Hrange' H ltac:(lia) end. subst.
-  match goal with H : decode_value _ _ = Some _ |- _ => rewrite Hdec in H; simplify_eq end.
-  iSplit; [done|]. iSplitR "HΦ G".
-  { iExists hF. rewrite -Hlen. iFrame. iPureIntro.
-    eapply heap_freeable_rel_dom; [|done]. intros ?. by rewrite is_Some_mem_alter. }
-  by iApply "HΦ".
-Qed.
-
-(** The same, when the bytes need not all decode to the same value: the result is the
-    value of the bytes of one of the openings. *)
+(** A guarded load: [G] guards some [P] that contains a fraction of bytes [bs] with [Ψ bs],
+    which all decode to some value; [Ψ] may give the alignment of [l] (known once the guard is
+    opened, e.g. below a shared reference). The result is the value of the bytes of one of the
+    openings. *)
 Lemma wp_load_na_guarded_ex E l m G P (Ψ : list abyte → Prop) d :
   ↑naN ⊆ E → (∀ bs, Ψ bs → loc_aligned l (mty_align m)) →
   (∀ bs, Ψ bs → is_Some (decode_value m bs)) →
@@ -1178,6 +1048,21 @@ Proof.
     eapply heap_freeable_rel_dom; [|done]. intros ?. by rewrite is_Some_mem_alter. }
   iApply "HΦ". iFrame "G". iPureIntro. eauto.
 Qed.
+(** The same, when the bytes all decode to [v]. *)
+Lemma wp_load_na_guarded_gen E l m v G P (Ψ : list abyte → Prop) d :
+  ↑naN ⊆ E → (∀ bs, Ψ bs → loc_aligned l (mty_align m)) →
+  (∀ bs, Ψ bs → decode_value m bs = Some v) →
+  {{{ (G &&{↑naN; d}&&> P) ∗ □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ l ↦b bs ∗ (l ↦b bs -∗ P)) ∗
+      G ∗ £(2*d) }}}
+    Load Na1Ord m (MLit $ VPtr l) @ E
+  {{{ RET MLitV v; G }}}.
+Proof.
+  iIntros (? Hal HΨ Φ) "H HΦ".
+  iApply (wp_load_na_guarded_ex with "H"); [done|done|intros bs Hb; by rewrite (HΨ bs Hb)|].
+  iIntros "!>" (w) "[(%bs & %Hb & %Hd) G]". rewrite HΨ in Hd; [|done]. injection Hd as <-.
+  by iApply "HΦ".
+Qed.
+
 
 Lemma wp_load_na_guarded E l m bs v G d :
   ↑naN ⊆ E → loc_aligned l (mty_align m) → decode_value m bs = Some v →

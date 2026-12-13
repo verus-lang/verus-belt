@@ -794,13 +794,6 @@ Section minirust_ops.
     iIntros (i Hi). by iApply (freeable_sz_alive with "σ F").
   Qed.
 
-  Lemma own_ty_gho_valid {𝔄} `{!Sized 𝔄} n (ty: type 𝔄) x d g tid :
-    (own_ty n ty).(ty_gho_own) x d g tid -∗ ⌜ptr_valid_range x.1.1 (ty_bsize ty)⌝.
-  Proof.
-    iIntros "Own". destruct d as [|d]; [done|].
-    iDestruct "Own" as "(_ & (_ & %Hv) & _)". by rewrite ty_vvalid_sized in Hv.
-  Qed.
-
   (** The rules for a value [po ◁ᵥ tyo] that owns the [sz] bytes at [lo y]. *)
   Local Lemma type_offset_inb_gen_instr {𝔅} `{!NoCell 𝔅} (tyo: type 𝔅) (lo: ~~𝔅 → loc) (sz: nat)
       p1 p2 po E L I :

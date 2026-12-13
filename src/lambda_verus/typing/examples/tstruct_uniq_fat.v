@@ -107,10 +107,8 @@ Section tstruct_uniq_fat_example.
       (* s as a place, its referent unfolded with the tail as a leaf *)
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs κ S_ty). }
       { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_unfold_vplace_tstruct_instr _ _ _ vs S_head (PUniq κ PHole)
-          (+[usizet]: typel [intₛ usize]) i32t); [by eexists|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_unfold_vplace_tstruct_instr _ _ _ vs S_head (PUniq κ PHole)
+          (+[usizet]: typel [intₛ usize]) i32t); [by eexists|solve_typing]).
       tyapply (type_newlft [ϝ]). iIntros (β).
       (* &mut s.data, at β *)
       tyapply type_let.
@@ -164,9 +162,7 @@ Section tstruct_uniq_fat_example.
       { apply (type_vplace_slice_join_path_instr _ _ _ vr (PUniq β PHole) PHole i32t vi);
           [done|done|solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_to_uniq_instr _ _ _ vr β i32t); solve_typing. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_slice_to_uniq_instr _ _ _ vr β i32t); solve_typing).
       (* drop r *)
       tyapply type_seq.
       { apply (type_resolve_val_instr vr (&uniq{β} (slice_ty i32t))). apply uniq_bor.uniq_resolve. solve_typing. }
@@ -178,18 +174,12 @@ Section tstruct_uniq_fat_example.
         apply (unblock_tctx_vplace_deep _ β (Kdat κ (OfTy usizet)) (slice_ty i32t)); [done|solve_typing|].
         apply unblock_tctx_nil. }
       (* fold *s back, s as a borrow, return (s, n) *)
-      tyapply type_seq.
-      { apply (type_fold_vplace_tstruct_instr _ _ _ vs S_head (PUniq κ PHole)
-          (+[usizet]: typel [intₛ usize]) i32t); [by eexists|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_fold_vplace_tstruct_instr _ _ _ vs S_head (PUniq κ PHole)
+          (+[usizet]: typel [intₛ usize]) i32t); [by eexists|solve_typing]).
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_vplace_to_uniq. }
       simpl. fold S_ty.
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { apply resolve_tctx_cons_just. apply resolve_tctx_nil. }
-      { reflexivity. }
+      ty_jump_ret with (apply resolve_tctx_cons_just; apply resolve_tctx_nil).
     }
     intros post [s [i [v []]]] mask π. simpl.
     rewrite /trans_upper /trans_tail /trans_lower /ret_sn /=.

@@ -150,11 +150,7 @@ Section niche.
         tyapply type_let. { apply (type_val_int_instr i32 0), in_range_0. }
         { solve_typing. } { reflexivity. }
         iIntros (vz). simpl_subst.
-        tyexact type_jump.
-        { rewrite elem_of_list_singleton. reflexivity. }
-        { solve_typing. }
-        { solve_typing. }
-        { reflexivity. }
+        ty_jump_ret.
       - (* Some(_) *)
         tyapply type_seq.
         { apply (type_drop_oplace_instr _ _ _ vo 1 1
@@ -165,11 +161,7 @@ Section niche.
         tyapply type_let. { apply (type_val_int_instr i32 1), in_range_1. }
         { solve_typing. } { reflexivity. }
         iIntros (vz). simpl_subst.
-        tyexact type_jump.
-        { rewrite elem_of_list_singleton. reflexivity. }
-        { solve_typing. }
-        { solve_typing. }
-        { reflexivity. }
+        ty_jump_ret.
     }
     intros post [[[l bs] m] []] mask π. simpl.
     intros [Hnone Hsome]. destruct m as [[]|[v|[]]];
@@ -202,11 +194,7 @@ Section niche.
         tyapply type_let. { apply (type_val_int_instr i32 0), in_range_0. }
         { solve_typing. } { reflexivity. }
         iIntros (vz). simpl_subst.
-        tyexact type_jump.
-        { rewrite elem_of_list_singleton. reflexivity. }
-        { solve_typing. }
-        { solve_typing. }
-        { reflexivity. }
+        ty_jump_ret.
       - (* Some(_) *)
         tyapply type_seq.
         { apply (type_drop_oplace_deep_instr _ _ _ vb PTR_SIZE (Z.of_nat PTR_SIZE)
@@ -216,11 +204,7 @@ Section niche.
         tyapply type_let. { apply (type_val_int_instr i32 1), in_range_1. }
         { solve_typing. } { reflexivity. }
         iIntros (vz). simpl_subst.
-        tyexact type_jump.
-        { rewrite elem_of_list_singleton. reflexivity. }
-        { solve_typing. }
-        { solve_typing. }
-        { reflexivity. }
+        ty_jump_ret.
     }
     intros post [[[lb bs] [l1 m]] []] mask π. simpl.
     intros [Hnone Hsome]. destruct m as [[]|[v|[]]]; simpl; intros _;
@@ -252,11 +236,7 @@ Section niche.
         tyapply type_let. { apply (type_val_int_instr i32 0), in_range_0. }
         { solve_typing. } { reflexivity. }
         iIntros (vz). simpl_subst.
-        tyexact type_jump.
-        { rewrite elem_of_list_singleton. reflexivity. }
-        { solve_typing. }
-        { solve_typing. }
-        { reflexivity. }
+        ty_jump_ret.
       - (* Some(_) *)
         tyapply type_seq.
         { apply (type_drop_oplace_instr _ _ _ vo PTR_SIZE (Z.of_nat PTR_SIZE)
@@ -267,11 +247,7 @@ Section niche.
         tyapply type_let. { apply (type_val_int_instr i32 1), in_range_1. }
         { solve_typing. } { reflexivity. }
         iIntros (vz). simpl_subst.
-        tyexact type_jump.
-        { rewrite elem_of_list_singleton. reflexivity. }
-        { solve_typing. }
-        { solve_typing. }
-        { reflexivity. }
+        ty_jump_ret.
     }
     intros post [[[l bs] m] []] mask π. simpl.
     intros [Hnone Hsome]. destruct m as [[]|[v|[]]];
@@ -304,11 +280,7 @@ Section niche.
         tyapply type_let. { apply (type_val_int_instr i32 0), in_range_0. }
         { solve_typing. } { reflexivity. }
         iIntros (vz). simpl_subst.
-        tyexact type_jump.
-        { rewrite elem_of_list_singleton. reflexivity. }
-        { solve_typing. }
-        { solve_typing. }
-        { reflexivity. }
+        ty_jump_ret.
       - (* Some(_) *)
         tyapply type_seq.
         { apply (type_drop_oplace_deep_instr _ _ _ vb PTR_SIZE (Z.of_nat PTR_SIZE)
@@ -318,11 +290,7 @@ Section niche.
         tyapply type_let. { apply (type_val_int_instr i32 1), in_range_1. }
         { solve_typing. } { reflexivity. }
         iIntros (vz). simpl_subst.
-        tyexact type_jump.
-        { rewrite elem_of_list_singleton. reflexivity. }
-        { solve_typing. }
-        { solve_typing. }
-        { reflexivity. }
+        ty_jump_ret.
     }
     intros post [[[lb bs] [l1 m]] []] mask π. simpl.
     intros [Hnone Hsome]. destruct m as [[]|[v|[]]]; simpl; intros _;
@@ -354,11 +322,7 @@ Section niche.
         tyapply type_let. { apply (type_val_int_instr i32 0), in_range_0. }
         { solve_typing. } { reflexivity. }
         iIntros (vz). simpl_subst.
-        tyexact type_jump.
-        { rewrite elem_of_list_singleton. reflexivity. }
-        { solve_typing. }
-        { solve_typing. }
-        { reflexivity. }
+        ty_jump_ret.
       - (* Some(_) *)
         tyapply type_seq.
         { apply (type_drop_oplace_instr _ _ _ vo PTR_SIZE (Z.of_nat PTR_SIZE)
@@ -369,11 +333,7 @@ Section niche.
         tyapply type_let. { apply (type_val_int_instr i32 1), in_range_1. }
         { solve_typing. } { reflexivity. }
         iIntros (vz). simpl_subst.
-        tyexact type_jump.
-        { rewrite elem_of_list_singleton. reflexivity. }
-        { solve_typing. }
-        { solve_typing. }
-        { reflexivity. }
+        ty_jump_ret.
     }
     intros post [[[l bs] m] []] mask π. simpl.
     intros [Hnone Hsome]. destruct m as [[]|[v|[]]];
@@ -406,11 +366,7 @@ Section niche.
         tyapply type_let. { apply (type_val_int_instr i32 0), in_range_0. }
         { solve_typing. } { reflexivity. }
         iIntros (vz). simpl_subst.
-        tyexact type_jump.
-        { rewrite elem_of_list_singleton. reflexivity. }
-        { solve_typing. }
-        { solve_typing. }
-        { reflexivity. }
+        ty_jump_ret.
       - (* Some(_) *)
         tyapply type_seq.
         { apply (type_drop_oplace_deep_instr _ _ _ vb PTR_SIZE (Z.of_nat PTR_SIZE)
@@ -420,11 +376,7 @@ Section niche.
         tyapply type_let. { apply (type_val_int_instr i32 1), in_range_1. }
         { solve_typing. } { reflexivity. }
         iIntros (vz). simpl_subst.
-        tyexact type_jump.
-        { rewrite elem_of_list_singleton. reflexivity. }
-        { solve_typing. }
-        { solve_typing. }
-        { reflexivity. }
+        ty_jump_ret.
     }
     intros post [[[lb bs] [l1 m]] []] mask π. simpl.
     intros [Hnone Hsome]. destruct m as [[]|[v|[]]]; simpl; intros _;

@@ -80,11 +80,7 @@ Section get_first.
       tyapply typed_body_tctx_incl.
       { apply (tctx_incl_frame_r +[_] +[]). apply tctx_drop_vplace_uniq; [solve_typing|done|done]. }
       (* return the reborrow of field 0 *)
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [m []] mask π. simpl.
     destruct m as [[[[[l [x1 [x2 []]]] ξi] d] g] idx]. simpl.

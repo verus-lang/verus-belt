@@ -155,9 +155,7 @@ Section tstruct_fat_example.
       { apply (type_vplace_slice_join_path_instr _ _ _ vr (PUniq β PHole) PHole i32t vi);
           [done|done|solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
-      tyapply type_seq.
-      { apply (type_vplace_slice_to_uniq_instr _ _ _ vr β i32t); solve_typing. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_slice_to_uniq_instr _ _ _ vr β i32t); solve_typing).
       (* drop r *)
       tyapply type_seq.
       { apply (type_resolve_val_instr vr (&uniq{β} (slice_ty i32t))). apply uniq_bor.uniq_resolve. solve_typing. }
@@ -173,11 +171,7 @@ Section tstruct_fat_example.
       { eapply (tctx_incl_frame_l _ _ +[_; _]).
         (eapply tctx_incl_trans; [by apply (tctx_fold_oplace_tstruct _ _ _ _ S_head PHole (+[usizet]: typel [intₛ usize]) i32t)|]; apply tctx_oplace_to_own). }
       simpl. fold S_ty.
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { apply resolve_tctx_cons_just. apply resolve_tctx_nil. }
-      { reflexivity. }
+      ty_jump_ret with (apply resolve_tctx_cons_just; apply resolve_tctx_nil).
     }
     intros post [[[l bs] x] [i [v []]]] mask π [Hi Hp].
     destruct x as [n [xs []]].
@@ -253,9 +247,7 @@ Section tstruct_fat_example.
       { solve_typing. } { reflexivity. }
       iIntros (vn). simpl_subst.
       (* s.len() *)
-      tyapply type_let.
-      { apply (type_slice_len_instr β i32t vs). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_slice_len_instr β i32t vs)).
       iIntros (vk). simpl_subst.
       (* drop s *)
       tyapply type_seq.
@@ -271,11 +263,7 @@ Section tstruct_fat_example.
       { eapply (tctx_incl_frame_l _ _ +[_; _]).
         (eapply tctx_incl_trans; [by apply (tctx_fold_oplace_tstruct _ _ _ _ S_head PHole (+[usizet]: typel [intₛ usize]) i32t)|]; apply tctx_oplace_to_own). }
       simpl. fold S_ty.
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { apply resolve_tctx_nil. }
-      { reflexivity. }
+      ty_jump_ret with (apply resolve_tctx_nil).
     }
     intros post [[[l bs] x] []] mask π Hp.
     rewrite /trans_upper /trans_tail /trans_lower /ret_bnk /=.
@@ -342,9 +330,7 @@ Section tstruct_fat_example.
       { solve_typing. } { reflexivity. }
       iIntros (vn). simpl_subst.
       (* t.len() *)
-      tyapply type_let.
-      { apply (type_slice_len_instr α i32t vt). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_slice_len_instr α i32t vt)).
       iIntros (vk). simpl_subst.
       (* drop t, and s *)
       tyapply type_seq.
@@ -352,11 +338,7 @@ Section tstruct_fat_example.
       { solve_typing. } { reflexivity. }
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _]). apply tctx_drop_vplace_shr. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[l x] []] mask π Hp.
     destruct x as [n [xs []]].

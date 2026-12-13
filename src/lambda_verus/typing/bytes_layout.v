@@ -1342,10 +1342,6 @@ Section btree.
   Lemma bt_marks_concat ts : bt_marks (bt_concat ts) = concat (bt_marks <$> ts).
   Proof. apply bt_marks_BT, length_concat_marks. Qed.
 
-  Lemma length_list_slice_le {A} o n (l: list A) : (o + n ≤ length l)%nat →
-    length (list_slice o n l) = n.
-  Proof. intros ?. rewrite /list_slice length_take length_drop. lia. Qed.
-
   (** A payload between two rests. *)
   Lemma bt_slice_mid b1 t b2 :
     bt_slice (length b1) (length (bt_bytes t)) (bt_mid b1 t b2) = bt_norm t.

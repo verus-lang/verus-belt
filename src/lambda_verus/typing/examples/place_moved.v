@@ -83,36 +83,26 @@ Section place_moved.
     rewrite /replace_payload. simpl_subst.
     tyapply typed_body_impl; last first. {
       (* move ( *x).0 out *)
-      tyapply type_let.
-      { apply (type_move_place_instr _ _ _ vx
-          (POwn 5 (PSum OL +[(); boxt]%T 1%fin (((1%positive, 0%Z), []), 0%Z) PHole)) boxt). }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_move_place_instr _ _ _ vx
+          (POwn 5 (PSum OL +[(); boxt]%T 1%fin (((1%positive, 0%Z), []), 0%Z) PHole)) boxt)).
       iIntros (vz). simpl_subst.
       (* ( *x).0 = y *)
-      tyapply type_seq.
-      { eapply (type_write_place_instr _ _ _ vx vy
+      tyseq (eapply (type_write_place_instr _ _ _ vx vy
           (POwn 5 (PSum OL +[(); boxt]%T 1%fin (((1%positive, 0%Z), []), 0%Z) PHole)) (Moved boxt) boxt);
-          [by apply pctx_wty_moved|apply lty_wres_moved|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+          [by apply pctx_wty_moved|apply lty_wres_moved|solve_typing]).
       (* drop z *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]). apply tctx_own_to_oplace. }
-      tyapply type_seq.
-      { apply (type_drop_oplace_instr _ _ _ vz 4 4 (OfTy i32t) (const (const True)));
-          [done|done|done|done|apply lty_resolve_just]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_drop_oplace_instr _ _ _ vz 4 4 (OfTy i32t) (const (const True)));
+          [done|done|done|done|apply lty_resolve_just]).
       (* fold the sum back; return x *)
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply (tctx_fold_oplace_sum _ _ _ _ PHole +[(); boxt]%T 1%fin)|].
         apply tctx_oplace_to_own. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[[[l bs] s] ζm] [b []]] mask π Hspec.
-    rewrite /trans_upper /trans_tail /trans_lower /ret_opt /=. intros _ fb _ _. apply Hspec.
+    rewrite /trans_upper /trans_tail /trans_lower /ret_opt. intros _ fb _ _. apply Hspec.
   Qed.
 
   (** A box whose contents have been moved out, field by field, is uninitialized again

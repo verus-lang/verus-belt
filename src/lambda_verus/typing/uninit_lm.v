@@ -38,12 +38,6 @@ Proof.
   rewrite /uninit_of /=. revert Hk. destruct (lm_kind (uninit_meta (syn_meta 𝔅))), (syn_pmeta y); done.
 Qed.
 
-(** ** Uninitialized memory at its value-dependent MiniRust type *)
-
-Local Lemma length_list_slice_le {A} o n (bs: list A) :
-  (o + n ≤ length bs)%nat → length (list_slice o n bs) = n.
-Proof. intros. rewrite /list_slice length_take length_drop. lia. Qed.
-
 Local Lemma decode_pad m bs : length bs = mty_size m → decode_value (pad_mty m) bs = Some (VTuple []).
 Proof. intros Hl. rewrite decode_value_tuple decide_True //. Qed.
 

@@ -101,8 +101,8 @@ Section unsize_uniq.
     cbn [of_val].
     eapply (tac_wp_pure []); [apply (pure_mk_tuple [VPtr l; VInt (Z.of_nat n)])|done|tc_solve|].
     simpl. iApply wp_value.
-    iMod (llctx_interp_make_guarded with "L") as (γ) "[H1 [H2 [#Ghalf #Halfback]]]"; [solve_ndisj|].
-    iDestruct (guards_transitive with "Ghalf Alv") as "#Gκ".
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γ)
+      "(H1 & H2 & #Ghalf & #Gκ & #Halfback)"; [solve_ndisj|].
     change 2 with (1 + 1). iDestruct "⧗" as "(⧗ & _)".
     iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗ ⧖") as "(_ & £)"; [done|].
     iDestruct (lc_weaken 1 with "£") as "£"; [rewrite /advance_credits; nia|].

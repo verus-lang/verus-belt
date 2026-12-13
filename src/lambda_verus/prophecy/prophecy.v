@@ -1224,7 +1224,7 @@ Qed.
     summary is never changed by resolutions, so it stays inside the view. *)
 
 (** Keep a pure consequence of a hypothesis without consuming it. *)
-Local Lemma keep_pure (P: iProp Σ) (φ: Prop) : (P ⊢ ⌜φ⌝) → P ⊢ ⌜φ⌝ ∗ P.
+Lemma keep_pure (P: iProp Σ) (φ: Prop) : (P ⊢ ⌜φ⌝) → P ⊢ ⌜φ⌝ ∗ P.
 Proof. intros H. apply (bi.pure_elim φ); [done|]. intros. iIntros "$". done. Qed.
 
 Local Lemma proph_toks_own q ζl : ζl ≠ [] →

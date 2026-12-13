@@ -52,29 +52,19 @@ Section place_struct.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
       iIntros (v7). simpl_subst.
-      tyapply type_seq.
-      { eapply (type_write_place_instr _ _ _ vx v7
+      tyseq (eapply (type_write_place_instr _ _ _ vx v7
           (POwn 12 (PField SL +[OfTy i32t] PHole +[OfTy i32t])) (OfTy i32t) i32t);
-          [by apply pctx_wty_same|apply resolve_just|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+          [by apply pctx_wty_same|apply resolve_just|solve_typing]).
       (* x.c *)
-      tyapply type_let.
-      { apply (type_read_place_instr _ _ _ vx
+      tylet (apply (type_read_place_instr _ _ _ vx
           (POwn 12 (PField SL +[OfTy i32t; OfTy i32t] PHole +[])) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+          [by constructor|apply _|solve_typing]).
       iIntros (vv). simpl_subst.
       (* drop x *)
-      tyapply type_seq.
-      { apply (type_drop_oplace_instr _ _ _ vx 12 12
+      tyseq (apply (type_drop_oplace_instr _ _ _ vx 12 12
           (StructLty SL +[OfTy i32t; OfTy i32t; OfTy i32t]) (const (const True)));
-          [done|done|done|done|apply lty_resolve_just]. }
-      { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+          [done|done|done|done|apply lty_resolve_just]).
+      ty_jump_ret.
     }
     intros post [[lx [a1 [a2 [a3 []]]]] []] mask π Hspec.
     rewrite /trans_upper /trans_tail /ret_z /=. auto.

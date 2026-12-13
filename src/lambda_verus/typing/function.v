@@ -553,7 +553,7 @@ Section fn_weaken_E.
   Proof.
     move=> Eq Sat. apply subtype_plain_type; [apply syn_bincl_id|].
     iIntros "_ !> _". iSplit; [iApply lft_incl_refl|].
-    iIntros (x tid) "#Gho". iSplit; [|by iIntros].
+    iIntros (x tid) "#Gho". iSplit; [|iIntros "_"; iExact "Gho"].
     by iApply (fn_gho_weaken_E _ _ _ _ _ 0%nat 0%nat).
   Qed.
 
@@ -602,7 +602,7 @@ Section fn_unwind.
   Proof.
     move=> Imp. apply subtype_plain_type; [apply syn_bincl_id|].
     iIntros "_ !> _". iSplit; [iApply lft_incl_refl|].
-    iIntros (x tid) "#Gho". iSplit; [|by iIntros].
+    iIntros (x tid) "#Gho". iSplit; [|iIntros "_"; iExact "Gho"].
     by iApply (fn_gho_unwind _ _ _ _ 0%nat 0%nat).
   Qed.
 

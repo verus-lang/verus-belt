@@ -104,33 +104,21 @@ Section place_res.
       { solve_typing. } { reflexivity. }
       iIntros (va). simpl_subst.
       (* ( *x.1).0: the resolved unique borrow is a shared reference to its referent *)
-      tyapply type_seq.
-      { apply (type_oplace_res_uniq_to_shr_instr _ _ _ vx (struct_size XL Xl)
-          (PField XL +[OwnPtrLty 4 (OfTy i32t)] PHole +[]) α Pt); [done|solve_typing]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_change_oplace_shr_instr _ _ _ vx (struct_size XL Xl)
+      tyseq (apply (type_oplace_res_uniq_to_shr_instr _ _ _ vx (struct_size XL Xl)
+          (PField XL +[OwnPtrLty 4 (OfTy i32t)] PHole +[]) α Pt); [done|solve_typing]).
+      tyseq (apply (type_change_oplace_shr_instr _ _ _ vx (struct_size XL Xl)
           (PField XL +[OwnPtrLty 4 (OfTy i32t)] PHole +[]) α PHole (OfTy Pt)
-          (StructLty PL +[OfTy i32t; OfTy i32t])); [solve_typing|done|done|by intros|solve_lty_wf_to]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_let.
-      { apply (type_read_place_instr _ _ _ vx
+          (StructLty PL +[OfTy i32t; OfTy i32t])); [solve_typing|done|done|by intros|solve_lty_wf_to]).
+      tylet (apply (type_read_place_instr _ _ _ vx
           (POwn (struct_size XL Xl) (PField XL +[OwnPtrLty 4 (OfTy i32t)] (PShr α (PField PL +[] PHole +[OfTy i32t])) +[]))
-          (OfTy i32t) i32t static); [by split|apply _|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+          (OfTy i32t) i32t static); [by split|apply _|solve_typing]).
       iIntros (vb). simpl_subst.
       (* drop x, freeing the inner box *)
-      tyapply type_seq.
-      { apply (type_drop_oplace_res_instr _ _ _ vx (struct_size XL Xl)
+      tyseq (apply (type_drop_oplace_res_instr _ _ _ vx (struct_size XL Xl)
           (Z.of_nat (struct_size XL Xl))
           (StructLty XL +[OwnPtrLty 4 (OfTy i32t); ShrLty (StructLty PL +[OfTy i32t; OfTy i32t]) α]));
-          [done|done|done|done]. }
-      { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+          [done|done|done|done]).
+      ty_jump_ret.
     }
     intros post [[lx [[lb z] [m []]]] []] mask π. simpl.
     intros Hspec. rewrite /trans_upper /trans_tail /ret_zz /=.
@@ -217,10 +205,8 @@ Section place_res.
       { solve_typing. } { reflexivity. }
       tyapply (type_newlft [α; β]). iIntros (γ).
       (* r = &mut ( **x).0, at γ (γ ⊑ α, β) *)
-      tyapply type_let.
-      { apply (type_borrow_place_instr _ _ _ vx (POwn PTR_SIZE (PUniq α (PUniq β (PField PL +[] PHole +[OfTy i32t]))))
-          γ i32t); [done|simpl; solve_typing..]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_borrow_place_instr _ _ _ vx (POwn PTR_SIZE (PUniq α (PUniq β (PField PL +[] PHole +[OfTy i32t]))))
+          γ i32t); [done|simpl; solve_typing..]).
       iIntros (vr). simpl_subst.
       (* resolve x *)
       tyapply type_seq.
@@ -269,22 +255,14 @@ Section place_res.
           i32t); [done|solve_typing|solve_typing|].
         apply unblock_tctx_nil. }
       (* ( **x).0 *)
-      tyapply type_let.
-      { apply (type_read_place_instr _ _ _ vx
+      tylet (apply (type_read_place_instr _ _ _ vx
           (POwn PTR_SIZE (PResUniq α (PUniq β (PField PL +[] PHole +[OfTy i32t])))) (OfTy i32t) i32t static);
-          [split; [by constructor|done]|apply _|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+          [split; [by constructor|done]|apply _|solve_typing]).
       iIntros (va). simpl_subst.
       (* drop x *)
-      tyapply type_seq.
-      { apply (type_drop_oplace_res_instr _ _ _ vx PTR_SIZE (Z.of_nat PTR_SIZE)
-          (ResUniqLty (UniqLty (StructLty PL +[OfTy i32t; OfTy i32t]) β) α)); [done|done|done|done]. }
-      { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      tyseq (apply (type_drop_oplace_res_instr _ _ _ vx PTR_SIZE (Z.of_nat PTR_SIZE)
+          (ResUniqLty (UniqLty (StructLty PL +[OfTy i32t; OfTy i32t]) β) α)); [done|done|done|done]).
+      ty_jump_ret.
     }
     intros post [[lx m] []] mask π. simpl.
     intros Hspec. rewrite /trans_upper /trans_tail /ret_zz /=.

@@ -59,18 +59,12 @@ Section place_pshr.
         apply (tctx_change_vplace_shr _ _ vx α PHole (OfTy (&shr{β} Pt))
           (ShrLty (StructLty PL +[OfTy i32t; OfTy i32t]) β)); [done|done|by intros|solve_lty_wf_to]. }
       (* ( **x).1 *)
-      tyapply type_let.
-      { apply (type_read_place_instr _ _ _ vx (PShr α (PShr β (PField PL +[OfTy i32t] PHole +[])))
-          (OfTy i32t) i32t static); [by split|apply _|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+      tylet (apply (type_read_place_instr _ _ _ vx (PShr α (PShr β (PField PL +[OfTy i32t] PHole +[])))
+          (OfTy i32t) i32t static); [by split|apply _|solve_typing]).
       iIntros (vv). simpl_subst.
       (* drop x *)
       tyapply typed_body_tctx_incl. { eapply tctx_incl_tail. apply tctx_drop_vplace_shr. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[l1 [l2 [z1 [z2 []]]]] []] mask π. simpl.
     rewrite /trans_upper /trans_tail /ret_z /=. auto.
@@ -110,17 +104,13 @@ Section place_pshr.
         solve_typing. }
       { solve_typing. } { reflexivity. }
       (* view **b as a pair with a box *)
-      tyapply type_seq.
-      { apply (type_change_oplace_shr_instr _ _ _ vb PTR_SIZE PHole α PHole
+      tyseq (apply (type_change_oplace_shr_instr _ _ _ vb PTR_SIZE PHole α PHole
           (OfTy Bt) (StructLty BL +[OfTy i32t; OwnPtrLty 4 (OfTy i32t)]));
-          [solve_typing|done|done|by intros|solve_lty_wf_to]. }
-      { solve_typing. } { reflexivity. }
+          [solve_typing|done|done|by intros|solve_lty_wf_to]).
       (* *( **b).1 *)
-      tyapply type_let.
-      { apply (type_read_place_instr _ _ _ vb
+      tylet (apply (type_read_place_instr _ _ _ vb
           (POwn PTR_SIZE (PShr α (PField BL +[OfTy i32t] (POwn 4 PHole) +[]))) (OfTy i32t) i32t static);
-          [by split|apply _|solve_typing]. }
-      { solve_typing. } { reflexivity. }
+          [by split|apply _|solve_typing]).
       iIntros (vv). simpl_subst.
       (* drop b *)
       tyapply type_seq.
@@ -128,11 +118,7 @@ Section place_pshr.
           (ShrLty (StructLty BL +[OfTy i32t; OwnPtrLty 4 (OfTy i32t)]) α)); [done|done|done|done|].
         apply lty_rslv_shr. }
       { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [[lb [l1 [z [[lb' w] []]]]] []] mask π. simpl.
     rewrite /trans_upper /trans_tail /ret_z /=. auto.
@@ -195,11 +181,7 @@ Section place_pshr.
         tyapply type_let. { by apply (type_val_int_instr i32 0). }
         { solve_typing. } { reflexivity. }
         iIntros (vz). simpl_subst.
-        tyexact type_jump.
-        { rewrite elem_of_list_singleton. reflexivity. }
-        { solve_typing. }
-        { solve_typing. }
-        { reflexivity. }
+        ty_jump_ret.
       - (* Some(v): read v *)
         tyapply type_let.
         { apply (type_read_place_instr _ _ _ vb
@@ -212,11 +194,7 @@ Section place_pshr.
             (ShrLty (SumLty OL +[(); i32t]%T 1%fin (OfTy i32t)) α)); [done|done|done|done|].
           apply lty_rslv_shr. }
         { solve_typing. } { reflexivity. }
-        tyexact type_jump.
-        { rewrite elem_of_list_singleton. reflexivity. }
-        { solve_typing. }
-        { solve_typing. }
-        { reflexivity. }
+        ty_jump_ret.
     }
     intros post [[lb [l1 s]] []] mask π. simpl.
     intros [Hnone Hsome]. destruct s as [[]|[v|[]]]; simpl.
@@ -273,21 +251,15 @@ Section place_pshr.
         solve_typing. }
       { solve_typing. } { reflexivity. }
       (* view ***x as a pair *)
-      tyapply type_seq.
-      { apply (type_change_vplace_shr_instr _ _ _ vx (PUniq α PHole) β PHole
-          (OfTy Pt) (StructLty PL +[OfTy i32t; OfTy i32t])); [solve_typing|done|done|by intros|solve_lty_wf_to]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_change_vplace_shr_instr _ _ _ vx (PUniq α PHole) β PHole
+          (OfTy Pt) (StructLty PL +[OfTy i32t; OfTy i32t])); [solve_typing|done|done|by intros|solve_lty_wf_to]).
       (* &( **x).0 *)
-      tyapply type_let.
-      { eapply (type_share_place_instr _ _ _ vx (PUniq α (PShr β (PField PL +[] PHole +[OfTy i32t])))
-          β (OfTy i32t) i32t); [done|by split|simpl; solve_typing..]. }
-      { solve_typing. } { reflexivity. }
+      tylet (eapply (type_share_place_instr _ _ _ vx (PUniq α (PShr β (PField PL +[] PHole +[OfTy i32t])))
+          β (OfTy i32t) i32t); [done|by split|simpl; solve_typing..]).
       iIntros (vr). simpl_subst.
       (* fold back *)
-      tyapply type_seq.
-      { apply (type_change_vplace_shr_instr _ _ _ vx (PUniq α PHole) β PHole
-          (StructLty PL +[OfTy i32t; OfTy i32t]) (OfTy Pt)); [solve_typing|done|done|by intros|solve_lty_wf_to]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_change_vplace_shr_instr _ _ _ vx (PUniq α PHole) β PHole
+          (StructLty PL +[OfTy i32t; OfTy i32t]) (OfTy Pt)); [solve_typing|done|done|by intros|solve_lty_wf_to]).
       tyapply type_seq.
       { apply (type_fold_vplace_shr_instr _ _ _ vx (PUniq α PHole) β Pt).
         solve_typing. }
@@ -299,11 +271,7 @@ Section place_pshr.
       { apply (type_resolve_val_instr vx (&uniq{α} (&shr{β} Pt))).
         apply uniq_bor.uniq_resolve. solve_typing. }
       { solve_typing. } { reflexivity. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { solve_typing. }
-      { reflexivity. }
+      ty_jump_ret.
     }
     intros post [m []] mask π. simpl.
     destruct m as [[[[[l [l' [z1 [z2 []]]]] ξi] d] g] idx]. simpl.

@@ -187,16 +187,6 @@ Section sum_any_deep.
       iSplitR; [done|]. iIntros "_ !>". by iFrame.
   Qed.
 
-  (** * Reading the discriminant *)
-
-  Local Lemma fb_erase_inr (bs: list abyte) : fb_erase <$> ((inr <$> bs): list fbyte) = bs.
-  Proof. induction bs as [|b bs IH]; [done|]. rewrite !fmap_cons IH. done. Qed.
-
-  Local Lemma enum_rest_atb_pure bk EL 𝔄l (j: fin (length 𝔄l)) l b1 b2 :
-    enum_rest_atb bk EL 𝔄l j l b1 b2 ⊢
-      ⌜enum_rest_ok EL 𝔄l j b1 b2 ∧ loc_aligned l (syn_align (enumₛ EL 𝔄l))⌝.
-  Proof. rewrite enum_rest_atb_eq. iIntros "(_ & _ & % & %)". done. Qed.
-
   (** Reading the discriminant of a sum place at variant [j] at a backend [bk]: from the rest of the bytes of the variant through the guard of
       the backend if no read of the discriminator overlaps the payload, else with the bytes of
       the payload, which owns them ([ltype_obownb_peek]). The node does not change. *)
@@ -489,11 +479,8 @@ Section sum_any_deep.
     wp_bind (GetDiscr _ (pctx_vexpr K p))%E.
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [solve_ndisj|].
     iIntros "£ #⧖S". iApply wp_fupd.
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
-      [solve_ndisj|].
-    iAssert (fractional.half γh &&{↑NllftG}&&>
-      @[pctx_lft K ⊓ static])%I as "#Hα0".
-    { iApply (guards_transitive with "Ghalf Alv"). }
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Ghalf & #Hα0 & #Halfback)"; [solve_ndisj|].
     iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
     { iApply (guards_transitive with "Hα0"). iApply llftl_intersect_incl_l. }
     iDestruct (lc_weaken (pctx_vacc_cred K D + 1) with "£") as "[£a £1]";

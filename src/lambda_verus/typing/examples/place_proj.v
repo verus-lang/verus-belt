@@ -57,23 +57,15 @@ Section place_proj.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
       (* let r = x[i] *)
-      tyapply type_let.
-      { eapply (type_read_proj_instr _ _ _ vx (POwn 12 PHole) _ [PjIndex vi] At);
-          [solve_proj_rd|apply _|solve_proj_skips; by rewrite /= eval_path_of_val|simpl; lia]. }
-      { solve_typing. } { reflexivity. }
+      tylet (eapply (type_read_proj_instr _ _ _ vx (POwn 12 PHole) _ [PjIndex vi] At);
+          [solve_proj_rd|apply _|solve_proj_skips; by rewrite /= eval_path_of_val|simpl; lia]).
       iIntros (vr). simpl_subst.
       (* x[i] = v *)
-      tyapply type_seq.
-      { eapply (type_write_proj_instr _ _ _ vx vv (POwn 12 PHole) [PjIndex vi] At);
-          [solve_proj_unf|done|apply resolve_just|solve_typing|solve_proj_skips; by rewrite /= eval_path_of_val|simpl; lia]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (eapply (type_write_proj_instr _ _ _ vx vv (POwn 12 PHole) [PjIndex vi] At);
+          [solve_proj_unf|done|apply resolve_just|solve_typing|solve_proj_skips; by rewrite /= eval_path_of_val|simpl; lia]).
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]); apply tctx_oplace_to_own. }
-      tyexact type_jump.
-      { rewrite elem_of_list_singleton. reflexivity. }
-      { solve_typing. }
-      { apply resolve_tctx_just. }
-      { reflexivity. }
+      ty_jump_ret with (apply resolve_tctx_just).
     }
     intros post [[[l bs] a] [i [v []]]] mask π [Hi Hspec].
     rewrite /trans_upper /trans_tail /trans_lower /ret_az /=.

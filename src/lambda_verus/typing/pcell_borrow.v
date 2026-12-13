@@ -58,13 +58,9 @@ Section cell_borrow.
     iDestruct (gcell_perm_guards with "Ga' Gb'") as "[GaD GbD]".
     iDestruct "Hp" as "(_ & #GI & _)".
     (* (L2f): freeze the contents at [κ]; the shared reference is to the frozen bytes *)
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Gh #Back]]]"; [solve_ndisj|].
-    iAssert (|={⊤}=> fractional.half γh ∗ (fractional.half γh &&{↑NllftG}&&> @[κ]))%I
-      with "[H1]" as ">[H1 #Gκ]".
-    { leaf_open "Gh" with "H1" as "[InterpL back]". { solve_ndisj. }
-      iDestruct (Alv with "LCNT InterpL E") as "#Alv".
-      iMod ("back" with "InterpL") as "$". iModIntro.
-      iApply (guards_transitive with "Gh Alv"). }
+    iDestruct (Alv with "LCNT L E") as "#Alv".
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Gh & #Gκ & #Back)"; [solve_ndisj|].
     iApply (wp_persistent_time_receipt with "TIME ⧖D"); [done|]. iIntros "£ _".
     iDestruct (lc_weaken ((S D + 1) + (1 + (S D + 1)) + (S dp + 1)) with "£") as "[[£1 £2] £3]";
       [rewrite /advance_credits; lia|].
@@ -121,13 +117,9 @@ Section cell_borrow.
     iApply (wp_persistent_time_receipt with "TIME ⧖D"); [done|]. iIntros "£ _".
     iDestruct (lc_weaken (1 + (5 + (S dp + 1) + (1 + (S dp + 1)) + (S dp + 1))) with "£")
       as "[£o £l]"; [rewrite /advance_credits; lia|].
-    iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Gh #Back]]]"; [solve_ndisj|].
-    iAssert (|={⊤ ∖ ↑advN}=> fractional.half γh ∗ (fractional.half γh &&{↑NllftG}&&> @[κ]))%I
-      with "[H1]" as ">[H1 #Gκ]".
-    { leaf_open "Gh" with "H1" as "[InterpL back]". { solve_ndisj. }
-      iDestruct (Alv with "LCNT InterpL E") as "#Alv".
-      iMod ("back" with "InterpL") as "$". iModIntro.
-      iApply (guards_transitive with "Gh Alv"). }
+    iDestruct (Alv with "LCNT L E") as "#Alv".
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Gh & #Gκ & #Back)"; [solve_ndisj|].
     (* open the borrow of the permission, to learn its registry entry and its [cell_id] *)
     iMod (uniq_body_open κ (cell_points_to_ty ty) with "LFT UNIQ Gκ Gκ Incl Body H1 H2 £o")
       as "(H2 & ⧗ & #⧖b & [Pt Gho] & Bytes & Close)".
