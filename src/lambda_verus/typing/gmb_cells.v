@@ -390,12 +390,6 @@ Section gcells_open.
   Lemma gtoks_cons a A : gtoks (a :: A) ⊣⊢ gmb_moving (S:=loc) a.1 a.2 ∗ gtoks A.
   Proof. by rewrite /gtoks big_sepL_cons. Qed.
 
-  Lemma fb_mix_plain bs bs' : length bs' = length bs → fb_mix (inr <$> bs) bs' = inr <$> bs'.
-  Proof.
-    revert bs'. induction bs as [|b bs IH]; intros [|b' bs'] Hlen; simpl in *; try done; try lia.
-    f_equal. apply IH. lia.
-  Qed.
-
   Lemma fb_mix_take n fbs bs : take n (fb_mix fbs bs) = fb_mix (take n fbs) (take n bs).
   Proof. by rewrite /fb_mix -zip_with_take. Qed.
 

@@ -167,10 +167,6 @@ Section lty_wf.
     | _ => False
     end.
 
-  (** The elements of a slice place are sized. *)
-  Definition lty_esized {𝔄} (lt: lty 𝔄) : Prop :=
-    match 𝔄 with sliceₛ 𝔅 => syn_sized 𝔅 | _ => False end.
-
   (** The fields of a struct with an unsized tail shared as a whole: the head fields are sized,
       the last one is a slice place of sized elements. *)
   Fixpoint ltys_tshrin {𝔅l} (lts: hlist lty 𝔅l) : Prop :=

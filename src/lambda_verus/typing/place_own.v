@@ -245,12 +245,6 @@ Section bkfrz.
       fun_ext=> π. by rewrite Ht Hb.
   Qed.
 
-  Lemma bkfrz_pbrel {𝔄} bk (ty: type 𝔄) l x fbs : bkfrz bk ty l x fbs -∗ ⌜∀ π, pbrel (vπ x π) fbs⌝.
-  Proof.
-    rewrite bkfrz_b. iIntros "(_ & %R & %fv & _ & [%Hb [%HR _]] & _)". iPureIntro. intros π.
-    apply (pbrel_fbytes R); [done|]. exact (proj1 (ty_fbytes_syn ty R x fbs) Hb).
-  Qed.
-
   Lemma bkfrz_aligned {𝔄} bk (ty: type 𝔄) l x fbs : bkfrz bk ty l x fbs -∗ ⌜loc_aligned l (ty_align ty)⌝.
   Proof. rewrite bkfrz_b. apply bytes_frz_b_aligned. Qed.
 

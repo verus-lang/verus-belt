@@ -3039,9 +3039,6 @@ Section pctx.
   Lemma le_add_sub_le (a b: nat) : a ≤ b → a + (b - a) ≤ b.
   Proof. lia. Qed.
 
-  Lemma ptr_valid_range_le l (n n': nat) : ptr_valid_range l n → n' ≤ n → ptr_valid_range l n'.
-  Proof. intros ??. rewrite -(shift_loc_0_nat l). eapply ptr_valid_range_shift; [done|lia]. Qed.
-
   (** The depth of the place is at least the number of owned pointers above the hole. *)
   Lemma pctx_obgownb_mode_le {iv: bool} {o v: bool} {𝔅 𝔄} bk (K: pctx 𝔅 𝔄) n pm m x ζm q r tπh Xh bkh
       tπ d g tid l :

@@ -837,10 +837,6 @@ Section bfacts_frepr.
     split_and!; [intros ???; by rewrite lookup_empty|done| |done]. intros ??. by rewrite lookup_nil.
   Qed.
 
-  Lemma mapM_app_Some {A B} (f: A → option B) l1 l2 m1 m2 :
-    mapM f l1 = Some m1 → mapM f l2 = Some m2 → mapM f (l1 ++ l2) = Some (m1 ++ m2).
-  Proof. rewrite !mapM_Some. by apply Forall2_app. Qed.
-
   (** Two slices side by side in a common registry. *)
   Lemma sfrepr_app {𝔅} (es1 es2: list (prfn 𝔅)) F1 F2 :
     length F1 = (length es1 * syn_bsize 𝔅)%nat →

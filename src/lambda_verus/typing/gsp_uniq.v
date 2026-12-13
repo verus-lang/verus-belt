@@ -453,15 +453,6 @@ Section gsp_lend_owned.
       ([†κ] ={↑Nllft}=∗ ▷ ∃ x' wπ', .PC[gsp_lentξ i ξi] x' wπ' ∗
         gsp_lent_body γ k upd i ξi pm tid x' wπ'))%I.
 
-  Local Lemma uniq_prvar_fst_irrel {𝔅} (x x' : ~~𝔅) ξi (π : proph_asn) :
-    (π (uniq_prvar x ξi)).1 = (π (uniq_prvar x' ξi)).1.
-  Proof.
-    rewrite /uniq_prvar /uniq_cell_tyi.
-    generalize (to_inh_syn_type (uniq_cell_dflt (@vπ 𝔅 x inhabitant))) as i.
-    generalize (to_inh_syn_type (uniq_cell_dflt (@vπ 𝔅 x' inhabitant))) as i'.
-    intros i' i. by rewrite (proof_irrel i i').
-  Qed.
-
   (** After [κ], the claim object gives the lender's element at the stored value [v'], which
       is the final value of the new borrow. *)
   Lemma gsp_lent_unblock E γ k (upd : ~~ℭ → ~~𝔄) κ ζi tid :

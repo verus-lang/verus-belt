@@ -97,12 +97,14 @@ Section own_ty.
       [∗ list] i ↦ b ∈ bs, if decide (in_field fs i) then emp else (l +ₗ i) ↦b [b].
 
 
-  (** Byte chunks at the fields [fs] and the padding make the bytes of the tuple. *)
-  Lemma bytes_fields_pad l (fs: list (nat * mty)) (bss: list (list abyte)) sz :
+  (** Byte chunks at the fields [fs] and the padding make the bytes of the tuple, whose slices
+      at the fields are the chunks. *)
+  Lemma bytes_fields_pad_sl l (fs: list (nat * mty)) (bss: list (list abyte)) sz :
     fields_disjoint fs → Forall (λ f, f.1 + mty_size f.2 ≤ sz)%nat fs →
     (∀ j f bs, fs !! j = Some f → bss !! j = Some bs → length bs = mty_size f.2) →
     ([∗ list] f; bs ∈ fs; bss, (l +ₗ Z.of_nat f.1) ↦b bs) ∗ pad_own l fs sz ⊢
-    ∃ bs, l ↦b bs ∗ ⌜length bs = sz⌝.
+    ∃ bs, l ↦b bs ∗ ⌜length bs = sz ∧
+      ∀ j f bsj, fs !! j = Some f → bss !! j = Some bsj → list_slice f.1 (mty_size f.2) bs = bsj⌝.
   Proof.
     iIntros (Hdisj Hin Hlj) "[Fs (%bs0 & %Hl0 & Hp)]".
     set ins := zip_with (λ (f: nat * mty) (bs: list abyte), (f.1, bs)) fs bss.
@@ -135,6 +137,17 @@ Section own_ty.
     - iApply (big_sepL_same_length with "Hp"); [by rewrite Hlbs|].
       intros i b b' Hb Hb'. case_decide as Hi; [done|].
       rewrite Hpadbs // Hb' in Hb. by injection Hb as <-.
+  Qed.
+
+  Lemma bytes_fields_pad l (fs: list (nat * mty)) (bss: list (list abyte)) sz :
+    fields_disjoint fs → Forall (λ f, f.1 + mty_size f.2 ≤ sz)%nat fs →
+    (∀ j f bs, fs !! j = Some f → bss !! j = Some bs → length bs = mty_size f.2) →
+    ([∗ list] f; bs ∈ fs; bss, (l +ₗ Z.of_nat f.1) ↦b bs) ∗ pad_own l fs sz ⊢
+    ∃ bs, l ↦b bs ∗ ⌜length bs = sz⌝.
+  Proof.
+    iIntros (Hdisj Hin Hlj) "H".
+    iDestruct (bytes_fields_pad_sl with "H") as (bs) "[Hbs [%Hl _]]"; [done..|].
+    iExists bs. by iFrame.
   Qed.
 
   (** ** Tuples at exact fancy bytes *)

@@ -157,25 +157,6 @@ Section view_laws.
       rewrite -(length_fmap (λ x, inl (PlaceIn x) : prfn 𝔄) ys) -H. apply length_arr_split.
   Qed.
 
-  (** The denotations of the element refinements of an array refinement. *)
-  Lemma prfn_den_arr_split {𝔄 k} (r: prfn (arrayₛ k 𝔄)) π :
-    prfn_den (𝔄:=sliceₛ 𝔄) (inr (arr_split r)) π = parray_to_list (prfn_den r π).
-  Proof.
-    destruct r as [[x|x₀ f fb]|rs]; cbn [arr_split prfn_den]; apply list_eq=> j.
-    - rewrite parray_vπ_to_list !list_lookup_fmap.
-      destruct (array_to_list x !! j); simpl; [by rewrite prfn_den_in|done].
-    - rewrite list_lookup_fmap list_lookup_imap.
-      destruct (array_to_list x₀ !! j) as [y|] eqn:Hj; simpl.
-      + rewrite prfn_den_inl /=.
-        have Hjk : j < k by rewrite -(length_array_to_list x₀); eapply lookup_lt_Some.
-        have [z Hz] : is_Some (parray_to_list (F:=proph_interp_of_syn_type) (f π) !! j).
-        { apply lookup_lt_is_Some_2. by rewrite length_parray_to_list. }
-        rewrite Hz. done.
-      + symmetry. apply lookup_ge_None. apply lookup_ge_None in Hj.
-        rewrite length_array_to_list in Hj. by rewrite length_parray_to_list.
-    - by rewrite (parray_to_list_pmap (λ _ r', prfn_den r' π)).
-  Qed.
-
   (** ** The positions inside the referents of unique borrows
 
       The views of the nodes of the referent of a unique borrow outside the views of shared
@@ -2390,18 +2371,6 @@ Section lty_share_view2.
     rewrite andb_true_iff IH. split; [intros [??]; by constructor|by intros [??]%HForall_cons_inv].
   Qed.
 
-  Local Lemma elem_of_concat_lookup {A} (x: A) (ls: list (list A)) :
-    x ∈ concat ls ↔ ∃ ys, (∃ j, ls !! j = Some ys) ∧ x ∈ ys.
-  Proof.
-    induction ls as [|l ls IH]; simpl.
-    - split; [set_solver|]. by intros (ys & (j & ?) & _).
-    - rewrite elem_of_app IH. split.
-      + intros [Hx|(ys & (j & Hj) & Hx)]; [exists l; split; [by exists 0|done]|].
-        exists ys. split; [by exists (S j)|done].
-      + intros (ys & ([|j] & Hj) & Hx); simpl in Hj; [injection Hj as ->; by left|].
-        right. exists ys. split; [by exists j|done].
-  Qed.
-
   (** The exclusive bytes of a union lie in the fields of their places. *)
   Local Lemma elem_of_union_excl UL 𝔄l (Xs: list (list nat)) k :
     k ∈ union_excl UL 𝔄l Xs → ∃ (j: nat) ks k', Xs !! j = Some ks ∧ k' ∈ ks ∧
@@ -3450,10 +3419,6 @@ Section lty_share_view4.
       + apply elem_of_list_fmap. by exists k'.
   Qed.
 
-  Local Lemma length_concat_const {A} (ls: list (list A)) n :
-    Forall (λ l, length l = n) ls → length (concat ls) = (length ls * n)%nat.
-  Proof. induction 1; simpl; [done|]. rewrite length_app. lia. Qed.
-
   (** The bytes of the elements of an array, of [sz] bytes each. *)
   Lemma sv_bytes_elems κ κe Xe (nc: bool) (bπs: list (proph (list fbyte))) (sz g: nat) l :
     (∀ j bπ', bπs !! j = Some bπ' → ∀ π, length (bπ' π) = sz) →
@@ -3602,7 +3567,7 @@ Section lty_share_view4.
     { intros π. rewrite Hbt /elems_tree /bt_concat /= -!list_fmap_compose. done. }
     rewrite length_fmap -Hlb Hn. rewrite (_: syn_vbsize xs = (n * sz)%nat); [|by rewrite /= Hn]. iSplit.
     - iApply (sv_bytes_proph with "S"). intros π. by rewrite Hbb.
-    - iPureIntro. intros _ π. rewrite Hbb (length_concat_const _ sz).
+    - iPureIntro. intros _ π. rewrite Hbb (length_concat_const sz).
       + by rewrite !length_fmap -Hlb Hn.
       + apply Forall_lookup=> j b Hj. rewrite list_lookup_fmap in Hj.
         destruct (((λ bπ' π, bt_bytes (bπ' π)) <$> bπs) !! j) as [bπ'|] eqn:Ej; [|done].

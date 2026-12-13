@@ -37,9 +37,6 @@ Definition bkend := list gname.
     mask [↑NllftG]). *)
 Definition bkN : namespace := NllftG .@ "bkend".
 
-Lemma shift_loc_S (l: loc) (i: nat) : l +ₗ S i = (l +ₗ 1) +ₗ i.
-Proof. destruct l. rewrite /shift_loc /=. f_equal. lia. Qed.
-
 (** Fancy bytes, as a list of locations and bytes. *)
 Fixpoint fbs_kvs (l: loc) (fbs: list fbyte) : list (loc * fbyte) :=
   match fbs with

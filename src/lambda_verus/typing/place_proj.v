@@ -97,10 +97,6 @@ Section proj_view.
     hsum (λ _ lt, lty_num_receipts lt e mm) (hmap (λ _ ty, OfTy ty) tyl) = 0.
   Proof. induction tyl as [|𝔄 𝔄l ty tyl IH]; [done|]. by rewrite /= IH. Qed.
 
-  Lemma hsum_app {𝔄lb 𝔄la} (f: ∀ 𝔄, lty 𝔄 → nat) (lb: hlist lty 𝔄lb) (la: hlist lty 𝔄la) :
-    hsum f (lb h++ la) = hsum f lb + hsum f la.
-  Proof. induction lb as [|𝔄 𝔄lb lt lb IH]; [done|]. rewrite /= IH. lia. Qed.
-
   Lemma proj_ctx_fold {𝔄 𝔅} pjs (T: type 𝔄) (K: pctx 𝔅 𝔄) ty g s o :
     proj_ctx pjs T K ty g s o → lty_fold (pctx_plug K (OfTy ty)) = T.
   Proof.

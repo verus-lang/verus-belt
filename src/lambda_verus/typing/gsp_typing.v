@@ -201,18 +201,6 @@ Section gsp_typing.
     tctx_elt_interp tid (MLitV (VTuple []) ◁ᵥ gsty) (γ, a).
   Proof. iIntros "⧖ Sto Own". iApply (ghost_val_intro _ gsty with "⧖"); [done|]. by iFrame. Qed.
 
-  Local Lemma tracked_val_intro tid c d :
-    ⧖d -∗ tyC.(gt_gho) c tid -∗ tctx_elt_interp tid (MLitV (VTuple []) ◁ᵥ tracked_ty tyC) c.
-  Proof. iIntros "⧖ Gho". iApply (ghost_val_intro _ (tracked_ty tyC) with "⧖ Gho"). done. Qed.
-
-  Local Lemma val_path_intro {𝔅} tid p (ty: type 𝔅) x v d :
-    eval_path p = Some (MLitV v) → ty.(ty_val) x = Some v →
-    ⧖d -∗ ty.(ty_gho_own) x d d tid -∗ tctx_elt_interp tid (p ◁ᵥ ty) x.
-  Proof.
-    iIntros (Hp Hv) "⧖ Gho". iExists _. iSplit; [done|].
-    rewrite -(val_own_intro_sep _ _ _ _ v d); [|done|done]. by iFrame.
-  Qed.
-
   Local Lemma gsty_path_intro tid p γ a v d :
     eval_path p = Some (MLitV v) → gsty.(ty_val) (γ, a) = Some v →
     ⧖d -∗ gsp_sto γ (gsp_tyg tyC tid) lazyE gspNL -∗ gsp_own γ a -∗

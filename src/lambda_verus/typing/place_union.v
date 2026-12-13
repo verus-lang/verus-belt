@@ -689,9 +689,6 @@ End union_leaves.
 Section union_rules.
   Context `{!typeG Σ}.
 
-  Lemma bkN_lazyE : ↑bkN ⊆ lazyE.
-  Proof. trans (↑NllftG : coPset); [rewrite /bkN; solve_ndisj|apply lazyE_NllftG]. Qed.
-
   (** In [Uniq] mode: the body of the borrow of a union leaf whose valid entries are the fields
       valid in [vm] is switched to the node of the union of the leaves of [vm] (same
       denotation). *)

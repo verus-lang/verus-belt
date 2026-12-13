@@ -247,9 +247,6 @@ Section view_case.
 
   (** ** Reading the discriminant from the rest of the bytes, through a guard *)
 
-  Local Lemma fb_erase_inr (bs: list abyte) : fb_erase <$> ((inr <$> bs): list fbyte) = bs.
-  Proof. induction bs as [|b bs IH]; [done|]. rewrite !fmap_cons IH. done. Qed.
-
   (** The guard of the rest of the bytes of an enum at variant [j] gives (with [£k]) the
       facts of the rest outside the guard: the bytes are fixed outside it. *)
   Lemma enum_rest_grd_ok F EL 𝔄l (j: fin (length 𝔄l)) (l: loc) (G: iProp Σ) κ k :

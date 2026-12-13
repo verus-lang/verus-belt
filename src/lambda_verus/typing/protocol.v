@@ -295,11 +295,11 @@ Section StorageProtocol_bytes.
     tctx_elt_interp tid (MLitV (VTuple []) ◁ᵥ srty) (γ, a).
   Proof. iIntros "⧖ % Sto Own". iApply (ghost_val_intro _ srty with "⧖"); [done|]. by iFrame. Qed.
 
-  Local Lemma tracked_val_intro tid c d :
+  Lemma tracked_val_intro tid c d :
     ⧖d -∗ tyC.(gt_gho) c tid -∗ tctx_elt_interp tid (MLitV (VTuple []) ◁ᵥ tracked_ty tyC) c.
   Proof. iIntros "⧖ Gho". iApply (ghost_val_intro _ (tracked_ty tyC) with "⧖ Gho"). done. Qed.
 
-  Local Lemma val_path_intro {𝔅} tid p (ty: type 𝔅) x v d :
+  Lemma val_path_intro {𝔅} tid p (ty: type 𝔅) x v d :
     eval_path p = Some (MLitV v) → ty.(ty_val) x = Some v →
     ⧖d -∗ ty.(ty_gho_own) x d d tid -∗ tctx_elt_interp tid (p ◁ᵥ ty) x.
   Proof.

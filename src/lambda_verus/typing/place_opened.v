@@ -241,15 +241,6 @@ Section opened.
     - by rewrite /uniq_persγ Hpm (uniq_idx_bor_gen_retarget _ _ x₀).
   Qed.
 
-  (** The innermost unique borrow of a context whose hole is its whole referent is one of
-      its enclosing borrows. *)
-  Lemma pctx_uend_ulfts {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ : pctx_uend K = Some κ → κ ∈ pctx_ulfts K.
-  Proof.
-    induction K; simpl; try done; try (intros; by apply IHK).
-    destruct K; [intros [= ->]; apply elem_of_cons; by left|..];
-      intros H; apply elem_of_cons; right; by apply IHK.
-  Qed.
-
   (** ** Opening *)
 
   Lemma vplace_conv_open {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt: lty 𝔅) κo κl :

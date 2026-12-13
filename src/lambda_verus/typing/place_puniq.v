@@ -1900,12 +1900,6 @@ Section puniq.
     iIntros (v) "($ & $ & _ & $)".
   Qed.
 
-  (** The metadata of a fat root pointer is valid. *)
-  Lemma oroot_ok_pm_valid {𝔄} l (x: ~~𝔄) : oroot_ok l x → pm_valid (syn_pmeta x).
-  Proof.
-    intros [_ [Hs|(_ & ? & _)]]; [|done]. by rewrite syn_pmeta_sized.
-  Qed.
-
   (** The metadata of the root pointer is valid. *)
   Lemma vroot_own_vrmeta_valid {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K} lt r x ζm D
       tid v :

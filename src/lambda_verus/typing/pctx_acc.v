@@ -427,13 +427,6 @@ Section pctx_fun.
     by rewrite syn_pmeta_sized.
   Qed.
 
-  Lemma ty_vvalid_pm_valid {𝔄} (ty: type 𝔄) l x : ty_vvalid ty l x → pm_valid (syn_pmeta x).
-  Proof.
-    destruct (syn_sized 𝔄) eqn:Hs.
-    - intros _. rewrite syn_pmeta_sized //. by rewrite Hs.
-    - rewrite ty_vvalid_unsized; [by intros [_ ?]|rewrite Hs; by intros []].
-  Qed.
-
   Lemma ptr_vcell_atb_valid bk l l' pm bs : ptr_vcell_atb bk l l' pm bs -∗ ⌜ptr_valid l' ∧ pm_valid pm⌝.
   Proof.
     iIntros "C". rewrite ptr_vcell_atb_eq. iDestruct "C" as "(_ & %H & _)".

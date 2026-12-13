@@ -320,10 +320,6 @@ Proof.
   inv_fin i; [done|]. intros j. apply IH.
 Qed.
 
-(** Nothing is represented at [never_mty] ([frepr_never_false]), so nothing decodes. *)
-Lemma decode_never a bs : decode_value (never_mty a) bs = None.
-Proof. rewrite /never_mty /=. case_decide; [|done]. done. Qed.
-
 Lemma pbrel_repr {𝔄} R (x: ~~𝔄) fv fbs π :
   reg_wf R → syn_fval x = Some fv → frepr R (syn_vmty x) fbs fv → pbrel (vπ x π) fbs.
 Proof.
