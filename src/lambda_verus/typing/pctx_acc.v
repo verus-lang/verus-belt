@@ -433,16 +433,6 @@ Section pctx_fun.
     iPureIntro. by eapply ptr_vbytes_valid.
   Qed.
 
-  Lemma wp_ptr_bkcell_load E k (l l': loc) pm :
-    ↑naN ⊆ E → pm_kind pm = k →
-    ptr_bkcell l l' pm -∗
-    WP Load Na1Ord (ptr_mty k) #l @ E {{ w, ⌜w = MLitV (ptr_value l' pm)⌝ ∗ ptr_bkcell l l' pm }}.
-  Proof.
-    iIntros (HE Hk) "(%bk & %bs & #W & C)".
-    iApply (wp_wand with "[C]"); [by iApply (wp_ptr_vcell_atb_load with "W C")|].
-    iIntros (w) "[$ C]". iExists bk, bs. by iFrame.
-  Qed.
-
   (** The pointer cells on the path. *)
   Fixpoint pctx_ptrs {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) : ~~𝔄 → loc → iProp Σ :=
     match K in pctx 𝔅 𝔄 return ~~𝔄 → loc → iProp Σ with
