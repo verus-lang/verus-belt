@@ -1583,7 +1583,7 @@ Section case.
       at the root; the branch of the variant [i] gets the view
       [SumLty EL tyl i (OfTy (tyl +!! i))] at the hole. The address of the hole is computed
       with the credits of a time receipt (if it is a value, the root itself, the credits
-      are those of the step of [GetDiscr], [wp_pure_persistent_time_receipt]); each read of
+      are those of the step of [GetDiscr], [wp_pure_persistent_time_receipt_pre]); each read of
       the discriminator is paid with the credits of another one. *)
   Lemma type_case_vplace_pshr_root {EL 𝔄l 𝔅 𝔅l 𝔇} `{!Sized 𝔅} E L I (C: cctx 𝔇) p κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
       (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
