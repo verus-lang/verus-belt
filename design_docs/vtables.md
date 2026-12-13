@@ -1,6 +1,6 @@
 # Trait objects and vtables (design, 2026-11-22)
 
-Status: **design only**, not implemented. Written on 2026-11-22 against the development as it was
+Status: **design only**, not implemented; decisions recorded in §11. Written on 2026-11-22 against the development as it was
 then; it predates the union counting, cells and `EndLength` work, so names and line numbers may
 be out of date. No `.v` file was changed and nothing was built. Paths are relative to
 `src/lambda_verus/`, MiniRust paths to the `spec/` directory of the MiniRust repository. Claims marked *(expected)* are
@@ -645,6 +645,17 @@ methods (`&self`, `&mut self`; `self: Box<Self>` can be added). Recommended as l
 - **(a) Recommended.** Boolean flags `mk_send` / `mk_sync` in `dyn_ty`, as MiniRust's trait
   names include the markers. There is a subtyping that drops markers.
 - (b) A general list of marker predicates on types.
+
+**Decisions taken (user, 2026-12-13).**
+- D1–D7 and D9: the recommended options, i.e. D1 (b), D2 (a), D3 (a), D4 (a), D5 as listed,
+  D6 (a), D7 (a), D9 (a).
+- D8: supported, with option (b) modified. There is no retraction `unview`, because requiring
+  `unview ∘ view = id` would force `view` to be injective. Instead the lender's final value is
+  related to the trait object's final model by `view (fut a) = (fut b).2`, in place of
+  `fut a = unview (fut b).2`. The vtable still has to pin its impl (the ghost agreement on
+  `(ℭ, ty, view)` described under D8 (b)); how that agreement is kept alongside D2 (a) is to be
+  settled when D8 is implemented.
+- The implementation is queued at the end of the queue.
 
 Further options, not needed for the first stages:
 - a trait-level resolve predicate on the model (each impl proves
