@@ -2717,12 +2717,191 @@ Section ltype_own.
   Definition ubytes_out (l: loc) (X: list nat) (fbs: list fbyte) : iProp Σ :=
     [∗ list] k ↦ fb ∈ fbs, if decide (k ∈ X) then True else gfb (l +ₗ k) fb.
 
+  (** The registry facts of the cells of [fv], at their entries in [R]. *)
+  Definition greg (R: gmap positive (mty * list positive)) (fv: FValue) : iProp Σ :=
+    ∀ g, ⌜g ∈ fv_cells fv⌝ → ∃ γ m cs, ⌜R !! g = Some (m, cs)⌝ ∗ gcell_reg g γ m.
+
+  Global Instance greg_persistent R fv : Persistent (greg R fv).
+  Proof. apply _. Qed.
+
+  (** The bytes [fb] represent the fancy value of the witness of [r], which has no mask, in a
+      registry with the registry facts of its cells. *)
+  Definition lbfrepr {𝔄} (r: prfn 𝔄) (fb: list fbyte) : iProp Σ :=
+    ∃ R fv, ⌜reg_wf R ∧ syn_fval (prfn_wit r) = Some fv ∧ frepr R (syn_vmty (prfn_wit r)) fb fv ∧
+      ∀ n π, prfn_bmask r n π = replicate n None⌝ ∗ greg R fv.
+
+  Global Instance lbfrepr_persistent {𝔄} (r: prfn 𝔄) fb : Persistent (lbfrepr r fb).
+  Proof. apply _. Qed.
+
+  (** [lbfrepr] but at a prophetic leaf refinement. *)
+  Definition pbfrepr {𝔄} (r: prfn 𝔄) (F: list fbyte) : iProp Σ :=
+    match r with inl (PlaceProph _ _ _) => True | _ => lbfrepr r F end%I.
+
+  Global Instance pbfrepr_persistent {𝔄} (r: prfn 𝔄) F : Persistent (pbfrepr r F).
+  Proof. destruct r as [[]|]; apply _. Qed.
+
+  (** The valid fields [rs] of a union have no mask at the byte [p] of the union at [π]. *)
+  Definition uunmasked (UL: union_layout) {𝔅l} (rs: plist (λ 𝔅, option (prfn 𝔅)) 𝔅l)
+      (π: proph_asn) (p: nat) : Prop :=
+    ∀ (j: fin (length 𝔅l)) rj, rs -!! j = Some rj → (union_off UL 𝔅l j ≤ p)%nat →
+      mjoin (prfn_bmask rj (syn_bsize (𝔅l !!ₗ j)) π !! (p - union_off UL 𝔅l j)%nat) = None.
+
+  (** The pure facts of the bytes [F] of an unfolded union of chunks [rc] and valid fields
+      [rs]: the chunks are those of [F] where no valid field has a mask, the bytes that no
+      valid field covers are plain, the masks of the fields are separated ([union_msep]) and
+      the fields that may embed cells are apart from the other valid fields ([uapart]). *)
+  Definition ubpure (UL: union_layout) {𝔅l} (rc: list (list fbyte))
+      (rs: plist (λ 𝔅, option (prfn 𝔅)) 𝔅l) (F: list fbyte) : Prop :=
+    length rc = length (union_chs UL 𝔅l) ∧
+    (∀ k ch c, union_chs UL 𝔅l !! k = Some ch → rc !! k = Some c →
+      length c = length (list_slice ch.1 ch.2 F)) ∧
+    (∀ k ch c j b, union_chs UL 𝔅l !! k = Some ch → rc !! k = Some c → c !! j = Some b →
+      (∀ π, uunmasked UL rs π (ch.1 + j)) → F !! (ch.1 + j)%nat = Some b) ∧
+    (∀ k fb, F !! k = Some fb → ufree UL 𝔅l (upat_p rs) k → is_plain fb) ∧
+    union_msep UL rs ∧ uapart UL 𝔅l (upat_p rs).
+
+  (** The byte facts [fs] of the valid fields [rs] of sized types of a union, at their slices
+      of the bytes [F] of the union. *)
+  Definition ufields_bfacts (UL: union_layout) {𝔅l}
+      (fs: hlist (λ 𝔅, option (prfn 𝔅 → list fbyte → iProp Σ)) 𝔅l)
+      (rs: plist (λ 𝔅, option (prfn 𝔅)) 𝔅l) (F: list fbyte) : iProp Σ :=
+    [∗ list] j ∈ fin_enum (length 𝔅l),
+      match fs +!! j, rs -!! j with
+      | Some f, Some rj => if syn_sized (𝔅l !!ₗ j)
+          then f rj (list_slice (union_off UL 𝔅l j) (syn_bsize (𝔅l !!ₗ j)) F) else True
+      | _, _ => True
+      end.
+
+  (** The byte facts [fs] of the fields [rs] of a struct, at their offsets [offs] in the bytes
+      [F] of the struct. *)
+  Fixpoint fields_bfacts {𝔅l} (offs: list nat)
+      (fs: hlist (λ 𝔅, prfn 𝔅 → list fbyte → iProp Σ) 𝔅l) {struct fs} :
+      plist (λ 𝔅, prfn 𝔅) 𝔅l → list fbyte → iProp Σ :=
+    match fs in hlist _ 𝔅l return plist (λ 𝔅, prfn 𝔅) 𝔅l → list fbyte → iProp Σ with
+    | +[] => λ _ _, True
+    | @hcons _ _ 𝔅 _ f fs' => λ rs F,
+        f (phd rs) (list_slice (default 0%nat (head offs)) (syn_bsize 𝔅) F) ∗
+        fields_bfacts (tail offs) fs' (ptl rs) F
+    end%I.
+
+  (** The byte facts of a struct without a tail whose fields are sized: its padding is plain,
+      and the byte facts [fs] of its fields. *)
+  Definition struct_bfacts (L: struct_layout) {𝔅l}
+      (fs: hlist (λ 𝔅, prfn 𝔅 → list fbyte → iProp Σ) 𝔅l)
+      (r: prfn (structₛ L 𝔅l)) (F: list fbyte) : iProp Σ :=
+    if forallb syn_sized 𝔅l then
+      match r with
+      | inl _ => True
+      | inr rs => ⌜∀ k fb, F !! k = Some fb → ¬ in_field (struct_fields L 𝔅l) k → is_plain fb⌝ ∗
+          fields_bfacts (struct_goffs L false 𝔅l) fs rs F
+      end%I
+    else True%I.
+
+  (** The byte facts [fl] and [fr] of the parts of a split slice, at their bytes in the bytes
+      [F] of the slice (as [concat_node]). *)
+  Definition concat_bfacts {𝔅} (px: plen) (sl sr: rshape)
+      (fl fr: prfn (sliceₛ 𝔅) → list fbyte → iProp Σ) (r: prfn (sliceₛ 𝔅)) (F: list fbyte)
+      : iProp Σ :=
+    match r with
+    | inl _ => True
+    | inr es => fl (slice_join sl (take (px_len px (length es)) es))
+          (take (px_len px (length es) * syn_bsize 𝔅) F) ∗
+        fr (slice_join sr (drop (px_len px (length es)) es))
+          (drop (px_len px (length es) * syn_bsize 𝔅) F)
+    end%I.
+
+  (** The facts that a view keeps of the bytes [F] of a place [lt] at [r] in an unfolded
+      union: the representation of its value at a sized unblocked or shared-blocked leaf (not
+      at a prophetic refinement, [pbfrepr]), at a sized shared-blocked compound place and at a
+      box ([lbfrepr]); at a struct without a tail its plain padding and the facts of its fields
+      ([struct_bfacts]); at an unfolded union (whose refinement is not a constant, at which it
+      is not owned) the pure facts of its bytes ([ubpure]) and the facts of its valid fields of
+      sized types; at the slice places of arrays of sized elements their length and the facts of
+      their elements; nothing elsewhere. *)
+  Fixpoint lty_bfacts {𝔄} (lt: lty 𝔄) : prfn 𝔄 → list fbyte → iProp Σ :=
+    match lt in lty 𝔄 return prfn 𝔄 → list fbyte → iProp Σ with
+    | @OfTy _ _ 𝔅 _ => λ r F, if syn_sized 𝔅 then pbfrepr r F else True
+    | @ShrBlocked _ _ 𝔅 lt' _ => λ r F,
+        if syn_sized 𝔅 then (if lty_ofty lt' then pbfrepr r F else lbfrepr r F) else True
+    | OwnPtrLty _ _ => lbfrepr
+    | @GStructLty _ _ 𝔅l L u lts =>
+        match u return prfn (gstructₛ L u 𝔅l) → list fbyte → iProp Σ with
+        | false => struct_bfacts L (hmap (λ _ lt, lty_bfacts lt) lts)
+        | true => λ _ _, True
+        end
+    | UnionLty UL tyl lts => λ r F, match r with
+        | inl _ => False
+        | inr s => ⌜ubpure UL s.1 s.2 F⌝ ∗
+            ufields_bfacts UL (hmap (λ _ ol, match ol with
+              | Some lt => Some (lty_bfacts lt) | None => None end) lts) s.2 F
+        end
+    | @ArrayLty _ _ 𝔅 n lt' => λ r F, if syn_sized 𝔅 then
+        ⌜length (prfn_list r) = n⌝ ∗ [∗ list] j ↦ e ∈ prfn_list r,
+          lty_bfacts lt' e (list_slice (j * syn_bsize 𝔅) (syn_bsize 𝔅) F) else True
+    | @ConcatLty _ _ 𝔅 l r px => λ rr F, if syn_sized 𝔅 then
+        concat_bfacts px (lty_rshape l) (lty_rshape r) (lty_bfacts l) (lty_bfacts r) rr F
+        else True
+    | AsSliceLty n ty lt' => λ r F, match r with
+        | inl _ => True
+        | inr rs => lty_bfacts lt' (inr (parray_to_list rs)) F
+        end
+    | _ => λ _ _, True
+    end%I.
+
+  Lemma fields_bfacts_persistent {𝔅l} offs (fs: hlist (λ 𝔅, prfn 𝔅 → list fbyte → iProp Σ) 𝔅l)
+      rs F :
+    HForall (λ _ f, ∀ r F, Persistent (f r F)) fs → Persistent (fields_bfacts offs fs rs F).
+  Proof.
+    intros H. revert offs rs. induction H as [|𝔅 𝔅l f fs Hf _ IH]; intros offs rs; simpl; apply _.
+  Qed.
+
+  Global Instance lty_bfacts_persistent {𝔄} (lt: lty 𝔄) r F : Persistent (lty_bfacts lt r F).
+  Proof.
+    revert r F. induction 𝔄, lt using lty_ind'; intros r' F; cbn [lty_bfacts]; try apply _.
+    all: try (destruct (syn_sized _); [|apply _]); try (destruct (lty_ofty _)); try apply _.
+    all: try (rewrite /concat_bfacts; case_match; apply _).
+    all: try (case_match; apply _).
+    - destruct u; [apply _|]. rewrite /struct_bfacts. destruct (forallb _ _); [|apply _].
+      destruct r'; [apply _|]. apply bi.sep_persistent; [apply _|]. apply fields_bfacts_persistent.
+      clear p. induction H as [|𝔅 𝔅l lt lts Hlt _ IH']; cbn [hmap]; [constructor|].
+      constructor; [intros ??; apply Hlt|done].
+    - destruct r' as [|s]; [apply _|]. apply bi.sep_persistent; [apply _|].
+      apply big_sepL_persistent=> k j _. rewrite hmap_hlookup.
+      rewrite HForall_hlookup_iff in H. specialize (H j).
+      destruct (lts +!! j) as [lt|]; [|apply _]. case_match; [|apply _].
+      destruct (syn_sized _); [|apply _]. by apply H.
+  Qed.
+
+  (** The byte facts ([bfs], [lty_bfacts]) of the valid fields [rs] of a union that may embed
+      cells, at their slices of the bytes [fbs] of the union. *)
+  Definition ubfacts (UL: union_layout) {𝔅l}
+      (bfs: hlist (λ 𝔅, option (prfn 𝔅 → list fbyte → iProp Σ)) 𝔅l)
+      (rs: plist (λ 𝔅, option (prfn 𝔅)) 𝔅l) (fbs: list fbyte) : iProp Σ :=
+    [∗ list] j ∈ fin_enum (length 𝔅l),
+      match bfs +!! j, rs -!! j with
+      | Some f, Some rj => if syn_nocell (𝔅l !!ₗ j) then True
+          else f rj (list_slice (union_off UL 𝔅l j) (syn_bsize (𝔅l !!ₗ j)) fbs)
+      | _, _ => True
+      end.
+
+  Global Instance ubfacts_persistent UL {𝔅l} (bfs: hlist (λ 𝔅, option (prfn 𝔅 → list fbyte → iProp Σ)) 𝔅l)
+      rs fbs :
+    (∀ j f r fb, bfs +!! j = Some f → Persistent (f r fb)) → Persistent (ubfacts UL bfs rs fbs).
+  Proof.
+    intros Hp. apply big_sepL_persistent=> k j.
+    destruct (bfs +!! j) as [f|] eqn:Hf; [|apply _]. destruct (rs -!! j); [|apply _].
+    destruct (syn_nocell _); [apply _|]. intros _. exact (Hp j f _ _ Hf).
+  Qed.
+
   (** The view of an unfolded union, of exclusive bytes [Xs] of its fields, whose bytes are
       shared at [β]: the bytes [fbs] of the union, which agree with its chunks outside a set
       [X] of bytes, a guard of them there at [κ ⊓ β], the separation of the masks of the
-      fields ([union_msep]), and the views of the valid fields at their offsets. [X] is in the
-      exclusive bytes if the bytes of the fields are known ([nu], [lty_vknown]). *)
+      fields ([union_msep]), the apartness of the valid fields that may embed cells
+      ([uapart]), a guard of the byte facts of the valid fields ([ubfacts]), and the views of
+      the valid fields at their offsets. [X] is in the exclusive bytes if the bytes of the
+      fields are known ([nu], [lty_vknown]). *)
   Definition view_union (κ β: lft) (UL: union_layout) {𝔅l} (Xs: list (list nat)) (nu: bool)
+      (bfs: hlist (λ 𝔅, option (prfn 𝔅 → list fbyte → iProp Σ)) 𝔅l)
       (cs: hlist (λ 𝔅, option (lpat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)) 𝔅l)
       (p: lpat) (r: prfn (unionₛ UL 𝔅l)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
     match r with
@@ -2730,8 +2909,10 @@ Section ltype_own.
     | inr (rc, rs) => ⌜upat_p rs = hcmap (λ _ oc, bool_decide (is_Some oc)) cs⌝ ∗
         ∃ X fbs, ⌜(nu → ∀ k, k ∈ X → k ∈ union_excl UL 𝔅l Xs) ∧
             length fbs = union_size UL 𝔅l ∧ loc_aligned l (syn_align (unionₛ UL 𝔅l)) ∧
-            union_vpin UL rc rs X fbs ∧ uplain_out UL 𝔅l (upat_p rs) X fbs ∧ union_msep UL rs⌝ ∗
+            union_vpin UL rc rs X fbs ∧ uplain_out UL 𝔅l (upat_p rs) X fbs ∧ union_msep UL rs ∧
+            uapart UL 𝔅l (upat_p rs)⌝ ∗
           (@[κ ⊓ β] &&{↑NllftG; g+1}&&> ubytes_out l X fbs) ∗
+          (@[κ ⊓ β] &&{↑NllftG; g+1}&&> ubfacts UL bfs rs fbs) ∗
           [∗ list] j ∈ fin_enum (length 𝔅l),
             uvchild (cs +!! j) (pat_nth p j) (rs -!! j) d g tid (l +ₗ union_off UL 𝔅l j)
     end%I.
@@ -2777,6 +2958,7 @@ Section ltype_own.
         view_sum κ EL tyl i (lty_view lt' κ m (pat_sum p))
     | UnionLty UL tyl lts => λ m p,
         view_union κ (ults_blft lts) UL (ults_excl lts) (ults_vknown lts)
+          (hmap (λ _ ol, match ol with Some lt => Some (lty_bfacts lt) | None => None end) lts)
           (hmap (λ _ ol, match ol with Some lt => Some (lty_view lt κ m) | None => None end) lts)
           (pat_sum p)
     | ShrLty lt' κ' => λ m p r d g tid l,

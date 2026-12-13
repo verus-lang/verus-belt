@@ -471,36 +471,6 @@ Section crleaf.
     destruct bk; rewrite /struct_vpad_atb ?/struct_vpad_at ?/pad_own_at /pad_own_atb; destruct u; apply _.
   Qed.
 
-  (** The move rights of the cells of a value are in its range, and there are none for a type
-      without cells. *)
-  Lemma mfp_bytes_frz_g_syn {𝔄} (ty: type 𝔄) l x fbs :
-    mfp (bytes_frz_g ty l x fbs) (λ k, ¬ syn_nocell 𝔄 ∧ lrange l (syn_bsize 𝔄) k).
-  Proof.
-    destruct (ty.(ty_fval) x) as [fv|] eqn:Hfv; last first.
-    { apply (mfp_proper False%I); [|apply mfp_pers; apply _].
-      rewrite /bytes_frz_g. iSplit; [by iIntros "[]"|]. iIntros "[_ (%R & %fv & (_ & _ & %Hf) & _)]".
-      by rewrite Hfv in Hf. }
-    eapply mfp_proper.
-    { symmetry. trans (gcells l (ty_mty ty) fv ∗
-        ⌜loc_aligned l (ty_align ty) ∧ ∃ R, ty_fbytes R ty x fbs ∧ reg_wf R⌝)%I; [|done].
-      rewrite /bytes_frz_g. iSplit.
-      - iIntros "[%Hal (%R & %fv' & (%Hfb & %HR & %Hfv') & C)]". rewrite Hfv in Hfv'.
-        injection Hfv' as <-. iFrame. iPureIntro. split; [done|]. by exists R.
-      - iIntros "[C [%Hal (%R & %Hfb & %HR)]]". iSplit; [done|]. iExists R, fv. by iFrame. }
-    eapply mfp_mono; [|apply mfp_sep; [apply mfp_gcells|apply (mfp_pers _ (λ _, False)); apply _]].
-    iIntros "[_ [%Hal (%R & %Hfb & %HR)]] !%".
-    destruct Hfb as [Hlen (fv' & Hfv' & Hrep)]. rewrite Hfv in Hfv'. injection Hfv' as <-.
-    have Hb := frepr_mcells_bound _ _ _ _ HR Hrep.
-    rewrite -(ty_fval_eq ty) in Hfv.
-    intros k [(c & Hc & Hzc & ->)|[]]. split.
-    - intros Hn. have Hcs := frepr_mcells_ids _ _ _ _ Hrep.
-      rewrite (syn_fval_nocell_cells x fv Hn Hfv) in Hcs.
-      apply elem_of_list_lookup in Hc as [i Hi].
-      have Hl0 := f_equal length Hcs. rewrite length_fmap /= in Hl0. apply lookup_lt_Some in Hi. lia.
-    - exists c.1.1. split; [|done]. rewrite -(ty_bsize_eq ty) -Hlen.
-      have Hbc := proj1 (Forall_forall _ _) Hb c Hc. specialize (Hbc Hzc). lia.
-  Qed.
-
   (** A lifetime of the intersection [κs] is outlived by it. *)
   Lemma foldr_inter_incl_1 (κs: list lft) i κ' :
     κs !! i = Some κ' → ⊢ foldr (λ κ κ', κ ⊓ κ') static κs ⊑ κ'.

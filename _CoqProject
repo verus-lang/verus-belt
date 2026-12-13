@@ -328,6 +328,7 @@ src/lambda_verus/typing/ltype.v
 src/lambda_verus/typing/place_expr.v
 src/lambda_verus/typing/lpath.v
 src/lambda_verus/typing/bown_obs.v
+src/lambda_verus/typing/bown_frepr.v
 src/lambda_verus/typing/bmask_plug.v
 src/lambda_verus/typing/pctx_tree.v
 src/lambda_verus/typing/pctx_retype.v

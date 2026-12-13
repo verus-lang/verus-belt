@@ -455,8 +455,8 @@ Section shrin_share.
       clear tyl. induction IH as [|𝔅 𝔅l ol lts Hol _ IH']; [constructor|].
       apply HForall_cons_inv in Hv as [Hv1 Hv2]. apply HForall_cons_inv in Hs as [Hs1 Hs2].
       destruct ol as [lt|]; [|constructor; by apply IH'].
-      destruct Hv1 as (Hnc & Hk & Hv1). destruct Hs1 as [_ Hs1].
-      constructor; [done|done|by apply (Hol lt)|by apply IH'].
+      destruct Hv1 as (Hk & Hv1). destruct Hs1 as [_ Hs1].
+      constructor; [done|by apply (Hol lt)|by apply IH'].
   Qed.
 
   (** A shared value of an unfolded union from shared values of its valid entries. *)
@@ -522,7 +522,7 @@ Section shrin_share.
       { rewrite /prfn_dummy. cbn [lty_view]. rewrite /view_union. by iIntros "[]". }
       have Hsome : ∀ j, is_Some (ys -!! j) ↔ is_Some (lts +!! j).
       { intros j. move: (proj1 (upat_p_eq _ _) Hpx j). done. }
-      cbn [lty_view fst snd]. rewrite /view_union. iIntros "(_ & %X & %fbs & _ & _ & Vs)".
+      cbn [lty_view fst snd]. rewrite /view_union. iIntros "(_ & %X & %fbs & _ & _ & _ & Vs)".
       iAssert ⌜∀ j: fin (length 𝔄l), match ys -!! j with
         | Some yj => ∃ r, uentries_rfn lts ζm q ys -!! j = Some r ∧ prfn_sval r yj
         | None => uentries_rfn lts ζm q ys -!! j = None end⌝%I with "[Vs]" as %Hj.
@@ -534,7 +534,7 @@ Section shrin_share.
         destruct (proj1 (Hsome j) (mk_is_Some _ _ Hy)) as [lt Hlt]. rewrite Hlt.
         cbn [uvchild]. rewrite (_: pat_nth _ j = lty_pat lt); [|by rewrite /pat_nth /= hcmap_lookup Hlt].
         have Hvj := Hv j. have Hsj := Hs j. rewrite Hlt in Hvj Hsj.
-        destruct Hvj as (_ & _ & Hvj). destruct Hsj as [Hnz Hsj].
+        destruct Hvj as (_ & Hvj). destruct Hsj as [Hnz Hsj].
         iDestruct (IH j lt Hlt Hvj Hsj Hnz with "V") as %H.
         iPureIntro. by eexists. }
       iPureIntro. by apply prfn_sval_union_entries.
