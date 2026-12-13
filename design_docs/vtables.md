@@ -224,8 +224,15 @@ What is missing:
 - **Raw pointers.** `rptrₛ MKVt` exists as soon as `MKVt` does (the carrier `loc * ptr_meta` is
   kind-independent). It gets no typing rules (raw dyn pointers stay out of scope, D5), but the
   generic lemmas of `typing/rptr.v` must hold for it.
-- **Uninitialized layouts.** `ulm_wfb LMDyn = false` (no `MaybeUninit<dyn>`), so `uninit_lmₛ`
-  never has the kind `MKVt` and `ulm_car` keeps two cases.
+- **Uninitialized layouts and cells.** `uninit_meta LMDyn = cell_meta LMDyn = LMInvalid MKVt`:
+  the uninitialized memory of the layout of a trait object and a cell of a trait object are
+  invalid types (no values). Their pointers have the kind `MKVt` with a dummy metadata
+  (`ulm_pmeta MKVt`, `pcell_pmeta MKVt`), so the kind laws (`syn_kind_pmeta`) hold. As a
+  consequence the lemmas relating a metadata to its uninitialized or cell metadata
+  (`lm_vmty_size_uninit_meta`, `lm_vmty_cell_meta`) get the premise `lm_kind lm ≠ MKVt`, and
+  forgetting the contents of a `Box<dyn>` place into uninitialized memory of its layout
+  (`type_forget_oplace_uninit_gen_instr`, `syn_pmeta_uninit_of`) is not available for a trait
+  object; this is revisited when trait objects become owned places (stage 4, §7.5).
 - **`syn_unsized`** gains a fifth case (`dynₛ 𝔐`); `syn_vsized (dynₛ 𝔐) = true`.
 - **Unique borrows.** The byte prophecies are now stored in cells (`uniq_cell`, `pc_cstr`),
   and the transform lemma to generalize in stage 5 is `uniq_body_transform_bdep`
@@ -328,12 +335,15 @@ level, where it is `VtSizeOp (MetaOp p)`.
 - **Raw pointers.** `*const dyn Tr` (`rptrₛ MKVt`) is out of scope. Its value would need an
   `m` that bytes cannot determine.
 - **The fancy value of a trait object (D6).** `FValue` gets `FVDyn (vt : loc) (m : mty)
-  (fv : FValue)`, with:
-  - `frepr_dyn : frepr R m fbs fv → frepr R m fbs (FVDyn vt m' fv)`;
-  - `mcells m (FVDyn _ _ fv) = mcells m fv` (`prophecy/syn_type.v:2332`);
-  - `fv_cells` passes through; `fv_unlift (FVDyn …) = None`;
-  - `gcells l m (FVDyn _ _ fv) = gcells l m fv` (`typing/gcont.v:202`), and likewise every
-    other function on fancy values that would otherwise fall into a wildcard case.
+  (fv : FValue)`, with `fv_cells` passing through and `fv_unlift (FVDyn …) = None`. The tag
+  is *not* represented by bytes: `frepr` has no case for it, so the byte-level lemmas of
+  `lang/fvalue.v` (which are by induction on `frepr`) are unchanged. Instead the pointee-level
+  byte predicates (`ty_vfbytes`, `vbytes_own` / `vbytes_frz`, `syn_vfbytes_ok`, the pointee
+  bytes of unique borrows) relate the bytes to `fv_top fv`, the fancy value without its
+  top-level tag (stage 2); for every type other than `dynₛ 𝔐` the fancy value has no
+  top-level tag, so `fv_top fv = fv` there. (A transparent `frepr_dyn` constructor was tried
+  first: it makes fancy values non-canonical, and statements such as `fv_nocells_lift` and
+  `frepr_never` then only hold up to the removal of tags at every depth.)
 
   So the bytes of a trait object are exactly the concrete bytes, and `syn_fval_pmeta` holds:
   the tag carries the metadata. `fv_sub` / `fv_upd` (places) need no case, since a dyn object
@@ -343,14 +353,15 @@ level, where it is `VtSizeOp (MetaOp p)`.
 
     | LMDyn                                   (* layout_meta *)
     lm_kind LMDyn = MKVt;  lm_sized LMDyn = false;  lm_mty LMDyn = never_mty 1;  lm_align LMDyn = 1
-    lm_vmty LMDyn (PMVt _ m) = m;  lm_vmty LMDyn _ = never_mty 1
-    lm_cells LMDyn = [];  lm_pbytes LMDyn = PBAny 0;  cell_meta LMDyn = LMDyn
-    lm_wf LMDyn = True;  lm_wfb LMDyn = false;  ulm_wfb LMDyn = false   (* no PCell<dyn>, no MaybeUninit<dyn> *)
+    lm_vmty LMDyn (PMVt _ m) = vt_mty m;  lm_vmty LMDyn _ = never_mty 1   (* vt_mty m: m if well formed *)
+    lm_cells LMDyn = [];  lm_pbytes LMDyn = PBAny 0
+    cell_meta LMDyn = uninit_meta LMDyn = LMInvalid MKVt   (* no PCell<dyn>, no MaybeUninit<dyn> *)
+    lm_wf LMDyn = True;  lm_wfb LMDyn = false
     gtail_meta: a dyn tail gives LMInvalid MKVt      (* T5: a struct with a dyn tail has no values *)
     slice_meta LMDyn = LMInvalid MKLen               (* [dyn Tr] is invalid, unchanged code *)
 
 - **Alignment is value-dependent (D7).** `lm_vmty_align` (`lang/minirust.v:3521`) becomes
-  `lm ≠ LMDyn → …`, and `syn_vmty_align` (`prophecy/syn_type.v:1374`) gets
+  `lm_kind lm ≠ MKVt → …` (which also excludes `LMTail` with a trait-object tail), and `syn_vmty_align` (`prophecy/syn_type.v:1374`) gets
   `syn_kind 𝔄 ≠ MKVt`.
   - The alignment conjunct of `vbytes_own` / `vbytes_frz` (`typing/own.v:842-849`) becomes
     `loc_aligned l (mty_align (ty_vmty ty x))`. For every existing type it is `ty_align ty`
