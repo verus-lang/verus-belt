@@ -112,7 +112,7 @@ Section place_moved.
       { reflexivity. }
     }
     intros post [[[[l bs] s] ζm] [b []]] mask π Hspec.
-    rewrite /trans_upper /trans_tail /trans_lower /ret_opt /=. intros _ fb _ _. apply Hspec.
+    rewrite /trans_upper /trans_tail /trans_lower /ret_opt. intros _ fb _ _. apply Hspec.
   Qed.
 
   (** A box whose contents have been moved out, field by field, is uninitialized again

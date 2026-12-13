@@ -288,18 +288,21 @@ Section tstruct_place_example.
     }
     intros post [[[l bs] x] [i [v [m []]]]] mask π [Hi Hp].
     destruct x as [n [xs []]].
-    rewrite /trans_upper /trans_tail /trans_lower /ret_b /=. simpl in Hi, Hp.
+    (* [cbn], not [simpl]: [simpl] takes minutes on these terms. *)
+    rewrite /trans_upper /trans_tail /trans_lower /ret_b. cbn. cbn in Hi, Hp.
     split; [lia|]. intros Hk. rewrite Hk.
     destruct (lookup_lt_is_Some_2 xs (Z.to_nat i) Hi) as [x Hx].
-    rewrite (drop_S xs x (Z.to_nat i) Hx) /=.
+    rewrite (drop_S xs x (Z.to_nat i) Hx). cbn.
     split; [lia|]. split; [done|].
     intros [[[[[l1 w1] ζi] d1] g1] idx1] Hc1 _ fb _ _ fb0 _ d g idx Hres
       [[[[l' bs'] [n' [xs' []]]] ζm'] []] (Hw & _ & Hfin & _).
-    rewrite /pctx_wset /= in Hw. injection Hw as -> -> Hxs'.
-    rewrite !list_match_id !take_drop drop_0 in Hxs'. subst xs'. simpl in Hfin, Hres.
+    rewrite /pctx_wset in Hw. cbn in Hw.
+    have Hl' := f_equal (λ t, t.1.1) Hw. have Hxs' := f_equal (λ t, phd (ptl t.2)) Hw.
+    cbn in Hl', Hxs'. subst l'.
+    rewrite !list_match_id !take_drop in Hxs'. subst xs'. cbn in Hfin, Hres.
     have Hv : n' = m.
-    { rewrite Hfin /oplace_blk_fin /= -Hres. apply (uniq_util.uniq_prvar_app_irrel (𝔄:=intₛ usize)). }
-    simpl. rewrite Hv -insert_take_drop //.
+    { rewrite Hfin /oplace_blk_fin. cbn. rewrite -Hres. apply (uniq_util.uniq_prvar_app_irrel (𝔄:=intₛ usize)). }
+    cbn. rewrite Hv -insert_take_drop //.
   Qed.
 
   (*

@@ -1600,30 +1600,6 @@ Section lty_share_view.
     destruct Hu as [Hu|[_ Hx]]; [rewrite Hu; iApply sv_bytes_unknown|iApply sv_bytes_excl; apply Hx].
   Qed.
 
-  (** The leaves at a fat position of a sized type are those at a position that is not
-      fat. *)
-  Lemma rleaf_bown_sized {𝔄} `{!Sized 𝔄} c m (ty: type 𝔄) p r bπ d g tid l :
-    rleaf_bown c m ty p r bπ d g tid l ⊣⊢ leaf_bown c m ty p r bπ d g tid l.
-  Proof.
-    destruct r as [lr|]; [|done]. rewrite /rleaf_bown /leaf_bownb.
-    have Hr : rofty_rel_b m ty lr bπ d g tid l ⊣⊢ ofty_rel_b m ty lr bπ d g tid l.
-    { rewrite /rofty_rel_b /ofty_rel_bb. setoid_rewrite rofty_owned_at_sized.
-      by setoid_rewrite pmeta_eq_sized_sep. }
-    have Hsz: ∀ φ: Prop, (⌜φ ∧ syn_sized 𝔄⌝ : iProp Σ) ⊣⊢ ⌜φ⌝.
-    { intros φ. iSplit; iPureIntro; [by intros [??]|intros ?; split; [done|exact sized]]. }
-    have Hl : ∀ (x: ~~𝔄) (n: nat), (⌜n = syn_vbsize x⌝ : iProp Σ) ⊣⊢ ⌜syn_sized 𝔄 ∧ n = syn_bsize 𝔄⌝.
-    { intros x n. rewrite syn_vbsize_sized; [|exact sized]. iSplit; iPureIntro; [|by intros [_ ?]].
-      intros ?. split; [exact sized|done]. }
-    destruct p; destruct c; try exact Hr;
-      first [rewrite /rshr_blocked_owned_b /shr_blocked_owned_bb;
-          setoid_rewrite rofty_owned_at_sized; setoid_rewrite vbytes_xgrd_sized;
-          setoid_rewrite Hl; by setoid_rewrite pmeta_eq_sized_sep
-        |rewrite /uniq_blocked_fat_owned_b /uniq_blocked_owned_b;
-          setoid_rewrite (rfbytes_at_sized ty (place_rfn_wit lr));
-          setoid_rewrite (syn_vbsize_sized (place_rfn_wit lr) sized);
-          setoid_rewrite place_rfn_mobs_sized_sep; by setoid_rewrite Hsz].
-  Qed.
-
   (** A place that is not a slice place is at a valid range of its static size, hence sized:
       there the two interpretations agree when the place does not depend on the backend (an
       exclusive leaf). *)

@@ -3119,8 +3119,10 @@ Section vroot.
     rleaf_bown c m ty p r bπ d g tid l ⊣⊢ leaf_bown c m ty p r bπ d g tid l.
   Proof.
     have Hof : ∀ lr, rofty_rel_b m ty lr bπ d g tid l ⊣⊢ ofty_rel_b m ty lr bπ d g tid l.
-    { intros lr. rewrite /rofty_rel_b /ofty_rel_bb. setoid_rewrite rofty_owned_at_sized.
-      by setoid_rewrite pmeta_eq_sized_sep. }
+    { intros lr. rewrite /rofty_rel_b /ofty_rel_bb. iSplit.
+      - iIntros "(%x & %fbs & R & _ & % & O)". iExists x, fbs. rewrite rofty_owned_at_sized. by iFrame.
+      - iIntros "(%x & %fbs & R & % & O)". iExists x, fbs.
+        rewrite rofty_owned_at_sized !(syn_pmeta_sized _ sized). by iFrame. }
     have Hbl : ∀ α lr, uniq_blocked_fat_owned_b m ty α lr bπ tid l ⊣⊢ uniq_blocked_owned_b m ty α lr bπ tid l.
     { intros α lr. rewrite /uniq_blocked_fat_owned_b /uniq_blocked_owned_b.
       setoid_rewrite rfbytes_at_sized. setoid_rewrite place_rfn_mobs_sized_sep.
@@ -3131,12 +3133,15 @@ Section vroot.
     destruct p; try (by rewrite Hof); destruct c; try (by rewrite Hof).
     3: by rewrite Hbl.
     - apply Hbl.
-    - rewrite /rshr_blocked_owned_b /shr_blocked_owned_bb.
-      setoid_rewrite rofty_owned_at_sized. setoid_rewrite vbytes_xgrd_sized.
-      have Hl : ∀ (x: ~~𝔄) (n: nat), (⌜n = syn_vbsize x⌝ : iProp Σ) ⊣⊢ ⌜syn_sized 𝔄 ∧ n = syn_bsize 𝔄⌝.
-      { intros x n. rewrite syn_vbsize_sized; [|exact sized]. iSplit; iPureIntro; [|by intros [_ ?]].
-        intros ?. split; [exact sized|done]. }
-      setoid_rewrite Hl. by setoid_rewrite pmeta_eq_sized_sep.
+    - (* By hand: [setoid_rewrite] under the existentials is slow here. *)
+      rewrite /rshr_blocked_owned_b /shr_blocked_owned_bb. iSplit.
+      + iIntros "(%x & %fbs & R & _ & %Hb & [%Hl O] & B & S & C)". iExists x, fbs.
+        iEval (rewrite rofty_owned_at_sized) in "C". iEval (rewrite vbytes_xgrd_sized) in "B".
+        rewrite syn_vbsize_sized in Hl; [|exact sized]. iFrame. iPureIntro.
+        split; [done|]. split; [exact sized|done].
+      + iIntros "(%x & %fbs & R & %Hb & [[%Hs %Hl] O] & B & S & C)". iExists x, fbs.
+        iEval (rewrite -rofty_owned_at_sized) in "C". iEval (rewrite -vbytes_xgrd_sized) in "B".
+        rewrite syn_vbsize_sized; [|exact sized]. rewrite !(syn_pmeta_sized _ sized). by iFrame.
   Qed.
 
   Lemma fields_bnode_hmap_lastb {𝔅l}
