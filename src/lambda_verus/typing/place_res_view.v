@@ -2970,367 +2970,151 @@ Section lty_share_view4.
     iFrame "V". by destruct lt.
   Qed.
 
-  (** A nested unique borrow whose referent is a blocked leaf (a compound body of one node,
-      [uniq_blocked_uniq]): as [share_view_uniq_cpd], its body is unnested, its lazy contents
-      are run, and its blocked node is viewed at [κ ⊓ κ'] ([share_view_funiq_blocked]). *)
+  (** A nested unique borrow whose referent is a blocked leaf ([UniqBlocked], [RsvBlocked]: a
+      blocked leaf next to its shared view, which the view does not keep; [ShrBlocked]): as
+      [share_view_uniq_cpd], its body (a compound body of one node, [uniq_blocked_uniq],
+      [shr_blocked_uniq]) is unnested, its lazy contents are run, and its blocked node is viewed at
+      [κ ⊓ κ'] ([share_view_funiq_blocked], [share_view_fshrblk]). One proof for the three. *)
+  Local Lemma share_view_uniq_leaf_gen {𝔄} (ty: type 𝔄) α κ'' κ' :
+    share_view_stmt (UniqLty (UniqBlocked ty α) κ') ∧
+    share_view_stmt (UniqLty (RsvBlocked ty α κ'') κ') ∧
+    share_view_stmt (UniqLty (ShrBlocked (OfTy ty) α) κ').
+  Proof.
+    split_and!;
+    lazymatch goal with |- share_view_stmt (UniqLty ?lt _) =>
+    let pat := lazymatch lt with
+      | ShrBlocked _ _ => constr:(PatShrBlocked α PatLeaf) | _ => constr:(PatUniqBlocked α) end in
+    (* The leaf whose view is taken at the end: a reserved-blocked leaf as a blocked one. *)
+    let ltf := lazymatch lt with RsvBlocked _ _ _ => constr:(UniqBlocked ty α) | _ => lt end in
+      iIntros (bk iv κ m x ζm q bπ d g g' tid l G E ????) "#LFT #PROPH #UNIQ #W #Gκ #Incl G Bor";
+      have ?: ↑Nllft ⊆ E; [trans lazyE; [rewrite /lazyE; solve_ndisj|done]|];
+      destruct x as [[[[[l' x0] ξi] d0] g0] idx0];
+      rewrite /= /uniq_bnodeb /= /uown_t /=;
+      set r' := lty_rfn lt x0 ζm (false :: q);
+      iMod (llftl_bor_freeze with "LFT Bor") as (tπo) "Bor"; [done|];
+      iMod (llftl_sep_split with "LFT Bor") as "[Pt Bor]"; [done|];
+      iMod (ptr_bcell_view with "LFT Pt") as (bsp) "#Gp"; [done|];
+      iMod (llftl_sep_split with "LFT Bor") as "[Bv Bor]"; [done|];
+      iMod (llftl_bor_guarded_pers with "LFT Gκ G Bv") as "[G >%Hv']"; [done|];
+      have Hvx : ty_vvalid ty l' x0; [erewrite ty_vvalid_pmeta; [exact Hv'|]; by rewrite prfn_wit_inl|];
+      have Hvb : ptr_valid_range l' (syn_vbsize (prfn_wit r'));
+        [rewrite (syn_vbsize_pmeta (prfn_wit r') x0); [by eapply ty_vvalid_vbsize|];
+            by rewrite /r' /= prfn_wit_inl|];
+      iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|];
+      iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|];
+      iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|];
+      iMod (llftl_bor_laterN_step with "LFT Gκ G Bor") as "Upd"; [done..|];
+      rewrite -!Nat.add_assoc; iApply step_fupdN_add; iModIntro;
+      iApply (step_fupdN_wand with "Upd"); iIntros "Upd";
+      iApply (step_fupdN_nmono (S (2 * d + 2))); [lia|]; cbn [Nat.iter];
+      iMod "Upd" as "[G Bor]";
+      iMod (llftl_bor_guarded_extract _ _ _ _ (κ' ⊑ ty_lft ty)%I
+        with "LFT Gκ G Bor []") as "(G & Bor & #I')"; [done|iIntros "!> ($ & _)"|];
+      iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|];
+      iMod (llftl_bor_freeze with "LFT Bor") as (d1) "Bor"; [done|];
+      iMod (llftl_bor_freeze with "LFT Bor") as (g1) "Bor"; [done|];
+      iMod (llftl_sep_split with "LFT Bor") as "[Bp Bor]"; [done|];
+      iMod (llftl_bor_guarded_pers with "LFT Gκ G Bp") as "[G >[%Hd1 %Hg1]]"; [done|];
+      iMod (llftl_sep_split with "LFT Bor") as "[Bor _]"; [done|];
+      lazymatch lt with
+      | RsvBlocked _ _ _ => iMod (llftl_sep_split with "LFT Bor") as "[Bor _]"; [done|]
+      | ShrBlocked _ _ => iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|]
+      | _ => idtac
+      end;
+      have ?: Inhabited (~~𝔄) := populate x0; have ?: Inhabited Idx := populate idx_dummy;
+      have ?: Inhabited (proph btree) := populate (λ _, bt_leaf []);
+      iDestruct (llftl_bor_iff _ _ (∃ tπ, cpd_own_t κ' ξi ty pat (leaf_cnode ty) r' tπ
+        d1 g1 tid l') with "[] Bor") as "Bor";
+        [iIntros "!> !>"; rewrite /=; first [rewrite /uniq_blocked_uniq|rewrite /shr_blocked_uniq]; rewrite /= cpd_own_ex; by (iSplit; iIntros "$")|];
+      iMod (llftl_bor_freeze with "LFT Bor") as (tπ) "Bor"; [done|];
+      rewrite /cpd_own_t /cpd_state;
+      iMod (llftl_bor_freeze with "LFT Bor") as (x₀) "Bor"; [done|];
+      iMod (llftl_bor_freeze with "LFT Bor") as (κp) "Bor"; [done|];
+      iMod (llftl_bor_freeze with "LFT Bor") as (γ) "Bor"; [done|];
+      iMod (llftl_bor_freeze with "LFT Bor") as (γf) "Bor"; [done|];
+      iMod (llftl_bor_freeze with "LFT Bor") as (idx) "Bor"; [done|];
+      iMod (llftl_bor_freeze with "LFT Bor") as (ζl) "Bor"; [done|];
+      set node := leaf_cnode ty;
+      set P := cpd_gbody κp γf ty (syn_pmeta x₀) node tid l';
+      set c := uniq_cell x₀ d1 g1 γ;
+      iMod (llftl_bor_guarded_extract _ _ _ _ ⌜cpd_meta ty r' x₀ l'⌝%I
+        with "LFT Gκ G Bor []") as "(G & Bor & >%Hcm)"; [done|iIntros "!> (_ & _ & $ & _)"|];
+      iMod (llftl_bor_guarded_extract _ _ _ _ (prfn_mobs r')
+        with "LFT Gκ G Bor []") as "(G & Bor & #Mo)"; [done|iIntros "!> (_ & _ & _ & $ & _)"|];
+      iMod (llftl_bor_guarded_extract _ _ _ _
+        (proph_idx_bor_gen κ' (uniq_prvar x₀ ξi) idx P)%I
+        with "LFT Gκ G Bor []") as "(G & Bor & #IBor)";
+        [done|iIntros "!> (_ & _ & _ & _ & _ & _ & _ & _ & $)"|];
+      iDestruct (llftl_bor_iff _ _ ((cpd_rtok (uniq_prvar x₀ ξi) c idx ζl ∗
+        (ghost_var γ (1/2) (lstate_t pat r' tπ) ∗ cpd_tok γf)) ∗
+        (uniq_pat_lft κ' κp ∗ ⌜prfn_rsv r' ζl⌝ ∗ ⌜cpd_meta ty r' x₀ l'⌝ ∗ prfn_mobs r' ∗
+          ⌜prfn_bdep r' tπ⌝ ∗ ⧗1 ∗
+          proph_idx_bor_gen κ' (uniq_prvar x₀ ξi) idx P)) with "[] Bor") as "Bor";
+        [iIntros "!> !>"; iSplit;
+          [iIntros "($ & $ & $ & $ & $ & ($ & $) & $ & $ & $)"
+          |iIntros "[($ & $ & $) ($ & $ & $ & $ & $ & $ & $)]"]|];
+      iMod (llftl_sep_split with "LFT Bor") as "[Bor _]"; [done|];
+      iModIntro; iNext; iDestruct "IBor" as "#IBor"; iDestruct "Mo" as "#Mo";
+      iMod (cpd_rtok_unnest E κ' κ (uniq_prvar x₀ ξi) c idx ζl P _
+        (λ wπ, ⌜∀ π, bt_bytes (tπ π) = (wπ π).2.1⌝ ∗ ⌜∀ π, (wπ π).1 = prfn_den r' π⌝ ∗
+          ⌜prfn_bok r' tπ⌝ ∗ pat_ok κp pat ∗ ghost_var γ (1/2) (lstate_t pat r' tπ) ∗
+          cpd_contents κp ty (syn_pmeta x₀) node pat r' tπ d1 g1 tid l')%I
+        (λ wπ, ghost_var γ (1/2) (lstate_t pat r' tπ) ∗ cpd_tok γf)%I
+        with "LFT IBor [] Bor") as (wπ) "Bor"; [done|iNext; iApply cpd_gbody_pin|];
+      iDestruct (llftl_bor_iff _ _ ((⌜∀ π, bt_bytes (tπ π) = (wπ π).2.1⌝ ∗
+        ⌜∀ π, (wπ π).1 = prfn_den r' π⌝ ∗ ⌜prfn_bok r' tπ⌝ ∗
+        ghost_var γ (1/2) (lstate_t pat r' tπ)) ∗
+        (pat_ok κp pat ∗
+         cpd_contents κp ty (syn_pmeta x₀) node pat r' tπ d1 g1 tid l'))
+        with "[] Bor") as "Bor";
+        [iIntros "!> !>"; iSplit; [iIntros "(A & B & C & D & E & F)"|iIntros "((A & B & C & E) & D & F)"];
+          iFrame|];
+      iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|];
+      iAssert (G &&{↑NllftG}&&> @[κ ⊓ κ'])%I as "#Gκκ";
+        [iApply (guards_transitive with "Gκ"); iApply llftl_incl_glb; [iApply guards_refl|];
+         iApply llftl_incl_trans; [iApply "Incl"|]; iApply llftl_intersect_incl_l|];
+      iAssert (@[κ ⊓ κ'] &&{↑NllftG}&&> @[ty_lft ty])%I as "#Gty";
+        [iApply llftl_incl_trans; [iApply llftl_intersect_incl_r|]; iApply "I'"|];
+      iMod (llftl_bor_cpd_contents_step E (κ ⊓ κ') κp ty (syn_pmeta x₀) node
+        pat r' tπ d1 g1 tid l' G
+        (λ tπ', ⟨π, pbrel (prfn_den r' π) (bt_bytes (tπ' π))⟩%I) _ _
+        ltac:(solve_ndisj) H0 with "LFT Gκκ Gty [] [] G Bor") as "Upd";
+        [iIntros (tπ') "N"; iMod (ltype_bown_obs_keep (iv:=false) (o:=true) ltf URoot true with "Mo N") as "(#O & _ & N)";
+           [done|done|apply (lty_rok_rfn ltf)|]; iModIntro; by iFrame "O N"
+        |iIntros "!>" (tπ' Hag) "#O #Ok [⧖ N]";
+         destruct Hcm as (Hm0 & _ & _); rewrite /r' /= prfn_pmeta_inl /= in Hm0; rewrite -Hm0;
+         lazymatch lt with
+         | ShrBlocked _ _ => iDestruct (cpd_contents_shrblk_leaf with "⧖ N") as "[_ C]"
+         | _ => iDestruct (cpd_contents_blk_leaf with "⧖ N") as "[_ C]"
+         end;
+         iApply (leaf_contents_ext with "C"); [done|]; intros π; by rewrite Hag
+        |];
+      iModIntro; iApply (step_fupdN_nmono (S (2 * d1 + 3))); [lia|]; cbn [Nat.iter];
+      iModIntro; iNext; iMod "Upd" as "(%tπ' & _ & Bor & G)";
+      iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|];
+      iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|];
+      iAssert (κ ⊓ κ' ⊑ ty_lft ty)%I as "#Incl2"; [iApply "Gty"|];
+      let fatl := lazymatch lt with
+        | ShrBlocked _ _ => constr:(share_view_fshrblk ty α) | _ => constr:(share_view_funiq_blocked ty α)
+        end in
+      iMod (fatl false (κ ⊓ κ') 0 x0 ζm (false :: q) tπ' d1 g1 g' tid l' G E _ H0 ltac:(lia) Hvx
+        with "LFT PROPH UNIQ Gκκ Incl2 G Bor") as "Upd";
+      iModIntro; iApply (step_fupdN_wand with "Upd"); iIntros ">[$ V] !>";
+      rewrite /view_uniq; iFrame "I'";
+      iSplitR; [iPureIntro; first [done|exact Hvx|exact Hv']|];
+      iSplitR; [by iApply (ptr_vcell_grd_view with "W Gp")|]; iExists d1, g'; iSplit; [iPureIntro; lia|];
+      by iFrame "V"
+    end.
+  Qed.
+
   Lemma share_view_uniq_blk {𝔄} (ty: type 𝔄) α κ' : share_view_stmt (UniqLty (UniqBlocked ty α) κ').
-  Proof.
-    iIntros (bk iv κ m x ζm q bπ d g g' tid l G E ????) "#LFT #PROPH #UNIQ #W #Gκ #Incl G Bor".
-    have ?: ↑Nllft ⊆ E by (trans lazyE; [rewrite /lazyE; solve_ndisj|done]).
-    destruct x as [[[[[l' x0] ξi] d0] g0] idx0].
-    rewrite /= /uniq_bnodeb /= /uown_t /=.
-    set r' := lty_rfn (UniqBlocked ty α) x0 ζm (false :: q).
-    iMod (llftl_bor_freeze with "LFT Bor") as (tπo) "Bor"; [done|].
-    iMod (llftl_sep_split with "LFT Bor") as "[Pt Bor]"; [done|].
-    iMod (ptr_bcell_view with "LFT Pt") as (bsp) "#Gp"; [done|].
-    iMod (llftl_sep_split with "LFT Bor") as "[Bv Bor]"; [done|].
-    iMod (llftl_bor_guarded_pers with "LFT Gκ G Bv") as "[G >%Hv']"; [done|].
-    have Hvx : ty_vvalid ty l' x0.
-    { erewrite ty_vvalid_pmeta; [exact Hv'|]. by rewrite prfn_wit_inl. }
-    have Hvb : ptr_valid_range l' (syn_vbsize (prfn_wit r')).
-    { rewrite (syn_vbsize_pmeta (prfn_wit r') x0); [by eapply ty_vvalid_vbsize|].
-      by rewrite /r' /= prfn_wit_inl. }
-    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
-    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
-    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
-    iMod (llftl_bor_laterN_step with "LFT Gκ G Bor") as "Upd"; [done..|].
-    rewrite -!Nat.add_assoc. iApply step_fupdN_add. iModIntro.
-    iApply (step_fupdN_wand with "Upd"). iIntros "Upd".
-    iApply (step_fupdN_nmono (S (2 * d + 2))); [lia|]. cbn [Nat.iter].
-    iMod "Upd" as "[G Bor]".
-    iMod (llftl_bor_guarded_extract _ _ _ _
-      (κ' ⊑ ty_lft ty)%I
-      with "LFT Gκ G Bor []") as "(G & Bor & #I')"; [done| |].
-    { iIntros "!> ($ & _)". }
-    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
-    iMod (llftl_bor_freeze with "LFT Bor") as (d1) "Bor"; [done|].
-    iMod (llftl_bor_freeze with "LFT Bor") as (g1) "Bor"; [done|].
-    iMod (llftl_sep_split with "LFT Bor") as "[Bp Bor]"; [done|].
-    iMod (llftl_bor_guarded_pers with "LFT Gκ G Bp") as "[G >[%Hd1 %Hg1]]"; [done|].
-    iMod (llftl_sep_split with "LFT Bor") as "[Bor _]"; [done|].
-    have ?: Inhabited (~~𝔄) := populate x0. have ?: Inhabited Idx := populate idx_dummy.
-    have ?: Inhabited (proph btree) := populate (λ _, bt_leaf []).
-    iDestruct (llftl_bor_iff _ _ (∃ tπ, cpd_own_t κ' ξi ty (PatUniqBlocked α) (leaf_cnode ty) r' tπ
-      d1 g1 tid l') with "[] Bor") as "Bor".
-    { iIntros "!> !>". rewrite /= /uniq_blocked_uniq /= cpd_own_ex. by iSplit; iIntros "$". }
-    iMod (llftl_bor_freeze with "LFT Bor") as (tπ) "Bor"; [done|].
-    rewrite /cpd_own_t /cpd_state.
-    iMod (llftl_bor_freeze with "LFT Bor") as (x₀) "Bor"; [done|].
-    iMod (llftl_bor_freeze with "LFT Bor") as (κp) "Bor"; [done|].
-    iMod (llftl_bor_freeze with "LFT Bor") as (γ) "Bor"; [done|].
-    iMod (llftl_bor_freeze with "LFT Bor") as (γf) "Bor"; [done|].
-    iMod (llftl_bor_freeze with "LFT Bor") as (idx) "Bor"; [done|].
-    iMod (llftl_bor_freeze with "LFT Bor") as (ζl) "Bor"; [done|].
-    set node := leaf_cnode ty.
-    set P := cpd_gbody κp γf ty (syn_pmeta x₀) node tid l'.
-    set c := uniq_cell x₀ d1 g1 γ.
-    iMod (llftl_bor_guarded_extract _ _ _ _ ⌜cpd_meta ty r' x₀ l'⌝%I
-      with "LFT Gκ G Bor []") as "(G & Bor & >%Hcm)"; [done| |].
-    { iIntros "!> (_ & _ & $ & _)". }
-    iMod (llftl_bor_guarded_extract _ _ _ _ (prfn_mobs r')
-      with "LFT Gκ G Bor []") as "(G & Bor & #Mo)"; [done| |].
-    { iIntros "!> (_ & _ & _ & $ & _)". }
-    iMod (llftl_bor_guarded_extract _ _ _ _
-      (proph_idx_bor_gen κ' (uniq_prvar x₀ ξi) idx P)%I
-      with "LFT Gκ G Bor []") as "(G & Bor & #IBor)"; [done| |].
-    { iIntros "!> (_ & _ & _ & _ & _ & _ & _ & _ & $)". }
-    iDestruct (llftl_bor_iff _ _ ((cpd_rtok (uniq_prvar x₀ ξi) c idx ζl ∗
-      (ghost_var γ (1/2) (lstate_t (PatUniqBlocked α) r' tπ) ∗ cpd_tok γf)) ∗
-      (uniq_pat_lft κ' κp ∗ ⌜prfn_rsv r' ζl⌝ ∗ ⌜cpd_meta ty r' x₀ l'⌝ ∗ prfn_mobs r' ∗
-        ⌜prfn_bdep r' tπ⌝ ∗ ⧗1 ∗
-        proph_idx_bor_gen κ' (uniq_prvar x₀ ξi) idx P)) with "[] Bor") as "Bor".
-    { iIntros "!> !>". iSplit.
-      - iIntros "($ & $ & $ & $ & $ & ($ & $) & $ & $ & $)".
-      - iIntros "[($ & $ & $) ($ & $ & $ & $ & $ & $ & $)]". }
-    iMod (llftl_sep_split with "LFT Bor") as "[Bor _]"; [done|].
-    iModIntro. iNext. iDestruct "IBor" as "#IBor". iDestruct "Mo" as "#Mo".
-    iMod (cpd_rtok_unnest E κ' κ (uniq_prvar x₀ ξi) c idx ζl P _
-      (λ wπ, ⌜∀ π, bt_bytes (tπ π) = (wπ π).2.1⌝ ∗ ⌜∀ π, (wπ π).1 = prfn_den r' π⌝ ∗
-        ⌜prfn_bok r' tπ⌝ ∗ pat_ok κp (PatUniqBlocked α) ∗ ghost_var γ (1/2) (lstate_t (PatUniqBlocked α) r' tπ) ∗
-        cpd_contents κp ty (syn_pmeta x₀) node (PatUniqBlocked α) r' tπ d1 g1 tid l')%I
-      (λ wπ, ghost_var γ (1/2) (lstate_t (PatUniqBlocked α) r' tπ) ∗ cpd_tok γf)%I
-      with "LFT IBor [] Bor") as (wπ) "Bor"; [done| |].
-    { iNext. iApply cpd_gbody_pin. }
-    iDestruct (llftl_bor_iff _ _ ((⌜∀ π, bt_bytes (tπ π) = (wπ π).2.1⌝ ∗
-      ⌜∀ π, (wπ π).1 = prfn_den r' π⌝ ∗ ⌜prfn_bok r' tπ⌝ ∗
-      ghost_var γ (1/2) (lstate_t (PatUniqBlocked α) r' tπ)) ∗
-      (pat_ok κp (PatUniqBlocked α) ∗
-       cpd_contents κp ty (syn_pmeta x₀) node (PatUniqBlocked α) r' tπ d1 g1 tid l'))
-      with "[] Bor") as "Bor".
-    { iIntros "!> !>". iSplit; [iIntros "(A & B & C & D & E & F)"|iIntros "((A & B & C & E) & D & F)"];
-        iFrame. }
-    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
-    iAssert (G &&{↑NllftG}&&> @[κ ⊓ κ'])%I as "#Gκκ".
-    { iApply (guards_transitive with "Gκ"). iApply llftl_incl_glb; [iApply guards_refl|].
-      iApply llftl_incl_trans; [iApply "Incl"|]. iApply llftl_intersect_incl_l. }
-    iAssert (@[κ ⊓ κ'] &&{↑NllftG}&&> @[ty_lft ty])%I as "#Gty".
-    { iApply llftl_incl_trans; [iApply llftl_intersect_incl_r|]. iApply "I'". }
-    iMod (llftl_bor_cpd_contents_step E (κ ⊓ κ') κp ty (syn_pmeta x₀) node
-      (PatUniqBlocked α) r' tπ d1 g1 tid l' G
-      (λ tπ', ⟨π, pbrel (prfn_den r' π) (bt_bytes (tπ' π))⟩%I) _ _
-      ltac:(solve_ndisj) H0 with "LFT Gκκ Gty [] [] G Bor") as "Upd".
-    { iIntros (tπ') "N". iMod (ltype_bown_obs_keep (iv:=false) (o:=true) (UniqBlocked ty α) URoot true with "Mo N") as "(#O & _ & N)";
-        [done|done|apply (lty_rok_rfn (UniqBlocked ty α))|]. iModIntro. by iFrame "O N". }
-    { iIntros "!>" (tπ' Hag) "#O #Ok [⧖ N]".
-      destruct Hcm as (Hm0 & _ & _). rewrite /r' /= prfn_pmeta_inl /= in Hm0. rewrite -Hm0.
-      iDestruct (cpd_contents_blk_leaf with "⧖ N") as "[_ C]".
-      iApply (leaf_contents_ext with "C"); [done|]. intros π. by rewrite Hag. }
-    iModIntro. iApply (step_fupdN_nmono (S (2 * d1 + 3))); [lia|]. cbn [Nat.iter].
-    iModIntro. iNext. iMod "Upd" as "(%tπ' & _ & Bor & G)".
-    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
-    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
-    iAssert (κ ⊓ κ' ⊑ ty_lft ty)%I as "#Incl2".
-    { iApply "Gty". }
-    iMod (share_view_funiq_blocked ty α false (κ ⊓ κ') 0 x0 ζm (false :: q) tπ' d1 g1 g' tid l' G E _ H0 ltac:(lia) Hvx
-      with "LFT PROPH UNIQ Gκκ Incl2 G Bor") as "Upd".
-    iModIntro. iApply (step_fupdN_wand with "Upd"). iIntros ">[$ V] !>".
-    rewrite /view_uniq. iFrame "I'".
-    iSplitR; [iPureIntro; first [done|exact Hvx|exact Hv']|].
-    iSplitR; [by iApply (ptr_vcell_grd_view with "W Gp")|]. iExists d1, g'. iSplit; [iPureIntro; lia|].
-    by iFrame "V".
-  Qed.
+  Proof. exact (proj1 (share_view_uniq_leaf_gen ty α static κ')). Qed.
 
-  (** The same for a reserved-blocked referent, a blocked leaf next to its shared view, which
-      the view does not keep. *)
   Lemma share_view_uniq_rsvblk {𝔄} (ty: type 𝔄) α κ'' κ' : share_view_stmt (UniqLty (RsvBlocked ty α κ'') κ').
-  Proof.
-    iIntros (bk iv κ m x ζm q bπ d g g' tid l G E ????) "#LFT #PROPH #UNIQ #W #Gκ #Incl G Bor".
-    have ?: ↑Nllft ⊆ E by (trans lazyE; [rewrite /lazyE; solve_ndisj|done]).
-    destruct x as [[[[[l' x0] ξi] d0] g0] idx0].
-    rewrite /= /uniq_bnodeb /= /uown_t /=.
-    set r' := lty_rfn (RsvBlocked ty α κ'') x0 ζm (false :: q).
-    iMod (llftl_bor_freeze with "LFT Bor") as (tπo) "Bor"; [done|].
-    iMod (llftl_sep_split with "LFT Bor") as "[Pt Bor]"; [done|].
-    iMod (ptr_bcell_view with "LFT Pt") as (bsp) "#Gp"; [done|].
-    iMod (llftl_sep_split with "LFT Bor") as "[Bv Bor]"; [done|].
-    iMod (llftl_bor_guarded_pers with "LFT Gκ G Bv") as "[G >%Hv']"; [done|].
-    have Hvx : ty_vvalid ty l' x0.
-    { erewrite ty_vvalid_pmeta; [exact Hv'|]. by rewrite prfn_wit_inl. }
-    have Hvb : ptr_valid_range l' (syn_vbsize (prfn_wit r')).
-    { rewrite (syn_vbsize_pmeta (prfn_wit r') x0); [by eapply ty_vvalid_vbsize|].
-      by rewrite /r' /= prfn_wit_inl. }
-    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
-    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
-    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
-    iMod (llftl_bor_laterN_step with "LFT Gκ G Bor") as "Upd"; [done..|].
-    rewrite -!Nat.add_assoc. iApply step_fupdN_add. iModIntro.
-    iApply (step_fupdN_wand with "Upd"). iIntros "Upd".
-    iApply (step_fupdN_nmono (S (2 * d + 2))); [lia|]. cbn [Nat.iter].
-    iMod "Upd" as "[G Bor]".
-    iMod (llftl_bor_guarded_extract _ _ _ _
-      (κ' ⊑ ty_lft ty)%I
-      with "LFT Gκ G Bor []") as "(G & Bor & #I')"; [done| |].
-    { iIntros "!> ($ & _)". }
-    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
-    iMod (llftl_bor_freeze with "LFT Bor") as (d1) "Bor"; [done|].
-    iMod (llftl_bor_freeze with "LFT Bor") as (g1) "Bor"; [done|].
-    iMod (llftl_sep_split with "LFT Bor") as "[Bp Bor]"; [done|].
-    iMod (llftl_bor_guarded_pers with "LFT Gκ G Bp") as "[G >[%Hd1 %Hg1]]"; [done|].
-    iMod (llftl_sep_split with "LFT Bor") as "[Bor _]"; [done|].
-    iMod (llftl_sep_split with "LFT Bor") as "[Bor _]"; [done|].
-    have ?: Inhabited (~~𝔄) := populate x0. have ?: Inhabited Idx := populate idx_dummy.
-    have ?: Inhabited (proph btree) := populate (λ _, bt_leaf []).
-    iDestruct (llftl_bor_iff _ _ (∃ tπ, cpd_own_t κ' ξi ty (PatUniqBlocked α) (leaf_cnode ty) r' tπ
-      d1 g1 tid l') with "[] Bor") as "Bor".
-    { iIntros "!> !>". rewrite /= /uniq_blocked_uniq /= cpd_own_ex. by iSplit; iIntros "$". }
-    iMod (llftl_bor_freeze with "LFT Bor") as (tπ) "Bor"; [done|].
-    rewrite /cpd_own_t /cpd_state.
-    iMod (llftl_bor_freeze with "LFT Bor") as (x₀) "Bor"; [done|].
-    iMod (llftl_bor_freeze with "LFT Bor") as (κp) "Bor"; [done|].
-    iMod (llftl_bor_freeze with "LFT Bor") as (γ) "Bor"; [done|].
-    iMod (llftl_bor_freeze with "LFT Bor") as (γf) "Bor"; [done|].
-    iMod (llftl_bor_freeze with "LFT Bor") as (idx) "Bor"; [done|].
-    iMod (llftl_bor_freeze with "LFT Bor") as (ζl) "Bor"; [done|].
-    set node := leaf_cnode ty.
-    set P := cpd_gbody κp γf ty (syn_pmeta x₀) node tid l'.
-    set c := uniq_cell x₀ d1 g1 γ.
-    iMod (llftl_bor_guarded_extract _ _ _ _ ⌜cpd_meta ty r' x₀ l'⌝%I
-      with "LFT Gκ G Bor []") as "(G & Bor & >%Hcm)"; [done| |].
-    { iIntros "!> (_ & _ & $ & _)". }
-    iMod (llftl_bor_guarded_extract _ _ _ _ (prfn_mobs r')
-      with "LFT Gκ G Bor []") as "(G & Bor & #Mo)"; [done| |].
-    { iIntros "!> (_ & _ & _ & $ & _)". }
-    iMod (llftl_bor_guarded_extract _ _ _ _
-      (proph_idx_bor_gen κ' (uniq_prvar x₀ ξi) idx P)%I
-      with "LFT Gκ G Bor []") as "(G & Bor & #IBor)"; [done| |].
-    { iIntros "!> (_ & _ & _ & _ & _ & _ & _ & _ & $)". }
-    iDestruct (llftl_bor_iff _ _ ((cpd_rtok (uniq_prvar x₀ ξi) c idx ζl ∗
-      (ghost_var γ (1/2) (lstate_t (PatUniqBlocked α) r' tπ) ∗ cpd_tok γf)) ∗
-      (uniq_pat_lft κ' κp ∗ ⌜prfn_rsv r' ζl⌝ ∗ ⌜cpd_meta ty r' x₀ l'⌝ ∗ prfn_mobs r' ∗
-        ⌜prfn_bdep r' tπ⌝ ∗ ⧗1 ∗
-        proph_idx_bor_gen κ' (uniq_prvar x₀ ξi) idx P)) with "[] Bor") as "Bor".
-    { iIntros "!> !>". iSplit.
-      - iIntros "($ & $ & $ & $ & $ & ($ & $) & $ & $ & $)".
-      - iIntros "[($ & $ & $) ($ & $ & $ & $ & $ & $ & $)]". }
-    iMod (llftl_sep_split with "LFT Bor") as "[Bor _]"; [done|].
-    iModIntro. iNext. iDestruct "IBor" as "#IBor". iDestruct "Mo" as "#Mo".
-    iMod (cpd_rtok_unnest E κ' κ (uniq_prvar x₀ ξi) c idx ζl P _
-      (λ wπ, ⌜∀ π, bt_bytes (tπ π) = (wπ π).2.1⌝ ∗ ⌜∀ π, (wπ π).1 = prfn_den r' π⌝ ∗
-        ⌜prfn_bok r' tπ⌝ ∗ pat_ok κp (PatUniqBlocked α) ∗ ghost_var γ (1/2) (lstate_t (PatUniqBlocked α) r' tπ) ∗
-        cpd_contents κp ty (syn_pmeta x₀) node (PatUniqBlocked α) r' tπ d1 g1 tid l')%I
-      (λ wπ, ghost_var γ (1/2) (lstate_t (PatUniqBlocked α) r' tπ) ∗ cpd_tok γf)%I
-      with "LFT IBor [] Bor") as (wπ) "Bor"; [done| |].
-    { iNext. iApply cpd_gbody_pin. }
-    iDestruct (llftl_bor_iff _ _ ((⌜∀ π, bt_bytes (tπ π) = (wπ π).2.1⌝ ∗
-      ⌜∀ π, (wπ π).1 = prfn_den r' π⌝ ∗ ⌜prfn_bok r' tπ⌝ ∗
-      ghost_var γ (1/2) (lstate_t (PatUniqBlocked α) r' tπ)) ∗
-      (pat_ok κp (PatUniqBlocked α) ∗
-       cpd_contents κp ty (syn_pmeta x₀) node (PatUniqBlocked α) r' tπ d1 g1 tid l'))
-      with "[] Bor") as "Bor".
-    { iIntros "!> !>". iSplit; [iIntros "(A & B & C & D & E & F)"|iIntros "((A & B & C & E) & D & F)"];
-        iFrame. }
-    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
-    iAssert (G &&{↑NllftG}&&> @[κ ⊓ κ'])%I as "#Gκκ".
-    { iApply (guards_transitive with "Gκ"). iApply llftl_incl_glb; [iApply guards_refl|].
-      iApply llftl_incl_trans; [iApply "Incl"|]. iApply llftl_intersect_incl_l. }
-    iAssert (@[κ ⊓ κ'] &&{↑NllftG}&&> @[ty_lft ty])%I as "#Gty".
-    { iApply llftl_incl_trans; [iApply llftl_intersect_incl_r|]. iApply "I'". }
-    iMod (llftl_bor_cpd_contents_step E (κ ⊓ κ') κp ty (syn_pmeta x₀) node
-      (PatUniqBlocked α) r' tπ d1 g1 tid l' G
-      (λ tπ', ⟨π, pbrel (prfn_den r' π) (bt_bytes (tπ' π))⟩%I) _ _
-      ltac:(solve_ndisj) H0 with "LFT Gκκ Gty [] [] G Bor") as "Upd".
-    { iIntros (tπ') "N". iMod (ltype_bown_obs_keep (iv:=false) (o:=true) (UniqBlocked ty α) URoot true with "Mo N") as "(#O & _ & N)";
-        [done|done|apply (lty_rok_rfn (UniqBlocked ty α))|]. iModIntro. by iFrame "O N". }
-    { iIntros "!>" (tπ' Hag) "#O #Ok [⧖ N]".
-      destruct Hcm as (Hm0 & _ & _). rewrite /r' /= prfn_pmeta_inl /= in Hm0. rewrite -Hm0.
-      iDestruct (cpd_contents_blk_leaf with "⧖ N") as "[_ C]".
-      iApply (leaf_contents_ext with "C"); [done|]. intros π. by rewrite Hag. }
-    iModIntro. iApply (step_fupdN_nmono (S (2 * d1 + 3))); [lia|]. cbn [Nat.iter].
-    iModIntro. iNext. iMod "Upd" as "(%tπ' & _ & Bor & G)".
-    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
-    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
-    iAssert (κ ⊓ κ' ⊑ ty_lft ty)%I as "#Incl2".
-    { iApply "Gty". }
-    iMod (share_view_funiq_blocked ty α false (κ ⊓ κ') 0 x0 ζm (false :: q) tπ' d1 g1 g' tid l' G E _ H0 ltac:(lia) Hvx
-      with "LFT PROPH UNIQ Gκκ Incl2 G Bor") as "Upd".
-    iModIntro. iApply (step_fupdN_wand with "Upd"). iIntros ">[$ V] !>".
-    rewrite /view_uniq. iFrame "I'".
-    iSplitR; [iPureIntro; first [done|exact Hvx|exact Hv']|].
-    iSplitR; [by iApply (ptr_vcell_grd_view with "W Gp")|]. iExists d1, g'. iSplit; [iPureIntro; lia|].
-    by iFrame "V".
-  Qed.
+  Proof. exact (proj1 (proj2 (share_view_uniq_leaf_gen ty α κ'' κ'))). Qed.
 
-
-  (** A nested unique borrow whose referent is a shared-blocked leaf (a compound body of one
-      node next to its shared view, [shr_blocked_uniq]): as [share_view_uniq_blk], at the
-      shared-blocked node ([share_view_fshrblk]). *)
   Lemma share_view_uniq_shrblk {𝔄} (ty: type 𝔄) β κ' : share_view_stmt (UniqLty (ShrBlocked (OfTy ty) β) κ').
-  Proof.
-    iIntros (bk iv κ m x ζm q bπ d g g' tid l G E ????) "#LFT #PROPH #UNIQ #W #Gκ #Incl G Bor".
-    have ?: ↑Nllft ⊆ E by (trans lazyE; [rewrite /lazyE; solve_ndisj|done]).
-    destruct x as [[[[[l' x0] ξi] d0] g0] idx0].
-    rewrite /= /uniq_bnodeb /= /uown_t /=.
-    set r' := lty_rfn (ShrBlocked (OfTy ty) β) x0 ζm (false :: q).
-    iMod (llftl_bor_freeze with "LFT Bor") as (tπo) "Bor"; [done|].
-    iMod (llftl_sep_split with "LFT Bor") as "[Pt Bor]"; [done|].
-    iMod (ptr_bcell_view with "LFT Pt") as (bsp) "#Gp"; [done|].
-    iMod (llftl_sep_split with "LFT Bor") as "[Bv Bor]"; [done|].
-    iMod (llftl_bor_guarded_pers with "LFT Gκ G Bv") as "[G >%Hv']"; [done|].
-    have Hvx : ty_vvalid ty l' x0.
-    { erewrite ty_vvalid_pmeta; [exact Hv'|]. by rewrite prfn_wit_inl. }
-    have Hvb : ptr_valid_range l' (syn_vbsize (prfn_wit r')).
-    { rewrite (syn_vbsize_pmeta (prfn_wit r') x0); [by eapply ty_vvalid_vbsize|].
-      by rewrite /r' /= prfn_wit_inl. }
-    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
-    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
-    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
-    iMod (llftl_bor_laterN_step with "LFT Gκ G Bor") as "Upd"; [done..|].
-    rewrite -!Nat.add_assoc. iApply step_fupdN_add. iModIntro.
-    iApply (step_fupdN_wand with "Upd"). iIntros "Upd".
-    iApply (step_fupdN_nmono (S (2 * d + 2))); [lia|]. cbn [Nat.iter].
-    iMod "Upd" as "[G Bor]".
-    iMod (llftl_bor_guarded_extract _ _ _ _
-      (κ' ⊑ ty_lft ty)%I
-      with "LFT Gκ G Bor []") as "(G & Bor & #I')"; [done| |].
-    { iIntros "!> ($ & _)". }
-    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
-    iMod (llftl_bor_freeze with "LFT Bor") as (d1) "Bor"; [done|].
-    iMod (llftl_bor_freeze with "LFT Bor") as (g1) "Bor"; [done|].
-    iMod (llftl_sep_split with "LFT Bor") as "[Bp Bor]"; [done|].
-    iMod (llftl_bor_guarded_pers with "LFT Gκ G Bp") as "[G >[%Hd1 %Hg1]]"; [done|].
-    iMod (llftl_sep_split with "LFT Bor") as "[Bor _]"; [done|].
-    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
-    have ?: Inhabited (~~𝔄) := populate x0. have ?: Inhabited Idx := populate idx_dummy.
-    have ?: Inhabited (proph btree) := populate (λ _, bt_leaf []).
-    iDestruct (llftl_bor_iff _ _ (∃ tπ, cpd_own_t κ' ξi ty (PatShrBlocked β PatLeaf) (leaf_cnode ty) r' tπ
-      d1 g1 tid l') with "[] Bor") as "Bor".
-    { iIntros "!> !>". rewrite /= /shr_blocked_uniq /= cpd_own_ex. by iSplit; iIntros "$". }
-    iMod (llftl_bor_freeze with "LFT Bor") as (tπ) "Bor"; [done|].
-    rewrite /cpd_own_t /cpd_state.
-    iMod (llftl_bor_freeze with "LFT Bor") as (x₀) "Bor"; [done|].
-    iMod (llftl_bor_freeze with "LFT Bor") as (κp) "Bor"; [done|].
-    iMod (llftl_bor_freeze with "LFT Bor") as (γ) "Bor"; [done|].
-    iMod (llftl_bor_freeze with "LFT Bor") as (γf) "Bor"; [done|].
-    iMod (llftl_bor_freeze with "LFT Bor") as (idx) "Bor"; [done|].
-    iMod (llftl_bor_freeze with "LFT Bor") as (ζl) "Bor"; [done|].
-    set node := leaf_cnode ty.
-    set P := cpd_gbody κp γf ty (syn_pmeta x₀) node tid l'.
-    set c := uniq_cell x₀ d1 g1 γ.
-    iMod (llftl_bor_guarded_extract _ _ _ _ ⌜cpd_meta ty r' x₀ l'⌝%I
-      with "LFT Gκ G Bor []") as "(G & Bor & >%Hcm)"; [done| |].
-    { iIntros "!> (_ & _ & $ & _)". }
-    iMod (llftl_bor_guarded_extract _ _ _ _ (prfn_mobs r')
-      with "LFT Gκ G Bor []") as "(G & Bor & #Mo)"; [done| |].
-    { iIntros "!> (_ & _ & _ & $ & _)". }
-    iMod (llftl_bor_guarded_extract _ _ _ _
-      (proph_idx_bor_gen κ' (uniq_prvar x₀ ξi) idx P)%I
-      with "LFT Gκ G Bor []") as "(G & Bor & #IBor)"; [done| |].
-    { iIntros "!> (_ & _ & _ & _ & _ & _ & _ & _ & $)". }
-    iDestruct (llftl_bor_iff _ _ ((cpd_rtok (uniq_prvar x₀ ξi) c idx ζl ∗
-      (ghost_var γ (1/2) (lstate_t (PatShrBlocked β PatLeaf) r' tπ) ∗ cpd_tok γf)) ∗
-      (uniq_pat_lft κ' κp ∗ ⌜prfn_rsv r' ζl⌝ ∗ ⌜cpd_meta ty r' x₀ l'⌝ ∗ prfn_mobs r' ∗
-        ⌜prfn_bdep r' tπ⌝ ∗ ⧗1 ∗
-        proph_idx_bor_gen κ' (uniq_prvar x₀ ξi) idx P)) with "[] Bor") as "Bor".
-    { iIntros "!> !>". iSplit.
-      - iIntros "($ & $ & $ & $ & $ & ($ & $) & $ & $ & $)".
-      - iIntros "[($ & $ & $) ($ & $ & $ & $ & $ & $ & $)]". }
-    iMod (llftl_sep_split with "LFT Bor") as "[Bor _]"; [done|].
-    iModIntro. iNext. iDestruct "IBor" as "#IBor". iDestruct "Mo" as "#Mo".
-    iMod (cpd_rtok_unnest E κ' κ (uniq_prvar x₀ ξi) c idx ζl P _
-      (λ wπ, ⌜∀ π, bt_bytes (tπ π) = (wπ π).2.1⌝ ∗ ⌜∀ π, (wπ π).1 = prfn_den r' π⌝ ∗
-        ⌜prfn_bok r' tπ⌝ ∗ pat_ok κp (PatShrBlocked β PatLeaf) ∗ ghost_var γ (1/2) (lstate_t (PatShrBlocked β PatLeaf) r' tπ) ∗
-        cpd_contents κp ty (syn_pmeta x₀) node (PatShrBlocked β PatLeaf) r' tπ d1 g1 tid l')%I
-      (λ wπ, ghost_var γ (1/2) (lstate_t (PatShrBlocked β PatLeaf) r' tπ) ∗ cpd_tok γf)%I
-      with "LFT IBor [] Bor") as (wπ) "Bor"; [done| |].
-    { iNext. iApply cpd_gbody_pin. }
-    iDestruct (llftl_bor_iff _ _ ((⌜∀ π, bt_bytes (tπ π) = (wπ π).2.1⌝ ∗
-      ⌜∀ π, (wπ π).1 = prfn_den r' π⌝ ∗ ⌜prfn_bok r' tπ⌝ ∗
-      ghost_var γ (1/2) (lstate_t (PatShrBlocked β PatLeaf) r' tπ)) ∗
-      (pat_ok κp (PatShrBlocked β PatLeaf) ∗
-       cpd_contents κp ty (syn_pmeta x₀) node (PatShrBlocked β PatLeaf) r' tπ d1 g1 tid l'))
-      with "[] Bor") as "Bor".
-    { iIntros "!> !>". iSplit; [iIntros "(A & B & C & D & E & F)"|iIntros "((A & B & C & E) & D & F)"];
-        iFrame. }
-    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
-    iAssert (G &&{↑NllftG}&&> @[κ ⊓ κ'])%I as "#Gκκ".
-    { iApply (guards_transitive with "Gκ"). iApply llftl_incl_glb; [iApply guards_refl|].
-      iApply llftl_incl_trans; [iApply "Incl"|]. iApply llftl_intersect_incl_l. }
-    iAssert (@[κ ⊓ κ'] &&{↑NllftG}&&> @[ty_lft ty])%I as "#Gty".
-    { iApply llftl_incl_trans; [iApply llftl_intersect_incl_r|]. iApply "I'". }
-    iMod (llftl_bor_cpd_contents_step E (κ ⊓ κ') κp ty (syn_pmeta x₀) node
-      (PatShrBlocked β PatLeaf) r' tπ d1 g1 tid l' G
-      (λ tπ', ⟨π, pbrel (prfn_den r' π) (bt_bytes (tπ' π))⟩%I) _ _
-      ltac:(solve_ndisj) H0 with "LFT Gκκ Gty [] [] G Bor") as "Upd".
-    { iIntros (tπ') "N". iMod (ltype_bown_obs_keep (iv:=false) (o:=true) (ShrBlocked (OfTy ty) β) URoot true with "Mo N") as "(#O & _ & N)";
-        [done|done|apply (lty_rok_rfn (ShrBlocked (OfTy ty) β))|]. iModIntro. by iFrame "O N". }
-    { iIntros "!>" (tπ' Hag) "#O #Ok [⧖ N]".
-      destruct Hcm as (Hm0 & _ & _). rewrite /r' /= prfn_pmeta_inl /= in Hm0. rewrite -Hm0.
-      iDestruct (cpd_contents_shrblk_leaf with "⧖ N") as "[_ C]".
-      iApply (leaf_contents_ext with "C"); [done|]. intros π. by rewrite Hag. }
-    iModIntro. iApply (step_fupdN_nmono (S (2 * d1 + 3))); [lia|]. cbn [Nat.iter].
-    iModIntro. iNext. iMod "Upd" as "(%tπ' & _ & Bor & G)".
-    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
-    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
-    iAssert (κ ⊓ κ' ⊑ ty_lft ty)%I as "#Incl2".
-    { iApply "Gty". }
-    iMod (share_view_fshrblk ty β false (κ ⊓ κ') 0 x0 ζm (false :: q) tπ' d1 g1 g' tid l' G E _ H0 ltac:(lia) Hvx
-      with "LFT PROPH UNIQ Gκκ Incl2 G Bor") as "Upd".
-    iModIntro. iApply (step_fupdN_wand with "Upd"). iIntros ">[$ V] !>".
-    rewrite /view_uniq. iFrame "I'".
-    iSplitR; [iPureIntro; first [done|exact Hvx|exact Hv']|].
-    iSplitR; [by iApply (ptr_vcell_grd_view with "W Gp")|]. iExists d1, g'. iSplit; [iPureIntro; lia|].
-    by iFrame "V".
-  Qed.
+  Proof. exact (proj2 (proj2 (share_view_uniq_leaf_gen ty β static κ'))). Qed.
 
 
   (** ** Slice places: their elements are shared in parallel ([share_par]). *)
