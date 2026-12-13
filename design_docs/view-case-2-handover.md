@@ -12,7 +12,7 @@ design_docs/view-case-handover.md (§7, the open points). Paths are relative to
 | 2a. `pctx_uend K2 = None` (OfTy rules) | done: premise dropped (internal weakening of the closers of `view_pctx_acc`) |
 | 2b. `pctx_swf K2` (OfTy rules) | done: premise dropped (`pctx_rext`, given by the view case) |
 | 2c. `pctx_unode K2 = false` (both) | done: premise dropped from all four rules (§2.4) |
-| 2d. `∀ j, discr_rest …` → `sumany_discr` (SumAny rules) | deferred as an optional follow-up (orchestrator decision; niche layouts only, §4.2) |
+| 2d. `∀ j, discr_rest …` → `sumany_discr` (SumAny rules) | done (branch `view-case-2d`, §6) |
 | 3. examples | owned root: done; whole referent of a nested `&mut`: done; below an unfolded union: done (`res_union_case_type`) |
 | 4. closing | see §5 |
 
@@ -169,3 +169,38 @@ Branch `view-case-main` (from `origin/main`; the work of `view-case-2` plus 2c),
   `match (*r).a` with the reads of the payloads below the union in the view. The existing
   examples dropped one `done` each (the removed premise).
 - Decision recorded: 2d deferred as an optional follow-up (§4.2).
+
+## 6. 2d: `sumany_discr` in the view-level SumAny case rules
+
+Branch `view-case-2d` (from `origin/main` 8e185e59).
+
+- New file `view_discr.v`. `view_rd G n p sz l`: a guard at `G` of a proposition `P` at the
+  locations of the `sz` bytes at `l` (`mfp`, so that it combines with guards of disjoint bytes,
+  `guards_mfp_sep`), with bytes `pb` fixed outside the guard, valid at the reads of `p`
+  (`pb_reads_ok`), and the bytes of each valid read of `p` from `P` (`prd_acc`).
+  `lty_view_rd`: the view of a place that owns its bytes (`lty_forget`, a pattern without blocked
+  leaves) gives `view_rd` of its type: the leaves of a sized type their frozen bytes
+  (`view_leaf_rd`, `bytes_frz`), the pointers their pointer cells (`ptr_vgrd_rd`), the structs the
+  combination of their fields (`view_rd_tuple`), and the types without valid reads (enums,
+  unions, unsized types) nothing (`view_rdd_noread`). A read of a uniform discriminator that meets
+  the payload of variant `j` is at a valid read of it (`discr_read_payload`, from
+  `discr_uniform_pb_read`), so these bytes are all the discriminator reads in the payload.
+  `wp_discr_expr_rest_view`: the guard of the rest and `view_rd` of the payload combine into one
+  guard of frozen bytes, read by `wp_discr_expr_frozen`.
+- `wp_view_case_sumany` (place_res_case.v): premise `discr_rest EL 𝔄l j ∨ lty_forget (lts +!! j)`;
+  in the second case the payload's `view_rd` comes from the view of the sum place
+  (`view_sum_rd`). `view_case_sumany`, `type_case_vplace_res_view_sumany` and
+  `type_case_oplace_res_view_sumany` take `sumany_discr EL lts`.
+- Example (examples/res_view_case.v): `res_niche_case_type`, `r: &mut Option<bool>` at the niche
+  layout `optb_layout` (examples/niche.v), the referent `SumAnyLty optb_layout +[OfTy (); OfTy bool]`,
+  `match *r { None => false, Some(b) => b }`: the discriminator reads the byte of the payload of
+  `Some` through its guard in the view. `res_sumany_case_type` uses `sumany_discr_tagged`.
+- Interface statement diff vs `origin/main` (header, counts and locations aside):
+  - `type_case_vplace_res_view_sumany`, `type_case_oplace_res_view_sumany`: premise
+    `(∀ j, discr_rest EL 𝔄l j) →` replaced by the weaker `sumany_discr EL lts →` (description of the
+    first updated);
+  - new `!assumptions` entry `res_view_case.res_niche_case_type`.
+  No other statement changed.
+- Closing: `make clean && make -j16` clean (no `Admitted`); `make -j16 vos && make -j16 vok` clean;
+  `make interface`: no warning; `make interface-axioms`: 248 checked theorems, accepted axioms only;
+  `tools/unused_items.py`: 0 items; `tools/interface/closure_check.py`: 0 missing.
