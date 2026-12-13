@@ -40,8 +40,8 @@ Section union_mk.
   (** [MkUnion] of a field whose value may have cells: the cells of the value travel with
       the union value ([val_cells_union]). The chunks of the union value are the canonical
       fancy bytes of the field over [Uninit] ([ucanon_f]): for a value with a MiniRust
-      value, those of [type_mk_union_instr] ([ucanon_f_val]). *)
-  Lemma type_mk_union_cell_instr {𝔄l} UL (tyl: typel 𝔄l) (i: fin (length 𝔄l)) p E L I :
+      value, the plain canonical bytes ([ucanon], [ucanon_f_val]). *)
+  Local Lemma type_mk_union_cell_instr {𝔄l} UL (tyl: typel 𝔄l) (i: fin (length 𝔄l)) p E L I :
     typed_instr E L I +[p ◁ᵥ tyl +!! i] (MkUnion (syn_mty (unionₛ UL 𝔄l)) i p)
       (λ v, +[v ◁ᵥ union_ty UL tyl])
       (λ post '-[a], post -[(ucanon_f UL 𝔄l i a, ponly i (Some a))]).
@@ -75,7 +75,8 @@ Section union_mk.
   (** [MkUnion] (MiniRust's [ValueExpr::Union], U-8): the union of field [i], whose
       ownership is that of the field. For a field type without cells, the chunks of the union
       value are the plain canonical bytes of the field over [Uninit] ([ucanon]); otherwise
-      those of [type_mk_union_cell_instr] ([ucanon_f]). *)
+      the canonical fancy bytes of the field over [Uninit] ([ucanon_f]), and the cells of
+      the value travel with the union value. *)
   Lemma type_mk_union_instr {𝔄l} UL (tyl: typel 𝔄l) (i: fin (length 𝔄l)) p E L I :
     typed_instr E L I +[p ◁ᵥ tyl +!! i] (MkUnion (syn_mty (unionₛ UL 𝔄l)) i p)
       (λ v, +[v ◁ᵥ union_ty UL tyl])

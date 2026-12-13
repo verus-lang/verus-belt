@@ -779,7 +779,6 @@ check ucanon -- the chunks of the union value of one field (MiniRust's `ValueExp
 check syn_val_ucanon -- the union value of one field is valid
 check type_mk_union_instr -- build a union value of one field (`MkUnion`); its chunks are `ucanon` for a field type without cells, `ucanon_f` otherwise
 check ucanon_f -- the chunks of the union value of one field, for any value: the canonical fancy bytes of the field (with the canonical labels of its cells) over `Uninit`
-check type_mk_union_cell_instr -- build a union value of one field whose value may have cells (`MkUnion`; the cells travel with the union value)
 check union_mapₛ -- the field-wise map of a union: the chunks are kept, each `Some` entry is mapped by its field's map
 check union_subtype -- field-wise (covariant) subtyping: same field MiniRust types (fields may have cells)
 check union_eqtype -- field-wise type equality
