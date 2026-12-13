@@ -3393,9 +3393,16 @@ Section lty_share_view4.
     rewrite /lty_sv (lty_vsize_sshape (ConcatLty lt1 lt2 px)); [|by simpl; split]. cbn [lty_vknown lty_blft lty_excl].
     iEval (rewrite (lty_vsize_sshape lt1) //) in "S1". iEval (rewrite (lty_vsize_sshape lt2) //) in "S2".
     rewrite (lty_vsize_sshape lt1) // in Hl1. rewrite (lty_vsize_sshape lt2) // in Hl2.
-    destruct (negb (px_end px) && lty_vknown lt1 && lty_vknown lt2) eqn:Hkn; last first.
+    destruct ((negb (px_end px) || bool_decide (lty_excl lt2 = [])) && lty_vknown lt1 && lty_vknown lt2)
+      eqn:Hkn; last first.
     { iSplit; [iApply sv_bytes_unknown|]. iPureIntro. intros [Hs|Hs]; [by apply syn_sized_slice in Hs|done]. }
-    apply andb_true_iff in Hkn as [[Hne Hk1]%andb_true_iff Hk2]. apply negb_true_iff in Hne.
+    apply andb_true_iff in Hkn as [[Hne Hk1]%andb_true_iff Hk2].
+    (* The offsets of the exclusive bytes of the right part: static unless it has none. *)
+    have Hx : ((λ k, px_len px 0 * syn_bsize 𝔄 + k)%nat <$> lty_excl lt2) =
+      ((λ k, px_len px (length xs) * syn_bsize 𝔄 + k)%nat <$> lty_excl lt2).
+    { apply orb_true_iff in Hne as [Hne%negb_true_iff|Hne%bool_decide_eq_true_1].
+      - by rewrite (px_len_nend px 0 (length xs) Hne).
+      - by rewrite Hne. }
     iEval (rewrite Hk1) in "S1". iEval (rewrite Hk2) in "S2".
     have Hn1 : syn_vbsize (𝔄:=sliceₛ 𝔄) (take (px_len px (length xs)) xs) = (px_len px (length xs) * syn_bsize 𝔄)%nat.
     { rewrite /= length_take_le //. }
@@ -3409,7 +3416,7 @@ Section lty_share_view4.
     iEval (rewrite Hn1) in "S1".
     iDestruct (sv_bytes_app _ _ _ _ _ true true with "[] [] S1 S2") as "S";
       [exact Hl1'|iApply lft_incl_inter_mono_l|iApply lft_incl_inter_mono_r|].
-    rewrite -Hn12 (px_len_nend px 0 (length xs) Hne). iSplit.
+    rewrite -Hn12 Hx. iSplit.
     - iApply (sv_bytes_nc_mono _ _ _ (syn_nocellv (sliceₛ 𝔄) && syn_nocellv (sliceₛ 𝔄)));
         [by intros ?; apply andb_True|].
       iApply (sv_bytes_proph with "S"). intros π. by rewrite Hbt.

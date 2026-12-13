@@ -76,8 +76,8 @@ Section compound_slice.
     intros K. apply (type_read_place_instr _ _ _ p K (Xs β) (array_ty 4 i32t) (lty_rlft (Xs β)));
       [|apply _|].
     - apply (lty_rleaf_comp (Xs β)); [done|]. apply crleaf_asslice; [apply _|done|].
-      apply scrleaf_concat; [done|apply scrleaf_array, crleaf_ofty; apply _| |done].
-      apply scrleaf_concat; [done|apply scrleaf_array, crleaf_shrblk; [apply _|done]| |done].
+      apply scrleaf_concat; [done|apply scrleaf_array, crleaf_ofty; apply _|].
+      apply scrleaf_concat; [done|apply scrleaf_array, crleaf_shrblk; [apply _|done]|].
       apply scrleaf_array, crleaf_ofty; apply _.
     - simpl. solve_typing.
   Qed.

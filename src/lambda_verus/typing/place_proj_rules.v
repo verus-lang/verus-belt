@@ -546,6 +546,15 @@ Section proj_whole.
   Qed.
 
 
+  (** The holes of the projections on the parts of split slices ([pctx_rtail]) are right parts
+      and left parts at [EndLength]: their pointers need the metadata of the root. *)
+  Lemma proj_ctx_rtail_mflag {𝔄 𝔅} pjs (T: type 𝔄) (K: pctx 𝔅 𝔄) ty g s o :
+    proj_ctx pjs T K ty g s o → pctx_rtail K = true → pctx_mflag K true = true.
+  Proof.
+    induction 1; cbn [pctx_rtail pctx_mflag]; try done; intros Hr;
+      repeat (apply andb_prop in Hr as [_ Hr]); try done; by rewrite IHproj_ctx.
+  Qed.
+
   (** The second share of [type_share_proj_instr]: the place below the new shared reference
       [ptr_value l pm], from its pointer if [K'] keeps the metadata of its root, from its
       address [l] otherwise. *)
@@ -553,13 +562,14 @@ Section proj_whole.
     pm_kind pm = syn_kind ℭ → pctx_shr_bor_ok (PShr α K') →
     lctx_lft_incl E L α (pctx_blft (PShr α K')) →
     lctx_lft_alive E L (pctx_lft (PShr α K')) → pctx_lnend K' →
+    (pctx_rtail K' = true → pctx_mflag K' true = true) →
     typed_instr E L I +[MLitV (ptr_value l pm) ◁ₗ pctx_plug (PShr α K') (OfTy ty)]
       (&ˢ (fill (pctx_pctx K') (if pctx_mflag K' true then MLitV (ptr_value l pm) else #l)))
       (λ v, +[v ◁ᵥ &shr{α} ty; MLitV (ptr_value l pm) ◁ₗ pctx_plug (PShr α K') (OfTy ty)])
       (λ post '-[x], post -[(pctx_vloc (PShr α K') (lty_size (OfTy ty)) x.1,
         pctx_get (PShr α K') x.1); x]).
   Proof.
-    intros Hpm HS Incl Alv Hln. destruct (pctx_mflag K' true) eqn:Hm.
+    intros Hpm HS Incl Alv Hln Hrm. destruct (pctx_mflag K' true) eqn:Hm.
     { rewrite (_: fill (pctx_pctx K') (MLitV (ptr_value l pm)) =
         pctx_vptr (PShr α K') (MLitV (ptr_value l pm))); [|by rewrite pctx_vptr_shr_pctx Hm].
       exact (type_share_place_instr E L I _ (PShr α K') α (OfTy ty) ty (OfTy ty) HS
@@ -576,7 +586,7 @@ Section proj_whole.
       destruct (syn_kind 𝔅) eqn:Hk𝔅; [done|]. simpl. intros Hf.
       apply Is_true_true_1, orb_true_iff in Hf as [Hf|Hf].
       - rewrite pctx_sfat_mflag in Hm; [done|done|done].
-      - by rewrite pctx_rtail_mflag in Hm. }
+      - by apply Hrm in Hf. }
     rewrite -pctx_ptr_pctx.
     exact (type_share_vplace_pshr_root_addr_instr E L I l pm α K' (OfTy ty) α Incl Alv
       (pctx_mflag_false_of_true K' Hm) Hln).
@@ -681,7 +691,7 @@ Section proj_whole.
         { eapply (typed_instr_frame_l E L I _ _ +[_]).
           exact (typed_instr_frame E L I _ _ (idx_tctx (proj_paths pjs)) _ _
             (type_share_shr_root_ctx_instr E L I α K' ty l pm Hpm HS𝔅 Hincl' Alv'
-              (proj_ctx_lnend _ _ _ _ _ _ _ Hc))). }
+              (proj_ctx_lnend _ _ _ _ _ _ _ Hc) (proj_ctx_rtail_mflag _ _ _ _ _ _ _ Hc))). }
         intros ?. eapply tctx_incl_trans; [|apply tctx_incl_swap].
         eapply (tctx_incl_frame_l _ _ +[_]), (tctx_incl_frame_l _ _ +[_]), tctx_incl_resolve_head. }
     intros post [x zs] mask π [Ho Hp].
@@ -867,7 +877,7 @@ Section proj_whole.
         { eapply (typed_instr_frame_l E L I _ _ +[_]).
           exact (typed_instr_frame E L I _ _ (idx_tctx (proj_paths pjs)) _ _
             (type_share_shr_root_ctx_instr E L I α K' ty l pm Hpm HS𝔅 Hincl' Alv'
-              (proj_ctx_lnend _ _ _ _ _ _ _ Hc))). }
+              (proj_ctx_lnend _ _ _ _ _ _ _ Hc) (proj_ctx_rtail_mflag _ _ _ _ _ _ _ Hc))). }
         intros ?. eapply tctx_incl_trans; [|apply tctx_incl_swap].
         eapply (tctx_incl_frame_l _ _ +[_]), (tctx_incl_frame_l _ _ +[_]), tctx_incl_resolve_head. }
     intros post [x zs] mask π Hp y Hy. destruct (Hp y Hy) as [Ho Hp'].
@@ -1113,6 +1123,7 @@ Ltac solve_proj_unf_with fe :=
       let k := eval vm_compute in (sub_len n from to fe) in
       eapply (pu_subslice_uarr _ _ n _ _ from to fe k); [done|lia|solve_proj_side..|] end |
     (eapply pu_index_uslice; [solve_proj_side..|]) | (eapply pu_cindex_uslice; [solve_proj_side..|]) |
+    (eapply pu_index_oslice; [solve_proj_side..|]) | (eapply pu_cindex_oslice; [solve_proj_side..|]) |
     (eapply pu_own; [solve_proj_side..|]) | (eapply pu_uniq; [solve_proj_side..|]) |
     (eapply pu_shr; [solve_proj_side..|solve_proj_ctx_with fe]) |
     match goal with |- proj_unf _ _ _ (PjField ?i :: _) (struct_ty ?Lay ?tyl) _ _ _ _ _ _ =>

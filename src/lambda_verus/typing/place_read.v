@@ -158,8 +158,8 @@ Section pctx_read.
 
   (** The conditions of the read in the view of a resolved unique borrow (at the hole of
       [K1]), for a sized hole, from the well-formedness of the place. *)
-  (** The referent of a resolved unique borrow has no split at [EndLength] down to its next
-      pointer step ([wpos_res]). *)
+  (** The referent of a resolved unique borrow (sized or a leaf) is evaluated from its
+      address ([pctx_mok_res_of_wfg]). *)
   Lemma pctx_mok_res_of_wf {𝔅 𝔄 ℭ} (K1: pctx (uniq_borₛ 𝔅) 𝔄) κ (K2: pctx ℭ 𝔅) (lt: lty ℭ) :
     lty_wf (pctx_plug K1 (ResUniqLty (pctx_plug K2 lt) κ)) → pctx_mok K2 false.
   Proof. intros H. apply lty_wf_plug in H. by eapply pctx_mok_res_of_wfg. Qed.
@@ -367,7 +367,7 @@ Section crleaf.
   Lemma slty_crleaf_sshape {𝔄} (lt: lty (sliceₛ 𝔄)) : slty_crleaf (sliceₛ 𝔄) lt → lty_sshape lt.
   Proof.
     intros H. remember (sliceₛ 𝔄) as 𝔅 eqn:H𝔅.
-    induction H as [|𝔅' l r px _ H1 IH1 H2 IH2 ?]; [done|].
+    induction H as [|𝔅' l r px _ H1 IH1 H2 IH2]; [done|].
     injection H𝔅 as <-. split; [by apply IH1|by apply IH2].
   Qed.
 
@@ -903,7 +903,7 @@ Section crleaf.
         iApply (guards_weaken_rhs_wand with "G"). iIntros "!> A".
         rewrite (ty_gho_own_slice_ty_eq (lty_fold lt) ty) //. iFrame "A". by iIntros "$".
     - (* A split slice. *)
-      intros 𝔄 l0 r0 px Hlr Hl IH1 Hr IH2 Hend bk iv m ys ζm q tπ d g tid l Hsz Hv.
+      intros 𝔄 l0 r0 px Hlr Hl IH1 Hr IH2 bk iv m ys ζm q tπ d g tid l Hsz Hv.
       have Hs := Hsz 𝔄 eq_refl. have ? : Sized 𝔄 := Hs.
       have Hs1 := slty_crleaf_sshape _ Hl. have Hs2 := slty_crleaf_sshape _ Hr.
       have F1 : lty_fatb l0 = false by apply lty_sshapeb_fatb, lty_sshapeb_sshape.

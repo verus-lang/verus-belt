@@ -1,7 +1,7 @@
 From iris.proofmode Require Import proofmode.
 From lrust.typing Require Export type programs cont int value_ctx own shr_bor uniq_bor array slice
-  place_own place_proj_rules.
-From lrust.typing Require Import uniq_util tyapply.
+  place_own place_proj_rules place_read.
+From lrust.typing Require Import uniq_util tyapply place_res_ops.
 From lrust.lang Require Import lang notation.
 Set Default Proof Using "Type".
 
@@ -34,6 +34,15 @@ again at [len - 1], its left part: [pj_subslice_slice_end]). [first] is
   its value with the future of [last] at [len - 1];
 - [share_uniq_rest]: [let [_, rest @ .., _] = &*p] for a local [p: &mut [i32]]: the middle
   part shared, the referent being shared and blocked as a whole.
+- [read_res_last]: [let [.., last] = *p] for a resolved [p: &mut [i32; 3]] whose referent is the
+  slice place of the array split before its last element: a read in the view of the referent
+  of the resolved borrow, with a split at [EndLength] in its top region ([res_last_wf]).
+- [read_res_whole]: [let x = *p] for the same [p] whose referent is split into two arrays at
+  [EndLength 1]: the referent read as a whole ([res_split_wf]).
+- [share_shr_left]: [&( *s)[..2]] for [s: &[i32]] whose view is split at the constant [2]: the
+  left part shared below the shared reference (a left part at [ConstLength], [pctx_rtail]).
+- [read_box_index]: [let x = ( *b)[i]] for [b: Box<[i32]>]: a copy of an element of the slice
+  pointee of a box by a projection ([pu_index_oslice]).
 
 The context of a from-end element is given explicitly to the rule ([K']): the elaboration
 tactics ([solve_proj_ctx], [solve_proj_unf]) elaborate [PjConstIndex k] from the end when the
@@ -193,5 +202,82 @@ Section slice_patterns.
         simpl; solve_typing|simpl; solve_typing|
         simpl; solve_typing|simpl; solve_typing|done]. }
     intros post [x []] mask π [Hn Hp]. split; [split; [simpl; lia|done]|]. apply Hp.
+  Qed.
+  (** [let [.., last] = *p] for a resolved [p: &mut [i32; 3]] whose referent is the slice place
+      of the array split before its last element ([EndLength 1] at the top region of the
+      referent of a resolved unique borrow): the last element is read in the view of the
+      referent ([type_read_place_instr]). *)
+  Notation Kres_last κ := (PResUniq κ (PAsSlice 3 i32t Klast)).
+
+  Lemma res_last_wf κ : lty_wf (pctx_plug (Kres_last κ) (OfTy i32t)).
+  Proof. cbn. split_and!; try done; try exact I; naive_solver. Qed.
+
+  Lemma read_res_last κ I p :
+    typed_instr [] [κ ⊑ₗ []] I +[p ◁ₗ pctx_plug (Kres_last κ) (OfTy i32t)]
+      (!ᶜ{MInt i32} (pctx_vexpr (Kres_last κ) p))
+      (λ v, +[v ◁ᵥ i32t; p ◁ₗ pctx_plug (Kres_last κ) (OfTy i32t)])
+      (λ post '-[x], post -[pctx_get (Kres_last κ) x.1; x]).
+  Proof.
+    apply (type_read_place_instr _ _ _ p (Kres_last κ) (OfTy i32t) i32t static);
+      [split; [apply lty_rleaf_ofty|done]|apply _|simpl; solve_typing].
+  Qed.
+  (** [let x = *p] for the same resolved [p: &mut [i32; 3]] whose referent is the slice place of
+      the array split before its last element, as arrays: the referent read as a whole
+      ([lty_rleaf_comp], [scrleaf_concat] at [EndLength 1]: the bytes of the right part, at an
+      offset that is not static, are known in the view, as it has no exclusive bytes). *)
+  Notation Xres := (AsSliceLty 3 i32t
+    (ConcatLty (ArrayLty 2 (OfTy i32t)) (ArrayLty 1 (OfTy i32t)) (EndLength 1))).
+
+  Notation Kres κ := (PResUniq κ (PHole (𝔅:=arrayₛ 3 i32ₛ))).
+
+  Lemma res_split_wf κ : lty_wf (pctx_plug (Kres κ) Xres).
+  Proof. cbn. split_and!; try done; try exact I; naive_solver. Qed.
+
+  Lemma read_res_whole κ I p :
+    typed_instr [] [κ ⊑ₗ []] I +[p ◁ₗ pctx_plug (Kres κ) Xres]
+      (!ᶜ{ty_mty (array_ty 3 i32t)} (pctx_vexpr (Kres κ) p))
+      (λ v, +[v ◁ᵥ array_ty 3 i32t; p ◁ₗ pctx_plug (Kres κ) Xres])
+      (λ post '-[x], post -[pctx_get (Kres κ) x.1; x]).
+  Proof.
+    apply (type_read_place_instr _ _ _ p (Kres κ) Xres (array_ty 3 i32t) (lty_rlft Xres));
+      [|apply _|simpl; solve_typing].
+    split; [|done]. apply (lty_rleaf_comp Xres); [done|]. apply crleaf_asslice; [apply _|done|].
+    apply scrleaf_concat; [done|apply scrleaf_array, crleaf_ofty; apply _|].
+    apply scrleaf_array, crleaf_ofty; apply _.
+  Qed.
+  (** [&( *s)[..2]] for [s: &[i32]] whose view is split at the constant [2]
+      ([tctx_vplace_shr_split_const]): the left part, of type [[i32]], shared below the shared
+      reference ([type_share_place_instr]; a left part at [ConstLength] on the parts of split
+      slices, [pctx_rtail]). Its pointer is the address of the referent with the length [2]. *)
+  Notation Kleft := (PConcatL PHole (SliceLty i32t) (ConstLength 2)).
+
+  Lemma share_shr_left β I (vs: val) :
+    typed_instr [] [β ⊑ₗ []] I +[vs ◁ₗ pctx_plug (PShr β Kleft) (SliceLty i32t)]
+      (skips (lty_num_skips (SliceLty i32t)) (&ˢ (pctx_vptr (PShr β Kleft) vs)))%E
+      (λ v, +[v ◁ᵥ &shr{β} St; vs ◁ₗ pctx_plug (PShr β Kleft) (SliceLty i32t)])
+      (λ post '-[x], post -[(pctx_vloc (PShr β Kleft) (lty_size (SliceLty i32t)) x.1,
+        pctx_get (PShr β Kleft) x.1); x]).
+  Proof.
+    apply (type_share_place_instr _ _ _ vs (PShr β Kleft) β (SliceLty i32t) St (SliceLty i32t));
+      [done|by split|simpl; solve_typing|simpl; solve_typing].
+  Qed.
+  (** [let x = ( *b)[i]] for [b: Box<[i32]>] (MIR: [x = copy ( *b)[i]]): a copy of an element of
+      the slice pointee of a box by a projection ([type_read_proj_instr] with
+      [pu_index_oslice]: the pointee unfolded to the slice place of its elements, split at [i]
+      and [1], read, and folded back). *)
+  Lemma read_box_index I (vb vi: val) :
+    typed_instr [] [] I +[vb ◁ₗown{0} OfTy St; vi ◁ᵥ int_ty usize]
+      (skips 13 (!ᶜ{MInt i32} (pe_addr (proj_place (POwn 0 PHole)
+        (Kidx i32t (VariableLength vi) inhabitant PHole) vb))))%E
+      (λ v, +[v ◁ᵥ i32t; vb ◁ₗown{0} OfTy St; vi ◁ᵥ int_ty usize])
+      (λ post '-[x; i], λ mask π, Z.to_nat i < length x.1.2 ∧
+        post -[x.1.2 !!! Z.to_nat i; x; i] mask π).
+  Proof.
+    eapply typed_instr_tr_eq.
+    { tyexact (type_read_proj_instr _ _ _ vb (POwn 0 PHole) _ [PjIndex vi] St
+        (Kidx i32t (VariableLength vi) inhabitant PHole));
+        [solve_proj_rd|apply _|solve_proj_skips; done|simpl; lia]. }
+    intros post [[x ζm] [i []]] mask π [Hi Hp]. simpl in *. split; [split; [lia|done]|].
+    intros x1 ->. done.
   Qed.
 End slice_patterns.

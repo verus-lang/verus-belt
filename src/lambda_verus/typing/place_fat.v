@@ -30,7 +30,7 @@ From lrust.typing Require Export type ltype lpath vplace place_own place_shr pla
 From lrust.typing Require Import type_context programs lft_contexts uniq_util uniq_bor own shr_bor
   bytes_layout value_ctx unit freeable_util slice tstruct_ty place_shr place_res place_res_view
   place_res_ops slice_uniq_place.
-From lrust.typing Require Import pctx_tree.
+From lrust.typing Require Import pctx_tree bmask_plug.
 From lrust.lifetime Require Import lifetime_full.
 From guarding Require Import guard tactics.
 Set Default Proof Using "Type".
@@ -402,30 +402,22 @@ Section place_fat.
   (** * The parts of split slices below a shared reference
 
       A hole reached from a shared reference by parts of split slices of sized elements whose
-      other parts are slice place types ([pctx_rtail]): right parts, and left parts of splits
-      at [EndLength] (the middle part of [[a, rest @ .., b]]). Its shared view is a part of the
-      view of the referent ([shr_view_rtail]), and its pointer is computed from the metadata of
-      the referent ([pe_wp_rtail]: a right part by [sub_ptr], the address [from * size] further
-      and the length [from] less; a left part at the same address with the length of the part).
-      The pointer of such a hole always needs the metadata of the referent
-      ([pctx_rtail_mflag]). *)
+      other parts are slice place types ([pctx_rtail]): right parts and left parts (e.g. the
+      middle part of [[a, rest @ .., b]], a left part at [EndLength]). Its shared view is a part
+      of the view of the referent ([shr_view_rtail]), and its pointer is computed from the
+      metadata of the referent ([pe_wp_rtail]: a right part by [sub_ptr], the address
+      [from * size] further and the length [from] less; a left part at the same address with
+      the length of the part). *)
   Fixpoint pctx_rtail {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
     match K with
     | PHole => true
-    | @PConcatL _ _ _ 𝔄' K r px => px_end px && syn_sized 𝔄' && lty_sshapeb r && pctx_rtail K
+    | @PConcatL _ _ _ 𝔄' K r _ => syn_sized 𝔄' && lty_sshapeb r && pctx_rtail K
     | @PConcatR _ _ _ 𝔄' l K _ => syn_sized 𝔄' && lty_sshapeb l && pctx_rtail K
     | _ => false
     end.
 
   Lemma pctx_rtail_slft {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ : pctx_rtail K = true → pctx_slft K κ = κ.
   Proof. induction K; simpl; try done; intros [_ ?]%andb_prop; by apply IHK. Qed.
-
-  Lemma pctx_rtail_mflag {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_rtail K = true → pctx_mflag K true = true.
-  Proof.
-    induction K; simpl; try done.
-    - intros [[[He _]%andb_prop _]%andb_prop ?]%andb_prop. by rewrite IHK // He.
-    - intros [_ ?]%andb_prop. by rewrite IHK.
-  Qed.
 
   Local Lemma concat_drop_uniform {A} (fbss: list (list A)) sz k :
     Forall (λ fb, length fb = sz) fbss →
@@ -544,7 +536,7 @@ Section place_fat.
   Proof.
     induction K as [| | | | | | |𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px| | | | |] in y, l, lt |- *; simpl; try done.
     - by iIntros (_ _) "$".
-    - intros [[[_ Hz]%andb_prop Hs]%andb_prop Hr]%andb_prop (_ & Hk & Hf & Hv & _).
+    - intros [[Hz Hs]%andb_prop Hr]%andb_prop (_ & Hk & Hf & Hv & _).
       have ? : Sized 𝔄s by apply Is_true_true_2.
       destruct (lty_sshape_fold r0) as [ty Hty]; [by apply lty_sshapeb_sshape|].
       iIntros "V". iApply IH; [done|done|]. rewrite Hf Hty. iApply (shr_view_slice_take with "[V]"); [done|].
@@ -1657,6 +1649,59 @@ Section place_fat.
     iSplit; [done|]. iSplit; [done|]. iSplit; [done|].
     rewrite !lty_rfn_plug.
     iApply (vroot_bown_gplug_close with "H"); [solve_lshape|..]. rewrite Hsz Hpm'. iFrame.
+  Qed.
+
+  (** At the whole pointee of a root box (of any type): a conversion at a fat hole that may use
+      the alignment of the pointee ([fhole_conv true]; the root facts [oroot_ok] give it). *)
+  Lemma vplace_ghost_oroot_fhole {𝔅} E L p n (lt lt': lty 𝔅) :
+    lty_wf_to (pctx_pos (POwn n (PHole (𝔅:=𝔅)))) lt lt' → lty_size lt' = lty_size lt →
+    (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) → fhole_conv true lt lt' →
+    vplace_ghost E L p (OwnPtrLty n lt) +[] (OwnPtrLty n lt') +[] 0 (λ post '-[x], post -[x]).
+  Proof.
+    intros Hto Hsz Hnb [_ Hc] tid post mask [[[l bs0] x₀] ζm] [] D v Hp.
+    iIntros "_ _ _ _ _ _ L _ T _ Obs".
+    iDestruct (vplace_at_own with "T") as (Hwf d g) "(⧖ & ⧗ & -> & %Hvr & %Hle & Fr & Own)".
+    have Hok : fhole_ok true x₀ l.
+    { destruct Hvr as [_ Hr0]. split.
+      - destruct Hr0 as [Hs|(_ & ? & _)]; [|done]. rewrite syn_pmeta_sized; [done|exact Hs].
+      - intros _ Hf. destruct Hr0 as [Hs|(_ & _ & ? & _)]; [|done]. exfalso. move: Hs. by rewrite Hf. }
+    iDestruct "Own" as (tπ Hpin Hmk) "H".
+    iDestruct (Hc with "H") as (tπ' [[Hb Hm] Hr]) "H"; [exact Hok|].
+    iDestruct (ltype_bown_grfn_pmeta with "H") as %Hpm'.
+    iModIntro. iExists (((l, bs0), x₀), ζm), -[]. iFrame "L Obs".
+    iApply vplace_at_own.
+    iSplit; [iPureIntro; apply (lty_wf_plug_change_owned (POwn n PHole) lt); [done|];
+      by apply Hto, (lty_wf_plug (POwn n PHole))|].
+    iExists d, g.
+    iDestruct (cumulative_time_receipt_mono (lty_num_receipts lt' 0 0) with "⧗") as "⧗"; [apply Hnb|].
+    iFrame "⧖ ⧗ Fr". iSplit; [done|]. iSplit; [done|]. iSplit; [done|].
+    iExists tπ'. iFrame "H". iPureIntro. split.
+    - intros π. have Hl := f_equal length (Hpin π). rewrite /prfn_breg length_bover in Hl.
+      rewrite Hb Hpin /prfn_breg -Hl (Hm π) //.
+    - intros π. have Hl := f_equal length (Hpin π). rewrite /prfn_breg length_bover in Hl.
+      apply bmark_ok_spec. intros j b Hj Hlt.
+      destruct (Hr π j b Hj) as [Ho|[HM HB]].
+      + exact (proj1 (bmark_ok_spec _ _) (Hmk π) j b Ho Hlt).
+      + rewrite Hl in HM. rewrite Hpin /prfn_breg lookup_bover HM in HB.
+        by destruct (bs0 !! j); simplify_eq.
+  Qed.
+
+  (** The slice pointee of a root box ([Box<[T]>]) is the slice place of its elements, and
+      back. *)
+  Lemma ghost_unfold_oroot_slice {𝔄} `{!Sized 𝔄} E L p n (ty: type 𝔄) :
+    vplace_ghost E L p (OwnPtrLty n (OfTy (slice_ty ty))) +[] (OwnPtrLty n (SliceLty ty)) +[] 0
+      (λ post '-[x], post -[x]).
+  Proof.
+    apply vplace_ghost_oroot_fhole; [|done|done|apply fhole_conv_slice_unfold].
+    apply lty_wf_to_slice_unfold; try done; first [by left|by right|apply _].
+  Qed.
+
+  Lemma ghost_fold_oroot_slice {𝔄} `{!Sized 𝔄} E L p n (ty: type 𝔄) :
+    vplace_ghost E L p (OwnPtrLty n (SliceLty ty)) +[] (OwnPtrLty n (OfTy (slice_ty ty))) +[] 0
+      (λ post '-[x], post -[x]).
+  Proof.
+    apply vplace_ghost_oroot_fhole; [|done|done|apply fhole_conv_slice_fold].
+    apply lty_wf_to_slice_fold; try done; first [by left|by right|apply _].
   Qed.
 
   Lemma lty_num_receipts_ofty_tstruct_fplace {𝔄l 𝔅} L (tyl: typel 𝔄l) (ty: type 𝔅) :

@@ -874,6 +874,109 @@ Section steps.
     intros post [x []] mask π Hpost. done.
   Qed.
 
+  (** An element of the slice pointee of a root box ([Box<[T]>]): the pointee unfolded to the
+      slice place of its elements ([ghost_unfold_oroot_slice]), split at the index and at
+      [1]; and back. *)
+  Lemma proj_index_oslice_unfold {𝔄} `{!Sized 𝔄} E L p m (ty: type 𝔄) pi (w: ~~𝔄) :
+    let K := POwn m (PHole (𝔅:=sliceₛ 𝔄)) in
+    vplace_ghost E L p (pctx_plug K (OfTy (slice_ty ty))) +[pi ◁ᵥ int_ty usize]
+      (pctx_plug (pctx_app K (Kidx ty (VariableLength pi) w PHole)) (OfTy ty)) +[] (0 + (2 + (2 + 2)))
+      (λ post '-[x; z], λ mask π, Z.to_nat z < length (pctx_get K x.1) ∧
+        (px_len (VariableLength pi) 0 = Z.to_nat z → post -[x] mask π)).
+  Proof.
+    intros K. have Hh : pctx_hnsl K by done.
+    have Alv : lctx_lft_alive E L (pctx_lft K)
+      by exact (lctx_lft_alive_pctx_lft_fat E L (PHole (𝔅:=sliceₛ 𝔄)) eq_refl).
+    pose proof (ghost_unfold_oroot_slice E L p m ty) as H1.
+    pose proof (ghost_vplace_slice_split_path E L p K PHole ty pi Hh ltac:(done) Alv) as H2.
+    pose proof (ghost_vplace_slice_split_const E L p K (Ks1 ty (VariableLength pi))
+      ty 1 Hh ltac:(done) Alv) as H3.
+    pose proof (ghost_vplace_slice_subslice_to_array E L p K
+      (Ks2 ty (VariableLength pi)) ty 1 Hh ltac:(done) Alv) as H4.
+    cbv zeta in H2, H3, H4. rewrite /K in H2 H3 H4. cbn [pctx_plug] in H1, H2, H3, H4.
+    rewrite /K pctx_plug_app. cbn [pctx_plug].
+    eapply vplace_ghost_tr_eq.
+    { eapply vplace_ghost_seq; [exact (vplace_ghost_frame _ _ _ _ _ _ _ +[_] _ _ H1)|].
+      eapply vplace_ghost_seq; [exact H2|].
+      eapply vplace_ghost_seq; [exact H3|]. exact H4. }
+    intros post [x [z []]] mask π [Hz Hpost]. cbn [pctx_get] in Hz. rewrite /trans_upper /=.
+    split; [proj_len|]. intros Hl. split; [proj_len|]. split; [proj_len|]. by apply Hpost.
+  Qed.
+
+  Lemma proj_index_oslice_fold {𝔄} `{!Sized 𝔄} E L p m (ty: type 𝔄) pi (w: ~~𝔄) :
+    let K := POwn m (PHole (𝔅:=sliceₛ 𝔄)) in
+    vplace_ghost E L p (pctx_plug (pctx_app K (Kidx ty (VariableLength pi) w PHole)) (OfTy ty)) +[]
+      (pctx_plug K (OfTy (slice_ty ty))) +[pi ◁ᵥ int_ty usize] (2 + (2 + (2 + 0)))
+      (λ post '-[x], post -[x; Z.of_nat (px_len (VariableLength pi) 0)]).
+  Proof.
+    intros K. have Hh : pctx_hnsl K by done.
+    have Alv : lctx_lft_alive E L (pctx_lft K)
+      by exact (lctx_lft_alive_pctx_lft_fat E L (PHole (𝔅:=sliceₛ 𝔄)) eq_refl).
+    pose proof (ghost_fold_oroot_slice E L p m ty) as H1.
+    pose proof (ghost_vplace_slice_join_path E L p K PHole ty pi Hh ltac:(done) Alv) as H2.
+    pose proof (ghost_vplace_slice_join_const E L p K (Ks1 ty (VariableLength pi))
+      ty 1 Hh ltac:(done) Alv) as H3.
+    pose proof (ghost_vplace_slice_array_to_subslice E L p K
+      (Ks2 ty (VariableLength pi)) ty 1 Hh ltac:(done) Alv) as H4.
+    cbv zeta in H2, H3, H4. rewrite /K in H2 H3 H4. cbn [pctx_plug] in H1, H2, H3, H4.
+    rewrite /K pctx_plug_app. cbn [pctx_plug].
+    eapply vplace_ghost_tr_eq.
+    { eapply vplace_ghost_seq; [exact H4|].
+      eapply vplace_ghost_seq; [exact H3|].
+      eapply vplace_ghost_seq; [exact H2|].
+      exact (vplace_ghost_frame _ _ _ _ _ _ _ +[_] _ _ H1). }
+    intros post [x []] mask π Hpost. done.
+  Qed.
+
+  Lemma proj_cindex_oslice_unfold {𝔄} `{!Sized 𝔄} E L p m (ty: type 𝔄) k (w: ~~𝔄) :
+    let K := POwn m (PHole (𝔅:=sliceₛ 𝔄)) in
+    vplace_ghost E L p (pctx_plug K (OfTy (slice_ty ty))) +[]
+      (pctx_plug (pctx_app K (Kidx ty (ConstLength k) w PHole)) (OfTy ty)) +[] (0 + (2 + (2 + 2)))
+      (λ post '-[x], λ mask π, k < length (pctx_get K x.1) ∧ post -[x] mask π).
+  Proof.
+    intros K. have Hh : pctx_hnsl K by done.
+    have Alv : lctx_lft_alive E L (pctx_lft K)
+      by exact (lctx_lft_alive_pctx_lft_fat E L (PHole (𝔅:=sliceₛ 𝔄)) eq_refl).
+    pose proof (ghost_unfold_oroot_slice E L p m ty) as H1.
+    pose proof (ghost_vplace_slice_split_const E L p K PHole ty k Hh ltac:(done) Alv) as H2.
+    pose proof (ghost_vplace_slice_split_const E L p K (Ks1 ty (ConstLength k))
+      ty 1 Hh ltac:(done) Alv) as H3.
+    pose proof (ghost_vplace_slice_subslice_to_array E L p K
+      (Ks2 ty (ConstLength k)) ty 1 Hh ltac:(done) Alv) as H4.
+    cbv zeta in H2, H3, H4. rewrite /K in H2 H3 H4. cbn [pctx_plug] in H1, H2, H3, H4.
+    rewrite /K pctx_plug_app. cbn [pctx_plug].
+    eapply vplace_ghost_tr_eq.
+    { eapply vplace_ghost_seq; [exact H1|].
+      eapply vplace_ghost_seq; [exact H2|].
+      eapply vplace_ghost_seq; [exact H3|]. exact H4. }
+    intros post [x []] mask π [Hk Hpost]. cbn [pctx_get] in Hk. rewrite /=.
+    split; [proj_len|]. split; [proj_len|]. split; [proj_len|]. done.
+  Qed.
+
+  Lemma proj_cindex_oslice_fold {𝔄} `{!Sized 𝔄} E L p m (ty: type 𝔄) k (w: ~~𝔄) :
+    let K := POwn m (PHole (𝔅:=sliceₛ 𝔄)) in
+    vplace_ghost E L p (pctx_plug (pctx_app K (Kidx ty (ConstLength k) w PHole)) (OfTy ty)) +[]
+      (pctx_plug K (OfTy (slice_ty ty))) +[] (2 + (2 + (2 + 0)))
+      (λ post '-[x], post -[x]).
+  Proof.
+    intros K. have Hh : pctx_hnsl K by done.
+    have Alv : lctx_lft_alive E L (pctx_lft K)
+      by exact (lctx_lft_alive_pctx_lft_fat E L (PHole (𝔅:=sliceₛ 𝔄)) eq_refl).
+    pose proof (ghost_fold_oroot_slice E L p m ty) as H1.
+    pose proof (ghost_vplace_slice_join_const E L p K PHole ty k Hh ltac:(done) Alv) as H2.
+    pose proof (ghost_vplace_slice_join_const E L p K (Ks1 ty (ConstLength k))
+      ty 1 Hh ltac:(done) Alv) as H3.
+    pose proof (ghost_vplace_slice_array_to_subslice E L p K
+      (Ks2 ty (ConstLength k)) ty 1 Hh ltac:(done) Alv) as H4.
+    cbv zeta in H2, H3, H4. rewrite /K in H2 H3 H4. cbn [pctx_plug] in H1, H2, H3, H4.
+    rewrite /K pctx_plug_app. cbn [pctx_plug].
+    eapply vplace_ghost_tr_eq.
+    { eapply vplace_ghost_seq; [exact H4|].
+      eapply vplace_ghost_seq; [exact H3|].
+      eapply vplace_ghost_seq; [exact H2|]. exact H1. }
+    intros post [x []] mask π Hpost. done.
+  Qed.
+
   Lemma pctx_no_shr_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) :
     PctxNoShr K1 → PctxNoShr K2 → PctxNoShr (pctx_app K1 K2).
   Proof. rewrite /PctxNoShr. induction K1; simpl; auto. Qed.
@@ -1304,7 +1407,9 @@ Section proj_unf.
       owned fat position ([pu_tindex_own]) and at the whole referent of a unique borrow, at any
       depth ([pu_tindex_uniq]) ([b.data[i]], [s.data[i]], [( *p).data[i]]), and at a
       constant index likewise ([pu_tcindex_own], [pu_tcindex_uniq]: [b.data[2]], [s.data[2]]); a head
-      field of such a struct likewise ([pu_hfield_own], [pu_hfield_uniq]: [b.len], [s.len]). *)
+      field of such a struct likewise ([pu_hfield_own], [pu_hfield_uniq]: [b.len], [s.len]). An
+      element of the slice pointee of a root box, at a runtime or a constant index
+      ([pu_index_oslice], [pu_cindex_oslice]: [( *b)[i]] for [b: Box<[T]>]). *)
   Inductive proj_unf (E: elctx) (L: llctx) : ∀ {𝔄 ℭ}, pctx ℭ 𝔄 → list proj → type ℭ →
       ∀ {𝔅}, pctx 𝔅 ℭ → type 𝔅 →
       (list nat → ~~ℭ → ~~𝔅) → (list nat → ~~ℭ → ~~𝔅 → ~~ℭ) → (list nat → ~~ℭ → Prop) →
@@ -1518,7 +1623,28 @@ Section proj_unf.
         (λ ks xs, g ks (xs !!! (length xs - k)))
         (λ ks xs y, <[length xs - k := s ks (xs !!! (length xs - k)) y]> xs)
         (λ ks xs, k ≤ length xs ∧ o ks (xs !!! (length xs - k)))
-        (8 + c).
+        (8 + c)
+  (* An element of the slice pointee of a root box ([Box<[T]>]), at a runtime index and at a
+     constant index ([proj_index_oslice_unfold]). *)
+  | pu_index_oslice {ℭ 𝔅} `{!Sized ℭ} `{!Inhabited (~~ℭ)} m (ty: type ℭ) pi pjs (K': pctx 𝔅 ℭ)
+      tyh g s o c :
+      proj_unf E L (pctx_app (POwn m PHole) (Kidx ty (VariableLength pi) inhabitant PHole))
+        pjs ty K' tyh g s o c →
+      proj_unf E L (POwn m PHole) (PjIndex pi :: pjs) (slice_ty ty)
+        (Kidx ty (VariableLength pi) inhabitant K') tyh
+        (λ ks xs, g (tail ks) (xs !!! hd 0 ks))
+        (λ ks xs y, <[hd 0 ks := s (tail ks) (xs !!! hd 0 ks) y]> xs)
+        (λ ks xs, hd 0 ks < length xs ∧ o (tail ks) (xs !!! hd 0 ks))
+        (6 + c)
+  | pu_cindex_oslice {ℭ 𝔅} `{!Sized ℭ} `{!Inhabited (~~ℭ)} m (ty: type ℭ) k pjs (K': pctx 𝔅 ℭ)
+      tyh g s o c :
+      proj_unf E L (pctx_app (POwn m PHole) (Kidx ty (ConstLength k) inhabitant PHole))
+        pjs ty K' tyh g s o c →
+      proj_unf E L (POwn m PHole) (PjConstIndex k :: pjs) (slice_ty ty)
+        (Kidx ty (ConstLength k) inhabitant K') tyh
+        (λ ks xs, g ks (xs !!! k)) (λ ks xs y, <[k := s ks (xs !!! k) y]> xs)
+        (λ ks xs, k < length xs ∧ o ks (xs !!! k))
+        (6 + c).
 End proj_unf.
 
 Section proj_unf_lemmas.
@@ -1673,6 +1799,22 @@ Section proj_unf_lemmas.
       intros post [x zs] mask π [[Hn Ho] Hp]. rewrite /trans_upper /=.
       split; [done|]. rewrite pctx_get_app pctx_get_kidx_slice; rewrite px_len_end //.
       apply Nat.sub_lt; [exact Hn|lia].
+    - pose proof (IHproj_unf ltac:(apply _)) as IH. rewrite pctx_app_assoc in IH. cbn [pctx_app] in IH.
+      eapply vplace_ghost_tr_eq.
+      { eapply vplace_ghost_seq; [|exact IH].
+        apply (vplace_ghost_frame _ _ _ _ _ +[_] +[] (idx_tctx (proj_paths pjs))).
+        by apply (proj_index_oslice_unfold E L p m ty pi inhabitant). }
+      intros post [x [z zs]] mask π [[Hn Ho] Hp]. rewrite /trans_upper /=.
+      split; [done|]. intros Hl. rewrite (px_len_var _ _ 0) Hl. unfold px_len at 1.
+      rewrite (hd_take1_drop inhabitant); [|exact Hn].
+      split; [done|]. intros Hok. apply Hp. by constructor.
+    - pose proof (IHproj_unf ltac:(apply _)) as IH. rewrite pctx_app_assoc in IH. cbn [pctx_app] in IH.
+      eapply vplace_ghost_tr_eq.
+      { eapply vplace_ghost_seq; [|exact IH].
+        apply (vplace_ghost_frame _ _ _ _ _ +[] +[] (idx_tctx (proj_paths pjs))).
+        by apply (proj_cindex_oslice_unfold E L p m ty k inhabitant). }
+      intros post [x zs] mask π [[Hn Ho] Hp]. rewrite /trans_upper /=.
+      split; [done|]. unfold px_len. rewrite (hd_take1_drop inhabitant) //.
   Qed.
 
   (** The normal forms are correct (as [proj_ctx_get], [proj_ctx_set]). *)
@@ -1842,6 +1984,20 @@ Section proj_fold.
       { eapply vplace_ghost_seq_r; [exact IH|].
         apply (vplace_ghost_frame _ _ _ _ _ +[] +[] (idx_tctx (proj_paths pjs))).
         by apply (proj_cindex_uslice_end_fold E L p K κ ty k inhabitant). }
+      intros post [x []] mask π Hp x1 Hm. rewrite /trans_upper /=. apply Hp. by revert Hm; meq_norm.
+    - pose proof (IHproj_unf ltac:(apply _)) as IH.
+      rewrite pctx_app_assoc in IH. cbn [pctx_app] in IH.
+      eapply vplace_ghost_tr_eq.
+      { eapply vplace_ghost_seq_r; [exact IH|].
+        apply (vplace_ghost_frame _ _ _ _ _ +[] +[_] (idx_tctx (proj_paths pjs))).
+        by apply (proj_index_oslice_fold E L p m ty pi inhabitant). }
+      intros post [x []] mask π Hp x1 Hm. rewrite /trans_upper /=. apply Hp. by revert Hm; meq_norm.
+    - pose proof (IHproj_unf ltac:(apply _)) as IH.
+      rewrite pctx_app_assoc in IH. cbn [pctx_app] in IH.
+      eapply vplace_ghost_tr_eq.
+      { eapply vplace_ghost_seq_r; [exact IH|].
+        apply (vplace_ghost_frame _ _ _ _ _ +[] +[] (idx_tctx (proj_paths pjs))).
+        by apply (proj_cindex_oslice_fold E L p m ty k inhabitant). }
       intros post [x []] mask π Hp x1 Hm. rewrite /trans_upper /=. apply Hp. by revert Hm; meq_norm.
   Qed.
 End proj_fold.

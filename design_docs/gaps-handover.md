@@ -1354,14 +1354,84 @@ changes are source line numbers, descriptions and the header):
   `unblock_tctx_oplace_res`, `res_upers`, `view_own` and B2's six share rules are not in the
   report).
 
+## EndLength follow-ups (2026-12-13, branch `endlength-followups`)
+
+From `main` (b269db4f). The queued items of "Next steps" item 2: the restrictions O4/O5 of the
+new constructor (§G4 step (2): seventh run), the `pctx_rtail` restriction (§G4 steps (4), (5)),
+and the copy of an element of `Box<[T]>` by a projection. Examples in
+examples/slice_patterns.v, each with an `!assumptions` line.
+
+**1. O4 lifted** (8c5903f2): `wpos_res` (lty_wf.v, printed) has `wp_meta = true`, so an
+`EndLength` split is well-formed in the top region of a resolved `&mut` referent. No pointer
+forms are needed: the referent of a resolved borrow is sized or a leaf (`wp_res`), and below a
+sized root every split that needs metadata is below an `AsSliceLty n` (`PAsSlice` gives the
+metadata, `pctx_mok_sized`), so `pctx_mok_res_of_wfg` (internal) still gives
+`pctx_mok K2 false` from the wf. The internal premises `pctx_mok K false` of `wp_view_racc`,
+`wp_view_sacc`, `wp_view_case_*` stay (their callers derive them as before). Example:
+`read_res_last` (`[.., last]` read in the view of a resolved `&mut [i32; 3]` split at
+`EndLength 1`) with the wf lemma `res_last_wf`.
+
+**2. O5 lifted** (3a7c1693): `scrleaf_concat` (place_res_ops.v, printed) has no premise
+`px_end px = false`. `lty_vknown` (internal) at `ConcatLty l r px` is
+`(negb (px_end px) || bool_decide (lty_excl r = [])) && …`: the static offsets of
+`lty_excl r` are shifted by `px_len px 0`, which is right unless the split is at `EndLength`,
+and a right part without exclusive bytes has no offsets to shift (`share_view` concat case,
+place_res_view.v). The read leaves have no exclusive bytes (`crleaf_excl_gen`, from
+`lty_shrinb_excl`, both moved before `crleaf_vknown_gen`). `lty_vknown_plug_eq`/`_imp` take
+`pctx_nend K` (their caller is in the region of a union field, which has it). The extra `done`s
+of examples/compound_slice.v are gone. Example: `read_res_whole` (a resolved `&mut [i32; 3]`
+split into two arrays at `EndLength 1`, read as a whole) with `res_split_wf`.
+
+**3. `pctx_rtail` generalised** (b38f9616): the `PConcatL` case of `pctx_rtail` (place_fat.v,
+printed) has no `px_end px` conjunct: the left part of a split at any length. `pe_wp_rtail` and
+`shr_view_rtail` were already general. `pctx_rtail_mflag` no longer holds and is deleted; the
+branch of `type_share_shr_root_ctx_instr` (internal) that needs it takes the premise
+`pctx_rtail K' = true → pctx_mflag K' true = true`, which the projections satisfy
+(`proj_ctx_rtail_mflag`, place_proj_rules.v: their rtail holes are right parts and left parts
+at `EndLength`). Example: `share_shr_left` (`&(*s)[..2]` below `&` after a split at
+`ConstLength 2`, `type_share_place_instr`).
+
+**4. `Box<[T]>` element copy** (4bd17fe6): new `proj_unf` constructors (place_proj.v,
+printed) `pu_index_oslice` (runtime index) and `pu_cindex_oslice` (constant index) at the
+slice pointee of a root box (`POwn m PHole`), with their cases in `ghost_proj_unfold`,
+`ghost_proj_fold` and `solve_proj_unf`. The pointee is unfolded by
+`ghost_unfold_oroot_slice`/`ghost_fold_oroot_slice` (place_fat.v), from the new
+`vplace_ghost_oroot_fhole` (a `fhole_conv true` conversion at the whole pointee of a root box;
+`vplace_ghost_oplace_fhole` needs a hole that is not a slice, and its conversion does not get
+the alignment of the pointee, which the fold of a slice needs). Example: `read_box_index`
+(`(*b)[i]` for `b: Box<[i32]>`, `type_read_proj_instr`).
+
+**Statement diff of interface.md against origin/main** (b269db4f; besides line numbers):
+- `wpos_res`: `wp_meta` is `true` (was `false`; `lty_wfg` admits more places);
+- `slty_crleaf`, constructor `scrleaf_concat`: the premise `px_end px = false` is deleted;
+- `pctx_rtail`, `PConcatL` case: `syn_sized 𝔄' && lty_sshapeb r && pctx_rtail K` (the conjunct
+  `px_end px` is deleted);
+- `lty_vknown` (a closure entry), `ConcatLty` case: `(negb (px_end px) || bool_decide (lty_excl r
+  = [])) && …` (true at more places; it is only required, by `uvcleafs_some` and `lty_vcl`);
+- `proj_unf`: new constructors `pu_index_oslice`, `pu_cindex_oslice`;
+- new `!assumptions`: `examples.slice_patterns.read_res_last`, `read_res_whole`,
+  `share_shr_left`, `read_box_index`.
+No other printed statement changed.
+
+**Checks:** `make clean && make -j16` clean (no `Admitted`); `make -j16 vos`, `make -j16 vok` clean
+(nothing left to do after the `.vo` build); `make interface` without warnings; `make
+interface-axioms`: 247 checked theorems, accepted axioms only (`functional_extensionality_dep`,
+`Eqdep.Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic`); `tools/unused_items.py`: 0 items;
+`tools/interface/closure_check.py`: 0 missing; no private paths or names in the tree.
+
+**Remaining:** a from-end index of the pointee of a box (`pu_cindex_oslice_end`, as
+`pu_cindex_uslice_end`) and the pointee of a box below other owned steps (the new constructors
+are at a root box only); the pointer forms of the view reads (not needed for item 1, see
+above).
+
 ## Next steps
 
 1. G4 is done (§G4 steps (4), (5): tenth run; §G4 closing). The branch is ready for review
    and the merge into memory-model (not merged): decide on the `decl` entries of the closure
    (§G4 closing).
-2. Queued after the merge: lift the restrictions O4/O5 (§G4 step (2): seventh run) and the
-   `pctx_rtail` restriction to left parts at `EndLength` (§G4 steps (4), (5)); a copy of an
-   element of `Box<[T]>` by a projection (no `proj_unf` case for an owned slice below a box).
+2. Done on branch `endlength-followups` (§EndLength follow-ups, not merged): O4/O5 lifted, the
+   `pctx_rtail` restriction lifted, the copy of an element of `Box<[T]>` by a projection; its
+   "Remaining" items are optional.
 3. (optional) `lty_vcl` with slice pointees (§S-h part 2), an example of the `lty_vcl` union
    case (a resolved `&mut` with a union inside, shared as a whole).
 4. (optional) D-c (plan in §G1).

@@ -2136,8 +2136,8 @@ Section ltype_own.
   (** Whether the bytes of a place outside its exclusive bytes are tied to its byte tree in
       its view: for the sized leaves and shared-blocked places, the boxes, the sized structs
       of sized such places, the unions of such places, the arrays of such places of a sized
-      type, their split slices (not at [EndLength], whose offsets are not static) and the slice
-      places of arrays of them. *)
+      type, their split slices (at [EndLength], whose offset is not static, only if the right
+      part has no exclusive bytes) and the slice places of arrays of them. *)
   Fixpoint lty_vknown {𝔄} (lt: lty 𝔄) : bool :=
     match lt with
     | @OfTy _ _ 𝔅 _ | @UniqBlocked _ _ 𝔅 _ _ | @RsvBlocked _ _ 𝔅 _ _ _ | @ShrBlocked _ _ 𝔅 _ _ =>
@@ -2149,7 +2149,8 @@ Section ltype_own.
     | UnionLty _ _ lts => foldr andb true
         (hcmap (λ _ ol, match ol with Some lt => lty_vknown lt | None => true end) lts)
     | @ArrayLty _ _ 𝔅 _ lt' => syn_sized 𝔅 && lty_vknown lt'
-    | ConcatLty l r px => negb (px_end px) && lty_vknown l && lty_vknown r
+    | ConcatLty l r px =>
+        (negb (px_end px) || bool_decide (lty_excl r = [])) && lty_vknown l && lty_vknown r
     | AsSliceLty _ _ lt' => lty_vknown lt'
     | _ => false
     end.
