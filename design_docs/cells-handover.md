@@ -833,7 +833,7 @@ header): `uvcleafs_some` loses its premise `syn_nocell 𝔄`, and the union case
 its conjunct `syn_nocell 𝔅` (premise weakenings only); `lty_bleaf` is deleted (it was only on
 the branch). New example `cells_share.share_view_union_struct_generic` (`!assumptions`).
 
-**Closing on this state:** `make -j16` (incremental from ltype.v, all files), `make interface`
+**Closing on this state:** `make clean && make -j16`, `make -j16 vos && make -j16 vok`, `make interface`
 (no warnings), `make interface-axioms` (243 theorems: `functional_extensionality_dep`,
 `eq_rect_eq`, `classic`), `tools/unused_items.py` 0 items, `closure_check.py` 0 missing. Internal
 changes: `hole_bok` takes the old refinement and requires a mask at every byte of the old hole
