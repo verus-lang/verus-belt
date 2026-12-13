@@ -1,10 +1,12 @@
-# Trait objects and vtables (design, 2026-11-22)
+# Trait objects and vtables (design, 2026-11-22; refreshed 2026-12-13)
 
-Status: **design only**, not implemented; decisions recorded in §11. Written on 2026-11-22 against the development as it was
-then; it predates the union counting, cells and `EndLength` work, so names and line numbers may
-be out of date. No `.v` file was changed and nothing was built. Paths are relative to
-`src/lambda_verus/`, MiniRust paths to the `spec/` directory of the MiniRust repository. Claims marked *(expected)* are
-about proofs that were not attempted.
+Status: **being implemented** on the branch `vtables` (see `vtables-handover.md` for the state
+of each stage); decisions recorded in §11. Written on 2026-11-22 and refreshed on 2026-12-13
+against `main` (after the union counting, cells, byte prophecies, `EndLength`, the moved flags
+and `MaybeMoved`, the atomic invariants and the view-level sum rules): names and line numbers
+are those of that `main`, and §2.1 lists the material changes of the refresh. Paths are
+relative to `src/lambda_verus/`, MiniRust paths to the `spec/` directory of the MiniRust
+repository. Claims marked *(expected)* are about proofs that were not attempted.
 
 Background: `function-pointers.md` (the function heap, `fn_ptr_ty`, `type_letcall_ptr`),
 `layout-meta-and-slices.md` (`layout_meta`, fat pointers, §11 tails, T5), `box-bytes.md`
@@ -50,8 +52,9 @@ Background: `function-pointers.md` (the function heap, `fn_ptr_ty`, `type_letcal
   - calls through `&mut dyn` need a dependent variant of `uniq_body_transform_dep` (the new
     type is only known after opening the payload);
   - `&mut T → &mut dyn` needs the vtable to *pin* its impl, which means impredicative ghost
-    state (D8). The recommendation is to defer it.
-- **Estimate:** about 4,000 lines in six stages (§12); stage 1 needs a full rebuild.
+    state (D8); it relates the lender's final value to the final model by
+    `view (fut a) = (fut b).2` (§11).
+- **Estimate:** about 5,000 lines in six stages plus D8 (§13); stage 1 needs a full rebuild.
 
 ## 1. MiniRust's model
 
@@ -117,56 +120,83 @@ Background: `function-pointers.md` (the function heap, `fn_ptr_ty`, `type_letcal
 ## 2. VerusBelt today
 
 - **State.** `Record state := State { st_mem; st_lock; st_fns : gmap block (Z * val) }`
-  (`lang/lang.v:170-174`).
+  (`lang/lang.v:173-177`).
 - **Function allocations.**
-  - `FnAllocS` / `FnAllocOomS` / `FnLoadS` (`lang/lang.v:646-660`).
-  - `fn_addr_ok`, `block_unused` (`:359-366`); `alloc_ok` avoids function blocks and addresses
-    (`:351-354`).
-  - `fns_ok` (`lang/heap.v:72-77`) is polymorphic in the entry. `l ↦ᶠ f` (`lang/heap.v:1275`).
-- **Unary operators.** `UnOpS` evaluates the pure `un_op_eval` (`lang/lang.v:599-601`,
-  `lang/minirust_ops.v:304-320`). `lay_strategy` has no trait objects: "Trait objects (vtables)
-  are not supported" (`lang/minirust_ops.v:251-258`). `meta_cmp` compares only `VInt` lengths
-  (`:171-175`).
+  - `FnAllocS` / `FnAllocOomS` / `FnLoadS` (`lang/lang.v:652-664`).
+  - `alloc_ok` avoids function blocks and addresses (`lang/lang.v:355-358`); `fn_addr_ok`,
+    `block_unused` (`:363-370`).
+  - `fns_ok` (`lang/heap.v:72-77`) is polymorphic in the entry. `l ↦ᶠ f` (`fn_mapsto`,
+    `lang/heap.v:1276-1283`); `heap_fn_alloc` (`:1293`), `heap_fn_addr_ne` (`:1330`),
+    `heap_fn_data_ne` (`:1342`); `wp_fn_alloc` (`lang/lifting.v:734`).
+- **Unary operators.** `UnOpS` evaluates the pure `un_op_eval` (`lang/lang.v:603-605`,
+  `lang/minirust_ops.v:287-321`). `lay_strategy` has no trait objects: "Trait objects (vtables)
+  are not supported" (`lang/minirust_ops.v:253`). `meta_cmp` compares only `VInt` lengths
+  (`:171`). `pure_un_op` (`lang/lifting.v:406`).
 - **Metadata.**
-  - `ptr_meta := PMThin | PMLen n`, `meta_kind := MKThin | MKLen` (`lang/minirust.v:3396-3397`).
-  - `layout_meta := LMSized | LMSlice | LMTail | LMInvalid` (`:3420-3424`).
-  - `lm_align` is value-independent: "it does not depend on the value, also for an unsized
-    type" (`:3476-3481`). `lm_vmty_align` (`:3521`) states that the alignment of the
-    value-dependent MiniRust type is `lm_align`.
-- **Syntactic types** (`prophecy/syn_type.v`):
-  - `syn_kind` (`:1067-1072`), `syn_pmeta` (`:1107-1115`);
-  - `fat_mty := (MPtr, MInt usize)`, `ptr_mty` (`:1117-1118`), `ptr_value`, `ptr_val`
-    (`:1120-1131`);
-  - `syn_meta` (`:1179-1197`), `syn_val` (`:1282`), `syn_fval` (`:1313`), `syn_nocell`
-    (`:1351`), `sem_pmeta` (`:1521`).
-  - **`syn_fval_pmeta`** (`:1330`): values with the same fancy value have the same metadata.
-    The unique borrows rely on it (`rfbytes_pmeta`, `typing/uniq_util.v:631-633`;
-    `typing/gmb_uniq.v:165,172`; `ty_vmty_fval`, `typing/own.v:941-945`).
-  - Morphisms `𝔄 →ₛ 𝔅` commute with `vπ` and preserve `ξl` (`:2344-2350`).
-- **The `type` record** (`typing/type.v:397`) fixes the metadata, the MiniRust value and the
-  fancy value from the syntactic type (`ty_meta_eq`, `:429`).
-  - `ty_vvalid`, `pm_valid` (`:588-597`).
-  - `Send` / `Sync` are tid-independence classes (`:1596-1608`).
-  - `resolve_just` resolves any type with `True` (`:1742`).
+  - `ptr_meta := PMThin | PMLen n`, `meta_kind := MKThin | MKLen`, `pm_kind`
+    (`lang/minirust.v:3396-3404`).
+  - `layout_meta := LMSized | LMSlice | LMTail | LMInvalid` (`:3420`); `lm_align` (`:3476`) is
+    value-independent; `lm_vmty` (`:3512`), `lm_vmty_align` (`:3521`) states that the alignment
+    of the value-dependent MiniRust type is `lm_align`. `cell_meta` (`:3532`), `lm_wf` /
+    `lm_wfb` (`:3560-3570`), `lm_wfb_nc` and `ulm_wfb` (the uninitialized layouts,
+    `:3723-3740`).
+  - `lm_valid`, `pm_mval`, `ls_size_align_lm` (`lang/minirust_ops.v:338-344`).
+- **Fancy values** (`lang/fvalue.v`): `FValue` (`:22`, with `FVCell` and `FVUnion`),
+  `fv_cells` (`:67`), `fv_unlift` (`:77`), `frepr` (`:182`), `fv_sub` (`:227`). Several
+  functions on fancy values end in a wildcard case (`fv_cells`, `gcells` of `typing/gcont.v:202`),
+  which a new constructor would silently fall into.
+- **Syntactic types** (`prophecy/syn_type.v`; 30 constructors, `:14-41`):
+  - `indep_interp_of_syn_type` (`:118`), `abstracted_syn_type` (`:193`), `syn_type_beq`
+    (`:229`), `inh_syn_type'` (`:276`), `syn_abstract` (`:665`);
+  - `syn_kind` (`:822`), `syn_pmeta` (`:862`); `fat_mty`, `ptr_mty` (`:873-874`, `if k is
+    MKLen then fat_mty else MPtr`), `ptr_value`, `ptr_val` (`:876-880`);
+  - `slice_meta` (`:889`), `gtail_meta` (`:910`), `syn_meta` (`:935`), `syn_val` (`:1038`),
+    `syn_fval` (`:1070`), `syn_nocell` (`:1111`); `syn_unsized` (`:1190`, the four kinds of
+    unsized types); `sem_pmeta` (`:1291`), `sem_pmeta_vπ` (`:1302`), `syn_vmty_align`
+    (`:1374`); `mcells` (`:2332`).
+  - **`syn_fval_pmeta`** (`:1088`): values with the same fancy value have the same metadata.
+    The unique borrows rely on it (`ty_vmty_fval`, `typing/own.v:912`).
+  - Morphisms `𝔄 →ₛ 𝔅` commute with `vπ` and preserve `ξl` (`syn_type_morphism_commutes`,
+    `syn_type_morphism_ξl`, `:2120-2122`).
+  - `rptrₛ k` (raw pointers of every kind) has the carrier `loc * ptr_meta` (`:146`), whatever
+    the kind.
+- **Byte prophecies** (`prophecy/pbrel.v`): `pbrel` (`:124`) by structural recursion on the
+  syntactic type, `pbrel_repr` (`:323`); `cbrel_inh` (`typing/uniq_cmra.v:83`) and
+  `cbrel_inh_pbrel` (`typing/uniq_util.v:1483`).
+- **The `type` record** (`typing/type.v:599`) fixes the metadata, the MiniRust value and the
+  fancy value from the syntactic type (`ty_meta_eq`, `ty_val_eq`, `ty_fval_eq`). Besides the
+  ownership, the persistent and the sharing predicates it has the *resolved ownership*
+  `ty_gho_res` with the laws `ty_gho_res_of_own`, `ty_gho_pers_of_res` and `ty_share_res`.
+  - `ty_vmty_align` (`:797`), `pm_valid` (`:806`), `ty_vvalid` (`:813`); `Sized` (`:882`).
+  - `Send` / `Sync` are tid-independence classes; `resolve_just` resolves any type with `True`.
 - **Pointee bytes.** A pointer owns its pointee's bytes at the value-dependent MiniRust type
-  (`vbytes_own` / `vbytes_frz`, `typing/own.v:871-878`), aligned to the *static* `ty_align ty`.
-  `own_ty` owns `vbytes_frz` at exactly the box bytes, a freeable block `own_blk` (the
-  value-dependent size for an unsized pointee) and the validity `ty_vvalid`
-  (`typing/own.v:1071, 1096-1115`).
+  (`vbytes_own` / `vbytes_frz`, `typing/own.v:842-849`), aligned to the *static* `ty_align ty`;
+  `vbytes_own_aligned` (`:878`). `own_ty` (`:1059`) owns `vbytes_frz` at exactly the box bytes,
+  a freeable block `own_blk` (`:1034`; the value-dependent size for an unsized pointee) and the
+  validity `ty_vvalid`.
 - **Unsizing.**
-  - `Unsize ty ty' n f` (`typing/unsize.v:24-35`) is stated for a length `PMLen n` and *equal*
-    ownership (`⊣⊢`).
+  - `Unsize ty ty' n f` (`typing/unsize.v:24-34`) is stated for a length `PMLen n`, the *same*
+    static alignment (`unsize_align`) and equal ownership (`⊣⊢`).
   - The unique-borrow version is `UnsizeUniq` (`typing/unsize_uniq.v:26-36`), built on
-    `uniq_body_transform_dep` (`typing/uniq_util.v:2523`). That lemma needs `Sized` of the
-    old type.
-- **Function pointers.** `fn_ptr_ty` (`typing/fn_ptr.v:33-37`), `type_letcall_ptr`
-  (`typing/fn_ptr.v:169`), the specifications `fn_spec` (`typing/function.v:100`) and the
-  function type `fn` (`typing/function.v:128-142`).
+    `uniq_body_transform_dep` (`typing/uniq_util.v:1926`), itself an instance of
+    `uniq_body_transform_bdep` (`:1857`). Both need `Sized` of the old type.
+- **Function pointers.** `fn_ptr_ty` (`typing/fn_ptr.v:33`), `type_fn_alloc_instr` (`:93`),
+  `type_letcall_ptr` (`:169`). The function type is `fn u fp spec` (`typing/function.v:125`):
+  `u` says whether it may unwind, `fp : A → fn_params 𝔄l 𝔅` (`FPg E ityl oty atomic_state
+  live`, `:49`) is parameterized by the caller-chosen `x : A` (lifetimes), and the
+  specification `fn_spec 𝔄l 𝔅 ℭ` (`:96`) takes the function value first. `type_call_iris'`
+  (`:250`) is the Iris-level call, which also takes the invariant context
+  (`InvCtx Il ϝ' (fp_atomic_state (fp x))`).
 - **Fat roots of owned places.**
-  - `tctx_own_to_oplace_gen` requires `syn_sized 𝔄 ∨ syn_kind 𝔄 = MKLen`
-    (`typing/place_root.v:35-37`).
-  - `oroot_ok` uses the static `syn_align 𝔄` (`typing/ltype.v:1138-1141`).
-  - There are about 40 `= MKLen` tests in the typing layer (`grep -rn "= MKLen"`).
+  - `tctx_own_to_oplace_gen` (`typing/place_own.v:347`) requires
+    `syn_sized 𝔄 ∨ syn_kind 𝔄 = MKLen`; the same condition is on `place_own.v:668,711`,
+    `place_proj_cases.v:910-1021`, `place_puniq.v:992` and the invariants of `lpath.v:3076,3106`,
+    `pctx_tree.v:2317`, `pctx_acc.v:3099`.
+  - `oroot_ok` (`typing/ltype.v:1633`) and `oroot_okm` (`:5219`) use the static `syn_align 𝔄`.
+  - There are about 70 tests of a kind (`= MKLen`, `is MKLen`, …) in the development
+    (`grep -rn -E "= MKLen|is MKLen"`). Those written `if k is MKLen then … else …` would treat
+    `MKVt` as thin without a type error (`ptr_mty`, `ulm_car`, `pm_kind`, the place expressions
+    of `lpath.v:3591-3593`, `place_fat.v:782`, `place_puniq.v:2068`); they are audited in stage 1.
 - **No `bor_exists`.** There is no `bor_exists` lemma. `llftl_bor_acc_guarded`
   (`lifetime/lifetime_full.v:2113-2121`) opens a borrow and closes it at another proposition,
   which derives it.
@@ -176,7 +206,32 @@ What is missing:
 - the vtable meta kind;
 - a dyn layout, syntactic type and semantic type;
 - unsizing to dyn, method calls, `Box<dyn>` free, markers;
-- dyn tails (T5, `layout-meta-and-slices.md:1637`), which stay excluded.
+- dyn tails (T5, `layout-meta-and-slices.md`), which stay excluded.
+
+### 2.1 Material changes of the 2026-12-13 refresh
+
+- **Resolved ownership.** `dyn_ty` defines `ty_gho_res` as the existential over the impl with
+  the concrete `ty_gho_res`, and proves `ty_share_res` from the concrete law at the witness
+  (no borrow is opened: the resolved ownership is held, so the witness is fixed directly).
+- **Function types.** `impl_fn` (§6.2) uses the current `fn false (λ κ, FP …)` with the
+  receiver lifetime as the parameter `A := lft` and the atomic state `AtomicClosed`; its
+  specification takes the function value first (`fn_spec … ()`). The call rule (§7.3) has the
+  shape of the current `type_letcall_ptr` (the invariant context `InvCtx Il ϝ' AtomicClosed`,
+  `lctx_ictx_alive`, the lifetime parameter chosen by the rule).
+- **Fancy values.** `FVDyn` needs explicit pass-through cases in every function on fancy
+  values that ends in a wildcard (`fv_cells`, `gcells`, `mcells`, the cell lemmas of
+  `typing/gcont.v` and `typing/bytes_*.v`), not only in `frepr`.
+- **Raw pointers.** `rptrₛ MKVt` exists as soon as `MKVt` does (the carrier `loc * ptr_meta` is
+  kind-independent). It gets no typing rules (raw dyn pointers stay out of scope, D5), but the
+  generic lemmas of `typing/rptr.v` must hold for it.
+- **Uninitialized layouts.** `ulm_wfb LMDyn = false` (no `MaybeUninit<dyn>`), so `uninit_lmₛ`
+  never has the kind `MKVt` and `ulm_car` keeps two cases.
+- **`syn_unsized`** gains a fifth case (`dynₛ 𝔐`); `syn_vsized (dynₛ 𝔐) = true`.
+- **Unique borrows.** The byte prophecies are now stored in cells (`uniq_cell`, `pc_cstr`),
+  and the transform lemma to generalize in stage 5 is `uniq_body_transform_bdep`
+  (`typing/uniq_util.v:1857`), from which `uniq_body_transform_dep` is derived.
+- **Box bytes.** There is no `BoxEq` / `syn_beq` any more; §9 is adjusted.
+- **D8** is now planned (the decision of §11), after stage 5.
 
 ## 3. Layer 1: machine state, operations, WP
 
@@ -229,7 +284,7 @@ What is missing:
 - `VtMethodOp` does not check that the method pointer is a function. A non-function there
   only makes the later `FnLoad` stuck. MiniRust cannot express such a vtable.
 - `meta_cmp` gets `VPtr a, VPtr b => Some (Z.compare a.2 b.2)` (`operators.md:347`).
-- `pure_un_op` (`lang/lifting.v:493`) keeps its statement. Its `inv_head_step` gets one more
+- `pure_un_op` (`lang/lifting.v:406`) keeps its statement. Its `inv_head_step` gets one more
   case, refuted by `un_op_eval = Some`.
 
 ### 3.3 Heap and WP
@@ -238,7 +293,7 @@ What is missing:
   `l ↦ᶠ f` becomes `… (l.2, FEFn f)`.
 - New heap lemmas: `heap_vt_alloc`, `heap_vt_lookup` (`⌜vt_lookup σ l = Some vt⌝`), and
   `heap_vt_valid`. `heap_fn_addr_ne` / `heap_fn_data_ne` are generalized to any entry.
-- New WP lemmas: `wp_vt_alloc` (Löb for the OOM step, as `wp_fn_alloc`, `lang/lifting.v:817`),
+- New WP lemmas: `wp_vt_alloc` (Löb for the OOM step, as `wp_fn_alloc`, `lang/lifting.v:734`),
   `wp_vt_size`, `wp_vt_align`, `wp_vt_method` (`{{{ l ↦ᵛᵗ vt ∗ ⌜vt_methods vt !! i = Some m⌝ }}}`).
 - `lang/races.v`: there are no new accesses, so nothing changes.
 
@@ -266,8 +321,8 @@ level, where it is `VtSizeOp (MetaOp p)`.
 - **The ghost `m`.** `m` is the MiniRust type of the concrete pointee. The model needs it for
   the value-dependent MiniRust type (`lm_vmty`, hence the bytes that the pointer owns). It is
   not part of the runtime value: `ptr_value` drops it, so `ptr_value` is not injective in `pm`.
-  No lemma needs that: `ptr_val_Some` (`typing/bytes_layout.v:35`) only goes from `pm` to the
-  value.
+  No lemma needs that: `ptr_val_Some` (`typing/bytes_layout.v:30`, `prophecy/pbrel.v:291`) only
+  goes from `pm` to the value.
 - **Null niche.** The vtable component is `MPtr`, which is non-null. `Option<&dyn Tr>` keeps
   the null niche at offset 0.
 - **Raw pointers.** `*const dyn Tr` (`rptrₛ MKVt`) is out of scope. Its value would need an
@@ -275,8 +330,10 @@ level, where it is `VtSizeOp (MetaOp p)`.
 - **The fancy value of a trait object (D6).** `FValue` gets `FVDyn (vt : loc) (m : mty)
   (fv : FValue)`, with:
   - `frepr_dyn : frepr R m fbs fv → frepr R m fbs (FVDyn vt m' fv)`;
-  - `mcells m (FVDyn _ _ fv) = mcells m fv` (`prophecy/syn_type.v:2559`);
-  - `fv_cells` passes through; `fv_unlift (FVDyn …) = None`.
+  - `mcells m (FVDyn _ _ fv) = mcells m fv` (`prophecy/syn_type.v:2332`);
+  - `fv_cells` passes through; `fv_unlift (FVDyn …) = None`;
+  - `gcells l m (FVDyn _ _ fv) = gcells l m fv` (`typing/gcont.v:202`), and likewise every
+    other function on fancy values that would otherwise fall into a wildcard case.
 
   So the bytes of a trait object are exactly the concrete bytes, and `syn_fval_pmeta` holds:
   the tag carries the metadata. `fv_sub` / `fv_upd` (places) need no case, since a dyn object
@@ -288,18 +345,19 @@ level, where it is `VtSizeOp (MetaOp p)`.
     lm_kind LMDyn = MKVt;  lm_sized LMDyn = false;  lm_mty LMDyn = never_mty 1;  lm_align LMDyn = 1
     lm_vmty LMDyn (PMVt _ m) = m;  lm_vmty LMDyn _ = never_mty 1
     lm_cells LMDyn = [];  lm_pbytes LMDyn = PBAny 0;  cell_meta LMDyn = LMDyn
-    lm_wf LMDyn = True;  lm_wfb LMDyn = false        (* no PCell<dyn> *)
+    lm_wf LMDyn = True;  lm_wfb LMDyn = false;  ulm_wfb LMDyn = false   (* no PCell<dyn>, no MaybeUninit<dyn> *)
     gtail_meta: a dyn tail gives LMInvalid MKVt      (* T5: a struct with a dyn tail has no values *)
     slice_meta LMDyn = LMInvalid MKLen               (* [dyn Tr] is invalid, unchanged code *)
 
 - **Alignment is value-dependent (D7).** `lm_vmty_align` (`lang/minirust.v:3521`) becomes
-  `lm ≠ LMDyn → …`, and `syn_vmty_align` (`prophecy/syn_type.v:1602`) gets
+  `lm ≠ LMDyn → …`, and `syn_vmty_align` (`prophecy/syn_type.v:1374`) gets
   `syn_kind 𝔄 ≠ MKVt`.
-  - The alignment conjunct of `vbytes_own` / `vbytes_frz` (`typing/own.v:871-878`) becomes
+  - The alignment conjunct of `vbytes_own` / `vbytes_frz` (`typing/own.v:842-849`) becomes
     `loc_aligned l (mty_align (ty_vmty ty x))`. For every existing type it is `ty_align ty`
     (lemma); for dyn it is the concrete alignment.
-  - Likewise in `oroot_ok` (`typing/ltype.v:1140`).
-  - Uses: `ty_vmty_align` 2, `lm_vmty_align` 8, `syn_vmty_align` 4. `ty_align` has 125 uses,
+  - Likewise in `oroot_ok` / `oroot_okm` (`typing/ltype.v:1633,5219`).
+  - Uses (with the definitions): `ty_vmty_align` 2, `lm_vmty_align` 6, `syn_vmty_align` 5,
+    `vbytes_own_aligned` 3. `ty_align` has about 130 uses outside the examples,
     almost all at sized types, which are unchanged.
 - **`lm_valid LMDyn = True`.** Dyn objects have values. So `ls_size_align_lm`
   (`lang/minirust_ops.v:344`) gets the premise `lm_kind lm ≠ MKVt`. `lm_strategy LMDyn` is a
@@ -326,7 +384,7 @@ level, where it is `VtSizeOp (MetaOp p)`.
   `fix FIX; destruct 𝔄` proof gets a case.
 - **`pbrel` is weak.** It only fixes the length. This is sound: `pbrel_repr` only needs the
   relation to contain the represented bytes. It is enough for the byte prophecy of a `&mut dyn`
-  (`cbrel_inh` at `PMVt`, `typing/uniq_bor.v:390-393`). The concrete bytes are invisible to the
+  (`cbrel_inh` at `PMVt`, `typing/uniq_cmra.v:83`). The concrete bytes are invisible to the
   model, as intended.
 - `sem_pmeta_vπ` and `syn_fval_pmeta` hold by computation.
 
@@ -337,13 +395,14 @@ level, where it is `VtSizeOp (MetaOp p)`.
     Record method_sig (𝔐: syn_type) := MSig {
       ms_recv: recv; ms_args: syn_typel; ms_ret: syn_type;
       ms_ityl: lft → typel ms_args; ms_oty: lft → type ms_ret;     (* at the receiver lifetime *)
-      ms_spec: fn_spec (recv_model ms_recv 𝔐 :: ms_args) ms_ret () }.
+      ms_spec: pred' (~~ms_ret) → (Mask → proph_asn → Prop) → predl (recv_model ms_recv 𝔐 :: ms_args) }.
     Record trait_spec 𝔐 := { tr_methods: list (method_sig 𝔐) }.
 
     (* the function type of method ms at the impl (ty, vw) *)
     Definition impl_fn ms {ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐) : type (exec_funₛ ()) :=
-      fn false (λ κ, FP (λ ϝ, [ϝ ⊑ₑ κ]) (recv_ty ms.(ms_recv) κ ty +:: ms_ityl κ) (ms_oty κ) _)
-        (λ _ post pu '(r -:: al), ms_spec () post pu (recv_view vw r -:: al)).
+      fn false (λ κ: lft, FP (λ ϝ, [ϝ ⊑ₑ κ]) (recv_ty ms.(ms_recv) κ ty +:: ms_ityl κ) (ms_oty κ)
+          AtomicClosed)
+        (λ _ post pu '(r -:: al), ms_spec post pu (recv_view vw r -:: al)).
       (* recv_ty RShr κ ty = &shr{κ} ty, recv_view vw (l, x) = vw $ₛ x;
          recv_ty RUniq κ ty = &uniq{κ} ty, recv_view vw (x, x') = (vw $ₛ x, vw $ₛ x') *)
 
@@ -356,7 +415,7 @@ level, where it is `VtSizeOp (MetaOp p)`.
 - **Specifications are on the model.** The impl is proven once against `impl_fn` (`typed_val`
   of each method, as `inc_type` in `typing/examples/fn_ptr.v`).
 - **No ghost state.** `vt_impl` is persistent, since the function ownership is.
-  `fun_own (fn …)` does not depend on `tid` (`fn_ptr_send`, `typing/fn_ptr.v:49`).
+  `fun_own (fn …)` does not depend on `tid` (`fn_ptr_send`, `typing/fn_ptr.v:50`).
 - **Impredicativity** (survey D2). `dyn_ty` quantifies over `type ℭ`, which contains `iProp Σ`,
   inside an `iProp Σ`. This is the usual Iris impredicative existential (as `∃ P : iProp Σ`); it
   needs no saved predicates *(expected: universe check)*. Ghost storage of types (saved
@@ -375,7 +434,7 @@ level, where it is `VtSizeOp (MetaOp p)`.
       ty_lfts := [α]; ty_E := [];
       ty_gho_own x d g tid := ∃ ℭ ty vw xc, dyn_impl Tr α mk ty vw x.1.1.1 tid ∗
           ⌜dyn_match ty vw x xc⌝ ∗ ty.(ty_gho_own) xc d g tid;
-      ty_gho_res  … (the same, with ty_gho_res);
+      ty_gho_res  … (the same, with ty_gho_res);                (* the resolved ownership *)
       ty_gho_pers … (the same, with ty_gho_pers);
       ty_shr κ x d g tid := ∃ ℭ ty vw xc, dyn_impl … ∗ ⌜dyn_match …⌝ ∗
           ty.(ty_shr) κ xc d g tid ∗ ty.(ty_gho_pers) xc d g tid;
@@ -391,6 +450,10 @@ Laws (*expected*):
   - Then the concrete `ty_share` runs with `κ ⊑ α ⊑ ty_lft ty`, in the same `d` steps.
   - No `▷` is needed in the ownership: `dyn_ty` has no type parameter, so there is no
     contractivity obligation.
+- **`ty_share_res`.** The resolved ownership is held (not borrowed), so its witness is fixed
+  directly and the concrete `ty_share_res` runs at it; the dead-lifetime part gives back the
+  concrete resolved ownership, repackaged with the same witness. `ty_gho_res_of_own` and
+  `ty_gho_pers_of_res` keep the witness.
 - **`ty_shr_guard_proph`.** `ξl x = ξl x.2 = ξl xc` (morphism, `syn_type_morphism_ξl`). The
   concrete law applies with the `pers` and `shr` of the *same* witness, both in `ty_shr`.
 - **Send / Sync.** `dyn_send : mk_send mk → Send (dyn_ty Tr α mk)`, and `dyn_sync` likewise.
@@ -453,14 +516,17 @@ Laws (*expected*):
       (let: "_vt" := UnOp MetaOp p in let: "_m" := UnOp (VtMethodOp i) "_vt" in
        letcallptr: b := "_m" (UnOp ThinPtrOp p :: ql) in e).    (* p a path, evaluated 3 times *)
 
-    Lemma type_letcall_dyn_shr Tr α mk i ms κ p ql ql' b e T T' trx tr E L I C :
-      Tr.(tr_methods) !! i = Some ms → ms.(ms_recv) = RShr → lctx_lft_alive E L κ → … →
+    Lemma type_letcall_dyn_shr Tr α mk i ms κ p ql ql' b e T T' trx tr E L Il ϝ' C :
+      Tr.(tr_methods) !! i = Some ms → ms.(ms_recv) = RShr →
+      Forall (lctx_lft_alive E L) L.*1.*1 → lctx_ictx_alive E L (InvCtx Il ϝ' AtomicClosed) →
+      (∀ ϝ, elctx_sat (map (λ κ', ϝ ⊑ₑ κ') L.*1.*1 ++ E) L [ϝ ⊑ₑ κ]) →
       tctx_extract_ctx E L (p ◁ᵥ &shr{κ} (dyn_ty Tr α mk) +::
         hzip_with (λ _ ty q, q ◁ᵥ ty) (ms_ityl ms κ) ql') T T' trx →
-      (∀ ret, typed_body E L I C (ret ◁ᵥ ms_oty ms κ +:: T') (subst' b ret e) tr) -∗
-      typed_body E L I C T (letcalldyn: b := p.{i} ql in e)
-        (trx ∘ (λ post '(r -:: adl), let '(al, dl) := psep adl in
-           ms.(ms_spec) () (λ v, tr post (v -:: dl)) (λ _ _, False) (r.2.2 -:: al))).
+      (∀ ret, typed_body E L (InvCtx Il ϝ' AtomicClosed) C (ret ◁ᵥ ms_oty ms κ +:: T')
+        (subst' b ret e) tr) -∗
+      typed_body E L (InvCtx Il ϝ' AtomicClosed) C T (letcalldyn: b := p.{i} ql in e)
+        (trx ∘ (λ post '(r -:: adl) mask π, let '(al, dl) := psep adl in
+           ms.(ms_spec) (λ v, tr post (v -:: dl)) (λ _ _, False) (r.2.2 -:: al) mask π)).
 
 - **The proof cannot compose existing rules.** The concrete `Self` is existential, and a typing
   context is indexed by Coq-level syntactic types. So the proof works at the Iris level, from
@@ -471,14 +537,15 @@ Laws (*expected*):
   3. step `MetaOp`, `wp_vt_method`, `FnLoad` and `ThinPtrOp`;
   4. rebuild `VPtr l ◁ᵥ &shr{κ} ty`: the bytes guard at `xc` equals the one at the dyn value
      (§7.2);
-  5. apply the method's `typed_body` as `type_call_iris'` (`typing/function.v:239`) does.
+  5. apply the method's `typed_body` as `type_call_iris'` (`typing/function.v:250`) does (or
+     `type_call_iris'` itself, on the concrete `fn` once it is reconstructed as a `◁ᶠ` element).
 - **The specification matches.** The concrete specification at `(l, xc)` is `ms_spec` at
   `vw $ₛ vπ xc π = (vπ x π).2` (`syn_type_morphism_commutes`).
 - **`&mut self` (`type_letcall_dyn_uniq`, stage 5).** The proof has to turn `&uniq{κ} dyn` (a)
   into `&uniq{κ} ty` (b), resolving
   `uniq_bor_future a π = ((vt, m), vw $ₛ uniq_bor_future b π)`, which is a function.
-  - This is `uniq_body_transform_dep` (`typing/uniq_util.v:2523`) with an *unsized* old type
-    (it requires `Sized 𝔄`).
+  - This is `uniq_body_transform_bdep` (`typing/uniq_util.v:1857`; `uniq_body_transform_dep`,
+    `:1926`, is its instance) with an *unsized* old type (it requires `Sized 𝔄`).
   - The new type `ty` is only known after opening the old payload (a dependent variant: the
     lemma's `ty'` is chosen inside the payload conversion).
   - The way back (concrete → dyn, the same witness) is an existential introduction.
@@ -498,23 +565,25 @@ Laws (*expected*):
         (λ _, +[]) (λ post _, post -[]).
 
 - The result is in range: `ty_vvalid` bounds the size by the address space.
-- **Free.** The block is `own_blk n dyn x = ty_vsize = mty_size m = vt_size` (`typing/own.v:1071`).
+- **Free.** The block is `own_blk n dyn x = ty_vsize = mty_size m = vt_size` (`own_blk`, `typing/own.v:1034`).
   The alignment is `vt_align = ty_align ty`, the alignment of the bytes. `delete` skips size 0
   (`lang/lib/new_delete.v:14-17`), as for `Box<[T]>` (`type_delete_own_slice_instr`,
-  `typing/slice.v:150`). The concrete value is dropped unresolved (`resolve_just`): this is
+  `typing/slice.v:145`). The concrete value is dropped unresolved (`resolve_just`): this is
   sound, but the prophecies inside are lost. MiniRust has no drop in vtables (§1); a destructor
   would be a trait method called first.
 
 ### 7.5 Places
 
 - **`Box<dyn>` as an owned place.** `p ◁ₗown{n} OfTy (dyn_ty …)` through
-  `tctx_own_to_oplace_gen` (`typing/place_root.v:35`), whose condition becomes
-  `syn_sized 𝔄 ∨ syn_kind 𝔄 = MKLen ∨ syn_kind 𝔄 = MKVt`. Better: a predicate
-  `fat_root 𝔄`, used at the about 40 `= MKLen` sites that concern fat *roots* and whole-leaf
-  sharing and borrowing, not slice indexing. `oroot_ok` (`typing/ltype.v:1138`) gets the
+  `tctx_own_to_oplace_gen` (`typing/place_own.v:347`), whose condition becomes
+  `syn_sized 𝔄 ∨ syn_kind 𝔄 = MKLen ∨ syn_kind 𝔄 = MKVt` (a weaker premise of a printed rule).
+  Better: a predicate `fat_root 𝔄`, used at the sites listed in §2 that concern fat *roots*
+  and whole-leaf sharing and borrowing (`place_own.v`, `place_proj_cases.v`, `place_puniq.v`
+  and the invariants of `lpath.v`, `pctx_tree.v`, `pctx_acc.v`), not slice indexing.
+  `oroot_ok` / `oroot_okm` (`typing/ltype.v:1633,5219`) get a disjunct for `MKVt` with the
   value-dependent alignment (D7).
 - **The leaf is opaque.** The dyn leaf at the root is shared or borrowed whole by the generic
-  rules (`&*b`, `&mut *b`; `place_root.v` header, `rofty_owned_share`). There are no projections
+  rules (`&*b`, `&mut *b`; `rofty_owned_share_at`, `typing/place_share.v:615`). There are no projections
   (no unfold rule exists for `dyn_ty`), no read, write or move (unsized), and no `PCell<dyn>`
   (`lm_wfb LMDyn = false`).
 - **No dyn tails** (T5 kept): `gtail_meta` makes a struct with a dyn tail invalid.
@@ -523,8 +592,8 @@ Laws (*expected*):
 
 | D1 option | final value of `&mut dyn` | `&mut T → &mut dyn` (lender `T`) | calls through `&mut dyn` |
 |---|---|---|---|
-| (a) `{𝔄 & ~~𝔄}` | not definable: `indep_interp_of_syn_type` / `proph_interp_of_syn_type` (`prophecy/syn_type.v:101,137`) are structural fixpoints, and `{𝔄 & ~~𝔄}` recurses on a non-subterm; a `{T: Type & T}` package fails the universe constraint (a semantic value lives in the universe of the package) and has no `vπ` | — | — |
-| **(b) model `𝔐`** | `((vt, m), model')`. The metadata is constant (`uniq_own_future_pmeta`, `typing/uniq_bor.v:372-376`; `uniq_bor_future_pmeta`, `typing/slice_uniq.v:72`), and the variable is constrained at `PMVt` (`cbrel_inh`) | the old variable must be resolved to a *function* of the new one. `view` loses information, and a leaked borrow is never resolved (`constrained-prophecies.md` §1), so this needs a retraction `unview` **and** a vtable that pins the impl (D8) | resolve `ξ_dyn := ((vt, m), view (π ξ_c))`, a function; needs the dependent transform (§7.3) |
+| (a) `{𝔄 & ~~𝔄}` | not definable: `indep_interp_of_syn_type` / `proph_interp_of_syn_type` (`prophecy/syn_type.v:118` and the next fixpoint) are structural fixpoints, and `{𝔄 & ~~𝔄}` recurses on a non-subterm; a `{T: Type & T}` package fails the universe constraint (a semantic value lives in the universe of the package) and has no `vπ` | — | — |
+| **(b) model `𝔐`** | `((vt, m), model')`. The metadata is constant (`uniq_own_future_pmeta`, `typing/uniq_bor.v:416`; `uniq_bor_future_pmeta`, `typing/slice_uniq.v:72`), and the variable is constrained at `PMVt` (`cbrel_inh`) | the old variable must be resolved to a *function* of the new one. `view` loses information, and a leaked borrow is never resolved (`constrained-prophecies.md` §1). The decision (§11, D8) relates the old variable *relationally*, `view (fut a) = (fut b).2` (a constrained prophecy, no retraction), and needs a vtable that pins the impl | resolve `ξ_dyn := ((vt, m), view (π ξ_c))`, a function; needs the dependent transform (§7.3) |
 | (c) closed world `dynₛ 𝔐 𝔄l` (a sum over the program's impls, as MiniRust's finite `vtables`) | `((vt, m), inj_i c')`: the concrete final value | projection, as `UnsizeUniq` (`typing/unsize_uniq.v:26`) | a projection |
 
 With (b), specifications only see `model'`. A method `scale(&mut self, k)` states
@@ -534,16 +603,15 @@ the new model.
 ## 9. Box bytes (`box-bytes.md`)
 
 - **The box value.** A `Box<dyn Shape>` value is `((l, bs), xd)`. `bs` are the *concrete* fancy
-  bytes at `m` (`syn_vfbytes_ok xd bs`, `typing/bytes_layout.v:1511`: through `FVDyn`, this is
+  bytes at `m` (`syn_vfbytes_ok xd bs`, `typing/bytes_layout.v:1223`: through `FVDyn`, this is
   `frepr R m bs fv`).
   - `Box<T> → Box<dyn>` keeps `bs`.
   - A borrow `&mut *b` gets the dyn leaf, whose final bytes are prophesied in `uniq_cellₛ`
-    and related by the length-only `pbrel`.
+    (`prophecy/syn_type.v:486`) and related by the length-only `pbrel`.
 - **Abstraction leak.** The spec-level value of `Box<dyn>` contains `bs` and `fv`: the concrete
   representation. Two boxes with the same model are different values. Specifications should
-  use `(bx_val x).2` (the model), and equality modulo bytes is `BoxEq` (`syn_beq`). Methods
-  only see the model.
-- **Freeing.** The free forgets `bs` (`bytes_own_forget`, as for slices).
+  use `(bx_val x).2` (the model). Methods only see the model.
+- **Freeing.** The free forgets `bs` (`bytes_own_forget`, `typing/own.v:407`, as for slices).
 
 ## 10. Examples (`typing/examples/dyn.v`)
 
@@ -682,15 +750,26 @@ Further options, not needed for the first stages:
 
 | stage | content | lines | risk |
 |---|---|---|---|
-| 1 language | `fn_entry`, `vtable`, `VtAlloc` (+ OOM), `VtSizeOp` / `VtAlignOp` / `VtMethodOp`, `UnOpVtS`, `vt_lookup`, `meta_cmp`; `PMVt`, `MKVt`, `vt_fat_mty`, `LMDyn` (+ `lm_*` cases); `FVDyn` (+ `frepr`, `fv_cells`, `fv_unlift`, `mcells`); `↦ᵛᵗ`, heap lemmas, WP lemmas, tests. Full rebuild | 700–900 | medium: every `destruct` on `ptr_meta`, `meta_kind`, `layout_meta` and `FValue` gains a case |
-| 2 syntactic type | `dynₛ` in every fixpoint and `FIX` proof of `syn_type.v`, `pbrel`, `gtail_meta` (T5), `lm_wfb`; value-dependent alignment in `vbytes_*`, `oroot_ok`, with `lm_vmty_align` and others restricted to non-dyn; `ls_size_align_lm` premise | 800–1000 | medium–high: the alignment refactor and `Qed` times |
-| 3 semantic type | `typing/dyn.v`: `method_sig`, `trait_spec`, `impl_fn`, `vt_impl`, `vt_ptr_ty`, `dyn_ty` and its laws (derived `bor_exists`), `Send` / `Sync`, subtyping, resolve | 500–700 | medium: `ty_share` through the existential; universes |
-| 4 `&shr` / `Box` rules | `type_vt_alloc_instr`, the two unsizing rules, `type_letcall_dyn_shr`, size/align, `type_delete_own_dyn_instr`; `fat_root` at the fat-root sites (`place_root.v`, `ltype.v`, `place_share*.v`, `place_puniq.v`) | 800–1000 | medium–high: the hidden-`Self` proof (an Iris-level replay of `type_call_iris'`) and the place sites |
-| 5 `&mut dyn` calls | the dependent, unsized-old `uniq_body_transform_dep`; `type_letcall_dyn_uniq`; `grow` example | 600–900 | **high**: `uniq_util.v` |
-| 6 examples, docs | `typing/examples/dyn.v` (§10), `minirust-ops.md` rows (`VTablePointer`, `VTableMethodLookup`, `ComputeSize`), deviations, manifest and `interface.md` | 400 | low |
+| 1 language | `fn_entry`, `vtable`, `VtAlloc` (+ OOM), `VtSizeOp` / `VtAlignOp` / `VtMethodOp`, `UnOpVtS`, `vt_lookup`, `meta_cmp`; `PMVt`, `MKVt`, `vt_fat_mty`, `LMDyn` (+ `lm_*`, `cell_meta`, `lm_wfb_nc`, `ulm_wfb` cases); `FVDyn` (+ `frepr`, `fv_cells`, `fv_unlift`, `fv_sub`, `mcells`, `gcells` and the other wildcard functions); `↦ᵛᵗ`, heap lemmas, WP lemmas, tests; the audit of the `if k is MKLen` tests (§2). Full rebuild | 900–1200 | medium: every `destruct` on `ptr_meta`, `meta_kind`, `layout_meta` and `FValue` gains a case; `rptrₛ MKVt` appears |
+| 2 syntactic type | `dynₛ` in every fixpoint and `FIX` proof of `syn_type.v` and `pbrel.v` (and the fixpoints on syntactic types of `typing/lstate.v`, `bytes_layout.v`), `syn_unsized`, `gtail_meta` (T5), `lm_wfb`; value-dependent alignment in `vbytes_*`, `oroot_ok` / `oroot_okm`, with `lm_vmty_align` and others restricted to non-dyn; `ls_size_align_lm` premise | 900–1200 | medium–high: the alignment refactor and `Qed` times |
+| 3 semantic type | `typing/dyn.v`: `method_sig`, `trait_spec`, `impl_fn`, `vt_impl`, `vt_ptr_ty`, `dyn_ty` and its laws (derived `bor_exists`, `ty_share_res`), `Send` / `Sync`, subtyping, resolve | 600–800 | medium: `ty_share` through the existential; universes |
+| 4 `&shr` / `Box` rules | `type_vt_alloc_instr`, the two unsizing rules, `type_letcall_dyn_shr`, size/align, `type_delete_own_dyn_instr`; `fat_root` at the fat-root sites (§2, §7.5) | 900–1200 | medium–high: the hidden-`Self` proof (an Iris-level replay of `type_call_iris'`) and the place sites |
+| 6 examples, docs | `typing/examples/dyn.v` (§10), `minirust-ops.md` rows (`VTablePointer`, `VTableMethodLookup`, `ComputeSize`), deviations, manifest (`!assumptions` lines) and `interface.md` | 400–600 | low |
+| 5 `&mut dyn` calls | the dependent, unsized-old variant of `uniq_body_transform_bdep`; `type_letcall_dyn_uniq`; `grow` example | 700–1000 | **high**: `uniq_util.v` |
+| D8 `&mut T → &mut dyn` | the impl pinned by the vtable (ghost agreement on `(ℭ, ty, view)`, §11), the unsizing rule of a unique borrow with the final value related by `view (fut a) = (fut b).2` (a constrained prophecy) | 600–1000 | **high**: impredicative ghost state, the constrained prophecy at the end of the borrow |
 
 Order: 1 → full build → commit → 2 → 3 → 4 (each built and committed) → 6 (without `grow`) →
-5. D8 (b) and D1 (c) are not planned.
+5 → D8. D1 (c) is not planned.
+
+Public statements: the language definitions printed in `interface.md` (`head_step`, `un_op`,
+`un_op_eval`, `meta_cmp`, `FValue`, `frepr`, `fv_cells`, `fv_unlift`, `ptr_meta`,
+`meta_kind`, `layout_meta`, `ptr_value`, `ptr_val`, `pm_valid`, `lm_strategy`, `lm_wfb`,
+`lm_wfb_nc`, `ulm_wfb`, the syntactic types and their interpretations, `oroot_ok`) gain
+cases for the new constructors. The restricted lemmas of stage 2 (`lm_vmty_align`,
+`syn_vmty_align`, `ty_vmty_align`, `ls_size_align_lm`, `vbytes_own_aligned`) are not printed.
+`size_expr` (printed) keeps its two cases: a `Box<dyn>` inside a place is freed by
+`type_delete_own_dyn_instr` on the box value, not by the place rules (which are stated for
+sized pointees and slices).
 
 Main risks:
 - **Value-dependent alignment** (stage 2). It touches the core `vbytes_*` definitions of
@@ -698,4 +777,5 @@ Main risks:
 - **Hidden `Self`** (stage 4). The call rule cannot be derived from `type_letcall_ptr`. It
   reproves the call from `typed_body`'s semantics at an existential type.
 - **Stage 5** generalizes the most delicate lemma of the unique-borrow layer.
+- **D8** needs saved types (impredicative ghost state) to pin the impl.
 - **Universe check** of the existential over `type ℭ` (stage 3): expected fine.
