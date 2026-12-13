@@ -101,13 +101,6 @@ Qed.
 Section greg.
   Context `{!typeG Σ}.
 
-  (** The registry facts of the cells of [fv], at their entries in [R]. *)
-  Definition greg (R: gmap positive (mty * list positive)) (fv: FValue) : iProp Σ :=
-    ∀ g, ⌜g ∈ fv_cells fv⌝ → ∃ γ m cs, ⌜R !! g = Some (m, cs)⌝ ∗ gcell_reg g γ m.
-
-  Global Instance greg_persistent R fv : Persistent (greg R fv).
-  Proof. apply _. Qed.
-
   Lemma gcells_greg R m fbs fv l : frepr R m fbs fv → gcells l m fv ⊢ greg R fv.
   Proof.
     iIntros (Hrep) "C". iIntros (g Hg). by iApply (gcells_cell_in with "C").
@@ -122,9 +115,6 @@ Section greg.
     iIntros (HR) "#G". iIntros (g Hg). iDestruct ("G" $! g Hg) as (γ m cs Hg') "Hr".
     iExists γ, m, cs. iFrame "Hr". iPureIntro. by rewrite HR.
   Qed.
-
-  Lemma greg_sub R fv fv' : (∀ g, g ∈ fv_cells fv' → g ∈ fv_cells fv) → greg R fv ⊢ greg R fv'.
-  Proof. iIntros (Hs) "#G". iIntros (g Hg). iApply "G". iPureIntro. by apply Hs. Qed.
 
   (** Registries with the registry facts of their cells agree on their common cells. *)
   Lemma greg_agree R1 R2 fv1 fv2 :
@@ -587,4 +577,22 @@ Section bown_frepr.
     ltype_obownb bk o false false iv lt m (lty_pat lt) (lty_rfn lt x ζm q) tπ d g tid l ⊢
     @[lty_blft lt] &&{↑NllftG; 1}&&> bfrepr (lty_rfn lt x ζm q) tπ.
   Proof. apply ltype_bown_frepr_gen. Qed.
+
+  Lemma bfrepr_lbfrepr {𝔄} (r: prfn 𝔄) tπ π :
+    syn_sized 𝔄 → bfrepr r tπ ⊢ lbfrepr r (bt_bytes (tπ π)).
+  Proof.
+    iIntros (Hs) "(%R & %fv & (%HR & %Hfv & %Hrep & _) & G)". iExists R, fv. iFrame "G".
+    iPureIntro. rewrite syn_vmty_sized //.
+  Qed.
+
+  (** The byte facts of an owned place, at its bytes. *)
+  Lemma ltype_bown_bfacts {𝔄} (lt: lty 𝔄) bk o iv m x ζm q tπ d g tid l :
+    syn_sized 𝔄 →
+    ltype_obownb bk o false false iv lt m (lty_pat lt) (lty_rfn lt x ζm q) tπ d g tid l ⊢
+    @[lty_blft lt] &&{↑NllftG; 1}&&> lty_bfacts lt (lty_rfn lt x ζm q) (bt_bytes (tπ inhabitant)).
+  Proof.
+    iIntros (Hs) "H". destruct lt; cbn [lty_bfacts]; try (iApply guards_pers_intro; done).
+    all: iDestruct (ltype_bown_frepr with "H") as "G"; [done|done|].
+    all: iApply (guards_pers_weaken with "G"); by apply bfrepr_lbfrepr.
+  Qed.
 End bown_frepr.

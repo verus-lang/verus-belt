@@ -2717,12 +2717,64 @@ Section ltype_own.
   Definition ubytes_out (l: loc) (X: list nat) (fbs: list fbyte) : iProp Σ :=
     [∗ list] k ↦ fb ∈ fbs, if decide (k ∈ X) then True else gfb (l +ₗ k) fb.
 
+  (** The registry facts of the cells of [fv], at their entries in [R]. *)
+  Definition greg (R: gmap positive (mty * list positive)) (fv: FValue) : iProp Σ :=
+    ∀ g, ⌜g ∈ fv_cells fv⌝ → ∃ γ m cs, ⌜R !! g = Some (m, cs)⌝ ∗ gcell_reg g γ m.
+
+  Global Instance greg_persistent R fv : Persistent (greg R fv).
+  Proof. apply _. Qed.
+
+  (** The bytes [fb] represent the fancy value of the witness of [r], in a registry with the
+      registry facts of its cells. *)
+  Definition lbfrepr {𝔄} (r: prfn 𝔄) (fb: list fbyte) : iProp Σ :=
+    ∃ R fv, ⌜reg_wf R ∧ syn_fval (prfn_wit r) = Some fv ∧ frepr R (syn_vmty (prfn_wit r)) fb fv⌝ ∗
+      greg R fv.
+
+  Global Instance lbfrepr_persistent {𝔄} (r: prfn 𝔄) fb : Persistent (lbfrepr r fb).
+  Proof. apply _. Qed.
+
+  (** The facts that a view keeps of the bytes [fb] of a place [lt] at [r] in an unfolded
+      union: the representation of its value, for an unblocked or shared-blocked leaf
+      ([lbfrepr]). *)
+  Definition lty_bfacts {𝔄} (lt: lty 𝔄) : prfn 𝔄 → list fbyte → iProp Σ :=
+    match lt with
+    | OfTy _ | ShrBlocked _ _ => lbfrepr
+    | _ => λ _ _, True%I
+    end.
+
+  Global Instance lty_bfacts_persistent {𝔄} (lt: lty 𝔄) r fb : Persistent (lty_bfacts lt r fb).
+  Proof. destruct lt; apply _. Qed.
+
+  (** The byte facts ([bfs], [lty_bfacts]) of the valid fields [rs] of a union that may embed
+      cells, at their slices of the bytes [fbs] of the union. *)
+  Definition ubfacts (UL: union_layout) {𝔅l}
+      (bfs: hlist (λ 𝔅, option (prfn 𝔅 → list fbyte → iProp Σ)) 𝔅l)
+      (rs: plist (λ 𝔅, option (prfn 𝔅)) 𝔅l) (fbs: list fbyte) : iProp Σ :=
+    [∗ list] j ∈ fin_enum (length 𝔅l),
+      match bfs +!! j, rs -!! j with
+      | Some f, Some rj => if syn_nocell (𝔅l !!ₗ j) then True
+          else f rj (list_slice (union_off UL 𝔅l j) (syn_bsize (𝔅l !!ₗ j)) fbs)
+      | _, _ => True
+      end.
+
+  Global Instance ubfacts_persistent UL {𝔅l} (bfs: hlist (λ 𝔅, option (prfn 𝔅 → list fbyte → iProp Σ)) 𝔅l)
+      rs fbs :
+    (∀ j f r fb, bfs +!! j = Some f → Persistent (f r fb)) → Persistent (ubfacts UL bfs rs fbs).
+  Proof.
+    intros Hp. apply big_sepL_persistent=> k j.
+    destruct (bfs +!! j) as [f|] eqn:Hf; [|apply _]. destruct (rs -!! j); [|apply _].
+    destruct (syn_nocell _); [apply _|]. intros _. exact (Hp j f _ _ Hf).
+  Qed.
+
   (** The view of an unfolded union, of exclusive bytes [Xs] of its fields, whose bytes are
       shared at [β]: the bytes [fbs] of the union, which agree with its chunks outside a set
       [X] of bytes, a guard of them there at [κ ⊓ β], the separation of the masks of the
-      fields ([union_msep]), and the views of the valid fields at their offsets. [X] is in the
-      exclusive bytes if the bytes of the fields are known ([nu], [lty_vknown]). *)
+      fields ([union_msep]), the apartness of the valid fields that may embed cells
+      ([uapart]), a guard of the byte facts of the valid fields ([ubfacts]), and the views of
+      the valid fields at their offsets. [X] is in the exclusive bytes if the bytes of the
+      fields are known ([nu], [lty_vknown]). *)
   Definition view_union (κ β: lft) (UL: union_layout) {𝔅l} (Xs: list (list nat)) (nu: bool)
+      (bfs: hlist (λ 𝔅, option (prfn 𝔅 → list fbyte → iProp Σ)) 𝔅l)
       (cs: hlist (λ 𝔅, option (lpat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)) 𝔅l)
       (p: lpat) (r: prfn (unionₛ UL 𝔅l)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
     match r with
@@ -2730,8 +2782,10 @@ Section ltype_own.
     | inr (rc, rs) => ⌜upat_p rs = hcmap (λ _ oc, bool_decide (is_Some oc)) cs⌝ ∗
         ∃ X fbs, ⌜(nu → ∀ k, k ∈ X → k ∈ union_excl UL 𝔅l Xs) ∧
             length fbs = union_size UL 𝔅l ∧ loc_aligned l (syn_align (unionₛ UL 𝔅l)) ∧
-            union_vpin UL rc rs X fbs ∧ uplain_out UL 𝔅l (upat_p rs) X fbs ∧ union_msep UL rs⌝ ∗
+            union_vpin UL rc rs X fbs ∧ uplain_out UL 𝔅l (upat_p rs) X fbs ∧ union_msep UL rs ∧
+            uapart UL 𝔅l (upat_p rs)⌝ ∗
           (@[κ ⊓ β] &&{↑NllftG; g+1}&&> ubytes_out l X fbs) ∗
+          (@[κ ⊓ β] &&{↑NllftG; g+1}&&> ubfacts UL bfs rs fbs) ∗
           [∗ list] j ∈ fin_enum (length 𝔅l),
             uvchild (cs +!! j) (pat_nth p j) (rs -!! j) d g tid (l +ₗ union_off UL 𝔅l j)
     end%I.
@@ -2777,6 +2831,7 @@ Section ltype_own.
         view_sum κ EL tyl i (lty_view lt' κ m (pat_sum p))
     | UnionLty UL tyl lts => λ m p,
         view_union κ (ults_blft lts) UL (ults_excl lts) (ults_vknown lts)
+          (hmap (λ _ ol, match ol with Some lt => Some (lty_bfacts lt) | None => None end) lts)
           (hmap (λ _ ol, match ol with Some lt => Some (lty_view lt κ m) | None => None end) lts)
           (pat_sum p)
     | ShrLty lt' κ' => λ m p r d g tid l,

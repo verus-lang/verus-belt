@@ -42,7 +42,7 @@ S3 (B-a), S6 (F-u), S7 (clean-ups O1–O5), the items 5–6 of the user's list (
 | S2 (Group A) | done: (a′) (§3.2), core §4.8, `syn_nozcell` deleted and examples §4.9 |
 | S3 (B-a) | (IL-c), (I-c) and the value layer done (§4.6); node (I-c) deferred (§4.6) |
 | O3, O4 | deferred (§4.7): not premise weakenings |
-| F-u | row 28 done with S2 (§4.9); row 32: decided (a2) (user), estimate 6–9 days (§5 item 5); on branch `cells-row32`: step 1 (extraction lemma) done; steps 2–7 **blocked on a design decision** (§7.1, "Gap in step 4") |
+| F-u | row 28 done with S2 (§4.9); row 32 on branch `cells-row32`: way (L) done (§7.2: union fields that are unblocked or shared-blocked leaves may have cells, example `share_view_union_generic`); way (R) (any field, the recursive byte facts) not started, next steps in §7.2 |
 | S8 closing | run on the S2 state (§4.10); to repeat at the end |
 
 ## 3. Group A spike (S1) and the choice
@@ -722,4 +722,69 @@ Ways out:
    pure facts of `view_union`, created from `Hap` of `union_cnode` in `share_view_union`), then
    `bytes_frz_g_union_fold_all`. Delete `syn_nocell` from `lty_vcl` and `uvcleafs_some`.
 6. Example and 7. closing as in §7.
+
+### 7.2 Way (L) on `cells-row32`, and the next steps of way (R)
+
+**Done (way (L)), built with `make -j16`:**
+
+- ltype.v: `greg` (moved from bown_frepr.v), `lbfrepr r fb` (the bytes `fb` represent the fancy
+  value of `prfn_wit r` at `syn_vmty (prfn_wit r)`, with `greg`), `lty_bfacts lt` (the byte
+  facts of a place: `lbfrepr` at `OfTy`/`ShrBlocked`, `True` elsewhere; a plain `Definition`,
+  the leaf case of the (R) tree), `ubfacts UL bfs rs fbs` (the byte facts of the valid fields
+  that may have cells, `syn_nocell = false`, at their slices of `fbs`). `view_union` has a new
+  argument `bfs` (`lty_view` passes `hmap … lty_bfacts … lts`), the pure fact
+  `uapart UL 𝔅l (upat_p rs)` and the guard `@[κ ⊓ β] &&{↑NllftG; g+1}&&> ubfacts UL bfs rs fbs`.
+- bown_frepr.v: `bfrepr_lbfrepr`, `ltype_bown_bfacts` (the byte facts of an owned place at its
+  bytes, under the guard at `lty_blft lt`; by cases on `lt`, from `ltype_bown_frepr`).
+- place_res_view.v, `share_view_union`: the byte facts are taken out of the borrow of the fields
+  before the parallel share (`llftl_bor_acc_guarded`, under `▷`, stripped by the step update
+  with `step_fupdN_later_wand`), and `uapart` from `union_cnode`.
+- place_res_ops.v: `hole_vsame` has the conjunct `∀ fb, lty_bfacts lt r fb ⊢ lty_bfacts lt' r' fb`
+  (`hole_vsame_nil` gets the premise `lty_bfacts lt' = λ _ _, True`); the second closer of
+  `view_pctx_acc_gen`/`view_pctx_acc` has the premise
+  `@[pctx_slft K κ] &&{↑NllftG; gn+1}&&> lty_bfacts lt' r' fb` (given by
+  `unblock_tctx_oplace_res` from the frozen bytes of the leaf); helpers `ubentry`,
+  `ubfacts_lookup`, `ubfacts_change` (a field changes, the other fields with cells are apart
+  from it), `lty_bfacts_plug_same`, `lty_bfacts_plug_bset`, `lty_bfacts_plug_noreg` (proved by
+  `destruct K`: a non-empty context has `True` facts in (L)), `guards_pers_wand`,
+  `guards_pers_trans_wand`, `guards_pers_and_wand`, `upat_p_lookup_true`; the union case of
+  `vcleaf_view_gen`: a field without cells as before (plain agreement), a field with cells
+  (a leaf, `lty_bleaf`) by its byte facts (`lty_vcleaf_bleaf_wit`), the move rights of its cells
+  from its frozen-byte guard (choice `big_sepL_plist_choice`, `guards_big_sepL_mfp` with the
+  apartness), then `bytes_frz_g_union_fold_all`. `mfp_bytes_frz_g_syn` moved from place_read.v.
+- Public: `lty_bleaf` (lty_wf.v, new, in the manifest); the union premise of `lty_vcl` and of
+  `uvcleafs_some` is `syn_nocell 𝔅 ∨ lty_bleaf lt` (was `syn_nocell 𝔅`). Example
+  `cells_share.share_view_union_generic` (`!assumptions`).
+
+**Next steps (way (R)): the premise `syn_nocell 𝔅 ∨ lty_bleaf lt` deleted.**
+
+1. ltype.v: `lty_bfacts` becomes a `Fixpoint` (the tree): `lbfrepr` at `OfTy`, `ShrBlocked`,
+   `OwnPtrLty` (the pointer bytes); at `GStructLty L false lts` the plain padding
+   (`¬ in_field` bytes of `fb` plain, as in `frepr_tuple_iff`) and the facts of the fields at
+   their slices (`struct_goffs`); at `UnionLty` the facts needed by `union_frepr_fold`
+   (`union_fchunks UL 𝔅l fb = rc` when the masks are `None`, plain bytes outside the valid
+   fields, `uapart`) and the nested `ubfacts`; at `ArrayLty`/`ConcatLty`/`AsSliceLty` the facts
+   of the elements; `True` elsewhere (`SumLty`, `UniqLty`, blocked leaves, …). Keep
+   `hole_vsame_nil`'s premise (`SumLty`, `SumAnyLty`, `ShrLty` stay `True`).
+   Note: `lbfrepr` of a box: check that `syn_fval` of the box witness depends only on its
+   location and the metadata of the pointee (the closers below a box keep `prfn_pmeta`, and
+   `pctx_bset` at `POwn` keeps the location).
+2. Composition lemma: `lty_vcleaf lt → lty_vknown lt → syn_sized 𝔄 → lty_bfacts lt r fb ⊢
+   lbfrepr r fb` (struct: `greg_merge_list` and `frepr_tuple_iff`, as `ffrepr_struct`; union:
+   as `uentry_frepr_union`; arrays: as the array cases of `ltype_bown_obs_gen`).
+3. `ltype_bown_bfacts` by `lty_ind'` for every place (generalising `ltype_bown_frepr_gen`; the
+   tree facts at `bt_bytes (tπ inhabitant)`, the struct padding from `struct_vpad_atb_ok`, the
+   union node facts from `union_cnode`).
+4. `lty_bfacts_plug_same`/`_bset`/`_noreg` by induction on `K` (add premises as needed: they
+   are internal; the callers in `view_pctx_acc_gen` have `PctxSwf`, `prfn_pmeta r' = prfn_pmeta r`,
+   `hole_bok`, the region facts of `pctx_hfits_valid`). For `_bset` at a nested union: the
+   chunks after `union_merge_at` are `union_fchunks` of the inserted bytes (as `union_vpin_bset`).
+5. The union case of `vcleaf_view_gen`: every field with cells by its byte facts and step 2;
+   the field without cells as now. Delete `lty_bleaf` (and its manifest entry) and the
+   disjunction from `lty_vcl`, `uvcleafs_some`, `vcleaf_view_gen` (4th component),
+   and the premise in the uses of `uvcleafs_some` (union_copy_read.v `[by left|…]`,
+   cells_share.v `[by right|…]`).
+6. Example g: `union V<T> { a: ManuallyDrop<(T, u32)>, b: u32 }`, `&x.a.0` then `&*x` at the
+   resolved `&mut` (`UnionLty … +[Some (StructLty … +[ShrBlocked (OfTy ty) β; OfTy u32t]); None]`).
+7. Closing (§4.10) and the statement diff.
 

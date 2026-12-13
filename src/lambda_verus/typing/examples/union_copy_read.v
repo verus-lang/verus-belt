@@ -68,17 +68,17 @@ Section union_copy_read.
 
   Local Lemma vcleaf_NVα α : lty_vcleaf Vₛ (NVα α).
   Proof.
-    apply vcleaf_union. apply uvcleafs_some; [done|by vm_compute| |].
+    apply vcleaf_union. apply uvcleafs_some; [by left|by vm_compute| |].
     { apply vcleaf_struct; [done|].
       apply vcleafs_cons; [apply vcleaf_shrblk; solve_lty_shrin|].
       apply vcleafs_cons; [apply vcleaf_ofty|]. apply vcleafs_nil. }
-    apply uvcleafs_some; [done|by vm_compute|apply vcleaf_ofty|apply uvcleafs_nil].
+    apply uvcleafs_some; [by left|by vm_compute|apply vcleaf_ofty|apply uvcleafs_nil].
   Qed.
 
   Local Lemma vcleaf_NUα α : lty_vcleaf Uₛ (NUα α).
   Proof.
-    apply vcleaf_union. apply uvcleafs_some; [done|by vm_compute|apply vcleaf_NVα|].
-    apply uvcleafs_some; [done|by vm_compute|apply vcleaf_ofty|apply uvcleafs_nil].
+    apply vcleaf_union. apply uvcleafs_some; [by left|by vm_compute|apply vcleaf_NVα|].
+    apply uvcleafs_some; [by left|by vm_compute|apply vcleaf_ofty|apply uvcleafs_nil].
   Qed.
 
   (** ** In a box [u: Box<U>] *)

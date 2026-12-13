@@ -522,7 +522,7 @@ Section shrin_share.
       { rewrite /prfn_dummy. cbn [lty_view]. rewrite /view_union. by iIntros "[]". }
       have Hsome : ∀ j, is_Some (ys -!! j) ↔ is_Some (lts +!! j).
       { intros j. move: (proj1 (upat_p_eq _ _) Hpx j). done. }
-      cbn [lty_view fst snd]. rewrite /view_union. iIntros "(_ & %X & %fbs & _ & _ & Vs)".
+      cbn [lty_view fst snd]. rewrite /view_union. iIntros "(_ & %X & %fbs & _ & _ & _ & Vs)".
       iAssert ⌜∀ j: fin (length 𝔄l), match ys -!! j with
         | Some yj => ∃ r, uentries_rfn lts ζm q ys -!! j = Some r ∧ prfn_sval r yj
         | None => uentries_rfn lts ζm q ys -!! j = None end⌝%I with "[Vs]" as %Hj.
