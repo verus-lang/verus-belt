@@ -911,6 +911,22 @@ Fixpoint syn_pmeta {𝔄} : ~~𝔄 → ptr_meta :=
   | _ => λ _, PMThin
   end.
 
+(** The trait-object metadata of a value at the positions that are not behind a pointer
+    ([design_docs/vtables.md], §11): the metadata of a trait object, of uninitialized memory
+    or of a cell of the layout of a trait object, and those of the fields of a struct. The
+    ownership of a value owns their vtables ([ty_gho_pers_vt], [typing/type.v]). *)
+Definition pm_vts (pm : ptr_meta) : list (loc * mty) := if pm is PMVt vt m then [(vt, m)] else [].
+
+Fixpoint syn_vts {𝔄} : ~~𝔄 → list (loc * mty) :=
+  match 𝔄 return ~~𝔄 → list (loc * mty) with
+  | pcellₛ lm => λ g, pm_vts (pcell_pmeta (lm_kind (`lm)) g)
+  | uninit_lmₛ lm => λ x, pm_vts (ulm_pmeta (lm_kind (`lm)) x)
+  | dynₛ _ => λ x, [(x.1.1.1.1, x.1.1.1.2)]
+  | xprodₛ 𝔄l => λ x, concat (plist_to_list (pmap (λ 𝔅 x0, @syn_vts 𝔅 x0) x))
+  | gstructₛ _ _ 𝔄l => λ x, concat (plist_to_list (pmap (λ 𝔅 x0, @syn_vts 𝔅 x0) x))
+  | _ => λ _, []
+  end.
+
 (** The MiniRust types of the pointers: thin, wide with a length ([fat_mty]), wide with a
     vtable pointer ([vt_fat_mty], [design_docs/vtables.md], §4). *)
 Definition fat_mty : mty := MTuple [(0%nat, MPtr); (PTR_SIZE, MInt usize)] (2 * PTR_SIZE) PTR_ALIGN.
@@ -3000,6 +3016,8 @@ Class Isoₛ {𝔄 𝔅 : syn_type} (f : 𝔄 →ₛ 𝔅) (g : 𝔅 →ₛ 𝔄
     syn_iso_proph : Iso (syn_type_morphism_proph_fn f) (syn_type_morphism_proph_fn g) ;
     syn_iso_bytes : syn_bytes_pres f ;
     syn_iso_bincl : syn_bincl f ;
+    (* An isomorphism keeps the trait-object metadata of a value. *)
+    syn_iso_vts x : syn_vts (f ~~$ₛ x) = syn_vts x ;
 }.
 Global Existing Instance syn_iso.
 Global Existing Instance syn_iso_proph.
@@ -3020,7 +3038,11 @@ Proof.
     - typeclasses eauto. - typeclasses eauto.
     - intros x bs. simpl. by rewrite syn_iso_bytes0 syn_iso_bytes1.
     - by apply syn_bincl_compose.
+    - intros x. simpl. by rewrite syn_iso_vts1 syn_iso_vts0.
 Qed.
+
+Lemma syn_iso_vts_inv {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) g `{!Isoₛ f g} y : syn_vts (g ~~$ₛ y) = syn_vts y.
+Proof. rewrite -{2}(semi_iso' (syn_type_morphism_fn g) (syn_type_morphism_fn f) y). by rewrite syn_iso_vts. Qed.
 
 (** A value with a MiniRust value has no cells: its fancy value is the MiniRust value. *)
 Lemma syn_fval_val {𝔄} (x: ~~𝔄) v : syn_val x = Some v → syn_fval x = Some (fv_lift v).

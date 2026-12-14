@@ -1561,7 +1561,7 @@ Section oplace.
       PatLeaf (inl (PlaceIn (() : ~~ 𝔅'))) d g tid l)%I with "[Pt]" as "H".
     { rewrite (ltype_own_gcp_sized (𝔄:=𝔅')). cbn [ltype_own_ogcp].
       rewrite /leaf_own /leaf_owned_s /leaf_owned /ofty_owned.
-      iExists (). iSplit; [done|]. iSplitL; [|by iNext].
+      iExists (). iSplit; [done|]. iSplitL; [|iNext; by rewrite /= /syn_vt_own /=].
       iApply (bytes_own_of_bytes with "Pt").
       { rewrite /ty_align /= /uninit_align. destruct (_ && _); [done|apply loc_aligned_1]. }
       exists (VTuple []). split; [done|].

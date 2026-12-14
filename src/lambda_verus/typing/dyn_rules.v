@@ -334,6 +334,70 @@ Section dyn_rules.
     iFrame "Vt Hα' HE'". iPureIntro. done.
   Qed.
 
+  (** The fancy value of guarded bytes, by opening the guard. *)
+  Local Lemma vbytes_grd_fval {𝔄} G E F n (ty: type 𝔄) l x :
+    E ⊆ F →
+    vbytes_grd G E n ty l x -∗ G -∗ £n ={F}=∗ G ∗ ⌜is_Some (ty.(ty_fval) x)⌝.
+  Proof.
+    iIntros (?) "(_ & %fbs & #Gd) G £".
+    iMod (guards_extract_persistent_later G _ ⌜is_Some (ty.(ty_fval) x)⌝%I
+      with "Gd G []") as "Upd"; [done| |].
+    { iIntros "(_ & %R & %fv & _ & (_ & _ & %Hfv) & _)". iPureIntro. by eexists. }
+    iMod (lc_fupd_elim_laterN with "£ Upd") as "Upd". by iMod "Upd".
+  Qed.
+
+  (** [&T] to [&dyn Tr + α] ([ConstructWidePointer] as [MkTuple [p; q]], with the vtable
+      pointer [q] of an impl [ty], [vw] of [Tr]): the reference keeps its location and its
+      lifetime. The lifetime must be alive: the guard of the bytes is opened at the step, for
+      the fancy value of the concrete value. The impl must outlive [α], satisfy its implied
+      bounds and the markers. *)
+  Lemma type_unsize_dyn_shr_instr {𝔐} (Tr: trait_spec 𝔐) α mk {ℭ} `{!Sized ℭ} (ty: type ℭ)
+      (vw: ℭ →ₛ 𝔐) κ p q E L I :
+    lctx_lft_alive E L κ → lctx_lft_incl E L α (ty_lft ty) → elctx_sat E L ty.(ty_E) →
+    (mk_send mk → Send ty) → (mk_sync mk → Sync ty) →
+    typed_instr E L I +[p ◁ᵥ &shr{κ} ty; q ◁ᵥ vt_ptr_ty Tr ty vw] (MkTuple [p; q])
+      (λ v, +[v ◁ᵥ &shr{κ} (dyn_ty Tr α mk)])
+      (λ post '-[a; v], post -[(a.1, dyn_of ty vw v.1 (0, 0) a.2)]).
+  Proof.
+    intros Alv Hα HE Hs Hy.
+    iIntros (tid post mask iκs [[l xc] [[vt []] []]]) "_ #LCNT #TIME _ _ #E L $ (p & q & _) Obs".
+    iDestruct (Hα with "L") as "#Hα". iDestruct (HE with "L") as "#HE".
+    iDestruct (Alv with "LCNT L E") as "#Alv".
+    iDestruct ("Hα" with "E") as "#Hα'". iDestruct ("HE" with "E") as "#HE'".
+    wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ #Own".
+    have [-> Hl] : w = VPtr l ∧ ptr_valid l.
+    { rewrite -ty_val_eq in Hw. by apply syn_val_at_loc in Hw. }
+    wp_bind q. iApply (wp_val with "q"). iIntros (wq dq Hq Hwq) "_ #Vt".
+    have [-> Hvt] : wq = VPtr vt ∧ ptr_valid vt.
+    { rewrite -ty_val_eq in Hwq. by apply syn_val_at_loc in Hwq. }
+    destruct d as [|d]; [done|].
+    iDestruct "Own" as "(%Hv & #Bytes & #Shr)".
+    iApply (wp_persistent_time_receipt with "TIME ⧖"); [solve_ndisj|]. iIntros "£ _".
+    iDestruct (lc_weaken (S d + 1) with "£") as "£"; [rewrite /advance_credits; nia|].
+    iDestruct (vbytes_grd_trans_r with "Alv Bytes") as "BytesL".
+    iMod (vbytes_grd_fval with "BytesL L £") as "[$ %Hfv]"; [solve_ndisj|].
+    eapply (tac_wp_pure []); [apply (pure_mk_tuple [VPtr l; VPtr vt])|done|tc_solve|].
+    simpl. iApply wp_value.
+    set xd := dyn_of ty vw vt (0, 0) xc.
+    have HM : dyn_match ty vw xd xc by apply dyn_of_match.
+    have Hvs : ty_vsize (dyn_ty Tr α mk) xd = ty_bsize ty.
+    { by rewrite /ty_vsize (dyn_vmty Tr α mk ty vw xd xc HM). }
+    iExists -[(l, xd)]. iSplitR "Obs"; last first.
+    { iApply (proph_obs_impl with "Obs"). intros π Hpost. apply Hpost. }
+    iSplit; [|done]. rewrite tctx_val_val. iExists (S d). iFrame "⧖". iSplit.
+    { iPureIntro. rewrite -ty_val_eq. apply syn_val_at_loc_gen. split_and!; [done|done|done]. }
+    rewrite /= /by_succ. iSplit.
+    { iPureIntro. rewrite ty_vvalid_unsized; [|intros H; exact H]. rewrite Hvs.
+      rewrite ty_vvalid_sized in Hv. by split. }
+    iSplit.
+    - rewrite /shr_ty_own /vbytes_grd. iDestruct "Bytes" as "[_ (%fbs & G)]". iSplit.
+      { iPureIntro. rewrite ty_vvalid_unsized; [|intros H; exact H]. rewrite Hvs.
+        rewrite ty_vvalid_sized in Hv. by split. }
+      iExists fbs. rewrite (dyn_vbytes_frz Tr α mk ty vw xd xc) // -vbytes_frz_sized //.
+    - iExists ℭ, ty, vw, xc. iFrame "Vt Hα' HE'". iSplit; [done|]. iSplit; [done|].
+      iExists d, (S d). by iFrame "Shr".
+  Qed.
+
   (** Freeing a box of a trait object: its block has the size of the vtable, and it is
       aligned to the alignment of the vtable (MiniRust's [ComputeSize] and [ComputeAlign] of
       the metadata of the box, as Rust's drop of a [Box<dyn Tr>]). The concrete value is

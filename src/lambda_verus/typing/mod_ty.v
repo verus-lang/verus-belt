@@ -33,6 +33,10 @@ Section mod_ty.
   Next Obligation. intros. apply ty_gho_res_of_own. Qed.
   Next Obligation. intros. apply ty_gho_pers_of_res. Qed.
   Next Obligation. intros. by apply ty_share_res. Qed.
+  Next Obligation.
+    intros. iIntros "P". iDestruct (ty_gho_pers_vt with "P") as "V".
+    by rewrite /syn_vt_own (syn_iso_vts_inv f fⁱ).
+  Qed.
 
   Global Instance mod_ty_ne {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) (fⁱ: 𝔅 →ₛ 𝔄) `{!Isoₛ f fⁱ} : NonExpansive (mod_ty f fⁱ).
   Proof. solve_ne_type. Qed.

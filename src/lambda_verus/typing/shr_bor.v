@@ -99,6 +99,7 @@ Section shr_ty.
       as "GP"; [done|].
     iNext. iIntros "#Rκ _". iApply proph_grd_mono; [|by iApply "GP"]. lia.
   Qed.
+  Next Obligation. solve_vt_nil. Qed.
 
   Global Instance shr_ty_ne {𝔄} κ : NonExpansive (@shr_ty 𝔄 κ).
   Proof.

@@ -105,6 +105,7 @@ Proof.
       + fun_ext. intros [loc0 [|[a [c cb]] xl]]; trivial.
     - intros x bs. destruct x as [loc0 [[]|[[elem [[[loc lb] l] []]]|[]]]]; done.
     - apply syn_bincl_sum_to_list.
+    - done.
 Qed.
 
 Definition list_map1 {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) :

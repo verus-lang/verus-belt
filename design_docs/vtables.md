@@ -793,6 +793,27 @@ methods (`&self`, `&mut self`; `self: Box<Self>` can be added). Recommended as l
   `vt_lookup σ`). `VtSizeOp` / `VtAlignOp` are removed (`VtMethodOp` stays). `box_size_expr`
   needs no case for trait objects. `ls_size_align_msize` is restated for every type (at a
   valid vtable, through the lookup), without the premise `syn_kind 𝔄 ≠ MKVt` if possible.
+- `&T → &dyn` (user, 2026-12-14, second batch): the third option of the stage-4 findings. The
+  rule `type_unsize_dyn_shr_instr` takes `lctx_lft_alive E L κ`; at the `MkTuple` step it
+  opens the guard of the pointee's bytes (with the credits of `wp_persistent_time_receipt`)
+  to extract `ty_fval x = Some fv`, and closes it. No precondition in the specification,
+  `dyn_match` unchanged, the depth component of the value fixed (`(0, 0)`).
+- `box_size_expr` without the dyn branch (user, 2026-12-14, second batch): option (a) of the
+  stage-4 findings. A new law of the `type` record: the ownership of a value whose metadata
+  is a trait-object metadata `PMVt vt m` owns (persistently) the vtable points-to
+  `vt ↦ᵛᵗ VTable (mty_size m) (mty_align m) _`. For a type whose kind is not `MKVt` the
+  obligation is vacuous (`syn_kind` computes); real proofs only for `dyn_ty` and the types over
+  trait-object layouts (`uninit`, `PCell`, structs with a dyn tail). Uninitialized
+  trait-object memory then carries its vtable, and `box_size_expr` is the plain `SizeOfOp` of
+  the layout (no `lm_isvt`, no leak).
+- `ls_size_align_msize` (user, 2026-12-14, second batch): keeps its premise.
+- The vtable law (user, 2026-12-14, third batch): the formulation through `syn_vts` is
+  confirmed. `syn_vts x` lists the trait-object metadata of a value outside pointers (trait
+  objects, uninitialized memory and cells of a trait-object layout, the fields of `Π!` /
+  `gstructₛ` values); the law of the `type` record is `ty_gho_pers_vt : ty_gho_pers x d g tid
+  -∗ syn_vt_own x`. `syn_vts`, `pm_vts`, `vt_own` and `syn_vt_own` are printed definitions.
+  The new fields of existing records and classes are confirmed: `st_gho_vt` (`simple_type`),
+  `pt_novts` (`plain_type`), `gt_novts` (`ghost_type`) and `syn_iso_vts` (`Isoₛ`).
 
 Findings of stage 3 (implementation, `typing/dyn.v`):
 - The receiver of a method as seen by its specification is `recv_arg r 𝔐`: the current model

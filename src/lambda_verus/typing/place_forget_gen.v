@@ -337,24 +337,25 @@ Section forget_gen.
       apply syn_msize_vmty; [done|by rewrite syn_kind_pmeta]. }
     iDestruct (vbytes_own_uninit_intro lm lK y' bs with "Hbs") as "B"; [done|done| |].
     { move: Hal. by rewrite /lm syn_ulm_meta lm_vmty_align_uninit_meta lm_vmty_align // lm_align_uninit_meta. }
+    have Hkv : lm_kind (`lm) ≠ MKVt.
+    { intros Hk. apply (lm_kind_vt_invalid (`lm) Hk); [by rewrite /lm syn_ulm_meta lm_hasdyn_uninit_meta|done]. }
     (* The new leaf. *)
     iAssert (ltype_own_gcp false (pctx_hfat K true) (pctx_hinv K false) (OfTy (uninit lm)) (Owned (pctx_mode K 1))
       PatLeaf (inl (PlaceIn y')) (pctx_depth K d) g tid lK)%I with "[B]" as "H".
     { destruct (pctx_hfat K true) eqn:Hh; cbn [ltype_own_ogcp].
       - rewrite /gleaf_own /rleaf_owned_s /rofty_rel /rofty_owned. iExists y'.
-        iSplit; [done|]. iSplit; [done|]. iFrame "B". by iApply bi.laterN_intro.
+        iSplit; [done|]. iSplit; [done|]. iFrame "B". iApply bi.laterN_intro.
+        by rewrite uninit_own_nodyn.
       - destruct Hpos' as [Hs|]; [|done].
         have ? : Sized (ulmₛ 𝔅) by rewrite /Sized syn_sized_ulm.
         rewrite /leaf_own /leaf_owned_s /leaf_owned /ofty_owned /cbytes. iExists y'.
-        iSplit; [done|]. iSplitL; [by rewrite -vbytes_own_sized|by iApply bi.laterN_intro]. }
+        iSplit; [done|]. iSplitL; [by rewrite -vbytes_own_sized|iApply bi.laterN_intro; by rewrite uninit_own_nodyn]. }
     (* The retyped place. *)
     have Hsz : lty_size (OfTy (uninit lm)) = lty_size lt.
     { rewrite /lty_size. apply (proj1 (proj1 (syn_layout_eq _ _) (syn_layout_ulm 𝔅))). }
     destruct (oroot_reset_ulm K n x₀ l Hns Hvr) as [Hvr' Hfr'].
     have ? : PctxSwf (pctx_retype K (ulmₛ 𝔅)) := pctx_swf_c_retype K _ Hns.
     rewrite ltype_own_bown. iDestruct "H" as (tπh') "H".
-    have Hkv : lm_kind (`lm) ≠ MKVt.
-    { intros Hk. apply (lm_kind_vt_invalid (`lm) Hk); [by rewrite /lm syn_ulm_meta lm_hasdyn_uninit_meta|done]. }
     iDestruct (ltype_obown_ofty_plain with "H") as %(fbs & Hfbs & Hlfbs);
       [intros u; eexists; rewrite -ty_fval_eq /= ulm_fval_lift //|].
     iDestruct (ltype_obown_ofty_nomarks with "H") as %Hnm.

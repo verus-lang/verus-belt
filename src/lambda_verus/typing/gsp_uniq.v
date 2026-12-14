@@ -257,6 +257,7 @@ Section gsp_ty_def.
     destruct v as [γ v]. move=> π1 π2. specialize (𝔄_const v π1 π2). simpl. by f_equal.
   Qed.
   Next Obligation. done. Qed.
+  Next Obligation. done. Qed.
 
   Lemma gsp_ty_gho γ p d g tid : ty_gho_own gsp_ty (γ, p) d g tid ⊣⊢ gsp_gho tyC γ p tid.
   Proof. done. Qed.

@@ -12,6 +12,7 @@ Section bool.
     |}%I.
   Next Obligation. move=> *. trivial. Qed.
   Next Obligation. intros. done. Qed.
+  Next Obligation. done. Qed.
   
   Global Instance bool_copy: Copy bool_ty.
   Proof.

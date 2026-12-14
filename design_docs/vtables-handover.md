@@ -12,7 +12,7 @@ and the next steps, so that the work can be continued from a clean commit.
 | 1 language | done (commit "vtables stage 1: …"; full `make -j16` green) |
 | 2 syntactic type | done (commit "vtables stage 2: …"; full `make -j16` green) |
 | 3 semantic type | done (commit "vtables stage 3: …"; full `make -j16` green); `dyn_subtype` moved to D8 (`vtables.md` §11) |
-| 4 `&shr` / `Box` rules | in progress: parts 1-3 (see "Stage 4 (part 3)"); open: `&T → &dyn` (decision), `box_size_expr` without the dyn branch (decision, finding of part 3), the fat roots |
+| 4 `&shr` / `Box` rules | in progress: parts 1-4 (see "Stage 4 (part 4)"; full `make -j16` green); open: the fat roots |
 | 6 examples, docs | not started |
 | 5 `&mut dyn` calls | not started |
 | dyn tails | not started (decided 2026-12-14, `vtables.md` §11) |
@@ -264,10 +264,39 @@ Findings of part 3:
   `syn_fval`); a weaker `dyn_match` changes the stage-3 definitions and the method-call proof
   (the concrete bytes would no longer give `bytes_frz ty`).
 
+## Stage 4 (part 4): what it contains
+
+User decisions of 2026-12-14 (second batch) are recorded in `vtables.md` §11.
+- `type_unsize_dyn_shr_instr` (`typing/dyn_rules.v`): done as decided (premise
+  `lctx_lft_alive E L κ`, guard opened at the `MkTuple` step with the credits of
+  `wp_persistent_time_receipt`, `vbytes_grd_fval`; value `dyn_of ty vw vt (0, 0) xc`); checked
+  with `coq-goals`.
+- The vtable law (option (a)), as implemented: `syn_vts x` (`prophecy/syn_type.v`: the
+  trait-object metadata of a value outside pointers: trait objects, uninitialized memory and
+  cells of a trait-object layout, and the fields of `Π!` / `gstructₛ` values), `vt_own`,
+  `syn_vt_own`, `pm_vt_own` (`typing/type.v`; `vt_own (vt, m)` includes `mty_wf m`); the law
+  `ty_gho_pers_vt : ty_gho_pers x d g tid -∗ syn_vt_own x` (last field of `type`),
+  `ty_gho_own_vt`, `ty_gho_res_vt`; `st_gho_vt` (field of `simple_type`), `pt_novts`,
+  `gt_novts` (fields of `plain_type`, `ghost_type`), `syn_iso_vts` (field of `Isoₛ`, for
+  `mod_ty`); `solve_vt_nil` for the vacuous obligations. Real proofs: `dyn_ty`, `uninit` (its
+  ownership is now `syn_vt_own x`), `pcell_ty` (its ownership has `∗ syn_vt_own g`; PCell::new
+  of any contents gets it from the contents, `syn_vts_pmeta`, `syn_vt_own_pmeta`),
+  `fields_cons_ty`, `gstruct_of`, `mod_ty`, `fix_ty`/`Tn'`. The formulation through `syn_vts`
+  (instead of a premise `syn_kind 𝔄 = MKVt`) makes `gstruct_of` a pass-through: a struct
+  type is built from an arbitrary type of its fields (`Π!`, kind `MKThin`), whose law then
+  carries the vtable of the tail.
+- `box_size_expr lm e` is the plain `SizeOfOp (lm_strategy lm)` of the metadata; `lm_isvt`
+  deleted; `type_delete_own_uninit_instr` reads the size of a trait-object layout from the
+  vtable owned by the uninitialized memory (`wp_vt_size`; for now `LMDyn` only: a dyn tail
+  is not yet `lm_wf`).
+- The vtable law and the new fields `st_gho_vt`, `pt_novts`, `gt_novts`, `syn_iso_vts` are
+  confirmed by the user (`vtables.md` §11). Sites that produced `True` for uninitialized
+  memory now show `syn_vt_own` (discharged by `rewrite /= /syn_vt_own /=` or
+  `uninit_vt_own_nodyn`).
+
 ## Next steps
 
-1. Rest of stage 4: `&T → &dyn` (decision pending), `box_size_expr` without its dyn branch
-   (decision pending, finding of part 3), the fat roots. Plan for the fat roots: `oroot_ok` /
+1. Rest of stage 4: the fat roots. Plan for the fat roots: `oroot_ok` /
    `oroot_okm` get a third disjunct `syn_kind 𝔄 = MKVt ∧ pm_valid pm ∧ loc_aligned l
    (mty_align (lm_vmty (syn_meta 𝔄) pm))` (the value-dependent alignment, D7; `syn_align` of a
    trait object is 1, so `oroot_ok_falign` holds); the premises `syn_sized 𝔄 ∨ syn_kind 𝔄 =

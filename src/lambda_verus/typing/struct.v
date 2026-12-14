@@ -55,6 +55,7 @@ Section struct.
     intros. simpl. iIntros "_ _ _ G _ !>". iApply step_fupdN_intro; [done|]. iApply bi.laterN_intro.
     iModIntro. iFrame "G". iSplit; [done|]. by iIntros "_ !> !>".
   Qed.
+  Next Obligation. solve_vt_nil. Qed.
 
   Program Definition fields_cons_ty {𝔄 𝔄l} (ty: type 𝔄) (ty': type (Π! 𝔄l))
       : type (Π! (𝔄 :: 𝔄l)) := {|
@@ -137,6 +138,11 @@ Section struct.
       iIntros "#†". iMod ("I1" with "†") as "R1". iMod ("I2" with "†") as "R2".
       iModIntro. iNext. iFrame.
   Qed.
+  Next Obligation.
+    intros 𝔄 𝔄l ty ty' [x xs] d g tid. iIntros "[A B]".
+    iDestruct (ty_gho_pers_vt with "A") as "A". iDestruct (ty_gho_pers_vt with "B") as "B".
+    rewrite /syn_vt_own /= big_sepL_app. iFrame.
+  Qed.
 
   Global Instance fields_cons_ty_ne {𝔄 𝔄l} : NonExpansive2 (@fields_cons_ty 𝔄 𝔄l).
   Proof. solve_ne_type. Qed.
@@ -208,6 +214,7 @@ Section struct.
   Next Obligation. intros. apply ty_gho_res_of_own. Qed.
   Next Obligation. intros. apply ty_gho_pers_of_res. Qed.
   Next Obligation. intros. by apply ty_share_res. Qed.
+  Next Obligation. intros. iIntros "P". iApply (ty_gho_pers_vt with "P"). Qed.
 
   Global Instance gstruct_of_ne {𝔄l} L u : NonExpansive (@gstruct_of 𝔄l L u).
   Proof. solve_ne_type. Qed.

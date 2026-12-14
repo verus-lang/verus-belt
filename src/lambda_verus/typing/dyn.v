@@ -218,6 +218,7 @@ Section traits.
     {| pt_gho (x: ~~ (at_locₛ unitₛ)) tid := vt_impl Tr ty vw x.1 tid |}%I.
   Next Obligation. done. Qed.
   Next Obligation. done. Qed.
+  Next Obligation. done. Qed.
 
   Global Instance vt_ptr_copy {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) vw : Copy (vt_ptr_ty Tr ty vw).
   Proof.
@@ -385,6 +386,11 @@ Section dyn_ty.
       iExists D, Gd. iFrame "Shr". iPureIntro. lia. }
     iIntros "#†". iMod ("Inh" with "†") as "R". iModIntro. iNext. iSplit; [done|].
     iExists ℭ, ty, vw, xc. iFrame "Vt Hα E Ms". iSplit; [done|]. by iNext.
+  Qed.
+  Next Obligation.
+    intros. iIntros "(%ℭ & %ty & %vw & %xc & (((%ps & #Hvt & _) & _) & _) & %M & _)".
+    destruct M as (_ & Hm & _). rewrite /dyn_mty in Hm.
+    rewrite /syn_vt_own /= /vt_own /= Hm. iSplit; [|done]. iSplit; [iPureIntro; apply ty_mty_wf|by iExists ps].
   Qed.
 
   Lemma dyn_wit_tid {𝔐} (Tr: trait_spec 𝔐) α mk x tid tid' P P' :

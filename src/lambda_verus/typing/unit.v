@@ -36,6 +36,7 @@ Section unit.
     intros. simpl. iIntros "_ _ _ G _ !>". iApply step_fupdN_intro; [done|]. iApply bi.laterN_intro.
     iModIntro. iFrame "G". iSplit; [done|]. by iIntros "_ !> !>".
   Qed.
+  Next Obligation. solve_vt_nil. Qed.
 End unit.
 
 Notation "()" := unit_ty : lrust_type_scope.

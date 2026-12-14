@@ -275,6 +275,7 @@ Section uniq_ty.
       + iIntros "_ !> !>". iFrame "In". iSplit; [done|]. iSplit; [done|]. iRight.
         by iFrame "Pt Shr Obs BP".
   Qed.
+  Next Obligation. solve_vt_nil. Qed.
   
   Global Instance uniq_bor_ne {𝔄} κ : NonExpansive (@uniq_ty 𝔄 κ).
   Proof. 

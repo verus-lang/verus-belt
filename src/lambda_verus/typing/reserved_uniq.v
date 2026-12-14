@@ -147,6 +147,7 @@ Section reserved_uniq.
     iDestruct "R" as "(#A & #B & #C & #D & #V & R)". iFrame "G". iSplitR; [by iFrame "#"|].
     iIntros "_ !> !>". by iFrame "#∗".
   Qed.
+  Next Obligation. solve_vt_nil. Qed.
 End reserved_uniq.
 
 Notation "&rsv{ κ , κ' }" := (reserved_uniq_ty κ κ') (format "&rsv{ κ ,  κ' }")

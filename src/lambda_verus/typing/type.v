@@ -594,6 +594,30 @@ Ltac solve_default_shr :=
     | iIntros "_ _ _"; iApply bi.laterN_intro; iIntros "_";
       iApply proph_grd_nil; apply syn_indep_nil; by simpl ].
 
+(** The vtable of a trait-object metadata [(vt, m)]: [m] is well-formed, and the (persistent)
+    points-to of a vtable at [vt] of the size and the alignment of [m]. [syn_vt_own x] owns
+    the vtables of the trait-object metadata of [x] ([syn_vts]), [pm_vt_own pm] those of the
+    metadata [pm]. *)
+Definition vt_own `{!typeG Σ} (vm: loc * mty) : iProp Σ :=
+  ⌜mty_wf vm.2⌝ ∗ ∃ ps, vm.1 ↦ᵛᵗ VTable (mty_size vm.2) (mty_align vm.2) ps.
+Definition syn_vt_own `{!typeG Σ} {𝔄} (x: ~~𝔄) : iProp Σ := [∗ list] vm ∈ syn_vts x, vt_own vm.
+Definition pm_vt_own `{!typeG Σ} (pm: ptr_meta) : iProp Σ := [∗ list] vm ∈ pm_vts pm, vt_own vm.
+Global Instance vt_own_persistent `{!typeG Σ} vm : Persistent (vt_own vm).
+Proof. apply _. Qed.
+Global Instance vt_own_timeless `{!typeG Σ} vm : Timeless (vt_own vm).
+Proof. apply _. Qed.
+Global Instance syn_vt_own_persistent `{!typeG Σ} {𝔄} (x: ~~𝔄) : Persistent (syn_vt_own x).
+Proof. apply _. Qed.
+Global Instance syn_vt_own_timeless `{!typeG Σ} {𝔄} (x: ~~𝔄) : Timeless (syn_vt_own x).
+Proof. apply _. Qed.
+Global Instance pm_vt_own_persistent `{!typeG Σ} pm : Persistent (pm_vt_own pm).
+Proof. apply _. Qed.
+Global Instance pm_vt_own_timeless `{!typeG Σ} pm : Timeless (pm_vt_own pm).
+Proof. apply _. Qed.
+
+(** Discharges [ty_gho_pers_vt] for a type without trait-object metadata. *)
+Ltac solve_vt_nil := intros; iIntros "_"; rewrite /syn_vt_own /=; done.
+
 (** * Type *)
 
 Record type `{!typeG Σ} 𝔄 := {
@@ -702,6 +726,11 @@ Record type `{!typeG Σ} 𝔄 := {
       (G &&{↑NllftG}&&> @[κ]) -∗ G -∗ ty_gho_res x d g tid ={E}=∗
         |={E}▷=>^d |={E}=> G ∗ ty_shr κ x d g tid ∗
           ([†κ] ={↑Nllft}=∗ ▷ ty_gho_res x d g tid);
+  (* The persistent predicate owns the vtables of the trait-object metadata of the value
+     ([syn_vt_own]): a trait object owns its vtable, and so do uninitialized memory and a cell
+     of the layout of a trait object, and a struct with a trait-object tail; a value without
+     trait-object metadata (outside pointers) has nothing to own. *)
+  ty_gho_pers_vt x d g tid : ty_gho_pers x d g tid -∗ syn_vt_own x;
 
  (* ty_gho_own_depth_mono d g d' g' vπ tid :
     (d ≤ d')%nat → (g ≤ g')%nat → ty_gho_own vπ d g tid -∗ ty_gho_own vπ d' g' tid;
@@ -749,8 +778,19 @@ Arguments ty_shr_guard_proph {_ _ _}.
 Arguments ty_gho_res_of_own {_ _ _}.
 Arguments ty_gho_pers_of_res {_ _ _}.
 Arguments ty_share_res {_ _ _}.
+Arguments ty_gho_pers_vt {_ _ _}.
 
 Notation ty_lft ty := (lft_intersect_list ty.(ty_lfts)).
+
+(** The ownership and the resolved ownership own the vtables of the value. *)
+Lemma ty_gho_own_vt `{!typeG Σ} {𝔄} (ty: type 𝔄) x d g tid :
+  ty.(ty_gho_own) x d g tid -∗ syn_vt_own x.
+Proof. iIntros "O". iApply ty_gho_pers_vt. by iApply ty_gho_pers_impl. Qed.
+
+Lemma ty_gho_res_vt `{!typeG Σ} {𝔄} (ty: type 𝔄) x d g tid :
+  ty.(ty_gho_res) x d g tid -∗ syn_vt_own x.
+Proof. iIntros "O". iApply ty_gho_pers_vt. by iApply ty_gho_pers_of_res. Qed.
+
 
 (** The projections of the layout metadata, with their laws. *)
 Definition ty_mty `{!typeG Σ} {𝔄} (ty: type 𝔄) : mty := lm_mty ty.(ty_meta).
@@ -1145,6 +1185,8 @@ Record simple_type `{!typeG Σ} 𝔄 := {
           (R &&{↑NllftG; n}&&> st_gho x d g tid) -∗
           proph_grd R (n + d*(g+1)) (vπ x)
       );
+  (* As [ty_gho_pers_vt]. *)
+  st_gho_vt x d g tid : st_gho x d g tid -∗ syn_vt_own x;
 }.
 Global Existing Instance st_gho_persistent.
 Global Instance: Params (@vπ) 3 := {}.
@@ -1191,6 +1233,7 @@ Next Obligation.
 Qed.
 Next Obligation. by iIntros. Qed.
 Next Obligation. by iIntros. Qed.
+Next Obligation. intros. apply st_gho_vt. Qed.
 
 Coercion ty_of_st: simple_type >-> type.
 
@@ -1201,6 +1244,8 @@ Record plain_type `{!typeG Σ} 𝔄 := {
   pt_gho_persistent x tid : Persistent (pt_gho x tid);
   pt_const : ∀ (x : ~~𝔄) π1 π2 , @vπ 𝔄 x π1 = @vπ 𝔄 x π2;
   pt_non_prophetic (x: ~~𝔄) : ξl x = [];
+  (* A plain value has no trait-object metadata. *)
+  pt_novts (x: ~~𝔄) : syn_vts x = [];
 }.
 Global Existing Instance pt_gho_persistent.
 Global Instance: Params (@pt_gho) 3 := {}.
@@ -1216,6 +1261,7 @@ Next Obligation.
   intros. iIntros "_ _ _". iApply bi.laterN_intro. iIntros "_ _".
   iApply proph_grd_nil. apply syn_indep_nil. apply (pt_non_prophetic _ pt).
 Qed.
+Next Obligation. intros. iIntros "_". by rewrite /syn_vt_own pt_novts. Qed.
 
 Coercion st_of_pt: plain_type >-> simple_type.
 
@@ -1229,6 +1275,8 @@ Record ghost_type `{!typeG Σ} 𝔄 := {
   gt_gho : ~~𝔄 → thread_id → iProp Σ;
   gt_const : ∀ (x : ~~𝔄) π1 π2 , @vπ 𝔄 x π1 = @vπ 𝔄 x π2;
   gt_non_prophetic (x: ~~𝔄) : @ξl 𝔄 x = [];
+  (* A ghost value has no trait-object metadata. *)
+  gt_novts (x: ~~𝔄) : syn_vts x = [];
 }.
 Global Instance: Params (@gt_gho) 3 := {}.
 Arguments gt_gho {_ _ _} _ _ / : simpl nomatch.
@@ -1253,6 +1301,7 @@ Next Obligation.
 Qed.
 Next Obligation. by iIntros. Qed.
 Next Obligation. by iIntros. Qed.
+Next Obligation. intros. iIntros "_". by rewrite /syn_vt_own gt_novts. Qed.
 
 Coercion ty_of_gt: ghost_type >-> type.
 

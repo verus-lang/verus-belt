@@ -139,6 +139,7 @@ Section fn.
   Next Obligation. rewrite /tc_opaque. apply _. Qed.
   Next Obligation. done. Qed.
   Next Obligation. done. Qed.
+  Next Obligation. done. Qed.
 End fn.
 
 (** [fn< p >( E; ity, .. ) → oty]: a function that does not unwind; [fn↯< p >(..) → oty]:

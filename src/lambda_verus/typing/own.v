@@ -1197,6 +1197,7 @@ Section own_ty_def.
     iIntros "#†". iMod ("InhPt" with "†") as "PtO". iMod ("Inh" with "†") as "R".
     iModIntro. iNext. by iFrame.
   Qed.
+  Next Obligation. solve_vt_nil. Qed.
 
   Global Instance own_ty_ne {𝔄} n : NonExpansive (@own_ty 𝔄 n).
   Proof.

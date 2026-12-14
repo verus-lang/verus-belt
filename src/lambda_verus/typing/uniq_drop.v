@@ -160,6 +160,7 @@ Section uniq_drop.
     iSplitL "Shr"; [iSplit; [done|]; by iNext|].
     iIntros "#†". iMod ("Inh" with "†") as "Own". iModIntro. iNext. by iFrame.
   Qed.
+  Next Obligation. solve_vt_nil. Qed.
 End uniq_drop.
 
 Notation "&uniq_droppable{ κ } ty" := (uniq_drop_ty κ ty)
@@ -486,7 +487,7 @@ Section uniq_drop_borrow.
       iNext. destruct D as [|D']; [lia|]. simpl. iFrame "Bu".
       have Hu' : ty_vsize (uninit lm) u = syn_bsize 𝔅.
       { by rewrite (ty_vsize_uninit_of t) ty_vsize_sized ty_bsize_eq. }
-      iSplitL "Fr'"; [|done]. rewrite Hu'. iSplitL "Fr'".
+      iSplitL "Fr'"; [|iNext; rewrite uninit_vt_own_nodyn // /lm syn_ulm_kind syn_kind_sized //; apply sized]. rewrite Hu'. iSplitL "Fr'".
       - rewrite /prfn_wit oroot_fr_sized.
         rewrite own_blk_sized.
         rewrite (_: mty_size (lm_mty (uninit_meta (syn_meta 𝔅))) = syn_bsize 𝔅);

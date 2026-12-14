@@ -26,6 +26,18 @@ Proof.
   by destruct (syn_meta 𝔅).
 Qed.
 
+Lemma syn_ulm_kind 𝔅 : lm_kind (proj1_sig (syn_ulm 𝔅)) = syn_kind 𝔅.
+Proof. by rewrite syn_ulm_meta lm_kind_uninit_meta -syn_kind_meta. Qed.
+
+(** Uninitialized memory of the layout of a type that is not a trait object owns nothing. *)
+Lemma uninit_ulm_own_nodyn `{!typeG Σ} 𝔅 x d g tid :
+  syn_kind 𝔅 ≠ MKVt → (uninit (syn_ulm 𝔅)).(ty_gho_own) x d g tid ⊣⊢ True.
+Proof. intros. apply uninit_own_nodyn. by rewrite syn_ulm_kind. Qed.
+
+Lemma uninit_ulm_own_sized `{!typeG Σ} 𝔅 `{!Sized 𝔅} x d g tid :
+  (uninit (syn_ulm 𝔅)).(ty_gho_own) x d g tid ⊣⊢ True.
+Proof. apply uninit_ulm_own_nodyn. by rewrite syn_kind_sized. Qed.
+
 Definition uninit_of {𝔅} (y: ~~𝔅) : ~~ (uninit_lmₛ (syn_ulm 𝔅)) :=
   match lm_kind (uninit_meta (syn_meta 𝔅)) as k return ulm_car k with
   | MKLen => match syn_pmeta y with PMLen n => n | _ => 0%nat end

@@ -31,6 +31,7 @@ Section rptr.
   |}%I.
   Next Obligation. move=> *. trivial. Qed.
   Next Obligation. done. Qed.
+  Next Obligation. done. Qed.
 
   Global Instance rptr_copy k : Copy (rptr_ty k).
   Proof.

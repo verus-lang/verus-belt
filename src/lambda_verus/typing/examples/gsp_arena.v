@@ -125,10 +125,12 @@ Section gsp_arena.
   Program Definition gint : ghost_type (intₛ i32) := {| gt_gho _ _ := True%I |}.
   Next Obligation. done. Qed.
   Next Obligation. done. Qed.
+  Next Obligation. done. Qed.
 
   Program Definition gar : ghost_type ARₛ := {| gt_gho _ _ := True%I |}.
   Next Obligation. apply arena_const. Qed.
   Next Obligation. by intros [[]|[[[?|]|] [[?|]|]]]. Qed.
+  Next Obligation. done. Qed.
 
   Local Notation gst := (gsp_sty gint).
   Local Notation trk := (tracked_ty gint).

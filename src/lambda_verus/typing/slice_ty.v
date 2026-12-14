@@ -237,6 +237,7 @@ Section slice.
     intros 𝔄 ty E κ xs d g tid G ??. iIntros "#LFT #Incl #Gκ G R".
     by iApply (big_sepL_share_res with "LFT Incl Gκ G R").
   Qed.
+  Next Obligation. solve_vt_nil. Qed.
 
   Global Instance slice_ty_ne {𝔄} : NonExpansive (@slice_ty 𝔄).
   Proof. solve_ne_type. Qed.
