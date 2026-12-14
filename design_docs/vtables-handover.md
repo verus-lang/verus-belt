@@ -12,7 +12,7 @@ and the next steps, so that the work can be continued from a clean commit.
 | 1 language | done (commit "vtables stage 1: …"; full `make -j16` green) |
 | 2 syntactic type | done (commit "vtables stage 2: …"; full `make -j16` green) |
 | 3 semantic type | done (commit "vtables stage 3: …"; full `make -j16` green); `dyn_subtype` moved to D8 (`vtables.md` §11) |
-| 4 `&shr` / `Box` rules | in progress: `type_size_of_val_dyn_instr`; D4 switched to (b); the pin registry (D8 (a)); `type_vt_alloc_instr` (see "Stage 4 (part 2)") |
+| 4 `&shr` / `Box` rules | in progress: parts 1-3 (see "Stage 4 (part 3)"); open: `&T → &dyn` (decision), `box_size_expr` without the dyn branch (decision, finding of part 3), the fat roots |
 | 6 examples, docs | not started |
 | 5 `&mut dyn` calls | not started |
 | dyn tails | not started (decided 2026-12-14, `vtables.md` §11) |
@@ -184,15 +184,75 @@ Findings:
   `vt ↦ᵛᵗ VTable (mty_size m) (mty_align m) _` for each trait-object metadata of the value),
   to be checked against the rules that create uninitialized memory of any layout.
 
+## Stage 4 (part 3): what it contains
+
+`typing/dyn_rules.v` (new; the rules of `typing/dyn.v` moved there):
+- `dyn_of ty vw vt dd xc` (the value of the trait object of an impl, the concrete value owned
+  at the depth `dd`), `dyn_of_match`, `dyn_vmty`, `dyn_vbytes_frz` (the bytes of a trait object
+  are those of its concrete value, at a matching witness), `dyn_impl_vtable`.
+- `type_align_of_val_dyn_instr` (`AlignOfOp LSDyn`).
+- `type_unsize_dyn_own_instr` (`Box<T> → Box<dyn Tr + α>`, `MkTuple [p; q]` with the vtable
+  pointer `q`): premises `n = ty_bsize ty`, `lctx_lft_incl E L α (ty_lft ty)`,
+  `elctx_sat E L (ty_E ty)`, the markers; the depth is raised by two at the `MkTuple` step
+  (`wp_cumulative_time_receipt_linear`, then `cumulative_persistent_time_receipt`).
+- `type_delete_own_dyn_instr` (`delete [SizeOfOp LSDyn (MetaOp p); AlignOfOp LSDyn (MetaOp p);
+  ThinPtrOp p]`): the later of the box is stripped with a credit of the `MetaOp` step, which
+  gives the vtable; the bytes are forgotten (`bytes_own_forget`).
+- `letcalldyn: b := p .{ i } ql in e` (notation: `let: "_p" := p in let: "_m" := VtMethodOp i
+  (MetaOp "_p") in let: "_s" := ThinPtrOp "_p" in letcallptr: b := "_m" ("_s" :: ql) in e`)
+  and `type_letcall_dyn_shr`: the method of index `i` must be `MSig RShr 𝔄l 𝔅 ityl oty spec`
+  (so that `spec` takes the model of the receiver without a cast); the implied bounds are those
+  of the signature at `Self = dyn Tr + α` (`fp_E (FP (λ ϝ, [ϝ ⊑ₑ κ]) (&shr{κ} (dyn_ty Tr α mk)
+  +:: ityl κ) (oty κ) AtomicClosed) ϝ`, as in `type_letcall_ptr`); the proof opens the sharing
+  predicate (Coq-level `ℭ`, `ty`, `vw`, `xc`), steps the three `let`s (closedness and
+  substitution lemmas of the notation), loads the function, weakens the external context of the
+  concrete function type to the dyn-level one at the Iris level (`Weak`: `ty_E ty` and
+  `κ ⊑ ty_lft ty` come from `dyn_impl`, through `κ ⊑ α`), and applies `type_letcall` at the
+  concrete receiver `&shr{κ} ty`.
+
+Findings of part 3:
+- The depth of the concrete ownership is in the value of a trait object, and a box only knows
+  it at runtime: `type_unsize_dyn_own_instr` chooses it, so its specification is
+  `∀ dd, post -[(a.1, dyn_of ty vw v.1 dd a.2)]` (as the location chosen by `VtAlloc`).
+- `align_of_val` of a trait object: an alignment has no bound in `mty_wf`, so the result being
+  a `usize` is a precondition of `type_align_of_val_dyn_instr` (as the premise
+  `int_in_range usize al` of `type_align_of_sized_instr`). (`size_of_val` gets its bound from
+  `ty_vvalid`.)
+- **`box_size_expr` without the dyn branch is blocked on a design choice** (not implemented):
+  the plan puts `vt ↦ᵛᵗ VTable (mty_size m) (mty_align m) _` in the ownership of `uninit lm`
+  for a trait-object metadata `PMVt vt m`. The printed `type_forget_oplace_uninit_gen_instr`
+  creates `uninit (syn_ulm 𝔅)` from a place of any semantic type `ty : type 𝔅`, and for
+  `syn_kind 𝔅 = MKVt` the ownership of an arbitrary `ty` (not `dyn_ty`) does not give the
+  vtable. Options: (a) a new law of the `type` record (the ownership of a value with a
+  trait-object metadata owns its vtable; trivial for kinds other than `MKVt`, but every
+  `Program Definition` of a type gets an obligation); (b) the vtable in the ownership of the
+  pointer instead of the pointee: `own_ty` and the owned place roots own `vt ↦ᵛᵗ …` of an
+  `MKVt` metadata (`Box<T> → Box<dyn>` provides it; the destructuring of `own_ty` changes
+  everywhere); (c) keep the leak of `uninit` boxes of the layout of a trait object (status quo);
+  (d) a premise excluding trait objects on the forget rule (against the standing principle).
+- Third option for `&T → &dyn` (finding 2 of part 2), evaluated: the rule takes the premise
+  `lctx_lft_alive E L κ` (natural: Rust uses a reference only while its lifetime is alive), and
+  at the `MkTuple` step opens the guard of the pointee's bytes: `lctx_lft_alive` gives
+  `llctx_interp L &&{↑NllftG}&&> @[κ]`, the reference's ownership at depth `S d` has
+  `@[κ] &&{↑NllftG; S d + 1}&&> vbytes_frz ty l x fbs`; the `S d + 1` laters are paid with the
+  credits of the step (`wp_persistent_time_receipt`: `£ (advance_credits (S d))`), and the
+  pure `ty.(ty_fval) x = Some fv` is extracted before closing (L is given back). This works:
+  no precondition in the specification, `dyn_match` unchanged, no extra program step. Costs:
+  the premise (the rule is not usable at a lifetime that is not known to be alive, e.g. under
+  a dead or unknown lifetime), and the credits of the `MkTuple` step (the depth of the
+  reference is not raised: the sharing predicate of `dyn_ty` quantifies over smaller depths,
+  so the depth component of the value can be fixed, e.g. `(0, 0)`, and the specification needs
+  no `∀ dd`). The other two options: a precondition `is_Some (ty.(ty_fval) a.2)` costs a
+  specification obligation at each use (dischargeable only from the value, since `ty_fval` is
+  `syn_fval`); a weaker `dyn_match` changes the stage-3 definitions and the method-call proof
+  (the concrete bytes would no longer give `bytes_frz ty`).
+
 ## Next steps
 
-1. Rest of stage 4: the unsizing rules (`&shr`: see the finding on `is_Some (ty_fval _)`;
-   `Box<T> → Box<dyn>`: raise the depth by two at the step, `dyn_vbytes_frz`), 
-   `type_align_of_val_dyn_instr` (`AlignOfOp LSDyn`), `type_letcall_dyn_shr`,
-   `type_delete_own_dyn_instr` (`SizeOfOp LSDyn` / `AlignOfOp LSDyn`), the fat roots
-   (`fat_root`, `oroot_ok` / `oroot_okm` with the value-dependent alignment), `box_size_expr`
-   without its dyn branch (the vtable in the ownership of `uninit`, then delete `lm_isvt`).
-   Use or delete `dyn_pmeta`, `dyn_fval`, `dyn_ty_own`, `dyn_ty_shr`.
+1. Rest of stage 4: `&T → &dyn` (decision pending), the fat roots (`fat_root`, `oroot_ok` /
+   `oroot_okm` with the value-dependent alignment), `box_size_expr` without its dyn branch
+   (decision pending, finding of part 3). Use or delete `dyn_pmeta`, `dyn_fval`, `dyn_ty_own`,
+   `dyn_ty_shr`.
 2. Dyn tails (`vtables.md` §11): undo the stage-2 restriction of `lm_wf` / `lm_wfb` /
    `gtail_meta`; `ls_size_align` already recurses through `LSTail` into `LSDyn`; the
    value-dependent alignment of a tail (`lm_vmty` of `LMTail` uses `mty_align` of the tail's
