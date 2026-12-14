@@ -46,8 +46,6 @@ Section dyn_val.
 
   Lemma dyn_pmeta x : syn_pmeta x = PMVt (dyn_vt x) (dyn_mty x).
   Proof. done. Qed.
-  Lemma dyn_fval x : syn_fval x = Some (FVDyn (dyn_vt x) (dyn_mty x) (dyn_fv x)).
-  Proof. done. Qed.
   Lemma dyn_vπ x π : vπ x π = ((dyn_vt x, dyn_mty x), vπ (dyn_model x) π).
   Proof. by destruct x as [[[[??]?]?]?]. Qed.
 End dyn_val.
@@ -389,17 +387,6 @@ Section dyn_ty.
     iExists ℭ, ty, vw, xc. iFrame "Vt Hα E Ms". iSplit; [done|]. by iNext.
   Qed.
 
-  (** The ownership and the sharing predicate of a trait object at the witness [ty]. *)
-  Lemma dyn_ty_own {𝔐} (Tr: trait_spec 𝔐) α mk x d g tid :
-    (dyn_ty Tr α mk).(ty_gho_own) x d g tid ⊣⊢ ⌜S (S (dyn_depth x).1) ≤ d ∧ (dyn_depth x).2 ≤ g⌝ ∗
-      dyn_wit Tr α mk x tid (λ ℭ ty xc, ▷ ty.(ty_gho_own) xc (dyn_depth x).1 (dyn_depth x).2 tid).
-  Proof. done. Qed.
-
-  Lemma dyn_ty_shr {𝔐} (Tr: trait_spec 𝔐) α mk κ x d g tid :
-    (dyn_ty Tr α mk).(ty_shr) κ x d g tid ⊣⊢
-      dyn_wit Tr α mk x tid (λ ℭ ty xc, ∃ d' g', ⌜d' ≤ d ∧ g' ≤ g⌝ ∗ ty.(ty_shr) κ xc d' g' tid).
-  Proof. done. Qed.
-
   Lemma dyn_wit_tid {𝔐} (Tr: trait_spec 𝔐) α mk x tid tid' P P' :
     (∀ ℭ (ty: type ℭ) xc, (mk_send mk → Send ty) → (mk_sync mk → Sync ty) →
       P ℭ ty xc ⊢ P' ℭ ty xc) →
@@ -438,6 +425,44 @@ Section dyn_ty.
   Lemma dyn_resolve {𝔐} (Tr: trait_spec 𝔐) α mk E L :
     resolve E L (dyn_ty Tr α mk) (const (const True)).
   Proof. apply resolve_just. Qed.
+
+  (** The lifetime bound of a trait object is covariant, and markers can be dropped
+      ([dyn Tr + Send + 'α] is a subtype of [dyn Tr + 'β] for [β ⊑ α]). The conversion back
+      (the second part of the ownership of [type_incl]) is at the original witness: the
+      witness of the converted ownership has the same vtable, which pins the impl
+      ([vt_pin_synty], [vt_pin_agree], [vt_pin_own]). *)
+  Lemma dyn_subtype {𝔐} (Tr: trait_spec 𝔐) α β mk mk' E L :
+    lctx_lft_incl E L β α → (mk_send mk' → mk_send mk) → (mk_sync mk' → mk_sync mk) →
+    subtype E L (dyn_ty Tr α mk) (dyn_ty Tr β mk') idₛ.
+  Proof.
+    intros Hβ Hs Hy. iIntros "L". iDestruct (Hβ with "L") as "#Hβ". iIntros "!> #E".
+    iDestruct ("Hβ" with "E") as "#Hβα".
+    iAssert (□ ∀ ℭ (ty: type ℭ) vw vt tid, dyn_impl Tr α mk ty vw vt tid -∗ dyn_impl Tr β mk' ty vw vt tid)%I
+      as "#Imp".
+    { iIntros "!>" (ℭ ty vw vt tid) "($ & Hα & $ & %Hs' & %Hy')". iSplit.
+      - by iApply (llftl_incl_trans with "Hβα").
+      - iPureIntro. split; intros ?; [apply Hs'|apply Hy']; auto. }
+    iSplit; [done|]. iSplit.
+    { iApply llftl_incl_glb; [|iApply lft_incl_static]. iApply (llftl_incl_trans with "[] Hβα").
+      iApply llftl_intersect_incl_l. }
+    iSplit; [|iSplit].
+    - iIntros "!>" (x d g tid) "[%Hd (%ℭ & %ty & %vw & %xc & #I & %M & O)]". simpl.
+      iSplitL "O".
+      { iSplit; [done|]. iExists ℭ, ty, vw, xc. iSplit; [by iApply "Imp"|]. by iFrame. }
+      iIntros "[_ (%ℭ' & %ty' & %vw' & %xc' & #I' & %M' & O')]". iSplit; [done|].
+      iDestruct "I" as "#[[V P] I]". iDestruct "I'" as "#[[V' P'] I']".
+      iDestruct (vt_pin_synty with "P P'") as %->.
+      iDestruct (vt_pin_agree with "P P'") as "[-> _]".
+      iExists ℭ, ty, vw, xc'. iFrame "V P I". iSplit.
+      { iPureIntro. destruct M' as (Hsz & Hm & Hf & Hmod). split_and!; [done| | |done].
+        - by rewrite Hm -!ty_mty_eq.
+        - by rewrite -(ty_fval_eq ty) (ty_fval_eq ty'). }
+      iApply (vt_pin_own with "P P' O'").
+    - iIntros "!>" (x d g tid) "(%ℭ & %ty & %vw & %xc & #I & %M & O)". simpl.
+      iExists ℭ, ty, vw, xc. iSplit; [by iApply "Imp"|]. by iFrame.
+    - iIntros "!>" (κ x d g tid) "(%ℭ & %ty & %vw & %xc & #I & %M & O)". simpl.
+      iExists ℭ, ty, vw, xc. iSplit; [by iApply "Imp"|]. by iFrame.
+  Qed.
 End dyn_ty.
 
 Global Hint Resolve dyn_resolve : lrust_typing.

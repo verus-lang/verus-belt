@@ -16,7 +16,7 @@ and the next steps, so that the work can be continued from a clean commit.
 | 6 examples, docs | not started |
 | 5 `&mut dyn` calls | not started |
 | dyn tails | not started (decided 2026-12-14, `vtables.md` §11) |
-| D8 `&mut T → &mut dyn` | decided (a); the pins exist (stage 4 part 2); the rule and `dyn_subtype` not started |
+| D8 `&mut T → &mut dyn` | decided (a); the pins exist (stage 4 part 2); `dyn_subtype` done (part 3); the rule not started |
 
 ## Stage 1: what it contains
 
@@ -210,6 +210,11 @@ Findings:
   `κ ⊑ ty_lft ty` come from `dyn_impl`, through `κ ⊑ α`), and applies `type_letcall` at the
   concrete receiver `&shr{κ} ty`.
 
+`typing/dyn.v`: `dyn_subtype` (D8 with the pins: `lctx_lft_incl E L β α`, markers
+`mk_send mk' → mk_send mk`, `mk_sync mk' → mk_sync mk`; the way back of the ownership is at the
+original witness, through `vt_pin_synty` / `vt_pin_agree` / `vt_pin_own`); the unused helpers
+`dyn_fval`, `dyn_ty_own`, `dyn_ty_shr` deleted (`dyn_pmeta`, `dyn_vπ` are used).
+
 Findings of part 3:
 - The depth of the concrete ownership is in the value of a trait object, and a box only knows
   it at runtime: `type_unsize_dyn_own_instr` chooses it, so its specification is
@@ -230,6 +235,18 @@ Findings of part 3:
   `MKVt` metadata (`Box<T> → Box<dyn>` provides it; the destructuring of `own_ty` changes
   everywhere); (c) keep the leak of `uninit` boxes of the layout of a trait object (status quo);
   (d) a premise excluding trait objects on the forget rule (against the standing principle).
+- `ls_size_align_msize`: its premise `syn_kind 𝔄 ≠ MKVt` cannot be dropped with the same
+  conclusion: for a trait object the alignment is the vtable's (`mty_align m`), not
+  `syn_align (dynₛ 𝔐) = 1`, and the size and the alignment exist only at a lookup that has the
+  vtable. A statement for every type changes the conclusion to the value-dependent alignment
+  `mty_align (lm_vmty (syn_meta 𝔄) pm)` (equal to `syn_align 𝔄` without trait objects,
+  `lm_vmty_align`) and adds a premise on the lookup for `PMVt vt m` (`vtl vt = Some (VTable
+  (mty_size (vt_mty m)) (mty_align (vt_mty m)) _)`). Not done: it is a different printed
+  conclusion; the lemma is kept with its premise (the user's 2026-12-14 decision allows that).
+- `&mut T → &mut dyn` (D8): `uniq_body_transform_bdep` relates the old prophecy to the new one
+  by a function `fp`; the decided specification `view (fut a) = (fut b).2` is a relation, so
+  the rule needs a relational variant of the transform (the old variable constrained by the
+  relation) — the same kind of generalization as stage 5. Not started.
 - Third option for `&T → &dyn` (finding 2 of part 2), evaluated: the rule takes the premise
   `lctx_lft_alive E L κ` (natural: Rust uses a reference only while its lifetime is alive), and
   at the `MkTuple` step opens the guard of the pointee's bytes: `lctx_lft_alive` gives
@@ -249,18 +266,30 @@ Findings of part 3:
 
 ## Next steps
 
-1. Rest of stage 4: `&T → &dyn` (decision pending), the fat roots (`fat_root`, `oroot_ok` /
-   `oroot_okm` with the value-dependent alignment), `box_size_expr` without its dyn branch
-   (decision pending, finding of part 3). Use or delete `dyn_pmeta`, `dyn_fval`, `dyn_ty_own`,
-   `dyn_ty_shr`.
+1. Rest of stage 4: `&T → &dyn` (decision pending), `box_size_expr` without its dyn branch
+   (decision pending, finding of part 3), the fat roots. Plan for the fat roots: `oroot_ok` /
+   `oroot_okm` get a third disjunct `syn_kind 𝔄 = MKVt ∧ pm_valid pm ∧ loc_aligned l
+   (mty_align (lm_vmty (syn_meta 𝔄) pm))` (the value-dependent alignment, D7; `syn_align` of a
+   trait object is 1, so `oroot_ok_falign` holds); the premises `syn_sized 𝔄 ∨ syn_kind 𝔄 =
+   MKLen` (`place_own.v` 348/668/711, `place_proj_cases.v` 910/955/1004/1021,
+   `place_puniq.v` 992) and the invariants (`lpath.v` 3077/3107 `pctx_obgownb_hfat_kind`,
+   `pctx_tree.v` 2317, `pctx_acc.v` 3100) get the `MKVt` case (if every unsized type has a
+   fat kind, the premise is always true and can be dropped from the printed rules);
+   `oroot_own_ty_frz_inv` takes the alignment of `vbytes_frz` for `MKVt`; about 70 destructs of
+   `oroot_ok` / `oroot_okm` (`ltype.v`, `pctx_acc.v`, `pctx_retype.v`, `place_forget_gen.v`,
+   `place_res_ops.v`, `slice_own_place.v`, `place_fat.v`, …) get a third branch. Then check
+   `&*b` / `&mut *b` of a `Box<dyn>` place (`rofty_owned_share_at`, the unique borrow of a
+   root leaf), which need the value-dependent alignment of the root.
 2. Dyn tails (`vtables.md` §11): undo the stage-2 restriction of `lm_wf` / `lm_wfb` /
    `gtail_meta`; `ls_size_align` already recurses through `LSTail` into `LSDyn`; the
    value-dependent alignment of a tail (`lm_vmty` of `LMTail` uses `mty_align` of the tail's
    value-dependent type, which for uninitialized memory of a trait object, `pad_mty`, is 1:
    to be reconciled with the vtable's alignment); places: head fields and the dyn tail as a
    leaf; `ls_size_align_msize` for every type.
-3. Stage 6, stage 5, D8 rules (`&mut T → &mut dyn`, `dyn_subtype`, with `vt_pin_synty` /
-   `vt_pin_own`).
+3. Stage 6 (examples: a method call needs `&shr{κ} (dyn_ty …)`, from `&T → &dyn` or from the
+   fat root of a `Box<dyn>` place; the manifest entries of `typing/dyn.v` and
+   `typing/dyn_rules.v`, with `!assumptions` lines), stage 5, the D8 rule `&mut T → &mut dyn`
+   (finding of part 3).
 
 ## D8 (the impl pinned by its vtable): decided (a), see `vtables.md` §11
 
