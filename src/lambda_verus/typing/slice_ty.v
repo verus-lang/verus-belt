@@ -345,8 +345,8 @@ Section slice_bytes.
   Lemma vbytes_frz_slice_array {𝔄} `{!Sized 𝔄} n `{!ArrayLen n} (ty: type 𝔄) l (xs: ~~(arrayₛ n 𝔄)) fbs :
     vbytes_frz (slice_ty ty) l (array_to_list xs) fbs ⊣⊢ bytes_frz (array_ty n ty) l xs fbs.
   Proof.
-    rewrite /vbytes_frz /bytes_frz /ty_vfbytes /ty_fbytes /ty_vsize /ty_bsize
-      slice_ty_vmty_array (slice_ty_align_array n) -!ty_fval_eq syn_fval_array_to_list //.
+    rewrite vbytes_frz_nodyn // /bytes_frz. setoid_rewrite ty_vfbytes_nodyn; [|done].
+    rewrite /ty_fbytes /ty_vsize /ty_bsize slice_ty_vmty_array -!ty_fval_eq syn_fval_array_to_list //.
   Qed.
 
   (** The bytes of a slice are those of the array of its elements. *)

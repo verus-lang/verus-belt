@@ -10,7 +10,7 @@ and the next steps, so that the work can be continued from a clean commit.
 |---|---|
 | 0 refresh of `vtables.md` | done (commit "vtables.md: refresh against main …") |
 | 1 language | done (commit "vtables stage 1: …"; full `make -j16` green) |
-| 2 syntactic type | not started |
+| 2 syntactic type | done (commit "vtables stage 2: …"; full `make -j16` green) |
 | 3 semantic type | not started |
 | 4 `&shr` / `Box` rules | not started |
 | 6 examples, docs | not started |
@@ -84,15 +84,51 @@ by premises on internal lemmas, as planned in `vtables.md` §5, §13.
   `syn_meta_nodyn`, or at `wf_ulm` through `lm_hasdyn_uninit_meta`.
 - Language tests: `lang/minirust_tests.v`, section `vt_tests` and the stuck lookups after it.
 
+## Stage 2: what it contains
+
+Decisions (user, 2026-12-14, recorded in `vtables.md` §11): forget of a `Box<dyn>` place (a)
+and `PCell<dyn>` supported (B); no printed typing rule gets a premise excluding trait
+objects.
+
+- `lang/minirust.v`: `LMDyn (u : bool)` (`u`: uninitialized memory of the layout of a trait
+  object, `uninit_meta (LMDyn _) = LMDyn true`, MiniRust type `pad_mty (vt_mty m)`);
+  `cell_meta (LMDyn u) = LMDyn u` and `lm_wfb (LMDyn _) = true` (`PCell<dyn>`); `lm_wf` of a
+  struct with a tail requires a tail that is unsized and not a trait object
+  (`lm_sized tm || lm_hasdyn tm = false`), so no well-formed metadata (also of `uninit_lmₛ`,
+  `pcellₛ`) has a trait-object tail; `lm_vmty_cell_meta`, `lm_vmty_size_uninit_meta`,
+  `lm_valid_uninit_meta`, `uninit_meta_vmty_decode` without premise; `lm_vmty_align` and
+  `ls_size_align_lm` keep `lm_hasdyn lm = false`; `Countable` instances for `IntType`, `discr`,
+  `mty` (through `gen_tree`).
+- `lang/fvalue.v`: `fv_tag`, `fv_top` lemmas, `fv_nodyn`.
+- `prophecy/syn_type.v`: `dynₛ 𝔐` everywhere; the value is
+  `(loc * mty) * FValue * (nat * nat) * ~~𝔐` (metadata, concrete fancy value, depth of the
+  concrete ownership, model; `vtables.md` §11 findings); `ulm_car MKVt = loc * mty`;
+  `pcell_key g : nat * (loc * mty)` (decoded from the id), `pcell_slice_len`, `pcell_vt`,
+  `pcell_key_fresh`, `pcell_pmeta MKVt` from `pcell_vt`; `syn_kind_nodyn`, `syn_sized_nodyn`,
+  `lm_kind_vt_invalid`, `syn_fval_top_valid`, `syn_meta_hasdyn`, `tstruct_valid_nodyn`,
+  `ulm_fval_lift`; `syn_meta_tstruct`, `syn_vmty_tstruct`, `syn_vmty_align` with
+  `lm_hasdyn (syn_meta 𝔗) = false`.
+- `typing/own.v`: `vbytes_own` / `vbytes_frz` at `fv_top` and at the value-dependent
+  alignment; `*_nodyn` forms. `typing/type.v`: `ty_vmty_align` (premise),
+  `ty_align_vmty_aligned` (the static alignment follows from the value-dependent one).
+- Cells: `typing/pcell.v` (`cell_id` also records the metadata of a trait object,
+  `cell_key`, `cell_id_key`; `cell_own` / `cell_shr` at `fv_top`; the PCell rules unchanged),
+  `typing/gmb_cells.v` (`gcell_create` at a key), `typing/gmb_uniq.v` (`gmb_lend_uniq`: the
+  instance holds `fv_top` of the fancy value; its test assumes a contents type that is not a
+  trait object).
+- `typing/drop_box.v`: `box_size_expr lm e` is `if: #(lm_isvt lm) then #0 else …` (a box of
+  uninitialized memory of the layout of a trait object is leaked).
+- `typing/unsize.v`: the class `Unsize` has the field `unsize_kind : syn_kind 𝔄' = MKLen`.
+- Adapted proofs: `tstruct_ty.v`, `tstruct_fields.v`, `pbrel_nodes.v` (`pbrel_vlen_ok` includes
+  the absence of a trait object), `bown_obs.v`, `bmask_plug.v`, `lpath.v`, `pctx_tree.v`,
+  `place_res_view.v`, `place_share_comp.v`, `place_resolve.v`, `place_forget_gen.v`,
+  `place_res_ops.v`, `place_opened.v`, `place_pshr.v`, `place_memcpy.v`, `pctx_retype.v`,
+  `ltype.v` (`syn_msize` of `dynₛ`), `uniq_drop.v`, `unsize_uniq.v`, `pcell_slice.v`,
+  `pcell_borrow.v`, `lty_forget.v`.
+
+`oroot_ok` / `oroot_okm` are unchanged: trait objects become owned roots in stage 4, where
+their disjunct with the value-dependent alignment is added.
+
 ## Next steps
 
-1. Stage 2 as in `vtables.md` §13, together with the decision on forgetting a `Box<dyn>`
-   place (§11): uninitialized trait-object memory is a valid layout of kind `MKVt` whose value
-   is the metadata (`ulm_car MKVt = loc * mty`, `ulm_pmeta MKVt (vt, m) = PMVt vt m`,
-   `uninit_of` of a trait object `(vt, m)`), so `uninit_meta LMDyn` is no longer
-   `LMInvalid MKVt` (for example `LMDyn` with a flag for padding-only contents, whose
-   value-dependent MiniRust type is `pad_mty (vt_mty m)`). Stage 2 replaces the uses of
-   `syn_meta_nodyn` / `syn_pmeta_vt` (`syn_vmty_align`, `ty_vmty_align`, `syn_meta_tstruct`,
-   `syn_vmty_tstruct`, `syn_pmeta_uninit_of`, `cell_id_pmeta`, `pbrel_nodes.v`,
-   `place_forget_gen.v`, `place_resolve.v`, `pcell.v`, `uninit_lm.v`, `uniq_drop.v`,
-   `ltype.v`) by the value-dependent alignment and by premises on internal lemmas.
+1. Stage 3: `typing/dyn.v` (`vtables.md` §6, §13).

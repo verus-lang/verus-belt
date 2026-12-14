@@ -1510,7 +1510,7 @@ Section case.
     WP discr_expr (enum_discr EL 𝔄l) l @ E {{ Φ }}.
   Proof.
     iIntros (???) "#TIME #⧖ #Gκ G #(Pt & _) HΦ".
-    iDestruct "Pt" as "[_ (%fbs & #Pt')]".
+    iDestruct "Pt" as "[_ (%fbs & #Pt')]". rewrite vbytes_frz_sized.
     iApply (wp_discr_expr_fbytes_frozen _ _ _ j l G (bytes_frz (enum_ty EL tyl) l (pinj j a) fbs) fbs
       (loc_aligned l (syn_align (enumₛ EL 𝔄l)) ∧
        decode_discr (enum_discr EL 𝔄l) (fb_erase <$> fbs) = Some (Z.of_nat (fin_to_nat j)))
@@ -1530,7 +1530,7 @@ Section case.
       G ∗ ⌜loc_aligned l (syn_align (enumₛ EL 𝔄l))⌝.
   Proof.
     iIntros (?) "#Gκ G £ #(Pt & _)".
-    iDestruct "Pt" as "[_ (%fbs & #Pt')]".
+    iDestruct "Pt" as "[_ (%fbs & #Pt')]". rewrite vbytes_frz_sized.
     iAssert (G &&{↑NllftG; D + 1}&&> bytes_frz (enum_ty EL tyl) l (pinj j a) fbs)%I as "#Guard".
     { iApply (guards_transitive_right with "Gκ Pt'"). }
     iMod (guards_extract_persistent_later G _ ⌜loc_aligned l (syn_align (enumₛ EL 𝔄l))⌝%I

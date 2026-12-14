@@ -55,18 +55,20 @@ Lemma syn_mty_tstruct_sized L 𝔄l 𝔗 : syn_sized 𝔗 →
   syn_mty (tstructₛ L (𝔄l ++ [𝔗])) =
     sl_mty (tail_sized_layout (tstruct_lay L 𝔄l) (syn_mty 𝔗)) ((syn_mty <$> 𝔄l) ++ [syn_mty 𝔗]).
 Proof.
-  intros Hs. apply Is_true_true_1 in Hs. rewrite {1}/syn_mty syn_meta_tstruct Hs.
+  intros Hs. have Hd := syn_sized_nodyn _ Hs. apply Is_true_true_1 in Hs.
+  rewrite {1}/syn_mty syn_meta_tstruct // Hs.
   change (lm_mty (syn_meta (structₛ ?L' ?l))) with (struct_mty L' (syn_mty <$> l)).
   rewrite /struct_mty fmap_app.
   rewrite struct_lay_tail //; [apply tstruct_lay_wf|apply syn_mty_wf].
 Qed.
 
 Lemma syn_align_tstruct L 𝔄l 𝔗 :
+  lm_hasdyn (syn_meta 𝔗) = false →
   syn_align (tstructₛ L (𝔄l ++ [𝔗])) = hl_full_align (tstruct_lay L 𝔄l) (syn_align 𝔗).
 Proof.
-  destruct (syn_sized 𝔗) eqn:Hs.
+  intros Hd. destruct (syn_sized 𝔗) eqn:Hs.
   - by rewrite /syn_align syn_mty_tstruct_sized ?Hs.
-  - rewrite /syn_align {1}/syn_mty syn_meta_tstruct Hs /=. by rewrite lm_align_mty.
+  - rewrite /syn_align {1}/syn_mty syn_meta_tstruct // Hs /=. by rewrite lm_align_mty.
 Qed.
 
 (** ** Values *)
@@ -107,7 +109,7 @@ Proof. rewrite plast_tstruct_of_inst. apply length_array_to_list. Qed.
 Lemma syn_vmty_tstruct_slice {L 𝔄l 𝔅} `{!Sized 𝔅} (x: ~~(tstructₛ L (𝔄l ++ [sliceₛ 𝔅]))) :
   syn_vmty x = syn_mty (tstructₛ L (𝔄l ++ [arrayₛ (length (plast x)) 𝔅])).
 Proof.
-  rewrite syn_vmty_tstruct syn_mty_tstruct_sized; [|done].
+  rewrite syn_vmty_tstruct; [|by apply syn_kind_nodyn]. rewrite syn_mty_tstruct_sized; [|done].
   by rewrite syn_vmty_slice // -syn_mty_array.
 Qed.
 
@@ -151,7 +153,12 @@ Proof. by rewrite syn_pmeta_tstruct. Qed.
 
 Lemma syn_align_tstruct_inst L 𝔄l 𝔅 n `{!Sized 𝔅} :
   syn_align (tstructₛ L (𝔄l ++ [sliceₛ 𝔅])) = syn_align (tstructₛ L (𝔄l ++ [arrayₛ n 𝔅])).
-Proof. by rewrite !syn_align_tstruct syn_align_slice syn_align_array. Qed.
+Proof.
+  have H1 : lm_hasdyn (syn_meta (sliceₛ 𝔅)) = false by apply syn_kind_nodyn.
+  have H2 : lm_hasdyn (syn_meta (arrayₛ n 𝔅)) = false.
+  { apply syn_sized_nodyn. by rewrite /syn_sized /= /struct_meta. }
+  rewrite !syn_align_tstruct // syn_align_slice // syn_align_array //.
+Qed.
 
 (** ** Bytes *)
 
@@ -176,8 +183,10 @@ Section tstruct_bytes.
     vbytes_frz (tstruct_ty H (tyl h++ +[slice_ty ty])) l (tstruct_of_inst xs) fbs ⊣⊢
       bytes_frz (tstruct_ty H (tyl h++ +[array_ty n ty])) l xs fbs.
   Proof.
-    rewrite /vbytes_frz /bytes_frz /ty_vfbytes /ty_fbytes /ty_vsize /ty_bsize
-      tstruct_ty_vmty_inst (tstruct_ty_align_inst H n) -!ty_fval_eq syn_fval_tstruct_of_inst //.
+    have Hk : syn_kind (tstructₛ H (𝔄l ++ [sliceₛ 𝔅])) ≠ MKVt by rewrite /= fmap_app last_snoc.
+    rewrite vbytes_frz_nodyn // /bytes_frz. setoid_rewrite ty_vfbytes_nodyn; [|done].
+    rewrite /ty_fbytes /ty_vsize /ty_bsize tstruct_ty_vmty_inst -!ty_fval_eq
+      syn_fval_tstruct_of_inst //.
   Qed.
 
   (** The bytes of a struct with a slice tail are those of its sized instance. *)
@@ -197,7 +206,10 @@ Section tstruct_sized.
   Lemma syn_meta_tstruct_sized_eq L 𝔄l 𝔗 : syn_sized 𝔗 →
     syn_meta (tstructₛ L (𝔄l ++ [𝔗])) =
       syn_meta (structₛ (tail_sized_layout (tstruct_lay L 𝔄l) (syn_mty 𝔗)) (𝔄l ++ [𝔗])).
-  Proof. intros Hs. apply Is_true_true_1 in Hs. by rewrite syn_meta_tstruct Hs. Qed.
+  Proof.
+    intros Hs. have Hd := syn_sized_nodyn _ Hs. apply Is_true_true_1 in Hs.
+    by rewrite syn_meta_tstruct // Hs.
+  Qed.
 
 End tstruct_sized.
 

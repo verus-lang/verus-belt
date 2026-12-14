@@ -23,10 +23,15 @@ a box through a droppable borrow of it ([drop_box_fn_ty lm]). *)
 
 (** The size of the pointee of a box of uninitialized memory of the layout metadata [lm], from
     the metadata of the pointer [e] (MiniRust's [ComputeSize], [ls_size_align_lm]), and its
-    address. *)
+    address. For the layout of a trait object (or of a struct with a trait-object tail), the
+    size is [0]: uninitialized memory does not own its vtable, so the box is not freed (it is
+    leaked). *)
 (** (Notations, so that the closedness of a program that uses them is computed,
     [solve_closed].) *)
-Notation box_size_expr lm e := (UnOp (SizeOfOp (lm_strategy (proj1_sig lm))) (UnOp MetaOp e%E)).
+Definition lm_isvt (lm: wf_ulm) : bool := bool_decide (lm_kind (`lm) = MKVt).
+Notation box_size_expr lm e :=
+  (if: MLit (VBool (lm_isvt lm)) then #0
+   else UnOp (SizeOfOp (lm_strategy (proj1_sig lm))) (UnOp MetaOp e%E))%E.
 Notation box_addr_expr e := (UnOp ThinPtrOp e%E).
 
 Lemma un_op_meta_ptr_value l pm : un_op_eval MetaOp (ptr_value l pm) = Some (pm_mval pm).
@@ -45,13 +50,24 @@ Section uninit_box.
   Qed.
 
   (** Freeing a box of uninitialized memory of any layout metadata: the size of the block is
-      computed from the metadata of the pointer. *)
+      computed from the metadata of the pointer (a box of the layout of a trait object is
+      leaked). *)
   Lemma type_delete_own_uninit_instr E L I (lm: wf_ulm) p :
     typed_instr E L I +[p ◁ᵥ box_ty (uninit lm)]
       (new_delete.delete [box_size_expr lm p; #(lm_align (`lm)); box_addr_expr p])%E
       (λ _, +[]) (λ post '-[_], post -[]).
   Proof.
     iIntros (tid post mask iκs [[[l bs0] m] []]) "_ _ _ _ _ _ L I [p _] Obs".
+    destruct (decide (lm_kind (`lm) = MKVt)) as [Hkd|Hkd].
+    { (* the layout of a trait object: the box is leaked *)
+      rewrite /lm_isvt bool_decide_eq_true_2 //. wp_bind (If _ _ _). wp_if.
+      wp_bind (UnOp ThinPtrOp _). wp_bind p.
+      iApply (wp_val with "p"). iIntros (w d Hp Hw) "_ _".
+      rewrite -ty_val_eq in Hw. apply syn_val_box_gen in Hw as (-> & Hl & Hn).
+      eapply (tac_wp_pure []); [apply pure_un_op, un_op_thin_ptr_value|done|tc_solve|].
+      simpl. iApply wp_value. rewrite /new_delete.delete. wp_lam. wp_op. wp_if.
+      iExists -[]. iFrame "L I". iSplit; [done|]. done. }
+    rewrite /lm_isvt bool_decide_eq_false_2 //. wp_bind (If _ _ _). wp_if.
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ Own".
     rewrite -ty_val_eq in Hw. apply syn_val_box_gen in Hw as (-> & Hl & Hn).
     cbn [fst snd] in Hn, Hp |- *.
@@ -63,7 +79,8 @@ Section uninit_box.
     { rewrite /ty_vvalid in Hvv. destruct (syn_sized _); [done|apply Hvv]. }
     have Hv := lm_vmty_invalid_size _ _ _ Hvr.
     have Hk : lm_kind (`lm) = pm_kind (syn_pmeta m) by rewrite syn_kind_pmeta.
-    have Hnd : lm_hasdyn (`lm) = false by rewrite -(wf_ulm_uninit lm) lm_hasdyn_uninit_meta.
+    have Hnd : lm_hasdyn (`lm) = false.
+    { destruct (lm_hasdyn (`lm)) eqn:Hd; [by apply lm_hasdyn_kind in Hd|done]. }
     have Hsz := ls_size_align_lm _ _ Hk Hnd Hv.
     have Hpow : is_pow2 (lm_align (`lm)) by apply lm_wf_align, wf_ulm_wf.
     iEval (rewrite (own_blk_box_ty (uninit lm)) freeable_sz_full) in "Free".
@@ -76,7 +93,7 @@ Section uninit_box.
     wp_bind (UnOp ThinPtrOp _). wp_bind p. iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->".
     eapply (tac_wp_pure []); [apply pure_un_op, un_op_thin_ptr_value|done|tc_solve|].
     simpl. iApply wp_value.
-    iApply (wp_delete_bytes bs with "[Hbs Free]"); [solve_ndisj|by rewrite Hlen|done|done|..].
+    iApply (wp_delete_bytes bs with "[Hbs Free]"); [solve_ndisj|by rewrite Hlen|done|by rewrite -(lm_vmty_align (`lm) (syn_pmeta m) Hnd)|..].
     { iFrame "Hbs". rewrite Hlen. iDestruct "Free" as "[$|%Hz]"; iRight; iPureIntro; done. }
     iIntros "!> _". iExists -[]. iFrame "L I". iSplit; [done|]. done.
   Qed.

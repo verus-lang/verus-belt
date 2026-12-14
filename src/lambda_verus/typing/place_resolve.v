@@ -454,8 +454,9 @@ Section lty_mem.
     syn_vsized 𝔄 →
     rbytes ty x l -∗ mem_cell l (syn_msize 𝔄 (syn_pmeta x)) ∗ ⌜loc_aligned l (syn_align 𝔄)⌝.
   Proof.
-    iIntros (Hv) "(%fv & %Hfv & %Hal & C)". iSplit; [|by rewrite -(ty_align_eq ty)].
-    iExists _, fv. iFrame. iPureIntro. rewrite -ty_vmty_eq /syn_vmty. split.
+    iIntros (Hv) "(%fv & %Hfv & %Hal & C)".
+    iSplit; [|iPureIntro; rewrite -(ty_align_eq ty); by eapply ty_align_vmty_aligned].
+    iExists _, (fv_top fv). iFrame. iPureIntro. rewrite -ty_vmty_eq /syn_vmty. split.
     - apply lm_wf_vmty, syn_meta_wf.
     - rewrite syn_msize_vmty //. apply syn_kind_pmeta.
   Qed.
@@ -1083,13 +1084,18 @@ Section drop_boxes.
   (** The value-dependent MiniRust type of a struct with a tail is the tuple of its fields at
       [fmtys]. *)
   Lemma lm_vmty_tstruct L 𝔄l pm :
+    (∃ a, lm_vmty (syn_meta (tstructₛ L 𝔄l)) pm = never_mty a) ∨
     ∃ sz al, lm_vmty (syn_meta (tstructₛ L 𝔄l)) pm =
       MTuple (zip (tstruct_goffs L 𝔄l) (fmtys true pm 𝔄l)) sz al.
   Proof.
     destruct (last 𝔄l) as [𝔗|] eqn:E; last first.
-    { apply last_None in E as ->. rewrite /tstruct_goffs /=. eexists _, _.
+    { right. apply last_None in E as ->. rewrite /tstruct_goffs /=. eexists _, _.
       rewrite /struct_mty /sl_mty /=. by rewrite zip_with_nil_r. }
-    apply last_Some in E as [𝔄l' ->]. rewrite syn_meta_tstruct tstruct_goffs_snoc fmtys_snoc.
+    apply last_Some in E as [𝔄l' ->].
+    destruct (lm_hasdyn (syn_meta 𝔗)) eqn:Hd.
+    { left. exists 1%nat. rewrite /= /gtail_meta fmap_app /= last_snoc.
+      destruct (syn_meta 𝔗); simpl in Hd |- *; try done; by rewrite Hd. }
+    right. rewrite syn_meta_tstruct // tstruct_goffs_snoc fmtys_snoc.
     destruct (syn_sized 𝔗) eqn:Hs.
     - have Hs' : syn_sized 𝔗 by rewrite Hs.
       have Hs'' : syn_sized (structₛ (tail_sized_layout (tstruct_lay L 𝔄l') (syn_mty 𝔗)) (𝔄l' ++ [𝔗])).
@@ -1097,7 +1103,7 @@ Section drop_boxes.
       rewrite (lm_vmty_sized 𝔗) // lm_vmty_sized //.
       rewrite syn_mty_struct /struct_fields struct_offs_tail_sized fmap_app /=. by eexists _, _.
     - cbn [lm_vmty]. eexists _, _. rewrite /sl_mty /tail_sized_layout /=.
-      by rewrite lm_vmty_align ?syn_meta_nodyn // /syn_align /syn_mty lm_align_mty.
+      by rewrite lm_vmty_align // /syn_align /syn_mty lm_align_mty.
   Qed.
 
   Lemma mem_bytes_gstruct l L u 𝔄l pm :
@@ -1106,7 +1112,10 @@ Section drop_boxes.
     mem_bytes l (syn_msize (gstructₛ L u 𝔄l) pm).
   Proof.
     destruct u.
-    - destruct (lm_vmty_tstruct L 𝔄l pm) as (sz & al & Hm).
+    - destruct (lm_vmty_tstruct L 𝔄l pm) as [[a Hm]|(sz & al & Hm)].
+      { rewrite /struct_vpad /= Hm /=. iIntros "[_ [Pad _]]".
+        iApply (bytes_fields_pad l [] [] with "[$Pad]"); [|done|done|done].
+        intros ??????. by rewrite lookup_nil. }
       have Hwf := lm_wf_vmty _ pm (syn_meta_wf (tstructₛ L 𝔄l)). rewrite Hm in Hwf.
       apply mty_wf_tuple_inv in Hwf as (Hd & Hb & _).
       rewrite /struct_vpad /= Hm /=. iIntros "[Fs [Pad _]]".
@@ -1312,7 +1321,7 @@ Section drop_boxes.
         eapply (tac_wp_pure []); [apply (pure_proj 1 [VPtr l'; VInt (Z.of_nat n')] (VInt (Z.of_nat n')))
           |done|tc_solve|].
         simpl. iApply wp_value.
-        have Hsz := ls_size_align_msize 𝔄 (PMLen n') l' Hv Hk' Hr.
+        have Hsz := ls_size_align_msize 𝔄 (PMLen n') l' Hv Hk' ltac:(by rewrite -Hk') Hr.
         eapply (tac_wp_pure []); [apply pure_un_op; by rewrite /= Hsz|done|tc_solve|].
         simpl. iApply wp_value.
         wp_bind (ptr_load_expr _ _). iApply (Hev' with "[R Hbs] [Fr]").
@@ -1473,7 +1482,7 @@ Section oplace.
     eapply (tac_wp_pure []); [apply (pure_proj 1 [VPtr l; VInt (Z.of_nat n')] (VInt (Z.of_nat n')))
       |done|tc_solve|].
     simpl. iApply wp_value.
-    have Hsz := ls_size_align_msize 𝔄 (PMLen n') l Hv Hk Hr.
+    have Hsz := ls_size_align_msize 𝔄 (PMLen n') l Hv Hk ltac:(by rewrite -Hk) Hr.
     eapply (tac_wp_pure []); [apply pure_un_op; by rewrite /= Hsz|done|tc_solve|].
     simpl. iApply wp_value.
     wp_bind (shr_root_expr _ _). iApply (Hev with "[//] [//]"). iIntros "_ _".

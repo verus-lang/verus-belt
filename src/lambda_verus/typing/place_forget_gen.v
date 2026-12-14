@@ -152,7 +152,7 @@ Section forget_gen.
   Proof.
     intros Hv Hk. rewrite (syn_msize_vmty 𝔅) //.
     change (mty_size (lm_vmty (syn_meta (ulmₛ 𝔅)) pm) = mty_size (lm_vmty (syn_meta 𝔅) pm)).
-    by rewrite syn_meta_ulm lm_vmty_size_uninit_meta ?syn_meta_nodyn.
+    by rewrite syn_meta_ulm lm_vmty_size_uninit_meta.
   Qed.
 
   (** The facts of a root of [𝔅] at the metadata [pm] are those of uninitialized memory of its
@@ -311,31 +311,32 @@ Section forget_gen.
     have Hal_eq : lm_align (`lm) = syn_align 𝔅.
     { by rewrite /lm syn_ulm_meta lm_align_uninit_meta lm_align_mty. }
     iAssert (⌜lm_valid (`lm) ∧ syn_vsized 𝔅 ∧ loc_aligned lK (lm_align (`lm)) ∧
-      (syn_sized 𝔅 ∨ pctx_hfat K true = true)⌝)%I as %(Hval & Hv & Hal & Hpos').
+      (syn_sized 𝔅 ∨ pctx_hfat K true = true) ∧ lm_hasdyn (syn_meta 𝔅) = false⌝)%I
+      as %(Hval & Hv & Hal & Hpos' & Hnd).
     { destruct (decide (syn_sized 𝔅)) as [Hs|Hs].
       - iDestruct (lty_omem_aligned with "M") as %Hal;
           [rewrite /lty_freeb Hf andb_true_r; by apply Is_true_true|].
-        iPureIntro. split_and!; [|by apply syn_vsized_sized|by rewrite Hal_eq|by left].
-        rewrite /lm syn_ulm_meta lm_valid_uninit_meta ?syn_meta_nodyn //. rewrite /syn_sized in Hs.
+        iPureIntro. split_and!; [|by apply syn_vsized_sized|by rewrite Hal_eq|by left|by apply syn_sized_nodyn].
+        rewrite /lm syn_ulm_meta lm_valid_uninit_meta //. rewrite /syn_sized in Hs.
         by destruct (syn_meta 𝔅).
       - destruct Hpos as [|Hpos]; [done|].
         have Hh : pctx_hfat K true = true.
         { simpl in Hpos. apply orb_prop in Hpos as [Hfat|Ht];
             [by apply pctx_fat_hfat|by apply pctx_ltail_hfat]. }
         iDestruct (vroot_bframe_hfat_okm_root K with "Rest") as %Hok; [done|done|done|done|].
-        destruct Hok as (Hr & [?|(_ & _ & Hal & Hv)] & Hk); [done|].
-        iPureIntro. split_and!; [|done|by rewrite Hal_eq|by right].
+        destruct Hok as (Hr & [?|(Hk2 & _ & Hal & Hv)] & Hk); [done|].
+        iPureIntro. split_and!; [|done|by rewrite Hal_eq|by right|by apply syn_kind_nodyn; rewrite Hk2].
         apply (lm_vmty_invalid_size lK _ (syn_pmeta y)).
-        rewrite /lm syn_ulm_meta lm_vmty_size_uninit_meta; [|apply syn_meta_nodyn].
+        rewrite /lm syn_ulm_meta lm_vmty_size_uninit_meta.
         rewrite -syn_msize_vmty //. }
     (* The plain bytes of the place. *)
     iMod (lty_omem_forget_gc with "GC £1 M") as "M"; [solve_ndisj|].
     iDestruct (lty_omemb_bytes with "M") as (bs) "[Hbs %Hlen]"; [done|by rewrite syn_kind_pmeta|..].
     have Hlen' : length bs = mty_size (lm_vmty (`lm) (syn_pmeta y')).
-    { rewrite syn_pmeta_uninit_of Hlen /lty_msize /lm syn_ulm_meta lm_vmty_size_uninit_meta;
-        [|apply syn_meta_nodyn].
+    { rewrite syn_pmeta_uninit_of Hlen /lty_msize /lm syn_ulm_meta lm_vmty_size_uninit_meta.
       apply syn_msize_vmty; [done|by rewrite syn_kind_pmeta]. }
-    iDestruct (vbytes_own_uninit_intro lm lK y' bs with "Hbs") as "B"; [done|done|done|].
+    iDestruct (vbytes_own_uninit_intro lm lK y' bs with "Hbs") as "B"; [done|done| |].
+    { move: Hal. by rewrite /lm syn_ulm_meta lm_vmty_align_uninit_meta lm_vmty_align // lm_align_uninit_meta. }
     (* The new leaf. *)
     iAssert (ltype_own_gcp false (pctx_hfat K true) (pctx_hinv K false) (OfTy (uninit lm)) (Owned (pctx_mode K 1))
       PatLeaf (inl (PlaceIn y')) (pctx_depth K d) g tid lK)%I with "[B]" as "H".
@@ -352,7 +353,10 @@ Section forget_gen.
     destruct (oroot_reset_ulm K n x₀ l Hns Hvr) as [Hvr' Hfr'].
     have ? : PctxSwf (pctx_retype K (ulmₛ 𝔅)) := pctx_swf_c_retype K _ Hns.
     rewrite ltype_own_bown. iDestruct "H" as (tπh') "H".
-    iDestruct (ltype_obown_ofty_plain with "H") as %(fbs & Hfbs & Hlfbs); [by intros ?; eexists|].
+    have Hkv : lm_kind (`lm) ≠ MKVt.
+    { intros Hk. apply (lm_kind_vt_invalid (`lm) Hk); [by rewrite /lm syn_ulm_meta lm_hasdyn_uninit_meta|done]. }
+    iDestruct (ltype_obown_ofty_plain with "H") as %(fbs & Hfbs & Hlfbs);
+      [intros u; eexists; rewrite -ty_fval_eq /= ulm_fval_lift //|].
     iDestruct (ltype_obown_ofty_nomarks with "H") as %Hnm.
     have Hlfbs' : length fbs = syn_vbsize y.
     { rewrite Hlfbs. destruct (pctx_hfat K true) eqn:Hh.

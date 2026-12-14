@@ -25,6 +25,7 @@ Class Unsize `{!typeG Σ} {𝔄 𝔄'} (ty: type 𝔄) (ty': type 𝔄') (n: nat
   unsize_sized : syn_sized 𝔄;
   unsize_len : ArrayLen n;
   unsize_pmeta x : syn_pmeta (f x) = PMLen n;
+  unsize_kind : syn_kind 𝔄' = MKLen;
   unsize_vmty x : syn_vmty (f x) = syn_mty 𝔄;
   unsize_fval x : syn_fval (f x) = syn_fval x;
   unsize_align : syn_align 𝔄' = syn_align 𝔄;
@@ -62,8 +63,9 @@ Section unsize.
 
     Lemma unsize_vbytes_frz l x fbs : vbytes_frz ty' l (f x) fbs ⊣⊢ bytes_frz ty l x fbs.
     Proof.
-      rewrite /vbytes_frz /bytes_frz /ty_vfbytes /ty_fbytes /ty_vsize /ty_bsize
-        unsize_vmty_ty unsize_align_ty -!ty_fval_eq unsize_fval //.
+      have Hk : syn_kind 𝔄' ≠ MKVt by rewrite unsize_kind.
+      rewrite vbytes_frz_nodyn // /bytes_frz. setoid_rewrite ty_vfbytes_nodyn; [|done].
+      rewrite /ty_fbytes /ty_vsize /ty_bsize unsize_vmty_ty -!ty_fval_eq unsize_fval //.
     Qed.
 
     Lemma unsize_vbytes_own l x : vbytes_own ty' l (f x) ⊣⊢ bytes_own ty l x.
@@ -89,6 +91,7 @@ Section unsize.
   Proof.
     split; [done|done|..].
     - intros xs. by rewrite /= length_array_to_list.
+    - done.
     - intros xs. by rewrite syn_vmty_slice // length_array_to_list syn_mty_array.
     - intros xs. apply syn_fval_array_to_list.
     - by rewrite syn_align_slice // syn_align_array.
@@ -105,10 +108,16 @@ Section unsize.
     - by apply tstruct_sized.
     - apply (unsize_len Hu).
     - intros x. by rewrite syn_pmeta_tstruct /plast_map plast_psnoc unsize_pmeta.
-    - intros x. rewrite syn_vmty_tstruct /plast_map plast_psnoc unsize_vmty.
-      by rewrite syn_mty_tstruct_sized.
+    - rewrite syn_kind_meta /= /gtail_meta fmap_app /= last_snoc.
+      have Hk := unsize_kind (Unsize:=Hu). rewrite syn_kind_meta in Hk.
+      have Hd : lm_hasdyn (syn_meta 𝔄') = false by apply syn_kind_nodyn; rewrite syn_kind_meta Hk.
+      destruct (syn_meta 𝔄'); simpl in *; rewrite ?Hd; done.
+    - intros x. rewrite syn_vmty_tstruct; [|apply syn_kind_nodyn; by rewrite (unsize_kind (Unsize:=Hu))].
+      rewrite /plast_map plast_psnoc unsize_vmty. by rewrite syn_mty_tstruct_sized.
     - intros x. rewrite !syn_fval_tstruct_eq /plast_map psepl_psnoc plast_psnoc unsize_fval //.
-    - by rewrite !syn_align_tstruct unsize_align.
+    - have Hk := unsize_kind (Unsize:=Hu).
+      rewrite !syn_align_tstruct ?unsize_align //;
+        first [by apply syn_sized_nodyn|by apply syn_kind_nodyn; rewrite Hk].
     - intros. rewrite /= !fields_ty_gho_own_app /plast_map psepl_psnoc /psnoc papp_sepr !psepr_last /=.
       by rewrite unsize_gho_own.
     - intros. rewrite /= !fields_ty_shr_app /plast_map psepl_psnoc /psnoc papp_sepr !psepr_last /=.

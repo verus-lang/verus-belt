@@ -175,6 +175,9 @@ Fixpoint pbrel {𝔄} : 𝔄 → list fbyte → Prop :=
              (∀ y, phd v = Some y → pbrel y (list_slice (nth 0 os 0%nat) (syn_bsize 𝔅) fbs)) ∧
              go 𝔅l' (tail os) (ptl v)
          end) 𝔄l (union_offs UL 𝔄l) v.2
+  (* A trait object: the bytes of its concrete value, of which the model only fixes the
+     number. *)
+  | dynₛ _ => λ v fbs, length fbs = mty_size (vt_mty v.1.2)
   | _ => λ _ fbs, fbs = []
   end.
 
@@ -279,15 +282,21 @@ Proof.
 Qed.
 
 (** The value-dependent MiniRust type of a struct: a tuple of the value-dependent types of its
-    fields, unless its tail is a trait object (an invalid type). *)
+    fields, unless its tail is a trait object (an invalid type, [never_mty]). *)
 Lemma gstruct_vmty L u 𝔄l (x: ~~(gstructₛ L u 𝔄l)) :
+  (∃ a, syn_vmty x = never_mty a) ∨
   ∃ offs ms sz al, syn_vmty x = MTuple (zip offs ms) sz al ∧ fields_vmty_ok ms x.
 Proof.
   destruct u.
   - revert x. induction 𝔄l as [|𝔗 𝔄l _] using rev_ind; intros x.
-    + do 4 eexists. split; [|done]. rewrite /syn_vmty /= /struct_mty /sl_mty. done.
-    + rewrite syn_vmty_tstruct /sl_mty. do 4 eexists. split; [done|]. apply fields_vmty_ok_snoc.
-  - rewrite /syn_vmty /= /struct_mty /sl_mty. do 4 eexists. split; [done|]. apply fields_vmty_ok_syn.
+    + right. do 4 eexists. split; [|done]. rewrite /syn_vmty /= /struct_mty /sl_mty. done.
+    + destruct (lm_hasdyn (syn_meta 𝔗)) eqn:Hd.
+      * left. exists 1%nat. rewrite /syn_vmty /= /gtail_meta fmap_app /= last_snoc.
+        destruct (syn_meta 𝔗); simpl in Hd |- *; try done; by rewrite Hd.
+      * right. rewrite syn_vmty_tstruct // /sl_mty. do 4 eexists. split; [done|].
+        apply fields_vmty_ok_snoc.
+  - right. rewrite /syn_vmty /= /struct_mty /sl_mty. do 4 eexists. split; [done|].
+    apply fields_vmty_ok_syn.
 Qed.
 
 Lemma ptr_val_Some l pm w : ptr_val l pm = Some w → w = ptr_value l pm.
@@ -309,7 +318,7 @@ Proof.
 Qed.
 
 Local Ltac pbrel_plain Hx Hr :=
-  cbn [syn_fval] in Hx; apply fmap_Some in Hx as (?w & ?Hw & ->);
+  cbn [syn_fval] in Hx; apply fmap_Some in Hx as (?w & ?Hw & ->); rewrite fv_top_lift in Hr;
   apply frepr_lift in Hr as (?bs & -> & ?Hd).
 
 Local Ltac pbrel_zst Hw Hd bs :=
@@ -323,11 +332,14 @@ Proof.
 Qed.
 
 Lemma pbrel_repr {𝔄} R (x: ~~𝔄) fv fbs π :
-  reg_wf R → syn_fval x = Some fv → frepr R (syn_vmty x) fbs fv → pbrel (vπ x π) fbs.
+  reg_wf R → syn_fval x = Some fv → frepr R (syn_vmty x) fbs (fv_top fv) → pbrel (vπ x π) fbs.
 Proof.
   intros HR. move: 𝔄 x fv fbs. fix FIX 1. intros 𝔄. destruct 𝔄; intros x fv fbs Hx Hr.
+  36: { (* trait objects *)
+    clear FIX. cbn [syn_fval] in Hx. injection Hx as <-. cbn [fv_top] in Hr.
+    by apply frepr_length in Hr. }
   31: { (* slices *)
-    cbn [syn_fval] in Hx. apply fmap_Some in Hx as (fvs & Hfvs & ->).
+    cbn [syn_fval] in Hx. apply fmap_Some in Hx as (fvs & Hfvs & ->). cbn [fv_top] in Hr.
     destruct (syn_sized 𝔄) eqn:Hs; last first.
     { exfalso. rewrite /syn_vmty /syn_sized /= in Hr Hs. destruct (syn_meta 𝔄); simpl in Hr; try done;
         by eapply frepr_never_false. }
@@ -338,11 +350,11 @@ Proof.
     intros j v (y & Hy & ->)%list_lookup_fmap_Some.
     destruct (Forall2_lookup_l _ _ _ _ _ Hfvs Hy) as (fvj & Hfvj & Hyj).
     have Hj : (j < length x)%nat by eapply lookup_lt_Some.
-    apply (FIX _ y fvj); [done|]. rewrite syn_vmty_sized; [|by rewrite Hs].
+    apply (FIX _ y fvj); [done|]. apply frepr_top_intro. rewrite syn_vmty_sized; [|by rewrite Hs].
     apply (frepr_field _ _ _ _ _ _ j (j * syn_bsize 𝔄, syn_mty 𝔄)%nat _ Hr); [|done].
     by apply lookup_array_fields. }
   30: { (* enums *)
-    destruct (syn_fval_enum_Some _ _ _ _ Hx) as (i & w & ->).
+    destruct (syn_fval_enum_Some _ _ _ _ Hx) as (i & w & ->). cbn [fv_top] in Hr.
     apply pbrel_enum. change (lm_mty (syn_meta (enumₛ e l))) with (syn_vmty x) in *.
     revert Hr. rewrite /syn_vmty /= /enum_meta /= /enum_mty /el_mty.
     set EL' := enum_lay _ _ _. intros Hr.
@@ -377,16 +389,18 @@ Proof.
       have Hm' := Hms 0%nat m n t. rewrite Nat.add_0_r in Hm'. specialize (Hm' Hm).
       simpl in Hm'. injection Hm' as <-. specialize (Hp _ _ _ Hm).
       destruct (syn_mty_vmty_or_never y) as [E|[a E]]; rewrite E in Hp |- *.
-      + by apply (FIX _ y w').
+      + apply (FIX _ y w'); [done|by apply frepr_top_intro].
       + exfalso. by eapply frepr_never_false.
     - apply syn_fval_enum_inr in Hx as (i' & -> & Hx').
       apply (IH x' (S k) i'); [done|by rewrite Nat.add_succ_comm|by rewrite Nat.add_succ_comm|by rewrite Nat.add_succ_comm|by rewrite Nat.add_succ_comm|].
       intros j m o2 tg2 Hj. apply (Hms (S j) m o2 tg2). by rewrite Nat.add_succ_r. }
   29: { (* structs *)
-    cbn [syn_fval] in Hx. apply fmap_Some in Hx as (fvs & Hfvs & ->).
+    cbn [syn_fval] in Hx. apply fmap_Some in Hx as (fvs & Hfvs & ->). cbn [fv_top] in Hr.
     apply pbrel_gstruct. rewrite sem_pmeta_vπ.
     change (lm_vmty (syn_meta (gstructₛ s b l)) (syn_pmeta x)) with (syn_vmty x).
-    destruct (gstruct_vmty _ _ _ x) as (offs & ms & sz & al & Hm & Hok). rewrite Hm. rewrite Hm in Hr.
+    destruct (gstruct_vmty _ _ _ x) as [[a Hm]|(offs & ms & sz & al & Hm & Hok)].
+    { exfalso. rewrite Hm in Hr. by eapply frepr_never_false. }
+    rewrite Hm. rewrite Hm in Hr.
     destruct (frepr_tuple_inv _ _ _ _ _ _ Hr) as (Hlen & Hlf & Hpad). split; [done|]. split; [done|].
     have Hf := frepr_field _ _ _ _ _ _ _ _ _ Hr. clear Hm Hr Hlen Hpad. cbn [vπ].
     revert x offs ms fvs Hok Hfvs Hlf Hf.
@@ -397,17 +411,17 @@ Proof.
       destruct (mapM id _) as [fvs'|] eqn:Hfvs'; [|done]. simpl in Hfvs. injection Hfvs as <-.
       destruct offs as [|o offs]; [done|]. simpl. split.
       + have Hr := Hf 0%nat (o, m) fv0 eq_refl eq_refl. simpl in Hr.
-        destruct Hm as [->|[a ->]]; [by apply (FIX _ y fv0)|].
+        destruct Hm as [->|[a ->]]; [apply (FIX _ y fv0); [done|by apply frepr_top_intro]|].
         exfalso. by eapply frepr_never_false.
       + apply (IH x offs ms fvs'); [done|done|simpl in Hlf; lia|].
         intros k f fv Hk Hfk. by apply (Hf (S k)). }
   30: { (* unions, with cells: [union_frepr_chunks], [union_frepr_plain],
           [union_frepr_field] *)
     assert (∀ (i: fin (length l)) (y: ~~(l !!ₗ i)) fv fbs, syn_fval y = Some fv →
-      frepr R (syn_vmty y) fbs fv → pbrel (vπ y π) fbs) as Hall.
+      frepr R (syn_vmty y) fbs (fv_top fv) → pbrel (vπ y π) fbs) as Hall.
     { clear x Hx Hr fv fbs. induction l as [|𝔄0 l IH]; intros i; [inv_fin i|].
       inv_fin i; [intros y fv fbs; by apply (FIX _ y)|by apply IH]. }
-    clear FIX. rewrite syn_vmty_sized in Hr; [|done].
+    clear FIX. rewrite syn_vmty_sized in Hr; [|done]. rewrite (syn_fval_top x fv) in Hr; [|discriminate|done].
     destruct (union_frepr_chunks _ _ _ _ _ _ Hx Hr) as (Hch & Hlen & ces & Hfv).
     apply pbrel_union. split_and!.
     - by rewrite Hlen.
@@ -423,16 +437,16 @@ Proof.
     - apply uentries_intro. intros i y' Hy'. cbn [vπ snd] in Hy'. rewrite plookup_pmap in Hy'.
       move: Hy'. destruct (_ -!! _) as [y|] eqn:Hy; [|done]. intros [= <-].
       destruct (union_frepr_field _ _ _ _ _ _ _ _ Hx Hr Hy) as (fvy & Hfy & Hry & _).
-      apply (Hall i y fvy); [done|].
+      apply (Hall i y fvy); [done|]. apply frepr_top_intro.
       destruct (syn_mty_vmty_or_never y) as [E|[a E]]; [by rewrite -E|].
       exfalso. rewrite E in Hry. by eapply frepr_never_false. }
   21: { (* cells *)
-    clear FIX. cbn [syn_fval] in Hx. injection Hx as <-.
+    clear FIX. cbn [syn_fval] in Hx. injection Hx as <-. cbn [fv_top] in Hr.
     inversion Hr as [m g cs Hg Hm Hfbs| m bs v Hd Hm Hfbs Hv| | |]; subst.
     - exists cs. split; [done|]. by rewrite (reg_wf_length _ _ _ _ HR Hg).
     - by destruct v. }
   22: { (* uninitialized memory *)
-    clear FIX. cbn [syn_fval] in Hx. injection Hx as <-.
+    clear FIX. cbn [syn_fval] in Hx. injection Hx as <-. rewrite /ulm_fval fv_top_tag_lift in Hr.
     apply frepr_lift in Hr as (bs & -> & Hd). exists bs. split; [done|].
     by apply decode_value_length in Hd. }
   all: clear FIX; pbrel_plain Hx Hr; cbn [syn_val] in Hw.
@@ -457,7 +471,8 @@ Lemma pbrel_fbytes {𝔄} R (x: ~~𝔄) fbs π :
   reg_wf R → syn_fbytes R x fbs → pbrel (vπ x π) fbs.
 Proof.
   intros HR (_ & fv & Hfv & Hr). destruct (syn_sized 𝔄) eqn:Hs.
-  - apply (pbrel_repr R x fv); [done|done|]. rewrite syn_vmty_sized; [done|by rewrite Hs].
+  - apply (pbrel_repr R x fv); [done|done|]. apply frepr_top_intro.
+    rewrite syn_vmty_sized; [done|by rewrite Hs].
   - destruct (syn_mty_unsized 𝔄) as [a Ha]; [intros Hc; by rewrite Hs in Hc|]. rewrite Ha in Hr.
     by apply frepr_never_false in Hr.
 Qed.

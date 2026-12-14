@@ -362,7 +362,7 @@ Fixpoint lm_strategy (lm : layout_meta) : lay_strategy :=
   | LMSized sm => LSSized (mty_size sm.(sm_mty)) (mty_align sm.(sm_mty))
   | LMSlice em => LSSlice (mty_size em.(sm_mty)) (mty_align em.(sm_mty))
   | LMTail H _ tm => LSTail H (lm_strategy tm)
-  | LMInvalid _ | LMDyn => LSSized 0 1
+  | LMInvalid _ | LMDyn _ => LSSized 0 1
   end.
 
 Definition pm_mval (pm : ptr_meta) : Value :=

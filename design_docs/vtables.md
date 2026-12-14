@@ -224,7 +224,9 @@ What is missing:
 - **Raw pointers.** `rptrₛ MKVt` exists as soon as `MKVt` does (the carrier `loc * ptr_meta` is
   kind-independent). It gets no typing rules (raw dyn pointers stay out of scope, D5), but the
   generic lemmas of `typing/rptr.v` must hold for it.
-- **Uninitialized layouts and cells.** `uninit_meta LMDyn = cell_meta LMDyn = LMInvalid MKVt`:
+- **Uninitialized layouts and cells** (superseded in stage 2 by the decisions of §11: the
+  uninitialized layout of a trait object keeps its metadata, and `PCell<dyn>` is supported).
+  `uninit_meta LMDyn = cell_meta LMDyn = LMInvalid MKVt`:
   the uninitialized memory of the layout of a trait object and a cell of a trait object are
   invalid types (no values). Their pointers have the kind `MKVt` with a dummy metadata
   (`ulm_pmeta MKVt`, `pcell_pmeta MKVt`), so the kind laws (`syn_kind_pmeta`) hold. As a
@@ -355,8 +357,10 @@ level, where it is `VtSizeOp (MetaOp p)`.
     lm_kind LMDyn = MKVt;  lm_sized LMDyn = false;  lm_mty LMDyn = never_mty 1;  lm_align LMDyn = 1
     lm_vmty LMDyn (PMVt _ m) = vt_mty m;  lm_vmty LMDyn _ = never_mty 1   (* vt_mty m: m if well formed *)
     lm_cells LMDyn = [];  lm_pbytes LMDyn = PBAny 0
-    cell_meta LMDyn = uninit_meta LMDyn = LMInvalid MKVt   (* no PCell<dyn>, no MaybeUninit<dyn> *)
-    lm_wf LMDyn = True;  lm_wfb LMDyn = false
+    (as implemented: LMDyn u, u set for uninitialized memory of the layout of a trait object)
+    cell_meta (LMDyn u) = LMDyn u;  uninit_meta (LMDyn _) = LMDyn true   (* PCell<dyn>, §11 *)
+    lm_vmty (LMDyn true) (PMVt _ m) = pad_mty (vt_mty m)
+    lm_wf (LMDyn _) = True;  lm_wfb (LMDyn _) = true
     gtail_meta: a dyn tail gives LMInvalid MKVt      (* T5: a struct with a dyn tail has no values *)
     slice_meta LMDyn = LMInvalid MKLen               (* [dyn Tr] is invalid, unchanged code *)
 
@@ -381,7 +385,7 @@ level, where it is `VtSizeOp (MetaOp p)`.
 ### 6.1 `dynₛ 𝔐` (D1 (b))
 
     | dynₛ (𝔐 : syn_type)
-    ~~(dynₛ 𝔐)        = ((loc * mty) * FValue) * ~~𝔐        (* metadata, concrete fval, model *)
+    ~~(dynₛ 𝔐)        = (loc * mty) * FValue * (nat * nat) * ~~𝔐   (* metadata, concrete fval, depth, model (§11) *)
     proph (dynₛ 𝔐)    = (loc * mty) * 𝔐
     vπ (dm, fv, xm) π = (dm, vπ xm π);   ξl (_, xm) = ξl xm
     syn_kind = MKVt;  syn_pmeta ((vt, m), _, _) = PMVt vt m;  sem_pmeta ((vt, m), _) = PMVt vt m
@@ -595,8 +599,8 @@ Laws (*expected*):
   value-dependent alignment (D7).
 - **The leaf is opaque.** The dyn leaf at the root is shared or borrowed whole by the generic
   rules (`&*b`, `&mut *b`; `rofty_owned_share_at`, `typing/place_share.v:615`). There are no projections
-  (no unfold rule exists for `dyn_ty`), no read, write or move (unsized), and no `PCell<dyn>`
-  (`lm_wfb LMDyn = false`).
+  (no unfold rule exists for `dyn_ty`), no read, write or move (unsized). `PCell<dyn>` exists
+  (§11): its cell id encodes the metadata of the trait object.
 - **No dyn tails** (T5 kept): `gtail_meta` makes a struct with a dyn tail invalid.
 
 ## 8. Prophecies of `&mut dyn Tr`
@@ -740,6 +744,34 @@ methods (`&self`, `&mut self`; `self: Box<Self>` can be added). Recommended as l
   a trait object is `(vt, m)`, so that `syn_pmeta_uninit_of` holds for every type and
   `type_forget_oplace_uninit_gen_instr` is unchanged (the size of the uninitialized memory is
   `mty_size m`). `uninit_meta` of a trait object is then a valid layout of kind `MKVt` (§5).
+- PCell<dyn>: supported (B) (user, 2026-12-14), as Rust's `UnsafeCell<dyn Tr>`. The metadata
+  of a trait object is its own cell metadata (`cell_meta (LMDyn u) = LMDyn u`, `lm_wfb` true):
+  its MiniRust type is that of the concrete value, its static cell region is empty and its
+  cells are in its fancy value. The id of a cell encodes a key `pcell_key g : nat * (loc * mty)`
+  (the length of a slice and the metadata of a trait object; `Countable mty`), so that
+  `pcell_pmeta MKVt g = PMVt` of the encoded metadata; a new cell gets a fresh id of the key of
+  its contents (`cell_key`, `cell_id`). The cell is registered at `ty_vmty ty x = vt_mty m`.
+  The contents of a cell instance are the fancy value without the tag of a trait object
+  (`fv_top`: the bytes of the concrete value; `cell_own`, `gmb_lend_uniq`). The printed PCell
+  rules keep their statements (no premise on the kind).
+- General principle (user, 2026-12-14): generic code must keep working for trait objects, so
+  printed typing rules get no premise that excludes `dyn` (`syn_kind 𝔄 ≠ MKVt`); the model
+  is extended instead. Restrictions on internal lemmas are fine.
+
+Findings of stage 2 (implementation):
+- `type_delete_own_uninit_instr` (free a box of uninitialized memory of any layout) frees with
+  MiniRust's `ComputeSize` of the layout (`SizeOfOp (lm_strategy lm)`), which is stuck at a
+  vtable pointer. For the layout of a trait object (kind `MKVt`, also a struct with a
+  trait-object tail) the size expression `box_size_expr` is `#0`: uninitialized memory does
+  not own its vtable, so the box is leaked (sound; a `Box<dyn>` is freed with its vtable by
+  `type_delete_own_dyn_instr`, §7.4).
+- The value of a trait object also records the depth `(d, g)` of the ownership of the concrete
+  value (`~~(dynₛ 𝔐) = (loc * mty) * FValue * (nat * nat) * ~~𝔐`, `dyn_depth`), as the value
+  of a unique borrow does: the depth monotonicity law of `ty_gho_own` gives back the
+  ownership at the smaller depth through a wand that must work for whatever witness the
+  existential has, which holds when the ownership at `(d, g)` is `⌜S d₀ ≤ d ∧ g₀ ≤ g⌝ ∗` the
+  concrete ownership at the recorded `(d₀, g₀)`. The persistent and the sharing predicates
+  quantify over the depth (bounded by `(d, g)`).
 
 Further options, not needed for the first stages:
 - a trait-level resolve predicate on the model (each impl proves

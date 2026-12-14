@@ -79,8 +79,8 @@ Section cell_borrow.
     iFrame "⧖D". rewrite /= /by_succ.
     have Hvs : ty_vvalid ty l x by rewrite -(pcell_vvalid ty l g x Hpm).
     iSplit; [done|]. iSplit.
-    - iSplit; [done|]. iExists fbs. rewrite (vbytes_frz_gcont_c ty l x fv) //.
-      by rewrite -(pcell_align ty).
+    - iSplit; [done|]. iExists fbs. rewrite (vbytes_frz_gcont_c ty l x fv); [|by rewrite -Hvm|done].
+      done.
     - iApply (ty_shr_depth_mono with "TyShr"); lia.
   Qed.
 

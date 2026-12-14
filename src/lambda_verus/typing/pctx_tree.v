@@ -700,7 +700,7 @@ Section pctx_tree.
       injection Ho as <-. eapply ptr_valid_range_shift; [exact Hl|].
       have := Forall_lookup_1 _ _ _ _ Hb Hj. done. }
     destruct 𝔄la as [|𝔅 𝔄la'].
-    - have Hb := tstruct_fields_vbound L 𝔄lb 𝔄 x.
+    - have Hb := tstruct_fields_vbound L 𝔄lb 𝔄 x (tstruct_valid_nodyn x _ Hl).
       have Hz : zip (tstruct_goffs L (𝔄lb ++ [𝔄])) ((syn_mty <$> 𝔄lb) ++ [syn_vmty (plast x)]) !! j =
           Some (o', syn_mty X).
       { rewrite lookup_zip_with. change (struct_goffs L true (𝔄lb ++ [𝔄])) with (tstruct_goffs L (𝔄lb ++ [𝔄])) in Ho.
@@ -711,7 +711,7 @@ Section pctx_tree.
       destruct (exists_last Hne) as (𝔄m & 𝔗 & Heq).
       have E : 𝔄lb ++ 𝔄 :: 𝔅 :: 𝔄la' = (𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗] by rewrite Heq -app_assoc.
       revert x Hl Ho. rewrite E. intros x Hl Ho.
-      have Hb := tstruct_fields_vbound L (𝔄lb ++ 𝔄 :: 𝔄m) 𝔗 x.
+      have Hb := tstruct_fields_vbound L (𝔄lb ++ 𝔄 :: 𝔄m) 𝔗 x (tstruct_valid_nodyn x _ Hl).
       have Hz : zip (tstruct_goffs L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]))
           ((syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m) ++ [syn_vmty (plast x)]) !! j = Some (o', syn_mty X).
       { rewrite lookup_zip_with.

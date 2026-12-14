@@ -456,6 +456,98 @@ Global Instance mty_eq_dec : EqDecision mty.
 Proof.
   refine (λ m1 m2, cast_if (decide (mty_beq m1 m2))); by rewrite -mty_beq_correct.
 Defined.
+Global Instance mty_inhabited : Inhabited mty := populate MBool.
+
+(** Integer types, discriminators and MiniRust types are countable, the last two through
+    trees ([gen_tree]): the id of a cell of a trait object encodes the MiniRust type of its
+    contents ([pcell_key], [prophecy/syn_type.v]). *)
+Global Instance IntType_countable : Countable IntType.
+Proof.
+  refine (inj_countable' (λ it, (int_signed it, int_size it)) (λ p, IntTy p.1 p.2) _).
+  by intros [].
+Qed.
+
+Fixpoint discr_to_tree (d : discr) : gen_tree (Z + nat + IntType) :=
+  match d with
+  | DKnown t => GenNode 0 [GenLeaf (inl (inl t))]
+  | DInvalid => GenNode 1 []
+  | DBranch off it fb ch => GenNode 2 (GenLeaf (inl (inr off)) :: GenLeaf (inr it) :: discr_to_tree fb ::
+      (fix go ch := match ch with
+        | [] => [] | (r, c) :: ch => GenNode 0 [GenLeaf (inl (inl r.1)); GenLeaf (inl (inl r.2)); discr_to_tree c] :: go ch
+        end) ch)
+  end.
+
+Fixpoint tree_to_discr (t : gen_tree (Z + nat + IntType)) : discr :=
+  match t with
+  | GenNode 0 [GenLeaf (inl (inl z))] => DKnown z
+  | GenNode 2 (GenLeaf (inl (inr off)) :: GenLeaf (inr it) :: fb :: ch) =>
+      DBranch off it (tree_to_discr fb) ((fix go ch := match ch with
+        | GenNode _ [GenLeaf (inl (inl lo)); GenLeaf (inl (inl hi)); c] :: ch => ((lo, hi), tree_to_discr c) :: go ch
+        | _ => [] end) ch)
+  | _ => DInvalid
+  end.
+
+Global Instance discr_countable : Countable discr.
+Proof.
+  refine (inj_countable' discr_to_tree tree_to_discr _).
+  induction x as [| |off it fb ch IHfb IH] using discr_ind'; [done|done|]. simpl. rewrite IHfb. f_equal.
+  induction IH as [|[[lo hi] c] ch Hc _ IH]; [done|]. simpl. by rewrite Hc IH.
+Qed.
+
+Definition mty_leaf : Type := nat + IntType + discr + tagger + list (nat * nat).
+
+Fixpoint mty_to_tree (m : mty) : gen_tree mty_leaf :=
+  match m with
+  | MInt it => GenNode 0 [GenLeaf (inl (inl (inl (inr it))))]
+  | MBool => GenNode 1 []
+  | MPtr => GenNode 2 []
+  | MTuple fs sz al => GenNode 3 (GenLeaf (inl (inl (inl (inl sz)))) :: GenLeaf (inl (inl (inl (inl al)))) ::
+      (fix go fs := match fs with
+        | [] => [] | (o, f) :: fs => GenNode 0 [GenLeaf (inl (inl (inl (inl o)))); mty_to_tree f] :: go fs
+        end) fs)
+  | MEnum vs d sz al => GenNode 4 (GenLeaf (inl (inl (inl (inl sz)))) :: GenLeaf (inl (inl (inl (inl al)))) ::
+      GenLeaf (inl (inl (inr d))) ::
+      (fix go vs := match vs with
+        | [] => [] | (v, o, tg) :: vs =>
+            GenNode 0 [mty_to_tree v; GenLeaf (inl (inl (inl (inl o)))); GenLeaf (inl (inr tg))] :: go vs
+        end) vs)
+  | MUnion fs chs sz al => GenNode 5 (GenLeaf (inl (inl (inl (inl sz)))) :: GenLeaf (inl (inl (inl (inl al)))) ::
+      GenLeaf (inr chs) ::
+      (fix go fs := match fs with
+        | [] => [] | (o, f) :: fs => GenNode 0 [GenLeaf (inl (inl (inl (inl o)))); mty_to_tree f] :: go fs
+        end) fs)
+  end.
+
+Fixpoint tree_to_mty (t : gen_tree mty_leaf) : mty :=
+  match t with
+  | GenNode 0 [GenLeaf (inl (inl (inl (inr it))))] => MInt it
+  | GenNode 2 [] => MPtr
+  | GenNode 3 (GenLeaf (inl (inl (inl (inl sz)))) :: GenLeaf (inl (inl (inl (inl al)))) :: fs) =>
+      MTuple ((fix go fs := match fs with
+        | GenNode _ [GenLeaf (inl (inl (inl (inl o)))); f] :: fs => (o, tree_to_mty f) :: go fs
+        | _ => [] end) fs) sz al
+  | GenNode 4 (GenLeaf (inl (inl (inl (inl sz)))) :: GenLeaf (inl (inl (inl (inl al)))) ::
+      GenLeaf (inl (inl (inr d))) :: vs) =>
+      MEnum ((fix go vs := match vs with
+        | GenNode _ [v; GenLeaf (inl (inl (inl (inl o)))); GenLeaf (inl (inr tg))] :: vs =>
+            (tree_to_mty v, o, tg) :: go vs
+        | _ => [] end) vs) d sz al
+  | GenNode 5 (GenLeaf (inl (inl (inl (inl sz)))) :: GenLeaf (inl (inl (inl (inl al)))) ::
+      GenLeaf (inr chs) :: fs) =>
+      MUnion ((fix go fs := match fs with
+        | GenNode _ [GenLeaf (inl (inl (inl (inl o)))); f] :: fs => (o, tree_to_mty f) :: go fs
+        | _ => [] end) fs) chs sz al
+  | _ => MBool
+  end.
+
+Global Instance mty_countable : Countable mty.
+Proof.
+  refine (inj_countable' mty_to_tree tree_to_mty _).
+  induction x as [| | |fs sz al IH|vs d sz al IH|fs chs sz al IH] using mty_ind'; try done; simpl; f_equal.
+  - induction IH as [|[o f] fs Hf _ IH]; [done|]. simpl in *. by rewrite Hf IH.
+  - induction IH as [|[[v o] tg] vs Hv _ IH]; [done|]. simpl in *. by rewrite Hv IH.
+  - induction IH as [|[o f] fs Hf _ IH]; [done|]. simpl in *. by rewrite Hf IH.
+Qed.
 
 Definition mty_size (m : mty) : nat :=
   match m with
@@ -3417,10 +3509,12 @@ elements of metadata [em] (§3); [LMTail H hms tm] is that of a struct with an u
 (§11): its effective head layout, the MiniRust types of its head fields and the metadata of
 its tail; [LMInvalid k] is that of a type that is not a valid pointee: a slice
 of unsized elements ([k = MKLen]), a struct with a sized "tail" ([k = MKThin]), a struct with
-a trait-object tail or a cell of a trait object ([k = MKVt]); [k] is the kind of the pointers
+a trait-object tail ([k = MKVt]); [k] is the kind of the pointers
 to it, so that the metadata determines the kind of every type ([lm_kind], [syn_kind_meta]).
-[LMDyn] is the metadata of a trait object ([design_docs/vtables.md], §5): its MiniRust type
-is that of its concrete value, given by the metadata of its pointers ([lm_vmty]). *)
+[LMDyn u] is the metadata of a trait object ([design_docs/vtables.md], §5): its MiniRust type
+is that of its concrete value, given by the metadata of its pointers ([lm_vmty]); if [u] is
+set, it is uninitialized memory of the layout of a trait object ([uninit_meta]), whose
+MiniRust type is the padding of that of the concrete value ([pad_mty]). *)
 Record sized_meta := SM { sm_mty : mty; sm_cells : cell_region; sm_pbytes : pbytes }.
 
 Inductive layout_meta :=
@@ -3428,7 +3522,7 @@ Inductive layout_meta :=
 | LMSlice (em : sized_meta)
 | LMTail (H : struct_layout) (hms : list mty) (tm : layout_meta)
 | LMInvalid (k : meta_kind)
-| LMDyn.
+| LMDyn (u : bool).
 
 Fixpoint pbytes_beq (p q : pbytes) : bool :=
   match p, q with
@@ -3486,14 +3580,14 @@ Fixpoint lm_align (lm : layout_meta) : nat :=
   match lm with
   | LMSized sm => mty_align sm.(sm_mty) | LMSlice em => mty_align em.(sm_mty)
   | LMTail H _ tm => hl_full_align H (lm_align tm)
-  | LMInvalid _ | LMDyn => 1
+  | LMInvalid _ | LMDyn _ => 1
   end.
 
 Definition lm_mty (lm : layout_meta) : mty :=
   match lm with
   | LMSized sm => sm.(sm_mty) | LMSlice em => never_mty (mty_align em.(sm_mty))
   | LMTail H _ tm => never_mty (hl_full_align H (lm_align tm))
-  | LMInvalid _ | LMDyn => never_mty 1
+  | LMInvalid _ | LMDyn _ => never_mty 1
   end.
 
 Lemma lm_align_mty lm : lm_align lm = mty_align (lm_mty lm).
@@ -3510,7 +3604,7 @@ Definition lm_sized (lm : layout_meta) : bool := if lm is LMSized _ then true el
 Fixpoint lm_kind (lm : layout_meta) : meta_kind :=
   match lm with
   | LMSized _ => MKThin | LMSlice _ => MKLen | LMTail _ _ tm => lm_kind tm | LMInvalid k => k
-  | LMDyn => MKVt
+  | LMDyn _ => MKVt
   end.
 
 (** ** Value-dependent MiniRust types
@@ -3519,7 +3613,8 @@ The bytes of a value of an unsized type are determined by its value: a slice of 
 elements is laid out as the array [[T; n]] (§4.2); a struct with an unsized tail as the
 struct with the value-dependent MiniRust type of its tail, at the tail offset (MiniRust's
 [compute_size_and_align] of [LayoutStrategy::Tuple]); a trait object as its concrete
-MiniRust type, recorded in the metadata of its pointers ([vt_mty]: a well-formed one). *)
+MiniRust type, recorded in the metadata of its pointers ([vt_mty]: a well-formed one), and
+uninitialized memory of the layout of a trait object as its padding. *)
 Definition pad_mty (m : mty) : mty := MTuple [] (mty_size m) (mty_align m).
 Definition vt_mty (m : mty) : mty := if mty_wfb m then m else never_mty 1.
 
@@ -3530,12 +3625,12 @@ Fixpoint lm_vmty (lm : layout_meta) (pm : ptr_meta) : mty :=
   | LMTail H hms tm =>
       sl_mty (tail_sized_layout H (lm_vmty tm pm)) (hms ++ [lm_vmty tm pm])
   | LMInvalid _ => lm_mty lm
-  | LMDyn => if pm is PMVt _ m then vt_mty m else lm_mty lm
+  | LMDyn u => if pm is PMVt _ m then (if u then pad_mty (vt_mty m) else vt_mty m) else lm_mty lm
   end.
 
 (** A metadata whose values are trait objects or structs with a trait-object tail. *)
 Fixpoint lm_hasdyn (lm : layout_meta) : bool :=
-  match lm with LMDyn => true | LMTail _ _ tm => lm_hasdyn tm | _ => false end.
+  match lm with LMDyn _ => true | LMTail _ _ tm => lm_hasdyn tm | _ => false end.
 
 (** The alignment of the value-dependent MiniRust type is the static one, except for a
     trait object (or a struct with a trait-object tail). *)
@@ -3550,7 +3645,10 @@ Qed.
 A cell ([PCell<T>], MiniRust's [UnsafeCell<T>], [#[repr(transparent)]]) has the layout of its
 contents, but every byte of it is a cell: [cell_meta lm] keeps the MiniRust types and makes
 the cell region the whole value and the possible bytes any bytes. So two cells whose contents
-have the same MiniRust layout have the same metadata. *)
+have the same MiniRust layout have the same metadata. The metadata of a trait object is its
+own cell metadata: its MiniRust type is that of the concrete value, its static cell region is
+empty and its possible bytes are any bytes; the cells of a trait object are in its fancy
+value. *)
 Definition cell_sm (m : mty) : sized_meta := SM m [(0%nat, mty_size m)] (PBAny (mty_size m)).
 
 Fixpoint cell_meta (lm : layout_meta) : layout_meta :=
@@ -3559,13 +3657,11 @@ Fixpoint cell_meta (lm : layout_meta) : layout_meta :=
   | LMSlice em => LMSlice (cell_sm em.(sm_mty))
   | LMTail H hms tm => LMTail H hms (cell_meta tm)
   | LMInvalid k => LMInvalid k
-  | LMDyn => LMInvalid MKVt
+  | LMDyn u => LMDyn u
   end.
 
-(** A cell of a trait object has an invalid metadata (there is no [PCell<dyn Tr>]), so the
-    value-dependent MiniRust types are kept for the other kinds only. *)
-Lemma lm_vmty_cell_meta lm pm : lm_hasdyn lm = false → lm_vmty (cell_meta lm) pm = lm_vmty lm pm.
-Proof. induction lm as [| | H hms tm IH| |]; simpl; intros Hk; [done|done|by rewrite IH|done|done]. Qed.
+Lemma lm_vmty_cell_meta lm pm : lm_vmty (cell_meta lm) pm = lm_vmty lm pm.
+Proof. induction lm as [| | H hms tm IH| |]; simpl; [done|done|by rewrite IH|done|done]. Qed.
 Lemma lm_align_cell_meta lm : lm_align (cell_meta lm) = lm_align lm.
 Proof. induction lm as [| | H hms tm IH| |]; simpl; [done|done|by rewrite IH|done|done]. Qed.
 Lemma lm_mty_cell_meta lm : lm_mty (cell_meta lm) = lm_mty lm.
@@ -3576,27 +3672,28 @@ Lemma lm_pbytes_size_cell lm : pb_size (lm_pbytes (cell_meta lm)) = mty_size (lm
 Proof. by destruct lm. Qed.
 Lemma lm_kind_cell_meta lm : lm_kind (cell_meta lm) = lm_kind lm.
 Proof. induction lm as [| | H hms tm IH| |]; simpl; [done|done|by rewrite IH|done|done]. Qed.
+Lemma lm_hasdyn_cell_meta lm : lm_hasdyn (cell_meta lm) = lm_hasdyn lm.
+Proof. by induction lm. Qed.
 
 (** ** Well-formed metadata
 
 [lm_wf lm]: the MiniRust types of [lm] are well formed, the head layout of a struct with an
-unsized tail is well formed for its head fields, and its tail is unsized (as built by
+unsized tail is well formed for its head fields, and its tail is unsized and not a trait object (as built by
 [syn_meta]). Then the MiniRust types [lm_mty lm] and [lm_vmty lm pm] are well formed
 ([lm_wf_mty], [lm_wf_vmty]). [lm_wfb lm] decides that [lm] is well formed and a cell
 metadata ([cell_meta lm = lm]). *)
 Fixpoint lm_wf (lm : layout_meta) : Prop :=
   match lm with
   | LMSized sm | LMSlice sm => mty_wf sm.(sm_mty)
-  | LMTail H hms tm => sl_hwf H hms ∧ lm_sized tm = false ∧ lm_wf tm
-  | LMInvalid _ | LMDyn => True
+  | LMTail H hms tm => sl_hwf H hms ∧ lm_sized tm || lm_hasdyn tm = false ∧ lm_wf tm
+  | LMInvalid _ | LMDyn _ => True
   end.
 
 Fixpoint lm_wfb (lm : layout_meta) : bool :=
   match lm with
   | LMSized sm | LMSlice sm => mty_wfb sm.(sm_mty) && bool_decide (sm = cell_sm sm.(sm_mty))
-  | LMTail H hms tm => bool_decide (sl_hwf H hms) && negb (lm_sized tm) && lm_wfb tm
-  | LMInvalid _ => true
-  | LMDyn => false
+  | LMTail H hms tm => bool_decide (sl_hwf H hms) && negb (lm_sized tm || lm_hasdyn tm) && lm_wfb tm
+  | LMInvalid _ | LMDyn _ => true
   end.
 
 Lemma lm_wfb_correct lm : lm_wfb lm ↔ lm_wf lm ∧ cell_meta lm = lm.
@@ -3606,20 +3703,20 @@ Proof.
     split; intros [? Heq]; split; try done; [by rewrite -Heq|by injection Heq].
   - rewrite andb_True bool_decide_spec mty_wfb_correct.
     split; intros [? Heq]; split; try done; [by rewrite -Heq|by injection Heq].
-  - rewrite !andb_True bool_decide_spec IH. destruct (lm_sized tm); simpl.
+  - rewrite !andb_True bool_decide_spec IH. destruct (lm_sized tm || lm_hasdyn tm); simpl.
     + split; [by intros [[_ []] _]|by intros [(_ & [=] & _) _]].
     + split.
       * intros [[? _] [? ->]]. done.
       * intros [(? & _ & ?) Heq]. injection Heq as ->. done.
   - naive_solver.
-  - split; [done|]. by intros [_ ?].
+  - naive_solver.
 Qed.
 
 Lemma lm_wf_cell_meta lm : lm_wf lm → lm_wfb (cell_meta lm).
 Proof.
   intros Hw. apply lm_wfb_correct. split.
   - induction lm as [| | H hms tm IH| |]; simpl in *; try done.
-    destruct Hw as (? & ? & ?). rewrite lm_sized_cell_meta. naive_solver.
+    destruct Hw as (? & ? & ?). rewrite lm_sized_cell_meta lm_hasdyn_cell_meta. naive_solver.
   - induction lm as [| | H hms tm IH| |]; simpl in *; try done. destruct Hw as (_ & _ & ?).
     by rewrite IH.
 Qed.
@@ -3650,13 +3747,13 @@ Proof. intros. apply mty_wf_tuple_nil; [by apply mty_align_pow2|by apply mty_ali
 
 Lemma lm_wf_vmty lm pm : lm_wf lm → mty_wf (lm_vmty lm pm).
 Proof.
-  induction lm as [sm|em|H hms tm IH|k|]; simpl; intros Hw.
+  induction lm as [sm|em|H hms tm IH|k|u]; simpl; intros Hw.
   - done.
   - destruct pm; [by apply never_mty_wf, mty_align_pow2|by apply array_mty_wf|
       by apply never_mty_wf, mty_align_pow2].
   - destruct Hw as (Hh & _ & Ht). by apply tail_sized_mty_wf, IH.
   - apply never_mty_wf, is_pow2_1.
-  - destruct pm; [apply never_mty_wf, is_pow2_1..|]. apply vt_mty_wf.
+  - destruct pm; [apply never_mty_wf, is_pow2_1..|]. destruct u; [apply pad_mty_wf|]; apply vt_mty_wf.
 Qed.
 
 (** A well-formed cell metadata, packed as [wf_mty] (the index of the type of a cell,
@@ -3693,7 +3790,7 @@ Fixpoint uninit_meta (lm : layout_meta) : layout_meta :=
   | LMSlice em => LMSlice (pad_sm em.(sm_mty))
   | LMTail H hms tm => LMTail H (pad_mty <$> hms) (uninit_meta tm)
   | LMInvalid k => LMInvalid k
-  | LMDyn => LMInvalid MKVt
+  | LMDyn _ => LMDyn true
   end.
 
 Lemma pad_mty_idem m : pad_mty (pad_mty m) = pad_mty m.
@@ -3710,17 +3807,22 @@ Proof. destruct lm; simpl; rewrite ?lm_align_uninit_meta; done. Qed.
 Lemma lm_mty_align_uninit_meta lm : mty_align (lm_mty (uninit_meta lm)) = mty_align (lm_mty lm).
 Proof. by rewrite -!lm_align_mty lm_align_uninit_meta. Qed.
 
-(** The value-dependent sizes are those of [lm] (except for a trait object, whose
-    uninitialized memory is invalid). *)
-Lemma lm_hasdyn_uninit_meta lm : lm_hasdyn (uninit_meta lm) = false.
+Lemma lm_hasdyn_uninit_meta lm : lm_hasdyn (uninit_meta lm) = lm_hasdyn lm.
 Proof. by induction lm. Qed.
 
-Lemma lm_vmty_size_uninit_meta lm pm :
-  lm_hasdyn lm = false → mty_size (lm_vmty (uninit_meta lm) pm) = mty_size (lm_vmty lm pm).
+(** The value-dependent alignments and sizes are those of [lm]. *)
+Lemma lm_vmty_align_uninit_meta lm pm :
+  mty_align (lm_vmty (uninit_meta lm) pm) = mty_align (lm_vmty lm pm).
 Proof.
-  induction lm as [| |H hms tm IH| |]; simpl; intros Hk; [done|by destruct pm|..|done|done].
-  rewrite /tail_sized_layout /= IH // !lm_vmty_align ?lm_hasdyn_uninit_meta // lm_align_uninit_meta.
-  done.
+  induction lm as [| |H hms tm IH| |u]; simpl; [done|by destruct pm| |done|by destruct pm, u].
+  by rewrite /sl_mty /tail_sized_layout /= IH.
+Qed.
+
+Lemma lm_vmty_size_uninit_meta lm pm :
+  mty_size (lm_vmty (uninit_meta lm) pm) = mty_size (lm_vmty lm pm).
+Proof.
+  induction lm as [| |H hms tm IH| |u]; simpl; [done|by destruct pm|..|done|by destruct pm, u].
+  by rewrite /tail_sized_layout /= IH lm_vmty_align_uninit_meta.
 Qed.
 
 Lemma lm_pbytes_size_uninit lm :
@@ -3760,21 +3862,22 @@ Qed.
 Lemma lm_wf_uninit_meta lm : lm_wf lm → lm_wf (uninit_meta lm).
 Proof.
   induction lm as [sm|sm|H hms tm IH|k|]; simpl; [apply pad_mty_wf|apply pad_mty_wf| |done|done].
-  intros (Hh & Hs & Ht). split_and!; [by apply sl_hwf_pad|by rewrite lm_sized_uninit_meta|by apply IH].
+  intros (Hh & Hs & Ht).
+  split_and!; [by apply sl_hwf_pad|by rewrite lm_sized_uninit_meta lm_hasdyn_uninit_meta|by apply IH].
 Qed.
 
 (** [lm_wfb_nc lm] decides [lm_wf lm] (without the cell condition of [lm_wfb]). *)
 Fixpoint lm_wfb_nc (lm : layout_meta) : bool :=
   match lm with
   | LMSized sm | LMSlice sm => mty_wfb sm.(sm_mty)
-  | LMTail H hms tm => bool_decide (sl_hwf H hms) && negb (lm_sized tm) && lm_wfb_nc tm
-  | LMInvalid _ | LMDyn => true
+  | LMTail H hms tm => bool_decide (sl_hwf H hms) && negb (lm_sized tm || lm_hasdyn tm) && lm_wfb_nc tm
+  | LMInvalid _ | LMDyn _ => true
   end.
 
 Lemma lm_wfb_nc_correct lm : lm_wfb_nc lm ↔ lm_wf lm.
 Proof.
   induction lm as [sm|sm|H hms tm IH|k|]; simpl; [apply mty_wfb_correct..| |done|done].
-  rewrite !andb_True bool_decide_spec IH. destruct (lm_sized tm); naive_solver.
+  rewrite !andb_True bool_decide_spec IH. destruct (lm_sized tm || lm_hasdyn tm); naive_solver.
 Qed.
 
 (** A well-formed metadata of uninitialized memory ([uninit_meta lm = lm]), packed as
@@ -3838,7 +3941,7 @@ Fixpoint ulm_val (lm : layout_meta) (pm : ptr_meta) : Value :=
   | LMSized _ => VTuple []
   | LMSlice _ | LMInvalid _ => if pm is PMLen n then VTuple (replicate n (VTuple [])) else VTuple []
   | LMTail _ hms tm => VTuple (replicate (length hms) (VTuple []) ++ [ulm_val tm pm])
-  | LMDyn => VTuple []
+  | LMDyn _ => VTuple []
   end.
 
 (** It determines the length of a fat pointer. *)

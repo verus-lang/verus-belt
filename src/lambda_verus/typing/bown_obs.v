@@ -73,9 +73,9 @@ Proof.
   - rewrite removelast_last in Hs.
     have Hlen := pbrels_length v fbss Hr. rewrite length_app /= in Hlen.
     destruct (exists_last (l:=fbss)) as (fbss' & fbst & ->); [by intros ->; simpl in Hlen; lia|].
-    apply (pbrel_tstruct_fill L 𝔄l 𝔗 v fbss' fbst bs); [done|done| |done].
-    have [_ Hpt] := pbrels_snoc v fbss' fbst Hs Hr.
-    apply (Ht I 𝔗); [by rewrite last_app|done].
+    have [Hd Hl] := Ht I 𝔗 (last_snoc _ _).
+    apply (pbrel_tstruct_fill L 𝔄l 𝔗 v fbss' fbst bs); [done|done|done| |done].
+    have [_ Hpt] := pbrels_snoc v fbss' fbst Hs Hr. by apply Hl.
 Qed.
 
 (** A struct with a tail, at a metadata of its value that is that of its refinement: its
@@ -1835,7 +1835,7 @@ Section bown_len.
   Proof.
     intros Hi Hv Hb. destruct (decide (syn_sized 𝔄)) as [Hs|Hs].
     { rewrite syn_vbsize_sized //. by apply prfn_blen_sized in Hb. }
-    destruct (syn_unsized _ Hs) as [[𝔅 ->]|[[lm ->]|[(L & 𝔄l & ->)|[lm ->]]]];
+    destruct (syn_unsized _ Hs) as [[𝔅 ->]|[[lm ->]|[(L & 𝔄l & ->)|[[lm ->]|[𝔐 ->]]]]];
       (destruct r as [lr|rr]; [done|]); try done.
     rewrite vbsize_wit_slice. rewrite vbsize_wit_slice in Hv. apply Hb.
     destruct rr as [|e es]; [by right|left]. apply (ptr_valid_range_sized l).

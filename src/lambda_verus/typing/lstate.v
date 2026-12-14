@@ -159,8 +159,8 @@ Inductive place_rfn (𝔄: syn_type) : Type :=
 Global Arguments PlaceIn {_} _.
 Global Arguments PlaceProph {_} _ _ _.
 
-(** The size of a value: the static size of its type, or (for a slice) the size of its
-    elements. *)
+(** The size of a value: the static size of its type, or (for an unsized type) the size of
+    its value-dependent MiniRust type (for a slice, the size of its elements). *)
 Definition syn_vbsize {𝔄} : ~~𝔄 → nat :=
   match 𝔄 return ~~𝔄 → nat with
   | sliceₛ 𝔅 => λ xs: list (~~𝔅), (length xs * syn_bsize 𝔅)%nat
@@ -168,6 +168,7 @@ Definition syn_vbsize {𝔄} : ~~𝔄 → nat :=
       if u then mty_size (@syn_vmty (gstructₛ L u 𝔄l) x) else syn_bsize (gstructₛ L u 𝔄l)
   | pcellₛ lm => λ x, mty_size (@syn_vmty (pcellₛ lm) x)
   | uninit_lmₛ lm => λ x, mty_size (@syn_vmty (uninit_lmₛ lm) x)
+  | dynₛ 𝔐 => λ x, mty_size (@syn_vmty (dynₛ 𝔐) x)
   | 𝔄' => λ _, syn_bsize 𝔄'
   end.
 

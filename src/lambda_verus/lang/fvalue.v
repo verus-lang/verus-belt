@@ -97,8 +97,37 @@ Fixpoint fv_unlift (fv : FValue) : option Value :=
   | FVDyn _ _ _ => None
   end.
 
+(** A fancy value without the tag of a trait object at any depth: the represented fancy values
+    ([frepr_nodyn]), and so the values in transit ([gtransit] of [typing/gmb_cells.v]). *)
+Fixpoint fv_nodyn (fv : FValue) : bool :=
+  match fv with
+  | FVTuple fvs => forallb fv_nodyn fvs
+  | FVVariant _ d => fv_nodyn d
+  | FVUnion _ ces => forallb (λ e, fv_nodyn e.2) ces
+  | FVDyn _ _ _ => false
+  | _ => true
+  end.
+
+Lemma fv_nodyn_lift v : fv_nodyn (fv_lift v).
+Proof.
+  induction v as [z|b|l|vs IH|t d IH|cs] using Value_ind'; simpl; try done.
+  apply forallb_True, Forall_forall. intros fv Hin.
+  apply elem_of_list_In, in_map_iff in Hin as (v & <- & Hv).
+  by apply (proj1 (Forall_forall _ _) IH v), elem_of_list_In.
+Qed.
+
 (** The fancy value of the bytes of a pointee: without the tag of a trait object. *)
 Definition fv_top (fv : FValue) : FValue := if fv is FVDyn _ _ fv' then fv' else fv.
+
+(** The fancy value [fv] of a pointee whose pointers have the metadata [pm]: tagged with the
+    metadata if it is that of a trait object. *)
+Definition fv_tag (pm : ptr_meta) (fv : FValue) : FValue :=
+  if pm is PMVt vt m then FVDyn vt m fv else fv.
+
+Lemma fv_top_lift v : fv_top (fv_lift v) = fv_lift v.
+Proof. by destruct v. Qed.
+Lemma fv_top_tag_lift pm v : fv_top (fv_tag pm (fv_lift v)) = fv_lift v.
+Proof. destruct pm; [apply fv_top_lift..|done]. Qed.
 
 Lemma fv_unlift_lift v : fv_unlift (fv_lift v) = Some v.
 Proof.
@@ -228,6 +257,18 @@ Section frepr.
   Lemma frepr_mono R R' m fbs fv : R ⊆ R' → frepr R m fbs fv → frepr R' m fbs fv.
   Proof.
     intros Hsub. induction 1; econstructor; eauto. by eapply lookup_weaken.
+  Qed.
+
+  Lemma frepr_nodyn R m fbs fv : frepr R m fbs fv → fv_nodyn fv.
+  Proof.
+    induction 1 as [|m bs v|fs sz al fbs fvs _ Hl _ IH _|vars d sz al fbs t vm o tg w _ _ _ _ _ IH _ _
+      |fs chs sz al fbs ces ufs _ _ Hf _ _ _ IH _]; simpl; try done.
+    - apply fv_nodyn_lift.
+    - apply forallb_True, Forall_lookup. intros k fv Hk.
+      destruct (lookup_lt_is_Some_2 fs k) as [f Hf]; [rewrite -Hl; by eapply lookup_lt_Some|].
+      by eapply IH.
+    - apply forallb_True, Forall_lookup. intros j e Hj.
+      destruct (Forall2_lookup_l _ _ _ _ _ Hf Hj) as (f & Hf' & _). by eapply IH.
   Qed.
 
 End frepr.
@@ -366,6 +407,12 @@ Section frepr_ops.
     - rewrite length_fmap. by eapply reg_wf_length.
     - rewrite length_fmap. by eapply decode_value_length.
   Qed.
+
+  (** A represented fancy value is not tagged. *)
+  Lemma frepr_top R m fbs fv : frepr R m fbs fv → fv_top fv = fv.
+  Proof. destruct 1; try done. apply fv_top_lift. Qed.
+  Lemma frepr_top_intro R m fbs fv : frepr R m fbs fv → frepr R m fbs (fv_top fv).
+  Proof. intros H. by rewrite (frepr_top _ _ _ _ H). Qed.
 
   Lemma frepr_plain_of_nocells R m fbs fv :
     frepr R m fbs fv → fv_cells fv = [] → ∀ fb, fb ∈ fbs → is_plain fb.

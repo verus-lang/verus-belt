@@ -172,7 +172,7 @@ Section gcells_defs.
       The key of the [a] side of [γ] is [g] ([gmb_a_name γ = g], [gcell_create]). One fact
       about [m] is recorded: it is not an uninhabited type [never_mty a] (a cell
       is created from contents of type [m], and nothing is represented at [never_mty a],
-      [frepr_never_false]). (The length encoded in the id, [pcell_slice_len g], is chosen at
+      [frepr_never_false]). (The key encoded in the id, [pcell_key g], is chosen at
       creation, [gcell_create]; the facts about it are in the types of the cell and of its
       permission, [typing/pcell.v].) *)
   Definition gcell_reg (g : positive) (γ : gmb_name) (m : mty) : iProp Σ :=

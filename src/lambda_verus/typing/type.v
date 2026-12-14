@@ -794,8 +794,19 @@ Proof. by rewrite /ty_vmty -ty_meta_eq. Qed.
 Lemma ty_vmty_wf `{!typeG Σ} {𝔄} (ty: type 𝔄) x : mty_wf (ty_vmty ty x).
 Proof. rewrite -ty_vmty_eq. apply syn_vmty_wf. Qed.
 
-Lemma ty_vmty_align `{!typeG Σ} {𝔄} (ty: type 𝔄) x : mty_align (ty_vmty ty x) = ty_align ty.
-Proof. by rewrite -ty_vmty_eq syn_vmty_align /ty_align -ty_mty_eq. Qed.
+Lemma ty_vmty_align `{!typeG Σ} {𝔄} (ty: type 𝔄) x :
+  lm_hasdyn (syn_meta 𝔄) = false → mty_align (ty_vmty ty x) = ty_align ty.
+Proof. intros Hd. by rewrite -ty_vmty_eq syn_vmty_align // /ty_align -ty_mty_eq. Qed.
+
+(** A pointee aligned to its value-dependent alignment is aligned to the static alignment (the
+    static alignment of a trait object is 1). *)
+Lemma ty_align_vmty_aligned `{!typeG Σ} {𝔄} (ty: type 𝔄) l x :
+  loc_aligned l (mty_align (ty_vmty ty x)) → loc_aligned l (ty_align ty).
+Proof.
+  destruct (lm_hasdyn (syn_meta 𝔄)) eqn:Hd; [|by rewrite ty_vmty_align].
+  intros _. destruct (syn_meta_hasdyn 𝔄 Hd) as [u Hu].
+  rewrite /ty_align -ty_mty_eq /syn_mty Hu. apply loc_aligned_1.
+Qed.
 
 Lemma ty_vmty_same `{!typeG Σ} {𝔄} (ty ty': type 𝔄) x : ty_vmty ty x = ty_vmty ty' x.
 Proof. by rewrite -!ty_vmty_eq. Qed.

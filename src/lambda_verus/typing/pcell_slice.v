@@ -36,8 +36,7 @@ Section pcell_slice.
   Lemma syn_vmty_pcell_slice {𝔄} `{Hs: !Sized 𝔄} (g: ~~(pcellₛ (syn_wlm (sliceₛ 𝔄)))) :
     syn_vmty g = array_mty (syn_mty 𝔄) (pcell_slice_len g).
   Proof.
-    rewrite /syn_vmty syn_pmeta_pcell_slice /= lm_vmty_cell_meta;
-      [|rewrite /slice_meta; by destruct (syn_meta 𝔄)]. move: Hs.
+    rewrite /syn_vmty syn_pmeta_pcell_slice /= lm_vmty_cell_meta. move: Hs.
     rewrite /Sized /syn_sized /syn_mty. by destruct (syn_meta 𝔄).
   Qed.
 
@@ -110,9 +109,12 @@ Section pcell_slice.
     vbytes_frz (pcell_ty (syn_wlm (sliceₛ 𝔄))) l g fbs ⊣⊢
       bytes_frz (pcell_ty (syn_wlm (arrayₛ n 𝔄))) l g fbs.
   Proof.
-    intros Hl. rewrite /vbytes_frz /bytes_frz /ty_vfbytes /ty_fbytes /ty_vsize
-      (pcell_slice_vmty_array n g Hl) ty_vmty_sized (pcell_slice_align ty) (pcell_array_align n ty).
-    done.
+    intros Hl. have Hk : syn_kind (pcellₛ (syn_wlm (sliceₛ 𝔄))) ≠ MKVt.
+    { rewrite syn_kind_meta. change (lm_kind (cell_meta (syn_meta (sliceₛ 𝔄))) ≠ MKVt).
+      by rewrite lm_kind_cell_meta -syn_kind_meta. }
+    rewrite vbytes_frz_nodyn // /bytes_frz. setoid_rewrite ty_vfbytes_nodyn; [|done].
+    rewrite /ty_fbytes /ty_vsize (pcell_slice_vmty_array n g Hl) ty_vmty_sized.
+    by rewrite /ty_align.
   Qed.
 
   (** [Box<PCell<[T; n]>>] to [Box<PCell<[T]>>]: the same cell (its id encodes [n]). *)
@@ -209,7 +211,7 @@ Section pcell_slice.
   Proof.
     intros Hfv Hid. split; [|split].
     - by rewrite -(ty_fval_eq (slice_ty ty)) syn_fval_array_to_list (ty_fval_eq (array_ty n ty)).
-    - rewrite /cell_id in Hid |- *. rewrite Hid.
+    - rewrite /cell_id in Hid |- *. destruct Hid as [Hid _]. split; [|by intros ?? [=]]. rewrite Hid.
       change (mty_nfields (syn_mty (arrayₛ n 𝔄)) = length (array_to_list xs)).
       by rewrite syn_mty_array mty_nfields_array length_array_to_list.
     - by rewrite slice_ty_vmty_array ty_vmty_sized.

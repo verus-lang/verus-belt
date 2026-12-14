@@ -1784,7 +1784,7 @@ Section pctx.
   Proof.
     intros Hs Hn Ht. destruct (decide (syn_sized 𝔄)) as [|Hu]; [done|exfalso].
     destruct K; simpl in Hn, Ht; try subst; try done;
-      destruct (syn_unsized _ Hu) as [[? ?]|[[? ?]|[(? & ? & ? & ?)|[? ?]]]]; done.
+      destruct (syn_unsized _ Hu) as [[? ?]|[[? ?]|[(? & ? & ? & ?)|[[? ?]|[? ?]]]]]; done.
   Qed.
 
   Lemma pctx_no_sum_sstep {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_no_sum K → ¬ pctx_sstep K.
@@ -2948,7 +2948,7 @@ Section pctx.
   Proof.
     destruct (decide (syn_sized 𝔄)) as [Hs|Hs].
     { rewrite syn_vmty_sized // syn_vbsize_sized //. }
-    destruct (syn_unsized _ Hs) as [[𝔅 ->]|[[m ->]|[(H & 𝔄l & ->)|[m ->]]]]; intros Hv; [|done|done|done].
+    destruct (syn_unsized _ Hs) as [[𝔅 ->]|[[m ->]|[(H & 𝔄l & ->)|[[m ->]|[𝔐 ->]]]]]; intros Hv; [|done|done|done|done].
     destruct (decide (syn_sized 𝔅)) as [H𝔅|H𝔅].
     + by rewrite syn_vmty_slice // mty_size_array in Hv.
     + exfalso. apply (syn_sized_slice 𝔅). apply (ptr_valid_range_sized l).
@@ -2959,11 +2959,12 @@ Section pctx.
   (** The fields of a value of a struct with an unsized tail lie within its value-dependent
       bytes ([syn_vmty_tstruct]). *)
   Lemma tstruct_fields_vbound L 𝔄l 𝔗 (x: ~~(gstructₛ L true (𝔄l ++ [𝔗]))) :
+    lm_hasdyn (syn_meta 𝔗) = false →
     Forall (λ f, f.1 + mty_size f.2 ≤ syn_vbsize x)%nat
       (zip (tstruct_goffs L (𝔄l ++ [𝔗])) ((syn_mty <$> 𝔄l) ++ [syn_vmty (plast x)])).
   Proof.
-    have Hwf := syn_vmty_wf x. rewrite syn_vmty_tstruct in Hwf.
-    rewrite /syn_vbsize syn_vmty_tstruct tstruct_goffs_snoc -(syn_vmty_align (plast x)).
+    intros Hd. have Hwf := syn_vmty_wf x. rewrite syn_vmty_tstruct // in Hwf.
+    rewrite /syn_vbsize syn_vmty_tstruct // tstruct_goffs_snoc -(syn_vmty_align (plast x)) //.
     by apply mty_wf_tuple_inv in Hwf as (_ & ? & _).
   Qed.
 
@@ -2972,7 +2973,7 @@ Section pctx.
     ptr_valid_range (l +ₗ struct_goff L true (𝔄l ++ [𝔗]) (length 𝔄l)) (syn_vbsize (plast x)).
   Proof.
     intros Hl. apply vmty_valid_vbsize. eapply ptr_valid_range_shift; [done|].
-    have Hb := tstruct_fields_vbound L 𝔄l 𝔗 x.
+    have Hb := tstruct_fields_vbound L 𝔄l 𝔗 x (tstruct_valid_nodyn x l Hl).
     have Hlen : length (struct_hlay L (syn_mty <$> 𝔄l)).(sl_offs) = length 𝔄l.
     { destruct (struct_hlay_wf L (syn_mty <$> 𝔄l) (syn_mty_wf_list _)) as [Hl' _].
       by rewrite Hl' length_fmap. }
@@ -2989,7 +2990,7 @@ Section pctx.
     have E : 𝔄lb ++ 𝔄 :: 𝔄la = (𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗] by rewrite Heq -app_assoc.
     revert x Hl. rewrite E. intros x Hl.
     eapply ptr_valid_range_shift; [done|].
-    have Hb := tstruct_fields_vbound L (𝔄lb ++ 𝔄 :: 𝔄m) 𝔗 x.
+    have Hb := tstruct_fields_vbound L (𝔄lb ++ 𝔄 :: 𝔄m) 𝔗 x (tstruct_valid_nodyn x l Hl).
     have Hlen : length (struct_hlay L (syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m)).(sl_offs) =
       length (𝔄lb ++ 𝔄 :: 𝔄m).
     { destruct (struct_hlay_wf L (syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m) (syn_mty_wf_list _)) as [Hl' _].
