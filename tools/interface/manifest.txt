@@ -292,7 +292,7 @@ print mty_wf -- well-formedness of an `mty` (disjoint, aligned fields; sound dis
 @minirust lang/well-formed.md:139
 print val_wf -- a value fits an `mty`
 @minirust lang/representation.md:541
-check loc_aligned -- the address of `l` is a multiple of `a`
+check loc_aligned -- the address of `l` is a multiple of `a` (MiniRust has no separate predicate: the linked alignment check is part of `load`)
 @minirust mem/basic.md:260-262
 
 == Encoding and decoding
@@ -307,7 +307,7 @@ check length_encode_value -- encodings have the size of the `mty`
 @minirust lang/representation.md:627
 check decode_value_mono -- decoding is monotone in byte definedness (more-defined bytes decode to a more-defined value, `value_le`)
 @minirust lang/representation.md:756
-check decode_value_wf -- decoded values are well formed
+check decode_value_wf -- decoded values are well formed (MiniRust states this in prose: a successful `decode` gives a well-formed value)
 @minirust lang/representation.md:469-470
 check decode_value_length -- only lists of the right size decode
 @minirust lang/representation.md:628
@@ -322,7 +322,7 @@ print decode_ptr -- a pointer from its bytes: a non-null address and `ptr_prov` 
 
 == Layouts
 
-print struct_layout -- field offsets, size and alignment of a struct
+print struct_layout -- field offsets, size and alignment of a struct (MiniRust computes no layout: a tuple type lists its field offsets, `Type::Tuple`, and its head layout, `TupleHeadLayout`)
 @minirust lang/types.md:31-41 mem/pointer.md:78
 check sl_wf -- the layout fits the field `mty`s
 @minirust lang/well-formed.md:150
@@ -361,7 +361,7 @@ check value_le -- MiniRust's "less defined" order on values (pointwise on union 
 check mty_used -- the bytes that decoding may read
 print union_layout -- field offsets, chunks, size and alignment of a union
 @minirust lang/types.md:54
-check ul_wf -- the union layout fits the fields and covers them (the bytes each field's decoding reads lie in the chunks)
+check ul_wf -- the union layout fits the fields and covers them (the bytes each field's decoding reads lie in the chunks) (MiniRust's check is the `Union` case of `check_wf`; it checks that the fields fit, and the covering condition is only a FIXME there)
 @minirust lang/well-formed.md:186
 check ul_covered -- coverage: the used bytes of each field lie in the chunks
 check c_union_layout -- the repr(C) union layout: every field at 0, one chunk
@@ -379,7 +379,7 @@ print discr_valid -- the discriminator of an enum layout is uniform and gives ea
 
 == Expressions
 
-print expr -- the expression language; the MiniRust layer adds typed memory accesses
+print expr -- the expression language; the MiniRust layer adds typed memory accesses (MiniRust has separate value expressions, `ValueExpr`, and statements, `Statement`)
 @minirust lang/syntax.md:17 lang/syntax.md:285
 print order -- access orders: sequentially consistent or non-atomic
 @minirust mem/concurrent.md:15
@@ -475,7 +475,7 @@ print ls_size_align -- MiniRust's `compute_size_and_align`
 check assume -- MiniRust's `Assume` intrinsic: UB (stuck) if the condition is false
 @minirust lang/step/intrinsics.md:123
 print lock_state -- per-byte lock: being written, or read by `n` readers
-print state -- the byte heap (lock state and abstract byte per location), the global lock and the function heap (block ↦ address, closure)
+print state -- the byte heap (lock state and abstract byte per location), the global lock and the function heap (block ↦ address, closure) (MiniRust's `BasicMemory` holds only the allocations; the lock state, the global lock and the function heap have no counterpart there)
 @minirust mem/basic.md:47
 print σ_map -- apply a memory update to a state (`f $σ σ`)
 print init_mem -- fill a fresh range with uninitialized bytes
@@ -497,7 +497,7 @@ print ls_inc
 print ls_dec
 print is_reading
 print is_reading_S
-print mem_range -- the bytes at `l..` are `bs`, with lock states satisfying `P`
+print mem_range -- the bytes at `l..` are `bs`, with lock states satisfying `P` (MiniRust has no such predicate; the linked `load` reads such a range)
 @minirust mem/basic.md:253
 print mem_alter -- change the lock states of a range
 print mem_write -- write bytes to a range
@@ -554,7 +554,7 @@ print encode_bool -- Booleans
 @minirust lang/representation.md:62
 print encode_int -- the encoding of an integer of type `it` as bytes (little endian)
 @minirust lang/representation.md:81
-print enum_align_ok -- the alignment conditions of an enum layout
+print enum_align_ok -- the alignment conditions of an enum layout (MiniRust's `check_aligned` only checks that the size is a multiple of the alignment; it does not check the alignment of fields)
 @minirust lang/well-formed.md:62
 print enum_layout_ok -- The layout conditions of an enum (not recursive)
 @minirust lang/well-formed.md:215
@@ -571,9 +571,9 @@ print int_align -- The alignment of an integer type: its size if it is a power o
 print int_modulus -- `2 ^ (8 * int_size it)`
 print int_un_op -- MiniRust's `IntUnOp`
 @minirust lang/syntax.md:97
-print le_digits -- Integers
+print le_digits -- Integers (MiniRust only fixes the endianness, `Target::ENDIANNESS`; the integer encoding itself is in libspecr)
 @minirust prelude/target.md:18-19
-print le_value -- the value of a list of little-endian digits
+print le_value -- the value of a list of little-endian digits (MiniRust only fixes the endianness, `Target::ENDIANNESS`; the integer encoding itself is in libspecr)
 @minirust prelude/target.md:18-19
 print lm_align -- The alignment of a metadata; it does not depend on the value, also for an unsized type
 print lm_cells -- the cell region of a layout metadata
@@ -612,7 +612,7 @@ print tagged_align -- the alignment of the tagged variants of an enum
 print tagged_off -- The tagged layout (`repr(C, u8)`-like): the tag at offset 0, the payloads after it, at the tag size rounded up to the alignment of every payload …
 print tagger -- The integers that a tagger writes to mark a variant (MiniRust's `Variant.tagger`): offset, type and value
 @minirust lang/types.md:108
-print tuple_align_ok -- the alignment conditions of a tuple of fields at offsets
+print tuple_align_ok -- the alignment conditions of a tuple of fields at offsets (MiniRust's `check_aligned` only checks that the size is a multiple of the alignment; it does not check the alignment of fields)
 @minirust lang/well-formed.md:62
 print ul_mty -- the MiniRust type of a union of a given layout and field types
 @minirust lang/types.md:54
@@ -659,7 +659,7 @@ print reads_plain -- The reads of a discriminator are on plain bytes (the discri
 print tagger_ranges -- The ranges of the entries of a tagger
 print tagger_reader -- The reader of the integers written by a tagger
 print vars_pb -- The checks of a MiniRust enum are those of the descriptions of its payloads
-print array_offs -- the offsets of the elements of an array
+print array_offs -- the offsets of the elements of an array (MiniRust computes the element offsets inline, in the linked `Array` decode)
 @minirust lang/representation.md:287
 print byte_le -- the less-defined order on bytes: `Uninit` is below everything
 @minirust lang/representation.md:652
@@ -673,11 +673,11 @@ print finish -- the finishing function of a spawned thread
 
 print usize -- MiniRust's `usize`: unsigned, pointer-sized
 @minirust lang/types.md:299
-print isize -- MiniRust's `isize`: signed, pointer-sized
+print isize -- MiniRust's `isize`: signed, pointer-sized (MiniRust has no named `isize`; the linked line builds the same `IntType` for `PtrOffsetFrom`)
 @minirust lang/step/operators.md:449
 print i8 -- MiniRust's `i8`
 @minirust lang/types.md:296
-print u32 -- MiniRust's `u32`
+print u32 -- MiniRust's `u32` (MiniRust has no named `u32`; the linked line builds the same `IntType` as the result type of `CountOnes`)
 @minirust lang/step/operators.md:37
 print PTR_SIZE -- the size of a pointer in bytes
 @minirust prelude/target.md:11
@@ -747,7 +747,7 @@ print Skip -- a step that does nothing
 print Seq -- sequencing
 print Newlft -- the program of a new local lifetime (no operation)
 print Endlft -- the program of the end of a local lifetime (three steps)
-print state' -- the state of the language
+print state' -- the state of the language (its memory part corresponds to MiniRust's `BasicMemory`)
 @minirust mem/basic.md:47
 
 # =========================================================================== 2. Types
