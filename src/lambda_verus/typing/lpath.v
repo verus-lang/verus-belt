@@ -3165,14 +3165,14 @@ Section pctx.
   (** [pctx_mflag K b]: the flag of [pe_wp] at the root of [pctx_place K] for the flag [b] at
       the hole, i.e. whether the programs of the hole need the pointer of the root (with its
       metadata) and not only its address: [b] along the steps that keep the metadata (a
-      struct tail of kind [MKLen], the right part of a slice, an opened node), [false] below
+      struct tail of a wide kind, the right part of a slice, an opened node), [false] below
       the others; a split at [EndLength] needs the metadata of the split slice (for the left
       part, if its own metadata is needed). *)
   Fixpoint pctx_mflag {𝔅 𝔄} (K: pctx 𝔅 𝔄) (b: bool) : bool :=
     match K with
     | PHole => b
     | @GPField _ _ 𝔄 _ _ u _ K la =>
-        pctx_mflag K b && bool_decide ((if u && hnilb la then syn_kind 𝔄 else MKThin) = MKLen)
+        pctx_mflag K b && bool_decide ((if u && hnilb la then syn_kind 𝔄 else MKThin) ≠ MKThin)
     | POpened _ _ _ K => pctx_mflag K b
     | PConcatL K _ px => pctx_mflag K b && px_end px
     | PConcatR _ K px => pctx_mflag K b || px_end px
@@ -3245,16 +3245,16 @@ Section pctx.
   Proof.
     induction K; cbn [pctx_mflag]; intros Hs; try done.
     - destruct u, la; cbn [hnilb andb] in *;
-        try (rewrite bool_decide_false; [by rewrite andb_false_r|done]).
+        try (rewrite bool_decide_false; [by rewrite andb_false_r|tauto]).
       rewrite syn_sized_tstruct in Hs. rewrite syn_kind_sized //.
-      rewrite bool_decide_false; [by rewrite andb_false_r|done].
+      rewrite bool_decide_false; [by rewrite andb_false_r|tauto].
     - exfalso. by apply (syn_sized_slice _ Hs).
     - exfalso. by apply (syn_sized_slice _ Hs).
     - by apply IHK.
   Qed.
 
   (** A root whose metadata the address of the hole needs is fat. *)
-  Lemma pctx_mflag_kind {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_mflag K false = true → syn_kind 𝔄 = MKLen.
+  Lemma pctx_mflag_kind {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_mflag K false = true → syn_kind 𝔄 ≠ MKThin.
   Proof.
     induction K; cbn [pctx_mflag]; intros Hm; try done; try by apply IHK.
     apply andb_prop in Hm as [_ Hk%bool_decide_eq_true]. destruct u, la; cbn [hnilb andb] in Hk; try done.
@@ -3309,7 +3309,7 @@ Section pctx.
       rewrite ?(pe_load_nl _ _ q1) ?(pe_load_nl _ _ q2) // ?Ha //.
     - (* GPField *)
       set k := (if u && hnilb la then syn_kind 𝔄 else MKThin) in Hp |- *.
-      destruct k; try done. rewrite /widen Hp //. by rewrite Hm.
+      destruct k; try done; rewrite /widen Hp // Hm; by apply bool_decide_eq_true_2.
     - (* PConcatL *) destruct (px_end px) eqn:He; [|done]. by rewrite Hp // Hm.
     - (* PConcatR *) destruct (px_end px) eqn:He; [by rewrite Hp // orb_true_r|done].
     - (* PConcatR *) by rewrite /sub_ptr Hp // Hm.
@@ -3358,7 +3358,7 @@ Section pctx.
   (** ** The metadata along the place of the hole ([design_docs/place-expressions.md], §5.2)
 
       [pctx_mflag K b]: the flag of [pe_wp] at the root of [pctx_place K] for the flag [b] at
-      the hole: [b] along the steps that keep the metadata (a struct tail of kind [MKLen], the
+      the hole: [b] along the steps that keep the metadata (a struct tail of a wide kind, the
       right part of a slice, an opened node), [false] below the others; a split at [EndLength]
       needs the metadata of the split slice (for the left part, if its own metadata is needed).
       [pctx_ptail K c]: the hole is on a tail path ([pctx_fat]) below the last pointer step of
@@ -3394,8 +3394,10 @@ Section pctx.
     syn_kind 𝔅 = MKLen ∧ pctx_ptail K false = false.
   Proof.
     induction K; cbn [pctx_mflag pctx_ptail]; intros Ht Hf Hk; try done; try by apply IHK.
-    - apply andb_prop in Ht as [Ht Hb%bool_decide_eq_true]. rewrite Hb andb_true_r in Hf.
-      rewrite andb_false_r. apply IHK; [done|done|]. by destruct (u && hnilb la).
+    - apply andb_prop in Ht as [Ht Hb%bool_decide_eq_true].
+      rewrite bool_decide_true // andb_true_r in Hf.
+      rewrite andb_false_r. apply IHK; [done|done|].
+      destruct u, la; cbn [hnilb andb] in Hb; try done. by rewrite /= fmap_app last_snoc in Hk.
     - apply andb_prop in Ht as [Ht He]. rewrite He andb_true_r in Hf. by apply IHK.
     - apply orb_false_iff in Hf as [Hf He]. rewrite He orb_false_r in Ht. by apply IHK.
   Qed.
@@ -3410,7 +3412,7 @@ Section pctx.
       intros Hm Hf Hl Hs; try done; try by apply (IHK c c0).
     - destruct u, la; cbn [hnilb andb] in *; try done.
       destruct (pctx_mflag K false) eqn:HmK.
-      + exfalso. have Hk := pctx_mflag_kind K HmK. rewrite Hk bool_decide_true // in Hf.
+      + exfalso. have Hk := pctx_mflag_kind K HmK. by rewrite bool_decide_true in Hf.
       + by apply (IHK c c0).
     - destruct Hm as [_ Hm], Hl as [HfK Hl].
       have HmK : pctx_mflag K false = false.
@@ -3424,14 +3426,14 @@ Section pctx.
   Qed.
 
   (** The metadata of the field of a struct along a tail step: that of the struct, if
-      the field is of kind [MKLen]; none otherwise. *)
+      the field is of a wide kind; none otherwise. *)
   Lemma pctx_field_pm {𝔄lb 𝔄 𝔄la} L u (la: hlist lty 𝔄la)
       (x: ~~(gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))) (c: bool) pm :
     (c → pm = syn_pmeta x) →
-    (u && hnilb la && c → (if u && hnilb la then syn_kind 𝔄 else MKThin) = MKLen →
-      pm_kind pm = MKLen) ∧
+    (u && hnilb la && c → (if u && hnilb la then syn_kind 𝔄 else MKThin) ≠ MKThin →
+      pm_kind pm = (if u && hnilb la then syn_kind 𝔄 else MKThin)) ∧
     (u && hnilb la && c →
-      match (if u && hnilb la then syn_kind 𝔄 else MKThin) with MKLen => pm | MKThin => PMThin end =
+      (if (if u && hnilb la then syn_kind 𝔄 else MKThin) is MKThin then PMThin else pm) =
       syn_pmeta (phd (psepr (Xl:=𝔄lb) (Yl:=𝔄 :: 𝔄la) x))).
   Proof.
     intros Hc. destruct u; [|split; intros []]. destruct la as [|? ? ? ?]; [|split; intros []].
@@ -3447,7 +3449,7 @@ Section pctx.
       MiniRust's [place.ptr.thin_pointer] of the place expression of the hole ([pe_addr]; field
       offsets, and a load per pointer, at the metadata kind of its referent: a fat pointer for
       a slice). [pctx_ptr K e] is the pointer to the hole (MiniRust's [place.ptr], [pe_ptr]):
-      fat exactly when the hole has the kind [MKLen] ([design_docs/place-expressions.md],
+      fat exactly when the hole has a wide kind ([design_docs/place-expressions.md],
       §4.4). *)
   Definition pctx_expr {𝔅 𝔄} (K: pctx 𝔅 𝔄) (e: expr) : expr := pe_addr (pctx_place K (PEAt e)).
   Definition pctx_ptr {𝔅 𝔄} (K: pctx 𝔅 𝔄) (e: expr) : expr := pe_ptr (pctx_place K (PEAt e)).
@@ -3530,11 +3532,15 @@ Section pctx.
     WP shr_root_expr 𝔄 e @ E {{ w, ⌜w = #l⌝ ∗ P }}.
   Proof.
     iIntros (Hk) "WP". rewrite -Hk.
-    destruct pm as [|len]; simpl; [iApply (wp_wand with "WP"); by iIntros (?) "[-> $]"|].
-    wp_bind e. iApply (wp_wand with "WP"). iIntros (?) "[-> P]". simpl.
-    eapply (tac_wp_pure []); [apply (pure_proj 0 [VPtr l; VInt (Z.of_nat len)] (VPtr l))
-      |done|tc_solve|].
-    simpl. iApply wp_value. by iFrame.
+    destruct pm as [|len|vt m]; simpl; [iApply (wp_wand with "WP"); by iIntros (?) "[-> $]"| |].
+    - wp_bind e. iApply (wp_wand with "WP"). iIntros (?) "[-> P]". simpl.
+      eapply (tac_wp_pure []); [apply (pure_proj 0 [VPtr l; VInt (Z.of_nat len)] (VPtr l))
+        |done|tc_solve|].
+      simpl. iApply wp_value. by iFrame.
+    - wp_bind e. iApply (wp_wand with "WP"). iIntros (?) "[-> P]". simpl.
+      eapply (tac_wp_pure []); [apply (pure_proj 0 [VPtr l; VPtr vt] (VPtr l))
+        |done|tc_solve|].
+      simpl. iApply wp_value. by iFrame.
   Qed.
 
   Lemma wp_root_expr {𝔄} E (e: expr) (l: loc) (x: ~~𝔄) (P: iProp Σ) :
@@ -3588,9 +3594,9 @@ Section pctx.
 
   (** The items of a pointer step and of the metadata of a struct field. *)
   Definition deref_actx (k: meta_kind) : list ectx_item :=
-    LoadCtx Na1Ord (ptr_mty k) :: (if k is MKLen then [ProjCtx 0] else []).
+    LoadCtx Na1Ord (ptr_mty k) :: (if k is MKThin then [] else [ProjCtx 0]).
   Definition field_pctx (b: bool) (off: nat) (k: meta_kind) : list ectx_item :=
-    if b then (if k is MKLen then [LetCtx (BNamed "f") (widen_body #off)] else [BinOpLCtx OffsetOp #off])
+    if b then (if k is MKThin then [BinOpLCtx OffsetOp #off] else [LetCtx (BNamed "f") (widen_body #off)])
     else [BinOpLCtx OffsetOp #off].
 
   Fixpoint pctx_ctx {𝔅 𝔄} (K: pctx 𝔅 𝔄) (b: bool) : list ectx_item :=
@@ -4596,11 +4602,11 @@ Section pctx.
     - destruct x; [done|]. by rewrite /= IHK1.
   Qed.
 
+  (** The value of a pointer determines its address (not its metadata: the MiniRust type of
+      the referent of a trait object is not part of the value). *)
   Lemma ptr_value_inj l pm l' pm' :
-    MLitV (ptr_value l pm) = MLitV (ptr_value l' pm') → l = l' ∧ pm = pm'.
-  Proof.
-    intros Hv. destruct pm, pm'; simpl in Hv; simplify_eq; split; try done; f_equal; lia.
-  Qed.
+    MLitV (ptr_value l pm) = MLitV (ptr_value l' pm') → l = l'.
+  Proof. intros Hv. by destruct pm, pm'; simpl in Hv; simplify_eq. Qed.
 
   (** ** The place of a projection
 

@@ -941,7 +941,7 @@ Section minirust_ops.
     eapply (type_un_op_instr (rptr_ty MKLen) (int_ty usize) _ (λ x, Z.of_nat (pm_len x.2))
       (λ _, True)); [|done|done].
     intros [l pm] w Hw _. rewrite -ty_val_eq in Hw. apply syn_val_rptr in Hw as (Hk & -> & _ & Hn).
-    destruct pm as [|m]; [done|]. eexists. split; [done|]. by apply int_ty_val.
+    destruct pm as [|m|]; [done| |done]. eexists. split; [done|]. by apply int_ty_val.
   Qed.
 
   (** ** Size and alignment ([ComputeSize], [ComputeAlign]) of the layout [ls], from the

@@ -353,7 +353,7 @@ Section proj_whole.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | |? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH];
       simpl; try done; try (intros; by apply IH).
     intros [[Hu Hl]%andb_prop Hf]%andb_prop Hk. rewrite IH //=. rewrite Hu Hl /=.
-    apply bool_decide_eq_true. by rewrite -(proj1 (pctx_fat_true K true Hf)).
+    apply bool_decide_eq_true. by rewrite -(proj1 (pctx_fat_true K true Hf)) Hk.
   Qed.
 
   (** Below a unique borrow of a fat referent, a borrowed place that does not need the metadata
@@ -381,8 +381,8 @@ Section proj_whole.
     { rewrite (_: fill (pctx_pctx K') (MLitV (ptr_value l pm)) =
         pctx_vptr (PUniq α K') (MLitV (ptr_value l pm))); [|by rewrite pctx_vptr_uniq_pctx Hm].
       exact (pctx_beval_vptr (PUniq α K') _ Hok). }
-    destruct (syn_kind ℭ) eqn:Hk.
-    { rewrite (pm_kind_thin pm) //.
+    destruct (decide (syn_kind ℭ = MKThin)) as [Hk|Hk].
+    { rewrite (pm_kind_thin pm); [|by rewrite Hpm].
       rewrite (_: fill (pctx_pctx K') #l = pctx_vptr (PUniq α K') (MLitV (ptr_value l PMThin)));
         [|by rewrite pctx_vptr_uniq_pctx Hm Hk].
       exact (pctx_beval_vptr (PUniq α K') _ Hok). }
@@ -574,8 +574,8 @@ Section proj_whole.
         pctx_vptr (PShr α K') (MLitV (ptr_value l pm))); [|by rewrite pctx_vptr_shr_pctx Hm].
       exact (type_share_place_instr E L I _ (PShr α K') α (OfTy ty) ty (OfTy ty) HS
         (conj eq_refl eq_refl) Incl Alv). }
-    destruct (syn_kind ℭ) eqn:Hk.
-    { rewrite (pm_kind_thin pm) //.
+    destruct (decide (syn_kind ℭ = MKThin)) as [Hk|Hk].
+    { rewrite (pm_kind_thin pm); [|by rewrite Hpm].
       rewrite (_: fill (pctx_pctx K') #l = pctx_vptr (PShr α K') (MLitV (ptr_value l PMThin)));
         [|by rewrite pctx_vptr_shr_pctx Hm Hk].
       exact (type_share_place_instr E L I _ (PShr α K') α (OfTy ty) ty (OfTy ty) HS
@@ -583,7 +583,7 @@ Section proj_whole.
     (* Below a fat referent, a place that does not need its metadata is sized. *)
     have ?: Sized 𝔅.
     { move: HS. rewrite /pctx_shr_bor_ok /Sized /=. destruct (syn_sized 𝔅); [done|].
-      destruct (syn_kind 𝔅) eqn:Hk𝔅; [done|]. simpl. intros Hf.
+      destruct (syn_kind 𝔅) eqn:Hk𝔅; [done| |done]. simpl. intros Hf.
       apply Is_true_true_1, orb_true_iff in Hf as [Hf|Hf].
       - rewrite pctx_sfat_mflag in Hm; [done|done|done].
       - by apply Hrm in Hf. }
@@ -609,8 +609,8 @@ Section proj_whole.
         [|by rewrite pctx_vexpr_shr_actx Hm].
       exact (type_read_place_instr E L I _ (PShr α K') (OfTy ty) ty static (conj eq_refl eq_refl)
         HCp Alv'). }
-    destruct (syn_kind ℭ) eqn:Hk.
-    { rewrite (pm_kind_thin pm) //.
+    destruct (decide (syn_kind ℭ = MKThin)) as [Hk|Hk].
+    { rewrite (pm_kind_thin pm); [|by rewrite Hpm].
       rewrite (_: fill (pctx_actx K') #l = pctx_vexpr (PShr α K') (MLitV (ptr_value l PMThin)));
         [|by rewrite pctx_vexpr_shr_actx Hm Hk].
       exact (type_read_place_instr E L I _ (PShr α K') (OfTy ty) ty static (conj eq_refl eq_refl)

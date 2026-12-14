@@ -408,7 +408,9 @@ Lemma pure_un_op op v v' :
 Proof.
   intros Hv _. apply nsteps_once, pure_base_step_pure_step. constructor.
   - intros σ. do 3 eexists. by econstructor.
-  - intros σ κ e' σ' efs Hstep. inv_head_step. done.
+  - intros σ κ e' σ' efs Hstep. inv_head_step; [done|].
+    match goal with H : vt_op_eval _ _ _ = Some _ |- _ => apply vt_op_eval_un_op in H end.
+    by simplify_eq.
 Qed.
 
 Global Instance pure_ne_int n1 n2 :
@@ -809,6 +811,65 @@ Proof.
   { apply bool_decide_ext. rewrite Z.compare_eq_iff. split; [by intros []%Hne|by intros ->]. }
   by iFrame.
 Qed.
+
+(** ** Vtables *)
+Local Instance VPtr_inj : Inj (=) (=) VPtr.
+Proof. by intros ?? [=]. Qed.
+
+(** [VtAlloc sz al (ms)]: a new vtable, at a valid address. A vtable for which there is no
+    address does not return ([VtAllocOomS]). *)
+Lemma wp_vt_alloc E sz al ms :
+  is_pow2 al → Nat.divide al sz →
+  {{{ True }}} VtAlloc sz al (MLit (VTuple (VPtr <$> ms))) @ E
+  {{{ l, RET MLitV (VPtr l); ⌜ptr_valid l⌝ ∗ l ↦ᵛᵗ VTable sz al ms }}}.
+Proof.
+  iIntros (Hal Hsz Φ) "_ HΦ". iLöb as "IH". iApply wp_lift_base_step; [done|].
+  iIntros (σ1 stepcnt κ κs n') "[Hσ Ht]". iApply fupd_mask_intro; [set_solver|].
+  iIntros "Hclose". iSplit.
+  { iPureIntro. destruct (decide (∃ a, fn_addr_ok σ1 a)) as [[a Ha]|].
+    - eexists _, _, _, _. apply (VtAllocS _ _ _ (fresh_block σ1) a); [done|done| |done].
+      apply fresh_block_unused.
+    - eexists _, _, _, _. by apply VtAllocOomS. }
+  iNext; iIntros (e2 σ2 efs Hstep) "credit". iMod "Hclose" as "_". inv_head_step.
+  - match goal with Ha : fn_addr_ok _ ?a |- _ => have [Hv _] := Ha end.
+    iMod (heap_vt_alloc with "Hσ") as "[$ Hf]"; [done..|].
+    iMod (time_interp_step with "Ht") as "$". iModIntro. iSplit; [|done].
+    iApply wp_value. iApply "HΦ". iFrame. iPureIntro. move: Hv. by rewrite /ptr_valid /ptr_valid_range.
+  - iMod (time_interp_step with "Ht") as "Ht". iModIntro. iFrame "Hσ Ht".
+    iSplitL; [|done]. iApply "IH". by iNext.
+Qed.
+
+(** The operators that read the vtable at [l] ([VtSizeOp], [VtAlignOp], [VtMethodOp i]). *)
+Lemma wp_vt_op E l vt op v :
+  vt_op_eval (λ _, Some vt) op (VPtr l) = Some v →
+  {{{ l ↦ᵛᵗ vt }}} UnOp op (MLit (VPtr l)) @ E {{{ RET MLitV v; True }}}.
+Proof.
+  iIntros (Hop Φ) "Hv HΦ". iApply wp_lift_atomic_base_step_no_fork; auto.
+  iIntros (σ1 stepcnt κ κs n') "[Hσ Ht] !>".
+  iDestruct (heap_vt_lookup with "Hσ Hv") as %Hl.
+  have Hop' : vt_op_eval (vt_lookup σ1) op (VPtr l) = Some v.
+  { rewrite -Hop. by destruct op; rewrite /= ?Hl. }
+  iSplit. { iPureIntro. eexists _, _, _, _. by apply UnOpVtS. }
+  iNext; iIntros (e2 σ2 efs Hstep) "credit"; inv_head_step.
+  - exfalso. have := vt_op_eval_un_op _ _ _ _ Hop'. intros; congruence.
+  - iMod (time_interp_step with "Ht") as "$". iModIntro. iSplit; [done|].
+    iFrame "Hσ". by iApply "HΦ".
+Qed.
+
+Lemma wp_vt_size E l vt :
+  {{{ l ↦ᵛᵗ vt }}} UnOp VtSizeOp (MLit (VPtr l)) @ E
+  {{{ RET MLitV (VInt (Z.of_nat vt.(vt_size))); True }}}.
+Proof. by apply wp_vt_op. Qed.
+
+Lemma wp_vt_align E l vt :
+  {{{ l ↦ᵛᵗ vt }}} UnOp VtAlignOp (MLit (VPtr l)) @ E
+  {{{ RET MLitV (VInt (Z.of_nat vt.(vt_align))); True }}}.
+Proof. by apply wp_vt_op. Qed.
+
+Lemma wp_vt_method E l vt i m :
+  vt.(vt_methods) !! i = Some m →
+  {{{ l ↦ᵛᵗ vt }}} UnOp (VtMethodOp i) (MLit (VPtr l)) @ E {{{ RET MLitV (VPtr m); True }}}.
+Proof. intros Hm. apply wp_vt_op. by rewrite /= Hm. Qed.
 
 (** ** Typed loads *)
 Lemma wp_load_sc E l m bs v :

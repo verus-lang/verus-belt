@@ -63,7 +63,8 @@ Section uninit_box.
     { rewrite /ty_vvalid in Hvv. destruct (syn_sized _); [done|apply Hvv]. }
     have Hv := lm_vmty_invalid_size _ _ _ Hvr.
     have Hk : lm_kind (`lm) = pm_kind (syn_pmeta m) by rewrite syn_kind_pmeta.
-    have Hsz := ls_size_align_lm _ _ Hk Hv.
+    have Hnd : lm_hasdyn (`lm) = false by rewrite -(wf_ulm_uninit lm) lm_hasdyn_uninit_meta.
+    have Hsz := ls_size_align_lm _ _ Hk Hnd Hv.
     have Hpow : is_pow2 (lm_align (`lm)) by apply lm_wf_align, wf_ulm_wf.
     iEval (rewrite (own_blk_box_ty (uninit lm)) freeable_sz_full) in "Free".
     wp_bind (UnOp MetaOp _).

@@ -331,7 +331,7 @@ Section gcells_defs.
 
   Global Instance gcells_timeless l m fv : Timeless (gcells l m fv).
   Proof.
-    revert l m. induction fv as [z|b|lp|fvs IH|t d IH|g|cs ces IH] using FValue_ind'; intros l m; simpl;
+    revert l m. induction fv as [z|b|lp|fvs IH|t d IH|g|cs ces IH|vt mv fv IH] using FValue_ind'; intros l m; simpl;
       try apply _.
     - destruct m as [| | |fs sz al| |]; try apply _. generalize 0%nat.
       induction IH as [|fv fvs Hfv _ IH']; intros k; [apply _|].
@@ -379,7 +379,7 @@ Section gcells_defs.
 
   Lemma gcells_mcells l m fv : gcells l m fv ⊣⊢ [∗ list] c ∈ mcells m fv, gcell_at l c.
   Proof.
-    revert l m. induction fv as [z|b|lp|fvs IH|t d IH|g|cs ces IH] using FValue_ind'; intros l m.
+    revert l m. induction fv as [z|b|lp|fvs IH|t d IH|g|cs ces IH|vt mv fv IH] using FValue_ind'; intros l m.
     1-3: simpl; rewrite ?big_sepL_nil; iSplit; by iIntros.
     - destruct m as [| | |fs sz al| |]; try (simpl; rewrite ?big_sepL_nil; iSplit; by iIntros).
       rewrite gcells_tuple mcells_tuple big_sepL_concat_imap.
@@ -397,6 +397,7 @@ Section gcells_defs.
       destruct (fs !! e.1) as [[o fm]|]; [|simpl; rewrite ?big_sepL_nil; iSplit; by iIntros].
       rewrite He /mshift big_sepL_fmap. apply big_sepL_proper=> j c _. by rewrite gcell_at_shift.
       done.
+    - simpl; rewrite ?big_sepL_nil; iSplit; by iIntros.
   Qed.
 
   (** ** Bytes at their locations *)

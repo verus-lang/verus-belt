@@ -447,7 +447,8 @@ Proof.
   { by rewrite (sem_pmeta_tstruct v) lm_vmty_tstruct. }
   apply (pbrel_gstruct_fill _ _ _ _ _ _ _ _ _ _ Hm).
   - rewrite fst_zip; [|rewrite !length_app HlH /=; lia].
-    rewrite tstruct_goffs_snoc. rewrite /mt lm_vmty_align /syn_align /syn_mty lm_align_mty. done.
+    rewrite tstruct_goffs_snoc. rewrite /mt lm_vmty_align ?syn_meta_nodyn // /syn_align /syn_mty lm_align_mty.
+    done.
   - by rewrite Hbs Hm.
   - apply (Forall2_zip_fst (λ m (fbs: list fbyte), length fbs = mty_size m)); [rewrite !length_app HlH /=; lia|]. apply Forall2_app.
     + clear -Hlh. induction Hlh; constructor; done.

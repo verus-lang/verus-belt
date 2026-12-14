@@ -5199,9 +5199,9 @@ Section unfold.
     intros Hv Hk. destruct 𝔄; try done.
     - by match goal with b: bool |- _ => destruct b end.
     - match goal with |- context [sliceₛ ?𝔅] => move: Hv Hk; rewrite /= /slice_meta;
-        rewrite /syn_sized /syn_bsize /syn_mty; destruct (syn_meta 𝔅) as [em| | |] end;
+        rewrite /syn_sized /syn_bsize /syn_mty; destruct (syn_meta 𝔅) as [em| | | |] end;
         [|done..]. intros _.
-      destruct pm as [|n]; [done|]. intros _. cbn [lm_vmty]. by rewrite mty_size_array.
+      destruct pm as [|n|]; [done| |done]. intros _. cbn [lm_vmty]. by rewrite mty_size_array.
   Qed.
 
   (** MiniRust's [ComputeSize] ([SizeOfOp]) of the layout of [𝔄] ([lm_strategy]), at the
@@ -5212,7 +5212,7 @@ Section unfold.
     ls_size_align (lm_strategy (syn_meta 𝔄)) (pm_mval pm) = Some (syn_msize 𝔄 pm, syn_align 𝔄).
   Proof.
     intros Hv Hk Hr. rewrite (syn_msize_vmty 𝔄 pm) // in Hr |- *.
-    rewrite ls_size_align_lm; [|by rewrite -syn_kind_meta|by eapply lm_vmty_invalid_size].
+    rewrite ls_size_align_lm; [|by rewrite -syn_kind_meta|apply syn_meta_nodyn|by eapply lm_vmty_invalid_size].
     by rewrite /syn_align /syn_mty lm_align_mty.
   Qed.
 

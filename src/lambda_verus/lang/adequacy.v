@@ -18,7 +18,7 @@ Class lrustGpreS Σ := HeapGpreS {
   #[global] lrustGpreS_heap_na_inv :: na_invG Σ;
   #[global] lrustGpreS_atomic_lock_ctr :: alc_logicG Σ;
   #[global] lrustGpreS_time :: timePreG Σ;
-  #[global] lrustGpreS_fns :: ghost_mapG Σ minirust.block (Z * lang.val)
+  #[global] lrustGpreS_fns :: ghost_mapG Σ minirust.block (Z * fn_entry)
 }.
 
 Definition lrustΣ : gFunctors :=
@@ -28,7 +28,7 @@ Definition lrustΣ : gFunctors :=
     GFunctor (gmap_viewRF nat (agreeRF (prodOF (leibnizO (loc * list abyte)) (laterOF idOF))));
     alc_logicΣ;
     na_invΣ;
-    ghost_mapΣ minirust.block (Z * lang.val)
+    ghost_mapΣ minirust.block (Z * fn_entry)
     ].
 Global Instance subG_heapPreG {Σ} : subG lrustΣ Σ → lrustGpreS Σ.
 Proof. solve_inG. Qed.
@@ -42,7 +42,7 @@ Proof.
   eapply (adequacy_util.wp_strong_adequacy Σ _); [|done]=>?.
   iMod (own_alloc ((gmap_view_auth (V:=agreeR (leibnizO bval)) (DfracOwn 1) ∅, ε) : memR))
     as (bγ) "Hbγ"; first by split; [apply gmap_view_auth_valid|].
-  iMod (ghost_map_alloc_empty (K:=minirust.block) (V:=Z * lang.val)) as (nγ) "Hnγ".
+  iMod (ghost_map_alloc_empty (K:=minirust.block) (V:=Z * fn_entry)) as (nγ) "Hnγ".
   iMod (own_alloc (● (∅ : heap_freeableUR))) as (fγ) "Hfγ";
     first by apply auth_auth_valid.
   iMod (own_alloc (gmap_view_auth (V:=agreeR (prodO (leibnizO (loc * list abyte))

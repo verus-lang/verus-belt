@@ -1097,7 +1097,7 @@ Section drop_boxes.
       rewrite (lm_vmty_sized 𝔗) // lm_vmty_sized //.
       rewrite syn_mty_struct /struct_fields struct_offs_tail_sized fmap_app /=. by eexists _, _.
     - cbn [lm_vmty]. eexists _, _. rewrite /sl_mty /tail_sized_layout /=.
-      by rewrite lm_vmty_align /syn_align /syn_mty lm_align_mty.
+      by rewrite lm_vmty_align ?syn_meta_nodyn // /syn_align /syn_mty lm_align_mty.
   Qed.
 
   Lemma mem_bytes_gstruct l L u 𝔄l pm :
@@ -1297,7 +1297,7 @@ Section drop_boxes.
       + (* an unsized pointee: the size from the metadata in the cell *)
         rewrite /lty_sized in Hs. destruct Hok as (Hr & [Hs'|(HK & Hpv & Hal' & Hv)] & _);
           [by rewrite Hs in Hs'|].
-        destruct pm' as [|n']; [by rewrite HK in Hk'|].
+        destruct pm' as [|n'|]; [by rewrite HK in Hk'| |by rewrite HK in Hk'].
         wp_bind (drop_boxes lt (ptr_load_expr 𝔄 e)).
         iApply (IH (m + 1) (k + 1) (PMLen n') l' (ptr_load_expr 𝔄 e) (R ∗ ptr_vcell l l' (PMLen n'))%I
           _ Hf' Hk' _ ltac:(lia) Hev' with "[$R $Pt] M").
@@ -1353,7 +1353,7 @@ Section drop_boxes.
     - (* ResUniqLty *) iApply wp_value. iDestruct "M" as "[M _]". by iApply ("HΦ" with "R M").
     - (* Moved *) iApply wp_value. iDestruct "M" as "[M _]". by iApply ("HΦ" with "R M").
     - (* SliceLty *)
-      iApply wp_value. iApply ("HΦ" with "R"). destruct pm as [|n]; [done|].
+      iApply wp_value. iApply ("HΦ" with "R"). destruct pm as [|n|]; [done| |done].
       by iApply mem_bytes_elems.
     - (* ArrayLty *)
       apply andb_true_iff in Hf as [Hs Hf]. cbn [lty_omem_gen]. iDestruct "M" as (->) "M".
@@ -1371,7 +1371,7 @@ Section drop_boxes.
       apply andb_true_iff in Hf as [[Hend Hf1]%andb_true_iff Hf2]. apply negb_true_iff in Hend.
       cbn [drop_boxes]. rewrite Hend. cbn [lty_omem_gen].
       iDestruct "M" as ([Hok Hle]) "[M1 M2]".
-      destruct pm as [|k0]; [done|]. simpl in Hle.
+      destruct pm as [|k0|]; [done| |done]. simpl in Hle.
       have ? := px_expr_closed px (syn_bsize 𝔄) Hend.
       have ?: Closed [] (drop_boxes lt2 (e +ₗ px_expr px (syn_bsize 𝔄))%E)
         by apply drop_boxes_closed; apply _.
@@ -1439,7 +1439,7 @@ Section oplace.
     destruct Hvr as (Hr & [?|(_ & Hpv & Hal & Hv)] & Hk); [done|].
     set pm := syn_pmeta x₀ in Hr Hpv Hal Hk Hp |- *.
     have Hpm : prfn_pmeta (lty_rfn lt x₀ ζm []) = pm by apply lty_rfn_pmeta.
-    destruct pm as [|n'] eqn:Hpm'; [by rewrite HK in Hk|].
+    destruct pm as [|n'|] eqn:Hpm'; [by rewrite HK in Hk| |by rewrite HK in Hk].
     iMod (llctx_interp_make_guarded with "L") as (γ) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [solve_ndisj|]. iIntros "£ _".

@@ -311,7 +311,7 @@ Section two_phase.
       rewrite -(val_own_intro_sep _ _ _ _ _ D); [|done|].
       2: { rewrite -ty_val_eq. apply syn_val_uniq_bor_gen. split; [done|].
         have := ptr_val_vvalid ty lK y Hv. rewrite /ptr_val.
-        case_decide; [|done]. case_match; [done|]. case_decide; [|done]. naive_solver. }
+        case_decide; [|done]. case_match; [done|..]; case_decide; naive_solver. }
       iFrame "⧖ Inh2 RV". iSplit; [iApply "Incl"|]. iSplit; [done|]. iSplit; [done|].
       iPureIntro. lia. }
     iSplit; [|done]. iExists _. iSplit; [done|].
@@ -481,7 +481,7 @@ Section two_phase.
       rewrite -(val_own_intro_sep _ _ _ _ _ D); [|done|].
       2: { rewrite -ty_val_eq. apply syn_val_uniq_bor_gen. split; [done|].
         have := ptr_val_vvalid ty lK y Hv. rewrite /ptr_val.
-        case_decide; [|done]. case_match; [done|]. case_decide; [|done]. naive_solver. }
+        case_decide; [|done]. case_match; [done|..]; case_decide; naive_solver. }
       iFrame "⧖ Inh2 RV". iSplit; [iApply "Incl"|]. iSplit; [done|]. iSplit; [done|].
       iPureIntro. lia. }
     iSplit; [|done]. iExists _. iSplit; [done|].

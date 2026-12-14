@@ -36,7 +36,8 @@ Section pcell_slice.
   Lemma syn_vmty_pcell_slice {𝔄} `{Hs: !Sized 𝔄} (g: ~~(pcellₛ (syn_wlm (sliceₛ 𝔄)))) :
     syn_vmty g = array_mty (syn_mty 𝔄) (pcell_slice_len g).
   Proof.
-    rewrite /syn_vmty syn_pmeta_pcell_slice /= lm_vmty_cell_meta. move: Hs.
+    rewrite /syn_vmty syn_pmeta_pcell_slice /= lm_vmty_cell_meta;
+      [|rewrite /slice_meta; by destruct (syn_meta 𝔄)]. move: Hs.
     rewrite /Sized /syn_sized /syn_mty. by destruct (syn_meta 𝔄).
   Qed.
 
@@ -44,8 +45,8 @@ Section pcell_slice.
   Lemma syn_vmty_pcell_sized {𝔄} `{Hs: !Sized 𝔄} (g: ~~(pcellₛ (syn_wlm 𝔄))) :
     syn_vmty g = syn_mty 𝔄.
   Proof.
-    rewrite /syn_vmty /= lm_vmty_cell_meta. move: Hs.
-    rewrite /Sized /syn_sized /syn_mty. by destruct (syn_meta 𝔄).
+    move: Hs. rewrite /Sized /syn_sized /syn_vmty /syn_mty /=.
+    by destruct (syn_meta 𝔄).
   Qed.
 
   Lemma syn_vmty_pcell_array {𝔄} n (g: ~~(pcellₛ (syn_wlm (arrayₛ n 𝔄)))) :

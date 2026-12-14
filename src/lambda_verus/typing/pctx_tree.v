@@ -2454,7 +2454,7 @@ Section pctx_tree.
       iApply (IH _ _ _ _ _ _ _ _ _ _ _ _ _ R with "BK [H] Own [Ht Hf SibA SibB Pad C]"); [done|done|done|..].
       + cbn [pe_wp].
         iDestruct (pe_wp_flag_le _ ((pctx_mflag K false && (u && hnilb la && c)) &&
-          bool_decide ((if u && hnilb la then syn_kind 𝔄f else MKThin) = MKLen)) with "H") as "H".
+          bool_decide ((if u && hnilb la then syn_kind 𝔄f else MKThin) ≠ MKThin)) with "H") as "H".
         { destruct (pctx_mflag K false), (u && hnilb la), c, (bool_decide _); (clear IH; naive_solver). }
         iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> %Hc] R]". iFrame "R".
         destruct (pctx_mflag K false) eqn:Hmf.
@@ -2464,7 +2464,7 @@ Section pctx_tree.
           destruct (pctx_field_pm L true la x true pmr (λ _, Hpm)) as [H1 H2].
           rewrite /= Hn in H1 H2. iPureIntro. split; [intros _; by apply H1|].
           split; [done|]. intros _ _. split; [by apply H2|].
-          destruct (syn_kind 𝔄f); [exact I|done].
+          destruct (syn_kind 𝔄f); [exact I|done|done].
         * destruct (u && hnilb la && c) eqn:Hc'; last first.
           { iPureIntro. split; [by intros []|]. split; [done|by intros []]. }
           destruct (pctx_fat K true) eqn:Hf.
@@ -2474,7 +2474,7 @@ Section pctx_tree.
           destruct (pctx_field_pm L true la x true pmr (λ _, Hpm)) as [H1 H2].
           rewrite /= Hn in H1 H2. iPureIntro. split; [by intros []|].
           split; [done|]. intros _ _. split; [by apply H2|].
-          destruct (syn_kind 𝔄f); [exact I|done].
+          destruct (syn_kind 𝔄f); [exact I|done|done].
       + iIntros (pm') "R Own". iApply ("C" with "R"). iExists a, b, c', bs. iFrame.
     - iIntros "H (%tπ' & Pt & %Hvr & Fr & %Hd & %Hpin & %Hpin2 & %Hmp & Own) C".
       iApply (IH _ _ [] _ _ _ _ _ _ _ _ _ true
@@ -2532,8 +2532,9 @@ Section pctx_tree.
         * destruct (px_end px) eqn:Hend; [by have := He eq_refl|].
           iPureIntro. split; [done|]. split; [by destruct (pctx_mflag K false)|].
           split; [|by intros []].
-          destruct pmr as [|nn]; simpl;
-            [rewrite (px_len_nend px 0 (length x) Hend)|rewrite (px_len_nend px nn (length x) Hend)]; done.
+          destruct pmr as [|nn|]; simpl;
+            [rewrite (px_len_nend px 0 (length x) Hend)|rewrite (px_len_nend px nn (length x) Hend)
+            |rewrite (px_len_nend px 0 (length x) Hend)]; done.
       + iIntros (pm') "R Own". iApply ("C" with "R"). iSplit; [done|]. iExists t1, t2. by iFrame.
     - iIntros "H (%Hp & %t1 & Ht & Own) C".
       iApply (IH _ _ _ _ _ _ _ _ _ _ _ _ false with "BK [H] Own [Ht C]"); [done|done|done|..].

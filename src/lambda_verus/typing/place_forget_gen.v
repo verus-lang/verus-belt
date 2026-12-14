@@ -105,7 +105,7 @@ Section forget_gen.
     - (* OfRes *) by iDestruct "M" as "[M _]".
     - (* ResUniqLty *) by iDestruct "M" as "[M _]".
     - (* Moved *) by iDestruct "M" as "[M _]".
-    - (* SliceLty *) destruct pm as [|n]; [done|]. by iApply mem_bytes_elems.
+    - (* SliceLty *) destruct pm as [|n|]; [done| |done]. by iApply mem_bytes_elems.
     - (* ArrayLty *)
       apply andb_true_iff in Hf as [Hs Hf]. iDestruct "M" as (->) "M". rewrite Hs.
       have Hs0 := lty_sized_sized _ Hs.
@@ -115,7 +115,7 @@ Section forget_gen.
     - (* ConcatLty *)
       apply andb_true_iff in Hf as [[_ Hf1]%andb_true_iff Hf2].
       iDestruct "M" as ([Hok Hle]) "[M1 M2]".
-      destruct pm as [|k0]; [done|]. simpl in Hle.
+      destruct pm as [|k0|]; [done| |done]. simpl in Hle.
       iDestruct (IH1 with "M1") as "B1"; [done|done|].
       iDestruct (IH2 with "M2") as "B2"; [done|done|].
       rewrite /lty_msize /=.
@@ -152,7 +152,7 @@ Section forget_gen.
   Proof.
     intros Hv Hk. rewrite (syn_msize_vmty 𝔅) //.
     change (mty_size (lm_vmty (syn_meta (ulmₛ 𝔅)) pm) = mty_size (lm_vmty (syn_meta 𝔅) pm)).
-    by rewrite syn_meta_ulm lm_vmty_size_uninit_meta.
+    by rewrite syn_meta_ulm lm_vmty_size_uninit_meta ?syn_meta_nodyn.
   Qed.
 
   (** The facts of a root of [𝔅] at the metadata [pm] are those of uninitialized memory of its
@@ -316,7 +316,7 @@ Section forget_gen.
       - iDestruct (lty_omem_aligned with "M") as %Hal;
           [rewrite /lty_freeb Hf andb_true_r; by apply Is_true_true|].
         iPureIntro. split_and!; [|by apply syn_vsized_sized|by rewrite Hal_eq|by left].
-        rewrite /lm syn_ulm_meta lm_valid_uninit_meta. rewrite /syn_sized in Hs.
+        rewrite /lm syn_ulm_meta lm_valid_uninit_meta ?syn_meta_nodyn //. rewrite /syn_sized in Hs.
         by destruct (syn_meta 𝔅).
       - destruct Hpos as [|Hpos]; [done|].
         have Hh : pctx_hfat K true = true.
@@ -326,12 +326,14 @@ Section forget_gen.
         destruct Hok as (Hr & [?|(_ & _ & Hal & Hv)] & Hk); [done|].
         iPureIntro. split_and!; [|done|by rewrite Hal_eq|by right].
         apply (lm_vmty_invalid_size lK _ (syn_pmeta y)).
-        rewrite /lm syn_ulm_meta lm_vmty_size_uninit_meta -syn_msize_vmty //. }
+        rewrite /lm syn_ulm_meta lm_vmty_size_uninit_meta; [|apply syn_meta_nodyn].
+        rewrite -syn_msize_vmty //. }
     (* The plain bytes of the place. *)
     iMod (lty_omem_forget_gc with "GC £1 M") as "M"; [solve_ndisj|].
     iDestruct (lty_omemb_bytes with "M") as (bs) "[Hbs %Hlen]"; [done|by rewrite syn_kind_pmeta|..].
     have Hlen' : length bs = mty_size (lm_vmty (`lm) (syn_pmeta y')).
-    { rewrite syn_pmeta_uninit_of Hlen /lty_msize /lm syn_ulm_meta lm_vmty_size_uninit_meta.
+    { rewrite syn_pmeta_uninit_of Hlen /lty_msize /lm syn_ulm_meta lm_vmty_size_uninit_meta;
+        [|apply syn_meta_nodyn].
       apply syn_msize_vmty; [done|by rewrite syn_kind_pmeta]. }
     iDestruct (vbytes_own_uninit_intro lm lK y' bs with "Hbs") as "B"; [done|done|done|].
     (* The new leaf. *)

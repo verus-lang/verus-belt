@@ -130,9 +130,7 @@ Section shr_view.
   Lemma wp_ptr_load_expr_bind {𝔄} E (e: expr) (Φ: val → iProp Σ) :
     WP e @ E {{ v, WP ptr_load_expr 𝔄 (of_val v) @ E {{ Φ }} }} -∗ WP ptr_load_expr 𝔄 e @ E {{ Φ }}.
   Proof.
-    rewrite /ptr_load_expr /ptr_addr. iIntros "WP". destruct (syn_kind 𝔄).
-    - by wp_bind e.
-    - by wp_bind e.
+    rewrite /ptr_load_expr /ptr_addr. iIntros "WP". destruct (syn_kind 𝔄); by wp_bind e.
   Qed.
 
   (** A type without cells is sized (the slices have cells, [syn_nocell]). *)
@@ -667,14 +665,14 @@ Section pctx_shr.
       { done. }
       cbn [pe_wp].
       iDestruct (pe_wp_flag_le _ ((pctx_mflag K false && (u && hnilb la && c)) &&
-        bool_decide ((if u && hnilb la then syn_kind 𝔄f else MKThin) = MKLen)) with "H") as "H".
+        bool_decide ((if u && hnilb la then syn_kind 𝔄f else MKThin) ≠ MKThin)) with "H") as "H".
       { clear IH. destruct (pctx_mflag K false), (u && hnilb la), c, (bool_decide _); naive_solver. }
       iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> %Hc] R]". iFrame "R".
       destruct (pctx_field_pm L u la y c pmr (λ h, proj1 (Hc h))) as [H1 H2]. iPureIntro. split.
       { intros Hm. apply H1. revert Hm. destruct (pctx_mflag K false); simpl; tauto. }
       split; [done|]. intros Hc'. split; [by apply H2|].
-      destruct (if u && hnilb la then syn_kind 𝔄f else MKThin); [exact I|].
-      refine (proj2 (Hc _)). revert Hc'. clear IH. destruct u, (hnilb la), c; naive_solver.
+      destruct (if u && hnilb la then syn_kind 𝔄f else MKThin); [exact I| |];
+        (refine (proj2 (Hc _)); revert Hc'; clear IH; destruct u, (hnilb la), c; naive_solver).
     - (* POwn *)
       iIntros "H". iApply (IH y.2 y.1.1 _ (negb (pctx_fat K true))); [done|by destruct (pctx_fat K true)|by apply pctx_mok_nfat|].
       rewrite pe_wp_deref_nl //. iApply (pe_wp_mono with "[] H").
@@ -687,7 +685,7 @@ Section pctx_shr.
       iIntros "H". iApply (IH _ _ _ false); [done|done|done|]. cbn [pe_wp andb].
       iApply (pe_wp_flag_le false); [done|].
       iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> _] R]".
-      iSplit; [iPureIntro; intros _ Hk; discriminate Hk|]. iFrame "R". iPureIntro. split; [done|by intros []].
+      iSplit; [iPureIntro; intros _ Hk; by destruct Hk|]. iFrame "R". iPureIntro. split; [done|by intros []].
     - (* PUniq *)
       iIntros "H". iApply (IH (uniq_bor_current y) (uniq_bor_loc y) _ (negb (pctx_fat K true)));
         [done|by destruct (pctx_fat K true)|by apply pctx_mok_nfat|].
@@ -748,8 +746,9 @@ Section pctx_shr.
       * destruct (px_end px) eqn:Hend; [by have := He eq_refl|].
         iApply (pe_wp_flag_le ((pctx_mflag K false || false) && false)); [by destruct (pctx_mflag K false)|].
         iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> _] ([[%Hok %Hle] Gs] & R)]".
-        destruct pmr as [|nn]; simpl;
-          [rewrite (px_len_nend px 0 (length y) Hend)|rewrite (px_len_nend px nn (length y) Hend)];
+        destruct pmr as [|nn|]; simpl;
+          [rewrite (px_len_nend px 0 (length y) Hend)|rewrite (px_len_nend px nn (length y) Hend)
+          |rewrite (px_len_nend px 0 (length y) Hend)];
           iFrame "Gs R"; iPureIntro; (split; [done|]); (split; [by destruct (pctx_mflag K false)|]);
           (split; [done|by intros []]).
     - (* PElem *)
@@ -768,7 +767,7 @@ Section pctx_shr.
       iIntros "H". iApply (IH _ _ _ false); [done|done|done|]. cbn [pe_wp andb].
       iApply (pe_wp_flag_le false); [by destruct (pctx_mflag K false)|].
       iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> _] R]".
-      iSplit; [iPureIntro; intros _ Hk; discriminate Hk|]. iFrame "R". iPureIntro. split; [done|by intros []].
+      iSplit; [iPureIntro; intros _ Hk; by destruct Hk|]. iFrame "R". iPureIntro. split; [done|by intros []].
     - (* POpened *)
       iIntros "H". by iApply (IH with "H").
     - (* PAsArray *)
@@ -875,7 +874,7 @@ Section pctx_shr.
       iDestruct "Shr" as "(%Hvl' & %Hle & Pt' & _ & Shr0)".
       have [Hl' Hpv] : ptr_valid l' ∧ pm_valid (syn_pmeta z).
       { have := ptr_val_vvalid _ _ _ Hvl'. rewrite /ptr_val. case_decide; [|done].
-        destruct (syn_pmeta z); [done|]. by case_decide. }
+        destruct (syn_pmeta z); [done|..]; by case_decide. }
       iDestruct (lc_weaken (1 + d' * (g + 3)) with "£") as "(£a & £)"; [nia|].
       iMod (lc_fupd_elim_later with "£a Shr0") as "#Shr1".
       iMod (IH (κ ⊓ κ') lt z d' l' with "Gs £ []") as "[$ (%dh & %Hdh & V)]";
@@ -904,7 +903,7 @@ Section pctx_shr.
         [done|done|done|by iApply node_view_intro|].
       have [Hl' Hpv] : ptr_valid l' ∧ pm_valid (syn_pmeta z).
       { have := ptr_val_vvalid _ _ _ Hvl'. rewrite /ptr_val. case_decide; [|done].
-        destruct (syn_pmeta z); [done|]. by case_decide. }
+        destruct (syn_pmeta z); [done|..]; by case_decide. }
       iModIntro. iSplit.
       + rewrite /ptr_sgrd. iExists (syn_pmeta z). iSplit; [iPureIntro; split; [apply syn_kind_pmeta|intros _; by split]|].
         iApply (ptr_vgrd_trans_r with "[] [Pt]"); [|by iApply (bytes_grd_at_loc_gen _ _ _ (l', z))].

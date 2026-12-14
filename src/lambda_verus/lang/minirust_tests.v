@@ -597,3 +597,79 @@ Section abort_tests.
   Lemma test_abort_wp E : ⊢ WP abort_add @ E {{ _, False }}.
   Proof. rewrite /abort_add. wp_bind Abort. iApply wp_abort. Qed.
 End abort_tests.
+
+(** Vtables ([design_docs/vtables.md]): a vtable is an entry of the function heap, read by the
+    operators [VtSizeOp], [VtAlignOp] and [VtMethodOp i] (MiniRust's [ComputeSize],
+    [ComputeAlign] and [VTableMethodLookup]). *)
+Section vt_tests.
+  Context `{!lrustGS Σ}.
+
+  (** The size and the alignment of a new vtable. *)
+  Lemma test_vt_alloc_size_align E :
+    ⊢ WP (let: "f" := &ᶠ (of_val id_closure) in
+          let: "v" := VtAlloc 8 4 (MkTuple ["f"]) in
+          MkTuple [UnOp VtSizeOp "v"; UnOp VtAlignOp "v"]) @ E
+      {{ v, ⌜v = MLitV (VTuple [VInt 8; VInt 4])⌝ }}.
+  Proof.
+    rewrite /id_closure /=. wp_bind (FnAlloc _). iApply wp_fn_alloc; [done|].
+    iIntros "!>" (l) "[_ _]". wp_let. wp_bind (VtAlloc _ _ _).
+    eapply (tac_wp_pure [VtAllocCtx _ _]); [apply (pure_mk_tuple [VPtr l])|done|tc_solve|]. simpl.
+    iApply (wp_vt_alloc _ 8 4 [l]); [by exists 2%nat|by exists 2%nat|done|].
+    iIntros "!>" (v) "[_ #Hv]". wp_let.
+    wp_bind (UnOp VtSizeOp _). iApply (wp_vt_size with "Hv"). iIntros "!> _".
+    wp_bind (UnOp VtAlignOp _). iApply (wp_vt_align with "Hv"). iIntros "!> _". simpl.
+    eapply (tac_wp_pure []); [apply (pure_mk_tuple [VInt 8; VInt 4])|done|tc_solve|].
+    simpl. by iApply wp_value.
+    Unshelve. all: apply _.
+  Qed.
+
+  (** The method of a vtable is the function pointer it was made with: its closure. *)
+  Lemma test_vt_alloc_method E :
+    ⊢ WP (let: "f" := &ᶠ (of_val id_closure) in
+          let: "v" := VtAlloc 0 1 (MkTuple ["f"]) in
+          *ᶠ (UnOp (VtMethodOp 0) "v")) @ E {{ v, ⌜v = id_closure⌝ }}.
+  Proof.
+    rewrite /id_closure /=. wp_bind (FnAlloc _). iApply wp_fn_alloc; [done|].
+    iIntros "!>" (l) "[_ Hf]". wp_let. wp_bind (VtAlloc _ _ _).
+    eapply (tac_wp_pure [VtAllocCtx _ _]); [apply (pure_mk_tuple [VPtr l])|done|tc_solve|]. simpl.
+    iApply (wp_vt_alloc _ 0 1 [l]); [by exists 0%nat|by exists 0%nat|done|].
+    iIntros "!>" (v) "[_ Hv]". wp_let.
+    wp_bind (UnOp _ _). iApply (wp_vt_method with "Hv"); [done|]. iIntros "!> _".
+    iApply (wp_fn_load with "Hf"). by iIntros "!> _".
+    Unshelve. all: apply _.
+  Qed.
+End vt_tests.
+
+(** A vtable lookup needs the exact pointer of a vtable (MiniRust's [vtable_from_ptr]). *)
+Lemma test_vt_op_no_prov σ a e' σ' efs :
+  fns_ok σ → ¬ head_step (UnOp VtSizeOp (MLit (VPtr (addr_ptr a)))) σ [] e' σ' efs.
+Proof.
+  intros Hok. inversion 1; subst; [done|].
+  match goal with H : vt_op_eval _ _ _ = Some _ |- _ => rename H into Hv end.
+  rewrite /= /vt_lookup in Hv. repeat case_match; try done.
+  match goal with Hl : st_fns _ !! _ = Some _ |- _ => by destruct (Hok _ _ _ Hl) end.
+Qed.
+
+Lemma test_vt_op_offset σ l vt e' σ' efs :
+  σ.(st_fns) !! l.1 = Some (l.2, FEVt vt) →
+  ¬ head_step (UnOp VtSizeOp (MLit (VPtr (l +ₗ 1)))) σ [] e' σ' efs.
+Proof.
+  intros Hl. inversion 1; subst; [done|].
+  match goal with H : vt_op_eval _ _ _ = Some _ |- _ => rename H into Hv end.
+  rewrite /= /vt_lookup /= Hl decide_False /= in Hv; [done|lia].
+Qed.
+
+(** A vtable is not a function, and a function is not a vtable: [FnLoad] of a vtable pointer
+    and [VtSizeOp] of a function pointer are stuck. *)
+Lemma test_fn_load_vt σ l vt e' σ' efs :
+  σ.(st_fns) !! l.1 = Some (l.2, FEVt vt) → ¬ head_step (FnLoad (MLit (VPtr l))) σ [] e' σ' efs.
+Proof. intros Hl. inversion 1; subst. congruence. Qed.
+
+Lemma test_vt_size_fn σ l f e' σ' efs :
+  σ.(st_fns) !! l.1 = Some (l.2, FEFn f) →
+  ¬ head_step (UnOp VtSizeOp (MLit (VPtr l))) σ [] e' σ' efs.
+Proof.
+  intros Hl. inversion 1; subst; [done|].
+  match goal with H : vt_op_eval _ _ _ = Some _ |- _ => rename H into Hv end.
+  by rewrite /= /vt_lookup Hl in Hv.
+Qed.

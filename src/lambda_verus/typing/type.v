@@ -800,11 +800,15 @@ Proof. by rewrite -ty_vmty_eq syn_vmty_align /ty_align -ty_mty_eq. Qed.
 Lemma ty_vmty_same `{!typeG Σ} {𝔄} (ty ty': type 𝔄) x : ty_vmty ty x = ty_vmty ty' x.
 Proof. by rewrite -!ty_vmty_eq. Qed.
 
-(** The metadata of a fat pointer is valid if it is in the range of [usize] (MiniRust's
-    [PointerMeta::ElementCount] is a [usize]); the metadata of a thin pointer is trivially
-    valid. *)
+(** The metadata of a fat pointer is valid if its length is in the range of [usize] (MiniRust's
+    [PointerMeta::ElementCount] is a [usize]) or its vtable pointer is a valid pointer
+    ([PointerMeta::VTablePointer]); the metadata of a thin pointer is trivially valid. *)
 Definition pm_valid (pm: ptr_meta) : Prop :=
-  match pm with PMThin => True | PMLen n => int_in_range usize (Z.of_nat n) end.
+  match pm with
+  | PMThin => True
+  | PMLen n => int_in_range usize (Z.of_nat n)
+  | PMVt vt _ => ptr_valid vt
+  end.
 
 (** The validity of a pointer to [x] at [l]: the addresses of the bytes of [x] are valid
     ([ptr_valid_range] at the value-dependent size) and, for an unsized [x] (a slice), its
@@ -834,7 +838,7 @@ Proof.
   rewrite /ty_vvalid /ptr_val. destruct (syn_sized 𝔄) eqn:Hs.
   - intros [??]. rewrite decide_True; [|split; lia]. rewrite syn_pmeta_sized //. by rewrite Hs.
   - intros [[??] Hm]. rewrite decide_True; [|split; lia].
-    destruct (syn_pmeta x) as [|n]; [done|]. by rewrite decide_True.
+    destruct (syn_pmeta x) as [|n|vt m]; [done|by rewrite decide_True..].
 Qed.
 
 (** [ty_bytes ty x bs]: the bytes [bs] represent the value [x] of [ty], i.e. [x] has a

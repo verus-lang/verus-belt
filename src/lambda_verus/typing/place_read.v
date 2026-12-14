@@ -2023,7 +2023,7 @@ Section read.
     wp_bind (pctx_expr K2 _).
     iApply (wp_vplace_racc_pshr_root_at _ κ K2 lt ty κs x₀ ζm D tid MKThin #la false _ (fractional.half γh)
       with "[] Hg H1 £ ⧖ ⧗p Own"); [done|solve_ndisj|done|by intros []|done|..].
-    { iIntros (Hv). apply ptr_value_inj in Hv as [<- _]. iApply wp_value. iExists PMThin.
+    { iIntros (Hv). apply ptr_value_inj in Hv as <-. iApply wp_value. iExists PMThin.
       iPureIntro. split_and!; [done|done|by intros []]. }
     rewrite /vplace_rcont.
     iIntros (l G2 dd dh gh ([w Hw] & ? & ?)) "#Guard G2 £ #Gho Cl".

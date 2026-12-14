@@ -27,15 +27,17 @@ Qed.
 
 Definition uninit_of {𝔅} (y: ~~𝔅) : ~~ (uninit_lmₛ (syn_ulm 𝔅)) :=
   match lm_kind (uninit_meta (syn_meta 𝔅)) as k return ulm_car k with
-  | MKLen => match syn_pmeta y with PMLen n => n | PMThin => 0%nat end
-  | MKThin => ()
+  | MKLen => match syn_pmeta y with PMLen n => n | _ => 0%nat end
+  | MKThin | MKVt => ()
   end.
 
 Lemma syn_pmeta_uninit_of {𝔅} (y: ~~𝔅) : syn_pmeta (uninit_of y) = syn_pmeta y.
 Proof.
   have Hk : pm_kind (syn_pmeta y) = lm_kind (uninit_meta (syn_meta 𝔅)).
   { by rewrite syn_kind_pmeta syn_kind_meta lm_kind_uninit_meta. }
-  rewrite /uninit_of /=. revert Hk. destruct (lm_kind (uninit_meta (syn_meta 𝔅))), (syn_pmeta y); done.
+  rewrite /uninit_of /=. revert Hk. destruct (lm_kind (uninit_meta (syn_meta 𝔅))) eqn:Ek, (syn_pmeta y) eqn:E;
+    try done. intros _. rewrite -E. symmetry. apply syn_pmeta_vt.
+  by rewrite syn_kind_meta -lm_kind_uninit_meta Ek.
 Qed.
 
 Local Lemma decode_pad m bs : length bs = mty_size m → decode_value (pad_mty m) bs = Some (VTuple []).
@@ -53,13 +55,14 @@ Qed.
 (** Every byte list of the right length decodes at the value-dependent MiniRust type of
     uninitialized memory of a valid metadata, to [ulm_val]. *)
 Lemma uninit_meta_vmty_decode lm pm bs :
-  lm_wf lm → lm_kind lm = pm_kind pm → lm_valid lm →
+  lm_wf lm → lm_kind lm = pm_kind pm → lm_valid lm → lm_hasdyn lm = false →
   length bs = mty_size (lm_vmty (uninit_meta lm) pm) →
   decode_value (lm_vmty (uninit_meta lm) pm) bs = Some (ulm_val (uninit_meta lm) pm).
 Proof.
-  revert bs. induction lm as [sm|em|H hms tm IH|k]; intros bs Hw Hk Hv Hl; cbn [lm_valid] in Hv.
+  revert bs. induction lm as [sm|em|H hms tm IH|k|]; intros bs Hw Hk Hv Hd Hl; cbn [lm_valid] in Hv;
+    [| | | |done].
   - by apply decode_pad.
-  - destruct pm as [|n]; [done|]. cbn [uninit_meta lm_vmty ulm_val] in Hl |- *.
+  - destruct pm as [|n|]; [done| |done]. cbn [uninit_meta lm_vmty ulm_val] in Hl |- *.
     rewrite /array_mty /sl_mty decode_value_tuple decide_True //.
     apply fmap_Some. exists (replicate n (VTuple [])). split; [|done].
     apply mapM_Some.
@@ -82,21 +85,22 @@ Proof.
       simpl in Hb |- *. rewrite Hl /=. etrans; [|apply align_up_ge].
       have := align_up_ge (sl_size H) (mty_align (lm_vmty (uninit_meta tm) pm)).
       rewrite /hl_tail_off. lia.
-    + constructor; [|constructor]. simpl. apply IH; [done|done|done|].
+    + constructor; [|constructor]. simpl. apply IH; [done|done|done|done|].
       rewrite length_list_slice_le // Hl /=. apply align_up_ge.
   - done.
 Qed.
 
-Lemma lm_valid_uninit_meta lm : lm_valid (uninit_meta lm) ↔ lm_valid lm.
+Lemma lm_valid_uninit_meta lm : lm_hasdyn lm = false → lm_valid (uninit_meta lm) ↔ lm_valid lm.
 Proof. induction lm; simpl; done. Qed.
 
 Lemma ulm_vmty_decode (lm: wf_ulm) pm bs :
   lm_kind (`lm) = pm_kind pm → lm_valid (`lm) → length bs = mty_size (lm_vmty (`lm) pm) →
   decode_value (lm_vmty (`lm) pm) bs = Some (ulm_val (`lm) pm).
 Proof.
+  have Hd : lm_hasdyn (`lm) = false by rewrite -(wf_ulm_uninit lm) lm_hasdyn_uninit_meta.
   rewrite -(wf_ulm_uninit lm). intros Hk Hv Hl.
-  rewrite lm_kind_uninit_meta in Hk. rewrite lm_valid_uninit_meta in Hv.
-  apply uninit_meta_vmty_decode; [apply wf_ulm_wf|done|done|done].
+  rewrite lm_kind_uninit_meta in Hk. rewrite lm_valid_uninit_meta // in Hv.
+  apply uninit_meta_vmty_decode; [apply wf_ulm_wf|done|done|done|done].
 Qed.
 
 Section uninit_bytes.
@@ -131,7 +135,7 @@ Section uninit_bytes.
   Lemma ty_vsize_uninit_of {𝔅} (ty: type 𝔅) y :
     ty_vsize (uninit (syn_ulm 𝔅)) (uninit_of y) = ty_vsize ty y.
   Proof.
-    rewrite /ty_vsize ty_vmty_uninit syn_ulm_meta syn_pmeta_uninit_of lm_vmty_size_uninit_meta.
+    rewrite /ty_vsize ty_vmty_uninit syn_ulm_meta syn_pmeta_uninit_of lm_vmty_size_uninit_meta ?syn_meta_nodyn //.
     by rewrite -(ty_vmty_eq ty).
   Qed.
 

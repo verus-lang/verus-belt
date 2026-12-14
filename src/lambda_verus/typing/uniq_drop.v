@@ -409,7 +409,7 @@ Section uniq_drop_borrow.
     (* The box of uninitialized memory: the plain bytes of the pointee. *)
     set u := uninit_of y2.
     have Hval : lm_valid (`lm).
-    { rewrite /lm syn_ulm_meta lm_valid_uninit_meta. have Hs : syn_sized 𝔅 by apply sized.
+    { rewrite /lm syn_ulm_meta lm_valid_uninit_meta ?syn_meta_nodyn //. have Hs : syn_sized 𝔅 by apply sized.
       rewrite /syn_sized in Hs. by destruct (syn_meta 𝔅). }
     have Hal_eq : lm_align (`lm) = ty_align t.
     { by rewrite /lm syn_ulm_meta lm_align_uninit_meta lm_align_mty ty_align_eq. }

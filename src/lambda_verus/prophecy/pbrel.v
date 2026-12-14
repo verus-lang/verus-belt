@@ -278,6 +278,8 @@ Proof.
   destruct x as [y x]. split; [apply syn_mty_vmty_or_never|apply (IH x)].
 Qed.
 
+(** The value-dependent MiniRust type of a struct: a tuple of the value-dependent types of its
+    fields, unless its tail is a trait object (an invalid type). *)
 Lemma gstruct_vmty L u 𝔄l (x: ~~(gstructₛ L u 𝔄l)) :
   ∃ offs ms sz al, syn_vmty x = MTuple (zip offs ms) sz al ∧ fields_vmty_ok ms x.
 Proof.
@@ -290,8 +292,8 @@ Qed.
 
 Lemma ptr_val_Some l pm w : ptr_val l pm = Some w → w = ptr_value l pm.
 Proof.
-  rewrite /ptr_val. case_decide; [|done]. destruct pm; [by intros [= <-]|].
-  case_decide; [by intros [= <-]|done].
+  rewrite /ptr_val. case_decide; [|done]. destruct pm; [by intros [= <-]| |];
+    case_decide; [by intros [= <-]|done|by intros [= <-]|done].
 Qed.
 
 Lemma syn_fval_enum_Some EL 𝔄l (x: ~~(enumₛ EL 𝔄l)) fv :

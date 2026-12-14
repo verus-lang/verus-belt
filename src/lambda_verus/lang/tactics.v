@@ -36,6 +36,7 @@ Inductive expr :=
 | UnOp (op : un_op) (e : expr)
 | FnAlloc (e : expr)
 | FnLoad (e : expr)
+| VtAlloc (sz al : nat) (e : expr)
 | Abort
 .
 
@@ -69,6 +70,7 @@ Fixpoint to_expr (e : expr) : lang.expr :=
   | UnOp op e => lang.UnOp op (to_expr e)
   | FnAlloc e => lang.FnAlloc (to_expr e)
   | FnLoad e => lang.FnLoad (to_expr e)
+  | VtAlloc sz al e => lang.VtAlloc sz al (to_expr e)
   | Abort => lang.Abort
   end.
 
@@ -128,6 +130,7 @@ Ltac of_expr e :=
   | lang.UnOp ?op ?e => let e := of_expr e in constr:(UnOp op e)
   | lang.FnAlloc ?e => let e := of_expr e in constr:(FnAlloc e)
   | lang.FnLoad ?e => let e := of_expr e in constr:(FnLoad e)
+  | lang.VtAlloc ?sz ?al ?e => let e := of_expr e in constr:(VtAlloc sz al e)
   | lang.assume ?e => let e' := eval unfold lang.assume in (lang.assume e) in of_expr e'
   | lang.Abort => constr:(Abort)
   | _ => match goal with
@@ -149,7 +152,7 @@ Fixpoint is_closed (X : list string) (e : expr) : bool :=
   | MkTuple el => forallb (is_closed X) el
   | Fork e | Load _ _ e | Proj _ e | MkVariant _ e
   | VariantTag e | VariantData e | GetDiscr _ e | MkUnion _ _ e | UnOp _ e
-  | FnAlloc e | FnLoad e => is_closed X e
+  | FnAlloc e | FnLoad e | VtAlloc _ _ e => is_closed X e
   | MCAS _ e0 e1 e2 => is_closed X e0 && is_closed X e1 && is_closed X e2
   end.
 Lemma is_closed_correct X e : is_closed X e → lang.is_closed X (to_expr e).
@@ -217,6 +220,7 @@ Fixpoint subst (x : string) (es : expr) (e : expr)  : expr :=
   | UnOp op e => UnOp op (subst x es e)
   | FnAlloc e => FnAlloc (subst x es e)
   | FnLoad e => FnLoad (subst x es e)
+  | VtAlloc sz al e => VtAlloc sz al (subst x es e)
   | Abort => Abort
   end.
 Lemma to_expr_subst x er e :
@@ -238,7 +242,7 @@ Definition is_atomic (e: expr) : bool :=
   | MCAS _ e0 e1 e2 =>
     bool_decide (is_Some (to_val e0) ∧ is_Some (to_val e1) ∧ is_Some (to_val e2))
   | Load (ScOrd | Na2Ord) _ e => bool_decide (is_Some (to_val e))
-  (* [FnAlloc] is not atomic ([FnAllocOomS]); [FnLoad] is. *)
+  (* [FnAlloc] and [VtAlloc] are not atomic ([FnAllocOomS], [VtAllocOomS]); [FnLoad] is. *)
   | FnLoad e => bool_decide (is_Some (to_val e))
   | Store (ScOrd | Na2Ord) _ e1 e2 | MemCopy (ScOrd | Na2Ord) _ e1 e2 =>
     bool_decide (is_Some (to_val e1) ∧ is_Some (to_val e2))
@@ -382,5 +386,6 @@ Ltac reshape_expr e tac :=
   | UnOp ?op ?e => go (UnOpCtx op :: K) e
   | FnAlloc ?e => go (FnAllocCtx :: K) e
   | FnLoad ?e => go (FnLoadCtx :: K) e
+  | VtAlloc ?sz ?al ?e => go (VtAllocCtx sz al :: K) e
   end
   in go (@nil ectx_item) e.

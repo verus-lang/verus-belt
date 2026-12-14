@@ -167,10 +167,12 @@ Definition ord_result (o : ord_op) (c : comparison) : Value :=
 Definition bool_to_Z (b : bool) : Z := if b then 1 else 0.
 
 (** The comparison of the metadata of two wide pointers (MiniRust's [compare_ptr]): the
-    lengths ([ElementCount]) as integers; there are no vtable pointers here. *)
+    lengths ([ElementCount]) as integers, the vtable pointers ([VTablePointer]) by their
+    addresses. *)
 Definition meta_cmp (m1 m2 : Value) : option comparison :=
   match m1, m2 with
   | VInt n1, VInt n2 => Some (Z.compare n1 n2)
+  | VPtr l1, VPtr l2 => Some (Z.compare l1.2 l2.2)
   | _, _ => None
   end.
 
@@ -250,8 +252,9 @@ Definition count_ones (it : IntType) (z : Z) : Z :=
 
 (** MiniRust's [LayoutStrategy] (the size and alignment of a type, as a function of the
     pointer metadata): sized, a slice (element size and alignment), or a struct with an
-    unsized tail (its head [struct_layout], see [minirust.v]). Trait objects (vtables) are not
-    supported. *)
+    unsized tail (its head [struct_layout], see [minirust.v]). The size and alignment of a
+    trait object are read from its vtable ([VtSizeOp], [VtAlignOp]); there are no trait-object
+    tails ([design_docs/vtables.md], §3.4). *)
 Inductive lay_strategy : Set :=
 | LSSized (sz al : nat)
 | LSSlice (esz al : nat)
@@ -283,7 +286,11 @@ Fixpoint ls_size_align (ls : lay_strategy) (meta : Value) : option (nat * nat) :
     - [ThinPtrOp], [MetaOp]: [GetThinPointer], [GetMetadata] (a wide pointer is the tuple of
       a thin pointer and its metadata, [ptr_value] of [syn_type.v]);
     - [SizeOfOp ls], [AlignOfOp ls]: [ComputeSize], [ComputeAlign] for the layout [ls];
-    - [ExposeOp]: [PointerExposeProvenance] (the address of a thin pointer). *)
+    - [ExposeOp]: [PointerExposeProvenance] (the address of a thin pointer);
+    - [VtSizeOp], [VtAlignOp]: [ComputeSize], [ComputeAlign] of a trait object, on its vtable
+      pointer; [VtMethodOp i]: [VTableMethodLookup] of the [i]-th method. They read the
+      vtable in the state ([vt_op_eval], [UnOpVtS] of [lang.v]); [un_op_eval] is [None] on
+      them. *)
 Inductive un_op : Set :=
 | IntUnOp (op : int_un_op) (it : IntType)
 | IntCastOp (it : IntType)
@@ -292,7 +299,10 @@ Inductive un_op : Set :=
 | MetaOp
 | SizeOfOp (ls : lay_strategy)
 | AlignOfOp (ls : lay_strategy)
-| ExposeOp.
+| ExposeOp
+| VtSizeOp
+| VtAlignOp
+| VtMethodOp (i : nat).
 
 Global Instance un_op_eq_dec : EqDecision un_op.
 Proof. solve_decision. Defined.
@@ -319,6 +329,26 @@ Definition un_op_eval (op : un_op) (v : Value) : option Value :=
   | _, _ => None
   end.
 
+(** A vtable (MiniRust's [VTable], [design_docs/vtables.md], §3.1): the size and the alignment
+    of the concrete type, and the function pointers of the methods, by position. *)
+Record vtable := VTable { vt_size : nat; vt_align : nat; vt_methods : list loc }.
+
+Global Instance vtable_eq_dec : EqDecision vtable.
+Proof. solve_decision. Defined.
+
+(** The evaluation of the unary operators that read a vtable, given the lookup [vtl] of the
+    vtables of the state ([vt_lookup] of [lang.v]). *)
+Definition vt_op_eval (vtl : loc → option vtable) (op : un_op) (v : Value) : option Value :=
+  match op, v with
+  | VtSizeOp, VPtr l => (λ vt, VInt (Z.of_nat vt.(vt_size))) <$> vtl l
+  | VtAlignOp, VPtr l => (λ vt, VInt (Z.of_nat vt.(vt_align))) <$> vtl l
+  | VtMethodOp i, VPtr l => vt ← vtl l; VPtr <$> vt.(vt_methods) !! i
+  | _, _ => None
+  end.
+
+Lemma vt_op_eval_un_op vtl op v v' : vt_op_eval vtl op v = Some v' → un_op_eval op v = None.
+Proof. by destruct op, v. Qed.
+
 (** ** The layout strategy of a layout metadata (MiniRust's [ComputeSize])
 
 [lm_strategy lm]: MiniRust's [LayoutStrategy] of a type of metadata [lm] (sized, a slice of
@@ -332,22 +362,23 @@ Fixpoint lm_strategy (lm : layout_meta) : lay_strategy :=
   | LMSized sm => LSSized (mty_size sm.(sm_mty)) (mty_align sm.(sm_mty))
   | LMSlice em => LSSlice (mty_size em.(sm_mty)) (mty_align em.(sm_mty))
   | LMTail H _ tm => LSTail H (lm_strategy tm)
-  | LMInvalid _ => LSSized 0 1
+  | LMInvalid _ | LMDyn => LSSized 0 1
   end.
 
 Definition pm_mval (pm : ptr_meta) : Value :=
-  match pm with PMThin => VTuple [] | PMLen n => VInt (Z.of_nat n) end.
+  match pm with PMThin => VTuple [] | PMLen n => VInt (Z.of_nat n) | PMVt vt _ => VPtr vt end.
 
 Fixpoint lm_valid (lm : layout_meta) : Prop :=
   match lm with LMInvalid _ => False | LMTail _ _ tm => lm_valid tm | _ => True end.
 
 Lemma ls_size_align_lm lm pm :
-  lm_kind lm = pm_kind pm → lm_valid lm →
+  lm_kind lm = pm_kind pm → lm_hasdyn lm = false → lm_valid lm →
   ls_size_align (lm_strategy lm) (pm_mval pm) = Some (mty_size (lm_vmty lm pm), lm_align lm).
 Proof.
-  induction lm as [sm|em|H hms tm IH|k]; cbn [lm_kind lm_valid]; intros Hk Hv; [..|done].
+  induction lm as [sm|em|H hms tm IH|k|]; cbn [lm_kind lm_valid]; intros Hk Hnv Hv;
+    [..|done|done].
   - by destruct pm.
-  - destruct pm as [|n]; [done|]. cbn [lm_strategy pm_mval lm_vmty ls_size_align].
+  - destruct pm as [|n|]; [done| |done]. cbn [lm_strategy pm_mval lm_vmty ls_size_align].
     rewrite decide_True; [|lia]. by rewrite Nat2Z.id mty_size_array.
   - cbn [lm_strategy ls_size_align]. rewrite IH //. cbn [lm_vmty lm_align mbind option_bind].
     by rewrite /sl_mty /tail_sized_layout /= lm_vmty_align.
@@ -357,7 +388,7 @@ Qed.
 Lemma lm_vmty_invalid_size l lm pm :
   ptr_valid_range l (mty_size (lm_vmty lm pm)) → lm_valid lm.
 Proof.
-  induction lm as [sm|em|H hms tm IH|k]; cbn [lm_valid lm_vmty]; intros Hr; [done|done| |].
+  induction lm as [sm|em|H hms tm IH|k|]; cbn [lm_valid lm_vmty]; intros Hr; [done|done| | |done].
   - apply IH. eapply ptr_valid_range_le; [exact Hr|].
     rewrite /sl_mty /tail_sized_layout /=. etrans; [|apply align_up_ge]. lia.
   - apply (never_size_invalid l 1); [done|]. move: Hr. by rewrite /lm_mty /never_mty /=.

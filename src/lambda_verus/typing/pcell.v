@@ -169,7 +169,7 @@ Section pcell_contents.
   Lemma pcell_vmty {𝔄} (ty: type 𝔄) (g: ~~(pcellₛ (syn_wlm 𝔄))) x :
     syn_pmeta g = syn_pmeta x → ty_vmty (pcell_ty (syn_wlm 𝔄)) g = ty_vmty ty x.
   Proof.
-    intros H. rewrite pcell_ty_vmty -ty_vmty_eq /syn_vmty H /=. apply lm_vmty_cell_meta.
+    intros H. rewrite pcell_ty_vmty -ty_vmty_eq /syn_vmty H /=. apply lm_vmty_cell_meta, syn_meta_nodyn.
   Qed.
 
   Lemma pcell_mty {𝔄} (ty: type 𝔄) : ty_mty (pcell_ty (syn_wlm 𝔄)) = ty_mty ty.
@@ -214,7 +214,8 @@ Section pcell_contents.
     cell_id g x → syn_pmeta (𝔄:=pcellₛ (syn_wlm 𝔄)) g = syn_pmeta x.
   Proof.
     rewrite /cell_id syn_pmeta_pcell_wlm -(syn_kind_pmeta x).
-    destruct (syn_pmeta x); simpl; [done|]. by intros ->.
+    destruct (syn_pmeta x) eqn:E; simpl; [done|by intros ->|]. intros _.
+    rewrite -E. symmetry. apply syn_pmeta_vt. by rewrite -(syn_kind_pmeta x) E.
   Qed.
 
   Lemma cell_id_pmeta_eq {𝔄} g (x x': ~~𝔄) :
@@ -243,7 +244,7 @@ Section pcell_contents.
     ty_vmty (pcell_ty (syn_wlm 𝔄)) g = ty_mty ty.
   Proof.
     rename select (Sized 𝔄) into Hs.
-    rewrite pcell_ty_vmty -ty_mty_eq /syn_vmty /= lm_vmty_cell_meta. move: Hs.
+    rewrite pcell_ty_vmty -ty_mty_eq /syn_vmty /= lm_vmty_cell_meta ?syn_meta_nodyn //. move: Hs.
     rewrite /Sized /syn_sized /syn_mty. by destruct (syn_meta 𝔄).
   Qed.
 End pcell_contents.

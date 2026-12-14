@@ -1159,7 +1159,7 @@ Section puniq.
   Proof.
     iIntros (Hb Hs Hmf Hln E n G x bss HE Hmu Hp) "G [% P]".
     have Hmok := pctx_mok_lnend K' true false Hmu Hmf Hln Hs. rewrite eval_path_of_val in Hp. injection Hp as Hp.
-    have [-> _] := ptr_value_inj _ _ _ _ (f_equal MLitV Hp). destruct b.
+    have -> := ptr_value_inj _ _ _ _ (f_equal MLitV Hp). destruct b.
     - iApply (wp_wand with "[G P]").
       { iApply (wp_pctx_bptr E K' n G _ _ _ _ True%I HE (Hb I) Hmok with "[G] P"). iApply wp_value. by iFrame. }
       iIntros (w) "(%Hw & _ & G & P)". by iFrame.
@@ -1703,8 +1703,8 @@ Section puniq.
     { iExists _. iSplitR.
       { iPureIntro. split; [done|]. rewrite -ty_val_eq. apply syn_val_uniq_bor_gen. split; [done|].
         have := ptr_val_vvalid ty lK y Hv. rewrite /ptr_val.
-        destruct (decide (ptr_valid lK)); [|done]. destruct (syn_pmeta y); [done|].
-        destruct (decide _); [|done]. naive_solver. }
+        destruct (decide (ptr_valid lK)); [|done].
+        destruct (syn_pmeta y); [done|..]; destruct (decide _); naive_solver. }
       iFrame "⧖".
       iSplit; [iApply "Incl"|]. iSplit; [done|].
       iSplit; [iPureIntro; lia|]. iExists α, γζ. iFrame "∗#". iApply guards_refl. }
@@ -2042,8 +2042,8 @@ Section puniq.
     { iExists _. iSplitR.
       { iPureIntro. split; [done|]. rewrite -ty_val_eq. apply syn_val_uniq_bor_gen. split; [done|].
         have := ptr_val_vvalid ty lK y Hv. rewrite /ptr_val.
-        destruct (decide (ptr_valid lK)); [|done]. destruct (syn_pmeta y); [done|].
-        destruct (decide _); [|done]. naive_solver. }
+        destruct (decide (ptr_valid lK)); [|done].
+        destruct (syn_pmeta y); [done|..]; destruct (decide _); naive_solver. }
       iFrame "⧖".
       iSplit; [iApply "Incl"|]. iSplit; [done|].
       iSplit; [iPureIntro; lia|]. iExists α, γζ. iFrame "∗#". iApply guards_refl. }

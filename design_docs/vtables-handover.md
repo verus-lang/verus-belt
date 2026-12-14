@@ -9,7 +9,7 @@ and the next steps, so that the work can be continued from a clean commit.
 | stage | status |
 |---|---|
 | 0 refresh of `vtables.md` | done (commit "vtables.md: refresh against main …") |
-| 1 language | in progress, **uncommitted**: the changes below are in the working tree of the worktree (21 files, about +550/−180 lines; a copy of the diff is in `~/vb-scratch/vtables-stage1-wip.patch`). They contain no `admit`. Built up to `typing/place_expr.v`; the next failing file is `typing/lpath.v` |
+| 1 language | done (commit "vtables stage 1: …"; full `make -j16` green) |
 | 2 syntactic type | not started |
 | 3 semantic type | not started |
 | 4 `&shr` / `Box` rules | not started |
@@ -72,20 +72,27 @@ by premises on internal lemmas, as planned in `vtables.md` §5, §13.
   value), or the exclusion of trait objects from that rule (an extra premise of a printed rule:
   to be approved).
 
+## Stage 1: the place and typing sites
+
+- A struct tail of either wide kind keeps the metadata of the struct: `pctx_mflag`, the field
+  steps of `pctx_field_pm`, `deref_actx` / `field_pctx` and the tests of `pctx_acc.v`,
+  `pctx_tree.v`, `place_pshr.v` are by `≠ MKThin` (as `place_expr.v`).
+- `ptr_value_inj` gives the address only (the ghost MiniRust type of `PMVt` is not part of the
+  value).
+- The lemmas restricted to `lm_hasdyn lm = false` (`lm_vmty_align`, `lm_vmty_cell_meta`,
+  `lm_vmty_size_uninit_meta`, `ls_size_align_lm`) are used at syntactic types through
+  `syn_meta_nodyn`, or at `wf_ulm` through `lm_hasdyn_uninit_meta`.
+- Language tests: `lang/minirust_tests.v`, section `vt_tests` and the stuck lookups after it.
+
 ## Next steps
 
-1. Continue the stage-1 build loop: `make -k -j16` (in the background), fix the first failing
-   file with `coq-goals`, repeat. Known next sites: the flags of `pctx_mflag` and the tail
-   tests of `typing/lpath.v` (`= MKLen` at `lpath.v:3175`, `pctx_acc.v:1116`,
-   `pctx_tree.v:2457`, `place_pshr.v:670` become `≠ MKThin`, as in `place_expr.v`; the first
-   failure is `pctx_place_gcong`, `lpath.v:3313`), then the other `MKLen` sites listed in
-   `vtables.md` §2 (`lpath.v:3591-3593` loads a pointer at `ptr_mty k` and projects for
-   `MKLen` only), `rptr.v` (`rptrₛ MKVt`), the `elaborated_drop.v` and place files.
-2. Add the language tests of `vtables.md` §10 to `lang/minirust_tests.v` (`VtAlloc` then
-   `VtSizeOp` / `VtMethodOp`; stuck lookups through an offset pointer; `FnLoad` of a vtable
-   and `VtSizeOp` of a function stuck).
-3. Close stage 1: `make -j16 vos && make -j16 vok`, `make interface` (the printed language
-   definitions gain cases), commit, push.
-4. Stage 2 as in `vtables.md` §13; it replaces `syn_meta_nodyn` / `syn_pmeta_vt` (true only
-   while no syntactic type has `LMDyn`) by premises on internal lemmas and the value-dependent
-   alignment.
+1. Stage 2 as in `vtables.md` §13, together with the decision on forgetting a `Box<dyn>`
+   place (§11): uninitialized trait-object memory is a valid layout of kind `MKVt` whose value
+   is the metadata (`ulm_car MKVt = loc * mty`, `ulm_pmeta MKVt (vt, m) = PMVt vt m`,
+   `uninit_of` of a trait object `(vt, m)`), so `uninit_meta LMDyn` is no longer
+   `LMInvalid MKVt` (for example `LMDyn` with a flag for padding-only contents, whose
+   value-dependent MiniRust type is `pad_mty (vt_mty m)`). Stage 2 replaces the uses of
+   `syn_meta_nodyn` / `syn_pmeta_vt` (`syn_vmty_align`, `ty_vmty_align`, `syn_meta_tstruct`,
+   `syn_vmty_tstruct`, `syn_pmeta_uninit_of`, `cell_id_pmeta`, `pbrel_nodes.v`,
+   `place_forget_gen.v`, `place_resolve.v`, `pcell.v`, `uninit_lm.v`, `uniq_drop.v`,
+   `ltype.v`) by the value-dependent alignment and by premises on internal lemmas.

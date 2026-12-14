@@ -29,7 +29,7 @@ Inductive place_expr : Type :=
 (** [Deref {operand: Load {source: p}}]: the referent, of kind [k], of the pointer stored at
     the place [p] (of the value [e] itself for [p = PELocal e]). *)
 | PEDeref (k: meta_kind) (p: place_expr)
-(** [Field]: at the offset [off]; [k = MKLen]: an unsized tail, which keeps the metadata of
+(** [Field]: at the offset [off]; [k ≠ MKThin]: an unsized tail, which keeps the metadata of
     [p]. *)
 | PEField (off: nat) (k: meta_kind) (p: place_expr)
 (** [Downcast]: the variant [i] (the same pointer). *)
@@ -61,9 +61,9 @@ Definition pe_kind (p: place_expr) : meta_kind :=
 (** ** Programs *)
 
 (** The address of the referent of a pointer value [v] of kind [k] (MiniRust's
-    [thin_pointer]): the value itself, or the address [Proj 0 v] of a fat pointer. *)
+    [thin_pointer]): the value itself, or the address [Proj 0 v] of a wide pointer. *)
 Definition ptr_addr (k: meta_kind) (v: expr) : expr :=
-  match k with MKLen => Proj 0 v | MKThin => v end.
+  match k with MKThin => v | MKLen | MKVt => Proj 0 v end.
 
 (** The number of elements [px]: a constant, the value of its path ([#0] if it has none; a
     path whose length is owned has a value, [px_ok]), or, for [EndLength k], the length of
@@ -118,8 +118,8 @@ with pe_ptr (p: place_expr) : expr :=
   match p with
   | PELocal e => e
   | PEDeref k q => pe_load k (pe_addr q) q
-  | PEField off MKLen q => widen (pe_ptr q) #off
   | PEField off MKThin q => (pe_addr q +ₗ #off)%E
+  | PEField off (MKLen | MKVt) q => widen (pe_ptr q) #off
   | PEDowncast _ q | PEElem q | PEAsArray q => pe_addr q
   | PESubL px q =>
       if px_end px then (let: "f" := pe_ptr q in MkTuple [Proj 0 "f"; px_cnt px])%E
@@ -250,15 +250,15 @@ Section pe_wp.
         | _ => pe_wp false E q (λ l _, WP Load Na1Ord (ptr_mty k) #l @ E {{ Ψ }})
         end
     | PEField off k q =>
-        pe_wp (m && bool_decide (k = MKLen)) E q (λ l pm,
-          ⌜m → k = MKLen → pm_kind pm = MKLen⌝ ∗
-          Φ (l +ₗ off) (match k with MKLen => pm | MKThin => PMThin end))
+        pe_wp (m && bool_decide (k ≠ MKThin)) E q (λ l pm,
+          ⌜m → k ≠ MKThin → pm_kind pm = k⌝ ∗
+          Φ (l +ₗ off) (if k is MKThin then PMThin else pm))
     | PEDowncast _ q | PEElem q | PEAsArray q => pe_wp false E q (λ l _, Φ l PMThin)
     | PESubL px q => pe_wp (m && px_end px) E q (λ l pm, ⌜m → px_ok px⌝ ∗
         ⌜m && px_end px → ∃ n', pm = PMLen n' ∧ px_len px n' ≤ n' ∧ int_in_range usize n'⌝ ∗
-        Φ l (PMLen (px_len px (match pm with PMLen n => n | PMThin => 0 end))))
+        Φ l (PMLen (px_len px (match pm with PMLen n => n | _ => 0 end))))
     | PESubR px sz q =>
-        pe_wp (m || px_end px) E q (λ l pm, let n := match pm with PMLen n => n | PMThin => 0 end in
+        pe_wp (m || px_end px) E q (λ l pm, let n := match pm with PMLen n => n | _ => 0 end in
           ⌜px_ok px⌝ ∗
           ⌜m || px_end px → ∃ n', pm = PMLen n' ∧ px_len px n' ≤ n' ∧ int_in_range usize n'⌝ ∗
           Φ (l +ₗ (px_len px n * sz)%nat) (PMLen (n - px_len px n)))
@@ -292,7 +292,7 @@ Section pe_wp.
   Proof.
     induction p as [e|k q IH|off k q IH|i q IH|px q IH|px sz q IH|q IH|n q IH|q IH] in m1, m2, Φ |- *;
       intros Hm; simpl; try by iIntros "$".
-    - iIntros "H". iApply (IH (m1 && bool_decide (k = MKLen))).
+    - iIntros "H". iApply (IH (m1 && bool_decide (k ≠ MKThin))).
       { revert Hm. destruct m1, m2, (bool_decide _); naive_solver. }
       iApply (pe_wp_mono with "[] H"). iIntros (l pm) "[%Hg $]". iPureIntro.
       intros ??. by apply Hg; [apply Hm|].
@@ -312,8 +312,13 @@ Section pe_wp.
     - iApply (wp_wand with "WP"). iIntros (v) "(%l & %pm & [-> %Hk] & H)".
       by destruct pm.
     - wp_bind e. iApply (wp_wand with "WP"). iIntros (v) "(%l & %pm & [-> %Hk] & H)".
-      destruct pm as [|n]; [done|]. simpl.
+      destruct pm as [|n|]; [done| |done]. simpl.
       eapply (tac_wp_pure []); [apply (pure_proj 0 [VPtr l; VInt (Z.of_nat n)] (VPtr l))
+        |done|tc_solve|].
+      simpl. by iApply wp_value.
+    - wp_bind e. iApply (wp_wand with "WP"). iIntros (v) "(%l & %pm & [-> %Hk] & H)".
+      destruct pm as [| |vt m]; [done|done|]. simpl.
+      eapply (tac_wp_pure []); [apply (pure_proj 0 [VPtr l; VPtr vt] (VPtr l))
         |done|tc_solve|].
       simpl. by iApply wp_value.
   Qed.
@@ -365,8 +370,8 @@ Section pe_wp.
       + wp_bind (pe_addr q). iApply IHa. iApply (pe_wp_mono with "[] H").
         iIntros (l pm) "[_ H]". wp_op. done.
       + rewrite /widen. wp_bind (pe_ptr q). iApply IHp. iApply (pe_wp_mono with "[] H").
-        iIntros (l pm) "[%Hk H]". have {}Hk := Hk I eq_refl.
-        destruct pm as [|len]; [done|]. simpl. wp_pure _. simpl.
+        iIntros (l pm) "[%Hk H]". have {}Hk := Hk I ltac:(done).
+        destruct pm as [|len|]; [done| |done]. simpl. wp_pure _. simpl.
         wp_bind (Proj 0 _).
         eapply (tac_wp_pure []); [apply (pure_proj 0 [VPtr l; VInt (Z.of_nat len)] (VPtr l))
           |done|tc_solve|]. simpl. iApply wp_value. wp_op.
@@ -374,6 +379,17 @@ Section pe_wp.
           [apply (pure_proj 1 [VPtr l; VInt (Z.of_nat len)] (VInt (Z.of_nat len)))
           |done|tc_solve|]. simpl.
         eapply (tac_wp_pure []); [apply (pure_mk_tuple [VPtr (l +ₗ off); VInt (Z.of_nat len)])
+          |done|tc_solve|]. simpl. by iApply wp_value.
+      + rewrite /widen. wp_bind (pe_ptr q). iApply IHp. iApply (pe_wp_mono with "[] H").
+        iIntros (l pm) "[%Hk H]". have {}Hk := Hk I ltac:(done).
+        destruct pm as [| |vt mv]; [done|done|]. simpl. wp_pure _. simpl.
+        wp_bind (Proj 0 _).
+        eapply (tac_wp_pure []); [apply (pure_proj 0 [VPtr l; VPtr vt] (VPtr l))
+          |done|tc_solve|]. simpl. iApply wp_value. wp_op.
+        eapply (tac_wp_pure [MkTupleCtx [MLitV (VPtr (l +ₗ off))] []]);
+          [apply (pure_proj 1 [VPtr l; VPtr vt] (VPtr vt))
+          |done|tc_solve|]. simpl.
+        eapply (tac_wp_pure []); [apply (pure_mk_tuple [VPtr (l +ₗ off); VPtr vt])
           |done|tc_solve|]. simpl. by iApply wp_value.
     - iApply IHa. iApply (pe_wp_mono with "[] H"). by iIntros (l pm) "H".
     - iApply IHa. iApply (pe_wp_mono with "[] H"). by iIntros (l pm) "H".
@@ -396,7 +412,7 @@ Section pe_wp.
           |done|tc_solve|]. simpl. by iApply wp_value.
       + wp_bind (pe_addr q). iApply IHa. iApply (pe_wp_mono with "[] H").
         iIntros (l pm) "(%Hok & _ & H)". have {}Hok := Hok I. simpl.
-        set n := match pm with PMLen n => n | PMThin => 0%nat end.
+        set n := match pm with PMLen n => n | _ => 0%nat end.
         wp_bind (px_cnt px). iApply (wp_px_cnt _ _ n); [done|done|].
         eapply (tac_wp_pure []); [apply (pure_mk_tuple [VPtr l; VInt (Z.of_nat (px_len px n))])
           |done|tc_solve|]. simpl. by iApply wp_value.
@@ -417,7 +433,7 @@ Section pe_wp.
         rewrite -Nat2Z.inj_sub //.
         wp_op. wp_op. by rewrite -Nat2Z.inj_mul.
       + wp_bind (pe_addr q). iApply IHa. iApply (pe_wp_mono with "[] H").
-        iIntros (l pm) "(%Hok & _ & H)". by iApply (wp_px_expr _ _ (match pm with PMLen n => n | PMThin => 0%nat end)).
+        iIntros (l pm) "(%Hok & _ & H)". by iApply (wp_px_expr _ _ (match pm with PMLen n => n | _ => 0%nat end)).
     - rewrite /sub_ptr. destruct (px_end px) eqn:He.
       + destruct px as [| |k]; try done. simpl.
         wp_bind (pe_ptr q). iApply IHp. iApply (pe_wp_mono with "[] H").

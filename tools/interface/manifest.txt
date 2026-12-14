@@ -404,10 +404,13 @@ print loc_alive
 print signed_deref -- MiniRust's `signed_dereferenceable`: the range is in the live allocation
 print ptr_distance -- the distance of `PtrOffsetFrom`
 print un_op_eval -- the evaluation of a unary operator (`None` is UB)
+print vtable -- a vtable: the size and the alignment of the concrete type and the function pointers of its methods
+print vt_op_eval -- the evaluation of the unary operators that read a vtable (`VtSizeOp`, `VtAlignOp`, `VtMethodOp i`), given the vtable lookup of the state
 print ls_size_align -- MiniRust's `compute_size_and_align`
 check assume -- MiniRust's `Assume` intrinsic: UB (stuck) if the condition is false
 print lock_state -- per-byte lock: being written, or read by `n` readers
-print state -- the byte heap (lock state and abstract byte per location), the global lock and the function heap (block ↦ address, closure)
+print state -- the byte heap (lock state and abstract byte per location), the global lock and the function heap (block ↦ address, function or vtable)
+print fn_entry -- an entry of the function heap: a function (its closure) or a vtable
 print σ_map -- apply a memory update to a state (`f $σ σ`)
 print init_mem -- fill a fresh range with uninitialized bytes
 print free_mem -- remove a range
@@ -416,6 +419,7 @@ print fn_addrs_free -- no function allocation has an address in `[a, a + n)`
 print alloc_ok -- a possible result of an allocation: an empty block other than `no_prov` and not a function block, aligned, at a valid range free of bytes and of function addresses
 print fn_addr_ok -- an address for a function allocation: valid, not that of an allocated byte nor of another function (MiniRust's `overlaps` for zero-sized allocations)
 print block_unused -- a block used by neither heap (and not `no_prov`)
+print vt_lookup -- the vtable at a pointer (its block and its address)
 print bin_op_eval
 print ls_inc
 print ls_dec
@@ -830,6 +834,7 @@ print ptr_meta -- the metadata of a pointer: thin, or the length of a slice
 check syn_kind -- the pointers to a slice, or to a struct with an unsized tail (inherited from the tail), are fat
 check syn_pmeta -- the metadata of a pointer to `x`, from the value `x`
 check fat_mty -- the MiniRust type of a fat pointer: address and length
+check vt_fat_mty -- the MiniRust type of a wide pointer to a trait object: address and vtable pointer
 check ptr_mty -- the MiniRust type of the pointers of a kind
 print ptr_val -- the MiniRust value of a pointer (thin `VPtr l`, fat `VTuple [VPtr l; VInt n]`)
 check pm_valid -- the metadata of a fat pointer is in the range of `usize`
@@ -885,6 +890,7 @@ print layout_meta -- the layout metadata: sized, slice, struct with an unsized t
 check lm_kind -- the kind of the pointers to a type of a metadata
 check gtail_meta -- the metadata of `tstructₛ L 𝔄l`: `LMTail` for an unsized last field, the sized struct at `tail_sized_layout` for a sized one
 check lm_vmty -- the value-dependent MiniRust type of a metadata (recursive through `LMTail`)
+check vt_mty -- the MiniRust type of the concrete value of a trait object: its ghost MiniRust type if well formed
 check tstruct_of_inst -- the value of `S<[T]>` of a value of `S<[T; n]>` (the last component converted)
 check type_delete_own_tstruct_instr -- freeing a box of a struct with a slice tail, at MiniRust's `ComputeSize` (`SizeOfOp (LSTail ..)`) of its metadata
 
@@ -924,6 +930,7 @@ print lm_wfb -- well-formed cell metadata (decided)
 print wf_lm -- the index of the cell type: a well-formed cell metadata
 check syn_wlm -- the index of the cell of contents of type `𝔄`: `cell_meta (syn_meta 𝔄)`
 check pcell_pmeta -- the metadata of a cell of id `g`: the length encoded in `g` if fat
+check pm_vt_invalid -- the metadata of the pointers to the invalid types of kind `MKVt`
 print lm_cell_len -- the length encoded in the id of a cell: the metadata of an unsized value, the number of fields of a sized one
 check pcell_ty -- `PCell<T>` for any `T` (`pcellₛ lm`): the id of the cell, registered at the value-dependent MiniRust type of its contents; a sized cell's id encodes its number of fields
 check cell_points_to_ty -- the tracked permission to a cell, refined by its contents

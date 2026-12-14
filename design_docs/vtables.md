@@ -735,6 +735,11 @@ methods (`&self`, `&mut self`; `self: Box<Self>` can be added). Recommended as l
   `(ℭ, ty, view)` described under D8 (b)); how that agreement is kept alongside D2 (a) is to be
   settled when D8 is implemented.
 - The implementation is queued at the end of the queue.
+- Forget of a `Box<dyn>` place: (a). Uninitialized trait-object memory keeps its metadata as a
+  value: `ulm_car MKVt = loc * mty`, `ulm_pmeta MKVt (vt, m) = PMVt vt m`, and `uninit_of` of
+  a trait object is `(vt, m)`, so that `syn_pmeta_uninit_of` holds for every type and
+  `type_forget_oplace_uninit_gen_instr` is unchanged (the size of the uninitialized memory is
+  `mty_size m`). `uninit_meta` of a trait object is then a valid layout of kind `MKVt` (§5).
 
 Further options, not needed for the first stages:
 - a trait-level resolve predicate on the model (each impl proves
