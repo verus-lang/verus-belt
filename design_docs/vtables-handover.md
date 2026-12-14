@@ -172,3 +172,15 @@ Needed for `&mut T → &mut dyn` (D8) and for `dyn_subtype` (stage 3 finding). O
   ghost name in values that are compared by their bytes.
 - (c) No pinning: no `&mut T → &mut dyn` from a concrete lender and no `dyn_subtype` (D8 (a)
   of the original options).
+
+## Open point: printed statements changed by stage 2
+
+- `ls_size_align_msize` (printed) has the new premise `syn_kind 𝔄 ≠ MKVt`: its conclusion is
+  false for a trait object (`lm_strategy (LMDyn _)` is the dummy `LSSized 0 1`, stuck at a
+  vtable pointer; the size of a trait object is `VtSizeOp`). Its uses are at slices
+  (`PMLen`). To be confirmed by the user (alternatives: state it for `syn_kind 𝔄 = MKLen`, or
+  drop it from the interface).
+- `box_size_expr` (printed) is `#0` for the layout of a trait object: a box of uninitialized
+  memory of such a layout is leaked by `type_delete_own_uninit_instr` (statement unchanged).
+- The class `Unsize` has the new field `unsize_kind : syn_kind 𝔄' = MKLen` (both instances
+  satisfy it).
