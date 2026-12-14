@@ -4,6 +4,7 @@ From lrust.typing Require Export type function fn_ptr shr_bor uniq_bor.
 From lrust.typing Require Import uniq_util bytes_layout value_ctx int programs.
 From lrust.lifetime Require Import lifetime_full.
 From guarding Require Import guard tactics.
+From iris.base_logic.lib Require Import saved_prop ghost_map.
 Set Default Proof Using "Type".
 
 Implicit Type 𝔄 𝔅 ℭ 𝔐: syn_type.
@@ -23,8 +24,14 @@ at which the concrete value is owned ([dyn_depth]) and the model. Its ownership 
 existential over the impl: a type [ty], a view [vw] and a value [xc] of [ty] such that the
 vtable is an impl of [Tr] at [ty] and [vw] ([dyn_impl]), the value matches [xc]
 ([dyn_match]: the MiniRust type, the fancy value and the model [vw xc]), and [ty] owns [xc]
-at the depth recorded in the value. (Recording the depth in the value makes the depth
-monotonicity of the ownership hold whatever the witness of the existential.) *)
+(under a later) at the depth recorded in the value. (Recording the depth in the value makes
+the depth monotonicity of the ownership hold whatever the witness of the existential.)
+
+A vtable pins its impl ([vt_pin], allocated by [type_vt_alloc_instr]): the syntactic type and
+the view exactly, and the predicates of the semantic type through a saved predicate, which
+agrees under a later ([vt_pin_agree]). So two witnesses of the same vtable have the same
+syntactic type and view, and the ownership of one gives the ownership of the other under a
+later ([vt_pin_own]). *)
 
 (** ** The values of a trait object *)
 Section dyn_val.
@@ -111,14 +118,82 @@ Section traits.
         AtomicClosed)
       (λ _ post pu '(r -:: al), ms.(ms_spec) post pu (recv_view ms.(ms_recv) vw r) al).
 
+  (** The predicates of the semantic type [ty], as one predicate on [vtpin_arg]: the
+      ownership ([0]), the resolved ownership ([1]), the persistent predicate ([2]) and the
+      sharing predicate (otherwise) of a value of the syntactic type [ℭ]. *)
+  Definition ty_preds {ℭ} (ty: type ℭ) : vtpin_arg → iProp Σ :=
+    λ a, let '(k, κ, existT ℭ' x, d, g, tid) := a in
+      (∃ e: ℭ' = ℭ, let xc := eq_rect ℭ' (~~) x ℭ e in
+        match k with
+        | 0 => ty.(ty_gho_own) xc d g tid
+        | 1 => ty.(ty_gho_res) xc d g tid
+        | 2 => ty.(ty_gho_pers) xc d g tid
+        | _ => ty.(ty_shr) κ xc d g tid
+        end%nat)%I.
+
+  Lemma ty_preds_eq {ℭ} (ty: type ℭ) k κ (xc: ~~ℭ) d g tid :
+    ty_preds ty (k, κ, existT ℭ xc, d, g, tid) ⊣⊢
+      match k with
+      | 0 => ty.(ty_gho_own) xc d g tid
+      | 1 => ty.(ty_gho_res) xc d g tid
+      | 2 => ty.(ty_gho_pers) xc d g tid
+      | _ => ty.(ty_shr) κ xc d g tid
+      end%nat.
+  Proof.
+    rewrite /ty_preds. iSplit.
+    - iIntros "[%e H]". by rewrite (Eqdep_dec.UIP_dec (λ a b, decide (a = b)) e eq_refl).
+    - iIntros "H". by iExists eq_refl.
+  Qed.
+
+  (** The pin of the vtable [vt] to the impl [ty], [vw]: the entry of the registry
+      ([vtpin_name]) at the block of [vt], with the syntactic type, the model and the view,
+      and the saved predicate of [ty_preds ty]. *)
+  Definition vt_pin {𝔐 ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐) (vt: loc) : iProp Σ :=
+    ∃ γ, vt.1 ↪[vtpin_name]□ (existT (P:=λ p: syn_type * syn_type, p.1 →ₛ p.2) (ℭ, 𝔐) vw, γ) ∗
+      saved_pred_own γ DfracDiscarded (ty_preds ty).
+
+  Global Instance vt_pin_persistent {𝔐 ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐) vt :
+    Persistent (vt_pin ty vw vt).
+  Proof. apply _. Qed.
+
+  (** Two pins of the same vtable have the same syntactic type, ... *)
+  Lemma vt_pin_synty {𝔐 ℭ ℭ'} (ty: type ℭ) (ty': type ℭ') (vw: ℭ →ₛ 𝔐) (vw': ℭ' →ₛ 𝔐) vt :
+    vt_pin ty vw vt -∗ vt_pin ty' vw' vt -∗ ⌜ℭ' = ℭ⌝.
+  Proof.
+    iIntros "(%γ & K & _) (%γ' & K' & _)". iDestruct (ghost_map_elem_agree with "K K'") as %Heq.
+    apply (f_equal (λ p: vtpin_key * gname, (projT1 p.1).1)) in Heq. done.
+  Qed.
+
+  (** ... the same view, and predicates that agree under a later. *)
+  Lemma vt_pin_agree {𝔐 ℭ} (ty ty': type ℭ) (vw vw': ℭ →ₛ 𝔐) vt :
+    vt_pin ty vw vt -∗ vt_pin ty' vw' vt -∗ ⌜vw' = vw⌝ ∗
+      □ (∀ k κ xc d g tid,
+        ▷ (ty_preds ty' (k, κ, existT ℭ xc, d, g, tid) ≡ ty_preds ty (k, κ, existT ℭ xc, d, g, tid))).
+  Proof.
+    iIntros "(%γ & K & #S) (%γ' & K' & #S')". iDestruct (ghost_map_elem_agree with "K K'") as %Heq.
+    have Hγ : γ = γ' by apply (f_equal snd) in Heq.
+    apply (f_equal fst), (Eqdep_dec.inj_pair2_eq_dec _ (λ a b, decide (a = b))) in Heq.
+    subst. iSplit; [done|]. iIntros "!>" (k κ xc d g tid). iApply (saved_pred_agree with "S' S").
+  Qed.
+
+  Lemma vt_pin_own {𝔐 ℭ} (ty ty': type ℭ) (vw vw': ℭ →ₛ 𝔐) vt xc d g tid :
+    vt_pin ty vw vt -∗ vt_pin ty' vw' vt -∗
+    ▷ ty'.(ty_gho_own) xc d g tid -∗ ▷ ty.(ty_gho_own) xc d g tid.
+  Proof.
+    iIntros "P P' O". iDestruct (vt_pin_agree with "P P'") as "[_ #Eq]".
+    iDestruct ("Eq" $! 0%nat static xc d g tid) as "E". rewrite !ty_preds_eq /=.
+    iNext. by iRewrite -"E".
+  Qed.
+
   (** The vtable [vt] is an impl of [Tr] at [ty] and [vw]: a vtable of the size and the
       alignment of [ty], whose methods are function pointers to functions of the types
-      [impl_fn]. It is persistent. *)
+      [impl_fn], and that pins [ty] and [vw]. It is persistent. *)
   Definition vt_impl {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐) (vt: loc)
       (tid: thread_id) : iProp Σ :=
-    ∃ ps, vt ↦ᵛᵗ VTable (ty_bsize ty) (ty_align ty) ps ∗
+    (∃ ps, vt ↦ᵛᵗ VTable (ty_bsize ty) (ty_align ty) ps ∗
       [∗ list] p; ms ∈ ps; Tr.(tr_methods),
-        ∃ f, p ↦ᶠ f ∗ □ fun_own (impl_fn ms ty vw) (f, ()) tid f.
+        ∃ f, p ↦ᶠ f ∗ □ fun_own (impl_fn ms ty vw) (f, ()) tid f) ∗
+    vt_pin ty vw vt.
 
   Global Instance vt_impl_persistent {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) vw vt tid :
     Persistent (vt_impl Tr ty vw vt tid).
@@ -131,7 +206,7 @@ Section traits.
   Lemma vt_impl_tid {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) vw vt tid tid' :
     vt_impl Tr ty vw vt tid ⊢ vt_impl Tr ty vw vt tid'.
   Proof.
-    iIntros "(%ps & V & #M)". iExists ps. iFrame "V".
+    iIntros "[(%ps & V & #M) $]". iExists ps. iFrame "V".
     iApply (big_sepL2_impl with "M"). iIntros "!>" (k p ms _ _) "(%f & P & #F)".
     iExists f. iFrame "P". iDestruct "F" as (d) "(% & T & O)". iModIntro. iExists d.
     iFrame "T". iSplit; [done|]. by rewrite (send_change_tid tid' tid).
@@ -161,6 +236,14 @@ Section traits.
   Lemma vt_ptr_resolve {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) vw E L :
     resolve E L (vt_ptr_ty Tr ty vw) (const (const True)).
   Proof. apply resolve_just. Qed.
+
+  (** The function pointers of the methods [msl] at the impl [ty], [vw]. *)
+  Fixpoint impl_fn_ptrs {𝔐} (msl: list (method_sig 𝔐)) {ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐)
+      : typel (replicate (length msl) (at_locₛ (exec_funₛ unitₛ))) :=
+    match msl with
+    | [] => +[]
+    | ms :: msl' => fn_ptr_ty (impl_fn ms ty vw) +:: impl_fn_ptrs msl' ty vw
+    end.
 End traits.
 
 Global Hint Resolve vt_ptr_resolve : lrust_typing.
@@ -204,12 +287,12 @@ Section dyn_ty.
 
   Program Definition dyn_ty {𝔐} (Tr: trait_spec 𝔐) (α: lft) (mk: markers) : type (dynₛ 𝔐) := {|
     ty_lfts := [α]; ty_E := [];
-    ty_gho_own x d g tid := ⌜S (dyn_depth x).1 ≤ d ∧ (dyn_depth x).2 ≤ g⌝ ∗
-      dyn_wit Tr α mk x tid (λ ℭ ty xc, ty.(ty_gho_own) xc (dyn_depth x).1 (dyn_depth x).2 tid);
-    ty_gho_res x d g tid := ⌜S (dyn_depth x).1 ≤ d ∧ (dyn_depth x).2 ≤ g⌝ ∗
-      dyn_wit Tr α mk x tid (λ ℭ ty xc, ty.(ty_gho_res) xc (dyn_depth x).1 (dyn_depth x).2 tid);
+    ty_gho_own x d g tid := ⌜S (S (dyn_depth x).1) ≤ d ∧ (dyn_depth x).2 ≤ g⌝ ∗
+      dyn_wit Tr α mk x tid (λ ℭ ty xc, ▷ ty.(ty_gho_own) xc (dyn_depth x).1 (dyn_depth x).2 tid);
+    ty_gho_res x d g tid := ⌜S (S (dyn_depth x).1) ≤ d ∧ (dyn_depth x).2 ≤ g⌝ ∗
+      dyn_wit Tr α mk x tid (λ ℭ ty xc, ▷ ty.(ty_gho_res) xc (dyn_depth x).1 (dyn_depth x).2 tid);
     ty_gho_pers x d g tid :=
-      dyn_wit Tr α mk x tid (λ ℭ ty xc, ∃ d' g', ⌜d' ≤ d ∧ g' ≤ g⌝ ∗ ty.(ty_gho_pers) xc d' g' tid);
+      dyn_wit Tr α mk x tid (λ ℭ ty xc, ∃ d' g', ⌜d' ≤ d ∧ g' ≤ g⌝ ∗ ▷ ty.(ty_gho_pers) xc d' g' tid);
     ty_meta := syn_meta _; ty_val := syn_val; ty_meta_eq := eq_refl; ty_val_eq _ := eq_refl;
     ty_fval := syn_fval; ty_fval_eq _ := eq_refl;
     ty_shr κ x d g tid :=
@@ -225,7 +308,8 @@ Section dyn_ty.
   Qed.
   Next Obligation.
     intros. iIntros "[%Hd W]". iApply (dyn_wit_mono with "[] W"). iIntros (ℭ ty xc) "O".
-    iExists (dyn_depth x).1, (dyn_depth x).2. iSplit; [iPureIntro; lia|]. by iApply ty_gho_pers_impl.
+    iExists (dyn_depth x).1, (dyn_depth x).2. iSplit; [iPureIntro; lia|]. iNext.
+    by iApply ty_gho_pers_impl.
   Qed.
   Next Obligation.
     intros 𝔐 Tr α mk κ κ' x n d g tid. iIntros "#Incl W". iApply (dyn_wit_mono with "[] W").
@@ -245,13 +329,15 @@ Section dyn_ty.
     iMod (bi.later_exist_except_0 with "P") as (vw) "P".
     iMod (bi.later_exist_except_0 with "P") as (xc) "(#I & >%M & O)".
     set D := (dyn_depth x).1. set Gd := (dyn_depth x).2.
-    iAssert (▷ ty.(ty_gho_pers) xc D Gd tid)%I as "#Pers".
-    { iNext. by iApply ty_gho_pers_impl. }
+    iAssert (▷ ▷ ty.(ty_gho_pers) xc D Gd tid)%I as "#Pers".
+    { iNext. iNext. by iApply ty_gho_pers_impl. }
+    (* two steps with the borrow open: the later of the borrow and that of the ownership *)
+    destruct d as [|[|d']]; [lia|lia|]. iModIntro. iModIntro. iNext. iModIntro. iModIntro. iNext.
     iMod (fupd_mask_subseteq (↑Nllft)) as "Cl"; [solve_ndisj|].
     iMod ("Back" $! (ty.(ty_gho_own) xc D Gd tid) with "[O]") as "[Bor G]".
-    { iFrame "O". iIntros "!> O !> !>". iSplit; [done|]. iExists ℭ, ty, vw, xc. by iFrame "I O". }
+    { iFrame "O". iIntros "!> O !> !>". iSplit; [done|]. iExists ℭ, ty, vw, xc.
+      iFrame "I". iSplit; [done|]. by iNext. }
     iMod "Cl" as "_".
-    destruct d as [|d']; [lia|]. iModIntro. iModIntro. iNext.
     iDestruct "I" as "(#Vt & #Hα & #E & #Ms)".
     iAssert (κ ⊑ lft_intersect_list ty.(ty_lfts))%I as "#Incl'".
     { iApply (llftl_incl_trans with "[] Hα"). iApply (llftl_incl_trans with "Incl").
@@ -278,11 +364,12 @@ Section dyn_ty.
   Qed.
   Next Obligation.
     intros. iIntros "[$ W]". iApply (dyn_wit_mono with "[] W"). iIntros (ℭ ty xc) "O".
-    by iApply ty_gho_res_of_own.
+    iNext. by iApply ty_gho_res_of_own.
   Qed.
   Next Obligation.
     intros. iIntros "[%Hd W]". iApply (dyn_wit_mono with "[] W"). iIntros (ℭ ty xc) "O".
-    iExists (dyn_depth x).1, (dyn_depth x).2. iSplit; [iPureIntro; lia|]. by iApply ty_gho_pers_of_res.
+    iExists (dyn_depth x).1, (dyn_depth x).2. iSplit; [iPureIntro; lia|]. iNext.
+    by iApply ty_gho_pers_of_res.
   Qed.
   Next Obligation.
     intros 𝔐 Tr α mk E κ x d g tid G ??. iIntros "#LFT #Incl #Gκ G [%Hd (%ℭ & %ty & %vw & %xc & #I & %M & R)]".
@@ -291,20 +378,21 @@ Section dyn_ty.
     iAssert (κ ⊑ lft_intersect_list ty.(ty_lfts))%I as "#Incl'".
     { iApply (llftl_incl_trans with "[] Hα"). iApply (llftl_incl_trans with "Incl").
       iApply llftl_intersect_incl_l. }
+    destruct d as [|d']; [lia|]. iModIntro. iModIntro. iNext.
     iMod (ty_share_res with "LFT Incl' Gκ G R") as "Shr"; [done..|].
-    iModIntro. iApply (step_fupdN_le D d); [lia|done|].
+    iModIntro. iApply (step_fupdN_le D d'); [lia|done|].
     iApply (step_fupdN_wand with "Shr"). iIntros ">($ & Shr & Inh) !>".
     iSplitL "Shr".
     { iExists ℭ, ty, vw, xc. iFrame "Vt Hα E Ms". iSplit; [done|].
       iExists D, Gd. iFrame "Shr". iPureIntro. lia. }
     iIntros "#†". iMod ("Inh" with "†") as "R". iModIntro. iNext. iSplit; [done|].
-    iExists ℭ, ty, vw, xc. by iFrame "Vt Hα E Ms R".
+    iExists ℭ, ty, vw, xc. iFrame "Vt Hα E Ms". iSplit; [done|]. by iNext.
   Qed.
 
   (** The ownership and the sharing predicate of a trait object at the witness [ty]. *)
   Lemma dyn_ty_own {𝔐} (Tr: trait_spec 𝔐) α mk x d g tid :
-    (dyn_ty Tr α mk).(ty_gho_own) x d g tid ⊣⊢ ⌜S (dyn_depth x).1 ≤ d ∧ (dyn_depth x).2 ≤ g⌝ ∗
-      dyn_wit Tr α mk x tid (λ ℭ ty xc, ty.(ty_gho_own) xc (dyn_depth x).1 (dyn_depth x).2 tid).
+    (dyn_ty Tr α mk).(ty_gho_own) x d g tid ⊣⊢ ⌜S (S (dyn_depth x).1) ≤ d ∧ (dyn_depth x).2 ≤ g⌝ ∗
+      dyn_wit Tr α mk x tid (λ ℭ ty xc, ▷ ty.(ty_gho_own) xc (dyn_depth x).1 (dyn_depth x).2 tid).
   Proof. done. Qed.
 
   Lemma dyn_ty_shr {𝔐} (Tr: trait_spec 𝔐) α mk κ x d g tid :
@@ -354,14 +442,70 @@ End dyn_ty.
 
 Global Hint Resolve dyn_resolve : lrust_typing.
 
-(** ** Rules: the size of a trait object *)
+(** ** Rules: vtables, the size of a trait object *)
 Section dyn_rules.
   Context `{!typeG Σ}.
+
+  Local Lemma wp_impl_fn_ptrs {𝔐} (msl: list (method_sig 𝔐)) {ℭ} (ty: type ℭ) vw
+      (pl: plistc path (replicate (length msl) (at_locₛ (exec_funₛ unitₛ)))) ws al tid E Φ :
+    tctx_interp tid (hzip_with (λ _ ty q, q ◁ᵥ ty) (impl_fn_ptrs msl ty vw) pl) al -∗
+    (∀ ps, ([∗ list] p; ms ∈ ps; msl, ∃ f, p ↦ᶠ f ∗ □ fun_own (impl_fn ms ty vw) (f, ()) tid f) -∗
+      WP MkTuple (MLit <$> (ws ++ (VPtr <$> ps))) @ E {{ Φ }}) -∗
+    WP MkTuple ((MLit <$> ws) ++ pl) @ E {{ Φ }}.
+  Proof.
+    revert ws. induction msl as [|ms msl IH]; intros ws.
+    { iIntros "_ Wp". iSpecialize ("Wp" $! [] with "[//]"). by rewrite /= !app_nil_r. }
+    destruct pl as [p pl], al as [a al]. iIntros "[p pl] Wp".
+    have ->: MkTuple ((MLit <$> ws) ++ p :: pl) = fill_item (MkTupleCtx (MLitV <$> ws) pl) p.
+    { by rewrite /= -list_fmap_compose. }
+    iApply wp_bind. iApply (wp_val with "p"). iIntros (w d Hp Hw) "_ [Hf #Fun]".
+    have [-> _] := fn_ptr_ty_val_inv _ _ _ Hw.
+    have ->: fill_item (MkTupleCtx (MLitV <$> ws) pl) (MLitV (VPtr a.1)) =
+      MkTuple ((MLit <$> (ws ++ [VPtr a.1])) ++ pl).
+    { by rewrite /= -list_fmap_compose fmap_app -assoc. }
+    iApply (IH with "pl"). iIntros (ps) "Ms". rewrite -assoc /=.
+    iApply ("Wp" $! (a.1 :: ps)). iFrame "Ms". iExists a.2.1. iFrame "Hf".
+    by destruct a as [? [? []]].
+  Qed.
+
+  (** [VtAlloc]: a new vtable of the impl [ty], [vw] of [Tr], from the function pointers of
+      its methods ([Constant::VTablePointer], allocated once). The vtable pins the impl
+      ([vt_pin]). The location is chosen by the machine (demonically). *)
+  Lemma type_vt_alloc_instr {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐)
+      (ql: list expr) (pl: plistc path _) E L I :
+    IntoPlistc ql pl →
+    typed_instr E L I (hzip_with (λ _ ty q, q ◁ᵥ ty) (impl_fn_ptrs Tr.(tr_methods) ty vw) pl)
+      (VtAlloc (ty_bsize ty) (ty_align ty) (MkTuple ql))
+      (λ v, +[v ◁ᵥ vt_ptr_ty Tr ty vw]) (λ post _, λ mask π, ∀ l, post -[(l, ())] mask π).
+  Proof.
+    move=> ->. iIntros (tid post mask iκs al) "_ _ _ _ _ _ L I T Obs".
+    iDestruct (invctx_interp_gcells with "I") as "[[_ #VP] I]".
+    iMod persistent_time_receipt_0 as "#⧖".
+    wp_bind (MkTuple _). iApply (wp_impl_fn_ptrs _ _ _ _ [] with "T"). iIntros (ps) "#Ms".
+    eapply (tac_wp_pure []); [apply (pure_mk_tuple (VPtr <$> ps))|done|tc_solve|simpl; iApply wp_value].
+    have Hwf := ty_mty_wf ty.
+    iApply (wp_vt_alloc_inv _ vtpinN _ (λ l, vt_pin ty vw l));
+      [solve_ndisj|by apply mty_align_pow2|by apply mty_align_divide|..].
+    { iFrame "VP". iIntros "!>" (X l) "(%mp & %Hdom & Auth) %Hl #Hvt".
+      iMod (saved_pred_alloc (ty_preds ty) DfracDiscarded) as (γ) "#S"; [done|].
+      iMod (ghost_map_insert_persist l.1 (existT (P:=λ p: syn_type * syn_type, p.1 →ₛ p.2) (ℭ, 𝔐) vw, γ)
+        with "Auth") as "[Auth #K]".
+      { apply not_elem_of_dom. by rewrite Hdom. }
+      iModIntro. iSplitL "Auth".
+      { iExists _. iFrame "Auth". iPureIntro. by rewrite dom_insert_L Hdom. }
+      iExists γ. by iFrame "K S". }
+    iIntros "!>" (l) "(%Hv & #Hvt & #Pin)".
+    iExists -[(l, ())]. iFrame "L I". iSplitR "Obs".
+    - iSplitL; [|done]. iExists _. iSplit; [done|].
+      rewrite -(val_own_intro_sep _ _ _ _ (VPtr l) 0); [|done|by rewrite -ty_val_eq; apply syn_val_at_loc].
+      iSplit; [done|]. simpl. iFrame "Pin". iExists ps. by iFrame "Hvt Ms".
+    - iApply (proph_obs_impl with "Obs"). auto.
+  Qed.
 
   (** [size_of_val(&*r)] for [r: &dyn Tr] (MiniRust's [ComputeSize] of a trait object): the
       size in the vtable, that of the concrete MiniRust type. *)
   Lemma type_size_of_val_dyn_instr {𝔐} (Tr: trait_spec 𝔐) α mk κ p E L I :
-    typed_instr E L I +[p ◁ᵥ &shr{κ} (dyn_ty Tr α mk)] (UnOp VtSizeOp (UnOp MetaOp p))
+    typed_instr E L I +[p ◁ᵥ &shr{κ} (dyn_ty Tr α mk)] (UnOp (SizeOfOp LSDyn) (UnOp MetaOp p))
       (λ v, +[p ◁ᵥ &shr{κ} (dyn_ty Tr α mk); v ◁ᵥ int_ty usize])
       (λ post '-[a], post -[a; Z.of_nat (mty_size (dyn_mty a.2))]).
   Proof.
@@ -370,8 +514,8 @@ Section dyn_rules.
     have Hw0 := Hw. rewrite -ty_val_eq in Hw. apply syn_val_at_loc_gen in Hw as (-> & Hl & Hn).
     destruct d as [|d']; [done|].
     iPoseProof "Own" as "Own'". iDestruct "Own'" as "(%Hvv & _ & Shr)".
-    iDestruct "Shr" as (ℭ ty vw xc) "((Vt & _) & %M & _)".
-    iDestruct "Vt" as (ps) "[Hvt _]". destruct M as (_ & Hm & _ & _).
+    iDestruct "Shr" as (ℭ ty vw xc) "((((%ps & Hvt & _) & _) & _) & %M & _)".
+    destruct M as (_ & Hm & _ & _).
     wp_bind (UnOp MetaOp _).
     eapply (tac_wp_pure []); [by apply pure_un_op|done|tc_solve|].
     simpl. iApply wp_value.

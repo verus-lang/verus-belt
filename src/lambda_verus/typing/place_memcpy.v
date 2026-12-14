@@ -62,7 +62,8 @@ Section memcopy_frz.
       - iPureIntro. split; [done|]. rewrite fv_fbytes_lift fb_mix_plain //.
         by rewrite length_encode_value (decode_value_length _ _ _ Hd).
       - iApply gtransit_lift. by eapply decode_value_wf. }
-    iInv "GC" as (Reg) "[>Auth Ctx]" "Hcl".
+    iDestruct "GC" as "[GCi _]".
+    iInv "GCi" as (Reg) "[>Auth Ctx]" "Hcl".
     iMod (lc_fupd_elim_later with "Lc Ctx") as "#Ctx".
     iMod (fupd_mask_subseteq lazyE) as "Hclm".
     { have := lazyE_gcellsN. set_solver. }

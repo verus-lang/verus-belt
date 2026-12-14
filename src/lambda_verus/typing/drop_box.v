@@ -81,7 +81,7 @@ Section uninit_box.
     have Hk : lm_kind (`lm) = pm_kind (syn_pmeta m) by rewrite syn_kind_pmeta.
     have Hnd : lm_hasdyn (`lm) = false.
     { destruct (lm_hasdyn (`lm)) eqn:Hd; [by apply lm_hasdyn_kind in Hd|done]. }
-    have Hsz := ls_size_align_lm _ _ Hk Hnd Hv.
+    have Hsz := ls_size_align_lm no_vtables _ _ Hk Hnd Hv.
     have Hpow : is_pow2 (lm_align (`lm)) by apply lm_wf_align, wf_ulm_wf.
     iEval (rewrite (own_blk_box_ty (uninit lm)) freeable_sz_full) in "Free".
     wp_bind (UnOp MetaOp _).

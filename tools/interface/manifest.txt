@@ -405,8 +405,10 @@ print signed_deref -- MiniRust's `signed_dereferenceable`: the range is in the l
 print ptr_distance -- the distance of `PtrOffsetFrom`
 print un_op_eval -- the evaluation of a unary operator (`None` is UB)
 print vtable -- a vtable: the size and the alignment of the concrete type and the function pointers of its methods
-print vt_op_eval -- the evaluation of the unary operators that read a vtable (`VtSizeOp`, `VtAlignOp`, `VtMethodOp i`), given the vtable lookup of the state
-print ls_size_align -- MiniRust's `compute_size_and_align`
+print vt_op_eval -- the evaluation of the unary operators that read a vtable (`SizeOfOp`, `AlignOfOp` of a layout with a trait object, `VtMethodOp i`), given the vtable lookup of the state
+print ls_size_align -- MiniRust's `compute_size_and_align`, with the vtable lookup
+print no_vtables -- the lookup without vtables: the pure evaluation of `ComputeSize` (`un_op_eval`)
+print ls_dyn -- a layout strategy with a trait object (at the top or in a tail)
 check assume -- MiniRust's `Assume` intrinsic: UB (stuck) if the condition is false
 print lock_state -- per-byte lock: being written, or read by `n` readers
 print state -- the byte heap (lock state and abstract byte per location), the global lock and the function heap (block ↦ address, function or vtable)
@@ -605,7 +607,7 @@ print pm_mval -- the MiniRust value of a pointer metadata
 print cell_region -- the byte ranges `(offset, length)` of the cells of a type
 print array_layout -- the struct layout of an array of `n` elements of size `sz` and alignment `al`
 print sl_mty -- the MiniRust tuple type of fields laid out by a struct layout
-print lay_strategy -- MiniRust's `LayoutStrategy`: sized, a slice, or a struct with a tail
+print lay_strategy -- MiniRust's `LayoutStrategy`: sized, a slice, a trait object, or a struct with a tail
 print lm_strategy -- the layout strategy of a layout metadata (MiniRust's `ComputeSize`)
 print mty_pbytes -- the payloads of the enums of a MiniRust type, at their offsets
 

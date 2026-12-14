@@ -687,7 +687,8 @@ Section gcells_api.
       { iExists R, fbs. by iFrame. }
       iModIntro. iExists bs, w0. iFrame "Hbs". iSplit; [done|].
       iApply gtransit_lift. by eapply decode_value_wf. }
-    iInv "GC" as (Reg) "[>Auth Ctx]" "Hcl".
+    iDestruct "GC" as "[GCi _]".
+    iInv "GCi" as (Reg) "[>Auth Ctx]" "Hcl".
     iMod (lc_fupd_elim_later with "Lc Ctx") as "#Ctx".
     iMod (fupd_mask_subseteq lazyE) as "Hclm".
     { have := lazyE_gcellsN. set_solver. }
@@ -714,7 +715,8 @@ Section gcells_api.
     gcells_ctx -∗ £ 1 -∗ (∀ Reg, greg_open Reg -∗ P ={lazyE}=∗ greg_open Reg ∗ Q) -∗ P ={E}=∗ Q.
   Proof.
     iIntros (HE) "#GC Lc HPQ P".
-    iInv "GC" as (Reg) "[>Auth Ctx]" "Hcl".
+    iDestruct "GC" as "[GCi _]".
+    iInv "GCi" as (Reg) "[>Auth Ctx]" "Hcl".
     iMod (lc_fupd_elim_later with "Lc Ctx") as "#Ctx".
     iMod (fupd_mask_subseteq lazyE) as "Hclm". { have := lazyE_gcellsN. set_solver. }
     iMod ("HPQ" $! Reg with "[$Ctx $Auth] P") as "[[_ Auth] Q]".
@@ -817,7 +819,8 @@ Section gcells_api.
     set s := if decide (mty_size m = 0) then gcell_zloc else l.
     iAssert (gmb_c (gcont_c m) s fv) with "[C]" as "C".
     { rewrite -gcont_c_ex /s. case_decide; [by iApply gcont_zst_loc|done]. }
-    iInv "GC" as (Reg) "[>Auth Ctx]" "Hcl".
+    iDestruct "GC" as "[GCi _]".
+    iInv "GCi" as (Reg) "[>Auth Ctx]" "Hcl".
     (* the key of the [a] side of the instance is a fresh id that encodes [k] *)
     iMod (gmb_create_key (gcont_c m) _ lazyB (λ g, g ∉ dom Reg ∧ pcell_key g = k) s fv
       with "C") as (γ) "([%Hb [%Hgd %Hlen]] & #GI & Ha & Hb)".

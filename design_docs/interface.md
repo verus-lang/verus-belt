@@ -4,9 +4,9 @@
 
 ## Status
 
-- Generated: 2026-12-14; branch `vtables`, HEAD `5abe4916 vtables stage 4 (part 1): type_size_of_val_dyn_instr; handover with the D8 options (2026-12-14)`.
-- VerusBelt sources (`src/lambda_verus`): 282 files (99 examples), 170770 lines, 7016 lemmas/theorems, 0 `Admitted`.
-- This report: 1386 items in 5 sections.
+- Generated: 2026-12-14; branch `vtables`, HEAD `9c850b8d vtables-handover: printed statements changed by stage 2 (2026-12-14)`.
+- VerusBelt sources (`src/lambda_verus`): 282 files (99 examples), 171037 lines, 7027 lemmas/theorems, 0 `Admitted`.
+- This report: 1388 items in 5 sections.
 
 ## Contents
 
@@ -1069,7 +1069,7 @@ Inductive bin_op : Set :=
 | OffsetFromOp (inb nonneg : bool).
 ```
 
-**`un_op`** — unary operators (MiniRust's `UnOp`, and `PointerExposeProvenance`) *(lang/minirust_ops.v:294)*
+**`un_op`** — unary operators (MiniRust's `UnOp`, and `PointerExposeProvenance`) *(lang/minirust_ops.v:327)*
 ```coq
 Inductive un_op : Set :=
 | IntUnOp (op : int_un_op) (it : IntType)
@@ -1080,8 +1080,6 @@ Inductive un_op : Set :=
 | SizeOfOp (ls : lay_strategy)
 | AlignOfOp (ls : lay_strategy)
 | ExposeOp
-| VtSizeOp
-| VtAlignOp
 | VtMethodOp (i : nat).
 ```
 
@@ -1198,7 +1196,7 @@ Definition ptr_distance (inb : bool) (l1 l2 : loc) : Z :=
   if inb then l1.2 - l2.2 else int_wrap isize (l1.2 - l2.2).
 ```
 
-**`un_op_eval`** — the evaluation of a unary operator (`None` is UB) *(lang/minirust_ops.v:314)*
+**`un_op_eval`** — the evaluation of a unary operator (`None` is UB) *(lang/minirust_ops.v:345)*
 ```coq
 Definition un_op_eval (op : un_op) (v : Value) : option Value :=
   match op, v with
@@ -1212,32 +1210,35 @@ Definition un_op_eval (op : un_op) (v : Value) : option Value :=
   | ThinPtrOp, VTuple [VPtr l; _] => Some (VPtr l)
   | MetaOp, VPtr _ => Some (VTuple [])
   | MetaOp, VTuple [VPtr _; m] => Some m
-  | SizeOfOp ls, m => (λ p, VInt (Z.of_nat p.1)) <$> ls_size_align ls m
-  | AlignOfOp ls, m => (λ p, VInt (Z.of_nat p.2)) <$> ls_size_align ls m
+  | SizeOfOp ls, m => (λ p, VInt (Z.of_nat p.1)) <$> ls_size_align no_vtables ls m
+  | AlignOfOp ls, m => (λ p, VInt (Z.of_nat p.2)) <$> ls_size_align no_vtables ls m
   | ExposeOp, VPtr l => Some (VInt l.2)
   | _, _ => None
   end.
 ```
 
-**`vtable`** — a vtable: the size and the alignment of the concrete type and the function pointers of its methods *(lang/minirust_ops.v:334)*
+**`vtable`** — a vtable: the size and the alignment of the concrete type and the function pointers of its methods *(lang/minirust_ops.v:268)*
 ```coq
 Record vtable := VTable { vt_size : nat; vt_align : nat; vt_methods : list loc }.
 ```
 
-**`vt_op_eval`** — the evaluation of the unary operators that read a vtable (`VtSizeOp`, `VtAlignOp`, `VtMethodOp i`), given the vtable lookup of the state *(lang/minirust_ops.v:341)*
+**`vt_op_eval`** — the evaluation of the unary operators that read a vtable (`SizeOfOp`, `AlignOfOp` of a layout with a trait object, `VtMethodOp i`), given the vtable lookup of the state *(lang/minirust_ops.v:365)*
 ```coq
 Definition vt_op_eval (vtl : loc → option vtable) (op : un_op) (v : Value) : option Value :=
   match op, v with
-  | VtSizeOp, VPtr l => (λ vt, VInt (Z.of_nat vt.(vt_size))) <$> vtl l
-  | VtAlignOp, VPtr l => (λ vt, VInt (Z.of_nat vt.(vt_align))) <$> vtl l
+  | SizeOfOp ls, m =>
+      if ls_dyn ls then (λ p, VInt (Z.of_nat p.1)) <$> ls_size_align vtl ls m else None
+  | AlignOfOp ls, m =>
+      if ls_dyn ls then (λ p, VInt (Z.of_nat p.2)) <$> ls_size_align vtl ls m else None
   | VtMethodOp i, VPtr l => vt ← vtl l; VPtr <$> vt.(vt_methods) !! i
   | _, _ => None
   end.
 ```
 
-**`ls_size_align`** — MiniRust's `compute_size_and_align` *(lang/minirust_ops.v:268)*
+**`ls_size_align`** — MiniRust's `compute_size_and_align`, with the vtable lookup *(lang/minirust_ops.v:277)*
 ```coq
-Fixpoint ls_size_align (ls : lay_strategy) (meta : Value) : option (nat * nat) :=
+Fixpoint ls_size_align (vtl : loc → option vtable) (ls : lay_strategy) (meta : Value)
+    : option (nat * nat) :=
   match ls with
   | LSSized sz al => if meta is VTuple [] then Some (sz, al) else None
   | LSSlice esz al =>
@@ -1245,11 +1246,23 @@ Fixpoint ls_size_align (ls : lay_strategy) (meta : Value) : option (nat * nat) :
       | VInt n => if decide (0 ≤ n) then Some (Z.to_nat n * esz, al)%nat else None
       | _ => None
       end
+  | LSDyn => if meta is VPtr l then (λ vt, (vt.(vt_size), vt.(vt_align))) <$> vtl l else None
   | LSTail H t =>
-      '(tsz, tal) ← ls_size_align t meta;
+      '(tsz, tal) ← ls_size_align vtl t meta;
       let al := hl_full_align H tal in
       Some (align_up (hl_tail_off H tal + tsz) al, al)
   end.
+```
+
+**`no_vtables`** — the lookup without vtables: the pure evaluation of `ComputeSize` (`un_op_eval`) *(lang/minirust_ops.v:295)*
+```coq
+Definition no_vtables : loc → option vtable := λ _, None.
+```
+
+**`ls_dyn`** — a layout strategy with a trait object (at the top or in a tail) *(lang/minirust_ops.v:298)*
+```coq
+Fixpoint ls_dyn (ls : lay_strategy) : bool :=
+  match ls with LSDyn => true | LSTail _ t => ls_dyn t | _ => false end.
 ```
 
 **`assume`** — MiniRust's `Assume` intrinsic: UB (stuck) if the condition is false *(lang/lang.v:1281)*
@@ -2568,7 +2581,7 @@ Definition pm_kind (pm : ptr_meta) : meta_kind :=
   match pm with PMThin => MKThin | PMLen _ => MKLen | PMVt _ _ => MKVt end.
 ```
 
-**`pm_mval`** — the MiniRust value of a pointer metadata *(lang/minirust_ops.v:368)*
+**`pm_mval`** — the MiniRust value of a pointer metadata *(lang/minirust_ops.v:420)*
 ```coq
 Definition pm_mval (pm : ptr_meta) : Value :=
   match pm with PMThin => VTuple [] | PMLen n => VInt (Z.of_nat n) | PMVt vt _ => VPtr vt end.
@@ -2590,22 +2603,24 @@ Definition sl_mty (L : struct_layout) (ms : list mty) : mty :=
   MTuple (zip L.(sl_offs) ms) L.(sl_size) L.(sl_align).
 ```
 
-**`lay_strategy`** — MiniRust's `LayoutStrategy`: sized, a slice, or a struct with a tail *(lang/minirust_ops.v:258)*
+**`lay_strategy`** — MiniRust's `LayoutStrategy`: sized, a slice, a trait object, or a struct with a tail *(lang/minirust_ops.v:257)*
 ```coq
 Inductive lay_strategy : Set :=
 | LSSized (sz al : nat)
 | LSSlice (esz al : nat)
+| LSDyn
 | LSTail (H : struct_layout) (t : lay_strategy).
 ```
 
-**`lm_strategy`** — the layout strategy of a layout metadata (MiniRust's `ComputeSize`) *(lang/minirust_ops.v:360)*
+**`lm_strategy`** — the layout strategy of a layout metadata (MiniRust's `ComputeSize`) *(lang/minirust_ops.v:411)*
 ```coq
 Fixpoint lm_strategy (lm : layout_meta) : lay_strategy :=
   match lm with
   | LMSized sm => LSSized (mty_size sm.(sm_mty)) (mty_align sm.(sm_mty))
   | LMSlice em => LSSlice (mty_size em.(sm_mty)) (mty_align em.(sm_mty))
   | LMTail H _ tm => LSTail H (lm_strategy tm)
-  | LMInvalid _ | LMDyn _ => LSSized 0 1
+  | LMDyn _ => LSDyn
+  | LMInvalid _ => LSSized 0 1
   end.
 ```
 
@@ -3295,7 +3310,8 @@ Lemma type_size_of_instr {𝔄} `{!NoCell 𝔄} ls (ty: type 𝔄) p E L I :
     (UnOp (SizeOfOp ls) p)
     (λ v, +[v ◁ᵥ int_ty usize])
     (λ post '-[x], λ mask π, ∀ w, ty.(ty_val) x = Some w → ∃ sz al,
-      ls_size_align ls w = Some (sz, al) ∧ int_in_range usize sz ∧ post -[Z.of_nat sz] mask π).
+      ls_size_align no_vtables ls w = Some (sz, al) ∧ int_in_range usize sz
+        ∧ post -[Z.of_nat sz] mask π).
 ```
 
 **`type_size_of_slice_instr`** — `ComputeSize` of a slice; also `type_align_of_slice_instr` *(typing/minirust_ops.v:686)*
@@ -3326,7 +3342,8 @@ Lemma type_size_of_tail_instr H t p E L I :
     +[p ◁ᵥ int_ty usize]
     (UnOp (SizeOfOp (LSTail H t)) p)
     (λ v, +[v ◁ᵥ int_ty usize])
-    (λ post '-[n], λ mask π, ∃ sz al, ls_size_align (LSTail H t) (VInt n) = Some (sz, al) ∧
+    (λ post '-[n], λ mask π, ∃ sz al, ls_size_align no_vtables (LSTail H t) (VInt n) = Some (sz, al)
+      ∧
       int_in_range usize sz ∧ post -[Z.of_nat sz] mask π).
 ```
 
@@ -9179,7 +9196,7 @@ Lemma type_write_place_instr {𝔅 𝔄 𝔅' 𝔄'} E L I p pb (K: pctx 𝔅 �
       post -[(pctx_bset K' (f x.1 b) 0 fb, x.2)] mask π).
 ```
 
-**`type_memcpy_copy_place_instr`** — byte copy of a `Copy` value between places *(typing/place_memcpy.v:160)*
+**`type_memcpy_copy_place_instr`** — byte copy of a `Copy` value between places *(typing/place_memcpy.v:161)*
 ```coq
 Lemma type_memcpy_copy_place_instr {𝔅d 𝔄d 𝔅 𝔄 𝔄d'} E L I pd ps (Kd: pctx 𝔅d 𝔄d)
     `{!PctxNoShr Kd} `{!PctxVRoot Kd} (ltd: lty 𝔅d) (Kd': pctx 𝔅 𝔄d') fd Φ
@@ -9199,7 +9216,7 @@ Lemma type_memcpy_copy_place_instr {𝔅d 𝔄d 𝔅 𝔄 𝔄d'} E L I pd ps (K
       post -[(pctx_bset Kd' (fd xd.1 (pctx_get Ks xs.1)) 0 fb, xd.2); xs] mask π).
 ```
 
-**`type_memcpy_move_place_instr`** — byte move between places (the source at a movable position, as `type_move_place_instr`) *(typing/place_memcpy.v:268)*
+**`type_memcpy_move_place_instr`** — byte move between places (the source at a movable position, as `type_move_place_instr`) *(typing/place_memcpy.v:269)*
 ```coq
 Lemma type_memcpy_move_place_instr {𝔅d 𝔄d 𝔅 𝔄 𝔄d'} `{!Sized 𝔅} E L I pd ps (Kd: pctx 𝔅d 𝔄d)
     `{!PctxNoShr Kd} `{!PctxVRoot Kd} (ltd: lty 𝔅d) (Kd': pctx 𝔅 𝔄d') fd Φ
@@ -9946,12 +9963,12 @@ Fixpoint drop_boxes {𝔄} (lt: lty 𝔄) (e: expr) : expr :=
 
 **`ls_size_align_msize`** — MiniRust's `ComputeSize` of the layout of a type at the metadata of a valid pointee is its size `syn_msize` *(typing/ltype.v:5212)*
 ```coq
-Lemma ls_size_align_msize 𝔄 pm l :
+Lemma ls_size_align_msize vtl 𝔄 pm l :
   syn_vsized 𝔄 →
   pm_kind pm = syn_kind 𝔄 →
   syn_kind 𝔄 ≠ MKVt →
   ptr_valid_range l (syn_msize 𝔄 pm) →
-  ls_size_align (lm_strategy (syn_meta 𝔄)) (pm_mval pm) = Some (syn_msize 𝔄 pm, syn_align 𝔄).
+  ls_size_align vtl (lm_strategy (syn_meta 𝔄)) (pm_mval pm) = Some (syn_msize 𝔄 pm, syn_align 𝔄).
 ```
 
 **`tctx_drop_vplace_shr`** — drop a shared-reference place *(typing/place_pshr.v:1804)*
@@ -14563,7 +14580,7 @@ Class typePreG Σ := …
 Class lrustGpreS Σ := …
 ```
 
-**`lrustGS`** — the ghost state of the language *(lang/lifting.v:14)*
+**`lrustGS`** — the ghost state of the language *(lang/lifting.v:15)*
 ```coq
 Class lrustGS Σ := …
 ```

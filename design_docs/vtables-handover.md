@@ -12,10 +12,11 @@ and the next steps, so that the work can be continued from a clean commit.
 | 1 language | done (commit "vtables stage 1: …"; full `make -j16` green) |
 | 2 syntactic type | done (commit "vtables stage 2: …"; full `make -j16` green) |
 | 3 semantic type | done (commit "vtables stage 3: …"; full `make -j16` green); `dyn_subtype` moved to D8 (`vtables.md` §11) |
-| 4 `&shr` / `Box` rules | in progress: `type_size_of_val_dyn_instr` (commit "vtables stage 4 (part 1): …") |
+| 4 `&shr` / `Box` rules | in progress: `type_size_of_val_dyn_instr`; D4 switched to (b); the pin registry (D8 (a)); `type_vt_alloc_instr` (see "Stage 4 (part 2)") |
 | 6 examples, docs | not started |
 | 5 `&mut dyn` calls | not started |
-| D8 `&mut T → &mut dyn` | not started (design open, see `vtables.md` §11) |
+| dyn tails | not started (decided 2026-12-14, `vtables.md` §11) |
+| D8 `&mut T → &mut dyn` | decided (a); the pins exist (stage 4 part 2); the rule and `dyn_subtype` not started |
 
 ## Stage 1: what it contains
 
@@ -141,19 +142,67 @@ accessors `dyn_vt`, `dyn_mty`, `dyn_fv`, `dyn_depth`, `dyn_model` and `dyn_pmeta
 `dyn_vπ`, `dyn_ty_own`, `dyn_ty_shr` (the last four are for stage 4; `unused_items.py` lists
 them until then).
 
+## Stage 4 (part 2): what it contains
+
+Decisions of 2026-12-14 (recorded in `vtables.md` §11): D8 (a), `box_size_expr` without a
+leak, `ls_size_align_msize`, dyn tails supported, D4 switched to (b).
+
+- **D4 (b)** (`lang/minirust_ops.v`): `lay_strategy` has `LSDyn`; `ls_size_align vtl ls meta`
+  takes the vtable lookup; `no_vtables`, `ls_dyn`, `ls_size_align_no_vtables`,
+  `ls_size_align_nodyn`, `ls_size_align_mono`, `vt_op_eval_mono`, `ls_dyn_strategy`;
+  `un_op_eval` evaluates `SizeOfOp` / `AlignOfOp` with `no_vtables`, `vt_op_eval` evaluates
+  them with the lookup when `ls_dyn`; `lm_strategy (LMDyn _) = LSDyn`; `VtSizeOp` /
+  `VtAlignOp` removed. `lang/lifting.v`: `wp_vt_op` (the lookup of one vtable),
+  `wp_vt_size` / `wp_vt_align` at `SizeOfOp LSDyn` / `AlignOfOp LSDyn`. Typing sites:
+  `typing/minirust_ops.v` (the printed `type_size_of_instr` & co. state `ls_size_align
+  no_vtables`), `ltype.v` (`ls_size_align_msize` for any lookup, premise kept),
+  `place_resolve.v`, `drop_box.v`, `dyn.v`; tests in `lang/minirust_tests.v`.
+- **The pin registry** (D8 (a)): `typing/gcont.v` has `vtpin_key`, `vtpin_arg`, `vtpinN`, the
+  ghost map `vtpin_name` and the saved predicates in `gcellsGS`, `vtpin_inv` / `vtpin_ctx`;
+  `gcells_ctx` is now `inv gcellsN gcells_inv ∗ vtpin_ctx` (the three openings in
+  `gmb_cells.v` and the one in `place_memcpy.v` destruct it). `lang/lifting.v`:
+  `wp_vt_alloc_inv` (the allocation with a registry keyed by blocks, opened at the step).
+- `typing/dyn.v`: `ty_preds` (the four predicates of a type on `vtpin_arg`), `ty_preds_eq`,
+  `vt_pin`, `vt_pin_synty`, `vt_pin_agree`, `vt_pin_own`; `vt_impl` includes the pin; the
+  ownership and the resolved ownership of `dyn_ty` hold the concrete ones under a later, the
+  persistent predicate the concrete one under a later; the ownership requires
+  `S (S d₀) ≤ d` (its `ty_share` takes two steps with the borrow open: the later of the
+  borrow and that of the ownership, before the concrete persistent predicate is available);
+  `impl_fn_ptrs`, `wp_impl_fn_ptrs`, `type_vt_alloc_instr` (allocates the pin).
+
+Findings:
+- The two-step depth of the trait-object ownership means the unsizing rules raise the depth
+  by two: one step gives `⧗ (S (S d))` (`wp_cumulative_time_receipt_linear`), hence `⧖` of
+  `d + S (S d)`, so this costs no extra program step.
+- `&T → &dyn` needs `is_Some (ty_fval xc)` for `dyn_match`; for `&shr` it is only known
+  behind the guard of the bytes. Options: a precondition `is_Some (ty.(ty_fval) a.2)` in the
+  specification of `type_unsize_dyn_shr_instr` (extracted by `proph_obs_sat`), or a weaker
+  `dyn_match`. Not yet decided (a new rule; the box rule has the bytes, so no such
+  precondition).
+- `box_size_expr` without the dyn branch needs the vtable points-to at the metadata of
+  uninitialized trait-object memory: planned in the ownership of `uninit lm` (a persistent
+  `vt ↦ᵛᵗ VTable (mty_size m) (mty_align m) _` for each trait-object metadata of the value),
+  to be checked against the rules that create uninitialized memory of any layout.
+
 ## Next steps
 
-1. Stage 4 (`vtables.md` §7, §13): `type_vt_alloc_instr`, the unsizing rules,
-   `type_align_of_val_dyn_instr` (the result range: the alignment of the concrete type divides
-   the valid address of the referent; `type_size_of_val_dyn_instr` is done), `type_letcall_dyn_shr`, `type_delete_own_dyn_instr`,
-   the fat roots (`fat_root`, `oroot_ok` / `oroot_okm` with a disjunct for `MKVt` at the
-   value-dependent alignment). Creating a dyn value from a concrete value owned at depth `d`
-   needs the dyn ownership at a depth `≥ S d` (`dyn_ty`): the unsizing rules take a step
-   (`MkTuple`) and can raise the depth of the time receipt.
-2. D8 (stop point, options in the final report of 2026-12-14): the impl pinned by the vtable,
-   which also gives `dyn_subtype`.
+1. Rest of stage 4: the unsizing rules (`&shr`: see the finding on `is_Some (ty_fval _)`;
+   `Box<T> → Box<dyn>`: raise the depth by two at the step, `dyn_vbytes_frz`), 
+   `type_align_of_val_dyn_instr` (`AlignOfOp LSDyn`), `type_letcall_dyn_shr`,
+   `type_delete_own_dyn_instr` (`SizeOfOp LSDyn` / `AlignOfOp LSDyn`), the fat roots
+   (`fat_root`, `oroot_ok` / `oroot_okm` with the value-dependent alignment), `box_size_expr`
+   without its dyn branch (the vtable in the ownership of `uninit`, then delete `lm_isvt`).
+   Use or delete `dyn_pmeta`, `dyn_fval`, `dyn_ty_own`, `dyn_ty_shr`.
+2. Dyn tails (`vtables.md` §11): undo the stage-2 restriction of `lm_wf` / `lm_wfb` /
+   `gtail_meta`; `ls_size_align` already recurses through `LSTail` into `LSDyn`; the
+   value-dependent alignment of a tail (`lm_vmty` of `LMTail` uses `mty_align` of the tail's
+   value-dependent type, which for uninitialized memory of a trait object, `pad_mty`, is 1:
+   to be reconciled with the vtable's alignment); places: head fields and the dyn tail as a
+   leaf; `ls_size_align_msize` for every type.
+3. Stage 6, stage 5, D8 rules (`&mut T → &mut dyn`, `dyn_subtype`, with `vt_pin_synty` /
+   `vt_pin_own`).
 
-## Open decision: D8 (the impl pinned by its vtable)
+## D8 (the impl pinned by its vtable): decided (a), see `vtables.md` §11
 
 Needed for `&mut T → &mut dyn` (D8) and for `dyn_subtype` (stage 3 finding). Options:
 - (a) Pin at `VtAlloc` (recommended): `type_vt_alloc_instr` allocates, at the location of the

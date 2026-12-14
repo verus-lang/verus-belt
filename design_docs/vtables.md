@@ -314,8 +314,14 @@ What is missing:
 | (b) `ls_size_align` parameterized by the lookup, used by `UnOpS` with `vt_lookup σ` | the same, more literal | the same; every `un_op_eval` use changes (26 sites) |
 | (c) size and alignment in the wide pointer (three words) | no state read | deviation in the value of wide pointers |
 
-There is no `LSDyn`: with T5 kept, `ComputeSize` of a trait object only occurs at the top
-level, where it is `VtSizeOp (MetaOp p)`.
+Implemented first: (a) with `VtSizeOp` / `VtAlignOp`. **Switched to (b)** (user, 2026-12-14,
+§11) when dyn tails became supported: `ComputeSize` of a struct with a dyn tail recurses into
+the trait object, so one operator must handle both. As implemented: `lay_strategy` has
+`LSDyn`; `ls_size_align vtl ls meta` takes the vtable lookup (`LSDyn` at `VPtr l`: the size
+and alignment of `vtl l`); `un_op_eval` evaluates `SizeOfOp` / `AlignOfOp` with `no_vtables`
+(so it is `None` for a layout with a trait object, `ls_dyn`), and the state-reading step
+`UnOpVtS` evaluates them with `vt_lookup σ` for such a layout (`vt_op_eval`). A layout without
+trait objects keeps its pure step (`ls_size_align_nodyn`). `VtMethodOp i` stays.
 
 ## 4. Layer 2: values, bytes, metadata
 
@@ -569,14 +575,14 @@ Laws (*expected*):
 ### 7.4 Size, alignment, free
 
     Lemma type_size_of_val_dyn_instr … :   (* size_of_val(&*r) *)
-      typed_instr E L I +[p ◁ᵥ &shr{κ} (dyn_ty Tr α mk)] (UnOp VtSizeOp (UnOp MetaOp p))
+      typed_instr E L I +[p ◁ᵥ &shr{κ} (dyn_ty Tr α mk)] (UnOp (SizeOfOp LSDyn) (UnOp MetaOp p))
         (λ v, +[v ◁ᵥ int_ty usize; p ◁ᵥ &shr{κ} (dyn_ty Tr α mk)])
         (λ post '-[a], post -[Z.of_nat (mty_size a.2.1.2); a]).
     (* type_align_of_val_dyn_instr likewise with mty_align *)
 
     Lemma type_delete_own_dyn_instr … n p :
       typed_instr E L I +[p ◁ᵥ own_ty n (dyn_ty Tr α mk)]
-        (delete [UnOp VtSizeOp (UnOp MetaOp p); UnOp VtAlignOp (UnOp MetaOp p); UnOp ThinPtrOp p])
+        (delete [UnOp (SizeOfOp LSDyn) (UnOp MetaOp p); UnOp (AlignOfOp LSDyn) (UnOp MetaOp p); UnOp ThinPtrOp p])
         (λ _, +[]) (λ post _, post -[]).
 
 - The result is in range: `ty_vvalid` bounds the size by the address space.
@@ -757,6 +763,36 @@ methods (`&self`, `&mut self`; `self: Box<Self>` can be added). Recommended as l
 - General principle (user, 2026-12-14): generic code must keep working for trait objects, so
   printed typing rules get no premise that excludes `dyn` (`syn_kind 𝔄 ≠ MKVt`); the model
   is extended instead. Restrictions on internal lemmas are fine.
+- D8 (user, 2026-12-14): option (a). `type_vt_alloc_instr` allocates, at the location of the
+  new vtable, a persistent ghost agreement (the *pin*): the syntactic type `ℭ` and the view
+  `vw` exactly, and the semantic type through a saved predicate (its ownership, resolved
+  ownership, persistent and sharing predicates) that agrees under a later. `vt_impl`
+  includes the pin; the ownership of a trait object holds the concrete ownership under a
+  later. This gives `&mut T → &mut dyn` (with the relational specification
+  `view (fut a) = (fut b).2`, no `unview`) and `dyn_subtype`.
+- `box_size_expr` (user, 2026-12-14): for the layout of a trait object the size is the
+  state-reading `VtSizeOp` on the metadata of the box (not `#0`), so that a box of
+  uninitialized trait-object memory is freed with the size of its vtable, as Rust's drop of a
+  `Box<dyn>`.
+- `ls_size_align_msize` (user, 2026-12-14): keeps the premise `syn_kind 𝔄 ≠ MKVt` (the pure
+  size function has no trait-object case); a stateful companion for `VtSizeOp` is optional.
+- Dyn tails (user, 2026-12-14): supported. This changes D5: structs whose unsized tail is a
+  trait object (`struct S { x: u32, y: dyn Tr }`, `Box<S>`, `&S`, `&mut S`, unsizing from a
+  sized struct whose last field is unsized to `dyn`). The stage-2 restriction (no well-formed
+  metadata with a trait-object tail, `lm_wf`, `lm_wfb`, `gtail_meta`) is undone; the size and
+  alignment of such a struct come from the vtable (MiniRust's `LayoutStrategy::Tuple { head,
+  tail }` recursing into `TraitObject`), so the state-reading size and alignment operators
+  handle a dyn tail (through `LMTail`), and the uninitialized and cell layouts with a dyn tail
+  work (consistently with forget (a) and `PCell<dyn>` (B)). Places: projections to the sized
+  head fields, and the dyn tail as an opaque leaf. Planned as a stage after stage 4 (§13).
+- D4 (user, 2026-12-14): switched to (b), because of the dyn tails (the size of a struct with a
+  dyn tail is not a top-level `ComputeSize` of a trait object). One `SizeOfOp ls` /
+  `AlignOfOp ls`, as MiniRust's `ComputeSize` / `ComputeAlign`: `ls_size_align` takes the
+  vtable lookup (as `compute_size_and_align(…, vtables)`), with a layout strategy of a trait
+  object and the tail recursion into it, evaluated by a state-reading step (with
+  `vt_lookup σ`). `VtSizeOp` / `VtAlignOp` are removed (`VtMethodOp` stays). `box_size_expr`
+  needs no case for trait objects. `ls_size_align_msize` is restated for every type (at a
+  valid vtable, through the lookup), without the premise `syn_kind 𝔄 ≠ MKVt` if possible.
 
 Findings of stage 3 (implementation, `typing/dyn.v`):
 - The receiver of a method as seen by its specification is `recv_arg r 𝔐`: the current model
@@ -805,8 +841,8 @@ Further options, not needed for the first stages:
 - There are no cells in vtables (no aliasing model).
 - `ConstructWidePointer` is `MkTuple [p; vt]`, with the check in the typing rule (as for
   slices).
-- `ComputeSize` / `ComputeAlign` of a trait object are `VtSizeOp` / `VtAlignOp` on the
-  metadata. There are no dyn tails (T5).
+- `ComputeSize` / `ComputeAlign` of a trait object are `SizeOfOp LSDyn` / `AlignOfOp LSDyn` (D4 (b)) on the
+  metadata (and through the tail of a struct with a dyn tail).
 - Unchanged from the function pointers: function and vtable pointers are non-null (`MPtr`),
   and there is no ABI check.
 

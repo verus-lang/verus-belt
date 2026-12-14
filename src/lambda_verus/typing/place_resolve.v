@@ -1321,7 +1321,7 @@ Section drop_boxes.
         eapply (tac_wp_pure []); [apply (pure_proj 1 [VPtr l'; VInt (Z.of_nat n')] (VInt (Z.of_nat n')))
           |done|tc_solve|].
         simpl. iApply wp_value.
-        have Hsz := ls_size_align_msize 𝔄 (PMLen n') l' Hv Hk' ltac:(by rewrite -Hk') Hr.
+        have Hsz := ls_size_align_msize no_vtables 𝔄 (PMLen n') l' Hv Hk' ltac:(by rewrite -Hk') Hr.
         eapply (tac_wp_pure []); [apply pure_un_op; by rewrite /= Hsz|done|tc_solve|].
         simpl. iApply wp_value.
         wp_bind (ptr_load_expr _ _). iApply (Hev' with "[R Hbs] [Fr]").
@@ -1482,7 +1482,7 @@ Section oplace.
     eapply (tac_wp_pure []); [apply (pure_proj 1 [VPtr l; VInt (Z.of_nat n')] (VInt (Z.of_nat n')))
       |done|tc_solve|].
     simpl. iApply wp_value.
-    have Hsz := ls_size_align_msize 𝔄 (PMLen n') l Hv Hk ltac:(by rewrite -Hk) Hr.
+    have Hsz := ls_size_align_msize no_vtables 𝔄 (PMLen n') l Hv Hk ltac:(by rewrite -Hk) Hr.
     eapply (tac_wp_pure []); [apply pure_un_op; by rewrite /= Hsz|done|tc_solve|].
     simpl. iApply wp_value.
     wp_bind (shr_root_expr _ _). iApply (Hev with "[//] [//]"). iIntros "_ _".

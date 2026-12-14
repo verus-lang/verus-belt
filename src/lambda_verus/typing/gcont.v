@@ -1,5 +1,5 @@
 From iris.proofmode Require Import proofmode.
-From iris.base_logic.lib Require Import invariants ghost_map.
+From iris.base_logic.lib Require Import invariants ghost_map saved_prop.
 From lrust.lang Require Export proofmode heap.
 From lrust.prophecy Require Import syn_type prophecy.
 From lrust.typing Require Import uniq_cmra.
@@ -38,20 +38,34 @@ Definition gcellsN : namespace := nroot .@ "gcells".
 (** The placement of the instances of the zero-sized cells ([gcell_perm]). *)
 Definition gcell_zloc : loc := inhabitant.
 
+(** The registry of the pins of the vtables ([vtpin_ctx]): a ghost map from the block of a
+    vtable to the syntactic type, the model and the view of its impl ([vtpin_key]), and the
+    name of a saved predicate of the predicates of the semantic type of the impl, whose
+    arguments are [vtpin_arg] (see [typing/dyn.v]). *)
+Definition vtpin_key : Type := { p : syn_type * syn_type & p.1 →ₛ p.2 }.
+Definition vtpin_arg : Type := nat * lft * { ℭ : syn_type & ~~ℭ } * nat * nat * gname.
+Definition vtpinN : namespace := nroot .@ "vtpin".
+
 Class gcellsGS Σ := GCellsGS {
   (* The [b] side, tokens, witnesses and freezes of the cell instances (their [a] sides are
      in the camera of the byte region, [gcells_gmbG]). *)
   gcells_bgmbG : gmbG Σ loc FValue (list (positive + abyte));
   #[global] gcells_regG :: ghost_mapG Σ positive (gmb_name * mty);
-  gcells_name : gname
+  gcells_name : gname;
+  #[global] gcells_vtpinG :: ghost_mapG Σ minirust.block (vtpin_key * gname);
+  #[global] gcells_vtpredG :: savedPredG Σ vtpin_arg;
+  vtpin_name : gname
 }.
 
 Class gcellsGpreS Σ := GCellsGpreS {
   #[global] gcells_pre_gmbG :: gmbG Σ loc FValue (list (positive + abyte));
-  #[global] gcells_pre_regG :: ghost_mapG Σ positive (gmb_name * mty)
+  #[global] gcells_pre_regG :: ghost_mapG Σ positive (gmb_name * mty);
+  #[global] gcells_pre_vtpinG :: ghost_mapG Σ minirust.block (vtpin_key * gname);
+  #[global] gcells_pre_vtpredG :: savedPredG Σ vtpin_arg
 }.
 
-Definition gcellsΣ : gFunctors := #[gmbΣ loc FValue (list (positive + abyte)); ghost_mapΣ positive (gmb_name * mty)].
+Definition gcellsΣ : gFunctors := #[gmbΣ loc FValue (list (positive + abyte)); ghost_mapΣ positive (gmb_name * mty);
+  ghost_mapΣ minirust.block (vtpin_key * gname); savedPredΣ vtpin_arg].
 
 Global Instance subG_gcellsGpreS {Σ} : subG gcellsΣ Σ → gcellsGpreS Σ.
 Proof. solve_inG. Qed.
@@ -271,7 +285,15 @@ Section gcells_defs.
   Definition gcells_inv : iProp Σ :=
     ∃ Reg : gmap positive (gmb_name * mty), ghost_map_auth gcells_name 1 Reg ∗
       [∗ map] g ↦ e ∈ Reg, gmb_inv (gcont_c e.2) e.1 ∗ ⌜gmb_bmask e.1 = lazyB⌝.
-  Definition gcells_ctx : iProp Σ := inv gcellsN gcells_inv.
+  (** The invariant of the pins of the vtables: the authority of their registry, whose keys
+      are blocks of the function heap. *)
+  Definition vtpin_inv : iProp Σ :=
+    ∃ X : gset minirust.block, (∃ mp, ⌜dom mp = X⌝ ∗ ghost_map_auth vtpin_name 1 mp) ∗
+      [∗ set] b ∈ X, ∃ e : Z * fn_entry, b ↪[heap_fns_name]□ e.
+  Definition vtpin_ctx : iProp Σ := inv vtpinN vtpin_inv.
+  (** The global invariants: the registry of the cells and that of the pins of the
+      vtables. *)
+  Definition gcells_ctx : iProp Σ := inv gcellsN gcells_inv ∗ vtpin_ctx.
 
   Global Instance gcell_reg_persistent g γ m : Persistent (gcell_reg g γ m).
   Proof. apply _. Qed.
@@ -666,8 +688,11 @@ Lemma gcells_ctx_alloc `{!lrustGS Σ, !llft_logicGS Σ, !gcellsGpreS Σ} E :
   ⊢ |={E}=> ∃ _ : gcellsGS Σ, gcells_ctx.
 Proof.
   iMod (ghost_map_alloc_empty (K:=positive) (V:=gmb_name * mty)) as (γr) "Auth".
-  set (H := GCellsGS Σ _ _ γr).
+  iMod (ghost_map_alloc_empty (K:=minirust.block) (V:=vtpin_key * gname)) as (γv) "VAuth".
+  set (H := GCellsGS Σ _ _ γr _ _ γv).
   iMod (inv_alloc gcellsN E (@gcells_inv _ _ _ H) with "[Auth]") as "#GC".
   { iNext. iExists ∅. iFrame "Auth". by rewrite big_sepM_empty. }
-  iModIntro. iExists H. done.
+  iMod (inv_alloc vtpinN E (@vtpin_inv _ _ H) with "[VAuth]") as "#VP".
+  { iNext. iExists ∅. rewrite big_sepS_empty. iSplit; [|done]. iExists ∅. by iFrame "VAuth". }
+  iModIntro. iExists H. by iFrame "GC VP".
 Qed.

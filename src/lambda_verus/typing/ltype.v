@@ -5209,9 +5209,9 @@ Section unfold.
   (** MiniRust's [ComputeSize] ([SizeOfOp]) of the layout of [𝔄] ([lm_strategy]), at the
       metadata [pm] of a pointer to a valid pointee: the size [syn_msize 𝔄 pm] and the alignment
       ([design_docs/nested-box-slice-places.md]). *)
-  Lemma ls_size_align_msize 𝔄 pm l :
+  Lemma ls_size_align_msize vtl 𝔄 pm l :
     syn_vsized 𝔄 → pm_kind pm = syn_kind 𝔄 → syn_kind 𝔄 ≠ MKVt → ptr_valid_range l (syn_msize 𝔄 pm) →
-    ls_size_align (lm_strategy (syn_meta 𝔄)) (pm_mval pm) = Some (syn_msize 𝔄 pm, syn_align 𝔄).
+    ls_size_align vtl (lm_strategy (syn_meta 𝔄)) (pm_mval pm) = Some (syn_msize 𝔄 pm, syn_align 𝔄).
   Proof.
     intros Hv Hk Hnd Hr. rewrite (syn_msize_vmty 𝔄 pm) // in Hr |- *.
     rewrite ls_size_align_lm;
