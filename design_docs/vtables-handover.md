@@ -12,8 +12,8 @@ and the next steps, so that the work can be continued from a clean commit.
 | 1 language | done (commit "vtables stage 1: …"; full `make -j16` green) |
 | 2 syntactic type | done (commit "vtables stage 2: …"; full `make -j16` green) |
 | 3 semantic type | done (commit "vtables stage 3: …"; full `make -j16` green); `dyn_subtype` moved to D8 (`vtables.md` §11) |
-| 4 `&shr` / `Box` rules | in progress: parts 1-4 (see "Stage 4 (part 4)"; full `make -j16` green); open: the fat roots |
-| 6 examples, docs | not started |
+| 4 `&shr` / `Box` rules | in progress: parts 1-4 (see "Stage 4 (part 4)"; full `make -j16` green); open: the fat roots (first attempt and its blocker: "Fat roots: first attempt") |
+| 6 examples, docs | in part: `typing/examples/dyn.v` without the method call through a `Box<dyn>` (needs the fat roots), manifest entries, `minirust-ops.md` rows (see "Stage 6 (part 1)") |
 | 5 `&mut dyn` calls | not started |
 | dyn tails | not started (decided 2026-12-14, `vtables.md` §11) |
 | D8 `&mut T → &mut dyn` | decided (a); the pins exist (stage 4 part 2); `dyn_subtype` done (part 3); the rule not started |
@@ -294,31 +294,101 @@ User decisions of 2026-12-14 (second batch) are recorded in `vtables.md` §11.
   memory now show `syn_vt_own` (discharged by `rewrite /= /syn_vt_own /=` or
   `uninit_vt_own_nodyn`).
 
+## Stage 6 (part 1): what it contains
+
+- `typing/examples/dyn.v`: the trait `Shape` with one method `area(&self) -> u32` over the
+  model `u32ₛ` (the area; `vtables.md` §10 uses `(w, h)`, needed only for `scale(&mut self)`
+  of stage 5), two impls on `u32t` (`sq_vw : s ↦ s * s`, and `idₛ` for `struct Len(u32)`
+  represented by its field), `total` (two `type_letcall_dyn_shr`), `two` (two
+  `type_vt_alloc_instr`, two `type_unsize_dyn_shr_instr`, a call of `total`: result
+  `x * x + y`) and `boxed` (`type_unsize_dyn_own_instr`, `type_delete_own_dyn_instr`). Not
+  done: `sum2` and any method call through a `Box<dyn>` (needs `&*b` at a trait-object
+  root, the fat roots); the `Rect` struct impl (a struct read through `&shr` works as in
+  `examples/function.v`; left out for size).
+- Manifest: a subsection "Trait objects" (printed `pm_vts`, `syn_vts`, `vt_own`,
+  `syn_vt_own`, `recv`, `recv_arg`, `method_sig`, `trait_spec`, `markers`, `dyn_of`; the
+  types `impl_fn`, `vt_ptr_ty`, `dyn_ty`; the rules), `vt_ptr_copy`, `vt_ptr_send`,
+  `dyn_send`, `vt_ptr_sync`, `dyn_sync` in the instance groups, `!assumptions` lines for
+  `two_type` and `boxed_type`.
+- `minirust-ops.md`: the rows `VTablePointer`, `VTableMethodLookup`, `ComputeSize` /
+  `ComputeAlign`, `ConstructWidePointer`, and the deviations of trait objects.
+
+## Fat roots: first attempt (not committed, `~/vb-scratch/vtables-wip-fatroots.patch`)
+
+The patch replaces `syn_kind 𝔄 = MKLen` by `syn_kind 𝔄 ≠ MKThin` in the unsized disjunct of
+`oroot_ok` / `oroot_okm` (`ltype.v`), in `oroot_ok_vvalid`, `oroot_own_ty_frz_inv`, in the
+premises `syn_sized 𝔄 ∨ syn_kind 𝔄 = MKLen` of the printed box/place rules
+(`tctx_own_to_oplace_gen`, `tctx_unfold_oplace_own`, `ownptr_ofty_unfold_bown(1)`,
+`vplace_conv_own_unfold(_uniq)`, `ghost_unfold_vplace_own_any`,
+`type_unfold_vplace_own_any_instr`) and in the invariants (`pctx_obgownb_hfat_kind`,
+`pctx_own_hfat_kind`, `pctx_tree.v`, `pctx_acc.v`); in `pctx_shr_bor_ok` (tail case) and
+`pctx_uniq_bor_ok` (`if syn_kind 𝔅 is MKThin then false else true`), and in the premises of
+`type_share_vplace_fat_instr`, `type_share_vplace_fat_blk`, `pctx_sfat_mflag`, the
+`place_puniq.v` borrow lemmas and `place_two_phase.v`. The alignment in `oroot_ok` stays the
+static `syn_align 𝔄` (1 for a trait object). With this, `ltype.v` … `pctx_acc.v`,
+`place_own.v`, `place_proj_cases.v`, `place_puniq.v`, `place_fat.v` and `place_resolve.v`
+build. Findings:
+- `wp_drop_boxes` (`place_resolve.v`): a nested box of a trait object inside a place would
+  have to be freed by `size_expr`, which (as `vtables.md` §13 says) has no trait-object case
+  and no vtable at hand. The patch makes `lty_mfreeb (OwnPtrLty _ lt)` false for a pointee of
+  kind `MKVt` (such a box is folded back and freed by `type_delete_own_dyn_instr`). This
+  changes a printed definition (the printed drop and forget rules do not apply to a place
+  with an unfolded nested `Box<dyn>`; before the patch such a place could not exist).
+- **Blocker** `type_forget_oplace_uninit_gen_instr` (`place_forget_gen.v`, printed; forget (a)
+  of §11 says it must work for `Box<dyn>` places): at a trait-object root, the new
+  uninitialized leaf needs (1) the vtable of the metadata (the law: `syn_vt_own` of
+  `uninit`), and (2) the value-dependent alignment of `lm_vmty (uninit_meta (LMDyn u)) pm`,
+  which is `mty_align` of the concrete type. (1) can come from the ownership of the old leaf
+  (a lemma `ltype_own_gcp … ⊢ ◇ pm_vt_own (prfn_pmeta r)` by induction on `lt`, real cases
+  `OfTy` and `MaybeMoved`; `lm_valid` excludes `GStructLty` with a dyn tail for now), but
+  (2) is not in the memory (`lty_omem`) nor in the root facts with the static alignment. So
+  `oroot_ok` needs the value-dependent alignment for trait objects, as planned in "Next
+  steps": e.g. a fifth conjunct `loc_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm))` of the
+  unsized disjunct (equal to `syn_align 𝔄` without trait objects, `lm_vmty_align`), provided
+  by `oroot_own_ty_frz_inv` from `vbytes_frz` and kept by the retyping lemmas
+  (`oroot_okm_ulm`, `pctx_retype.v`). Not done.
+- Not yet checked: the files after `place_forget_gen.v` (`place_res_ops.v`,
+  `slice_own_place.v`, `place_share_comp.v`, `place_ghost.v`, …) and the `&*b` / `&mut *b`
+  of a `Box<dyn>` root (`type_share_place_instr` at `POwn 0 PHole`, `type_borrow_place_instr`).
+
 ## Next steps
 
-1. Rest of stage 4: the fat roots. Plan for the fat roots: `oroot_ok` /
-   `oroot_okm` get a third disjunct `syn_kind 𝔄 = MKVt ∧ pm_valid pm ∧ loc_aligned l
-   (mty_align (lm_vmty (syn_meta 𝔄) pm))` (the value-dependent alignment, D7; `syn_align` of a
-   trait object is 1, so `oroot_ok_falign` holds); the premises `syn_sized 𝔄 ∨ syn_kind 𝔄 =
-   MKLen` (`place_own.v` 348/668/711, `place_proj_cases.v` 910/955/1004/1021,
-   `place_puniq.v` 992) and the invariants (`lpath.v` 3077/3107 `pctx_obgownb_hfat_kind`,
-   `pctx_tree.v` 2317, `pctx_acc.v` 3100) get the `MKVt` case (if every unsized type has a
-   fat kind, the premise is always true and can be dropped from the printed rules);
-   `oroot_own_ty_frz_inv` takes the alignment of `vbytes_frz` for `MKVt`; about 70 destructs of
-   `oroot_ok` / `oroot_okm` (`ltype.v`, `pctx_acc.v`, `pctx_retype.v`, `place_forget_gen.v`,
-   `place_res_ops.v`, `slice_own_place.v`, `place_fat.v`, …) get a third branch. Then check
-   `&*b` / `&mut *b` of a `Box<dyn>` place (`rofty_owned_share_at`, the unique borrow of a
-   root leaf), which need the value-dependent alignment of the root.
+1. Fat roots (stage 4): restart from `~/vb-scratch/vtables-wip-fatroots.patch` (section "Fat
+   roots: first attempt"), add the value-dependent alignment of a trait object to `oroot_ok`
+   / `oroot_okm`, then finish `type_forget_oplace_uninit_gen_instr` at a trait-object root
+   (the vtable from the old leaf, the alignment from the root facts), and continue the build
+   from `place_forget_gen.v`. Then check `&*b` / `&mut *b` of a `Box<dyn>` root
+   (`type_share_place_instr` / `type_borrow_place_instr` at `POwn 0 PHole`) and add the
+   method call through a box to `examples/dyn.v` (`sum2` of `vtables.md` §10).
 2. Dyn tails (`vtables.md` §11): undo the stage-2 restriction of `lm_wf` / `lm_wfb` /
    `gtail_meta`; `ls_size_align` already recurses through `LSTail` into `LSDyn`; the
    value-dependent alignment of a tail (`lm_vmty` of `LMTail` uses `mty_align` of the tail's
    value-dependent type, which for uninitialized memory of a trait object, `pad_mty`, is 1:
    to be reconciled with the vtable's alignment); places: head fields and the dyn tail as a
-   leaf; `ls_size_align_msize` for every type.
-3. Stage 6 (examples: a method call needs `&shr{κ} (dyn_ty …)`, from `&T → &dyn` or from the
-   fat root of a `Box<dyn>` place; the manifest entries of `typing/dyn.v` and
-   `typing/dyn_rules.v`, with `!assumptions` lines), stage 5, the D8 rule `&mut T → &mut dyn`
-   (finding of part 3).
+   leaf; `type_delete_own_uninit_instr` for a dyn tail (now `LMDyn` only).
+3. Stage 5 (`&mut dyn` calls, the dependent transform of `uniq_util.v`), then the D8 rule
+   `&mut T → &mut dyn` (finding of part 3: a relational variant of
+   `uniq_body_transform_bdep`).
+4. Closing: merge `origin/main` (regenerate `interface.md` on conflicts; `MINIRUST_SRC` for
+   the `@minirust` attribute), `make clean && make -j16`, `make -j16 vos && make -j16 vok`,
+   `make interface`, `make interface-axioms`, `tools/unused_items.py`,
+   `tools/interface/closure_check.py`, the private-path grep.
+
+## Printed statements against `origin/main` (2026-12-14, before the merge of `main`)
+
+`~/vb-scratch/iface_stmt_diff.py` of `interface.md` (`origin/main` 5d2b3307 against this
+branch): no statement removed; 43 added (the trait-object section: `pm_vts`, `syn_vts`,
+`vt_own`, `syn_vt_own`, `recv*`, `method_sig`, `trait_spec`, `impl_fn`, `impl_fn_ptrs`,
+`vt_ptr_ty`, `markers`, `dyn_ty`, `dyn_mty`, `dyn_model`, `dyn_of`, the eight rules,
+`dyn_subtype`, `dyn_resolve`; the language and layout items of stages 1-2: `vtable`,
+`fn_entry`, `vt_lookup`, `vt_op_eval`, `no_vtables`, `ls_dyn`, `lm_hasdyn`, `vt_fat_mty`,
+`vt_mty`, `fv_tag`, `fv_top`, `ulm_fval`, `pcell_key`, `pcell_vt`; `FP`); 68 changed, all by
+the new constructors and cases of trait objects (`expr`, `head_step`, `un_op(_eval)`,
+`ptr_meta`, `meta_kind`, `layout_meta`, `FValue`, `syn_type` and its fixpoints, `lm_*`,
+`ls_size_align`, `uninit_*`, `ulm_*`, `pcell_pmeta`, …) and by the reviewed statement changes
+listed in "Open point: printed statements changed by stage 2" and in the stage-4 parts
+(`ls_size_align_msize`, `type_size_of_instr` / `type_size_of_tail_instr` at `no_vtables`,
+`box_size_expr`, `Unsize`, `Isoₛ` and `ghost_type` with their new fields).
 
 ## D8 (the impl pinned by its vtable): decided (a), see `vtables.md` §11
 

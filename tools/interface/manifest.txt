@@ -6,7 +6,7 @@
 !require guarding guard
 !require lrust.prophecy pbrel
 !require-all lrust.typing src/lambda_verus/typing
-!require-only lrust.typing.examples.fn_ptr lrust.typing.examples.uniq_fbytes lrust.typing.examples.array lrust.typing.examples.array_repeat lrust.typing.examples.minirust_ops lrust.typing.examples.slice lrust.typing.examples.slice_index lrust.typing.examples.list lrust.typing.examples.own lrust.typing.examples.niche lrust.typing.examples.pcell_example lrust.typing.examples.pcell_borrows lrust.typing.examples.pcell_parts lrust.typing.examples.pcell_slice lrust.typing.examples.pcell_tail lrust.typing.examples.function lrust.typing.examples.unwind lrust.typing.examples.get_some_first lrust.typing.examples.discr_frozen lrust.typing.examples.place_res lrust.typing.examples.slice_borrow lrust.typing.examples.box_slice lrust.typing.examples.box_slice_whole lrust.typing.examples.slice_field lrust.typing.examples.tstruct lrust.typing.examples.tstruct_place lrust.typing.examples.tstruct_uniq lrust.typing.examples.place_proj lrust.typing.examples.subslice lrust.typing.examples.slice_patterns lrust.typing.examples.uniq_slice_whole lrust.typing.examples.tstruct_fat lrust.typing.examples.tstruct_uniq_fat lrust.typing.examples.uniq_shr_blocked lrust.typing.examples.union lrust.typing.examples.union_cells lrust.typing.examples.union_box lrust.typing.examples.union_pool lrust.typing.examples.union_counting lrust.typing.examples.union_counting_nested lrust.typing.examples.union_counting_cells lrust.typing.examples.union_generic lrust.typing.examples.cells_share lrust.typing.examples.union_exact_share lrust.typing.examples.union_copy_read lrust.typing.examples.union_res_view lrust.typing.examples.res_view_case lrust.typing.examples.tail_box lrust.typing.examples.two_phase lrust.typing.examples.box_free lrust.typing.examples.compound_share lrust.typing.examples.compound_box_union lrust.typing.examples.compound_fat lrust.typing.examples.shrblk_conv lrust.typing.examples.shrblk_relational lrust.typing.examples.pcell_compound lrust.typing.examples.compound_slice lrust.typing.examples.compound_view lrust.typing.examples.compound_uniq lrust.typing.examples.resolve_opened lrust.typing.examples.write_compound lrust.typing.examples.place_forget lrust.typing.examples.gsp_arena lrust.typing.examples.drop_box lrust.typing.examples.dangle lrust.typing.examples.elaborated_drop lrust.typing.examples.elaborated_drop_cell lrust.typing.examples.sum_any lrust.typing.examples.sum_any_uniq lrust.typing.examples.niche_moved lrust.typing.examples.maybe_moved lrust.typing.examples.whole_referent
+!require-only lrust.typing.examples.fn_ptr lrust.typing.examples.uniq_fbytes lrust.typing.examples.array lrust.typing.examples.array_repeat lrust.typing.examples.minirust_ops lrust.typing.examples.slice lrust.typing.examples.slice_index lrust.typing.examples.list lrust.typing.examples.own lrust.typing.examples.niche lrust.typing.examples.pcell_example lrust.typing.examples.pcell_borrows lrust.typing.examples.pcell_parts lrust.typing.examples.pcell_slice lrust.typing.examples.pcell_tail lrust.typing.examples.function lrust.typing.examples.unwind lrust.typing.examples.get_some_first lrust.typing.examples.discr_frozen lrust.typing.examples.place_res lrust.typing.examples.slice_borrow lrust.typing.examples.box_slice lrust.typing.examples.box_slice_whole lrust.typing.examples.slice_field lrust.typing.examples.tstruct lrust.typing.examples.tstruct_place lrust.typing.examples.tstruct_uniq lrust.typing.examples.place_proj lrust.typing.examples.subslice lrust.typing.examples.slice_patterns lrust.typing.examples.uniq_slice_whole lrust.typing.examples.tstruct_fat lrust.typing.examples.tstruct_uniq_fat lrust.typing.examples.uniq_shr_blocked lrust.typing.examples.union lrust.typing.examples.union_cells lrust.typing.examples.union_box lrust.typing.examples.union_pool lrust.typing.examples.union_counting lrust.typing.examples.union_counting_nested lrust.typing.examples.union_counting_cells lrust.typing.examples.union_generic lrust.typing.examples.cells_share lrust.typing.examples.union_exact_share lrust.typing.examples.union_copy_read lrust.typing.examples.union_res_view lrust.typing.examples.res_view_case lrust.typing.examples.tail_box lrust.typing.examples.two_phase lrust.typing.examples.box_free lrust.typing.examples.compound_share lrust.typing.examples.compound_box_union lrust.typing.examples.compound_fat lrust.typing.examples.shrblk_conv lrust.typing.examples.shrblk_relational lrust.typing.examples.pcell_compound lrust.typing.examples.compound_slice lrust.typing.examples.compound_view lrust.typing.examples.compound_uniq lrust.typing.examples.resolve_opened lrust.typing.examples.write_compound lrust.typing.examples.place_forget lrust.typing.examples.gsp_arena lrust.typing.examples.drop_box lrust.typing.examples.dangle lrust.typing.examples.elaborated_drop lrust.typing.examples.elaborated_drop_cell lrust.typing.examples.sum_any lrust.typing.examples.sum_any_uniq lrust.typing.examples.niche_moved lrust.typing.examples.maybe_moved lrust.typing.examples.whole_referent lrust.typing.examples.dyn
 
 !assumptions type_soundness -- main theorem
 !assumptions type_soundness_closed -- closed form
@@ -78,6 +78,8 @@
 !assumptions lrust.typing.examples.pcell_tail.roundtrip_type -- `PCell<S>` of a struct with an unsized tail: `new`, `into_inner`
 !assumptions lrust.typing.examples.function.call_get_snd_type -- function call
 !assumptions lrust.typing.examples.fn_ptr.main_f_type -- function pointers: `&ᶠ`, a call through a pointer (`apply(inc, 41)`)
+!assumptions lrust.typing.examples.dyn.two_type -- trait objects: vtables, `&T → &dyn`, method calls through `&dyn` (`total(x, y)`)
+!assumptions lrust.typing.examples.dyn.boxed_type -- trait objects: `Box<T> → Box<dyn>`, the free of a `Box<dyn>`
 !assumptions lrust.typing.examples.unwind.catch_type -- catching unwinding, resolving a borrow on the unwind path
 !assumptions lrust.typing.examples.get_some_first.get_some_first_type -- `&uniq` into an enum
 !assumptions lrust.typing.examples.discr_frozen.get_or_zero2_pb_type -- frozen discriminant
@@ -904,6 +906,7 @@ check type_delete_own_tstruct_instr -- freeing a box of a struct with a slice ta
 
 decl fn -- function types `fn<p>(E; ity, ..) → oty` (`fn↯` may unwind), with a predicate transformer spec; `fn<p>(live κs; E; ity, ..) → oty`: only the lifetimes `κs` are live, the other lifetimes of the types may dangle
 fn_params -- the parameters of a function type: the extra assumptions `fp_E_ex ϝ`, the argument and result types, and `fp_live`: `None` (`FP`) for the implied bounds of the types, `Some κs` (`FPlive`) for only `ϝ ⊑ κ`, `κ ∈ κs`
+print FP -- a function type with the implied bounds (`FPg … None`)
 fp_E -- the external lifetime context of a function body (for the function lifetime `ϝ`), which a caller proves (`type_call`): with a live list, no fact about the other lifetimes of the types
 decl fn_spec_opt -- a two-postcondition spec (return, unwind) as a transformer on `option` of the result
 decl fn_cctx -- the continuations of a function body: return, and unwind if it may unwind
@@ -928,6 +931,39 @@ check fn_ptr_eqtype -- the same for type equality
 check fn_ptr_subtype_id -- covariance at `idₛ` (e.g. with `fn_subtype_E`)
 check fn_ptr_eqtype_id -- the same for type equality at `idₛ`
 check tctx_fn_ptr_subtype -- `fn_ptr_subtype` for a function pointer in the context
+
+== Trait objects
+
+> `dyn Tr + 'α` (`design_docs/vtables.md`): a trait is a list of method signatures over a model type `𝔐` (`trait_spec`); an impl is a sized type `ty : type ℭ` with a view `vw : ℭ →ₛ 𝔐`. The value of a trait object is its metadata (the vtable pointer and the concrete MiniRust type), the fancy value and the depth of the concrete value, and its model (`dyn_model`); specifications see the model only. A vtable (`VtAlloc`, MiniRust's `Constant::VTablePointer`) holds the size, the alignment and the method pointers of an impl and pins the impl (`vt_pin`). A value whose metadata (outside pointers) is that of a trait object owns its vtable (`syn_vts`, `syn_vt_own`, the law `ty_gho_pers_vt` of `type`).
+
+print pm_vts -- the trait-object metadata of a pointer metadata
+print syn_vts -- the trait-object metadata of a value outside pointers: trait objects, uninitialized memory and cells of the layout of a trait object, the fields of structs
+print vt_own -- the vtable of a trait-object metadata `(vt, m)`: `m` well formed, a vtable of its size and alignment at `vt`
+print syn_vt_own -- the vtables of the trait-object metadata of a value (the persistent predicate of every type owns them, `ty_gho_pers_vt`)
+print recv -- the receiver of a method: `&self` or `&mut self`
+print recv_arg -- the receiver as seen by a specification: the model, and for `&mut self` also the final model
+print recv_synty -- the syntactic type of the receiver of a method
+print recv_view -- the view of a receiver
+print recv_ty -- the type of the receiver of a method
+print method_sig -- a method signature over the model `𝔐`: receiver, argument and result types (not mentioning `Self`), specification on the receiver's model
+print trait_spec -- a trait: its methods, indexed by position
+check impl_fn -- the function type of a method at the impl `ty`, `vw`
+print impl_fn_ptrs -- the function pointers of the methods of an impl
+check vt_ptr_ty -- a vtable pointer of an impl (`Copy`), owning `vt_impl`
+print markers -- the marker traits of a trait object (`Send`, `Sync`)
+check dyn_ty -- `dyn Tr + 'α` with the markers `mk`
+print dyn_mty -- the concrete MiniRust type in the metadata of a trait object
+print dyn_model -- the model of a trait object
+print dyn_of -- the value of the trait object of an impl at the vtable `vt` and a concrete value
+check type_vt_alloc_instr -- `VtAlloc`: a new vtable of an impl from the function pointers of its methods; it pins the impl
+check type_unsize_dyn_own_instr -- `Box<T> → Box<dyn Tr + 'α>` (`MkTuple [p; vt]`, MiniRust's `ConstructWidePointer`)
+check type_unsize_dyn_shr_instr -- `&'κ T → &'κ (dyn Tr + 'α)` (at a live `κ`)
+check type_size_of_val_dyn_instr -- `size_of_val` of a trait object: the size in its vtable (`SizeOfOp LSDyn`)
+check type_align_of_val_dyn_instr -- `align_of_val` of a trait object: the alignment in its vtable (`AlignOfOp LSDyn`)
+check type_delete_own_dyn_instr -- free a `Box<dyn Tr>` with the size and the alignment of its vtable
+check type_letcall_dyn_shr -- a method call through `&dyn Tr` (`letcalldyn:`, MiniRust's `VTableMethodLookup`): the specification of the method at the model of the receiver
+check dyn_subtype -- `dyn Tr + 'α ≤ dyn Tr + 'β` for `β ⊑ α`, dropping markers
+check dyn_resolve -- resolving a trait object (nothing to resolve)
 
 == PCell and its permissions
 
@@ -1826,8 +1862,7 @@ check type_borrow_droppable_place_instr -- a droppable borrow of a sized leaf at
 check type_borrow_droppable_box_instr -- the same for a box whose pointee has been dropped (`OwnPtrLty m (Moved t)`): the borrower gets a box of uninitialized memory of the layout of the pointee (to free it); the hole becomes `DropBlocked (own_ty m t) α` (also with `PctxUExcl K`)
 check type_udrop_move_instr -- move the referent out of a droppable borrow, with its cells (the borrow is consumed; its lender gets back the memory, plain bytes)
 check box_ty -- `box_ty ty`: a box whose block has the size of `ty` (of the value, for an unsized `ty`)
-check box_size_expr -- the size of the pointee of a box of `uninit lm`, from the metadata of the pointer (MiniRust's `ComputeSize`); `box_addr_expr` is its address (`ThinPtrOp`)
-print lm_isvt -- the layout of a trait object (or of a struct with a trait-object tail): a box of uninitialized memory of it is leaked
+check box_size_expr -- the size of the pointee of a box of `uninit lm`, from the metadata of the pointer (MiniRust's `ComputeSize`); for the layout of a trait object, the size in the vtable (owned by the uninitialized memory); `box_addr_expr` is its address (`ThinPtrOp`)
 check type_delete_own_uninit_instr -- free a box of uninitialized memory of any layout metadata
 check drop_spec -- the specification of a drop function: nothing but termination (`post ()`)
 check drop_fn_ty -- a drop function of `ty` that does not need the lifetimes of `ty` (Rust's `#[may_dangle] T`): only the lifetime `κ` of the droppable borrow is live
@@ -2075,9 +2110,9 @@ sigs Sized NoCell NoCellL Copy Send Sync ListCopy ListSend ListSync -- Signature
 
 == Instances
 
-group int_copy bool_copy unit_copy uninit_copy shr_ty_copy struct_copy enum_copy array_copy ghost_copy tracked_copy mod_ty_copy fix_copy ptr_copy rptr_copy fn_ptr_copy -- Copy
-group int_send bool_send unit_send uninit_send own_ty_send shr_send uniq_send struct_send enum_send array_send slice_send fn_send pcell_send cell_points_to_send points_to_send ptr_send rptr_send fn_ptr_send ghost_send tracked_send ra_send mod_ty_send fix_send atomic_inv_ty_send local_inv_ty_send join_handle_send -- Send
-group int_sync bool_sync unit_sync uninit_sync own_ty_sync shr_sync uniq_sync struct_sync enum_sync array_sync slice_sync fn_sync pcell_sync cell_points_to_sync points_to_sync rptr_sync fn_ptr_sync ghost_sync tracked_sync ra_sync mod_ty_sync fix_sync atomic_inv_ty_sync join_handle_sync -- Sync
+group int_copy bool_copy unit_copy uninit_copy shr_ty_copy struct_copy enum_copy array_copy ghost_copy tracked_copy mod_ty_copy fix_copy ptr_copy rptr_copy fn_ptr_copy vt_ptr_copy -- Copy
+group int_send bool_send unit_send uninit_send own_ty_send shr_send uniq_send struct_send enum_send array_send slice_send fn_send pcell_send cell_points_to_send points_to_send ptr_send rptr_send fn_ptr_send ghost_send tracked_send ra_send mod_ty_send fix_send atomic_inv_ty_send local_inv_ty_send join_handle_send vt_ptr_send dyn_send -- Send
+group int_sync bool_sync unit_sync uninit_sync own_ty_sync shr_sync uniq_sync struct_sync enum_sync array_sync slice_sync fn_sync pcell_sync cell_points_to_sync points_to_sync rptr_sync fn_ptr_sync ghost_sync tracked_sync ra_sync mod_ty_sync fix_sync atomic_inv_ty_sync join_handle_sync vt_ptr_sync dyn_sync -- Sync
 
 # =========================================================================== 5. Soundness
 = Soundness
