@@ -12,7 +12,7 @@ and the next steps, so that the work can be continued from a clean commit.
 | 1 language | done (commit "vtables stage 1: …"; full `make -j16` green) |
 | 2 syntactic type | done (commit "vtables stage 2: …"; full `make -j16` green) |
 | 3 semantic type | done (commit "vtables stage 3: …"; full `make -j16` green); `dyn_subtype` moved to D8 (`vtables.md` §11) |
-| 4 `&shr` / `Box` rules | not started |
+| 4 `&shr` / `Box` rules | in progress: `type_size_of_val_dyn_instr` (commit "vtables stage 4 (part 1): …") |
 | 6 examples, docs | not started |
 | 5 `&mut dyn` calls | not started |
 | D8 `&mut T → &mut dyn` | not started (design open, see `vtables.md` §11) |
@@ -144,10 +144,31 @@ them until then).
 ## Next steps
 
 1. Stage 4 (`vtables.md` §7, §13): `type_vt_alloc_instr`, the unsizing rules,
-   `type_size_of_val_dyn_instr` / align, `type_letcall_dyn_shr`, `type_delete_own_dyn_instr`,
+   `type_align_of_val_dyn_instr` (the result range: the alignment of the concrete type divides
+   the valid address of the referent; `type_size_of_val_dyn_instr` is done), `type_letcall_dyn_shr`, `type_delete_own_dyn_instr`,
    the fat roots (`fat_root`, `oroot_ok` / `oroot_okm` with a disjunct for `MKVt` at the
    value-dependent alignment). Creating a dyn value from a concrete value owned at depth `d`
    needs the dyn ownership at a depth `≥ S d` (`dyn_ty`): the unsizing rules take a step
    (`MkTuple`) and can raise the depth of the time receipt.
 2. D8 (stop point, options in the final report of 2026-12-14): the impl pinned by the vtable,
    which also gives `dyn_subtype`.
+
+## Open decision: D8 (the impl pinned by its vtable)
+
+Needed for `&mut T → &mut dyn` (D8) and for `dyn_subtype` (stage 3 finding). Options:
+- (a) Pin at `VtAlloc` (recommended): `type_vt_alloc_instr` allocates, at the location of the
+  new vtable, a persistent ghost agreement on the impl: the syntactic type `ℭ` and the view
+  `vw` exactly (a discrete ghost map keyed by the vtable location, `ℭ` and `vw` packed in a
+  `sigT`), and the semantic type `ty` through a saved predicate of its ownership, sharing and
+  persistent predicates (`saved_pred` over `laterO`, agreement under a later). `vt_impl`
+  includes the pin; two pins of the same vtable agree: `ℭ` and `vw` equal, the predicates of
+  `ty` equal under a later. The dyn ownership then puts the concrete ownership under a later
+  (allowed by its depth `S d₀ ≤ d`), so that the backward wands (`type_incl`, the end of the
+  borrow of `&mut T → &mut dyn`) can use the agreement. Rust's vtables are per impl, so a
+  vtable determines its impl.
+- (b) Pin at unsizing: a fresh ghost name in the value of the trait object (a sixth component
+  of `~~(dynₛ 𝔐)`), allocated by the unsizing rules, with the same agreement. It does not
+  depend on how vtables are allocated, but changes the syntactic type again and keeps a
+  ghost name in values that are compared by their bytes.
+- (c) No pinning: no `&mut T → &mut dyn` from a concrete lender and no `dyn_subtype` (D8 (a)
+  of the original options).

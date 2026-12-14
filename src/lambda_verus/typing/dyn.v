@@ -1,7 +1,7 @@
 From iris.proofmode Require Import proofmode.
 From lrust.lang Require Import proofmode.
 From lrust.typing Require Export type function fn_ptr shr_bor uniq_bor.
-From lrust.typing Require Import uniq_util.
+From lrust.typing Require Import uniq_util bytes_layout value_ctx int programs.
 From lrust.lifetime Require Import lifetime_full.
 From guarding Require Import guard tactics.
 Set Default Proof Using "Type".
@@ -353,3 +353,39 @@ Section dyn_ty.
 End dyn_ty.
 
 Global Hint Resolve dyn_resolve : lrust_typing.
+
+(** ** Rules: the size of a trait object *)
+Section dyn_rules.
+  Context `{!typeG Σ}.
+
+  (** [size_of_val(&*r)] for [r: &dyn Tr] (MiniRust's [ComputeSize] of a trait object): the
+      size in the vtable, that of the concrete MiniRust type. *)
+  Lemma type_size_of_val_dyn_instr {𝔐} (Tr: trait_spec 𝔐) α mk κ p E L I :
+    typed_instr E L I +[p ◁ᵥ &shr{κ} (dyn_ty Tr α mk)] (UnOp VtSizeOp (UnOp MetaOp p))
+      (λ v, +[p ◁ᵥ &shr{κ} (dyn_ty Tr α mk); v ◁ᵥ int_ty usize])
+      (λ post '-[a], post -[a; Z.of_nat (mty_size (dyn_mty a.2))]).
+  Proof.
+    iIntros (tid post mask iκs [[l x] []]) "_ _ _ _ _ _ $ $ [p _] Obs".
+    wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ #Own".
+    have Hw0 := Hw. rewrite -ty_val_eq in Hw. apply syn_val_at_loc_gen in Hw as (-> & Hl & Hn).
+    destruct d as [|d']; [done|].
+    iPoseProof "Own" as "Own'". iDestruct "Own'" as "(%Hvv & _ & Shr)".
+    iDestruct "Shr" as (ℭ ty vw xc) "((Vt & _) & %M & _)".
+    iDestruct "Vt" as (ps) "[Hvt _]". destruct M as (_ & Hm & _ & _).
+    wp_bind (UnOp MetaOp _).
+    eapply (tac_wp_pure []); [by apply pure_un_op|done|tc_solve|].
+    simpl. iApply wp_value.
+    iApply (wp_vt_size with "Hvt"). iIntros "!> _".
+    have Hsz : vt_size (VTable (ty_bsize ty) (ty_align ty) ps) = mty_size (dyn_mty x).
+    { by rewrite /= Hm. }
+    rewrite Hsz.
+    iExists -[(l, x); Z.of_nat (mty_size (dyn_mty x))]. iFrame "Obs". iSplitR; [|iSplitR; [|done]].
+    - iExists _. iSplit; [done|]. rewrite -(val_own_intro_sep _ _ _ _ _ (S d')); [|done|done].
+      by iFrame "⧖ Own".
+    - rewrite tctx_val_val. iExists (S d'). iFrame "⧖". iPureIntro. apply int_ty_val.
+      move: Hvv. rewrite /ty_vvalid /= /ty_vsize -ty_vmty_eq /syn_vmty /=.
+      change x.1.1.1.2 with (dyn_mty x). rewrite /vt_mty Hm.
+      rewrite (_ : mty_wfb (ty_mty ty) = true); [|apply Is_true_true_1, mty_wfb_correct, ty_mty_wf].
+      rewrite /ptr_valid_range /int_in_range /=. lia.
+  Qed.
+End dyn_rules.
