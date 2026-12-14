@@ -545,10 +545,13 @@ print Lam -- a lambda (a non-recursive function)
 print fb_mix -- Fancy bytes with new plain bytes  `fb_mix fbs bs'` keeps the byte-cells of `fbs` and takes its plain bytes from `bs'` (the bytes of a value with cells after …
 print fv_lift -- A value without cells
 print fv_unlift -- The MiniRust value of a fancy value without cells (the inverse of `fv_lift`)
+print fv_top -- The fancy value without the tag of a trait object (`FVDyn`): the pointers to a trait object relate their bytes to it
+print fv_tag -- The fancy value tagged with the metadata of a trait object (`FVDyn`), unchanged for other metadata
 print fwrite_tagger -- The writes of a tagger, as fancy bytes
 print in_field -- The position `i` is in one of the fields `fs`
 print is_plain -- the fancy byte is a plain byte (not a cell)
 print lm_wfb_nc -- `lm_wfb_nc lm` decides `lm_wf lm` (without the cell condition of `lm_wfb`)
+print lm_hasdyn -- A metadata of a trait object or of a struct with a trait-object tail
 print psum_map1 -- the map of a function at one variant of a sum value
 print vr_pick -- the child of a branch of a discriminator that the integers of `[lo, hi)` go to (the fallback if none), `None` if they do not all go to the same child
 print read_uniform_pb -- The read `(off, it)` of a branch (with fallback `fb` and children `ch`) is _uniform_ for the variant `v`: it is disjoint from its payload, or it is at a …
@@ -723,6 +726,7 @@ check type_abort -- `Abort`: any specification
 check uninit -- `uninit lm`: uninitialized memory of the layout metadata `lm` (a `wf_ulm`: of the form `uninit_meta _`); its value is nothing, or the length for the layout of a slice
 print uninit_meta -- the metadata of uninitialized memory of a layout: the same sizes, alignments and kind; no cells, any bytes, padding-only MiniRust types
 print ulm_car -- the values of `uninit_lmₛ lm`: nothing when sized, the length when the pointers to it are fat
+print ulm_fval -- the fancy value of uninitialized memory: the value its bytes decode to, tagged with the metadata of a trait object (`fv_tag`)
 print uninit_sz -- `↯{a} n` is `uninit_sz n a`: `n` uninitialized bytes, alignment `a` (`ulm_sz n a`)
 check syn_ulm -- the metadata of uninitialized memory of the layout of `𝔅` (`ulm_sz` of its size and alignment for a sized `𝔅`, `syn_ulm_sized`)
 check uninit_of -- the value of uninitialized memory at the metadata of a value (nothing, or its length)
@@ -929,8 +933,9 @@ print cell_meta -- the metadata of a cell: that of its contents, with every byte
 print lm_wfb -- well-formed cell metadata (decided)
 print wf_lm -- the index of the cell type: a well-formed cell metadata
 check syn_wlm -- the index of the cell of contents of type `𝔄`: `cell_meta (syn_meta 𝔄)`
-check pcell_pmeta -- the metadata of a cell of id `g`: the length encoded in `g` if fat
-check pm_vt_invalid -- the metadata of the pointers to the invalid types of kind `MKVt`
+check pcell_pmeta -- the metadata of a cell of id `g`: the length (a slice) or the metadata of a trait object encoded in `g`
+check pcell_vt -- the metadata of a trait object encoded in the id of a cell (chosen at creation, `gcell_create`)
+print pcell_key -- the key encoded in the id of a cell: a length and the metadata of a trait object
 print lm_cell_len -- the length encoded in the id of a cell: the metadata of an unsized value, the number of fields of a sized one
 check pcell_ty -- `PCell<T>` for any `T` (`pcellₛ lm`): the id of the cell, registered at the value-dependent MiniRust type of its contents; a sized cell's id encodes its number of fields
 check cell_points_to_ty -- the tracked permission to a cell, refined by its contents
@@ -1820,6 +1825,7 @@ check type_borrow_droppable_box_instr -- the same for a box whose pointee has be
 check type_udrop_move_instr -- move the referent out of a droppable borrow, with its cells (the borrow is consumed; its lender gets back the memory, plain bytes)
 check box_ty -- `box_ty ty`: a box whose block has the size of `ty` (of the value, for an unsized `ty`)
 check box_size_expr -- the size of the pointee of a box of `uninit lm`, from the metadata of the pointer (MiniRust's `ComputeSize`); `box_addr_expr` is its address (`ThinPtrOp`)
+print lm_isvt -- the layout of a trait object (or of a struct with a trait-object tail): a box of uninitialized memory of it is leaked
 check type_delete_own_uninit_instr -- free a box of uninitialized memory of any layout metadata
 check drop_spec -- the specification of a drop function: nothing but termination (`post ()`)
 check drop_fn_ty -- a drop function of `ty` that does not need the lifetimes of `ty` (Rust's `#[may_dangle] T`): only the lifetime `κ` of the droppable borrow is live
