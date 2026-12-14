@@ -267,51 +267,84 @@
 == Values, bytes and MiniRust types
 
 print loc -- a location is a block and an address
+@minirust mem/pointer.md:31-34
 print no_prov -- the reserved block of the pointers without provenance (`addr_ptr a := (no_prov, a)`), never allocated
+@minirust mem/pointer.md:33
 print prov_of -- the provenance of a pointer: none in `no_prov`
+@minirust mem/pointer.md:33
 print prov_frag -- a provenance fragment: the block of a pointer and the position of the byte in it
+@minirust mem/interface.md:23
 print AbstractByte -- a byte in memory: uninitialized, or initialized with an optional provenance fragment
+@minirust mem/interface.md:28
 print Value -- MiniRust values (the results of typed loads)
+@minirust lang/values.md:7
 print IntType -- integer types (size and signedness)
+@minirust lang/types.md:94
 print mty -- MiniRust types: the layouts of typed memory accesses
+@minirust lang/types.md:21
 print discr -- discriminator tree: how an enum's variant is read from its bytes
+@minirust lang/types.md:113
 check mty_size -- size in bytes
+@minirust lang/types.md:150
 check mty_align -- alignment in bytes
+@minirust lang/types.md:150
 print mty_wf -- well-formedness of an `mty` (disjoint, aligned fields; sound discriminator)
+@minirust lang/well-formed.md:139
 print val_wf -- a value fits an `mty`
+@minirust lang/representation.md:541
 check loc_aligned -- the address of `l` is a multiple of `a`
+@minirust mem/basic.md:260-262
 
 == Encoding and decoding
 
 check encode_value -- bytes of a value
+@minirust lang/representation.md:46
 check decode_value -- value of a byte list (partial)
+@minirust lang/representation.md:40
 check decode_encode_value -- decoding inverts encoding
+@minirust lang/representation.md:759
 check length_encode_value -- encodings have the size of the `mty`
+@minirust lang/representation.md:627
 check decode_value_mono -- decoding is monotone in byte definedness (more-defined bytes decode to a more-defined value, `value_le`)
+@minirust lang/representation.md:756
 check decode_value_wf -- decoded values are well formed
+@minirust lang/representation.md:469-470
 check decode_value_length -- only lists of the right size decode
+@minirust lang/representation.md:628
 print ptr_frag -- the provenance fragment of the byte at position `i` of a pointer
+@minirust lang/representation.md:137-140
 print encode_ptr -- the bytes of a pointer: its address, each byte with its provenance fragment
+@minirust lang/representation.md:135
 print ptr_prov -- the provenance of the bytes of a pointer: `b` if byte `i` has the fragment `(b, i)` for every `i`, else none
+@minirust lang/representation.md:117-131
 print decode_ptr -- a pointer from its bytes: a non-null address and `ptr_prov` (no provenance for mixed provenances, as MiniRust)
+@minirust lang/representation.md:112
 
 == Layouts
 
 print struct_layout -- field offsets, size and alignment of a struct
+@minirust lang/types.md:31-41 mem/pointer.md:78
 check sl_wf -- the layout fits the field `mty`s
+@minirust lang/well-formed.md:150
 check struct_mty -- the `mty` of a struct with layout `L` (normalized by `struct_lay`)
+@minirust lang/types.md:31
 check c_layout -- the C (repr(C)) layout
 check c_layout_wf -- the C layout is well formed
 print enum_layout -- variant payload offsets, taggers, discriminator, size and alignment of an enum
+@minirust lang/types.md:69
 check el_wf -- the enum layout fits the variants
+@minirust lang/well-formed.md:215
 print enum_lay -- the effective enum layout: `EL` if well formed and valid for the payloads' possible bytes, else tagged
 check enum_mty -- the `mty` of an enum with layout `EL`
+@minirust lang/types.md:69
 check tagged_layout -- the default tagged layout (tag at offset 0)
 check tagged_layout_wf -- the tagged layout is well formed
 check null_niche_layout -- the null-pointer niche layout of `Option<Box<_>>`
 check null_niche_wf -- the niche layout is well formed
 check array_mty -- `[m; n]` as a tuple of `n` equally spaced fields
+@minirust lang/types.md:42
 check array_layout_wf -- the array layout is well formed
+@minirust lang/well-formed.md:177
 
 == Unions
 
@@ -320,16 +353,22 @@ check array_layout_wf -- the array layout is well formed
 > keeps only the chunks; encoding writes the chunks over `Uninit`.
 
 check union_layout_ok -- the layout conditions of a union: fields within the size, disjoint chunks within the size
+@minirust lang/well-formed.md:186
 check union_chunks -- the chunks of the bytes of a union
+@minirust lang/representation.md:323
 check value_le -- MiniRust's "less defined" order on values (pointwise on union chunks)
+@minirust lang/representation.md:715
 check mty_used -- the bytes that decoding may read
 print union_layout -- field offsets, chunks, size and alignment of a union
+@minirust lang/types.md:54
 check ul_wf -- the union layout fits the fields and covers them (the bytes each field's decoding reads lie in the chunks)
+@minirust lang/well-formed.md:186
 check ul_covered -- coverage: the used bytes of each field lie in the chunks
 check c_union_layout -- the repr(C) union layout: every field at 0, one chunk
 check c_union_layout_wf -- the repr(C) union layout is well formed
 check union_lay -- the effective union layout: `UL` if well formed, else repr(C)
 check union_mty -- the `mty` of a union with layout `UL`
+@minirust lang/types.md:54
 
 == Possible bytes
 
@@ -341,14 +380,21 @@ print discr_valid -- the discriminator of an enum layout is uniform and gives ea
 == Expressions
 
 print expr -- the expression language; the MiniRust layer adds typed memory accesses
+@minirust lang/syntax.md:17 lang/syntax.md:285
 print order -- access orders: sequentially consistent or non-atomic
+@minirust mem/concurrent.md:15
 check read_copy -- `!ᶜ{m} e`: copy out of a place (non-atomic typed `Load`)
+@minirust lang/step/expressions.md:147
 check read_move -- `!ᵐ{m} e`: move out of a place
+@minirust lang/step/expressions.md:147
 check write -- `e1 <-{m} e2`: write into a place (non-atomic typed `Store`)
+@minirust lang/step/statements.md:32
 check memcpy -- `e1 <-ᵇ{m} e2`: byte copy between places
 check share -- `&ˢ e`: create a shared reference (a no-op at runtime)
+@minirust lang/step/expressions.md:163
 print skips -- `k` steps before `e` (the steps of the share of a compound place, `lty_num_skips`)
 check borrow_uniq -- `&ᵘ e`: create a unique borrow (a no-op at runtime)
+@minirust lang/step/expressions.md:163
 notation "!ᶜ{ m } e"
 notation "e1 <-{ m } e2"
 notation "e1 <-ᵇ{ n } e2"
@@ -369,12 +415,19 @@ notation "&ᵘ e"
 > The place expressions of the place contexts of the typing rules are in [Place expressions of contexts](#place-expressions-of-contexts).
 
 print place_expr -- MiniRust's place expressions for VerusBelt's places (`Local`, `Deref`, `Field`, `Downcast`, and four slice steps); `design_docs/place-expressions.md`
+@minirust lang/syntax.md:242
 print pe_kind -- the metadata kind of a place
+@minirust lang/types.md:183
 print pe_addr -- the address of a place (MiniRust's `place.ptr.thin_pointer`): field offsets, a load per pointer step
+@minirust lang/step/expressions.md:216
 print pe_ptr -- the pointer to a place (MiniRust's `place.ptr`): fat exactly for a place of kind `MKLen`
+@minirust lang/step/expressions.md:216
 print ptr_addr -- the address of the referent of a pointer value of kind `k` (MiniRust's `thin_pointer`): the value itself, or the address `Proj 0 v` of a fat pointer
+@minirust mem/pointer.md:48
 print pe_load -- MiniRust's `Load {source: q}` of a pointer of kind `k`; a value root (`PELocal`) is not loaded
+@minirust lang/step/expressions.md:147
 print widen -- MiniRust's `ptr.widen(root.ptr.metadata)` for a tail field: the pointer evaluated once
+@minirust mem/pointer.md:61
 print sub_ptr -- the pointer to a slice without its first `px` elements (`PESubR`)
 print px_cnt -- the number of elements `px`: a constant, or the value of its path
 print px_expr -- the offset of the right part of a split slice: `px` times the element size
@@ -391,47 +444,75 @@ check head_step -- head reduction: expression, state → observations (none), ex
 > Helpers used directly by `head_step`:
 
 print bin_op -- binary operators
+@minirust lang/syntax.md:211
 print un_op -- unary operators (MiniRust's `UnOp`, and `PointerExposeProvenance`)
+@minirust lang/syntax.md:113
 print int_bin_op -- MiniRust's integer operations (`IntBinOp`)
+@minirust lang/syntax.md:136
 check int_wrap -- MiniRust's `bring_in_bounds`: the two's complement wrapping into an integer type
+@minirust lang/types.md:307
 print int_bin_op_eval -- MiniRust's `eval_int_bin_op` (`None` is UB), before the wrapping
+@minirust lang/step/operators.md:187
 print int_ovf_result -- MiniRust's `IntWithOverflow`: the wrapped result and the overflow flag
+@minirust lang/step/operators.md:290
 print meta_cmp -- the comparison of the metadata of wide pointers (lengths)
+@minirust lang/step/operators.md:344-349
 print val_cmp -- the comparison of integers, Booleans, and thin and wide pointers (by address, MiniRust's `compare_ptr`)
+@minirust lang/step/operators.md:354 lang/step/operators.md:342
 print ord_result -- the result of a comparison (MiniRust's `eval_rel_op`; `Eq`, `Ne` included)
+@minirust lang/step/operators.md:322
 print bin_op_ord
+@minirust lang/syntax.md:219
 print loc_alive
 print signed_deref -- MiniRust's `signed_dereferenceable`: the range is in the live allocation
+@minirust mem/interface.md:116
 print ptr_distance -- the distance of `PtrOffsetFrom`
+@minirust lang/step/operators.md:420
 print un_op_eval -- the evaluation of a unary operator (`None` is UB)
+@minirust lang/step/operators.md:10
 print ls_size_align -- MiniRust's `compute_size_and_align`
+@minirust lang/types.md:259
 check assume -- MiniRust's `Assume` intrinsic: UB (stuck) if the condition is false
+@minirust lang/step/intrinsics.md:123
 print lock_state -- per-byte lock: being written, or read by `n` readers
 print state -- the byte heap (lock state and abstract byte per location), the global lock and the function heap (block ↦ address, closure)
+@minirust mem/basic.md:47
 print σ_map -- apply a memory update to a state (`f $σ σ`)
 print init_mem -- fill a fresh range with uninitialized bytes
+@minirust mem/basic.md:132
 print free_mem -- remove a range
+@minirust mem/basic.md:144
 print addr_free -- the addresses `[a, a + n)` are used by no block (MiniRust's `overlaps` check)
+@minirust mem/basic.md:121
 print fn_addrs_free -- no function allocation has an address in `[a, a + n)`
+@minirust mem/basic.md:71
 print alloc_ok -- a possible result of an allocation: an empty block other than `no_prov` and not a function block, aligned, at a valid range free of bytes and of function addresses
+@minirust mem/basic.md:113-124
 print fn_addr_ok -- an address for a function allocation: valid, not that of an allocated byte nor of another function (MiniRust's `overlaps` for zero-sized allocations)
+@minirust mem/basic.md:113-124
 print block_unused -- a block used by neither heap (and not `no_prov`)
 print bin_op_eval
+@minirust lang/step/operators.md:173
 print ls_inc
 print ls_dec
 print is_reading
 print is_reading_S
 print mem_range -- the bytes at `l..` are `bs`, with lock states satisfying `P`
+@minirust mem/basic.md:253
 print mem_alter -- change the lock states of a range
 print mem_write -- write bytes to a range
+@minirust mem/basic.md:227
 print discr_test
 print discr_expr -- the expression that `GetDiscr` unfolds to: reads along the discriminator tree
+@minirust lang/step/expressions.md:106
 
 == Adequacy
 
 check lrust_adequacy -- a WP proof gives safety (no stuck threads) of the program
 print aborted_cfg -- a configuration with a thread at `Abort` (MiniRust's `Abort` intrinsic)
+@minirust lang/step/intrinsics.md:108
 print machine_step -- the machine: the steps of the thread pool, none from an aborted configuration (aborting stops the machine)
+@minirust lang/machine.md:197
 
 == Definitions used by the statements
 
@@ -442,12 +523,15 @@ print FValue -- Fancy values
 print If -- the conditional expression: a `Case` on a boolean
 print Let -- `let x := e1 in e2`, as the application of a lambda
 print PTR_ALIGN -- the alignment of pointers (sealed)
+@minirust prelude/target.md:12
 print TCHForall -- a predicate holds at every element of a heterogeneous list (type class form)
 print align_up -- `n` rounded up to a multiple of `a` (if `a ≠ 0`)
 print big_sepHL_1 -- the separating conjunction over two heterogeneous lists of the same index list
 print big_sepL -- the separating conjunction over a list
 print byte_of -- The integer of a byte, ignoring its provenance
+@minirust mem/interface.md:36
 print byte_prov -- The provenance fragment of a byte
+@minirust mem/interface.md:43
 print c_align -- the `repr(C)` alignment: the least common multiple of the field alignments
 print c_end -- the `repr(C)` size of the fields from offset `o` (before the final rounding)
 print c_hlayout -- the `repr(C)` struct layout of a list of field types
@@ -455,28 +539,42 @@ print c_offs -- The `repr(C)` layout: the fields in order, each at the next offs
 print c_union_size -- The `repr(C)` union layout: every field at offset 0, the alignment of `c_layout`, the size of the largest field rounded up to it, and a single chunk …
 print cell_sm -- The metadata of a cell  A cell (`PCell<T>`, MiniRust's `UnsafeCell<T>`, `#`repr(transparent)``) has the layout of its contents, but every byte of it is a …
 print decode_bool -- the decoding of a boolean from bytes
+@minirust lang/representation.md:54
 print decode_discr -- the value of a discriminant read from bytes
+@minirust lang/representation.md:361
 print decode_int -- the decoding of an integer of type `it` from bytes
+@minirust lang/representation.md:75
 print discr_ok_pb -- The discriminator gives each variant from its tagger and its payload
 print discr_reads -- The reads of all the branches of a discriminator (on any path)
 print discr_uniform_pb -- every variant's possible bytes give the discriminant of the variant
 print el_mty -- the MiniRust type of an enum of a given layout and variant types
+@minirust lang/types.md:69
 print el_vars_pb -- Discriminators checked against possible bytes  `discr_valid EL pbs`: the discriminator of `EL` is uniform and gives each variant (as `discr_uniform` and …
 print encode_bool -- Booleans
+@minirust lang/representation.md:62
 print encode_int -- the encoding of an integer of type `it` as bytes (little endian)
+@minirust lang/representation.md:81
 print enum_align_ok -- the alignment conditions of an enum layout
+@minirust lang/well-formed.md:62
 print enum_layout_ok -- The layout conditions of an enum (not recursive)
+@minirust lang/well-formed.md:215
 print enum_tag -- A one-byte tag for up to 256 variants
 print fields_disjoint -- Layout well-formedness  Fields and variant payloads lie within the type's size, the fields of a tuple do not overlap, and the tagger entries of a variant …
+@minirust lang/well-formed.md:151-162
 print fill_fields -- Write the field encodings `ins` (offset, bytes) over `base`
 print hcmap -- the list of the images of the elements of a heterogeneous list
 print hl_full_align -- the alignment of a struct layout with a tail of alignment `ta`
+@minirust lang/types.md:218
 print hsum -- the sum of the images of the elements of a heterogeneous list
 print int_align -- The alignment of an integer type: its size if it is a power of two (as for every MiniRust integer type), else 1
+@minirust lang/types.md:139
 print int_modulus -- `2 ^ (8 * int_size it)`
 print int_un_op -- MiniRust's `IntUnOp`
+@minirust lang/syntax.md:97
 print le_digits -- Integers
+@minirust prelude/target.md:18-19
 print le_value -- the value of a list of little-endian digits
+@minirust prelude/target.md:18-19
 print lm_align -- The alignment of a metadata; it does not depend on the value, also for an unsized type
 print lm_cells -- the cell region of a layout metadata
 print lm_mty -- the MiniRust type of a layout metadata
@@ -486,6 +584,7 @@ print mk_wf_lm -- a well-formed layout metadata from its check
 print mk_wf_ulm -- a well-formed unsized layout metadata from its check
 print mty_nfields -- The number of fields of a tuple type (the length of an array)
 print mty_wfb -- Well-formedness of MiniRust types is decidable (`mty_wfb_correct`)
+@minirust lang/well-formed.md:139
 print never_size -- the size of the never type (sealed)
 print pad_mty -- The metadata of uninitialized memory  `uninit_meta lm` is the metadata of uninitialized memory of the layout of `lm` (`MaybeUninit`, the type `uninit lm` of …
 print pad_sm -- the sized metadata of padding bytes of a MiniRust type
@@ -504,6 +603,7 @@ print reg_wf -- The registry gives each group `g` the _canonical_ byte-cells: on
 print seq_discr -- the discriminant of `n` variants numbered in order
 print shift_ranges -- a list of byte ranges shifted by `o`
 print sl_hwf -- the well-formedness of a struct layout for its field types
+@minirust lang/well-formed.md:150
 print struct_lay -- The effective layout of a struct: `L` if it is well formed, else `c_layout ms`
 print stuck_term -- a stuck expression
 print subst_l -- the substitution of a list of expressions for a list of binders
@@ -511,14 +611,20 @@ print subst_v -- the substitution of a vector of values for a list of binders
 print tagged_align -- the alignment of the tagged variants of an enum
 print tagged_off -- The tagged layout (`repr(C, u8)`-like): the tag at offset 0, the payloads after it, at the tag size rounded up to the alignment of every payload …
 print tagger -- The integers that a tagger writes to mark a variant (MiniRust's `Variant.tagger`): offset, type and value
+@minirust lang/types.md:108
 print tuple_align_ok -- the alignment conditions of a tuple of fields at offsets
+@minirust lang/well-formed.md:62
 print ul_mty -- the MiniRust type of a union of a given layout and field types
+@minirust lang/types.md:54
 print ulm_sz -- The metadata of `n` uninitialized bytes aligned to `a` (`uninit_align`)
 print unitV -- The unit value: the result of the instructions without a result
+@minirust lang/step/intrinsics.md:20
 print wf_ulm -- the well-formed unsized layout metadata
 print write_tagger -- Write the integers of a tagger over `base`
+@minirust lang/representation.md:382
 print xsum -- the sum of the types of a list, as an inductive
 print discr_eval -- Running a discriminator with a reader `rd` of the integers at given offsets
+@minirust lang/representation.md:361
 print discr_eval_r -- Running a discriminator with a reader of ranges of integers: a branch goes to the child that `vr_pick` gives
 print discr_ok -- the discriminant of an enum layout reads the tag of every variant
 print discr_uniform -- every value of every variant gives the discriminant of the variant
@@ -533,6 +639,7 @@ print int_aligned -- The alignment conditions of an enum: as for a tuple, for th
 print is_pow2b -- the boolean test of a power of two
 print na_inv_pool_name -- the name of a pool of non-atomic invariants
 print tagger_wf -- The tagger `tg` of a variant whose payload is at `[o, o + n)`, in an enum of size `sz`
+@minirust lang/well-formed.md:232-236
 print ulm_wfb -- A well-formed metadata of uninitialized memory (`uninit_meta lm = lm`), packed as `wf_lm` (the index of the type `uninit_lmₛ` of uninitialized memory, …
 print uninit_align -- The alignment of `n` uninitialized bytes aligned to `a`: `a` if it is a power of two that divides `n`, else 1
 print variant_reader_pb -- The abstract reader of a variant: its tagger gives exact integers, and its payload its valid reads
@@ -553,7 +660,9 @@ print tagger_ranges -- The ranges of the entries of a tagger
 print tagger_reader -- The reader of the integers written by a tagger
 print vars_pb -- The checks of a MiniRust enum are those of the descriptions of its payloads
 print array_offs -- the offsets of the elements of an array
+@minirust lang/representation.md:287
 print byte_le -- the less-defined order on bytes: `Uninit` is below everything
+@minirust lang/representation.md:652
 print in_range -- an offset is in the range `(offset, length)`
 print int_hi -- the largest integer of an integer type
 print int_lo -- the smallest integer of an integer type
@@ -563,43 +672,67 @@ print finish -- the finishing function of a spawned thread
 === Integers and bytes
 
 print usize -- MiniRust's `usize`: unsigned, pointer-sized
+@minirust lang/types.md:299
 print isize -- MiniRust's `isize`: signed, pointer-sized
+@minirust lang/step/operators.md:449
 print i8 -- MiniRust's `i8`
+@minirust lang/types.md:296
 print u32 -- MiniRust's `u32`
+@minirust lang/step/operators.md:37
 print PTR_SIZE -- the size of a pointer in bytes
+@minirust prelude/target.md:11
 print int_in_range -- the integer is in the range of the integer type
+@minirust lang/types.md:303
 print int_bits -- the number of bits of an integer type
 print bytes_reader -- the integer that the bytes decode to at an integer type, read at an offset
 print bytes_le -- bytes are less defined than others (byte-wise: `Uninit` below anything)
+@minirust lang/representation.md:705
 print list_slice -- the slice of `len` elements of a list starting at `off`
 print is_pow2 -- the number is a power of two
 print abyte -- MiniRust's abstract bytes
+@minirust mem/interface.md:28
 print fb_erase -- the plain byte of a fancy byte (a byte-cell as `Uninit`)
 
 === Operators
 
 print cmp_int -- the three-way comparison of two integers (`-1`, `0`, `1`)
+@minirust lang/step/operators.md:331-338
 print minirust_ops.bool_to_Z -- a boolean as an integer (`1` or `0`)
 print count_ones -- MiniRust's `count_ones`: the number of one bits of the two's complement of an integer, at an integer type
+@minirust lang/step/operators.md:59
 print int_ovf_op -- MiniRust's `IntBinOpWithOverflow` operators
+@minirust lang/syntax.md:178
 print int_ovf_op_eval -- the mathematical result of an operator with overflow (before wrapping)
+@minirust lang/step/operators.md:301-305
 print ord_op -- the comparison operators of MiniRust's `RelOp`
+@minirust lang/syntax.md:191
 
 === Pointers and layouts
 
 print minirust.block -- the allocation blocks (provenances) of locations
+@minirust mem/basic.md:18
 print addr_ptr -- the location of an address without provenance
+@minirust mem/pointer.md:31
 print ptr_valid -- a valid pointer: non-null, its address in the range of `usize`
+@minirust mem/basic.md:29-31
 print ptr_valid_range -- the `n` bytes at a location are at valid addresses
+@minirust mem/basic.md:29-31
 print in_ranges -- an offset is in one of the ranges `(offset, length)`
 print meta_kind -- the kind of pointer metadata: thin, or a length
+@minirust mem/pointer.md:147
 print pm_kind -- the kind of a pointer metadata
 print pm_mval -- the MiniRust value of a pointer metadata
+@minirust lang/representation.md:193
 print cell_region -- the byte ranges `(offset, length)` of the cells of a type
+@minirust mem/pointer.md:113
 print array_layout -- the struct layout of an array of `n` elements of size `sz` and alignment `al`
+@minirust lang/types.md:169-172
 print sl_mty -- the MiniRust tuple type of fields laid out by a struct layout
+@minirust lang/types.md:31
 print lay_strategy -- MiniRust's `LayoutStrategy`: sized, a slice, or a struct with a tail
+@minirust mem/pointer.md:92
 print lm_strategy -- the layout strategy of a layout metadata (MiniRust's `ComputeSize`)
+@minirust lang/types.md:150
 print mty_pbytes -- the payloads of the enums of a MiniRust type, at their offsets
 
 === Expressions and states
@@ -615,6 +748,7 @@ print Seq -- sequencing
 print Newlft -- the program of a new local lifetime (no operation)
 print Endlft -- the program of the end of a local lifetime (three steps)
 print state' -- the state of the language
+@minirust mem/basic.md:47
 
 # =========================================================================== 2. Types
 = Types
