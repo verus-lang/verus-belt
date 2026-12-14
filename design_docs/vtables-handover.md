@@ -11,7 +11,7 @@ and the next steps, so that the work can be continued from a clean commit.
 | 0 refresh of `vtables.md` | done (commit "vtables.md: refresh against main …") |
 | 1 language | done (commit "vtables stage 1: …"; full `make -j16` green) |
 | 2 syntactic type | done (commit "vtables stage 2: …"; full `make -j16` green) |
-| 3 semantic type | not started |
+| 3 semantic type | done (commit "vtables stage 3: …"; full `make -j16` green); `dyn_subtype` moved to D8 (`vtables.md` §11) |
 | 4 `&shr` / `Box` rules | not started |
 | 6 examples, docs | not started |
 | 5 `&mut dyn` calls | not started |
@@ -129,6 +129,25 @@ objects.
 `oroot_ok` / `oroot_okm` are unchanged: trait objects become owned roots in stage 4, where
 their disjunct with the value-dependent alignment is added.
 
+## Stage 3: what it contains
+
+`typing/dyn.v`: `recv`, `recv_synty`, `recv_arg`, `recv_view`; `method_sig` (`MSig`),
+`trait_spec` (`TraitSpec`), `recv_ty`, `impl_fn` (with `impl_fn_send`), `vt_impl` (persistent,
+`vt_impl_tid`), `vt_ptr_ty` (plain, `Copy`, `Send`, `Sync`, resolve); `markers`; `dyn_match`,
+`dyn_impl`, `dyn_wit` (with `dyn_wit_mono`, `dyn_wit_tid`); `dyn_ty` and all the laws of the
+type record (`ty_share` through the borrow of the existential, `ty_share_res`,
+`ty_shr_guard_proph` through the view morphism); `dyn_send`, `dyn_sync`, `dyn_resolve`; the
+accessors `dyn_vt`, `dyn_mty`, `dyn_fv`, `dyn_depth`, `dyn_model` and `dyn_pmeta`, `dyn_fval`,
+`dyn_vπ`, `dyn_ty_own`, `dyn_ty_shr` (the last four are for stage 4; `unused_items.py` lists
+them until then).
+
 ## Next steps
 
-1. Stage 3: `typing/dyn.v` (`vtables.md` §6, §13).
+1. Stage 4 (`vtables.md` §7, §13): `type_vt_alloc_instr`, the unsizing rules,
+   `type_size_of_val_dyn_instr` / align, `type_letcall_dyn_shr`, `type_delete_own_dyn_instr`,
+   the fat roots (`fat_root`, `oroot_ok` / `oroot_okm` with a disjunct for `MKVt` at the
+   value-dependent alignment). Creating a dyn value from a concrete value owned at depth `d`
+   needs the dyn ownership at a depth `≥ S d` (`dyn_ty`): the unsizing rules take a step
+   (`MkTuple`) and can raise the depth of the time receipt.
+2. D8 (stop point, options in the final report of 2026-12-14): the impl pinned by the vtable,
+   which also gives `dyn_subtype`.

@@ -66,17 +66,6 @@ Section pcell_slice.
   Lemma pcell_slice_lm_unsized 𝔄 : ¬ lm_sized (proj1_sig (syn_wlm (sliceₛ 𝔄))).
   Proof. apply syn_sized_pcell_slice. Qed.
 
-  Lemma array_ty_align {𝔄} n `{!ArrayLen n} (ty: type 𝔄) : ty_align (array_ty n ty) = ty_align ty.
-  Proof. by rewrite /ty_align -!ty_mty_eq syn_mty_array mty_align_array. Qed.
-
-  Lemma pcell_slice_align {𝔄} `{!Sized 𝔄} (ty: type 𝔄) :
-    ty_align (pcell_ty (syn_wlm (sliceₛ 𝔄))) = ty_align ty.
-  Proof. by rewrite (pcell_align (slice_ty ty)) slice_ty_align. Qed.
-
-  Lemma pcell_array_align {𝔄} n `{!ArrayLen n} (ty: type 𝔄) :
-    ty_align (pcell_ty (syn_wlm (arrayₛ n 𝔄))) = ty_align ty.
-  Proof. by rewrite (pcell_align (array_ty n ty)) array_ty_align. Qed.
-
   (** A cell of a slice and a cell of an array of the same id have the same registry type. *)
   Lemma pcell_slice_vmty_array {𝔄} `{!Sized 𝔄} n (g: positive) :
     pcell_slice_len g = n →

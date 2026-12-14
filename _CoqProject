@@ -389,6 +389,7 @@ src/lambda_verus/typing/subtype.v
 src/lambda_verus/typing/pptr.v
 src/lambda_verus/typing/rptr.v
 src/lambda_verus/typing/fn_ptr.v
+src/lambda_verus/typing/dyn.v
 src/lambda_verus/typing/uninit_lm.v
 src/lambda_verus/typing/uniq_drop.v
 src/lambda_verus/typing/place_forget_gen.v

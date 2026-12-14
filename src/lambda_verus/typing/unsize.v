@@ -49,9 +49,6 @@ Section unsize.
     Lemma unsize_vsize x : ty_vsize ty' (f x) = ty_bsize ty.
     Proof. by rewrite /ty_vsize unsize_vmty_ty. Qed.
 
-    Lemma unsize_align_ty : ty_align ty' = ty_align ty.
-    Proof. by rewrite !ty_align_eq unsize_align. Qed.
-
     Lemma unsize_vvalid l x : ty_vvalid ty' l (f x) ↔ ptr_valid_range l (ty_bsize ty).
     Proof.
       have Hl : ArrayLen n by eapply unsize_len; apply _.

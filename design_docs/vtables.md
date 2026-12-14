@@ -758,6 +758,22 @@ methods (`&self`, `&mut self`; `self: Box<Self>` can be added). Recommended as l
   printed typing rules get no premise that excludes `dyn` (`syn_kind 𝔄 ≠ MKVt`); the model
   is extended instead. Restrictions on internal lemmas are fine.
 
+Findings of stage 3 (implementation, `typing/dyn.v`):
+- The receiver of a method as seen by its specification is `recv_arg r 𝔐`: the current model
+  for `&self`, the current model and the final model (a prophecy `proph_asn → 𝔐`) for
+  `&mut self` (`recv_view`), since specifications take independent values (`predl`).
+- `ty_share` of `dyn_ty` opens the borrow of the existential (`llftl_bor_acc_guarded`, the
+  witness by `later_exist_except_0`) and closes it at the concrete ownership; the impl facts
+  are under a later there, so the concrete `ty_share` runs after one step: the ownership at
+  `(d, g)` requires `S d₀ ≤ d` for the recorded depth `d₀` (as `uniq_ty`), the sharing and the
+  persistent predicates only `d₀ ≤ d`.
+- The universe check of the existential over `type ℭ` inside `iProp Σ` passes.
+- `dyn_subtype` (the lifetime bound and the markers) is not provable with D2 (a) alone: the
+  backward wand of `type_incl` turns the ownership of `dyn Tr + 'β` (with any witness) back
+  into that of `dyn Tr + 'α`, which needs `α ⊑ ty_lft ty` for that witness; it is only known
+  for the original witness. With the impl pinned by the vtable (D8) the witness is the
+  original one. `dyn_subtype` therefore moves to the D8 stage.
+
 Findings of stage 2 (implementation):
 - `type_delete_own_uninit_instr` (free a box of uninitialized memory of any layout) frees with
   MiniRust's `ComputeSize` of the layout (`SizeOfOp (lm_strategy lm)`), which is stuck at a

@@ -319,10 +319,6 @@ Section slice_bytes.
   Lemma slice_ty_align {𝔄} `{!Sized 𝔄} (ty: type 𝔄) : ty_align (slice_ty ty) = ty_align ty.
   Proof. by rewrite !ty_align_eq syn_align_slice. Qed.
 
-  Lemma slice_ty_align_array {𝔄} `{!Sized 𝔄} n `{!ArrayLen n} (ty: type 𝔄) :
-    ty_align (slice_ty ty) = ty_align (array_ty n ty).
-  Proof. by rewrite !ty_align_eq syn_align_slice syn_align_array. Qed.
-
   (** The validity of a pointer to a slice: the range of its bytes, and its length in the
       range of [usize]. *)
   Lemma slice_ty_vvalid {𝔄} (ty: type 𝔄) l xs :

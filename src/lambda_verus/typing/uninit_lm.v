@@ -109,9 +109,6 @@ Section uninit_bytes.
   Lemma ty_vmty_uninit lm m : ty_vmty (uninit lm) m = lm_vmty (`lm) (syn_pmeta m).
   Proof. done. Qed.
 
-  Lemma ty_align_uninit lm : ty_align (uninit lm) = lm_align (`lm).
-  Proof. by rewrite /ty_align /ty_mty -lm_align_mty. Qed.
-
   (** The bytes of uninitialized memory: any bytes of the size of its value-dependent
       MiniRust type ([vbytes_own_uninit_intro] needs a valid metadata). *)
   Lemma vbytes_own_uninit_bytes lm l m :

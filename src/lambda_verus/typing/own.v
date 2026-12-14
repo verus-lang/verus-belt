@@ -882,16 +882,6 @@ Section vbytes.
       [by rewrite (ty_fval_top ty x fv) in Hr|by rewrite (ty_fval_top ty x fv)].
   Qed.
 
-  Lemma vbytes_own_nodyn {𝔄} (ty: type 𝔄) l x :
-    syn_kind 𝔄 ≠ MKVt →
-    vbytes_own ty l x ⊣⊢
-      ∃ fv, ⌜ty.(ty_fval) x = Some fv⌝ ∗ ⌜loc_aligned l (mty_align (ty_vmty ty x))⌝ ∗
-        gcont l (ty_vmty ty x) fv.
-  Proof.
-    intros Hk. rewrite /vbytes_own.
-    iSplit; iIntros "(%fv & %Hfv & %Hal & C)"; iExists fv; rewrite (ty_fval_top ty x fv) //; by iFrame.
-  Qed.
-
   Lemma vbytes_frz_nodyn {𝔄} (ty: type 𝔄) l x fbs :
     syn_kind 𝔄 ≠ MKVt →
     vbytes_frz ty l x fbs ⊣⊢ ⌜loc_aligned l (mty_align (ty_vmty ty x))⌝ ∗
