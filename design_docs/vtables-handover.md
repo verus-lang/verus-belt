@@ -14,9 +14,9 @@ and the next steps, so that the work can be continued from a clean commit.
 | 3 semantic type | done (commit "vtables stage 3: …"; full `make -j16` green); `dyn_subtype` moved to D8 (`vtables.md` §11) |
 | 4 `&shr` / `Box` rules | done: parts 1-5 (part 5: the fat roots, "Fat roots (stage 4, part 5)"; full `make -j16` green) |
 | 6 examples, docs | in part: `typing/examples/dyn.v` (with `boxed_area`, the method call through a `Box<dyn>`, and `boxed_mut`, `&mut *b` for `b: Box<dyn>`; without `sum2`, see "Next steps"), manifest entries, `minirust-ops.md` rows (see "Stage 6 (part 1)") |
-| 5 `&mut dyn` calls | blocked on a design choice ("Stage 5 and D8: blocked on a design choice") |
+| 5 `&mut dyn` calls | done in the branch `vtables-followups` (decision (A), user 2026-12-15, `vtables.md` §11; "Stage 5: what it contains") |
 | dyn tails | not in this branch (user, 2026-12-15, `vtables.md` §11): the stage-2 restriction stays; a follow-up branch with value-dependent tail offsets (option (a) below) |
-| D8 `&mut T → &mut dyn` | decided (a); the pins exist (stage 4 part 2); `dyn_subtype` done (part 3); the rule blocked on a design choice ("Stage 5 and D8: blocked on a design choice") |
+| D8 `&mut T → &mut dyn` | postponed (user, 2026-12-15, `vtables.md` §11); the pins exist (stage 4 part 2); `dyn_subtype` done (part 3) |
 
 ## Stage 1: what it contains
 
@@ -382,7 +382,130 @@ becomes value-dependent. Options:
   place layer would not;
 - (c) keep the stage-2 restriction (no dyn tails; D5 as originally decided).
 
-## Stage 5 and D8: blocked on a design choice (2026-12-15)
+## Stage 5: what it contains (branch `vtables-followups`)
+
+Decision (user, 2026-12-15, `vtables.md` §11): option (A) below; D8 postponed.
+- `util/proph_bor.v`: `proph_idx_bor_gen_map` lets the payload transformation choose the
+  current value `y` of the new borrow and return a resource `R y` to the caller (its only use
+  is `uniq_body_transform_gen`).
+- `typing/uniq_util.v`: `uniq_gbody_map_dep`: the old value `fv` may depend on the depths of
+  the final new value; `uniq_prvar_val_irrel`; `uniq_body_transform_gen` (any old type: the two
+  metadata equalities are premises `Hfpm`, `Hfvm`; the new current value `x'` is chosen by the
+  payload conversion, at the metadata `pm'`, with `R x'`; `x'0` types the new variable);
+  `uniq_body_transform_bdep` is its sized, fixed-value instance (statement unchanged).
+- `typing/dyn.v`: `view_proph_inj` (`∀ xc, ∃ gp, ∀ π, gp (vw $ₛ vπ xc π) = vπ xc π`),
+  `view_proph_inj_noproph` (every view of a type whose values have no prophecy variable),
+  `tr_uniq`, `tr_uniq_lookup`; `dyn_impl` has the last conjunct
+  `⌜tr_uniq Tr → view_proph_inj vw⌝` (condition (A)).
+- `typing/dyn_rules.v`: the premise `tr_uniq Tr → view_proph_inj vw` of
+  `type_unsize_dyn_own_instr`, `type_unsize_dyn_shr_instr`; `type_letcall_dyn_uniq`. Its
+  proof: the `MetaOp` step gives the receipts (two for the depth bump of the way back, one for
+  two credits); a first opening of the borrow (`uniq_body_acc_lazy`, forced with a credit)
+  gives the impl (`ℭ`, `ty`, `vw` at the Coq level, from `dyn_impl`) and closes it unchanged;
+  `uniq_body_transform_gen` then forces the payload again, takes its witness (same `ℭ`, `vw`
+  by the pin, ownership at `ty` by `vt_pin_own`) as the new current value, and the way back is
+  `dyn_of ty vw vt (d1, g1)` of the final concrete value at the depth `(S (S d1), g1)`; the
+  method is called at `&uniq{κ} ty` (`type_letcall`, the implied bounds weakened as in
+  `type_letcall_dyn_shr`). Premises beyond those of `type_letcall_dyn_shr`:
+  `lctx_lft_alive E L κ`. Specification: `∀ fut, fut π = (uniq_bor_future r π).2 → spec …
+  (dyn_model (uniq_bor_current r), fut) al mask π` (the final model of the trait object and
+  the view of the final concrete value agree at the observed `π` only, so the specification
+  cannot be stated at the function `λ π, (uniq_bor_future r π).2`).
+- `typing/examples/dyn.v`: the trait `Scale` (`scale(&mut self, k)` over the model `(w, h)`,
+  `u32ₛ * u32ₛ`), the impl `sq_scale_f` on `u32t` with the view `sq2_vw : s ↦ (s, s)`
+  (prophecy-injective by `view_proph_inj_noproph`), `grow` (`b.scale(2)` for
+  `b: &mut dyn Scale`, `!assumptions` line) and `boxed_scale` (`Box<u32> → Box<dyn Scale>`,
+  `&mut *d`, `d.scale(3)`, free; `!assumptions` line). The `Shape` unsizings discharge the
+  new premise by `view_proph_inj_noproph`.
+
+Finding: the original plan ("the existing transform with the unsized generalization") missed
+two points: the new current value must be the witness found when the borrow is opened (not a
+value fixed before), and the trait object's value records the depth of the concrete value,
+whose ownership needs two more steps; both are handled by `uniq_body_transform_gen`.
+
+## Dyn tails, option (a): plan and estimate (2026-12-15, not implemented)
+
+Goal: structs whose unsized tail is a trait object (`struct S { x: u32, y: dyn Tr }`), with
+the tail offset computed from the metadata as MiniRust's `eval_place` of `Field`
+(`spec/lang/step/expressions.md`: `sized_head_layout.tail_offset(compute_align(tail, meta))`).
+
+**What is static today.** `PEField (off: nat) k p` (`lang`: `place_expr`, `pe_addr`, `pe_ptr`)
+has a constant offset; `tstruct_goffs L 𝔄l` (`typing/lstate.v`) ends with
+`hl_tail_off (struct_hlay L …) (syn_align 𝔗)`, `tstruct_toff` (`typing/tstruct_ty.v`) is the
+same; `struct_goff` / `struct_goffs` (`typing/bytes_layout.v`, `lstate.v`) read them. These are
+used in 20 files (about 100 uses of `struct_goff`, 120 of `struct_goffs`, 55 of
+`tstruct_goffs`, 23 of `tstruct_toff`). `lm_vmty` of `LMTail` already uses the dynamic
+alignment, so the bytes of a struct value and the static offsets disagree only for a trait
+object tail (`syn_align (dynₛ 𝔐) = 1`), which the stage-2 restriction excludes
+(`lm_wf`, `lm_wfb`, `gtail_meta`).
+
+**Plan (stages, each built clean).**
+1. Language (`lang/minirust.v`, `typing/place_expr.v`, `lang/lifting.v`): a place expression
+   whose offset is computed at run time, `PETailField (H: struct_layout) k p` with address
+   `pe_ptr p` offset by `align_up (sl_size H) (AlignOfOp LSDyn (MetaOp (pe_ptr p)))` (or a
+   general `PEFieldDyn` taking an offset expression), its `pe_wp` (one vtable lookup,
+   `wp_vt_align`), closedness and substitution. Printed: `place_expr`, `pe_addr`, `pe_ptr`,
+   `pe_kind` get a new constructor case (new language, no existing case changes).
+2. Bytes layer: `tstruct_goffs L 𝔄l pm` / `struct_goff L u 𝔄l pm j` take the metadata of the
+   value (`hl_tail_off H (mty_align (lm_vmty tm pm))` for the tail), with
+   `tstruct_goffs_nodyn : lm_hasdyn tm = false → tstruct_goffs L 𝔄l pm = tstruct_goffs L 𝔄l`
+   (so slice tails keep their proofs through one rewrite); `tstruct_toff` likewise;
+   `vbytes_frz_tstruct_*`, `fields_bytes_*`, `pbrel_tstruct_tail` (`bytes_layout.v`,
+   `bytes_exact.v`, `pbrel_nodes.v`, `tstruct_ty.v`, `tstruct_fields.v`). Undo the stage-2
+   restriction (`lm_wf`, `lm_wfb`, `gtail_meta`), then `syn_meta_tstruct`, `syn_vmty_tstruct`,
+   `tstruct_valid_nodyn`, `ls_size_align_lm` (the `LMTail` recursion into `LSDyn` exists, D4 (b)).
+3. Place layer: `pctx_hole_offset`, `pctx_loc`, `pctx_vexpr`, `pctx_place` (a dyn tail field
+   becomes `PETailField`), `GPField` frames (`pctx_rpmeta` already carries the metadata),
+   `lty_omem`, the struct unfold/fold rules and their programs: `lpath.v`, `ltype.v`,
+   `lstate.v`, `pctx_acc.v`, `pctx_tree.v`, `pctx_xacc.v`, `pctx_retype.v`, `bown_obs.v`,
+   `place_fat.v`, `place_pshr.v`, `place_share_comp.v`, `place_res_view.v`, `place_res_ops.v`,
+   `place_resolve.v`, `place_forget_gen.v`, `elaborated_drop.v` (`drop_boxes` computes the tail
+   address at run time). The run-time offset needs the vtable points-to at the evaluation of
+   the place: available for owned roots (`oroot_fr`, `pm_vt_own`), to be added to the nodes of
+   unique borrows and shared references (their facts or `ty_gho_pers_vt` of the referent).
+4. Rules and examples: `size_of_val` / `align_of_val` of a struct with a dyn tail (through
+   `LMTail`), unsizing `Box<S<T>>` / `&S<T>` to `S<dyn Tr>` (a new `Unsize`-like rule whose
+   `unsize_kind` is `MKVt`), the method call on the tail field (`&s.y` then
+   `type_letcall_dyn_shr`), free of `Box<S<dyn Tr>>`; examples `struct S { x: u32, y: dyn Shape }`.
+
+**Printed statements that change.**
+- New constructor cases: `place_expr`, `pe_addr`, `pe_ptr`, `pe_kind`, `pctx_place`
+  (definitions; new language).
+- Definitions with a metadata argument: `struct_goff`, `struct_goffs`, `tstruct_goffs`,
+  `pctx_hole_offset`, `drop_boxes` (and `tstruct_toff` if printed): the same values for every
+  metadata without a trait object (a lemma), so not a weakening of any rule; but each printed
+  statement that mentions them gets the extra argument (e.g. the field rules that state an
+  offset).
+- `lm_wf`, `lm_wfb`, `gtail_meta`: the restriction removed (more well-formed metadata; a
+  weakening of the premises that use them).
+- `Unsize` (`unsize_kind : syn_kind 𝔄' = MKLen`): relaxed to `≠ MKThin` or a second class for
+  dyn tails (a weakening).
+- `ls_size_align_msize` keeps its premise (or is restated, decision of 2026-12-14).
+- Rule statements of the struct place rules: unchanged where they are stated through
+  `pctx_plug` / `pctx_vexpr` (the programs change inside the definitions); premises
+  `syn_kind 𝔄 ≠ MKThin` already cover trait objects.
+
+**Risks.**
+- The constant offsets are used as `#off` in many proof scripts (`wp_pe_*`, `+ₗ` arithmetic,
+  `pctx_ptrs_pe_wp`); a run-time offset adds a state-reading step (a vtable lookup) to place
+  evaluation, which changes the step counts and the credit bookkeeping of the place programs
+  (`skips`, `lty_num_skips` do not count place evaluation, but the WP lemmas assume pure
+  evaluation of `PEField`).
+- The vtable must be owned where the place is evaluated: for unique borrows and shared
+  references this is a new fact of their nodes (a change of `uniq_node` / `shr` views), or the
+  run-time offset is only supported below owned roots at first.
+- Universe and performance: `struct_goff` with a dependent metadata may slow the conversions
+  in `ltype.v` / `lpath.v` (the slowest files).
+- Projections into the head fields need no change in principle (their offsets are static),
+  but the shared proofs of `GPField` handle all fields uniformly.
+
+**Estimate.** Stage 1: 1–2 days; stage 2: 3–5 days; stage 3: 2–3 weeks (about 20 files,
+many large); stage 4: 3–5 days. Total about 4–5 weeks of agent work (8–12 sessions of the
+size of the stage-4 parts of the branch `vtables`). A cheaper first step is option (b) of
+"Dyn tails" above (layouts, the struct type and whole-value operations, no projections into a
+struct with a dyn tail), about 1–1.5 weeks, which needs the bytes-layer part of stage 2 only.
+
+## Stage 5 and D8: the design choice (2026-12-15; decided: stage 5 (A), D8 postponed)
 
 Both rules replace a unique borrow by one at another type whose final value is not a function
 with a left inverse of the old one; the unique-borrow layer cannot do that today.
@@ -438,9 +561,7 @@ postponed.
 
 ## Next steps
 
-1. Stage 5 and D8: blocked on the choice above ("Stage 5 and D8: blocked on a design
-   choice"). `&mut *b` at a `Box<dyn>` root (the generic `type_borrow_place_instr` at
-   `POwn 0 PHole`) is exercised by `boxed_mut` (`typing/examples/dyn.v`).
+1. Stage 5: done (branch `vtables-followups`). D8: postponed (user, 2026-12-15).
 2. Follow-ups, not in this branch (user, 2026-12-15, `vtables.md` §11): dyn tails, with
    value-dependent tail offsets (option (a) of "Dyn tails: blocked on a design choice"); and
    sharing the whole pointee of a box below a shared reference (`&**xs[i]`; `&**b` for

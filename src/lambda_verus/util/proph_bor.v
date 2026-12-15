@@ -484,25 +484,26 @@ Proof.
   iModIntro. iExists idx'. iFrame.
 Qed.
 
-(** Replace a generalized prophetic borrow [ξ] by a fresh one [ζ] (of type [𝔅i], at the
+(** Replace a generalized prophetic borrow [ξ] by a fresh one [ζ] (of type [𝔅i], at a
     current value [y]), pre-resolving [ξ] to [fπ] of [ζ]. The old payload is transformed
-    into the new one (with a guard for [κ]), at a chosen controller prophecy [wζ] for [ζ];
-    [ζ] is allocated after the transformation (its constraint [pc_cstr y] is inhabited by
-    [wζ]). Once [κ] has ended, the final contents of [ζ] (with its controller, at a value
+    into the new one (with a guard for [κ]), at a current value [y] and a controller
+    prophecy [wζ] for [ζ] chosen by the transformation, which also gives [R y] to the
+    caller; [ζ] is allocated after the transformation (its constraint [pc_cstr y] is
+    inhabited by [wζ]). Once [κ] has ended, the final contents of [ζ] (with its controller, at a value
     of the metadata of [y]) have to be shifted back into the old payload, at the controller
     prophecy [fπ] of [ζ] (the controller of [ξ] is left at the pre-resolved prophecy, see
     [uniq_preresolve]). *)
 Lemma proph_idx_bor_gen_map E κ ξ x idx (P: pv_val ξ → pv_proph ξ → iProp Σ)
-    (𝔅i: syn_typei) (y: ~~ (`𝔅i)) (Q: ~~ (`𝔅i) → proph (`𝔅i) → iProp Σ)
-    (fπ: `𝔅i → proj1_sig (pv_ty ξ)) G :
+    (𝔅i: syn_typei) (Q: ~~ (`𝔅i) → proph (`𝔅i) → iProp Σ)
+    (fπ: `𝔅i → proj1_sig (pv_ty ξ)) (R: ~~ (`𝔅i) → iProp Σ) G :
   Timeless G → ↑Nllft ∪ ↑prophN ⊆ E →
   llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[κ]) -∗
   (∀ G' wπ, ⌜Timeless G'⌝ -∗ (G' &&{↑NllftG}&&> @[κ]) -∗ G' -∗ ▷ P x wπ ={E}=∗
-     G' ∗ ⌜∀ v, pc_cstr y v → pc_cstr x (fπ v)⌝ ∗ ∃ wζ, ⟨π, pc_cstr y (wζ π)⟩ ∗ ▷ Q y wζ ∗
+     G' ∗ ∃ y, R y ∗ ⌜∀ v, pc_cstr y v → pc_cstr x (fπ v)⌝ ∗ ∃ wζ, ⟨π, pc_cstr y (wζ π)⟩ ∗ ▷ Q y wζ ∗
      (∀ ζi y' wζ', ⌜cell_pmeta y' = cell_pmeta y⌝ -∗ ▷ .PC[PrVar 𝔅i ζi] y' wζ' -∗ ▷ Q y' wζ'
         ={↑NllftUsr ∪ ↑NllftUsr2}=∗
         ▷ ∃ x', ⌜cell_pmeta x' = cell_pmeta x⌝ ∗ P x' (λ π, fπ (π (PrVar 𝔅i ζi))))) -∗
-  G -∗ proph_bor_tok ξ x idx -∗ proph_idx_bor_gen κ ξ idx P ={E}=∗ ∃ ζi,
+  G -∗ proph_bor_tok ξ x idx -∗ proph_idx_bor_gen κ ξ idx P ={E}=∗ ∃ ζi y, R y ∗
     ⟨π, π ξ = fπ (π (PrVar 𝔅i ζi))⟩ ∗ proph_constr (PrVar 𝔅i ζi) (pc_cstr y) ∗
     (∃ idx', proph_bor_tok (PrVar 𝔅i ζi) y idx' ∗ proph_idx_bor_gen κ (PrVar 𝔅i ζi) idx' Q) ∗ G.
 Proof using All.
@@ -515,7 +516,7 @@ Proof using All.
   iMod (bi.later_exist_except_0 with "Body") as (x') "Body".
   iMod (bi.later_exist_except_0 with "Body") as (wπ) "(Pc & P)".
   iMod (uniq_strip_later with "Vo Pc") as "(<- & Vo & Pc)".
-  iMod ("Wand" with "[%] Gh H2 P") as "(H2 & %Hf & %wζ & #Owζ & Q & Back')"; [apply _|].
+  iMod ("Wand" with "[%] Gh H2 P") as "(H2 & %y & Ry & %Hf & %wζ & #Owζ & Q & Back')"; [apply _|].
   (* The fresh variable [ζ], whose constraint is inhabited by [wζ]. *)
   iMod (proph_obs_sat with "PROPH Owζ") as %[π0 Hπ0]; [solve_ndisj|].
   destruct 𝔅i as [𝔅 i].
@@ -550,7 +551,7 @@ Proof using All.
   iMod "Upd" as "_".
   iMod (fupd_mask_mono with "(Halfback H1 H2)") as "G"; [solve_ndisj|].
   iDestruct (llftl_bor_idx with "Bor") as (idx') "[IBor' Tok']".
-  iModIntro. iExists ζi. iFrame "Obs G ζC". iExists idx'. iFrame.
+  iModIntro. iExists ζi, y. iFrame "Ry Obs G ζC". iExists idx'. iFrame.
 Qed.
 
 (** As [proph_idx_bor_gen_acc_rebody_guarded], with a special opening. The back-map also

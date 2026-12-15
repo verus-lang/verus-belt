@@ -82,6 +82,8 @@
 !assumptions lrust.typing.examples.dyn.boxed_type -- trait objects: `Box<T> → Box<dyn>`, the free of a `Box<dyn>`
 !assumptions lrust.typing.examples.dyn.boxed_area_type -- trait objects: a `Box<dyn>` as an owned place, `&*b` and a method call through it, the free of the box
 !assumptions lrust.typing.examples.dyn.boxed_mut_type -- trait objects: `&mut *b` for `b: Box<dyn>` (a unique borrow of the trait object at the fat root), dropped, the box unblocked and freed
+!assumptions lrust.typing.examples.dyn.grow_type -- trait objects: a method call through `&mut dyn` (`b.scale(2)`): the final model of the trait object
+!assumptions lrust.typing.examples.dyn.boxed_scale_type -- trait objects: `Box<T> → Box<dyn Scale>` at a prophecy-injective view, `&mut *d` and a method call through it, the free of the box
 !assumptions lrust.typing.examples.unwind.catch_type -- catching unwinding, resolving a borrow on the unwind path
 !assumptions lrust.typing.examples.get_some_first.get_some_first_type -- `&uniq` into an enum
 !assumptions lrust.typing.examples.discr_frozen.get_or_zero2_pb_type -- frozen discriminant
@@ -1083,6 +1085,9 @@ print recv_view -- the view of a receiver
 print recv_ty -- the type of the receiver of a method
 print method_sig -- a method signature over the model `𝔐`: receiver, argument and result types (not mentioning `Self`), specification on the receiver's model
 print trait_spec -- a trait: its methods, indexed by position
+print tr_uniq -- the trait has a method with an `&mut self` receiver
+print view_proph_inj -- a prophecy-injective view: the prophetic value of a concrete value is determined by its view (needed by the impls of a trait with an `&mut self` method)
+check view_proph_inj_noproph -- every view of a type whose values carry no prophecy variable is prophecy-injective
 check impl_fn -- the function type of a method at the impl `ty`, `vw`
 print impl_fn_ptrs -- the function pointers of the methods of an impl
 check vt_ptr_ty -- a vtable pointer of an impl (`Copy`), owning `vt_impl`
@@ -1098,6 +1103,7 @@ check type_size_of_val_dyn_instr -- `size_of_val` of a trait object: the size in
 check type_align_of_val_dyn_instr -- `align_of_val` of a trait object: the alignment in its vtable (`AlignOfOp LSDyn`)
 check type_delete_own_dyn_instr -- free a `Box<dyn Tr>` with the size and the alignment of its vtable
 check type_letcall_dyn_shr -- a method call through `&dyn Tr` (`letcalldyn:`, MiniRust's `VTableMethodLookup`): the specification of the method at the model of the receiver
+check type_letcall_dyn_uniq -- a method call through `&mut dyn Tr`: the borrow of the trait object becomes one of the concrete value; the specification of the method at the current model and at the final model of the trait object
 check dyn_subtype -- `dyn Tr + 'α ≤ dyn Tr + 'β` for `β ⊑ α`, dropping markers
 check dyn_resolve -- resolving a trait object (nothing to resolve)
 

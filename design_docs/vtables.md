@@ -571,6 +571,19 @@ Laws (*expected*):
     lemma's `ty'` is chosen inside the payload conversion).
   - The way back (concrete → dyn, the same witness) is an existential introduction.
   - The specification is `ms_spec` at `(a_cur.2, a_fut.2)`.
+  - As implemented (stage 5, decision (A) of §11): `uniq_body_transform_gen` (unsized old
+    type; the new current value chosen inside the payload conversion, so the concrete
+    witness found in the borrow is used; the old value may depend on the depths of the final
+    concrete value, which the trait object records). The concrete type and view come from a
+    first opening of the borrow (`uniq_body_acc_lazy`); a second witness agrees through the
+    pin. The end of the concrete borrow raises the depth by two (the trait object's
+    ownership needs `S (S d₀) ≤ d`), paid with two cumulative receipts of the `MetaOp` step.
+    The left inverse of the view on the prophecies of the final concrete value is the
+    condition (A) (`view_proph_inj`, in `dyn_impl` for traits with an `&mut self` method,
+    `tr_uniq`). The specification quantifies over the final model:
+    `∀ fut, fut π = (uniq_bor_future a π).2 → ms_spec … (dyn_model (uniq_bor_current a), fut)`
+    (the final model of the trait object agrees with that of the concrete borrow through
+    the view only at the observed prophecy assignment).
 
 ### 7.4 Size, alignment, free
 
@@ -827,6 +840,14 @@ methods (`&self`, `&mut self`; `self: Box<Self>` can be added). Recommended as l
   part of the 2026-12-14 decision above.
 - Follow-up, not in this branch (user, 2026-12-15): sharing the whole pointee of a box below a
   shared reference (`&**xs[i]`; `&**b` for `b: &Box<[i32]>`), needed for `sum2` (§10).
+- Stage 5, `&mut dyn` method calls (user, 2026-12-15): option (A) of "Stage 5 and D8: blocked
+  on a design choice" (`vtables-handover.md`). An impl of a trait that has a `&mut self`
+  method must have a prophecy-injective view (`∀ xc, ∃ gp, ∀ π, gp (vw $ₛ vπ xc π) =
+  vπ xc π`), a new condition of the printed `dyn_ty` through `dyn_impl`. It holds
+  automatically for concrete types whose values carry no prophecy variable and for injective
+  views.
+- D8, `&mut T → &mut dyn` (user, 2026-12-15): postponed (not in the branch
+  `vtables-followups`).
 
 Findings of stage 3 (implementation, `typing/dyn.v`):
 - The receiver of a method as seen by its specification is `recv_arg r 𝔐`: the current model
