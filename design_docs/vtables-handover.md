@@ -448,21 +448,56 @@ postponed.
    needed for `sum2` of `vtables.md` §10. `boxed_area` shows the method call through a
    `Box<dyn>`.
 
-## Printed statements against `origin/main` (2026-12-14, before the merge of `main`)
+## Closing checks (2026-12-15, after the merge of `origin/main` 2b3dc144)
 
-`~/vb-scratch/iface_stmt_diff.py` of `interface.md` (`origin/main` 5d2b3307 against this
-branch): no statement removed; 43 added (the trait-object section: `pm_vts`, `syn_vts`,
-`vt_own`, `syn_vt_own`, `recv*`, `method_sig`, `trait_spec`, `impl_fn`, `impl_fn_ptrs`,
-`vt_ptr_ty`, `markers`, `dyn_ty`, `dyn_mty`, `dyn_model`, `dyn_of`, the eight rules,
-`dyn_subtype`, `dyn_resolve`; the language and layout items of stages 1-2: `vtable`,
-`fn_entry`, `vt_lookup`, `vt_op_eval`, `no_vtables`, `ls_dyn`, `lm_hasdyn`, `vt_fat_mty`,
-`vt_mty`, `fv_tag`, `fv_top`, `ulm_fval`, `pcell_key`, `pcell_vt`; `FP`); 68 changed, all by
-the new constructors and cases of trait objects (`expr`, `head_step`, `un_op(_eval)`,
-`ptr_meta`, `meta_kind`, `layout_meta`, `FValue`, `syn_type` and its fixpoints, `lm_*`,
-`ls_size_align`, `uninit_*`, `ulm_*`, `pcell_pmeta`, …) and by the reviewed statement changes
-listed in "Open point: printed statements changed by stage 2" and in the stage-4 parts
-(`ls_size_align_msize`, `type_size_of_instr` / `type_size_of_tail_instr` at `no_vtables`,
-`box_size_expr`, `Unsize`, `Isoₛ` and `ghost_type` with their new fields).
+`make clean && make -j16`: green. `make -j16 vos && make -j16 vok`: nothing left to do after
+the full `.vo` build. `MINIRUST_SRC=~/minirust make interface`: no warnings.
+`make interface-axioms`: only `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq`,
+`Classical_Prop.classic` (252 theorems). `tools/unused_items.py`: 0 items.
+`tools/interface/closure_check.py`: 0 missing. The private-path grep: nothing. Stage 5 and D8
+are not done (see "Stage 5 and D8: blocked on a design choice"); a later stage needs another
+merge of `main` and these checks again.
+
+## Printed statements against `origin/main` (2026-12-15, after the merge of `main` 2b3dc144)
+
+`~/vb-scratch/iface_stmt_diff.py` of `interface.md` (`origin/main` 2b3dc144 against this branch
+after the merge): no statement removed, 43 added, 77 changed. Every change is one of the
+following.
+- **New rules and definitions (43)**: the trait-object section (`pm_vts`, `syn_vts`, `vt_own`,
+  `syn_vt_own`, `recv`, `recv_arg`, `recv_synty`, `recv_view`, `recv_ty`, `method_sig`,
+  `trait_spec`, `impl_fn`, `impl_fn_ptrs`, `vt_ptr_ty`, `markers`, `dyn_ty`, `dyn_mty`,
+  `dyn_model`, `dyn_of`, `type_vt_alloc_instr`, `type_unsize_dyn_own_instr`,
+  `type_unsize_dyn_shr_instr`, `type_size_of_val_dyn_instr`, `type_align_of_val_dyn_instr`,
+  `type_delete_own_dyn_instr`, `type_letcall_dyn_shr`, `dyn_subtype`, `dyn_resolve`); the
+  language and layout items of stages 1-2 (`vtable`, `fn_entry`, `vt_lookup`, `vt_op_eval`,
+  `no_vtables`, `ls_dyn`, `lm_hasdyn`, `vt_fat_mty`, `vt_mty`, `fv_tag`, `fv_top`, `ulm_fval`,
+  `pcell_key`, `pcell_vt`); `FP` (newly printed, unchanged).
+- **New constructor cases** (the trait-object constructors `VtAlloc`, `VtMethodOp`, `PMVt`,
+  `MKVt`, `LMDyn`, `FVDyn`, `dynₛ`, `LSDyn`, `FEVt`): `expr`, `head_step`, `un_op`,
+  `un_op_eval`, `subst`, `is_closed`, `state` (the function heap holds `fn_entry`),
+  `meta_cmp`, `ptr_meta`, `meta_kind`, `pm_kind`, `pm_mval`, `pm_valid`, `layout_meta`,
+  `lm_align`, `lm_kind`, `lm_mty`, `lm_vmty`, `lm_strategy`, `lm_wfb`, `lm_wfb_nc`,
+  `cell_meta`, `uninit_meta`, `lay_strategy`, `ls_size_align` (also the vtable lookup, D4 (b)),
+  `FValue`, `fv_cells`, `fv_unlift`, `syn_type` and its fixpoints and functions
+  (`indep_interp_of_syn_type`, `proph_interp_of_syn_type`, `inh_syn_type`, `inh_syn_type'`,
+  `abstracted_syn_type`, `syn_abstract`, `syn_kind`, `syn_meta`, `syn_pmeta`, `sem_pmeta`,
+  `syn_val`, `syn_fval`, `syn_vbsize`, `syn_vfbytes_ok`, `syn_msize`, `syn_nocell`, `vπ`,
+  `ξl`, `pbrel`), `ptr_mty`, `ptr_value`, `ptr_val`, `gtail_meta` (a trait-object tail is
+  `LMInvalid MKVt`), `ulm_car`, `ulm_pmeta`, `ulm_val`, `uninit_of`, `pcell_pmeta`,
+  `pcell_slice_len` (through `pcell_key`), `place_expr`, `pe_ptr`, `ptr_addr` (the tests
+  `k = MKLen` became `k ≠ MKThin`), `size_expr` (the load at `ptr_mty (syn_kind 𝔄)`).
+- **Weakenings** (premises `syn_kind 𝔄 = MKLen` became `syn_kind 𝔄 ≠ MKThin`, stage 4
+  part 5): `tctx_own_to_oplace_gen`, `tctx_unfold_oplace_own`,
+  `type_unfold_vplace_own_any_instr`, `type_drop_oplace_fat_instr`,
+  `type_drop_oplace_fat_deep_instr`, `pctx_shr_bor_ok` (ltail case), `pctx_uniq_bor_ok`,
+  `oroot_ok` (every kind other than `MKThin`, at the value-dependent alignment; decision
+  "nested `Box<dyn>` places (b)").
+- **User-approved changes** (`vtables.md` §11): `ls_size_align_msize` (premise
+  `syn_kind 𝔄 ≠ MKVt`; decision 2026-12-14, kept twice); `type_size_of_instr`,
+  `type_size_of_tail_instr` (stated at `ls_size_align no_vtables`, D4 (b)); `box_size_expr`
+  (the plain `SizeOfOp` of the layout, "`box_size_expr` without the dyn branch", option (a));
+  `Unsize` (field `unsize_kind`); `Isoₛ` (field `syn_iso_vts`) and `ghost_type` (field
+  `gt_novts`): the fields of the vtable law (third batch of 2026-12-14).
 
 ## D8 (the impl pinned by its vtable): decided (a), see `vtables.md` §11
 
