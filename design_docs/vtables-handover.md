@@ -13,7 +13,7 @@ and the next steps, so that the work can be continued from a clean commit.
 | 2 syntactic type | done (commit "vtables stage 2: …"; full `make -j16` green) |
 | 3 semantic type | done (commit "vtables stage 3: …"; full `make -j16` green); `dyn_subtype` moved to D8 (`vtables.md` §11) |
 | 4 `&shr` / `Box` rules | done: parts 1-5 (part 5: the fat roots, "Fat roots (stage 4, part 5)"; full `make -j16` green) |
-| 6 examples, docs | in part: `typing/examples/dyn.v` (with `boxed_area`, the method call through a `Box<dyn>`, and `boxed_mut`, `&mut *b` for `b: Box<dyn>`; without `sum2`, see "Next steps"), manifest entries, `minirust-ops.md` rows (see "Stage 6 (part 1)") |
+| 6 examples, docs | in part: `typing/examples/dyn.v` (with `boxed_area`, the method call through a `Box<dyn>`, and `boxed_mut`, `&mut *b` for `b: Box<dyn>`; `sum2` in the branch `vtables-followups`), manifest entries, `minirust-ops.md` rows (see "Stage 6 (part 1)") |
 | 5 `&mut dyn` calls | done in the branch `vtables-followups` (decision (A), user 2026-12-15, `vtables.md` §11; "Stage 5: what it contains") |
 | dyn tails | not in this branch (user, 2026-12-15, `vtables.md` §11): the stage-2 restriction stays; a follow-up branch with value-dependent tail offsets (option (a) below) |
 | D8 `&mut T → &mut dyn` | postponed (user, 2026-12-15, `vtables.md` §11); the pins exist (stage 4 part 2); `dyn_subtype` done (part 3) |
@@ -425,37 +425,49 @@ whose ownership needs two more steps; both are handled by `uniq_body_transform_g
 
 ## Branch `vtables-followups`: state (2026-12-15)
 
-- Task 1 (stage 5): done, commit "vtables stage 5: …"; incremental `make -j16` green after
-  the change; `origin/main` (2a689dc7, a workflow change only) merged.
-- Task 2 (sharing the whole pointee of a box below a shared reference, `&**xs[i]`,
-  `&**b` for `b: &Box<[i32]>`, `sum2`): not started (stopped at this checkpoint for context
-  size). Findings for the next agent: `pctx_shr_bor_ok` (`typing/place_fat.v`) allows an
-  unsized hole below a shared reference only on a tail path (`pctx_stail`: `pctx_sfat` /
-  `pctx_rtail`, no pointer step), with `syn_kind 𝔅 = MKLen`; the sized case goes through
-  `share_vplace_pshr_root_at` / `type_share_vplace_pshr` (`typing/place_share.v`), which use
-  `Sized ℭ` for the result pointer (`syn_pmeta_sized`), `node_view_sized` and
-  `bytes_grd`; `pctx_sized` (`typing/lpath.v`) puts no condition on the pointees of pointer
-  steps (the nodes and views of owned pointers are fat-aware, `own_node`, `view_own`). The new
-  case: `K2 = K2' ++ POwn n PHole` below `PShr κ` (the hole is the whole pointee of a box
-  inside the referent), the new reference is the fat pointer stored in the box (loaded,
-  `pctx_vptr`), its view the view of the box's pointee (`vbytes_shr` of `own_ty` at the
-  box's metadata). Needs: a disjunct of `pctx_shr_bor_ok` (kind `≠ MKThin`, a path ending in
-  `POwn`), the fat variant of `wp_pshr_open_root_gen` / `share_vplace_pshr_root_at` (and the
-  `vroot` variant), and its case in `share_place_wp`. Then `sum2` (`examples/dyn.v`, an
-  `array_ty 2 (own_ty 0 shape_ty)` referent) and a slice example (`&**b`).
-- Closing checks at this checkpoint (after the merge of `origin/main`): `make -j16` green
-  (incremental, not from clean); `MINIRUST_SRC=~/minirust make interface`: no warnings;
-  `make interface-axioms`: only `functional_extensionality_dep`,
-  `Eqdep.Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic` (254 theorems);
-  `tools/unused_items.py`: 0 items; `tools/interface/closure_check.py`: 0 missing; the
-  private-path grep: nothing. Not run: `make clean && make -j16`, `make vos && make vok`
-  (the closing of tasks 1–2 is after task 2).
-- Printed statements against the branch point 6ce0e53f (= `origin/main` before the workflow
-  commit; `iface_stmt_diff.py`): none removed; added `tr_uniq`, `view_proph_inj`,
-  `view_proph_inj_noproph`, `type_letcall_dyn_uniq`; changed `type_unsize_dyn_own_instr`,
-  `type_unsize_dyn_shr_instr` (the new premise `tr_uniq Tr → view_proph_inj vw`, the approved
-  condition (A)). `dyn_ty` is printed by its header only; its ownership changes through
-  `dyn_impl` (the conjunct (A)), which is not printed.
+- Task 1 (stage 5): done, commit "vtables stage 5: …"; `origin/main` (2a689dc7, a workflow
+  change only) merged.
+- Task 2 (sharing the whole pointee of a box below a shared reference): done, commits
+  "vtables follow-ups: share the whole pointee of a box …", "… examples sum2 …", "… comments …".
+  - `typing/place_fat.v`: `pctx_lown` (a path ending at the whole pointee of an owned pointer,
+    `pctx_lown_split`), `pctx_sbox` (such a path below the first shared reference,
+    `pctx_sbox_split`), the new disjunct `(if syn_kind 𝔅 is MKThin then false else true) &&
+    pctx_sbox K` of `pctx_shr_bor_ok` (a weakening); `pctx_vb_box` (the pointer or the address of
+    the pointee: the box loaded from the address of its hole); `share_vplace_pbox_root_at` (the
+    root case, root pointer of kind `k` from `ea`, as `share_vplace_pshr_root_at`),
+    `type_share_vplace_shr_box_root`, `type_share_vplace_shr_box_vroot` (below `K1`, via
+    `wp_pshr_open`), `type_share_vplace_shr_box` (both), its case in `share_place_wp`;
+    `type_share_vplace_pbox_root_addr_instr` (from the address of the root, for
+    `type_share_shr_root_ctx_instr`, whose new case `pctx_lown K'` it is); `pctx_lnend_app_l`.
+  - `typing/place_pshr.v`: `wp_shr_box_vb`: from the shared view of a box, its guarded load
+    (`2 * (g + 1)` credits) and the shared view of its pointee at the metadata of the box (one
+    credit); the credits come from the spare `4 * (D + 1)` of `pshr_cred_step`. The address of
+    the box is computed by the unchanged `wp_pshr_open_root_gen` / `wp_pshr_open` (the box is
+    a sized hole), so no fat variant of these was needed.
+  - `pctx_app_assoc` moved from `place_proj.v` to `lpath.v`; `pctx_slft_app` (`place_read.v`,
+    not printed) lost its unneeded premise `pctx_no_shr K1`.
+  - Examples: `examples/dyn.v` `sum2` (`xs[0].area() + xs[1].area()` for
+    `xs: &[Box<dyn Shape>; 2]`: `&xs[i]` by `type_share_proj_instr` at `[PjConstIndex i]`, the
+    reference viewed as `ShrLty (OwnPtrLty 0 (OfTy shape_ty)) κ`, `&**` by
+    `type_share_place_instr` at `PShr κ (POwn 0 PHole)`, then `type_letcall_dyn_shr`);
+    `examples/slice.v` `shr_box_len` (`(&**b).len()` for `b: &Box<[i32]>`); `!assumptions`
+    lines for both. Both examples use the root case with `K2 = PHole`; the case below `K1`
+    and nonempty `K2` are proved but not exercised by an example. `&**xs[i]` in one share at
+    `PShr κ (Kxs i (POwn 0 PHole))` would need `pj_own` of `proj_ctx` for an unsized pointee at
+    the end of the projections (it requires `Sized`); not done.
+- Closing checks (after task 2; `origin/main` 2a689dc7 already merged): `make clean && make
+  -j16`: green. `make -j16 vos && make -j16 vok`: green. `MINIRUST_SRC=~/minirust make
+  interface`: no warnings. `make interface-axioms`: only `functional_extensionality_dep`,
+  `Eqdep.Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic` (256 theorems).
+  `tools/unused_items.py`: 0 items. `tools/interface/closure_check.py`: 0 missing. The
+  private-path grep: nothing.
+- Printed statements against `origin/main` 2a689dc7 (`iface_stmt_diff.py`): none removed.
+  Added: `tr_uniq`, `view_proph_inj`, `view_proph_inj_noproph`, `type_letcall_dyn_uniq`
+  (new, stage 5), `pctx_lown`, `pctx_sbox` (new, task 2). Changed:
+  `type_unsize_dyn_own_instr`, `type_unsize_dyn_shr_instr` (approved (A): the premise
+  `tr_uniq Tr → view_proph_inj vw`); `pctx_shr_bor_ok` (weakening: the disjunct
+  `pctx_sbox`). The printed rules with the premise `pctx_shr_bor_ok` (`type_share_place_instr`,
+  `type_share_proj_instr`) are unchanged as text and weaker through it.
 
 ## Dyn tails, option (a): plan and estimate (2026-12-15, not implemented)
 
@@ -596,12 +608,10 @@ postponed.
 ## Next steps
 
 1. Stage 5: done (branch `vtables-followups`). D8: postponed (user, 2026-12-15).
-2. Follow-ups, not in this branch (user, 2026-12-15, `vtables.md` §11): dyn tails, with
-   value-dependent tail offsets (option (a) of "Dyn tails: blocked on a design choice"); and
-   sharing the whole pointee of a box below a shared reference (`&**xs[i]`; `&**b` for
-   `b: &Box<[i32]>`; `pctx_shr_bor_ok` has no case for it, a new rule, not a dyn-specific gap),
-   needed for `sum2` of `vtables.md` §10. `boxed_area` shows the method call through a
-   `Box<dyn>`.
+2. Follow-ups (user, 2026-12-15, `vtables.md` §11): dyn tails, with value-dependent tail
+   offsets (option (a) of "Dyn tails: blocked on a design choice"), not started; sharing the
+   whole pointee of a box below a shared reference (`&**xs[i]`, `&**b` for `b: &Box<[i32]>`,
+   `sum2` of `vtables.md` §10): done in the branch `vtables-followups` (task 2).
 
 ## Closing checks (2026-12-15, after the merge of `origin/main` 2b3dc144)
 
