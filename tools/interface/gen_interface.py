@@ -42,6 +42,14 @@ Manifest syntax (one directive per line; blank lines are ignored):
     group NAME1 NAME2 ... -- TITLE       several `check` items in one code block
     sigs NAME1 NAME2 ... -- TITLE        several `sig` items in one code block, each with its
                                          location
+    @minirust PATH:LINE[-LINE] ...       after an item (not a group): the MiniRust definitions
+                                         it corresponds to, PATH relative to MiniRust's
+                                         `spec/` (e.g. `lang/types.md:21`); each is rendered
+                                         after the entry's description as a link
+                                         "(MiniRust link, FILE)" to the GitHub permalink at
+                                         MINIRUST_COMMIT. With --minirust-src DIR (or
+                                         MINIRUST_SRC), the files and lines are checked
+                                         against a local clone
 
 Modes. By default (source mode) every item is quoted from its .v file, located with Coq's
 `Locate`: lemmas and instances without their proof; definitions, fixpoints, inductives,
@@ -127,6 +135,7 @@ class Item:
         self.error = None
         self.subs = []       # for "group" items: the member items
         self.qualid = None   # the qualified name (Locate)
+        self.minirust = []   # MiniRust references (path under spec/, first line, last line)
 
 
 def parse_manifest(path):
@@ -157,6 +166,15 @@ def parse_manifest(path):
                     assumptions.append(Item("assumptions", name.strip(), desc.strip(), lineno))
                 else:
                     sys.exit(f"{path}:{lineno}: unknown directive {cmd}")
+            elif s.startswith("@minirust"):
+                if not body or body[-1][0] != "item" or body[-1][1].mode in ("group", "sigs"):
+                    sys.exit(f"{path}:{lineno}: @minirust must follow a single item")
+                for ref in s.split()[1:]:
+                    m = re.fullmatch(r"([\w./-]+\.md):(\d+)(?:-(\d+))?", ref)
+                    if not m or (m.group(3) and int(m.group(3)) <= int(m.group(2))):
+                        sys.exit(f"{path}:{lineno}: bad MiniRust reference {ref}")
+                    body[-1][1].minirust.append(
+                        (m.group(1), int(m.group(2)), int(m.group(3)) if m.group(3) else None))
             elif s.startswith("=== "):
                 body.append(("h4", s[4:].strip()))
             elif s.startswith("== "):
@@ -1144,6 +1162,38 @@ def accepted_axiom(x):
 
 AMB_TITLE = "Ambiguous names"
 
+# The MiniRust specification that the `@minirust` references of the manifest point into: a
+# commit of https://github.com/minirust/minirust (paths relative to its `spec/` directory).
+MINIRUST_REPO = "https://github.com/minirust/minirust"
+MINIRUST_COMMIT = "063d784186d3252bee242217f218223205c0b568"
+
+
+def minirust_links(refs):
+    """The (text, url) pairs of MiniRust references (path, first line, last line or None)."""
+    out = []
+    for p, a, b in refs:
+        frag = f"#L{a}" + (f"-L{b}" if b else "")
+        out.append((f"(MiniRust link, {os.path.basename(p)})",
+                    f"{MINIRUST_REPO}/blob/{MINIRUST_COMMIT}/spec/{p}{frag}"))
+    return out
+
+
+def check_minirust_refs(items, src):
+    """With a local MiniRust clone at `src` (at MINIRUST_COMMIT), the problems of the
+    references: missing files, lines beyond the end of the file."""
+    problems = []
+    for it in items:
+        for p, a, b in it.minirust:
+            fn = os.path.join(src, "spec", p)
+            if not os.path.isfile(fn):
+                problems.append(f"{it.name}: MiniRust file spec/{p} not found")
+                continue
+            with open(fn, encoding="utf-8") as f:
+                n = sum(1 for _ in f)
+            if max(a, b or a) > n:
+                problems.append(f"{it.name}: spec/{p}:{max(a, b or a)} is beyond its {n} lines")
+    return problems
+
 
 class Inline:
     def __init__(self, text, link=True, ctx=None, self_anchors=()):
@@ -1299,7 +1349,9 @@ def render(doc, fmt, lk, globals_, amb_slug):
                 desc = f" — {inline(x['desc'])}" if x["desc"] else ""
                 loc = f' <span class="loc">{html_escape(x["loc"])}</span>' if x["loc"] else ""
                 ida = f' id="{attr_escape(x["anchor"])}"' if x["anchor"] else ""
-                out.append(f'<p class="item"{ida}><strong>{title}</strong>{desc}{loc}</p>')
+                mr = "".join(f' <a href="{attr_escape(u)}">{html_escape(t)}</a>'
+                             for t, u in x["minirust"])
+                out.append(f'<p class="item"{ida}><strong>{title}</strong>{desc}{loc}{mr}</p>')
                 if x["error"]:
                     out.append(f"<blockquote><p><strong>missing:</strong> "
                                f"{html_escape(x['error'])}</p></blockquote>")
@@ -1314,7 +1366,8 @@ def render(doc, fmt, lk, globals_, amb_slug):
             else:
                 loc = f" *({x['loc']})*" if x["loc"] else ""
                 anchor = ""
-            out.append(f"{anchor}**{title}**{desc}{loc}")
+            mr = "".join(f" [{t}]({u})" for t, u in x["minirust"])
+            out.append(f"{anchor}**{title}**{desc}{loc}{mr}")
             if x["error"]:
                 out.append(f"\n> **missing:** {x['error']}\n")
             else:
@@ -1380,6 +1433,10 @@ def main():
     ap.add_argument("--axioms", action="store_true",
                     help="run the axiom checks (`!assumptions`; `Print Assumptions`, slow): fail "
                          "on an axiom outside ACCEPTED_AXIOMS, else add the axiom status")
+    ap.add_argument("--minirust-src", metavar="DIR", default=os.environ.get("MINIRUST_SRC"),
+                    help="a local clone of MiniRust (at MINIRUST_COMMIT): check that the "
+                         "files and lines of the `@minirust` references exist (also "
+                         "MINIRUST_SRC)")
     ap.add_argument("--debug", action="store_true", help="dump the raw Coq output per query")
     ap.add_argument("--coq", action="store_true",
                     help="print statements with Coq's printer (default: source text; "
@@ -1419,6 +1476,8 @@ def main():
 
     files = project_files()
     problems, notes = [], []
+    if a.minirust_src:
+        problems += check_minirust_refs(items, a.minirust_src)
     for k, it in enumerate(leaves + assumptions):
         loc_out, out = outs[2 * k], outs[2 * k + 1]
         it.qualid = locate_qualid(loc_out) if it.mode != "notation" else None
@@ -1606,6 +1665,7 @@ def main():
                                self_anchors={e.anchor} if e else ()) if it.desc else None,
                 "loc": short_file(it.loc) if it.loc else None,
                 "error": it.error,
+                "minirust": minirust_links(it.minirust),
                 "part": None if it.error else stmt_part(it)}))
     amb_slug = gh_slug(AMB_TITLE, seen)
 

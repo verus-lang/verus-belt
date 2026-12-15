@@ -4,10 +4,10 @@
 
 ## Status
 
-- Generated: 2026-12-15; branch `vtables`, HEAD `8b428b8e vtables stage 6 (part 1): typing/examples/dyn.v (vtables, &T → &dyn, method calls through &dyn, Box<T> → Box<dyn> and its free); manifest section of trait objects with !assumptions lines; minirust-ops.md rows and deviations; handover: the first attempt at the fat roots and its blocker (2026-12-14)`.
-- VerusBelt sources (`src/lambda_verus`): 284 files (100 examples), 172228 lines, 7059 lemmas/theorems, 0 `Admitted`.
+- Generated: 2026-12-15; branch `vtables`, HEAD `8622b8ed vtables: examples/dyn.v boxed_mut (&mut *b for b: Box<dyn>); vtables.md §11: dyn tails and &**b in follow-up branches (user, 2026-12-15); handover: stage 5 and D8 blocked on a design choice (the view has no left inverse) (2026-12-15)`.
+- VerusBelt sources (`src/lambda_verus`): 284 files (100 examples), 172289 lines, 7060 lemmas/theorems, 0 `Admitted`.
 - This report: 1416 items in 5 sections.
-- Axioms (`Print Assumptions` of the 251 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
+- Axioms (`Print Assumptions` of the 252 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
 
 ## Contents
 
@@ -107,34 +107,34 @@ The language is λRust extended with a MiniRust-style memory model: memory holds
 
 ### Values, bytes and MiniRust types
 
-**`loc`** — a location is a block and an address *(lang/minirust.v:67)*
+**`loc`** — a location is a block and an address *(lang/minirust.v:67)* [(MiniRust link, pointer.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/pointer.md#L31-L34)
 ```coq
 Definition loc : Set := block * Z.
 ```
 
-**`no_prov`** — the reserved block of the pointers without provenance (`addr_ptr a := (no_prov, a)`), never allocated *(lang/minirust.v:76)*
+**`no_prov`** — the reserved block of the pointers without provenance (`addr_ptr a := (no_prov, a)`), never allocated *(lang/minirust.v:76)* [(MiniRust link, pointer.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/pointer.md#L33)
 ```coq
 Definition no_prov : block := 1%positive.
 ```
 
-**`prov_of`** — the provenance of a pointer: none in `no_prov` *(lang/minirust.v:80)*
+**`prov_of`** — the provenance of a pointer: none in `no_prov` *(lang/minirust.v:80)* [(MiniRust link, pointer.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/pointer.md#L33)
 ```coq
 Definition prov_of (l : loc) : option block := if decide (l.1 = no_prov) then None else Some l.1.
 ```
 
-**`prov_frag`** — a provenance fragment: the block of a pointer and the position of the byte in it *(lang/minirust.v:234)*
+**`prov_frag`** — a provenance fragment: the block of a pointer and the position of the byte in it *(lang/minirust.v:234)* [(MiniRust link, interface.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/interface.md#L23)
 ```coq
 Definition prov_frag : Set := block * nat.
 ```
 
-**`AbstractByte`** — a byte in memory: uninitialized, or initialized with an optional provenance fragment *(lang/minirust.v:236)*
+**`AbstractByte`** — a byte in memory: uninitialized, or initialized with an optional provenance fragment *(lang/minirust.v:236)* [(MiniRust link, interface.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/interface.md#L28)
 ```coq
 Inductive AbstractByte :=
 | Uninit
 | Init (b : Z) (p : option prov_frag).
 ```
 
-**`Value`** — MiniRust values (the results of typed loads) *(lang/minirust.v:250)*
+**`Value`** — MiniRust values (the results of typed loads) *(lang/minirust.v:250)* [(MiniRust link, values.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/values.md#L7)
 ```coq
 Inductive Value : Set :=
 | VInt (z : Z)
@@ -145,12 +145,12 @@ Inductive Value : Set :=
 | VUnion (cs : list (list AbstractByte)).
 ```
 
-**`IntType`** — integer types (size and signedness) *(lang/minirust.v:159)*
+**`IntType`** — integer types (size and signedness) *(lang/minirust.v:159)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L94)
 ```coq
 Record IntType := IntTy { int_signed : bool; int_size : nat }.
 ```
 
-**`mty`** — MiniRust types: the layouts of typed memory accesses *(lang/minirust.v:371)*
+**`mty`** — MiniRust types: the layouts of typed memory accesses *(lang/minirust.v:371)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L21)
 ```coq
 Inductive mty : Set :=
 | MInt (it : IntType)
@@ -161,7 +161,7 @@ Inductive mty : Set :=
 | MUnion (fields : list (nat * mty)) (chunks : list (nat * nat)) (size align : nat).
 ```
 
-**`discr`** — discriminator tree: how an enum's variant is read from its bytes *(lang/minirust.v:311)*
+**`discr`** — discriminator tree: how an enum's variant is read from its bytes *(lang/minirust.v:311)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L113)
 ```coq
 Inductive discr : Set :=
 | DKnown (t : Z)
@@ -169,7 +169,7 @@ Inductive discr : Set :=
 | DBranch (off : nat) (it : IntType) (fallback : discr) (children : list ((Z * Z) * discr)).
 ```
 
-**`mty_size`** — size in bytes *(lang/minirust.v:552)*
+**`mty_size`** — size in bytes *(lang/minirust.v:552)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L150)
 ```coq
 Definition mty_size (m : mty) : nat :=
   match m with
@@ -180,7 +180,7 @@ Definition mty_size (m : mty) : nat :=
   end.
 ```
 
-**`mty_align`** — alignment in bytes *(lang/minirust.v:560)*
+**`mty_align`** — alignment in bytes *(lang/minirust.v:560)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L150)
 ```coq
 Definition mty_align (m : mty) : nat :=
   match m with
@@ -191,7 +191,7 @@ Definition mty_align (m : mty) : nat :=
   end.
 ```
 
-**`mty_wf`** — well-formedness of an `mty` (disjoint, aligned fields; sound discriminator) *(lang/minirust.v:1133)*
+**`mty_wf`** — well-formedness of an `mty` (disjoint, aligned fields; sound discriminator) *(lang/minirust.v:1133)* [(MiniRust link, well-formed.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/well-formed.md#L139)
 ```coq
 Inductive mty_wf : mty → Prop :=
 | MInt_wf it : mty_wf (MInt it)
@@ -215,7 +215,7 @@ Inductive mty_wf : mty → Prop :=
     mty_wf (MUnion fs chs sz al).
 ```
 
-**`val_wf`** — a value fits an `mty` *(lang/minirust.v:1295)*
+**`val_wf`** — a value fits an `mty` *(lang/minirust.v:1295)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L541)
 ```coq
 Inductive val_wf : mty → Value → Prop :=
 | VInt_wf it z : int_in_range it z → val_wf (MInt it) (VInt z)
@@ -230,14 +230,14 @@ Inductive val_wf : mty → Value → Prop :=
     Forall2 (λ c ch, length c = ch.2) cs chs → val_wf (MUnion fs chs sz al) (VUnion cs).
 ```
 
-**`loc_aligned`** — the address of `l` is a multiple of `a` *(lang/lang.v:329)*
+**`loc_aligned`** — the address of `l` is a multiple of `a` (MiniRust has no separate predicate: the linked alignment check is part of `load`) *(lang/lang.v:329)* [(MiniRust link, basic.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/basic.md#L260-L262)
 ```coq
 Definition loc_aligned (l : loc) (a : nat) : Prop := (Z.of_nat a | l.2).
 ```
 
 ### Encoding and decoding
 
-**`encode_value`** — bytes of a value *(lang/minirust.v:1422)*
+**`encode_value`** — bytes of a value *(lang/minirust.v:1422)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L46)
 ```coq
 Fixpoint encode_value (m : mty) (v : Value) : list (AbstractByte) :=
   match m, v with
@@ -259,7 +259,7 @@ Fixpoint encode_value (m : mty) (v : Value) : list (AbstractByte) :=
   end.
 ```
 
-**`decode_value`** — value of a byte list (partial) *(lang/minirust.v:1441)*
+**`decode_value`** — value of a byte list (partial) *(lang/minirust.v:1441)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L40)
 ```coq
 Fixpoint decode_value (m : mty) bs : option Value :=
   match m with
@@ -290,7 +290,7 @@ Fixpoint decode_value (m : mty) bs : option Value :=
   end.
 ```
 
-**`decode_encode_value`** — decoding inverts encoding *(lang/minirust.v:2213)*
+**`decode_encode_value`** — decoding inverts encoding *(lang/minirust.v:2213)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L759)
 ```coq
 Theorem decode_encode_value m v :
   mty_wf m →
@@ -298,12 +298,12 @@ Theorem decode_encode_value m v :
   decode_value m (encode_value m v) = Some v.
 ```
 
-**`length_encode_value`** — encodings have the size of the `mty` *(lang/minirust.v:1530)*
+**`length_encode_value`** — encodings have the size of the `mty` *(lang/minirust.v:1530)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L627)
 ```coq
 Lemma length_encode_value m v : length (encode_value m v) = mty_size m.
 ```
 
-**`decode_value_mono`** — decoding is monotone in byte definedness (more-defined bytes decode to a more-defined value, `value_le`) *(lang/minirust.v:1872)*
+**`decode_value_mono`** — decoding is monotone in byte definedness (more-defined bytes decode to a more-defined value, `value_le`) *(lang/minirust.v:1872)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L756)
 ```coq
 Theorem decode_value_mono m bs1 bs2 v1 :
   bytes_le bs1 bs2 →
@@ -311,7 +311,7 @@ Theorem decode_value_mono m bs1 bs2 v1 :
   ∃ v2, decode_value m bs2 = Some v2 ∧ value_le v1 v2.
 ```
 
-**`decode_value_wf`** — decoded values are well formed *(lang/minirust.v:2270)*
+**`decode_value_wf`** — decoded values are well formed (MiniRust states this in prose: a successful `decode` gives a well-formed value) *(lang/minirust.v:2270)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L469-L470)
 ```coq
 Theorem decode_value_wf m bs v :
   mty_wf m →
@@ -319,25 +319,25 @@ Theorem decode_value_wf m bs v :
   val_wf m v.
 ```
 
-**`decode_value_length`** — only lists of the right size decode *(lang/minirust.v:1817)*
+**`decode_value_length`** — only lists of the right size decode *(lang/minirust.v:1817)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L628)
 ```coq
 Lemma decode_value_length m bs v :
   decode_value m bs = Some v →
   length bs = mty_size m.
 ```
 
-**`ptr_frag`** — the provenance fragment of the byte at position `i` of a pointer *(lang/minirust.v:1369)*
+**`ptr_frag`** — the provenance fragment of the byte at position `i` of a pointer *(lang/minirust.v:1369)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L137-L140)
 ```coq
 Definition ptr_frag (l : loc) (i : nat) : option prov_frag := (λ b, (b, i)) <$> prov_of l.
 ```
 
-**`encode_ptr`** — the bytes of a pointer: its address, each byte with its provenance fragment *(lang/minirust.v:1373)*
+**`encode_ptr`** — the bytes of a pointer: its address, each byte with its provenance fragment *(lang/minirust.v:1373)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L135)
 ```coq
 Definition encode_ptr (l : loc) : list (AbstractByte) :=
   zip_with Init (le_digits PTR_SIZE l.2) (ptr_frag l <$> seq 0 PTR_SIZE).
 ```
 
-**`ptr_prov`** — the provenance of the bytes of a pointer: `b` if byte `i` has the fragment `(b, i)` for every `i`, else none *(lang/minirust.v:1383)*
+**`ptr_prov`** — the provenance of the bytes of a pointer: `b` if byte `i` has the fragment `(b, i)` for every `i`, else none *(lang/minirust.v:1383)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L117-L131)
 ```coq
 Definition ptr_prov bs : option block :=
   match bs with
@@ -348,7 +348,7 @@ Definition ptr_prov bs : option block :=
   end.
 ```
 
-**`decode_ptr`** — a pointer from its bytes: a non-null address and `ptr_prov` (no provenance for mixed provenances, as MiniRust) *(lang/minirust.v:1395)*
+**`decode_ptr`** — a pointer from its bytes: a non-null address and `ptr_prov` (no provenance for mixed provenances, as MiniRust) *(lang/minirust.v:1395)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L112)
 ```coq
 Definition decode_ptr bs : option loc :=
   if decide (length bs = PTR_SIZE) then
@@ -360,18 +360,18 @@ Definition decode_ptr bs : option loc :=
 
 ### Layouts
 
-**`struct_layout`** — field offsets, size and alignment of a struct *(lang/minirust.v:2311)*
+**`struct_layout`** — field offsets, size and alignment of a struct (MiniRust computes no layout: a tuple type lists its field offsets, `Type::Tuple`, and its head layout, `TupleHeadLayout`) *(lang/minirust.v:2311)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L31-L41) [(MiniRust link, pointer.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/pointer.md#L78)
 ```coq
 Record struct_layout := SL { sl_offs : list nat; sl_size : nat; sl_align : nat }.
 ```
 
-**`sl_wf`** — the layout fits the field `mty`s *(lang/minirust.v:2318)*
+**`sl_wf`** — the layout fits the field `mty`s *(lang/minirust.v:2318)* [(MiniRust link, well-formed.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/well-formed.md#L150)
 ```coq
 Definition sl_wf (L : struct_layout) (ms : list mty) : Prop :=
   length L.(sl_offs) = length ms ∧ mty_wf (sl_mty L ms).
 ```
 
-**`struct_mty`** — the `mty` of a struct with layout `L` (normalized by `struct_lay`) *(lang/minirust.v:2449)*
+**`struct_mty`** — the `mty` of a struct with layout `L` (normalized by `struct_lay`) *(lang/minirust.v:2449)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L31)
 ```coq
 Definition struct_mty (L : struct_layout) (ms : list mty) : mty := sl_mty (struct_lay L ms) ms.
 ```
@@ -389,13 +389,13 @@ Lemma c_layout_wf ms :
   sl_wf (c_layout ms) ms.
 ```
 
-**`enum_layout`** — variant payload offsets, taggers, discriminator, size and alignment of an enum *(lang/minirust.v:2713)*
+**`enum_layout`** — variant payload offsets, taggers, discriminator, size and alignment of an enum *(lang/minirust.v:2713)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L69)
 ```coq
 Record enum_layout := EnumL {
   el_vars : list (nat * tagger); el_discr : discr; el_size : nat; el_align : nat }.
 ```
 
-**`el_wf`** — the enum layout fits the variants *(lang/minirust.v:2722)*
+**`el_wf`** — the enum layout fits the variants *(lang/minirust.v:2722)* [(MiniRust link, well-formed.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/well-formed.md#L215)
 ```coq
 Definition el_wf (EL : enum_layout) (ms : list mty) : Prop :=
   length EL.(el_vars) = length ms ∧ mty_wf (el_mty EL ms).
@@ -407,7 +407,7 @@ Definition enum_lay (EL : enum_layout) (ms : list mty) (pbs : list pbytes) : enu
   if decide (el_wf EL ms ∧ discr_valid EL pbs) then EL else tagged_layout ms.
 ```
 
-**`enum_mty`** — the `mty` of an enum with layout `EL` *(lang/minirust.v:2993)*
+**`enum_mty`** — the `mty` of an enum with layout `EL` *(lang/minirust.v:2993)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L69)
 ```coq
 Definition enum_mty (EL : enum_layout) (ms : list mty) (pbs : list pbytes) : mty :=
   el_mty (enum_lay EL ms pbs) ms.
@@ -441,13 +441,13 @@ Definition null_niche_layout : enum_layout :=
 Lemma null_niche_wf : el_wf null_niche_layout [MTuple [] 0 1; MPtr].
 ```
 
-**`array_mty`** — `[m; n]` as a tuple of `n` equally spaced fields *(lang/minirust.v:2549)*
+**`array_mty`** — `[m; n]` as a tuple of `n` equally spaced fields *(lang/minirust.v:2549)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L42)
 ```coq
 Definition array_mty (m : mty) (n : nat) : mty :=
   sl_mty (array_layout n (mty_size m) (mty_align m)) (replicate n m).
 ```
 
-**`array_layout_wf`** — the array layout is well formed *(lang/minirust.v:2566)*
+**`array_layout_wf`** — the array layout is well formed *(lang/minirust.v:2566)* [(MiniRust link, well-formed.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/well-formed.md#L177)
 ```coq
 Lemma array_layout_wf m n :
   mty_wf m →
@@ -458,20 +458,20 @@ Lemma array_layout_wf m n :
 
 MiniRust unions (`design_docs/unions.md`): `MUnion fields chunks size align`, value `VUnion` (one byte list per chunk). Decoding always succeeds (no validity, no niche) and keeps only the chunks; encoding writes the chunks over `Uninit`.
 
-**`union_layout_ok`** — the layout conditions of a union: fields within the size, disjoint chunks within the size *(lang/minirust.v:1126)*
+**`union_layout_ok`** — the layout conditions of a union: fields within the size, disjoint chunks within the size *(lang/minirust.v:1126)* [(MiniRust link, well-formed.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/well-formed.md#L186)
 ```coq
 Definition union_layout_ok (fs : list (nat * mty)) (chs : list (nat * nat)) (sz : nat) : Prop :=
   Forall (λ f, f.1 + mty_size f.2 ≤ sz)%nat fs ∧ ranges_disjoint chs ∧
   Forall (λ c, c.1 + c.2 ≤ sz)%nat chs.
 ```
 
-**`union_chunks`** — the chunks of the bytes of a union *(lang/minirust.v:1419)*
+**`union_chunks`** — the chunks of the bytes of a union *(lang/minirust.v:1419)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L323)
 ```coq
 Definition union_chunks (chs : list (nat * nat)) bs : list (list AbstractByte) :=
   (λ ch, list_slice ch.1 ch.2 bs) <$> chs.
 ```
 
-**`value_le`** — MiniRust's "less defined" order on values (pointwise on union chunks) *(lang/minirust.v:1309)*
+**`value_le`** — MiniRust's "less defined" order on values (pointwise on union chunks) *(lang/minirust.v:1309)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L715)
 ```coq
 Inductive value_le : Value → Value → Prop :=
 | VInt_le z : value_le (VInt z) (VInt z)
@@ -500,7 +500,7 @@ Fixpoint mty_used (m : mty) : list (nat * nat) :=
   end.
 ```
 
-**`union_layout`** — field offsets, chunks, size and alignment of a union *(lang/minirust.v:3325)*
+**`union_layout`** — field offsets, chunks, size and alignment of a union *(lang/minirust.v:3325)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L54)
 ```coq
 Record union_layout := UnionL {
   ul_offs : list nat;              (* the offsets of the fields *)
@@ -509,7 +509,7 @@ Record union_layout := UnionL {
   ul_align : nat }.
 ```
 
-**`ul_wf`** — the union layout fits the fields and covers them (the bytes each field's decoding reads lie in the chunks) *(lang/minirust.v:3339)*
+**`ul_wf`** — the union layout fits the fields and covers them (the bytes each field's decoding reads lie in the chunks) (MiniRust's check is the `Union` case of `check_wf`; it checks that the fields fit, and the covering condition is only a FIXME there) *(lang/minirust.v:3339)* [(MiniRust link, well-formed.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/well-formed.md#L186)
 ```coq
 Definition ul_wf (UL : union_layout) (ms : list mty) : Prop :=
   length UL.(ul_offs) = length ms ∧ mty_wf (ul_mty UL ms) ∧ ul_covered UL ms.
@@ -540,7 +540,7 @@ Definition union_lay (UL : union_layout) (ms : list mty) : union_layout :=
   if decide (ul_wf UL ms) then UL else c_union_layout ms.
 ```
 
-**`union_mty`** — the `mty` of a union with layout `UL` *(lang/minirust.v:3392)*
+**`union_mty`** — the `mty` of a union with layout `UL` *(lang/minirust.v:3392)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L54)
 ```coq
 Definition union_mty (UL : union_layout) (ms : list mty) : mty := ul_mty (union_lay UL ms) ms.
 ```
@@ -605,7 +605,7 @@ Definition discr_valid (EL : enum_layout) (pbs : list pbytes) : Prop :=
 
 ### Expressions
 
-**`expr`** — the expression language; the MiniRust layer adds typed memory accesses *(lang/lang.v:64)*
+**`expr`** — the expression language; the MiniRust layer adds typed memory accesses (MiniRust has separate value expressions, `ValueExpr`, and statements, `Statement`) *(lang/lang.v:64)* [(MiniRust link, syntax.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/syntax.md#L17) [(MiniRust link, syntax.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/syntax.md#L285)
 ```coq
 Inductive expr :=
 | Var (x : string)
@@ -647,23 +647,23 @@ Inductive expr :=
 | Abort.
 ```
 
-**`order`** — access orders: sequentially consistent or non-atomic *(lang/lang.v:53)*
+**`order`** — access orders: sequentially consistent or non-atomic *(lang/lang.v:53)* [(MiniRust link, concurrent.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/concurrent.md#L15)
 ```coq
 Inductive order : Set :=
 | ScOrd | Na1Ord | Na2Ord.
 ```
 
-**`read_copy`** — `!ᶜ{m} e`: copy out of a place (non-atomic typed `Load`) *(lang/lang.v:110)*
+**`read_copy`** — `!ᶜ{m} e`: copy out of a place (non-atomic typed `Load`) *(lang/lang.v:110)* [(MiniRust link, expressions.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/expressions.md#L147)
 ```coq
 Definition read_copy (m : mty) (e : expr) : expr := Load Na1Ord m e.
 ```
 
-**`read_move`** — `!ᵐ{m} e`: move out of a place *(lang/lang.v:116)*
+**`read_move`** — `!ᵐ{m} e`: move out of a place *(lang/lang.v:116)* [(MiniRust link, expressions.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/expressions.md#L147)
 ```coq
 Definition read_move (m : mty) (e : expr) : expr := Load Na1Ord m e.
 ```
 
-**`write`** — `e1 <-{m} e2`: write into a place (non-atomic typed `Store`) *(lang/lang.v:121)*
+**`write`** — `e1 <-{m} e2`: write into a place (non-atomic typed `Store`) *(lang/lang.v:121)* [(MiniRust link, statements.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/statements.md#L32)
 ```coq
 Definition write (m : mty) (e1 e2 : expr) : expr := Store Na1Ord m e1 e2.
 ```
@@ -674,7 +674,7 @@ Definition memcpy (m : mty) (e1 e2 : expr) : expr :=
   MemCopy Na1Ord m (place_addr e1) (place_addr e2).
 ```
 
-**`share`** — `&ˢ e`: create a shared reference (a no-op at runtime) *(lang/lang.v:1237)*
+**`share`** — `&ˢ e`: create a shared reference (a no-op at runtime) *(lang/lang.v:1237)* [(MiniRust link, expressions.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/expressions.md#L163)
 ```coq
 Definition share (e : expr) : expr := place_addr e.
 ```
@@ -685,7 +685,7 @@ Fixpoint skips (k : nat) (e : expr) : expr :=
   match k with O => e | S k => Seq Skip (skips k e) end.
 ```
 
-**`borrow_uniq`** — `&ᵘ e`: create a unique borrow (a no-op at runtime) *(lang/lang.v:1257)*
+**`borrow_uniq`** — `&ᵘ e`: create a unique borrow (a no-op at runtime) *(lang/lang.v:1257)* [(MiniRust link, expressions.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/expressions.md#L163)
 ```coq
 Definition borrow_uniq (e : expr) : expr := Seq (Seq Skip Skip) e.
 ```
@@ -724,7 +724,7 @@ Notation "&ᵘ e" := (borrow_uniq e%E)
 
 MiniRust's place expressions (`PlaceExpr`) and their evaluation (`eval_place`) for VerusBelt's places (`typing/place_expr.v`, `design_docs/place-expressions.md`). The place context of a typing rule is translated to a `place_expr` (`pctx_place`), which evaluates to the address of the place (`pe_addr`, MiniRust's `place.ptr.thin_pointer`) or to the pointer to it (`pe_ptr`, MiniRust's `place.ptr`, used by `AddrOf`), by structural recursion. Every step decides from its own metadata kind (`pe_kind`) whether its pointer is fat (`MKLen`) or thin: a pointer stored in memory is loaded at the kind of its own referent, a field keeps the metadata only if it is the unsized tail of a struct (`widen`), the other steps drop it.  The place expressions of the place contexts of the typing rules are in [Place expressions of contexts](#place-expressions-of-contexts).
 
-**`place_expr`** — MiniRust's place expressions for VerusBelt's places (`Local`, `Deref`, `Field`, `Downcast`, and four slice steps); `design_docs/place-expressions.md` *(typing/place_expr.v:26)*
+**`place_expr`** — MiniRust's place expressions for VerusBelt's places (`Local`, `Deref`, `Field`, `Downcast`, and four slice steps); `design_docs/place-expressions.md` *(typing/place_expr.v:26)* [(MiniRust link, syntax.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/syntax.md#L242)
 ```coq
 Inductive place_expr : Type :=
 (** [Local]: the value [e] of a local (a value root, see [PEDeref]). *)
@@ -751,7 +751,7 @@ Inductive place_expr : Type :=
 | PEAsArray (p: place_expr).
 ```
 
-**`pe_kind`** — the metadata kind of a place *(typing/place_expr.v:54)*
+**`pe_kind`** — the metadata kind of a place *(typing/place_expr.v:54)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L183)
 ```coq
 Definition pe_kind (p: place_expr) : meta_kind :=
   match p with
@@ -761,7 +761,7 @@ Definition pe_kind (p: place_expr) : meta_kind :=
   end.
 ```
 
-**`pe_addr`** — the address of a place (MiniRust's `place.ptr.thin_pointer`): field offsets, a load per pointer step *(typing/place_expr.v:107)*
+**`pe_addr`** — the address of a place (MiniRust's `place.ptr.thin_pointer`): field offsets, a load per pointer step *(typing/place_expr.v:107)* [(MiniRust link, expressions.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/expressions.md#L216)
 ```coq
 Fixpoint pe_addr (p: place_expr) : expr :=
   match p with
@@ -775,7 +775,7 @@ Fixpoint pe_addr (p: place_expr) : expr :=
   end
 ```
 
-**`pe_ptr`** — the pointer to a place (MiniRust's `place.ptr`): fat exactly for a place of kind `MKLen` *(typing/place_expr.v:117)*
+**`pe_ptr`** — the pointer to a place (MiniRust's `place.ptr`): fat exactly for a place of kind `MKLen` *(typing/place_expr.v:117)* [(MiniRust link, expressions.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/expressions.md#L216)
 ```coq
 with pe_ptr (p: place_expr) : expr :=
   match p with
@@ -792,19 +792,19 @@ with pe_ptr (p: place_expr) : expr :=
   end.
 ```
 
-**`ptr_addr`** — the address of the referent of a pointer value of kind `k` (MiniRust's `thin_pointer`): the value itself, or the address `Proj 0 v` of a fat pointer *(typing/place_expr.v:65)*
+**`ptr_addr`** — the address of the referent of a pointer value of kind `k` (MiniRust's `thin_pointer`): the value itself, or the address `Proj 0 v` of a fat pointer *(typing/place_expr.v:65)* [(MiniRust link, pointer.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/pointer.md#L48)
 ```coq
 Definition ptr_addr (k: meta_kind) (v: expr) : expr :=
   match k with MKThin => v | MKLen | MKVt => Proj 0 v end.
 ```
 
-**`pe_load`** — MiniRust's `Load {source: q}` of a pointer of kind `k`; a value root (`PELocal`) is not loaded *(typing/place_expr.v:91)*
+**`pe_load`** — MiniRust's `Load {source: q}` of a pointer of kind `k`; a value root (`PELocal`) is not loaded *(typing/place_expr.v:91)* [(MiniRust link, expressions.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/expressions.md#L147)
 ```coq
 Definition pe_load (k: meta_kind) (pa: expr) (q: place_expr) : expr :=
   match q with PELocal e => e | _ => Load Na1Ord (ptr_mty k) pa end.
 ```
 
-**`widen`** — MiniRust's `ptr.widen(root.ptr.metadata)` for a tail field: the pointer evaluated once *(typing/place_expr.v:96)*
+**`widen`** — MiniRust's `ptr.widen(root.ptr.metadata)` for a tail field: the pointer evaluated once *(typing/place_expr.v:96)* [(MiniRust link, pointer.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/pointer.md#L61)
 ```coq
 Definition widen (v off: expr) : expr :=
   (let: "f" := v in MkTuple [Proj 0 "f" +ₗ off; Proj 1 "f"])%E.
@@ -1061,7 +1061,7 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
 
 Helpers used directly by `head_step`:
 
-**`bin_op`** — binary operators *(lang/lang.v:47)*
+**`bin_op`** — binary operators *(lang/lang.v:47)* [(MiniRust link, syntax.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/syntax.md#L211)
 ```coq
 Inductive bin_op : Set :=
 | MultOp | LtOp | LeOp | GtOp | GeOp | EqOp | NeOp | CmpOp | OffsetOp
@@ -1071,7 +1071,7 @@ Inductive bin_op : Set :=
 | OffsetFromOp (inb nonneg : bool).
 ```
 
-**`un_op`** — unary operators (MiniRust's `UnOp`, and `PointerExposeProvenance`) *(lang/minirust_ops.v:327)*
+**`un_op`** — unary operators (MiniRust's `UnOp`, and `PointerExposeProvenance`) *(lang/minirust_ops.v:327)* [(MiniRust link, syntax.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/syntax.md#L113)
 ```coq
 Inductive un_op : Set :=
 | IntUnOp (op : int_un_op) (it : IntType)
@@ -1085,7 +1085,7 @@ Inductive un_op : Set :=
 | VtMethodOp (i : nat).
 ```
 
-**`int_bin_op`** — MiniRust's integer operations (`IntBinOp`) *(lang/minirust_ops.v:96)*
+**`int_bin_op`** — MiniRust's integer operations (`IntBinOp`) *(lang/minirust_ops.v:96)* [(MiniRust link, syntax.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/syntax.md#L136)
 ```coq
 Inductive int_bin_op : Set :=
 | IAdd | IAddUnchecked | ISub | ISubUnchecked | IMul | IMulUnchecked
@@ -1094,14 +1094,14 @@ Inductive int_bin_op : Set :=
 | IBitAnd | IBitOr | IBitXor.
 ```
 
-**`int_wrap`** — MiniRust's `bring_in_bounds`: the two's complement wrapping into an integer type *(lang/minirust_ops.v:43)*
+**`int_wrap`** — MiniRust's `bring_in_bounds`: the two's complement wrapping into an integer type *(lang/minirust_ops.v:43)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L307)
 ```coq
 Definition int_wrap (it : IntType) (z : Z) : Z :=
   let u := z `mod` int_modulus it in
   if int_signed it && bool_decide (int_modulus it / 2 ≤ u) then u - int_modulus it else u.
 ```
 
-**`int_bin_op_eval`** — MiniRust's `eval_int_bin_op` (`None` is UB), before the wrapping *(lang/minirust_ops.v:109)*
+**`int_bin_op_eval`** — MiniRust's `eval_int_bin_op` (`None` is UB), before the wrapping *(lang/minirust_ops.v:109)* [(MiniRust link, operators.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/operators.md#L187)
 ```coq
 Definition int_bin_op_eval (op : int_bin_op) (it : IntType) (z1 z2 : Z) : option Z :=
   match op with
@@ -1126,14 +1126,14 @@ Definition int_bin_op_eval (op : int_bin_op) (it : IntType) (z1 z2 : Z) : option
   end.
 ```
 
-**`int_ovf_result`** — MiniRust's `IntWithOverflow`: the wrapped result and the overflow flag *(lang/minirust_ops.v:141)*
+**`int_ovf_result`** — MiniRust's `IntWithOverflow`: the wrapped result and the overflow flag *(lang/minirust_ops.v:141)* [(MiniRust link, operators.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/operators.md#L290)
 ```coq
 Definition int_ovf_result (op : int_ovf_op) (it : IntType) (z1 z2 : Z) : Value :=
   let r := int_ovf_op_eval op z1 z2 in
   VTuple [VInt (int_wrap it r); VBool (bool_decide (¬ int_in_range it r))].
 ```
 
-**`meta_cmp`** — the comparison of the metadata of wide pointers (lengths) *(lang/minirust_ops.v:172)*
+**`meta_cmp`** — the comparison of the metadata of wide pointers (lengths) *(lang/minirust_ops.v:172)* [(MiniRust link, operators.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/operators.md#L344-L349)
 ```coq
 Definition meta_cmp (m1 m2 : Value) : option comparison :=
   match m1, m2 with
@@ -1143,7 +1143,7 @@ Definition meta_cmp (m1 m2 : Value) : option comparison :=
   end.
 ```
 
-**`val_cmp`** — the comparison of integers, Booleans, and thin and wide pointers (by address, MiniRust's `compare_ptr`) *(lang/minirust_ops.v:185)*
+**`val_cmp`** — the comparison of integers, Booleans, and thin and wide pointers (by address, MiniRust's `compare_ptr`) *(lang/minirust_ops.v:185)* [(MiniRust link, operators.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/operators.md#L354) [(MiniRust link, operators.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/operators.md#L342)
 ```coq
 Definition val_cmp (v1 v2 : Value) : option comparison :=
   match v1, v2 with
@@ -1157,7 +1157,7 @@ Definition val_cmp (v1 v2 : Value) : option comparison :=
   end.
 ```
 
-**`ord_result`** — the result of a comparison (MiniRust's `eval_rel_op`; `Eq`, `Ne` included) *(lang/minirust_ops.v:156)*
+**`ord_result`** — the result of a comparison (MiniRust's `eval_rel_op`; `Eq`, `Ne` included) *(lang/minirust_ops.v:156)* [(MiniRust link, operators.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/operators.md#L322)
 ```coq
 Definition ord_result (o : ord_op) (c : comparison) : Value :=
   match o with
@@ -1171,7 +1171,7 @@ Definition ord_result (o : ord_op) (c : comparison) : Value :=
   end.
 ```
 
-**`bin_op_ord`** *(lang/lang.v:402)*
+**`bin_op_ord`** *(lang/lang.v:402)* [(MiniRust link, syntax.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/syntax.md#L219)
 ```coq
 Definition bin_op_ord (op : bin_op) : option ord_op :=
   match op with
@@ -1186,19 +1186,19 @@ Definition bin_op_ord (op : bin_op) : option ord_op :=
 Definition loc_alive (σ : state) (l : loc) : Prop := is_Some (σ.(st_mem) !! l).
 ```
 
-**`signed_deref`** — MiniRust's `signed_dereferenceable`: the range is in the live allocation *(lang/minirust_ops.v:224)*
+**`signed_deref`** — MiniRust's `signed_dereferenceable`: the range is in the live allocation *(lang/minirust_ops.v:224)* [(MiniRust link, interface.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/interface.md#L116)
 ```coq
 Definition signed_deref (alive : loc → Prop) (l : loc) (n : Z) : Prop :=
   ∀ i, 0 ≤ i < Z.abs n → alive (l.1, l.2 + Z.min n 0 + i).
 ```
 
-**`ptr_distance`** — the distance of `PtrOffsetFrom` *(lang/minirust_ops.v:236)*
+**`ptr_distance`** — the distance of `PtrOffsetFrom` *(lang/minirust_ops.v:236)* [(MiniRust link, operators.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/operators.md#L420)
 ```coq
 Definition ptr_distance (inb : bool) (l1 l2 : loc) : Z :=
   if inb then l1.2 - l2.2 else int_wrap isize (l1.2 - l2.2).
 ```
 
-**`un_op_eval`** — the evaluation of a unary operator (`None` is UB) *(lang/minirust_ops.v:345)*
+**`un_op_eval`** — the evaluation of a unary operator (`None` is UB) *(lang/minirust_ops.v:345)* [(MiniRust link, operators.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/operators.md#L10)
 ```coq
 Definition un_op_eval (op : un_op) (v : Value) : option Value :=
   match op, v with
@@ -1237,7 +1237,7 @@ Definition vt_op_eval (vtl : loc → option vtable) (op : un_op) (v : Value) : o
   end.
 ```
 
-**`ls_size_align`** — MiniRust's `compute_size_and_align`, with the vtable lookup *(lang/minirust_ops.v:277)*
+**`ls_size_align`** — MiniRust's `compute_size_and_align`, with the vtable lookup *(lang/minirust_ops.v:277)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L259)
 ```coq
 Fixpoint ls_size_align (vtl : loc → option vtable) (ls : lay_strategy) (meta : Value)
     : option (nat * nat) :=
@@ -1267,7 +1267,7 @@ Fixpoint ls_dyn (ls : lay_strategy) : bool :=
   match ls with LSDyn => true | LSTail _ t => ls_dyn t | _ => false end.
 ```
 
-**`assume`** — MiniRust's `Assume` intrinsic: UB (stuck) if the condition is false *(lang/lang.v:1281)*
+**`assume`** — MiniRust's `Assume` intrinsic: UB (stuck) if the condition is false *(lang/lang.v:1281)* [(MiniRust link, intrinsics.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/intrinsics.md#L123)
 ```coq
 Definition assume (e : expr) : expr := If e (MLit unitV) stuck_term.
 ```
@@ -1278,7 +1278,7 @@ Inductive lock_state :=
 | WSt | RSt (n : nat).
 ```
 
-**`state`** — the byte heap (lock state and abstract byte per location), the global lock and the function heap (block ↦ address, function or vtable) *(lang/lang.v:180)*
+**`state`** — the byte heap (lock state and abstract byte per location), the global lock and the function heap (block ↦ address, function or vtable) (MiniRust's `BasicMemory` holds only the allocations; the lock state, the global lock and the function heap have no counterpart there) *(lang/lang.v:180)* [(MiniRust link, basic.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/basic.md#L47)
 ```coq
 Record state := State {
   st_mem : state';
@@ -1298,7 +1298,7 @@ Definition σ_map : (state' → state') → (state → state) :=
     λ f s, State (f s.(st_mem)) s.(st_lock) s.(st_fns).
 ```
 
-**`init_mem`** — fill a fresh range with uninitialized bytes *(lang/lang.v:389)*
+**`init_mem`** — fill a fresh range with uninitialized bytes *(lang/lang.v:389)* [(MiniRust link, basic.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/basic.md#L132)
 ```coq
 Fixpoint init_mem (l:loc) (n:nat) (σ:state') : state' :=
   match n with
@@ -1307,7 +1307,7 @@ Fixpoint init_mem (l:loc) (n:nat) (σ:state') : state' :=
   end.
 ```
 
-**`free_mem`** — remove a range *(lang/lang.v:395)*
+**`free_mem`** — remove a range *(lang/lang.v:395)* [(MiniRust link, basic.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/basic.md#L144)
 ```coq
 Fixpoint free_mem (l:loc) (n:nat) (σ:state') : state' :=
   match n with
@@ -1316,19 +1316,19 @@ Fixpoint free_mem (l:loc) (n:nat) (σ:state') : state' :=
   end.
 ```
 
-**`addr_free`** — the addresses `[a, a + n)` are used by no block (MiniRust's `overlaps` check) *(lang/lang.v:353)*
+**`addr_free`** — the addresses `[a, a + n)` are used by no block (MiniRust's `overlaps` check) *(lang/lang.v:353)* [(MiniRust link, basic.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/basic.md#L121)
 ```coq
 Definition addr_free (σ : state') (a : Z) (n : nat) : Prop :=
   ∀ b i, a ≤ i < a + n → σ !! (b, i) = None.
 ```
 
-**`fn_addrs_free`** — no function allocation has an address in `[a, a + n)` *(lang/lang.v:358)*
+**`fn_addrs_free`** — no function allocation has an address in `[a, a + n)` *(lang/lang.v:358)* [(MiniRust link, basic.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/basic.md#L71)
 ```coq
 Definition fn_addrs_free (σ : state) (a : Z) (n : nat) : Prop :=
   ∀ b a' f, σ.(st_fns) !! b = Some (a', f) → ¬ (a ≤ a' < a + n).
 ```
 
-**`alloc_ok`** — a possible result of an allocation: an empty block other than `no_prov` and not a function block, aligned, at a valid range free of bytes and of function addresses *(lang/lang.v:365)*
+**`alloc_ok`** — a possible result of an allocation: an empty block other than `no_prov` and not a function block, aligned, at a valid range free of bytes and of function addresses *(lang/lang.v:365)* [(MiniRust link, basic.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/basic.md#L113-L124)
 ```coq
 Definition alloc_ok (σ : state) (n al : Z) (l : loc) : Prop :=
   l.1 ≠ no_prov ∧ (∀ m, σ.(st_mem) !! (l +ₗ m) = None) ∧ σ.(st_fns) !! l.1 = None ∧
@@ -1336,7 +1336,7 @@ Definition alloc_ok (σ : state) (n al : Z) (l : loc) : Prop :=
   addr_free σ.(st_mem) l.2 (Z.to_nat n) ∧ fn_addrs_free σ l.2 (Z.to_nat n).
 ```
 
-**`fn_addr_ok`** — an address for a function allocation: valid, not that of an allocated byte nor of another function (MiniRust's `overlaps` for zero-sized allocations) *(lang/lang.v:373)*
+**`fn_addr_ok`** — an address for a function allocation: valid, not that of an allocated byte nor of another function (MiniRust's `overlaps` for zero-sized allocations) *(lang/lang.v:373)* [(MiniRust link, basic.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/basic.md#L113-L124)
 ```coq
 Definition fn_addr_ok (σ : state) (a : Z) : Prop :=
   ptr_valid (no_prov, a) ∧
@@ -1359,7 +1359,7 @@ Definition vt_lookup (σ : state) (l : loc) : option vtable :=
   end.
 ```
 
-**`bin_op_eval`** *(lang/lang.v:412)*
+**`bin_op_eval`** *(lang/lang.v:412)* [(MiniRust link, operators.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/operators.md#L173)
 ```coq
 Inductive bin_op_eval (σ : state) : bin_op → Value → Value → Value → Prop :=
 | BinOpMult z1 z2 :
@@ -1411,7 +1411,7 @@ Definition is_reading (ls : lock_state) : Prop := ∃ n, ls = RSt n.
 Definition is_reading_S (ls : lock_state) : Prop := ∃ n, ls = RSt (S n).
 ```
 
-**`mem_range`** — the bytes at `l..` are `bs`, with lock states satisfying `P` *(lang/lang.v:453)*
+**`mem_range`** — the bytes at `l..` are `bs`, with lock states satisfying `P` (MiniRust has no such predicate; the linked `load` reads such a range) *(lang/lang.v:453)* [(MiniRust link, basic.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/basic.md#L253)
 ```coq
 Fixpoint mem_range (P : lock_state → Prop) (σ : state') (l : loc) (bs : list abyte) : Prop :=
   match bs with
@@ -1429,7 +1429,7 @@ Fixpoint mem_alter (f : lock_state → lock_state) (l : loc) (n : nat) (σ : sta
   end.
 ```
 
-**`mem_write`** — write bytes to a range *(lang/lang.v:467)*
+**`mem_write`** — write bytes to a range *(lang/lang.v:467)* [(MiniRust link, basic.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/basic.md#L227)
 ```coq
 Fixpoint mem_write (l : loc) (bs : list abyte) (σ : state') : state' :=
   match bs with
@@ -1445,7 +1445,7 @@ Definition discr_test (lo hi : Z) : expr :=
     [MLit (VBool false); BinOp LeOp (Var "z") (MLit (VInt (hi - 1)))].
 ```
 
-**`discr_expr`** — the expression that `GetDiscr` unfolds to: reads along the discriminator tree *(lang/lang.v:481)*
+**`discr_expr`** — the expression that `GetDiscr` unfolds to: reads along the discriminator tree *(lang/lang.v:481)* [(MiniRust link, expressions.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/expressions.md#L106)
 ```coq
 Fixpoint discr_expr (d : discr) (l : loc) : expr :=
   match d with
@@ -1470,12 +1470,12 @@ Definition lrust_adequacy Σ `{!lrustGpreS Σ} e φ k :
   adequate NotStuck e (State ∅ false ∅) (λ v _, φ v).
 ```
 
-**`aborted_cfg`** — a configuration with a thread at `Abort` (MiniRust's `Abort` intrinsic) *(lang/adequacy.v:73)*
+**`aborted_cfg`** — a configuration with a thread at `Abort` (MiniRust's `Abort` intrinsic) *(lang/adequacy.v:73)* [(MiniRust link, intrinsics.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/intrinsics.md#L108)
 ```coq
 Definition aborted_cfg (t : list lang.expr) : Prop := ∃ K, fill K Abort ∈ t.
 ```
 
-**`machine_step`** — the machine: the steps of the thread pool, none from an aborted configuration (aborting stops the machine) *(lang/adequacy.v:75)*
+**`machine_step`** — the machine: the steps of the thread pool, none from an aborted configuration (aborting stops the machine) *(lang/adequacy.v:75)* [(MiniRust link, machine.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/machine.md#L197)
 ```coq
 Definition machine_step (ρ1 ρ2 : cfg lrust_lang) : Prop :=
   ¬ aborted_cfg ρ1.1 ∧ erased_step ρ1 ρ2.
@@ -1517,7 +1517,7 @@ Notation If e0 e1 e2 := (Case e0 (@cons expr e2 (@cons expr e1 (@nil expr))))
 Notation Let x e1 e2 := (App (Lam [x] e2) [e1]) (only parsing).
 ```
 
-**`PTR_ALIGN`** — the alignment of pointers (sealed) *(lang/minirust.v:146)*
+**`PTR_ALIGN`** — the alignment of pointers (sealed) *(lang/minirust.v:146)* [(MiniRust link, target.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/prelude/target.md#L12)
 ```coq
 Definition PTR_ALIGN : nat := PTR_ALIGN_aux.(unseal).
 ```
@@ -1551,13 +1551,13 @@ Fixpoint big_sepHL_1 {F G: A → Type} {Xl} (Φ: ∀X, F X → G X → PROP)
 Notation big_sepL := (big_opL bi_sep) (only parsing).
 ```
 
-**`byte_of`** — The integer of a byte, ignoring its provenance *(lang/minirust.v:1340)*
+**`byte_of`** — The integer of a byte, ignoring its provenance *(lang/minirust.v:1340)* [(MiniRust link, interface.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/interface.md#L36)
 ```coq
 Definition byte_of (b : AbstractByte) : option Z :=
   match b with Init z _ => if bool_decide (0 ≤ z < 256) then Some z else None | _ => None end.
 ```
 
-**`byte_prov`** — The provenance fragment of a byte *(lang/minirust.v:1377)*
+**`byte_prov`** — The provenance fragment of a byte *(lang/minirust.v:1377)* [(MiniRust link, interface.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/interface.md#L43)
 ```coq
 Definition byte_prov (ab : AbstractByte) : option prov_frag :=
   match ab with Init _ p => p | Uninit => None end.
@@ -1601,7 +1601,7 @@ Definition c_union_size (ms : list mty) : nat := align_up (list_max (mty_size <$
 Definition cell_sm (m : mty) : sized_meta := SM m [(0%nat, mty_size m)] (PBAny (mty_size m)).
 ```
 
-**`decode_bool`** — the decoding of a boolean from bytes *(lang/minirust.v:1357)*
+**`decode_bool`** — the decoding of a boolean from bytes *(lang/minirust.v:1357)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L54)
 ```coq
 Definition decode_bool bs : option bool :=
   match bs with
@@ -1612,12 +1612,12 @@ Definition decode_bool bs : option bool :=
   end.
 ```
 
-**`decode_discr`** — the value of a discriminant read from bytes *(lang/minirust.v:1416)*
+**`decode_discr`** — the value of a discriminant read from bytes *(lang/minirust.v:1416)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L361)
 ```coq
 Definition decode_discr (d : discr) bs : option Z := discr_eval (bytes_reader bs) d.
 ```
 
-**`decode_int`** — the decoding of an integer of type `it` from bytes *(lang/minirust.v:1346)*
+**`decode_int`** — the decoding of an integer of type `it` from bytes *(lang/minirust.v:1346)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L75)
 ```coq
 Definition decode_int (it : IntType) bs : option Z :=
   if decide (length bs = int_size it) then
@@ -1653,7 +1653,7 @@ Definition discr_uniform_pb (vars : list (pbytes * nat * tagger)) (sz : nat) (d 
   discr_uniform_pbb vars sz d.
 ```
 
-**`el_mty`** — the MiniRust type of an enum of a given layout and variant types *(lang/minirust.v:2719)*
+**`el_mty`** — the MiniRust type of an enum of a given layout and variant types *(lang/minirust.v:2719)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L69)
 ```coq
 Definition el_mty (EL : enum_layout) (ms : list mty) : mty :=
   MEnum (zip_with (λ m v, (m, v.1, v.2)) ms EL.(el_vars)) EL.(el_discr) EL.(el_size)
@@ -1666,18 +1666,18 @@ Definition el_vars_pb (EL : enum_layout) (pbs : list pbytes) : list (pbytes * na
   zip_with (λ p v, (p, v.1, v.2)) pbs EL.(el_vars).
 ```
 
-**`encode_bool`** — Booleans *(lang/minirust.v:1356)*
+**`encode_bool`** — Booleans *(lang/minirust.v:1356)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L62)
 ```coq
 Definition encode_bool (b : bool) : list (AbstractByte) := [Init (if b then 1 else 0) None].
 ```
 
-**`encode_int`** — the encoding of an integer of type `it` as bytes (little endian) *(lang/minirust.v:1343)*
+**`encode_int`** — the encoding of an integer of type `it` as bytes (little endian) *(lang/minirust.v:1343)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L81)
 ```coq
 Definition encode_int (it : IntType) (z : Z) : list (AbstractByte) :=
   (λ d, Init d None) <$> le_digits (int_size it) (z `mod` int_modulus it).
 ```
 
-**`enum_align_ok`** — the alignment conditions of an enum layout *(lang/minirust.v:1112)*
+**`enum_align_ok`** — the alignment conditions of an enum layout (MiniRust's `check_aligned` only checks that the size is a multiple of the alignment; it does not check the alignment of fields) *(lang/minirust.v:1112)* [(MiniRust link, well-formed.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/well-formed.md#L62)
 ```coq
 Definition enum_align_ok (vars : list (mty * nat * tagger)) (d : discr) (sz al : nat) : Prop :=
   is_pow2 al ∧ Nat.divide al sz ∧
@@ -1686,7 +1686,7 @@ Definition enum_align_ok (vars : list (mty * nat * tagger)) (d : discr) (sz al :
   Forall (λ r, int_aligned r.1 r.2 al) (discr_reads d).
 ```
 
-**`enum_layout_ok`** — The layout conditions of an enum (not recursive) *(lang/minirust.v:1090)*
+**`enum_layout_ok`** — The layout conditions of an enum (not recursive) *(lang/minirust.v:1090)* [(MiniRust link, well-formed.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/well-formed.md#L215)
 ```coq
 Definition enum_layout_ok (vars : list (mty * nat * tagger)) (d : discr) (sz : nat) : Prop :=
   Forall (λ v, v.1.2 + mty_size v.1.1 ≤ sz ∧ tagger_wf v.2 v.1.2 (mty_size v.1.1) sz)%nat vars ∧
@@ -1699,7 +1699,7 @@ Definition enum_tag (n : nat) : IntType :=
   IntTy false (if decide (n ≤ 256)%nat then 1%nat else n).
 ```
 
-**`fields_disjoint`** — Layout well-formedness  Fields and variant payloads lie within the type's size, the fields of a tuple do not overlap, and the tagger entries of a variant … *(lang/minirust.v:1012)*
+**`fields_disjoint`** — Layout well-formedness  Fields and variant payloads lie within the type's size, the fields of a tuple do not overlap, and the tagger entries of a variant … *(lang/minirust.v:1012)* [(MiniRust link, well-formed.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/well-formed.md#L151-L162)
 ```coq
 Definition fields_disjoint (fs : list (nat * mty)) : Prop :=
   ∀ i j o1 m1 o2 m2, i ≠ j → fs !! i = Some (o1, m1) → fs !! j = Some (o2, m2) →
@@ -1719,7 +1719,7 @@ Fixpoint hcmap {Y} (f: ∀X, F X → Y) {Xl} (xl: hlist F Xl)
   match xl with +[] => [] | x +:: xl' => f _ x :: hcmap f xl' end.
 ```
 
-**`hl_full_align`** — the alignment of a struct layout with a tail of alignment `ta` *(lang/minirust.v:2619)*
+**`hl_full_align`** — the alignment of a struct layout with a tail of alignment `ta` *(lang/minirust.v:2619)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L218)
 ```coq
 Definition hl_full_align (H : struct_layout) (ta : nat) : nat := Nat.lcm H.(sl_align) ta.
 ```
@@ -1730,7 +1730,7 @@ Fixpoint hsum (f: ∀X, F X → nat) {Xl} (xl: hlist F Xl) : nat :=
   match xl with +[] => 0 | x +:: xl' => f _ x + hsum f xl' end.
 ```
 
-**`int_align`** — The alignment of an integer type: its size if it is a power of two (as for every MiniRust integer type), else 1 *(lang/minirust.v:177)*
+**`int_align`** — The alignment of an integer type: its size if it is a power of two (as for every MiniRust integer type), else 1 *(lang/minirust.v:177)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L139)
 ```coq
 Definition int_align (it : IntType) : nat :=
   if is_pow2b (int_size it) then int_size it else 1%nat.
@@ -1741,18 +1741,18 @@ Definition int_align (it : IntType) : nat :=
 Definition int_modulus (it : IntType) : Z := 256 ^ (Z.of_nat (int_size it)).
 ```
 
-**`int_un_op`** — MiniRust's `IntUnOp` *(lang/minirust_ops.v:242)*
+**`int_un_op`** — MiniRust's `IntUnOp` *(lang/minirust_ops.v:242)* [(MiniRust link, syntax.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/syntax.md#L97)
 ```coq
 Inductive int_un_op : Set := INeg | IBitNot | ICountOnes.
 ```
 
-**`le_digits`** — Integers *(lang/minirust.v:1334)*
+**`le_digits`** — Integers (MiniRust only fixes the endianness, `Target::ENDIANNESS`; the integer encoding itself is in libspecr) *(lang/minirust.v:1334)* [(MiniRust link, target.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/prelude/target.md#L18-L19)
 ```coq
 Fixpoint le_digits (n : nat) (u : Z) : list Z :=
   match n with O => [] | S n => u `mod` 256 :: le_digits n (u `div` 256) end.
 ```
 
-**`le_value`** — the value of a list of little-endian digits *(lang/minirust.v:1336)*
+**`le_value`** — the value of a list of little-endian digits (MiniRust only fixes the endianness, `Target::ENDIANNESS`; the integer encoding itself is in libspecr) *(lang/minirust.v:1336)* [(MiniRust link, target.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/prelude/target.md#L18-L19)
 ```coq
 Fixpoint le_value (ds : list Z) : Z :=
   match ds with [] => 0 | d :: ds => d + 256 * le_value ds end.
@@ -1810,7 +1810,7 @@ Definition mk_wf_ulm (lm : layout_meta) (H : ulm_wfb lm = true) : wf_ulm := lm �
 Definition mty_nfields (m : mty) : nat := if m is MTuple fs _ _ then length fs else 0.
 ```
 
-**`mty_wfb`** — Well-formedness of MiniRust types is decidable (`mty_wfb_correct`) *(lang/minirust.v:1155)*
+**`mty_wfb`** — Well-formedness of MiniRust types is decidable (`mty_wfb_correct`) *(lang/minirust.v:1155)* [(MiniRust link, well-formed.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/well-formed.md#L139)
 ```coq
 Fixpoint mty_wfb (m : mty) : bool :=
   match m with
@@ -1942,7 +1942,7 @@ Definition shift_ranges (o : nat) (rs : list (nat * nat)) : list (nat * nat) :=
   (λ r, (o + r.1, r.2)%nat) <$> rs.
 ```
 
-**`sl_hwf`** — the well-formedness of a struct layout for its field types *(lang/minirust.v:2630)*
+**`sl_hwf`** — the well-formedness of a struct layout for its field types *(lang/minirust.v:2630)* [(MiniRust link, well-formed.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/well-formed.md#L150)
 ```coq
 Definition sl_hwf (H : struct_layout) (ms : list mty) : Prop :=
   length H.(sl_offs) = length ms ∧
@@ -1990,18 +1990,18 @@ Definition tagged_off (ms : list mty) : nat :=
   align_up (int_size (enum_tag (length ms))) (c_align ms).
 ```
 
-**`tagger`** — The integers that a tagger writes to mark a variant (MiniRust's `Variant.tagger`): offset, type and value *(lang/minirust.v:364)*
+**`tagger`** — The integers that a tagger writes to mark a variant (MiniRust's `Variant.tagger`): offset, type and value *(lang/minirust.v:364)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L108)
 ```coq
 Definition tagger : Set := list (nat * IntType * Z).
 ```
 
-**`tuple_align_ok`** — the alignment conditions of a tuple of fields at offsets *(lang/minirust.v:1102)*
+**`tuple_align_ok`** — the alignment conditions of a tuple of fields at offsets (MiniRust's `check_aligned` only checks that the size is a multiple of the alignment; it does not check the alignment of fields) *(lang/minirust.v:1102)* [(MiniRust link, well-formed.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/well-formed.md#L62)
 ```coq
 Definition tuple_align_ok (fs : list (nat * mty)) (sz al : nat) : Prop :=
   is_pow2 al ∧ Nat.divide al sz ∧ fields_aligned fs al.
 ```
 
-**`ul_mty`** — the MiniRust type of a union of a given layout and field types *(lang/minirust.v:3334)*
+**`ul_mty`** — the MiniRust type of a union of a given layout and field types *(lang/minirust.v:3334)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L54)
 ```coq
 Definition ul_mty (UL : union_layout) (ms : list mty) : mty :=
   MUnion (zip UL.(ul_offs) ms) UL.(ul_chunks) UL.(ul_size) UL.(ul_align).
@@ -2013,7 +2013,7 @@ Definition ulm_sz (n a : nat) : wf_ulm :=
   mk_wf_ulm (LMSized (SM (MTuple [] n (uninit_align n a)) [] (PBAny n))) (ulm_sz_wfb n a).
 ```
 
-**`unitV`** — The unit value: the result of the instructions without a result *(lang/lang.v:440)*
+**`unitV`** — The unit value: the result of the instructions without a result *(lang/lang.v:440)* [(MiniRust link, intrinsics.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/intrinsics.md#L20)
 ```coq
 Notation unitV := (VTuple []) (only parsing).
 ```
@@ -2023,7 +2023,7 @@ Notation unitV := (VTuple []) (only parsing).
 Definition wf_ulm : Type := { lm : layout_meta | ulm_wfb lm = true }.
 ```
 
-**`write_tagger`** — Write the integers of a tagger over `base` *(lang/minirust.v:1409)*
+**`write_tagger`** — Write the integers of a tagger over `base` *(lang/minirust.v:1409)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L382)
 ```coq
 Definition write_tagger (tg : tagger) base :=
   fill_fields ((λ e, (e.1.1, encode_int e.1.2 e.2)) <$> tg) base.
@@ -2034,7 +2034,7 @@ Definition write_tagger (tg : tagger) base :=
 Inductive xsum (Xl: list A) := xinj i : F (Xl !!ₗ i) → xsum Xl.
 ```
 
-**`discr_eval`** — Running a discriminator with a reader `rd` of the integers at given offsets *(lang/minirust.v:572)*
+**`discr_eval`** — Running a discriminator with a reader `rd` of the integers at given offsets *(lang/minirust.v:572)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L361)
 ```coq
 Fixpoint discr_eval (rd : nat → IntType → option Z) (d : discr) : option Z :=
   match d with
@@ -2203,7 +2203,7 @@ Definition is_pow2b (n : nat) : bool := Nat.eqb (2 ^ Nat.log2 n) n.
 Definition na_inv_pool_name := gname.
 ```
 
-**`tagger_wf`** — The tagger `tg` of a variant whose payload is at `[o, o + n)`, in an enum of size `sz` *(lang/minirust.v:1071)*
+**`tagger_wf`** — The tagger `tg` of a variant whose payload is at `[o, o + n)`, in an enum of size `sz` *(lang/minirust.v:1071)* [(MiniRust link, well-formed.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/well-formed.md#L232-L236)
 ```coq
 Definition tagger_wf (tg : tagger) (o n sz : nat) : Prop :=
   Forall (λ e, e.1.1 + int_size e.1.2 ≤ sz ∧ (e.1.1 + int_size e.1.2 ≤ o ∨ o + n ≤ e.1.1) ∧
@@ -2383,12 +2383,12 @@ Definition vars_pb (vars : list (mty * nat * tagger)) : list (pbytes * nat * tag
   (λ v, (mty_pbytes v.1.1, v.1.2, v.2)) <$> vars.
 ```
 
-**`array_offs`** — the offsets of the elements of an array *(lang/minirust.v:2546)*
+**`array_offs`** — the offsets of the elements of an array (MiniRust computes the element offsets inline, in the linked `Array` decode) *(lang/minirust.v:2546)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L287)
 ```coq
 Definition array_offs (n sz : nat) : list nat := (λ i, i * sz)%nat <$> seq 0 n.
 ```
 
-**`byte_le`** — the less-defined order on bytes: `Uninit` is below everything *(lang/minirust.v:245)*
+**`byte_le`** — the less-defined order on bytes: `Uninit` is below everything *(lang/minirust.v:245)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L652)
 ```coq
 Definition byte_le (b1 b2 : AbstractByte) : Prop := b1 = Uninit ∨ b1 = b2.
 ```
@@ -2439,32 +2439,32 @@ Definition finish (m : mty) : val :=
 
 #### Integers and bytes
 
-**`usize`** — MiniRust's `usize`: unsigned, pointer-sized *(lang/minirust.v:164)*
+**`usize`** — MiniRust's `usize`: unsigned, pointer-sized *(lang/minirust.v:164)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L299)
 ```coq
 Definition usize : IntType := IntTy false PTR_SIZE.
 ```
 
-**`isize`** — MiniRust's `isize`: signed, pointer-sized *(lang/minirust.v:165)*
+**`isize`** — MiniRust's `isize`: signed, pointer-sized (MiniRust has no named `isize`; the linked line builds the same `IntType` for `PtrOffsetFrom`) *(lang/minirust.v:165)* [(MiniRust link, operators.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/operators.md#L449)
 ```coq
 Definition isize : IntType := IntTy true PTR_SIZE.
 ```
 
-**`i8`** — MiniRust's `i8` *(lang/minirust.v:166)*
+**`i8`** — MiniRust's `i8` *(lang/minirust.v:166)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L296)
 ```coq
 Definition i8 : IntType := IntTy true 1.
 ```
 
-**`u32`** — MiniRust's `u32` *(lang/minirust.v:172)*
+**`u32`** — MiniRust's `u32` (MiniRust has no named `u32`; the linked line builds the same `IntType` as the result type of `CountOnes`) *(lang/minirust.v:172)* [(MiniRust link, operators.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/operators.md#L37)
 ```coq
 Definition u32 : IntType := IntTy false 4.
 ```
 
-**`PTR_SIZE`** — the size of a pointer in bytes *(lang/minirust.v:136)*
+**`PTR_SIZE`** — the size of a pointer in bytes *(lang/minirust.v:136)* [(MiniRust link, target.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/prelude/target.md#L11)
 ```coq
 Definition PTR_SIZE : nat := PTR_SIZE_aux.(unseal).
 ```
 
-**`int_in_range`** — the integer is in the range of the integer type *(lang/minirust.v:197)*
+**`int_in_range`** — the integer is in the range of the integer type *(lang/minirust.v:197)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L303)
 ```coq
 Definition int_in_range (it : IntType) (z : Z) : Prop :=
   if int_signed it then - (int_modulus it / 2) ≤ z < int_modulus it / 2
@@ -2482,7 +2482,7 @@ Definition bytes_reader bs (off : nat) (it : IntType) : option Z :=
   decode_int it (list_slice off (int_size it) bs).
 ```
 
-**`bytes_le`** — bytes are less defined than others (byte-wise: `Uninit` below anything) *(lang/minirust.v:246)*
+**`bytes_le`** — bytes are less defined than others (byte-wise: `Uninit` below anything) *(lang/minirust.v:246)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L705)
 ```coq
 Definition bytes_le : list (AbstractByte) → list (AbstractByte) → Prop :=
   Forall2 byte_le.
@@ -2498,7 +2498,7 @@ Definition list_slice {A} (off len : nat) (l : list A) : list A := take len (dro
 Definition is_pow2 (n : nat) : Prop := ∃ k, n = (2 ^ k)%nat.
 ```
 
-**`abyte`** — MiniRust's abstract bytes *(lang/lang.v:166)*
+**`abyte`** — MiniRust's abstract bytes *(lang/lang.v:166)* [(MiniRust link, interface.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/interface.md#L28)
 ```coq
 Notation abyte := AbstractByte.
 ```
@@ -2511,7 +2511,7 @@ Definition fb_erase (fb : positive + AbstractByte) : AbstractByte :=
 
 #### Operators
 
-**`cmp_int`** — the three-way comparison of two integers (`-1`, `0`, `1`) *(lang/minirust_ops.v:206)*
+**`cmp_int`** — the three-way comparison of two integers (`-1`, `0`, `1`) *(lang/minirust_ops.v:206)* [(MiniRust link, operators.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/operators.md#L331-L338)
 ```coq
 Definition cmp_int (z1 z2 : Z) : Z := if decide (z1 < z2) then -1 else if decide (z1 = z2) then 0 else 1.
 ```
@@ -2521,47 +2521,47 @@ Definition cmp_int (z1 z2 : Z) : Z := if decide (z1 < z2) then -1 else if decide
 Definition bool_to_Z (b : bool) : Z := if b then 1 else 0.
 ```
 
-**`count_ones`** — MiniRust's `count_ones`: the number of one bits of the two's complement of an integer, at an integer type *(lang/minirust_ops.v:249)*
+**`count_ones`** — MiniRust's `count_ones`: the number of one bits of the two's complement of an integer, at an integer type *(lang/minirust_ops.v:249)* [(MiniRust link, operators.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/operators.md#L59)
 ```coq
 Definition count_ones (it : IntType) (z : Z) : Z :=
   foldr (λ i acc, (if Z.testbit z (Z.of_nat i) then 1 else 0) + acc) 0
     (seq 0 (8 * int_size it)).
 ```
 
-**`int_ovf_op`** — MiniRust's `IntBinOpWithOverflow` operators *(lang/minirust_ops.v:132)*
+**`int_ovf_op`** — MiniRust's `IntBinOpWithOverflow` operators *(lang/minirust_ops.v:132)* [(MiniRust link, syntax.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/syntax.md#L178)
 ```coq
 Inductive int_ovf_op : Set := OAdd | OSub | OMul.
 ```
 
-**`int_ovf_op_eval`** — the mathematical result of an operator with overflow (before wrapping) *(lang/minirust_ops.v:137)*
+**`int_ovf_op_eval`** — the mathematical result of an operator with overflow (before wrapping) *(lang/minirust_ops.v:137)* [(MiniRust link, operators.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/operators.md#L301-L305)
 ```coq
 Definition int_ovf_op_eval (op : int_ovf_op) (z1 z2 : Z) : Z :=
   match op with OAdd => z1 + z2 | OSub => z1 - z2 | OMul => z1 * z2 end.
 ```
 
-**`ord_op`** — the comparison operators of MiniRust's `RelOp` *(lang/minirust_ops.v:150)*
+**`ord_op`** — the comparison operators of MiniRust's `RelOp` *(lang/minirust_ops.v:150)* [(MiniRust link, syntax.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/syntax.md#L191)
 ```coq
 Inductive ord_op : Set := OrdLt | OrdLe | OrdGt | OrdGe | OrdCmp | OrdEq | OrdNe.
 ```
 
 #### Pointers and layouts
 
-**`block`** — the allocation blocks (provenances) of locations *(lang/minirust.v:66)*
+**`block`** — the allocation blocks (provenances) of locations *(lang/minirust.v:66)* [(MiniRust link, basic.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/basic.md#L18)
 ```coq
 Definition block : Set := positive.
 ```
 
-**`addr_ptr`** — the location of an address without provenance *(lang/minirust.v:77)*
+**`addr_ptr`** — the location of an address without provenance *(lang/minirust.v:77)* [(MiniRust link, pointer.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/pointer.md#L31)
 ```coq
 Notation addr_ptr a := ((no_prov, a%Z) : loc).
 ```
 
-**`ptr_valid`** — a valid pointer: non-null, its address in the range of `usize` *(lang/minirust.v:214)*
+**`ptr_valid`** — a valid pointer: non-null, its address in the range of `usize` *(lang/minirust.v:214)* [(MiniRust link, basic.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/basic.md#L29-L31)
 ```coq
 Definition ptr_valid (l : loc) : Prop := ptr_valid_range l 0.
 ```
 
-**`ptr_valid_range`** — the `n` bytes at a location are at valid addresses *(lang/minirust.v:212)*
+**`ptr_valid_range`** — the `n` bytes at a location are at valid addresses *(lang/minirust.v:212)* [(MiniRust link, basic.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/basic.md#L29-L31)
 ```coq
 Definition ptr_valid_range (l : loc) (n : nat) : Prop :=
   0 < l.2 ∧ l.2 + Z.of_nat n < int_modulus usize.
@@ -2572,7 +2572,7 @@ Definition ptr_valid_range (l : loc) (n : nat) : Prop :=
 Definition in_ranges (rs : list (nat * nat)) (j : nat) : Prop := Exists (λ r, in_range r j) rs.
 ```
 
-**`meta_kind`** — the kind of pointer metadata: thin, or a length *(lang/minirust.v:3492)*
+**`meta_kind`** — the kind of pointer metadata: thin, or a length *(lang/minirust.v:3492)* [(MiniRust link, pointer.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/pointer.md#L147)
 ```coq
 Inductive meta_kind := MKThin | MKLen | MKVt.
 ```
@@ -2583,29 +2583,29 @@ Definition pm_kind (pm : ptr_meta) : meta_kind :=
   match pm with PMThin => MKThin | PMLen _ => MKLen | PMVt _ _ => MKVt end.
 ```
 
-**`pm_mval`** — the MiniRust value of a pointer metadata *(lang/minirust_ops.v:420)*
+**`pm_mval`** — the MiniRust value of a pointer metadata *(lang/minirust_ops.v:420)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L193)
 ```coq
 Definition pm_mval (pm : ptr_meta) : Value :=
   match pm with PMThin => VTuple [] | PMLen n => VInt (Z.of_nat n) | PMVt vt _ => VPtr vt end.
 ```
 
-**`cell_region`** — the byte ranges `(offset, length)` of the cells of a type *(lang/minirust.v:3503)*
+**`cell_region`** — the byte ranges `(offset, length)` of the cells of a type *(lang/minirust.v:3503)* [(MiniRust link, pointer.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/pointer.md#L113)
 ```coq
 Definition cell_region := list (nat * nat).
 ```
 
-**`array_layout`** — the struct layout of an array of `n` elements of size `sz` and alignment `al` *(lang/minirust.v:2547)*
+**`array_layout`** — the struct layout of an array of `n` elements of size `sz` and alignment `al` *(lang/minirust.v:2547)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L169-L172)
 ```coq
 Definition array_layout (n sz al : nat) : struct_layout := SL (array_offs n sz) (n * sz) al.
 ```
 
-**`sl_mty`** — the MiniRust tuple type of fields laid out by a struct layout *(lang/minirust.v:2316)*
+**`sl_mty`** — the MiniRust tuple type of fields laid out by a struct layout *(lang/minirust.v:2316)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L31)
 ```coq
 Definition sl_mty (L : struct_layout) (ms : list mty) : mty :=
   MTuple (zip L.(sl_offs) ms) L.(sl_size) L.(sl_align).
 ```
 
-**`lay_strategy`** — MiniRust's `LayoutStrategy`: sized, a slice, a trait object, or a struct with a tail *(lang/minirust_ops.v:257)*
+**`lay_strategy`** — MiniRust's `LayoutStrategy`: sized, a slice, a trait object, or a struct with a tail *(lang/minirust_ops.v:257)* [(MiniRust link, pointer.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/pointer.md#L92)
 ```coq
 Inductive lay_strategy : Set :=
 | LSSized (sz al : nat)
@@ -2614,7 +2614,7 @@ Inductive lay_strategy : Set :=
 | LSTail (H : struct_layout) (t : lay_strategy).
 ```
 
-**`lm_strategy`** — the layout strategy of a layout metadata (MiniRust's `ComputeSize`) *(lang/minirust_ops.v:411)*
+**`lm_strategy`** — the layout strategy of a layout metadata (MiniRust's `ComputeSize`) *(lang/minirust_ops.v:411)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L150)
 ```coq
 Fixpoint lm_strategy (lm : layout_meta) : lay_strategy :=
   match lm with
@@ -2739,7 +2739,7 @@ Notation Newlft := (MLit unitV) (only parsing).
 Notation Endlft := (Seq Skip (Seq Skip Skip)) (only parsing).
 ```
 
-**`state'`** — the state of the language *(lang/lang.v:170)*
+**`state'`** — the state of the language (its memory part corresponds to MiniRust's `BasicMemory`) *(lang/lang.v:170)* [(MiniRust link, basic.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/basic.md#L47)
 ```coq
 Definition state' : Type := gmap loc (lock_state * abyte).
 ```
