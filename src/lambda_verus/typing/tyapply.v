@@ -49,6 +49,13 @@ Tactic Notation "ty_jump_ret" "with" tactic3(t) :=
   tyexact type_jump; [rewrite elem_of_list_singleton; reflexivity|solve_typing|t|reflexivity].
 Tactic Notation "ty_jump_ret" := ty_jump_ret with solve_typing.
 
+(** [jump_sig i]: [type_jump] to the [i]-th signature of a continuation typed with several
+    signatures ([csigs_cctx]), with the extraction of its arguments and the resolution of the
+    rest of the context ([solve_typing]); [jump_sig i with t] resolves the rest with [t]. *)
+Tactic Notation "jump_sig" constr(i) "with" tactic3(t) :=
+  tyexact type_jump; [apply (csigs_cctx_elem_of _ _ _ i); reflexivity|solve_typing|t|reflexivity].
+Tactic Notation "jump_sig" constr(i) := jump_sig i with solve_typing.
+
 (** [wp_bind] without the final [simpl] on the whole goal: only [fill] is reduced. (After the
     [simpl], the [Qed] of [test_box_pair_swap] ([typing/examples/own.v]) spent about a minute
     on each [wp_bind] converting the goal with its simplified form.) *)
