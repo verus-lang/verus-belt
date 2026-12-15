@@ -566,4 +566,46 @@ Section slice_example.
     rewrite /trans_upper /trans_tail /trans_lower /ret_b /=. intros Hp _.
     intros [k' [x' []]] (_ & -> & _). apply Hp.
   Qed.
+  (*
+  ```
+  fn shr_box_len(b: &Box<[i32]>) -> usize { let s: &[i32] = &**b; s.len() }
+  ```
+  The shared reference [b] is a place whose view is the box ([tctx_vplace_unfold_shr]), seen
+  as an owned pointer to its slice ([tctx_change_vplace_shr]); the whole pointee of the box is
+  shared below the shared reference ([type_share_place_instr] at [PShr κ (POwn 0 PHole)],
+  [pctx_sbox]: the new reference is the fat pointer loaded from [b]).
+  *)
+  Definition shr_box_len : expr := (
+    let: "s" := &ˢ (Load Na1Ord (ptr_mty MKLen) "b") in          (* &**b *)
+    let: "k" := Proj 1 "s" in                                    (* s.len() *)
+    jump: "return" ["k"])%E.
+
+  Lemma shr_box_len_type ϝ κ (k vb: val) :
+    ⊢ typed_body [ϝ ⊑ₑ κ] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
+        [k ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed,
+          λ v: vec val 1, +[vhd v ◁ᵥ int_ty usize] } ret_n]
+        +[vb ◁ᵥ &shr{κ} (own_slice i32t)]
+        (subst "return" k (subst "b" vb shr_box_len))
+        (λ post '-[(_, (_, xs))], post -[Z.of_nat (length xs)]).
+  Proof.
+    rewrite /shr_box_len. simpl_subst.
+    tyapply typed_body_impl; last first. {
+      tyapply typed_body_tctx_incl.
+      { eapply tctx_incl_trans; [apply tctx_ty_to_vplace|].
+        eapply tctx_incl_trans; [apply tctx_vplace_unfold_shr|].
+        apply (tctx_change_vplace_shr _ _ vb κ PHole (OfTy (own_slice i32t))
+          (OwnPtrLty 0 (OfTy (slice_ty i32t)))); [done|done|by intros|solve_lty_wf_to]. }
+      (* &**b *)
+      tylet (eapply (type_share_place_instr _ _ _ vb (PShr κ (POwn 0 PHole)) κ
+          (OfTy (slice_ty i32t)) (slice_ty i32t) (OfTy (slice_ty i32t)));
+          [done|by split|simpl; solve_typing..]).
+      iIntros (vs). simpl_subst.
+      (* s.len() *)
+      tylet (apply (type_slice_len_instr κ i32t)).
+      iIntros (vn). simpl_subst.
+      ty_jump_ret with (apply resolve_tctx_just).
+    }
+    intros post [[l [lb xs]] []] mask π. simpl.
+    rewrite /trans_upper /trans_tail /trans_lower /ret_n /=. done.
+  Qed.
 End slice_example.

@@ -84,6 +84,7 @@
 !assumptions lrust.typing.examples.dyn.boxed_mut_type -- trait objects: `&mut *b` for `b: Box<dyn>` (a unique borrow of the trait object at the fat root), dropped, the box unblocked and freed
 !assumptions lrust.typing.examples.dyn.grow_type -- trait objects: a method call through `&mut dyn` (`b.scale(2)`): the final model of the trait object
 !assumptions lrust.typing.examples.dyn.boxed_scale_type -- trait objects: `Box<T> → Box<dyn Scale>` at a prophecy-injective view, `&mut *d` and a method call through it, the free of the box
+!assumptions lrust.typing.examples.dyn.sum2_type -- trait objects: `xs[0].area() + xs[1].area()` for `xs: &[Box<dyn Shape>; 2]` (`&**xs[i]`: the whole pointee of a box shared below a shared reference)
 !assumptions lrust.typing.examples.unwind.catch_type -- catching unwinding, resolving a borrow on the unwind path
 !assumptions lrust.typing.examples.get_some_first.get_some_first_type -- `&uniq` into an enum
 !assumptions lrust.typing.examples.discr_frozen.get_or_zero2_pb_type -- frozen discriminant
@@ -108,6 +109,7 @@
 !assumptions lrust.typing.examples.slice.raw_borrow_mut_type -- a unique slice borrow from a raw pointer and a borrowed permission
 !assumptions lrust.typing.examples.slice.shorten_slice_incl -- subtyping of shared slices
 !assumptions lrust.typing.examples.slice.box_len_ref_type -- a shared reborrow of the whole slice of a box (`&*b`, at the root of the owned place)
+!assumptions lrust.typing.examples.slice.shr_box_len_type -- `(&**b).len()` for `b: &Box<[i32]>` (the whole slice pointee of a box shared below a shared reference)
 !assumptions lrust.typing.examples.box_slice_whole.set_whole_type -- a write through a whole-slice mutable reborrow of a box (`&mut *b`, at the root of the owned place)
 !assumptions lrust.typing.examples.slice_field.set_f_type -- a write through a `&mut [i32]` field of a struct in a box, at a runtime index (a fat pointer node in the place)
 !assumptions lrust.typing.examples.slice_field.local_rw_type -- a read and a write through a `Box<&mut [i32]>` (the place `b ◁ₗown{16} UniqLty (OfTy (slice_ty i32t)) α`)
@@ -1004,6 +1006,8 @@ check oroot_ok -- the facts of the root owned pointer of a place, at the value o
 print pctx_stail -- the hole is on a tail path or on right parts of split slices below the first shared reference of a context (below no resolved unique borrow)
 print pctx_sfat -- a tail path below a shared reference (fields only; no opened node)
 print pctx_rtail -- right parts of split slices below a shared reference (sized elements, siblings of the shape of a split slice, `lty_sshapeb`)
+print pctx_sbox -- the whole pointee of a box at the hole of a path below the first shared reference of a context (`pctx_lown`; below no resolved unique borrow)
+print pctx_lown -- a path ending at the whole pointee of an owned pointer
 check rptr_ty -- `rptr_ty k`: a raw pointer of metadata kind `k` (`rptrₛ k`: the address and the metadata), owning nothing
 check type_unsize_rptr_instr -- unsizing a thin raw pointer to a fat one (with a length in the range of `usize`)
 check type_rptr_len_instr -- the length of a fat raw pointer
@@ -1604,7 +1608,7 @@ print pctx_hfat -- the flag of the hole of a context: the root's along tail step
 print pctx_hinv -- the validity flag of the hole of a context: `true` in the payload of an enum, `false` in a field of a union, the pointee of a pointer and the referent of a unique borrow, the parent's otherwise
 check pctx_uniq_bor_ok -- the leaves `type_borrow_place_instr` borrows: sized, an unsized whole referent of a unique borrow, or a leaf with a length on a tail path below the last pointer step (`pctx_ltail`)
 print pctx_ltail -- the hole is on a tail path below the last pointer step of a context, an owned pointer (the whole pointee included) or a unique borrow (a nonempty tail path), at any depth
-check pctx_shr_bor_ok -- the leaves `type_share_place_instr` shares: sized, `pctx_no_shr K` and the holes of `pctx_uniq_bor_ok` without its exclusivity `pctx_uexcl`, or of a type with a length on a tail path or on right parts of split slices below the first shared reference (`pctx_stail`)
+check pctx_shr_bor_ok -- the leaves `type_share_place_instr` shares: sized, `pctx_no_shr K` and the holes of `pctx_uniq_bor_ok` without its exclusivity `pctx_uexcl`, or of a type with a length on a tail path or on right parts of split slices below the first shared reference (`pctx_stail`), or the whole pointee of a box below the first shared reference, of any kind other than `MKThin` (`pctx_sbox`)
 
 == Conversions between types and place types
 
@@ -1639,7 +1643,7 @@ check type_memcpy_move_place_instr -- byte move between places (the source at a 
 
 == Share and borrow
 
-check type_share_place_instr -- create `&shr` to a place: a sized leaf, a struct or the slice place of an array as a whole (`lty_shrok`, it becomes `ShrBlocked lt α`; in `Owned` mode or at the whole referent of a unique borrow; in a view at any hole, `pctx_vcsleaf`; after `lty_num_skips lt` steps), or, below no shared reference, an unsized whole referent of a unique borrow or a leaf with a length on a tail path below the last pointer step (the whole pointee of a box, root or nested, `&*b`), or a leaf with a length on a tail path or on right parts of split slices below the first shared reference (`&*r`, `&s.data`, `&(*r)[1..]` for `r: &[T]`, `s: &S`, root or stored; `pctx_shr_bor_ok`); program `skips (lty_num_skips lt) (&ˢ (pctx_vptr K p))`
+check type_share_place_instr -- create `&shr` to a place: a sized leaf, a struct or the slice place of an array as a whole (`lty_shrok`, it becomes `ShrBlocked lt α`; in `Owned` mode or at the whole referent of a unique borrow; in a view at any hole, `pctx_vcsleaf`; after `lty_num_skips lt` steps), or, below no shared reference, an unsized whole referent of a unique borrow or a leaf with a length on a tail path below the last pointer step (the whole pointee of a box, root or nested, `&*b`), or a leaf with a length on a tail path or on right parts of split slices below the first shared reference (`&*r`, `&s.data`, `&(*r)[1..]` for `r: &[T]`, `s: &S`, root or stored), or the whole pointee of a box below the first shared reference (`&**b` for `b: &Box<[T]>` or `b: &Box<dyn Tr>`; `pctx_shr_bor_ok`); program `skips (lty_num_skips lt) (&ˢ (pctx_vptr K p))`
 check type_share_place_comp_instr -- create `&shr` to a compound place as a whole below no shared reference and no resolved unique borrow (`lty_scomp`: sized, also with unique borrows with leaf referents, unfolded boxes and unfolded unions; a slice place or a struct with a slice-place tail at a fat position, with parts shared earlier): it becomes `ShrBlocked lt α`; the program is the pointer to the hole, after `lty_scnt lt` steps; the new reference is at a value `shr_comp_val` of the place (a shared value at a thin place, the value at a fat place)
 check type_borrow_place_instr -- create `&uniq` to a place (blocks it): a sized leaf, an unsized whole referent of a unique borrow, or a leaf with a length on a tail path below the last pointer step (the whole pointee of a box, root or nested, `&mut *b`, and the tails below it; `pctx_uniq_bor_ok`); program `&ᵘ (pctx_vptr K p)`
 

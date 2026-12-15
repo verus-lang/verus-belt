@@ -1,7 +1,7 @@
 From iris.proofmode Require Import proofmode.
 From lrust.typing Require Import type programs cont int unit value_ctx minirust_ops function fn_ptr own shr_bor place_read place_pshr vplace dyn dyn_rules.
 From lrust.typing Require Import place_own place_fat place_share place_share_comp place_puniq place_write uniq_bor.
-From lrust.typing Require Import tyapply.
+From lrust.typing Require Import slice_ty array slice place_proj_rules tyapply.
 From lrust.lang Require Import lang notation new_delete.
 Set Default Proof Using "Type".
 Open Scope Z_scope.
@@ -21,6 +21,7 @@ trait Scale { fn scale(&mut self, k: u32); }
 impl Scale for u32 { fn scale(&mut self, k: u32) { *self = *self * k } }
 fn grow(b: &mut dyn Scale) { b.scale(2) }
 fn boxed_scale(b: Box<u32>) { let mut d: Box<dyn Scale> = b; d.scale(3); drop(d) }
+fn sum2(xs: &[Box<dyn Shape>; 2]) -> u32 { xs[0].area() + xs[1].area() }
 ```
 The model of a shape is its area ([shape_tr] over [u32ₛ]); the impls are [u32t] with the
 views [sq_vw] ([s ↦ s * s]) and [idₛ] ([Len] is represented by its field). [total] calls the
@@ -32,7 +33,9 @@ method through the vtables ([type_letcall_dyn_shr]); its specification sees the 
 ([&*b] at the fat root of the box place). [boxed_mut] borrows the trait object of a box
 mutably ([&mut *b] at the fat root of the box place) and drops the borrow. [Scale] has an
 [&mut self] method over the model [(w, h)]; [grow] calls it through [&mut dyn Scale]
-([type_letcall_dyn_uniq]), and [boxed_scale] through the trait object of a box. *)
+([type_letcall_dyn_uniq]), and [boxed_scale] through the trait object of a box. [sum2] calls
+[area] through the trait objects of the boxes of an array below a shared reference ([&**xs[i]],
+the whole pointee of a box shared below a shared reference). *)
 
 Section dyn_examples.
   Context `{!typeG Σ}.
@@ -636,5 +639,104 @@ Section dyn_examples.
     rewrite /fn_spec_opt /trans_upper /trans_tail /trans_lower /tr_ret /boxed_scale_spec /scale_spec /=.
     intros [Hi Hp] _ l dd m1 Hm fut Hfut. rewrite Hm /=. split; [done|]. split; [done|].
     intros _ [[] [y [z []]]] _. done.
+  Qed.
+
+  (*
+  ```
+  fn sum2(xs: &[Box<dyn Shape>; 2]) -> u32 { xs[0].area() + xs[1].area() }
+  ```
+  Each call is through [&**xs[i]]: the box [&xs[i]] is shared ([type_share_proj_instr] at
+  [[PjConstIndex i]] below the shared reference [xs]), the new reference is a place whose view
+  is the box seen as an owned pointer to its trait object ([tctx_vplace_unfold_shr],
+  [tctx_change_vplace_shr]), and the whole pointee of the box is shared below it
+  ([type_share_place_instr] at [PShr κ (POwn 0 PHole)], [pctx_sbox]: the new reference is the
+  fat pointer loaded from the box); then [type_letcall_dyn_shr].
+  *)
+  Notation box_shape := (own_ty 0 shape_ty).
+  Local Instance array_len_2 : ArrayLen 2.
+  Proof. apply array_len_small. lia. Qed.
+  Definition box_shape_w : ~~(boxₛ (dynₛ u32ₛ)) :=
+    ((inhabitant, []), ((((inhabitant, inhabitant), inhabitant), (0%nat, 0%nat)), 0%Z)).
+  Local Instance box_shape_inhabited : Inhabited (~~(boxₛ (dynₛ u32ₛ))) := populate box_shape_w.
+  Notation Kxs i := (PAsSlice 2 box_shape (Kidx box_shape (ConstLength i) box_shape_w PHole)).
+
+  Definition sum2_f : val :=
+    fn: ["xs"] :=
+      let: "b0" := Skip;; &ˢ ("xs" +ₗ #(0 * syn_bsize (boxₛ (dynₛ u32ₛ)))%nat) in
+      let: "s0" := &ˢ (Load Na1Ord (ptr_mty MKVt) "b0") in
+      letcalldyn: "r0" := "s0" .{0%nat} [] in
+      let: "b1" := Skip;; &ˢ ("xs" +ₗ #(1 * syn_bsize (boxₛ (dynₛ u32ₛ)))%nat) in
+      let: "s1" := &ˢ (Load Na1Ord (ptr_mty MKVt) "b1") in
+      letcalldyn: "r1" := "s1" .{0%nat} [] in
+      let: "r" := BinOp (IntOp IAddUnchecked u32) "r0" "r1" in
+      return: ["r"].
+
+  Definition sum2_spec : fn_spec [at_locₛ (arrayₛ 2 (boxₛ (dynₛ u32ₛ)))] u32ₛ () :=
+    λ _ post _ '-[xs], λ mask π,
+      let m0 := dyn_model (𝔐:=u32ₛ) (array_to_list xs.2 !!! 0%nat).2 in
+      let m1 := dyn_model (𝔐:=u32ₛ) (array_to_list xs.2 !!! 1%nat).2 in
+      int_in_range u32 m0 ∧ int_in_range u32 m1 ∧ int_in_range u32 (m0 + m1) ∧
+      post (m0 + m1) mask π.
+
+  Lemma sum2_type :
+    typed_val sum2_f ((fn<κ>(∅; &shr{κ} (array_ty 2 box_shape)) → u32t) sum2_spec)
+      (sum2_f, ()).
+  Proof.
+    unfold sum2_f. unlock.
+    opose proof (@type_fn _ _ _ [at_locₛ (arrayₛ 2 (boxₛ (dynₛ u32ₛ)))] u32ₛ () false ()
+      (λ κ, FP ∅ +[&shr{κ} (array_ty 2 box_shape)]%T u32t%T AtomicClosed) sum2_spec _
+      [BNamed "xs"] _ _ _) as H.
+    unlock in H. apply H. clear H.
+    intros κ ϝ k ku wl. destruct wl as [vxs []]. simpl_subst.
+    tyapply typed_body_impl; last first. {
+      tyapply typed_body_tctx_incl.
+      { eapply tctx_incl_trans; [apply tctx_ty_to_vplace|]. apply tctx_vplace_unfold_shr. }
+      (* &xs[0] *)
+      tylet (eapply (type_share_proj_instr _ _ _ vxs (PShr κ PHole) κ
+          (OfTy (array_ty 2 box_shape)) (OfTy (array_ty 2 box_shape)) [PjConstIndex 0]
+          (array_ty 2 box_shape)); [solve_proj_ctx|done|done|by split|simpl; solve_typing..|done]).
+      iIntros (vb0). simpl_subst.
+      (* &**b0 *)
+      tyapply typed_body_tctx_incl.
+      { eapply (tctx_incl_frame_r +[_] +[_]).
+        eapply tctx_incl_trans; [apply tctx_ty_to_vplace|].
+        eapply tctx_incl_trans; [apply tctx_vplace_unfold_shr|].
+        apply (tctx_change_vplace_shr _ _ vb0 κ PHole (OfTy box_shape)
+          (OwnPtrLty 0 (OfTy shape_ty))); [done|done|by intros|solve_lty_wf_to]. }
+      tylet (eapply (type_share_place_instr _ _ _ vb0 (PShr κ (POwn 0 PHole)) κ
+          (OfTy shape_ty) shape_ty (OfTy shape_ty)); [done|by split|simpl; solve_typing..]).
+      iIntros (vs0). simpl_subst.
+      iApply (type_letcall_dyn_shr shape_tr static mk0 0 [] u32ₛ (λ _, +[]) (λ _, u32t) area_spec κ vs0 []);
+        [done|solve_typing|apply lctx_ictx_alive_nil; solve_typing|intros; solve_typing|solve_typing|].
+      iIntros (vr0). simpl_subst.
+      (* &xs[1] *)
+      tylet (eapply (type_share_proj_instr _ _ _ vxs (PShr κ PHole) κ
+          (OfTy (array_ty 2 box_shape)) (OfTy (array_ty 2 box_shape)) [PjConstIndex 1]
+          (array_ty 2 box_shape)); [solve_proj_ctx|done|done|by split|simpl; solve_typing..|done]).
+      iIntros (vb1). simpl_subst.
+      (* &**b1 *)
+      tyapply typed_body_tctx_incl.
+      { eapply (tctx_incl_frame_r +[_] +[_]).
+        eapply tctx_incl_trans; [apply tctx_ty_to_vplace|].
+        eapply tctx_incl_trans; [apply tctx_vplace_unfold_shr|].
+        apply (tctx_change_vplace_shr _ _ vb1 κ PHole (OfTy box_shape)
+          (OwnPtrLty 0 (OfTy shape_ty))); [done|done|by intros|solve_lty_wf_to]. }
+      tylet (eapply (type_share_place_instr _ _ _ vb1 (PShr κ (POwn 0 PHole)) κ
+          (OfTy shape_ty) shape_ty (OfTy shape_ty)); [done|by split|simpl; solve_typing..]).
+      iIntros (vs1). simpl_subst.
+      iApply (type_letcall_dyn_shr shape_tr static mk0 0 [] u32ₛ (λ _, +[]) (λ _, u32t) area_spec κ vs1 []);
+        [done|solve_typing|apply lctx_ictx_alive_nil; solve_typing|intros; solve_typing|solve_typing|].
+      iIntros (vr1). simpl_subst.
+      tylet (apply (type_add_unchecked_instr u32 vr0 vr1)).
+      iIntros (vr). simpl_subst.
+      tyexact type_jump.
+      { apply fn_cctx_ret. }
+      { solve_typing. }
+      { apply resolve_tctx_just. }
+      { reflexivity. }
+    }
+    intros post [xs []] mask π. simpl.
+    rewrite /fn_spec_opt /trans_upper /trans_tail /tr_ret /area_spec /sum2_spec /=.
+    intros (? & ? & ? & ?). split_and!; done || lia.
   Qed.
 End dyn_examples.
