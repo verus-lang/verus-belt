@@ -302,11 +302,8 @@ Section pctx_read.
   Qed.
 
   Lemma pctx_slft_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) κ :
-    pctx_no_shr K1 → pctx_slft (pctx_app K1 K2) κ = pctx_slft K2 (pctx_slft K1 κ).
-  Proof.
-    induction K1 in K2, κ |- *; simpl; [done|auto|auto|auto| |done|done|naive_solver..].
-    intros HK. auto.
-  Qed.
+    pctx_slft (pctx_app K1 K2) κ = pctx_slft K2 (pctx_slft K1 κ).
+  Proof. induction K1 in K2, κ |- *; simpl; auto. Qed.
   (** The refinement below a root pointer of a context whose hole is a leaf of the
       refinement (e.g. a shared reference). *)
   Lemma pctx_vrfn_app_leaf {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) `{!PctxVRoot K1} (K2: pctx ℭ 𝔅) x ζm r :

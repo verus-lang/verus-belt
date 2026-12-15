@@ -28,10 +28,6 @@ Implicit Type (𝔄 𝔅 ℭ: syn_type) (𝔄l 𝔅l: syn_typel).
 Section pctx_laws.
   Context `{!typeG Σ}.
 
-  Lemma pctx_app_assoc {𝔇 ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) (K3: pctx 𝔇 ℭ) :
-    pctx_app (pctx_app K1 K2) K3 = pctx_app K1 (pctx_app K2 K3).
-  Proof. induction K1 in K2, K3 |- *; simpl; by rewrite ?IHK1. Qed.
-
   Lemma pctx_set_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) x y :
     pctx_set (pctx_app K1 K2) x y = pctx_set K1 x (pctx_set K2 (pctx_get K1 x) y).
   Proof. induction K1 in K2, x, y |- *; simpl; by rewrite ?IHK1. Qed.

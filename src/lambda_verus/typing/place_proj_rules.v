@@ -580,9 +580,19 @@ Section proj_whole.
         [|by rewrite pctx_vptr_shr_pctx Hm Hk].
       exact (type_share_place_instr E L I _ (PShr α K') α (OfTy ty) ty (OfTy ty) HS
         (conj eq_refl eq_refl) Incl Alv). }
-    (* Below a fat referent, a place that does not need its metadata is sized. *)
+    destruct (pctx_lown K') eqn:Hlo.
+    { (* The whole pointee of a box: the box loaded from the address of its hole. *)
+      destruct (pctx_lown_split K' Hlo) as (n & K2 & ->).
+      rewrite pctx_mflag_app in Hm. cbn [pctx_mflag] in Hm.
+      cbn [pctx_blft] in Incl. rewrite pctx_slft_app in Incl. cbn [pctx_slft] in Incl.
+      rewrite -pctx_ptr_pctx.
+      apply (type_share_vplace_pbox_root_addr_instr E L I l pm α K2 n (OfTy ty) α Incl Alv Hm).
+      by eapply (pctx_lnend_app_l K2 (POwn n PHole)). }
+    (* Below a fat referent, a place that does not need its metadata (and is not the whole
+       pointee of a box) is sized. *)
     have ?: Sized 𝔅.
-    { move: HS. rewrite /pctx_shr_bor_ok /Sized /=. destruct (syn_sized 𝔅); [done|].
+    { move: HS. rewrite /pctx_shr_bor_ok /Sized /= Hlo !andb_false_r !orb_false_r.
+      destruct (syn_sized 𝔅); [done|].
       destruct (syn_kind 𝔅) eqn:Hk𝔅; [done| |done]. simpl. intros Hf.
       apply Is_true_true_1, orb_true_iff in Hf as [Hf|Hf].
       - rewrite pctx_sfat_mflag in Hm; [done|done|by rewrite Hk𝔅].
