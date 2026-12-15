@@ -477,7 +477,7 @@ Section pctx_fun.
   (** An unsized pointee of an owned pointer is aligned. *)
   Lemma oroot_ok_falign {𝔄} l (x: ~~𝔄) :
     oroot_ok l x → syn_sized 𝔄 ∨ loc_aligned l (syn_align 𝔄).
-  Proof. intros [_ [?|(_ & _ & ? & _)]]; by [left|right]. Qed.
+  Proof. intros [_ [?|(_ & _ & ? & _)]]; [by left|right; by eapply lm_vmty_aligned]. Qed.
 
   Lemma lty_is_cpd_plug_nonempty' {𝔅 𝔄} (K: pctx 𝔅 𝔄) lt :
     pctx_nonempty K → lty_is_cpd (pctx_plug K lt).
@@ -3097,7 +3097,7 @@ Section vroot.
   Proof. rewrite vroot_bframe_x. apply pctx_obgownx_mode_le. Qed.
   Lemma vroot_bframe_hfat_kind {𝔅 𝔄} (K: pctx 𝔅 𝔄) n pm x ζm r tπh Xh bkh bs d g tid l :
     vroot_bframe K n pm x ζm r tπh Xh bkh bs d g tid l -∗
-    ⌜pctx_fat K true = false → pctx_hfat K true = true → syn_sized 𝔅 ∨ syn_kind 𝔅 = MKLen⌝.
+    ⌜pctx_fat K true = false → pctx_hfat K true = true → syn_sized 𝔅 ∨ syn_kind 𝔅 ≠ MKThin⌝.
   Proof. rewrite vroot_bframe_x. apply pctx_obgownx_hfat_kind. Qed.
   Lemma vroot_bframe_depth_mono {𝔅 𝔄} (K: pctx 𝔅 𝔄) n pm x ζm r tπh Xh bkh bs d g d' g' tid l :
     d ≤ d' → g ≤ g' →

@@ -814,6 +814,12 @@ methods (`&self`, `&mut self`; `self: Box<Self>` can be added). Recommended as l
   -∗ syn_vt_own x`. `syn_vts`, `pm_vts`, `vt_own` and `syn_vt_own` are printed definitions.
   The new fields of existing records and classes are confirmed: `st_gho_vt` (`simple_type`),
   `pt_novts` (`plain_type`), `gt_novts` (`ghost_type`) and `syn_iso_vts` (`Isoₛ`).
+- Nested `Box<dyn>` places (user, 2026-12-14): option (b). The vtable of a trait-object root
+  is carried in the facts of the own node (e.g. inside `oroot_fr`); `size_expr` gets a
+  trait-object case (the state-reading `SizeOfOp` of D4 (b)); `lty_mfreeb` is not restricted
+  for pointees of kind `MKVt`; `oroot_ok` carries the value-dependent alignment for trait
+  objects. Standing principle: no conditions that prohibit `dyn` on printed typing rules or
+  definitions.
 
 Findings of stage 3 (implementation, `typing/dyn.v`):
 - The receiver of a method as seen by its specification is `recv_arg r 𝔐`: the current model

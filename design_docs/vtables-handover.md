@@ -12,10 +12,10 @@ and the next steps, so that the work can be continued from a clean commit.
 | 1 language | done (commit "vtables stage 1: …"; full `make -j16` green) |
 | 2 syntactic type | done (commit "vtables stage 2: …"; full `make -j16` green) |
 | 3 semantic type | done (commit "vtables stage 3: …"; full `make -j16` green); `dyn_subtype` moved to D8 (`vtables.md` §11) |
-| 4 `&shr` / `Box` rules | in progress: parts 1-4 (see "Stage 4 (part 4)"; full `make -j16` green); open: the fat roots (first attempt and its blocker: "Fat roots: first attempt") |
-| 6 examples, docs | in part: `typing/examples/dyn.v` without the method call through a `Box<dyn>` (needs the fat roots), manifest entries, `minirust-ops.md` rows (see "Stage 6 (part 1)") |
+| 4 `&shr` / `Box` rules | done: parts 1-5 (part 5: the fat roots, "Fat roots (stage 4, part 5)"; full `make -j16` green) |
+| 6 examples, docs | in part: `typing/examples/dyn.v` (with `boxed_area`, the method call through a `Box<dyn>`; without `sum2`, see "Next steps"), manifest entries, `minirust-ops.md` rows (see "Stage 6 (part 1)") |
 | 5 `&mut dyn` calls | not started |
-| dyn tails | not started (decided 2026-12-14, `vtables.md` §11) |
+| dyn tails | not started: blocked on the tail offset ("Dyn tails: blocked on a design choice") |
 | D8 `&mut T → &mut dyn` | decided (a); the pins exist (stage 4 part 2); `dyn_subtype` done (part 3); the rule not started |
 
 ## Stage 1: what it contains
@@ -313,62 +313,85 @@ User decisions of 2026-12-14 (second batch) are recorded in `vtables.md` §11.
 - `minirust-ops.md`: the rows `VTablePointer`, `VTableMethodLookup`, `ComputeSize` /
   `ComputeAlign`, `ConstructWidePointer`, and the deviations of trait objects.
 
-## Fat roots: first attempt (not committed, `~/vb-scratch/vtables-wip-fatroots.patch`)
+## Fat roots (stage 4, part 5): what it contains
 
-The patch replaces `syn_kind 𝔄 = MKLen` by `syn_kind 𝔄 ≠ MKThin` in the unsized disjunct of
-`oroot_ok` / `oroot_okm` (`ltype.v`), in `oroot_ok_vvalid`, `oroot_own_ty_frz_inv`, in the
-premises `syn_sized 𝔄 ∨ syn_kind 𝔄 = MKLen` of the printed box/place rules
-(`tctx_own_to_oplace_gen`, `tctx_unfold_oplace_own`, `ownptr_ofty_unfold_bown(1)`,
-`vplace_conv_own_unfold(_uniq)`, `ghost_unfold_vplace_own_any`,
-`type_unfold_vplace_own_any_instr`) and in the invariants (`pctx_obgownb_hfat_kind`,
-`pctx_own_hfat_kind`, `pctx_tree.v`, `pctx_acc.v`); in `pctx_shr_bor_ok` (tail case) and
-`pctx_uniq_bor_ok` (`if syn_kind 𝔅 is MKThin then false else true`), and in the premises of
-`type_share_vplace_fat_instr`, `type_share_vplace_fat_blk`, `pctx_sfat_mflag`, the
-`place_puniq.v` borrow lemmas and `place_two_phase.v`. The alignment in `oroot_ok` stays the
-static `syn_align 𝔄` (1 for a trait object). With this, `ltype.v` … `pctx_acc.v`,
-`place_own.v`, `place_proj_cases.v`, `place_puniq.v`, `place_fat.v` and `place_resolve.v`
-build. Findings:
-- `wp_drop_boxes` (`place_resolve.v`): a nested box of a trait object inside a place would
-  have to be freed by `size_expr`, which (as `vtables.md` §13 says) has no trait-object case
-  and no vtable at hand. The patch makes `lty_mfreeb (OwnPtrLty _ lt)` false for a pointee of
-  kind `MKVt` (such a box is folded back and freed by `type_delete_own_dyn_instr`). This
-  changes a printed definition (the printed drop and forget rules do not apply to a place
-  with an unfolded nested `Box<dyn>`; before the patch such a place could not exist).
-- **Blocker** `type_forget_oplace_uninit_gen_instr` (`place_forget_gen.v`, printed; forget (a)
-  of §11 says it must work for `Box<dyn>` places): at a trait-object root, the new
-  uninitialized leaf needs (1) the vtable of the metadata (the law: `syn_vt_own` of
-  `uninit`), and (2) the value-dependent alignment of `lm_vmty (uninit_meta (LMDyn u)) pm`,
-  which is `mty_align` of the concrete type. (1) can come from the ownership of the old leaf
-  (a lemma `ltype_own_gcp … ⊢ ◇ pm_vt_own (prfn_pmeta r)` by induction on `lt`, real cases
-  `OfTy` and `MaybeMoved`; `lm_valid` excludes `GStructLty` with a dyn tail for now), but
-  (2) is not in the memory (`lty_omem`) nor in the root facts with the static alignment. So
-  `oroot_ok` needs the value-dependent alignment for trait objects, as planned in "Next
-  steps": e.g. a fifth conjunct `loc_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm))` of the
-  unsized disjunct (equal to `syn_align 𝔄` without trait objects, `lm_vmty_align`), provided
-  by `oroot_own_ty_frz_inv` from `vbytes_frz` and kept by the retyping lemmas
-  (`oroot_okm_ulm`, `pctx_retype.v`). Not done.
-- Not yet checked: the files after `place_forget_gen.v` (`place_res_ops.v`,
-  `slice_own_place.v`, `place_share_comp.v`, `place_ghost.v`, …) and the `&*b` / `&mut *b`
-  of a `Box<dyn>` root (`type_share_place_instr` at `POwn 0 PHole`, `type_borrow_place_instr`).
+User decision of 2026-12-14 (recorded in `vtables.md` §11): nested `Box<dyn>` places by option
+(b), no restriction of `lty_mfreeb`.
+- The unsized disjunct of `oroot_ok` / `oroot_okm` (printed `oroot_ok`) is for every kind other
+  than `MKThin`, with the value-dependent alignment `mty_align (syn_vmty x)` (resp.
+  `mty_align (lm_vmty (syn_meta 𝔄) pm)`) instead of the static `syn_align 𝔄`
+  (`lm_vmty_aligned` gives the static one, `lm_vmty_aligned_nodyn` the converse without trait
+  objects). The premises `syn_sized 𝔄 ∨ syn_kind 𝔄 = MKLen` of the box/place rules and
+  invariants (the list of the first attempt) became `syn_sized 𝔄 ∨ syn_kind 𝔄 ≠ MKThin`
+  (weaker), as `pctx_shr_bor_ok` (ltail case), `pctx_uniq_bor_ok`, `type_share_vplace_fat_*`,
+  `borrow_wp_fat`, `type_two_phase_borrow_vplace_fat_instr`, `type_drop_oplace_fat_instr`,
+  `type_drop_oplace_fat_deep_instr` (`syn_kind 𝔄 = MKLen` → `≠ MKThin`).
+- The vtable is in the own-node facts: `oroot_fr n x l` / `oroot_frm 𝔄 n pm l` are
+  `freeable_sz … ∗ ▷ pm_vt_own pm` (the vtable one later below the block, as the ownership of
+  the pointee in `own_ty`; it comes from `ty_gho_own_pm_vt` at `oroot_own_ty_frz_inv`). Both
+  are `Typeclasses Opaque` (the later of the vtable is kept when laters are stripped from a
+  context); `oroot_fr_sized`, `oroot_fr_slice` are `⊣⊢`; `oroot_frm_sized` and `uninit_own_nodyn` deleted (unused).
+  `syn_vts_pmeta`, `syn_vt_own_pmeta` moved to `type.v`.
+- `size_expr` loads the metadata at `ptr_mty (syn_kind 𝔄)` (the trait-object case); the size
+  is computed by `wp_size_of_pm` (`lpath.v`: from the length, or the vtable through
+  `ls_size_align_lm_vt` and `wp_vt_op`; the vtable is passed with the pointer, under the
+  later stripped at the load, `wp_ptr_vload_pm`). `wp_drop_boxes` and
+  `type_drop_oplace_fat_gen` use it; `lty_mfreeb` is unchanged.
+- `type_forget_oplace_uninit_gen_instr` (unchanged statement) at a trait-object hole: the
+  alignment from the root facts, the vtable of the new uninitialized leaf from the own-node
+  facts (`pctx_own_hfat_vt`, `vroot_bframe_hfat_vt_root`: at the laters of the hole).
+  `ltype_obown_ofty_plain` takes values that are MiniRust values tagged by the metadata
+  (`fv_tag`).
+- Printed statements changed (all weakenings of premises or the trait-object case of a
+  definition): `oroot_ok` (kind `≠ MKThin`, value-dependent alignment), `pctx_shr_bor_ok`,
+  `pctx_uniq_bor_ok`, `size_expr` (the load at `ptr_mty (syn_kind 𝔄)`), the premises of
+  `tctx_own_to_oplace_gen`, `type_unfold_vplace_own_any_instr`, `type_drop_oplace_fat_instr`
+  (and of the other rules listed above); a new `!assumptions` line for `boxed_area_type`.
+- `typing/examples/dyn.v`: `boxed_area` (`b.area()` for `b: Box<dyn Shape>`:
+  `tctx_own_to_oplace_gen`, `type_share_place_instr` at `POwn 0 PHole`, `type_letcall_dyn_shr`,
+  `unblock_tctx_oplace_shr`, `type_delete_own_dyn_instr`).
+
+## Dyn tails: blocked on a design choice (not started)
+
+The offset of the unsized tail of a struct is static everywhere below the language:
+`tstruct_goffs L 𝔄l` ends with `hl_tail_off (struct_hlay L …) (syn_align 𝔗)` (`bytes_layout.v`),
+used by the ownership of `gstructₛ` values with a tail (`tstruct_ty.v`, `tstruct_fields.v`), by
+`struct_goff` / `struct_goffs` of the place layer (`GPField` frames, `pctx_loc`, `pctx_vexpr`,
+`lty_omem`, the struct unfold/fold rules) and by the place programs. For a slice tail this is
+MiniRust's offset (the alignment of a slice is static). For a trait-object tail, MiniRust's
+`PlaceExpr::Field` (`spec/lang/step/expressions.md`, `eval_place` of `Field`) computes the tail
+offset as `sized_head_layout.tail_offset(compute_align(tail layout, metadata))`, i.e. from the
+alignment in the vtable, while `syn_align (dynₛ 𝔐) = 1`; the value-dependent MiniRust type of
+such a struct (`lm_vmty` of `LMTail`) already uses the dynamic alignment. Undoing the stage-2
+restriction of `lm_wf` / `lm_wfb` / `gtail_meta` therefore makes the struct type with a
+trait-object tail and every struct place rule with an unsized tail wrong unless the tail offset
+becomes value-dependent. Options:
+- (a) value-dependent tail offsets: `tstruct_goffs` / `struct_goff` take the metadata of the
+  value (`hl_tail_off H (mty_align (lm_vmty tm pm))`), threaded through the bytes layer, the
+  struct types and the place layer (the `GPField` frames already carry the metadata through
+  `pctx_rpmeta`); the place programs of a dyn tail compute the offset at run time
+  (`AlignOfOp` of the vtable, as MiniRust); large refactor of `bytes_layout.v`,
+  `tstruct_*.v`, `lpath.v`, `pctx_*.v`, `place_*.v`;
+- (b) dyn tails at the layout and type level only (layouts, `SizeOfOp` through `LSTail`,
+  uninitialized memory and cells, the struct type with a dyn tail, `Box<S>`/`&S`, unsizing),
+  with no place projections into such a struct (its value is shared/borrowed/moved whole); the
+  struct type's ownership still needs (a)'s value-dependent offset for its tail field, but the
+  place layer would not;
+- (c) keep the stage-2 restriction (no dyn tails; D5 as originally decided).
 
 ## Next steps
 
-1. Fat roots (stage 4): restart from `~/vb-scratch/vtables-wip-fatroots.patch` (section "Fat
-   roots: first attempt"), add the value-dependent alignment of a trait object to `oroot_ok`
-   / `oroot_okm`, then finish `type_forget_oplace_uninit_gen_instr` at a trait-object root
-   (the vtable from the old leaf, the alignment from the root facts), and continue the build
-   from `place_forget_gen.v`. Then check `&*b` / `&mut *b` of a `Box<dyn>` root
-   (`type_share_place_instr` / `type_borrow_place_instr` at `POwn 0 PHole`) and add the
-   method call through a box to `examples/dyn.v` (`sum2` of `vtables.md` §10).
-2. Dyn tails (`vtables.md` §11): undo the stage-2 restriction of `lm_wf` / `lm_wfb` /
-   `gtail_meta`; `ls_size_align` already recurses through `LSTail` into `LSDyn`; the
-   value-dependent alignment of a tail (`lm_vmty` of `LMTail` uses `mty_align` of the tail's
-   value-dependent type, which for uninitialized memory of a trait object, `pad_mty`, is 1:
-   to be reconciled with the vtable's alignment); places: head fields and the dyn tail as a
-   leaf; `type_delete_own_uninit_instr` for a dyn tail (now `LMDyn` only).
-3. Stage 5 (`&mut dyn` calls, the dependent transform of `uniq_util.v`), then the D8 rule
+1. Dyn tails (`vtables.md` §11): blocked on the choice above ("Dyn tails: blocked on a design
+   choice").
+2. Stage 5 (`&mut dyn` calls, the dependent transform of `uniq_util.v`), then the D8 rule
    `&mut T → &mut dyn` (finding of part 3: a relational variant of
-   `uniq_body_transform_bdep`).
+   `uniq_body_transform_bdep`). `&mut *b` at a `Box<dyn>` root is the generic
+   `type_borrow_place_instr` at `POwn 0 PHole` (its premises allow a trait-object leaf since
+   part 5; not yet exercised by an example).
+3. Examples: `sum2` of `vtables.md` §10 over `&[Box<dyn Shape>; 2]` needs `&**xs[i]`, the whole
+   pointee of a box below a shared reference; `pctx_shr_bor_ok` has no case for it (also not
+   for slices: `&**b` for `b: &Box<[i32]>`), so it is a new rule, not a dyn-specific gap.
+   `boxed_area` shows the method call through a `Box<dyn>`.
 4. Closing: merge `origin/main` (regenerate `interface.md` on conflicts; `MINIRUST_SRC` for
    the `@minirust` attribute), `make clean && make -j16`, `make -j16 vos && make -j16 vok`,
    `make interface`, `make interface-axioms`, `tools/unused_items.py`,

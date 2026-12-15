@@ -40,10 +40,6 @@ Section uninit.
     destruct (syn_pmeta x); [done|done|done].
   Qed.
 
-  Lemma uninit_own_nodyn (lm: wf_ulm) x d g tid :
-    lm_kind (`lm) ≠ MKVt → (uninit lm).(ty_gho_own) x d g tid ⊣⊢ True.
-  Proof. apply uninit_vt_own_nodyn. Qed.
-
   Lemma uninit_shr_nodyn (lm: wf_ulm) κ x d g tid :
     lm_kind (`lm) ≠ MKVt → ⊢ (uninit lm).(ty_shr) κ x d g tid.
   Proof.

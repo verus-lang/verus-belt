@@ -72,27 +72,6 @@ Section pcell.
   Qed.
   Next Obligation. intros. by iIntros "[_ $]". Qed.
 
-  (** The trait-object metadata of the metadata of a value are among its trait-object
-      metadata. *)
-  Lemma syn_vts_pmeta {𝔄} (x: ~~𝔄) : pm_vts (syn_pmeta x) ⊆ syn_vts x.
-  Proof.
-    move: 𝔄 x. fix FIX 1. intros 𝔄; destruct 𝔄; intros x;
-      try (clear FIX; first [done|apply list_subseteq_nil]).
-    destruct b; [|clear FIX; apply list_subseteq_nil]. simpl.
-    induction l as [|𝔅 l IH]; [apply list_subseteq_nil|]. destruct x as [y x]. simpl.
-    specialize (IH x).
-    destruct (plist_to_list (pmap (λ 𝔅 x0, @syn_pmeta 𝔅 x0) x)) as [|p ps] eqn:E.
-    - simpl. etrans; [apply FIX|]. apply list_subseteq_app_l, reflexivity.
-    - simpl. etrans; [apply IH|]. apply list_subseteq_app_r, reflexivity.
-  Qed.
-
-  Lemma syn_vt_own_pmeta {𝔄} (x: ~~𝔄) : syn_vt_own x -∗ pm_vt_own (syn_pmeta x).
-  Proof.
-    rewrite /syn_vt_own /pm_vt_own !big_sepL_forall. iIntros "#H" (k vm Hk).
-    apply elem_of_list_lookup_2, syn_vts_pmeta, elem_of_list_lookup in Hk as [k' Hk'].
-    by iApply "H".
-  Qed.
-
   Lemma pcell_vt_own_pmeta (lm: wf_lm) (g: ~~(pcellₛ lm)) : syn_vt_own g ⊣⊢ pm_vt_own (syn_pmeta g).
   Proof. done. Qed.
 

@@ -327,7 +327,7 @@ Section two_phase.
       [borrow_wp_fat]), with [PctxUExcl K]. *)
   Lemma type_two_phase_borrow_vplace_fat_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
       `{!PctxUExcl K} α κ' (ty: type 𝔅) :
-    pctx_ltail K = true → syn_kind 𝔅 = MKLen →
+    pctx_ltail K = true → syn_kind 𝔅 ≠ MKThin →
     lctx_lft_alive E L (pctx_lft K ⊓ κ') → lctx_lft_incl E L α (pctx_blft K) →
     lctx_lft_incl E L κ' α → elctx_sat E L (ty_outlives_E ty α) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy ty)]

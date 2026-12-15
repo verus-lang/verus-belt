@@ -3074,7 +3074,7 @@ Section pctx.
   Lemma pctx_obgownb_hfat_kind {iv: bool} {o v: bool} {𝔅 𝔄} bk (K: pctx 𝔅 𝔄) n pm m x ζm q r tπh Xh
       bkh tπ d g tid l :
     pctx_obgownb bk o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l -∗
-    ⌜pctx_fat K v = false → pctx_hfat K v = true → syn_sized 𝔅 ∨ syn_kind 𝔅 = MKLen⌝.
+    ⌜pctx_fat K v = false → pctx_hfat K v = true → syn_sized 𝔅 ∨ syn_kind 𝔅 ≠ MKThin⌝.
   Proof.
     induction K in bk, iv, v, m, x, q, r, tπh, tπ, d, l |- *; simpl; try (by iIntros "[]").
     - iIntros "_"; iPureIntro; by intros ->.
@@ -3104,7 +3104,7 @@ Section pctx.
 
   Lemma pctx_own_hfat_kind {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) n pm m x ζm q d g tid l :
     pctx_ogown o v iv K n pm m x ζm q d g tid l -∗
-    ⌜pctx_fat K v = false → pctx_hfat K v = true → syn_sized 𝔅 ∨ syn_kind 𝔅 = MKLen⌝.
+    ⌜pctx_fat K v = false → pctx_hfat K v = true → syn_sized 𝔅 ∨ syn_kind 𝔅 ≠ MKThin⌝.
   Proof. iIntros "(% & % & % & % & % & A)". by iApply pctx_obgownb_hfat_kind. Qed.
 
   Lemma shr_root_expr_sized 𝔄 e : syn_sized 𝔄 → shr_root_expr 𝔄 e = e.
@@ -3549,19 +3549,87 @@ Section pctx.
     WP shr_root_expr 𝔄 e @ E {{ w, ⌜w = #l⌝ ∗ P }}.
   Proof. apply wp_root_pm, syn_kind_pmeta. Qed.
 
-  (** The load of a pointer of metadata [syn_pmeta x] from its cell, at the MiniRust type of
-      its referent (a fat pointer for a slice). *)
+  (** MiniRust's [ComputeSize] / [ComputeAlign] of a valid layout at a metadata whose
+      trait-object metadata have their vtables at [vtl]: the size and the alignment of the
+      value-dependent MiniRust type. *)
+  Lemma ls_size_align_lm_vt vtl lm pm :
+    lm_kind lm = pm_kind pm → lm_valid lm →
+    (∀ vt m, pm = PMVt vt m →
+      mty_wf m ∧ ∃ ps, vtl vt = Some (VTable (mty_size m) (mty_align m) ps)) →
+    ls_size_align vtl (lm_strategy lm) (pm_mval pm) =
+      Some (mty_size (lm_vmty lm pm), mty_align (lm_vmty lm pm)).
+  Proof.
+    intros Hk Hv Hvt. destruct (lm_hasdyn lm) eqn:Hd.
+    2:{ by rewrite ls_size_align_lm // lm_vmty_align. }
+    induction lm as [sm|em|H hms tm IH|k|u]; cbn [lm_hasdyn lm_kind] in *; try done.
+    - cbn [lm_strategy ls_size_align]. rewrite IH //.
+    - destruct pm as [| |vt m]; try done. destruct (Hvt vt m) as [Hwf [ps Hl]]; [done|].
+      cbn [lm_strategy ls_size_align pm_mval lm_vmty]. rewrite Hl /= /vt_mty.
+      have -> : mty_wfb m = true by apply Is_true_true, mty_wfb_correct.
+      by destruct u.
+  Qed.
+
+  (** MiniRust's [ComputeSize] of the layout of [𝔄] at the metadata of a fat pointer [e] to a
+      valid pointee: from the length of a slice, or from the vtable of a trait object (owned
+      by [pm_vt_own], given with the pointer under a later). *)
+  Lemma wp_size_of_pm {𝔄} E (e: expr) (l l': loc) (pm: ptr_meta) (P: iProp Σ) :
+    syn_vsized 𝔄 → pm_kind pm = syn_kind 𝔄 → syn_kind 𝔄 ≠ MKThin →
+    ptr_valid_range l' (syn_msize 𝔄 pm) →
+    WP e @ E {{ w, ⌜w = MLitV (ptr_value l pm)⌝ ∗ P ∗ ▷ pm_vt_own pm }} -∗
+    WP UnOp (SizeOfOp (lm_strategy (syn_meta 𝔄))) (Proj 1 e) @ E
+      {{ w, ⌜w = #(syn_msize 𝔄 pm)⌝ ∗ P }}.
+  Proof.
+    iIntros (Hv Hk Hnt Hr) "WP". wp_bind (Proj _ _). wp_bind e.
+    iApply (wp_wand with "WP"). iIntros (?) "(-> & P & #Vt)".
+    destruct pm as [|n|vt m]; [by rewrite -Hk in Hnt| |].
+    - eapply (tac_wp_pure []); [apply (pure_proj 1 [VPtr l; VInt (Z.of_nat n)] (VInt (Z.of_nat n)))
+        |done|tc_solve|].
+      simpl. iApply wp_value.
+      have Hsz := ls_size_align_msize no_vtables 𝔄 (PMLen n) l' Hv Hk ltac:(by rewrite -Hk) Hr.
+      eapply (tac_wp_pure []); [apply pure_un_op; by rewrite /= Hsz|done|tc_solve|].
+      simpl. iApply wp_value. by iFrame.
+    - eapply (tac_wp_pure []); [apply (pure_proj 1 [VPtr l; VPtr vt] (VPtr vt))|done|tc_solve|].
+      simpl. iApply wp_value.
+      rewrite /pm_vt_own /=. iDestruct "Vt" as "[[%Hwf [%ps Hvt]] _]".
+      rewrite (syn_msize_vmty 𝔄) //.
+      have Hval : lm_valid (syn_meta 𝔄).
+      { eapply (lm_vmty_invalid_size l'). by rewrite -syn_msize_vmty. }
+      iApply (wp_vt_op with "Hvt"); [|by iIntros "!> _"; iFrame].
+      have Hd : lm_hasdyn (syn_meta 𝔄) = true.
+      { destruct (lm_hasdyn (syn_meta 𝔄)) eqn:Hd; [done|].
+        exfalso. apply (lm_kind_vt_invalid (syn_meta 𝔄)); [by rewrite -syn_kind_meta -Hk|done|done]. }
+      rewrite /vt_op_eval ls_dyn_strategy Hd.
+      rewrite (ls_size_align_lm_vt _ _ (PMVt vt m)) //; [by rewrite -syn_kind_meta|].
+      intros ?? [= <- <-]. split; [done|]. exists ps. by rewrite decide_True.
+  Qed.
+
+  (** The load of a pointer of metadata [pm] from its cell, at the MiniRust type of its
+      referent (a fat pointer for a slice or a trait object); a later of [Q] is stripped at the
+      load. *)
+  Lemma wp_ptr_vload_pm {𝔄} E (e: expr) (l l': loc) (pm: ptr_meta) (P Q: iProp Σ) :
+    pm_kind pm = syn_kind 𝔄 →
+    WP e @ E {{ w, ⌜w = #l⌝ ∗ P ∗ ▷ Q }} -∗ ptr_vcell l l' pm -∗
+    WP Load Na1Ord (ptr_mty (syn_kind 𝔄)) e @ E
+      {{ w, ⌜w = MLitV (ptr_value l' pm)⌝ ∗ P ∗ ptr_vcell l l' pm ∗ Q }}.
+  Proof.
+    iIntros (Hk) "WP (%bs & Hbs & %Hbs & %Hal)".
+    wp_bind e. iApply (wp_wand with "WP").
+    iIntros (v) "(-> & P & Q)". rewrite /ptr_vbytes Hk in Hbs.
+    iApply (wp_load_na with "Hbs"); [by rewrite mty_align_ptr_mty|exact Hbs|].
+    iIntros "!> Hbs". iSplit; [done|]. iFrame "P Q". iExists bs. iFrame. iPureIntro.
+    by rewrite /ptr_vbytes Hk.
+  Qed.
+
+  (** The load of a pointer of metadata [syn_pmeta x] from its cell. *)
   Lemma wp_ptr_vload {𝔄} E (e: expr) (l l': loc) (x: ~~𝔄) (P: iProp Σ) :
     WP e @ E {{ w, ⌜w = #l⌝ ∗ P }} -∗ ptr_vcell l l' (syn_pmeta x) -∗
     WP Load Na1Ord (ptr_mty (syn_kind 𝔄)) e @ E
       {{ w, ⌜w = MLitV (ptr_value l' (syn_pmeta x))⌝ ∗ P ∗ ptr_vcell l l' (syn_pmeta x) }}.
   Proof.
-    iIntros "WP (%bs & Hbs & %Hbs & %Hal)".
-    wp_bind e. iApply (wp_wand with "WP").
-    iIntros (v) "[-> P]". rewrite /ptr_vbytes syn_kind_pmeta in Hbs.
-    iApply (wp_load_na with "Hbs"); [by rewrite mty_align_ptr_mty|exact Hbs|].
-    iIntros "!> Hbs". iSplit; [done|]. iFrame "P". iExists bs. iFrame. iPureIntro.
-    by rewrite /ptr_vbytes syn_kind_pmeta.
+    iIntros "WP Pt". iApply (wp_wand with "[WP Pt]").
+    { iApply (wp_ptr_vload_pm (𝔄:=𝔄) _ _ _ _ _ P True%I with "[WP] Pt"); [apply syn_kind_pmeta|].
+      iApply (wp_wand with "WP"). iIntros (?) "[-> P]". by iFrame. }
+    by iIntros (?) "($ & $ & $ & _)".
   Qed.
 
   (** ** The evaluation contexts of the root in the programs of a place

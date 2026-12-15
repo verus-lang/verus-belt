@@ -80,6 +80,7 @@
 !assumptions lrust.typing.examples.fn_ptr.main_f_type -- function pointers: `&ᶠ`, a call through a pointer (`apply(inc, 41)`)
 !assumptions lrust.typing.examples.dyn.two_type -- trait objects: vtables, `&T → &dyn`, method calls through `&dyn` (`total(x, y)`)
 !assumptions lrust.typing.examples.dyn.boxed_type -- trait objects: `Box<T> → Box<dyn>`, the free of a `Box<dyn>`
+!assumptions lrust.typing.examples.dyn.boxed_area_type -- trait objects: a `Box<dyn>` as an owned place, `&*b` and a method call through it, the free of the box
 !assumptions lrust.typing.examples.unwind.catch_type -- catching unwinding, resolving a borrow on the unwind path
 !assumptions lrust.typing.examples.get_some_first.get_some_first_type -- `&uniq` into an enum
 !assumptions lrust.typing.examples.discr_frozen.get_or_zero2_pb_type -- frozen discriminant
@@ -862,7 +863,7 @@ check type_unsize_shr_path_instr -- `type_unsize_shr_instr` with the length give
 check type_unsize_uniq_instr -- unsizing `&uniq [T; n]` to `&uniq [T]` (the borrow is replaced; the final array, as a list, is the final slice: no default)
 check uniq_bor_future_pmeta -- the final value of a unique borrow in the context has the metadata of its current value (the constraint of its prophecy variable, as a hypothesis); for a slice, `uniq_bor_future_len`: the length
 check ptr_load_expr -- the address of the referent of a pointer stored at `e`: the load of a pointer of the metadata kind of the referent and its address (`Load Na1Ord MPtr e` for a sized referent); used by `pctx_expr` at every pointer step (`POwn`, `PUniq`, `PShr`, `PResUniq`; a box below a shared reference may point to a slice)
-check oroot_ok -- the facts of the root owned pointer of a place, at the value of its pointee (the range of its value; for a slice, the length in range and the alignment)
+check oroot_ok -- the facts of the root owned pointer of a place, at the value of its pointee (the range of its value; for an unsized pointee, a valid metadata and the value-dependent alignment: that of the vtable for a trait object)
 print pctx_stail -- the hole is on a tail path or on right parts of split slices below the first shared reference of a context (below no resolved unique borrow)
 print pctx_sfat -- a tail path below a shared reference (fields only; no opened node)
 print pctx_rtail -- right parts of split slices below a shared reference (sized elements, siblings of the shape of a split slice, `lty_sshapeb`)
@@ -1574,12 +1575,12 @@ check type_giveup_vplace_uniq_instr -- give up a unique-borrow place in a step (
 
 check type_drop_oplace_instr -- drop an owned place
 check type_uninit_oplace_instr -- forget the contents of an owned place
-check type_drop_oplace_fat_instr -- drop an owned place of an unsized type (a slice place, a struct with an unsized tail): its block at the size computed from the metadata of the root pointer (`root_size_expr`, MiniRust's `ComputeSize`) (nested-box-slice-places.md, N5 (a))
+check type_drop_oplace_fat_instr -- drop an owned place of an unsized type (a slice place, a trait object, a struct with an unsized tail): its block at the size computed from the metadata of the root pointer (`root_size_expr`, MiniRust's `ComputeSize`) (nested-box-slice-places.md, N5 (a))
 check type_drop_oplace_fat_deep_instr -- the same, resolving nested unique borrows (`lty_rslv`)
 print lty_mfreeb -- the memory of a place at a position of given metadata is owned (slice place types and struct tails included; the children at static positions `lty_freeb`)
 print lty_freeb -- the memory of a sized place is owned (the premise of the drop rules of sized places)
 print own_freeb -- the pointee of a box node is freed with the place: its memory is owned and, for a sized pointee, the block has its size
-print size_expr -- the size of the pointee of a pointer in memory: static, or `SizeOfOp` (`lm_strategy`) of the loaded metadata
+print size_expr -- the size of the pointee of a pointer in memory: static, or `SizeOfOp` (`lm_strategy`) of the loaded metadata (the length of a slice, or the vtable of a trait object)
 print drop_boxes -- the program freeing the pointees of the box nodes of a place
 check ls_size_align_msize -- MiniRust's `ComputeSize` of the layout of a type at the metadata of a valid pointee is its size `syn_msize`
 check tctx_drop_vplace_shr -- drop a shared-reference place

@@ -1,5 +1,6 @@
 From iris.proofmode Require Import proofmode.
 From lrust.typing Require Import type programs cont int unit value_ctx minirust_ops function fn_ptr own shr_bor place_read place_pshr vplace dyn dyn_rules.
+From lrust.typing Require Import place_own place_fat place_share place_share_comp.
 From lrust.typing Require Import tyapply.
 From lrust.lang Require Import lang notation new_delete.
 Set Default Proof Using "Type".
@@ -14,6 +15,7 @@ impl Shape for Len { fn area(&self) -> u32 { self.0 } }          // struct Len(u
 fn total(a: &dyn Shape, b: &dyn Shape) -> u32 { a.area() + b.area() }
 fn two(x: &u32, y: &Len) -> u32 { total(x, y) }
 fn boxed(b: Box<u32>) { let d: Box<dyn Shape> = b; drop(d) }
+fn boxed_area(b: Box<dyn Shape>) -> u32 { let r = b.area(); drop(b); r }
 ```
 The model of a shape is its area ([shape_tr] over [u32ₛ]); the impls are [u32t] with the
 views [sq_vw] ([s ↦ s * s]) and [idₛ] ([Len] is represented by its field). [total] calls the
@@ -21,8 +23,8 @@ method through the vtables ([type_letcall_dyn_shr]); its specification sees the 
 [two] allocates the vtables ([type_vt_alloc_instr]) and unsizes the references
 ([type_unsize_dyn_shr_instr]); the result is [x * x + y]. [boxed] unsizes a box
 ([type_unsize_dyn_own_instr]) and frees it with the size of its vtable
-([type_delete_own_dyn_instr]). A method call through a [Box<dyn Shape>] ([&*b] at the
-root of the box place) needs the fat roots of trait objects ([design_docs/vtables-handover.md]). *)
+([type_delete_own_dyn_instr]). [boxed_area] calls the method through a [Box<dyn Shape>]
+([&*b] at the fat root of the box place). *)
 
 Section dyn_examples.
   Context `{!typeG Σ}.
@@ -289,5 +291,67 @@ Section dyn_examples.
     }
     intros post [b []] mask π. simpl.
     rewrite /fn_spec_opt /trans_upper /trans_tail /tr_ret /boxed_spec /=. auto.
+  Qed.
+  (*
+  ```
+  fn boxed_area(b: Box<dyn Shape>) -> u32 { let r = b.area(); drop(b); r }
+  ```
+  The box is an owned place whose leaf at the root is the trait object
+  ([tctx_own_to_oplace_gen]: a fat root); [&*b] shares it whole ([type_share_place_instr] at
+  [POwn 0 PHole]: the shared reference is the wide pointer [b] itself), the method is called
+  through the reference ([type_letcall_dyn_shr]), and after the lifetime the box is unblocked
+  ([unblock_tctx_oplace_shr]) and freed with the size and the alignment of its vtable
+  ([type_delete_own_dyn_instr]).
+  *)
+  Definition boxed_area_f : val :=
+    fn: ["b"] :=
+      Newlft;;
+      let: "s" := &ˢ "b" in
+      letcalldyn: "r" := "s" .{0%nat} [] in
+      Endlft;;
+      delete [UnOp (SizeOfOp LSDyn) (UnOp MetaOp "b"); UnOp (AlignOfOp LSDyn) (UnOp MetaOp "b");
+        UnOp ThinPtrOp "b"];;
+      return: ["r"].
+
+  Definition boxed_area_spec : fn_spec [boxₛ (dynₛ u32ₛ)] u32ₛ () :=
+    λ _ post _ '-[b], λ mask π, int_in_range u32 (dyn_model (𝔐:=u32ₛ) b.2) ∧
+      post (dyn_model (𝔐:=u32ₛ) b.2) mask π.
+
+  Lemma boxed_area_type :
+    typed_val boxed_area_f ((fn(∅; own_ty 0 shape_ty) → u32t) boxed_area_spec) (boxed_area_f, ()).
+  Proof.
+    unfold boxed_area_f. unlock.
+    opose proof (@type_fn _ _ _ [boxₛ (dynₛ u32ₛ)] u32ₛ () false ()
+      (λ _: (), FP ∅ +[own_ty 0 shape_ty]%T u32t%T AtomicClosed) boxed_area_spec _
+      [BNamed "b"] _ _ _) as H.
+    unlock in H. apply H. clear H.
+    intros [] ϝ k ku wl. destruct wl as [vb []]. simpl_subst.
+    tyapply typed_body_impl; last first. {
+      tyapply typed_body_tctx_incl.
+      { apply (tctx_own_to_oplace_gen _ _ vb 0 shape_ty). by right. }
+      tyapply (type_newlft []). iIntros (κ).
+      tylet (eapply (type_share_place_instr _ _ _ vb (POwn 0 PHole) κ (OfTy shape_ty) shape_ty);
+          [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
+      iIntros (vs). simpl_subst.
+      iApply (type_letcall_dyn_shr shape_tr static mk0 0 [] u32ₛ (λ _, +[]) (λ _, u32t) area_spec κ vs []);
+        [done|solve_typing|apply lctx_ictx_alive_nil; solve_typing|intros; solve_typing|solve_typing|].
+      iIntros (vr). simpl_subst.
+      tyapply (type_endlft _ _ _ _ κ).
+      { solve_typing. }
+      { apply unblock_tctx_cons_just. apply (unblock_tctx_oplace_shr _ _ _ PHole shape_ty).
+        apply unblock_tctx_nil. }
+      tyapply typed_body_tctx_incl.
+      { eapply (tctx_incl_frame_l _ _ +[_]). apply tctx_oplace_to_own. }
+      tyapply type_seq. { apply (type_delete_own_dyn_instr shape_tr static mk0 0 vb). }
+      { solve_typing. } { reflexivity. }
+      tyexact type_jump.
+      { apply fn_cctx_ret. }
+      { solve_typing. }
+      { apply resolve_tctx_nil. }
+      { reflexivity. }
+    }
+    intros post [b []] mask π. simpl.
+    rewrite /fn_spec_opt /trans_upper /trans_tail /tr_ret /boxed_area_spec /area_spec /=.
+    intros [Hi Hp]. split; [done|]. intros [r [y []]] [Hr [Hy _]]. subst. done.
   Qed.
 End dyn_examples.

@@ -54,7 +54,7 @@ Section place_fat.
       for a box [b], [&s.data] for [s: &mut S]); the leaf becomes shared-blocked. *)
   Lemma type_share_vplace_fat_instr {𝔅 𝔄} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
       α (ty: type 𝔅) :
-    pctx_ltail K = true → syn_kind 𝔅 = MKLen →
+    pctx_ltail K = true → syn_kind 𝔅 ≠ MKThin →
     elctx_sat E L (ty_outlives_E ty α) → lctx_lft_incl E L α (pctx_blft K) →
     lctx_lft_alive E L (pctx_lft K ⊓ α) →
     share_wp E L p K α (OfTy ty) ty (ShrBlocked (OfTy ty) α) 0.
@@ -174,11 +174,11 @@ Section place_fat.
 
   (** A tail path keeps the metadata of a fat root. *)
   Lemma pctx_sfat_mflag {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
-    pctx_sfat K = true → syn_kind 𝔅 = MKLen → pctx_mflag K true = true.
+    pctx_sfat K = true → syn_kind 𝔅 ≠ MKThin → pctx_mflag K true = true.
   Proof.
     induction K; simpl; try done. intros [[Hu Hl]%andb_prop Hf]%andb_prop Hk.
     rewrite IHK // Hu Hl /=. have [<- _] := pctx_fat_true K true (pctx_sfat_fat K Hf).
-    by rewrite Hk.
+    by apply bool_decide_eq_true_2.
   Qed.
 
   (** The shared view of a hole on a tail path, from that of the root. *)
@@ -779,7 +779,7 @@ Section place_fat.
       valid siblings of a union field stay valid). *)
   Definition pctx_shr_bor_ok {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
     syn_sized 𝔅 || pctx_no_shr K && ((if pctx_uend K is Some _ then true else false) ||
-      (if syn_kind 𝔅 is MKLen then true else false) && pctx_ltail K) ||
+      (if syn_kind 𝔅 is MKThin then false else true) && pctx_ltail K) ||
     (if syn_kind 𝔅 is MKLen then true else false) && pctx_stail K.
 
   (** ** Sharing a blocked leaf again
@@ -962,7 +962,7 @@ Section place_fat.
   Lemma type_share_vplace_fat_blk {𝔅 𝔄} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
       (lt: lty 𝔅) (ty: type 𝔅) β α :
     lt = ShrBlocked (OfTy ty) β ∨ (∃ α', lt = RsvBlocked ty α' β) →
-    pctx_ltail K = true → syn_kind 𝔅 = MKLen → lctx_lft_incl E L α β →
+    pctx_ltail K = true → syn_kind 𝔅 ≠ MKThin → lctx_lft_incl E L α β →
     lctx_lft_alive E L (pctx_lft K) →
     share_wp E L p K α lt ty lt 0.
   Proof.
@@ -1144,7 +1144,7 @@ Section place_fat.
     apply andb_True in Hok as [HN Hok].
     have ? : PctxNoShr K := HN.
     have Hl' : lty_sleaf E L α true lt ty lt' by eapply pctx_sleaf_noshr.
-    have {}Hok : is_Some (pctx_uend K) ∨ syn_kind 𝔅 = MKLen ∧ pctx_ltail K = true.
+    have {}Hok : is_Some (pctx_uend K) ∨ syn_kind 𝔅 ≠ MKThin ∧ pctx_ltail K = true.
     { destruct (pctx_uend K), (syn_kind 𝔅), (pctx_ltail K); naive_solver. }
     destruct Hok as [[κ Hu]|[Hk Ht]].
     - inversion Hl' as [ty0 Out Alvα| |b lt0 β Inclβ Hsh0|ty0 α' β Inclβ|lt0 _ _ Hsz _ _]; subst.
@@ -1664,7 +1664,7 @@ Section place_fat.
     have Hok : fhole_ok true x₀ l.
     { destruct Hvr as [_ Hr0]. split.
       - destruct Hr0 as [Hs|(_ & ? & _)]; [|done]. rewrite syn_pmeta_sized; [done|exact Hs].
-      - intros _ Hf. destruct Hr0 as [Hs|(_ & _ & ? & _)]; [|done]. exfalso. move: Hs. by rewrite Hf. }
+      - intros _ Hf. destruct Hr0 as [Hs|(_ & _ & ? & _)]; [|by eapply lm_vmty_aligned]. exfalso. move: Hs. by rewrite Hf. }
     iDestruct "Own" as (tπ Hpin Hmk) "H".
     iDestruct (Hc with "H") as (tπ' [[Hb Hm] Hr]) "H"; [exact Hok|].
     iDestruct (ltype_bown_grfn_pmeta with "H") as %Hpm'.

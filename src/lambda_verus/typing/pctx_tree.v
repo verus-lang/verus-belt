@@ -2314,7 +2314,7 @@ Section pctx_tree.
   Proof. rewrite pctx_obgownx_ogown. apply pctx_own_mode_le. Qed.
   Lemma pctx_obgownx_hfat_kind {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) n pm m x ζm q r tπh Xh bkh d g tid l :
     pctx_obgownx o v iv K n pm m x ζm q r tπh Xh bkh d g tid l -∗
-    ⌜pctx_fat K v = false → pctx_hfat K v = true → syn_sized 𝔅 ∨ syn_kind 𝔅 = MKLen⌝.
+    ⌜pctx_fat K v = false → pctx_hfat K v = true → syn_sized 𝔅 ∨ syn_kind 𝔅 ≠ MKThin⌝.
   Proof. rewrite pctx_obgownx_ogown. apply pctx_own_hfat_kind. Qed.
 
   Lemma fields_obown_depth_mono {iv: bool} {o} bk m {𝔄l} offs (lts: hlist lty 𝔄l) rs tπs d g d' g' tid l :

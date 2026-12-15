@@ -788,10 +788,11 @@ Section drop_boxes.
 
   (** The size of the pointee of a pointer (to a value of [𝔄]) stored at the address [e]: the
       static size of a sized type, else MiniRust's [ComputeSize] of the layout of [𝔄] at the
-      metadata of the (wide) pointer ([lm_strategy], [ls_size_align_msize]). *)
+      metadata of the (wide) pointer ([lm_strategy]): from the length of a slice
+      ([ls_size_align_msize]), or from the vtable of a trait object ([wp_size_of_pm]). *)
   Definition size_expr (𝔄: syn_type) (e: expr) : expr :=
     if syn_sized 𝔄 then #(syn_bsize 𝔄)
-    else UnOp (SizeOfOp (lm_strategy (syn_meta 𝔄))) (Proj 1 (Load Na1Ord (ptr_mty MKLen) e)).
+    else UnOp (SizeOfOp (lm_strategy (syn_meta 𝔄))) (Proj 1 (Load Na1Ord (ptr_mty (syn_kind 𝔄)) e)).
 
   Global Instance size_expr_closed 𝔄 e : Closed [] e → Closed [] (size_expr 𝔄 e).
   Proof. rewrite /size_expr. destruct (syn_sized 𝔄); apply _. Qed.
@@ -1298,39 +1299,42 @@ Section drop_boxes.
         rewrite /lty_msize (syn_msize_sized _ _ Hs0) in Hl.
         wp_bind (ptr_load_expr _ _). iApply (Hev' with "[$R $Pt] [Fr]").
         { iApply (bi.laterN_le with "Fr"). lia. }
-        iIntros "[R Pt] Fr". iEval (rewrite (oroot_frm_sized _ _ _ _ Hs0) -Hn freeable_sz_full) in "Fr".
+        iIntros "[R Pt] Fr".
+        iEval (rewrite /oroot_frm Hs (syn_msize_sized _ _ Hs0) -Hn freeable_sz_full) in "Fr".
+        iDestruct "Fr" as "[Fr _]".
         iApply (wp_delete_bytes bs with "[Pt' Fr]");
           [done|by rewrite Hl -Hn|apply lty_align_pow2|done|..].
         { iFrame "Pt'". rewrite Hl -Hn. iDestruct "Fr" as "[$|%]"; by iRight. }
         iIntros "!> _". iApply ("HΦ" with "R"). by iApply (ptr_vcell_mem_bytes_at_loc with "Pt").
-      + (* an unsized pointee: the size from the metadata in the cell *)
+      + (* an unsized pointee: the size from the metadata in the cell (and the vtable of a
+           trait object, in the facts of the pointee) *)
         rewrite /lty_sized in Hs. destruct Hok as (Hr & [Hs'|(HK & Hpv & Hal' & Hv)] & _);
           [by rewrite Hs in Hs'|].
-        destruct pm' as [|n'|]; [by rewrite HK in Hk'| |by rewrite HK in Hk'].
+        iEval (rewrite /oroot_frm) in "Fr". iDestruct "Fr" as "[Fr #Vt]".
         wp_bind (drop_boxes lt (ptr_load_expr 𝔄 e)).
-        iApply (IH (m + 1) (k + 1) (PMLen n') l' (ptr_load_expr 𝔄 e) (R ∗ ptr_vcell l l' (PMLen n'))%I
+        iApply (IH (m + 1) (k + 1) pm' l' (ptr_load_expr 𝔄 e) (R ∗ ptr_vcell l l' pm')%I
           _ Hf' Hk' _ ltac:(lia) Hev' with "[$R $Pt] M").
         iIntros "[R Pt] (%bs & Pt' & %Hl)". wp_seq.
         rewrite /size_expr Hs.
         (* [ComputeSize] *)
-        wp_bind (UnOp _ _). wp_bind (Proj _ _). wp_bind (Load _ _ _). wp_bind e.
-        iApply (Hev $! _ True%I with "R [//]"). iIntros "R _".
-        iDestruct "Pt" as (bsp) "(Hbs & %Hbs & %Halp)".
-        iApply (wp_load_na with "Hbs"); [by rewrite (mty_align_ptr_mty MKLen)|exact Hbs|].
-        iIntros "!> Hbs".
-        eapply (tac_wp_pure []); [apply (pure_proj 1 [VPtr l'; VInt (Z.of_nat n')] (VInt (Z.of_nat n')))
-          |done|tc_solve|].
-        simpl. iApply wp_value.
-        have Hsz := ls_size_align_msize no_vtables 𝔄 (PMLen n') l' Hv Hk' ltac:(by rewrite -Hk') Hr.
-        eapply (tac_wp_pure []); [apply pure_un_op; by rewrite /= Hsz|done|tc_solve|].
-        simpl. iApply wp_value.
-        wp_bind (ptr_load_expr _ _). iApply (Hev' with "[R Hbs] [Fr]").
-        { iFrame "R". iExists bsp. by iFrame. }
+        wp_bind (UnOp _ _).
+        iApply (wp_wand with "[R Pt]").
+        { iApply (wp_size_of_pm (𝔄:=𝔄) _ _ l' l' pm' (R ∗ ptr_vcell l l' pm')%I with "[R Pt]");
+            [done|done|done|done|].
+          iApply (wp_wand with "[R Pt]").
+          { iApply (wp_ptr_vload_pm (𝔄:=𝔄) _ _ _ _ _ R (▷ pm_vt_own pm')%I Hk' with "[R] Pt").
+            iApply (Hev $! _ (▷ ▷ pm_vt_own pm')%I with "R [Vt]").
+            { iDestruct (bi.laterN_le m (k + 2) with "Vt") as "Vt2"; [lia|].
+              by rewrite bi.laterN_add. }
+            iIntros "R Vt'". by iFrame. }
+          iIntros (?) "(-> & R & Pt & Vt')". by iFrame. }
+        iIntros (?) "[-> [R Pt]]".
+        wp_bind (ptr_load_expr _ _). iApply (Hev' with "[$R $Pt] [Fr]").
         { iApply (bi.laterN_le with "Fr"). lia. }
-        iIntros "[R Pt] Fr". rewrite /oroot_frm Hs freeable_sz_full.
+        iIntros "[R Pt] Fr". rewrite freeable_sz_full.
         rewrite /lty_msize in Hl.
         iApply (wp_delete_bytes bs with "[Pt' Fr]");
-          [done|by rewrite Hl|apply lty_align_pow2|done|..].
+          [done|by rewrite Hl|apply lty_align_pow2|by eapply lm_vmty_aligned|..].
         { iFrame "Pt'". rewrite Hl. iDestruct "Fr" as "[$|%]"; by iRight. }
         iIntros "!> _". iApply ("HΦ" with "R"). by iApply (ptr_vcell_mem_bytes_at_loc with "Pt").
     - (* GStructLty *)
@@ -1421,12 +1425,13 @@ Section oplace.
   Definition root_size_expr (𝔄: syn_type) (e: expr) : expr :=
     UnOp (SizeOfOp (lm_strategy (syn_meta 𝔄))) (Proj 1 e).
 
-  (** Dropping an owned place of an unsized type (a slice place, or a struct with an unsized
-      tail), as [type_drop_oplace_instr]: the block of the root has the size of its value, computed
-      from the metadata of the root pointer ([root_size_expr]); the address of the place is that of
+  (** Dropping an owned place of an unsized type (a slice place, a trait object, or a struct
+      with an unsized tail), as [type_drop_oplace_instr]: the block of the root has the size of
+      its value, computed from the metadata of the root pointer ([root_size_expr]; for a trait
+      object from its vtable, in the facts of the root); the address of the place is that of
       the fat pointer ([shr_root_expr]). *)
   Lemma type_drop_oplace_fat_gen {𝔄} E L I p n (lt: lty 𝔄) (Φ: ~~𝔄 → blk_map → proph_asn → Prop) :
-    syn_kind 𝔄 = MKLen → lty_mfreeb lt = true →
+    syn_kind 𝔄 ≠ MKThin → lty_mfreeb lt = true →
     (∀ G F m x ζm d g tid l, Timeless G → ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ F →
       llft_ctx -∗ lcnt_ctx -∗ proph_ctx -∗ uniq_ctx -∗ time_ctx -∗ elctx_interp E -∗
       (G &&{↑NllftG}&&> llctx_interp L) -∗ G -∗
@@ -1445,10 +1450,10 @@ Section oplace.
     have Hok : lty_pmok lt by apply (lty_pmok_of_wf (POwn n PHole) lt Hwf).
     rewrite oroot_ok_m in Hvr. rewrite oroot_fr_m.
     have Hns : ¬ syn_sized 𝔄 by intros ?%syn_kind_sized; congruence.
+    iEval (rewrite /oroot_frm) in "Fr". iDestruct "Fr" as "[Fr #Vt]".
     destruct Hvr as (Hr & [?|(_ & Hpv & Hal & Hv)] & Hk); [done|].
     set pm := syn_pmeta x₀ in Hr Hpv Hal Hk Hp |- *.
     have Hpm : prfn_pmeta (lty_rfn lt x₀ ζm []) = pm by apply lty_rfn_pmeta.
-    destruct pm as [|n'|] eqn:Hpm'; [by rewrite HK in Hk| |by rewrite HK in Hk].
     iMod (llctx_interp_make_guarded with "L") as (γ) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [solve_ndisj|]. iIntros "£ _".
@@ -1467,38 +1472,34 @@ Section oplace.
     have ?: Closed [] p by eapply eval_path_closed.
     have Hev: ⊢ drop_ev (⊤∖↑advN) (shr_root_expr 𝔄 p) 0 l True.
     { iIntros (Ψ P) "_ P HΨ". iApply (wp_wand with "[P]").
-      { iApply (wp_root_pm (𝔄:=𝔄) _ p l (PMLen n') P); [by rewrite HK|].
+      { iApply (wp_root_pm (𝔄:=𝔄) _ p l pm P); [done|].
         iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->". by iFrame. }
       iIntros (?) "[-> P]". by iApply ("HΨ" with "[//] P"). }
     have ?: Closed [] (shr_root_expr 𝔄 p) by apply _.
     have ?: Closed [] (root_size_expr 𝔄 p) by rewrite /root_size_expr; apply _.
     wp_bind (drop_boxes lt _).
-    iApply (wp_drop_boxes lt 1 0 (PMLen n') l (shr_root_expr 𝔄 p) True%I (⊤∖↑advN) _ ltac:(solve_ndisj) Hf
-      ltac:(by rewrite HK) _ ltac:(lia) Hev with "[//] M").
+    iApply (wp_drop_boxes lt 1 0 pm l (shr_root_expr 𝔄 p) True%I (⊤∖↑advN) _ ltac:(solve_ndisj) Hf
+      Hk _ ltac:(lia) Hev with "[//] M").
     iIntros "_ (%bs & Pt & %Hl)". wp_seq.
     (* [ComputeSize] *)
-    rewrite /root_size_expr. wp_bind (UnOp _ _). wp_bind (Proj _ _). wp_bind p.
-    iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->".
-    eapply (tac_wp_pure []); [apply (pure_proj 1 [VPtr l; VInt (Z.of_nat n')] (VInt (Z.of_nat n')))
-      |done|tc_solve|].
-    simpl. iApply wp_value.
-    have Hsz := ls_size_align_msize no_vtables 𝔄 (PMLen n') l Hv Hk ltac:(by rewrite -Hk) Hr.
-    eapply (tac_wp_pure []); [apply pure_un_op; by rewrite /= Hsz|done|tc_solve|].
-    simpl. iApply wp_value.
+    rewrite /root_size_expr. wp_bind (UnOp _ _).
+    iApply (wp_wand with "[]").
+    { iApply (wp_size_of_pm (𝔄:=𝔄) _ _ l l pm True%I); [done|done|done|done|].
+      iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->". iSplit; [done|]. iSplit; [done|]. by iNext. }
+    iIntros (?) "[-> _]".
     wp_bind (shr_root_expr _ _). iApply (Hev with "[//] [//]"). iIntros "_ _".
     have Hsf : syn_sized 𝔄 = false.
     { apply not_true_iff_false. intros Ht. apply Hns. by rewrite Ht. }
-    rewrite /oroot_frm Hsf.
-    rewrite freeable_sz_full. rewrite /lty_msize in Hl.
+    rewrite Hsf freeable_sz_full. rewrite /lty_msize in Hl.
     iApply (wp_delete_bytes bs with "[Pt Fr]");
-      [solve_ndisj|by rewrite Hl|apply lty_align_pow2|done|..].
+      [solve_ndisj|by rewrite Hl|apply lty_align_pow2|by eapply lm_vmty_aligned|..].
     { iFrame "Pt". rewrite Hl. iDestruct "Fr" as "[$|%]"; by iRight. }
     iIntros "!> _". iExists -[]. iFrame "L I". iSplit; [done|].
     iCombine "Obs Obs'" as "Obs". iApply (proph_obs_impl with "Obs")=>/= ?[Imp ?]. by apply Imp.
   Qed.
 
   Lemma type_drop_oplace_fat_instr {𝔄} E L I p n (lt: lty 𝔄) Φ :
-    syn_kind 𝔄 = MKLen → lty_mfreeb lt = true → lty_resolve E L lt Φ →
+    syn_kind 𝔄 ≠ MKThin → lty_mfreeb lt = true → lty_resolve E L lt Φ →
     typed_instr E L I +[p ◁ₗown{n} lt]
       (drop_boxes lt (shr_root_expr 𝔄 p);;
         new_delete.delete [root_size_expr 𝔄 p; #(lty_align lt); shr_root_expr 𝔄 p])%E
@@ -1972,7 +1973,7 @@ Section oplace_rslv.
   Qed.
   (** An unsized owned place ([type_drop_oplace_fat_instr]). *)
   Lemma type_drop_oplace_fat_deep_instr {𝔄} E L I p n (lt: lty 𝔄) Φ :
-    syn_kind 𝔄 = MKLen → lty_mfreeb lt = true → lty_rslv E L lt Φ →
+    syn_kind 𝔄 ≠ MKThin → lty_mfreeb lt = true → lty_rslv E L lt Φ →
     typed_instr E L I +[p ◁ₗown{n} lt]
       (drop_boxes lt (shr_root_expr 𝔄 p);;
         new_delete.delete [root_size_expr 𝔄 p; #(lty_align lt); shr_root_expr 𝔄 p])%E

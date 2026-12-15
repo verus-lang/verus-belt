@@ -907,7 +907,7 @@ Section proj_cases.
       the pointer (the node of a compound body, [ltype_bown]). The byte tree of the node has
       the bytes [bs] of the pointee as its kid; they are those of the box value. *)
   Lemma ownptr_ofty_unfold_bown {iv: bool} {o 𝔄} n (ty: type 𝔄) l' bs x fbs d g tid l :
-    syn_sized 𝔄 ∨ syn_kind 𝔄 = MKLen →
+    syn_sized 𝔄 ∨ syn_kind 𝔄 ≠ MKThin →
     ty_gho_own (own_ty n ty) ((l', bs), x) d g tid ∗ bytes_frz (own_ty n ty) l ((l', bs), x) fbs ⊢
     ltype_obown o false true iv (OwnPtrLty n (OfTy ty)) 0 (lty_pat (OwnPtrLty n (OfTy ty)))
       (inr (l', bs, inl (PlaceIn x))) (λ _, bt_leaf fbs) d g tid l.
@@ -915,7 +915,8 @@ Section proj_cases.
     intros Hk. rewrite bytes_frz_box_gen.
     iIntros "[H (%bp & -> & Pt)]". destruct d as [|d]; [done|]. simpl.
     iDestruct "H" as "(B & [Fr %Hv] & Gho)".
-    iDestruct (oroot_own_ty_frz_inv with "B Fr [//]") as "(B & %Hok & Fr)"; [done|].
+    iAssert (▷ pm_vt_own (syn_pmeta x))%I as "#Vt". { iNext. by iApply ty_gho_own_pm_vt. }
+    iDestruct (oroot_own_ty_frz_inv with "B Fr [//] Vt") as "(B & %Hok & Fr)"; [done|].
     rewrite /= /own_bnodeb /ptr_bcellb /bleaf /rofty_rel_b /rofty_owned_at /prfn_pmeta !prfn_wit_in.
     iExists (λ _, bt_leaf bs). iSplitL "Pt"; [iExists bp; by iFrame|].
     iFrame "Fr". iSplit; [done|]. iSplit; [done|].
@@ -952,7 +953,7 @@ Section proj_cases.
   (** Unfolding the box at the whole referent of a unique borrow: the byte tree of the body is
       the pointer with the bytes of the pointee (those of the box value) as its kid. *)
   Lemma vplace_conv_own_unfold_uniq {𝔅 𝔄} (K: pctx (boxₛ 𝔅) 𝔄) κx κ n (ty: type 𝔅) :
-    syn_sized 𝔅 ∨ syn_kind 𝔅 = MKLen → pctx_uend K = Some κ →
+    syn_sized 𝔅 ∨ syn_kind 𝔅 ≠ MKThin → pctx_uend K = Some κ →
     vplace_uconv K κx (OfTy (own_ty n ty)) (OwnPtrLty n (OfTy ty)) (=).
   Proof.
     intros Hsk Hu. apply vplace_uconv_sized.
@@ -1001,7 +1002,7 @@ Section proj_cases.
       borrow by [vplace_conv_own_unfold_uniq]). *)
   Lemma ghost_unfold_vplace_own_any {𝔅 𝔄} E L p (K: pctx (boxₛ 𝔅) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} n (ty: type 𝔅) :
-    syn_sized 𝔅 ∨ syn_kind 𝔅 = MKLen →
+    syn_sized 𝔅 ∨ syn_kind 𝔅 ≠ MKThin →
     lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (OfTy (own_ty n ty))) +[] (pctx_plug K (OwnPtrLty n (OfTy ty))) +[] 2
       (λ post '-[x], post -[x]).
@@ -1018,7 +1019,7 @@ Section proj_cases.
 
   Lemma type_unfold_vplace_own_any_instr {𝔅 𝔄} E L I p (K: pctx (boxₛ 𝔅) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} n (ty: type 𝔅) :
-    syn_sized 𝔅 ∨ syn_kind 𝔅 = MKLen →
+    syn_sized 𝔅 ∨ syn_kind 𝔅 ≠ MKThin →
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (own_ty n ty))] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (OwnPtrLty n (OfTy ty))])

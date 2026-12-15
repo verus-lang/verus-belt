@@ -41,14 +41,18 @@ Section slice_own_place.
     oroot_ok l xs ↔ ty_vvalid (slice_ty ty) l xs ∧ loc_aligned l (syn_align 𝔄).
   Proof.
     rewrite (oroot_ok_vvalid (slice_ty ty)); [|apply slice_ty_vsize_vbsize].
+    rewrite ty_vmty_align; [|by apply syn_kind_nodyn].
     rewrite ty_align_eq syn_align_slice. split.
     - intros [? [Hs|(_ & ?)]]; [by apply syn_sized_slice in Hs|done].
     - intros [??]. split; [done|]. by right.
   Qed.
 
   Lemma oroot_fr_slice {𝔄} `{!Sized 𝔄} n (ty: type 𝔄) (xs: ~~(sliceₛ 𝔄)) l :
-    oroot_fr n xs l = freeable_sz (own_blk n (slice_ty ty) xs) (ty_vsize (slice_ty ty) xs) l.
-  Proof. apply oroot_fr_own_blk, slice_ty_vsize_vbsize. Qed.
+    oroot_fr n xs l ⊣⊢ freeable_sz (own_blk n (slice_ty ty) xs) (ty_vsize (slice_ty ty) xs) l.
+  Proof.
+    rewrite (oroot_fr_own_blk n (slice_ty ty)); [|apply slice_ty_vsize_vbsize].
+    by rewrite /pm_vt_own /= bi.later_emp bi.sep_emp.
+  Qed.
 
   (** * Conversions at a fat hole and at the node of a box
 
@@ -106,7 +110,7 @@ Section slice_own_place.
     - rewrite (pctx_fat_pmeta K true) //. by eapply oroot_ok_pm_valid.
     - intros Hb Hs. destruct (pctx_holeb_loc K n x l Hb) as [-> ->].
       destruct (pctx_fat_true K true Hf) as [_ Hs']. rewrite Hs' in Hs.
-      destruct Hok as [_ [Hs''|(_ & _ & ? & _)]]; [|done]. by rewrite Hs in Hs''.
+      destruct Hok as [_ [Hs''|(_ & _ & ? & _)]]; [by rewrite Hs in Hs''|by eapply lm_vmty_aligned].
   Qed.
 
   (** The node lemma: a conversion of a hole on a tail path [K2] of the pointee of a box is a

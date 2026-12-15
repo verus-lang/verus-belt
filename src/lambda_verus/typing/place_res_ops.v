@@ -2495,7 +2495,7 @@ Section slice_view.
     destruct (lty_sshape_fold lt Hsh) as [ty Hf]. rewrite Hf. iIntros "#V".
     have ? : Sized _ := He.
     destruct Hok as [Hv [Hz|(_ & Hpv & Hal & _)]]; [by apply syn_sized_slice in Hz|].
-    rewrite -(syn_vbsize_pmeta y' x Hpm) in Hv. rewrite -Hpm in Hpv. rewrite syn_align_slice in Hal.
+    rewrite -(syn_vbsize_pmeta y' x Hpm) in Hv. rewrite -Hpm in Hpv. apply lm_vmty_aligned in Hal. rewrite syn_align_slice in Hal.
     iApply shr_view_slice_of_slice_view; [done|done|done|by apply array_len_of_range|].
     by iApply "V".
   Qed.

@@ -206,7 +206,7 @@ Section box_free.
       (λ _, +[]) (λ post '-[x], λ mask π, vk_rslv k x.1.2 π → post -[] mask π).
   Proof.
     apply (type_drop_oplace_fat_instr _ _ _ p _ (lt_vk ns k) (vk_rslv k));
-      [reflexivity|reflexivity|].
+      [done|reflexivity|].
     refine (lty_resolve_concat _ _ _ _ _ (Ftrue (boxₛ Tₛ))
       (λ (ys: ~~ (sliceₛ (boxₛ Tₛ))) π,
         Forall (λ b, fields_rslv_pred vk_fl b.2 π) (take 1 ys) ∧ Forall (λ _, True) (drop 1 ys))
@@ -248,7 +248,7 @@ Section box_free.
   Proof.
     apply (type_drop_oplace_fat_instr _ _ _ p _ (lt_mv nm) (λ xs π,
       Forall (λ _, True) (take 2 xs) ∧ (Forall (λ _, True) (take 1 (drop 2 xs)) ∧
-        Forall (λ _, True) (drop 1 (drop 2 xs))))); [reflexivity|reflexivity|].
+        Forall (λ _, True) (drop 1 (drop 2 xs))))); [done|reflexivity|].
     refine (lty_resolve_concat _ _ _ _ _ (Ftrue Biₛ) (λ (ys: ~~ (sliceₛ Biₛ)) _,
       Forall (λ _, True) (take 1 ys) ∧ Forall (λ _, True) (drop 1 ys)) _ _ _ _);
       [done|done|apply (lty_resolve_slice _ _ (Bi nm) (const (const True))), resolve_just|].
@@ -264,7 +264,7 @@ Section box_free.
       (λ _, +[]) (λ post '-[x], λ mask π, Forall (λ _, True) x.1.2 → post -[] mask π).
   Proof.
     apply (type_drop_oplace_fat_instr _ _ _ p _ (SliceLty i32t)
-      (λ xs π, Forall (λ y, const (const True) y π) xs)); [reflexivity|reflexivity|].
+      (λ xs π, Forall (λ y, const (const True) y π) xs)); [done|reflexivity|].
     apply (lty_resolve_slice _ _ i32t (const (const True))), resolve_just.
   Qed.
 End box_free.

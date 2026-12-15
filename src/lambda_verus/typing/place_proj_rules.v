@@ -348,12 +348,12 @@ Section proj_whole.
 
   (** A tail path keeps the metadata of a fat root. *)
   Lemma pctx_fat_mflag {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
-    pctx_fat K true = true → syn_kind 𝔅 = MKLen → pctx_mflag K true = true.
+    pctx_fat K true = true → syn_kind 𝔅 ≠ MKThin → pctx_mflag K true = true.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | |? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH];
       simpl; try done; try (intros; by apply IH).
     intros [[Hu Hl]%andb_prop Hf]%andb_prop Hk. rewrite IH //=. rewrite Hu Hl /=.
-    apply bool_decide_eq_true. by rewrite -(proj1 (pctx_fat_true K true Hf)) Hk.
+    apply bool_decide_eq_true. by rewrite -(proj1 (pctx_fat_true K true Hf)).
   Qed.
 
   (** Below a unique borrow of a fat referent, a borrowed place that does not need the metadata
@@ -585,7 +585,7 @@ Section proj_whole.
     { move: HS. rewrite /pctx_shr_bor_ok /Sized /=. destruct (syn_sized 𝔅); [done|].
       destruct (syn_kind 𝔅) eqn:Hk𝔅; [done| |done]. simpl. intros Hf.
       apply Is_true_true_1, orb_true_iff in Hf as [Hf|Hf].
-      - rewrite pctx_sfat_mflag in Hm; [done|done|done].
+      - rewrite pctx_sfat_mflag in Hm; [done|done|by rewrite Hk𝔅].
       - by apply Hrm in Hf. }
     rewrite -pctx_ptr_pctx.
     exact (type_share_vplace_pshr_root_addr_instr E L I l pm α K' (OfTy ty) α Incl Alv
