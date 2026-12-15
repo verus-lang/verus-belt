@@ -423,6 +423,40 @@ two points: the new current value must be the witness found when the borrow is o
 value fixed before), and the trait object's value records the depth of the concrete value,
 whose ownership needs two more steps; both are handled by `uniq_body_transform_gen`.
 
+## Branch `vtables-followups`: state (2026-12-15)
+
+- Task 1 (stage 5): done, commit "vtables stage 5: …"; incremental `make -j16` green after
+  the change; `origin/main` (2a689dc7, a workflow change only) merged.
+- Task 2 (sharing the whole pointee of a box below a shared reference, `&**xs[i]`,
+  `&**b` for `b: &Box<[i32]>`, `sum2`): not started (stopped at this checkpoint for context
+  size). Findings for the next agent: `pctx_shr_bor_ok` (`typing/place_fat.v`) allows an
+  unsized hole below a shared reference only on a tail path (`pctx_stail`: `pctx_sfat` /
+  `pctx_rtail`, no pointer step), with `syn_kind 𝔅 = MKLen`; the sized case goes through
+  `share_vplace_pshr_root_at` / `type_share_vplace_pshr` (`typing/place_share.v`), which use
+  `Sized ℭ` for the result pointer (`syn_pmeta_sized`), `node_view_sized` and
+  `bytes_grd`; `pctx_sized` (`typing/lpath.v`) puts no condition on the pointees of pointer
+  steps (the nodes and views of owned pointers are fat-aware, `own_node`, `view_own`). The new
+  case: `K2 = K2' ++ POwn n PHole` below `PShr κ` (the hole is the whole pointee of a box
+  inside the referent), the new reference is the fat pointer stored in the box (loaded,
+  `pctx_vptr`), its view the view of the box's pointee (`vbytes_shr` of `own_ty` at the
+  box's metadata). Needs: a disjunct of `pctx_shr_bor_ok` (kind `≠ MKThin`, a path ending in
+  `POwn`), the fat variant of `wp_pshr_open_root_gen` / `share_vplace_pshr_root_at` (and the
+  `vroot` variant), and its case in `share_place_wp`. Then `sum2` (`examples/dyn.v`, an
+  `array_ty 2 (own_ty 0 shape_ty)` referent) and a slice example (`&**b`).
+- Closing checks at this checkpoint (after the merge of `origin/main`): `make -j16` green
+  (incremental, not from clean); `MINIRUST_SRC=~/minirust make interface`: no warnings;
+  `make interface-axioms`: only `functional_extensionality_dep`,
+  `Eqdep.Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic` (254 theorems);
+  `tools/unused_items.py`: 0 items; `tools/interface/closure_check.py`: 0 missing; the
+  private-path grep: nothing. Not run: `make clean && make -j16`, `make vos && make vok`
+  (the closing of tasks 1–2 is after task 2).
+- Printed statements against the branch point 6ce0e53f (= `origin/main` before the workflow
+  commit; `iface_stmt_diff.py`): none removed; added `tr_uniq`, `view_proph_inj`,
+  `view_proph_inj_noproph`, `type_letcall_dyn_uniq`; changed `type_unsize_dyn_own_instr`,
+  `type_unsize_dyn_shr_instr` (the new premise `tr_uniq Tr → view_proph_inj vw`, the approved
+  condition (A)). `dyn_ty` is printed by its header only; its ownership changes through
+  `dyn_impl` (the conjunct (A)), which is not printed.
+
 ## Dyn tails, option (a): plan and estimate (2026-12-15, not implemented)
 
 Goal: structs whose unsized tail is a trait object (`struct S { x: u32, y: dyn Tr }`), with

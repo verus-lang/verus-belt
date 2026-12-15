@@ -4,10 +4,10 @@
 
 ## Status
 
-- Generated: 2026-12-15; branch `vtables`, HEAD `8622b8ed vtables: examples/dyn.v boxed_mut (&mut *b for b: Box<dyn>); vtables.md §11: dyn tails and &**b in follow-up branches (user, 2026-12-15); handover: stage 5 and D8 blocked on a design choice (the view has no left inverse) (2026-12-15)`.
-- VerusBelt sources (`src/lambda_verus`): 284 files (100 examples), 172289 lines, 7060 lemmas/theorems, 0 `Admitted`.
-- This report: 1416 items in 5 sections.
-- Axioms (`Print Assumptions` of the 252 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
+- Generated: 2026-12-15; branch `vtables-followups`, HEAD `0f36de03 Merge remote-tracking branch 'origin/main' into vtables-followups (2026-12-15)`.
+- VerusBelt sources (`src/lambda_verus`): 284 files (100 examples), 172804 lines, 7069 lemmas/theorems, 0 `Admitted`.
+- This report: 1420 items in 5 sections.
+- Axioms (`Print Assumptions` of the 254 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
 
 ## Contents
 
@@ -4848,7 +4848,7 @@ Definition recv_synty (r: recv) ℭ : syn_type :=
   match r with RShr => at_locₛ ℭ | RUniq => uniq_borₛ ℭ end.
 ```
 
-**`recv_view`** — the view of a receiver *(typing/dyn.v:68)*
+**`recv_view`** — the view of a receiver *(typing/dyn.v:81)*
 ```coq
 Definition recv_view {ℭ 𝔐} (r: recv) (vw: ℭ →ₛ 𝔐) : ~~(recv_synty r ℭ) → recv_arg r 𝔐 :=
   match r return ~~(recv_synty r ℭ) → recv_arg r 𝔐 with
@@ -4857,7 +4857,7 @@ Definition recv_view {ℭ 𝔐} (r: recv) (vw: ℭ →ₛ 𝔐) : ~~(recv_synty 
   end.
 ```
 
-**`recv_ty`** — the type of the receiver of a method *(typing/dyn.v:104)*
+**`recv_ty`** — the type of the receiver of a method *(typing/dyn.v:125)*
 ```coq
 Definition recv_ty (r: recv) (κ: lft) {ℭ} (ty: type ℭ) : type (recv_synty r ℭ) :=
   match r return type (recv_synty r ℭ) with
@@ -4866,7 +4866,7 @@ Definition recv_ty (r: recv) (κ: lft) {ℭ} (ty: type ℭ) : type (recv_synty r
   end.
 ```
 
-**`method_sig`** — a method signature over the model `𝔐`: receiver, argument and result types (not mentioning `Self`), specification on the receiver's model *(typing/dyn.v:81)*
+**`method_sig`** — a method signature over the model `𝔐`: receiver, argument and result types (not mentioning `Self`), specification on the receiver's model *(typing/dyn.v:94)*
 ```coq
 Record method_sig 𝔐 := MSig {
   ms_recv: recv;
@@ -4879,12 +4879,31 @@ Record method_sig 𝔐 := MSig {
 }.
 ```
 
-**`trait_spec`** — a trait: its methods, indexed by position *(typing/dyn.v:99)*
+**`trait_spec`** — a trait: its methods, indexed by position *(typing/dyn.v:112)*
 ```coq
 Record trait_spec 𝔐 := TraitSpec { tr_methods: list (method_sig 𝔐) }.
 ```
 
-**`impl_fn`** — the function type of a method at the impl `ty`, `vw` *(typing/dyn.v:112)*
+**`tr_uniq`** — the trait has a method with an `&mut self` receiver *(typing/dyn.v:117)*
+```coq
+Definition tr_uniq {𝔐} (Tr: trait_spec 𝔐) : Prop :=
+  Exists (λ ms, ms.(ms_recv) = RUniq) Tr.(tr_methods).
+```
+
+**`view_proph_inj`** — a prophecy-injective view: the prophetic value of a concrete value is determined by its view (needed by the impls of a trait with an `&mut self` method) *(typing/dyn.v:71)*
+```coq
+Definition view_proph_inj {ℭ 𝔐} (vw: ℭ →ₛ 𝔐) : Prop :=
+  ∀ xc: ~~ℭ, ∃ gp: 𝔐 → ℭ, ∀ π, gp (vw $ₛ vπ xc π) = vπ xc π.
+```
+
+**`view_proph_inj_noproph`** — every view of a type whose values carry no prophecy variable is prophecy-injective *(typing/dyn.v:74)*
+```coq
+Lemma view_proph_inj_noproph {ℭ 𝔐} (vw: ℭ →ₛ 𝔐) :
+  (∀ xc: ~~ℭ, ξl xc = []) →
+  view_proph_inj vw.
+```
+
+**`impl_fn`** — the function type of a method at the impl `ty`, `vw` *(typing/dyn.v:133)*
 ```coq
 Definition impl_fn {𝔐} (ms: method_sig 𝔐) {ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐)
     : type (exec_funₛ unitₛ) :=
@@ -4894,7 +4913,7 @@ Definition impl_fn {𝔐} (ms: method_sig 𝔐) {ℭ} (ty: type ℭ) (vw: ℭ �
     (λ _ post pu '(r -:: al), ms.(ms_spec) post pu (recv_view ms.(ms_recv) vw r) al).
 ```
 
-**`impl_fn_ptrs`** — the function pointers of the methods of an impl *(typing/dyn.v:240)*
+**`impl_fn_ptrs`** — the function pointers of the methods of an impl *(typing/dyn.v:261)*
 ```coq
 Fixpoint impl_fn_ptrs {𝔐} (msl: list (method_sig 𝔐)) {ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐)
     : typel (replicate (length msl) (at_locₛ (exec_funₛ unitₛ))) :=
@@ -4904,18 +4923,18 @@ Fixpoint impl_fn_ptrs {𝔐} (msl: list (method_sig 𝔐)) {ℭ} (ty: type ℭ) 
   end.
 ```
 
-**`vt_ptr_ty`** — a vtable pointer of an impl (`Copy`), owning `vt_impl` *(typing/dyn.v:216)*
+**`vt_ptr_ty`** — a vtable pointer of an impl (`Copy`), owning `vt_impl` *(typing/dyn.v:237)*
 ```coq
 Program Definition vt_ptr_ty {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐)
     : type (at_locₛ unitₛ) := …
 ```
 
-**`markers`** — the marker traits of a trait object (`Send`, `Sync`) *(typing/dyn.v:253)*
+**`markers`** — the marker traits of a trait object (`Send`, `Sync`) *(typing/dyn.v:274)*
 ```coq
 Record markers := Markers { mk_send: bool; mk_sync: bool }.
 ```
 
-**`dyn_ty`** — `dyn Tr + 'α` with the markers `mk` *(typing/dyn.v:287)*
+**`dyn_ty`** — `dyn Tr + 'α` with the markers `mk` *(typing/dyn.v:310)*
 ```coq
 Program Definition dyn_ty {𝔐} (Tr: trait_spec 𝔐) (α: lft) (mk: markers) : type (dynₛ 𝔐) := …
 ```
@@ -4930,14 +4949,14 @@ Definition dyn_mty x : mty := x.1.1.1.2.
 Definition dyn_model x : ~~𝔐 := x.2.
 ```
 
-**`dyn_of`** — the value of the trait object of an impl at the vtable `vt` and a concrete value *(typing/dyn_rules.v:39)*
+**`dyn_of`** — the value of the trait object of an impl at the vtable `vt` and a concrete value *(typing/dyn_rules.v:40)*
 ```coq
 Definition dyn_of {𝔐 ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐) (vt: loc) (dd: nat * nat) (xc: ~~ℭ)
     : ~~(dynₛ 𝔐) :=
   ((vt, ty_mty ty), default (FVTuple []) (ty.(ty_fval) xc), dd, vw ~~$ₛ xc).
 ```
 
-**`type_vt_alloc_instr`** — `VtAlloc`: a new vtable of an impl from the function pointers of its methods; it pins the impl *(typing/dyn_rules.v:203)*
+**`type_vt_alloc_instr`** — `VtAlloc`: a new vtable of an impl from the function pointers of its methods; it pins the impl *(typing/dyn_rules.v:206)*
 ```coq
 Lemma type_vt_alloc_instr {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐)
     (ql: list expr) (pl: plistc path _) E L I :
@@ -4949,7 +4968,7 @@ Lemma type_vt_alloc_instr {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) (vw:
     (λ post _, λ mask π, ∀ l, post -[(l, ())] mask π).
 ```
 
-**`type_unsize_dyn_own_instr`** — `Box<T> → Box<dyn Tr + 'α>` (`MkTuple [p; vt]`, MiniRust's `ConstructWidePointer`) *(typing/dyn_rules.v:296)*
+**`type_unsize_dyn_own_instr`** — `Box<T> → Box<dyn Tr + 'α>` (`MkTuple [p; vt]`, MiniRust's `ConstructWidePointer`) *(typing/dyn_rules.v:300)*
 ```coq
 Lemma type_unsize_dyn_own_instr {𝔐} (Tr: trait_spec 𝔐) α mk {ℭ} `{!Sized ℭ} (ty: type ℭ)
     (vw: ℭ →ₛ 𝔐) n p q E L I :
@@ -4958,6 +4977,7 @@ Lemma type_unsize_dyn_own_instr {𝔐} (Tr: trait_spec 𝔐) α mk {ℭ} `{!Size
   elctx_sat E L ty.(ty_E) →
   (mk_send mk → Send ty) →
   (mk_sync mk → Sync ty) →
+  (tr_uniq Tr → view_proph_inj vw) →
   typed_instr E L I
     +[p ◁ᵥ own_ty n ty; q ◁ᵥ vt_ptr_ty Tr ty vw]
     (MkTuple [p; q])
@@ -4965,7 +4985,7 @@ Lemma type_unsize_dyn_own_instr {𝔐} (Tr: trait_spec 𝔐) α mk {ℭ} `{!Size
     (λ post '-[a; v], λ mask π, ∀ dd, post -[(a.1, dyn_of ty vw v.1 dd a.2)] mask π).
 ```
 
-**`type_unsize_dyn_shr_instr`** — `&'κ T → &'κ (dyn Tr + 'α)` (at a live `κ`) *(typing/dyn_rules.v:354)*
+**`type_unsize_dyn_shr_instr`** — `&'κ T → &'κ (dyn Tr + 'α)` (at a live `κ`) *(typing/dyn_rules.v:359)*
 ```coq
 Lemma type_unsize_dyn_shr_instr {𝔐} (Tr: trait_spec 𝔐) α mk {ℭ} `{!Sized ℭ} (ty: type ℭ)
     (vw: ℭ →ₛ 𝔐) κ p q E L I :
@@ -4974,6 +4994,7 @@ Lemma type_unsize_dyn_shr_instr {𝔐} (Tr: trait_spec 𝔐) α mk {ℭ} `{!Size
   elctx_sat E L ty.(ty_E) →
   (mk_send mk → Send ty) →
   (mk_sync mk → Sync ty) →
+  (tr_uniq Tr → view_proph_inj vw) →
   typed_instr E L I
     +[p ◁ᵥ &shr{κ} ty; q ◁ᵥ vt_ptr_ty Tr ty vw]
     (MkTuple [p; q])
@@ -4981,7 +5002,7 @@ Lemma type_unsize_dyn_shr_instr {𝔐} (Tr: trait_spec 𝔐) α mk {ℭ} `{!Size
     (λ post '-[a; v], post -[(a.1, dyn_of ty vw v.1 (0, 0) a.2)]).
 ```
 
-**`type_size_of_val_dyn_instr`** — `size_of_val` of a trait object: the size in its vtable (`SizeOfOp LSDyn`) *(typing/dyn_rules.v:236)*
+**`type_size_of_val_dyn_instr`** — `size_of_val` of a trait object: the size in its vtable (`SizeOfOp LSDyn`) *(typing/dyn_rules.v:239)*
 ```coq
 Lemma type_size_of_val_dyn_instr {𝔐} (Tr: trait_spec 𝔐) α mk κ p E L I :
   typed_instr E L I
@@ -4991,7 +5012,7 @@ Lemma type_size_of_val_dyn_instr {𝔐} (Tr: trait_spec 𝔐) α mk κ p E L I :
     (λ post '-[a], post -[a; Z.of_nat (mty_size (dyn_mty a.2))]).
 ```
 
-**`type_align_of_val_dyn_instr`** — `align_of_val` of a trait object: the alignment in its vtable (`AlignOfOp LSDyn`) *(typing/dyn_rules.v:267)*
+**`type_align_of_val_dyn_instr`** — `align_of_val` of a trait object: the alignment in its vtable (`AlignOfOp LSDyn`) *(typing/dyn_rules.v:270)*
 ```coq
 Lemma type_align_of_val_dyn_instr {𝔐} (Tr: trait_spec 𝔐) α mk κ p E L I :
   typed_instr E L I
@@ -5002,7 +5023,7 @@ Lemma type_align_of_val_dyn_instr {𝔐} (Tr: trait_spec 𝔐) α mk κ p E L I 
       post -[a; Z.of_nat (mty_align (dyn_mty a.2))] mask π).
 ```
 
-**`type_delete_own_dyn_instr`** — free a `Box<dyn Tr>` with the size and the alignment of its vtable *(typing/dyn_rules.v:405)*
+**`type_delete_own_dyn_instr`** — free a `Box<dyn Tr>` with the size and the alignment of its vtable *(typing/dyn_rules.v:410)*
 ```coq
 Lemma type_delete_own_dyn_instr {𝔐} (Tr: trait_spec 𝔐) α mk n p E L I :
   typed_instr E L I
@@ -5013,7 +5034,7 @@ Lemma type_delete_own_dyn_instr {𝔐} (Tr: trait_spec 𝔐) α mk n p E L I :
     (λ post _, post -[]).
 ```
 
-**`type_letcall_dyn_shr`** — a method call through `&dyn Tr` (`letcalldyn:`, MiniRust's `VTableMethodLookup`): the specification of the method at the model of the receiver *(typing/dyn_rules.v:454)*
+**`type_letcall_dyn_shr`** — a method call through `&dyn Tr` (`letcalldyn:`, MiniRust's `VTableMethodLookup`): the specification of the method at the model of the receiver *(typing/dyn_rules.v:459)*
 ```coq
 Lemma type_letcall_dyn_shr {𝔐 ℭl 𝔇l 𝔈} (Tr: trait_spec 𝔐) α mk i 𝔄l 𝔅
     (ityl: lft → typel 𝔄l) (oty: lft → type 𝔅) spec κ p ql ql' Il ϝ'
@@ -5036,7 +5057,33 @@ Lemma type_letcall_dyn_shr {𝔐 ℭl 𝔇l 𝔈} (Tr: trait_spec 𝔐) α mk i 
       spec (λ v, tr post (v -:: dl)) (λ _ _, False%type) (dyn_model r.2) al mask π)).
 ```
 
-**`dyn_subtype`** — `dyn Tr + 'α ≤ dyn Tr + 'β` for `β ⊑ α`, dropping markers *(typing/dyn.v:440)*
+**`type_letcall_dyn_uniq`** — a method call through `&mut dyn Tr`: the borrow of the trait object becomes one of the concrete value; the specification of the method at the current model and at the final model of the trait object *(typing/dyn_rules.v:560)*
+```coq
+Lemma type_letcall_dyn_uniq {𝔐 ℭl 𝔇l 𝔈} (Tr: trait_spec 𝔐) α mk i 𝔄l 𝔅
+    (ityl: lft → typel 𝔄l) (oty: lft → type 𝔅) spec κ p ql ql' Il ϝ'
+    (T: tctx ℭl) (T': tctx 𝔇l) b e trx tr E L (C: cctx 𝔈)
+    `{!IntoPlistc ql ql', !Closed (b :b: []) e} :
+  Tr.(tr_methods) !! i = Some (MSig RUniq 𝔄l 𝔅 ityl oty spec) →
+  TCForall (Closed []) ql →
+  Forall (lctx_lft_alive E L) L.*1.*1 →
+  lctx_ictx_alive E L (InvCtx Il ϝ' AtomicClosed) →
+  lctx_lft_alive E L κ →
+  (∀ ϝ, elctx_sat (map (λ κ', ϝ ⊑ₑ κ') L.*1.*1 ++ E) L
+    (fp_E (FP (λ ϝ, [ϝ ⊑ₑ κ]) (&uniq{κ} (dyn_ty Tr α mk) +:: ityl κ)%T (oty κ) AtomicClosed) ϝ)) →
+  tctx_extract_ctx E L (p ◁ᵥ &uniq{κ} (dyn_ty Tr α mk) +::
+    hzip_with (λ _ ty q, q ◁ᵥ ty) (ityl κ) ql') T T' trx →
+  (∀ ret: val, typed_body E L (InvCtx Il ϝ' AtomicClosed) C (ret ◁ᵥ oty κ +:: T')
+    (subst' b ret e) tr) -∗
+  typed_body E L (InvCtx Il ϝ' AtomicClosed) C
+    T
+    (letcalldyn: b := p .{ i } ql in e)
+    (trx ∘ (λ post '(r -:: adl) mask π, let '(al, dl) := psep adl in
+      ∀ fut: proph_asn → 𝔐, fut π = (uniq_bor_future r π).2 →
+      spec (λ v, tr post (v -:: dl)) (λ _ _, False)
+        (dyn_model (uniq_bor_current r), fut) al mask π)%type).
+```
+
+**`dyn_subtype`** — `dyn Tr + 'α ≤ dyn Tr + 'β` for `β ⊑ α`, dropping markers *(typing/dyn.v:463)*
 ```coq
 Lemma dyn_subtype {𝔐} (Tr: trait_spec 𝔐) α β mk mk' E L :
   lctx_lft_incl E L β α →
@@ -5045,7 +5092,7 @@ Lemma dyn_subtype {𝔐} (Tr: trait_spec 𝔐) α β mk mk' E L :
   subtype E L (dyn_ty Tr α mk) (dyn_ty Tr β mk') idₛ.
 ```
 
-**`dyn_resolve`** — resolving a trait object (nothing to resolve) *(typing/dyn.v:431)*
+**`dyn_resolve`** — resolving a trait object (nothing to resolve) *(typing/dyn.v:454)*
 ```coq
 Lemma dyn_resolve {𝔐} (Tr: trait_spec 𝔐) α mk E L :
   resolve E L (dyn_ty Tr α mk) (const (const True)).
