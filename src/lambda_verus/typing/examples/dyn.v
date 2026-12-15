@@ -1,6 +1,6 @@
 From iris.proofmode Require Import proofmode.
 From lrust.typing Require Import type programs cont int unit value_ctx minirust_ops function fn_ptr own shr_bor place_read place_pshr vplace dyn dyn_rules.
-From lrust.typing Require Import place_own place_fat place_share place_share_comp.
+From lrust.typing Require Import place_own place_fat place_share place_share_comp place_puniq uniq_bor.
 From lrust.typing Require Import tyapply.
 From lrust.lang Require Import lang notation new_delete.
 Set Default Proof Using "Type".
@@ -16,6 +16,7 @@ fn total(a: &dyn Shape, b: &dyn Shape) -> u32 { a.area() + b.area() }
 fn two(x: &u32, y: &Len) -> u32 { total(x, y) }
 fn boxed(b: Box<u32>) { let d: Box<dyn Shape> = b; drop(d) }
 fn boxed_area(b: Box<dyn Shape>) -> u32 { let r = b.area(); drop(b); r }
+fn boxed_mut(mut b: Box<dyn Shape>) { { let s: &mut dyn Shape = &mut *b; } drop(b) }
 ```
 The model of a shape is its area ([shape_tr] over [u32ₛ]); the impls are [u32t] with the
 views [sq_vw] ([s ↦ s * s]) and [idₛ] ([Len] is represented by its field). [total] calls the
@@ -24,7 +25,8 @@ method through the vtables ([type_letcall_dyn_shr]); its specification sees the 
 ([type_unsize_dyn_shr_instr]); the result is [x * x + y]. [boxed] unsizes a box
 ([type_unsize_dyn_own_instr]) and frees it with the size of its vtable
 ([type_delete_own_dyn_instr]). [boxed_area] calls the method through a [Box<dyn Shape>]
-([&*b] at the fat root of the box place). *)
+([&*b] at the fat root of the box place). [boxed_mut] borrows the trait object of a box
+mutably ([&mut *b] at the fat root of the box place) and drops the borrow. *)
 
 Section dyn_examples.
   Context `{!typeG Σ}.
@@ -353,5 +355,64 @@ Section dyn_examples.
     intros post [b []] mask π. simpl.
     rewrite /fn_spec_opt /trans_upper /trans_tail /tr_ret /boxed_area_spec /area_spec /=.
     intros [Hi Hp]. split; [done|]. intros [r [y []]] [Hr [Hy _]]. subst. done.
+  Qed.
+  (*
+  ```
+  fn boxed_mut(mut b: Box<dyn Shape>) { { let s: &mut dyn Shape = &mut *b; } drop(b) }
+  ```
+  [&mut *b] borrows the trait object at the fat root of the box place
+  ([type_borrow_place_instr] at [POwn 0 PHole]: the unique borrow is the wide pointer [b]
+  itself); the borrow is dropped ([uniq_resolve]), and after the lifetime the box is unblocked
+  ([unblock_tctx_oplace]) and freed ([type_delete_own_dyn_instr]).
+  *)
+  Definition boxed_mut_f : val :=
+    fn: ["b"] :=
+      Newlft;;
+      let: "s" := &ᵘ "b" in
+      Skip;;
+      Endlft;;
+      delete [UnOp (SizeOfOp LSDyn) (UnOp MetaOp "b"); UnOp (AlignOfOp LSDyn) (UnOp MetaOp "b");
+        UnOp ThinPtrOp "b"];;
+      let: "r" := MkTuple [] in
+      return: ["r"].
+
+  Definition boxed_mut_spec : fn_spec [boxₛ (dynₛ u32ₛ)] unitₛ () :=
+    λ _ post _ _, λ mask π, post () mask π.
+
+  Lemma boxed_mut_type :
+    typed_val boxed_mut_f ((fn(∅; own_ty 0 shape_ty) → unit_ty) boxed_mut_spec) (boxed_mut_f, ()).
+  Proof.
+    unfold boxed_mut_f. unlock.
+    opose proof (@type_fn _ _ _ [boxₛ (dynₛ u32ₛ)] unitₛ () false ()
+      (λ _: (), FP ∅ +[own_ty 0 shape_ty]%T unit_ty%T AtomicClosed) boxed_mut_spec _
+      [BNamed "b"] _ _ _) as H.
+    unlock in H. apply H. clear H.
+    intros [] ϝ k ku wl. destruct wl as [vb []]. simpl_subst.
+    tyapply typed_body_impl; last first. {
+      tyapply typed_body_tctx_incl.
+      { apply (tctx_own_to_oplace_gen _ _ vb 0 shape_ty). by right. }
+      tyapply (type_newlft []). iIntros (β).
+      tylet (apply (type_borrow_place_instr _ _ _ vb (POwn 0 PHole) β shape_ty); [done|solve_typing..]).
+      iIntros (vs). simpl_subst.
+      tyapply type_seq.
+      { apply (type_resolve_val_instr vs (&uniq{β} shape_ty)). apply uniq_bor.uniq_resolve. solve_typing. }
+      { solve_typing. } { reflexivity. }
+      tyapply (type_endlft _ _ _ _ β).
+      { solve_typing. }
+      { apply (unblock_tctx_oplace _ _ _ PHole shape_ty); [solve_typing|]. apply unblock_tctx_nil. }
+      tyapply typed_body_tctx_incl. { apply tctx_oplace_to_own. }
+      tyapply type_seq. { apply (type_delete_own_dyn_instr shape_tr static mk0 0 vb). }
+      { solve_typing. } { reflexivity. }
+      tyapply type_let. { apply type_val_unit_instr. } { apply tctx_extract_ctx_nil. } { reflexivity. }
+      iIntros (vr). simpl_subst.
+      tyexact type_jump.
+      { apply fn_cctx_ret. }
+      { solve_typing. }
+      { apply resolve_tctx_nil. }
+      { reflexivity. }
+    }
+    intros post [b []] mask π. simpl.
+    rewrite /fn_spec_opt /trans_upper /trans_tail /trans_lower /tr_ret /boxed_mut_spec /=.
+    intros Hp m1 _ _ [x' []] _. done.
   Qed.
 End dyn_examples.

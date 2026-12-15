@@ -13,10 +13,10 @@ and the next steps, so that the work can be continued from a clean commit.
 | 2 syntactic type | done (commit "vtables stage 2: …"; full `make -j16` green) |
 | 3 semantic type | done (commit "vtables stage 3: …"; full `make -j16` green); `dyn_subtype` moved to D8 (`vtables.md` §11) |
 | 4 `&shr` / `Box` rules | done: parts 1-5 (part 5: the fat roots, "Fat roots (stage 4, part 5)"; full `make -j16` green) |
-| 6 examples, docs | in part: `typing/examples/dyn.v` (with `boxed_area`, the method call through a `Box<dyn>`; without `sum2`, see "Next steps"), manifest entries, `minirust-ops.md` rows (see "Stage 6 (part 1)") |
-| 5 `&mut dyn` calls | not started |
-| dyn tails | not started: blocked on the tail offset ("Dyn tails: blocked on a design choice") |
-| D8 `&mut T → &mut dyn` | decided (a); the pins exist (stage 4 part 2); `dyn_subtype` done (part 3); the rule not started |
+| 6 examples, docs | in part: `typing/examples/dyn.v` (with `boxed_area`, the method call through a `Box<dyn>`, and `boxed_mut`, `&mut *b` for `b: Box<dyn>`; without `sum2`, see "Next steps"), manifest entries, `minirust-ops.md` rows (see "Stage 6 (part 1)") |
+| 5 `&mut dyn` calls | blocked on a design choice ("Stage 5 and D8: blocked on a design choice") |
+| dyn tails | not in this branch (user, 2026-12-15, `vtables.md` §11): the stage-2 restriction stays; a follow-up branch with value-dependent tail offsets (option (a) below) |
+| D8 `&mut T → &mut dyn` | decided (a); the pins exist (stage 4 part 2); `dyn_subtype` done (part 3); the rule blocked on a design choice ("Stage 5 and D8: blocked on a design choice") |
 
 ## Stage 1: what it contains
 
@@ -353,6 +353,9 @@ User decision of 2026-12-14 (recorded in `vtables.md` §11): nested `Box<dyn>` p
 
 ## Dyn tails: blocked on a design choice (not started)
 
+Decided (user, 2026-12-15, `vtables.md` §11): option (a), in a follow-up branch; this branch
+keeps the stage-2 restriction.
+
 The offset of the unsized tail of a struct is static everywhere below the language:
 `tstruct_goffs L 𝔄l` ends with `hl_tail_off (struct_hlay L …) (syn_align 𝔗)` (`bytes_layout.v`),
 used by the ownership of `gstructₛ` values with a tail (`tstruct_ty.v`, `tstruct_fields.v`), by
@@ -379,23 +382,71 @@ becomes value-dependent. Options:
   place layer would not;
 - (c) keep the stage-2 restriction (no dyn tails; D5 as originally decided).
 
+## Stage 5 and D8: blocked on a design choice (2026-12-15)
+
+Both rules replace a unique borrow by one at another type whose final value is not a function
+with a left inverse of the old one; the unique-borrow layer cannot do that today.
+
+**Stage 5 (`type_letcall_dyn_uniq`).** The call turns `a: &uniq{κ} (dyn Tr + α)` (variable
+`ξ`) into `b: &uniq{κ} ty` (fresh variable `ζ`) for the concrete impl `ty`, `vw` (known at the
+Coq level from the persistent part of the trait object and its vtable, as in
+`type_letcall_dyn_shr`; the pin gives the ownership of the payload's witness at `ty`,
+`vt_pin_own`). `uniq_body_transform_bdep` resolves `ξ := fp ζ` with
+`fp c = ((vt, m), vw $ₛ c)`; generalizing its `Sized 𝔄` to an unsized old type is routine
+(the two uses are metadata equalities, `sem_pmeta (fp v bs) = syn_pmeta x` and
+`syn_pmeta (fv y bs) = syn_pmeta x`, which hold at `dyn_of`). The obstacle is
+`uniq_gbody_map_dep` (`Rel`): when the old (dyn) body gets back the final concrete value `y1`,
+its refinement needs the equalizer `fp ∘ ζ :== fp ∘ vπ y1` from `ζ :== vπ y1`, which is
+`proph_eqz_constr_refl` with a left inverse of `fp` on the values of `vπ y1`
+(`∃ gp, ∀ π, gp (vw $ₛ vπ y1 π) = vπ y1 π`). This is not a proof artefact: the user of the
+dyn-level equalizer resolves only the variables of the model (`vw` may drop prophecy variables
+of the concrete value, e.g. `vw = fst` on `(u32, &mut u32)`), while `ζ` can only be resolved
+with the tokens of all the variables of `vπ y1`. If `ζ` is leaked (never resolved), nothing
+fixes `π ζ`, so `ξ = fp (π ζ)` cannot be matched with the given-back value.
+- (A) *Prophecy-injective views*: an impl of a trait with an `&mut self` method requires
+  `∀ xc, ∃ gp, ∀ π, gp (vw $ₛ vπ xc π) = vπ xc π` (a pure premise of the impl, in `dyn_impl`
+  or `vt_impl`, possibly only for traits that have an `RUniq` method). It holds for every view
+  at a type whose values carry no prophecy variable (integers, structs of them, boxes of
+  them: all the examples of §10) and for every injective view. Then stage 5 is the existing
+  transform with the unsized generalization. Cost: a new restriction in the printed
+  `dyn_ty` (through `dyn_impl`), weaker than the injectivity the user rejected for D8 (b).
+- (B) Relational prophecy constraints (see D8 below): does not help stage 5, since the
+  constraint would have to be on the old variable `ξ` relative to `ζ`, and resolving `ξ` then
+  needs `ζ` resolved, i.e. the same tokens.
+- (C) No `&mut dyn` method calls (only `&self` methods through `&mut dyn`, by sharing).
+
+**D8 (`&mut T → &mut dyn`, specification `view (fut a) = (fut b).2`).** Here the old variable
+`ξ` (concrete) would need `fut a` as a function of the dyn final value `((vt, m), model)`,
+which does not exist (no `unview`). Neither the current layer nor (A) gives it. What would
+work: (B) a relational constraint in `prophecy/prophecy.v` (today constraints are unary,
+`proph_constr ξ (P: pv_ty ξ → Prop)`): strengthen the constraint of the old variable `ξ`
+(whose token the old body keeps, unresolved) by the relation to the new variable `ζ`, and
+resolve `ξ` at the end of the new borrow (the lender has the tokens of the concrete value:
+first `ζ :== vπ y_dyn` at the target `vw ∘ wπ`, then `ξ := wπ` with the constraint checked).
+The variant of `proph_idx_bor_gen_map` that keeps the old variable unresolved and gives its
+token to the old body (refinement `PlaceGhost`, given back by `proph_eqz_token`) and the model
+of relational constraints (`proph_cinv`, inhabitedness, resolution) are a large change of
+`prophecy.v`, `uniq_cmra.v` and `uniq_util.v`. Moreover the inhabitedness of the constraint
+`vw (π ξ) = (π ζ).2` needs `(π ζ).2` in the range of `vw`, which the prophecy layer cannot know
+(`ζ` is resolved by generic code, e.g. `uniq_resolve`, and `pc_cstr` is a pure function of the
+syntactic value, which does not contain the pinned view). So (B) gives only the conditional
+specification `(∃ c, vw c = (fut b).2) → view (fut a) = (fut b).2` (unconditional for surjective
+views), unless the trait object's constraint can mention its impl.
+
+Decision needed: stage 5 by (A) or (C); D8 by (B) with the conditional specification, or
+postponed.
+
 ## Next steps
 
-1. Dyn tails (`vtables.md` §11): blocked on the choice above ("Dyn tails: blocked on a design
-   choice").
-2. Stage 5 (`&mut dyn` calls, the dependent transform of `uniq_util.v`), then the D8 rule
-   `&mut T → &mut dyn` (finding of part 3: a relational variant of
-   `uniq_body_transform_bdep`). `&mut *b` at a `Box<dyn>` root is the generic
-   `type_borrow_place_instr` at `POwn 0 PHole` (its premises allow a trait-object leaf since
-   part 5; not yet exercised by an example).
-3. Examples: `sum2` of `vtables.md` §10 over `&[Box<dyn Shape>; 2]` needs `&**xs[i]`, the whole
-   pointee of a box below a shared reference; `pctx_shr_bor_ok` has no case for it (also not
-   for slices: `&**b` for `b: &Box<[i32]>`), so it is a new rule, not a dyn-specific gap.
-   `boxed_area` shows the method call through a `Box<dyn>`.
-4. Closing: merge `origin/main` (regenerate `interface.md` on conflicts; `MINIRUST_SRC` for
-   the `@minirust` attribute), `make clean && make -j16`, `make -j16 vos && make -j16 vok`,
-   `make interface`, `make interface-axioms`, `tools/unused_items.py`,
-   `tools/interface/closure_check.py`, the private-path grep.
+1. Stage 5 and D8: blocked on the choice above ("Stage 5 and D8: blocked on a design
+   choice"). `&mut *b` at a `Box<dyn>` root (the generic `type_borrow_place_instr` at
+   `POwn 0 PHole`) is exercised by `boxed_mut` (`typing/examples/dyn.v`).
+2. Follow-ups, not in this branch (user, 2026-12-15, `vtables.md` §11): dyn tails, with
+   value-dependent tail offsets (option (a) of "Dyn tails: blocked on a design choice"); and
+   sharing the whole pointee of a box below a shared reference (`&**xs[i]`; `&**b` for
+   `b: &Box<[i32]>`; `pctx_shr_bor_ok` has no case for it, a new rule, not a dyn-specific gap),
+   needed for `sum2` of `vtables.md` §10. `boxed_area` shows the method call through a
+   `Box<dyn>`.
 
 ## Printed statements against `origin/main` (2026-12-14, before the merge of `main`)
 

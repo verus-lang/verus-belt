@@ -81,6 +81,7 @@
 !assumptions lrust.typing.examples.dyn.two_type -- trait objects: vtables, `&T → &dyn`, method calls through `&dyn` (`total(x, y)`)
 !assumptions lrust.typing.examples.dyn.boxed_type -- trait objects: `Box<T> → Box<dyn>`, the free of a `Box<dyn>`
 !assumptions lrust.typing.examples.dyn.boxed_area_type -- trait objects: a `Box<dyn>` as an owned place, `&*b` and a method call through it, the free of the box
+!assumptions lrust.typing.examples.dyn.boxed_mut_type -- trait objects: `&mut *b` for `b: Box<dyn>` (a unique borrow of the trait object at the fat root), dropped, the box unblocked and freed
 !assumptions lrust.typing.examples.unwind.catch_type -- catching unwinding, resolving a borrow on the unwind path
 !assumptions lrust.typing.examples.get_some_first.get_some_first_type -- `&uniq` into an enum
 !assumptions lrust.typing.examples.discr_frozen.get_or_zero2_pb_type -- frozen discriminant

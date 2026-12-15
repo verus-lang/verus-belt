@@ -820,6 +820,13 @@ methods (`&self`, `&mut self`; `self: Box<Self>` can be added). Recommended as l
   for pointees of kind `MKVt`; `oroot_ok` carries the value-dependent alignment for trait
   objects. Standing principle: no conditions that prohibit `dyn` on printed typing rules or
   definitions.
+- Dyn tails (user, 2026-12-15): not part of the branch `vtables`. The stage-2 restriction stays
+  for now (no well-formed metadata has a trait-object tail: `lm_wf`, `lm_wfb`, `gtail_meta`).
+  Dyn tails come in a follow-up branch, with value-dependent tail offsets (option (a) of
+  "Dyn tails: blocked on a design choice" in `vtables-handover.md`). This defers the dyn-tail
+  part of the 2026-12-14 decision above.
+- Follow-up, not in this branch (user, 2026-12-15): sharing the whole pointee of a box below a
+  shared reference (`&**xs[i]`; `&**b` for `b: &Box<[i32]>`), needed for `sum2` (§10).
 
 Findings of stage 3 (implementation, `typing/dyn.v`):
 - The receiver of a method as seen by its specification is `recv_arg r 𝔐`: the current model
