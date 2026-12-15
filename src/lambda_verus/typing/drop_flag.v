@@ -247,4 +247,19 @@ Section drop_flag_rules.
     - iApply ("e2" with "LFT LCNT TIME PROPH UNIQ E L I C [F T] Obs").
       iSplitL "F"; [iExact "F"|iExact "T"].
   Qed.
+
+  (** A branch on a flag of known value: only the live branch is typed. *)
+  Lemma type_if_dflag_known {𝔄l ℭ} E L I (C: cctx ℭ) f φ lk (b: bool) (T: tctx 𝔄l) e1 e2 tr :
+    ⊢ typed_body E L I C (f ◁ᵇ{φ, lk} Some b +:: T) (if b then e1 else e2) tr -∗
+      typed_body E L I C (f ◁ᵇ{φ, lk} Some b +:: T)
+        (if: !ᶜ{syn_mty boolₛ} (pctx_vexpr (POwn 1 (PHole (𝔅:=boolₛ))) f) then e1 else e2) tr.
+  Proof.
+    iIntros "e". iIntros (tid [x xl] mask post iκs)
+      "#LFT #LCNT #TIME #PROPH #UNIQ #E L I C [F T] Obs".
+    iDestruct (tctx_elt_dflag with "F") as "(Fo & Tok & %Hx)".
+    iAssert (tctx_elt_interp tid (f ◁ᵇ{φ, lk} Some b) x) with "[Fo Tok]" as "F".
+    { rewrite tctx_elt_dflag. by iFrame. }
+    iApply (wp_if_dflag with "LFT LCNT TIME PROPH UNIQ E L F"). iIntros "L F". rewrite Hx.
+    iApply ("e" with "LFT LCNT TIME PROPH UNIQ E L I C [F T] Obs"). iFrame.
+  Qed.
 End drop_flag_rules.

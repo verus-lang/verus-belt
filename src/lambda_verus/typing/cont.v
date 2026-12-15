@@ -81,14 +81,6 @@ Section typing.
   Definition csigs_cctx {𝔇 n} (k: val) (S: list (csig 𝔇 n)) : cctx 𝔇 :=
     (λ s, k ◁cont{s.(cs_L), s.(cs_I), s.(cs_T)} s.(cs_tr)) <$> S.
 
-  Lemma csigs_cctx_elem_of {𝔇 n 𝔅l} k (S: list (csig 𝔇 n)) (C: cctx 𝔇) i L I
-      (T: vec val n → tctx 𝔅l) tr :
-    S !! i = Some (CSig L I T tr) → k ◁cont{L, I, T} tr ∈ csigs_cctx k S ++ C.
-  Proof.
-    intros Hi. apply elem_of_app. left. apply elem_of_list_fmap.
-    exists (CSig L I T tr). split; [done|]. by eapply elem_of_list_lookup_2.
-  Qed.
-
   Lemma csigs_cctx_interp {𝔇 n} k (S: list (csig 𝔇 n)) (C: cctx 𝔇) tid iκs post :
     cctx_interp tid iκs post C ∧ (∀ s, ⌜s ∈ S⌝ -∗ cctx_elt_interp tid iκs post
       (k ◁cont{s.(cs_L), s.(cs_I), s.(cs_T)} s.(cs_tr))) -∗
