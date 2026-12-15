@@ -1331,6 +1331,47 @@ Section pshr_addr.
     iSplit; [by iApply node_view_intro|].
     iIntros (dh' Hdh') "G Vh". iApply ("HΦ" with "[%] [%] G Own Vh"); [lia|done].
   Qed.
+
+  (** The pointer ([b]) or the address of the whole pointee of a box whose address is the
+      value of [e], from the shared view of the box: the guarded load of the box (by [G],
+      [2 * (g + 1)] credits) and the shared view of its pointee (one credit), at the metadata
+      of the box. *)
+  Lemma wp_shr_box_vb {𝔄} E (b: bool) κ n (ty: type 𝔄) (x: ~~(boxₛ 𝔄)) g tid (l: loc)
+      (e: expr) (G: iProp Σ) (Φ: val → iProp Σ) :
+    ↑NllftG ⊆ E →
+    (G &&{↑NllftG}&&> @[κ]) -∗
+    WP e @ E {{ w, ⌜w = #l⌝ ∗ ∃ d, G ∗ £(2 * (g + 1) + 1) ∗
+      shr_view κ (own_ty n ty) x d g tid l ∗
+      (∀ d', ⌜S d' ≤ d⌝ -∗ G -∗ shr_view κ ty x.2 d' g tid x.1.1 -∗
+        Φ (if b then MLitV (ptr_value x.1.1 (syn_pmeta x.2)) else #x.1.1)) }} -∗
+    WP (if b then Load Na1Ord (ptr_mty (syn_kind 𝔄)) e
+      else ptr_addr (syn_kind 𝔄) (Load Na1Ord (ptr_mty (syn_kind 𝔄)) e)) @ E {{ Φ }}.
+  Proof.
+    iIntros (?) "#Gs WP".
+    have Hk := syn_kind_pmeta x.2.
+    (* The load of the box, after [e]. *)
+    iAssert (WP Load Na1Ord (ptr_mty (syn_kind 𝔄)) e @ E {{ v, ⌜v = MLitV (ptr_value x.1.1 (syn_pmeta x.2))⌝ ∗
+      Φ (if b then MLitV (ptr_value x.1.1 (syn_pmeta x.2)) else #x.1.1) }})%I
+      with "[WP]" as "WPl".
+    { wp_bind e. iApply wp_fupd. iApply (wp_wand with "WP").
+      iIntros (w) "(-> & %d & G & £ & #(Pt & Shr) & HΦ)". destruct x as [[l' bs'] z]. simpl.
+      have ? : Sized (boxₛ 𝔄) by done.
+      iEval (rewrite vbytes_grd_sized) in "Pt".
+      iDestruct "Shr" as "[%Hvl' Shr]".
+      destruct d as [|d']; [by iDestruct "Shr" as "[]"|].
+      iDestruct "£" as "[£g £1]".
+      iMod (lc_fupd_elim_later with "£1 Shr") as "#[Pt' Shr']". iModIntro.
+      iAssert (ptr_vgrd G (g + 1) l l' (syn_pmeta z)) as "#Gp".
+      { iApply (ptr_vgrd_trans_r with "Gs").
+        iApply (bytes_grd_box_gen _ _ _ ((l', bs'), z));
+          [by eapply ty_vvalid_ptr_valid|by eapply ty_vvalid_pm_valid|done]. }
+      rewrite -Hk. iApply (wp_ptr_vload_guarded with "Gp G £g"); [done|]. iIntros "G".
+      iSplit; [done|]. iApply ("HΦ" $! d' with "[%] G"); [lia|]. by iFrame "Pt' Shr'". }
+    destruct b.
+    - iApply (wp_wand with "WPl"). by iIntros (v) "[-> $]".
+    - iApply wp_ptr_addr. iApply (wp_wand with "WPl"). iIntros (v) "[-> HΦ]".
+      iExists x.1.1, (syn_pmeta x.2). by iFrame "HΦ".
+  Qed.
 End pshr_addr.
 
 (** * Rules *)

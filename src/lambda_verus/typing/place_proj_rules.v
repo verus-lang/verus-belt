@@ -580,9 +580,19 @@ Section proj_whole.
         [|by rewrite pctx_vptr_shr_pctx Hm Hk].
       exact (type_share_place_instr E L I _ (PShr α K') α (OfTy ty) ty (OfTy ty) HS
         (conj eq_refl eq_refl) Incl Alv). }
-    (* Below a fat referent, a place that does not need its metadata is sized. *)
+    destruct (pctx_lown K') eqn:Hlo.
+    { (* The whole pointee of a box: the box loaded from the address of its hole. *)
+      destruct (pctx_lown_split K' Hlo) as (n & K2 & ->).
+      rewrite pctx_mflag_app in Hm. cbn [pctx_mflag] in Hm.
+      cbn [pctx_blft] in Incl. rewrite pctx_slft_app in Incl. cbn [pctx_slft] in Incl.
+      rewrite -pctx_ptr_pctx.
+      apply (type_share_vplace_pbox_root_addr_instr E L I l pm α K2 n (OfTy ty) α Incl Alv Hm).
+      by eapply (pctx_lnend_app_l K2 (POwn n PHole)). }
+    (* Below a fat referent, a place that does not need its metadata (and is not the whole
+       pointee of a box) is sized. *)
     have ?: Sized 𝔅.
-    { move: HS. rewrite /pctx_shr_bor_ok /Sized /=. destruct (syn_sized 𝔅); [done|].
+    { move: HS. rewrite /pctx_shr_bor_ok /Sized /= Hlo !andb_false_r !orb_false_r.
+      destruct (syn_sized 𝔅); [done|].
       destruct (syn_kind 𝔅) eqn:Hk𝔅; [done| |done]. simpl. intros Hf.
       apply Is_true_true_1, orb_true_iff in Hf as [Hf|Hf].
       - rewrite pctx_sfat_mflag in Hm; [done|done|by rewrite Hk𝔅].
@@ -641,9 +651,9 @@ Section proj_whole.
       unsized at the whole referent of a unique borrow or at a fat tail, [pctx_shr_bor_ok]), the new
       reference is viewed ([ShrLty (OfTy T) α]), the view is changed along [pjs] at once
       (consuming and giving back the index elements, [tctx_vplace_shr_change_gen]), the place
-      reached is shared at the root of the view ([type_share_shr_root_ctx_instr]: sized, or of a
-      type with a length on a tail path of the view, [pctx_shr_bor_ok (PShr α K')]), and the view is
-      dropped. *)
+      reached is shared at the root of the view ([type_share_shr_root_ctx_instr]: sized, of a
+      type with a length on a tail path of the view, or the whole pointee of a box,
+      [pctx_shr_bor_ok (PShr α K')]), and the view is dropped. *)
   Lemma type_share_proj_instr {𝔄 ℭ 𝔅} E L I p (K: pctx ℭ 𝔄) `{!PctxVRoot K} α (lt lt': lty ℭ)
       pjs (T: type ℭ) (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
     proj_ctx pjs T K' ty g s o → pctx_shr_bor_ok K → pctx_shr_bor_ok (PShr α K') →

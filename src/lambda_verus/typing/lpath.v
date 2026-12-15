@@ -4610,6 +4610,10 @@ Section pctx.
     pctx_sized (pctx_app K1 K2) ↔ pctx_sized K1 ∧ pctx_sized K2.
   Proof. induction K1; simpl; rewrite ?IHK1; tauto. Qed.
 
+  Lemma pctx_app_assoc {𝔇 ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) (K3: pctx 𝔇 ℭ) :
+    pctx_app (pctx_app K1 K2) K3 = pctx_app K1 (pctx_app K2 K3).
+  Proof. induction K1 in K2, K3 |- *; simpl; by rewrite ?IHK1. Qed.
+
   Lemma pctx_plug_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) lt :
     pctx_plug (pctx_app K1 K2) lt = pctx_plug K1 (pctx_plug K2 lt).
   Proof. induction K1 in K2 |- *; simpl; by rewrite ?IHK1. Qed.

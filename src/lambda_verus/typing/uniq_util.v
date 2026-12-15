@@ -1769,9 +1769,11 @@ Section uniq_util_bytes.
       only injective on the values of [vπ y1] has one (e.g. the map from the lists of a fixed
       length [n] to the arrays of length [n], with the map from the arrays to the lists). For the same reason, the commutation of [fv] and [fp] with the
       prophecies is only needed at the final value [y1] ([BackG] gives it too): a map
-      that needs a default for the lists of other lengths commutes at [y1] only. *)
+      that needs a default for the lists of other lengths commutes at [y1] only. The old
+      value may depend on the depths [d1], [g1] at which [y1] is owned (the value of a trait
+      object records them). *)
   Lemma uniq_gbody_map_dep {𝔄 𝔅} E κp (ty: type 𝔄) pm (ty': type 𝔅) pm' γ
-      (fv: ~~𝔅 → list fbyte → ~~𝔄) (fp: 𝔅 → list fbyte → 𝔄) (fb: list fbyte → list fbyte)
+      (fv: ~~𝔅 → list fbyte → nat → nat → ~~𝔄) (fp: 𝔅 → list fbyte → 𝔄) (fb: list fbyte → list fbyte)
       (h: nat → nat → nat * nat) (y₀: ~~𝔅) ζi tid l l'
       (y: ~~ (uniq_cellₛ 𝔅)) (wζ: proph (uniq_cellₛ 𝔅)) (uπ: proph (uniq_cellₛ 𝔄)) (s: ltype_state)
       (RB: list fbyte → FValue → FValue → iProp Σ) :
@@ -1784,11 +1786,13 @@ Section uniq_util_bytes.
     (∀ w' fbs', rfbytes_at ty' pm' l' w' fbs' ={lazyB}=∗ ∃ w, rfbytes_at ty pm l w (fb fbs') ∗ RB fbs' w' w) -∗
     (∀ y1 fbs1 d1 g1 w' w, ⌜ty'.(ty_fval) y1 = Some w'⌝ -∗ ⌜syn_pmeta y1 = pm'⌝ -∗ RB fbs1 w' w -∗
        ty_gho_own ty' y1 d1 g1 tid ={lazyE}=∗
-       ⌜ty.(ty_fval) (fv y1 fbs1) = Some w⌝ ∗ ⌜∀ π, vπ (fv y1 fbs1) π = fp (vπ y1 π) fbs1⌝ ∗
+       ⌜ty.(ty_fval) (fv y1 fbs1 d1 g1) = Some w⌝ ∗
+       ⌜∀ π, vπ (fv y1 fbs1 d1 g1) π = fp (vπ y1 π) fbs1⌝ ∗
        ⌜∃ gp, ∀ π, gp (fp (vπ y1 π) fbs1) = vπ y1 π⌝ ∗
-       ty_gho_own ty (fv y1 fbs1) (h d1 g1).1 (h d1 g1).2 tid) -∗
+       ty_gho_own ty (fv y1 fbs1 d1 g1) (h d1 g1).1 (h d1 g1).2 tid) -∗
     ▷ .PC[uniq_prvar y₀ ζi] y wζ -∗ ▷ uniq_gbody κp ty' pm' tid l' y wζ ={E}=∗
-    ▷ uniq_gbody κp ty pm tid l (uniq_cell (fv y.1 []) (cell_d y) (cell_g y) γ) uπ.
+    ▷ uniq_gbody κp ty pm tid l
+      (uniq_cell (fv y.1 [] (cell_d y) (cell_g y)) (cell_d y) (cell_g y) γ) uπ.
   Proof.
     iIntros (Hu Hym Hfb Hinh) "#LFT #PROPH #Incl Gh Gh' Bump BackB BackG >Pc Body".
     iDestruct (proph_ctrl_cstr with "Pc") as "(Pc & #Cζ & _)".
@@ -1799,18 +1803,18 @@ Section uniq_util_bytes.
     set lrn := prfn_place_v r (λ π, (wζ π).1).
     have Hw: ∀ π, (wζ π).1 = place_rfn_den lrn π. { intros π. by rewrite /lrn (prfn_place_v_ok _ _ Hw0). }
     set d1 := cell_d y. set g1 := cell_g y.
-    set lr_old : place_rfn 𝔄 := PlaceProph (fv y.1 [])
+    set lr_old : place_rfn 𝔄 := PlaceProph (fv y.1 [] d1 g1)
       (λ π, fp (π (uniq_prvar y₀ ζi)).1 (π (uniq_prvar y₀ ζi)).2.1)
       (λ π, fb ((π (uniq_prvar y₀ ζi)).2.1)).
     set r_old : prfn 𝔄 := inl lr_old.
     (* The joint relation of the old refinement, from that of the new one. *)
-    iAssert (∀ c x fbs', ⌜∀ π, vπ (fv x fbs') π = fp (vπ x π) fbs'⌝ -∗
+    iAssert (∀ c x fbs' d2 g2, ⌜∀ π, vπ (fv x fbs' d2 g2) π = fp (vπ x π) fbs'⌝ -∗
       ⌜∃ gp, ∀ π, gp (fp (vπ x π) fbs') = vπ x π⌝ -∗
       ⌜syn_pmeta x = syn_pmeta c.1⌝ -∗ ⌜∀ π, pbrel (vπ x π) fbs'⌝ -∗
       .PC[uniq_prvar y₀ ζi] c wζ -∗
       (place_rfn_brel lrn (λ π, (wζ π).2.1) x fbs' -∗
-        place_rfn_brel lr_old (λ π, (uπ π).2.1) (fv x fbs') (fb fbs')))%I as "Rel".
-    { iIntros (c x fbs' Hcomm [gp Hgp] Hm Hb) "Pc Rel". iDestruct (place_rfn_brel_eqz with "Rel") as "Eqz".
+        place_rfn_brel lr_old (λ π, (uπ π).2.1) (fv x fbs' d2 g2) (fb fbs')))%I as "Rel".
+    { iIntros (c x fbs' d2 g2 Hcomm [gp Hgp] Hm Hb) "Pc Rel". iDestruct (place_rfn_brel_eqz with "Rel") as "Eqz".
       rewrite /place_rfn_brel. iNext.
       iDestruct (uniq_ctrl_eqz _ _ _ _ (vπ x) (λ _, fbs') with "PROPH [] Pc [Eqz]") as "Eqz".
       { iApply proph_obs_true=> π. rewrite sem_pmeta_vπ. done. }
@@ -1839,22 +1843,123 @@ Section uniq_util_bytes.
     iMod ("BackG" with "[//] [//] RB Gho") as "(%Hx' & %Hcomm & %Hdep & Gho)".
     iMod ("Bump" with "⧖2") as "⧖2".
     iModIntro. iExists (h d2 g2).1, (h d2 g2).2. iFrame "⧖2".
-    iExists (fv x fbs'). iFrame "Gho". iSplit; [done|].
+    iExists (fv x fbs' d2 g2). iFrame "Gho". iSplit; [done|].
     iApply ("Rel" with "[//] [//] [] [//] Pc R"). iPureIntro. by rewrite Hm Hym.
+  Qed.
+
+  (** The value of the prophecy variable of a unique borrow does not depend on the current
+      value in its type. *)
+  Lemma uniq_prvar_val_irrel {𝔄} (x x': ~~𝔄) ξi (π: proph_asn) :
+    π (uniq_prvar x ξi) = π (uniq_prvar x' ξi).
+  Proof.
+    rewrite /uniq_prvar /uniq_cell_tyi.
+    generalize (to_inh_syn_type (uniq_cell_dflt (vπ x inhabitant))) as p.
+    generalize (to_inh_syn_type (uniq_cell_dflt (vπ x' inhabitant))) as p'.
+    intros p' p. by rewrite (proof_irrel p p').
   Qed.
 
   (** Replace a unique borrow by a fresh one at another type and location, given a way
       to transform the payload (which is given a guard for [κ]); the transformation
-      also provides a way back for the contents (and their receipts): for the exact bytes
-      (with the mask [lazyB], the byte map [fb] and a residue [RB], which may depend on the
-      final bytes of the new borrow) and for the ghost part. The old prophecy variable is
-      resolved to [fp] of the value and of the bytes, and to [fb] of the bytes, of the new
-      one ([fp] and [fb] keep the byte relation, [Hfb]).
+      chooses the current value [x'] of the new borrow (at the metadata [pm'], with a
+      resource [R x'] for the caller), and provides a way back for the contents (and their
+      receipts): for the exact bytes (with the mask [lazyB], the byte map [fb] and a residue
+      [RB], which may depend on the final bytes of the new borrow) and for the ghost part.
+      The old prophecy variable is resolved to [fp] of the value and of the bytes, and to
+      [fb] of the bytes, of the new one ([fp] and [fb] keep the byte relation, [Hfb], and
+      the metadata of the old borrow, [Hfpm]; so does [fv], [Hfvm]). [x'0] is any value of
+      the new type (the type of the new prophecy variable does not depend on it).
 
       The borrow at [κ] over [𝔄] is given up and replaced by the fresh borrow at [κ] over [𝔅]
       (the old one gets the final contents of the new one back, see [uniq_gbody_map_dep]).
       [fp] need not be injective: the ghost part of the way back gives the dependency fact
       of [uniq_gbody_map_dep] for the final value of the new borrow. *)
+  Lemma uniq_body_transform_gen {𝔄 𝔅} (ty: type 𝔄) (ty': type 𝔅) x (x'0: ~~𝔅) pm' d g ξi ξidx
+    κ tid l l' E G
+    (fv: ~~𝔅 → list fbyte → nat → nat → ~~𝔄) (fp: 𝔅 → list fbyte → 𝔄) (fb: list fbyte → list fbyte)
+    (h: nat → nat → nat * nat) (RB: list fbyte → FValue → FValue → iProp Σ) (R: ~~𝔅 → iProp Σ)
+    :
+      Timeless G →
+      ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E →
+      (∀ v bs, sem_pmeta v = pm' → pbrel v bs → pbrel (fp v bs) (fb bs)) →
+      (∀ v bs, sem_pmeta v = pm' → sem_pmeta (fp v bs) = syn_pmeta x) →
+      (∀ y bs d1 g1, syn_pmeta y = pm' → syn_pmeta (fv y bs d1 g1) = syn_pmeta x) →
+      llft_ctx -∗
+      proph_ctx -∗
+      uniq_ctx -∗
+      ty_lft ty ⊑ ty_lft ty' -∗
+      (∀ G', ⌜Timeless G'⌝ -∗ (G' &&{↑NllftG}&&> @[κ]) -∗ G' -∗
+        ▷ uniq_payload ty tid l x d g ={E}=∗ ∃ x',
+        G' ∗ ⌜syn_pmeta x' = pm'⌝ ∗ R x' ∗ ▷ uniq_payload ty' tid l' x' d g ∗
+        (∀ d1 g1, ⧖(S d1 `max` g1) ={lazyE}=∗ ⧖(S (h d1 g1).1 `max` (h d1 g1).2)) ∗
+        (∀ w' fbs', rfbytes_at ty' pm' l' w' fbs' ={lazyB}=∗
+          ∃ w, rfbytes_at ty (syn_pmeta x) l w (fb fbs') ∗ RB fbs' w' w) ∗
+        (∀ y1 fbs1 d1 g1 w' w, ⌜ty'.(ty_fval) y1 = Some w'⌝ -∗ ⌜syn_pmeta y1 = pm'⌝ -∗
+          RB fbs1 w' w -∗ ty_gho_own ty' y1 d1 g1 tid ={lazyE}=∗
+          ⌜ty.(ty_fval) (fv y1 fbs1 d1 g1) = Some w⌝ ∗
+          ⌜∀ π, vπ (fv y1 fbs1 d1 g1) π = fp (vπ y1 π) fbs1⌝ ∗
+          ⌜∃ gp, ∀ π, gp (fp (vπ y1 π) fbs1) = vπ y1 π⌝ ∗
+          ty_gho_own ty (fv y1 fbs1 d1 g1) (h d1 g1).1 (h d1 g1).2 tid)) -∗
+      (G &&{↑NllftG}&&> @[κ]) -∗
+      G -∗
+      uniq_body ty x ξi d g ξidx κ tid l
+      ={E}=∗ ∃ x' ζi ζidx, R x' ∗ ⌜syn_pmeta x' = pm'⌝ ∗
+      ⟨π, (π (uniq_prvar x ξi)).1 = fp (π (uniq_prvar x' ζi)).1 (π (uniq_prvar x' ζi)).2.1⟩ ∗
+      ⟨π, sem_pmeta (π (uniq_prvar x' ζi)).1 = pm'⟩ ∗
+      uniq_body ty' x' ζi d g ζidx κ tid l' ∗ G.
+  Proof.
+    intros Htimeless Hmask Hfb Hfpm Hfvm.
+    iIntros "#LFT #PROPH #UNIQ #Incl wand #GuardsK G (%κp & %γ & #Incl' & (Gh & Tok) & ⧗ & #Bor)".
+    (* The old controller: [fp] of the value and the bytes, and [fb] of the bytes. *)
+    set fπ := λ (c: (uniq_cellₛ 𝔅)),
+      ((fp c.1 c.2.1, (fb c.2.1, (1%positive, (1%positive, 1%positive)))) : uniq_cellₛ 𝔄).
+    iMod (proph_idx_bor_gen_map E κ (uniq_prvar x ξi) (uniq_cell x d g γ) ξidx
+      (uniq_gbody κp ty (syn_pmeta x) tid l) (uniq_cell_tyi x'0)
+      (uniq_gbody κp ty' pm' tid l') fπ
+      (λ c, ∃ x' γ', ⌜c = uniq_cell x' d g γ'⌝ ∗ ⌜syn_pmeta x' = pm'⌝ ∗
+        ghost_var γ' (1/2) (lstate_triv x') ∗ R x')%I G
+      with "LFT PROPH UNIQ GuardsK [wand Gh] G Tok Bor")
+      as (ζi c) "((%x' & %γ' & -> & %Hpm' & Gh2 & Rx) & #Obs & #Cζ & Bor' & G)".
+    { solve_ndisj. }
+    { iIntros (G' wπ ?) "#G'κ G' Body".
+      iMod (uniq_gbody_triv_open with "Gh Body") as "(_ & Gh & Gh' & P)".
+      iMod ("wand" with "[//] G'κ G' P") as (x') "($ & %Hpm' & Rx & P' & Bump & BackB & BackG)".
+      iMod (ghost_var_alloc (lstate_triv x')) as (γ') "[Gh2 Gh2']".
+      iMod (uniq_gbody_triv_close_ex _ _ _ _ _ _ _ _ d g γ' with "Gh2' P'") as (fbs' Hb') "Body'".
+      have Hinh := cbrel_inh_pbrel x' fbs' Hb'.
+      have Hinh' : cbrel_inh (𝔄:=𝔅) pm' by rewrite -Hpm'.
+      iModIntro. iExists (uniq_cell x' d g γ'). iSplitL "Gh2 Rx".
+      { iExists x', γ'. by iFrame. }
+      iSplit.
+      { iPureIntro. intros v Hv.
+        have Hvm : sem_pmeta v.1 = pm'.
+        { rewrite -Hpm'. exact (pc_cstr_uniq_meta (uniq_cell x' d g γ') v Hv). }
+        split.
+        - change (cell_smeta (fπ v)) with (sem_pmeta (fp v.1 v.2.1)).
+          change (cell_pmeta (uniq_cell x d g γ)) with (syn_pmeta x).
+          by apply Hfpm.
+        - left. apply Hfb; [done|by eapply pc_cstr_brel]. }
+      iExists (uniq_cellπ x' fbs' d g γ').
+      iSplitR. { iApply proph_obs_true=> π. by apply pc_cstr_cellπ. }
+      rewrite Hpm'. iFrame "Body'".
+      iIntros (ζi y' wζ' Eq) "Pc Body".
+      iMod (uniq_gbody_map_dep _ _ _ _ _ _ _ fv fp fb _ x'0 _ _ _ _ _ _ (λ π, fπ (π (uniq_prvar x'0 ζi))) with
+        "LFT PROPH Incl Gh Gh' Bump BackB BackG Pc Body") as "Body";
+        [by intros π|by rewrite -Hpm'; exact Eq|done|done|].
+      iModIntro. iNext. iExists _. iFrame "Body". iPureIntro.
+      rewrite !cell_pmeta_uniq_cell. apply Hfvm. rewrite -Hpm'. exact Eq. }
+    iDestruct "Bor'" as (ζidx) "[Tok' Bor']".
+    iModIntro. iExists x', ζi, ζidx. iFrame "G Rx". iSplit; [done|].
+    iSplitR. { iApply (proph_obs_impl with "Obs")=> π Hπ.
+      rewrite Hπ (uniq_prvar_val_irrel x' x'0). reflexivity. }
+    iSplitR. { iDestruct (proph_constr_obs with "Cζ") as "O". iApply (proph_obs_impl with "O").
+      intros π [Hπ _]. rewrite (uniq_prvar_val_irrel x' x'0) -Hpm'. exact Hπ. }
+    iApply (uniq_body_from_parts with "Incl' [Gh2 Tok'] ⧗ [Bor']").
+    - rewrite -(uniq_tokγ_retarget x' x'0). iFrame.
+    - rewrite /uniq_persγ Hpm'. by rewrite (uniq_idx_bor_gen_retarget κ x' x'0).
+  Qed.
+
+  (** [uniq_body_transform_gen] at a sized old type and a given current value [x'] of the
+      new borrow, whose value does not depend on the depths. *)
   Lemma uniq_body_transform_bdep {𝔄 𝔅} `{!Sized 𝔄} (ty: type 𝔄) (ty': type 𝔅) x x' d g ξi ξidx κ tid l l' E G
     (fv: ~~𝔅 → list fbyte → ~~𝔄) (fp: 𝔅 → list fbyte → 𝔄) (fb: list fbyte → list fbyte)
     (h: nat → nat → nat * nat) (RB: list fbyte → FValue → FValue → iProp Σ)
@@ -1886,40 +1991,17 @@ Section uniq_util_bytes.
       uniq_body ty' x' ζi d g ζidx κ tid l' ∗ G.
   Proof.
     intros Htimeless Hmask Hfb.
-    iIntros "#LFT #PROPH #UNIQ #Incl wand #GuardsK G (%κp & %γ & #Incl' & (Gh & Tok) & ⧗ & #Bor)".
-    iMod (ghost_var_alloc (lstate_triv x')) as (γ') "[Gh2 Gh2']".
-    (* The old controller: [fp] of the value and the bytes, and [fb] of the bytes. *)
-    set fπ := λ (c: (uniq_cellₛ 𝔅)),
-      ((fp c.1 c.2.1, (fb c.2.1, (1%positive, (1%positive, 1%positive)))) : uniq_cellₛ 𝔄).
-    iMod (proph_idx_bor_gen_map E κ (uniq_prvar x ξi) (uniq_cell x d g γ) ξidx
-      (uniq_gbody κp ty (syn_pmeta x) tid l) (uniq_cell_tyi x') (uniq_cell x' d g γ')
-      (uniq_gbody κp ty' (syn_pmeta x') tid l') fπ G
-      with "LFT PROPH UNIQ GuardsK [wand Gh Gh2'] G Tok Bor") as (ζi) "(#Obs & #Cζ & Bor' & G)".
-    { solve_ndisj. }
-    { iIntros (G' wπ ?) "#G'κ G' Body".
-      iMod (uniq_gbody_triv_open with "Gh Body") as "(_ & Gh & Gh' & P)".
-      iMod ("wand" with "[//] G'κ G' P") as "($ & P' & Bump & BackB & BackG)".
-      iMod (uniq_gbody_triv_close_ex _ _ _ _ _ _ _ _ d g γ' with "Gh2' P'") as (fbs' Hb') "Body'".
-      have Hinh := cbrel_inh_pbrel x' fbs' Hb'.
-      iModIntro. iSplit.
-      { iPureIntro. intros v Hv. split.
-        - change (cell_smeta (fπ v)) with (sem_pmeta (fp v.1 v.2.1)).
-          change (cell_pmeta (uniq_cell x d g γ)) with (syn_pmeta x).
-          by rewrite sem_pmeta_sized ?syn_pmeta_sized.
-        - left. apply Hfb; [exact (pc_cstr_uniq_meta (uniq_cell x' d g γ') v Hv)|by eapply pc_cstr_brel]. }
-      iExists (uniq_cellπ x' fbs' d g γ').
-      iSplitR. { iApply proph_obs_true=> π. by apply pc_cstr_cellπ. }
-      iFrame "Body'".
-      iIntros (ζi y' wζ' Eq) "Pc Body".
-      iMod (uniq_gbody_map_dep _ _ _ _ _ _ _ fv fp fb _ _ _ _ _ _ _ _ (λ π, fπ (π (uniq_prvar x' ζi))) with
-        "LFT PROPH Incl Gh Gh' Bump BackB BackG Pc Body") as "Body"; [by intros π|exact Eq|done|done|].
-      iModIntro. iNext. iExists _. iFrame "Body". iPureIntro.
-      by rewrite !cell_pmeta_uniq_cell !syn_pmeta_sized. }
-    iDestruct "Bor'" as (ζidx) "[Tok' #Bor']".
-    iModIntro. iExists ζi, ζidx. iFrame "G".
-    iSplitR. { iApply (proph_obs_impl with "Obs")=> π ->. done. }
-    iSplitR. { iDestruct (proph_constr_obs with "Cζ") as "O". iApply (proph_obs_impl with "O"). by intros π [? _]. }
-    iExists κp, γ'. iFrame "∗#".
+    iIntros "#LFT #PROPH #UNIQ #Incl wand #GuardsK G Body".
+    iMod (uniq_body_transform_gen ty ty' x x' (syn_pmeta x') d g ξi ξidx κ tid l l' E G
+      (λ y bs _ _, fv y bs) fp fb h RB (λ y, ⌜y = x'⌝)%I Htimeless Hmask Hfb
+      with "LFT PROPH UNIQ Incl [wand] GuardsK G Body") as (x'' ζi ζidx) "(-> & _ & ? & ? & ? & ?)".
+    { intros. by rewrite (sem_pmeta_sized _ sized) (syn_pmeta_sized _ sized). }
+    { intros. by rewrite !(syn_pmeta_sized _ sized). }
+    { iIntros (G' ?) "#G'κ G' P".
+      iMod ("wand" with "[//] G'κ G' P") as "($ & P' & $ & $ & BackG)". iModIntro.
+      iExists x'. iFrame "P'". iSplit; [done|]. iSplit; [done|].
+      iIntros (y1 fbs1 d1 g1 w' w ??) "RB Gho". by iApply ("BackG" with "[//] [//] RB Gho"). }
+    iModIntro. iExists ζi, ζidx. iFrame.
   Qed.
 
   (** [uniq_body_transform_bdep] where the old value does not depend on the bytes of the new

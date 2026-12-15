@@ -64,6 +64,19 @@ Definition recv_synty (r: recv) ℭ : syn_type :=
 Definition recv_arg (r: recv) 𝔐 : Type :=
   match r with RShr => ~~𝔐 | RUniq => ~~𝔐 * (proph_asn → 𝔐) end.
 
+(** A view is _prophecy-injective_: the prophetic value of every value of the concrete type
+    is determined by its view (a left inverse on the values of its prophecy). This holds for
+    every injective view, and for every view of a type whose values carry no prophecy
+    variable ([view_proph_inj_noproph]). *)
+Definition view_proph_inj {ℭ 𝔐} (vw: ℭ →ₛ 𝔐) : Prop :=
+  ∀ xc: ~~ℭ, ∃ gp: 𝔐 → ℭ, ∀ π, gp (vw $ₛ vπ xc π) = vπ xc π.
+
+Lemma view_proph_inj_noproph {ℭ 𝔐} (vw: ℭ →ₛ 𝔐) : (∀ xc: ~~ℭ, ξl xc = []) → view_proph_inj vw.
+Proof.
+  intros Hn xc. exists (λ _, vπ xc inhabitant). intros π.
+  have Hd := syn_indep xc. rewrite Hn in Hd. apply Hd. intros ? Hξ. by apply not_elem_of_nil in Hξ.
+Qed.
+
 (** The view of a receiver. *)
 Definition recv_view {ℭ 𝔐} (r: recv) (vw: ℭ →ₛ 𝔐) : ~~(recv_synty r ℭ) → recv_arg r 𝔐 :=
   match r return ~~(recv_synty r ℭ) → recv_arg r 𝔐 with
@@ -99,6 +112,14 @@ Section traits.
   Record trait_spec 𝔐 := TraitSpec { tr_methods: list (method_sig 𝔐) }.
   Global Arguments TraitSpec {_} _.
   Global Arguments tr_methods {_} _.
+
+  (** The trait has a method with an [&mut self] receiver. *)
+  Definition tr_uniq {𝔐} (Tr: trait_spec 𝔐) : Prop :=
+    Exists (λ ms, ms.(ms_recv) = RUniq) Tr.(tr_methods).
+
+  Lemma tr_uniq_lookup {𝔐} (Tr: trait_spec 𝔐) i ms :
+    Tr.(tr_methods) !! i = Some ms → ms.(ms_recv) = RUniq → tr_uniq Tr.
+  Proof. intros Hi Hr. apply Exists_exists. exists ms. split; [by eapply elem_of_list_lookup_2|done]. Qed.
 
   (** The type of the receiver of a method of [Self = ty], at the lifetime [κ]. *)
   Definition recv_ty (r: recv) (κ: lft) {ℭ} (ty: type ℭ) : type (recv_synty r ℭ) :=
@@ -261,11 +282,13 @@ Section dyn_ty.
     dyn_model x = vw ~~$ₛ xc.
 
   (** The impl of a trait object of [Tr + α] with the markers [mk]: the vtable, the lifetime
-      bound and the implied bounds of [ty], and the markers. It is persistent. *)
+      bound and the implied bounds of [ty], the markers, and, if [Tr] has an [&mut self]
+      method, a prophecy-injective view ([view_proph_inj]: the end of a unique borrow of the
+      concrete value gives back the trait object). It is persistent. *)
   Definition dyn_impl {𝔐} (Tr: trait_spec 𝔐) (α: lft) (mk: markers) {ℭ} (ty: type ℭ)
       (vw: ℭ →ₛ 𝔐) (vt: loc) (tid: thread_id) : iProp Σ :=
     vt_impl Tr ty vw vt tid ∗ α ⊑ ty_lft ty ∗ elctx_interp ty.(ty_E) ∗
-    ⌜mk_send mk → Send ty⌝ ∗ ⌜mk_sync mk → Sync ty⌝.
+    ⌜mk_send mk → Send ty⌝ ∗ ⌜mk_sync mk → Sync ty⌝ ∗ ⌜tr_uniq Tr → view_proph_inj vw⌝.
 
   Global Instance dyn_impl_persistent {𝔐} (Tr: trait_spec 𝔐) α mk {ℭ} (ty: type ℭ) vw vt tid :
     Persistent (dyn_impl Tr α mk ty vw vt tid).
@@ -398,7 +421,7 @@ Section dyn_ty.
       P ℭ ty xc ⊢ P' ℭ ty xc) →
     dyn_wit Tr α mk x tid P ⊢ dyn_wit Tr α mk x tid' P'.
   Proof.
-    iIntros (HP) "(%ℭ & %ty & %vw & %xc & (#V & #Hα & #E & %Hsd & %Hsy) & %M & P)".
+    iIntros (HP) "(%ℭ & %ty & %vw & %xc & (#V & #Hα & #E & %Hsd & %Hsy & %HA) & %M & P)".
     iExists ℭ, ty, vw, xc. iSplitR "P".
     { iSplit; [by iApply vt_impl_tid|]. by iFrame "Hα E". }
     iSplit; [done|]. by iApply HP.
@@ -445,9 +468,9 @@ Section dyn_ty.
     iDestruct ("Hβ" with "E") as "#Hβα".
     iAssert (□ ∀ ℭ (ty: type ℭ) vw vt tid, dyn_impl Tr α mk ty vw vt tid -∗ dyn_impl Tr β mk' ty vw vt tid)%I
       as "#Imp".
-    { iIntros "!>" (ℭ ty vw vt tid) "($ & Hα & $ & %Hs' & %Hy')". iSplit.
+    { iIntros "!>" (ℭ ty vw vt tid) "($ & Hα & $ & %Hs' & %Hy' & %HA)". iSplit.
       - by iApply (llftl_incl_trans with "Hβα").
-      - iPureIntro. split; intros ?; [apply Hs'|apply Hy']; auto. }
+      - iPureIntro. split_and!; [intros ?; apply Hs'; auto|intros ?; apply Hy'; auto|done]. }
     iSplit; [done|]. iSplit.
     { iApply llftl_incl_glb; [|iApply lft_incl_static]. iApply (llftl_incl_trans with "[] Hβα").
       iApply llftl_intersect_incl_l. }
