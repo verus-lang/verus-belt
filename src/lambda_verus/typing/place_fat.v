@@ -1515,7 +1515,8 @@ Section place_fat.
       view below a shared reference or a resolved unique borrow), and in the lifetime of a
       shared-blocked leaf ([pctx_sleaf]); the lifetimes to access the hole are alive
       ([pctx_lft]). The leaf is sized, or of a type with a length on a tail path below the last
-      pointer step or the first shared reference ([pctx_shr_bor_ok]). The program is the pointer to
+      pointer step or the first shared reference, or the whole pointee of a box below the first
+      shared reference ([pctx_shr_bor_ok]). The program is the pointer to
       the hole ([pctx_vptr]: its address for a sized leaf, a fat pointer otherwise), after
       [lty_num_skips lt] steps (none for a leaf; for a compound hole shared as a whole, one for
       each of its unblocked leaves and struct nodes, [lty_scnt]). *)

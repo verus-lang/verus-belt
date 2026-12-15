@@ -651,9 +651,9 @@ Section proj_whole.
       unsized at the whole referent of a unique borrow or at a fat tail, [pctx_shr_bor_ok]), the new
       reference is viewed ([ShrLty (OfTy T) α]), the view is changed along [pjs] at once
       (consuming and giving back the index elements, [tctx_vplace_shr_change_gen]), the place
-      reached is shared at the root of the view ([type_share_shr_root_ctx_instr]: sized, or of a
-      type with a length on a tail path of the view, [pctx_shr_bor_ok (PShr α K')]), and the view is
-      dropped. *)
+      reached is shared at the root of the view ([type_share_shr_root_ctx_instr]: sized, of a
+      type with a length on a tail path of the view, or the whole pointee of a box,
+      [pctx_shr_bor_ok (PShr α K')]), and the view is dropped. *)
   Lemma type_share_proj_instr {𝔄 ℭ 𝔅} E L I p (K: pctx ℭ 𝔄) `{!PctxVRoot K} α (lt lt': lty ℭ)
       pjs (T: type ℭ) (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
     proj_ctx pjs T K' ty g s o → pctx_shr_bor_ok K → pctx_shr_bor_ok (PShr α K') →
