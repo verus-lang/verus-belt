@@ -11,13 +11,14 @@ Set Default Proof Using "Type".
     instance are the fancy root bytes of the contents type ([cb l fv := ∃ pm, rfbytes ty pm l fv]). The
     permission type [pty] and the contents type [ty] are abstract, with the interface of
     [gmb_lend_uniq]; the permission type has the lifetime [static] (every lifetime is
-    included in it). *)
+    included in it). The contents type is not a trait object, so that its fancy values have
+    no tag ([ty_fval_top]). *)
 
 Section gmb_uniq_tests.
   Context `{!typeG Σ}.
   Context `{!gmbG Σ loc FValue unit}.
   Context {𝔄p 𝔄} `{!Sized 𝔄p} (pty: type 𝔄p) (ty: type 𝔄) (fv: ~~𝔄 → ~~𝔄p) (fp: 𝔄 → 𝔄p) (fvp: FValue).
-  Context (l lp: loc) (tid: thread_id).
+  Context (l lp: loc) (tid: thread_id) (Hk: syn_kind 𝔄 ≠ MKVt).
 
   Local Definition cbe (l0: loc) (fv0: FValue) (_: unit) : iProp Σ := ∃ pm, rfbytes ty pm l0 fv0.
   Local Instance cbe_timeless l0 fv0 w : Timeless (cbe l0 fv0 w).
@@ -58,10 +59,14 @@ Section gmb_uniq_tests.
     iMod lc_zero as "Lc0".
     iMod (gmb_lend_uniq cbe pty ty fv fp fvp γ l lp y ξi d g idx κ tid ⊤ (@[κ]) 0
       with "LFT PROPH UNIQ Inv [] [] Ga' [] [] [] Alive £ Lc0 Pre Body") as (ζi' ζidx) "(_ & _ & Alive)";
-      [exact Hinj|exact Hcomm|done|exact Hbm|intros ? Hx; iIntros "[% [% B]]"; by iApply (rfbytes_rbytes with "B")|
-       intros ?; iIntros "B"; iExists (); by iExists _|exact Hpf|exact Hpz|exact Hpb| | | | | |].
-    { iIntros "!>" (y' d' g') "H". by iApply HGf. }
-    { iIntros "!>" (y' d' g' fv' Hy' _) "H". by iApply HGb. }
+      [exact Hinj|exact Hcomm|done|exact Hbm|intros ? Hx; rewrite (ty_fval_top ty y _ Hk Hx);
+         iIntros "[% [% B]]"; by iApply (rfbytes_rbytes with "B")|
+       intros ?; iIntros "B"; iDestruct "B" as (x Hx Hpm) "B";
+         rewrite (ty_fval_top ty x _ Hk Hx); iExists (); iExists _, _; by iFrame "B"|
+       exact Hpf|exact Hpz|exact Hpb| | | | | |].
+    { iIntros "!>" (y' d' g') "H". iMod (HGf with "H") as (fv0' Hfv0') "[B G]". iModIntro.
+      iExists fv0'. rewrite (ty_fval_top ty y' _ Hk Hfv0'). by iFrame. }
+    { iIntros "!>" (y' d' g' fv' Hy' _) "H". rewrite (ty_fval_top ty y' _ Hk Hy'). by iApply HGb. }
     { iApply Hstatic. } { iApply Hlft. } { iApply guards_refl. }
     (* end [κ]; the owner moves *)
     iModIntro. iMod ("End" with "Alive") as "Dead". iModIntro. iNext. iMod "Dead" as "#Dead".

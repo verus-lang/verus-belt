@@ -131,6 +131,7 @@ Section S.
     move=> n *. iIntros "#LFT #?". iApply (ty_share_res with "LFT"); [done..|].
     iApply llftl_incl_trans; [done|]. iDestruct (Tn_ty_lft_const n 0) as "[_ $]".
   Qed.
+  Next Obligation. move=> >. apply ty_gho_pers_vt. Qed.
 
   Program Definition fix_ty: type 𝔄 := {|
     ty_lfts := (Tn 0).(ty_lfts);  ty_E := (Tn 1).(ty_E);
@@ -195,6 +196,10 @@ Section S.
     iMod (llftl_borrow _ κ with "LFT [Own]") as "[Bor Inh]"; [solve_ndisj|iNext; iExact "Own"|].
     iMod (ty_share (Tn' (3 + n)) with "LFT Incl Pers Gκ G Bor") as "Upd"; [done..|].
     iModIntro. iApply (step_fupdN_wand with "Upd"). iIntros ">[$ $] !>". iExact "Inh".
+  Qed.
+  Next Obligation.
+    move=> *. apply @limit_preserving; [|move=> ?; by apply (ty_gho_pers_vt (Tn' _))].
+    apply limit_preserving_entails; [done|]=> ??? Eq. f_equiv; apply Eq.
   Qed.
 
   Lemma fix_ty_Tn'_dist n : fix_ty ≡{n}≡ Tn' (3 + n).

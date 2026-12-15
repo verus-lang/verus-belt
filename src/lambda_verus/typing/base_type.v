@@ -24,7 +24,7 @@ Section base.
   Next Obligation. by iIntros. Qed.
   Next Obligation. by iIntros. Qed.
   Next Obligation. iIntros. done. Qed.
-  Solve All Obligations with (intros; first [apply _ | by iIntros]).
+  Solve All Obligations with (intros; first [apply _ | by iIntros | by iIntros "[]"]).
   
   Global Instance base_copy {𝔄} `{!NoCell 𝔄} : Copy (@base 𝔄).
   Proof. split=>//.

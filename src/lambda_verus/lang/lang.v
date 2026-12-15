@@ -93,6 +93,9 @@ Inductive expr :=
     the function pointer [e]. *)
 | FnAlloc (e : expr)
 | FnLoad (e : expr)
+(** Vtables ([design_docs/vtables.md]): [VtAlloc sz al e] is a pointer to a new vtable of
+    the size [sz], the alignment [al] and the method pointers of the tuple [e]. *)
+| VtAlloc (sz al : nat) (e : expr)
 (** MiniRust's [Abort] intrinsic: the machine stops, without UB ([AbortS], [aborted_cfg] and
     [machine_step] of [adequacy.v]). *)
 | Abort.
@@ -129,7 +132,7 @@ Fixpoint is_closed (X : list string) (e : expr) : bool :=
   | MkTuple el => forallb (is_closed X) el
   | Fork e | Load _ _ e | Proj _ e | MkVariant _ e
   | VariantTag e | VariantData e | GetDiscr _ e | MkUnion _ _ e | UnOp _ e
-  | FnAlloc e | FnLoad e => is_closed X e
+  | FnAlloc e | FnLoad e | VtAlloc _ _ e => is_closed X e
   | MCAS _ e0 e1 e2 => is_closed X e0 && is_closed X e1 && is_closed X e2
   end.
 
@@ -166,14 +169,18 @@ Inductive lock_state :=
 | WSt | RSt (n : nat).
 Definition state' : Type := gmap loc (lock_state * abyte).
 
+(** An entry of the function heap: a function (its closure) or a vtable. *)
+Inductive fn_entry := FEFn (f : val) | FEVt (vt : vtable).
+
 (** The machine state: the byte heap, the global lock, and the function heap. An entry
-    [st_fns !! b = Some (a, f)] of the function heap is a function allocation with block
+    [st_fns !! b = Some (a, FEFn f)] of the function heap is a function allocation with block
     (provenance) [b] at the address [a], with the closure [f] (MiniRust's zero-sized
-    allocations of [AllocationKind::Function]); its entries are never changed or removed. *)
+    allocations of [AllocationKind::Function]); [st_fns !! b = Some (a, FEVt vt)] is a vtable
+    ([AllocationKind::VTable]); its entries are never changed or removed. *)
 Record state := State {
   st_mem : state';
   st_lock : bool;
-  st_fns : gmap block (Z * val);
+  st_fns : gmap block (Z * fn_entry);
 }.
 
 Definition σ_map : (state' → state') → (state → state) :=
@@ -209,7 +216,8 @@ Inductive ectx_item :=
 | MkUnionCtx (m : mty) (i : nat)
 | UnOpCtx (op : un_op)
 | FnAllocCtx
-| FnLoadCtx.
+| FnLoadCtx
+| VtAllocCtx (sz al : nat).
 
 Definition fill_item (Ki : ectx_item) (e : expr) : expr :=
   match Ki with
@@ -241,6 +249,7 @@ Definition fill_item (Ki : ectx_item) (e : expr) : expr :=
   | UnOpCtx op => UnOp op e
   | FnAllocCtx => FnAlloc e
   | FnLoadCtx => FnLoad e
+  | VtAllocCtx sz al => VtAlloc sz al e
   end.
 
 (** Substitution *)
@@ -273,6 +282,7 @@ Fixpoint subst (x : string) (es : expr) (e : expr)  : expr :=
   | UnOp op e => UnOp op (subst x es e)
   | FnAlloc e => FnAlloc (subst x es e)
   | FnLoad e => FnLoad (subst x es e)
+  | VtAlloc sz al e => VtAlloc sz al (subst x es e)
   | Abort => Abort
   end.
 
@@ -364,6 +374,13 @@ Definition fn_addr_ok (σ : state) (a : Z) : Prop :=
   ptr_valid (no_prov, a) ∧
   (∀ b i, is_Some (σ.(st_mem) !! (b, i)) → i ≠ a) ∧
   (∀ b a' f, σ.(st_fns) !! b = Some (a', f) → a' ≠ a).
+
+(** The vtable at the location [l] (its block and its address). *)
+Definition vt_lookup (σ : state) (l : loc) : option vtable :=
+  match σ.(st_fns) !! l.1 with
+  | Some (a, FEVt vt) => if decide (a = l.2) then Some vt else None
+  | _ => None
+  end.
 
 (** A block not used by the byte heap, the function heap, or [no_prov]. *)
 Definition block_unused (σ : state) (b : block) : Prop :=
@@ -652,7 +669,7 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
 | FnAllocS f xl e (H : Closed (f :b: xl +b+ []) e) b a σ :
     block_unused σ b → fn_addr_ok σ a →
     head_step (FnAlloc (Rec f xl e)) σ [] (MLit (VPtr (b, a)))
-      (State σ.(st_mem) σ.(st_lock) (<[b := (a, @RecV f xl e H)]> σ.(st_fns))) []
+      (State σ.(st_mem) σ.(st_lock) (<[b := (a, FEFn (@RecV f xl e H))]> σ.(st_fns))) []
 (** If there is no address for a function ("out of memory"), [FnAlloc] does not return. *)
 | FnAllocOomS f xl e σ :
     Closed (f :b: xl +b+ []) e → (¬ ∃ a, fn_addr_ok σ a) →
@@ -660,8 +677,26 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
 (** [FnLoad #l] ([*ᶠ]) is the closure of the function allocation at [l]: the block and the
     address must both match (MiniRust's [fn_from_ptr]); otherwise it is stuck (UB). *)
 | FnLoadS l f σ :
-    σ.(st_fns) !! l.1 = Some (l.2, f) →
+    σ.(st_fns) !! l.1 = Some (l.2, FEFn f) →
     head_step (FnLoad (MLit (VPtr l))) σ [] (of_val f) σ []
+(** [VtAlloc sz al (MkTuple ms)] makes a new vtable of the size [sz], the alignment [al] and
+    the method pointers [ms] (MiniRust's vtables of a well-formed program: the alignment is a
+    power of two that divides the size), as [FnAlloc]: in an unused block, at an address
+    available for functions (MiniRust's zero-sized allocations of [AllocationKind::VTable]). *)
+| VtAllocS sz al ms b a σ :
+    is_pow2 al → Nat.divide al sz → block_unused σ b → fn_addr_ok σ a →
+    head_step (VtAlloc sz al (MLit (VTuple (VPtr <$> ms)))) σ [] (MLit (VPtr (b, a)))
+      (State σ.(st_mem) σ.(st_lock) (<[b := (a, FEVt (VTable sz al ms))]> σ.(st_fns))) []
+(** If there is no address for a vtable ("out of memory"), [VtAlloc] does not return. *)
+| VtAllocOomS sz al ms σ :
+    is_pow2 al → Nat.divide al sz → (¬ ∃ a, fn_addr_ok σ a) →
+    head_step (VtAlloc sz al (MLit (VTuple (VPtr <$> ms)))) σ []
+      (VtAlloc sz al (MLit (VTuple (VPtr <$> ms)))) σ []
+(** The unary operators that read a vtable ([vt_op_eval]): the vtable at the exact pointer
+    (block and address, MiniRust's [vtable_from_ptr]); otherwise they are stuck (UB). *)
+| UnOpVtS op v v' σ :
+    vt_op_eval (vt_lookup σ) op v = Some v' →
+    head_step (UnOp op (MLit v)) σ [] (MLit v') σ []
 (** [Abort] (MiniRust's [Abort] intrinsic) stops the machine. A thread at [Abort] steps to
     itself without changing the state, so that it is never stuck (it is not UB); the machine
     ([machine_step] of [adequacy.v]) takes no step from a configuration with a thread at
@@ -698,7 +733,7 @@ Proof. destruct 1; naive_solver. Qed.
 Lemma head_ctx_step_val Ki e σ1 κ e2 σ2 ef :
   head_step (fill_item Ki e) σ1 κ e2 σ2 ef → is_Some (to_val e).
 Proof.
-  destruct Ki; [..|by inversion 1; simpl; destruct (decide _)|];
+  destruct Ki; [..|by inversion 1; simpl; destruct (decide _)| |];
     inversion_clear 1; decompose_Forall_hyps; simplify_option_eq; by eauto.
 Qed.
 
@@ -718,8 +753,8 @@ Lemma fill_item_no_val_inj Ki1 Ki2 e1 e2 :
   to_val e1 = None → to_val e2 = None →
   fill_item Ki1 e1 = fill_item Ki2 e2 → Ki1 = Ki2.
 Proof.
-  destruct Ki1 as [ | | |w1 wl1 el1 | | | | | | | | | | | |wl1 el1 | | | | | | | | | | | |],
-           Ki2 as [ | | |w2 wl2 el2 | | | | | | | | | | | |wl2 el2 | | | | | | | | | | | |];
+  destruct Ki1 as [ | | |w1 wl1 el1 | | | | | | | | | | | |wl1 el1 | | | | | | | | | | | | |],
+           Ki2 as [ | | |w2 wl2 el2 | | | | | | | | | | | |wl2 el2 | | | | | | | | | | | | |];
   intros He1 He2 EQ; try discriminate; simplify_eq/=;
     repeat match goal with
     | H : to_val (of_val _) = None |- _ => by rewrite to_of_val in H
@@ -1111,14 +1146,16 @@ Fixpoint expr_beq (e : expr) (e' : expr) : bool :=
   | MkUnion m i e, MkUnion m' i' e' => bool_decide (m = m') && bool_decide (i = i') && expr_beq e e'
   | UnOp op e, UnOp op' e' => bool_decide (op = op') && expr_beq e e'
   | FnAlloc e, FnAlloc e' | FnLoad e, FnLoad e' => expr_beq e e'
+  | VtAlloc sz al e, VtAlloc sz' al' e' =>
+    bool_decide (sz = sz') && bool_decide (al = al') && expr_beq e e'
   | Abort, Abort => true
   | _, _ => false
   end.
 Lemma expr_beq_correct (e1 e2 : expr) : expr_beq e1 e2 ↔ e1 = e2.
 Proof.
   revert e1 e2; fix FIX 1.
-    destruct e1 as [ | | | |? el1 | | |? el1 | | | | | | | |el1 | | | | | | | | | | |],
-             e2 as [ | | | |? el2 | | |? el2 | | | | | | | |el2 | | | | | | | | | | |]; simpl; try done;
+    destruct e1 as [ | | | |? el1 | | |? el1 | | | | | | | |el1 | | | | | | | | | | | |],
+             e2 as [ | | | |? el2 | | |? el2 | | | | | | | |el2 | | | | | | | | | | | |]; simpl; try done;
   rewrite ?andb_True ?bool_decide_spec ?FIX;
   try (split; intro; [destruct_and?|split_and?]; congruence).
   - match goal with |- context [?F el1 el2] => assert (F el1 el2 ↔ el1 = el2) end.

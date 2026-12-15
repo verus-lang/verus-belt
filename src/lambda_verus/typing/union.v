@@ -69,6 +69,7 @@ Section union.
     intros. simpl. iIntros "_ _ _ G _ !>". iApply step_fupdN_intro; [done|]. iApply bi.laterN_intro.
     iModIntro. iFrame "G". iSplit; [done|]. by iIntros "_ !> !>".
   Qed.
+  Next Obligation. solve_vt_nil. Qed.
 
   Program Definition ucons_ty {𝔄 𝔄l} (UL: union_layout) (ty: type 𝔄) (ty': type (unionₛ UL 𝔄l))
       : type (unionₛ UL (𝔄 :: 𝔄l)) := {|
@@ -174,6 +175,7 @@ Section union.
       iIntros "#†". iMod ("I1" with "†") as "R1". iMod ("I2" with "†") as "R2".
       iModIntro. iNext. iFrame.
   Qed.
+  Next Obligation. solve_vt_nil. Qed.
 
   Global Instance ucons_ty_ne {𝔄 𝔄l} UL : NonExpansive2 (@ucons_ty 𝔄 𝔄l UL).
   Proof. solve_ne_type. Qed.

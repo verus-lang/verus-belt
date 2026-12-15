@@ -88,7 +88,7 @@ Section lty_forget.
       iIntros "H"; match goal with |- context [syn_sized ?A] => destruct (decide (syn_sized A)) as [|Hu] end;
       try done; cbn [lty_forget] in Hfg; try done.
     all: try (destruct Hfg as [-> _]);
-      try (destruct (syn_unsized _ Hu) as [[? ?]|[[? ?]|[(? & ? & ?)|[? ?]]]]; simplify_eq/=; done).
+      try (destruct (syn_unsized _ Hu) as [[? ?]|[[? ?]|[(? & ? & ?)|[[? ?]|[? ?]]]]]; simplify_eq/=; done).
     all: try (rewrite /= /opened_node; iDestruct "H" as "[_ H]";
       match goal with IH: context [ltype_own_ogcp] |- _ => by iApply (IH with "H") end).
     all: try (rewrite ltype_own_maybe_moved; iDestruct "H" as (b) "[_ H]";

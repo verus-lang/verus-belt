@@ -837,16 +837,18 @@ Section vbytes.
 
   Definition ty_vfbytes {𝔄} (R: gmap positive (mty * list positive)) (ty: type 𝔄) (x: ~~𝔄)
       (fbs: list (positive + abyte)) : Prop :=
-    length fbs = ty_vsize ty x ∧ ∃ fv, ty.(ty_fval) x = Some fv ∧ frepr R (ty_vmty ty x) fbs fv.
+    length fbs = ty_vsize ty x ∧
+    ∃ fv, ty.(ty_fval) x = Some fv ∧ frepr R (ty_vmty ty x) fbs (fv_top fv).
 
   Definition vbytes_own {𝔄} (ty: type 𝔄) (l: loc) (x: ~~𝔄) : iProp Σ :=
-    ∃ fv, ⌜ty.(ty_fval) x = Some fv⌝ ∗ ⌜loc_aligned l (ty_align ty)⌝ ∗ gcont l (ty_vmty ty x) fv.
+    ∃ fv, ⌜ty.(ty_fval) x = Some fv⌝ ∗ ⌜loc_aligned l (mty_align (ty_vmty ty x))⌝ ∗
+      gcont l (ty_vmty ty x) (fv_top fv).
 
   Definition vbytes_frz {𝔄} (ty: type 𝔄) (l: loc) (x: ~~𝔄) (fbs: list (positive + abyte))
       : iProp Σ :=
-    ⌜loc_aligned l (ty_align ty)⌝ ∗
+    ⌜loc_aligned l (mty_align (ty_vmty ty x))⌝ ∗
     ∃ R fv, gfbytes l fbs ∗ ⌜ty_vfbytes R ty x fbs ∧ reg_wf R ∧ ty.(ty_fval) x = Some fv⌝ ∗
-      gcells l (ty_vmty ty x) fv.
+      gcells l (ty_vmty ty x) (fv_top fv).
 
   Definition vbytes_grd {𝔄} (G: iProp Σ) (E: coPset) (n: nat) (ty: type 𝔄) (l: loc) (x: ~~𝔄)
       : iProp Σ :=
@@ -860,23 +862,66 @@ Section vbytes.
     Persistent (vbytes_grd G E n ty l x).
   Proof. apply _. Qed.
 
+  (** The fancy value of a type other than a trait object has no tag ([fv_top]). *)
+  Lemma ty_fval_top {𝔄} (ty: type 𝔄) x fv :
+    syn_kind 𝔄 ≠ MKVt → ty.(ty_fval) x = Some fv → fv_top fv = fv.
+  Proof. rewrite -ty_fval_eq. apply syn_fval_top. Qed.
+
+  Lemma ty_fval_top_sized {𝔄} `{!Sized 𝔄} (ty: type 𝔄) x fv :
+    ty.(ty_fval) x = Some fv → fv_top fv = fv.
+  Proof. apply ty_fval_top. by rewrite syn_kind_sized. Qed.
+
+  (** For a type other than a trait object, the bytes of a pointee represent its fancy value. *)
+  Lemma ty_vfbytes_nodyn {𝔄} R (ty: type 𝔄) x fbs :
+    syn_kind 𝔄 ≠ MKVt →
+    ty_vfbytes R ty x fbs ↔
+      length fbs = ty_vsize ty x ∧ ∃ fv, ty.(ty_fval) x = Some fv ∧ frepr R (ty_vmty ty x) fbs fv.
+  Proof.
+    intros Hk. rewrite /ty_vfbytes.
+    split; intros [? (fv & Hfv & Hr)]; (split; [done|]); exists fv; split; [done| |done|];
+      [by rewrite (ty_fval_top ty x fv) in Hr|by rewrite (ty_fval_top ty x fv)].
+  Qed.
+
+  Lemma vbytes_frz_nodyn {𝔄} (ty: type 𝔄) l x fbs :
+    syn_kind 𝔄 ≠ MKVt →
+    vbytes_frz ty l x fbs ⊣⊢ ⌜loc_aligned l (mty_align (ty_vmty ty x))⌝ ∗
+      ∃ R fv, gfbytes l fbs ∗ ⌜ty_vfbytes R ty x fbs ∧ reg_wf R ∧ ty.(ty_fval) x = Some fv⌝ ∗
+        gcells l (ty_vmty ty x) fv.
+  Proof.
+    intros Hk. rewrite /vbytes_frz.
+    iSplit; iIntros "[$ (%R & %fv & Hfb & %H & C)]"; destruct H as (? & ? & Hfv); iExists R, fv;
+      rewrite (ty_fval_top ty x fv) //; by iFrame.
+  Qed.
+
   Lemma ty_vfbytes_sized {𝔄} `{!Sized 𝔄} R (ty: type 𝔄) x fbs :
     ty_vfbytes R ty x fbs ↔ ty_fbytes R ty x fbs.
-  Proof. by rewrite /ty_vfbytes /ty_fbytes ty_vsize_sized ty_vmty_sized. Qed.
+  Proof.
+    rewrite /ty_vfbytes /ty_fbytes ty_vsize_sized ty_vmty_sized.
+    split; intros [? (fv & Hfv & Hr)]; (split; [done|]); exists fv; split; [done| |done|];
+      [by rewrite (ty_fval_top_sized ty x fv) in Hr|by rewrite (ty_fval_top_sized ty x fv)].
+  Qed.
 
   Lemma vbytes_own_sized {𝔄} `{!Sized 𝔄} (ty: type 𝔄) l x : vbytes_own ty l x ⊣⊢ bytes_own ty l x.
-  Proof. by rewrite /vbytes_own bytes_own_unseal /bytes_own_def ty_vmty_sized. Qed.
+  Proof.
+    rewrite /vbytes_own bytes_own_unseal /bytes_own_def ty_vmty_sized.
+    iSplit; iIntros "(%fv & %Hfv & %Hal & C)"; iExists fv; rewrite (ty_fval_top_sized ty x fv) //;
+      iFrame "C"; iPureIntro; by split.
+  Qed.
 
   Lemma vbytes_frz_sized {𝔄} `{!Sized 𝔄} (ty: type 𝔄) l x fbs :
     vbytes_frz ty l x fbs ⊣⊢ bytes_frz ty l x fbs.
-  Proof. rewrite /vbytes_frz /bytes_frz ty_vmty_sized. by setoid_rewrite ty_vfbytes_sized. Qed.
+  Proof.
+    rewrite /vbytes_frz /bytes_frz ty_vmty_sized. setoid_rewrite ty_vfbytes_sized.
+    iSplit; iIntros "[$ (%R & %fv & Hfb & (%Hb & %HR & %Hfv) & C)]"; iExists R, fv; iFrame "Hfb";
+      rewrite (ty_fval_top_sized ty x fv) //; iFrame "C"; iPureIntro; by split_and!.
+  Qed.
 
   Lemma vbytes_grd_sized {𝔄} `{!Sized 𝔄} G E n (ty: type 𝔄) l x :
     vbytes_grd G E n ty l x ⊣⊢ bytes_grd G E n ty l x.
   Proof. rewrite /vbytes_grd /bytes_grd ty_vvalid_sized. by setoid_rewrite vbytes_frz_sized. Qed.
 
   Lemma vbytes_own_aligned {𝔄} (ty: type 𝔄) l x :
-    vbytes_own ty l x -∗ ⌜loc_aligned l (ty_align ty)⌝.
+    vbytes_own ty l x -∗ ⌜loc_aligned l (mty_align (ty_vmty ty x))⌝.
   Proof. by iIntros "(%fv & _ & $ & _)". Qed.
 
   Lemma vbytes_own_frz {𝔄} (ty: type 𝔄) l x : vbytes_own ty l x ⊣⊢ ∃ fbs, vbytes_frz ty l x fbs.
@@ -896,8 +941,8 @@ Section vbytes.
   (** The frozen bytes are the exact contents ([gcont_c]) of the fancy value, at the
       value-dependent MiniRust type. *)
   Lemma vbytes_frz_gcont_c {𝔄} (ty: type 𝔄) l x fv fbs :
-    loc_aligned l (ty_align ty) → ty.(ty_fval) x = Some fv →
-    vbytes_frz ty l x fbs ⊣⊢ gcont_c (ty_vmty ty x) l fv fbs.
+    loc_aligned l (mty_align (ty_vmty ty x)) → ty.(ty_fval) x = Some fv →
+    vbytes_frz ty l x fbs ⊣⊢ gcont_c (ty_vmty ty x) l (fv_top fv) fbs.
   Proof.
     intros Hal Hfv. rewrite /vbytes_frz /gcont_c. iSplit.
     - iIntros "[_ (%R & %fv' & Hfb & ((_ & %fv'' & %Hfv'' & %Hrep) & %HR & %Hfv') & C)]".
@@ -933,8 +978,7 @@ Section vbytes.
   Lemma vbytes_frz_same {𝔄} (ty ty': type 𝔄) l x fbs :
     vbytes_frz ty l x fbs ⊣⊢ vbytes_frz ty' l x fbs.
   Proof.
-    by rewrite /vbytes_frz /ty_vfbytes /ty_vsize /ty_align (ty_vmty_same ty ty') (ty_mty_same ty ty')
-      (ty_fval_same ty ty').
+    by rewrite /vbytes_frz /ty_vfbytes /ty_vsize (ty_vmty_same ty ty') (ty_fval_same ty ty').
   Qed.
 
   Lemma vbytes_grd_same {𝔄} G E n (ty ty': type 𝔄) l x :
@@ -943,10 +987,11 @@ Section vbytes.
 
   Lemma vbytes_grd_aligned {𝔄} G E F n (ty: type 𝔄) l x :
     E ⊆ F →
-    vbytes_grd G E n ty l x -∗ G -∗ £n ={F}=∗ G ∗ ⌜loc_aligned l (ty_align ty)⌝.
+    vbytes_grd G E n ty l x -∗ G -∗ £n ={F}=∗ G ∗ ⌜loc_aligned l (mty_align (ty_vmty ty x))⌝.
   Proof.
     iIntros (?) "(_ & %fbs & #Gd) G £".
-    iMod (guards_extract_persistent_later G _ ⌜loc_aligned l (ty_align ty)⌝%I with "Gd G []")
+    iMod (guards_extract_persistent_later G _ ⌜loc_aligned l (mty_align (ty_vmty ty x))⌝%I
+      with "Gd G []")
       as "Upd"; [done|by iIntros "[$ _]"|].
     iMod (lc_fupd_elim_laterN with "£ Upd") as "Upd". by iMod "Upd".
   Qed.
@@ -1152,6 +1197,7 @@ Section own_ty_def.
     iIntros "#†". iMod ("InhPt" with "†") as "PtO". iMod ("Inh" with "†") as "R".
     iModIntro. iNext. by iFrame.
   Qed.
+  Next Obligation. solve_vt_nil. Qed.
 
   Global Instance own_ty_ne {𝔄} n : NonExpansive (@own_ty 𝔄 n).
   Proof.

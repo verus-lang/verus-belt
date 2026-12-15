@@ -31,6 +31,7 @@ Section rptr.
   |}%I.
   Next Obligation. move=> *. trivial. Qed.
   Next Obligation. done. Qed.
+  Next Obligation. done. Qed.
 
   Global Instance rptr_copy k : Copy (rptr_ty k).
   Proof.
@@ -92,7 +93,7 @@ Section rptr_rules.
     iIntros (tid post mask iκs [[l pm] []]) "_ _ _ _ _ _ $ $ [p _] Obs".
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ #Own".
     have Hw0 := Hw. rewrite -ty_val_eq in Hw. apply syn_val_rptr in Hw as (Hk & -> & Hl & Hn).
-    destruct pm as [|m]; [done|]. simpl in Hn |- *.
+    destruct pm as [|m|]; [done| |done]. simpl in Hn |- *.
     eapply (tac_wp_pure []); [apply (pure_proj 1 [VPtr l; VInt (Z.of_nat m)] (VInt (Z.of_nat m)))|done|tc_solve|].
     simpl. iApply wp_value.
     iExists -[(l, PMLen m); Z.of_nat m]. iFrame "Obs". iSplitR; [|iSplitR; [|done]].
@@ -165,7 +166,7 @@ Section rptr_rules.
     iDestruct (tctx_val_elim with "T") as (v Hp w d [-> Hw]) "[⧖ _]".
     rewrite -ty_val_eq in Hw. apply syn_val_rptr in Hw as (Hk & -> & Hl & _).
     iModIntro. iExists -[l]. iSplitR "Obs"; [iSplit; [|done]|done].
-    iApply (tctx_val_intro with "⧖ [-]"); [done| |done]. rewrite -ty_val_eq /=. rewrite decide_True //. destruct pm; [done|by simpl in Hk].
+    iApply (tctx_val_intro with "⧖ [-]"); [done| |done]. rewrite -ty_val_eq /=. rewrite decide_True //. destruct pm; [done|by simpl in Hk..].
   Qed.
 
   (** A fat raw pointer and a shared borrow of the permission of a slice at its address and

@@ -1167,10 +1167,11 @@ Qed.
 (** * The fits of the hole, from the validity of the range of the region *)
 
 Lemma tstruct_fields_disj L 𝔄l 𝔗 (x: ~~(gstructₛ L true (𝔄l ++ [𝔗]))) :
+  lm_hasdyn (syn_meta 𝔗) = false →
   fields_disjoint (zip (tstruct_goffs L (𝔄l ++ [𝔗])) ((syn_mty <$> 𝔄l) ++ [syn_vmty (plast x)])).
 Proof.
-  have Hwf := syn_vmty_wf x. rewrite syn_vmty_tstruct in Hwf.
-  rewrite tstruct_goffs_snoc -(syn_vmty_align (plast x)).
+  intros Hd. have Hwf := syn_vmty_wf x. rewrite syn_vmty_tstruct // in Hwf.
+  rewrite tstruct_goffs_snoc -(syn_vmty_align (plast x)) //.
   by apply mty_wf_tuple_inv in Hwf as (? & _ & _).
 Qed.
 
@@ -1179,7 +1180,7 @@ Lemma vmty_valid_size {𝔄} (x: ~~𝔄) l :
 Proof.
   destruct (decide (syn_sized 𝔄)) as [Hs|Hs].
   { rewrite syn_vmty_sized // syn_vbsize_sized //. }
-  destruct (syn_unsized _ Hs) as [[𝔅 ->]|[[m ->]|[(H & 𝔄l & ->)|[m ->]]]]; intros Hv; [|done|done|done].
+  destruct (syn_unsized _ Hs) as [[𝔅 ->]|[[m ->]|[(H & 𝔄l & ->)|[[m ->]|[𝔐 ->]]]]]; intros Hv; [|done|done|done|done].
   destruct (decide (syn_sized 𝔅)) as [H𝔅|H𝔅].
   + by rewrite syn_vmty_slice // mty_size_array.
   + exfalso. apply (syn_sized_slice 𝔅). apply (ptr_valid_range_sized l).
@@ -1236,7 +1237,8 @@ Section hfits_valid.
         rewrite /struct_goff. done. }
     destruct 𝔄la as [|𝔅 𝔄la'].
     - (* the tail *)
-      have Hb := tstruct_fields_vbound L 𝔄lb 𝔄 x. have Hd := tstruct_fields_disj L 𝔄lb 𝔄 x.
+      have Hnd := tstruct_valid_nodyn x l Hl.
+      have Hb := tstruct_fields_vbound L 𝔄lb 𝔄 x Hnd. have Hd := tstruct_fields_disj L 𝔄lb 𝔄 x Hnd.
       have Hlen : length (tstruct_goffs L (𝔄lb ++ [𝔄])) = S (length 𝔄lb).
       { have := length_struct_goffs L true (𝔄lb ++ [𝔄]). rewrite length_app /=. lia. }
       have Hj : ∀ j X, 𝔄lb !! j = Some X → ∃ o, tstruct_goffs L (𝔄lb ++ [𝔄]) !! j = Some o ∧
@@ -1271,8 +1273,9 @@ Section hfits_valid.
       destruct (exists_last Hne) as (𝔄m & 𝔗 & Heq).
       have E : 𝔄lb ++ 𝔄 :: 𝔅 :: 𝔄la' = (𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗] by rewrite Heq -app_assoc.
       clear Hs. revert x Hl. rewrite E. intros x Hl.
-      have Hb := tstruct_fields_vbound L (𝔄lb ++ 𝔄 :: 𝔄m) 𝔗 x.
-      have Hd := tstruct_fields_disj L (𝔄lb ++ 𝔄 :: 𝔄m) 𝔗 x.
+      have Hnd := tstruct_valid_nodyn x l Hl.
+      have Hb := tstruct_fields_vbound L (𝔄lb ++ 𝔄 :: 𝔄m) 𝔗 x Hnd.
+      have Hd := tstruct_fields_disj L (𝔄lb ++ 𝔄 :: 𝔄m) 𝔗 x Hnd.
       have Hlen : length (tstruct_goffs L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗])) = S (length (𝔄lb ++ 𝔄 :: 𝔄m)).
       { have := length_struct_goffs L true ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]). rewrite !length_app /=. lia. }
       have Hj : ∀ j X, (𝔄lb ++ 𝔄 :: 𝔄m) !! j = Some X →

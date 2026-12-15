@@ -647,15 +647,17 @@ Section gcells_api.
   [v] that the move loaded: bytes [bs'] at any location [l'] that decode to [v] give back the
   exact contents at [l']: the cells at their new locations, at the canonical labels of [fv],
   with the plain bytes of [bs'] ([fb_mix (fv_fbytes m fv) bs']). For a value without cells,
-  [v] is its MiniRust value ([gtransit_lift_inv]). *)
+  [v] is its MiniRust value ([gtransit_lift_inv]). The fancy value has no trait-object tags
+  ([fv_nodyn]): it is represented. *)
   Definition gtransit m fv (v : Value) : iProp Σ :=
-    ⌜val_wf m v ∧ ∀ w0, fv = fv_lift w0 → v = w0⌝ ∗
+    ⌜val_wf m v ∧ ∀ w0, fv = fv_lift w0 → v = w0⌝ ∗ ⌜fv_nodyn fv⌝ ∗
     ∀ l' bs', ⌜decode_value m bs' = Some v⌝ -∗ l' ↦b bs' ={lazyE}=∗
       gcont_c m l' fv (fb_mix (fv_fbytes m fv) bs').
 
   Lemma gtransit_lift m w : val_wf m w → ⊢ gtransit m (fv_lift w) w.
   Proof.
     iIntros (Hw). iSplit. { iPureIntro. split; [done|]. by intros w0 ?%fv_lift_inj. }
+    iSplit; [iPureIntro; apply fv_nodyn_lift|].
     iIntros (l' bs' Hd) "Hbs !>". rewrite fv_fbytes_lift fb_mix_plain.
     - by iApply gcont_c_of_bytes.
     - by rewrite length_encode_value (decode_value_length _ _ _ Hd).
@@ -666,6 +668,9 @@ Section gcells_api.
 
   Lemma gtransit_wf m fv w : gtransit m fv w -∗ ⌜val_wf m w⌝.
   Proof. by iIntros "[[% _] _]". Qed.
+
+  Lemma gtransit_nodyn m fv w : gtransit m fv w -∗ ⌜fv_nodyn fv⌝.
+  Proof. by iIntros "[_ [% _]]". Qed.
 
   (** The deep opening, with the registry: it moves all the cells of [fv] (and the cells
       nested in them); the location [l] then holds plain bytes that decode at [m]. *)
@@ -682,7 +687,8 @@ Section gcells_api.
       { iExists R, fbs. by iFrame. }
       iModIntro. iExists bs, w0. iFrame "Hbs". iSplit; [done|].
       iApply gtransit_lift. by eapply decode_value_wf. }
-    iInv "GC" as (Reg) "[>Auth Ctx]" "Hcl".
+    iDestruct "GC" as "[GCi _]".
+    iInv "GCi" as (Reg) "[>Auth Ctx]" "Hcl".
     iMod (lc_fupd_elim_later with "Lc Ctx") as "#Ctx".
     iMod (fupd_mask_subseteq lazyE) as "Hclm".
     { have := lazyE_gcellsN. set_solver. }
@@ -693,6 +699,7 @@ Section gcells_api.
     { iNext. iExists Reg. iFrame "Auth Ctx". }
     iModIntro. iExists bs, v. iFrame "Hbs". iSplit; [done|]. iSplit.
     { iPureIntro. split; [by eapply decode_value_wf|]. intros w0 ->. by rewrite fv_cells_lift in Hc. }
+    iSplit; [iPureIntro; by eapply frepr_nodyn|].
     iIntros (l' bs' Hd') "Hbs'". iMod ("Cl" with "[//] Hbs'") as "(Hfb & Hc & %Hrep')".
     iModIntro. iApply (gcont_c_canon _ _ _ (fb_mix fbs bs')); [done| |by apply fb_mix_lookup_inr|].
     { rewrite fb_mix_length // (decode_value_length _ _ _ Hd') (frepr_length _ _ _ _ HR Hrep) //. }
@@ -708,7 +715,8 @@ Section gcells_api.
     gcells_ctx -∗ £ 1 -∗ (∀ Reg, greg_open Reg -∗ P ={lazyE}=∗ greg_open Reg ∗ Q) -∗ P ={E}=∗ Q.
   Proof.
     iIntros (HE) "#GC Lc HPQ P".
-    iInv "GC" as (Reg) "[>Auth Ctx]" "Hcl".
+    iDestruct "GC" as "[GCi _]".
+    iInv "GCi" as (Reg) "[>Auth Ctx]" "Hcl".
     iMod (lc_fupd_elim_later with "Lc Ctx") as "#Ctx".
     iMod (fupd_mask_subseteq lazyE) as "Hclm". { have := lazyE_gcellsN. set_solver. }
     iMod ("HPQ" $! Reg with "[$Ctx $Auth] P") as "[[_ Auth] Q]".
@@ -750,7 +758,7 @@ Section gcells_api.
     lazyE ⊆ E → decode_value m bs' = Some v →
     gtransit m fv v -∗ l' ↦b bs' ={E}=∗ gcont l' m fv.
   Proof.
-    iIntros (HE Hd) "[_ Cl] Hbs". iApply (fupd_mask_mono lazyE); [done|].
+    iIntros (HE Hd) "[_ [_ Cl]] Hbs". iApply (fupd_mask_mono lazyE); [done|].
     iMod ("Cl" with "[//] Hbs") as "C". by iApply gcont_of_c.
   Qed.
 
@@ -804,19 +812,20 @@ Section gcells_api.
       [gcell_zloc] (its contents are moved there, [gcont_zst_loc]). *)
   Lemma gcell_create E l m fv k :
     ↑gcellsN ⊆ E → (mty_size m = 0 → ∃ v, decode_value m [] = Some v) →
-    gcells_ctx -∗ gcont l m fv ={E}=∗ ∃ g γ, ⌜gmb_bmask γ = lazyB ∧ pcell_slice_len g = k⌝ ∗
+    gcells_ctx -∗ gcont l m fv ={E}=∗ ∃ g γ, ⌜gmb_bmask γ = lazyB ∧ pcell_key g = k⌝ ∗
       gcell_reg g γ m ∗ gmb_inv (gcont_c m) γ ∗ gcell_perm γ m fv ∗ gcont l m (FVCell g).
   Proof.
     iIntros (HE Hdz) "#GC C". iDestruct (gcont_never with "C") as %Hnv.
     set s := if decide (mty_size m = 0) then gcell_zloc else l.
     iAssert (gmb_c (gcont_c m) s fv) with "[C]" as "C".
     { rewrite -gcont_c_ex /s. case_decide; [by iApply gcont_zst_loc|done]. }
-    iInv "GC" as (Reg) "[>Auth Ctx]" "Hcl".
+    iDestruct "GC" as "[GCi _]".
+    iInv "GCi" as (Reg) "[>Auth Ctx]" "Hcl".
     (* the key of the [a] side of the instance is a fresh id that encodes [k] *)
-    iMod (gmb_create_key (gcont_c m) _ lazyB (λ g, g ∉ dom Reg ∧ pcell_slice_len g = k) s fv
+    iMod (gmb_create_key (gcont_c m) _ lazyB (λ g, g ∉ dom Reg ∧ pcell_key g = k) s fv
       with "C") as (γ) "([%Hb [%Hgd %Hlen]] & #GI & Ha & Hb)".
     { rewrite /lazyB /gmbN /uniqN /NllftUsr /prophN /Nllft. solve_ndisj. }
-    { intros xs. destruct (pcell_slice_len_fresh (dom Reg ∪ list_to_set xs) k) as (g & Hg & Hl).
+    { intros xs. destruct (pcell_key_fresh (dom Reg ∪ list_to_set xs) k) as (g & Hg & Hl).
       exists g. set_solver. }
     set g := gmb_a_name γ.
     have Hg : Reg !! g = None by apply not_elem_of_dom.
@@ -1075,7 +1084,7 @@ Section gcells_wp.
     {{{ ▷ l' ↦b bs0 ∗ gtransit m fv v }}} Store Na1Ord m (MLit $ VPtr l') (MLit v) @ E
     {{{ RET #☠; gcont l' m fv }}}.
   Proof.
-    iIntros (HE Hwf Hal Hlen Φ) "[Hbs [[%Hvwf _] Cl]] HΦ". iApply wp_fupd.
+    iIntros (HE Hwf Hal Hlen Φ) "[Hbs [[%Hvwf _] [_ Cl]]] HΦ". iApply wp_fupd.
     iApply (wp_store_na with "Hbs"); [set_solver|done|done|done|]. iIntros "!> Hbs".
     iMod (fupd_mask_subseteq lazyE) as "Hclm"; [set_solver|].
     iMod ("Cl" with "[%] Hbs") as "C"; [by apply decode_encode_value|].
@@ -1090,7 +1099,7 @@ Section gcells_wp.
     {{{ RET #☠; gcont_c m l' fv (fb_mix (fv_fbytes m fv) (encode_value m v)) ∗
       ⌜∀ w0, fv = fv_lift w0 → v = w0⌝ }}}.
   Proof.
-    iIntros (HE Hwf Hal Hlen Φ) "[Hbs [[%Hvwf %Hl] Cl]] HΦ". iApply wp_fupd.
+    iIntros (HE Hwf Hal Hlen Φ) "[Hbs [[%Hvwf %Hl] [_ Cl]]] HΦ". iApply wp_fupd.
     iApply (wp_store_na with "Hbs"); [set_solver|done|done|done|]. iIntros "!> Hbs".
     iMod (fupd_mask_subseteq lazyE) as "Hclm"; [set_solver|].
     iMod ("Cl" with "[%] Hbs") as "C"; [by apply decode_encode_value|].

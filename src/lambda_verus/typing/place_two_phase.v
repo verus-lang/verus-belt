@@ -311,7 +311,7 @@ Section two_phase.
       rewrite -(val_own_intro_sep _ _ _ _ _ D); [|done|].
       2: { rewrite -ty_val_eq. apply syn_val_uniq_bor_gen. split; [done|].
         have := ptr_val_vvalid ty lK y Hv. rewrite /ptr_val.
-        case_decide; [|done]. case_match; [done|]. case_decide; [|done]. naive_solver. }
+        case_decide; [|done]. case_match; [done|..]; case_decide; naive_solver. }
       iFrame "⧖ Inh2 RV". iSplit; [iApply "Incl"|]. iSplit; [done|]. iSplit; [done|].
       iPureIntro. lia. }
     iSplit; [|done]. iExists _. iSplit; [done|].
@@ -327,7 +327,7 @@ Section two_phase.
       [borrow_wp_fat]), with [PctxUExcl K]. *)
   Lemma type_two_phase_borrow_vplace_fat_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
       `{!PctxUExcl K} α κ' (ty: type 𝔅) :
-    pctx_ltail K = true → syn_kind 𝔅 = MKLen →
+    pctx_ltail K = true → syn_kind 𝔅 ≠ MKThin →
     lctx_lft_alive E L (pctx_lft K ⊓ κ') → lctx_lft_incl E L α (pctx_blft K) →
     lctx_lft_incl E L κ' α → elctx_sat E L (ty_outlives_E ty α) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy ty)]
@@ -481,7 +481,7 @@ Section two_phase.
       rewrite -(val_own_intro_sep _ _ _ _ _ D); [|done|].
       2: { rewrite -ty_val_eq. apply syn_val_uniq_bor_gen. split; [done|].
         have := ptr_val_vvalid ty lK y Hv. rewrite /ptr_val.
-        case_decide; [|done]. case_match; [done|]. case_decide; [|done]. naive_solver. }
+        case_decide; [|done]. case_match; [done|..]; case_decide; naive_solver. }
       iFrame "⧖ Inh2 RV". iSplit; [iApply "Incl"|]. iSplit; [done|]. iSplit; [done|].
       iPureIntro. lia. }
     iSplit; [|done]. iExists _. iSplit; [done|].

@@ -477,7 +477,7 @@ Section pctx_fun.
   (** An unsized pointee of an owned pointer is aligned. *)
   Lemma oroot_ok_falign {𝔄} l (x: ~~𝔄) :
     oroot_ok l x → syn_sized 𝔄 ∨ loc_aligned l (syn_align 𝔄).
-  Proof. intros [_ [?|(_ & _ & ? & _)]]; by [left|right]. Qed.
+  Proof. intros [_ [?|(_ & _ & ? & _)]]; [by left|right; by eapply lm_vmty_aligned]. Qed.
 
   Lemma lty_is_cpd_plug_nonempty' {𝔅 𝔄} (K: pctx 𝔅 𝔄) lt :
     pctx_nonempty K → lty_is_cpd (pctx_plug K lt).
@@ -1113,15 +1113,15 @@ Section pctx_acc.
       iIntros "H Ptrs C". iApply (IH _ _ _ _ _ R with "[H] Ptrs C"); [done|done|done|done|].
       cbn [pe_wp].
       iDestruct (pe_wp_flag_le _ ((pctx_mflag K b && (u && hnilb la && c)) &&
-        bool_decide ((if u && hnilb la then syn_kind 𝔄f else MKThin) = MKLen)) with "H") as "H".
+        bool_decide ((if u && hnilb la then syn_kind 𝔄f else MKThin) ≠ MKThin)) with "H") as "H".
       { clear IH. destruct (pctx_mflag K b), (u && hnilb la), c, (bool_decide _); naive_solver. }
       iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> %Hc] R]". iFrame "R".
       destruct (pctx_field_pm L u la x c pmr (λ h, proj1 (Hc h))) as [H1 H2]. iPureIntro. split.
       { intros Hm. apply H1. revert Hm. destruct (pctx_mflag K b); simpl; tauto. }
       split; [done|]. intros Hc'. split; [by apply H2|].
-      intros Hf. destruct (if u && hnilb la then syn_kind 𝔄f else MKThin); [exact I|].
-      refine (proj2 (Hc _) _); [revert Hc'; clear IH; destruct u, (hnilb la), c; naive_solver|].
-      by rewrite Hf andb_false_r.
+      intros Hf. destruct (if u && hnilb la then syn_kind 𝔄f else MKThin); [exact I| |];
+        (refine (proj2 (Hc _) _); [revert Hc'; clear IH; destruct u, (hnilb la), c; naive_solver|];
+         by rewrite Hf andb_false_r).
     - (* POwn *)
       destruct bss as [|[bkp bs] bss]; [by iIntros "_ []"|].
       iIntros "H (#W & Pt & %Hv & Ptrs) C".
@@ -1212,8 +1212,9 @@ Section pctx_acc.
           iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> _] R]". iFrame "R".
           iPureIntro. split; [done|]. split; [by destruct (pctx_mflag K b)|].
           split; [|by intros []].
-          destruct pmr as [|nn]; simpl;
-            [rewrite (px_len_nend px 0 (length x) Hend)|rewrite (px_len_nend px nn (length x) Hend)]; done.
+          destruct pmr as [|nn|]; simpl;
+            [rewrite (px_len_nend px 0 (length x) Hend)|rewrite (px_len_nend px nn (length x) Hend)
+            |rewrite (px_len_nend px 0 (length x) Hend)]; done.
       + iIntros (pm Hpm) "R Ptrs". iApply ("C" with "[//] R"). by iFrame.
     - (* PElem *)
       iIntros "H (%Hp & Ptrs) C". iApply (IH with "[H] Ptrs [C]"); [done|done|done|done|..].
@@ -3096,7 +3097,7 @@ Section vroot.
   Proof. rewrite vroot_bframe_x. apply pctx_obgownx_mode_le. Qed.
   Lemma vroot_bframe_hfat_kind {𝔅 𝔄} (K: pctx 𝔅 𝔄) n pm x ζm r tπh Xh bkh bs d g tid l :
     vroot_bframe K n pm x ζm r tπh Xh bkh bs d g tid l -∗
-    ⌜pctx_fat K true = false → pctx_hfat K true = true → syn_sized 𝔅 ∨ syn_kind 𝔅 = MKLen⌝.
+    ⌜pctx_fat K true = false → pctx_hfat K true = true → syn_sized 𝔅 ∨ syn_kind 𝔅 ≠ MKThin⌝.
   Proof. rewrite vroot_bframe_x. apply pctx_obgownx_hfat_kind. Qed.
   Lemma vroot_bframe_depth_mono {𝔅 𝔄} (K: pctx 𝔅 𝔄) n pm x ζm r tπh Xh bkh bs d g d' g' tid l :
     d ≤ d' → g ≤ g' →

@@ -183,7 +183,7 @@ Section slice_uniq_place.
       with "⧖ [Body]"); [by rewrite /prfn_pmeta lty_rfn_slice_wit in Hp| |].
     { rewrite -ty_val_eq. apply syn_val_uniq_bor_gen. split; [done|].
       have := ptr_val_vvalid (slice_ty ty) l' xs Hvr. rewrite /ptr_val.
-      case_decide; [|done]. case_match; [done|]. case_decide; [|done]. naive_solver. }
+      case_decide; [|done]. case_match; [done|..]; case_decide; naive_solver. }
     iFrame "Incl Body". iPureIntro. split; [done|lia].
   Qed.
 

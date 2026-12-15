@@ -345,7 +345,7 @@ Section typing.
   (** * Converting between owned pointers and owned places *)
 
   Lemma tctx_own_to_oplace_gen {𝔄} E L p n (ty: type 𝔄) :
-    syn_sized 𝔄 ∨ syn_kind 𝔄 = MKLen →
+    syn_sized 𝔄 ∨ syn_kind 𝔄 ≠ MKThin →
     tctx_incl E L +[p ◁ᵥ own_ty n ty] +[p ◁ₗown{n} OfTy ty] (λ post '-[a], post -[(a, [])]).
   Proof.
     intros Hk. split; [by intros ??? [? []]|].
@@ -354,7 +354,8 @@ Section typing.
     rewrite -ty_val_eq in Hw. apply syn_val_box_gen in Hw as (-> & _ & _).
     destruct D as [|d]; [done|]. iEval (rewrite /=) in "Own".
     iDestruct "Own" as "(Pt & [Fr %Hv] & Gho)".
-    iDestruct (oroot_own_ty_frz_inv n ty with "Pt Fr [//]") as "(Pt & %Hvr & Fr)"; [done|].
+    iAssert (▷ pm_vt_own (syn_pmeta x))%I as "#Vt". { iNext. by iApply ty_gho_own_pm_vt. }
+    iDestruct (oroot_own_ty_frz_inv n ty with "Pt Fr [//] Vt") as "(Pt & %Hvr & Fr)"; [done|].
     iMod cumulative_time_receipt_0 as "⧗".
     iModIntro. iExists -[(((l, bs), x), [])]. iFrame "Obs". iSplit; [|done].
     rewrite /tctx_elt_interp. iExists _. iSplit; [done|]. iSplit; [iPureIntro; solve_lty_wf|].
@@ -665,7 +666,7 @@ Section typing.
 
   (** The same at byte trees, at a backend [bk]: the tree of the box is that of its pointer. *)
   Lemma ownptr_ofty_unfold_bown1 {iv: bool} {𝔄} bk n (ty: type 𝔄) l' bs x tπ d g tid l E :
-    syn_sized 𝔄 ∨ syn_kind 𝔄 = MKLen →
+    syn_sized 𝔄 ∨ syn_kind 𝔄 ≠ MKThin →
     ltype_obownb bk false false false iv (OfTy (own_ty n ty)) 1 (lty_pat (OfTy (own_ty n ty)))
       (inl (PlaceIn (𝔄:=boxₛ 𝔄) ((l', bs), x))) tπ d g tid l ={E}=∗
     ltype_obownb bk false false false iv (OwnPtrLty n (OfTy ty)) 1 (lty_pat (OwnPtrLty n (OfTy ty)))
@@ -674,9 +675,10 @@ Section typing.
     intros Hk. iIntros "(%bπ & %Ht & %y & %fbs & -> & %Hb & B & H)".
     destruct d as [|d]; simpl; [by iMod "H"|].
     iDestruct "H" as "(Bp & [Fr >%Hv] & Gho)".
+    iAssert (▷ ▷ pm_vt_own (syn_pmeta x))%I as "#Vt". { do 2 iNext. by iApply ty_gho_own_pm_vt. }
     iAssert (▷ (vbytes_frz ty l' x bs ∗ ⌜oroot_ok l' x⌝ ∗ oroot_fr n x l'))%I with "[Bp Fr]"
       as "(>Bp & >%Hok & Fr)".
-    { iNext. iApply (oroot_own_ty_frz_inv with "Bp Fr [//]"). done. }
+    { iNext. iApply (oroot_own_ty_frz_inv with "Bp Fr [//] Vt"). done. }
     rewrite bkfrz_box_gen. iDestruct "B" as (bp ->) "Pt".
     iModIntro.
     rewrite /= /own_bnodeb /ptr_bcellb /bleaf /rofty_rel_b /rofty_owned_at /prfn_pmeta !prfn_wit_in.
@@ -708,7 +710,7 @@ Section typing.
   Qed.
 
   Lemma tctx_unfold_oplace_own {𝔅 𝔄} E L p n' (K: pctx (boxₛ 𝔅) 𝔄) `{!PctxOwnedPath K} n (ty: type 𝔅) :
-    syn_sized 𝔅 ∨ syn_kind 𝔅 = MKLen → pctx_mode K 1 = 1%nat →
+    syn_sized 𝔅 ∨ syn_kind 𝔅 ≠ MKThin → pctx_mode K 1 = 1%nat →
     tctx_incl E L +[p ◁ₗown{n'} pctx_plug K (OfTy (own_ty n ty))]
       +[p ◁ₗown{n'} pctx_plug K (OwnPtrLty n (OfTy ty))] (λ post '-[x], post -[x]).
   Proof.

@@ -61,14 +61,32 @@ Section pcell.
   Program Definition pcell_ty (lm: wf_lm) : type (pcellₛ lm) :=
     @ty_of_st _ _ (pcellₛ lm) ({|
       st_lfts := []; st_E := [];
-      st_gho g _ _ _ := ∃ γ, gcell_pers g γ (@syn_vmty (pcellₛ lm) g) ∗
-        ⌜lm_sized (`lm) → pcell_slice_len g = mty_nfields (lm_mty (`lm))⌝;
+      st_gho g _ _ _ := (∃ γ, gcell_pers g γ (@syn_vmty (pcellₛ lm) g) ∗
+        ⌜lm_sized (`lm) → pcell_slice_len g = mty_nfields (lm_mty (`lm))⌝) ∗ syn_vt_own g;
     |}%I : simple_type (pcellₛ lm)).
   Solve Obligations with
     (try (move=> *; apply _)); (try (move=> *; by iIntros "$")); (try (move=> * ? Hin; by apply elem_of_nil in Hin)).
   Next Obligation.
     intros. iIntros "_ _ _". iApply bi.laterN_intro. iIntros "_ _".
     iApply proph_grd_nil. by apply syn_indep_nil.
+  Qed.
+  Next Obligation. intros. by iIntros "[_ $]". Qed.
+
+  Lemma pcell_vt_own_pmeta (lm: wf_lm) (g: ~~(pcellₛ lm)) : syn_vt_own g ⊣⊢ pm_vt_own (syn_pmeta g).
+  Proof. done. Qed.
+
+  (** A cell of contents of a layout other than the one of a trait object owns no vtable. *)
+  Lemma pcell_vt_own_nodyn (lm: wf_lm) (g: ~~(pcellₛ lm)) :
+    lm_kind (`lm) ≠ MKVt → syn_vt_own g ⊣⊢ True.
+  Proof.
+    intros Hk. rewrite /syn_vt_own. change (syn_vts g) with (pm_vts (syn_pmeta g)).
+    have : pm_kind (syn_pmeta g) ≠ MKVt by rewrite syn_kind_pmeta.
+    destruct (syn_pmeta g); [done|done|done].
+  Qed.
+
+  Lemma pcell_vt_own_sized {𝔄} `{!Sized 𝔄} (g: ~~(pcellₛ (syn_wlm 𝔄))) : syn_vt_own g ⊣⊢ True.
+  Proof.
+    apply pcell_vt_own_nodyn. rewrite syn_wlm_meta lm_kind_cell_meta -syn_kind_meta syn_kind_sized //.
   Qed.
 
   Global Instance pcell_res_own lm : ResOwn (pcell_ty lm).
@@ -84,27 +102,27 @@ Section pcell.
   Proof. done. Qed.
 
   Lemma pcell_ty_own lm g d d' tid :
-    (pcell_ty lm).(ty_gho_own) g d d' tid ⊣⊢ ∃ γ, gcell_pers g γ (ty_vmty (pcell_ty lm) g) ∗
-      ⌜lm_sized (`lm) → pcell_slice_len g = mty_nfields (lm_mty (`lm))⌝.
+    (pcell_ty lm).(ty_gho_own) g d d' tid ⊣⊢ (∃ γ, gcell_pers g γ (ty_vmty (pcell_ty lm) g) ∗
+      ⌜lm_sized (`lm) → pcell_slice_len g = mty_nfields (lm_mty (`lm))⌝) ∗ syn_vt_own g.
   Proof. done. Qed.
 
   Lemma pcell_ty_pers lm g d d' tid :
-    (pcell_ty lm).(ty_gho_pers) g d d' tid ⊣⊢ ∃ γ, gcell_pers g γ (ty_vmty (pcell_ty lm) g) ∗
-      ⌜lm_sized (`lm) → pcell_slice_len g = mty_nfields (lm_mty (`lm))⌝.
+    (pcell_ty lm).(ty_gho_pers) g d d' tid ⊣⊢ (∃ γ, gcell_pers g γ (ty_vmty (pcell_ty lm) g) ∗
+      ⌜lm_sized (`lm) → pcell_slice_len g = mty_nfields (lm_mty (`lm))⌝) ∗ syn_vt_own g.
   Proof. done. Qed.
 
   (** The bytes of a cell are its contents at [FVCell g]: the move right of the instance. *)
   Lemma vbytes_own_pcell_ty lm l g :
-    loc_aligned l (ty_align (pcell_ty lm)) →
+    loc_aligned l (mty_align (ty_vmty (pcell_ty lm) g)) →
     vbytes_own (pcell_ty lm) l g ⊣⊢ gcont l (ty_vmty (pcell_ty lm) g) (FVCell g).
   Proof.
     intros Hal. rewrite /vbytes_own. iSplit.
     - by iIntros "(%fv & %Hfv & _ & C)"; injection Hfv as <-.
-    - iIntros "C". iExists _. by iFrame "C".
+    - iIntros "C". iExists _. iSplit; [done|]. iSplit; [done|]. iExact "C".
   Qed.
 
   Lemma vbytes_own_pcell_gca lm l g γ :
-    loc_aligned l (ty_align (pcell_ty lm)) → mty_size (ty_vmty (pcell_ty lm) g) ≠ 0 →
+    loc_aligned l (mty_align (ty_vmty (pcell_ty lm) g)) → mty_size (ty_vmty (pcell_ty lm) g) ≠ 0 →
     gcell_pers g γ (ty_vmty (pcell_ty lm) g) -∗ vbytes_own (pcell_ty lm) l g ∗-∗ gmb_a γ l.
   Proof.
     iIntros (? Hnz) "#[Hreg _]". rewrite vbytes_own_pcell_ty //. iSplit.
@@ -168,9 +186,7 @@ Section pcell_contents.
 
   Lemma pcell_vmty {𝔄} (ty: type 𝔄) (g: ~~(pcellₛ (syn_wlm 𝔄))) x :
     syn_pmeta g = syn_pmeta x → ty_vmty (pcell_ty (syn_wlm 𝔄)) g = ty_vmty ty x.
-  Proof.
-    intros H. rewrite pcell_ty_vmty -ty_vmty_eq /syn_vmty H /=. apply lm_vmty_cell_meta.
-  Qed.
+  Proof. intros H. rewrite pcell_ty_vmty -ty_vmty_eq /syn_vmty H /=. apply lm_vmty_cell_meta. Qed.
 
   Lemma pcell_mty {𝔄} (ty: type 𝔄) : ty_mty (pcell_ty (syn_wlm 𝔄)) = ty_mty ty.
   Proof. rewrite -!ty_mty_eq. exact (lm_mty_cell_meta _). Qed.
@@ -205,16 +221,29 @@ Section pcell_contents.
 
   (** The id [g] of a cell of contents [x] encodes the metadata of [x]: its length if [x] is
       unsized ([syn_pmeta x = PMLen n]), the number of fields of the MiniRust type of [𝔄] if
-      it is sized. This fact is recorded by the permission of the cell ([cell_own]), and it
-      is the length chosen at the creation of the cell ([type_pcell_new_instr]). *)
+      it is sized, and the metadata of a trait object ([syn_pmeta x = PMVt vt m]). This fact
+      is recorded by the permission of the cell ([cell_own]), and it is the key chosen at the
+      creation of the cell ([cell_key], [type_pcell_new_instr]). *)
   Definition cell_id {𝔄} (g: positive) (x: ~~𝔄) : Prop :=
-    pcell_slice_len g = lm_cell_len (syn_meta 𝔄) (syn_pmeta x).
+    pcell_slice_len g = lm_cell_len (syn_meta 𝔄) (syn_pmeta x) ∧
+    ∀ vt m, syn_pmeta x = PMVt vt m → pcell_vt g = (vt, m).
+
+  (** The key of a new cell of contents of metadata [lm] and [pm]. *)
+  Definition cell_key (lm : layout_meta) (pm : ptr_meta) : nat * (loc * mty) :=
+    (lm_cell_len lm pm, if pm is PMVt vt m then (vt, m) else ((1%positive, 0%Z), MBool)).
+
+  Lemma cell_id_key {𝔄} g (x: ~~𝔄) :
+    pcell_key g = cell_key (syn_meta 𝔄) (syn_pmeta x) → cell_id g x.
+  Proof.
+    rewrite /cell_id /pcell_slice_len /pcell_vt. intros ->. split; [done|]. by intros ?? ->.
+  Qed.
 
   Lemma cell_id_pmeta {𝔄} g (x: ~~𝔄) :
     cell_id g x → syn_pmeta (𝔄:=pcellₛ (syn_wlm 𝔄)) g = syn_pmeta x.
   Proof.
     rewrite /cell_id syn_pmeta_pcell_wlm -(syn_kind_pmeta x).
-    destruct (syn_pmeta x); simpl; [done|]. by intros ->.
+    destruct (syn_pmeta x) eqn:E; simpl; [done|by intros [-> _]|]. intros [_ Hvt].
+    by rewrite (Hvt _ _ eq_refl).
   Qed.
 
   Lemma cell_id_pmeta_eq {𝔄} g (x x': ~~𝔄) :
@@ -226,7 +255,7 @@ Section pcell_contents.
     cell_id g x → lm_sized (proj1_sig (syn_wlm 𝔄)) →
     pcell_slice_len g = mty_nfields (lm_mty (proj1_sig (syn_wlm 𝔄))).
   Proof.
-    rewrite /cell_id syn_wlm_meta lm_sized_cell_meta lm_mty_cell_meta. intros -> Hs.
+    rewrite /cell_id syn_wlm_meta lm_sized_cell_meta lm_mty_cell_meta. intros [-> _] Hs.
     by rewrite syn_pmeta_sized.
   Qed.
 
@@ -236,7 +265,7 @@ Section pcell_contents.
     cell_id g x.
   Proof.
     rewrite /cell_id syn_wlm_meta lm_sized_cell_meta lm_mty_cell_meta syn_pmeta_sized //.
-    intros H. by apply H.
+    intros H. split; [by apply H|done].
   Qed.
 
   Lemma pcell_vmty_sized {𝔄} `{!Sized 𝔄} (ty: type 𝔄) (g: ~~(pcellₛ (syn_wlm 𝔄))) :
@@ -252,13 +281,14 @@ Section cell_points_to.
   Context `{!typeG Σ}.
 
   (** The permission of the cell [g] whose contents are the value [x] of [ty]: the
-      permission [gcell_perm] of its instance at the fancy value of [x]. The id encodes the
+      permission [gcell_perm] of its instance at the fancy value of [x] (without the tag of a
+      trait object, [fv_top]: the contents are the bytes of the concrete value). The id encodes the
       metadata of [x] ([cell_id]), and the cell is registered at the value-dependent MiniRust
       type of [x] ([ty_vmty]): for a sized [ty], its MiniRust type ([cell_own_sized]); for a
       slice, the array of its elements. *)
   Definition cell_own {𝔄} (ty: type 𝔄) (g: positive) (x: ~~𝔄) : iProp Σ :=
     ∃ γ fv, ⌜ty.(ty_fval) x = Some fv⌝ ∗ ⌜cell_id g x⌝ ∗ gcell_pers g γ (ty_vmty ty x) ∗
-      gcell_perm γ (ty_vmty ty x) fv.
+      gcell_perm γ (ty_vmty ty x) (fv_top fv).
 
   (** Its persistent part. *)
   Definition cell_pers {𝔄} (ty: type 𝔄) (g: positive) (x: ~~𝔄) : iProp Σ :=
@@ -267,7 +297,7 @@ Section cell_points_to.
   (** Its sharing predicate: a guard of the permission. *)
   Definition cell_shr {𝔄} (ty: type 𝔄) (κ: lft) (g: positive) (x: ~~𝔄) (n: nat) : iProp Σ :=
     ∃ γ fv, ⌜ty.(ty_fval) x = Some fv⌝ ∗ ⌜cell_id g x⌝ ∗ gcell_pers g γ (ty_vmty ty x) ∗
-      (@[κ] &&{↑NllftG; n}&&> gcell_perm γ (ty_vmty ty x) fv).
+      (@[κ] &&{↑NllftG; n}&&> gcell_perm γ (ty_vmty ty x) (fv_top fv)).
 
   Global Instance cell_pers_persistent {𝔄} (ty: type 𝔄) g x : Persistent (cell_pers ty g x).
   Proof. apply _. Qed.
@@ -280,17 +310,25 @@ Section cell_points_to.
   Lemma cell_own_sized {𝔄} `{!Sized 𝔄} (ty: type 𝔄) g x :
     cell_own ty g x ⊣⊢ ∃ γ fv, ⌜ty.(ty_fval) x = Some fv⌝ ∗ ⌜cell_id g x⌝ ∗
       gcell_pers g γ (ty_mty ty) ∗ gcell_perm γ (ty_mty ty) fv.
-  Proof. by rewrite /cell_own ty_vmty_sized. Qed.
+  Proof.
+    rewrite /cell_own ty_vmty_sized.
+    iSplit; iIntros "(%γ & %fv & %Hfv & R)"; iExists γ, fv; iSplit; [done| |done|];
+      by rewrite (ty_fval_top_sized ty x fv Hfv).
+  Qed.
 
   Lemma cell_shr_sized {𝔄} `{!Sized 𝔄} (ty: type 𝔄) κ g x n :
     cell_shr ty κ g x n ⊣⊢ ∃ γ fv, ⌜ty.(ty_fval) x = Some fv⌝ ∗ ⌜cell_id g x⌝ ∗
       gcell_pers g γ (ty_mty ty) ∗ (@[κ] &&{↑NllftG; n}&&> gcell_perm γ (ty_mty ty) fv).
-  Proof. by rewrite /cell_shr ty_vmty_sized. Qed.
+  Proof.
+    rewrite /cell_shr ty_vmty_sized.
+    iSplit; iIntros "(%γ & %fv & %Hfv & R)"; iExists γ, fv; iSplit; [done| |done|];
+      by rewrite (ty_fval_top_sized ty x fv Hfv).
+  Qed.
 
   (** With the persistent part, the permission is the permission of the instance. *)
   Lemma cell_own_gcell_perm {𝔄} (ty: type 𝔄) g x γ fv :
     ty.(ty_fval) x = Some fv → cell_id g x →
-    gcell_pers g γ (ty_vmty ty x) -∗ □ (cell_own ty g x ↔ gcell_perm γ (ty_vmty ty x) fv).
+    gcell_pers g γ (ty_vmty ty x) -∗ □ (cell_own ty g x ↔ gcell_perm γ (ty_vmty ty x) (fv_top fv)).
   Proof.
     iIntros (Hfv Hid) "#Hp !>". iSplit.
     - iIntros "(%γ' & %fv' & %Hfv' & _ & #Hp' & B)". rewrite Hfv in Hfv'. injection Hfv' as <-.
@@ -322,7 +360,7 @@ Section cell_points_to.
   Proof.
     iIntros (?) "#LFT (%γ & %fv & %Hfv & %Hid & #Hp) Bor".
     iDestruct (cell_own_gcell_perm with "Hp") as "#Iff"; [done..|].
-    iDestruct (llftl_bor_iff _ _ (gcell_perm γ (ty_vmty ty x) fv) with "[] Bor") as "Bor".
+    iDestruct (llftl_bor_iff _ _ (gcell_perm γ (ty_vmty ty x) (fv_top fv)) with "[] Bor") as "Bor".
     { iIntros "!> !>". iApply "Iff". }
     iMod (llftl_bor_guard_later with "LFT Bor") as "#G"; [done|].
     iModIntro. iExists γ, fv. iFrame "Hp". do 2 (iSplit; [done|]).
@@ -398,6 +436,7 @@ Section cell_points_to.
     iIntros "#†". iMod ("InhPt" with "†") as "PtO". iMod ("Inh" with "†") as "R".
     iModIntro. iNext. iFrame.
   Qed.
+  Next Obligation. solve_vt_nil. Qed.
 
   Global Instance cell_points_to_res_own {𝔄} (ty: type 𝔄) :
     ResOwn ty → ResOwn (cell_points_to_ty ty).
@@ -460,18 +499,19 @@ Section pcell_rules.
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [done|]. iIntros "£ _".
     iDestruct (lc_weaken (1 + 1) with "£") as "[£1 £2]"; [rewrite /advance_credits; lia|].
     iMod (gcont_zst_decode with "GC £2 C") as "[C %Hdz]"; [apply union_least; [solve_lazyE|solve_ndisj]|apply ty_vmty_wf|].
-    iMod (gcell_create _ _ _ _ (lm_cell_len (syn_meta 𝔄) (syn_pmeta x)) with "GC C")
-      as (g γ) "([%Hbm %Hlen] & #Hreg & #GI & B & C)"; [solve_ndisj|done|].
-    have Hid : cell_id g x by done.
+    iMod (gcell_create _ _ _ _ (cell_key (syn_meta 𝔄) (syn_pmeta x)) with "GC C")
+      as (g γ) "([%Hbm %Hkey] & #Hreg & #GI & B & C)"; [solve_ndisj|done|].
+    have Hid := cell_id_key g x Hkey.
     have Hpm := cell_id_pmeta g x Hid.
     iMod (lc_fupd_elim_later with "£1 Gho") as "Gho".
     wp_rec.
     eapply (tac_wp_pure []); [apply (pure_mk_tuple [])|done|tc_solve|simpl; iApply wp_value].
     have Hvm := pcell_vmty ty g x Hpm.
     iAssert (vbytes_own (pcell_ty (syn_wlm 𝔄)) l g) with "[C]" as "C".
-    { iExists _. iSplit; [done|]. rewrite (pcell_align ty) Hvm. by iFrame "C". }
+    { iExists _. iSplit; [done|]. rewrite Hvm. by iFrame "C". }
     iDestruct (vbytes_own_frz with "C") as (fb) "C".
     iDestruct (vbytes_frz_vfbytes_ok with "C") as %Hfb.
+    iDestruct (ty_gho_own_vt with "Gho") as "#Vx".
     iExists -[((l, fb), g); (g, x)]. iSplitR "Obs"; last first.
     { iApply (proph_obs_impl with "Obs"). intros π Hpost. by apply Hpost. }
     iSplitL "Free C"; [|iSplitL; [|done]].
@@ -482,7 +522,10 @@ Section pcell_rules.
       + done.
       + rewrite /= (pcell_own_blk n ty g x Hpm) (pcell_vsize ty g x Hpm) (pcell_vvalid ty l g x Hpm).
         by iFrame "Free".
-      + iNext. rewrite pcell_ty_own. iExists γ. rewrite Hvm. iFrame "Hreg GI". iSplit; [done|].
+      + iNext. rewrite pcell_ty_own. iSplit; last first.
+        { iDestruct (syn_vt_own_pmeta with "Vx") as "V'".
+          rewrite pcell_vt_own_pmeta Hpm. iExact "V'". }
+        iExists γ. rewrite Hvm. iFrame "Hreg GI". iSplit; [done|].
         iPureIntro. by apply (cell_id_sized g x Hid).
     - rewrite tctx_val_val. iExists (S d). iSplit; [done|]. iFrame "⧖".
       iSplitL "B"; [iExists γ, fv; by iFrame "Hreg GI B"|].
@@ -577,14 +620,14 @@ Section pcell_rules.
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [done|]. iIntros "£ _".
     iDestruct (lc_weaken 1 with "£") as "£"; [rewrite /advance_credits; lia|].
     iMod (gcont_zst_decode with "GC £ Bytes") as "[Bytes %Hdz]"; [apply union_least; [solve_lazyE|solve_ndisj]|done|].
-    iMod (gcell_create _ _ _ _ (lm_cell_len (syn_meta 𝔄) (syn_pmeta x)) with "GC Bytes")
-      as (g γ) "([%Hbm %Hlen] & #Hreg & #GI & B & C)"; [solve_ndisj|done|].
-    have Hid : cell_id g x by done.
+    iMod (gcell_create _ _ _ _ (cell_key (syn_meta 𝔄) (syn_pmeta x)) with "GC Bytes")
+      as (g γ) "([%Hbm %Hkey] & #Hreg & #GI & B & C)"; [solve_ndisj|done|].
+    have Hid := cell_id_key g x Hkey.
     have Hvm := pcell_vmty ty g x (pcell_pmeta_sized g x).
     wp_rec.
     iAssert (vbytes_own (pcell_pair_ty ty) l -[g; (g, x)]) with "[C]" as "C".
     { rewrite vbytes_own_sized bytes_own_pcell_pair -vbytes_own_sized vbytes_own_pcell_ty;
-        [|by rewrite (pcell_align ty)].
+        [|by rewrite Hvm ty_vmty_sized].
       rewrite Hvm ty_vmty_sized. done. }
     iDestruct (vbytes_own_frz with "C") as (fb) "C".
     iDestruct (vbytes_frz_vfbytes_ok with "C") as %Hfb.
@@ -596,8 +639,8 @@ Section pcell_rules.
     - done.
     - by rewrite ?own_blk_sized ty_vsize_sized ty_vvalid_sized pcell_pair_bsize.
     - iNext. simpl.
-      iSplitR; [iExists γ; rewrite -pcell_ty_vmty Hvm ty_vmty_sized; iFrame "Hreg GI";
-        iSplit; [done|]; iPureIntro; by apply (cell_id_sized g x Hid)|].
+      iSplitR; [iSplit; [iExists γ; rewrite -pcell_ty_vmty Hvm ty_vmty_sized; iFrame "Hreg GI";
+        iSplit; [done|]; iPureIntro; by apply (cell_id_sized g x Hid)|by rewrite pcell_vt_own_sized]|].
       iSplitL; [|done].
       iSplitL "B"; [rewrite cell_own_sized; iExists γ, fv; by iFrame "Hreg GI B"|]. done.
   Qed.
@@ -631,7 +674,7 @@ Section pcell_rules.
     iMod (gcell_destroy with "Hreg GI Bytes B") as "C"; [solve_ndisj|].
     iApply (wp_persistent_time_receipt with "TIME ⧖q"); [done|]. iIntros "_ #⧖S".
     iAssert (vbytes_own ty l x) with "[C]" as "C".
-    { iExists fv. iSplit; [done|]. rewrite -(pcell_align ty). by iFrame "C". }
+    { iExists fv. iSplit; [done|]. rewrite -Hvm. by iFrame "C". }
     iDestruct (vbytes_own_frz with "C") as (fb) "C".
     iDestruct (vbytes_frz_vfbytes_ok with "C") as %Hfb.
     wp_rec. iExists -[((l, fb), x)]. iSplitR "Obs"; last first.
@@ -670,7 +713,7 @@ Section pcell_lend.
     have Hpm := cell_id_pmeta g x Hid. have Hvm := pcell_vmty ty g x Hpm.
     iDestruct (vbytes_grd_trans_r with "Gk Gb") as "Gb'".
     iMod (vbytes_grd_aligned with "Gb' G £a") as "[G %Hal]"; [done|].
-    rewrite (pcell_align ty) in Hal.
+    rewrite Hvm in Hal.
     destruct (decide (mty_size (ty_vmty ty x) = 0)) as [Hz|Hnz].
     { (* a zero-sized cell: no lend; the borrow of the permission becomes a borrow of the
          contents, which are persistent and have no bytes; the back-map gives the new
@@ -680,7 +723,7 @@ Section pcell_lend.
       have HN : ↑Nllft ⊆ lazyE by rewrite /lazyE; set_solver.
       iMod (uniq_body_transform_bytes (cell_points_to_ty ty) ty (g, x) x d gi ξi idx κ tid l' l E G
         (λ y _, (g, y)) (λ v _, (g, v)) (λ _, []) (λ d1 g1, (d1, g1))
-        (λ fbs' w' w, ⌜w = fv_lift (VTuple [])⌝ ∗ □ gcont_c (ty_vmty ty x) l w' fbs')%I
+        (λ fbs' w' w, ⌜w = fv_lift (VTuple [])⌝ ∗ □ gcont_c (ty_vmty ty x) l (fv_top w') fbs')%I
         with "LFT PROPH UNIQ In [] [] Gk G £1 Body") as (ζi ζidx) "(Obs & Body & G)".
       { by exists snd. }
       { done. }
@@ -694,13 +737,13 @@ Section pcell_lend.
         rewrite gcell_perm_zst //. iDestruct "P" as "[Ha Hb]".
         iMod (gmb_acc (gcont_c (ty_vmty ty x)) with "GI Ha Hb") as "[[%fbs C] Cl]"; [set_solver|].
         iDestruct (gcont_c_zst_pers _ _ l with "C") as "#C0"; [done|].
-        iMod ("Cl" $! gcell_zloc fv' with "[C]") as "[Ha Hb]"; [by iExists fbs|].
+        iMod ("Cl" $! gcell_zloc (fv_top fv') with "[C]") as "[Ha Hb]"; [by iExists fbs|].
         iModIntro. iFrame "Gho". iSplitR.
         { iExists fv'. iSplit; [done|]. iSplit; [done|]. by iApply gcont_of_c. }
         iSplitR; [by iIntros (d1 g1) "$"|]. iSplitR.
         { iIntros (w' fbs') "(%x0 & %Hx0 & %Hm0 & B)".
           have Hvm0 : ty_vmty ty x0 = ty_vmty ty x by rewrite /ty_vmty Hm0.
-          rewrite (vbytes_frz_gcont_c ty l x0 w') // Hvm0.
+          rewrite (vbytes_frz_gcont_c ty l x0 w'); [|by rewrite Hvm0|done]. rewrite Hvm0.
           iDestruct (gcont_c_zst_pers _ _ l with "B") as "#B'"; [done|].
           iModIntro. iExists (fv_lift (VTuple [])). iSplitL; [|iSplit; [done|iModIntro; iExact "B'"]].
           iExists (g, x). do 2 (iSplit; [done|]).
@@ -708,7 +751,7 @@ Section pcell_lend.
           rewrite -/(rbytes _ _ l') rbytes_sized cell_points_to_cbytes. done. }
         iIntros (y1 fbs1 d1 g1 w' w Hy1 Hm1) "[-> #C1] Gho".
         iMod (gmb_acc (gcont_c (ty_vmty ty x)) with "GI Ha Hb") as "[_ Cl]"; [done|].
-        iMod ("Cl" $! gcell_zloc w' with "[]") as "[Ha Hb]".
+        iMod ("Cl" $! gcell_zloc (fv_top w') with "[]") as "[Ha Hb]".
         { iExists fbs1. by iApply (gcont_c_zst_loc with "C1"). }
         iModIntro. iSplit; [done|]. iFrame "Gho". iExists γ, w'. iSplit; [done|].
         iSplit; [iPureIntro; eapply cell_id_pmeta_eq; [|exact Hid]; by rewrite Hm1|].
@@ -863,7 +906,7 @@ Section pcell_atomics.
     iMod (lc_fupd_elim_later with "£p Pers") as "Pers'".
     iAssert ((pcell_ty (syn_wlm 𝔄)).(ty_gho_pers) g d0 (S d0) tid)%I with "[Pers']" as "Pers'";
       [iExact "Pers'"|].
-    iEval (rewrite pcell_ty_pers //) in "Pers'". iDestruct "Pers'" as (γ) "[#Hp %Hs]".
+    iEval (rewrite pcell_ty_pers //) in "Pers'". iDestruct "Pers'" as "[(%γ & #Hp & %Hs) _]".
     have Hid := cell_id_of_sized g x Hs.
     iEval (rewrite (pcell_vmty_sized ty) -(ty_vmty_sized ty x)) in "Hp".
     iEval (rewrite -vbytes_grd_sized) in "Gp".

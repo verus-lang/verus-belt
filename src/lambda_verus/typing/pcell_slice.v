@@ -44,8 +44,8 @@ Section pcell_slice.
   Lemma syn_vmty_pcell_sized {𝔄} `{Hs: !Sized 𝔄} (g: ~~(pcellₛ (syn_wlm 𝔄))) :
     syn_vmty g = syn_mty 𝔄.
   Proof.
-    rewrite /syn_vmty /= lm_vmty_cell_meta. move: Hs.
-    rewrite /Sized /syn_sized /syn_mty. by destruct (syn_meta 𝔄).
+    move: Hs. rewrite /Sized /syn_sized /syn_vmty /syn_mty /=.
+    by destruct (syn_meta 𝔄).
   Qed.
 
   Lemma syn_vmty_pcell_array {𝔄} n (g: ~~(pcellₛ (syn_wlm (arrayₛ n 𝔄)))) :
@@ -65,17 +65,6 @@ Section pcell_slice.
 
   Lemma pcell_slice_lm_unsized 𝔄 : ¬ lm_sized (proj1_sig (syn_wlm (sliceₛ 𝔄))).
   Proof. apply syn_sized_pcell_slice. Qed.
-
-  Lemma array_ty_align {𝔄} n `{!ArrayLen n} (ty: type 𝔄) : ty_align (array_ty n ty) = ty_align ty.
-  Proof. by rewrite /ty_align -!ty_mty_eq syn_mty_array mty_align_array. Qed.
-
-  Lemma pcell_slice_align {𝔄} `{!Sized 𝔄} (ty: type 𝔄) :
-    ty_align (pcell_ty (syn_wlm (sliceₛ 𝔄))) = ty_align ty.
-  Proof. by rewrite (pcell_align (slice_ty ty)) slice_ty_align. Qed.
-
-  Lemma pcell_array_align {𝔄} n `{!ArrayLen n} (ty: type 𝔄) :
-    ty_align (pcell_ty (syn_wlm (arrayₛ n 𝔄))) = ty_align ty.
-  Proof. by rewrite (pcell_align (array_ty n ty)) array_ty_align. Qed.
 
   (** A cell of a slice and a cell of an array of the same id have the same registry type. *)
   Lemma pcell_slice_vmty_array {𝔄} `{!Sized 𝔄} n (g: positive) :
@@ -109,10 +98,17 @@ Section pcell_slice.
     vbytes_frz (pcell_ty (syn_wlm (sliceₛ 𝔄))) l g fbs ⊣⊢
       bytes_frz (pcell_ty (syn_wlm (arrayₛ n 𝔄))) l g fbs.
   Proof.
-    intros Hl. rewrite /vbytes_frz /bytes_frz /ty_vfbytes /ty_fbytes /ty_vsize
-      (pcell_slice_vmty_array n g Hl) ty_vmty_sized (pcell_slice_align ty) (pcell_array_align n ty).
-    done.
+    intros Hl. have Hk : syn_kind (pcellₛ (syn_wlm (sliceₛ 𝔄))) ≠ MKVt.
+    { rewrite syn_kind_meta. change (lm_kind (cell_meta (syn_meta (sliceₛ 𝔄))) ≠ MKVt).
+      by rewrite lm_kind_cell_meta -syn_kind_meta. }
+    rewrite vbytes_frz_nodyn // /bytes_frz. setoid_rewrite ty_vfbytes_nodyn; [|done].
+    rewrite /ty_fbytes /ty_vsize (pcell_slice_vmty_array n g Hl) ty_vmty_sized.
+    by rewrite /ty_align.
   Qed.
+
+  (** A cell of a slice owns no vtable. *)
+  Lemma pcell_vt_own_slice {𝔄} (g: ~~(pcellₛ (syn_wlm (sliceₛ 𝔄)))) : syn_vt_own g ⊣⊢ True.
+  Proof. apply pcell_vt_own_nodyn. by rewrite syn_wlm_meta lm_kind_cell_meta -syn_kind_meta. Qed.
 
   (** [Box<PCell<[T; n]>>] to [Box<PCell<[T]>>]: the same cell (its id encodes [n]). *)
   Lemma type_unsize_pcell_own_instr {𝔄} `{!Sized 𝔄} k n `{!ArrayLen n} (ty: type 𝔄) p E L I :
@@ -131,7 +127,7 @@ Section pcell_slice.
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [done|]. iIntros "£ _".
     iMod (lc_fupd_elim_later with "[£] Gho") as "Gho".
     { iApply (lc_weaken with "£"). rewrite /advance_credits. lia. }
-    iDestruct "Gho" as (γ') "[#Hp %Hs]".
+    iDestruct "Gho" as "[(%γ' & #Hp & %Hs) _]".
     have Hlen := pcell_array_len n g Hs.
     have Hvm := pcell_slice_vmty_array (𝔄:=𝔄) n g Hlen.
     eapply (tac_wp_pure []); [apply (pure_mk_tuple [VPtr l; VInt (Z.of_nat n)])|done|tc_solve|].
@@ -145,7 +141,7 @@ Section pcell_slice.
     - rewrite own_blk_unsized; [|apply syn_sized_pcell_slice].
       rewrite /ty_vsize Hvm ty_vmty_sized. iSplitL "Free"; [iExact "Free"|].
       iPureIntro. by apply (pcell_slice_vvalid_array n ty l g Hlen).
-    - iNext. iExists γ'. iSplit.
+    - iNext. iSplit; [|by rewrite pcell_vt_own_slice]. iExists γ'. iSplit.
       { change (@syn_vmty (pcellₛ (syn_wlm (sliceₛ 𝔄))) g) with
           (ty_vmty (pcell_ty (syn_wlm (sliceₛ 𝔄))) g). by rewrite Hvm. }
       iPureIntro. intros Hs'. by destruct (pcell_slice_lm_unsized 𝔄).
@@ -169,7 +165,7 @@ Section pcell_slice.
     { iApply (lc_weaken with "£"). rewrite /advance_credits. lia. }
     iAssert ((pcell_ty (syn_wlm (arrayₛ n 𝔄))).(ty_gho_pers) g d (S d) tid)%I
       with "[Pers']" as "Pers'"; [iExact "Pers'"|].
-    iDestruct "Pers'" as (γ) "[#Hp %Hs]".
+    iDestruct "Pers'" as "[(%γ & #Hp & %Hs) _]".
     have Hlen := pcell_array_len n g Hs.
     have Hvm := pcell_slice_vmty_array (𝔄:=𝔄) n g Hlen.
     eapply (tac_wp_pure []); [apply (pure_mk_tuple [VPtr l; VInt (Z.of_nat n)])|done|tc_solve|].
@@ -188,12 +184,14 @@ Section pcell_slice.
     - iDestruct "Shr" as "[Shr _]". iSplit.
       { iDestruct "Shr" as (d0 g0 Hle) "Shr". iExists d0, g0. iSplit; [done|].
         iApply (guards_weaken_rhs_wand with "Shr"). iIntros "!> #H0".
-        iDestruct "H0" as (γ0) "[Hp0 _]". iSplit.
-        + iExists γ0. iSplit; [|iPureIntro; intros ?; by destruct (pcell_slice_lm_unsized 𝔄)].
+        iDestruct "H0" as "[(%γ0 & Hp0 & _) _]". iSplit.
+        + iSplit; [|by rewrite pcell_vt_own_slice].
+          iExists γ0. iSplit; [|iPureIntro; intros ?; by destruct (pcell_slice_lm_unsized 𝔄)].
           change (@syn_vmty (pcellₛ (syn_wlm (sliceₛ 𝔄))) g) with
             (ty_vmty (pcell_ty (syn_wlm (sliceₛ 𝔄))) g). by rewrite Hvm.
-        + iIntros "_". iExists γ0. by iFrame "Hp0". }
-      iNext. iExists γ. iSplit; [|iPureIntro; intros ?; by destruct (pcell_slice_lm_unsized 𝔄)].
+        + iIntros "_". iSplit; [iExists γ0; by iFrame "Hp0"|by rewrite pcell_vt_own_sized]. }
+      iNext. iSplit; [|by rewrite pcell_vt_own_slice].
+      iExists γ. iSplit; [|iPureIntro; intros ?; by destruct (pcell_slice_lm_unsized 𝔄)].
       change (@syn_vmty (pcellₛ (syn_wlm (sliceₛ 𝔄))) g) with
         (ty_vmty (pcell_ty (syn_wlm (sliceₛ 𝔄))) g). by rewrite Hvm.
   Qed.
@@ -208,7 +206,7 @@ Section pcell_slice.
   Proof.
     intros Hfv Hid. split; [|split].
     - by rewrite -(ty_fval_eq (slice_ty ty)) syn_fval_array_to_list (ty_fval_eq (array_ty n ty)).
-    - rewrite /cell_id in Hid |- *. rewrite Hid.
+    - rewrite /cell_id in Hid |- *. destruct Hid as [Hid _]. split; [|by intros ?? [=]]. rewrite Hid.
       change (mty_nfields (syn_mty (arrayₛ n 𝔄)) = length (array_to_list xs)).
       by rewrite syn_mty_array mty_nfields_array length_array_to_list.
     - by rewrite slice_ty_vmty_array ty_vmty_sized.

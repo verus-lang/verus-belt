@@ -136,6 +136,7 @@ Section gsp_sty.
     - iIntros "#†". iMod ("Inh" with "†") as "RA". iModIntro. iNext.
       iDestruct "RA" as "[Reg α]". iRight. iExists i, α. by iFrame.
   Qed.
+  Next Obligation. solve_vt_nil. Qed.
 
   Lemma gsp_sty_gho γ p d g tid : ty_gho_own gsp_sty (γ, p) d g tid ⊣⊢ gsp_sgho γ p tid.
   Proof. done. Qed.
@@ -669,6 +670,7 @@ Section gsp_lent_ty.
       gt_gho v tid := let '(γ, ζi) := v in gsp_lent_own tyC γ k upd κ ζi tid;
     |}%I : ghost_type (ghostₛ (positiveₛ * positiveₛ))).
   Next Obligation. by intros ??? [??] ??. Qed.
+  Next Obligation. done. Qed.
   Next Obligation. done. Qed.
 
   Lemma gsp_lent_ty_gho k upd κ γ ζi d g tid :

@@ -941,7 +941,7 @@ Section minirust_ops.
     eapply (type_un_op_instr (rptr_ty MKLen) (int_ty usize) _ (λ x, Z.of_nat (pm_len x.2))
       (λ _, True)); [|done|done].
     intros [l pm] w Hw _. rewrite -ty_val_eq in Hw. apply syn_val_rptr in Hw as (Hk & -> & _ & Hn).
-    destruct pm as [|m]; [done|]. eexists. split; [done|]. by apply int_ty_val.
+    destruct pm as [|m|]; [done| |done]. eexists. split; [done|]. by apply int_ty_val.
   Qed.
 
   (** ** Size and alignment ([ComputeSize], [ComputeAlign]) of the layout [ls], from the
@@ -951,7 +951,7 @@ Section minirust_ops.
     typed_instr E L I +[p ◁ᵥ ty] (UnOp (if sz_of then SizeOfOp ls else AlignOfOp ls) p)
       (λ v, +[v ◁ᵥ int_ty usize])
       (λ post '-[x], λ mask π, ∀ w, ty.(ty_val) x = Some w → ∃ sz al,
-        ls_size_align ls w = Some (sz, al) ∧ int_in_range usize (if sz_of then sz else al) ∧
+        ls_size_align no_vtables ls w = Some (sz, al) ∧ int_in_range usize (if sz_of then sz else al) ∧
         post -[Z.of_nat (if sz_of then sz else al)] mask π).
   Proof.
     iIntros (tid post mask iκs [x []]) "_ _ _ #PROPH _ _ $$ (p & _) #Obs".
@@ -973,13 +973,13 @@ Section minirust_ops.
   Lemma type_size_of_instr {𝔄} `{!NoCell 𝔄} ls (ty: type 𝔄) p E L I :
     typed_instr E L I +[p ◁ᵥ ty] (UnOp (SizeOfOp ls) p) (λ v, +[v ◁ᵥ int_ty usize])
       (λ post '-[x], λ mask π, ∀ w, ty.(ty_val) x = Some w → ∃ sz al,
-        ls_size_align ls w = Some (sz, al) ∧ int_in_range usize sz ∧ post -[Z.of_nat sz] mask π).
+        ls_size_align no_vtables ls w = Some (sz, al) ∧ int_in_range usize sz ∧ post -[Z.of_nat sz] mask π).
   Proof. apply (type_size_align_gen_instr true). Qed.
 
   Lemma type_align_of_instr {𝔄} `{!NoCell 𝔄} ls (ty: type 𝔄) p E L I :
     typed_instr E L I +[p ◁ᵥ ty] (UnOp (AlignOfOp ls) p) (λ v, +[v ◁ᵥ int_ty usize])
       (λ post '-[x], λ mask π, ∀ w, ty.(ty_val) x = Some w → ∃ sz al,
-        ls_size_align ls w = Some (sz, al) ∧ int_in_range usize al ∧ post -[Z.of_nat al] mask π).
+        ls_size_align no_vtables ls w = Some (sz, al) ∧ int_in_range usize al ∧ post -[Z.of_nat al] mask π).
   Proof. apply (type_size_align_gen_instr false). Qed.
 
   (** A sized type: its size and alignment, from the metadata [()]. *)
@@ -1018,7 +1018,7 @@ Section minirust_ops.
   Lemma type_size_of_tail_instr H t p E L I :
     typed_instr E L I +[p ◁ᵥ int_ty usize] (UnOp (SizeOfOp (LSTail H t)) p)
       (λ v, +[v ◁ᵥ int_ty usize])
-      (λ post '-[n], λ mask π, ∃ sz al, ls_size_align (LSTail H t) (VInt n) = Some (sz, al) ∧
+      (λ post '-[n], λ mask π, ∃ sz al, ls_size_align no_vtables (LSTail H t) (VInt n) = Some (sz, al) ∧
         int_in_range usize sz ∧ post -[Z.of_nat sz] mask π).
   Proof.
     eapply typed_instr_wkn; [|apply type_size_of_instr].
@@ -1028,7 +1028,7 @@ Section minirust_ops.
   Lemma type_align_of_tail_instr H t p E L I :
     typed_instr E L I +[p ◁ᵥ int_ty usize] (UnOp (AlignOfOp (LSTail H t)) p)
       (λ v, +[v ◁ᵥ int_ty usize])
-      (λ post '-[n], λ mask π, ∃ sz al, ls_size_align (LSTail H t) (VInt n) = Some (sz, al) ∧
+      (λ post '-[n], λ mask π, ∃ sz al, ls_size_align no_vtables (LSTail H t) (VInt n) = Some (sz, al) ∧
         int_in_range usize al ∧ post -[Z.of_nat al] mask π).
   Proof.
     eapply typed_instr_wkn; [|apply type_align_of_instr].

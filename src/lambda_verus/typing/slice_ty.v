@@ -237,6 +237,7 @@ Section slice.
     intros 𝔄 ty E κ xs d g tid G ??. iIntros "#LFT #Incl #Gκ G R".
     by iApply (big_sepL_share_res with "LFT Incl Gκ G R").
   Qed.
+  Next Obligation. solve_vt_nil. Qed.
 
   Global Instance slice_ty_ne {𝔄} : NonExpansive (@slice_ty 𝔄).
   Proof. solve_ne_type. Qed.
@@ -319,10 +320,6 @@ Section slice_bytes.
   Lemma slice_ty_align {𝔄} `{!Sized 𝔄} (ty: type 𝔄) : ty_align (slice_ty ty) = ty_align ty.
   Proof. by rewrite !ty_align_eq syn_align_slice. Qed.
 
-  Lemma slice_ty_align_array {𝔄} `{!Sized 𝔄} n `{!ArrayLen n} (ty: type 𝔄) :
-    ty_align (slice_ty ty) = ty_align (array_ty n ty).
-  Proof. by rewrite !ty_align_eq syn_align_slice syn_align_array. Qed.
-
   (** The validity of a pointer to a slice: the range of its bytes, and its length in the
       range of [usize]. *)
   Lemma slice_ty_vvalid {𝔄} (ty: type 𝔄) l xs :
@@ -345,8 +342,8 @@ Section slice_bytes.
   Lemma vbytes_frz_slice_array {𝔄} `{!Sized 𝔄} n `{!ArrayLen n} (ty: type 𝔄) l (xs: ~~(arrayₛ n 𝔄)) fbs :
     vbytes_frz (slice_ty ty) l (array_to_list xs) fbs ⊣⊢ bytes_frz (array_ty n ty) l xs fbs.
   Proof.
-    rewrite /vbytes_frz /bytes_frz /ty_vfbytes /ty_fbytes /ty_vsize /ty_bsize
-      slice_ty_vmty_array (slice_ty_align_array n) -!ty_fval_eq syn_fval_array_to_list //.
+    rewrite vbytes_frz_nodyn // /bytes_frz. setoid_rewrite ty_vfbytes_nodyn; [|done].
+    rewrite /ty_fbytes /ty_vsize /ty_bsize slice_ty_vmty_array -!ty_fval_eq syn_fval_array_to_list //.
   Qed.
 
   (** The bytes of a slice are those of the array of its elements. *)

@@ -6,7 +6,7 @@
 !require guarding guard
 !require lrust.prophecy pbrel
 !require-all lrust.typing src/lambda_verus/typing
-!require-only lrust.typing.examples.fn_ptr lrust.typing.examples.uniq_fbytes lrust.typing.examples.array lrust.typing.examples.array_repeat lrust.typing.examples.minirust_ops lrust.typing.examples.slice lrust.typing.examples.slice_index lrust.typing.examples.list lrust.typing.examples.own lrust.typing.examples.niche lrust.typing.examples.pcell_example lrust.typing.examples.pcell_borrows lrust.typing.examples.pcell_parts lrust.typing.examples.pcell_slice lrust.typing.examples.pcell_tail lrust.typing.examples.function lrust.typing.examples.unwind lrust.typing.examples.get_some_first lrust.typing.examples.discr_frozen lrust.typing.examples.place_res lrust.typing.examples.slice_borrow lrust.typing.examples.box_slice lrust.typing.examples.box_slice_whole lrust.typing.examples.slice_field lrust.typing.examples.tstruct lrust.typing.examples.tstruct_place lrust.typing.examples.tstruct_uniq lrust.typing.examples.place_proj lrust.typing.examples.subslice lrust.typing.examples.slice_patterns lrust.typing.examples.uniq_slice_whole lrust.typing.examples.tstruct_fat lrust.typing.examples.tstruct_uniq_fat lrust.typing.examples.uniq_shr_blocked lrust.typing.examples.union lrust.typing.examples.union_cells lrust.typing.examples.union_box lrust.typing.examples.union_pool lrust.typing.examples.union_counting lrust.typing.examples.union_counting_nested lrust.typing.examples.union_counting_cells lrust.typing.examples.union_generic lrust.typing.examples.cells_share lrust.typing.examples.union_exact_share lrust.typing.examples.union_copy_read lrust.typing.examples.union_res_view lrust.typing.examples.res_view_case lrust.typing.examples.tail_box lrust.typing.examples.two_phase lrust.typing.examples.box_free lrust.typing.examples.compound_share lrust.typing.examples.compound_box_union lrust.typing.examples.compound_fat lrust.typing.examples.shrblk_conv lrust.typing.examples.shrblk_relational lrust.typing.examples.pcell_compound lrust.typing.examples.compound_slice lrust.typing.examples.compound_view lrust.typing.examples.compound_uniq lrust.typing.examples.resolve_opened lrust.typing.examples.write_compound lrust.typing.examples.place_forget lrust.typing.examples.gsp_arena lrust.typing.examples.drop_box lrust.typing.examples.dangle lrust.typing.examples.elaborated_drop lrust.typing.examples.elaborated_drop_cell lrust.typing.examples.sum_any lrust.typing.examples.sum_any_uniq lrust.typing.examples.niche_moved lrust.typing.examples.maybe_moved lrust.typing.examples.whole_referent
+!require-only lrust.typing.examples.fn_ptr lrust.typing.examples.uniq_fbytes lrust.typing.examples.array lrust.typing.examples.array_repeat lrust.typing.examples.minirust_ops lrust.typing.examples.slice lrust.typing.examples.slice_index lrust.typing.examples.list lrust.typing.examples.own lrust.typing.examples.niche lrust.typing.examples.pcell_example lrust.typing.examples.pcell_borrows lrust.typing.examples.pcell_parts lrust.typing.examples.pcell_slice lrust.typing.examples.pcell_tail lrust.typing.examples.function lrust.typing.examples.unwind lrust.typing.examples.get_some_first lrust.typing.examples.discr_frozen lrust.typing.examples.place_res lrust.typing.examples.slice_borrow lrust.typing.examples.box_slice lrust.typing.examples.box_slice_whole lrust.typing.examples.slice_field lrust.typing.examples.tstruct lrust.typing.examples.tstruct_place lrust.typing.examples.tstruct_uniq lrust.typing.examples.place_proj lrust.typing.examples.subslice lrust.typing.examples.slice_patterns lrust.typing.examples.uniq_slice_whole lrust.typing.examples.tstruct_fat lrust.typing.examples.tstruct_uniq_fat lrust.typing.examples.uniq_shr_blocked lrust.typing.examples.union lrust.typing.examples.union_cells lrust.typing.examples.union_box lrust.typing.examples.union_pool lrust.typing.examples.union_counting lrust.typing.examples.union_counting_nested lrust.typing.examples.union_counting_cells lrust.typing.examples.union_generic lrust.typing.examples.cells_share lrust.typing.examples.union_exact_share lrust.typing.examples.union_copy_read lrust.typing.examples.union_res_view lrust.typing.examples.res_view_case lrust.typing.examples.tail_box lrust.typing.examples.two_phase lrust.typing.examples.box_free lrust.typing.examples.compound_share lrust.typing.examples.compound_box_union lrust.typing.examples.compound_fat lrust.typing.examples.shrblk_conv lrust.typing.examples.shrblk_relational lrust.typing.examples.pcell_compound lrust.typing.examples.compound_slice lrust.typing.examples.compound_view lrust.typing.examples.compound_uniq lrust.typing.examples.resolve_opened lrust.typing.examples.write_compound lrust.typing.examples.place_forget lrust.typing.examples.gsp_arena lrust.typing.examples.drop_box lrust.typing.examples.dangle lrust.typing.examples.elaborated_drop lrust.typing.examples.elaborated_drop_cell lrust.typing.examples.sum_any lrust.typing.examples.sum_any_uniq lrust.typing.examples.niche_moved lrust.typing.examples.maybe_moved lrust.typing.examples.whole_referent lrust.typing.examples.dyn
 
 !assumptions type_soundness -- main theorem
 !assumptions type_soundness_closed -- closed form
@@ -78,6 +78,10 @@
 !assumptions lrust.typing.examples.pcell_tail.roundtrip_type -- `PCell<S>` of a struct with an unsized tail: `new`, `into_inner`
 !assumptions lrust.typing.examples.function.call_get_snd_type -- function call
 !assumptions lrust.typing.examples.fn_ptr.main_f_type -- function pointers: `&ᶠ`, a call through a pointer (`apply(inc, 41)`)
+!assumptions lrust.typing.examples.dyn.two_type -- trait objects: vtables, `&T → &dyn`, method calls through `&dyn` (`total(x, y)`)
+!assumptions lrust.typing.examples.dyn.boxed_type -- trait objects: `Box<T> → Box<dyn>`, the free of a `Box<dyn>`
+!assumptions lrust.typing.examples.dyn.boxed_area_type -- trait objects: a `Box<dyn>` as an owned place, `&*b` and a method call through it, the free of the box
+!assumptions lrust.typing.examples.dyn.boxed_mut_type -- trait objects: `&mut *b` for `b: Box<dyn>` (a unique borrow of the trait object at the fat root), dropped, the box unblocked and freed
 !assumptions lrust.typing.examples.unwind.catch_type -- catching unwinding, resolving a borrow on the unwind path
 !assumptions lrust.typing.examples.get_some_first.get_some_first_type -- `&uniq` into an enum
 !assumptions lrust.typing.examples.discr_frozen.get_or_zero2_pb_type -- frozen discriminant
@@ -470,13 +474,18 @@ print ptr_distance -- the distance of `PtrOffsetFrom`
 @minirust lang/step/operators.md:420
 print un_op_eval -- the evaluation of a unary operator (`None` is UB)
 @minirust lang/step/operators.md:10
-print ls_size_align -- MiniRust's `compute_size_and_align`
+print vtable -- a vtable: the size and the alignment of the concrete type and the function pointers of its methods
+print vt_op_eval -- the evaluation of the unary operators that read a vtable (`SizeOfOp`, `AlignOfOp` of a layout with a trait object, `VtMethodOp i`), given the vtable lookup of the state
+print ls_size_align -- MiniRust's `compute_size_and_align`, with the vtable lookup
 @minirust lang/types.md:259
+print no_vtables -- the lookup without vtables: the pure evaluation of `ComputeSize` (`un_op_eval`)
+print ls_dyn -- a layout strategy with a trait object (at the top or in a tail)
 check assume -- MiniRust's `Assume` intrinsic: UB (stuck) if the condition is false
 @minirust lang/step/intrinsics.md:123
 print lock_state -- per-byte lock: being written, or read by `n` readers
-print state -- the byte heap (lock state and abstract byte per location), the global lock and the function heap (block ↦ address, closure) (MiniRust's `BasicMemory` holds only the allocations; the lock state, the global lock and the function heap have no counterpart there)
+print state -- the byte heap (lock state and abstract byte per location), the global lock and the function heap (block ↦ address, function or vtable) (MiniRust's `BasicMemory` holds only the allocations; the lock state, the global lock and the function heap have no counterpart there)
 @minirust mem/basic.md:47
+print fn_entry -- an entry of the function heap: a function (its closure) or a vtable
 print σ_map -- apply a memory update to a state (`f $σ σ`)
 print init_mem -- fill a fresh range with uninitialized bytes
 @minirust mem/basic.md:132
@@ -491,6 +500,7 @@ print alloc_ok -- a possible result of an allocation: an empty block other than 
 print fn_addr_ok -- an address for a function allocation: valid, not that of an allocated byte nor of another function (MiniRust's `overlaps` for zero-sized allocations)
 @minirust mem/basic.md:113-124
 print block_unused -- a block used by neither heap (and not `no_prov`)
+print vt_lookup -- the vtable at a pointer (its block and its address)
 print bin_op_eval
 @minirust lang/step/operators.md:173
 print ls_inc
@@ -648,10 +658,13 @@ print Lam -- a lambda (a non-recursive function)
 print fb_mix -- Fancy bytes with new plain bytes  `fb_mix fbs bs'` keeps the byte-cells of `fbs` and takes its plain bytes from `bs'` (the bytes of a value with cells after …
 print fv_lift -- A value without cells
 print fv_unlift -- The MiniRust value of a fancy value without cells (the inverse of `fv_lift`)
+print fv_top -- The fancy value without the tag of a trait object (`FVDyn`): the pointers to a trait object relate their bytes to it
+print fv_tag -- The fancy value tagged with the metadata of a trait object (`FVDyn`), unchanged for other metadata
 print fwrite_tagger -- The writes of a tagger, as fancy bytes
 print in_field -- The position `i` is in one of the fields `fs`
 print is_plain -- the fancy byte is a plain byte (not a cell)
 print lm_wfb_nc -- `lm_wfb_nc lm` decides `lm_wf lm` (without the cell condition of `lm_wfb`)
+print lm_hasdyn -- A metadata of a trait object or of a struct with a trait-object tail
 print psum_map1 -- the map of a function at one variant of a sum value
 print vr_pick -- the child of a branch of a discriminator that the integers of `[lo, hi)` go to (the fallback if none), `None` if they do not all go to the same child
 print read_uniform_pb -- The read `(off, it)` of a branch (with fallback `fb` and children `ch`) is _uniform_ for the variant `v`: it is disjoint from its payload, or it is at a …
@@ -729,7 +742,7 @@ print array_layout -- the struct layout of an array of `n` elements of size `sz`
 @minirust lang/types.md:169-172
 print sl_mty -- the MiniRust tuple type of fields laid out by a struct layout
 @minirust lang/types.md:31
-print lay_strategy -- MiniRust's `LayoutStrategy`: sized, a slice, or a struct with a tail
+print lay_strategy -- MiniRust's `LayoutStrategy`: sized, a slice, a trait object, or a struct with a tail
 @minirust mem/pointer.md:92
 print lm_strategy -- the layout strategy of a layout metadata (MiniRust's `ComputeSize`)
 @minirust lang/types.md:150
@@ -853,6 +866,7 @@ check type_abort -- `Abort`: any specification
 check uninit -- `uninit lm`: uninitialized memory of the layout metadata `lm` (a `wf_ulm`: of the form `uninit_meta _`); its value is nothing, or the length for the layout of a slice
 print uninit_meta -- the metadata of uninitialized memory of a layout: the same sizes, alignments and kind; no cells, any bytes, padding-only MiniRust types
 print ulm_car -- the values of `uninit_lmₛ lm`: nothing when sized, the length when the pointers to it are fat
+print ulm_fval -- the fancy value of uninitialized memory: the value its bytes decode to, tagged with the metadata of a trait object (`fv_tag`)
 print uninit_sz -- `↯{a} n` is `uninit_sz n a`: `n` uninitialized bytes, alignment `a` (`ulm_sz n a`)
 check syn_ulm -- the metadata of uninitialized memory of the layout of `𝔅` (`ulm_sz` of its size and alignment for a sized `𝔅`, `syn_ulm_sized`)
 check uninit_of -- the value of uninitialized memory at the metadata of a value (nothing, or its length)
@@ -964,6 +978,7 @@ print ptr_meta -- the metadata of a pointer: thin, or the length of a slice
 check syn_kind -- the pointers to a slice, or to a struct with an unsized tail (inherited from the tail), are fat
 check syn_pmeta -- the metadata of a pointer to `x`, from the value `x`
 check fat_mty -- the MiniRust type of a fat pointer: address and length
+check vt_fat_mty -- the MiniRust type of a wide pointer to a trait object: address and vtable pointer
 check ptr_mty -- the MiniRust type of the pointers of a kind
 print ptr_val -- the MiniRust value of a pointer (thin `VPtr l`, fat `VTuple [VPtr l; VInt n]`)
 check pm_valid -- the metadata of a fat pointer is in the range of `usize`
@@ -983,7 +998,7 @@ check type_unsize_shr_path_instr -- `type_unsize_shr_instr` with the length give
 check type_unsize_uniq_instr -- unsizing `&uniq [T; n]` to `&uniq [T]` (the borrow is replaced; the final array, as a list, is the final slice: no default)
 check uniq_bor_future_pmeta -- the final value of a unique borrow in the context has the metadata of its current value (the constraint of its prophecy variable, as a hypothesis); for a slice, `uniq_bor_future_len`: the length
 check ptr_load_expr -- the address of the referent of a pointer stored at `e`: the load of a pointer of the metadata kind of the referent and its address (`Load Na1Ord MPtr e` for a sized referent); used by `pctx_expr` at every pointer step (`POwn`, `PUniq`, `PShr`, `PResUniq`; a box below a shared reference may point to a slice)
-check oroot_ok -- the facts of the root owned pointer of a place, at the value of its pointee (the range of its value; for a slice, the length in range and the alignment)
+check oroot_ok -- the facts of the root owned pointer of a place, at the value of its pointee (the range of its value; for an unsized pointee, a valid metadata and the value-dependent alignment: that of the vtable for a trait object)
 print pctx_stail -- the hole is on a tail path or on right parts of split slices below the first shared reference of a context (below no resolved unique borrow)
 print pctx_sfat -- a tail path below a shared reference (fields only; no opened node)
 print pctx_rtail -- right parts of split slices below a shared reference (sized elements, siblings of the shape of a split slice, `lty_sshapeb`)
@@ -1019,6 +1034,7 @@ print layout_meta -- the layout metadata: sized, slice, struct with an unsized t
 check lm_kind -- the kind of the pointers to a type of a metadata
 check gtail_meta -- the metadata of `tstructₛ L 𝔄l`: `LMTail` for an unsized last field, the sized struct at `tail_sized_layout` for a sized one
 check lm_vmty -- the value-dependent MiniRust type of a metadata (recursive through `LMTail`)
+check vt_mty -- the MiniRust type of the concrete value of a trait object: its ghost MiniRust type if well formed
 check tstruct_of_inst -- the value of `S<[T]>` of a value of `S<[T; n]>` (the last component converted)
 check type_delete_own_tstruct_instr -- freeing a box of a struct with a slice tail, at MiniRust's `ComputeSize` (`SizeOfOp (LSTail ..)`) of its metadata
 
@@ -1026,6 +1042,7 @@ check type_delete_own_tstruct_instr -- freeing a box of a struct with a slice ta
 
 decl fn -- function types `fn<p>(E; ity, ..) → oty` (`fn↯` may unwind), with a predicate transformer spec; `fn<p>(live κs; E; ity, ..) → oty`: only the lifetimes `κs` are live, the other lifetimes of the types may dangle
 fn_params -- the parameters of a function type: the extra assumptions `fp_E_ex ϝ`, the argument and result types, and `fp_live`: `None` (`FP`) for the implied bounds of the types, `Some κs` (`FPlive`) for only `ϝ ⊑ κ`, `κ ∈ κs`
+print FP -- a function type with the implied bounds (`FPg … None`)
 fp_E -- the external lifetime context of a function body (for the function lifetime `ϝ`), which a caller proves (`type_call`): with a live list, no fact about the other lifetimes of the types
 decl fn_spec_opt -- a two-postcondition spec (return, unwind) as a transformer on `option` of the result
 decl fn_cctx -- the continuations of a function body: return, and unwind if it may unwind
@@ -1051,13 +1068,48 @@ check fn_ptr_subtype_id -- covariance at `idₛ` (e.g. with `fn_subtype_E`)
 check fn_ptr_eqtype_id -- the same for type equality at `idₛ`
 check tctx_fn_ptr_subtype -- `fn_ptr_subtype` for a function pointer in the context
 
+== Trait objects
+
+> `dyn Tr + 'α` (`design_docs/vtables.md`): a trait is a list of method signatures over a model type `𝔐` (`trait_spec`); an impl is a sized type `ty : type ℭ` with a view `vw : ℭ →ₛ 𝔐`. The value of a trait object is its metadata (the vtable pointer and the concrete MiniRust type), the fancy value and the depth of the concrete value, and its model (`dyn_model`); specifications see the model only. A vtable (`VtAlloc`, MiniRust's `Constant::VTablePointer`) holds the size, the alignment and the method pointers of an impl and pins the impl (`vt_pin`). A value whose metadata (outside pointers) is that of a trait object owns its vtable (`syn_vts`, `syn_vt_own`, the law `ty_gho_pers_vt` of `type`).
+
+print pm_vts -- the trait-object metadata of a pointer metadata
+print syn_vts -- the trait-object metadata of a value outside pointers: trait objects, uninitialized memory and cells of the layout of a trait object, the fields of structs
+print vt_own -- the vtable of a trait-object metadata `(vt, m)`: `m` well formed, a vtable of its size and alignment at `vt`
+print syn_vt_own -- the vtables of the trait-object metadata of a value (the persistent predicate of every type owns them, `ty_gho_pers_vt`)
+print recv -- the receiver of a method: `&self` or `&mut self`
+print recv_arg -- the receiver as seen by a specification: the model, and for `&mut self` also the final model
+print recv_synty -- the syntactic type of the receiver of a method
+print recv_view -- the view of a receiver
+print recv_ty -- the type of the receiver of a method
+print method_sig -- a method signature over the model `𝔐`: receiver, argument and result types (not mentioning `Self`), specification on the receiver's model
+print trait_spec -- a trait: its methods, indexed by position
+check impl_fn -- the function type of a method at the impl `ty`, `vw`
+print impl_fn_ptrs -- the function pointers of the methods of an impl
+check vt_ptr_ty -- a vtable pointer of an impl (`Copy`), owning `vt_impl`
+print markers -- the marker traits of a trait object (`Send`, `Sync`)
+check dyn_ty -- `dyn Tr + 'α` with the markers `mk`
+print dyn_mty -- the concrete MiniRust type in the metadata of a trait object
+print dyn_model -- the model of a trait object
+print dyn_of -- the value of the trait object of an impl at the vtable `vt` and a concrete value
+check type_vt_alloc_instr -- `VtAlloc`: a new vtable of an impl from the function pointers of its methods; it pins the impl
+check type_unsize_dyn_own_instr -- `Box<T> → Box<dyn Tr + 'α>` (`MkTuple [p; vt]`, MiniRust's `ConstructWidePointer`)
+check type_unsize_dyn_shr_instr -- `&'κ T → &'κ (dyn Tr + 'α)` (at a live `κ`)
+check type_size_of_val_dyn_instr -- `size_of_val` of a trait object: the size in its vtable (`SizeOfOp LSDyn`)
+check type_align_of_val_dyn_instr -- `align_of_val` of a trait object: the alignment in its vtable (`AlignOfOp LSDyn`)
+check type_delete_own_dyn_instr -- free a `Box<dyn Tr>` with the size and the alignment of its vtable
+check type_letcall_dyn_shr -- a method call through `&dyn Tr` (`letcalldyn:`, MiniRust's `VTableMethodLookup`): the specification of the method at the model of the receiver
+check dyn_subtype -- `dyn Tr + 'α ≤ dyn Tr + 'β` for `β ⊑ α`, dropping markers
+check dyn_resolve -- resolving a trait object (nothing to resolve)
+
 == PCell and its permissions
 
 print cell_meta -- the metadata of a cell: that of its contents, with every byte a cell (only the MiniRust types are kept)
 print lm_wfb -- well-formed cell metadata (decided)
 print wf_lm -- the index of the cell type: a well-formed cell metadata
 check syn_wlm -- the index of the cell of contents of type `𝔄`: `cell_meta (syn_meta 𝔄)`
-check pcell_pmeta -- the metadata of a cell of id `g`: the length encoded in `g` if fat
+check pcell_pmeta -- the metadata of a cell of id `g`: the length (a slice) or the metadata of a trait object encoded in `g`
+check pcell_vt -- the metadata of a trait object encoded in the id of a cell (chosen at creation, `gcell_create`)
+print pcell_key -- the key encoded in the id of a cell: a length and the metadata of a trait object
 print lm_cell_len -- the length encoded in the id of a cell: the metadata of an unsized value, the number of fields of a sized one
 check pcell_ty -- `PCell<T>` for any `T` (`pcellₛ lm`): the id of the cell, registered at the value-dependent MiniRust type of its contents; a sized cell's id encodes its number of fields
 check cell_points_to_ty -- the tracked permission to a cell, refined by its contents
@@ -1658,12 +1710,12 @@ check type_giveup_vplace_uniq_instr -- give up a unique-borrow place in a step (
 
 check type_drop_oplace_instr -- drop an owned place
 check type_uninit_oplace_instr -- forget the contents of an owned place
-check type_drop_oplace_fat_instr -- drop an owned place of an unsized type (a slice place, a struct with an unsized tail): its block at the size computed from the metadata of the root pointer (`root_size_expr`, MiniRust's `ComputeSize`) (nested-box-slice-places.md, N5 (a))
+check type_drop_oplace_fat_instr -- drop an owned place of an unsized type (a slice place, a trait object, a struct with an unsized tail): its block at the size computed from the metadata of the root pointer (`root_size_expr`, MiniRust's `ComputeSize`) (nested-box-slice-places.md, N5 (a))
 check type_drop_oplace_fat_deep_instr -- the same, resolving nested unique borrows (`lty_rslv`)
 print lty_mfreeb -- the memory of a place at a position of given metadata is owned (slice place types and struct tails included; the children at static positions `lty_freeb`)
 print lty_freeb -- the memory of a sized place is owned (the premise of the drop rules of sized places)
 print own_freeb -- the pointee of a box node is freed with the place: its memory is owned and, for a sized pointee, the block has its size
-print size_expr -- the size of the pointee of a pointer in memory: static, or `SizeOfOp` (`lm_strategy`) of the loaded metadata
+print size_expr -- the size of the pointee of a pointer in memory: static, or `SizeOfOp` (`lm_strategy`) of the loaded metadata (the length of a slice, or the vtable of a trait object)
 print drop_boxes -- the program freeing the pointees of the box nodes of a place
 check ls_size_align_msize -- MiniRust's `ComputeSize` of the layout of a type at the metadata of a valid pointee is its size `syn_msize`
 check tctx_drop_vplace_shr -- drop a shared-reference place
@@ -1946,7 +1998,7 @@ check type_borrow_droppable_place_instr -- a droppable borrow of a sized leaf at
 check type_borrow_droppable_box_instr -- the same for a box whose pointee has been dropped (`OwnPtrLty m (Moved t)`): the borrower gets a box of uninitialized memory of the layout of the pointee (to free it); the hole becomes `DropBlocked (own_ty m t) α` (also with `PctxUExcl K`)
 check type_udrop_move_instr -- move the referent out of a droppable borrow, with its cells (the borrow is consumed; its lender gets back the memory, plain bytes)
 check box_ty -- `box_ty ty`: a box whose block has the size of `ty` (of the value, for an unsized `ty`)
-check box_size_expr -- the size of the pointee of a box of `uninit lm`, from the metadata of the pointer (MiniRust's `ComputeSize`); `box_addr_expr` is its address (`ThinPtrOp`)
+check box_size_expr -- the size of the pointee of a box of `uninit lm`, from the metadata of the pointer (MiniRust's `ComputeSize`); for the layout of a trait object, the size in the vtable (owned by the uninitialized memory); `box_addr_expr` is its address (`ThinPtrOp`)
 check type_delete_own_uninit_instr -- free a box of uninitialized memory of any layout metadata
 check drop_spec -- the specification of a drop function: nothing but termination (`post ()`)
 check drop_fn_ty -- a drop function of `ty` that does not need the lifetimes of `ty` (Rust's `#[may_dangle] T`): only the lifetime `κ` of the droppable borrow is live
@@ -2194,9 +2246,9 @@ sigs Sized NoCell NoCellL Copy Send Sync ListCopy ListSend ListSync -- Signature
 
 == Instances
 
-group int_copy bool_copy unit_copy uninit_copy shr_ty_copy struct_copy enum_copy array_copy ghost_copy tracked_copy mod_ty_copy fix_copy ptr_copy rptr_copy fn_ptr_copy -- Copy
-group int_send bool_send unit_send uninit_send own_ty_send shr_send uniq_send struct_send enum_send array_send slice_send fn_send pcell_send cell_points_to_send points_to_send ptr_send rptr_send fn_ptr_send ghost_send tracked_send ra_send mod_ty_send fix_send atomic_inv_ty_send local_inv_ty_send join_handle_send -- Send
-group int_sync bool_sync unit_sync uninit_sync own_ty_sync shr_sync uniq_sync struct_sync enum_sync array_sync slice_sync fn_sync pcell_sync cell_points_to_sync points_to_sync rptr_sync fn_ptr_sync ghost_sync tracked_sync ra_sync mod_ty_sync fix_sync atomic_inv_ty_sync join_handle_sync -- Sync
+group int_copy bool_copy unit_copy uninit_copy shr_ty_copy struct_copy enum_copy array_copy ghost_copy tracked_copy mod_ty_copy fix_copy ptr_copy rptr_copy fn_ptr_copy vt_ptr_copy -- Copy
+group int_send bool_send unit_send uninit_send own_ty_send shr_send uniq_send struct_send enum_send array_send slice_send fn_send pcell_send cell_points_to_send points_to_send ptr_send rptr_send fn_ptr_send ghost_send tracked_send ra_send mod_ty_send fix_send atomic_inv_ty_send local_inv_ty_send join_handle_send vt_ptr_send dyn_send -- Send
+group int_sync bool_sync unit_sync uninit_sync own_ty_sync shr_sync uniq_sync struct_sync enum_sync array_sync slice_sync fn_sync pcell_sync cell_points_to_sync points_to_sync rptr_sync fn_ptr_sync ghost_sync tracked_sync ra_sync mod_ty_sync fix_sync atomic_inv_ty_sync join_handle_sync vt_ptr_sync dyn_sync -- Sync
 
 # =========================================================================== 5. Soundness
 = Soundness

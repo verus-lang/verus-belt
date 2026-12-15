@@ -871,7 +871,7 @@ Section share.
     { iApply (share_vplace_pshr_root_at _ _ _ _ _ _ _ x ζm _ _ MKThin _ false
         with "[] LFT LCNT TIME E L ⧖ ⧗ ⧗p Own"); [done|done|done|done|
         exact (pctx_mok_lnend K2 true false (pctx_mok_of_wf (PShr κ K2) lt false Hwf) Hmf Hln (or_introl (Is_true_true_1 _ sized)))|].
-      iIntros (Hv). apply ptr_value_inj in Hv as [<- _]. iApply wp_value. iExists PMThin.
+      iIntros (Hv). apply ptr_value_inj in Hv as <-. iApply wp_value. iExists PMThin.
       iPureIntro. split_and!; [done|done|by intros []]. }
     iIntros (w) "(-> & L & W & % & ⧖' & ⧗p & Own)". wp_pure _.
     iExists -[(pctx_vloc (PShr κ K2) (lty_size lt) x, pctx_get (PShr κ K2) x); (x, ζm)].

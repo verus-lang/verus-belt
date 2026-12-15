@@ -62,7 +62,8 @@ Section memcopy_frz.
       - iPureIntro. split; [done|]. rewrite fv_fbytes_lift fb_mix_plain //.
         by rewrite length_encode_value (decode_value_length _ _ _ Hd).
       - iApply gtransit_lift. by eapply decode_value_wf. }
-    iInv "GC" as (Reg) "[>Auth Ctx]" "Hcl".
+    iDestruct "GC" as "[GCi _]".
+    iInv "GCi" as (Reg) "[>Auth Ctx]" "Hcl".
     iMod (lc_fupd_elim_later with "Lc Ctx") as "#Ctx".
     iMod (fupd_mask_subseteq lazyE) as "Hclm".
     { have := lazyE_gcellsN. set_solver. }
@@ -76,6 +77,7 @@ Section memcopy_frz.
       rewrite (decode_value_length _ _ _ Hd) (frepr_length _ _ _ _ HR Hrep) //. }
     iSplit.
     { iPureIntro. split; [by eapply decode_value_wf|]. intros w0 ->. by rewrite fv_cells_lift in Hc. }
+    iSplit; [iPureIntro; by eapply frepr_nodyn|].
     iIntros (l' bs' Hd') "Hbs'". iMod ("Cl" with "[//] Hbs'") as "(Hfb & Hc & %Hrep')".
     iModIntro. iApply (gcont_c_canon _ _ _ (fb_mix fbs bs')); [done| |by apply fb_mix_lookup_inr|].
     { rewrite fb_mix_length // (decode_value_length _ _ _ Hd') (frepr_length _ _ _ _ HR Hrep) //. }
@@ -92,7 +94,7 @@ Section memcopy_frz.
     {{{ bs v, RET #☠; l ↦b bs ∗ ⌜decode_value m bs = Some v⌝ ∗ gcont_c m l' fv fbs }}}.
   Proof.
     iIntros (HE Hwf Hal Hal' Hlen Φ) "(#GC & Lc & C & Hl') HΦ".
-    iMod (gcont_c_open with "GC Lc C") as (bs v) "(Hbs & [%Hd ->] & [_ Tr])"; [set_solver|done|].
+    iMod (gcont_c_open with "GC Lc C") as (bs v) "(Hbs & [%Hd ->] & [_ [_ Tr]])"; [set_solver|done|].
     iApply wp_fupd.
     iApply (wp_memcopy with "[$Hl' $Hbs]"); [set_solver|done|done|done|by eapply decode_value_length|].
     iIntros "!> [Hl' Hbs]".

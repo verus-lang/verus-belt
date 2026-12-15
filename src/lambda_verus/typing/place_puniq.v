@@ -989,7 +989,7 @@ Section puniq.
   (** The node of the box has the bytes of the leaf (those of its pointer cell); the pointee is
       at its frozen bytes. *)
   Lemma vplace_conv_own_unfold {𝔅 𝔄} (K: pctx (boxₛ 𝔅) 𝔄) κx n (ty: type 𝔅) :
-    syn_sized 𝔅 ∨ syn_kind 𝔅 = MKLen → pctx_uend K = None →
+    syn_sized 𝔅 ∨ syn_kind 𝔅 ≠ MKThin → pctx_uend K = None →
     vplace_conv K κx (OfTy (own_ty n ty)) (OwnPtrLty n (OfTy ty)) (=).
   Proof.
     intros Hsk Hu. apply vplace_conv_sized; [done|].
@@ -1002,7 +1002,8 @@ Section puniq.
     iMod (lc_fupd_elim_laterN with "£ Gho") as "Gho".
     destruct dh as [|dh']; [done|].
     iDestruct "Gho" as "(Pt' & [Fr' %Hvr'] & Gho)".
-    iDestruct (oroot_own_ty_frz_inv with "Pt' Fr' [//]") as "(Pt' & %Hok & Fr')"; [exact Hsk|].
+    iAssert (▷ pm_vt_own (syn_pmeta y))%I as "#Vt". { iNext. by iApply ty_gho_own_pm_vt. }
+    iDestruct (oroot_own_ty_frz_inv with "Pt' Fr' [//] Vt") as "(Pt' & %Hok & Fr')"; [exact Hsk|].
     rewrite bkfrz_box_gen. iDestruct "Pt" as (bp ->) "Pt".
     iModIntro. iExists ((l', bs), y), [], 1%Qp, tπh.
     iSplit; [done|]. iSplit; [iPureIntro; intros ??; apply prfn_rsv_in|].
@@ -1159,7 +1160,7 @@ Section puniq.
   Proof.
     iIntros (Hb Hs Hmf Hln E n G x bss HE Hmu Hp) "G [% P]".
     have Hmok := pctx_mok_lnend K' true false Hmu Hmf Hln Hs. rewrite eval_path_of_val in Hp. injection Hp as Hp.
-    have [-> _] := ptr_value_inj _ _ _ _ (f_equal MLitV Hp). destruct b.
+    have -> := ptr_value_inj _ _ _ _ (f_equal MLitV Hp). destruct b.
     - iApply (wp_wand with "[G P]").
       { iApply (wp_pctx_bptr E K' n G _ _ _ _ True%I HE (Hb I) Hmok with "[G] P"). iApply wp_value. by iFrame. }
       iIntros (w) "(%Hw & _ & G & P)". by iFrame.
@@ -1703,8 +1704,8 @@ Section puniq.
     { iExists _. iSplitR.
       { iPureIntro. split; [done|]. rewrite -ty_val_eq. apply syn_val_uniq_bor_gen. split; [done|].
         have := ptr_val_vvalid ty lK y Hv. rewrite /ptr_val.
-        destruct (decide (ptr_valid lK)); [|done]. destruct (syn_pmeta y); [done|].
-        destruct (decide _); [|done]. naive_solver. }
+        destruct (decide (ptr_valid lK)); [|done].
+        destruct (syn_pmeta y); [done|..]; destruct (decide _); naive_solver. }
       iFrame "⧖".
       iSplit; [iApply "Incl"|]. iSplit; [done|].
       iSplit; [iPureIntro; lia|]. iExists α, γζ. iFrame "∗#". iApply guards_refl. }
@@ -1763,7 +1764,7 @@ Section puniq.
   (** The validity of a pointer to the value [y] of a hole at a fat position, of a type with a
       length, from root bytes. *)
   Lemma fat_vvalid {𝔅} (ty: type 𝔅) l y :
-    syn_kind 𝔅 = MKLen → ty_vsize ty y = syn_vbsize y → ptr_valid_range l (syn_vbsize y) →
+    syn_kind 𝔅 ≠ MKThin → ty_vsize ty y = syn_vbsize y → ptr_valid_range l (syn_vbsize y) →
     pm_valid (syn_pmeta y) → ty_vvalid ty l y.
   Proof.
     intros Hk Hsz Hl Hpm. destruct (decide (syn_sized 𝔅)) as [Hs|Hs].
@@ -1883,7 +1884,7 @@ Section puniq.
   Proof. iIntros (??) "P". iApply pctx_vptrs_ltail_valid; [done..|]. by iApply pctx_vbptrs_vptrs. Qed.
 
   Lemma wp_pctx_vlfbptrs {𝔅 𝔄} E (K: pctx 𝔅 𝔄) `{!PctxVRoot K} n x bss (p: expr) (R: iProp Σ) :
-    ↑naN ⊆ E → pctx_ltail K = true → syn_kind 𝔅 = MKLen → pctx_mok K false →
+    ↑naN ⊆ E → pctx_ltail K = true → syn_kind 𝔅 ≠ MKThin → pctx_mok K false →
     eval_path p = Some (MLitV (ptr_value (pctx_vrloc K n x) (pctx_vrmeta K x))) →
     R -∗ pctx_vbptrs K n x bss -∗
     WP pctx_vptr K p @ E {{ v, ⌜v = MLitV (ptr_value (pctx_vloc K n x) (syn_pmeta (pctx_get K x)))⌝ ∗
@@ -1926,7 +1927,7 @@ Section puniq.
       metadata (as [borrow_wp_owned] for a sized leaf). *)
   Lemma borrow_wp_fat {𝔅 𝔄} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K} `{!PctxUExcl K}
       α (ty: type 𝔅) b e :
-    pctx_ltail K = true → syn_kind 𝔅 = MKLen →
+    pctx_ltail K = true → syn_kind 𝔅 ≠ MKThin →
     lctx_lft_alive E L (pctx_lft K) → lctx_lft_incl E L α (pctx_blft K) →
     elctx_sat E L (ty_outlives_E ty α) → pctx_beval K p b e →
     borrow_wp E L p K α ty b e.
@@ -2042,8 +2043,8 @@ Section puniq.
     { iExists _. iSplitR.
       { iPureIntro. split; [done|]. rewrite -ty_val_eq. apply syn_val_uniq_bor_gen. split; [done|].
         have := ptr_val_vvalid ty lK y Hv. rewrite /ptr_val.
-        destruct (decide (ptr_valid lK)); [|done]. destruct (syn_pmeta y); [done|].
-        destruct (decide _); [|done]. naive_solver. }
+        destruct (decide (ptr_valid lK)); [|done].
+        destruct (syn_pmeta y); [done|..]; destruct (decide _); naive_solver. }
       iFrame "⧖".
       iSplit; [iApply "Incl"|]. iSplit; [done|].
       iSplit; [iPureIntro; lia|]. iExists α, γζ. iFrame "∗#". iApply guards_refl. }
@@ -2065,14 +2066,14 @@ Section puniq.
       computation). *)
   Definition pctx_uniq_bor_ok {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
     (syn_sized 𝔅 || (if pctx_uend K is Some _ then true else false) ||
-    (if syn_kind 𝔅 is MKLen then true else false) && pctx_ltail K) && pctx_uexcl K.
+    (if syn_kind 𝔅 is MKThin then false else true) && pctx_ltail K) && pctx_uexcl K.
 
   Lemma pctx_uniq_bor_ok_uexcl {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_uniq_bor_ok K → PctxUExcl K.
   Proof. rewrite /pctx_uniq_bor_ok /PctxUExcl. by intros [_ ?]%andb_True. Qed.
 
   Lemma pctx_uniq_bor_ok_spec {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
     pctx_uniq_bor_ok K → syn_sized 𝔅 ∨ is_Some (pctx_uend K) ∨
-      syn_kind 𝔅 = MKLen ∧ pctx_ltail K = true.
+      syn_kind 𝔅 ≠ MKThin ∧ pctx_ltail K = true.
   Proof.
     rewrite /pctx_uniq_bor_ok. destruct (syn_sized 𝔅); [by left|right].
     destruct (pctx_uend K), (syn_kind 𝔅), (pctx_ltail K), (pctx_uexcl K); naive_solver.

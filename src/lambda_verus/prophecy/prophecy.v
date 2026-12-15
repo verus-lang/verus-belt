@@ -155,6 +155,7 @@ Proof.
       + destruct o as [y|]; [apply proph_dep_constr, FIX|clear FIX; done].
       + apply IH.
    - destruct x. apply (proph_dep_constr (λ i, (_,i))). apply (FIX 𝔄).
+   - destruct x as [[[dm fv] dg] x]. apply (proph_dep_constr (λ i, (dm,i))). apply (FIX 𝔄).
 Qed.
 
 (** * Prophecy Log *)

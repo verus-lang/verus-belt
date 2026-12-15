@@ -108,8 +108,8 @@ Proof. apply ptr_valid_range_sub. Qed.
 Definition ptr_bytes (l: loc) (bs: list abyte) : Prop := decode_value MPtr bs = Some (VPtr l).
 
 (** The bytes of a pointer to [l] with the metadata [pm]: a thin pointer ([ptr_bytes]) or a
-    fat pointer (MiniRust's wide pointer of a slice: the address and the length, at
-    [fat_mty]). They are those of a pointer to a value of metadata [pm] ([syn_bytes_uniq_bor_gen],
+    wide pointer (MiniRust's wide pointer of a slice: the address and the length, at
+    [fat_mty]; of a trait object: the address and the vtable pointer, at [vt_fat_mty]). They are those of a pointer to a value of metadata [pm] ([syn_bytes_uniq_bor_gen],
     [syn_bytes_at_loc_gen]). *)
 Definition ptr_vbytes (l: loc) (pm: ptr_meta) (bs: list abyte) : Prop :=
   decode_value (ptr_mty (pm_kind pm)) bs = Some (ptr_value l pm).
@@ -119,11 +119,11 @@ Proof. intros H. by apply decode_value_length in H. Qed.
 
 Lemma ptr_vbytes_valid l pm bs : ptr_vbytes l pm bs → ptr_valid l ∧ pm_valid pm.
 Proof.
-  intros H. apply decode_value_wf in H; [|by destruct pm; [constructor|apply fat_mty_wf]].
-  destruct pm as [|n]; simpl in H; [by inversion H|].
-  inversion H as [| | |? ? ? ? Hf| |]; subst.
-  inversion Hf as [|? ? ? ? H1 Hf']; subst. inversion Hf' as [|? ? ? ? H2]; subst.
-  inversion H1; inversion H2; subst. done.
+  intros H. apply decode_value_wf in H; [|apply ptr_mty_wf].
+  destruct pm as [|n|vt m]; simpl in H; [by inversion H| |];
+    inversion H as [| | |? ? ? ? Hf| |]; subst;
+    inversion Hf as [|? ? ? ? H1 Hf']; subst; inversion Hf' as [|? ? ? ? H2]; subst;
+    inversion H1; inversion H2; subst; done.
 Qed.
 
 Lemma syn_bytes_uniq_bor_gen {𝔄} (l: loc) x ξi d g idx bs :
@@ -1222,7 +1222,7 @@ the pointee of a box ([bx_fbs], [design_docs/box-bytes.md]); [vbytes_frz ty l x 
 [syn_fbytes_ok] ([syn_vfbytes_ok_sized]). *)
 Definition syn_vfbytes_ok {𝔄} (x: ~~𝔄) (fbs: list fbyte) : Prop :=
   ∃ R, reg_wf R ∧ length fbs = syn_vbsize x ∧
-    ∃ fv, syn_fval x = Some fv ∧ frepr R (syn_vmty x) fbs fv.
+    ∃ fv, syn_fval x = Some fv ∧ frepr R (syn_vmty x) fbs (fv_top fv).
 
 (** A value represented at its value-dependent MiniRust type has the size [syn_vbsize] (a
     slice of unsized elements has no representation). *)
@@ -1231,7 +1231,7 @@ Lemma syn_vbsize_vmty {𝔄} R (x: ~~𝔄) fbs fv :
 Proof.
   intros HR Hr. destruct (decide (syn_sized 𝔄)) as [Hs|Hs].
   { by rewrite syn_vbsize_sized // syn_vmty_sized. }
-  destruct (syn_unsized _ Hs) as [[𝔅 ->]|[[m ->]|[(L & 𝔄l & ->)|[m ->]]]]; [|done|done|done].
+  destruct (syn_unsized _ Hs) as [[𝔅 ->]|[[m ->]|[(L & 𝔄l & ->)|[[m ->]|[𝔐 ->]]]]]; [|done|done|done|done].
   destruct (decide (syn_sized 𝔅)) as [H𝔅|H𝔅].
   - by rewrite syn_vmty_slice // mty_size_array.
   - exfalso. move: Hr. rewrite /syn_vmty /syn_sized /= in H𝔅 |- *.
@@ -1240,7 +1240,7 @@ Qed.
 
 Lemma syn_vfbytes_ok_vmty {𝔄} (x: ~~𝔄) fbs :
   syn_vfbytes_ok x fbs ↔ ∃ R, reg_wf R ∧ length fbs = mty_size (syn_vmty x) ∧
-    ∃ fv, syn_fval x = Some fv ∧ frepr R (syn_vmty x) fbs fv.
+    ∃ fv, syn_fval x = Some fv ∧ frepr R (syn_vmty x) fbs (fv_top fv).
 Proof.
   split; intros (R & HR & Hl & fv & Hx & Hr); exists R; (split; [done|]);
     (split; [|by exists fv]); rewrite Hl; [|symmetry]; by eapply syn_vbsize_vmty.
@@ -1248,7 +1248,12 @@ Qed.
 
 Lemma syn_vfbytes_ok_sized {𝔄} (x: ~~𝔄) fbs :
   syn_sized 𝔄 → syn_vfbytes_ok x fbs ↔ syn_fbytes_ok x fbs.
-Proof. intros Hs. by rewrite /syn_vfbytes_ok /syn_fbytes_ok /syn_fbytes syn_vbsize_sized // syn_vmty_sized. Qed.
+Proof.
+  intros Hs. have Hk : syn_kind 𝔄 ≠ MKVt by rewrite syn_kind_sized.
+  rewrite /syn_vfbytes_ok /syn_fbytes_ok /syn_fbytes syn_vbsize_sized // syn_vmty_sized //.
+  split; intros (R & HR & Hl & fv & Hfv & Hr); exists R; (split; [done|]); (split; [done|]);
+    exists fv; (split; [done|]); [by rewrite (syn_fval_top x fv) in Hr|by rewrite (syn_fval_top x fv)].
+Qed.
 
 (** The fancy bytes of a value are those of its image by a byte inclusion. *)
 Lemma syn_vfbytes_ok_bincl {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) (x: ~~𝔄) fbs :

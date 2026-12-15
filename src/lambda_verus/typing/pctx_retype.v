@@ -148,12 +148,13 @@ Section pctx_retype.
     intros Hn Hs Hk Hok' Hok. destruct (pctx_holeb K) eqn:Hh.
     - destruct K; try done. by apply Hok'.
     - have HzA := pctx_sized_nohole K Hn Hh. have HzB := pctx_root_sized_nohole K 𝔅' Hn Hh.
-      have [Hb Ha] := proj1 (syn_layout_eq _ _) (pctx_root_layout K _ Hn Hs Hk).
+      have [Hb _] := proj1 (syn_layout_eq _ _) (pctx_root_layout K _ Hn Hs Hk).
       have Hss : syn_sized (pctx_root K 𝔅') = syn_sized 𝔄.
       { move: HzA HzB. destruct (syn_sized 𝔄), (syn_sized (pctx_root K 𝔅')); done. }
       rewrite !syn_msize_sized // Hb Hss. split; [|done].
-      move: Hok. rewrite /oroot_okm !syn_msize_sized // Hb Ha Hss (pctx_root_kind K 𝔅') //
-        !syn_vsized_sized' //.
+      destruct Hok as (Hr & _ & Hkd). rewrite syn_msize_sized // in Hr.
+      rewrite /oroot_okm syn_msize_sized // Hb (pctx_root_kind K 𝔅') //.
+      split_and!; [done|by left|done].
   Qed.
 
   (** The slot of the hole of a frame without sums below a pointer to a root of [nb] bytes. *)
@@ -467,9 +468,10 @@ Section pctx_retype.
     rewrite !syn_pmeta_sized //; by apply (pctx_sized_nohole K).
   Qed.
 
-  (** The tree of a leaf of a type whose values are MiniRust values has plain bytes. *)
+  (** The tree of a leaf of a type whose values are MiniRust values (tagged by the metadata of
+      a trait object) has plain bytes. *)
   Lemma ltype_obown_ofty_plain {iv: bool} {o} b {𝔄} (ty: type 𝔄) m x tπ d g tid l :
-    (∀ x, ∃ w, ty.(ty_fval) x = Some (fv_lift w)) →
+    (∀ x, ∃ w, ty.(ty_fval) x = Some (fv_tag (syn_pmeta x) (fv_lift w))) →
     ltype_obown o false b iv (OfTy ty) m PatLeaf (inl (PlaceIn x)) tπ d g tid l ⊢
     ∃ bs, ⌜(∀ π, bt_bytes (tπ π) = inr <$> bs) ∧
       length bs = (if b then ty_vsize ty x else ty_bsize ty)⌝.
@@ -477,11 +479,14 @@ Section pctx_retype.
     intros Hv. cbn [ltype_obownb bleaf]. iIntros "(%bπ & %Htπ & H)". destruct b; cbn [rleaf_bown leaf_bownb].
     - iDestruct "H" as (x' fbs) "(-> & _ & %Hb & [_ (%R & %fv & _ & %HB & _)] & _)".
       destruct HB as ((Hlen & fv' & Hfv & Hr) & _ & _). destruct (Hv x) as [w Hw].
-      rewrite Hw in Hfv. injection Hfv as <-. apply frepr_lift in Hr as (bs & -> & _).
+      rewrite Hw in Hfv. injection Hfv as <-. rewrite fv_top_tag_lift in Hr. apply frepr_lift in Hr as (bs & -> & _).
       iExists bs. iPureIntro. split; [intros π; by rewrite Htπ /= Hb|by rewrite length_fmap in Hlen].
     - iDestruct "H" as (x' fbs) "(-> & %Hb & [_ (%R & %fv & _ & %HB & _)] & _)".
       destruct HB as ((Hlen & fv' & Hfv & Hr) & _ & _). destruct (Hv x) as [w Hw].
-      rewrite Hw in Hfv. injection Hfv as <-. apply frepr_lift in Hr as (bs & -> & _).
+      rewrite Hw in Hfv. injection Hfv as <-.
+      have {}Hr : ∃ mm, frepr R mm fbs (fv_lift w).
+      { revert Hr. destruct (syn_pmeta x); [eauto|eauto|]. by intros ?%frepr_nodyn. }
+      destruct Hr as [? Hr]. apply frepr_lift in Hr as (bs & -> & _).
       iExists bs. iPureIntro. split; [intros π; by rewrite Htπ /= Hb|by rewrite length_fmap in Hlen].
   Qed.
 

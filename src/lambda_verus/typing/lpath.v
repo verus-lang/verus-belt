@@ -1784,7 +1784,7 @@ Section pctx.
   Proof.
     intros Hs Hn Ht. destruct (decide (syn_sized 𝔄)) as [|Hu]; [done|exfalso].
     destruct K; simpl in Hn, Ht; try subst; try done;
-      destruct (syn_unsized _ Hu) as [[? ?]|[[? ?]|[(? & ? & ? & ?)|[? ?]]]]; done.
+      destruct (syn_unsized _ Hu) as [[? ?]|[[? ?]|[(? & ? & ? & ?)|[[? ?]|[? ?]]]]]; done.
   Qed.
 
   Lemma pctx_no_sum_sstep {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_no_sum K → ¬ pctx_sstep K.
@@ -2948,7 +2948,7 @@ Section pctx.
   Proof.
     destruct (decide (syn_sized 𝔄)) as [Hs|Hs].
     { rewrite syn_vmty_sized // syn_vbsize_sized //. }
-    destruct (syn_unsized _ Hs) as [[𝔅 ->]|[[m ->]|[(H & 𝔄l & ->)|[m ->]]]]; intros Hv; [|done|done|done].
+    destruct (syn_unsized _ Hs) as [[𝔅 ->]|[[m ->]|[(H & 𝔄l & ->)|[[m ->]|[𝔐 ->]]]]]; intros Hv; [|done|done|done|done].
     destruct (decide (syn_sized 𝔅)) as [H𝔅|H𝔅].
     + by rewrite syn_vmty_slice // mty_size_array in Hv.
     + exfalso. apply (syn_sized_slice 𝔅). apply (ptr_valid_range_sized l).
@@ -2959,11 +2959,12 @@ Section pctx.
   (** The fields of a value of a struct with an unsized tail lie within its value-dependent
       bytes ([syn_vmty_tstruct]). *)
   Lemma tstruct_fields_vbound L 𝔄l 𝔗 (x: ~~(gstructₛ L true (𝔄l ++ [𝔗]))) :
+    lm_hasdyn (syn_meta 𝔗) = false →
     Forall (λ f, f.1 + mty_size f.2 ≤ syn_vbsize x)%nat
       (zip (tstruct_goffs L (𝔄l ++ [𝔗])) ((syn_mty <$> 𝔄l) ++ [syn_vmty (plast x)])).
   Proof.
-    have Hwf := syn_vmty_wf x. rewrite syn_vmty_tstruct in Hwf.
-    rewrite /syn_vbsize syn_vmty_tstruct tstruct_goffs_snoc -(syn_vmty_align (plast x)).
+    intros Hd. have Hwf := syn_vmty_wf x. rewrite syn_vmty_tstruct // in Hwf.
+    rewrite /syn_vbsize syn_vmty_tstruct // tstruct_goffs_snoc -(syn_vmty_align (plast x)) //.
     by apply mty_wf_tuple_inv in Hwf as (_ & ? & _).
   Qed.
 
@@ -2972,7 +2973,7 @@ Section pctx.
     ptr_valid_range (l +ₗ struct_goff L true (𝔄l ++ [𝔗]) (length 𝔄l)) (syn_vbsize (plast x)).
   Proof.
     intros Hl. apply vmty_valid_vbsize. eapply ptr_valid_range_shift; [done|].
-    have Hb := tstruct_fields_vbound L 𝔄l 𝔗 x.
+    have Hb := tstruct_fields_vbound L 𝔄l 𝔗 x (tstruct_valid_nodyn x l Hl).
     have Hlen : length (struct_hlay L (syn_mty <$> 𝔄l)).(sl_offs) = length 𝔄l.
     { destruct (struct_hlay_wf L (syn_mty <$> 𝔄l) (syn_mty_wf_list _)) as [Hl' _].
       by rewrite Hl' length_fmap. }
@@ -2989,7 +2990,7 @@ Section pctx.
     have E : 𝔄lb ++ 𝔄 :: 𝔄la = (𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗] by rewrite Heq -app_assoc.
     revert x Hl. rewrite E. intros x Hl.
     eapply ptr_valid_range_shift; [done|].
-    have Hb := tstruct_fields_vbound L (𝔄lb ++ 𝔄 :: 𝔄m) 𝔗 x.
+    have Hb := tstruct_fields_vbound L (𝔄lb ++ 𝔄 :: 𝔄m) 𝔗 x (tstruct_valid_nodyn x l Hl).
     have Hlen : length (struct_hlay L (syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m)).(sl_offs) =
       length (𝔄lb ++ 𝔄 :: 𝔄m).
     { destruct (struct_hlay_wf L (syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m) (syn_mty_wf_list _)) as [Hl' _].
@@ -3073,7 +3074,7 @@ Section pctx.
   Lemma pctx_obgownb_hfat_kind {iv: bool} {o v: bool} {𝔅 𝔄} bk (K: pctx 𝔅 𝔄) n pm m x ζm q r tπh Xh
       bkh tπ d g tid l :
     pctx_obgownb bk o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l -∗
-    ⌜pctx_fat K v = false → pctx_hfat K v = true → syn_sized 𝔅 ∨ syn_kind 𝔅 = MKLen⌝.
+    ⌜pctx_fat K v = false → pctx_hfat K v = true → syn_sized 𝔅 ∨ syn_kind 𝔅 ≠ MKThin⌝.
   Proof.
     induction K in bk, iv, v, m, x, q, r, tπh, tπ, d, l |- *; simpl; try (by iIntros "[]").
     - iIntros "_"; iPureIntro; by intros ->.
@@ -3103,7 +3104,7 @@ Section pctx.
 
   Lemma pctx_own_hfat_kind {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) n pm m x ζm q d g tid l :
     pctx_ogown o v iv K n pm m x ζm q d g tid l -∗
-    ⌜pctx_fat K v = false → pctx_hfat K v = true → syn_sized 𝔅 ∨ syn_kind 𝔅 = MKLen⌝.
+    ⌜pctx_fat K v = false → pctx_hfat K v = true → syn_sized 𝔅 ∨ syn_kind 𝔅 ≠ MKThin⌝.
   Proof. iIntros "(% & % & % & % & % & A)". by iApply pctx_obgownb_hfat_kind. Qed.
 
   Lemma shr_root_expr_sized 𝔄 e : syn_sized 𝔄 → shr_root_expr 𝔄 e = e.
@@ -3165,14 +3166,14 @@ Section pctx.
   (** [pctx_mflag K b]: the flag of [pe_wp] at the root of [pctx_place K] for the flag [b] at
       the hole, i.e. whether the programs of the hole need the pointer of the root (with its
       metadata) and not only its address: [b] along the steps that keep the metadata (a
-      struct tail of kind [MKLen], the right part of a slice, an opened node), [false] below
+      struct tail of a wide kind, the right part of a slice, an opened node), [false] below
       the others; a split at [EndLength] needs the metadata of the split slice (for the left
       part, if its own metadata is needed). *)
   Fixpoint pctx_mflag {𝔅 𝔄} (K: pctx 𝔅 𝔄) (b: bool) : bool :=
     match K with
     | PHole => b
     | @GPField _ _ 𝔄 _ _ u _ K la =>
-        pctx_mflag K b && bool_decide ((if u && hnilb la then syn_kind 𝔄 else MKThin) = MKLen)
+        pctx_mflag K b && bool_decide ((if u && hnilb la then syn_kind 𝔄 else MKThin) ≠ MKThin)
     | POpened _ _ _ K => pctx_mflag K b
     | PConcatL K _ px => pctx_mflag K b && px_end px
     | PConcatR _ K px => pctx_mflag K b || px_end px
@@ -3245,16 +3246,16 @@ Section pctx.
   Proof.
     induction K; cbn [pctx_mflag]; intros Hs; try done.
     - destruct u, la; cbn [hnilb andb] in *;
-        try (rewrite bool_decide_false; [by rewrite andb_false_r|done]).
+        try (rewrite bool_decide_false; [by rewrite andb_false_r|tauto]).
       rewrite syn_sized_tstruct in Hs. rewrite syn_kind_sized //.
-      rewrite bool_decide_false; [by rewrite andb_false_r|done].
+      rewrite bool_decide_false; [by rewrite andb_false_r|tauto].
     - exfalso. by apply (syn_sized_slice _ Hs).
     - exfalso. by apply (syn_sized_slice _ Hs).
     - by apply IHK.
   Qed.
 
   (** A root whose metadata the address of the hole needs is fat. *)
-  Lemma pctx_mflag_kind {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_mflag K false = true → syn_kind 𝔄 = MKLen.
+  Lemma pctx_mflag_kind {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_mflag K false = true → syn_kind 𝔄 ≠ MKThin.
   Proof.
     induction K; cbn [pctx_mflag]; intros Hm; try done; try by apply IHK.
     apply andb_prop in Hm as [_ Hk%bool_decide_eq_true]. destruct u, la; cbn [hnilb andb] in Hk; try done.
@@ -3309,7 +3310,7 @@ Section pctx.
       rewrite ?(pe_load_nl _ _ q1) ?(pe_load_nl _ _ q2) // ?Ha //.
     - (* GPField *)
       set k := (if u && hnilb la then syn_kind 𝔄 else MKThin) in Hp |- *.
-      destruct k; try done. rewrite /widen Hp //. by rewrite Hm.
+      destruct k; try done; rewrite /widen Hp // Hm; by apply bool_decide_eq_true_2.
     - (* PConcatL *) destruct (px_end px) eqn:He; [|done]. by rewrite Hp // Hm.
     - (* PConcatR *) destruct (px_end px) eqn:He; [by rewrite Hp // orb_true_r|done].
     - (* PConcatR *) by rewrite /sub_ptr Hp // Hm.
@@ -3358,7 +3359,7 @@ Section pctx.
   (** ** The metadata along the place of the hole ([design_docs/place-expressions.md], §5.2)
 
       [pctx_mflag K b]: the flag of [pe_wp] at the root of [pctx_place K] for the flag [b] at
-      the hole: [b] along the steps that keep the metadata (a struct tail of kind [MKLen], the
+      the hole: [b] along the steps that keep the metadata (a struct tail of a wide kind, the
       right part of a slice, an opened node), [false] below the others; a split at [EndLength]
       needs the metadata of the split slice (for the left part, if its own metadata is needed).
       [pctx_ptail K c]: the hole is on a tail path ([pctx_fat]) below the last pointer step of
@@ -3394,8 +3395,10 @@ Section pctx.
     syn_kind 𝔅 = MKLen ∧ pctx_ptail K false = false.
   Proof.
     induction K; cbn [pctx_mflag pctx_ptail]; intros Ht Hf Hk; try done; try by apply IHK.
-    - apply andb_prop in Ht as [Ht Hb%bool_decide_eq_true]. rewrite Hb andb_true_r in Hf.
-      rewrite andb_false_r. apply IHK; [done|done|]. by destruct (u && hnilb la).
+    - apply andb_prop in Ht as [Ht Hb%bool_decide_eq_true].
+      rewrite bool_decide_true // andb_true_r in Hf.
+      rewrite andb_false_r. apply IHK; [done|done|].
+      destruct u, la; cbn [hnilb andb] in Hb; try done. by rewrite /= fmap_app last_snoc in Hk.
     - apply andb_prop in Ht as [Ht He]. rewrite He andb_true_r in Hf. by apply IHK.
     - apply orb_false_iff in Hf as [Hf He]. rewrite He orb_false_r in Ht. by apply IHK.
   Qed.
@@ -3410,7 +3413,7 @@ Section pctx.
       intros Hm Hf Hl Hs; try done; try by apply (IHK c c0).
     - destruct u, la; cbn [hnilb andb] in *; try done.
       destruct (pctx_mflag K false) eqn:HmK.
-      + exfalso. have Hk := pctx_mflag_kind K HmK. rewrite Hk bool_decide_true // in Hf.
+      + exfalso. have Hk := pctx_mflag_kind K HmK. by rewrite bool_decide_true in Hf.
       + by apply (IHK c c0).
     - destruct Hm as [_ Hm], Hl as [HfK Hl].
       have HmK : pctx_mflag K false = false.
@@ -3424,14 +3427,14 @@ Section pctx.
   Qed.
 
   (** The metadata of the field of a struct along a tail step: that of the struct, if
-      the field is of kind [MKLen]; none otherwise. *)
+      the field is of a wide kind; none otherwise. *)
   Lemma pctx_field_pm {𝔄lb 𝔄 𝔄la} L u (la: hlist lty 𝔄la)
       (x: ~~(gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))) (c: bool) pm :
     (c → pm = syn_pmeta x) →
-    (u && hnilb la && c → (if u && hnilb la then syn_kind 𝔄 else MKThin) = MKLen →
-      pm_kind pm = MKLen) ∧
+    (u && hnilb la && c → (if u && hnilb la then syn_kind 𝔄 else MKThin) ≠ MKThin →
+      pm_kind pm = (if u && hnilb la then syn_kind 𝔄 else MKThin)) ∧
     (u && hnilb la && c →
-      match (if u && hnilb la then syn_kind 𝔄 else MKThin) with MKLen => pm | MKThin => PMThin end =
+      (if (if u && hnilb la then syn_kind 𝔄 else MKThin) is MKThin then PMThin else pm) =
       syn_pmeta (phd (psepr (Xl:=𝔄lb) (Yl:=𝔄 :: 𝔄la) x))).
   Proof.
     intros Hc. destruct u; [|split; intros []]. destruct la as [|? ? ? ?]; [|split; intros []].
@@ -3447,7 +3450,7 @@ Section pctx.
       MiniRust's [place.ptr.thin_pointer] of the place expression of the hole ([pe_addr]; field
       offsets, and a load per pointer, at the metadata kind of its referent: a fat pointer for
       a slice). [pctx_ptr K e] is the pointer to the hole (MiniRust's [place.ptr], [pe_ptr]):
-      fat exactly when the hole has the kind [MKLen] ([design_docs/place-expressions.md],
+      fat exactly when the hole has a wide kind ([design_docs/place-expressions.md],
       §4.4). *)
   Definition pctx_expr {𝔅 𝔄} (K: pctx 𝔅 𝔄) (e: expr) : expr := pe_addr (pctx_place K (PEAt e)).
   Definition pctx_ptr {𝔅 𝔄} (K: pctx 𝔅 𝔄) (e: expr) : expr := pe_ptr (pctx_place K (PEAt e)).
@@ -3530,11 +3533,15 @@ Section pctx.
     WP shr_root_expr 𝔄 e @ E {{ w, ⌜w = #l⌝ ∗ P }}.
   Proof.
     iIntros (Hk) "WP". rewrite -Hk.
-    destruct pm as [|len]; simpl; [iApply (wp_wand with "WP"); by iIntros (?) "[-> $]"|].
-    wp_bind e. iApply (wp_wand with "WP"). iIntros (?) "[-> P]". simpl.
-    eapply (tac_wp_pure []); [apply (pure_proj 0 [VPtr l; VInt (Z.of_nat len)] (VPtr l))
-      |done|tc_solve|].
-    simpl. iApply wp_value. by iFrame.
+    destruct pm as [|len|vt m]; simpl; [iApply (wp_wand with "WP"); by iIntros (?) "[-> $]"| |].
+    - wp_bind e. iApply (wp_wand with "WP"). iIntros (?) "[-> P]". simpl.
+      eapply (tac_wp_pure []); [apply (pure_proj 0 [VPtr l; VInt (Z.of_nat len)] (VPtr l))
+        |done|tc_solve|].
+      simpl. iApply wp_value. by iFrame.
+    - wp_bind e. iApply (wp_wand with "WP"). iIntros (?) "[-> P]". simpl.
+      eapply (tac_wp_pure []); [apply (pure_proj 0 [VPtr l; VPtr vt] (VPtr l))
+        |done|tc_solve|].
+      simpl. iApply wp_value. by iFrame.
   Qed.
 
   Lemma wp_root_expr {𝔄} E (e: expr) (l: loc) (x: ~~𝔄) (P: iProp Σ) :
@@ -3542,19 +3549,87 @@ Section pctx.
     WP shr_root_expr 𝔄 e @ E {{ w, ⌜w = #l⌝ ∗ P }}.
   Proof. apply wp_root_pm, syn_kind_pmeta. Qed.
 
-  (** The load of a pointer of metadata [syn_pmeta x] from its cell, at the MiniRust type of
-      its referent (a fat pointer for a slice). *)
+  (** MiniRust's [ComputeSize] / [ComputeAlign] of a valid layout at a metadata whose
+      trait-object metadata have their vtables at [vtl]: the size and the alignment of the
+      value-dependent MiniRust type. *)
+  Lemma ls_size_align_lm_vt vtl lm pm :
+    lm_kind lm = pm_kind pm → lm_valid lm →
+    (∀ vt m, pm = PMVt vt m →
+      mty_wf m ∧ ∃ ps, vtl vt = Some (VTable (mty_size m) (mty_align m) ps)) →
+    ls_size_align vtl (lm_strategy lm) (pm_mval pm) =
+      Some (mty_size (lm_vmty lm pm), mty_align (lm_vmty lm pm)).
+  Proof.
+    intros Hk Hv Hvt. destruct (lm_hasdyn lm) eqn:Hd.
+    2:{ by rewrite ls_size_align_lm // lm_vmty_align. }
+    induction lm as [sm|em|H hms tm IH|k|u]; cbn [lm_hasdyn lm_kind] in *; try done.
+    - cbn [lm_strategy ls_size_align]. rewrite IH //.
+    - destruct pm as [| |vt m]; try done. destruct (Hvt vt m) as [Hwf [ps Hl]]; [done|].
+      cbn [lm_strategy ls_size_align pm_mval lm_vmty]. rewrite Hl /= /vt_mty.
+      have -> : mty_wfb m = true by apply Is_true_true, mty_wfb_correct.
+      by destruct u.
+  Qed.
+
+  (** MiniRust's [ComputeSize] of the layout of [𝔄] at the metadata of a fat pointer [e] to a
+      valid pointee: from the length of a slice, or from the vtable of a trait object (owned
+      by [pm_vt_own], given with the pointer under a later). *)
+  Lemma wp_size_of_pm {𝔄} E (e: expr) (l l': loc) (pm: ptr_meta) (P: iProp Σ) :
+    syn_vsized 𝔄 → pm_kind pm = syn_kind 𝔄 → syn_kind 𝔄 ≠ MKThin →
+    ptr_valid_range l' (syn_msize 𝔄 pm) →
+    WP e @ E {{ w, ⌜w = MLitV (ptr_value l pm)⌝ ∗ P ∗ ▷ pm_vt_own pm }} -∗
+    WP UnOp (SizeOfOp (lm_strategy (syn_meta 𝔄))) (Proj 1 e) @ E
+      {{ w, ⌜w = #(syn_msize 𝔄 pm)⌝ ∗ P }}.
+  Proof.
+    iIntros (Hv Hk Hnt Hr) "WP". wp_bind (Proj _ _). wp_bind e.
+    iApply (wp_wand with "WP"). iIntros (?) "(-> & P & #Vt)".
+    destruct pm as [|n|vt m]; [by rewrite -Hk in Hnt| |].
+    - eapply (tac_wp_pure []); [apply (pure_proj 1 [VPtr l; VInt (Z.of_nat n)] (VInt (Z.of_nat n)))
+        |done|tc_solve|].
+      simpl. iApply wp_value.
+      have Hsz := ls_size_align_msize no_vtables 𝔄 (PMLen n) l' Hv Hk ltac:(by rewrite -Hk) Hr.
+      eapply (tac_wp_pure []); [apply pure_un_op; by rewrite /= Hsz|done|tc_solve|].
+      simpl. iApply wp_value. by iFrame.
+    - eapply (tac_wp_pure []); [apply (pure_proj 1 [VPtr l; VPtr vt] (VPtr vt))|done|tc_solve|].
+      simpl. iApply wp_value.
+      rewrite /pm_vt_own /=. iDestruct "Vt" as "[[%Hwf [%ps Hvt]] _]".
+      rewrite (syn_msize_vmty 𝔄) //.
+      have Hval : lm_valid (syn_meta 𝔄).
+      { eapply (lm_vmty_invalid_size l'). by rewrite -syn_msize_vmty. }
+      iApply (wp_vt_op with "Hvt"); [|by iIntros "!> _"; iFrame].
+      have Hd : lm_hasdyn (syn_meta 𝔄) = true.
+      { destruct (lm_hasdyn (syn_meta 𝔄)) eqn:Hd; [done|].
+        exfalso. apply (lm_kind_vt_invalid (syn_meta 𝔄)); [by rewrite -syn_kind_meta -Hk|done|done]. }
+      rewrite /vt_op_eval ls_dyn_strategy Hd.
+      rewrite (ls_size_align_lm_vt _ _ (PMVt vt m)) //; [by rewrite -syn_kind_meta|].
+      intros ?? [= <- <-]. split; [done|]. exists ps. by rewrite decide_True.
+  Qed.
+
+  (** The load of a pointer of metadata [pm] from its cell, at the MiniRust type of its
+      referent (a fat pointer for a slice or a trait object); a later of [Q] is stripped at the
+      load. *)
+  Lemma wp_ptr_vload_pm {𝔄} E (e: expr) (l l': loc) (pm: ptr_meta) (P Q: iProp Σ) :
+    pm_kind pm = syn_kind 𝔄 →
+    WP e @ E {{ w, ⌜w = #l⌝ ∗ P ∗ ▷ Q }} -∗ ptr_vcell l l' pm -∗
+    WP Load Na1Ord (ptr_mty (syn_kind 𝔄)) e @ E
+      {{ w, ⌜w = MLitV (ptr_value l' pm)⌝ ∗ P ∗ ptr_vcell l l' pm ∗ Q }}.
+  Proof.
+    iIntros (Hk) "WP (%bs & Hbs & %Hbs & %Hal)".
+    wp_bind e. iApply (wp_wand with "WP").
+    iIntros (v) "(-> & P & Q)". rewrite /ptr_vbytes Hk in Hbs.
+    iApply (wp_load_na with "Hbs"); [by rewrite mty_align_ptr_mty|exact Hbs|].
+    iIntros "!> Hbs". iSplit; [done|]. iFrame "P Q". iExists bs. iFrame. iPureIntro.
+    by rewrite /ptr_vbytes Hk.
+  Qed.
+
+  (** The load of a pointer of metadata [syn_pmeta x] from its cell. *)
   Lemma wp_ptr_vload {𝔄} E (e: expr) (l l': loc) (x: ~~𝔄) (P: iProp Σ) :
     WP e @ E {{ w, ⌜w = #l⌝ ∗ P }} -∗ ptr_vcell l l' (syn_pmeta x) -∗
     WP Load Na1Ord (ptr_mty (syn_kind 𝔄)) e @ E
       {{ w, ⌜w = MLitV (ptr_value l' (syn_pmeta x))⌝ ∗ P ∗ ptr_vcell l l' (syn_pmeta x) }}.
   Proof.
-    iIntros "WP (%bs & Hbs & %Hbs & %Hal)".
-    wp_bind e. iApply (wp_wand with "WP").
-    iIntros (v) "[-> P]". rewrite /ptr_vbytes syn_kind_pmeta in Hbs.
-    iApply (wp_load_na with "Hbs"); [by rewrite mty_align_ptr_mty|exact Hbs|].
-    iIntros "!> Hbs". iSplit; [done|]. iFrame "P". iExists bs. iFrame. iPureIntro.
-    by rewrite /ptr_vbytes syn_kind_pmeta.
+    iIntros "WP Pt". iApply (wp_wand with "[WP Pt]").
+    { iApply (wp_ptr_vload_pm (𝔄:=𝔄) _ _ _ _ _ P True%I with "[WP] Pt"); [apply syn_kind_pmeta|].
+      iApply (wp_wand with "WP"). iIntros (?) "[-> P]". by iFrame. }
+    by iIntros (?) "($ & $ & $ & _)".
   Qed.
 
   (** ** The evaluation contexts of the root in the programs of a place
@@ -3588,9 +3663,9 @@ Section pctx.
 
   (** The items of a pointer step and of the metadata of a struct field. *)
   Definition deref_actx (k: meta_kind) : list ectx_item :=
-    LoadCtx Na1Ord (ptr_mty k) :: (if k is MKLen then [ProjCtx 0] else []).
+    LoadCtx Na1Ord (ptr_mty k) :: (if k is MKThin then [] else [ProjCtx 0]).
   Definition field_pctx (b: bool) (off: nat) (k: meta_kind) : list ectx_item :=
-    if b then (if k is MKLen then [LetCtx (BNamed "f") (widen_body #off)] else [BinOpLCtx OffsetOp #off])
+    if b then (if k is MKThin then [BinOpLCtx OffsetOp #off] else [LetCtx (BNamed "f") (widen_body #off)])
     else [BinOpLCtx OffsetOp #off].
 
   Fixpoint pctx_ctx {𝔅 𝔄} (K: pctx 𝔅 𝔄) (b: bool) : list ectx_item :=
@@ -4596,11 +4671,11 @@ Section pctx.
     - destruct x; [done|]. by rewrite /= IHK1.
   Qed.
 
+  (** The value of a pointer determines its address (not its metadata: the MiniRust type of
+      the referent of a trait object is not part of the value). *)
   Lemma ptr_value_inj l pm l' pm' :
-    MLitV (ptr_value l pm) = MLitV (ptr_value l' pm') → l = l' ∧ pm = pm'.
-  Proof.
-    intros Hv. destruct pm, pm'; simpl in Hv; simplify_eq; split; try done; f_equal; lia.
-  Qed.
+    MLitV (ptr_value l pm) = MLitV (ptr_value l' pm') → l = l'.
+  Proof. intros Hv. by destruct pm, pm'; simpl in Hv; simplify_eq. Qed.
 
   (** ** The place of a projection
 

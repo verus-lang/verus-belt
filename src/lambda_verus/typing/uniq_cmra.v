@@ -111,9 +111,9 @@ Lemma pc_cstr_inh_nn {𝔄} (x: ~~𝔄) : ¬ ¬ ∃ v, pc_cstr x v.
 Proof.
   set v0 := vπ x (@inhabitant _ proph_asn_inhabited).
   have Hm: cell_smeta v0 = cell_pmeta x by apply cell_smeta_vπ.
-  revert v0 Hm. destruct 𝔄 as [| | | | | | | |𝔅 ℭ| | | | | | | | | | | | | | | | | | | | | | | | | |];
+  revert v0 Hm. destruct 𝔄 as [| | | | | | | |𝔅 ℭ| | | | | | | | | | | | | | | | | | | | | | | | | | |];
     intros v0 Hm Hn; try by apply Hn; exists v0.
-  revert v0 Hm Hn. destruct ℭ as [| | | | | | | |𝔇 𝔈| | | | | | | | | | | | | | | | | | | | | | | | | |];
+  revert v0 Hm Hn. destruct ℭ as [| | | | | | | |𝔇 𝔈| | | | | | | | | | | | | | | | | | | | | | | | | | |];
     intros v0 Hm Hn; try by apply Hn; exists v0.
   revert v0 Hm Hn. destruct 𝔇; intros v0 Hm Hn; try by apply Hn; exists v0.
   apply Hn. exists v0. split; [done|]. right=> [[a [fbs [Ha Hp]]]].

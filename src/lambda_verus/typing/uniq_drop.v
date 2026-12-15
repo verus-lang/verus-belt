@@ -160,6 +160,7 @@ Section uniq_drop.
     iSplitL "Shr"; [iSplit; [done|]; by iNext|].
     iIntros "#†". iMod ("Inh" with "†") as "Own". iModIntro. iNext. by iFrame.
   Qed.
+  Next Obligation. solve_vt_nil. Qed.
 End uniq_drop.
 
 Notation "&uniq_droppable{ κ } ty" := (uniq_drop_ty κ ty)
@@ -409,15 +410,17 @@ Section uniq_drop_borrow.
     (* The box of uninitialized memory: the plain bytes of the pointee. *)
     set u := uninit_of y2.
     have Hval : lm_valid (`lm).
-    { rewrite /lm syn_ulm_meta lm_valid_uninit_meta. have Hs : syn_sized 𝔅 by apply sized.
+    { rewrite /lm syn_ulm_meta lm_valid_uninit_meta //. have Hs : syn_sized 𝔅 by apply sized.
       rewrite /syn_sized in Hs. by destruct (syn_meta 𝔅). }
     have Hal_eq : lm_align (`lm) = ty_align t.
     { by rewrite /lm syn_ulm_meta lm_align_uninit_meta lm_align_mty ty_align_eq. }
     have Hlen : length bs = mty_size (lm_vmty (`lm) (syn_pmeta u)).
     { rewrite -ty_vmty_uninit. change (mty_size (ty_vmty (uninit lm) u)) with (ty_vsize (uninit lm) u).
       by rewrite /u (ty_vsize_uninit_of t) ty_vsize_sized. }
+    have Hnd : lm_hasdyn (`lm) = false.
+    { rewrite /lm syn_ulm_meta lm_hasdyn_uninit_meta. apply syn_sized_nodyn. by apply sized. }
     iDestruct (vbytes_own_uninit_intro lm l' u bs with "Hbs") as "Bu";
-      [done|done|by rewrite Hal_eq|].
+      [done|done|by rewrite lm_vmty_align // Hal_eq|].
     iDestruct (vbytes_own_frz with "Bu") as (fbu) "Bu".
     set yb : ~~ (boxₛ 𝔅') := ((l', fbu), u).
     have Hpmu : syn_pmeta u = syn_pmeta y2 by apply syn_pmeta_uninit_of.
@@ -484,7 +487,7 @@ Section uniq_drop_borrow.
       iNext. destruct D as [|D']; [lia|]. simpl. iFrame "Bu".
       have Hu' : ty_vsize (uninit lm) u = syn_bsize 𝔅.
       { by rewrite (ty_vsize_uninit_of t) ty_vsize_sized ty_bsize_eq. }
-      iSplitL "Fr'"; [|done]. rewrite Hu'. iSplitL "Fr'".
+      iSplitL "Fr'"; [|iNext; rewrite uninit_vt_own_nodyn // /lm syn_ulm_kind syn_kind_sized //; apply sized]. rewrite Hu'. iSplitL "Fr'".
       - rewrite /prfn_wit oroot_fr_sized.
         rewrite own_blk_sized.
         rewrite (_: mty_size (lm_mty (uninit_meta (syn_meta 𝔅))) = syn_bsize 𝔅);

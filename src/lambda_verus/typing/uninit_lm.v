@@ -9,7 +9,8 @@ Set Default Proof Using "Type".
 metadata), the index of the type [uninit (syn_ulm 𝔅)] that a place of type [𝔅] becomes when its
 contents are forgotten or lent out for good; for a sized [𝔅] it is [ulm_sz] of its size and
 alignment ([syn_ulm_sized]). [uninit_of y] is the value of uninitialized memory at the
-metadata of [y]: nothing, or the length of a slice ([syn_pmeta_uninit_of]). *)
+metadata of [y]: nothing, the length of a slice, or the metadata of a trait object
+([syn_pmeta_uninit_of]). *)
 
 Definition syn_ulm (𝔅: syn_type) : wf_ulm :=
   mk_wf_ulm (uninit_meta (syn_meta 𝔅)) (ulm_wfb_uninit_meta _ (syn_meta_wf 𝔅)).
@@ -25,9 +26,13 @@ Proof.
   by destruct (syn_meta 𝔅).
 Qed.
 
+Lemma syn_ulm_kind 𝔅 : lm_kind (proj1_sig (syn_ulm 𝔅)) = syn_kind 𝔅.
+Proof. by rewrite syn_ulm_meta lm_kind_uninit_meta -syn_kind_meta. Qed.
+
 Definition uninit_of {𝔅} (y: ~~𝔅) : ~~ (uninit_lmₛ (syn_ulm 𝔅)) :=
   match lm_kind (uninit_meta (syn_meta 𝔅)) as k return ulm_car k with
-  | MKLen => match syn_pmeta y with PMLen n => n | PMThin => 0%nat end
+  | MKLen => match syn_pmeta y with PMLen n => n | _ => 0%nat end
+  | MKVt => match syn_pmeta y with PMVt vt m => (vt, m) | _ => inhabitant end
   | MKThin => ()
   end.
 
@@ -35,7 +40,8 @@ Lemma syn_pmeta_uninit_of {𝔅} (y: ~~𝔅) : syn_pmeta (uninit_of y) = syn_pme
 Proof.
   have Hk : pm_kind (syn_pmeta y) = lm_kind (uninit_meta (syn_meta 𝔅)).
   { by rewrite syn_kind_pmeta syn_kind_meta lm_kind_uninit_meta. }
-  rewrite /uninit_of /=. revert Hk. destruct (lm_kind (uninit_meta (syn_meta 𝔅))), (syn_pmeta y); done.
+  rewrite /uninit_of /=. revert Hk.
+  by destruct (lm_kind (uninit_meta (syn_meta 𝔅))), (syn_pmeta y).
 Qed.
 
 Local Lemma decode_pad m bs : length bs = mty_size m → decode_value (pad_mty m) bs = Some (VTuple []).
@@ -57,9 +63,9 @@ Lemma uninit_meta_vmty_decode lm pm bs :
   length bs = mty_size (lm_vmty (uninit_meta lm) pm) →
   decode_value (lm_vmty (uninit_meta lm) pm) bs = Some (ulm_val (uninit_meta lm) pm).
 Proof.
-  revert bs. induction lm as [sm|em|H hms tm IH|k]; intros bs Hw Hk Hv Hl; cbn [lm_valid] in Hv.
+  revert bs. induction lm as [sm|em|H hms tm IH|k|u]; intros bs Hw Hk Hv Hl; cbn [lm_valid] in Hv.
   - by apply decode_pad.
-  - destruct pm as [|n]; [done|]. cbn [uninit_meta lm_vmty ulm_val] in Hl |- *.
+  - destruct pm as [|n|]; [done| |done]. cbn [uninit_meta lm_vmty ulm_val] in Hl |- *.
     rewrite /array_mty /sl_mty decode_value_tuple decide_True //.
     apply fmap_Some. exists (replicate n (VTuple [])). split; [|done].
     apply mapM_Some.
@@ -85,6 +91,7 @@ Proof.
     + constructor; [|constructor]. simpl. apply IH; [done|done|done|].
       rewrite length_list_slice_le // Hl /=. apply align_up_ge.
   - done.
+  - destruct pm as [| |vt m]; [by inversion Hk..|]. by apply decode_pad.
 Qed.
 
 Lemma lm_valid_uninit_meta lm : lm_valid (uninit_meta lm) ↔ lm_valid lm.
@@ -105,27 +112,25 @@ Section uninit_bytes.
   Lemma ty_vmty_uninit lm m : ty_vmty (uninit lm) m = lm_vmty (`lm) (syn_pmeta m).
   Proof. done. Qed.
 
-  Lemma ty_align_uninit lm : ty_align (uninit lm) = lm_align (`lm).
-  Proof. by rewrite /ty_align /ty_mty -lm_align_mty. Qed.
-
   (** The bytes of uninitialized memory: any bytes of the size of its value-dependent
       MiniRust type ([vbytes_own_uninit_intro] needs a valid metadata). *)
   Lemma vbytes_own_uninit_bytes lm l m :
     vbytes_own (uninit lm) l m -∗
     ∃ bs, l ↦b bs ∗ ⌜length bs = mty_size (lm_vmty (`lm) (syn_pmeta m))⌝ ∗
-      ⌜loc_aligned l (lm_align (`lm))⌝.
+      ⌜loc_aligned l (mty_align (lm_vmty (`lm) (syn_pmeta m)))⌝.
   Proof.
     iIntros "(%fv & %Hfv & %Hal & G)". simpl in Hfv. injection Hfv as <-.
+    rewrite /ulm_fval fv_top_tag_lift.
     iDestruct (gcont_lift_bytes with "G") as (bs) "[Hbs %Hd]". iExists bs. iFrame "Hbs".
-    iPureIntro. split; [by apply decode_value_length in Hd|by rewrite -ty_align_uninit].
+    iPureIntro. split; [by apply decode_value_length in Hd|done].
   Qed.
 
   Lemma vbytes_own_uninit_intro lm l m bs :
     lm_valid (`lm) → length bs = mty_size (lm_vmty (`lm) (syn_pmeta m)) →
-    loc_aligned l (lm_align (`lm)) → l ↦b bs -∗ vbytes_own (uninit lm) l m.
+    loc_aligned l (mty_align (lm_vmty (`lm) (syn_pmeta m))) → l ↦b bs -∗ vbytes_own (uninit lm) l m.
   Proof.
-    iIntros (Hv Hl Hal) "Hbs". iExists _. iSplit; [done|]. iSplit; [by rewrite ty_align_uninit|].
-    iApply (gcont_of_bytes with "Hbs"). rewrite ty_vmty_uninit. apply ulm_vmty_decode; [|done|done].
+    iIntros (Hv Hl Hal) "Hbs". iExists _. iSplit; [done|]. iSplit; [done|].
+    rewrite /ulm_fval fv_top_tag_lift. iApply (gcont_of_bytes with "Hbs"). rewrite ty_vmty_uninit. apply ulm_vmty_decode; [|done|done].
     rewrite syn_kind_pmeta /=. done.
   Qed.
   Lemma ty_vsize_uninit_of {𝔅} (ty: type 𝔅) y :

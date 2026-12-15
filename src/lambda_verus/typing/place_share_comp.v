@@ -1762,7 +1762,11 @@ Section share_comp.
     loc_aligned l (syn_align (tstructₛ L (𝔄lb ++ [𝔄]))) →
     loc_aligned (l +ₗ struct_goff L true (𝔄lb ++ [𝔄]) (length 𝔄lb)) (syn_align 𝔄).
   Proof.
-    rewrite syn_align_tstruct /struct_goff tstruct_goffs_snoc lookup_app_r;
+    destruct (lm_hasdyn (syn_meta 𝔄)) eqn:Hd.
+    { (* a trait-object tail: its static alignment is 1 *)
+      intros _. destruct (syn_meta_hasdyn 𝔄 Hd) as [u Hu].
+      rewrite /syn_align /syn_mty Hu. apply loc_aligned_1. }
+    rewrite syn_align_tstruct // /struct_goff tstruct_goffs_snoc lookup_app_r;
       [|by rewrite length_tstruct_offs]. rewrite length_tstruct_offs Nat.sub_diag /=.
     have Ha : 0 < syn_align 𝔄 by apply mty_align_pos, syn_mty_wf.
     intros Hal. apply (loc_aligned_field _ _ _ _ Hal); [by apply align_up_divide|].

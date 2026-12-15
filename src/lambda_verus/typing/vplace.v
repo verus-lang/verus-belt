@@ -269,10 +269,11 @@ Section conv.
     iSplit; [|done]. iExists _. iSplit; [done|]. iSplit; [iPureIntro; solve_lty_wf|]. iExists D. iFrame "⧖ ⧗0".
     iExists d, g. iSplit; [done|]. iExists _. iSplit; [done|].
     rewrite prfn_pmeta_inl. simpl in Hvr. rewrite prfn_wit_in in Hvr.
-    iSplitR; [iApply (vleaf_own_intro_val _ _ (ptr_value l' (syn_pmeta x))); rewrite -ty_val_eq;
-      apply syn_val_uniq_bor_gen; split; [done|];
-      have := ptr_val_vvalid ty l' x Hvr; rewrite /ptr_val;
-      case_decide; [|done]; case_match; [done|]; case_decide; [|done]; naive_solver|].
+    iSplitR.
+    { iApply (vleaf_own_intro_val _ _ (ptr_value l' (syn_pmeta x))). rewrite -ty_val_eq.
+      apply syn_val_uniq_bor_gen. split; [done|].
+      have := ptr_val_vvalid ty l' x Hvr. rewrite /ptr_val.
+      case_decide; [|done]. case_match; [done|..]; case_decide; naive_solver. }
     iFrame "Incl Body". iPureIntro. split; [done|done].
   Qed.
 

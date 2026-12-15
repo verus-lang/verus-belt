@@ -1,5 +1,6 @@
 From lrust.typing Require Export type.
 From lrust.typing Require Import unit bytes_layout struct.
+From guarding Require Import guard.
 Set Default Proof Using "Type".
 
 Open Scope nat.
@@ -9,23 +10,42 @@ Section uninit.
 
   (** Uninitialized memory of the layout metadata [lm] ([MaybeUninit<T>] for a [T] of
       metadata [lm], [uninit_meta]; for an unsized [T], its value is the length of the
-      slice). *)
+      slice or the metadata of the trait object). It owns the vtable of the metadata of a
+      trait object ([syn_vt_own]), and nothing else. *)
   Program Definition uninit (lm: wf_ulm) : type (uninit_lmₛ lm) := {|
     ty_lfts := [];
     ty_E := [];
-    ty_gho_own vπ _ _ _ := True;
-    ty_gho_res vπ _ _ _ := True;
-    ty_gho_pers vπ _ _ _ := True;
+    ty_gho_own x _ _ _ := syn_vt_own x;
+    ty_gho_res x _ _ _ := syn_vt_own x;
+    ty_gho_pers x _ _ _ := syn_vt_own x;
     ty_meta := syn_meta _; ty_val := syn_val; ty_meta_eq := eq_refl; ty_val_eq _ := eq_refl;
     ty_fval := syn_fval; ty_fval_eq _ := eq_refl;
-    ty_shr := default_shr (λ vπ _ _ _, True);
+    ty_shr := default_shr (λ x _ _ _, syn_vt_own x);
   |}%I.
-  Next Obligation. by iIntros. Qed.
-  Next Obligation. set_solver. Qed.
-  Next Obligation. by iIntros. Qed.
+  Next Obligation. intros. iIntros "#$". by iIntros. Qed.
+  Next Obligation. intros. by iIntros "$". Qed.
+  Next Obligation. intros. by iIntros "$". Qed.
   Solve All Obligations with solve_default_shr.
-  Next Obligation. by iIntros. Qed.
-  Next Obligation. by iIntros. Qed.
+  Next Obligation. intros. by iIntros "$". Qed.
+  Next Obligation. intros. by iIntros "$". Qed.
+  Next Obligation. intros. by iIntros "$". Qed.
+
+  (** The ownership of uninitialized memory of a layout that is not the one of a trait object
+      is trivial. *)
+  Lemma uninit_vt_own_nodyn (lm: wf_ulm) (x: ~~(uninit_lmₛ lm)) :
+    lm_kind (`lm) ≠ MKVt → syn_vt_own x ⊣⊢ True.
+  Proof.
+    intros Hk. rewrite /syn_vt_own. change (syn_vts x) with (pm_vts (syn_pmeta x)).
+    have : pm_kind (syn_pmeta x) ≠ MKVt by rewrite syn_kind_pmeta.
+    destruct (syn_pmeta x); [done|done|done].
+  Qed.
+
+  Lemma uninit_shr_nodyn (lm: wf_ulm) κ x d g tid :
+    lm_kind (`lm) ≠ MKVt → ⊢ (uninit lm).(ty_shr) κ x d g tid.
+  Proof.
+    intros Hk. rewrite /= /default_shr. iExists d, g. iSplit; [done|].
+    rewrite uninit_vt_own_nodyn //. iApply guards_true.
+  Qed.
 End uninit.
 
 (** [n] uninitialized bytes aligned to [a] ([uninit_align] if [a] is not a power of two
@@ -154,14 +174,15 @@ Section typing.
         rewrite !uninit_align_eq // decode_pad decode_value_tuple /=.
         case_decide as Hl; [|done]. rewrite /list_slice !length_take !length_drop.
         rewrite !decide_True; [done|lia|lia].
-      - by apply syn_bincl_uninit_split_struct. }
+      - by apply syn_bincl_uninit_split_struct.
+      - intros []. reflexivity. }
     iIntros "_!>_". iSplit; [iApply lft_equiv_refl|].
     iSplit; first iModIntro=>/=.
-    - iIntros (????). naive_solver.
+    - iIntros (????). iSplit; iIntros "_"; rewrite /syn_vt_own /=; done.
     - iSplit.
-      + iIntros "!>" (????). iSplit; iIntros; done.
-      + iIntros "!>" (?????). iSplit; iIntros; [|iApply default_shr_True].
-        iSplit; [iApply default_shr_True|]. iSplit; [iApply default_shr_True|done].
+      + iIntros "!>" ([] ???). rewrite /= /syn_vt_own /=. iSplit; iIntros; done.
+      + iIntros "!>" (?????). iSplit; iIntros; [|by iApply uninit_shr_nodyn].
+        iSplit; [by iApply uninit_shr_nodyn|]. iSplit; [by iApply uninit_shr_nodyn|done].
   Qed.
   Lemma uninit_plus_struct_1 E L m n a :
     is_pow2 a → Nat.divide a m → Nat.divide a n →

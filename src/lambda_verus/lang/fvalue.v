@@ -29,16 +29,23 @@ Inductive FValue : Set :=
 (** A union: its fancy chunks [fcs] (the chunks of its fancy bytes, byte-cells included), and
     its _cell entries_ [ces]: the field index and the fancy value of each valid entry whose
     value embeds cells ([design_docs/union-cells-and-byte-prophecies.md], §3.1). *)
-| FVUnion (fcs : list (list (positive + AbstractByte))) (ces : list (nat * FValue)).
+| FVUnion (fcs : list (list (positive + AbstractByte))) (ces : list (nat * FValue))
+(** A trait object ([design_docs/vtables.md], §4): the fancy value [fv] of its concrete value,
+    tagged with the metadata of its pointers (the vtable pointer [vt] and the MiniRust type [m]
+    of the concrete value), so that the fancy value of a trait object determines its metadata.
+    It has no representation as such ([frepr]): the bytes of a trait object are those of [fv],
+    and the pointers to it relate their bytes to [fv] ([fv_top]). *)
+| FVDyn (vt : loc) (m : mty) (fv : FValue).
 
 Lemma FValue_ind' (P : FValue → Prop) :
   (∀ z, P (FVInt z)) → (∀ b, P (FVBool b)) → (∀ l, P (FVPtr l)) →
   (∀ fvs, Forall P fvs → P (FVTuple fvs)) →
   (∀ t d, P d → P (FVVariant t d)) → (∀ g, P (FVCell g)) →
   (∀ cs ces, Forall (λ e, P e.2) ces → P (FVUnion cs ces)) →
+  (∀ vt m fv, P fv → P (FVDyn vt m fv)) →
   ∀ fv, P fv.
 Proof.
-  intros Hi Hb Hp Ht Hv Hc Hu.
+  intros Hi Hb Hp Ht Hv Hc Hu Hd.
   refine (fix FIX fv := match fv with
     | FVInt z => Hi z | FVBool b => Hb b | FVPtr l => Hp l
     | FVTuple fvs => Ht fvs ((fix go fvs := match fvs return Forall P fvs with
@@ -47,6 +54,7 @@ Proof.
     | FVCell g => Hc g
     | FVUnion cs ces => Hu cs ces ((fix go ces := match ces return Forall (λ e, P e.2) ces with
         | [] => @List.Forall_nil _ _ | e :: ces => @List.Forall_cons _ (λ e, P e.2) e ces (FIX e.2) (go ces) end) ces)
+    | FVDyn vt m fv => Hd vt m fv (FIX fv)
     end).
 Qed.
 
@@ -70,6 +78,7 @@ Fixpoint fv_cells (fv : FValue) : list positive :=
   | FVVariant _ d => fv_cells d
   | FVCell g => [g]
   | FVUnion _ ces => concat (map (λ e, fv_cells e.2) ces)
+  | FVDyn _ _ fv => fv_cells fv
   | _ => []
   end.
 
@@ -85,7 +94,40 @@ Fixpoint fv_unlift (fv : FValue) : option Value :=
   | FVUnion cs [] => VUnion <$> mapM (mapM (λ fb : positive + AbstractByte,
       match fb with inl _ => None | inr b => Some b end)) cs
   | FVUnion _ _ => None
+  | FVDyn _ _ _ => None
   end.
+
+(** A fancy value without the tag of a trait object at any depth: the represented fancy values
+    ([frepr_nodyn]), and so the values in transit ([gtransit] of [typing/gmb_cells.v]). *)
+Fixpoint fv_nodyn (fv : FValue) : bool :=
+  match fv with
+  | FVTuple fvs => forallb fv_nodyn fvs
+  | FVVariant _ d => fv_nodyn d
+  | FVUnion _ ces => forallb (λ e, fv_nodyn e.2) ces
+  | FVDyn _ _ _ => false
+  | _ => true
+  end.
+
+Lemma fv_nodyn_lift v : fv_nodyn (fv_lift v).
+Proof.
+  induction v as [z|b|l|vs IH|t d IH|cs] using Value_ind'; simpl; try done.
+  apply forallb_True, Forall_forall. intros fv Hin.
+  apply elem_of_list_In, in_map_iff in Hin as (v & <- & Hv).
+  by apply (proj1 (Forall_forall _ _) IH v), elem_of_list_In.
+Qed.
+
+(** The fancy value of the bytes of a pointee: without the tag of a trait object. *)
+Definition fv_top (fv : FValue) : FValue := if fv is FVDyn _ _ fv' then fv' else fv.
+
+(** The fancy value [fv] of a pointee whose pointers have the metadata [pm]: tagged with the
+    metadata if it is that of a trait object. *)
+Definition fv_tag (pm : ptr_meta) (fv : FValue) : FValue :=
+  if pm is PMVt vt m then FVDyn vt m fv else fv.
+
+Lemma fv_top_lift v : fv_top (fv_lift v) = fv_lift v.
+Proof. by destruct v. Qed.
+Lemma fv_top_tag_lift pm v : fv_top (fv_tag pm (fv_lift v)) = fv_lift v.
+Proof. destruct pm; [apply fv_top_lift..|done]. Qed.
 
 Lemma fv_unlift_lift v : fv_unlift (fv_lift v) = Some v.
 Proof.
@@ -103,7 +145,7 @@ Qed.
 
 Lemma fv_unlift_Some fv v : fv_unlift fv = Some v → fv = fv_lift v.
 Proof.
-  revert v. induction fv as [z|b|l|fvs IH|t d IH|g|cs ces IH] using FValue_ind'; intros v; simpl;
+  revert v. induction fv as [z|b|l|fvs IH|t d IH|g|cs ces IH|vt m fv IH] using FValue_ind'; intros v; simpl;
     try (by intros [= <-]); try done.
   - intros (vs & Hvs & ->)%fmap_Some_1. simpl. f_equal. apply mapM_Some in Hvs.
     induction Hvs as [|fv w fvs ws Hw _ IH']; [done|]. inversion IH; subst. simpl.
@@ -215,6 +257,18 @@ Section frepr.
   Lemma frepr_mono R R' m fbs fv : R ⊆ R' → frepr R m fbs fv → frepr R' m fbs fv.
   Proof.
     intros Hsub. induction 1; econstructor; eauto. by eapply lookup_weaken.
+  Qed.
+
+  Lemma frepr_nodyn R m fbs fv : frepr R m fbs fv → fv_nodyn fv.
+  Proof.
+    induction 1 as [|m bs v|fs sz al fbs fvs _ Hl _ IH _|vars d sz al fbs t vm o tg w _ _ _ _ _ IH _ _
+      |fs chs sz al fbs ces ufs _ _ Hf _ _ _ IH _]; simpl; try done.
+    - apply fv_nodyn_lift.
+    - apply forallb_True, Forall_lookup. intros k fv Hk.
+      destruct (lookup_lt_is_Some_2 fs k) as [f Hf]; [rewrite -Hl; by eapply lookup_lt_Some|].
+      by eapply IH.
+    - apply forallb_True, Forall_lookup. intros j e Hj.
+      destruct (Forall2_lookup_l _ _ _ _ _ Hf Hj) as (f & Hf' & _). by eapply IH.
   Qed.
 
 End frepr.
@@ -353,6 +407,12 @@ Section frepr_ops.
     - rewrite length_fmap. by eapply reg_wf_length.
     - rewrite length_fmap. by eapply decode_value_length.
   Qed.
+
+  (** A represented fancy value is not tagged. *)
+  Lemma frepr_top R m fbs fv : frepr R m fbs fv → fv_top fv = fv.
+  Proof. destruct 1; try done. apply fv_top_lift. Qed.
+  Lemma frepr_top_intro R m fbs fv : frepr R m fbs fv → frepr R m fbs (fv_top fv).
+  Proof. intros H. by rewrite (frepr_top _ _ _ _ H). Qed.
 
   Lemma frepr_plain_of_nocells R m fbs fv :
     frepr R m fbs fv → fv_cells fv = [] → ∀ fb, fb ∈ fbs → is_plain fb.
@@ -1025,7 +1085,7 @@ Section fv_fbytes.
 
   Lemma length_fv_fbytes m fv : length (fv_fbytes m fv) = mty_size m.
   Proof.
-    destruct fv as [z|b|l|fvs|t d|g|fcs ces];
+    destruct fv as [z|b|l|fvs|t d|g|fcs ces|vt m' fv'];
       try (by rewrite fv_fbytes_cell length_replicate);
       destruct m as [it| | |fs sz al|vars dc sz al|fs chs sz al];
       try (rewrite fv_fbytes_other; [by rewrite length_fmap length_encode_value|done]).

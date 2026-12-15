@@ -32,6 +32,7 @@ Section ptr.
   |}%I.
   Next Obligation. move=> *. trivial. Qed.
   Next Obligation. done. Qed.
+  Next Obligation. done. Qed.
 
   Global Instance ptr_copy: Copy ptr_ty.
   Proof.
@@ -62,9 +63,10 @@ Section points_to.
       rewrite ty_vsize_sized Hz in Hl; destruct fbs; try done;
       iDestruct "B" as "(_ & %R & %fv & _ & %HR & _)";
       destruct HR as (? & ? & Hfv'); rewrite Hfv in Hfv'; injection Hfv' as <-;
-      (iSplit; [iPureIntro; rewrite Ha; apply loc_aligned_1|]);
+      (iSplit; [iPureIntro; rewrite ty_vmty_sized; change (mty_align (ty_mty ty)) with (ty_align ty);
+        rewrite Ha; apply loc_aligned_1|]);
       iExists R, (fv_lift v); rewrite /gfbytes /=; (iSplit; [done|]); (iSplit; [done|]);
-      by rewrite gcells_lift_iff.
+      by rewrite fv_top_lift gcells_lift_iff.
   Qed.
 
   Global Instance points_to_ne {𝔄} : NonExpansive (@points_to_ty 𝔄).

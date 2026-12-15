@@ -105,7 +105,7 @@ Section forget_gen.
     - (* OfRes *) by iDestruct "M" as "[M _]".
     - (* ResUniqLty *) by iDestruct "M" as "[M _]".
     - (* Moved *) by iDestruct "M" as "[M _]".
-    - (* SliceLty *) destruct pm as [|n]; [done|]. by iApply mem_bytes_elems.
+    - (* SliceLty *) destruct pm as [|n|]; [done| |done]. by iApply mem_bytes_elems.
     - (* ArrayLty *)
       apply andb_true_iff in Hf as [Hs Hf]. iDestruct "M" as (->) "M". rewrite Hs.
       have Hs0 := lty_sized_sized _ Hs.
@@ -115,7 +115,7 @@ Section forget_gen.
     - (* ConcatLty *)
       apply andb_true_iff in Hf as [[_ Hf1]%andb_true_iff Hf2].
       iDestruct "M" as ([Hok Hle]) "[M1 M2]".
-      destruct pm as [|k0]; [done|]. simpl in Hle.
+      destruct pm as [|k0|]; [done| |done]. simpl in Hle.
       iDestruct (IH1 with "M1") as "B1"; [done|done|].
       iDestruct (IH2 with "M2") as "B2"; [done|done|].
       rewrite /lty_msize /=.
@@ -164,9 +164,9 @@ Section forget_gen.
     { destruct Hs as [Hs|(_ & _ & _ & Hv)]; [by apply syn_vsized_sized|done]. }
     have Hm := syn_msize_ulm 𝔅 pm Hv Hk. split; [|done].
     rewrite /oroot_okm Hm syn_sized_ulm syn_kind_ulm.
-    have Ha : syn_align (ulmₛ 𝔅) = syn_align 𝔅 by apply (proj2 (proj1 (syn_layout_eq _ _) (syn_layout_ulm 𝔅))).
-    rewrite Ha. split_and!; [done| |done].
-    destruct Hs as [Hs|(? & ? & ? & _)]; [by left|right; split_and!; done].
+    split_and!; [done| |done].
+    destruct Hs as [Hs|(? & ? & Hal & _)]; [by left|right; split_and!; try done].
+    by rewrite syn_meta_ulm lm_vmty_align_uninit_meta.
   Qed.
 
   Lemma oroot_frm_ulm 𝔅 n pm l :
@@ -199,6 +199,39 @@ Section forget_gen.
     - iIntros "(% & _ & %Hok & _ & _ & _ & _ & _ & A)". iDestruct (IHK with "A") as %IH; [done|].
       iPureIntro. intros _ Hh. destruct (pctx_fat K true) eqn:Hf; [|by apply IH].
       have Hh' := pctx_no_sum_fat_holeb K true Hn Hf. by destruct K.
+  Qed.
+
+  (** The vtable of the metadata of the hole at a fat position below an owned pointer of an
+      owned path without sums: in the facts of the node of the innermost owned pointer, at the
+      laters of the hole. *)
+  Lemma pctx_own_hfat_vt {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) bk n pm m x ζm q r tπh Xh bkh
+      tπ d g tid l :
+    pctx_no_sum K → pctx_fat K v = false → pctx_hfat K v = true →
+    pctx_obgownb bk o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l -∗
+    ▷^(pctx_mode K m) pm_vt_own pm.
+  Proof.
+    induction K in bk, iv, v, m, x, q, r, tπh, tπ, d, l |- *; simpl; intros Hn Hf Hh;
+      try done; try (by iIntros "[]").
+    - by subst.
+    - destruct u; [done|]. iIntros "(% & % & % & % & _ & _ & _ & A & _)".
+      iApply (IHK with "A"); [done|by rewrite andb_false_r /= pctx_fat_false|by rewrite andb_false_r].
+    - iIntros "(% & _ & _ & Fr & _ & _ & _ & _ & A)".
+      destruct (pctx_fat K true) eqn:Hf'; [|by iApply (IHK with "A")].
+      have Hh' := pctx_no_sum_fat_holeb K true Hn Hf'. destruct K; try done. simpl.
+      iEval (rewrite /oroot_frm) in "Fr". iDestruct "Fr" as "[_ Vt]". by rewrite Nat.add_1_r bi.laterN_later.
+  Qed.
+
+  (** The same at the root: the vtable of the metadata of the hole at a fat position, from the
+      facts of the root (for the root itself) or of the innermost owned pointer. *)
+  Lemma vroot_bframe_hfat_vt_root {𝔅 𝔄} (K: pctx 𝔅 𝔄) n' n pm (x: ~~𝔄) ζm r tπh Xh bkh bs d g tid l :
+    pctx_no_sum K → pctx_hfat K true = true → pm = syn_pmeta (pctx_get K x) →
+    oroot_fr n' x l -∗ vroot_bframe K n pm x ζm r tπh Xh bkh bs d g tid l -∗
+    ▷^(pctx_mode K 1) pm_vt_own pm.
+  Proof.
+    iIntros (Hn Hh ->) "Fr F". iDestruct (vroot_bframe_x with "F") as (tπ) "F".
+    destruct (pctx_fat K true) eqn:Hf; [|by iApply (pctx_own_hfat_vt with "F")].
+    have Hh' := pctx_no_sum_fat_holeb K true Hn Hf. destruct K; try done. simpl.
+    iEval (rewrite /oroot_fr) in "Fr". by iDestruct "Fr" as "[_ Vt]".
   Qed.
 
   (** The facts of the hole at a fat position of an owned path without sums ([pctx_hfat]), from
@@ -248,12 +281,12 @@ Section forget_gen.
   Lemma oroot_reset_ulm {𝔅 𝔄} (K: pctx 𝔅 𝔄) n (x: ~~𝔄) l :
     pctx_no_sum K → oroot_ok l x →
     oroot_ok l (pctx_reset K x (uninit_of (pctx_get K x))) ∧
-    oroot_fr n (pctx_reset K x (uninit_of (pctx_get K x))) l = oroot_fr n x l.
+    (oroot_fr n (pctx_reset K x (uninit_of (pctx_get K x))) l ⊣⊢ oroot_fr n x l).
   Proof.
     intros Hn Hok. destruct (pctx_holeb K) eqn:Hh.
     - destruct K; try done. simpl. rewrite oroot_ok_m in Hok.
       rewrite oroot_ok_m !oroot_fr_m syn_pmeta_uninit_of.
-      split; [by apply oroot_okm_ulm|by apply oroot_frm_ulm].
+      split; [by apply oroot_okm_ulm|by rewrite oroot_frm_ulm].
     - have HzA := pctx_sized_nohole K Hn Hh. have HzB := pctx_root_sized_nohole K (ulmₛ 𝔅) Hn Hh.
       have ? : Sized 𝔄 := HzA. have ? : Sized (pctx_root K (ulmₛ 𝔅)) := HzB.
       have [Hb _] := proj1 (syn_layout_eq _ _)
@@ -307,50 +340,63 @@ Section forget_gen.
     set y := pctx_get K x₀. set lK := pctx_loc K (lty_size lt) x₀ l.
     set lm := syn_ulm 𝔅. set y' := uninit_of y.
     iDestruct (ltype_own_gcp_omem with "H") as "M". rewrite Hpm.
-    (* The facts of the new leaf: a valid metadata, the size and the alignment of its bytes. *)
-    have Hal_eq : lm_align (`lm) = syn_align 𝔅.
-    { by rewrite /lm syn_ulm_meta lm_align_uninit_meta lm_align_mty. }
-    iAssert (⌜lm_valid (`lm) ∧ syn_vsized 𝔅 ∧ loc_aligned lK (lm_align (`lm)) ∧
-      (syn_sized 𝔅 ∨ pctx_hfat K true = true)⌝)%I as %(Hval & Hv & Hal & Hpos').
+    (* The facts of the new leaf: a valid metadata, the size and the (value-dependent)
+       alignment of its bytes, and the vtable of a trait object. *)
+    iAssert (⌜lm_valid (`lm) ∧ syn_vsized 𝔅 ∧
+      loc_aligned lK (mty_align (lm_vmty (syn_meta 𝔅) (syn_pmeta y))) ∧
+      (syn_sized 𝔅 ∨ pctx_hfat K true = true)⌝)%I
+      as %(Hval & Hv & Hal & Hpos').
     { destruct (decide (syn_sized 𝔅)) as [Hs|Hs].
       - iDestruct (lty_omem_aligned with "M") as %Hal;
           [rewrite /lty_freeb Hf andb_true_r; by apply Is_true_true|].
-        iPureIntro. split_and!; [|by apply syn_vsized_sized|by rewrite Hal_eq|by left].
-        rewrite /lm syn_ulm_meta lm_valid_uninit_meta. rewrite /syn_sized in Hs.
-        by destruct (syn_meta 𝔅).
+        iPureIntro. split_and!; [|by apply syn_vsized_sized| |by left].
+        + rewrite /lm syn_ulm_meta lm_valid_uninit_meta //. rewrite /syn_sized in Hs.
+          by destruct (syn_meta 𝔅).
+        + apply lm_vmty_aligned_nodyn; [by rewrite syn_kind_sized|done].
       - destruct Hpos as [|Hpos]; [done|].
         have Hh : pctx_hfat K true = true.
         { simpl in Hpos. apply orb_prop in Hpos as [Hfat|Ht];
             [by apply pctx_fat_hfat|by apply pctx_ltail_hfat]. }
         iDestruct (vroot_bframe_hfat_okm_root K with "Rest") as %Hok; [done|done|done|done|].
-        destruct Hok as (Hr & [?|(_ & _ & Hal & Hv)] & Hk); [done|].
-        iPureIntro. split_and!; [|done|by rewrite Hal_eq|by right].
+        destruct Hok as (Hr & [?|(Hk2 & _ & Hal & Hv)] & Hk); [done|].
+        iPureIntro. split_and!; [|done|done|by right].
         apply (lm_vmty_invalid_size lK _ (syn_pmeta y)).
-        rewrite /lm syn_ulm_meta lm_vmty_size_uninit_meta -syn_msize_vmty //. }
+        rewrite /lm syn_ulm_meta lm_vmty_size_uninit_meta.
+        rewrite -syn_msize_vmty //. }
+    iAssert (▷^(pctx_mode K 1) pm_vt_own (syn_pmeta y))%I as "#Vt".
+    { destruct Hpos' as [Hs|Hh].
+      - rewrite syn_pmeta_sized //. iApply bi.laterN_intro. by rewrite /pm_vt_own /=.
+      - by iApply (vroot_bframe_hfat_vt_root K with "Fr Rest"). }
     (* The plain bytes of the place. *)
     iMod (lty_omem_forget_gc with "GC £1 M") as "M"; [solve_ndisj|].
     iDestruct (lty_omemb_bytes with "M") as (bs) "[Hbs %Hlen]"; [done|by rewrite syn_kind_pmeta|..].
     have Hlen' : length bs = mty_size (lm_vmty (`lm) (syn_pmeta y')).
     { rewrite syn_pmeta_uninit_of Hlen /lty_msize /lm syn_ulm_meta lm_vmty_size_uninit_meta.
       apply syn_msize_vmty; [done|by rewrite syn_kind_pmeta]. }
-    iDestruct (vbytes_own_uninit_intro lm lK y' bs with "Hbs") as "B"; [done|done|done|].
+    iDestruct (vbytes_own_uninit_intro lm lK y' bs with "Hbs") as "B"; [done|done| |].
+    { by rewrite /lm syn_ulm_meta syn_pmeta_uninit_of lm_vmty_align_uninit_meta. }
     (* The new leaf. *)
     iAssert (ltype_own_gcp false (pctx_hfat K true) (pctx_hinv K false) (OfTy (uninit lm)) (Owned (pctx_mode K 1))
       PatLeaf (inl (PlaceIn y')) (pctx_depth K d) g tid lK)%I with "[B]" as "H".
     { destruct (pctx_hfat K true) eqn:Hh; cbn [ltype_own_ogcp].
       - rewrite /gleaf_own /rleaf_owned_s /rofty_rel /rofty_owned. iExists y'.
-        iSplit; [done|]. iSplit; [done|]. iFrame "B". by iApply bi.laterN_intro.
+        iSplit; [done|]. iSplit; [done|]. iFrame "B". iNext.
+        rewrite /= /syn_vt_own. change (syn_vts y') with (pm_vts (syn_pmeta y')).
+        by rewrite syn_pmeta_uninit_of.
       - destruct Hpos' as [Hs|]; [|done].
         have ? : Sized (ulmₛ 𝔅) by rewrite /Sized syn_sized_ulm.
         rewrite /leaf_own /leaf_owned_s /leaf_owned /ofty_owned /cbytes. iExists y'.
-        iSplit; [done|]. iSplitL; [by rewrite -vbytes_own_sized|by iApply bi.laterN_intro]. }
+        iSplit; [done|]. iSplitL "B"; [by rewrite -vbytes_own_sized|].
+        iNext. rewrite /= /syn_vt_own. change (syn_vts y') with (pm_vts (syn_pmeta y')).
+        by rewrite syn_pmeta_uninit_of. }
     (* The retyped place. *)
     have Hsz : lty_size (OfTy (uninit lm)) = lty_size lt.
     { rewrite /lty_size. apply (proj1 (proj1 (syn_layout_eq _ _) (syn_layout_ulm 𝔅))). }
     destruct (oroot_reset_ulm K n x₀ l Hns Hvr) as [Hvr' Hfr'].
     have ? : PctxSwf (pctx_retype K (ulmₛ 𝔅)) := pctx_swf_c_retype K _ Hns.
     rewrite ltype_own_bown. iDestruct "H" as (tπh') "H".
-    iDestruct (ltype_obown_ofty_plain with "H") as %(fbs & Hfbs & Hlfbs); [by intros ?; eexists|].
+    iDestruct (ltype_obown_ofty_plain with "H") as %(fbs & Hfbs & Hlfbs);
+      [intros u; eexists; by rewrite -ty_fval_eq /=|].
     iDestruct (ltype_obown_ofty_nomarks with "H") as %Hnm.
     have Hlfbs' : length fbs = syn_vbsize y.
     { rewrite Hlfbs. destruct (pctx_hfat K true) eqn:Hh.

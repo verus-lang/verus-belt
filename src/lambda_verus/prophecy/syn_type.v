@@ -38,22 +38,42 @@ Inductive syn_type := intₛ (_: IntType) | boolₛ | unitₛ | Propₛ | positi
 | unionₛ (_: union_layout) (_: list syn_type)
 | boxₛ (_: syn_type)
 | fbytesₛ
+| dynₛ (_: syn_type)
 .
 
 (** Uninitialized memory of a layout metadata ([uninit_lmₛ lm], [lm : wf_ulm], see
     [uninit_meta] in [lang/minirust.v]); [uninitₛ n a] is [n] bytes aligned to [a]. Its value
-    is nothing for a sized layout and the length for a slice or a struct with a slice tail
-    ([ulm_car]); it determines the metadata of the pointers to it ([ulm_pmeta]). *)
+    is nothing for a sized layout, the length for a slice or a struct with a slice tail, and
+    the metadata of a trait object (its vtable pointer and the MiniRust type of its concrete
+    value) for the layout of a trait object ([ulm_car]); it determines the metadata of the
+    pointers to it ([ulm_pmeta]). Its fancy value ([ulm_fval]) is that of the value that its
+    bytes decode to, tagged with the metadata of a trait object ([fv_tag]). *)
 Notation uninitₛ n a := (uninit_lmₛ (ulm_sz n a)).
 
-Definition ulm_car (k: meta_kind) : Type := if k is MKLen then nat else unit.
+Definition ulm_car (k: meta_kind) : Type :=
+  match k with MKThin => unit | MKLen => nat | MKVt => loc * mty end.
 Definition ulm_pmeta (k: meta_kind) : ulm_car k → ptr_meta :=
-  match k with MKLen => λ n, PMLen n | MKThin => λ _, PMThin end.
+  match k with
+  | MKLen => λ n, PMLen n
+  | MKVt => λ x, PMVt x.1 x.2
+  | MKThin => λ _, PMThin
+  end.
+Definition ulm_fval (lm: layout_meta) (pm: ptr_meta) : FValue := fv_tag pm (fv_lift (ulm_val lm pm)).
 Lemma ulm_pmeta_inj lm k (x x': ulm_car k) :
-  lm_kind lm = k → ulm_val lm (ulm_pmeta k x) = ulm_val lm (ulm_pmeta k x') → x = x'.
-Proof. intros Hk. destruct k; [by destruct x, x'|]. apply ulm_val_len_inj, Hk. Qed.
+  lm_kind lm = k → ulm_fval lm (ulm_pmeta k x) = ulm_fval lm (ulm_pmeta k x') → x = x'.
+Proof.
+  intros Hk. rewrite /ulm_fval. destruct k; [by destruct x, x'| |].
+  - intros Heq%fv_lift_inj. by eapply ulm_val_len_inj.
+  - destruct x as [vt m], x' as [vt' m']. simpl. by intros [= -> ->].
+Qed.
+Lemma ulm_fval_top lm k (x: ulm_car k) :
+  k ≠ MKVt → fv_top (ulm_fval lm (ulm_pmeta k x)) = ulm_fval lm (ulm_pmeta k x).
+Proof. rewrite /ulm_fval. destruct k; [intros; apply fv_top_lift..|done]. Qed.
+Lemma ulm_fval_lift lm k (x: ulm_car k) :
+  k ≠ MKVt → ulm_fval lm (ulm_pmeta k x) = fv_lift (ulm_val lm (ulm_pmeta k x)).
+Proof. rewrite /ulm_fval. by destruct k. Qed.
 Global Instance ulm_car_inhabited k : Inhabited (ulm_car k).
-Proof. destruct k; [exact (populate ())|exact (populate 0%nat)]. Defined.
+Proof. destruct k; [exact (populate ())|exact (populate 0%nat)|exact (populate inhabitant)]. Defined.
 Global Instance ulm_car_eq_dec k : EqDecision (ulm_car k).
 Proof. destruct k; simpl; apply _. Defined.
 
@@ -147,6 +167,9 @@ Fixpoint indep_interp_of_syn_type (𝔄: syn_type) : Type :=
   | unionₛ _ 𝔄l => list (list fbyte) * plist (λ 𝔄, option (indep_interp_of_syn_type 𝔄)) 𝔄l
   | boxₛ 𝔄₀ => (loc * list fbyte) * indep_interp_of_syn_type 𝔄₀
   | fbytesₛ => list fbyte
+  (* The metadata, the fancy value of the concrete value, the depth of its ownership and the
+     model ([typing/dyn.v]). *)
+  | dynₛ 𝔄₀ => (loc * mty) * FValue * (nat * nat) * indep_interp_of_syn_type 𝔄₀
   end.
 
 Notation "~~" := indep_interp_of_syn_type.
@@ -187,6 +210,8 @@ Fixpoint proph_interp_of_syn_type (𝔄: syn_type) : Type :=
   (* The location and the fancy bytes of the pointee are current state, not prophecies. *)
   | boxₛ 𝔄₀ => (loc * list fbyte) * proph_interp_of_syn_type 𝔄₀
   | fbytesₛ => list fbyte
+  (* The metadata and the model. *)
+  | dynₛ 𝔄₀ => (loc * mty) * proph_interp_of_syn_type 𝔄₀
   end.
 Coercion proph_interp_of_syn_type: syn_type >-> Sortclass.
 
@@ -222,6 +247,7 @@ Fixpoint abstracted_syn_type (𝔄: syn_type) : Type :=
   | unionₛ _ 𝔄l => list (list fbyte) * plist (λ 𝔄, option (abstracted_syn_type 𝔄)) 𝔄l
   | boxₛ 𝔄₀ => (loc * list fbyte) * abstracted_syn_type 𝔄₀
   | fbytesₛ => list fbyte
+  | dynₛ 𝔄₀ => (loc * mty) * FValue * (nat * nat) * abstracted_syn_type 𝔄₀
   end.
   
 (** Decidable Equality *)
@@ -241,6 +267,7 @@ Fixpoint syn_type_beq 𝔄 𝔅 : bool :=
   | local_invₛ 𝔄₀, local_invₛ 𝔅₀ | trackedₛ 𝔄₀, trackedₛ 𝔅₀
   | exec_funₛ 𝔄₀, exec_funₛ 𝔅₀ | join_handleₛ 𝔄₀, join_handleₛ 𝔅₀
   | storableₛ 𝔄₀, storableₛ 𝔅₀ | sliceₛ 𝔄₀, sliceₛ 𝔅₀ | boxₛ 𝔄₀, boxₛ 𝔅₀
+  | dynₛ 𝔄₀, dynₛ 𝔅₀
     => syn_type_beq 𝔄₀ 𝔅₀
   | 𝔄₀ * 𝔄₁, 𝔅₀ * 𝔅₁ | 𝔄₀ + 𝔄₁, 𝔅₀ + 𝔅₁ | funₛ 𝔄₀ 𝔄₁, funₛ 𝔅₀ 𝔅₁
     => syn_type_beq 𝔄₀ 𝔅₀ && syn_type_beq 𝔄₁ 𝔅₁
@@ -282,7 +309,7 @@ Fixpoint inh_syn_type' 𝔄 : bool :=
   | xprodₛ 𝔄l | gstructₛ _ _ 𝔄l => forallb inh_syn_type' 𝔄l
   | xsumₛ 𝔄l | enumₛ _ 𝔄l => existsb inh_syn_type' 𝔄l
   | at_locₛ 𝔄₀ | uniq_borₛ 𝔄₀ | blockedₛ 𝔄₀ | exec_funₛ 𝔄₀ | ghostₛ 𝔄₀ | trackedₛ 𝔄₀
-  | invₛ 𝔄₀ | local_invₛ 𝔄₀ | join_handleₛ 𝔄₀ | storableₛ 𝔄₀ | boxₛ 𝔄₀
+  | invₛ 𝔄₀ | local_invₛ 𝔄₀ | join_handleₛ 𝔄₀ | storableₛ 𝔄₀ | boxₛ 𝔄₀ | dynₛ 𝔄₀
     => inh_syn_type' 𝔄₀
   | _ => true
   end.
@@ -295,7 +322,7 @@ Fixpoint inh_syn_type 𝔄 : bool :=
   | funₛ 𝔄₀ 𝔄₁ => negb (inh_syn_type' 𝔄₀) || inh_syn_type' 𝔄₁
   | xprodₛ 𝔄l | gstructₛ _ _ 𝔄l => forallb inh_syn_type 𝔄l
   | xsumₛ 𝔄l | enumₛ _ 𝔄l => existsb inh_syn_type 𝔄l
-  | at_locₛ 𝔄₀ | uniq_borₛ 𝔄₀ | trackedₛ 𝔄₀ | boxₛ 𝔄₀ => inh_syn_type 𝔄₀
+  | at_locₛ 𝔄₀ | uniq_borₛ 𝔄₀ | trackedₛ 𝔄₀ | boxₛ 𝔄₀ | dynₛ 𝔄₀ => inh_syn_type 𝔄₀
   | exec_funₛ 𝔄₀ | ghostₛ 𝔄₀ | storableₛ 𝔄₀ | invₛ 𝔄₀ | local_invₛ 𝔄₀ | join_handleₛ 𝔄₀ => inh_syn_type' 𝔄₀
   | _ => true
   end.
@@ -337,6 +364,7 @@ Proof.
       * left. apply FIX. by rewrite Eq.
       * right. by apply IH.
     + move=> 𝔄 x. exact (inhabitant, fst (FIX 𝔄) x).
+    + move=> 𝔄 x. exact (inhabitant, fst (FIX 𝔄) x).
   - case: 𝔄=>//=.
     + move=> ?[|?]; rewrite negb_orb=> /andb_True[/negb_True/bool_decide_spec ??] v;
       [lia|]. by eapply FIX, vhd.
@@ -367,6 +395,7 @@ Proof.
     + move=> _ l n x. move: l n x.
       elim; [move=> ?; by apply absurd|]=> ?? IH.
       rewrite negb_orb=> /andb_True[??] [?|?]; by [eapply FIX|apply IH].
+    + move=> 𝔄 Hneg [_ x]. exact (snd (FIX 𝔄) Hneg x).
     + move=> 𝔄 Hneg [_ x]. exact (snd (FIX 𝔄) Hneg x).
 Qed.
 
@@ -404,6 +433,7 @@ Proof.
       * left. apply FIX. by rewrite Eq.
       * right. by apply IH.
     + move=> 𝔄 x. exact (inhabitant, fst (FIX 𝔄) x).
+    + move=> 𝔄 x. exact (inhabitant, fst (FIX 𝔄) x).
   - case: 𝔄=>//=.
     + move=> ?[|?]; rewrite negb_orb=> /andb_True[/negb_True/bool_decide_spec ??] v;
       [lia|]. by eapply FIX, vhd.
@@ -433,6 +463,7 @@ Proof.
     + move=> _ l n x. move: l n x.
       elim; [move=> ?; by apply absurd|]=> ?? IH.
       rewrite negb_orb=> /andb_True[??] [?|?]; by [eapply FIX|apply IH].
+    + move=> 𝔄 Hneg [_ x]. exact (snd (FIX 𝔄) Hneg x).
     + move=> 𝔄 Hneg [_ x]. exact (snd (FIX 𝔄) Hneg x).
 Qed.
   
@@ -530,6 +561,7 @@ Fixpoint vπ {𝔄} : ~~𝔄 → proph_asn → 𝔄 :=
       (x.1, pmap (λ _ o, match o with Some y => Some (vπ y π) | None => None end) x.2)
   | boxₛ 𝔄₀ => λ x π, (x.1, @vπ 𝔄₀ x.2 π)
   | fbytesₛ => λ x π, x
+  | dynₛ 𝔄₀ => λ x π, (x.1.1.1, @vπ 𝔄₀ x.2 π)
   end.
   
 Fixpoint plist_to_list {A: Type} {U: Type} {Xl} (xl: plist (λ (_ : A), U) Xl) : list U :=
@@ -627,6 +659,7 @@ Fixpoint ξl {𝔄} : ~~𝔄 → list proph_var :=
       List.concat (plist_to_list (pmap (λ _ o, match o with Some y => ξl y | None => [] end) x.2))
   | boxₛ 𝔄₀ => λ x, @ξl 𝔄₀ x.2
   | fbytesₛ => λ x, []
+  | dynₛ 𝔄₀ => λ x, @ξl 𝔄₀ x.2
   end.
   
   
@@ -701,6 +734,7 @@ Fixpoint syn_abstract {𝔄} : ~~𝔄 → abstracted_syn_type 𝔄 :=
       (x.1, pmap (λ _ o, match o with Some y => Some (syn_abstract y) | None => None end) x.2)
   | boxₛ 𝔄₀ => λ x, (x.1, @syn_abstract 𝔄₀ x.2)
   | fbytesₛ => λ x, x
+  | dynₛ 𝔄₀ => λ x, (x.1, @syn_abstract 𝔄₀ x.2)
   end.
 
 (** ** Boxes
@@ -822,35 +856,41 @@ slice. The runtime value of a fat pointer is the pair of its address and its len
 Fixpoint syn_kind (𝔄 : syn_type) : meta_kind :=
   match 𝔄 with
   | sliceₛ _ => MKLen | pcellₛ lm => lm_kind (`lm) | uninit_lmₛ lm => lm_kind (`lm)
+  | dynₛ _ => MKVt
   | gstructₛ _ u 𝔄l => if u then default MKThin (last ((λ 𝔅, syn_kind 𝔅) <$> 𝔄l)) else MKThin
   | _ => MKThin
   end.
 
-(** The length of an unsized cell ([pcellₛ lm] with [lm] unsized, [typing/pcell.v]) is
-    encoded in its id [g] (a key of the registry of the cells, [typing/gcont.v]): its fancy
-    value [FVCell g] then determines its metadata, as for every type ([syn_fval_pmeta]). A new
-    cell of contents of metadata [PMLen n] gets a fresh id of length [n]
-    ([pcell_slice_len_fresh]); a new sized cell gets an id whose length is the number of
-    fields of its MiniRust type ([pcell_ty]), so that the id of a cell of an array [[T; n]]
+(** The metadata of a cell of unsized contents ([pcellₛ lm] with [lm] unsized,
+    [typing/pcell.v]) is encoded in its id [g] (a key of the registry of the cells,
+    [typing/gcont.v]), its key [pcell_key g]: the length of a slice ([pcell_slice_len]) or the
+    metadata of a trait object ([pcell_vt]). Its fancy value [FVCell g] then determines its
+    metadata, as for every type ([syn_fval_pmeta]). A new cell gets a fresh id of the key of
+    its contents ([pcell_key_fresh], [cell_key]): a sized cell an id whose length is the number
+    of fields of its MiniRust type ([pcell_ty]), so that the id of a cell of an array [[T; n]]
     is that of a cell of a slice of length [n]. *)
-Definition pcell_slice_len (g : positive) : nat :=
-  match decode (A:=positive * nat) g with Some (_, n) => n | None => 0%nat end.
+Definition pcell_key (g : positive) : nat * (loc * mty) :=
+  match decode (A:=positive * (nat * (loc * mty))) g with
+  | Some (_, k) => k | None => (0%nat, ((1%positive, 0%Z), MBool)) end.
+Definition pcell_slice_len (g : positive) : nat := (pcell_key g).1.
+Definition pcell_vt (g : positive) : loc * mty := (pcell_key g).2.
 
-Lemma pcell_slice_len_encode (g : positive) (n : nat) : pcell_slice_len (encode (g, n)) = n.
-Proof. by rewrite /pcell_slice_len decode_encode. Qed.
-
-Lemma pcell_slice_len_fresh (X : gset positive) n : ∃ g, g ∉ X ∧ pcell_slice_len g = n.
+Lemma pcell_key_fresh (X : gset positive) k : ∃ g, g ∉ X ∧ pcell_key g = k.
 Proof.
-  set D : gset positive := set_map (λ k, match decode (A:=positive * nat) k with
+  set D : gset positive := set_map (λ g, match decode (A:=positive * (nat * (loc * mty))) g with
     Some (a, _) => a | None => 1%positive end) X.
-  exists (encode (fresh D, n)). split; [|apply pcell_slice_len_encode].
+  exists (encode (fresh D, k)). split; [|by rewrite /pcell_key decode_encode].
   intros Hin. apply (is_fresh D), elem_of_map. eexists. split; [|exact Hin].
   by rewrite decode_encode.
 Qed.
 
 (** The metadata of a cell of id [g] whose pointers have the kind [k]. *)
 Definition pcell_pmeta (k : meta_kind) (g : positive) : ptr_meta :=
-  if k is MKLen then PMLen (pcell_slice_len g) else PMThin.
+  match k with
+  | MKLen => PMLen (pcell_slice_len g)
+  | MKVt => PMVt (pcell_vt g).1 (pcell_vt g).2
+  | MKThin => PMThin
+  end.
 
 (** The length encoded in the id of a cell of contents of metadata [lm] and [pm]: the
     length of an unsized value, the number of fields of the MiniRust type of a sized one. *)
@@ -864,24 +904,53 @@ Fixpoint syn_pmeta {𝔄} : ~~𝔄 → ptr_meta :=
   | sliceₛ _ => λ xs, PMLen (length xs)
   | pcellₛ lm => λ g, pcell_pmeta (lm_kind (`lm)) g
   | uninit_lmₛ lm => ulm_pmeta (lm_kind (`lm))
+  | dynₛ _ => λ x, PMVt x.1.1.1.1 x.1.1.1.2
   | gstructₛ _ u 𝔄l => λ x,
       if u then default PMThin (last (plist_to_list (pmap (λ 𝔅 x0, @syn_pmeta 𝔅 x0) x)))
       else PMThin
   | _ => λ _, PMThin
   end.
 
+(** The trait-object metadata of a value at the positions that are not behind a pointer
+    ([design_docs/vtables.md], §11): the metadata of a trait object, of uninitialized memory
+    or of a cell of the layout of a trait object, and those of the fields of a struct. The
+    ownership of a value owns their vtables ([ty_gho_pers_vt], [typing/type.v]). *)
+Definition pm_vts (pm : ptr_meta) : list (loc * mty) := if pm is PMVt vt m then [(vt, m)] else [].
+
+Fixpoint syn_vts {𝔄} : ~~𝔄 → list (loc * mty) :=
+  match 𝔄 return ~~𝔄 → list (loc * mty) with
+  | pcellₛ lm => λ g, pm_vts (pcell_pmeta (lm_kind (`lm)) g)
+  | uninit_lmₛ lm => λ x, pm_vts (ulm_pmeta (lm_kind (`lm)) x)
+  | dynₛ _ => λ x, [(x.1.1.1.1, x.1.1.1.2)]
+  | xprodₛ 𝔄l => λ x, concat (plist_to_list (pmap (λ 𝔅 x0, @syn_vts 𝔅 x0) x))
+  | gstructₛ _ _ 𝔄l => λ x, concat (plist_to_list (pmap (λ 𝔅 x0, @syn_vts 𝔅 x0) x))
+  | _ => λ _, []
+  end.
+
+(** The MiniRust types of the pointers: thin, wide with a length ([fat_mty]), wide with a
+    vtable pointer ([vt_fat_mty], [design_docs/vtables.md], §4). *)
 Definition fat_mty : mty := MTuple [(0%nat, MPtr); (PTR_SIZE, MInt usize)] (2 * PTR_SIZE) PTR_ALIGN.
-Definition ptr_mty (k : meta_kind) : mty := if k is MKLen then fat_mty else MPtr.
+Definition vt_fat_mty : mty := MTuple [(0%nat, MPtr); (PTR_SIZE, MPtr)] (2 * PTR_SIZE) PTR_ALIGN.
+Definition ptr_mty (k : meta_kind) : mty :=
+  match k with MKThin => MPtr | MKLen => fat_mty | MKVt => vt_fat_mty end.
 
+(** The MiniRust value of a pointer (the MiniRust type of the concrete value of a trait object
+    is not part of it). *)
 Definition ptr_value (l : loc) (pm : ptr_meta) : Value :=
-  match pm with PMThin => VPtr l | PMLen n => VTuple [VPtr l; VInt (Z.of_nat n)] end.
+  match pm with
+  | PMThin => VPtr l
+  | PMLen n => VTuple [VPtr l; VInt (Z.of_nat n)]
+  | PMVt vt _ => VTuple [VPtr l; VPtr vt]
+  end.
 
-(** The MiniRust value of a pointer: its address is valid, and so is its length. *)
+(** The MiniRust value of a pointer: its address is valid, and so is its length or its vtable
+    pointer. *)
 Definition ptr_val (l : loc) (pm : ptr_meta) : option Value :=
   if decide (ptr_valid l) then
     match pm with
     | PMThin => Some (VPtr l)
     | PMLen n => if decide (int_in_range usize (Z.of_nat n)) then Some (ptr_value l pm) else None
+    | PMVt vt _ => if decide (ptr_valid vt) then Some (ptr_value l pm) else None
     end
   else None.
 
@@ -903,7 +972,9 @@ Definition struct_meta (L : struct_layout) (ms : list mty) (cs : list cell_regio
     head layout [L] (or the [repr(C)] head, [struct_hlay]). An unsized tail (a slice, a
     nested struct with an unsized tail, or an invalid type [LMInvalid _], which gives a
     struct without values) gives [LMTail] of the effective head layout, the MiniRust types
-    of the head fields and the metadata of the tail. A sized tail gives the sized struct
+    of the head fields and the metadata of the tail; a tail whose values are trait objects or
+    have a trait-object tail ([lm_hasdyn]) gives an invalid struct ([LMInvalid MKVt]: there
+    are no trait-object tails, [design_docs/vtables.md]). A sized tail gives the sized struct
     whose last field is at the tail offset ([tail_sized_layout]; this is Rust's
     layout of a [?Sized] generic struct at a sized instance, e.g. [S<[T; n]>] for the
     struct [S<[T]>]). Without fields the struct is the empty sized struct. *)
@@ -913,7 +984,7 @@ Definition gtail_meta (L : struct_layout) (lms : list layout_meta) : layout_meta
   | Some (LMSized sm) =>
       struct_meta (tail_sized_layout (struct_hlay L hms) sm.(sm_mty)) (lm_mty <$> lms)
         (lm_cells <$> lms) (lm_pbytes <$> lms)
-  | Some tm => LMTail (struct_hlay L hms) hms tm
+  | Some tm => if lm_hasdyn tm then LMInvalid MKVt else LMTail (struct_hlay L hms) hms tm
   | None => struct_meta L [] [] []
   end.
 
@@ -947,6 +1018,7 @@ Fixpoint syn_meta (𝔄: syn_type) : layout_meta :=
   | uninit_lmₛ lm => `lm
   | pcellₛ lm => `lm
   | sliceₛ 𝔄 => slice_meta (syn_meta 𝔄)
+  | dynₛ _ => LMDyn false
   | unionₛ UL 𝔄l => union_meta UL ((λ 𝔄, lm_mty (syn_meta 𝔄)) <$> 𝔄l)
       ((λ 𝔄, lm_cells (syn_meta 𝔄)) <$> 𝔄l)
   | _ => plain_meta zst_mty
@@ -1045,7 +1117,7 @@ Fixpoint syn_val {𝔄} : ~~𝔄 → option Value :=
   | uniq_borₛ _ => λ x, match x with (l, x0, _, _, _, _) => ptr_val l (syn_pmeta x0) end
   | exec_funₛ _ => λ _, None
   | pcellₛ _ => λ _, None
-  | sliceₛ _ => λ _, None
+  | sliceₛ _ | dynₛ _ => λ _, None
   | uninit_lmₛ lm => λ _, if lm_sized (`lm) then Some (VTuple []) else None
   | rptrₛ k => λ x, if decide (pm_kind x.2 = k) then ptr_val x.1 x.2 else None
   | gstructₛ _ _ 𝔄l => λ x, VTuple <$> mapM id (plist_to_list (pmap (λ _ x0, syn_val x0) x))
@@ -1070,7 +1142,8 @@ Fixpoint syn_val {𝔄} : ~~𝔄 → option Value :=
 Fixpoint syn_fval {𝔄} : ~~𝔄 → option FValue :=
   match 𝔄 return ~~𝔄 → option FValue with
   | pcellₛ _ => λ g, Some (FVCell g)
-  | uninit_lmₛ lm => λ x, Some (fv_lift (ulm_val (`lm) (ulm_pmeta _ x)))
+  | uninit_lmₛ lm => λ x, Some (ulm_fval (`lm) (ulm_pmeta _ x))
+  | dynₛ _ => λ x, Some (FVDyn x.1.1.1.1 x.1.1.1.2 x.1.1.2)
   | sliceₛ 𝔄₀ => λ xs, FVTuple <$> mapM (@syn_fval 𝔄₀) xs
   | gstructₛ _ _ 𝔄l => λ x, FVTuple <$> mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) x))
   | enumₛ _ 𝔄l => λ x,
@@ -1090,7 +1163,7 @@ Lemma syn_fval_pmeta {𝔄} (x x': ~~𝔄) fv :
 Proof.
   move: 𝔄 x x' fv. fix FIX 1. intros 𝔄; destruct 𝔄; intros x x' fv; try (clear FIX; done).
   - clear FIX. simpl. by intros [= <-] [= ->].
-  - clear FIX. simpl. intros [= <-] [= Heq%fv_lift_inj]. symmetry in Heq.
+  - clear FIX. simpl. intros [= <-] [= Heq]. symmetry in Heq.
     by rewrite (ulm_pmeta_inj _ _ _ _ eq_refl Heq).
   - destruct b; simpl; [|clear FIX; done].
     intros (fvs & H1 & ->)%fmap_Some (fvs' & H2 & [= <-])%fmap_Some.
@@ -1102,6 +1175,21 @@ Proof.
     f_equal; [exact (FIX _ y y' fv0 Hy Hy')|exact (IH x x' fvs0 H1 H2)].
   - clear FIX. simpl. intros (fvs & H1 & ->)%fmap_Some (fvs' & H2 & [= <-])%fmap_Some.
     apply mapM_Some in H1, H2. f_equal. by rewrite (Forall2_length _ _ _ H1) (Forall2_length _ _ _ H2).
+  - clear FIX. destruct x as [[[vt m] f] xm], x' as [[[vt' m'] f'] xm']. simpl.
+    by intros [= <-] [= -> -> _].
+Qed.
+
+(** The fancy value of a value is not tagged ([fv_top]), except for a trait object. *)
+Lemma syn_fval_top {𝔄} (x: ~~𝔄) fv : syn_kind 𝔄 ≠ MKVt → syn_fval x = Some fv → fv_top fv = fv.
+Proof.
+  intros Hk Hx. destruct 𝔄; cbn [syn_fval] in Hx;
+    try (apply fmap_Some in Hx as (? & _ & ->); first [apply fv_top_lift|done]).
+  - by injection Hx as <-.
+  - injection Hx as <-. by apply ulm_fval_top.
+  - destruct (to_xsum _) as [? [?|]]; simpl in Hx; [by injection Hx as <-|done].
+  - rewrite /union_fval in Hx. destruct (ucell_entries _); simpl in Hx; [|done].
+    destruct (union_fok _ _ _ _ _); [by injection Hx as <-|done].
+  - done.
 Qed.
 
 (** The syntactic types whose values embed no cells ([pcellₛ]): those with no
@@ -1110,7 +1198,7 @@ Qed.
     [ghostₛ (pcellₛ lm)], is not part of the MiniRust value.) *)
 Fixpoint syn_nocell (𝔄: syn_type) : bool :=
   match 𝔄 with
-  | pcellₛ _ | sliceₛ _ => false
+  | pcellₛ _ | sliceₛ _ | dynₛ _ => false
   | uninit_lmₛ lm => lm_sized (`lm)
   | enumₛ _ 𝔄l | gstructₛ _ _ 𝔄l | unionₛ _ 𝔄l => forallb syn_nocell 𝔄l
   | _ => true
@@ -1144,7 +1232,7 @@ Proof. apply length_fmap. Qed.
 
 Lemma gtail_meta_pbytes_size L lms :
   pb_size (lm_pbytes (gtail_meta L lms)) = mty_size (lm_mty (gtail_meta L lms)).
-Proof. rewrite /gtail_meta. by destruct (last lms) as [[]|]. Qed.
+Proof. rewrite /gtail_meta. destruct (last lms) as [[]|]; simpl; try done; by case_match. Qed.
 
 Lemma syn_pbytes_size 𝔄 : pb_size (syn_pbytes 𝔄) = syn_bsize 𝔄.
 Proof.
@@ -1164,21 +1252,29 @@ Proof. rewrite /syn_sized /syn_mty. destruct (syn_meta 𝔄); intros Hs; [done|b
 (** The facts about the metadata of a struct with a tail ([gtail_meta]): it is sized iff
     its tail is, and its kind is that of its tail. *)
 Lemma gtail_meta_sized L lms : lm_sized (gtail_meta L lms) = default true (lm_sized <$> last lms).
-Proof. rewrite /gtail_meta. by destruct (last lms) as [[]|]. Qed.
+Proof. rewrite /gtail_meta. destruct (last lms) as [[]|]; simpl; try done; by case_match. Qed.
+
+Lemma lm_hasdyn_kind lm : lm_hasdyn lm = true → lm_kind lm = MKVt.
+Proof. induction lm; simpl; done. Qed.
 
 Lemma gtail_meta_kind L lms : lm_kind (gtail_meta L lms) = default MKThin (lm_kind <$> last lms).
-Proof. rewrite /gtail_meta. by destruct (last lms) as [[]|]. Qed.
+Proof.
+  rewrite /gtail_meta. destruct (last lms) as [[|?|H hms tm| |]|]; simpl; try done.
+  destruct (lm_hasdyn tm) eqn:E; [|done]. by rewrite /= lm_hasdyn_kind.
+Qed.
 
-(** The metadata of a struct with the tail [𝔗]: that of the sized struct with [𝔗] at the
-    tail offset if [𝔗] is sized, else [LMTail] of the head and the tail. *)
+(** The metadata of a struct with the tail [𝔗] (not a trait object): that of the sized
+    struct with [𝔗] at the tail offset if [𝔗] is sized, else [LMTail] of the head and the
+    tail. *)
 Lemma syn_meta_tstruct L 𝔄l 𝔗 :
+  lm_hasdyn (syn_meta 𝔗) = false →
   syn_meta (tstructₛ L (𝔄l ++ [𝔗])) =
     if syn_sized 𝔗 then
       syn_meta (structₛ (tail_sized_layout (struct_hlay L (syn_mty <$> 𝔄l)) (syn_mty 𝔗)) (𝔄l ++ [𝔗]))
     else LMTail (struct_hlay L (syn_mty <$> 𝔄l)) (syn_mty <$> 𝔄l) (syn_meta 𝔗).
 Proof.
-  rewrite /= /gtail_meta fmap_app /= last_snoc removelast_last.
-  rewrite /syn_sized /syn_mty. destruct (syn_meta 𝔗) as [sm| | |] eqn:E; simpl; try done.
+  intros Hd. rewrite /= /gtail_meta fmap_app /= last_snoc removelast_last Hd.
+  rewrite /syn_sized /syn_mty. destruct (syn_meta 𝔗) as [sm| | | |] eqn:E; simpl; try done.
   - rewrite !fmap_app -!list_fmap_compose /= E. done.
   - rewrite -!list_fmap_compose. done.
   - rewrite -!list_fmap_compose. done.
@@ -1186,13 +1282,13 @@ Proof.
 Qed.
 
 (** The only unsized types are the slices, the unsized cells, the structs with a
-    tail (whose tail is then unsized) and unsized uninitialized memory. *)
+    tail (whose tail is then unsized), unsized uninitialized memory and the trait objects. *)
 Lemma syn_unsized 𝔄 : ¬ syn_sized 𝔄 →
   (∃ 𝔅, 𝔄 = sliceₛ 𝔅) ∨ (∃ lm, 𝔄 = pcellₛ lm) ∨ (∃ L 𝔄l, 𝔄 = tstructₛ L 𝔄l) ∨
-  (∃ lm, 𝔄 = uninit_lmₛ lm).
+  (∃ lm, 𝔄 = uninit_lmₛ lm) ∨ (∃ 𝔅, 𝔄 = dynₛ 𝔅).
 Proof.
   destruct 𝔄; try done; intros Hs; try (left; by eexists); try (right; left; by eexists);
-    try (right; right; right; by eexists).
+    try (right; right; right; left; by eexists); try (right; right; right; right; by eexists).
   destruct b; [right; right; left; by do 2 eexists|done].
 Qed.
 
@@ -1201,7 +1297,10 @@ Proof. rewrite /syn_sized /=. intros H. by destruct (syn_meta 𝔄). Qed.
 
 (** A struct with a tail is sized iff its tail is. *)
 Lemma syn_sized_tstruct L 𝔄l 𝔗 : syn_sized (tstructₛ L (𝔄l ++ [𝔗])) = syn_sized 𝔗.
-Proof. rewrite {1}/syn_sized syn_meta_tstruct. by destruct (syn_sized 𝔗). Qed.
+Proof.
+  rewrite /syn_sized /= /gtail_meta fmap_app /= last_snoc.
+  destruct (syn_meta 𝔗); simpl; try done; by case_match.
+Qed.
 
 Lemma syn_sized_pcell lm : syn_sized (pcellₛ lm) = lm_sized (`lm).
 Proof. done. Qed.
@@ -1223,11 +1322,12 @@ Qed.
 Lemma syn_fval_unsized {𝔄} (x: ~~𝔄) g :
   ¬ syn_sized 𝔄 → syn_fval x = Some (FVCell g) → ∃ lm, 𝔄 = pcellₛ lm.
 Proof.
-  intros Hs. destruct (syn_unsized _ Hs) as [[𝔅 ->]|[[m ->]|[(?&?&->)|[m ->]]]]; simpl.
+  intros Hs. destruct (syn_unsized _ Hs) as [[𝔅 ->]|[[m ->]|[(?&?&->)|[[m ->]|[𝔅 ->]]]]]; simpl.
   - intros (? & _ & ?)%fmap_Some_1. done.
   - by eexists.
   - intros (? & _ & ?)%fmap_Some_1. done.
-  - by destruct (ulm_val _ _).
+  - rewrite /ulm_fval. by destruct (ulm_pmeta _ _), (ulm_val _ _).
+  - done.
 Qed.
 
 Lemma syn_nocell_unsized 𝔄 : ¬ syn_sized 𝔄 → syn_nocell 𝔄 = false.
@@ -1251,6 +1351,29 @@ Proof.
   - destruct b; [|clear FIX; done]. simpl. rewrite gtail_meta_kind -fmap_last -list_fmap_compose.
     do 2 f_equal. induction l as [|𝔅 l IH]; [done|]. simpl. f_equal; [apply FIX|apply IH].
   - clear FIX. simpl. by destruct (syn_meta 𝔄).
+Qed.
+
+(** A type whose pointers are not of the kind of a trait object has no trait-object tail. *)
+Lemma syn_kind_nodyn 𝔄 : syn_kind 𝔄 ≠ MKVt → lm_hasdyn (syn_meta 𝔄) = false.
+Proof.
+  intros Hk. destruct (lm_hasdyn (syn_meta 𝔄)) eqn:E; [|done]. exfalso. apply Hk.
+  rewrite syn_kind_meta. by apply lm_hasdyn_kind.
+Qed.
+
+Lemma syn_sized_nodyn 𝔄 : syn_sized 𝔄 → lm_hasdyn (syn_meta 𝔄) = false.
+Proof. rewrite /syn_sized. by destruct (syn_meta 𝔄). Qed.
+
+(** A metadata of the kind of a trait object without a trait object is not valid (an invalid
+    tail). *)
+Lemma lm_kind_vt_invalid lm : lm_kind lm = MKVt → lm_hasdyn lm = false → ¬ lm_valid lm.
+Proof. induction lm as [| |H hms tm IH|k|]; simpl; try done. by intros -> _ []. Qed.
+
+(** The fancy value of a value of a valid type other than a trait object has no tag. *)
+Lemma syn_fval_top_valid {𝔄} (x: ~~𝔄) fv :
+  lm_hasdyn (syn_meta 𝔄) = false → lm_valid (syn_meta 𝔄) → syn_fval x = Some fv → fv_top fv = fv.
+Proof.
+  intros Hd Hv. apply syn_fval_top. rewrite syn_kind_meta. intros Hk.
+  exact (lm_kind_vt_invalid _ Hk Hd Hv).
 Qed.
 
 Lemma lm_kind_sized lm : lm_sized lm → lm_kind lm = MKThin.
@@ -1293,6 +1416,7 @@ Fixpoint sem_pmeta {𝔄} : 𝔄 → ptr_meta :=
   | sliceₛ _ => λ xs, PMLen (length xs)
   | pcellₛ lm => λ g, pcell_pmeta (lm_kind (`lm)) g
   | uninit_lmₛ lm => ulm_pmeta (lm_kind (`lm))
+  | dynₛ _ => λ x, PMVt x.1.1 x.1.2
   | gstructₛ _ u 𝔄l => λ x,
       if u then default PMThin (last (plist_to_list (pmap (λ 𝔅 x0, @sem_pmeta 𝔅 x0) x)))
       else PMThin
@@ -1370,9 +1494,10 @@ Lemma syn_vmty_slice {𝔄} (xs: ~~(sliceₛ 𝔄)) :
 Proof. rewrite /syn_vmty /syn_mty /syn_sized /=. by destruct (syn_meta 𝔄). Qed.
 
 
-(** The alignment does not depend on the value. *)
-Lemma syn_vmty_align {𝔄} (x: ~~𝔄) : mty_align (syn_vmty x) = syn_align 𝔄.
-Proof. by rewrite /syn_vmty lm_vmty_align /syn_align /syn_mty lm_align_mty. Qed.
+(** The alignment does not depend on the value, except for a trait object. *)
+Lemma syn_vmty_align {𝔄} (x: ~~𝔄) :
+  lm_hasdyn (syn_meta 𝔄) = false → mty_align (syn_vmty x) = syn_align 𝔄.
+Proof. intros Hd. by rewrite /syn_vmty lm_vmty_align // /syn_align /syn_mty lm_align_mty. Qed.
 
 (** The metadata of a pointer only depends on the abstracted value of its pointee. *)
 Lemma syn_abstract_pmeta {𝔄} (x x': ~~𝔄) : syn_abstract x = syn_abstract x' → syn_pmeta x = syn_pmeta x'.
@@ -1386,6 +1511,7 @@ Proof.
     rewrite /fields_pmeta /=. f_equal; [exact (FIX _ y y' Hy)|exact (IH x x' Hx)].
   - intros x x' H. f_equal.
     by rewrite -(length_fmap syn_abstract x) -(length_fmap syn_abstract x') H.
+  - clear FIX. intros x x' [= Heq _]. by rewrite Heq.
 Qed.
 
 Lemma fat_mty_wf : mty_wf fat_mty.
@@ -1400,6 +1526,21 @@ Proof.
   - split_and!; [done|by apply Nat.divide_mul_r|].
     repeat constructor; simpl; rewrite ?Ha; try done; apply Nat.divide_0_r.
 Qed.
+
+Lemma vt_fat_mty_wf : mty_wf vt_fat_mty.
+Proof.
+  have Hs := PTR_SIZE_pos. have Hd := PTR_ALIGN_divide.
+  have Hp := PTR_ALIGN_pow2.
+  constructor.
+  - intros [|[|i]] [|[|j]] ???? Hij Hi Hj; simplify_eq/=; lia.
+  - repeat constructor; simpl; lia.
+  - repeat constructor.
+  - split_and!; [done|by apply Nat.divide_mul_r|].
+    repeat constructor; simpl; try done; apply Nat.divide_0_r.
+Qed.
+
+Lemma ptr_mty_wf k : mty_wf (ptr_mty k).
+Proof. destruct k; [constructor|apply fat_mty_wf|apply vt_fat_mty_wf]. Qed.
 
 
 Lemma syn_layout_eq 𝔄 𝔅 :
@@ -1487,7 +1628,7 @@ Proof.
   apply last_Some in E as [l' ->]. rewrite removelast_last.
   apply Forall_app in Hl as [Hh Ht]. apply Forall_cons_1 in Ht as [Ht _].
   have Hh' : Forall mty_wf (lm_mty <$> l') by apply Forall_fmap.
-  destruct tm; simpl.
+  destruct tm; simpl; try (case_match; [apply never_mty_wf, is_pow2_1|]); simpl.
   - apply struct_mty_wf. rewrite fmap_app. apply Forall_app. split; [done|by constructor].
   - apply never_mty_wf. apply (hl_full_align_pow2 _ (lm_mty <$> l')); [by apply struct_hlay_wf|].
     exact (mty_align_pow2 _ Ht).
@@ -1495,6 +1636,7 @@ Proof.
     exact (mty_align_pow2 _ Ht).
   - apply never_mty_wf. apply (hl_full_align_pow2 _ (lm_mty <$> l')); [by apply struct_hlay_wf|].
     exact (mty_align_pow2 _ Ht).
+  - apply never_mty_wf, is_pow2_1.
 Qed.
 
 Lemma syn_mty_wf 𝔄 : mty_wf (syn_mty 𝔄).
@@ -1502,7 +1644,7 @@ Proof.
   move: 𝔄. fix FIX 1. move=> 𝔄. destruct 𝔄; simpl;
     try (clear FIX; by apply mty_wf_tuple_nil; [apply is_pow2_1|apply Nat.divide_0_r]);
     try (clear FIX; by repeat constructor);
-    try (clear FIX; destruct (syn_kind _); [constructor|apply fat_mty_wf]).
+    try (clear FIX; apply ptr_mty_wf).
   - clear FIX. apply lm_wf_mty, wf_lm_wf.
   - clear FIX. apply lm_wf_mty, wf_ulm_wf.
   - destruct b; [apply gtail_meta_mty_wf|apply struct_mty_wf];
@@ -1510,8 +1652,8 @@ Proof.
   - apply enum_mty_wf. induction l as [|𝔄 l IH]; constructor; [apply FIX|apply IH].
   - have Hw := FIX 𝔄. clear FIX. move: Hw. rewrite /syn_mty.
     destruct (syn_meta 𝔄); intros Hw; apply never_mty_wf; [by apply mty_align_pow2|apply is_pow2_1..].
-  - clear FIX. destruct m; [constructor|apply fat_mty_wf].
   - apply union_mty_wf. induction l as [|𝔄 l IH]; constructor; [apply FIX|apply IH].
+  - clear FIX. apply never_mty_wf, is_pow2_1.
 Qed.
 
 Lemma syn_mty_wf_list 𝔄l : Forall mty_wf (syn_mty <$> 𝔄l).
@@ -1529,7 +1671,8 @@ Proof.
     apply last_Some in E as [l' ->]. rewrite removelast_last.
     apply Forall_app in Hw as [_ Ht]. apply Forall_cons_1 in Ht as [Ht _].
     apply Forall_app in Hm as [Hh _].
-    destruct tm; try done; intros _; (split; [apply struct_hlay_wf; by apply Forall_fmap|by split]).
+    destruct tm; simpl; try done; try (case_match; [done|]); intros _;
+      (split; [apply struct_hlay_wf; by apply Forall_fmap|by split]).
 Qed.
 
 (** The metadata of every syntactic type is well formed. *)
@@ -1544,6 +1687,24 @@ Proof.
     + induction l as [|𝔅 l IH]; constructor; [apply FIX|apply IH].
     + clear FIX. apply Forall_fmap, Forall_true. intros. apply syn_mty_wf.
   - clear FIX. have Hw := syn_mty_wf 𝔄; move: Hw; rewrite /syn_mty /=; by destruct (syn_meta 𝔄).
+Qed.
+
+(** A struct with a tail at a valid range has no trait-object tail. *)
+Lemma tstruct_valid_nodyn {L 𝔄l 𝔗} (x: ~~(tstructₛ L (𝔄l ++ [𝔗]))) l :
+  ptr_valid_range l (mty_size (syn_vmty x)) → lm_hasdyn (syn_meta 𝔗) = false.
+Proof.
+  intros Hv. destruct (lm_hasdyn (syn_meta 𝔗)) eqn:Hd; [|done]. exfalso.
+  apply (never_size_invalid l 1); [lia|]. move: Hv.
+  rewrite /syn_vmty /= /gtail_meta fmap_app /= last_snoc.
+  destruct (syn_meta 𝔗); simpl in Hd |- *; try done; by rewrite Hd.
+Qed.
+
+(** The only metadata with a trait object is that of a trait object (no struct has a
+    trait-object tail, [lm_wf]). *)
+Lemma syn_meta_hasdyn 𝔄 : lm_hasdyn (syn_meta 𝔄) = true → ∃ u, syn_meta 𝔄 = LMDyn u.
+Proof.
+  have Hw := syn_meta_wf 𝔄. destruct (syn_meta 𝔄) as [| |H hms tm| |u]; simpl; try done; [|eauto].
+  destruct Hw as (_ & Hd & _). apply orb_false_iff in Hd as [_ ->]. done.
 Qed.
 
 (** No pointer to an unsized type is at a valid range of its static size. *)
@@ -1562,10 +1723,11 @@ Proof. apply lm_wf_vmty, syn_meta_wf. Qed.
     MiniRust type of its tail, at the tail offset (MiniRust's [compute_size_and_align] of
     [LayoutStrategy::Tuple]; for a sized tail, the layout of the sized struct). *)
 Lemma syn_vmty_tstruct {L 𝔄l 𝔗} (x: ~~(tstructₛ L (𝔄l ++ [𝔗]))) :
+  lm_hasdyn (syn_meta 𝔗) = false →
   syn_vmty x = sl_mty (tail_sized_layout (struct_hlay L (syn_mty <$> 𝔄l)) (syn_vmty (plast x)))
     ((syn_mty <$> 𝔄l) ++ [syn_vmty (plast x)]).
 Proof.
-  rewrite {1}/syn_vmty syn_pmeta_tstruct syn_meta_tstruct.
+  intros Hd. rewrite {1}/syn_vmty syn_pmeta_tstruct syn_meta_tstruct //.
   destruct (syn_sized 𝔗) eqn:Hs; [|done].
   rewrite /= /struct_mty syn_vmty_sized; [|by rewrite Hs]. rewrite fmap_app.
   apply (f_equal (λ L', sl_mty L' _)), struct_lay_tail; [apply struct_hlay_wf|].
@@ -1592,7 +1754,8 @@ Proof.
        destruct (proj1_sig _); intros ??? Hr; done. }
   2: { clear FIX. cbn [syn_mty syn_pbytes syn_meta]. by destruct (syn_meta 𝔄). }
   destruct b; cbn [syn_mty syn_pbytes syn_meta].
-  - rewrite /gtail_meta. destruct (last _) as [[sm| | |]|]; try (clear FIX; intros ??? Hr; done).
+  - rewrite /gtail_meta. destruct (last _) as [[sm| | | |]|]; try (clear FIX; intros ??? Hr; done);
+      try (clear FIX; cbn [lm_hasdyn]; case_match; intros ??? Hr; done).
     + apply struct_meta_pbytes_le.
       rewrite -!list_fmap_compose. induction l as [|𝔄 l IH]; constructor; [|apply IH].
       split; [rewrite pb_size_mty; apply syn_pbytes_size|apply FIX].
@@ -1628,7 +1791,8 @@ Proof. done. Qed.
 Lemma syn_meta_tstruct_sized L 𝔄l :
   syn_sized (tstructₛ L 𝔄l) → ∃ L', syn_meta (tstructₛ L 𝔄l) = syn_meta (structₛ L' 𝔄l).
 Proof.
-  rewrite /syn_sized /= /gtail_meta. destruct (last _) as [[sm| | |]|] eqn:E; try done; intros _.
+  rewrite /syn_sized /= /gtail_meta. destruct (last _) as [[sm| | | |]|] eqn:E; try done;
+    try (cbn [lm_hasdyn]; by case_match); intros _.
   - eexists. rewrite -!list_fmap_compose. done.
   - apply last_None, fmap_nil_inv in E as ->. by exists L.
 Qed.
@@ -1636,7 +1800,8 @@ Qed.
 Lemma gtail_meta_sized_mty L lms :
   lm_sized (gtail_meta L lms) → ∃ L', lm_mty (gtail_meta L lms) = struct_mty L' (lm_mty <$> lms).
 Proof.
-  rewrite /gtail_meta. destruct (last lms) as [[]|] eqn:E; try done; intros _; [by eexists|].
+  rewrite /gtail_meta. destruct (last lms) as [[]|] eqn:E; try done;
+    try (cbn [lm_hasdyn]; by case_match); intros _; [by eexists|].
   apply last_None in E as ->. by exists L.
 Qed.
 
@@ -1644,9 +1809,9 @@ Qed.
 Lemma ptr_val_wf {𝔄} l (x: ~~𝔄) v : ptr_val l (syn_pmeta x) = Some v → val_wf (ptr_mty (syn_kind 𝔄)) v.
 Proof.
   rewrite -(syn_kind_pmeta x) /ptr_val. case_decide; [|done].
-  destruct (syn_pmeta x); simpl; [intros [= <-]; by constructor|].
-  case_decide; [|done]. intros [= <-]. apply VTuple_wf.
-  constructor; [by constructor|]. constructor; [by constructor|]. constructor.
+  destruct (syn_pmeta x); simpl; [intros [= <-]; by constructor| |];
+    case_decide; [|done| |done]; intros [= <-]; apply VTuple_wf;
+    constructor; try (by constructor); constructor; try (by constructor); constructor.
 Qed.
 
 Lemma syn_val_wf 𝔄 (x: ~~𝔄) v : syn_val x = Some v → val_wf (syn_mty 𝔄) v.
@@ -1692,9 +1857,9 @@ Proof.
     rewrite Nat2Z.id lookup_zip_with list_lookup_fmap llookup_lookup /= Hv //.
   - clear FIX. destruct x as [l pm]. simpl. case_decide as Hk; [|done]. subst m.
     rewrite /ptr_val. case_decide; [|done].
-    destruct pm; simpl; [intros [= <-]; by constructor|]. case_decide; [|done].
-    intros [= <-]. apply VTuple_wf.
-    constructor; [by constructor|]. constructor; [by constructor|]. constructor.
+    destruct pm; simpl; [intros [= <-]; by constructor| |];
+      case_decide; [|done| |done]; intros [= <-]; apply VTuple_wf;
+      constructor; try (by constructor); constructor; try (by constructor); constructor.
   - clear FIX. intros (cs & _ & Hu)%bind_Some. rewrite /union_val in Hu.
     destruct (bool_decide _ && _) eqn:Hb; [|done]. injection Hu as <-.
     apply andb_prop in Hb as [Hb _]. apply bool_decide_eq_true in Hb. by constructor.
@@ -1951,6 +2116,10 @@ Proof.
   move: 𝔄 x. fix FIX 1. move=> 𝔄 x. destruct 𝔄; simpl; try (clear FIX; done);
     try (clear FIX; rename select wf_ulm into lm; generalize (ulm_pmeta _ x);
       destruct (proj1_sig lm); done).
+  - clear FIX. rename select wf_ulm into lm. rewrite /ulm_fval.
+    have Hk := pm_kind_ulm_pmeta (lm_kind (`lm)) x. revert Hk.
+    generalize (ulm_pmeta (lm_kind (`lm)) x). destruct (proj1_sig lm); simpl; try done.
+    by intros [] [=].
   - move=> Hl. rewrite -option_fmap_compose.
     assert (plist_to_list (pmap (λ _ x0, syn_fval x0) x) =
       fmap fv_lift <$> plist_to_list (pmap (λ _ x0, syn_val x0) x)) as ->.
@@ -2112,6 +2281,7 @@ Proof.
     f_equal; [|by apply IH].
     destruct o as [y|], o' as [y'|]; try discriminate; [|done]. injection Ho as Ho.
     by rewrite (FIX _ y y' Ho).
+  - clear FIX. simpl in Hab. injection Hab as Heq _. simpl. by rewrite Heq.
 Qed.
 
 Record syn_type_morphism (𝔄 𝔅 : syn_type) := {
@@ -2550,7 +2720,7 @@ Proof.
     { induction l as [|𝔄 l IH]; [constructor|]. move: Hl=> /= /andb_True[H Hl].
       constructor; [by apply FIX|by apply IH]. }
     clear FIX. destruct b.
-    + rewrite /gtail_meta. destruct (last _) as [[]|]; try done.
+    + rewrite /gtail_meta. destruct (last _) as [[]|]; try done; try (cbn [lm_hasdyn]; by case_match).
       unfold struct_meta; cbn [lm_cells sm_cells]. rewrite /struct_mty /sl_mty /=.
       apply concat_zip_with_nil; [done|]. by rewrite -list_fmap_compose.
       unfold struct_meta; cbn [lm_cells sm_cells]. rewrite /struct_mty /sl_mty /=. by apply concat_zip_with_nil.
@@ -2610,6 +2780,9 @@ Section syn_cells_plain.
   Definition cells_plain R 𝔄 (fv : FValue) : Prop :=
     ∀ fbs i fb, length fbs = syn_bsize 𝔄 → frepr R (syn_mty 𝔄) fbs fv → fbs !! i = Some fb →
       ¬ in_cells (syn_cells 𝔄) i → is_plain fb.
+
+  Lemma cells_plain_dyn R 𝔄 vt m fv : cells_plain R 𝔄 (FVDyn vt m fv).
+  Proof. intros fbs i fb _ Hrep. by apply frepr_nodyn in Hrep. Qed.
 
   Lemma cells_plain_lift R 𝔄 v : cells_plain R 𝔄 (fv_lift v).
   Proof.
@@ -2705,7 +2878,8 @@ Section syn_cells_plain.
     intros HR. move: 𝔄 x fv. fix FIX 1. move=> 𝔄 x fv. destruct 𝔄;
       try (clear FIX; rewrite syn_fval_nocell; [|done];
         intros (v & _ & ->)%fmap_Some_1; by apply cells_plain_lift);
-      try (clear FIX; simpl; intros [= <-]; by apply cells_plain_lift).
+      try (clear FIX; simpl; intros [= <-]; first [by apply cells_plain_lift|by apply cells_plain_dyn
+        |rewrite /ulm_fval; destruct (ulm_pmeta _ _); [apply cells_plain_lift..|apply cells_plain_dyn]]).
     - clear FIX. intros [= <-] fbs i fb Hlen Hrep Hi Hnc. exfalso.
       move: Hlen Hrep Hnc. rewrite /syn_bsize /syn_mty /syn_cells /= -wf_lm_cell.
       destruct (proj1_sig _); simpl; intros Hlen Hrep Hnc;
@@ -2842,6 +3016,8 @@ Class Isoₛ {𝔄 𝔅 : syn_type} (f : 𝔄 →ₛ 𝔅) (g : 𝔅 →ₛ 𝔄
     syn_iso_proph : Iso (syn_type_morphism_proph_fn f) (syn_type_morphism_proph_fn g) ;
     syn_iso_bytes : syn_bytes_pres f ;
     syn_iso_bincl : syn_bincl f ;
+    (* An isomorphism keeps the trait-object metadata of a value. *)
+    syn_iso_vts x : syn_vts (f ~~$ₛ x) = syn_vts x ;
 }.
 Global Existing Instance syn_iso.
 Global Existing Instance syn_iso_proph.
@@ -2862,7 +3038,11 @@ Proof.
     - typeclasses eauto. - typeclasses eauto.
     - intros x bs. simpl. by rewrite syn_iso_bytes0 syn_iso_bytes1.
     - by apply syn_bincl_compose.
+    - intros x. simpl. by rewrite syn_iso_vts1 syn_iso_vts0.
 Qed.
+
+Lemma syn_iso_vts_inv {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) g `{!Isoₛ f g} y : syn_vts (g ~~$ₛ y) = syn_vts y.
+Proof. rewrite -{2}(semi_iso' (syn_type_morphism_fn g) (syn_type_morphism_fn f) y). by rewrite syn_iso_vts. Qed.
 
 (** A value with a MiniRust value has no cells: its fancy value is the MiniRust value. *)
 Lemma syn_fval_val {𝔄} (x: ~~𝔄) v : syn_val x = Some v → syn_fval x = Some (fv_lift v).
@@ -2872,6 +3052,10 @@ Proof.
       |case_decide; by simplify_eq/=|by simplify_eq/=]);
     try (clear FIX; rename select wf_ulm into lm; generalize (ulm_pmeta _ x);
       destruct (proj1_sig lm); simpl; intros; by simplify_eq/=).
+  - clear FIX. rename select wf_ulm into lm. rewrite /ulm_fval.
+    have Hk := pm_kind_ulm_pmeta (lm_kind (`lm)) x. revert Hk.
+    generalize (ulm_pmeta (lm_kind (`lm)) x). destruct (proj1_sig lm); simpl; try done.
+    intros [] [=]; by intros [= <-].
   - intros (vs & Hvs & ->)%fmap_Some_1.
     assert (∀ vs, mapM id (plist_to_list (pmap (λ _ x0, syn_val x0) x)) = Some vs →
       mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) x)) = Some (map fv_lift vs)) as Hall.
@@ -2920,24 +3104,27 @@ Proof.
 Qed.
 
 Lemma fv_lift_tuple_of fvs :
-  Forall (λ fv, fv_cells fv = [] → ∃ v, fv = fv_lift v) fvs → fv_cells (FVTuple fvs) = [] →
-  ∃ v, FVTuple fvs = fv_lift v.
+  Forall (λ fv, fv_cells fv = [] → fv_nodyn fv → ∃ v, fv = fv_lift v) fvs →
+  fv_cells (FVTuple fvs) = [] → fv_nodyn (FVTuple fvs) → ∃ v, FVTuple fvs = fv_lift v.
 Proof.
   induction 1 as [|fv fvs Hfv _ IH]; [by exists (VTuple [])|].
-  simpl. intros [Hc1 Hc2]%app_eq_nil. destruct (Hfv Hc1) as [v ->].
-  destruct (IH Hc2) as [w Hw]. destruct w as [| | |ws| |]; simplify_eq/=. by exists (VTuple (v :: ws)).
+  simpl. intros [Hc1 Hc2]%app_eq_nil [Hn1 Hn2]%andb_True. destruct (Hfv Hc1 Hn1) as [v ->].
+  destruct (IH Hc2 Hn2) as [w Hw]. destruct w as [| | |ws| |]; simplify_eq/=. by exists (VTuple (v :: ws)).
 Qed.
 
-(** A fancy value of a value without cells is the lift of a MiniRust value. *)
-Lemma syn_fval_nocells_lift {𝔄} (x: ~~𝔄) fv : syn_fval x = Some fv → fv_cells fv = [] → ∃ v, fv = fv_lift v.
+(** A fancy value of a value without cells (and without trait objects) is the lift of a
+    MiniRust value. *)
+Lemma syn_fval_nocells_lift {𝔄} (x: ~~𝔄) fv :
+  syn_fval x = Some fv → fv_cells fv = [] → fv_nodyn fv → ∃ v, fv = fv_lift v.
 Proof.
   move: 𝔄 x fv. fix FIX 1. move=> 𝔄 x fv. destruct 𝔄; cbn [syn_fval];
-    try (clear FIX; intros (v & _ & ->)%fmap_Some_1 _; by exists v);
-    try (clear FIX; intros [= <-] _; by eexists).
+    try (clear FIX; intros (v & _ & ->)%fmap_Some_1 _ _; by exists v).
   - clear FIX. by intros [= <-].
+  - clear FIX. intros [= <-] _. rewrite /ulm_fval.
+    destruct (ulm_pmeta _ x); simpl; [intros _; by eexists|intros _; by eexists|by intros []].
   - intros (fvs & Hfvs & ->)%fmap_Some_1.
     assert (∀ fvs, mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) x)) = Some fvs →
-      Forall (λ fv, fv_cells fv = [] → ∃ v, fv = fv_lift v) fvs) as Hall.
+      Forall (λ fv, fv_cells fv = [] → fv_nodyn fv → ∃ v, fv = fv_lift v) fvs) as Hall.
     { clear Hfvs fvs. induction l as [|𝔄 l IH]; intros fvs.
       { simpl. intros [= <-]. constructor. }
       destruct x as [x xl]. simpl.
@@ -2946,18 +3133,18 @@ Proof.
       simpl. intros [= <-]. constructor; [exact (FIX _ x f Hf)|exact (IH xl fs Hfs)]. }
     clear FIX. by apply fv_lift_tuple_of, Hall.
   - assert (∀ (i: fin (length l)) (x0 : ~~ (l !!ₗ i)) fv0,
-      syn_fval x0 = Some fv0 → fv_cells fv0 = [] → ∃ v, fv0 = fv_lift v) as Hall.
+      syn_fval x0 = Some fv0 → fv_cells fv0 = [] → fv_nodyn fv0 → ∃ v, fv0 = fv_lift v) as Hall.
     { clear x. induction l as [|𝔄0 l IH]; intros i; [inv_fin i|].
       inv_fin i; [intros x0 fv0; by apply (FIX _ x0)|by apply IH]. }
     clear FIX.
     replace x with (of_xsum (to_xsum x)); last by rewrite semi_iso'.
     destruct (to_xsum x) as [i x0]. simpl. rewrite !psum_map1_pinj !to_xsum_pinj.
-    intros (d & Hd & ->)%fmap_Some_1 Hc. simpl in Hc. destruct (Hall i x0 d Hd Hc) as [v ->].
+    intros (d & Hd & ->)%fmap_Some_1 Hc Hn. simpl in Hc, Hn. destruct (Hall i x0 d Hd Hc Hn) as [v ->].
     by exists (VVariant (Z.of_nat (fin_to_nat i)) v).
   - intros (fvs & Hfvs & ->)%fmap_Some_1. apply fv_lift_tuple_of. apply mapM_Some in Hfvs.
     induction Hfvs as [|y fv0 ys fvs Hy _ IH]; constructor; [exact (FIX _ y fv0 Hy)|exact IH].
   - clear FIX. destruct x as [cs ovs]. cbn [fst snd].
-    intros (ces & -> & Hces & Hok)%union_fval_spec Hc.
+    intros (ces & -> & Hces & Hok)%union_fval_spec Hc _.
     destruct (ucell_entries_spec _ _ Hces) as (H1 & _ & _ & _).
     destruct ces as [|e ces].
     2:{ exfalso. destruct (H1 0%nat e eq_refl) as [_ Hne]. simpl in Hc. by apply app_eq_nil in Hc as [? _]. }
@@ -2969,6 +3156,7 @@ Proof.
     apply list_eq. intros q. rewrite !list_lookup_map.
     destruct (c !! q) as [[g|b]|] eqn:Hq; [|done|done].
     exfalso. destruct (Hlab k c ch q g Hk Hch Hq) as (f & Hf & _). by apply elem_of_nil in Hf.
+  - clear FIX. by intros [= <-] _ [].
 Qed.
 
 (** * Union values and the effective layout of a union

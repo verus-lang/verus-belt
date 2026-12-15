@@ -2495,7 +2495,7 @@ Section slice_view.
     destruct (lty_sshape_fold lt Hsh) as [ty Hf]. rewrite Hf. iIntros "#V".
     have ? : Sized _ := He.
     destruct Hok as [Hv [Hz|(_ & Hpv & Hal & _)]]; [by apply syn_sized_slice in Hz|].
-    rewrite -(syn_vbsize_pmeta y' x Hpm) in Hv. rewrite -Hpm in Hpv. rewrite syn_align_slice in Hal.
+    rewrite -(syn_vbsize_pmeta y' x Hpm) in Hv. rewrite -Hpm in Hpv. apply lm_vmty_aligned in Hal. rewrite syn_align_slice in Hal.
     iApply shr_view_slice_of_slice_view; [done|done|done|by apply array_len_of_range|].
     by iApply "V".
   Qed.
@@ -4096,10 +4096,14 @@ Section unblock.
       iFrame "B". iIntros "B". iSplit; [done|]. iExists R0, fv0. by iFrame. }
     iAssert (@[κh] &&{↑NllftG; gn + 1}&&> lty_bfacts (OfTy ty) (inl (PlaceIn x')) fbs)%I as "#GBf".
     { iApply (lguards_weaken_later _ _ _ 1); [lia|].
-      iApply (guards_pers_weaken with "Gb"). cbn [lty_bfacts]. destruct (syn_sized ℭ); [|by iIntros].
+      iApply (guards_pers_weaken with "Gb"). cbn [lty_bfacts].
+      destruct (syn_sized ℭ) eqn:Hsz; [|by iIntros].
       rewrite /pbfrepr. iIntros "(_ & %R0 & %fv0 & _ & %Hf0 & C)".
       destruct Hf0 as ((_ & fv' & Hfv' & Hrep) & HR0 & Hfv0). rewrite Hfv0 in Hfv'.
-      injection Hfv' as <-. iDestruct (gcells_greg with "C") as "#G"; [exact Hrep|].
+      injection Hfv' as <-.
+      have Htop := ty_fval_top ty x' fv0 ltac:(by rewrite syn_kind_sized ?Hsz) Hfv0.
+      rewrite Htop in Hrep. rewrite Htop.
+      iDestruct (gcells_greg with "C") as "#G"; [exact Hrep|].
       iExists R0, fv0. iFrame "G". iPureIntro. rewrite prfn_wit_inl.
       split_and!; [done|by rewrite (ty_fval_eq ty)|by rewrite (ty_vmty_eq ty)|].
       intros n' π. by rewrite prfn_bmask_inl. }
@@ -4114,13 +4118,14 @@ Section unblock.
       all: try (intros n' π; rewrite prfn_bmask_inl /PlaceGhost /= Forall_fmap;
         apply Forall_forall; intros ??; by eexists).
       - destruct Hfv1 as (fv' & _ & Hrep). rewrite -ty_vmty_eq in Hrep.
-        rewrite Hlfb /ty_vsize -ty_vmty_eq -(syn_vbsize_vmty R1 x' fbs fv') //.
+        rewrite Hlfb /ty_vsize -ty_vmty_eq -(syn_vbsize_vmty R1 x' fbs (fv_top fv')) //.
         apply syn_vbsize_pmeta. by rewrite Hpmx.
       - intros Hs j Hj. apply elem_of_seq in Hj. rewrite syn_vbsize_sized //. lia.
       - intros n' π. by rewrite prfn_bmask_inl.
       - intros Hs Hn. rewrite syn_nocellv_sized // in Hn. destruct Hfv1 as (fv' & Hfv' & Hrep).
         rewrite -ty_fval_eq syn_fval_nocell // in Hfv'.
-        apply fmap_Some_1 in Hfv' as (v & _ & ->). destruct (frepr_lift _ _ _ _ Hrep) as (bs & -> & _).
+        apply fmap_Some_1 in Hfv' as (v & _ & ->). rewrite fv_top_lift in Hrep.
+        destruct (frepr_lift _ _ _ _ Hrep) as (bs & -> & _).
         apply fbs_plain_fmap. }
     iDestruct "Cl" as "[_ Cl]".
     iDestruct ("Cl" $! (OfTy ty) PatLeaf (inl (PlaceIn x')) d1 g2 dn gn fbs

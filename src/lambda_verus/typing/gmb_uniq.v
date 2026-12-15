@@ -28,11 +28,12 @@ settles the lend if the owner has not moved yet). So the owner can move after [�
 lender, and without a guard for the lifetime of the contents.
 
 The instance and the types are abstract, related by an interface:
-- the contents [c l fv] of the instance are the fancy root bytes of [ty] at [l] ([rfbytes],
-  [Hc], [Hb]);
+- the contents [c l (fv_top fv)] of the instance are the fancy root bytes of [ty] at [l]
+  ([rfbytes], [Hc], [Hb]): the instance holds the fancy value without the tag of a trait
+  object ([fv_top]), the bytes of the concrete value;
 - the permission type has trivial bytes ([Hpf], [Hpz]: its frozen bytes are empty, and
   [Hpb]: they are related to every value [fp v]);
-- its ownership predicate at [fv y] is the permission [gmb_b γ (ty_fval y)] and the ownership
+- its ownership predicate at [fv y] is the permission [gmb_b γ (fv_top (ty_fval y))] and the ownership
   predicate of [ty] at [y] ([HGf], which may settle a claim, and [HGb]; they are persistent
   hypotheses, so that they may depend on persistent facts such as the registry entry of the
   instance);
@@ -52,15 +53,15 @@ Section gmb_uniq.
       (fvp: FValue) γ (l lp: loc) (y: ~~𝔄) ξi d g idx κ tid E G n :
     Timeless G → (∃ fpi: 𝔄p → 𝔄, ∀ v, fpi (fp v) = v) → (∀ y π, vπ (fv y) π = fp (vπ y π)) →
     lazyE ⊆ E → gmb_bmask γ = lazyB →
-    (∀ fv0, ty.(ty_fval) y = Some fv0 → c l fv0 ⊢ rbytes ty y l) →
-    (∀ fv0, rfbytes ty (syn_pmeta y) l fv0 ⊢ c l fv0) →
+    (∀ fv0, ty.(ty_fval) y = Some fv0 → c l (fv_top fv0) ⊢ rbytes ty y l) →
+    (∀ fv0, rfbytes ty (syn_pmeta y) l fv0 ⊢ c l (fv_top fv0)) →
     (∀ v, pty.(ty_fval) v = Some fvp) → (∀ v, ⊢ vbytes_frz pty lp v []) →
     (∀ v, pbrel (fp v) []) →
     llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ gmb_inv ce γ -∗
     □ (∀ y' d' g', ty_gho_own pty (fv y') d' g' tid ={lazyE}=∗
-       ∃ fv0, ⌜ty.(ty_fval) y' = Some fv0⌝ ∗ gmb_b γ fv0 ∗ ty_gho_own ty y' d' g' tid) -∗
+       ∃ fv0, ⌜ty.(ty_fval) y' = Some fv0⌝ ∗ gmb_b γ (fv_top fv0) ∗ ty_gho_own ty y' d' g' tid) -∗
     □ (∀ y' d' g' fv0, ⌜ty.(ty_fval) y' = Some fv0⌝ -∗ ⌜syn_pmeta y' = syn_pmeta y⌝ -∗
-       gmb_b γ fv0 ∗ ty_gho_own ty y' d' g' tid -∗ ty_gho_own pty (fv y') d' g' tid) -∗
+       gmb_b γ (fv_top fv0) ∗ ty_gho_own ty y' d' g' tid -∗ ty_gho_own pty (fv y') d' g' tid) -∗
     (@[κ] &&{↑NllftG; n}&&> gmb_a γ l) -∗ κ ⊑ ty_lft pty -∗ ty_lft pty ⊑ ty_lft ty -∗
     (G &&{↑NllftG}&&> @[κ]) -∗ G -∗ £ 5 -∗ £ n -∗ £ (1 + n) -∗
     uniq_body pty (fv y) ξi d g idx κ tid lp ={E}=∗ ∃ ζi ζidx,
@@ -92,7 +93,7 @@ Section gmb_uniq.
       { iApply (guards_transitive with "G'k In"). }
       iDestruct ("HGf" with "GhoP") as "X".
       iMod (fupd_mask_mono with "X") as (fv0 Hfv0) "[B GhoC]"; [done|].
-      iModIntro. iFrame "G'". iExists fv0. iFrame "B". iIntros "C".
+      iModIntro. iFrame "G'". iExists (fv_top fv0). iFrame "B". iIntros "C".
       iDestruct (Hc with "C") as "Pt"; [done|].
       iEval (rewrite /rbytes vbytes_own_frz) in "Pt". iDestruct "Pt" as (fbs) "Pt".
       iDestruct (vbytes_frz_pbrel with "Pt") as %Hfbs.
@@ -116,7 +117,7 @@ Section gmb_uniq.
       iModIntro.
       iExists (pat_ok κ p ∗ leaf_contents κ ty (syn_pmeta y) p r (λ π, (wζ' π).1)
         (λ π, (wζ' π).2.1) d1 g1 tid l)%I,
-        (λ fv', ⌜∃ x0, ty.(ty_fval) x0 = Some fv' ∧ syn_pmeta x0 = syn_pmeta y⌝ ∗
+        (λ t, ∃ fv', ⌜fv_top fv' = t⌝ ∗ ⌜∃ x0, ty.(ty_fval) x0 = Some fv' ∧ syn_pmeta x0 = syn_pmeta y⌝ ∗
           ∃ fbs', ⌜∀ x1, ty.(ty_fval) x1 = Some fv' → ∀ π, pbrel (vπ x1 π) fbs'⌝ ∗
           guarded_upd lazyE @[ty_lft ty]
           (∃ d' g', ⧖(S d' `max` g') ∗ ofty_gho 0 ty lrn fv' d' g' tid))%I.
@@ -130,9 +131,10 @@ Section gmb_uniq.
         iMod (leaf_contents_unblock with "LFT Ok †κ C") as (fv' fbs') "[B Upd]".
         iDestruct "B" as (x0 Hx0 Hpm) "B".
         iDestruct (vbytes_frz_pbrel_all with "B") as %Hall.
-        iAssert (c l fv') with "[B]" as "C".
+        iAssert (c l (fv_top fv')) with "[B]" as "C".
         { iApply Hb. iExists x0. do 2 (iSplit; [done|]). by iApply vbytes_frz_own. }
-        iModIntro. iExists fv'. iFrame "C". iSplit; [iPureIntro; by exists x0|].
+        iModIntro. iExists (fv_top fv'). iFrame "C". iExists fv'. iSplit; [done|].
+        iSplit; [iPureIntro; by exists x0|].
         iExists fbs'. iSplit. { iPureIntro. intros x1 Hx1. apply Hall. by rewrite Hx1 Hx0. }
         iApply (guarded_upd_mono with "[] Upd"). iIntros "(%d' & %g' & ⧖' & Gh) !>".
         iExists d', g'. iFrame "⧖'". by iApply ofty_gho_b_gho. }
@@ -149,7 +151,7 @@ Section gmb_uniq.
       { iExists (fv y'.1). iSplit; [done|]. iSplit; [iPureIntro; apply syn_pmeta_eq_sized|].
         iApply Hpz. }
       iIntros (G'' ?) "#G''ty G''".
-      iMod (gmb_claim_take with "GI Cl") as (fv') "[B [%Hx0 (%fbs' & %Hall & R)]]".
+      iMod (gmb_claim_take with "GI Cl") as (t) "[B (%fv' & <- & %Hx0 & %fbs' & %Hall & R)]".
       { rewrite Hbm /lazyE /lazyB. solve_ndisj. }
       iMod (guarded_upd_run with "[] G'' R") as "[$ (%d' & %g' & #⧖' & %x' & %Hx' & Rel & GhoC)]";
         [done| |].

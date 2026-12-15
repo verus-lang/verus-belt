@@ -1568,7 +1568,7 @@ Section ltype_own.
   Proof.
     destruct (decide (syn_sized 𝔄)) as [Hs|Hs].
     - have ? : Sized 𝔄 := Hs. rewrite ty_vvalid_sized_syn syn_vbsize_sized //.
-    - destruct (syn_unsized _ Hs) as [[𝔅 ->]|[[m ->]|[(H & 𝔄l & ->)|[m ->]]]]; intros Hv%ty_vvalid_range;
+    - destruct (syn_unsized _ Hs) as [[𝔅 ->]|[[m ->]|[(H & 𝔄l & ->)|[[m ->]|[𝔐 ->]]]]]; intros Hv%ty_vvalid_range;
         [|by rewrite /ty_vsize -ty_vmty_eq in Hv..].
       rewrite /ty_vsize -ty_vmty_eq in Hv.
       destruct (decide (syn_sized 𝔅)) as [H𝔅|H𝔅].
@@ -1597,7 +1597,7 @@ Section ltype_own.
   Lemma ty_vvalid_vsized {𝔄} (ty: type 𝔄) l x : ty_vvalid ty l x → syn_vsized 𝔄.
   Proof.
     destruct (decide (syn_sized 𝔄)) as [Hs|Hs]; [intros _; by apply syn_vsized_sized|].
-    destruct (syn_unsized _ Hs) as [[𝔅 ->]|[[m ->]|[(H & 𝔄l & ->)|[m ->]]]]; intros Hv%ty_vvalid_range;
+    destruct (syn_unsized _ Hs) as [[𝔅 ->]|[[m ->]|[(H & 𝔄l & ->)|[[m ->]|[𝔐 ->]]]]]; intros Hv%ty_vvalid_range;
       [|done..].
     rewrite /ty_vsize -ty_vmty_eq in Hv. rewrite /syn_vsized.
     destruct (decide (syn_sized 𝔅)) as [H𝔅|H𝔅]; [done|].
@@ -1613,9 +1613,10 @@ Section ltype_own.
     intros H𝔄 Hl Hpm. destruct (decide (syn_sized 𝔄)) as [Hs|Hs].
     - have ? : Sized 𝔄 := Hs. rewrite ty_vvalid_sized_syn. by rewrite syn_vbsize_sized in Hl.
     - rewrite ty_vvalid_unsized //. split; [|done].
-      destruct (syn_unsized _ Hs) as [[𝔅 ->]|[[m ->]|[(H & 𝔄l & ->)|[m ->]]]].
+      destruct (syn_unsized _ Hs) as [[𝔅 ->]|[[m ->]|[(H & 𝔄l & ->)|[[m ->]|[𝔐 ->]]]]].
       all: rewrite /ty_vsize -ty_vmty_eq.
       + by rewrite syn_vmty_slice // mty_size_array.
+      + by rewrite /syn_vbsize in Hl.
       + by rewrite /syn_vbsize in Hl.
       + by rewrite /syn_vbsize in Hl.
       + by rewrite /syn_vbsize in Hl.
@@ -1632,19 +1633,40 @@ Section ltype_own.
       slice). *)
   Definition oroot_ok {𝔄} (l: loc) (x: ~~𝔄) : Prop :=
     ptr_valid_range l (syn_vbsize x) ∧
-    (syn_sized 𝔄 ∨ syn_kind 𝔄 = MKLen ∧ pm_valid (syn_pmeta x) ∧ loc_aligned l (syn_align 𝔄) ∧
-      syn_vsized 𝔄).
+    (syn_sized 𝔄 ∨ syn_kind 𝔄 ≠ MKThin ∧ pm_valid (syn_pmeta x) ∧
+      loc_aligned l (mty_align (syn_vmty x)) ∧ syn_vsized 𝔄).
   Definition oroot_blk {𝔄} (n: nat) (x: ~~𝔄) : nat := if syn_sized 𝔄 then n else syn_vbsize x.
   Definition oroot_fr {𝔄} (n: nat) (x: ~~𝔄) (l: loc) : iProp Σ :=
-    freeable_sz (oroot_blk n x) (syn_vbsize x) l.
+    freeable_sz (oroot_blk n x) (syn_vbsize x) l ∗ ▷ pm_vt_own (syn_pmeta x).
+  (* Opaque to the proof mode, so that the later of the vtable stays when laters are stripped
+     from a context. *)
+  Global Typeclasses Opaque oroot_fr.
+
+  (** The value-dependent alignment gives the static one (1 for a trait object). *)
+  Lemma lm_vmty_aligned 𝔄 l pm :
+    loc_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm)) → loc_aligned l (syn_align 𝔄).
+  Proof.
+    destruct (lm_hasdyn (syn_meta 𝔄)) eqn:Hd.
+    - intros _. destruct (syn_meta_hasdyn 𝔄 Hd) as [u Hu].
+      rewrite /syn_align /syn_mty Hu /=. apply loc_aligned_1.
+    - by rewrite lm_vmty_align // /syn_align /syn_mty lm_align_mty.
+  Qed.
+
+  (** Without a trait object, the value-dependent alignment is the static one. *)
+  Lemma lm_vmty_aligned_nodyn 𝔄 l pm :
+    syn_kind 𝔄 ≠ MKVt →
+    loc_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm)) ↔ loc_aligned l (syn_align 𝔄).
+  Proof.
+    intros Hk. by rewrite lm_vmty_align ?syn_kind_nodyn // /syn_align /syn_mty lm_align_mty.
+  Qed.
 
   Lemma oroot_ok_pmeta {𝔄} l (x x': ~~𝔄) :
     syn_pmeta x' = syn_pmeta x → oroot_ok l x' ↔ oroot_ok l x.
-  Proof. intros H. by rewrite /oroot_ok (syn_vbsize_pmeta x' x) // H. Qed.
+  Proof. intros H. by rewrite /oroot_ok /syn_vmty (syn_vbsize_pmeta x' x) // H. Qed.
 
   Lemma oroot_fr_pmeta {𝔄} n (x x': ~~𝔄) l :
     syn_pmeta x' = syn_pmeta x → oroot_fr n x' l = oroot_fr n x l.
-  Proof. intros H. by rewrite /oroot_fr /oroot_blk (syn_vbsize_pmeta x' x). Qed.
+  Proof. intros H. by rewrite /oroot_fr /oroot_blk (syn_vbsize_pmeta x' x) H. Qed.
 
   Lemma oroot_ok_sized {𝔄} `{!Sized 𝔄} l (x: ~~𝔄) :
     oroot_ok l x ↔ ptr_valid_range l (syn_bsize 𝔄).
@@ -1654,9 +1676,10 @@ Section ltype_own.
   Qed.
 
   Lemma oroot_fr_sized {𝔄} `{!Sized 𝔄} n (x: ~~𝔄) l :
-    oroot_fr n x l = freeable_sz n (syn_bsize 𝔄) l.
+    oroot_fr n x l ⊣⊢ freeable_sz n (syn_bsize 𝔄) l.
   Proof.
-    rename select (Sized 𝔄) into Hs. rewrite /oroot_fr /oroot_blk syn_vbsize_sized //.
+    rename select (Sized 𝔄) into Hs.
+    rewrite /oroot_fr /oroot_blk syn_vbsize_sized // syn_pmeta_sized // /pm_vt_own /= bi.later_emp bi.sep_emp.
     move: Hs. rewrite /Sized. by destruct (syn_sized 𝔄).
   Qed.
 
@@ -2366,9 +2389,9 @@ Section ltype_own.
   Lemma oroot_fat_meta {𝔄} (ty: type 𝔄) (r: prfn 𝔄) l :
     oroot_ok l (prfn_wit r) → fat_meta ty r (prfn_wit r) l.
   Proof.
-    intros [_ Hk]. split; [done|]. destruct Hk as [Hs|(_ & ? & ? & _)].
+    intros [_ Hk]. split; [done|]. destruct Hk as [Hs|(_ & ? & Hal & _)].
     - split; [|by left]. move: Hs. rewrite /prfn_pmeta. intros Hs. by rewrite syn_pmeta_sized.
-    - split; [done|]. right. by rewrite ty_align_eq.
+    - split; [done|]. right. rewrite ty_align_eq. by eapply lm_vmty_aligned.
   Qed.
 
   Lemma cpd_meta_change {𝔄} (ty: type 𝔄) r r' x₀ l :
@@ -5178,6 +5201,7 @@ Section unfold.
         else syn_bsize (gstructₛ L u 𝔄l)
     | pcellₛ lm => mty_size (lm_vmty (syn_meta (pcellₛ lm)) pm)
     | uninit_lmₛ lm => mty_size (lm_vmty (syn_meta (uninit_lmₛ lm)) pm)
+    | dynₛ 𝔐 => mty_size (lm_vmty (syn_meta (dynₛ 𝔐)) pm)
     | 𝔄' => syn_bsize 𝔄'
     end.
 
@@ -5199,37 +5223,38 @@ Section unfold.
     intros Hv Hk. destruct 𝔄; try done.
     - by match goal with b: bool |- _ => destruct b end.
     - match goal with |- context [sliceₛ ?𝔅] => move: Hv Hk; rewrite /= /slice_meta;
-        rewrite /syn_sized /syn_bsize /syn_mty; destruct (syn_meta 𝔅) as [em| | |] end;
+        rewrite /syn_sized /syn_bsize /syn_mty; destruct (syn_meta 𝔅) as [em| | | |] end;
         [|done..]. intros _.
-      destruct pm as [|n]; [done|]. intros _. cbn [lm_vmty]. by rewrite mty_size_array.
+      destruct pm as [|n|]; [done| |done]. intros _. cbn [lm_vmty]. by rewrite mty_size_array.
   Qed.
 
   (** MiniRust's [ComputeSize] ([SizeOfOp]) of the layout of [𝔄] ([lm_strategy]), at the
       metadata [pm] of a pointer to a valid pointee: the size [syn_msize 𝔄 pm] and the alignment
       ([design_docs/nested-box-slice-places.md]). *)
-  Lemma ls_size_align_msize 𝔄 pm l :
-    syn_vsized 𝔄 → pm_kind pm = syn_kind 𝔄 → ptr_valid_range l (syn_msize 𝔄 pm) →
-    ls_size_align (lm_strategy (syn_meta 𝔄)) (pm_mval pm) = Some (syn_msize 𝔄 pm, syn_align 𝔄).
+  Lemma ls_size_align_msize vtl 𝔄 pm l :
+    syn_vsized 𝔄 → pm_kind pm = syn_kind 𝔄 → syn_kind 𝔄 ≠ MKVt → ptr_valid_range l (syn_msize 𝔄 pm) →
+    ls_size_align vtl (lm_strategy (syn_meta 𝔄)) (pm_mval pm) = Some (syn_msize 𝔄 pm, syn_align 𝔄).
   Proof.
-    intros Hv Hk Hr. rewrite (syn_msize_vmty 𝔄 pm) // in Hr |- *.
-    rewrite ls_size_align_lm; [|by rewrite -syn_kind_meta|by eapply lm_vmty_invalid_size].
+    intros Hv Hk Hnd Hr. rewrite (syn_msize_vmty 𝔄 pm) // in Hr |- *.
+    rewrite ls_size_align_lm;
+      [|by rewrite -syn_kind_meta|by apply syn_kind_nodyn|by eapply lm_vmty_invalid_size].
     by rewrite /syn_align /syn_mty lm_align_mty.
   Qed.
 
   Definition oroot_okm (𝔄: syn_type) (l: loc) (pm: ptr_meta) : Prop :=
     ptr_valid_range l (syn_msize 𝔄 pm) ∧
-    (syn_sized 𝔄 ∨ syn_kind 𝔄 = MKLen ∧ pm_valid pm ∧ loc_aligned l (syn_align 𝔄) ∧ syn_vsized 𝔄) ∧
+    (syn_sized 𝔄 ∨ syn_kind 𝔄 ≠ MKThin ∧ pm_valid pm ∧
+      loc_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm)) ∧ syn_vsized 𝔄) ∧
     pm_kind pm = syn_kind 𝔄.
   Definition oroot_frm (𝔄: syn_type) (n: nat) (pm: ptr_meta) (l: loc) : iProp Σ :=
-    freeable_sz (if syn_sized 𝔄 then n else syn_msize 𝔄 pm) (syn_msize 𝔄 pm) l.
+    freeable_sz (if syn_sized 𝔄 then n else syn_msize 𝔄 pm) (syn_msize 𝔄 pm) l ∗ ▷ pm_vt_own pm.
+  Global Typeclasses Opaque oroot_frm.
 
   Lemma oroot_ok_m {𝔄} l (x: ~~𝔄) : oroot_ok l x ↔ oroot_okm 𝔄 l (syn_pmeta x).
-  Proof. rewrite /oroot_ok /oroot_okm syn_vbsize_msize syn_kind_pmeta. naive_solver. Qed.
+  Proof. rewrite /oroot_ok /oroot_okm /syn_vmty syn_vbsize_msize syn_kind_pmeta. naive_solver. Qed.
   Lemma oroot_fr_m {𝔄} n (x: ~~𝔄) l : oroot_fr n x l = oroot_frm 𝔄 n (syn_pmeta x) l.
   Proof. by rewrite /oroot_fr /oroot_frm /oroot_blk syn_vbsize_msize. Qed.
 
-  Lemma oroot_frm_sized 𝔄 n pm l : syn_sized 𝔄 → oroot_frm 𝔄 n pm l = freeable_sz n (syn_bsize 𝔄) l.
-  Proof. intros Hs. rewrite /oroot_frm syn_msize_sized //. move: Hs. by destruct (syn_sized 𝔄). Qed.
 
   Lemma oroot_val_sized {𝔄} `{!Sized 𝔄} (x: ~~𝔄) l : ptr_value l (syn_pmeta x) = VPtr l.
   Proof. rename select (Sized 𝔄) into Hs. by rewrite syn_pmeta_sized. Qed.
@@ -5245,20 +5270,21 @@ Section unfold.
 
   Lemma oroot_ok_vvalid {𝔄} (ty: type 𝔄) l (x: ~~𝔄) :
     ty_vsize ty x = syn_vbsize x →
-    oroot_ok l x ↔ ty_vvalid ty l x ∧ (syn_sized 𝔄 ∨ syn_kind 𝔄 = MKLen ∧ loc_aligned l (ty_align ty)).
+    oroot_ok l x ↔ ty_vvalid ty l x ∧
+      (syn_sized 𝔄 ∨ syn_kind 𝔄 ≠ MKThin ∧ loc_aligned l (mty_align (ty_vmty ty x))).
   Proof.
     intros Hsz. split.
     - intros Hok. split; [by apply oroot_ok_ty_vvalid|].
-      destruct Hok as [_ [?|(? & _ & ? & _)]]; [by left|right; split; [done|by rewrite ty_align_eq]].
+      destruct Hok as [_ [?|(? & _ & ? & _)]]; [by left|right; split; [done|by rewrite -ty_vmty_eq]].
     - intros [Hv Hk]. have Hvs := ty_vvalid_vsized ty l x Hv. have Hpm := ty_vvalid_pm_valid ty l x Hv.
       split; [by apply (ty_vvalid_vbsize ty)|].
       destruct Hk as [?|[? Hal]]; [by left|right; split_and!; [done|done| |done]].
-      by rewrite -(ty_align_eq ty).
+      by rewrite (ty_vmty_eq ty).
   Qed.
 
   Lemma oroot_fr_own_blk {𝔄} n (ty: type 𝔄) (x: ~~𝔄) l :
     ty_vsize ty x = syn_vbsize x →
-    oroot_fr n x l = freeable_sz (own_blk n ty x) (ty_vsize ty x) l.
+    oroot_fr n x l = (freeable_sz (own_blk n ty x) (ty_vsize ty x) l ∗ ▷ pm_vt_own (syn_pmeta x))%I.
   Proof. intros Hsz. by rewrite /oroot_fr /oroot_blk /own_blk Hsz. Qed.
 
   (** Root bytes are at the size of their value ([syn_vbsize]; a slice of unsized elements has
@@ -5267,7 +5293,7 @@ Section unfold.
   Proof.
     iIntros "B". destruct (decide (syn_sized 𝔄)) as [Hs|Hs].
     { iPureIntro. have ?: Sized 𝔄 := Hs. by rewrite ty_vsize_sized syn_vbsize_sized // ty_bsize_eq. }
-    destruct (syn_unsized _ Hs) as [[𝔅 ->]|[[m ->]|[(H & 𝔄l & ->)|[m ->]]]];
+    destruct (syn_unsized _ Hs) as [[𝔅 ->]|[[m ->]|[(H & 𝔄l & ->)|[[m ->]|[𝔐 ->]]]]];
       [|iPureIntro; by rewrite /ty_vsize -ty_vmty_eq..].
     destruct (decide (syn_sized 𝔅)) as [H𝔅|H𝔅].
     - iPureIntro. by rewrite /ty_vsize -ty_vmty_eq syn_vmty_slice // mty_size_array.
@@ -5291,16 +5317,19 @@ Section unfold.
   Proof.
     iIntros "B % Fr". iDestruct (vbytes_frz_vsize with "B") as %Hsz.
     rewrite (oroot_ok_vvalid ty) // (oroot_fr_own_blk n ty) // in H |- *.
-    iFrame. iPureIntro. naive_solver.
+    iDestruct "Fr" as "[$ _]". iFrame. iPureIntro. naive_solver.
   Qed.
 
+  (** Back, with the vtable of the metadata (from the ownership of the pointee,
+      [ty_gho_own_pm_vt], under the later of the pointee). *)
   Lemma oroot_own_ty_frz_inv {𝔄} n (ty: type 𝔄) l x fbs :
-    syn_sized 𝔄 ∨ syn_kind 𝔄 = MKLen →
+    syn_sized 𝔄 ∨ syn_kind 𝔄 ≠ MKThin →
     vbytes_frz ty l x fbs -∗ freeable_sz (own_blk n ty x) (ty_vsize ty x) l -∗ ⌜ty_vvalid ty l x⌝ -∗
-    vbytes_frz ty l x fbs ∗ ⌜oroot_ok l x⌝ ∗ oroot_fr n x l.
+    ▷ pm_vt_own (syn_pmeta x) -∗ vbytes_frz ty l x fbs ∗ ⌜oroot_ok l x⌝ ∗ oroot_fr n x l.
   Proof.
-    iIntros (Hk) "B Fr %". iDestruct (vbytes_frz_vsize with "B") as %Hsz.
-    iAssert ⌜loc_aligned l (ty_align ty)⌝%I as %Hal; [by iDestruct "B" as "[$ _]"|].
+    iIntros (Hk) "B Fr % Vt". iDestruct (vbytes_frz_vsize with "B") as %Hsz.
+    iAssert ⌜loc_aligned l (mty_align (ty_vmty ty x))⌝%I as %Hal.
+    { by iDestruct "B" as "[%Hal _]". }
     rewrite (oroot_ok_vvalid ty) // (oroot_fr_own_blk n ty) //.
     iFrame. iPureIntro. split; [done|naive_solver].
   Qed.
@@ -8198,7 +8227,8 @@ Section cpd.
       with "LFT UNIQ Gk Tok Bor G") as (wπ) "[Body Close]"; [solve_ndisj|].
     iMod (uniq_gbody_triv_open_at with "Gh Body") as "(%Hw & %fbs & %Hb & Gh & Gh' & Pl)".
     iDestruct "Pl" as "[>Pt U]".
-    iAssert ⌜loc_aligned l (ty_align ty)⌝%I as %Hal; [by iDestruct "Pt" as "[$ _]"|].
+    iAssert ⌜loc_aligned l (ty_align ty)⌝%I as %Hal.
+    { iDestruct "Pt" as "[%Hal _]". iPureIntro. by eapply ty_align_vmty_aligned. }
     iDestruct (vbytes_frz_pbrel with "Pt") as %Hpb.
     iMod (ghost_var_update_halves (lstate_t PatLeaf (inl (PlaceIn x)) (λ _, bt_leaf fbs))
       with "Gh Gh'") as "[Gh Gh']".
@@ -8260,7 +8290,8 @@ Section cpd.
     iMod (uniq_gbody_triv_open_at with "Gh Body") as "(_ & %fbs & %Hb & Gh & Gh' & Pl)".
     iDestruct (bi.later_mono _ _ (Hpay _ _ _) with "Pl") as "Pl".
     iMod (bi.later_exist_except_0 with "Pl") as (x'') "[>%Hx'' [>Pt U]]".
-    iAssert ⌜loc_aligned l (ty_align ty)⌝%I as %Hal; [by iDestruct "Pt" as "[$ _]"|].
+    iAssert ⌜loc_aligned l (ty_align ty)⌝%I as %Hal.
+    { iDestruct "Pt" as "[%Hal _]". iPureIntro. by eapply ty_align_vmty_aligned. }
     iDestruct (vbytes_frz_pbrel with "Pt") as %Hpb.
     iAssert (▷ uniq_payload_at ty tid l x'' fbs d g)%I with "[$Pt $U]" as "Pl".
     destruct (HQ x'' fbs Hx'') as (Hden & HT & Hpm').

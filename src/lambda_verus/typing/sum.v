@@ -114,6 +114,7 @@ Section sum.
     iApply (guards_transitive with "Incl []").
     iApply lft_intersect_tyl_lfts_lookup_incl.
   Qed.
+  Next Obligation. solve_vt_nil. Qed.
 
   Global Instance enum_ty_ne {𝔄l} EL :
     NonExpansive (λ tyl, @enum_ty 𝔄l EL tyl).

@@ -34,6 +34,7 @@ Section fn_ptr.
     |}%I.
   Next Obligation. done. Qed.
   Next Obligation. done. Qed.
+  Next Obligation. done. Qed.
 
   Global Instance fn_ptr_ty_ne {ℭ} : NonExpansive (@fn_ptr_ty ℭ).
   Proof.

@@ -56,7 +56,7 @@ Class heapGS Σ := HeapGS {
   atomic_threadpool: gname;
   atomic_lock_ctr_name: gname;
   (** The function heap ([st_fns]): a ghost map with persistent (discarded) fragments. *)
-  #[global] heap_fns_inG :: ghost_mapG Σ block (Z * val);
+  #[global] heap_fns_inG :: ghost_mapG Σ block (Z * fn_entry);
   heap_fns_name : gname
 }.
 
@@ -1263,8 +1263,9 @@ End bytes_ctx.
 (** * The function heap
 
 The function heap [st_fns] maps the block of a function allocation to its address and its
-closure ([FnAllocS]). Its entries never change, so the points-to [l ↦ᶠ f] is persistent: a
-discarded fragment of the ghost map [heap_fns_name]. *)
+closure ([FnAllocS]), and the block of a vtable to its address and the vtable ([VtAllocS]). Its
+entries never change, so the points-to [l ↦ᶠ f] and [l ↦ᵛᵗ vt] are persistent: discarded
+fragments of the ghost map [heap_fns_name]. *)
 Section fn_heap.
   Context `{!heapGS Σ}.
   Context `{!invGS Σ}.
@@ -1272,15 +1273,22 @@ Section fn_heap.
   Context `{!alc_logicG Σ}.
 
   (** The function allocation at [l] (its block and its address) has the closure [f]. *)
-  Definition fn_mapsto (l : loc) (f : val) : iProp Σ := l.1 ↪[heap_fns_name]□ (l.2, f).
+  Definition fn_mapsto (l : loc) (f : val) : iProp Σ := l.1 ↪[heap_fns_name]□ (l.2, FEFn f).
+  (** The vtable at [l] (its block and its address) is [vt]. *)
+  Definition vt_mapsto (l : loc) (vt : vtable) : iProp Σ := l.1 ↪[heap_fns_name]□ (l.2, FEVt vt).
 
   Global Instance fn_mapsto_persistent l f : Persistent (fn_mapsto l f).
   Proof. apply _. Qed.
   Global Instance fn_mapsto_timeless l f : Timeless (fn_mapsto l f).
   Proof. apply _. Qed.
+  Global Instance vt_mapsto_persistent l vt : Persistent (vt_mapsto l vt).
+  Proof. apply _. Qed.
+  Global Instance vt_mapsto_timeless l vt : Timeless (vt_mapsto l vt).
+  Proof. apply _. Qed.
 End fn_heap.
 
 Notation "l ↦ᶠ f" := (fn_mapsto l f) (at level 20) : bi_scope.
+Notation "l ↦ᵛᵗ vt" := (vt_mapsto l vt) (at level 20) : bi_scope.
 
 Section fn_heap_lemmas.
   Context `{!heapGS Σ}.
@@ -1288,16 +1296,17 @@ Section fn_heap_lemmas.
   Context `{!na_invG Σ}.
   Context `{!alc_logicG Σ}.
 
-  (** A new function allocation of [f], in an unused block, at an address available for
-      functions. *)
-  Lemma heap_fn_alloc σ b a f :
+  (** A new entry [fe] of the function heap, in an unused block, at an address available
+      for functions. *)
+  Lemma heap_fe_alloc σ b a fe :
     block_unused σ b → fn_addr_ok σ a →
     heap_ctx σ ==∗
-      heap_ctx (State σ.(st_mem) σ.(st_lock) (<[b := (a, f)]> σ.(st_fns))) ∗ (b, a) ↦ᶠ f.
+      heap_ctx (State σ.(st_mem) σ.(st_lock) (<[b := (a, fe)]> σ.(st_fns))) ∗
+      b ↪[heap_fns_name]□ (a, fe).
   Proof.
     intros (Hb & Hbm & Hbf) (Hav & Ham & Haf).
     iDestruct 1 as (hF) "(HB & HhF & %REL & ato & Hfns)".
-    iMod (ghost_map_insert_persist b (a, f) with "Hfns") as "[Hfns Hf]"; [done|].
+    iMod (ghost_map_insert_persist b (a, fe) with "Hfns") as "[Hfns Hf]"; [done|].
     iModIntro. iFrame "Hf". iExists hF. iFrame. iPureIntro.
     destruct REL as (Hdisj & REL & Hfns). split_and!; [done|done|]. simpl.
     intros b0 a0 f0. rewrite lookup_insert_Some. intros [[<- [= <- <-]]|[Hne Hb0]].
@@ -1310,32 +1319,75 @@ Section fn_heap_lemmas.
       + by eapply Hd.
   Qed.
 
-  Lemma heap_fn_lookup σ l f :
-    heap_ctx σ -∗ l ↦ᶠ f -∗ ⌜σ.(st_fns) !! l.1 = Some (l.2, f)⌝.
+  (** A new function allocation of [f], in an unused block, at an address available for
+      functions. *)
+  Lemma heap_fn_alloc σ b a f :
+    block_unused σ b → fn_addr_ok σ a →
+    heap_ctx σ ==∗
+      heap_ctx (State σ.(st_mem) σ.(st_lock) (<[b := (a, FEFn f)]> σ.(st_fns))) ∗ (b, a) ↦ᶠ f.
+  Proof. apply heap_fe_alloc. Qed.
+
+  (** A new vtable [vt], in an unused block, at an address available for functions. *)
+  Lemma heap_vt_alloc σ b a vt :
+    block_unused σ b → fn_addr_ok σ a →
+    heap_ctx σ ==∗
+      heap_ctx (State σ.(st_mem) σ.(st_lock) (<[b := (a, FEVt vt)]> σ.(st_fns))) ∗ (b, a) ↦ᵛᵗ vt.
+  Proof. apply heap_fe_alloc. Qed.
+
+  Lemma heap_fe_lookup σ b e :
+    heap_ctx σ -∗ b ↪[heap_fns_name]□ e -∗ ⌜σ.(st_fns) !! b = Some e⌝.
   Proof.
     iDestruct 1 as (hF) "(_ & _ & _ & _ & Hfns)". iIntros "Hf".
     iApply (ghost_map_lookup with "Hfns Hf").
   Qed.
 
+  Lemma heap_fn_lookup σ l f :
+    heap_ctx σ -∗ l ↦ᶠ f -∗ ⌜σ.(st_fns) !! l.1 = Some (l.2, FEFn f)⌝.
+  Proof. apply heap_fe_lookup. Qed.
+
+  Lemma heap_vt_lookup σ l vt :
+    heap_ctx σ -∗ l ↦ᵛᵗ vt -∗ ⌜vt_lookup σ l = Some vt⌝.
+  Proof.
+    iIntros "Hσ Hv". iDestruct (heap_fe_lookup with "Hσ Hv") as %Hl. iPureIntro.
+    by rewrite /vt_lookup Hl decide_True.
+  Qed.
+
+  (** The address of an entry of the function heap is valid. *)
+  Lemma heap_fe_valid σ b a e :
+    heap_ctx σ -∗ b ↪[heap_fns_name]□ (a, e) -∗ ⌜ptr_valid (b, a)⌝.
+  Proof.
+    iIntros "Hσ Hf". iDestruct (heap_fe_lookup with "Hσ Hf") as %Hl.
+    iDestruct "Hσ" as (hF) "(_ & _ & %REL & _)". iPureIntro.
+    destruct REL as (_ & _ & Hfns). by destruct (Hfns _ _ _ Hl) as (_ & Hv & _).
+  Qed.
+
   (** A function address is valid. *)
   Lemma heap_fn_valid σ l f : heap_ctx σ -∗ l ↦ᶠ f -∗ ⌜ptr_valid l⌝.
+  Proof. destruct l. apply heap_fe_valid. Qed.
+
+  (** A vtable address is valid. *)
+  Lemma heap_vt_valid σ l vt : heap_ctx σ -∗ l ↦ᵛᵗ vt -∗ ⌜ptr_valid l⌝.
+  Proof. destruct l. apply heap_fe_valid. Qed.
+
+  (** Two entries of the function heap at the same address are the same allocation. *)
+  Lemma heap_fe_addr_ne σ (l1 l2 : loc) e1 e2 :
+    heap_ctx σ -∗ l1.1 ↪[heap_fns_name]□ (l1.2, e1) -∗ l2.1 ↪[heap_fns_name]□ (l2.2, e2) -∗
+      ⌜l1.2 = l2.2 → l1 = l2 ∧ e1 = e2⌝.
   Proof.
-    iIntros "Hσ Hf". iDestruct (heap_fn_lookup with "Hσ Hf") as %Hl.
-    iDestruct "Hσ" as (hF) "(_ & _ & %REL & _)". iPureIntro.
-    destruct REL as (_ & _ & Hfns). destruct (Hfns _ _ _ Hl) as (_ & Hv & _).
-    by destruct l.
+    iIntros "Hσ Hf1 Hf2". iDestruct (heap_fe_lookup with "Hσ Hf1") as %H1.
+    iDestruct (heap_fe_lookup with "Hσ Hf2") as %H2.
+    iDestruct "Hσ" as (hF) "(_ & _ & %REL & _)". iPureIntro. intros Ha.
+    destruct REL as (_ & _ & Hfns). destruct (Hfns _ _ _ H1) as (_ & _ & _ & _ & Hd).
+    have Hb := Hd _ _ _ H2 Ha. destruct l1 as [b1 a1], l2 as [b2 a2]; simpl in *. subst.
+    rewrite H1 in H2. by simplify_eq.
   Qed.
 
   (** Two functions at the same address are the same allocation. *)
   Lemma heap_fn_addr_ne σ l1 l2 f1 f2 :
     heap_ctx σ -∗ l1 ↦ᶠ f1 -∗ l2 ↦ᶠ f2 -∗ ⌜l1.2 = l2.2 → l1 = l2 ∧ f1 = f2⌝.
   Proof.
-    iIntros "Hσ Hf1 Hf2". iDestruct (heap_fn_lookup with "Hσ Hf1") as %H1.
-    iDestruct (heap_fn_lookup with "Hσ Hf2") as %H2.
-    iDestruct "Hσ" as (hF) "(_ & _ & %REL & _)". iPureIntro. intros Ha.
-    destruct REL as (_ & _ & Hfns). destruct (Hfns _ _ _ H1) as (_ & _ & _ & _ & Hd).
-    have Hb := Hd _ _ _ H2 Ha. destruct l1 as [b1 a1], l2 as [b2 a2]; simpl in *. subst.
-    rewrite H1 in H2. by simplify_eq.
+    iIntros "Hσ Hf1 Hf2". iDestruct (heap_fe_addr_ne with "Hσ Hf1 Hf2") as %H. iPureIntro.
+    intros Ha. by destruct (H Ha) as [-> [= ->]].
   Qed.
 
   (** A function address is not the address of an allocated byte. *)

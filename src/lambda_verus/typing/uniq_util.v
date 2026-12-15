@@ -476,12 +476,13 @@ Section uniq_util_bytes.
   Proof.
     intros Hm Hr. destruct (decide (syn_sized 𝔄)) as [Hs|Hs].
     { rewrite syn_vbsize_sized //. by eapply pbrel_slength. }
-    destruct (syn_unsized _ Hs) as [[𝔅 ->]|[[lm ->]|[(L & 𝔄l & ->)|[lm ->]]]].
+    destruct (syn_unsized _ Hs) as [[𝔅 ->]|[[lm ->]|[(L & 𝔄l & ->)|[[lm ->]|[𝔐 ->]]]]].
     - destruct Hr as [Hl _]. rewrite Hl /=. simpl in Hm. injection Hm as ->. done.
     - destruct Hr as (cs & -> & Hl). rewrite length_fmap Hl /syn_vbsize /syn_vmty /=. simpl in Hm. by rewrite Hm.
     - cbn [pbrel] in Hr. rewrite /syn_vbsize /syn_vmty -Hm.
       destruct (lm_vmty _ _); try done. by destruct Hr as [-> _].
     - destruct Hr as (bs & -> & Hl). rewrite length_fmap Hl /syn_vbsize /syn_vmty /=. simpl in Hm. by rewrite Hm.
+    - simpl in Hm. injection Hm as _ Hm. rewrite Hr /syn_vbsize /syn_vmty /= Hm. done.
   Qed.
 
   (** The joint equalizer of a reborrow's prophecy variable, at its normalized byte
