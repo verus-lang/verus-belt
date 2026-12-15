@@ -802,6 +802,11 @@ check type_endlft -- end a local lifetime (and resolve/unblock what it blocked)
 check type_endlft_gen -- the same, the unblocked context may change types (claim objects)
 check typed_body_cctx_mono -- a body typed with the continuations `C` is typed with more continuations
 check type_cont_val -- a continuation value (the closure of a closed body) added to the continuation context
+check type_cont_norec_multi -- `letcont: k bl := ec in e`, with `k` typed at several signatures `S` (one entry of the continuation context each); the body `ec` is typed once per signature, and a jump to `k` picks one (joins of paths that reach `k` in different states)
+check type_cont_multi -- the same, recursive (loops): each body is typed with `k` at every signature in the continuation context (Löb induction); the signatures are the states of the loop head
+check type_cont_val_multi -- a continuation value typed at several signatures
+check typed_body_llctx_permut -- the local lifetime context can be permuted (local lifetimes end in any order)
+check type_eternalize -- a local lifetime (no open token) made eternal: removed from `L`, it outlives its parents (`κl ⊑ₑ κ` added to `E`)
 check type_jump_ctx -- jump to a continuation whose context is the whole context
 check typed_body_path_closed -- the paths of the context are closed
 
@@ -1384,6 +1389,8 @@ print unblock_tctx -- the type context after the end of the lifetime `κ`: the p
 print resolve_unblock_tctx -- the resolution of a type context before the unblocking at `κ`
 print typed_inv_instr -- typing of an instruction that keeps the local lifetime context
 print cctx -- continuation contexts
+print csig -- a signature of a continuation: lifetime context, invariant context, type context of the arguments, transformer
+print csigs_cctx -- the entries of a continuation typed at several signatures
 print Mask -- masks of invariant namespaces
 print proph_asn -- prophecy assignments: a value for each prophecy variable
 print pred' -- predicates over a value, a mask and a prophecy assignment

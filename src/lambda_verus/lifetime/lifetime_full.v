@@ -542,6 +542,16 @@ Section LlftLogic.
     rewrite elem_of_empty in p. contradiction.
   Qed.
   
+  (** Eternalizing a lifetime: its token is given up (into an invariant), so every lifetime
+      is included in it, and it never ends. *)
+  Lemma llftl_eternalize E κ :
+      @[ κ ] ={E}=∗ □ (∀ κ', κ' ⊑ κ).
+  Proof.
+    iIntros "A". iMod (guards_alloc E NllftG with "[A]") as "#G"; [iNext; iExact "A"|].
+    iIntros "!> !>" (κ'). iApply guards_transitive; [iApply guards_true|].
+    by iApply guards_remove_later_rhs.
+  Qed.
+
   (** Allocating a new lifetime token *)
   
   (* begin hide *)
