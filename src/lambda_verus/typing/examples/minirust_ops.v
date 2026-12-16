@@ -363,8 +363,7 @@ Section minirust_ops_examples.
   fn ovf_pair(x: i32, y: i32) -> (i32, bool) { x.overflowing_add(y) }
   ```
   *)
-  Local Definition OL := c_layout [MInt i32; MBool].
-  Local Definition Ot := struct_ty OL +[i32t; bool_ty].
+  Local Definition Ot := struct_ty (int_ovf_layout i32) +[i32t; bool_ty].
 
   Definition ovf_pair : expr := (
     let: "r" := BinOp (IntOvfOp OAdd i32) "x" "y" in
@@ -381,7 +380,7 @@ Section minirust_ops_examples.
   Proof.
     rewrite /ovf_pair. simpl_subst.
     tyapply typed_body_impl; last first. {
-      tylet (apply (type_int_ovf_instr OAdd i32 OL vx vy)).
+      tylet (apply (type_int_ovf_instr OAdd i32 vx vy)).
       iIntros (r). simpl_subst.
       ty_jump_ret.
     }

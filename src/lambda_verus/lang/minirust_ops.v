@@ -142,6 +142,12 @@ Definition int_ovf_result (op : int_ovf_op) (it : IntType) (z1 z2 : Z) : Value :
   let r := int_ovf_op_eval op z1 z2 in
   VTuple [VInt (int_wrap it r); VBool (bool_decide (¬ int_in_range it r))].
 
+(** The layout of the result of [IntWithOverflow] (MiniRust's [IntType::with_overflow]): the
+    integer at [0] and the Boolean at [int_size it]; the size is [int_size it + int_align it]
+    and the alignment that of the integer. *)
+Definition int_ovf_layout (it : IntType) : struct_layout :=
+  SL [0%nat; int_size it] (int_size it + int_align it) (int_align it).
+
 (** ** Comparisons *)
 
 (** The comparisons of MiniRust's [RelOp]: the orderings [Lt], [Le], [Gt], [Ge], [Cmp],
@@ -341,7 +347,9 @@ Proof. solve_decision. Defined.
 (** The evaluation of a unary operator ([None] is UB, or an operand of the wrong kind). The
     transmutation is MiniRust's [transmute]: the value is encoded at [m1] and decoded at
     [m2], which must have the same size; it is UB if the bytes are not a valid value of
-    [m2]. *)
+    [m2]. The operand must be a value of [m1] (MiniRust's operands are values of their
+    type): its encoding at [m1] decodes back to it, which for a well-formed [m1] is
+    [val_wf m1 v] ([transmute_eval]). *)
 Definition un_op_eval (op : un_op) (v : Value) : option Value :=
   match op, v with
   | IntUnOp INeg it, VInt z => Some (VInt (int_wrap it (- z)))
@@ -349,7 +357,8 @@ Definition un_op_eval (op : un_op) (v : Value) : option Value :=
   | IntUnOp ICountOnes it, VInt z => Some (VInt (count_ones it z))
   | IntCastOp it, VInt z => Some (VInt (int_wrap it z))
   | TransmuteOp m1 m2, v =>
-      if decide (mty_size m1 = mty_size m2) then decode_value m2 (encode_value m1 v) else None
+      if decide (mty_size m1 = mty_size m2 ∧ decode_value m1 (encode_value m1 v) = Some v)
+      then decode_value m2 (encode_value m1 v) else None
   | ThinPtrOp, VPtr l => Some (VPtr l)
   | ThinPtrOp, VTuple [VPtr l; _] => Some (VPtr l)
   | MetaOp, VPtr _ => Some (VTuple [])
@@ -359,6 +368,12 @@ Definition un_op_eval (op : un_op) (v : Value) : option Value :=
   | ExposeOp, VPtr l => Some (VInt l.2)
   | _, _ => None
   end.
+
+(** The transmutation of a well-formed value of a well-formed type. *)
+Lemma transmute_eval m1 m2 v :
+  mty_wf m1 → val_wf m1 v → mty_size m1 = mty_size m2 →
+  un_op_eval (TransmuteOp m1 m2) v = decode_value m2 (encode_value m1 v).
+Proof. intros ???. rewrite /= decide_True //. split; [done|]. by apply decode_encode_value. Qed.
 
 (** The evaluation of the unary operators that read a vtable, given the lookup [vtl] of the
     vtables of the state ([vt_lookup] of [lang.v]). *)
