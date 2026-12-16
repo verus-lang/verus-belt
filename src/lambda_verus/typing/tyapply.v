@@ -49,6 +49,32 @@ Tactic Notation "ty_jump_ret" "with" tactic3(t) :=
   tyexact type_jump; [rewrite elem_of_list_singleton; reflexivity|solve_typing|t|reflexivity].
 Tactic Notation "ty_jump_ret" := ty_jump_ret with solve_typing.
 
+(** [jump_sig i]: [type_jump] to the [i]-th entry of the continuation context (e.g. one of the
+    signatures of a continuation typed at several signatures, [csigs_cctx]), with the
+    extraction of its arguments ([solve_typing]) and the resolution of the rest of the context
+    ([solve_typing]; [jump_sig i with t] resolves it with [t]). The entry's types and transformer
+    are given to [type_jump] explicitly, so that the jump does not depend on unification picking
+    the right entry. *)
+Ltac cctx_nth C i :=
+  lazymatch i with
+  | O => lazymatch C with ?c :: _ => c end
+  | S ?j => lazymatch C with _ :: ?C' => cctx_nth C' j end
+  end.
+Ltac jump_sig_in C i t :=
+  let C' := eval cbn [csigs_cctx fmap list_fmap app cs_L cs_I cs_Al cs_T cs_tr] in C in
+  let c := cctx_nth C' i in
+  lazymatch c with @CCtxe _ _ ?D _ _ _ ?Al _ ?T ?tr =>
+    tyexact (type_jump (𝔅l:=Al) (𝔇:=D) T _ _ _ tr);
+      [apply (elem_of_list_lookup_2 _ i); reflexivity|solve_typing|t|reflexivity]
+  end.
+Tactic Notation "jump_sig" constr(i) "with" tactic3(t) :=
+  ty_stop;
+  lazymatch goal with
+  | |- (⊢ typed_body _ _ _ ?C _ _ _) => jump_sig_in C i t
+  | |- (_ ⊢ typed_body _ _ _ ?C _ _ _) => jump_sig_in C i t
+  end.
+Tactic Notation "jump_sig" constr(i) := jump_sig i with solve_typing.
+
 (** [wp_bind] without the final [simpl] on the whole goal: only [fill] is reduced. (After the
     [simpl], the [Qed] of [test_box_pair_swap] ([typing/examples/own.v]) spent about a minute
     on each [wp_bind] converting the goal with its simplified form.) *)

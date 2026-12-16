@@ -67,6 +67,15 @@ Section typing.
     iIntros (c Hc). iApply "C". iPureIntro. by apply HC.
   Qed.
 
+  (** A body typed with a lifetime context [L'] is typed with any permutation [L] of it, so
+      local lifetimes can be ended in any order ([type_endlft] ends the head of [L]). *)
+  Lemma typed_body_llctx_permut {𝔄l 𝔅} E L L' (I: invctx) (C: cctx 𝔅) (T: tctx 𝔄l) e tr :
+    L ≡ₚ L' → typed_body E L' I C T e tr -∗ typed_body E L I C T e tr.
+  Proof.
+    iIntros (HL) "e". iIntros (?????) "LFT LCNT TIME PROPH UNIQ E L". rewrite HL.
+    iApply ("e" with "LFT LCNT TIME PROPH UNIQ E L").
+  Qed.
+
   (** Instruction *)
   Definition typed_instr {𝔄l 𝔅l} (E: elctx) (L: llctx) (I: invctx)
     (T: tctx 𝔄l) (e: expr) (T': val → tctx 𝔅l) (tr: predl_trans 𝔄l 𝔅l) : Prop :=
@@ -250,6 +259,19 @@ Section typing.
     wp_seq. iApply ("e" $! _ ⊓ Λ with "LFT LCNT TIME PROPH UNIQ E [$Λ $L] I C T Obs").
   Qed.
   
+
+  (** Making a local lifetime [κ] (with no open token) eternal: its token is given up, so
+      it never ends and outlives its parents [κl]. *)
+  Lemma type_eternalize {𝔄l 𝔅} κ κl E L (I: invctx) (C: cctx 𝔅) (T: tctx 𝔄l) e tr :
+    typed_body (lft_intersect_list κl ⊑ₑ κ :: E) L I C T e tr -∗
+    typed_body E (κ ⊑ₗ κl :: L) I C T e tr.
+  Proof.
+    iIntros "e %%%%% #LFT #LCNT TIME PROPH UNIQ #E [El L] I C T Obs".
+    iMod (llctx_elt_end with "LCNT El") as (κ0) "[[-> _] κ0]"; [solve_ndisj|].
+    iMod (llftl_eternalize with "κ0") as "#Et".
+    iApply ("e" with "LFT LCNT TIME PROPH UNIQ [] L I C T Obs"). iFrame "E".
+    iApply llftl_incl_glb; [iApply guards_refl|iApply "Et"].
+  Qed.
 
   (** Ending a lifetime; the unblocked context [T''] may have other types than [T'] (e.g. a
       claim object unblocked into the lender's element, [unblock_tctx_gsp_lent]). *)
