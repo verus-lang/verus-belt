@@ -106,6 +106,7 @@ Section spawn.
       back to the join handle ([finish] stores the MiniRust value), in transit. *)
   Lemma spawn_type {𝔄 𝔅 ℭ} (c: ~~ℭ) (Φ: (~~ℭ) → pred' (~~𝔅)) call_once_val call_once_tr (fty: type 𝔄) (retty: type 𝔅)
       call_once `{!Send fty, !Send retty} :
+    int_in_range isize (Z.of_nat (mty_align (syn_mty 𝔅) + mty_size (syn_mty 𝔅))) →
     typed_val call_once ((fn<()>(∅; fty) → retty) call_once_tr) (call_once_val, c) →
     let E ϝ := ty_outlives_E fty static ++ ty_outlives_E retty static in
     typed_val (spawn (syn_mty 𝔅) call_once) ((fn(E; fty) → join_handle Φ retty)
@@ -113,7 +114,7 @@ Section spawn.
       (spawn (syn_mty 𝔅) call_once, c).
   Proof.
     fold indep_interp_of_syn_type.
-    move=> Tcall_once E.
+    move=> Hsz Tcall_once E.
     unfold spawn.
     unlock.
     opose proof (@type_fn _ _ _ [𝔄] (at_locₛ (join_handleₛ ℭ)) ℭ false c (λ y: (), FP E +[fty] (join_handle Φ retty) AtomicClosed) (λ c, (λ post _ '-[a], λ Mask π, ∀ a', syn_abstract a = syn_abstract a' → call_once_tr c (λ b mask' π', Φ c b mask' π') (λ _ _, False%type) -[a'] ⊤ π ∧ ∀ li : loc, post (li, c) Mask π)) (let: "call_once" := call_once in let: "j" := (lib.spawn.spawn (syn_mty 𝔅) [λ: ["c"], letcall: "r" := "call_once" ["f"] in finish (syn_mty 𝔅) ["c"; "r"]]) in return: ["j"])%E [BNamed "f"] _ _ _ ).
@@ -176,7 +177,7 @@ Section spawn.
       iDestruct (persistent_time_receipt_mono (S d2) with "Hsd") as "#⧖off"; [lia|].
 
       iModIntro. wp_bind (lib.spawn.spawn _ _).
-      iApply (spawn_spec spawnN (syn_mty 𝔅) _ (join_future retty (Φ c')) with "[- L I1 I2 cna_lifetimes]"); [solve_ndisj|apply syn_mty_wf|..]; last first.
+      iApply (spawn_spec spawnN (syn_mty 𝔅) _ (join_future retty (Φ c')) with "[- L I1 I2 cna_lifetimes]"); [solve_ndisj|apply syn_mty_wf|done|..]; last first.
       { iIntros "!> %c0 join". iExists -[(c0, c')]. iFrame "GC L I1 I2 cna_lifetimes fnincl".
         iSplit; last first.
         { iApply (proph_obs_impl with "Obs"). move => π Hpost.

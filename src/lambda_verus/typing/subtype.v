@@ -42,16 +42,16 @@ Section bnew.
   Qed.
 
   Lemma type_new_bytes_instr (n a: nat) E L I :
-    (0 < n)%nat → is_pow2 a →
+    (0 < n)%nat → int_in_range isize n → is_pow2 a →
     typed_instr E L I +[] (Alloc #n #a) (λ v, +[v ◁ᵥ own_ty n (↯{a} n)])
       (λ post _ mask π, ∀ l junk, post -[((l, replicate n (inr Uninit)), junk)] mask π).
   Proof.
-    iIntros (Hn Ha tid post mask iκs []) "_ _ #TIME _ _ _ $$ _ Obs". have ? := is_pow2_pos _ Ha.
+    iIntros (Hn Hni Ha tid post mask iκs []) "_ _ #TIME _ _ _ $$ _ Obs". have ? := is_pow2_pos _ Ha.
     iMod persistent_time_receipt_0 as "⧖".
     iApply wp_fupd.
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [solve_ndisj|].
     iIntros "_ #⧖1".
-    wp_bind (Alloc _ _). iApply (wp_alloc_bytes with "[//]"); [lia|by rewrite Nat2Z.id|lia|].
+    wp_bind (Alloc _ _). iApply (wp_alloc_bytes with "[//]"); [lia|done|by rewrite Nat2Z.id|lia|].
     iIntros "!>" (l sz) "(%Hsz & %Hal & %Hvr & Fr & Hbs)". have ?: sz = n by lia. subst sz.
     rewrite Nat2Z.id in Hal. iModIntro.
     set junk := (() : ~~ (uninitₛ n a)).
@@ -72,7 +72,7 @@ Section bnew.
 
   Lemma type_new_bytes {𝔄l 𝔅}
  (n a: nat) x e tr E L (I: invctx) (C: cctx 𝔅) (T: tctx 𝔄l) :
-    Closed (x :b: []) e → (0 < n)%nat → is_pow2 a →
+    Closed (x :b: []) e → (0 < n)%nat → is_pow2 a → int_in_range isize n →
     (∀v: val, typed_body E L I C (v ◁ᵥ own_ty n (↯{a} n) +:: T) (subst' x v e) tr) -∗
     typed_body E L I C T (let: x := (Alloc #n #a) in e)
       (λ post al mask π, forall l junk, tr post (((l, replicate n (inr Uninit)), junk) -:: al) mask π).
