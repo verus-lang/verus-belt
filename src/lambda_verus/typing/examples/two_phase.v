@@ -28,6 +28,10 @@ be the pointer to the place at activation). Between the two, the place is used a
   shared reborrow of the field inside the shared-blocked leaf ([type_share_proj_instr]) cast to
   a raw pointer ([tctx_shr_to_rptr]); the struct unfolded and the field activated after the
   shared borrow ends.
+- [rsv_shr_uniq] (`let r = &m; m.push(r.len())`, [m: &mut i32] in a box): the referent of a
+  shared unique borrow reserved, by a shared reborrow through the shared-blocked leaf of [m]
+  ([type_share_proj_instr]) cast to a raw pointer; [*m] unfolded and activated after the shared
+  borrow ends.
 - [rsv_slice] (`s.swap(0, s.len() - 1)`, [s: &mut [i32]]): the fat pointer to the unsized whole
   referent, its length read through a shared borrow in the first phase. *)
 
@@ -605,6 +609,112 @@ Section two_phase.
     simpl in Hc1, Hres |- *. subst w1.
     intros [[[lx'' xs'] ζ'] []] (_ & _ & Hfin & _) _. simpl in Hfin |- *.
     rewrite Hfin /oplace_blk_fin /= (uniq_util.uniq_prvar_app_irrel (𝔄:=i32ₛ) _ n ζi π) Hres. apply Hspec.
+  Qed.
+  Definition ret_m : predl_trans' [boxₛ (uniq_borₛ i32ₛ)] (boxₛ (uniq_borₛ i32ₛ)) :=
+    λ post '-[m], post m.
+
+  Definition rsv_shr_uniq : expr := (
+    Newlft;;                                                     (* β *)
+    let: "r" := &ˢ "m" in                                        (* let r = &m *)
+    let: "t" := Skip;; &ˢ (Load Na1Ord MPtr "m") in              (* two-phase &mut *m: reservation *)
+    let: "n" := Skip;; !ᶜ{MInt i32} (Load Na1Ord MPtr "m") in     (* **r *)
+    Skip;;                                                       (* drop r *)
+    Endlft;;                                                     (* end β *)
+    ReBor;;                                                      (* unfold *m *)
+    Newlft;;                                                     (* α *)
+    let: "t'" := &ᵘ "t" in                                       (* activation *)
+    Skip;;                                                       (* t' as a place *)
+    "t'" <-{MInt i32} "n";;                                      (* *t' = n *)
+    Skip;;                                                       (* drop t' *)
+    Endlft;;                                                     (* end α: unblock *m *)
+    ReBor;;                                                      (* fold *m *)
+    jump: "return" ["m"])%E.
+
+  Lemma rsv_shr_uniq_type ϝ κ (k vm: val) :
+    ⊢ typed_body [ϝ ⊑ₑ κ] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
+        [k ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed,
+          λ v: vec val 1, +[vhd v ◁ᵥ own_ty PTR_SIZE (&uniq{κ} i32t)] } ret_m]
+        +[vm ◁ᵥ own_ty PTR_SIZE (&uniq{κ} i32t)]
+        (subst "return" k (subst "m" vm rsv_shr_uniq))
+        (λ post '-[m], λ mask π, let x := uniq_bor_current (𝔄:=i32ₛ) m.2 in
+          (∀ m', uniq_bor_current (𝔄:=i32ₛ) m'.2 = x → post m' mask π) : Prop).
+  Proof.
+    rewrite /rsv_shr_uniq. simpl_subst.
+    tyapply typed_body_impl; last first. {
+      tyapply typed_body_tctx_incl. { apply tctx_own_to_oplace. }
+      tyapply (type_newlft [ϝ]). iIntros (β).
+      tylet (apply (type_share_place_instr _ _ _ vm (POwn PTR_SIZE PHole) β (OfTy (&uniq{κ} i32t)) (&uniq{κ} i32t));
+          [done|apply lty_sleaf_ofty; solve_typing|solve_typing|solve_typing]).
+      iIntros (vr). simpl_subst.
+      (* the reservation of *m inside the shared leaf of m: a shared reborrow at β, as a raw
+         pointer *)
+      tyapply type_let.
+      { eapply (typed_instr_tr_eq _ _ _ _ _ _ _
+          (λ (post: predl (at_locₛ i32ₛ :: oplaceₛ (uniq_borₛ i32ₛ) :: replicate 0 (intₛ usize)))
+             (xl: plist (~~) (oplaceₛ (uniq_borₛ i32ₛ) :: replicate 0 (intₛ usize))),
+             let '(x -:: zs) := xl in λ mask π,
+             post ((pctx_vloc (PUniq κ (PHole (𝔅:=i32ₛ))) 4 (x.1.2: ~~ (uniq_borₛ i32ₛ)),
+               uniq_bor_current (𝔄:=i32ₛ) x.1.2) -:: x -:: zs) mask π)).
+        { eapply (type_share_proj_instr _ _ _ vm (POwn PTR_SIZE PHole) β (ShrBlocked (OfTy (&uniq{κ} i32t)) β)
+            (ShrBlocked (OfTy (&uniq{κ} i32t)) β) [PjDeref] (&uniq{κ} i32t)).
+          { solve_proj_ctx. } all: try done.
+          { apply lty_sleaf_shrblk_ofty. solve_typing. } all: simpl; solve_typing. }
+        intros post [x []] mask π H. split; [done|]. rewrite /pctx_vloc /=. exact H. }
+      { solve_typing. } { reflexivity. }
+      iIntros (vt). simpl_subst.
+      tyapply typed_body_tctx_incl.
+      { eapply (tctx_incl_frame_r +[_] _ +[_; _]). apply tctx_shr_to_rptr. }
+      (* **r *)
+      tyapply type_let.
+      { eapply (type_read_proj_instr _ _ _ vm (POwn PTR_SIZE PHole) (ShrBlocked (OfTy (&uniq{κ} i32t)) β)
+          [PjDeref] (&uniq{κ} i32t));
+          [solve_proj_rd|apply _|solve_proj_skips; done|rewrite /lty_num_skips /=; lia]. }
+      { solve_typing. } { reflexivity. }
+      iIntros (vn). simpl_subst.
+      tyapply type_seq. { apply (type_resolve_val_instr vr (&shr{β} (&uniq{κ} i32t))). apply resolve_just. }
+      { solve_typing. } { reflexivity. }
+      tyapply (type_endlft _ _ _ _ β).
+      { solve_typing. }
+      { apply unblock_tctx_cons_just.
+        apply (unblock_tctx_oplace_shr _ _ _ PHole (&uniq{κ} i32t)).
+        apply unblock_tctx_cons_just. apply unblock_tctx_nil. }
+      tyapply type_seq.
+      { apply (type_unfold_oplace_uniq_instr _ _ _ vm PTR_SIZE PHole i32t κ). solve_typing. }
+      { solve_typing. } { reflexivity. }
+      tyapply (type_newlft [ϝ]). iIntros (α).
+      (* the activation at *m *)
+      tylet (eapply (type_activate_place_instr _ _ _ vm vt (POwn PTR_SIZE (PUniq κ PHole)) α i32t);
+          [done|solve_typing..]).
+      iIntros (vt'). simpl_subst.
+      tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vt' α i32t). }
+      { solve_typing. } { reflexivity. }
+      tyapply type_seq.
+      { eapply (type_write_place_instr _ _ _ vt' vn (PUniq α PHole) (OfTy i32t) i32t);
+          [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
+      { solve_typing. } { simpl. reflexivity. }
+      tyapply typed_body_tctx_incl.
+      { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_vplace_to_uniq. }
+      tyapply type_seq. { apply (type_resolve_val_instr vt' (&uniq{α} i32t)). apply uniq_bor.uniq_resolve. solve_typing. }
+      { solve_typing. } { reflexivity. }
+      tyapply (type_endlft _ _ _ _ α).
+      { solve_typing. }
+      { apply (unblock_tctx_vplace_uniq _ _ κ (POwn PTR_SIZE (PUniq κ PHole)) i32t); [done|solve_typing|].
+        apply unblock_tctx_nil. }
+      tyapply type_seq.
+      { apply (type_fold_oplace_uniq_instr _ _ _ vm PTR_SIZE PHole i32t κ). solve_typing. }
+      { solve_typing. } { reflexivity. }
+      tyapply typed_body_tctx_incl. { apply tctx_oplace_to_own. }
+      ty_jump_ret.
+    }
+    intros post [m []] mask π. simpl.
+    rewrite /trans_upper /trans_tail /trans_lower /ret_m /=.
+    intros Hpost. split; [done|]. intros x1 -> _ [b [a [w []]]] (Hb & Ha & Hw & _). simpl. subst.
+    split; [by rewrite /pctx_vloc /=|].
+    intros m1 Hm1 _ fb _ d g idx Hres [c []] (Hc1 & Hc2 & Hfin & _) d0 g0 idx0.
+    destruct m as [lm [[[[[l x] ξ] d1] g1] idx1]]. destruct m1 as [[[[[l1 x1] ξ1] e1] f1] j1].
+    destruct c as [[[lc bc] [[[[[l2 x2] ξ2] e2] f2] j2]] bm]. simpl in *.
+    rewrite /vplace_blk_fin /= in Hfin.
+    apply Hpost. simpl. rewrite Hfin. exact Hres.
   Qed.
   Local Definition St := slice_ty i32t.
   Local Definition Sₛ := sliceₛ i32ₛ.

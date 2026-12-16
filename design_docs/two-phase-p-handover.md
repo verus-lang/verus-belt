@@ -8,7 +8,7 @@ Paths are relative to `src/lambda_verus/typing/`.
 | step | content | state |
 |---|---|---|
 | 1 | P rules and lemmas | done |
-| 2 | examples (with `!assumptions` lines), old examples ported to P | done except t33 |
+| 2 | examples (with `!assumptions` lines), old examples ported to P | done |
 | 3 | delete the `RsvBlocked` / `&rsv` family | not started |
 | 4 | G5 example `examples/array_move_reassign.v` | not started |
 | 5 | closing checks | not started (see the checks run below) |
@@ -41,6 +41,7 @@ Paths are relative to `src/lambda_verus/typing/`.
 | `d2_uniq` | `let r = &*s; s.push(r.len())`, `s: &mut i32` | t09 |
 | `rsv_struct` | `let r = &x.0; x.set({ x.1 = 3; r.len() })` | t03 + t30 (sibling written in phase 1) |
 | `rsv_in_shared` | `let r = &*x; x.0.push(r.1)` | t08 |
+| `rsv_shr_uniq` | `let r = &m; m.push(r.len())`, `m: &mut i32` in a box | t33 |
 | `rsv_slice` | `s.swap(0, s.len() - 1)`, `s: &mut [i32]` | t36 |
 | `whole_referent.rsv_give` | `s` given up while the activated borrow lives | port |
 
@@ -61,7 +62,8 @@ No existing printed statement changed. The `RsvBlocked` family is still printed 
 ## Findings
 
 1. **The reservation of a projection inside a shared leaf (P3 of the design) needs no new
-   rule.** `type_share_proj_instr` at the leaf's own lifetime `β` (`lty_sleaf_shrblk_ofty`, the
+   rule** (accepted for the branch: the reservation of a projection is `type_share_proj_instr`
+   at the leaf's own lifetime and `tctx_shr_to_rptr`). `type_share_proj_instr` at the leaf's own lifetime `β` (`lty_sleaf_shrblk_ofty`, the
    place unchanged) followed by `tctx_shr_to_rptr` gives the raw pointer to the projection
    (`rsv_in_shared`). After `†β` the struct is unfolded and the field activated by
    `type_activate_place_instr`. The program is `Skip;; &ˢ (projection)` instead of
@@ -79,10 +81,12 @@ No existing printed statement changed. The `RsvBlocked` family is still printed 
 4. **`rsv_give` changed meaning.** Under P nothing is borrowed before the activation, so `s`
    cannot be given up between the reservation and the activation (the activation needs the
    place). The port gives `s` up after the activation, while the borrow lives.
-5. **Not done: t33** (`m: &mut Vec; let r = &m; m.push(r.len())`, the referent of a shared
-   `&mut`). Expected route: `type_share_proj_instr` through the shared leaf of `m` at its
-   lifetime (`PShr β (PUniq κ PHole)`), `tctx_shr_to_rptr`, and after `†β` the unfold of `m`
-   (`type_unfold_oplace_uniq_instr`) and the activation at `POwn n (PUniq κ PHole)`.
+5. **t33** (`rsv_shr_uniq`, the referent of a shared `&mut`) follows the route of finding 1:
+   `type_share_proj_instr` at `[PjDeref]` through the shared leaf of `m` at its lifetime
+   (`PShr β (PUniq κ PHole)`, restated with `typed_instr_tr_eq` by finding 3),
+   `tctx_shr_to_rptr`, and after `†β` the unfold of `m` (`type_unfold_oplace_uniq_instr`) and
+   the activation at `POwn PTR_SIZE (PUniq κ PHole)`. The read `**r` in phase 1 is
+   `type_read_proj_instr` through the same shared leaf. No new rule.
 
 ## Checks at this checkpoint
 

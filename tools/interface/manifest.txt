@@ -135,6 +135,7 @@
 !assumptions lrust.typing.examples.two_phase.d2_uniq_type -- `let r = &*s; s.push(r.len())` for `s: &mut i32`: the reservation of the shared whole referent of a unique borrow
 !assumptions lrust.typing.examples.two_phase.rsv_struct_type -- `let r = &x.0; x.set({ x.1 = 3; r.len() })`: a struct reserved while a field is shared, a sibling written in the first phase
 !assumptions lrust.typing.examples.two_phase.rsv_in_shared_type -- `let r = &*x; x.0.push(r.1)`: a field reserved inside a shared struct (a shared reborrow of the field cast to a raw pointer), activated after the shared borrow ends
+!assumptions lrust.typing.examples.two_phase.rsv_shr_uniq_type -- `let r = &m; m.push(r.len())` for `m: &mut i32`: the referent of a shared unique borrow reserved (a shared reborrow through the shared leaf cast to a raw pointer), activated after the shared borrow ends
 !assumptions lrust.typing.examples.two_phase.rsv_slice_type -- `s.swap(0, s.len() - 1)` for `s: &mut [i32]`: the fat pointer to the unsized whole referent reserved, its length read through a shared borrow
 !assumptions lrust.typing.examples.compound_share.share_whole_padded -- a `repr(C)` `(u8, u32)` in a box shared as a whole while its second field is shared: the place becomes `ShrBlocked lt α`
 !assumptions lrust.typing.examples.compound_share.share_whole_unpadded -- an `(i32, i32)` in a box shared as a whole while its first field is shared
