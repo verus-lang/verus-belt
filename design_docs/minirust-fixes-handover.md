@@ -346,6 +346,16 @@ New natural premises from approved fixes:
 New rules: `type_storage_live_instr`, `type_storage_dead_instr`; example
 `lrust.typing.examples.storage.local_int_type`.
 
+Part 2 so far (not regenerated in `interface.md` yet; done at the closing):
+- Language fixes (approved): `state` gets `st_align`; `alloc_ok` (fresh `st_align` entry),
+  `AllocS` records the alignment, `FreeS` checks it (B2); `val_cmp`/`ExposeOp` stuck outside
+  `usize` (B4).
+- Approved program changes: `type_delete_own_uninit_instr`, `drop_box_fn`
+  (`box_align_expr`); `drop_boxes` (`align_expr`), `type_drop_oplace_fat_instr`,
+  `type_drop_oplace_fat_deep_instr` (`root_align_expr`); the examples of `box_free.v`.
+- Approved premises: `Nat.divide a n` on `type_new_bytes_instr`, `type_new_bytes`,
+  `type_storage_live_instr`.
+
 Weakenings: none.
 
 Not in the interface: `dangling_ref_load_type` (the B1 counterexample; it should stop typing
