@@ -11,7 +11,7 @@ Paths are relative to `src/lambda_verus/typing/`.
 | 2 | examples (with `!assumptions` lines), old examples ported to P | done |
 | 3 | delete the `RsvBlocked` / `&rsv` family | done |
 | 4 | G5 example `examples/array_move_reassign.v` | done |
-| 5 | closing checks | not started (see the checks run below) |
+| 5 | closing checks | done |
 
 ### Step 1 (`place_raw.v`, new, after `place_puniq.v`)
 
@@ -120,17 +120,20 @@ No other printed statement changed.
    the activation at `POwn PTR_SIZE (PUniq κ PHole)`. The read `**r` in phase 1 is
    `type_read_proj_instr` through the same shared leaf. No new rule.
 
-## Checks at this checkpoint
+## Checks at the closing checkpoint (after the merge of `main` at `d40883fe`)
 
-- `make -j16`: clean (a full build after each step).
+- `make clean && make -j16`: clean.
+- `make -j16 vos`, `make -j16 vok`: nothing left to do after the full `.vo` build (no errors).
 - `make interface` (with `MINIRUST_SRC`): no warnings; `make interface-axioms`: only
   `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic`
-  (286 checked theorems; not rerun after step 3).
-- `tools/interface/closure_check.py`: 0 missing.
-- `tools/unused_items.py`: 0 items (after step 3).
+  (290 checked theorems).
+- `tools/interface/closure_check.py`: 0 missing; `tools/unused_items.py`: 0 items.
 - No private paths or names in the tracked files.
-- Not run yet: `make clean && make -j16`, `make vos && make vok`, the merge of `main`.
 
 ## Next steps
 
-- Step 5: the closing checks of the task.
+- Merge into `main` (not done on this branch).
+- Possible follow-up: the byte-tree marks (`bt_marks`, `bmark_ok`, the second pin of
+  `own_bnode`, `hole_rpin`) existed for the reserved leaves; no leaf creates marks now, so the
+  mark layer (and the printed `btree`) could be simplified. Not done here (it touches the
+  byte-tree layer of many files).
