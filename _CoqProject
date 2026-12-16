@@ -342,6 +342,7 @@ src/lambda_verus/typing/place_shr.v
 src/lambda_verus/typing/reserved_uniq.v
 src/lambda_verus/typing/place_resolve.v
 src/lambda_verus/typing/place_puniq.v
+src/lambda_verus/typing/place_raw.v
 src/lambda_verus/typing/place_two_phase.v
 src/lambda_verus/typing/place_sum.v
 src/lambda_verus/typing/place_sum_any.v

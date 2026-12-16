@@ -1102,6 +1102,21 @@ Section puniq.
       WP e @ E {{ w, ⌜w = if b then MLitV (ptr_value (pctx_vloc K n x) (syn_pmeta (pctx_get K x)))
         else #(pctx_vloc K n x)⌝ ∗ G ∗ pctx_vbptrs K n x bss }}.
 
+  (** [pctx_bevalP K p b e n P]: [pctx_beval] at the size [n] of the hole, for the values [x]
+      of the place that satisfy [P] (e.g. a given pointer [e] that equals the pointer to the
+      hole at the value of the place). *)
+  Definition pctx_bevalP {𝔅 𝔄} (K: pctx 𝔅 𝔄) (p: path) (b: bool) (e: expr) (n: nat)
+      (P: ~~𝔄 → Prop) : Prop :=
+    ∀ E (G: iProp Σ) x bss, P x → ↑naN ⊆ E → pctx_mok K false →
+      eval_path p = Some (MLitV (ptr_value (pctx_vrloc K n x) (pctx_vrmeta K x))) →
+      G -∗ pctx_vbptrs K n x bss -∗
+      WP e @ E {{ w, ⌜w = if b then MLitV (ptr_value (pctx_vloc K n x) (syn_pmeta (pctx_get K x)))
+        else #(pctx_vloc K n x)⌝ ∗ G ∗ pctx_vbptrs K n x bss }}.
+
+  Lemma pctx_bevalP_of {𝔅 𝔄} (K: pctx 𝔅 𝔄) p b e n P :
+    pctx_beval K p b e → pctx_bevalP K p b e n P.
+  Proof. intros Hev E G x bss _. apply Hev. Qed.
+
   (** The address of the hole and the pointer to it, from the address [l] of the root, with
       the pointer cells at their bytes. *)
   Lemma wp_pctx_bptrs {𝔅 𝔄} E (K: pctx 𝔅 𝔄) n (G: iProp Σ) x (l: loc) bss (e: expr) (R: iProp Σ) :
@@ -1171,12 +1186,13 @@ Section puniq.
 
   (** [borrow_wp E L p K α ty b e]: the mutable borrow of the leaf [OfTy ty] at the hole of [K]
       (in the place rooted at [p]) at [α], as the evaluation [e] of the pointer to the hole
-      (for [b], [pctx_beval]) or of its address, the place at its depth [D]. Two packages
+      (for [b], [pctx_beval]) or of its address, the place at its depth [D] and at a value [x₀]
+      that satisfies [P]. Two packages
       [⧗(S (S D))] pay for it in advance. The result is the new borrow [&uniq{α} ty], at [D], and
       the place with the leaf [UniqBlocked ty α], at [D]. *)
   Definition borrow_wp {𝔅 𝔄} (E: elctx) (L: llctx) (p: path) (K: pctx 𝔅 𝔄) (α: lft)
-      (ty: type 𝔅) (b: bool) (e: expr) : Prop :=
-    ∀ tid x₀ ζm D v, eval_path p = Some v →
+      (ty: type 𝔅) (b: bool) (e: expr) (P: ~~𝔄 → Prop) : Prop :=
+    ∀ tid x₀ ζm D v, P x₀ → eval_path p = Some v →
       llft_ctx -∗ lcnt_ctx -∗ time_ctx -∗ proph_ctx -∗ uniq_ctx -∗ elctx_interp E -∗
       llctx_interp L -∗ ⧗(2 * S (S D)) -∗ vplace_at (pctx_plug K (OfTy ty)) (x₀, ζm) D tid v -∗
       WP e {{ w, ⌜w = if b then MLitV (ptr_value (pctx_vloc K (lty_size (OfTy ty)) x₀)
@@ -1215,13 +1231,13 @@ Section puniq.
       the reservations of all enclosing borrows. The unions of the path have no valid sibling
       of the hole's field ([PctxUExcl K]). *)
   Lemma borrow_wp_owned {𝔅 𝔄} `{!Sized 𝔅} E L p α (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
-      `{!PctxUExcl K} (ty: type 𝔅) b e :
+      `{!PctxUExcl K} (ty: type 𝔅) b e P :
     pctx_uend K = None →
     lctx_lft_alive E L (pctx_lft K) → lctx_lft_incl E L α (pctx_blft K) →
-    elctx_sat E L (ty_outlives_E ty α) → pctx_beval K p b e →
-    borrow_wp E L p K α ty b e.
+    elctx_sat E L (ty_outlives_E ty α) → pctx_bevalP K p b e (lty_size (OfTy ty)) P →
+    borrow_wp E L p K α ty b e P.
   Proof.
-    intros Hu Alv Inclα Out Hev tid x₀ ζm D v Hp.
+    intros Hu Alv Inclα Out Hev tid x₀ ζm D v HP Hp.
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L ⧗2 P".
     iEval (rewrite vplace_at_plug) in "P".
     iDestruct "P" as (Hwf) "(#⧖ & ⧗p & Own)". have Hdl: 1 ≤ pctx_dlev K by apply pctx_vroot_dlev.
@@ -1252,7 +1268,7 @@ Section puniq.
     iDestruct (bytes_frz_length with "Pt1") as %Hfl.
     (* The program: the address of the hole, or the pointer to it. *)
     iApply wp_fupd.
-    iApply (wp_wand with "[P G']"); [iApply (Hev ⊤ (lty_size (OfTy ty)) G' x₀ with "G' P"); [done|by eapply pctx_mok_of_wf|done]|].
+    iApply (wp_wand with "[P G']"); [iApply (Hev ⊤ G' x₀ _ HP with "G' P"); [done|by eapply pctx_mok_of_wf|done]|].
     iIntros (w) "(%Hw & G' & P)".
     (* The new borrow. *)
     iDestruct (lc_weaken mh with "£k") as "£k"; [lia|].
@@ -1623,13 +1639,13 @@ Section puniq.
       fat pointer for a slice), at the metadata of the referent
       ([design_docs/deep-projection-rules.md]). *)
   Lemma borrow_wp_uniq {𝔅 𝔄} E L p α κ (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
-      (ty: type 𝔅) b e :
+      (ty: type 𝔅) b e P :
     pctx_uend K = Some κ →
     lctx_lft_alive E L (pctx_lft K ⊓ α) → lctx_lft_incl E L α (pctx_blft K) →
-    elctx_sat E L (ty_outlives_E ty α) → pctx_beval K p b e →
-    borrow_wp E L p K α ty b e.
+    elctx_sat E L (ty_outlives_E ty α) → pctx_bevalP K p b e (lty_size (OfTy ty)) P →
+    borrow_wp E L p K α ty b e P.
   Proof.
-    intros Hu Alv Inclα Out Hev tid x₀ ζm D v Hp.
+    intros Hu Alv Inclα Out Hev tid x₀ ζm D v HP Hp.
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L ⧗2 P".
     iEval (rewrite vplace_at_plug) in "P".
     iDestruct "P" as (Hwf) "(#⧖ & ⧗p & Own)". have Hdl: 1 ≤ pctx_dlev K by apply pctx_vroot_dlev.
@@ -1665,7 +1681,7 @@ Section puniq.
     have Hv: ty_vvalid ty lK y by apply ty_vvalid_intro_vbsize.
     (* The program: the pointer to the hole, or its address. *)
     iApply wp_fupd.
-    iApply (wp_wand with "[P G']"); [iApply (Hev ⊤ (lty_size (OfTy ty)) G' x₀ with "G' P"); [done|by eapply pctx_mok_of_wf|done]|].
+    iApply (wp_wand with "[P G']"); [iApply (Hev ⊤ G' x₀ _ HP with "G' P"); [done|by eapply pctx_mok_of_wf|done]|].
     iIntros (w) "(%Hw & G' & P)".
     (* The reborrow, its variable reserving that of the borrow. *)
     have Hhn: pctx_hmode K 0 + pctx_vne K ≤ pctx_dlev K by apply pctx_vhmode_ne_le.
@@ -1926,13 +1942,13 @@ Section puniq.
       metadata; the leaf becomes blocked, its inheritance gives back root bytes of that
       metadata (as [borrow_wp_owned] for a sized leaf). *)
   Lemma borrow_wp_fat {𝔅 𝔄} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K} `{!PctxUExcl K}
-      α (ty: type 𝔅) b e :
+      α (ty: type 𝔅) b e P :
     pctx_ltail K = true → syn_kind 𝔅 ≠ MKThin →
     lctx_lft_alive E L (pctx_lft K) → lctx_lft_incl E L α (pctx_blft K) →
-    elctx_sat E L (ty_outlives_E ty α) → pctx_beval K p b e →
-    borrow_wp E L p K α ty b e.
+    elctx_sat E L (ty_outlives_E ty α) → pctx_bevalP K p b e (lty_size (OfTy ty)) P →
+    borrow_wp E L p K α ty b e P.
   Proof.
-    intros Ht Hk Alv Inclα Out Hev tid x₀ ζm D v Hp.
+    intros Ht Hk Alv Inclα Out Hev tid x₀ ζm D v HP Hp.
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L ⧗2 P".
     iEval (rewrite vplace_at_plug) in "P".
     iDestruct "P" as (Hwf) "(#⧖ & ⧗p & Own)".
@@ -1968,7 +1984,7 @@ Section puniq.
     have Hv: ty_vvalid ty lK y by apply fat_vvalid.
     (* The program: the fat pointer to the hole, or its address. *)
     iApply wp_fupd.
-    iApply (wp_wand with "[P G']"); [iApply (Hev ⊤ (lty_size (OfTy ty)) G' x₀ with "G' P"); [done|by eapply pctx_mok_of_wf|done]|].
+    iApply (wp_wand with "[P G']"); [iApply (Hev ⊤ G' x₀ _ HP with "G' P"); [done|by eapply pctx_mok_of_wf|done]|].
     iIntros (w) "(%Hw & G' & P)".
     (* The new borrow. *)
     iDestruct (lc_weaken mh with "£k") as "£k"; [lia|].
@@ -2110,11 +2126,11 @@ Section puniq.
 
   (** The borrow, by the shape of [K] (the conditions of [type_borrow_place_instr]). *)
   Lemma borrow_place_wp {𝔅 𝔄} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
-      α (ty: type 𝔅) b e :
+      α (ty: type 𝔅) b e P :
     pctx_uniq_bor_ok K →
     elctx_sat E L (ty_outlives_E ty α) → lctx_lft_incl E L α (pctx_blft K) →
     lctx_lft_alive E L (pctx_lft K ⊓ pctx_balv K α) →
-    pctx_beval K p b e → borrow_wp E L p K α ty b e.
+    pctx_bevalP K p b e (lty_size (OfTy ty)) P → borrow_wp E L p K α ty b e P.
   Proof.
     intros Hok Out Incl Alv Hev. have ? := pctx_uniq_bor_ok_uexcl K Hok.
     apply pctx_uniq_bor_ok_spec in Hok. move: Alv. rewrite /pctx_balv.
@@ -2130,7 +2146,7 @@ Section puniq.
 
   (** The typed instruction of a borrow: its packages from the two steps of [&ᵘ]. *)
   Lemma type_borrow_of_wp {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxVRoot K} α (ty: type 𝔅) e :
-    (∀ v, eval_path p = Some v → Closed [] e) → borrow_wp E L p K α ty true e →
+    (∀ v, eval_path p = Some v → Closed [] e) → borrow_wp E L p K α ty true e (λ _, True) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy ty)] (&ᵘ e)
       (λ w, +[w ◁ᵥ &uniq{α} ty; p ◁ₗ pctx_plug K (UniqBlocked ty α)])
       (λ post '-[x], λ mask π, ∀ m1: ~~ (uniq_borₛ 𝔅),
@@ -2148,7 +2164,7 @@ Section puniq.
     wp_let. wp_let.
     iDestruct (cumulative_time_receipt_sep with "[$⧗1 $⧗2]") as "⧗".
     rewrite (_: S (S D) + S (S D) = 2 * S (S D)); [|lia].
-    iApply (wp_wand with "[L ⧗ P]"); [by iApply (Hb with "LFT LCNT TIME PROPH UNIQ E L ⧗ P")|].
+    iApply (wp_wand with "[L ⧗ P]"); [by iApply (Hb tid x₀ ζm D v Logic.I Hp with "LFT LCNT TIME PROPH UNIQ E L ⧗ P")|].
     iIntros (w) "(-> & L & %m1 & %Hm1 & V & P)".
     iExists -[m1; (x₀, (pctx_vpath K, uniq_bor_ξi m1) :: ζm)]. iFrame "L I".
     iSplitR "Obs".
@@ -2171,7 +2187,7 @@ Section puniq.
   Proof.
     intros Hok Out Incl Alv. apply (type_borrow_of_wp E L I p K α ty).
     - intros v Hp. apply pctx_vptr_closed. by eapply eval_path_closed.
-    - apply (borrow_place_wp E L p K α ty); [done..|]. by apply (pctx_beval_vptr K p).
+    - apply (borrow_place_wp E L p K α ty); [done..|]. apply pctx_bevalP_of. by apply (pctx_beval_vptr K p).
   Qed.
 
   (** Unblocking the whole referent of the innermost borrow, once [α] has ended: the

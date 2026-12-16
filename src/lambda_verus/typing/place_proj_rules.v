@@ -441,8 +441,8 @@ Section proj_whole.
     { iApply (proph_obs_impl with "Obs")=> π [Ho Hπ]. split; [done|]. intros Hok' me Hme Hfut.
       apply Hπ; [|done]. rewrite Hme /=. exact (proj_unf_get Hu (idx_vals zs) _ Hok' Ho). }
     iApply wp_fupd. iApply (wp_wand with "[L ⧗b P]").
-    { iApply (borrow_place_wp E L w (PUniq α K') α ty true e Hbok Hout Hincl Alv Hev
-        tid x1 ζ1 D v Hp with "LFT LCNT TIME PROPH UNIQ E L ⧗b P"). }
+    { iApply (borrow_place_wp E L w (PUniq α K') α ty true e (λ _, True) Hbok Hout Hincl Alv
+        (pctx_bevalP_of _ _ _ _ _ _ Hev) tid x1 ζ1 D v Logic.I Hp with "LFT LCNT TIME PROPH UNIQ E L ⧗b P"). }
     iIntros (r) "(-> & L & %m1 & %Hm1 & V & P)".
     iMod (ghost_giveup_vplace_uniq E L α (pctx_plug K' (UniqBlocked ty α))
       with "LFT LCNT TIME PROPH UNIQ E L ⧗g P") as "[L Obs']"; [done..|].
@@ -529,7 +529,8 @@ Section proj_whole.
     rewrite /borrow_uniq. wp_bind (Seq Skip Skip). wp_bind Skip. wp_let. wp_let. wp_let. wp_let.
     rewrite proj_place_pctx. iApply (wp_bind (fill (pctx_pctx K'))).
     iApply (wp_wand with "[L ⧗b P]").
-    { iApply (borrow_place_wp E L p K α T _ _ HSℭ Hout Hincl Alv Hev tid x₀ ζm D v Hp
+    { iApply (borrow_place_wp E L p K α T _ _ (λ _, True) HSℭ Hout Hincl Alv
+        (pctx_bevalP_of _ _ _ _ _ _ Hev) tid x₀ ζm D v Logic.I Hp
         with "LFT LCNT TIME PROPH UNIQ E L ⧗b P"). }
     iIntros (r0) "(-> & L & %m1 & %Hm1 & V & P)".
     iApply (wp_wand with "[L ⧗ V T Obs]").
