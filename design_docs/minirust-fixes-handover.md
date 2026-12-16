@@ -87,7 +87,28 @@ Further user decisions (2026-12-16, third round):
   For slices and structs with a slice tail the value is the static alignment, so only trait
   objects change behaviour. The examples of `typing/examples/box_free.v` are updated.
 
-### GetDiscr (i'): implementation plan
+### GetDiscr (i'): implementation plan and state
+
+State: step 1 done (see the commit "GetDiscr step 1"): the allocation map. `heap_align_name`
+now maps a block to `(alignment, base address)`; the existential of `heap_ctx` is the pair
+`hF` of the freeable map `hF.1` and this map `hF.2` (so the rebuilds of `heap_ctx` in
+`lang/lifting.v` are unchanged), with `heap_allocs_ok σ hF.2` in `heap_freeable_rel`
+(`(λ p, p.1) <$> hF.2 = st_align`; a live byte of a block is at or after its base, and the base
+byte of a block with a live byte is live). `alloc_align l a := ∃ z, l.1 ↪□ (a, z)`;
+`loc_in_alloc l := ∃ a z, l.1 ↪□ (a, z) ∗ ⌜z ≤ l.2⌝` (persistent, `loc_in_alloc_shift`);
+`heap_ctx_offset_alive` (from `loc_in_alloc l` and a byte at `l +ₗ n`, `0 ≤ n`, the bytes of
+`[l, l + n]` are live: the premise of the step of `OffsetInbOp`). `heap_alloc_bytes` makes the
+entry `(al, l.2)`.
+
+Next steps:
+- step 2: `l ↦b bs` carries `loc_in_alloc l` when `bs ≠ []` (definition `st_vec ∗
+  match bs with [] => True | _ => loc_in_alloc l end`); the intermediate forms of the
+  read/write protocols of `bytes_ctx` (`heap_mapsto_st_vec (RSt 1)`, `WSt`) must carry the
+  witness too (a bundled `heap_mapsto_st_vec st l bs ∗ witness`), and `heap_mapsto_bytes_st_vec`
+  becomes `l ↦b bs ⊣⊢ st_vec ∗ witness`; users: `lang/heap.v` (bytes_ctx lemmas, alloc/free),
+  `lang/lifting.v` (two `heap_mapsto_bytes_st_vec` rewrites), `typing/bytes_backend.v`,
+  `bytes_comb.v` (`mfp_mapsto1`, `mfpk_gfbytes`: the persistent frame of `mfp` is the witness),
+  `own.v`, `shr_bor.v` (the `[]` case of the definition).
 
 - `lang/heap.v`: a persistent ghost map `heap_base_name : block → Z` (the base address of
   each allocation), its authority in `heap_ctx` next to that of `heap_align_name`, keyed by
