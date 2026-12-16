@@ -1,6 +1,6 @@
 From iris.proofmode Require Import proofmode.
 From lrust.typing Require Export type programs cont int unit value_ctx own uniq_bor slice
-  place_own place_puniq place_resolve place_share place_fat reserved_uniq place_two_phase.
+  place_own place_puniq place_resolve place_share place_fat place_raw.
 From lrust.typing Require Import uniq_util place_res_rslv tyapply.
 From lrust.lang Require Import lang notation.
 Set Default Proof Using "Type".
@@ -17,8 +17,9 @@ reborrow lives, its final value being that of the reborrow.
   { &mut **w }]: the reborrowed referent is the unsized referent of a nested borrow; [w] is
   given up in a step ([type_giveup_vplace_uniq_instr], the nested borrow shared into its view,
   [share_view_uniq_blk]).
-- [rsv_give]: [s: &mut i32] given up while a two-phase borrow of [*s] is reserved; the final
-  value of [s] is that of the borrow, here its current value.
+- [rsv_give]: [s: &mut i32] given up while the activated two-phase borrow of [*s]
+  ([type_reserve_place_instr], [type_activate_place_instr]) lives; the final value of [s] is
+  that of the borrow, here its current value.
 - [reborrow_field_type]: [x: &mut (&mut i32, i32)], [&mut *x.0] (the whole referent of the
   nested borrow [x.0]), [x] given up in a step.
 - [share_give]: [fn share_give<'a>(s: &'a mut [i32]) -> &'a [i32] { &*s }]: [s] is given up
@@ -122,9 +123,9 @@ Section whole_referent.
 
   Definition rsv_give : expr := (
     Skip;;                                                       (* s as a place *)
-    Newlft;; Newlft;;                                            (* β, then β' ⊑ β *)
-    let: "r" := &ᵘ "s" in                                        (* two-phase &mut *s *)
-    Endlft;;                                                     (* end β': activation *)
+    let: "t" := &ᵘ "s" in                                        (* two-phase &mut *s: reservation *)
+    Newlft;;                                                     (* β *)
+    let: "r" := &ᵘ "t" in                                        (* activation *)
     Skip;;                                                       (* drop r *)
     Endlft;;                                                     (* end β *)
     jump: "return" [])%E.
@@ -141,12 +142,14 @@ Section whole_referent.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs κ i32t). }
       { solve_typing. } { reflexivity. }
+      tylet (apply (type_reserve_place_instr _ _ _ vs (PUniq κ PHole) (OfTy i32t));
+          [done|by intros []|solve_typing]).
+      iIntros (vt). simpl_subst.
       tyapply (type_newlft [ϝ]). iIntros (β).
-      tyapply (type_newlft [β]). iIntros (β').
-      tylet (apply (type_two_phase_borrow_place_instr _ _ _ vs (PUniq κ PHole) β β' i32t);
-          [done|solve_typing|solve_typing|solve_typing|simpl; solve_typing]).
+      tylet (apply (type_activate_place_instr _ _ _ vs vt (PUniq κ PHole) β i32t);
+          [done|solve_typing|solve_typing|simpl; solve_typing]).
       iIntros (vr). simpl_subst.
-      (* give up s while its two-phase borrow is reserved *)
+      (* give up s while the borrow lives *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]).
         eapply (tctx_incl_ext _ _ (λ (post: predl []) '(-[x]: plist (~~) [vplaceₛ (uniq_borₛ i32ₛ)]), λ mask π,
@@ -154,10 +157,6 @@ Section whole_referent.
             (π (uniq_prvar (uniq_bor_current (𝔄:=i32ₛ) x.1) (blk_lookup x.2 []))).1 →
           post -[] mask π)); [apply tctx_drop_vplace_uniq; [solve_typing|done|done]|].
         intros post [x []] mask π. done. }
-      (* end β': the reservation becomes the borrow *)
-      tyapply (type_endlft _ _ _ _ β').
-      { solve_typing. }
-      { apply (unblock_tctx_reserved_uniq _ _ β β' i32t). apply unblock_tctx_nil. }
       (* drop r *)
       tyapply type_seq.
       { apply (type_resolve_val_instr vr (&uniq{β} i32t)). apply uniq_bor.uniq_resolve. solve_typing. }
@@ -169,8 +168,8 @@ Section whole_referent.
     }
     intros post [s []] mask π. simpl.
     rewrite /trans_upper /trans_tail /trans_lower /ret_none /=.
-    intros Hspec m1 Hc1 Hfin [c []] [-> _].
-    destruct m1 as [[[[[l1 y1] ζi] d1] g1] idx1]. simpl in *. intros Hres _ _.
+    intros Hspec. split; [done|]. intros m1 Hc1 Hfin Hres _ _.
+    destruct m1 as [[[[[l1 y1] ζi] d1] g1] idx1]. simpl in *.
     apply Hspec. rewrite Hfin -Hc1. exact Hres.
   Qed.
 

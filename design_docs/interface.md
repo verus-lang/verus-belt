@@ -4,10 +4,10 @@
 
 ## Status
 
-- Generated: 2026-12-16; branch `joins-p3`, HEAD `1fb4a3b6 Examples: joins at continuations typed at several signatures (J1-J7, A2), loops (type_cont_multi), Polonius cases by eternalization (c2, get_default), counterparts of the SumAnyLty / MaybeMoved examples (2026-12-15)`.
-- VerusBelt sources (`src/lambda_verus`): 294 files (110 examples), 176522 lines, 7123 lemmas/theorems, 0 `Admitted`.
-- This report: 1430 items in 5 sections.
-- Axioms (`Print Assumptions` of the 281 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
+- Generated: 2026-12-16; branch `two-phase-p`, HEAD `9bee94dc Two-phase borrows P: the reservation as the pointer to the hole (type_reserve_place_instr, a raw pointer, the place unchanged), the activation as the borrow at the reserved pointer (type_activate_place_instr, borrow_wp over a predicate on the value of the place), the cast of a shared reference to a raw pointer (tctx_shr_to_rptr) (2026-12-16)`.
+- VerusBelt sources (`src/lambda_verus`): 295 files (110 examples), 177098 lines, 7135 lemmas/theorems, 0 `Admitted`.
+- This report: 1433 items in 5 sections.
+- Axioms (`Print Assumptions` of the 286 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
 
 ## Contents
 
@@ -9350,14 +9350,14 @@ Fixpoint pctx_hinv {𝔅 𝔄} (K: pctx 𝔅 𝔄) (iv: bool) : bool :=
   end.
 ```
 
-**`pctx_uniq_bor_ok`** — the leaves `type_borrow_place_instr` borrows: sized, an unsized whole referent of a unique borrow, or a leaf with a length on a tail path below the last pointer step (`pctx_ltail`) *(typing/place_puniq.v:2067)*
+**`pctx_uniq_bor_ok`** — the leaves `type_borrow_place_instr` borrows: sized, an unsized whole referent of a unique borrow, or a leaf with a length on a tail path below the last pointer step (`pctx_ltail`) *(typing/place_puniq.v:2083)*
 ```coq
 Definition pctx_uniq_bor_ok {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
   (syn_sized 𝔅 || (if pctx_uend K is Some _ then true else false) ||
   (if syn_kind 𝔅 is MKThin then false else true) && pctx_ltail K) && pctx_uexcl K.
 ```
 
-**`pctx_ltail`** — the hole is on a tail path below the last pointer step of a context, an owned pointer (the whole pointee included) or a unique borrow (a nonempty tail path), at any depth *(typing/place_puniq.v:1783)*
+**`pctx_ltail`** — the hole is on a tail path below the last pointer step of a context, an owned pointer (the whole pointee included) or a unique borrow (a nonempty tail path), at any depth *(typing/place_puniq.v:1799)*
 ```coq
 Fixpoint pctx_ltail {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
   match K with
@@ -9684,7 +9684,7 @@ Lemma type_share_place_comp_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!Pct
       post -[(pctx_vloc K (lty_size lt) x.1, y); x] mask π).
 ```
 
-**`type_borrow_place_instr`** — create `&uniq` to a place (blocks it): a sized leaf, an unsized whole referent of a unique borrow, or a leaf with a length on a tail path below the last pointer step (the whole pointee of a box, root or nested, `&mut *b`, and the tails below it; `pctx_uniq_bor_ok`); program `&ᵘ (pctx_vptr K p)` *(typing/place_puniq.v:2161)*
+**`type_borrow_place_instr`** — create `&uniq` to a place (blocks it): a sized leaf, an unsized whole referent of a unique borrow, or a leaf with a length on a tail path below the last pointer step (the whole pointee of a box, root or nested, `&mut *b`, and the tails below it; `pctx_uniq_bor_ok`); program `&ᵘ (pctx_vptr K p)` *(typing/place_puniq.v:2177)*
 ```coq
 Lemma type_borrow_place_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
     α (ty: type 𝔅) :
@@ -9867,6 +9867,50 @@ Lemma pctx_movable_equiv {𝔅 𝔄} `{!Sized 𝔅} (K: pctx 𝔅 𝔄) (ty: typ
 ```
 
 ### Two-phase borrows
+
+A two-phase borrow ([design_docs/two-phase-p-design.md]) is a reservation, the pointer to the place as a raw pointer (the place is unchanged, in any state), and an activation, the mutable borrow of `type_borrow_place_instr` at the reserved pointer, whose specification requires the pointer to be the pointer to the place at activation.
+
+**`type_reserve_place_instr`** — the reservation: the pointer to the hole of `K` (at the positions of `type_borrow_place_instr`, with the same program) as a raw pointer of the metadata kind of the hole, at the address and the metadata of the hole; the place is unchanged, whatever its state at the hole (not a slice node) *(typing/place_raw.v:76)*
+```coq
+Lemma type_reserve_place_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
+    (lt: lty 𝔅) :
+  pctx_uniq_bor_ok K →
+  ¬ lty_snode lt →
+  lctx_lft_alive E L (pctx_lft K) →
+  typed_instr E L I
+    +[p ◁ₗ pctx_plug K lt]
+    (&ᵘ (pctx_vptr K p))
+    (λ w, +[w ◁ᵥ rptr_ty (syn_kind 𝔅); p ◁ₗ pctx_plug K lt])
+    (λ post '-[x], λ mask π,
+      post -[(pctx_vloc K (syn_bsize 𝔅) x.1, syn_pmeta (pctx_get K x.1)); x] mask π).
+```
+
+**`type_activate_place_instr`** — the activation: `type_borrow_place_instr` with the pointer taken from the reservation `w`; the specification requires `w` to be the pointer to the hole at the value of the place *(typing/place_raw.v:145)*
+```coq
+Lemma type_activate_place_instr {𝔅 𝔄} E L I p w (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
+    α (ty: type 𝔅) :
+  pctx_uniq_bor_ok K →
+  elctx_sat E L (ty_outlives_E ty α) →
+  lctx_lft_incl E L α (pctx_blft K) →
+  lctx_lft_alive E L (pctx_lft K ⊓ pctx_balv K α) →
+  typed_instr E L I
+    +[w ◁ᵥ rptr_ty (syn_kind 𝔅); p ◁ₗ pctx_plug K (OfTy ty)]
+    (&ᵘ w)
+    (λ w', +[w' ◁ᵥ &uniq{α} ty; p ◁ₗ pctx_plug K (UniqBlocked ty α)])
+    (λ post '-[a; x], λ mask π,
+      a = (pctx_vloc K (lty_size (OfTy ty)) x.1, syn_pmeta (pctx_get K x.1)) ∧
+      ∀ m1: ~~ (uniq_borₛ 𝔅), uniq_bor_current m1 = pctx_get K x.1 →
+        post -[m1; (x.1, (pctx_vpath K, uniq_bor_ξi m1) :: x.2)] mask π).
+```
+
+**`tctx_shr_to_rptr`** — a shared reference is a raw pointer to its referent (a reservation of a projection inside a shared-blocked leaf: a shared reborrow of the projection, `type_share_proj_instr`, cast to a raw pointer) *(typing/place_raw.v:188)*
+```coq
+Lemma tctx_shr_to_rptr {𝔄} p κ (ty: type 𝔄) E L :
+  tctx_incl E L
+    +[p ◁ᵥ &shr{κ} ty]
+    +[p ◁ᵥ rptr_ty (syn_kind 𝔄)]
+    (λ post '-[r], post -[(r.1, syn_pmeta r.2)]).
+```
 
 A two-phase borrow ([design_docs/two-phase-borrows.md]) borrows a place at `α` and, at once, shares its referent at `κ' ⊑ α` (a lifetime-logic reborrow of the borrow, shared): the value is a reservation `&rsv{α, κ'} ty`, the place becomes reserved-blocked `RsvBlocked ty α κ'`; both can read until `κ'` ends, then they become `&uniq{α} ty` and `UniqBlocked ty α`.
 
@@ -12446,7 +12490,7 @@ Fixpoint pctx_meq {𝔅 ℭ} (K': pctx 𝔅 ℭ) : ∀ {𝔄}, pctx ℭ 𝔄 →
   end.
 ```
 
-**`proj_rd`** — the case of the read at a projection: an unblocked leaf `OfTy T` unfolded along `pjs` by `proj_unf` (`prd_unf`; the value of the place may change as `pctx_meq K' K`), or a leaf that is shared at some `α` without change (`pctx_sleaf E L K α lt T lt`: a shared-blocked leaf `ShrBlocked T β`, a leaf below a shared reference or in a view), read through its shared view along `proj_ctx` (`prd_shr`; the value unchanged); with the number `c` of leading `Skip`s the read needs *(typing/place_proj_rules.v:1024)*
+**`proj_rd`** — the case of the read at a projection: an unblocked leaf `OfTy T` unfolded along `pjs` by `proj_unf` (`prd_unf`; the value of the place may change as `pctx_meq K' K`), or a leaf that is shared at some `α` without change (`pctx_sleaf E L K α lt T lt`: a shared-blocked leaf `ShrBlocked T β`, a leaf below a shared reference or in a view), read through its shared view along `proj_ctx` (`prd_shr`; the value unchanged); with the number `c` of leading `Skip`s the read needs *(typing/place_proj_rules.v:1025)*
 ```coq
 Inductive proj_rd (E: elctx) (L: llctx) {𝔄 ℭ} (K: pctx ℭ 𝔄) : lty ℭ → list proj → type ℭ →
     ∀ {𝔅}, pctx 𝔅 ℭ → type 𝔅 → (list nat → ~~ℭ → ~~𝔅) → (list nat → ~~ℭ → Prop) →
@@ -12463,7 +12507,7 @@ Inductive proj_rd (E: elctx) (L: llctx) {𝔄 ℭ} (K: pctx ℭ 𝔄) : lty ℭ 
     proj_rd E L K lt pjs T K' ty g o (λ x x', x' = x) (S (lty_num_skips lt)).
 ```
 
-**`type_read_proj_instr`** — copying the value at a projection, by the case of the leaf (`proj_rd`); the place type unchanged and the leaf not blocked, the index elements given back; one read at the address of the place of the projection, program `skips n (!ᶜ{ty_mty ty} (pe_addr (proj_place K K' p)))` (`c ≤ n`; the unfolding and the folding back are ghost) *(typing/place_proj_rules.v:1048)*
+**`type_read_proj_instr`** — copying the value at a projection, by the case of the leaf (`proj_rd`); the place type unchanged and the leaf not blocked, the index elements given back; one read at the address of the place of the projection, program `skips n (!ᶜ{ty_mty ty} (pe_addr (proj_place K K' p)))` (`c ≤ n`; the unfolding and the folding back are ghost) *(typing/place_proj_rules.v:1049)*
 ```coq
 Lemma type_read_proj_instr {𝔄 ℭ 𝔅} E L I p (K: pctx ℭ 𝔄) `{!PctxVRoot K} (lt: lty ℭ) pjs
     (T: type ℭ) (K': pctx 𝔅 ℭ) (ty: type 𝔅) g o m c n e :
@@ -12479,7 +12523,7 @@ Lemma type_read_proj_instr {𝔄 ℭ 𝔅} E L I p (K: pctx ℭ 𝔄) `{!PctxVRo
       ∀ x1, m x.1 x1 → post (g (idx_vals zs) (pctx_get K x.1) -:: (x1, x.2) -:: zs) mask π).
 ```
 
-**`type_read_proj_ushrblk_instr`** — copying the value at a projection inside a shared-blocked compound place (`ShrBlocked lt β`, also with unfolded boxes and unions): the value read is the projection of a shared value of the place (`prfn_sval`) *(typing/place_proj_rules.v:778)*
+**`type_read_proj_ushrblk_instr`** — copying the value at a projection inside a shared-blocked compound place (`ShrBlocked lt β`, also with unfolded boxes and unions): the value read is the projection of a shared value of the place (`prfn_sval`) *(typing/place_proj_rules.v:779)*
 ```coq
 Lemma type_read_proj_ushrblk_instr {𝔄 ℭ 𝔅} `{!Sized ℭ} E L I p (K: pctx ℭ 𝔄) `{!PctxNoShr K}
     `{!PctxVRoot K} (lt: lty ℭ) β α pjs (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
@@ -12499,7 +12543,7 @@ Lemma type_read_proj_ushrblk_instr {𝔄 ℭ 𝔅} `{!Sized ℭ} E L I p (K: pct
         o (idx_vals zs) y ∧ post (g (idx_vals zs) y -:: x -:: zs) mask π).
 ```
 
-**`type_share_proj_ushrblk_instr`** — sharing a subplace at a projection inside a shared-blocked compound place (`ShrBlocked lt β`, also with nested unique borrows, unfolded boxes and unions): the new reference is at the projection of a shared value of the place (`prfn_sval`) *(typing/place_proj_rules.v:836)*
+**`type_share_proj_ushrblk_instr`** — sharing a subplace at a projection inside a shared-blocked compound place (`ShrBlocked lt β`, also with nested unique borrows, unfolded boxes and unions): the new reference is at the projection of a shared value of the place (`prfn_sval`) *(typing/place_proj_rules.v:837)*
 ```coq
 Lemma type_share_proj_ushrblk_instr {𝔄 ℭ 𝔅} `{!Sized ℭ} E L I p (K: pctx ℭ 𝔄) `{!PctxNoShr K}
     `{!PctxVRoot K} (lt: lty ℭ) β α pjs (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
@@ -12523,7 +12567,7 @@ Lemma type_share_proj_ushrblk_instr {𝔄 ℭ 𝔅} `{!Sized ℭ} E L I p (K: pc
               g (idx_vals zs) y) -:: x -:: zs) mask π).
 ```
 
-**`pctx_agree`** — two values agree along a place context: the same locations of the pointers on the way to the hole (boxes, shared references, unique borrows) and the same value at the hole *(typing/place_proj_rules.v:903)*
+**`pctx_agree`** — two values agree along a place context: the same locations of the pointers on the way to the hole (boxes, shared references, unique borrows) and the same value at the hole *(typing/place_proj_rules.v:904)*
 ```coq
 Fixpoint pctx_agree {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → ~~𝔄 → Prop :=
   match K in pctx 𝔅 𝔄 return ~~𝔄 → ~~𝔄 → Prop with
@@ -12537,13 +12581,13 @@ Fixpoint pctx_agree {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → ~~𝔄 → Prop
   end.
 ```
 
-**`lty_sagree`** — the shared values of a place (`prfn_sval` of its refinement) agree with its value along `K'` (`pctx_agree`): no nested unique borrow with a structured refinement and no unfolded union on the way to the hole or at it, except unique borrows as pointers on the way *(typing/place_proj_rules.v:946)*
+**`lty_sagree`** — the shared values of a place (`prfn_sval` of its refinement) agree with its value along `K'` (`pctx_agree`): no nested unique borrow with a structured refinement and no unfolded union on the way to the hole or at it, except unique borrows as pointers on the way *(typing/place_proj_rules.v:947)*
 ```coq
 Definition lty_sagree {ℭ 𝔅} (lt: lty ℭ) (K': pctx 𝔅 ℭ) : Prop :=
   ∀ x ζm q y, prfn_sval (lty_rfn lt x ζm q) y → pctx_agree K' y x.
 ```
 
-**`lty_sagree_shrin`** — an exactly shareable sized place (`lty_shrin`) agrees along any context *(typing/place_proj_rules.v:949)*
+**`lty_sagree_shrin`** — an exactly shareable sized place (`lty_shrin`) agrees along any context *(typing/place_proj_rules.v:950)*
 ```coq
 Lemma lty_sagree_shrin {ℭ 𝔅} (lt: lty ℭ) (K': pctx 𝔅 ℭ) :
   lty_shrin lt →
@@ -12551,7 +12595,7 @@ Lemma lty_sagree_shrin {ℭ 𝔅} (lt: lty ℭ) (K': pctx 𝔅 ℭ) :
   lty_sagree lt K'.
 ```
 
-**`type_read_proj_ushrblk_exact_instr`** — `type_read_proj_ushrblk_instr` when the shared values of the place agree with its value along the projection (`lty_sagree`, e.g. a field beside or through an unfolded unique borrow): the value read is the projection of the value of the place *(typing/place_proj_rules.v:961)*
+**`type_read_proj_ushrblk_exact_instr`** — `type_read_proj_ushrblk_instr` when the shared values of the place agree with its value along the projection (`lty_sagree`, e.g. a field beside or through an unfolded unique borrow): the value read is the projection of the value of the place *(typing/place_proj_rules.v:962)*
 ```coq
 Lemma type_read_proj_ushrblk_exact_instr {𝔄 ℭ 𝔅} `{!Sized ℭ} E L I p (K: pctx ℭ 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} (lt: lty ℭ) β α pjs (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
@@ -12571,7 +12615,7 @@ Lemma type_read_proj_ushrblk_exact_instr {𝔄 ℭ 𝔅} `{!Sized ℭ} E L I p (
       post (g (idx_vals zs) (pctx_get K x.1) -:: x -:: zs) mask π).
 ```
 
-**`type_share_proj_ushrblk_exact_instr`** — `type_share_proj_ushrblk_instr` when the shared values of the place agree with its value along the projection (`lty_sagree`): the new reference is at the projection of the value of the place, at its location *(typing/place_proj_rules.v:984)*
+**`type_share_proj_ushrblk_exact_instr`** — `type_share_proj_ushrblk_instr` when the shared values of the place agree with its value along the projection (`lty_sagree`): the new reference is at the projection of the value of the place, at its location *(typing/place_proj_rules.v:985)*
 ```coq
 Lemma type_share_proj_ushrblk_exact_instr {𝔄 ℭ 𝔅} `{!Sized ℭ} E L I p (K: pctx ℭ 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} (lt: lty ℭ) β α pjs (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
@@ -12615,7 +12659,7 @@ Lemma type_write_proj_instr {𝔄 ℭ 𝔅} E L I p pb (K: pctx ℭ 𝔄) `{!Pct
          post ((x1, x.2) -:: zs) mask π)).
 ```
 
-**`type_share_proj_instr`** — a shared borrow at a projection blocking the whole leaf (`K[ShrBlocked T α]`; also a shared-blocked leaf, or a leaf below a shared reference, unchanged; the leaf may be unsized as for `type_share_place_instr`, `pctx_shr_bor_ok`; the place below the new reference too, on a tail path or a right part of a split slice of the view, `pctx_shr_bor_ok (PShr α K')`); one shared borrow of the place of the projection, program `skips (S (lty_num_skips lt)) (&ˢ (pe_ptr (proj_place K K' p)))` *(typing/place_proj_rules.v:657)*
+**`type_share_proj_instr`** — a shared borrow at a projection blocking the whole leaf (`K[ShrBlocked T α]`; also a shared-blocked leaf, or a leaf below a shared reference, unchanged; the leaf may be unsized as for `type_share_place_instr`, `pctx_shr_bor_ok`; the place below the new reference too, on a tail path or a right part of a split slice of the view, `pctx_shr_bor_ok (PShr α K')`); one shared borrow of the place of the projection, program `skips (S (lty_num_skips lt)) (&ˢ (pe_ptr (proj_place K K' p)))` *(typing/place_proj_rules.v:658)*
 ```coq
 Lemma type_share_proj_instr {𝔄 ℭ 𝔅} E L I p (K: pctx ℭ 𝔄) `{!PctxVRoot K} α (lt lt': lty ℭ)
     pjs (T: type ℭ) (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
@@ -14493,7 +14537,7 @@ Fixpoint pctx_uend {𝔅 𝔄} (K: pctx 𝔅 𝔄) : option lft :=
   end.
 ```
 
-**`pctx_balv`** — the lifetime to keep alive for a mutable borrow of the hole *(typing/place_puniq.v:1733)*
+**`pctx_balv`** — the lifetime to keep alive for a mutable borrow of the hole *(typing/place_puniq.v:1749)*
 ```coq
 Definition pctx_balv {𝔅 𝔄} (K: pctx 𝔅 𝔄) (α: lft) : lft :=
   match pctx_uend K with Some _ => α | None => static end.

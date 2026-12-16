@@ -1,26 +1,35 @@
 From iris.proofmode Require Import proofmode.
 From lrust.typing Require Export type programs cont int unit uninit value_ctx own shr_bor
-  uniq_bor place_own place_puniq place_resolve place_read place_write place_share place_fat
-  reserved_uniq place_two_phase.
+  uniq_bor slice place_own place_puniq place_resolve place_read place_write place_share
+  place_fat place_raw place_proj_rules.
 From lrust.typing Require Import uniq_util tyapply.
 From lrust.lang Require Import lang notation new_delete.
 Set Default Proof Using "Type".
 
-(** * Two-phase borrows ([design_docs/two-phase-borrows.md])
+(** * Two-phase borrows ([design_docs/two-phase-p-design.md])
 
-A two-phase borrow of the whole referent of [s: &mut i32] ([type_two_phase_borrow_place_instr]
-at [PUniq κ PHole], at [β] with a reservation lifetime [β' ⊑ β]): the reservation
-[r ◁ᵥ &rsv{β, β'} i32t] and the reserved-blocked place [s ◁ₗ{κ} RsvBlocked i32t β β'].
-- [rsv_read]: [let r = &two_phase mut *s; let b = *s; (activation) drop r; (s, b)]: the
-  reserved place is read in the first phase ([type_read_place_instr], [lty_rleaf_rsvblk]); when
-  [β'] ends, [r] becomes [&uniq{β} i32t] ([unblock_tctx_reserved_uniq]) and the place
-  [UniqBlocked i32t β] ([unblock_tctx_vplace_rsv_deep]); [r] is resolved, and the place unblocked
-  at its final value when [β] ends.
-- [rsv_share_write]: the reserved place is also shared ([type_share_place_instr],
-  [lty_sleaf_rsvblk]) and read through the shared reference, the reservation reads
-  ([tctx_reserved_uniq_shr]), and the activated borrow is written.
-- [rsv_set_snd]: an owned place ([x.1] of a box of a pair, the [Owned]-mode creation), read
-  while reserved and written through the activated borrow; the spec is [post 5]. *)
+A two-phase borrow is a reservation, the pointer to the place as a raw pointer
+([type_reserve_place_instr]: the place is unchanged), and an activation, the mutable borrow at
+the reserved pointer ([type_activate_place_instr]: its specification requires the pointer to
+be the pointer to the place at activation). Between the two, the place is used as usual.
+- [rsv_read] (`v.push(v.len())`, [v: &mut i32]): the reserved place is read, then activated.
+- [rsv_share_write]: the reserved place is shared and read through the shared reference, then
+  activated and written.
+- [rsv_set_snd] (`v.push(v.len())` for a field of a box): the field [x.1] of a box of a pair
+  ([Owned] mode), read while reserved and written through the activated borrow.
+- [d2_box] (`let r = &*v; v.push(r.len())`, [v: Box<i32>]): the reservation while the place is
+  shared ([ShrBlocked]); the activation after the shared borrow ends.
+- [d2_uniq] (`let r = &*s; s.push(r.len())`, [s: &mut i32]): the same at the whole referent
+  of a unique borrow.
+- [rsv_struct] (`let r = &x.0; x.set({ x.1 = 3; r.len() })`): the whole struct reserved while
+  its field is shared ([StructLty] with a shared-blocked field), a sibling written in the first
+  phase, the struct folded and activated.
+- [rsv_in_shared] (`let r = &*x; x.0.push(r.1)`): a field reserved inside a shared struct, by a
+  shared reborrow of the field inside the shared-blocked leaf ([type_share_proj_instr]) cast to
+  a raw pointer ([tctx_shr_to_rptr]); the struct unfolded and the field activated after the
+  shared borrow ends.
+- [rsv_slice] (`s.swap(0, s.len() - 1)`, [s: &mut [i32]]): the fat pointer to the unsized whole
+  referent, its length read through a shared borrow in the first phase. *)
 
 Section two_phase.
   Context `{!typeG Σ}.
@@ -31,21 +40,13 @@ Section two_phase.
   Definition ret_sb : predl_trans' [uniq_borₛ i32ₛ; i32ₛ] (Π! [uniq_borₛ i32ₛ; i32ₛ]) :=
     λ post '-[s; b], post -[s; b].
 
-  (*
-  ```
-  fn rsv_read<'a>(s: &'a mut i32) -> (&'a mut i32, i32) {
-      let b = { let r = &two_phase mut *s; let b = *s; drop(r); b };
-      (s, b)
-  }
-  ```
-  *)
   Definition rsv_read : expr := (
     Skip;;                                                       (* s as a place *)
-    Newlft;; Newlft;;                                            (* β, then β' ⊑ β *)
-    let: "r" := &ᵘ "s" in                                        (* two-phase &mut *s *)
-    let: "b" := !ᶜ{MInt i32} "s" in                              (* *s, reserved *)
-    Endlft;;                                                     (* end β': activation *)
-    Skip;;                                                       (* drop r *)
+    let: "r" := &ᵘ "s" in                                        (* two-phase &mut *s: reservation *)
+    let: "b" := !ᶜ{MInt i32} "s" in                              (* *s, in the first phase *)
+    Newlft;;                                                     (* β *)
+    let: "r'" := &ᵘ "r" in                                       (* activation *)
+    Skip;;                                                       (* drop r' *)
     Endlft;;                                                     (* end β: unblock *s *)
     jump: "return" ["s"; "b"])%E.
 
@@ -65,74 +66,58 @@ Section two_phase.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs κ i32t). }
       { solve_typing. } { reflexivity. }
-      tyapply (type_newlft [ϝ]). iIntros (β).
-      tyapply (type_newlft [β]). iIntros (β').
-      (* the two-phase borrow of *s: a reservation, the referent reserved-blocked *)
-      tylet (apply (type_two_phase_borrow_place_instr _ _ _ vs (PUniq κ PHole) β β' i32t);
-          [done|solve_typing|solve_typing|solve_typing|simpl; solve_typing]).
+      (* the reservation: the pointer to *s *)
+      tylet (apply (type_reserve_place_instr _ _ _ vs (PUniq κ PHole) (OfTy i32t));
+          [done|by intros []|solve_typing]).
       iIntros (vr). simpl_subst.
-      (* *s, while reserved *)
-      tylet (apply (type_read_place_instr _ _ _ vs (PUniq κ PHole) (RsvBlocked i32t β β') i32t β');
+      (* *s, in the first phase *)
+      tylet (apply (type_read_place_instr _ _ _ vs (PUniq κ PHole) (OfTy i32t) i32t static);
           [by constructor|apply _|solve_typing]).
       iIntros (vb). simpl_subst.
-      (* end β': the reservation becomes the borrow, the place blocked *)
-      tyapply (type_endlft _ _ _ _ β').
-      { solve_typing. }
-      { apply unblock_tctx_cons_just.
-        apply (unblock_tctx_vplace_rsv_deep _ β β' (PUniq κ PHole) i32t); [solve_typing|solve_typing|].
-        apply (unblock_tctx_reserved_uniq _ _ β β' i32t).
-        apply unblock_tctx_nil. }
-      (* drop r *)
+      tyapply (type_newlft [ϝ]). iIntros (β).
+      (* the activation: the borrow at the reserved pointer *)
+      tylet (apply (type_activate_place_instr _ _ _ vs vr (PUniq κ PHole) β i32t);
+          [done|solve_typing|solve_typing|simpl; solve_typing]).
+      iIntros (vr'). simpl_subst.
+      (* drop r' *)
       tyapply type_seq.
-      { apply (type_resolve_val_instr vr (&uniq{β} i32t)). apply uniq_bor.uniq_resolve. solve_typing. }
+      { apply (type_resolve_val_instr vr' (&uniq{β} i32t)). apply uniq_bor.uniq_resolve. solve_typing. }
       { solve_typing. } { reflexivity. }
       (* end β: unblock *s *)
       tyapply (type_endlft _ _ _ _ β).
       { solve_typing. }
-      { apply unblock_tctx_cons_just.
-        apply (unblock_tctx_vplace_uniq _ _ κ (PUniq κ PHole) i32t); [done|solve_typing|].
-        apply unblock_tctx_nil. }
+      { apply (unblock_tctx_vplace_uniq _ _ κ (PUniq κ PHole) i32t); [done|solve_typing|].
+        apply unblock_tctx_cons_just. apply unblock_tctx_nil. }
       tyapply typed_body_tctx_incl.
-      { eapply (tctx_incl_frame_l _ _ +[_]). apply tctx_vplace_to_uniq. }
+      { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_vplace_to_uniq. }
       ty_jump_ret with (apply resolve_tctx_nil).
     }
     intros post [s []] mask π. simpl.
     rewrite /trans_upper /trans_tail /trans_lower /ret_sb /=.
-    intros Hpost m1 Hm1 [b [[s1 ζ] [r []]]] (Hb & Hs & Hr & _) Hres
-      [b' [[s2 ζ2] []]] (Hb' & Hs2 & Hζ2 & Hfin & _) d g idx. simpl in *.
-    injection Hs as -> ->. subst b b' r.
+    intros Hpost. split; [done|].
+    intros m1 Hm1 Hres [[s2 ζ2] [b []]] (Hs2 & Hζ2 & Hfin & Hb & _) d g idx. simpl in *. subst b.
     destruct s as [[[[[l x] ξ] d0] g0] idx0]. destruct m1 as [[[[[l1 x1] ξ1] e1] f1] j1].
     destruct s2 as [[[[[l2 x2] ξ2] e2] f2] j2]. simpl in *.
     rewrite /vplace_blk_fin /= in Hfin.
     injection Hs2 as -> -> -> -> ->. subst x1.
     have -> : x2 = x by rewrite Hfin; exact Hres. by apply Hpost.
   Qed.
-  (*
-  ```
-  fn rsv_share_write<'a>(s: &'a mut i32) -> (&'a mut i32, i32) {
-      let r = &two_phase mut *s;
-      let c = { let q = &*s; *q };     // a shared borrow of the reserved place
-      let e = *&*r;                    // a read by the reservation
-      *r = e;                          // activation, then a write through r
-      (s, c)
-  }
-  ```
-  *)
+
+  (* rsv_share_write: reservation, then a share of the reserved place in phase 1 *)
   Definition rsv_share_write : expr := (
     Skip;;                                                       (* s as a place *)
-    Newlft;; Newlft;;                                            (* β, then β' ⊑ β *)
-    let: "r" := &ᵘ "s" in                                        (* two-phase &mut *s *)
-    Newlft;;                                                     (* α ⊑ β' *)
-    let: "q" := &ˢ "s" in                                        (* &*s, reserved *)
+    let: "r" := &ᵘ "s" in                                        (* two-phase &mut *s: reservation *)
+    Newlft;;                                                     (* α *)
+    let: "q" := &ˢ "s" in                                        (* &*s *)
     let: "c" := Load Na1Ord (MInt i32) "q" in                    (* *q *)
+    let: "e" := Load Na1Ord (MInt i32) "q" in                    (* *q *)
     Skip;;                                                       (* drop q *)
     Endlft;;                                                     (* end α *)
-    let: "e" := Load Na1Ord (MInt i32) "r" in                    (* *&*r, by the reservation *)
-    Skip;;                                                       (* drop &*r *)
-    Endlft;;                                                     (* end β': activation *)
-    Skip;;                                                       (* r as a place *)
-    "r" <-{MInt i32} "e";;                                       (* *r = e *)
-    Skip;;                                                       (* drop r *)
+    Newlft;;                                                     (* β *)
+    let: "r'" := &ᵘ "r" in                                       (* activation *)
+    Skip;;                                                       (* r' as a place *)
+    "r'" <-{MInt i32} "e";;                                      (* *r' = e *)
+    Skip;;                                                       (* drop r' *)
     Endlft;;                                                     (* end β: unblock *s *)
     jump: "return" ["s"; "c"])%E.
 
@@ -152,107 +137,72 @@ Section two_phase.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs κ i32t). }
       { solve_typing. } { reflexivity. }
-      tyapply (type_newlft [ϝ]). iIntros (β).
-      tyapply (type_newlft [β]). iIntros (β').
-      tylet (apply (type_two_phase_borrow_place_instr _ _ _ vs (PUniq κ PHole) β β' i32t);
-          [done|solve_typing|solve_typing|solve_typing|simpl; solve_typing]).
+      tylet (apply (type_reserve_place_instr _ _ _ vs (PUniq κ PHole) (OfTy i32t));
+          [done|by intros []|solve_typing]).
       iIntros (vr). simpl_subst.
-      tyapply (type_newlft [β']). iIntros (α).
-      (* &*s, reserved: the place does not change *)
-      tyapply type_let.
-      { eapply (typed_instr_tr_impl _ _ _ _ _ _ _
-          (λ (post: predl [at_locₛ i32ₛ; vplaceₛ (uniq_borₛ i32ₛ)])
-            (xl: plist (~~) [vplaceₛ (uniq_borₛ i32ₛ)]), let '-[x] := xl in
-            post -[(pctx_vloc (PUniq κ (PHole (𝔅:=i32ₛ))) (lty_size (OfTy i32t)) x.1,
-              pctx_get (PUniq κ (PHole (𝔅:=i32ₛ))) x.1); x])); last first.
-        { apply (type_share_place_instr _ _ _ vs (PUniq κ PHole) α (RsvBlocked i32t β β') i32t
-            (RsvBlocked i32t β β')); [done|by constructor; solve_typing|solve_typing|solve_typing]. }
-        intros ? [? []] ?? H. exact H. }
-      { solve_typing. } { reflexivity. }
+      tyapply (type_newlft [ϝ]). iIntros (α).
+      tylet (apply (type_share_place_instr _ _ _ vs (PUniq κ PHole) α (OfTy i32t) i32t);
+          [done|apply lty_sleaf_ofty; solve_typing|solve_typing|solve_typing]).
       iIntros (vq). simpl_subst.
       tylet (apply (type_load_shr_ty_copy_instr α i32t); [apply _|solve_typing]).
       iIntros (vc). simpl_subst.
+      tylet (apply (type_load_shr_ty_copy_instr α i32t); [apply _|solve_typing]).
+      iIntros (ve). simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr vq (&shr{α} i32t)). apply resolve_just. }
       { solve_typing. } { reflexivity. }
       tyapply (type_endlft _ _ _ _ α).
       { solve_typing. }
-      { apply unblock_tctx_cons_just. apply unblock_tctx_cons_just. apply unblock_tctx_cons_just.
-        apply unblock_tctx_nil. }
-      (* *&*r: the reservation reads *)
-      tyapply typed_body_tctx_incl.
-      { eapply (tctx_incl_frame_l _ _ +[_; _]). apply tctx_reserved_uniq_shr. }
-      tylet (apply (type_load_shr_ty_copy_instr β' i32t); [apply _|solve_typing]).
-      iIntros (ve). simpl_subst.
-      tyapply type_seq. { apply (type_resolve_val_instr vr (&shr{β'} i32t)). apply resolve_just. }
-      { solve_typing. } { reflexivity. }
-      (* end β': activation *)
-      tyapply (type_endlft _ _ _ _ β').
-      { solve_typing. }
       { apply unblock_tctx_cons_just. apply unblock_tctx_cons_just.
-        apply (unblock_tctx_vplace_rsv_deep _ β β' (PUniq κ PHole) i32t); [solve_typing|solve_typing|].
-        apply (unblock_tctx_reserved_uniq _ _ β β' i32t).
-        apply unblock_tctx_nil. }
-      (* *r = e *)
-      tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vr β i32t). }
+        apply (unblock_tctx_vplace_shr_deep_ofty _ α (PUniq κ PHole) i32t); [solve_typing|].
+        apply unblock_tctx_cons_just. apply unblock_tctx_nil. }
+      tyapply (type_newlft [ϝ]). iIntros (β).
+      tylet (apply (type_activate_place_instr _ _ _ vs vr (PUniq κ PHole) β i32t);
+          [done|solve_typing|solve_typing|simpl; solve_typing]).
+      iIntros (vr'). simpl_subst.
+      tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vr' β i32t). }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
-      { eapply (type_write_place_instr _ _ _ vr ve (PUniq β PHole) (OfTy i32t) i32t);
+      { eapply (type_write_place_instr _ _ _ vr' ve (PUniq β PHole) (OfTy i32t) i32t);
           [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
-      (* drop r *)
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_frame_r. apply tctx_vplace_to_uniq. }
       tyapply type_seq.
-      { apply (type_resolve_val_instr vr (&uniq{β} i32t)). apply uniq_bor.uniq_resolve. solve_typing. }
+      { apply (type_resolve_val_instr vr' (&uniq{β} i32t)). apply uniq_bor.uniq_resolve. solve_typing. }
       { solve_typing. } { reflexivity. }
-      (* end β: unblock *s *)
       tyapply (type_endlft _ _ _ _ β).
       { solve_typing. }
-      { apply unblock_tctx_cons_just.
-        apply (unblock_tctx_vplace_uniq _ _ κ (PUniq κ PHole) i32t); [done|solve_typing|].
-        apply unblock_tctx_nil. }
+      { apply (unblock_tctx_vplace_uniq _ _ κ (PUniq κ PHole) i32t); [done|solve_typing|].
+        apply unblock_tctx_cons_just. apply unblock_tctx_nil. }
       tyapply typed_body_tctx_incl.
-      { eapply (tctx_incl_frame_l _ _ +[_]). apply tctx_vplace_to_uniq. }
+      { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_vplace_to_uniq. }
       ty_jump_ret with (apply resolve_tctx_nil).
     }
     intros post [s []] mask π. simpl.
-    unfold trans_upper, trans_tail, trans_lower, ret_sb; simpl.
-    intros Hpost m1 Hm1 _ [c [[s1 ζ] [r []]]] (Hc & Hs & Hr & _). simpl.
-    intros _ [e [c' [[s2 ζ2] [r' []]]]] (He & Hc' & Hs2 & Hr2 & _). simpl.
-    intros _ ? _ d g idx Hres [c'' [[s3 ζ3] []]] (Hc'' & Hs3a & Hs3b & Hfin & _) d0 g0 idx0.
-    simpl in *. injection Hs as <- <-. subst c r.
+    rewrite /trans_upper /trans_tail /trans_lower /ret_sb /=.
+    intros Hpost _ [c [e [s1 [a []]]]] (Hc & He & Hs1 & Ha & _). simpl. subst.
+    split; [done|]. intros m1 Hm1 _ fb _ d g idx Hres [[s2 ζ2] [c' []]] (Hs2 & Hζ2 & Hfin & Hc' & _) d0 g0 idx0.
+    simpl in *. subst c'.
     destruct s as [[[[[l x] ξ] d1] g1] idx1]. destruct m1 as [[[[[l1 x1] ξ1] e1] f1] j1].
-    destruct s3 as [[[[[l3 x3] ξ3] e3] f3] j3]. simpl in *.
+    destruct s2 as [[[[[l2 x2] ξ2] e2] f2] j2]. simpl in *.
     rewrite /vplace_blk_fin /= in Hfin.
-    injection Hs2 as -> ->. subst r' c' c'' x1 e. simpl in *.
-    injection Hs3a as -> -> -> -> ->. simpl in Hfin.
-    have -> : x3 = x by rewrite Hfin; exact Hres. by apply Hpost.
+    injection Hs2 as -> -> -> -> ->.
+    have -> : x2 = x by rewrite Hfin; exact Hres. by apply Hpost.
   Qed.
-  (** An owned place: the field [x.1] of a box of a pair, borrowed in two phases (the
-      [Owned]-mode creation); it is read while reserved, written through the activated borrow,
-      and unblocked at its final value. *)
   Local Definition Pl : syn_typel := [intₛ i32; intₛ i32].
   Local Definition PL := c_layout [MInt i32; MInt i32].
   Local Definition Pt := struct_ty PL +[i32t; i32t].
 
-  (*
-  ```
-  fn rsv_set_snd(mut x: (i32, i32)) -> i32 {
-      { let r = &two_phase mut x.1; let a = x.1; *r = 5; }
-      x.1
-  }
-  ```
-  *)
   Definition rsv_set_snd : expr := (
-    Newlft;; Newlft;;                                            (* β, then β' ⊑ β *)
-    let: "r" := &ᵘ ("x" +ₗ #(struct_off PL Pl 1)) in             (* two-phase &mut x.1 *)
-    let: "a" := !ᶜ{MInt i32} ("x" +ₗ #(struct_off PL Pl 1)) in   (* x.1, reserved *)
+    let: "r" := &ᵘ ("x" +ₗ #(struct_off PL Pl 1)) in             (* two-phase &mut x.1: reservation *)
+    let: "a" := !ᶜ{MInt i32} ("x" +ₗ #(struct_off PL Pl 1)) in   (* x.1, in the first phase *)
     Skip;;                                                       (* drop a *)
-    Endlft;;                                                     (* end β': activation *)
+    Newlft;;                                                     (* β *)
+    let: "r'" := &ᵘ "r" in                                       (* activation *)
     let: "five" := MLit (VInt 5) in
-    Skip;;                                                       (* r as a place *)
-    "r" <-{MInt i32} "five";;                                    (* *r = 5 *)
-    Skip;;                                                       (* resolve r *)
+    Skip;;                                                       (* r' as a place *)
+    "r'" <-{MInt i32} "five";;                                   (* *r' = 5 *)
+    Skip;;                                                       (* resolve r' *)
     Endlft;;                                                     (* end β: unblock x.1 *)
     let: "v" := !ᶜ{MInt i32} ("x" +ₗ #(struct_off PL Pl 1)) in   (* x.1 *)
     ((#☠;; (#☠;; #☠));; delete [ #8; #4; "x"]);;                (* drop x *)
@@ -272,58 +222,468 @@ Section two_phase.
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_own_to_oplace|].
         apply (tctx_unfold_oplace_struct _ _ _ _ PL PHole +[i32t; i32t]). }
-      tyapply (type_newlft []). iIntros (β).
-      tyapply (type_newlft [β]). iIntros (β').
-      (* two-phase &mut x.1 *)
-      tylet (eapply (type_two_phase_borrow_place_instr _ _ _ vx (POwn _ (PField PL +[OfTy i32t] PHole +[]))
-          β β' i32t); [done|solve_typing..]).
+      (* the reservation: the pointer to x.1 *)
+      tylet (eapply (type_reserve_place_instr _ _ _ vx (POwn _ (PField PL +[OfTy i32t] PHole +[]))
+          (OfTy i32t)); [done|by intros []|solve_typing]).
       iIntros (vr). simpl_subst.
-      (* x.1, reserved *)
       tylet (apply (type_read_place_instr _ _ _ vx (POwn 8 (PField PL +[OfTy i32t] PHole +[]))
-          (RsvBlocked i32t β β') i32t β'); [by constructor|apply _|solve_typing]).
+          (OfTy i32t) i32t static); [by constructor|apply _|solve_typing]).
       iIntros (va). simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr va i32t). apply resolve_just. }
       { solve_typing. } { reflexivity. }
-      (* end β': activation *)
-      tyapply (type_endlft _ _ _ _ β').
-      { solve_typing. }
-      { apply (unblock_tctx_oplace_rsv_deep _ _ β β' (PField PL +[OfTy i32t] PHole +[]) i32t);
-          [solve_typing|solve_typing|].
-        apply (unblock_tctx_reserved_uniq _ _ β β' i32t).
-        apply unblock_tctx_nil. }
+      tyapply (type_newlft []). iIntros (β).
+      (* the activation *)
+      tylet (eapply (type_activate_place_instr _ _ _ vx vr (POwn _ (PField PL +[OfTy i32t] PHole +[]))
+          β i32t); [done|solve_typing..]).
+      iIntros (vr'). simpl_subst.
       tyapply type_let.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
       iIntros (v5). simpl_subst.
-      tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vr β i32t). }
+      tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vr' β i32t). }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
-      { eapply (type_write_place_instr _ _ _ vr v5 (PUniq β PHole) (OfTy i32t) i32t);
+      { eapply (type_write_place_instr _ _ _ vr' v5 (PUniq β PHole) (OfTy i32t) i32t);
           [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_vplace_to_uniq. }
-      tyapply type_seq. { apply (type_resolve_val_instr vr (&uniq{β} i32t)). apply uniq_bor.uniq_resolve. solve_typing. }
+      tyapply type_seq. { apply (type_resolve_val_instr vr' (&uniq{β} i32t)). apply uniq_bor.uniq_resolve. solve_typing. }
       { solve_typing. } { reflexivity. }
-      (* end β: unblock x.1 *)
       tyapply (type_endlft _ _ _ _ β).
       { solve_typing. }
       { apply (unblock_tctx_oplace _ _ _ (PField PL +[OfTy i32t] PHole +[]) i32t); [solve_typing|].
         apply unblock_tctx_nil. }
-      (* x.1 *)
       tylet (apply (type_read_place_instr _ _ _ vx (POwn 8 (PField PL +[OfTy i32t] PHole +[])) (OfTy i32t) i32t
           static); [by constructor|apply _|solve_typing]).
       iIntros (vv). simpl_subst.
-      (* drop x *)
       tyseq (apply (type_drop_oplace_instr _ _ _ vx 8 8 (StructLty PL +[OfTy i32t; OfTy i32t])
           (const (const True))); [done|done|done|done|apply lty_resolve_just]).
       ty_jump_ret.
     }
     intros post [[lx [a [b []]]] []] mask π Hspec. unfold trans_upper, trans_tail, ret_z; simpl.
-    intros [[[[[l1 w1] ζi] d1] g1] idx1] Hc1 _ [[[lx' xs] ζ] [r []]] (Hx & Hr & _) _ ? _ d g idx Hres
-      [[[lx'' xs'] ζ'] []] (_ & _ & Hfin & _) _.
-    simpl in Hc1, Hx, Hr, Hres, Hfin |- *. subst w1 r. injection Hx as -> -> ->.
-    rewrite /uniq_bor_set_meta /uniq_bor_set_current /= in Hres.
+    intros _. split; [done|].
+    intros [[[[[l1 w1] ζi] d1] g1] idx1] Hc1 _ fb _ d g idx Hres [[[lx'' xs'] ζ'] []] (_ & _ & Hfin & _).
+    simpl in Hc1, Hres, Hfin |- *. subst w1. intros _.
     rewrite Hfin /oplace_blk_fin /= (uniq_util.uniq_prvar_app_irrel b 5%Z ζi π) Hres. apply Hspec.
+  Qed.
+  Definition d2_box : expr := (
+    Newlft;;                                                     (* β *)
+    let: "r" := &ˢ "x" in                                        (* let r = &*x *)
+    let: "t" := &ᵘ "x" in                                        (* two-phase &mut *x: reservation *)
+    let: "n" := Load Na1Ord (MInt i32) "r" in                    (* *r *)
+    Skip;;                                                       (* drop r *)
+    Endlft;;                                                     (* end β *)
+    Newlft;;                                                     (* α *)
+    let: "t'" := &ᵘ "t" in                                       (* activation *)
+    Skip;;                                                       (* t' as a place *)
+    "t'" <-{MInt i32} "n";;                                      (* *t' = n *)
+    Skip;;                                                       (* drop t' *)
+    Endlft;;                                                     (* end α: unblock *x *)
+    let: "v" := !ᶜ{MInt i32} "x" in                              (* *x *)
+    (#☠;; delete [ #4; #4; "x"]);;                               (* drop x *)
+    jump: "return" ["v"])%E.
+
+  Lemma d2_box_type ϝ (k vx: val) :
+    ⊢ typed_body [] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
+        [k ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed, λ v: vec val 1, +[vhd v ◁ᵥ i32t] } ret_z]
+        +[vx ◁ᵥ own_ty 4 i32t]
+        (subst "return" k (subst "x" vx d2_box))
+        (λ post '-[x], λ mask π, post x.2 mask π).
+  Proof.
+    rewrite /d2_box. simpl_subst.
+    tyapply typed_body_impl; last first. {
+      tyapply typed_body_tctx_incl. { apply tctx_own_to_oplace. }
+      tyapply (type_newlft []). iIntros (β).
+      tylet (apply (type_share_place_instr _ _ _ vx (POwn 4 PHole) β (OfTy i32t) i32t);
+          [done|apply lty_sleaf_ofty; solve_typing|solve_typing|solve_typing]).
+      iIntros (vr). simpl_subst.
+      (* the reservation, while *x is shared *)
+      tylet (apply (type_reserve_place_instr _ _ _ vx (POwn 4 PHole) (ShrBlocked (OfTy i32t) β));
+          [done|by intros []|solve_typing]).
+      iIntros (vt). simpl_subst.
+      tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing]).
+      iIntros (vn). simpl_subst.
+      tyapply type_seq. { apply (type_resolve_val_instr vr (&shr{β} i32t)). apply resolve_just. }
+      { solve_typing. } { reflexivity. }
+      tyapply (type_endlft _ _ _ _ β).
+      { solve_typing. }
+      { apply unblock_tctx_cons_just. apply unblock_tctx_cons_just.
+        apply (unblock_tctx_oplace_shr _ _ _ PHole i32t). apply unblock_tctx_nil. }
+      tyapply (type_newlft []). iIntros (α).
+      (* the activation *)
+      tylet (apply (type_activate_place_instr _ _ _ vx vt (POwn 4 PHole) α i32t);
+          [done|solve_typing..]).
+      iIntros (vt'). simpl_subst.
+      tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vt' α i32t). }
+      { solve_typing. } { reflexivity. }
+      tyapply type_seq.
+      { eapply (type_write_place_instr _ _ _ vt' vn (PUniq α PHole) (OfTy i32t) i32t);
+          [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
+      { solve_typing. } { simpl. reflexivity. }
+      tyapply typed_body_tctx_incl.
+      { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_vplace_to_uniq. }
+      tyapply type_seq. { apply (type_resolve_val_instr vt' (&uniq{α} i32t)). apply uniq_bor.uniq_resolve. solve_typing. }
+      { solve_typing. } { reflexivity. }
+      tyapply (type_endlft _ _ _ _ α).
+      { solve_typing. }
+      { apply (unblock_tctx_oplace _ _ _ PHole i32t); [solve_typing|].
+        apply unblock_tctx_nil. }
+      tylet (apply (type_read_place_instr _ _ _ vx (POwn 4 PHole) (OfTy i32t) i32t static);
+          [by constructor|apply _|solve_typing]).
+      iIntros (vv). simpl_subst.
+      tyseq (apply (type_drop_oplace_instr _ _ _ vx 4 4 (OfTy i32t) (const (const True)));
+          [done|done|done|done|apply lty_resolve_just]).
+      ty_jump_ret.
+    }
+    intros post [[lx a] []] mask π Hspec. unfold trans_upper, trans_tail, ret_z; simpl.
+    intros _ [n [t [x' []]]] (-> & <- & -> & _). split; [done|].
+    intros [[[[[l1 w1] ζi] d1] g1] idx1] Hc1 _ fb _ d g idx Hres.
+    simpl in Hc1, Hres |- *. subst w1.
+    intros [[[lx'' xs'] ζ'] []] (_ & _ & Hfin & _) _. simpl in Hfin |- *.
+    rewrite Hfin /oplace_blk_fin /= (uniq_util.uniq_prvar_app_irrel (𝔄:=i32ₛ) _ n ζi π) Hres. apply Hspec.
+  Qed.
+  Definition rsv_struct : expr := (
+    Newlft;;                                                     (* β *)
+    let: "r" := &ˢ ("x" +ₗ #(struct_off PL Pl 0)) in             (* let r = &x.0 *)
+    let: "t" := &ᵘ "x" in                                        (* two-phase &mut *x: reservation *)
+    let: "three" := MLit (VInt 3) in
+    ("x" +ₗ #(struct_off PL Pl 1)) <-{MInt i32} "three";;        (* x.1 = 3, a sibling of r *)
+    let: "n" := Load Na1Ord (MInt i32) "r" in                    (* *r *)
+    Skip;;                                                       (* drop r *)
+    Endlft;;                                                     (* end β *)
+    Newlft;;                                                     (* α *)
+    let: "t'" := &ᵘ "t" in                                       (* activation *)
+    Skip;;                                                       (* drop t' *)
+    Endlft;;                                                     (* end α: unblock *x *)
+    (#☠;; delete [ #8; #4; "x"]);;                               (* drop x *)
+    jump: "return" ["n"])%E.
+
+  Lemma rsv_struct_type ϝ (k vx: val) :
+    ⊢ typed_body [] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
+        [k ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed, λ v: vec val 1, +[vhd v ◁ᵥ i32t] } ret_z]
+        +[vx ◁ᵥ own_ty 8 Pt]
+        (subst "return" k (subst "x" vx rsv_struct))
+        (λ post '-[x], λ mask π, post (phd x.2) mask π).
+  Proof.
+    rewrite /rsv_struct. simpl_subst.
+    tyapply typed_body_impl; last first. {
+      tyapply typed_body_tctx_incl.
+      { eapply tctx_incl_trans; [apply tctx_own_to_oplace|].
+        apply (tctx_unfold_oplace_struct _ _ _ _ PL PHole +[i32t; i32t]). }
+      tyapply (type_newlft []). iIntros (β).
+      tylet (eapply (type_share_place_instr _ _ _ vx
+          (POwn 8 (PField PL +[] PHole +[OfTy i32t])) β (OfTy i32t) i32t);
+          [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
+      iIntros (vr). simpl_subst.
+      (* the reservation of *x, while x.0 is shared *)
+      tylet (apply (type_reserve_place_instr _ _ _ vx (POwn 8 PHole)
+          (StructLty PL +[ShrBlocked (OfTy i32t) β; OfTy i32t])); [done|by intros []|solve_typing]).
+      iIntros (vt). simpl_subst.
+      tyapply type_let.
+      { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
+      { solve_typing. } { reflexivity. }
+      iIntros (v3). simpl_subst.
+      tyapply type_seq.
+      { eapply (type_write_place_instr _ _ _ vx v3
+          (POwn 8 (PField PL +[ShrBlocked (OfTy i32t) β] PHole +[])) (OfTy i32t) i32t);
+          [by apply pctx_wty_same|apply resolve_just|solve_typing]. }
+      { solve_typing. } { simpl. reflexivity. }
+      tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing]).
+      iIntros (vn). simpl_subst.
+      tyapply type_seq. { apply (type_resolve_val_instr vr (&shr{β} i32t)). apply resolve_just. }
+      { solve_typing. } { reflexivity. }
+      tyapply (type_endlft _ _ _ _ β).
+      { solve_typing. }
+      { apply unblock_tctx_cons_just.
+        apply (unblock_tctx_oplace_shr _ _ _ (PField PL +[] PHole +[OfTy i32t]) i32t).
+        apply unblock_tctx_cons_just. apply unblock_tctx_nil. }
+      tyapply typed_body_tctx_incl.
+      { eapply (tctx_incl_frame_l _ _ +[_]). eapply (tctx_incl_frame_r +[_] _ +[_]).
+        apply (tctx_fold_oplace_struct _ _ _ _ PL PHole +[i32t; i32t]). }
+      tyapply (type_newlft []). iIntros (α).
+      (* the activation *)
+      tylet (apply (type_activate_place_instr _ _ _ vx vt (POwn 8 PHole) α Pt);
+          [done|solve_typing..]).
+      iIntros (vt'). simpl_subst.
+      tyapply type_seq. { apply (type_resolve_val_instr vt' (&uniq{α} Pt)). apply uniq_bor.uniq_resolve. solve_typing. }
+      { solve_typing. } { reflexivity. }
+      tyapply (type_endlft _ _ _ _ α).
+      { solve_typing. }
+      { apply (unblock_tctx_oplace _ _ _ PHole Pt); [solve_typing|].
+        apply unblock_tctx_cons_just. apply unblock_tctx_nil. }
+      tyseq (apply (type_drop_oplace_instr _ _ _ vx 8 8 (OfTy Pt) (const (const True)));
+          [done|done|done|done|apply lty_resolve_just]).
+      ty_jump_ret.
+    }
+    intros post [[lx [a [b []]]] []] mask π Hspec. unfold trans_upper, trans_tail, ret_z; simpl.
+    intros _ fb _ _ [n [x' [t []]]] (-> & -> & <- & _). rewrite /trans_lower /=.
+    split; [reflexivity|]. intros m1 Hm1 Hres [x'' [c []]] (_ & _ & _ & <- & _) _. exact Hspec.
+  Qed.
+  Definition d2_uniq : expr := (
+    Skip;;                                                       (* s as a place *)
+    Newlft;;                                                     (* β *)
+    let: "r" := &ˢ "s" in                                        (* let r = &*s *)
+    let: "t" := &ᵘ "s" in                                        (* two-phase &mut *s: reservation *)
+    let: "n" := Load Na1Ord (MInt i32) "r" in                    (* *r *)
+    let: "c" := Load Na1Ord (MInt i32) "r" in                    (* *r *)
+    Skip;;                                                       (* drop r *)
+    Endlft;;                                                     (* end β *)
+    Newlft;;                                                     (* α *)
+    let: "t'" := &ᵘ "t" in                                       (* activation *)
+    Skip;;                                                       (* t' as a place *)
+    "t'" <-{MInt i32} "n";;                                      (* *t' = n *)
+    Skip;;                                                       (* drop t' *)
+    Endlft;;                                                     (* end α: unblock *s *)
+    jump: "return" ["s"; "c"])%E.
+
+  Lemma d2_uniq_type ϝ κ (k vs: val) :
+    ⊢ typed_body [ϝ ⊑ₑ κ] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
+        [k ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed,
+          λ v: vec val 2, +[vhd v ◁ᵥ &uniq{κ} i32t; vhd (vtl v) ◁ᵥ i32t] } ret_sb]
+        +[vs ◁ᵥ &uniq{κ} i32t]
+        (subst "return" k (subst "s" vs d2_uniq))
+        (λ post '-[s], λ mask π,
+          let x := uniq_bor_current (𝔄:=i32ₛ) s in
+          (∀ s': ~~ (uniq_borₛ i32ₛ),
+            uniq_bor_current s' = x → uniq_bor_future s' π = uniq_bor_future s π →
+            post -[s'; x] mask π) : Prop).
+  Proof.
+    rewrite /d2_uniq. simpl_subst.
+    tyapply typed_body_impl; last first. {
+      tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs κ i32t). }
+      { solve_typing. } { reflexivity. }
+      tyapply (type_newlft [ϝ]). iIntros (β).
+      tylet (apply (type_share_place_instr _ _ _ vs (PUniq κ PHole) β (OfTy i32t) i32t);
+          [done|apply lty_sleaf_ofty; solve_typing|solve_typing|solve_typing]).
+      iIntros (vr). simpl_subst.
+      (* the reservation, while *s is shared *)
+      tyapply type_let.
+      { apply (type_reserve_place_instr _ _ _ vs (PUniq κ PHole) (ShrBlocked (OfTy i32t) β));
+          [done|by intros []|solve_typing]. }
+      { solve_typing. } { reflexivity. }
+      iIntros (vt). simpl_subst.
+      tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing]).
+      iIntros (vn). simpl_subst.
+      tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing]).
+      iIntros (vc). simpl_subst.
+      tyapply type_seq. { apply (type_resolve_val_instr vr (&shr{β} i32t)). apply resolve_just. }
+      { solve_typing. } { reflexivity. }
+      tyapply (type_endlft _ _ _ _ β).
+      { solve_typing. }
+      { apply unblock_tctx_cons_just. apply unblock_tctx_cons_just. apply unblock_tctx_cons_just.
+        apply (unblock_tctx_vplace_shr_deep_ofty _ β (PUniq κ PHole) i32t); [solve_typing|].
+        apply unblock_tctx_nil. }
+      tyapply (type_newlft [ϝ]). iIntros (α).
+      tylet (apply (type_activate_place_instr _ _ _ vs vt (PUniq κ PHole) α i32t);
+          [done|solve_typing|solve_typing|simpl; solve_typing]).
+      iIntros (vt'). simpl_subst.
+      tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vt' α i32t). }
+      { solve_typing. } { reflexivity. }
+      tyapply type_seq.
+      { eapply (type_write_place_instr _ _ _ vt' vn (PUniq α PHole) (OfTy i32t) i32t);
+          [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
+      { solve_typing. } { simpl. reflexivity. }
+      tyapply typed_body_tctx_incl.
+      { eapply tctx_incl_frame_r. apply tctx_vplace_to_uniq. }
+      tyapply type_seq.
+      { apply (type_resolve_val_instr vt' (&uniq{α} i32t)). apply uniq_bor.uniq_resolve. solve_typing. }
+      { solve_typing. } { reflexivity. }
+      tyapply (type_endlft _ _ _ _ α).
+      { solve_typing. }
+      { apply (unblock_tctx_vplace_uniq _ _ κ (PUniq κ PHole) i32t); [done|solve_typing|].
+        apply unblock_tctx_cons_just. apply unblock_tctx_nil. }
+      tyapply typed_body_tctx_incl.
+      { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_vplace_to_uniq. }
+      ty_jump_ret with (apply resolve_tctx_nil).
+    }
+    intros post [s []] mask π. simpl.
+    rewrite /trans_upper /trans_tail /trans_lower /ret_sb /=.
+    intros Hpost _ [c [n [a [s1 []]]]] (Hc & Hn & Ha & Hs1 & _). simpl. subst.
+    split; [done|]. intros m1 Hm1 _ fb _ d g idx Hres [[s2 ζ2] [c' []]] (Hs2 & Hζ2 & Hfin & Hc' & _) d0 g0 idx0.
+    simpl in *. subst c'.
+    destruct s as [[[[[l x] ξ] d1] g1] idx1]. destruct m1 as [[[[[l1 x1] ξ1] e1] f1] j1].
+    destruct s2 as [[[[[l2 x2] ξ2] e2] f2] j2]. simpl in *.
+    rewrite /vplace_blk_fin /= in Hfin.
+    injection Hs2 as -> -> -> -> ->.
+    have -> : x2 = x by rewrite Hfin; exact Hres. by apply Hpost.
+  Qed.
+  Definition rsv_in_shared : expr := (
+    Newlft;;                                                     (* β *)
+    let: "r" := &ˢ "x" in                                        (* let r = &*x *)
+    let: "t" := Skip;; &ˢ ("x" +ₗ #(struct_off PL Pl 0)) in      (* two-phase &mut x.0: reservation *)
+    let: "n" := Skip;; Skip;; Skip;; Skip;; Skip;; !ᶜ{MInt i32} ("x" +ₗ #(struct_off PL Pl 1)) in  (* r.1 *)
+    Skip;;                                                       (* drop r *)
+    Endlft;;                                                     (* end β *)
+    Newlft;;                                                     (* α *)
+    let: "t'" := &ᵘ "t" in                                       (* activation *)
+    Skip;;                                                       (* t' as a place *)
+    "t'" <-{MInt i32} "n";;                                      (* *t' = n *)
+    Skip;;                                                       (* drop t' *)
+    Endlft;;                                                     (* end α: unblock x.0 *)
+    let: "v" := !ᶜ{MInt i32} ("x" +ₗ #(struct_off PL Pl 0)) in   (* x.0 *)
+    ((#☠;; (#☠;; #☠));; delete [ #8; #4; "x"]);;                (* drop x *)
+    jump: "return" ["v"])%E.
+
+  Lemma rsv_in_shared_type ϝ (k vx: val) :
+    ⊢ typed_body [] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
+        [k ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed, λ v: vec val 1, +[vhd v ◁ᵥ i32t] } ret_z]
+        +[vx ◁ᵥ own_ty 8 Pt]
+        (subst "return" k (subst "x" vx rsv_in_shared))
+        (λ post '-[x], λ mask π, post (phd (ptl x.2)) mask π).
+  Proof.
+    rewrite /rsv_in_shared. simpl_subst.
+    tyapply typed_body_impl; last first. {
+      tyapply typed_body_tctx_incl. { apply tctx_own_to_oplace. }
+      tyapply (type_newlft []). iIntros (β).
+      tylet (apply (type_share_place_instr _ _ _ vx (POwn 8 PHole) β (OfTy Pt) Pt);
+          [done|apply lty_sleaf_ofty; solve_typing|solve_typing|solve_typing]).
+      iIntros (vr). simpl_subst.
+      (* the reservation of x.0 inside the shared leaf: a shared reborrow at β, as a raw
+         pointer *)
+      tyapply type_let.
+      { eapply (typed_instr_tr_eq _ _ _ _ _ _ _
+          (λ (post: predl (at_locₛ i32ₛ :: oplaceₛ (structₛ PL Pl) :: replicate 0 (intₛ usize)))
+             (xl: plist (~~) (oplaceₛ (structₛ PL Pl) :: replicate 0 (intₛ usize))),
+             let '(x -:: zs) := xl in λ mask π,
+             post ((x.1.1.1 +ₗ struct_goff PL false Pl 0, phd x.1.2) -:: x -:: zs) mask π)).
+        { eapply (type_share_proj_instr _ _ _ vx (POwn 8 PHole) β (ShrBlocked (OfTy Pt) β)
+            (ShrBlocked (OfTy Pt) β) [PjField 0] Pt).
+          { rewrite /Pt. solve_proj_ctx. } all: try done.
+          { apply lty_sleaf_shrblk_ofty. solve_typing. } all: simpl; solve_typing. }
+        intros post [x []] mask π H. split; [done|]. rewrite /pctx_vloc /=. exact H. }
+      { solve_typing. } { reflexivity. }
+      iIntros (vt). simpl_subst.
+      tyapply typed_body_tctx_incl.
+      { eapply (tctx_incl_frame_r +[_] _ +[_; _]). apply tctx_shr_to_rptr. }
+      (* r.1 *)
+      tyapply type_let.
+      { eapply (type_read_proj_instr _ _ _ vx (POwn 8 PHole) (ShrBlocked (OfTy Pt) β) [PjField 1] Pt);
+          [rewrite /Pt; solve_proj_rd|apply _|solve_proj_skips; done|rewrite /lty_num_skips /=; lia]. }
+      { solve_typing. } { reflexivity. }
+      iIntros (vn). simpl_subst.
+      tyapply type_seq. { apply (type_resolve_val_instr vr (&shr{β} Pt)). apply resolve_just. }
+      { solve_typing. } { reflexivity. }
+      tyapply (type_endlft _ _ _ _ β).
+      { solve_typing. }
+      { apply unblock_tctx_cons_just.
+        apply (unblock_tctx_oplace_shr _ _ _ PHole Pt).
+        apply unblock_tctx_cons_just. apply unblock_tctx_nil. }
+      tyapply typed_body_tctx_incl.
+      { eapply (tctx_incl_frame_l _ _ +[_]). eapply (tctx_incl_frame_r +[_] _ +[_]).
+        apply (tctx_unfold_oplace_struct _ _ _ _ PL PHole +[i32t; i32t]). }
+      tyapply (type_newlft []). iIntros (α).
+      (* the activation *)
+      tylet (eapply (type_activate_place_instr _ _ _ vx vt (POwn _ (PField PL +[] PHole +[OfTy i32t]))
+          α i32t); [done|solve_typing..]).
+      iIntros (vt'). simpl_subst.
+      tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vt' α i32t). }
+      { solve_typing. } { reflexivity. }
+      tyapply type_seq.
+      { eapply (type_write_place_instr _ _ _ vt' vn (PUniq α PHole) (OfTy i32t) i32t);
+          [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
+      { solve_typing. } { simpl. reflexivity. }
+      tyapply typed_body_tctx_incl.
+      { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_vplace_to_uniq. }
+      tyapply type_seq. { apply (type_resolve_val_instr vt' (&uniq{α} i32t)). apply uniq_bor.uniq_resolve. solve_typing. }
+      { solve_typing. } { reflexivity. }
+      tyapply (type_endlft _ _ _ _ α).
+      { solve_typing. }
+      { apply (unblock_tctx_oplace _ _ _ (PField PL +[] PHole +[OfTy i32t]) i32t); [solve_typing|].
+        apply unblock_tctx_nil. }
+      tylet (apply (type_read_place_instr _ _ _ vx (POwn 8 (PField PL +[] PHole +[OfTy i32t])) (OfTy i32t) i32t
+          static); [by constructor|apply _|solve_typing]).
+      iIntros (vv). simpl_subst.
+      tyseq (apply (type_drop_oplace_instr _ _ _ vx 8 8 (StructLty PL +[OfTy i32t; OfTy i32t])
+          (const (const True))); [done|done|done|done|apply lty_resolve_just]).
+      ty_jump_ret.
+    }
+    intros post [[lx [a [b []]]] []] mask π Hspec. unfold trans_upper, trans_tail, ret_z; simpl.
+    split; [done|]. intros x1 -> _ [n [x' [t []]]] (-> & -> & <- & _). rewrite /trans_lower /=.
+    split; [by rewrite /pctx_vloc /=|].
+    intros [[[[[l1 w1] ζi] d1] g1] idx1] Hc1 _ fb _ d g idx Hres.
+    simpl in Hc1, Hres |- *. subst w1.
+    intros [[[lx'' xs'] ζ'] []] (_ & _ & Hfin & _) _. simpl in Hfin |- *.
+    rewrite Hfin /oplace_blk_fin /= (uniq_util.uniq_prvar_app_irrel (𝔄:=i32ₛ) _ n ζi π) Hres. apply Hspec.
+  Qed.
+  Local Definition St := slice_ty i32t.
+  Local Definition Sₛ := sliceₛ i32ₛ.
+
+  Definition ret_sn : predl_trans' [uniq_borₛ Sₛ; intₛ usize] (Π! [uniq_borₛ Sₛ; intₛ usize]) :=
+    λ post '-[s; n], post -[s; n].
+
+  Definition rsv_slice : expr := (
+    Skip;;                                                       (* s as a place *)
+    let: "t" := &ᵘ "s" in                                        (* two-phase &mut *s: reservation *)
+    Newlft;;                                                     (* α *)
+    let: "q" := &ˢ "s" in                                        (* &*s *)
+    let: "n" := Proj 1 "q" in                                    (* (&*s).len() *)
+    Skip;;                                                       (* drop q *)
+    Endlft;;                                                     (* end α *)
+    Newlft;;                                                     (* β *)
+    let: "t'" := &ᵘ "t" in                                       (* activation *)
+    Skip;;                                                       (* drop t' (the call) *)
+    Endlft;;                                                     (* end β: unblock *s *)
+    jump: "return" ["s"; "n"])%E.
+
+  Lemma rsv_slice_type ϝ κ (k vs: val) :
+    ⊢ typed_body [ϝ ⊑ₑ κ] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
+        [k ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed,
+          λ v: vec val 2, +[vhd v ◁ᵥ &uniq{κ} St; vhd (vtl v) ◁ᵥ int_ty usize] } ret_sn]
+        +[vs ◁ᵥ &uniq{κ} St]
+        (subst "return" k (subst "s" vs rsv_slice))
+        (λ post '-[s], λ mask π,
+          let x := uniq_bor_current (𝔄:=Sₛ) s in
+          (∀ s': ~~ (uniq_borₛ Sₛ),
+            uniq_bor_current s' = x → uniq_bor_future s' π = uniq_bor_future s π →
+            post -[s'; Z.of_nat (length x)] mask π) : Prop).
+  Proof.
+    rewrite /rsv_slice. simpl_subst.
+    tyapply typed_body_impl; last first. {
+      tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs κ St). }
+      { solve_typing. } { reflexivity. }
+      (* the reservation: the fat pointer to *s *)
+      tylet (apply (type_reserve_place_instr _ _ _ vs (PUniq κ PHole) (OfTy St));
+          [done|by intros []|solve_typing]).
+      iIntros (vt). simpl_subst.
+      tyapply (type_newlft [ϝ]). iIntros (α).
+      tylet (apply (type_share_place_instr _ _ _ vs (PUniq κ PHole) α (OfTy St) St);
+          [done|apply lty_sleaf_ofty; solve_typing|solve_typing|solve_typing]).
+      iIntros (vq). simpl_subst.
+      tylet (apply (type_slice_len_instr α i32t)).
+      iIntros (vn). simpl_subst.
+      tyapply type_seq. { apply (type_resolve_val_instr vq (&shr{α} St)). apply resolve_just. }
+      { solve_typing. } { reflexivity. }
+      tyapply (type_endlft _ _ _ _ α).
+      { solve_typing. }
+      { apply unblock_tctx_cons_just.
+        apply (unblock_tctx_vplace_shr_deep_ofty _ α (PUniq κ PHole) St); [solve_typing|].
+        apply unblock_tctx_cons_just. apply unblock_tctx_nil. }
+      tyapply (type_newlft [ϝ]). iIntros (β).
+      (* the activation *)
+      tylet (apply (type_activate_place_instr _ _ _ vs vt (PUniq κ PHole) β St);
+          [done|solve_typing|solve_typing|simpl; solve_typing]).
+      iIntros (vt'). simpl_subst.
+      tyapply type_seq.
+      { apply (type_resolve_val_instr vt' (&uniq{β} St)). apply uniq_bor.uniq_resolve. solve_typing. }
+      { solve_typing. } { reflexivity. }
+      tyapply (type_endlft _ _ _ _ β).
+      { solve_typing. }
+      { apply (unblock_tctx_vplace_uniq _ _ κ (PUniq κ PHole) St); [done|solve_typing|].
+        apply unblock_tctx_cons_just. apply unblock_tctx_nil. }
+      tyapply typed_body_tctx_incl.
+      { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_vplace_to_uniq. }
+      ty_jump_ret with (apply resolve_tctx_nil).
+    }
+    intros post [s []] mask π. simpl.
+    rewrite /trans_upper /trans_tail /trans_lower /ret_sn /=.
+    intros Hpost _ [n [s1 [a []]]] (Hn & Hs1 & Ha & _). simpl. subst.
+    split; [done|]. intros m1 Hm1 Hres [[s2 ζ2] [n' []]] (Hs2 & Hζ2 & Hfin & Hn' & _).
+    simpl in *. subst n'.
+    destruct s as [[[[[l x] ξ] d1] g1] idx1]. destruct m1 as [[[[[l1 x1] ξ1] e1] f1] j1].
+    destruct s2 as [[[[[l2 x2] ξ2] e2] f2] j2]. simpl in *.
+    rewrite /vplace_blk_fin /= in Hfin. rewrite !list_fmap_id in Hres.
+    injection Hs2 as -> -> -> -> ->. subst x1. rewrite list_fmap_id in Hfin.
+    intros d g idx. have -> : x2 = x. { rewrite Hfin. rewrite -{2}Hres. rewrite /uniq_prvar /uniq_cell_tyi /=. by rewrite list_fmap_id. } by apply Hpost.
   Qed.
 End two_phase.

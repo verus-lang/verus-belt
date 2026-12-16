@@ -79,7 +79,7 @@ Section raw.
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (&ᵘ (pctx_vptr K p))
       (λ w, +[w ◁ᵥ rptr_ty (syn_kind 𝔅); p ◁ₗ pctx_plug K lt])
       (λ post '-[x], λ mask π,
-        post -[(pctx_vloc K (lty_size lt) x.1, syn_pmeta (pctx_get K x.1)); x] mask π).
+        post -[(pctx_vloc K (syn_bsize 𝔅) x.1, syn_pmeta (pctx_get K x.1)); x] mask π).
   Proof.
     intros Hok Hsn Alv tid post mask iκs [[x₀ ζm] []].
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [P _] Obs".
@@ -127,7 +127,7 @@ Section raw.
     { done. }
     { iIntros "_ !>". by iFrame "H". }
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
-    iModIntro. iExists -[(pctx_vloc K (lty_size lt) x₀, syn_pmeta (pctx_get K x₀)); (x₀, ζm)].
+    iModIntro. iExists -[(pctx_vloc K (syn_bsize 𝔅) x₀, syn_pmeta (pctx_get K x₀)); (x₀, ζm)].
     iFrame "L I Obs". iSplitR "Own ⧗p".
     { iExists _. iSplit; [by rewrite eval_path_of_val|].
       rewrite -(val_own_intro_sep _ _ _ _ _ D); [|done|].
