@@ -1292,18 +1292,18 @@ Section own_ty_rules.
   (** Allocating a box (aligned to the type) and initialising it with a typed [Store]: the
       bytes of the box are the plain bytes of the encoding of the value. *)
   Lemma wp_own_ty_new {𝔄} (ty: type 𝔄) x v d g tid E :
-    ↑naN ⊆ E → ty.(ty_val) x = Some v → (0 < ty_bsize ty)%nat →
+    ↑naN ⊆ E → ty.(ty_val) x = Some v → (0 < ty_bsize ty)%nat → int_in_range isize (ty_bsize ty) →
     {{{ ▷ ty.(ty_gho_own) x d g tid }}}
       let: "l" := Alloc #(ty_bsize ty) #(ty_align ty) in
       Store Na1Ord (ty_mty ty) "l" (MLit v) ;; "l" @ E
     {{{ l, RET #l; (own_ty (ty_bsize ty) ty).(ty_gho_own)
           ((l, inr <$> encode_value (ty_mty ty) v), x) (S d) g tid }}}.
   Proof.
-    iIntros (? Hv Hsz Φ) "Gho HΦ". have Hp := mty_align_pow2 _ (ty_mty_wf ty).
+    iIntros (? Hv Hsz Hszi Φ) "Gho HΦ". have Hp := mty_align_pow2 _ (ty_mty_wf ty).
     have ? : Sized 𝔄 by apply (syn_val_sized x v); rewrite (ty_val_eq ty).
     have ? := is_pow2_pos _ Hp.
     wp_apply (wp_alloc_bytes with "[//]");
-      [rewrite /ty_bsize in Hsz; lia|by rewrite Nat2Z.id|rewrite /ty_align; lia|].
+      [rewrite /ty_bsize in Hsz; lia|done|by rewrite Nat2Z.id|rewrite /ty_align; lia|].
     iIntros (l sz) "(%Hn & %Hal & %Hvr & Free & Hbs)". rewrite Nat2Z.id in Hal.
     have ? : sz = mty_size (ty_mty ty) by lia. subst sz. wp_let.
     wp_bind (Store _ _ _ _). iApply (wp_store_na with "Hbs"); [done|done|by eapply ty_val_wf| |].

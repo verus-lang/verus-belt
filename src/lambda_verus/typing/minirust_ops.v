@@ -738,14 +738,15 @@ Section minirust_ops.
   Qed.
 
   (** ** Arithmetic with overflow: the tuple itself, as a struct of the result and the flag
-      (of any layout [Ls]; the value of a struct is the tuple of its fields). *)
-  Lemma type_int_ovf_instr op it (Ls: struct_layout) p1 p2 E L I :
+      at MiniRust's layout [int_ovf_layout it] (the value of a struct is the tuple of its
+      fields). *)
+  Lemma type_int_ovf_instr op it p1 p2 E L I :
     typed_instr E L I +[p1 ◁ᵥ int_ty it; p2 ◁ᵥ int_ty it] (BinOp (IntOvfOp op it) p1 p2)
-      (λ v, +[v ◁ᵥ struct_ty Ls +[int_ty it; bool_ty]])
+      (λ v, +[v ◁ᵥ struct_ty (int_ovf_layout it) +[int_ty it; bool_ty]])
       (λ post '-[z1; z2], post -[-[int_wrap it (int_ovf_op_eval op z1 z2);
         bool_decide (¬ int_in_range it (int_ovf_op_eval op z1 z2))]]).
   Proof.
-    eapply (type_bin_op_instr (int_ty it) (int_ty it) (struct_ty Ls +[int_ty it; bool_ty]) _
+    eapply (type_bin_op_instr (int_ty it) (int_ty it) (struct_ty (int_ovf_layout it) +[int_ty it; bool_ty]) _
       (λ z1 z2, -[int_wrap it (int_ovf_op_eval op z1 z2);
         bool_decide (¬ int_in_range it (int_ovf_op_eval op z1 z2))]) (λ _ _, True)).
     - intros z1 z2 w1 w2 [-> ?]%int_ty_val_inv [-> _]%int_ty_val_inv _. eexists.
@@ -1049,7 +1050,7 @@ Section minirust_ops.
   Proof.
     intros Hsz Hb Hgho. eapply (type_un_op_instr ty1 ty2 _ f P); [|done|done].
     intros x w Hw HP. destruct (Hb x w Hw HP) as (w' & Hw' & Hd). exists w'.
-    split; [|done]. by rewrite /= decide_True.
+    split; [|done]. rewrite transmute_eval; [done|apply ty_mty_wf|by eapply ty_val_wf|exact Hsz].
   Qed.
 
   (** An integer of size 1 to [bool]: it must be [0] or [1]. *)
@@ -1220,8 +1221,10 @@ Section minirust_ops.
   Proof.
     intros Hsz Hs. eapply (type_un_op_instr (int_ty it) (int_ty it') _ (λ z, int_wrap it' z) (λ _, True));
       [|done|done].
-    intros z w [-> ?]%int_ty_val_inv _. eexists. split.
-    - rewrite /= decide_True //=. by rewrite decode_encode_int_wrap.
+    intros z w Hw _. have Hwf := ty_val_wf _ _ _ Hw. apply int_ty_val_inv in Hw as [-> ?].
+    eexists. split.
+    - rewrite transmute_eval; [|apply (ty_mty_wf (int_ty it))|done|by rewrite /ty_bsize /= Hsz].
+      by rewrite /= decode_encode_int_wrap.
     - apply int_ty_val. by apply int_wrap_in_range.
   Qed.
 

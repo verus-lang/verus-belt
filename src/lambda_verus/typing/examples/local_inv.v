@@ -58,6 +58,7 @@ Section local_inv_example.
   Local Lemma spawn_local_inv_type `{!lib.spawn.spawnG Σ} {𝔄 𝔅 ℭ 𝔇} (ty: type 𝔄)
       (pred: abstracted_syn_type 𝔄 → ~~𝔇 → Prop) (retty: type 𝔅) `{!Send ty, !Send retty}
       (c: ~~ℭ) Φ call_once_val call_once_tr call_once :
+    int_in_range isize (Z.of_nat (mty_align (syn_mty 𝔅) + mty_size (syn_mty 𝔅))) →
     typed_val call_once ((fn<()>(∅; local_inv_ty ty pred) → retty) call_once_tr)
       (call_once_val, c) →
     let E ϝ := ty_outlives_E (local_inv_ty ty pred) static ++ ty_outlives_E retty static in
@@ -67,5 +68,5 @@ Section local_inv_example.
          call_once_tr c (λ b Mask π, Φ c b Mask π) (λ _ _, False%type) -[a'] ⊤ π ∧
          ∀ li, post (li, c) Mask π)))
       (spawn (syn_mty 𝔅) call_once, c).
-  Proof. intros Hc. exact (spawn_type _ _ _ _ _ _ _ Hc). Qed.
+  Proof. intros Hsz Hc. exact (spawn_type _ _ _ _ _ _ _ Hsz Hc). Qed.
 End local_inv_example.

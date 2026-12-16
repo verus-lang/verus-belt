@@ -319,7 +319,9 @@ Notation "l +ₗ z" := (shift_loc l%L z%Z)
 
 (** ** Alignment
 
-A location is _aligned_ to [a] if [a] divides its address. Allocation ([AllocS]) picks an
+A location is _aligned_ to [a] if [a] divides its address. An allocation of a size that is
+not an [isize] has no step (MiniRust's [valid_size] check of [allocate], UB). Allocation
+([AllocS]) picks an
 aligned, valid range of addresses ([ptr_valid_range]: non-null, and in the range of
 [usize]) in an empty block, nondeterministically, as MiniRust's [allocate(size, align)]:
 the addresses must not overlap those of any live allocation ([addr_free], MiniRust's
@@ -503,7 +505,7 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
     subst_l (f::xl) (Rec f xl e :: el) e = Some e' →
     head_step (App (Rec f xl e) el) σ [] e' σ []
 | AllocS n a l σ :
-    0 < n → is_pow2 (Z.to_nat a) → 0 < a → alloc_ok σ n a l →
+    0 < n → int_in_range isize n → is_pow2 (Z.to_nat a) → 0 < a → alloc_ok σ n a l →
     head_step (Alloc (MLit $ VInt n) (MLit $ VInt a)) σ
               []
               (MLit $ VPtr l) (init_mem l (Z.to_nat n) $σ σ)
@@ -511,7 +513,7 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
 (** An allocation for which there is no free valid range of [n] addresses aligned to [a]
     (MiniRust's "out of memory") does not return. *)
 | AllocOomS n a σ :
-    0 < n → is_pow2 (Z.to_nat a) → 0 < a → (¬ ∃ l, alloc_ok σ n a l) →
+    0 < n → int_in_range isize n → is_pow2 (Z.to_nat a) → 0 < a → (¬ ∃ l, alloc_ok σ n a l) →
     head_step (Alloc (MLit $ VInt n) (MLit $ VInt a)) σ
               []
               (Alloc (MLit $ VInt n) (MLit $ VInt a)) σ
@@ -1256,8 +1258,9 @@ Definition memcpy (m : mty) (e1 e2 : expr) : expr :=
     [typing/place_puniq.v]); notation [&ᵘ e]. *)
 Definition borrow_uniq (e : expr) : expr := Seq (Seq Skip Skip) e.
 
-(** An array repeat [[e; n]] (MiniRust's [ValueExpr::Repeat]): the array of [n] copies of the
-    value of [e], which is evaluated once (for [n = 0] its value is dropped without being
+(** An array repeat [[e; n]] (MIR's [Rvalue::Repeat]; MiniRust has no repeat expression, the
+    MiniRust image is a [ValueExpr::Tuple] of [n] copies of the value): the array of [n]
+    copies of the value of [e], which is evaluated once (for [n = 0] its value is dropped without being
     used). It is a derived form, not a language construct: [e] is bound to ["_r"] (one beta
     step), then a tuple of [n] copies of ["_r"] is built ([MkTuple], one step). Its typing
     rules are [type_array_repeat_copy_instr] and [type_array_repeat_one_instr] of

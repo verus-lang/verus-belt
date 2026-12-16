@@ -79,14 +79,14 @@ Proof. apply decode_encode_value; constructor. Qed.
 
 (** The main proofs. *)
 Lemma spawn_spec E (Ψ : val → iProp Σ) e (f : val) :
-  ↑naN ⊆ E → mty_wf m →
+  ↑naN ⊆ E → mty_wf m → int_in_range isize (Z.of_nat (mty_align m + mty_size m)) →
   IntoVal e f →
   {{{ ∀ c, finish_handle c Ψ -∗ WP f [ #c] {{ _, True }} }}}
     spawn m [e] @ E {{{ c, RET #c; join_handle c Ψ }}}.
 Proof.
-  iIntros (? Hm <- Φ) "Hf HΦ". rewrite /spawn /=. have Ha := mty_align_pos m Hm.
+  iIntros (? Hm Hszi <- Φ) "Hf HΦ". rewrite /spawn /=. have Ha := mty_align_pos m Hm.
   wp_lam. wp_bind (Alloc _ _).
-  iApply wp_alloc_bytes; [lia|rewrite Nat2Z.id; by apply mty_align_pow2|lia|done|].
+  iApply wp_alloc_bytes; [lia|done|rewrite Nat2Z.id; by apply mty_align_pow2|lia|done|].
   iIntros "!>" (l sz) "(%Hsz & %Hal & %Hvr & H† & Hl)". rewrite Nat2Z.id in Hal. wp_let.
   have Hv : ptr_valid l by eapply ptr_valid_range_valid.
   iMod (own_alloc (Excl ())) as (γf) "Hγf"; first done.

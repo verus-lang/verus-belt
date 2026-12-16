@@ -377,6 +377,9 @@ Example test_transmute_bool : un_op_eval (TransmuteOp MBool (MInt u8)) (VBool tr
 Proof. by vm_compute. Qed.
 Example test_transmute_ub : un_op_eval (TransmuteOp (MInt u8) MBool) (VInt 2) = None.
 Proof. by vm_compute. Qed.
+(** The operand must be a value of the source type: [300] is not a [u8]. *)
+Example test_transmute_ill_formed : un_op_eval (TransmuteOp (MInt u8) (MInt i8)) (VInt 300) = None.
+Proof. by vm_compute. Qed.
 
 (** The size of a slice of 3 [i32]s, and of a struct [(u8, [u16])] with 2 elements in its
     tail (the tail at offset 2, the size rounded up to the alignment 2). *)
@@ -493,7 +496,13 @@ Section no_prov_tests.
       cbn [mbind option_bind]. rewrite le_value_digits; [|apply Z.mod_pos_bound; lia].
       rewrite Z.mod_small; [|lia]. case_decide; [done|].
       by destruct (le_digits _ _). }
-    iStartProof. eapply (tac_wp_pure []); [apply pure_un_op; by rewrite /= decide_True // Hd|done|tc_solve|].
+    have Hw : decode_value (MInt usize) (encode_value (MInt usize) (VInt 16)) = Some (VInt 16).
+    { rewrite /= decode_encode_int_wrap //; [|apply PTR_SIZE_pos]. rewrite int_wrap_id //.
+      have HM : 256 ≤ int_modulus usize.
+      { rewrite /int_modulus. rewrite -{1}(Z.pow_1_r 256). apply Z.pow_le_mono_r; [lia|].
+        have := PTR_SIZE_pos. simpl. lia. }
+      rewrite /int_in_range /=. lia. }
+    iStartProof. eapply (tac_wp_pure []); [apply pure_un_op; rewrite /= decide_True; [by rewrite Hd|split; [done|exact Hw]]|done|tc_solve|].
     simpl. iApply wp_value. done.
   Qed.
 End no_prov_tests.

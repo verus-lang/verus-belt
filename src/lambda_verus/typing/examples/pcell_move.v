@@ -73,7 +73,7 @@ Section pcell_move.
   Proof.
     rewrite /pcell_move. simpl_subst.
     tyapply typed_body_impl; last first. {
-      tyapply (type_new_bytes 4 4); [lia|by exists 2%nat|]. iIntros (vc). simpl_subst.
+      tyapply (type_new_bytes 4 4); [lia|by exists 2%nat|apply int_in_range_isize_small; lia|]. iIntros (vc). simpl_subst.
       tyapply type_let.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
@@ -90,7 +90,7 @@ Section pcell_move.
       tylet (apply (type_pcell_new_instr 4 i32t)).
       iIntros (vperm). simpl_subst.
       (* q: a box of a pair, uninitialized *)
-      tyapply (type_new_bytes 8 4); [lia|by exists 2%nat|]. iIntros (vq). simpl_subst.
+      tyapply (type_new_bytes 8 4); [lia|by exists 2%nat|apply int_in_range_isize_small; lia|]. iIntros (vq). simpl_subst.
       tyapply typed_body_tctx_incl.
       { apply (tctx_subtype_own_ty 8 (↯{4} (4 + 4)) (struct_ty UL +[↯{4} 4; ↯{4} 4]%T)
           uninit_split_structₛ).
@@ -123,7 +123,7 @@ Section pcell_move.
       tyseq (apply (type_drop_oplace_instr _ _ _ vc 4 4 (Moved cellt) (const (const True)));
           [done|done|done|done|apply lty_resolve_just]).
       (* r: a box, uninitialized; move the pair *q into it *)
-      tyapply (type_new_bytes 8 4); [lia|by exists 2%nat|]. iIntros (vr). simpl_subst.
+      tyapply (type_new_bytes 8 4); [lia|by exists 2%nat|apply int_in_range_isize_small; lia|]. iIntros (vr). simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]). eapply (tctx_incl_frame_r +[_] +[_]).
         apply (tctx_fold_oplace_struct _ _ _ _ UL PHole +[i32t; cellt]). }
@@ -141,7 +141,7 @@ Section pcell_move.
       tyseq (apply (type_drop_oplace_instr _ _ _ vq 8 8 (Moved pairt) (const (const True)));
           [done|done|done|done|apply lty_resolve_just]).
       (* s: a box, uninitialized; move r.1 into it *)
-      tyapply (type_new_bytes 4 4); [lia|by exists 2%nat|]. iIntros (vs). simpl_subst.
+      tyapply (type_new_bytes 4 4); [lia|by exists 2%nat|apply int_in_range_isize_small; lia|]. iIntros (vs). simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]). eapply (tctx_incl_frame_r +[_] +[_]).
         apply (tctx_unfold_oplace_struct _ _ _ _ UL PHole +[i32t; cellt]). }

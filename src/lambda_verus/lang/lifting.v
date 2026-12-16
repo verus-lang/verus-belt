@@ -693,14 +693,15 @@ Proof. solve_pure_exec'. Qed.
 
 (** ** Allocation and deallocation of bytes *)
 (** An allocation returns a fresh, aligned, valid range of addresses ([ptr_valid_range]);
-    one for which there is no free range does not return ([AllocOomS]). *)
+    one for which there is no free range does not return ([AllocOomS]). The size must be an
+    [isize]. *)
 Lemma wp_alloc_bytes E (n a : Z) :
-  0 < n → is_pow2 (Z.to_nat a) → 0 < a →
+  0 < n → int_in_range isize n → is_pow2 (Z.to_nat a) → 0 < a →
   {{{ True }}} Alloc (MLit $ VInt n) (MLit $ VInt a) @ E
   {{{ l (sz: nat), RET MLitV (VPtr l); ⌜n = sz⌝ ∗ ⌜loc_aligned l (Z.to_nat a)⌝ ∗
       ⌜ptr_valid_range l sz⌝ ∗ †l…sz ∗ l ↦b replicate sz Uninit }}}.
 Proof.
-  iIntros (??? Φ) "_ HΦ". iLöb as "IH". iApply wp_lift_base_step; [done|].
+  iIntros (???? Φ) "_ HΦ". iLöb as "IH". iApply wp_lift_base_step; [done|].
   iIntros (σ1 stepcnt κ κs n') "[Hσ Ht]". iApply fupd_mask_intro; [set_solver|].
   iIntros "Hclose". iSplit.
   { iPureIntro. destruct (decide (∃ l, alloc_ok σ1 n a l)) as [[l Hl]|].

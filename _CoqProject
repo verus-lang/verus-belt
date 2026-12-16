@@ -281,6 +281,7 @@ src/lambda_verus/lang/minirust_tests.v
 src/lambda_verus/lang/tactics.v
 src/lambda_verus/lang/time.v
 src/lambda_verus/lang/lib/new_delete.v
+src/lambda_verus/lang/lib/storage.v
 src/lambda_verus/lang/lib/spawn.v
 
 # Type-specs
@@ -385,6 +386,7 @@ src/lambda_verus/typing/unsize.v
 src/lambda_verus/typing/unsize_uniq.v
 src/lambda_verus/typing/function.v
 src/lambda_verus/typing/subtype.v
+src/lambda_verus/typing/storage.v
 src/lambda_verus/typing/pptr.v
 src/lambda_verus/typing/rptr.v
 src/lambda_verus/typing/fn_ptr.v
@@ -484,6 +486,8 @@ src/lambda_verus/typing/examples/sum_any_uniq_p3.v
 src/lambda_verus/typing/examples/niche_moved_p3.v
 src/lambda_verus/typing/examples/maybe_moved_p3.v
 src/lambda_verus/typing/examples/dangle.v
+src/lambda_verus/typing/examples/dangling_ref_load.v
+src/lambda_verus/typing/examples/storage.v
 src/lambda_verus/typing/examples/unwind.v
 src/lambda_verus/typing/examples/new.v
 src/lambda_verus/typing/examples/place_struct.v

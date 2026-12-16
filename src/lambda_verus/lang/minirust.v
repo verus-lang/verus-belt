@@ -204,6 +204,14 @@ Proof. rewrite /int_in_range. destruct (int_signed it); apply _. Defined.
 Lemma int_modulus_pos it : 0 < int_modulus it.
 Proof. apply Z.pow_pos_nonneg; lia. Qed.
 
+(** The sizes below [2 ^ 31] are [isize]s (an allocation of such a size is not UB). *)
+Lemma int_in_range_isize_small (z : Z) : 0 ≤ z < 2 ^ 31 → int_in_range isize z.
+Proof.
+  rewrite /int_in_range /int_modulus /isize /= PTR_SIZE_unseal /PTR_SIZE_def.
+  rewrite (_ : 256 ^ Z.of_nat 8 / 2 = 2 ^ 63); [|done]. intros. split; [lia|].
+  apply (Z.lt_le_trans _ (2 ^ 31)); [lia|]. apply Z.pow_le_mono_r; lia.
+Qed.
+
 (** ** Valid addresses
 A pointer is _valid_ if its address is non-null and in the range of [usize]
 ([ptr_valid]); the [n] bytes at [l] are at valid addresses, and so is the address right

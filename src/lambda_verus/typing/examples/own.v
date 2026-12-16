@@ -95,7 +95,7 @@ Section own_ty_tests.
     have Hin : int_in_range i32 5 by apply (bool_decide_unpack _); vm_compute.
     wp_bind (let: "l" := _ in _)%E.
     iApply (wp_own_ty_new opt_ty (some_i32 5) _ 0 0 tid with "[]");
-      [done|by apply opt_ty_val_some|rewrite opt_ty_bsize; lia|done|].
+      [done|by apply opt_ty_val_some|rewrite opt_ty_bsize; lia|rewrite opt_ty_bsize; apply int_in_range_isize_small; lia|done|].
     iIntros "!>" (l) "Own". wp_let. rebuild 0%nat 0%nat tid.
     wp_bind (Load _ _ _).
     iApply (wp_own_ty_load _ opt_ty l _ (some_i32 5) _ 1 0 tid with "Own");
