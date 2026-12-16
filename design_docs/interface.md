@@ -4,8 +4,8 @@
 
 ## Status
 
-- Generated: 2026-12-16; branch `two-phase-p`, HEAD `ece043c1 Two-phase borrows P: the example t33 (rsv_shr_uniq: the referent of a shared unique borrow reserved through its shared leaf, activated after the shared borrow ends); handover (2026-12-16)`.
-- VerusBelt sources (`src/lambda_verus`): 293 files (110 examples), 175904 lines, 7108 lemmas/theorems, 0 `Admitted`.
+- Generated: 2026-12-16; branch `two-phase-p`, HEAD `6038dd63 Two-phase borrows P: delete the RsvBlocked / &rsv family (RsvBlocked, PatRsvBlocked, reserved_uniq_ty, the old two-phase rules and their lemmas, lty_not_rsv); interface report; handover (2026-12-16)`.
+- VerusBelt sources (`src/lambda_verus`): 294 files (111 examples), 176095 lines, 7111 lemmas/theorems, 0 `Admitted`.
 - This report: 1427 items in 5 sections.
 
 ## Contents

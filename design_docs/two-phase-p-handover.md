@@ -10,7 +10,7 @@ Paths are relative to `src/lambda_verus/typing/`.
 | 1 | P rules and lemmas | done |
 | 2 | examples (with `!assumptions` lines), old examples ported to P | done |
 | 3 | delete the `RsvBlocked` / `&rsv` family | done |
-| 4 | G5 example `examples/array_move_reassign.v` | not started |
+| 4 | G5 example `examples/array_move_reassign.v` | done |
 | 5 | closing checks | not started (see the checks run below) |
 
 ### Step 1 (`place_raw.v`, new, after `place_puniq.v`)
@@ -56,6 +56,7 @@ The manifest has an `!assumptions` line for each and `check` lines for the three
 | `type_activate_place_instr` | new |
 | `tctx_shr_to_rptr` | new |
 | two-phase example descriptions | the examples are now P examples (`rsv_shr_uniq` new) |
+| `array_move_reassign` examples (`g5`, `g5_leak`, `g5e`) | new |
 | `lty` constructor `RsvBlocked`, `lpat` constructor `PatRsvBlocked` | removed-approved (A2) |
 | `reserved_uniq_ty` (`&rsv`), `type_two_phase_borrow_place_instr`, `tctx_reserved_uniq_shr`, `unblock_tctx_reserved_uniq`, `unblock_tctx_vplace_rsv_deep` | removed-approved (A2) |
 | `lty_rleaf_rsvblk` (of `lty_rleaf`), `lty_sleaf_rsvblk` (of `lty_sleaf`), `lty_not_rsv` | removed-approved (A2) |
@@ -63,6 +64,17 @@ The manifest has an `!assumptions` line for each and `check` lines for the three
 | `pctx_rleaf`: the `PResUniq` case loses its conjunct `lty_not_rsv lt` | weakening |
 
 No other printed statement changed.
+
+## Step 4 (`examples/array_move_reassign.v`)
+
+- `g5`: element 0 moved out, element 1 moved out and dropped (the MIR's `drop(arr[1..2])` as the
+  drop of the element), the new array built by `type_mk_struct_val_instr` (an array is a
+  struct) and written over the whole unfolded array place (`StructLty [Moved; Moved]`) by
+  `type_write_place_instr` at `pctx_wty_keep`.
+- `g5_leak`: without the drop; the write forgets the old element 1 (`StructLty [Moved; OfTy]`).
+- `g5e`: the translated form of `let [a, rest @ ..] = arr; drop(rest)` (element moves, element
+  drops), then the whole write.
+- `!assumptions` lines for the three; `design_docs/nll-polonius-gaps.md` row G5 updated.
 
 ## Step 3: what was deleted
 
@@ -121,5 +133,4 @@ No other printed statement changed.
 
 ## Next steps
 
-- Step 4: the G5 example.
 - Step 5: the closing checks of the task.

@@ -489,6 +489,7 @@ src/lambda_verus/typing/examples/new.v
 src/lambda_verus/typing/examples/place_struct.v
 src/lambda_verus/typing/examples/array.v
 src/lambda_verus/typing/examples/array_repeat.v
+src/lambda_verus/typing/examples/array_move_reassign.v
 src/lambda_verus/typing/examples/minirust_ops.v
 src/lambda_verus/typing/examples/union.v
 src/lambda_verus/typing/examples/union_tail.v
