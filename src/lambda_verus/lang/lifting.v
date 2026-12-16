@@ -440,30 +440,43 @@ Global Instance pure_eq_bool b1 b2 :
     (MLit (VBool (bool_decide (b1 = b2)))).
 Proof. rewrite -(bool_decide_ext _ _ (bool_to_Z_inj b1 b2)) -ord_result_eq. by apply pure_ord. Qed.
 
-(** The comparisons of thin pointers: by their addresses (MiniRust's [compare_ptr]). *)
+(** The comparisons of thin pointers at valid addresses: by their addresses (MiniRust's
+    [compare_ptr]). *)
+Lemma pure_ord_ptr op o l1 l2 φ c :
+  bin_op_ord op = Some o → (φ → ptr_valid l1 ∧ ptr_valid l2) →
+  ord_result o (Z.compare l1.2 l2.2) = c →
+  PureExec φ 1 (BinOp op (MLit (VPtr l1)) (MLit (VPtr l2))) (MLit c).
+Proof.
+  intros Ho Hv <- Hφ. destruct (Hv Hφ). apply (pure_ord _ o); [done|by apply addr_cmp_valid|done].
+Qed.
+
 Global Instance pure_ptr_ord op o l1 l2 :
   TCEq (bin_op_ord op) (Some o) →
-  PureExec True 1 (BinOp op (MLit (VPtr l1)) (MLit (VPtr l2)))
+  PureExec (ptr_valid l1 ∧ ptr_valid l2) 1 (BinOp op (MLit (VPtr l1)) (MLit (VPtr l2)))
     (MLit (ord_result o (Z.compare l1.2 l2.2))).
-Proof. rewrite TCEq_eq. intros. by apply pure_ord. Qed.
+Proof. rewrite TCEq_eq. intros. by apply (pure_ord_ptr _ o). Qed.
 
 Global Instance pure_ptr_eq l1 l2 :
-  PureExec True 1 (BinOp EqOp (MLit (VPtr l1)) (MLit (VPtr l2)))
+  PureExec (ptr_valid l1 ∧ ptr_valid l2) 1 (BinOp EqOp (MLit (VPtr l1)) (MLit (VPtr l2)))
     (MLit (VBool (bool_decide (l1.2 = l2.2)))).
-Proof. rewrite -ord_result_eq. by apply pure_ord. Qed.
+Proof. apply (pure_ord_ptr _ OrdEq); [done|done|]. apply ord_result_eq. Qed.
 
 Global Instance pure_ptr_ne l1 l2 :
-  PureExec True 1 (BinOp NeOp (MLit (VPtr l1)) (MLit (VPtr l2)))
+  PureExec (ptr_valid l1 ∧ ptr_valid l2) 1 (BinOp NeOp (MLit (VPtr l1)) (MLit (VPtr l2)))
     (MLit (VBool (bool_decide (l1.2 ≠ l2.2)))).
-Proof. rewrite -ord_result_ne. by apply pure_ord. Qed.
+Proof. apply (pure_ord_ptr _ OrdNe); [done|done|]. apply ord_result_ne. Qed.
 
 (** The comparisons of wide pointers with lengths: lexicographically by the address and the
     length. *)
 Global Instance pure_wptr_ord op o l1 l2 n1 n2 :
   TCEq (bin_op_ord op) (Some o) →
-  PureExec True 1 (BinOp op (MLit (VTuple [VPtr l1; VInt n1])) (MLit (VTuple [VPtr l2; VInt n2])))
+  PureExec (ptr_valid l1 ∧ ptr_valid l2) 1
+    (BinOp op (MLit (VTuple [VPtr l1; VInt n1])) (MLit (VTuple [VPtr l2; VInt n2])))
     (MLit (ord_result o (match Z.compare l1.2 l2.2 with Eq => Z.compare n1 n2 | c => c end))).
-Proof. rewrite TCEq_eq. intros. by apply pure_ord. Qed.
+Proof.
+  rewrite TCEq_eq. intros ? [??]. apply pure_ord; [done| |done].
+  cbn [val_cmp meta_cmp]. rewrite addr_cmp_valid //=. by destruct (l1.2 ?= l2.2).
+Qed.
 
 Global Instance pure_mult z1 z2 :
   PureExec True 1 (BinOp MultOp (MLit $ VInt z1) (MLit $ VInt z2)) (MLit $ VInt $ z1 * z2).
@@ -549,13 +562,22 @@ Proof.
   iApply wp_lift_atomic_base_step_no_fork; [done|].
   iIntros (σ1 stepcnt κ κs n') "[Hσ1 Ht]".
   iMod (time_interp_step with "Ht") as "$".
+  iAssert (▷ ⌜ptr_valid l1⌝ ∧ ▷ ⌜ptr_valid l2⌝ ∧ (heap_ctx σ1 ∗ P))%I with "[Hσ1 HP]"
+    as "(Hv1 & Hv2 & Hσ1 & HP)".
+  { iSplit; [|iSplit; [|iFrame]].
+    - iDestruct (Hl1 with "HP") as "H". iDestruct (heap_ctx_ptr_valid with "Hσ1") as "Hv".
+      iNext. by iApply "Hv".
+    - iDestruct (Hl2 with "HP") as "H". iDestruct (heap_ctx_ptr_valid with "Hσ1") as "Hv".
+      iNext. by iApply "Hv". }
+  iMod "Hv1" as %Hv1. iMod "Hv2" as %Hv2.
   iModIntro. iSplitR.
-  { iPureIntro. repeat eexists. econstructor. by eapply BinOpOrd. }
+  { iPureIntro. repeat eexists. econstructor. eapply BinOpOrd; [done|]. by apply addr_cmp_valid. }
   iAssert ((▷ l1 ↦b [b1]) ∧ (▷ l2 ↦b [b2]) ∧ ▷ Φ (MLitV (VBool (bool_decide (l1 = l2)))))%I
     with "[HP]" as "HP".
   { iSplit; last iSplit; [by iApply Hl1|by iApply Hl2|by iApply Hpost]. }
   clear Hl1 Hl2. iNext. iIntros (e2 σ2 efs Hs) "£".
   inv_head_step. inv_bin_op_eval. iSplitR=>//.
+  match goal with H : addr_cmp _ _ = Some _ |- _ => rewrite addr_cmp_valid // in H; injection H as <- end.
   iDestruct "Hσ1" as (hF) "(HB & HhF & %REL & ato)".
   iAssert (⌜is_Some (σ2.(st_mem) !! l1)⌝ ∧ ⌜is_Some (σ2.(st_mem) !! l2)⌝ ∧
     (heap_maps_ctx σ2.(st_mem) ∗ Φ (MLitV (VBool (bool_decide (l1 = l2))))))%I
@@ -804,11 +826,14 @@ Proof.
   iIntros "#Hf1 #Hf2 HΦ". iApply wp_lift_atomic_base_step_no_fork; [done|].
   iIntros (σ1 stepcnt κ κs n') "[Hσ1 Ht]".
   iDestruct (heap_fn_addr_ne with "Hσ1 Hf1 Hf2") as %Hne.
+  iDestruct (heap_fn_valid with "Hσ1 Hf1") as %?.
+  iDestruct (heap_fn_valid with "Hσ1 Hf2") as %?.
   iMod (time_interp_step with "Ht") as "$".
   iModIntro. iSplitR.
-  { iPureIntro. repeat eexists. econstructor. by eapply BinOpOrd. }
+  { iPureIntro. repeat eexists. econstructor. eapply BinOpOrd; [done|]. by apply addr_cmp_valid. }
   iNext. iIntros (e2 σ2 efs Hs) "£".
   inv_head_step. inv_bin_op_eval. iSplitR=>//.
+  match goal with H : addr_cmp _ _ = Some _ |- _ => rewrite addr_cmp_valid // in H; injection H as <- end.
   have -> : bool_decide ((l1.2 ?= l2.2) = Eq) = bool_decide (l1 = l2).
   { apply bool_decide_ext. rewrite Z.compare_eq_iff. split; [by intros []%Hne|by intros ->]. }
   by iFrame.

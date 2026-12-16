@@ -443,23 +443,30 @@ End union_tests.
 Section ptr_cmp_tests.
   Context `{!lrustGS Σ}.
 
+  Local Lemma ptr_valid_small b a : 0 < a < 2 ^ 31 → ptr_valid (b, a).
+  Proof.
+    intros. have := int_in_range_isize_small a ltac:(lia). have := int_modulus_pos usize.
+    rewrite /ptr_valid /ptr_valid_range /int_in_range /int_modulus /isize /usize /=.
+    intros Hm Ha. have := Z.div_lt _ 2 Hm ltac:(lia). lia.
+  Qed.
+
   (** Pointers into different blocks at the same address are equal (in a reachable state,
       at most one of them is live: allocations are disjoint). *)
   Lemma test_ptr_eq_blocks E :
     ⊢ WP BinOp EqOp (MLit (VPtr (2%positive, 16))) (MLit (VPtr (3%positive, 16))) @ E
       {{ v, ⌜v = MLitV (VBool true)⌝ }}.
-  Proof. wp_pure _. done. Qed.
+  Proof. wp_pure _; [split; apply ptr_valid_small; lia|]. done. Qed.
 
   Lemma test_ptr_lt_blocks E :
     ⊢ WP BinOp LtOp (MLit (VPtr (3%positive, 8))) (MLit (VPtr (2%positive, 16))) @ E
       {{ v, ⌜v = MLitV (VBool true)⌝ }}.
-  Proof. wp_pure _. done. Qed.
+  Proof. wp_pure _; [split; apply ptr_valid_small; lia|]. done. Qed.
 
   Lemma test_wptr_cmp E :
     ⊢ WP BinOp CmpOp (MLit (VTuple [VPtr (2%positive, 8); VInt 3]))
         (MLit (VTuple [VPtr (2%positive, 8); VInt 5])) @ E
       {{ v, ⌜v = MLitV (VInt (-1))⌝ }}.
-  Proof. wp_pure _. done. Qed.
+  Proof. wp_pure _; [split; apply ptr_valid_small; lia|]. done. Qed.
 End ptr_cmp_tests.
 
 (** Pointers without provenance ([addr_ptr], MiniRust's [PointerWithoutProvenance]). *)

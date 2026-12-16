@@ -1,4 +1,50 @@
-# MiniRust-conformance fixes: handover (branch `minirust-fixes`)
+# MiniRust-conformance fixes: handover (branches `minirust-fixes`, `minirust-fixes-2`)
+
+## Part 2 (branch `minirust-fixes-2`, from `origin/main` at `0683a609`)
+
+### User decisions (2026-12-16)
+
+- B1 → (a)+(b): (a) a safe-pointer `mty` (references and boxes) whose typed load and
+  transmute steps run MiniRust's pointer validity check (`check_ptr`: non-null, aligned,
+  dereferenceable in a live allocation for the pointee size, inhabited pointee as MiniRust
+  requires); and (b) a liveness premise on the read, move, memcpy and call rules that the
+  lifetimes of the copied or moved type are alive, with a validity lemma that discharges the
+  check of (a). These new premises on printed rules are approved. Once done,
+  `typing/examples/dangling_ref_load.v` (the B1 evidence) must no longer type-check: it is
+  deleted.
+- B2 → (b): the state records the alignment of each allocation, with a persistent alignment
+  token; `Free` checks it; `type_new_bytes_instr` gets the premise `Nat.divide a n`
+  (approved).
+- B4 → `val_cmp` (pointer cases) and `ExposeOp` are stuck on addresses outside `usize` (no
+  wrapping of `OffsetOp`); the `PtrOffset` row of `minirust-ops.md` is amended.
+- B5 → (a): `PEDeref` carries the alignment of the root pointee, with a check step
+  (MiniRust's `Place.aligned`).
+- GetDiscr: in-bounds offset check (the load at `OffsetInbOp`), with a contiguity invariant
+  in `heap_freeable_rel` that makes the liveness of `[l, l + off)` cheap for the readers.
+- Calling convention: after B1, the composite rules of the design below (callee prologue =
+  `storage_live` + strong write; caller rule = read + `type_letcall` + write), matching
+  MiniRust's argument passing and return, with an example.
+
+Order: B4, GetDiscr, B2, B5, B1, calling convention.
+
+### Status (part 2)
+
+| Item | Status |
+|---|---|
+| B4 | done (see below) |
+
+### B4 (done)
+
+`lang/minirust_ops.v`: `addr_cmp l1 l2` compares the addresses of two pointers and is `None`
+(stuck) unless both are in the range of `usize`; `val_cmp` uses it for thin pointers and for
+the addresses of wide pointers, `meta_cmp` for vtable pointers; `un_op_eval ExposeOp` is
+`None` on an address out of range. `lang/heap.v`: `heap_freeable_rel` gets `mem_blocks_ok`
+(every allocated byte is at a valid address, and the bytes of a block are contiguous; the
+second half is the contiguity invariant for GetDiscr), `heap_ctx_ptr_valid`; `wp_eq_loc` gets
+the validity of its pointers from their bytes. The pure steps of pointer comparisons
+(`pure_ptr_ord`, `pure_ptr_eq`, `pure_ptr_ne`, `pure_wptr_ord`) need valid pointers
+(`ptr_valid`, which `ptr_ty`/`rptr_ty` values are); the typing rules are unchanged.
+
 
 Branch `minirust-fixes`, from `origin/main` at `940c8a28`. The items are those of
 `design_docs/minirust-audit.md` (B1–B5 and the D-new items). Paths `lang/…`, `typing/…` are

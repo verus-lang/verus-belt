@@ -1017,6 +1017,17 @@ Proof.
   apply IH. by rewrite shift_loc_block.
 Qed.
 
+Lemma lookup_free_mem σ l l' (n : nat) :
+  l.1 = l'.1 → l.2 ≤ l'.2 < l.2 + n → free_mem l n σ !! l' = None.
+Proof.
+  destruct l' as [b' i']. intros ?; simpl in *; subst. revert l.
+  induction n as [|n IH]=> l ? /=; [lia|].
+  destruct (decide (i' = l.2)) as [->|?].
+  { by rewrite -surjective_pairing lookup_delete. }
+  rewrite lookup_delete_ne; [|destruct l; intros [=]; simpl in *; lia].
+  apply (IH (l +ₗ 1)). simpl. lia.
+Qed.
+
 Lemma delete_free_mem σ l l' n :
   delete l (free_mem l' n σ) = free_mem l' n (delete l σ).
 Proof.
