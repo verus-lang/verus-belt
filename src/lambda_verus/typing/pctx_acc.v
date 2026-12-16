@@ -64,7 +64,7 @@ Section lty_forget.
   Definition lty_sized {𝔄} (lt: lty 𝔄) : bool := syn_sized 𝔄.
 
   (** [lty_forget lt]: the bytes of the place are owned (outside the pointees of its
-      pointers): no blocked, shared-blocked or reserved-blocked leaf; the fields of the
+      pointers): no blocked or shared-blocked leaf; the fields of the
       structs (without an unsized tail), the payloads of the sums and the valid fields of the
       unfolded unions are sized. Slice places are not supported. *)
   Fixpoint lty_forget {𝔄} (lt: lty 𝔄) : Prop :=
@@ -114,7 +114,7 @@ Section lty_forget.
   (** A place that owns its bytes has no exclusive bytes. *)
   Lemma lty_excl_forget {𝔄} (lt: lty 𝔄) : lty_forget lt → lty_excl lt = [].
   Proof.
-    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind'; intros Hf; try done.
     - apply lty_forget_struct in Hf as [-> Hf]. cbn [lty_excl].
       apply concat_nil_Forall. revert Hf. generalize (struct_goffs L false 𝔄l).
@@ -139,7 +139,7 @@ End lty_forget.
 Fixpoint pat_tok (p: lpat) : bool :=
   match p with
   | PatLeaf | PatUniq _ | PatOwn _ => true
-  | PatUniqBlocked _ | PatShrBlocked _ _ | PatRsvBlocked _ _ => false
+  | PatUniqBlocked _ | PatShrBlocked _ _ => false
   | PatStruct ps => (fix go (ps: list lpat) : bool :=
       match ps with [] => true | p :: ps => pat_tok p && go ps end) ps
   | PatSum p | PatOpened _ _ p => pat_tok p
@@ -170,7 +170,6 @@ Section lty_xleaf.
   Definition lty_xleaf {𝔄} (lt: lty 𝔄) (p: lpat) : Prop :=
     match lt with
     | UniqBlocked _ α => p = PatUniqBlocked α
-    | RsvBlocked _ α α' => p = PatRsvBlocked α α'
     | DropBlocked _ _ => True
     | _ => False
     end.
@@ -188,7 +187,6 @@ Section lty_xleaf.
   Proof.
     destruct lt; simpl; try done; [intros ->..|intros _].
     - iIntros "(%bπ & _ & L)". destruct r as [lr|]; [|done]. by iDestruct "L" as "(_ & [_ %] & _)".
-    - iIntros "(%bπ & %cur & _ & L)". destruct r as [lr|]; [|done]. by iDestruct "L" as "[(_ & [_ %] & _) _]".
     - destruct r as [lr|]; [|by iIntros "[]"]. by iIntros "(%fbs & _ & _ & _ & _ & %)".
   Qed.
 
@@ -2995,7 +2993,6 @@ Section vroot.
       setoid_rewrite Hsz. by setoid_rewrite (syn_vbsize_sized (place_rfn_wit lr) sized). }
     destruct r as [lr|]; [|done]. rewrite /rleaf_bown /leaf_bownb.
     destruct p; try (by rewrite Hof); destruct c; try (by rewrite Hof).
-    3: by rewrite Hbl.
     - apply Hbl.
     - (* By hand: [setoid_rewrite] under the existentials is slow here. *)
       rewrite /rshr_blocked_owned_b /shr_blocked_owned_bb. iSplit.
@@ -3028,10 +3025,9 @@ Section vroot.
     ltype_obown o c v iv lt m p r tπ d g tid l ⊣⊢ ltype_obown o c false iv lt m p r tπ d g tid l.
   Proof.
     destruct v; [|done]. revert iv c m p r tπ d g tid l.
-    induction 𝔄, lt as [| | | |𝔄l L u lts IH|𝔄 ltc α IHc| | | | | | | | | |𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+    induction 𝔄, lt as [| | | |𝔄l L u lts IH|𝔄 ltc α IHc| | | | | | | | | |𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros iv c m p r tπ d g tid l; try done;
-      try (simpl; rewrite /bleaf; by setoid_rewrite rleaf_bown_sized);
-      try (simpl; destruct c; [rewrite /bleaf|rewrite /rsv_bleaf]; by setoid_rewrite rleaf_bown_sized).
+      try (simpl; rewrite /bleaf; by setoid_rewrite rleaf_bown_sized).
     - (* struct *)
       simpl. rewrite /struct_bnodeb. destruct r as [|rs]; [done|].
       destruct u; last first.
@@ -3434,17 +3430,6 @@ Section vroot.
     iIntros (HE Ht Hmok) "WP P". iApply wp_pe_ptr.
     iApply (pe_wp_mono with "[] [WP P]"); [|by iApply (pctx_vbptrs_pe_wp _ K n G x bss e R true with "WP P")].
     iIntros (l pm) "([-> %Hpm] & $ & $ & $)". by rewrite Hpm.
-  Qed.
-
-  Lemma wp_pctx_vfbptrs {𝔅 𝔄} E (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K} κ n (G: iProp Σ) x bss
-      (e: expr) (R: iProp Σ) :
-    ↑naN ⊆ E → pctx_uend K = Some κ → pctx_mok K false →
-    WP e @ E {{ v, ⌜v = MLitV (ptr_value (pctx_vrloc K n x) (pctx_vrmeta K x))⌝ ∗ R ∗ G }} -∗
-    pctx_vbptrs K n x bss -∗
-    WP pctx_vptr K e @ E {{ v, ⌜v = MLitV (ptr_value (pctx_vloc K n x) (syn_pmeta (pctx_get K x)))⌝ ∗
-      R ∗ G ∗ pctx_vbptrs K n x bss }}.
-  Proof.
-    intros HE Hu Hmok. apply (wp_pctx_vbptr E K n G x bss e R); [done| |done]. by eapply pctx_uend_ptail.
   Qed.
 
   Lemma wp_pctx_vbb {𝔅 𝔄} E (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K} n (G: iProp Σ) x bss

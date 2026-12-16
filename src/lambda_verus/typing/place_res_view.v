@@ -254,7 +254,7 @@ Section view_laws.
   Proof.
     revert κ m p r d g d' g' tid l.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH|𝔄 ty α|
-      𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros κ m p r d g d' g' tid l Hd Hg; simpl;
       try (shrblk_case; [by apply view_leaf_depth_mono|]; rewrite /view_shrblk; destruct p; try done;
         iIntros "H"; by iApply (shr_sview_depth_mono with "H"));
@@ -623,7 +623,7 @@ Section view_laws.
   Proof.
     revert s κ m x q d g tid l.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH|𝔄 ty α|
-      𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros s κ m x q d g tid l Hs Hv; iIntros "#LFT #Incl V".
     - simpl. iDestruct "V" as "#V".
       iDestruct (view_leaf_unblocked_pgrd κ m ty x d g tid l with "LFT Incl V") as "#T".
@@ -815,8 +815,6 @@ Section view_laws.
       { change (finite.fin_enum (length 𝔄l)) with (finite.enum (fin (length 𝔄l))). apply finite.elem_of_enum. }
       by iApply "T".
     - by iDestruct "V" as "[]".
-    - simpl. iFrame "V". iApply view_pgrd_dep.
-      intros ζl. rewrite prfn_rsv_inl prfn_den_inl. by intros [? _].
     - by iDestruct "V" as "[]".
     - (* A part seen as an array: the element refinements of the array refinement. *)
       destruct (lty_wfg_in_asarray s ka tya wa lta Hs Hv) as (Hf & _ & Hv').
@@ -1671,30 +1669,13 @@ Section lty_share_view.
     iApply (ty_shr_depth_mono with "Shr'"); lia.
   Qed.
 
-  (** A reserved-blocked leaf is viewed as blocked: its shared view at [α'] is dropped. *)
-  Lemma share_view_frsvblk {𝔄} (ty: type 𝔄) α α' : share_view_fstmt (RsvBlocked ty α α').
-  Proof.
-    iIntros (iv κ m x ζm q bπ d g g' tid l G E ??? Hv) "#LFT _ _ _ _ G Bor".
-    have ?: ↑Nllft ⊆ E by (trans lazyE; [rewrite /lazyE; solve_ndisj|done]).
-    have ?: Inhabited (proph (list fbyte)) := populate (λ _, []).
-    iEval (rewrite /= /rsv_bleaf) in "Bor".
-    iMod (llftl_bor_freeze with "LFT Bor") as (bπl) "Bor"; [done|].
-    iMod (llftl_bor_freeze with "LFT Bor") as (cur) "Bor"; [done|].
-    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
-    iEval (rewrite /= /rleaf_bown) in "Bor".
-    iMod (llftl_sep_split with "LFT Bor") as "[Bor _]"; [done|].
-    iModIntro. iApply step_fupdN_intro; [done|]. iApply bi.laterN_intro. iModIntro.
-    iFrame "G". rewrite /= /view_leaf. iSplit; [done|]. by iExists bπl.
-  Qed.
-
   Lemma share_view_leaf_sized {𝔄} (lt: lty 𝔄) :
     lty_leafb lt = true → syn_sized 𝔄 → ∀ iv m p r bπ d g tid l,
       ltype_obown true false true iv lt m p r bπ d g tid l ⊣⊢ ltype_obown true false false iv lt m p r bπ d g tid l.
   Proof.
     intros Hl Hs. have ?: Sized 𝔄 := Hs.
     destruct lt; try done; intros; simpl; try (shrblk_case; [|by apply shrblk_bnode_sized_b]);
-      first [rewrite /bleaf; by setoid_rewrite rleaf_bown_sized
-            |rewrite /rsv_bleaf; by setoid_rewrite rleaf_bown_sized].
+      rewrite /bleaf; by setoid_rewrite rleaf_bown_sized.
   Qed.
 
   (** The same at a fat position (a shared-blocked place of [lty_ushapeb]). *)
@@ -1750,12 +1731,6 @@ Section lty_share_view.
     apply share_view_stmt_bstmt; [right; split; [done|intros x k Hk; apply elem_of_seq; rewrite /lty_vsize /lty_size in Hk; simpl; lia]|].
     apply share_view_fstmt_sized; [done| |apply share_view_funiq_blocked].
     intros Hs. have ?: Sized 𝔄 := Hs. intros. simpl. rewrite /bleaf. by setoid_rewrite rleaf_bown_sized.
-  Qed.
-  Lemma share_view_rsvblk {𝔄} (ty: type 𝔄) α α' : share_view_bstmt (RsvBlocked ty α α').
-  Proof.
-    apply share_view_stmt_bstmt; [right; split; [done|intros x k Hk; apply elem_of_seq; rewrite /lty_vsize /lty_size in Hk; simpl; lia]|].
-    apply share_view_fstmt_sized; [done| |apply share_view_frsvblk].
-    intros Hs. have ?: Sized 𝔄 := Hs. intros. simpl. rewrite /rsv_bleaf. by setoid_rewrite rleaf_bown_sized.
   Qed.
 
   (** A shared-blocked leaf at a backend: as [share_view_fshrblk] (its guard is that of its bytes
@@ -2970,22 +2945,18 @@ Section lty_share_view4.
     iFrame "V". by destruct lt.
   Qed.
 
-  (** A nested unique borrow whose referent is a blocked leaf ([UniqBlocked], [RsvBlocked]: a
-      blocked leaf next to its shared view, which the view does not keep; [ShrBlocked]): as
+  (** A nested unique borrow whose referent is a blocked leaf ([UniqBlocked], [ShrBlocked]): as
       [share_view_uniq_cpd], its body (a compound body of one node, [uniq_blocked_uniq],
       [shr_blocked_uniq]) is unnested, its lazy contents are run, and its blocked node is viewed at
-      [κ ⊓ κ'] ([share_view_funiq_blocked], [share_view_fshrblk]). One proof for the three. *)
-  Local Lemma share_view_uniq_leaf_gen {𝔄} (ty: type 𝔄) α κ'' κ' :
+      [κ ⊓ κ'] ([share_view_funiq_blocked], [share_view_fshrblk]). One proof for the two. *)
+  Local Lemma share_view_uniq_leaf_gen {𝔄} (ty: type 𝔄) α κ' :
     share_view_stmt (UniqLty (UniqBlocked ty α) κ') ∧
-    share_view_stmt (UniqLty (RsvBlocked ty α κ'') κ') ∧
     share_view_stmt (UniqLty (ShrBlocked (OfTy ty) α) κ').
   Proof.
     split_and!;
     lazymatch goal with |- share_view_stmt (UniqLty ?lt _) =>
     let pat := lazymatch lt with
       | ShrBlocked _ _ => constr:(PatShrBlocked α PatLeaf) | _ => constr:(PatUniqBlocked α) end in
-    (* The leaf whose view is taken at the end: a reserved-blocked leaf as a blocked one. *)
-    let ltf := lazymatch lt with RsvBlocked _ _ _ => constr:(UniqBlocked ty α) | _ => lt end in
       iIntros (bk iv κ m x ζm q bπ d g g' tid l G E ????) "#LFT #PROPH #UNIQ #W #Gκ #Incl G Bor";
       have ?: ↑Nllft ⊆ E; [trans lazyE; [rewrite /lazyE; solve_ndisj|done]|];
       destruct x as [[[[[l' x0] ξi] d0] g0] idx0];
@@ -3017,7 +2988,6 @@ Section lty_share_view4.
       iMod (llftl_bor_guarded_pers with "LFT Gκ G Bp") as "[G >[%Hd1 %Hg1]]"; [done|];
       iMod (llftl_sep_split with "LFT Bor") as "[Bor _]"; [done|];
       lazymatch lt with
-      | RsvBlocked _ _ _ => iMod (llftl_sep_split with "LFT Bor") as "[Bor _]"; [done|]
       | ShrBlocked _ _ => iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|]
       | _ => idtac
       end;
@@ -3079,8 +3049,8 @@ Section lty_share_view4.
         pat r' tπ d1 g1 tid l' G
         (λ tπ', ⟨π, pbrel (prfn_den r' π) (bt_bytes (tπ' π))⟩%I) _ _
         ltac:(solve_ndisj) H0 with "LFT Gκκ Gty [] [] G Bor") as "Upd";
-        [iIntros (tπ') "N"; iMod (ltype_bown_obs_keep (iv:=false) (o:=true) ltf URoot true with "Mo N") as "(#O & _ & N)";
-           [done|done|apply (lty_rok_rfn ltf)|]; iModIntro; by iFrame "O N"
+        [iIntros (tπ') "N"; iMod (ltype_bown_obs_keep (iv:=false) (o:=true) lt URoot true with "Mo N") as "(#O & _ & N)";
+           [done|done|apply (lty_rok_rfn lt)|]; iModIntro; by iFrame "O N"
         |iIntros "!>" (tπ' Hag) "#O #Ok [⧖ N]";
          destruct Hcm as (Hm0 & _ & _); rewrite /r' /= prfn_pmeta_inl /= in Hm0; rewrite -Hm0;
          lazymatch lt with
@@ -3108,13 +3078,10 @@ Section lty_share_view4.
   Qed.
 
   Lemma share_view_uniq_blk {𝔄} (ty: type 𝔄) α κ' : share_view_stmt (UniqLty (UniqBlocked ty α) κ').
-  Proof. exact (proj1 (share_view_uniq_leaf_gen ty α static κ')). Qed.
-
-  Lemma share_view_uniq_rsvblk {𝔄} (ty: type 𝔄) α κ'' κ' : share_view_stmt (UniqLty (RsvBlocked ty α κ'') κ').
-  Proof. exact (proj1 (proj2 (share_view_uniq_leaf_gen ty α κ'' κ'))). Qed.
+  Proof. exact (proj1 (share_view_uniq_leaf_gen ty α κ')). Qed.
 
   Lemma share_view_uniq_shrblk {𝔄} (ty: type 𝔄) β κ' : share_view_stmt (UniqLty (ShrBlocked (OfTy ty) β) κ').
-  Proof. exact (proj2 (proj2 (share_view_uniq_leaf_gen ty β static κ'))). Qed.
+  Proof. exact (proj2 (share_view_uniq_leaf_gen ty β κ')). Qed.
 
 
   (** ** Slice places: their elements are shared in parallel ([share_par]). *)
@@ -3435,7 +3402,7 @@ Section lty_share_view4.
     | _ => λ _, True
     end lt.
   Proof.
-    induction 𝔄, lt as [| | | | | | | | | | |𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2| |𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    induction 𝔄, lt as [| | | | | | | | | | |𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2| |𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind'; try done; try (destruct 𝔄; (done || (intros H; exfalso; exact H))).
     - intros _ xs κ m ζm q bπ d g g' tid l G E Hxs ??. iIntros "_ _ G _". iFrame "G". iModIntro.
       cbn [lty_view]. rewrite (slice_node_rfn ty _ xs ζm q). by destruct xs.
@@ -3572,7 +3539,7 @@ Section lty_share_view4.
   Lemma share_view_fleaf {𝔄} (lt: lty 𝔄) : lty_ileafb lt = true → share_view_fstmt lt.
   Proof.
     destruct lt; try done; intros Hl;
-      [apply share_view_fofty|apply share_view_funiq_blocked| |apply share_view_frsvblk].
+      [apply share_view_fofty|apply share_view_funiq_blocked|].
     destruct (lty_ofty_case lt) as [[? ->]|Hn]; [apply share_view_fshrblk|by rewrite /= Hn in Hl].
   Qed.
 
@@ -3636,7 +3603,7 @@ Section lty_share_view4.
     (lty_is_cpd lt → lty_wfg wpos_uref lt → lty_no_opened lt = true → share_view_fstmt lt).
   Proof.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH|𝔄 ty α|
-      𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind'.
+      𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind'.
     - split; [intros; apply share_view_ofty|done].
     - split; [intros; apply share_view_uniq_blocked|done].
     - (* A nested unique borrow. *)
@@ -3648,7 +3615,7 @@ Section lty_share_view4.
         have Hcpd : lty_is_cpd lt → share_view_stmt (UniqLty lt κ').
         { intros Hc. apply share_view_uniq_cpd; [done|done|exact (lty_wfg_pmok lt wpos_uref eq_refl Hw)|by apply (proj2 IH)]. }
         destruct lt as [ty|ty α|lt' κ''|n lt'|L u lts|ty α|EL tyl i lt'|lt' κ''|ty|lt' κ''|ty|ty|
-          n lt'|lt1 lt2 px|n ty lt'| |𝔄o lto tyo κo κlo|tyr κr κr'| |Aa ka Hka tya wa lta|𝔅s ELs ltss|].
+          n lt'|lt1 lt2 px|n ty lt'| |𝔄o lto tyo κo κlo| |Aa ka Hka tya wa lta|𝔅s ELs ltss|].
         - apply share_view_uniq_leaf.
         - apply share_view_uniq_blk.
         - by apply Hcpd.
@@ -3667,7 +3634,6 @@ Section lty_share_view4.
         - by apply Hcpd.
         - by apply Hcpd.
         - done.
-        - apply share_view_uniq_rsvblk.
         - by destruct Hu as [[] _].
         - by apply Hcpd.
         - by apply Hcpd.
@@ -3766,7 +3732,6 @@ Section lty_share_view4.
       intros Hc Hw Hn. apply share_view_fstmt_nonleaf; [done|done|].
       by apply share_view_bstmt_stmt, (Hst wpos_uref).
     - split; [intros ? ? ? ? Hn|intros ? ? Hn]; done.
-    - split; [intros; apply share_view_rsvblk|done].
     - split; [|done]. intros s (_ & Hk & Ho) Hr (_ & _ & Hu & _) _. try unfold lty_wknode in *; rewrite ?Ho in Hu; by destruct (wp_uk s).
     - (* A part seen as an array. *)
       have Hst : ∀ s, wpos_in s → lty_wfg s (AsArrayLty ka tya wa lta) →

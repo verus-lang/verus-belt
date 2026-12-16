@@ -422,7 +422,7 @@ Section bown_bfacts.
   Proof.
     induction 𝔄, lt as [𝔅 ty|𝔅 ty α|𝔅 lt' κ' _|𝔅 n lt' _|𝔄l L u lts IH|𝔅 lt' α _|𝔅l EL tyl i lt' _|
       𝔅 lt' κ' _|𝔅 ty|𝔅 lt' κ' _|𝔅 ty|𝔅 ty|𝔅 n lt' IH|𝔅 lt1 lt2 px IH1 IH2|𝔅 n ? ty lt' IH|
-      𝔅l UL tyl ults IH|𝔄 lto tyo κo κlo _|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta _|𝔄s ELs ltss _|𝔄 φM tyM _ _] using lty_ind';
+      𝔅l UL tyl ults IH|𝔄 lto tyo κo κlo _|𝔄 tyd αd|Aa ka Hka tya wa lta _|𝔄s ELs ltss _|𝔄 φM tyM _ _] using lty_ind';
       intros bk o v iv m r tπ d g tid l Hv Hl; cbn [lty_bfacts lty_blft];
       try (iIntros "_"; by iApply guards_pers_intro).
     - (* An unblocked leaf: its frozen bytes. *)

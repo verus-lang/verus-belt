@@ -32,8 +32,8 @@
   unique borrow, the receipt of the leaf ([lty_num_receipts]). The rule takes it from the step of [share]
   itself ([type_share_of_wp]); the projection rules from a step before ([type_share_ctx_instr]). The proof
   splits [K] as the read access does ([pctx_read_split]): below no shared reference, the access
-  [vroot_bacc] to the leaf and [ofty_owned_share_at] ([place_shr.v]; at the whole referent of a
-  unique borrow, [uniq_body_share_tok]); below a shared reference,
+  [vroot_bacc] to the leaf and [ofty_owned_share_atb] (at the whole referent of a unique borrow,
+  [uniq_body_lift_share]); below a shared reference,
   [wp_pshr_open], [wp_pshr_open_root] ([place_pshr.v]); below a resolved unique borrow, the view
   access [wp_view_sacc] (from [view_pctx_acc] of [place_res_ops.v] and [shr_pctx_view]). *)
 
@@ -206,10 +206,6 @@ Section pctx_share.
   | lty_sleaf_shrblk b lt β :
       lctx_lft_incl E L α β → lty_shrin lt →
       lty_sleaf E L α b (ShrBlocked lt β) (lty_fold lt) (ShrBlocked lt β)
-  (* A reserved-blocked leaf (in the owned part of the place) is shared from its shared view
-     at [β ⊒ α]; the place does not change. *)
-  | lty_sleaf_rsvblk ty α' β :
-      lctx_lft_incl E L α β → lty_sleaf E L α true (RsvBlocked ty α' β) ty (RsvBlocked ty α' β)
   (* A sized compound place, shared as a whole ([lty_shrok]; its shared value is the value of
      the place, by the exactness of its byte tree), becomes shared-blocked. *)
   | lty_sleaf_comp lt :
@@ -685,7 +681,7 @@ Section share.
       rewrite /leaf_cnode /= /bleaf /=. iExists (λ _, fbs1). iSplit; [done|].
       iExists y, fbs1. by iFrame "Ob Z Shr Inh". }
     iMod (fupd_mask_mono with "(Back A B)") as "$"; [etrans; [apply lazyE_NllftG|done]|].
-    iModIntro. iFrame "C". rewrite /rsv_lview /=. iSplit; [|done].
+    iModIntro. iFrame "C". rewrite /shr_lview /=. iSplit; [|done].
     iApply (vbytes_xgrd_grd_mono with "Z"). lia.
   Qed.
 

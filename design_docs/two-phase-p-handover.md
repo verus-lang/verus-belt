@@ -9,7 +9,7 @@ Paths are relative to `src/lambda_verus/typing/`.
 |---|---|---|
 | 1 | P rules and lemmas | done |
 | 2 | examples (with `!assumptions` lines), old examples ported to P | done |
-| 3 | delete the `RsvBlocked` / `&rsv` family | not started |
+| 3 | delete the `RsvBlocked` / `&rsv` family | done |
 | 4 | G5 example `examples/array_move_reassign.v` | not started |
 | 5 | closing checks | not started (see the checks run below) |
 
@@ -55,9 +55,29 @@ The manifest has an `!assumptions` line for each and `check` lines for the three
 | `type_reserve_place_instr` | new |
 | `type_activate_place_instr` | new |
 | `tctx_shr_to_rptr` | new |
-| two-phase example descriptions | the examples are now P examples |
+| two-phase example descriptions | the examples are now P examples (`rsv_shr_uniq` new) |
+| `lty` constructor `RsvBlocked`, `lpat` constructor `PatRsvBlocked` | removed-approved (A2) |
+| `reserved_uniq_ty` (`&rsv`), `type_two_phase_borrow_place_instr`, `tctx_reserved_uniq_shr`, `unblock_tctx_reserved_uniq`, `unblock_tctx_vplace_rsv_deep` | removed-approved (A2) |
+| `lty_rleaf_rsvblk` (of `lty_rleaf`), `lty_sleaf_rsvblk` (of `lty_sleaf`), `lty_not_rsv` | removed-approved (A2) |
+| the `RsvBlocked` / `PatRsvBlocked` cases of the printed fixpoints (`lty_fold`, `lty_pat`, `pat_blk_lfts`, `lty_rfn`, `lty_num_receipts`, `lty_blk_plain`, `lty_excl`, `lty_vknown`, `lty_leafb`, `lty_ruleaf`, `lty_wfg`, `lty_mfreeb`, …) | removed-approved (A2) (the constructor is gone) |
+| `pctx_rleaf`: the `PResUniq` case loses its conjunct `lty_not_rsv lt` | weakening |
 
-No existing printed statement changed. The `RsvBlocked` family is still printed (step 3).
+No other printed statement changed.
+
+## Step 3: what was deleted
+
+- Files `reserved_uniq.v`, `place_two_phase.v`.
+- `RsvBlocked`, `PatRsvBlocked` and all their cases (the binders of `lty_ind'` / `lpat_ind'` and
+  of the `destruct` patterns, the bullets of their cases).
+- `rsv_bleaf` and its lemmas (`ltype.v`, `bown_obs.v`), the reserved-blocked share-view lemmas
+  (`place_res_view.v`), the reserved-blocked case of the read (`place_read.v`) and of the
+  re-share of a blocked leaf (`place_fat.v`: its premise is now `lt = ShrBlocked (OfTy ty) β`),
+  `lty_rleaf_rsv_or`, `lty_no_reserved` (now `lty_compb lt = false`), `lty_not_rsv` and the
+  premise of `wp_view_racc`, `uniq_body_share_tok` (`place_shr.v`), and the items that became
+  unused (`hole_rpin_create`, `wp_pctx_vfbptrs`, `wp_pctx_vlfbptrs`, `pctx_fat_noshr`,
+  `pctx_ltail_noshr`).
+- `rsv_lview`, still used by the shared-blocked leaves in `Uniq` mode (`shr_blocked_uniq`), is
+  renamed `shr_lview`.
 
 ## Findings
 
@@ -93,19 +113,13 @@ No existing printed statement changed. The `RsvBlocked` family is still printed 
 - `make -j16`: clean (a full build after each step).
 - `make interface` (with `MINIRUST_SRC`): no warnings; `make interface-axioms`: only
   `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic`
-  (286 checked theorems).
+  (286 checked theorems; not rerun after step 3).
 - `tools/interface/closure_check.py`: 0 missing.
-- `tools/unused_items.py`: 1 item, `unblock_tctx_oplace_rsv_deep` (place_two_phase.v), used only
-  by the old `rsv_set_snd`; it goes away with step 3.
+- `tools/unused_items.py`: 0 items (after step 3).
 - No private paths or names in the tracked files.
 - Not run yet: `make clean && make -j16`, `make vos && make vok`, the merge of `main`.
 
 ## Next steps
 
-- Step 3: delete `reserved_uniq.v`, `place_two_phase.v`, the `RsvBlocked` constructor,
-  `PatRsvBlocked`, `rsv_lview`, `rsv_bleaf`, `lty_not_rsv` / `lty_nrsv` premises and their
-  cases (about 30 files, the `lty_ind'` binder at every use), and the manifest lines of the
-  old two-phase section, `lty_rleaf_rsvblk`, `lty_sleaf_rsvblk`, `lty_not_rsv`. The examples
-  no longer use them (`grep -rn "RsvBlocked\|&rsv\|two_phase_borrow" examples/` is empty).
 - Step 4: the G5 example.
 - Step 5: the closing checks of the task.

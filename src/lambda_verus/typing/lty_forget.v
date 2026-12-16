@@ -1,7 +1,7 @@
 (** * Places that own their bytes, and their forgotten contents
 
   [lty_forget lt]: the bytes of the place [lt] are owned (outside the pointees of its
-  pointers): no blocked, shared-blocked or reserved-blocked leaf. The interpretation of such a
+  pointers): no blocked or shared-blocked leaf. The interpretation of such a
   place in [Owned] mode gives its plain bytes, valid at the reads of its type at a position whose bytes are valid ([ltype_own_fg], [fg_out]; the cells of its bytes
   are dropped, [mem_cell_forget]), and its byte tree has constant bytes related to a value
   ([ltype_obown_fgw]). The rest (the ghost parts, the pointees of its pointers, the open tokens
@@ -42,7 +42,7 @@ Section lty_forget.
   Proof.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH|𝔄 ty α|
       𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|
-      𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros Hf; try done.
     - apply lty_forget_struct in Hf as [_ Hf]. cbn [lty_pat]. apply pat_tok_struct.
       induction IH as [|𝔅 𝔅l lt lts IHh _ IH']; [constructor|].
@@ -464,7 +464,7 @@ Section lty_forget.
 
   Lemma ltype_obownb_nb {𝔄} (lt: lty 𝔄) : nb_stmt lt.
   Proof.
-    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind';
       iIntros (E bk o iv m p r tπ d g tid l HE Hf Hnc Hp) "#BK H"; try done.
     - (* OfTy *)
@@ -565,7 +565,7 @@ Section lty_forget.
       iModIntro. iExists bs. iFrame "B". iPureIntro. split_and!; [|apply moved_rd_reads, pb_reads_ok_union|done].
       by rewrite length_fmap in Hlen; rewrite Hlen syn_bsize_union.
     - (* OpenedLty *)
-      cbn [ltype_obownb]. rewrite /opened_bnode. destruct p as [| | | | | | |κo' κl' p'|]; try done.
+      cbn [ltype_obownb]. rewrite /opened_bnode. destruct p as [| | | | | | |κo' κl' p']; try done.
       iDestruct "H" as "[_ H]". by iMod (IHo with "BK H") as "$".
     - (* SumAnyLty *)
       have {}Hf := proj1 (lty_forget_sumany ELs ltss) Hf. cbn [ltype_obownb]. rewrite /sum_any_bnodeb.
@@ -719,7 +719,7 @@ Section lty_forget.
     revert iv r l.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH|𝔄 ty α|
       𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|
-      𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros iv r l Hfg Hrok; cbn [lty_forget] in Hfg; try done.
     - (* OfTy *)
       cbn [ltype_own_ogcp lty_pat]. rewrite /leaf_own /leaf_owned_s /leaf_owned.
@@ -988,7 +988,7 @@ Section lty_forget.
   Proof.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH|𝔄 ty α|
       𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|
-      𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros bk o iv m r tπ d g tid l Hfg Hrok; cbn [lty_forget] in Hfg; try done.
     - (* OfTy *)
       destruct Hrok as [x0 ->]. iIntros "(%bπ & %Ht & H)".

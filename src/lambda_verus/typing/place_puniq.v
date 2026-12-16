@@ -1875,17 +1875,6 @@ Section puniq.
       iPureIntro. split; [by apply (pctx_fat_valid K true)|by rewrite (pctx_fat_pmeta K true)].
   Qed.
 
-  (** A tail path below the last pointer step is below no shared reference. *)
-  Lemma pctx_fat_noshr {𝔅 𝔄} (K: pctx 𝔅 𝔄) b : pctx_fat K b = true → pctx_no_shr K.
-  Proof. induction K; simpl; try done; try by apply IHK. intros [_ ?]%andb_prop. by apply IHK. Qed.
-
-  Lemma pctx_ltail_noshr {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_ltail K = true → pctx_no_shr K.
-  Proof.
-    induction K; simpl; intros H; try done; try by apply IHK.
-    - apply orb_prop in H as [H|H]; [by eapply pctx_fat_noshr|by apply IHK].
-    - apply orb_prop in H as [H|H]; [apply andb_prop in H as [_ H]; by eapply pctx_fat_noshr|by apply IHK].
-  Qed.
-
   Lemma pctx_ltail_ptail {𝔅 𝔄} (K: pctx 𝔅 𝔄) c : pctx_ltail K = true → pctx_ptail K c.
   Proof.
     induction K in c |- *; simpl; intros H; try done; try by apply IHK.
@@ -1898,20 +1887,6 @@ Section puniq.
     pctx_vbptrs K n x bss -∗ ⌜ptr_valid_range (pctx_vloc K n x) (syn_vbsize (pctx_get K x)) ∧
       pm_valid (syn_pmeta (pctx_get K x))⌝.
   Proof. iIntros (??) "P". iApply pctx_vptrs_ltail_valid; [done..|]. by iApply pctx_vbptrs_vptrs. Qed.
-
-  Lemma wp_pctx_vlfbptrs {𝔅 𝔄} E (K: pctx 𝔅 𝔄) `{!PctxVRoot K} n x bss (p: expr) (R: iProp Σ) :
-    ↑naN ⊆ E → pctx_ltail K = true → syn_kind 𝔅 ≠ MKThin → pctx_mok K false →
-    eval_path p = Some (MLitV (ptr_value (pctx_vrloc K n x) (pctx_vrmeta K x))) →
-    R -∗ pctx_vbptrs K n x bss -∗
-    WP pctx_vptr K p @ E {{ v, ⌜v = MLitV (ptr_value (pctx_vloc K n x) (syn_pmeta (pctx_get K x)))⌝ ∗
-      R ∗ pctx_vbptrs K n x bss }}.
-  Proof.
-    intros HE Ht Hk Hmok Hp. have ? : PctxNoShr K by apply pctx_ltail_noshr.
-    iIntros "R P". iApply (wp_wand with "[R P]").
-    { iApply (wp_pctx_vbptr E K n True%I x bss p R with "[R] P"); [done|by apply pctx_ltail_ptail|done|].
-      iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->". by iFrame. }
-    iIntros (v) "($ & $ & _ & $)".
-  Qed.
 
   (** The metadata of the root pointer is valid. *)
   Lemma vroot_own_vrmeta_valid {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K} lt r x ζm D

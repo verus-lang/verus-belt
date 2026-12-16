@@ -866,10 +866,7 @@ Inductive lpat :=
 (* An opened subplace ([OpenedLty] in [typing/ltype.v],
    [design_docs/opened-lty-nested-plan.md]): the open tokens of the keys [κl] (of
    [typing/lft_count.v]) keep [κo] alive; [p] is the pattern of the contents. *)
-| PatOpened (κo: lft) (κl: list (lft * list lft)) (p: lpat)
-(* A reserved-blocked leaf (the place of a two-phase borrow in its first phase): blocked at
-   [α], and shared at [α'] until [α'] ends, see [RsvBlocked] in [typing/ltype.v]. *)
-| PatRsvBlocked (α α': lft).
+| PatOpened (κo: lft) (κl: list (lft * list lft)) (p: lpat).
 
 Global Instance lpat_inhabited : Inhabited lpat := populate PatLeaf.
 
@@ -900,8 +897,6 @@ Fixpoint pat_blk_lfts (p: lpat) : list lft :=
   | PatShrBlocked α p' => α :: pat_blk_lfts p'
   (* The lifetime kept alive by the tokens, and the blocked lifetimes of the contents. *)
   | PatOpened κo _ p' => κo :: pat_blk_lfts p'
-  (* Only the blocking at [α] needs a death (see [design_docs/two-phase-borrows.md]). *)
-  | PatRsvBlocked α _ => [α]
   end.
 
 Lemma pat_blk_lfts_struct ps :

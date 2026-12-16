@@ -140,7 +140,7 @@ Section lty_rok.
       current values ([PlaceIn]); blocked leaves and the refinements at which a node is
       [False] are free. *)
   Definition leaf_rok {𝔄} (p: lpat) (r: prfn 𝔄) : Prop :=
-    match p with PatUniqBlocked _ | PatRsvBlocked _ _ => True | _ => ∃ x, r = inl (PlaceIn x) end.
+    match p with PatUniqBlocked _ => True | _ => ∃ x, r = inl (PlaceIn x) end.
 
   Fixpoint lty_rok {𝔄} (lt: lty 𝔄) (p: lpat) {struct lt} : prfn 𝔄 → Prop :=
     match lt in lty 𝔄 return prfn 𝔄 → Prop with
@@ -159,7 +159,6 @@ Section lty_rok.
             end) _ lts (pat_struct p) rs
         end
     | ShrBlocked lt' _ => if lty_ofty lt' then leaf_rok p else lty_rok lt' (pat_shr p)
-    | RsvBlocked _ _ _ => leaf_rok p
     | SumLty _ _ i lt' => λ r, match r with
         | inl _ => True
         | inr s => match psum_proj i s with Some r' => lty_rok lt' (pat_sum p) r' | None => True end
@@ -283,7 +282,7 @@ Section lty_rok.
   Proof.
     revert x q.
     induction 𝔄, lt as [| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH| | | | | |
-      𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros x q; try (by eexists); try done;
       try (simpl; destruct (lty_ofty_case ltc) as [[ty ->]|Hn]; [by eexists|rewrite Hn; apply IHc]).
     - apply IH.
@@ -574,12 +573,9 @@ Section bown_obs.
         try (iDestruct "H" as (x fbs) "(_ & _ & B & _)"; by iApply "Hb").
       - by iDestruct "H" as "(_ & [_ %] & _)".
       - iDestruct "H" as (x fbs) "(_ & _ & _ & [%Hv _] & _)". rewrite ty_bsize_eq in Hv.
-        by apply ptr_valid_range_sized in Hv.
-      - by iDestruct "H" as "[(_ & [_ %] & _) _]". }
+        by apply ptr_valid_range_sized in Hv. }
     have Hleaf: ∀ (ty: type 𝔄) p r tπ, bleaf (leaf_bownb bk false m ty p) r tπ d g tid l -∗ False.
     { iIntros (ty p' r' tπ') "(%bπ' & _ & H)". by iApply Hleaf0. }
-    have Hrleaf: ∀ (ty: type 𝔄) p r tπ, rsv_bleaf (leaf_bownb bk false m ty p) r tπ d g tid l -∗ False.
-    { iIntros (ty p' r' tπ') "(%bπ' & %cur & _ & H)". by iApply Hleaf0. }
     destruct lt; simpl in Hu; try done;
       (* A resolved leaf: by its frozen bytes. *)
       try (destruct r as [lr|]; [|done]; iDestruct "H" as (x fbs) "(_ & _ & B & _)";
@@ -588,7 +584,7 @@ Section bown_obs.
       try (destruct r as [lr|]; [|done]; by iDestruct "H" as (fbs) "(_ & _ & _ & _ & %)");
       try (exfalso; apply Hs; rewrite /syn_sized /=; done);
       try shrblk_ccase ltac:(fun Hn => by iApply (ltype_bown_shrblk_sized_nf with "H"));
-      try (by iDestruct (Hleaf with "H") as "[]"); try (by iDestruct (Hrleaf with "H") as "[]");
+      try (by iDestruct (Hleaf with "H") as "[]");
       subst; exfalso; apply Hs; by rewrite /syn_sized /=.
   Qed.
 
@@ -619,28 +615,7 @@ Section bown_obs.
       try (destruct Hr as [x ->]; rewrite prfn_den_in;
         first [by iApply (ofty_rel_bb_obs with "H")|by iApply (shr_blocked_owned_bb_obs with "H")]).
     all: destruct r as [lr|]; [|done]; rewrite prfn_den_inl;
-      first [by iApply (uniq_blocked_owned_b_obs with "H")|iDestruct "H" as "[H _]"; by iApply (uniq_blocked_owned_b_obs with "H")].
-  Qed.
-
-  (** A reserved leaf at a tree has its contents at a leaf tree of the same bytes. *)
-  Lemma rsv_bleaf_leaf {𝔄} (F: prfn 𝔄 → proph (list fbyte) → nat → nat → thread_id → loc → iProp Σ)
-      r tπ d g tid l :
-    rsv_bleaf F r tπ d g tid l ⊢
-      ∃ tπ', ⌜∀ π, bt_bytes (tπ' π) = bt_bytes (tπ π)⌝ ∗ bleaf F r tπ' d g tid l.
-  Proof.
-    iIntros "(%bπ & %cur & %Ht & H)". iExists (λ π, bt_leaf (bπ π)). iSplit.
-    - iPureIntro. intros π. by rewrite Ht.
-    - iExists bπ. by iFrame.
-  Qed.
-
-  Lemma rsv_leaf_bown_obs {𝔄} {bk} m (ty: type 𝔄) p r tπ d g tid l :
-    leaf_rok p r → rsv_bleaf (leaf_bownb bk false m ty p) r tπ d g tid l -∗
-    ⟨π, pbrel (prfn_den r π) (bt_bytes (tπ π))⟩.
-  Proof.
-    iIntros (Hr) "H". iDestruct (rsv_bleaf_bytes with "H") as (bπ Hb) "H".
-    destruct r as [lr|]; [|by iDestruct "H" as "[]"].
-    iDestruct (leaf_bown_obs _ _ _ _ (λ π, bt_leaf (bπ π)) with "[H]") as "O"; [done|by iExists bπ; iFrame|].
-    iApply (proph_obs_impl with "O"). intros π. by rewrite !prfn_den_inl Hb.
+      by iApply (uniq_blocked_owned_b_obs with "H").
   Qed.
 
   Lemma rleaf_bown_obs {𝔄} m (ty: type 𝔄) p r tπ d g tid l :
@@ -654,17 +629,7 @@ Section bown_obs.
       try (destruct Hr as [x ->]; rewrite prfn_den_in;
         first [by iApply (rofty_rel_b_obs with "H")|by iApply (rshr_blocked_owned_b_obs with "H")]).
     all: destruct r as [lr|]; [|done]; rewrite prfn_den_inl;
-      first [by iApply (uniq_blocked_fat_owned_b_obs with "H")|iDestruct "H" as "[H _]"; by iApply (uniq_blocked_fat_owned_b_obs with "H")].
-  Qed.
-
-  Lemma rsv_rleaf_bown_obs {𝔄} m (ty: type 𝔄) p r tπ d g tid l :
-    leaf_rok p r → rsv_bleaf (rleaf_bown false m ty p) r tπ d g tid l -∗
-    ⟨π, pbrel (prfn_den r π) (bt_bytes (tπ π))⟩.
-  Proof.
-    iIntros (Hr) "H". iDestruct (rsv_bleaf_bytes with "H") as (bπ Hb) "H".
-    destruct r as [lr|]; [|by iDestruct "H" as "[]"].
-    iDestruct (rleaf_bown_obs _ _ _ _ (λ π, bt_leaf (bπ π)) with "[H]") as "O"; [done|by iExists bπ; iFrame|].
-    iApply (proph_obs_impl with "O"). intros π. by rewrite !prfn_den_inl Hb.
+      by iApply (uniq_blocked_fat_owned_b_obs with "H").
   Qed.
 
   (** The observations of the elements of a slice node. *)
@@ -766,7 +731,7 @@ Section bown_obs.
       try (destruct Hr as [x ->]; iApply prfn_mobs_in).
     all: destruct r as [lr|]; [|done]; rewrite /= /uniq_blocked_uniq; destruct lr as [|x0 f fb];
       try (by iDestruct "H" as "[]"); try (by iDestruct "H" as "[[] _]");
-      first [by iApply (cpd_own_mobs with "H")|iDestruct "H" as "[H _]"; by iApply (cpd_own_mobs with "H")].
+      by iApply (cpd_own_mobs with "H").
   Qed.
 
   Lemma ltype_own_uniq_mobs {o 𝔄} (lt: lty 𝔄) v κ ξi p r d g tid l :
@@ -775,7 +740,7 @@ Section bown_obs.
   Proof.
     iIntros (Hr) "H". iModIntro.
     destruct lt as [𝔅 ty|𝔅 ty α|𝔅 lt' κ'|𝔅 n lt'|𝔅l L u lts|𝔅 ltc α|𝔅l EL tyl i lt'|𝔅 lt' κ'|𝔅 ty|
-      𝔅 lt' κ'|𝔅 ty|𝔅 ty|𝔅 n lt'|𝔅 lt1 lt2 px|𝔅 n ? ty lt'|𝔅l UL tyl ub ults|𝔄o lto tyo κo κlo|𝔅r tyr κr κr'| |Aa ka Hka tya wa lta|𝔅s ELs ltss|];
+      𝔅 lt' κ'|𝔅 ty|𝔅 ty|𝔅 n lt'|𝔅 lt1 lt2 px|𝔅 n ? ty lt'|𝔅l UL tyl ub ults|𝔄o lto tyo κo κlo| |Aa ka Hka tya wa lta|𝔅s ELs ltss|];
       simpl in Hr; try shrblk_icase "H"; simpl in Hr;
       try (destruct ub; [by iDestruct "H" as "[]"|]);
       try (iApply (leaf_uniq_mobs with "[H]"); [done|by destruct v]);
@@ -793,7 +758,7 @@ Section bown_obs.
     iIntros (Hr) "H". destruct p; simpl in Hr;
       try (destruct Hr as [x ->]; iApply prfn_mobs_in).
     all: destruct r as [lr|]; [|done]; rewrite prfn_mobs_inl;
-      first [by iDestruct "H" as (bπ) "(_ & _ & _ & _ & $ & _)"|by iDestruct "H" as "[(%bπ & _ & _ & _ & _ & $ & _) _]"].
+      by iDestruct "H" as (bπ) "(_ & _ & _ & _ & $ & _)".
   Qed.
 
   Lemma prfn_mobs_slice {𝔅} (es: list (prfn 𝔅)) : ⊢ prfn_mobs (𝔄:=sliceₛ 𝔅) (inr es).
@@ -836,7 +801,7 @@ Section bown_obs.
   Proof.
     revert iv m p r d g tid l.
     induction 𝔄, lt as [𝔅 ty|𝔅 ty α|𝔅 lt' κ' _|𝔅 n lt' _|𝔄l L u lts IH|𝔅 ty α|𝔅l EL tyl i lt' _|
-      𝔅 lt' κ' _|𝔅 ty|𝔅 lt' κ' _|𝔅 ty|𝔅 ty|𝔅 n lt' _|𝔅 lt1 lt2 px _ _|𝔅 n ? ty lt' _|𝔅l UL tyl i lt' _|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+      𝔅 lt' κ' _|𝔅 ty|𝔅 lt' κ' _|𝔅 ty|𝔅 ty|𝔅 n lt' _|𝔅 lt1 lt2 px _ _|𝔅 n ? ty lt' _|𝔅l UL tyl i lt' _|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind'; intros iv m p r d g tid l Hr; iIntros "H"; simpl in Hr;
       try shrblk_ccase ltac:(fun Hn => iModIntro; by iApply (ltype_own_shrblk_mobs with "H"));
       simpl in Hr;
@@ -928,14 +893,12 @@ Section bown_obs.
   Proof.
     induction 𝔄, lt as [𝔅 ty|𝔅 ty α|𝔅 lt' κ' _|𝔅 n lt' _|𝔄l L u lts IH|𝔅 ty α|𝔅l EL tyl i lt' IH|
       𝔅 lt' κ' _|𝔅 ty|𝔅 lt' κ' _|𝔅 ty|𝔅 ty|𝔅 n lt' IH|𝔅 lt1 lt2 px IH1 IH2|𝔅 n ? ty lt' IH|
-      𝔅l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔅l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros bk k v iv m p r bπ d g tid l Hk Hu Hr; iIntros "#Mo H"; simpl in Hr;
       try shrblk_ccase ltac:(fun Hn => iApply bi.laterN_intro; iModIntro;
         by iDestruct (ltype_bown_shrblk_facts with "H") as "(_ & _ & _ & $)"); simpl in Hr;
       try (iApply bi.laterN_intro; iModIntro; destruct v;
         [by iApply (rleaf_bown_obs with "H")|by iApply (leaf_bown_obs with "H")]);
-      try (iApply bi.laterN_intro; iModIntro; destruct v;
-        [by iApply (rsv_rleaf_bown_obs with "H")|by iApply (rsv_leaf_bown_obs with "H")]);
       try (exfalso; destruct k; by destruct Hu as [[] _]).
     - (* UniqLty *)
       destruct r as [lr|[[l' r'] ξi]]; [by iDestruct "H" as "[]"|].
@@ -1179,8 +1142,7 @@ Section bown_dep.
     destruct r as [lr|]; [|by iDestruct "H" as "[]"].
     destruct p, c; rewrite /leaf_bownb;
       first [iDestruct "H" as (x fbs) "(_ & %Hb & _)"; iPureIntro; by eapply prfn_bdep_const
-            |iDestruct "H" as "(_ & [%Hd _] & _)"; iPureIntro; by apply prfn_bdep_inl
-            |iDestruct "H" as "[(_ & [%Hd _] & _) _]"; iPureIntro; by apply prfn_bdep_inl].
+            |iDestruct "H" as "(_ & [%Hd _] & _)"; iPureIntro; by apply prfn_bdep_inl].
   Qed.
 
   Lemma rleaf_bown_dep {𝔄} c m (ty: type 𝔄) p r tπ d g tid l :
@@ -1191,21 +1153,7 @@ Section bown_dep.
     destruct r as [lr|]; [|by iDestruct "H" as "[]"].
     destruct p, c; rewrite /rleaf_bown;
       first [iDestruct "H" as (x fbs) "(_ & _ & %Hb & _)"; iPureIntro; by eapply prfn_bdep_const
-            |iDestruct "H" as "(_ & %Hd & _)"; iPureIntro; by apply prfn_bdep_inl
-            |iDestruct "H" as "[(_ & %Hd & _) _]"; iPureIntro; by apply prfn_bdep_inl].
-  Qed.
-
-  Lemma rsv_bleaf_dep {𝔄} (F: prfn 𝔄 → proph (list fbyte) → nat → nat → thread_id → loc → iProp Σ)
-      r tπ d g tid l :
-    (∀ tπ', bleaf F r tπ' d g tid l ⊢ ⌜prfn_bdep r tπ'⌝) →
-    rsv_bleaf F r tπ d g tid l ⊢ ⌜prfn_bdep r tπ⌝.
-  Proof.
-    iIntros (HF) "(%bπ & %cur & %Ht & H)".
-    iDestruct (HF (λ π, bt_leaf (bπ π)) with "[H]") as %Hd; [iExists bπ; by iFrame|].
-    iPureIntro. intros ζl Hr.
-    apply (proph_dep_eq_ext (λ π, (λ t, BT (bt_bytes t) (Some <$> cur)) (bt_leaf (bπ π))));
-      [|by intros π; rewrite Ht].
-    apply (proph_dep_constr (λ t, BT (bt_bytes t) (Some <$> cur))). by apply Hd.
+            |iDestruct "H" as "(_ & %Hd & _)"; iPureIntro; by apply prfn_bdep_inl].
   Qed.
 
   (** The byte state of a pointer is constant. *)
@@ -1248,16 +1196,12 @@ Section bown_dep.
   Proof.
     induction 𝔄, lt as [𝔅 ty|𝔅 ty α|𝔅 lt' κ' _|𝔅 n lt' IH|𝔄l L u lts IH|𝔅 ltc α IHc|𝔅l EL tyl i lt' IH|
       𝔅 lt' κ' _|𝔅 ty|𝔅 lt' κ' _|𝔅 ty|𝔅 ty|𝔅 n lt' IH|𝔅 lt1 lt2 px IH1 IH2|𝔅 n ? ty lt' IH|
-      𝔅l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔅l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros bk c v iv m p r tπ d g tid l; iIntros "H";
       try shrblk_ccase ltac:(fun Hn => destruct c;
         [iEval (cbn [ltype_obownb]; rewrite Hn /=) in "H"; iDestruct "H" as "[_ H]"; by iApply (IHc with "H")
         |by iDestruct (ltype_bown_shrblk_facts with "H") as "(_ & $ & _)"]);
-      try (destruct v; [by iApply (rleaf_bown_dep with "H")|by iApply (leaf_bown_dep with "H")]);
-      try (destruct c; cbv iota; destruct v;
-        [by iApply (rleaf_bown_dep with "H")|by iApply (leaf_bown_dep with "H")
-        |iApply (rsv_bleaf_dep with "H"); intros; apply rleaf_bown_dep
-        |iApply (rsv_bleaf_dep with "H"); intros; apply leaf_bown_dep]).
+      try (destruct v; [by iApply (rleaf_bown_dep with "H")|by iApply (leaf_bown_dep with "H")]).
     - (* UniqLty: the pointer *)
       destruct r as [lr|[[l' r'] ξi]]; [by destruct c; iDestruct "H" as "[]"|].
       destruct c; iDestruct "H" as (tπ') "(B & _)"; by iApply (ptr_bcell_dep with "B").
@@ -1449,22 +1393,8 @@ Section bown_pins.
         split; [intros _; apply Hl|]. destruct lr; [done|apply Hp].
       + destruct Hr as [x [= ->]]. iDestruct "H" as (x' fbs) "(_ & %Hb & [%Hp _] & _)".
         iPureIntro. intros π. rewrite Hb. split; [|done]. intros _. apply Hp.
-      + iDestruct "H" as "[(_ & _ & %Hl & %Hp & _) _]". iPureIntro. intros π.
-        split; [intros _; apply Hl|]. destruct lr; [done|apply Hp].
     - iPureIntro. intros π. destruct (Hlp π) as [H1 H2].
       split; [by apply prfn_blen_inl|by rewrite prfn_bpins_t_inl].
-  Qed.
-
-  Lemma rsv_bleaf_pin {𝔄} (F: prfn 𝔄 → proph (list fbyte) → nat → nat → thread_id → loc → iProp Σ)
-      lr tπ d g tid l :
-    (∀ tπ', bleaf F (inl lr) tπ' d g tid l ⊢
-      ⌜∀ π, prfn_blen (inl lr) (bt_bytes (tπ' π)) ∧ prfn_bpins_t (inl lr) (tπ' π) π⌝) →
-    rsv_bleaf F (inl lr) tπ d g tid l ⊢
-      ⌜∀ π, prfn_blen (inl lr) (bt_bytes (tπ π)) ∧ prfn_bpins_t (inl lr) (tπ π) π⌝.
-  Proof.
-    iIntros (HF) "(%bπ & %cur & %Ht & H)".
-    iDestruct (HF (λ π, bt_leaf (bπ π)) with "[H]") as %Hp; [iExists bπ; by iFrame|].
-    iPureIntro. intros π. rewrite prfn_bpins_t_inl Ht. have := Hp π. by rewrite prfn_bpins_t_inl.
   Qed.
 
   Lemma rleaf_bown_pin {𝔄} m (ty: type 𝔄) p r tπ d g tid l :
@@ -1484,8 +1414,6 @@ Section bown_pins.
         split; [intros Hs; by rewrite Hl syn_vbsize_sized|]. destruct lr; [done|apply Hp].
       + destruct Hr as [x [= ->]]. iDestruct "H" as (x' fbs) "(_ & _ & %Hb & [%Hp _] & _)".
         iPureIntro. intros π. rewrite Hb. split; [|done]. intros Hs. by rewrite Hp syn_vbsize_sized.
-      + iDestruct "H" as "[(_ & _ & %Hl & %Hp & _) _]". iPureIntro. intros π.
-        split; [intros Hs; by rewrite Hl syn_vbsize_sized|]. destruct lr; [done|apply Hp].
     - iPureIntro. intros π. destruct (Hlp π) as [H1 H2].
       split; [by apply prfn_blen_inl|by rewrite prfn_bpins_t_inl].
   Qed.
@@ -1565,15 +1493,11 @@ Section bown_pins.
   Proof.
     induction 𝔄, lt as [𝔅 ty|𝔅 ty α|𝔅 lt' κ' _|𝔅 n lt' IH|𝔄l L u lts IH|𝔅 ty α|𝔅l EL tyl i lt' IH|
       𝔅 lt' κ' _|𝔅 ty|𝔅 lt' κ' _|𝔅 ty|𝔅 ty|𝔅 n lt' IH|𝔅 lt1 lt2 px IH1 IH2|𝔅 n ? ty lt' IH|
-      𝔅l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔅l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros bk k v iv m p r tπ d g tid l Hk Hu Hr; iIntros "H"; simpl in Hr;
       try shrblk_ccase ltac:(fun Hn =>
         by iDestruct (ltype_bown_shrblk_facts with "H") as "(_ & _ & $ & _)"); simpl in Hr;
       try (destruct v; [by iApply (rleaf_bown_pin with "H")|by iApply (leaf_bown_pin with "H")]);
-      try (destruct r as [lr|];
-        [destruct v; iApply (rsv_bleaf_pin with "H"); intros;
-          [by apply rleaf_bown_pin|by apply leaf_bown_pin]
-        |iDestruct "H" as (??) "[_ H]"; destruct v; by iDestruct "H" as "[]"]);
       try (exfalso; destruct k; by destruct Hu as [[] _]).
     - (* UniqLty *)
       destruct r as [lr|[[l' r'] ξi]]; [by iDestruct "H" as "[]"|].
@@ -1803,8 +1727,7 @@ Section bown_len.
       destruct p; try destruct c; try by iApply "Of".
       - iDestruct "H" as "(_ & [_ %Hs] & %Hl & _)". done.
       - iDestruct "H" as (x fbs) "(_ & %Hb & [[%Hs %Hl] _] & _)". iPureIntro. split; [done|].
-        intros π. by rewrite Hb.
-      - iDestruct "H" as "[(_ & [_ %Hs] & %Hl & _) _]". done. }
+        intros π. by rewrite Hb. }
     iPureIntro. split; [done|]. intros π. by rewrite Ht /= Hl prfn_wit_inl syn_vbsize_sized.
   Qed.
 
@@ -1823,8 +1746,7 @@ Section bown_len.
       destruct p; try destruct c; try by iApply "Of".
       - by iDestruct "H" as "(_ & _ & %Hl & _)".
       - iDestruct "H" as (x fbs) "(_ & %Hpm & %Hb & [%Hl _] & _)". iPureIntro.
-        intros π. by rewrite Hb Hl (syn_vbsize_pmeta x (place_rfn_wit lr)).
-      - by iDestruct "H" as "[(_ & _ & %Hl & _) _]". }
+        intros π. by rewrite Hb Hl (syn_vbsize_pmeta x (place_rfn_wit lr)). }
     iPureIntro. intros π. by rewrite Ht /= Hl prfn_wit_inl.
   Qed.
 
@@ -1859,15 +1781,10 @@ Section bown_len.
   Proof.
     induction 𝔄, lt as [𝔅 ty|𝔅 ty α|𝔅 lt' κ' _|𝔅 n lt' _|𝔄l L u lts _|𝔅 lt' α IHs|𝔅l EL tyl i lt' IH|
       𝔅 lt' κ' _|𝔅 ty|𝔅 lt' κ' _|𝔅 ty|𝔅 ty|𝔅 n lt' IH|𝔅 lt1 lt2 px IH1 IH2|𝔅 n ? ty lt' IH|
-      𝔅l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔅l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros bk o c v iv m p r tπ d g tid l Hv; iIntros "H";
       try (destruct v; [by iApply (rleaf_bown_len with "H")|
-        by iDestruct (leaf_bown_len with "H") as %[_ ?]]);
-      try (destruct c; cbv iota; [|iDestruct (rsv_bleaf_leaf with "H") as (tπ' Htt) "H"];
-        destruct v;
-        [by iApply (rleaf_bown_len with "H")|by iDestruct (leaf_bown_len with "H") as %[_ ?]
-        |iDestruct (rleaf_bown_len with "H") as %Hl; iPureIntro; intros π; by rewrite -Htt
-        |iDestruct (leaf_bown_len with "H") as %[_ Hl]; iPureIntro; intros π; by rewrite -Htt]).
+        by iDestruct (leaf_bown_len with "H") as %[_ ?]]).
     - (* UniqLty *)
       destruct r as [lr|[[l' r'] ξi]]; [by destruct c; iDestruct "H" as "[]"|].
       iAssert (ptr_bcellb bk l l' (prfn_pmeta r') tπ)%I with "[H]" as "B".

@@ -10,7 +10,7 @@
   Nothing is resolved: the prophecy variables of the unique borrows of the place are never
   resolved, the pointees of its boxes and the referents of its borrows are leaked, and the
   open tokens of its opened nodes are lost (their lifetimes cannot be ended any more). The
-  place must own its bytes ([lty_forget]): no blocked, shared-blocked or reserved-blocked leaf
+  place must own its bytes ([lty_forget]): no blocked or shared-blocked leaf
   outside the pointees of its pointers. The cells in its bytes are dropped
   ([mem_cell_forget]), which needs the registry of cells ([gcells_ctx]) and a later credit, so
   the rules are instructions ([Seq Skip Skip]).

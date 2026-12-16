@@ -1113,15 +1113,14 @@ Section place_fat.
 
   (** ** Sharing a blocked leaf again
 
-      A shared-blocked leaf ([ShrBlocked (OfTy ty) β]) or a reserved-blocked leaf
-      ([RsvBlocked ty α' β], the place of a two-phase borrow) below no shared reference is
-      shared at any [α ⊑ β], from its shared view at [β]; the place does not change
-      ([lty_sleaf_shrblk], [lty_sleaf_rsvblk]). In [Owned] mode (sized), as the whole referent
+      A shared-blocked leaf ([ShrBlocked (OfTy ty) β]) below no shared reference is shared at
+      any [α ⊑ β], from its shared view at [β]; the place does not change
+      ([lty_sleaf_shrblk]). In [Owned] mode (sized), as the whole referent
       of the innermost unique borrow, and at a fat position on a tail path below the last
       pointer step. *)
   Lemma type_share_vplace_noshr_blk {𝔅 𝔄} `{!Sized 𝔅} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt: lty 𝔅) (ty: type 𝔅) β α :
-    lt = ShrBlocked (OfTy ty) β ∨ (∃ α', lt = RsvBlocked ty α' β) →
+    lt = ShrBlocked (OfTy ty) β →
     pctx_uend K = None → lctx_lft_incl E L α β →
     lctx_lft_alive E L (pctx_lft K) →
     share_wp_b false E L p K α lt ty lt 0.
@@ -1141,8 +1140,8 @@ Section place_fat.
       [have := pctx_vacc_cred_le K D; rewrite /advance_credits; nia|].
     iMod (vroot_bacc K lt with "LFT PROPH UNIQ Hu H1 £a Own")
       as (G' dh gh tπh bkh bss) "(% & G' & #G'G & -> & %Hdh & %Hagr & _ & H & P & #UI & Cl)";
-      [done|solve_ndisj|destruct Hlt as [->|[? ->]]; solve_pmeta|
-       destruct Hlt as [->|[? ->]]; solve_lshape|].
+      [done|solve_ndisj|subst lt; solve_pmeta|
+       subst lt; solve_lshape|].
     destruct Hdh as (Hdh & Hgh & Hin).
     iEval (rewrite (pctx_kind_owned K) //) in "H".
     iEval (rewrite /pctx_vbcloser_gen (pctx_kind_owned K) //) in "Cl".
@@ -1159,7 +1158,7 @@ Section place_fat.
       vroot_own (pctx_plug K lt) (pctx_vrfn K x₀ ζm (lty_rfn lt y ζm (pctx_vpath K))) D tid
         #(ptr_value (pctx_vrloc K (lty_size lt) x₀) (pctx_vrmeta K x₀)))%I
       with "[H Cl G' P]" as ">(#V & H1 & Own)".
-    { destruct Hlt as [->|[α' ->]]; iSimpl in "H".
+    { subst lt; iSimpl in "H".
       - iDestruct "H" as (bπ Htπ ? fbs ->) "(%Hbπ & #Hpb & #GPt & #Shr & Inh)".
         iMod ("Cl" $! (ShrBlocked (OfTy ty) β) (inl (PlaceIn y)) dh gh D [] 1%Qp True%I None tπh
           with "[//] [//] [//] [%] [%] [%] [//] [%] [%] [//] [//] [] ⧖ G' P [] [Inh]") as "(Own & H1 & _)".
@@ -1173,22 +1172,7 @@ Section place_fat.
         { iIntros "_ !>". iSplit; [|done]. iExists bπ. iSplit; [done|].
           iExists y, fbs. by iFrame "GPt Shr Inh Hpb". }
         iModIntro. iSplitR; [|iFrame "H1"; iExact "Own"]. iModIntro. rewrite shr_view_sized.
-        iFrame "Shr". iApply (bytes_xgrd_grd_mono with "GPt"); lia.
-      - iDestruct "H" as (bπ cur Htπ) "[B #RV]".
-        iDestruct "RV" as "(#GPt & #Shr)".
-        iMod ("Cl" $! (RsvBlocked ty α' β) _ dh gh D [] 1%Qp True%I None tπh
-          with "[//] [//] [//] [%] [%] [%] [//] [%] [%] [%] [] [] ⧖ G' P [] [B]") as "(Own & H1 & _)".
-        { intros ??. by rewrite app_nil_r. }
-        { done. }
-        { done. }
-        { lia. }
-        { apply hole_ok_same. }
-        { by intros _. }
-        { by iApply proph_obs_true. }
-        { by iLeft. }
-        { done. }
-        { iIntros "_ !>". iSplit; [|done]. iExists bπ, cur. iSplit; [done|]. by iFrame "B GPt Shr". }
-        iModIntro. iSplitR; [by iFrame "GPt Shr"|]. iFrame "H1". iExact "Own". }
+        iFrame "Shr". iApply (bytes_xgrd_grd_mono with "GPt"); lia. }
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
     iModIntro. iSplit; [done|]. iFrame "L". iSplitR.
     { iExists _. iSplit; [by rewrite eval_path_of_val|].
@@ -1203,7 +1187,7 @@ Section place_fat.
 
   Lemma type_share_vplace_uend_blk {𝔅 𝔄} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt: lty 𝔅) (ty: type 𝔅) β α κ :
-    lt = ShrBlocked (OfTy ty) β ∨ (∃ α', lt = RsvBlocked ty α' β) →
+    lt = ShrBlocked (OfTy ty) β →
     pctx_uend K = Some κ → lctx_lft_incl E L α β →
     lctx_lft_alive E L (pctx_lft K) →
     share_wp E L p K α lt ty lt 0.
@@ -1222,8 +1206,8 @@ Section place_fat.
       [have := pctx_vacc_cred_le K D; rewrite /advance_credits; nia|].
     iMod (vroot_bacc_gen K lt with "LFT PROPH UNIQ Hu H1 £a Own")
       as (G' dh gh tπh bkh bss) "(% & G' & #G'G & -> & %Hdh & %Hagr & _ & H & P & #UI & Cl)";
-      [destruct Hlt as [->|[? ->]]; solve_hnsl|done|solve_ndisj|
-       destruct Hlt as [->|[? ->]]; solve_pmeta|destruct Hlt as [->|[? ->]]; solve_lshape|].
+      [subst lt; solve_hnsl|done|solve_ndisj|
+       subst lt; solve_pmeta|subst lt; solve_lshape|].
     destruct Hdh as (Hdh & Hgh & Hin).
     iEval (rewrite (pctx_kind_uniq K κ) //) in "H".
     iEval (rewrite /pctx_vbcloser /pctx_vbcloser_gen (pctx_kind_uniq K κ) //) in "Cl".
@@ -1241,7 +1225,7 @@ Section place_fat.
       vroot_own (pctx_plug K lt) (pctx_vrfn K x₀ ζm (lty_rfn lt y ζm (pctx_vpath K))) D tid
         #(ptr_value (pctx_vrloc K (lty_size lt) x₀) (pctx_vrmeta K x₀)))%I
       with "[H Cl G' P]" as ">(%Hv & #V & H1 & Own)".
-    { destruct Hlt as [->|[α' ->]].
+    { subst lt.
       - iEval (rewrite /hole_bown) in "H". iEval (rewrite /hole_bown) in "Cl".
         iEval (rewrite ltype_own_gcp_uniq ltype_own_uniq_iv /=) in "H".
         iDestruct "H" as "[#[GPt Shr] Hole]".
@@ -1257,23 +1241,6 @@ Section place_fat.
         { done. }
         { iIntros "_ !>". iSplit; [|done]. rewrite ltype_own_gcp_uniq ltype_own_uniq_iv /=.
           by iFrame "GPt Shr Hole". }
-        iModIntro. iSplit; [done|]. iSplitR; [by iFrame "GPt Shr"|]. iFrame "H1". iExact "Own".
-      - iEval (cbn [hole_bown]) in "H". iEval (rewrite ltype_own_gcp_uniq /=) in "H".
-        iDestruct "H" as "[B #RV]".
-        iDestruct "RV" as "(#GPt & #Shr)". iDestruct (vbytes_grd_valid with "GPt") as %Hv.
-        iMod ("Cl" $! (RsvBlocked ty α' β) _ dh gh D [] 1%Qp True%I None tπh
-          with "[//] [//] [//] [%] [%] [%] [//] [%] [%] [%] [] [] ⧖ G' P [] [B]") as "(Own & H1 & _)".
-        { intros ??. by rewrite app_nil_r. }
-        { done. }
-        { done. }
-        { lia. }
-        { done. }
-        { by intros _. }
-        { by iApply proph_obs_true. }
-        { by iLeft. }
-        { done. }
-        { iIntros "_ !>". iSplit; [|done]. cbn [hole_bown]. rewrite ltype_own_gcp_uniq. simpl.
-          by iFrame "B GPt Shr". }
         iModIntro. iSplit; [done|]. iSplitR; [by iFrame "GPt Shr"|]. iFrame "H1". iExact "Own". }
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
     iModIntro. iSplit; [done|]. iFrame "L". iSplitR.
@@ -1290,7 +1257,7 @@ Section place_fat.
 
   Lemma type_share_vplace_fat_blk {𝔅 𝔄} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
       (lt: lty 𝔅) (ty: type 𝔅) β α :
-    lt = ShrBlocked (OfTy ty) β ∨ (∃ α', lt = RsvBlocked ty α' β) →
+    lt = ShrBlocked (OfTy ty) β →
     pctx_ltail K = true → syn_kind 𝔅 ≠ MKThin → lctx_lft_incl E L α β →
     lctx_lft_alive E L (pctx_lft K) →
     share_wp E L p K α lt ty lt 0.
@@ -1304,7 +1271,7 @@ Section place_fat.
     have Hu := pctx_ltail_uend K Ht.
     set y := pctx_get K x₀.
     iDestruct (vroot_own_vrmeta_valid K with "Own") as %Hpmv;
-      [destruct Hlt as [->|[? ->]]; solve_hnsl|done|destruct Hlt as [->|[? ->]]; solve_pmeta|].
+      [subst lt; solve_hnsl|done|subst lt; solve_pmeta|].
     iDestruct (Inclα with "L E") as "#Inclα".
     iDestruct (Alv with "LCNT L E") as "#Alv".
     iMod (share_wp_credits with "TIME ⧗ ⧖") as "[£ #⧖S]"; [solve_ndisj|].
@@ -1314,8 +1281,8 @@ Section place_fat.
       [have := pctx_vacc_cred_le K D; rewrite /advance_credits; nia|].
     iMod (vroot_bacc_gen K lt with "LFT PROPH UNIQ Hu H1 £a Own")
       as (G' dh gh tπh bkh bss) "(% & G' & #G'G & -> & %Hdh & %Hagr & (%Hvf & _ & #Wf) & H & P & #UI & Cl)";
-      [destruct Hlt as [->|[? ->]]; solve_hnsl|done|solve_ndisj|
-       destruct Hlt as [->|[? ->]]; solve_pmeta|destruct Hlt as [->|[? ->]]; solve_lshape|].
+      [subst lt; solve_hnsl|done|solve_ndisj|
+       subst lt; solve_pmeta|subst lt; solve_lshape|].
     destruct Hdh as (Hdh & Hgh & Hin).
     rewrite Hfat in Hvf. have ? := Hvf I. subst bkh.
     iEval (rewrite Hfat (pctx_kind_owned K) //) in "H".
@@ -1334,7 +1301,7 @@ Section place_fat.
       vroot_own (pctx_plug K lt) (pctx_vrfn K x₀ ζm (lty_rfn lt y ζm (pctx_vpath K))) D tid
         #(ptr_value (pctx_vrloc K (lty_size lt) x₀) (pctx_vrmeta K x₀)))%I
       with "[H Cl G' P]" as ">(%Hv & #V & H1 & Own)".
-    { destruct Hlt as [->|[α' ->]]; iSimpl in "H".
+    { subst lt; iSimpl in "H".
       - iEval (rewrite /rshr_blocked_owned_b) in "H".
         iDestruct "H" as (bπ Htπ ? fbs -> Hpmx) "(%Hbπ & #Hpb & #GPtA & #Shr & Inh)".
         iAssert (vbytes_shr β (gh+1) ty lK y) as "#GPt".
@@ -1352,21 +1319,6 @@ Section place_fat.
         { done. }
         { iIntros "_ !>". iSplit; [|done]. iExists bπ. iSplit; [done|]. rewrite /rshr_blocked_owned_b.
           iExists y, fbs. by iFrame "GPtA Shr Inh Hpb". }
-        iModIntro. iSplit; [done|]. iSplitR; [by iFrame "GPt Shr"|]. iFrame "H1". iExact "Own".
-      - iDestruct "H" as (bπ cur Htπ) "[B #RV]".
-        iDestruct "RV" as "(#GPt & #Shr)". iDestruct (vbytes_grd_valid with "GPt") as %Hv.
-        iMod ("Cl" $! (RsvBlocked ty α' β) _ dh gh D [] 1%Qp True%I None tπh
-          with "[//] [//] [//] [%] [%] [%] [//] [%] [%] [%] [] [] ⧖ G' P [] [B]") as "(Own & H1 & _)".
-        { intros ??. by rewrite app_nil_r. }
-        { done. }
-        { done. }
-        { simpl in *. lia. }
-        { apply hole_ok_same. }
-        { by intros _. }
-        { by iApply proph_obs_true. }
-        { by iLeft. }
-        { done. }
-        { iIntros "_ !>". iSplit; [|done]. iExists bπ, cur. iSplit; [done|]. by iFrame "B GPt Shr". }
         iModIntro. iSplit; [done|]. iSplitR; [by iFrame "GPt Shr"|]. iFrame "H1". iExact "Own". }
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
     iModIntro. iSplit; [done|]. iFrame "L". iSplitR.
@@ -1404,26 +1356,24 @@ Section place_fat.
         have Hl' : lty_sleaf E L α true lt ty lt'
           by eapply pctx_sleaf_noshr; [apply pctx_no_shr_holds|exact Hl].
         destruct (pctx_uend K) as [κ|] eqn:Hu.
-        - inversion Hl' as [ty0 Out Alvα| |b lt0 β Inclβ Hsh|ty0 α' β Inclβ|lt0 Hlb Hc _ Alvα Hok];
+        - inversion Hl' as [ty0 Out Alvα| |b lt0 β Inclβ Hsh|lt0 Hlb Hc _ Alvα Hok];
             subst.
           + apply (type_share_vplace_uend _ _ _ K ty α κ); [done..|].
             by apply lctx_lft_alive_intersect.
           + destruct (lty_ofty_case lt0) as [[ty0 ->]|Hn];
-              [by apply (type_share_vplace_uend_blk _ _ _ K _ ty0 β α κ); [left|..]|].
+              [by apply (type_share_vplace_uend_blk _ _ _ K _ ty0 β α κ); [done|..]|].
             by apply (type_share_vplace_noshr_shrblk_cpd _ _ _ K lt0 β α).
-          + by apply (type_share_vplace_uend_blk _ _ _ K _ ty β α κ); [right; eexists|..].
           + (* A compound whole referent: its body is shared. *)
             rewrite /lty_num_skips Hlb.
             apply (type_share_vplace_noshr_comp _ _ _ K lt α); [done|done|done|done|].
             by apply lctx_lft_alive_intersect.
-        - inversion Hl' as [ty0 Out Alvα| |b lt0 β Inclβ Hsh|ty0 α' β Inclβ|lt0 Hlb Hc _ Alvα Hok];
+        - inversion Hl' as [ty0 Out Alvα| |b lt0 β Inclβ Hsh|lt0 Hlb Hc _ Alvα Hok];
             subst.
           + apply (type_share_vplace_noshr _ _ _ K ty α); [done|done|done|].
             by apply lctx_lft_alive_intersect.
           + destruct (lty_ofty_case lt0) as [[ty0 ->]|Hn];
-              [by apply (type_share_vplace_noshr_blk _ _ _ K _ ty0 β α); [left|..]|].
+              [by apply (type_share_vplace_noshr_blk _ _ _ K _ ty0 β α); [done|..]|].
             by apply (type_share_vplace_noshr_shrblk_cpd _ _ _ K lt0 β α).
-          + by apply (type_share_vplace_noshr_blk _ _ _ K _ ty β α); [right; eexists|..].
           + rewrite /lty_num_skips Hlb.
             apply (type_share_vplace_noshr_comp _ _ _ K lt α); [done|done|done|done|].
             by apply lctx_lft_alive_intersect. }
@@ -1486,24 +1436,22 @@ Section place_fat.
     have {}Hok : is_Some (pctx_uend K) ∨ syn_kind 𝔅 ≠ MKThin ∧ pctx_ltail K = true.
     { destruct (pctx_uend K), (syn_kind 𝔅), (pctx_ltail K); naive_solver. }
     destruct Hok as [[κ Hu]|[Hk Ht]].
-    - inversion Hl' as [ty0 Out Alvα| |b lt0 β Inclβ Hsh0|ty0 α' β Inclβ|lt0 _ _ Hsz _ _]; subst.
+    - inversion Hl' as [ty0 Out Alvα| |b lt0 β Inclβ Hsh0|lt0 _ _ Hsz _ _]; subst.
       + apply (type_share_vplace_uend _ _ _ K ty α κ); [done..|].
         by apply lctx_lft_alive_intersect.
       + destruct (lty_ofty_case lt0) as [[ty0 ->]|Hn];
-          [by apply (type_share_vplace_uend_blk _ _ _ K _ ty0 β α κ); [left|..]|].
+          [by apply (type_share_vplace_uend_blk _ _ _ K _ ty0 β α κ); [done|..]|].
         apply (type_share_vplace_noshr_shrblk_fcpd _ _ _ K lt0 β α);
           [done|done|by eapply pctx_uend_ptail|by rewrite /pctx_cfat Hu|done|done].
-      + by apply (type_share_vplace_uend_blk _ _ _ K _ ty β α κ); [right; eexists|..].
       + by rewrite Hs in Hsz.
-    - inversion Hl' as [ty0 Out Alvα| |b lt0 β Inclβ Hsh0|ty0 α' β Inclβ|lt0 _ _ Hsz _ _]; subst.
+    - inversion Hl' as [ty0 Out Alvα| |b lt0 β Inclβ Hsh0|lt0 _ _ Hsz _ _]; subst.
       + apply (type_share_vplace_fat_instr _ _ _ K α ty); [done..|].
         by apply lctx_lft_alive_intersect.
       + destruct (lty_ofty_case lt0) as [[ty0 ->]|Hn];
-          [by apply (type_share_vplace_fat_blk _ _ _ K _ ty0 β α); [left|..]|].
+          [by apply (type_share_vplace_fat_blk _ _ _ K _ ty0 β α); [done|..]|].
         apply (type_share_vplace_noshr_shrblk_fcpd _ _ _ K lt0 β α);
           [done|done|by apply pctx_ltail_ptail|
            by rewrite /pctx_cfat (pctx_ltail_uend K) // pctx_ltail_vfat|done|done].
-      + by apply (type_share_vplace_fat_blk _ _ _ K _ ty β α); [right; eexists|..].
       + by rewrite Hs in Hsz.
   Qed.
 

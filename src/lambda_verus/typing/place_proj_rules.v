@@ -712,7 +712,7 @@ Section proj_whole.
 
   (** The case of [type_read_proj_instr] where the leaf is not unfolded ([prd_shr]): reading a
       [Copy] value inside a leaf [lt] that is shared at [α] without change ([pctx_sleaf E L K α
-      lt T lt]: a shared-blocked leaf [ShrBlocked (OfTy T) β], [α ⊑ β], a reserved-blocked leaf, or a
+      lt T lt]: a shared-blocked leaf [ShrBlocked (OfTy T) β], [α ⊑ β], or a
       leaf below a shared reference or in a view), as one read at the address of the place of
       the projection ([proj_place K K' p], after [S (lty_num_skips lt)] steps): a shared reference
       to the hole of [K] is made from the existing shared view while the address of the hole is
@@ -1019,7 +1019,7 @@ Section proj_read.
         the read, ghost fold back; [m] is [pctx_meq K' K]: the metadata of the unfolded unique
         borrows and boxes may change).
       - [prd_shr]: a leaf that is shared at some [α] without change ([pctx_sleaf E L K α lt T
-        lt]: a shared-blocked leaf [ShrBlocked (OfTy T) β] with [α ⊑ β], a reserved-blocked leaf, a leaf
+        lt]: a shared-blocked leaf [ShrBlocked (OfTy T) β] with [α ⊑ β], a leaf
         below a shared reference or in a view), read through its shared view along [pjs]
         ([proj_ctx]); the place is not unfolded and its value does not change. *)
   Inductive proj_rd (E: elctx) (L: llctx) {𝔄 ℭ} (K: pctx ℭ 𝔄) : lty ℭ → list proj → type ℭ →
@@ -1145,19 +1145,18 @@ Ltac solve_proj_unf_end := solve_proj_unf_with true.
 
 (** [solve_proj_rd]: builds the derivation of [proj_rd] for the read of [type_read_proj_instr]:
     [prd_unf] if [solve_proj_unf] elaborates the projections of an unblocked leaf, otherwise
-    [prd_shr], with the lifetime of the share [β] for a shared-blocked or reserved-blocked leaf
-    at [β], and [pctx_blft K] otherwise (below a shared reference or in a view). *)
+    [prd_shr], with the lifetime of the share [β] for a shared-blocked leaf at [β], and [pctx_blft K] otherwise (below a shared reference or in a view). *)
 Ltac solve_proj_sleaf :=
   simpl; first [done | by split |
     by apply lty_sleaf_shrblk; [solve_typing|solve_lty_shrin] |
-    by apply lty_sleaf_rsvblk; solve_typing | by apply lty_sleaf_view].
+    by apply lty_sleaf_view].
 
 Ltac solve_proj_rd :=
   lazymatch goal with |- proj_rd _ _ ?K ?lt _ _ _ _ _ _ _ _ =>
     first [
       solve [eapply prd_unf; [solve_proj_unf|first [solve_typing|simpl; solve_typing]]] |
       let α := lazymatch lt with
-        | ShrBlocked _ ?β => β | RsvBlocked _ _ ?β => β
+        | ShrBlocked _ ?β => β
         | _ => let a := eval simpl in (pctx_blft K) in a end in
       solve [eapply (prd_shr _ _ _ α);
         [solve_proj_ctx|done|solve_proj_sleaf|simpl; solve_typing..]] ]
