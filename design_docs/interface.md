@@ -4,10 +4,10 @@
 
 ## Status
 
-- Generated: 2026-12-15; branch `vtables-followups`, HEAD `ba80091c vtables follow-ups: comments of type_share_place_instr, type_share_proj_instr (2026-12-15)`.
-- VerusBelt sources (`src/lambda_verus`): 284 files (100 examples), 173336 lines, 7079 lemmas/theorems, 0 `Admitted`.
-- This report: 1422 items in 5 sections.
-- Axioms (`Print Assumptions` of the 256 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
+- Generated: 2026-12-16; branch `joins-p3`, HEAD `1fb4a3b6 Examples: joins at continuations typed at several signatures (J1-J7, A2), loops (type_cont_multi), Polonius cases by eternalization (c2, get_default), counterparts of the SumAnyLty / MaybeMoved examples (2026-12-15)`.
+- VerusBelt sources (`src/lambda_verus`): 294 files (110 examples), 176522 lines, 7123 lemmas/theorems, 0 `Admitted`.
+- This report: 1430 items in 5 sections.
+- Axioms (`Print Assumptions` of the 281 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
 
 ## Contents
 
@@ -2761,20 +2761,20 @@ Definition typed_body {𝔄l 𝔅} (E: elctx) (L: llctx) (I: invctx) (C: cctx �
   (e: expr) (tr: predl_trans' 𝔄l 𝔅) : iProp Σ := …
 ```
 
-**`typed_instr`** — an instruction is well typed: input context, output context, transformer *(typing/programs.v:71)*
+**`typed_instr`** — an instruction is well typed: input context, output context, transformer *(typing/programs.v:80)*
 ```coq
 Definition typed_instr {𝔄l 𝔅l} (E: elctx) (L: llctx) (I: invctx)
   (T: tctx 𝔄l) (e: expr) (T': val → tctx 𝔅l) (tr: predl_trans 𝔄l 𝔅l) : Prop := …
 ```
 
-**`typed_ctx_instr`** — an instruction that may change the lifetime context (`L ⇝ L'`) and the invariant context; `typed_inv_instr` is the notation with `L' = L` *(typing/programs.v:81)*
+**`typed_ctx_instr`** — an instruction that may change the lifetime context (`L ⇝ L'`) and the invariant context; `typed_inv_instr` is the notation with `L' = L` *(typing/programs.v:90)*
 ```coq
 Definition typed_ctx_instr {𝔄l 𝔅l} (E: elctx) (L: llctx) (I: invctx)
   (T: tctx 𝔄l) (e: expr) (L': llctx) (I': invctx) (T': val → tctx 𝔅l)
   (tr: predl_trans 𝔄l 𝔅l) : Prop := …
 ```
 
-**`typed_val`** — a closed value has a (function) type *(typing/programs.v:91)*
+**`typed_val`** — a closed value has a (function) type *(typing/programs.v:100)*
 ```coq
 Definition typed_val {ℭ} (v: val) (ty: type (exec_funₛ ℭ)) (a: ~~ (exec_funₛ ℭ)) : Prop := …
 ```
@@ -2814,7 +2814,7 @@ Notation "p ◁ᶠ ty" := (TCtx_sem _ p (fun_own ty%T)) (at level 55).
 
 ### Program rules
 
-**`type_let`** — `let x := e1 in e2`: type `e1` as an instruction, then the body *(typing/programs.v:185)*
+**`type_let`** — `let x := e1 in e2`: type `e1` as an instruction, then the body *(typing/programs.v:194)*
 ```coq
 Lemma type_let {𝔄l 𝔅l ℭl 𝔇l 𝔈} (T1: tctx 𝔄l) (T2: val → tctx 𝔅l) tr tr' trx
     (T: tctx ℭl) (T': tctx 𝔇l) E L I (C: cctx 𝔈) xb e e' tr_res :
@@ -2829,7 +2829,7 @@ Lemma type_let {𝔄l 𝔅l ℭl 𝔇l 𝔈} (T1: tctx 𝔄l) (T2: val → tctx 
     tr_res.
 ```
 
-**`type_seq`** — `e1 ;; e2` *(typing/programs.v:228)*
+**`type_seq`** — `e1 ;; e2` *(typing/programs.v:237)*
 ```coq
 Lemma type_seq {𝔄l 𝔅l ℭl 𝔇l 𝔈} (T1: tctx 𝔄l) (T2: tctx 𝔅l)
     (T: tctx ℭl) (T': tctx 𝔇l) E L (I: invctx) (C: cctx 𝔈) e e' tr tr' trx tr_res :
@@ -2858,7 +2858,7 @@ Lemma typed_instr_seq {𝔄l 𝔅l ℭl} E L I (T1: tctx 𝔄l) (T2: tctx 𝔅l)
     (λ post, tr1 (tr2 post)).
 ```
 
-**`type_newlft`** — start a local lifetime *(typing/programs.v:244)*
+**`type_newlft`** — start a local lifetime *(typing/programs.v:253)*
 ```coq
 Lemma type_newlft {𝔄l 𝔅} κl E L (I: invctx) (C: cctx 𝔅) (T: tctx 𝔄l) e tr :
   Closed [] e →
@@ -2869,7 +2869,7 @@ Lemma type_newlft {𝔄l 𝔅} κl E L (I: invctx) (C: cctx 𝔅) (T: tctx 𝔄l
     tr.
 ```
 
-**`type_endlft`** — end a local lifetime (and resolve/unblock what it blocked) *(typing/programs.v:296)*
+**`type_endlft`** — end a local lifetime (and resolve/unblock what it blocked) *(typing/programs.v:318)*
 ```coq
 Lemma type_endlft {𝔄l 𝔅l ℭ} (T: tctx 𝔄l) (T' T'': tctx 𝔅l)
     (f: proph_asn → plist indep_interp_of_syn_type 𝔅l → plist indep_interp_of_syn_type 𝔅l → Prop)
@@ -2884,7 +2884,7 @@ Lemma type_endlft {𝔄l 𝔅l ℭ} (T: tctx 𝔄l) (T' T'': tctx 𝔅l)
     (tru ∘ (λ post xl mask π, ∀ xl', f π xl xl' → tr post xl' mask π)%type).
 ```
 
-**`type_endlft_gen`** — the same, the unblocked context may change types (claim objects) *(typing/programs.v:256)*
+**`type_endlft_gen`** — the same, the unblocked context may change types (claim objects) *(typing/programs.v:278)*
 ```coq
 Lemma type_endlft_gen {𝔄l 𝔅l 𝔇l ℭ} (T: tctx 𝔄l) (T': tctx 𝔅l) (T'': tctx 𝔇l)
     (f: proph_asn → plist indep_interp_of_syn_type 𝔅l → plist indep_interp_of_syn_type 𝔇l → Prop)
@@ -2910,13 +2910,78 @@ Lemma typed_body_cctx_mono {𝔄l 𝔅} E L (I: invctx) (C C': cctx 𝔅) (T: tc
     tr.
 ```
 
-**`type_cont_val`** — a continuation value (the closure of a closed body) added to the continuation context *(typing/cont.v:79)*
+**`type_cont_val`** — a continuation value (the closure of a closed body) added to the continuation context *(typing/cont.v:162)*
 ```coq
 Lemma type_cont_val {𝔄l 𝔅l ℭ} bl ec `{!Closed (BAnon :b: bl +b+ []) ec}
     (T': vec val (length bl) → tctx 𝔅l) trk L' I' (T: tctx 𝔄l) e tr E L I (C: cctx ℭ) :
   typed_body E L I (RecV BAnon bl ec ◁cont{L', I', T'} trk :: C) T e tr -∗
   (∀ vl: vec val (length bl), typed_body E L' I' C (T' vl) (subst_v bl vl ec) trk) -∗
   typed_body E L I C
+    T
+    e
+    tr.
+```
+
+**`type_cont_norec_multi`** — `letcont: k bl := ec in e`, with `k` typed at several signatures `S` (one entry of the continuation context each); the body `ec` is typed once per signature, and a jump to `k` picks one (joins of paths that reach `k` in different states) *(typing/cont.v:97)*
+```coq
+Lemma type_cont_norec_multi {𝔄l ℭ} bl (S: list (csig ℭ (length bl)))
+    (T: tctx 𝔄l) kb ec e tr E L I (C: cctx ℭ) :
+  Closed (kb :b: bl +b+ []) ec →
+  Closed (kb :b: []) e →
+  (∀k: val, typed_body E L I (csigs_cctx k S ++ C) T (subst' kb k e) tr) -∗
+  ([∧ list] s ∈ S, ∀(k: val) (vl: vec val (length bl)),
+    typed_body E s.(cs_L) s.(cs_I) C (s.(cs_T) vl) (subst' kb k $ subst_v bl vl ec) s.(cs_tr)) -∗
+  typed_body E L I C
+    T
+    (letcont: kb bl := ec in e)
+    tr.
+```
+
+**`type_cont_multi`** — the same, recursive (loops): each body is typed with `k` at every signature in the continuation context (Löb induction); the signatures are the states of the loop head *(typing/cont.v:128)*
+```coq
+Lemma type_cont_multi {𝔄l ℭ} bl (S: list (csig ℭ (length bl)))
+    (T: tctx 𝔄l) kb ec e tr E L I (C: cctx ℭ) :
+  Closed (kb :b: bl +b+ []) ec →
+  Closed (kb :b: []) e →
+  (∀k: val, typed_body E L I (csigs_cctx k S ++ C) T (subst' kb k e) tr) -∗
+  □ ([∧ list] s ∈ S, ∀(k: val) (vl: vec val (length bl)),
+    typed_body E s.(cs_L) s.(cs_I) (csigs_cctx k S ++ C) (s.(cs_T) vl)
+      (subst' kb k $ subst_v bl vl ec) s.(cs_tr)) -∗
+  typed_body E L I C
+    T
+    (letcont: kb bl := ec in e)
+    tr.
+```
+
+**`type_cont_val_multi`** — a continuation value typed at several signatures *(typing/cont.v:146)*
+```coq
+Lemma type_cont_val_multi {𝔄l ℭ} bl ec `{!Closed (BAnon :b: bl +b+ []) ec}
+    (S: list (csig ℭ (length bl))) (T: tctx 𝔄l) e tr E L I (C: cctx ℭ) :
+  typed_body E L I (csigs_cctx (RecV BAnon bl ec) S ++ C) T e tr -∗
+  ([∧ list] s ∈ S, ∀ vl: vec val (length bl),
+    typed_body E s.(cs_L) s.(cs_I) C (s.(cs_T) vl) (subst_v bl vl ec) s.(cs_tr)) -∗
+  typed_body E L I C
+    T
+    e
+    tr.
+```
+
+**`typed_body_llctx_permut`** — the local lifetime context can be permuted (local lifetimes end in any order) *(typing/programs.v:72)*
+```coq
+Lemma typed_body_llctx_permut {𝔄l 𝔅} E L L' (I: invctx) (C: cctx 𝔅) (T: tctx 𝔄l) e tr :
+  L ≡ₚ L' →
+  typed_body E L' I C T e tr -∗
+  typed_body E L I C
+    T
+    e
+    tr.
+```
+
+**`type_eternalize`** — a local lifetime (no open token) made eternal: removed from `L`, it outlives its parents (`κl ⊑ₑ κ` added to `E`) *(typing/programs.v:265)*
+```coq
+Lemma type_eternalize {𝔄l 𝔅} κ κl E L (I: invctx) (C: cctx 𝔅) (T: tctx 𝔄l) e tr :
+  typed_body (lft_intersect_list κl ⊑ₑ κ :: E) L I C T e tr -∗
+  typed_body E (κ ⊑ₗ κl :: L) I C
     T
     e
     tr.
@@ -7115,7 +7180,7 @@ Definition resolve_unblock_tctx {𝔄l 𝔅l} (E: elctx) (L: llctx) (κ: lft)
         G ∗ tctx_interp tid T' xl' ∗ ⟨π, post xl' mask π⟩.
 ```
 
-**`typed_inv_instr`** — typing of an instruction that keeps the local lifetime context *(typing/programs.v:331)*
+**`typed_inv_instr`** — typing of an instruction that keeps the local lifetime context *(typing/programs.v:353)*
 ```coq
 Notation typed_inv_instr E L I T e I' T' tr := (typed_ctx_instr E L I T e L I' T' tr).
 ```
@@ -7123,6 +7188,23 @@ Notation typed_inv_instr E L I T e I' T' tr := (typed_ctx_instr E L I T e L I' T
 **`cctx`** — continuation contexts *(typing/cont_context.v:37)*
 ```coq
 Notation cctx 𝔄 := (list (cctx_elt 𝔄)).
+```
+
+**`csig`** — a signature of a continuation: lifetime context, invariant context, type context of the arguments, transformer *(typing/cont.v:65)*
+```coq
+Record csig 𝔇 n := CSig {
+  cs_L: llctx;
+  cs_I: invctx;
+  cs_Al: syn_typel;
+  cs_T: vec val n → tctx cs_Al;
+  cs_tr: predl_trans' cs_Al 𝔇;
+}.
+```
+
+**`csigs_cctx`** — the entries of a continuation typed at several signatures *(typing/cont.v:81)*
+```coq
+Definition csigs_cctx {𝔇 n} (k: val) (S: list (csig 𝔇 n)) : cctx 𝔇 :=
+  (λ s, k ◁cont{s.(cs_L), s.(cs_I), s.(cs_T)} s.(cs_tr)) <$> S.
 ```
 
 **`Mask`** — masks of invariant namespaces *(prophecy/syn_type.v:9)*
@@ -11406,6 +11488,16 @@ Lemma type_if_dflag {𝔄l ℭ} E L I (C: cctx ℭ) f φ lk o (T: tctx 𝔄l) e1
       (λ post '(x -:: xl), if dflag_val x then tr1 post (x -:: xl) else tr2 post (x -:: xl)).
 ```
 
+**`type_if_dflag_known`** — branch on a flag whose value is known: only the live branch is typed *(typing/drop_flag.v:252)*
+```coq
+Lemma type_if_dflag_known {𝔄l ℭ} E L I (C: cctx ℭ) f φ lk (b: bool) (T: tctx 𝔄l) e1 e2 tr :
+  ⊢ typed_body E L I C (f ◁ᵇ{φ, lk} Some b +:: T) (if b then e1 else e2) tr -∗
+    typed_body E L I C
+      (f ◁ᵇ{φ, lk} Some b +:: T)
+      (if: !ᶜ{syn_mty boolₛ} (pctx_vexpr (POwn 1 (PHole (𝔅:=boolₛ))) f) then e1 else e2)
+      tr.
+```
+
 **`tctx_maybe_moved_intro`** — (ghost) a known unlinked flag and the leaf of its value give a maybe-moved leaf at any owned path; the flag is linked *(typing/maybe_moved.v:57)*
 ```coq
 Lemma tctx_maybe_moved_intro {𝔅 𝔄} E L f φ (b: bool) p n (K: pctx 𝔅 𝔄) `{!PctxOwnedPath K}
@@ -14482,7 +14574,7 @@ Definition uniq_bor_set_meta {𝔄} (m: ~~ (uniq_borₛ 𝔄)) (d g: nat) (idx: 
   match m with (l, y, ξi, _, _, _) => (l, y, ξi, d, g, idx) end.
 ```
 
-**`Idx`** — the indices of borrows *(lifetime/lifetime_full.v:892)*
+**`Idx`** — the indices of borrows *(lifetime/lifetime_full.v:902)*
 ```coq
 Definition Idx: Type := slice_name * gset nat.
 ```
