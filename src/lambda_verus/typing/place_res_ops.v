@@ -2332,10 +2332,7 @@ Section read.
       ([ResOwn]; only in the owned part of a place: below a unique borrow, the
       well-formedness of the place excludes them, and the view of a resolved leaf is empty).
       In a view, unblocked leaves are shared at the lifetime of the view and shared-blocked
-      ones at its intersection with their lifetime. A reserved-blocked leaf (the place of a
-      two-phase borrow, [RsvBlocked ty α β]) is read from its shared view at [β], while [β]
-      is alive; not in a view (the view of a reserved-blocked leaf is that of a blocked leaf,
-      [view_leaf]; [pctx_rleaf] excludes it below a resolved unique borrow). A compound place
+      ones at its intersection with their lifetime. A compound place
       ([lty_crleaf]) is read as a whole, at its folded type, while the lifetimes of its
       shared-blocked leaves are alive ([lty_rlft]); in [Owned] mode, and in a view at any
       hole ([vcleaf_view_shared], at the valid location of the hole, [view_pctx_valid]);
@@ -2344,19 +2341,14 @@ Section read.
   | lty_rleaf_ofty ty : lty_rleaf (OfTy ty) ty static
   | lty_rleaf_shrblk lt β : lty_shrin lt → lty_rleaf (ShrBlocked lt β) (lty_fold lt) β
   | lty_rleaf_res ty : ResOwn ty → lty_rleaf (OfRes ty) ty static
-  | lty_rleaf_rsvblk ty α β : lty_rleaf (RsvBlocked ty α β) ty β
   | lty_rleaf_comp lt : lty_compb lt = true → lty_crleaf ℭ lt →
       lty_rleaf lt (lty_fold lt) (lty_rlft lt).
-
-  (** Not a reserved-blocked leaf, and not a compound node ([lty_compb]). *)
-  Definition lty_no_reserved {ℭ} (lt: lty ℭ) : Prop :=
-    if lt is RsvBlocked _ _ _ then False else lty_compb lt = false.
 
   Lemma lty_rleaf_comp_inv {ℭ} (lt: lty ℭ) ty κs :
     lty_rleaf lt ty κs → Copy ty → lty_compb lt = true →
     ty = lty_fold lt ∧ κs = lty_rlft lt ∧ lty_crleaf ℭ lt.
   Proof.
-    destruct 1 as [|lt0 β Hs| | |]; intros ??; try done; auto.
+    destruct 1 as [|lt0 β Hs| |]; intros ??; try done; auto.
     split_and!; [done|done|by apply crleaf_shrblk].
   Qed.
 
@@ -2365,43 +2357,30 @@ Section read.
     lty_compb (ShrBlocked lt β) = false → ∃ ty, lt = OfTy ty.
   Proof. destruct (lty_ofty_case lt) as [?|Hn]; [done|]. by rewrite /= Hn. Qed.
 
-  (** Not a reserved-blocked leaf: the readable places in the view of a resolved referent
-      (the view of a reserved-blocked leaf is that of a blocked leaf). *)
-  Definition lty_not_rsv {𝔅} (lt: lty 𝔅) : Prop :=
-    if lt is RsvBlocked _ _ _ then False else True.
-
   (** Not a resolved leaf. *)
   Definition lty_no_res {ℭ} (lt: lty ℭ) : Prop := if lt is OfRes _ then False else True.
 
   Lemma lty_rleaf_cases {ℭ} (lt: lty ℭ) ty κs :
     lty_rleaf lt ty κs → lty_no_res lt ∨ (lt = OfRes ty ∧ ResOwn ty ∧ κs = static).
-  Proof. destruct 1 as [| | | |lt0 Hb _]; [by left|by left|by right|by left|left; by destruct lt0]. Qed.
+  Proof. destruct 1 as [| | |lt0 Hb _]; [by left|by left|by right|left; by destruct lt0]. Qed.
 
-  (** A readable leaf is reserved-blocked, or refined by its current value. *)
-  Lemma lty_rleaf_rsv_or {ℭ} (lt0: lty ℭ) ty κs x ζm q :
-    lty_rleaf lt0 ty κs → lty_compb lt0 = false →
-    (∃ α, lt0 = RsvBlocked ty α κs) ∨ lty_rfn lt0 x ζm q = inl (PlaceIn x).
-  Proof.
-    destruct 1 as [|lt β| | |? Hb _]; [by right| |by right|left; by eexists|by rewrite Hb].
-    intros Hb. destruct (lty_compb_shrblk lt β Hb) as [? ->]. by right.
-  Qed.
-
+  (** A readable leaf that is not a compound place is refined by its current value. *)
   Lemma lty_rleaf_rfn {ℭ} (lt0: lty ℭ) ty κs x ζm q :
-    lty_rleaf lt0 ty κs → lty_no_reserved lt0 → lty_rfn lt0 x ζm q = inl (PlaceIn x).
+    lty_rleaf lt0 ty κs → lty_compb lt0 = false → lty_rfn lt0 x ζm q = inl (PlaceIn x).
   Proof.
-    destruct 1 as [|lt β| | |lt0 Hb _]; try done; [|rewrite /lty_no_reserved Hb; by destruct lt0].
-    rewrite /lty_no_reserved. intros Hb. by destruct (lty_compb_shrblk lt β Hb) as [? ->].
+    destruct 1 as [|lt β| |lt0 Hb _]; try done; [|by rewrite Hb].
+    intros Hb. by destruct (lty_compb_shrblk lt β Hb) as [? ->].
   Qed.
 
   Lemma lty_rleaf_shared {ℭ} (lt0: lty ℭ) ty κs κ m x d g tid l :
-    lty_rleaf lt0 ty κs → lty_no_reserved lt0 →
+    lty_rleaf lt0 ty κs → lty_compb lt0 = false →
     lty_view lt0 κ m (lty_pat lt0) (inl (PlaceIn x)) d g tid l ⊢
     lty_view lt0 κ m (lty_pat lt0) (inl (PlaceIn x)) d g tid l ∗
     □ shr_view (κ ⊓ κs) ty x d g tid l.
   Proof.
-    destruct 1 as [|lt β| | |lt0 Hb _]; simpl; intros Hn;
+    destruct 1 as [|lt β| |lt0 Hb _]; simpl; intros Hn;
       [rewrite /view_leaf|destruct (lty_compb_shrblk lt β Hn) as [ty ->]; simpl; rewrite /view_leaf
-      |by iIntros "[]"|done|by move: Hn; rewrite /lty_no_reserved Hb; destruct lt0].
+      |by iIntros "[]"|by rewrite Hb in Hn].
     - iIntros "#V". iFrame "V".
       iDestruct "V" as (x' ->) "(G & Shr)".
       rewrite /shr_view. iModIntro. iSplit.
@@ -2597,7 +2576,7 @@ Section vcleaf.
   Proof.
     induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u' lts IH|𝔄 ltc β IHc|𝔄l EL tyl i lt IH|
       𝔄 lt κ IH|𝔄 ty|𝔄 lt κ IH| |𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|
-      𝔄 lto tyo κo κlo IHo| | |Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔄 lto tyo κo κlo IHo| |Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros u Hs; simpl in Hs; try done.
     - (* A struct. *)
       destruct Hs as [_ Hs]. rewrite ltys_shrin_fix in Hs. cbn [lty_excl].

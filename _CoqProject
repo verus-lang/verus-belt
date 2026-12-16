@@ -339,10 +339,9 @@ src/lambda_verus/typing/vplace.v
 src/lambda_verus/typing/place_ghost.v
 src/lambda_verus/typing/place_own.v
 src/lambda_verus/typing/place_shr.v
-src/lambda_verus/typing/reserved_uniq.v
 src/lambda_verus/typing/place_resolve.v
 src/lambda_verus/typing/place_puniq.v
-src/lambda_verus/typing/place_two_phase.v
+src/lambda_verus/typing/place_raw.v
 src/lambda_verus/typing/place_sum.v
 src/lambda_verus/typing/place_sum_any.v
 src/lambda_verus/typing/place_deep.v
@@ -490,6 +489,7 @@ src/lambda_verus/typing/examples/new.v
 src/lambda_verus/typing/examples/place_struct.v
 src/lambda_verus/typing/examples/array.v
 src/lambda_verus/typing/examples/array_repeat.v
+src/lambda_verus/typing/examples/array_move_reassign.v
 src/lambda_verus/typing/examples/minirust_ops.v
 src/lambda_verus/typing/examples/union.v
 src/lambda_verus/typing/examples/union_tail.v

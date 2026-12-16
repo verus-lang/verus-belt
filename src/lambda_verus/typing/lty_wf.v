@@ -104,7 +104,7 @@ Section lty_wf.
   Qed.
 
   (** The contents of a shared-blocked compound place ([ShrBlocked lt α],
-      [design_docs/shrblocked-lty.md] §2.3): no moved-out, blocked, reserved-blocked or opened
+      [design_docs/shrblocked-lty.md] §2.3): no moved-out, blocked or opened
       node, unique borrows only with a leaf referent ([lty_uleaf]) and resolved unique borrows
       only with a sized leaf referent ([lty_ruleaf]); the compound nodes are structs (without a
       tail, or with a slice place of sized elements as their tail, [ltys_tshrin]), enums at a
@@ -306,7 +306,7 @@ Section lty_wf.
     (if wp_res s then Sized 𝔄 ∨ lty_leafb lt = true else True) ∧
     lty_wknode s lt ∧
     match lt with
-    | OfTy _ | UniqBlocked _ _ | RsvBlocked _ _ _ | OfRes _ | Moved _ | DropBlocked _ _ => True
+    | OfTy _ | UniqBlocked _ _ | OfRes _ | Moved _ | DropBlocked _ _ => True
     (* The contents of a shared-blocked place ([lty_shrin]): sized, not at a fat position, or
        of [lty_ushapeb] (a slice place of sized elements, or a struct with such a tail) at the
        position of the node. *)
@@ -523,7 +523,7 @@ Section lty_wf.
     lty_leafb lt = true → lty_ileafb lt' = true → lty_wfg s lt → lty_wfg s lt'.
   Proof.
     intros Hl Hi H. destruct lt'; try done;
-      [| |simpl in Hi; destruct (lty_ofty_case lt') as [[ty ->]|Hn]; [|by rewrite Hn in Hi]|];
+      [| |simpl in Hi; destruct (lty_ofty_case lt') as [[ty ->]|Hn]; [|by rewrite Hn in Hi]];
       destruct lt; try done; destruct H as (H1 & H2 & H3 & _);
       (split_and!; try done; try by destruct (wp_uk s)).
     all: split_and!; try done; by destruct (wp_uk s).
@@ -538,7 +538,7 @@ Section lty_wf.
   Proof.
     revert s.
     induction 𝔄, lt as [| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ IH|
-      |𝔄 lt κ IH| | |𝔄 n lt IH|𝔄 l r px IHl IHr|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+      |𝔄 lt κ IH| | |𝔄 n lt IH|𝔄 l r px IHl IHr|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind'; intros s Hv (_ & _ & Hu & H); apply lty_wknode_gknode in Hu;
       rewrite /lty_gok; revert Hu; rewrite /lty_gknode;
       destruct (wp_op s) eqn:Ho; intros Hu; (split; [exact Hu|]); try done.
@@ -585,7 +585,7 @@ Section lty_wf.
   Lemma lty_wfg_sshape {𝔄} (lt: lty 𝔄) s :
     wp_view s = false → wp_part s = true → lty_wfg s lt → lty_sshape lt.
   Proof.
-    revert s. induction 𝔄, lt as [| | | | | | | | | | | | |𝔄 l r px IHl IHr| |𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+    revert s. induction 𝔄, lt as [| | | | | | | | | | | | |𝔄 l r px IHl IHr| |𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros s Hv Hp (Hn & _ & _ & Hc); rewrite Hp in Hn; try done.
     - destruct Hc as (_ & Hl & Hr).
       split; [eapply IHl|eapply IHr]; try exact Hl; try exact Hr; by rewrite /= ?Hv.
@@ -599,7 +599,7 @@ Section lty_wf.
   (** The refinements have the metadata of the values ([lty_pmok]). *)
   Lemma lty_wfg_pmok {𝔄} (lt: lty 𝔄) s : wp_view s = false → lty_wfg s lt → lty_pmok lt.
   Proof.
-    revert s. induction 𝔄, lt as [| | | |𝔄l L u lts IH|𝔄 ltc α IHc| | | | | | | |𝔄 l r px IHl IHr| |𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    revert s. induction 𝔄, lt as [| | | |𝔄l L u lts IH|𝔄 ltc α IHc| | | | | | | |𝔄 l r px IHl IHr| |𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind'; intros s Hv; try done;
       try (match goal with |- lty_wfg _ (ShrBlocked _ _) → _ =>
         intros (_ & _ & _ & _ & H); simpl; eapply IHc; [|exact H]; done end).
@@ -1251,7 +1251,7 @@ Section lty_shrin.
   (** A shareable place has no opened node. *)
   Lemma lty_shrin_otoks u {𝔄} (lt: lty 𝔄) p : lty_shrinb u lt → lty_otoks lt p = [].
   Proof.
-    revert u p. induction 𝔄, lt as [𝔄 ty|𝔄 ty α0|𝔄 lt0 κ0 IH0|𝔄 n0 lt0 IH0|𝔄l L u' lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt0 κ0 IH0|𝔄 ty|𝔄 lt0 κ0 IH0|𝔄 ty|𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind'; intros u p Hs; simpl in Hs; try done.
+    revert u p. induction 𝔄, lt as [𝔄 ty|𝔄 ty α0|𝔄 lt0 κ0 IH0|𝔄 n0 lt0 IH0|𝔄l L u' lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt0 κ0 IH0|𝔄 ty|𝔄 lt0 κ0 IH0|𝔄 ty|𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind'; intros u p Hs; simpl in Hs; try done.
     all: try (lazymatch goal with |- context [OwnPtrLty _ _] => destruct Hs as (_ & Hs) end;
       simpl; first [by eapply IH0, Hs|by eapply IH, Hs]).
     all: try (lazymatch goal with |- context [UnionLty _ _ _] => idtac end;
@@ -1275,7 +1275,7 @@ Section lty_shrin.
   (** Nor does its pattern. *)
   Lemma lty_shrin_okeys u {𝔄} (lt: lty 𝔄) : lty_shrinb u lt → pat_okeys (lty_pat lt) = [].
   Proof.
-    revert u. induction 𝔄, lt as [𝔄 ty|𝔄 ty α0|𝔄 lt0 κ0 IH0|𝔄 n0 lt0 IH0|𝔄l L u' lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt0 κ0 IH0|𝔄 ty|𝔄 lt0 κ0 IH0|𝔄 ty|𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    revert u. induction 𝔄, lt as [𝔄 ty|𝔄 ty α0|𝔄 lt0 κ0 IH0|𝔄 n0 lt0 IH0|𝔄l L u' lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt0 κ0 IH0|𝔄 ty|𝔄 lt0 κ0 IH0|𝔄 ty|𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind'; intros u Hs; simpl in Hs; try done.
     all: try (lazymatch goal with |- context [OwnPtrLty _ _] => destruct Hs as (_ & Hs) end;
       cbn [lty_pat]; rewrite ?pat_okeys_struct /=; first [by erewrite IH0|by erewrite IH]).
@@ -1321,7 +1321,7 @@ Section lty_shrin.
     lty_shrinb u lt → (∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_sized 𝔅) →
     (syn_sized 𝔄 → lty_uniq_bor_ok UIn lt) ∧ (lty_sshape lt → lty_uniq_bor_ok UESl lt).
   Proof.
-    revert u. induction 𝔄, lt as [𝔄 ty|𝔄 ty α0|𝔄 lt0 κ0 IH0|𝔄 n0 lt0 IH0|𝔄l L u' lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt0 κ0 IH0|𝔄 ty|𝔄 lt0 κ0 IH0|𝔄 ty|𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind'; intros u Hs He; simpl in Hs; try done;
+    revert u. induction 𝔄, lt as [𝔄 ty|𝔄 ty α0|𝔄 lt0 κ0 IH0|𝔄 n0 lt0 IH0|𝔄l L u' lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt0 κ0 IH0|𝔄 ty|𝔄 lt0 κ0 IH0|𝔄 ty|𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind'; intros u Hs He; simpl in Hs; try done;
       (split; [intros Hz|intros Hsh]); try done; try (by apply syn_sized_slice in Hz).
     all: try (lazymatch goal with |- lty_uniq_bor_ok _ (OwnPtrLty _ _) => idtac end;
       destruct Hs as (Hzp & Hs); split; [done|];
@@ -1448,7 +1448,7 @@ Section lty_shrin.
   Proof.
     induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|
       𝔄 lt κ IH| |𝔄 lt κ IH| | |𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|
-      𝔄 lto tyo κo κlo IHo| | |Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔄 lto tyo κo κlo IHo| |Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros Hs Hz He x ζm q; simpl in Hs; try done; try (by destruct Hs as [? _]);
       try (by rewrite /= prfn_wit_in).
     - (* A box. *)
@@ -1516,7 +1516,7 @@ Section lty_shrin.
   Proof.
     induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|
       𝔄 lt κ IH| |𝔄 lt κ IH| | |𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|
-      𝔄 lto tyo κo κlo IHo| | |Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔄 lto tyo κo κlo IHo| |Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros Hs x ζm q; simpl in Hs; try done; try (by destruct Hs as [? _]);
       try (by apply prfn_nu_inl).
     - (* A box. *)
@@ -1566,7 +1566,7 @@ Section lty_shrin.
   Proof.
     induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|
       𝔄 lt κ IH| |𝔄 lt κ IH| | |𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|
-      𝔄 lto tyo κo κlo IHo| | |Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔄 lto tyo κo κlo IHo| |Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros Hs Hq x ζm q ζl; simpl in Hs, Hq; try done; try (by destruct Hs as [? _]);
       try (by apply prfn_rsv_in).
     - (* A box. *)

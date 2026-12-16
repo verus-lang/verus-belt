@@ -5,8 +5,8 @@
   plain bytes and labels, are references of that storage ([typing/bytes_backend.v]). An
   exclusive access ([design_docs/union-counting.md], §3.4) needs them in memory:
 
-  - [lty_forget lt]: the places that own all their bytes (no blocked, shared-blocked or
-    reserved-blocked leaf; sized fields; no slice places), and [pat_tok p]: the patterns without
+  - [lty_forget lt]: the places that own all their bytes (no blocked or shared-blocked
+    leaf; sized fields; no slice places), and [pat_tok p]: the patterns without
     blocked leaves. Such a place at a backend holds the bytes of its whole range at that backend,
     and can be rebuilt at any backend from these bytes ([ltype_obownb_xr], [bk_xr]); an unfolded
     union inside it is emptied (every reference of its storage retired, the bytes withdrawn) and
@@ -412,7 +412,7 @@ Section xconv.
     lty_xr_stmt lt.
   Proof.
     intros HU.
-    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind'; try (by apply HU);
       iIntros (E bk o iv m p r tπ d g tid l HE Hf Hp) "#BK H"; try done.
     - (* OfTy *)
@@ -461,7 +461,7 @@ Section xconv.
     - (* Moved *)
       cbn [ltype_obownb]. iModIntro. by iApply moved_xr.
     - (* OpenedLty *)
-      cbn [ltype_obownb]. rewrite /opened_bnode. destruct p as [| | | | | | |κo' κl' p'|]; try done.
+      cbn [ltype_obownb]. rewrite /opened_bnode. destruct p as [| | | | | | |κo' κl' p']; try done.
       iDestruct "H" as "[O H]". iMod (IHo with "BK H") as "H"; [done|done|done|]. iModIntro.
       iApply (bk_xr_mono with "[O] H"). iIntros (bk') "H !>". by iFrame.
     - (* SumAnyLty *)

@@ -4,10 +4,10 @@
 
 ## Status
 
-- Generated: 2026-12-16; branch `joins-p3`, HEAD `1fb4a3b6 Examples: joins at continuations typed at several signatures (J1-J7, A2), loops (type_cont_multi), Polonius cases by eternalization (c2, get_default), counterparts of the SumAnyLty / MaybeMoved examples (2026-12-15)`.
-- VerusBelt sources (`src/lambda_verus`): 294 files (110 examples), 176522 lines, 7123 lemmas/theorems, 0 `Admitted`.
-- This report: 1430 items in 5 sections.
-- Axioms (`Print Assumptions` of the 281 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
+- Generated: 2026-12-16; branch `two-phase-p`, HEAD `7b793650 Merge remote-tracking branch 'origin/main' into two-phase-p (2026-12-16)`.
+- VerusBelt sources (`src/lambda_verus`): 294 files (111 examples), 176095 lines, 7111 lemmas/theorems, 0 `Admitted`.
+- This report: 1427 items in 5 sections.
+- Axioms (`Print Assumptions` of the 290 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
 
 ## Contents
 
@@ -4025,7 +4025,7 @@ Lemma slice_resolve {𝔄} E L (ty: type 𝔄) Φ :
 Definition syn_vmty {𝔄} (x: ~~𝔄) : mty := lm_vmty (syn_meta 𝔄) (syn_pmeta x).
 ```
 
-**`pctx_sstep`** — (used by `pctx_hnsl`) the context is a slice step (`PConcatL`/`PConcatR`/`PElem`), not the hole itself *(typing/lpath.v:1037)*
+**`pctx_sstep`** — (used by `pctx_hnsl`) the context is a slice step (`PConcatL`/`PConcatR`/`PElem`), not the hole itself *(typing/lpath.v:1031)*
 ```coq
 Fixpoint pctx_sstep {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
   match K with
@@ -4035,7 +4035,7 @@ Fixpoint pctx_sstep {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
   end.
 ```
 
-**`lty_sshape`** — (used by `lty_wf` and the slice conversions) the slice place types (`SliceLty`, `ArrayLty`, `ConcatLty` of slice place types), not leaves at a slice type *(typing/lpath.v:386)*
+**`lty_sshape`** — (used by `lty_wf` and the slice conversions) the slice place types (`SliceLty`, `ArrayLty`, `ConcatLty` of slice place types), not leaves at a slice type *(typing/lpath.v:383)*
 ```coq
 Fixpoint lty_sshape {𝔄} (lt: lty 𝔄) : Prop :=
   match lt with
@@ -4212,7 +4212,7 @@ Definition ty_vvalid `{!typeG Σ} {𝔄} (ty: type 𝔄) (l: loc) (x: ~~𝔄) : 
   else ptr_valid_range l (ty_vsize ty x) ∧ pm_valid (syn_pmeta x).
 ```
 
-**`ty_vvalid_vsized`** — a type with a valid pointer is not a slice of unsized elements (`syn_vsized`; so the whole referent of a unique borrow can be reborrowed or shared whatever its type, `pctx_uniq_bor_ok`) *(typing/ltype.v:1597)*
+**`ty_vvalid_vsized`** — a type with a valid pointer is not a slice of unsized elements (`syn_vsized`; so the whole referent of a unique borrow can be reborrowed or shared whatever its type, `pctx_uniq_bor_ok`) *(typing/ltype.v:1570)*
 ```coq
 Lemma ty_vvalid_vsized {𝔄} (ty: type 𝔄) l x :
   ty_vvalid ty l x →
@@ -4370,13 +4370,13 @@ Lemma uniq_bor_future_pmeta {𝔄} E L κ (ty: type 𝔄) p :
       sem_pmeta (uniq_bor_future b π) = syn_pmeta (uniq_bor_current b) → post -[b] mask π).
 ```
 
-**`ptr_load_expr`** — the address of the referent of a pointer stored at `e`: the load of a pointer of the metadata kind of the referent and its address (`Load Na1Ord MPtr e` for a sized referent); used by `pctx_expr` at every pointer step (`POwn`, `PUniq`, `PShr`, `PResUniq`; a box below a shared reference may point to a slice) *(typing/lpath.v:3120)*
+**`ptr_load_expr`** — the address of the referent of a pointer stored at `e`: the load of a pointer of the metadata kind of the referent and its address (`Load Na1Ord MPtr e` for a sized referent); used by `pctx_expr` at every pointer step (`POwn`, `PUniq`, `PShr`, `PResUniq`; a box below a shared reference may point to a slice) *(typing/lpath.v:3110)*
 ```coq
 Definition ptr_load_expr (𝔄: syn_type) (e: expr) : expr :=
   shr_root_expr 𝔄 (Load Na1Ord (ptr_mty (syn_kind 𝔄)) e).
 ```
 
-**`oroot_ok`** — the facts of the root owned pointer of a place, at the value of its pointee (the range of its value; for an unsized pointee, a valid metadata and the value-dependent alignment: that of the vtable for a trait object) *(typing/ltype.v:1634)*
+**`oroot_ok`** — the facts of the root owned pointer of a place, at the value of its pointee (the range of its value; for an unsized pointee, a valid metadata and the value-dependent alignment: that of the vtable for a trait object) *(typing/ltype.v:1607)*
 ```coq
 Definition oroot_ok {𝔄} (l: loc) (x: ~~𝔄) : Prop :=
   ptr_valid_range l (syn_vbsize x) ∧
@@ -8133,10 +8133,6 @@ Inductive lty : syn_type → Type :=
    with the open tokens of the keys [κl], which keep [κo] alive ([opened_node] takes [κo]
    and [κl] from the pattern [PatOpened κo κl _], [lty_pat] makes them agree). *)
 | OpenedLty {𝔄} (lt: lty 𝔄) (ty: type 𝔄) (κo: lft) (κl: list (lft * list lft)) : lty 𝔄
-(* A reserved-blocked leaf ([design_docs/two-phase-borrows.md]): the place of a two-phase
-   borrow in its first phase, blocked at [κ] (as [UniqBlocked ty κ]) and shared at [κ'] (its
-   current value can be read until [κ'] ends; it then becomes [UniqBlocked ty κ]). *)
-| RsvBlocked {𝔄} (ty: type 𝔄) (κ κ': lft) : lty 𝔄
 (* A drop-blocked leaf ([design_docs/elaborated-drop.md], §3.1): the memory of a moved-out
    leaf [Moved ty] lent to a droppable borrow at [α] ([&uniq_droppable{α} ty]); its value and
    its byte state are those of the leaf before the borrow, and it becomes [Moved ty] once
@@ -8162,9 +8158,9 @@ Inductive lty : syn_type → Type :=
 | MaybeMoved {𝔄} (φ: dflag_id) (ty: type 𝔄) : lty 𝔄.
 ```
 
-`OfTy ty`: an owned leaf; `UniqBlocked ty κ`: lent out by `&uniq` until `κ` ends; `ShrBlocked lt κ`: the place `lt` shared until `κ` ends (a leaf `ShrBlocked (OfTy ty) κ`, or a compound place shared as a whole, `lty_shrin`); `Moved ty`: moved out (uninitialized); `OfRes ty`: a leaf under a resolved borrow; `OwnPtrLty`, `UniqLty`, `ShrLty`, `ResUniqLty`: unfolded box, `&uniq`, `&shr` and resolved `&uniq`; `StructLty`/`SumLty`: unfolded struct / enum at a known variant (`GStructLty L true`: a struct with an unsized tail, §13.4); `RsvBlocked ty κ κ'`: the place of a two-phase borrow, blocked at `κ` and shared at `κ'` until `κ'` ends; `DropBlocked ty α`: a moved-out leaf whose memory is lent to a droppable borrow at `α` (`&uniq_droppable{α} ty`), `Moved ty` once `α` ends; `SumAnyLty EL lts`: an enum at the variant `j` of its value whose payload has the place type `lts +!! j` (a place type per variant, the join of paths that opened different variants; not below shared references, no context step into a component); `MaybeMoved φ ty`: `OfTy ty` if the drop flag named `φ` is set, `Moved ty` otherwise (owned positions outside views only, sized).
+`OfTy ty`: an owned leaf; `UniqBlocked ty κ`: lent out by `&uniq` until `κ` ends; `ShrBlocked lt κ`: the place `lt` shared until `κ` ends (a leaf `ShrBlocked (OfTy ty) κ`, or a compound place shared as a whole, `lty_shrin`); `Moved ty`: moved out (uninitialized); `OfRes ty`: a leaf under a resolved borrow; `OwnPtrLty`, `UniqLty`, `ShrLty`, `ResUniqLty`: unfolded box, `&uniq`, `&shr` and resolved `&uniq`; `StructLty`/`SumLty`: unfolded struct / enum at a known variant (`GStructLty L true`: a struct with an unsized tail, §13.4); `DropBlocked ty α`: a moved-out leaf whose memory is lent to a droppable borrow at `α` (`&uniq_droppable{α} ty`), `Moved ty` once `α` ends; `SumAnyLty EL lts`: an enum at the variant `j` of its value whose payload has the place type `lts +!! j` (a place type per variant, the join of paths that opened different variants; not below shared references, no context step into a component); `MaybeMoved φ ty`: `OfTy ty` if the drop flag named `φ` is set, `Moved ty` otherwise (owned positions outside views only, sized).
 
-**`pctx`** — place contexts (paths into a place type) *(typing/lpath.v:897)*
+**`pctx`** — place contexts (paths into a place type) *(typing/lpath.v:891)*
 ```coq
 Inductive pctx : syn_type → syn_type → Type :=
 | PHole {𝔅} : pctx 𝔅 𝔅
@@ -8213,7 +8209,7 @@ Inductive pctx : syn_type → syn_type → Type :=
     (K: pctx 𝔅 (arrayₛ k 𝔄)) : pctx 𝔅 (sliceₛ 𝔄).
 ```
 
-**`pctx_plug`** — plug a place type into a context *(typing/lpath.v:948)*
+**`pctx_plug`** — plug a place type into a context *(typing/lpath.v:942)*
 ```coq
 Fixpoint pctx_plug {𝔅 𝔄} (K: pctx 𝔅 𝔄) : lty 𝔅 → lty 𝔄 :=
   match K in pctx 𝔅 𝔄 return lty 𝔅 → lty 𝔄 with
@@ -8235,7 +8231,7 @@ Fixpoint pctx_plug {𝔅 𝔄} (K: pctx 𝔅 𝔄) : lty 𝔅 → lty 𝔄 :=
   end.
 ```
 
-**`pctx_get`** — the model of the focused part *(typing/lpath.v:967)*
+**`pctx_get`** — the model of the focused part *(typing/lpath.v:961)*
 ```coq
 Fixpoint pctx_get {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → ~~𝔅 :=
   match K in pctx 𝔅 𝔄 return ~~𝔄 → ~~𝔅 with
@@ -8256,7 +8252,7 @@ Fixpoint pctx_get {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → ~~𝔅 :=
   end.
 ```
 
-**`pctx_in_region`** — the hole is in the byte region of the root of `K`: no pointer step between them *(typing/lpath.v:1373)*
+**`pctx_in_region`** — the hole is in the byte region of the root of `K`: no pointer step between them *(typing/lpath.v:1367)*
 ```coq
 Fixpoint pctx_in_region {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
   match K with
@@ -8267,7 +8263,7 @@ Fixpoint pctx_in_region {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
   end.
 ```
 
-**`pctx_hole_offset`** — the byte offset of the hole in the region of the root of `K`, for a place of value `x` *(typing/lpath.v:1383)*
+**`pctx_hole_offset`** — the byte offset of the hole in the region of the root of `K`, for a place of value `x` *(typing/lpath.v:1377)*
 ```coq
 Fixpoint pctx_hole_offset {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → nat :=
   match K in pctx 𝔅 𝔄 return ~~𝔄 → nat with
@@ -8287,7 +8283,7 @@ Fixpoint pctx_hole_offset {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → nat :=
   end.
 ```
 
-**`pctx_bset`** — the bytes at an offset of the hole written into the box and the unions above the hole, up to the nearest pointer above it (the values are unchanged) *(typing/lpath.v:1403)*
+**`pctx_bset`** — the bytes at an offset of the hole written into the box and the unions above the hole, up to the nearest pointer above it (the values are unchanged) *(typing/lpath.v:1397)*
 ```coq
 Fixpoint pctx_bset {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → nat → list fbyte → ~~𝔄 :=
   match K in pctx 𝔅 𝔄 return ~~𝔄 → nat → list fbyte → ~~𝔄 with
@@ -8320,7 +8316,7 @@ Fixpoint pctx_bset {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → nat → list fby
   end.
 ```
 
-**`pctx_bget`** — the bytes of the hole (of size `n`) recorded in the nearest box above it, if the hole is in the region of a box *(typing/lpath.v:1435)*
+**`pctx_bget`** — the bytes of the hole (of size `n`) recorded in the nearest box above it, if the hole is in the region of a box *(typing/lpath.v:1429)*
 ```coq
 Fixpoint pctx_bget {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) : ~~𝔄 → option (list fbyte) :=
   match K in pctx 𝔅 𝔄 return ~~𝔄 → option (list fbyte) with
@@ -8341,7 +8337,7 @@ Fixpoint pctx_bget {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) : ~~𝔄 → option 
   end.
 ```
 
-**`pctx_wset`** — a write of the value `y` with the bytes `fb` at the hole: `pctx_set`, then `pctx_bset` at offset 0 *(typing/lpath.v:1454)*
+**`pctx_wset`** — a write of the value `y` with the bytes `fb` at the hole: `pctx_set`, then `pctx_bset` at offset 0 *(typing/lpath.v:1448)*
 ```coq
 Definition pctx_wset {𝔅 𝔄} (K: pctx 𝔅 𝔄) (x: ~~𝔄) (y: ~~𝔅) (fb: list fbyte) : ~~𝔄 :=
   pctx_bset K (pctx_set K x y) 0 fb.
@@ -8369,17 +8365,17 @@ Notation "p ◁ₗ{ κ } lt" := (TCtx_sem _ p (vplace_own (UniqLty lt κ)))
 
 The program of a place rule: the place expression of the hole of its context (`pctx_place`; the syntax and the evaluation of place expressions are in [Place expressions](#place-expressions)), its address (`pctx_vexpr`, `pctx_expr`) and the pointer to it (`pctx_vptr`).
 
-**`pctx_vexpr`** — the address expression of the focused place *(typing/lpath.v:4483)*
+**`pctx_vexpr`** — the address expression of the focused place *(typing/lpath.v:4473)*
 ```coq
 Definition pctx_vexpr {𝔅 𝔄} (K: pctx 𝔅 𝔄) (e: expr) : expr := pe_addr (pctx_place K (PELocal e)).
 ```
 
-**`pctx_expr`** — the address expression of the hole below the address `e` of the root (`PEAt e`) *(typing/lpath.v:3455)*
+**`pctx_expr`** — the address expression of the hole below the address `e` of the root (`PEAt e`) *(typing/lpath.v:3445)*
 ```coq
 Definition pctx_expr {𝔅 𝔄} (K: pctx 𝔅 𝔄) (e: expr) : expr := …
 ```
 
-**`pctx_place`** — the place expression (`place_expr`, see [Place expressions](#place-expressions)) of the hole of a context; each step has the metadata kind of its own referent *(typing/lpath.v:3138)*
+**`pctx_place`** — the place expression (`place_expr`, see [Place expressions](#place-expressions)) of the hole of a context; each step has the metadata kind of its own referent *(typing/lpath.v:3128)*
 ```coq
 Fixpoint pctx_place {𝔅 𝔄} (K: pctx 𝔅 𝔄) (r: place_expr) : place_expr :=
   match K with
@@ -8400,12 +8396,12 @@ Fixpoint pctx_place {𝔅 𝔄} (K: pctx 𝔅 𝔄) (r: place_expr) : place_expr
   end.
 ```
 
-**`pctx_vptr`** — the program of a borrow or a share: the pointer to the hole from the root pointer (MiniRust's `place.ptr`, `AddrOf`): thin for a sized hole (`pctx_vptr_sized`: its address `pctx_vexpr`), fat for a hole of kind `MKLen`: the root itself, the pointer loaded from its cell, or the address of the hole with the metadata of the root or of the loaded pointer (`widen`, the pointer evaluated once) *(typing/lpath.v:4484)*
+**`pctx_vptr`** — the program of a borrow or a share: the pointer to the hole from the root pointer (MiniRust's `place.ptr`, `AddrOf`): thin for a sized hole (`pctx_vptr_sized`: its address `pctx_vexpr`), fat for a hole of kind `MKLen`: the root itself, the pointer loaded from its cell, or the address of the hole with the metadata of the root or of the loaded pointer (`widen`, the pointer evaluated once) *(typing/lpath.v:4474)*
 ```coq
 Definition pctx_vptr {𝔅 𝔄} (K: pctx 𝔅 𝔄) (e: expr) : expr := pe_ptr (pctx_place K (PELocal e)).
 ```
 
-**`proj_place`** — the place expression of a projection: the hole of `K'` below the hole of `K`, in the place rooted at the value `p` (`pctx_place (pctx_app K K') (PELocal p)`); `pe_addr_proj_place`, `pe_ptr_proj_place`: its address and pointer are `pctx_vexpr`/`pctx_vptr` at `pctx_app K K'` *(typing/lpath.v:4691)*
+**`proj_place`** — the place expression of a projection: the hole of `K'` below the hole of `K`, in the place rooted at the value `p` (`pctx_place (pctx_app K K') (PELocal p)`); `pe_addr_proj_place`, `pe_ptr_proj_place`: its address and pointer are `pctx_vexpr`/`pctx_vptr` at `pctx_app K K'` *(typing/lpath.v:4681)*
 ```coq
 Definition proj_place {ℭ 𝔅 𝔄} (K: pctx 𝔅 𝔄) (K': pctx ℭ 𝔅) (p: expr) : place_expr :=
   pctx_place (pctx_app K K') (PELocal p).
@@ -8415,13 +8411,13 @@ Definition proj_place {ℭ 𝔅 𝔄} (K: pctx 𝔅 𝔄) (K': pctx ℭ 𝔅) (p
 
 Definitions of the side conditions of the place rules below.
 
-**`pctx_lft`** — the lifetime that must be alive to access the focus (through `&uniq`s and `&shr`s): `pctx_lft'` from `static`; `static` on an owned path *(typing/pctx_acc.v:276)*
+**`pctx_lft`** — the lifetime that must be alive to access the focus (through `&uniq`s and `&shr`s): `pctx_lft'` from `static`; `static` on an owned path *(typing/pctx_acc.v:274)*
 ```coq
 Definition pctx_lft {𝔅 𝔄} (K: pctx 𝔅 𝔄) : lft :=
   pctx_lft' K static.
 ```
 
-**`pctx_fopen`** — the lifetime kept alive by the first opened node on the path (the `&uniq`s above it need not be alive) *(typing/pctx_acc.v:307)*
+**`pctx_fopen`** — the lifetime kept alive by the first opened node on the path (the `&uniq`s above it need not be alive) *(typing/pctx_acc.v:305)*
 ```coq
 Fixpoint pctx_fopen {𝔅 𝔄} (K: pctx 𝔅 𝔄) : option lft :=
   match K with
@@ -8433,7 +8429,7 @@ Fixpoint pctx_fopen {𝔅 𝔄} (K: pctx 𝔅 𝔄) : option lft :=
   end.
 ```
 
-**`pctx_blft`** — the lifetime under which the focus is borrowed/blocked *(typing/pctx_acc.v:295)*
+**`pctx_blft`** — the lifetime under which the focus is borrowed/blocked *(typing/pctx_acc.v:293)*
 ```coq
 Fixpoint pctx_blft {𝔅 𝔄} (K: pctx 𝔅 𝔄) : lft :=
   match K with
@@ -8446,7 +8442,7 @@ Fixpoint pctx_blft {𝔅 𝔄} (K: pctx 𝔅 𝔄) : lft :=
   end.
 ```
 
-**`pctx_slft`** — the lifetime of a shared reference to the focus *(typing/pctx_acc.v:244)*
+**`pctx_slft`** — the lifetime of a shared reference to the focus *(typing/pctx_acc.v:242)*
 ```coq
 Fixpoint pctx_slft {𝔅 𝔄} (K: pctx 𝔅 𝔄) (κ: lft) : lft :=
   match K with
@@ -8468,7 +8464,7 @@ Definition lty_blk_ok (E: elctx) (L: llctx) {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt 
     (pat_blk_lfts (lty_pat lt')).
 ```
 
-**`pctx_lft'`** — the lifetime that must be alive to access the focus, below lifetimes `κ` that must be alive above: each `&uniq`, `&shr` and resolved `&uniq` on the path adds its lifetime, an opened node drops the lifetimes above it (its outer tokens keep them alive); no lifetime of a type *(typing/pctx_acc.v:264)*
+**`pctx_lft'`** — the lifetime that must be alive to access the focus, below lifetimes `κ` that must be alive above: each `&uniq`, `&shr` and resolved `&uniq` on the path adds its lifetime, an opened node drops the lifetimes above it (its outer tokens keep them alive); no lifetime of a type *(typing/pctx_acc.v:262)*
 ```coq
 Fixpoint pctx_lft' {𝔅 𝔄} (K: pctx 𝔅 𝔄) (κ: lft) : lft :=
   match K with
@@ -8488,20 +8484,18 @@ Fixpoint pctx_rleaf {𝔅 𝔄} (K: pctx 𝔅 𝔄) : lty 𝔅 → type 𝔅 →
   | PHole => lty_rleaf
   | GPField _ _ _ K _ | POwn _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PUniq _ K
   | POpened _ _ _ K => pctx_rleaf K
-  (* In the view of a resolved referent: a readable place that is not reserved-blocked. *)
-  | PResUniq _ K => λ lt ty κs, pctx_rleaf K lt ty κs ∧ lty_not_rsv lt
+  | PResUniq _ K
   | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_rleaf K
   | PShr _ _ => λ lt ty κs, ty = lty_fold lt ∧ κs = static
   end.
 ```
 
-**`lty_rleaf`** — the readable leaves; also a compound place as a whole (`lty_rleaf_comp`, at its folded type, while `lty_rlft` is alive) *(typing/place_res_ops.v:2343)*
+**`lty_rleaf`** — the readable leaves; also a compound place as a whole (`lty_rleaf_comp`, at its folded type, while `lty_rlft` is alive) *(typing/place_res_ops.v:2340)*
 ```coq
 Inductive lty_rleaf {ℭ} : lty ℭ → type ℭ → lft → Prop :=
 | lty_rleaf_ofty ty : lty_rleaf (OfTy ty) ty static
 | lty_rleaf_shrblk lt β : lty_shrin lt → lty_rleaf (ShrBlocked lt β) (lty_fold lt) β
 | lty_rleaf_res ty : ResOwn ty → lty_rleaf (OfRes ty) ty static
-| lty_rleaf_rsvblk ty α β : lty_rleaf (RsvBlocked ty α β) ty β
 | lty_rleaf_comp lt : lty_compb lt = true → lty_crleaf ℭ lt →
     lty_rleaf lt (lty_fold lt) (lty_rlft lt).
 ```
@@ -8574,7 +8568,7 @@ Fixpoint lty_wfg (s: wpos) {𝔄} (lt: lty 𝔄) {struct lt} : Prop :=
   (if wp_res s then Sized 𝔄 ∨ lty_leafb lt = true else True) ∧
   lty_wknode s lt ∧
   match lt with
-  | OfTy _ | UniqBlocked _ _ | RsvBlocked _ _ _ | OfRes _ | Moved _ | DropBlocked _ _ => True
+  | OfTy _ | UniqBlocked _ _ | OfRes _ | Moved _ | DropBlocked _ _ => True
   (* The contents of a shared-blocked place ([lty_shrin]): sized, not at a fat position, or
      of [lty_ushapeb] (a slice place of sized elements, or a struct with such a tail) at the
      position of the node. *)
@@ -8618,18 +8612,18 @@ Fixpoint lty_wfg (s: wpos) {𝔄} (lt: lty 𝔄) {struct lt} : Prop :=
   end.
 ```
 
-**`ukind`** — the kinds of positions below unique borrows (inside a referent, at the fat root of a referent, at the tail of a struct there, at a part of a slice place) *(typing/ltype.v:5738)*
+**`ukind`** — the kinds of positions below unique borrows (inside a referent, at the fat root of a referent, at the tail of a struct there, at a part of a slice place) *(typing/ltype.v:5662)*
 ```coq
 Inductive ukind := UNone | UIn | URoot | UTail | UESl.
 ```
 
-**`lty_uknode`** — the node shapes at the kinds of positions below unique borrows *(typing/ltype.v:5761)*
+**`lty_uknode`** — the node shapes at the kinds of positions below unique borrows *(typing/ltype.v:5685)*
 ```coq
 Definition lty_uknode (k: ukind) {𝔄} (lt: lty 𝔄) : Prop :=
   match k with
   | UNone => True
   | UIn => match lt with
-      | OfTy _ | UniqBlocked _ _ | ShrBlocked _ _ | RsvBlocked _ _ _ | ShrLty _ _ | OwnPtrLty _ _ | SumLty _ _ _ _
+      | OfTy _ | UniqBlocked _ _ | ShrBlocked _ _ | ShrLty _ _ | OwnPtrLty _ _ | SumLty _ _ _ _
       | UniqLty _ _ => True
       | GStructLty _ u _ => u = false
       (* The elements are sized, as in [lty_wf]. *)
@@ -8642,7 +8636,7 @@ Definition lty_uknode (k: ukind) {𝔄} (lt: lty 𝔄) : Prop :=
       | _ => False
       end
   | URoot => match lt with
-      | OfTy _ | UniqBlocked _ _ | ShrBlocked _ _ | RsvBlocked _ _ _ | ShrLty _ _ | OwnPtrLty _ _ | SumLty _ _ _ _
+      | OfTy _ | UniqBlocked _ _ | ShrBlocked _ _ | ShrLty _ _ | OwnPtrLty _ _ | SumLty _ _ _ _
       | UniqLty _ _ => True
       | SliceLty _ | ArrayLty _ _ => lty_esized lt
       | GStructLty _ u lts => if u then hnilb lts = false else True
@@ -8655,7 +8649,7 @@ Definition lty_uknode (k: ukind) {𝔄} (lt: lty 𝔄) : Prop :=
       | _ => False
       end
   | UTail => match lt with
-      | OfTy _ | UniqBlocked _ _ | ShrBlocked _ _ | RsvBlocked _ _ _ | SliceLty _ | ArrayLty _ _ => lty_esized lt
+      | OfTy _ | UniqBlocked _ _ | ShrBlocked _ _ | SliceLty _ | ArrayLty _ _ => lty_esized lt
       | ConcatLty l r _ => lty_esized lt ∧ lty_fold l = lty_fold r
       | @AsArrayLty _ _ 𝔅 k _ ty _ lt' => lty_fold lt' = array_ty k ty ∧ syn_sized 𝔅
       | _ => False
@@ -8670,12 +8664,12 @@ Definition lty_uknode (k: ukind) {𝔄} (lt: lty 𝔄) : Prop :=
   end.
 ```
 
-**`lty_uok`** — foldable for a lender at a position: the node shapes, the referent of a nested `&uniq` at a fat root, slice places at any depth *(typing/ltype.v:5822)*
+**`lty_uok`** — foldable for a lender at a position: the node shapes, the referent of a nested `&uniq` at a fat root, slice places at any depth *(typing/ltype.v:5746)*
 ```coq
 Fixpoint lty_uok (k: ukind) {𝔄} (lt: lty 𝔄) {struct lt} : Prop :=
   lty_uknode k lt ∧
   match lt with
-  | OfTy _ | UniqBlocked _ _ | RsvBlocked _ _ _ | OfRes _ | Moved _ | DropBlocked _ _ | ShrLty _ _ | ResUniqLty _ _
+  | OfTy _ | UniqBlocked _ _ | OfRes _ | Moved _ | DropBlocked _ _ | ShrLty _ _ | ResUniqLty _ _
   | MaybeMoved _ _ => True
   (* The contents of a shared-blocked place are sized, not at a fat position, or of
      [lty_ushapeb] at the position of the node. *)
@@ -8726,13 +8720,13 @@ Fixpoint pctx_hnsl {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
   end.
 ```
 
-**`PctxVRoot`** — the context is rooted at a value (box, `&uniq`, `&shr`, resolved `&uniq`) *(typing/lpath.v:4391)*
+**`PctxVRoot`** — the context is rooted at a value (box, `&uniq`, `&shr`, resolved `&uniq`) *(typing/lpath.v:4381)*
 ```coq
 Class PctxVRoot {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
   pctx_vroot : match K with POwn _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => True | _ => False end.
 ```
 
-**`pctx_no_sum`** — no enum-variant step *(typing/lpath.v:1046)*
+**`pctx_no_sum`** — no enum-variant step *(typing/lpath.v:1040)*
 ```coq
 Fixpoint pctx_no_sum {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
   match K with
@@ -8747,7 +8741,7 @@ Fixpoint pctx_no_sum {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
   end.
 ```
 
-**`pctx_no_shr`** — structural: no `&shr` or resolved-`&uniq` step (`PctxNoShr K := pctx_no_shr K`) *(typing/lpath.v:1076)*
+**`pctx_no_shr`** — structural: no `&shr` or resolved-`&uniq` step (`PctxNoShr K := pctx_no_shr K`) *(typing/lpath.v:1070)*
 ```coq
 Fixpoint pctx_no_shr {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
   match K with
@@ -8759,7 +8753,7 @@ Fixpoint pctx_no_shr {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
   end.
 ```
 
-**`pctx_owned`** — structural: an owned path, through no reference (no `&uniq`, `&shr`, resolved `&uniq` or opened node; only boxes, fields, variants, union fields, slice steps) (`PctxOwnedPath K := pctx_owned K`) *(typing/lpath.v:1087)*
+**`pctx_owned`** — structural: an owned path, through no reference (no `&uniq`, `&shr`, resolved `&uniq` or opened node; only boxes, fields, variants, union fields, slice steps) (`PctxOwnedPath K := pctx_owned K`) *(typing/lpath.v:1081)*
 ```coq
 Fixpoint pctx_owned {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
   match K with
@@ -8777,7 +8771,7 @@ Class PctxNoExclBlockedUnderUnion {𝔅 𝔄} (K: pctx 𝔅 𝔄) (Xs: list (lis
   pctx_no_excl_blocked_under_union : implb (pctx_xseen K) (forallb (λ X, bool_decide (X = [])) Xs).
 ```
 
-**`pctx_xseen`** — the exclusive bytes of the hole are seen by the frame: a field step of an unfolded union on the path has the hole in its region (no pointer step between them, `pctx_in_region`) *(typing/pctx_acc.v:1372)*
+**`pctx_xseen`** — the exclusive bytes of the hole are seen by the frame: a field step of an unfolded union on the path has the hole in its region (no pointer step between them, `pctx_in_region`) *(typing/pctx_acc.v:1370)*
 ```coq
 Fixpoint pctx_xseen {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
   match K with
@@ -8789,11 +8783,11 @@ Fixpoint pctx_xseen {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
   end.
 ```
 
-**`lty_excl`** — the exclusive bytes of a place, relative to its location: the bytes of its blocked, reserved-blocked and drop-blocked leaves (they own their bytes in memory at any backend); none below a pointer *(typing/ltype.v:2115)*
+**`lty_excl`** — the exclusive bytes of a place, relative to its location: the bytes of its blocked and drop-blocked leaves (they own their bytes in memory at any backend); none below a pointer *(typing/ltype.v:2087)*
 ```coq
 Fixpoint lty_excl {𝔄} (lt: lty 𝔄) : list nat :=
   match lt with
-  | @UniqBlocked _ _ 𝔅 _ _ | @RsvBlocked _ _ 𝔅 _ _ _ | @DropBlocked _ _ 𝔅 _ _ => seq 0 (syn_bsize 𝔅)
+  | @UniqBlocked _ _ 𝔅 _ _ | @DropBlocked _ _ 𝔅 _ _ => seq 0 (syn_bsize 𝔅)
   | ShrBlocked lt' _ | OpenedLty lt' _ _ _ => lty_excl lt'
   | AsSliceLty _ _ lt' => lty_excl lt'
   | AsArrayLty _ _ _ lt' => lty_excl lt'
@@ -8810,7 +8804,7 @@ Fixpoint lty_excl {𝔄} (lt: lty 𝔄) : list nat :=
   end.
 ```
 
-**`union_excl`** — the exclusive bytes of the fields of a union at their offsets (those in the range of the field) *(typing/ltype.v:2108)*
+**`union_excl`** — the exclusive bytes of the fields of a union at their offsets (those in the range of the field) *(typing/ltype.v:2081)*
 ```coq
 Definition union_excl (UL: union_layout) (𝔅l: syn_typel) (Xs: list (list nat)) : list nat :=
   concat (imap (λ j ks, (λ k, union_off UL 𝔅l j + k)%nat <$>
@@ -8851,10 +8845,6 @@ Inductive lty_sleaf {𝔄} (E: elctx) (L: llctx) (α: lft) :
 | lty_sleaf_shrblk b lt β :
     lctx_lft_incl E L α β → lty_shrin lt →
     lty_sleaf E L α b (ShrBlocked lt β) (lty_fold lt) (ShrBlocked lt β)
-(* A reserved-blocked leaf (in the owned part of the place) is shared from its shared view
-   at [β ⊒ α]; the place does not change. *)
-| lty_sleaf_rsvblk ty α' β :
-    lctx_lft_incl E L α β → lty_sleaf E L α true (RsvBlocked ty α' β) ty (RsvBlocked ty α' β)
 (* A sized compound place, shared as a whole ([lty_shrok]; its shared value is the value of
    the place, by the exactness of its byte tree), becomes shared-blocked. *)
 | lty_sleaf_comp lt :
@@ -8869,7 +8859,7 @@ Definition lty_shrok (E: elctx) (L: llctx) (α: lft) {𝔄} (lt: lty 𝔄) : Pro
   lty_shrin lt ∧ lty_shr_bor_ok E L α lt.
 ```
 
-**`lty_shrinb`** — the contents of a shared-blocked compound place (structs without a tail and enums at a variant whose fields and payloads are sized, structs with a slice-place tail (`ltys_tshrin`), the slice place of an array with its array and split-slice nodes, slices of folded elements, unblocked and shared-blocked leaves, shared references, resolved leaves (`OfRes`, shared by `ty_share_res`), boxes with sized pointees or slice-place pointees of sized elements, unfolded unions whose valid fields are sized (exactly shareable: the shared value of an unfolded union is its value), and with `u = true` (`lty_ushrin`) unique borrows whose referents are leaves or sized shared-blocked compound places shareable inside without unique borrows (`lty_ucpd`: boxes and unions allowed, `lty_nouq`) and resolved unique borrows whose referents are sized leaves (`lty_ruleaf`) or exactly shareable compound places of `lty_vcl` (structs without a tail, boxes with sized pointees, enums at a variant, unfolded unions whose valid fields have known bytes); no moved-out, blocked, reserved-blocked or opened node); `lty_shrin` is `lty_shrinb false` *(typing/lty_wf.v:177)*
+**`lty_shrinb`** — the contents of a shared-blocked compound place (structs without a tail and enums at a variant whose fields and payloads are sized, structs with a slice-place tail (`ltys_tshrin`), the slice place of an array with its array and split-slice nodes, slices of folded elements, unblocked and shared-blocked leaves, shared references, resolved leaves (`OfRes`, shared by `ty_share_res`), boxes with sized pointees or slice-place pointees of sized elements, unfolded unions whose valid fields are sized (exactly shareable: the shared value of an unfolded union is its value), and with `u = true` (`lty_ushrin`) unique borrows whose referents are leaves or sized shared-blocked compound places shareable inside without unique borrows (`lty_ucpd`: boxes and unions allowed, `lty_nouq`) and resolved unique borrows whose referents are sized leaves (`lty_ruleaf`) or exactly shareable compound places of `lty_vcl` (structs without a tail, boxes with sized pointees, enums at a variant, unfolded unions whose valid fields have known bytes); no moved-out, blocked or opened node); `lty_shrin` is `lty_shrinb false` *(typing/lty_wf.v:177)*
 ```coq
 Fixpoint lty_shrinb (u: bool) {𝔄} (lt: lty 𝔄) : Prop :=
   match lt with
@@ -8950,7 +8940,7 @@ Fixpoint ltys_tshrin {𝔅l} (lts: hlist lty 𝔅l) : Prop :=
   end.
 ```
 
-**`lty_ushapeb`** — the unsized compound places shared as a whole at a fat position (`ShrBlocked` at the flag of a fat position): slice place types, and structs with an unsized tail whose last field is one *(typing/ltype.v:755)*
+**`lty_ushapeb`** — the unsized compound places shared as a whole at a fat position (`ShrBlocked` at the flag of a fat position): slice place types, and structs with an unsized tail whose last field is one *(typing/ltype.v:748)*
 ```coq
 Definition lty_ushapeb {𝔄} (lt: lty 𝔄) : bool :=
   match lt with
@@ -9018,12 +9008,12 @@ Fixpoint prfn_sval {𝔄} : prfn 𝔄 → ~~𝔄 → Prop :=
   end.
 ```
 
-**`lty_ruleaf`** — the whole referents of resolved unique borrows: leaves that keep what the sharing of the borrow needs (`Some true`: unblocked leaves and shared references), compound referents (`Some false`), and leaves that are never whole referents of a resolved borrow (`None`) *(typing/ltype.v:727)*
+**`lty_ruleaf`** — the whole referents of resolved unique borrows: leaves that keep what the sharing of the borrow needs (`Some true`: unblocked leaves and shared references), compound referents (`Some false`), and leaves that are never whole referents of a resolved borrow (`None`) *(typing/ltype.v:720)*
 ```coq
 Definition lty_ruleaf {𝔄} (lt: lty 𝔄) : option bool :=
   match lt with
   | OfTy _ | ShrLty _ _ => Some true
-  | UniqBlocked _ _ | RsvBlocked _ _ _ | OfRes _ | ResUniqLty _ _ | Moved _ | DropBlocked _ _
+  | UniqBlocked _ _ | OfRes _ | ResUniqLty _ _ | Moved _ | DropBlocked _ _
   | MaybeMoved _ _ => None
   | ShrBlocked lt' _ => if lty_ofty lt' then None else Some false
   | _ => Some false
@@ -9082,13 +9072,13 @@ Definition pctx_falign {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
   pctx_uend K ≠ None ∨ pctx_ltail K = true.
 ```
 
-**`lty_leafb`** — the leaves of place types (unblocked, blocked, shared-blocked, reserved-blocked) *(typing/ltype.v:700)*
+**`lty_leafb`** — the leaves of place types (unblocked, blocked, shared-blocked) *(typing/ltype.v:693)*
 ```coq
 Definition lty_leafb {𝔄} (lt: lty 𝔄) : bool :=
-  match lt with OfTy _ | UniqBlocked _ _ | ShrBlocked _ _ | RsvBlocked _ _ _ => true | _ => false end.
+  match lt with OfTy _ | UniqBlocked _ _ | ShrBlocked _ _ => true | _ => false end.
 ```
 
-**`pctx_vsleaf`** — the shareable leaves in the view of a resolved unique borrow *(typing/place_share.v:227)*
+**`pctx_vsleaf`** — the shareable leaves in the view of a resolved unique borrow *(typing/place_share.v:223)*
 ```coq
 Fixpoint pctx_vsleaf {𝔅 𝔄} (E: elctx) (L: llctx) (K: pctx 𝔅 𝔄) (α: lft) :
     lty 𝔅 → type 𝔅 → Prop :=
@@ -9102,14 +9092,14 @@ Fixpoint pctx_vsleaf {𝔅 𝔄} (E: elctx) (L: llctx) (K: pctx 𝔅 𝔄) (α: 
   end.
 ```
 
-**`pctx_vcsleaf`** — a compound place shared as a whole in a view, at any hole (through boxes and nested unique borrows; below a shared reference as any place), at `α` included in the lifetimes of its shared-blocked leaves *(typing/place_share.v:241)*
+**`pctx_vcsleaf`** — a compound place shared as a whole in a view, at any hole (through boxes and nested unique borrows; below a shared reference as any place), at `α` included in the lifetimes of its shared-blocked leaves *(typing/place_share.v:237)*
 ```coq
 Definition pctx_vcsleaf {𝔅 𝔄} (E: elctx) (L: llctx) (K: pctx 𝔅 𝔄) (α: lft) (lt: lty 𝔅)
     (ty: type 𝔅) : Prop :=
   lty_compb lt = true ∧ lty_vcleaf 𝔅 lt ∧ lctx_lft_incl E L α (lty_rlft lt) ∧ ty = lty_fold lt.
 ```
 
-**`pctx_rsleaf`** — the shareable places in the view of a resolved referent: `pctx_vsleaf`, and for a compound node also `pctx_vcsleaf` *(typing/place_share.v:247)*
+**`pctx_rsleaf`** — the shareable places in the view of a resolved referent: `pctx_vsleaf`, and for a compound node also `pctx_vcsleaf` *(typing/place_share.v:243)*
 ```coq
 Definition pctx_rsleaf {𝔅 𝔄} (E: elctx) (L: llctx) (K: pctx 𝔅 𝔄) (α: lft) (lt: lty 𝔅)
     (ty: type 𝔅) : Prop :=
@@ -9117,7 +9107,7 @@ Definition pctx_rsleaf {𝔅 𝔄} (E: elctx) (L: llctx) (K: pctx 𝔅 𝔄) (α
   else pctx_vsleaf E L K α lt ty.
 ```
 
-**`pctx_sleaf`** — the focus can be shared at `α` (and what remains of the place) *(typing/place_share.v:260)*
+**`pctx_sleaf`** — the focus can be shared at `α` (and what remains of the place) *(typing/place_share.v:256)*
 ```coq
 Fixpoint pctx_sleaf {𝔅 𝔄} (E: elctx) (L: llctx) (K: pctx 𝔅 𝔄) (α: lft) :
     lty 𝔅 → type 𝔅 → lty 𝔅 → Prop :=
@@ -9151,25 +9141,19 @@ Fixpoint lty_scnt {𝔄} (lt: lty 𝔄) : nat :=
   end.
 ```
 
-**`lty_vslft`** — the lifetime of the shared view of a leaf in a view at `κ` (intersected with that of a shared-blocked leaf, or with `lty_rlft` for a compound node) *(typing/place_share.v:303)*
+**`lty_vslft`** — the lifetime of the shared view of a leaf in a view at `κ` (intersected with that of a shared-blocked leaf, or with `lty_rlft` for a compound node) *(typing/place_share.v:299)*
 ```coq
 Definition lty_vslft {𝔄} (κ: lft) (lt: lty 𝔄) : lft :=
   if lty_compb lt then κ ⊓ lty_rlft lt else match lt with ShrBlocked _ β => κ ⊓ β | _ => κ end.
 ```
 
-**`lty_esized`** — a place of a type with a length has sized elements *(typing/ltype.v:5750)*
+**`lty_esized`** — a place of a type with a length has sized elements *(typing/ltype.v:5674)*
 ```coq
 Definition lty_esized {𝔄} (lt: lty 𝔄) : Prop :=
   match 𝔄 with sliceₛ 𝔅 => syn_sized 𝔅 | _ => False end.
 ```
 
-**`lty_not_rsv`** — not a reserved-blocked leaf (the readable places in the view of a resolved referent) *(typing/place_res_ops.v:2370)*
-```coq
-Definition lty_not_rsv {𝔅} (lt: lty 𝔅) : Prop :=
-  if lt is RsvBlocked _ _ _ then False else True.
-```
-
-**`lty_vcleaf`** — a compound place shared as a whole in a view (structs without a tail whose fields are sized, the slice place of an array, unfolded boxes with sized pointees or slice-place pointees of sized elements (`vcleaf_sbox`), enums at a variant whose payload is sized, unfolded unions whose valid fields have known bytes (`ultys_vcleaf`, `lty_vknown`); unblocked and shared-blocked leaves) *(typing/place_res_ops.v:2546)*
+**`lty_vcleaf`** — a compound place shared as a whole in a view (structs without a tail whose fields are sized, the slice place of an array, unfolded boxes with sized pointees or slice-place pointees of sized elements (`vcleaf_sbox`), enums at a variant whose payload is sized, unfolded unions whose valid fields have known bytes (`ultys_vcleaf`, `lty_vknown`); unblocked and shared-blocked leaves) *(typing/place_res_ops.v:2525)*
 ```coq
 Inductive lty_vcleaf : ∀ 𝔄, lty 𝔄 → Prop :=
 | vcleaf_ofty {𝔄} (ty: type 𝔄) : lty_vcleaf 𝔄 (OfTy ty)
@@ -9215,11 +9199,11 @@ Record vroot_res `{!typeG Σ} {𝔄} (E: elctx) (L: llctx) (lt lt': lty 𝔄) (k
     (Φ: ~~𝔄 → blk_map → proph_asn → Prop) : Prop := …
 ```
 
-**`lty_blk_plain`** — every leaf is blocked or of a prophecy-independent type (`proph_indep`) *(typing/lpath.v:2189)*
+**`lty_blk_plain`** — every leaf is blocked or of a prophecy-independent type (`proph_indep`) *(typing/lpath.v:2181)*
 ```coq
 Fixpoint lty_blk_plain {𝔄} (lt: lty 𝔄) : Prop :=
   match lt with
-  | UniqBlocked _ _ | RsvBlocked _ _ _ => True
+  | UniqBlocked _ _ => True
   | @OfTy _ _ 𝔅 _ => proph_indep 𝔅
   | ShrBlocked lt _ => lty_blk_plain lt
   | UniqLty lt _ | OwnPtrLty _ lt | SumLty _ _ _ lt => lty_blk_plain lt
@@ -9234,12 +9218,12 @@ Fixpoint lty_blk_plain {𝔄} (lt: lty 𝔄) : Prop :=
   end.
 ```
 
-**`proph_indep`** — the values of a syntactic type do not depend on prophecies *(typing/lpath.v:2181)*
+**`proph_indep`** — the values of a syntactic type do not depend on prophecies *(typing/lpath.v:2173)*
 ```coq
 Definition proph_indep (𝔄: syn_type) : Prop := ∀ (x: ~~𝔄) π π', vπ x π = vπ x π'.
 ```
 
-**`lty_no_opened`** — no opened node in the place (the only condition of the giveup rules on the place; every whole referent of a unique borrow, the blocked ones included, can be given up) *(typing/ltype.v:5710)*
+**`lty_no_opened`** — no opened node in the place (the only condition of the giveup rules on the place; every whole referent of a unique borrow, the blocked ones included, can be given up) *(typing/ltype.v:5634)*
 ```coq
 Fixpoint lty_no_opened {𝔄} (lt: lty 𝔄) : bool :=
   match lt with
@@ -9314,7 +9298,7 @@ Definition syn_pbytes (𝔄: syn_type) : pbytes := lm_pbytes (syn_meta 𝔄).
 ty_meta: layout_meta;
 ```
 
-**`pctx_fat`** — the hole of a context is at a fat position: the root is, and the context is a tail path (`GPField L true lb K +[]`) *(typing/lpath.v:2856)*
+**`pctx_fat`** — the hole of a context is at a fat position: the root is, and the context is a tail path (`GPField L true lb K +[]`) *(typing/lpath.v:2846)*
 ```coq
 Fixpoint pctx_fat {𝔅 𝔄} (K: pctx 𝔅 𝔄) (b: bool) : bool :=
   match K with
@@ -9325,7 +9309,7 @@ Fixpoint pctx_fat {𝔅 𝔄} (K: pctx 𝔅 𝔄) (b: bool) : bool :=
   end.
 ```
 
-**`pctx_hfat`** — the flag of the hole of a context: the root's along tail steps, a fat position in the body of a unique borrow and below an owned pointer (fat box nodes) *(typing/lpath.v:2882)*
+**`pctx_hfat`** — the flag of the hole of a context: the root's along tail steps, a fat position in the body of a unique borrow and below an owned pointer (fat box nodes) *(typing/lpath.v:2872)*
 ```coq
 Fixpoint pctx_hfat {𝔅 𝔄} (K: pctx 𝔅 𝔄) (v: bool) : bool :=
   match K with
@@ -9338,7 +9322,7 @@ Fixpoint pctx_hfat {𝔅 𝔄} (K: pctx 𝔅 𝔄) (v: bool) : bool :=
   end.
 ```
 
-**`pctx_hinv`** — the validity flag of the hole of a context: `true` in the payload of an enum, `false` in a field of a union, the pointee of a pointer and the referent of a unique borrow, the parent's otherwise *(typing/lpath.v:2896)*
+**`pctx_hinv`** — the validity flag of the hole of a context: `true` in the payload of an enum, `false` in a field of a union, the pointee of a pointer and the referent of a unique borrow, the parent's otherwise *(typing/lpath.v:2886)*
 ```coq
 Fixpoint pctx_hinv {𝔅 𝔄} (K: pctx 𝔅 𝔄) (iv: bool) : bool :=
   match K with
@@ -9350,14 +9334,14 @@ Fixpoint pctx_hinv {𝔅 𝔄} (K: pctx 𝔅 𝔄) (iv: bool) : bool :=
   end.
 ```
 
-**`pctx_uniq_bor_ok`** — the leaves `type_borrow_place_instr` borrows: sized, an unsized whole referent of a unique borrow, or a leaf with a length on a tail path below the last pointer step (`pctx_ltail`) *(typing/place_puniq.v:2067)*
+**`pctx_uniq_bor_ok`** — the leaves `type_borrow_place_instr` borrows: sized, an unsized whole referent of a unique borrow, or a leaf with a length on a tail path below the last pointer step (`pctx_ltail`) *(typing/place_puniq.v:2058)*
 ```coq
 Definition pctx_uniq_bor_ok {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
   (syn_sized 𝔅 || (if pctx_uend K is Some _ then true else false) ||
   (if syn_kind 𝔅 is MKThin then false else true) && pctx_ltail K) && pctx_uexcl K.
 ```
 
-**`pctx_ltail`** — the hole is on a tail path below the last pointer step of a context, an owned pointer (the whole pointee included) or a unique borrow (a nonempty tail path), at any depth *(typing/place_puniq.v:1783)*
+**`pctx_ltail`** — the hole is on a tail path below the last pointer step of a context, an owned pointer (the whole pointee included) or a unique borrow (a nonempty tail path), at any depth *(typing/place_puniq.v:1799)*
 ```coq
 Fixpoint pctx_ltail {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
   match K with
@@ -9552,7 +9536,7 @@ Definition fhole_conv {𝔅} (al: bool) (lt lt': lty 𝔅) : Prop :=
       ltype_obown false false true iv lt' m (lty_pat lt') (lty_rfn lt' y ζm q) tπ' d g tid l.
 ```
 
-**`type_change_vplace_own_fat_instr`** — the pointee of a nested box below unique borrows converted at the box node (`fhole_conv`): in `Owned` mode, or at the whole referent of a unique borrow (`Uniq` mode); e.g. `OfTy (slice_ty ty)` ⇄ `SliceLty ty`, a struct with a slice tail ⇄ its fields, the tail ⇄ its slice place (G-b) *(typing/place_fat.v:2663)*
+**`type_change_vplace_own_fat_instr`** — the pointee of a nested box below unique borrows converted at the box node (`fhole_conv`): in `Owned` mode, or at the whole referent of a unique borrow (`Uniq` mode); e.g. `OfTy (slice_ty ty)` ⇄ `SliceLty ty`, a struct with a slice tail ⇄ its fields, the tail ⇄ its slice place (G-b) *(typing/place_fat.v:2611)*
 ```coq
 Lemma type_change_vplace_own_fat_instr {𝔄h ℭ 𝔄} E L I p (K: pctx (boxₛ ℭ) 𝔄) `{!PctxNoShr K}
     `{!PctxVRoot K} n (K2: pctx 𝔄h ℭ) `{!PctxOwnedPath K2} (lt lt': lty 𝔄h) :
@@ -9572,7 +9556,7 @@ Lemma type_change_vplace_own_fat_instr {𝔄h ℭ 𝔄} E L I p (K: pctx (boxₛ
 
 ### Read, move, write, memcpy
 
-**`type_read_place_instr`** — copy out of any readable place (a leaf, or a struct or the slice place of an array as a whole, `lty_rleaf_comp`: in `Owned` mode or at the whole referent of a unique borrow, or in a view at any hole, through boxes, nested unique borrows and shared references, `lty_not_rsv`) *(typing/place_read.v:1976)*
+**`type_read_place_instr`** — copy out of any readable place (a leaf, or a struct or the slice place of an array as a whole, `lty_rleaf_comp`: in `Owned` mode or at the whole referent of a unique borrow, or in a view at any hole, through boxes, nested unique borrows and shared references, `lty_not_rsv`) *(typing/place_read.v:1938)*
 ```coq
 Lemma type_read_place_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxVRoot K}
     (lt: lty 𝔅) (ty: type 𝔅) κs :
@@ -9586,7 +9570,7 @@ Lemma type_read_place_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxVRoot
     (λ post '-[x], post -[pctx_get K x.1; x]).
 ```
 
-**`type_move_place_instr`** — move out of a leaf at a movable position (`PctxMovable K`: an owned path, or opened contents below unique borrows; leaves `Moved ty`); below an unfolded union whose field has the hole in its region, a value with cells only if the unions of the path have no valid sibling of the hole's field (`PctxMoveOk K`) *(typing/place_own.v:1103)*
+**`type_move_place_instr`** — move out of a leaf at a movable position (`PctxMovable K`: an owned path, or opened contents below unique borrows; leaves `Moved ty`); below an unfolded union whose field has the hole in its region, a value with cells only if the unions of the path have no valid sibling of the hole's field (`PctxMoveOk K`) *(typing/place_own.v:1092)*
 ```coq
 Lemma type_move_place_instr {𝔅 𝔄} `{!Sized 𝔅} E L I p (K: pctx 𝔅 𝔄) `{!PctxVRoot K}
     `{!PctxMovable K}
@@ -9653,7 +9637,7 @@ Lemma type_memcpy_move_place_instr {𝔅d 𝔄d 𝔅 𝔄 𝔄d'} `{!Sized 𝔅}
 
 ### Share and borrow
 
-**`type_share_place_instr`** — create `&shr` to a place: a sized leaf, a struct or the slice place of an array as a whole (`lty_shrok`, it becomes `ShrBlocked lt α`; in `Owned` mode or at the whole referent of a unique borrow; in a view at any hole, `pctx_vcsleaf`; after `lty_num_skips lt` steps), or, below no shared reference, an unsized whole referent of a unique borrow or a leaf with a length on a tail path below the last pointer step (the whole pointee of a box, root or nested, `&*b`), or a leaf with a length on a tail path or on right parts of split slices below the first shared reference (`&*r`, `&s.data`, `&(*r)[1..]` for `r: &[T]`, `s: &S`, root or stored), or the whole pointee of a box below the first shared reference (`&**b` for `b: &Box<[T]>` or `b: &Box<dyn Tr>`; `pctx_shr_bor_ok`); program `skips (lty_num_skips lt) (&ˢ (pctx_vptr K p))` *(typing/place_fat.v:1523)*
+**`type_share_place_instr`** — create `&shr` to a place: a sized leaf, a struct or the slice place of an array as a whole (`lty_shrok`, it becomes `ShrBlocked lt α`; in `Owned` mode or at the whole referent of a unique borrow; in a view at any hole, `pctx_vcsleaf`; after `lty_num_skips lt` steps), or, below no shared reference, an unsized whole referent of a unique borrow or a leaf with a length on a tail path below the last pointer step (the whole pointee of a box, root or nested, `&*b`), or a leaf with a length on a tail path or on right parts of split slices below the first shared reference (`&*r`, `&s.data`, `&(*r)[1..]` for `r: &[T]`, `s: &S`, root or stored), or the whole pointee of a box below the first shared reference (`&**b` for `b: &Box<[T]>` or `b: &Box<dyn Tr>`; `pctx_shr_bor_ok`); program `skips (lty_num_skips lt) (&ˢ (pctx_vptr K p))` *(typing/place_fat.v:1471)*
 ```coq
 Lemma type_share_place_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxVRoot K}
     α (lt: lty 𝔅) (ty: type 𝔅) (lt': lty 𝔅) :
@@ -9684,7 +9668,7 @@ Lemma type_share_place_comp_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!Pct
       post -[(pctx_vloc K (lty_size lt) x.1, y); x] mask π).
 ```
 
-**`type_borrow_place_instr`** — create `&uniq` to a place (blocks it): a sized leaf, an unsized whole referent of a unique borrow, or a leaf with a length on a tail path below the last pointer step (the whole pointee of a box, root or nested, `&mut *b`, and the tails below it; `pctx_uniq_bor_ok`); program `&ᵘ (pctx_vptr K p)` *(typing/place_puniq.v:2161)*
+**`type_borrow_place_instr`** — create `&uniq` to a place (blocks it): a sized leaf, an unsized whole referent of a unique borrow, or a leaf with a length on a tail path below the last pointer step (the whole pointee of a box, root or nested, `&mut *b`, and the tails below it; `pctx_uniq_bor_ok`); program `&ᵘ (pctx_vptr K p)` *(typing/place_puniq.v:2152)*
 ```coq
 Lemma type_borrow_place_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
     α (ty: type 𝔅) :
@@ -9815,7 +9799,7 @@ Lemma llctx_lookup_there (x y: llctx_elt) L i :
   (x :: L) !! S i = Some y.
 ```
 
-**`pctx_gmovable`** — a sized leaf can be moved out of the hole (leaving `Moved`): no `&shr` or resolved-`&uniq` step, and every `&uniq` step followed deeper by an opened node before the hole, i.e. the hole is on an owned path or in opened contents below the innermost `&uniq` (`pctx_movable K := pctx_gmovable K true`; `PctxMovable K := pctx_movable K`, computed) *(typing/lpath.v:1104)*
+**`pctx_gmovable`** — a sized leaf can be moved out of the hole (leaving `Moved`): no `&shr` or resolved-`&uniq` step, and every `&uniq` step followed deeper by an opened node before the hole, i.e. the hole is on an owned path or in opened contents below the innermost `&uniq` (`pctx_movable K := pctx_gmovable K true`; `PctxMovable K := pctx_movable K`, computed) *(typing/lpath.v:1098)*
 ```coq
 Fixpoint pctx_gmovable {𝔅 𝔄} (K: pctx 𝔅 𝔄) (b: bool) : bool :=
   match K with
@@ -9840,7 +9824,7 @@ Class PctxMoveOk {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
   pctx_move_ok : PctxMoveNoCell K ∨ PctxUExcl K.
 ```
 
-**`pctx_xseen`** — a field step of an unfolded union on the path has the hole in its region (no pointer step between them) *(typing/pctx_acc.v:1372)*
+**`pctx_xseen`** — a field step of an unfolded union on the path has the hole in its region (no pointer step between them) *(typing/pctx_acc.v:1370)*
 ```coq
 Fixpoint pctx_xseen {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
   match K with
@@ -9868,45 +9852,53 @@ Lemma pctx_movable_equiv {𝔅 𝔄} `{!Sized 𝔅} (K: pctx 𝔅 𝔄) (ty: typ
 
 ### Two-phase borrows
 
-A two-phase borrow ([design_docs/two-phase-borrows.md]) borrows a place at `α` and, at once, shares its referent at `κ' ⊑ α` (a lifetime-logic reborrow of the borrow, shared): the value is a reservation `&rsv{α, κ'} ty`, the place becomes reserved-blocked `RsvBlocked ty α κ'`; both can read until `κ'` ends, then they become `&uniq{α} ty` and `UniqBlocked ty α`.
+A two-phase borrow ([design_docs/two-phase-p-design.md]) is a reservation, the pointer to the place as a raw pointer (the place is unchanged, in any state), and an activation, the mutable borrow of `type_borrow_place_instr` at the reserved pointer, whose specification requires the pointer to be the pointer to the place at activation.
 
-**`reserved_uniq_ty`** — `&rsv{κ, κ'} ty`: the refinement of `&uniq{κ} ty`; the shared view of the referent at `κ'`, a guard of the token of its prophecy variable, and the inheritance that gives back the body of the borrow when `κ'` ends *(typing/reserved_uniq.v:46)*
+**`type_reserve_place_instr`** — the reservation: the pointer to the hole of `K` (at the positions of `type_borrow_place_instr`, with the same program) as a raw pointer of the metadata kind of the hole, at the address and the metadata of the hole; the place is unchanged, whatever its state at the hole (not a slice node) *(typing/place_raw.v:76)*
 ```coq
-Program Definition reserved_uniq_ty {𝔄} (κ κ': lft) (ty: type 𝔄) : type (uniq_borₛ 𝔄) := …
+Lemma type_reserve_place_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
+    (lt: lty 𝔅) :
+  pctx_uniq_bor_ok K →
+  ¬ lty_snode lt →
+  lctx_lft_alive E L (pctx_lft K) →
+  typed_instr E L I
+    +[p ◁ₗ pctx_plug K lt]
+    (&ᵘ (pctx_vptr K p))
+    (λ w, +[w ◁ᵥ rptr_ty (syn_kind 𝔅); p ◁ₗ pctx_plug K lt])
+    (λ post '-[x], λ mask π,
+      post -[(pctx_vloc K (syn_bsize 𝔅) x.1, syn_pmeta (pctx_get K x.1)); x] mask π).
 ```
 
-**`type_two_phase_borrow_place_instr`** — create a reservation to a place (reserved-blocks it), at the positions of `type_borrow_place_instr`, with the same program and specification *(typing/place_two_phase.v:499)*
+**`type_activate_place_instr`** — the activation: `type_borrow_place_instr` with the pointer taken from the reservation `w`; the specification requires `w` to be the pointer to the hole at the value of the place *(typing/place_raw.v:145)*
 ```coq
-Lemma type_two_phase_borrow_place_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
-    `{!PctxVRoot K} α κ' (ty: type 𝔅) :
+Lemma type_activate_place_instr {𝔅 𝔄} E L I p w (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
+    α (ty: type 𝔅) :
   pctx_uniq_bor_ok K →
   elctx_sat E L (ty_outlives_E ty α) →
   lctx_lft_incl E L α (pctx_blft K) →
-  lctx_lft_incl E L κ' α →
-  lctx_lft_alive E L (pctx_lft K ⊓ pctx_balv K α ⊓ κ') →
+  lctx_lft_alive E L (pctx_lft K ⊓ pctx_balv K α) →
   typed_instr E L I
-    +[p ◁ₗ pctx_plug K (OfTy ty)]
-    (&ᵘ (pctx_vptr K p))
-    (λ w, +[w ◁ᵥ &rsv{α, κ'} ty; p ◁ₗ pctx_plug K (RsvBlocked ty α κ')])
-    (λ post '-[x], λ mask π, ∀ m1: ~~ (uniq_borₛ 𝔅),
-      uniq_bor_current m1 = pctx_get K x.1 →
-      post -[m1; (x.1, (pctx_vpath K, uniq_bor_ξi m1) :: x.2)] mask π).
+    +[w ◁ᵥ rptr_ty (syn_kind 𝔅); p ◁ₗ pctx_plug K (OfTy ty)]
+    (&ᵘ w)
+    (λ w', +[w' ◁ᵥ &uniq{α} ty; p ◁ₗ pctx_plug K (UniqBlocked ty α)])
+    (λ post '-[a; x], λ mask π,
+      a = (pctx_vloc K (lty_size (OfTy ty)) x.1, syn_pmeta (pctx_get K x.1)) ∧
+      ∀ m1: ~~ (uniq_borₛ 𝔅), uniq_bor_current m1 = pctx_get K x.1 →
+        post -[m1; (x.1, (pctx_vpath K, uniq_bor_ξi m1) :: x.2)] mask π).
 ```
 
-**`tctx_reserved_uniq_shr`** — a reservation gives a shared reference to the current value of the referent at `κ'` *(typing/reserved_uniq.v:182)*
+**`tctx_shr_to_rptr`** — a shared reference is a raw pointer to its referent (a reservation of a projection inside a shared-blocked leaf: a shared reborrow of the projection, `type_share_proj_instr`, cast to a raw pointer) *(typing/place_raw.v:188)*
 ```coq
-Lemma tctx_reserved_uniq_shr {𝔄} E L κ κ' (ty: type 𝔄) p :
+Lemma tctx_shr_to_rptr {𝔄} p κ (ty: type 𝔄) E L :
   tctx_incl E L
-    +[p ◁ᵥ &rsv{κ, κ'} ty]
-    +[p ◁ᵥ &rsv{κ, κ'} ty; p ◁ᵥ &shr{κ'} ty]
-    (λ post '-[a], post -[a; (uniq_bor_loc a, uniq_bor_current a)]).
+    +[p ◁ᵥ &shr{κ} ty]
+    +[p ◁ᵥ rptr_ty (syn_kind 𝔄)]
+    (λ post '-[r], post -[(r.1, syn_pmeta r.2)]).
 ```
-
-A reserved-blocked leaf is read (`lty_rleaf_rsvblk` of `lty_rleaf`, while `κ'` is alive; not below a resolved unique borrow, `pctx_rleaf`) and shared (`lty_sleaf_rsvblk` of `lty_sleaf`, at `α ⊑ κ'`) by `type_read_place_instr` and `type_share_place_instr`.
 
 ### Unblocking
 
-Giving back a shared-blocked, reserved-blocked or drop-blocked place after its lifetime.
+Giving back a shared-blocked or drop-blocked place after its lifetime.
 
 **`unblock_tctx_vplace_shr_deep`** — unblock a shared-blocked place `ShrBlocked lt α` after `α` to `lt`, at the same value, in either mode (also the whole referent of a unique borrow) *(typing/place_share_comp.v:3215)*
 ```coq
@@ -9960,31 +9952,7 @@ with slty_cunblk (α: lft) : ∀ 𝔄, lty 𝔄 → lty 𝔄 → Prop :=
     slty_cunblk α _ (ConcatLty l r px) (ConcatLty l' r' px).
 ```
 
-**`unblock_tctx_reserved_uniq`** — when `κ'` ends, `&rsv{κ, κ'} ty` becomes `&uniq{κ} ty` at the same value *(typing/reserved_uniq.v:161)*
-```coq
-Lemma unblock_tctx_reserved_uniq {𝔄 𝔄l 𝔄l'} E L κ κ' (ty: type 𝔄) p
-    (T: tctx 𝔄l) (T': tctx 𝔄l') f :
-  unblock_tctx E L κ' T T' f →
-  unblock_tctx E L κ'
-    (p ◁ᵥ &rsv{κ, κ'} ty +:: T)
-    (p ◁ᵥ &uniq{κ} ty +:: T')
-    (λ π '(a -:: xl), λ '(a' -:: xl'), a' = a ∧ f π xl xl').
-```
-
-**`unblock_tctx_vplace_rsv_deep`** — when `κ'` ends, the reserved-blocked place becomes `UniqBlocked ty α`, at the same refinement (in either mode) *(typing/place_two_phase.v:567)*
-```coq
-Lemma unblock_tctx_vplace_rsv_deep {𝔅 𝔄 𝔄l 𝔄l'} p α κ' (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
-    `{!PctxVRoot K} (ty: type 𝔅) (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
-  lctx_lft_alive E L (pctx_lft K) →
-  lctx_lft_incl E L α (pctx_blft K) →
-  unblock_tctx E L κ' T T' f →
-  unblock_tctx E L κ'
-    (p ◁ₗ pctx_plug K (RsvBlocked ty α κ') +:: T)
-    (p ◁ₗ pctx_plug K (UniqBlocked ty α) +:: T')
-    (λ π '(x -:: xl), λ '(x' -:: xl'), x' = x ∧ f π xl xl').
-```
-
-**`unblock_tctx_oplace_drop`** — when `α` ends, a drop-blocked leaf `DropBlocked ty α` of a place rooted at an owned location becomes `Moved ty`, at the same value (its cells dropped); the unions of the path have no valid sibling of the hole's field (`PctxUExcl K`, as `unblock_tctx_oplace`) *(typing/place_own.v:925)*
+**`unblock_tctx_oplace_drop`** — when `α` ends, a drop-blocked leaf `DropBlocked ty α` of a place rooted at an owned location becomes `Moved ty`, at the same value (its cells dropped); the unions of the path have no valid sibling of the hole's field (`PctxUExcl K`, as `unblock_tctx_oplace`) *(typing/place_own.v:914)*
 ```coq
 Lemma unblock_tctx_oplace_drop {𝔅 𝔄 𝔄l 𝔄l'} p n α (K: pctx 𝔅 𝔄) `{!PctxOwnedPath K} `{!PctxUExcl K}
     (ty: type 𝔅) (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
@@ -10145,21 +10113,21 @@ Lemma vroot_res_uniq_cpd {𝔄} `{!Sized 𝔄} E L κ (lt: lty 𝔄) :
       prfn_den (lty_rfn lt (uniq_bor_current x) ζm []) π).
 ```
 
-**`lty_resolve_slice`** — a slice place of folded elements is resolved elementwise *(typing/place_resolve.v:768)*
+**`lty_resolve_slice`** — a slice place of folded elements is resolved elementwise *(typing/place_resolve.v:767)*
 ```coq
 Lemma lty_resolve_slice {𝔅} `{!Sized 𝔅} E L (ty: type 𝔅) Φ :
   resolve E L ty Φ →
   lty_resolve E L (SliceLty ty) (λ xs π, Forall (λ x, Φ x π) xs).
 ```
 
-**`lty_resolve_array`** — an array place (`ArrayLty`) is resolved elementwise *(typing/place_resolve.v:1904)*
+**`lty_resolve_array`** — an array place (`ArrayLty`) is resolved elementwise *(typing/place_resolve.v:1903)*
 ```coq
 Lemma lty_resolve_array {𝔄} E L n (lt: lty 𝔄) Φ :
   lty_resolve E L lt Φ →
   lty_resolve E L (ArrayLty n lt) (λ xs π, Forall (λ x, Φ x π) xs).
 ```
 
-**`lty_resolve_concat`** — a split slice place is resolved by its parts (slice place types, `lty_rsshape`) *(typing/place_resolve.v:1912)*
+**`lty_resolve_concat`** — a split slice place is resolved by its parts (slice place types, `lty_rsshape`) *(typing/place_resolve.v:1911)*
 ```coq
 Lemma lty_resolve_concat {𝔄} E L (lt1 lt2: lty (sliceₛ 𝔄)) px Φ1 Φ2 :
   lty_rsshape lt1 →
@@ -10170,14 +10138,14 @@ Lemma lty_resolve_concat {𝔄} E L (lt1 lt2: lty (sliceₛ 𝔄)) px Φ1 Φ2 :
     Φ1 (take (px_len px (length xs)) xs) π ∧ Φ2 (drop (px_len px (length xs)) xs) π).
 ```
 
-**`lty_resolve_struct`** — a struct place, also with an unsized tail, is resolved fieldwise *(typing/place_resolve.v:1881)*
+**`lty_resolve_struct`** — a struct place, also with an unsized tail, is resolved fieldwise *(typing/place_resolve.v:1880)*
 ```coq
 Lemma lty_resolve_struct {𝔄l} E L Lay u (lts: hlist lty 𝔄l) Φl :
   HForall_1 (λ _ lt Φ, lty_resolve E L lt Φ) lts Φl →
   lty_resolve E L (GStructLty Lay u lts) (λ x π, fields_rslv_pred Φl x π).
 ```
 
-**`lty_resolve_own`** — a box node is resolved by its pointee (at a fat position) *(typing/place_resolve.v:1896)*
+**`lty_resolve_own`** — a box node is resolved by its pointee (at a fat position) *(typing/place_resolve.v:1895)*
 ```coq
 Lemma lty_resolve_own {𝔄} E L n (lt: lty 𝔄) Φ :
   lty_resolve E L lt Φ →
@@ -10223,7 +10191,7 @@ Lemma tctx_drop_vplace_uniq {𝔄} E L p κ (lt: lty 𝔄) :
       post -[] mask π).
 ```
 
-**`type_giveup_vplace_uniq_instr`** — give up a unique-borrow place in a step (any referent with no opened node, `lty_no_opened`, blocked whole referents included; partial resolution): the final value is the denotation of the referent *(typing/place_res_rslv.v:992)*
+**`type_giveup_vplace_uniq_instr`** — give up a unique-borrow place in a step (any referent with no opened node, `lty_no_opened`, blocked whole referents included; partial resolution): the final value is the denotation of the referent *(typing/place_res_rslv.v:991)*
 ```coq
 Lemma type_giveup_vplace_uniq_instr {𝔄} E L I p κ (lt: lty 𝔄) :
   lctx_lft_alive E L κ →
@@ -10240,7 +10208,7 @@ Lemma type_giveup_vplace_uniq_instr {𝔄} E L I p κ (lt: lty 𝔄) :
 
 ### Basic drops
 
-**`type_drop_oplace_instr`** — drop an owned place *(typing/place_resolve.v:1992)*
+**`type_drop_oplace_instr`** — drop an owned place *(typing/place_resolve.v:1991)*
 ```coq
 Lemma type_drop_oplace_instr {𝔄} E L I p n (nz: Z) {az: Z} (lt: lty 𝔄) Φ :
   lty_freeb lt = true →
@@ -10255,7 +10223,7 @@ Lemma type_drop_oplace_instr {𝔄} E L I p n (nz: Z) {az: Z} (lt: lty 𝔄) Φ 
     (λ post '-[x], λ mask π, Φ x.1.2 π → post -[] mask π).
 ```
 
-**`type_uninit_oplace_instr`** — forget the contents of an owned place *(typing/place_resolve.v:1520)*
+**`type_uninit_oplace_instr`** — forget the contents of an owned place *(typing/place_resolve.v:1519)*
 ```coq
 Lemma type_uninit_oplace_instr {𝔄} E L I p n (lt: lty 𝔄) Φ :
   lty_freeb lt = true →
@@ -10269,7 +10237,7 @@ Lemma type_uninit_oplace_instr {𝔄} E L I p n (lt: lty 𝔄) Φ :
       ∀ bs, length bs = n → post -[(((x.1.1.1, inr <$> bs), ()), [])] mask π).
 ```
 
-**`type_drop_oplace_fat_instr`** — drop an owned place of an unsized type (a slice place, a trait object, a struct with an unsized tail): its block at the size computed from the metadata of the root pointer (`root_size_expr`, MiniRust's `ComputeSize`) (nested-box-slice-places.md, N5 (a)) *(typing/place_resolve.v:1501)*
+**`type_drop_oplace_fat_instr`** — drop an owned place of an unsized type (a slice place, a trait object, a struct with an unsized tail): its block at the size computed from the metadata of the root pointer (`root_size_expr`, MiniRust's `ComputeSize`) (nested-box-slice-places.md, N5 (a)) *(typing/place_resolve.v:1500)*
 ```coq
 Lemma type_drop_oplace_fat_instr {𝔄} E L I p n (lt: lty 𝔄) Φ :
   syn_kind 𝔄 ≠ MKThin →
@@ -10283,7 +10251,7 @@ Lemma type_drop_oplace_fat_instr {𝔄} E L I p n (lt: lty 𝔄) Φ :
     (λ post '-[x], λ mask π, Φ x.1.2 π → post -[] mask π).
 ```
 
-**`type_drop_oplace_fat_deep_instr`** — the same, resolving nested unique borrows (`lty_rslv`) *(typing/place_resolve.v:1975)*
+**`type_drop_oplace_fat_deep_instr`** — the same, resolving nested unique borrows (`lty_rslv`) *(typing/place_resolve.v:1974)*
 ```coq
 Lemma type_drop_oplace_fat_deep_instr {𝔄} E L I p n (lt: lty 𝔄) Φ :
   syn_kind 𝔄 ≠ MKThin →
@@ -10297,7 +10265,7 @@ Lemma type_drop_oplace_fat_deep_instr {𝔄} E L I p n (lt: lty 𝔄) Φ :
     (λ post '-[x], λ mask π, Φ x.1.2 x.2 [] π → post -[] mask π).
 ```
 
-**`lty_mfreeb`** — the memory of a place at a position of given metadata is owned (slice place types and struct tails included; the children at static positions `lty_freeb`) *(typing/place_resolve.v:295)*
+**`lty_mfreeb`** — the memory of a place at a position of given metadata is owned (slice place types and struct tails included; the children at static positions `lty_freeb`) *(typing/place_resolve.v:294)*
 ```coq
 Fixpoint lty_mfreeb {𝔄} (lt: lty 𝔄) : bool :=
   match lt with
@@ -10319,7 +10287,7 @@ Fixpoint lty_mfreeb {𝔄} (lt: lty 𝔄) : bool :=
   | AsSliceLty _ _ lt' => lty_mfreeb lt'
   (* Not supported: an unfolded union is folded back before its memory is freed. *)
   | UnionLty _ _ _ => false
-  | UniqBlocked _ _ | ShrBlocked _ _ | RsvBlocked _ _ _ | DropBlocked _ _ => false
+  | UniqBlocked _ _ | ShrBlocked _ _ | DropBlocked _ _ => false
   (* Only below unique borrows. *)
   | OpenedLty _ _ _ _ => false
   (* Not supported: a part seen as an array is seen as a slice part before its memory is
@@ -10331,25 +10299,25 @@ Fixpoint lty_mfreeb {𝔄} (lt: lty 𝔄) : bool :=
   end.
 ```
 
-**`lty_freeb`** — the memory of a sized place is owned (the premise of the drop rules of sized places) *(typing/place_resolve.v:326)*
+**`lty_freeb`** — the memory of a sized place is owned (the premise of the drop rules of sized places) *(typing/place_resolve.v:325)*
 ```coq
 Definition lty_freeb {𝔄} (lt: lty 𝔄) : bool := lty_sized lt && lty_mfreeb lt.
 ```
 
-**`own_freeb`** — the pointee of a box node is freed with the place: its memory is owned and, for a sized pointee, the block has its size *(typing/place_resolve.v:347)*
+**`own_freeb`** — the pointee of a box node is freed with the place: its memory is owned and, for a sized pointee, the block has its size *(typing/place_resolve.v:346)*
 ```coq
 Definition own_freeb {𝔄} (n: nat) (lt: lty 𝔄) : bool :=
   lty_mfreeb lt && (if lty_sized lt then bool_decide (n = lty_size lt) else true).
 ```
 
-**`size_expr`** — the size of the pointee of a pointer in memory: static, or `SizeOfOp` (`lm_strategy`) of the loaded metadata (the length of a slice, or the vtable of a trait object) *(typing/place_resolve.v:793)*
+**`size_expr`** — the size of the pointee of a pointer in memory: static, or `SizeOfOp` (`lm_strategy`) of the loaded metadata (the length of a slice, or the vtable of a trait object) *(typing/place_resolve.v:792)*
 ```coq
 Definition size_expr (𝔄: syn_type) (e: expr) : expr :=
   if syn_sized 𝔄 then #(syn_bsize 𝔄)
   else UnOp (SizeOfOp (lm_strategy (syn_meta 𝔄))) (Proj 1 (Load Na1Ord (ptr_mty (syn_kind 𝔄)) e)).
 ```
 
-**`drop_boxes`** — the program freeing the pointees of the box nodes of a place *(typing/place_resolve.v:805)*
+**`drop_boxes`** — the program freeing the pointees of the box nodes of a place *(typing/place_resolve.v:804)*
 ```coq
 Fixpoint drop_boxes {𝔄} (lt: lty 𝔄) (e: expr) : expr :=
   match lt with
@@ -10378,7 +10346,7 @@ Fixpoint drop_boxes {𝔄} (lt: lty 𝔄) (e: expr) : expr :=
   end.
 ```
 
-**`ls_size_align_msize`** — MiniRust's `ComputeSize` of the layout of a type at the metadata of a valid pointee is its size `syn_msize` *(typing/ltype.v:5234)*
+**`ls_size_align_msize`** — MiniRust's `ComputeSize` of the layout of a type at the metadata of a valid pointee is its size `syn_msize` *(typing/ltype.v:5164)*
 ```coq
 Lemma ls_size_align_msize vtl 𝔄 pm l :
   syn_vsized 𝔄 →
@@ -10444,7 +10412,7 @@ Lemma type_forget_oplace_uninit_gen_instr {𝔅 𝔄} E L I p n (K: pctx 𝔅 �
         (x.1.1, pctx_reset K x.1.2 (uninit_of (pctx_get K x.1.2))) 0 (inr <$> bs), x.2)] mask π).
 ```
 
-**`lty_forget`** — side condition of the forget rules and of the overwrites (`pctx_wty`): the place owns its bytes (no blocked, shared-blocked or reserved-blocked leaf outside the pointees of its pointers); no slice places *(typing/pctx_acc.v:70)*
+**`lty_forget`** — side condition of the forget rules and of the overwrites (`pctx_wty`): the place owns its bytes (no blocked or shared-blocked leaf outside the pointees of its pointers); no slice places *(typing/pctx_acc.v:70)*
 ```coq
 Fixpoint lty_forget {𝔄} (lt: lty 𝔄) : Prop :=
   match lt with
@@ -10722,7 +10690,7 @@ Lemma tctx_own_to_oplace_gen {𝔄} E L p n (ty: type 𝔄) :
     (λ post '-[a], post -[(a, [])]).
 ```
 
-**`tctx_unfold_oplace_own`** — a box inside an owned place (below one owned pointer) unfolded into its node; its pointee sized or with a length *(typing/place_own.v:712)*
+**`tctx_unfold_oplace_own`** — a box inside an owned place (below one owned pointer) unfolded into its node; its pointee sized or with a length *(typing/place_own.v:701)*
 ```coq
 Lemma tctx_unfold_oplace_own {𝔅 𝔄} E L p n' (K: pctx (boxₛ 𝔅) 𝔄) `{!PctxOwnedPath K} n (ty: type 𝔅)
     :
@@ -10790,7 +10758,7 @@ Lemma tctx_oplace_slice_to_ofty {𝔄} `{!Sized 𝔄} E L p n (ty: type 𝔄) :
     (λ post '-[x], post -[(x.1, [])]).
 ```
 
-**`tctx_oplace_change_fhole`** — `tctx_oplace_change_hole` with the validity of the metadata of a hole at a fat position (the root's, `oroot_ok`); the change keeps the bytes and masks of the hole (`hole_keep`); the frame does not see the hole (`pctx_xseen K = false`, true at every fat position: the hole is at the backend `[]`) *(typing/place_fat.v:1905)*
+**`tctx_oplace_change_fhole`** — `tctx_oplace_change_hole` with the validity of the metadata of a hole at a fat position (the root's, `oroot_ok`); the change keeps the bytes and masks of the hole (`hole_keep`); the frame does not see the hole (`pctx_xseen K = false`, true at every fat position: the hole is at the backend `[]`) *(typing/place_fat.v:1853)*
 ```coq
 Lemma tctx_oplace_change_fhole {𝔅 𝔄} E L p n (K: pctx 𝔅 𝔄) `{!PctxOwnedPath K} (lt lt': lty 𝔅) :
   syn_nslice 𝔅 →
@@ -10814,7 +10782,7 @@ Lemma tctx_oplace_change_fhole {𝔅 𝔄} E L p n (K: pctx 𝔅 𝔄) `{!PctxOw
 
 #### Structs with an unsized tail
 
-**`type_unfold_vplace_tstruct_instr`** — the whole referent `OfTy S` of a unique borrow unfolded into the place of its head fields and of its tail as a leaf at a fat position (`tstruct_fplace`, stepwise) *(typing/place_fat.v:1757)*
+**`type_unfold_vplace_tstruct_instr`** — the whole referent `OfTy S` of a unique borrow unfolded into the place of its head fields and of its tail as a leaf at a fat position (`tstruct_fplace`, stepwise) *(typing/place_fat.v:1705)*
 ```coq
 Lemma type_unfold_vplace_tstruct_instr {𝔄l 𝔅 𝔄} `{!Sized 𝔅} E L I p H
     (K: pctx (tstructₛ H (𝔄l ++ [sliceₛ 𝔅])) 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
@@ -10828,7 +10796,7 @@ Lemma type_unfold_vplace_tstruct_instr {𝔄l 𝔅 𝔄} `{!Sized 𝔅} E L I p 
     (λ post '-[x], post -[x]).
 ```
 
-**`type_fold_vplace_tstruct_instr`** — and back *(typing/place_fat.v:1785)*
+**`type_fold_vplace_tstruct_instr`** — and back *(typing/place_fat.v:1733)*
 ```coq
 Lemma type_fold_vplace_tstruct_instr {𝔄l 𝔅 𝔄} `{!Sized 𝔅} E L I p H
     (K: pctx (tstructₛ H (𝔄l ++ [sliceₛ 𝔅])) 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
@@ -10842,7 +10810,7 @@ Lemma type_fold_vplace_tstruct_instr {𝔄l 𝔅 𝔄} `{!Sized 𝔅} E L I p H
     (λ post '-[x], post -[x]).
 ```
 
-**`tctx_unfold_oplace_tstruct`** — the leaf `OfTy S` of a struct with a slice tail at a fat position of an owned place unfolded into its head fields and its tail as a leaf (`tstruct_fplace`; a box of `S` with `tctx_own_to_oplace_gen`) *(typing/place_fat.v:2092)*
+**`tctx_unfold_oplace_tstruct`** — the leaf `OfTy S` of a struct with a slice tail at a fat position of an owned place unfolded into its head fields and its tail as a leaf (`tstruct_fplace`; a box of `S` with `tctx_own_to_oplace_gen`) *(typing/place_fat.v:2040)*
 ```coq
 Lemma tctx_unfold_oplace_tstruct {𝔄l 𝔅 𝔄} `{!Sized 𝔅} E L p n H
     (K: pctx (tstructₛ H (𝔄l ++ [sliceₛ 𝔅])) 𝔄) `{!PctxOwnedPath K} (tyl: typel 𝔄l) (ty: type 𝔅) :
@@ -10853,7 +10821,7 @@ Lemma tctx_unfold_oplace_tstruct {𝔄l 𝔅 𝔄} `{!Sized 𝔅} E L p n H
     (λ post '-[x], post -[x]).
 ```
 
-**`tctx_fold_oplace_tstruct`** — and back *(typing/place_fat.v:2120)*
+**`tctx_fold_oplace_tstruct`** — and back *(typing/place_fat.v:2068)*
 ```coq
 Lemma tctx_fold_oplace_tstruct {𝔄l 𝔅 𝔄} `{!Sized 𝔅} E L p n H
     (K: pctx (tstructₛ H (𝔄l ++ [sliceₛ 𝔅])) 𝔄) `{!PctxOwnedPath K} (tyl: typel 𝔄l) (ty: type 𝔅) :
@@ -10864,7 +10832,7 @@ Lemma tctx_fold_oplace_tstruct {𝔄l 𝔅 𝔄} `{!Sized 𝔅} E L p n H
     (λ post '-[x], post -[x]).
 ```
 
-**`tctx_oplace_tstruct_tail_to_slice`** — in place at a fat position of an owned place, the tail leaf `OfTy (slice_ty ty)` of a struct as the slice place of its elements (any, also blocked, head fields; the alignment from the struct's padding) *(typing/place_fat.v:2333)*
+**`tctx_oplace_tstruct_tail_to_slice`** — in place at a fat position of an owned place, the tail leaf `OfTy (slice_ty ty)` of a struct as the slice place of its elements (any, also blocked, head fields; the alignment from the struct's padding) *(typing/place_fat.v:2281)*
 ```coq
 Lemma tctx_oplace_tstruct_tail_to_slice {𝔄lb 𝔅 𝔄} `{!Sized 𝔅} E L p n H
     (K: pctx (tstructₛ H (𝔄lb ++ [sliceₛ 𝔅])) 𝔄) `{!PctxOwnedPath K} (lb: hlist lty 𝔄lb)
@@ -10876,7 +10844,7 @@ Lemma tctx_oplace_tstruct_tail_to_slice {𝔄lb 𝔅 𝔄} `{!Sized 𝔅} E L p 
     (λ post '-[x], post -[x]).
 ```
 
-**`tctx_oplace_tstruct_slice_to_tail`** — and back *(typing/place_fat.v:2361)*
+**`tctx_oplace_tstruct_slice_to_tail`** — and back *(typing/place_fat.v:2309)*
 ```coq
 Lemma tctx_oplace_tstruct_slice_to_tail {𝔄lb 𝔅 𝔄} `{!Sized 𝔅} E L p n H
     (K: pctx (tstructₛ H (𝔄lb ++ [sliceₛ 𝔅])) 𝔄) `{!PctxOwnedPath K} (lb: hlist lty 𝔄lb)
@@ -10888,7 +10856,7 @@ Lemma tctx_oplace_tstruct_slice_to_tail {𝔄lb 𝔅 𝔄} `{!Sized 𝔅} E L p 
     (λ post '-[x], post -[x]).
 ```
 
-**`type_uniq_tstruct_tail_to_slice_instr`** — the same at the whole referent of a unique borrow (simple, unblocked head fields) *(typing/place_fat.v:2574)*
+**`type_uniq_tstruct_tail_to_slice_instr`** — the same at the whole referent of a unique borrow (simple, unblocked head fields) *(typing/place_fat.v:2522)*
 ```coq
 Lemma type_uniq_tstruct_tail_to_slice_instr {𝔄lb 𝔅 𝔄} `{!Sized 𝔅} E L I p H
     (K: pctx (tstructₛ H (𝔄lb ++ [sliceₛ 𝔅])) 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
@@ -10903,7 +10871,7 @@ Lemma type_uniq_tstruct_tail_to_slice_instr {𝔄lb 𝔅 𝔄} `{!Sized 𝔅} E 
     (λ post '-[x], post -[x]).
 ```
 
-**`type_uniq_tstruct_slice_to_tail_instr`** — and back *(typing/place_fat.v:2614)*
+**`type_uniq_tstruct_slice_to_tail_instr`** — and back *(typing/place_fat.v:2562)*
 ```coq
 Lemma type_uniq_tstruct_slice_to_tail_instr {𝔄lb 𝔅 𝔄} `{!Sized 𝔅} E L I p H
     (K: pctx (tstructₛ H (𝔄lb ++ [sliceₛ 𝔅])) 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
@@ -10957,7 +10925,7 @@ Definition uleaves {𝔄l} (tyl: typel 𝔄l) (vm: list bool) : hlist (λ 𝔄, 
   uofty (usel tyl vm).
 ```
 
-**`uapart`** — the valid fields of `vm` that may embed cells are apart (field ranges) from the other valid fields of `vm` *(typing/ltype.v:2242)*
+**`uapart`** — the valid fields of `vm` that may embed cells are apart (field ranges) from the other valid fields of `vm` *(typing/ltype.v:2214)*
 ```coq
 Definition uapart (UL: union_layout) (𝔅l: syn_typel) (vm: list bool) : Prop :=
   ∀ i j: fin (length 𝔅l), i ≠ j → vm !! fin_to_nat i = Some true →
@@ -11349,7 +11317,7 @@ Lemma type_sum_sumany_vplace_skips_instr {EL 𝔄l 𝔄} E L I p (K: pctx (enum�
     (λ post '-[x], post -[x]).
 ```
 
-**`lty_vnrc`** — the receipts of a place rooted at a value (the root pointer is not a level) *(typing/lpath.v:4454)*
+**`lty_vnrc`** — the receipts of a place rooted at a value (the root pointer is not a level) *(typing/lpath.v:4444)*
 ```coq
 Definition lty_vnrc {𝔄} (lt: lty 𝔄) : nat :=
   match lt with OwnPtrLty _ lt' => lty_num_receipts lt' 0 0 | lt' => lty_num_receipts lt' 0 0 end.
@@ -11540,11 +11508,11 @@ An array place `OfTy (array_ty n ty)` is viewed as a slice (`AsSliceLty n ty (Sl
 
 Below a shared reference the place types of the referent are a view: `lty_vin` records the facts of the slice places (split points in bounds, a path's value a `usize`, the fold equations `pctx_feq`). The shared view of a slice node is that of its elements (`node_view`, `slice_view`), so the slice steps are pushed through by `shr_pctx_view`. The rules are pure changes of the view of the root `p ◁ₗ ShrLty (K[lt]) κ`, at any hole of `K`.
 
-**`lty_vin`** — the variants and slice facts of a view *(typing/ltype.v:988)*
+**`lty_vin`** — the variants and slice facts of a view *(typing/ltype.v:979)*
 ```coq
 Fixpoint lty_vin {𝔄} (lt: lty 𝔄) : ~~𝔄 → Prop :=
   match lt in lty 𝔄 return ~~𝔄 → Prop with
-  | OfTy _ | UniqBlocked _ _ | RsvBlocked _ _ _ | OfRes _ | Moved _ | DropBlocked _ _
+  | OfTy _ | UniqBlocked _ _ | OfRes _ | Moved _ | DropBlocked _ _
   | MaybeMoved _ _ => λ _, True
   | ShrBlocked lt _ => lty_vin lt
   | UniqLty lt _ | ResUniqLty lt _ => λ x, lty_vin lt (uniq_bor_current x)
@@ -11737,7 +11705,7 @@ Fixpoint pctx_concats {𝔅 𝔄} (Ks: pctx 𝔅 𝔄) : Prop :=
   end.
 ```
 
-**`lty_ufeq`** — the facts recorded by the `Uniq` interpretation of a compound place (the fold equations of `AsSliceLty`) *(typing/ltype.v:963)*
+**`lty_ufeq`** — the facts recorded by the `Uniq` interpretation of a compound place (the fold equations of `AsSliceLty`) *(typing/ltype.v:954)*
 ```coq
 Definition lty_ufeq {𝔄} (lt: lty 𝔄) : Prop :=
   match lt with
@@ -12023,7 +11991,7 @@ Lemma type_case_oplace_res {EL 𝔄l 𝔄 𝔅l 𝔇} `{!Sized 𝔄} E L I (C: c
       (trl -!! i) post (x -:: cl))%type.
 ```
 
-**`type_drop_oplace_res_instr`** — drop a resolved place *(typing/place_res_ops.v:4213)*
+**`type_drop_oplace_res_instr`** — drop a resolved place *(typing/place_res_ops.v:4192)*
 ```coq
 Lemma type_drop_oplace_res_instr {𝔄} E L I p n (nz: Z) {az: Z} (lt: lty 𝔄) :
   lty_freeb lt = true →
@@ -12446,7 +12414,7 @@ Fixpoint pctx_meq {𝔅 ℭ} (K': pctx 𝔅 ℭ) : ∀ {𝔄}, pctx ℭ 𝔄 →
   end.
 ```
 
-**`proj_rd`** — the case of the read at a projection: an unblocked leaf `OfTy T` unfolded along `pjs` by `proj_unf` (`prd_unf`; the value of the place may change as `pctx_meq K' K`), or a leaf that is shared at some `α` without change (`pctx_sleaf E L K α lt T lt`: a shared-blocked leaf `ShrBlocked T β`, a leaf below a shared reference or in a view), read through its shared view along `proj_ctx` (`prd_shr`; the value unchanged); with the number `c` of leading `Skip`s the read needs *(typing/place_proj_rules.v:1024)*
+**`proj_rd`** — the case of the read at a projection: an unblocked leaf `OfTy T` unfolded along `pjs` by `proj_unf` (`prd_unf`; the value of the place may change as `pctx_meq K' K`), or a leaf that is shared at some `α` without change (`pctx_sleaf E L K α lt T lt`: a shared-blocked leaf `ShrBlocked T β`, a leaf below a shared reference or in a view), read through its shared view along `proj_ctx` (`prd_shr`; the value unchanged); with the number `c` of leading `Skip`s the read needs *(typing/place_proj_rules.v:1025)*
 ```coq
 Inductive proj_rd (E: elctx) (L: llctx) {𝔄 ℭ} (K: pctx ℭ 𝔄) : lty ℭ → list proj → type ℭ →
     ∀ {𝔅}, pctx 𝔅 ℭ → type 𝔅 → (list nat → ~~ℭ → ~~𝔅) → (list nat → ~~ℭ → Prop) →
@@ -12463,7 +12431,7 @@ Inductive proj_rd (E: elctx) (L: llctx) {𝔄 ℭ} (K: pctx ℭ 𝔄) : lty ℭ 
     proj_rd E L K lt pjs T K' ty g o (λ x x', x' = x) (S (lty_num_skips lt)).
 ```
 
-**`type_read_proj_instr`** — copying the value at a projection, by the case of the leaf (`proj_rd`); the place type unchanged and the leaf not blocked, the index elements given back; one read at the address of the place of the projection, program `skips n (!ᶜ{ty_mty ty} (pe_addr (proj_place K K' p)))` (`c ≤ n`; the unfolding and the folding back are ghost) *(typing/place_proj_rules.v:1048)*
+**`type_read_proj_instr`** — copying the value at a projection, by the case of the leaf (`proj_rd`); the place type unchanged and the leaf not blocked, the index elements given back; one read at the address of the place of the projection, program `skips n (!ᶜ{ty_mty ty} (pe_addr (proj_place K K' p)))` (`c ≤ n`; the unfolding and the folding back are ghost) *(typing/place_proj_rules.v:1049)*
 ```coq
 Lemma type_read_proj_instr {𝔄 ℭ 𝔅} E L I p (K: pctx ℭ 𝔄) `{!PctxVRoot K} (lt: lty ℭ) pjs
     (T: type ℭ) (K': pctx 𝔅 ℭ) (ty: type 𝔅) g o m c n e :
@@ -12479,7 +12447,7 @@ Lemma type_read_proj_instr {𝔄 ℭ 𝔅} E L I p (K: pctx ℭ 𝔄) `{!PctxVRo
       ∀ x1, m x.1 x1 → post (g (idx_vals zs) (pctx_get K x.1) -:: (x1, x.2) -:: zs) mask π).
 ```
 
-**`type_read_proj_ushrblk_instr`** — copying the value at a projection inside a shared-blocked compound place (`ShrBlocked lt β`, also with unfolded boxes and unions): the value read is the projection of a shared value of the place (`prfn_sval`) *(typing/place_proj_rules.v:778)*
+**`type_read_proj_ushrblk_instr`** — copying the value at a projection inside a shared-blocked compound place (`ShrBlocked lt β`, also with unfolded boxes and unions): the value read is the projection of a shared value of the place (`prfn_sval`) *(typing/place_proj_rules.v:779)*
 ```coq
 Lemma type_read_proj_ushrblk_instr {𝔄 ℭ 𝔅} `{!Sized ℭ} E L I p (K: pctx ℭ 𝔄) `{!PctxNoShr K}
     `{!PctxVRoot K} (lt: lty ℭ) β α pjs (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
@@ -12499,7 +12467,7 @@ Lemma type_read_proj_ushrblk_instr {𝔄 ℭ 𝔅} `{!Sized ℭ} E L I p (K: pct
         o (idx_vals zs) y ∧ post (g (idx_vals zs) y -:: x -:: zs) mask π).
 ```
 
-**`type_share_proj_ushrblk_instr`** — sharing a subplace at a projection inside a shared-blocked compound place (`ShrBlocked lt β`, also with nested unique borrows, unfolded boxes and unions): the new reference is at the projection of a shared value of the place (`prfn_sval`) *(typing/place_proj_rules.v:836)*
+**`type_share_proj_ushrblk_instr`** — sharing a subplace at a projection inside a shared-blocked compound place (`ShrBlocked lt β`, also with nested unique borrows, unfolded boxes and unions): the new reference is at the projection of a shared value of the place (`prfn_sval`) *(typing/place_proj_rules.v:837)*
 ```coq
 Lemma type_share_proj_ushrblk_instr {𝔄 ℭ 𝔅} `{!Sized ℭ} E L I p (K: pctx ℭ 𝔄) `{!PctxNoShr K}
     `{!PctxVRoot K} (lt: lty ℭ) β α pjs (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
@@ -12523,7 +12491,7 @@ Lemma type_share_proj_ushrblk_instr {𝔄 ℭ 𝔅} `{!Sized ℭ} E L I p (K: pc
               g (idx_vals zs) y) -:: x -:: zs) mask π).
 ```
 
-**`pctx_agree`** — two values agree along a place context: the same locations of the pointers on the way to the hole (boxes, shared references, unique borrows) and the same value at the hole *(typing/place_proj_rules.v:903)*
+**`pctx_agree`** — two values agree along a place context: the same locations of the pointers on the way to the hole (boxes, shared references, unique borrows) and the same value at the hole *(typing/place_proj_rules.v:904)*
 ```coq
 Fixpoint pctx_agree {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → ~~𝔄 → Prop :=
   match K in pctx 𝔅 𝔄 return ~~𝔄 → ~~𝔄 → Prop with
@@ -12537,13 +12505,13 @@ Fixpoint pctx_agree {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → ~~𝔄 → Prop
   end.
 ```
 
-**`lty_sagree`** — the shared values of a place (`prfn_sval` of its refinement) agree with its value along `K'` (`pctx_agree`): no nested unique borrow with a structured refinement and no unfolded union on the way to the hole or at it, except unique borrows as pointers on the way *(typing/place_proj_rules.v:946)*
+**`lty_sagree`** — the shared values of a place (`prfn_sval` of its refinement) agree with its value along `K'` (`pctx_agree`): no nested unique borrow with a structured refinement and no unfolded union on the way to the hole or at it, except unique borrows as pointers on the way *(typing/place_proj_rules.v:947)*
 ```coq
 Definition lty_sagree {ℭ 𝔅} (lt: lty ℭ) (K': pctx 𝔅 ℭ) : Prop :=
   ∀ x ζm q y, prfn_sval (lty_rfn lt x ζm q) y → pctx_agree K' y x.
 ```
 
-**`lty_sagree_shrin`** — an exactly shareable sized place (`lty_shrin`) agrees along any context *(typing/place_proj_rules.v:949)*
+**`lty_sagree_shrin`** — an exactly shareable sized place (`lty_shrin`) agrees along any context *(typing/place_proj_rules.v:950)*
 ```coq
 Lemma lty_sagree_shrin {ℭ 𝔅} (lt: lty ℭ) (K': pctx 𝔅 ℭ) :
   lty_shrin lt →
@@ -12551,7 +12519,7 @@ Lemma lty_sagree_shrin {ℭ 𝔅} (lt: lty ℭ) (K': pctx 𝔅 ℭ) :
   lty_sagree lt K'.
 ```
 
-**`type_read_proj_ushrblk_exact_instr`** — `type_read_proj_ushrblk_instr` when the shared values of the place agree with its value along the projection (`lty_sagree`, e.g. a field beside or through an unfolded unique borrow): the value read is the projection of the value of the place *(typing/place_proj_rules.v:961)*
+**`type_read_proj_ushrblk_exact_instr`** — `type_read_proj_ushrblk_instr` when the shared values of the place agree with its value along the projection (`lty_sagree`, e.g. a field beside or through an unfolded unique borrow): the value read is the projection of the value of the place *(typing/place_proj_rules.v:962)*
 ```coq
 Lemma type_read_proj_ushrblk_exact_instr {𝔄 ℭ 𝔅} `{!Sized ℭ} E L I p (K: pctx ℭ 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} (lt: lty ℭ) β α pjs (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
@@ -12571,7 +12539,7 @@ Lemma type_read_proj_ushrblk_exact_instr {𝔄 ℭ 𝔅} `{!Sized ℭ} E L I p (
       post (g (idx_vals zs) (pctx_get K x.1) -:: x -:: zs) mask π).
 ```
 
-**`type_share_proj_ushrblk_exact_instr`** — `type_share_proj_ushrblk_instr` when the shared values of the place agree with its value along the projection (`lty_sagree`): the new reference is at the projection of the value of the place, at its location *(typing/place_proj_rules.v:984)*
+**`type_share_proj_ushrblk_exact_instr`** — `type_share_proj_ushrblk_instr` when the shared values of the place agree with its value along the projection (`lty_sagree`): the new reference is at the projection of the value of the place, at its location *(typing/place_proj_rules.v:985)*
 ```coq
 Lemma type_share_proj_ushrblk_exact_instr {𝔄 ℭ 𝔅} `{!Sized ℭ} E L I p (K: pctx ℭ 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} (lt: lty ℭ) β α pjs (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
@@ -12615,7 +12583,7 @@ Lemma type_write_proj_instr {𝔄 ℭ 𝔅} E L I p pb (K: pctx ℭ 𝔄) `{!Pct
          post ((x1, x.2) -:: zs) mask π)).
 ```
 
-**`type_share_proj_instr`** — a shared borrow at a projection blocking the whole leaf (`K[ShrBlocked T α]`; also a shared-blocked leaf, or a leaf below a shared reference, unchanged; the leaf may be unsized as for `type_share_place_instr`, `pctx_shr_bor_ok`; the place below the new reference too, on a tail path or a right part of a split slice of the view, `pctx_shr_bor_ok (PShr α K')`); one shared borrow of the place of the projection, program `skips (S (lty_num_skips lt)) (&ˢ (pe_ptr (proj_place K K' p)))` *(typing/place_proj_rules.v:657)*
+**`type_share_proj_instr`** — a shared borrow at a projection blocking the whole leaf (`K[ShrBlocked T α]`; also a shared-blocked leaf, or a leaf below a shared reference, unchanged; the leaf may be unsized as for `type_share_place_instr`, `pctx_shr_bor_ok`; the place below the new reference too, on a tail path or a right part of a split slice of the view, `pctx_shr_bor_ok (PShr α K')`); one shared borrow of the place of the projection, program `skips (S (lty_num_skips lt)) (&ˢ (pe_ptr (proj_place K K' p)))` *(typing/place_proj_rules.v:658)*
 ```coq
 Lemma type_share_proj_instr {𝔄 ℭ 𝔅} E L I p (K: pctx ℭ 𝔄) `{!PctxVRoot K} α (lt lt': lty ℭ)
     pjs (T: type ℭ) (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
@@ -13121,12 +13089,12 @@ Notation Ksub ty from k w K :=
 Notation Ktail SL tyl := (GPField SL true (hmap (λ _ ty, OfTy ty) tyl) PHole +[]).
 ```
 
-**`PField`** — The field step of a struct whose field is not at a fat position (`u = false`; see `design_docs/layout-meta-and-slices.md`, §13) *(typing/lpath.v:4809)*
+**`PField`** — The field step of a struct whose field is not at a fat position (`u = false`; see `design_docs/layout-meta-and-slices.md`, §13) *(typing/lpath.v:4799)*
 ```coq
 Notation PField L lb K la := (GPField L false lb K la).
 ```
 
-**`PctxUExcl`** — the class form of `pctx_uexcl` *(typing/lpath.v:4760)*
+**`PctxUExcl`** — the class form of `pctx_uexcl` *(typing/lpath.v:4750)*
 ```coq
 Class PctxUExcl {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop := pctx_uexcl_holds : pctx_uexcl K.
 ```
@@ -13149,7 +13117,7 @@ Definition dflag_set (x: ~~ dflagₛ) (b: bool) : ~~ dflagₛ :=
   (pctx_bset (POwn 1 (PHole (𝔅:=boolₛ))) (pctx_set (POwn 1 (PHole (𝔅:=boolₛ))) x.1 b) 0 (syn_cfbytes (𝔄:=boolₛ) b), x.2).
 ```
 
-**`dflag_tok`** — Drop flags  The token of the drop flag named `φ` at the value `b` (true: initialized), of fraction `q` (`typing/drop_flag.v`): a maybe-moved leaf … *(typing/ltype.v:3092)*
+**`dflag_tok`** — Drop flags  The token of the drop flag named `φ` at the value `b` (true: initialized), of fraction `q` (`typing/drop_flag.v`): a maybe-moved leaf … *(typing/ltype.v:3058)*
 ```coq
 Definition dflag_tok (φ: dflag_id) (q: Qp) (b: bool) : iProp Σ :=
   own φ (to_dfrac_agree (DfracOwn q) (Nat.b2n b : leibnizO nat)).
@@ -13195,7 +13163,7 @@ Definition enorm (e: expr) : expr := ((Skip;; Skip);; e)%E.
 Definition fcode (j: nat) : lpath := false :: replicate j true.
 ```
 
-**`hnilb`** — The list is empty *(typing/ltype.v:5741)*
+**`hnilb`** — The list is empty *(typing/ltype.v:5665)*
 ```coq
 Definition hnilb {F: syn_type → Type} {Xl} (xl: hlist F Xl) : bool :=
   match xl with +[] => true | _ => false end.
@@ -13219,10 +13187,7 @@ Inductive lpat :=
 (* An opened subplace ([OpenedLty] in [typing/ltype.v],
    [design_docs/opened-lty-nested-plan.md]): the open tokens of the keys [κl] (of
    [typing/lft_count.v]) keep [κo] alive; [p] is the pattern of the contents. *)
-| PatOpened (κo: lft) (κl: list (lft * list lft)) (p: lpat)
-(* A reserved-blocked leaf (the place of a two-phase borrow in its first phase): blocked at
-   [α], and shared at [α'] until [α'] ends, see [RsvBlocked] in [typing/ltype.v]. *)
-| PatRsvBlocked (α α': lft).
+| PatOpened (κo: lft) (κl: list (lft * list lft)) (p: lpat).
 ```
 
 **`lsnoc`** — The list `𝔄l` with `𝔄` at its end (the fields before the next one) *(typing/elaborated_drop.v:134)*
@@ -13230,7 +13195,7 @@ Inductive lpat :=
 Definition lsnoc (𝔄l: syn_typel) (𝔄: syn_type) : syn_typel := 𝔄l ++ [𝔄].
 ```
 
-**`lty_bknode`** — The places whose byte state is observable (`ltype_bown_obs`: related to the denotation of their refinement by `pbrel`) at a position of kind `k`: the … *(typing/ltype.v:5812)*
+**`lty_bknode`** — The places whose byte state is observable (`ltype_bown_obs`: related to the denotation of their refinement by `pbrel`) at a position of kind `k`: the … *(typing/ltype.v:5736)*
 ```coq
 Definition lty_bknode (k: ukind) {𝔄} (lt: lty 𝔄) : Prop :=
   match lt with
@@ -13241,13 +13206,13 @@ Definition lty_bknode (k: ukind) {𝔄} (lt: lty 𝔄) : Prop :=
   end.
 ```
 
-**`lty_esized`** — The elements of a slice place are sized *(typing/ltype.v:5750)*
+**`lty_esized`** — The elements of a slice place are sized *(typing/ltype.v:5674)*
 ```coq
 Definition lty_esized {𝔄} (lt: lty 𝔄) : Prop :=
   match 𝔄 with sliceₛ 𝔅 => syn_sized 𝔅 | _ => False end.
 ```
 
-**`lty_feq`** — The parts of the split slices of `lt` have the same folded type, and the slice place of an array folds to the slice of its element type (the condition of … *(typing/ltype.v:947)*
+**`lty_feq`** — The parts of the split slices of `lt` have the same folded type, and the slice place of an array folds to the slice of its element type (the condition of … *(typing/ltype.v:938)*
 ```coq
 Fixpoint lty_feq {𝔄} (lt: lty 𝔄) : Prop :=
   match lt with
@@ -13263,7 +13228,7 @@ Fixpoint lty_feq {𝔄} (lt: lty 𝔄) : Prop :=
   end.
 ```
 
-**`lty_is_cpd`** — the place type is a compound node *(typing/ltype.v:5680)*
+**`lty_is_cpd`** — the place type is a compound node *(typing/ltype.v:5604)*
 ```coq
 Definition lty_is_cpd {𝔄} (lt: lty 𝔄) : Prop :=
   match lt with
@@ -13277,12 +13242,12 @@ Definition lty_is_cpd {𝔄} (lt: lty 𝔄) : Prop :=
   end.
 ```
 
-**`lty_no_open`** — No opened nodes, at any pattern (the components of `SumAnyLty`) *(typing/ltype.v:598)*
+**`lty_no_open`** — No opened nodes, at any pattern (the components of `SumAnyLty`) *(typing/ltype.v:592)*
 ```coq
 Definition lty_no_open {𝔄} (lt: lty 𝔄) : Prop := ∀ p, lty_otoks lt p = [].
 ```
 
-**`lty_ofty`** — An unblocked leaf `OfTy ty` (the contents of a shared-blocked leaf) *(typing/ltype.v:704)*
+**`lty_ofty`** — An unblocked leaf `OfTy ty` (the contents of a shared-blocked leaf) *(typing/ltype.v:697)*
 ```coq
 Definition lty_ofty {𝔄} (lt: lty 𝔄) : bool := if lt is OfTy _ then true else false.
 ```
@@ -13297,7 +13262,7 @@ Notation lty_shrin := (lty_shrinb false).
 Definition lty_sized {𝔄} (lt: lty 𝔄) : bool := syn_sized 𝔄.
 ```
 
-**`lty_sshapeb`** — The slice place types (`lty_sshape` of `typing/lpath.v`), as a boolean *(typing/ltype.v:737)*
+**`lty_sshapeb`** — The slice place types (`lty_sshape` of `typing/lpath.v`), as a boolean *(typing/ltype.v:730)*
 ```coq
 Fixpoint lty_sshapeb {𝔄} (lt: lty 𝔄) : bool :=
   match lt with
@@ -13340,11 +13305,11 @@ Fixpoint lty_vcl {𝔄} (lt: lty 𝔄) : Prop :=
   end.
 ```
 
-**`lty_vknown`** — Whether the bytes of a place outside its exclusive bytes are tied to its byte tree in its view: for the sized leaves and shared-blocked places, the boxes, … *(typing/ltype.v:2164)*
+**`lty_vknown`** — Whether the bytes of a place outside its exclusive bytes are tied to its byte tree in its view: for the sized leaves and shared-blocked places, the boxes, … *(typing/ltype.v:2136)*
 ```coq
 Fixpoint lty_vknown {𝔄} (lt: lty 𝔄) : bool :=
   match lt with
-  | @OfTy _ _ 𝔅 _ | @UniqBlocked _ _ 𝔅 _ _ | @RsvBlocked _ _ 𝔅 _ _ _ | @ShrBlocked _ _ 𝔅 _ _ =>
+  | @OfTy _ _ 𝔅 _ | @UniqBlocked _ _ 𝔅 _ _ | @ShrBlocked _ _ 𝔅 _ _ =>
       syn_sized 𝔅
   | OwnPtrLty _ _ => true
   | @GStructLty _ _ 𝔅l L u lts =>
@@ -13371,12 +13336,12 @@ Definition lty_wknode (s: wpos) {𝔄} (lt: lty 𝔄) : Prop :=
   end.
 ```
 
-**`ltype_obown`** — the ownership of a place type with no blocked bytes *(typing/ltype.v:3524)*
+**`ltype_obown`** — the ownership of a place type with no blocked bytes *(typing/ltype.v:3487)*
 ```coq
 Notation ltype_obown := …
 ```
 
-**`ltys_lsshapeb`** — The last field of a struct is a slice place type *(typing/ltype.v:746)*
+**`ltys_lsshapeb`** — The last field of a struct is a slice place type *(typing/ltype.v:739)*
 ```coq
 Fixpoint ltys_lsshapeb {𝔅l} (lts: hlist lty 𝔅l) : bool :=
   match lts with
@@ -13385,7 +13350,7 @@ Fixpoint ltys_lsshapeb {𝔅l} (lts: hlist lty 𝔅l) : bool :=
   end.
 ```
 
-**`pat_okeys`** — The lifetimes kept alive by the opened nodes of a pattern (`PatOpened κo _ _`), also behind unique borrows (as `pat_blk_lfts`) *(typing/ltype.v:517)*
+**`pat_okeys`** — The lifetimes kept alive by the opened nodes of a pattern (`PatOpened κo _ _`), also behind unique borrows (as `pat_blk_lfts`) *(typing/ltype.v:511)*
 ```coq
 Fixpoint pat_okeys (p: lpat) : list lft :=
   match p with
@@ -13397,7 +13362,7 @@ Fixpoint pat_okeys (p: lpat) : list lft :=
   end.
 ```
 
-**`pctx_dlev`** — The number of owned pointers and unique borrows on the path (the depth decreases by at least one at each) *(typing/pctx_acc.v:338)*
+**`pctx_dlev`** — The number of owned pointers and unique borrows on the path (the depth decreases by at least one at each) *(typing/pctx_acc.v:336)*
 ```coq
 Fixpoint pctx_dlev {𝔅 𝔄} (K: pctx 𝔅 𝔄) : nat :=
   match K with
@@ -13409,7 +13374,7 @@ Fixpoint pctx_dlev {𝔅 𝔄} (K: pctx 𝔅 𝔄) : nat :=
   end.
 ```
 
-**`pctx_root`** — Changing the type of the hole  `pctx_retype K 𝔅'` is the context `K` with a hole of type `𝔅'` (the same siblings and owned pointers), a context for the root … *(typing/lpath.v:4220)*
+**`pctx_root`** — Changing the type of the hole  `pctx_retype K 𝔅'` is the context `K` with a hole of type `𝔅'` (the same siblings and owned pointers), a context for the root … *(typing/lpath.v:4210)*
 ```coq
 Fixpoint pctx_root {𝔅 𝔄} (K: pctx 𝔅 𝔄) (𝔅': syn_type) : syn_type :=
   match K with
@@ -13427,7 +13392,7 @@ Fixpoint pctx_root {𝔅 𝔄} (K: pctx 𝔅 𝔄) (𝔅': syn_type) : syn_type 
   end.
 ```
 
-**`pctx_swf`** — The steps of slice places of `K` are well-formed: the part of a split slice, or the slice place of an array, that contains the hole is itself split, or a … *(typing/lpath.v:1064)*
+**`pctx_swf`** — The steps of slice places of `K` are well-formed: the part of a split slice, or the slice place of an array, that contains the hole is itself split, or a … *(typing/lpath.v:1058)*
 ```coq
 Fixpoint pctx_swf {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
   match K with
@@ -13441,7 +13406,7 @@ Fixpoint pctx_swf {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
   end.
 ```
 
-**`pctx_uexcl`** — Exclusive union fields  Every field step `PUnionF` of `K` between the hole and the nearest pointer step above it has no valid siblings (`unosibs`): a change … *(typing/lpath.v:4752)*
+**`pctx_uexcl`** — Exclusive union fields  Every field step `PUnionF` of `K` between the hole and the nearest pointer step above it has no valid siblings (`unosibs`): a change … *(typing/lpath.v:4742)*
 ```coq
 Fixpoint pctx_uexcl {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
   match K with
@@ -13453,7 +13418,7 @@ Fixpoint pctx_uexcl {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
   end.
 ```
 
-**`pctx_ulfts`** — The lifetimes of the enclosing unique borrows, outermost first *(typing/pctx_acc.v:231)*
+**`pctx_ulfts`** — The lifetimes of the enclosing unique borrows, outermost first *(typing/pctx_acc.v:229)*
 ```coq
 Fixpoint pctx_ulfts {𝔅 𝔄} (K: pctx 𝔅 𝔄) : list lft :=
   match K with
@@ -13465,7 +13430,7 @@ Fixpoint pctx_ulfts {𝔅 𝔄} (K: pctx 𝔅 𝔄) : list lft :=
   end.
 ```
 
-**`pctx_vlft`** — The lifetime of the view of the hole at the first shared reference or resolved unique borrow on the path, if any *(typing/pctx_acc.v:281)*
+**`pctx_vlft`** — The lifetime of the view of the hole at the first shared reference or resolved unique borrow on the path, if any *(typing/pctx_acc.v:279)*
 ```coq
 Fixpoint pctx_vlft {𝔅 𝔄} (K: pctx 𝔅 𝔄) : option lft :=
   match K with
@@ -13575,34 +13540,34 @@ Definition uftys `{!typeG Σ} {𝔄l} (tyl: typel 𝔄l) (fos: hlist (λ 𝔄, o
   hzip_with (λ _ o ty, default ty o) fos (hlist_to_plist tyl).
 ```
 
-**`uk_field`** — the unique-borrow kind of a field position *(typing/ltype.v:5756)*
+**`uk_field`** — the unique-borrow kind of a field position *(typing/ltype.v:5680)*
 ```coq
 Definition uk_field (k: ukind) (u last: bool) : ukind :=
   match k with UNone => UNone | URoot => if u && last then UTail else UIn | _ => UIn end.
 ```
 
-**`uk_in`** — the unique-borrow kind inside a node *(typing/ltype.v:5753)*
+**`uk_in`** — the unique-borrow kind inside a node *(typing/ltype.v:5677)*
 ```coq
 Definition uk_in (k: ukind) : ukind := if k is UNone then UNone else UIn.
 ```
 
-**`uk_own`** — The pointee of an owned pointer is at a fat position (`own_node`) *(typing/ltype.v:5755)*
+**`uk_own`** — The pointee of an owned pointer is at a fat position (`own_node`) *(typing/ltype.v:5679)*
 ```coq
 Definition uk_own (k: ukind) : ukind := if k is UNone then UNone else URoot.
 ```
 
-**`uk_slice`** — the unique-borrow kind of a slice part *(typing/ltype.v:5758)*
+**`uk_slice`** — the unique-borrow kind of a slice part *(typing/ltype.v:5682)*
 ```coq
 Definition uk_slice (k: ukind) : ukind := if k is UNone then UNone else UESl.
 ```
 
-**`uniq_bor_set_current`** — a unique borrow value with its current value replaced *(typing/lpath.v:667)*
+**`uniq_bor_set_current`** — a unique borrow value with its current value replaced *(typing/lpath.v:661)*
 ```coq
 Definition uniq_bor_set_current {𝔄} (m: ~~ (uniq_borₛ 𝔄)) (y: ~~𝔄) : ~~ (uniq_borₛ 𝔄) :=
   match m with (l, _, ξi, d, g, idx) => (l, y, ξi, d, g, idx) end.
 ```
 
-**`uofty`** — The children of the valid folded fields `os` of an unfolded union (`PUnionF`) *(typing/lpath.v:716)*
+**`uofty`** — The children of the valid folded fields `os` of an unfolded union (`PUnionF`) *(typing/lpath.v:710)*
 ```coq
 Definition uofty {𝔄l} (os: hlist (λ 𝔄, option (type 𝔄)) 𝔄l) : hlist (λ 𝔄, option (lty 𝔄)) 𝔄l :=
   hmap (λ _ o, match o with Some ty => Some (OfTy ty) | None => None end) os.
@@ -13680,7 +13645,7 @@ Definition wpos_uniq (s: wpos) : wpos :=
   WPos false (wp_view s) false false (uk_uniq (wp_view s)) false true.
 ```
 
-**`lty_otoks`** — The keys of the opened nodes of `lt` at the pattern `p`, with the lifetimes they keep alive: the pattern is followed as by the interpretation in `Owned` … *(typing/ltype.v:579)*
+**`lty_otoks`** — The keys of the opened nodes of `lt` at the pattern `p`, with the lifetimes they keep alive: the pattern is followed as by the interpretation in `Owned` … *(typing/ltype.v:573)*
 ```coq
 Fixpoint lty_otoks {𝔄} (lt: lty 𝔄) (p: lpat) {struct lt} : list (lft * list lkey) :=
   match lt with
@@ -13701,7 +13666,7 @@ Fixpoint lty_otoks {𝔄} (lt: lty 𝔄) (p: lpat) {struct lt} : list (lft * lis
   end.
 ```
 
-**`lty_pshape`** — The parts of a split slice (`ltype_own_ogcp`): slice place types or leaf parts (refined by their current values, `prfn_list`), an unblocked leaf, or a … *(typing/lpath.v:398)*
+**`lty_pshape`** — The parts of a split slice (`ltype_own_ogcp`): slice place types or leaf parts (refined by their current values, `prfn_list`), an unblocked leaf, or a … *(typing/lpath.v:395)*
 ```coq
 Definition lty_pshape {𝔄} (lt: lty 𝔄) : Prop :=
   match lt with
@@ -13711,12 +13676,12 @@ Definition lty_pshape {𝔄} (lt: lty 𝔄) : Prop :=
   end.
 ```
 
-**`lty_uniq_bor_ok`** — the place type admits a unique borrow at its leaves (by the kind of the position) *(typing/ltype.v:5853)*
+**`lty_uniq_bor_ok`** — the place type admits a unique borrow at its leaves (by the kind of the position) *(typing/ltype.v:5777)*
 ```coq
 with lty_uniq_bor_ok (k: ukind) {𝔄} (lt: lty 𝔄) {struct lt} : Prop :=
   lty_bknode k lt ∧
   match lt with
-  | OfTy _ | UniqBlocked _ _ | RsvBlocked _ _ _ | OfRes _ | Moved _ | DropBlocked _ _ | ShrLty _ _ | ResUniqLty _ _
+  | OfTy _ | UniqBlocked _ _ | OfRes _ | Moved _ | DropBlocked _ _ | ShrLty _ _ | ResUniqLty _ _
   | MaybeMoved _ _ => True
   | ShrBlocked lt' _ => lty_uniq_bor_ok (if lty_ushapeb lt' then k else uk_in k) lt'
   | UniqLty lt' _ => lty_uok URoot lt'
@@ -13739,7 +13704,7 @@ with lty_uniq_bor_ok (k: ukind) {𝔄} (lt: lty 𝔄) {struct lt} : Prop :=
   end.
 ```
 
-**`ltype_obownb`** — The byte-indexed interpretation in `Owned` mode (`typing/ltype_bytes.v`): the nodes of `cpd_own` are at it *(typing/ltype.v:3466)*
+**`ltype_obownb`** — The byte-indexed interpretation in `Owned` mode (`typing/ltype_bytes.v`): the nodes of `cpd_own` are at it *(typing/ltype.v:3431)*
 ```coq
 with ltype_obownb (bk: bkend) (o c v iv: bool) {𝔄} (lt: lty 𝔄) {struct lt} :
     nat → lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → loc → iProp Σ := …
@@ -13750,7 +13715,7 @@ with ltype_obownb (bk: bkend) (o c v iv: bool) {𝔄} (lt: lty 𝔄) {struct lt}
 Definition bkend := list gname.
 ```
 
-**`btree`** — the byte state of a region (up to the next pointer): its bytes and the marks of its reserved leaves *(typing/lstate.v:934)*
+**`btree`** — the byte state of a region (up to the next pointer): its bytes and the marks of its reserved leaves *(typing/lstate.v:929)*
 ```coq
 Record btree := BT { bt_bytes : list fbyte; bt_rmk : list (option fbyte) }.
 ```
@@ -13760,7 +13725,7 @@ Record btree := BT { bt_bytes : list fbyte; bt_rmk : list (option fbyte) }.
 Notation oplaceₛ 𝔄 := (vplaceₛ (boxₛ 𝔄)).
 ```
 
-**`pctx_hasptr`** — A pointer step *(typing/lpath.v:3332)*
+**`pctx_hasptr`** — A pointer step *(typing/lpath.v:3322)*
 ```coq
 Fixpoint pctx_hasptr {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
   match K with
@@ -13873,7 +13838,7 @@ Definition tstruct_goffs (L: struct_layout) (𝔄l: syn_typel) : list nat :=
 Definition uk_uniq (v: bool) : ukind := if v then UNone else URoot.
 ```
 
-**`unosibs`** — No sibling of `os` but `i` is valid (decided by computation) *(typing/lpath.v:725)*
+**`unosibs`** — No sibling of `os` but `i` is valid (decided by computation) *(typing/lpath.v:719)*
 ```coq
 Definition unosibs {F: syn_type → Type} {𝔄l} (os: hlist (λ 𝔄, option (F 𝔄)) 𝔄l)
     (i: fin (length 𝔄l)) : bool :=
@@ -13901,33 +13866,33 @@ Notation blk_mapₛ := (listₛ (listₛ boolₛ * positiveₛ))%ST.
 Definition idx_dummy : Idx := (1%positive, ∅).
 ```
 
-**`pat_nth`** — The pattern of the element `j` (of a struct or a slice place) *(typing/ltype.v:513)*
+**`pat_nth`** — The pattern of the element `j` (of a struct or a slice place) *(typing/ltype.v:507)*
 ```coq
 Definition pat_nth (p: lpat) (j: nat) : lpat := default PatLeaf (pat_struct p !! j).
 ```
 
-**`pat_own`** — the pattern of an owned pointer: that of its pointee *(typing/lstate.v:877)*
+**`pat_own`** — the pattern of an owned pointer: that of its pointee *(typing/lstate.v:874)*
 ```coq
 Definition pat_own (p: lpat) : lpat := match p with PatOwn p' => p' | _ => PatLeaf end.
 ```
 
-**`pat_shr`** — the pattern of a shared reference: that of its referent *(typing/lstate.v:880)*
+**`pat_shr`** — the pattern of a shared reference: that of its referent *(typing/lstate.v:877)*
 ```coq
 Definition pat_shr (p: lpat) : lpat := match p with PatShrBlocked _ p' => p' | _ => PatLeaf end.
 ```
 
-**`pat_struct`** — The patterns of the fields of a struct (missing ones are `PatLeaf`) *(typing/lstate.v:882)*
+**`pat_struct`** — The patterns of the fields of a struct (missing ones are `PatLeaf`) *(typing/lstate.v:879)*
 ```coq
 Definition pat_struct (p: lpat) : list lpat :=
   match p with PatStruct ps => ps | _ => [] end.
 ```
 
-**`pat_sum`** — the pattern of an enum: that of the payload of its variant *(typing/lstate.v:878)*
+**`pat_sum`** — the pattern of an enum: that of the payload of its variant *(typing/lstate.v:875)*
 ```coq
 Definition pat_sum (p: lpat) : lpat := match p with PatSum p' => p' | _ => PatLeaf end.
 ```
 
-**`pat_uniq`** — the pattern of a unique borrow: that of its referent *(typing/lstate.v:876)*
+**`pat_uniq`** — the pattern of a unique borrow: that of its referent *(typing/lstate.v:873)*
 ```coq
 Definition pat_uniq (p: lpat) : lpat := match p with PatUniq p' => p' | _ => PatLeaf end.
 ```
@@ -13975,7 +13940,7 @@ Fixpoint blk_lookup (ζm: blk_map) (q: lpath) : positive :=
   end.
 ```
 
-**`loc_dummy`** — a dummy location *(typing/lpath.v:4544)*
+**`loc_dummy`** — a dummy location *(typing/lpath.v:4534)*
 ```coq
 Definition loc_dummy : loc := (1%positive, 0%Z).
 ```
@@ -14009,7 +13974,7 @@ Fixpoint pctx_gpos {𝔅 𝔄} (K: pctx 𝔅 𝔄) (s: wpos) : wpos :=
   end.
 ```
 
-**`pctx_loc`** — the location of the hole (of size `n`) in a place at a location with a value *(typing/lpath.v:1258)*
+**`pctx_loc`** — the location of the hole (of size `n`) in a place at a location with a value *(typing/lpath.v:1252)*
 ```coq
 Fixpoint pctx_loc {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) : ~~𝔄 → loc → loc :=
   match K in pctx 𝔅 𝔄 return ~~𝔄 → loc → loc with
@@ -14034,12 +13999,12 @@ Fixpoint pctx_loc {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) : ~~𝔄 → loc → 
   end.
 ```
 
-**`pctx_movable`** — the hole is a position a sized leaf can be moved out of *(typing/lpath.v:1113)*
+**`pctx_movable`** — the hole is a position a sized leaf can be moved out of *(typing/lpath.v:1107)*
 ```coq
 Definition pctx_movable {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool := pctx_gmovable K true.
 ```
 
-**`pctx_path`** — the path of the hole, from a place at a path *(typing/lpath.v:1006)*
+**`pctx_path`** — the path of the hole, from a place at a path *(typing/lpath.v:1000)*
 ```coq
 Fixpoint pctx_path {𝔅 𝔄} (K: pctx 𝔅 𝔄) (q: lpath) : lpath :=
   match K with
@@ -14077,7 +14042,7 @@ Definition prfn_sum {EL 𝔄l} (i: fin (length 𝔄l)) (r: prfn (𝔄l !!ₗ i))
   inr (pinj (F:=λ 𝔅, (place_rfn 𝔅 + prfn_struct 𝔅)%type) i r).
 ```
 
-**`shr_num_receipts`** — the number of time receipts held by an owned place for a blocked leaf *(typing/lpath.v:615)*
+**`shr_num_receipts`** — the number of time receipts held by an owned place for a blocked leaf *(typing/lpath.v:612)*
 ```coq
 Definition shr_num_receipts (e: nat) : nat := match e with O => 0 | S _ => 1 end.
 ```
@@ -14088,14 +14053,14 @@ Definition struct_fields (L: struct_layout) (𝔄l: syn_typel) : list (nat * mty
   zip (struct_offs L 𝔄l) (syn_mty <$> 𝔄l).
 ```
 
-**`uf_pat`** — the valid entries of a union whose valid fields are the siblings and the field `i` *(typing/lpath.v:720)*
+**`uf_pat`** — the valid entries of a union whose valid fields are the siblings and the field `i` *(typing/lpath.v:714)*
 ```coq
 Definition uf_pat {F: syn_type → Type} {𝔄l} (os: hlist (λ 𝔄, option (F 𝔄)) 𝔄l)
     (i: fin (length 𝔄l)) : list bool :=
   <[fin_to_nat i := true]> (hcmap (λ _ o, bool_decide (is_Some o)) os).
 ```
 
-**`uniq_bor_retype`** — the value of a unique borrow with a current value of another type *(typing/lpath.v:677)*
+**`uniq_bor_retype`** — the value of a unique borrow with a current value of another type *(typing/lpath.v:671)*
 ```coq
 Definition uniq_bor_retype {𝔄 𝔅} (m: ~~ (uniq_borₛ 𝔄)) (y: ~~𝔅) : ~~ (uniq_borₛ 𝔅) :=
   match m with (l, _, ξi, d, g, idx) => (l, y, ξi, d, g, idx) end.
@@ -14126,7 +14091,7 @@ Notation lpath := (list bool).
 Notation blk_map := (list (list bool * positive)).
 ```
 
-**`StructLty`** — the place type of a struct without an unsized tail *(typing/ltype.v:1037)*
+**`StructLty`** — the place type of a struct without an unsized tail *(typing/ltype.v:1028)*
 ```coq
 Notation StructLty L lts := (GStructLty L false lts).
 ```
@@ -14142,7 +14107,7 @@ Notation tstruct_fplace L tyl ty :=
   (GStructLty L true (hmap (λ _ ty', OfTy ty') tyl h++ +[OfTy (slice_ty ty)])).
 ```
 
-**`lty_fold`** — the type of a place type, once folded *(typing/ltype.v:652)*
+**`lty_fold`** — the type of a place type, once folded *(typing/ltype.v:646)*
 ```coq
 Fixpoint lty_fold {𝔄} (lt: lty 𝔄) : type 𝔄 :=
   match lt in lty 𝔄 return type 𝔄 with
@@ -14164,7 +14129,6 @@ Fixpoint lty_fold {𝔄} (lt: lty 𝔄) : type 𝔄 :=
   | UnionLty UL tyl lts => union_ty UL (uftys tyl
       (hmap (λ _ ol, match ol with Some lt => Some (lty_fold lt) | None => None end) lts))
   | OpenedLty _ ty _ _ => ty
-  | RsvBlocked ty _ _ => ty
   | DropBlocked ty _ => ty
   | AsArrayLty _ ty _ _ => slice_ty ty
   | SumAnyLty EL lts => enum_ty EL (hmap (λ _ lt, lty_fold lt) lts)
@@ -14172,7 +14136,7 @@ Fixpoint lty_fold {𝔄} (lt: lty 𝔄) : type 𝔄 :=
   end.
 ```
 
-**`lty_pat`** — the pattern of a place type (its blocked lifetimes) *(typing/ltype.v:485)*
+**`lty_pat`** — the pattern of a place type (its blocked lifetimes) *(typing/ltype.v:480)*
 ```coq
 Fixpoint lty_pat {𝔄} (lt: lty 𝔄) : lpat :=
   match lt with
@@ -14194,7 +14158,6 @@ Fixpoint lty_pat {𝔄} (lt: lty 𝔄) : lpat :=
   | UnionLty _ _ lts =>
       PatSum (PatStruct (hcmap (λ _ ol, match ol with Some lt => lty_pat lt | None => PatLeaf end) lts))
   | OpenedLty lt _ κo κl => PatOpened κo κl (lty_pat lt)
-  | RsvBlocked _ κ κ' => PatRsvBlocked κ κ'
   | DropBlocked _ _ => PatLeaf
   | AsArrayLty _ _ _ lt => PatStruct [lty_pat lt]
   | SumAnyLty _ lts => PatSum (PatStruct (hcmap (λ _ lt, lty_pat lt) lts))
@@ -14202,7 +14165,7 @@ Fixpoint lty_pat {𝔄} (lt: lty 𝔄) : lpat :=
   end.
 ```
 
-**`pat_blk_lfts`** — the blocked lifetimes of a pattern *(typing/lstate.v:891)*
+**`pat_blk_lfts`** — the blocked lifetimes of a pattern *(typing/lstate.v:888)*
 ```coq
 Fixpoint pat_blk_lfts (p: lpat) : list lft :=
   match p with
@@ -14216,17 +14179,15 @@ Fixpoint pat_blk_lfts (p: lpat) : list lft :=
   | PatShrBlocked α p' => α :: pat_blk_lfts p'
   (* The lifetime kept alive by the tokens, and the blocked lifetimes of the contents. *)
   | PatOpened κo _ p' => κo :: pat_blk_lfts p'
-  (* Only the blocking at [α] needs a death (see [design_docs/two-phase-borrows.md]). *)
-  | PatRsvBlocked α _ => [α]
   end.
 ```
 
-**`lty_size`** — the size in bytes of a place type *(typing/ltype.v:695)*
+**`lty_size`** — the size in bytes of a place type *(typing/ltype.v:688)*
 ```coq
 Definition lty_size {𝔄} (lt: lty 𝔄) : nat := syn_bsize 𝔄.
 ```
 
-**`lty_align`** — the alignment of a place type *(typing/ltype.v:697)*
+**`lty_align`** — the alignment of a place type *(typing/ltype.v:690)*
 ```coq
 Definition lty_align {𝔄} (lt: lty 𝔄) : nat := syn_align 𝔄.
 ```
@@ -14305,9 +14266,6 @@ Fixpoint lty_rfn {𝔄} (lt: lty 𝔄) : ~~𝔄 → blk_map → lpath → prfn �
       inr (arr_rfn k xs (lty_rfn lt (parray_set k w xs) ζm (fcode 0 ++ q)))
   (* An opened node is transparent (same value, same path). *)
   | OpenedLty lt _ _ _ => lty_rfn lt
-  (* A reserved-blocked leaf is refined as a blocked leaf: its witness is its current value
-     (which it keeps while it is reserved), the blocking map gives its final value. *)
-  | RsvBlocked _ _ _ => λ x ζm q, inl (PlaceGhost x (blk_lookup ζm q))
   (* An enum at any variant: as a sum at the variant [j] of the value (the payloads of all
      variants are below the path [false :: q]). *)
   | SumAnyLty _ lts => λ x ζm q, let 'xinj j y := to_xsum x in
@@ -14322,15 +14280,12 @@ Fixpoint lty_rfn {𝔄} (lt: lty 𝔄) : ~~𝔄 → blk_map → lpath → prfn �
 Fixpoint prfn_den {𝔄} : prfn 𝔄 → proph 𝔄 := …
 ```
 
-**`lty_num_receipts`** — the number of time receipts of a place type *(typing/lpath.v:618)*
+**`lty_num_receipts`** — the number of time receipts of a place type *(typing/lpath.v:615)*
 ```coq
 Fixpoint lty_num_receipts {𝔄} (lt: lty 𝔄) (e mm: nat) : nat :=
   match lt with
   | UniqBlocked _ _ => S e
   | ShrBlocked lt _ => shr_num_receipts e + lty_num_receipts lt e mm
-  (* A reserved-blocked leaf: the receipts of a blocked leaf, and one for the change of its
-     pattern below a unique borrow when it becomes blocked. *)
-  | RsvBlocked _ _ _ => S e + match e with O => 0 | S _ => 1 end
   | UniqLty lt _ | ResUniqLty lt _ => lty_num_receipts lt (e + mm + 1) 0
   | OwnPtrLty _ lt => lty_num_receipts lt e (S mm)
   | SumLty _ _ _ lt | OpenedLty lt _ _ _ => lty_num_receipts lt e mm
@@ -14348,7 +14303,7 @@ Fixpoint lty_num_receipts {𝔄} (lt: lty 𝔄) (e mm: nat) : nat :=
   end.
 ```
 
-**`syn_vsized`** — the values are at the size of their MiniRust type (all but slices of unsized elements) *(typing/ltype.v:1583)*
+**`syn_vsized`** — the values are at the size of their MiniRust type (all but slices of unsized elements) *(typing/ltype.v:1556)*
 ```coq
 Definition syn_vsized (𝔄: syn_type) : bool :=
   match 𝔄 with sliceₛ 𝔅 => syn_sized 𝔅 | _ => true end.
@@ -14359,7 +14314,7 @@ Definition syn_vsized (𝔄: syn_type) : bool :=
 Definition syn_nslice (𝔄: syn_type) : bool := if 𝔄 is sliceₛ _ then false else true.
 ```
 
-**`syn_msize`** — the size of the pointee of a pointer at a metadata *(typing/ltype.v:5197)*
+**`syn_msize`** — the size of the pointee of a pointer at a metadata *(typing/ltype.v:5127)*
 ```coq
 Definition syn_msize (𝔄: syn_type) (pm: ptr_meta) : nat :=
   match 𝔄 with
@@ -14375,7 +14330,7 @@ Definition syn_msize (𝔄: syn_type) (pm: ptr_meta) : nat :=
 
 #### Place contexts and programs
 
-**`pctx_set`** — the value with the hole of the context replaced *(typing/lpath.v:985)*
+**`pctx_set`** — the value with the hole of the context replaced *(typing/lpath.v:979)*
 ```coq
 Fixpoint pctx_set {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → ~~𝔅 → ~~𝔄 :=
   match K in pctx 𝔅 𝔄 return ~~𝔄 → ~~𝔅 → ~~𝔄 with
@@ -14398,7 +14353,7 @@ Fixpoint pctx_set {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → ~~𝔅 → ~~𝔄
   end.
 ```
 
-**`pctx_app`** — the composition of contexts: the hole of `K1` filled by `K2` *(typing/lpath.v:4562)*
+**`pctx_app`** — the composition of contexts: the hole of `K1` filled by `K2` *(typing/lpath.v:4552)*
 ```coq
 Fixpoint pctx_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) {struct K1} : pctx ℭ 𝔄 :=
   match K1 in pctx 𝔅 𝔄 return pctx ℭ 𝔅 → pctx ℭ 𝔄 with
@@ -14419,7 +14374,7 @@ Fixpoint pctx_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) {stru
   end K2.
 ```
 
-**`pctx_vpath`** — the path of the hole of a context below a place rooted at a value *(typing/lpath.v:4412)*
+**`pctx_vpath`** — the path of the hole of a context below a place rooted at a value *(typing/lpath.v:4402)*
 ```coq
 Definition pctx_vpath {𝔅 𝔄} (K: pctx 𝔅 𝔄) : lpath :=
   match K with
@@ -14431,7 +14386,7 @@ Definition pctx_vpath {𝔅 𝔄} (K: pctx 𝔅 𝔄) : lpath :=
   end.
 ```
 
-**`pctx_vloc`** — the location of the hole of a context below a place rooted at a value *(typing/lpath.v:4555)*
+**`pctx_vloc`** — the location of the hole of a context below a place rooted at a value *(typing/lpath.v:4545)*
 ```coq
 Definition pctx_vloc {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) (x: ~~𝔄) : loc :=
   pctx_loc K n x loc_dummy.
@@ -14442,7 +14397,7 @@ Definition pctx_vloc {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) (x: ~~𝔄) : loc 
 Definition pctx_pos {𝔅 𝔄} (K: pctx 𝔅 𝔄) : wpos := pctx_gpos K wpos_top.
 ```
 
-**`pctx_in`** — the value is of the variants, valid union fields and slice lengths of the context *(typing/lpath.v:1237)*
+**`pctx_in`** — the value is of the variants, valid union fields and slice lengths of the context *(typing/lpath.v:1231)*
 ```coq
 Fixpoint pctx_in {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → Prop :=
   match K in pctx 𝔅 𝔄 return ~~𝔄 → Prop with
@@ -14465,7 +14420,7 @@ Fixpoint pctx_in {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → Prop :=
   end.
 ```
 
-**`pctx_mode`** — the number of laters of the hole, in a place with `m` laters *(typing/lpath.v:1282)*
+**`pctx_mode`** — the number of laters of the hole, in a place with `m` laters *(typing/lpath.v:1276)*
 ```coq
 Fixpoint pctx_mode {𝔅 𝔄} (K: pctx 𝔅 𝔄) (m: nat) : nat :=
   match K with
@@ -14476,12 +14431,12 @@ Fixpoint pctx_mode {𝔅 𝔄} (K: pctx 𝔅 𝔄) (m: nat) : nat :=
   end.
 ```
 
-**`pctx_holeb`** — the context is the empty one *(typing/lpath.v:3528)*
+**`pctx_holeb`** — the context is the empty one *(typing/lpath.v:3518)*
 ```coq
 Definition pctx_holeb {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool := match K with PHole => true | _ => false end.
 ```
 
-**`pctx_uend`** — the hole is the whole referent of the innermost unique borrow (its lifetime) *(typing/pctx_acc.v:359)*
+**`pctx_uend`** — the hole is the whole referent of the innermost unique borrow (its lifetime) *(typing/pctx_acc.v:357)*
 ```coq
 Fixpoint pctx_uend {𝔅 𝔄} (K: pctx 𝔅 𝔄) : option lft :=
   match K with
@@ -14493,13 +14448,13 @@ Fixpoint pctx_uend {𝔅 𝔄} (K: pctx 𝔅 𝔄) : option lft :=
   end.
 ```
 
-**`pctx_balv`** — the lifetime to keep alive for a mutable borrow of the hole *(typing/place_puniq.v:1733)*
+**`pctx_balv`** — the lifetime to keep alive for a mutable borrow of the hole *(typing/place_puniq.v:1749)*
 ```coq
 Definition pctx_balv {𝔅 𝔄} (K: pctx 𝔅 𝔄) (α: lft) : lft :=
   match pctx_uend K with Some _ => α | None => static end.
 ```
 
-**`pctx_gopen`** — the hole is in the contents of an opened node below the innermost unique borrow *(typing/lpath.v:4094)*
+**`pctx_gopen`** — the hole is in the contents of an opened node below the innermost unique borrow *(typing/lpath.v:4084)*
 ```coq
 Fixpoint pctx_gopen {𝔅 𝔄} (K: pctx 𝔅 𝔄) (b: bool) : bool :=
   match K with
@@ -14511,7 +14466,7 @@ Fixpoint pctx_gopen {𝔅 𝔄} (K: pctx 𝔅 𝔄) (b: bool) : bool :=
   end.
 ```
 
-**`pctx_gukpos`** — the kind of the position of the hole below the unique borrows *(typing/lpath.v:1119)*
+**`pctx_gukpos`** — the kind of the position of the hole below the unique borrows *(typing/lpath.v:1113)*
 ```coq
 Fixpoint pctx_gukpos {𝔅 𝔄} (K: pctx 𝔅 𝔄) (k: ukind) : ukind :=
   match K with
@@ -14529,7 +14484,7 @@ Fixpoint pctx_gukpos {𝔅 𝔄} (K: pctx 𝔅 𝔄) (k: ukind) : ukind :=
   end.
 ```
 
-**`pctx_reset`** — the value of the root with the hole replaced by a value of another type *(typing/lpath.v:4256)*
+**`pctx_reset`** — the value of the root with the hole replaced by a value of another type *(typing/lpath.v:4246)*
 ```coq
 Fixpoint pctx_reset {𝔅 𝔄} (K: pctx 𝔅 𝔄) {𝔅'} : ~~𝔄 → ~~𝔅' → ~~(pctx_root K 𝔅') :=
   match K as K0 in pctx _ 𝔄0 return ~~𝔄0 → ~~𝔅' → ~~(pctx_root K0 𝔅') with
@@ -14551,7 +14506,7 @@ Fixpoint pctx_reset {𝔅 𝔄} (K: pctx 𝔅 𝔄) {𝔅'} : ~~𝔄 → ~~𝔅'
   end.
 ```
 
-**`pctx_retype`** — the context with a hole of another type *(typing/lpath.v:4235)*
+**`pctx_retype`** — the context with a hole of another type *(typing/lpath.v:4225)*
 ```coq
 Fixpoint pctx_retype {𝔅 𝔄} (K: pctx 𝔅 𝔄) (𝔅': syn_type) : pctx 𝔅' (pctx_root K 𝔅') :=
   match K as K0 in pctx _ _ return pctx 𝔅' (pctx_root K0 𝔅') with
@@ -14567,7 +14522,7 @@ Fixpoint pctx_retype {𝔅 𝔄} (K: pctx 𝔅 𝔄) (𝔅': syn_type) : pctx �
   end.
 ```
 
-**`uniq_bor_set_meta`** — the value of a unique borrow with its depths and index replaced *(typing/lpath.v:672)*
+**`uniq_bor_set_meta`** — the value of a unique borrow with its depths and index replaced *(typing/lpath.v:666)*
 ```coq
 Definition uniq_bor_set_meta {𝔄} (m: ~~ (uniq_borₛ 𝔄)) (d g: nat) (idx: Idx) :
     ~~ (uniq_borₛ 𝔄) :=
@@ -14579,12 +14534,12 @@ Definition uniq_bor_set_meta {𝔄} (m: ~~ (uniq_borₛ 𝔄)) (d g: nat) (idx: 
 Definition Idx: Type := slice_name * gset nat.
 ```
 
-**`shr_root_expr`** — the address of the referent of a pointer value *(typing/lpath.v:706)*
+**`shr_root_expr`** — the address of the referent of a pointer value *(typing/lpath.v:700)*
 ```coq
 Notation shr_root_expr 𝔄 e := (ptr_addr (syn_kind 𝔄) e).
 ```
 
-**`root_size_expr`** — the program computing the size of the pointee of a fat pointer *(typing/place_resolve.v:1425)*
+**`root_size_expr`** — the program computing the size of the pointee of a fat pointer *(typing/place_resolve.v:1424)*
 ```coq
 Definition root_size_expr (𝔄: syn_type) (e: expr) : expr :=
   UnOp (SizeOfOp (lm_strategy (syn_meta 𝔄))) (Proj 1 e).
@@ -14598,17 +14553,17 @@ Fixpoint skipn (k: nat) : expr :=
 
 #### Side conditions and conversions
 
-**`PctxNoShr`** — the hole is below no shared reference and no resolved unique borrow *(typing/lpath.v:1084)*
+**`PctxNoShr`** — the hole is below no shared reference and no resolved unique borrow *(typing/lpath.v:1078)*
 ```coq
 Class PctxNoShr {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop := pctx_no_shr_holds : pctx_no_shr K.
 ```
 
-**`PctxOwnedPath`** — the hole is below owned pointers only *(typing/lpath.v:1095)*
+**`PctxOwnedPath`** — the hole is below owned pointers only *(typing/lpath.v:1089)*
 ```coq
 Class PctxOwnedPath {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop := pctx_owned_path : pctx_owned K.
 ```
 
-**`PctxMovable`** — the hole is a position a sized leaf can be moved out of *(typing/lpath.v:1114)*
+**`PctxMovable`** — the hole is a position a sized leaf can be moved out of *(typing/lpath.v:1108)*
 ```coq
 Class PctxMovable {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop := pctx_movable_holds : pctx_movable K.
 ```
@@ -14624,13 +14579,13 @@ Definition lty_snode {𝔄} (lt: lty 𝔄) : Prop :=
   match lt with SliceLty _ | ArrayLty _ _ | ConcatLty _ _ _ | AsArrayLty _ _ _ _ => True | _ => False end.
 ```
 
-**`lty_gok`** — the condition of a hole below an opened node (its byte observation) or not (its fold for the lenders) *(typing/lpath.v:4086)*
+**`lty_gok`** — the condition of a hole below an opened node (its byte observation) or not (its fold for the lenders) *(typing/lpath.v:4076)*
 ```coq
 Definition lty_gok (b: bool) (k: ukind) {𝔄} (lt: lty 𝔄) : Prop :=
   if b then lty_uniq_bor_ok k lt else lty_uok k lt.
 ```
 
-**`lty_rsshape`** — the shape of a resolved place type, through opened nodes *(typing/lpath.v:429)*
+**`lty_rsshape`** — the shape of a resolved place type, through opened nodes *(typing/lpath.v:426)*
 ```coq
 Fixpoint lty_rsshape {𝔄} (lt: lty 𝔄) : Prop :=
   match lt with
@@ -14643,19 +14598,19 @@ Fixpoint lty_rsshape {𝔄} (lt: lty 𝔄) : Prop :=
   end.
 ```
 
-**`lty_resolve`** — the resolution of a place type *(typing/place_resolve.v:677)*
+**`lty_resolve`** — the resolution of a place type *(typing/place_resolve.v:676)*
 ```coq
 Definition lty_resolve `{!typeG Σ} {𝔄} (E: elctx) (L: llctx) (lt: lty 𝔄)
     (Φ: ~~𝔄 → proph_asn → Prop) : Prop := …
 ```
 
-**`lty_rslv`** — the resolution of a place type, with the predicate on its value *(typing/place_resolve.v:1615)*
+**`lty_rslv`** — the resolution of a place type, with the predicate on its value *(typing/place_resolve.v:1614)*
 ```coq
 Definition lty_rslv `{!typeG Σ} {𝔄} (E: elctx) (L: llctx) (lt: lty 𝔄)
     (Φ: ~~𝔄 → blk_map → lpath → proph_asn → Prop) : Prop := …
 ```
 
-**`fields_rslv_pred`** — the resolution of the fields of a struct, with a property for each field *(typing/place_resolve.v:1874)*
+**`fields_rslv_pred`** — the resolution of the fields of a struct, with a property for each field *(typing/place_resolve.v:1873)*
 ```coq
 Fixpoint fields_rslv_pred {𝔄l} :
     plist (λ 𝔄, ~~𝔄 → proph_asn → Prop) 𝔄l → plist (~~) 𝔄l → proph_asn → Prop :=
@@ -14665,7 +14620,7 @@ Fixpoint fields_rslv_pred {𝔄l} :
   end.
 ```
 
-**`fields_rslv_pred'`** — the resolution of the fields of a struct, field `j` at path `fcode j ++ q` *(typing/place_resolve.v:1638)*
+**`fields_rslv_pred'`** — the resolution of the fields of a struct, field `j` at path `fcode j ++ q` *(typing/place_resolve.v:1637)*
 ```coq
 Fixpoint fields_rslv_pred' {𝔄l} :
     plist (λ 𝔄, ~~𝔄 → blk_map → lpath → proph_asn → Prop) 𝔄l →
@@ -14704,13 +14659,13 @@ Fixpoint fields_shr_view (κ: lft) {𝔄l} (tyl: typel 𝔄l) (offs: list nat) (
   end%I.
 ```
 
-**`shr_view`** — the shared view of a value of a type at a location and lifetime *(typing/ltype.v:1224)*
+**`shr_view`** — the shared view of a value of a type at a location and lifetime *(typing/ltype.v:1213)*
 ```coq
 Definition shr_view {𝔄} (κ: lft) (ty: type 𝔄) (y: ~~𝔄) (d g: nat) (tid: thread_id)
     (l: loc) : iProp Σ := …
 ```
 
-**`ltype_vown`** — the interpretation of a place type, at a fat position or not *(typing/ltype.v:3539)*
+**`ltype_vown`** — the interpretation of a place type, at a fat position or not *(typing/ltype.v:3502)*
 ```coq
 Definition ltype_vown (v: bool) (k: bor_kind) {𝔄} (lt: lty 𝔄) (r: prfn 𝔄) (d g: nat)
     (tid: thread_id) (l: loc) : iProp Σ := …

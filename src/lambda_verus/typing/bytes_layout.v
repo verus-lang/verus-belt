@@ -1866,11 +1866,10 @@ Proof.
     f_equal. by apply FIX.
 Qed.
 
-(** * The current bytes of the reserved leaves of a region ([design_docs/exact-bytes.md], §8.17)
+(** * The marks of a region ([design_docs/exact-bytes.md], §8.17)
 
-  The tree of a reserved leaf ([RsvBlocked], [rsv_bleaf] of [typing/ltype.v]) has its byte
-  prophecy as bytes and its current (frozen) bytes as marks ([bt_marks]), which the bytes
-  recorded for the region keep while the reservation is live (the second pin of [own_bnode]).
+  A byte tree may mark bytes with their current values ([bt_marks]), which the bytes recorded
+  for the region keep (the second pin of [own_bnode]). No leaf of the place types has marks.
   [bmark_ok mk bs]: the bytes [bs] agree with the marks [mk]. *)
 
 Definition bmark_ok (mk: list (option fbyte)) (bs: list fbyte) : Prop := bover mk bs = bs.

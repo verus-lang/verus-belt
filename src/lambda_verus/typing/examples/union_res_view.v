@@ -150,7 +150,7 @@ Section union_res_view.
       tyapply type_let.
       { apply (type_read_place_instr _ _ _ vx (POwn PTR_SIZE (PResUniq α PHole)) NUa Ut (lty_rlft NUa));
           [|apply _|simpl; solve_typing].
-        split; [|done]. apply (lty_rleaf_comp NUa); [done|apply crleaf_NUa]. }
+        apply (lty_rleaf_comp NUa); [done|apply crleaf_NUa]. }
       { solve_typing. } { reflexivity. }
       iIntros (vc). simpl_subst.
       (* drop x *)

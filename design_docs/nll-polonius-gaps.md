@@ -80,7 +80,7 @@ Commonness: how often the pattern occurs in ordinary stable Rust code (my estima
 | H1 | closures (disjoint field capture, `FnMut` in loops) | ok | ok | ok | no closure type; typeable after desugaring | T | env struct of references + monomorphized function; no new rule *(guess)* | very common (translation only) |
 | I2 | `Vec<&T>` dropped after `T` (`#[may_dangle]`) | ok | ok | ok | `Box` yes (`fp_live`, dangle.v); a `Vec`-like drop loop is out of scope | N / library | Vec's drop as a library function of dangling type, or the slice drop loop | common (library) |
 | D2 | two-phase borrow while a shared loan is live (`let r=&v; v.push(r.len())`) | ok | ok | ok | **no**: the reservation needs `OfTy` | S | a reservation from `ShrBlocked (OfTy ty) β` with `κ' = β` (the α-borrow created at †β) | rare |
-| G5 | move out of an array by pattern, then reassign it (`let [a, _] = arr; arr = …`) | ok | ok | ok | **no** (W-b: slice places not in `lty_forget`) | R (+ lemmas) | W-b, 1.5–2.5 d | rare |
+| G5 | move out of an array by pattern, then reassign it (`let [a, _] = arr; arr = …`) | ok | ok | ok | yes (struct view of arrays, `examples/array_move_reassign.v`) | — | — | rare |
 | X1 | many independent live join differences (2^n signatures) | ok | ok | ok | yes in principle; proof/VC size 2^n | practical | merges (`MaybeMoved`, `SumAnyLty`, P1/P2 weakenings) | occasional |
 | C2 | conditional return of a reborrow, then reuse of the parent (`let r=&mut *x; if *r>0 {return r} *x=0; x`) | **rej** | ok | ok | **no** | S (research) | an "un-reborrow" rule: give a same-lifetime reborrow back to its lender *(guess: plausible with borrow merging; prophecy of the reborrow forgotten)*; or move the borrow into the branch (T) | none in stable code |
 | C1/B7/B13 | problem case #3 through a call (`map.get_mut` / `iter_mut` then fallback insert), also in loops | **rej** | ok | ok | **no** | F (at Rust signatures) | callee verified at a richer type that returns the borrow on the `None` path; otherwise a new lifetime-logic idea | none in stable code |
@@ -270,16 +270,17 @@ share's inheritance (activation needs `†β` anyway). So `&rsv` gets a second v
 (`lty_sleaf_shrblk` shares again without changing the place), so one `β` suffices. Kind S, about
 1 week *(guess)*. The common `v.push(v.len())` (D1) and `self.v.push(self.v.len())` (D3) work.
 
-### G5. Reassigning an array after a pattern move (missing weakening, W-b)
+### G5. Reassigning an array after a pattern move
 
 ```rust
 pub fn g5(mut arr: [String; 2]) -> [String; 2] { let [a, _] = arr; arr = [a, String::new()]; arr }
 ```
-A moved element cannot fold back, and `lty_forget` / `pctx_wty_keep` have no slice-place cases.
-That needs the `ltype_own_fg_open`/`fg_out` byte-composition lemmas for `ArrayLty`, `ConcatLty`,
-`AsSliceLty` and `AsArrayLty` (gaps-evaluation §6 W-b, 1.5–2.5 days). The drop of the remaining
-element without the reassignment (G6) should work through the per-element drop ladder
-*(guess)*.
+Typed through the struct view of arrays (`examples/array_move_reassign.v`): the unfolded array
+is a `StructLty`, `lty_forget` holds of a struct of moved-out and unblocked leaves, and the whole
+array is overwritten at `pctx_wty_keep`. By-value subslice patterns (`rest @ ..`) and the
+subslice drops of the MIR are translated element by element. Slice-form array places with
+moved parts (W-b, gaps-evaluation §6) are still not in `lty_forget`; no rustc-accepted program
+found needs them.
 
 ### X1. Exponential signature sets (practical limit, not a typeability gap)
 

@@ -946,7 +946,7 @@ Section typing.
         fractional.half γ))%I with "[N H1]" as "T".
     { have [Hnc|Hc] : ¬ lty_is_cpd lt ∨ lty_is_cpd lt by (destruct (lty_is_cpd_dec lt); tauto).
       - (* A leaf referent, or a shared reference viewed as a place. *)
-        destruct lt as [𝔅 ty| | | | | | |𝔅 lt' κ''| | | | | | | | |𝔄o lto tyo κo κlo|𝔅r tyr κr κr'| |Aa ka Hka tya wa lta|𝔅s ELs ltss|];
+        destruct lt as [𝔅 ty| | | | | | |𝔅 lt' κ''| | | | | | | | |𝔄o lto tyo κo κlo| |Aa ka Hka tya wa lta|𝔅s ELs ltss|];
           try (exfalso; apply Hnc; exact I); try done; try (by destruct Hw as (_ & _ & [] & _));
         try (match goal with Hn: ¬ lty_is_cpd (ShrBlocked ?lt' _) |- _ =>
           destruct (lty_ofty_case lt') as [[? ->]|Ho]; [|by exfalso; apply Hn] end).
@@ -955,10 +955,9 @@ Section typing.
             with "LFT LCNT PROPH UNIQ TIME E Ghalf H1 ⧖ N") as "T"; [done|done|lia|lia|];
           iApply (ctask_mono with "[] T"); iIntros "(#Obs' & H1) !>"; iFrame "H1";
           iApply (proph_obs_impl with "Obs'")=> π /= ->; by rewrite /= prfn_den_inl).
-        (* A blocked or reserved-blocked referent: pre-resolved through its reservation. *)
+        (* A blocked referent: pre-resolved through its reservation. *)
         2: (iEval (rewrite /= /uniq_blocked_uniq /=) in "N"; iDestruct "N" as "(_ & %d' & %g' & _ & C)").
-        4: (iEval (rewrite /= /uniq_blocked_uniq /=) in "N"; iDestruct "N" as "(_ & %d' & %g' & _ & C & _)").
-        2,4: (iApply ctask_fupd;
+        2: (iApply ctask_fupd;
           leaf_open "Ghalf" with "H1" as "[L back]"; [solve_ndisj|];
           iDestruct (Alv with "LCNT L E") as "#Lκ"; iMod ("back" with "L") as "H1";
           iDestruct (guards_transitive with "Ghalf Lκ") as "#Gκ";

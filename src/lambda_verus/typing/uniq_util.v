@@ -651,7 +651,7 @@ Section uniq_util_bytes.
     iDestruct (pat_ok_norm _ _ (inl lr) with "Ok") as "{Ok} #Ok".
     change (norm_pat κp p (inl lr)) with (norm_pat κ p (inl lr)).
     rewrite /leaf_root_b /leaf_owned_lz.
-    destruct (norm_pat κ p (inl lr)) as [|α| | | | | | |];
+    destruct (norm_pat κ p (inl lr)) as [|α| | | | | | ];
       try (iModIntro; iDestruct "B" as "[(%fbs & %Hb & B) _]"; iExists fv, fbs; iFrame "B";
         iApply (guarded_upd_mono with "[] Upd"); iIntros "[⧖ G] !>";
         iExists d, g; iFrame "⧖";
@@ -1085,7 +1085,7 @@ Section uniq_util_bytes.
     { setoid_rewrite (rfbytes_at_same ty ty'). rewrite (guarded_upd_lft_equiv _ _ _ _ Hl).
       f_equiv; [f_equiv; by rewrite Hl'|]. f_equiv. f_equiv. by apply ofty_gho_ne. }
     (* [PatUniqBlocked] separately: [f_equiv] takes long to fail on it. *)
-    destruct p as [|α| | | | | | |]; try exact Hub.
+    destruct p as [|α| | | | | | ]; try exact Hub.
     rewrite /uniq_blocked_root. do 4 f_equiv. f_equiv=> fv'. f_equiv=> fbs.
     rewrite (rfbytes_at_same ty ty') (guarded_upd_lft_equiv _ _ _ _ Hl). f_equiv.
     f_equiv. do 2 (f_equiv=>?). f_equiv. by apply ofty_gho_b_ne.
@@ -1116,7 +1116,7 @@ Section uniq_util_bytes.
     intros Hl. rewrite /uniq_gbody /leaf_contents. f_equiv=> p. f_equiv=> r.
     do 3 f_equiv. f_equiv=> fv. f_equiv.
     rewrite /leaf_root_b. generalize (norm_pat κp p r) (prfn_place_v r (λ π, (wπ π).1))=> {}p lr.
-    destruct p as [|α| | | | | | |]; try by setoid_rewrite (rfbytes_at_loc ty _ l l').
+    destruct p as [|α| | | | | | ]; try by setoid_rewrite (rfbytes_at_loc ty _ l l').
     rewrite /uniq_blocked_root. do 3 f_equiv. f_equiv=> fv'. f_equiv=> fbs.
     by rewrite (rfbytes_at_loc ty _ l l').
   Qed.
@@ -1671,7 +1671,7 @@ Section uniq_util_bytes.
   Proof.
     iIntros "#[Incl Incl'] #EqOwn (%fv & B & Upd)". iExists fv.
     rewrite /leaf_root_b /leaf_owned_lz.
-    destruct (norm_pat κp p r) as [|α| | | | | | |];
+    destruct (norm_pat κp p r) as [|α| | | | | | ];
       try (iDestruct "B" as "[B %Hlr]"; setoid_rewrite (rfbytes_at_same ty ty'); iFrame "B";
         iSplit; [iPureIntro; destruct (prfn_place_v r vπ); rewrite /lr_fval //;
           by rewrite (ty_fval_same ty' ty)|];

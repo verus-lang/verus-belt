@@ -188,15 +188,14 @@ Section vplace_uniq.
     iDestruct (guards_transitive with "GL Lκ") as "#Gκ".
     have [Hnc|Hc] : ¬ lty_is_cpd lt ∨ lty_is_cpd lt by (destruct (lty_is_cpd_dec lt); tauto).
     { (* A leaf referent, of a prophecy-independent type. *)
-      destruct lt as [ty| | | | | | | | | | | | | | | |𝔄o lto tyo κo κlo|𝔅r tyr κr κr'| |Aa ka Hka tya wa lta|𝔅s ELs ltss|]; try (exfalso; apply Hnc; exact I); try done;
+      destruct lt as [ty| | | | | | | | | | | | | | | |𝔄o lto tyo κo κlo| |Aa ka Hka tya wa lta|𝔅s ELs ltss|]; try (exfalso; apply Hnc; exact I); try done;
         try (match goal with Hn: ¬ lty_is_cpd (ShrBlocked ?lt' _) |- _ =>
           destruct (lty_ofty_case lt') as [[? ->]|Ho]; [|by exfalso; apply Hn] end); simpl in Hb.
-      (* A blocked, shared-blocked or reserved-blocked referent: pre-resolved through its
+      (* A blocked or shared-blocked referent: pre-resolved through its
          reservation. *)
       2: iEval (rewrite /ltype_own /= /uniq_blocked_uniq /=) in "Own".
       3: (iEval (rewrite /ltype_own /= /shr_blocked_uniq /=) in "Own"; iDestruct "Own" as "[_ Own]").
-      4: (iEval (rewrite /ltype_own /= /uniq_blocked_uniq /=) in "Own"; iDestruct "Own" as "[Own _]").
-      2,3,4: (iMod (cpd_leaf_preresolve _ _ _ _ _ _ _ _ _ _ x₀ with "LFT PROPH UNIQ Gκ G Own")
+      2,3: (iMod (cpd_leaf_preresolve _ _ _ _ _ _ _ _ _ _ x₀ with "LFT PROPH UNIQ Gκ G Own")
           as "[#Obs' $]"; [first [by intros ?[??]|by intros ?????; apply Hb]|];
         iModIntro; iExists -[]; iSplit; [done|];
         iCombine "Obs Obs'" as "Obs"; iApply (proph_obs_impl with "Obs")=> π [Hπ Heq];
@@ -312,7 +311,7 @@ Section lty_mem.
     | AsSliceLty _ _ lt' => lty_mfreeb lt'
     (* Not supported: an unfolded union is folded back before its memory is freed. *)
     | UnionLty _ _ _ => false
-    | UniqBlocked _ _ | ShrBlocked _ _ | RsvBlocked _ _ _ | DropBlocked _ _ => false
+    | UniqBlocked _ _ | ShrBlocked _ _ | DropBlocked _ _ => false
     (* Only below unique borrows. *)
     | OpenedLty _ _ _ _ => false
     (* Not supported: a part seen as an array is seen as a slice part before its memory is
@@ -408,7 +407,7 @@ Section lty_mem.
         lty_omem_gen M m lt2 (PMLen (pm_slen pm - px_len px (pm_slen pm))) (l +ₗ (px_len px (pm_slen pm) * syn_bsize 𝔅)%nat)
     | @AsSliceLty _ _ 𝔅 n _ _ lt' => λ _ l,
         lty_omem_gen M m lt' (PMLen n) l ∗ struct_pad (array_lay n 𝔅) (replicate n 𝔅) l
-    | UniqBlocked _ _ | ShrBlocked _ _ | RsvBlocked _ _ _ | DropBlocked _ _ => λ _ _, True
+    | UniqBlocked _ _ | ShrBlocked _ _ | DropBlocked _ _ => λ _ _, True
     (* Not freed ([lty_mfreeb]). *)
     | UnionLty _ _ _ | OpenedLty _ _ _ _ | AsArrayLty _ _ _ _ | SumAnyLty _ _ => λ _ _, True
     end%I.
@@ -549,7 +548,7 @@ Section lty_mem.
   Proof.
     revert iv v m r d g l.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH|𝔄 ty α|
-      𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind'; intros iv v m r d g l;
+      𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind'; intros iv v m r d g l;
       try by (cbn [ltype_own_gcp lty_omem_gen]; iIntros).
     - (* OfTy *)
       cbn [ltype_own_gcp lty_omem_gen lty_pat]. destruct v.
@@ -889,7 +888,7 @@ Section drop_boxes.
     Closed [] e → Closed [] (drop_boxes lt e).
   Proof.
     revert e.
-    induction 𝔄, lt as [| | | 𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH| | | | | |𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+    induction 𝔄, lt as [| | | 𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH| | | | | |𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros e ?; simpl; try done.
     - destruct (own_freeb n lt); [|done].
       have ?: Closed [] (drop_boxes lt (ptr_load_expr 𝔄 e)%E).
@@ -1006,7 +1005,7 @@ Section drop_boxes.
     greg_open Reg -∗ lty_omem m lt pm l ={lazyE}=∗ greg_open Reg ∗ lty_omemb m lt pm l.
   Proof.
     revert m pm l.
-    induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind'; intros m pm l; rewrite ?lty_omem_struct; iIntros "O M"; cbn [lty_omem_gen];
       try (iModIntro; by iFrame).
     all: try by (iDestruct "M" as "[M %]"; iMod (mem_cell_forget with "O M") as "[$ $]").
@@ -1263,7 +1262,7 @@ Section drop_boxes.
     WP drop_boxes lt e @ E {{ Φ }}.
   Proof.
     intros ?. revert m k pm l e R Φ.
-    induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind'; intros m k pm l e R Φ Hf Hk ? Hm Hev; cbn [lty_mfreeb] in Hf; try done;
       rewrite ?lty_omem_struct ?drop_boxes_struct ?drop_boxes_array; cbn [drop_boxes];
       iIntros "R M HΦ".

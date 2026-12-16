@@ -7,8 +7,8 @@ Set Default Proof Using "Type".
 
 (** * Overwriting compound places
 
-  A write overwrites any place that owns its bytes ([lty_forget]: no blocked,
-  shared-blocked or reserved-blocked leaf outside the pointees of its pointers), compound
+  A write overwrites any place that owns its bytes ([lty_forget]: no blocked or
+  shared-blocked leaf outside the pointees of its pointers), compound
   places included, with a value of its folded type ([pctx_wty_keep]):
   - [overwrite_box_pair]: an unfolded pair (in an owned place) whose first field is an
     unfolded box whose pointee is lent to a reborrow ([OwnPtrLty 4 (UniqBlocked i32 α)]): the

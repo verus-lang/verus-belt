@@ -6,7 +6,7 @@
 !require guarding guard
 !require lrust.prophecy pbrel
 !require-all lrust.typing src/lambda_verus/typing
-!require-only lrust.typing.examples.fn_ptr lrust.typing.examples.uniq_fbytes lrust.typing.examples.array lrust.typing.examples.array_repeat lrust.typing.examples.minirust_ops lrust.typing.examples.slice lrust.typing.examples.slice_index lrust.typing.examples.list lrust.typing.examples.own lrust.typing.examples.niche lrust.typing.examples.pcell_example lrust.typing.examples.pcell_borrows lrust.typing.examples.pcell_parts lrust.typing.examples.pcell_slice lrust.typing.examples.pcell_tail lrust.typing.examples.function lrust.typing.examples.unwind lrust.typing.examples.get_some_first lrust.typing.examples.discr_frozen lrust.typing.examples.place_res lrust.typing.examples.slice_borrow lrust.typing.examples.box_slice lrust.typing.examples.box_slice_whole lrust.typing.examples.slice_field lrust.typing.examples.tstruct lrust.typing.examples.tstruct_place lrust.typing.examples.tstruct_uniq lrust.typing.examples.place_proj lrust.typing.examples.subslice lrust.typing.examples.slice_patterns lrust.typing.examples.uniq_slice_whole lrust.typing.examples.tstruct_fat lrust.typing.examples.tstruct_uniq_fat lrust.typing.examples.uniq_shr_blocked lrust.typing.examples.union lrust.typing.examples.union_cells lrust.typing.examples.union_box lrust.typing.examples.union_pool lrust.typing.examples.union_counting lrust.typing.examples.union_counting_nested lrust.typing.examples.union_counting_cells lrust.typing.examples.union_generic lrust.typing.examples.cells_share lrust.typing.examples.union_exact_share lrust.typing.examples.union_copy_read lrust.typing.examples.union_res_view lrust.typing.examples.res_view_case lrust.typing.examples.tail_box lrust.typing.examples.two_phase lrust.typing.examples.box_free lrust.typing.examples.compound_share lrust.typing.examples.compound_box_union lrust.typing.examples.compound_fat lrust.typing.examples.shrblk_conv lrust.typing.examples.shrblk_relational lrust.typing.examples.pcell_compound lrust.typing.examples.compound_slice lrust.typing.examples.compound_view lrust.typing.examples.compound_uniq lrust.typing.examples.resolve_opened lrust.typing.examples.write_compound lrust.typing.examples.place_forget lrust.typing.examples.gsp_arena lrust.typing.examples.drop_box lrust.typing.examples.dangle lrust.typing.examples.elaborated_drop lrust.typing.examples.elaborated_drop_cell lrust.typing.examples.sum_any lrust.typing.examples.sum_any_uniq lrust.typing.examples.niche_moved lrust.typing.examples.maybe_moved lrust.typing.examples.whole_referent lrust.typing.examples.dyn lrust.typing.examples.joins lrust.typing.examples.joins_lft lrust.typing.examples.joins_struct lrust.typing.examples.joins_moved lrust.typing.examples.loops lrust.typing.examples.polonius lrust.typing.examples.sum_any_p3 lrust.typing.examples.sum_any_uniq_p3 lrust.typing.examples.niche_moved_p3 lrust.typing.examples.maybe_moved_p3
+!require-only lrust.typing.examples.fn_ptr lrust.typing.examples.uniq_fbytes lrust.typing.examples.array lrust.typing.examples.array_repeat lrust.typing.examples.array_move_reassign lrust.typing.examples.minirust_ops lrust.typing.examples.slice lrust.typing.examples.slice_index lrust.typing.examples.list lrust.typing.examples.own lrust.typing.examples.niche lrust.typing.examples.pcell_example lrust.typing.examples.pcell_borrows lrust.typing.examples.pcell_parts lrust.typing.examples.pcell_slice lrust.typing.examples.pcell_tail lrust.typing.examples.function lrust.typing.examples.unwind lrust.typing.examples.get_some_first lrust.typing.examples.discr_frozen lrust.typing.examples.place_res lrust.typing.examples.slice_borrow lrust.typing.examples.box_slice lrust.typing.examples.box_slice_whole lrust.typing.examples.slice_field lrust.typing.examples.tstruct lrust.typing.examples.tstruct_place lrust.typing.examples.tstruct_uniq lrust.typing.examples.place_proj lrust.typing.examples.subslice lrust.typing.examples.slice_patterns lrust.typing.examples.uniq_slice_whole lrust.typing.examples.tstruct_fat lrust.typing.examples.tstruct_uniq_fat lrust.typing.examples.uniq_shr_blocked lrust.typing.examples.union lrust.typing.examples.union_cells lrust.typing.examples.union_box lrust.typing.examples.union_pool lrust.typing.examples.union_counting lrust.typing.examples.union_counting_nested lrust.typing.examples.union_counting_cells lrust.typing.examples.union_generic lrust.typing.examples.cells_share lrust.typing.examples.union_exact_share lrust.typing.examples.union_copy_read lrust.typing.examples.union_res_view lrust.typing.examples.res_view_case lrust.typing.examples.tail_box lrust.typing.examples.two_phase lrust.typing.examples.box_free lrust.typing.examples.compound_share lrust.typing.examples.compound_box_union lrust.typing.examples.compound_fat lrust.typing.examples.shrblk_conv lrust.typing.examples.shrblk_relational lrust.typing.examples.pcell_compound lrust.typing.examples.compound_slice lrust.typing.examples.compound_view lrust.typing.examples.compound_uniq lrust.typing.examples.resolve_opened lrust.typing.examples.write_compound lrust.typing.examples.place_forget lrust.typing.examples.gsp_arena lrust.typing.examples.drop_box lrust.typing.examples.dangle lrust.typing.examples.elaborated_drop lrust.typing.examples.elaborated_drop_cell lrust.typing.examples.sum_any lrust.typing.examples.sum_any_uniq lrust.typing.examples.niche_moved lrust.typing.examples.maybe_moved lrust.typing.examples.whole_referent lrust.typing.examples.dyn lrust.typing.examples.joins lrust.typing.examples.joins_lft lrust.typing.examples.joins_struct lrust.typing.examples.joins_moved lrust.typing.examples.loops lrust.typing.examples.polonius lrust.typing.examples.sum_any_p3 lrust.typing.examples.sum_any_uniq_p3 lrust.typing.examples.niche_moved_p3 lrust.typing.examples.maybe_moved_p3
 
 !assumptions type_soundness -- main theorem
 !assumptions type_soundness_closed -- closed form
@@ -69,6 +69,9 @@
 !assumptions lrust.typing.examples.uniq_fbytes.keep_fbytes_type -- byte prophecies: the final bytes of a `&mut u32` are related to its final value
 !assumptions lrust.typing.examples.array.arr_ops_type -- arrays
 !assumptions lrust.typing.examples.array_repeat.rep1_type -- array repeat of a non-`Copy` element
+!assumptions lrust.typing.examples.array_move_reassign.g5_type -- `let [a, _] = arr; arr = [a, String::new()]` for `arr: [String; 2]`: element 0 moved out, element 1 dropped, the whole array overwritten through its struct view (`pctx_wty_keep`)
+!assumptions lrust.typing.examples.array_move_reassign.g5_leak_type -- the same without the drop: the old element 1 is forgotten by the overwrite
+!assumptions lrust.typing.examples.array_move_reassign.g5e_type -- `let [a, rest @ ..] = arr; drop(rest); arr = [..]` for `arr: [String; 3]`, translated element by element
 !assumptions lrust.typing.examples.minirust_ops.abs_type -- integer comparison and arithmetic with an in-range precondition
 !assumptions lrust.typing.examples.minirust_ops.checked_add_type -- MiniRust's overflowing arithmetic and the `Abort` intrinsic
 !assumptions lrust.typing.examples.pcell_example.pcell_example_type -- PCell
@@ -116,7 +119,7 @@
 !assumptions lrust.typing.examples.compound_uniq.giveup_whole_uniq -- `x: &mut (i32, i32)` given up while `&*x` (a shared-blocked compound whole referent) is live
 !assumptions lrust.typing.examples.whole_referent.reborrow_type -- `x: &mut i32` given up right after `&mut *x`: its final value is that of the reborrow
 !assumptions lrust.typing.examples.whole_referent.reborrow_nested_type -- `w: &mut &mut [i32]` given up while `&mut **w` (the unsized whole referent of the nested borrow) lives
-!assumptions lrust.typing.examples.whole_referent.rsv_give_type -- `s: &mut i32` given up while a two-phase borrow of `*s` is reserved
+!assumptions lrust.typing.examples.whole_referent.rsv_give_type -- `s: &mut i32` given up while the activated two-phase borrow of `*s` lives
 !assumptions lrust.typing.examples.whole_referent.reborrow_field_type -- `x: &mut (&mut i32, i32)` given up in a step while `&mut *x.0` (the whole referent of a nested borrow) lives
 !assumptions lrust.typing.examples.whole_referent.share_give_type -- `s: &mut [i32]` given up while `&*s` (its unsized whole referent, shared) lives: its final value is its current value
 !assumptions lrust.typing.examples.slice_borrow.elem_mut_m_type -- giving up a slice borrow of prophetic elements with an element borrowed
@@ -128,9 +131,15 @@
 !assumptions lrust.typing.examples.tstruct_uniq_fat.set_tail_uniq_type -- a write through a whole-tail reborrow of `&mut S` (`&mut s.data`, by the unified mutable borrow rule), the head read meanwhile
 !assumptions lrust.typing.examples.place_forget.reset_type -- a box of a struct with a moved-out field forgotten (`Moved`), then re-initialized
 !assumptions lrust.typing.examples.gsp_arena.gsp_arena_type -- a one-slot arena (`gsp`): the slot lent from the shared owner and the owned permission with the value-recording map `Slot`, `7` written; after the lifetime the permission is `Slot 7` and the owner takes out `7`
-!assumptions lrust.typing.examples.two_phase.rsv_read_type -- a two-phase borrow of the whole referent of `&mut i32`: the reserved place read, the activation, the final unblocking
-!assumptions lrust.typing.examples.two_phase.rsv_share_write_type -- a two-phase borrow: the reserved place shared and read, the reservation read, a write after activation
-!assumptions lrust.typing.examples.two_phase.rsv_set_snd_type -- a two-phase borrow of a field of a box: the `Owned`-mode creation, a read while reserved, a write after activation
+!assumptions lrust.typing.examples.two_phase.rsv_read_type -- `v.push(v.len())` for `v: &mut i32`: the reservation of the whole referent, a read in the first phase, the activation
+!assumptions lrust.typing.examples.two_phase.rsv_share_write_type -- a two-phase borrow of the whole referent of `&mut i32`: the reserved place shared and read in the first phase, a write after the activation
+!assumptions lrust.typing.examples.two_phase.rsv_set_snd_type -- a two-phase borrow of a field of a box (`Owned` mode): a read while reserved, a write after the activation
+!assumptions lrust.typing.examples.two_phase.d2_box_type -- `let r = &*v; v.push(r.len())` for `v: Box<i32>`: the reservation while the place is shared, the activation after the shared borrow ends
+!assumptions lrust.typing.examples.two_phase.d2_uniq_type -- `let r = &*s; s.push(r.len())` for `s: &mut i32`: the reservation of the shared whole referent of a unique borrow
+!assumptions lrust.typing.examples.two_phase.rsv_struct_type -- `let r = &x.0; x.set({ x.1 = 3; r.len() })`: a struct reserved while a field is shared, a sibling written in the first phase
+!assumptions lrust.typing.examples.two_phase.rsv_in_shared_type -- `let r = &*x; x.0.push(r.1)`: a field reserved inside a shared struct (a shared reborrow of the field cast to a raw pointer), activated after the shared borrow ends
+!assumptions lrust.typing.examples.two_phase.rsv_shr_uniq_type -- `let r = &m; m.push(r.len())` for `m: &mut i32`: the referent of a shared unique borrow reserved (a shared reborrow through the shared leaf cast to a raw pointer), activated after the shared borrow ends
+!assumptions lrust.typing.examples.two_phase.rsv_slice_type -- `s.swap(0, s.len() - 1)` for `s: &mut [i32]`: the fat pointer to the unsized whole referent reserved, its length read through a shared borrow
 !assumptions lrust.typing.examples.compound_share.share_whole_padded -- a `repr(C)` `(u8, u32)` in a box shared as a whole while its second field is shared: the place becomes `ShrBlocked lt α`
 !assumptions lrust.typing.examples.compound_share.share_whole_unpadded -- an `(i32, i32)` in a box shared as a whole while its first field is shared
 !assumptions lrust.typing.examples.compound_share.share_whole_pcell_pair -- the pair `(PCell<i32>, PointsTo<i32>)` of `PCell::new` in a box shared as a whole while its permission field is shared (a cell in the combined guard)
@@ -1538,8 +1547,7 @@ print lty -- place types
 > the place `lt` shared until `κ` ends (a leaf `ShrBlocked (OfTy ty) κ`, or a compound place shared as a whole, `lty_shrin`); `Moved ty`: moved out (uninitialized); `OfRes ty`: a leaf under a
 > resolved borrow; `OwnPtrLty`, `UniqLty`, `ShrLty`, `ResUniqLty`: unfolded box, `&uniq`, `&shr`
 > and resolved `&uniq`; `StructLty`/`SumLty`: unfolded struct / enum at a known variant
-> (`GStructLty L true`: a struct with an unsized tail, §13.4); `RsvBlocked ty κ κ'`: the place of a
-> two-phase borrow, blocked at `κ` and shared at `κ'` until `κ'` ends; `DropBlocked ty α`: a moved-out leaf
+> (`GStructLty L true`: a struct with an unsized tail, §13.4); `DropBlocked ty α`: a moved-out leaf
 > whose memory is lent to a droppable borrow at `α` (`&uniq_droppable{α} ty`), `Moved ty` once `α` ends;
 > `SumAnyLty EL lts`: an enum at the variant `j` of its value whose payload has the place type
 > `lts +!! j` (a place type per variant, the join of paths that opened different variants; not
@@ -1596,13 +1604,13 @@ print pctx_no_shr -- structural: no `&shr` or resolved-`&uniq` step (`PctxNoShr 
 print pctx_owned -- structural: an owned path, through no reference (no `&uniq`, `&shr`, resolved `&uniq` or opened node; only boxes, fields, variants, union fields, slice steps) (`PctxOwnedPath K := pctx_owned K`)
 print PctxNoExclBlockedUnderUnion -- the exclusive bytes `Xs` (of the components of an enum at any variant) are empty if the frame sees the bytes of the hole as exclusive bytes of an unfolded union (`pctx_xseen K`); decided by computation (`Hint Extern 0 (PctxNoExclBlockedUnderUnion _ _) => exact I`), true on every path without such a union step
 print pctx_xseen -- the exclusive bytes of the hole are seen by the frame: a field step of an unfolded union on the path has the hole in its region (no pointer step between them, `pctx_in_region`)
-print lty_excl -- the exclusive bytes of a place, relative to its location: the bytes of its blocked, reserved-blocked and drop-blocked leaves (they own their bytes in memory at any backend); none below a pointer
+print lty_excl -- the exclusive bytes of a place, relative to its location: the bytes of its blocked and drop-blocked leaves (they own their bytes in memory at any backend); none below a pointer
 print union_excl -- the exclusive bytes of the fields of a union at their offsets (those in the range of the field)
 print pctx_wty -- the place type after a write: any place that owns its bytes (`lty_forget`, compound places included) becomes a leaf of its folded type, or, on an owned path without sums, of any type of the same layout
 print lty_wres -- the old contents of a write can be resolved
 print lty_sleaf -- a leaf can be shared at `α` (and what remains); in the owned part, also a sized compound place as a whole (`lty_sleaf_comp`)
 print lty_shrok -- a compound place shareable as a whole at `α`: its contents (`lty_shrin`) and the lifetime conditions (`lty_shr_bor_ok`)
-print lty_shrinb -- the contents of a shared-blocked compound place (structs without a tail and enums at a variant whose fields and payloads are sized, structs with a slice-place tail (`ltys_tshrin`), the slice place of an array with its array and split-slice nodes, slices of folded elements, unblocked and shared-blocked leaves, shared references, resolved leaves (`OfRes`, shared by `ty_share_res`), boxes with sized pointees or slice-place pointees of sized elements, unfolded unions whose valid fields are sized (exactly shareable: the shared value of an unfolded union is its value), and with `u = true` (`lty_ushrin`) unique borrows whose referents are leaves or sized shared-blocked compound places shareable inside without unique borrows (`lty_ucpd`: boxes and unions allowed, `lty_nouq`) and resolved unique borrows whose referents are sized leaves (`lty_ruleaf`) or exactly shareable compound places of `lty_vcl` (structs without a tail, boxes with sized pointees, enums at a variant, unfolded unions whose valid fields have known bytes); no moved-out, blocked, reserved-blocked or opened node); `lty_shrin` is `lty_shrinb false`
+print lty_shrinb -- the contents of a shared-blocked compound place (structs without a tail and enums at a variant whose fields and payloads are sized, structs with a slice-place tail (`ltys_tshrin`), the slice place of an array with its array and split-slice nodes, slices of folded elements, unblocked and shared-blocked leaves, shared references, resolved leaves (`OfRes`, shared by `ty_share_res`), boxes with sized pointees or slice-place pointees of sized elements, unfolded unions whose valid fields are sized (exactly shareable: the shared value of an unfolded union is its value), and with `u = true` (`lty_ushrin`) unique borrows whose referents are leaves or sized shared-blocked compound places shareable inside without unique borrows (`lty_ucpd`: boxes and unions allowed, `lty_nouq`) and resolved unique borrows whose referents are sized leaves (`lty_ruleaf`) or exactly shareable compound places of `lty_vcl` (structs without a tail, boxes with sized pointees, enums at a variant, unfolded unions whose valid fields have known bytes); no moved-out, blocked or opened node); `lty_shrin` is `lty_shrinb false`
 print lty_nouq -- no unique borrow and no resolved unique borrow inside a place
 print ltys_tshrin -- the fields of a struct with an unsized tail shared as a whole: the head fields sized, the last one a slice place of sized elements
 print lty_ushapeb -- the unsized compound places shared as a whole at a fat position (`ShrBlocked` at the flag of a fat position): slice place types, and structs with an unsized tail whose last field is one
@@ -1612,7 +1620,7 @@ print lty_shr_bor_ok -- the lifetime conditions of a compound share at `α`: the
 print lty_scomp -- the compound places shared as a whole below no shared reference and no resolved unique borrow: a sized compound place that may contain unique borrows with leaf referents, unfolded boxes and unfolded unions (`lty_ushrin`), a slice place at a fat position (the whole referent of the innermost `&uniq`, or a hole on a tail path below the last pointer step: the pointee of a box at any depth, the slice tail of a struct; `pctx_falign`), with parts shared earlier, and a struct with an unsized tail whose tail is a slice place (sized head fields and tail elements, `lty_shrok`)
 print shr_comp_val -- the value of the new reference of `type_share_place_comp_instr`: at a thin place a shared value of the place (`prfn_sval` of its refinement), at a fat place the value of the place
 print pctx_falign -- the fat holes at which a slice place is shared as a whole: the whole referent of the innermost unique borrow (aligned by `cpd_meta`) and the holes on a tail path below the last pointer step (`pctx_ltail`; aligned by the facts of that pointer, `oroot_ok` or `cpd_meta`)
-print lty_leafb -- the leaves of place types (unblocked, blocked, shared-blocked, reserved-blocked)
+print lty_leafb -- the leaves of place types (unblocked, blocked, shared-blocked)
 print pctx_vsleaf -- the shareable leaves in the view of a resolved unique borrow
 print pctx_vcsleaf -- a compound place shared as a whole in a view, at any hole (through boxes and nested unique borrows; below a shared reference as any place), at `α` included in the lifetimes of its shared-blocked leaves
 print pctx_rsleaf -- the shareable places in the view of a resolved referent: `pctx_vsleaf`, and for a compound node also `pctx_vcsleaf`
@@ -1621,7 +1629,6 @@ print lty_num_skips -- the number of steps of a share: none for a leaf, `lty_scn
 print lty_scnt -- one step for each unblocked leaf (each element of an array place), slice of folded elements (one for all its elements) and struct node (a receipt and a credit each)
 print lty_vslft -- the lifetime of the shared view of a leaf in a view at `κ` (intersected with that of a shared-blocked leaf, or with `lty_rlft` for a compound node)
 print lty_esized -- a place of a type with a length has sized elements
-print lty_not_rsv -- not a reserved-blocked leaf (the readable places in the view of a resolved referent)
 print lty_vcleaf -- a compound place shared as a whole in a view (structs without a tail whose fields are sized, the slice place of an array, unfolded boxes with sized pointees or slice-place pointees of sized elements (`vcleaf_sbox`), enums at a variant whose payload is sized, unfolded unions whose valid fields have known bytes (`ultys_vcleaf`, `lty_vknown`); unblocked and shared-blocked leaves)
 decl lty_res -- (semantic) resolving `lt` into `lt'` in `k` steps gives the prophecy fact `Φ`
 decl vroot_res -- (semantic) the same at the root of a place rooted at a value
@@ -1702,25 +1709,22 @@ check pctx_movable_equiv -- at a well-formed sized leaf, `PctxMovable K` is exac
 
 == Two-phase borrows
 
-> A two-phase borrow ([design_docs/two-phase-borrows.md]) borrows a place at `α` and, at once,
-> shares its referent at `κ' ⊑ α` (a lifetime-logic reborrow of the borrow, shared): the value
-> is a reservation `&rsv{α, κ'} ty`, the place becomes reserved-blocked `RsvBlocked ty α κ'`;
-> both can read until `κ'` ends, then they become `&uniq{α} ty` and `UniqBlocked ty α`.
+> A two-phase borrow ([design_docs/two-phase-p-design.md]) is a reservation, the pointer to the
+> place as a raw pointer (the place is unchanged, in any state), and an activation, the mutable
+> borrow of `type_borrow_place_instr` at the reserved pointer, whose specification requires the
+> pointer to be the pointer to the place at activation.
 
-check reserved_uniq_ty -- `&rsv{κ, κ'} ty`: the refinement of `&uniq{κ} ty`; the shared view of the referent at `κ'`, a guard of the token of its prophecy variable, and the inheritance that gives back the body of the borrow when `κ'` ends
-check type_two_phase_borrow_place_instr -- create a reservation to a place (reserved-blocks it), at the positions of `type_borrow_place_instr`, with the same program and specification
-check tctx_reserved_uniq_shr -- a reservation gives a shared reference to the current value of the referent at `κ'`
-> A reserved-blocked leaf is read (`lty_rleaf_rsvblk` of `lty_rleaf`, while `κ'` is alive; not below a resolved unique borrow, `pctx_rleaf`) and shared (`lty_sleaf_rsvblk` of `lty_sleaf`, at `α ⊑ κ'`) by `type_read_place_instr` and `type_share_place_instr`.
+check type_reserve_place_instr -- the reservation: the pointer to the hole of `K` (at the positions of `type_borrow_place_instr`, with the same program) as a raw pointer of the metadata kind of the hole, at the address and the metadata of the hole; the place is unchanged, whatever its state at the hole (not a slice node)
+check type_activate_place_instr -- the activation: `type_borrow_place_instr` with the pointer taken from the reservation `w`; the specification requires `w` to be the pointer to the hole at the value of the place
+check tctx_shr_to_rptr -- a shared reference is a raw pointer to its referent (a reservation of a projection inside a shared-blocked leaf: a shared reborrow of the projection, `type_share_proj_instr`, cast to a raw pointer)
 
 == Unblocking
 
-> Giving back a shared-blocked, reserved-blocked or drop-blocked place after its lifetime.
+> Giving back a shared-blocked or drop-blocked place after its lifetime.
 
 check unblock_tctx_vplace_shr_deep -- unblock a shared-blocked place `ShrBlocked lt α` after `α` to `lt`, at the same value, in either mode (also the whole referent of a unique borrow)
 check unblock_tctx_vplace_comp -- unblock the parts shared-blocked at `α` of a place after `α`, at once (`lty_cunblk`): on an owned path (`pctx_owned K`, e.g. `K = POwn n K'`), or below a unique borrow (strictly inside its referent, or the whole referent), then with at least one part given back (`lty_num_receipts`, its receipt pays for the access)
 print lty_cunblk -- the compound unblock at `α`: `ShrBlocked lt α` to `lt`, the rest unchanged (through structs and the slice nodes of the slice place of an array, `slty_cunblk`)
-check unblock_tctx_reserved_uniq -- when `κ'` ends, `&rsv{κ, κ'} ty` becomes `&uniq{κ} ty` at the same value
-check unblock_tctx_vplace_rsv_deep -- when `κ'` ends, the reserved-blocked place becomes `UniqBlocked ty α`, at the same refinement (in either mode)
 check unblock_tctx_oplace_drop -- when `α` ends, a drop-blocked leaf `DropBlocked ty α` of a place rooted at an owned location becomes `Moved ty`, at the same value (its cells dropped); the unions of the path have no valid sibling of the hole's field (`PctxUExcl K`, as `unblock_tctx_oplace`)
 check unblock_tctx_oplace_sumany -- unblock the leaves of an enum at any variant: by an unblocking of the sum place at each variant (e.g. `unblock_tctx_oplace` at the payload); the relation is a case on the variant; the receipts of the variant that holds the most pay; neither the old nor the new components have exclusive bytes (`PctxNoExclBlockedUnderUnion`)
 
@@ -1767,7 +1771,7 @@ check tctx_drop_vplace_shr -- drop a shared-reference place
 check type_forget_place_instr -- forget a (compound) place at a movable position: it becomes `Moved (lty_fold lt)` at a new (irrelevant) value; its ghost ownership is leaked, nothing resolved (program `Seq Skip Skip`: the cells of its bytes are dropped); below an unfolded union whose field has the hole in its region, and with a valid sibling, only a place without cells (`PctxMoveOk K`: `PctxMoveNoCell K` or `PctxUExcl K`)
 check type_forget_oplace_uninit_instr -- the same on an owned path without sums, into `OfTy (↯{syn_align 𝔅} (syn_bsize 𝔅))` (the context retyped)
 check type_forget_oplace_uninit_gen_instr -- the same for a place of any size whose memory is owned (`lty_mfreeb`; an unsized place as the whole pointee of the root or of a box, `pctx_ltail`), into `OfTy (uninit (syn_ulm 𝔅))` at the metadata of its value (`uninit_of`)
-print lty_forget -- side condition of the forget rules and of the overwrites (`pctx_wty`): the place owns its bytes (no blocked, shared-blocked or reserved-blocked leaf outside the pointees of its pointers); no slice places
+print lty_forget -- side condition of the forget rules and of the overwrites (`pctx_wty`): the place owns its bytes (no blocked or shared-blocked leaf outside the pointees of its pointers); no slice places
 
 == Unfold and fold
 

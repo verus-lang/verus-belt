@@ -219,7 +219,7 @@ Section slice_patterns.
       (λ post '-[x], post -[pctx_get (Kres_last κ) x.1; x]).
   Proof.
     apply (type_read_place_instr _ _ _ p (Kres_last κ) (OfTy i32t) i32t static);
-      [split; [apply lty_rleaf_ofty|done]|apply _|simpl; solve_typing].
+      [apply lty_rleaf_ofty|apply _|simpl; solve_typing].
   Qed.
   (** [let x = *p] for the same resolved [p: &mut [i32; 3]] whose referent is the slice place of
       the array split before its last element, as arrays: the referent read as a whole
@@ -241,7 +241,7 @@ Section slice_patterns.
   Proof.
     apply (type_read_place_instr _ _ _ p (Kres κ) Xres (array_ty 3 i32t) (lty_rlft Xres));
       [|apply _|simpl; solve_typing].
-    split; [|done]. apply (lty_rleaf_comp Xres); [done|]. apply crleaf_asslice; [apply _|done|].
+    apply (lty_rleaf_comp Xres); [done|]. apply crleaf_asslice; [apply _|done|].
     apply scrleaf_concat; [done|apply scrleaf_array, crleaf_ofty; apply _|].
     apply scrleaf_array, crleaf_ofty; apply _.
   Qed.

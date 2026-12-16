@@ -441,17 +441,6 @@ Section typing.
   Lemma hole_rpin_leaf {𝔅} ob (r: prfn 𝔅) (tπ: proph btree) fbπ :
     hole_rpin ob r tπ (λ π, bt_leaf (fbπ π)).
   Proof. apply hole_rpin_nomarks. intros π. by rewrite bt_marks_leaf. Qed.
-  (** A reservation created at a hole without byte prophecies: the new marks are the bytes of
-      the old tree. *)
-  Lemma hole_rpin_create {𝔅} (r: prfn 𝔅) (tπ tπ': proph btree) :
-    (∀ n π, prfn_bmask r n π = replicate n None) →
-    (∀ π, bt_marks (tπ' π) = Some <$> bt_bytes (tπ π)) → hole_rpin None r tπ tπ'.
-  Proof.
-    intros Hm Hk π j b Hj. right. rewrite Hm. rewrite Hk list_lookup_fmap in Hj.
-    destruct (bt_bytes (tπ π) !! j) eqn:E; simplify_eq/=. split; [|done].
-    apply lookup_replicate. split; [done|]. by eapply lookup_lt_Some.
-  Qed.
-
   (** The tree of a leaf [OfTy] has no marks. *)
   Lemma ltype_obown_ofty_nomarks {iv: bool} {o} b {𝔄} (ty: type 𝔄) m p r tπ d g tid l :
     ltype_obown o false b iv (OfTy ty) m p r tπ d g tid l ⊢

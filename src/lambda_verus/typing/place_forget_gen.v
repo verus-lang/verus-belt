@@ -71,7 +71,7 @@ Section forget_gen.
     lty_omemb m lt pm l ⊢ mem_bytes l (lty_msize lt pm).
   Proof.
     revert m pm l.
-    induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyr κr κr'|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind'; intros m pm l Hf Hk; cbn [lty_mfreeb] in Hf; try done;
       rewrite ?lty_omem_struct; cbn [lty_omem_gen]; iIntros "M".
     - (* OfTy *) rewrite Hf. by iDestruct "M" as "[M _]".
@@ -306,8 +306,8 @@ Section forget_gen.
 
   (** Forgetting the place [lt] at the hole of an owned path without sums, at any size: it
       becomes uninitialized memory of the layout of its type, at the metadata of its current
-      value ([uninit_of]). The memory of the place must be owned ([lty_mfreeb]: no blocked,
-      shared-blocked or reserved-blocked leaf, no unfolded union or opened
+      value ([uninit_of]). The memory of the place must be owned ([lty_mfreeb]: no blocked or
+      shared-blocked leaf, no unfolded union or opened
       node); its ghost ownership is leaked, nothing is resolved; the cells of its bytes are
       dropped: the root and the boxes above the hole record the plain bytes [bs] of its memory.
       An unsized place must be at a fat position: the whole pointee of the root or of a box

@@ -12,7 +12,7 @@
   borrows, [static] if there is none).
 
   - The place and the new type ([pctx_wty K lt ty' K' f]): any place that owns its bytes
-    ([lty_forget]: no blocked, shared-blocked or reserved-blocked leaf outside the pointees
+    ([lty_forget]: no blocked or shared-blocked leaf outside the pointees
     of its pointers; compound places included) is overwritten by a leaf of its folded type
     ([pctx_wty_keep]: the new context is [K] and the new value of the place
     [pctx_set K x b]), or, if the path is owned (no unique borrow, [PctxOwnedPath], so the
@@ -55,8 +55,8 @@ Section pctx_wty.
 
   (** Writing a value of type [ty'] into the place [lt] at the hole of [K] gives the
       context [K'] and the value [f x b] of the place (from its value [x] and the new
-      value [b] of the hole). The place must own its bytes ([lty_forget]: no blocked,
-      shared-blocked or reserved-blocked leaf outside the pointees of its pointers); it is
+      value [b] of the hole). The place must own its bytes ([lty_forget]: no blocked or
+      shared-blocked leaf outside the pointees of its pointers); it is
       overwritten by a leaf, of its folded type ([pctx_wty_keep], where the unions of the byte
       region of the hole have no valid sibling of its field, [PctxUExcl K]), or, on an owned
       path without sums, of any type of the same layout ([pctx_wty_retype], retyping the
@@ -390,7 +390,7 @@ Section write_acc.
         + by rewrite /uniq_persγ Hpm (uniq_idx_bor_gen_retarget _ _ x0).
       - (* A leaf: a shared reference, the leaf of its folded type ([Moved], [OfRes] and
            [ResUniqLty] are not in [Uniq] mode; a union in pool mode is not forgettable). *)
-        destruct lt as [| | | | | | |𝔅' lt' κ'| | | | | | | | | | | |Aa ka Hka tya wa lta|𝔅s ELs ltss|]; try done;
+        destruct lt as [| | | | | | |𝔅' lt' κ'| | | | | | | | | | |Aa ka Hka tya wa lta|𝔅s ELs ltss|]; try done;
           try (exfalso; by apply Hnc); try (by iDestruct "H" as "[]");
           try (exfalso; apply Hnc; exact (proj1 (proj1 (lty_forget_union _ _ _ _) Hfg))).
         iDestruct "H" as "[(%x & %idx & %Hx & %Hm & Body) %Hvin]". simpl in Hx. subst x.
