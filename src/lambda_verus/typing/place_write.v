@@ -548,7 +548,8 @@ Section write_acc.
     { apply pctx_rfn_pmeta_get; [by apply pctx_swf_retype|by apply pctx_retype_tpmok|].
       by rewrite prfn_pmeta_inl pctx_get_bset pctx_get_reset. }
     { by rewrite oroot_ok_sized Hsr. }
-    { by rewrite oroot_fr_sized Hsr. }
+    { have [_ Hal] := proj1 (syn_layout_eq _ _) (pctx_root_layout K _ Hns Hsz Hkd).
+      by rewrite oroot_fr_sized Hsr Hal. }
     have ? : PctxSwf (pctx_retype K 𝔅') := pctx_swf_c_retype K 𝔅' Hns.
     rewrite pctx_get_bset pctx_get_reset.
     iEval (rewrite -Hsz') in "Rest".

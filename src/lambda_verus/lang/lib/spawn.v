@@ -54,12 +54,12 @@ Definition finish_handle (c : loc) (Ψ : val → iProp Σ) : iProp Σ :=
     ⌜loc_aligned c (mty_align m)⌝ ∗ inv N (spawn_inv γf γj c Ψ))%I.
 
 Definition join_handle (c : loc) (Ψ : val → iProp Σ) : iProp Σ :=
-  (∃ γf γj Ψ', own γj (Excl ()) ∗ † c … (mty_align m + mty_size m) ∗
+  (∃ γf γj Ψ', own γj (Excl ()) ∗ † c … (mty_align m + mty_size m) ∗ alloc_align c (mty_align m) ∗
    (c +ₗ 1) ↦b replicate (mty_align m - 1) Uninit ∗ ⌜loc_aligned c (mty_align m)⌝ ∗
    ⌜ptr_valid c⌝ ∗ inv N (spawn_inv γf γj c Ψ') ∗ □ (∀ v, Ψ' v -∗ Ψ v))%I.
 
 Lemma join_handle_valid c Ψ : join_handle c Ψ -∗ ⌜ptr_valid c⌝.
-Proof. iDestruct 1 as (???) "(_ & _ & _ & _ & $ & _)". Qed.
+Proof. iDestruct 1 as (???) "(_ & _ & _ & _ & _ & $ & _)". Qed.
 
 Global Instance spawn_inv_ne n γf γj c :
   Proper (pointwise_relation val (dist n) ==> dist n) (spawn_inv γf γj c).
@@ -87,7 +87,8 @@ Proof.
   iIntros (? Hm Hszi <- Φ) "Hf HΦ". rewrite /spawn /=. have Ha := mty_align_pos m Hm.
   wp_lam. wp_bind (Alloc _ _).
   iApply wp_alloc_bytes; [lia|done|rewrite Nat2Z.id; by apply mty_align_pow2|lia|done|].
-  iIntros "!>" (l sz) "(%Hsz & %Hal & %Hvr & H† & Hl)". rewrite Nat2Z.id in Hal. wp_let.
+  iIntros "!>" (l sz) "(%Hsz & %Hal & %Hvr & H† & #Halg & Hl)". rewrite Nat2Z.id in Hal.
+  iEval (rewrite Nat2Z.id) in "Halg". wp_let.
   have Hv : ptr_valid l by eapply ptr_valid_range_valid.
   iMod (own_alloc (Excl ())) as (γf) "Hγf"; first done.
   iMod (own_alloc (Excl ())) as (γj) "Hγj"; first done.
@@ -104,7 +105,7 @@ Proof.
   { iNext. iRight. iExists false. auto. }
   wp_apply (wp_fork with "[Hγf Hf Hd]").
   - iApply "Hf". iExists _, _, _. iFrame. rewrite length_replicate. auto.
-  - iIntros "_". wp_seq. iApply "HΦ". iExists _, _, _. iFrame. iSplit; [done|]. iSplit; [done|]. auto.
+  - iIntros "_". wp_seq. iApply "HΦ". iExists _, _, _. iFrame "∗#". iSplit; [done|]. iSplit; [done|]. auto.
 Qed.
 
 Hypothesis HN : @subseteq coPset set_subseteq_instance ( ↑naN ) (⊤ ∖ ↑N).
@@ -135,7 +136,7 @@ Lemma join_spec (Ψ : val → iProp Σ) c :
   mty_wf m →
   {{{ join_handle c Ψ }}} join m [ #c] {{{ v, RET v; Ψ v }}}.
 Proof using HN.
-  iIntros (Hm Φ) "H HΦ". iDestruct "H" as (γf γj Ψ') "(Hj & H† & Hp & %Hal & _ & #? & #HΨ')".
+  iIntros (Hm Φ) "H HΦ". iDestruct "H" as (γf γj Ψ') "(Hj & H† & #Halg & Hp & %Hal & _ & #? & #HΨ')".
   iLöb as "IH". wp_rec.
   wp_bind (Load _ _ _). iInv N as "[[_ >Hj']|Hinv]" "Hclose".
   { iExFalso. iCombine "Hj" "Hj'" as "Hj". iDestruct (own_valid with "Hj") as "%".
@@ -161,12 +162,11 @@ Proof using HN.
       (_ : (1 + (mty_align m - 1) = mty_align m)%nat); [|lia].
     iFrame. }
   wp_bind (Free _ _ _).
-  iApply (wp_free_bytes with "[$Hc H†]"); [done| |by rewrite Nat2Z.id; apply mty_align_pow2|lia
-    |by rewrite Nat2Z.id|..];
+  iApply (wp_free_bytes with "[$Hc H†]"); [done| |by rewrite Nat2Z.id; apply mty_align_pow2|lia|..];
     try (rewrite /= ?length_app length_replicate length_encode_value; lia).
   { rewrite /= length_app length_replicate length_encode_value.
     rewrite (_ : (S (mty_align m - 1 + mty_size m) = mty_align m + mty_size m)%nat); [|lia].
-    by iFrame. }
+    rewrite Nat2Z.id. by iFrame. }
   iIntros "!> _". wp_seq.
   iApply "HΦ". iApply "HΨ'". done.
 Qed.
@@ -174,7 +174,7 @@ Qed.
 Lemma join_handle_impl (Ψ1 Ψ2 : val → iProp Σ) c :
   □ (∀ v, Ψ1 v -∗ Ψ2 v) -∗ join_handle c Ψ1 -∗ join_handle c Ψ2.
 Proof.
-  iIntros "#HΨ Hhdl". iDestruct "Hhdl" as (γf γj Ψ') "(Hj & H† & Hp & %Hal & %Hv & #? & #HΨ')".
+  iIntros "#HΨ Hhdl". iDestruct "Hhdl" as (γf γj Ψ') "(Hj & H† & #Halg & Hp & %Hal & %Hv & #? & #HΨ')".
   iExists γf, γj, Ψ'. iFrame "#∗". iSplit; [done|]. iSplit; [done|]. iIntros "!> * ?".
   iApply "HΨ". iApply "HΨ'". done.
 Qed.

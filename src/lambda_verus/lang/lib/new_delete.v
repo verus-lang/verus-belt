@@ -23,7 +23,8 @@ Section specs.
     0 ≤ n → int_in_range isize n → is_pow2 a →
     {{{ True }}} new [ #n; #a ] @ E
     {{{ l, RET #l;
-        ⌜loc_aligned l a⌝ ∗ ⌜ptr_valid_range l (Z.to_nat n)⌝ ∗ (†l…(Z.to_nat n) ∨ ⌜n = 0⌝) ∗
+        ⌜loc_aligned l a⌝ ∗ ⌜ptr_valid_range l (Z.to_nat n)⌝ ∗
+        (†l…(Z.to_nat n) ∗ alloc_align l a ∨ ⌜n = 0⌝) ∗
         l ↦b replicate (Z.to_nat n) Uninit }}}.
   Proof.
     iIntros (? Hn Ha Φ) "_ HΦ". have ? := is_pow2_pos a Ha. wp_lam. wp_op; case_bool_decide.
@@ -33,19 +34,19 @@ Section specs.
       rewrite heap_mapsto_bytes_nil. iSplit; [done|]. iSplit; [|by iSplit; [iRight|]].
       iPureIntro. eapply ptr_valid_range_le; [done|lia].
     - wp_if. iApply wp_alloc_bytes; [lia|done|by rewrite Nat2Z.id|lia|done|].
-      iIntros "!>" (l sz) "(-> & %Hal & %Hv & H† & H↦)".
+      iIntros "!>" (l sz) "(-> & %Hal & %Hv & H† & Ha & H↦)".
       iApply "HΦ". rewrite !Nat2Z.id in Hal Hv |- *. iFrame. auto.
   Qed.
 
   Lemma wp_delete bs (n: Z) (a : nat) l E :
-    ↑naN ⊆ E → n = length bs → is_pow2 a → loc_aligned l a →
-    {{{ l ↦b bs ∗ (†l…(length bs) ∨ ⌜n = 0⌝) }}}
+    ↑naN ⊆ E → n = length bs → is_pow2 a →
+    {{{ l ↦b bs ∗ (†l…(length bs) ∗ alloc_align l a ∨ ⌜n = 0⌝) }}}
       delete [ #n; #a; #l] @ E
     {{{ RET #☠; True }}}.
   Proof.
-    iIntros (?? Ha ? Φ) "(H↦ & [H†|%]) HΦ";
+    iIntros (?? Ha Φ) "(H↦ & [[H† #Hal]|%]) HΦ";
       wp_lam; wp_op; case_bool_decide; try lia; wp_if; try by iApply "HΦ".
     have ? := is_pow2_pos a Ha.
-    iApply (wp_free_bytes with "[$H↦ $H†]"); [done|done|by rewrite Nat2Z.id|lia|by rewrite Nat2Z.id|]. iIntros "!> _". by iApply "HΦ".
+    iApply (wp_free_bytes with "[$H↦ $H† Hal]"); [done|done|by rewrite Nat2Z.id|lia|by rewrite Nat2Z.id|]. iIntros "!> _". by iApply "HΦ".
   Qed.
 End specs.

@@ -27,11 +27,143 @@
 
 Order: B4, GetDiscr, B2, B5, B1, calling convention.
 
+Further user decisions (2026-12-16, second round):
+- B2 typing: the alignment argument of the freeable part of a box is static for sized
+  pointees (as `own_blk` for the size), to avoid rewriting `ty_vmty_sized` at every frame;
+  the value-dependent alignment only for unsized/dyn pointees (`own_al`).
+- The box-free fix (`type_delete_own_uninit_instr` and `drop_box_fn` free with
+  `box_align_expr lm p`, `AlignOfOp` of the metadata) is confirmed.
+- `Nat.divide a n` on `type_storage_live_instr` is confirmed.
+- GetDiscr → option (i): extend B2's per-allocation record to (base, size, align) and add a
+  persistent witness "l is inside its allocation", carried by `enum_rest_at`/`enum_rest_atb`,
+  so that the three rest discriminant readers can prove the in-bounds offset step; no printed
+  statement change.
+- Batch edits of `.v` files (scripts) are allowed, but only when no make is running.
+
+Further user decisions (2026-12-16, third round):
+- Approved: fix the alignment in the printed drop programs, `drop_boxes` and the unsized root
+  drops (behind `type_drop_oplace_fat_instr`, `type_drop_oplace_fat_deep_instr`): an
+  `align_expr 𝔄 e` (`#(syn_align 𝔄)` for a sized pointee, otherwise `AlignOfOp` of the loaded
+  metadata), a `root_align_expr`, and `wp_align_of_pm`.
+- GetDiscr → option (i'): the heap points-to `↦b` and the cell bytes carry a persistent
+  witness `loc_in_alloc l` (the location is in its allocation), so that every discriminant
+  reader (owned, frozen, rest) can prove the in-bounds offset step; no printed statement
+  change expected.
+- B5 confirmed: `PEDeref` carries a layout strategy and checks the root alignment with
+  `AlignOfOp` of the metadata (MiniRust's deref alignment), static for sized pointees.
+
 ### Status (part 2)
 
 | Item | Status |
 |---|---|
 | B4 | done (see below) |
+| GetDiscr | decided (i'), next (plan below); the contiguity invariant is in (`mem_blocks_ok`) |
+| B2 | done (see below), with the alignment fix of the drop programs (third round, 1.) |
+
+### B2 (done)
+
+- `lang/lang.v`: `state` gets `st_align : gmap block nat` (never shrunk); `alloc_ok` requires
+  `st_align !! l.1 = None` (a block is allocated once), `fresh_block` avoids `dom st_align`
+  (`fresh_block_align`); `AllocS` records `<[l.1 := Z.to_nat a]>`; `FreeS` checks
+  `st_align !! l.1 = Some (Z.to_nat a)` (replacing `loc_aligned l a`).
+- `lang/heap.v`: ghost map `heap_align_name` in `heap_ctx`, persistent token
+  `alloc_align l a`, `heap_align_lookup`; `heap_alloc_bytes` returns the token.
+  `lang/lifting.v`: `wp_alloc_bytes` returns `alloc_align l (Z.to_nat a)`, `wp_free_bytes`
+  takes it. `lang/adequacy.v`, `typing/soundness.v`, `lang/lib/new_delete.v`, `storage.v`,
+  `spawn.v`: adapted. `lang/minirust.v`: `uninit_align_divide`.
+- `typing/freeable_util.v`: `freeable_sz n sz al l` carries `alloc_align l al` (non-empty
+  case). `typing/own.v`: `own_al ty x` (static `ty_align ty` for a sized pointee, `mty_align
+  (ty_vmty ty x)` otherwise; `own_al_vmty`, `own_al_nodyn`, …) is the alignment of the
+  freeable part of `own_ty`; `typing/ltype.v`: `syn_malign 𝔄 pm` likewise in `oroot_fr`,
+  `oroot_frm`; the retypings keep it (`oroot_okm_retype_sized`, `pctx_root_layout`,
+  `syn_malign_ulm`).
+- Printed: `type_new_bytes_instr`, `type_new_bytes`, `type_storage_live_instr` get
+  `Nat.divide a n` (approved). Language fixes in printed programs (approved):
+  `type_delete_own_uninit_instr`, `drop_box_fn` free with `box_align_expr lm p`;
+  `drop_boxes` frees the pointee of a box at `align_expr 𝔄 e` (`#(syn_align 𝔄)` for a sized
+  pointee, `AlignOfOp` of the loaded metadata otherwise), the unsized root drops
+  (`type_drop_oplace_fat_instr`, `type_drop_oplace_fat_deep_instr`) at `root_align_expr 𝔄 p`
+  (`AlignOfOp` of the metadata of the root pointer); `wp_align_of_pm` (`typing/lpath.v`).
+  For slices and structs with a slice tail the value is the static alignment, so only trait
+  objects change behaviour. The examples of `typing/examples/box_free.v` are updated.
+
+### GetDiscr (i'): implementation plan
+
+- `lang/heap.v`: a persistent ghost map `heap_base_name : block → Z` (the base address of
+  each allocation), its authority in `heap_ctx` next to that of `heap_align_name`, keyed by
+  the existential of `heap_ctx` (the freeable map and the base map together, so that the
+  rebuilds of `heap_ctx` in `lang/lifting.v` are unchanged), with the pure invariant: every
+  live byte of a block is at or after its base, and if a block has a live byte its base byte
+  is live (with the contiguity `mem_blocks_ok`, a live byte at `l + off` then makes
+  `[base, l + off]` live). `loc_in_alloc l := ∃ z, l.1 ↪□ z ∗ ⌜z ≤ l.2⌝` (persistent, and
+  monotone: `loc_in_alloc l → 0 ≤ i → loc_in_alloc (l +ₗ i)`). `l ↦b bs` becomes the bytes
+  plus `loc_in_alloc l` when `bs ≠ []` (the split/combine laws keep it by monotonicity);
+  `heap_alloc_bytes` makes the base entry.
+- `lang/lang.v`: `discr_expr` loads each branch at `BinOp OffsetInbOp #l #off`
+  (language fix, approved in the first round).
+- `lang/lifting.v`: `wp_offset_inb` (the step of `OffsetInbOp` from `loc_in_alloc l` and a
+  byte at `l + off`), owned and guarded variants of the load at an in-bounds offset.
+- `lang/proofmode.v`: the generic readers (`wp_discr_expr_gen`, `_rel`, `_frozen`, …) take
+  the loads at `OffsetInbOp`; `wp_get_discr`, `wp_get_discr_guarded` get `loc_in_alloc l`
+  (and the guarded one one more opening per read). Callers: `typing/bytes_layout.v`,
+  `place_sum.v`, `place_sum_any.v`, `place_res_case.v`, `view_discr.v`,
+  `lang/minirust_tests.v`.
+- Fancy bytes: `gfb l (inl _) := loc_in_alloc l` (`typing/gcont.v`), so that the bytes of
+  an enum give `loc_in_alloc l` whatever its first byte; `enum_rest_at`/`enum_rest_atb`
+  carry it for the rest readers.
+
+### GetDiscr (history: option (i) did not cover the readers of fancy bytes)
+
+User decision (2026-12-16): option (i) below. Finding when starting it (nothing implemented):
+option (i) relies on "the owned and frozen readers have all the bytes of the enum", which
+does not hold for fancy bytes. `gfbytes l fbs` (`typing/gcont.v`) owns a points-to only for
+the plain bytes: `gfb l (inl _) = True` for a byte of a cell (its bytes are with the cell's
+permission). The readers `wp_get_discr_fbytes`, `wp_discr_expr_fbytes_frozen`
+(`typing/bytes_layout.v`), `wp_get_discr_bkfbytes`/`wp_get_discr_frz` (`typing/place_sum.v`),
+`wp_get_discr_cbytes` (`typing/ltype.v`), and the readers of `place_deep.v`/`place_res.v` read
+fancy bytes. For an enum whose bytes before a read offset are all cell bytes (a payload at
+offset 0 that contains a cell, read after it, e.g. a tag after a `PCell` payload), no owned
+plain byte is at or before `l`, so neither the contiguity (`mem_blocks_ok`) nor a witness
+built from the bytes of the enum shows that `[l, l + off)` is live; the persistent witness
+`loc_in_alloc l` would have to come from elsewhere for these readers too. Also, a witness can
+only be read from `heap_ctx` (the state interpretation), i.e. inside a step, while
+`enum_rest_at` is made by ghost updates (place unfolding), so (i) needs the witness to be
+carried by the points-to itself or by the resources it is made from.
+
+Possible ways forward (design decision needed):
+- (i') carry the witness in the heap points-to: `l ↦b [b]` also gives `loc_in_alloc l`
+  (made at `Alloc`, kept by the split/combine laws of `lang/heap.v`), and give the fancy byte
+  of a cell a witness too (`gfb l (inl _) := loc_in_alloc l`, made where a cell is created
+  from plain bytes, `PCellFromOwn`, and kept by the fancy-bytes laws); then every reader of a
+  non-empty enum has the witness for `l`, and `enum_rest_at` carries it. Larger than (i):
+  `lang/heap.v` and the fancy-bytes layer (`gcont.v`, `bytes_*`), no printed statement change
+  expected.
+- (ii) or (iii) of the list below.
+
+The step `OffsetInbOp #l #off` needs `[l, l + off)` live when the branch is read. With the
+contiguity of blocks (`mem_blocks_ok`), a reader needs a live byte at an address `≤ l` of the
+block of `l` besides the bytes it reads. The owned and frozen readers have all the bytes of
+the enum (`wp_get_discr_fbytes`, `wp_get_discr_bkfbytes`, `wp_discr_expr_fbytes_frozen`,
+`wp_get_discr_frz`, the shared views), so they are fine. The **rest readers** are not:
+`wp_get_discr_rest` (`typing/place_sum_any.v`), `wp_discr_expr_rest_grd`
+(`typing/place_res_case.v`) and `wp_discr_expr_rest_view` (`typing/view_discr.v`) own (through
+a guard) only the bytes `b1` before the payload and `b2` after it, and `discr_rest` (printed,
+premise of `sumany_discr`, `type_case_vplace_res_view_sumany`, …) allows a read after the
+payload. If the payload is at offset 0 (`enum_off EL 𝔄l j = 0`, so `b1 = []`), not empty, and
+blocked (a borrowed payload owns no bytes), no resource shows that the byte at `l` is live, so
+the offset step cannot be proved (it is live, but the bytes are with the lender). Options:
+
+- (i) a persistent allocation witness: extend the record of B2 to the range of each allocation
+  (`st_align` becomes `(base, size, align)`), with the invariant that a block is live on
+  exactly its range or not at all; from any live byte at `l` one gets a persistent
+  `loc_in_alloc l` (`l` is at or after the base of its allocation), which `enum_rest_at` /
+  `enum_rest_atb` carry (they are made from the bytes of a whole enum, where the byte at `l`
+  is owned when the enum is not zero-sized). Then a read of `b2` plus the witness gives the
+  liveness of `[l, l + off)`. No printed statement changes; the work is in the 13 files that
+  make or use `enum_rest_at`.
+- (ii) a premise in `discr_rest` (printed): no read after a non-empty payload at offset 0.
+  Smaller, but a spec change; tagged layouts are not affected.
+- (iii) keep the documented deviation (no in-bounds check in `discr_expr`).
 
 ### B4 (done)
 

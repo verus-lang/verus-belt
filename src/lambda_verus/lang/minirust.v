@@ -3930,6 +3930,14 @@ Proof.
   apply is_pow2b_spec in Ha. split; [done|]. apply Nat.Lcm0.mod_divide. done.
 Qed.
 
+Lemma uninit_align_divide n a : is_pow2 a → Nat.divide a n → uninit_align n a = a.
+Proof.
+  intros Ha Hd. have ? := is_pow2_pos _ Ha. rewrite /uninit_align.
+  have -> : is_pow2b a = true by apply is_pow2b_spec.
+  have -> : (n `mod` a =? 0)%nat = true; [|done].
+  apply Nat.eqb_eq. apply Nat.Lcm0.mod_divide. done.
+Qed.
+
 Lemma ulm_sz_wfb n a :
   ulm_wfb (LMSized (SM (MTuple [] n (uninit_align n a)) [] (PBAny n))) = true.
 Proof.

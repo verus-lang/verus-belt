@@ -83,7 +83,7 @@ Section new_examples.
         solve_typing. }
       { solve_typing. } { reflexivity. }
       (* a new box *)
-      tyapply (type_new_bytes 8 4); [lia|by exists 2%nat|apply int_in_range_isize_small; lia|]. iIntros (vc). simpl_subst.
+      tyapply (type_new_bytes 8 4); [lia|by exists 2%nat|apply int_in_range_isize_small; lia|by apply Nat.Lcm0.mod_divide|]. iIntros (vc). simpl_subst.
       (* c = ( **x).1 *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }

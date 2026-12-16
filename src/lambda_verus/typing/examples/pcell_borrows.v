@@ -218,7 +218,7 @@ Section pcell_borrows.
       { apply unblock_tctx_cons_just.
         apply (unblock_tctx_oplace_shr _ _ _ PHole ct). apply unblock_tctx_nil. }
       (* d: a box; move c.0 into it *)
-      tyapply (type_new_bytes 8 4); [lia|by exists 2%nat|apply int_in_range_isize_small; lia|]. iIntros (vd). simpl_subst.
+      tyapply (type_new_bytes 8 4); [lia|by exists 2%nat|apply int_in_range_isize_small; lia|by apply Nat.Lcm0.mod_divide|]. iIntros (vd). simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _]).
         apply (tctx_unfold_oplace_struct _ _ _ _ CL PHole +[cellt; permt]). }

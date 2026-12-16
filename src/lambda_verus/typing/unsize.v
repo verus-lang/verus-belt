@@ -192,7 +192,7 @@ Section unsize.
     simpl. iApply wp_value.
     iExists -[((l, bs), f xs)]. iFrame "Obs". iSplit; [|done].
     destruct d as [|d]; [done|].
-    iEval (rewrite /= vbytes_frz_sized own_blk_sized ty_vsize_sized ty_vvalid_sized) in "Own".
+    iEval (rewrite /= vbytes_frz_sized own_blk_sized ?own_al_sized ty_vsize_sized ty_vvalid_sized) in "Own".
     iDestruct "Own" as "(Bytes & [Free %Hv] & Gho)".
     have Hvs : ty_vvalid ty' l (f xs) by apply (unsize_vvalid ty ty' n f).
     rewrite tctx_val_val. iExists (S d). iFrame "⧖". iSplit.
@@ -200,7 +200,8 @@ Section unsize.
     have Hs' : ¬ syn_sized 𝔄'.
     { intros Hs'. have : syn_pmeta (f xs) = PMLen n by apply unsize_pmeta. rewrite (syn_pmeta_sized (f xs) Hs'). intros Heq; discriminate Heq. }
     rewrite /=. iSplitL "Bytes"; [by rewrite (unsize_vbytes_frz ty ty' n f)|]. iSplitL "Free".
-    - rewrite own_blk_unsized // (unsize_vsize ty ty' n f). by iFrame "Free".
+    - rewrite own_blk_unsized // own_al_vmty unsize_vmty_ty (unsize_vsize ty ty' n f).
+      by iFrame "Free".
     - iNext. by rewrite unsize_gho_own.
   Qed.
 
@@ -224,7 +225,7 @@ Section unsize.
     { iApply (proph_obs_impl with "Obs"). by intros ? [_ ?]. }
     iSplit; [|done].
     destruct d as [|d]; [done|].
-    iEval (rewrite /= vbytes_frz_sized own_blk_sized ty_vsize_sized ty_vvalid_sized) in "Own".
+    iEval (rewrite /= vbytes_frz_sized own_blk_sized ?own_al_sized ty_vsize_sized ty_vvalid_sized) in "Own".
     iDestruct "Own" as "(Bytes & [Free %Hv] & Gho)".
     have Hvs : ty_vvalid ty' l (f xs) by apply (unsize_vvalid ty ty' n f).
     rewrite tctx_val_val. iExists (S d). iFrame "⧖". iSplit.
@@ -232,7 +233,8 @@ Section unsize.
     have Hs' : ¬ syn_sized 𝔄'.
     { intros Hs'. have : syn_pmeta (f xs) = PMLen n by apply unsize_pmeta. rewrite (syn_pmeta_sized (f xs) Hs'). intros Heq; discriminate Heq. }
     rewrite /=. iSplitL "Bytes"; [by rewrite (unsize_vbytes_frz ty ty' n f)|]. iSplitL "Free".
-    - rewrite own_blk_unsized // (unsize_vsize ty ty' n f). by iFrame "Free".
+    - rewrite own_blk_unsized // own_al_vmty unsize_vmty_ty (unsize_vsize ty ty' n f).
+      by iFrame "Free".
     - iNext. by rewrite unsize_gho_own.
   Qed.
 

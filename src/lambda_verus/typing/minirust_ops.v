@@ -780,11 +780,11 @@ Section minirust_ops.
   Qed.
 
   Local Transparent freeable_sz.
-  Local Lemma freeable_sz_alive σ n (sz: nat) l i :
-    0 ≤ i < sz → heap_ctx σ -∗ freeable_sz n sz l -∗ ⌜loc_alive σ (l +ₗ i)⌝.
+  Local Lemma freeable_sz_alive σ n (sz al: nat) l i :
+    0 ≤ i < sz → heap_ctx σ -∗ freeable_sz n sz al l -∗ ⌜loc_alive σ (l +ₗ i)⌝.
   Proof.
     iIntros (Hi) "σ F". rewrite /freeable_sz. destruct sz as [|sz]; [lia|].
-    destruct n as [|n]; [done|]. by iApply (heap_freeable_alive with "σ F").
+    destruct n as [|n]; [done|]. iDestruct "F" as "[F _]". by iApply (heap_freeable_alive with "σ F").
   Qed.
   Local Opaque freeable_sz.
 
@@ -794,7 +794,7 @@ Section minirust_ops.
       ⌜∀ i, 0 ≤ i < ty_bsize ty → loc_alive σ (x.1.1 +ₗ i)⌝.
   Proof.
     iIntros "σ Own". destruct d as [|d]; [done|].
-    iDestruct "Own" as "(_ & (F & _) & _)". rewrite own_blk_sized ty_vsize_sized.
+    iDestruct "Own" as "(_ & (F & _) & _)". rewrite own_blk_sized ?own_al_sized ty_vsize_sized.
     iIntros (i Hi). by iApply (freeable_sz_alive with "σ F").
   Qed.
 

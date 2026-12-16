@@ -41,7 +41,7 @@ Section storage_example.
     rewrite /local_int /storage_live /storage_dead. simpl_subst.
     tyapply typed_body_impl; last first. {
       tylet (apply (type_storage_live_instr 4 4);
-          [lia|by apply int_in_range_isize_small|by exists (S (S O))]).
+          [lia|by apply int_in_range_isize_small|by exists (S (S O))|by apply Nat.Lcm0.mod_divide]).
       iIntros (vx). simpl_subst.
       tyapply typed_body_tctx_incl. { apply tctx_own_to_oplace. }
       tyapply type_let.

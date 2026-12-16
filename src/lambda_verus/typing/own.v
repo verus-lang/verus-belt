@@ -1094,6 +1094,35 @@ Section own_ty_def.
     syn_pmeta x = syn_pmeta x' → own_blk n ty x = own_blk n ty x'.
   Proof. intros H. by rewrite /own_blk (ty_vsize_pmeta ty x x'). Qed.
 
+  (** The alignment of the allocation of the block of a box: the alignment of the type for a
+      sized pointee, and the value-dependent one (the alignment of the vtable, for a trait
+      object) otherwise; it is always the value-dependent alignment ([own_al_vmty]). *)
+  Definition own_al {𝔄} (ty: type 𝔄) (x: ~~𝔄) : nat :=
+    if syn_sized 𝔄 then ty_align ty else mty_align (ty_vmty ty x).
+
+  Lemma own_al_sized {𝔄} `{Hs: !Sized 𝔄} (ty: type 𝔄) x : own_al ty x = ty_align ty.
+  Proof. move: Hs. rewrite /own_al /Sized. destruct (syn_sized 𝔄); [done|intros []]. Qed.
+
+  Lemma own_al_vmty {𝔄} (ty: type 𝔄) x : own_al ty x = mty_align (ty_vmty ty x).
+  Proof.
+    rewrite /own_al. destruct (syn_sized 𝔄) eqn:Hs; [|done].
+    have ?: Sized 𝔄 by rewrite /Sized Hs. by rewrite ty_vmty_sized.
+  Qed.
+
+  Lemma own_al_same {𝔄} (ty ty': type 𝔄) x : own_al ty x = own_al ty' x.
+  Proof. by rewrite !own_al_vmty (ty_vmty_same ty ty'). Qed.
+
+  Lemma own_al_pmeta {𝔄} (ty: type 𝔄) x x' :
+    syn_pmeta x = syn_pmeta x' → own_al ty x = own_al ty x'.
+  Proof. intros H. by rewrite !own_al_vmty /ty_vmty H. Qed.
+
+  (** Without trait objects, the alignment of a value is the static alignment. *)
+  Lemma own_al_nodyn {𝔄} (ty: type 𝔄) x : syn_kind 𝔄 ≠ MKVt → own_al ty x = ty_align ty.
+  Proof.
+    intros Hk. rewrite own_al_vmty -ty_vmty_eq /syn_vmty lm_vmty_align ?syn_kind_nodyn //.
+    by rewrite ty_align_eq /syn_align /syn_mty lm_align_mty.
+  Qed.
+
   (** A box [((l, fbs), x)] ([boxₛ 𝔄]) owns its pointee [x] at the location [l] at exactly
       the fancy bytes [fbs] ([vbytes_frz]; [design_docs/box-bytes.md], §3), which are fancy
       bytes of [x] ([syn_vfbytes_ok], in the persistent predicate). The sharing predicate is
@@ -1106,11 +1135,13 @@ Section own_ty_def.
     ty_E := ty.(ty_E);
     ty_gho_own x d g tid := [S(d') := d]
       vbytes_frz ty x.1.1 x.2 x.1.2 ∗
-      (freeable_sz (own_blk n ty x.2) (ty_vsize ty x.2) x.1.1 ∗ ⌜ty_vvalid ty x.1.1 x.2⌝) ∗
+      (freeable_sz (own_blk n ty x.2) (ty_vsize ty x.2) (own_al ty x.2) x.1.1 ∗
+        ⌜ty_vvalid ty x.1.1 x.2⌝) ∗
       ▷ ty.(ty_gho_own) x.2 d' g tid;
     ty_gho_res x d g tid := [S(d') := d]
       vbytes_frz ty x.1.1 x.2 x.1.2 ∗
-      (freeable_sz (own_blk n ty x.2) (ty_vsize ty x.2) x.1.1 ∗ ⌜ty_vvalid ty x.1.1 x.2⌝) ∗
+      (freeable_sz (own_blk n ty x.2) (ty_vsize ty x.2) (own_al ty x.2) x.1.1 ∗
+        ⌜ty_vvalid ty x.1.1 x.2⌝) ∗
       ▷ ty.(ty_gho_res) x.2 d' g tid;
     ty_gho_pers x d g tid := [S(d') := d]
       ⌜ty_vvalid ty x.1.1 x.2 ∧ syn_vfbytes_ok x.2 x.1.2⌝ ∗ ▷ ty.(ty_gho_pers) x.2 d' g tid;
@@ -1202,7 +1233,7 @@ Section own_ty_def.
   Global Instance own_ty_ne {𝔄} n : NonExpansive (@own_ty 𝔄 n).
   Proof.
     move=> m ty ty' Eqv. split=>/=; [apply Eqv|apply Eqv| | |].
-    - move=> [[l bs] x] [|d] g tid //=. rewrite (own_blk_same n ty ty') /ty_vsize (ty_vvalid_same ty ty') (ty_vmty_same ty ty') (vbytes_frz_same ty ty').
+    - move=> [[l bs] x] [|d] g tid //=. rewrite (own_blk_same n ty ty') (own_al_same ty ty') /ty_vsize (ty_vvalid_same ty ty') (ty_vmty_same ty ty') (vbytes_frz_same ty ty').
       do 3 f_equiv. apply Eqv.
     - move=> [[l bs] x] [|d] g tid //=. rewrite (ty_vvalid_same ty ty'). do 3 f_equiv. apply Eqv.
     - move=> κ [[l bs] x] d g tid. rewrite (ty_vvalid_same ty ty'). f_equiv.
@@ -1214,7 +1245,7 @@ Section own_ty_def.
   Proof.
     split; [by apply type_lft_morphism_id_like| | |].
     - move=>/= m ty ty' _ _ EqOwn _ _ [[l bs] x] [|d] g tid //=.
-      rewrite (own_blk_same n ty ty') /ty_vsize (ty_vvalid_same ty ty') (ty_vmty_same ty ty') (vbytes_frz_same ty ty').
+      rewrite (own_blk_same n ty ty') (own_al_same ty ty') /ty_vsize (ty_vvalid_same ty ty') (ty_vmty_same ty ty') (vbytes_frz_same ty ty').
       do 2 f_equiv. f_contractive. by apply EqOwn.
     - move=>/= m ty ty' _ _ _ EqPers _ [[l bs] x] [|d] g tid //=.
       rewrite (ty_vvalid_same ty ty'). f_equiv. f_contractive. by apply EqPers.
@@ -1230,7 +1261,7 @@ Section own_ty_rules.
 
   Lemma own_ty_gho_intro {𝔄} n (ty: type 𝔄) l x fbs d g tid :
     ty_vvalid ty l x →
-    vbytes_frz ty l x fbs -∗ freeable_sz (own_blk n ty x) (ty_vsize ty x) l -∗
+    vbytes_frz ty l x fbs -∗ freeable_sz (own_blk n ty x) (ty_vsize ty x) (own_al ty x) l -∗
     ▷ ty.(ty_gho_own) x d g tid -∗ (own_ty n ty).(ty_gho_own) ((l, fbs), x) (S d) g tid.
   Proof. iIntros (?) "$ $ $". done. Qed.
 
@@ -1280,7 +1311,8 @@ Section own_ty_rules.
                 ▷ ty.(ty_gho_own) x d g tid }}}.
   Proof.
     iIntros (? Hv Φ) "[Own Gho'] HΦ". have ? := nocell_sized 𝔄 _.
-    iDestruct "Own" as "(Bytes & Free & Gho)". rewrite /= !vbytes_frz_sized !own_blk_sized !ty_vsize_sized !ty_vvalid_sized.
+    iDestruct "Own" as "(Bytes & Free & Gho)".
+    rewrite /= !vbytes_frz_sized !own_blk_sized !ty_vsize_sized !ty_vvalid_sized !own_al_sized.
     iDestruct (bytes_frz_val with "Bytes") as %[w Hw].
     iDestruct (bytes_frz_plain with "Bytes") as "(Hbs & %Hfbs & %Hbs & %Hal)"; [done|].
     iApply (wp_store_na with "Hbs"); [done|done|by eapply ty_val_wf|by rewrite (ty_bytes_length _ _ _ Hbs)|].
@@ -1304,7 +1336,7 @@ Section own_ty_rules.
     have ? := is_pow2_pos _ Hp.
     wp_apply (wp_alloc_bytes with "[//]");
       [rewrite /ty_bsize in Hsz; lia|done|by rewrite Nat2Z.id|rewrite /ty_align; lia|].
-    iIntros (l sz) "(%Hn & %Hal & %Hvr & Free & Hbs)". rewrite Nat2Z.id in Hal.
+    iIntros (l sz) "(%Hn & %Hal & %Hvr & Free & #Ha & Hbs)". rewrite Nat2Z.id in Hal.
     have ? : sz = mty_size (ty_mty ty) by lia. subst sz. wp_let.
     wp_bind (Store _ _ _ _). iApply (wp_store_na with "Hbs"); [done|done|by eapply ty_val_wf| |].
     { by rewrite length_replicate. }
@@ -1312,7 +1344,8 @@ Section own_ty_rules.
     rewrite /= vbytes_frz_sized own_blk_sized ty_vsize_sized ty_vvalid_sized. iSplitL "Hbs".
     - iApply bytes_frz_plain; [done|]. rewrite -list_fmap_compose list_fmap_id. iFrame.
       iPureIntro. split_and!; [done| |done]. by apply ty_bytes_encode.
-    - rewrite freeable_sz_full. iSplit; [by iLeft|done].
+    - rewrite own_al_sized freeable_sz_full. iSplit; [iLeft; iFrame "Free"|done].
+      rewrite /ty_align Nat2Z.id. done.
   Qed.
 
   (** Deallocating a box; the ownership of its contents is given back. *)
@@ -1329,9 +1362,10 @@ Section own_ty_rules.
     have Hp := mty_align_pow2 _ (ty_mty_wf ty). have ? := is_pow2_pos _ Hp.
     iDestruct (bytes_own_nocell_bytes with "Bytes") as (bs) "[Hbs %Hbs]".
     have Hlen := ty_bytes_length _ _ _ Hbs.
-    rewrite freeable_sz_full. iDestruct "Free" as "[Free|%Hz]".
+    rewrite own_al_sized freeable_sz_full. iDestruct "Free" as "[Free|%Hz]".
     - iApply (wp_free_bytes with "[$Hbs Free]"); [done|by rewrite Hlen|by rewrite Nat2Z.id
-        |rewrite /ty_align; lia|by rewrite Nat2Z.id|by rewrite Hlen|].
+        |rewrite /ty_align; lia| |].
+      { rewrite Hlen Nat2Z.id /ty_align. iDestruct "Free" as "[$ $]". }
       iIntros "!> _". by iApply "HΦ".
     - rewrite /ty_bsize in Hsz. lia.
   Qed.

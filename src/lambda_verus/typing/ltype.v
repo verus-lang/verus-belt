@@ -1601,16 +1601,23 @@ Section ltype_own.
       of its elements: none for an empty slice), of a valid length and aligned; the box owns its
       block, of the size [n] (the size of the value for a slice, as [own_blk]). They only depend
       on the metadata of [x] ([oroot_ok_pmeta], [oroot_fr_pmeta]); for a sized pointee they are
-      [ptr_valid_range l (syn_bsize 𝔄)] and [freeable_sz n (syn_bsize 𝔄) l] ([oroot_ok_sized],
+      [ptr_valid_range l (syn_bsize 𝔄)] and [freeable_sz n (syn_bsize 𝔄) (syn_align 𝔄) l] ([oroot_ok_sized],
       [oroot_fr_sized]). The root pointer itself has the metadata of [x] (a fat pointer for a
-      slice). *)
+      slice). The alignment of the block ([syn_malign], as [own_al]) is that of [𝔄] for a sized
+      pointee, and the value-dependent one (of the vtable, for a trait object) otherwise. *)
+  Definition syn_malign (𝔄: syn_type) (pm: ptr_meta) : nat :=
+    if syn_sized 𝔄 then syn_align 𝔄 else mty_align (lm_vmty (syn_meta 𝔄) pm).
+
+  Lemma syn_malign_sized 𝔄 pm : syn_sized 𝔄 → syn_malign 𝔄 pm = syn_align 𝔄.
+  Proof. rewrite /syn_malign. destruct (syn_sized 𝔄); [done|intros []]. Qed.
+
   Definition oroot_ok {𝔄} (l: loc) (x: ~~𝔄) : Prop :=
     ptr_valid_range l (syn_vbsize x) ∧
     (syn_sized 𝔄 ∨ syn_kind 𝔄 ≠ MKThin ∧ pm_valid (syn_pmeta x) ∧
       loc_aligned l (mty_align (syn_vmty x)) ∧ syn_vsized 𝔄).
   Definition oroot_blk {𝔄} (n: nat) (x: ~~𝔄) : nat := if syn_sized 𝔄 then n else syn_vbsize x.
   Definition oroot_fr {𝔄} (n: nat) (x: ~~𝔄) (l: loc) : iProp Σ :=
-    freeable_sz (oroot_blk n x) (syn_vbsize x) l ∗ ▷ pm_vt_own (syn_pmeta x).
+    freeable_sz (oroot_blk n x) (syn_vbsize x) (syn_malign 𝔄 (syn_pmeta x)) l ∗ ▷ pm_vt_own (syn_pmeta x).
   (* Opaque to the proof mode, so that the later of the vtable stays when laters are stripped
      from a context. *)
   Global Typeclasses Opaque oroot_fr.
@@ -1649,10 +1656,10 @@ Section ltype_own.
   Qed.
 
   Lemma oroot_fr_sized {𝔄} `{!Sized 𝔄} n (x: ~~𝔄) l :
-    oroot_fr n x l ⊣⊢ freeable_sz n (syn_bsize 𝔄) l.
+    oroot_fr n x l ⊣⊢ freeable_sz n (syn_bsize 𝔄) (syn_align 𝔄) l.
   Proof.
     rename select (Sized 𝔄) into Hs.
-    rewrite /oroot_fr /oroot_blk syn_vbsize_sized // syn_pmeta_sized // /pm_vt_own /= bi.later_emp bi.sep_emp.
+    rewrite /oroot_fr /oroot_blk syn_vbsize_sized // syn_malign_sized // syn_pmeta_sized // /pm_vt_own /= bi.later_emp bi.sep_emp.
     move: Hs. rewrite /Sized. by destruct (syn_sized 𝔄).
   Qed.
 
@@ -1749,7 +1756,7 @@ Section ltype_own.
       [bs] recorded in the refinement, overlaid with the byte prophecies of the prophetic leaves
       of the pointee ([prfn_breg]), and which keep the current bytes of its reserved leaves
       ([bt_marks], [bmark_ok]). For a sized pointee, [ptr_cell],
-      [ptr_valid_range l' (syn_bsize 𝔅)] and [freeable_sz n (syn_bsize 𝔅) l']. *)
+      [ptr_valid_range l' (syn_bsize 𝔅)] and [freeable_sz n (syn_bsize 𝔅) (syn_align 𝔅) l']. *)
   Definition own_node {𝔅} (m: nat) (n: nat)
       (child: prfn 𝔅 → proph btree → nat → nat → thread_id → loc → iProp Σ)
       (r: prfn (boxₛ 𝔅)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
@@ -5177,7 +5184,8 @@ Section unfold.
       loc_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm)) ∧ syn_vsized 𝔄) ∧
     pm_kind pm = syn_kind 𝔄.
   Definition oroot_frm (𝔄: syn_type) (n: nat) (pm: ptr_meta) (l: loc) : iProp Σ :=
-    freeable_sz (if syn_sized 𝔄 then n else syn_msize 𝔄 pm) (syn_msize 𝔄 pm) l ∗ ▷ pm_vt_own pm.
+    freeable_sz (if syn_sized 𝔄 then n else syn_msize 𝔄 pm) (syn_msize 𝔄 pm) (syn_malign 𝔄 pm) l ∗
+      ▷ pm_vt_own pm.
   Global Typeclasses Opaque oroot_frm.
 
   Lemma oroot_ok_m {𝔄} l (x: ~~𝔄) : oroot_ok l x ↔ oroot_okm 𝔄 l (syn_pmeta x).
@@ -5214,8 +5222,9 @@ Section unfold.
 
   Lemma oroot_fr_own_blk {𝔄} n (ty: type 𝔄) (x: ~~𝔄) l :
     ty_vsize ty x = syn_vbsize x →
-    oroot_fr n x l = (freeable_sz (own_blk n ty x) (ty_vsize ty x) l ∗ ▷ pm_vt_own (syn_pmeta x))%I.
-  Proof. intros Hsz. by rewrite /oroot_fr /oroot_blk /own_blk Hsz. Qed.
+    oroot_fr n x l = (freeable_sz (own_blk n ty x) (ty_vsize ty x) (own_al ty x) l ∗
+      ▷ pm_vt_own (syn_pmeta x))%I.
+  Proof. intros Hsz. by rewrite /oroot_fr /oroot_blk /own_blk /own_al /syn_malign Hsz -(ty_vmty_eq ty) ty_align_eq. Qed.
 
   (** Root bytes are at the size of their value ([syn_vbsize]; a slice of unsized elements has
       no bytes). *)
@@ -5243,7 +5252,8 @@ Section unfold.
 
   Lemma oroot_own_ty_frz {𝔄} n (ty: type 𝔄) l x fbs :
     vbytes_frz ty l x fbs -∗ ⌜oroot_ok l x⌝ -∗ oroot_fr n x l -∗
-    vbytes_frz ty l x fbs ∗ freeable_sz (own_blk n ty x) (ty_vsize ty x) l ∗ ⌜ty_vvalid ty l x⌝.
+    vbytes_frz ty l x fbs ∗ freeable_sz (own_blk n ty x) (ty_vsize ty x) (own_al ty x) l ∗
+      ⌜ty_vvalid ty l x⌝.
   Proof.
     iIntros "B % Fr". iDestruct (vbytes_frz_vsize with "B") as %Hsz.
     rewrite (oroot_ok_vvalid ty) // (oroot_fr_own_blk n ty) // in H |- *.
@@ -5254,7 +5264,8 @@ Section unfold.
       [ty_gho_own_pm_vt], under the later of the pointee). *)
   Lemma oroot_own_ty_frz_inv {𝔄} n (ty: type 𝔄) l x fbs :
     syn_sized 𝔄 ∨ syn_kind 𝔄 ≠ MKThin →
-    vbytes_frz ty l x fbs -∗ freeable_sz (own_blk n ty x) (ty_vsize ty x) l -∗ ⌜ty_vvalid ty l x⌝ -∗
+    vbytes_frz ty l x fbs -∗ freeable_sz (own_blk n ty x) (ty_vsize ty x) (own_al ty x) l -∗
+    ⌜ty_vvalid ty l x⌝ -∗
     ▷ pm_vt_own (syn_pmeta x) -∗ vbytes_frz ty l x fbs ∗ ⌜oroot_ok l x⌝ ∗ oroot_fr n x l.
   Proof.
     iIntros (Hk) "B Fr % Vt". iDestruct (vbytes_frz_vsize with "B") as %Hsz.

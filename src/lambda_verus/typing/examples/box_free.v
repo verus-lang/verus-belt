@@ -42,12 +42,14 @@ Section box_free.
   Local Definition s2_rslv : plist (λ 𝔄, ~~𝔄 → proph_asn → Prop) Sl :=
     (λ _ _, True) -:: (λ (b: ~~ (boxₛ Sₛ)) _, Forall (λ _, True) b.2) -:: -[].
 
-  (** The block of [s.b] is freed at the size computed from its length ([ComputeSize] of a
-      slice of [i32]), then the block of [s]. *)
+  (** The block of [s.b] is freed at the size computed from its length and at the alignment
+      of its layout ([ComputeSize] and [ComputeAlign] of a slice of [i32]), then the block of
+      [s]. *)
   Lemma drop_s2_prog nb e :
     drop_boxes (lt_s2 nb) e =
       (#☠;; ((#☠;; delete [UnOp (SizeOfOp (LSSlice 4 4))
-                (Proj 1 (Load Na1Ord fat_mty (e +ₗ #(struct_off SL Sl 1)))); #4;
+                (Proj 1 (Load Na1Ord fat_mty (e +ₗ #(struct_off SL Sl 1))));
+              UnOp (AlignOfOp (LSSlice 4 4)) (Proj 1 (Load Na1Ord fat_mty (e +ₗ #(struct_off SL Sl 1))));
               Proj 0 (Load Na1Ord fat_mty (e +ₗ #(struct_off SL Sl 1)))]);; #☠))%E.
   Proof. reflexivity. Qed.
 
@@ -96,7 +98,8 @@ Section box_free.
   Notation s5_drop s i :=
     ((#☠;; (((#☠;; ((#☠;; #☠);; #☠));;
         delete [UnOp (SizeOfOp (LSSlice PTR_SIZE PTR_ALIGN)) (Proj 1 (Load Na1Ord fat_mty (s5_b s)));
-          #PTR_ALIGN; Proj 0 (Load Na1Ord fat_mty (s5_b s))]);; #☠));;
+          UnOp (AlignOfOp (LSSlice PTR_SIZE PTR_ALIGN)) (Proj 1 (Load Na1Ord fat_mty (s5_b s)));
+          Proj 0 (Load Na1Ord fat_mty (s5_b s))]);; #☠));;
       delete [ #(Z.of_nat (syn_bsize (structₛ SL Sl5))); #(Z.of_nat (syn_align (structₛ SL Sl5))); s])%E.
 
   Lemma K5e_vexpr n0 nb nm (vs vi: val) :
@@ -201,7 +204,7 @@ Section box_free.
   Lemma drop_vk E L I p n ns k :
     typed_instr E L I +[p ◁ₗown{n} lt_vk ns k]
       (drop_boxes (lt_vk ns k) (shr_root_expr (sliceₛ (boxₛ Tₛ)) p);;
-        delete [root_size_expr (sliceₛ (boxₛ Tₛ)) p; #(lty_align (lt_vk ns k));
+        delete [root_size_expr (sliceₛ (boxₛ Tₛ)) p; root_align_expr (sliceₛ (boxₛ Tₛ)) p;
           shr_root_expr (sliceₛ (boxₛ Tₛ)) p])%E
       (λ _, +[]) (λ post '-[x], λ mask π, vk_rslv k x.1.2 π → post -[] mask π).
   Proof.
@@ -233,15 +236,16 @@ Section box_free.
       leaves), then the block at the size of [2 + 1 + (n - 3)] pointers. *)
   Lemma drop_moved_root_prog nm (e: expr) :
     (drop_boxes (lt_mv nm) (shr_root_expr (sliceₛ Biₛ) e);;
-      delete [root_size_expr (sliceₛ Biₛ) e; #(lty_align (lt_mv nm)); shr_root_expr (sliceₛ Biₛ) e])%E =
+      delete [root_size_expr (sliceₛ Biₛ) e; root_align_expr (sliceₛ Biₛ) e; shr_root_expr (sliceₛ Biₛ) e])%E =
     ((#☠;; ((#☠;; #☠);; #☠));;
-      delete [UnOp (SizeOfOp (LSSlice PTR_SIZE PTR_ALIGN)) (Proj 1 e); #PTR_ALIGN; Proj 0 e])%E.
+      delete [UnOp (SizeOfOp (LSSlice PTR_SIZE PTR_ALIGN)) (Proj 1 e);
+        UnOp (AlignOfOp (LSSlice PTR_SIZE PTR_ALIGN)) (Proj 1 e); Proj 0 e])%E.
   Proof. reflexivity. Qed.
 
   Lemma drop_moved_root E L I p n nm :
     typed_instr E L I +[p ◁ₗown{n} lt_mv nm]
       (drop_boxes (lt_mv nm) (shr_root_expr (sliceₛ Biₛ) p);;
-        delete [root_size_expr (sliceₛ Biₛ) p; #(lty_align (lt_mv nm)); shr_root_expr (sliceₛ Biₛ) p])%E
+        delete [root_size_expr (sliceₛ Biₛ) p; root_align_expr (sliceₛ Biₛ) p; shr_root_expr (sliceₛ Biₛ) p])%E
       (λ _, +[]) (λ post '-[x], λ mask π,
         Forall (λ _, True) (take 2 x.1.2) ∧ (Forall (λ _, True) (take 1 (drop 2 x.1.2)) ∧
           Forall (λ _, True) (drop 1 (drop 2 x.1.2))) → post -[] mask π).
@@ -260,7 +264,7 @@ Section box_free.
   Lemma drop_slice_root E L I p n :
     typed_instr E L I +[p ◁ₗown{n} SliceLty i32t]
       (drop_boxes (SliceLty i32t) (shr_root_expr Sₛ p);;
-        delete [root_size_expr Sₛ p; #(lty_align (SliceLty i32t)); shr_root_expr Sₛ p])%E
+        delete [root_size_expr Sₛ p; root_align_expr Sₛ p; shr_root_expr Sₛ p])%E
       (λ _, +[]) (λ post '-[x], λ mask π, Forall (λ _, True) x.1.2 → post -[] mask π).
   Proof.
     apply (type_drop_oplace_fat_instr _ _ _ p _ (SliceLty i32t)

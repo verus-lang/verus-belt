@@ -57,7 +57,11 @@ Class heapGS Σ := HeapGS {
   atomic_lock_ctr_name: gname;
   (** The function heap ([st_fns]): a ghost map with persistent (discarded) fragments. *)
   #[global] heap_fns_inG :: ghost_mapG Σ block (Z * fn_entry);
-  heap_fns_name : gname
+  heap_fns_name : gname;
+  (** The alignments of the allocations ([st_align]): a ghost map with persistent
+      (discarded) fragments ([alloc_align]). *)
+  #[global] heap_align_inG :: ghost_mapG Σ block nat;
+  heap_align_name : gname
 }.
 
 (** The address ranges of different blocks are disjoint: allocations are made at free
@@ -92,7 +96,7 @@ Definition heap_freeable_rel (σ : state) (hF : heap_freeableUR) : Prop :=
     qs.2 ≠ ∅ ∧ ∀ i, is_Some (σ.(st_mem) !! (blk, i)) ↔ is_Some (qs.2 !! i)) ∧
   fns_ok σ ∧ mem_blocks_ok σ.(st_mem).
 
-Lemma heap_freeable_rel_empty b : heap_freeable_rel (State ∅ b ∅) ∅.
+Lemma heap_freeable_rel_empty b : heap_freeable_rel (State ∅ b ∅ ∅) ∅.
 Proof.
   split_and!; [intros ?? i [? Hb]; by rewrite lookup_empty in Hb
     |intros ?? Hb; by rewrite lookup_empty in Hb|intros ??? Hb; by rewrite lookup_empty in Hb
@@ -232,7 +236,17 @@ Section definitions.
          ∗ own heap_freeable_name (● hF)
          ∗ ⌜heap_freeable_rel σ hF⌝
          ∗ (match σ.(st_lock) with true => True | false => heap_ato_ctx end)
-         ∗ ghost_map_auth heap_fns_name 1 σ.(st_fns))%I.
+         ∗ ghost_map_auth heap_fns_name 1 σ.(st_fns)
+         ∗ ghost_map_auth heap_align_name 1 σ.(st_align))%I.
+
+  (** The allocation of the block of [l] was made with the alignment [a] (persistent: the
+      entries of [st_align] are never changed). *)
+  Definition alloc_align (l : loc) (a : nat) : iProp Σ := l.1 ↪[heap_align_name]□ a.
+
+  Global Instance alloc_align_persistent l a : Persistent (alloc_align l a).
+  Proof. rewrite /alloc_align. apply _. Qed.
+  Global Instance alloc_align_timeless l a : Timeless (alloc_align l a).
+  Proof. rewrite /alloc_align. apply _. Qed.
          
 End definitions.
 
@@ -645,7 +659,7 @@ Section bytes.
   (** A change of the byte heap that keeps its domain (and the function heap). *)
   Lemma heap_freeable_rel_dom (σ : state) σA' b' hF :
     (∀ l, is_Some (σ.(st_mem) !! l) ↔ is_Some (σA' !! l)) →
-    heap_freeable_rel σ hF → heap_freeable_rel (State σA' b' σ.(st_fns)) hF.
+    heap_freeable_rel σ hF → heap_freeable_rel (State σA' b' σ.(st_fns) σ.(st_align)) hF.
   Proof.
     intros Hdom [Hdisj [REL [Hfns [Hval Hcont]]]]. split_and!; simpl.
     - intros b1 b2 i. rewrite -!Hdom. apply Hdisj.
@@ -1207,15 +1221,18 @@ Section bytes_ctx.
     rewrite shift_loc_0. by iFrame.
   Qed.
 
-  Lemma heap_alloc_bytes (σ: state) l n :
+  Lemma heap_alloc_bytes (σ: state) l n al :
     0 < n → ptr_valid_range l (Z.to_nat n) →
     (∀ m, σ.(st_mem) !! (l +ₗ m) = None) → addr_free σ.(st_mem) l.2 (Z.to_nat n) →
     σ.(st_fns) !! l.1 = None → fn_addrs_free σ l.2 (Z.to_nat n) →
+    σ.(st_align) !! l.1 = None →
     heap_ctx σ ==∗
-      heap_ctx (init_mem l (Z.to_nat n) $σ σ) ∗ †l…(Z.to_nat n) ∗
+      heap_ctx (State (init_mem l (Z.to_nat n) σ.(st_mem)) σ.(st_lock) σ.(st_fns)
+        (<[l.1 := al]> σ.(st_align))) ∗ †l…(Z.to_nat n) ∗ alloc_align l al ∗
       l ↦b replicate (Z.to_nat n) Uninit.
   Proof.
-    intros ??????; iDestruct 1 as (hF) "(Hvalσ & HhF & % & ato)".
+    intros ???????; iDestruct 1 as (hF) "(Hvalσ & HhF & % & ato & Hfns & Hal)".
+    iMod (ghost_map_insert_persist l.1 al with "Hal") as "[Hal $]"; [done|].
     assert (Z.to_nat n ≠ O). { rewrite -(Nat2Z.id 0)=>/Z2Nat.inj. lia. }
     iMod (heap_alloc_bytes_vs _ _ (Z.to_nat n) with "[$Hvalσ]") as "[Hvalσ Hmapsto]"; first done.
     iMod (own_update _ (● hF) with "HhF") as "[HhF Hfreeable]".
@@ -1223,9 +1240,9 @@ Section bytes_ctx.
         (alloc_singleton_local_update _ (l.1) (1%Qp, inter (l.2) (Z.to_nat n))).
       - eauto using heap_freeable_rel_None.
       - split; first done. apply inter_valid. }
-    iModIntro. iSplitL "Hvalσ HhF ato".
+    iModIntro. iSplitL "Hvalσ HhF ato Hfns Hal".
     { iExists _. iFrame. iPureIntro.
-      auto using heap_freeable_rel_init_mem. }
+      by apply (heap_freeable_rel_init_mem l hF (Z.to_nat n) σ). }
     rewrite heap_freeable_eq /heap_freeable_def //. iFrame.
   Qed.
 
@@ -1239,6 +1256,13 @@ Section bytes_ctx.
     iDestruct (bytes_ctx_lookup with "HB H2") as %[[? [H2 _]] _].
     iPureIntro. destruct l1 as [b1 a1], l2 as [b2 a2]; simpl in *. intros <-. f_equal.
     destruct REL as [Hdisj _]. by eapply (Hdisj _ _ a1); [rewrite H1|rewrite H2].
+  Qed.
+
+  (** The alignment of an allocation is that of the state. *)
+  Lemma heap_align_lookup σ l a : heap_ctx σ -∗ alloc_align l a -∗ ⌜σ.(st_align) !! l.1 = Some a⌝.
+  Proof.
+    iDestruct 1 as (hF) "(_ & _ & _ & _ & _ & Hal)". iIntros "Ha".
+    iApply (ghost_map_lookup with "Hal Ha").
   Qed.
 
   (** An allocated byte is at a valid address ([mem_blocks_ok]). *)
@@ -1343,11 +1367,11 @@ Section fn_heap_lemmas.
   Lemma heap_fe_alloc σ b a fe :
     block_unused σ b → fn_addr_ok σ a →
     heap_ctx σ ==∗
-      heap_ctx (State σ.(st_mem) σ.(st_lock) (<[b := (a, fe)]> σ.(st_fns))) ∗
+      heap_ctx (State σ.(st_mem) σ.(st_lock) (<[b := (a, fe)]> σ.(st_fns)) σ.(st_align)) ∗
       b ↪[heap_fns_name]□ (a, fe).
   Proof.
     intros (Hb & Hbm & Hbf) (Hav & Ham & Haf).
-    iDestruct 1 as (hF) "(HB & HhF & %REL & ato & Hfns)".
+    iDestruct 1 as (hF) "(HB & HhF & %REL & ato & Hfns & Hal)".
     iMod (ghost_map_insert_persist b (a, fe) with "Hfns") as "[Hfns Hf]"; [done|].
     iModIntro. iFrame "Hf". iExists hF. iFrame. iPureIntro.
     destruct REL as (Hdisj & REL & Hfns & Hblk). split_and!; [done|done| |done]. simpl.
@@ -1366,20 +1390,20 @@ Section fn_heap_lemmas.
   Lemma heap_fn_alloc σ b a f :
     block_unused σ b → fn_addr_ok σ a →
     heap_ctx σ ==∗
-      heap_ctx (State σ.(st_mem) σ.(st_lock) (<[b := (a, FEFn f)]> σ.(st_fns))) ∗ (b, a) ↦ᶠ f.
+      heap_ctx (State σ.(st_mem) σ.(st_lock) (<[b := (a, FEFn f)]> σ.(st_fns)) σ.(st_align)) ∗ (b, a) ↦ᶠ f.
   Proof. apply heap_fe_alloc. Qed.
 
   (** A new vtable [vt], in an unused block, at an address available for functions. *)
   Lemma heap_vt_alloc σ b a vt :
     block_unused σ b → fn_addr_ok σ a →
     heap_ctx σ ==∗
-      heap_ctx (State σ.(st_mem) σ.(st_lock) (<[b := (a, FEVt vt)]> σ.(st_fns))) ∗ (b, a) ↦ᵛᵗ vt.
+      heap_ctx (State σ.(st_mem) σ.(st_lock) (<[b := (a, FEVt vt)]> σ.(st_fns)) σ.(st_align)) ∗ (b, a) ↦ᵛᵗ vt.
   Proof. apply heap_fe_alloc. Qed.
 
   Lemma heap_fe_lookup σ b e :
     heap_ctx σ -∗ b ↪[heap_fns_name]□ e -∗ ⌜σ.(st_fns) !! b = Some e⌝.
   Proof.
-    iDestruct 1 as (hF) "(_ & _ & _ & _ & Hfns)". iIntros "Hf".
+    iDestruct 1 as (hF) "(_ & _ & _ & _ & Hfns & _)". iIntros "Hf".
     iApply (ghost_map_lookup with "Hfns Hf").
   Qed.
 

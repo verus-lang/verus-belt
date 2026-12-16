@@ -172,7 +172,7 @@ Section conv.
     iIntros (G tid [[[[l bs] x] ζm] []] mask post ?) "_ _ _ _ _ _ $ [T _] Obs".
     iDestruct "T" as (v Hp _ D) "(⧖ & ⧗ & %d & %g & %Hle & %y & -> & (%w & %fv & [-> %Hfv] & Hc) & Gho)".
     destruct d as [|d]; [done|].
-    iEval (rewrite /= vbytes_frz_sized ?own_blk_sized ty_vsize_sized ty_vvalid_sized) in "Gho".
+    iEval (rewrite /= vbytes_frz_sized ?own_blk_sized ?own_al_sized ty_vsize_sized ty_vvalid_sized) in "Gho".
     iDestruct "Gho" as "(Pt & [Fr %Hvr] & Gho)".
     have Hw0 : (own_ty n ty).(ty_val) ((l, bs), x) = Some (VPtr l).
     { by eapply (syn_val_box_valid ((l, bs), x)). }
@@ -180,7 +180,7 @@ Section conv.
     iModIntro. iExists -[(((l, bs), x), ζm)]. iFrame "Obs". iSplit; [|done].
     rewrite /tctx_elt_interp. iExists _. iSplit; [done|]. iSplit; [iPureIntro; solve_lty_wf|].
     iExists D, d, g. rewrite oroot_val_sized oroot_fr_sized oroot_ok_sized.
-    rewrite -(ty_bsize_eq ty). iFrame "⧖ ⧗ Fr".
+    rewrite -(ty_bsize_eq ty) -(ty_align_eq ty). iFrame "⧖ ⧗ Fr".
     iSplit; [done|]. iSplit; [done|]. iSplit; [iPureIntro; lia|].
     rewrite /vroot_bown. iExists (λ _, bt_leaf bs).
     iSplit; [iPureIntro; intros π; by rewrite prfn_breg_in|].

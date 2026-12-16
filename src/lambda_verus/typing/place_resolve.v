@@ -796,6 +796,17 @@ Section drop_boxes.
   Global Instance size_expr_closed 𝔄 e : Closed [] e → Closed [] (size_expr 𝔄 e).
   Proof. rewrite /size_expr. destruct (syn_sized 𝔄); apply _. Qed.
 
+  (** The alignment of the pointee of a pointer (to a value of [𝔄]) stored at the address [e]:
+      the static alignment of a sized type, else MiniRust's [ComputeAlign] of the layout of [𝔄]
+      at the metadata of the pointer: the static alignment for a slice, the alignment in the
+      vtable for a trait object ([wp_align_of_pm]). *)
+  Definition align_expr (𝔄: syn_type) (e: expr) : expr :=
+    if syn_sized 𝔄 then #(syn_align 𝔄)
+    else UnOp (AlignOfOp (lm_strategy (syn_meta 𝔄))) (Proj 1 (Load Na1Ord (ptr_mty (syn_kind 𝔄)) e)).
+
+  Global Instance align_expr_closed 𝔄 e : Closed [] e → Closed [] (align_expr 𝔄 e).
+  Proof. rewrite /align_expr. destruct (syn_sized 𝔄); apply _. Qed.
+
   (** The program that frees the pointees of the owned pointers of a place (whose
       memory starts at the address computed by [e]), innermost first. The address of
       a pointee is computed again from [e] for each access (as [pctx_expr]): the memory
@@ -806,7 +817,7 @@ Section drop_boxes.
     | @OwnPtrLty _ _ 𝔄' n lt' =>
         if own_freeb n lt' then
           (drop_boxes lt' (ptr_load_expr 𝔄' e);;
-           new_delete.delete [size_expr 𝔄' e; #(lty_align lt'); ptr_load_expr 𝔄' e])%E
+           new_delete.delete [size_expr 𝔄' e; align_expr 𝔄' e; ptr_load_expr 𝔄' e])%E
         else #☠%E
     | @GStructLty _ _ 𝔄l Lay u lts =>
         (fix go {𝔅l} (j: nat) (lts: hlist lty 𝔅l) {struct lts} : expr :=
@@ -894,6 +905,7 @@ Section drop_boxes.
       have ?: Closed [] (drop_boxes lt (ptr_load_expr 𝔄 e)%E).
       { apply IH. apply _. }
       have ?: Closed [] (size_expr 𝔄 e) by apply size_expr_closed.
+      have ?: Closed [] (align_expr 𝔄 e) by apply align_expr_closed.
       have ?: Closed [] (ptr_load_expr 𝔄 e) by apply _.
       apply _.
     - rewrite -/(fields_drop e Lay u 𝔄l 0 lts). by apply fields_drop_closed_aux.
@@ -923,14 +935,14 @@ Section drop_boxes.
   Qed.
 
   Lemma wp_delete_bytes bs (n: Z) (a: nat) l E :
-    ↑naN ⊆ E → n = length bs → is_pow2 a → loc_aligned l a →
-    {{{ l ↦b bs ∗ (†l…(length bs) ∨ ⌜n = 0⌝) }}} new_delete.delete [ #n; #a; #l] @ E
+    ↑naN ⊆ E → n = length bs → is_pow2 a →
+    {{{ l ↦b bs ∗ (†l…(length bs) ∗ alloc_align l a ∨ ⌜n = 0⌝) }}} new_delete.delete [ #n; #a; #l] @ E
     {{{ RET #☠; True }}}.
   Proof.
-    iIntros (?? Ha ? Φ) "(H↦ & H†) HΦ". have ? := is_pow2_pos _ Ha. wp_lam. wp_op. case_bool_decide.
+    iIntros (?? Ha Φ) "(H↦ & H†) HΦ". have ? := is_pow2_pos _ Ha. wp_lam. wp_op. case_bool_decide.
     - wp_if. by iApply "HΦ".
-    - wp_if. iDestruct "H†" as "[H†|%]"; [|lia].
-      iApply (wp_free_bytes with "[$H↦ $H†]"); [done|done|by rewrite Nat2Z.id|lia|by rewrite Nat2Z.id|].
+    - wp_if. iDestruct "H†" as "[[H† Hal]|%]"; [|lia].
+      iApply (wp_free_bytes with "[$H↦ $H† Hal]"); [done|done|by rewrite Nat2Z.id|lia|by rewrite Nat2Z.id|].
       iIntros "!> _". by iApply "HΦ".
   Qed.
 
@@ -1284,26 +1296,27 @@ Section drop_boxes.
           iIntros "R P". by iFrame. }
         iIntros (w) "(-> & [R P] & Pt)". iApply ("HΨ" with "[$R $Pt] P"). }
       have ?: Closed [] (size_expr 𝔄 e) by apply size_expr_closed.
+      have ?: Closed [] (align_expr 𝔄 e) by apply align_expr_closed.
       have ?: Closed [] (ptr_load_expr 𝔄 e) by apply _.
       destruct (lty_sized lt) eqn:Hs.
       + (* a sized pointee *)
         apply bool_decide_eq_true in Hn.
-        iDestruct (lty_omem_aligned with "M") as %Hal'; [by rewrite /lty_freeb Hs Hf'|].
         wp_bind (drop_boxes lt (ptr_load_expr 𝔄 e)).
         iApply (IH (m + 1) (k + 1) pm' l' (ptr_load_expr 𝔄 e) (R ∗ ptr_vcell l l' pm')%I
           _ Hf' Hk' _ ltac:(lia) Hev' with "[$R $Pt] M").
         iIntros "[R Pt] (%bs & Pt' & %Hl)". wp_seq.
-        rewrite /size_expr. rewrite /lty_sized in Hs. rewrite Hs.
+        rewrite /size_expr /align_expr. rewrite /lty_sized in Hs. rewrite Hs.
         have Hs0 : syn_sized 𝔄 by rewrite Hs. rewrite /lty_size in Hn.
         rewrite /lty_msize (syn_msize_sized _ _ Hs0) in Hl.
         wp_bind (ptr_load_expr _ _). iApply (Hev' with "[$R $Pt] [Fr]").
         { iApply (bi.laterN_le with "Fr"). lia. }
         iIntros "[R Pt] Fr".
-        iEval (rewrite /oroot_frm Hs (syn_msize_sized _ _ Hs0) -Hn freeable_sz_full) in "Fr".
+        iEval (rewrite /oroot_frm Hs (syn_msize_sized _ _ Hs0) (syn_malign_sized _ _ Hs0) -Hn
+          freeable_sz_full) in "Fr".
         iDestruct "Fr" as "[Fr _]".
         iApply (wp_delete_bytes bs with "[Pt' Fr]");
-          [done|by rewrite Hl -Hn|apply lty_align_pow2|done|..].
-        { iFrame "Pt'". rewrite Hl -Hn. iDestruct "Fr" as "[$|%]"; by iRight. }
+          [done|by rewrite Hl -Hn|apply (lty_align_pow2 lt)|..].
+        { iFrame "Pt'". rewrite Hl -Hn /lty_align. iDestruct "Fr" as "[$|%]"; by iRight. }
         iIntros "!> _". iApply ("HΦ" with "R"). by iApply (ptr_vcell_mem_bytes_at_loc with "Pt").
       + (* an unsized pointee: the size from the metadata in the cell (and the vtable of a
            trait object, in the facts of the pointee) *)
@@ -1314,7 +1327,7 @@ Section drop_boxes.
         iApply (IH (m + 1) (k + 1) pm' l' (ptr_load_expr 𝔄 e) (R ∗ ptr_vcell l l' pm')%I
           _ Hf' Hk' _ ltac:(lia) Hev' with "[$R $Pt] M").
         iIntros "[R Pt] (%bs & Pt' & %Hl)". wp_seq.
-        rewrite /size_expr Hs.
+        rewrite /size_expr /align_expr Hs.
         (* [ComputeSize] *)
         wp_bind (UnOp _ _).
         iApply (wp_wand with "[R Pt]").
@@ -1328,12 +1341,25 @@ Section drop_boxes.
             iIntros "R Vt'". by iFrame. }
           iIntros (?) "(-> & R & Pt & Vt')". by iFrame. }
         iIntros (?) "[-> [R Pt]]".
+        (* [ComputeAlign] *)
+        wp_bind (UnOp _ _).
+        iApply (wp_wand with "[R Pt]").
+        { iApply (wp_align_of_pm (𝔄:=𝔄) _ _ l' l' pm' (R ∗ ptr_vcell l l' pm')%I with "[R Pt]");
+            [done|done|done|done|].
+          iApply (wp_wand with "[R Pt]").
+          { iApply (wp_ptr_vload_pm (𝔄:=𝔄) _ _ _ _ _ R (▷ pm_vt_own pm')%I Hk' with "[R] Pt").
+            iApply (Hev $! _ (▷ ▷ pm_vt_own pm')%I with "R [Vt]").
+            { iDestruct (bi.laterN_le m (k + 2) with "Vt") as "Vt2"; [lia|].
+              by rewrite bi.laterN_add. }
+            iIntros "R Vt'". by iFrame. }
+          iIntros (?) "(-> & R & Pt & Vt')". by iFrame. }
+        iIntros (?) "[-> [R Pt]]".
         wp_bind (ptr_load_expr _ _). iApply (Hev' with "[$R $Pt] [Fr]").
         { iApply (bi.laterN_le with "Fr"). lia. }
-        iIntros "[R Pt] Fr". rewrite freeable_sz_full.
+        iIntros "[R Pt] Fr". rewrite /syn_malign Hs freeable_sz_full.
         rewrite /lty_msize in Hl.
         iApply (wp_delete_bytes bs with "[Pt' Fr]");
-          [done|by rewrite Hl|apply lty_align_pow2|by eapply lm_vmty_aligned|..].
+          [done|by rewrite Hl|apply mty_align_pow2, lm_wf_vmty, syn_meta_wf|..].
         { iFrame "Pt'". rewrite Hl. iDestruct "Fr" as "[$|%]"; by iRight. }
         iIntros "!> _". iApply ("HΦ" with "R"). by iApply (ptr_vcell_mem_bytes_at_loc with "Pt").
     - (* GStructLty *)
@@ -1424,10 +1450,16 @@ Section oplace.
   Definition root_size_expr (𝔄: syn_type) (e: expr) : expr :=
     UnOp (SizeOfOp (lm_strategy (syn_meta 𝔄))) (Proj 1 e).
 
+  (** The alignment of the pointee of a fat pointer [e] (to a value of [𝔄]): MiniRust's
+      [ComputeAlign] of its layout at its metadata. *)
+  Definition root_align_expr (𝔄: syn_type) (e: expr) : expr :=
+    UnOp (AlignOfOp (lm_strategy (syn_meta 𝔄))) (Proj 1 e).
+
   (** Dropping an owned place of an unsized type (a slice place, a trait object, or a struct
-      with an unsized tail), as [type_drop_oplace_instr]: the block of the root has the size of
-      its value, computed from the metadata of the root pointer ([root_size_expr]; for a trait
-      object from its vtable, in the facts of the root); the address of the place is that of
+      with an unsized tail), as [type_drop_oplace_instr]: the block of the root has the size and
+      the alignment of its value, computed from the metadata of the root pointer
+      ([root_size_expr], [root_align_expr]; for a trait object from its vtable, in the facts of
+      the root); the address of the place is that of
       the fat pointer ([shr_root_expr]). *)
   Lemma type_drop_oplace_fat_gen {𝔄} E L I p n (lt: lty 𝔄) (Φ: ~~𝔄 → blk_map → proph_asn → Prop) :
     syn_kind 𝔄 ≠ MKThin → lty_mfreeb lt = true →
@@ -1439,7 +1471,7 @@ Section oplace.
         |={F}▷=>^(m + d*(g+1)) |={F}=> ⟨π, Φ x ζm π⟩ ∗ G) →
     typed_instr E L I +[p ◁ₗown{n} lt]
       (drop_boxes lt (shr_root_expr 𝔄 p);;
-        new_delete.delete [root_size_expr 𝔄 p; #(lty_align lt); shr_root_expr 𝔄 p])%E
+        new_delete.delete [root_size_expr 𝔄 p; root_align_expr 𝔄 p; shr_root_expr 𝔄 p])%E
       (λ _, +[]) (λ post '-[x], λ mask π, Φ x.1.2 x.2 π → post -[] mask π).
   Proof.
     iIntros (HK Hf Rslv tid post mask iκs [x []])
@@ -1476,6 +1508,7 @@ Section oplace.
       iIntros (?) "[-> P]". by iApply ("HΨ" with "[//] P"). }
     have ?: Closed [] (shr_root_expr 𝔄 p) by apply _.
     have ?: Closed [] (root_size_expr 𝔄 p) by rewrite /root_size_expr; apply _.
+    have ?: Closed [] (root_align_expr 𝔄 p) by rewrite /root_align_expr; apply _.
     wp_bind (drop_boxes lt _).
     iApply (wp_drop_boxes lt 1 0 pm l (shr_root_expr 𝔄 p) True%I (⊤∖↑advN) _ ltac:(solve_ndisj) Hf
       Hk _ ltac:(lia) Hev with "[//] M").
@@ -1486,12 +1519,18 @@ Section oplace.
     { iApply (wp_size_of_pm (𝔄:=𝔄) _ _ l l pm True%I); [done|done|done|done|].
       iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->". iSplit; [done|]. iSplit; [done|]. by iNext. }
     iIntros (?) "[-> _]".
+    (* [ComputeAlign] *)
+    rewrite /root_align_expr. wp_bind (UnOp _ _).
+    iApply (wp_wand with "[]").
+    { iApply (wp_align_of_pm (𝔄:=𝔄) _ _ l l pm True%I); [done|done|done|done|].
+      iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->". iSplit; [done|]. iSplit; [done|]. by iNext. }
+    iIntros (?) "[-> _]".
     wp_bind (shr_root_expr _ _). iApply (Hev with "[//] [//]"). iIntros "_ _".
     have Hsf : syn_sized 𝔄 = false.
     { apply not_true_iff_false. intros Ht. apply Hns. by rewrite Ht. }
-    rewrite Hsf freeable_sz_full. rewrite /lty_msize in Hl.
+    rewrite /syn_malign Hsf freeable_sz_full. rewrite /lty_msize in Hl.
     iApply (wp_delete_bytes bs with "[Pt Fr]");
-      [solve_ndisj|by rewrite Hl|apply lty_align_pow2|by eapply lm_vmty_aligned|..].
+      [solve_ndisj|by rewrite Hl|apply mty_align_pow2, lm_wf_vmty, syn_meta_wf|..].
     { iFrame "Pt". rewrite Hl. iDestruct "Fr" as "[$|%]"; by iRight. }
     iIntros "!> _". iExists -[]. iFrame "L I". iSplit; [done|].
     iCombine "Obs Obs'" as "Obs". iApply (proph_obs_impl with "Obs")=>/= ?[Imp ?]. by apply Imp.
@@ -1501,7 +1540,7 @@ Section oplace.
     syn_kind 𝔄 ≠ MKThin → lty_mfreeb lt = true → lty_resolve E L lt Φ →
     typed_instr E L I +[p ◁ₗown{n} lt]
       (drop_boxes lt (shr_root_expr 𝔄 p);;
-        new_delete.delete [root_size_expr 𝔄 p; #(lty_align lt); shr_root_expr 𝔄 p])%E
+        new_delete.delete [root_size_expr 𝔄 p; root_align_expr 𝔄 p; shr_root_expr 𝔄 p])%E
       (λ _, +[]) (λ post '-[x], λ mask π, Φ x.1.2 π → post -[] mask π).
   Proof.
     intros HK Hf Rslv. apply (type_drop_oplace_fat_gen _ _ _ _ _ lt (λ x _, Φ x)); [done..|].
@@ -1573,6 +1612,9 @@ Section oplace.
     { iSplit; [|done]. iExists _. iSplit; [done|]. iSplit; [iPureIntro; solve_lty_wf|].
       iExists D, d, g. iFrame "⧖ ⧗".
       rewrite oroot_ok_sized oroot_fr_sized.
+      have -> : syn_align 𝔅' = syn_align 𝔄.
+      { rewrite /syn_align /= uninit_align_divide //; [apply (lty_align_pow2 lt)|].
+        apply mty_align_divide, syn_mty_wf. }
       iSplit; [done|]. iSplit; [done|]. iSplit; [done|]. iFrame "Fr".
       iExists tπ. iFrame "H". iPureIntro. split=> π.
       - rewrite Hbs prfn_breg_in //.
@@ -1951,7 +1993,6 @@ Section oplace_rslv.
     iDestruct (invctx_interp_gcells with "I") as "[#GC I]".
     rewrite (prfn_pmeta_sized _ Hsz).
     iMod (lty_omem_forget_gc with "GC £1 M") as "M"; [solve_ndisj|].
-    iDestruct (lty_omem_aligned with "M") as %Hal; [done|].
     iMod "Upd" as "[Obs' H1]".
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
     have ?: Closed [] p by eapply eval_path_closed.
@@ -1965,8 +2006,8 @@ Section oplace_rslv.
     wp_bind p. iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->".
     iEval (rewrite freeable_sz_full) in "Fr".
     iApply (wp_delete_bytes bs with "[Pt Fr]");
-      [solve_ndisj|by rewrite Hl|apply lty_align_pow2|done|..].
-    { iFrame "Pt". rewrite Hl. iDestruct "Fr" as "[$|%]"; by iRight. }
+      [solve_ndisj|by rewrite Hl|apply (lty_align_pow2 lt)|..].
+    { iFrame "Pt". rewrite Hl /lty_align. iDestruct "Fr" as "[$|%]"; by iRight. }
     iIntros "!> _". iExists -[]. iFrame "L I". iSplit; [done|].
     iCombine "Obs Obs'" as "Obs". iApply (proph_obs_impl with "Obs")=>/= ?[Imp ?]. by apply Imp.
   Qed.
@@ -1975,7 +2016,7 @@ Section oplace_rslv.
     syn_kind 𝔄 ≠ MKThin → lty_mfreeb lt = true → lty_rslv E L lt Φ →
     typed_instr E L I +[p ◁ₗown{n} lt]
       (drop_boxes lt (shr_root_expr 𝔄 p);;
-        new_delete.delete [root_size_expr 𝔄 p; #(lty_align lt); shr_root_expr 𝔄 p])%E
+        new_delete.delete [root_size_expr 𝔄 p; root_align_expr 𝔄 p; shr_root_expr 𝔄 p])%E
       (λ _, +[]) (λ post '-[x], λ mask π, Φ x.1.2 x.2 [] π → post -[] mask π).
   Proof.
     intros HK Hf Rslv. apply (type_drop_oplace_fat_gen _ _ _ _ _ lt (λ x ζm, Φ x ζm [])); [done..|].

@@ -714,14 +714,14 @@ Global Instance pure_variant_data t v :
 Proof. solve_pure_exec'. Qed.
 
 (** ** Allocation and deallocation of bytes *)
-(** An allocation returns a fresh, aligned, valid range of addresses ([ptr_valid_range]);
-    one for which there is no free range does not return ([AllocOomS]). The size must be an
-    [isize]. *)
+(** An allocation returns a fresh, aligned, valid range of addresses ([ptr_valid_range]),
+    with the token of its alignment ([alloc_align], needed by [Free]); one for which there is
+    no free range does not return ([AllocOomS]). The size must be an [isize]. *)
 Lemma wp_alloc_bytes E (n a : Z) :
   0 < n → int_in_range isize n → is_pow2 (Z.to_nat a) → 0 < a →
   {{{ True }}} Alloc (MLit $ VInt n) (MLit $ VInt a) @ E
   {{{ l (sz: nat), RET MLitV (VPtr l); ⌜n = sz⌝ ∗ ⌜loc_aligned l (Z.to_nat a)⌝ ∗
-      ⌜ptr_valid_range l sz⌝ ∗ †l…sz ∗ l ↦b replicate sz Uninit }}}.
+      ⌜ptr_valid_range l sz⌝ ∗ †l…sz ∗ alloc_align l (Z.to_nat a) ∗ l ↦b replicate sz Uninit }}}.
 Proof.
   iIntros (???? Φ) "_ HΦ". iLöb as "IH". iApply wp_lift_base_step; [done|].
   iIntros (σ1 stepcnt κ κs n') "[Hσ Ht]". iApply fupd_mask_intro; [set_solver|].
@@ -730,8 +730,8 @@ Proof.
     - eexists _, _, _, _. by apply AllocS.
     - eexists _, _, _, _. by apply AllocOomS. }
   iNext; iIntros (e2 σ2 efs Hstep) "credit". iMod "Hclose" as "_". inv_head_step.
-  - match goal with H : alloc_ok _ _ _ _ |- _ => destruct H as (? & ? & ? & ? & ? & ? & ?) end.
-    iMod (heap_alloc_bytes with "Hσ") as "[$ Hl]"; [done..|].
+  - match goal with H : alloc_ok _ _ _ _ |- _ => destruct H as (? & ? & ? & ? & ? & ? & ? & ?) end.
+    iMod (heap_alloc_bytes _ _ _ (Z.to_nat a) with "Hσ") as "[$ Hl]"; [done..|].
     iMod (time_interp_step with "Ht") as "$". iModIntro. iSplit; [|done].
     iApply wp_value. iApply ("HΦ" $! _ (Z.to_nat n)). iFrame. iPureIntro.
     split_and!; [lia|done|done].
@@ -740,13 +740,14 @@ Proof.
 Qed.
 
 Lemma wp_free_bytes E (n a : Z) l bs :
-  ↑naN ⊆ E → n = length bs → is_pow2 (Z.to_nat a) → 0 < a → loc_aligned l (Z.to_nat a) →
-  {{{ ▷ l ↦b bs ∗ ▷ †l…(length bs) }}}
+  ↑naN ⊆ E → n = length bs → is_pow2 (Z.to_nat a) → 0 < a →
+  {{{ ▷ l ↦b bs ∗ ▷ †l…(length bs) ∗ alloc_align l (Z.to_nat a) }}}
     Free (MLit $ VInt n) (MLit $ VInt a) (MLit $ VPtr l) @ E
   {{{ RET MLitV unitV; True }}}.
 Proof.
-  iIntros (????? Φ) "[>Hmt >Hf] HΦ". iApply wp_lift_atomic_base_step_no_fork; auto.
+  iIntros (???? Φ) "(>Hmt & >Hf & #Ha) HΦ". iApply wp_lift_atomic_base_step_no_fork; auto.
   iIntros (σ1 stepcnt κ κs n') "[Hσ Ht]".
+  iDestruct (heap_align_lookup with "Hσ Ha") as %?.
   iMod (heap_free_bytes _ _ _ n with "Hσ Hmt Hf") as "(% & % & Hσ)"=>//.
   iMod (time_interp_step with "Ht") as "$".
   iModIntro; iSplit; first by iPureIntro; do 4 eexists; eapply FreeS.

@@ -169,9 +169,17 @@ Section forget_gen.
     by rewrite syn_meta_ulm lm_vmty_align_uninit_meta.
   Qed.
 
+  Lemma syn_malign_ulm 𝔅 pm : syn_malign (ulmₛ 𝔅) pm = syn_malign 𝔅 pm.
+  Proof.
+    rewrite /syn_malign syn_sized_ulm. destruct (syn_sized 𝔅).
+    - by have [_ Ha] := proj1 (syn_layout_eq _ _) (syn_layout_ulm 𝔅).
+    - change (mty_align (lm_vmty (syn_meta (ulmₛ 𝔅)) pm) = mty_align (lm_vmty (syn_meta 𝔅) pm)).
+      by rewrite syn_meta_ulm lm_vmty_align_uninit_meta.
+  Qed.
+
   Lemma oroot_frm_ulm 𝔅 n pm l :
     oroot_okm 𝔅 l pm → oroot_frm (ulmₛ 𝔅) n pm l = oroot_frm 𝔅 n pm l.
-  Proof. intros [_ Hm]%oroot_okm_ulm. by rewrite /oroot_frm Hm syn_sized_ulm. Qed.
+  Proof. intros [_ Hm]%oroot_okm_ulm. by rewrite /oroot_frm Hm syn_sized_ulm syn_malign_ulm. Qed.
 
   (** * Retyping an owned path at a hole of any size *)
 
@@ -289,9 +297,9 @@ Section forget_gen.
       split; [by apply oroot_okm_ulm|by rewrite oroot_frm_ulm].
     - have HzA := pctx_sized_nohole K Hn Hh. have HzB := pctx_root_sized_nohole K (ulmₛ 𝔅) Hn Hh.
       have ? : Sized 𝔄 := HzA. have ? : Sized (pctx_root K (ulmₛ 𝔅)) := HzB.
-      have [Hb _] := proj1 (syn_layout_eq _ _)
+      have [Hb Ha] := proj1 (syn_layout_eq _ _)
         (pctx_root_layout K _ Hn (syn_layout_ulm 𝔅) (syn_kind_ulm 𝔅)).
-      rewrite oroot_ok_sized in Hok. rewrite oroot_ok_sized !oroot_fr_sized Hb. done.
+      rewrite oroot_ok_sized in Hok. rewrite oroot_ok_sized !oroot_fr_sized Hb Ha. done.
   Qed.
 
   Lemma lty_wf_plug_retype_ulm {𝔅 𝔄} n (K: pctx 𝔅 𝔄) `{!PctxOwnedPath K} (lt: lty 𝔅) :
@@ -429,7 +437,9 @@ Section forget_gen.
     iApply (vroot_bown_gplug_close_retype K _ _ _ _ _ _ _ tπh' _ _ _ _ _ _ _ (Some (inr <$> fbs))
       with "[H] Rest"); [done|apply syn_layout_ulm|apply syn_kind_ulm| |solve_lshape| | | | | |].
     { intros l0 pm0 Hok0. destruct (oroot_okm_ulm _ _ _ Hok0) as [? ?].
-      split_and!; [done|done|apply syn_sized_ulm]. }
+      split_and!; [done|done|apply syn_sized_ulm|].
+      by rewrite /syn_malign syn_sized_ulm syn_meta_ulm lm_vmty_align_uninit_meta
+        (proj2 (proj1 (syn_layout_eq _ _) (syn_layout_ulm _))). }
     { rewrite prfn_pmeta_inl /= Hpm. exact (syn_pmeta_uninit_of y). }
     { done. }
     { exact Hvr. }
