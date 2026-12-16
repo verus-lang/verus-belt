@@ -2,11 +2,11 @@
 # Syntax: see the docstring of tools/interface/gen_interface.py. Regenerate: `make interface`.
 
 !require lrust.lang minirust minirust_ops lang notation lifting proofmode adequacy heap
-!require lrust.lang.lib new_delete
+!require lrust.lang.lib new_delete storage
 !require guarding guard
 !require lrust.prophecy pbrel
 !require-all lrust.typing src/lambda_verus/typing
-!require-only lrust.typing.examples.fn_ptr lrust.typing.examples.uniq_fbytes lrust.typing.examples.array lrust.typing.examples.array_repeat lrust.typing.examples.array_move_reassign lrust.typing.examples.minirust_ops lrust.typing.examples.slice lrust.typing.examples.slice_index lrust.typing.examples.list lrust.typing.examples.own lrust.typing.examples.niche lrust.typing.examples.pcell_example lrust.typing.examples.pcell_borrows lrust.typing.examples.pcell_parts lrust.typing.examples.pcell_slice lrust.typing.examples.pcell_tail lrust.typing.examples.function lrust.typing.examples.unwind lrust.typing.examples.get_some_first lrust.typing.examples.discr_frozen lrust.typing.examples.place_res lrust.typing.examples.slice_borrow lrust.typing.examples.box_slice lrust.typing.examples.box_slice_whole lrust.typing.examples.slice_field lrust.typing.examples.tstruct lrust.typing.examples.tstruct_place lrust.typing.examples.tstruct_uniq lrust.typing.examples.place_proj lrust.typing.examples.subslice lrust.typing.examples.slice_patterns lrust.typing.examples.uniq_slice_whole lrust.typing.examples.tstruct_fat lrust.typing.examples.tstruct_uniq_fat lrust.typing.examples.uniq_shr_blocked lrust.typing.examples.union lrust.typing.examples.union_cells lrust.typing.examples.union_box lrust.typing.examples.union_pool lrust.typing.examples.union_counting lrust.typing.examples.union_counting_nested lrust.typing.examples.union_counting_cells lrust.typing.examples.union_generic lrust.typing.examples.cells_share lrust.typing.examples.union_exact_share lrust.typing.examples.union_copy_read lrust.typing.examples.union_res_view lrust.typing.examples.res_view_case lrust.typing.examples.tail_box lrust.typing.examples.two_phase lrust.typing.examples.box_free lrust.typing.examples.compound_share lrust.typing.examples.compound_box_union lrust.typing.examples.compound_fat lrust.typing.examples.shrblk_conv lrust.typing.examples.shrblk_relational lrust.typing.examples.pcell_compound lrust.typing.examples.compound_slice lrust.typing.examples.compound_view lrust.typing.examples.compound_uniq lrust.typing.examples.resolve_opened lrust.typing.examples.write_compound lrust.typing.examples.place_forget lrust.typing.examples.gsp_arena lrust.typing.examples.drop_box lrust.typing.examples.dangle lrust.typing.examples.elaborated_drop lrust.typing.examples.elaborated_drop_cell lrust.typing.examples.sum_any lrust.typing.examples.sum_any_uniq lrust.typing.examples.niche_moved lrust.typing.examples.maybe_moved lrust.typing.examples.whole_referent lrust.typing.examples.dyn lrust.typing.examples.joins lrust.typing.examples.joins_lft lrust.typing.examples.joins_struct lrust.typing.examples.joins_moved lrust.typing.examples.loops lrust.typing.examples.polonius lrust.typing.examples.sum_any_p3 lrust.typing.examples.sum_any_uniq_p3 lrust.typing.examples.niche_moved_p3 lrust.typing.examples.maybe_moved_p3
+!require-only lrust.typing.examples.fn_ptr lrust.typing.examples.uniq_fbytes lrust.typing.examples.array lrust.typing.examples.array_repeat lrust.typing.examples.array_move_reassign lrust.typing.examples.minirust_ops lrust.typing.examples.slice lrust.typing.examples.slice_index lrust.typing.examples.list lrust.typing.examples.own lrust.typing.examples.niche lrust.typing.examples.pcell_example lrust.typing.examples.pcell_borrows lrust.typing.examples.pcell_parts lrust.typing.examples.pcell_slice lrust.typing.examples.pcell_tail lrust.typing.examples.function lrust.typing.examples.unwind lrust.typing.examples.get_some_first lrust.typing.examples.discr_frozen lrust.typing.examples.place_res lrust.typing.examples.slice_borrow lrust.typing.examples.box_slice lrust.typing.examples.box_slice_whole lrust.typing.examples.slice_field lrust.typing.examples.tstruct lrust.typing.examples.tstruct_place lrust.typing.examples.tstruct_uniq lrust.typing.examples.place_proj lrust.typing.examples.subslice lrust.typing.examples.slice_patterns lrust.typing.examples.uniq_slice_whole lrust.typing.examples.tstruct_fat lrust.typing.examples.tstruct_uniq_fat lrust.typing.examples.uniq_shr_blocked lrust.typing.examples.union lrust.typing.examples.union_cells lrust.typing.examples.union_box lrust.typing.examples.union_pool lrust.typing.examples.union_counting lrust.typing.examples.union_counting_nested lrust.typing.examples.union_counting_cells lrust.typing.examples.union_generic lrust.typing.examples.cells_share lrust.typing.examples.union_exact_share lrust.typing.examples.union_copy_read lrust.typing.examples.union_res_view lrust.typing.examples.res_view_case lrust.typing.examples.tail_box lrust.typing.examples.two_phase lrust.typing.examples.box_free lrust.typing.examples.compound_share lrust.typing.examples.compound_box_union lrust.typing.examples.compound_fat lrust.typing.examples.shrblk_conv lrust.typing.examples.shrblk_relational lrust.typing.examples.pcell_compound lrust.typing.examples.compound_slice lrust.typing.examples.compound_view lrust.typing.examples.compound_uniq lrust.typing.examples.resolve_opened lrust.typing.examples.write_compound lrust.typing.examples.place_forget lrust.typing.examples.gsp_arena lrust.typing.examples.drop_box lrust.typing.examples.dangle lrust.typing.examples.elaborated_drop lrust.typing.examples.elaborated_drop_cell lrust.typing.examples.sum_any lrust.typing.examples.sum_any_uniq lrust.typing.examples.niche_moved lrust.typing.examples.maybe_moved lrust.typing.examples.whole_referent lrust.typing.examples.dyn lrust.typing.examples.joins lrust.typing.examples.joins_lft lrust.typing.examples.joins_struct lrust.typing.examples.joins_moved lrust.typing.examples.loops lrust.typing.examples.polonius lrust.typing.examples.sum_any_p3 lrust.typing.examples.sum_any_uniq_p3 lrust.typing.examples.niche_moved_p3 lrust.typing.examples.maybe_moved_p3 lrust.typing.examples.storage
 
 !assumptions type_soundness -- main theorem
 !assumptions type_soundness_closed -- closed form
@@ -298,6 +298,7 @@
 !assumptions lrust.typing.examples.maybe_moved.match_drop_type -- the same variant of an enum in different states (a payload field moved out or not) joined with a maybe-moved field, then with the other variant as an enum at any variant; the drop switches on the variant and tests the flag
 !assumptions lrust.typing.examples.place_forget.forget_slice_uninit -- a box of a slice (a leaf at a fat position) forgotten into uninitialized memory at its length
 !assumptions lrust.typing.examples.place_forget.forget_slice_place_uninit -- the same for a slice place
+!assumptions lrust.typing.examples.storage.local_int_type -- a local in memory: `StorageLive`, a write, a read, `StorageDead`
 
 # =========================================================================== 1. Language
 = Language: memory model and semantics
@@ -497,6 +498,8 @@ print int_bin_op_eval -- MiniRust's `eval_int_bin_op` (`None` is UB), before the
 @minirust lang/step/operators.md:187
 print int_ovf_result -- MiniRust's `IntWithOverflow`: the wrapped result and the overflow flag
 @minirust lang/step/operators.md:290
+print int_ovf_layout -- MiniRust's `IntType::with_overflow`: the layout of the result of `IntWithOverflow`
+@minirust lang/types.md:312
 print meta_cmp -- the comparison of the metadata of wide pointers (lengths)
 @minirust lang/step/operators.md:344-349
 print val_cmp -- the comparison of integers, Booleans, and thin and wide pointers (by address, MiniRust's `compare_ptr`)
@@ -561,6 +564,46 @@ print aborted_cfg -- a configuration with a thread at `Abort` (MiniRust's `Abort
 @minirust lang/step/intrinsics.md:108
 print machine_step -- the machine: the steps of the thread pool, none from an aborted configuration (aborting stops the machine)
 @minirust lang/machine.md:197
+
+== Translation to MiniRust
+
+> The MiniRust program that a VerusBelt program stands for (no part of it is mechanized).
+> **Locals.** A local whose address is taken, or that is borrowed or written through a
+>   place, is a box: an allocation made by `storage_live n a` (MiniRust's `StorageLive`, at
+>   the size and alignment of the type of the local) and freed by `storage_dead n a p`
+>   (`StorageDead`); the variable holds the pointer, and the places of the typing rules are
+>   rooted at it (`PELocal`, `pe_addr`: the root is the pointer value). Zero-sized locals have
+>   no storage.
+> **Value variables.** A let-bound value (`let: x := e in …`) is a MiniRust local that is
+>   written once and read as an operand (`Operand::Copy`/`Move` of the local): each use of a
+>   value variable stands for a typed load of the local at its MiniRust type (`check_value`).
+>   VerusBelt does not reload: the substituted value is the stored one, and the typing
+>   guarantees validity (see `design_docs/minirust-audit.md`, B1, for the validity of safe
+>   pointers).
+> **Operators.** `UnOp`, `BinOp` with the MiniRust operators (`un_op_eval`, `bin_op_eval`)
+>   are `ValueExpr::UnOp`/`BinOp` on operands; `MkTuple` is `ValueExpr::Tuple`, `MkVariant`
+>   is `ValueExpr::Variant`, `MkUnion` is `ValueExpr::Union`. `NdInt`, `MultOp`, value-level
+>   `Proj`/`VariantTag`/`VariantData` and `OffsetOp` on untyped values have no MiniRust
+>   counterpart (they are helpers of the typing: index arithmetic, projections of values that
+>   MiniRust reads through places).
+> **Places and accesses.** `Load`/`Store` at `mty` are MiniRust's `place_load`/`place_store`
+>   at the type; a field or element projection is MiniRust's pointer arithmetic (`+ₗ`)
+>   followed by an access at the field type (which is what VerusBelt's per-access alignment
+>   check corresponds to); `GetDiscr` is `GetDiscriminant`.
+> **Calls.** `App` of a closure with values is MiniRust's `Call`: the arguments are the
+>   values of the operands (loaded at the caller types), stored into the argument locals of the
+>   callee at the caller types (which resets padding), and the result is copied back into the
+>   return place. VerusBelt substitutes the values (`BetaS`); the stores and loads of the
+>   calling convention are unobservable for typed callers, since a typed value is stored and
+>   reloaded unchanged (`decode_encode_value`) and the callee cannot reach the return place
+>   before it returns. No ABI check.
+> **Control flow.** `Case` on an integer in `[0, n)` and `If` are `Switch`; `Case` has no
+>   fallback (an integer outside the range is stuck), so a `Switch` with an `otherwise` target
+>   is translated with comparisons. `Abort` is the `Abort` intrinsic.
+
+print storage_live -- MiniRust's `StorageLive` of an allocation-backed local: the allocation of its storage
+@minirust lang/step/statements.md:165
+print storage_dead -- MiniRust's `StorageDead`: the deallocation of its storage
 
 == Definitions used by the statements
 
@@ -869,7 +912,7 @@ check type_rem_instr -- `%` (truncating)
 check type_shl_instr -- wrapping `<<` (the amount modulo the bit width); also `type_shr_instr`
 check type_shr_unchecked_instr -- unchecked `>>`: the amount in `[0, int_bits it)`; also `type_shl_unchecked_instr`
 check type_bitand_instr -- `&`; also `type_bitor_instr`, `type_bitxor_instr`
-check type_int_ovf_instr -- `IntWithOverflow`: the tuple of the wrapped result and the overflow flag, as a struct
+check type_int_ovf_instr -- `IntWithOverflow`: the tuple of the wrapped result and the overflow flag, as a struct at MiniRust's layout
 check type_int_ovf_res_instr -- the result of `IntWithOverflow`; also `type_int_ovf_flag_instr` (the overflow flag)
 check type_cmp_instr -- the three-way comparison of integers (an `i8`)
 check type_bool_eq_instr -- the equality of Booleans; also `type_bool_ne_instr`, `type_bool_lt_instr`, `type_bool_le_instr`, `type_bool_gt_instr`, `type_bool_ge_instr`
@@ -921,6 +964,8 @@ check own_ty -- `own_ty n ty`: an owned pointer to `ty` in a block of `own_blk n
 check own_ty_fbytes_ok -- the bytes of a box are fancy bytes of its pointee (`syn_vfbytes_ok`)
 check own_blk -- the block size of a box: `n` for a sized pointee, the size of the value for a slice
 check type_new_bytes_instr -- allocation produces a box of uninitialized bytes
+check type_storage_live_instr -- `StorageLive` of an allocation-backed local: a box of uninitialized bytes
+check type_storage_dead_instr -- `StorageDead` of an allocation-backed local (an owned place): its boxes dropped, its value resolved, its storage freed
 check type_load_own_ty_copy_instr -- copy out of a box value
 check type_store_own_ty_instr -- a typed store into a box value: the box has the bytes written by the store (`syn_sbytes`), the canonical bytes of the new value (`syn_venc`) for a type without cells
 check own_ty_subtype -- boxes are covariant

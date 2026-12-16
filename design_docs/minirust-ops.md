@@ -86,7 +86,7 @@ column names the typing rule (`typing/minirust_ops.v` unless noted).
 | `Int(BitNot)` | implemented: `IntUnOp IBitNot it`, `int_wrap it (Z.lnot z)` | `type_bitnot_instr` |
 | `Int(CountOnes)` | implemented: `IntUnOp ICountOnes it`, `count_ones it z` (a `u32`) | `type_count_ones_instr` (for `int_size it ≤ 16`, as MiniRust's integer types) |
 | `Cast(IntToInt(it))` | implemented: `IntCastOp it`, `int_wrap it z` | `type_int_cast_instr` |
-| `Cast(Transmute(ty))` | implemented: `TransmuteOp m1 m2`: `decode_value m2 (encode_value m1 v)`, UB if the sizes differ or the bytes are not a value of `m2`. An integer transmuted to a pointer is a pointer without provenance (`addr_ptr`), as in MiniRust; bytes with mixed provenances decode to a pointer without provenance too (`ptr_prov`). Limitation: a null address is UB at `MPtr` (`0 as *const T`) | generic: `type_transmute_instr` (from `ty1` to `ty2` of the same size, whose ghost ownership is trivial: the bytes of the value of `x` must represent `f x` at `ty2`, `ty_bytes`); `type_transmute_int_instr` (integers of the same size), `type_transmute_bool_int_instr` (to an integer of size 1: `0` or `1`), `type_transmute_int_bool_instr` (from an integer of size 1; precondition: `0` or `1`), `type_transmute_ptr_int_instr` (a pointer to an integer of the size of a pointer: its address, wrapped; the integer decoding ignores provenance), `type_transmute_int_ptr_instr` (an integer of the size of a pointer to a pointer without provenance at its address wrapped into `usize`; precondition: non-null) |
+| `Cast(Transmute(ty))` | implemented: `TransmuteOp m1 m2`: `decode_value m2 (encode_value m1 v)`, UB if the sizes differ, if `v` is not a value of `m1` (its encoding does not decode back to it; for a well-formed `m1` this is `val_wf m1 v`, `transmute_eval`) or the bytes are not a value of `m2`. An integer transmuted to a pointer is a pointer without provenance (`addr_ptr`), as in MiniRust; bytes with mixed provenances decode to a pointer without provenance too (`ptr_prov`). Limitation: a null address is UB at `MPtr` (`0 as *const T`) | generic: `type_transmute_instr` (from `ty1` to `ty2` of the same size, whose ghost ownership is trivial: the bytes of the value of `x` must represent `f x` at `ty2`, `ty_bytes`); `type_transmute_int_instr` (integers of the same size), `type_transmute_bool_int_instr` (to an integer of size 1: `0` or `1`), `type_transmute_int_bool_instr` (from an integer of size 1; precondition: `0` or `1`), `type_transmute_ptr_int_instr` (a pointer to an integer of the size of a pointer: its address, wrapped; the integer decoding ignores provenance), `type_transmute_int_ptr_instr` (an integer of the size of a pointer to a pointer without provenance at its address wrapped into `usize`; precondition: non-null) |
 | `GetThinPointer` | implemented: `ThinPtrOp` (a wide pointer is the tuple `VTuple [VPtr l; meta]`, `ptr_value`) | `type_thin_ptr_instr` (`rptr_ty k` to `ptr_ty`) |
 | `GetMetadata` | implemented: `MetaOp` (`()` for a thin pointer, the second component of a wide one) | `type_meta_thin_instr` (`ptr_ty` to `()`), `type_meta_rptr_instr` (a fat raw pointer `rptr_ty MKLen` to its length, a `usize`; also `type_rptr_len_instr` of `rptr.v`, `Proj 1`) |
 | `ComputeSize(ty)`, `ComputeAlign(ty)` | implemented for sized types, slices and structs with an unsized tail: `SizeOfOp ls`, `AlignOfOp ls` (`lay_strategy`); trait objects through the vtable lookup of the state (`LSDyn`, `vt_op_eval`; a struct with a trait-object tail is not supported yet); deviation: no `packed` (not in `head_layout`) | generic: `type_size_of_instr`, `type_align_of_instr` (any metadata `p ◁ᵥ ty`; precondition: `ls_size_align ls` succeeds on its value and the result is a `usize`); sized (metadata `()`): `type_size_of_sized_instr`, `type_align_of_sized_instr`; slices: `type_size_of_slice_instr`, `type_align_of_slice_instr`; tails with a length as metadata: `type_size_of_tail_instr`, `type_align_of_tail_instr`; `type_size_of_val_dyn_instr`, `type_align_of_val_dyn_instr` (`typing/dyn_rules.v`, `&dyn Tr`) |
@@ -106,7 +106,7 @@ its specializations with simpler specifications.
 | `Int(Shl)`, `Int(Shr)` | implemented: `Z.shiftl`, `Z.shiftr` (arithmetic) by the amount modulo `int_bits it` (`rem_euclid`), wrapped | `type_shl_instr`, `type_shr_instr` |
 | `Int(ShlUnchecked)`, `Int(ShrUnchecked)` | implemented: UB on an amount out of `[0, int_bits it)` | `type_shl_unchecked_instr`, `type_shr_unchecked_instr` (the result of `>>` is shown to be in range, `int_in_range_shiftr`) |
 | `Int(BitAnd)`, `Int(BitOr)`, `Int(BitXor)` | implemented: `Z.land`, `Z.lor`, `Z.lxor` (two's complement), wrapped | `type_bitand_instr`, `type_bitor_instr`, `type_bitxor_instr` (the result is stated as `int_wrap it (Z.land z1 z2)`; that this is `Z.land z1 z2` is not proved) |
-| `IntWithOverflow(Add / Sub / Mul)` | implemented: `IntOvfOp op it`, the tuple `VTuple [VInt (int_wrap it r); VBool overflow]` | `type_int_ovf_instr` (the tuple, as a struct `struct_ty Ls +[int_ty it; bool_ty]` of any layout `Ls`: the value of a struct is the tuple of its fields); `type_int_ovf_res_instr`, `type_int_ovf_flag_instr` (its two components, `Proj 0` and `Proj 1`, as MIR's `CheckedAdd` uses them) |
+| `IntWithOverflow(Add / Sub / Mul)` | implemented: `IntOvfOp op it`, the tuple `VTuple [VInt (int_wrap it r); VBool overflow]` | `type_int_ovf_instr` (the tuple, as a struct `struct_ty (int_ovf_layout it) +[int_ty it; bool_ty]` at MiniRust's layout `with_overflow`: the integer at 0, the Boolean at `int_size it`, size `int_size it + int_align it`; the value of a struct is the tuple of its fields); `type_int_ovf_res_instr`, `type_int_ovf_flag_instr` (its two components, `Proj 0` and `Proj 1`, as MIR's `CheckedAdd` uses them) |
 | `Rel(Lt / Le / Gt / Ge)` | implemented on integers, Booleans, thin and wide pointers (`BinOpOrd`, `val_cmp`): pointers are compared by address, then (wide pointers) by length, deterministically, ignoring the provenance, as MiniRust's `compare_ptr`. Allocations are disjoint in the address space (`addr_free` in `AllocS`, MiniRust's `overlaps` check) | integers: `type_lt_instr`, `type_le_instr`, `type_gt_instr`, `type_ge_instr` (and `let` forms); Booleans: `type_bool_lt_instr`, `type_bool_le_instr`, `type_bool_gt_instr`, `type_bool_ge_instr`; thin raw pointers: `type_ptr_lt_instr`, `type_ptr_le_instr`, `type_ptr_gt_instr`, `type_ptr_ge_instr` (the order of the addresses); wide raw pointers (`rptr_ty MKLen`): `type_wptr_rel_instr` (`wptr_cmp`) |
 | `Rel(Cmp)` | implemented: `CmpOp`, `-1`/`0`/`1` (`cmp_int` for integers) | `type_cmp_instr` (integers), `type_bool_cmp_instr` (Booleans), `type_ptr_cmp_instr` (thin raw pointers: `cmp_int` of the addresses), `type_wptr_cmp_instr` (wide raw pointers); an `i8` |
 | `Rel(Eq)`, `Rel(Ne)` | implemented: `EqOp`, `NeOp` are two more cases of `BinOpOrd` (`OrdEq`, `OrdNe`, as MiniRust's `eval_rel_op`); pointers are compared by address (and length), deterministically, without the state. Since allocations are disjoint, two pointers to allocated bytes are equal iff they are the same location (`heap_ctx_addr_ne`, `wp_eq_loc`) | `type_int_eq_instr`, `type_int_ne_instr`, `type_bool_eq_instr`, `type_bool_ne_instr`, `type_ptr_eq_instr`, `type_ptr_ne_instr` (the equality of the addresses), `type_wptr_eq_instr`, `type_wptr_ne_instr` (the same address and length) |
@@ -123,7 +123,7 @@ its specializations with simpler specifications.
 | `Abort` | implemented: the expression `Abort` (MiniRust's `throw_abort!`, `TerminationInfo::Abort`): the machine (`machine_step`, `lang/adequacy.v`) takes no step from a configuration with a thread at `Abort` (`aborted_cfg`), a final configuration that is not UB; `type_soundness_machine`. Deviation: in the thread-pool semantics of the program logic, `Abort` steps to itself (`AbortS`), see "Abort as a machine stop" below | `type_abort` (a `typed_body` with the specification `True`) |
 | `Exit` | deviation: a program ends by its exit continuation (`adequacy.v`); no leak check (a leak is not UB here) | — |
 | `PrintStdout`, `PrintStderr` | blocked: no I/O (the semantics has no observable events) | — |
-| `Allocate`, `Deallocate` | handled elsewhere: `Alloc n a`, `Free n a l` (`lang.v`, `AllocS`, `FreeS`, alignment checked); the address range of a new allocation is free (`alloc_ok`, `addr_free`: MiniRust's `overlaps` check), and `AllocOomS` (no return) happens exactly when there is no free range. Deviation: a size of 0 is not supported (`0 < n`) | `type_new_bytes_instr` (`subtype.v`), the `delete` rules |
+| `Allocate`, `Deallocate` | handled elsewhere: `Alloc n a`, `Free n a l` (`lang.v`, `AllocS`, `FreeS`, alignment checked); the address range of a new allocation is free (`alloc_ok`, `addr_free`: MiniRust's `overlaps` check), and `AllocOomS` (no return) happens exactly when there is no free range. UB if the size is not an `isize` (MiniRust's `valid_size`). Deviation: a size of 0 is not supported (`0 < n`) | `type_new_bytes_instr` (`subtype.v`), the `delete` rules |
 | `Spawn`, `Join` | handled elsewhere: `Fork e` and `lang/lib/spawn.v` (join through a flag); deviation: no thread ids, no `Join` primitive | `spawn.v` |
 | `RawEq` | not done (feasible, not trivial): it reads the raw bytes of two places and compares their data; it needs a new memory-reading instruction with the two-phase race detection of `Load` (and its case in `races.v`) and a new typing rule reading through places | — |
 | `AtomicLoad`, `AtomicStore` | handled elsewhere: `Load ScOrd m e`, `Store ScOrd m e1 e2` (sequentially consistent; no size/alignment check of `MAX_ATOMIC_SIZE`) | `programs_util_atomic.v`, `atomic_inv.v` |
@@ -287,3 +287,38 @@ thread pool (`rtc_machine_step_erased`), so `type_soundness_machine` follows fro
 `type_soundness`. An allocation that runs out of memory (`AllocOomS`, `FnAllocOomS`) still
 does not return (a thread step to itself), as before.
 
+
+## MiniRust-conformance fixes (branch `minirust-fixes`, 2026-12-16)
+
+The fixes of `design_docs/minirust-audit.md` (status: `design_docs/minirust-fixes-handover.md`).
+
+- `AllocS`, `AllocOomS`: the size must be an `isize` (`int_in_range isize n`, MiniRust's
+  `valid_size`); `wp_alloc_bytes`, `wp_new`, `wp_own_ty_new`, `spawn_spec` and the rules
+  `type_new_bytes_instr`, `type_new_bytes`, `spawn_type` have it as a premise
+  (`int_in_range_isize_small` for sizes below `2 ^ 31`).
+- `un_op_eval (TransmuteOp m1 m2) v` checks that `v` is a value of `m1` (see the table).
+- `type_int_ovf_instr` types the result at MiniRust's layout `int_ovf_layout it`.
+- `lang/lib/storage.v`, `typing/storage.v`: `StorageLive`/`StorageDead` of allocation-backed
+  locals (see the interface, "Translation to MiniRust").
+
+### Remaining deviations
+
+- **`INT_MAX_ALIGN`.** MiniRust caps the alignment of integer types at the target's
+  `INT_MAX_ALIGN` (`spec/lang/types.md`, `IntType::align`); `int_align` is the size for a power
+  of two, uncapped. This is x86_64 (cap 16, no integer type is larger), the target assumed by
+  `PTR_SIZE = 8` and `PTR_ALIGN = 8`; a target with a smaller cap differs.
+- **The "more defined" order ignores provenance.** `byte_le`/`value_le` only order `Uninit`
+  below everything; MiniRust also has `Init(d, None) ≤ Init(d, Some p)` and pointers with
+  added provenance (`spec/lang/representation.md`). `decode_value_mono` is therefore weaker
+  than MiniRust's monotonicity law. Not a semantic difference.
+- **Untyped values.** VerusBelt's values carry no type, and there is no `Program::check_wf`:
+  `NdInt`, `MultOp`, `MkVariant` and the value-level `Proj`/`VariantTag`/`VariantData` have no
+  MiniRust counterpart, and `encode_value` of an ill-formed value wraps integers and picks
+  variant 0 for a negative tag. Only the typing gives MiniRust's well-formedness (and
+  `TransmuteOp` checks its operand).
+- **`Case` has no fallback.** `Case (MLit (VInt i)) el` is stuck outside `[0, length el)`;
+  MiniRust's `Switch` always has an `otherwise` target. A `Switch` is translated with
+  comparisons (more UB in VerusBelt, harmless).
+- **Not fixed yet** (designs in the handover): the validity of safe pointers at loads (audit
+  B1), the alignment of `Free` (B2), the wrapping of `OffsetOp` (B4), the root alignment of
+  places (B5), the in-bounds offsets of `GetDiscr`.
