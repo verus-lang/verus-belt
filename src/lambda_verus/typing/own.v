@@ -523,7 +523,7 @@ Section own_ty.
       have Hlen := length_encode_value ((ty_mty ty)) v.
       rewrite /ty_bsize in Hz. rewrite Hz in Hlen.
       apply nil_length_inv in Hlen. by rewrite Hlen in Hdec.
-    - by rewrite heap_mapsto_bytes_eq /heap_mapsto_bytes_def /heap_mapsto_st_vec.
+    - by rewrite heap_mapsto_bytes_nil.
   Qed.
 
   Lemma bytes_own_zst_true {𝔄} (ty: type 𝔄) l x :

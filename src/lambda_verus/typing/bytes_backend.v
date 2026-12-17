@@ -522,8 +522,8 @@ Section bytes_backend.
 
   Lemma heap_mapsto_byte_excl l b b' : l ↦b [b] -∗ l ↦b [b'] -∗ False.
   Proof.
-    rewrite !heap_mapsto_bytes_st_vec /heap_mapsto_st_vec !big_sepL_singleton.
-    iIntros "H1 H2". iApply (heap_mapsto_st_excl with "H1 H2").
+    rewrite !heap_mapsto_bytes_stw /heap_mapsto_stw /heap_mapsto_st_vec !big_sepL_singleton.
+    iIntros "[H1 _] [H2 _]". iApply (heap_mapsto_st_excl with "H1 H2").
   Qed.
 
   (** A stored plain byte excludes a byte of the same location in memory. *)

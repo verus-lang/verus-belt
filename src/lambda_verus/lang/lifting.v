@@ -1063,9 +1063,9 @@ Proof.
   iIntros (? Hal1 Hal2 Hlen1 Hlen2 Φ) "[>Hbs1 >Hbs2] HΦ".
   iApply wp_lift_base_step; auto.
   iIntros (σ1 stepcnt κ κs n') "[Hσ Ht]". heap_split.
-  iEval (rewrite heap_mapsto_bytes_st_vec) in "Hbs1".
+  iEval (rewrite heap_mapsto_bytes_stw) in "Hbs1".
   iMod (bytes_ctx_lookup_1 with "HB Hbs1") as "(%Hrange1 & HB & Hbs1)"; [done|].
-  iEval (rewrite -heap_mapsto_bytes_st_vec) in "Hbs1".
+  iEval (rewrite -heap_mapsto_bytes_stw) in "Hbs1".
   have Hrange1' := Hrange1.
   iMod (bytes_ctx_read_begin with "HB Hbs2") as "(%Hrange2 & HB & Hbs2)".
   have Hrange2' := Hrange2.
@@ -1213,9 +1213,9 @@ Proof.
   iIntros (? Hal1 Hal2 Hlen1 HΨ Φ) "(>Hbs1 & #Guard & #HP & G & £) HΦ".
   iApply wp_lift_base_step; auto.
   iIntros (σ1 stepcnt κ κs n') "[Hσ Ht]". heap_split.
-  iEval (rewrite heap_mapsto_bytes_st_vec) in "Hbs1".
+  iEval (rewrite heap_mapsto_bytes_stw) in "Hbs1".
   iMod (bytes_ctx_lookup_1 with "HB Hbs1") as "(%Hrange1 & HB & Hbs1)"; [done|].
-  iEval (rewrite -heap_mapsto_bytes_st_vec) in "Hbs1".
+  iEval (rewrite -heap_mapsto_bytes_stw) in "Hbs1".
   have Hrange1' := Hrange1.
   iMod (bytes_ctx_read_begin_guarded _ _ _ Ψ (length bs1) with "£ Guard HP G HB")
     as (i bs2) "(%HΨbs & %Hrange2 & HB & Tok)"; [done|intros ??; rewrite Hlen1; by apply HΨ|].

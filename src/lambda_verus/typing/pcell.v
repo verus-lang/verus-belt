@@ -123,12 +123,16 @@ Section pcell.
 
   Lemma vbytes_own_pcell_gca lm l g γ :
     loc_aligned l (mty_align (ty_vmty (pcell_ty lm) g)) → mty_size (ty_vmty (pcell_ty lm) g) ≠ 0 →
-    gcell_pers g γ (ty_vmty (pcell_ty lm) g) -∗ vbytes_own (pcell_ty lm) l g ∗-∗ gmb_a γ l.
+    gcell_pers g γ (ty_vmty (pcell_ty lm) g) -∗
+      vbytes_own (pcell_ty lm) l g ∗-∗ gmb_a γ l ∗ loc_in_alloc l.
   Proof.
     iIntros (? Hnz) "#[Hreg _]". rewrite vbytes_own_pcell_ty //. iSplit.
-    - iIntros "C". iDestruct (gcont_cell_inv with "C") as (γ') "[Hreg' Ha]".
-      iDestruct (gcell_reg_agree with "Hreg Hreg'") as %[<- _]. by rewrite gcell_mr_nz.
-    - iIntros "Ha". iApply (gcont_cell with "Hreg"). by rewrite gcell_mr_nz.
+    - iIntros "C". iDestruct (gcont_cell_inv with "C") as (γ') "(Hreg' & Ha & Hw)".
+      iDestruct (gcell_reg_agree with "Hreg Hreg'") as %[<- _].
+      rewrite gcell_mr_nz // /gcell_wit decide_False //. iFrame.
+    - iIntros "[Ha #Hw]". iApply (gcont_cell with "Hreg [Ha]").
+      + by rewrite gcell_mr_nz.
+      + by rewrite /gcell_wit decide_False.
   Qed.
 
   (** A guard of the (frozen) bytes of a cell of nonzero size is a guard of its move right. *)
@@ -142,7 +146,7 @@ Section pcell.
     iIntros "[Bytes #Hp']". iDestruct (vbytes_frz_own with "Bytes") as "Bytes".
     iDestruct (vbytes_own_aligned with "Bytes") as %Hal.
     iDestruct (vbytes_own_pcell_gca lm l with "Hp'") as "[H _]"; [done..|].
-    by iApply "H".
+    by iDestruct ("H" with "Bytes") as "[$ _]".
   Qed.
 
   (** A guard of the (frozen) bytes of a cell is a guard of the move right held by its

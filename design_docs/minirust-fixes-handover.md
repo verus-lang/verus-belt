@@ -57,7 +57,7 @@ Further user decisions (2026-12-16, third round):
 | Item | Status |
 |---|---|
 | B4 | done (see below) |
-| GetDiscr | decided (i'), next (plan below); the contiguity invariant is in (`mem_blocks_ok`) |
+| GetDiscr | steps 1, 2 done; the program change (`discr_expr` at `OffsetInbOp`) is blocked on zero-sized discriminant reads (decision needed, see "Open: zero-sized reads" below) |
 | B2 | done (see below), with the alignment fix of the drop programs (third round, 1.) |
 
 ### B2 (done)
@@ -100,15 +100,44 @@ byte of a block with a live byte is live). `alloc_align l a := ∃ z, l.1 ↪□
 `[l, l + n]` are live: the premise of the step of `OffsetInbOp`). `heap_alloc_bytes` makes the
 entry `(al, l.2)`.
 
-Next steps:
-- step 2: `l ↦b bs` carries `loc_in_alloc l` when `bs ≠ []` (definition `st_vec ∗
-  match bs with [] => True | _ => loc_in_alloc l end`); the intermediate forms of the
-  read/write protocols of `bytes_ctx` (`heap_mapsto_st_vec (RSt 1)`, `WSt`) must carry the
-  witness too (a bundled `heap_mapsto_st_vec st l bs ∗ witness`), and `heap_mapsto_bytes_st_vec`
-  becomes `l ↦b bs ⊣⊢ st_vec ∗ witness`; users: `lang/heap.v` (bytes_ctx lemmas, alloc/free),
-  `lang/lifting.v` (two `heap_mapsto_bytes_st_vec` rewrites), `typing/bytes_backend.v`,
-  `bytes_comb.v` (`mfp_mapsto1`, `mfpk_gfbytes`: the persistent frame of `mfp` is the witness),
-  `own.v`, `shr_bor.v` (the `[]` case of the definition).
+Step 2 done (commit "GetDiscr step 2"): `l ↦b bs := heap_mapsto_stw (RSt 0) l bs`, where
+`heap_mapsto_stw st l bs := heap_mapsto_st_vec st l bs ∗ heap_wit l bs` and `heap_wit l bs` is
+`loc_in_alloc l` for `bs ≠ []` (`heap_wit_app`, `heap_wit_length`, `heap_wit_shift`); the
+read/write protocols of `bytes_ctx` (`bytes_ctx_read_begin`/`_end`, `_write_begin`/`_end`,
+`_lookup_1`) work on `heap_mapsto_stw`, so the intermediate states keep the witness;
+`heap_mapsto_bytes_stw` (renamed from `heap_mapsto_bytes_st_vec`),
+`heap_mapsto_bytes_in_alloc`; `heap_alloc_bytes` makes the witness from the new entry of the
+allocation map. Cells: `gfb l (inl _) := loc_in_alloc l` (`typing/gcont.v`;
+`gfbytes_cells` now needs `cs ≠ []` and gives `loc_in_alloc l`, `gfbytes_in_alloc`,
+`gfb_in_alloc`); `gcell_wit m l` (the witness for a cell of nonzero size) is an argument of
+`gcont_cell` and a result of `gcont_cell_inv`, `gcont_wit` (`typing/gmb_cells.v`);
+`vbytes_own_pcell_gca` is `vbytes_own ∗-∗ gmb_a γ l ∗ loc_in_alloc l` (`typing/pcell.v`). No
+printed statement changed.
+
+### Open: zero-sized reads (decision needed before the program change)
+
+VerusBelt's `IntType` allows `int_size it = 0`, and the well-formedness of a discriminator
+(`discr_uniform_pbb`, printed) only requires `off + int_size it ≤ sz` for each read; a tagger
+entry may also be zero-sized (`tagger_wf` with `int_in_range` at modulus 1). MiniRust has no
+such reads: `IntType::check_wf` requires a power-of-two size (at least one byte,
+`spec/lang/well-formed.md`). For a zero-sized read at `off > 0`, the step of
+`BinOp OffsetInbOp #l #off` needs `[l, l + off)` live, but the reader may own no live byte at
+or after `l + off - 1`: e.g. an enum whose bytes before `off` are all cell bytes (only a
+witness, no liveness) or a blocked payload (the rest readers). With a read of positive size
+the read byte at `l + off` is a plain byte held by the reader, so `loc_in_alloc l` and
+`heap_ctx_offset_alive` give the liveness, for every reader. Options:
+- (a) language fix: `0 < int_size it` for every read of a discriminator in
+  `discr_uniform_pbb` (MiniRust's `IntType` well-formedness; printed definition change, no
+  typing rule change expected: `enum_lay` falls back to the tagged layout, whose tag has a
+  positive size).
+- (b) program variant: `discr_expr` loads a zero-sized read at `l +ₗ off` without the
+  in-bounds check (a deviation only for integer types MiniRust rejects).
+Then the remaining steps (plan below) are mechanical: `discr_expr` at `OffsetInbOp`,
+`wp_offset_inb` with `heap_ctx_offset_alive`, the generic readers of `lang/proofmode.v` with
+the loads at `OffsetInbOp` and a premise `loc_in_alloc l` (for a non-empty enum) on
+`wp_get_discr`/`wp_get_discr_guarded` (the frozen readers can pay the extra step with a second
+use of the time receipt, `wp_persistent_time_receipt`), and `enum_rest_at`/`enum_rest_atb`
+carrying the witness.
 
 - `lang/heap.v`: a persistent ghost map `heap_base_name : block → Z` (the base address of
   each allocation), its authority in `heap_ctx` next to that of `heap_align_name`, keyed by

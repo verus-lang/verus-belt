@@ -199,6 +199,11 @@ Section gcells_defs.
   Definition gcell_mr (γ : gmb_name) (m : mty) (l : loc) : iProp Σ :=
     (if decide (mty_size m = 0) then True else gca γ l)%I.
 
+  (** The allocation witness of the bytes of a cell of type [m] at [l] (nothing for a
+      zero-sized cell). *)
+  Definition gcell_wit (m : mty) (l : loc) : iProp Σ :=
+    (if decide (mty_size m = 0) then True else loc_in_alloc l)%I.
+
   (** The permission of a cell of type [m] at the contents [fv]: the [b] side of its
       instance; for a zero-sized cell also its move right, at the fixed placement
       [gcell_zloc] (the contents of a zero-sized cell do not depend on their location,
@@ -206,9 +211,10 @@ Section gcells_defs.
   Definition gcell_perm (γ : gmb_name) (m : mty) (fv : FValue) : iProp Σ :=
     (if decide (mty_size m = 0) then gca γ gcell_zloc ∗ gmb_b (S:=loc) γ fv else gmb_b (S:=loc) γ fv)%I.
 
-  (** Plain bytes of fancy bytes, at their locations. *)
+  (** Plain bytes of fancy bytes, at their locations; a byte of a cell owns only the
+      allocation witness of its location (its byte is with the cell). *)
   Definition gfb l (fb : positive + abyte) : iProp Σ :=
-    match fb with inl _ => True | inr b => l ↦b [b] end.
+    match fb with inl _ => loc_in_alloc l | inr b => l ↦b [b] end.
   Definition gfbytes l fbs : iProp Σ := [∗ list] i ↦ fb ∈ fbs, gfb (l +ₗ i) fb.
 
   (** The move rights of the cells of nonzero size nested in [fv], at their locations
@@ -305,6 +311,10 @@ Section gcells_defs.
   Proof. rewrite /gcell_mr. case_decide; apply _. Qed.
   Global Instance gcell_perm_timeless γ m fv : Timeless (gcell_perm γ m fv).
   Proof. rewrite /gcell_perm. case_decide; apply _. Qed.
+  Global Instance gcell_wit_persistent m l : Persistent (gcell_wit m l).
+  Proof. rewrite /gcell_wit. case_decide; apply _. Qed.
+  Global Instance gcell_wit_timeless m l : Timeless (gcell_wit m l).
+  Proof. rewrite /gcell_wit. case_decide; apply _. Qed.
 
   Lemma gcell_mr_zst γ m l : mty_size m = 0 → gcell_mr γ m l ⊣⊢ True.
   Proof. intros. rewrite /gcell_mr decide_True //. Qed.
@@ -312,6 +322,10 @@ Section gcells_defs.
   Proof. intros. rewrite /gcell_mr decide_True //. Qed.
   Lemma gcell_mr_nz γ m l : mty_size m ≠ 0 → gcell_mr γ m l ⊣⊢ gca γ l.
   Proof. intros. rewrite /gcell_mr decide_False //. Qed.
+  Lemma gcell_wit_zst m l : mty_size m = 0 → gcell_wit m l ⊣⊢ True.
+  Proof. intros. rewrite /gcell_wit decide_True //. Qed.
+  Lemma gcell_wit_nz m l : mty_size m ≠ 0 → gcell_wit m l ⊣⊢ loc_in_alloc l.
+  Proof. intros. rewrite /gcell_wit decide_False //. Qed.
   Lemma gcell_perm_zst γ m fv :
     mty_size m = 0 → gcell_perm γ m fv ⊣⊢ gca γ gcell_zloc ∗ gmb_b (S:=loc) γ fv.
   Proof. intros. rewrite /gcell_perm decide_True //. Qed.
@@ -434,10 +448,27 @@ Section gcells_defs.
   Lemma gfbytes_bytes l bs : gfbytes l (inr <$> bs) ⊣⊢ l ↦b bs.
   Proof. by rewrite /gfbytes big_sepL_fmap heap_mapsto_bytes_pos. Qed.
 
-  Lemma gfbytes_cells l cs : gfbytes l (inl <$> cs) ⊣⊢ True.
+  Lemma gfbytes_cells l cs : cs ≠ [] → gfbytes l (inl <$> cs) ⊣⊢ loc_in_alloc l.
   Proof.
-    rewrite /gfbytes big_sepL_fmap /=. iSplit; [by iIntros|]. iIntros "_".
-    by iApply big_sepL_intro.
+    intros Hcs. rewrite /gfbytes big_sepL_fmap /=. iSplit.
+    - destruct cs; [done|]. rewrite big_sepL_cons ?shift_loc_0_nat ?shift_loc_0.
+      by iIntros "[$ _]".
+    - iIntros "#H". iApply big_sepL_intro. iIntros "!>" (i c _).
+      iApply (loc_in_alloc_shift with "H"). lia.
+  Qed.
+
+  Lemma gfbytes_cells_nil l : gfbytes l (inl <$> []) ⊣⊢ True.
+  Proof. done. Qed.
+
+  (** Non-empty fancy bytes give the allocation witness of their location. *)
+  Lemma gfb_in_alloc l fb : gfb l fb ⊢ gfb l fb ∗ loc_in_alloc l.
+  Proof. destruct fb; simpl; [by iIntros "#$"|]. by apply heap_mapsto_bytes_in_alloc. Qed.
+
+  Lemma gfbytes_in_alloc l fbs : fbs ≠ [] → gfbytes l fbs ⊢ gfbytes l fbs ∗ loc_in_alloc l.
+  Proof.
+    destruct fbs as [|fb fbs]; [done|]. intros _.
+    rewrite /gfbytes !big_sepL_cons ?shift_loc_0_nat ?shift_loc_0.
+    iIntros "[H $]". by iApply gfb_in_alloc.
   Qed.
 
   Lemma gfbytes_app l fbs1 fbs2 :
