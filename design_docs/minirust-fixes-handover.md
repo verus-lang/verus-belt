@@ -57,13 +57,32 @@ User decision (2026-12-17):
   `0 < int_size it` for every read of a discriminator (MiniRust's `IntType` well-formedness;
   approved definition change). If it forces a typing-rule premise, stop and report.
 
+User decisions (2026-12-17, second round):
+- B5 uses the closer MiniRust encoding: place evaluation returns `(ptr, aligned)`, with
+  `aligned` computed at each `PEDeref` (`AlignOfOp` of the metadata for a `dyn` pointee,
+  static for a sized one), kept by the projections, checked by `Load`, `Store` and
+  `GetDiscr` (stuck if false) and ignored by address-of (MiniRust's `Place.aligned`). No
+  "check the last dereference" flag on `pe_addr`, `pe_ptr`, `pe_wp` (this replaces the flag
+  design of the analysis below).
+- The alignment and vtable fact for dereferences is a separate internal fact (option (ii) of
+  the analysis below: next to `ty_vvalid` and `oroot_ok`, not a strengthening of them); no
+  printed change.
+- B5, B1 and the calling convention move to a follow-up branch (this branch closes with B4,
+  B2 and GetDiscr), staged, each stage built and committed:
+  1. the internal alignment and vtable fact of references, boxes and the place pointer nodes;
+  2. B1 (b): the liveness premises on the read, move, memcpy and call rules;
+  3. B5 with the closer encoding above;
+  4. B1 (a): the pointer check (safe-pointer `mty`), the type law and the validity lemma;
+     then delete `typing/examples/dangling_ref_load.v`;
+  5. the calling convention.
+
 ### Status (part 2)
 
 | Item | Status |
 |---|---|
 | B4 | done (see below) |
 | GetDiscr | done (see "GetDiscr (i'): done" below) |
-| B5, B1, calling convention | not started in part 2: scope analysis below ("B5 and B1: what the proofs need") |
+| B5, B1, calling convention | not in this branch: moved to a follow-up branch, staged as in the user decisions of 2026-12-17 (second round); scope analysis below ("B5 and B1: what the proofs need") |
 | B2 | done (see below), with the alignment fix of the drop programs (third round, 1.) |
 
 ### B5 and B1: what the proofs need (analysis, nothing implemented)
@@ -117,11 +136,21 @@ a class), proved for every type (the reference types from their guards and the n
 alignment fact; the other types structurally), plus the premise (b) on the rules. The
 alignment part is the fact of B5.
 
-Proposed staging (each built and committed): (1) the persistent alignment and vtable fact
-of references and boxes and of the place pointer nodes (internal); (2) B5 (programs,
-`pe_wp`, the proofs at the dereferences); (3) B1 (b) premises on the printed rules; (4) B1 (a)
-the safe-pointer `mty`, the type law and the validity lemma, deletion of
-`typing/examples/dangling_ref_load.v`; (5) the calling convention.
+Staging: superseded by the user decisions of 2026-12-17 (second round) above (B1 (b) before
+B5; B5 with the `(ptr, aligned)` encoding instead of the flag on `pe_addr`/`pe_ptr`/`pe_wp`;
+the internal fact, option (ii)).
+
+### Next steps (follow-up branch, from `origin/main` after this branch is merged)
+
+1. The internal persistent alignment and vtable fact of references, boxes and the place
+   pointer nodes (no printed change).
+2. B1 (b): liveness premises (`lctx_lft_alive E L (ty_lft ty)`) on the read, move, memcpy and
+   call rules (approved premises).
+3. B5: place evaluation returns `(ptr, aligned)`; `aligned` computed at `PEDeref`, kept by
+   projections, checked by `Load`/`Store`/`GetDiscr`, ignored by address-of.
+4. B1 (a): the safe-pointer `mty` with `check_ptr` at typed loads and transmutes, the type law
+   and the validity lemma; delete `typing/examples/dangling_ref_load.v`.
+5. The calling convention (design below).
 
 ### B2 (done)
 
@@ -469,18 +498,40 @@ New natural premises from approved fixes:
 New rules: `type_storage_live_instr`, `type_storage_dead_instr`; example
 `lrust.typing.examples.storage.local_int_type`.
 
-Part 2 so far (not regenerated in `interface.md` yet; done at the closing):
-- Approved definition change: `discr_uniform_pbb` requires `0 < int_size it` for every read
-  (GetDiscr, option (a)).
-- Approved program change: `discr_expr` loads each branch at `OffsetInbOp` (GetDiscr).
-- Language fixes (approved): `state` gets `st_align`; `alloc_ok` (fresh `st_align` entry),
-  `AllocS` records the alignment, `FreeS` checks it (B2); `val_cmp`/`ExposeOp` stuck outside
-  `usize` (B4).
-- Approved program changes: `type_delete_own_uninit_instr`, `drop_box_fn`
-  (`box_align_expr`); `drop_boxes` (`align_expr`), `type_drop_oplace_fat_instr`,
-  `type_drop_oplace_fat_deep_instr` (`root_align_expr`); the examples of `box_free.v`.
-- Approved premises: `Nat.divide a n` on `type_new_bytes_instr`, `type_new_bytes`,
-  `type_storage_live_instr`.
+Part 2 (branch `minirust-fixes-2`, regenerated at the closing; final statement diff of
+`design_docs/interface.md` vs `origin/main`, locations and line links ignored):
+- `head_step`, `AllocS`: the new state records the alignment of the block,
+  `<[l.1 := Z.to_nat a]> σ.(st_align)` — language fix (approved, B2).
+- `head_step`, `FreeS`: `loc_aligned l (Z.to_nat a)` replaced by
+  `σ.(st_align) !! l.1 = Some (Z.to_nat a)`, and its comment — language fix (approved, B2).
+- `head_step`, the other steps that build a `State` (lock, unlock, the `Load`/`Store`/memcpy
+  steps, CAS, `FnAlloc`, `VtAlloc`): the new field `σ.(st_align)` passed through — language
+  fix (approved, B2; no behaviour change).
+- `state`: new field `st_align : gmap block nat`; `σ_map` passes it through — language fix
+  (approved, B2).
+- `alloc_ok`: new conjunct `σ.(st_align) !! l.1 = None` — language fix (approved, B2).
+- `lrust_adequacy`, `type_soundness`, `type_soundness_closed`, `type_soundness_machine`,
+  `type_soundness_machine_closed`: the initial state `State ∅ false ∅ ∅` (the new field) —
+  language fix (approved, B2; no change of meaning).
+- New entry `addr_cmp` (comparison of two addresses, `None` outside `usize`); `meta_cmp`
+  and `val_cmp` compare pointer addresses with it — language fix (approved, B4).
+- `un_op_eval`, `ExposeOp`: stuck outside `usize` — language fix (approved, B4).
+- `discr_expr`: each branch loads at `BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt off))`
+  instead of `l +ₗ off` — approved program change (GetDiscr).
+- `discr_uniform_pbb`: new conjunct `0 < int_size it` for every branch — approved definition
+  change (GetDiscr, option (a)).
+- `type_new_bytes_instr`, `type_storage_live_instr`: new premise `Nat.divide a n` — approved
+  premise (B2).
+- `type_drop_oplace_fat_instr`, `type_drop_oplace_fat_deep_instr`: free with
+  `root_align_expr 𝔄 p` instead of `#(lty_align lt)` — approved program change (B2, third
+  round); new entry `root_align_expr` — approved definition change (its definition).
+- `drop_boxes`: free with `align_expr 𝔄' e` instead of `#(lty_align lt')` — approved program
+  change; new entry `align_expr` — approved definition change (its definition).
+- `type_delete_own_uninit_instr`, `drop_box_fn`: free with `box_align_expr lm p` instead of
+  `#(lm_align (`lm))` — approved program change; new entry `box_align_expr` — approved
+  definition change (its notation).
+- The four new entries (`addr_cmp`, `align_expr`, `box_align_expr`, `root_align_expr`) were
+  added to the manifest at the closing (closure check). New rules: none.
 
 Weakenings: none.
 
@@ -490,6 +541,17 @@ once B1 is fixed); `wp_alloc_bytes`, `wp_new`, `wp_own_ty_new`, `spawn_spec` (pr
 `wp_storage_dead`.
 
 ## Checks (closing)
+
+Part 2 (`minirust-fixes-2`, 2026-12-17, at `58e097d9` plus the closing commit): `origin/main`
+already merged (no move). `make clean && make -j16`: clean; `make -j16 vos`, `make -j16
+vok`: clean (nothing left to do after the full `.vo` build); `make interface` with
+`MINIRUST_SRC`: no warnings; `make interface-axioms`: only `functional_extensionality_dep`,
+`Eqdep.Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic` (291 theorems);
+`tools/unused_items.py`: 0 items; `tools/interface/closure_check.py`: 0 missing (after adding
+`addr_cmp`, `align_expr`, `box_align_expr`, `root_align_expr` to the manifest); no private
+paths.
+
+Part 1:
 
 `origin/main` had not moved (`940c8a28`). `make clean && make -j16`: clean; `make -j16 vos`,
 `make -j16 vok`: clean; `make interface` with `MINIRUST_SRC`: no warnings; `make
