@@ -878,12 +878,13 @@ Definition read_uniform_pb (off : nat) (it : IntType) (fb : discr) (ch : list ((
 Global Instance read_uniform_pb_dec off it fb ch v : Decision (read_uniform_pb off it fb ch v).
 Proof. rewrite /read_uniform_pb. destruct (pb_read _ _ _) as [[lo hi]|]; apply _. Defined.
 
-(** Every read of every branch of the discriminator is within the size and uniform for
-    every variant. *)
+(** Every read of every branch of the discriminator is of a positive size (as MiniRust's
+    integer types, [IntType::check_wf] in [spec/lang/well-formed.md]), within the size and
+    uniform for every variant. *)
 Fixpoint discr_uniform_pbb (vars : list (pbytes * nat * tagger)) (sz : nat) (d : discr) : bool :=
   match d with
   | DBranch off it fb ch =>
-      bool_decide (off + int_size it ≤ sz)%nat &&
+      bool_decide (0 < int_size it)%nat && bool_decide (off + int_size it ≤ sz)%nat &&
       bool_decide (Forall (read_uniform_pb off it fb ch) vars) && discr_uniform_pbb vars sz fb &&
       (fix go ch := match ch with [] => true | (_, c) :: ch => discr_uniform_pbb vars sz c && go ch end) ch
   | _ => true
@@ -895,7 +896,7 @@ Proof. rewrite /discr_uniform_pb. apply _. Defined.
 
 Lemma discr_uniform_pb_branch vars sz off it fb ch :
   discr_uniform_pb vars sz (DBranch off it fb ch) ↔
-    (off + int_size it ≤ sz)%nat ∧ Forall (read_uniform_pb off it fb ch) vars ∧
+    (0 < int_size it)%nat ∧ (off + int_size it ≤ sz)%nat ∧ Forall (read_uniform_pb off it fb ch) vars ∧
     discr_uniform_pb vars sz fb ∧ Forall (λ c, discr_uniform_pb vars sz c.2) ch.
 Proof.
   rewrite /discr_uniform_pb /= !andb_True !bool_decide_spec.
@@ -912,7 +913,19 @@ Lemma discr_uniform_pb_reads vars sz d off it :
 Proof.
   induction d as [t| |off' it' fb ch IHfb IH] using discr_ind'; simpl;
     [by intros _ ?%elem_of_nil|by intros _ ?%elem_of_nil|].
-  rewrite discr_uniform_pb_branch. intros (Hb & _ & Hufb & Huch).
+  rewrite discr_uniform_pb_branch. intros (_ & Hb & _ & Hufb & Huch).
+  intros [[= -> ->]|[Hr|(c & Hc & Hr)]]%elem_of_discr_reads_branch; [done|by apply IHfb|].
+  apply elem_of_list_lookup in Hc as [k Hk].
+  by apply (Forall_lookup_1 _ _ _ _ IH Hk); [apply (Forall_lookup_1 _ _ _ _ Huch Hk)|].
+Qed.
+
+(** The reads of a uniform discriminator are of a positive size. *)
+Lemma discr_uniform_pb_reads_pos vars sz d off it :
+  discr_uniform_pb vars sz d → (off, it) ∈ discr_reads d → (0 < int_size it)%nat.
+Proof.
+  induction d as [t| |off' it' fb ch IHfb IH] using discr_ind'; simpl;
+    [by intros _ ?%elem_of_nil|by intros _ ?%elem_of_nil|].
+  rewrite discr_uniform_pb_branch. intros (Hb & _ & _ & Hufb & Huch).
   intros [[= -> ->]|[Hr|(c & Hc & Hr)]]%elem_of_discr_reads_branch; [done|by apply IHfb|].
   apply elem_of_list_lookup in Hc as [k Hk].
   by apply (Forall_lookup_1 _ _ _ _ IH Hk); [apply (Forall_lookup_1 _ _ _ _ Huch Hk)|].
@@ -927,7 +940,7 @@ Lemma discr_uniform_pb_read vars sz d off it v :
 Proof.
   intros Hu Hr Hv. induction d as [t| |off' it' fb ch IHfb IH] using discr_ind';
     [by apply elem_of_nil in Hr|by apply elem_of_nil in Hr|].
-  apply discr_uniform_pb_branch in Hu as (_ & Hru & Hufb & Huch).
+  apply discr_uniform_pb_branch in Hu as (_ & _ & Hru & Hufb & Huch).
   apply elem_of_discr_reads_branch in Hr as [[= -> ->]|[Hr|(c & Hc & Hr)]].
   - have := proj1 (Forall_forall _ _) Hru v Hv. rewrite /read_uniform_pb.
     destruct (pb_read _ _ _); naive_solver.
@@ -2125,7 +2138,7 @@ Section repr.
       as Hgen; [|by apply Hgen].
     intros d' Hsub. clear Hu.
     induction d' as [t'| |off it fb ch IHfb IH] using discr_ind'; [done|done|].
-    rewrite discr_uniform_pb_branch. intros (Hb & Hru & Hufb & Huch). rewrite !discr_eval_branch_child.
+    rewrite discr_uniform_pb_branch. intros (_ & Hb & Hru & Hufb & Huch). rewrite !discr_eval_branch_child.
     have Hin : (off, it) ∈ discr_reads d by apply Hsub, elem_of_discr_reads_branch; left.
     destruct (bytes_reader bs off it) as [z|] eqn:Hz; simpl; [|done].
     have Hrk := Forall_lookup_1 _ _ _ _ Hru Hk. rewrite /read_uniform_pb /= in Hrk.
@@ -2804,7 +2817,7 @@ Lemma seq_discr_checks (vars : list (pbytes * nat * tagger)) n sz :
   discr_uniform_pb vars sz (seq_discr n) ∧ discr_ok_pb vars (seq_discr n).
 Proof.
   intros <- Hv Hsz. split.
-  - rewrite /seq_discr discr_uniform_pb_branch. split_and!; [done| |done|].
+  - rewrite /seq_discr discr_uniform_pb_branch. split_and!; [rewrite /enum_tag /=; case_decide; lia|done| |done|].
     + apply Forall_lookup. intros i v Hi. rewrite /read_uniform_pb. left. left.
       by destruct (Hv i v Hi).
     + apply Forall_fmap, Forall_forall. intros. done.
@@ -2908,8 +2921,8 @@ Lemma discr_uniform_pb_le vars vars' sz d :
   vars_le vars vars' → discr_uniform_pb vars sz d → discr_uniform_pb vars' sz d.
 Proof.
   intros Hv. induction d as [t| |off it fb ch IHfb IH] using discr_ind'; [done|done|].
-  rewrite !discr_uniform_pb_branch. intros (Hb & Hr & Hfb & Hch).
-  split_and!; [done| |by apply IHfb|].
+  rewrite !discr_uniform_pb_branch. intros (Hp & Hb & Hr & Hfb & Hch).
+  split_and!; [done|done| |by apply IHfb|].
   - apply Forall_lookup. intros k v' Hk'.
     destruct (Forall2_lookup_r _ _ _ _ _ Hv Hk') as (v & Hk & Ho & _ & Hs & Hle).
     have := Forall_lookup_1 _ _ _ _ Hr Hk. rewrite /read_uniform_pb Ho Hs.
@@ -3047,7 +3060,7 @@ Proof.
         -- apply ranges_disjoint_cons. split; [done|]. intros ??????? Hk.
            by rewrite lookup_nil in Hk.
       * simpl. split; [lia|]. split; [done|]. intros ??????? Hk. by rewrite lookup_nil in Hk.
-    + apply discr_uniform_pb_branch. split_and!; [simpl; lia| | |].
+    + apply discr_uniform_pb_branch. split_and!; [simpl; lia|simpl; lia| | |].
       * constructor; [left; right; simpl; lia|]. constructor; [|done]. right.
         split; [simpl; lia|]. rewrite /= decide_True //. rewrite /= decide_True; [by eexists|lia].
       * done.

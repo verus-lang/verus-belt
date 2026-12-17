@@ -481,8 +481,10 @@ Fixpoint mem_write (l : loc) (bs : list abyte) (σ : state') : state' :=
 
 (** The expression that runs the discriminator [d] of an enum at [l] (MiniRust's
     [GetDiscriminant], see [GetDiscrS]). Each branch is a non-atomic typed load of its
-    integer, bound to ["z"], followed by the tests of the ranges of its children, in order;
-    [DInvalid] is stuck. So only the bytes of the branches on the path are read. *)
+    integer at the in-bounds offset of the branch ([OffsetInbOp], MiniRust's
+    [ptr_offset_inbounds]), bound to ["z"], followed by the tests of the ranges of its
+    children, in order; [DInvalid] is stuck. So only the bytes of the branches on the path are
+    read. *)
 Definition discr_test (lo hi : Z) : expr :=
   Case (BinOp LeOp (MLit (VInt lo)) (Var "z"))
     [MLit (VBool false); BinOp LeOp (Var "z") (MLit (VInt (hi - 1)))].
@@ -497,7 +499,7 @@ Fixpoint discr_expr (d : discr) (l : loc) : expr :=
           | [] => discr_expr fb l
           | ((lo, hi), c) :: ch => Case (discr_test lo hi) [go ch; discr_expr c l]
           end) ch))
-        [Load Na1Ord (MInt it) (MLit (VPtr (l +ₗ Z.of_nat off)))]
+        [Load Na1Ord (MInt it) (BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt (Z.of_nat off))))]
   end.
 
 Inductive head_step : expr → state → list Empty_set → expr → state → list expr → Prop :=

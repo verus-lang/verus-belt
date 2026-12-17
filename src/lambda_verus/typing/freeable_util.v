@@ -25,9 +25,6 @@ Section freeable.
     by rewrite right_id /freeable_sz Qp.div_diag.
   Qed.
 
-  Lemma freeable_sz_align n sz al al' l : al = al' → freeable_sz n sz al l ⊣⊢ freeable_sz n sz al' l.
-  Proof. by intros ->. Qed.
-
   (* Make sure 'simpl' doesn't unfold. *)
   Global Opaque freeable_sz.
 End freeable.

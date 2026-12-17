@@ -962,7 +962,7 @@ Section drop_boxes.
             |(iIntros "(%l' & %pm' & Pt & _)"; rewrite /lty_align ?syn_align_at_loc ?syn_align_box;
               by iApply ptr_vcell_aligned)
             |(rewrite /struct_vpad; destruct u; by iIntros "[_ [_ $]]")
-            |by iIntros "[(%b1 & %b2 & _ & _ & _ & $) _]"
+            |by iIntros "[(%b1 & %b2 & _ & _ & _ & $ & _) _]"
             |by iIntros "[_ [_ $]]"].
   Qed.
 

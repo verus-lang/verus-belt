@@ -114,11 +114,11 @@ Section xconv.
         enum_rest_atb bk' EL 𝔄l i l b1 b2 ∗ bkfbytes bk' (l +ₗ enum_off EL 𝔄l i) fp.
   Proof.
     intros Hfp. rewrite enum_rest_atb_eq.
-    iIntros "[(B1 & B2 & %Hok & %Ha) P]". have Hok' := Hok. destruct Hok' as (Hb1 & Hb2 & _).
+    iIntros "[(B1 & B2 & %Hok & %Ha & #W) P]". have Hok' := Hok. destruct Hok' as (Hb1 & Hb2 & _).
     iSplit; [iPureIntro; rewrite !length_app !length_fmap; lia|].
     rewrite (enum_bytes_eq bk) // Hfp. iFrame.
     iIntros (bk') "B". rewrite (enum_bytes_eq bk') // Hfp enum_rest_atb_eq.
-    iDestruct "B" as "($ & $ & $)". by iPureIntro.
+    iDestruct "B" as "($ & $ & $)". iFrame "W". by iPureIntro.
   Qed.
 
   (** The bytes of a tuple: those of its fields and of its padding. *)

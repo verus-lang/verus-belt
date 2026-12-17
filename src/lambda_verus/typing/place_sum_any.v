@@ -792,35 +792,39 @@ Section discr.
   Proof. intros j. left. apply discr_rest_tagged. Qed.
 
   (** Reading the discriminant of an enum at variant [j] from the rest of its bytes, if no
-      read of the discriminator overlaps the payload, through a guard [G] of the rest. *)
+      read of the discriminator overlaps the payload, through a guard [G] of the rest, with the
+      allocation witness of the enum. *)
   Lemma wp_get_discr_rest E EL 𝔄l (j: fin (length 𝔄l)) l b1 b2 (G: iProp Σ) Φ :
     ↑naN ⊆ E → discr_rest EL 𝔄l j → enum_rest_ok EL 𝔄l j b1 b2 →
-    loc_aligned l (syn_align (enumₛ EL 𝔄l)) →
+    loc_aligned l (syn_align (enumₛ EL 𝔄l)) → enum_wit EL 𝔄l l -∗
     (G &&{↑naN}&&> l ↦b b1 ∗ (l +ₗ (enum_off EL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat) ↦b b2) -∗
     G -∗ (G -∗ Φ (MLitV (VInt (Z.of_nat (fin_to_nat j))))) -∗
     WP GetDiscr (syn_mty (enumₛ EL 𝔄l)) (MLit (VPtr l)) @ E {{ Φ }}.
   Proof.
-    iIntros (HE Hr Hok Hal) "#Gd G HΦ".
+    iIntros (HE Hr Hok Hal) "#Wt #Gd G HΦ".
     pose proof Hok as (Hl1 & Hl2 & pb & Hlp & _ & Hd).
     have Hwf := syn_mty_wf (enumₛ EL 𝔄l). rewrite syn_mty_enum in Hwf |- *.
     have Hal' := Hal. rewrite syn_align_enum in Hal'.
     set l2 := l +ₗ (enum_off EL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat.
     iApply (wp_get_discr_gen _ _ _ _ _ _ (bytes_reader (b1 ++ pb ++ b2))
-      (λ off it, loc_aligned (l +ₗ off) (mty_align (MInt it)) ∧
+      (λ off it, loc_aligned (l +ₗ off) (mty_align (MInt it)) ∧ (0 < int_size it)%nat ∧
         ((off + int_size it ≤ length b1)%nat ∨ (length b1 + syn_bsize (𝔄l !!ₗ j) ≤ off)%nat))
       (λ _, G) _ (discr_depth _) with "[] G [HΦ]");
       [done|exact Hd|done| | |by iIntros (k) "G"; iApply "HΦ"].
-    { intros off it Hin. split; [by apply (discr_aligned_enum _ _ _ _ _ Hwf Hal')|].
-      rewrite Hl1. by apply Hr. }
-    iIntros "!>" (off it z k) "%Hok' %Hz G". destruct Hok' as [Hao Hlg]. iMod lc_zero as "£0".
-    iApply (wp_load_na_guarded_gen _ _ _ (VInt z) G (l ↦b b1 ∗ l2 ↦b b2)
+    { intros off it Hin. split_and!; [by apply (discr_aligned_enum _ _ _ _ _ Hwf Hal')| |].
+      - by eapply discr_reads_pos_enum.
+      - rewrite Hl1. by apply Hr. }
+    iIntros "!>" (off it z k) "%Hok' %Hz G". destruct Hok' as (Hao & Hpos & Hlg). iMod lc_zero as "£0".
+    iDestruct (enum_wit_read with "Wt") as "#Hw"; [done|done|done|done|].
+    iApply (wp_load_na_inb_guarded _ _ _ _ (VInt z) G (l ↦b b1 ∗ l2 ↦b b2)
       (λ bs, decode_value (MInt it) bs = Some (VInt z)) 0 with "[$G $£0 $Gd]");
-      [done|intros ??; exact Hao|done| |].
+      [done|intros ??; exact Hao|done| | |].
+    { intros bs Hbs ->. apply decode_value_length in Hbs. simpl in Hbs. lia. }
     { iIntros "!> [H1 H2]". destruct Hlg as [Hle|Hge].
       - iAssert (gfbytes l (inr <$> b1)) with "[H1]" as "H1"; [by rewrite gfbytes_bytes|].
         iDestruct (gfbytes_read_acc l (inr <$> b1) off it z with "H1") as (bs) "(%Hbs & Hbs & Cl)".
         { rewrite fb_erase_inr -Hz /bytes_reader list_slice_app_le //. }
-        iExists bs. iFrame "Hbs". iSplit; [done|]. iIntros "Hbs". iFrame "H2".
+        iExists bs. iFrame "Hbs Hw". iSplit; [done|]. iIntros "Hbs". iFrame "H2".
         iDestruct ("Cl" with "Hbs") as "H1". by rewrite gfbytes_bytes.
       - iAssert (gfbytes l2 (inr <$> b2)) with "[H2]" as "H2"; [by rewrite gfbytes_bytes|].
         set off' := (off - (length b1 + syn_bsize (𝔄l !!ₗ j)))%nat.
@@ -829,7 +833,7 @@ Section discr.
           rewrite list_slice_app_ge; [|lia]. rewrite /off' Hlp. do 2 f_equal. lia. }
         have Hl : l2 +ₗ off' = l +ₗ off.
         { rewrite /l2 /off' shift_loc_assoc_nat. f_equal. f_equal. lia. }
-        rewrite Hl. iExists bs. iFrame "Hbs". iSplit; [done|]. iIntros "Hbs". iFrame "H1".
+        rewrite Hl. iExists bs. iFrame "Hbs Hw". iSplit; [done|]. iIntros "Hbs". iFrame "H1".
         rewrite -Hl. iDestruct ("Cl" with "Hbs") as "H2". by rewrite gfbytes_bytes. }
     iIntros "!> G". iSplit; [done|]. iFrame.
   Qed.
@@ -837,7 +841,11 @@ Section discr.
   Lemma enum_rest_atb_pure bk EL 𝔄l (j: fin (length 𝔄l)) l b1 b2 :
     enum_rest_atb bk EL 𝔄l j l b1 b2 ⊢
       ⌜enum_rest_ok EL 𝔄l j b1 b2 ∧ loc_aligned l (syn_align (enumₛ EL 𝔄l))⌝.
-  Proof. rewrite enum_rest_atb_eq. iIntros "(_ & _ & % & %)". done. Qed.
+  Proof. rewrite enum_rest_atb_eq. iIntros "(_ & _ & % & % & _)". done. Qed.
+
+  Lemma enum_rest_atb_wit bk EL 𝔄l (j: fin (length 𝔄l)) l b1 b2 :
+    enum_rest_atb bk EL 𝔄l j l b1 b2 ⊢ enum_wit EL 𝔄l l.
+  Proof. rewrite enum_rest_atb_eq. iIntros "(_ & _ & _ & _ & $)". Qed.
 
 End discr.
 

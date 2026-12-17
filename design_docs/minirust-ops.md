@@ -319,6 +319,10 @@ The fixes of `design_docs/minirust-audit.md` (status: `design_docs/minirust-fixe
 - **`Case` has no fallback.** `Case (MLit (VInt i)) el` is stuck outside `[0, length el)`;
   MiniRust's `Switch` always has an `otherwise` target. A `Switch` is translated with
   comparisons (more UB in VerusBelt, harmless).
+- **`GetDiscr`** reads each branch of the discriminator at `BinOp OffsetInbOp #l #off`
+  (`discr_expr`), as MiniRust's `ptr_offset_inbounds`; the reads of a well-formed
+  discriminator have a positive size (`discr_uniform_pbb`, MiniRust's `IntType::check_wf`).
+  The alignment of `Free` (B2) and the pointer comparisons (B4) are fixed too.
 - **Not fixed yet** (designs in the handover): the validity of safe pointers at loads (audit
-  B1), the alignment of `Free` (B2), the root alignment of places (B5), the in-bounds offsets
-  of `GetDiscr`. The wrapping of `OffsetOp` (B4) is a documented deviation (row `PtrOffset`).
+  B1), the root alignment of places (B5). The wrapping of `OffsetOp` (B4) is a documented
+  deviation (row `PtrOffset`).

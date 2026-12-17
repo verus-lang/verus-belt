@@ -2191,14 +2191,14 @@ Section shr_view_struct.
     iSplit; [done|].
     iApply (guards_weaken_rhs_wand with "G2"). iIntros "!> [R P]".
     iDestruct (bytes_frz_length with "P") as %Hlp.
-    iDestruct "R" as "(B1 & B2 & %Hok' & %Hal)". have Hl1 := proj1 Hok'.
-    rewrite bytes_frz_sum_exact. iSplitL. { iExists b1, b2, fp. by iFrame. }
+    iDestruct "R" as "(B1 & B2 & %Hok' & %Hal & #Wt)". have Hl1 := proj1 Hok'.
+    rewrite bytes_frz_sum_exact. iSplitL. { iExists b1, b2, fp. by iFrame "∗ #". }
     iIntros "(%b1' & %b2' & %fp' & %Heq & (B1 & B2 & %Hok'' & _) & P)".
     iDestruct (bytes_frz_length with "P") as %Hlp'. destruct Hok'' as (Hl1' & _).
     apply app_inj_1 in Heq as [Heq1 Heq]; [|rewrite !length_fmap; lia].
     apply app_inj_1 in Heq as [-> Heq2]; [|lia].
     apply (inj (fmap inr)) in Heq1 as <-. apply (inj (fmap inr)) in Heq2 as <-.
-    by iFrame.
+    by iFrame "∗ #".
   Qed.
 
 

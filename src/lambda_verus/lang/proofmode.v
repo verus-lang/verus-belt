@@ -138,12 +138,15 @@ Tactic Notation "wp_nd_int" ident(z) :=
 (** * Reading discriminants
 
 [GetDiscr (MEnum vars d sz al) #l] runs the discriminator [d] at [l] ([discr_expr]): a
-non-atomic typed load of the integer of each branch on the path. [wp_get_discr_gen] is the
-general rule, for a reader [rd] of the integers whose loads are given by [R] ([R n] for [n]
-more loads at most); [wp_get_discr] is the rule for owned bytes, in chunks, and
-[wp_get_discr_guarded] for guarded ones. The location must be aligned to the enum (the step
-of [GetDiscr] checks it, [GetDiscrS]), and so must the loads of the discriminator, which they
-are at a location aligned to a well-formed enum ([discr_aligned_enum]). *)
+non-atomic typed load of the integer of each branch on the path, at the in-bounds offset of
+the branch ([OffsetInbOp]). [wp_get_discr_gen] is the general rule, for a reader [rd] of the
+integers whose loads are given by [R] ([R n] for [n] more loads at most); [wp_get_discr] is
+the rule for owned bytes, in chunks, and [wp_get_discr_guarded] for guarded ones. The
+location must be aligned to the enum (the step of [GetDiscr] checks it, [GetDiscrS]), and so
+must the loads of the discriminator, which they are at a location aligned to a well-formed
+enum ([discr_aligned_enum]). The in-bounds offsets need the allocation witness of [l]
+([loc_in_alloc]) and the bytes read, which are not empty: the reads of a well-formed enum
+have a positive size ([discr_reads_pos_enum]). *)
 Section get_discr.
   Context `{!lrustGS Σ}.
 
@@ -166,6 +169,27 @@ Section get_discr.
     ch !! k = Some (r, c) → discr_aligned (DBranch off it fb ch) l → discr_aligned c l.
   Proof.
     intros Hk H off' it' Hr. apply H, elem_of_discr_reads_branch. right; right.
+    exists (r, c). split; [by eapply elem_of_list_lookup_2|done].
+  Qed.
+
+  (** The reads of the discriminator [d] have a positive size. *)
+  Definition discr_reads_pos (d : discr) : Prop :=
+    ∀ off it, (off, it) ∈ discr_reads d → (0 < int_size it)%nat.
+
+  Lemma discr_reads_pos_enum vars d sz al : mty_wf (MEnum vars d sz al) → discr_reads_pos d.
+  Proof.
+    intros Hwf off it. apply mty_wf_enum_inv in Hwf as [(_ & Hu & _) _].
+    by eapply discr_uniform_pb_reads_pos.
+  Qed.
+
+  Lemma discr_reads_pos_fb off it fb ch :
+    discr_reads_pos (DBranch off it fb ch) → discr_reads_pos fb.
+  Proof. intros H off' it' Hr. apply (H off' it'), elem_of_discr_reads_branch. by right; left. Qed.
+
+  Lemma discr_reads_pos_child off it fb ch k r c :
+    ch !! k = Some (r, c) → discr_reads_pos (DBranch off it fb ch) → discr_reads_pos c.
+  Proof.
+    intros Hk H off' it' Hr. apply (H off' it'), elem_of_discr_reads_branch. right; right.
     exists (r, c). split; [by eapply elem_of_list_lookup_2|done].
   Qed.
 
@@ -233,7 +257,7 @@ Section get_discr.
     discr_eval rd d = Some t → (discr_depth d ≤ n)%nat →
     (∀ off it, (off, it) ∈ discr_reads d → rdok off it) →
     □ (∀ off it z k, ⌜rdok off it⌝ -∗ ⌜rd off it = Some z⌝ -∗ R (S k) -∗
-        WP Load Na1Ord (MInt it) (MLit (VPtr (l +ₗ off))) @ E {{ v, ⌜v = MLitV (VInt z)⌝ ∗ R k }}) -∗
+        WP Load Na1Ord (MInt it) (BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt off))) @ E {{ v, ⌜v = MLitV (VInt z)⌝ ∗ R k }}) -∗
     R n -∗ (∀ k, R k -∗ Φ (MLitV (VInt t))) -∗
     WP discr_expr d l @ E {{ Φ }}.
   Proof.
@@ -277,7 +301,7 @@ Section get_discr.
     loc_aligned l al → discr_eval rd d = Some t → (discr_depth d ≤ n)%nat →
     (∀ off it, (off, it) ∈ discr_reads d → rdok off it) →
     □ (∀ off it z k, ⌜rdok off it⌝ -∗ ⌜rd off it = Some z⌝ -∗ R (S k) -∗
-        WP Load Na1Ord (MInt it) (MLit (VPtr (l +ₗ off))) @ E {{ v, ⌜v = MLitV (VInt z)⌝ ∗ R k }}) -∗
+        WP Load Na1Ord (MInt it) (BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt off))) @ E {{ v, ⌜v = MLitV (VInt z)⌝ ∗ R k }}) -∗
     R n -∗ (∀ k, R k -∗ Φ (MLitV (VInt t))) -∗
     WP GetDiscr (MEnum vars d sz al) (MLit (VPtr l)) @ E {{ Φ }}.
   Proof.
@@ -316,7 +340,7 @@ Section get_discr.
     discr_eval_all ok d t → (discr_depth d ≤ n)%nat →
     (∀ off it, (off, it) ∈ discr_reads d → rdok off it) →
     □ (∀ off it k, ⌜rdok off it⌝ -∗ R (S k) -∗
-        WP Load Na1Ord (MInt it) (MLit (VPtr (l +ₗ off))) @ E
+        WP Load Na1Ord (MInt it) (BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt off))) @ E
           {{ v, ∃ z, ⌜v = MLitV (VInt z) ∧ ok off it z⌝ ∗ R k }}) -∗
     R n -∗ (∀ k, R k -∗ Φ (MLitV (VInt t))) -∗
     WP discr_expr d l @ E {{ Φ }}.
@@ -361,7 +385,7 @@ Section get_discr.
     loc_aligned l al → discr_eval_all ok d t → (discr_depth d ≤ n)%nat →
     (∀ off it, (off, it) ∈ discr_reads d → rdok off it) →
     □ (∀ off it k, ⌜rdok off it⌝ -∗ R (S k) -∗
-        WP Load Na1Ord (MInt it) (MLit (VPtr (l +ₗ off))) @ E
+        WP Load Na1Ord (MInt it) (BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt off))) @ E
           {{ v, ∃ z, ⌜v = MLitV (VInt z) ∧ ok off it z⌝ ∗ R k }}) -∗
     R n -∗ (∀ k, R k -∗ Φ (MLitV (VInt t))) -∗
     WP GetDiscr (MEnum vars d sz al) (MLit (VPtr l)) @ E {{ Φ }}.
@@ -391,6 +415,39 @@ Section get_discr.
     intros [rd0 H0] Hφd. destruct d as [t'| |off it fb ch]; [by injection H0|done|].
     cbn [discr_eval_all]. intros z Hz. have Hd := Haux (proj1 Hz) _ (Hφd (proj1 Hz)).
     cbn [discr_eval_all] in Hd. by apply Hd.
+  Qed.
+
+  (** The load of a discriminator read: at the in-bounds offset [off] of [l], from the
+      allocation witness of [l] and the non-empty bytes read; owned, or through a guard (an
+      opening for the offset step and the guarded load). *)
+  Lemma wp_load_na_inb E l (off : nat) m bs v :
+    loc_aligned (l +ₗ off) (mty_align m) → decode_value m bs = Some v → bs ≠ [] →
+    {{{ loc_in_alloc l ∗ (l +ₗ off) ↦b bs }}}
+      Load Na1Ord m (BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt off))) @ E
+    {{{ RET MLitV v; (l +ₗ off) ↦b bs }}}.
+  Proof.
+    iIntros (Hal Hdec Hne Φ) "H HΦ". wp_bind (BinOp _ _ _).
+    iApply (wp_offset_inb_bytes with "H"); [lia|done|]. iIntros "!> Hbs".
+    by iApply (wp_load_na with "Hbs").
+  Qed.
+
+  Lemma wp_load_na_inb_guarded E l (off : nat) m v G P (Ψ : list abyte → Prop) d :
+    ↑naN ⊆ E → (∀ bs, Ψ bs → loc_aligned (l +ₗ off) (mty_align m)) →
+    (∀ bs, Ψ bs → decode_value m bs = Some v) → (∀ bs, Ψ bs → bs ≠ []) →
+    {{{ (G &&{↑naN; d}&&> P) ∗
+        □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ loc_in_alloc l ∗ (l +ₗ off) ↦b bs ∗ ((l +ₗ off) ↦b bs -∗ P)) ∗
+        G ∗ £(3 * d) }}}
+      Load Na1Ord m (BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt off))) @ E
+    {{{ RET MLitV v; G }}}.
+  Proof.
+    iIntros (? Hal Hdec Hne Φ) "(#Guard & #HP & G & £) HΦ".
+    rewrite (_ : (3 * d = d + 2 * d)%nat); [|lia]. iDestruct "£" as "[£o £]".
+    wp_bind (BinOp _ _ _).
+    iApply (wp_offset_inb_guarded _ _ _ G P Ψ d with "[$G $£o $Guard $HP]"); [done|lia|done|].
+    iIntros "!> G".
+    iApply (wp_load_na_guarded_gen _ _ _ v G P Ψ d with "[$G $£ $Guard] HΦ"); [done|done|done|].
+    iIntros "!> HPx". iDestruct ("HP" with "HPx") as (bs Hbs) "(_ & Hbs & Cl)".
+    iExists bs. by iFrame.
   Qed.
 
   (** The reader of the integers in chunks [(offset, bytes)] of the bytes of an enum. *)
@@ -437,16 +494,20 @@ Section get_discr.
   Lemma wp_get_discr E vars d sz al l cs t Φ :
     mty_wf (MEnum vars d sz al) → loc_aligned l al →
     discr_eval (chunks_reader cs) d = Some t →
-    chunks_own l cs -∗ (chunks_own l cs -∗ Φ (MLitV (VInt t))) -∗
+    loc_in_alloc l -∗ chunks_own l cs -∗ (chunks_own l cs -∗ Φ (MLitV (VInt t))) -∗
     WP GetDiscr (MEnum vars d sz al) (MLit (VPtr l)) @ E {{ Φ }}.
   Proof.
-    iIntros (Hwf Hal Hd) "Hcs HΦ".
-    iApply (wp_get_discr_gen _ _ _ _ _ _ _ (λ off it, loc_aligned (l +ₗ off) (mty_align (MInt it)))
-      (λ _, chunks_own l cs) _ (discr_depth d) with "[] Hcs [HΦ]");
-      [done|done|done|by apply (discr_aligned_enum vars d sz al)| |by iIntros (k)].
-    iIntros "!>" (off it z k Hoff Hz) "Hcs".
+    iIntros (Hwf Hal Hd) "#Hw Hcs HΦ".
+    iApply (wp_get_discr_gen _ _ _ _ _ _ _
+      (λ off it, loc_aligned (l +ₗ off) (mty_align (MInt it)) ∧ (0 < int_size it)%nat)
+      (λ _, chunks_own l cs) _ (discr_depth d) with "[] Hcs [HΦ]"); [done|done|done| | |by iIntros (k)].
+    { intros off it Hr. split; [by eapply (discr_aligned_enum vars d sz al)|].
+      by eapply discr_reads_pos_enum. }
+    iIntros "!>" (off it z k [Hoff Hpos] Hz) "Hcs".
     iDestruct (chunks_reader_acc with "Hcs") as (bs) "(%Hbs & Hbs & Cl)"; [done|].
-    iApply (wp_load_na with "Hbs"); [done|done|]. iIntros "!> Hbs". iSplit; [done|]. by iApply "Cl".
+    iApply (wp_load_na_inb with "[$Hw $Hbs]"); [done|done| |].
+    { intros ->. apply decode_value_length in Hbs. simpl in Hbs. lia. }
+    iIntros "!> Hbs". iSplit; [done|]. by iApply "Cl".
   Qed.
 
   (** Guarded chunks: [P] holds chunks of bytes ([Ψ cs]) from which [rd] reads. *)
@@ -455,49 +516,68 @@ Section get_discr.
     ↑naN ⊆ E → mty_wf (MEnum vars d sz al) → loc_aligned l al →
     discr_eval rd d = Some t → (discr_depth d ≤ n)%nat →
     (∀ cs off it z, Ψ cs → rd off it = Some z → chunks_reader cs off it = Some z) →
-    (G &&{↑naN; dg}&&> P) -∗
+    loc_in_alloc l -∗ (G &&{↑naN; dg}&&> P) -∗
     □ (P -∗ ∃ cs, ⌜Ψ cs⌝ ∗ chunks_own l cs ∗ (chunks_own l cs -∗ P)) -∗
-    G -∗ £(2 * dg * n) -∗ (G -∗ Φ (MLitV (VInt t))) -∗
+    G -∗ £(3 * dg * n) -∗ (G -∗ Φ (MLitV (VInt t))) -∗
     WP GetDiscr (MEnum vars d sz al) (MLit (VPtr l)) @ E {{ Φ }}.
   Proof.
-    iIntros (? Hwf Hal Hd Hn Hrd) "#Guard #HP G £ HΦ".
-    iApply (wp_get_discr_gen _ _ _ _ _ _ rd (λ off it, loc_aligned (l +ₗ off) (mty_align (MInt it)))
-      (λ k, G ∗ £(2 * dg * k))%I _ n with "[] [$G $£] [HΦ]");
-      [done|done|done|by apply (discr_aligned_enum vars d sz al)| |by iIntros (k) "[G _]"; iApply "HΦ"].
-    iIntros "!>" (off it z k Hoff Hz) "[G £]".
-    rewrite (_ : (2 * dg * S k = 2 * dg + 2 * dg * k)%nat); [|lia].
+    iIntros (? Hwf Hal Hd Hn Hrd) "#Hw #Guard #HP G £ HΦ".
+    iApply (wp_get_discr_gen _ _ _ _ _ _ rd
+      (λ off it, loc_aligned (l +ₗ off) (mty_align (MInt it)) ∧ (0 < int_size it)%nat)
+      (λ k, G ∗ £(3 * dg * k))%I _ n with "[] [$G $£] [HΦ]");
+      [done|done|done| | |by iIntros (k) "[G _]"; iApply "HΦ"].
+    { intros off it Hr. split; [by eapply (discr_aligned_enum vars d sz al)|].
+      by eapply discr_reads_pos_enum. }
+    iIntros "!>" (off it z k [Hoff Hpos] Hz) "[G £]".
+    rewrite (_ : (3 * dg * S k = 3 * dg + 3 * dg * k)%nat); [|lia].
     iDestruct "£" as "[£ £']".
-    iApply (wp_load_na_guarded_gen _ _ _ (VInt z) G P
-      (λ bs, decode_value (MInt it) bs = Some (VInt z)) dg with "[$G $£ $Guard]"); [done|intros ??; exact Hoff|done| |].
+    iApply (wp_load_na_inb_guarded _ _ _ _ (VInt z) G P
+      (λ bs, decode_value (MInt it) bs = Some (VInt z)) dg with "[$G $£ $Guard]");
+      [done|intros ??; exact Hoff|done| | |].
+    { intros bs Hbs ->. apply decode_value_length in Hbs. simpl in Hbs. lia. }
     { iIntros "!> HPx". iDestruct ("HP" with "HPx") as (cs Hcs) "[Hcs Cl]".
       iDestruct (chunks_reader_acc with "Hcs") as (bs) "(%Hbs & Hbs & Cl')"; [by eapply Hrd|].
-      iExists bs. iFrame "Hbs". iSplit; [done|]. iIntros "Hbs". iApply "Cl". by iApply "Cl'". }
+      iExists bs. iFrame "Hw Hbs". iSplit; [done|]. iIntros "Hbs". iApply "Cl". by iApply "Cl'". }
     iIntros "!> G". iSplit; [done|]. iFrame.
   Qed.
 
   (** Guarded bytes fixed outside the guard (frozen: each opening of the guard gives [φ]
       and the bytes of the reads of the reader [rd]): each read of the discriminator reads
-      the integer of [rd], whatever its depth (the first read gives [φ]). Each read is a
-      guarded load, paid with the later credits of a time receipt ([⧖n]). After the step
-      of [GetDiscr]. *)
+      the integer of [rd], whatever its depth (the first read gives [φ]), with the allocation
+      witness of [l]. Each read is an in-bounds offset and a guarded load, each paid with the
+      later credits of a time receipt ([⧖n]). After the step of [GetDiscr]. *)
   Lemma wp_discr_expr_frozen E d l G P rd (φ : Prop) dg n t Φ :
     ↑advN ∪ ↑timeN ⊆ E → ↑naN ⊆ E ∖ ↑advN → (2 * dg ≤ advance_credits n)%nat →
-    (φ → discr_aligned d l) →
+    (φ → discr_aligned d l) → discr_reads_pos d →
     (∃ rd0, discr_eval rd0 d = Some t) → (φ → discr_eval rd d = Some t) →
     time_ctx -∗ ⧖n -∗ (G &&{↑naN; dg}&&> P) -∗
-    □ (P -∗ ⌜φ⌝ ∗ ∀ off it z, ⌜rd off it = Some z⌝ -∗
+    □ (P -∗ ⌜φ⌝ ∗ ∀ off it z, ⌜(0 < int_size it)%nat⌝ -∗ ⌜rd off it = Some z⌝ -∗ loc_in_alloc l ∗
         ∃ bs, ⌜decode_value (MInt it) bs = Some (VInt z)⌝ ∗ (l +ₗ off) ↦b bs ∗
           ((l +ₗ off) ↦b bs -∗ P)) -∗
     G -∗ (G -∗ Φ (MLitV (VInt t))) -∗
     WP discr_expr d l @ E {{ Φ }}.
   Proof.
-    iIntros (?? Hdg Hal Hd0 Hd) "#TIME #⧖ #Guard #HP G HΦ".
-    iInduction d as [t'| |off it fb ch] "IH" using discr_ind' forall (Hal Hd0 Hd).
+    iIntros (?? Hdg Hal Hpos Hd0 Hd) "#TIME #⧖ #Guard #HP G HΦ".
+    iInduction d as [t'| |off it fb ch] "IH" using discr_ind' forall (Hal Hpos Hd0 Hd).
     - destruct Hd0 as [rd0 Hrd0]. simplify_eq/=. wp_value_head. by iApply "HΦ".
     - by destruct Hd0 as [? ?].
     - have Hcl := discr_expr_closed (DBranch off it fb ch) l.
       simpl in Hcl. apply andb_True in Hcl as [Hcl _].
+      have Hp : (0 < int_size it)%nat by apply (Hpos off it), elem_of_discr_reads_branch; left.
       iApply (wp_bind (fill [AppRCtx (@RecV BAnon [BNamed "z"] _ Hcl) [] []])).
+      iApply (wp_bind (fill [LoadCtx Na1Ord (MInt it)])).
+      iApply (wp_persistent_time_receipt with "TIME ⧖"); [done|]. iIntros "£ _".
+      iDestruct (lc_weaken dg with "£") as "£"; [lia|].
+      iApply (wp_offset_inb_guarded _ _ _ G P
+        (λ bs, ∃ z, rd off it = Some z ∧ decode_value (MInt it) bs = Some (VInt z)) dg
+        with "[$G $£ $Guard]"); [done|lia| | |].
+      { intros bs (z & _ & Hbs) ->. apply decode_value_length in Hbs. simpl in Hbs. lia. }
+      { iIntros "!> HPx". iDestruct ("HP" with "HPx") as (Hφ) "Acc".
+        have Hev := Hd Hφ. rewrite discr_eval_branch in Hev.
+        destruct (rd off it) as [z|] eqn:Hz; [|done].
+        iDestruct ("Acc" $! off it z Hp Hz) as "[Hw (%bs & %Hbs & Hbs & Cl)]".
+        iExists bs. iFrame "Hw Hbs Cl". iPureIntro. by exists z. }
+      iIntros "!> G /=".
       iApply (wp_persistent_time_receipt with "TIME ⧖"); [done|]. iIntros "£ _".
       iDestruct (lc_weaken (2 * dg) with "£") as "£"; [done|].
       iApply (wp_load_na_guarded_ex _ _ _ G P
@@ -508,7 +588,7 @@ Section get_discr.
       { iIntros "!> HPx". iDestruct ("HP" with "HPx") as (Hφ) "Acc".
         have Hev := Hd Hφ. rewrite discr_eval_branch in Hev.
         destruct (rd off it) as [z|] eqn:Hz; [|done].
-        iDestruct ("Acc" $! off it z Hz) as (bs) "(%Hbs & Hbs & Cl)".
+        iDestruct ("Acc" $! off it z Hp Hz) as "[_ (%bs & %Hbs & Hbs & Cl)]".
         iExists bs. iFrame "Hbs Cl". iPureIntro. split; [done|by exists z]. }
       iIntros "!>" (v) "[%Hv G] /=". destruct Hv as (bs & (Hφ & z & Hz & Hd') & Hd'').
       rewrite Hd' in Hd''. injection Hd'' as <-.
@@ -527,27 +607,30 @@ Section get_discr.
       + apply list_find_Some in Hf as (Hk & _ & _).
         iDestruct (big_sepL_lookup _ _ k with "IH1") as "IHc"; [done|].
         iDestruct "IHc" as "#IHc".
-        iApply ("IHc" with "[%] [%] [%] G HΦ");
-          [intros ?; by eapply discr_aligned_child, Hal|by exists rd|by intros _].
-      + iApply ("IH" with "[%] [%] [%] G HΦ");
-          [intros ?; by eapply discr_aligned_fb, Hal|by exists rd|by intros _].
+        iApply ("IHc" with "[%] [%] [%] [%] G HΦ");
+          [intros ?; by eapply discr_aligned_child, Hal|by eapply discr_reads_pos_child|
+           by exists rd|by intros _].
+      + iApply ("IH" with "[%] [%] [%] [%] G HΦ");
+          [intros ?; by eapply discr_aligned_fb, Hal|by eapply discr_reads_pos_fb|
+           by exists rd|by intros _].
   Qed.
 
   Lemma wp_get_discr_frozen E vars d sz al l G P cs (φ : Prop) dg n t Φ :
     ↑advN ∪ ↑timeN ⊆ E → ↑naN ⊆ E ∖ ↑advN → (2 * dg ≤ advance_credits n)%nat →
     mty_wf (MEnum vars d sz al) → loc_aligned l al →
     (∃ rd0, discr_eval rd0 d = Some t) → (φ → discr_eval (chunks_reader cs) d = Some t) →
-    time_ctx -∗ ⧖n -∗ (G &&{↑naN; dg}&&> P) -∗
+    loc_in_alloc l -∗ time_ctx -∗ ⧖n -∗ (G &&{↑naN; dg}&&> P) -∗
     □ (P -∗ ⌜φ⌝ ∗ chunks_own l cs ∗ (chunks_own l cs -∗ P)) -∗
     G -∗ (G -∗ Φ (MLitV (VInt t))) -∗
     WP GetDiscr (MEnum vars d sz al) (MLit (VPtr l)) @ E {{ Φ }}.
   Proof.
-    iIntros (??? Hwf Hal ??) "#TIME #⧖ #Guard #HP G HΦ". wp_pure (GetDiscr _ _).
+    iIntros (??? Hwf Hal ??) "#Hw #TIME #⧖ #Guard #HP G HΦ". wp_pure (GetDiscr _ _).
     iApply (wp_discr_expr_frozen _ _ _ _ _ (chunks_reader cs) with "TIME ⧖ Guard [] G HΦ");
-      [done|done|done| |done|done|].
+      [done|done|done| |by eapply discr_reads_pos_enum|done|done|].
     - intros _. by apply (discr_aligned_enum vars d sz al).
     - iIntros "!> HPx". iDestruct ("HP" with "HPx") as (Hφ) "[Hcs Cl]". iSplit; [done|].
-      iIntros (off it z Hz). iDestruct (chunks_reader_acc with "Hcs") as (bs) "(%Hbs & Hbs & Cl')";
+      iIntros (off it z _ Hz). iFrame "Hw".
+      iDestruct (chunks_reader_acc with "Hcs") as (bs) "(%Hbs & Hbs & Cl')";
         [done|]. iExists bs. iFrame "Hbs". iSplit; [done|]. iIntros "Hbs". iApply "Cl".
       by iApply "Cl'".
   Qed.

@@ -264,7 +264,7 @@ Section view_case.
     iMod (guards_extract_persistent_later G _
       ⌜enum_rest_ok EL 𝔄l j b1 b2 ∧ loc_aligned l (syn_align (enumₛ EL 𝔄l))⌝%I
       with "Guard G []") as "Upd";
-      [done|iIntros "(_ & _ & % & %)"; iPureIntro; by split|].
+      [done|iIntros "(_ & _ & % & % & _)"; iPureIntro; by split|].
     iMod (lc_fupd_elim_laterN with "£ Upd") as "Upd". iMod "Upd" as "[$ %Hf]".
     iModIntro. iExists b1, b2. by iFrame "Guard".
   Qed.
@@ -288,19 +288,22 @@ Section view_case.
     set rd := λ off it, if decide ((off + int_size it ≤ length b1)%nat ∨
       (length b1 + syn_bsize (𝔄l !!ₗ j) ≤ off)%nat) then bytes_reader bs off it else None.
     iApply (wp_discr_expr_frozen _ _ l G (enum_rest_at EL 𝔄l j l b1 b2) rd True k n
-      with "TIME ⧖ Guard [] G HΦ"); [done|solve_ndisj|done| | | |].
+      with "TIME ⧖ Guard [] G HΦ"); [done|solve_ndisj|done| | | | |].
     { intros _. by eapply discr_aligned_enum. }
+    { by eapply discr_reads_pos_enum. }
     { by exists (bytes_reader bs). }
     { intros _. rewrite -Hd /decode_discr. apply discr_eval_agree. intros off it Hin.
       rewrite /rd decide_True //. rewrite Hl1. by apply Hr. }
-    iIntros "!> (H1 & H2 & %Hok0 & %Hal0)". iSplit; [done|]. iIntros (off it z Hz).
+    iIntros "!> R". iDestruct (enum_rest_at_wit with "R") as "#Wt".
+    iDestruct "R" as "(H1 & H2 & %Hok0 & %Hal0 & _)". iSplit; [done|]. iIntros (off it z Hp Hz).
     rewrite /rd in Hz. case_decide as Hlg; [|done].
+    iSplit; [by iApply (enum_wit_read with "Wt")|].
     destruct Hlg as [Hle|Hge].
     - iAssert (gfbytes l (inr <$> b1)) with "[H1]" as "H1"; [by rewrite gfbytes_bytes|].
       iDestruct (gfbytes_read_acc l (inr <$> b1) off it z with "H1") as (bs') "(%Hbs & Hbs & Cl)".
       { rewrite fb_erase_inr -Hz /bytes_reader /bs list_slice_app_le //. }
       iExists bs'. iFrame "Hbs". iSplit; [done|]. iIntros "Hbs". iFrame "H2".
-      iDestruct ("Cl" with "Hbs") as "H1". rewrite gfbytes_bytes. by iFrame.
+      iDestruct ("Cl" with "Hbs") as "H1". rewrite gfbytes_bytes. by iFrame "∗ #".
     - iAssert (gfbytes l2 (inr <$> b2)) with "[H2]" as "H2"; [by rewrite gfbytes_bytes|].
       set off' := (off - (length b1 + syn_bsize (𝔄l !!ₗ j)))%nat.
       iDestruct (gfbytes_read_acc l2 (inr <$> b2) off' it z with "H2") as (bs') "(%Hbs & Hbs & Cl)".
@@ -309,7 +312,7 @@ Section view_case.
       have Hl : l2 +ₗ off' = l +ₗ off.
       { rewrite /l2 /off' shift_loc_assoc_nat. f_equal. f_equal. lia. }
       rewrite Hl. iExists bs'. iFrame "Hbs". iSplit; [done|]. iIntros "Hbs". iFrame "H1".
-      rewrite -Hl. iDestruct ("Cl" with "Hbs") as "H2". rewrite gfbytes_bytes. by iFrame.
+      rewrite -Hl. iDestruct ("Cl" with "Hbs") as "H2". rewrite gfbytes_bytes. by iFrame "∗ #".
   Qed.
 
   (** ** The case on an enum at any variant in a view

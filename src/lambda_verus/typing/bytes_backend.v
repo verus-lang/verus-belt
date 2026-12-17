@@ -7,7 +7,8 @@ Set Default Proof Using "Type".
 
 A byte backend says who owns the fancy bytes of a byte region: the backend [[]] owns the
 points-to [l ↦b [b]] of a plain byte ([gfb]; a label is owned by nobody); the backend
-[γ :: bk] owns the reference [vc_ref γ l fb] of the counting instance [γ]
+[γ :: bk] owns the reference [vc_ref γ l fb] of the counting instance [γ], with the
+allocation witness [loc_in_alloc l] ([bkb_in_alloc]: at every backend, a byte gives it),
 ([guarding/lib/vcounting.v]) of any fancy byte, label or plain, whose counters store the fancy
 bytes at the backend [bk] ([bkb bk]). An unfolded union node is such an instance: it holds the counters
 of the bytes of the union, and its fields own the references
@@ -66,7 +67,7 @@ Section bytes_backend.
   Implicit Types (bk: bkend) (l: loc) (fbs: list fbyte).
 
   Definition bkb bk l (fb: fbyte) : iProp Σ :=
-    match bk with [] => gfb l fb | γ :: _ => vc_ref γ l fb end.
+    match bk with [] => gfb l fb | γ :: _ => vc_ref γ l fb ∗ loc_in_alloc l end.
   Fixpoint bk_wf bk : iProp Σ :=
     match bk with
     | [] => True
@@ -134,6 +135,16 @@ Section bytes_backend.
     revert l. induction fbs as [|fb fbs IH]=> l.
     - by rewrite /bkfbytes.
     - rewrite bkfbytes_cons IH. cbn [fbs_kvs]. by rewrite big_sepL_cons.
+  Qed.
+
+  Lemma bkb_in_alloc bk l fb : bkb bk l fb ⊢ bkb bk l fb ∗ loc_in_alloc l.
+  Proof. destruct bk; simpl; [apply gfb_in_alloc|]. iIntros "[R #W]". iFrame "R W". Qed.
+
+  Lemma bkfbytes_in_alloc bk l fbs :
+    fbs ≠ [] → bkfbytes bk l fbs ⊢ bkfbytes bk l fbs ∗ loc_in_alloc l.
+  Proof.
+    destruct fbs as [|fb fbs]; [done|]. intros _. rewrite bkfbytes_cons.
+    iIntros "[B $]". by iApply bkb_in_alloc.
   Qed.
 
   Lemma bytes_frz_b_length {𝔄} bk (ty: type 𝔄) l x fbs :
@@ -313,7 +324,8 @@ Section bytes_backend.
   Lemma bkfbytes_guard_step γ bk l fbs :
     vc_sto γ (bkb bk) ⊢ bkfbytes (γ :: bk) l fbs &&{ {[γ]} }&&> bkfbytes bk l fbs.
   Proof.
-    rewrite !bkfbytes_kvs. iIntros "#S". iApply guards_remove_later_rhs.
+    rewrite !bkfbytes_kvs. iIntros "#S". iApply guards_remove_later_rhs. cbn [bkb].
+    rewrite big_sepL_sep. iApply guards_weaken_lhs_sep_l.
     iApply (vc_refs_guard with "S"). apply fbs_kvs_nodup.
   Qed.
 
@@ -363,9 +375,9 @@ Section bytes_backend.
 
       The node of a region holds, per byte, a slot: [None] for a byte owned elsewhere (an
       exclusive byte: the empty counter), [Some n] for a byte stored in the instance, whose
-      counter has [n] references out. *)
+      counter has [n] references out, with the allocation witness of the byte. *)
   Definition bkslot γ l (fb: fbyte) (on: option nat) : iProp Σ :=
-    match on with None => vc_empty γ l | Some n => bkcnt γ l fb n end.
+    match on with None => vc_empty γ l | Some n => bkcnt γ l fb n ∗ loc_in_alloc l end.
   Definition bkslots γ l fbs (f: nat → option nat) : iProp Σ :=
     [∗ list] i ↦ fb ∈ fbs, bkslot γ (l +ₗ i) fb (f i).
 
@@ -429,7 +441,8 @@ Section bytes_backend.
   Proof.
     intros Hle Hs. rewrite bkfbytes_range // /bkslots -big_sepL_sep.
     apply big_sepL_proper=> i fb _. rewrite /in_range. case_bool_decide as Hi; [|by rewrite right_id].
-    destruct (Hs i Hi) as [k ->]. simpl. by rewrite /bkcnt vc_issue.
+    destruct (Hs i Hi) as [k ->]. simpl. rewrite /bkcnt vc_issue.
+    iSplit; [iIntros "[[C R] #W]"; iFrame "C R W"|iIntros "[[C W] [R _]]"; iFrame].
   Qed.
 
   (** Exchange the stored bytes of a range at count 1 and their references for the bytes at
@@ -445,6 +458,7 @@ Section bytes_backend.
     iCombine "C B" as "CB". rewrite -!big_sepL_sep. iApply big_sepL_fupd.
     iApply (big_sepL_impl with "CB"). iIntros "!>" (i fb _) "[C B]". rewrite /in_range.
     case_bool_decide as Hi; [|by iFrame]. rewrite (Hs i Hi) /=.
+    iDestruct "C" as "[C _]". iDestruct "B" as "[B _]".
     iMod (vc_exchange with "S [$C $B]") as "[$ >$]". done.
   Qed.
 
@@ -474,7 +488,8 @@ Section bytes_backend.
     iCombine "C B" as "CB". rewrite -!big_sepL_sep. iApply big_sepL_fupd.
     iApply (big_sepL_impl with "CB"). iIntros "!>" (i fb _) "[C B]". rewrite /in_range.
     case_bool_decide as Hi; [|by iFrame]. rewrite (Hs i Hi) /=.
-    iMod (vc_return with "S [$C $B]") as "[$ $]". done.
+    iDestruct (bkb_in_alloc with "B") as "[B #W]".
+    iMod (vc_return with "S [$C $B]") as "[$ $]". by iFrame "W".
   Qed.
 
   (** Deposit (and withdraw) the bytes of a range at count 0. *)
@@ -487,7 +502,8 @@ Section bytes_backend.
     iCombine "C B" as "CB". rewrite -!big_sepL_sep. iApply big_sepL_fupd.
     iApply (big_sepL_impl with "CB"). iIntros "!>" (i fb _) "[C B]". rewrite /in_range.
     case_bool_decide as Hi; [|by iFrame]. rewrite (Hs i Hi) /=.
-    by iMod (vc_deposit with "S [$C $B]") as "$".
+    iDestruct (bkb_in_alloc with "B") as "[B #W]".
+    iMod (vc_deposit with "S [$C $B]") as "$". by iFrame "W".
   Qed.
 
   Lemma bkslots_withdraw γ bk l fbs f (o n: nat) :
@@ -499,7 +515,7 @@ Section bytes_backend.
     iIntros (Hle Hs) "#S C". rewrite !bkfbytes_range // /bkslots -big_sepL_sep.
     iApply big_sepL_fupd. iApply (big_sepL_impl with "C"). iIntros "!>" (i fb _) "C".
     rewrite /in_range. case_bool_decide as Hi; [|by iFrame]. rewrite (Hs i Hi) /=.
-    iMod (vc_withdraw with "S C") as "[$ >$]". done.
+    iDestruct "C" as "[C _]". iMod (vc_withdraw with "S C") as "[$ >$]". done.
   Qed.
 
   (** A reference agrees with the stored byte of its slot, which is not [None]. *)
@@ -513,8 +529,9 @@ Section bytes_backend.
     destruct (lookup_lt_is_Some_2 fbs (o + j)) as [fb Hfb]; [lia|].
     rewrite /bkslots (big_sepL_lookup _ _ (o + j) fb) //.
     rewrite /bkfbytes (big_sepL_lookup _ _ j fb') //= shift_loc_assoc_nat.
+    iDestruct "B" as "[B _]".
     destruct (f (o + j)%nat) as [k|]; simpl; [|iDestruct (vc_empty_ref with "C B") as "[]"].
-    iDestruct (vc_agree with "C B") as %->. iDestruct (vc_ref_pos with "C B") as %?.
+    iDestruct "C" as "[C _]". iDestruct (vc_agree with "C B") as %->. iDestruct (vc_ref_pos with "C B") as %?.
     iPureIntro. split; [done|]. exists (pred k). f_equal. lia.
   Qed.
 
@@ -564,15 +581,15 @@ Section bytes_backend.
     destruct cov as [|c [|c2 cov]].
     - (* No field covers the byte: withdraw it. *)
       destruct s as [n|]; [|by destruct Hne]. rewrite (Hn n eq_refl).
-      iMod (fupd_mask_subseteq {[γ]}) as "Cl"; [done|].
+      iMod (fupd_mask_subseteq {[γ]}) as "Cl"; [done|]. iDestruct "Sl" as "[Sl _]".
       iMod (vc_withdraw with "S Sl") as "[_ >B]". iMod "Cl" as "_". iModIntro.
       iExists fb. iSplit; [done|]. by iRight.
     - (* One field: its byte; a reference is retired with the stored byte. *)
       rewrite big_sepL_singleton.
       iAssert (|={E}=> bkfbx bk lk c)%I with "[Sl Cs]" as ">B".
-      { iDestruct "Cs" as "[M|T]"; [by iLeft|]. simpl.
+      { iDestruct "Cs" as "[M|T]"; [by iLeft|]. simpl. iDestruct "T" as "[T _]".
         destruct s as [n|]; simpl; [|by iDestruct (vc_empty_ref with "Sl T") as "[]"].
-        rewrite (Hn n eq_refl). iDestruct (vc_agree with "Sl T") as %<-.
+        iDestruct "Sl" as "[Sl _]". rewrite (Hn n eq_refl). iDestruct (vc_agree with "Sl T") as %<-.
         iMod (fupd_mask_subseteq {[γ]}) as "Cl"; [done|].
         iMod (vc_fold _ _ _ _ 1 with "S [$Sl T]") as "[_ >B]"; [by rewrite /vc_refn /= right_id|].
         iMod "Cl" as "_". iModIntro. by iRight. }
@@ -582,18 +599,18 @@ Section bytes_backend.
       apply Forall_cons in Hc as [[b1 ->] Hc]. apply Forall_cons in Hc as [[b2 ->] Hc].
       rewrite !big_sepL_cons. iDestruct "Cs" as "(C1 & C2 & Cs)".
       destruct s as [n|]; last first.
-      { iExFalso. simpl. iDestruct "C1" as "[M1|T1]"; [|by iDestruct (vc_empty_ref with "Sl T1") as "[]"].
-        iDestruct "C2" as "[M2|T2]"; [|by iDestruct (vc_empty_ref with "Sl T2") as "[]"].
+      { iExFalso. simpl. iDestruct "C1" as "[M1|[T1 _]]"; [|by iDestruct (vc_empty_ref with "Sl T1") as "[]"].
+        iDestruct "C2" as "[M2|[T2 _]]"; [|by iDestruct (vc_empty_ref with "Sl T2") as "[]"].
         iApply (heap_mapsto_byte_excl with "M1 M2"). }
-      simpl. iDestruct "C1" as "[M1|T1]".
-      { iDestruct "C2" as "[M2|T2]"; [iExFalso; iApply (heap_mapsto_byte_excl with "M1 M2")|].
+      simpl. iDestruct "Sl" as "[Sl _]". iDestruct "C1" as "[M1|[T1 _]]".
+      { iDestruct "C2" as "[M2|[T2 _]]"; [iExFalso; iApply (heap_mapsto_byte_excl with "M1 M2")|].
         iDestruct (vc_agree with "Sl T2") as %->.
         iMod (vc_counter_mem_excl with "BK S Sl M1") as "[]"; done. }
       iDestruct (vc_agree with "Sl T1") as %->.
       (* A byte in memory excludes the stored byte. *)
       iAssert (∀ b', bkfbx (γ :: bk) lk (inr b') -∗ vc_counter γ lk (inr b1) n ={E}=∗
         vc_counter γ lk (inr b1) n ∗ vc_ref γ lk (inr b1) ∗ ⌜b' = b1⌝)%I as "Tok".
-      { iIntros (b') "[M|T] C"; simpl.
+      { iIntros (b') "[M|[T _]] C"; simpl.
         - iMod (vc_counter_mem_excl with "BK S C M") as "[]"; done.
         - iDestruct (vc_agree with "C T") as %[= ->]. by iFrame. }
       iMod ("Tok" with "C2 Sl") as "(Sl & T2 & ->)".

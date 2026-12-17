@@ -1202,6 +1202,56 @@ Proof.
   iIntros "!> Pt". iExists bs. iFrame. iSplit; [done|]. by iIntros "$".
 Qed.
 
+(** The in-bounds offset [off ≥ 0] of [l] (the loads of [discr_expr]): the allocation witness
+    of [l] and the non-empty bytes at [l +ₗ off] show that the range is live. *)
+Lemma heap_ctx_offset_inb σ l (off : Z) bs :
+  0 ≤ off → bs ≠ [] →
+  heap_ctx σ -∗ loc_in_alloc l -∗ (l +ₗ off) ↦b bs -∗ ⌜signed_deref (loc_alive σ) l off⌝.
+Proof.
+  iIntros (? Hne) "Hσ #Hw Hbs". destruct bs as [|b bs]; [done|].
+  rewrite heap_mapsto_bytes_cons. iDestruct "Hbs" as "[Hb _]".
+  iDestruct (heap_ctx_offset_alive with "Hσ Hw Hb") as %Hal; [done|].
+  iPureIntro. intros i Hi. rewrite /loc_alive.
+  rewrite (_ : (l.1, l.2 + Z.min off 0 + i) = l +ₗ i); [apply Hal; lia|].
+  rewrite /shift_loc /=. f_equal. lia.
+Qed.
+
+Lemma wp_offset_inb_bytes E l (off : Z) bs :
+  0 ≤ off → bs ≠ [] →
+  {{{ loc_in_alloc l ∗ (l +ₗ off) ↦b bs }}} BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt off)) @ E
+  {{{ RET MLitV (VPtr (l +ₗ off)); (l +ₗ off) ↦b bs }}}.
+Proof.
+  iIntros (?? Φ) "H HΦ".
+  iApply (wp_offset_inb _ (loc_in_alloc l ∗ (l +ₗ off) ↦b bs)%I with "H").
+  { iIntros (σ) "Hσ [Hw Hbs]". by iApply (heap_ctx_offset_inb with "Hσ Hw Hbs"). }
+  iIntros "!> [_ Hbs]". by iApply "HΦ".
+Qed.
+
+(** The in-bounds offset through a guard: the opening of the guard around the step gives the
+    allocation witness of [l] and non-empty bytes at [l +ₗ off]. *)
+Lemma wp_offset_inb_guarded E l (off : Z) G P (Ψ : list abyte → Prop) d :
+  ↑naN ⊆ E → 0 ≤ off → (∀ bs, Ψ bs → bs ≠ []) →
+  {{{ (G &&{↑naN; d}&&> P) ∗
+      □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ loc_in_alloc l ∗ (l +ₗ off) ↦b bs ∗ ((l +ₗ off) ↦b bs -∗ P)) ∗
+      G ∗ £d }}}
+    BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt off)) @ E
+  {{{ RET MLitV (VPtr (l +ₗ off)); G }}}.
+Proof.
+  iIntros (? ? HΨ Φ) "(#Guard & #HP & G & £) HΦ".
+  iApply wp_lift_atomic_base_step_no_fork; auto.
+  iIntros (σ1 stepcnt κ κs n') "[σ t]".
+  iMod (guards_open_later with "Guard G") as "Open"; [done|].
+  iMod (lc_fupd_elim_laterN with "£ Open") as ">[HPx Back]".
+  iDestruct ("HP" with "HPx") as (bs Hbs) "(#Hw & Hbs & Cl)".
+  iDestruct (heap_ctx_offset_inb with "σ Hw Hbs") as %Hd; [done|by apply HΨ|].
+  iMod ("Back" with "(Cl Hbs)") as "G".
+  iModIntro. iSplit.
+  { iPureIntro. do 4 eexists. econstructor. by econstructor. }
+  iNext; iIntros (v2 σ2 efs Hstep); inv_head_step.
+  iMod (time_interp_step with "t") as "$". iFrame "σ". iIntros "credit".
+  inv_bin_op_eval. iModIntro. iSplit; [done|]. by iApply "HΦ".
+Qed.
+
 Lemma wp_memcopy_guarded_gen E l1 l2 bs1 (m : mty) G P (Ψ : list abyte → Prop) d :
   ↑naN ⊆ E → loc_aligned l1 (mty_align m) → (∀ bs, Ψ bs → loc_aligned l2 (mty_align m)) →
   length bs1 = mty_size m → (∀ bs, Ψ bs → length bs = mty_size m) →

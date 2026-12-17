@@ -1518,7 +1518,8 @@ Section ltype_own.
   Definition enum_rest (EL: enum_layout) (𝔅l: syn_typel) (i: fin (length 𝔅l)) (l: loc)
       : iProp Σ :=
     ∃ b1 b2, l ↦b b1 ∗ (l +ₗ (enum_off EL 𝔅l i + syn_bsize (𝔅l !!ₗ i))%nat) ↦b b2 ∗
-      ⌜enum_rest_ok EL 𝔅l i b1 b2⌝ ∗ ⌜loc_aligned l (syn_align (enumₛ EL 𝔅l))⌝.
+      ⌜enum_rest_ok EL 𝔅l i b1 b2⌝ ∗ ⌜loc_aligned l (syn_align (enumₛ EL 𝔅l))⌝ ∗
+      enum_wit EL 𝔅l l.
   (** A guard of the rest, with its bytes fixed outside the guard (below a shared
       reference, the rest cannot change: it is never in a cell). *)
   Definition enum_rest_grd (G: iProp Σ) (n: nat) (EL: enum_layout) (𝔅l: syn_typel)
@@ -2044,7 +2045,8 @@ Section ltype_own.
     match bk with
     | [] => enum_rest_at EL 𝔅l i l b1 b2
     | _ :: _ => bkbytes bk l b1 ∗ bkbytes bk (l +ₗ (enum_off EL 𝔅l i + syn_bsize (𝔅l !!ₗ i))%nat) b2 ∗
-        ⌜enum_rest_ok EL 𝔅l i b1 b2⌝ ∗ ⌜loc_aligned l (syn_align (enumₛ EL 𝔅l))⌝
+        ⌜enum_rest_ok EL 𝔅l i b1 b2⌝ ∗ ⌜loc_aligned l (syn_align (enumₛ EL 𝔅l))⌝ ∗
+        enum_wit EL 𝔅l l
     end%I.
 
   Definition sum_bnodeb (bk: bkend) (EL: enum_layout) {𝔅l} (tyl: typel 𝔅l) (i: fin (length 𝔅l))
@@ -4238,7 +4240,8 @@ Section ltype_lemmas.
   Lemma enum_rest_atb_eq bk EL 𝔅l i l b1 b2 :
     enum_rest_atb bk EL 𝔅l i l b1 b2 ⊣⊢
       bkmt bk l b1 ∗ bkmt bk (l +ₗ (enum_off EL 𝔅l i + syn_bsize (𝔅l !!ₗ i))%nat) b2 ∗
-        ⌜enum_rest_ok EL 𝔅l i b1 b2⌝ ∗ ⌜loc_aligned l (syn_align (enumₛ EL 𝔅l))⌝.
+        ⌜enum_rest_ok EL 𝔅l i b1 b2⌝ ∗ ⌜loc_aligned l (syn_align (enumₛ EL 𝔅l))⌝ ∗
+        enum_wit EL 𝔅l l.
   Proof. by destruct bk. Qed.
 
   (** ** Unfolded unions *)
@@ -5006,12 +5009,14 @@ Section unfold.
       destruct Hfb as (b1 & fp & b2 & -> & Hr & Hp).
       destruct (Hcells fv Hfv) as (fv' & Hfv' & Hc). rewrite Hc.
       destruct Hr as (H1 & H2 & Hd). have Hlp := syn_fbytes_length _ _ _ Hp.
+      iDestruct (enum_wit_gfbytes EL 𝔄l with "Hfbs") as "[Hfbs #W]".
+      { rewrite !length_app !length_fmap Hlp. lia. }
       rewrite !gfbytes_app !gfbytes_bytes !length_fmap.
       iDestruct "Hfbs" as "(B1 & Bp & B2)".
       rewrite H1 Hlp shift_loc_assoc_nat.
-      iSplitL "B1 B2"; [iExists b1, b2; iFrame; by iPureIntro|].
+      iSplitL "B1 B2"; [iExists b1, b2; iFrame "B1 B2 W"; by iPureIntro|].
       iExists R, fp, fv'. iFrame "Bp C". by iPureIntro.
-    - iIntros "((%b1 & %b2 & B1 & B2 & %Hr & %Hal) & B)".
+    - iIntros "((%b1 & %b2 & B1 & B2 & %Hr & %Hal & _) & B)".
       have Hal' : loc_aligned (l +ₗ enum_off EL 𝔄l i) (ty_align tyi).
       { rewrite ty_align_eq. by apply loc_aligned_enum_payload. }
       have Hal0 : loc_aligned l (ty_align ty) by rewrite ty_align_eq.
@@ -5070,6 +5075,8 @@ Section unfold.
     destruct Hfb' as (b1 & fp & b2 & -> & Hr & Hp).
     destruct (Hcells fv Hfv) as (fv' & Hfv' & Hc).
     have Hr' := Hr. destruct Hr' as (H1 & H2 & Hd). have Hlp := syn_fbytes_length _ _ _ Hp.
+    iDestruct (enum_wit_gfbytes EL 𝔄l with "Hfbs") as "[Hfbs #W]".
+    { rewrite !length_app !length_fmap Hlp. lia. }
     set o := enum_off EL 𝔄l i in H1 Hc |- *. set n := syn_bsize (𝔄l !!ₗ i) in Hlp |- *.
     have Ht : take o ((inr <$> b1) ++ fp ++ (inr <$> b2)) = inr <$> b1.
     { rewrite take_app_length' //. by rewrite length_fmap. }
@@ -5083,7 +5090,7 @@ Section unfold.
     iEval (rewrite !gfbytes_app !gfbytes_bytes !length_fmap H1 Hlp shift_loc_assoc_nat) in "Hfbs".
     iDestruct "Hfbs" as "(B1 & Bp & B2)". iEval (rewrite Hc) in "C".
     iSplitL "B1 B2 Bp C".
-    - iSplitL "B1 B2"; [iFrame; by iPureIntro|].
+    - iSplitL "B1 B2"; [iFrame "B1 B2 W"; by iPureIntro|].
       iSplit; [by rewrite ty_align_eq|].
       iExists R, fv'. iFrame "Bp C". iPureIntro. split_and!; [|done|done].
       by rewrite ty_fbytes_syn.
@@ -7591,7 +7598,7 @@ Section cpd.
       iMod (IH with "LFT PROPH UNIQ BK Ok' †κ ⧖ N") as (fv fp) "(Bs & B & U)".
       iAssert ⌜length fp = syn_bsize (𝔄l !!ₗ i)⌝%I as %Hfp.
       { iDestruct "B" as (y0 _) "B". by iApply bytes_frz_g_length. }
-      rewrite enum_rest_atb_eq. iDestruct "Rest" as "(R1 & R2 & %Hr & %Hal)".
+      rewrite enum_rest_atb_eq. iDestruct "Rest" as "(R1 & R2 & %Hr & %Hal & _)".
       have Hb1 : length b1 = enum_off EL 𝔄l i by destruct Hr as (? & _).
       iModIntro. iExists (FVVariant (Z.of_nat (fin_to_nat i)) fv), ((inr <$> b1) ++ fp ++ (inr <$> b2)).
       iSplitL "R1 Bs R2".

@@ -52,12 +52,18 @@ Further user decisions (2026-12-16, third round):
 - B5 confirmed: `PEDeref` carries a layout strategy and checks the root alignment with
   `AlignOfOp` of the metadata (MiniRust's deref alignment), static for sized pointees.
 
+User decision (2026-12-17):
+- Zero-sized discriminator reads → option (a): `discr_uniform_pbb` (printed) requires
+  `0 < int_size it` for every read of a discriminator (MiniRust's `IntType` well-formedness;
+  approved definition change). If it forces a typing-rule premise, stop and report.
+
 ### Status (part 2)
 
 | Item | Status |
 |---|---|
 | B4 | done (see below) |
-| GetDiscr | steps 1, 2 done; the program change (`discr_expr` at `OffsetInbOp`) is blocked on zero-sized discriminant reads (decision needed, see "Open: zero-sized reads" below) |
+| GetDiscr | done (see "GetDiscr (i'): done" below) |
+| B5, B1, calling convention | not started in part 2 |
 | B2 | done (see below), with the alignment fix of the drop programs (third round, 1.) |
 
 ### B2 (done)
@@ -87,7 +93,38 @@ Further user decisions (2026-12-16, third round):
   For slices and structs with a slice tail the value is the static alignment, so only trait
   objects change behaviour. The examples of `typing/examples/box_free.v` are updated.
 
-### GetDiscr (i'): implementation plan and state
+### GetDiscr (i'): done
+
+- Option (a) for zero-sized reads: `discr_uniform_pbb` (`lang/minirust.v`, printed) requires
+  `0 < int_size it` for every read (`discr_uniform_pb_branch` has the extra conjunct,
+  `discr_uniform_pb_reads_pos`); the tagged and null-niche layouts satisfy it. No typing rule
+  changed.
+- `discr_expr` (`lang/lang.v`, printed) loads each branch at
+  `BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt off))`.
+- `lang/lifting.v`: `heap_ctx_offset_inb` (from `loc_in_alloc l` and non-empty bytes at
+  `l +ₗ off`), `wp_offset_inb_bytes`, `wp_offset_inb_guarded` (one opening of the guard).
+- `lang/proofmode.v`: the generic readers take the loads at the in-bounds offset;
+  `discr_reads_pos` (`discr_reads_pos_enum` from `mty_wf`); `wp_load_na_inb`,
+  `wp_load_na_inb_guarded` (`£(3 * d)`: the offset step and the guarded load);
+  `wp_get_discr` gets the premise `loc_in_alloc l`, `wp_get_discr_guarded` the premise
+  `loc_in_alloc l` and `£(3 * dg * n)`, `wp_get_discr_frozen` `loc_in_alloc l`;
+  `wp_discr_expr_frozen` takes `discr_reads_pos d` and its accessor gives `loc_in_alloc l`
+  for a read of positive size; it pays the offset step with a second
+  `wp_persistent_time_receipt`. `lang/minirust_tests.v`: the witness from the points-to.
+- Backends (`typing/bytes_backend.v`): a byte at a backend `γ :: bk` and a stored slot
+  (`bkslot … (Some n)`) carry `loc_in_alloc` of their location, so that every byte gives the
+  witness at every backend (`bkb_in_alloc`, `bkfbytes_in_alloc`); this is needed because the
+  rest of an enum at a backend is made from the bytes of the whole enum by an equivalence
+  (`bkfrz_sum`, `ofty_sum_bown`), without a step.
+- The rest of an enum (`enum_rest_at`, `enum_rest_atb`, `enum_rest`) carries
+  `enum_wit EL 𝔅l l := ⌜enum_size EL 𝔅l ≠ 0⌝ → loc_in_alloc l` (`typing/bytes_exact.v`:
+  `enum_wit_bkfbytes`, `enum_wit_gfbytes`, `enum_wit_read`, `enum_rest_at_wit`;
+  `typing/place_sum_any.v`: `enum_rest_atb_wit`); `wp_get_discr_rest` gets the premise
+  `enum_wit EL 𝔄l l`. The readers of fancy bytes take the witness from the bytes read
+  (`gfbytes_read_wit`).
+- No printed typing rule changed.
+
+### GetDiscr (i'): implementation plan (history)
 
 State: step 1 done (see the commit "GetDiscr step 1"): the allocation map. `heap_align_name`
 now maps a block to `(alignment, base address)`; the existential of `heap_ctx` is the pair
@@ -114,7 +151,7 @@ allocation map. Cells: `gfb l (inl _) := loc_in_alloc l` (`typing/gcont.v`;
 `vbytes_own_pcell_gca` is `vbytes_own ∗-∗ gmb_a γ l ∗ loc_in_alloc l` (`typing/pcell.v`). No
 printed statement changed.
 
-### Open: zero-sized reads (decision needed before the program change)
+### Zero-sized reads (decided 2026-12-17: option (a))
 
 VerusBelt's `IntType` allows `int_size it = 0`, and the well-formedness of a discriminator
 (`discr_uniform_pbb`, printed) only requires `off + int_size it ≤ sz` for each read; a tagger
@@ -376,6 +413,9 @@ New rules: `type_storage_live_instr`, `type_storage_dead_instr`; example
 `lrust.typing.examples.storage.local_int_type`.
 
 Part 2 so far (not regenerated in `interface.md` yet; done at the closing):
+- Approved definition change: `discr_uniform_pbb` requires `0 < int_size it` for every read
+  (GetDiscr, option (a)).
+- Approved program change: `discr_expr` loads each branch at `OffsetInbOp` (GetDiscr).
 - Language fixes (approved): `state` gets `st_align`; `alloc_ok` (fresh `st_align` entry),
   `AllocS` records the alignment, `FreeS` checks it (B2); `val_cmp`/`ExposeOp` stuck outside
   `usize` (B4).

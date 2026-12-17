@@ -322,8 +322,6 @@ Section gcells_defs.
   Proof. intros. rewrite /gcell_mr decide_True //. Qed.
   Lemma gcell_mr_nz γ m l : mty_size m ≠ 0 → gcell_mr γ m l ⊣⊢ gca γ l.
   Proof. intros. rewrite /gcell_mr decide_False //. Qed.
-  Lemma gcell_wit_zst m l : mty_size m = 0 → gcell_wit m l ⊣⊢ True.
-  Proof. intros. rewrite /gcell_wit decide_True //. Qed.
   Lemma gcell_wit_nz m l : mty_size m ≠ 0 → gcell_wit m l ⊣⊢ loc_in_alloc l.
   Proof. intros. rewrite /gcell_wit decide_False //. Qed.
   Lemma gcell_perm_zst γ m fv :
@@ -456,9 +454,6 @@ Section gcells_defs.
     - iIntros "#H". iApply big_sepL_intro. iIntros "!>" (i c _).
       iApply (loc_in_alloc_shift with "H"). lia.
   Qed.
-
-  Lemma gfbytes_cells_nil l : gfbytes l (inl <$> []) ⊣⊢ True.
-  Proof. done. Qed.
 
   (** Non-empty fancy bytes give the allocation witness of their location. *)
   Lemma gfb_in_alloc l fb : gfb l fb ⊢ gfb l fb ∗ loc_in_alloc l.

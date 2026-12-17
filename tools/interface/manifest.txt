@@ -554,7 +554,7 @@ print mem_alter -- change the lock states of a range
 print mem_write -- write bytes to a range
 @minirust mem/basic.md:227
 print discr_test
-print discr_expr -- the expression that `GetDiscr` unfolds to: reads along the discriminator tree
+print discr_expr -- the expression that `GetDiscr` unfolds to: reads along the discriminator tree, each at the in-bounds offset of its branch
 @minirust lang/step/expressions.md:106
 
 == Adequacy
@@ -719,7 +719,7 @@ print discr_eval -- Running a discriminator with a reader `rd` of the integers a
 print discr_eval_r -- Running a discriminator with a reader of ranges of integers: a branch goes to the child that `vr_pick` gives
 print discr_ok -- the discriminant of an enum layout reads the tag of every variant
 print discr_uniform -- every value of every variant gives the discriminant of the variant
-print discr_uniform_pbb -- Every read of every branch of the discriminator is within the size and uniform for every variant
+print discr_uniform_pbb -- Every read of every branch of the discriminator has a positive size, is within the size and is uniform for every variant
 print fchunks -- The chunks of a list of (fancy) bytes: the slices at the chunk ranges
 print fields_aligned -- The alignment conditions of a tuple: its alignment is a power of two that divides its size, and each field is at a multiple of its alignment, which divides …
 print frepr -- the fancy value represented by a list of bytes and cell identifiers at a MiniRust type
