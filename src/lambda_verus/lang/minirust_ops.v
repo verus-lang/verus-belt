@@ -172,13 +172,20 @@ Definition ord_result (o : ord_op) (c : comparison) : Value :=
 
 Definition bool_to_Z (b : bool) : Z := if b then 1 else 0.
 
+(** The comparison of the addresses of two pointers. A MiniRust address is a [usize]; the
+    offset operations of VerusBelt do not wrap ([BinOpOffset] of [lang.v]), so an address
+    out of the range of [usize] has no MiniRust counterpart, and its comparison is stuck. *)
+Definition addr_cmp (l1 l2 : loc) : option comparison :=
+  if decide (int_in_range usize l1.2 ∧ int_in_range usize l2.2)
+  then Some (Z.compare l1.2 l2.2) else None.
+
 (** The comparison of the metadata of two wide pointers (MiniRust's [compare_ptr]): the
     lengths ([ElementCount]) as integers, the vtable pointers ([VTablePointer]) by their
     addresses. *)
 Definition meta_cmp (m1 m2 : Value) : option comparison :=
   match m1, m2 with
   | VInt n1, VInt n2 => Some (Z.compare n1 n2)
-  | VPtr l1, VPtr l2 => Some (Z.compare l1.2 l2.2)
+  | VPtr l1, VPtr l2 => addr_cmp l1 l2
   | _, _ => None
   end.
 
@@ -192,12 +199,18 @@ Definition val_cmp (v1 v2 : Value) : option comparison :=
   match v1, v2 with
   | VInt z1, VInt z2 => Some (Z.compare z1 z2)
   | VBool b1, VBool b2 => Some (Z.compare (bool_to_Z b1) (bool_to_Z b2))
-  | VPtr l1, VPtr l2 => Some (Z.compare l1.2 l2.2)
+  | VPtr l1, VPtr l2 => addr_cmp l1 l2
   | VTuple [VPtr l1; m1], VTuple [VPtr l2; m2] =>
-      c ← meta_cmp m1 m2;
-      Some (match Z.compare l1.2 l2.2 with Eq => c | c' => c' end)
+      c' ← addr_cmp l1 l2; c ← meta_cmp m1 m2;
+      Some (match c' with Eq => c | c' => c' end)
   | _, _ => None
   end.
+
+Lemma addr_cmp_valid l1 l2 :
+  ptr_valid l1 → ptr_valid l2 → addr_cmp l1 l2 = Some (Z.compare l1.2 l2.2).
+Proof.
+  rewrite /addr_cmp /ptr_valid /ptr_valid_range /int_in_range /=. intros. rewrite decide_True //. lia.
+Qed.
 
 Lemma ord_result_lt z1 z2 : ord_result OrdLt (Z.compare z1 z2) = VBool (bool_decide (z1 < z2)).
 Proof. rewrite /=. f_equal. apply bool_decide_ext, Z.compare_lt_iff. Qed.
@@ -327,7 +340,8 @@ Qed.
     - [SizeOfOp ls], [AlignOfOp ls]: [ComputeSize], [ComputeAlign] for the layout [ls]; for a
       layout with a trait object ([ls_dyn]) they read the vtable in the state ([vt_op_eval],
       [UnOpVtS] of [lang.v]), and [un_op_eval] is [None] on them;
-    - [ExposeOp]: [PointerExposeProvenance] (the address of a thin pointer);
+    - [ExposeOp]: [PointerExposeProvenance] (the address of a thin pointer; stuck on an
+      address out of the range of [usize], see [addr_cmp]);
     - [VtMethodOp i]: [VTableMethodLookup] of the [i]-th method, on a vtable pointer; it reads
       the vtable in the state, and [un_op_eval] is [None] on it. *)
 Inductive un_op : Set :=
@@ -365,7 +379,7 @@ Definition un_op_eval (op : un_op) (v : Value) : option Value :=
   | MetaOp, VTuple [VPtr _; m] => Some m
   | SizeOfOp ls, m => (λ p, VInt (Z.of_nat p.1)) <$> ls_size_align no_vtables ls m
   | AlignOfOp ls, m => (λ p, VInt (Z.of_nat p.2)) <$> ls_size_align no_vtables ls m
-  | ExposeOp, VPtr l => Some (VInt l.2)
+  | ExposeOp, VPtr l => if decide (int_in_range usize l.2) then Some (VInt l.2) else None
   | _, _ => None
   end.
 

@@ -140,10 +140,11 @@ Section pctx_retype.
   Lemma pctx_root_okm_retype {𝔅 𝔄} (K: pctx 𝔅 𝔄) 𝔅' l pm :
     pctx_no_sum K → syn_layout 𝔅' = syn_layout 𝔅 → syn_kind 𝔅' = syn_kind 𝔅 →
     (∀ l pm, oroot_okm 𝔅 l pm →
-      oroot_okm 𝔅' l pm ∧ syn_msize 𝔅' pm = syn_msize 𝔅 pm ∧ syn_sized 𝔅' = syn_sized 𝔅) →
+      oroot_okm 𝔅' l pm ∧ syn_msize 𝔅' pm = syn_msize 𝔅 pm ∧ syn_sized 𝔅' = syn_sized 𝔅 ∧
+        syn_malign 𝔅' pm = syn_malign 𝔅 pm) →
     oroot_okm 𝔄 l pm →
     oroot_okm (pctx_root K 𝔅') l pm ∧ syn_msize (pctx_root K 𝔅') pm = syn_msize 𝔄 pm ∧
-      syn_sized (pctx_root K 𝔅') = syn_sized 𝔄.
+      syn_sized (pctx_root K 𝔅') = syn_sized 𝔄 ∧ syn_malign (pctx_root K 𝔅') pm = syn_malign 𝔄 pm.
   Proof.
     intros Hn Hs Hk Hok' Hok. destruct (pctx_holeb K) eqn:Hh.
     - destruct K; try done. by apply Hok'.
@@ -151,7 +152,8 @@ Section pctx_retype.
       have [Hb _] := proj1 (syn_layout_eq _ _) (pctx_root_layout K _ Hn Hs Hk).
       have Hss : syn_sized (pctx_root K 𝔅') = syn_sized 𝔄.
       { move: HzA HzB. destruct (syn_sized 𝔄), (syn_sized (pctx_root K 𝔅')); done. }
-      rewrite !syn_msize_sized // Hb Hss. split; [|done].
+      have [_ Ha] := proj1 (syn_layout_eq _ _) (pctx_root_layout K _ Hn Hs Hk).
+      rewrite !syn_msize_sized // !syn_malign_sized // Hb Ha Hss. split; [|done].
       destruct Hok as (Hr & _ & Hkd). rewrite syn_msize_sized // in Hr.
       rewrite /oroot_okm syn_msize_sized // Hb (pctx_root_kind K 𝔅') //.
       split_and!; [done|by left|done].
@@ -298,7 +300,8 @@ Section pctx_retype.
       (y: ~~𝔅') ζm q (r: prfn 𝔅) (r': prfn 𝔅') tπh tπh' Xh Xh' bkh tπ d g tid l {ob} :
     pctx_no_sum K → syn_layout 𝔅' = syn_layout 𝔅 → syn_kind 𝔅' = syn_kind 𝔅 →
     (∀ l pm, oroot_okm 𝔅 l pm →
-      oroot_okm 𝔅' l pm ∧ syn_msize 𝔅' pm = syn_msize 𝔅 pm ∧ syn_sized 𝔅' = syn_sized 𝔅) →
+      oroot_okm 𝔅' l pm ∧ syn_msize 𝔅' pm = syn_msize 𝔅 pm ∧ syn_sized 𝔅' = syn_sized 𝔅 ∧
+        syn_malign 𝔅' pm = syn_malign 𝔅 pm) →
     prfn_pmeta r = pm → prfn_pmeta r' = pm → pm = syn_pmeta (pctx_get K x) →
     (∀ π, length (bt_bytes (tπh π)) = syn_vbsize (pctx_get K x)) →
     hole_rcond ob r r' tπh tπh' →
@@ -397,11 +400,11 @@ Section pctx_retype.
       iDestruct (pctx_obgown_mself with "Kf") as %Hmself.
       have Hlt' : ∀ π, length (bt_bytes (tπ' π)) = length bs by intros π; rewrite Hpin prfn_breg_length.
       iDestruct (pctx_obgown_slot with "Kf") as %Hsf; [done|done|done|done|done|done|exact Hlt'|].
-      destruct (pctx_root_okm_retype K 𝔅' l' (pctx_rpmeta K y0 pm) Hn Hs Hk Hok' Hok) as (Hok2 & Hm2 & Hss).
+      destruct (pctx_root_okm_retype K 𝔅' l' (pctx_rpmeta K y0 pm) Hn Hs Hk Hok' Hok) as (Hok2 & Hm2 & Hss & Hal2).
       iDestruct (IH with "Kf") as (tπ'') "(Kf & %Hkk & %Hkm)"; [done..|].
       iExists tπ. iSplitL; [|iSplit; iPureIntro; intros π; done].
       iExists tπ''. iFrame "Kf Pt". iSplit; [done|].
-      iSplitL "Fr"; [rewrite /oroot_frm Hm2 Hss; done|].
+      iSplitL "Fr"; [rewrite /oroot_frm Hm2 Hss Hal2; done|].
       iSplit; [done|]. iPureIntro.
       apply (bpins_retype K y0 y ζm (false :: q) pm bs bs' ob r r' tπh tπh' tπ' tπ''); first [done|by split].
     - by iIntros "[]".
@@ -412,11 +415,12 @@ Section pctx_retype.
   Lemma oroot_okm_retype_sized 𝔅 𝔅' :
     syn_layout 𝔅' = syn_layout 𝔅 → syn_kind 𝔅' = syn_kind 𝔅 → syn_sized 𝔅 → syn_sized 𝔅' →
     ∀ l pm, oroot_okm 𝔅 l pm →
-      oroot_okm 𝔅' l pm ∧ syn_msize 𝔅' pm = syn_msize 𝔅 pm ∧ syn_sized 𝔅' = syn_sized 𝔅.
+      oroot_okm 𝔅' l pm ∧ syn_msize 𝔅' pm = syn_msize 𝔅 pm ∧ syn_sized 𝔅' = syn_sized 𝔅 ∧
+      syn_malign 𝔅' pm = syn_malign 𝔅 pm.
   Proof.
     intros Hs Hk Hz Hz' l0 pm0 (Hr & _ & Hkd). have [Hb Ha] := proj1 (syn_layout_eq _ _) Hs.
     rewrite /oroot_okm !syn_msize_sized // in Hr |- *. rewrite Hb Hk.
-    split_and!; [done|by left|done|done|].
+    split_and!; [done|by left|done|done| |by rewrite !syn_malign_sized].
     move: Hz Hz'. destruct (syn_sized 𝔅), (syn_sized 𝔅'); done.
   Qed.
 

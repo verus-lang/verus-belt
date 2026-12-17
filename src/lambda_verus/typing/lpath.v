@@ -3593,6 +3593,40 @@ Section pctx.
       intros ?? [= <- <-]. split; [done|]. exists ps. by rewrite decide_True.
   Qed.
 
+  (** MiniRust's [ComputeAlign] of the layout of [𝔄] at the metadata of a fat pointer [e] to a
+      valid pointee: the static alignment for a slice, the alignment in the vtable for a trait
+      object (as [wp_size_of_pm]). *)
+  Lemma wp_align_of_pm {𝔄} E (e: expr) (l l': loc) (pm: ptr_meta) (P: iProp Σ) :
+    syn_vsized 𝔄 → pm_kind pm = syn_kind 𝔄 → syn_kind 𝔄 ≠ MKThin →
+    ptr_valid_range l' (syn_msize 𝔄 pm) →
+    WP e @ E {{ w, ⌜w = MLitV (ptr_value l pm)⌝ ∗ P ∗ ▷ pm_vt_own pm }} -∗
+    WP UnOp (AlignOfOp (lm_strategy (syn_meta 𝔄))) (Proj 1 e) @ E
+      {{ w, ⌜w = #(mty_align (lm_vmty (syn_meta 𝔄) pm))⌝ ∗ P }}.
+  Proof.
+    iIntros (Hv Hk Hnt Hr) "WP". wp_bind (Proj _ _). wp_bind e.
+    iApply (wp_wand with "WP"). iIntros (?) "(-> & P & #Vt)".
+    have Hval : lm_valid (syn_meta 𝔄).
+    { eapply (lm_vmty_invalid_size l'). by rewrite -syn_msize_vmty. }
+    destruct pm as [|n|vt m]; [by rewrite -Hk in Hnt| |].
+    - eapply (tac_wp_pure []); [apply (pure_proj 1 [VPtr l; VInt (Z.of_nat n)] (VInt (Z.of_nat n)))
+        |done|tc_solve|].
+      simpl. iApply wp_value.
+      have Hsz := ls_size_align_lm_vt no_vtables (syn_meta 𝔄) (PMLen n)
+        ltac:(by rewrite -syn_kind_meta) Hval ltac:(done).
+      eapply (tac_wp_pure []); [apply pure_un_op; by rewrite /= Hsz|done|tc_solve|].
+      simpl. iApply wp_value. by iFrame.
+    - eapply (tac_wp_pure []); [apply (pure_proj 1 [VPtr l; VPtr vt] (VPtr vt))|done|tc_solve|].
+      simpl. iApply wp_value.
+      rewrite /pm_vt_own /=. iDestruct "Vt" as "[[%Hwf [%ps Hvt]] _]".
+      iApply (wp_vt_op with "Hvt"); [|by iIntros "!> _"; iFrame].
+      have Hd : lm_hasdyn (syn_meta 𝔄) = true.
+      { destruct (lm_hasdyn (syn_meta 𝔄)) eqn:Hd; [done|].
+        exfalso. apply (lm_kind_vt_invalid (syn_meta 𝔄)); [by rewrite -syn_kind_meta -Hk|done|done]. }
+      rewrite /vt_op_eval ls_dyn_strategy Hd.
+      rewrite (ls_size_align_lm_vt _ _ (PMVt vt m)) //; [by rewrite -syn_kind_meta|].
+      intros ?? [= <- <-]. split; [done|]. exists ps. by rewrite decide_True.
+  Qed.
+
   (** The load of a pointer of metadata [pm] from its cell, at the MiniRust type of its
       referent (a fat pointer for a slice or a trait object); a later of [Q] is stripped at the
       load. *)

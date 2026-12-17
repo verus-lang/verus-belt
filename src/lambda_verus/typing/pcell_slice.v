@@ -121,7 +121,7 @@ Section pcell_slice.
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ Own".
     inv_ptr_val Hw. cbn [of_val].
     destruct d as [|d]; [done|].
-    iEval (rewrite /= vbytes_frz_sized own_blk_sized ty_vsize_sized ty_vvalid_sized) in "Own".
+    iEval (rewrite /= vbytes_frz_sized own_blk_sized ?own_al_sized ty_vsize_sized ty_vvalid_sized) in "Own".
     iDestruct "Own" as "(Bytes & [Free %Hv] & Gho)".
     iDestruct (bytes_frz_aligned with "Bytes") as %Hal.
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [done|]. iIntros "£ _".
@@ -139,7 +139,7 @@ Section pcell_slice.
     rewrite /=. iSplitL "Bytes"; [|iSplitL "Free"].
     - by rewrite vbytes_frz_pcell_slice_array.
     - rewrite own_blk_unsized; [|apply syn_sized_pcell_slice].
-      rewrite /ty_vsize Hvm ty_vmty_sized. iSplitL "Free"; [iExact "Free"|].
+      rewrite own_al_vmty /ty_vsize Hvm ty_vmty_sized. iSplitL "Free"; [iExact "Free"|].
       iPureIntro. by apply (pcell_slice_vvalid_array n ty l g Hlen).
     - iNext. iSplit; [|by rewrite pcell_vt_own_slice]. iExists γ'. iSplit.
       { change (@syn_vmty (pcellₛ (syn_wlm (sliceₛ 𝔄))) g) with

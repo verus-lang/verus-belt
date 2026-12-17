@@ -210,8 +210,9 @@ Section sum_any_deep.
         l ↦b b1 ∗ (l +ₗ (enum_off EL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat) ↦b b2)%I as "#Gd".
       { iApply (guards_weaken_rhs_wand with "[]").
         - iApply (enum_rest_atb_grd with "BK"); [done|by destruct Hr as (? & _)|iApply guards_refl].
-        - iIntros "!> (H1 & H2 & %Hr1 & %Ha1)". iFrame "H1 H2". iIntros "[H1 H2]". by iFrame. }
-      iApply (wp_get_discr_rest with "Gd R"); [done|done|done|done|]. iIntros "R".
+        - iIntros "!> (H1 & H2 & %Hr1 & %Ha1 & #Wt)". iFrame "H1 H2". iIntros "[H1 H2]". by iFrame "∗ #". }
+      iDestruct (enum_rest_atb_wit with "R") as "#Wt".
+      iApply (wp_get_discr_rest with "Wt Gd R"); [done|done|done|done|]. iIntros "R".
       iModIntro. iApply "HΦ". rewrite ltype_obown_sum_pinj. iExists b1, b2, tπ'. by iFrame.
     - iMod (ltype_obownb_peek lt E with "BK C") as (fbs [Hlf Hrd]) "[P Wp]";
         [set_solver|done|simpl; by apply lty_pat_tok|].

@@ -65,7 +65,7 @@ Section pcell_compound.
   Proof.
     rewrite /pcell_compound_b. simpl_subst.
     tyapply typed_body_impl; last first. {
-      tyapply (type_new_bytes 4 4); [lia|by exists 2%nat|apply int_in_range_isize_small; lia|]. iIntros (vp). simpl_subst.
+      tyapply (type_new_bytes 4 4); [lia|by exists 2%nat|apply int_in_range_isize_small; lia|by apply Nat.Lcm0.mod_divide|]. iIntros (vp). simpl_subst.
       tyapply type_let.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }

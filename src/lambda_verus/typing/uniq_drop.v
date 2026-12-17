@@ -489,9 +489,11 @@ Section uniq_drop_borrow.
       { by rewrite (ty_vsize_uninit_of t) ty_vsize_sized ty_bsize_eq. }
       iSplitL "Fr'"; [|iNext; rewrite uninit_vt_own_nodyn // /lm syn_ulm_kind syn_kind_sized //; apply sized]. rewrite Hu'. iSplitL "Fr'".
       - rewrite /prfn_wit oroot_fr_sized.
-        rewrite own_blk_sized.
+        rewrite own_blk_sized own_al_sized.
         rewrite (_: mty_size (lm_mty (uninit_meta (syn_meta 𝔅))) = syn_bsize 𝔅);
-          [iFrame "Fr'"|by rewrite /syn_bsize lm_mty_size_uninit_meta].
+          [|by rewrite /syn_bsize lm_mty_size_uninit_meta].
+        rewrite (_: ty_align (uninit lm) = syn_align 𝔅); [iFrame "Fr'"|].
+        by rewrite ty_align_eq /syn_align /syn_mty /𝔅' /lm /= lm_mty_align_uninit_meta.
       - iPureIntro. rewrite ty_vvalid_sized ty_bsize_eq.
         destruct Hok as [Hok _]. rewrite /prfn_wit syn_vbsize_sized in Hok.
         rewrite (_: syn_bsize 𝔅' = syn_bsize 𝔅); [done|].

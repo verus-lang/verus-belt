@@ -201,7 +201,8 @@ Section forget.
     rewrite /lty_size in Hsz.
     have Hvr0 := Hvr.
     rewrite oroot_val_sized in Hp. rewrite oroot_ok_sized -Hsz in Hvr.
-    iEval (rewrite oroot_fr_sized -Hsz) in "Fr".
+    have [_ Hrl] := proj1 (syn_layout_eq _ _) (pctx_root_layout K 𝔅' Hns Hlay Hkd).
+    iEval (rewrite oroot_fr_sized -Hsz -Hrl) in "Fr".
     rewrite !lty_rfn_plug.
     iDestruct (vroot_bown_gplug_open with "Own") as (tπh bkh) "(H & Rest & %Hlh)";
       [solve_lshape|by rewrite prfn_pmeta_inl|by rewrite syn_vbsize_sized // -Hsz|].

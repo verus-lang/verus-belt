@@ -24,19 +24,21 @@ Section storage.
   Lemma wp_storage_live E (n a : nat) :
     (0 < n)%nat → int_in_range isize n → is_pow2 a →
     {{{ True }}} storage_live n a @ E
-    {{{ l, RET #l; ⌜loc_aligned l a⌝ ∗ ⌜ptr_valid_range l n⌝ ∗ †l…n ∗ l ↦b replicate n Uninit }}}.
+    {{{ l, RET #l; ⌜loc_aligned l a⌝ ∗ ⌜ptr_valid_range l n⌝ ∗ †l…n ∗ alloc_align l a ∗
+        l ↦b replicate n Uninit }}}.
   Proof.
     iIntros (? Hn Ha Φ) "_ HΦ". have ? := is_pow2_pos a Ha.
     iApply wp_alloc_bytes; [lia|done|by rewrite Nat2Z.id|lia|done|].
-    iIntros "!>" (l sz) "(%Hsz & %Hal & %Hv & H† & H↦)". have ? : sz = n by lia. subst sz.
-    rewrite Nat2Z.id in Hal. iApply "HΦ". by iFrame "∗%".
+    iIntros "!>" (l sz) "(%Hsz & %Hal & %Hv & H† & Ha & H↦)". have ? : sz = n by lia. subst sz.
+    rewrite Nat2Z.id in Hal. iEval (rewrite Nat2Z.id) in "Ha". iApply "HΦ". by iFrame "∗%".
   Qed.
 
   Lemma wp_storage_dead E (n a : nat) l bs :
-    ↑naN ⊆ E → n = length bs → is_pow2 a → loc_aligned l a →
-    {{{ l ↦b bs ∗ †l…n }}} storage_dead n a #l @ E {{{ RET #☠; True }}}.
+    ↑naN ⊆ E → n = length bs → is_pow2 a →
+    {{{ l ↦b bs ∗ †l…n ∗ alloc_align l a }}} storage_dead n a #l @ E {{{ RET #☠; True }}}.
   Proof.
-    iIntros (? -> ?? Φ) "[H↦ H†] HΦ".
-    iApply (wp_delete with "[$H↦ $H†]"); [done|done|done|done|]. iIntros "!> _". by iApply "HΦ".
+    iIntros (? -> ? Φ) "(H↦ & H† & Ha) HΦ".
+    iApply (wp_delete with "[$H↦ H† Ha]"); [done|done|done|by iLeft; iFrame|]. iIntros "!> _".
+    by iApply "HΦ".
   Qed.
 End storage.

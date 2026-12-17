@@ -18,7 +18,8 @@ Class lrustGpreS Σ := HeapGpreS {
   #[global] lrustGpreS_heap_na_inv :: na_invG Σ;
   #[global] lrustGpreS_atomic_lock_ctr :: alc_logicG Σ;
   #[global] lrustGpreS_time :: timePreG Σ;
-  #[global] lrustGpreS_fns :: ghost_mapG Σ minirust.block (Z * fn_entry)
+  #[global] lrustGpreS_fns :: ghost_mapG Σ minirust.block (Z * fn_entry);
+  #[global] lrustGpreS_align :: ghost_mapG Σ minirust.block (nat * Z)
 }.
 
 Definition lrustΣ : gFunctors :=
@@ -28,14 +29,14 @@ Definition lrustΣ : gFunctors :=
     GFunctor (gmap_viewRF nat (agreeRF (prodOF (leibnizO (loc * list abyte)) (laterOF idOF))));
     alc_logicΣ;
     na_invΣ;
-    ghost_mapΣ minirust.block (Z * fn_entry)
+    ghost_mapΣ minirust.block (Z * fn_entry); ghost_mapΣ minirust.block (nat * Z)
     ].
 Global Instance subG_heapPreG {Σ} : subG lrustΣ Σ → lrustGpreS Σ.
 Proof. solve_inG. Qed.
 
 Definition lrust_adequacy Σ `{!lrustGpreS Σ} e φ k :
   (∀ `{!lrustGS Σ}, £k -∗ time_ctx -∗ WP e {{ v, ⌜φ v⌝ }}) →
-  adequate NotStuck e (State ∅ false ∅) (λ v _, φ v).
+  adequate NotStuck e (State ∅ false ∅ ∅) (λ v _, φ v).
 Proof.
   intros Hwp. apply adequate_alt. intros t2 σ2 [n [κs ?]]%erased_steps_nsteps.
   (* use a variant that lets us start at step 1 with some later credits *)
@@ -43,6 +44,7 @@ Proof.
   iMod (own_alloc ((gmap_view_auth (V:=agreeR (leibnizO bval)) (DfracOwn 1) ∅, ε) : memR))
     as (bγ) "Hbγ"; first by split; [apply gmap_view_auth_valid|].
   iMod (ghost_map_alloc_empty (K:=minirust.block) (V:=Z * fn_entry)) as (nγ) "Hnγ".
+  iMod (ghost_map_alloc_empty (K:=minirust.block) (V:=nat * Z)) as (aγ) "Haγ".
   iMod (own_alloc (● (∅ : heap_freeableUR))) as (fγ) "Hfγ";
     first by apply auth_auth_valid.
   iMod (own_alloc (gmap_view_auth (V:=agreeR (prodO (leibnizO (loc * list abyte))
@@ -52,12 +54,12 @@ Proof.
   iMod (time_init with "H£1") as (Htime) "[TIME Htime]"; [done|].
   iMod (na_alloc) as (atomic_poolname) "pool".
   iMod (atomic_lock_ctr_alloc) as (atomic_lock_ctr_name) "ctr".
-  set (Hheap := HeapGS _ _ _ _ bγ kγ fγ atomic_poolname atomic_lock_ctr_name _ nγ).
+  set (Hheap := HeapGS _ _ _ _ bγ kγ fγ atomic_poolname atomic_lock_ctr_name _ nγ _ aγ).
   iModIntro. iExists _, [_], _, _. simpl.
   iDestruct (Hwp (LRustGS _ _ _ _ Hheap Htime) with "H£2 TIME") as "$".
   iSplitL. { iDestruct (@bytes_ctx_empty _ Hheap _ with "Hbγ [Hkγ]") as "HB".
     { by rewrite /bbank_auth fmap_empty. } iFrame "Htime".
-    iExists ∅. iFrame "Hfγ HB".
+    iExists (∅, ∅). iFrame "Hfγ HB".
     iSplit; [iPureIntro; apply heap_freeable_rel_empty|]. iFrame. }
   iIntros ([|e' [|]]? -> ??) "//".
   iIntros "[??] [?_] _". iApply fupd_mask_weaken; [|iIntros "_ !>"]; [done|].

@@ -1518,7 +1518,8 @@ Section ltype_own.
   Definition enum_rest (EL: enum_layout) (𝔅l: syn_typel) (i: fin (length 𝔅l)) (l: loc)
       : iProp Σ :=
     ∃ b1 b2, l ↦b b1 ∗ (l +ₗ (enum_off EL 𝔅l i + syn_bsize (𝔅l !!ₗ i))%nat) ↦b b2 ∗
-      ⌜enum_rest_ok EL 𝔅l i b1 b2⌝ ∗ ⌜loc_aligned l (syn_align (enumₛ EL 𝔅l))⌝.
+      ⌜enum_rest_ok EL 𝔅l i b1 b2⌝ ∗ ⌜loc_aligned l (syn_align (enumₛ EL 𝔅l))⌝ ∗
+      enum_wit EL 𝔅l l.
   (** A guard of the rest, with its bytes fixed outside the guard (below a shared
       reference, the rest cannot change: it is never in a cell). *)
   Definition enum_rest_grd (G: iProp Σ) (n: nat) (EL: enum_layout) (𝔅l: syn_typel)
@@ -1601,16 +1602,23 @@ Section ltype_own.
       of its elements: none for an empty slice), of a valid length and aligned; the box owns its
       block, of the size [n] (the size of the value for a slice, as [own_blk]). They only depend
       on the metadata of [x] ([oroot_ok_pmeta], [oroot_fr_pmeta]); for a sized pointee they are
-      [ptr_valid_range l (syn_bsize 𝔄)] and [freeable_sz n (syn_bsize 𝔄) l] ([oroot_ok_sized],
+      [ptr_valid_range l (syn_bsize 𝔄)] and [freeable_sz n (syn_bsize 𝔄) (syn_align 𝔄) l] ([oroot_ok_sized],
       [oroot_fr_sized]). The root pointer itself has the metadata of [x] (a fat pointer for a
-      slice). *)
+      slice). The alignment of the block ([syn_malign], as [own_al]) is that of [𝔄] for a sized
+      pointee, and the value-dependent one (of the vtable, for a trait object) otherwise. *)
+  Definition syn_malign (𝔄: syn_type) (pm: ptr_meta) : nat :=
+    if syn_sized 𝔄 then syn_align 𝔄 else mty_align (lm_vmty (syn_meta 𝔄) pm).
+
+  Lemma syn_malign_sized 𝔄 pm : syn_sized 𝔄 → syn_malign 𝔄 pm = syn_align 𝔄.
+  Proof. rewrite /syn_malign. destruct (syn_sized 𝔄); [done|intros []]. Qed.
+
   Definition oroot_ok {𝔄} (l: loc) (x: ~~𝔄) : Prop :=
     ptr_valid_range l (syn_vbsize x) ∧
     (syn_sized 𝔄 ∨ syn_kind 𝔄 ≠ MKThin ∧ pm_valid (syn_pmeta x) ∧
       loc_aligned l (mty_align (syn_vmty x)) ∧ syn_vsized 𝔄).
   Definition oroot_blk {𝔄} (n: nat) (x: ~~𝔄) : nat := if syn_sized 𝔄 then n else syn_vbsize x.
   Definition oroot_fr {𝔄} (n: nat) (x: ~~𝔄) (l: loc) : iProp Σ :=
-    freeable_sz (oroot_blk n x) (syn_vbsize x) l ∗ ▷ pm_vt_own (syn_pmeta x).
+    freeable_sz (oroot_blk n x) (syn_vbsize x) (syn_malign 𝔄 (syn_pmeta x)) l ∗ ▷ pm_vt_own (syn_pmeta x).
   (* Opaque to the proof mode, so that the later of the vtable stays when laters are stripped
      from a context. *)
   Global Typeclasses Opaque oroot_fr.
@@ -1649,10 +1657,10 @@ Section ltype_own.
   Qed.
 
   Lemma oroot_fr_sized {𝔄} `{!Sized 𝔄} n (x: ~~𝔄) l :
-    oroot_fr n x l ⊣⊢ freeable_sz n (syn_bsize 𝔄) l.
+    oroot_fr n x l ⊣⊢ freeable_sz n (syn_bsize 𝔄) (syn_align 𝔄) l.
   Proof.
     rename select (Sized 𝔄) into Hs.
-    rewrite /oroot_fr /oroot_blk syn_vbsize_sized // syn_pmeta_sized // /pm_vt_own /= bi.later_emp bi.sep_emp.
+    rewrite /oroot_fr /oroot_blk syn_vbsize_sized // syn_malign_sized // syn_pmeta_sized // /pm_vt_own /= bi.later_emp bi.sep_emp.
     move: Hs. rewrite /Sized. by destruct (syn_sized 𝔄).
   Qed.
 
@@ -1749,7 +1757,7 @@ Section ltype_own.
       [bs] recorded in the refinement, overlaid with the byte prophecies of the prophetic leaves
       of the pointee ([prfn_breg]), and which keep the current bytes of its reserved leaves
       ([bt_marks], [bmark_ok]). For a sized pointee, [ptr_cell],
-      [ptr_valid_range l' (syn_bsize 𝔅)] and [freeable_sz n (syn_bsize 𝔅) l']. *)
+      [ptr_valid_range l' (syn_bsize 𝔅)] and [freeable_sz n (syn_bsize 𝔅) (syn_align 𝔅) l']. *)
   Definition own_node {𝔅} (m: nat) (n: nat)
       (child: prfn 𝔅 → proph btree → nat → nat → thread_id → loc → iProp Σ)
       (r: prfn (boxₛ 𝔅)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
@@ -2037,7 +2045,8 @@ Section ltype_own.
     match bk with
     | [] => enum_rest_at EL 𝔅l i l b1 b2
     | _ :: _ => bkbytes bk l b1 ∗ bkbytes bk (l +ₗ (enum_off EL 𝔅l i + syn_bsize (𝔅l !!ₗ i))%nat) b2 ∗
-        ⌜enum_rest_ok EL 𝔅l i b1 b2⌝ ∗ ⌜loc_aligned l (syn_align (enumₛ EL 𝔅l))⌝
+        ⌜enum_rest_ok EL 𝔅l i b1 b2⌝ ∗ ⌜loc_aligned l (syn_align (enumₛ EL 𝔅l))⌝ ∗
+        enum_wit EL 𝔅l l
     end%I.
 
   Definition sum_bnodeb (bk: bkend) (EL: enum_layout) {𝔅l} (tyl: typel 𝔅l) (i: fin (length 𝔅l))
@@ -4231,7 +4240,8 @@ Section ltype_lemmas.
   Lemma enum_rest_atb_eq bk EL 𝔅l i l b1 b2 :
     enum_rest_atb bk EL 𝔅l i l b1 b2 ⊣⊢
       bkmt bk l b1 ∗ bkmt bk (l +ₗ (enum_off EL 𝔅l i + syn_bsize (𝔅l !!ₗ i))%nat) b2 ∗
-        ⌜enum_rest_ok EL 𝔅l i b1 b2⌝ ∗ ⌜loc_aligned l (syn_align (enumₛ EL 𝔅l))⌝.
+        ⌜enum_rest_ok EL 𝔅l i b1 b2⌝ ∗ ⌜loc_aligned l (syn_align (enumₛ EL 𝔅l))⌝ ∗
+        enum_wit EL 𝔅l l.
   Proof. by destruct bk. Qed.
 
   (** ** Unfolded unions *)
@@ -4999,12 +5009,14 @@ Section unfold.
       destruct Hfb as (b1 & fp & b2 & -> & Hr & Hp).
       destruct (Hcells fv Hfv) as (fv' & Hfv' & Hc). rewrite Hc.
       destruct Hr as (H1 & H2 & Hd). have Hlp := syn_fbytes_length _ _ _ Hp.
+      iDestruct (enum_wit_gfbytes EL 𝔄l with "Hfbs") as "[Hfbs #W]".
+      { rewrite !length_app !length_fmap Hlp. lia. }
       rewrite !gfbytes_app !gfbytes_bytes !length_fmap.
       iDestruct "Hfbs" as "(B1 & Bp & B2)".
       rewrite H1 Hlp shift_loc_assoc_nat.
-      iSplitL "B1 B2"; [iExists b1, b2; iFrame; by iPureIntro|].
+      iSplitL "B1 B2"; [iExists b1, b2; iFrame "B1 B2 W"; by iPureIntro|].
       iExists R, fp, fv'. iFrame "Bp C". by iPureIntro.
-    - iIntros "((%b1 & %b2 & B1 & B2 & %Hr & %Hal) & B)".
+    - iIntros "((%b1 & %b2 & B1 & B2 & %Hr & %Hal & _) & B)".
       have Hal' : loc_aligned (l +ₗ enum_off EL 𝔄l i) (ty_align tyi).
       { rewrite ty_align_eq. by apply loc_aligned_enum_payload. }
       have Hal0 : loc_aligned l (ty_align ty) by rewrite ty_align_eq.
@@ -5063,6 +5075,8 @@ Section unfold.
     destruct Hfb' as (b1 & fp & b2 & -> & Hr & Hp).
     destruct (Hcells fv Hfv) as (fv' & Hfv' & Hc).
     have Hr' := Hr. destruct Hr' as (H1 & H2 & Hd). have Hlp := syn_fbytes_length _ _ _ Hp.
+    iDestruct (enum_wit_gfbytes EL 𝔄l with "Hfbs") as "[Hfbs #W]".
+    { rewrite !length_app !length_fmap Hlp. lia. }
     set o := enum_off EL 𝔄l i in H1 Hc |- *. set n := syn_bsize (𝔄l !!ₗ i) in Hlp |- *.
     have Ht : take o ((inr <$> b1) ++ fp ++ (inr <$> b2)) = inr <$> b1.
     { rewrite take_app_length' //. by rewrite length_fmap. }
@@ -5076,7 +5090,7 @@ Section unfold.
     iEval (rewrite !gfbytes_app !gfbytes_bytes !length_fmap H1 Hlp shift_loc_assoc_nat) in "Hfbs".
     iDestruct "Hfbs" as "(B1 & Bp & B2)". iEval (rewrite Hc) in "C".
     iSplitL "B1 B2 Bp C".
-    - iSplitL "B1 B2"; [iFrame; by iPureIntro|].
+    - iSplitL "B1 B2"; [iFrame "B1 B2 W"; by iPureIntro|].
       iSplit; [by rewrite ty_align_eq|].
       iExists R, fv'. iFrame "Bp C". iPureIntro. split_and!; [|done|done].
       by rewrite ty_fbytes_syn.
@@ -5177,7 +5191,8 @@ Section unfold.
       loc_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm)) ∧ syn_vsized 𝔄) ∧
     pm_kind pm = syn_kind 𝔄.
   Definition oroot_frm (𝔄: syn_type) (n: nat) (pm: ptr_meta) (l: loc) : iProp Σ :=
-    freeable_sz (if syn_sized 𝔄 then n else syn_msize 𝔄 pm) (syn_msize 𝔄 pm) l ∗ ▷ pm_vt_own pm.
+    freeable_sz (if syn_sized 𝔄 then n else syn_msize 𝔄 pm) (syn_msize 𝔄 pm) (syn_malign 𝔄 pm) l ∗
+      ▷ pm_vt_own pm.
   Global Typeclasses Opaque oroot_frm.
 
   Lemma oroot_ok_m {𝔄} l (x: ~~𝔄) : oroot_ok l x ↔ oroot_okm 𝔄 l (syn_pmeta x).
@@ -5214,8 +5229,9 @@ Section unfold.
 
   Lemma oroot_fr_own_blk {𝔄} n (ty: type 𝔄) (x: ~~𝔄) l :
     ty_vsize ty x = syn_vbsize x →
-    oroot_fr n x l = (freeable_sz (own_blk n ty x) (ty_vsize ty x) l ∗ ▷ pm_vt_own (syn_pmeta x))%I.
-  Proof. intros Hsz. by rewrite /oroot_fr /oroot_blk /own_blk Hsz. Qed.
+    oroot_fr n x l = (freeable_sz (own_blk n ty x) (ty_vsize ty x) (own_al ty x) l ∗
+      ▷ pm_vt_own (syn_pmeta x))%I.
+  Proof. intros Hsz. by rewrite /oroot_fr /oroot_blk /own_blk /own_al /syn_malign Hsz -(ty_vmty_eq ty) ty_align_eq. Qed.
 
   (** Root bytes are at the size of their value ([syn_vbsize]; a slice of unsized elements has
       no bytes). *)
@@ -5243,7 +5259,8 @@ Section unfold.
 
   Lemma oroot_own_ty_frz {𝔄} n (ty: type 𝔄) l x fbs :
     vbytes_frz ty l x fbs -∗ ⌜oroot_ok l x⌝ -∗ oroot_fr n x l -∗
-    vbytes_frz ty l x fbs ∗ freeable_sz (own_blk n ty x) (ty_vsize ty x) l ∗ ⌜ty_vvalid ty l x⌝.
+    vbytes_frz ty l x fbs ∗ freeable_sz (own_blk n ty x) (ty_vsize ty x) (own_al ty x) l ∗
+      ⌜ty_vvalid ty l x⌝.
   Proof.
     iIntros "B % Fr". iDestruct (vbytes_frz_vsize with "B") as %Hsz.
     rewrite (oroot_ok_vvalid ty) // (oroot_fr_own_blk n ty) // in H |- *.
@@ -5254,7 +5271,8 @@ Section unfold.
       [ty_gho_own_pm_vt], under the later of the pointee). *)
   Lemma oroot_own_ty_frz_inv {𝔄} n (ty: type 𝔄) l x fbs :
     syn_sized 𝔄 ∨ syn_kind 𝔄 ≠ MKThin →
-    vbytes_frz ty l x fbs -∗ freeable_sz (own_blk n ty x) (ty_vsize ty x) l -∗ ⌜ty_vvalid ty l x⌝ -∗
+    vbytes_frz ty l x fbs -∗ freeable_sz (own_blk n ty x) (ty_vsize ty x) (own_al ty x) l -∗
+    ⌜ty_vvalid ty l x⌝ -∗
     ▷ pm_vt_own (syn_pmeta x) -∗ vbytes_frz ty l x fbs ∗ ⌜oroot_ok l x⌝ ∗ oroot_fr n x l.
   Proof.
     iIntros (Hk) "B Fr % Vt". iDestruct (vbytes_frz_vsize with "B") as %Hsz.
@@ -7580,7 +7598,7 @@ Section cpd.
       iMod (IH with "LFT PROPH UNIQ BK Ok' †κ ⧖ N") as (fv fp) "(Bs & B & U)".
       iAssert ⌜length fp = syn_bsize (𝔄l !!ₗ i)⌝%I as %Hfp.
       { iDestruct "B" as (y0 _) "B". by iApply bytes_frz_g_length. }
-      rewrite enum_rest_atb_eq. iDestruct "Rest" as "(R1 & R2 & %Hr & %Hal)".
+      rewrite enum_rest_atb_eq. iDestruct "Rest" as "(R1 & R2 & %Hr & %Hal & _)".
       have Hb1 : length b1 = enum_off EL 𝔄l i by destruct Hr as (? & _).
       iModIntro. iExists (FVVariant (Z.of_nat (fin_to_nat i)) fv), ((inr <$> b1) ++ fp ++ (inr <$> b2)).
       iSplitL "R1 Bs R2".

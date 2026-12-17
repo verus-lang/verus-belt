@@ -507,7 +507,7 @@ Section lty_forget.
       iDestruct "H" as (b1 b2 tπ' Htπ) "[R C]".
       iMod (IH with "BK C") as (bp (Hbp & _)) "P";
         [done|done|by apply (nocelll_lookup 𝔄l i)|by apply pat_tok_sum|].
-      rewrite enum_rest_atb_eq !bkmt_b. iDestruct "R" as "(B1 & B2 & %Hok & %Hal)".
+      rewrite enum_rest_atb_eq !bkmt_b. iDestruct "R" as "(B1 & B2 & %Hok & %Hal & _)".
       have Hok' := Hok. destruct Hok' as (H1 & H2 & _).
       iModIntro. iExists (b1 ++ bp ++ b2). rewrite !bkbytes_app H1 Hbp shift_loc_assoc_nat. iFrame.
       iPureIntro. rewrite !length_app syn_bsize_enum. split_and!; [lia|apply moved_rd_reads, pb_reads_ok_enum|done].
@@ -575,7 +575,7 @@ Section lty_forget.
       have IHj := HForall_hlookup _ _ j IHs.
       iMod (IHj with "BK C") as (bp (Hbp & _)) "P";
         [done|done|by apply (nocelll_lookup 𝔄s j)|by apply pat_tok_nth, pat_tok_sum|].
-      rewrite enum_rest_atb_eq !bkmt_b. iDestruct "R" as "(B1 & B2 & %Hok & %Hal)".
+      rewrite enum_rest_atb_eq !bkmt_b. iDestruct "R" as "(B1 & B2 & %Hok & %Hal & _)".
       have Hok' := Hok. destruct Hok' as (H1 & H2 & _).
       iModIntro. iExists (b1 ++ bp ++ b2). rewrite !bkbytes_app H1 Hbp shift_loc_assoc_nat. iFrame.
       iPureIntro. rewrite !length_app syn_bsize_enum. split_and!; [lia|apply moved_rd_reads, pb_reads_ok_enum|done].
@@ -675,7 +675,7 @@ Section lty_forget.
     iIntros (Hf) "#S C". rewrite /bkslots. iApply big_sepL_fupd.
     iApply (big_sepL_impl with "C"). iIntros "!>" (i fb Hi) "C".
     destruct (Hf i) as [Hn|Hn]; [by eapply lookup_lt_Some| |]; rewrite Hn /=; [done|].
-    iMod (vc_withdraw with "S C") as "[_ >$]". done.
+    iDestruct "C" as "[C _]". iMod (vc_withdraw with "S C") as "[_ >$]". done.
   Qed.
 
   Local Lemma big_sepL_ex_same {A B} (Φ: nat → B → iProp Σ) (xs: list A) (ys: list B) :
@@ -753,7 +753,7 @@ Section lty_forget.
       destruct (psum_proj i s) as [r'|] eqn:Hps; [|by iIntros "_ []"].
       iIntros "O [Rest C]".
       iMod (IH with "O C") as "($ & (%bp & Bp & [%Hbp _]) & _ & %Hw)"; [done|done|].
-      iDestruct "Rest" as (b1 b2) "(B1 & B2 & %Hr & %Hal)".
+      iDestruct "Rest" as (b1 b2) "(B1 & B2 & %Hr & %Hal & _)".
       have Hr' := Hr. destruct Hr' as (H1 & H2 & _).
       iModIntro. iSplitL; [|iSplit; [done|]].
       + iExists (b1 ++ bp ++ b2). rewrite !heap_mapsto_bytes_app H1 Hbp shift_loc_assoc_nat.
@@ -890,7 +890,7 @@ Section lty_forget.
       rewrite (pat_nth_sumany (EL:=ELs)).
       iIntros "O (Rest & _ & C)".
       iMod (IHj with "O C") as "($ & (%bp & Bp & [%Hbp _]) & _ & %Hw)"; [done|done|].
-      iDestruct "Rest" as (b1 b2) "(B1 & B2 & %Hr & %Hal)".
+      iDestruct "Rest" as (b1 b2) "(B1 & B2 & %Hr & %Hal & _)".
       have Hr' := Hr. destruct Hr' as (H1 & H2 & _).
       iModIntro. iSplitL; [|iSplit; [done|]].
       + iExists (b1 ++ bp ++ b2). rewrite !heap_mapsto_bytes_app H1 Hbp shift_loc_assoc_nat.

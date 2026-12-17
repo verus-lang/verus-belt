@@ -47,12 +47,12 @@ Section type_soundness.
 
   Theorem type_soundness `{!typePreG Σ} (main : val) σ t c :
     (∀ `{!typeG Σ}, typed_val main main_type c) →
-    rtc erased_step ([main [exit_cont; exit_cont]%E], (State ∅ false ∅)) (t, σ) →
+    rtc erased_step ([main [exit_cont; exit_cont]%E], (State ∅ false ∅ ∅)) (t, σ) →
     nonracing_threadpool t σ ∧
     (∀ e, e ∈ t → is_Some (to_val e) ∨ reducible e σ).
   Proof.
     intros Hmain Hrtc.
-    cut (adequate NotStuck (main [exit_cont; exit_cont]%E) (State ∅ false ∅) (λ _ _, True)).
+    cut (adequate NotStuck (main [exit_cont; exit_cont]%E) (State ∅ false ∅ ∅) (λ _ _, True)).
     { split. by eapply adequate_nonracing.
       intros. by eapply (adequate_not_stuck _ (main [exit_cont; exit_cont]%E)). }
     apply: lrust_adequacy=>?. iIntros "£ #TIME".
@@ -99,7 +99,7 @@ End type_soundness.
 
 Theorem type_soundness_closed (main : val) σ t c :
   (∀ `{!typeG typeΣ}, typed_val main main_type c) →
-  rtc erased_step ([main [exit_cont; exit_cont]%E], (State ∅ false ∅)) (t, σ) →
+  rtc erased_step ([main [exit_cont; exit_cont]%E], (State ∅ false ∅ ∅)) (t, σ) →
   nonracing_threadpool t σ ∧
   (∀ e, e ∈ t → is_Some (to_val e) ∨ reducible e σ).
 Proof.
@@ -112,7 +112,7 @@ Qed.
     or by an abort, never by UB. *)
 Theorem type_soundness_machine `{!typePreG Σ} (main : val) σ t c :
   (∀ `{!typeG Σ}, typed_val main main_type c) →
-  rtc machine_step ([main [exit_cont; exit_cont]%E], (State ∅ false ∅)) (t, σ) →
+  rtc machine_step ([main [exit_cont; exit_cont]%E], (State ∅ false ∅ ∅)) (t, σ) →
   nonracing_threadpool t σ ∧
   ((∀ e, e ∈ t → is_Some (to_val e)) ∨ aborted_cfg t ∨ ∃ ρ, machine_step (t, σ) ρ).
 Proof.
@@ -123,7 +123,7 @@ Qed.
 
 Theorem type_soundness_machine_closed (main : val) σ t c :
   (∀ `{!typeG typeΣ}, typed_val main main_type c) →
-  rtc machine_step ([main [exit_cont; exit_cont]%E], (State ∅ false ∅)) (t, σ) →
+  rtc machine_step ([main [exit_cont; exit_cont]%E], (State ∅ false ∅ ∅)) (t, σ) →
   nonracing_threadpool t σ ∧
   ((∀ e, e ∈ t → is_Some (to_val e)) ∨ aborted_cfg t ∨ ∃ ρ, machine_step (t, σ) ρ).
 Proof.

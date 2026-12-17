@@ -348,8 +348,8 @@ Section footprints.
 
   Lemma mfp_mapsto1 l b : mfp (l ↦b [b]) (λ k, k = l).
   Proof.
-    exists [MByte l (RSt 0, b)], True%I. split; [apply _|]. split.
-    - rewrite /mown big_sepL_singleton right_id heap_mapsto_bytes_st_vec /heap_mapsto_st_vec
+    exists [MByte l (RSt 0, b)], (loc_in_alloc l). split; [apply _|]. split.
+    - rewrite /mown big_sepL_singleton heap_mapsto_bytes_stw /heap_mapsto_stw /heap_mapsto_st_vec
         big_sepL_singleton shift_loc_0 /heap_mapsto_st. done.
     - iIntros "_ %x %Hx". by apply elem_of_list_singleton in Hx as ->.
   Qed.
@@ -493,17 +493,21 @@ Section footprints.
   Lemma mfpk_gfbytes l fbs : mfpk (gfbytes l fbs) true.
   Proof.
     apply mfpk_big_sepL. intros i [g|b] _; [by apply mfpk_pers; apply _|].
-    exists [MByte (l +ₗ i) (RSt 0, b)], True%I. split; [apply _|]. split; [|by repeat constructor].
-    rewrite /gfb /mown big_sepL_singleton right_id heap_mapsto_bytes_st_vec /heap_mapsto_st_vec
+    exists [MByte (l +ₗ i) (RSt 0, b)], (loc_in_alloc (l +ₗ i)). split; [apply _|].
+    split; [|by repeat constructor].
+    rewrite /gfb /mown big_sepL_singleton heap_mapsto_bytes_stw /heap_mapsto_stw /heap_mapsto_st_vec
       big_sepL_singleton shift_loc_0 /heap_mapsto_st. done.
   Qed.
 
   (** Two points-to of a byte at the same location, in a conjunction, agree. *)
   Lemma mapsto1_and_agree l b b' : l ↦b [b] ∧ l ↦b [b'] ⊢ ⌜b = b'⌝.
   Proof.
-    rewrite !heap_mapsto_bytes_st_vec /heap_mapsto_st_vec !big_sepL_singleton shift_loc_0
-      /heap_mapsto_st.
-    iIntros "H". iDestruct (and_own_discrete_ucmra with "H") as (z) "[Z [%Ha %Hb]]".
+    iIntros "H".
+    iAssert (heap_mapsto_st (RSt 0) l b ∧ heap_mapsto_st (RSt 0) l b')%I with "[H]" as "H".
+    { iSplit; [iDestruct "H" as "[H _]"|iDestruct "H" as "[_ H]"];
+        rewrite heap_mapsto_bytes_stw /heap_mapsto_stw /heap_mapsto_st_vec big_sepL_singleton
+          shift_loc_0; by iDestruct "H" as "[$ _]". }
+    rewrite /heap_mapsto_st. iDestruct (and_own_discrete_ucmra with "H") as (z) "[Z [%Ha %Hb]]".
     iDestruct (own_valid with "Z") as %Hz. iPureIntro.
     have [=] := mel_byte_included_agree l (RSt 0, b) (RSt 0, b') z Hz Ha Hb. done.
   Qed.

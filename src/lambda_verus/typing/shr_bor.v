@@ -48,7 +48,7 @@ Section shr_ty.
     rewrite shr_ty_own_sized. iSplit; [by rewrite Hz|]. iExists [].
     iApply (guards_weaken_rhs_wand with "[]"); [iApply guards_true|].
     iIntros "!> _". rewrite (bytes_frz_plain _ _ _ _ _ Hv) /=. iSplitL; [|by iIntros].
-    rewrite heap_mapsto_bytes_eq /heap_mapsto_bytes_def /heap_mapsto_st_vec /=. iSplit; [done|].
+    rewrite heap_mapsto_bytes_nil. iSplit; [done|].
     iPureIntro. split; [done|]. split; [|rewrite /ty_align in Ha; rewrite Ha; apply loc_aligned_1]. exists v. split; [done|].
     have Hwf := ty_val_wf _ _ _ Hv.
     have Hdec := decode_encode_value _ _ (ty_mty_wf ty) Hwf.

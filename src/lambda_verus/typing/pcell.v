@@ -123,12 +123,16 @@ Section pcell.
 
   Lemma vbytes_own_pcell_gca lm l g γ :
     loc_aligned l (mty_align (ty_vmty (pcell_ty lm) g)) → mty_size (ty_vmty (pcell_ty lm) g) ≠ 0 →
-    gcell_pers g γ (ty_vmty (pcell_ty lm) g) -∗ vbytes_own (pcell_ty lm) l g ∗-∗ gmb_a γ l.
+    gcell_pers g γ (ty_vmty (pcell_ty lm) g) -∗
+      vbytes_own (pcell_ty lm) l g ∗-∗ gmb_a γ l ∗ loc_in_alloc l.
   Proof.
     iIntros (? Hnz) "#[Hreg _]". rewrite vbytes_own_pcell_ty //. iSplit.
-    - iIntros "C". iDestruct (gcont_cell_inv with "C") as (γ') "[Hreg' Ha]".
-      iDestruct (gcell_reg_agree with "Hreg Hreg'") as %[<- _]. by rewrite gcell_mr_nz.
-    - iIntros "Ha". iApply (gcont_cell with "Hreg"). by rewrite gcell_mr_nz.
+    - iIntros "C". iDestruct (gcont_cell_inv with "C") as (γ') "(Hreg' & Ha & Hw)".
+      iDestruct (gcell_reg_agree with "Hreg Hreg'") as %[<- _].
+      rewrite gcell_mr_nz // /gcell_wit decide_False //. iFrame.
+    - iIntros "[Ha #Hw]". iApply (gcont_cell with "Hreg [Ha]").
+      + by rewrite gcell_mr_nz.
+      + by rewrite /gcell_wit decide_False.
   Qed.
 
   (** A guard of the (frozen) bytes of a cell of nonzero size is a guard of its move right. *)
@@ -142,7 +146,7 @@ Section pcell.
     iIntros "[Bytes #Hp']". iDestruct (vbytes_frz_own with "Bytes") as "Bytes".
     iDestruct (vbytes_own_aligned with "Bytes") as %Hal.
     iDestruct (vbytes_own_pcell_gca lm l with "Hp'") as "[H _]"; [done..|].
-    by iApply "H".
+    by iDestruct ("H" with "Bytes") as "[$ _]".
   Qed.
 
   (** A guard of the (frozen) bytes of a cell is a guard of the move right held by its
@@ -207,6 +211,10 @@ Section pcell_contents.
   Lemma pcell_own_blk {𝔄} n (ty: type 𝔄) g x :
     syn_pmeta g = syn_pmeta x → own_blk n (pcell_ty (syn_wlm 𝔄)) g = own_blk n ty x.
   Proof. intros H. by rewrite /own_blk syn_sized_pcell_wlm (pcell_vsize ty g x H). Qed.
+
+  Lemma pcell_own_al {𝔄} (ty: type 𝔄) g x :
+    syn_pmeta g = syn_pmeta x → own_al (pcell_ty (syn_wlm 𝔄)) g = own_al ty x.
+  Proof. intros H. by rewrite !own_al_vmty (pcell_vmty ty g x H). Qed.
 
   (** The value of a pointer to the cell is that of a pointer to its contents. *)
   Lemma pcell_val {𝔄} l (g: ~~(pcellₛ (syn_wlm 𝔄))) (x: ~~𝔄) :
@@ -520,7 +528,7 @@ Section pcell_rules.
       2:{ by rewrite -ty_val_eq (pcell_box_val l fb bs g x Hpm). }
       iFrame "⧖". iSplitL "C"; [|iSplitL].
       + done.
-      + rewrite /= (pcell_own_blk n ty g x Hpm) (pcell_vsize ty g x Hpm) (pcell_vvalid ty l g x Hpm).
+      + rewrite /= (pcell_own_blk n ty g x Hpm) (pcell_own_al ty g x Hpm) (pcell_vsize ty g x Hpm) (pcell_vvalid ty l g x Hpm).
         by iFrame "Free".
       + iNext. rewrite pcell_ty_own. iSplit; last first.
         { iDestruct (syn_vt_own_pmeta with "Vx") as "V'".
@@ -612,7 +620,7 @@ Section pcell_rules.
     rewrite /PCellFromOwn. wp_bind p.
     iApply (wp_wand with "[]"); [by iApply wp_eval_path|]. iIntros (? ->).
     destruct d as [|d]; [done|].
-    iEval (rewrite /= vbytes_frz_sized ?own_blk_sized ty_vsize_sized ty_vvalid_sized) in "Own".
+    iEval (rewrite /= vbytes_frz_sized ?own_blk_sized ?own_al_sized ty_vsize_sized ty_vvalid_sized) in "Own".
     iDestruct "Own" as "(Bytes & Free & Gho)". iDestruct (bytes_frz_own with "Bytes") as "Bytes".
     iDestruct (bytes_own_fval with "Bytes") as %[fv Hfv].
     iDestruct (bytes_own_aligned with "Bytes") as %Hal.
@@ -637,7 +645,8 @@ Section pcell_rules.
     iSplit; [iPureIntro; by eapply syn_val_box_valid|].
     iFrame "⧖". iSplitL "C"; [|iSplitL "Free"].
     - done.
-    - by rewrite ?own_blk_sized ty_vsize_sized ty_vvalid_sized pcell_pair_bsize.
+    - by rewrite ?own_blk_sized ?own_al_sized ty_vsize_sized ty_vvalid_sized pcell_pair_bsize
+        pcell_pair_align.
     - iNext. simpl.
       iSplitR; [iSplit; [iExists γ; rewrite -pcell_ty_vmty Hvm ty_vmty_sized; iFrame "Hreg GI";
         iSplit; [done|]; iPureIntro; by apply (cell_id_sized g x Hid)|by rewrite pcell_vt_own_sized]|].
@@ -683,7 +692,7 @@ Section pcell_rules.
     iSplit. { iPureIntro. by rewrite -ty_val_eq -(pcell_box_val l bs fb g x Hpm). }
     iFrame "⧖S". iSplitL "C"; [done|].
     iSplitL "Free".
-    - rewrite -(pcell_own_blk n ty g x Hpm) -(pcell_vsize ty g x Hpm) -(pcell_vvalid ty l g x Hpm).
+    - rewrite -(pcell_own_blk n ty g x Hpm) -(pcell_own_al ty g x Hpm) -(pcell_vsize ty g x Hpm) -(pcell_vvalid ty l g x Hpm).
       by iFrame "Free".
     - iNext. iDestruct (ty_gho_own_depth_mono ty dq dq dq (S dq) with "Gho") as "[$ _]"; lia.
   Qed.

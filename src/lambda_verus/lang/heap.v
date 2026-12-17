@@ -57,7 +57,11 @@ Class heapGS Σ := HeapGS {
   atomic_lock_ctr_name: gname;
   (** The function heap ([st_fns]): a ghost map with persistent (discarded) fragments. *)
   #[global] heap_fns_inG :: ghost_mapG Σ block (Z * fn_entry);
-  heap_fns_name : gname
+  heap_fns_name : gname;
+  (** The alignments of the allocations ([st_align]) and their base addresses: a ghost map
+      with persistent (discarded) fragments ([alloc_align], [loc_in_alloc]). *)
+  #[global] heap_align_inG :: ghost_mapG Σ block (nat * Z);
+  heap_align_name : gname
 }.
 
 (** The address ranges of different blocks are disjoint: allocations are made at free
@@ -76,18 +80,38 @@ Definition fns_ok (σ : state) : Prop :=
     (∀ b' i, is_Some (σ.(st_mem) !! (b', i)) → i ≠ a) ∧
     (∀ b' a' f', σ.(st_fns) !! b' = Some (a', f') → a = a' → b = b').
 
-(** The freeable map has exactly the bytes of the heap, whose blocks are disjoint; the
-    function heap is well formed. *)
-Definition heap_freeable_rel (σ : state) (hF : heap_freeableUR) : Prop :=
-  addr_disjoint σ.(st_mem) ∧
-  (∀ blk qs, hF !! blk = Some qs →
-    qs.2 ≠ ∅ ∧ ∀ i, is_Some (σ.(st_mem) !! (blk, i)) ↔ is_Some (qs.2 !! i)) ∧
-  fns_ok σ.
+(** Every byte of the heap is at a valid address ([ptr_valid]), and the bytes of a block
+    are at contiguous addresses: allocations are at valid ranges ([AllocS]), and only
+    [AllocS] and [FreeS] (of a whole block) change the domain of the heap. *)
+Definition mem_blocks_ok (σ : state') : Prop :=
+  (∀ l, is_Some (σ !! l) → ptr_valid l) ∧
+  (∀ b i j k, is_Some (σ !! (b, i)) → is_Some (σ !! (b, j)) → i ≤ k ≤ j →
+    is_Some (σ !! (b, k))).
 
-Lemma heap_freeable_rel_empty b : heap_freeable_rel (State ∅ b ∅) ∅.
+(** The map [M] of the allocations records their alignments ([st_align]) and their base
+    addresses: every live byte of a block is at or after its base, and the base byte of a
+    block with a live byte is live (with [mem_blocks_ok], the bytes from the base to a live
+    byte are live). *)
+Definition heap_allocs_ok (σ : state) (M : gmap block (nat * Z)) : Prop :=
+  (λ p, p.1) <$> M = σ.(st_align) ∧
+  ∀ b a z i, M !! b = Some (a, z) → is_Some (σ.(st_mem) !! (b, i)) →
+    z ≤ i ∧ is_Some (σ.(st_mem) !! (b, z)).
+
+(** The freeable map [hF.1] has exactly the bytes of the heap, whose blocks are disjoint, valid
+    and contiguous; the function heap is well formed; the map of the allocations [hF.2]
+    describes the blocks. *)
+Definition heap_freeable_rel (σ : state) (hF : heap_freeableUR * gmap block (nat * Z)) : Prop :=
+  addr_disjoint σ.(st_mem) ∧
+  (∀ blk qs, hF.1 !! blk = Some qs →
+    qs.2 ≠ ∅ ∧ ∀ i, is_Some (σ.(st_mem) !! (blk, i)) ↔ is_Some (qs.2 !! i)) ∧
+  fns_ok σ ∧ mem_blocks_ok σ.(st_mem) ∧ heap_allocs_ok σ hF.2.
+
+Lemma heap_freeable_rel_empty b : heap_freeable_rel (State ∅ b ∅ ∅) (∅, ∅).
 Proof.
   split_and!; [intros ?? i [? Hb]; by rewrite lookup_empty in Hb
-    |intros ?? Hb; by rewrite lookup_empty in Hb|intros ??? Hb; by rewrite lookup_empty in Hb].
+    |intros ?? Hb; by rewrite lookup_empty in Hb|intros ??? Hb; by rewrite lookup_empty in Hb
+    |split; [intros ? [? Hb]|intros ???? [? Hb]]; by rewrite lookup_empty in Hb
+    |split; [by rewrite fmap_empty|intros ???? Hb; by rewrite lookup_empty in Hb]].
 Qed.
 
 (** * The byte region *)
@@ -107,9 +131,25 @@ Section byte_defs.
   Definition heap_mapsto_st_vec (st : lock_state) (l : loc) (bs : list abyte) : iProp Σ :=
     [∗ list] i ↦ b ∈ bs, heap_mapsto_st st (l +ₗ i) b.
 
-  (** The byte points-to: [l ↦b bs] owns the bytes [bs] at [l], [l +ₗ 1], .... *)
+  (** The location [l] is at or after the base address of its allocation (persistent: an
+      allocation keeps its base). With a live byte at [l +ₗ n] ([0 ≤ n]), the bytes from [l]
+      to [l +ₗ n] are live ([heap_ctx_offset_alive]). *)
+  Definition loc_in_alloc (l : loc) : iProp Σ :=
+    ∃ a z, l.1 ↪[heap_align_name]□ (a, z) ∗ ⌜z ≤ l.2⌝.
+
+  (** The allocation witness of the bytes [bs] at [l]: [loc_in_alloc l] when [bs] is not
+      empty. *)
+  Definition heap_wit (l : loc) (bs : list abyte) : iProp Σ :=
+    match bs with [] => True | _ :: _ => loc_in_alloc l end.
+
+  (** The bytes [bs] at [l] with the lock state [st], and their allocation witness. *)
+  Definition heap_mapsto_stw (st : lock_state) (l : loc) (bs : list abyte) : iProp Σ :=
+    heap_mapsto_st_vec st l bs ∗ heap_wit l bs.
+
+  (** The byte points-to: [l ↦b bs] owns the bytes [bs] at [l], [l +ₗ 1], ..., which are in
+      the allocation of [l] ([heap_wit]). *)
   Definition heap_mapsto_bytes_def (l : loc) (bs : list abyte) : iProp Σ :=
-    heap_mapsto_st_vec (RSt 0) l bs.
+    heap_mapsto_stw (RSt 0) l bs.
   Definition heap_mapsto_bytes_aux : seal (@heap_mapsto_bytes_def). Proof. by eexists. Qed.
   Definition heap_mapsto_bytes := unseal heap_mapsto_bytes_aux.
   Definition heap_mapsto_bytes_eq : @heap_mapsto_bytes = @heap_mapsto_bytes_def :=
@@ -220,10 +260,49 @@ Section definitions.
 
   Definition heap_ctx (σ:state) : iProp Σ :=
     (∃ hF, heap_maps_ctx σ.(st_mem)
-         ∗ own heap_freeable_name (● hF)
+         ∗ own heap_freeable_name (● hF.1)
          ∗ ⌜heap_freeable_rel σ hF⌝
          ∗ (match σ.(st_lock) with true => True | false => heap_ato_ctx end)
-         ∗ ghost_map_auth heap_fns_name 1 σ.(st_fns))%I.
+         ∗ ghost_map_auth heap_fns_name 1 σ.(st_fns)
+         ∗ ghost_map_auth heap_align_name 1 hF.2)%I.
+
+  (** The allocation of the block of [l] was made with the alignment [a] (persistent: the
+      entries of [st_align] are never changed). *)
+  Definition alloc_align (l : loc) (a : nat) : iProp Σ := ∃ z, l.1 ↪[heap_align_name]□ (a, z).
+
+  Global Instance alloc_align_persistent l a : Persistent (alloc_align l a).
+  Proof. rewrite /alloc_align. apply _. Qed.
+  Global Instance alloc_align_timeless l a : Timeless (alloc_align l a).
+  Proof. rewrite /alloc_align. apply _. Qed.
+  Global Instance loc_in_alloc_persistent l : Persistent (loc_in_alloc l).
+  Proof. rewrite /loc_in_alloc. apply _. Qed.
+  Global Instance loc_in_alloc_timeless l : Timeless (loc_in_alloc l).
+  Proof. rewrite /loc_in_alloc. apply _. Qed.
+
+  Lemma loc_in_alloc_shift l (i : Z) : 0 ≤ i → loc_in_alloc l -∗ loc_in_alloc (l +ₗ i).
+  Proof. iIntros (?) "(%a & %z & H & %)". iExists a, z. iFrame. iPureIntro. simpl. lia. Qed.
+
+  Global Instance heap_wit_persistent l bs : Persistent (heap_wit l bs).
+  Proof. destruct bs; apply _. Qed.
+  Global Instance heap_wit_timeless l bs : Timeless (heap_wit l bs).
+  Proof. destruct bs; apply _. Qed.
+
+  Lemma heap_wit_length l bs bs' : length bs = length bs' → heap_wit l bs ⊣⊢ heap_wit l bs'.
+  Proof. by destruct bs, bs'. Qed.
+
+  Lemma heap_wit_app l bs1 bs2 :
+    heap_wit l (bs1 ++ bs2) ⊣⊢ heap_wit l bs1 ∗ heap_wit (l +ₗ length bs1) bs2.
+  Proof.
+    destruct bs1 as [|b1 bs1]; simpl.
+    - rewrite ?shift_loc_0_nat ?shift_loc_0. iSplit; [by iIntros "$"|by iIntros "[_ $]"].
+    - iSplit; [|by iIntros "[$ _]"]. iIntros "#H". iSplit; [done|].
+      destruct bs2; [done|]. iApply (loc_in_alloc_shift with "H"). lia.
+  Qed.
+
+  (** The allocation witness of the bytes at [l] (the bytes after [l], [i ≥ 0], are in the
+      allocation of [l]). *)
+  Lemma heap_wit_shift l bs (i : Z) : 0 ≤ i → loc_in_alloc l -∗ heap_wit (l +ₗ i) bs.
+  Proof. iIntros (?) "#H". destruct bs; [done|]. by iApply loc_in_alloc_shift. Qed.
          
 End definitions.
 
@@ -328,7 +407,7 @@ Section heap.
   (** Properties about heap_freeable_rel and heap_freeable *)
   Lemma heap_freeable_rel_None σ l hF :
     (∀ m : Z, σ.(st_mem) !! (l +ₗ m) = None) → heap_freeable_rel σ hF →
-    hF !! l.1 = None.
+    hF.1 !! l.1 = None.
   Proof.
     intros FRESH (_ & REL & _). apply eq_None_not_Some. intros [[q s] [Hsne REL']%REL].
     destruct (map_choose s) as [i []%REL'%not_eq_None_Some]; first done.
@@ -337,7 +416,7 @@ Section heap.
 
   Lemma heap_freeable_is_Some σ hF l n i :
     heap_freeable_rel σ hF →
-    hF !! l.1 = Some (1%Qp, inter (l.2) n) →
+    hF.1 !! l.1 = Some (1%Qp, inter (l.2) n) →
     is_Some (σ.(st_mem) !! (l +ₗ i)) ↔ 0 ≤ i ∧ i < n.
   Proof.
     destruct l as [b j]; rewrite /shift_loc /=. intros (_ & REL & _) Hl.
@@ -382,16 +461,36 @@ Section heap.
     - intros b' i Hs%is_Some_free_mem. by eapply Hna.
   Qed.
 
-  Lemma heap_freeable_rel_init_mem l h n σ:
-    n ≠ O →
+  Lemma heap_freeable_rel_init_mem l h n al σ:
+    n ≠ O → ptr_valid_range l n →
     (∀ m : Z, σ.(st_mem) !! (l +ₗ m) = None) → addr_free σ.(st_mem) l.2 n →
     σ.(st_fns) !! l.1 = None → fn_addrs_free σ l.2 n →
     heap_freeable_rel σ h →
-    heap_freeable_rel (init_mem l n $σ σ)
-                      (<[l.1 := (1%Qp, inter (l.2) n)]> h).
+    heap_freeable_rel (State (init_mem l n σ.(st_mem)) σ.(st_lock) σ.(st_fns)
+                        (<[l.1 := al]> σ.(st_align)))
+                      (<[l.1 := (1%Qp, inter (l.2) n)]> h.1, <[l.1 := (al, l.2)]> h.2).
   Proof.
-    move=> Hvlnil FRESH Hfree Hfb Hfa [Hdisj [REL Hfns]].
-    split; [|split; [|by apply fns_ok_init_mem]].
+    move=> Hvlnil Hvr FRESH Hfree Hfb Hfa [Hdisj [REL [Hfns [[Hval Hcont] [Hal Hbase]]]]].
+    have Hblk : ∀ i, is_Some (σ.(st_mem) !! (l.1, i)) → False.
+    { intros i. replace (l.1,i) with (l +ₗ (i - l.2)) by (rewrite /shift_loc; f_equal; lia).
+      by rewrite FRESH => -[]. }
+    split; [|split; [|split; [by apply (fns_ok_init_mem l n σ)|split; [split|]]]].
+    5:{ split; [by rewrite fmap_insert Hal|]. simpl.
+      intros b a z i. rewrite lookup_insert_Some. intros [[<- [= <- <-]]|[Hb Hbz]] Hi.
+      - apply is_Some_init_mem in Hi as [[_ ?]|Hi]; [|by destruct (Hblk _ Hi)].
+        simpl in *. split; [lia|]. rewrite lookup_init_mem /=; [by eexists|done|lia].
+      - rewrite lookup_init_mem_ne /= in Hi; [|left; simpl; congruence].
+        rewrite lookup_init_mem_ne /=; [|left; simpl; congruence]. by eapply Hbase. }
+    3:{ intros [b i] [[? ?]|Hi]%is_Some_init_mem; simpl in *; [|by apply Hval].
+      move: Hvr. rewrite /ptr_valid /ptr_valid_range /=. lia. }
+    3:{ intros b i j k Hi Hj Hk.
+      destruct (decide (b = l.1)) as [->|Hb].
+      - apply is_Some_init_mem in Hi as [[_ ?]|Hi]; [|by destruct (Hblk _ Hi)].
+        apply is_Some_init_mem in Hj as [[_ ?]|Hj]; [|by destruct (Hblk _ Hj)].
+        simpl in *. rewrite lookup_init_mem //=. lia.
+      - simpl in Hi, Hj |- *. rewrite lookup_init_mem_ne /=; [|left; simpl; congruence].
+        rewrite lookup_init_mem_ne /= in Hi; [|left; simpl; congruence].
+        rewrite lookup_init_mem_ne /= in Hj; [|left; simpl; congruence]. by apply (Hcont _ i j). }
     { intros b1 b2 i H1%is_Some_init_mem H2%is_Some_init_mem; simpl in *.
       destruct H1 as [[-> ?]|H1], H2 as [[-> ?]|H2]; [done| | |by eapply Hdisj].
       - exfalso. rewrite Hfree in H2; [by destruct H2|lia].
@@ -409,15 +508,32 @@ Section heap.
   Qed.
 
   Lemma heap_freeable_rel_free_mem σ hF n l :
-    hF !! l.1 = Some (1%Qp, inter (l.2) n) →
+    hF.1 !! l.1 = Some (1%Qp, inter (l.2) n) →
     heap_freeable_rel σ hF →
-    heap_freeable_rel (free_mem l n $σ σ) (delete (l.1) hF).
+    heap_freeable_rel (free_mem l n $σ σ) (delete (l.1) hF.1, hF.2).
   Proof.
-    intros Hl [Hdisj [REL Hfns]]. split; [|split; [|by apply fns_ok_free_mem]].
+    intros Hl [Hdisj [REL [Hfns [[Hval Hcont] [Hal Hbase]]]]].
+    have Hgone : ∀ i, is_Some (free_mem l n σ.(st_mem) !! (l.1, i)) → False.
+    { intros i Hi. apply is_Some_free_mem in Hi as Hi'.
+      destruct (REL _ _ Hl) as [_ REL']. move: Hi'. rewrite REL' /= => Hi'.
+      destruct (decide (l.2 ≤ i < l.2 + n)).
+      - move: Hi. rewrite lookup_free_mem //. by intros [].
+      - rewrite inter_lookup_None in Hi'; [by destruct Hi'|lia]. }
+    split; [|split; [|split; [by apply fns_ok_free_mem|split; [split|]]]].
+    5:{ split; [done|]. simpl. intros b a z i Hbz Hi.
+      destruct (decide (b = l.1)) as [->|Hb]; [by destruct (Hgone _ Hi)|].
+      have Hb' : l.1 ≠ b by congruence.
+      rewrite lookup_free_mem_ne // in Hi. rewrite lookup_free_mem_ne //. by eapply Hbase. }
     { intros b1 b2 i H1%is_Some_free_mem H2%is_Some_free_mem. by eapply Hdisj. }
-    intros b qs; rewrite lookup_delete_Some=> -[NEQ ?].
-    destruct (REL b qs) as [? REL']; auto.
-    split; [done|]=> i. by rewrite -REL' lookup_free_mem_ne.
+    - intros b qs; rewrite lookup_delete_Some=> -[NEQ ?].
+      destruct (REL b qs) as [? REL']; auto.
+      split; [done|]=> i. by rewrite -REL' lookup_free_mem_ne.
+    - intros l' ?%is_Some_free_mem. by apply Hval.
+    - intros b i j k Hi Hj Hk. destruct (decide (b = l.1)) as [->|Hb].
+      + by destruct (Hgone _ Hi).
+      + have Hb' : l.1 ≠ b by congruence.
+        rewrite lookup_free_mem_ne //. rewrite lookup_free_mem_ne // in Hi.
+        rewrite lookup_free_mem_ne // in Hj. by apply (Hcont _ i j).
   Qed.
 
 
@@ -434,10 +550,23 @@ Section bytes.
   Proof. rewrite /heap_mapsto_st. apply _. Qed.
 
   Global Instance heap_mapsto_bytes_timeless l bs : Timeless (l ↦b bs).
-  Proof. rewrite heap_mapsto_bytes_eq /heap_mapsto_bytes_def /heap_mapsto_st_vec. apply _. Qed.
+  Proof.
+    rewrite heap_mapsto_bytes_eq /heap_mapsto_bytes_def /heap_mapsto_stw /heap_mapsto_st_vec.
+    apply _.
+  Qed.
 
   Lemma heap_mapsto_bytes_nil l : l ↦b [] ⊣⊢ True.
-  Proof. by rewrite heap_mapsto_bytes_eq. Qed.
+  Proof.
+    rewrite heap_mapsto_bytes_eq /heap_mapsto_bytes_def /heap_mapsto_stw /heap_mapsto_st_vec /=.
+    iSplit; [by iIntros|by iIntros "_"].
+  Qed.
+
+  (** The points-to of non-empty bytes gives the allocation witness of their location. *)
+  Lemma heap_mapsto_bytes_in_alloc l bs : bs ≠ [] → l ↦b bs ⊢ l ↦b bs ∗ loc_in_alloc l.
+  Proof.
+    rewrite heap_mapsto_bytes_eq /heap_mapsto_bytes_def /heap_mapsto_stw.
+    destruct bs; [done|]. by iIntros (_) "[$ #$]".
+  Qed.
 
   Lemma heap_mapsto_st_vec_app st l bs1 bs2 :
     heap_mapsto_st_vec st l (bs1 ++ bs2) ⊣⊢
@@ -457,13 +586,17 @@ Section bytes.
 
   Lemma heap_mapsto_bytes_app l bs1 bs2 :
     l ↦b (bs1 ++ bs2) ⊣⊢ l ↦b bs1 ∗ (l +ₗ length bs1) ↦b bs2.
-  Proof. rewrite heap_mapsto_bytes_eq. apply heap_mapsto_st_vec_app. Qed.
+  Proof.
+    rewrite heap_mapsto_bytes_eq /heap_mapsto_bytes_def /heap_mapsto_stw
+      heap_mapsto_st_vec_app heap_wit_app.
+    iSplit; [iIntros "[[$ $] [$ $]]"|iIntros "[[$ $] [$ $]]"].
+  Qed.
 
   Lemma heap_mapsto_bytes_cons l b bs :
     l ↦b (b :: bs) ⊣⊢ l ↦b [b] ∗ (l +ₗ 1) ↦b bs.
   Proof. by rewrite (heap_mapsto_bytes_app l [b] bs). Qed.
 
-  Lemma heap_mapsto_bytes_st_vec l bs : l ↦b bs ⊣⊢ heap_mapsto_st_vec (RSt 0) l bs.
+  Lemma heap_mapsto_bytes_stw l bs : l ↦b bs ⊣⊢ heap_mapsto_stw (RSt 0) l bs.
   Proof. by rewrite heap_mapsto_bytes_eq. Qed.
 
   Local Lemma bown_op (a b : gmap_viewR loc (agreeR (leibnizO bval))) :
@@ -612,9 +745,9 @@ Section bytes.
   (** A change of the byte heap that keeps its domain (and the function heap). *)
   Lemma heap_freeable_rel_dom (σ : state) σA' b' hF :
     (∀ l, is_Some (σ.(st_mem) !! l) ↔ is_Some (σA' !! l)) →
-    heap_freeable_rel σ hF → heap_freeable_rel (State σA' b' σ.(st_fns)) hF.
+    heap_freeable_rel σ hF → heap_freeable_rel (State σA' b' σ.(st_fns) σ.(st_align)) hF.
   Proof.
-    intros Hdom [Hdisj [REL Hfns]]. split_and!; simpl.
+    intros Hdom [Hdisj [REL [Hfns [[Hval Hcont] [Hal Hbase]]]]]. split_and!; simpl.
     - intros b1 b2 i. rewrite -!Hdom. apply Hdisj.
     - intros blk qs Hqs. destruct (REL blk qs Hqs) as [? REL'].
       split; [done|]. intros i. by rewrite -Hdom.
@@ -622,6 +755,8 @@ Section bytes.
       split_and!; simpl; [done|done| | |done].
       + intros i. apply eq_None_not_Some. rewrite -Hdom Hnb. by intros [].
       + intros b'' i. rewrite -Hdom. apply Hna.
+    - split; [intros l; rewrite -Hdom; apply Hval|intros b i j k; rewrite -!Hdom; apply Hcont].
+    - split; [done|]. intros b a z i Hbz. rewrite -!Hdom. by apply (Hbase b a z i Hbz).
   Qed.
 
   Lemma is_Some_mem_write' (σ : state') l bs l' :
@@ -940,26 +1075,28 @@ Section bank.
   Lemma bytes_ctx_lookup σB l bs :
     bytes_ctx σB -∗ l ↦b bs -∗ ⌜mem_range is_reading σB l bs⌝.
   Proof.
-    iIntros "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) Hbs".
-    rewrite heap_mapsto_bytes_st_vec.
+    rewrite heap_mapsto_bytes_stw.
+    iIntros "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) [Hbs _]".
     iDestruct (heap_st_vec_lookup with "H● Hbs") as %Hrd. iPureIntro.
     eapply bank_rel_reading; [done|]. eapply mem_range_impl; [|done]. intros ? ->. by eexists.
   Qed.
 
   Lemma bytes_ctx_lookup_reading σB l bs :
-    bytes_ctx σB -∗ heap_mapsto_st_vec (RSt 1) l bs -∗ ⌜mem_range is_reading_S σB l bs⌝.
+    bytes_ctx σB -∗ heap_mapsto_stw (RSt 1) l bs -∗ ⌜mem_range is_reading_S σB l bs⌝.
   Proof.
-    iIntros "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) Hbs".
+    rewrite /heap_mapsto_stw.
+    iIntros "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) [Hbs _]".
     iDestruct (heap_st_vec_lookup with "H● Hbs") as %Hrd. iPureIntro.
     eapply bank_rel_reading_S; [done|]. eapply mem_range_impl; [|done]. intros ? ->. by eexists.
   Qed.
 
   Lemma bytes_ctx_lookup_1 E σB st l bs :
     ↑naN ⊆ E →
-    bytes_ctx σB -∗ heap_mapsto_st_vec st l bs ={E}=∗
-      ⌜mem_range (.= st) σB l bs⌝ ∗ bytes_ctx σB ∗ heap_mapsto_st_vec st l bs.
+    bytes_ctx σB -∗ heap_mapsto_stw st l bs ={E}=∗
+      ⌜mem_range (.= st) σB l bs⌝ ∗ bytes_ctx σB ∗ heap_mapsto_stw st l bs.
   Proof.
-    iIntros (?) "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) Hbs".
+    rewrite /heap_mapsto_stw.
+    iIntros (?) "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) [Hbs $]".
     iDestruct (heap_st_vec_lookup with "H● Hbs") as %Hrd.
     iMod (bbank_disj with "Entries Hbs") as "(%Hd & Entries & $)"; [done|].
     iModIntro. iSplit; [iPureIntro; by eapply bank_rel_disj|]. iExists σA, M. by iFrame.
@@ -968,10 +1105,10 @@ Section bank.
   Lemma bytes_ctx_read_begin σB l bs :
     bytes_ctx σB -∗ l ↦b bs ==∗
       ⌜mem_range is_reading σB l bs⌝ ∗
-      bytes_ctx (mem_alter ls_inc l (length bs) σB) ∗ heap_mapsto_st_vec (RSt 1) l bs.
+      bytes_ctx (mem_alter ls_inc l (length bs) σB) ∗ heap_mapsto_stw (RSt 1) l bs.
   Proof.
-    iIntros "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) Hbs".
-    rewrite heap_mapsto_bytes_st_vec.
+    rewrite heap_mapsto_bytes_stw /heap_mapsto_stw.
+    iIntros "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) [Hbs $]".
     iMod (heap_st_vec_set _ _ (RSt 1) _ _ bs with "H● Hbs") as "(%Hrd & H● & $)"; [done|].
     have Hrd' : mem_range is_reading σA l bs.
     { eapply mem_range_impl; [|done]. intros ? ->. by eexists. }
@@ -982,12 +1119,12 @@ Section bank.
   Qed.
 
   Lemma bytes_ctx_read_end σB l bs :
-    bytes_ctx σB -∗ heap_mapsto_st_vec (RSt 1) l bs ==∗
+    bytes_ctx σB -∗ heap_mapsto_stw (RSt 1) l bs ==∗
       ⌜mem_range is_reading_S σB l bs⌝ ∗
       bytes_ctx (mem_alter ls_dec l (length bs) σB) ∗ l ↦b bs.
   Proof.
-    iIntros "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) Hbs".
-    rewrite heap_mapsto_bytes_st_vec.
+    rewrite heap_mapsto_bytes_stw /heap_mapsto_stw.
+    iIntros "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) [Hbs $]".
     iMod (heap_st_vec_set _ _ (RSt 0) _ _ bs with "H● Hbs") as "(%Hrd & H● & $)"; [done|].
     have Hrd' : mem_range is_reading_S σA l bs.
     { eapply mem_range_impl; [|done]. intros ? ->. by eexists. }
@@ -1001,10 +1138,10 @@ Section bank.
     ↑naN ⊆ E →
     bytes_ctx σB -∗ l ↦b bs ={E}=∗
       ⌜mem_range (.= RSt 0) σB l bs⌝ ∗
-      bytes_ctx (mem_alter (λ _, WSt) l (length bs) σB) ∗ heap_mapsto_st_vec WSt l bs.
+      bytes_ctx (mem_alter (λ _, WSt) l (length bs) σB) ∗ heap_mapsto_stw WSt l bs.
   Proof.
-    iIntros (?) "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) Hbs".
-    iEval (rewrite heap_mapsto_bytes_st_vec) in "Hbs".
+    rewrite heap_mapsto_bytes_stw /heap_mapsto_stw.
+    iIntros (?) "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) [Hbs $]".
     iMod (bbank_disj with "Entries Hbs") as "(%Hd & Entries & Hbs)"; [done|].
     iMod (heap_st_vec_set _ _ WSt _ _ bs with "H● Hbs") as "(%Hrd & H● & $)"; [done|].
     iModIntro. iSplit; [iPureIntro; by eapply bank_rel_disj|]. iExists _, M. iFrame. iPureIntro.
@@ -1015,12 +1152,12 @@ Section bank.
 
   Lemma bytes_ctx_write_end E σB l bs bs' :
     ↑naN ⊆ E → length bs' = length bs →
-    bytes_ctx σB -∗ heap_mapsto_st_vec WSt l bs ={E}=∗
+    bytes_ctx σB -∗ heap_mapsto_stw WSt l bs ={E}=∗
       ⌜mem_range (.= WSt) σB l bs⌝ ∗ bytes_ctx (mem_write l bs' σB) ∗ l ↦b bs'.
   Proof.
-    iIntros (? Hlen) "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) Hbs".
+    intros ? Hlen. rewrite heap_mapsto_bytes_stw /heap_mapsto_stw (heap_wit_length l bs' bs) //.
+    iIntros "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) [Hbs $]".
     iMod (bbank_disj with "Entries Hbs") as "(%Hd & Entries & Hbs)"; [done|].
-    rewrite heap_mapsto_bytes_st_vec.
     iMod (heap_st_vec_set _ _ (RSt 0) _ _ bs' with "H● Hbs") as "(%Hrd & H● & $)"; [done|].
     iModIntro. iSplit; [iPureIntro; by eapply bank_rel_disj|]. iExists _, M. iFrame.
     iPureIntro. rewrite mem_set_write. split.
@@ -1033,10 +1170,9 @@ Section bank.
     bytes_ctx σB -∗ l ↦b bs ={E}=∗
       ⌜mem_range (.= RSt 0) σB l bs⌝ ∗ bytes_ctx (mem_write l bs' σB) ∗ l ↦b bs'.
   Proof.
-    iIntros (? Hlen) "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) Hbs".
-    iEval (rewrite heap_mapsto_bytes_st_vec) in "Hbs".
+    intros ? Hlen. rewrite !heap_mapsto_bytes_stw /heap_mapsto_stw (heap_wit_length l bs' bs) //.
+    iIntros "(%σA & %M & %Hr & %Hwf & H● & Hbank & Entries) [Hbs $]".
     iMod (bbank_disj with "Entries Hbs") as "(%Hd & Entries & Hbs)"; [done|].
-    rewrite heap_mapsto_bytes_st_vec.
     iMod (heap_st_vec_set _ _ (RSt 0) _ _ bs' with "H● Hbs") as "(%Hrd & H● & $)"; [done|].
     iModIntro. iSplit; [iPureIntro; by eapply bank_rel_disj|]. iExists _, M. iFrame.
     iPureIntro. rewrite mem_set_write. split.
@@ -1088,11 +1224,13 @@ Section bank.
     iMod (guards_open_later with "Guard G") as "Open"; [done|].
     iMod (lc_fupd_elim_laterN with "£1 Open") as ">[P Back]".
     iDestruct ("HP" with "P") as (bs HΦbs) "[Pt Ret]".
-    iEval (rewrite heap_mapsto_bytes_st_vec) in "Pt".
+    iEval (rewrite heap_mapsto_bytes_stw /heap_mapsto_stw) in "Pt".
+    iDestruct "Pt" as "[Pt #Hw]".
     iDestruct (heap_st_vec_lookup with "H● Pt") as %Hrd0.
     have Hrd : mem_range is_reading σA l bs.
     { eapply mem_range_impl; [|done]. intros ? ->. by eexists. }
-    iEval (rewrite -heap_mapsto_bytes_st_vec) in "Pt".
+    iAssert (l ↦b bs)%I with "[Pt]" as "Pt".
+    { rewrite heap_mapsto_bytes_stw /heap_mapsto_stw. iFrame "Pt Hw". }
     iMod ("Back" with "(Ret Pt)") as "G".
     have Hn := HΦ _ HΦbs. subst n.
     set i := fresh (dom M).
@@ -1112,8 +1250,9 @@ Section bank.
     iIntros "!> P". iDestruct ("HP" with "P") as (bs' Hbs') "[Pt _]".
     iExists ((λ b, (RSt 0, b)) <$> bs'). iSplit.
     { iPureIntro. by rewrite length_fmap (HΦ _ Hbs'). }
-    rewrite heap_mapsto_bytes_eq /heap_mapsto_bytes_def /heap_mapsto_st_vec big_sepL_fmap.
-    iFrame "Pt".
+    rewrite heap_mapsto_bytes_eq /heap_mapsto_bytes_def /heap_mapsto_stw /heap_mapsto_st_vec
+      big_sepL_fmap.
+    iDestruct "Pt" as "[$ _]".
   Qed.
 
   Lemma bytes_ctx_read_end_guarded σB i l bs G :
@@ -1159,40 +1298,47 @@ Section bytes_ctx.
   (** ** Allocation and deallocation in the byte region *)
   Lemma heap_alloc_bytes_vs (σ : state') l n :
     (∀ m : Z, σ !! (l +ₗ m) = None) →
-    heap_maps_ctx σ ==∗ heap_maps_ctx (init_mem l n σ) ∗ l ↦b (replicate n Uninit).
+    heap_maps_ctx σ ==∗
+      heap_maps_ctx (init_mem l n σ) ∗ heap_mapsto_st_vec (RSt 0) l (replicate n Uninit).
   Proof.
     revert l. induction n as [|n IH]; iIntros (l Hfresh) "σ".
-    { iFrame. by rewrite heap_mapsto_bytes_nil. }
+    { iFrame. iModIntro. by rewrite /heap_mapsto_st_vec /=. }
     iMod (IH (l +ₗ 1) with "σ") as "[σ Hl]".
     { intros m. rewrite shift_loc_assoc. apply Hfresh. }
     have Hfr : init_mem (l +ₗ 1) n σ !! l = None.
     { rewrite lookup_init_mem_ne /=; last lia. rewrite -(shift_loc_0 l). apply Hfresh. }
     iMod (bytes_ctx_alloc _ _ Uninit with "σ") as "[σ Hb]"; [done|].
-    iModIntro. rewrite /= (heap_mapsto_bytes_cons _ Uninit). iFrame.
-    rewrite heap_mapsto_bytes_eq /heap_mapsto_bytes_def /heap_mapsto_st_vec /=.
-    rewrite shift_loc_0. by iFrame.
+    iModIntro. change (replicate (S n) Uninit) with (Uninit :: replicate n Uninit).
+    rewrite heap_mapsto_st_vec_cons. iFrame.
   Qed.
 
-  Lemma heap_alloc_bytes (σ: state) l n :
-    0 < n →
+  Lemma heap_alloc_bytes (σ: state) l n al :
+    0 < n → ptr_valid_range l (Z.to_nat n) →
     (∀ m, σ.(st_mem) !! (l +ₗ m) = None) → addr_free σ.(st_mem) l.2 (Z.to_nat n) →
     σ.(st_fns) !! l.1 = None → fn_addrs_free σ l.2 (Z.to_nat n) →
+    σ.(st_align) !! l.1 = None →
     heap_ctx σ ==∗
-      heap_ctx (init_mem l (Z.to_nat n) $σ σ) ∗ †l…(Z.to_nat n) ∗
+      heap_ctx (State (init_mem l (Z.to_nat n) σ.(st_mem)) σ.(st_lock) σ.(st_fns)
+        (<[l.1 := al]> σ.(st_align))) ∗ †l…(Z.to_nat n) ∗ alloc_align l al ∗
       l ↦b replicate (Z.to_nat n) Uninit.
   Proof.
-    intros ?????; iDestruct 1 as (hF) "(Hvalσ & HhF & % & ato)".
+    intros ?????? Hnal; iDestruct 1 as (hF) "(Hvalσ & HhF & %REL & ato & Hfns & Hal)".
+    have Hnone : hF.2 !! l.1 = None.
+    { destruct REL as (_ & _ & _ & _ & [Hal _]). by rewrite -Hal lookup_fmap fmap_None in Hnal. }
+    iMod (ghost_map_insert_persist l.1 (al, l.2) with "Hal") as "[Hal #Htok]"; [done|].
     assert (Z.to_nat n ≠ O). { rewrite -(Nat2Z.id 0)=>/Z2Nat.inj. lia. }
     iMod (heap_alloc_bytes_vs _ _ (Z.to_nat n) with "[$Hvalσ]") as "[Hvalσ Hmapsto]"; first done.
-    iMod (own_update _ (● hF) with "HhF") as "[HhF Hfreeable]".
+    iMod (own_update _ (● hF.1) with "HhF") as "[HhF Hfreeable]".
     { apply auth_update_alloc,
         (alloc_singleton_local_update _ (l.1) (1%Qp, inter (l.2) (Z.to_nat n))).
       - eauto using heap_freeable_rel_None.
       - split; first done. apply inter_valid. }
-    iModIntro. iSplitL "Hvalσ HhF ato".
-    { iExists _. iFrame. iPureIntro.
-      auto using heap_freeable_rel_init_mem. }
-    rewrite heap_freeable_eq /heap_freeable_def //. iFrame.
+    iModIntro. iSplitL "Hvalσ HhF ato Hfns Hal".
+    { iExists (_, _). iFrame. iPureIntro.
+      by apply (heap_freeable_rel_init_mem l hF (Z.to_nat n) al σ). }
+    rewrite heap_freeable_eq /heap_freeable_def heap_mapsto_bytes_stw /heap_mapsto_stw //.
+    iFrame. iSplit; [by iExists l.2|]. destruct (Z.to_nat n); [done|].
+    rewrite /heap_wit /loc_in_alloc. iExists al, l.2. iFrame "Htok". iPureIntro. lia.
   Qed.
 
   (** Two allocated bytes at the same address are at the same location: the blocks are
@@ -1207,6 +1353,37 @@ Section bytes_ctx.
     destruct REL as [Hdisj _]. by eapply (Hdisj _ _ a1); [rewrite H1|rewrite H2].
   Qed.
 
+  (** The alignment of an allocation is that of the state. *)
+  Lemma heap_align_lookup σ l a : heap_ctx σ -∗ alloc_align l a -∗ ⌜σ.(st_align) !! l.1 = Some a⌝.
+  Proof.
+    iDestruct 1 as (hF) "(_ & _ & %REL & _ & _ & Hal)". iIntros "(%z & Ha)".
+    iDestruct (ghost_map_lookup with "Hal Ha") as %Hl. iPureIntro.
+    destruct REL as (_ & _ & _ & _ & [<- _]). by rewrite lookup_fmap Hl.
+  Qed.
+
+  (** The bytes between a location in its allocation and a live byte after it are live. *)
+  Lemma heap_ctx_offset_alive σ l (n : Z) ab :
+    0 ≤ n → heap_ctx σ -∗ loc_in_alloc l -∗ (l +ₗ n) ↦b [ab] -∗
+      ⌜∀ i, 0 ≤ i ≤ n → is_Some (σ.(st_mem) !! (l +ₗ i))⌝.
+  Proof.
+    iIntros (?). iDestruct 1 as (hF) "(HB & _ & %REL & _ & _ & Hal)".
+    iIntros "(%a & %z & Ha & %Hz) H".
+    iDestruct (ghost_map_lookup with "Hal Ha") as %Hl.
+    iDestruct (bytes_ctx_lookup with "HB H") as %[[? [Hn _]] _].
+    iPureIntro. destruct REL as (_ & _ & _ & [_ Hcont] & [_ Hbase]). intros i ?.
+    have Hn' : is_Some (σ.(st_mem) !! (l.1, l.2 + n)) by rewrite /shift_loc in Hn; rewrite Hn.
+    destruct (Hbase _ _ _ _ Hl Hn') as [_ Hz'].
+    rewrite /shift_loc. apply (Hcont _ z (l.2 + n)); [done|done|lia].
+  Qed.
+
+  (** An allocated byte is at a valid address ([mem_blocks_ok]). *)
+  Lemma heap_ctx_ptr_valid σ l ab : heap_ctx σ -∗ l ↦b [ab] -∗ ⌜ptr_valid l⌝.
+  Proof.
+    iDestruct 1 as (hF) "(HB & _ & %REL & _)". iIntros "H".
+    iDestruct (bytes_ctx_lookup with "HB H") as %[[? [H _]] _].
+    iPureIntro. destruct REL as (_ & _ & _ & [Hval _] & _). apply Hval. rewrite H. by eexists.
+  Qed.
+
   Lemma heap_free_bytes_vs (σ : state') l bs E :
     ↑naN ⊆ E →
     heap_maps_ctx σ -∗ l ↦b bs ={E}=∗ heap_maps_ctx (free_mem l (length bs) σ).
@@ -1214,8 +1391,9 @@ Section bytes_ctx.
     iIntros (?). iInduction bs as [|b bs] "IH" forall (l); iIntros "σ Hbs"; [by iFrame|].
     rewrite heap_mapsto_bytes_cons. iDestruct "Hbs" as "[Hb Hbs]".
     iMod ("IH" with "σ Hbs") as "σ".
-    rewrite heap_mapsto_bytes_eq /heap_mapsto_bytes_def /heap_mapsto_st_vec /= shift_loc_0.
-    iDestruct "Hb" as "[Hb _]".
+    rewrite heap_mapsto_bytes_eq /heap_mapsto_bytes_def /heap_mapsto_stw /heap_mapsto_st_vec /=
+      shift_loc_0.
+    iDestruct "Hb" as "[[Hb _] _]".
     iMod (bytes_ctx_dealloc with "σ Hb") as "[%Hl σ]"; [done|].
     by iFrame.
   Qed.
@@ -1239,7 +1417,7 @@ Section bytes_ctx.
     iMod (own_update_2 with "HhF Hf") as "HhF".
     { apply auth_update_dealloc, (delete_singleton_local_update _ _ _). }
     iModIntro; subst. repeat iSplit;  eauto using heap_freeable_is_Some.
-    iExists _. subst. rewrite Nat2Z.id. iFrame.
+    iExists (delete l.1 hF.1, hF.2). subst. rewrite Nat2Z.id. iFrame.
     eauto using heap_freeable_rel_free_mem.
   Qed.
 
@@ -1301,14 +1479,14 @@ Section fn_heap_lemmas.
   Lemma heap_fe_alloc σ b a fe :
     block_unused σ b → fn_addr_ok σ a →
     heap_ctx σ ==∗
-      heap_ctx (State σ.(st_mem) σ.(st_lock) (<[b := (a, fe)]> σ.(st_fns))) ∗
+      heap_ctx (State σ.(st_mem) σ.(st_lock) (<[b := (a, fe)]> σ.(st_fns)) σ.(st_align)) ∗
       b ↪[heap_fns_name]□ (a, fe).
   Proof.
     intros (Hb & Hbm & Hbf) (Hav & Ham & Haf).
-    iDestruct 1 as (hF) "(HB & HhF & %REL & ato & Hfns)".
+    iDestruct 1 as (hF) "(HB & HhF & %REL & ato & Hfns & Hal)".
     iMod (ghost_map_insert_persist b (a, fe) with "Hfns") as "[Hfns Hf]"; [done|].
     iModIntro. iFrame "Hf". iExists hF. iFrame. iPureIntro.
-    destruct REL as (Hdisj & REL & Hfns). split_and!; [done|done|]. simpl.
+    destruct REL as (Hdisj & REL & Hfns & Hblk & Hallocs). split_and!; [done|done| |done|done]. simpl.
     intros b0 a0 f0. rewrite lookup_insert_Some. intros [[<- [= <- <-]]|[Hne Hb0]].
     - split_and!; [done|done|done|by intros b' i ?%Ham|].
       intros b' a' f'. rewrite lookup_insert_Some. intros [[<- _]|[Hne' Hb']] Heq; [done|].
@@ -1324,20 +1502,20 @@ Section fn_heap_lemmas.
   Lemma heap_fn_alloc σ b a f :
     block_unused σ b → fn_addr_ok σ a →
     heap_ctx σ ==∗
-      heap_ctx (State σ.(st_mem) σ.(st_lock) (<[b := (a, FEFn f)]> σ.(st_fns))) ∗ (b, a) ↦ᶠ f.
+      heap_ctx (State σ.(st_mem) σ.(st_lock) (<[b := (a, FEFn f)]> σ.(st_fns)) σ.(st_align)) ∗ (b, a) ↦ᶠ f.
   Proof. apply heap_fe_alloc. Qed.
 
   (** A new vtable [vt], in an unused block, at an address available for functions. *)
   Lemma heap_vt_alloc σ b a vt :
     block_unused σ b → fn_addr_ok σ a →
     heap_ctx σ ==∗
-      heap_ctx (State σ.(st_mem) σ.(st_lock) (<[b := (a, FEVt vt)]> σ.(st_fns))) ∗ (b, a) ↦ᵛᵗ vt.
+      heap_ctx (State σ.(st_mem) σ.(st_lock) (<[b := (a, FEVt vt)]> σ.(st_fns)) σ.(st_align)) ∗ (b, a) ↦ᵛᵗ vt.
   Proof. apply heap_fe_alloc. Qed.
 
   Lemma heap_fe_lookup σ b e :
     heap_ctx σ -∗ b ↪[heap_fns_name]□ e -∗ ⌜σ.(st_fns) !! b = Some e⌝.
   Proof.
-    iDestruct 1 as (hF) "(_ & _ & _ & _ & Hfns)". iIntros "Hf".
+    iDestruct 1 as (hF) "(_ & _ & _ & _ & Hfns & _)". iIntros "Hf".
     iApply (ghost_map_lookup with "Hfns Hf").
   Qed.
 
@@ -1358,7 +1536,7 @@ Section fn_heap_lemmas.
   Proof.
     iIntros "Hσ Hf". iDestruct (heap_fe_lookup with "Hσ Hf") as %Hl.
     iDestruct "Hσ" as (hF) "(_ & _ & %REL & _)". iPureIntro.
-    destruct REL as (_ & _ & Hfns). by destruct (Hfns _ _ _ Hl) as (_ & Hv & _).
+    destruct REL as (_ & _ & Hfns & _). by destruct (Hfns _ _ _ Hl) as (_ & Hv & _).
   Qed.
 
   (** A function address is valid. *)
@@ -1377,7 +1555,7 @@ Section fn_heap_lemmas.
     iIntros "Hσ Hf1 Hf2". iDestruct (heap_fe_lookup with "Hσ Hf1") as %H1.
     iDestruct (heap_fe_lookup with "Hσ Hf2") as %H2.
     iDestruct "Hσ" as (hF) "(_ & _ & %REL & _)". iPureIntro. intros Ha.
-    destruct REL as (_ & _ & Hfns). destruct (Hfns _ _ _ H1) as (_ & _ & _ & _ & Hd).
+    destruct REL as (_ & _ & Hfns & _). destruct (Hfns _ _ _ H1) as (_ & _ & _ & _ & Hd).
     have Hb := Hd _ _ _ H2 Ha. destruct l1 as [b1 a1], l2 as [b2 a2]; simpl in *. subst.
     rewrite H1 in H2. by simplify_eq.
   Qed.
@@ -1397,7 +1575,7 @@ Section fn_heap_lemmas.
     iIntros "Hσ Hf Hb". iDestruct (heap_fn_lookup with "Hσ Hf") as %H1.
     iDestruct "Hσ" as (hF) "(HB & _ & %REL & _)".
     iDestruct (bytes_ctx_lookup with "HB Hb") as %[[? [H2 _]] _]. iPureIntro.
-    destruct REL as (_ & _ & Hfns). destruct (Hfns _ _ _ H1) as (_ & _ & _ & Hna & _).
+    destruct REL as (_ & _ & Hfns & _). destruct (Hfns _ _ _ H1) as (_ & _ & _ & Hna & _).
     intros Heq. apply (Hna l2.1 l2.2); [|done]. rewrite -surjective_pairing H2. by eexists.
   Qed.
 End fn_heap_lemmas.

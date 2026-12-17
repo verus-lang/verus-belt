@@ -471,8 +471,8 @@ Section minirust_ops.
     intros Ho Hf Hg.
     eapply (type_bin_op_instr ptr_ty ptr_ty ty _ (λ l1 l2, f (Z.compare l1.2 l2.2)) (λ _ _, True));
       [|exact Hg|done].
-    intros l1 l2 w1 w2 [-> _]%ptr_ty_val_inv [-> _]%ptr_ty_val_inv _. eexists.
-    split; [by apply pure_ord|apply Hf].
+    intros l1 l2 w1 w2 [-> ?]%ptr_ty_val_inv [-> ?]%ptr_ty_val_inv _. eexists.
+    split; [apply pure_ord; [done|by apply addr_cmp_valid]|apply Hf].
   Qed.
 
   Local Lemma type_ptr_bool_instr op o (f: comparison → bool) p1 p2 E L I :
@@ -586,9 +586,10 @@ Section minirust_ops.
     eapply (type_bin_op_instr (rptr_ty MKLen) (rptr_ty MKLen) ty _ (λ x1 x2, f (wptr_cmp x1 x2))
       (λ _ _, True)); [|exact Hg|done].
     intros [l1 pm1] [l2 pm2] w1 w2 Hw1 Hw2 _. rewrite -ty_val_eq in Hw1. rewrite -ty_val_eq in Hw2.
-    apply syn_val_rptr in Hw1 as (Hk1 & -> & _ & _). apply syn_val_rptr in Hw2 as (Hk2 & -> & _ & _).
+    apply syn_val_rptr in Hw1 as (Hk1 & -> & ? & _). apply syn_val_rptr in Hw2 as (Hk2 & -> & ? & _).
     destruct pm1, pm2; simpl in Hk1, Hk2; try done. eexists.
-    split; [by apply pure_ord|apply Hf].
+    split; [apply (pure_ord _ o _ _ (wptr_cmp (l1, PMLen n) (l2, PMLen n0))); [done|]|apply Hf].
+    simpl. rewrite addr_cmp_valid //=. rewrite /wptr_cmp /=. by destruct (l1.2 ?= l2.2).
   Qed.
 
   (** A Boolean comparison ([f] of the [ord_result] of [op]) of wide raw pointers. *)
@@ -667,8 +668,10 @@ Section minirust_ops.
       (λ post '-[l], post -[l.2]).
   Proof.
     eapply (type_un_op_instr ptr_ty (int_ty usize) _ (λ l, l.2) (λ _, True)); [|done|done].
-    intros l w [-> Hl]%ptr_ty_val_inv _. eexists. split; [done|]. apply int_ty_val.
-    move: Hl. rewrite /ptr_valid /ptr_valid_range /int_in_range /=. lia.
+    intros l w [-> Hl]%ptr_ty_val_inv _.
+    have ? : int_in_range usize l.2.
+    { move: Hl. rewrite /ptr_valid /ptr_valid_range /int_in_range /=. lia. }
+    eexists. split; [by rewrite /= decide_True|]. by apply int_ty_val.
   Qed.
 
   (** [GetThinPointer] of a raw pointer: its address, a thin raw pointer. *)
@@ -777,11 +780,11 @@ Section minirust_ops.
   Qed.
 
   Local Transparent freeable_sz.
-  Local Lemma freeable_sz_alive σ n (sz: nat) l i :
-    0 ≤ i < sz → heap_ctx σ -∗ freeable_sz n sz l -∗ ⌜loc_alive σ (l +ₗ i)⌝.
+  Local Lemma freeable_sz_alive σ n (sz al: nat) l i :
+    0 ≤ i < sz → heap_ctx σ -∗ freeable_sz n sz al l -∗ ⌜loc_alive σ (l +ₗ i)⌝.
   Proof.
     iIntros (Hi) "σ F". rewrite /freeable_sz. destruct sz as [|sz]; [lia|].
-    destruct n as [|n]; [done|]. by iApply (heap_freeable_alive with "σ F").
+    destruct n as [|n]; [done|]. iDestruct "F" as "[F _]". by iApply (heap_freeable_alive with "σ F").
   Qed.
   Local Opaque freeable_sz.
 
@@ -791,7 +794,7 @@ Section minirust_ops.
       ⌜∀ i, 0 ≤ i < ty_bsize ty → loc_alive σ (x.1.1 +ₗ i)⌝.
   Proof.
     iIntros "σ Own". destruct d as [|d]; [done|].
-    iDestruct "Own" as "(_ & (F & _) & _)". rewrite own_blk_sized ty_vsize_sized.
+    iDestruct "Own" as "(_ & (F & _) & _)". rewrite own_blk_sized ?own_al_sized ty_vsize_sized.
     iIntros (i Hi). by iApply (freeable_sz_alive with "σ F").
   Qed.
 

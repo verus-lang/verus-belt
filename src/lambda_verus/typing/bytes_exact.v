@@ -43,11 +43,46 @@ Section bytes_exact.
 
   (** ** Byte cells of nodes (used by the nodes of [typing/ltype.v]) *)
 
+  (** The allocation witness of an enum at [l], unless it is zero-sized (for the in-bounds
+      offsets of the reads of its discriminator, [discr_expr]). *)
+  Definition enum_wit (EL: enum_layout) (𝔅l: syn_typel) (l: loc) : iProp Σ :=
+    ⌜enum_size EL 𝔅l ≠ 0%nat⌝ → loc_in_alloc l.
+
+  Global Instance enum_wit_persistent EL 𝔅l l : Persistent (enum_wit EL 𝔅l l).
+  Proof. apply _. Qed.
+  Global Instance enum_wit_timeless EL 𝔅l l : Timeless (enum_wit EL 𝔅l l).
+  Proof. apply _. Qed.
+
+  Lemma enum_wit_bkfbytes EL 𝔅l bk l fbs :
+    length fbs = enum_size EL 𝔅l → bkfbytes bk l fbs ⊢ bkfbytes bk l fbs ∗ enum_wit EL 𝔅l l.
+  Proof.
+    intros Hl. destruct fbs as [|fb fbs].
+    - iIntros "$" (H). iExFalso. iPureIntro. simpl in Hl. lia.
+    - rewrite {1}bkfbytes_in_alloc //. iIntros "[$ #W]". by iIntros (_).
+  Qed.
+
+  Lemma enum_wit_gfbytes EL 𝔅l l fbs :
+    length fbs = enum_size EL 𝔅l → gfbytes l fbs ⊢ gfbytes l fbs ∗ enum_wit EL 𝔅l l.
+  Proof. intros Hl. rewrite -!(bkfbytes_nil l fbs). by apply enum_wit_bkfbytes. Qed.
+
+  (** A read of positive size of the bytes of an enum at a variant gives the witness. *)
+  Lemma enum_wit_read EL 𝔅l (i: fin (length 𝔅l)) b1 b2 pb l off it z :
+    enum_rest_ok EL 𝔅l i b1 b2 → length pb = syn_bsize (𝔅l !!ₗ i) → (0 < int_size it)%nat →
+    bytes_reader (b1 ++ pb ++ b2) off it = Some z → enum_wit EL 𝔅l l ⊢ loc_in_alloc l.
+  Proof.
+    intros (_ & Hsz & _) Hpb Hp Hz. have := bytes_reader_length _ _ _ _ Hz Hp.
+    rewrite !length_app. iIntros (?) "W". iApply "W". iPureIntro. lia.
+  Qed.
+
   (** The rest at the bytes [b1] and [b2]. *)
   Definition enum_rest_at (EL: enum_layout) (𝔅l: syn_typel) (i: fin (length 𝔅l)) (l: loc)
       (b1 b2: list abyte) : iProp Σ :=
     l ↦b b1 ∗ (l +ₗ (enum_off EL 𝔅l i + syn_bsize (𝔅l !!ₗ i))%nat) ↦b b2 ∗
-      ⌜enum_rest_ok EL 𝔅l i b1 b2⌝ ∗ ⌜loc_aligned l (syn_align (enumₛ EL 𝔅l))⌝.
+      ⌜enum_rest_ok EL 𝔅l i b1 b2⌝ ∗ ⌜loc_aligned l (syn_align (enumₛ EL 𝔅l))⌝ ∗
+      enum_wit EL 𝔅l l.
+
+  Lemma enum_rest_at_wit EL 𝔅l i l b1 b2 : enum_rest_at EL 𝔅l i l b1 b2 ⊢ enum_wit EL 𝔅l l.
+  Proof. iIntros "(_ & _ & _ & _ & $)". Qed.
 
   Definition union_rest_at (UL: union_layout) (𝔅l: syn_typel) (i: fin (length 𝔅l)) (l: loc)
       (b1 b2: list abyte) : iProp Σ :=
@@ -126,13 +161,15 @@ Section bytes_exact.
       destruct Hfb' as (b1 & fp & b2 & -> & Hr & Hp).
       destruct (Hcells fv Hfv) as (fv' & Hfv' & Hc).
       have Hr' := Hr. destruct Hr' as (H1 & H2 & Hd). have Hlp := syn_fbytes_length _ _ _ Hp.
+      iDestruct (enum_wit_gfbytes EL 𝔄l with "Hfbs") as "[Hfbs #W]".
+      { rewrite !length_app !length_fmap Hlp. lia. }
       iEval (rewrite !gfbytes_app !gfbytes_bytes !length_fmap H1 Hlp shift_loc_assoc_nat) in "Hfbs".
       iDestruct "Hfbs" as "(B1 & Bp & B2)". iEval (rewrite Hc) in "C".
-      iExists b1, b2, fp. iSplit; [done|]. iFrame "B1 B2". iSplit; [by iPureIntro|].
+      iExists b1, b2, fp. iSplit; [done|]. iFrame "B1 B2 W". iSplit; [by iPureIntro|].
       iSplit; [by rewrite ty_align_eq|].
       iExists R, fv'. iFrame "Bp C". iPureIntro. split_and!; [|done|done].
       by rewrite ty_fbytes_syn.
-    - iIntros "(%b1 & %b2 & %fp & -> & (B1 & B2 & %Hr & %Hal) &
+    - iIntros "(%b1 & %b2 & %fp & -> & (B1 & B2 & %Hr & %Hal & _) &
         [_ (%R & %fv' & Bp & (%Hp & %HR & %Hfv') & C)])".
       rewrite ty_fbytes_syn in Hp.
       have Hr' := Hr. destruct Hr' as (H1 & H2 & Hd). have Hlp := syn_fbytes_length _ _ _ Hp.

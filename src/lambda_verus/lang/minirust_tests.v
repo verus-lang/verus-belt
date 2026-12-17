@@ -89,8 +89,10 @@ Section tests.
     { econstructor; [lia|done|]. constructor. apply (bool_decide_unpack _); by vm_compute. }
     wp_bind (Store _ _ _ _). iApply (wp_store_na with "Hl"); [done..|].
     iIntros "!> Hl". wp_seq.
+    iDestruct (heap_mapsto_bytes_in_alloc with "Hl") as "[Hl #Hw]".
+    { intros Heq. apply (f_equal length) in Heq. vm_compute in Heq. lia. }
     iApply (wp_get_discr _ _ _ _ _ _ [(0%nat, encode_value opt_mty (VVariant 1 (VInt 42)))]
-      with "[Hl]"); [apply opt_mty_wf|done|by vm_compute| |].
+      with "Hw [Hl]"); [apply opt_mty_wf|done|by vm_compute| |].
     - by rewrite /chunks_own /= shift_loc_0 right_id.
     - iIntros "Hl". iApply "HΦ". by rewrite /chunks_own /= shift_loc_0 right_id.
   Qed.
@@ -286,8 +288,10 @@ Section niche_tests.
     { econstructor; [lia|done|]. constructor. }
     wp_bind (Store _ _ _ _). iApply (wp_store_na with "Hl"); [done..|].
     iIntros "!> Hl". wp_seq.
+    iDestruct (heap_mapsto_bytes_in_alloc with "Hl") as "[Hl #Hw]".
+    { intros Heq. apply (f_equal length) in Heq. vm_compute in Heq. lia. }
     iApply (wp_get_discr _ _ _ _ _ _ [(0%nat, encode_value optb_mty (VVariant 1 (VBool true)))]
-      with "[Hl]"); [apply optb_wf|done|by vm_compute| |].
+      with "Hw [Hl]"); [apply optb_wf|done|by vm_compute| |].
     - by rewrite /chunks_own /= shift_loc_0 right_id.
     - iIntros "Hl". iApply "HΦ". by rewrite /chunks_own /= shift_loc_0 right_id.
   Qed.
@@ -313,7 +317,9 @@ Section niche_tests.
     have Hlenc : length enc = PTR_SIZE by rewrite /enc length_encode_value.
     wp_bind (Store _ _ _ _). iApply (wp_store_na with "Hl"); [done..|].
     iIntros "!> Hl". wp_seq.
-    iApply (wp_get_discr _ _ _ _ _ _ [(0%nat, enc)] 1 with "[Hl]"); [apply optp_mty_wf|done| | |].
+    iDestruct (heap_mapsto_bytes_in_alloc _ enc with "Hl") as "[Hl #Hw]".
+    { intros Heq. rewrite Heq /= in Hlenc. have := PTR_SIZE_pos. lia. }
+    iApply (wp_get_discr _ _ _ _ _ _ [(0%nat, enc)] 1 with "Hw [Hl]"); [apply optp_mty_wf|done| | |].
     - rewrite -Hd. apply discr_eval_agree. intros off it Hr. simpl in Hr.
       apply elem_of_list_singleton in Hr as [= -> ->]. rewrite /= decide_True; [|simpl; lia].
       done.
@@ -443,23 +449,30 @@ End union_tests.
 Section ptr_cmp_tests.
   Context `{!lrustGS Σ}.
 
+  Local Lemma ptr_valid_small b a : 0 < a < 2 ^ 31 → ptr_valid (b, a).
+  Proof.
+    intros. have := int_in_range_isize_small a ltac:(lia). have := int_modulus_pos usize.
+    rewrite /ptr_valid /ptr_valid_range /int_in_range /int_modulus /isize /usize /=.
+    intros Hm Ha. have := Z.div_lt _ 2 Hm ltac:(lia). lia.
+  Qed.
+
   (** Pointers into different blocks at the same address are equal (in a reachable state,
       at most one of them is live: allocations are disjoint). *)
   Lemma test_ptr_eq_blocks E :
     ⊢ WP BinOp EqOp (MLit (VPtr (2%positive, 16))) (MLit (VPtr (3%positive, 16))) @ E
       {{ v, ⌜v = MLitV (VBool true)⌝ }}.
-  Proof. wp_pure _. done. Qed.
+  Proof. wp_pure _; [split; apply ptr_valid_small; lia|]. done. Qed.
 
   Lemma test_ptr_lt_blocks E :
     ⊢ WP BinOp LtOp (MLit (VPtr (3%positive, 8))) (MLit (VPtr (2%positive, 16))) @ E
       {{ v, ⌜v = MLitV (VBool true)⌝ }}.
-  Proof. wp_pure _. done. Qed.
+  Proof. wp_pure _; [split; apply ptr_valid_small; lia|]. done. Qed.
 
   Lemma test_wptr_cmp E :
     ⊢ WP BinOp CmpOp (MLit (VTuple [VPtr (2%positive, 8); VInt 3]))
         (MLit (VTuple [VPtr (2%positive, 8); VInt 5])) @ E
       {{ v, ⌜v = MLitV (VInt (-1))⌝ }}.
-  Proof. wp_pure _. done. Qed.
+  Proof. wp_pure _; [split; apply ptr_valid_small; lia|]. done. Qed.
 End ptr_cmp_tests.
 
 (** Pointers without provenance ([addr_ptr], MiniRust's [PointerWithoutProvenance]). *)

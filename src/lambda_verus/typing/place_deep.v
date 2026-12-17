@@ -239,9 +239,9 @@ Section sum_deep.
       iMod (uniq_payload_run with "Aty B Pl") as "(B & #⧖' & Gho1 & Pt1)"; [solve_ndisj|].
       rewrite rbytes_sized. iApply (wp_get_discr_cbytes with "Pt1"). iIntros "Pt1".
       iEval (rewrite (cbytes_sum _ j (tyl +!! j))) in "Pt1". iDestruct "Pt1" as "(ERest & Pay)".
-      iDestruct "ERest" as (b1 b2) "(B1 & B2 & %Hr & %Hal)".
+      iDestruct "ERest" as (b1 b2) "(B1 & B2 & %Hr & %Hal & #Wt)".
       iSpecialize ("CloseB" $! (pinj j a) dh gh with "[%] [B1 B2 Pay Gho1] ⧗1"); [apply syn_pmeta_eq_sized| |].
-      { iNext. iFrame "⧖' Gho1". rewrite rbytes_sized (cbytes_sum _ j (tyl +!! j)). by iFrame. }
+      { iNext. iFrame "⧖' Gho1". rewrite rbytes_sized (cbytes_sum _ j (tyl +!! j)). by iFrame "∗ #". }
       iMod (fupd_mask_mono with "CloseB") as "[Body A]"; [solve_ndisj|].
       iMod (fupd_mask_mono with "(Back2 A B)") as "G'"; [solve_ndisj|].
       iMod (cpd_unfold_uniq lt' κ (pctx_hξi K x₀) (pinj j a) r' dh gh tid lK

@@ -181,9 +181,9 @@ Section slice_own_rules.
     wp_bind (Proj _ _).
     eapply (tac_wp_pure []); [apply (pure_proj 0 [VPtr l; VInt (Z.of_nat (length xs))] (VPtr l))|done|tc_solve|].
     simpl. iApply wp_value.
-    rewrite own_blk_slice slice_ty_vsize freeable_sz_full.
+    rewrite own_blk_slice slice_ty_vsize own_al_nodyn // freeable_sz_full slice_ty_align.
     iApply (wp_delete_bytes bs with "[Hbs Free]");
-      [solve_ndisj|by rewrite Hlen /ty_bsize Nat2Z.inj_mul|apply (mty_align_pow2 _ (ty_mty_wf ty))|done|..].
+      [solve_ndisj|by rewrite Hlen /ty_bsize Nat2Z.inj_mul|apply (mty_align_pow2 _ (ty_mty_wf ty))|..].
     { iFrame "Hbs". rewrite Hlen. iDestruct "Free" as "[$|%Hz]"; iRight; iPureIntro.
       rewrite Nat2Z.inj_mul in Hz. exact Hz. }
     iIntros "!> _". iExists -[]. iFrame "L I". iSplit; [done|].

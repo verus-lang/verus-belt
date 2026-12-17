@@ -440,30 +440,43 @@ Global Instance pure_eq_bool b1 b2 :
     (MLit (VBool (bool_decide (b1 = b2)))).
 Proof. rewrite -(bool_decide_ext _ _ (bool_to_Z_inj b1 b2)) -ord_result_eq. by apply pure_ord. Qed.
 
-(** The comparisons of thin pointers: by their addresses (MiniRust's [compare_ptr]). *)
+(** The comparisons of thin pointers at valid addresses: by their addresses (MiniRust's
+    [compare_ptr]). *)
+Lemma pure_ord_ptr op o l1 l2 φ c :
+  bin_op_ord op = Some o → (φ → ptr_valid l1 ∧ ptr_valid l2) →
+  ord_result o (Z.compare l1.2 l2.2) = c →
+  PureExec φ 1 (BinOp op (MLit (VPtr l1)) (MLit (VPtr l2))) (MLit c).
+Proof.
+  intros Ho Hv <- Hφ. destruct (Hv Hφ). apply (pure_ord _ o); [done|by apply addr_cmp_valid|done].
+Qed.
+
 Global Instance pure_ptr_ord op o l1 l2 :
   TCEq (bin_op_ord op) (Some o) →
-  PureExec True 1 (BinOp op (MLit (VPtr l1)) (MLit (VPtr l2)))
+  PureExec (ptr_valid l1 ∧ ptr_valid l2) 1 (BinOp op (MLit (VPtr l1)) (MLit (VPtr l2)))
     (MLit (ord_result o (Z.compare l1.2 l2.2))).
-Proof. rewrite TCEq_eq. intros. by apply pure_ord. Qed.
+Proof. rewrite TCEq_eq. intros. by apply (pure_ord_ptr _ o). Qed.
 
 Global Instance pure_ptr_eq l1 l2 :
-  PureExec True 1 (BinOp EqOp (MLit (VPtr l1)) (MLit (VPtr l2)))
+  PureExec (ptr_valid l1 ∧ ptr_valid l2) 1 (BinOp EqOp (MLit (VPtr l1)) (MLit (VPtr l2)))
     (MLit (VBool (bool_decide (l1.2 = l2.2)))).
-Proof. rewrite -ord_result_eq. by apply pure_ord. Qed.
+Proof. apply (pure_ord_ptr _ OrdEq); [done|done|]. apply ord_result_eq. Qed.
 
 Global Instance pure_ptr_ne l1 l2 :
-  PureExec True 1 (BinOp NeOp (MLit (VPtr l1)) (MLit (VPtr l2)))
+  PureExec (ptr_valid l1 ∧ ptr_valid l2) 1 (BinOp NeOp (MLit (VPtr l1)) (MLit (VPtr l2)))
     (MLit (VBool (bool_decide (l1.2 ≠ l2.2)))).
-Proof. rewrite -ord_result_ne. by apply pure_ord. Qed.
+Proof. apply (pure_ord_ptr _ OrdNe); [done|done|]. apply ord_result_ne. Qed.
 
 (** The comparisons of wide pointers with lengths: lexicographically by the address and the
     length. *)
 Global Instance pure_wptr_ord op o l1 l2 n1 n2 :
   TCEq (bin_op_ord op) (Some o) →
-  PureExec True 1 (BinOp op (MLit (VTuple [VPtr l1; VInt n1])) (MLit (VTuple [VPtr l2; VInt n2])))
+  PureExec (ptr_valid l1 ∧ ptr_valid l2) 1
+    (BinOp op (MLit (VTuple [VPtr l1; VInt n1])) (MLit (VTuple [VPtr l2; VInt n2])))
     (MLit (ord_result o (match Z.compare l1.2 l2.2 with Eq => Z.compare n1 n2 | c => c end))).
-Proof. rewrite TCEq_eq. intros. by apply pure_ord. Qed.
+Proof.
+  rewrite TCEq_eq. intros ? [??]. apply pure_ord; [done| |done].
+  cbn [val_cmp meta_cmp]. rewrite addr_cmp_valid //=. by destruct (l1.2 ?= l2.2).
+Qed.
 
 Global Instance pure_mult z1 z2 :
   PureExec True 1 (BinOp MultOp (MLit $ VInt z1) (MLit $ VInt z2)) (MLit $ VInt $ z1 * z2).
@@ -549,13 +562,22 @@ Proof.
   iApply wp_lift_atomic_base_step_no_fork; [done|].
   iIntros (σ1 stepcnt κ κs n') "[Hσ1 Ht]".
   iMod (time_interp_step with "Ht") as "$".
+  iAssert (▷ ⌜ptr_valid l1⌝ ∧ ▷ ⌜ptr_valid l2⌝ ∧ (heap_ctx σ1 ∗ P))%I with "[Hσ1 HP]"
+    as "(Hv1 & Hv2 & Hσ1 & HP)".
+  { iSplit; [|iSplit; [|iFrame]].
+    - iDestruct (Hl1 with "HP") as "H". iDestruct (heap_ctx_ptr_valid with "Hσ1") as "Hv".
+      iNext. by iApply "Hv".
+    - iDestruct (Hl2 with "HP") as "H". iDestruct (heap_ctx_ptr_valid with "Hσ1") as "Hv".
+      iNext. by iApply "Hv". }
+  iMod "Hv1" as %Hv1. iMod "Hv2" as %Hv2.
   iModIntro. iSplitR.
-  { iPureIntro. repeat eexists. econstructor. by eapply BinOpOrd. }
+  { iPureIntro. repeat eexists. econstructor. eapply BinOpOrd; [done|]. by apply addr_cmp_valid. }
   iAssert ((▷ l1 ↦b [b1]) ∧ (▷ l2 ↦b [b2]) ∧ ▷ Φ (MLitV (VBool (bool_decide (l1 = l2)))))%I
     with "[HP]" as "HP".
   { iSplit; last iSplit; [by iApply Hl1|by iApply Hl2|by iApply Hpost]. }
   clear Hl1 Hl2. iNext. iIntros (e2 σ2 efs Hs) "£".
   inv_head_step. inv_bin_op_eval. iSplitR=>//.
+  match goal with H : addr_cmp _ _ = Some _ |- _ => rewrite addr_cmp_valid // in H; injection H as <- end.
   iDestruct "Hσ1" as (hF) "(HB & HhF & %REL & ato)".
   iAssert (⌜is_Some (σ2.(st_mem) !! l1)⌝ ∧ ⌜is_Some (σ2.(st_mem) !! l2)⌝ ∧
     (heap_maps_ctx σ2.(st_mem) ∗ Φ (MLitV (VBool (bool_decide (l1 = l2))))))%I
@@ -692,14 +714,14 @@ Global Instance pure_variant_data t v :
 Proof. solve_pure_exec'. Qed.
 
 (** ** Allocation and deallocation of bytes *)
-(** An allocation returns a fresh, aligned, valid range of addresses ([ptr_valid_range]);
-    one for which there is no free range does not return ([AllocOomS]). The size must be an
-    [isize]. *)
+(** An allocation returns a fresh, aligned, valid range of addresses ([ptr_valid_range]),
+    with the token of its alignment ([alloc_align], needed by [Free]); one for which there is
+    no free range does not return ([AllocOomS]). The size must be an [isize]. *)
 Lemma wp_alloc_bytes E (n a : Z) :
   0 < n → int_in_range isize n → is_pow2 (Z.to_nat a) → 0 < a →
   {{{ True }}} Alloc (MLit $ VInt n) (MLit $ VInt a) @ E
   {{{ l (sz: nat), RET MLitV (VPtr l); ⌜n = sz⌝ ∗ ⌜loc_aligned l (Z.to_nat a)⌝ ∗
-      ⌜ptr_valid_range l sz⌝ ∗ †l…sz ∗ l ↦b replicate sz Uninit }}}.
+      ⌜ptr_valid_range l sz⌝ ∗ †l…sz ∗ alloc_align l (Z.to_nat a) ∗ l ↦b replicate sz Uninit }}}.
 Proof.
   iIntros (???? Φ) "_ HΦ". iLöb as "IH". iApply wp_lift_base_step; [done|].
   iIntros (σ1 stepcnt κ κs n') "[Hσ Ht]". iApply fupd_mask_intro; [set_solver|].
@@ -708,8 +730,8 @@ Proof.
     - eexists _, _, _, _. by apply AllocS.
     - eexists _, _, _, _. by apply AllocOomS. }
   iNext; iIntros (e2 σ2 efs Hstep) "credit". iMod "Hclose" as "_". inv_head_step.
-  - match goal with H : alloc_ok _ _ _ _ |- _ => destruct H as (? & ? & ? & ? & ? & ? & ?) end.
-    iMod (heap_alloc_bytes with "Hσ") as "[$ Hl]"; [done..|].
+  - match goal with H : alloc_ok _ _ _ _ |- _ => destruct H as (? & ? & ? & ? & ? & ? & ? & ?) end.
+    iMod (heap_alloc_bytes _ _ _ (Z.to_nat a) with "Hσ") as "[$ Hl]"; [done..|].
     iMod (time_interp_step with "Ht") as "$". iModIntro. iSplit; [|done].
     iApply wp_value. iApply ("HΦ" $! _ (Z.to_nat n)). iFrame. iPureIntro.
     split_and!; [lia|done|done].
@@ -718,13 +740,14 @@ Proof.
 Qed.
 
 Lemma wp_free_bytes E (n a : Z) l bs :
-  ↑naN ⊆ E → n = length bs → is_pow2 (Z.to_nat a) → 0 < a → loc_aligned l (Z.to_nat a) →
-  {{{ ▷ l ↦b bs ∗ ▷ †l…(length bs) }}}
+  ↑naN ⊆ E → n = length bs → is_pow2 (Z.to_nat a) → 0 < a →
+  {{{ ▷ l ↦b bs ∗ ▷ †l…(length bs) ∗ alloc_align l (Z.to_nat a) }}}
     Free (MLit $ VInt n) (MLit $ VInt a) (MLit $ VPtr l) @ E
   {{{ RET MLitV unitV; True }}}.
 Proof.
-  iIntros (????? Φ) "[>Hmt >Hf] HΦ". iApply wp_lift_atomic_base_step_no_fork; auto.
+  iIntros (???? Φ) "(>Hmt & >Hf & #Ha) HΦ". iApply wp_lift_atomic_base_step_no_fork; auto.
   iIntros (σ1 stepcnt κ κs n') "[Hσ Ht]".
+  iDestruct (heap_align_lookup with "Hσ Ha") as %?.
   iMod (heap_free_bytes _ _ _ n with "Hσ Hmt Hf") as "(% & % & Hσ)"=>//.
   iMod (time_interp_step with "Ht") as "$".
   iModIntro; iSplit; first by iPureIntro; do 4 eexists; eapply FreeS.
@@ -804,11 +827,14 @@ Proof.
   iIntros "#Hf1 #Hf2 HΦ". iApply wp_lift_atomic_base_step_no_fork; [done|].
   iIntros (σ1 stepcnt κ κs n') "[Hσ1 Ht]".
   iDestruct (heap_fn_addr_ne with "Hσ1 Hf1 Hf2") as %Hne.
+  iDestruct (heap_fn_valid with "Hσ1 Hf1") as %?.
+  iDestruct (heap_fn_valid with "Hσ1 Hf2") as %?.
   iMod (time_interp_step with "Ht") as "$".
   iModIntro. iSplitR.
-  { iPureIntro. repeat eexists. econstructor. by eapply BinOpOrd. }
+  { iPureIntro. repeat eexists. econstructor. eapply BinOpOrd; [done|]. by apply addr_cmp_valid. }
   iNext. iIntros (e2 σ2 efs Hs) "£".
   inv_head_step. inv_bin_op_eval. iSplitR=>//.
+  match goal with H : addr_cmp _ _ = Some _ |- _ => rewrite addr_cmp_valid // in H; injection H as <- end.
   have -> : bool_decide ((l1.2 ?= l2.2) = Eq) = bool_decide (l1 = l2).
   { apply bool_decide_ext. rewrite Z.compare_eq_iff. split; [by intros []%Hne|by intros ->]. }
   by iFrame.
@@ -1037,9 +1063,9 @@ Proof.
   iIntros (? Hal1 Hal2 Hlen1 Hlen2 Φ) "[>Hbs1 >Hbs2] HΦ".
   iApply wp_lift_base_step; auto.
   iIntros (σ1 stepcnt κ κs n') "[Hσ Ht]". heap_split.
-  iEval (rewrite heap_mapsto_bytes_st_vec) in "Hbs1".
+  iEval (rewrite heap_mapsto_bytes_stw) in "Hbs1".
   iMod (bytes_ctx_lookup_1 with "HB Hbs1") as "(%Hrange1 & HB & Hbs1)"; [done|].
-  iEval (rewrite -heap_mapsto_bytes_st_vec) in "Hbs1".
+  iEval (rewrite -heap_mapsto_bytes_stw) in "Hbs1".
   have Hrange1' := Hrange1.
   iMod (bytes_ctx_read_begin with "HB Hbs2") as "(%Hrange2 & HB & Hbs2)".
   have Hrange2' := Hrange2.
@@ -1176,6 +1202,56 @@ Proof.
   iIntros "!> Pt". iExists bs. iFrame. iSplit; [done|]. by iIntros "$".
 Qed.
 
+(** The in-bounds offset [off ≥ 0] of [l] (the loads of [discr_expr]): the allocation witness
+    of [l] and the non-empty bytes at [l +ₗ off] show that the range is live. *)
+Lemma heap_ctx_offset_inb σ l (off : Z) bs :
+  0 ≤ off → bs ≠ [] →
+  heap_ctx σ -∗ loc_in_alloc l -∗ (l +ₗ off) ↦b bs -∗ ⌜signed_deref (loc_alive σ) l off⌝.
+Proof.
+  iIntros (? Hne) "Hσ #Hw Hbs". destruct bs as [|b bs]; [done|].
+  rewrite heap_mapsto_bytes_cons. iDestruct "Hbs" as "[Hb _]".
+  iDestruct (heap_ctx_offset_alive with "Hσ Hw Hb") as %Hal; [done|].
+  iPureIntro. intros i Hi. rewrite /loc_alive.
+  rewrite (_ : (l.1, l.2 + Z.min off 0 + i) = l +ₗ i); [apply Hal; lia|].
+  rewrite /shift_loc /=. f_equal. lia.
+Qed.
+
+Lemma wp_offset_inb_bytes E l (off : Z) bs :
+  0 ≤ off → bs ≠ [] →
+  {{{ loc_in_alloc l ∗ (l +ₗ off) ↦b bs }}} BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt off)) @ E
+  {{{ RET MLitV (VPtr (l +ₗ off)); (l +ₗ off) ↦b bs }}}.
+Proof.
+  iIntros (?? Φ) "H HΦ".
+  iApply (wp_offset_inb _ (loc_in_alloc l ∗ (l +ₗ off) ↦b bs)%I with "H").
+  { iIntros (σ) "Hσ [Hw Hbs]". by iApply (heap_ctx_offset_inb with "Hσ Hw Hbs"). }
+  iIntros "!> [_ Hbs]". by iApply "HΦ".
+Qed.
+
+(** The in-bounds offset through a guard: the opening of the guard around the step gives the
+    allocation witness of [l] and non-empty bytes at [l +ₗ off]. *)
+Lemma wp_offset_inb_guarded E l (off : Z) G P (Ψ : list abyte → Prop) d :
+  ↑naN ⊆ E → 0 ≤ off → (∀ bs, Ψ bs → bs ≠ []) →
+  {{{ (G &&{↑naN; d}&&> P) ∗
+      □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ loc_in_alloc l ∗ (l +ₗ off) ↦b bs ∗ ((l +ₗ off) ↦b bs -∗ P)) ∗
+      G ∗ £d }}}
+    BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt off)) @ E
+  {{{ RET MLitV (VPtr (l +ₗ off)); G }}}.
+Proof.
+  iIntros (? ? HΨ Φ) "(#Guard & #HP & G & £) HΦ".
+  iApply wp_lift_atomic_base_step_no_fork; auto.
+  iIntros (σ1 stepcnt κ κs n') "[σ t]".
+  iMod (guards_open_later with "Guard G") as "Open"; [done|].
+  iMod (lc_fupd_elim_laterN with "£ Open") as ">[HPx Back]".
+  iDestruct ("HP" with "HPx") as (bs Hbs) "(#Hw & Hbs & Cl)".
+  iDestruct (heap_ctx_offset_inb with "σ Hw Hbs") as %Hd; [done|by apply HΨ|].
+  iMod ("Back" with "(Cl Hbs)") as "G".
+  iModIntro. iSplit.
+  { iPureIntro. do 4 eexists. econstructor. by econstructor. }
+  iNext; iIntros (v2 σ2 efs Hstep); inv_head_step.
+  iMod (time_interp_step with "t") as "$". iFrame "σ". iIntros "credit".
+  inv_bin_op_eval. iModIntro. iSplit; [done|]. by iApply "HΦ".
+Qed.
+
 Lemma wp_memcopy_guarded_gen E l1 l2 bs1 (m : mty) G P (Ψ : list abyte → Prop) d :
   ↑naN ⊆ E → loc_aligned l1 (mty_align m) → (∀ bs, Ψ bs → loc_aligned l2 (mty_align m)) →
   length bs1 = mty_size m → (∀ bs, Ψ bs → length bs = mty_size m) →
@@ -1187,9 +1263,9 @@ Proof.
   iIntros (? Hal1 Hal2 Hlen1 HΨ Φ) "(>Hbs1 & #Guard & #HP & G & £) HΦ".
   iApply wp_lift_base_step; auto.
   iIntros (σ1 stepcnt κ κs n') "[Hσ Ht]". heap_split.
-  iEval (rewrite heap_mapsto_bytes_st_vec) in "Hbs1".
+  iEval (rewrite heap_mapsto_bytes_stw) in "Hbs1".
   iMod (bytes_ctx_lookup_1 with "HB Hbs1") as "(%Hrange1 & HB & Hbs1)"; [done|].
-  iEval (rewrite -heap_mapsto_bytes_st_vec) in "Hbs1".
+  iEval (rewrite -heap_mapsto_bytes_stw) in "Hbs1".
   have Hrange1' := Hrange1.
   iMod (bytes_ctx_read_begin_guarded _ _ _ Ψ (length bs1) with "£ Guard HP G HB")
     as (i bs2) "(%HΨbs & %Hrange2 & HB & Tok)"; [done|intros ??; rewrite Hlen1; by apply HΨ|].

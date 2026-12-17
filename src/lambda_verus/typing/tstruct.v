@@ -117,6 +117,10 @@ Section tstruct_own.
     iMod "Upd". iMod (lc_step_fupdN_elim_later with "£ Upd") as "Upd".
     iMod "Upd" as "[Obs' H1]".
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
+    have Hal0 : own_al (tstruct_ty H (tyl h++ +[slice_ty ty])) x =
+      ty_align (tstruct_ty H (tyl h++ +[slice_ty ty])).
+    { apply own_al_nodyn. by rewrite -(syn_kind_pmeta x) syn_pmeta_tstruct_slice. }
+    iEval (rewrite Hal0) in "Free".
     iEval (rewrite own_blk_tstruct tstruct_ty_vsize_inst freeable_sz_full) in "Free".
     iDestruct (vbytes_frz_own with "Bytes") as "Bytes".
     iEval (rewrite -{1}(tstruct_of_to_inst x) vbytes_own_tstruct_inst) in "Bytes".
@@ -135,7 +139,7 @@ Section tstruct_own.
     eapply (tac_wp_pure []); [apply (pure_proj 0 [VPtr l; VInt (Z.of_nat (length (plast x)))] (VPtr l))|done|tc_solve|].
     simpl. iApply wp_value.
     iApply (wp_delete_bytes bs with "[Hbs Free]");
-      [solve_ndisj| |exact Hpow|done|..].
+      [solve_ndisj| |exact Hpow|..].
     { by rewrite Hlen. }
     { iFrame "Hbs". rewrite Hlen. done. }
     iIntros "!> _". iExists -[]. iFrame "L I". iSplit; [done|].

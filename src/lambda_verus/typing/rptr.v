@@ -271,7 +271,7 @@ Section rptr_rules.
         - by iFrame "B". }
       iIntros (x2 fbs2 d2 g2 fw' fw Hx2 _) "[B ->] gho". iModIntro. iSplit; [done|].
       rewrite (rfbytes_at_vbytes_frz (slice_ty ty) _ l x2 fw' fbs2 Hx2). iDestruct "B" as "[%Hpm B]".
-      rewrite /= (own_blk_pmeta _ (slice_ty ty) x2 x) // (ty_vsize_pmeta (slice_ty ty) x2 x) // (ty_vvalid_pmeta (slice_ty ty) _ x2 x) //.
+      rewrite /= (own_blk_pmeta _ (slice_ty ty) x2 x) // (own_al_pmeta (slice_ty ty) x2 x) // (ty_vsize_pmeta (slice_ty ty) x2 x) // (ty_vvalid_pmeta (slice_ty ty) _ x2 x) //.
       by iFrame "free gho B". }
     { iApply (uniq_body_loc with "UniqBody"). intros ??. by apply vbytes_frz_zst_loc. }
     iDestruct ("Halfback" with "H1 H2") as "X".

@@ -3172,7 +3172,8 @@ Section vroot.
       (lt': lty 𝔅') (r: prfn 𝔅) (r': prfn 𝔅') x (y: ~~𝔅') ζm tπh tπh' Xh bkh bs d g tid l ob :
     pctx_no_sum K → syn_layout 𝔅' = syn_layout 𝔅 → syn_kind 𝔅' = syn_kind 𝔅 →
     (∀ l pm, oroot_okm 𝔅 l pm →
-      oroot_okm 𝔅' l pm ∧ syn_msize 𝔅' pm = syn_msize 𝔅 pm ∧ syn_sized 𝔅' = syn_sized 𝔅) →
+      oroot_okm 𝔅' l pm ∧ syn_msize 𝔅' pm = syn_msize 𝔅 pm ∧ syn_sized 𝔅' = syn_sized 𝔅 ∧
+        syn_malign 𝔅' pm = syn_malign 𝔅 pm) →
     prfn_lshape lt' r' → prfn_pmeta r' = prfn_pmeta r → prfn_pmeta r = syn_pmeta (pctx_get K x) →
     oroot_ok l x →
     (∀ π, length (bt_bytes (tπh π)) = syn_vbsize (pctx_get K x)) →

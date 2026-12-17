@@ -41,38 +41,41 @@ Section bnew.
     destruct (uninit_align_cases n a) as [->| ->]; [done|apply loc_aligned_1].
   Qed.
 
+  (** [n] bytes aligned to [a]; the alignment must divide the size, so that it is the
+      alignment of the type [↯{a} n] of the box, with which the block is freed. *)
   Lemma type_new_bytes_instr (n a: nat) E L I :
-    (0 < n)%nat → int_in_range isize n → is_pow2 a →
+    (0 < n)%nat → int_in_range isize n → is_pow2 a → Nat.divide a n →
     typed_instr E L I +[] (Alloc #n #a) (λ v, +[v ◁ᵥ own_ty n (↯{a} n)])
       (λ post _ mask π, ∀ l junk, post -[((l, replicate n (inr Uninit)), junk)] mask π).
   Proof.
-    iIntros (Hn Hni Ha tid post mask iκs []) "_ _ #TIME _ _ _ $$ _ Obs". have ? := is_pow2_pos _ Ha.
+    iIntros (Hn Hni Ha Hd tid post mask iκs []) "_ _ #TIME _ _ _ $$ _ Obs". have ? := is_pow2_pos _ Ha.
     iMod persistent_time_receipt_0 as "⧖".
     iApply wp_fupd.
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [solve_ndisj|].
     iIntros "_ #⧖1".
     wp_bind (Alloc _ _). iApply (wp_alloc_bytes with "[//]"); [lia|done|by rewrite Nat2Z.id|lia|].
-    iIntros "!>" (l sz) "(%Hsz & %Hal & %Hvr & Fr & Hbs)". have ?: sz = n by lia. subst sz.
+    iIntros "!>" (l sz) "(%Hsz & %Hal & %Hvr & Fr & #Halg & Hbs)". have ?: sz = n by lia. subst sz.
     rewrite Nat2Z.id in Hal. iModIntro.
     set junk := (() : ~~ (uninitₛ n a)).
     iExists -[((l, replicate n (inr Uninit)), junk)]. iSplitR "Obs".
     - iSplit; [|done]. rewrite tctx_val_val. iExists 1%nat.
       iSplit; [iPureIntro; by eapply (syn_val_box_valid (𝔄:=uninitₛ n a) ((l, replicate n (inr Uninit)), junk))|].
       iFrame "⧖1".
-      rewrite /= /by_succ vbytes_frz_sized ?own_blk_sized ty_vsize_sized ty_vvalid_sized. iSplitL "Hbs".
+      rewrite /= /by_succ vbytes_frz_sized ?own_blk_sized ?own_al_sized ty_vsize_sized ty_vvalid_sized. iSplitL "Hbs".
       + have Hb : ty_bytes (↯{a} n) junk (replicate n Uninit).
         { apply uninit_bytes. by rewrite length_replicate. }
         have Hb' := Hb. destruct Hb' as (v & Hv & _).
         iApply (bytes_frz_plain _ _ _ v); [done|]. rewrite !fmap_replicate /=. iFrame "Hbs".
         iPureIntro. split_and!; [by rewrite ?fmap_replicate|done|by apply uninit_aligned].
       + iSplitL "Fr"; [|iNext; by rewrite /syn_vt_own /=].
-        rewrite freeable_sz_full. iSplit; [by iLeft|done].
+        rewrite freeable_sz_full. iSplit; [iLeft; iFrame "Fr"|done].
+        rewrite ty_align_eq /syn_align /= uninit_align_divide // Nat2Z.id //.
     - iApply (proph_obs_impl with "Obs")=> π Hπ. apply Hπ.
   Qed.
 
   Lemma type_new_bytes {𝔄l 𝔅}
  (n a: nat) x e tr E L (I: invctx) (C: cctx 𝔅) (T: tctx 𝔄l) :
-    Closed (x :b: []) e → (0 < n)%nat → is_pow2 a → int_in_range isize n →
+    Closed (x :b: []) e → (0 < n)%nat → is_pow2 a → int_in_range isize n → Nat.divide a n →
     (∀v: val, typed_body E L I C (v ◁ᵥ own_ty n (↯{a} n) +:: T) (subst' x v e) tr) -∗
     typed_body E L I C T (let: x := (Alloc #n #a) in e)
       (λ post al mask π, forall l junk, tr post (((l, replicate n (inr Uninit)), junk) -:: al) mask π).
@@ -116,7 +119,8 @@ Section subtype.
     iSplit; [done|].
     iSplit.
     { iIntros "!>" ([[l bs] x0] [|d] g tid) "Hown //=".
-      rewrite !vbytes_frz_sized ?own_blk_sized !ty_vsize_sized !ty_vvalid_sized.
+      rewrite !vbytes_frz_sized ?own_blk_sized ?own_al_sized !ty_vsize_sized !ty_vvalid_sized
+        !ty_align_eq (syn_bincl_align f Hb).
       iDestruct "Hown" as "(Hown & Hfree & Hgho)".
       iPoseProof ("InOwn" with "Hgho") as "(Hgho & Hwand)".
       rewrite (bytes_frz_bincl ty ty' f) // Hsz. iFrame.

@@ -319,7 +319,7 @@ Section dyn_rules.
     iMod (cumulative_persistent_time_receipt with "TIME ⧗ ⧖") as "#⧖'"; [solve_ndisj|].
     eapply (tac_wp_pure []); [apply (pure_mk_tuple [VPtr l; VPtr vt])|done|tc_solve|].
     simpl. iApply wp_value.
-    iEval (rewrite /= vbytes_frz_sized own_blk_sized ty_vsize_sized ty_vvalid_sized) in "Own".
+    iEval (rewrite /= vbytes_frz_sized own_blk_sized ?own_al_sized ty_vsize_sized ty_vvalid_sized) in "Own".
     iDestruct "Own" as "(Bytes & [Free %Hv] & Gho)".
     iAssert ⌜is_Some (ty.(ty_fval) xc)⌝%I as %Hfv.
     { iDestruct "Bytes" as "[_ (%R & %fv & _ & %HB & _)]". destruct HB as (_ & _ & ?).
@@ -332,7 +332,8 @@ Section dyn_rules.
     { iPureIntro. rewrite -ty_val_eq. apply syn_val_box_gen. split_and!; [done|done|done]. }
     iSplit; [iApply (persistent_time_receipt_mono with "⧖'"); lia|].
     rewrite /= (dyn_vbytes_frz Tr α mk ty vw xd xc) // own_blk_unsized; [|intros H; exact H].
-    rewrite /ty_vvalid /= /ty_vsize (dyn_vmty Tr α mk ty vw xd xc HM). iFrame "Bytes Free".
+    rewrite own_al_vmty /ty_vvalid /= /ty_vsize (dyn_vmty Tr α mk ty vw xd xc HM).
+    iFrame "Bytes Free".
     iSplit; [done|].
     iNext. iSplit; [iPureIntro; simpl; lia|]. iExists ℭ, ty, vw, xc. iSplitR "Gho"; [|by iSplit].
     iFrame "Vt Hα' HE'". iPureIntro. done.
@@ -443,10 +444,10 @@ Section dyn_rules.
     have Hm : dyn_mty x = ty_mty ty by apply M.
     have Hs : ty_vsize (dyn_ty Tr α mk) x = mty_size (dyn_mty x).
     { by rewrite /ty_vsize (dyn_vmty Tr α mk ty vw x xc M) Hm. }
-    rewrite own_blk_unsized; [|intros H; exact H]. rewrite Hs freeable_sz_full /=.
+    rewrite own_blk_unsized; [|intros H; exact H].
+    rewrite own_al_vmty (dyn_vmty Tr α mk ty vw x xc M) Hs freeable_sz_full /=.
     iApply (wp_delete_bytes bs' with "[Hbs Free]");
-      [solve_ndisj|by rewrite Hlen /ty_bsize Hm|rewrite Hm; apply (mty_align_pow2 _ (ty_mty_wf ty))|
-       by rewrite Hm|..].
+      [solve_ndisj|by rewrite Hlen /ty_bsize Hm|rewrite Hm; apply (mty_align_pow2 _ (ty_mty_wf ty))|..].
     { iFrame "Hbs". rewrite Hlen /ty_bsize -Hm. iDestruct "Free" as "[$|%Hz]"; iRight; iPureIntro; done. }
     iIntros "!> _". iExists -[]. iFrame "L I". iSplit; [done|]. done.
   Qed.

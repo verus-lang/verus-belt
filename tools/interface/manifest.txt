@@ -500,6 +500,7 @@ print int_ovf_result -- MiniRust's `IntWithOverflow`: the wrapped result and the
 @minirust lang/step/operators.md:290
 print int_ovf_layout -- MiniRust's `IntType::with_overflow`: the layout of the result of `IntWithOverflow`
 @minirust lang/types.md:312
+print addr_cmp -- the comparison of two addresses; stuck (`None`) if one of them is outside the range of `usize` (the offsets do not wrap)
 print meta_cmp -- the comparison of the metadata of wide pointers (lengths)
 @minirust lang/step/operators.md:344-349
 print val_cmp -- the comparison of integers, Booleans, and thin and wide pointers (by address, MiniRust's `compare_ptr`)
@@ -554,7 +555,7 @@ print mem_alter -- change the lock states of a range
 print mem_write -- write bytes to a range
 @minirust mem/basic.md:227
 print discr_test
-print discr_expr -- the expression that `GetDiscr` unfolds to: reads along the discriminator tree
+print discr_expr -- the expression that `GetDiscr` unfolds to: reads along the discriminator tree, each at the in-bounds offset of its branch
 @minirust lang/step/expressions.md:106
 
 == Adequacy
@@ -719,7 +720,7 @@ print discr_eval -- Running a discriminator with a reader `rd` of the integers a
 print discr_eval_r -- Running a discriminator with a reader of ranges of integers: a branch goes to the child that `vr_pick` gives
 print discr_ok -- the discriminant of an enum layout reads the tag of every variant
 print discr_uniform -- every value of every variant gives the discriminant of the variant
-print discr_uniform_pbb -- Every read of every branch of the discriminator is within the size and uniform for every variant
+print discr_uniform_pbb -- Every read of every branch of the discriminator has a positive size, is within the size and is uniform for every variant
 print fchunks -- The chunks of a list of (fancy) bytes: the slices at the chunk ranges
 print fields_aligned -- The alignment conditions of a tuple: its alignment is a power of two that divides its size, and each field is at a multiple of its alignment, which divides …
 print frepr -- the fancy value represented by a list of bytes and cell identifiers at a MiniRust type
@@ -1807,6 +1808,7 @@ print lty_mfreeb -- the memory of a place at a position of given metadata is own
 print lty_freeb -- the memory of a sized place is owned (the premise of the drop rules of sized places)
 print own_freeb -- the pointee of a box node is freed with the place: its memory is owned and, for a sized pointee, the block has its size
 print size_expr -- the size of the pointee of a pointer in memory: static, or `SizeOfOp` (`lm_strategy`) of the loaded metadata (the length of a slice, or the vtable of a trait object)
+print align_expr -- the alignment of the pointee of a pointer in memory: static, or `AlignOfOp` (`lm_strategy`) of the loaded metadata (the vtable of a trait object)
 print drop_boxes -- the program freeing the pointees of the box nodes of a place
 check ls_size_align_msize -- MiniRust's `ComputeSize` of the layout of a type at the metadata of a valid pointee is its size `syn_msize`
 check tctx_drop_vplace_shr -- drop a shared-reference place
@@ -2091,6 +2093,7 @@ check type_borrow_droppable_box_instr -- the same for a box whose pointee has be
 check type_udrop_move_instr -- move the referent out of a droppable borrow, with its cells (the borrow is consumed; its lender gets back the memory, plain bytes)
 check box_ty -- `box_ty ty`: a box whose block has the size of `ty` (of the value, for an unsized `ty`)
 check box_size_expr -- the size of the pointee of a box of `uninit lm`, from the metadata of the pointer (MiniRust's `ComputeSize`); for the layout of a trait object, the size in the vtable (owned by the uninitialized memory); `box_addr_expr` is its address (`ThinPtrOp`)
+check box_align_expr -- the alignment of the pointee of a box of `uninit lm`, from the metadata of the pointer (MiniRust's `ComputeAlign`), with which it is freed
 check type_delete_own_uninit_instr -- free a box of uninitialized memory of any layout metadata
 check drop_spec -- the specification of a drop function: nothing but termination (`post ()`)
 check drop_fn_ty -- a drop function of `ty` that does not need the lifetimes of `ty` (Rust's `#[may_dangle] T`): only the lifetime `κ` of the droppable borrow is live
@@ -2293,6 +2296,7 @@ print uniq_bor_set_meta -- the value of a unique borrow with its depths and inde
 print Idx -- the indices of borrows
 print shr_root_expr -- the address of the referent of a pointer value
 print root_size_expr -- the program computing the size of the pointee of a fat pointer
+print root_align_expr -- the program computing the alignment of the pointee of a fat pointer
 print place_resolve.skipn -- a sequence of `k` program steps
 
 === Side conditions and conversions

@@ -226,7 +226,7 @@ Section typing.
         - by iFrame "B". }
       iIntros (x2 fbs2 d2 g2 fw' fw Hx2 _) "[B ->] gho". iModIntro. iSplit; [done|].
       rewrite (rfbytes_at_vbytes_frz ty _ l x2 fw' fbs2 Hx2). iDestruct "B" as "[_ B]".
-      rewrite /= ?own_blk_sized !ty_vsize_sized !ty_vvalid_sized.
+      rewrite /= ?own_blk_sized ?own_al_sized !ty_vsize_sized !ty_vvalid_sized.
       by iFrame "free gho B". }
     { iApply (uniq_body_loc with "UniqBody"). intros ??. by apply vbytes_frz_zst_loc. }
     iDestruct ("Halfback" with "H1 H2") as "X".

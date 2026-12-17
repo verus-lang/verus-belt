@@ -381,8 +381,9 @@ Section view_rd.
       - exact (lrange_disj l (o + sz) (length b2) o sz ltac:(lia) x Hx1 Hx2). }
     iApply (wp_discr_expr_frozen _ _ l G (enum_rest_at EL 𝔄l j l b1 b2 ∗ P) rd
       (pb_reads_ok (syn_pbytes (𝔄l !!ₗ j)) pb) k n with "TIME ⧖ Guard [] G HΦ");
-      [done|solve_ndisj|done| | | |].
+      [done|solve_ndisj|done| | | | |].
     { intros _. by eapply discr_aligned_enum. }
+    { by eapply discr_reads_pos_enum. }
     { by exists (bytes_reader (b1 ++ pb0 ++ b2)). }
     { intros Hφ. rewrite -(enum_rest_discr EL 𝔄l j b1 b2 pb Hok Hlp); last first.
       { by apply enum_reads_def_payload. }
@@ -391,13 +392,17 @@ Section view_rd.
       - rewrite decide_True //. rewrite Hl1. done.
       - case_decide; [done|]. rewrite decide_True //. rewrite Hl1. done. }
     iIntros "!> [R HP]". iDestruct ("Pp" with "HP") as (Hφ) "HP". iSplit; [done|].
-    iIntros (off it z Hz). rewrite /rd in Hz. case_decide as Hlg.
-    - iDestruct "R" as "(H1 & H2 & %Hok0 & %Hal0)". destruct Hlg as [Hle|Hge].
+    iIntros (off it z Hp Hz).
+    have Hzr : bytes_reader bs off it = Some z by move: Hz; rewrite /rd; by repeat case_decide.
+    iDestruct (enum_rest_at_wit with "R") as "#Wt".
+    iSplit; [by iApply (enum_wit_read EL 𝔄l j b1 b2 pb l off it z Hok Hlp Hp Hzr with "Wt")|].
+    rewrite /rd in Hz. case_decide as Hlg.
+    - iDestruct "R" as "(H1 & H2 & %Hok0 & %Hal0 & _)". destruct Hlg as [Hle|Hge].
       + iAssert (gfbytes l (inr <$> b1)) with "[H1]" as "H1"; [by rewrite gfbytes_bytes|].
         iDestruct (gfbytes_read_acc l (inr <$> b1) off it z with "H1") as (bs') "(%Hbs & Hbs & Cl)".
         { rewrite fb_erase_inr -Hz /bytes_reader /bs list_slice_app_le //. }
         iExists bs'. iFrame "Hbs". iSplit; [done|]. iIntros "Hbs". iFrame "H2 HP".
-        iDestruct ("Cl" with "Hbs") as "H1". rewrite gfbytes_bytes. by iFrame.
+        iDestruct ("Cl" with "Hbs") as "H1". rewrite gfbytes_bytes. by iFrame "∗ #".
       + iAssert (gfbytes l2 (inr <$> b2)) with "[H2]" as "H2"; [by rewrite gfbytes_bytes|].
         set off' := (off - (length b1 + sz))%nat.
         iDestruct (gfbytes_read_acc l2 (inr <$> b2) off' it z with "H2") as (bs') "(%Hbs & Hbs & Cl)".
@@ -406,7 +411,7 @@ Section view_rd.
         have Hl : l2 +ₗ off' = l +ₗ off.
         { rewrite /l2 /off' shift_loc_assoc_nat. f_equal. f_equal. lia. }
         rewrite Hl. iExists bs'. iFrame "Hbs". iSplit; [done|]. iIntros "Hbs". iFrame "H1 HP".
-        rewrite -Hl. iDestruct ("Cl" with "Hbs") as "H2". rewrite gfbytes_bytes. by iFrame.
+        rewrite -Hl. iDestruct ("Cl" with "Hbs") as "H2". rewrite gfbytes_bytes. by iFrame "∗ #".
     - case_decide as Hpl; [|done]. destruct Hpl as [Hge [[lo hi] Hr]].
       destruct (Hφ _ _ _ _ Hr) as (z' & Hz' & _).
       have Hlen := bytes_reader_length _ _ _ _ Hz' (pb_read_pos _ _ _ _ Hr).

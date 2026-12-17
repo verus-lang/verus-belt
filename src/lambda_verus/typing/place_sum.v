@@ -62,11 +62,13 @@ Section place_sum.
     - iIntros "[B G]".
       iDestruct (bytes_frz_g_sum_split _ i tyi with "G") as (b1 b2 fp (-> & Hr & Hal)) "G".
       iDestruct (bytes_frz_g_length with "G") as %Hfp.
+      iDestruct (enum_wit_bkfbytes EL 𝔄l with "B") as "[B #W]".
+      { rewrite !length_app !length_fmap Hfp. destruct Hr as (_ & ? & _). lia. }
       have Hb1 : length b1 = enum_off EL 𝔄l i by destruct Hr as (? & _).
       rewrite !bkfbytes_app !length_fmap Hb1 Hfp shift_loc_assoc_nat.
       iDestruct "B" as "(B1 & Bp & B2)". iExists b1, b2, fp. iSplit; [done|].
-      rewrite !bkmt_b. by iFrame.
-    - iIntros "(%b1 & %b2 & %fp & -> & (B1 & B2 & %Hr & %Hal) & Bp & G)".
+      rewrite !bkmt_b. by iFrame "∗ #".
+    - iIntros "(%b1 & %b2 & %fp & -> & (B1 & B2 & %Hr & %Hal & _) & Bp & G)".
       iDestruct (bytes_frz_g_length with "G") as %Hfp.
       have Hb1 : length b1 = enum_off EL 𝔄l i by destruct Hr as (? & _).
       rewrite !bkfbytes_app !length_fmap Hb1 Hfp shift_loc_assoc_nat !bkmt_b. iFrame "B1 Bp B2".
@@ -137,15 +139,19 @@ Section place_sum.
     iAssert (bkfbytes bk l fbs &&{↑naN}&&> gfbytes l fbs)%I as "#Gd".
     { iApply bkfbytes_guard; [|done]. trans (↑NllftG : coPset); [rewrite /bkN; solve_ndisj|done]. }
     iApply (wp_get_discr_gen _ _ _ _ _ _ (bytes_reader (fb_erase <$> fbs))
-      (λ off it, loc_aligned (l +ₗ off) (mty_align (MInt it))) (λ _, bkfbytes bk l fbs) _
-      (discr_depth _) with "[] H [HΦ]");
-      [done|exact Hd|done|by apply (discr_aligned_enum _ _ _ _ _ Hwf Hal)| |by iIntros (k)].
-    iIntros "!>" (off it z k Hoff Hz) "H". iMod lc_zero as "£0".
-    iApply (wp_load_na_guarded_gen _ _ _ (VInt z) (bkfbytes bk l fbs) (gfbytes l fbs)
+      (λ off it, loc_aligned (l +ₗ off) (mty_align (MInt it)) ∧ (0 < int_size it)%nat)
+      (λ _, bkfbytes bk l fbs) _ (discr_depth _) with "[] H [HΦ]");
+      [done|exact Hd|done| | |by iIntros (k)].
+    { intros off it Hr. split; [by apply (discr_aligned_enum _ _ _ _ _ Hwf Hal)|].
+      by eapply discr_reads_pos_enum. }
+    iIntros "!>" (off it z k [Hoff Hpos] Hz) "H". iMod lc_zero as "£0".
+    iApply (wp_load_na_inb_guarded _ _ _ _ (VInt z) (bkfbytes bk l fbs) (gfbytes l fbs)
       (λ bs, decode_value (MInt it) bs = Some (VInt z)) 0 with "[$H $£0 $Gd]");
-      [done|intros ??; exact Hoff|done| |].
-    { iIntros "!> HP". iDestruct (gfbytes_read_acc with "HP") as (bs) "(%Hbs & Hbs & Cl)"; [done|].
-      iExists bs. iFrame "Hbs". iSplit; [done|]. iIntros "Hbs". by iApply "Cl". }
+      [done|intros ??; exact Hoff|done| | |].
+    { intros bs Hbs ->. apply decode_value_length in Hbs. simpl in Hbs. lia. }
+    { iIntros "!> HP". iDestruct (gfbytes_read_wit with "HP") as "[HP #Hw]"; [done|done|].
+      iDestruct (gfbytes_read_acc with "HP") as (bs) "(%Hbs & Hbs & Cl)"; [done|].
+      iExists bs. iFrame "Hbs Hw". iSplit; [done|]. iIntros "Hbs". by iApply "Cl". }
     iIntros "!> H". iSplit; [done|]. iFrame.
   Qed.
 

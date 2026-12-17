@@ -408,6 +408,16 @@ Section get_discr_enum.
     by rewrite Hsl gfbytes_bytes.
   Qed.
 
+  (** A read of positive size: the bytes are not empty, so they give the allocation witness. *)
+  Lemma gfbytes_read_wit l fbs off it z :
+    (0 < int_size it)%nat → bytes_reader (fb_erase <$> fbs) off it = Some z →
+    gfbytes l fbs ⊢ gfbytes l fbs ∗ loc_in_alloc l.
+  Proof.
+    intros Hp Hz. apply gfbytes_in_alloc. intros ->.
+    destruct (bytes_reader_erase_plain _ _ _ _ Hz off) as [b Hb]; [lia|].
+    by rewrite lookup_nil in Hb.
+  Qed.
+
   (** Owned fancy bytes of an enum. *)
   Lemma wp_get_discr_fbytes E EL 𝔄l l fbs t Φ :
     loc_aligned l (syn_align (enumₛ EL 𝔄l)) →
@@ -418,13 +428,17 @@ Section get_discr_enum.
     iIntros (Hal Hd) "H HΦ". have Hwf := syn_mty_wf (enumₛ EL 𝔄l). rewrite syn_mty_enum in Hwf |- *.
     rewrite syn_align_enum in Hal.
     iApply (wp_get_discr_gen _ _ _ _ _ _ (bytes_reader (fb_erase <$> fbs))
-      (λ off it, loc_aligned (l +ₗ off) (mty_align (MInt it))) (λ _, gfbytes l fbs) _
-      (discr_depth _) with "[] H [HΦ]");
-      [done|exact Hd|done|by apply (discr_aligned_enum _ _ _ _ _ Hwf Hal)| |by iIntros (k)].
-    iIntros "!>" (off it z k Hoff Hz) "H".
+      (λ off it, loc_aligned (l +ₗ off) (mty_align (MInt it)) ∧ (0 < int_size it)%nat)
+      (λ _, gfbytes l fbs) _ (discr_depth _) with "[] H [HΦ]");
+      [done|exact Hd|done| | |by iIntros (k)].
+    { intros off it Hr. split; [by apply (discr_aligned_enum _ _ _ _ _ Hwf Hal)|].
+      by eapply discr_reads_pos_enum. }
+    iIntros "!>" (off it z k [Hoff Hpos] Hz) "H".
+    iDestruct (gfbytes_read_wit with "H") as "[H #Hw]"; [done|done|].
     iDestruct (gfbytes_read_acc with "H") as (bs) "(%Hbs & Hbs & Cl)"; [done|].
-    iApply (wp_load_na with "Hbs"); [done|done|]. iIntros "!> Hbs". iSplit; [done|].
-    by iApply "Cl".
+    iApply (wp_load_na_inb with "[$Hw $Hbs]"); [done|done| |].
+    { intros ->. apply decode_value_length in Hbs. simpl in Hbs. lia. }
+    iIntros "!> Hbs". iSplit; [done|]. by iApply "Cl".
   Qed.
 
   (** Through a guard of the fancy bytes [fbs] of an enum, fixed outside the guard (below a
@@ -442,11 +456,14 @@ Section get_discr_enum.
   Proof.
     iIntros (??? Hal Hd) "#TIME #⧖ #Guard #HP G HΦ".
     iApply (wp_discr_expr_frozen _ _ _ G P (bytes_reader (fb_erase <$> fbs)) φ
-      with "TIME ⧖ Guard [] G HΦ"); [done|done|done| |apply enum_discr_reader|done|].
+      with "TIME ⧖ Guard [] G HΦ"); [done|done|done| | |apply enum_discr_reader|done|].
     { intros Hφ. have Hwf := syn_mty_wf (enumₛ EL 𝔄l). rewrite syn_mty_enum in Hwf.
       have := Hal Hφ. rewrite syn_align_enum. by eapply discr_aligned_enum. }
+    { have Hwf := syn_mty_wf (enumₛ EL 𝔄l). rewrite syn_mty_enum in Hwf.
+      by eapply discr_reads_pos_enum. }
     iIntros "!> HPx". iDestruct ("HP" with "HPx") as (Hφ) "[H Cl]". iSplit; [done|].
-    iIntros (off it z Hz). iDestruct (gfbytes_read_acc with "H") as (bs) "(% & Hbs & Cl')";
+    iIntros (off it z Hp Hz). iDestruct (gfbytes_read_wit with "H") as "[H $]"; [done|done|].
+    iDestruct (gfbytes_read_acc with "H") as (bs) "(% & Hbs & Cl')";
       [done|]. iExists bs. iFrame "Hbs". iSplit; [done|]. iIntros "Hbs". iApply "Cl".
     by iApply "Cl'".
   Qed.

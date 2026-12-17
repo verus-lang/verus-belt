@@ -10,9 +10,10 @@ Set Default Proof Using "Type".
 Section storage_typing.
   Context `{!typeG Σ}.
 
-  (** The new storage of a local: a box of uninitialized bytes. *)
+  (** The new storage of a local: a box of uninitialized bytes (at a layout whose alignment
+      divides its size, as every MiniRust layout). *)
   Lemma type_storage_live_instr (n a: nat) E L I :
-    (0 < n)%nat → int_in_range isize n → is_pow2 a →
+    (0 < n)%nat → int_in_range isize n → is_pow2 a → Nat.divide a n →
     typed_instr E L I +[] (storage_live n a) (λ v, +[v ◁ᵥ own_ty n (↯{a} n)%T])
       (λ post _ mask π, ∀ l junk, post -[((l, replicate n (inr Uninit)), junk)] mask π).
   Proof. apply type_new_bytes_instr. Qed.

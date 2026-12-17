@@ -626,7 +626,7 @@ Section value_rules.
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ Own".
     inv_ptr_val Hw. cbn [of_val].
     destruct d as [|d]; [done|].
-    iEval (rewrite /= vbytes_frz_sized ?own_blk_sized ty_vsize_sized ty_vvalid_sized) in "Own".
+    iEval (rewrite /= vbytes_frz_sized ?own_blk_sized ?own_al_sized ty_vsize_sized ty_vvalid_sized) in "Own".
     iDestruct "Own" as "(Bytes & Free & Gho)".
     iDestruct (bytes_frz_val with "Bytes") as %[v Hv].
     iDestruct (bytes_frz_plain with "Bytes") as "(Hbs & %Hfbs & %Hbs & %Hal)"; [done|].
@@ -639,7 +639,7 @@ Section value_rules.
     iSplitL "Hbs Free".
     - iExists _. iSplit; [done|].
       rewrite -(val_own_intro_sep _ _ _ _ (VPtr l) (S d)); [|done|by eapply (syn_val_box_valid ((l, fbs), x))].
-      rewrite /= vbytes_frz_sized ?own_blk_sized ty_vsize_sized ty_vvalid_sized. iFrame "⧖ Free".
+      rewrite /= vbytes_frz_sized ?own_blk_sized ?own_al_sized ty_vsize_sized ty_vvalid_sized. iFrame "⧖ Free".
       iSplitL "Hbs"; [iApply bytes_frz_plain; [done|]; by iFrame|]. done.
     - iSplit; [|done]. iExists _. iSplit; [done|]. rewrite -(val_own_intro_sep _ _ _ _ v (S d)); [|done|done].
       iFrame "⧖ Gho'".
@@ -666,7 +666,7 @@ Section value_rules.
     iApply (wp_persistent_time_receipt with "TIME ⧖m"); [solve_ndisj|]. iIntros "£ #⧖S".
     iDestruct (lc_weaken 1 with "£") as "£"; [rewrite /advance_credits; lia|].
     destruct d as [|d]; [done|].
-    iEval (rewrite /= vbytes_frz_sized ?own_blk_sized ty_vsize_sized ty_vvalid_sized) in "Own".
+    iEval (rewrite /= vbytes_frz_sized ?own_blk_sized ?own_al_sized ty_vsize_sized ty_vvalid_sized) in "Own".
     iDestruct "Own" as "(Bytes & Free & _)".
     iDestruct (bytes_frz_aligned with "Bytes") as %Hal.
     iDestruct (bytes_frz_own with "Bytes") as "Bytes".
@@ -690,7 +690,7 @@ Section value_rules.
     - iSplit; [|done]. iExists _. iSplit; [done|].
       rewrite -(val_own_intro_sep _ _ _ _ (VPtr l) (S (S d `max` d'))); [|done|].
       2:{ by eapply (syn_val_box_valid ((l, fb), y)). }
-      rewrite /= vbytes_frz_sized ?own_blk_sized ty_vsize_sized ty_vvalid_sized.
+      rewrite /= vbytes_frz_sized ?own_blk_sized ?own_al_sized ty_vsize_sized ty_vvalid_sized.
       iFrame "⧖S Free Bytes Gho".
     - iApply (proph_obs_impl with "Obs"). intros π Hπ. by apply Hπ.
   Qed.
