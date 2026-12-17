@@ -63,8 +63,65 @@ User decision (2026-12-17):
 |---|---|
 | B4 | done (see below) |
 | GetDiscr | done (see "GetDiscr (i'): done" below) |
-| B5, B1, calling convention | not started in part 2 |
+| B5, B1, calling convention | not started in part 2: scope analysis below ("B5 and B1: what the proofs need") |
 | B2 | done (see below), with the alignment fix of the drop programs (third round, 1.) |
+
+### B5 and B1: what the proofs need (analysis, nothing implemented)
+
+B5 (`PEDeref` with a layout strategy and an alignment check) and B1 (a) (the safe-pointer
+`mty`) both need the typing to know, at every dereference of a place and at every typed load
+of a reference or a box, facts about the referent that today exist only inside its guarded
+or borrowed bytes.
+
+Programs (B5), the natural form:
+- `PEDeref (k: meta_kind) (ols: option lay_strategy) (q: place_expr)`; `PEAt e` gets `None`
+  (no check: the root is a local, MiniRust's `Local` place is `aligned: true`), the pointer
+  steps of `pctx_place` get `Some (lm_strategy (syn_meta 𝔄'))`. The check is
+  `assume (aligned (ptr_addr k "f") al)` with `al` = `#al` for `LSSized _ al`, otherwise
+  `UnOp (AlignOfOp ls) (Proj 1 "f")` (a new pure `bin_op` for "aligned", or `ExposeOp` and
+  `IRem`).
+- MiniRust checks `Place.aligned` only at accesses: `AddrOf` of a misaligned place is
+  defined. So `pe_ptr` must not check its last dereference, but its inner loads must check
+  theirs; since `pe_ptr (PEField off MKThin q) = pe_addr q +ₗ off`, the two programs need a
+  flag "check the last dereference" (`pe_addr`: true, `pe_ptr`: false at the top, true for
+  the inner places that are loaded), and `pe_wp` the same flag for the obligation.
+
+Proofs (B5): `pe_wp` at `PEDeref k (Some ls) q` (with the flag) must show
+`loc_aligned l al` for the referent `l` and, for `ls_dyn ls`, own the vtable points-to
+(`AlignOfOp LSDyn` reads the vtable, `wp_vt_align`). The invariants of the place pointer
+steps (`pctx_ptrs`, `pctx_bptrs`, `pctx_vbptrs`, the guards of `place_pshr.v`) give today:
+- `POwn`: the alignment only for an unsized pointee (`oroot_ok`); the vtable only inside
+  `▷^m oroot_fr` (not in `pctx_ptrs`);
+- `PUniq`: the alignment only if the referent is not the hole (`pctx_holeb K = false →
+  loc_aligned …`, from the compound facts `cpd_meta`); no vtable;
+- `PShr`, `PResUniq`: neither.
+The alignment of the referent of `&shr`, `&uniq` is only in its guarded bytes
+(`vbytes_grd`, `vbytes_shr`, inside `uniq_body`), and the vtables of a `&dyn`/`&mut dyn`
+referent only in the referent's ownership (`syn_vts` of a pointer is empty). So B5 needs a
+new persistent fact "the referent is aligned to `mty_align (ty_vmty ty x)` and the vtables of
+the metadata are owned" in the ownership, persistent and sharing predicates of `shr_ty`,
+`uniq_ty`, `own_ty`, in the place nodes (`own_node`/`oroot_ok`, `uniq_node`, the shared and
+resolved views) and in the four `pctx_*ptrs` invariants, proved at every place that creates
+these (borrows and reborrows of places, unsizing, the raw-pointer conversions of `pptr.v`,
+`rptr.v`, `gsp_*`, `gmb_*`, `pcell*`, allocation of boxes, the retypings of `pctx_retype.v`),
+and used by every `pe_wp` proof at a dereference (183 uses of `pe_wp` in 10 files;
+`ty_vvalid` has 310 uses, `oroot_ok` 150). Two forms: strengthen the printed `ty_vvalid` and
+`oroot_ok` (definition changes; the spec of `typed_pptr_borrow_mut_slice` mentions
+`ty_vvalid`, so its precondition would get stronger unless restated), or a parallel internal
+fact next to them (no printed change).
+
+B1 (a) needs, for the generic read, move and memcpy rules (`Load (ty_mty ty)` for any `ty`),
+that the safe pointers inside any value of any type pass `check_ptr` in the current heap when
+the lifetimes of the type are alive: a new law of every type (a field of the type record, or
+a class), proved for every type (the reference types from their guards and the new
+alignment fact; the other types structurally), plus the premise (b) on the rules. The
+alignment part is the fact of B5.
+
+Proposed staging (each built and committed): (1) the persistent alignment and vtable fact
+of references and boxes and of the place pointer nodes (internal); (2) B5 (programs,
+`pe_wp`, the proofs at the dereferences); (3) B1 (b) premises on the printed rules; (4) B1 (a)
+the safe-pointer `mty`, the type law and the validity lemma, deletion of
+`typing/examples/dangling_ref_load.v`; (5) the calling convention.
 
 ### B2 (done)
 
