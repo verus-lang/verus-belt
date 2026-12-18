@@ -23,13 +23,25 @@ User decisions (2026-12-18, second round):
   (candidate 1 of the open problem below), discharged by its callers via `lty_rfn_pmeta`;
   internal only.
 
+User decisions (2026-12-18, third round):
+- The call rules (`type_call`, `type_letcall`, `type_letcall_ptr`, `type_letcall_dyn_*`) get
+  no liveness premise (option 1 of "Stage 2" below): the arguments are checked where they are
+  loaded, by the read and move rules; stage 5 composes those with the call.
+- B5 check placement → option (a): a program wrapper (e.g. `let: "p" := pe_place p in if
+  aligned then <access> else stuck`), no `head_step` change. The programs inside the printed
+  access rules (reads, writes, `GetDiscr`/case, memcpy, …) change accordingly (approved).
+  Place evaluation yields `(ptr, aligned)`, with `aligned` computed at each `PEDeref`
+  (`AlignOfOp` of the metadata for `dyn`, static for sized), kept by the projections;
+  address-of ignores it. The printed section "Translation to MiniRust" is updated.
+
 ### Status (part 3)
 
 | Stage | Status |
 |---|---|
 | 1: internal alignment and vtable fact | done (commit `ac9a55d9`, full `make -j16` clean) |
-| 2: B1 (b) liveness premises | done for the read, move, memcpy and projection read rules; the call rules are open (see "Stage 2" below) |
-| 3: B5, 4: B1 (a), 5: calling convention | not started |
+| 2: B1 (b) liveness premises | done for the read, move, memcpy and projection read rules; the call rules get none (user decision, third round) |
+| 3: B5 | blocked: the operator that computes `aligned` must be decided (see "Stage 3 (B5): open decision") |
+| 4: B1 (a), 5: calling convention | not started |
 
 Stage 2 scope (measured): the read, move and memcpy rules (`type_read_place_instr`,
 `type_move_place_instr` in `place_own.v`, `type_memcpy_copy_place_instr`,
@@ -57,7 +69,7 @@ alive after `κ` has ended) and is deleted (removed from `_CoqProject`).
 Not done: the validity lemma (a value of a type whose lifetimes are alive passes
 `check_ptr`) needs the pointer check of stage 4, and comes with it.
 
-Open (call rules, decision needed): `lctx_lft_alive E L (tyl_lft (fp x).(fp_ityl))` on
+Call rules (decided, option 1: no premise; user decision 2026-12-18, third round): `lctx_lft_alive E L (tyl_lft (fp x).(fp_ityl))` on
 `type_call`/`type_letcall` cannot be discharged by the calls of dangling drop functions
 (`FPlive`, `may_dangle`): `drop_box_glue_fn` (`typing/drop_box.v`, the call of the drop
 function of a generic `ty` through `&uniq_droppable{κ} ty`) and
@@ -71,6 +83,46 @@ proves it from `ϝ ⊑ₑ κ` for the local lifetimes `κ` of `L`, which are ali
 which have it, and the calling convention of stage 5 composes them); (2) the premise on the
 live lifetimes of the function (`κs` for `FPlive E κs …`, `tyl_lft ityl` for `FP`), a new
 definition on `fn_params`.
+
+### Stage 3 (B5): open decision (2026-12-18, nothing implemented)
+
+The language has no operator that compares the address of a pointer with an alignment
+without other conditions, so computing `aligned` needs one of:
+1. A new pure binary operator, e.g. `AlignedOp`: `bin_op_eval σ AlignedOp (VPtr l) (VInt a)
+   (VBool (bool_decide (a | l.2)))` (MiniRust's `Align::is_aligned(ptr.thin_pointer.addr)`
+   in `eval_place` of `Deref`). The printed `bin_op` and `bin_op_eval` change: one more
+   constructor, and one more case of the `BinOpS` step. No other proof obligation.
+2. Existing operators: `UnOp ExposeOp` of the pointer, `IRem` by the alignment, compared with
+   `0`. There is no change to the language, but `ExposeOp` is stuck outside `usize`
+   (B4), so every dereference in `pe_wp` must also prove `int_in_range usize l.2` of the
+   referent. `vptr_okm` does not contain that fact, so adding it means another sweep of the
+   creation sites of `vptr_ok`, as in stage 1. Also, in MiniRust `ExposeOp` is
+   `PointerExposeProvenance`, which has an effect, so the translation would not be literal.
+3. `OffsetFromOp false false` from a literal null pointer (`int_wrap isize l.2`), then `IRem`
+   (`isize`). There is no change to the language and no range fact is needed, but the
+   alignment must be a power of two of at most `isize::MAX` (from `mty_align_pow2`, and from
+   the vtable for `dyn`, where `vt_mapsto` does not record it). The program is also not a
+   readable translation.
+Recommendation: 1. Under the decision "no `head_step` change", option 1 adds a `BinOpS` case,
+so it needs the user's approval.
+
+Implementation plan (the same for 1–3; only `wp_aligned_expr` differs):
+- `PEDeref k (ols: option lay_strategy) q`. `PEAt e` gets `None`; the pointer steps of
+  `pctx_place` get `Some (lm_strategy (syn_meta 𝔄'))`.
+- Two unchecked mutual programs with the existing structure, `pe_place_a p` (thin address)
+  and `pe_place_p p` (pointer), each to `MkTuple [_; aligned]`. `aligned` is set at
+  `PEDeref _ (Some ls) _` by `aligned_expr` (an alignment of `#al` for `LSSized`/`LSSlice`,
+  otherwise `AlignOfOp ls` of the metadata), `#true` at `None`, and kept by the projections.
+- `pe_addr p := let: "p" := pe_place_a p in if: Proj 1 "p" then Proj 0 "p" else stuck`: the
+  checked address, used by every access (`Load`, `Store`, `GetDiscr`, `MemCopy`) and by the
+  inner loads of `PEDeref`, as MiniRust's `Load {source}` does.
+  `pe_ptr p := Proj 0 (pe_place_p p)`: address-of, which ignores `aligned`.
+  So the printed rules that mention `pctx_vexpr`/`pctx_expr` keep their text; only the
+  printed definitions `place_expr`, `pe_addr`, `pe_ptr`, `pctx_place` change.
+- `pe_wp` keeps the flag `m` (metadata needed) and gets the obligation at each
+  `PEDeref _ (Some ls) _`: `vptr_okm`-style alignment of the referent, `pm_vt_own pm` for
+  `dyn`, and for `dyn`/tail layouts the `lm_valid` of the layout (for `wp_align_of_pm`). The
+  same obligation is used for address-of (typed code has `vptr_ok` at every pointer step).
 
 ### Stage 3 (B5): plan (not started)
 
