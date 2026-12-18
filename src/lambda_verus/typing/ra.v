@@ -448,7 +448,9 @@ Section RA_bytes.
   Proof.
     iIntros (?) "⧖ #G". rewrite tctx_val_val. iExists (S d). iFrame "⧖".
     iSplit; [iPureIntro; by eapply syn_val_at_loc_valid|].
-    rewrite /= /by_succ. iSplit; [iPureIntro; done|]. iSplit; [iApply shr_ty_own_zst; [by eapply ptr_valid_range_valid|by rewrite /ty_bsize -ty_mty_eq|by rewrite /ty_align -ty_mty_eq|done]|].
+    rewrite /= /by_succ. iSplit; [iPureIntro; done|].
+    iSplit; [iApply (vptr_ok_zst raty); [by rewrite /ty_align -ty_mty_eq|done]|].
+    iSplit; [iApply shr_ty_own_zst; [by eapply ptr_valid_range_valid|by rewrite /ty_bsize -ty_mty_eq|by rewrite /ty_align -ty_mty_eq|done]|].
     by iApply (ty_shr_default_from_guard raty).
   Qed.
 
@@ -550,7 +552,7 @@ Section RA_bytes.
     (&shr{κ} raty).(ty_gho_own) (l, (γ, x)) (S d) (S d) tid -∗
     (@[κ] &&{↑NllftG; S d + 1}&&> own γ (◯ VraCar VRA x) ∗ ra_inv VRA γ).
   Proof.
-    iIntros "(_ & _ & #Shr)". iDestruct (ty_shr_default_to_guard raty with "Shr") as "#G";
+    iIntros "(_ & _ & _ & #Shr)". iDestruct (ty_shr_default_to_guard raty with "Shr") as "#G";
       [done|].
     iApply (lguards_weaken_later with "G"). lia.
   Qed.

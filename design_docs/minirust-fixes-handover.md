@@ -1,4 +1,184 @@
-# MiniRust-conformance fixes: handover (branches `minirust-fixes`, `minirust-fixes-2`)
+# MiniRust-conformance fixes: handover (branches `minirust-fixes`, `minirust-fixes-2`, `minirust-fixes-3`)
+
+## Part 3 (branch `minirust-fixes-3`, from `origin/main` after part 2)
+
+Stages (see "Next steps" of part 2): 1 the internal alignment and vtable fact; 2 B1 (b);
+3 B5; 4 B1 (a); 5 the calling convention.
+
+### User decisions (2026-12-18)
+
+- Creating `&shr` to a place needs the alignment of the place → option (b) of the open point
+  below: an alignment lemma on the place nodes (the compound nodes record their alignment:
+  `struct_vpad_ok`, the enum and union nodes, the pointer cells), with (a) (an alignment lemma
+  along the path, from the `vptr_ok` of the pointer steps and the offsets of fields, payloads,
+  union fields and slice elements) as the fallback only where a node does not record it.
+  Applied at the open sites (`place_share_comp.v`, the two calls of `shr_bor_own_intro`; the
+  nine calls of `shr_bor_gho_of_view` in `place_fat.v`; the one in `place_share.v`).
+- `coq-goals` may be used on this worktree.
+
+User decisions (2026-12-18, second round):
+- Path alignment, option (a), is accepted at every `&shr`-creation site (the node lemma (b) is
+  not needed).
+- `view_pctx_acc` gets the internal hypothesis `prfn_pmeta r = syn_pmeta (pctx_get K x)`
+  (candidate 1 of the open problem below), discharged by its callers via `lty_rfn_pmeta`;
+  internal only.
+
+### Stage 1 (done: the internal alignment and vtable fact)
+
+The fact: `vptr_okm 𝔄 l pm := ⌜loc_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm))⌝ ∗
+pm_vt_own pm` and `vptr_ok l x := vptr_okm 𝔄 l (syn_pmeta x)` (`typing/type.v`, next to
+`ty_vvalid`; persistent, timeless; `vptr_ok_sized`, `vptr_ok_Sized`, `vptr_ok_sized_eq`,
+`vptr_ok_pmeta`, `vptr_ok_aligned`, `vptr_ok_vt`, `vptr_ok_intro`). It is a separate conjunct
+right after `⌜ty_vvalid …⌝` (or `⌜oroot_ok …⌝`); no printed definition changes.
+
+Done so far (edited; the build is being fixed file by file with `make -k`):
+- types: `shr_ty` (`st_gho`), `uniq_ty` (all four predicates), `own_ty` (all four: in the
+  freeable group of `ty_gho_own`/`ty_gho_res`, after the pure part of `ty_gho_pers`, after
+  `⌜ty_vvalid⌝` in `ty_shr`); lemmas `shr_ty_gho_vptr_ok`, `uniq_ty_gho_vptr_ok`,
+  `own_ty_gho_vptr_ok`, `vptr_ok_zst` (`shr_bor.v`); `own_ty_gho_intro` takes it;
+- nodes (`ltype.v`): `uniq_node`, `own_node`, `uniq_bnodeb`, `own_bnodeb`, `res_bnodeb`,
+  `res_node`, `view_uniq`, `view_own`, `uniq_nval`, `uniq_rnval`, `own_nval`, `res_nval`;
+  the `POwn` frame of `pctx_obgownb` (`lpath.v`, `vptr_okm` at `pctx_rpmeta`);
+- `uniq_util.v`: `uniq_body_transform_bdep` and `uniq_body_transform_bytes` take an extra
+  `Rx: iProp Σ` produced by the callback and returned (the pointer conversions of `pptr.v`,
+  `rptr.v` export the `vptr_ok` of the pointee of the `points_to_ty` from inside the borrow);
+- fixed: `own.v`, `value_ctx.v`, `subtype.v`, `ra.v`, `local_inv.v`, `atomic_inv.v`,
+  `protocol.v`, `pptr.v`, `rptr.v`, `pcell.v`, `pcell_borrow.v` (partly), `bown_obs.v`,
+  `examples/own.v`, `ltype.v`.
+
+Done since (second session):
+- `pctx_acc.v`: the four invariants `pctx_ptrs`, `pctx_bptrs`, `pctx_vptrs`, `pctx_vbptrs`
+  carry `vptr_ok` of the referent at every pointer step (`POwn`, `PUniq`, `PShr`,
+  `PResUniq`), as a separate conjunct after the pure facts; the partial alignment facts
+  (`syn_sized 𝔄' ∨ loc_aligned …` at `POwn`, `pctx_holeb K = false → loc_aligned …` at
+  `PUniq`) and the alignment conjunct of `pctx_uacc_res` are deleted (`oroot_ok_falign`
+  deleted); new `vptr_ok_salign` (static alignment from `vptr_ok`) and `vptr_ok_pmeta_wand`;
+  the root `vroot_own` of an owned pointer carries `vptr_ok` (`vroot_own_own_eq`,
+  `vroot_own_own_intro` take it);
+- `pctx_retype.v`: `vptr_okm_malign`, `vptr_okm_malign_eq` (the alignment of `vptr_okm` is
+  `syn_malign`, kept by the retyping);
+- `vplace.v`: `oplace_own` carries `vptr_ok l x₀`; `place_ghost.v`: `vplace_at_own` too;
+- `place_pshr.v`: `ptr_sgrd` carries `vptr_okm 𝔄' l' pm` at the metadata of the guard;
+- `place_shr.v`: `shr_bor_own_intro` takes `loc_aligned l (ty_align ty)`;
+- `place_puniq.v`: `uniq_ofty_unfold_bown` takes `vptr_ok l' x`; new `pctx_ptrs_uend_vptr`,
+  `pctx_vbptrs_uend_vptr` (the whole referent of the last unique borrow); the mutable borrow
+  of a leaf takes the alignment from the frozen bytes (`bytes_frz_aligned`), that of a tail
+  hole from `vbytes_frz` and the vtables from the ghost ownership (`ty_gho_own_pm_vt`);
+- `place_pshr.v`: `shr_bor_gho_of_view` takes `vptr_ok l y`;
+- fixed: `pctx_tree.v`, `pcell_borrow.v`, `pctx_retype.v`, `pctx_acc.v`, `pctx_xacc.v`,
+  `vplace.v`, `place_ghost.v`, `place_own.v`, `place_shr.v`, `place_resolve.v`,
+  `place_puniq.v`, `place_pshr.v`, `place_write.v`, `place_res.v`; edited and not yet
+  checked: `place_read.v`, `place_res_case.v`, `place_share.v`, `place_share_comp.v` (`pctx_ptrs_ltail_aligned`, `pctx_vptrs_ltail_aligned` from
+  `vptr_ok_salign`), `place_res_ops.v`, `place_proj_cases.v`, `uniq_drop.v`,
+  `slice_uniq_place.v`, `dyn_rules.v`, `unsize_uniq.v`, and the `oplace_own` destructs
+  (`… %Hvr & Vp & %Hle & Fr & Own`) in `place_fat.v`, `place_forget.v`,
+  `place_forget_gen.v`, `place_res.v`, `place_sum_any.v`, `slice_own_place.v`.
+
+Build frontier: `make -k -j16` passes up to `place_res.v`; it fails in `place_res_view.v`
+line 263 (an `iFrame` of `ptr_vgrd` in a view node: one more conjunct) and `slice.v` line 81
+(`vbytes_grd_sized` after the `shr_ty` change); the files after them are not compiled yet.
+
+Open point (sharing a place): the ownership of `shr_ty` now contains `vptr_ok l x`, so a rule
+that creates `&shr` to a place must prove that the location of the place is aligned. The
+leaf case (`place_share.v`, `type_share_vplace_*`) takes it from the frozen bytes of the leaf
+(`bkfrz_aligned`). The two compound cases of `place_share_comp.v` (the calls of
+`shr_bor_own_intro` near lines 1731 and 2603: a compound hole shared as a whole) and the nine
+calls of `shr_bor_gho_of_view` in `place_fat.v` (a shared reference to a subplace of a shared
+place, from its shared view) and one in `place_share.v` have no alignment at hand yet. Candidates: (a) an alignment lemma along the path
+(`pctx_vbptrs K n x bss -∗ ⌜loc_aligned (pctx_vloc K n x) (syn_align 𝔅)⌝` for a sized hole,
+from `vptr_ok` at the pointer steps and the alignment of fields, payloads, union fields and
+slice elements; the fields of a struct with a trait-object tail need the value-dependent
+alignment); (b) an alignment lemma of the nodes (compound nodes record their alignment:
+`struct_vpad_ok`, the enum and union nodes, the pointer cells); (c) opening the guard of the
+shared bytes (`bytes_grd_aligned`, with a lifetime token and later credits).
+
+Third session (2026-12-18): the alignment of shared places.
+- Fixed: `place_res_view.v` (the depth and guard lemmas of `view_uniq`/`view_own`; the shares of
+  owned and unique-borrow nodes extract `vptr_ok` from the borrow), `slice.v` (the element of a
+  shared slice: `vptr_ok_slice`, the element offset is a multiple of the alignment),
+  `pcell_slice.v`, `unsize.v` (`unsize_vptr_ok`), `slice_subtype.v`, `rptr.v`, `unsize_uniq.v`,
+  `slice_own_place.v` (the `POwn` frame).
+- New (`slice_ty.v`): `vptr_ok_slice`. New (`pctx_acc.v`): `vptr_ok_nodyn`,
+  `ty_vvalid_lm_valid`, `gstruct_vbsize_lm_valid`, `loc_aligned_tstruct_tail` (moved from
+  `place_share_comp.v`), `loc_aligned_gfield` (a field of an aligned struct of a valid layout:
+  the head fields of a struct with a trait-object tail need the validity of the layout, which
+  the valid range of the struct gives), `syn_align_slice_or`, `loc_aligned_slice_shift`,
+  `pctx_ptrs_aligned` (path alignment of an owned path from an aligned root at a valid range),
+  `pctx_vptrs_aligned`.
+- `place_pshr.v`: `ptr_sgrd` also records the valid range of the referent
+  (`ptr_valid_range l' (syn_vbsize z)`); `pctx_ralign`; `shr_pctx_view` takes the alignment
+  of the root (`pctx_ralign K l`: none below a pointer step) and gives that of the hole;
+  `wp_pshr_hole`, `wp_pshr_open_root_gen`, `wp_pshr_open_root(_thin)`, `wp_pshr_open` give the
+  alignment of the hole in their pure facts; `wp_pshr_open_val` gives `vptr_ok` of the
+  referent; `pctx_sguards_aligned` (path alignment from the guards).
+- `place_share_comp.v`: `pctx_vbptrs_aligned`, `tstruct_vt_invalid`, `vptr_ok_fat` (a tail
+  path keeps `vptr_ok`; a trait-object hole is the root), `pctx_ptrs_ltail_vptr`,
+  `pctx_vbptrs_ltail_vptr`; the two compound shares take the alignment from
+  `pctx_vbptrs_aligned`.
+- `place_fat.v`: `vptr_ok_rtail`; the nine sites (tail paths below a shared reference:
+  `vptr_ok_nodyn`/`pctx_fat_aligned`, `vptr_ok_rtail`; the pointee of a box: the `vptr_ok` of
+  the sharing of the box; blocked holes: `pctx_vbptrs_aligned`, `pctx_vbptrs_uend_vptr`,
+  `pctx_vbptrs_ltail_vptr`).
+- `place_share.v`: the sites below a shared reference take the alignment from
+  `wp_pshr_open(_root_gen)`; `wp_view_sacc` takes the alignment of the root and gives that of
+  the hole (from `pctx_sguards_aligned` or `shr_pctx_view`); the resolved roots give it from
+  `vptr_ok` of their nodes.
+
+Frontier at the end of the third session (work-in-progress patch
+`minirust-fixes-3-wip-stage1d.patch` in the scratch directory; nothing committed): checked
+with `coq-goals` or built: `pctx_acc.v`, `place_pshr.v`, `place_res_view.v`, `dyn_rules.v`
+(`vt_impl_vptr_ok`; the unsizings to `dyn`, the calls through `&dyn`/`&mut dyn` take the
+alignment of the concrete value from the value-dependent alignment of the trait object),
+`place_res_rslv.v`, `place_sum_any.v`, `view_discr.v`; edited, not yet built:
+`place_raw.v`, `slice_own_place.v` (second lemma), `place_share.v`, `place_share_comp.v`,
+`place_fat.v`; failing: `place_res_ops.v` line ~1391 (`view_pctx_acc`, the `ptr_sgrd` of
+the `view_own`/`view_uniq` steps) and `place_forget.v` line 245 (not looked at).
+
+Open problem (`view_pctx_acc`): `ptr_sgrd` now records `ptr_valid_range l' (syn_vbsize z)` of
+the value `z` of the referent (needed by `pctx_sguards_aligned` for the validity of the
+layouts of the structs below the pointer, `loc_aligned_gfield`). `shr_pctx_view` has it (the
+`ty_vvalid` of the sharing of the pointer), but the view nodes of `view_pctx_acc` record the
+range of the refinement of the referent (`oroot_ok`/`ty_vvalid` at
+`prfn_wit (pctx_rfn K x.2 …)`), which is that of `x.2` only with
+`prfn_pmeta r = syn_pmeta (pctx_get K x)` (`pctx_rfn_vbsize`), not a hypothesis of
+`view_pctx_acc`. Candidates: (1) add that hypothesis to `view_pctx_acc` (its callers in
+`wp_view_sacc` have `lty_rfn` refinements, `lty_rfn_pmeta`); (2) record in `ptr_sgrd` the range
+at the metadata `pm` (`syn_msize 𝔄' pm`) and state `pctx_sguards_aligned` with ranges at
+metadata; (3) drop the range from `ptr_sgrd` and take, in `wp_view_sacc` (sized holes below
+no shared reference), the alignment from `pctx_ptrs_aligned` of the owned path instead.
+
+On the user decision (b): the nodes at these sites do not all record their alignment (a
+shared-blocked leaf records it only inside its guard; array, slice and concatenation nodes and
+the type-level shared views do not record it), so every site uses the path lemmas (a); a node
+lemma (b) would only duplicate them where it applies (struct, enum, union and pointer nodes).
+
+Typical fixes: one more conjunct in destruct patterns of the edited nodes, frames and types
+(`Vp` spatial when a later `iFrame` must pick it up, `#Vp` when it is needed in several
+subgoals); `iFrame "… Vp"`; `vptr_ok_pmeta`/`vptr_ok_pmeta_wand` when the value changes at the
+same metadata; `vptr_ok_zst` for zero-sized referents; `vptr_ok_Sized` for sized referents.
+
+Fourth session (2026-12-18): stage 1 finished.
+- `view_pctx_acc_gen`, `view_pctx_acc` and `view_pctx_no_opened` (`place_res_ops.v`) take the
+  hypothesis `prfn_pmeta r = syn_pmeta (pctx_get K x)` (user decision, candidate 1 of the open
+  problem above); the `ptr_sgrd` of the `view_own`/`view_uniq` steps takes the range of the
+  referent from `pctx_rfn_vbsize`. The callers discharge it with `prfn_pmeta_syn_sized` (sized
+  holes), `prfn_pmeta_inl` (shared and blocked leaves at `PlaceIn`/`PlaceGhost` of
+  `pctx_get`) or `lty_rfn_pmeta` (`OfTy`/`SumAnyLty` leaves). The second closer still has its
+  own (now redundant) copy of the hypothesis; it can be dropped (one external caller,
+  `place_res_ops.v`, the unblock of a unique borrow).
+- New (`place_share_comp.v`): `pctx_hfat_ltail` (below no shared reference and no whole
+  referent of a unique borrow, a hole at a fat position from the last pointer is at a fat
+  position of the root or on a tail path), `pctx_cfat_falign`, `pctx_vbptrs_falign_vptr`
+  (the hole of a `pctx_falign` position has `vptr_ok`: `pctx_vbptrs_uend_vptr` or
+  `pctx_vbptrs_ltail_vptr`), used by the fat compound shares (`type_share_vplace_noshr_tcomp`,
+  `type_share_vplace_noshr_shrblk_fcpd`); the slice compound share takes it from
+  `vptr_ok_slice`. `shr_bor_own_vintro` (`place_root.v`) takes `vptr_ok l x`.
+- Fixed: `place_res_ops.v`, `place_forget.v`, `place_forget_gen.v`, `uniq_drop.v`,
+  `place_read.v`, `place_res_case.v`, `place_share.v`, `slice_uniq_place.v`, `drop_box.v`,
+  `place_root.v`, `place_share_comp.v`, `place_fat.v`.
+- Pitfall: `rewrite vptr_ok_Sized` (or `vptr_ok_sized`, `vptr_ok_nodyn`) without arguments
+  rewrites the first `vptr_ok` it finds, which can be a hypothesis of the proof-mode context;
+  give the location (`rewrite (vptr_ok_sized l x)`) or use `iEval (rewrite vptr_ok_Sized)`.
 
 ## Part 2 (branch `minirust-fixes-2`, from `origin/main` at `0683a609`)
 

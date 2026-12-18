@@ -182,7 +182,7 @@ Section vplace_uniq.
     { intros ?? Eq [? []] ??. split=> H ?; apply Eq; by apply H. }
     iIntros (G tid [x []] mask post ?) "#LFT #LCNT #PROPH #UNIQ #E #GL G [T _] Obs".
     destruct x as [[[[[[l x₀] ξi] d'] g'] idx] ζm].
-    iDestruct "T" as (v ? ? D) "(_ & _ & %d & %g & %Hle & -> & _ & _ & _ & _ & #Incl & %d1 & %g1 & %Hle1 & Own)".
+    iDestruct "T" as (v ? ? D) "(_ & _ & %d & %g & %Hle & -> & _ & _ & _ & _ & _ & #Incl & %d1 & %g1 & %Hle1 & Own)".
     leaf_open "GL" with "G" as "[L back]"; [set_solver|].
     iDestruct (Alv with "LCNT L E") as "#Lκ". iMod ("back" with "L") as "G".
     iDestruct (guards_transitive with "GL Lκ") as "#Gκ".
@@ -565,7 +565,7 @@ Section lty_mem.
       iIntros "[Pt _]". by iApply ptr_vcell_mem_cell_uniq.
     - (* OwnPtrLty *)
       rewrite /= /own_node. destruct r as [|[[l' bs] r']]; [by iIntros "[]"|].
-      iIntros "(Pt & %Hvr & _ & Fr & %tπ' & _ & _ & O)". iDestruct (ltype_bown_own with "O") as "O".
+      iIntros "(Pt & %Hvr & _ & _ & Fr & %tπ' & _ & _ & O)". iDestruct (ltype_bown_own with "O") as "O".
       iExists l', (prfn_pmeta r'). iFrame "Pt".
       iSplit; [iPureIntro; apply syn_kind_pmeta|].
       destruct (own_freeb n lt); [|done].
@@ -1477,7 +1477,7 @@ Section oplace.
     iIntros (HK Hf Rslv tid post mask iκs [x []])
       "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [(%v & %Hp & Own) _] Obs".
     destruct x as [[[l bs0] x₀] ζm].
-    iDestruct "Own" as (Hwf D d g) "(#⧖ & _ & -> & %Hvr & %Hle & Fr & Own)".
+    iDestruct "Own" as (Hwf D d g) "(#⧖ & _ & -> & %Hvr & Vp & %Hle & Fr & Own)".
     have Hok : lty_pmok lt by apply (lty_pmok_of_wf (POwn n PHole) lt Hwf).
     rewrite oroot_ok_m in Hvr. rewrite oroot_fr_m.
     have Hns : ¬ syn_sized 𝔄 by intros ?%syn_kind_sized; congruence.
@@ -1565,7 +1565,7 @@ Section oplace.
     iIntros (Hf -> Rslv tid post mask iκs [x []])
       "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [(%v & %Hp & Own) _] Obs".
     destruct x as [[[l bs0] x₀] ζm].
-    iDestruct "Own" as (_ D d g) "(#⧖ & _ & -> & %Hvr & %Hle & Fr & Own)".
+    iDestruct "Own" as (_ D d g) "(#⧖ & _ & -> & %Hvr & Vp & %Hle & Fr & Own)".
     have Hsz := lty_freeb_sized lt Hf. have ? : Sized 𝔄 := Hsz.
     iAssert (ltype_vown true (Owned 1) lt (lty_rfn lt x₀ ζm []) d g tid l) with "[Own]" as "Own";
       [by iApply vroot_bown_vown|].
@@ -1612,10 +1612,12 @@ Section oplace.
     { iSplit; [|done]. iExists _. iSplit; [done|]. iSplit; [iPureIntro; solve_lty_wf|].
       iExists D, d, g. iFrame "⧖ ⧗".
       rewrite oroot_ok_sized oroot_fr_sized.
-      have -> : syn_align 𝔅' = syn_align 𝔄.
+      have Hal' : syn_align 𝔅' = syn_align 𝔄.
       { rewrite /syn_align /= uninit_align_divide //; [apply (lty_align_pow2 lt)|].
         apply mty_align_divide, syn_mty_wf. }
-      iSplit; [done|]. iSplit; [done|]. iSplit; [done|]. iFrame "Fr".
+      rewrite Hal'. iSplit; [done|]. iSplit; [done|].
+      iSplit. { iDestruct "Vp" as "[%Ha _]". apply lm_vmty_aligned in Ha. rewrite vptr_ok_Sized Hal'. done. }
+      iSplit; [done|]. iFrame "Fr".
       iExists tπ. iFrame "H". iPureIntro. split=> π.
       - rewrite Hbs prfn_breg_in //.
       - rewrite Hnm Hbs length_fmap. apply bmark_ok_none. }
@@ -1885,7 +1887,7 @@ Section lty_rslv.
   Proof.
     intros Rslv. apply lty_rslv_intro; [by left|].
     iIntros (G F m x ζm q d g tid l ??) "LFT LCNT PROPH UNIQ TIME E L G Own".
-    rewrite /ltype_own /=. destruct x as [[l' bs] x]. iDestruct "Own" as "(Pt & %Hvr & %Hd & Fr & %tπ' & _ & _ & Own)".
+    rewrite /ltype_own /=. destruct x as [[l' bs] x]. iDestruct "Own" as "(Pt & %Hvr & Vp & %Hd & Fr & %tπ' & _ & _ & Own)".
     iDestruct (ltype_bown_own with "Own") as "Own".
     iMod (proj2 Rslv with "LFT LCNT PROPH UNIQ TIME E L G Own") as "[M Upd]"; [done..|].
     iSplitL "Pt Fr M".
@@ -1974,7 +1976,7 @@ Section oplace_rslv.
     iIntros (Hf -> -> -> Rslv tid post mask iκs [x []])
       "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [(%v & %Hp & Own) _] Obs".
     destruct x as [[[l bs0] x₀] ζm].
-    iDestruct "Own" as (_ D d g) "(#⧖ & _ & -> & %Hvr & %Hle & Fr & Own)".
+    iDestruct "Own" as (_ D d g) "(#⧖ & _ & -> & %Hvr & Vp & %Hle & Fr & Own)".
     have Hsz := lty_freeb_sized lt Hf. have ? : Sized 𝔄 := Hsz.
     iAssert (ltype_vown true (Owned 1) lt (lty_rfn lt x₀ ζm []) d g tid l) with "[Own]" as "Own";
       [by iApply vroot_bown_vown|].

@@ -99,6 +99,7 @@ Section place_fat.
     set mh := pctx_hmode K 0.
     set lK := pctx_vloc K (lty_size (OfTy ty)) x₀.
     iDestruct (pctx_vbptrs_ltail_valid K with "P") as %[HlK Hpmy]; [done|done|].
+    iDestruct (pctx_vbptrs_ltail_vptr K with "P") as "#Vpk"; [done|].
     iDestruct "H" as (bπ Htπ ? fbs -> ? Hb) "[Pt1 Gho1]".
     iDestruct (vbytes_frz_vsize with "Pt1") as %Hsz.
     have Hv: ty_vvalid ty lK y by apply fat_vvalid.
@@ -135,7 +136,7 @@ Section place_fat.
       rewrite -(val_own_intro_sep _ _ _ _ _ D); [|done|].
       2: { rewrite -ty_val_eq /=. have := ptr_val_vvalid ty lK y Hv. done. }
       iFrame "⧖". destruct D as [|D']; [lia|].
-      iApply (shr_bor_own_vintro with "[] Shr"); [lia|lia|done|].
+      iApply (shr_bor_own_vintro with "[] [] Shr"); [lia|lia|done|iExact "Vpk"|].
       iApply (vbytes_grd_later_mono with "GPt"). lia. }
     iExists _. iSplit; [done|].
     iApply (vplace_own_close K (ShrBlocked (OfTy ty) α) with "⧖ [⧗p ⧗1]"); [by apply (lty_wf_plug_leaf K (OfTy ty))|..].
@@ -295,6 +296,7 @@ Section place_fat.
     (* The shared view of the referent, and of the hole. *)
     iDestruct "Own" as (d g Hle) "[Leaf %Hvin]".
     iDestruct "Leaf" as (x' Hx') "[%Hrep #Gho]". subst x'.
+    iDestruct (shr_ty_gho_vptr_ok with "Gho") as "#Vp".
     iMod (share_wp_credits with "TIME ⧗ ⧖") as "[£ #⧖S]"; [solve_ndisj|]. iApply wp_fupd.
     iDestruct (shr_bor_gho_view with "Gho") as "[%Hd V0]".
     iDestruct (lc_weaken (g + 1) with "£") as "£"; [rewrite /advance_credits; nia|].
@@ -312,7 +314,9 @@ Section place_fat.
       iFrame "⧖". destruct D as [|D']; [lia|].
       iDestruct (shr_view_fat K2 κ lt _ _ _ _ _ (lty_size lt) with "V") as "#Vh'"; [done|].
       iDestruct (shr_view_depth_mono _ _ _ _ _ D' (S D') with "Vh'") as "#V'"; [lia|lia|].
-      iApply shr_bor_gho_of_view. by iApply (shr_view_lft_mono with "Inclα V'"). }
+      iApply (shr_bor_gho_of_view with "[]"); [|by iApply (shr_view_lft_mono with "Inclα V'")].
+      iDestruct (vptr_ok_salign with "Vp") as %Ha. rewrite (vptr_ok_nodyn (pctx_loc _ _ _ _)); [|by rewrite Hk].
+      iPureIntro. by apply (pctx_fat_aligned K2 true). }
     iExists _. iSplit; [done|]. rewrite vplace_own_eq. iSplit; [done|].
     iExists D. iFrame "⧖ ⧗p". iExists d, g. iSplit; [done|]. iSplit; [|done].
     iExists x. iSplit; [done|]. by iFrame "Gho".
@@ -347,7 +351,7 @@ Section place_fat.
       [have := pshr_cred_step D; lia|].
     (* The stored fat pointer, loaded once. *)
     iApply (wp_wand with "[- ⧗p H2]").
-    { iApply (wp_shr_b_fat _ κ K2 (lty_size lt) y.1 y.2 _ (∃ dh, ⌜dh < D⌝ ∗
+    { iApply (wp_shr_b_fat _ κ K2 (lty_size lt) y.1 y.2 _ (∃ dh, ⌜dh < D⌝ ∗ vptr_ok y.1 y.2 ∗
         fractional.half γh ∗ vroot_own (pctx_plug K1 (ShrLty (pctx_plug K2 lt) κ))
           (pctx_vrfn K1 x₀ ζm (inl (PlaceIn y))) D tid v ∗
         shr_view κ (lty_fold (pctx_plug K2 lt)) y.2 dh D tid y.1)%I b); [solve_ndisj|done|].
@@ -355,8 +359,8 @@ Section place_fat.
         (fractional.half γh) with "LFT PROPH UNIQ Hu H1 £a ⧖ [] Own");
         [solve_ndisj|done|done|done|..].
       { iApply wp_wand; [by iApply wp_eval_path|]. by iIntros (?) "->". }
-      iIntros (dh Hdh [Hin1 Hvin]) "H1 Own _ #V". iSplit; [done|]. iExists dh. by iFrame "H1 Own V". }
-    iIntros (w) "(-> & %dh & %Hdh & H1 & Own & #V)".
+      iIntros (dh Hdh [Hin1 Hvin]) "#Vp H1 Own _ #V". iSplit; [done|]. iExists dh. by iFrame "H1 Own V Vp". }
+    iIntros (w) "(-> & %dh & %Hdh & #Vp & H1 & Own & #V)".
     iDestruct (shr_view_fat K2 κ lt _ _ _ _ _ (lty_size lt) with "V") as "#Vh"; [done|].
     iDestruct "Vh" as "(VPt & _)".
     iDestruct (vbytes_grd_valid with "VPt") as %Hvt.
@@ -368,7 +372,9 @@ Section place_fat.
       iFrame "⧖". destruct D as [|D']; [lia|].
       iDestruct (shr_view_fat K2 κ lt _ _ _ _ _ (lty_size lt) with "V") as "#Vh'"; [done|].
       iDestruct (shr_view_depth_mono _ _ _ _ _ D' (S D') with "Vh'") as "#V'"; [lia|lia|].
-      iApply shr_bor_gho_of_view. by iApply (shr_view_lft_mono with "Inclα V'"). }
+      iApply (shr_bor_gho_of_view with "[]"); [|by iApply (shr_view_lft_mono with "Inclα V'")].
+      iDestruct (vptr_ok_salign with "Vp") as %Ha. rewrite (vptr_ok_nodyn (pctx_loc _ _ _ _)); [|by rewrite Hk].
+      iPureIntro. by apply (pctx_fat_aligned K2 true). }
     iExists _. iSplit; [done|]. by iApply (vplace_own_close with "⧖ ⧗p").
   Qed.
 
@@ -418,6 +424,23 @@ Section place_fat.
 
   Lemma pctx_rtail_slft {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ : pctx_rtail K = true → pctx_slft K κ = κ.
   Proof. induction K; simpl; try done; intros [_ ?]%andb_prop; by apply IHK. Qed.
+
+  (** Along a tail path of a slice, the hole has the alignment fact of the root. *)
+  Lemma vptr_ok_rtail {𝔅 𝔄} (K: pctx 𝔅 𝔄) n x l :
+    pctx_rtail K = true → vptr_ok l x -∗ vptr_ok (pctx_loc K n x l) (pctx_get K x).
+  Proof.
+    induction K as [| | | | | | |𝔅 𝔄' K IH r px|𝔅 𝔄' l' K IH px| | | | |] in x, l |- *;
+      simpl; intros Hr; try done.
+    - by iIntros "$".
+    - apply andb_prop in Hr as [[Hs _]%andb_prop Hr]. have ? : Sized 𝔄' by apply Is_true_true_2.
+      iIntros "Vp". iApply (IH _ _ Hr). iEval (rewrite vptr_ok_slice) in "Vp".
+      rewrite vptr_ok_slice. iExact "Vp".
+    - apply andb_prop in Hr as [[Hs _]%andb_prop Hr]. have ? : Sized 𝔄' by apply Is_true_true_2.
+      iIntros "Vp". iApply (IH _ _ Hr). iEval (rewrite vptr_ok_slice) in "Vp".
+      rewrite vptr_ok_slice. iDestruct "Vp" as %Ha. iPureIntro.
+      apply loc_aligned_shift_nat; [done|]. apply Nat.divide_mul_r.
+      rewrite /syn_bsize /syn_align. apply mty_align_divide, syn_mty_wf.
+  Qed.
 
   Local Lemma concat_drop_uniform {A} (fbss: list (list A)) sz k :
     Forall (λ fb, length fb = sz) fbss →
@@ -627,6 +650,7 @@ Section place_fat.
     (* The shared view of the referent, and of the hole. *)
     iDestruct "Own" as (d g Hle) "[Leaf %Hvin]".
     iDestruct "Leaf" as (x' Hx') "[%Hrep #Gho]". subst x'.
+    iDestruct (shr_ty_gho_vptr_ok with "Gho") as "#Vp".
     iMod (share_wp_credits with "TIME ⧗ ⧖") as "[£ #⧖S]"; [solve_ndisj|]. iApply wp_fupd.
     iDestruct (shr_bor_gho_view with "Gho") as "[%Hd V0]".
     iDestruct (lc_weaken (g + 1) with "£") as "£"; [rewrite /advance_credits; nia|].
@@ -646,7 +670,8 @@ Section place_fat.
       iFrame "⧖". destruct D as [|D']; [lia|].
       iDestruct (shr_view_rtail K2 κ lt _ _ _ _ _ (lty_size lt) with "V") as "#Vh'"; [done|done|].
       iDestruct (shr_view_depth_mono _ _ _ _ _ D' (S D') with "Vh'") as "#V'"; [lia|lia|].
-      iApply shr_bor_gho_of_view. by iApply (shr_view_lft_mono with "Inclα V'"). }
+      iApply (shr_bor_gho_of_view with "[]");
+        [by iApply (vptr_ok_rtail K2 with "Vp")|by iApply (shr_view_lft_mono with "Inclα V'")]. }
     iExists _. iSplit; [done|]. rewrite vplace_own_eq. iSplit; [done|].
     iExists D. iFrame "⧖ ⧗p". iExists d, g. iSplit; [done|]. iSplit; [|done].
     iExists x. iSplit; [done|]. by iFrame "Gho".
@@ -681,7 +706,7 @@ Section place_fat.
       [have := pshr_cred_step D; lia|].
     (* The stored fat pointer, loaded once. *)
     iApply (wp_wand with "[- ⧗p H2]").
-    { iApply (wp_shr_b_rtail _ κ K2 lt (lty_size lt) y.1 y.2 _ (∃ dh, ⌜dh < D⌝ ∗
+    { iApply (wp_shr_b_rtail _ κ K2 lt (lty_size lt) y.1 y.2 _ (∃ dh, ⌜dh < D⌝ ∗ vptr_ok y.1 y.2 ∗
         fractional.half γh ∗ vroot_own (pctx_plug K1 (ShrLty (pctx_plug K2 lt) κ))
           (pctx_vrfn K1 x₀ ζm (inl (PlaceIn y))) D tid v ∗
         shr_view κ (lty_fold (pctx_plug K2 lt)) y.2 dh D tid y.1 ∗ ⌜lty_vin (pctx_plug K2 lt) y.2⌝)%I b); [done|].
@@ -689,11 +714,11 @@ Section place_fat.
         (fractional.half γh) with "LFT PROPH UNIQ Hu H1 £a ⧖ [] Own");
         [solve_ndisj|done|done|done|..].
       { iApply wp_wand; [by iApply wp_eval_path|]. by iIntros (?) "->". }
-      iIntros (dh Hdh [Hin1 Hvin]) "H1 Own _ #V". iDestruct "V" as "#V".
+      iIntros (dh Hdh [Hin1 Hvin]) "#Vp H1 Own _ #V". iDestruct "V" as "#V".
       iAssert ⌜pm_valid (syn_pmeta y.2)⌝%I as %Hpv.
       { iDestruct "V" as "((%Hv0 & _) & _)". iPureIntro. by eapply ty_vvalid_pm_valid. }
-      iSplit; [done|]. iExists dh. by iFrame "H1 Own V". }
-    iIntros (w) "(-> & %dh & %Hdh & H1 & Own & #V & %Hvin)".
+      iSplit; [done|]. iExists dh. by iFrame "H1 Own V Vp". }
+    iIntros (w) "(-> & %dh & %Hdh & #Vp & H1 & Own & #V & %Hvin)".
     iDestruct (shr_view_rtail K2 κ lt _ _ _ _ _ (lty_size lt) with "V") as "#Vh"; [done|done|].
     iDestruct "Vh" as "(VPt & _)".
     iDestruct (vbytes_grd_valid with "VPt") as %Hvt.
@@ -705,7 +730,8 @@ Section place_fat.
       iFrame "⧖". destruct D as [|D']; [lia|].
       iDestruct (shr_view_rtail K2 κ lt _ _ _ _ _ (lty_size lt) with "V") as "#Vh'"; [done|done|].
       iDestruct (shr_view_depth_mono _ _ _ _ _ D' (S D') with "Vh'") as "#V'"; [lia|lia|].
-      iApply shr_bor_gho_of_view. by iApply (shr_view_lft_mono with "Inclα V'"). }
+      iApply (shr_bor_gho_of_view with "[]");
+        [by iApply (vptr_ok_rtail K2 with "Vp")|by iApply (shr_view_lft_mono with "Inclα V'")]. }
     iExists _. iSplit; [done|]. by iApply (vplace_own_close with "⧖ ⧗p").
   Qed.
 
@@ -885,7 +911,7 @@ Section place_fat.
     iApply (wp_pshr_open_root_gen _ κ K2 ltb (pctx_plug K2 ltb) x D tid v k ea c (fractional.half γh)
       with "Hs H1 £a WPa Own"); [solve_ndisj|done|done|done|done|].
     iIntros (dh Hdh _) "H1 Own #V".
-    iEval (rewrite node_view_sized) in "V".
+    iEval (rewrite node_view_sized) in "V". iPoseProof "V" as "[_ (_ & #Vpo & _)]".
     iSplit; [done|]. iExists dh. iFrame "H1 £b V".
     iIntros (d' Hd') "H1 #Vp".
     iPoseProof "Vp" as "[VPt _]". iDestruct (vbytes_grd_valid with "VPt") as %Hvt.
@@ -896,7 +922,7 @@ Section place_fat.
     2: { rewrite -ty_val_eq /=. exact (ptr_val_vvalid (lty_fold lt) _ _ Hvt). }
     iFrame "⧖". destruct D as [|D']; [lia|].
     iDestruct (shr_view_depth_mono _ _ _ _ _ D' (S D') with "Vp") as "#V'"; [lia|lia|].
-    iApply shr_bor_gho_of_view. by iApply (shr_view_lft_mono with "Inclα V'").
+    iApply (shr_bor_gho_of_view with "Vpo"). by iApply (shr_view_lft_mono with "Inclα V'").
   Qed.
 
   Local Lemma type_share_vplace_shr_box_root {𝔅 𝔄'} E L p κ (K2: pctx (boxₛ 𝔅) 𝔄') n
@@ -1019,7 +1045,7 @@ Section place_fat.
       with "LFT PROPH UNIQ Hu Hs H1 £a ⧖ [] Own"); [solve_ndisj|done|done|done|..].
     { iApply wp_wand; [by iApply wp_eval_path|]. by iIntros (?) "->". }
     iIntros (dh Hdh _) "H1 Own #V".
-    iEval (rewrite node_view_sized) in "V".
+    iEval (rewrite node_view_sized) in "V". iPoseProof "V" as "[_ (_ & #Vpo & _)]".
     iSplit; [done|]. iExists dh. iFrame "H1 £b V".
     iIntros (d' Hd') "H1 #Vp".
     iPoseProof "Vp" as "[VPt _]". iDestruct (vbytes_grd_valid with "VPt") as %Hvt.
@@ -1030,7 +1056,7 @@ Section place_fat.
       2: { rewrite -ty_val_eq /=. exact (ptr_val_vvalid (lty_fold lt) _ _ Hvt). }
       iFrame "⧖". destruct D as [|D']; [lia|].
       iDestruct (shr_view_depth_mono _ _ _ _ _ D' (S D') with "Vp") as "#V'"; [lia|lia|].
-      iApply shr_bor_gho_of_view. by iApply (shr_view_lft_mono with "Inclα V'"). }
+      iApply (shr_bor_gho_of_view with "Vpo"). by iApply (shr_view_lft_mono with "Inclα V'"). }
     iExists _. iSplit; [done|]. by iApply (vplace_own_close with "⧖ ⧗p").
   Qed.
 
@@ -1147,6 +1173,7 @@ Section place_fat.
     iEval (rewrite /pctx_vbcloser_gen (pctx_kind_owned K) //) in "Cl".
     set lK := pctx_vloc K (lty_size lt) x₀.
     iDestruct (pctx_vbptrs_valid K _ with "P") as %HlK; [done|].
+    iDestruct (pctx_vbptrs_aligned K with "P") as %HalK; [exact (pctx_sized_of_wfg K _ _ sized Hwf)|].
     (* The address of the hole. *)
     iApply wp_fupd.
     iApply (wp_wand with "[P G']").
@@ -1178,7 +1205,7 @@ Section place_fat.
     { iExists _. iSplit; [by rewrite eval_path_of_val|].
       rewrite -(val_own_intro_sep _ _ _ _ _ D); [|done|by eapply syn_val_at_loc_valid].
       iFrame "⧖". destruct D as [|D']; [lia|].
-      iApply shr_bor_gho_of_view.
+      iApply (shr_bor_gho_of_view with "[]"); [iEval (rewrite vptr_ok_Sized); by iPureIntro|].
       iApply (shr_view_depth_mono _ _ _ dh gh); [lia|lia|].
       by iApply (shr_view_lft_mono with "Inclα V"). }
     iExists _. iSplit; [done|].
@@ -1212,6 +1239,7 @@ Section place_fat.
     iEval (rewrite (pctx_kind_uniq K κ) //) in "H".
     iEval (rewrite /pctx_vbcloser /pctx_vbcloser_gen (pctx_kind_uniq K κ) //) in "Cl".
     set lK := pctx_vloc K (lty_size lt) x₀.
+    iDestruct (pctx_vbptrs_uend_vptr K κ with "P") as "#Vpk"; [done|].
     (* The pointer to the hole. *)
     iApply wp_fupd.
     iApply (wp_wand with "[P G']").
@@ -1248,7 +1276,7 @@ Section place_fat.
       rewrite -(val_own_intro_sep _ _ _ _ _ D); [|done|].
       2: { rewrite -ty_val_eq. exact (ptr_val_vvalid ty lK y Hv). }
       iFrame "⧖". destruct D as [|D']; [lia|].
-      iApply shr_bor_gho_of_view.
+      iApply (shr_bor_gho_of_view with "Vpk").
       iApply (shr_view_depth_mono _ _ _ dh gh); [lia|lia|].
       by iApply (shr_view_lft_mono with "Inclα V"). }
     iExists _. iSplit; [done|].
@@ -1288,6 +1316,7 @@ Section place_fat.
     iEval (rewrite Hfat (pctx_kind_owned K) //) in "H".
     iEval (rewrite /pctx_vbcloser /pctx_vbcloser_gen Hfat (pctx_kind_owned K) //) in "Cl".
     set lK := pctx_vloc K (lty_size lt) x₀.
+    iDestruct (pctx_vbptrs_ltail_vptr K with "P") as "#Vpk"; [done|].
     (* The pointer to the hole. *)
     iApply wp_fupd.
     iApply (wp_wand with "[P G']").
@@ -1326,7 +1355,7 @@ Section place_fat.
       rewrite -(val_own_intro_sep _ _ _ _ _ D); [|done|].
       2: { rewrite -ty_val_eq /=. have := ptr_val_vvalid ty lK y Hv. done. }
       iFrame "⧖". destruct D as [|D']; [lia|].
-      iApply shr_bor_gho_of_view.
+      iApply (shr_bor_gho_of_view with "Vpk").
       iApply (shr_view_depth_mono _ _ _ dh gh); [lia|lia|].
       by iApply (shr_view_lft_mono with "Inclα V"). }
     iExists _. iSplit; [done|].
@@ -1763,7 +1792,7 @@ Section place_fat.
     - iIntros "(% & % & % & % & _ & _ & _ & A & _)". iDestruct (IHK with "A") as %IH; [done|].
       iPureIntro. intros Hf Hh.
       destruct u, (hnilb la), v; simpl in *; apply IH; rewrite ?pctx_fat_false; done.
-    - iIntros "(% & _ & %Hok & _ & _ & _ & _ & _ & A)". iDestruct (IHK with "A") as %IH; [done|].
+    - iIntros "(% & _ & %Hok & _ & _ & _ & _ & _ & _ & A)". iDestruct (IHK with "A") as %IH; [done|].
       iPureIntro. intros _ Hh.
       destruct (pctx_fat K true) eqn:Hf; [|by apply IH].
       rewrite (pctx_rpmeta_get K x.2 pm Hpm) in Hok. rewrite Hpm (pctx_fat_pmeta K true) //.
@@ -1807,7 +1836,7 @@ Section place_fat.
       cbn [pctx_obgownb pctx_xseen pctx_in_region].
     - iIntros "[_ ->] _". done.
     - iIntros "(% & % & % & % & _ & _ & _ & A & _)". by iApply IHK.
-    - iIntros "(% & _ & _ & _ & _ & _ & _ & _ & A)". iDestruct (IHK with "A") as %IH. iPureIntro.
+    - iIntros "(% & _ & _ & _ & _ & _ & _ & _ & _ & A)". iDestruct (IHK with "A") as %IH. iPureIntro.
       intros Hx. specialize (IH Hx). by destruct (pctx_in_region K).
     - destruct (psum_proj i x); [|by iIntros "[]"]. iIntros "(% & % & % & _ & _ & A)". by iApply IHK.
     - by iIntros "[]".
@@ -1864,7 +1893,7 @@ Section place_fat.
   Proof.
     intros Hns Hxs Hto Hsz Hnb Hown. split; [by intros ??? [? []]|].
     iIntros (G tid [[[[l bs0] x₀] ζm] []] mask post ?) "_ _ _ _ _ _ $ [T _] Obs".
-    iDestruct "T" as (v Hp Hwf D d g) "(⧖ & ⧗ & -> & %Hvr & %Hle & Fr & Own)".
+    iDestruct "T" as (v Hp Hwf D d g) "(⧖ & ⧗ & -> & %Hvr & Vp & %Hle & Fr & Own)".
     have HwK : PctxSwf K by apply (pctx_swf_of_wf (POwn n K) lt (pctx_hnsl_nslice _ Hns) Hwf).
     rewrite !lty_rfn_plug.
     iDestruct (vroot_bown_gplug_pmeta with "Own") as %Hpm.
@@ -1888,7 +1917,7 @@ Section place_fat.
     iExists D, d, g.
     iDestruct (cumulative_time_receipt_mono (lty_num_receipts (pctx_plug K lt') 0 0) with "⧗") as "⧗";
       [by apply lty_num_receipts_plug_le|].
-    iFrame "⧖ ⧗ Fr".
+    iFrame "⧖ ⧗ Fr Vp".
     iSplit; [done|]. iSplit; [done|]. iSplit; [done|].
     rewrite !lty_rfn_plug.
     iApply (vroot_bown_gplug_close with "H"); [solve_lshape|..]. rewrite Hsz Hpm'. iFrame.
@@ -1909,7 +1938,7 @@ Section place_fat.
   Proof.
     intros Hns Hxs Hto Hsz Hnb Hown tid post mask [[[l bs0] x₀] ζm] [] D v Hp.
     iIntros "_ _ _ _ _ _ L _ T _ Obs".
-    iDestruct (vplace_at_own with "T") as (Hwf d g) "(⧖ & ⧗ & -> & %Hvr & %Hle & Fr & Own)".
+    iDestruct (vplace_at_own with "T") as (Hwf d g) "(⧖ & ⧗ & -> & %Hvr & Vp & %Hle & Fr & Own)".
     have HwK : PctxSwf K by apply (pctx_swf_of_wf (POwn n K) lt (pctx_hnsl_nslice _ Hns) Hwf).
     rewrite !lty_rfn_plug.
     iDestruct (vroot_bown_gplug_pmeta with "Own") as %Hpm.
@@ -1933,7 +1962,7 @@ Section place_fat.
     iExists d, g.
     iDestruct (cumulative_time_receipt_mono (lty_num_receipts (pctx_plug K lt') 0 0) with "⧗") as "⧗";
       [by apply lty_num_receipts_plug_le|].
-    iFrame "⧖ ⧗ Fr".
+    iFrame "⧖ ⧗ Fr Vp".
     iSplit; [done|]. iSplit; [done|]. iSplit; [done|].
     rewrite !lty_rfn_plug.
     iApply (vroot_bown_gplug_close with "H"); [solve_lshape|..]. rewrite Hsz Hpm'. iFrame.
@@ -1948,7 +1977,7 @@ Section place_fat.
   Proof.
     intros Hto Hsz Hnb [_ Hc] tid post mask [[[l bs0] x₀] ζm] [] D v Hp.
     iIntros "_ _ _ _ _ _ L _ T _ Obs".
-    iDestruct (vplace_at_own with "T") as (Hwf d g) "(⧖ & ⧗ & -> & %Hvr & %Hle & Fr & Own)".
+    iDestruct (vplace_at_own with "T") as (Hwf d g) "(⧖ & ⧗ & -> & %Hvr & Vp & %Hle & Fr & Own)".
     have Hok : fhole_ok true x₀ l.
     { destruct Hvr as [_ Hr0]. split.
       - destruct Hr0 as [Hs|(_ & ? & _)]; [|done]. rewrite syn_pmeta_sized; [done|exact Hs].
@@ -1962,7 +1991,7 @@ Section place_fat.
       by apply Hto, (lty_wf_plug (POwn n PHole))|].
     iExists d, g.
     iDestruct (cumulative_time_receipt_mono (lty_num_receipts lt' 0 0) with "⧗") as "⧗"; [apply Hnb|].
-    iFrame "⧖ ⧗ Fr". iSplit; [done|]. iSplit; [done|]. iSplit; [done|].
+    iFrame "⧖ ⧗ Fr Vp". iSplit; [done|]. iSplit; [done|]. iSplit; [done|].
     iExists tπ'. iFrame "H". iPureIntro. split.
     - intros π. have Hl := f_equal length (Hpin π). rewrite /prfn_breg length_bover in Hl.
       rewrite Hb Hpin /prfn_breg -Hl (Hm π) //.

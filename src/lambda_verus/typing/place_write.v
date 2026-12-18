@@ -444,7 +444,7 @@ Section write_acc.
       intros Hns; try done; try (by iIntros "[]").
     - iIntros ([_ ->]). by iLeft.
     - destruct u; [done|]. iIntros "(% & % & % & % & _ & _ & _ & A & _)". by iApply IHK.
-    - iIntros "(% & _ & _ & _ & _ & _ & _ & _ & A)".
+    - iIntros "(% & _ & _ & _ & _ & _ & _ & _ & _ & A)".
       iDestruct (IHK with "A") as %[-> | ->]; [done|by iRight|by iRight].
   Qed.
 
@@ -477,7 +477,7 @@ Section write_acc.
     { apply pctx_rfn_pmeta_get; [done|solve_tpmok|exact Hpmh]. }
     iEval (rewrite (vroot_own_own_eq _ _ _ _ _ x₀.2) //) in "Own".
     destruct x₀ as [[l bs0] x₀]. simpl.
-    iDestruct "Own" as (d g -> Hvr Hle) "[Fr Own]".
+    iDestruct "Own" as (d g -> Hvr) "(Vp & %Hle & Fr & Own)".
     iDestruct (vroot_bown_gplug_open with "Own") as (tπh bkh) "(L1 & Rest & %Hlh)";
       [solve_lshape|exact Hpmh|by destruct Hvr|].
     iAssert ⌜bkh = []⌝%I as %->.
@@ -544,10 +544,13 @@ Section write_acc.
     rewrite oroot_val_sized /=.
     rewrite -(oroot_val_sized (pctx_bset (pctx_retype K 𝔅') (pctx_reset K x₀ y') 0 fb) l).
     rewrite pctx_in_region_retype // pctx_hole_offset_reset // Nat.add_0_r -(vroot_xbytes_some K x₀ fb bs0).
-    iApply (vroot_own_own_intro _ _ _ _ _ _ D' (pred D') D' with "[%] [Fr]"); [|lia|lia|..].
+    iApply (vroot_own_own_intro _ _ _ _ _ _ D' (pred D') D' with "[%] [Vp] [Fr]"); [|lia|lia|..].
     { apply pctx_rfn_pmeta_get; [by apply pctx_swf_retype|by apply pctx_retype_tpmok|].
       by rewrite prfn_pmeta_inl pctx_get_bset pctx_get_reset. }
     { by rewrite oroot_ok_sized Hsr. }
+    { have [_ Hal] := proj1 (syn_layout_eq _ _) (pctx_root_layout K _ Hns Hsz Hkd).
+      iEval (rewrite vptr_ok_Sized) in "Vp". iDestruct "Vp" as %Ha. rewrite -Hal in Ha.
+      rewrite vptr_ok_Sized. iPureIntro. exact Ha. }
     { have [_ Hal] := proj1 (syn_layout_eq _ _) (pctx_root_layout K _ Hns Hsz Hkd).
       by rewrite oroot_fr_sized Hsr Hal. }
     have ? : PctxSwf (pctx_retype K 𝔅') := pctx_swf_c_retype K 𝔅' Hns.

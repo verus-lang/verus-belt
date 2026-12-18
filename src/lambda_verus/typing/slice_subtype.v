@@ -161,8 +161,9 @@ Section slice_subtype.
     - unfold ty_lfts, ty_of_st, st_lfts. by iApply lft_intersect_mono.
     - iModIntro. iIntros ([l xs] d g tid) "A".
       destruct d as [|d]; [done|].
-      rewrite /= /by_succ. iDestruct "A" as "[%Hv [#Hpt #Hshr]]".
+      rewrite /= /by_succ. iDestruct "A" as "(%Hv & #Vp & #Hpt & #Hshr)".
       iSplit; [iPureIntro; by apply (slice_ty_vvalid_map f ty ty')|].
+      iSplit; [by rewrite !vptr_ok_slice -(syn_bincl_align f Hb)|].
       iSplit.
       { rewrite /shr_ty_own -(vbytes_grd_slice_map _ _ _ f ty ty') //.
         iApply (vbytes_grd_trans_r with "Incl Hpt"). }

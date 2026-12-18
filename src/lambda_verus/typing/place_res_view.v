@@ -260,14 +260,14 @@ Section view_laws.
         iIntros "H"; by iApply (shr_sview_depth_mono with "H"));
       try by apply view_leaf_depth_mono.
     - destruct r as [?|[[l' r'] ξi]]; [done|]. rewrite /view_uniq.
-      iIntros "($ & #G & $ & %d1 & %g1 & %Hle & C & I)". iSplitR.
+      iIntros "($ & $ & #G & $ & %d1 & %g1 & %Hle & C & I)". iSplitR.
       { iApply (ptr_vgrd_later_mono with "G"). lia. }
       iExists d1, g1. iFrame "C". iSplit; [iPureIntro; lia|].
       destruct (lty_tokleafb lt); [|done].
       iDestruct "I" as (x0 idx) "[#T P]". iExists x0, idx. iFrame "P".
       iDestruct "T" as "[T|$]". iLeft. iApply (lguards_weaken_later with "T"). lia.
     - destruct r as [?|[[l' bs] r']]; [done|]. rewrite /view_own.
-      iIntros "(#G & % & % & % & C)".
+      iIntros "(#G & % & % & $ & % & C)".
       iSplitR; [iApply (ptr_vgrd_later_mono with "G"); lia|].
       iSplit; [iPureIntro; lia|]. iSplit; [done|]. iSplit; [done|]. iApply (IH with "C"); lia.
     - destruct r as [?|rs]; [done|]. rewrite /view_struct.
@@ -631,12 +631,12 @@ Section view_laws.
       iApply (view_pgrd_map _ _ _ id with "T"); [done|]. intros π. by rewrite prfn_den_in.
     - simpl. iFrame "V". iApply view_pgrd_dep.
       intros ζl. rewrite prfn_rsv_inl prfn_den_inl. by intros [? _].
-    - simpl. rewrite /view_uniq. iDestruct "V" as "(%Hvv & #G & #Incl' & %d1 & %g1 & %Hle & V & I)".
+    - simpl. rewrite /view_uniq. iDestruct "V" as "(%Hvv & #Vp & #G & #Incl' & %d1 & %g1 & %Hle & V & I)".
       iAssert (κ ⊓ κ' ⊑ ty_lft (lty_fold lt))%I as "#Incl2".
       { iApply llftl_incl_trans; [iApply llftl_intersect_incl_r|done]. }
       destruct Hv as (_ & _ & _ & Hv). apply wpos_in_wfg_uniq in Hv; [|done].
       iDestruct (IH with "LFT Incl2 V") as "[V #T]"; [apply wpos_in_uref|exact Hv|].
-      iSplitL "V I". { iFrame "G Incl'". iSplit; [done|]. iExists d1, g1. by iFrame. }
+      iSplitL "V I". { iFrame "G Incl' Vp". iSplit; [done|]. iExists d1, g1. by iFrame. }
       iApply (view_pgrd_pair _ (prfn_rsv (lty_rfn lt (uniq_bor_current x) ζm (false :: q)))
         (λ ζl, (λ π, (π (uniq_prvar (prfn_wit (lty_rfn lt (uniq_bor_current x) ζm (false :: q)))
           (uniq_bor_ξi x))).1) ./ ζl) _ pair
@@ -649,10 +649,10 @@ Section view_laws.
         iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|].
         iApply llftl_incl_trans; [iApply "Incl"|]. iApply llftl_intersect_incl_l.
       + iApply view_pgrd_dep. by intros ζl ?.
-    - simpl. destruct x as [[l' bs] x]. rewrite /view_own. iDestruct "V" as "(#G & %Hd & %Hok & %Hbl & V)".
+    - simpl. destruct x as [[l' bs] x]. rewrite /view_own. iDestruct "V" as "(#G & %Hd & %Hok & #Vp & %Hbl & V)".
       destruct Hv as (_ & _ & _ & Hv).
       iDestruct (IH with "LFT Incl V") as "[V #T]"; [by apply wpos_in_own|exact Hv|].
-      iSplitL "V". { by iFrame "G V". }
+      iSplitL "V". { by iFrame "G V Vp". }
       iApply (view_pgrd_mono _ _ _ _ (pred d) g d g with "[] [T]"); [lia|lia|iApply guards_refl|].
       iApply (view_pgrd_pair _ _ _ _ (λ mk v, ((l', bover mk bs), v))
         (λ π, prfn_bmask (lty_rfn lt x ζm (false :: q)) (length bs) π) with "[] T");
@@ -1986,6 +1986,8 @@ Section lty_share_view2.
     iMod (llftl_bor_guard with "LFT Pt") as "#Gp"; [done|].
     iMod (llftl_sep_split with "LFT Bor") as "[Bv Bor]"; [done|].
     iMod (llftl_bor_guarded_pers with "LFT Gκ G Bv") as "[G >%Hv']"; [done|].
+    iMod (llftl_sep_split with "LFT Bor") as "[Bvp Bor]"; [done|].
+    iMod (llftl_bor_guarded_pers with "LFT Gκ G Bvp") as "[G >#Vp]"; [done|].
     iMod (llftl_sep_split with "LFT Bor") as "[Bd Bor]"; [done|].
     iMod (llftl_bor_guarded_pers with "LFT Gκ G Bd") as "[G >%Hd]"; [done|].
     iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
@@ -2008,7 +2010,7 @@ Section lty_share_view2.
     iModIntro. iApply (step_fupdN_nmono ((m + 1) + 2 * pred d + 3)); [lia|].
     iApply (step_fupdN_later_wand with "W"); [lia|].
     iApply (step_fupdN_wand with "Upd"). iIntros ">[$ V] #W !>". iSplitL "V".
-    { iFrame "V". iSplit; [|iPureIntro; split_and!; [done|by rewrite (oroot_ok_pmeta l' x _ Hpm)|]].
+    { iFrame "V Vp". iSplit; [|iPureIntro; split_and!; [done|by rewrite (oroot_ok_pmeta l' x _ Hpm)|]].
       { by iApply (ptr_vcell_grd_view with "W Gp"). }
       by rewrite Hbl -(syn_vbsize_pmeta _ _ Hpm). }
     (* The bytes of the pointer. *)
@@ -2716,6 +2718,8 @@ Section lty_share_view3.
     iMod (ptr_bcell_view with "LFT Pt") as (bsp) "#Gp"; [done|].
     iMod (llftl_sep_split with "LFT Bor") as "[Bv Bor]"; [done|].
     iMod (llftl_bor_guarded_pers with "LFT Gκ G Bv") as "[G >%Hv']"; [done|].
+    iMod (llftl_sep_split with "LFT Bor") as "[Bvp Bor]"; [done|].
+    iMod (llftl_bor_guarded_pers with "LFT Gκ G Bvp") as "[G >#Vp]"; [done|].
     iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
     iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
     iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
@@ -2746,9 +2750,9 @@ Section lty_share_view3.
     iDestruct (llftl_bor_iff _ _ ((&uniq{κ'} ty)%T.(ty_gho_own) y d g tid) with "[] Bor")
       as "Bor".
     { iIntros "!> !>". iSplit.
-      - iIntros "B". iFrame "I' B". iPureIntro.
+      - iIntros "B". iFrame "I' B". rewrite prfn_wit_in. iFrame "Vp". iPureIntro.
         split; [by rewrite prfn_wit_in in Hv'|lia].
-      - by iIntros "(_ & _ & _ & $)". }
+      - by iIntros "(_ & _ & _ & _ & $)". }
     iMod (llftl_bor_guarded_extract _ _ _ _ ((&uniq{κ'} ty)%T.(ty_gho_pers) y d g tid)
       with "LFT Gκ G Bor []") as "(G & Bor & Pers)"; [done| |].
     { iIntros "!> Gho". iApply (ty_gho_pers_impl with "Gho"). }
@@ -2758,10 +2762,10 @@ Section lty_share_view3.
     iModIntro. iApply (step_fupdN_nmono (d + 2) (S (S (d + d)))); [lia|].
     iApply step_fupdN_add. iApply (step_fupdN_wand with "Shr"). iIntros "Upd".
     iApply (step_fupdN_nmono 2); [done|]. simpl. iMod "Upd" as "[G #Shr]".
-    iDestruct "Shr" as (_ _) "(#Gpt & #Tok & Shr)". simpl.
+    iDestruct "Shr" as "(_ & _ & _ & #Gpt & #Tok & Shr)". simpl.
     iModIntro. iNext. iModIntro. iModIntro. iNext. iModIntro. iModIntro.
     iFrame "G". rewrite /view_uniq. iFrame "I'".
-    iSplitR; [done|].
+    iSplitR; [done|]. iSplitR; [iExact "Vp"|].
     iSplitR; [by iApply (ptr_vcell_grd_view with "W Gp")|]. iExists d1, g'.
     iSplit; [iPureIntro; lia|]. iSplitL.
     { rewrite /view_leaf. iExists x0. iSplit; [done|].
@@ -2769,7 +2773,7 @@ Section lty_share_view3.
       by iApply (ty_shr_depth_mono with "Shr"). }
     iExists x0, idx.
     iSplit; [iDestruct "Tok" as "[Tok|$]"; iLeft; iApply (lguards_weaken_later with "Tok"); lia|].
-    iDestruct "Pers" as "[_ [_ P]]".
+    iDestruct "Pers" as "(_ & _ & _ & P)".
     by rewrite (uniq_pers_component_retarget _ x0 x0 _ d1 g' d1 g1).
   Qed.
   Lemma uniq_bnode_sep_pure {𝔅} bk m κ' (ty: type 𝔅) (T: iProp Σ)
@@ -2781,14 +2785,14 @@ Section lty_share_view3.
       (inr (l', r', ξi)) bπ d g tid l ∗ ▷^m ⌜P r'⌝.
   Proof.
     rewrite /uniq_bnodeb. iSplit.
-    - iIntros "(%tπ' & B & V & Tm & Tc & Tk & H)".
+    - iIntros "(%tπ' & B & V & Vp & Tm & Tc & Tk & H)".
       iAssert (▷^m (κ' ⊑ ty_lft ty ∗ ∃ d' g', ⌜S d' ≤ d ∧ g' ≤ g⌝ ∗ C ξi r' d' g' tid l' ∗ ⌜Q tπ'⌝) ∗
         ▷^m ⌜P r'⌝)%I with "[H]" as "[H P]".
       { rewrite -bi.laterN_sep. iNext.
         iDestruct "H" as "($ & %d' & %g' & ? & [C %] & %)". iSplitL; [|done]. iExists d', g'. iFrame.
         by iPureIntro. }
       iFrame "P". iExists tπ'. by iFrame.
-    - iIntros "[(%tπ' & B & V & Tm & Tc & Tk & H) P]". iExists tπ'. iFrame "B V Tm Tc Tk".
+    - iIntros "[(%tπ' & B & V & Vp & Tm & Tc & Tk & H) P]". iExists tπ'. iFrame "B V Vp Tm Tc Tk".
       iNext. iDestruct "P" as %?.
       iDestruct "H" as "($ & %d' & %g' & ? & C & %)". iExists d', g'. by iFrame.
   Qed.
@@ -2821,7 +2825,7 @@ Section lty_share_view3.
       by iModIntro. }
     iModIntro. iApply (step_fupdN_wand with "Upd"). iIntros ">[$ [V %Hvin]] !>".
     cbn [lty_view lty_fold lty_leafb lty_rfn lty_pat]. rewrite /view_uniq.
-    iDestruct "V" as "($ & $ & $ & %d1 & %g1 & % & V & _)". iExists d1, g1. iFrame "V". by iSplit.
+    iDestruct "V" as "($ & $ & $ & $ & %d1 & %g1 & % & V & _)". iExists d1, g1. iFrame "V". by iSplit.
   Qed.
 End lty_share_view3.
 
@@ -2845,6 +2849,8 @@ Section lty_share_view4.
     iMod (ptr_bcell_view with "LFT Pt") as (bsp) "#Gp"; [done|].
     iMod (llftl_sep_split with "LFT Bor") as "[Bv Bor]"; [done|].
     iMod (llftl_bor_guarded_pers with "LFT Gκ G Bv") as "[G >%Hv']"; [done|].
+    iMod (llftl_sep_split with "LFT Bor") as "[Bvp Bor]"; [done|].
+    iMod (llftl_bor_guarded_pers with "LFT Gκ G Bvp") as "[G >#Vp]"; [done|].
     have Hvx : ty_vvalid (lty_fold lt) l' x0.
     { erewrite ty_vvalid_pmeta; [exact Hv'|]. by rewrite -/(prfn_pmeta _) lty_rfn_pmeta. }
     have Hvb : ptr_valid_range l' (syn_vbsize (prfn_wit r')).
@@ -2940,7 +2946,7 @@ Section lty_share_view4.
       with "LFT PROPH UNIQ Gκκ Incl2 G Bor") as "Upd".
     iModIntro. iApply (step_fupdN_wand with "Upd"). iIntros ">[$ V] !>".
     rewrite /view_uniq. iFrame "I'".
-    iSplitR; [iPureIntro; first [done|exact Hvx|exact Hv']|].
+    iSplitR; [iPureIntro; first [done|exact Hvx|exact Hv']|]. iSplitR; [iExact "Vp"|].
     iSplitR; [by iApply (ptr_vcell_grd_view with "W Gp")|]. iExists d1, g'. iSplit; [iPureIntro; lia|].
     iFrame "V". by destruct lt.
   Qed.
@@ -2967,6 +2973,8 @@ Section lty_share_view4.
       iMod (ptr_bcell_view with "LFT Pt") as (bsp) "#Gp"; [done|];
       iMod (llftl_sep_split with "LFT Bor") as "[Bv Bor]"; [done|];
       iMod (llftl_bor_guarded_pers with "LFT Gκ G Bv") as "[G >%Hv']"; [done|];
+      iMod (llftl_sep_split with "LFT Bor") as "[Bvp Bor]"; [done|];
+      iMod (llftl_bor_guarded_pers with "LFT Gκ G Bvp") as "[G >#Vp]"; [done|];
       have Hvx : ty_vvalid ty l' x0; [erewrite ty_vvalid_pmeta; [exact Hv'|]; by rewrite prfn_wit_inl|];
       have Hvb : ptr_valid_range l' (syn_vbsize (prfn_wit r'));
         [rewrite (syn_vbsize_pmeta (prfn_wit r') x0); [by eapply ty_vvalid_vbsize|];
@@ -3071,7 +3079,7 @@ Section lty_share_view4.
         with "LFT PROPH UNIQ Gκκ Incl2 G Bor") as "Upd";
       iModIntro; iApply (step_fupdN_wand with "Upd"); iIntros ">[$ V] !>";
       rewrite /view_uniq; iFrame "I'";
-      iSplitR; [iPureIntro; first [done|exact Hvx|exact Hv']|];
+      iSplitR; [iPureIntro; first [done|exact Hvx|exact Hv']|]; iSplitR; [iExact "Vp"|];
       iSplitR; [by iApply (ptr_vcell_grd_view with "W Gp")|]; iExists d1, g'; iSplit; [iPureIntro; lia|];
       by iFrame "V"
     end.

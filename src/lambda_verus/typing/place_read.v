@@ -1474,11 +1474,11 @@ Section read_acc.
       have ? : PctxNoShr K := HK. have ? : PctxSwf K := conj Hsw Htm.
       have Hl' := pctx_rleaf_noshr K lt ty κs HK Hl.
       have ? : Sized ℭ by apply nocell_sized; exact (copy_nocell ty).
-      iDestruct (view_pctx_no_opened K κ lt with "V") as "[V %Hno]"; [solve_lshape|].
+      iDestruct (view_pctx_no_opened K κ lt with "V") as "[V %Hno]"; [solve_lshape|apply prfn_pmeta_syn_sized, sized|].
       iDestruct (view_pctx_valid K κ lt m (lty_pat lt) _ z ζm q d g tid l with "V")
         as "[V %Hval]"; [apply sized|solve_lshape|done|].
       iDestruct (view_pctx_acc K κ lt m (lty_pat lt) _ z ζm q d g tid l G with "Gs1 V")
-        as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|..].
+        as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|apply prfn_pmeta_syn_sized, sized|..].
       set rh := lty_rfn lt (pctx_get K z) ζm (pctx_path K q).
       iAssert (lty_view lt (pctx_slft K κ) (pctx_hmode K m) (lty_pat lt) rh dh gh tid
           (pctx_loc K (lty_size lt) z l) ∗
@@ -1516,7 +1516,7 @@ Section read_acc.
       rewrite (pctx_lft'_slft_noshr K1) //.
       iDestruct (view_pctx_acc K1 κ (ShrLty (pctx_plug K2 lt) κ') m PatLeaf
         (inl (PlaceIn (pctx_get K1 z))) z ζm q d g tid l G with "[] V")
-        as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|..].
+        as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|by rewrite prfn_pmeta_inl|..].
       { iApply (guards_transitive with "Gs1"). rewrite (pctx_lft'_slft_noshr K1) //.
         iApply llftl_incl_trans; [by iApply pctx_lft'_incl|]. iApply llftl_intersect_incl_l. }
       set y := pctx_get K1 z. set κh := pctx_slft K1 κ.
@@ -1530,10 +1530,11 @@ Section read_acc.
         as "(£s & £v & £s2 & £c & £l)".
       { rewrite /view_cred. nia. }
       iMod (shr_pctx_view (PShr κ' K2) κh lt y dh gh tid lh G with "[] £v []")
-        as "[#Gp2 (%dh' & %Hdh' & #Vh2)]".
+        as "[#Gp2 [%Hal2 (%dh' & %Hdh' & #Vh2)]]".
       { done. }
       { done. }
       { rename select (PctxSized _) into HS. by apply pctx_sized_app in HS as [_ ?]. }
+      { done. }
       { iApply (guards_transitive with "Gs"). iApply llftl_intersect_incl_l. }
       { rewrite /node_view /= /shr_view. by iFrame "Gb Shr". }
       iEval (rewrite node_view_sized) in "Vh2".
@@ -1565,7 +1566,7 @@ Section read_acc.
       have ? : PctxNoShr K1 := pctx_owned_noshr K1 HK1. have ? : PctxSwf K1 := conj Hsw Htm.
       rewrite /V pctx_plug_app pctx_pat_app pctx_rfn_app.
       iDestruct (view_pctx_acc K1 κ (ResUniqLty (pctx_plug K2 lt) κ') m _ _ _ _ _ _ _ _ _ _ with "[] V")
-        as (dh gh) "(_ & [] & _)"; [solve_lshape|..].
+        as (dh gh) "(_ & [] & _)"; [solve_lshape|by apply prfn_pmeta_syn_sized|..].
       iApply guards_refl.
   Qed.
 
@@ -1599,10 +1600,11 @@ Section read_acc.
       pctx_path_app_ctx ptr_load_expr_sized; [|exact sized].
     rewrite /K /= pctx_plug_app in Hwf.
     have ? : PctxSwf K1 by apply (pctx_swf_of_wf_ns (POwn n K1) (ResUniqLty (pctx_plug K2 lt) κ) (λ H, H) Hwf).
-    iDestruct "Own" as (d g -> Hvr Hle) "[Fr Own]".
+    iDestruct "Own" as (d g -> Hvr) "(Vp & %Hle & Fr & Own)".
     have HKw : pctx_swf K1 by apply pctx_swf_c.
     rewrite (oroot_ok_pmeta l x₀) in Hvr; [|apply (pctx_rfn_pmeta_sized K1); first [done|solve_tpmok]].
     iEval (rewrite (oroot_fr_pmeta n x₀); [|apply (pctx_rfn_pmeta_sized K1); first [done|solve_tpmok]]) in "Fr".
+    iEval (rewrite (vptr_ok_pmeta l _ x₀); [|apply (pctx_rfn_pmeta_sized K1); first [done|solve_tpmok]]) in "Vp".
     iAssert (G &&{↑NllftG}&&> @[pctx_lft' K2 κ ⊓ κs])%I as "#Hs".
     { iApply (guards_transitive with "Alv").
       iApply llftl_incl_glb; [|iApply llftl_intersect_incl_r].
@@ -1618,7 +1620,7 @@ Section read_acc.
     set q0 := pctx_path K1 [].
     set lK := pctx_loc K1 (lty_size lt1) x₀ l.
     destruct y as [[[[[ly z] ξi] d0] g0] idx0] eqn:Hy.
-    rewrite /= /res_bnodeb /=. iDestruct "H" as "(Pt & %Hvn & N)".
+    rewrite /= /res_bnodeb /=. iDestruct "H" as "(Pt & %Hvn & #Vpn & N)".
     iEval (rewrite prfn_pmeta_sized; [|exact sized]) in "Pt".
     iDestruct (lc_weaken (pctx_mode K1 1 + view_cred D) with "£") as "[£m £]";
       [rewrite /advance_credits /view_cred pctx_mode_add; nia|].
@@ -1647,10 +1649,11 @@ Section read_acc.
     rewrite (pctx_rfn_pmeta_sized K1) //; [|solve_tpmok].
     iApply (vroot_own_own_intro n (pctx_plug K1 lt1) l bs0
       (pctx_rfn K1 x₀ ζm [] (lty_rfn lt1 (pctx_get K1 x₀) ζm (pctx_path K1 []))) x₀ D d g
-      with "[//] Fr");
+      with "[//] Vp Fr");
       [apply (pctx_rfn_pmeta_sized K1); first [done|solve_tpmok]|lia|lia|].
     rewrite -/y Hy /= lty_rfn_plug. iApply (vroot_bown_gplug_close with "[Pt V] Rest"); [solve_lshape|..].
     rewrite /= /res_bnodeb /= prfn_pmeta_sized; [|exact sized]. iFrame "Pt". iSplit; [iPureIntro; erewrite ty_vvalid_pmeta; [exact Hvn|]; by apply syn_pmeta_eq_sized|].
+    iSplit; [iApply (vptr_ok_pmeta_wand with "Vpn"); by apply syn_pmeta_eq_sized|].
     iApply bi.laterN_intro. iFrame "Incl". iSplitR; [by rewrite ?lty_rfn_plug|].
     iExists d', g'. iSplit; [done|]. by rewrite lty_pat_plug.
   Qed.
@@ -1675,7 +1678,7 @@ Section read_acc.
     rewrite pctx_vexpr_res_sized; [|exact Hs𝔅|exact (pctx_mflag_sized K2 Hs𝔅)].
     have ? : PctxSized K2 by done. have ? : pctx_read K2 by done.
     destruct x as [[[[[lx z] ξi] d0] g0] idx0].
-    iDestruct "Own" as (d g [Hd Hg]) "[-> (%Hvrr & #Incl & #Up & %d' & %g' & %Hle' & V)]".
+    iDestruct "Own" as (d g [Hd Hg]) "[-> (%Hvrr & #Vpr & #Incl & #Up & %d' & %g' & %Hle' & V)]".
     rewrite lty_pat_plug.
     iDestruct (lc_weaken (view_cred D) with "£") as "£";
       [rewrite /advance_credits /view_cred; nia|].
@@ -1688,7 +1691,7 @@ Section read_acc.
     iApply ("HΦ" $! l' G dd dh gh with "[%] Guard G £dd Gho"); [done|].
     iIntros "G !>". iFrame "G".
     iApply (vplace_at_close (PResUniq κ K2) _ _ _ D with "⧖ ⧗p"); [done|]. rewrite /=.
-    iExists d, g. iSplit; [done|]. iSplit; [done|]. iSplit; [done|]. iFrame "Incl Up".
+    iExists d, g. iSplit; [done|]. iSplit; [done|]. iSplit; [done|]. iFrame "Vpr Incl Up".
     iExists d', g'. iSplit; [done|]. by rewrite lty_pat_plug.
   Qed.
 

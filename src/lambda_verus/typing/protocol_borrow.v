@@ -126,7 +126,7 @@ Section StorageProtocol_borrow.
       "#LFT #LCNT #TIME #PROPH #UNIQ #E L $ (p1 & _ & _) #Obs".
     iDestruct (tctx_val_elim with "p1") as (vp Hp w D [-> Hw]) "[#⧖ Uniq]".
     rewrite -ty_val_eq in Hw. apply syn_val_uniq_bor in Hw as [-> Hl].
-    iDestruct "Uniq" as "(#Incl & %Hvv & [%Hle1 %Hle2] & Body)".
+    iDestruct "Uniq" as "(#Incl & %Hvv & _ & [%Hle1 %Hle2] & Body)".
     iDestruct (Alv with "LCNT L E") as "#Alv".
     wp_bind p1. iApply (wp_wand with "[]"); [by iApply wp_eval_path|]. iIntros (? ->).
     iApply wp_fupd.
@@ -150,7 +150,9 @@ Section StorageProtocol_borrow.
       intros π [(_ & _ & Hpost) Ho]. apply Hpost; [done| |done]. by rewrite /uniq_bor_future /= Ho. }
     iSplit; [|done]. rewrite tctx_val_val. iExists D. iFrame "⧖".
     iSplit. { iPureIntro. rewrite -ty_val_eq. by apply (proj2 (syn_val_uniq_bor (𝔄:=trackedₛ ℭ) l s ζi d g ζidx _)). }
-    iFrame "Incl Body". iPureIntro. split; [|lia]. by rewrite !ty_vvalid_sized_syn in Hvv |- *.
+    iFrame "Incl Body". iEval (rewrite vptr_ok_Sized).
+    iSplit; [iPureIntro; by rewrite !ty_vvalid_sized_syn in Hvv |- *|].
+    iSplit; [iPureIntro; rewrite /syn_align /=; apply loc_aligned_1|iPureIntro; lia].
   Qed.
 
   Notation "SP_BorrowMutWithShr: p1 p2 p3 p4" := (GhostRet [p1])%E
@@ -176,7 +178,7 @@ Section StorageProtocol_borrow.
     iMod (proph_obs_sat with "PROPH Obs") as "(%π & <- & _)"; [done|].
     iDestruct (tctx_val_elim with "p1") as (vp Hp w D [-> Hw]) "[#⧖ Uniq]".
     rewrite -ty_val_eq in Hw. apply syn_val_uniq_bor in Hw as [-> Hl].
-    iDestruct "Uniq" as "(#Incl & %Hvv & [%Hle1 %Hle2] & Body)".
+    iDestruct "Uniq" as "(#Incl & %Hvv & _ & [%Hle1 %Hle2] & Body)".
     iDestruct (tctx_val_elim with "p2") as (vp' Hp' w' d' [-> Hw']) "[#⧖' #Own']".
     destruct d' as [|d']; [done|].
     iDestruct (ghost_shr_elim _ _ srty with "Own'") as "#Shr"; [done|]. iSimpl in "Shr".
@@ -211,6 +213,8 @@ Section StorageProtocol_borrow.
     iSplit; [|done]. rewrite tctx_val_val. iExists D. iFrame "⧖".
     iSplit. { iPureIntro. rewrite -ty_val_eq.
       by apply (proj2 (syn_val_uniq_bor (𝔄:=trackedₛ ℭ) l s ζi d g ζidx _)). }
-    iFrame "Incl Body". iPureIntro. split; [|lia]. by rewrite !ty_vvalid_sized_syn in Hvv |- *.
+    iFrame "Incl Body". iEval (rewrite vptr_ok_Sized).
+    iSplit; [iPureIntro; by rewrite !ty_vvalid_sized_syn in Hvv |- *|].
+    iSplit; [iPureIntro; rewrite /syn_align /=; apply loc_aligned_1|iPureIntro; lia].
   Qed.
 End StorageProtocol_borrow.

@@ -1745,7 +1745,7 @@ Section ltype_own.
     match r with
     | inl _ => False
     | inr (l', r', ξi) => ptr_vcell l l' (prfn_pmeta r') ∗ ∃ tπ',
-        ⌜ty_vvalid ty l' (prfn_wit r')⌝ ∗ ⧗(2 + m) ∗ time_ctx ∗ T ∗
+        ⌜ty_vvalid ty l' (prfn_wit r')⌝ ∗ vptr_ok l' (prfn_wit r') ∗ ⧗(2 + m) ∗ time_ctx ∗ T ∗
         ▷^m (κ' ⊑ ty_lft ty ∗
           ∃ d' g', ⌜S d' ≤ d ∧ g' ≤ g⌝ ∗ child ξi r' tπ' d' g' tid l')
     end%I.
@@ -1764,7 +1764,7 @@ Section ltype_own.
     match r with
     | inl _ => False
     | inr (l', bs, r') =>
-        ptr_vcell l l' (prfn_pmeta r') ∗ ⌜oroot_ok l' (prfn_wit r')⌝ ∗ ⌜d ≠ 0%nat⌝ ∗
+        ptr_vcell l l' (prfn_pmeta r') ∗ ⌜oroot_ok l' (prfn_wit r')⌝ ∗ vptr_ok l' (prfn_wit r') ∗ ⌜d ≠ 0%nat⌝ ∗
         ▷^m (oroot_fr n (prfn_wit r') l') ∗
         ∃ tπ', ⌜∀ π, bt_bytes (tπ' π) = prfn_breg r' bs π⌝ ∗
           ⌜∀ π, bmark_ok (bt_marks (tπ' π)) bs⌝ ∗ child r' tπ' (pred d) g tid l'
@@ -1928,7 +1928,7 @@ Section ltype_own.
       (r: prfn (uniq_borₛ 𝔅)) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
     match r with
     | inl _ => False
-    | inr (l', r', ξi) => ∃ tπ', ptr_bcellb bk l l' (prfn_pmeta r') tπ ∗ ⌜ty_vvalid ty l' (prfn_wit r')⌝ ∗ ⧗(2 + m) ∗
+    | inr (l', r', ξi) => ∃ tπ', ptr_bcellb bk l l' (prfn_pmeta r') tπ ∗ ⌜ty_vvalid ty l' (prfn_wit r')⌝ ∗ vptr_ok l' (prfn_wit r') ∗ ⧗(2 + m) ∗
         time_ctx ∗ T ∗ ▷^m (κ' ⊑ ty_lft ty ∗
           ∃ d' g', ⌜S d' ≤ d ∧ g' ≤ g⌝ ∗ child ξi r' tπ' d' g' tid l')
     end%I.
@@ -1942,7 +1942,7 @@ Section ltype_own.
     match r with
     | inl _ => False
     | inr (l', bs, r') => ∃ tπ',
-        ptr_bcellb bk l l' (prfn_pmeta r') tπ ∗ ⌜oroot_ok l' (prfn_wit r')⌝ ∗ ⌜d ≠ 0%nat⌝ ∗
+        ptr_bcellb bk l l' (prfn_pmeta r') tπ ∗ ⌜oroot_ok l' (prfn_wit r')⌝ ∗ vptr_ok l' (prfn_wit r') ∗ ⌜d ≠ 0%nat⌝ ∗
         ▷^m (oroot_fr n (prfn_wit r') l') ∗ ⌜∀ π, bt_bytes (tπ' π) = prfn_breg r' bs π⌝ ∗
         ⌜∀ π, bmark_ok (bt_marks (tπ' π)) bs⌝ ∗ child r' tπ' (pred d) g tid l'
     end%I.
@@ -1980,7 +1980,7 @@ Section ltype_own.
     match r with
     | inl _ => False
     | inr (l', r', ξi) =>
-        ptr_bcellb bk l l' (prfn_pmeta r') tπ ∗ ⌜ty_vvalid ty l' (prfn_wit r')⌝ ∗
+        ptr_bcellb bk l l' (prfn_pmeta r') tπ ∗ ⌜ty_vvalid ty l' (prfn_wit r')⌝ ∗ vptr_ok l' (prfn_wit r') ∗
         ▷^m (κ' ⊑ ty_lft ty ∗ res_upers k κ' ty r' ξi d g tid l' ∗
           ∃ d' g', ⌜S d' ≤ d ∧ g' ≤ g⌝ ∗ child r' d' g' tid l')
     end%I.
@@ -2627,7 +2627,7 @@ Section ltype_own.
     match r with
     | inl _ => False
     | inr (l', r', ξi) =>
-        ⌜ty_vvalid ty l' (prfn_wit r')⌝ ∗
+        ⌜ty_vvalid ty l' (prfn_wit r')⌝ ∗ vptr_ok l' (prfn_wit r') ∗
         ptr_vgrd (@[κ]) (g+1) l l' (prfn_pmeta r') ∗ κ' ⊑ ty_lft ty ∗
         ∃ d' g', ⌜S d' ≤ d ∧ g' ≤ g⌝ ∗ child r' d' g' tid l' ∗
           (if b then ∃ (x0: ~~𝔅) idx,
@@ -2648,7 +2648,7 @@ Section ltype_own.
     | inl _ => False
     | inr (l', bs, r') =>
         ptr_vgrd (@[κ]) (g+1) l l' (prfn_pmeta r') ∗ ⌜d ≠ 0%nat⌝ ∗
-        ⌜oroot_ok l' (prfn_wit r')⌝ ∗ ⌜length bs = syn_vbsize (prfn_wit r')⌝ ∗
+        ⌜oroot_ok l' (prfn_wit r')⌝ ∗ vptr_ok l' (prfn_wit r') ∗ ⌜length bs = syn_vbsize (prfn_wit r')⌝ ∗
         child r' (pred d) g tid l'
     end%I.
 
@@ -2979,7 +2979,7 @@ Section ltype_own.
     match r with
     | inl _ => False
     | inr (l', r', ξi) =>
-        ptr_vcell l l' (prfn_pmeta r') ∗ ⌜ty_vvalid ty l' (prfn_wit r')⌝ ∗
+        ptr_vcell l l' (prfn_pmeta r') ∗ ⌜ty_vvalid ty l' (prfn_wit r')⌝ ∗ vptr_ok l' (prfn_wit r') ∗
         ▷^m (κ' ⊑ ty_lft ty ∗ res_upers k κ' ty r' ξi d g tid l' ∗
           ∃ d' g', ⌜S d' ≤ d ∧ g' ≤ g⌝ ∗ child r' d' g' tid l')
     end%I.
@@ -3000,7 +3000,7 @@ Section ltype_own.
     match r with
     | inl _ => False
     | inr (l', r', ξi) => ∃ tπ', ⌜prfn_bdep r' tπ'⌝ ∗
-        ⌜ty_vvalid ty l' (prfn_wit r')⌝ ∗ ⧗(2 + m) ∗ time_ctx ∗ T ∗
+        ⌜ty_vvalid ty l' (prfn_wit r')⌝ ∗ vptr_ok l' (prfn_wit r') ∗ ⧗(2 + m) ∗ time_ctx ∗ T ∗
         ▷^m (κ' ⊑ ty_lft ty ∗
           ∃ d' g', ⌜S d' ≤ d ∧ g' ≤ g⌝ ∗ child ξi r' tπ' d' g' tid l')
     end%I.
@@ -3015,7 +3015,7 @@ Section ltype_own.
     match r with
     | inl _ => False
     | inr (l', r', ξi) =>
-        ⌜v = MLitV (ptr_value l' (prfn_pmeta r'))⌝ ∗ ⌜ty_vvalid ty l' (prfn_wit r')⌝ ∗
+        ⌜v = MLitV (ptr_value l' (prfn_pmeta r'))⌝ ∗ ⌜ty_vvalid ty l' (prfn_wit r')⌝ ∗ vptr_ok l' (prfn_wit r') ∗
         ⧗2 ∗ time_ctx ∗ T ∗ (κ' ⊑ ty_lft ty ∗
           ∃ d' g', ⌜S d' ≤ d ∧ g' ≤ g⌝ ∗ child ξi r' d' g' tid l')
     end%I.
@@ -3026,7 +3026,7 @@ Section ltype_own.
     match r with
     | inl _ => False
     | inr (l', _, r') =>
-        ⌜oroot_ok l' (prfn_wit r')⌝ ∗ ⌜d ≠ 0%nat⌝ ∗ ▷^m (oroot_fr n (prfn_wit r') l') ∗
+        ⌜oroot_ok l' (prfn_wit r')⌝ ∗ vptr_ok l' (prfn_wit r') ∗ ⌜d ≠ 0%nat⌝ ∗ ▷^m (oroot_fr n (prfn_wit r') l') ∗
         child r' (pred d) g tid l'
     end%I.
 
@@ -3036,7 +3036,7 @@ Section ltype_own.
     match r with
     | inl _ => False
     | inr (l', r', ξi) =>
-        ⌜ty_vvalid ty l' (prfn_wit r')⌝ ∗
+        ⌜ty_vvalid ty l' (prfn_wit r')⌝ ∗ vptr_ok l' (prfn_wit r') ∗
         ▷^m (κ' ⊑ ty_lft ty ∗ res_upers k κ' ty r' ξi d g tid l' ∗
           ∃ d' g', ⌜S d' ≤ d ∧ g' ≤ g⌝ ∗ child r' d' g' tid l')
     end%I.
@@ -3797,9 +3797,9 @@ Section ltype_bytes.
   Proof.
     destruct r as [|[[l' bs] r']]; [iSplit; [done|by iIntros "[% []]"]|].
     rewrite /own_node /own_bnodeb. iSplit.
-    - iIntros "(C & $ & $ & $ & [%tπ' H])". rewrite ptr_vcell_bown.
+    - iIntros "(C & $ & $ & $ & $ & [%tπ' H])". rewrite ptr_vcell_bown.
       iDestruct "C" as (tπ) "C". iExists tπ, tπ'. iFrame.
-    - iIntros "(%tπ & %tπ' & C & $ & $ & $ & H)". iSplitL "C"; [|by iExists tπ'].
+    - iIntros "(%tπ & %tπ' & C & $ & $ & $ & $ & H)". iSplitL "C"; [|by iExists tπ'].
       rewrite ptr_vcell_bown. by iExists tπ.
   Qed.
   Lemma res_node_bown {𝔅} m κ' (ty: type 𝔅) k child r d g tid l :
@@ -4381,12 +4381,12 @@ Section ltype_lemmas.
     - (* UniqLty *)
       destruct r as [?|[[l' r'] ξi]]; [by destruct c|].
       destruct c; rewrite /uniq_bnodeb;
-        iIntros "(%tπ' & H)"; iExists tπ'; iDestruct "H" as "($ & $ & $ & $ & $ & H)"; iNext;
+        iIntros "(%tπ' & H)"; iExists tπ'; iDestruct "H" as "($ & $ & $ & $ & $ & $ & H)"; iNext;
         iDestruct "H" as "($ & %d1 & %g1 & %Hle & C)";
         iExists d1, g1; iFrame; iPureIntro; lia.
     - (* OwnPtrLty *)
       destruct r as [?|[[l' bs] r']]; [done|]. rewrite /own_bnodeb.
-      iIntros "(%tπ' & H)". iExists tπ'. iDestruct "H" as "($ & $ & % & $ & $ & $ & C)".
+      iIntros "(%tπ' & H)". iExists tπ'. iDestruct "H" as "($ & $ & $ & % & $ & $ & $ & C)".
       iSplit; [iPureIntro; lia|]. iApply (IH with "C"); lia.
     - (* GStructLty *)
       destruct r as [|rs]; [done|]. rewrite /struct_bnodeb.
@@ -4406,7 +4406,7 @@ Section ltype_lemmas.
       iDestruct "H" as (d1 g1 ?) "H". iExists d1, g1. iFrame. iPureIntro. lia.
     - (* ResUniqLty *)
       destruct r as [?|[[l' r'] ξi]]; [done|]. rewrite /res_bnodeb.
-      iIntros "($ & $ & H)". iNext. iDestruct "H" as "($ & Up & %d1 & %g1 & %Hle & C)".
+      iIntros "($ & $ & $ & H)". iNext. iDestruct "H" as "($ & Up & %d1 & %g1 & %Hle & C)".
       iSplitL "Up"; [iApply (res_upers_depth_mono with "Up"); lia|].
       iExists d1, g1. iFrame. iPureIntro. lia.
     - (* Moved *) done.
@@ -4759,8 +4759,8 @@ Section ltype_lemmas.
       uniq_bnodeb bk m κ' ty T child r tπ d g tid l ∗ X.
   Proof.
     destruct r as [|[[l' r'] ξi]]; [by rewrite left_absorb|]. rewrite /uniq_bnodeb. iSplit.
-    - iIntros "(%tπ' & $ & $ & $ & $ & [$ $] & $)".
-    - iIntros "[(%tπ' & $ & $ & $ & $ & $ & $) $]".
+    - iIntros "(%tπ' & $ & $ & $ & $ & $ & [$ $] & $)".
+    - iIntros "[(%tπ' & $ & $ & $ & $ & $ & $ & $) $]".
   Qed.
 
   Lemma uniq_bnode_split {bk 𝔅} m κ' (ty: type 𝔅) {𝔄} (lt: lty 𝔄) p child r tπ d g tid l :
@@ -4848,8 +4848,8 @@ Section ltype_lemmas.
       try (by rewrite /= otoks_nil right_id).
     - rewrite /=. apply (uniq_bnode_split _ _ _ lt (pat_uniq p)).
     - destruct r as [|[[l' bs] r']]; [by rewrite /= left_absorb|].
-      rewrite /= /own_bnodeb. setoid_rewrite IH. iSplit; [iIntros "(%tπ' & $ & $ & $ & $ & $ & $ & $ & $)"|
-        iIntros "[(%tπ' & $ & $ & $ & $ & $ & $ & $) $]"].
+      rewrite /= /own_bnodeb. setoid_rewrite IH. iSplit; [iIntros "(%tπ' & $ & $ & $ & $ & $ & $ & $ & $ & $)"|
+        iIntros "[(%tπ' & $ & $ & $ & $ & $ & $ & $ & $) $]"].
     - destruct r as [|rs]; [by rewrite /= left_absorb|].
       rewrite lty_otoks_struct /= /struct_bnodeb.
       setoid_rewrite (fields_bnode_split lts (λ b, v && (u && b)) m);
@@ -7655,7 +7655,7 @@ Section cpd.
       { intros [_ Hs] bk iv m p r bπ d g l.
       iIntros "#LFT #PROPH #UNIQ #BK #Ok #†κ #⧖ N".
       destruct r as [?|[[l' r'] ξi]]; [done|].
-      iDestruct "N" as (tπ') "(B & %Hvr & ⧗ & #TIME & _ & N)".
+      iDestruct "N" as (tπ') "(B & %Hvr & #Vp & ⧗ & #TIME & _ & N)".
       iDestruct "B" as (bs Hbs) "Pt". rewrite ptr_vcell_atb_eq.
       iDestruct "Pt" as "(Pt & %Hpvb & %Hal)". have [Hl' Hpv] := ptr_vbytes_valid _ _ _ Hpvb.
       iModIntro. iExists (fv_lift (ptr_value l' (prfn_pmeta r'))), (inr <$> bs).
@@ -7694,7 +7694,9 @@ Section cpd.
         iApply (proph_eqz_eq with "Eqz"); fun_ext=> π; [|done].
         by rewrite /= Hbs. }
       iSplit. { iCombine "⧖ ⧖1'" as "⧖'". iApply (persistent_time_receipt_mono with "⧖'"). lia. }
-      iApply bi.laterN_intro. iFrame "Incl' Body". iPureIntro.
+      iApply bi.laterN_intro. iFrame "Incl' Body".
+      rewrite (vptr_ok_pmeta l' x (prfn_wit r')); [|first [done|by rewrite Hpmx|by rewrite -Hpmx]].
+      iFrame "Vp". iPureIntro.
       split; [erewrite ty_vvalid_pmeta; [exact Hvr|]; done|lia]. }
       split_and!; [exact HA|by intros [[] _]|].
       intros [Hs|[[] _]]. apply fat_bytes_unblock_owned; [done|]. by apply HA.
@@ -7704,7 +7706,7 @@ Section cpd.
       { intros [_ Hs] bk iv m p r bπ d g l.
       iIntros "#LFT #PROPH #UNIQ #BK #Ok #†κ #⧖ N".
       destruct r as [lr|[[l' bs0] r']]; [done|].
-      iDestruct "N" as "(%tπ' & Pt & %Hok & %Hd & Fr & %Hpin & %Hpin2 & N)".
+      iDestruct "N" as "(%tπ' & Pt & %Hok & #Vp & %Hd & Fr & %Hpin & %Hpin2 & N)".
       iDestruct "Pt" as (bs Hbs) "Pt".
       rewrite ptr_vcell_atb_eq.
       iDestruct "Pt" as "(Pt & %Hpvb & %Hal)". have [Hl' Hpv] := ptr_vbytes_valid _ _ _ Hpvb.
@@ -7732,6 +7734,7 @@ Section cpd.
       iSplit. { iApply (persistent_time_receipt_mono with "⧖1"). lia. }
       rewrite /=. rewrite (oroot_ok_pmeta l' x (prfn_wit r')) // in Hok.
       iEval (rewrite (oroot_fr_pmeta n x (prfn_wit r')) //) in "Fr".
+      rewrite (vptr_ok_pmeta l' x (prfn_wit r')) //. iFrame "Vp".
       iNext. iDestruct (oroot_own_ty_frz with "Pt' [//] Fr") as "($ & $ & $)".
       by rewrite (Nat.add_1_r m). }
       split_and!; [exact HA|by intros [[] _]|].

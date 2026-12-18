@@ -300,7 +300,7 @@ Section atomic_invariants.
       [solve_ndisj|].
     iDestruct (lc_weaken (_ + _)%nat with "£") as "[£1 £2]"; first last.
     {
-    iDestruct "shrgho" as "[_ [_ #KShr]]".
+    iDestruct "shrgho" as "(_ & _ & _ & #KShr)".
     iDestruct (ty_shr_default_to_guard (atomic_inv_ty ty pred) with "KShr") as "#KguardsGho"; [done|].
     iDestruct (Halive with "LCNT L E") as "#LguardsK".
     iDestruct (guards_transitive_right with "LguardsK KguardsGho") as "LguardsGho".

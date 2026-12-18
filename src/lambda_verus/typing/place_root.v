@@ -54,11 +54,11 @@ Section place_root.
 
   (** The ownership of [&shr{α} ty] at a pointee of any type. *)
   Lemma shr_bor_own_vintro {𝔄} α (ty: type 𝔄) (l: loc) x d g D tid :
-    d ≤ D → g ≤ S D → ty_vvalid ty l x →
+    d ≤ D → g ≤ S D → ty_vvalid ty l x → vptr_ok l x -∗
     vbytes_shr α (S D + 1) ty l x -∗
     ty.(ty_shr) α x d g tid -∗ (&shr{α} ty).(ty_gho_own) (l, x) (S D) (S D) tid.
   Proof.
-    iIntros (?? Hv) "#Pt #Shr". rewrite /= /by_succ /shr_ty_own. iFrame "Pt". iSplit; [done|].
+    iIntros (?? Hv) "#Vp #Pt #Shr". rewrite /= /by_succ /shr_ty_own. iFrame "Pt Vp". iSplit; [done|].
     iApply (ty_shr_depth_mono with "Shr"); lia.
   Qed.
 

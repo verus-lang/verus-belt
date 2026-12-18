@@ -396,7 +396,7 @@ Section uniq_drop_borrow.
     iDestruct (pctx_vbptrs_valid (POwn n K) _ with "P") as %HlK0; [apply sized|].
     destruct y as [[l' bsy] y2] eqn:Hy.
     iEval (cbn [hole_bown ltype_obownb lty_pat lty_rfn fst snd own_bnodeb]) in "H".
-    iDestruct "H" as (tπ') "((%bp & %Htπ & Pt & %Hpv & %Halp) & %Hok & %Hd0 & Fr' & %Hbt & _ & L2)".
+    iDestruct "H" as (tπ') "((%bp & %Htπ & Pt & %Hpv & %Halp) & %Hok & #Vp & %Hd0 & Fr' & %Hbt & _ & L2)".
     rewrite /moved_bleafb. iDestruct "L2" as (bs fbs' Htπ' Hw') "([Hbs %Hlbs] & %Hal' & _)". cbn [bkmt] in *.
     (* The address of the hole. *)
     iApply wp_fupd. iApply (wp_wand with "[P G']").
@@ -494,10 +494,15 @@ Section uniq_drop_borrow.
           [|by rewrite /syn_bsize lm_mty_size_uninit_meta].
         rewrite (_: ty_align (uninit lm) = syn_align 𝔅); [iFrame "Fr'"|].
         by rewrite ty_align_eq /syn_align /syn_mty /𝔅' /lm /= lm_mty_align_uninit_meta.
-      - iPureIntro. rewrite ty_vvalid_sized ty_bsize_eq.
-        destruct Hok as [Hok _]. rewrite /prfn_wit syn_vbsize_sized in Hok.
-        rewrite (_: syn_bsize 𝔅' = syn_bsize 𝔅); [done|].
-        by rewrite /syn_bsize /syn_mty /= lm_mty_size_uninit_meta. apply sized. }
+      - iSplit.
+        { iPureIntro. rewrite ty_vvalid_sized ty_bsize_eq.
+          destruct Hok as [Hok _]. rewrite /prfn_wit syn_vbsize_sized in Hok.
+          rewrite (_: syn_bsize 𝔅' = syn_bsize 𝔅); [done|].
+          by rewrite /syn_bsize /syn_mty /= lm_mty_size_uninit_meta. apply sized. }
+        iDestruct (vptr_ok_salign with "Vp") as %Ha.
+        rewrite (vptr_ok_sized l' u); [|apply sized]. iPureIntro.
+        rewrite (_: syn_align _ = syn_align 𝔅); [done|].
+        by rewrite /syn_align /syn_mty /𝔅' /lm /= lm_mty_align_uninit_meta. }
     iSplit; [|done]. rewrite /tctx_elt_interp. iExists _. iSplit; [done|].
     iApply (vplace_own_close (POwn n K) (DropBlocked (own_ty (syn_bsize 𝔅) t) α) with "⧖ [⧗p]");
       [done| |].

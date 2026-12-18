@@ -204,7 +204,7 @@ Section forget_gen.
     - iIntros "_". iPureIntro. by intros -> ?.
     - destruct u; [done|]. iIntros "(% & % & % & % & _ & _ & _ & A & _)". iDestruct (IHK with "A") as %IH; [done|].
       iPureIntro. intros _ Hh. rewrite andb_false_r /= in IH. apply IH; [apply pctx_fat_false|done].
-    - iIntros "(% & _ & %Hok & _ & _ & _ & _ & _ & A)". iDestruct (IHK with "A") as %IH; [done|].
+    - iIntros "(% & _ & %Hok & _ & _ & _ & _ & _ & _ & A)". iDestruct (IHK with "A") as %IH; [done|].
       iPureIntro. intros _ Hh. destruct (pctx_fat K true) eqn:Hf; [|by apply IH].
       have Hh' := pctx_no_sum_fat_holeb K true Hn Hf. by destruct K.
   Qed.
@@ -223,7 +223,7 @@ Section forget_gen.
     - by subst.
     - destruct u; [done|]. iIntros "(% & % & % & % & _ & _ & _ & A & _)".
       iApply (IHK with "A"); [done|by rewrite andb_false_r /= pctx_fat_false|by rewrite andb_false_r].
-    - iIntros "(% & _ & _ & Fr & _ & _ & _ & _ & A)".
+    - iIntros "(% & _ & _ & _ & Fr & _ & _ & _ & _ & A)".
       destruct (pctx_fat K true) eqn:Hf'; [|by iApply (IHK with "A")].
       have Hh' := pctx_no_sum_fat_holeb K true Hn Hf'. destruct K; try done. simpl.
       iEval (rewrite /oroot_frm) in "Fr". iDestruct "Fr" as "[_ Vt]". by rewrite Nat.add_1_r bi.laterN_later.
@@ -332,7 +332,7 @@ Section forget_gen.
     intros Hns Hf Hpos.
     iIntros (tid post mask iκs [[[[l bs0] x₀] ζm] []])
       "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [(%v & %Hp & Own) _] Obs".
-    iDestruct "Own" as (Hwf D d g) "(#⧖ & ⧗ & -> & %Hvr & %Hle & Fr & Own)".
+    iDestruct "Own" as (Hwf D d g) "(#⧖ & ⧗ & -> & %Hvr & Vp & %Hle & Fr & Own)".
     have HwK : PctxSwf K by apply (pctx_swf_of_wf (POwn n K) lt (pctx_hnsl_nosum K Hns) Hwf).
     iDestruct (invctx_interp_gcells with "I") as "[#GC I]".
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [solve_ndisj|]. iIntros "£ _".
@@ -428,7 +428,20 @@ Section forget_gen.
     have Hpb : syn_pmeta (pctx_bset (pctx_retype K (ulmₛ 𝔅)) (pctx_reset K x₀ y') 0 (inr <$> fbs)) =
       syn_pmeta (pctx_reset K x₀ y') by apply syn_pmeta_bset_nosum, pctx_no_sum_retype.
     iSplit; [iPureIntro; by rewrite Hpb syn_pmeta_reset_ulm|].
-    iSplit; [iPureIntro; by rewrite oroot_ok_m Hpb -oroot_ok_m|]. iSplit; [done|].
+    iSplit; [iPureIntro; by rewrite oroot_ok_m Hpb -oroot_ok_m|].
+    have Hulm : ∀ l0 pm0, oroot_okm 𝔅 l0 pm0 →
+      oroot_okm (ulmₛ 𝔅) l0 pm0 ∧ syn_msize (ulmₛ 𝔅) pm0 = syn_msize 𝔅 pm0 ∧
+        syn_sized (ulmₛ 𝔅) = syn_sized 𝔅 ∧ syn_malign (ulmₛ 𝔅) pm0 = syn_malign 𝔅 pm0.
+    { intros l0 pm0 Hok0. destruct (oroot_okm_ulm _ _ _ Hok0) as [? ?].
+      split_and!; [done|done|apply syn_sized_ulm|].
+      by rewrite /syn_malign syn_sized_ulm syn_meta_ulm lm_vmty_align_uninit_meta
+        (proj2 (proj1 (syn_layout_eq _ _) (syn_layout_ulm _))). }
+    iSplitL "Vp".
+    { have Hokr : oroot_okm 𝔄 l (syn_pmeta x₀) by apply oroot_ok_m.
+      destruct (pctx_root_okm_retype K (ulmₛ 𝔅) l (syn_pmeta x₀) Hns (syn_layout_ulm 𝔅)
+        (syn_kind_ulm 𝔅) Hulm Hokr) as (_ & _ & _ & Halr).
+      rewrite /vptr_ok Hpb syn_pmeta_reset_ulm //. by iApply (vptr_okm_malign_eq _ _ _ _ Halr with "Vp"). }
+    iSplit; [done|].
     iSplitL "Fr".
     { rewrite (oroot_fr_m n (pctx_bset _ _ _ _)) syn_pmeta_bset_nosum; [|by apply pctx_no_sum_retype].
       by rewrite -oroot_fr_m Hfr'. }
@@ -436,10 +449,7 @@ Section forget_gen.
     iEval (rewrite -Hsz -{1}Hpm) in "Rest".
     iApply (vroot_bown_gplug_close_retype K _ _ _ _ _ _ _ tπh' _ _ _ _ _ _ _ (Some (inr <$> fbs))
       with "[H] Rest"); [done|apply syn_layout_ulm|apply syn_kind_ulm| |solve_lshape| | | | | |].
-    { intros l0 pm0 Hok0. destruct (oroot_okm_ulm _ _ _ Hok0) as [? ?].
-      split_and!; [done|done|apply syn_sized_ulm|].
-      by rewrite /syn_malign syn_sized_ulm syn_meta_ulm lm_vmty_align_uninit_meta
-        (proj2 (proj1 (syn_layout_eq _ _) (syn_layout_ulm _))). }
+    { exact Hulm. }
     { rewrite prfn_pmeta_inl /= Hpm. exact (syn_pmeta_uninit_of y). }
     { done. }
     { exact Hvr. }

@@ -137,6 +137,19 @@ Section pctx_retype.
 
   (** The facts of the root of a retyped context without sums, from those of the context, when
       the facts of the new hole follow from those of the old one. *)
+  (** The alignment of [vptr_okm] is that of the block of an owned pointee ([syn_malign]). *)
+  Lemma vptr_okm_malign 𝔄 l pm :
+    vptr_okm 𝔄 l pm ⊣⊢ ⌜loc_aligned l (syn_malign 𝔄 pm)⌝ ∗ pm_vt_own pm.
+  Proof.
+    rewrite /vptr_okm /syn_malign. destruct (syn_sized 𝔄) eqn:Hs; [|done].
+    have Hk : syn_kind 𝔄 ≠ MKVt. { rewrite syn_kind_sized; [done|by rewrite Hs]. }
+    by rewrite (lm_vmty_aligned_nodyn 𝔄 l pm Hk).
+  Qed.
+
+  Lemma vptr_okm_malign_eq 𝔄 𝔅 l pm :
+    syn_malign 𝔅 pm = syn_malign 𝔄 pm → vptr_okm 𝔄 l pm -∗ vptr_okm 𝔅 l pm.
+  Proof. intros H. rewrite !vptr_okm_malign H. by iIntros "$". Qed.
+
   Lemma pctx_root_okm_retype {𝔅 𝔄} (K: pctx 𝔅 𝔄) 𝔅' l pm :
     pctx_no_sum K → syn_layout 𝔅' = syn_layout 𝔅 → syn_kind 𝔅' = syn_kind 𝔅 →
     (∀ l pm, oroot_okm 𝔅 l pm →
@@ -395,7 +408,7 @@ Section pctx_retype.
       { rewrite /bs'. destruct (pctx_in_region K), ob; rewrite ?length_inserts //. }
       rewrite Ex. cbn [pctx_retype pctx_obgownb fst snd].
       rewrite xset_rpmeta pctx_rpmeta_reset //.
-      iIntros "(%tπ' & Pt & %Hok & Fr & %Hd & %Hpin & %Hpin2 & %Hmp & Kf)".
+      iIntros "(%tπ' & Pt & %Hok & #Vp & Fr & %Hd & %Hpin & %Hpin2 & %Hmp & Kf)".
       iDestruct (pctx_obgown_self with "Kf") as %Hself.
       iDestruct (pctx_obgown_mself with "Kf") as %Hmself.
       have Hlt' : ∀ π, length (bt_bytes (tπ' π)) = length bs by intros π; rewrite Hpin prfn_breg_length.
@@ -404,6 +417,7 @@ Section pctx_retype.
       iDestruct (IH with "Kf") as (tπ'') "(Kf & %Hkk & %Hkm)"; [done..|].
       iExists tπ. iSplitL; [|iSplit; iPureIntro; intros π; done].
       iExists tπ''. iFrame "Kf Pt". iSplit; [done|].
+      iSplit; [by iApply (vptr_okm_malign_eq _ _ _ _ Hal2 with "Vp")|].
       iSplitL "Fr"; [rewrite /oroot_frm Hm2 Hss Hal2; done|].
       iSplit; [done|]. iPureIntro.
       apply (bpins_retype K y0 y ζm (false :: q) pm bs bs' ob r r' tπh tπh' tπ' tπ''); first [done|by split].

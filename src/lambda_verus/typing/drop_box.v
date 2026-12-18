@@ -62,7 +62,7 @@ Section uninit_box.
     rewrite -ty_val_eq in Hw. apply syn_val_box_gen in Hw as (-> & Hl & Hn).
     cbn [fst snd] in Hn, Hp |- *.
     destruct d as [|d]; [done|]. iEval (rewrite /=) in "Own".
-    iDestruct "Own" as "(Bytes & [Free %Hvv] & >#Vt)".
+    iDestruct "Own" as "(Bytes & [Free [%Hvv _]] & >#Vt)".
     iDestruct (vbytes_frz_own with "Bytes") as "Bytes".
     iDestruct (vbytes_own_uninit_bytes with "Bytes") as (bs) "(Hbs & %Hlen & %Hal)".
     have Hvr : ptr_valid_range l (mty_size (lm_vmty (`lm) (syn_pmeta m))).

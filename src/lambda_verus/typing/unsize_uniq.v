@@ -98,7 +98,7 @@ Section unsize_uniq.
     iDestruct (Alv with "LCNT L E") as "#Alv". iDestruct (Hlt with "L E") as "#Hlt".
     iDestruct (tctx_val_elim with "p") as (vp Hp w D [-> Hw]) "[#⧖ Uniq]".
     rewrite -ty_val_eq in Hw. apply syn_val_uniq_bor in Hw as [-> _].
-    iDestruct "Uniq" as "(#Incl & %Hvv & [%Hle1 %Hle2] & Body)".
+    iDestruct "Uniq" as "(#Incl & %Hvv & #Vp & [%Hle1 %Hle2] & Body)".
     wp_bind p. iApply (wp_wand with "[]"); [by iApply wp_eval_path|]. iIntros (? ->).
     iApply wp_fupd.
     iApply (wp_cumulative_time_receipt2 with "TIME"); [done|]. iIntros "⧗".
@@ -164,7 +164,7 @@ Section unsize_uniq.
     iSplit.
     { iPureIntro. rewrite -ty_val_eq. change (ptr_val l (syn_pmeta (f x₀)) = Some (VTuple [VPtr l; VInt (Z.of_nat n)])).
       have := ptr_val_vvalid ty' l (f x₀) Hvs. by rewrite unsize_pmeta. }
-    iFrame "Body". iSplit; [|iPureIntro; split; [done|lia]].
+    iFrame "Body". iSplit; [|iSplit; [done|iSplit; [by rewrite (unsize_vptr_ok ty ty' n f)|iPureIntro; lia]]].
     iApply (llftl_incl_trans with "Incl Hlt").
   Qed.
 

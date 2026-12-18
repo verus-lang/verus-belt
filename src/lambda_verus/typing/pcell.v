@@ -192,6 +192,18 @@ Section pcell_contents.
     syn_pmeta g = syn_pmeta x → ty_vmty (pcell_ty (syn_wlm 𝔄)) g = ty_vmty ty x.
   Proof. intros H. rewrite pcell_ty_vmty -ty_vmty_eq /syn_vmty H /=. apply lm_vmty_cell_meta. Qed.
 
+  (** A cell has the alignment and the vtables of its contents. *)
+  Lemma pcell_vptr_ok {𝔄} (ty: type 𝔄) l (g: ~~(pcellₛ (syn_wlm 𝔄))) (x: ~~𝔄) :
+    syn_pmeta g = syn_pmeta x → vptr_ok (𝔄:=pcellₛ (syn_wlm 𝔄)) l g ⊣⊢ vptr_ok l x.
+  Proof.
+    intros Hpm. have Hvm := pcell_vmty ty g x Hpm. iSplit; iIntros "#V".
+    - iDestruct (vptr_ok_aligned (pcell_ty (syn_wlm 𝔄)) with "V") as %Ha.
+      iApply (vptr_ok_intro ty); [by rewrite -Hvm|]. rewrite -Hpm. by iApply vptr_ok_vt.
+    - iDestruct (vptr_ok_aligned ty with "V") as %Ha.
+      iApply (vptr_ok_intro (pcell_ty (syn_wlm 𝔄))); [by rewrite Hvm|]. rewrite Hpm.
+      by iApply vptr_ok_vt.
+  Qed.
+
   Lemma pcell_mty {𝔄} (ty: type 𝔄) : ty_mty (pcell_ty (syn_wlm 𝔄)) = ty_mty ty.
   Proof. rewrite -!ty_mty_eq. exact (lm_mty_cell_meta _). Qed.
 
@@ -501,7 +513,7 @@ Section pcell_rules.
     rewrite /PCellNew. wp_bind p.
     iApply (wp_wand with "[]"); [by iApply wp_eval_path|]. iIntros (? ->).
     destruct d as [|d]; [done|].
-    iDestruct "Own" as "(Bytes & [Free %Hv] & Gho)".
+    iDestruct "Own" as "(Bytes & (Free & %Hv & #Vp) & Gho)".
     iDestruct (vbytes_frz_own with "Bytes") as "Bytes".
     iDestruct "Bytes" as (fv Hfv Hal) "C".
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [done|]. iIntros "£ _".
@@ -529,7 +541,7 @@ Section pcell_rules.
       iFrame "⧖". iSplitL "C"; [|iSplitL].
       + done.
       + rewrite /= (pcell_own_blk n ty g x Hpm) (pcell_own_al ty g x Hpm) (pcell_vsize ty g x Hpm) (pcell_vvalid ty l g x Hpm).
-        by iFrame "Free".
+        iFrame "Free". iSplit; [done|]. by rewrite (pcell_vptr_ok ty l g x Hpm).
       + iNext. rewrite pcell_ty_own. iSplit; last first.
         { iDestruct (syn_vt_own_pmeta with "Vx") as "V'".
           rewrite pcell_vt_own_pmeta Hpm. iExact "V'". }
@@ -645,8 +657,9 @@ Section pcell_rules.
     iSplit; [iPureIntro; by eapply syn_val_box_valid|].
     iFrame "⧖". iSplitL "C"; [|iSplitL "Free"].
     - done.
-    - by rewrite ?own_blk_sized ?own_al_sized ty_vsize_sized ty_vvalid_sized pcell_pair_bsize
-        pcell_pair_align.
+    - rewrite ?own_blk_sized ?own_al_sized ty_vsize_sized ty_vvalid_sized pcell_pair_bsize
+        pcell_pair_align !vptr_ok_Sized -(ty_align_eq (pcell_pair_ty ty)) -(ty_align_eq ty)
+        pcell_pair_align. done.
     - iNext. simpl.
       iSplitR; [iSplit; [iExists γ; rewrite -pcell_ty_vmty Hvm ty_vmty_sized; iFrame "Hreg GI";
         iSplit; [done|]; iPureIntro; by apply (cell_id_sized g x Hid)|by rewrite pcell_vt_own_sized]|].
@@ -673,7 +686,7 @@ Section pcell_rules.
     wp_bind p. iApply (wp_wand with "[]"); [by iApply wp_eval_path|]. iIntros (? ->).
     wp_bind q. iApply (wp_wand with "[]"); [by iApply wp_eval_path|]. iIntros (? ->).
     destruct dp as [|dp]; [done|].
-    iDestruct "Own" as "(Bytes & [Free %Hv] & _)". iDestruct (vbytes_frz_own with "Bytes") as "Bytes".
+    iDestruct "Own" as "(Bytes & (Free & %Hv & #Vp) & _)". iDestruct (vbytes_frz_own with "Bytes") as "Bytes".
     iDestruct (vbytes_own_aligned with "Bytes") as %Hal.
     iDestruct "Pt" as (γ fv Hfv Hid) "[#Hp B]".
     have Hpm := cell_id_pmeta g x Hid.
@@ -693,7 +706,7 @@ Section pcell_rules.
     iFrame "⧖S". iSplitL "C"; [done|].
     iSplitL "Free".
     - rewrite -(pcell_own_blk n ty g x Hpm) -(pcell_own_al ty g x Hpm) -(pcell_vsize ty g x Hpm) -(pcell_vvalid ty l g x Hpm).
-      by iFrame "Free".
+      iFrame "Free". iSplit; [done|]. by rewrite -(pcell_vptr_ok ty l g x Hpm).
     - iNext. iDestruct (ty_gho_own_depth_mono ty dq dq dq (S dq) with "Gho") as "[$ _]"; lia.
   Qed.
 End pcell_rules.
@@ -732,8 +745,8 @@ Section pcell_lend.
       have HN : ↑Nllft ⊆ lazyE by rewrite /lazyE; set_solver.
       iMod (uniq_body_transform_bytes (cell_points_to_ty ty) ty (g, x) x d gi ξi idx κ tid l' l E G
         (λ y _, (g, y)) (λ v _, (g, v)) (λ _, []) (λ d1 g1, (d1, g1))
-        (λ fbs' w' w, ⌜w = fv_lift (VTuple [])⌝ ∗ □ gcont_c (ty_vmty ty x) l (fv_top w') fbs')%I
-        with "LFT PROPH UNIQ In [] [] Gk G £1 Body") as (ζi ζidx) "(Obs & Body & G)".
+        (λ fbs' w' w, ⌜w = fv_lift (VTuple [])⌝ ∗ □ gcont_c (ty_vmty ty x) l (fv_top w') fbs')%I True%I
+        with "LFT PROPH UNIQ In [] [] Gk G £1 Body") as (ζi ζidx) "(_ & Obs & Body & G)".
       { by exists snd. }
       { done. }
       { by rewrite /lazyE in HE. }
@@ -848,7 +861,7 @@ Section pcell_atomics.
     inv_ptr_val Hw. cbn [of_val].
     destruct d as [|d0]; [done|]. destruct dq as [|dq0]; [done|].
     have Hm := ty_mty_wf ty.
-    iDestruct "Own" as "(_ & #Gp & _ & _)". iDestruct "Own'" as "(_ & _ & [#Pt #TyShr])".
+    iDestruct "Own" as "(_ & _ & #Gp & _ & _)". iDestruct "Own'" as "(_ & _ & _ & [#Pt #TyShr])".
     iEval (rewrite shr_ty_own_sized) in "Gp".
     iEval (rewrite cell_shr_sized) in "Pt". iDestruct "Pt" as (γ fv Hfv Hid) "[#Hp #Gb]".
     iDestruct (Alv with "LCNT L E") as "#Alv".
@@ -909,8 +922,8 @@ Section pcell_atomics.
   Proof.
     iIntros (??) "#LFT #PROPH #UNIQ #Own Uniq #Gκ1 #Gκ2 G1 G2 [[£p £l] £o]".
     have Hm := ty_mty_wf ty.
-    iDestruct "Own" as "(_ & #Gp & _ & #Pers)". iEval (rewrite shr_ty_own_sized) in "Gp".
-    iDestruct "Uniq" as "(#Incl & _ & _ & Body)".
+    iDestruct "Own" as "(_ & _ & #Gp & _ & #Pers)". iEval (rewrite shr_ty_own_sized) in "Gp".
+    iDestruct "Uniq" as "(#Incl & _ & _ & _ & Body)".
     iDestruct (lc_weaken 1 with "£p") as "£p"; [lia|].
     iMod (lc_fupd_elim_later with "£p Pers") as "Pers'".
     iAssert ((pcell_ty (syn_wlm 𝔄)).(ty_gho_pers) g d0 (S d0) tid)%I with "[Pers']" as "Pers'";

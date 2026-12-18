@@ -44,7 +44,7 @@ Section cell_borrow.
     wp_bind q. iApply (wp_wand with "[]"); [by iApply wp_eval_path|]. iIntros (? ->).
     destruct dp as [|dp]; [done|]. destruct dq as [|dq]; [done|].
     set D := dp `max` dq.
-    iDestruct "Own" as "(%Hvrp & #Gp & _ & _)". iDestruct "Own'" as "(_ & _ & [#Pt #TyShr])".
+    iDestruct "Own" as "(%Hvrp & #Vpp & #Gp & _ & _)". iDestruct "Own'" as "(_ & _ & _ & [#Pt #TyShr])".
     iDestruct "Pt" as (γ fv Hfv Hid) "[#Hp #Gb]".
     have Hpm := cell_id_pmeta g x Hid. have Hvm := pcell_vmty ty g x Hpm.
     iAssert (⧖(S D))%I as "#⧖D".
@@ -78,7 +78,7 @@ Section cell_borrow.
     iSplit. { iPureIntro. by rewrite -ty_val_eq -(pcell_val l g x Hpm). }
     iFrame "⧖D". rewrite /= /by_succ.
     have Hvs : ty_vvalid ty l x by rewrite -(pcell_vvalid ty l g x Hpm).
-    iSplit; [done|]. iSplit.
+    iSplit; [done|]. iSplit; [by rewrite -(pcell_vptr_ok ty l g x Hpm)|]. iSplit.
     - iSplit; [done|]. iExists fbs. rewrite (vbytes_frz_gcont_c ty l x fv); [|by rewrite -Hvm|done].
       done.
     - iApply (ty_shr_depth_mono with "TyShr"); lia.
@@ -106,11 +106,11 @@ Section cell_borrow.
     iDestruct (tctx_val_elim with "p") as (vp Hp wp dp [-> Hwp]) "[#⧖p #Own]".
     rewrite -ty_val_eq in Hwp.
     iDestruct (tctx_val_elim with "q") as (vq Hq wq dq [-> Hwq]) "[#⧖q Uniq]".
-    iDestruct "Uniq" as "(#Incl & _ & [%Hle1 %Hle2] & Body)".
+    iDestruct "Uniq" as "(#Incl & _ & _ & [%Hle1 %Hle2] & Body)".
     rewrite /PCellBorrowMut.
     wp_bind p. iApply (wp_wand with "[]"); [by iApply wp_eval_path|]. iIntros (? ->).
     wp_bind q. iApply (wp_wand with "[]"); [by iApply wp_eval_path|]. iIntros (? ->).
-    destruct dp as [|dp]; [done|]. iDestruct "Own" as "(%Hvrp & #Gp & _ & _)".
+    destruct dp as [|dp]; [done|]. iDestruct "Own" as "(%Hvrp & #Vpp & #Gp & _ & _)".
     set D := S dp `max` dq.
     iAssert (⧖D)%I as "#⧖D"; [rewrite persistent_time_receipt_sep; by iFrame "⧖p ⧖q"|].
     iApply wp_fupd.
@@ -139,7 +139,8 @@ Section cell_borrow.
       intros π [Hl [_ Hpost]]. apply Hpost; [done| | |done]; by rewrite /uniq_bor_future /= Hl. }
     iSplit; [|done]. rewrite tctx_val_val. iExists D.
     iSplit. { iPureIntro. rewrite -ty_val_eq. rewrite (pcell_val l g x Hpm) in Hwp. exact Hwp. }
-    iFrame "⧖D". iFrame "Incl Body". iPureIntro. split; [|lia].
-    by rewrite -(pcell_vvalid ty l g x Hpm).
+    iFrame "⧖D". iFrame "Incl Body".
+    iSplit; [iPureIntro; by rewrite -(pcell_vvalid ty l g x Hpm)|].
+    iSplit; [by rewrite -(pcell_vptr_ok ty l g x Hpm)|]. iPureIntro; lia.
   Qed.
 End cell_borrow.

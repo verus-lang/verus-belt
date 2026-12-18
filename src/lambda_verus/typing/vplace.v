@@ -47,12 +47,13 @@ Section vplace.
       its value, so it may be unsized, e.g. the whole slice of a box, [place_root.v]), at a byte
       tree pinned to the bytes [bs] of the box value ([vroot_bown]), with the facts and the
       block of the root ([oroot_ok], [oroot_fr]: for a slice, the pointer is fat and the block
-      is the size of the slice). *)
+      is the size of the slice), and the alignment and the vtables of the pointee
+      ([vptr_ok]). *)
   Definition oplace_own {𝔄} (n: nat) (lt: lty 𝔄) (x: ~~ (oplaceₛ 𝔄))
       (tid: thread_id) (v: val) : iProp Σ :=
     match x with (((l, bs), x₀), ζm) =>
       ∃ D d g, ⧖D ∗ ⧗(lty_num_receipts lt 0 0) ∗ ⌜v = MLitV (ptr_value l (syn_pmeta x₀))⌝ ∗
-        ⌜oroot_ok l x₀⌝ ∗ ⌜S d ≤ D ∧ g ≤ D⌝ ∗ oroot_fr n x₀ l ∗
+        ⌜oroot_ok l x₀⌝ ∗ vptr_ok l x₀ ∗ ⌜S d ≤ D ∧ g ≤ D⌝ ∗ oroot_fr n x₀ l ∗
         vroot_bown lt (lty_rfn lt x₀ ζm []) bs d g tid l
     end%I.
 
@@ -77,16 +78,18 @@ Section vplace.
     vplace_own0 lt x tid v ⊣⊢ ∃ D, ⧖D ∗ ⧗(lty_vnrc lt) ∗ vroot_own lt (lty_vrfn lt x.1 x.2) D tid v.
   Proof.
     destruct lt; try done. destruct x as [[[l bs] x₀] ζm]. simpl. iSplit.
-    - iIntros "(%D & %d & %g & ⧖ & ⧗ & -> & %Hvr & %Hle & Fr & Own)".
+    - iIntros "(%D & %d & %g & ⧖ & ⧗ & -> & %Hvr & #Vp & %Hle & Fr & Own)".
       iDestruct (vroot_bown_grfn_pmeta with "Own") as %Hpm. rewrite /prfn_pmeta in Hpm.
       rewrite -(oroot_ok_pmeta l x₀ (prfn_wit (lty_rfn lt x₀ ζm []))) // in Hvr.
       iEval (rewrite -(oroot_fr_pmeta n x₀ (prfn_wit (lty_rfn lt x₀ ζm []))) //) in "Fr".
-      iExists D. iFrame "⧖ ⧗". iExists d, g. iFrame. iPureIntro. by rewrite /prfn_pmeta Hpm.
-    - iIntros "(%D & ⧖ & ⧗ & %d & %g & -> & %Hvr & %Hle & Fr & Own)".
+      iEval (rewrite (vptr_ok_pmeta l x₀ (prfn_wit (lty_rfn lt x₀ ζm []))) //) in "Vp".
+      iExists D. iFrame "⧖ ⧗". iExists d, g. iFrame "∗#". iPureIntro. by rewrite /prfn_pmeta Hpm.
+    - iIntros "(%D & ⧖ & ⧗ & %d & %g & -> & %Hvr & #Vp & %Hle & Fr & Own)".
       iDestruct (vroot_bown_grfn_pmeta with "Own") as %Hpm. rewrite /prfn_pmeta in Hpm.
       rewrite (oroot_ok_pmeta l x₀ (prfn_wit (lty_rfn lt x₀ ζm []))) // in Hvr.
       iEval (rewrite (oroot_fr_pmeta n x₀ (prfn_wit (lty_rfn lt x₀ ζm []))) //) in "Fr".
-      iExists D, d, g. iFrame. iPureIntro. by rewrite /prfn_pmeta Hpm.
+      iEval (rewrite (vptr_ok_pmeta l (prfn_wit (lty_rfn lt x₀ ζm [])) x₀) //) in "Vp".
+      iExists D, d, g. iFrame "∗#". iPureIntro. by rewrite /prfn_pmeta Hpm.
   Qed.
 
   Lemma vplace_own_eq {𝔄} (lt: lty 𝔄) x tid v :
@@ -173,14 +176,14 @@ Section conv.
     iDestruct "T" as (v Hp _ D) "(⧖ & ⧗ & %d & %g & %Hle & %y & -> & (%w & %fv & [-> %Hfv] & Hc) & Gho)".
     destruct d as [|d]; [done|].
     iEval (rewrite /= vbytes_frz_sized ?own_blk_sized ?own_al_sized ty_vsize_sized ty_vvalid_sized) in "Gho".
-    iDestruct "Gho" as "(Pt & [Fr %Hvr] & Gho)".
+    iDestruct "Gho" as "(Pt & (Fr & %Hvr & #Vp) & Gho)".
     have Hw0 : (own_ty n ty).(ty_val) ((l, bs), x) = Some (VPtr l).
     { by eapply (syn_val_box_valid ((l, bs), x)). }
     iDestruct (vleaf_own_elim_val (own_ty n ty) ((l, bs), x) (VPtr l) _ _ Hw0 Hfv with "Hc") as %->.
     iModIntro. iExists -[(((l, bs), x), ζm)]. iFrame "Obs". iSplit; [|done].
     rewrite /tctx_elt_interp. iExists _. iSplit; [done|]. iSplit; [iPureIntro; solve_lty_wf|].
     iExists D, d, g. rewrite oroot_val_sized oroot_fr_sized oroot_ok_sized.
-    rewrite -(ty_bsize_eq ty) -(ty_align_eq ty). iFrame "⧖ ⧗ Fr".
+    rewrite -(ty_bsize_eq ty) -(ty_align_eq ty). iFrame "⧖ ⧗ Fr Vp".
     iSplit; [done|]. iSplit; [done|]. iSplit; [iPureIntro; lia|].
     rewrite /vroot_bown. iExists (λ _, bt_leaf bs).
     iSplit; [iPureIntro; intros π; by rewrite prfn_breg_in|].
@@ -211,7 +214,7 @@ Section conv.
   Proof.
     split; [by intros ??? [? []]|].
     iIntros (G tid [[[[l bs] x] ζm] []] mask post ?) "_ _ _ _ _ _ $ [T _] Obs".
-    iDestruct "T" as (v Hp _ D d g) "(⧖ & _ & -> & %Hvr & %Hle & Fr & Own)".
+    iDestruct "T" as (v Hp _ D d g) "(⧖ & _ & -> & %Hvr & #Vp & %Hle & Fr & Own)".
     iDestruct (vroot_bown_ofty with "Own") as "[Pt Gho]".
     iDestruct (oroot_own_ty_frz n ty with "Pt [//] Fr") as "(Pt & Fr & %Hv)".
     iMod cumulative_time_receipt_0 as "⧗".
@@ -221,7 +224,7 @@ Section conv.
     iExists ((l, bs), x). iSplit; [done|].
     iSplitR; [iApply (vleaf_own_intro_val _ _ (ptr_value l (syn_pmeta x)));
       rewrite -ty_val_eq /=; by apply (ptr_val_vvalid ty)|].
-    rewrite /=. iFrame "Fr Pt Gho". by iPureIntro.
+    rewrite /=. iFrame "Fr Pt Gho Vp". by iPureIntro.
   Qed.
 
   (** * Shared references *)
@@ -261,7 +264,7 @@ Section conv.
     { intros ?? Eq [[m ζm] []] ??. do 3 apply forall_proper=> ?. apply Eq. }
     iIntros (G tid [[m ζm] []] mask post ?) "_ _ _ _ _ _ $ [T _] Obs".
     destruct m as [[[[[l' x] ξi] d0] g0] idx0].
-    iDestruct "T" as (v Hp _ D) "(⧖ & _ & %d & %g & %Hle & -> & %Hvr & _ & _ & _ & #Incl & H)".
+    iDestruct "T" as (v Hp _ D) "(⧖ & _ & %d & %g & %Hle & -> & %Hvr & #Vp & _ & _ & _ & #Incl & H)".
     iDestruct "H" as (d' g' Hle') "(%y & %idx & -> & _ & Body)".
     iMod cumulative_time_receipt_0 as "⧗0".
     iModIntro. iExists -[((l', x, ξi, d', g', idx), ζm)].
@@ -274,7 +277,7 @@ Section conv.
       apply syn_val_uniq_bor_gen. split; [done|].
       have := ptr_val_vvalid ty l' x Hvr. rewrite /ptr_val.
       case_decide; [|done]. case_match; [done|..]; case_decide; naive_solver. }
-    iFrame "Incl Body". iPureIntro. split; [done|done].
+    iEval (rewrite /= prfn_wit_in) in "Vp". iFrame "Incl Body Vp". iPureIntro. split; [done|done].
   Qed.
 
   (** A [&uniq] value at its depth [D] as the place [UniqLty (OfTy ty) κ] at [D], with a
@@ -289,10 +292,10 @@ Section conv.
     destruct m as [[[[[l' x] ξi] d'] g'] idx].
     rewrite -ty_val_eq in Hw. apply syn_val_uniq_bor_gen in Hw as (-> & _ & Hpm).
     iMod cumulative_time_receipt_0 as "⧗0".
-    iDestruct "Gho" as "(#Incl & %Hvr & %Hle' & Body)".
+    iDestruct "Gho" as "(#Incl & %Hvr & #Vp & %Hle' & Body)".
     iModIntro. iSplit; [iPureIntro; solve_lty_wf|]. iFrame "⧗0". iExists D, D. iSplit; [done|].
     iSplit; [iPureIntro; by rewrite prfn_pmeta_inl|].
-    iSplit; [iPureIntro; by rewrite /= prfn_wit_in|]. iSplitL "⧗".
+    iSplit; [iPureIntro; by rewrite /= prfn_wit_in|]. iSplitR; [by rewrite /= prfn_wit_in|]. iSplitL "⧗".
     { iApply (cumulative_time_receipt_mono with "⧗"). lia. }
     iFrame "TIME Incl". iSplitR; [by rewrite oincl_leaf|]. iExists d', g'. iSplit; [done|]. iExists x, idx. iFrame. iPureIntro. done.
   Qed.

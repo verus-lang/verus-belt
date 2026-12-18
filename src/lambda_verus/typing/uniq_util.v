@@ -1962,7 +1962,7 @@ Section uniq_util_bytes.
       new borrow, whose value does not depend on the depths. *)
   Lemma uniq_body_transform_bdep {𝔄 𝔅} `{!Sized 𝔄} (ty: type 𝔄) (ty': type 𝔅) x x' d g ξi ξidx κ tid l l' E G
     (fv: ~~𝔅 → list fbyte → ~~𝔄) (fp: 𝔅 → list fbyte → 𝔄) (fb: list fbyte → list fbyte)
-    (h: nat → nat → nat * nat) (RB: list fbyte → FValue → FValue → iProp Σ)
+    (h: nat → nat → nat * nat) (RB: list fbyte → FValue → FValue → iProp Σ) (Rx: iProp Σ)
     :
       Timeless G →
       ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E →
@@ -1973,7 +1973,7 @@ Section uniq_util_bytes.
       ty_lft ty ⊑ ty_lft ty' -∗
       (∀ G', ⌜Timeless G'⌝ -∗ (G' &&{↑NllftG}&&> @[κ]) -∗ G' -∗
         ▷ uniq_payload ty tid l x d g ={E}=∗
-        G' ∗ ▷ uniq_payload ty' tid l' x' d g ∗
+        G' ∗ Rx ∗ ▷ uniq_payload ty' tid l' x' d g ∗
         (∀ d1 g1, ⧖(S d1 `max` g1) ={lazyE}=∗ ⧖(S (h d1 g1).1 `max` (h d1 g1).2)) ∗
         (∀ w' fbs', rfbytes_at ty' (syn_pmeta x') l' w' fbs' ={lazyB}=∗
           ∃ w, rfbytes_at ty (syn_pmeta x) l w (fb fbs') ∗ RB fbs' w' w) ∗
@@ -1985,7 +1985,7 @@ Section uniq_util_bytes.
       (G &&{↑NllftG}&&> @[κ]) -∗
       G -∗
       uniq_body ty x ξi d g ξidx κ tid l
-      ={E}=∗ ∃ ζi ζidx ,
+      ={E}=∗ ∃ ζi ζidx , Rx ∗
       ⟨π, (π (uniq_prvar x ξi)).1 = fp (π (uniq_prvar x' ζi)).1 (π (uniq_prvar x' ζi)).2.1⟩ ∗
       ⟨π, sem_pmeta (π (uniq_prvar x' ζi)).1 = syn_pmeta x'⟩ ∗
       uniq_body ty' x' ζi d g ζidx κ tid l' ∗ G.
@@ -1993,13 +1993,13 @@ Section uniq_util_bytes.
     intros Htimeless Hmask Hfb.
     iIntros "#LFT #PROPH #UNIQ #Incl wand #GuardsK G Body".
     iMod (uniq_body_transform_gen ty ty' x x' (syn_pmeta x') d g ξi ξidx κ tid l l' E G
-      (λ y bs _ _, fv y bs) fp fb h RB (λ y, ⌜y = x'⌝)%I Htimeless Hmask Hfb
-      with "LFT PROPH UNIQ Incl [wand] GuardsK G Body") as (x'' ζi ζidx) "(-> & _ & ? & ? & ? & ?)".
+      (λ y bs _ _, fv y bs) fp fb h RB (λ y, ⌜y = x'⌝ ∗ Rx)%I Htimeless Hmask Hfb
+      with "LFT PROPH UNIQ Incl [wand] GuardsK G Body") as (x'' ζi ζidx) "([-> ?] & _ & ? & ? & ? & ?)".
     { intros. by rewrite (sem_pmeta_sized _ sized) (syn_pmeta_sized _ sized). }
     { intros. by rewrite !(syn_pmeta_sized _ sized). }
     { iIntros (G' ?) "#G'κ G' P".
-      iMod ("wand" with "[//] G'κ G' P") as "($ & P' & $ & $ & BackG)". iModIntro.
-      iExists x'. iFrame "P'". iSplit; [done|]. iSplit; [done|].
+      iMod ("wand" with "[//] G'κ G' P") as "($ & Rx & P' & $ & $ & BackG)". iModIntro.
+      iExists x'. iFrame "P' Rx". iSplit; [done|]. iSplit; [done|].
       iIntros (y1 fbs1 d1 g1 w' w ??) "RB Gho". by iApply ("BackG" with "[//] [//] RB Gho"). }
     iModIntro. iExists ζi, ζidx. iFrame.
   Qed.
@@ -2038,9 +2038,10 @@ Section uniq_util_bytes.
   Proof.
     intros Htimeless Hmask Hfb.
     iIntros "#LFT #PROPH #UNIQ #Incl wand #GuardsK G Body".
-    iApply (uniq_body_transform_bdep ty ty' x x' d g ξi ξidx κ tid l l' E G
-      (λ y _, fv y) (λ v _, fp v) fb h (λ _, RB) Htimeless Hmask Hfb
-      with "LFT PROPH UNIQ Incl [wand] GuardsK G Body").
+    iMod (uniq_body_transform_bdep ty ty' x x' d g ξi ξidx κ tid l l' E G
+      (λ y _, fv y) (λ v _, fp v) fb h (λ _, RB) True%I Htimeless Hmask Hfb
+      with "LFT PROPH UNIQ Incl [wand] GuardsK G Body") as (ζi ζidx) "[_ H]";
+      [|iModIntro; iExists ζi, ζidx; iExact "H"].
     iIntros (G' ?) "#G'κ G' P".
     iMod ("wand" with "[//] G'κ G' P") as "($ & $ & $ & $ & BackG)". iModIntro.
     iIntros (y1 fbs1 d1 g1 w' w ??) "RB Gho". by iApply ("BackG" with "[//] [//] RB Gho").
@@ -2050,7 +2051,7 @@ Section uniq_util_bytes.
       new borrow, with a left inverse [gp] of [fp] in the value. *)
   Lemma uniq_body_transform_bytes {𝔄 𝔅} `{!Sized 𝔄} (ty: type 𝔄) (ty': type 𝔅) x x' d g ξi ξidx κ tid l l' E G
     (fv: ~~𝔅 → list fbyte → ~~𝔄) (fp: 𝔅 → list fbyte → 𝔄) (fb: list fbyte → list fbyte)
-    (h: nat → nat → nat * nat) (RB: list fbyte → FValue → FValue → iProp Σ)
+    (h: nat → nat → nat * nat) (RB: list fbyte → FValue → FValue → iProp Σ) (Rx: iProp Σ)
     :
       Timeless G →
       (∃ gp: 𝔄 → 𝔅, ∀ v bs, gp (fp v bs) = v) → (∀ y bs π, vπ (fv y bs) π = fp (vπ y π) bs) →
@@ -2061,7 +2062,7 @@ Section uniq_util_bytes.
       uniq_ctx -∗
       κ ⊑ ty_lft ty -∗ ty_lft ty ⊑ ty_lft ty' -∗
       (▷ ty_gho_own ty x d g tid ∗ rbytes ty x l
-        ={E}=∗ ▷ ty_gho_own ty' x' d g tid ∗ rbytes ty' x' l' ∗
+        ={E}=∗ Rx ∗ ▷ ty_gho_own ty' x' d g tid ∗ rbytes ty' x' l' ∗
         (∀ d1 g1, ⧖(S d1 `max` g1) ={lazyE}=∗ ⧖(S (h d1 g1).1 `max` (h d1 g1).2)) ∗
         (∀ w' fbs', rfbytes_at ty' (syn_pmeta x') l' w' fbs' ={lazyB}=∗
           ∃ w, rfbytes_at ty (syn_pmeta x) l w (fb fbs') ∗ RB fbs' w' w) ∗
@@ -2074,20 +2075,20 @@ Section uniq_util_bytes.
       G -∗
       £1 -∗
       uniq_body ty x ξi d g ξidx κ tid l
-      ={E}=∗ ∃ ζi ζidx ,
+      ={E}=∗ ∃ ζi ζidx , Rx ∗
       ⟨π, (π (uniq_prvar x ξi)).1 = fp (π (uniq_prvar x' ζi)).1 (π (uniq_prvar x' ζi)).2.1⟩ ∗
       uniq_body ty' x' ζi d g ζidx κ tid l' ∗ G.
   Proof.
     intros Htimeless [gp Hgp] Hcomm Hmask Hfb.
     iIntros "#LFT #PROPH #UNIQ #In #Incl wand #GuardsK G £ Body".
-    iMod (uniq_body_transform_bdep ty ty' x x' d g ξi ξidx κ tid l l' E G fv fp fb h RB
+    iMod (uniq_body_transform_bdep ty ty' x x' d g ξi ξidx κ tid l l' E G fv fp fb h RB Rx
       Htimeless Hmask (λ v bs _, Hfb v bs) with "LFT PROPH UNIQ Incl [wand £] GuardsK G Body")
-      as (ζi ζidx) "(? & _ & ?)"; last first. { iModIntro. iExists ζi, ζidx. iFrame. }
+      as (ζi ζidx) "(? & ? & _ & ?)"; last first. { iModIntro. iExists ζi, ζidx. iFrame. }
     iIntros (G' ?) "#G'κ G' P".
     iMod (uniq_payload_force with "[] G' £ P") as "($ & #⧖ & Gho & Pt)";
       [rewrite /lazyE; solve_ndisj| |].
     { iApply (guards_transitive with "G'κ In"). }
-    iMod ("wand" with "[$Gho $Pt]") as "(Gho' & Pt' & $ & $ & BackG)".
+    iMod ("wand" with "[$Gho $Pt]") as "($ & Gho' & Pt' & $ & $ & BackG)".
     iModIntro. iSplitL "Gho' Pt'". { iApply uniq_payload_intro_later. iNext. iFrame "∗#". }
     iIntros (y1 fbs1 d1 g1 w' w ??) "RB Gho". iMod ("BackG" with "[//] [//] RB Gho") as "[$ $]".
     iPureIntro. split; [done|]. exists gp. intros π. apply Hgp.

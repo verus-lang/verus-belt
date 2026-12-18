@@ -914,12 +914,12 @@ Section proj_cases.
   Proof.
     intros Hk. rewrite bytes_frz_box_gen.
     iIntros "[H (%bp & -> & Pt)]". destruct d as [|d]; [done|]. simpl.
-    iDestruct "H" as "(B & [Fr %Hv] & Gho)".
+    iDestruct "H" as "(B & (Fr & %Hv & Vp) & Gho)".
     iAssert (▷ pm_vt_own (syn_pmeta x))%I as "#Vt". { iNext. by iApply ty_gho_own_pm_vt. }
     iDestruct (oroot_own_ty_frz_inv with "B Fr [//] Vt") as "(B & %Hok & Fr)"; [done|].
     rewrite /= /own_bnodeb /ptr_bcellb /bleaf /rofty_rel_b /rofty_owned_at /prfn_pmeta !prfn_wit_in.
     iExists (λ _, bt_leaf bs). iSplitL "Pt"; [iExists bp; by iFrame|].
-    iFrame "Fr". iSplit; [done|]. iSplit; [done|].
+    iFrame "Fr Vp". iSplit; [done|]. iSplit; [done|].
     iSplit; [iPureIntro; intros π; by rewrite prfn_breg_in|].
     iSplit; [iPureIntro; intros π; rewrite bt_marks_leaf; apply bmark_ok_none|]. iExists (λ _, bs). iSplit; [done|].
     iExists x, bs. iFrame. done.
@@ -932,7 +932,7 @@ Section proj_cases.
       bytes_frz (own_ty n ty) l ((l', bs), x) fbs.
   Proof.
     rewrite /= /own_bnodeb /ptr_bcellb /bleaf /rofty_rel_b /rofty_owned_at /prfn_pmeta !prfn_wit_in.
-    iIntros "(%tπ' & (%bp & _ & Pt) & %Hok & % & Fr & %Hpin & _ & %bπl & %Htl & %y & %fb & -> & _ & %Hbf & B & Gho)".
+    iIntros "(%tπ' & (%bp & _ & Pt) & %Hok & Vp & % & Fr & %Hpin & _ & %bπl & %Htl & %y & %fb & -> & _ & %Hbf & B & Gho)".
     have -> : fb = bs.
     { set π := @inhabitant _ proph_asn_inhabited. have := Hpin π. by rewrite Htl /= Hbf prfn_breg_in. }
     iExists (inr <$> bp).

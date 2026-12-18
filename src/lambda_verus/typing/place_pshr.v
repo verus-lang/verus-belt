@@ -94,16 +94,16 @@ Section shr_view.
     (&shr{κ} ty).(ty_gho_own) (l, y) d g tid -∗
       ⌜d ≠ 0%nat⌝ ∗ ▷^(g+1) shr_view κ ty y (pred d) g tid l.
   Proof.
-    destruct d as [|d]; [by iIntros "[]"|]. rewrite /=. iIntros "#(_ & Pt & Shr)".
+    destruct d as [|d]; [by iIntros "[]"|]. rewrite /=. iIntros "#(_ & _ & Pt & Shr)".
     iSplit; [done|]. iNext. by iFrame "Pt Shr".
   Qed.
 
-  (** And back. *)
+  (** And back, with the alignment and the vtables of the referent. *)
   Lemma shr_bor_gho_of_view {𝔄} κ (ty: type 𝔄) (l: loc) y d g tid :
-    shr_view κ ty y d g tid l -∗ (&shr{κ} ty).(ty_gho_own) (l, y) (S d) g tid.
+    vptr_ok l y -∗ shr_view κ ty y d g tid l -∗ (&shr{κ} ty).(ty_gho_own) (l, y) (S d) g tid.
   Proof.
-    iIntros "#(Pt & Shr)". iDestruct (vbytes_grd_valid with "Pt") as %Hv.
-    rewrite /=. by iFrame "Pt Shr".
+    iIntros "#Vp #(Pt & Shr)". iDestruct (vbytes_grd_valid with "Pt") as %Hv.
+    rewrite /=. by iFrame "Vp Pt Shr".
   Qed.
 
   Lemma enum_shr_pinj {EL 𝔄l} (tyl: typel 𝔄l) i κ x0 d g tid :
@@ -585,10 +585,11 @@ Section pctx_shr.
 
   (** The guard (by [G], with [k] laters) of the bytes of a pointer cell at [l] to [l'], of the
       metadata of the value [z] of its referent and valid if the rest of the path is not a
-      tail path ([b = pctx_fat K true], where the metadata is not needed). *)
+      tail path ([b = pctx_fat K true], where the metadata is not needed); the referent is at a
+      valid range and has the alignment and the vtables of the metadata ([vptr_okm]). *)
   Definition ptr_sgrd {𝔄'} (b: bool) (G: iProp Σ) (k: nat) (l l': loc) (z: ~~𝔄') : iProp Σ :=
     ∃ pm, ⌜pm_kind pm = syn_kind 𝔄' ∧ (b = false → pm = syn_pmeta z ∧ pm_valid pm)⌝ ∗
-      ptr_vgrd G k l l' pm.
+      ⌜ptr_valid_range l' (syn_vbsize z)⌝ ∗ vptr_okm 𝔄' l' pm ∗ ptr_vgrd G k l l' pm.
 
   Global Instance ptr_sgrd_persistent {𝔄'} b G k l l' (z: ~~𝔄') : Persistent (ptr_sgrd b G k l l' z).
   Proof. apply _. Qed.
@@ -633,6 +634,70 @@ Section pctx_shr.
     Persistent (pctx_sguards K n k G y l).
   Proof. induction K in y, l |- *; apply _. Qed.
 
+  (** The static alignment of the hole of an aligned place at a valid range (as
+      [pctx_ptrs_aligned]). *)
+  Lemma pctx_sguards_aligned {𝔅 𝔄} (K: pctx 𝔅 𝔄) n k G y l :
+    pctx_sized K →
+    pctx_sguards K n k G y l -∗
+    ⌜ptr_valid_range l (syn_vbsize y) → loc_aligned l (syn_align 𝔄) →
+      loc_aligned (pctx_loc K n y l) (syn_align 𝔅)⌝.
+  Proof.
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH
+      |𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r px|𝔅 𝔄s l' K IH px|𝔅 𝔄s w K IH
+      |𝔅 𝔄s n' Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]
+      in y, l |- *; simpl; intros HS.
+    - iIntros "_". by iPureIntro.
+    - iIntros "S". iDestruct (IH _ _ HS with "S") as %IH'. iPureIntro. intros Hl Hal.
+      apply IH'; [by apply struct_field_vbound|].
+      apply loc_aligned_gfield; [by eapply gstruct_vbsize_lm_valid|done].
+    - iIntros "[(%pm & _ & %Hr & [%Ha _] & _) S]". apply lm_vmty_aligned in Ha.
+      iDestruct (IH _ _ HS with "S") as %IH'. iPureIntro. intros _ _. by apply IH'.
+    - iIntros "S". iDestruct (IH _ _ HS with "S") as %IH'. iPureIntro. intros Hl Hal.
+      have Hl' : ptr_valid_range (l +ₗ enum_off EL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)).
+      { eapply ptr_valid_range_shift; [done|]. apply enum_off_bound. }
+      apply IH'; [|by apply loc_aligned_enum_payload].
+      rewrite syn_vbsize_sized; [done|]. eapply ptr_valid_range_sized.
+      rewrite /psum_proj_or. exact Hl'.
+    - iIntros "[(%pm & _ & %Hr & [%Ha _] & _) S]". apply lm_vmty_aligned in Ha.
+      iDestruct (IH _ _ HS with "S") as %IH'. iPureIntro. intros _ _. by apply IH'.
+    - iIntros "[(%pm & _ & %Hr & [%Ha _] & _) S]". apply lm_vmty_aligned in Ha.
+      iDestruct (IH _ _ HS with "S") as %IH'. iPureIntro. intros _ _. by apply IH'.
+    - destruct HS as [_ HS].
+      iIntros "[(%pm & _ & %Hr & [%Ha _] & _) S]". apply lm_vmty_aligned in Ha.
+      iDestruct (IH _ _ HS with "S") as %IH'. iPureIntro. intros _ _. by apply IH'.
+    - iIntros "([_ %Hk] & S)". iDestruct (IH _ _ HS with "S") as %IH'. iPureIntro.
+      intros Hl Hal. apply IH'; [|done]. eapply ptr_valid_range_le; [exact Hl|]. simpl.
+      rewrite length_take_le //. by apply Nat.mul_le_mono_r.
+    - iIntros "(%Hp & S)". iDestruct (IH _ _ HS with "S") as %IH'. iPureIntro.
+      intros Hl Hal. apply IH'; [|by apply loc_aligned_slice_shift].
+      eapply ptr_valid_range_shift; [exact Hl|]. simpl.
+      destruct Hp as (_ & Hk). rewrite length_drop -Nat.mul_add_distr_r.
+      apply Nat.mul_le_mono_r. apply (le_add_sub_le _ _ Hk).
+    - destruct HS as [Hs HS]. have ? : Sized 𝔄s := Hs.
+      iIntros "(%Hp & S)". iDestruct (IH _ _ HS with "S") as %IH'. iPureIntro.
+      intros Hl Hal. simpl in Hl. rewrite Hp Nat.mul_1_l in Hl. apply IH'.
+      + by rewrite syn_vbsize_sized.
+      + by rewrite -syn_align_slice.
+    - iIntros "S". iDestruct (IH _ _ HS with "S") as %IH'. iPureIntro. intros Hl Hal.
+      apply IH'; [simpl; by rewrite length_array_to_list -syn_bsize_array|].
+      rewrite syn_align_array in Hal.
+      destruct (syn_align_slice_or 𝔄s) as [Hs| ->]; [|apply loc_aligned_1].
+      have ? : Sized 𝔄s := Hs. by rewrite syn_align_slice.
+    - iIntros "S". iDestruct (IH _ _ HS with "S") as %IH'. iPureIntro. intros Hl Hal.
+      have Hl' : ptr_valid_range (l +ₗ union_off UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)).
+      { eapply ptr_valid_range_shift; [done|]. apply union_off_bound. }
+      apply IH'; [|by apply loc_aligned_union_field].
+      rewrite syn_vbsize_sized; [done|]. eapply ptr_valid_range_sized.
+      rewrite /union_get. exact Hl'.
+    - iIntros "S". iApply (IH with "S"). done.
+    - destruct HS as [Hs HS]. have ? : Sized Aa := Hs.
+      iIntros "(%Hk & S)". iDestruct (IH _ _ HS with "S") as %IH'. iPureIntro.
+      intros Hl Hal. apply IH'.
+      + rewrite (_: ∀ y: ~~(arrayₛ ka Aa), syn_vbsize y = syn_bsize (arrayₛ ka Aa)) //.
+        rewrite syn_bsize_array -Hk. exact Hl.
+      + by rewrite syn_align_array -syn_align_slice.
+  Qed.
+
   (** A rest of a path with the metadata of its root needs it only off a tail path. *)
   Lemma pctx_mok_nfat {𝔅 𝔄} (K: pctx 𝔅 𝔄) b : pctx_mokb K true b → pctx_mokb K (negb (pctx_fat K true)) b.
   Proof.
@@ -676,7 +741,7 @@ Section pctx_shr.
     - (* POwn *)
       iIntros "H". iApply (IH y.2 y.1.1 _ (negb (pctx_fat K true))); [done|by destruct (pctx_fat K true)|by apply pctx_mok_nfat|].
       rewrite pe_wp_deref_nl //. iApply (pe_wp_mono with "[] H").
-      iIntros (lr pmr) "[[-> _] ([(%pm & [%Hk %Hpm] & #Gp) Gs] & £ & G & HΦ)]".
+      iIntros (lr pmr) "[[-> _] ([(%pm & [%Hk %Hpm] & %Hrv & #Vp & #Gp) Gs] & £ & G & HΦ)]".
       iDestruct (lc_weaken (2 * k + 2 * k * pctx_dlev K) with "£") as "[£1 £]"; [lia|].
       rewrite -Hk. iApply (wp_ptr_vload_guarded with "Gp G £1"); [done|]. iIntros "G".
       iExists y.1.1, pm. iSplit; [done|]. iFrame "Gs £ G HΦ". iPureIntro. split; [done|].
@@ -690,7 +755,7 @@ Section pctx_shr.
       iIntros "H". iApply (IH (uniq_bor_current y) (uniq_bor_loc y) _ (negb (pctx_fat K true)));
         [done|by destruct (pctx_fat K true)|by apply pctx_mok_nfat|].
       rewrite pe_wp_deref_nl //. iApply (pe_wp_mono with "[] H").
-      iIntros (lr pmr) "[[-> _] ([(%pm & [%Hk %Hpm] & #Gp) Gs] & £ & G & HΦ)]".
+      iIntros (lr pmr) "[[-> _] ([(%pm & [%Hk %Hpm] & %Hrv & #Vp & #Gp) Gs] & £ & G & HΦ)]".
       iDestruct (lc_weaken (2 * k + 2 * k * pctx_dlev K) with "£") as "[£1 £]"; [lia|].
       rewrite -Hk. iApply (wp_ptr_vload_guarded with "Gp G £1"); [done|]. iIntros "G".
       iExists (uniq_bor_loc y), pm. iSplit; [done|]. iFrame "Gs £ G HΦ". iPureIntro. split; [done|].
@@ -699,7 +764,7 @@ Section pctx_shr.
       iIntros "H". iApply (IH y.2 y.1 _ (negb (pctx_fat K true)));
         [done|by destruct (pctx_fat K true)|by apply pctx_mok_nfat|].
       rewrite pe_wp_deref_nl //. iApply (pe_wp_mono with "[] H").
-      iIntros (lr pmr) "[[-> _] ([(%pm & [%Hk %Hpm] & #Gp) Gs] & £ & G & HΦ)]".
+      iIntros (lr pmr) "[[-> _] ([(%pm & [%Hk %Hpm] & %Hrv & #Vp & #Gp) Gs] & £ & G & HΦ)]".
       iDestruct (lc_weaken (2 * k + 2 * k * pctx_dlev K) with "£") as "[£1 £]"; [lia|].
       rewrite -Hk. iApply (wp_ptr_vload_guarded with "Gp G £1"); [done|]. iIntros "G".
       iExists y.1, pm. iSplit; [done|]. iFrame "Gs £ G HΦ". iPureIntro. split; [done|].
@@ -708,7 +773,7 @@ Section pctx_shr.
       iIntros "H". iApply (IH (uniq_bor_current y) (uniq_bor_loc y) _ (negb (pctx_fat K true)));
         [done|by destruct (pctx_fat K true)|by apply pctx_mok_nfat|].
       rewrite pe_wp_deref_nl //. iApply (pe_wp_mono with "[] H").
-      iIntros (lr pmr) "[[-> _] ([(%pm & [%Hk %Hpm] & #Gp) Gs] & £ & G & HΦ)]".
+      iIntros (lr pmr) "[[-> _] ([(%pm & [%Hk %Hpm] & %Hrv & #Vp & #Gp) Gs] & £ & G & HΦ)]".
       iDestruct (lc_weaken (2 * k + 2 * k * pctx_dlev K) with "£") as "[£1 £]"; [lia|].
       rewrite -Hk. iApply (wp_ptr_vload_guarded with "Gp G £1"); [done|]. iIntros "G".
       iExists (uniq_bor_loc y), pm. iSplit; [done|]. iFrame "Gs £ G HΦ". iPureIntro. split; [done|].
@@ -803,14 +868,30 @@ Section pctx_shr.
     rewrite shr_view_sized /shr_view vbytes_grd_slice_array array_ty_shr_slice //.
   Qed.
 
+  (** ** The static alignment of the hole *)
+
+  (** The alignment of the root of a context that the alignment of its hole needs: none
+      below a pointer step (its referent is aligned, [vptr_ok]). *)
+  Definition pctx_ralign {𝔅 𝔄} (K: pctx 𝔅 𝔄) (l: loc) : Prop :=
+    match K with
+    | POwn _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => True
+    | _ => loc_aligned l (syn_align 𝔄)
+    end.
+
+  Lemma pctx_ralign_intro {𝔅 𝔄} (K: pctx 𝔅 𝔄) l :
+    loc_aligned l (syn_align 𝔄) → pctx_ralign K l.
+  Proof. by destruct K. Qed.
+
   (** The shared view of a place gives the shared view of the hole of [K] (and the guards
       of the pointers on the path), with one batch of later credits per pointer. The views
-      of the nodes are [node_view]s: the slice steps split the views of the elements. *)
+      of the nodes are [node_view]s: the slice steps split the views of the elements. The hole
+      is aligned to the static alignment of its type if the root is ([pctx_ralign]). *)
   Lemma shr_pctx_view {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ (lt: lty 𝔅) y d g tid (l: loc) (G: iProp Σ) E :
-    pctx_vin K y → pctx_feq K lt → pctx_sized K →
+    pctx_vin K y → pctx_feq K lt → pctx_sized K → pctx_ralign K l →
     (G &&{↑NllftG}&&> @[pctx_lft' K κ]) -∗ £(d * (g + 3)) -∗
     node_view κ (lty_fold (pctx_plug K lt)) y d g tid l ={E}=∗
       pctx_sguards K (lty_size lt) (g + 1) G y l ∗
+      ⌜loc_aligned (pctx_loc K (lty_size lt) y l) (syn_align 𝔅)⌝ ∗
       ∃ dh, ⌜dh + pctx_dlev K ≤ d⌝ ∗
         node_view (pctx_slft K κ) (lty_fold lt) (pctx_get K y) dh g tid
           (pctx_loc K (lty_size lt) y l).
@@ -818,13 +899,16 @@ Section pctx_shr.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la Lay u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH|
       𝔅 𝔄' κ' K IH|𝔅 𝔄' κ' K IH|𝔅 𝔄' κ' K IH|𝔅 𝔄s K IH r px|𝔅 𝔄s l' K IH px|
       𝔅 𝔄s w K IH|𝔅 𝔄s n' Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in κ, y, d, l, lt |- *; simpl;
-      intros Hin Hf HS.
-    - iIntros "_ _ #V !>". iSplit; [done|]. iExists d. iFrame "V". iPureIntro. lia.
+      intros Hin Hf HS Hal.
+    - iIntros "_ _ #V !>". iSplit; [done|]. iSplit; [done|]. iExists d. iFrame "V". iPureIntro. lia.
     - destruct Hin as (_ & Hin & _).
       iIntros "#Gs £ #(Pt & Shr)".
+      iPoseProof "Pt" as "[%Hvv _]". apply ty_vvalid_lm_valid in Hvv.
       iEval (rewrite /= hmap_app fields_ty_shr_app) in "Shr".
       iDestruct "Shr" as "[_ [Shr _]]".
-      iApply (IH with "Gs £"); [done|done|done|]. iApply node_view_intro. iFrame "Shr".
+      iApply (IH with "Gs £");
+        [done|done|done|apply pctx_ralign_intro, loc_aligned_gfield; done|].
+      iApply node_view_intro. iFrame "Shr".
       destruct u.
       + (* A struct with an unsized tail: a head field, or the tail. *)
         destruct la as [|lt' 𝔄la' la'].
@@ -842,16 +926,19 @@ Section pctx_shr.
          be unsized. *)
       iIntros "#Gs £ #(Pt & Shr)". destruct y as [[l' bs'] z].
       iEval (rewrite vbytes_grd_sized) in "Pt".
-      iDestruct "Shr" as "[%Hvl' Shr]".
+      iDestruct "Shr" as "(%Hvl' & #Vp & Shr)".
       destruct d as [|d']; [by iDestruct "Shr" as "[]"|].
       iDestruct (lc_weaken (1 + d' * (g + 3)) with "£") as "(£a & £)"; [lia|].
       iMod (lc_fupd_elim_later with "£a Shr") as "#Shr'".
       iDestruct "Shr'" as "[Pt' Shr']".
+      iDestruct (vptr_ok_salign with "Vp") as %Hal'.
       iMod (IH κ lt z d' l' with "Gs £ []")
-        as "[$ (%dh & %Hdh & V)]"; [done|done|done|..].
+        as "[$ [$ (%dh & %Hdh & V)]]"; [done|done|done|by apply pctx_ralign_intro|..].
       { iApply node_view_intro. by iFrame "Pt' Shr'". }
       iModIntro. iSplit.
       + rewrite /ptr_sgrd. iExists (syn_pmeta z). iSplit; [iPureIntro; split; [apply syn_kind_pmeta|intros _; split; [done|by eapply ty_vvalid_pm_valid]]|].
+        iSplit; [iPureIntro; by eapply ty_vvalid_vbsize|].
+        iSplit; [iExact "Vp"|].
         iApply (ptr_vgrd_trans_r with "[] [Pt]");
           [|iApply (bytes_grd_box_gen _ _ _ ((l', bs'), z));
             [by eapply ty_vvalid_ptr_valid|by eapply ty_vvalid_pm_valid|done]].
@@ -866,22 +953,27 @@ Section pctx_shr.
       iDestruct (bytes_grd_valid with "Pt'") as %Hv. rewrite ty_bsize_eq in Hv.
       have ? : Sized (𝔄l !!ₗ i) := ptr_valid_range_Sized _ Hv.
       rewrite enum_shr_pinj hlookup_hlist_set.
-      iApply (IH with "Gs £"); [done|done|done|]. iApply node_view_intro. iFrame "Shr".
+      iApply (IH with "Gs £");
+        [done|done|done|by apply pctx_ralign_intro, loc_aligned_enum_payload|].
+      iApply node_view_intro. iFrame "Shr".
       rewrite vbytes_grd_sized.
       by iDestruct (bytes_grd_sum _ _ _ i (lty_fold (pctx_plug K lt)) with "Pt") as "[_ $]".
     - iIntros "#Gs £ #(Pt & Shr)". destruct y as [[[[[l' z] ξi] d'] g'] idx].
       iEval (rewrite vbytes_grd_sized) in "Pt".
-      iDestruct "Shr" as "(%Hvl' & %Hle & Pt' & _ & Shr0)".
+      iDestruct "Shr" as "(%Hvl' & #Vp & %Hle & Pt' & _ & Shr0)".
       have [Hl' Hpv] : ptr_valid l' ∧ pm_valid (syn_pmeta z).
       { have := ptr_val_vvalid _ _ _ Hvl'. rewrite /ptr_val. case_decide; [|done].
         destruct (syn_pmeta z); [done|..]; by case_decide. }
       iDestruct (lc_weaken (1 + d' * (g + 3)) with "£") as "(£a & £)"; [nia|].
       iMod (lc_fupd_elim_later with "£a Shr0") as "#Shr1".
-      iMod (IH (κ ⊓ κ') lt z d' l' with "Gs £ []") as "[$ (%dh & %Hdh & V)]";
-        [done|done|done|..].
+      iDestruct (vptr_ok_salign with "Vp") as %Hal'.
+      iMod (IH (κ ⊓ κ') lt z d' l' with "Gs £ []") as "[$ [$ (%dh & %Hdh & V)]]";
+        [done|done|done|by apply pctx_ralign_intro|..].
       { iApply node_view_intro. rewrite /shr_view. iFrame "Pt' Shr1". }
       iModIntro. iSplit.
       + rewrite /ptr_sgrd. iExists (syn_pmeta z). iSplit; [iPureIntro; split; [apply syn_kind_pmeta|intros _; by split]|].
+        iSplit; [iPureIntro; by eapply ty_vvalid_vbsize|].
+        iSplit; [iExact "Vp"|].
         iApply (ptr_vgrd_trans_r with "[] [Pt]");
           [|by iApply bytes_grd_uniq_bor_gen].
         iApply (guards_transitive with "Gs"). iApply llftl_incl_trans; [iApply pctx_lft'_incl; by eapply pctx_vin_no_opened|].
@@ -894,18 +986,22 @@ Section pctx_shr.
         [simpl; nia|].
       iMod (lc_fupd_elim_later with "£o Own0") as "#Own".
       iDestruct (shr_ty_gho_vvalid with "Own") as %Hvl'.
+      iDestruct (shr_ty_gho_vptr_ok with "Own") as "#Vp".
       iDestruct (shr_bor_gho_view with "Own") as "[%Hd Own']".
       iMod (lc_fupd_elim_laterN with "£g Own'") as "#V".
       iAssert (G &&{↑NllftG}&&> @[pctx_lft' K κ'])%I as "#Gs'".
       { iApply (guards_transitive with "Gs"). iApply pctx_lft'_mono.
         unfold meet, llft_intersect. set_solver. }
-      iMod (IH κ' lt z d0 l' with "Gs' £ []") as "[$ (%dh & %Hdh & V')]";
-        [done|done|done|by iApply node_view_intro|].
+      iDestruct (vptr_ok_salign with "Vp") as %Hal'.
+      iMod (IH κ' lt z d0 l' with "Gs' £ []") as "[$ [$ (%dh & %Hdh & V')]]";
+        [done|done|done|by apply pctx_ralign_intro|by iApply node_view_intro|].
       have [Hl' Hpv] : ptr_valid l' ∧ pm_valid (syn_pmeta z).
       { have := ptr_val_vvalid _ _ _ Hvl'. rewrite /ptr_val. case_decide; [|done].
         destruct (syn_pmeta z); [done|..]; by case_decide. }
       iModIntro. iSplit.
       + rewrite /ptr_sgrd. iExists (syn_pmeta z). iSplit; [iPureIntro; split; [apply syn_kind_pmeta|intros _; by split]|].
+        iSplit; [iPureIntro; by eapply ty_vvalid_vbsize|].
+        iSplit; [iExact "Vp"|].
         iApply (ptr_vgrd_trans_r with "[] [Pt]"); [|by iApply (bytes_grd_at_loc_gen _ _ _ (l', z))].
         iApply (guards_transitive with "Gs"). iApply llftl_incl_trans;
           [iApply pctx_lft'_incl; by eapply pctx_vin_no_opened|]. iApply llftl_intersect_incl_l.
@@ -913,14 +1009,18 @@ Section pctx_shr.
     - iIntros "#Gs £ #(Pt & Shr)". destruct y as [[[[[l' z] ξi] d'] g'] idx].
       destruct HS as [Hs HS]. have ? : Sized 𝔄' := Hs.
       iEval (rewrite vbytes_grd_sized) in "Pt".
-      iDestruct "Shr" as "(%Hvl' & %Hle & Pt' & _ & Shr0)". rewrite ty_vvalid_sized in Hvl'.
+      iDestruct "Shr" as "(%Hvl' & #Vp & %Hle & Pt' & _ & Shr0)".
+      have Hvb := ty_vvalid_vbsize _ _ _ Hvl'. rewrite ty_vvalid_sized in Hvl'.
       iDestruct (lc_weaken (1 + d' * (g + 3)) with "£") as "(£a & £)"; [nia|].
       iMod (lc_fupd_elim_later with "£a Shr0") as "#Shr1".
-      iMod (IH (κ ⊓ κ') lt z d' l' with "Gs £ []") as "[$ (%dh & %Hdh & V)]";
-        [done|done|done|..].
+      iDestruct (vptr_ok_salign with "Vp") as %Hal'.
+      iMod (IH (κ ⊓ κ') lt z d' l' with "Gs £ []") as "[$ [$ (%dh & %Hdh & V)]]";
+        [done|done|done|by apply pctx_ralign_intro|..].
       { iApply node_view_intro. rewrite /shr_view vbytes_grd_sized. iFrame "Pt' Shr1". }
       iModIntro. iSplit.
       + rewrite /ptr_sgrd. iExists (syn_pmeta z). iSplit; [iPureIntro; split; [apply syn_kind_pmeta|intros _; split; [done|by rewrite syn_pmeta_sized]]|].
+        iSplit; [done|].
+        iSplit; [iExact "Vp"|].
         iApply (ptr_vgrd_trans_r with "[] [Pt]");
           [|iApply bytes_grd_uniq_bor_gen; [by eapply ptr_valid_range_valid|by rewrite syn_pmeta_sized|done]].
         iApply (guards_transitive with "Gs"). iApply llftl_incl_trans; [iApply pctx_lft'_incl; by eapply pctx_vin_no_opened|].
@@ -929,14 +1029,15 @@ Section pctx_shr.
     - (* The left part of a split slice: the views of its elements. *)
       destruct Hin as (Hok & Hk & Hin & _). destruct Hf as [Hfr Hf].
       iIntros "#Gs £ #V".
-      iMod (IH with "Gs £ []") as "[Gs2 R]"; [done|done|done| |].
+      iMod (IH with "Gs £ []") as "[Gs2 R]"; [done|done|done|by apply pctx_ralign_intro| |].
       { iIntros "!>" (ty' Hty Hs). iDestruct ("V" $! ty' with "[//] [//]") as "V'".
         rewrite (slice_view_take_drop _ _ y (px_len px (length y))) //. by iDestruct "V'" as "[$ _]". }
       iModIntro. by iFrame "Gs2 R".
     - (* The right part of a split slice. *)
       destruct Hin as (Hok & Hk & _ & Hin). destruct Hf as [Hfl Hf].
       iIntros "#Gs £ #V".
-      iMod (IH with "Gs £ []") as "[Gs2 R]"; [done|done|done| |].
+      iMod (IH with "Gs £ []") as "[Gs2 R]";
+        [done|done|done|by apply pctx_ralign_intro, loc_aligned_slice_shift| |].
       { iIntros "!>" (ty' Hty Hs). iDestruct ("V" $! ty' with "[%] [//]") as "V'".
         { by rewrite Hfl. }
         rewrite (slice_view_take_drop _ _ y (px_len px (length y))) //. by iDestruct "V'" as "[_ $]". }
@@ -945,7 +1046,8 @@ Section pctx_shr.
       destruct HS as [Hs HS]. have ? : Sized 𝔄s := Hs. destruct Hin as [Hlen Hin].
       iIntros "#Gs £ #V".
       iDestruct ("V" $! (lty_fold (pctx_plug K lt)) with "[//] [//]") as "V'".
-      iMod (IH with "Gs £ []") as "[Gs2 R]"; [done|done|done| |].
+      iMod (IH with "Gs £ []") as "[Gs2 R]";
+        [done|done|done|apply pctx_ralign_intro; by rewrite -syn_align_slice| |].
       { rewrite node_view_sized. destruct y as [|y0 [|]]; try done.
         rewrite /slice_view /=. iDestruct "V'" as "[V' _]".
         by rewrite shift_loc_0_nat. }
@@ -953,7 +1055,10 @@ Section pctx_shr.
     - (* The slice place of an array: the views of its elements. *)
       destruct Hf as [Hfs Hf].
       iIntros "#Gs £ #V".
-      iMod (IH with "Gs £ []") as "[Gs2 R]"; [done|done|done| |].
+      iMod (IH with "Gs £ []") as "[Gs2 R]"; [done|done|done| | |].
+      { apply pctx_ralign_intro. rewrite syn_align_array in Hal.
+        destruct (syn_align_slice_or 𝔄s) as [Hs| ->]; [|apply loc_aligned_1].
+        have ? : Sized 𝔄s := Hs. by rewrite syn_align_slice. }
       { iIntros "!>" (ty' Hty Hs). have ? : Sized 𝔄s := Hs.
         iApply slice_view_of_shr_view. rewrite -Hty Hfs -shr_view_array_slice. done. }
       iModIntro. by iFrame "Gs2 R".
@@ -969,14 +1074,17 @@ Section pctx_shr.
       have ? : Sized (𝔄l !!ₗ i) := ptr_valid_range_Sized _ Hv.
       iDestruct (union_ty_shr_lookup _ _ i with "Shr") as "Shr'".
       rewrite Hz /= uftys_hlookup hmap_hlookup hlookup_hlist_set /=.
-      iApply (IH with "Gs £"); [done|done|done|]. iApply node_view_intro. iFrame "Shr'".
+      iApply (IH with "Gs £");
+        [done|done|done|by apply pctx_ralign_intro, loc_aligned_union_field|].
+      iApply node_view_intro. iFrame "Shr'".
       by rewrite vbytes_grd_sized.
     - done.
     - (* A part seen as an array: the views of its elements give the view of the array. *)
       destruct Hin as (Hk & Hnz & Hlen & Hin). destruct Hf as [Hfa Hf]. destruct HS as [Hs HS].
       have ? : Sized Aa := Hs.
       iIntros "#Gs £ #V".
-      iMod (IH with "Gs £ []") as "[Gs2 R]"; [done|done|done| |].
+      iMod (IH with "Gs £ []") as "[Gs2 R]";
+        [done|done|done|apply pctx_ralign_intro; by rewrite syn_align_array -syn_align_slice| |].
       { rewrite Hfa node_view_sized. iApply shr_view_array_of_elems; [done|done|].
         rewrite array_to_list_parray parray_to_list_set //. by iApply "V". }
       iModIntro. by iFrame "Gs2 R".
@@ -1030,10 +1138,11 @@ Section pshr_addr.
     (G &&{↑NllftG}&&> @[pctx_lft' K2 κ]) -∗
     WP e @ E {{ v, (∃ pm, ⌜v = MLitV (ptr_value y.1 pm) ∧ pm_kind pm = k ∧
         (c → pm = syn_pmeta y.2 ∧ pm_valid pm)⌝) ∗
-      ∃ dh, ⌜dh ≤ D⌝ ∗ ⌜pctx_vin K2 y.2 ∧ pctx_feq K2 lt⌝ ∗ G ∗
+      ∃ dh, ⌜dh ≤ D⌝ ∗ ⌜pctx_vin K2 y.2 ∧ pctx_feq K2 lt ∧ pctx_ralign K2 y.1⌝ ∗ G ∗
       £(D * (3 * D + 5)) ∗
       node_view κ (lty_fold (pctx_plug K2 lt)) y.2 dh D tid y.1 ∗
-      (∀ dh', ⌜dh' + pctx_dlev K2 ≤ dh⌝ -∗ G -∗
+      (∀ dh', ⌜dh' + pctx_dlev K2 ≤ dh ∧
+          loc_aligned (pctx_loc K2 (lty_size lt) y.2 y.1) (syn_align 𝔅)⌝ -∗ G -∗
         node_view (pctx_slft K2 κ) (lty_fold lt) (pctx_get K2 y.2) dh' D tid
           (pctx_loc K2 (lty_size lt) y.2 y.1) -∗
         Φ #(pctx_loc K2 (lty_size lt) y.2 y.1)) }} -∗
@@ -1043,13 +1152,13 @@ Section pshr_addr.
     iApply (pctx_sguards_pe_wp E K2 (lty_size lt) (D + 1) G y.2 y.1 _ c (λ l', Φ #l'));
       [done|done|done|by apply pctx_mokb_flag|].
     cbn [pe_wp]. iApply wp_fupd. iApply (wp_wand with "WP").
-    iIntros (v) "((%pm & %Hv & %Hk & %Hpm) & %dh & %Hdh & [%Hin %Hfe] & G & £ & #V & HΦ)".
+    iIntros (v) "((%pm & %Hv & %Hk & %Hpm) & %dh & %Hdh & (%Hin & %Hfe & %Hra) & G & £ & #V & HΦ)".
     iDestruct (lc_weaken (dh * (D + 3) + 2 * (D + 1) * D) with "£") as "[£v £s]"; [nia|].
     iMod (shr_pctx_view K2 κ lt y.2 dh D tid y.1 G with "Gs £v V")
-      as "[#Gs2 (%dh' & %Hdh' & #Vh)]"; [done|done|done|].
+      as "[#Gs2 [%Hal (%dh' & %Hdh' & #Vh)]]"; [done|done|done|done|].
     iModIntro. iExists y.1, pm. iSplit; [done|]. iSplit; [done|]. iFrame "Gs2 G". iSplitL "£s".
     { iApply (lc_weaken with "£s"). nia. }
-    iIntros "G". iApply ("HΦ" with "[%] G Vh"). lia.
+    iIntros "G". iApply ("HΦ" with "[%] G Vh"). split; [lia|done].
   Qed.
 
   (** The root of the place is the shared reference (the value [v]: a fat pointer if the
@@ -1067,7 +1176,8 @@ Section pshr_addr.
       ⌜w = MLitV (ptr_value x.1 pm) ∧ pm_kind pm = k ∧ (c → pm = syn_pmeta x.2)⌝ }}) -∗
     vroot_own (ShrLty (pctx_plug K2 lt) κ) (inl (PlaceIn x)) D tid v -∗
     (∀ dh, ⌜dh < D⌝ -∗
-      ⌜pctx_vin K2 x.2 ∧ lty_vin lt (pctx_get K2 x.2) ∧ pctx_feq K2 lt⌝ -∗ G -∗
+      ⌜pctx_vin K2 x.2 ∧ lty_vin lt (pctx_get K2 x.2) ∧ pctx_feq K2 lt ∧
+        loc_aligned (pctx_loc K2 (lty_size lt) x.2 x.1) (syn_align 𝔅)⌝ -∗ G -∗
       vroot_own (ShrLty lt'' κ) (inl (PlaceIn x)) D tid v -∗
       node_view (pctx_slft K2 κ) (lty_fold lt) (pctx_get K2 x.2) dh D tid
         (pctx_loc K2 (lty_size lt) x.2 x.1) -∗
@@ -1080,6 +1190,8 @@ Section pshr_addr.
     destruct Hrep as (w & -> & Hw). have Hw0 := Hw.
     rewrite -ty_val_eq in Hw. apply syn_val_at_loc_gen in Hw as (-> & _ & Hpv).
     simpl in Hvin. have Hvin0 := Hvin. apply lty_vin_plug in Hvin as (Hvin2 & Hvin & Hfe).
+    iDestruct (shr_ty_gho_vptr_ok with "Gho") as "#Vp".
+    iDestruct (vptr_ok_salign with "Vp") as %Hal0.
     iDestruct (shr_bor_gho_view with "Gho") as "[%Hd V0]".
     iDestruct (lc_weaken ((g + 1) + (D * (3 * D + 5))) with "£") as "[£g £]";
       [rewrite /pshr_cred; nia|].
@@ -1089,9 +1201,9 @@ Section pshr_addr.
     iApply (wp_wand with "(WPe [//])"). iIntros (?) "(%pm & -> & %Hk & %Hpm)".
     iSplit; [iPureIntro; exists pm; split_and!; [done|done|]; intros Hc; rewrite (Hpm Hc) //|].
     iExists (pred d). iFrame "G £". iSplit; [iPureIntro; lia|].
-    iSplit; [iPureIntro; split; [done|done]|].
+    iSplit; [iPureIntro; split_and!; [done|done|by apply pctx_ralign_intro]|].
     iSplit; [by iApply node_view_intro|].
-    iIntros (dh' Hdh') "G Vh". iApply ("HΦ" with "[%] [%] G [] Vh"); [lia|done|].
+    iIntros (dh' [Hdh' Hal']) "G Vh". iApply ("HΦ" with "[%] [%] G [] Vh"); [lia|by split_and!|].
     iExists d, g. iSplit; [done|]. iSplit; [|iPureIntro; simpl; by apply Hv].
     rewrite /= Hfold. iExists x. iSplit; [done|]. iSplit; [|done].
     iPureIntro. eexists. by split.
@@ -1108,7 +1220,8 @@ Section pshr_addr.
     WP e @ E {{ w, ⌜w = v⌝ }} -∗
     vroot_own (ShrLty (pctx_plug K2 lt) κ) (inl (PlaceIn x)) D tid v -∗
     (∀ dh, ⌜dh < D⌝ -∗
-      ⌜pctx_vin K2 x.2 ∧ lty_vin lt (pctx_get K2 x.2) ∧ pctx_feq K2 lt⌝ -∗ G -∗
+      ⌜pctx_vin K2 x.2 ∧ lty_vin lt (pctx_get K2 x.2) ∧ pctx_feq K2 lt ∧
+        loc_aligned (pctx_loc K2 (lty_size lt) x.2 x.1) (syn_align 𝔅)⌝ -∗ G -∗
       vroot_own (ShrLty lt'' κ) (inl (PlaceIn x)) D tid v -∗
       node_view (pctx_slft K2 κ) (lty_fold lt) (pctx_get K2 x.2) dh D tid
         (pctx_loc K2 (lty_size lt) x.2 x.1) -∗
@@ -1132,7 +1245,8 @@ Section pshr_addr.
     WP e @ E {{ w, ⌜w = v⌝ }} -∗
     vroot_own (ShrLty (pctx_plug K2 lt) κ) (inl (PlaceIn x)) D tid v -∗
     (∀ dh, ⌜dh < D⌝ -∗
-      ⌜pctx_vin K2 x.2 ∧ lty_vin lt (pctx_get K2 x.2) ∧ pctx_feq K2 lt⌝ -∗ G -∗
+      ⌜pctx_vin K2 x.2 ∧ lty_vin lt (pctx_get K2 x.2) ∧ pctx_feq K2 lt ∧
+        loc_aligned (pctx_loc K2 (lty_size lt) x.2 x.1) (syn_align 𝔅)⌝ -∗ G -∗
       vroot_own (ShrLty lt'' κ) (inl (PlaceIn x)) D tid v -∗
       node_view (pctx_slft K2 κ) (lty_fold lt) (pctx_get K2 x.2) dh D tid
         (pctx_loc K2 (lty_size lt) x.2 x.1) -∗
@@ -1179,7 +1293,7 @@ Section pshr_addr.
     (G &&{↑NllftG}&&> @[pctx_lft K1]) -∗
     G -∗ £(pshr_cred D) -∗ ⧖D -∗ WP e @ E {{ w, ⌜w = v⌝ }} -∗
     vroot_own (pctx_plug K1 lt1) (pctx_vrfn K1 x₀ ζm (inl (PlaceIn y))) D tid v -∗
-    (∀ dh, ⌜dh < D⌝ -∗ ⌜pctx_in K1 x₀ ∧ lty_vin lt2 y.2⌝ -∗ G -∗
+    (∀ dh, ⌜dh < D⌝ -∗ ⌜pctx_in K1 x₀ ∧ lty_vin lt2 y.2⌝ -∗ vptr_ok y.1 y.2 -∗ G -∗
       vroot_own (pctx_plug K1 lt1') (pctx_vrfn K1 x₀ ζm (inl (PlaceIn y))) D tid v -∗
       £(D * (3 * D + 5)) -∗
       shr_view κ (lty_fold lt2) y.2 dh D tid y.1 -∗
@@ -1283,11 +1397,12 @@ Section pshr_addr.
         iModIntro. iSplit; [done|]. by iFrame "G Own Gho1'". }
     iApply wp_fupd.
     iApply (wp_wand with "WPr"). iIntros (v) "(-> & G & Own & %Hvin & #Gho)".
+    iDestruct (shr_ty_gho_vptr_ok with "Gho") as "#Vp".
     iDestruct (shr_bor_gho_view with "Gho") as "[%Hdh1' V0]".
     iDestruct (lc_weaken (gh1 + 1) with "£g") as "£g"; [lia|].
     iMod (lc_fupd_elim_laterN with "£g V0") as "#V".
     iDestruct (shr_view_depth_mono _ _ _ _ _ (pred dh1) D with "V") as "#V'"; [lia|lia|].
-    iModIntro. iApply ("HΨ" $! (pred dh1) with "[%] [%] G Own £r V'"); [lia|done].
+    iModIntro. iApply ("HΨ" $! (pred dh1) with "[%] [%] Vp G Own £r V'"); [lia|done].
   Qed.
 
   (** The address of the hole of [K2] below the shared reference: phase 1
@@ -1306,7 +1421,8 @@ Section pshr_addr.
     G -∗ £(pshr_cred D) -∗ ⧖D -∗ WP e @ E {{ w, ⌜w = v⌝ }} -∗
     vroot_own (pctx_plug K1 lt1) (pctx_vrfn K1 x₀ ζm (inl (PlaceIn y))) D tid v -∗
     (∀ dh, ⌜dh < D⌝ -∗
-      ⌜pctx_in K1 x₀ ∧ pctx_vin K2 y.2 ∧ lty_vin lt (pctx_get K2 y.2) ∧ pctx_feq K2 lt⌝ -∗
+      ⌜pctx_in K1 x₀ ∧ pctx_vin K2 y.2 ∧ lty_vin lt (pctx_get K2 y.2) ∧ pctx_feq K2 lt ∧
+        loc_aligned (pctx_loc K2 (lty_size lt) y.2 y.1) (syn_align 𝔅)⌝ -∗
       G -∗
       vroot_own (pctx_plug K1 lt1') (pctx_vrfn K1 x₀ ζm (inl (PlaceIn y))) D tid v -∗
       node_view (pctx_slft K2 κ) (lty_fold lt) (pctx_get K2 y.2) dh D tid
@@ -1322,14 +1438,15 @@ Section pshr_addr.
       [done|by destruct (pctx_fat K2 true)|apply pctx_mok_nfat; by eapply pctx_mok_shr_of_wf|].
     iApply (wp_pshr_open_val _ K1 κ (pctx_plug K2 lt) lt'' x₀ ζm D tid v e G
       with "LFT PROPH UNIQ Gu G £ ⧖ WPe Own"); [done..|].
-    iIntros (dh Hdh [Hin1 Hvin]) "G Own £r #V".
+    iIntros (dh Hdh [Hin1 Hvin]) "#Vp0 G Own £r #V".
+    iDestruct (vptr_ok_salign with "Vp0") as %Hal0.
     iPoseProof "V" as "[Pt _]". iDestruct (vbytes_grd_valid with "Pt") as %Hvv. iClear "Pt".
     apply lty_vin_plug in Hvin as (Hvin2 & Hvin & Hfe).
     iSplit; [iPureIntro; exists (syn_pmeta y.2); split_and!; [done|apply syn_kind_pmeta|];
       intros _; split; [done|by eapply ty_vvalid_pm_valid]|]. iExists dh. iFrame "G £r".
-    iSplit; [iPureIntro; lia|]. iSplit; [iPureIntro; split; [done|done]|].
+    iSplit; [iPureIntro; lia|]. iSplit; [iPureIntro; split_and!; [done|done|by apply pctx_ralign_intro]|].
     iSplit; [by iApply node_view_intro|].
-    iIntros (dh' Hdh') "G Vh". iApply ("HΦ" with "[%] [%] G Own Vh"); [lia|done].
+    iIntros (dh' [Hdh' Hal']) "G Vh". iApply ("HΦ" with "[%] [%] G Own Vh"); [lia|by split_and!].
   Qed.
 
   (** The pointer ([b]) or the address of the whole pointee of a box whose address is the
@@ -1357,7 +1474,7 @@ Section pshr_addr.
       iIntros (w) "(-> & %d & G & £ & #(Pt & Shr) & HΦ)". destruct x as [[l' bs'] z]. simpl.
       have ? : Sized (boxₛ 𝔄) by done.
       iEval (rewrite vbytes_grd_sized) in "Pt".
-      iDestruct "Shr" as "[%Hvl' Shr]".
+      iDestruct "Shr" as "(%Hvl' & #Vp & Shr)".
       destruct d as [|d']; [by iDestruct "Shr" as "[]"|].
       iDestruct "£" as "[£g £1]".
       iMod (lc_fupd_elim_later with "£1 Shr") as "#[Pt' Shr']". iModIntro.

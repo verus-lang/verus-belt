@@ -565,6 +565,7 @@ Section share.
     set lK := pctx_vloc K (lty_size (OfTy ty)) x₀.
     iDestruct (pctx_vbptrs_valid K _ with "P") as %HlK; [done|].
     iDestruct "H" as (bπ Htπ ? fbs -> Hb) "[Pt1 Gho1]".
+    iDestruct (bkfrz_aligned with "Pt1") as %Hal1.
     (* The address of the hole. *)
     iApply wp_fupd.
     iApply (wp_wand with "[P G']").
@@ -597,7 +598,7 @@ Section share.
       rewrite -(val_own_intro_sep _ _ _ _ _ D); [|done|by eapply syn_val_at_loc_valid].
       iFrame "⧖".
       destruct D as [|D']; [lia|].
-      iApply (shr_bor_own_intro with "[] Shr"); [lia|lia|by rewrite ty_bsize_eq|].
+      iApply (shr_bor_own_intro with "[] Shr"); [lia|lia|by rewrite ty_bsize_eq|done|].
       iApply (bytes_grd_later_mono with "GPt"). lia. }
     iExists _. iSplit; [done|].
     iApply (vplace_own_close with "⧖ [⧗p ⧗1]"); [by apply (lty_wf_plug_leaf K (OfTy ty))| |done].
@@ -732,6 +733,7 @@ Section share.
     set lK := pctx_vloc K (lty_size (OfTy ty)) x₀.
     iDestruct (pctx_vbptrs_uend_valid K κ with "P") as %HlK; [done|].
     iDestruct (pctx_vbptrs_uend_vsized K κ with "P") as %Hvs; [done|].
+    iDestruct (pctx_vbptrs_uend_vptr K κ with "P") as "#Vpk"; [done|].
     iDestruct "H" as (? idx -> [Hpm Hpmv]) "Body".
     have Hv: ty_vvalid ty lK y by apply ty_vvalid_intro_vbsize.
     (* The pointer to the hole. *)
@@ -769,7 +771,7 @@ Section share.
       rewrite -(val_own_intro_sep _ _ _ _ _ D); [|done|].
       2: { rewrite -ty_val_eq. exact (ptr_val_vvalid ty lK y Hv). }
       iFrame "⧖". destruct D as [|D']; [lia|].
-      iApply shr_bor_gho_of_view. iApply (shr_view_depth_mono _ _ _ dh gh); [lia|lia|].
+      iApply (shr_bor_gho_of_view with "Vpk"). iApply (shr_view_depth_mono _ _ _ dh gh); [lia|lia|].
       by iFrame "GPt Shr". }
     iExists _. iSplit; [done|].
     iApply (vplace_own_close with "⧖ [⧗p ⧗1]"); [by apply (lty_wf_plug_leaf K (OfTy ty))| |done].
@@ -816,7 +818,7 @@ Section share.
       [have := pshr_cred_step D; lia|].
     iApply (wp_pshr_open_root_gen _ κ K2 lt (pctx_plug K2 lt) x D tid v k ea c (fractional.half γh)
       with "Hs H1 £a WPa Own"); [solve_ndisj|done|done|done|done|].
-    iIntros (dh Hdh (Hin2 & Hvin & _)) "H1 Own #V".
+    iIntros (dh Hdh (Hin2 & Hvin & _ & Hal)) "H1 Own #V".
     iEval (rewrite node_view_sized) in "V".
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
     iModIntro. iSplit; [done|]. iFrame "L". iSplitR "Own ⧗p"; [|iSplit; [done|]; iFrame "⧖ ⧗p Own"].
@@ -826,7 +828,8 @@ Section share.
         iPureIntro. by eapply syn_val_at_loc_valid. }
       destruct D as [|D']; [lia|].
       iDestruct (shr_view_depth_mono _ _ _ _ _ D' (S D') with "V") as "#V'"; [lia|lia|].
-      iApply shr_bor_gho_of_view. by iApply (shr_view_lft_mono with "Inclα V'"). }
+      iApply (shr_bor_gho_of_view with "[]"); [iEval (rewrite vptr_ok_Sized); by iPureIntro|].
+      by iApply (shr_view_lft_mono with "Inclα V'"). }
   Qed.
 
   Lemma type_share_vplace_pshr_root {ℭ 𝔅} `{!Sized ℭ} E L p κ (K2: pctx ℭ 𝔅) (lt: lty ℭ) α :
@@ -908,7 +911,7 @@ Section share.
     iApply (wp_pshr_open _ K1 κ K2 lt (pctx_plug K2 lt) x₀ ζm D tid _ p (fractional.half γh)
       with "LFT PROPH UNIQ Hu Hs H1 £a ⧖ [] Own"); [solve_ndisj|done|done|done|..].
     { iApply wp_wand; [by iApply wp_eval_path|]. by iIntros (?) "->". }
-    iIntros (dh Hdh (Hin1 & Hin2 & Hvin & _)) "H1 Own #V".
+    iIntros (dh Hdh (Hin1 & Hin2 & Hvin & _ & Hal)) "H1 Own #V".
     iEval (rewrite node_view_sized) in "V".
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
     iModIntro. iSplit; [done|]. iFrame "L". iSplitR "Own ⧗p".
@@ -918,7 +921,8 @@ Section share.
         iPureIntro. by eapply syn_val_at_loc_valid. }
       destruct D as [|D']; [lia|].
       iDestruct (shr_view_depth_mono _ _ _ _ _ D' (S D') with "V") as "#V'"; [lia|lia|].
-      iApply shr_bor_gho_of_view. by iApply (shr_view_lft_mono with "Inclα V'"). }
+      iApply (shr_bor_gho_of_view with "[]"); [iEval (rewrite vptr_ok_Sized); by iPureIntro|].
+      by iApply (shr_view_lft_mono with "Inclα V'"). }
     iExists _. iSplit; [done|]. by iApply (vplace_own_close with "⧖ ⧗p").
   Qed.
 
@@ -934,17 +938,17 @@ Section share.
   Lemma wp_view_sacc {ℭ 𝔅} `{!Sized ℭ} E (K: pctx ℭ 𝔅) `{!PctxSized K} `{!pctx_read K} κ (lt: lty ℭ) (ty: type ℭ)
       El Ll α m z ζm q d g tid (l: loc) M (G R: iProp Σ) (e: expr) (Φ: val → iProp Σ) :
     ↑NllftG ⊆ E → pctx_mok K false → Timeless G → pctx_vsleaf El Ll K α lt ty ∨ pctx_vcsleaf El Ll K α lt ty →
-    d ≤ M → g ≤ M → ptr_valid_range l (syn_vbsize z) →
+    d ≤ M → g ≤ M → ptr_valid_range l (syn_vbsize z) → loc_aligned l (syn_align 𝔅) →
     let V := lty_view (pctx_plug K lt) κ m (pctx_pat K (lty_pat lt))
       (pctx_rfn K z ζm q (lty_rfn lt (pctx_get K z) ζm (pctx_path K q))) d g tid l in
     (G &&{↑NllftG}&&> @[pctx_lft' K κ]) -∗ G -∗ £(view_cred M) -∗ V -∗
     WP e @ E {{ v, ⌜v = #(l)⌝ ∗ R }} -∗
-    (∀ dh, ⌜dh ≤ d⌝ -∗
+    (∀ dh, ⌜dh ≤ d ∧ loc_aligned (pctx_loc K (lty_size lt) z l) (syn_align ℭ)⌝ -∗
       shr_view (pctx_vslft K κ lt) ty (pctx_get K z) dh M tid (pctx_loc K (lty_size lt) z l) -∗
       R -∗ G -∗ V -∗ Φ #(pctx_loc K (lty_size lt) z l)) -∗
     WP pctx_expr K e @ E {{ Φ }}.
   Proof.
-    intros HE Hmk ? Hl Hd Hg Hvz V. subst V. iIntros "#Gs G £ V WPe HΦ".
+    intros HE Hmk ? Hl Hd Hg Hvz Hal0 V. subst V. iIntros "#Gs G £ V WPe HΦ".
     iApply wp_fupd.
     (* A compound place below a shared reference is shared as any place there, and below a
        nested resolved unique borrow the view is empty. *)
@@ -967,7 +971,7 @@ Section share.
       iDestruct (view_pctx_valid K κ lt m (lty_pat lt) _ z ζm q d g tid l with "V")
         as "[V %Hval]"; [apply sized|solve_lshape|done|].
       iDestruct (view_pctx_acc K κ lt m (lty_pat lt) _ z ζm q d g tid l G with "Gs V")
-        as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|..].
+        as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|apply prfn_pmeta_syn_sized, sized|..].
       iDestruct (vcleaf_view_shared with "Vh") as "[Vh #Vs0]"; [done| |].
       { rewrite /lty_size. by apply Hval. }
       iAssert (shr_view (pctx_slft K κ ⊓ lty_rlft lt) (lty_fold lt) (pctx_get K z) dh M tid
@@ -978,7 +982,8 @@ Section share.
       iApply (wp_pctx_sexpr E K (lty_size lt) (g + 1) G z l e); [done|by apply pctx_mokb_flag|].
       iApply (wp_wand with "WPe"). iIntros (v) "[-> R]".
       iFrame "Gp £s G". iSplit; [done|]. iIntros "G !>".
-      iApply ("HΦ" with "[%] Vs R G"); [lia|].
+      iDestruct (pctx_sguards_aligned K with "Gp") as %HalK; [apply pctx_sized_prop|].
+      iApply ("HΦ" with "[%] Vs R G"); [split; [lia|by apply HalK]|].
       iApply ("Cl" $! lt (lty_pat lt) _ dh gh d g with "[//] [//] [%] [//] [//] [%] [%] Vh"); [by right|lia|right; apply hole_vsame_refl]. }
     destruct (pctx_read_split K ltac:(assumption))
       as [(HK & Hsw & Htm)|[(𝔅' & κ' & K1 & K2 & -> & HK1 & Hsw & Htm)|
@@ -989,7 +994,7 @@ Section share.
       rewrite pctx_vslft_noshr //.
       inversion Hl'; subst.
       + (* An unblocked leaf, shared at the lifetime of the view. *)
-        iDestruct (view_pctx_acc K κ (OfTy ty) m (lty_pat (OfTy ty)) _ z ζm q d g tid l G with "Gs V") as (dh gh) "([%Hdh [%Hgh %Hin]] & #Vh & #Gp & [Cl _])"; [solve_lshape|..].
+        iDestruct (view_pctx_acc K κ (OfTy ty) m (lty_pat (OfTy ty)) _ z ζm q d g tid l G with "Gs V") as (dh gh) "([%Hdh [%Hgh %Hin]] & #Vh & #Gp & [Cl _])"; [solve_lshape|apply prfn_pmeta_syn_sized, sized|..].
         iEval (rewrite /= /view_leaf) in "Vh".
         iDestruct "Vh" as (z' ->) "(#Gpt & #Shr)".
         iAssert (shr_view (pctx_slft K κ) ty (pctx_get K z) dh M tid
@@ -1001,7 +1006,8 @@ Section share.
         iApply (wp_pctx_sexpr E K (lty_size (OfTy ty)) (g + 1) G z l e); [done|by apply pctx_mokb_flag|].
         iApply (wp_wand with "WPe"). iIntros (v) "[-> R]".
         iFrame "Gp £s G". iSplit; [done|]. iIntros "G !>".
-        iApply ("HΦ" with "[%] Vs R G"); [lia|].
+        iDestruct (pctx_sguards_aligned K with "Gp") as %HalK; [apply pctx_sized_prop|].
+      iApply ("HΦ" with "[%] Vs R G"); [split; [lia|by apply HalK]|].
         iApply ("Cl" $! (OfTy ty) (lty_pat (OfTy ty)) _ dh gh d g with "[//] [//] [%] [//] [//] [%] [%]");
           [by right|lia|right; apply hole_vsame_refl|].
         rewrite /= /view_leaf. iExists (pctx_get K z). by iFrame "Gpt Shr".
@@ -1010,7 +1016,7 @@ Section share.
         destruct (lty_ofty_case lt0) as [[ty ->]|Hn]; last first.
         { (* A compound place: its view is its shared view. *)
           iDestruct (view_pctx_acc K κ (ShrBlocked lt0 β) m (lty_pat (ShrBlocked lt0 β)) _ z ζm q
-            d g tid l G with "Gs V") as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|..].
+            d g tid l G with "Gs V") as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|apply prfn_pmeta_syn_sized, sized|..].
           iEval (cbn [lty_view]; rewrite Hn /=) in "Vh". iDestruct "Vh" as "#Vh".
           have Hz : syn_sized ℭ by rename select (Sized ℭ) into Hz'; exact Hz'.
           have He : ∀ 𝔇, ℭ = sliceₛ 𝔇 → syn_sized 𝔇 by intros ? ->; apply syn_sized_slice in Hz.
@@ -1025,13 +1031,14 @@ Section share.
           iApply (wp_pctx_sexpr E K (lty_size (ShrBlocked lt0 β)) (g + 1) G z l e); [done|by apply pctx_mokb_flag|].
           iApply (wp_wand with "WPe"). iIntros (v) "[-> R]".
           iFrame "Gp £s G". iSplit; [done|]. iIntros "G !>".
-          iApply ("HΦ" with "[%] Vs R G"); [lia|].
+          iDestruct (pctx_sguards_aligned K with "Gp") as %HalK; [apply pctx_sized_prop|].
+      iApply ("HΦ" with "[%] Vs R G"); [split; [lia|by apply HalK]|].
           iApply ("Cl" $! (ShrBlocked lt0 β) (lty_pat (ShrBlocked lt0 β)) _ dh gh d g
             with "[//] [//] [%] [//] [%] [%] [%]");
             [by right|exact (lty_rfn_lshape _ _ _ _)|lia|right; apply hole_vsame_refl|].
           by rewrite /= Hn /=. }
         iDestruct (view_pctx_acc K κ (ShrBlocked (OfTy ty) β) m (lty_pat (ShrBlocked (OfTy ty) β)) _ z ζm q
-          d g tid l G with "Gs V") as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|..].
+          d g tid l G with "Gs V") as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|apply prfn_pmeta_syn_sized, sized|..].
         iEval (rewrite /= /view_leaf) in "Vh".
         iDestruct "Vh" as (z' ->) "(#Gpt & #Shr)".
         iAssert (shr_view (pctx_slft K κ ⊓ β) ty (pctx_get K z) dh M tid
@@ -1043,7 +1050,8 @@ Section share.
         iApply (wp_pctx_sexpr E K (lty_size (ShrBlocked (OfTy ty) β)) (g + 1) G z l e); [done|by apply pctx_mokb_flag|].
         iApply (wp_wand with "WPe"). iIntros (v) "[-> R]".
         iFrame "Gp £s G". iSplit; [done|]. iIntros "G !>".
-        iApply ("HΦ" with "[%] Vs R G"); [lia|].
+        iDestruct (pctx_sguards_aligned K with "Gp") as %HalK; [apply pctx_sized_prop|].
+      iApply ("HΦ" with "[%] Vs R G"); [split; [lia|by apply HalK]|].
         iApply ("Cl" $! (ShrBlocked (OfTy ty) β) (lty_pat (ShrBlocked (OfTy ty) β)) _ dh gh d g
           with "[//] [//] [%] [//] [//] [%] [%]"); [by right|lia|right; apply hole_vsame_refl|].
         rewrite /= /view_leaf. iExists (pctx_get K z). by iFrame "Gpt Shr".
@@ -1057,7 +1065,7 @@ Section share.
       rewrite (pctx_lft'_slft_noshr K1) //.
       iDestruct (view_pctx_acc K1 κ (ShrLty (pctx_plug K2 lt) κ') m PatLeaf
         (inl (PlaceIn (pctx_get K1 z))) z ζm q d g tid l G with "[] V")
-        as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|..].
+        as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|by rewrite prfn_pmeta_inl|..].
       { iApply (guards_transitive with "Gs"). rewrite (pctx_lft'_slft_noshr K1) //.
         iApply llftl_incl_trans; [by iApply pctx_lft'_incl|]. iApply llftl_intersect_incl_l. }
       set y := pctx_get K1 z. set κh := pctx_slft K1 κ.
@@ -1069,10 +1077,11 @@ Section share.
         2 * (g + 1) * (M + 1))) with "£") as "(£s & £v & £s2)".
       { rewrite /view_cred. nia. }
       iMod (shr_pctx_view (PShr κ' K2) κh lt y dh gh tid lh G with "[] £v []")
-        as "[#Gp2 (%dh' & %Hdh' & #Vh2)]".
+        as "[#Gp2 [%Hal2 (%dh' & %Hdh' & #Vh2)]]".
       { done. }
       { done. }
       { rename select (PctxSized _) into HS. by apply pctx_sized_app in HS as [_ ?]. }
+      { done. }
       { iExact "Gs". }
       { rewrite /node_view /= /shr_view. by iFrame "Gb Shr". }
       iEval (rewrite node_view_sized) in "Vh2".
@@ -1087,7 +1096,7 @@ Section share.
       iSplit; [done|]. iSplitR; [iExact "Gp2"|].
       iSplitL "£s2"; [iApply (lc_weaken with "£s2"); simpl in *; nia|].
       iSplitL "G"; [iExact "G"|]. iIntros "G !>".
-      iApply ("HΦ" with "[%] Vh2' R G"); [simpl in *; lia|].
+      iApply ("HΦ" with "[%] Vh2' R G"); [split; [simpl in *; lia|done]|].
       iApply ("Cl" $! (ShrLty (pctx_plug K2 lt) κ') PatLeaf (inl (PlaceIn y)) dh gh d g
         with "[//] [//] [%] [//] [//] [%] [%] []"); [by right|lia|right; apply hole_vsame_refl|].
       rewrite /=. iSplit; [|done]. rewrite /view_leaf. iExists y. by iFrame "Gb Shr".
@@ -1097,7 +1106,7 @@ Section share.
       have ? : PctxNoShr K1 := pctx_owned_noshr K1 HK1. have ? : PctxSwf K1 := conj Hsw Htm.
       rewrite pctx_plug_app pctx_pat_app pctx_rfn_app.
       iDestruct (view_pctx_acc K1 κ (ResUniqLty (pctx_plug K2 lt) κ') m _ _ _ _ _ _ _ _ _ _ with "[] V")
-        as (dh gh) "(_ & [] & _)"; [solve_lshape|..].
+        as (dh gh) "(_ & [] & _)"; [solve_lshape|by apply prfn_pmeta_syn_sized|..].
       iApply guards_refl.
   Qed.
 
@@ -1130,10 +1139,11 @@ Section share.
     rewrite /= pctx_plug_app pctx_rfn_app pctx_get_app pctx_path_app_ctx /pctx_vloc /= pctx_loc_app /=.
     have ? : PctxSized K2 by done. have ? : pctx_read K2 by done.
     have ? : PctxSwf K1 by apply (pctx_swf_of_wf_ns (POwn n K1) (ResUniqLty (pctx_plug K2 lt) κ) (λ H, H) Hwf).
-    iDestruct "Own" as (d g -> Hvr Hle) "[Fr Own]".
+    iDestruct "Own" as (d g -> Hvr) "(#Vp & %Hle & Fr & Own)".
     have HKw : pctx_swf K1 by apply pctx_swf_c.
     rewrite (oroot_ok_pmeta l x₀) in Hvr; [|apply (pctx_rfn_pmeta_sized K1); first [done|solve_tpmok]].
     iEval (rewrite (oroot_fr_pmeta n x₀); [|apply (pctx_rfn_pmeta_sized K1); first [done|solve_tpmok]]) in "Fr".
+    iEval (rewrite (vptr_ok_pmeta l _ x₀); [|apply (pctx_rfn_pmeta_sized K1); first [done|solve_tpmok]]) in "Vp".
     set lt1 := ResUniqLty (pctx_plug K2 lt) κ.
     iDestruct (vroot_bown_gplug_open with "Own") as (tπh bkh) "(H & Rest & _)";
       [solve_lshape|by rewrite prfn_pmeta_sized; [|exact sized]; rewrite syn_pmeta_sized; [|exact sized]|by destruct Hvr|].
@@ -1144,7 +1154,8 @@ Section share.
     set q0 := pctx_path K1 [].
     set lK := pctx_loc K1 (lty_size lt1) x₀ l.
     destruct y as [[[[[ly z] ξi] d0] g0] idx0] eqn:Hy.
-    rewrite /= /res_bnodeb /=. iDestruct "H" as "(Pt & %Hvn & N)".
+    rewrite /= /res_bnodeb /=. iDestruct "H" as "(Pt & %Hvn & #Vpn & N)".
+    iDestruct (vptr_ok_salign with "Vpn") as %Haly.
     iDestruct (lc_weaken (pctx_mode K1 1 + view_cred D) with "£") as "[£m £]";
       [rewrite /advance_credits /view_cred pctx_mode_add; nia|].
     iMod (lc_fupd_elim_laterN with "£m N") as "(#Incl & #Up & %d' & %g' & %Hle' & V)".
@@ -1154,7 +1165,7 @@ Section share.
       (ptr_bcellb bkh lK ly (prfn_pmeta (pctx_rfn K2 z ζm (false :: q0)
          (lty_rfn lt (pctx_get K2 z) ζm (pctx_path K2 (false :: q0))))) tπh ∗
        vroot_bframe K1 (lty_size lt1) _ x₀ ζm _ tπh _ bkh bs0 d g tid l)%I
-      with "Hs H1 £ V [Pt Rest]"); [solve_ndisj|by eapply (pctx_mok_res_of_wf (POwn n K1))|done|lia|lia| |..].
+      with "Hs H1 £ V [Pt Rest]"); [solve_ndisj|by eapply (pctx_mok_res_of_wf (POwn n K1))|done|lia|lia| |exact Haly|..].
     { have ? : Sized 𝔅 by done. rewrite syn_vbsize_sized; [|done].
       by rewrite ty_vvalid_sized_syn in Hvn. }
     { iApply wp_ptr_load_expr_bind. rewrite /pctx_vexpr; cbn [pctx_place].
@@ -1167,7 +1178,7 @@ Section share.
       iApply (wp_wand with "[Pt]");
         [iApply (wp_ptr_load_bexprb _ _ _ _ _ _ _ True%I with "Wf [] Pt"); [solve_ndisj|]; iApply wp_value; by iSplit|].
       iIntros (w') "(-> & _ & Pt)". iSplit; [done|]. by iFrame. }
-    iIntros (dh Hdh) "#Vs [Pt Rest] H1 V".
+    iIntros (dh [Hdh Halh]) "#Vs [Pt Rest] H1 V".
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
     iModIntro. iSplit; [done|]. iFrame "L". iSplitR "Pt Rest V ⧗p Fr".
     { rewrite tctx_val_val. iExists D. iFrame "⧖". iSplit.
@@ -1176,17 +1187,18 @@ Section share.
         iPureIntro. by eapply syn_val_at_loc_valid. }
       destruct D as [|D']; [lia|].
       iDestruct (shr_view_depth_mono _ _ _ _ _ D' (S D') with "Vs") as "#V'"; [lia|lia|].
-      iApply shr_bor_gho_of_view. by iApply (shr_view_lft_mono with "Inclα V'"). }
+      iApply (shr_bor_gho_of_view with "[]"); [iEval (rewrite vptr_ok_Sized); by iPureIntro|].
+      by iApply (shr_view_lft_mono with "Inclα V'"). }
     iExists _. iSplit; [done|].
     iApply (vplace_own_close (POwn n K1) _ _ _ D with "⧖ ⧗p"); [done|].
     rewrite (pctx_rfn_pmeta_sized K1) //; [|solve_tpmok].
     iApply (vroot_own_own_intro n (pctx_plug K1 lt1) l bs0
       (pctx_rfn K1 x₀ ζm [] (lty_rfn lt1 (pctx_get K1 x₀) ζm (pctx_path K1 []))) x₀ D d g
-      with "[//] Fr");
+      with "[//] Vp Fr");
       [apply (pctx_rfn_pmeta_sized K1); first [done|solve_tpmok]|lia|lia|].
     rewrite -/y Hy /= lty_rfn_plug.
     iApply (vroot_bown_gplug_close with "[Pt V] Rest"); [solve_lshape|..].
-    rewrite /= /res_bnodeb /=. iFrame "Pt". iSplit; [done|].
+    rewrite /= /res_bnodeb /=. iFrame "Pt". iSplit; [done|]. iSplit; [iExact "Vpn"|].
     iApply bi.laterN_intro. iFrame "Incl". iSplitR; [by rewrite ?lty_rfn_plug|].
     iExists d', g'. iSplit; [done|]. by rewrite lty_pat_plug.
   Qed.
@@ -1214,16 +1226,17 @@ Section share.
     { rewrite -(pctx_lft_res K2 κ). iApply (guards_transitive with "Ghalf Alv"). }
     rewrite /pctx_vloc /=.
     destruct x₀ as [[[[[lx z] ξi] d0] g0] idx0].
-    iDestruct "Own" as (d g [Hd Hg]) "[-> (%Hvrr & #Incl & #Up & %d' & %g' & %Hle' & V)]".
+    iDestruct "Own" as (d g [Hd Hg]) "[-> (%Hvrr & #Vpr & #Incl & #Up & %d' & %g' & %Hle' & V)]".
+    iDestruct (vptr_ok_salign with "Vpr") as %Halx.
     rewrite lty_pat_plug.
     iDestruct (lc_weaken (view_cred D) with "£") as "£";
       [rewrite /advance_credits /view_cred; nia|].
     iApply (wp_view_sacc _ K2 κ lt ty E L α 0 z ζm [] d' g' tid lx D (fractional.half γh)
-      True%I with "Hs H1 £ V [] [-]"); [solve_ndisj|by eapply (pctx_mok_res_of_wf PHole)|done|lia|lia| |..].
+      True%I with "Hs H1 £ V [] [-]"); [solve_ndisj|by eapply (pctx_mok_res_of_wf PHole)|done|lia|lia| |exact Halx|..].
     { have ? : Sized 𝔅 by exact Hs𝔅. rewrite syn_vbsize_sized; [|exact Hs𝔅].
       by rewrite ty_vvalid_sized_syn in Hvrr. }
     { wp_bind p. iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->". iFrame; by iPureIntro. }
-    iIntros (dh Hdh) "#Vs _ H1 V".
+    iIntros (dh [Hdh Halh]) "#Vs _ H1 V".
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
     iModIntro. iSplit; [done|]. iFrame "L". iSplitR "V ⧗p".
     { rewrite tctx_val_val. iExists D. iFrame "⧖". iSplit.
@@ -1232,10 +1245,11 @@ Section share.
         iPureIntro. by eapply syn_val_at_loc_valid. }
       destruct D as [|D']; [lia|].
       iDestruct (shr_view_depth_mono _ _ _ _ _ D' (S D') with "Vs") as "#V'"; [lia|lia|].
-      iApply shr_bor_gho_of_view. by iApply (shr_view_lft_mono with "Inclα V'"). }
+      iApply (shr_bor_gho_of_view with "[]"); [iEval (rewrite vptr_ok_Sized); by iPureIntro|].
+      by iApply (shr_view_lft_mono with "Inclα V'"). }
     iExists _. iSplit; [done|].
     iApply (vplace_own_close (PResUniq κ K2) _ _ _ D with "⧖ ⧗p"); [done|]. rewrite /=.
-    iExists d, g. iSplit; [done|]. iSplit; [done|]. iSplit; [done|]. iFrame "Incl Up".
+    iExists d, g. iSplit; [done|]. iSplit; [done|]. iSplit; [done|]. iFrame "Vpr Incl Up".
     iExists d', g'. iSplit; [done|]. by rewrite lty_pat_plug.
   Qed.
 End share.

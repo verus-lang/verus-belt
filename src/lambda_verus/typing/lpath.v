@@ -2752,7 +2752,7 @@ Section pctx.
        its own. *)
     | @POwn _ 𝔄' n' K => λ x ζm q r tπh Xh bkh tπ d g tid l,
         ∃ tπ', ptr_bcellb bk l x.1.1 (pctx_rpmeta K x.2 pm) tπ ∗
-          ⌜oroot_okm 𝔄' x.1.1 (pctx_rpmeta K x.2 pm)⌝ ∗
+          ⌜oroot_okm 𝔄' x.1.1 (pctx_rpmeta K x.2 pm)⌝ ∗ vptr_okm 𝔄' x.1.1 (pctx_rpmeta K x.2 pm) ∗
           ▷^m (oroot_frm 𝔄' n' (pctx_rpmeta K x.2 pm) x.1.1) ∗ ⌜d ≠ 0%nat⌝ ∗
           ⌜∀ π, bt_bytes (tπ' π) = prfn_breg (pctx_rfn K x.2 ζm (false :: q) r) x.1.2 π⌝ ∗
           ⌜∀ π, bmark_ok (bt_marks (tπ' π)) x.1.2⌝ ∗
@@ -2907,7 +2907,7 @@ Section pctx.
     induction K in bk, iv, v, m, x, q, r, tπh, tπ, d, l |- *; simpl.
     - by iIntros.
     - iIntros "(% & % & % & % & _ & _ & _ & A & _)". by iApply IHK.
-    - iIntros "(% & _ & _ & _ & _ & _ & _ & _ & A)". by iApply IHK.
+    - iIntros "(% & _ & _ & _ & _ & _ & _ & _ & _ & A)". by iApply IHK.
     - destruct (psum_proj i x); [|by iIntros "[]"]. iIntros "(% & % & % & _ & _ & A)". by iApply IHK.
     - by iIntros "[]".
     - by iIntros "[]".
@@ -3038,7 +3038,7 @@ Section pctx.
     induction K in bk, iv, v, m, x, q, r, tπh, tπ, d, l |- *; simpl.
     - iIntros "_"; iPureIntro; lia.
     - iIntros "(% & % & % & % & _ & _ & _ & A & _)". by iApply IHK.
-    - iIntros "(% & _ & _ & _ & %Hd & _ & _ & _ & A)". iDestruct (IHK with "A") as %?.
+    - iIntros "(% & _ & _ & _ & _ & %Hd & _ & _ & _ & A)". iDestruct (IHK with "A") as %?.
       rewrite pctx_mode_add. iPureIntro. lia.
     - destruct (psum_proj i x); [|by iIntros "[]"]. iIntros "(% & % & % & _ & _ & A)". by iApply IHK.
     - by iIntros "[]".
@@ -3070,7 +3070,7 @@ Section pctx.
     - iIntros "_"; iPureIntro; by intros ->.
     - iIntros "(% & % & % & % & _ & _ & _ & A & _)". iDestruct (IHK with "A") as %IH. iPureIntro.
       intros Hf Hh. destruct u, (hnilb la), v; simpl in *; apply IH; rewrite ?pctx_fat_false; done.
-    - iIntros "(% & _ & %Hok & _ & _ & _ & _ & _ & A)". iDestruct (IHK with "A") as %IH. iPureIntro.
+    - iIntros "(% & _ & %Hok & _ & _ & _ & _ & _ & _ & A)". iDestruct (IHK with "A") as %IH. iPureIntro.
       intros _ Hh. destruct (pctx_fat K true) eqn:Hf; [|by apply IH].
       destruct (pctx_fat_true K true Hf) as [Hk Hs]. rewrite Hk Hs.
       destruct Hok as (_ & [?|(? & _)] & _); by [left|right].

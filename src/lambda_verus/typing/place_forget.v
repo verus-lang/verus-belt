@@ -188,7 +188,7 @@ Section forget.
   Proof.
     intros Hns. split; [intros ?? Heq [? []] ??; simpl; by setoid_rewrite Heq|].
     iIntros (G tid [[[[l bs0] x₀] ζm] []] mask post ?) "_ _ _ _ _ _ $ [(%v & %Hp & Own) _] Obs".
-    iDestruct "Own" as (Hwf D d g) "(#⧖ & ⧗ & -> & %Hvr & %Hle & Fr & Own)".
+    iDestruct "Own" as (Hwf D d g) "(#⧖ & ⧗ & -> & %Hvr & Vp & %Hle & Fr & Own)".
     set 𝔅' := uninitₛ (syn_bsize 𝔅) (syn_align 𝔅).
     have HwK : PctxSwf K by apply (pctx_swf_of_wf_ns (POwn n K) (Moved ty) (λ H, H) Hwf).
     have ? : Sized 𝔄 := pctx_root_sized K ltac:(done) (pctx_no_sum_sstep K Hns) (pctx_no_sum_ntail K Hns).
@@ -242,7 +242,8 @@ Section forget.
     iExists D, d, g.
     rewrite (lty_num_receipts_plug_retype K (Moved ty) (OfTy (↯{syn_align 𝔅} (syn_bsize 𝔅)))) //.
     rewrite oroot_val_sized oroot_ok_sized oroot_fr_sized.
-    iFrame "⧖ ⧗ Fr". iSplit; [done|]. iSplit; [done|]. iSplit; [done|].
+    iFrame "⧖ ⧗ Fr". iSplit; [done|]. iSplit; [done|].
+    iSplitL "Vp"; [rewrite !vptr_ok_Sized Hrl; iExact "Vp"|]. iSplit; [done|].
     have ? : PctxSwf (pctx_retype K 𝔅') := pctx_swf_c_retype K _ Hns.
     rewrite lty_rfn_plug pctx_get_bset pctx_get_reset.
     iEval (rewrite -Hsz1) in "Rest".

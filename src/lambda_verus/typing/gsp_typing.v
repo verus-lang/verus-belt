@@ -219,6 +219,7 @@ Section gsp_typing.
     iIntros (Hl) "⧖ #Shr". rewrite tctx_val_val. iExists (S d). iFrame "⧖".
     iSplit; [iPureIntro; by eapply syn_val_at_loc_valid|]. rewrite /= /by_succ.
     iSplit; [iPureIntro; by rewrite ty_vvalid_sized /ty_bsize -ty_mty_eq|].
+    iSplit; [iApply (vptr_ok_zst gsty); [by rewrite /ty_align -ty_mty_eq|done]|].
     iSplit.
     { iApply shr_ty_own_zst; [done|by rewrite /ty_bsize -ty_mty_eq|by rewrite /ty_align -ty_mty_eq|done]. }
     done.
@@ -500,7 +501,7 @@ Section gsp_typing.
     iIntros (tid post mask iκs [[l [γ p]] [s []]]) "#LFT _ #TIME #PROPH _ _ $ $ (p1 & _ & _) #Obs".
     iDestruct (tctx_val_elim with "p1") as (vp1 Hp1 w1 d [-> Hw1]) "[#⧖ #Own]". inv_ptr_val Hw1.
     destruct d as [|d]; [done|].
-    iDestruct "Own" as "(_ & _ & (#Sto & %i & %α & %p0 & %Hp0 & #Gr & _))".
+    iDestruct "Own" as "(_ & _ & _ & (#Sto & %i & %α & %p0 & %Hp0 & #Gr & _))".
     iPoseProof "Sto" as "(%Hγ & _)". destruct Hγ as [Hγ _].
     iApply wp_fupd. wp_bind p1. iApply (wp_wand with "[]"); [by iApply wp_eval_path|].
     iIntros (? ->).
@@ -532,7 +533,7 @@ Section gsp_typing.
     iMod (proph_obs_sat with "PROPH Obs") as "(% & [%q <-] & _)"; [done|].
     iDestruct (tctx_val_elim with "p1") as (vp1 Hp1 w1 d [-> Hw1]) "[#⧖ #Own]". inv_ptr_val Hw1.
     destruct d as [|d]; [done|].
-    iDestruct "Own" as "(%Hv & _ & (#Sto & %i & %α & %p0 & [%q' %Hp0] & #Gr & #Gα))".
+    iDestruct "Own" as "(%Hv & _ & _ & (#Sto & %i & %α & %p0 & [%q' %Hp0] & #Gr & #Gα))".
     wp_bind p1. iApply (wp_wand with "[]"); [by iApply wp_eval_path|]. iIntros (? ->).
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [done|]. iIntros "_ _".
     wp_rec. iExists -[(l1, (γ, x2))]. iSplitL.
@@ -567,10 +568,10 @@ Section gsp_typing.
     iMod (proph_obs_sat with "PROPH Obs") as "(%π & <- & _)"; [done|].
     iDestruct (tctx_val_elim with "p1") as (vp Hp w D [-> Hw]) "[#⧖ Uniq]".
     rewrite -ty_val_eq in Hw. apply syn_val_uniq_bor in Hw as [-> Hl].
-    iDestruct "Uniq" as "(#Incl & %Hvv & [%Hle1 %Hle2] & Body)".
+    iDestruct "Uniq" as "(#Incl & %Hvv & _ & [%Hle1 %Hle2] & Body)".
     iDestruct (tctx_val_elim with "p0") as (vp' Hp' w' d' [-> Hw']) "[#⧖' #Own']".
     destruct d' as [|d']; [done|].
-    iDestruct "Own'" as "(_ & _ & (_ & %i & %α & %pr & %Hpr & #Gr & #Gα))".
+    iDestruct "Own'" as "(_ & _ & _ & (_ & %i & %α & %pr & %Hpr & #Gr & #Gα))".
     iDestruct (Alv with "LCNT L E") as "#Alv".
     wp_bind p1. iApply (wp_wand with "[]"); [by iApply wp_eval_path|]. iIntros (? ->).
     iApply wp_fupd.
@@ -592,7 +593,9 @@ Section gsp_typing.
     iSplit; [|done]. rewrite tctx_val_val. iExists D. iFrame "⧖".
     iSplit. { iPureIntro. rewrite -ty_val_eq.
       by apply (proj2 (syn_val_uniq_bor (𝔄:=trackedₛ ℭ) l s ζi d g ζidx _)). }
-    iFrame "Incl Body". iPureIntro. split; [|lia]. by rewrite !ty_vvalid_sized_syn in Hvv |- *.
+    iFrame "Incl Body". iEval (rewrite vptr_ok_Sized).
+    iSplit; [iPureIntro; by rewrite !ty_vvalid_sized_syn in Hvv |- *|].
+    iSplit; [iPureIntro; rewrite /syn_align /=; apply loc_aligned_1|iPureIntro; lia].
   Qed.
 
   Notation "GSP_BorrowMut: p1 p2 p3" := (GhostRet [p1])%E
@@ -615,7 +618,7 @@ Section gsp_typing.
       "#LFT #LCNT #TIME #PROPH #UNIQ #E L $ (p1 & _ & _) #Obs".
     iDestruct (tctx_val_elim with "p1") as (vp Hp w D [-> Hw]) "[#⧖ Uniq]".
     rewrite -ty_val_eq in Hw. apply syn_val_uniq_bor in Hw as [-> Hl].
-    iDestruct "Uniq" as "(#Incl & %Hvv & [%Hle1 %Hle2] & Body)".
+    iDestruct "Uniq" as "(#Incl & %Hvv & _ & [%Hle1 %Hle2] & Body)".
     iDestruct (Alv with "LCNT L E") as "#Alv".
     wp_bind p1. iApply (wp_wand with "[]"); [by iApply wp_eval_path|]. iIntros (? ->).
     iApply wp_fupd.
@@ -636,7 +639,9 @@ Section gsp_typing.
     iSplit; [|done]. rewrite tctx_val_val. iExists D. iFrame "⧖".
     iSplit. { iPureIntro. rewrite -ty_val_eq.
       by apply (proj2 (syn_val_uniq_bor (𝔄:=trackedₛ ℭ) l s ζi d g ζidx _)). }
-    iFrame "Incl Body". iPureIntro. split; [|lia]. by rewrite !ty_vvalid_sized_syn in Hvv |- *.
+    iFrame "Incl Body". iEval (rewrite vptr_ok_Sized).
+    iSplit; [iPureIntro; by rewrite !ty_vvalid_sized_syn in Hvv |- *|].
+    iSplit; [iPureIntro; rewrite /syn_align /=; apply loc_aligned_1|iPureIntro; lia].
   Qed.
 End gsp_typing.
 
@@ -696,8 +701,9 @@ Section gsp_lent_typing.
     rewrite (_ : S (S d) = S d + 1); [|lia]. iFrame "⧖".
     iSplit. { iPureIntro. rewrite -ty_val_eq.
       by apply (proj2 (syn_val_uniq_bor (𝔄:=trackedₛ ℭ) l s ζi _ _ ζidx _)). }
-    iSplit; [iApply lft_incl_static|]. iFrame "Body". iPureIntro.
-    split; [by rewrite ty_vvalid_sized_syn|lia].
+    iSplit; [iApply lft_incl_static|]. iFrame "Body". iEval (rewrite vptr_ok_Sized).
+    iSplit; [iPureIntro; by rewrite ty_vvalid_sized_syn|].
+    iSplit; [iPureIntro; rewrite /syn_align /=; apply loc_aligned_1|iPureIntro; lia].
   Qed.
 
   Local Lemma lend_time_credits (d : nat) :
@@ -729,7 +735,7 @@ Section gsp_lent_typing.
     iMod (proph_obs_sat with "PROPH Obs") as "(%π & <- & _)"; [done|].
     iDestruct (tctx_val_elim with "p0") as (vp0 Hp0 w0 d0 [-> Hw0]) "[#⧖0 #Own0]".
     inv_ptr_val Hw0. destruct d0 as [|d0]; [done|].
-    iDestruct "Own0" as "(%Hv & _ & (_ & %i & %α & %pr & %Hpr & #Gr & #Gα))".
+    iDestruct "Own0" as "(%Hv & _ & _ & (_ & %i & %α & %pr & %Hpr & #Gr & #Gα))".
     iDestruct (tctx_val_elim with "p1") as (vp1 Hp1 w1 d1 [-> Hw1]) "[#⧖1 G1]".
     inv_ptr_val Hw1.
     iDestruct (Alv with "LCNT L E") as "#Alv".
@@ -805,8 +811,9 @@ Section gsp_lent_typing.
       iFrame "⧖". iSplit. { iPureIntro. rewrite -ty_val_eq.
         apply (proj2 (syn_val_uniq_bor (𝔄:=trackedₛ ℭ) gsp_dangling s ζi _ _ ζidx _)).
         split; [done|apply gsp_dangling_valid]. }
-      iSplit; [iApply lft_incl_static|]. iFrame "Body". iPureIntro.
-      split; [rewrite ty_vvalid_sized_syn; apply gsp_dangling_valid|lia]. }
+      iSplit; [iApply lft_incl_static|]. iFrame "Body". iEval (rewrite vptr_ok_Sized).
+      iSplit; [iPureIntro; rewrite ty_vvalid_sized_syn; apply gsp_dangling_valid|].
+      iSplit; [iPureIntro; rewrite /syn_align /=; apply loc_aligned_1|iPureIntro; lia]. }
     iSplit; [|done].
     iApply (val_path_intro _ _ (gsp_lent_ty tyC k upd κ) with "⧖1 [Lent]"); [done|done|].
     by rewrite gsp_lent_ty_gho.
@@ -855,7 +862,7 @@ Section gsp_lent_typing.
     iAssert (tctx_elt_interp tid (p ◁ᵥ &shr{κ} gsty) (l, (γ, a))) as "P".
     { by iApply (val_path_intro with "⧖ Own"). }
     inv_ptr_val Hw. destruct d as [|d]; [done|].
-    iDestruct "Own" as "(_ & _ & (#Sto & _))".
+    iDestruct "Own" as "(_ & _ & _ & (#Sto & _))".
     iApply wp_ghost_op. iIntros "!> !>". iExists -[(l, (γ, a)); (γ, vsp_unit)].
     iFrame "Obs P". iSplit; [|done].
     iApply (ghost_val_intro _ gsty with "⧖"); [done|]. iFrame "Sto".

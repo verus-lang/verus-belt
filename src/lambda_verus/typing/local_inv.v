@@ -209,7 +209,7 @@ Section local_invariants.
       [solve_ndisj|].
     iDestruct (lc_weaken ((S d + 1 + 1) + S d + 1)%nat with "£") as "[[£1 £2] £3]";
       [unfold advance_credits; nia|].
-    iDestruct "shrgho" as "[_ [_ #KShr]]".
+    iDestruct "shrgho" as "(_ & _ & _ & #KShr)".
     iDestruct "KShr" as (κ0 i γ) "(#Kκ0 & #Bor & #Inv & #Act)".
     iDestruct (Hcount with "LCNT E L") as "[L [[Toks #TG] [Toks2 _]]]".
     iDestruct (guards_transitive_left with "Kκ0 Act") as "KAct".

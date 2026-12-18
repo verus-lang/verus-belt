@@ -31,10 +31,10 @@ Section raw.
   Proof.
     induction K in x, l |- *; simpl; try done; intros Hu;
       try (iIntros "Ptrs"; by iApply IHK); try (iIntros "(_ & Ptrs)"; by iApply IHK);
-      try (iIntros "(_ & _ & Ptrs)"; by iApply IHK).
+      try (iIntros "(_ & _ & Ptrs)"; by iApply IHK); try (iIntros "(_ & _ & _ & Ptrs)"; by iApply IHK).
     destruct K; simpl in *;
       [iIntros "(C & _ & _)"; by iDestruct (ptr_bkcell_valid with "C") as %[_ ?]|..];
-      iIntros "(_ & _ & Ptrs)"; by iApply IHK.
+      iIntros "(_ & _ & _ & Ptrs)"; by iApply IHK.
   Qed.
 
   Lemma pctx_vbptrs_uend_pm_valid {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} κ n x bss :
@@ -43,8 +43,8 @@ Section raw.
     rename select (PctxVRoot K) into HR.
     destruct K as [| |𝔅 𝔄' n' K| |𝔅 𝔄' κ' K|𝔅 𝔄' κ' K|𝔅 𝔄' κ' K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka];
       try done; simpl; intros Hu;
-      try (destruct K; [by iIntros "[(_ & _ & _ & %) _]"|..]);
-      iIntros "[_ P]"; iDestruct (pctx_bptrs_ptrs with "P") as "P";
+      try (destruct K; [by iIntros "[(_ & _ & %) _]"|..]);
+      iIntros "(_ & _ & P)"; iDestruct (pctx_bptrs_ptrs with "P") as "P";
       by iApply (pctx_ptrs_uend_pm_valid with "P").
   Qed.
 

@@ -80,6 +80,18 @@ Section dyn_of.
   Proof.
     iIntros ((_ & Hm & _)) "(((%ps & Hvt & _) & _) & _)". iExists ps. by rewrite Hm.
   Qed.
+
+  (** A trait object at a location aligned for its concrete value, with the vtable of its
+      impl, has the alignment fact of its metadata. *)
+  Lemma vt_impl_vptr_ok {𝔐} (Tr: trait_spec 𝔐) (α: lft) (mk: markers) {ℭ} (ty: type ℭ) vw x xc tid l :
+    dyn_match ty vw x xc → loc_aligned l (ty_align ty) →
+    vt_impl Tr ty vw (dyn_vt x) tid -∗ vptr_ok l x.
+  Proof.
+    iIntros (HM Hal) "[(%ps & Hvt & _) _]". have HM' := HM. destruct HM' as (_ & Hm & _).
+    iApply (vptr_ok_intro (dyn_ty Tr α mk)); [rewrite (dyn_vmty Tr α mk ty vw x xc HM); exact Hal|].
+    rewrite dyn_pmeta /pm_vt_own /= right_id /vt_own /= Hm. iSplit; [iPureIntro; apply ty_mty_wf|].
+    iExists ps. by rewrite /ty_bsize /ty_align.
+  Qed.
 End dyn_of.
 
 (** ** The closedness and the substitutions of a method call through a trait object *)
@@ -245,7 +257,7 @@ Section dyn_rules.
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ #Own".
     have Hw0 := Hw. rewrite -ty_val_eq in Hw. apply syn_val_at_loc_gen in Hw as (-> & Hl & Hn).
     destruct d as [|d']; [done|].
-    iPoseProof "Own" as "Own'". iDestruct "Own'" as "(%Hvv & _ & Shr)".
+    iPoseProof "Own" as "Own'". iDestruct "Own'" as "(%Hvv & _ & _ & Shr)".
     iDestruct "Shr" as (ℭ ty vw xc) "((((%ps & Hvt & _) & _) & _) & %M & _)".
     destruct M as (_ & Hm & _ & _).
     wp_bind (UnOp MetaOp _).
@@ -278,7 +290,7 @@ Section dyn_rules.
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ #Own".
     have Hw0 := Hw. rewrite -ty_val_eq in Hw. apply syn_val_at_loc_gen in Hw as (-> & Hl & Hn).
     destruct d as [|d']; [done|].
-    iPoseProof "Own" as "Own'". iDestruct "Own'" as "(_ & _ & Shr)".
+    iPoseProof "Own" as "Own'". iDestruct "Own'" as "(_ & _ & _ & Shr)".
     iDestruct "Shr" as (ℭ ty vw xc) "(I & %M & _)".
     iDestruct (dyn_impl_vtable with "I") as (ps) "Hvt"; [done|].
     wp_bind (UnOp MetaOp _).
@@ -320,7 +332,8 @@ Section dyn_rules.
     eapply (tac_wp_pure []); [apply (pure_mk_tuple [VPtr l; VPtr vt])|done|tc_solve|].
     simpl. iApply wp_value.
     iEval (rewrite /= vbytes_frz_sized own_blk_sized ?own_al_sized ty_vsize_sized ty_vvalid_sized) in "Own".
-    iDestruct "Own" as "(Bytes & [Free %Hv] & Gho)".
+    iDestruct "Own" as "(Bytes & (Free & %Hv & #Vp) & Gho)".
+    iDestruct (vptr_ok_salign with "Vp") as %Hal.
     iAssert ⌜is_Some (ty.(ty_fval) xc)⌝%I as %Hfv.
     { iDestruct "Bytes" as "[_ (%R & %fv & _ & %HB & _)]". destruct HB as (_ & _ & ?).
       iPureIntro. by eexists. }
@@ -334,7 +347,8 @@ Section dyn_rules.
     rewrite /= (dyn_vbytes_frz Tr α mk ty vw xd xc) // own_blk_unsized; [|intros H; exact H].
     rewrite own_al_vmty /ty_vvalid /= /ty_vsize (dyn_vmty Tr α mk ty vw xd xc HM).
     iFrame "Bytes Free".
-    iSplit; [done|].
+    iSplitR; [iSplit; [done|iApply (vt_impl_vptr_ok Tr α mk ty vw xd xc with "Vt");
+      [done|by rewrite ty_align_eq]]|].
     iNext. iSplit; [iPureIntro; simpl; lia|]. iExists ℭ, ty, vw, xc. iSplitR "Gho"; [|by iSplit].
     iFrame "Vt Hα' HE'". iPureIntro. done.
   Qed.
@@ -377,7 +391,8 @@ Section dyn_rules.
     have [-> Hvt] : wq = VPtr vt ∧ ptr_valid vt.
     { rewrite -ty_val_eq in Hwq. by apply syn_val_at_loc in Hwq. }
     destruct d as [|d]; [done|].
-    iDestruct "Own" as "(%Hv & #Bytes & #Shr)".
+    iDestruct "Own" as "(%Hv & #Vp & #Bytes & #Shr)".
+    iDestruct (vptr_ok_salign with "Vp") as %Hal.
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [solve_ndisj|]. iIntros "£ _".
     iDestruct (lc_weaken (S d + 1) with "£") as "£"; [rewrite /advance_credits; nia|].
     iDestruct (vbytes_grd_trans_r with "Alv Bytes") as "BytesL".
@@ -395,6 +410,7 @@ Section dyn_rules.
     rewrite /= /by_succ. iSplit.
     { iPureIntro. rewrite ty_vvalid_unsized; [|intros H; exact H]. rewrite Hvs.
       rewrite ty_vvalid_sized in Hv. by split. }
+    iSplit; [iApply (vt_impl_vptr_ok Tr α mk ty vw xd xc with "Vt"); [done|by rewrite ty_align_eq]|].
     iSplit.
     - rewrite /shr_ty_own /vbytes_grd. iDestruct "Bytes" as "[_ (%fbs & G)]". iSplit.
       { iPureIntro. rewrite ty_vvalid_unsized; [|intros H; exact H]. rewrite Hvs.
@@ -420,7 +436,7 @@ Section dyn_rules.
     rewrite -ty_val_eq in Hw. apply syn_val_box_gen in Hw as (-> & Hl & Hn).
     cbn [fst snd] in Hn, Hp |- *.
     destruct d as [|d]; [done|]. iEval (rewrite /=) in "Own".
-    iDestruct "Own" as "(Bytes & [Free %Hvv] & Gho)".
+    iDestruct "Own" as "(Bytes & (Free & %Hvv & _) & Gho)".
     wp_bind (UnOp MetaOp _).
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [solve_ndisj|]. iIntros "£ _".
     iDestruct (lc_weaken (1 + 1) with "£") as "(£1 & £2)"; [rewrite /advance_credits; nia|].
@@ -481,7 +497,7 @@ Section dyn_rules.
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ #Own".
     rewrite -ty_val_eq in Hw. apply syn_val_at_loc_gen in Hw as (-> & Hl & Hn).
     destruct d as [|d']; [done|].
-    iDestruct "Own" as "(%Hvv & #Bytes & Shr)".
+    iDestruct "Own" as "(%Hvv & #Vpd & #Bytes & Shr)".
     iDestruct "Shr" as (ℭ ty vw xc) "(#Im & %M & %d0 & %g0 & %Hle & #Shr)".
     iDestruct "Im" as "(#Vt & #Hα & #HE & %Hs & %Hy & _)".
     iDestruct "Vt" as "[(%ps & #Hvt & #Ms) #Pin]".
@@ -541,6 +557,10 @@ Section dyn_rules.
       { rewrite ty_vvalid_sized. move: Hvv. rewrite ty_vvalid_unsized; [|intros H; exact H].
         rewrite Hvs. by intros []. }
       rewrite /= /by_succ. iSplit; [done|]. iSplit.
+      { iDestruct (vptr_ok_aligned (dyn_ty Tr α mk) with "Vpd") as %Ha.
+        rewrite (dyn_vmty Tr α mk ty vw x xc M) in Ha.
+        rewrite (vptr_ok_sized (𝔄:=ℭ) l xc); [|exact (proj1 M)]. rewrite -(ty_align_eq ty). by iPureIntro. }
+      iSplit.
       - rewrite /shr_ty_own /vbytes_grd. iDestruct "Bytes" as "[_ (%fbs & G)]". iSplit; [done|].
         iExists fbs. rewrite vbytes_frz_sized -(dyn_vbytes_frz Tr α mk ty vw x xc) //.
       - iApply (ty_shr_depth_mono with "Shr"); lia. }
@@ -585,7 +605,7 @@ Section dyn_rules.
     have ? := letcalldyn_closed b i ql e _ _.
     iDestruct (tctx_val_elim with "p") as (vp Hp w D [-> Hw]) "[#⧖ Uniq]".
     rewrite -ty_val_eq in Hw. apply syn_val_uniq_bor_gen in Hw as (-> & Hl & _).
-    iDestruct "Uniq" as "(#Incl & %Hvv & [%Hle1 %Hle2] & Body)".
+    iDestruct "Uniq" as "(#Incl & %Hvv & #Vp & [%Hle1 %Hle2] & Body)".
     wp_bind p. iApply (wp_wand with "[]"); [by iApply wp_eval_path|]. iIntros (? ->).
     rewrite dyn_pmeta /=. wp_let. rewrite letcalldyn_subst_p //.
     have ? := letcalldyn_closed_m (VTuple [VPtr l; VPtr (dyn_vt x)]) b ql e _ _.
@@ -720,7 +740,11 @@ Section dyn_rules.
         rewrite Hvs. by intros []. }
       rewrite tctx_val_val. iExists D. iFrame "⧖". iSplit.
       { iPureIntro. rewrite -ty_val_eq. by apply syn_val_uniq_bor. }
-      iFrame "Body". iSplit; [|iPureIntro; split; [done|lia]].
+      iAssert (vptr_ok l xc) as "#Vpc".
+      { iDestruct (vptr_ok_aligned (dyn_ty Tr α mk) with "Vp") as %Ha.
+        rewrite (dyn_vmty Tr α mk ty vw x xc M) in Ha.
+        rewrite (vptr_ok_sized (𝔄:=ℭ) l xc); [|exact (proj1 M)]. rewrite -(ty_align_eq ty). by iPureIntro. }
+      iFrame "Body Vpc". iSplit; [|iPureIntro; split; [done|lia]].
       iApply (llftl_incl_trans with "Incl"). iApply (llftl_incl_trans with "[] Hα").
       iApply llftl_intersect_incl_l. }
     rewrite /typed_body.

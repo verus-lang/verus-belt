@@ -58,7 +58,7 @@ Section res_leaf.
     rewrite /= /res_bleafb.
     iIntros "(%x & %fbs & -> & %Ht & Pt & Gho)". destruct y as [[[[[l0 x0] ξi] d0] g0] idx].
     iDestruct (lc_weaken m with "£") as "£"; [rewrite /advance_credits; nia|].
-    iMod (lc_fupd_elim_laterN with "£ Gho") as (d' g' [??]) "(#In & %Hvr & %Hle & Gho)". have Hvr0 := Hvr. rewrite ty_vvalid_sized in Hvr0.
+    iMod (lc_fupd_elim_laterN with "£ Gho") as (d' g' [??]) "(#In & %Hvr & #Vp & %Hle & Gho)". have Hvr0 := Hvr. rewrite ty_vvalid_sized in Hvr0.
     iAssert (|={⊤}=> G ∗ vbytes_shr κ 1 ty l0 x0 ∗ ty.(ty_shr) κ x0 d0 g0 tid)%I
       with "[G Gho]" as ">(G & #Gp & #Shr)".
     { iDestruct "Gho" as "[Body|($ & $ & _)]"; [|done].
@@ -73,7 +73,7 @@ Section res_leaf.
     iSplit; [done|]. iSplit; [done|]. rewrite /ofty_owned_atb.
     rewrite bkfrz_uniq_bor_gen bkfrz_at_loc_gen /=. iFrame "Pt".
     iApply bi.laterN_intro. destruct d as [|d]; [lia|]. simpl.
-    rewrite ty_vvalid_sized shr_ty_own_sized. iSplit; [done|]. iSplit.
+    rewrite ty_vvalid_sized shr_ty_own_sized. iSplit; [done|]. iSplit; [done|]. iSplit.
     - iApply (bytes_grd_later_mono with "Gp"). lia.
     - iApply (ty_shr_depth_mono with "Shr"); lia.
   Qed.
@@ -202,7 +202,7 @@ Section res_conv_uniq.
     iIntros (Hns Alv tid post mask iκs [x []])
       "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [(%v & %Hp & Own) _] Obs".
     destruct x as [[[l bs0] x₀] ζm].
-    iDestruct "Own" as (Hwf D d g) "(#⧖ & ⧗ & -> & %Hvr & %Hle & Fr & Own)".
+    iDestruct "Own" as (Hwf D d g) "(#⧖ & ⧗ & -> & %Hvr & Vp & %Hle & Fr & Own)".
     have HwK : PctxSwf K by apply (pctx_swf_of_wf_ns (POwn n K) (OfRes _) (λ H, H) Hwf).
     have ? : Sized 𝔄 := pctx_root_sized K ltac:(done) (pctx_no_sum_sstep K Hns) (pctx_no_sum_ntail K Hns).
     have Hsz := lty_size_plug_retype K (OfRes (&uniq{κ} ty)) (ShrLty (OfTy ty) κ) Hns
@@ -239,7 +239,9 @@ Section res_conv_uniq.
     iExists D, d, g.
     rewrite (lty_num_receipts_plug_retype K (OfRes (&uniq{κ} ty)) (ShrLty (OfTy ty) κ)) //.
     rewrite oroot_val_sized oroot_ok_sized oroot_fr_sized.
-    iFrame "⧖ ⧗ Fr". iSplit; [done|]. iSplit; [done|]. iSplit; [done|].
+    iFrame "⧖ ⧗ Fr". iSplit; [done|]. iSplit; [done|].
+    iSplit. { iEval (rewrite vptr_ok_Sized -Hal) in "Vp". rewrite vptr_ok_Sized. iExact "Vp". }
+    iSplit; [done|].
     have ? : PctxSwf (pctx_retype K (at_locₛ 𝔅)) := pctx_swf_c_retype K _ Hns.
     rewrite lty_rfn_plug pctx_get_reset.
     rewrite (_: lty_size (OfRes (&uniq{κ} ty)) = lty_size (ShrLty (OfTy ty) κ)); [|done].
@@ -305,7 +307,7 @@ Section res_sum.
     iIntros (tid [x xl] mask post iκs) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I C /=[Tp T] #Obs".
     destruct x as [[[l bs0] x₀] ζm].
     rewrite /tctx_elt_interp.
-    iDestruct "Tp" as (v Hp Hwf D d g) "(#⧖ & ⧗p & -> & %Hvr & %Hle & Fr & Own)".
+    iDestruct "Tp" as (v Hp Hwf D d g) "(#⧖ & ⧗p & -> & %Hvr & Vp & %Hle & Fr & Own)".
     have HwK : PctxSwf K by apply (pctx_swf_of_wf_ns (POwn n K) (OfRes _) (λ H, H) Hwf).
     rewrite oroot_val_sized in Hp.
     have ?: Closed [] (pctx_expr K p).
@@ -343,7 +345,7 @@ Section res_sum.
     iExists D, d, g. iFrame "⧖".
     rewrite oroot_val_sized.
     rewrite (lty_num_receipts_plug_eq K (OfRes (enum_ty EL tyl)) (SumLty EL tyl j (OfRes (tyl +!! j)))) //.
-    iFrame "⧗p Fr". iSplit; [done|]. iSplit; [done|]. iSplit; [done|].
+    iFrame "⧗p Fr Vp". iSplit; [done|]. iSplit; [done|]. iSplit; [done|].
     rewrite lty_rfn_plug -Hy lty_rfn_sum_in.
     iDestruct (res_sum_bown (iv:=pctx_hinv K false) bkh (pctx_mode K 1) tyl j a with "[$Pt1 $Gho1]")
       as (tπh' Hb' Hm') "H".

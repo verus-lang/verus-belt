@@ -143,18 +143,18 @@ Section puniq.
     - iIntros "_". iPureIntro. done.
     - iIntros "Ptrs". iDestruct (IHK with "Ptrs") as %IH. iPureIntro. intros Hl.
       apply IH. by apply struct_field_vbound.
-    - iIntros "(_ & [%Hv _] & Ptrs)". iDestruct (IHK with "Ptrs") as %IH. iPureIntro.
+    - iIntros "(_ & %Hv & _ & Ptrs)". iDestruct (IHK with "Ptrs") as %IH. iPureIntro.
       intros _. by apply IH.
     - iIntros "Ptrs". iDestruct (IHK with "Ptrs") as %IH. iPureIntro. intros Hl.
       have Hl' : ptr_valid_range (l +ₗ enum_off EL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)).
       { eapply ptr_valid_range_shift; [done|]. apply enum_off_bound. }
       apply IH. rewrite syn_vbsize_sized; [done|]. eapply ptr_valid_range_sized.
       rewrite /psum_proj_or. exact Hl'.
-    - iIntros "(_ & [%Hv _] & Ptrs)". iDestruct (IHK with "Ptrs") as %IH. iPureIntro.
+    - iIntros "(_ & [%Hv _] & _ & Ptrs)". iDestruct (IHK with "Ptrs") as %IH. iPureIntro.
       intros _. by apply IH.
-    - iIntros "(_ & %Hv & Ptrs)". iDestruct (IHK with "Ptrs") as %IH. iPureIntro.
+    - iIntros "(_ & %Hv & _ & Ptrs)". iDestruct (IHK with "Ptrs") as %IH. iPureIntro.
       intros _. by apply IH.
-    - iIntros "(_ & %Hv & Ptrs)". iDestruct (IHK with "Ptrs") as %IH. iPureIntro.
+    - iIntros "(_ & %Hv & _ & Ptrs)". iDestruct (IHK with "Ptrs") as %IH. iPureIntro.
       intros _. by apply IH.
     - iIntros "(%Hk & Ptrs)". iDestruct (IHK with "Ptrs") as %IH. iPureIntro. intros Hl.
       try destruct Hk as [_ Hk].
@@ -186,8 +186,32 @@ Section puniq.
     rename select (PctxVRoot K) into HR. rename select (PctxNoShr K) into HS. iIntros "P".
     iDestruct (pctx_vbptrs_vptrs with "P") as "P".
     destruct K as [| |𝔅 𝔄' n' K| |𝔅 𝔄' κ K|𝔅 𝔄' κ K|𝔅 𝔄' κ K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka]; try done;
-      simpl; iDestruct "P" as "[[%Hv _] P]"; iDestruct (pctx_ptrs_hvalid with "P") as %H;
-      iPureIntro; by apply H.
+      simpl; iDestruct "P" as "(%Hv & _ & P)"; iDestruct (pctx_ptrs_hvalid with "P") as %H;
+      iPureIntro; apply H; first [exact Hv|exact (proj1 Hv)].
+  Qed.
+
+  (** The referent of the last pointer step, a unique borrow whose referent is the hole, has the
+      alignment and the vtables of the hole ([vptr_ok]). *)
+  Lemma pctx_ptrs_uend_vptr {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ n x l :
+    pctx_uend K = Some κ →
+    pctx_ptrs K n x l -∗ vptr_ok (pctx_loc K n x l) (pctx_get K x).
+  Proof.
+    induction K in x, l |- *; simpl; try done; intros Hu;
+      try (iIntros "Ptrs"; by iApply IHK); try (iIntros "(_ & Ptrs)"; by iApply IHK);
+      try (iIntros "(_ & _ & Ptrs)"; by iApply IHK); try (iIntros "(_ & _ & _ & Ptrs)"; by iApply IHK).
+    destruct K; simpl in *; [by iIntros "(_ & _ & $ & _)"|..];
+      iIntros "(_ & _ & _ & Ptrs)"; by iApply IHK.
+  Qed.
+
+  Lemma pctx_vbptrs_uend_vptr {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} κ n x bss :
+    pctx_uend K = Some κ →
+    pctx_vbptrs K n x bss -∗ vptr_ok (pctx_vloc K n x) (pctx_get K x).
+  Proof.
+    rename select (PctxVRoot K) into HR. iIntros (Hu) "P".
+    iDestruct (pctx_vbptrs_vptrs with "P") as "P". revert Hu.
+    destruct K as [| |𝔅 𝔄' n' K| |𝔅 𝔄' κ' K|𝔅 𝔄' κ' K|𝔅 𝔄' κ' K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka]; try done; simpl;
+      intros Hu; try (destruct K; [by iDestruct "P" as "(_ & $ & _)"|..]);
+      iDestruct "P" as "(_ & _ & P)"; by iApply (pctx_ptrs_uend_vptr with "P").
   Qed.
 
   (** [vplace_uconv K κx lt lt' f]: a conversion of the hole of [K] from
@@ -681,19 +705,19 @@ Section puniq.
       node of the borrow is that of its pointer. *)
   Lemma uniq_ofty_unfold_bown {iv: bool} bk m {𝔄} (ty: type 𝔄) κ l' x ξi d' g' idx tπ d g tid l :
     ty_vvalid ty l' x →
-    time_ctx -∗ ⧗(2 + m) -∗
+    time_ctx -∗ vptr_ok l' x -∗ ⧗(2 + m) -∗
     ltype_obownb bk false false false iv (OfTy (&uniq{κ} ty)) m (lty_pat (OfTy (&uniq{κ} ty)))
       (inl (PlaceIn (𝔄:=uniq_borₛ 𝔄) (l', x, ξi, d', g', idx))) tπ d g tid l -∗
     ltype_obownb bk false false false iv (UniqLty (OfTy ty) κ) m (lty_pat (UniqLty (OfTy ty) κ))
       (inr (l', inl (PlaceIn x), ξi)) tπ d g tid l.
   Proof.
-    iIntros (Hvr) "#TIME ⧗ (%bπ & %Ht & %v & %fbs & -> & %Hb & B & Gho)".
+    iIntros (Hvr) "#TIME #Vp ⧗ (%bπ & %Ht & %v & %fbs & -> & %Hb & B & Gho)".
     rewrite /ofty_owned_atb bkfrz_uniq_bor_gen. iDestruct "B" as (bs ->) "Pt".
     rewrite /= /uniq_bnodeb /uown_t /= prfn_pmeta_inl /= prfn_wit_in.
     iExists (λ _, bt_leaf []).
     iSplitL "Pt"; [iExists bs; iFrame "Pt"; iPureIntro; intros π; by rewrite Ht Hb|].
-    iFrame "⧗ TIME". iSplit; [done|]. iSplitR; [by rewrite oincl_leaf utok_leaf left_id|]. iNext.
-    iDestruct "Gho" as "(#Incl & _ & %Hle & Body)".
+    iFrame "⧗ TIME Vp". iSplit; [done|]. iSplitR; [by rewrite oincl_leaf utok_leaf left_id|]. iNext.
+    iDestruct "Gho" as "(#Incl & _ & _ & %Hle & Body)".
     iSplitR; [done|].
     iExists d', g'. iSplit; [done|]. iSplitL; [|done]. iExists x, idx. iSplit; [done|].
     iSplit; [iPureIntro; split; [done|by eapply ty_vvalid_pm_valid]|]. done.
@@ -710,7 +734,7 @@ Section puniq.
     destruct (pctx_get K x) as [[[[[l' y] ξi'] d1] g1] idx'] eqn:Hy.
     iDestruct "H" as (bπ Ht v fbs -> Hb) "[Pt Gho]".
     iDestruct (lc_weaken mh with "£") as "£"; [lia|].
-    iMod (lc_fupd_elim_laterN with "£ Gho") as "(#Incl' & %Hvr1 & %Hle1 & Body1)".
+    iMod (lc_fupd_elim_laterN with "£ Gho") as "(#Incl' & %Hvr1 & #Vp1 & %Hle1 & Body1)".
     iDestruct "Body1" as (κp' γ') "(#Inclp' & (Gh1 & Tok1) & ⧗1 & #Bor1)".
     iAssert (G &&{↑NllftG}&&> @[κ'])%I as "#Gκ'".
     { iApply (guards_transitive with "Gk"). iApply llftl_intersect_incl_r. }
@@ -722,9 +746,9 @@ Section puniq.
     rewrite big_sepL_singleton. iFrame "ξ'tok". iIntros "ξ'tok".
     iMod ("ξ'back" with "ξ'tok") as "[Tok1 $]". iModIntro.
     iDestruct (cumulative_time_receipt_mono (2 + mh) with "⧗") as "⧗"; [lia|].
-    iApply (uniq_ofty_unfold_bown bkh mh ty κ' l' y ξi' d1 g1 idx' tπh dh gh tid lh Hvr1 with "TIME ⧗").
+    iApply (uniq_ofty_unfold_bown bkh mh ty κ' l' y ξi' d1 g1 idx' tπh dh gh tid lh Hvr1 with "TIME Vp1 ⧗").
     iExists bπ. iSplit; [done|]. iExists _, fbs. iSplit; [done|]. iSplit; [done|]. rewrite Hy. iFrame "Pt".
-    iApply bi.laterN_intro. iFrame "Incl'". iSplit; [done|]. iSplit; [done|].
+    iApply bi.laterN_intro. iFrame "Incl' Vp1". iSplit; [done|]. iSplit; [done|].
     iExists κp', γ'. rewrite /uniq_bodyγ /uniq_tokγ. by iFrame "∗#".
   Qed.
 
@@ -765,7 +789,7 @@ Section puniq.
     iDestruct (vbytes_frz_pbrel with "Pt") as %Hpb.
     iEval (rewrite vbytes_frz_sized /v bytes_frz_uniq_bor_gen) in "Pt".
     iDestruct "Pt" as (bs ->) "Pt".
-    iDestruct "Gho" as "(#Incl' & %Hvr1 & %Hle1 & Body1)".
+    iDestruct "Gho" as "(#Incl' & %Hvr1 & #Vp1 & %Hle1 & Body1)".
     iDestruct "Body1" as (κp' γ') "(#Inclp' & (Gh1 & Tok1) & ⧗1 & #Bor1)".
     iMod (proph_idx_bor_gen_tok_acc with "LFT Hκ' Tok1 Bor1 H2") as "[ξ'tok ξ'back]";
       [solve_ndisj|].
@@ -797,7 +821,7 @@ Section puniq.
       { iApply proph_obs_true=> π. rewrite -Hden Hw. apply Hpb. }
       rewrite /= prfn_pmeta_inl prfn_wit_in /=. iExists (λ _, bt_leaf []).
       iSplitL "Pt". { iExists bs. by iFrame "Pt". }
-      iFrame "TIME Incl'". iSplit; [done|].
+      iFrame "TIME Incl' Vp1". iSplit; [done|].
       iSplitL "⧗". { iApply (cumulative_time_receipt_mono with "⧗"). lia. }
       iSplitR; [by rewrite oincl_leaf utok_leaf left_id|]. iExists d1, g1. iSplit; [done|]. rewrite /uown_t /=. iSplitL; [|done].
       iExists y, idx'. iSplit; [done|]. iSplit; [iPureIntro; split; [done|by eapply ty_vvalid_pm_valid]|].
@@ -830,7 +854,7 @@ Section puniq.
   Proof.
     have ?: Inhabited (~~𝔄) := populate x. have ?: Inhabited Idx := populate idx_dummy.
     rewrite /= /uniq_bnodeb /uown_t /= prfn_pmeta_inl /= prfn_wit_in.
-    iIntros "(%tπ' & (%bs & %Htπ & Pt) & %Hvr & $ & _ & _ & H)".
+    iIntros "(%tπ' & (%bs & %Htπ & Pt) & %Hvr & Vp & $ & _ & _ & H)".
     iDestruct "H" as "(Incl & %d' & %g' & Hle & [(%y & %idx & Hy & _ & Body) _])".
     iExists d', g', idx, (λ π, bt_bytes (tπ π)). iSplit; [done|].
     iExists _, (inr <$> bs). iSplit; [done|]. iSplit; [iPureIntro; intros π; by rewrite Htπ|].
@@ -888,7 +912,8 @@ Section puniq.
     iDestruct (ghost_var_agree with "Gh Gh'") as %(<- & <- & ->)%lstate_t_inj.
     iDestruct (cpd_contents_guarded with "Upd") as "Upd".
     iMod (guarded_upd_run with "Hty H2 Upd") as "(H2 & #⧖' & %t1' & _ & N)"; [set_solver|].
-    iDestruct "N" as (tπ') "(Pt & %Hvr2 & _ & _ & _ & #Incl' & %d2 & %g2 & %Hle2 & [C _])".
+    iDestruct "N" as (tπ') "(Pt & %Hvr2 & #Vp2 & _ & _ & _ & #Incl' & %d2 & %g2 & %Hle2 & [C _])".
+    iEval (rewrite prfn_wit_in /=) in "Vp2".
     iDestruct "C" as (y0 idx1 -> _) "Body1".
     set v' : ~~ (uniq_borₛ 𝔅) := (l', y, ξi', d2, g2, idx1).
     iDestruct "Pt" as (bs _) "Pt".
@@ -901,7 +926,7 @@ Section puniq.
     iMod (fupd_mask_mono with "(Close [] [Gh' Pt Body1] [Tf])") as (idx2) "(Tok & #Bor' & H1)";
       [solve_ndisj|by iApply uniq_pc_upd_cellπ| | |].
     { iApply (uniq_gbody_triv_close _ _ _ _ _ _ (inr <$> bs) with "Gh'"); [by intros|by intros|].
-      iApply uniq_payload_at_intro_later. iNext. iFrame "⧖' Pt Incl' Body1".
+      iApply uniq_payload_at_intro_later. iNext. iFrame "⧖' Pt Incl' Body1 Vp2".
       iPureIntro. split; [by rewrite prfn_wit_in in Hvr2|lia]. }
     { iIntros "!>" (c2 w2) "P". iModIntro. iNext. iRight. iFrame. }
     iMod (fupd_mask_mono with "(Back H1 H2)") as "G"; [done|].
@@ -1001,7 +1026,7 @@ Section puniq.
     iDestruct (lc_weaken mh with "£") as "£"; [lia|].
     iMod (lc_fupd_elim_laterN with "£ Gho") as "Gho".
     destruct dh as [|dh']; [done|].
-    iDestruct "Gho" as "(Pt' & [Fr' %Hvr'] & Gho)".
+    iDestruct "Gho" as "(Pt' & (Fr' & %Hvr' & #Vp) & Gho)".
     iAssert (▷ pm_vt_own (syn_pmeta y))%I as "#Vt". { iNext. by iApply ty_gho_own_pm_vt. }
     iDestruct (oroot_own_ty_frz_inv with "Pt' Fr' [//] Vt") as "(Pt' & %Hok & Fr')"; [exact Hsk|].
     rewrite bkfrz_box_gen. iDestruct "Pt" as (bp ->) "Pt".
@@ -1011,7 +1036,7 @@ Section puniq.
     iSplitR; [done|]. iIntros "_ !>". iFrame "G".
     rewrite /= /own_bnodeb /ptr_bcellb /bleaf /rofty_rel_b /rofty_owned_at /prfn_pmeta !prfn_wit_in.
     iExists (λ _, bt_leaf bs). iSplitL "Pt"; [iExists bp; iFrame "Pt"; iPureIntro; intros π; by rewrite Ht Hb|].
-    iSplit; [done|]. iSplit; [done|].
+    iSplit; [done|]. iSplit; [done|]. iSplit; [done|].
     iSplitL "Fr'"; [by iApply bi.laterN_intro|].
     iSplit; [iPureIntro; intros π; by rewrite prfn_breg_in|].
     iSplit; [iPureIntro; intros π; rewrite bt_marks_leaf; apply bmark_ok_none|].
@@ -1173,7 +1198,7 @@ Section puniq.
     pctx_beval (PUniq κ K') (MLitV (ptr_value l pm)) b
       (if b then pctx_ptr K' #l else pctx_expr K' #l).
   Proof.
-    iIntros (Hb Hs Hmf Hln E n G x bss HE Hmu Hp) "G [% P]".
+    iIntros (Hb Hs Hmf Hln E n G x bss HE Hmu Hp) "G (% & Vp & P)".
     have Hmok := pctx_mok_lnend K' true false Hmu Hmf Hln Hs. rewrite eval_path_of_val in Hp. injection Hp as Hp.
     have -> := ptr_value_inj _ _ _ _ (f_equal MLitV Hp). destruct b.
     - iApply (wp_wand with "[G P]").
@@ -1266,6 +1291,7 @@ Section puniq.
     iDestruct (pctx_vbptrs_valid K _ with "P") as %HlK; [done|].
     iEval (simpl) in "H". iDestruct "H" as (bπ Htπ ? fbs -> Hb) "[Pt1 Gho1]".
     iDestruct (bytes_frz_length with "Pt1") as %Hfl.
+    iDestruct (bytes_frz_aligned with "Pt1") as %Hal1.
     (* The program: the address of the hole, or the pointer to it. *)
     iApply wp_fupd.
     iApply (wp_wand with "[P G']"); [iApply (Hev ⊤ G' x₀ _ HP with "G' P"); [done|by eapply pctx_mok_of_wf|done]|].
@@ -1339,6 +1365,7 @@ Section puniq.
     { iExists _. iSplit; [iPureIntro; split; [by rewrite (syn_pmeta_sized y sized)|rewrite -ty_val_eq; by eapply syn_val_uniq_bor_valid]|].
       iFrame "⧖".
       iSplit; [iApply "Incl"|]. iSplit; [by rewrite ty_vvalid_sized ty_bsize_eq|].
+      iSplit; [rewrite vptr_ok_Sized -(ty_align_eq ty); by iPureIntro|].
       iSplit; [iPureIntro; lia|]. iExists α, γζ. iFrame "∗#". iApply guards_refl. }
     iApply (vplace_at_close with "⧖ [⧗p ⧗e]"); [by apply (lty_wf_plug_leaf K (OfTy ty))|..].
     { iDestruct (cumulative_time_receipt_sep with "[$⧗p $⧗e]") as "⧗".
@@ -1677,6 +1704,7 @@ Section puniq.
     set lK := pctx_vloc K (lty_size (OfTy ty)) x₀.
     iDestruct (pctx_vbptrs_uend_valid K κ with "P") as %HlK; [done|].
     iDestruct (pctx_vbptrs_uend_vsized K κ with "P") as %Hvs; [done|].
+    iDestruct (pctx_vbptrs_uend_vptr K κ with "P") as "#Vpk"; [done|].
     iDestruct "H" as (? idx -> [_ Hpmv]) "Body".
     have Hv: ty_vvalid ty lK y by apply ty_vvalid_intro_vbsize.
     (* The program: the pointer to the hole, or its address. *)
@@ -1723,7 +1751,7 @@ Section puniq.
         destruct (decide (ptr_valid lK)); [|done].
         destruct (syn_pmeta y); [done|..]; destruct (decide _); naive_solver. }
       iFrame "⧖".
-      iSplit; [iApply "Incl"|]. iSplit; [done|].
+      iSplit; [iApply "Incl"|]. iSplit; [done|]. iSplit; [done|].
       iSplit; [iPureIntro; lia|]. iExists α, γζ. iFrame "∗#". iApply guards_refl. }
     iApply (vplace_at_close with "⧖ [⧗p ⧗e]"); [by apply (lty_wf_plug_leaf K (OfTy ty))|..].
     { iDestruct (cumulative_time_receipt_sep with "[$⧗p $⧗e]") as "⧗".
@@ -1852,10 +1880,10 @@ Section puniq.
   Proof.
     induction K in x, l |- *; simpl; intros Ht; try done;
       try (iIntros "Ptrs"; by iApply IHK); try (iIntros "(_ & Ptrs)"; by iApply IHK).
-    - iIntros "(Pt & [%Hv _] & Ptrs)". apply orb_prop in Ht as [Hf|Ht]; [|by iApply IHK].
+    - iIntros "(Pt & %Hv & _ & Ptrs)". apply orb_prop in Ht as [Hf|Ht]; [|by iApply IHK].
       iDestruct (ptr_bkcell_valid with "Pt") as %[_ Hpm]. iPureIntro.
       split; [by apply (pctx_fat_valid K true)|by rewrite (pctx_fat_pmeta K true)].
-    - iIntros "(Pt & [%Hv _] & Ptrs)". apply orb_prop in Ht as [Hf|Ht]; [|by iApply IHK].
+    - iIntros "(Pt & [%Hv _] & _ & Ptrs)". apply orb_prop in Ht as [Hf|Ht]; [|by iApply IHK].
       apply andb_prop in Hf as [_ Hf].
       iDestruct (ptr_bkcell_valid with "Pt") as %[_ Hpm]. iPureIntro.
       split; [by apply (pctx_fat_valid K true)|by rewrite (pctx_fat_pmeta K true)].
@@ -1868,9 +1896,9 @@ Section puniq.
   Proof.
     rename select (PctxVRoot K) into HR. intros Ht Hpm.
     destruct K as [| |𝔅 𝔄' n' K| |𝔅 𝔄' κ K|𝔅 𝔄' κ K|𝔅 𝔄' κ K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka]; try done; simpl in *.
-    - iIntros "[[%Hv _] P]". apply orb_prop in Ht as [Hf|Ht]; [|by iApply (pctx_ptrs_ltail_valid with "P")].
+    - iIntros "(%Hv & _ & P)". apply orb_prop in Ht as [Hf|Ht]; [|by iApply (pctx_ptrs_ltail_valid with "P")].
       iPureIntro. split; [by apply (pctx_fat_valid K true)|by rewrite (pctx_fat_pmeta K true)].
-    - iIntros "[[%Hv _] P]". apply orb_prop in Ht as [Hf|Ht]; [|by iApply (pctx_ptrs_ltail_valid with "P")].
+    - iIntros "([%Hv _] & _ & P)". apply orb_prop in Ht as [Hf|Ht]; [|by iApply (pctx_ptrs_ltail_valid with "P")].
       apply andb_prop in Hf as [_ Hf].
       iPureIntro. split; [by apply (pctx_fat_valid K true)|by rewrite (pctx_fat_pmeta K true)].
   Qed.
@@ -1897,7 +1925,7 @@ Section puniq.
     rename select (PctxVRoot K) into HR.
     intros Hh Hwf. have HN : PctxSwf K by apply (pctx_swf_of_wf K lt Hh Hwf). clear Hh Hwf.
     destruct K as [| |𝔅 𝔄' n K| |𝔅 𝔄' κ K| | | | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka]; try done; intros Hpm; rewrite /=.
-    - iDestruct 1 as (d g _ Hok _) "_". iPureIntro. apply oroot_ok_pm_valid in Hok. move: Hok.
+    - iDestruct 1 as (d g _ Hok) "_". iPureIntro. apply oroot_ok_pm_valid in Hok. move: Hok.
       rewrite -/(prfn_pmeta _) pctx_rfn_pmeta_get //;
         [by apply pctx_swf_c|by apply pctx_tpmok_c].
     - iDestruct 1 as (d g _) "(_ & %Hvr & _)". iPureIntro.
@@ -1956,6 +1984,7 @@ Section puniq.
     iEval (simpl) in "H". iDestruct "H" as (bπ Htπ ? fbs -> ? Hb) "[Pt1 Gho1]".
     iDestruct (vbytes_frz_vsize with "Pt1") as %Hsz.
     iDestruct (vbytes_frz_length with "Pt1") as %Hfl.
+    iAssert ⌜loc_aligned lK (mty_align (ty_vmty ty y))⌝%I as %Hal1; [by iDestruct "Pt1" as "[$ _]"|].
     have Hv: ty_vvalid ty lK y by apply fat_vvalid.
     (* The program: the fat pointer to the hole, or its address. *)
     iApply wp_fupd.
@@ -1964,6 +1993,8 @@ Section puniq.
     (* The new borrow. *)
     iDestruct (lc_weaken mh with "£k") as "£k"; [lia|].
     iMod (lc_fupd_elim_laterN with "£k Gho1") as "Gho1".
+    iDestruct (bi.persistent_entails_r _ _ (bi.wand_entails _ _ (ty_gho_own_pm_vt ty y _ _ _)) with "Gho1") as "[Gho1 #Vt1]".
+    iDestruct (vptr_ok_intro ty lK y Hal1 with "Vt1") as "#Vpk".
     (* The bytes of the referent: a witness of the constraint of the new variable. *)
     iDestruct (vbytes_frz_pbrel with "Pt1") as %Hpb.
     have Hinh := cbrel_inh_pbrel y fbs Hpb.
@@ -2037,7 +2068,7 @@ Section puniq.
         destruct (decide (ptr_valid lK)); [|done].
         destruct (syn_pmeta y); [done|..]; destruct (decide _); naive_solver. }
       iFrame "⧖".
-      iSplit; [iApply "Incl"|]. iSplit; [done|].
+      iSplit; [iApply "Incl"|]. iSplit; [done|]. iSplit; [done|].
       iSplit; [iPureIntro; lia|]. iExists α, γζ. iFrame "∗#". iApply guards_refl. }
     iApply (vplace_at_close K (UniqBlocked ty α) with "⧖ [⧗p ⧗e]"); [by apply (lty_wf_plug_leaf K (OfTy ty))|..].
     { iDestruct (cumulative_time_receipt_sep with "[$⧗p $⧗e]") as "⧗".

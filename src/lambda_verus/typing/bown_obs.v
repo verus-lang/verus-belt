@@ -902,7 +902,7 @@ Section bown_obs.
       try (exfalso; destruct k; by destruct Hu as [[] _]).
     - (* UniqLty *)
       destruct r as [lr|[[l' r'] ξi]]; [by iDestruct "H" as "[]"|].
-      iDestruct "H" as (tπ') "(B & _ & _ & _ & _ & C)". iDestruct "B" as (bs Hbs) "B".
+      iDestruct "H" as (tπ') "(B & _ & _ & _ & _ & _ & C)". iDestruct "B" as (bs Hbs) "B".
       rewrite ptr_vcell_atb_eq. iDestruct "B" as "(_ & %Hpv & _)".
       iAssert (▷^m ◇ prfn_mobs r')%I with "[C]" as "M".
       { iNext. iDestruct "C" as "(_ & %d' & %g' & _ & C)".
@@ -911,7 +911,7 @@ Section bown_obs.
       rewrite Hbs. apply (pbrel_uniq_bor_ptr _ l'). simpl. by rewrite Hm.
     - (* OwnPtrLty *)
       destruct r as [lr|[[l' bs0] r']]; [by iDestruct "H" as "[]"|].
-      iDestruct "H" as (tπ') "(B & _ & _ & _ & _ & _ & C)". iDestruct "B" as (bs Hbs) "B".
+      iDestruct "H" as (tπ') "(B & _ & _ & _ & _ & _ & _ & C)". iDestruct "B" as (bs Hbs) "B".
       rewrite ptr_vcell_atb_eq. iDestruct "B" as "(_ & %Hpv & _)".
       iDestruct (ltype_bown_own with "C") as "C".
       iApply bi.laterN_intro. iMod (ltype_own_fat_mobs with "C") as "M"; [done|]. iModIntro.
