@@ -23,6 +23,22 @@ User decisions (2026-12-18, second round):
   (candidate 1 of the open problem below), discharged by its callers via `lty_rfn_pmeta`;
   internal only.
 
+### Status (part 3)
+
+| Stage | Status |
+|---|---|
+| 1: internal alignment and vtable fact | done (commit `ac9a55d9`, full `make -j16` clean) |
+| 2: B1 (b) liveness premises | next; not started |
+| 3: B5, 4: B1 (a), 5: calling convention | not started |
+
+Stage 2 scope (measured): the read, move and memcpy rules (`type_read_place_instr`,
+`type_move_place_instr` in `place_own.v`, `type_memcpy_copy_place_instr`,
+`type_memcpy_move_place_instr` in `place_memcpy.v`) and the call rules (`type_letcall` in
+`function.v`, `type_letcall_ptr` in `fn_ptr.v`, `type_letcall_dyn_shr`/`_uniq` in
+`dyn_rules.v`) are used about 200 times in about 65 example files; each use gets the new
+premise `lctx_lft_alive E L (ty_lft ty)` (the projection read rules of
+`place_proj_rules.v` too, if they count as reads).
+
 ### Stage 1 (done: the internal alignment and vtable fact)
 
 The fact: `vptr_okm 𝔄 l pm := ⌜loc_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm))⌝ ∗
