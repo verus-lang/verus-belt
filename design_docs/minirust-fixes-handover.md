@@ -28,7 +28,7 @@ User decisions (2026-12-18, second round):
 | Stage | Status |
 |---|---|
 | 1: internal alignment and vtable fact | done (commit `ac9a55d9`, full `make -j16` clean) |
-| 2: B1 (b) liveness premises | next; not started |
+| 2: B1 (b) liveness premises | done for the read, move, memcpy and projection read rules; the call rules are open (see "Stage 2" below) |
 | 3: B5, 4: B1 (a), 5: calling convention | not started |
 
 Stage 2 scope (measured): the read, move and memcpy rules (`type_read_place_instr`,
@@ -38,6 +38,65 @@ Stage 2 scope (measured): the read, move and memcpy rules (`type_read_place_inst
 `dyn_rules.v`) are used about 200 times in about 65 example files; each use gets the new
 premise `lctx_lft_alive E L (ty_lft ty)` (the projection read rules of
 `place_proj_rules.v` too, if they count as reads).
+
+### Stage 2 (B1 (b): liveness premises)
+
+Done: the premise `lctx_lft_alive E L (ty_lft ty)` on
+- `type_read_place_instr` (`place_read.v`, after `Copy ty`), `type_move_place_instr`
+  (`place_own.v`, its only premise), `type_memcpy_copy_place_instr` (after `Copy ty`),
+  `type_memcpy_move_place_instr` (last), in `place_memcpy.v`;
+- the projection reads of `place_proj_rules.v` (they copy values): `type_read_proj_instr`,
+  `type_read_proj_ushrblk_instr`, `type_read_proj_ushrblk_exact_instr` (after `Copy ty`), and
+  the internal `read_proj_shr_instr`, `type_read_shr_root_ctx_instr`,
+  `type_read_shr_root_ctx_sized_instr`, which pass it to `type_read_place_instr`.
+The proofs do not use it yet (the semantics is unchanged until stage 4). All 196 uses in the
+examples are discharged by `solve_typing` (scripted edit: one more `solve_typing` goal).
+`typing/examples/dangling_ref_load.v` no longer type-checks (the read of `*b` needs `κ`
+alive after `κ` has ended) and is deleted (removed from `_CoqProject`).
+
+Not done: the validity lemma (a value of a type whose lifetimes are alive passes
+`check_ptr`) needs the pointer check of stage 4, and comes with it.
+
+Open (call rules, decision needed): `lctx_lft_alive E L (tyl_lft (fp x).(fp_ityl))` on
+`type_call`/`type_letcall` cannot be discharged by the calls of dangling drop functions
+(`FPlive`, `may_dangle`): `drop_box_glue_fn` (`typing/drop_box.v`, the call of the drop
+function of a generic `ty` through `&uniq_droppable{κ} ty`) and
+`examples/dangle.v` (`drop_box_ref_after_type`, an argument of type
+`&uniq_droppable{κ} (box_ty (&shr{α} i32t))` with nothing known about `α`). MiniRust checks
+only the outer pointer of an argument (a shallow validity), which there needs only `κ`.
+For functions with the implied bounds (`FP`), the premise is already implied by the existing
+ones: `fp_E` contains `ϝ ⊑ₑ α` for every lifetime `α` of the argument types, and the call
+proves it from `ϝ ⊑ₑ κ` for the local lifetimes `κ` of `L`, which are alive. Candidates:
+(1) no premise on the call rules (the argument values are loaded by the read and move rules,
+which have it, and the calling convention of stage 5 composes them); (2) the premise on the
+live lifetimes of the function (`κs` for `FPlive E κs …`, `tyl_lft ityl` for `FP`), a new
+definition on `fn_params`.
+
+### Stage 3 (B5): plan (not started)
+
+Scope (measured): `pe_addr` 97 uses in 17 files, `pe_ptr` 71/10, `pe_wp` 65/6,
+`pctx_vexpr` 291/71, `pctx_vptr` 172/37, `pctx_expr` 117/19, `pctx_place` 96/11.
+- Syntax: `PEDeref k (ols: option lay_strategy) q`: `None` for the root (`PEAt e`, MiniRust's
+  `Local` place, `aligned: true`), `Some (lm_strategy (syn_meta 𝔄'))` at the pointer steps of
+  `pctx_place`.
+- Programs: one evaluation `pe_place p` to `MkTuple [ptr; aligned]` (the pointer of `pe_ptr`
+  and a boolean); `aligned` is computed at each `PEDeref` with `Some ls` (`#al` compared with
+  the address for `LSSized`/`LSSlice`, `AlignOfOp ls` of the metadata for `LSDyn`/`LSTail`),
+  kept by the projections; `pe_addr`/`pe_ptr` become `Proj 0` of it (and the thin pointer);
+  the accesses (the typed `Load`, `Store`, `GetDiscr` of the place rules) run
+  `let: "p" := pe_place p in if aligned then <access at Proj 0 "p"> else stuck`; address-of
+  ignores it. To decide when starting: the check as a program wrapper (no `head_step`
+  change; the access steps keep their own alignment check) or as new head steps of
+  `Load`/`Store`/`GetDiscr` on a place value.
+- Proofs: `pe_wp` gets the obligation at each `PEDeref` with `Some ls`: `loc_aligned l al`
+  of the referent and, for a trait-object pointee, the vtable points-to of the metadata
+  (`AlignOfOp LSDyn` reads it, `wp_vt_align`); both come from `vptr_ok` (stage 1: in the
+  four `pctx_*ptrs` invariants, the guards `ptr_sgrd` and the nodes). Raw-pointer
+  permissions (`pptr.v`, `rptr.v`, `gsp_*`, `gmb_*`) need it as a premise or from their
+  points-to.
+- Printed changes (approved by the B5 decision): `place_expr`, `pe_addr`, `pe_ptr`,
+  `pctx_place`, the programs of the read, write, memcpy and discriminant rules, and the
+  section "Translation to MiniRust".
 
 ### Stage 1 (done: the internal alignment and vtable fact)
 

@@ -136,7 +136,7 @@ Section loops.
       tyapply typed_body_impl; last first.
       { tyseq (apply (type_uniq_to_vplace_instr _ _ _ vr α i32t)).
         tylet (apply (type_read_place_instr _ _ _ vr (PUniq α PHole) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]).
+          [by constructor|apply _|solve_typing|solve_typing]).
         iIntros (vv). simpl_subst.
         tyapply typed_body_tctx_incl.
         { eapply tctx_incl_trans; [apply (copy_val_tctx_incl i32t)|].

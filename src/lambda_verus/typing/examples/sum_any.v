@@ -135,7 +135,7 @@ Section sum_any_examples.
       tyapply typed_body_tctx_incl.
       { apply (tctx_unfold_oplace_struct _ _ vx n TL (PSum EL tyl 0%fin w0 PHole) +[i32t; boxt]). }
       tyapply type_let.
-      { apply (type_move_place_instr _ _ _ vx (K0 n) i32t). }
+      { apply (type_move_place_instr _ _ _ vx (K0 n) i32t); solve_typing. }
       { solve_typing. } { simpl. reflexivity. }
       iIntros (vx0). simpl_subst.
       tyapply typed_body_tctx_incl.
@@ -152,7 +152,7 @@ Section sum_any_examples.
       tyapply typed_body_tctx_incl.
       { apply (tctx_unfold_oplace_struct _ _ vx n UL (PSum EL tyl 1%fin w1 PHole) +[boxt; i32t]). }
       tyapply type_let.
-      { apply (type_move_place_instr _ _ _ vx (K1 n) i32t). }
+      { apply (type_move_place_instr _ _ _ vx (K1 n) i32t); solve_typing. }
       { solve_typing. } { simpl. reflexivity. }
       iIntros (vy). simpl_subst.
       tyapply typed_body_tctx_incl.

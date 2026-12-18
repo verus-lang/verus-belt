@@ -76,7 +76,7 @@ Section two_phase.
       iIntros (vr). simpl_subst.
       (* *s, in the first phase *)
       tylet (apply (type_read_place_instr _ _ _ vs (PUniq κ PHole) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]).
+          [by constructor|apply _|solve_typing|solve_typing]).
       iIntros (vb). simpl_subst.
       tyapply (type_newlft [ϝ]). iIntros (β).
       (* the activation: the borrow at the reserved pointer *)
@@ -231,7 +231,7 @@ Section two_phase.
           (OfTy i32t)); [done|by intros []|solve_typing]).
       iIntros (vr). simpl_subst.
       tylet (apply (type_read_place_instr _ _ _ vx (POwn 8 (PField PL +[OfTy i32t] PHole +[]))
-          (OfTy i32t) i32t static); [by constructor|apply _|solve_typing]).
+          (OfTy i32t) i32t static); [by constructor|apply _|solve_typing|solve_typing]).
       iIntros (va). simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr va i32t). apply resolve_just. }
       { solve_typing. } { reflexivity. }
@@ -259,7 +259,7 @@ Section two_phase.
       { apply (unblock_tctx_oplace _ _ _ (PField PL +[OfTy i32t] PHole +[]) i32t); [solve_typing|].
         apply unblock_tctx_nil. }
       tylet (apply (type_read_place_instr _ _ _ vx (POwn 8 (PField PL +[OfTy i32t] PHole +[])) (OfTy i32t) i32t
-          static); [by constructor|apply _|solve_typing]).
+          static); [by constructor|apply _|solve_typing|solve_typing]).
       iIntros (vv). simpl_subst.
       tyseq (apply (type_drop_oplace_instr _ _ _ vx 8 8 (StructLty PL +[OfTy i32t; OfTy i32t])
           (const (const True))); [done|done|done|done|apply lty_resolve_just]).
@@ -334,7 +334,7 @@ Section two_phase.
       { apply (unblock_tctx_oplace _ _ _ PHole i32t); [solve_typing|].
         apply unblock_tctx_nil. }
       tylet (apply (type_read_place_instr _ _ _ vx (POwn 4 PHole) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]).
+          [by constructor|apply _|solve_typing|solve_typing]).
       iIntros (vv). simpl_subst.
       tyseq (apply (type_drop_oplace_instr _ _ _ vx 4 4 (OfTy i32t) (const (const True)));
           [done|done|done|done|apply lty_resolve_just]).
@@ -563,7 +563,7 @@ Section two_phase.
       (* r.1 *)
       tyapply type_let.
       { eapply (type_read_proj_instr _ _ _ vx (POwn 8 PHole) (ShrBlocked (OfTy Pt) β) [PjField 1] Pt);
-          [rewrite /Pt; solve_proj_rd|apply _|solve_proj_skips; done|rewrite /lty_num_skips /=; lia]. }
+          [rewrite /Pt; solve_proj_rd|apply _|solve_typing|solve_proj_skips; done|rewrite /lty_num_skips /=; lia]. }
       { solve_typing. } { reflexivity. }
       iIntros (vn). simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr vr (&shr{β} Pt)). apply resolve_just. }
@@ -596,7 +596,7 @@ Section two_phase.
       { apply (unblock_tctx_oplace _ _ _ (PField PL +[] PHole +[OfTy i32t]) i32t); [solve_typing|].
         apply unblock_tctx_nil. }
       tylet (apply (type_read_place_instr _ _ _ vx (POwn 8 (PField PL +[] PHole +[OfTy i32t])) (OfTy i32t) i32t
-          static); [by constructor|apply _|solve_typing]).
+          static); [by constructor|apply _|solve_typing|solve_typing]).
       iIntros (vv). simpl_subst.
       tyseq (apply (type_drop_oplace_instr _ _ _ vx 8 8 (StructLty PL +[OfTy i32t; OfTy i32t])
           (const (const True))); [done|done|done|done|apply lty_resolve_just]).
@@ -668,7 +668,7 @@ Section two_phase.
       tyapply type_let.
       { eapply (type_read_proj_instr _ _ _ vm (POwn PTR_SIZE PHole) (ShrBlocked (OfTy (&uniq{κ} i32t)) β)
           [PjDeref] (&uniq{κ} i32t));
-          [solve_proj_rd|apply _|solve_proj_skips; done|rewrite /lty_num_skips /=; lia]. }
+          [solve_proj_rd|apply _|solve_typing|solve_proj_skips; done|rewrite /lty_num_skips /=; lia]. }
       { solve_typing. } { reflexivity. }
       iIntros (vn). simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr vr (&shr{β} (&uniq{κ} i32t))). apply resolve_just. }

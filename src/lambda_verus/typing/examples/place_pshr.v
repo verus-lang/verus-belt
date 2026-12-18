@@ -60,7 +60,7 @@ Section place_pshr.
           (ShrLty (StructLty PL +[OfTy i32t; OfTy i32t]) β)); [done|done|by intros|solve_lty_wf_to]. }
       (* ( **x).1 *)
       tylet (apply (type_read_place_instr _ _ _ vx (PShr α (PShr β (PField PL +[OfTy i32t] PHole +[])))
-          (OfTy i32t) i32t static); [by split|apply _|solve_typing]).
+          (OfTy i32t) i32t static); [by split|apply _|solve_typing|solve_typing]).
       iIntros (vv). simpl_subst.
       (* drop x *)
       tyapply typed_body_tctx_incl. { eapply tctx_incl_tail. apply tctx_drop_vplace_shr. }
@@ -110,7 +110,7 @@ Section place_pshr.
       (* *( **b).1 *)
       tylet (apply (type_read_place_instr _ _ _ vb
           (POwn PTR_SIZE (PShr α (PField BL +[OfTy i32t] (POwn 4 PHole) +[]))) (OfTy i32t) i32t static);
-          [by split|apply _|solve_typing]).
+          [by split|apply _|solve_typing|solve_typing]).
       iIntros (vv). simpl_subst.
       (* drop b *)
       tyapply type_seq.
@@ -186,7 +186,7 @@ Section place_pshr.
         tyapply type_let.
         { apply (type_read_place_instr _ _ _ vb
             (POwn PTR_SIZE (PShr α (PSum OL +[(); i32t]%T 1%fin 0%Z PHole))) (OfTy i32t) i32t static);
-            [by split|apply _|solve_typing]. }
+            [by split|apply _|solve_typing|solve_typing]. }
         { solve_typing. } { simpl. reflexivity. }
         iIntros (vv). simpl_subst.
         tyapply type_seq.

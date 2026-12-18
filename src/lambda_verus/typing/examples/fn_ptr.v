@@ -217,7 +217,7 @@ Section fn_ptr_examples.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
       tylet (apply (type_read_place_instr _ _ _ vb (POwn PTR_SIZE PHole) (OfTy (fn_ptr_ty fz))
-          (fn_ptr_ty fz) static); [by constructor|apply _|solve_typing]).
+          (fn_ptr_ty fz) static); [by constructor|apply _|solve_typing|solve_typing]).
       iIntros (vf). simpl_subst.
       tyseq (apply (type_drop_oplace_instr _ _ _ vb PTR_SIZE (Z.of_nat PTR_SIZE) (OfTy (fn_ptr_ty fz))
           (const (const True))); [done|done|done|done|apply lty_resolve_just]).
@@ -296,7 +296,7 @@ Section fn_ptr_examples.
         tyapply type_let.
         { apply (type_read_place_instr _ _ _ vo
             (POwn PTR_SIZE (PSum null_niche_layout +[(); fn_ptr_ty fz]%T 1%fin fz_dflt PHole))
-            (OfTy (fn_ptr_ty fz)) (fn_ptr_ty fz) static); [by constructor|apply _|solve_typing]. }
+            (OfTy (fn_ptr_ty fz)) (fn_ptr_ty fz) static); [by constructor|apply _|solve_typing|solve_typing]. }
         { solve_typing. } { simpl. reflexivity. }
         iIntros (vf). simpl_subst.
         tyseq (apply (type_drop_oplace_instr _ _ _ vo PTR_SIZE (Z.of_nat PTR_SIZE)

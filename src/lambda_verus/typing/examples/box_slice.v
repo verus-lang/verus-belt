@@ -90,7 +90,7 @@ Section box_slice.
       tyapply type_let.
       { rewrite -Kel_vexpr.
         apply (type_read_place_instr _ _ _ vb (Kel vi) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]. }
+          [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vr). simpl_subst.
       (* b[i] = v *)

@@ -83,7 +83,7 @@ Section polonius.
       tyseq (apply (type_uniq_to_vplace_instr _ _ _ vr κ i32t)).
       tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (PUniq κ PHole) (OfTy i32t) i32t static);
-          [simpl; apply lty_rleaf_ofty|apply _|solve_typing]. }
+          [simpl; apply lty_rleaf_ofty|apply _|solve_typing|solve_typing]. }
       { simpl. solve_typing. } { simpl. reflexivity. }
       iIntros (vv). simpl_subst.
       tyapply typed_body_tctx_incl.
@@ -233,7 +233,7 @@ Section polonius.
         - (* Some(v): v moved out, t forgotten; 'b made eternal, v coerced to 'a, x given up *)
           simpl.
           tylet (apply (type_move_place_instr _ _ _ vt
-            (POwn n (PSum RL +[(); &uniq{κ} i32t]%T 1%fin inhabitant PHole)) (&uniq{κ} i32t))).
+            (POwn n (PSum RL +[(); &uniq{κ} i32t]%T 1%fin inhabitant PHole)) (&uniq{κ} i32t)); solve_typing).
           iIntros (vv). simpl_subst.
           tyseq (apply (type_forget_oplace_uninit_instr _ _ _ vt n PHole
             (SumLty RL +[(); &uniq{κ} i32t]%T 1%fin (Moved (&uniq{κ} i32t)))); [done|solve_lty_forget]).

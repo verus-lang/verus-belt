@@ -83,7 +83,7 @@ Section array.
       (* let v = x[1] *)
       tylet (apply (type_read_place_instr _ _ _ vx
           (POwn 12 (PFieldIndex 3 i32ₛ +[OfTy i32t] PHole +[OfTy i32t])) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]).
+          [by constructor|apply _|solve_typing|solve_typing]).
       iIntros (vv). simpl_subst.
       (* &mut x[2] *)
       tyapply (type_newlft []). iIntros (β).
@@ -179,7 +179,7 @@ Section array.
       simpl.
       (* move x[0] out *)
       tylet (apply (type_move_place_instr _ _ _ vx
-          (POwn (syn_bsize Bₛ) (PFieldIndex 2 bxₛ +[] PHole +[OfTy boxt])) boxt)).
+          (POwn (syn_bsize Bₛ) (PFieldIndex 2 bxₛ +[] PHole +[OfTy boxt])) boxt); solve_typing).
       iIntros (vz). simpl_subst.
       (* x[0] = y *)
       tyseq (eapply (type_write_place_instr _ _ _ vx vy
@@ -250,7 +250,7 @@ Section array.
       (* s.a *)
       tylet (apply (type_read_place_instr _ _ _ vs
           (POwn 12 (PField SL +[] PHole +[StructLty (array_lay 2 i32ₛ) +[OfTy i32t; OfTy i32t]]))
-          (OfTy i32t) i32t static); [by constructor|apply _|solve_typing]).
+          (OfTy i32t) i32t static); [by constructor|apply _|solve_typing|solve_typing]).
       iIntros (va). simpl_subst.
       (* s.b[0] = s.a *)
       tyseq (eapply (type_write_place_instr _ _ _ vs va
@@ -354,7 +354,7 @@ Section array.
   Proof.
     intros Kd Ks. apply (type_memcpy_copy_place_instr _ _ _ px py Kd (OfTy i32t) Kd (pctx_set Kd)
       (λ _ _, True) Ks (OfTy i32t) i32t static);
-      [by apply pctx_wty_same|apply resolve_just|solve_typing|by constructor|apply _|solve_typing].
+      [by apply pctx_wty_same|apply resolve_just|solve_typing|by constructor|apply _|solve_typing|solve_typing].
   Qed.
 
   (** Dropping a box of an unfolded [[Box<i32>; 2]]: the boxes of the elements are freed

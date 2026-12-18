@@ -96,7 +96,7 @@ Section union_counting_cells.
       { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [intₛ u32; oplaceₛ CKₛ])
           '(-[x]: plist (~~) [oplaceₛ CKₛ]), post -[pctx_get (POwn 4 (Fk None)) x.1; x])); last first.
         { apply (type_read_place_instr _ _ _ vu (POwn 4 (Fk (Some (ShrBlocked (OfTy cellt) α))))
-            (OfTy u32t) u32t static); [by constructor|apply _|solve_typing]. }
+            (OfTy u32t) u32t static); [by constructor|apply _|solve_typing|solve_typing]. }
         done. }
       { solve_typing. } { reflexivity. }
       iIntros (vr). simpl_subst.
@@ -332,7 +332,7 @@ Section union_counting_cells.
     typed_instr E (L1 κ) I +[p ◁ₗ pctx_plug (Ka κ) (OfTy cellt)] (!ᵐ{(ty_mty cellt)} (pctx_vexpr (Ka κ) p))
       (λ v, +[v ◁ᵥ cellt; p ◁ₗ pctx_plug (Ka κ) (Moved cellt)])
       (λ post '-[x], post -[pctx_get (Ka κ) x.1; x]).
-  Proof. apply (type_move_place_instr _ _ _ p (Ka κ) cellt). Qed.
+  Proof. apply (type_move_place_instr _ _ _ p (Ka κ) cellt); solve_typing. Qed.
 
   (** The cell is written back into [a]. *)
   Lemma reinit_cu κ I p pb :

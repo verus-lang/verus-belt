@@ -261,7 +261,7 @@ Section gsp_arena.
       { eapply (unblock_tctx_gsp_lent gint () Slot κ vh).
         eapply (unblock_tctx_oplace_shr _ _ _ PHole gst). apply unblock_tctx_nil. }
       (* r = *o; a = r.join(h) *)
-      tyapply type_let. { apply (type_move_place_instr _ _ _ vo (POwn 0 PHole) gst). }
+      tyapply type_let. { apply (type_move_place_instr _ _ _ vo (POwn 0 PHole) gst); solve_typing. }
       { solve_typing. } { reflexivity. }
       iIntros (vr2). simpl_subst.
       tyapply type_let. { apply (typed_gsp_join gint vr2 vh). }

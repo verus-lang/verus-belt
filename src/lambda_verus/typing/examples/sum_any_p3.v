@@ -164,13 +164,13 @@ Section sum_any_joins.
     - (* Left((x, _)): x moved out *)
       tyapply typed_body_tctx_incl.
       { apply (tctx_unfold_oplace_struct _ _ vx n TL (PSum EL tyl 0%fin w0 PHole) +[i32t; boxt]). }
-      tylet (apply (type_move_place_instr _ _ _ vx (K0 n) i32t)).
+      tylet (apply (type_move_place_instr _ _ _ vx (K0 n) i32t); solve_typing).
       iIntros (vx0). simpl_subst.
       jump_sig 0%nat with apply resolve_tctx_just.
     - (* Right((_, y)): y moved out *)
       tyapply typed_body_tctx_incl.
       { apply (tctx_unfold_oplace_struct _ _ vx n UL (PSum EL tyl 1%fin w1 PHole) +[boxt; i32t]). }
-      tylet (apply (type_move_place_instr _ _ _ vx (K1 n) i32t)).
+      tylet (apply (type_move_place_instr _ _ _ vx (K1 n) i32t); solve_typing).
       iIntros (vy). simpl_subst.
       jump_sig 1%nat with apply resolve_tctx_just. }
     intros post [[[[l bs] x0] ζm] []] mask π Hπ. by destruct x0 as [a|[a|[]]].

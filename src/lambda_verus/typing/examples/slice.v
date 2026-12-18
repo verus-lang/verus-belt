@@ -161,7 +161,7 @@ Section slice_example.
       tyapply type_let.
       { rewrite -(Kc1_vexpr s).
         apply (type_read_place_instr _ _ _ s Kc1 (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]. }
+          [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vv). simpl_subst.
       (* fold s back *)

@@ -139,7 +139,7 @@ Section joins_lft.
   Local Ltac incr_resolve vr κ :=
     tyseq (apply (type_uniq_to_vplace_instr _ _ _ vr κ i32t));
     tylet (apply (type_read_place_instr _ _ _ vr (PUniq κ PHole) (OfTy i32t) i32t static);
-      [by constructor|apply _|solve_typing]);
+      [by constructor|apply _|solve_typing|solve_typing]);
     let vx := fresh "vx" in let v1 := fresh "v1" in let vy := fresh "vy" in
     iIntros (vx); simpl_subst;
     tylet (apply (type_val_int_instr i32); apply (bool_decide_unpack _); by vm_compute);
@@ -311,7 +311,7 @@ Section joins_lft.
   (** [x += 1] on the owned place [x] (of [n] bytes): read, wrapping add, write. *)
   Local Ltac incr_own vx n :=
     tylet (apply (type_read_place_instr _ _ _ vx (Ka n) (OfTy i32t) i32t static);
-      [by constructor|apply _|solve_typing]);
+      [by constructor|apply _|solve_typing|solve_typing]);
     let vt := fresh "vt" in let v1 := fresh "v1" in let vu := fresh "vu" in
     iIntros (vt); simpl_subst;
     tylet (apply (type_val_int_instr i32); apply (bool_decide_unpack _); by vm_compute);

@@ -42,7 +42,7 @@ Section uniq_deep_proj.
   Proof.
     eapply typed_instr_tr_impl;
       [|eapply (type_read_proj_instr _ _ _ vw (PUniq α PHole) _ [PjField 1; PjIndex vi] St);
-        [solve_proj_rd|apply _|solve_proj_skips; done|simpl; lia]].
+        [solve_proj_rd|apply _|solve_typing|solve_proj_skips; done|simpl; lia]].
     intros post [x [i []]] mask π [Hi Hp]. simpl. split; [split; [lia|done]|]. intros. apply Hp.
   Qed.
 
@@ -70,7 +70,7 @@ Section uniq_deep_proj.
   Proof.
     eapply typed_instr_tr_impl;
       [|eapply (type_read_proj_instr _ _ _ vw (PUniq α PHole) _ [PjIndex vi; PjIndex vj] AAt);
-        [solve_proj_rd|apply _|solve_proj_skips; done|simpl; lia]].
+        [solve_proj_rd|apply _|solve_typing|solve_proj_skips; done|simpl; lia]].
     intros post [x [i [j []]]] mask π (Hi & Hj & Hp). simpl. split; [split; [lia|split; [lia|done]]|].
     intros. apply Hp.
   Qed.
@@ -102,7 +102,7 @@ Section uniq_deep_proj.
     eapply typed_instr_tr_impl;
       [|eapply (type_read_proj_instr _ _ _ vx (POwn 8 PHole) _ [PjDeref; PjField 1; PjIndex vi]
           (&uniq{α} St));
-        [solve_proj_rd|apply _|solve_proj_skips; done|simpl; lia]].
+        [solve_proj_rd|apply _|solve_typing|solve_proj_skips; done|simpl; lia]].
     intros post [x [i []]] mask π [Hi Hp]. simpl. split; [split; [lia|done]|]. intros. apply Hp.
   Qed.
 

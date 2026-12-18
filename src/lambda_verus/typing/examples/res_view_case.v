@@ -68,7 +68,7 @@ Section res_view_case.
     - (* Left(x): read the payload of variant 0 *)
       tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (PResUniq κ (PSum EL tyl 0%fin 0%Z PHole))
-          (OfTy i32t) i32t static); [constructor|apply _|simpl; solve_typing]. }
+          (OfTy i32t) i32t static); [constructor|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       iIntros (vy). simpl_subst.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
@@ -77,7 +77,7 @@ Section res_view_case.
     - (* Right(y): read the payload of variant 1 *)
       tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (PResUniq κ (PSum EL tyl 1%fin 0%Z PHole))
-          (OfTy i32t) i32t static); [constructor|apply _|simpl; solve_typing]. }
+          (OfTy i32t) i32t static); [constructor|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       iIntros (vy). simpl_subst.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
@@ -105,7 +105,7 @@ Section res_view_case.
     iSplitL; [|iSplitL; [|done]].
     - tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (PResUniq κ (PShr κ' (PSum EL tyl 0%fin 0%Z PHole)))
-          (OfTy i32t) i32t static); [split; [by split|done]|apply _|simpl; solve_typing]. }
+          (OfTy i32t) i32t static); [split; [by split|done]|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       iIntros (vy). simpl_subst.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
@@ -113,7 +113,7 @@ Section res_view_case.
       { simpl. reflexivity. }
     - tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (PResUniq κ (PShr κ' (PSum EL tyl 1%fin 0%Z PHole)))
-          (OfTy i32t) i32t static); [split; [by split|done]|apply _|simpl; solve_typing]. }
+          (OfTy i32t) i32t static); [split; [by split|done]|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       iIntros (vy). simpl_subst.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
@@ -141,7 +141,7 @@ Section res_view_case.
     iSplitL; [|iSplitL; [|done]].
     - tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (PResUniq κ (PSum EL (sumany_tyl lts) 0%fin 0%Z PHole))
-          (OfTy i32t) i32t static); [constructor|apply _|simpl; solve_typing]. }
+          (OfTy i32t) i32t static); [constructor|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       iIntros (vy). simpl_subst.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
@@ -149,7 +149,7 @@ Section res_view_case.
       { simpl. reflexivity. }
     - tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (PResUniq κ (PSum EL (sumany_tyl lts) 1%fin 0%Z PHole))
-          (OfTy i32t) i32t static); [constructor|apply _|simpl; solve_typing]. }
+          (OfTy i32t) i32t static); [constructor|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       iIntros (vy). simpl_subst.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
@@ -176,7 +176,7 @@ Section res_view_case.
     iSplitL; [|iSplitL; [|done]].
     - tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (POwn n (PResUniq κ (PSum EL tyl 0%fin 0%Z PHole)))
-          (OfTy i32t) i32t static); [constructor|apply _|simpl; solve_typing]. }
+          (OfTy i32t) i32t static); [constructor|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       iIntros (vy). simpl_subst.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
@@ -184,7 +184,7 @@ Section res_view_case.
       { simpl. reflexivity. }
     - tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (POwn n (PResUniq κ (PSum EL tyl 1%fin 0%Z PHole)))
-          (OfTy i32t) i32t static); [constructor|apply _|simpl; solve_typing]. }
+          (OfTy i32t) i32t static); [constructor|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       iIntros (vy). simpl_subst.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
@@ -212,7 +212,7 @@ Section res_view_case.
     iSplitL; [|iSplitL; [|done]].
     - tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (PResUniq κ (PUniq κ' (PSum EL tyl 0%fin 0%Z PHole)))
-          (OfTy i32t) i32t static); [constructor|apply _|simpl; solve_typing]. }
+          (OfTy i32t) i32t static); [constructor|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       iIntros (vy). simpl_subst.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
@@ -220,7 +220,7 @@ Section res_view_case.
       { simpl. reflexivity. }
     - tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (PResUniq κ (PUniq κ' (PSum EL tyl 1%fin 0%Z PHole)))
-          (OfTy i32t) i32t static); [constructor|apply _|simpl; solve_typing]. }
+          (OfTy i32t) i32t static); [constructor|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       iIntros (vy). simpl_subst.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
@@ -255,7 +255,7 @@ Section res_view_case.
     iSplitL; [|iSplitL; [|done]].
     - tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (PResUniq κ (Fa (PSum EL tyl 0%fin 0%Z PHole)))
-          (OfTy i32t) i32t static); [constructor|apply _|simpl; solve_typing]. }
+          (OfTy i32t) i32t static); [constructor|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       iIntros (vy). simpl_subst.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
@@ -263,7 +263,7 @@ Section res_view_case.
       { simpl. reflexivity. }
     - tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (PResUniq κ (Fa (PSum EL tyl 1%fin 0%Z PHole)))
-          (OfTy i32t) i32t static); [constructor|apply _|simpl; solve_typing]. }
+          (OfTy i32t) i32t static); [constructor|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       iIntros (vy). simpl_subst.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
@@ -316,7 +316,7 @@ Section res_view_case.
       tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr
           (PResUniq κ (PSum optb_layout (sumany_tyl olts) 1%fin false PHole))
-          (OfTy bool_ty) bool_ty static); [constructor|apply _|simpl; solve_typing]. }
+          (OfTy bool_ty) bool_ty static); [constructor|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       iIntros (vy). simpl_subst.
       tyexact (type_jump (𝔅l:=[boolₛ]) _ _ _ [# vy]).

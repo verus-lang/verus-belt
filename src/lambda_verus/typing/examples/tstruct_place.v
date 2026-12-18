@@ -117,7 +117,7 @@ Section tstruct_place_example.
       tyapply type_let.
       { rewrite -(Klen_vexpr (Dsplit vi)).
         apply (type_read_place_instr _ _ _ vb (Klen (Dsplit vi)) (OfTy usizet) usizet static);
-          [by constructor|apply _|solve_typing]. }
+          [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vn). simpl_subst.
       (* b.len = m *)
@@ -130,7 +130,7 @@ Section tstruct_place_example.
       tyapply type_let.
       { rewrite -(Kel_vexpr (OfTy usizet)).
         apply (type_read_place_instr _ _ _ vb (Kel (OfTy usizet) vi) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]. }
+          [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vr). simpl_subst.
       (* b.data[i] = v *)
@@ -330,7 +330,7 @@ Section tstruct_place_example.
       (* move b.len out *)
       tyapply type_let.
       { rewrite -(Klen_vexpr (Dsplit vi)).
-        apply (type_move_place_instr _ _ _ vb (Klen (Dsplit vi)) usizet). }
+        apply (type_move_place_instr _ _ _ vb (Klen (Dsplit vi)) usizet); solve_typing. }
       { solve_typing. } { reflexivity. }
       iIntros (vn). simpl_subst.
       (* b.len = m *)

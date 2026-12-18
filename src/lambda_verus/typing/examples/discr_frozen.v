@@ -96,7 +96,7 @@ Section discr_frozen.
         tyapply type_let.
         { apply (type_read_place_instr _ _ _ vb
             (POwn PTR_SIZE (PShr α (PSum OL2 +[(); i32t]%T 1%fin 0%Z PHole))) (OfTy i32t) i32t static);
-            [by split|apply _|solve_typing]. }
+            [by split|apply _|solve_typing|solve_typing]. }
         { solve_typing. } { simpl. reflexivity. }
         iIntros (vv). simpl_subst.
         tyapply type_seq.
@@ -167,7 +167,7 @@ Section discr_frozen.
         tyapply type_let.
         { apply (type_read_place_instr _ _ _ vr
             (PShr α (PSum OL2 +[(); i32t]%T 1%fin 0%Z PHole)) (OfTy i32t) i32t static);
-            [by split|apply _|solve_typing]. }
+            [by split|apply _|solve_typing|solve_typing]. }
         { solve_typing. } { simpl. reflexivity. }
         iIntros (vv). simpl_subst.
         tyapply typed_body_tctx_incl. { eapply tctx_incl_tail. apply tctx_drop_vplace_shr. }

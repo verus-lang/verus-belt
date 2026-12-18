@@ -85,7 +85,7 @@ Section slice_index.
       tyapply type_let.
       { rewrite -Kel_vexpr.
         apply (type_read_place_instr _ _ _ vx (Kel vi) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]. }
+          [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vr). simpl_subst.
       (* x[i] = v *)
@@ -184,7 +184,7 @@ Section slice_index.
       tyapply type_let.
       { rewrite -(Kshr_vexpr α).
         apply (type_read_place_instr _ _ _ vs (Kshr α vi) (OfTy i32t) i32t static);
-          [done|apply _|solve_typing]. }
+          [done|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vr). simpl_subst.
       (* fold the view back, return s[i] *)
@@ -275,7 +275,7 @@ Section slice_index.
       tyapply type_let.
       { rewrite -(Kuniq_vexpr κ).
         apply (type_read_place_instr _ _ _ vb (Kuniq κ vi) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]. }
+          [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vr). simpl_subst.
       (* b[i] = v *)

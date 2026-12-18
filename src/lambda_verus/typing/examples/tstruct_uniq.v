@@ -143,7 +143,7 @@ Section tstruct_uniq_example.
       tyapply type_let.
       { rewrite -(Klen_vexpr α (Dsplit (OfTy i32t) vi)).
         apply (type_read_place_instr _ _ _ s (Klen α (Dsplit (OfTy i32t) vi)) (OfTy usizet) usizet static);
-          [by constructor|apply _|solve_typing]. }
+          [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vn). simpl_subst.
       (* let e = &mut s.data[i] *)
@@ -163,7 +163,7 @@ Section tstruct_uniq_example.
       tyapply type_let.
       { rewrite -(Klen_vexpr α (Dsplit (UniqBlocked i32t α) vi)).
         apply (type_read_place_instr _ _ _ s (Klen α (Dsplit (UniqBlocked i32t α) vi)) (OfTy usizet) usizet static);
-          [by constructor|apply _|solve_typing]. }
+          [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vm). simpl_subst.
       (* let h = &mut s.len *)

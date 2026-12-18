@@ -45,7 +45,7 @@ Section opened.
       (λ v, +[v ◁ᵥ i32t; p ◁ₗ pctx_plug (K1 κ) (Moved i32t)])
       (λ post '-[x], post -[pctx_get (K1 κ) x.1; x]).
   Proof.
-    apply (type_move_place_instr _ _ _ p (K1 κ) i32t).
+    apply (type_move_place_instr _ _ _ p (K1 κ) i32t); solve_typing.
   Qed.
 
   Lemma reinit_field κ I p pb :
@@ -72,7 +72,7 @@ Section opened.
         post -[(pctx_bset Kb (pctx_set Kb xd.1 (pctx_get (K1 κ) xs.1)) 0 fb, xd.2); xs] mask π).
   Proof.
     apply (type_memcpy_move_place_instr _ _ _ pd p Kb (Moved i32t) Kb (pctx_set Kb)
-      (λ _ _, True) (K1 κ) i32t); [by apply pctx_wty_moved|apply lty_wres_moved|solve_typing].
+      (λ _ _, True) (K1 κ) i32t); [by apply pctx_wty_moved|apply lty_wres_moved|solve_typing|solve_typing].
   Qed.
 
   Lemma close_field κ I p :
@@ -139,7 +139,7 @@ Section opened.
       (λ v, +[v ◁ᵥ i32t; p ◁ₗ pctx_plug (Kw1 κ) (Moved i32t)])
       (λ post '-[x], post -[pctx_get (Kw1 κ) x.1; x]).
   Proof.
-    apply (type_move_place_instr _ _ _ p (Kw1 κ) i32t).
+    apply (type_move_place_instr _ _ _ p (Kw1 κ) i32t); solve_typing.
   Qed.
 
   Lemma reinit_whole κ I p pb :
@@ -207,7 +207,7 @@ Section opened.
       (λ v, +[v ◁ᵥ i32t; p ◁ₗ pctx_plug (Ks1 κ) (Moved i32t)])
       (λ post '-[x], post -[pctx_get (Ks1 κ) x.1; x]).
   Proof.
-    apply (type_move_place_instr _ _ _ p (Ks1 κ) i32t).
+    apply (type_move_place_instr _ _ _ p (Ks1 κ) i32t); solve_typing.
   Qed.
 
   Lemma reinit_payload κ I p pb :
@@ -257,7 +257,7 @@ Section opened.
       (λ v, +[v ◁ᵥ i32t; p ◁ₗ pctx_plug (Ku1 κ) (Moved i32t)])
       (λ post '-[x], post -[pctx_get (Ku1 κ) x.1; x]).
   Proof.
-    apply (type_move_place_instr _ _ _ p (Ku1 κ) i32t).
+    apply (type_move_place_instr _ _ _ p (Ku1 κ) i32t); solve_typing.
   Qed.
 
   Lemma reinit_union_field κ I p pb :

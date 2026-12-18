@@ -129,7 +129,7 @@ Section niche_moved_joins.
     - (* None *)
       simpl. jump_sig 0%nat.
     - (* Some(b): the box moved out *)
-      tyapply type_let; [apply (type_move_place_instr _ _ _ vx (K1 n) boxt)|solve_typing
+      tyapply type_let; [apply (type_move_place_instr _ _ _ vx (K1 n) boxt); solve_typing|solve_typing
         |simpl; reflexivity|].
       iIntros (vb). simpl_subst.
       jump_sig 1%nat with apply resolve_tctx_just. }

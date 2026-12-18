@@ -65,7 +65,7 @@ Section shrblk_relational.
     have HS : Sized (structₛ ML [uniq_borₛ (intₛ i32); intₛ i32]) by vm_compute.
     eapply typed_instr_tr_eq.
     { eapply (type_read_proj_ushrblk_instr (Sized0:=HS) _ _ _ vx K lt α β [PjField 1]);
-        [|done|solve_typing|apply lctx_lft_alive_static|apply _| |done].
+        [|done|solve_typing|apply lctx_lft_alive_static|apply _|solve_typing| |done].
       - apply (pj_field ML false +[uniq_ty κ i32t] i32t +[]); [apply pj_nil|solve_field_sized].
       - simpl. solve_typing. }
     intros post [[[l0 [u [n []]]] ζm] []] mask π Hp y Hy. subst K lt.
@@ -145,7 +145,7 @@ Section shrblk_relational.
     eapply typed_instr_tr_eq.
     { eapply (type_read_proj_ushrblk_exact_instr (Sized0:=HS) _ _ _ vx K lt α β
         [PjField 0; PjDeref]);
-        [| |done|solve_typing|apply lctx_lft_alive_static|apply _| |done].
+        [| |done|solve_typing|apply lctx_lft_alive_static|apply _|solve_typing| |done].
       - apply (pj_field ML false +[] (uniq_ty κ i32t) +[i32t]); [apply pj_uniq, pj_nil|solve_field_sized].
       - intros [[[[[[l0 c] ξ] d] g] i] [n []]] ζm q y Hy. subst lt.
         apply prfn_sval_struct in Hy. destruct y as [[[[[[l1 c1] ξ1] d1] g1] i1] [n' []]].

@@ -90,7 +90,7 @@ Section uniq_shr_blocked.
       iIntros (vr2). simpl_subst.
       (* *s, while shared *)
       tylet (apply (type_read_place_instr _ _ _ vs (PUniq κ PHole) (ShrBlocked (OfTy i32t) β) i32t β);
-          [by constructor|apply _|solve_typing]).
+          [by constructor|apply _|solve_typing|solve_typing]).
       iIntros (vb). simpl_subst.
       (* *r2 *)
       tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing]).

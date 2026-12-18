@@ -192,7 +192,7 @@ Section joins_moved.
         { iApply (type_if_val vc). { solve_typing. }
         - (* c: a is moved out *)
           tyseq (apply (type_dflag_write_instr _ _ _ vf φ (Some true) false)).
-          tylet (apply (type_move_place_instr _ _ _ va (Ka n) boxt)).
+          tylet (apply (type_move_place_instr _ _ _ va (Ka n) boxt); solve_typing).
           iIntros (vy). simpl_subst.
           jump_sig 0%nat.
         - (* not c: x = &mut a; **x = 5 *)

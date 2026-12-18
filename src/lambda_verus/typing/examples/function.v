@@ -54,7 +54,7 @@ Section bfn_examples.
           (ShrLty (StructLty PL +[OfTy i32t; OfTy i32t]) β)); [done|done|by intros|solve_lty_wf_to]. }
       (* ( **x).1 *)
       tylet (apply (type_read_place_instr _ _ _ vx (PShr α (PShr β (PField PL +[OfTy i32t] PHole +[])))
-          (OfTy i32t) i32t static); [by split|apply _|solve_typing]).
+          (OfTy i32t) i32t static); [by split|apply _|solve_typing|solve_typing]).
       iIntros (vv). simpl_subst.
       tyapply typed_body_tctx_incl. { eapply tctx_incl_tail. apply tctx_drop_vplace_shr. }
       tyexact type_jump.

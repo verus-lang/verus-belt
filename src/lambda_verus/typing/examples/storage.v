@@ -52,7 +52,7 @@ Section storage_example.
           [by apply pctx_wty_strong|apply resolve_just|solve_typing]).
       simpl.
       tylet (apply (type_read_place_instr _ _ _ vx (POwn 4 PHole) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]).
+          [by constructor|apply _|solve_typing|solve_typing]).
       iIntros (vv). simpl_subst.
       tyseq (apply (type_storage_dead_instr _ _ _ vx 4 4 (OfTy i32t) (const (const True)));
           [done|done|done|apply lty_resolve_just]).

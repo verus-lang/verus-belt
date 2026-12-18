@@ -1088,14 +1088,16 @@ Section typing.
       an unfolded union whose field has the hole in its region and has a valid sibling
       ([PctxMoveOk K]: [PctxMoveNoCell K] or [PctxUExcl K]). The leaf
       becomes moved-out ([Moved ty]: its bytes are kept, plain, those of the moved value); the value of the place does
-      not change (the value of a moved-out leaf is irrelevant). *)
+      not change (the value of a moved-out leaf is irrelevant). The lifetimes of [ty] are
+      alive (the moved value is used). *)
   Lemma type_move_place_instr {𝔅 𝔄} `{!Sized 𝔅} E L I p (K: pctx 𝔅 𝔄) `{!PctxVRoot K} `{!PctxMovable K}
       `{!PctxMoveOk K} (ty: type 𝔅) :
+    lctx_lft_alive E L (ty_lft ty) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy ty)] (!ᵐ{(ty_mty ty)} (pctx_vexpr K p))
       (λ v, +[v ◁ᵥ ty; p ◁ₗ pctx_plug K (Moved ty)])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
-    have [? Hto] := pctx_movable_wf_to K ty _. intros tid post mask iκs [x []].
+    intros _. have [? Hto] := pctx_movable_wf_to K ty _. intros tid post mask iκs [x []].
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L I (Tp & _) Obs".
     destruct x as [x₀ ζm]. rewrite /read_move.
     iDestruct "Tp" as (v Hp) "Tp". iEval (rewrite vplace_own_open) in "Tp".

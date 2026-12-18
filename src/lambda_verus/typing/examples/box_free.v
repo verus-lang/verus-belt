@@ -155,7 +155,7 @@ Section box_free.
       (* move s.b[i] out *)
       tyapply type_let.
       { rewrite -(K5e_vexpr n0 nb nm).
-        apply (type_move_place_instr _ _ _ vs (K5e n0 nb nm vi) (Bi nm)). }
+        apply (type_move_place_instr _ _ _ vs (K5e n0 nb nm vi) (Bi nm)); solve_typing. }
       { solve_typing. } { reflexivity. }
       iIntros (vt). simpl_subst.
       (* drop s: the box s.b is freed with its moved-out element *)

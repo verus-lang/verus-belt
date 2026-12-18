@@ -58,7 +58,7 @@ Section place_struct.
       (* x.c *)
       tylet (apply (type_read_place_instr _ _ _ vx
           (POwn 12 (PField SL +[OfTy i32t; OfTy i32t] PHole +[])) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]).
+          [by constructor|apply _|solve_typing|solve_typing]).
       iIntros (vv). simpl_subst.
       (* drop x *)
       tyseq (apply (type_drop_oplace_instr _ _ _ vx 12 12

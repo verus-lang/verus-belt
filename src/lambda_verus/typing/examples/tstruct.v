@@ -114,7 +114,7 @@ Section tstruct_example.
       tyapply type_let.
       { rewrite -(KlenS_vexpr α).
         apply (type_read_place_instr _ _ _ vs (KlenS α) (OfTy usizet) usizet static);
-          [by split|apply _|solve_typing]. }
+          [by split|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vn). simpl_subst.
       (* s.data[1..] and s.data[1..2] *)
@@ -129,7 +129,7 @@ Section tstruct_example.
       tyapply type_let.
       { rewrite -(Kd1S_vexpr α).
         apply (type_read_place_instr _ _ _ vs (Kd1S α) (OfTy i32t) i32t static);
-          [by split|apply _|solve_typing]. }
+          [by split|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vv). simpl_subst.
       (* drop s *)
@@ -209,7 +209,7 @@ Section tstruct_example.
       tyapply type_let.
       { rewrite -Klen_vexpr.
         apply (type_read_place_instr _ _ _ vs Klen (OfTy usizet) usizet static);
-          [by constructor|apply _|solve_typing]. }
+          [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vn). simpl_subst.
       (* the tail split at i and 1 *)
@@ -234,7 +234,7 @@ Section tstruct_example.
       tyapply type_let.
       { rewrite -Kel_vexpr.
         apply (type_read_place_instr _ _ _ vs (Kel vi) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]. }
+          [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vv). simpl_subst.
       (* fold back *)

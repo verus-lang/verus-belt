@@ -40,7 +40,7 @@ Section place_rules.
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
     intros K. apply (type_read_place_instr _ _ _ p K (OfRes i32t) i32t static);
-      [by apply lty_rleaf_res, _|apply _|solve_typing].
+      [by apply lty_rleaf_res, _|apply _|solve_typing|solve_typing].
   Qed.
 
   (** [***x] for [x: Box<&'α mut &'β i32>] whose unique borrow is resolved: through the
@@ -52,7 +52,7 @@ Section place_rules.
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
     intros K. apply (type_read_place_instr _ _ _ p K (OfTy i32t) i32t static);
-      [by split|apply _|solve_typing].
+      [by split|apply _|solve_typing|solve_typing].
   Qed.
 
   (** [&( **x).0] for [x: Box<&'α mut P>] whose unique borrow is resolved: shared

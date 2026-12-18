@@ -76,7 +76,7 @@ Section dyn_examples.
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_ty_to_vplace|]. apply tctx_vplace_unfold_shr. }
       tylet (apply (type_read_place_instr _ _ _ vs (PShr κ PHole) (OfTy u32t) u32t static);
-        [by split|apply _|solve_typing]).
+        [by split|apply _|solve_typing|solve_typing]).
       iIntros (vx). simpl_subst.
       tyapply typed_body_tctx_incl. { eapply tctx_incl_tail. apply tctx_drop_vplace_shr. }
       tyapply typed_body_tctx_incl. { apply (copy_val_tctx_incl u32t +[] vx). }
@@ -109,7 +109,7 @@ Section dyn_examples.
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_ty_to_vplace|]. apply tctx_vplace_unfold_shr. }
       tylet (apply (type_read_place_instr _ _ _ vs (PShr κ PHole) (OfTy u32t) u32t static);
-        [by split|apply _|solve_typing]).
+        [by split|apply _|solve_typing|solve_typing]).
       iIntros (vx). simpl_subst.
       tyapply typed_body_tctx_incl. { eapply tctx_incl_tail. apply tctx_drop_vplace_shr. }
       tyexact type_jump.
@@ -480,7 +480,7 @@ Section dyn_examples.
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs κ u32t). }
       { solve_typing. } { reflexivity. }
       tylet (apply (type_read_place_instr _ _ _ vs (PUniq κ PHole) (OfTy u32t) u32t static);
-        [by constructor|apply _|solve_typing]).
+        [by constructor|apply _|solve_typing|solve_typing]).
       iIntros (vx). simpl_subst.
       tylet (apply (type_mul_unchecked_instr u32 vx vk)).
       iIntros (vr). simpl_subst.

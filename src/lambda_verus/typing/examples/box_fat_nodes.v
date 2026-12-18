@@ -203,7 +203,7 @@ Section box_fat_nodes.
       tyapply type_let.
       { rewrite -(Kel2_vexpr n0 nb).
         apply (type_read_place_instr _ _ _ vx (Kel2 n0 nb vi vj) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]. }
+          [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vr). simpl_subst.
       (* fold x[i] *)
@@ -332,7 +332,7 @@ Section box_fat_nodes.
       tyapply type_let.
       { rewrite -(Kel3_vexpr n0 nb).
         apply (type_read_place_instr _ _ _ vv (Kel3 n0 nb vk vi) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]. }
+          [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vr). simpl_subst.
       (* fold v[k] *)

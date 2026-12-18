@@ -117,7 +117,7 @@ Section tstruct_fat_example.
           (λ (post: predl [intₛ usize; oplaceₛ Sₛ]) (xl: plist (~~) [oplaceₛ Sₛ]),
             let '-[x] := xl in post -[phd x.1.2; x])); last first.
         { apply (type_read_place_instr _ _ _ vb (Klen (UniqBlocked (slice_ty i32t) β)) (OfTy usizet) usizet static);
-            [by constructor|apply _|solve_typing]. }
+            [by constructor|apply _|solve_typing|solve_typing]. }
         intros ? [? []] ?? H. exact H. }
       { solve_typing. } { reflexivity. }
       iIntros (vn). simpl_subst.
@@ -242,7 +242,7 @@ Section tstruct_fat_example.
           (λ (post: predl [intₛ usize; oplaceₛ Sₛ]) (xl: plist (~~) [oplaceₛ Sₛ]),
             let '-[x] := xl in post -[phd x.1.2; x])); last first.
         { apply (type_read_place_instr _ _ _ vb (Klen (ShrBlocked (OfTy (slice_ty i32t)) β)) (OfTy usizet)
-            usizet static); [by constructor|apply _|solve_typing]. }
+            usizet static); [by constructor|apply _|solve_typing|solve_typing]. }
         intros ? [? []] ?? H. exact H. }
       { solve_typing. } { reflexivity. }
       iIntros (vn). simpl_subst.
@@ -326,7 +326,7 @@ Section tstruct_fat_example.
       tyapply type_let.
       { rewrite -(KlenS_vexpr α).
         apply (type_read_place_instr _ _ _ vs (KlenS α) (OfTy usizet) usizet static);
-          [by split|apply _|solve_typing]. }
+          [by split|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vn). simpl_subst.
       (* t.len() *)

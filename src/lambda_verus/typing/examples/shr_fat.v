@@ -93,7 +93,7 @@ Section shr_fat.
       tyapply type_let.
       { rewrite -(Kbel_vexpr α).
         apply (type_read_place_instr _ _ _ vb (Kbel α vi) (OfTy i32t) i32t static);
-          [done|apply _|solve_typing]. }
+          [done|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vr). simpl_subst.
       (* fold the view back, return b[i] *)
@@ -203,7 +203,7 @@ Section shr_fat.
         split_and!; try done; try lia. by apply Forall_singleton. }
       rewrite -(Kq1_vexpr α).
       apply (type_read_place_instr _ _ _ vq (Kq1 α) (OfTy i32t) i32t static);
-        [by split|apply _|solve_typing]. }
+        [by split|apply _|solve_typing|solve_typing]. }
     intros post [x []] mask π [Hl Hp]. split; [done|].
     destruct x as [[l [l' [n [ys []]]]] ζ]. simpl in *.
     destruct ys as [|y0 [|y1 ys]]; simpl in *; [lia|lia|done].
@@ -300,7 +300,7 @@ Section shr_fat.
       eapply typed_instr_seq; [apply _|apply box_shr_tail_split|].
       rewrite -(Kqi_vexpr α).
       apply (type_read_place_instr _ _ _ vq (Kqi α vi) (OfTy i32t) i32t static);
-        [by split|apply _|solve_typing]. }
+        [by split|apply _|solve_typing|solve_typing]. }
     intros post [x [i []]] mask π [Hi Hp]. simpl in *. split; [done|]. intros Hl.
     rewrite /px_len in Hl. rewrite Hl hd_take1_drop //.
   Qed.

@@ -486,7 +486,6 @@ src/lambda_verus/typing/examples/sum_any_uniq_p3.v
 src/lambda_verus/typing/examples/niche_moved_p3.v
 src/lambda_verus/typing/examples/maybe_moved_p3.v
 src/lambda_verus/typing/examples/dangle.v
-src/lambda_verus/typing/examples/dangling_ref_load.v
 src/lambda_verus/typing/examples/storage.v
 src/lambda_verus/typing/examples/unwind.v
 src/lambda_verus/typing/examples/new.v

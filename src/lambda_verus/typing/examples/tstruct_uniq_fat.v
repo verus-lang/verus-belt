@@ -124,7 +124,7 @@ Section tstruct_uniq_fat_example.
           (λ (post: predl [intₛ usize; vplaceₛ (uniq_borₛ Sₛ)]) (xl: plist (~~) [vplaceₛ (uniq_borₛ Sₛ)]),
             let '-[x] := xl in post -[phd (uniq_bor_current (𝔄:=Sₛ) x.1); x])); last first.
         { apply (type_read_place_instr _ _ _ vs (Klen κ (UniqBlocked (slice_ty i32t) β)) (OfTy usizet) usizet static);
-            [by constructor|apply _|solve_typing]. }
+            [by constructor|apply _|solve_typing|solve_typing]. }
         intros ? [? []] ?? H. exact H. }
       { solve_typing. } { reflexivity. }
       iIntros (vn). simpl_subst.

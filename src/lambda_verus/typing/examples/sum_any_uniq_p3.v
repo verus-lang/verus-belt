@@ -308,7 +308,7 @@ Section sum_any_uniq_p3.
         iIntros (k v). inv_vec v=> vr. simpl_subst.
         tyapply typed_body_impl; last first. {
         tylet (apply (type_read_place_instr _ _ _ vb (Kr α 0%fin) (OfTy i32t) i32t static);
-            [by constructor|apply _|solve_typing]).
+            [by constructor|apply _|solve_typing|solve_typing]).
         iIntros (vy). simpl_subst.
         tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vb α
             (SumLty EL tyl 0%fin (StructLty PL +[UniqBlocked i32t α; OfTy i32t])));
@@ -321,7 +321,7 @@ Section sum_any_uniq_p3.
         rewrite -enum_off_eq.
         tyapply typed_body_impl; last first. {
         tylet (apply (type_read_place_instr _ _ _ vb (Kr α 1%fin) (OfTy i32t) i32t static);
-            [by constructor|apply _|solve_typing]).
+            [by constructor|apply _|solve_typing|solve_typing]).
         iIntros (vy). simpl_subst.
         tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vb α
             (SumLty EL tyl 1%fin (StructLty PL +[UniqBlocked i32t α; OfTy i32t])));
@@ -424,7 +424,7 @@ Section sum_any_uniq_p3.
       iSplitL; [|iSplitL; [|done]].
       - (* Left: read Left.1, give up r *)
         tylet' (apply (type_read_place_instr _ _ _ vb (Kl1 α) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]).
+          [by constructor|apply _|solve_typing|solve_typing]).
         iIntros (vy). simpl_subst.
         tyseq' (apply (type_giveup_vplace_uniq_instr _ _ _ vb α
             (SumLty EL (sumany_tyl (ltsb α)) 0%fin (StructLty PL +[UniqBlocked i32t α; OfTy i32t])));
@@ -432,7 +432,7 @@ Section sum_any_uniq_p3.
         ty_jump_ret.
       - (* Right: read Right.0, give up r *)
         tylet' (apply (type_read_place_instr _ _ _ vb (Kr0 α) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]).
+          [by constructor|apply _|solve_typing|solve_typing]).
         iIntros (vy). simpl_subst.
         tyseq' (apply (type_giveup_vplace_uniq_instr _ _ _ vb α
             (SumLty EL (sumany_tyl (ltsb α)) 1%fin (StructLty PL +[OfTy i32t; UniqBlocked i32t α])));
@@ -578,12 +578,12 @@ Section sum_any_uniq_p3.
       iSplitL; [|iSplitL; [|done]].
       - (* Left: read Left.1 *)
         tylet' (apply (type_read_place_instr _ _ _ vx (Kol1 n α) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]).
+          [by constructor|apply _|solve_typing|solve_typing]).
         iIntros (vy). simpl_subst.
         jump_sig 0%nat.
       - (* Right: read Right.0 *)
         tylet' (apply (type_read_place_instr _ _ _ vx (Kor0 n α) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]).
+          [by constructor|apply _|solve_typing|solve_typing]).
         iIntros (vy). simpl_subst.
         jump_sig 1%nat. }
     intros post [? [? []]] mask π Hπ. rewrite /trans_tail /trans_upper /=. case_match;

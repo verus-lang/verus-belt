@@ -112,7 +112,7 @@ Section pcell_move.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]). eapply (tctx_incl_frame_r +[_] +[_]).
         apply tctx_own_to_oplace. }
-      tylet (apply (type_move_place_instr _ _ _ vc (POwn 4 PHole) cellt)).
+      tylet (apply (type_move_place_instr _ _ _ vc (POwn 4 PHole) cellt); solve_typing).
       iIntros (vv). simpl_subst.
       (* q.1 = v *)
       tyapply type_seq.
@@ -127,7 +127,7 @@ Section pcell_move.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]). eapply (tctx_incl_frame_r +[_] +[_]).
         apply (tctx_fold_oplace_struct _ _ _ _ UL PHole +[i32t; cellt]). }
-      tylet (apply (type_move_place_instr _ _ _ vq (POwn 8 PHole) pairt)).
+      tylet (apply (type_move_place_instr _ _ _ vq (POwn 8 PHole) pairt); solve_typing).
       iIntros (vpair). simpl_subst.
       (* *r = pair *)
       tyapply typed_body_tctx_incl.
@@ -145,7 +145,7 @@ Section pcell_move.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]). eapply (tctx_incl_frame_r +[_] +[_]).
         apply (tctx_unfold_oplace_struct _ _ _ _ UL PHole +[i32t; cellt]). }
-      tylet (apply (type_move_place_instr _ _ _ vr (POwn 8 (PField UL +[OfTy i32t] PHole +[])) cellt)).
+      tylet (apply (type_move_place_instr _ _ _ vr (POwn 8 (PField UL +[OfTy i32t] PHole +[])) cellt); solve_typing).
       iIntros (vw). simpl_subst.
       (* *s = w *)
       tyapply typed_body_tctx_incl.

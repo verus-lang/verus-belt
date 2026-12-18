@@ -258,7 +258,7 @@ Section union_pool_example.
       { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [intₛ u32; oplaceₛ Uₛ])
           '(-[x]: plist (~~) [oplaceₛ Uₛ]), post -[pctx_get (Ky None) x.1; x])); last first.
         { apply (type_read_place_instr _ _ _ vu (Ky (Some (ShrBlocked (OfTy u32t) α))) (OfTy u32t)
-            u32t static); [by constructor|apply _|solve_typing]. }
+            u32t static); [by constructor|apply _|solve_typing|solve_typing]. }
         done. }
       { solve_typing. } { reflexivity. }
       iIntros (vv). simpl_subst.

@@ -98,7 +98,7 @@ Section place_own.
           [by apply pctx_wty_same|apply resolve_just|solve_typing]).
       (* x.1 *)
       tylet (apply (type_read_place_instr _ _ _ vx (POwn 8 (PField PL +[OfTy i32t] PHole +[])) (OfTy i32t) i32t
-          static); [by constructor|apply _|solve_typing]).
+          static); [by constructor|apply _|solve_typing|solve_typing]).
       iIntros (vv). simpl_subst.
       (* drop x *)
       tyseq (apply (type_drop_oplace_instr _ _ _ vx 8 8 (StructLty PL +[OfTy i32t; OfTy i32t])
@@ -191,7 +191,7 @@ Section place_own.
       tyapply typed_body_tctx_incl.
       { apply (tctx_fold_oplace_own _ _ _ _ (PField BL +[] PHole +[OfTy i32t]) 4 i32t). }
       tylet (apply (type_move_place_instr _ _ _ vb (POwn (struct_size BL Bl) (PField BL +[] PHole +[OfTy i32t]))
-          (own_ty 4 i32t))).
+          (own_ty 4 i32t)); solve_typing).
       iIntros (vc). simpl_subst.
       (* re-assign ( *b).0 *)
       tyseq (eapply (type_write_place_instr _ _ _ vb vc (POwn (struct_size BL Bl) (PField BL +[] PHole +[OfTy i32t]))

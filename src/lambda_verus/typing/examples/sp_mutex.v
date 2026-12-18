@@ -272,7 +272,7 @@ Section sp_mutex.
       { apply (unblock_tctx_oplace _ _ _ PHole srt); [solve_typing|].
         apply unblock_tctx_cons_just, unblock_tctx_nil. }
       (* move the guard out of b; drop b *)
-      tyapply type_let. { apply (type_move_place_instr _ _ _ vb (POwn 0 PHole) srt). }
+      tyapply type_let. { apply (type_move_place_instr _ _ _ vb (POwn 0 PHole) srt); solve_typing. }
       { solve_typing. } { reflexivity. }
       iIntros (vh2). simpl_subst.
       tyseq (apply (type_drop_oplace_instr _ _ _ vb 0 0 (Moved srt) (const (const True)));

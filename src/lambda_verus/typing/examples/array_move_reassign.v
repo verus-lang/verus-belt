@@ -57,10 +57,10 @@ Section g5.
         apply (tctx_unfold_oplace_array _ _ _ _ 2 PHole boxt). }
       simpl.
       tylet (apply (type_move_place_instr _ _ _ vx
-          (POwn (syn_bsize Bₛ) (PFieldIndex 2 bxₛ +[] PHole +[OfTy boxt])) boxt)).
+          (POwn (syn_bsize Bₛ) (PFieldIndex 2 bxₛ +[] PHole +[OfTy boxt])) boxt); solve_typing).
       iIntros (va). simpl_subst.
       tylet (apply (type_move_place_instr _ _ _ vx
-          (POwn (syn_bsize Bₛ) (PFieldIndex 2 bxₛ +[Moved boxt] PHole +[])) boxt)).
+          (POwn (syn_bsize Bₛ) (PFieldIndex 2 bxₛ +[Moved boxt] PHole +[])) boxt); solve_typing).
       iIntros (vb). simpl_subst.
       (* drop the moved-out element 1 *)
       tyapply typed_body_tctx_incl.
@@ -106,7 +106,7 @@ Section g5.
         apply (tctx_unfold_oplace_array _ _ _ _ 2 PHole boxt). }
       simpl.
       tylet (apply (type_move_place_instr _ _ _ vx
-          (POwn (syn_bsize Bₛ) (PFieldIndex 2 bxₛ +[] PHole +[OfTy boxt])) boxt)).
+          (POwn (syn_bsize Bₛ) (PFieldIndex 2 bxₛ +[] PHole +[OfTy boxt])) boxt); solve_typing).
       iIntros (va). simpl_subst.
       tylet (by apply (type_mk_struct_val_instr (array_lay 2 bxₛ) +[boxt; boxt] -[(va: path); (vy: path)])).
       iIntros (vv). simpl_subst.
@@ -156,13 +156,13 @@ Section g5.
         apply (tctx_unfold_oplace_array _ _ _ _ 3 PHole boxt). }
       simpl.
       tylet (apply (type_move_place_instr _ _ _ vx
-          (POwn (syn_bsize Cₛ) (PFieldIndex 3 bxₛ +[] PHole +[OfTy boxt; OfTy boxt])) boxt)).
+          (POwn (syn_bsize Cₛ) (PFieldIndex 3 bxₛ +[] PHole +[OfTy boxt; OfTy boxt])) boxt); solve_typing).
       iIntros (va). simpl_subst.
       tylet (apply (type_move_place_instr _ _ _ vx
-          (POwn (syn_bsize Cₛ) (PFieldIndex 3 bxₛ +[Moved boxt] PHole +[OfTy boxt])) boxt)).
+          (POwn (syn_bsize Cₛ) (PFieldIndex 3 bxₛ +[Moved boxt] PHole +[OfTy boxt])) boxt); solve_typing).
       iIntros (vb). simpl_subst.
       tylet (apply (type_move_place_instr _ _ _ vx
-          (POwn (syn_bsize Cₛ) (PFieldIndex 3 bxₛ +[Moved boxt; Moved boxt] PHole +[])) boxt)).
+          (POwn (syn_bsize Cₛ) (PFieldIndex 3 bxₛ +[Moved boxt; Moved boxt] PHole +[])) boxt); solve_typing).
       iIntros (vc). simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _]). eapply (tctx_incl_frame_r +[_] +[_]).

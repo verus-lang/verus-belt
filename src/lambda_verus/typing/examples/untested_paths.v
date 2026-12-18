@@ -67,7 +67,7 @@ Section untested_paths.
       (* ( *x).0: a resolved leaf, read as it is *)
       tylet (apply (type_read_place_instr _ _ _ vx
           (POwn (struct_size PL Pl) (PField PL +[] PHole +[OfRes i32t]))
-          (OfRes i32t) i32t static); [by constructor|apply _|solve_typing]).
+          (OfRes i32t) i32t static); [by constructor|apply _|solve_typing|solve_typing]).
       iIntros (va). simpl_subst.
       tyapply typed_body_tctx_incl. { apply (tctx_incl_resolve_lower +[_] +[_]). }
       ty_jump_ret.
@@ -286,7 +286,7 @@ Section untested_paths.
       (* ( ***x).0: below a shared reference in the view of the resolved borrow *)
       tylet (apply (type_read_place_instr _ _ _ vx
           (POwn PTR_SIZE (PResUniq α (PShr β (PField PL +[] PHole +[OfTy i32t]))))
-          (OfTy i32t) i32t static); [split; [by split|done]|apply _|solve_typing]).
+          (OfTy i32t) i32t static); [split; [by split|done]|apply _|solve_typing|solve_typing]).
       iIntros (va). simpl_subst.
       tyapply typed_body_tctx_incl. { apply (tctx_incl_resolve_lower +[_] +[_]). }
       ty_jump_ret.
@@ -352,7 +352,7 @@ Section untested_paths.
       (* ( **p).0: below a shared reference in the view of the resolved borrow *)
       tylet (apply (type_read_place_instr _ _ _ vp
           (PResUniq α (PShr β (PField PL +[] PHole +[OfTy i32t])))
-          (OfTy i32t) i32t static); [split; [by split|done]|apply _|solve_typing]).
+          (OfTy i32t) i32t static); [split; [by split|done]|apply _|solve_typing|solve_typing]).
       iIntros (va). simpl_subst.
       tyapply typed_body_tctx_incl. { apply (tctx_incl_resolve_lower +[_] +[_]). }
       ty_jump_ret.

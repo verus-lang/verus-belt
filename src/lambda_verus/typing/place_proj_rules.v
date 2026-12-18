@@ -606,41 +606,41 @@ Section proj_whole.
   (** The read of [read_proj_shr_instr] below the new shared reference [ptr_value l pm],
       from the address [l]. *)
   Lemma type_read_shr_root_ctx_instr {ℭ 𝔅} E L I α (K': pctx 𝔅 ℭ) (ty: type 𝔅) l pm :
-    pm_kind pm = syn_kind ℭ → Copy ty → lctx_lft_alive E L (pctx_lft (PShr α K')) →
-    pctx_lnend K' →
+    pm_kind pm = syn_kind ℭ → Copy ty → lctx_lft_alive E L (ty_lft ty) →
+    lctx_lft_alive E L (pctx_lft (PShr α K')) → pctx_lnend K' →
     typed_instr E L I +[MLitV (ptr_value l pm) ◁ₗ pctx_plug (PShr α K') (OfTy ty)]
       (!ᶜ{ty_mty ty} (fill (pctx_actx K') (if pctx_mflag K' false then MLitV (ptr_value l pm) else #l)))
       (λ v, +[v ◁ᵥ ty; MLitV (ptr_value l pm) ◁ₗ pctx_plug (PShr α K') (OfTy ty)])
       (λ post '-[x], post -[pctx_get (PShr α K') x.1; x]).
   Proof.
-    intros Hpm HCp Alv Hln.
+    intros Hpm HCp Alvt Alv Hln.
     have Alv' := lctx_lft_alive_intersect E L _ _ Alv (lctx_lft_alive_static E L).
     destruct (pctx_mflag K' false) eqn:Hm.
     { rewrite (_: fill (pctx_actx K') (MLitV (ptr_value l pm)) = pctx_vexpr (PShr α K') (MLitV (ptr_value l pm)));
         [|by rewrite pctx_vexpr_shr_actx Hm].
       exact (type_read_place_instr E L I _ (PShr α K') (OfTy ty) ty static (conj eq_refl eq_refl)
-        HCp Alv'). }
+        HCp Alvt Alv'). }
     destruct (decide (syn_kind ℭ = MKThin)) as [Hk|Hk].
     { rewrite (pm_kind_thin pm); [|by rewrite Hpm].
       rewrite (_: fill (pctx_actx K') #l = pctx_vexpr (PShr α K') (MLitV (ptr_value l PMThin)));
         [|by rewrite pctx_vexpr_shr_actx Hm Hk].
       exact (type_read_place_instr E L I _ (PShr α K') (OfTy ty) ty static (conj eq_refl eq_refl)
-        HCp Alv'). }
+        HCp Alvt Alv'). }
     rewrite -pctx_expr_actx.
     exact (type_read_vplace_pshr_root_addr_instr E L I l pm α K' (OfTy ty) ty static
       (conj eq_refl eq_refl) HCp Alv' Hm Hln).
   Qed.
 
   Lemma type_read_shr_root_ctx_sized_instr {ℭ 𝔅} `{!Sized ℭ} E L I α (K': pctx 𝔅 ℭ) (ty: type 𝔅) l pm :
-    pm_kind pm = syn_kind ℭ → Copy ty → lctx_lft_alive E L (pctx_lft (PShr α K')) →
-    pctx_lnend K' →
+    pm_kind pm = syn_kind ℭ → Copy ty → lctx_lft_alive E L (ty_lft ty) →
+    lctx_lft_alive E L (pctx_lft (PShr α K')) → pctx_lnend K' →
     typed_instr E L I +[MLitV (ptr_value l pm) ◁ₗ pctx_plug (PShr α K') (OfTy ty)]
       (!ᶜ{ty_mty ty} (fill (pctx_actx K') #l))
       (λ v, +[v ◁ᵥ ty; MLitV (ptr_value l pm) ◁ₗ pctx_plug (PShr α K') (OfTy ty)])
       (λ post '-[x], post -[pctx_get (PShr α K') x.1; x]).
   Proof.
-    intros Hpm HCp Alv Hln.
-    have Hp := type_read_shr_root_ctx_instr E L I α K' ty l pm Hpm HCp Alv Hln.
+    intros Hpm HCp Alvt Alv Hln.
+    have Hp := type_read_shr_root_ctx_instr E L I α K' ty l pm Hpm HCp Alvt Alv Hln.
     rewrite (pctx_mflag_sized K') in Hp; [exact Hp|exact sized].
   Qed.
 
@@ -723,14 +723,14 @@ Section proj_whole.
     proj_ctx pjs T K' ty g s o → pctx_shr_bor_ok K →
     pctx_sleaf E L K α lt T lt →
     lctx_lft_incl E L α (pctx_blft K) → lctx_lft_alive E L (pctx_lft K) →
-    Copy ty → lctx_lft_alive E L (pctx_lft (PShr α K')) →
+    Copy ty → lctx_lft_alive E L (ty_lft ty) → lctx_lft_alive E L (pctx_lft (PShr α K')) →
     skips (S (lty_num_skips lt)) (!ᶜ{ty_mty ty} (pe_addr (proj_place K K' p)))%E = e →
     typed_instr E L I (p ◁ₗ pctx_plug K lt +:: idx_tctx (proj_paths pjs)) e
       (λ v, v ◁ᵥ ty +:: p ◁ₗ pctx_plug K lt +:: idx_tctx (proj_paths pjs))
       (λ post '(x -:: zs), λ mask π, o (idx_vals zs) (pctx_get K x.1) ∧
         post (g (idx_vals zs) (pctx_get K x.1) -:: x -:: zs) mask π).
   Proof.
-    intros Hc HSℭ Hsl Hincl Alv HCp Alv' <-. apply typed_instr_path_closed=> ?.
+    intros Hc HSℭ Hsl Hincl Alv HCp Alvt Alv' <-. apply typed_instr_path_closed=> ?.
     have ?: Closed [] (pe_addr (proj_place K K' p)).
     { apply pe_addr_closed. by rewrite /proj_place pctx_place_closed. }
     have Hf := proj_ctx_fold _ _ _ _ _ _ _ Hc.
@@ -761,7 +761,7 @@ Section proj_whole.
         eapply typed_instr_incl_r.
         { eapply (typed_instr_frame_l E L I _ _ +[_]).
           exact (typed_instr_frame E L I _ _ (idx_tctx (proj_paths pjs)) _ _
-            (type_read_shr_root_ctx_instr E L I α K' ty l pm Hpm HCp Alv'
+            (type_read_shr_root_ctx_instr E L I α K' ty l pm Hpm HCp Alvt Alv'
               (proj_ctx_lnend _ _ _ _ _ _ _ Hc))). }
         intros ?. eapply tctx_incl_trans; [|apply tctx_incl_swap].
         eapply (tctx_incl_frame_l _ _ +[_]), (tctx_incl_frame_l _ _ +[_]), tctx_incl_resolve_head. }
@@ -780,7 +780,7 @@ Section proj_whole.
       `{!PctxVRoot K} (lt: lty ℭ) β α pjs (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
     proj_ctx pjs (lty_fold lt) K' ty g s o → lty_ofty lt = false →
     lctx_lft_incl E L α β → lctx_lft_alive E L (pctx_lft K) →
-    Copy ty → lctx_lft_alive E L (pctx_lft (PShr α K')) →
+    Copy ty → lctx_lft_alive E L (ty_lft ty) → lctx_lft_alive E L (pctx_lft (PShr α K')) →
     skips 1 (!ᶜ{ty_mty ty} (pe_addr (proj_place K K' p)))%E = e →
     typed_instr E L I (p ◁ₗ pctx_plug K (ShrBlocked lt β) +:: idx_tctx (proj_paths pjs)) e
       (λ v, v ◁ᵥ ty +:: p ◁ₗ pctx_plug K (ShrBlocked lt β) +:: idx_tctx (proj_paths pjs))
@@ -788,7 +788,7 @@ Section proj_whole.
         ∀ y, prfn_sval (lty_rfn lt (pctx_get K x.1) x.2 (pctx_vpath K)) y →
           o (idx_vals zs) y ∧ post (g (idx_vals zs) y -:: x -:: zs) mask π).
   Proof.
-    intros Hc Hn Inclα Alv HCp Alv' <-. apply typed_instr_path_closed=> ?.
+    intros Hc Hn Inclα Alv HCp Alvt Alv' <-. apply typed_instr_path_closed=> ?.
     have ?: Closed [] (pe_addr (proj_place K K' p)).
     { apply pe_addr_closed. by rewrite /proj_place pctx_place_closed. }
     have Hf := proj_ctx_fold _ _ _ _ _ _ _ Hc.
@@ -821,7 +821,7 @@ Section proj_whole.
         eapply typed_instr_incl_r.
         { eapply (typed_instr_frame_l E L I _ _ +[_]).
           exact (typed_instr_frame E L I _ _ (idx_tctx (proj_paths pjs)) _ _
-            (type_read_shr_root_ctx_sized_instr E L I α K' ty l pm Hpm HCp Alv'
+            (type_read_shr_root_ctx_sized_instr E L I α K' ty l pm Hpm HCp Alvt Alv'
               (proj_ctx_lnend _ _ _ _ _ _ _ Hc))). }
         intros ?. eapply tctx_incl_trans; [|apply tctx_incl_swap].
         eapply (tctx_incl_frame_l _ _ +[_]), (tctx_incl_frame_l _ _ +[_]), tctx_incl_resolve_head. }
@@ -964,14 +964,14 @@ Section proj_whole.
     proj_ctx pjs (lty_fold lt) K' ty g s o → lty_sagree lt K' →
     lty_ofty lt = false →
     lctx_lft_incl E L α β → lctx_lft_alive E L (pctx_lft K) →
-    Copy ty → lctx_lft_alive E L (pctx_lft (PShr α K')) →
+    Copy ty → lctx_lft_alive E L (ty_lft ty) → lctx_lft_alive E L (pctx_lft (PShr α K')) →
     skips 1 (!ᶜ{ty_mty ty} (pe_addr (proj_place K K' p)))%E = e →
     typed_instr E L I (p ◁ₗ pctx_plug K (ShrBlocked lt β) +:: idx_tctx (proj_paths pjs)) e
       (λ v, v ◁ᵥ ty +:: p ◁ₗ pctx_plug K (ShrBlocked lt β) +:: idx_tctx (proj_paths pjs))
       (λ post '(x -:: zs), λ mask π, o (idx_vals zs) (pctx_get K x.1) ∧
         post (g (idx_vals zs) (pctx_get K x.1) -:: x -:: zs) mask π).
   Proof.
-    intros Hc Ha Hn Inclα Alv HCp Alv' He. eapply typed_instr_tr_eq.
+    intros Hc Ha Hn Inclα Alv HCp Alvt Alv' He. eapply typed_instr_tr_eq.
     { by eapply (type_read_proj_ushrblk_instr E L I p K lt β α pjs K' ty g s o e). }
     intros post [x zs] mask π [Ho Hp] y Hy.
     destruct (proj_ctx_agree _ _ _ _ _ _ _ Hc _ _ (Ha _ _ _ _ Hy) (idx_vals zs)) as [-> Hoe].
@@ -1045,10 +1045,11 @@ Section proj_read.
       folded back ([read_proj_unf_instr]); a shared-blocked leaf, or a leaf below a shared
       reference or in a view, is read through its shared view ([read_proj_shr_instr]). The
       place type does not change and the leaf is not blocked; the value of the place changes
-      only as [m] allows. The index elements are given back. *)
+      only as [m] allows. The index elements are given back. The lifetimes of [ty] are
+      alive. *)
   Lemma type_read_proj_instr {𝔄 ℭ 𝔅} E L I p (K: pctx ℭ 𝔄) `{!PctxVRoot K} (lt: lty ℭ) pjs
       (T: type ℭ) (K': pctx 𝔅 ℭ) (ty: type 𝔅) g o m c n e :
-    proj_rd E L K lt pjs T K' ty g o m c → Copy ty →
+    proj_rd E L K lt pjs T K' ty g o m c → Copy ty → lctx_lft_alive E L (ty_lft ty) →
     skips n (!ᶜ{ty_mty ty} (pe_addr (proj_place K K' p)))%E = e → c ≤ n →
     typed_instr E L I (p ◁ₗ pctx_plug K lt +:: idx_tctx (proj_paths pjs)) e
       (λ v, v ◁ᵥ ty +:: p ◁ₗ pctx_plug K lt +:: idx_tctx (proj_paths pjs))
@@ -1056,7 +1057,7 @@ Section proj_read.
         ∀ x1, m x.1 x1 → post (g (idx_vals zs) (pctx_get K x.1) -:: (x1, x.2) -:: zs) mask π).
   Proof.
     intros Hrd. destruct Hrd as [pjs T 𝔅 K' ty g s o k Hu Alv|α lt pjs T 𝔅 K' ty g s o Hc HS Hsl
-      Hincl Alv Alv']; intros HCp <- Hn.
+      Hincl Alv Alv']; intros HCp Alvt <- Hn.
     { by eapply read_proj_unf_instr. }
     apply typed_instr_path_closed=> ?.
     have ?: Closed [] (pe_addr (proj_place K K' p)).

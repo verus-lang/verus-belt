@@ -74,7 +74,7 @@ Section union_cells.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]). eapply (tctx_incl_frame_r +[_] +[_]).
         apply tctx_own_to_oplace. }
-      tylet (apply (type_move_place_instr _ _ _ vc (POwn 4 PHole) cellt)).
+      tylet (apply (type_move_place_instr _ _ _ vc (POwn 4 PHole) cellt); solve_typing).
       iIntros (vw). simpl_subst.
       (* u.a = w: a field write of the cell into the union leaf (the old entries are leaked) *)
       tyapply typed_body_tctx_incl.
@@ -85,7 +85,7 @@ Section union_cells.
         solve_typing. }
       { solve_typing. } { reflexivity. }
       (* move *u out: a typed move of a union with a cell entry *)
-      tylet (apply (type_move_place_instr _ _ _ vu (POwn 4 PHole) CUt)).
+      tylet (apply (type_move_place_instr _ _ _ vu (POwn 4 PHole) CUt); solve_typing).
       iIntros (vx). simpl_subst.
       (* *v = x *)
       tyapply typed_body_tctx_incl.
@@ -100,7 +100,7 @@ Section union_cells.
           [apply (uapart_one CUL CUl _ 0%fin)=> j; inv_fin j; [done|];
            intros j; inv_fin j; [by intros [=]|]; intros j; inv_fin j|solve_typing]).
       (* move v.a out *)
-      tylet (apply (type_move_place_instr _ _ _ vv Ka cellt)).
+      tylet (apply (type_move_place_instr _ _ _ vv Ka cellt); solve_typing).
       iIntros (vy). simpl_subst.
       (* *s = y *)
       tyapply typed_body_tctx_incl.
@@ -175,7 +175,7 @@ Section union_cells.
       (* move *c out: the cell is in transit *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
-      tylet (apply (type_move_place_instr _ _ _ vc (POwn 4 PHole) cellt)).
+      tylet (apply (type_move_place_instr _ _ _ vc (POwn 4 PHole) cellt); solve_typing).
       iIntros (vw). simpl_subst.
       (* CU { a: w }: the cell travels with the union value *)
       tylet (apply (type_mk_union_instr CUL +[cellt; u32t] 0%fin vw)).
@@ -193,7 +193,7 @@ Section union_cells.
           [apply (uapart_one CUL CUl _ 0%fin)=> j; inv_fin j; [done|];
            intros j; inv_fin j; [by intros [=]|]; intros j; inv_fin j|solve_typing]).
       (* move v.a out *)
-      tylet (apply (type_move_place_instr _ _ _ vv Ka cellt)).
+      tylet (apply (type_move_place_instr _ _ _ vv Ka cellt); solve_typing).
       iIntros (vy). simpl_subst.
       (* *s = y *)
       tyapply typed_body_tctx_incl.
@@ -318,7 +318,7 @@ Section union_cells.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]). eapply (tctx_incl_frame_r +[_] +[_]).
         apply tctx_own_to_oplace. }
-      tylet (apply (type_move_place_instr _ _ _ vc (POwn 4 PHole) cellt)).
+      tylet (apply (type_move_place_instr _ _ _ vc (POwn 4 PHole) cellt); solve_typing).
       iIntros (vw). simpl_subst.
       (* m.value = w: a field write of the cell into the union leaf (the old entries are leaked) *)
       tyapply typed_body_tctx_incl.
@@ -334,7 +334,7 @@ Section union_cells.
            intros j; inv_fin j; [done|]; intros j; inv_fin j|solve_typing]).
       (* move m.value out *)
       tylet (apply (type_move_place_instr _ _ _ vm (POwn 4 (PUnionF MUL +[unit_ty; cellt] MUnone 1%fin
-          (1%positive: ~~ cellₛ) PHole)) cellt)).
+          (1%positive: ~~ cellₛ) PHole)) cellt); solve_typing).
       iIntros (vy). simpl_subst.
       (* *s = y *)
       tyapply typed_body_tctx_incl.

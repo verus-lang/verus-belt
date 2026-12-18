@@ -58,7 +58,7 @@ Section place_proj.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
       (* let r = x[i] *)
       tylet (eapply (type_read_proj_instr _ _ _ vx (POwn 12 PHole) _ [PjIndex vi] At);
-          [solve_proj_rd|apply _|solve_proj_skips; by rewrite /= eval_path_of_val|simpl; lia]).
+          [solve_proj_rd|apply _|solve_typing|solve_proj_skips; by rewrite /= eval_path_of_val|simpl; lia]).
       iIntros (vr). simpl_subst.
       (* x[i] = v *)
       tyseq (eapply (type_write_proj_instr _ _ _ vx vv (POwn 12 PHole) [PjIndex vi] At);
@@ -88,7 +88,7 @@ Section place_proj.
   Proof.
     eapply typed_instr_tr_eq.
     { eapply (type_read_proj_instr _ _ _ vx (POwn 16 PHole) _ [PjField 1; PjIndex vi] St);
-        [solve_proj_rd|apply _|solve_proj_skips; by rewrite /= eval_path_of_val|simpl; lia]. }
+        [solve_proj_rd|apply _|solve_typing|solve_proj_skips; by rewrite /= eval_path_of_val|simpl; lia]. }
     intros post [[[l x] ζm] [i []]] mask π [Hi Hp]. simpl. split; [split; [lia|done]|].
     intros x1 ->. done.
   Qed.
@@ -104,7 +104,7 @@ Section place_proj.
   Proof.
     eapply typed_instr_tr_eq.
     { eapply (type_read_proj_instr _ _ _ vw (PUniq α PHole) _ [PjIndex vi] At);
-        [solve_proj_rd|apply _|solve_proj_skips; by rewrite /= eval_path_of_val|simpl; lia]. }
+        [solve_proj_rd|apply _|solve_typing|solve_proj_skips; by rewrite /= eval_path_of_val|simpl; lia]. }
     intros post [x [i []]] mask π [Hi Hp]. simpl. split; [split; [lia|done]|].
     intros x1 ->. by destruct x.
   Qed.
@@ -201,7 +201,7 @@ Section place_proj.
   Proof.
     eapply typed_instr_tr_eq.
     { eapply (type_read_proj_instr _ _ _ vx (POwn 16 PHole) _ [PjField 1; PjIndex vi] St);
-        [solve_proj_rd|apply _|solve_proj_skips; done|rewrite /lty_num_skips /=; lia]. }
+        [solve_proj_rd|apply _|solve_typing|solve_proj_skips; done|rewrite /lty_num_skips /=; lia]. }
     intros post [x [i []]] mask π [Hi Hp]. simpl. split; [split; [lia|done]|].
     intros x1 ->. by destruct x.
   Qed.

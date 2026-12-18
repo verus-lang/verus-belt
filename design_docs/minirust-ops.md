@@ -325,7 +325,7 @@ The fixes of `design_docs/minirust-audit.md` (status: `design_docs/minirust-fixe
   The alignment of `Free` (B2) and the pointer comparisons (B4) are fixed too.
 - **Not fixed yet** (designs and staging in the handover; planned for a follow-up branch):
   the validity of safe pointers at loads (audit B1: typed loads of references and boxes do not
-  run MiniRust's `check_ptr`, and the read, move and memcpy rules have no liveness premise for
-  the lifetimes of the copied type), the root alignment of places (B5: `PEDeref` does not
+  run MiniRust's `check_ptr`; the read, move, memcpy and projection read rules require the
+  lifetimes of the copied or moved type to be alive, `lctx_lft_alive E L (ty_lft ty)`), the root alignment of places (B5: `PEDeref` does not
   compute MiniRust's `Place.aligned`; accesses check only their own alignment). The wrapping of `OffsetOp` (B4) is a documented
   deviation (row `PtrOffset`).

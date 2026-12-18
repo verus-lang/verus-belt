@@ -147,7 +147,7 @@ Section union_example.
           [solve_uapart|solve_typing]).
       (* let v = u.a *)
       tylet (apply (type_read_place_instr _ _ _ vu Ka (OfTy u32t) u32t static);
-          [by constructor|apply _|solve_typing]).
+          [by constructor|apply _|solve_typing|solve_typing]).
       iIntros (vv). simpl_subst.
       (* (F) *)
       tyseq (apply (type_fold_oplace_union_instr (UL:=UL) _ _ _ vu 4 PHole +[u32t; Bt] Ua);
@@ -212,7 +212,7 @@ Section union_example.
           [solve_uapart|solve_typing]).
       (* let v = u.b *)
       tylet (apply (type_read_place_instr _ _ _ vu Kb (OfTy Bt) Bt static);
-          [by constructor|apply _|solve_typing]).
+          [by constructor|apply _|solve_typing|solve_typing]).
       iIntros (vv). simpl_subst.
       (* (F) *)
       tyseq (apply (type_fold_oplace_union_instr (UL:=UL) _ _ _ vu 4 PHole +[u32t; Bt] Uab);
@@ -296,7 +296,7 @@ Section union_example.
       tyseq (apply (type_unfold_oplace_union_instr (UL:=UL) _ _ _ vu 4 PHole +[u32t; Bt] [true; false]);
           [solve_uapart|solve_typing]).
       (* move u.a out *)
-      tylet (apply (type_move_place_instr _ _ _ vu Ka u32t)).
+      tylet (apply (type_move_place_instr _ _ _ vu Ka u32t); solve_typing).
       iIntros (vv). simpl_subst.
       (* forget the union *)
       tyapply type_seq.
@@ -707,7 +707,7 @@ Section union_example.
         eapply tctx_incl_trans; [apply tctx_vplace_unfold_shr|].
         apply (tctx_unfold_vplace_shr_union (UL:=UL) _ _ vu α PHole +[u32t; Bt] [true; false]). }
       tylet (apply (type_read_place_instr _ _ _ vu (PShr α (PUnionF UL +[u32t; Bt] Unone 0%fin (0%Z: ~~ (intₛ u32)) PHole))
-          (OfTy u32t) u32t static); [by split|apply _|solve_typing]).
+          (OfTy u32t) u32t static); [by split|apply _|solve_typing|solve_typing]).
       iIntros (vv). simpl_subst.
       tyapply typed_body_tctx_incl. { eapply tctx_incl_tail. apply tctx_drop_vplace_shr. }
       ty_jump_ret.

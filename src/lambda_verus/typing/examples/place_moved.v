@@ -35,7 +35,7 @@ Section place_moved.
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy boxt)] (!ᵐ{MPtr} (pctx_vexpr K p))
       (λ v, +[v ◁ᵥ boxt; p ◁ₗ pctx_plug K (Moved boxt)])
       (λ post '-[x], post -[pctx_get K x.1; x]).
-  Proof. intros K. apply (type_move_place_instr _ _ _ p K boxt). Qed.
+  Proof. intros K. apply (type_move_place_instr _ _ _ p K boxt); solve_typing. Qed.
 
   (** Re-initializing the moved-out payload of a sum place, with a value of its type. *)
   Lemma reinit_sum_payload L I p pb :
@@ -84,7 +84,7 @@ Section place_moved.
     tyapply typed_body_impl; last first. {
       (* move ( *x).0 out *)
       tylet (apply (type_move_place_instr _ _ _ vx
-          (POwn 5 (PSum OL +[(); boxt]%T 1%fin (((1%positive, 0%Z), []), 0%Z) PHole)) boxt)).
+          (POwn 5 (PSum OL +[(); boxt]%T 1%fin (((1%positive, 0%Z), []), 0%Z) PHole)) boxt); solve_typing).
       iIntros (vz). simpl_subst.
       (* ( *x).0 = y *)
       tyseq (eapply (type_write_place_instr _ _ _ vx vy

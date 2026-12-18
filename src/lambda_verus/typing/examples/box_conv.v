@@ -96,7 +96,7 @@ Section box_conv.
       tyapply type_let.
       { rewrite -(Kxe_vexpr κ nb).
         apply (type_read_place_instr _ _ _ vx (Kxe κ nb vi) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]. }
+          [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vr). simpl_subst.
       (* fold the slice place, the pointee as a leaf, fold the box *)
@@ -234,7 +234,7 @@ Section box_conv.
       tyapply type_let.
       { rewrite -(Kve_vexpr κ nb).
         apply (type_read_place_instr _ _ _ vv (Kve κ nb vk vi) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]. }
+          [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vr). simpl_subst.
       (* fold ( *v)[k].data *)
@@ -473,7 +473,7 @@ Section box_conv.
       (* move s.b[i] out *)
       tyapply type_let.
       { rewrite -(K5e_vexpr n0 nb nm).
-        apply (type_move_place_instr _ _ _ vs (K5e n0 nb nm vi) (Bi nm)). }
+        apply (type_move_place_instr _ _ _ vs (K5e n0 nb nm vi) (Bi nm)); solve_typing. }
       { solve_typing. } { reflexivity. }
       iIntros (vt). simpl_subst.
       (* s.b[i] = w *)

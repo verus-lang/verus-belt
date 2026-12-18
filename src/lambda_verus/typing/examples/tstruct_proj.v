@@ -58,7 +58,7 @@ Section tstruct_proj.
   Proof.
     eapply typed_instr_tr_eq.
     { eapply (type_read_proj_instr _ _ _ vb (POwn 0 PHole) _ [PjField 1; PjIndex vi] S_ty);
-        [solve_proj_rd|apply _|solve_proj_skips; by rewrite -Kdi_own_vexpr|simpl; lia]. }
+        [solve_proj_rd|apply _|solve_typing|solve_proj_skips; by rewrite -Kdi_own_vexpr|simpl; lia]. }
     intros post [[[l [n [xs []]]] ζm] [i []]] mask π [Hi Hp]. simpl in *. split; [split; [lia|done]|].
     intros x1 ->. done.
   Qed.
@@ -93,7 +93,7 @@ Section tstruct_proj.
   Proof.
     eapply typed_instr_tr_eq.
     { eapply (type_read_proj_instr _ _ _ vs (PUniq α PHole) _ [PjField 1; PjIndex vi] S_ty);
-        [solve_proj_rd|apply _|solve_proj_skips; by rewrite -(Kdi_uniq_vexpr α)|simpl; lia]. }
+        [solve_proj_rd|apply _|solve_typing|solve_proj_skips; by rewrite -(Kdi_uniq_vexpr α)|simpl; lia]. }
     intros post [[[[[[[l [n [xs []]]] ξ] d] g'] idx] ζm] [i []]] mask π [Hi Hp]. simpl in *.
     rewrite /plast /= in Hi Hp. split; [split; [lia|done]|]. intros x1 ->. done.
   Qed.
@@ -247,7 +247,7 @@ Section tstruct_proj.
     eapply typed_instr_tr_impl;
       [|eapply (type_read_proj_instr _ _ _ vb (POwn 16 PHole) _ [PjDeref; PjField 1; PjIndex vi]
           (&uniq{α} S_ty));
-        [solve_proj_rd|apply _|solve_proj_skips; done|simpl; lia]].
+        [solve_proj_rd|apply _|solve_typing|solve_proj_skips; done|simpl; lia]].
     intros post [x [i []]] mask π [Hi Hp]. simpl. split; [split; [|done]|].
     - move: Hi. destruct x as [[l0 [[[[[l [n [xs []]]] ξ] d] g'] idx]] ζm]. rewrite /plast /=. lia.
     - intros. apply Hp.
@@ -296,7 +296,7 @@ Section tstruct_proj.
   Proof.
     eapply typed_instr_tr_eq.
     { eapply (type_read_proj_instr _ _ _ vb (POwn 0 PHole) _ [PjField 0] S_ty);
-        [rewrite /S_ty; solve_proj_rd|apply _|solve_proj_skips; by rewrite -Kl_own_vexpr|simpl; lia]. }
+        [rewrite /S_ty; solve_proj_rd|apply _|solve_typing|solve_proj_skips; by rewrite -Kl_own_vexpr|simpl; lia]. }
     intros post [[[l [n [xs []]]] ζm] []] mask π Hp. simpl in *. split; [done|].
     intros x1 ->. done.
   Qed.
@@ -343,7 +343,7 @@ Section tstruct_proj.
   Proof.
     eapply typed_instr_tr_eq.
     { eapply (type_read_proj_instr _ _ _ vs (PUniq α PHole) _ [PjField 0] S_ty);
-        [rewrite /S_ty; solve_proj_rd|apply _|solve_proj_skips; by rewrite -(Kl_uniq_vexpr α)|simpl; lia]. }
+        [rewrite /S_ty; solve_proj_rd|apply _|solve_typing|solve_proj_skips; by rewrite -(Kl_uniq_vexpr α)|simpl; lia]. }
     intros post [[[[[[[l [n [xs []]]] ξ] d] g'] idx] ζm] []] mask π Hp. simpl in *.
     split; [done|]. intros x1 ->. done.
   Qed.
@@ -406,7 +406,7 @@ Section tstruct_proj.
   Proof.
     eapply typed_instr_tr_eq.
     { eapply (type_read_proj_instr _ _ _ vb (POwn 0 PHole) _ [PjField 1; PjConstIndex 2] S_ty);
-        [solve_proj_rd|apply _|solve_proj_skips; by rewrite -Kd2_own_vexpr|simpl; lia]. }
+        [solve_proj_rd|apply _|solve_typing|solve_proj_skips; by rewrite -Kd2_own_vexpr|simpl; lia]. }
     intros post [[[l [n [xs []]]] ζm] []] mask π [Hi Hp]. simpl in *. split; [split; [lia|done]|].
     intros x1 ->. done.
   Qed.
@@ -438,7 +438,7 @@ Section tstruct_proj.
   Proof.
     eapply typed_instr_tr_eq.
     { eapply (type_read_proj_instr _ _ _ vs (PUniq α PHole) _ [PjField 1; PjConstIndex 2] S_ty);
-        [solve_proj_rd|apply _|solve_proj_skips; by rewrite -(Kd2_uniq_vexpr α)|simpl; lia]. }
+        [solve_proj_rd|apply _|solve_typing|solve_proj_skips; by rewrite -(Kd2_uniq_vexpr α)|simpl; lia]. }
     intros post [[[[[[[l [n [xs []]]] ξ] d] g'] idx] ζm] []] mask π [Hi Hp]. simpl in *.
     rewrite /plast /= in Hi Hp. split; [split; [lia|done]|]. intros x1 ->. done.
   Qed.
@@ -505,7 +505,7 @@ Section tstruct_proj.
   Proof.
     eapply typed_instr_tr_eq.
     { eapply (type_read_proj_instr _ _ _ vs (PShr β PHole) _ [PjField 1; PjConstIndex 2] S_ty);
-        [rewrite /S_ty /=; solve_proj_rd|apply _|solve_proj_skips; done|rewrite /lty_num_skips /=; lia]. }
+        [rewrite /S_ty /=; solve_proj_rd|apply _|solve_typing|solve_proj_skips; done|rewrite /lty_num_skips /=; lia]. }
     intros post [[[l [n [xs []]]] ζm] []] mask π [Hi Hp]. simpl in *. rewrite /plast /= in Hi Hp |- *.
     split; [split; [lia|done]|]. intros x1 ->. done.
   Qed.
@@ -523,7 +523,7 @@ Section tstruct_proj.
     eapply typed_instr_tr_eq.
     { eapply (type_read_proj_instr _ _ _ vp (POwn 16 PHole) _ [PjDeref; PjField 1; PjConstIndex 2]
         (&shr{β} S_ty));
-        [rewrite /S_ty /=; solve_proj_rd|apply _|solve_proj_skips; done|simpl; lia]. }
+        [rewrite /S_ty /=; solve_proj_rd|apply _|solve_typing|solve_proj_skips; done|simpl; lia]. }
     intros post [[[l [l' [n [xs []]]]] ζm] []] mask π [Hi Hp]. simpl in *. rewrite /plast /= in Hi Hp |- *.
     split; [split; [lia|done]|]. intros x1 ->. done.
   Qed.

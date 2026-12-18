@@ -124,7 +124,7 @@ Section compound_share.
       (λ v, +[v ◁ᵥ Pt; p ◁ₗ pctx_plug K lt])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
-    intros K lt. apply (type_read_place_instr _ _ _ p K lt Pt (lty_rlft lt)); [|apply _|].
+    intros K lt. apply (type_read_place_instr _ _ _ p K lt Pt (lty_rlft lt)); [|apply _|solve_typing|].
     - apply (lty_rleaf_comp lt); [done|]. apply crleaf_struct.
       apply crleafs_cons; [apply crleaf_shrblk; [apply _|done]|].
       apply crleafs_cons; [apply crleaf_ofty; apply _|]. apply crleafs_nil.
@@ -141,7 +141,7 @@ Section compound_share.
       (λ v, +[v ◁ᵥ Pt; p ◁ₗ pctx_plug K lt])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
-    intros K lt. apply (type_read_place_instr _ _ _ p K lt Pt (lty_rlft lt)); [|apply _|].
+    intros K lt. apply (type_read_place_instr _ _ _ p K lt Pt (lty_rlft lt)); [|apply _|solve_typing|].
     - cbn [pctx_rleaf pctx_holeb]. apply (lty_rleaf_comp lt); [done|]. apply crleaf_struct.
       apply crleafs_cons; [apply crleaf_shrblk; [apply _|done]|].
       apply crleafs_cons; [apply crleaf_ofty; apply _|]. apply crleafs_nil.
@@ -189,7 +189,7 @@ Section compound_share.
       (λ v, +[v ◁ᵥ Pt; p ◁ₗ pctx_plug K lt])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
-    intros K lt. apply (type_read_place_instr _ _ _ p K lt Pt α); [|apply _|].
+    intros K lt. apply (type_read_place_instr _ _ _ p K lt Pt α); [|apply _|solve_typing|].
     - apply (lty_rleaf_shrblk (StructLty PL +[ShrBlocked (OfTy i32t) β; OfTy i32t]) α);
         solve_lty_shrin.
     - simpl. solve_typing.

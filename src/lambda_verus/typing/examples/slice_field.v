@@ -203,7 +203,7 @@ Section slice_field.
       tyapply type_let.
       { rewrite -(Kr_vexpr α β).
         apply (type_read_place_instr _ _ _ vs (Kr α β) (OfTy i32t) i32t static);
-          [done|apply _|solve_typing]. }
+          [done|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vx). simpl_subst.
       (* the view back *)
@@ -292,7 +292,7 @@ Section slice_field.
       tyapply type_let.
       { rewrite -(Kbe_vexpr α).
         apply (type_read_place_instr _ _ _ vb (Kbe α vi) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]. }
+          [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vx). simpl_subst.
       (* b[i] = v, through the borrow *)

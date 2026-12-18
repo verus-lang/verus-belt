@@ -114,7 +114,7 @@ Section slice_nested.
       tyapply type_let.
       { rewrite -Kij_vexpr.
         apply (type_read_place_instr _ _ _ vx (Kij vi vj) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]. }
+          [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vr). simpl_subst.
       (* x[i][j] = v *)
@@ -205,7 +205,7 @@ Section slice_nested.
         apply (tctx_unfold_oplace_struct _ _ _ _ SL PHole +[i32t; At]). }
       (* s.a *)
       tylet (apply (type_read_place_instr _ _ _ vs (POwn 16 (PField SL +[] PHole +[OfTy At]))
-          (OfTy i32t) i32t static); [by constructor|apply _|solve_typing]).
+          (OfTy i32t) i32t static); [by constructor|apply _|solve_typing|solve_typing]).
       iIntros (va). simpl_subst.
       (* s.b as a slice; its element i *)
       tyseq (apply (type_unfold_vplace_asslice_instr _ _ _ vs 3 (POwn 16 (Kb PHole)) i32t);
@@ -332,7 +332,7 @@ Section slice_nested.
       tyapply type_let.
       { rewrite -Kbij_vexpr.
         apply (type_read_place_instr _ _ _ vx (Kbij vi vj) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]. }
+          [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vr). simpl_subst.
       (* fold back, return (x, r) *)

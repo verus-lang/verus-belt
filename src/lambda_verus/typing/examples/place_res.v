@@ -100,7 +100,7 @@ Section place_res.
       tyapply type_let.
       { apply (type_read_place_instr _ _ _ vx
           (POwn (struct_size XL Xl) (PField XL +[] (POwn 4 PHole) +[OfRes (&uniq{α} Pt)%T]))
-          (OfTy i32t) i32t static); [by constructor|apply _|solve_typing]. }
+          (OfTy i32t) i32t static); [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (va). simpl_subst.
       (* ( *x.1).0: the resolved unique borrow is a shared reference to its referent *)
@@ -111,7 +111,7 @@ Section place_res.
           (StructLty PL +[OfTy i32t; OfTy i32t])); [solve_typing|done|done|by intros|solve_lty_wf_to]).
       tylet (apply (type_read_place_instr _ _ _ vx
           (POwn (struct_size XL Xl) (PField XL +[OwnPtrLty 4 (OfTy i32t)] (PShr α (PField PL +[] PHole +[OfTy i32t])) +[]))
-          (OfTy i32t) i32t static); [by split|apply _|solve_typing]).
+          (OfTy i32t) i32t static); [by split|apply _|solve_typing|solve_typing]).
       iIntros (vb). simpl_subst.
       (* drop x, freeing the inner box *)
       tyseq (apply (type_drop_oplace_res_instr _ _ _ vx (struct_size XL Xl)
@@ -223,7 +223,7 @@ Section place_res.
       tyapply type_let.
       { eapply typed_instr_tr_impl; [|apply (type_read_place_instr _ _ _ vx
           (POwn PTR_SIZE (PResUniq α (PUniq β (PField PL +[UniqBlocked i32t γ] PHole +[]))))
-          (OfTy i32t) i32t static); [by constructor|apply _|solve_typing]].
+          (OfTy i32t) i32t static); [by constructor|apply _|solve_typing|solve_typing]].
         (* (the transformer, stated without the local lifetime) *)
         instantiate (1 := λ post '-[x], post -[phd (ptl (uniq_bor_current (𝔄:=pairₛ)
           (uniq_bor_current (𝔄:=uniq_borₛ pairₛ) x.1.2))); x]).
@@ -257,7 +257,7 @@ Section place_res.
       (* ( **x).0 *)
       tylet (apply (type_read_place_instr _ _ _ vx
           (POwn PTR_SIZE (PResUniq α (PUniq β (PField PL +[] PHole +[OfTy i32t])))) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]).
+          [by constructor|apply _|solve_typing|solve_typing]).
       iIntros (va). simpl_subst.
       (* drop x *)
       tyseq (apply (type_drop_oplace_res_instr _ _ _ vx PTR_SIZE (Z.of_nat PTR_SIZE)

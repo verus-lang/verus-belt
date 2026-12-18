@@ -1898,7 +1898,7 @@ Section read.
   (** Copying the value of a [Copy] leaf (of any size) out of the hole of [K], in any place
       rooted at a value: a typed [Load] ([!ᶜ{ty_mty ty}]) at the address of the hole, from
       the guarded bytes of the read access ([wp_load_na_guarded_gen]). The place does not
-      change. *)
+      change. The lifetimes of [ty] are alive (the copied value is used). *)
   (** The read at the depth [D] of the place, its credits from a package. *)
   Lemma wp_read_place {𝔅 𝔄} E L p (K: pctx 𝔅 𝔄) `{!PctxVRoot K} (lt: lty 𝔅) (ty: type 𝔅) κs
       tid x₀ ζm D v :
@@ -1940,12 +1940,13 @@ Section read.
 
   Lemma type_read_place_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxVRoot K}
       (lt: lty 𝔅) (ty: type 𝔅) κs :
-    pctx_rleaf K lt ty κs → Copy ty → lctx_lft_alive E L (pctx_lft K ⊓ κs) →
+    pctx_rleaf K lt ty κs → Copy ty → lctx_lft_alive E L (ty_lft ty) →
+    lctx_lft_alive E L (pctx_lft K ⊓ κs) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (!ᶜ{(ty_mty ty)} (pctx_vexpr K p))
       (λ v, +[v ◁ᵥ ty; p ◁ₗ pctx_plug K lt])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
-    intros Hl Hcopy0 Alv.
+    intros Hl Hcopy0 _ Alv.
     iIntros (tid post mask iκs [[x₀ ζm] []]) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I (Tp & _) Obs".
     iDestruct (tctx_elt_vplace_at with "Tp") as (v D Hp) "Tp".
     iDestruct "Tp" as "(% & #⧖ & Tp)". rewrite /read_copy.

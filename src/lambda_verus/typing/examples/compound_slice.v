@@ -74,7 +74,7 @@ Section compound_slice.
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
     intros K. apply (type_read_place_instr _ _ _ p K (Xs β) (array_ty 4 i32t) (lty_rlft (Xs β)));
-      [|apply _|].
+      [|apply _|solve_typing|].
     - apply (lty_rleaf_comp (Xs β)); [done|]. apply crleaf_asslice; [apply _|done|].
       apply scrleaf_concat; [done|apply scrleaf_array, crleaf_ofty; apply _|].
       apply scrleaf_concat; [done|apply scrleaf_array, crleaf_shrblk; [apply _|done]|].

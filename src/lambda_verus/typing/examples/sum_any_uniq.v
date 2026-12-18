@@ -394,7 +394,7 @@ Section sum_any_uniq.
         - (* Left: read Left.1, give up r *)
           tyapply typed_body_impl; last first. {
           tylet (apply (type_read_place_instr _ _ _ vb (Kr α 0%fin) (OfTy i32t) i32t static);
-              [by constructor|apply _|solve_typing]).
+              [by constructor|apply _|solve_typing|solve_typing]).
           iIntros (vy). simpl_subst.
           tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vb α
               (SumLty EL (sumany_tyl (ltsc α)) 0%fin (StructLty PL +[UniqBlocked i32t α; OfTy i32t])));
@@ -409,7 +409,7 @@ Section sum_any_uniq.
           rewrite -enum_off_eq.
           tyapply typed_body_impl; last first. {
           tylet (apply (type_read_place_instr _ _ _ vb (Kr α 1%fin) (OfTy i32t) i32t static);
-              [by constructor|apply _|solve_typing]).
+              [by constructor|apply _|solve_typing|solve_typing]).
           iIntros (vy). simpl_subst.
           tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vb α
               (SumLty EL (sumany_tyl (ltsc α)) 1%fin (StructLty PL +[UniqBlocked i32t α; OfTy i32t])));
@@ -528,7 +528,7 @@ Section sum_any_uniq.
         - (* Left: read Left.1, give up r *)
           tyapply type_let.
           { apply (type_read_place_instr _ _ _ vb (Kl1 α) (OfTy i32t) i32t static);
-              [by constructor|apply _|solve_typing]. }
+              [by constructor|apply _|solve_typing|solve_typing]. }
           { solve_typing. } { simpl. reflexivity. }
           iIntros (vy). simpl_subst.
           tyapply type_seq.
@@ -544,7 +544,7 @@ Section sum_any_uniq.
         - (* Right: read Right.0, give up r *)
           tyapply type_let.
           { apply (type_read_place_instr _ _ _ vb (Kr0 α) (OfTy i32t) i32t static);
-              [by constructor|apply _|solve_typing]. }
+              [by constructor|apply _|solve_typing|solve_typing]. }
           { solve_typing. } { simpl. reflexivity. }
           iIntros (vy). simpl_subst.
           tyapply type_seq.
@@ -675,7 +675,7 @@ Section sum_any_uniq.
         - (* Left: read Left.1 *)
           tyapply type_let.
           { apply (type_read_place_instr _ _ _ vx (Kol1 n α) (OfTy i32t) i32t static);
-              [by constructor|apply _|solve_typing]. }
+              [by constructor|apply _|solve_typing|solve_typing]. }
           { solve_typing. } { simpl. reflexivity. }
           iIntros (vy). simpl_subst.
           tyapply typed_body_tctx_incl.
@@ -692,7 +692,7 @@ Section sum_any_uniq.
         - (* Right: read Right.0 *)
           tyapply type_let.
           { apply (type_read_place_instr _ _ _ vx (Kor0 n α) (OfTy i32t) i32t static);
-              [by constructor|apply _|solve_typing]. }
+              [by constructor|apply _|solve_typing|solve_typing]. }
           { solve_typing. } { simpl. reflexivity. }
           iIntros (vy). simpl_subst.
           tyapply typed_body_tctx_incl.

@@ -144,7 +144,7 @@ Section maybe_moved_p3.
         { ex_closed. }
         { apply (type_dflag_write_instr _ _ _ vf φ (Some true) false). }
         { solve_typing. } { reflexivity. }
-        tylet (apply (type_move_place_instr _ _ _ vx (POwn n PHole) boxt)).
+        tylet (apply (type_move_place_instr _ _ _ vx (POwn n PHole) boxt); solve_typing).
         iIntros (vy). rewrite /subst' is_closed_nil_subst; [|ex_closed].
         tyexact (type_jump (𝔅l:=[dflagₛ; oplaceₛ (boxₛ (intₛ i32))])
           (λ _: vec val 0, +[of_val vf ◁ᵇ{φ} false; vx ◁ₗown{n} Moved boxt]) _ _ _ ret_u).

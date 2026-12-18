@@ -119,7 +119,7 @@ Section niche_moved.
       { reflexivity. }
     - (* Some(b): the box moved out *)
       tyapply type_let.
-      { apply (type_move_place_instr _ _ _ vx (K1 n) boxt). }
+      { apply (type_move_place_instr _ _ _ vx (K1 n) boxt); solve_typing. }
       { solve_typing. } { simpl. reflexivity. }
       iIntros (vb). simpl_subst.
       tyapply typed_body_tctx_incl.
