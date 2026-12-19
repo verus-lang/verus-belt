@@ -61,7 +61,7 @@ User decisions (2026-12-19):
 |---|---|
 | 1: internal alignment and vtable fact | done (commit `ac9a55d9`, full `make -j16` clean) |
 | 2: B1 (b) liveness premises | done for the read, move, memcpy and projection read rules; the call rules get none (user decision, third round) |
-| 3: B5 | in progress (seventh session: up to `place_write.v`; `place_proj_rules.v` open, see "Stage 3 (B5): seventh session") |
+| 3: B5 | in progress (eighth session: the mfree change and option (A) of `place_proj_rules.v` written, see "Stage 3 (B5): eighth session") |
 | 4: B1 (a), 5: calling convention | not started |
 
 Stage 2 scope (measured): the read, move and memcpy rules (`type_read_place_instr`,
@@ -413,6 +413,83 @@ the examples (decision 2: notations; `box_slice.v` and the other users of
 `oslice_elem_ctx_vexpr`/`slice_elem` as an access address), the "Translation to MiniRust"
 section (the manifest paragraph "Places and accesses" is written) and the manifest entries,
 then the full build.
+
+### Stage 3 (B5): eighth session (2026-12-19)
+
+The work is still uncommitted: worktree plus the patch `minirust-fixes-3-wip-stage3d.patch` of the
+scratch directory (`git apply` on the commit of this handover update; it contains the whole
+stage-3 work and replaces `minirust-fixes-3-wip-stage3c.patch`).
+
+Orchestrator choices (internal proof structure, no printed change):
+- `pe_mfree` and `pe_wp_flag_le` are deleted; every use is at equal flags and goes through
+  `pe_wp_flag_eq` (`m1 = m2`). The side goals are equalities of booleans; two needed an argument
+  beyond the hypotheses of the step (a struct-tail field: `bool_decide` of a thin kind is
+  `false`; a left part at `EndLength` on a tail path: `pctx_mflag_mok` with `pctx_fat_mok`, the
+  address there does not need the metadata). The root-generic step lemmas take `pe_nonval r`
+  only, so they accept an evaluated root (`PELocal`) at its exact flag.
+- `place_proj_rules.v` via option (A): a result flag `t` (`pe_eval t b p`: `pe_prog b p` for
+  `t = false`, the evaluation `pe_place_p`/`pe_place_a` to the pair for `t = true`; result
+  `pe_tres t b l pm`) on `pctx_beval`, `pctx_bevalP`, `borrow_wp` and `share_wp_b` (and
+  `share_wp_u`); `share_wp` is `∀ t b`. The address lemmas (`wp_pctx_vbptrs_prog`,
+  `wp_pctx_vbb`, `wp_pctx_sexpr_b`, `wp_pshr_hole(_gen)`, `wp_pshr_open_root_gen`,
+  `wp_pshr_open(_gen)`, `wp_view_sacc`, `wp_shr_box_vb`, `wp_shr_vb_fat(_gen)`,
+  `wp_shr_vb_rtail(_gen)`) conclude `WP pe_eval t b …` (`wp_pe_eval`, `wp_pe_eval_thin`).
+- The second part of a projection (`K'`) is rooted at `PELocal (pe_tres true m l pm)` (the
+  evaluated pair of the first part; `pe_addr_local`, `pe_ptr_local`, `pctx_place_reroot`): the
+  root rules at a shared reference are generic in the root place `r` (premise
+  `pe_wp … r (λ l0 pm0, ⌜l0 = x.1 ∧ …⌝)`: `share_vplace_pshr_root_at`,
+  `share_vplace_pbox_root_at`, `share_vplace_shr_tail_root_at`,
+  `share_vplace_shr_rtail_root_at`, `wp_vplace_racc_pshr_root_at`, `wp_pshr_open_root_gen`,
+  `wp_pshr_hole_gen`); the root `PELocal` is discharged by `pe_wp_local_tup`. The typed
+  instructions of the second part: `type_share_root_local_instr` (wrapper),
+  `type_share_vplace_pshr_root_local_instr`, `type_share_vplace_pbox_root_local_instr`,
+  `type_share_vplace_shr_tail_root_local_instr`, `type_share_vplace_shr_rtail_root_local_instr`,
+  `type_read_vplace_pshr_root_local_instr`; borrows: `pctx_beval_uniq_root` (the program
+  `pe_ptr (pctx_place K' (PELocal …))`).
+
+Further internal changes: `pe_wp_fupd` (an update in the postcondition of `pe_wp`),
+`wp_pe_eval_thin` accepts an evaluated root (its premise is only `b → pe_kind p = MKThin`;
+`pctx_place_nonlocal`, `pctx_vprog`, `wp_pe_prog`, `wp_pctx_vbptr_sized`, `wp_shr_vptr_fat`,
+`pctx_vptr_uniq_pctx` are deleted), `pe_eval_deref_load`, `pctx_vprog_app` on `pe_eval`,
+`pctx_mflag_mok`, `pctx_mflag_andc`, `pctx_mflag_thin`, `pctx_fat_mflag_false`,
+`pctx_place_prog_sized` (one conjunct), `oslice_elem_ctx_vptr`. The old `*_root_addr_instr`
+lemmas are replaced by the `*_root_local_instr` ones; `type_read_shr_root_ctx_instr` and
+`type_share_shr_root_ctx_instr` lose their unused hypotheses (`pctx_lnend`, the `rtail` flag,
+the liveness of the type for the read). No printed statement changes in this session.
+
+Build frontier: built with `make` (every file up to them): `place_proj_rules.vo`,
+`place_fat.vo`, `place_share_comp.vo`, `place_share.vo`, `place_read.vo`, `place_pshr.vo`,
+`place_puniq.vo`, `place_write.vo`, `pctx_acc.vo`, `pctx_tree.vo`, `lpath.vo`, `place_expr.vo`. Not
+yet rebuilt against them (they were queued behind the examples in a `make -k -j16` of
+everything): among others `place_res_case.v`, `place_sum_any_deep.v`, `tstruct_fields.v`,
+`uniq_drop.v`, `drop_box.v`, `dyn_rules.v`, `gsp_uniq.v`, `elaborated_drop.v`.
+
+Finding (examples): the examples whose programs are written in raw syntax (e.g.
+`place_own.v`: `&ᵘ ("x" +ₗ #(struct_off PL Pl 1))`, `!ᶜ{…} ("x" +ₗ #…)`) relied on these
+being definitionally the programs of the place rules (`pctx_vptr`, `pctx_vexpr`); they are
+not any more (the owned root is dereferenced with its flag `aligned` and checked), and
+`tylet (eapply (type_…_place_instr …))` then does not fail but runs until the 45-minute
+guard (`coqc-timeout`) kills the file: in the full build, `place_own.v`, `get_first.v`,
+`get_some_first.v`, `niche.v`, `place_deep.v`, `place_res.v`, `uniq_partial.v`,
+`place_moved.v`, `new.v`, `place_struct.v`, `array_move_reassign.v`, `pcell_move.v`,
+`place_forget.v`, `polonius.v`, `storage.v`, `union.v` ran for 40 minutes. So not only the
+52 lemmas that state programs, but every example program that accesses a place must be
+rewritten with the new place programs (decision 2: with the notations `pe_check`, `pe_then`,
+`pe_deref_*`, e.g. `&ᵘ (Proj 0 (pe_then (pe_deref_a MKThin (Some (lm_strategy (syn_meta
+Pₛ))) "x") (Proj 0 "a" +ₗ #(struct_off PL Pl 1))))`); a check that each example program is the
+place program (e.g. `rewrite -K_vptr` first, as `box_slice.v` does) avoids the runaway
+unification. Failing quickly (stated programs): `box_bytes.v`, `slice_borrow.v`,
+`slice_index.v`, `slice_field.v`, `uniq_giveup.v`, `uniq_slice_whole.v`, `slice_nested.v`.
+The examples are not done:
+the lemmas that state concrete programs of places (`K…_vexpr`, `K…_vptr`) and the programs
+of the examples that use them must be restated with the new programs, written with the
+notations (decision 2). Example (`box_slice.v`, done in the worktree, not yet built): a local
+notation `elem b i := pe_then (pe_deref_a MKLen (Some (lm_strategy (syn_meta Sₛ))) b)
+(Proj 0 "a" +ₗ i * #(syn_bsize i32ₛ))`, the accesses `pe_check (elem "b" "i")`, the borrows
+`Proj 0 (elem "b" "i")`, `Kel_vexpr`/`Kel_vptr` from `oslice_elem_ctx_vexpr`/`_vptr`. For a
+pointer step at the root (`Kb κ := PUniq κ (POwn 4 PHole)`): `pctx_vexpr (Kb κ) vb =
+pe_check (pe_deref_a MKThin (Some (lm_strategy (syn_meta u32ₛ))) (Load Na1Ord MPtr (pe_check
+(pe_deref_a MKThin (Some (lm_strategy (syn_meta (boxₛ u32ₛ)))) vb))))`.
 
 ### Stage 1 (done: the internal alignment and vtable fact)
 
