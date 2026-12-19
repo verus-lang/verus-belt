@@ -61,7 +61,7 @@ User decisions (2026-12-19):
 |---|---|
 | 1: internal alignment and vtable fact | done (commit `ac9a55d9`, full `make -j16` clean) |
 | 2: B1 (b) liveness premises | done for the read, move, memcpy and projection read rules; the call rules get none (user decision, third round) |
-| 3: B5 | in progress (operator decided: `AlignedOp`, fourth round; see "Stage 3 (B5): implementation") |
+| 3: B5 | in progress (seventh session: up to `place_write.v`; `place_proj_rules.v` open, see "Stage 3 (B5): seventh session") |
 | 4: B1 (a), 5: calling convention | not started |
 
 Stage 2 scope (measured): the read, move and memcpy rules (`type_read_place_instr`,
@@ -332,6 +332,87 @@ printed oplace program and prove it from the owned root, decision 1), `place_wri
 evaluated tuple, through the root-generic lemmas at their exact flags), `elaborated_drop.v`,
 the examples (decision 2: notations), the "Translation to MiniRust" section and the manifest
 entries (`pe_prog` is internal; `PEVal` is part of `place_expr`), then the full build.
+
+### Stage 3 (B5): seventh session (2026-12-19)
+
+The work is still uncommitted: worktree plus the patch `minirust-fixes-3-wip-stage3c.patch` of
+the scratch directory (`git apply` on the commit of this handover update; it contains the whole
+stage-3 work and replaces `minirust-fixes-3-wip-stage3b.patch`).
+
+Done in this session (built with `make`, every file up to them, see "Build frontier"):
+- `slice_own_place.v`: `oslice_elem_ctx_vexpr` states the new program with the notations
+  (`pe_check (pe_then (pe_deref_a MKLen (Some …) vp) (Proj 0 "a" +ₗ vi * #sz))`); the
+  examples that rewrite with it (`box_slice.v` `Kel_vexpr`, …) must be updated with it.
+- `place_share_comp.v`: `share_wp_u b` (a flag, program `pe_prog b (pctx_place K (PEVal p))`);
+  `type_share_vplace_noshr_ucomp`/`_shrblk_ucpd` take `b`; `type_share_vplace_noshr_comp`,
+  `type_share_vplace_noshr_shrblk_cpd` conclude `share_wp` (both flags);
+  `type_share_ctx_u_instr` takes `share_wp_u false`.
+- `place_fat.v`: `share_wp_sized` is no longer called (the sized branch of `share_place_wp`
+  uses `share_wp` everywhere; `type_share_vplace_noshr_blk` at both flags);
+  `wp_shr_vptr_fat`, `wp_shr_vb_fat`, `wp_shr_vb_rtail` take the obligation `pe_dok` of the
+  dereference of the shared reference in the WP of its value (callers: from `vptr_ok` and
+  the validity of the root view); `pctx_ptr_shr_load`, `pctx_expr_shr_load`, `wp_shr_b_fat`,
+  `wp_shr_b_rtail` deleted (the vroot cases use `wp_shr_vb_*` with the loaded value).
+  The whole pointee of a box: `pctx_vb_box` is now `pe_prog b (PEPtr ℭ (PEVal (Load …
+  (pctx_vexpr K e))))` (the box is dereferenced with its flag `aligned`);
+  `share_vplace_pbox_root_at` (with `ols`, `pe_dokm` in the premise), the box roots and
+  `type_share_vplace_pbox_root_addr_instr` (`pe_ptr (PEPtr 𝔅 (PEVal (Load … (pctx_expr K2
+  #l))))`) follow.
+- `place_pshr.v`: `wp_shr_box_vb` concludes `WP pe_prog b (PEPtr 𝔄 (PEVal (Load … e)))` (the
+  obligation `pe_dok` from the `vptr_ok` of the box and the validity of the pointee view);
+  `pctx_vbspec K1 e ea` (the address program of the cell of the hole, as `wp_pctx_vbptrs`),
+  `pctx_vbspec_own_at` (the oplace address `pctx_expr K e` below a box of a sized pointee),
+  `wp_pshr_open_val_gen` and `wp_pshr_open_gen` (any address program `ea` with
+  `pctx_vbspec`, the dereference with `ols = None` or the layout of the referent);
+  `wp_pshr_open_val`, `wp_pshr_open` are their instances; `type_case_vplace_pshr_gen`
+  (internal) and its instances `type_case_vplace_pshr` (printed statement unchanged) and
+  `type_case_oplace_pshr`, whose printed oplace program is restored
+  (`pctx_expr K2 (Load Na1Ord MPtr (pctx_expr K p))`, decision 1: proved from the owned root,
+  `ea = pctx_expr K p`, `ols = None`).
+- `place_res_case.v`: `wp_view_case_ofty`, `wp_view_case_sumany` and `view_case` over a root
+  place `r` (`pe_wp` premise, program `pe_addr (pctx_place K r)`), as `wp_view_racc`; the root
+  rules `type_case_vplace_res_view_gen` (root `PEPtr 𝔅 (PEVal p)`; the value-root branch of
+  the time receipt is deleted: `pe_addr` is never a value) and
+  `type_case_oplace_res_view_gen` (root `PEPtr 𝔅 (PEVal (Load … (pctx_vexpr (POwn n K1)
+  p)))`), as in `place_read.v`.
+- `place_write.v` (~504): `wp_vroot_bframe_ptr` on `pctx_vexpr (POwn n K) p`.
+
+Finding (mfree): every use of `pe_wp_flag_le` (pctx_acc.v, pctx_tree.v, place_pshr.v) is at
+equal flags (as booleans, given the hypotheses of the step: at `PHole`, `b → c`). So
+`pe_mfree` and `pe_wp_flag_le` can be replaced by `pe_wp_flag_eq` (`m1 = m2`), and the
+root-generic step lemmas then accept a `PELocal` root at its exact flag (the premise
+`pe_nonval r ∧ pe_mfree r` becomes `pe_nonval r`). A script for the textual part is in the
+scratch directory (`minirust-fixes-3-mfree.py`, not applied; the side goals `m2 → m1` of the
+uses become `m1 = m2` and need their proofs checked). This is
+what `place_proj_rules.v` needs for the `K'` part rooted at the evaluated tuple
+(`pctx_place_reroot`).
+
+Open problem (place_proj_rules.v), design to choose: the `K` part of a projection program
+`fill (pctx_ctx K' b ++ [final]) Y` evaluates `Y = pe_place_p/a (pctx_place K (PEVal p))` to the
+tuple `pe_tupv w`, inside the share or borrow of the hole of `K` (`share_place_wp`,
+`borrow_place_wp`), whose programs are `pe_prog b …` (`Proj 0 Y`, `pe_check Y`). A WP of those
+does not give a WP of `Y` (`wp_bind_inv` gives `WP Y {{ v, WP pe_check v {{ Φ }} }}`, and the
+shape of `v` cannot be extracted without stepping). Options:
+(A) a result wrapper `F: val → val` (or a flag `t`) on `pctx_beval`/`pctx_bevalP`/`borrow_wp`
+  (three borrow lemmas use the result once, `iSplit; [done|]`) and on `share_wp_b` (about 30
+  share lemmas; their address lemmas `wp_pctx_vbptrs_prog`, `wp_pshr_open(_gen)`,
+  `wp_pshr_hole`, `wp_shr_vb_fat`, `wp_shr_vb_rtail`, `wp_shr_box_vb`, … would get a variant
+  evaluating `pe_place_a/p` to the tuple through `wp_pe_place`);
+(B) the share and borrow lemmas stated at the `pe_wp` level (any continuation), from which both
+  `pe_prog b` and the tuple follow (`wp_pe_addr`, `wp_pe_ptr`, `wp_pe_place`); a larger
+  rewrite of the same lemmas.
+The `K'` part (the root rules at the new reference: `pctx_beval_uniq_root`,
+`type_share_shr_root_ctx_instr`, `type_read_shr_root_ctx_instr`) is then proved at the root
+`PELocal (of_val (pe_tupv w))` through the root-generic step lemmas (after the mfree change).
+
+Build frontier: built with `make`: every file up to `place_share_comp.vo` (with the new
+`place_pshr.v`); `place_fat.v`, `place_res_case.v`, `place_write.v` check completely with
+`coq-goals` against those (not yet built with `make`). Not done: `place_proj_rules.v` (above),
+`elaborated_drop.v` (adapted textually in the sixth session, not built), the files they break,
+the examples (decision 2: notations; `box_slice.v` and the other users of
+`oslice_elem_ctx_vexpr`/`slice_elem` as an access address), the "Translation to MiniRust"
+section (the manifest paragraph "Places and accesses" is written) and the manifest entries,
+then the full build.
 
 ### Stage 1 (done: the internal alignment and vtable fact)
 
