@@ -45,8 +45,35 @@ User decisions (2026-12-19):
    (pctx_expr K p))`, root `PEAt p`, no check: MiniRust's `Local`) and is proved directly from
    the owned root (e.g. through the root-generic `wp_pshr_open*` lemmas), not by reduction to
    the vplace rule.
-2. Example programs are written with the notations (`pe_check`, `pe_then`, `pe_deref_*`), not
-   as fully unfolded terms.
+2. (Replaced by the decision of 2026-12-19, second round, below.) Example programs are written
+   with the notations (`pe_check`, `pe_then`, `pe_deref_*`), not as fully unfolded terms.
+
+User decision (2026-12-19, second round; replaces decision 2 above):
+- Example programs are written with place expressions behind a short notation, not with place
+  contexts (`pctx_*`) and not with unfolded `pe_check`/`pe_then` terms: e.g. `x.1` is
+  `pe_addr (PEField off k (PEAt "x"))` through short notations for the root, the field and the
+  dereference, with the roots exactly as the applied rules state them (`PEAt` for the oplace
+  programs of an owned local, `PEPtr`/`PEVal` for the vplace programs, `PEDeref` steps for
+  pointer dereferences), so that the program of the rule and the program of the example are
+  syntactically the same after the structural reduction of `pctx_place`. This applies to every
+  example that states access programs (the raw `"x" +ₗ #off` / `Load …` forms), including the
+  16 that timed out, the 7 that failed and `box_slice.v`.
+
+User decision (2026-12-19, third round; part of stage 3):
+- An oplace is again a special case of a vplace, option (a): a distinct place-context step for
+  the local's own allocation (a new `pctx` constructor, e.g. `PLocal n K`, or a flag on `POwn`
+  marking the root step, whichever touches less), whose `pctx_place` is the unchecked
+  dereference `PEDeref MKThin None …` (MiniRust's `Local`, `PEAt`); the ordinary `POwn` steps
+  (real `Box` dereferences, below the root) stay checked (`PEPtr`). Stop and report if the
+  choice has significant printed consequences beyond adding the constructor or flag to `pctx`
+  and its printed functions.
+- An equation like `pctx_vexpr_own` (`pctx_expr K p = pctx_vexpr (<local step> K) p`) is
+  restored; `type_case_oplace_pshr` is reduced to the vplace rule again, with its oplace program
+  unchanged except that the inner dereference of the loaded `&shr` pointer is the checked
+  `PEPtr` (orchestrator choice: a real reference dereference is checked).
+- The general rules and the examples on owned locals use the local step, so that accesses to
+  locals evaluate with the unchecked root; in the place notation of the examples, a local is
+  rooted with the unchecked local root.
 3. `PELocal e` is redefined as an already-evaluated place `[ptr; aligned]`
    (`pe_place_a (PELocal e) := e`), so that the projection rules can split at the re-rooting
    again; first check the impact on the vplace/value-root programs (a separate value-root
@@ -61,7 +88,7 @@ User decisions (2026-12-19):
 |---|---|
 | 1: internal alignment and vtable fact | done (commit `ac9a55d9`, full `make -j16` clean) |
 | 2: B1 (b) liveness premises | done for the read, move, memcpy and projection read rules; the call rules get none (user decision, third round) |
-| 3: B5 | in progress (eighth session: the mfree change and option (A) of `place_proj_rules.v` written, see "Stage 3 (B5): eighth session") |
+| 3: B5 | in progress (ninth session: the place notations and the local step `PLocal` started, see "Stage 3 (B5): ninth session") |
 | 4: B1 (a), 5: calling convention | not started |
 
 Stage 2 scope (measured): the read, move and memcpy rules (`type_read_place_instr`,
@@ -490,6 +517,117 @@ notation `elem b i := pe_then (pe_deref_a MKLen (Some (lm_strategy (syn_meta S�
 pointer step at the root (`Kb κ := PUniq κ (POwn 4 PHole)`): `pctx_vexpr (Kb κ) vb =
 pe_check (pe_deref_a MKThin (Some (lm_strategy (syn_meta u32ₛ))) (Load Na1Ord MPtr (pe_check
 (pe_deref_a MKThin (Some (lm_strategy (syn_meta (boxₛ u32ₛ)))) vb))))`.
+
+### Stage 3 (B5): ninth session (2026-12-19)
+
+The work is still uncommitted: worktree plus the patch `minirust-fixes-3-wip-stage3f.patch` of the
+scratch directory (`git apply` on the commit of this handover update; it contains the whole
+stage-3 work and replaces `minirust-fixes-3-wip-stage3e.patch`).
+
+Done:
+- `uniq_drop.v`: the two borrow rules take the pointer to the hole from `wp_pctx_vbptrs_prog`
+  (`pe_eval false true`, the unchecked pointer) instead of `pctx_vptr_sized` + `wp_pctx_vbptrs`;
+  `uniq_drop.vo` builds.
+- `drop_box.v` does not build against the new programs: `drop_box_glue_fn` writes `&ᵘ "bx"` for
+  the borrow of the referent of the box (`type_borrow_droppable_place_instr` at `POwn _ PHole`),
+  which is no longer the program of the rule (the root is dereferenced with its flag `aligned`);
+  the unification does not fail but runs until the 45-minute guard (as the examples of the
+  eighth session). It needs a place program (`&ᵘ (pe_ptr …)`), as the examples.
+- Place expressions in example programs (decision of the second round): `place_expr.v` gets
+  `pe_subst` (the substitution in the roots of a place) with `pe_place_subst`, `pe_addr_subst`,
+  `pe_ptr_subst` (a substitution commutes with the place programs: the lengths of slice steps
+  are evaluated paths, so only the roots contain variables), and the short notations
+  `p .*{𝔄}` (`PEPtr 𝔄 p`), `p .[off]` (`PEField off MKThin p`), `p .[off; k]`, `p .as[i]`
+  (`PEDowncast i p`); `tyapply.v` (imported by the examples, `drop_box.v`,
+  `elaborated_drop.v`) makes `pe_addr`, `pe_ptr` `simpl never` and defines `pe_simpl_subst`
+  (`simpl_subst`, then the substitution into the places). Example: `x.1` of a local `x` is
+  `pe_addr ((PEAt "x") .[struct_off PL Pl 1])` (with the local step, see below); the
+  referent of a box value `b` is `(PEVal "b") .*{𝔅}`.
+- Finding (`box_slice.v`): an index place `b[i]` cannot be written as a place expression of the
+  program with the variable `"i"`: its length step `VariableLength p` is evaluated at the
+  construction of the program (`px_expr`/`px_cnt` take `eval_path p`, `#0` for a variable), so
+  the program of `PESubR (VariableLength "i") …` does not contain `"i"` and is not the program
+  of the rule after the substitution. Options: (i) `px_expr`/`px_cnt` take the path `p` itself
+  as the expression (it evaluates to the same value, `wp_eval_path`), a printed change of
+  `px_cnt`/`px_expr`; (ii) keep the program of `box_slice.v` written with `pe_check`/`pe_then`
+  (the form of `oslice_elem_ctx_vexpr`), an exception to the decision.
+- The local step (decision of the third round), first part: the constructor `POwn` of `pctx` is
+  now `GPOwn (b: bool) n K` with the notations `POwn n K := GPOwn false n K` (a box) and
+  `PLocal n K := GPOwn true n K` (the allocation of a local), as `GPField`/`PField`; the flag
+  only changes `pctx_place` (and the evaluation contexts `pctx_ctx`): the step is
+  `PEDeref (syn_kind 𝔄') (if b then None else Some (lm_strategy (syn_meta 𝔄'))) r`, i.e.
+  unchecked for a local (`PEAt` for a sized local; the kind of the referent is kept, so an
+  unsized referent stays a fat pointer), checked for a box (`PEPtr`). All the other functions
+  on `pctx` ignore the flag (their arms are `GPOwn _ n K`; `pctx_app`, `pctx_retype`,
+  `pctx_meq` keep it); the instances `pctx_swf_own`, `pctx_no_shr_own`, `pctx_owned_path_own`,
+  `pctx_sized_own`, `pctx_vroot_own` are generic in it. New: `pctx_vexpr_own`, `pctx_vptr_own`
+  (`pctx_vexpr (PLocal n K) e = pctx_expr K e` for a sized local). Constructor or flag: the flag
+  touches less (the inductions over `pctx` keep their cases; the intro patterns get one more
+  name; a new constructor would add a case to every function and induction).
+- The obligations of the dereferences at a `GPOwn` step go through `pe_dokm_own` (`lpath.v`:
+  none for a local) with `pe_dokm_intro`; the shared tactic lines of the pointer steps try the
+  checked form first (`(iSplitR; [… vptr_ok_dok …|]) || (iApply (pe_dokm_intro …); …)`).
+
+Build frontier: `place_expr.vo`, `lpath.vo`, `lty_wf.vo`, `bown_obs.vo`, `bmask_plug.vo`,
+`pctx_tree.vo`, `pctx_retype.vo` build with the flag. `pctx_acc.v` ran away (killed by the
+45-minute guard); a temporary `Set Default Timeout 150.` located the loop at line 3983,
+`by apply vroot_bacc_own` in the `GPOwn` case of `vroot_bacc_m`: the lemma was stated for
+`POwn n K` (flag `false`), and `apply` of a lemma at `POwn` in a case at `GPOwn b` does not fail
+but unfolds until the guard. So every lemma stated at `POwn n K` that is applied in a case of an
+induction or destruct over `pctx` must be generalized to `GPOwn b n K` (in `pctx_acc.v`:
+`xset_own_fst`, `vroot_bacc_own`, `pctx_acc_own`, `pctx_gacc_own_reg`, `hole_agree_own_reg`,
+`hole_agree_own_noreg`, `xset_own_noreg`; `pctx_acc.vo` then builds, in 5 minutes); the same pattern is
+expected in the files after it (a runaway is found fast with the temporary timeout, which must
+not be committed); everything after it is not rebuilt. `drop_box.v` (and so
+`elaborated_drop.v`) needs its program rewritten (above); do not build it before.
+
+Next steps (in order):
+1. Finish the flag through the library (`make -k -j16 src/lambda_verus/typing/place_proj_rules.vo`,
+   then the files after it): the remaining intro patterns name the flag `?`; proofs that write
+   `POwn n' K` inside a `GPOwn` case need the flag named (as in `pctx_retype.v`); the pointer
+   step obligations as above.
+2. The rules on owned locals at the local step (decision, third round): `type_dflag_read_instr`,
+   `type_dflag_write_instr`, `type_if_dflag(_known)`, `dflag_set` (`drop_flag.v`),
+   `type_if_maybe_moved`, `tctx_maybe_moved_intro` (`maybe_moved.v`), the drop programs of
+   `elaborated_drop.v` (`edrop`: the root `PLocal n K`, the flag locals `PEAt f`; the boxes of
+   `EOpenBox` stay `PEPtr`), `type_case_oplace_res_view(_sumany)` (`place_res_case.v`),
+   `type_borrow_droppable_place_instr`/`_box_instr` (`uniq_drop.v`, see the open point);
+   `type_case_oplace_pshr` reduced to `type_case_vplace_pshr` at `PLocal n K` with the program
+   `pctx_vexpr (PShr κ K2) (Load Na1Ord MPtr (pctx_expr K p))` (`pctx_vexpr_app`,
+   `pctx_vexpr_own`). The statements about `POwn n K` used by their proofs are generalized to
+   `GPOwn b n K` as needed.
+3. `drop_box.v`: the program of `drop_box_glue_fn` with a place (`&ᵘ (pe_ptr ((PEVal "bx") .*{𝔄}))`
+   for the box, or the local step, by the open point).
+4. The examples (scripts for 13 of the 16 that timed out are drafted, see below), with the local
+   root `PEAt "x"` (rule contexts `PLocal n K`) for the locals and `(PEVal "b") .*{𝔅}`
+   (`POwn n K`) for the boxes; then `box_slice.v` (open point), the "Translation to MiniRust"
+   section, the manifest entries (`pe_subst` is internal; the notations are not printed), the
+   full build, the commit of stage 3.
+
+Example scripts: `minirust-fixes-3-conv/` in the scratch directory (`conv.py`, `batch1.py`–`batch3.py`
+for `place_own`, `get_first`, `uniq_partial`, `get_some_first`, `place_struct`, `place_res`,
+`place_deep`, `new`, `place_moved`, `storage`; `gpown.py`, `intro.py`, `lpath_flag.py` are the
+applied library scripts). They were written before the local step: they root every owned
+place at the checked box root `(PEVal "x") .*{𝔄}`; for locals the root becomes `PEAt "x"` and
+the rule contexts `PLocal n K`.
+
+Open points (design, printed impact):
+- Oplaces model both locals and boxes: `tctx_own_to_oplace` turns any box value into an oplace
+  (`p ◁ₗown{n} …`), e.g. the arguments `x: (i32, i32)` of `set_snd` (a local) and
+  `b: Box<(Box<i32>, i32)>` of `box_pair` (a box, whose dereference MiniRust checks), and the
+  drop glue `drop_box_glue_fn` borrows the referent of a box with
+  `type_borrow_droppable_place_instr`, the rule that `edrop` uses for the dropped local. The
+  rules generic in `K` serve both (the user picks `PLocal` or `POwn`); the rules stated with an
+  explicit root step (the drop flags, the drop programs, the borrow-droppable rules, the case
+  rules on oplaces) need either the local step only (then a box at the root of such a rule is
+  dereferenced without the check) or the flag as a parameter (`GPOwn b n K` in their printed
+  statements). Proposal: the local step for the drop flags, `edrop` and the oplace case rules
+  (their roots are locals); the flag as a parameter for the two borrow-droppable rules (used
+  for locals by `edrop` and for boxes by `drop_box_glue_fn`).
+- The local step is `PEDeref (syn_kind 𝔄') None` rather than `PEDeref MKThin None`: the kind of
+  the referent is kept, so that an unsized referent (a box of a slice at the root of an oplace,
+  `box_slice.v`) still has its fat pointer; for a sized local it is `PEAt`.
+- `box_slice.v`: see the finding on index places above.
 
 ### Stage 1 (done: the internal alignment and vtable fact)
 
