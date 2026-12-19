@@ -40,6 +40,21 @@ User decision (2026-12-18, fourth round):
   (VBool (bool_decide (a | l.2)))` (MiniRust's `is_aligned`), an approved change to the
   printed `bin_op`, `bin_op_eval` and the `BinOpS` step.
 
+User decisions (2026-12-19):
+1. `type_case_oplace_pshr` keeps its printed oplace program (`pctx_expr K2 (Load Na1Ord MPtr
+   (pctx_expr K p))`, root `PEAt p`, no check: MiniRust's `Local`) and is proved directly from
+   the owned root (e.g. through the root-generic `wp_pshr_open*` lemmas), not by reduction to
+   the vplace rule.
+2. Example programs are written with the notations (`pe_check`, `pe_then`, `pe_deref_*`), not
+   as fully unfolded terms.
+3. `PELocal e` is redefined as an already-evaluated place `[ptr; aligned]`
+   (`pe_place_a (PELocal e) := e`), so that the projection rules can split at the re-rooting
+   again; first check the impact on the vplace/value-root programs (a separate value-root
+   constructor, e.g. `PEVal e`, may keep them clean); stop and report if the impact on
+   printed statements beyond `place_expr`/`pe_place_a`/`pe_wp` is large.
+4. `aligned` as planned (static for sized types and slices; `AlignOfOp` of `UnOp MetaOp`
+   otherwise; `lm_tvalid` from the valid ranges) is accepted.
+
 ### Status (part 3)
 
 | Stage | Status |
@@ -263,6 +278,60 @@ the tuple of its place, `pctx_ctx`), `place_puniq.v` (`pctx_beval`), `elaborated
 (`PEPtr`), the files they break, the examples (52 lemmas state concrete programs of places;
 `simpl` unfolds the new programs), the "Translation to MiniRust" section, and the manifest
 entries of the new definitions.
+
+### Stage 3 (B5): sixth session (2026-12-19)
+
+The work is still uncommitted: worktree plus the patch `minirust-fixes-3-wip-stage3b.patch`
+of the scratch directory (`git apply` on the commit of this handover update; it contains the whole stage-3 work, it
+replaces `minirust-fixes-3-wip-stage3.patch`).
+
+Decision 3 (`PELocal`), as implemented (`place_expr.v`):
+- `PELocal e` is an evaluated place: `pe_place_a (PELocal e) = pe_place_p (PELocal e) = e`;
+  `pe_wp m E (PELocal e) Φ := WP e {{ v, ∃ l pm, ⌜v = pe_tupv (if m then ptr_value l pm else
+  VPtr l)⌝ ∗ Φ l pm }}` (the flag `m` of `pe_wp` now says which of the two programs evaluates
+  the place: the pointer for `m`, the address otherwise).
+- The former value root is the new constructor `PEVal e` (a pointer value dereferenced
+  without a load: `pe_load k a (PEVal e) = e`); `PEAt e := PEDeref MKThin None (PEVal e)`.
+  All existing roots (`pctx_vexpr`, `pctx_vptr`, `proj_place`, `ptr_root_place`, the drop
+  programs of `elaborated_drop.v`) are `PEVal` (a rename; the programs do not change).
+  Printed impact beyond `place_expr`/`pe_place_a`/`pe_wp`: the text `PELocal` → `PEVal` in
+  the printed definitions `pe_load`, `pctx_vexpr`, `pctx_vptr`, `proj_place` and in the
+  printed drop programs (`edrop` of `drop_box`-like entries); no program changes.
+- `pe_nonval` (renamed from `pe_nonlocal`, same meaning: not a value root) and `pe_val_dec`;
+  `pe_mfree p` (no `PELocal` reached through the steps that keep the metadata: the evaluation
+  does not depend on the flag). `pe_wp_flag_le` takes `pe_mfree p`; the root-generic step
+  lemmas (`pctx_bptrs_pe_wp`, `pctx_ptrs_pe_wp`, `pctx_obgown_pe_wp(_gen)`,
+  `pctx_sguards_pe_wp`, `wp_pctx_sexpr(_b)`, `wp_view_racc`'s and `wp_view_sacc`'s root) take
+  `pe_nonval r ∧ pe_mfree r`. `pe_wp_thin` excludes a `PELocal` place itself.
+- `lpath.v`: `pctx_place_reroot` (the split of a place at the hole of `K`: the rest `K'` rooted
+  at `PELocal` of the evaluation of the hole of `K`, of its pointer if `pctx_mflag K' b`),
+  `pctx_place_nonlocal`, `pctx_place_mfree`, `pctx_place_prog_sized`, `pctx_vprog`,
+  `pctx_vprog_app`.
+- `pe_prog b p := if b then pe_ptr p else pe_addr p` and `wp_pe_prog` (`place_expr.v`).
+
+Sized shares at both flags: `share_wp_sized` is deleted; `type_share_vplace_noshr`,
+`type_share_vplace_pshr_root`, `type_share_vplace_pshr`, `type_share_vplace_res`,
+`type_share_vplace_res_root` conclude `share_wp` (both flags) through the `pe_prog` variants
+`wp_pctx_vbptrs_prog` (`pctx_acc.v`), `wp_pctx_sexpr_b`, and the flag `b` (with the
+hypothesis `b → pe_kind (…) = MKThin`, as first pure premise) of `wp_pshr_hole`,
+`wp_pshr_open_root_gen`, `wp_pshr_open` (`place_pshr.v`), `share_vplace_pshr_root_at`,
+`wp_view_sacc` (`place_share.v`). Still `share_wp_b false`: `place_fat.v` (line ~1152 and the
+dispatcher `share_place_wp`, which still calls `share_wp_sized`) and `place_share_comp.v`
+(~1755, ~2716).
+
+Build frontier: built with `make` (every file up to them): `place_pshr.vo`, `place_read.vo`,
+`place_share.vo` (`type_share_vplace_pshr_root_addr_instr` evaluates `pctx_ptr K2 #l` as
+`pe_prog true`, flag `b = true` of `share_vplace_pshr_root_at`). The files after them are not
+built.
+
+Remaining (in order): `place_fat.v` (the call of
+`wp_pshr_open_root_gen` at ~911 still lacks the `ols` argument; the sized shares and the
+dispatcher), `place_share_comp.v`; `place_res_case.v` (`type_case_oplace_pshr`: restore the
+printed oplace program and prove it from the owned root, decision 1), `place_write.v`,
+`place_proj_rules.v` (with `pctx_place_reroot`: the `K'` part at the root `PELocal` of the
+evaluated tuple, through the root-generic lemmas at their exact flags), `elaborated_drop.v`,
+the examples (decision 2: notations), the "Translation to MiniRust" section and the manifest
+entries (`pe_prog` is internal; `PEVal` is part of `place_expr`), then the full build.
 
 ### Stage 1 (done: the internal alignment and vtable fact)
 
