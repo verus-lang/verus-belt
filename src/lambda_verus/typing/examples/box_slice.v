@@ -242,7 +242,7 @@ Section box_slice.
     let: "r" := Load Na1Ord (MInt i32) "s" in                     (* *s *)
     Endlft;;                                                      (* end γ: unblock b[i] *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;                       (* fold the slice place *)
-    new_delete.delete [BinOp MultOp (Proj 1 "b") #(syn_bsize i32ₛ); #(ty_align i32t); Proj 0 "b"];;
+    new_delete.delete [BinOp MultOp (UnOp MetaOp "b") #(syn_bsize i32ₛ); #(ty_align i32t); UnOp ThinPtrOp "b"];;
     jump: "return" ["r"])%E.
 
   Definition ret_z : predl_trans' [i32ₛ] i32ₛ := λ post '-[z], post z.

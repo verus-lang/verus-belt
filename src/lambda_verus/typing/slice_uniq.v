@@ -36,7 +36,7 @@ Section slice_uniq.
 
   (** The length of a unique borrow of a slice: the metadata of the reference. *)
   Lemma type_slice_len_uniq_instr {𝔄} κ (ty: type 𝔄) p E L I :
-    typed_instr E L I +[p ◁ᵥ &uniq{κ} (slice_ty ty)] (Proj 1 p)
+    typed_instr E L I +[p ◁ᵥ &uniq{κ} (slice_ty ty)] (UnOp MetaOp p)
       (λ v, +[p ◁ᵥ &uniq{κ} (slice_ty ty); v ◁ᵥ int_ty usize])
       (λ post '-[a], post -[a; Z.of_nat (length (uniq_bor_current a))]).
   Proof.
@@ -45,7 +45,7 @@ Section slice_uniq.
     have Hw0 := Hw. rewrite -ty_val_eq in Hw. apply syn_val_uniq_bor_gen in Hw as (-> & Hl & Hn).
     simpl in Hn |- *.
     wp_bind p. iApply (wp_wand with "[]"); [by iApply wp_eval_path|]. iIntros (? ->).
-    eapply (tac_wp_pure []); [apply (pure_proj 1 [VPtr l; VInt (Z.of_nat (length xs))] (VInt (Z.of_nat (length xs))))|done|tc_solve|].
+    eapply (tac_wp_pure []); [apply pure_meta_len|done|tc_solve|].
     simpl. iApply wp_value.
     iExists -[(l, xs, ξi, d', g', idx); Z.of_nat (length xs)]. iFrame "Obs".
     iSplitL "Own"; [|iSplitR; [|done]].

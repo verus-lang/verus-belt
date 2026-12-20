@@ -77,9 +77,10 @@ Definition pe_kind (p: place_expr) : meta_kind :=
 (** ** Programs *)
 
 (** The address of the referent of a pointer value [v] of kind [k] (MiniRust's
-    [thin_pointer]): the value itself, or the address [Proj 0 v] of a wide pointer. *)
+    [thin_pointer]): the value itself, or the thin pointer of a wide pointer
+    ([GetThinPointer]). *)
 Definition ptr_addr (k: meta_kind) (v: expr) : expr :=
-  match k with MKThin => v | MKLen | MKVt => Proj 0 v end.
+  match k with MKThin => v | MKLen | MKVt => UnOp ThinPtrOp v end.
 
 (** The number of elements [px]: a constant, its path (a closed expression, [px_closed],
     which evaluates to the length: a path whose length is owned has a value, [px_ok]), or, for
@@ -89,7 +90,7 @@ Definition px_cnt (px: plen) : expr :=
   match px with
   | ConstLength n => #n
   | VariableLength p => p
-  | EndLength k => BinOp (IntOp ISub usize) (Proj 1 "f") #k
+  | EndLength k => BinOp (IntOp ISub usize) (UnOp MetaOp "f") #k
   end.
 
 (** The offset of the right part of a split slice of elements of size [sz]: [px] times
@@ -98,7 +99,7 @@ Definition px_expr (px: plen) (sz: nat) : expr :=
   match px with
   | ConstLength n => #(n * sz)%nat
   | VariableLength p => (p * #sz)%E
-  | EndLength k => (BinOp (IntOp ISub usize) (Proj 1 "f") #k * #sz)%E
+  | EndLength k => (BinOp (IntOp ISub usize) (UnOp MetaOp "f") #k * #sz)%E
   end.
 
 (** MiniRust's [Load {source: q}] of a pointer of kind [k] ([q] is a place, or a value
@@ -109,12 +110,13 @@ Definition pe_load (k: meta_kind) (pa: expr) (q: place_expr) : expr :=
 (** MiniRust's [ptr.widen(root.ptr.metadata)] after the offset [off] of a field: the pointer
     [v] is evaluated once. *)
 Definition widen (v off: expr) : expr :=
-  (let: "f" := v in MkTuple [Proj 0 "f" +ₗ off; Proj 1 "f"])%E.
+  (let: "f" := v in BinOp ConstructWideOp (UnOp ThinPtrOp "f" +ₗ off) (UnOp MetaOp "f"))%E.
 
 (** The pointer [v] to a slice, without its first [px] elements of size [sz]. *)
 Definition sub_ptr (v: expr) (px: plen) (sz: nat) : expr :=
   (let: "f" := v in
-   MkTuple [Proj 0 "f" +ₗ px_expr px sz; BinOp (IntOp ISub usize) (Proj 1 "f") (px_cnt px)])%E.
+   BinOp ConstructWideOp (UnOp ThinPtrOp "f" +ₗ px_expr px sz)
+     (BinOp (IntOp ISub usize) (UnOp MetaOp "f") (px_cnt px)))%E.
 
 (** MiniRust's [compute_align(layout, ptr.metadata)] of a referent of layout [ls], from the
     pointer [d] to it: the static alignment of a sized type or of a slice, otherwise
@@ -167,7 +169,8 @@ Fixpoint pe_place_a (p: place_expr) : expr :=
   | PEField off _ q => pe_then (pe_place_a q) (Proj 0 "a" +ₗ #off)
   | PEDowncast _ q | PESubL _ q | PEElem q | PEUnsize _ q | PEAsArray q => pe_place_a q
   | PESubR px sz q =>
-      if px_end px then pe_then (pe_place_p q) (let: "f" := Proj 0 "a" in Proj 0 "f" +ₗ px_expr px sz)
+      if px_end px then
+        pe_then (pe_place_p q) (let: "f" := Proj 0 "a" in UnOp ThinPtrOp "f" +ₗ px_expr px sz)
       else pe_then (pe_place_a q) (Proj 0 "a" +ₗ px_expr px sz)
   end
 with pe_place_p (p: place_expr) : expr :=
@@ -180,10 +183,11 @@ with pe_place_p (p: place_expr) : expr :=
   | PEDowncast _ q | PEElem q | PEAsArray q => pe_place_a q
   | PESubL px q =>
       if px_end px then
-        pe_then (pe_place_p q) (let: "f" := Proj 0 "a" in MkTuple [Proj 0 "f"; px_cnt px])
-      else pe_then (pe_place_a q) (MkTuple [Proj 0 "a"; px_cnt px])
+        pe_then (pe_place_p q)
+          (let: "f" := Proj 0 "a" in BinOp ConstructWideOp (UnOp ThinPtrOp "f") (px_cnt px))
+      else pe_then (pe_place_a q) (BinOp ConstructWideOp (Proj 0 "a") (px_cnt px))
   | PESubR px sz q => pe_then (pe_place_p q) (sub_ptr (Proj 0 "a") px sz)
-  | PEUnsize n q => pe_then (pe_place_a q) (MkTuple [Proj 0 "a"; #n])
+  | PEUnsize n q => pe_then (pe_place_a q) (BinOp ConstructWideOp (Proj 0 "a") #n)
   end.
 
 (** The address of a place for an access (MiniRust's [place.ptr.thin_pointer] after the check
@@ -645,9 +649,9 @@ Section pe_wp.
     - iApply (wp_wand with "WP"). iIntros (v) "(%l & %pm & [-> %Hk] & H)".
       by destruct pm.
     - wp_bind e. iApply (wp_wand with "WP"). iIntros (v) "(%l & %pm & [-> %Hk] & H)".
-      destruct pm as [|n|]; [done| |done]. by iApply (wp_proj_val _ 0 [VPtr l; VInt (Z.of_nat n)]).
+      destruct pm as [|n|]; [done| |done]. eapply (tac_wp_pure []); [apply pure_thin_wptr|done|tc_solve|]. simpl. by iApply wp_value.
     - wp_bind e. iApply (wp_wand with "WP"). iIntros (v) "(%l & %pm & [-> %Hk] & H)".
-      destruct pm as [| |vt m]; [done|done|]. by iApply (wp_proj_val _ 0 [VPtr l; VPtr vt]).
+      destruct pm as [| |vt m]; [done|done|]. eapply (tac_wp_pure []); [apply pure_thin_wptr|done|tc_solve|]. simpl. by iApply wp_value.
   Qed.
 
   Lemma wp_px_expr E px n sz (Φ: val → iProp Σ) (l: loc) :
@@ -796,19 +800,19 @@ Section pe_wp.
         destruct pm as [|len|]; [done| |done]. iExists _. iSplit; [done|]. rewrite /widen. simpl_subst.
         wp_bind (Proj 0 _). iApply (wp_proj_val _ 0 [_; VBool true]); [done|].
         iApply wp_let_val. simpl_subst.
-        wp_bind (Proj 0 _). iApply (wp_proj_val _ 0 [VPtr l; VInt (Z.of_nat len)]); [done|].
-        wp_op. wp_bind (Proj 1 _). iApply (wp_proj_val _ 1 [VPtr l; VInt (Z.of_nat len)]); [done|].
-        iApply (wp_mk_tuple_val _ [VPtr (l +ₗ off); VInt (Z.of_nat len)]).
-        rewrite ?bool_decide_true //. iExists (VTuple [VPtr (l +ₗ off); VInt (Z.of_nat len)]). by iFrame.
+        wp_pure (UnOp ThinPtrOp _).
+        wp_op. wp_pure (UnOp MetaOp _).
+        wp_pure (BinOp ConstructWideOp _ _).
+        rewrite ?bool_decide_true //. iExists (VWPtr (l +ₗ off) (VMLen (Z.of_nat len))). by iFrame.
       + iApply wp_pe_then; try done. iApply IHp. iApply (pe_wp_mono with "[] H").
         iIntros (l pm) "[%Hk H]". have {}Hk := Hk I ltac:(done).
         destruct pm as [| |vt mv]; [done|done|]. iExists _. iSplit; [done|]. rewrite /widen. simpl_subst.
         wp_bind (Proj 0 _). iApply (wp_proj_val _ 0 [_; VBool true]); [done|].
         iApply wp_let_val. simpl_subst.
-        wp_bind (Proj 0 _). iApply (wp_proj_val _ 0 [VPtr l; VPtr vt]); [done|].
-        wp_op. wp_bind (Proj 1 _). iApply (wp_proj_val _ 1 [VPtr l; VPtr vt]); [done|].
-        iApply (wp_mk_tuple_val _ [VPtr (l +ₗ off); VPtr vt]).
-        rewrite ?bool_decide_true //. iExists (VTuple [VPtr (l +ₗ off); VPtr vt]). by iFrame.
+        wp_pure (UnOp ThinPtrOp _).
+        wp_op. wp_pure (UnOp MetaOp _).
+        wp_pure (BinOp ConstructWideOp _ _).
+        rewrite ?bool_decide_true //. iExists (VWPtr (l +ₗ off) (VMVt vt)). by iFrame.
     - iApply IHa. iApply (pe_wp_mono with "[] H"). by iIntros (l pm) "H".
     - iApply IHa. iApply (pe_wp_mono with "[] H"). by iIntros (l pm) "H".
     - iApply IHa. iApply (pe_wp_mono with "[] H"). by iIntros (l pm) "(_ & _ & H)".
@@ -820,14 +824,14 @@ Section pe_wp.
         iExists _. iSplit; [done|]. simpl_subst.
         wp_bind (Proj 0 _). iApply (wp_proj_val _ 0 [_; VBool true]); [done|].
         iApply wp_let_val. simpl_subst.
-        wp_bind (Proj 0 _). iApply (wp_proj_val _ 0 [VPtr l; VInt (Z.of_nat n)]); [done|].
-        wp_bind (Proj 1 _). iApply (wp_proj_val _ 1 [VPtr l; VInt (Z.of_nat n)]); [done|].
-        eapply (tac_wp_pure [MkTupleCtx [MLitV (VPtr l)] []]);
+        wp_pure (UnOp ThinPtrOp _).
+        wp_pure (UnOp MetaOp _).
+        eapply (tac_wp_pure [BinOpRCtx ConstructWideOp (MLitV (VPtr l))]);
           [apply (pure_int_op ISub usize _ _ (Z.of_nat n - Z.of_nat k)); done|done|tc_solve|]. simpl.
         rewrite int_wrap_id; [|rewrite /int_in_range /= in Hr |- *; lia].
         rewrite -Nat2Z.inj_sub //.
-        iApply (wp_mk_tuple_val _ [VPtr l; VInt (Z.of_nat (n - k))]).
-        rewrite ?bool_decide_true //. iExists (VTuple [VPtr l; VInt (Z.of_nat (n - k))]). by iFrame.
+        wp_pure (BinOp ConstructWideOp _ _).
+        rewrite ?bool_decide_true //. iExists (VWPtr l (VMLen (Z.of_nat (n - k)))). by iFrame.
       + have ? := px_cnt_closed px He Hpx.
         iApply wp_pe_then; try done.
         iApply IHa. iApply (pe_wp_mono with "[] H").
@@ -836,8 +840,8 @@ Section pe_wp.
         iExists _. iSplit; [done|]. simpl_subst.
         wp_bind (Proj 0 _). iApply (wp_proj_val _ 0 [_; VBool true]); [done|].
         wp_bind (px_cnt px). iApply (wp_px_cnt _ _ n); [done|done|].
-        iApply (wp_mk_tuple_val _ [VPtr l; VInt (Z.of_nat (px_len px n))]).
-        rewrite ?bool_decide_true //. iExists (VTuple [VPtr l; VInt (Z.of_nat (px_len px n))]). by iFrame.
+        wp_pure (BinOp ConstructWideOp _ _).
+        rewrite ?bool_decide_true //. iExists (VWPtr l (VMLen (Z.of_nat (px_len px n)))). by iFrame.
     - destruct (px_end px) eqn:He.
       + destruct px as [| |k]; try done.
         iApply wp_pe_then; try done. iApply IHp. iApply (pe_wp_mono with "[] H").
@@ -846,8 +850,8 @@ Section pe_wp.
         iExists _. iSplit; [done|]. simpl_subst.
         wp_bind (Proj 0 _). iApply (wp_proj_val _ 0 [_; VBool true]); [done|].
         iApply wp_let_val. simpl_subst.
-        wp_bind (Proj 0 _). iApply (wp_proj_val _ 0 [VPtr l; VInt (Z.of_nat n)]); [done|].
-        wp_bind (Proj 1 _). iApply (wp_proj_val _ 1 [VPtr l; VInt (Z.of_nat n)]); [done|].
+        wp_pure (UnOp ThinPtrOp _).
+        wp_pure (UnOp MetaOp _).
         eapply (tac_wp_pure [BinOpLCtx MultOp #sz; BinOpRCtx OffsetOp (MLitV (VPtr l))]);
           [apply (pure_int_op ISub usize _ _ (Z.of_nat n - Z.of_nat k)); done|done|tc_solve|]. simpl.
         rewrite int_wrap_id; [|rewrite /int_in_range /= in Hr |- *; lia].
@@ -868,27 +872,27 @@ Section pe_wp.
         iExists _. iSplit; [done|]. simpl_subst.
         wp_bind (Proj 0 _). iApply (wp_proj_val _ 0 [_; VBool true]); [done|].
         iApply wp_let_val. simpl_subst.
-        wp_bind (Proj 0 _). iApply (wp_proj_val _ 0 [VPtr l; VInt (Z.of_nat n)]); [done|].
-        wp_bind (Proj 1 _). iApply (wp_proj_val _ 1 [VPtr l; VInt (Z.of_nat n)]); [done|].
+        wp_pure (UnOp ThinPtrOp _).
+        wp_pure (UnOp MetaOp _).
         wp_bind (BinOp OffsetOp _ _).
         eapply (tac_wp_pure [BinOpLCtx MultOp #sz; BinOpRCtx OffsetOp (MLitV (VPtr l))]);
           [apply (pure_int_op ISub usize _ _ (Z.of_nat n - Z.of_nat k)); done|done|tc_solve|]. simpl.
         rewrite int_wrap_id; [|rewrite /int_in_range /= in Hr |- *; lia].
         rewrite -Nat2Z.inj_sub //.
         wp_op. wp_op.
-        wp_bind (Proj 1 _). iApply (wp_proj_val _ 1 [VPtr l; VInt (Z.of_nat n)]); [done|].
-        wp_bind (Proj 1 _). iApply (wp_proj_val _ 1 [VPtr l; VInt (Z.of_nat n)]); [done|].
-        eapply (tac_wp_pure [BinOpRCtx (IntOp ISub usize) (MLitV (VInt (Z.of_nat n))); MkTupleCtx [MLitV (VPtr (l +ₗ Z.of_nat (n - k) * Z.of_nat sz))] []]);
+        wp_pure (UnOp MetaOp _).
+        wp_pure (UnOp MetaOp _).
+        eapply (tac_wp_pure [BinOpRCtx (IntOp ISub usize) (MLitV (VInt (Z.of_nat n))); BinOpRCtx ConstructWideOp (MLitV (VPtr (l +ₗ Z.of_nat (n - k) * Z.of_nat sz)))]);
           [apply (pure_int_op ISub usize _ _ (Z.of_nat n - Z.of_nat k)); done|done|tc_solve|]. simpl.
         rewrite int_wrap_id; [|rewrite /int_in_range /= in Hr |- *; lia].
         rewrite -Nat2Z.inj_sub //.
-        eapply (tac_wp_pure [MkTupleCtx [MLitV (VPtr (l +ₗ Z.of_nat (n - k) * Z.of_nat sz))] []]);
+        eapply (tac_wp_pure [BinOpRCtx ConstructWideOp (MLitV (VPtr (l +ₗ Z.of_nat (n - k) * Z.of_nat sz)))]);
           [apply (pure_int_op ISub usize _ _ (Z.of_nat n - Z.of_nat (n - k))); done
           |done|tc_solve|]. simpl.
         rewrite int_wrap_id; [|rewrite /int_in_range /= in Hr |- *; lia].
         rewrite -Nat2Z.inj_sub; [|lia]. rewrite -Nat2Z.inj_mul.
-        iApply (wp_mk_tuple_val _ [VPtr (l +ₗ ((n - k) * sz)%nat); VInt (Z.of_nat (n - (n - k)))]).
-        rewrite ?bool_decide_true //. iExists (VTuple [VPtr (l +ₗ ((n - k) * sz)%nat); VInt (Z.of_nat (n - (n - k)))]). by iFrame.
+        wp_pure (BinOp ConstructWideOp _ _).
+        rewrite ?bool_decide_true //. iExists (VWPtr (l +ₗ ((n - k) * sz)%nat) (VMLen (Z.of_nat (n - (n - k))))). by iFrame.
       + have ? := px_expr_closed px sz He Hpx. have ? := px_cnt_closed px He Hpx.
         rewrite /sub_ptr. iApply wp_pe_then; try done.
         iApply IHp. iApply (pe_wp_mono with "[] H").
@@ -896,26 +900,26 @@ Section pe_wp.
         simpl. iExists _. iSplit; [done|]. simpl_subst.
         wp_bind (Proj 0 _). iApply (wp_proj_val _ 0 [_; VBool true]); [done|].
         iApply wp_let_val. simpl_subst.
-        wp_bind (Proj 0 _). iApply (wp_proj_val _ 0 [VPtr l; VInt (Z.of_nat len)]); [done|].
+        wp_pure (UnOp ThinPtrOp _).
         wp_bind (BinOp OffsetOp _ _).
         iApply (wp_px_expr _ _ len); [done|done|].
-        wp_bind (Proj 1 _). iApply (wp_proj_val _ 1 [VPtr l; VInt (Z.of_nat len)]); [done|].
+        wp_pure (UnOp MetaOp _).
         wp_bind (px_cnt px). iApply (wp_px_cnt _ _ len); [done|done|].
-        eapply (tac_wp_pure [MkTupleCtx [MLitV (VPtr (l +ₗ (px_len px len * sz)%nat))] []]);
+        eapply (tac_wp_pure [BinOpRCtx ConstructWideOp (MLitV (VPtr (l +ₗ (px_len px len * sz)%nat)))]);
           [apply (pure_int_op ISub usize _ _ (Z.of_nat len - Z.of_nat (px_len px len))); done
           |done|tc_solve|]. simpl.
         rewrite int_wrap_id; [|rewrite /int_in_range /= in Hr |- *; lia].
         rewrite -Nat2Z.inj_sub //.
-        iApply (wp_mk_tuple_val _ [VPtr (l +ₗ (px_len px len * sz)%nat); VInt (Z.of_nat (len - px_len px len))]).
-        rewrite ?bool_decide_true //. iExists (VTuple [VPtr (l +ₗ (px_len px len * sz)%nat); VInt (Z.of_nat (len - px_len px len))]). by iFrame.
+        wp_pure (BinOp ConstructWideOp _ _).
+        rewrite ?bool_decide_true //. iExists (VWPtr (l +ₗ (px_len px len * sz)%nat) (VMLen (Z.of_nat (len - px_len px len)))). by iFrame.
     - iApply IHa. iApply (pe_wp_mono with "[] H"). by iIntros (l pm) "H".
     - iApply IHa. iApply (pe_wp_mono with "[] H"). by iIntros (l pm) "H".
     - iApply IHa. iApply (pe_wp_mono with "[] H"). by iIntros (l pm) "H".
     - iApply wp_pe_then; try done. iApply IHa. iApply (pe_wp_mono with "[] H").
       iIntros (l pm) "H". iExists _. iSplit; [done|]. simpl_subst.
       wp_bind (Proj 0 _). iApply (wp_proj_val _ 0 [_; VBool true]); [done|].
-      iApply (wp_mk_tuple_val _ [VPtr l; VInt (Z.of_nat n)]).
-      rewrite ?bool_decide_true //. iExists (VTuple [VPtr l; VInt (Z.of_nat n)]). by iFrame.
+      wp_pure (BinOp ConstructWideOp _ _).
+      rewrite ?bool_decide_true //. iExists (VWPtr l (VMLen (Z.of_nat n))). by iFrame.
     - iApply IHa. iApply (pe_wp_mono with "[] H"). by iIntros (l pm) "H".
     - iApply IHa. iApply (pe_wp_mono with "[] H"). by iIntros (l pm) "H".
   Qed.

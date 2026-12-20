@@ -164,7 +164,7 @@ Section maybe_moved_examples.
   (** ** The same variant in different states ([design_docs/multi-variant-sum.md], D12) *)
 
   (* [Either<(Box<i32>, i32), i32>], at the tagged layout. *)
-  Local Definition TL := c_layout [MPtr; MInt i32].
+  Local Definition TL := c_layout [ptr_mty MKThin; MInt i32].
   Local Definition t0ₛ := (structₛ TL [boxₛ (intₛ i32); intₛ i32])%ST.
   Local Definition t0 := struct_ty TL +[boxt; i32t].
   Local Definition El : syn_typel := [t0ₛ; intₛ i32].

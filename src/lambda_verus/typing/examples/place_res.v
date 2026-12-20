@@ -20,7 +20,7 @@ Section place_res.
   Local Definition Pt := struct_ty PL +[i32t; i32t].
   (* [X]: a [repr(C)] struct of a box of an [i32] and a unique borrow of a [P]. *)
   Local Definition Xl : syn_typel := [boxₛ (intₛ i32); uniq_borₛ Pₛ].
-  Local Definition XL := c_layout [MPtr; MPtr].
+  Local Definition XL := c_layout [ptr_mty MKThin; ptr_mty MKThin].
   Local Definition Xt α := struct_ty XL +[own_ty 4 i32t; &uniq{α} Pt]%T.
 
   Definition ret_zz : predl_trans' [intₛ i32; intₛ i32] Pₛ :=
@@ -59,7 +59,7 @@ Section place_res.
     let: "b" := !ᶜ{MInt i32}
       (pe_addr ((PEAt "x") .[struct_off XL Xl 1] .*{Pₛ} .[struct_off PL Pl 0])) in
                                                        (* ( *x.1).0 *)
-    (((#☠;; delete [ #4; #4; (Load Na1Ord MPtr ("x" +ₗ #(struct_off XL Xl 0)))]);; (#☠;; #☠));;
+    (((#☠;; delete [ #4; #4; (Load Na1Ord (ptr_mty MKThin) ("x" +ₗ #(struct_off XL Xl 0)))]);; (#☠;; #☠));;
       delete [ #(Z.of_nat (struct_size XL Xl)); #(Z.of_nat (syn_align (structₛ XL Xl))); "x"]);;   (* drop x *)
     jump: "return" ["a"; "b"])%E.
 
@@ -293,7 +293,7 @@ Section place_res.
   [OfTy i32].
   *)
   Local Definition Sl : syn_typel := [uniq_borₛ Pₛ; intₛ i32].
-  Local Definition SL := c_layout [MPtr; MInt i32].
+  Local Definition SL := c_layout [ptr_mty MKThin; MInt i32].
   Local Notation Kf := (POwn (struct_size SL Sl) (PField SL +[] PHole +[OfTy i32t])).
 
   Lemma res_field_type ϝ α I (vx: val) :

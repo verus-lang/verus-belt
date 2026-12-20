@@ -71,13 +71,13 @@ Section rptr_rules.
       (in the range of [usize]). *)
   Lemma type_unsize_rptr_instr (n: nat) p E L I :
     int_in_range usize (Z.of_nat n) →
-    typed_instr E L I +[p ◁ᵥ ptr_ty] (MkTuple [p; MLit (VInt (Z.of_nat n))])
+    typed_instr E L I +[p ◁ᵥ ptr_ty] (BinOp ConstructWideOp p (MLit (VInt (Z.of_nat n))))
       (λ v, +[v ◁ᵥ rptr_ty MKLen]) (λ post '-[l], post -[(l, PMLen n)]).
   Proof.
     intros Hn. iIntros (tid post mask iκs [l []]) "_ _ _ _ _ _ $ $ [p _] Obs".
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ _".
     rewrite -ty_val_eq /= in Hw. case_decide as Hl; [|done]. injection Hw as <-.
-    eapply (tac_wp_pure []); [apply (pure_mk_tuple [VPtr l; VInt (Z.of_nat n)])|done|tc_solve|].
+    eapply (tac_wp_pure []); [apply pure_wide_len|done|tc_solve|].
     simpl. iApply wp_value.
     iExists -[(l, PMLen n)]. iFrame "Obs". iSplit; [|done].
     rewrite tctx_val_val. iExists d. iFrame "⧖". iPureIntro.
@@ -86,7 +86,7 @@ Section rptr_rules.
 
   (** The length of a fat raw pointer: its metadata. *)
   Lemma type_rptr_len_instr p E L I :
-    typed_instr E L I +[p ◁ᵥ rptr_ty MKLen] (Proj 1 p)
+    typed_instr E L I +[p ◁ᵥ rptr_ty MKLen] (UnOp MetaOp p)
       (λ v, +[p ◁ᵥ rptr_ty MKLen; v ◁ᵥ int_ty usize])
       (λ post '-[x], post -[x; Z.of_nat (pm_len x.2)]).
   Proof.
@@ -94,7 +94,7 @@ Section rptr_rules.
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ #Own".
     have Hw0 := Hw. rewrite -ty_val_eq in Hw. apply syn_val_rptr in Hw as (Hk & -> & Hl & Hn).
     destruct pm as [|m|]; [done| |done]. simpl in Hn |- *.
-    eapply (tac_wp_pure []); [apply (pure_proj 1 [VPtr l; VInt (Z.of_nat m)] (VInt (Z.of_nat m)))|done|tc_solve|].
+    eapply (tac_wp_pure []); [apply pure_meta_len|done|tc_solve|].
     simpl. iApply wp_value.
     iExists -[(l, PMLen m); Z.of_nat m]. iFrame "Obs". iSplitR; [|iSplitR; [|done]].
     - iExists _. iSplit; [done|]. rewrite -(val_own_intro_sep _ _ _ _ _ d); [|done|done]. by iFrame "⧖ Own".

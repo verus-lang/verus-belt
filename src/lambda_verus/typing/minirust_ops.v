@@ -1122,7 +1122,7 @@ Section minirust_ops.
       is non-null (a limitation: MiniRust allows a null raw pointer). *)
   Lemma type_transmute_int_ptr_instr it p E L I :
     int_size it = PTR_SIZE →
-    typed_instr E L I +[p ◁ᵥ int_ty it] (UnOp (TransmuteOp (MInt it) MPtr) p)
+    typed_instr E L I +[p ◁ᵥ int_ty it] (UnOp (TransmuteOp (MInt it) (ptr_mty MKThin)) p)
       (λ v, +[v ◁ᵥ ptr_ty])
       (λ post '-[z], λ mask π, int_wrap usize z ≠ 0 ∧
         post -[addr_ptr (int_wrap usize z)] mask π).
@@ -1133,7 +1133,7 @@ Section minirust_ops.
     split.
     - apply ptr_ty_val. have := int_wrap_in_range usize z PTR_SIZE_pos.
       rewrite /ptr_valid /ptr_valid_range /int_in_range /=. lia.
-    - rewrite int_ty_mty /= decode_ptr_encode_int //.
+    - rewrite int_ty_mty /= /decode_pval /= decode_ptr_encode_int //.
   Qed.
 
   (** A pointer without provenance (MiniRust's [Constant::PointerWithoutProvenance]) at a
@@ -1152,7 +1152,7 @@ Section minirust_ops.
       integer decoding ignores the provenance of the bytes). *)
   Lemma type_transmute_ptr_int_instr it p E L I :
     int_size it = PTR_SIZE →
-    typed_instr E L I +[p ◁ᵥ ptr_ty] (UnOp (TransmuteOp MPtr (MInt it)) p)
+    typed_instr E L I +[p ◁ᵥ ptr_ty] (UnOp (TransmuteOp (ptr_mty MKThin) (MInt it)) p)
       (λ v, +[v ◁ᵥ int_ty it]) (λ post '-[l], post -[int_wrap it l.2]).
   Proof.
     intros Hs. eapply typed_instr_wkn;

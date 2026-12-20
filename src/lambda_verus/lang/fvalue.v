@@ -23,6 +23,7 @@ Inductive FValue : Set :=
 | FVInt (z : Z)
 | FVBool (b : bool)
 | FVPtr (l : loc)
+| FVWPtr (l : loc) (m : ptr_vmeta)
 | FVTuple (fvs : list FValue)
 | FVVariant (tag : Z) (data : FValue)
 | FVCell (g : positive)
@@ -38,16 +39,16 @@ Inductive FValue : Set :=
 | FVDyn (vt : loc) (m : mty) (fv : FValue).
 
 Lemma FValue_ind' (P : FValue → Prop) :
-  (∀ z, P (FVInt z)) → (∀ b, P (FVBool b)) → (∀ l, P (FVPtr l)) →
+  (∀ z, P (FVInt z)) → (∀ b, P (FVBool b)) → (∀ l, P (FVPtr l)) → (∀ l m, P (FVWPtr l m)) →
   (∀ fvs, Forall P fvs → P (FVTuple fvs)) →
   (∀ t d, P d → P (FVVariant t d)) → (∀ g, P (FVCell g)) →
   (∀ cs ces, Forall (λ e, P e.2) ces → P (FVUnion cs ces)) →
   (∀ vt m fv, P fv → P (FVDyn vt m fv)) →
   ∀ fv, P fv.
 Proof.
-  intros Hi Hb Hp Ht Hv Hc Hu Hd.
+  intros Hi Hb Hp Hw Ht Hv Hc Hu Hd.
   refine (fix FIX fv := match fv with
-    | FVInt z => Hi z | FVBool b => Hb b | FVPtr l => Hp l
+    | FVInt z => Hi z | FVBool b => Hb b | FVPtr l => Hp l | FVWPtr l m => Hw l m
     | FVTuple fvs => Ht fvs ((fix go fvs := match fvs return Forall P fvs with
         | [] => @List.Forall_nil _ P | fv :: fvs => @List.Forall_cons _ P fv fvs (FIX fv) (go fvs) end) fvs)
     | FVVariant t d => Hv t d (FIX d)
@@ -66,6 +67,7 @@ Fixpoint fv_lift (v : Value) : FValue :=
   | VInt z => FVInt z
   | VBool b => FVBool b
   | VPtr l => FVPtr l
+  | VWPtr l m => FVWPtr l m
   | VTuple vs => FVTuple (map fv_lift vs)
   | VVariant t d => FVVariant t (fv_lift d)
   | VUnion cs => FVUnion (map (map inr) cs) []
@@ -88,6 +90,7 @@ Fixpoint fv_unlift (fv : FValue) : option Value :=
   | FVInt z => Some (VInt z)
   | FVBool b => Some (VBool b)
   | FVPtr l => Some (VPtr l)
+  | FVWPtr l m => Some (VWPtr l m)
   | FVTuple fvs => VTuple <$> mapM fv_unlift fvs
   | FVVariant t d => VVariant t <$> fv_unlift d
   | FVCell _ => None
@@ -110,7 +113,7 @@ Fixpoint fv_nodyn (fv : FValue) : bool :=
 
 Lemma fv_nodyn_lift v : fv_nodyn (fv_lift v).
 Proof.
-  induction v as [z|b|l|vs IH|t d IH|cs] using Value_ind'; simpl; try done.
+  induction v as [z|b|l|l pm|vs IH|t d IH|cs] using Value_ind'; simpl; try done.
   apply forallb_True, Forall_forall. intros fv Hin.
   apply elem_of_list_In, in_map_iff in Hin as (v & <- & Hv).
   by apply (proj1 (Forall_forall _ _) IH v), elem_of_list_In.
@@ -131,7 +134,7 @@ Proof. destruct pm; [apply fv_top_lift..|done]. Qed.
 
 Lemma fv_unlift_lift v : fv_unlift (fv_lift v) = Some v.
 Proof.
-  induction v as [z|b|l|vs IH|t d IH|cs] using Value_ind'; simpl; try done.
+  induction v as [z|b|l|l pm|vs IH|t d IH|cs] using Value_ind'; simpl; try done.
   - assert (mapM fv_unlift (map fv_lift vs) = Some vs) as ->; [|done].
     induction IH as [|v vs Hv _ IH']; [done|]. by rewrite /= Hv /= IH'.
   - by rewrite IH.
@@ -145,7 +148,7 @@ Qed.
 
 Lemma fv_unlift_Some fv v : fv_unlift fv = Some v → fv = fv_lift v.
 Proof.
-  revert v. induction fv as [z|b|l|fvs IH|t d IH|g|cs ces IH|vt m fv IH] using FValue_ind'; intros v; simpl;
+  revert v. induction fv as [z|b|l|l pm|fvs IH|t d IH|g|cs ces IH|vt m fv IH] using FValue_ind'; intros v; simpl;
     try (by intros [= <-]); try done.
   - intros (vs & Hvs & ->)%fmap_Some_1. simpl. f_equal. apply mapM_Some in Hvs.
     induction Hvs as [|fv w fvs ws Hw _ IH']; [done|]. inversion IH; subst. simpl.
@@ -160,7 +163,7 @@ Qed.
 
 Lemma fv_cells_lift v : fv_cells (fv_lift v) = [].
 Proof.
-  induction v as [| | |vs IH|t d IH|cs] using Value_ind'; simpl; try done.
+  induction v as [| | | |vs IH|t d IH|cs] using Value_ind'; simpl; try done.
   induction IH as [|v vs Hv _ IH']; [done|]. by rewrite /= Hv IH'.
 Qed.
 
@@ -173,8 +176,8 @@ Qed.
 
 Lemma fv_lift_inj v v' : fv_lift v = fv_lift v' → v = v'.
 Proof.
-  revert v'. induction v as [z|b|l|vs IH|t d IH|cs] using Value_ind';
-    intros [z'|b'|l'|vs'|t' d'|cs'] Heq; simplify_eq/=; try done.
+  revert v'. induction v as [z|b|l|l pm|vs IH|t d IH|cs] using Value_ind';
+    intros [z'|b'|l'|l'' pm'|vs'|t' d'|cs'] Heq; simplify_eq/=; try done.
   - f_equal. revert vs' Heq. induction IH as [|v vs Hv _ IHvs]; intros [|v' vs'] Heq;
       simplify_eq/=; [done|]. f_equal; [by apply Hv|by apply IHvs].
   - f_equal. by apply IH.
@@ -489,7 +492,7 @@ Section frepr_ops.
       rewrite decode_value_enum -Hlen Hfbs length_fmap decide_True //.
       rewrite Hfbs fb_erase_plain in Hd. rewrite Hd /= decide_True // Hvm /=.
       rewrite (IH _ dv) //. by rewrite Hfbs /list_slice fmap_take fmap_drop.
-    - destruct v as [| | | | |cs]; simplify_eq/=.
+    - destruct v as [| | | | | |cs]; simplify_eq/=.
       rewrite length_fmap decide_True // fchunks_plain in Hfv *.
       by rewrite (map_map_inr_inj _ _ Hfv).
   Qed.
@@ -507,7 +510,7 @@ Section frepr_ops.
   Proof.
     intros Hrep. inversion Hrep as [|m bs v Hdec Hm Hbs Hv| | |? ? ? ? ? ? ufs Hl Hnd Hufs Hdisj Hce Hfs Hpad];
       simplify_eq; [|split; [done|split; [done|]]; exists ufs; exact (conj Hnd (conj Hufs (conj Hdisj (conj Hce (conj Hfs Hpad)))))].
-    destruct v as [| | | | |cs]; simplify_eq/=. move: Hdec. rewrite /=.
+    destruct v as [| | | | | |cs]; simplify_eq/=. move: Hdec. rewrite /=.
     case_decide; [|done]. intros [= <-]. split; [by rewrite fchunks_plain|].
     split; [by rewrite length_fmap|]. exists []. split_and!; [constructor|constructor| |by intros ?? []|by intros ?? []|].
     - intros ??????? Hi. by rewrite lookup_nil in Hi.
@@ -1085,9 +1088,9 @@ Section fv_fbytes.
 
   Lemma length_fv_fbytes m fv : length (fv_fbytes m fv) = mty_size m.
   Proof.
-    destruct fv as [z|b|l|fvs|t d|g|fcs ces|vt m' fv'];
+    destruct fv as [z|b|l|l pm|fvs|t d|g|fcs ces|vt m' fv'];
       try (by rewrite fv_fbytes_cell length_replicate);
-      destruct m as [it| | |fs sz al|vars dc sz al|fs chs sz al];
+      destruct m as [it| |pt|fs sz al|vars dc sz al|fs chs sz al];
       try (rewrite fv_fbytes_other; [by rewrite length_fmap length_encode_value|done]).
     - by rewrite fv_fbytes_tuple length_fill_fields length_replicate.
     - rewrite fv_fbytes_enum. destruct (vars !! _) as [[[vm o] tg]|];
@@ -1103,8 +1106,8 @@ Section fv_fbytes.
   (** A value without cells: the encoding of its MiniRust value. *)
   Lemma fv_fbytes_lift m v : fv_fbytes m (fv_lift v) = inr <$> encode_value m v.
   Proof.
-    revert m. induction v as [z|b|l|vs IH|t d IH|cs] using Value_ind'; intros m;
-      destruct m as [it| | |fs sz al|vars dc sz al|fs chs sz al];
+    revert m. induction v as [z|b|l|l pm|vs IH|t d IH|cs] using Value_ind'; intros m;
+      destruct m as [it| |pt|fs sz al|vars dc sz al|fs chs sz al];
       try (rewrite fv_fbytes_other; [by rewrite fv_unlift_lift|done]).
     - cbn [fv_lift]. rewrite fv_fbytes_tuple encode_value_tuple fmap_fill_fields fmap_replicate.
       f_equal. revert vs IH. induction fs as [|f fs IHf]; intros [|v vs] IH; [done..|].

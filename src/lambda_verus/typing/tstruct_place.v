@@ -10,7 +10,7 @@
   [type_uniq_tstruct_tail_to_slice_instr]).
 
   The generic place rules then reach a head field at the hole of [POwn n (GPField L true
-  lb PHole (SliceLty ty +:: +[]))] (address [Proj 0 p +ₗ #o]), and the elements of the tail
+  lb PHole (SliceLty ty +:: +[]))] (address [UnOp ThinPtrOp p +ₗ #o]), and the elements of the tail
   below the slice steps of the tail, at [POwn n (GPField L true (hmap OfTy tyl) Ks +[])]:
   the slice place of the tail is split by the rules of [place_slice.v] at the hole
   [GPField L true _ PHole +[]]. *)

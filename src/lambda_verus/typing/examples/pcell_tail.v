@@ -64,7 +64,7 @@ Section pcell_tail_example.
   ```
   *)
   Definition roundtrip : expr := (
-    let: "s" := MkTuple ["b"; MLit (VInt 3)] in                (* b as Box<S> *)
+    let: "s" := BinOp ConstructWideOp "b" (MLit (VInt 3)) in                (* b as Box<S> *)
     let: "perm" := PCellNew ["s"] in                             (* "s" is now the cell *)
     let: "t" := PCellIntoInner ["s"; "perm"] in
     jump: "return" ["t"])%E.

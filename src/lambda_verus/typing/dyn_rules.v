@@ -304,7 +304,7 @@ Section dyn_rules.
     - iApply (proph_obs_impl with "Obs"). by intros ? [_ ?].
   Qed.
 
-  (** [Box<T>] to [Box<dyn Tr + α>] ([ConstructWidePointer] as [MkTuple [p; q]], with the
+  (** [Box<T>] to [Box<dyn Tr + α>] ([ConstructWidePointer], [ConstructWideOp], with the
       vtable pointer [q] of an impl [ty], [vw] of [Tr]): the box keeps its bytes and its
       block. The impl must outlive [α], satisfy its implied bounds and the markers, and have
       a prophecy-injective view if [Tr] has an [&mut self] method. The depth [dd] at which
@@ -313,7 +313,7 @@ Section dyn_rules.
       (vw: ℭ →ₛ 𝔐) n p q E L I :
     n = ty_bsize ty → lctx_lft_incl E L α (ty_lft ty) → elctx_sat E L ty.(ty_E) →
     (mk_send mk → Send ty) → (mk_sync mk → Sync ty) → (tr_uniq Tr → view_proph_inj vw) →
-    typed_instr E L I +[p ◁ᵥ own_ty n ty; q ◁ᵥ vt_ptr_ty Tr ty vw] (MkTuple [p; q])
+    typed_instr E L I +[p ◁ᵥ own_ty n ty; q ◁ᵥ vt_ptr_ty Tr ty vw] (BinOp ConstructWideOp p q)
       (λ v, +[v ◁ᵥ own_ty 0 (dyn_ty Tr α mk)])
       (λ post '-[a; v], λ mask π, ∀ dd, post -[(a.1, dyn_of ty vw v.1 dd a.2)] mask π).
   Proof.
@@ -329,7 +329,7 @@ Section dyn_rules.
     destruct d as [|d]; [done|].
     iApply (wp_cumulative_time_receipt_linear with "TIME ⧖"); [solve_ndisj|]. iIntros "⧗".
     iMod (cumulative_persistent_time_receipt with "TIME ⧗ ⧖") as "#⧖'"; [solve_ndisj|].
-    eapply (tac_wp_pure []); [apply (pure_mk_tuple [VPtr l; VPtr vt])|done|tc_solve|].
+    eapply (tac_wp_pure []); [apply pure_wide_vt|done|tc_solve|].
     simpl. iApply wp_value.
     iEval (rewrite /= vbytes_frz_sized own_blk_sized ?own_al_sized ty_vsize_sized ty_vvalid_sized) in "Own".
     iDestruct "Own" as "(Bytes & (Free & %Hv & #Vp) & Gho)".
@@ -365,7 +365,7 @@ Section dyn_rules.
     iMod (lc_fupd_elim_laterN with "£ Upd") as "Upd". by iMod "Upd".
   Qed.
 
-  (** [&T] to [&dyn Tr + α] ([ConstructWidePointer] as [MkTuple [p; q]], with the vtable
+  (** [&T] to [&dyn Tr + α] ([ConstructWidePointer], [ConstructWideOp], with the vtable
       pointer [q] of an impl [ty], [vw] of [Tr]): the reference keeps its location and its
       lifetime. The lifetime must be alive: the guard of the bytes is opened at the step, for
       the fancy value of the concrete value. The impl must outlive [α], satisfy its implied
@@ -375,7 +375,7 @@ Section dyn_rules.
       (vw: ℭ →ₛ 𝔐) κ p q E L I :
     lctx_lft_alive E L κ → lctx_lft_incl E L α (ty_lft ty) → elctx_sat E L ty.(ty_E) →
     (mk_send mk → Send ty) → (mk_sync mk → Sync ty) → (tr_uniq Tr → view_proph_inj vw) →
-    typed_instr E L I +[p ◁ᵥ &shr{κ} ty; q ◁ᵥ vt_ptr_ty Tr ty vw] (MkTuple [p; q])
+    typed_instr E L I +[p ◁ᵥ &shr{κ} ty; q ◁ᵥ vt_ptr_ty Tr ty vw] (BinOp ConstructWideOp p q)
       (λ v, +[v ◁ᵥ &shr{κ} (dyn_ty Tr α mk)])
       (λ post '-[a; v], post -[(a.1, dyn_of ty vw v.1 (0, 0) a.2)]).
   Proof.
@@ -397,7 +397,7 @@ Section dyn_rules.
     iDestruct (lc_weaken (S d + 1) with "£") as "£"; [rewrite /advance_credits; nia|].
     iDestruct (vbytes_grd_trans_r with "Alv Bytes") as "BytesL".
     iMod (vbytes_grd_fval with "BytesL L £") as "[$ %Hfv]"; [solve_ndisj|].
-    eapply (tac_wp_pure []); [apply (pure_mk_tuple [VPtr l; VPtr vt])|done|tc_solve|].
+    eapply (tac_wp_pure []); [apply pure_wide_vt|done|tc_solve|].
     simpl. iApply wp_value.
     set xd := dyn_of ty vw vt (0, 0) xc.
     have HM : dyn_match ty vw xd xc by apply dyn_of_match.
@@ -506,7 +506,7 @@ Section dyn_rules.
     { apply lookup_lt_is_Some_2. rewrite Hlen. by eapply lookup_lt_Some. }
     iDestruct (big_sepL2_lookup with "Ms") as (f) "[#Hf #Fun]"; [done|done|].
     cbn [fst snd]. rewrite dyn_pmeta /=. wp_let. rewrite letcalldyn_subst_p //.
-    have ? := letcalldyn_closed_m (VTuple [VPtr l; VPtr (dyn_vt x)]) b ql e _ _.
+    have ? := letcalldyn_closed_m (VWPtr l (VMVt (dyn_vt x))) b ql e _ _.
     wp_bind (UnOp MetaOp _). eapply (tac_wp_pure []); [by apply pure_un_op|done|tc_solve|].
     simpl. iApply wp_value.
     wp_bind (UnOp (VtMethodOp i) _). iApply (wp_vt_method with "Hvt"); [done|]. iIntros "!> _".
@@ -608,7 +608,7 @@ Section dyn_rules.
     iDestruct "Uniq" as "(#Incl & %Hvv & #Vp & [%Hle1 %Hle2] & Body)".
     wp_bind p. iApply (wp_wand with "[]"); [by iApply wp_eval_path|]. iIntros (? ->).
     rewrite dyn_pmeta /=. wp_let. rewrite letcalldyn_subst_p //.
-    have ? := letcalldyn_closed_m (VTuple [VPtr l; VPtr (dyn_vt x)]) b ql e _ _.
+    have ? := letcalldyn_closed_m (VWPtr l (VMVt (dyn_vt x))) b ql e _ _.
     wp_bind (UnOp MetaOp _).
     iApply (wp_cumulative_time_receipt_linear with "TIME ⧖"); [solve_ndisj|]. iIntros "⧗".
     eapply (tac_wp_pure []); [by apply pure_un_op|done|tc_solve|].

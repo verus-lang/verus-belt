@@ -148,7 +148,7 @@ Section slice_index.
   ```
   *)
   Definition get_at : expr := (
-    let: "s" := MkTuple ["a"; MLit (VInt 3)] in                         (* a as &[i32] *)
+    let: "s" := BinOp ConstructWideOp "a" (MLit (VInt 3)) in                         (* a as &[i32] *)
     let: "r" := !ᶜ{MInt i32} (pe_addr (shr_elem "s" "i")) in  (* s[i] *)
     jump: "return" ["r"])%E.
 

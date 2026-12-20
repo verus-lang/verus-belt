@@ -27,12 +27,12 @@ Section elaborated_drop_examples.
   Local Definition boxt := box_ty i32t.
   (* [Option<Box<i32>>], at the tagged layout. *)
   Local Definition Ol : syn_typel := [()%ST; boxₛ (intₛ i32)].
-  Local Definition OL := tagged_layout [zst_mty; MPtr].
+  Local Definition OL := tagged_layout [zst_mty; ptr_mty MKThin].
   Local Definition optt := (enum_ty OL +[(); boxt])%T.
   Local Definition optₛ := (enumₛ OL Ol)%ST.
   Local Definition some_w : plist (~~) Ol := -[(); (((1%positive, 0%Z), []), 0%Z)].
   (* [P]. *)
-  Local Definition PL := c_layout [MPtr; syn_mty optₛ; MInt i32].
+  Local Definition PL := c_layout [ptr_mty MKThin; syn_mty optₛ; MInt i32].
   Local Definition Pt := struct_ty PL +[boxt; optt; i32t].
   Local Definition Pₛ := (structₛ PL [boxₛ (intₛ i32); optₛ; intₛ i32])%ST.
 
@@ -74,7 +74,7 @@ Section elaborated_drop_examples.
   (** Two leaves dropped by a drop glue with the implied bounds. *)
   Local Notation lm4 := (ulm_sz 4 4).
   Local Definition bu := box_ty (uninit lm4).
-  Local Definition QL := c_layout [MPtr; MPtr].
+  Local Definition QL := c_layout [ptr_mty MKThin; ptr_mty MKThin].
   Local Definition Qt := struct_ty QL +[bu; bu].
   Local Definition Qₛ := (structₛ QL [boxₛ (uninit_lmₛ lm4); boxₛ (uninit_lmₛ lm4)])%ST.
 

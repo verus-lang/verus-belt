@@ -22,7 +22,7 @@ Section write_compound.
 
   Notation i32t := (int_ty i32).
   Local Definition PL := c_layout [MInt i32; MInt i32].
-  Local Definition QL := c_layout [MPtr; MInt i32].
+  Local Definition QL := c_layout [ptr_mty MKThin; MInt i32].
 
   (** [*x = q] for [x: Box<(Box<i32>, i32)>], [*x] unfolded, [*( *x).0] lent at [α]. *)
   Local Notation Qₛ := (structₛ QL [boxₛ (intₛ i32); intₛ i32]).

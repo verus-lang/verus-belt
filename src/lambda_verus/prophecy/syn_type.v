@@ -771,11 +771,11 @@ The MiniRust type [syn_mty 𝔄] (see [lang/minirust.v]) of a syntactic type, an
 MiniRust value [syn_val x] (if any) of [x : ~~𝔄]. They
 are determined by the syntactic type: every semantic type [ty : type 𝔄] has
 [ty_mty ty = syn_mty 𝔄] and [ty_val ty = syn_val] (see [typing/type.v]). They are
-shallow: a pointer is [MPtr] whatever its pointee.
+shallow: a pointer is [MPtr] of a raw pointer type ([ptr_mty]) whatever its pointee.
 
 Layouts (sizes are abstract):
 - [intₛ it] is [MInt it], [boolₛ] is [MBool], and the pointer-like types ([locₛ],
-  [at_locₛ], [boxₛ], [uniq_borₛ], [exec_funₛ]) are [MPtr];
+  [at_locₛ], [boxₛ], [uniq_borₛ], [exec_funₛ], [rptrₛ]) are [MPtr] ([ptr_mty]);
 - a struct [structₛ L 𝔄l] is laid out by its explicit layout [L] ([struct_mty]);
 - an enum [enumₛ EL 𝔄l] is laid out by its explicit layout [EL] ([enum_mty]): the payload
   of each variant at its offset, its tagger, and the discriminator of [EL] (or of
@@ -851,7 +851,7 @@ Definition variant_cells (m : mty) (rs : list cell_region) : cell_region :=
 A pointer to a value of [𝔄] is fat if [𝔄] is a slice ([syn_kind]): its metadata
 ([syn_pmeta], a function of the value of the pointee) is then the length of the
 slice. The runtime value of a fat pointer is the pair of its address and its length
-([ptr_value]), at the MiniRust type [fat_mty] (a tuple, as MiniRust lays out wide pointers). *)
+([ptr_value]), a wide pointer of MiniRust ([VWPtr], at a pointer type with metadata). *)
 
 Fixpoint syn_kind (𝔄 : syn_type) : meta_kind :=
   match 𝔄 with
@@ -927,20 +927,17 @@ Fixpoint syn_vts {𝔄} : ~~𝔄 → list (loc * mty) :=
   | _ => λ _, []
   end.
 
-(** The MiniRust types of the pointers: thin, wide with a length ([fat_mty]), wide with a
-    vtable pointer ([vt_fat_mty], [design_docs/vtables.md], §4). *)
-Definition fat_mty : mty := MTuple [(0%nat, MPtr); (PTR_SIZE, MInt usize)] (2 * PTR_SIZE) PTR_ALIGN.
-Definition vt_fat_mty : mty := MTuple [(0%nat, MPtr); (PTR_SIZE, MPtr)] (2 * PTR_SIZE) PTR_ALIGN.
-Definition ptr_mty (k : meta_kind) : mty :=
-  match k with MKThin => MPtr | MKLen => fat_mty | MKVt => vt_fat_mty end.
+(** The MiniRust type of the pointers of metadata kind [k]: thin, wide with a length, wide
+    with a vtable pointer ([design_docs/vtables.md], §4). *)
+Definition ptr_mty (k : meta_kind) : mty := MPtr (PTRaw k).
 
 (** The MiniRust value of a pointer (the MiniRust type of the concrete value of a trait object
     is not part of it). *)
 Definition ptr_value (l : loc) (pm : ptr_meta) : Value :=
   match pm with
   | PMThin => VPtr l
-  | PMLen n => VTuple [VPtr l; VInt (Z.of_nat n)]
-  | PMVt vt _ => VTuple [VPtr l; VPtr vt]
+  | PMLen n => VWPtr l (VMLen (Z.of_nat n))
+  | PMVt vt _ => VWPtr l (VMVt vt)
   end.
 
 (** The MiniRust value of a pointer: its address is valid, and so is its length or its vtable
@@ -1007,7 +1004,7 @@ Fixpoint syn_meta (𝔄: syn_type) : layout_meta :=
   match 𝔄 with
   | intₛ it => plain_meta (MInt it)
   | boolₛ => plain_meta MBool
-  | locₛ | exec_funₛ _ => plain_meta MPtr
+  | locₛ | exec_funₛ _ => plain_meta (ptr_mty MKThin)
   | at_locₛ 𝔄 | uniq_borₛ 𝔄 | boxₛ 𝔄 => plain_meta (ptr_mty (syn_kind 𝔄))
   | rptrₛ k => plain_meta (ptr_mty k)
   | gstructₛ L u 𝔄l => if u then gtail_meta L ((λ 𝔄, syn_meta 𝔄) <$> 𝔄l) else
@@ -1237,6 +1234,7 @@ Proof. rewrite /gtail_meta. destruct (last lms) as [[]|]; simpl; try done; by ca
 Lemma syn_pbytes_size 𝔄 : pb_size (syn_pbytes 𝔄) = syn_bsize 𝔄.
 Proof.
   destruct 𝔄; try done; rewrite /syn_bsize /syn_pbytes /syn_mty /=; try (by rewrite pb_size_mty);
+    try (by case_match);
     first [by destruct b; [apply gtail_meta_pbytes_size|]|by destruct (syn_meta 𝔄)
       |by rewrite -wf_lm_cell lm_pbytes_size_cell|by rewrite -wf_ulm_uninit lm_pbytes_size_uninit].
 Qed.
@@ -1514,33 +1512,8 @@ Proof.
   - clear FIX. intros x x' [= Heq _]. by rewrite Heq.
 Qed.
 
-Lemma fat_mty_wf : mty_wf fat_mty.
-Proof.
-  have Hs := PTR_SIZE_pos. have Ha := PTR_ALIGN_usize. have Hd := PTR_ALIGN_divide.
-  have Hp := PTR_ALIGN_pow2.
-  have Hu : int_size usize = PTR_SIZE by done.
-  constructor.
-  - intros [|[|i]] [|[|j]] ???? Hij Hi Hj; simplify_eq/=; lia.
-  - repeat constructor; simpl; lia.
-  - repeat constructor.
-  - split_and!; [done|by apply Nat.divide_mul_r|].
-    repeat constructor; simpl; rewrite ?Ha; try done; apply Nat.divide_0_r.
-Qed.
-
-Lemma vt_fat_mty_wf : mty_wf vt_fat_mty.
-Proof.
-  have Hs := PTR_SIZE_pos. have Hd := PTR_ALIGN_divide.
-  have Hp := PTR_ALIGN_pow2.
-  constructor.
-  - intros [|[|i]] [|[|j]] ???? Hij Hi Hj; simplify_eq/=; lia.
-  - repeat constructor; simpl; lia.
-  - repeat constructor.
-  - split_and!; [done|by apply Nat.divide_mul_r|].
-    repeat constructor; simpl; try done; apply Nat.divide_0_r.
-Qed.
-
 Lemma ptr_mty_wf k : mty_wf (ptr_mty k).
-Proof. destruct k; [constructor|apply fat_mty_wf|apply vt_fat_mty_wf]. Qed.
+Proof. constructor. Qed.
 
 
 Lemma syn_layout_eq 𝔄 𝔅 :
@@ -1810,8 +1783,7 @@ Lemma ptr_val_wf {𝔄} l (x: ~~𝔄) v : ptr_val l (syn_pmeta x) = Some v → v
 Proof.
   rewrite -(syn_kind_pmeta x) /ptr_val. case_decide; [|done].
   destruct (syn_pmeta x); simpl; [intros [= <-]; by constructor| |];
-    case_decide; [|done| |done]; intros [= <-]; apply VTuple_wf;
-    constructor; try (by constructor); constructor; try (by constructor); constructor.
+    case_decide; [|done| |done]; intros [= <-]; by constructor.
 Qed.
 
 Lemma syn_val_wf 𝔄 (x: ~~𝔄) v : syn_val x = Some v → val_wf (syn_mty 𝔄) v.
@@ -1858,8 +1830,7 @@ Proof.
   - clear FIX. destruct x as [l pm]. simpl. case_decide as Hk; [|done]. subst m.
     rewrite /ptr_val. case_decide; [|done].
     destruct pm; simpl; [intros [= <-]; by constructor| |];
-      case_decide; [|done| |done]; intros [= <-]; apply VTuple_wf;
-      constructor; try (by constructor); constructor; try (by constructor); constructor.
+      case_decide; [|done| |done]; intros [= <-]; by constructor.
   - clear FIX. intros (cs & _ & Hu)%bind_Some. rewrite /union_val in Hu.
     destruct (bool_decide _ && _) eqn:Hb; [|done]. injection Hu as <-.
     apply andb_prop in Hb as [Hb _]. apply bool_decide_eq_true in Hb. by constructor.
@@ -2591,7 +2562,7 @@ Qed.
 
 Lemma mcells_lift m v : mcells m (fv_lift v) = [].
 Proof.
-  revert m. induction v as [z|b|lp|vs IH|t d IH|cs] using Value_ind'; intros m; try done; try (by destruct m).
+  revert m. induction v as [z|b|lp|lp pm|vs IH|t d IH|cs] using Value_ind'; intros m; try done; try (by destruct m).
   - destruct m as [| | |fs sz al| |]; try done. rewrite /fv_lift -/fv_lift mcells_tuple.
     apply concat_imap_nil=> k fv Hk. rewrite list_lookup_fmap in Hk.
     destruct (vs !! k) as [vk|] eqn:Hvk; [|done]. simpl in Hk. injection Hk as <-.
@@ -3109,7 +3080,7 @@ Lemma fv_lift_tuple_of fvs :
 Proof.
   induction 1 as [|fv fvs Hfv _ IH]; [by exists (VTuple [])|].
   simpl. intros [Hc1 Hc2]%app_eq_nil [Hn1 Hn2]%andb_True. destruct (Hfv Hc1 Hn1) as [v ->].
-  destruct (IH Hc2 Hn2) as [w Hw]. destruct w as [| | |ws| |]; simplify_eq/=. by exists (VTuple (v :: ws)).
+  destruct (IH Hc2 Hn2) as [w Hw]. destruct w as [| | | |ws| |]; simplify_eq/=. by exists (VTuple (v :: ws)).
 Qed.
 
 (** A fancy value of a value without cells (and without trait objects) is the lift of a

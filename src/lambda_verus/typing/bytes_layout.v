@@ -32,7 +32,7 @@ Proof. rewrite /ptr_val. destruct pm; repeat case_decide; naive_solver. Qed.
 
 Lemma syn_mty_at_loc 𝔄 : syn_mty (at_locₛ 𝔄) = ptr_mty (syn_kind 𝔄).
 Proof. done. Qed.
-Lemma syn_mty_at_loc_sized 𝔄 `{!Sized 𝔄} : syn_mty (at_locₛ 𝔄) = MPtr.
+Lemma syn_mty_at_loc_sized 𝔄 `{!Sized 𝔄} : syn_mty (at_locₛ 𝔄) = ptr_mty MKThin.
 Proof. by rewrite syn_mty_at_loc syn_kind_sized. Qed.
 
 Lemma syn_align_at_loc 𝔄 : syn_align (at_locₛ 𝔄) = PTR_ALIGN.
@@ -105,11 +105,11 @@ Proof. apply ptr_valid_range_sub. Qed.
 (** ** Integers *)
 
 (** The bytes of a pointer. *)
-Definition ptr_bytes (l: loc) (bs: list abyte) : Prop := decode_value MPtr bs = Some (VPtr l).
+Definition ptr_bytes (l: loc) (bs: list abyte) : Prop := decode_value (ptr_mty MKThin) bs = Some (VPtr l).
 
 (** The bytes of a pointer to [l] with the metadata [pm]: a thin pointer ([ptr_bytes]) or a
-    wide pointer (MiniRust's wide pointer of a slice: the address and the length, at
-    [fat_mty]; of a trait object: the address and the vtable pointer, at [vt_fat_mty]). They are those of a pointer to a value of metadata [pm] ([syn_bytes_uniq_bor_gen],
+    wide pointer (MiniRust's wide pointer of a slice: the address and the length; of a trait
+    object: the address and the vtable pointer). They are those of a pointer to a value of metadata [pm] ([syn_bytes_uniq_bor_gen],
     [syn_bytes_at_loc_gen]). *)
 Definition ptr_vbytes (l: loc) (pm: ptr_meta) (bs: list abyte) : Prop :=
   decode_value (ptr_mty (pm_kind pm)) bs = Some (ptr_value l pm).
@@ -120,10 +120,7 @@ Proof. intros H. by apply decode_value_length in H. Qed.
 Lemma ptr_vbytes_valid l pm bs : ptr_vbytes l pm bs → ptr_valid l ∧ pm_valid pm.
 Proof.
   intros H. apply decode_value_wf in H; [|apply ptr_mty_wf].
-  destruct pm as [|n|vt m]; simpl in H; [by inversion H| |];
-    inversion H as [| | |? ? ? ? Hf| |]; subst;
-    inversion Hf as [|? ? ? ? H1 Hf']; subst; inversion Hf' as [|? ? ? ? H2]; subst;
-    inversion H1; inversion H2; subst; done.
+  destruct pm as [|n|vt m]; simpl in H; inversion H; subst; done.
 Qed.
 
 Lemma syn_bytes_uniq_bor_gen {𝔄} (l: loc) x ξi d g idx bs :
@@ -148,10 +145,10 @@ Qed.
 
 Lemma syn_mty_box 𝔄 : syn_mty (boxₛ 𝔄) = ptr_mty (syn_kind 𝔄).
 Proof. done. Qed.
-Lemma syn_mty_box_sized 𝔄 `{!Sized 𝔄} : syn_mty (boxₛ 𝔄) = MPtr.
-Proof. by rewrite syn_mty_box syn_kind_sized. Qed.
+Lemma syn_mty_box_sized 𝔄 `{!Sized 𝔄} : syn_mty (boxₛ 𝔄) = ptr_mty MKThin.
+Proof. rewrite (syn_mty_box 𝔄). by rewrite syn_kind_sized. Qed.
 Lemma syn_align_box 𝔄 : syn_align (boxₛ 𝔄) = PTR_ALIGN.
-Proof. apply syn_align_at_loc. Qed.
+Proof. done. Qed.
 Lemma syn_bytes_box_gen {𝔄} (x: ~~ (boxₛ 𝔄)) bs :
   syn_bytes x bs ↔ ptr_vbytes (bx_loc x) (syn_pmeta (bx_val x)) bs.
 Proof. apply (syn_bytes_at_loc_gen (bx_lv x)). Qed.

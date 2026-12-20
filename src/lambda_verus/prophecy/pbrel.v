@@ -125,8 +125,8 @@ Fixpoint pbrel {𝔄} : 𝔄 → list fbyte → Prop :=
   match 𝔄 return 𝔄 → list fbyte → Prop with
   | intₛ it => λ z fbs, fbs_decode (MInt it) fbs (VInt z)
   | boolₛ => λ b fbs, fbs_decode MBool fbs (VBool b)
-  | locₛ => λ l fbs, fbs_decode MPtr fbs (VPtr l)
-  | exec_funₛ _ => λ _ fbs, ∃ w, fbs_decode MPtr fbs w
+  | locₛ => λ l fbs, fbs_decode (ptr_mty MKThin) fbs (VPtr l)
+  | exec_funₛ _ => λ _ fbs, ∃ w, fbs_decode (ptr_mty MKThin) fbs w
   | at_locₛ 𝔅 => λ v fbs, fbs_decode (ptr_mty (syn_kind 𝔅)) fbs (ptr_value v.1 (sem_pmeta v.2))
   | boxₛ 𝔅 => λ v fbs, fbs_decode (ptr_mty (syn_kind 𝔅)) fbs (ptr_value v.1.1 (sem_pmeta v.2))
   | uniq_borₛ 𝔅 => λ v fbs, ∃ l, fbs_decode (ptr_mty (syn_kind 𝔅)) fbs (ptr_value l (sem_pmeta v.1))

@@ -80,7 +80,7 @@ Section unsize.
 
     Lemma unsize_ptr_val l x :
       ty_vvalid ty' l (f x) →
-      syn_val (𝔄:=at_locₛ 𝔄') (l, f x) = Some (VTuple [VPtr l; VInt (Z.of_nat n)]).
+      syn_val (𝔄:=at_locₛ 𝔄') (l, f x) = Some (VWPtr l (VMLen (Z.of_nat n))).
     Proof.
       intros Hv. have := ptr_val_vvalid ty' l (f x) Hv. rewrite unsize_pmeta.
       change (syn_val (𝔄:=at_locₛ 𝔄') (l, f x)) with (ptr_val l (syn_pmeta (f x))).
@@ -133,14 +133,14 @@ Section unsize.
   (** Unsizing a shared reference: the (fat) value is the pair of the address and the length. *)
   Lemma type_unsize_shr_gen_instr {𝔄 𝔄'} κ (ty: type 𝔄) (ty': type 𝔄') n f `{!Unsize ty ty' n f}
       p E L I :
-    typed_instr E L I +[p ◁ᵥ &shr{κ} ty] (MkTuple [p; MLit (VInt (Z.of_nat n))])
+    typed_instr E L I +[p ◁ᵥ &shr{κ} ty] (BinOp ConstructWideOp p (MLit (VInt (Z.of_nat n))))
       (λ v, +[v ◁ᵥ &shr{κ} ty']) (λ post '-[a], post -[(a.1, f a.2)]).
   Proof.
     have ? : Sized 𝔄 by eapply unsize_sized; apply _.
     iIntros (tid post mask iκs [[l xs] []]) "_ _ _ _ _ _ $ $ [p _] Obs".
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ #Own".
     inv_ptr_val Hw. cbn [of_val].
-    eapply (tac_wp_pure []); [apply (pure_mk_tuple [VPtr l; VInt (Z.of_nat n)])|done|tc_solve|].
+    eapply (tac_wp_pure []); [apply pure_wide_len|done|tc_solve|].
     simpl. iApply wp_value.
     iExists -[(l, f xs)]. iFrame "Obs". iSplit; [|done].
     destruct d as [|d]; [done|]. rewrite /= /by_succ.
@@ -157,7 +157,7 @@ Section unsize.
   (** With the length given by a runtime value [q] (equal to [n], a precondition). *)
   Lemma type_unsize_shr_path_gen_instr {𝔄 𝔄'} κ (ty: type 𝔄) (ty': type 𝔄') n f
       `{!Unsize ty ty' n f} p q E L I :
-    typed_instr E L I +[p ◁ᵥ &shr{κ} ty; q ◁ᵥ int_ty usize] (MkTuple [p; q])
+    typed_instr E L I +[p ◁ᵥ &shr{κ} ty; q ◁ᵥ int_ty usize] (BinOp ConstructWideOp p q)
       (λ v, +[v ◁ᵥ &shr{κ} ty'])
       (λ post '-[a; i], λ mask π, i = Z.of_nat n ∧ post -[(a.1, f a.2)] mask π).
   Proof.
@@ -168,7 +168,7 @@ Section unsize.
     inv_ptr_val Hw. cbn [of_val].
     wp_bind q. iApply (wp_val with "q"). iIntros (wq dq Hq Hwq) "_ _".
     rewrite -ty_val_eq /= in Hwq. case_decide; [|done]. injection Hwq as <-.
-    eapply (tac_wp_pure []); [apply (pure_mk_tuple [VPtr l; VInt (Z.of_nat n)])|done|tc_solve|].
+    eapply (tac_wp_pure []); [apply pure_wide_len|done|tc_solve|].
     simpl. iApply wp_value.
     iExists -[(l, f xs)]. iSplitR "Obs"; last first.
     { iApply (proph_obs_impl with "Obs"). by intros ? [_ ?]. }
@@ -188,14 +188,14 @@ Section unsize.
   Lemma type_unsize_own_gen_instr {𝔄 𝔄'} m (ty: type 𝔄) (ty': type 𝔄') n f `{!Unsize ty ty' n f}
       p E L I :
     m = ty_bsize ty →
-    typed_instr E L I +[p ◁ᵥ own_ty m ty] (MkTuple [p; MLit (VInt (Z.of_nat n))])
+    typed_instr E L I +[p ◁ᵥ own_ty m ty] (BinOp ConstructWideOp p (MLit (VInt (Z.of_nat n))))
       (λ v, +[v ◁ᵥ own_ty 0 ty']) (λ post '-[a], post -[(a.1, f a.2)]).
   Proof.
     have ? : Sized 𝔄 by eapply unsize_sized; apply _.
     intros ->. iIntros (tid post mask iκs [[[l bs] xs] []]) "_ _ _ _ _ _ $ $ [p _] Obs".
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ Own".
     inv_ptr_val Hw. cbn [of_val].
-    eapply (tac_wp_pure []); [apply (pure_mk_tuple [VPtr l; VInt (Z.of_nat n)])|done|tc_solve|].
+    eapply (tac_wp_pure []); [apply pure_wide_len|done|tc_solve|].
     simpl. iApply wp_value.
     iExists -[((l, bs), f xs)]. iFrame "Obs". iSplit; [|done].
     destruct d as [|d]; [done|].
@@ -215,7 +215,7 @@ Section unsize.
   Lemma type_unsize_own_path_gen_instr {𝔄 𝔄'} m (ty: type 𝔄) (ty': type 𝔄') n f
       `{!Unsize ty ty' n f} p q E L I :
     m = ty_bsize ty →
-    typed_instr E L I +[p ◁ᵥ own_ty m ty; q ◁ᵥ int_ty usize] (MkTuple [p; q])
+    typed_instr E L I +[p ◁ᵥ own_ty m ty; q ◁ᵥ int_ty usize] (BinOp ConstructWideOp p q)
       (λ v, +[v ◁ᵥ own_ty 0 ty'])
       (λ post '-[a; i], λ mask π, i = Z.of_nat n ∧ post -[(a.1, f a.2)] mask π).
   Proof.
@@ -226,7 +226,7 @@ Section unsize.
     inv_ptr_val Hw. cbn [of_val].
     wp_bind q. iApply (wp_val with "q"). iIntros (wq dq Hq Hwq) "_ _".
     rewrite -ty_val_eq /= in Hwq. case_decide; [|done]. injection Hwq as <-.
-    eapply (tac_wp_pure []); [apply (pure_mk_tuple [VPtr l; VInt (Z.of_nat n)])|done|tc_solve|].
+    eapply (tac_wp_pure []); [apply pure_wide_len|done|tc_solve|].
     simpl. iApply wp_value.
     iExists -[((l, bs), f xs)]. iSplitR "Obs"; last first.
     { iApply (proph_obs_impl with "Obs"). by intros ? [_ ?]. }
@@ -247,27 +247,27 @@ Section unsize.
 
   (** The slice rules: the [unsize_array] instances. *)
   Lemma type_unsize_shr_instr {𝔄} `{!Sized 𝔄} κ n `{!ArrayLen n} (ty: type 𝔄) p E L I :
-    typed_instr E L I +[p ◁ᵥ &shr{κ} (array_ty n ty)] (MkTuple [p; MLit (VInt (Z.of_nat n))])
+    typed_instr E L I +[p ◁ᵥ &shr{κ} (array_ty n ty)] (BinOp ConstructWideOp p (MLit (VInt (Z.of_nat n))))
       (λ v, +[v ◁ᵥ &shr{κ} (slice_ty ty)])
       (λ post '-[a], post -[(a.1, array_to_list a.2)]).
   Proof. apply (type_unsize_shr_gen_instr κ (array_ty n ty) (slice_ty ty) n array_to_list). Qed.
 
   Lemma type_unsize_shr_path_instr {𝔄} `{!Sized 𝔄} κ n `{!ArrayLen n} (ty: type 𝔄) p q E L I :
-    typed_instr E L I +[p ◁ᵥ &shr{κ} (array_ty n ty); q ◁ᵥ int_ty usize] (MkTuple [p; q])
+    typed_instr E L I +[p ◁ᵥ &shr{κ} (array_ty n ty); q ◁ᵥ int_ty usize] (BinOp ConstructWideOp p q)
       (λ v, +[v ◁ᵥ &shr{κ} (slice_ty ty)])
       (λ post '-[a; i], λ mask π, i = Z.of_nat n ∧ post -[(a.1, array_to_list a.2)] mask π).
   Proof. apply (type_unsize_shr_path_gen_instr κ (array_ty n ty) (slice_ty ty) n array_to_list). Qed.
 
   Lemma type_unsize_own_instr {𝔄} `{!Sized 𝔄} m n `{!ArrayLen n} (ty: type 𝔄) p E L I :
     m = ty_bsize (array_ty n ty) →
-    typed_instr E L I +[p ◁ᵥ own_ty m (array_ty n ty)] (MkTuple [p; MLit (VInt (Z.of_nat n))])
+    typed_instr E L I +[p ◁ᵥ own_ty m (array_ty n ty)] (BinOp ConstructWideOp p (MLit (VInt (Z.of_nat n))))
       (λ v, +[v ◁ᵥ own_slice ty])
       (λ post '-[a], post -[(a.1, array_to_list a.2)]).
   Proof. apply (type_unsize_own_gen_instr m (array_ty n ty) (slice_ty ty) n array_to_list). Qed.
 
   Lemma type_unsize_own_path_instr {𝔄} `{!Sized 𝔄} m n `{!ArrayLen n} (ty: type 𝔄) p q E L I :
     m = ty_bsize (array_ty n ty) →
-    typed_instr E L I +[p ◁ᵥ own_ty m (array_ty n ty); q ◁ᵥ int_ty usize] (MkTuple [p; q])
+    typed_instr E L I +[p ◁ᵥ own_ty m (array_ty n ty); q ◁ᵥ int_ty usize] (BinOp ConstructWideOp p q)
       (λ v, +[v ◁ᵥ own_slice ty])
       (λ post '-[a; i], λ mask π, i = Z.of_nat n ∧ post -[(a.1, array_to_list a.2)] mask π).
   Proof. apply (type_unsize_own_path_gen_instr m (array_ty n ty) (slice_ty ty) n array_to_list). Qed.

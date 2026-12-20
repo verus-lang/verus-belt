@@ -43,13 +43,13 @@ Definition rlistₛ 𝔄 : syn_type := boxₛ (listₛ (𝔄 * (locₛ * fbytes�
 (** The layout of a node [Cons(T, Box<List<T>>)]: the element, then the pointer to the
     tail. It depends only on the size [n] of the element, so that the lists of types of the
     same size have the same node layout ([list_subtype]). *)
-Definition list_node_layout (n: nat) : struct_layout := SL [0; n] (n + mty_size MPtr) 1.
+Definition list_node_layout (n: nat) : struct_layout := SL [0; n] (n + mty_size (ptr_mty MKThin)) 1.
 Notation list_nodeₛ 𝔄 := (structₛ (list_node_layout (syn_bsize 𝔄)) [𝔄; rlistₛ 𝔄])%ST.
 
 (** The layout of [Option<Node<T>>] (a [Nil] or a node): the tagged layout ([tagged_layout]),
     which also depends only on the size of the element. *)
 Definition list_enum_layout (n: nat) : enum_layout :=
-  tagged_layout [zst_mty; MTuple [] (n + mty_size MPtr) 1].
+  tagged_layout [zst_mty; MTuple [] (n + mty_size (ptr_mty MKThin)) 1].
 Notation list_sumₛ 𝔄 := (enumₛ (list_enum_layout (syn_bsize 𝔄)) [unitₛ; list_nodeₛ 𝔄])%ST.
 
 Program Definition list_to_sumₛ {𝔄} : rlistₛ 𝔄 →ₛ boxₛ (list_sumₛ 𝔄) := {|

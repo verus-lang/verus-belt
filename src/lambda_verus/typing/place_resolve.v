@@ -791,7 +791,7 @@ Section drop_boxes.
       ([ls_size_align_msize]), or from the vtable of a trait object ([wp_size_of_pm]). *)
   Definition size_expr (𝔄: syn_type) (e: expr) : expr :=
     if syn_sized 𝔄 then #(syn_bsize 𝔄)
-    else UnOp (SizeOfOp (lm_strategy (syn_meta 𝔄))) (Proj 1 (Load Na1Ord (ptr_mty (syn_kind 𝔄)) e)).
+    else UnOp (SizeOfOp (lm_strategy (syn_meta 𝔄))) (UnOp MetaOp (Load Na1Ord (ptr_mty (syn_kind 𝔄)) e)).
 
   Global Instance size_expr_closed 𝔄 e : Closed [] e → Closed [] (size_expr 𝔄 e).
   Proof. rewrite /size_expr. destruct (syn_sized 𝔄); apply _. Qed.
@@ -802,7 +802,7 @@ Section drop_boxes.
       vtable for a trait object ([wp_align_of_pm]). *)
   Definition align_expr (𝔄: syn_type) (e: expr) : expr :=
     if syn_sized 𝔄 then #(syn_align 𝔄)
-    else UnOp (AlignOfOp (lm_strategy (syn_meta 𝔄))) (Proj 1 (Load Na1Ord (ptr_mty (syn_kind 𝔄)) e)).
+    else UnOp (AlignOfOp (lm_strategy (syn_meta 𝔄))) (UnOp MetaOp (Load Na1Ord (ptr_mty (syn_kind 𝔄)) e)).
 
   Global Instance align_expr_closed 𝔄 e : Closed [] e → Closed [] (align_expr 𝔄 e).
   Proof. rewrite /align_expr. destruct (syn_sized 𝔄); apply _. Qed.
@@ -1490,12 +1490,12 @@ Section oplace.
   (** The size of the pointee of a fat pointer [e] (to a value of [𝔄]): MiniRust's [ComputeSize]
       of its layout at its metadata. *)
   Definition root_size_expr (𝔄: syn_type) (e: expr) : expr :=
-    UnOp (SizeOfOp (lm_strategy (syn_meta 𝔄))) (Proj 1 e).
+    UnOp (SizeOfOp (lm_strategy (syn_meta 𝔄))) (UnOp MetaOp e).
 
   (** The alignment of the pointee of a fat pointer [e] (to a value of [𝔄]): MiniRust's
       [ComputeAlign] of its layout at its metadata. *)
   Definition root_align_expr (𝔄: syn_type) (e: expr) : expr :=
-    UnOp (AlignOfOp (lm_strategy (syn_meta 𝔄))) (Proj 1 e).
+    UnOp (AlignOfOp (lm_strategy (syn_meta 𝔄))) (UnOp MetaOp e).
 
   (** Dropping an owned place of an unsized type (a slice place, a trait object, or a struct
       with an unsized tail), as [type_drop_oplace_instr]: the block of the root has the size and

@@ -728,7 +728,7 @@ Section two_phase.
     let: "t" := &ᵘ (pe_ptr ((PEVal "s") .*{Sₛ})) in                                        (* two-phase &mut *s: reservation *)
     Newlft;;                                                     (* α *)
     let: "q" := &ˢ (pe_ptr ((PEVal "s") .*{Sₛ})) in                                        (* &*s *)
-    let: "n" := Proj 1 "q" in                                    (* (&*s).len() *)
+    let: "n" := UnOp MetaOp "q" in                                    (* (&*s).len() *)
     Skip;;                                                       (* drop q *)
     Endlft;;                                                     (* end α *)
     Newlft;;                                                     (* β *)

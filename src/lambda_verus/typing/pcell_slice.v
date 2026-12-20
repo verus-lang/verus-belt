@@ -85,9 +85,9 @@ Section pcell_slice.
   Lemma pcell_slice_val_array {𝔄} n `{!ArrayLen n} l (g: ~~(pcellₛ (syn_wlm (sliceₛ 𝔄)))) :
     pcell_slice_len g = n → ptr_valid l →
     syn_val (𝔄:=at_locₛ (pcellₛ (syn_wlm (sliceₛ 𝔄)))) (l, g) =
-      Some (VTuple [VPtr l; VInt (Z.of_nat n)]).
+      Some (VWPtr l (VMLen (Z.of_nat n))).
   Proof.
-    intros Hl ?. change (ptr_val l (syn_pmeta g) = Some (VTuple [VPtr l; VInt (Z.of_nat n)])).
+    intros Hl ?. change (ptr_val l (syn_pmeta g) = Some (VWPtr l (VMLen (Z.of_nat n)))).
     apply ptr_val_Some. rewrite syn_pmeta_pcell_slice Hl. split_and!; [done|done|].
     apply array_len_range. assumption.
   Qed.
@@ -114,7 +114,7 @@ Section pcell_slice.
   Lemma type_unsize_pcell_own_instr {𝔄} `{!Sized 𝔄} k n `{!ArrayLen n} (ty: type 𝔄) p E L I :
     k = ty_bsize (array_ty n ty) →
     typed_instr E L I +[p ◁ᵥ own_ty k (pcell_ty (syn_wlm (arrayₛ n 𝔄)))]
-      (MkTuple [p; MLit (VInt (Z.of_nat n))])
+      (BinOp ConstructWideOp p (MLit (VInt (Z.of_nat n))))
       (λ v, +[v ◁ᵥ own_ty 0 (pcell_ty (syn_wlm (sliceₛ 𝔄)))]) (λ post '-[a], post -[a]).
   Proof.
     intros ->. iIntros (tid post mask iκs [[[l bs] g] []]) "_ _ #TIME _ _ _ $ $ [p _] Obs".
@@ -130,7 +130,7 @@ Section pcell_slice.
     iDestruct "Gho" as "[(%γ' & #Hp & %Hs) _]".
     have Hlen := pcell_array_len n g Hs.
     have Hvm := pcell_slice_vmty_array (𝔄:=𝔄) n g Hlen.
-    eapply (tac_wp_pure []); [apply (pure_mk_tuple [VPtr l; VInt (Z.of_nat n)])|done|tc_solve|].
+    eapply (tac_wp_pure []); [apply pure_wide_len|done|tc_solve|].
     simpl. iApply wp_value.
     iExists -[((l, bs), g)]. iFrame "Obs". iSplit; [|done].
     rewrite tctx_val_val. iExists (S d). iFrame "⧖".
@@ -153,7 +153,7 @@ Section pcell_slice.
   (** [&PCell<[T; n]>] to [&PCell<[T]>]. *)
   Lemma type_unsize_pcell_shr_instr {𝔄} `{!Sized 𝔄} κ n `{!ArrayLen n} (ty: type 𝔄) p E L I :
     typed_instr E L I +[p ◁ᵥ &shr{κ} (pcell_ty (syn_wlm (arrayₛ n 𝔄)))]
-      (MkTuple [p; MLit (VInt (Z.of_nat n))])
+      (BinOp ConstructWideOp p (MLit (VInt (Z.of_nat n))))
       (λ v, +[v ◁ᵥ &shr{κ} (pcell_ty (syn_wlm (sliceₛ 𝔄)))]) (λ post '-[a], post -[a]).
   Proof.
     iIntros (tid post mask iκs [[l g] []]) "_ _ #TIME _ _ _ $ $ [p _] Obs".
@@ -171,7 +171,7 @@ Section pcell_slice.
     iDestruct "Pers'" as "[(%γ & #Hp & %Hs) _]".
     have Hlen := pcell_array_len n g Hs.
     have Hvm := pcell_slice_vmty_array (𝔄:=𝔄) n g Hlen.
-    eapply (tac_wp_pure []); [apply (pure_mk_tuple [VPtr l; VInt (Z.of_nat n)])|done|tc_solve|].
+    eapply (tac_wp_pure []); [apply pure_wide_len|done|tc_solve|].
     simpl. iApply wp_value.
     iExists -[(l, g)]. iFrame "Obs". iSplit; [|done].
     rewrite tctx_val_val. iExists (S d).

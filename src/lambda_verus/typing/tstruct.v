@@ -83,8 +83,8 @@ Section tstruct_own.
   Lemma type_delete_own_tstruct_instr {𝔄l 𝔅} `{!Sized 𝔅} n H (tyl: typel 𝔄l) (ty: type 𝔅) p Φ E L I :
     resolve E L (tstruct_ty H (tyl h++ +[slice_ty ty])) Φ →
     typed_instr E L I +[p ◁ᵥ own_ty n (tstruct_ty H (tyl h++ +[slice_ty ty]))]
-      (new_delete.delete [UnOp (SizeOfOp (LSTail (tstruct_lay H 𝔄l) (LSSlice (ty_bsize ty) (ty_align ty)))) (Proj 1 p);
-        #(ty_align (tstruct_ty H (tyl h++ +[slice_ty ty]))); Proj 0 p])%E
+      (new_delete.delete [UnOp (SizeOfOp (LSTail (tstruct_lay H 𝔄l) (LSSlice (ty_bsize ty) (ty_align ty)))) (UnOp MetaOp p);
+        #(ty_align (tstruct_ty H (tyl h++ +[slice_ty ty]))); UnOp ThinPtrOp p])%E
       (λ _, +[]) (λ post '-[a], λ mask π, Φ a.2 π → post -[] mask π).
   Proof.
     intros Rslv.
@@ -119,14 +119,14 @@ Section tstruct_own.
     rewrite -(tstruct_ty_align_inst H (length (plast x))) in Hal.
     have Hpow : is_pow2 (ty_align (tstruct_ty H (tyl h++ +[slice_ty ty]))).
     { rewrite (tstruct_ty_align_inst H (length (plast x))). apply (mty_align_pow2 _ (ty_mty_wf _)). }
-    wp_bind (Proj _ _).
-    eapply (tac_wp_pure []); [apply (pure_proj 1 [VPtr l; VInt (Z.of_nat (length (plast x)))] (VInt (Z.of_nat (length (plast x)))))|done|tc_solve|].
+    wp_bind (UnOp MetaOp _).
+    eapply (tac_wp_pure []); [apply pure_meta_len|done|tc_solve|].
     simpl. iApply wp_value. wp_bind (UnOp _ _).
     eapply (tac_wp_pure []); [apply pure_un_op, (tstruct_size_of_eval H tyl ty)|done|tc_solve|].
     simpl. iApply wp_value.
     wp_bind p. iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->".
-    wp_bind (Proj _ _).
-    eapply (tac_wp_pure []); [apply (pure_proj 0 [VPtr l; VInt (Z.of_nat (length (plast x)))] (VPtr l))|done|tc_solve|].
+    wp_bind (UnOp ThinPtrOp _).
+    eapply (tac_wp_pure []); [apply pure_thin_wptr|done|tc_solve|].
     simpl. iApply wp_value.
     iApply (wp_delete_bytes bs with "[Hbs Free]");
       [solve_ndisj| |exact Hpow|..].

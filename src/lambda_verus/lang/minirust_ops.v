@@ -182,25 +182,23 @@ Definition addr_cmp (l1 l2 : loc) : option comparison :=
 (** The comparison of the metadata of two wide pointers (MiniRust's [compare_ptr]): the
     lengths ([ElementCount]) as integers, the vtable pointers ([VTablePointer]) by their
     addresses. *)
-Definition meta_cmp (m1 m2 : Value) : option comparison :=
+Definition meta_cmp (m1 m2 : ptr_vmeta) : option comparison :=
   match m1, m2 with
-  | VInt n1, VInt n2 => Some (Z.compare n1 n2)
-  | VPtr l1, VPtr l2 => addr_cmp l1 l2
+  | VMLen n1, VMLen n2 => Some (Z.compare n1 n2)
+  | VMVt l1, VMVt l2 => addr_cmp l1 l2
   | _, _ => None
   end.
 
 (** The comparison of two integers, two Booleans ([false < true]), two thin pointers or two
     wide pointers (MiniRust's [compare_ptr]: lexicographically by the address and then the
     metadata; the provenance is ignored). Allocations are disjoint ([AllocS] in [lang.v]),
-    so two pointers into live allocations are equal iff they are the same location. A wide
-    pointer is the tuple [VTuple [VPtr l; m]]: a struct of the same value also gets a result,
-    which is harmless, since MiniRust's comparison of such a struct is ill-formed. *)
+    so two pointers into live allocations are equal iff they are the same location. *)
 Definition val_cmp (v1 v2 : Value) : option comparison :=
   match v1, v2 with
   | VInt z1, VInt z2 => Some (Z.compare z1 z2)
   | VBool b1, VBool b2 => Some (Z.compare (bool_to_Z b1) (bool_to_Z b2))
   | VPtr l1, VPtr l2 => addr_cmp l1 l2
-  | VTuple [VPtr l1; m1], VTuple [VPtr l2; m2] =>
+  | VWPtr l1 m1, VWPtr l2 m2 =>
       c' ← addr_cmp l1 l2; c ← meta_cmp m1 m2;
       Some (match c' with Eq => c | c' => c' end)
   | _, _ => None
@@ -269,19 +267,6 @@ Definition count_ones (it : IntType) (z : Z) : Z :=
   foldr (λ i acc, (if Z.testbit z (Z.of_nat i) then 1 else 0) + acc) 0
     (seq 0 (8 * int_size it)).
 
-(** MiniRust's [LayoutStrategy] (the size and alignment of a type, as a function of the
-    pointer metadata): sized, a slice (element size and alignment), a trait object (its size
-    and alignment are those of its vtable), or a struct with an unsized tail (its head
-    [struct_layout], see [minirust.v]). *)
-Inductive lay_strategy : Set :=
-| LSSized (sz al : nat)
-| LSSlice (esz al : nat)
-| LSDyn
-| LSTail (H : struct_layout) (t : lay_strategy).
-
-Global Instance lay_strategy_eq_dec : EqDecision lay_strategy.
-Proof. solve_decision. Defined.
-
 (** A vtable (MiniRust's [VTable], [design_docs/vtables.md], §3.1): the size and the alignment
     of the concrete type, and the function pointers of the methods, by position. *)
 Record vtable := VTable { vt_size : nat; vt_align : nat; vt_methods : list loc }.
@@ -331,12 +316,22 @@ Proof.
   by rewrite IH.
 Qed.
 
+(** The metadata of a wide pointer as a value (MiniRust's [PointerMetaKind::encode_value]): a
+    [usize] length, or a thin vtable pointer; and back ([PointerMetaKind::decode_value]). *)
+Definition vmeta_val (m : ptr_vmeta) : Value :=
+  match m with VMLen n => VInt n | VMVt vt => VPtr vt end.
+Definition val_vmeta (v : Value) : option ptr_vmeta :=
+  match v with VInt n => Some (VMLen n) | VPtr vt => Some (VMVt vt) | _ => None end.
+
+Lemma val_vmeta_val m : val_vmeta (vmeta_val m) = Some m.
+Proof. by destruct m. Qed.
+
 (** MiniRust's [UnOp] (and the [PointerExposeProvenance] intrinsic, [ExposeOp]):
     - [IntUnOp op it]: [UnOp::Int(op)] at the type [it];
     - [IntCastOp it]: [CastOp::IntToInt(it)];
     - [TransmuteOp m1 m2]: [CastOp::Transmute], from [m1] to [m2];
-    - [ThinPtrOp], [MetaOp]: [GetThinPointer], [GetMetadata] (a wide pointer is the tuple of
-      a thin pointer and its metadata, [ptr_value] of [syn_type.v]);
+    - [ThinPtrOp], [MetaOp]: [GetThinPointer], [GetMetadata] (the metadata of a wide pointer
+      [VWPtr l m] is a [usize] length or a vtable pointer, that of a thin pointer is [()]);
     - [SizeOfOp ls], [AlignOfOp ls]: [ComputeSize], [ComputeAlign] for the layout [ls]; for a
       layout with a trait object ([ls_dyn]) they read the vtable in the state ([vt_op_eval],
       [UnOpVtS] of [lang.v]), and [un_op_eval] is [None] on them;
@@ -374,9 +369,9 @@ Definition un_op_eval (op : un_op) (v : Value) : option Value :=
       if decide (mty_size m1 = mty_size m2 ∧ decode_value m1 (encode_value m1 v) = Some v)
       then decode_value m2 (encode_value m1 v) else None
   | ThinPtrOp, VPtr l => Some (VPtr l)
-  | ThinPtrOp, VTuple [VPtr l; _] => Some (VPtr l)
+  | ThinPtrOp, VWPtr l _ => Some (VPtr l)
   | MetaOp, VPtr _ => Some (VTuple [])
-  | MetaOp, VTuple [VPtr _; m] => Some m
+  | MetaOp, VWPtr _ m => Some (vmeta_val m)
   | SizeOfOp ls, m => (λ p, VInt (Z.of_nat p.1)) <$> ls_size_align no_vtables ls m
   | AlignOfOp ls, m => (λ p, VInt (Z.of_nat p.2)) <$> ls_size_align no_vtables ls m
   | ExposeOp, VPtr l => if decide (int_in_range usize l.2) then Some (VInt l.2) else None

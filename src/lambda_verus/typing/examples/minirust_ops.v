@@ -552,7 +552,7 @@ Section minirust_ops_examples.
   Definition transmutes : expr := (
     let: "x" := UnOp (TransmuteOp MBool (MInt u8)) "b" in
     let: "b'" := UnOp (TransmuteOp (MInt u8) MBool) "x" in
-    let: "a" := UnOp (TransmuteOp MPtr (MInt usize)) "p" in
+    let: "a" := UnOp (TransmuteOp (ptr_mty MKThin) (MInt usize)) "p" in
     jump: "return" ["b'"; "a"])%E.
 
   Local Definition ret2 {𝔄 𝔅} : predl_trans' [𝔄; 𝔅] (Π! [𝔄; 𝔅]) :=
@@ -592,7 +592,7 @@ Section minirust_ops_examples.
   ```
   *)
   Definition int_ptr : expr := (
-    let: "p" := UnOp (TransmuteOp (MInt usize) MPtr) "a" in
+    let: "p" := UnOp (TransmuteOp (MInt usize) (ptr_mty MKThin)) "a" in
     let: "q" := MLit (VPtr (addr_ptr 8)) in
     let: "b" := BinOp EqOp "p" "q" in
     let: "r" := UnOp ExposeOp "p" in

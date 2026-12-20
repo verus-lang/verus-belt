@@ -84,7 +84,7 @@ Section unsize_uniq.
   Lemma type_unsize_uniq_gen_instr {𝔄 𝔄'} κ (ty: type 𝔄) (ty': type 𝔄') n f g fπ gπ
       `{!UnsizeUniq ty ty' n f g fπ gπ} p E L I :
     lctx_lft_alive E L κ → lctx_lft_incl E L (ty_lft ty) (ty_lft ty') →
-    typed_instr E L I +[p ◁ᵥ &uniq{κ} ty] (MkTuple [p; MLit (VInt (Z.of_nat n))])
+    typed_instr E L I +[p ◁ᵥ &uniq{κ} ty] (BinOp ConstructWideOp p (MLit (VInt (Z.of_nat n))))
       (λ v, +[v ◁ᵥ &uniq{κ} ty'])
       (λ post '-[a], λ mask π, ∀ b: ~~(uniq_borₛ 𝔄'),
         uniq_bor_current b = f (uniq_bor_current a) →
@@ -103,7 +103,7 @@ Section unsize_uniq.
     iApply wp_fupd.
     iApply (wp_cumulative_time_receipt2 with "TIME"); [done|]. iIntros "⧗".
     cbn [of_val].
-    eapply (tac_wp_pure []); [apply (pure_mk_tuple [VPtr l; VInt (Z.of_nat n)])|done|tc_solve|].
+    eapply (tac_wp_pure []); [apply pure_wide_len|done|tc_solve|].
     simpl. iApply wp_value.
     iMod (llctx_interp_make_guarded_lft with "Alv L") as (γ)
       "(H1 & H2 & #Ghalf & #Gκ & #Halfback)"; [solve_ndisj|].
@@ -162,7 +162,7 @@ Section unsize_uniq.
     have Hvs : ty_vvalid ty' l (f x₀).
     { apply (unsize_vvalid ty ty' n f). by rewrite -(ty_vvalid_sized _ _ x₀). }
     iSplit.
-    { iPureIntro. rewrite -ty_val_eq. change (ptr_val l (syn_pmeta (f x₀)) = Some (VTuple [VPtr l; VInt (Z.of_nat n)])).
+    { iPureIntro. rewrite -ty_val_eq. change (ptr_val l (syn_pmeta (f x₀)) = Some (VWPtr l (VMLen (Z.of_nat n)))).
       have := ptr_val_vvalid ty' l (f x₀) Hvs. by rewrite unsize_pmeta. }
     iFrame "Body". iSplit; [|iSplit; [done|iSplit; [by rewrite (unsize_vptr_ok ty ty' n f)|iPureIntro; lia]]].
     iApply (llftl_incl_trans with "Incl Hlt").
@@ -171,7 +171,7 @@ Section unsize_uniq.
   (** The slice rule: the [unsize_array_uniq] instance. *)
   Lemma type_unsize_uniq_instr {𝔄} `{!Sized 𝔄} κ n `{!ArrayLen n} (ty: type 𝔄) p E L I :
     lctx_lft_alive E L κ → lctx_lft_incl E L (ty_lft (array_ty n ty)) (ty_lft ty) →
-    typed_instr E L I +[p ◁ᵥ &uniq{κ} (array_ty n ty)] (MkTuple [p; MLit (VInt (Z.of_nat n))])
+    typed_instr E L I +[p ◁ᵥ &uniq{κ} (array_ty n ty)] (BinOp ConstructWideOp p (MLit (VInt (Z.of_nat n))))
       (λ v, +[v ◁ᵥ &uniq{κ} (slice_ty ty)])
       (λ post '-[a], λ mask π, ∀ b: ~~(uniq_borₛ (sliceₛ 𝔄)),
         uniq_bor_current b = array_to_list (uniq_bor_current a) →

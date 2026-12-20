@@ -12,7 +12,7 @@
   2–5 of [design_docs/layout-meta-and-slices.md], §8.5, here at [K = POwn n PHole] with a
   context [Ks] of parts of split slices). The generic place rules then reach an element at a runtime
   index [i] at the hole of [POwn n (PConcatR _ (PConcatL (PElem _ PHole) _ _) _)], whose
-  address ([pctx_vexpr]) is [Proj 0 p +ₗ i * #sz] ([slice_elem p i sz]). *)
+  address ([pctx_vexpr]) is [UnOp ThinPtrOp p +ₗ i * #sz] ([slice_elem p i sz]). *)
 
 From iris.proofmode Require Import proofmode.
 From lrust.lang Require Import proofmode.

@@ -14,7 +14,7 @@ Section slice_shr.
 
   (** The length of a slice: the metadata of the reference. *)
   Lemma type_slice_len_instr {𝔄} κ (ty: type 𝔄) p E L I :
-    typed_instr E L I +[p ◁ᵥ &shr{κ} (slice_ty ty)] (Proj 1 p)
+    typed_instr E L I +[p ◁ᵥ &shr{κ} (slice_ty ty)] (UnOp MetaOp p)
       (λ v, +[p ◁ᵥ &shr{κ} (slice_ty ty); v ◁ᵥ int_ty usize])
       (λ post '-[a], post -[a; Z.of_nat (length a.2)]).
   Proof.
@@ -22,7 +22,7 @@ Section slice_shr.
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ #Own".
     have Hw0 := Hw. rewrite -ty_val_eq in Hw. apply syn_val_at_loc_gen in Hw as (-> & Hl & Hn).
     simpl in Hn |- *.
-    eapply (tac_wp_pure []); [apply (pure_proj 1 [VPtr l; VInt (Z.of_nat (length xs))] (VInt (Z.of_nat (length xs))))|done|tc_solve|].
+    eapply (tac_wp_pure []); [apply pure_meta_len|done|tc_solve|].
     simpl. iApply wp_value.
     iExists -[(l, xs); Z.of_nat (length xs)]. iFrame "Obs". iSplitR; [|iSplitR; [|done]].
     - iExists _. iSplit; [done|]. rewrite -(val_own_intro_sep _ _ _ _ _ d); [|done|done]. by iFrame "⧖ Own".
@@ -30,10 +30,10 @@ Section slice_shr.
   Qed.
 
   (** Borrowing the element at the index [q] of a slice: the address of the element is
-      [Proj 0 p] offset by [q] elements. The index must be in bounds (a precondition in the
+      [UnOp ThinPtrOp p] offset by [q] elements. The index must be in bounds (a precondition in the
       transformer, as Verus's [requires i < s.len()]); the expression does no check. *)
   Definition slice_elem (p q: expr) (sz: nat) : expr :=
-    BinOp OffsetOp (Proj 0 p) (BinOp MultOp q (MLit (VInt (Z.of_nat sz)))).
+    BinOp OffsetOp (UnOp ThinPtrOp p) (BinOp MultOp q (MLit (VInt (Z.of_nat sz)))).
 
   Lemma type_slice_borrow_instr {𝔄} `{!Sized 𝔄} κ (ty: type 𝔄) p q E L I :
     typed_instr E L I +[p ◁ᵥ &shr{κ} (slice_ty ty); q ◁ᵥ int_ty usize]
@@ -47,8 +47,8 @@ Section slice_shr.
     rewrite /slice_elem. wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ #Own".
     have Hw0 := Hw. rewrite -ty_val_eq in Hw. apply syn_val_at_loc_gen in Hw as (-> & Hl & Hn).
     simpl in Hn |- *.
-    wp_bind (Proj _ _).
-    eapply (tac_wp_pure []); [apply (pure_proj 0 [VPtr l; VInt (Z.of_nat (length xs))] (VPtr l))|done|tc_solve|].
+    wp_bind (UnOp ThinPtrOp _).
+    eapply (tac_wp_pure []); [apply pure_thin_wptr|done|tc_solve|].
     simpl. iApply wp_value. wp_bind q. iApply (wp_val with "q"). iIntros (wq dq Hq Hwq) "_ _".
     rewrite -ty_val_eq /= in Hwq. case_decide as Hi; [|done]. injection Hwq as <-.
     wp_op. wp_op. iExists -[(l, xs); (l +ₗ (i * syn_bsize 𝔄), x)].
@@ -126,7 +126,7 @@ Section slice_own.
 
   (** The length of a box of a slice: the metadata of its pointer. *)
   Lemma type_slice_len_own_instr {𝔄} n (ty: type 𝔄) p E L I :
-    typed_instr E L I +[p ◁ᵥ own_ty n (slice_ty ty)] (Proj 1 p)
+    typed_instr E L I +[p ◁ᵥ own_ty n (slice_ty ty)] (UnOp MetaOp p)
       (λ v, +[p ◁ᵥ own_ty n (slice_ty ty); v ◁ᵥ int_ty usize])
       (λ post '-[a], post -[a; Z.of_nat (length a.2)]).
   Proof.
@@ -134,7 +134,7 @@ Section slice_own.
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ Own".
     have Hw0 := Hw. rewrite -ty_val_eq in Hw. apply (syn_val_at_loc_gen (𝔄:=sliceₛ 𝔄) (l, xs)) in Hw as (-> & Hl & Hn).
     simpl in Hn |- *.
-    eapply (tac_wp_pure []); [apply (pure_proj 1 [VPtr l; VInt (Z.of_nat (length xs))] (VInt (Z.of_nat (length xs))))|done|tc_solve|].
+    eapply (tac_wp_pure []); [apply pure_meta_len|done|tc_solve|].
     simpl. iApply wp_value.
     iExists -[((l, bs0), xs); Z.of_nat (length xs)]. iFrame "Obs". iSplitL "Own"; [|iSplitR; [|done]].
     - iExists _. iSplit; [done|]. rewrite -(val_own_intro_sep _ _ _ _ _ d); [|done|done]. by iFrame "⧖ Own".
@@ -150,7 +150,7 @@ Section slice_own_rules.
   Lemma type_delete_own_slice_instr {𝔄} `{!Sized 𝔄} n (ty: type 𝔄) p Φ E L I :
     resolve E L ty Φ →
     typed_instr E L I +[p ◁ᵥ own_ty n (slice_ty ty)]
-      (new_delete.delete [BinOp MultOp (Proj 1 p) #(ty_bsize ty); #(ty_align ty); Proj 0 p])%E
+      (new_delete.delete [BinOp MultOp (UnOp MetaOp p) #(ty_bsize ty); #(ty_align ty); UnOp ThinPtrOp p])%E
       (λ _, +[]) (λ post '-[a], λ mask π, Forall (λ x, Φ x π) a.2 → post -[] mask π).
   Proof.
     intros Rslv. have Rslv' := slice_resolve E L ty Φ Rslv.
@@ -179,12 +179,12 @@ Section slice_own_rules.
     iMod (bytes_own_forget with "GC £2 Bytes") as (bs) "[Hbs %Hlen]"; [solve_ndisj|].
     rewrite ty_bsize_eq syn_bsize_array -(ty_bsize_eq ty) in Hlen.
     rewrite !ty_align_eq syn_align_array -(ty_align_eq ty) in Hal.
-    wp_bind (Proj _ _).
-    eapply (tac_wp_pure []); [apply (pure_proj 1 [VPtr l; VInt (Z.of_nat (length xs))] (VInt (Z.of_nat (length xs))))|done|tc_solve|].
+    wp_bind (UnOp MetaOp _).
+    eapply (tac_wp_pure []); [apply pure_meta_len|done|tc_solve|].
     simpl. iApply wp_value. wp_op.
     wp_bind p. iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->".
-    wp_bind (Proj _ _).
-    eapply (tac_wp_pure []); [apply (pure_proj 0 [VPtr l; VInt (Z.of_nat (length xs))] (VPtr l))|done|tc_solve|].
+    wp_bind (UnOp ThinPtrOp _).
+    eapply (tac_wp_pure []); [apply pure_thin_wptr|done|tc_solve|].
     simpl. iApply wp_value.
     rewrite own_blk_slice slice_ty_vsize own_al_nodyn // freeable_sz_full slice_ty_align.
     iApply (wp_delete_bytes bs with "[Hbs Free]");

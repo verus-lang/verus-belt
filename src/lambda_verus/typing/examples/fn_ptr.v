@@ -194,7 +194,7 @@ Section fn_ptr_examples.
   *)
   Definition call_boxed_f : val :=
     fn: ["b"; "x"] :=
-      let: "f" := !ᶜ{MPtr} (pe_addr ((PEVal "b") .*{at_locₛ (exec_funₛ fzₛ)})) in
+      let: "f" := !ᶜ{ptr_mty MKThin} (pe_addr ((PEVal "b") .*{at_locₛ (exec_funₛ fzₛ)})) in
       (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "b"]);;
       letcallptr: "r" := "f" ["x"] in
       return: ["r"].
@@ -253,7 +253,7 @@ Section fn_ptr_examples.
     [ (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "o"]);;
       let: "z" := MLit (VInt 0) in
       jump: "return" ["z"];
-      let: "f" := !ᶜ{MPtr} (pe_addr ((PEVal "o") .*{optfₛ} .as[1] .[enum_off null_niche_layout Ofz 1])) in
+      let: "f" := !ᶜ{ptr_mty MKThin} (pe_addr ((PEVal "o") .*{optfₛ} .as[1] .[enum_off null_niche_layout Ofz 1])) in
       (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "o"]);;
       letcallptr: "r" := "f" ["x"] in
       jump: "return" ["r"]])%E.

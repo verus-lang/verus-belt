@@ -46,14 +46,20 @@ Open Scope loc_scope.
       ([PlaceExpr::Index]); it is not a MiniRust operator;
     - [AlignedOp]: whether the address of a pointer is a multiple of an integer, MiniRust's
       [Align::is_aligned] of the address, which [eval_place] of [Deref] uses internally for
-      the [aligned] flag of a place; it is not a MiniRust operator. *)
+      the [aligned] flag of a place; it is not a MiniRust operator;
+    - [ConstructWideOp]: [ConstructWidePointer], the wide pointer of a thin pointer and a
+      metadata value (a [usize] length or a vtable pointer, [val_vmeta]); the pointer type is
+      not an argument (the metadata kind is that of the value), and the result is not checked
+      ([check_value]): the typing rules establish its validity. The place programs use it
+      for the pointers of the places with metadata ([place_expr.v]). *)
 Inductive bin_op : Set :=
 | MultOp | LtOp | LeOp | GtOp | GeOp | EqOp | NeOp | CmpOp | OffsetOp
 | IntOp (op : int_bin_op) (it : IntType)
 | IntOvfOp (op : int_ovf_op) (it : IntType)
 | OffsetInbOp
 | OffsetFromOp (inb nonneg : bool)
-| AlignedOp.
+| AlignedOp
+| ConstructWideOp.
 Inductive order : Set :=
 | ScOrd | Na1Ord | Na2Ord.
 
@@ -452,7 +458,10 @@ Inductive bin_op_eval (σ : state) : bin_op → Value → Value → Value → Pr
     (nonneg = true → 0 ≤ ptr_distance inb l1 l2) →
     bin_op_eval σ (OffsetFromOp inb nonneg) (VPtr l1) (VPtr l2) (VInt (ptr_distance inb l1 l2))
 | BinOpAligned l a :
-    bin_op_eval σ AlignedOp (VPtr l) (VInt a) (VBool (bool_decide (a | l.2)%Z)).
+    bin_op_eval σ AlignedOp (VPtr l) (VInt a) (VBool (bool_decide (a | l.2)%Z))
+| BinOpWide l m vm :
+    val_vmeta m = Some vm →
+    bin_op_eval σ ConstructWideOp (VPtr l) m (VWPtr l vm).
 
 (** The unit value: the result of the instructions without a result. *)
 Notation unitV := (VTuple []) (only parsing).
@@ -1133,6 +1142,7 @@ Proof.
   - constructor; [|done]. intros Hi.
     match goal with H : _ = true → _ ∧ _ |- _ => destruct (H Hi) as (?&?&?) end.
     split_and!; eauto using signed_deref_impl.
+  - by constructor.
   - by constructor.
 Qed.
 

@@ -16,7 +16,7 @@ Section assert.
         let: "r" := MkTuple [] in
         return: ["r"]
       else
-        let: "r" := Load Na1Ord MPtr #☠ in (* undefined behavior *)
+        let: "r" := Load Na1Ord (ptr_mty MKThin) #☠ in (* undefined behavior *)
         return: ["r"]
     .
 

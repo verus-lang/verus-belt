@@ -1,4 +1,44 @@
-# MiniRust-conformance fixes: handover (branches `minirust-fixes`, `minirust-fixes-2`, `minirust-fixes-3`)
+# MiniRust-conformance fixes: handover (branches `minirust-fixes`, `minirust-fixes-2`, `minirust-fixes-3`, `minirust-fixes-4`)
+
+## Part 4 (branch `minirust-fixes-4`, from `origin/main` at `71f7c31b`): stage 4 (B1 (a))
+
+The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
+
+| Checkpoint | Status |
+|---|---|
+| A: `MPtr (pt : ptr_type)`, wide pointers as pointer values (no tuples), every pointer at a raw pointer type | done (clean `make -j16 vos`/`vok`) |
+| B: the per-type pointer types (`PTRef`, `PTBox`, `PTFnPtr`, `PTVTablePtr`, `PTRaw`), `syn_inhabited`, the erasure in cells and uninitialized memory | not started |
+| C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | not started |
+| D: the checks at `TransmuteOp` and `MemCopy` | not started |
+| closing | not started |
+
+### Checkpoint A (done)
+
+- `lang/minirust.v`: `meta_kind`, `struct_layout`, `lay_strategy` (moved from
+  `minirust_ops.v`) are defined before `mty`; new `ls_kind`, `mutability`, `pointee_info`
+  (`pi_layout`, `pi_inhabited`), `ptr_type` (`PTRef`, `PTBox`, `PTRaw`, `PTFnPtr`,
+  `PTVTablePtr`), `pt_kind`, `pt_safe_pointee`, `pt_size`, `pt_pbytes`; `mty`'s constructor
+  `MPtr (pt : ptr_type)` (countable through `encode_nat`); the value `VWPtr l m` with
+  `ptr_vmeta = VMLen n | VMVt vt` (MiniRust's `PointerMeta`), `FVWPtr` in `fvalue.v`;
+  `encode_pval`/`decode_pval` (the thin pointer, then a `usize` or a thin vtable pointer);
+  `val_wf` has one case per metadata kind (`VPtr_wf`, `VWPtr_len_wf`, `VWPtr_vt_wf`);
+  `null_niche_wf pt` for any thin `pt`.
+- `lang/minirust_ops.v`: `ThinPtrOp`/`MetaOp` on `VWPtr`, `vmeta_val`/`val_vmeta`,
+  `meta_cmp` on `ptr_vmeta`; `lang/lang.v`: the binary operator `ConstructWideOp`
+  (`BinOpWide`: a thin pointer and a metadata value, unchecked); `lang/lifting.v`:
+  `pure_wide_len`, `pure_wide_vt`, `pure_thin_ptr`, `pure_thin_wptr`, `pure_meta_thin`,
+  `pure_meta_len`, `pure_meta_vt`.
+- `prophecy/syn_type.v`: `fat_mty`, `vt_fat_mty` deleted; `ptr_mty k := MPtr (PTRaw k)`;
+  `ptr_value` gives `VWPtr` for wide pointers.
+- Place programs (`place_expr.v`, `lpath.v`): the thin pointer of a wide pointer is
+  `UnOp ThinPtrOp`, its metadata `UnOp MetaOp`, and the wide pointers of places are built by
+  `ConstructWideOp` (`widen`, `sub_ptr`, `PESubL`, `PEUnsize`); the place pairs `(ptr,
+  aligned)` stay tuples. Typing rules: `Proj 1 p`/`Proj 0 p` of a wide pointer become
+  `UnOp MetaOp p`/`UnOp ThinPtrOp p` (`slice.v`, `slice_uniq.v`, `tstruct.v`, `rptr.v`,
+  `place_resolve.v`, `lpath.v`), `MkTuple [p; q]` of an unsizing becomes
+  `BinOp ConstructWideOp p q` (`rptr.v`, `unsize.v`, `unsize_uniq.v`, `pcell_slice.v`,
+  `dyn_rules.v`); the examples accordingly.
+
 
 ## Part 3 (branch `minirust-fixes-3`, from `origin/main` after part 2)
 

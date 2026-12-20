@@ -483,12 +483,35 @@ Proof. apply (pure_ord_ptr _ OrdNe); [done|done|]. apply ord_result_ne. Qed.
 Global Instance pure_wptr_ord op o l1 l2 n1 n2 :
   TCEq (bin_op_ord op) (Some o) →
   PureExec (ptr_valid l1 ∧ ptr_valid l2) 1
-    (BinOp op (MLit (VTuple [VPtr l1; VInt n1])) (MLit (VTuple [VPtr l2; VInt n2])))
+    (BinOp op (MLit (VWPtr l1 (VMLen n1))) (MLit (VWPtr l2 (VMLen n2))))
     (MLit (ord_result o (match Z.compare l1.2 l2.2 with Eq => Z.compare n1 n2 | c => c end))).
 Proof.
   rewrite TCEq_eq. intros ? [??]. apply pure_ord; [done| |done].
   cbn [val_cmp meta_cmp]. rewrite addr_cmp_valid //=. by destruct (l1.2 ?= l2.2).
 Qed.
+
+Global Instance pure_wide_len l n :
+  PureExec True 1 (BinOp ConstructWideOp (MLit (VPtr l)) (MLit (VInt n))) (MLit (VWPtr l (VMLen n))).
+Proof. solve_pure_exec. Qed.
+
+Global Instance pure_wide_vt l vt :
+  PureExec True 1 (BinOp ConstructWideOp (MLit (VPtr l)) (MLit (VPtr vt))) (MLit (VWPtr l (VMVt vt))).
+Proof. solve_pure_exec. Qed.
+
+(** The address and the metadata of a pointer ([GetThinPointer], [GetMetadata]). *)
+Global Instance pure_thin_ptr l : PureExec True 1 (UnOp ThinPtrOp (MLit (VPtr l))) (MLit (VPtr l)).
+Proof. by apply pure_un_op. Qed.
+Global Instance pure_thin_wptr l m :
+  PureExec True 1 (UnOp ThinPtrOp (MLit (VWPtr l m))) (MLit (VPtr l)).
+Proof. by apply pure_un_op. Qed.
+Global Instance pure_meta_thin l : PureExec True 1 (UnOp MetaOp (MLit (VPtr l))) (MLit (VTuple [])).
+Proof. by apply pure_un_op. Qed.
+Global Instance pure_meta_len l n :
+  PureExec True 1 (UnOp MetaOp (MLit (VWPtr l (VMLen n)))) (MLit (VInt n)).
+Proof. by apply pure_un_op. Qed.
+Global Instance pure_meta_vt l vt :
+  PureExec True 1 (UnOp MetaOp (MLit (VWPtr l (VMVt vt)))) (MLit (VPtr vt)).
+Proof. by apply pure_un_op. Qed.
 
 Global Instance pure_mult z1 z2 :
   PureExec True 1 (BinOp MultOp (MLit $ VInt z1) (MLit $ VInt z2)) (MLit $ VInt $ z1 * z2).

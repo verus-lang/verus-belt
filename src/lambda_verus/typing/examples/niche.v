@@ -27,7 +27,7 @@ Lemma optb_layout_valid : discr_valid optb_layout [PBTuple [] 0; PBBool].
 Proof. apply (bool_decide_unpack _). by vm_compute. Qed.
 
 (** The null niche: the size and the alignment of a (thin) pointer. *)
-Lemma null_niche_mtys 𝔄 `{!Sized 𝔄} : syn_mty <$> [unitₛ; at_locₛ 𝔄] = [MTuple [] 0 1; MPtr].
+Lemma null_niche_mtys 𝔄 `{!Sized 𝔄} : syn_mty <$> [unitₛ; at_locₛ 𝔄] = [MTuple [] 0 1; ptr_mty MKThin].
 Proof. by rewrite !fmap_cons fmap_nil syn_mty_at_loc_sized. Qed.
 Lemma null_niche_pbs 𝔄 `{!Sized 𝔄} : syn_pbytes <$> [unitₛ; at_locₛ 𝔄] = [PBTuple [] 0; PBPtr].
 Proof.
@@ -38,16 +38,16 @@ Qed.
 Lemma null_niche_bsize 𝔄 `{!Sized 𝔄} : syn_bsize (enumₛ null_niche_layout [unitₛ; at_locₛ 𝔄]) = PTR_SIZE.
 Proof.
   rewrite syn_bsize_enum /enum_size /enum_ly null_niche_mtys null_niche_pbs enum_lay_wf_eq //.
-  apply null_niche_wf. apply null_niche_valid.
+  by apply null_niche_wf. apply null_niche_valid.
 Qed.
 Lemma null_niche_align 𝔄 `{!Sized 𝔄} : syn_align (enumₛ null_niche_layout [unitₛ; at_locₛ 𝔄]) = PTR_ALIGN.
 Proof.
   rewrite syn_align_enum /enum_ly null_niche_mtys null_niche_pbs enum_lay_wf_eq //.
-  apply null_niche_wf. apply null_niche_valid.
+  by apply null_niche_wf. apply null_niche_valid.
 Qed.
 
 (** The same for a box payload ([Option<Box<T>>]). *)
-Lemma null_niche_mtys_box 𝔄 `{!Sized 𝔄} : syn_mty <$> [unitₛ; boxₛ 𝔄] = [MTuple [] 0 1; MPtr].
+Lemma null_niche_mtys_box 𝔄 `{!Sized 𝔄} : syn_mty <$> [unitₛ; boxₛ 𝔄] = [MTuple [] 0 1; ptr_mty MKThin].
 Proof. by rewrite !fmap_cons fmap_nil syn_mty_box_sized. Qed.
 Lemma null_niche_pbs_box 𝔄 `{!Sized 𝔄} : syn_pbytes <$> [unitₛ; boxₛ 𝔄] = [PBTuple [] 0; PBPtr].
 Proof.
@@ -58,12 +58,12 @@ Qed.
 Lemma null_niche_bsize_box 𝔄 `{!Sized 𝔄} : syn_bsize (enumₛ null_niche_layout [unitₛ; boxₛ 𝔄]) = PTR_SIZE.
 Proof.
   rewrite syn_bsize_enum /enum_size /enum_ly null_niche_mtys_box null_niche_pbs_box enum_lay_wf_eq //.
-  apply null_niche_wf. apply null_niche_valid.
+  by apply null_niche_wf. apply null_niche_valid.
 Qed.
 Lemma null_niche_align_box 𝔄 `{!Sized 𝔄} : syn_align (enumₛ null_niche_layout [unitₛ; boxₛ 𝔄]) = PTR_ALIGN.
 Proof.
   rewrite syn_align_enum /enum_ly null_niche_mtys_box null_niche_pbs_box enum_lay_wf_eq //.
-  apply null_niche_wf. apply null_niche_valid.
+  by apply null_niche_wf. apply null_niche_valid.
 Qed.
 
 Lemma optb_bsize : syn_bsize (enumₛ optb_layout [unitₛ; boolₛ]) = 1%nat.
@@ -100,7 +100,7 @@ Section niche.
   (** [match **b { None => 0, Some(_) => 1 }] for [b: Box<&T>], and drop [b]. *)
   Definition is_some_shr (𝔄: syn_type) : expr := (
     ReBor;;
-    case: (GetDiscr (syn_mty 𝔄) (pe_addr ((PEVal (Load Na1Ord MPtr (pe_addr (PEAt "b")))) .*{𝔄}))) of
+    case: (GetDiscr (syn_mty 𝔄) (pe_addr ((PEVal (Load Na1Ord (ptr_mty MKThin) (pe_addr (PEAt "b")))) .*{𝔄}))) of
     [ (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "b"]);;
       let: "z" := MLit (VInt 0) in
       jump: "return" ["z"];

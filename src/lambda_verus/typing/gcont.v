@@ -365,7 +365,7 @@ Section gcells_defs.
 
   Global Instance gcells_timeless l m fv : Timeless (gcells l m fv).
   Proof.
-    revert l m. induction fv as [z|b|lp|fvs IH|t d IH|g|cs ces IH|vt mv fv IH] using FValue_ind'; intros l m; simpl;
+    revert l m. induction fv as [z|b|lp|lp pm|fvs IH|t d IH|g|cs ces IH|vt mv fv IH] using FValue_ind'; intros l m; simpl;
       try apply _.
     - destruct m as [| | |fs sz al| |]; try apply _. generalize 0%nat.
       induction IH as [|fv fvs Hfv _ IH']; intros k; [apply _|].
@@ -383,7 +383,7 @@ Section gcells_defs.
   (** A value without cells has no cells. *)
   Lemma gcells_lift l m v : ⊢ gcells l m (fv_lift v).
   Proof.
-    revert l m. induction v as [z|b|lp|vs IH|t d IH|cs] using Value_ind'; intros l m;
+    revert l m. induction v as [z|b|lp|lp pm|vs IH|t d IH|cs] using Value_ind'; intros l m;
       try (by rewrite /=); try (by destruct m).
     - destruct m as [| | |fs sz al| |]; try (by rewrite /=).
       rewrite /fv_lift -/fv_lift gcells_tuple. iApply big_sepL_intro. iIntros "!>" (k fv Hk).
@@ -413,8 +413,8 @@ Section gcells_defs.
 
   Lemma gcells_mcells l m fv : gcells l m fv ⊣⊢ [∗ list] c ∈ mcells m fv, gcell_at l c.
   Proof.
-    revert l m. induction fv as [z|b|lp|fvs IH|t d IH|g|cs ces IH|vt mv fv IH] using FValue_ind'; intros l m.
-    1-3: simpl; rewrite ?big_sepL_nil; iSplit; by iIntros.
+    revert l m. induction fv as [z|b|lp|lp pm|fvs IH|t d IH|g|cs ces IH|vt mv fv IH] using FValue_ind'; intros l m.
+    1-4: simpl; rewrite ?big_sepL_nil; iSplit; by iIntros.
     - destruct m as [| | |fs sz al| |]; try (simpl; rewrite ?big_sepL_nil; iSplit; by iIntros).
       rewrite gcells_tuple mcells_tuple big_sepL_concat_imap.
       apply big_sepL_proper=> k fvk Hk. destruct (fs !! k) as [[o fm]|]; [|simpl; rewrite ?big_sepL_nil; iSplit; by iIntros].

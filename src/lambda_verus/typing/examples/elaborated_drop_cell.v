@@ -22,7 +22,7 @@ Section elaborated_drop_cell_examples.
   Local Definition cellₛ := pcellₛ (syn_wlm (intₛ i32)).
   Local Definition cellt := pcell_ty (syn_wlm (intₛ i32)).
   Local Definition boxt := box_ty i32t.
-  Local Definition CL := c_layout [syn_mty cellₛ; MPtr].
+  Local Definition CL := c_layout [syn_mty cellₛ; ptr_mty MKThin].
   Local Definition Ct := struct_ty CL +[cellt; boxt].
 
   Local Definition ret_u {𝔄} : predl_trans' [𝔄] unitₛ := λ post '-[_], post ().
