@@ -346,10 +346,11 @@ The fixes of `design_docs/minirust-audit.md` (status: `design_docs/minirust-fixe
 - **Safe-pointer validity at loads** (audit B1): (b) done on `minirust-fixes-3`: the read,
   move, memcpy and projection read rules require the lifetimes of the copied or moved type to
   be alive (`lctx_lft_alive E L (ty_lft ty)`); the call rules get no such premise (their
-  arguments are loaded by those rules, `type_letcall_place`). (a) pending, on a follow-up
-  branch (design decided, see "Stage 4: decided design" in the handover): typed loads of
-  references and boxes do not run MiniRust's `check_ptr` yet (MiniRust's `PtrType` as
-  `MPtr`, checks at typed value loads, transmutes and `MemCopy`; documented deviations there:
-  place-internal pointer loads unchecked, the `mty` of cells erases the safe-pointer type,
-  the list-encoding boxes checked at their zero-sized syntactic pointee).
+  arguments are loaded by those rules, `type_letcall_place`). (a) in progress on `minirust-fixes-4`
+  (design decided, see "Stage 4: decided design" and "Part 4" in the handover): `MPtr (pt :
+  ptr_type)` records MiniRust's `PtrType` and wide pointers are pointer values (`VWPtr`);
+  typed loads of references and boxes do not run MiniRust's `check_ptr` yet (planned: checks
+  at typed value loads, transmutes and `MemCopy`; documented deviations there: place-internal
+  pointer loads unchecked, the `mty` of cells erases the safe-pointer type, the list-encoding
+  boxes checked at their zero-sized syntactic pointee).
 - The wrapping of `OffsetOp` (B4) is a documented deviation (row `PtrOffset`).

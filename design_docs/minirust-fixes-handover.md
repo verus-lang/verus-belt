@@ -7,10 +7,77 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
 | Checkpoint | Status |
 |---|---|
 | A: `MPtr (pt : ptr_type)`, wide pointers as pointer values (no tuples), every pointer at a raw pointer type | done (clean `make -j16 vos`/`vok`) |
-| B: the per-type pointer types (`PTRef`, `PTBox`, `PTFnPtr`, `PTVTablePtr`, `PTRaw`), `syn_inhabited`, the erasure in cells and uninitialized memory | not started |
+| B: the per-type pointer types (`PTRef`, `PTBox`, `PTFnPtr`, `PTVTablePtr`, `PTRaw`), `syn_inhabited`, the erasure in cells and uninitialized memory | in progress (see "Checkpoint B") |
 | C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | not started |
 | D: the checks at `TransmuteOp` and `MemCopy` | not started |
 | closing | not started |
+
+### Checkpoint B (in progress)
+
+- `lang/minirust.v`: `mty_erase` (every pointer type to `PTRaw` of its metadata kind) with
+  `fields_erase`, `vars_erase`, `mty_erase_tuple`/`_enum`/`_union`, `mty_size_erase`,
+  `mty_align_erase`, `mty_pbytes_erase`, `vars_pb_erase`, `fields_disjoint_erase`,
+  `mty_wf_erase`, `mty_erase_idem`, `mty_erase_sl`, `mty_erase_array`, `mty_erase_never`,
+  `tail_sized_layout_erase`, `zip_fmap_erase`, `sl_hwf_erase`, `encode_value_erase`,
+  `decode_value_erase`. Cells erase (decision 6): `cell_sm m := SM (mty_erase m) …`, the head
+  fields of `cell_meta (LMTail …)` are erased, `lm_wfb` of a tail requires erased head fields;
+  `lm_vmty_cell_meta` (now: `lm_hasdyn lm = false →` the erased type) and `lm_mty_cell_meta`
+  state the erasure. Uninitialized memory needs nothing: `uninit_meta` is padding
+  (`pad_mty`), without pointers.
+- `lang/minirust_ops.v`: `kind_ls`, `lm_pointee_ls` (MiniRust's `PointeeInfo.layout`:
+  `lm_strategy`, except that an invalid type gets the empty layout of its metadata kind, so
+  that the pointer kinds stay those of `syn_kind`), `ls_kind_pointee`, `lm_pointee_ls_valid`.
+- `prophecy/syn_type.v`: new syntactic type `vtableₛ` (the pointee of `vt_ptr_ty`, a unit
+  refinement); `syn_inhabited` (decision 3) and `syn_inhabited_of`; `syn_pointee`;
+  `at_loc_pt` (`exec_funₛ` → `PTFnPtr`, `join_handleₛ` → `PTRaw MKThin`, `vtableₛ` →
+  `PTVTablePtr`, otherwise `PTRef Immutable`); `syn_meta`: `at_locₛ 𝔄` → `MPtr (at_loc_pt …)`,
+  `uniq_borₛ 𝔄` → `PTRef Mutable`, `boxₛ 𝔄` → `PTBox` (the layout of `𝔄`); `pt_kind_pointee`,
+  `pt_kind_box_pointee`, `pt_kind_at_loc`, `decode_value_ptr`, `syn_decode_at_loc`,
+  `syn_decode_uniq_bor`, `syn_decode_box`; `ptr_val_wf` takes any pointer type of the kind.
+- `typing/dyn.v`: `vt_ptr_ty : type (at_locₛ vtableₛ)`. `typing/uniq_cmra.v`: one more
+  branch in two `destruct` patterns of `syn_type`.
+- Open decision: `uniq_drop_ty` (`type (at_locₛ 𝔄)`, the same syntactic type as `&shr`) gets
+  `PTRef Immutable`, not `PTRef Mutable` as decided (MiniRust's `check_ptr` does not depend on
+  the mutability, so the check is the same). `PTRef Mutable` needs a syntactic type of its own
+  for `uniq_drop_ty` (a new `syn_type` constructor with the refinement of `at_locₛ`).
+
+Build state of checkpoint B (work in progress, not committed: the worktree has the edits,
+and `~/vb-scratch/minirust-fixes-4-wip.patch` is `git diff` against the checkpoint A commit):
+`make -k -j16 vos` is clean; `make -k -j16 vok` fails in 17 files (first errors):
+`bytes_layout.v` 34 (`syn_mty_at_loc`: `syn_mty (at_locₛ 𝔄) = ptr_mty (syn_kind 𝔄)` is no
+longer true; restate it with `mty_erase`, and give `syn_pbytes`/`syn_bsize` lemmas for the
+three pointer types: they depend only on `syn_kind`), `pbrel_nodes.v` 310 and `pcell.v` 193,
+`pcell_slice.v` 40 (the cell metadata is erased: `lm_mty_cell_meta`/`lm_vmty_cell_meta` now
+give `mty_erase`), `lty_forget.v` 133, `place_sum_any.v` 674, `view_discr.v` 285,
+`pctx_xacc.v` 422, `bown_obs.v` 1505, `place_resolve.v` 469, `place_res.v` 209,
+`place_forget_gen.v` 82, `lpath.v` 4357 (`pctx_root_layout`), `slice_subtype.v` 189,
+`uniq_drop.v` 73 (all: sizes, possible bytes or decodings of pointer types that were
+`ptr_mty (syn_kind 𝔄)` by computation; the lemmas above fix them), `examples/niche.v` 34
+(`null_niche_mtys`: state the null niche with `null_niche_wf pt` and `el_wf_layouts`),
+`examples/list.v` 91. The examples whose programs load or store boxes and references at
+`ptr_mty MKThin` (`!ᵐ{ptr_mty MKThin}`, `<-{ptr_mty MKThin}`, `Load Na1Ord (ptr_mty MKThin)`
+of a value of the type; written by checkpoint A from `MPtr`) must use the MiniRust type of the
+type (`syn_mty (boxₛ 𝔄)` etc., the program of the rule); they were still running (slow
+unification failures) when the session ended.
+
+Finding (needs a choice, internal statements only): `tctx_subtype_val` (`subtype.v`, not
+printed) requires `ty_mty ty' = ty_mty ty`; with pointee-dependent pointer types, its uses
+`tctx_subtype_own_ty`/`tctx_subtype_shr_ty` (boxes and references of a subtype whose
+syntactic type differs) no longer have equal MiniRust types. Options: (i) weaken the premise
+to `mty_erase (ty_mty ty') = mty_erase (ty_mty ty)` (needs `frepr` invariant under
+`mty_erase`, a new lemma in `fvalue.v`); (ii) prove the equality from the subtyping for sized
+pointees (equal size and alignment from `subtype`, and `syn_inhabited_of` for both).
+
+Next steps: finish checkpoint B (the lemmas above; the subtyping finding; the examples'
+programs; `make -j16 vos && make -j16 vok`; commit, push), then checkpoint C: `check_value σ m
+v` (lang.v, `dereferenceable`, `check_ptr`: safe pointers only, size by `ls_size_align
+(vt_lookup σ)`, `int_in_range isize`, alignment, inhabited, `dereferenceable`; stand-alone
+vtable pointers: `vt_lookup`; raw pointers: nothing, the existing deviation for vtables),
+premises of `LoadScS`, `LoadNa2S`, `MCasFailS`, `MCasSucS`, `MCasStuckS`; the WP lemmas
+(`wp_load_sc`, `wp_load_na`, the guarded ones, `wp_mcas`) take the check as a premise (free
+for an `mty` without safe pointers, `mty_erase m = m`); the law field of `type` and its
+proofs; then D (`TransmuteOp` as a state-reading step, `MemCopy`'s check of `m`), docs and
+closing.
 
 ### Checkpoint A (done)
 
