@@ -106,8 +106,9 @@ User decision (2026-12-20):
 | 1: internal alignment and vtable fact | done (commit `ac9a55d9`, full `make -j16` clean) |
 | 2: B1 (b) liveness premises | done for the read, move, memcpy and projection read rules; the call rules get none (user decision, third round) |
 | 3: B5 | done (twelfth session, see "Stage 3 (B5): twelfth session"; full `make -j16` clean) |
-| 4: B1 (a) | not started: formulation choices to decide, see "Stage 4 (B1 (a)): formulation choices" |
+| 4: B1 (a) | decided (2026-12-20), to be implemented on a follow-up branch, see "Stage 4: decided design" |
 | 5: calling convention | done (thirteenth session, see "Stage 5 (calling convention): done"; full `make -j16` clean) |
+| closing | done (2026-12-20, see "Checks (closing)" and "Interface statement changes"); not merged into `main` |
 
 Stage 2 scope (measured): the read, move and memcpy rules (`type_read_place_instr`,
 `type_move_place_instr` in `place_own.v`, `type_memcpy_copy_place_instr`,
@@ -965,11 +966,46 @@ Choices:
 Also in the thirteenth session: `examples/uniq_shr_blocked.v`, `share_slice_whole_index`: the local
 `p` at the local step `PLocal 16` instead of `POwn 16` (commit `451d182c`).
 
-Next steps (in order): the decisions on stage 4 above, then stage 4; the closing (merge
+Next steps (in order, superseded by "Stage 4: decided design": stage 4 moves to a follow-up branch): the decisions on stage 4 above, then stage 4; the closing (merge
 `origin/main` if it moved, `make clean && make -j16`, `make -j16 vos && make -j16 vok`, `make
 interface` without warnings, `make interface-axioms`, `tools/unused_items.py`,
 `tools/interface/closure_check.py`, the private-path grep, the statement diff of `interface.md`
 against `origin/main` in this handover, `minirust-ops.md`: B1 and B5 fixed, deviations).
+
+### Stage 4: decided design (user decisions of 2026-12-20; follow-up branch)
+
+Stage 4 is not part of this branch: it is implemented on a follow-up branch from `origin/main`
+after this branch is merged. The user decided the choices of "Stage 4 (B1 (a)): formulation
+choices" as follows.
+1. The constructor mirrors MiniRust's `PtrType` (`spec/lang/types.md`): `MPtr (pt : ptr_type)`
+   with
+   `ptr_type = PTRef (mutbl) (pointee : pointee_info) | PTBox (pointee : pointee_info) |
+   PTRaw (meta_kind) | PTFnPtr | PTVTablePtr` and `pointee_info = {layout : lay_strategy;
+   inhabited : bool}` (no `unsafe_cells`, `freeze`, `unpin`). Wide pointers are no longer
+   tuples: the metadata is part of the pointer value of `MPtr` (as MiniRust's
+   `PointerMeta`), and `ConstructWidePointer` becomes the construction of such a value.
+2. The syntactic types: `shr_ty` → `PTRef Shared`, `uniq_ty` → `PTRef Mut`, `own_ty` →
+   `PTBox` with the layout of `T` (not the block size `n`), `rptr` → `PTRaw`, `fn_ptr_ty` →
+   `PTFnPtr`, `vt_ptr_ty` → `PTVTablePtr` (by their own syntactic types or a per-type choice),
+   `uniq_drop_ty` → `PTRef Mut`, `join_handle` → `PTRaw`. The boxes of the list encoding
+   (`typing/examples/list.v`, a zero-sized syntactic pointee) are checked at that syntactic
+   layout: a weaker check than MiniRust's, documented.
+3. Inhabitedness: a structural `syn_inhabited 𝔄` (false for an enum without variants and for a
+   struct, tuple or array of positive length with an uninhabited field; true otherwise), with
+   the lemma `~~𝔄 → syn_inhabited 𝔄 = true`, so the law needs no new type law for it.
+4. The law is a new field of `type` (the ownership of a value, the tokens of `ty_lft` and the
+   heap interpretation give the check of `ty_val x` at `ty_mty`), discharged by a tactic for
+   the types without safe pointers in their `mty` and proved for the pointer types and the
+   structural types (`fix_ty` by limit preservation).
+5. Checks run at the typed value loads (`!ᶜ`, `!ᵐ` at `ty_mty`), at `TransmuteOp` to an
+   `mty` with a safe pointer, and at `MemCopy` (MiniRust's typed copy). The pointer loads
+   inside place programs (`ptr_load_expr` at the raw pointer type) stay unchecked: a
+   documented deviation (a place through a dangling reference without an access, e.g.
+   `&raw const (*r).f`, is UB in MiniRust and not in VerusBelt).
+6. The `mty` of cells and of uninitialized memory erases the safe-pointer type (e.g. to `PTRaw`).
+   For cells this is a documented deviation: MiniRust's `UnsafeCell` is transparent, so a move
+   of a `PCell<&T>` would check the pointer there. For `MaybeUninit` (`uninit_lmₛ`) it is
+   faithful (MiniRust's `MaybeUninit` is a union, whose loads check nothing).
 
 ### Stage 1 (done: the internal alignment and vtable fact)
 
@@ -1668,7 +1704,86 @@ once B1 is fixed); `wp_alloc_bytes`, `wp_new`, `wp_own_ty_new`, `spawn_spec` (pr
 `int_in_range isize`), `transmute_eval`, `int_in_range_isize_small`, `wp_storage_live`,
 `wp_storage_dead`.
 
+Part 3 (branch `minirust-fixes-3`, regenerated at the closing; final statement diff of
+`design_docs/interface.md` vs `origin/main`, locations, line links and the status block
+ignored; 86 changed entries, 16 new entries, no removed entries):
+- `bin_op`: new constructor `AlignedOp`; `bin_op_eval`: new case `BinOpAligned l a`,
+  `bin_op_eval σ AlignedOp (VPtr l) (VInt a) (VBool (bool_decide (a | l.2)))` (MiniRust's
+  `is_aligned`) — language fix (approved, B5, fourth round of 2026-12-18).
+- `place_expr`: `PELocal e` is an evaluated place (the pair `[ptr; aligned]`); new value root
+  `PEVal e`; `PEDeref k ols p` with the layout `ols : option lay_strategy` of the referent
+  (`None` for the root of a place at an address) — language fix (approved, B5; third round of
+  2026-12-19, decision 3).
+- `pe_addr` (now `pe_check (pe_place_a p)`, the checked address), `pe_ptr` (now
+  `Proj 0 (pe_place_p p)`, address-of ignores `aligned`), `pe_kind` (the new constructor and
+  argument), `pe_load` (`PEVal` instead of `PELocal`) — approved definition change (B5).
+- New entries `pe_place_a`, `pe_place_p` (the evaluation of a place to `[ptr; aligned]`),
+  `pe_aligned`, `pe_align` (the flag at a dereference: static for sized types and slices,
+  `AlignOfOp` of the metadata otherwise), `PEAt` (`PEDeref MKThin None (PELocal e)`), `PEPtr`
+  (`PEDeref (syn_kind 𝔄) (Some (lm_strategy (syn_meta 𝔄)))`), and the notations
+  `pe_deref_a`, `pe_deref_p`, `pe_then`, `pe_check` — approved definition change (B5; their
+  definitions).
+- `px_cnt`, `px_expr`: a `VariableLength p` index uses the path expression `p` itself (no
+  `eval_path`) — approved definition change (fourth round of 2026-12-19, C (i)).
+- `lty_wknode` (the well-formedness `lty_wf` of the nodes), `ConcatLty`: new conjunct
+  `px_closed px`; new entry `px_closed` — approved definition change (strengthening of
+  `lty_wf`, decision of 2026-12-20).
+- `pctx`: `POwn n K` replaced by `GPOwn (b : bool) n K`, with the new entries `POwn n K`
+  (`b = false`, a box, checked) and `PLocal n K` (`b = true`, the allocation of a local,
+  MiniRust's `Local`, unchecked); `pctx_place` maps `GPOwn b` to `PEDeref (syn_kind 𝔄') None`
+  for `b = true` and to the checked `PEPtr 𝔄'` otherwise, and the reference steps to
+  `PEPtr` — approved definition change (third round of 2026-12-19, option (a); B. of the
+  fourth round).
+- The functions over `pctx` with the `GPOwn _ _ K` pattern instead of `POwn _ K` (no change of
+  meaning): `pctx_stail`, `pctx_sbox`, `pctx_lown`, `pctx_plug`, `pctx_get`, `pctx_in_region`,
+  `pctx_hole_offset`, `pctx_bset`, `pctx_bget`, `pctx_fopen`, `pctx_blft`, `pctx_slft`,
+  `pctx_lft'`, `pctx_rleaf`, `pctx_hnsl`, `PctxVRoot`, `pctx_no_sum`, `pctx_no_shr`,
+  `pctx_owned`, `pctx_xseen` (also its description), `pctx_vsleaf`, `pctx_sleaf`, `pctx_hfat`,
+  `pctx_hinv`, `pctx_ltail`, `pctx_gmovable`, `pctx_feq`, `pctx_meq`, `pctx_agree`,
+  `pctx_dlev`, `pctx_root`, `pctx_swf`, `pctx_uexcl`, `pctx_ulfts`, `pctx_vlft`, `pctx_hasptr`,
+  `pctx_gpos`, `pctx_loc`, `pctx_path`, `pctx_set`, `pctx_app`, `pctx_vpath`, `pctx_in`,
+  `pctx_mode`, `pctx_uend`, `pctx_gopen`, `pctx_gukpos`, `pctx_reset`, `pctx_retype` —
+  approved definition change (the constructor of the local step).
+- `pctx_vexpr`, `pctx_vptr`, `proj_place`: rooted at `PEVal e` instead of `PELocal e` —
+  approved definition change (B5).
+- `lty_esized`: description only (no statement change).
+- `type_read_place_instr`, `type_move_place_instr`, `type_memcpy_copy_place_instr`,
+  `type_memcpy_move_place_instr`, `type_read_proj_instr`, `type_read_proj_ushrblk_instr`,
+  `type_read_proj_ushrblk_exact_instr`: new premise `lctx_lft_alive E L (ty_lft ty)` —
+  approved premise (B1 (b)).
+- `type_dflag_read_instr`, `type_dflag_write_instr`, `type_if_dflag`, `type_if_dflag_known`,
+  `type_if_maybe_moved`: the flag local at `PLocal 1` instead of `POwn 1` — approved program
+  change (fourth round of 2026-12-19, A).
+- `type_case_oplace_res_view`, `type_case_oplace_res_view_sumany`: `PLocal n` instead of
+  `POwn n` (program, lifetime premise, postcondition) — approved program change (A).
+- `type_case_vplace_pshr`: program `pctx_vexpr (pctx_app K (PShr κ K2)) p` instead of
+  `pctx_expr K2 (Load Na1Ord MPtr (pctx_vexpr K p))` (the dereference of the shared
+  reference checked) — approved program change (B5).
+- `type_borrow_droppable_place_instr`, `type_borrow_droppable_box_instr`: the flag as a
+  parameter, `GPOwn b n K` instead of `POwn n K` — approved program change (A); a
+  generalization (the old statement is the case `b = false`).
+- `edrop`: the pointer step at `PEPtr 𝔅 r`, the flag read at `pe_addr (PEAt f)`;
+  `elaborated_drop`: root `PEDeref (syn_kind 𝔄) None (PEVal p)`; `drop_box_glue_fn`:
+  `&ᵘ (pe_ptr ((PEVal "bx") .*{𝔄}))` instead of `&ᵘ "bx"` — approved program change (B5,
+  A).
+- Section "Translation to MiniRust": the locals rooted at the local step `PLocal` (the
+  unchecked dereference), the paragraph on places and accesses (`aligned`, `pe_check`, index
+  places) and the paragraph "Calls" — approved (B5, stage 5).
+- New rules: `type_arg_local`, `type_letcall_place` (stage 5, calling convention); new entry
+  `pctx_pclosed` (a definition used by `type_letcall_place`).
+
+Weakenings: none (the new premises are the approved B1 (b) premises; every other statement
+change is a program or definition change of the approved fixes).
+
 ## Checks (closing)
+
+Part 3 (`minirust-fixes-3`, 2026-12-20, at `3978a2e5` plus the closing commit; stages 1, 2,
+3 and 5, stage 4 on a follow-up branch): `origin/main` had not moved (`87a37cbd`, already
+merged). `make clean && make -j16`: clean; `make -j16 vos`, `make -j16 vok`: clean (nothing
+left to do after the full `.vo` build); `make interface` with `MINIRUST_SRC`: no warnings;
+`make interface-axioms`: only `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq`,
+`Classical_Prop.classic` (293 theorems); `tools/unused_items.py`: 0 items;
+`tools/interface/closure_check.py`: 0 missing; no private paths.
 
 Part 2 (`minirust-fixes-2`, 2026-12-17, at `58e097d9` plus the closing commit): `origin/main`
 already merged (no move). `make clean && make -j16`: clean; `make -j16 vos`, `make -j16

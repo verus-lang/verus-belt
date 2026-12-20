@@ -4,7 +4,7 @@
 
 ## Status
 
-- Generated: 2026-12-20; branch `minirust-fixes-3`, HEAD `451d182c uniq_shr_blocked: the local p of share_slice_whole_index at the local step PLocal (2026-12-20)`.
+- Generated: 2026-12-20; branch `minirust-fixes-3`, HEAD `3978a2e5 Stage 5 (calling convention): type_arg_local, type_letcall_place (typing/call_conv.v), example call_conv; handover: stage 4 (B1 (a)) formulation choices (2026-12-20)`.
 - VerusBelt sources (`src/lambda_verus`): 299 files (113 examples), 179224 lines, 7223 lemmas/theorems, 0 `Admitted`.
 - This report: 1452 items in 5 sections.
 - Axioms (`Print Assumptions` of the 293 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
