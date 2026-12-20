@@ -93,13 +93,19 @@ User decisions (2026-12-19, fourth round; open points of the ninth session):
   use the path expression itself, so a program `b[i]` with a variable index is the rule's
   program after substitution (an approved printed change).
 
+User decision (2026-12-20):
+- Closedness for decision C → option (1) of the tenth session's finding: the printed `lty_wf`
+  requires the paths of `ConcatLty` (and of the other slice steps carrying a path expression)
+  to be closed, an approved strengthening of a printed definition; it is proved at the
+  creation sites (the paths in type contexts are evaluated values).
+
 ### Status (part 3)
 
 | Stage | Status |
 |---|---|
 | 1: internal alignment and vtable fact | done (commit `ac9a55d9`, full `make -j16` clean) |
 | 2: B1 (b) liveness premises | done for the read, move, memcpy and projection read rules; the call rules get none (user decision, third round) |
-| 3: B5 | in progress (tenth session: the flag through the library, the rules of decision A, see "Stage 3 (B5): tenth session"; C open) |
+| 3: B5 | in progress (eleventh session: decision C in the library, partly built, see "Stage 3 (B5): eleventh session"; examples open) |
 | 4: B1 (a), 5: calling convention | not started |
 
 Stage 2 scope (measured): the read, move and memcpy rules (`type_read_place_instr`,
@@ -728,6 +734,90 @@ Next steps (in order):
    `type_borrow_droppable_place_instr` (`dangle.v`, `examples/drop_box.v`) get the flag `true`.
 3. C after the user's choice of the closedness option; the "Translation to MiniRust" paragraph
    for the index places; the full build; the commit of stage 3.
+
+### Stage 3 (B5): eleventh session (2026-12-20)
+
+The work is still uncommitted: worktree plus the patch `minirust-fixes-3-wip-stage3j.patch` of the
+scratch directory (`git apply` on the commit of this handover update; it contains the whole
+stage-3 work and replaces `minirust-fixes-3-wip-stage3i.patch`). The user decision on the
+closedness of C (2026-12-20) is recorded above.
+
+Done (decision C, option (i) with closedness option (1)):
+- `px_cnt (VariableLength p) := p` and `px_expr (VariableLength p) sz := p * #sz`
+  (`place_expr.v`): the place programs evaluate the path itself (`wp_px_cnt`, `wp_px_expr` by
+  `wp_eval_path`). `eval_path`, `wp_eval_path`, `eval_path_closed` moved to a section on
+  `lrustGS` (`type_context.v`), so that `place_expr.v` can use them.
+- `px_closed px` (`ltype.v`, printed): the path of a `VariableLength` is closed;
+  `px_ok_closed`. The printed `lty_wknode` (part of `lty_wfg`, so of `lty_wf`) requires it at
+  every `ConcatLty` node (the approved strengthening). Consequences, all internal:
+  `pctx_pclosed K` (`lpath.v`, the paths of the slice steps of `K`; `pctx_pclosed_of_wf(g)` in
+  `lty_wf.v`, `pctx_pclosed_app`), `pctx_mokb` also requires `px_closed` at the slice steps
+  (`pctx_mok_pclosed`; the producers of `pe_wp` take the closedness from it),
+  `lty_dclosed lt` (`place_resolve.v`, from `lty_wfg_dclosed`) for `drop_boxes_closed`,
+  `fields_drop_closed`, `elems_drop_closed`, `wp_drop_boxes` (no longer instances).
+- `pe_closed` includes the paths; `pe_pclosed p` (paths only); `pctx_place_closed` is
+  `pe_closed X (pctx_place K r) ↔ pctx_pclosed K ∧ pe_closed X r`; `pctx_expr_closed`,
+  `pctx_vexpr_closed`, `pctx_vptr_closed` (and `_gen`) take `pctx_pclosed K`; the callers take
+  it from the `lty_wf` of the place (`pctx_pclosed_of_wf _ _ Hwf`), the projection rules from
+  `typed_instr_vplace_closed` / `typed_instr_idx_closed` (`place_proj_base.v`: the place is
+  well-formed and the index paths evaluate) with `proj_unf_pclosed`, `proj_ctx_pclosed`.
+  `type_share_root_local_instr` takes the closedness of its program under the `lty_wf` of the
+  place; `type_borrow_of_wp` likewise.
+- The evaluation contexts of the slice steps (`concatl_ctx`, `concatr_ctx`) decide the
+  closedness of the path (junk otherwise); `pctx_ctx_eq` and the equations built on it
+  (`pctx_actx_eq_gen`, `pctx_pctx_eq`, `pctx_place_reroot`, `proj_place_actx`,
+  `proj_place_pctx`, `pe_addr_local`, `pe_ptr_local`, `pctx_vexpr_shr_actx`, …) take
+  `pctx_pclosed`.
+- `pe_wp` carries `⌜px_closed px⌝` at the slice steps, so `wp_pe_place` (and `wp_pe_addr`,
+  `wp_pe_ptr`, `wp_pe_eval(_thin)`) need no closedness premise (a `Rec` is a value only when
+  closed, so the programs need it before the evaluation of the root).
+- Substitution: `pe_subst` substitutes into the paths (`px_subst`); `pe_place_subst`,
+  `pe_addr_subst`, `pe_ptr_subst` hold under `pe_subst_ok x p` (the variable is not one of the
+  variables `"a"`, `"f"` bound around the paths, or the paths are closed); `tyapply.v`
+  discharges it (`solve_pe_subst_ok`); `solve_closed_pe` closes the paths of a place.
+- Creation sites of `ConcatLty`: `lty_wfg_slice_split` takes `px_closed px`;
+  `tctx_vplace_shr_change_gen` (`place_slice.v`) takes its well-formedness premise under the
+  pure fact `Q xl` of the consumed elements (`∀ xl, Q xl → lty_wf_to …`; the split at a path
+  gets the closedness from `px_ok`, `px_ok_closed`); its callers (`place_slice.v`,
+  `place_union.v`, `place_proj_rules.v`, `place_shrblk_conv.v`) intro the two arguments.
+- `oslice_elem_ctx_vexpr`, `oslice_elem_ctx_vptr` (`slice_own_place.v`): proofs adapted (the
+  program contains the path `of_val vi`).
+
+Build frontier: built with the changes: `place_expr.vo`, `lpath.vo`, `lty_wf.vo`, `pctx_tree.vo`,
+`pctx_acc.vo`, `pctx_xacc.vo`, `vplace.vo`, `place_puniq.vo`, `place_pshr.vo`, `place_write.vo`,
+`place_deep.vo`, `place_res.vo`, `place_resolve.vo`, `place_slice.vo`, `place_slice_uniq.vo`,
+`place_res_ops.vo`, `place_sum_any.vo`, `slice_own_place.vo`, `tyapply.vo` and the files they
+depend on; checked to the end by `coq-goals`: `place_read.v`, `place_proj_base.v`; not
+rebuilt: `place_fat.v`, `place_share.v`, `place_proj_cases.v` and the files after them
+(`place_proj.v`, `place_proj_rules.v`, `place_share_comp.v`, `uniq_drop.v`, `drop_box.v`,
+`elaborated_drop.v`, …) and all examples.
+
+Finding: a full `make -k -j16` with the examples spends 45 minutes in
+`examples/pcell_move.v` (killed by the guard; 46 s before stage 3): it is one of the examples
+whose access programs are not rewritten yet. Build the library by explicit targets until the
+examples are rewritten.
+
+Next steps (in order):
+1. `vplace_ghost_change_hole` (`place_proj_cases.v`, and `vplace_ghost_change_gen` of
+   `place_slice_uniq.v` if needed): the well-formedness premise under `Q xl` as for
+   `tctx_vplace_shr_change_gen` (in the proof, `have {}Hto := Hto xl Hq` after `HQ`); in the 15
+   callers, intro the two arguments in the well-formedness bullet; the index cases
+   (`lty_wfg_slice_split` at `VariableLength pi`, lines ~204, 252, 618, 664 of
+   `place_proj_cases.v`) take `px_closed` from the `px_ok` in `Q`.
+2. `make -k -j16 src/lambda_verus/typing/elaborated_drop.vo`, then the other library targets
+   (one per command), fixing the remaining sites by the patterns above
+   (`pctx_pclosed_of_wf _ _ Hwf`, `typed_instr_vplace_closed`, …); delete helpers that end up
+   unused (e.g. `pctx_mok_place_pclosed`, `pctx_place_pclosed_intro`, `pctx_place_pclosed`).
+3. `box_slice.v` with place notations: the element `b[i]` is
+   `PEElem (PESubL (ConstLength 1) (PESubR (VariableLength "i") (syn_bsize i32ₛ) ((PEVal "b") .*{Sₛ})))`
+   (the place of `oslice_elem_ctx 0 i32t _ vi` at `PEVal vb` after the substitution), read
+   with `pe_addr`, borrowed with `pe_ptr`; `Kel_vexpr`/`Kel_vptr` become equations to these
+   places (or are dropped if the rule programs unify directly); then
+   `oslice_elem_ctx_vexpr`/`_vptr` are deleted if unused.
+4. The other examples (about 50 state raw access programs; scripts in
+   `minirust-fixes-3-conv/`), as in the tenth session's step 2; then the "Translation to
+   MiniRust" paragraph for index places (the path is evaluated in the program), the manifest
+   (`px_closed`), the full build, the commit of stage 3.
 
 ### Stage 1 (done: the internal alignment and vtable fact)
 
