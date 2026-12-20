@@ -57,8 +57,11 @@ give `mty_erase`), `lty_forget.v` 133, `place_sum_any.v` 674, `view_discr.v` 285
 `examples/list.v` 91. The examples whose programs load or store boxes and references at
 `ptr_mty MKThin` (`!ᵐ{ptr_mty MKThin}`, `<-{ptr_mty MKThin}`, `Load Na1Ord (ptr_mty MKThin)`
 of a value of the type; written by checkpoint A from `MPtr`) must use the MiniRust type of the
-type (`syn_mty (boxₛ 𝔄)` etc., the program of the rule); they were still running (slow
-unification failures) when the session ended.
+type (`syn_mty (boxₛ 𝔄)` etc., the program of the rule); `vok` of 11 files ran into the
+45-minute `coqc-timeout` (slow unification failures, presumably all from this mismatch):
+`drop_box.v` and the examples `array.v`, `array_move_reassign.v`, `box_conv.v`,
+`box_free.v`, `fn_ptr.v`, `get_snd.v`, `place_moved.v`, `place_own.v`, `place_res.v`,
+`polonius.v`. Iterate on these with `coq-goals` first (not with `vok`).
 
 Finding (needs a choice, internal statements only): `tctx_subtype_val` (`subtype.v`, not
 printed) requires `ty_mty ty' = ty_mty ty`; with pointee-dependent pointer types, its uses
