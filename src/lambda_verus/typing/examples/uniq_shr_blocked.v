@@ -258,7 +258,7 @@ Section uniq_shr_blocked.
   Lemma share_slice_whole_index ϝ α β I (vp vi: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []; β ⊑ₗ [α]] I
       +[vp ◁ₗown{16} UniqLty (OfTy (slice_ty i32t)) α; vi ◁ᵥ int_ty usize]
-      (Skip;; &ˢ (pe_ptr (proj_place (POwn 16 (PUniq α PHole))
+      (Skip;; &ˢ (pe_ptr (proj_place (PLocal 16 (PUniq α PHole))
         (Kidx i32t (VariableLength vi) inhabitant PHole) vp)))
       (λ v, +[v ◁ᵥ &shr{β} i32t; vp ◁ₗown{16} UniqLty (ShrBlocked (OfTy (slice_ty i32t)) β) α;
         vi ◁ᵥ int_ty usize])
@@ -266,7 +266,7 @@ Section uniq_shr_blocked.
         ∀ l, post -[(l, uniq_bor_current (𝔄:=sliceₛ i32ₛ) x.1.2 !!! Z.to_nat i); x; i] mask π).
   Proof.
     eapply typed_instr_tr_eq.
-    { eapply (type_share_proj_instr _ _ _ vp (POwn 16 (PUniq α PHole)) β
+    { eapply (type_share_proj_instr _ _ _ vp (PLocal 16 (PUniq α PHole)) β
         (OfTy (slice_ty i32t)) (ShrBlocked (OfTy (slice_ty i32t)) β) [PjIndex vi] (slice_ty i32t));
         [solve_proj_ctx|done|done|simpl; constructor; solve_typing|
          simpl; solve_typing|simpl; solve_typing|
