@@ -82,13 +82,24 @@ User decision (2026-12-19, third round; part of stage 3):
 4. `aligned` as planned (static for sized types and slices; `AlignOfOp` of `UnOp MetaOp`
    otherwise; `lm_tvalid` from the valid ranges) is accepted.
 
+User decisions (2026-12-19, fourth round; open points of the ninth session):
+- A. Rules on owned places: the local step `PLocal` (unchecked root) for the drop-flag rules,
+  `edrop` and the oplace case rules; the flag as a parameter (`GPOwn b n K` in the printed
+  statements) for `type_borrow_droppable_place_instr` / `type_borrow_droppable_box_instr`,
+  which serve both locals and boxes.
+- B. The local step's kind is `PEDeref (syn_kind 𝔄') None` (equals `PEAt` for a sized local):
+  accepted.
+- C. Runtime indices in place programs (`box_slice.v` etc.): option (i), `px_expr`/`px_cnt`
+  use the path expression itself, so a program `b[i]` with a variable index is the rule's
+  program after substitution (an approved printed change).
+
 ### Status (part 3)
 
 | Stage | Status |
 |---|---|
 | 1: internal alignment and vtable fact | done (commit `ac9a55d9`, full `make -j16` clean) |
 | 2: B1 (b) liveness premises | done for the read, move, memcpy and projection read rules; the call rules get none (user decision, third round) |
-| 3: B5 | in progress (ninth session: the place notations and the local step `PLocal` started, see "Stage 3 (B5): ninth session") |
+| 3: B5 | in progress (tenth session: the flag through the library, the rules of decision A, see "Stage 3 (B5): tenth session"; C open) |
 | 4: B1 (a), 5: calling convention | not started |
 
 Stage 2 scope (measured): the read, move and memcpy rules (`type_read_place_instr`,
@@ -628,6 +639,95 @@ Open points (design, printed impact):
   the referent is kept, so that an unsized referent (a box of a slice at the root of an oplace,
   `box_slice.v`) still has its fat pointer; for a sized local it is `PEAt`.
 - `box_slice.v`: see the finding on index places above.
+
+### Stage 3 (B5): tenth session (2026-12-19)
+
+The work is still uncommitted: worktree plus the patch `minirust-fixes-3-wip-stage3h.patch` of the
+scratch directory (`git apply` on the commit of this handover update; it contains the whole
+stage-3 work and replaces `minirust-fixes-3-wip-stage3g.patch`). The user decisions A–C of the
+fourth round are recorded above.
+
+Done:
+- The flag through the library (after `pctx_acc.vo`): intro patterns (`place_own.v`); the
+  lemmas applied inside `GPOwn` cases are generalized to `GPOwn b n K` (or to `GPOwn ob n K`
+  where `b` is taken by the result flag of `share_wp`): `wp_vroot_bframe_gptr` (with
+  `wp_vroot_bframe_ptr` its `b = false` case), `wp_vplace_wacc_own` (`place_write.v`),
+  `wp_vplace_racc_res`, `pctx_read_split` (`place_read.v`), `type_share_vplace_res`
+  (`place_share.v`), `pctx_lown_split`, `pctx_sbox_split`, `pctx_stail_split`, `pctx_vb_box`,
+  `share_vplace_pbox_root_at`, `type_share_vplace_shr_box_root`,
+  `type_share_vplace_pbox_root_local_instr`, `type_share_vplace_shr_box_vroot`,
+  `type_share_vplace_shr_box` (`place_fat.v`), `wp_shr_box_vb` (`place_pshr.v`; the box below a
+  shared reference may be a local step), `pctx_vbspec_own_at`; the pointer-step obligations
+  `rewrite Hk` before `pe_dokm_intro` (`place_pshr.v`). Runaways located with the temporary
+  timeout in a `/tmp` copy (`coq-goals` on the copy): `place_read.v` (the `GPOwn` case of the
+  read access), `elaborated_drop.v` (see below).
+- Decision A: the local step `PLocal` in the programs and contexts of `type_dflag_read_instr`,
+  `type_dflag_write_instr`, `wp_if_dflag`, `type_if_dflag(_known)` (`drop_flag.v`; `dflag_set`
+  keeps `POwn`, the flag is ignored by `pctx_set`), `type_if_maybe_moved` (`maybe_moved.v`, its
+  program only), the oplace case rules of `place_res_case.v` (`type_case_oplace_res_view_gen`,
+  `type_case_oplace_res_view(_sumany)`: every `POwn n` there is `PLocal n`), `edrop` (the root of
+  `elaborated_drop` is `PEDeref (syn_kind 𝔄) None (PEVal p)`, the flag read `pe_addr (PEAt f)`,
+  the typing lemmas at `PLocal n K`; the boxes of `EOpenBox` stay `POwn`/`PEPtr`); the flag as a
+  parameter `(b: bool)` (after `p`) of `type_borrow_droppable_place_instr`,
+  `type_borrow_droppable_box_instr` and `lty_wf_plug_drop_blocked` (`uniq_drop.v`; printed
+  statements at `GPOwn b n K`).
+- `type_case_oplace_pshr`: program `pctx_vexpr (PShr κ K2) (Load Na1Ord MPtr (pctx_expr K p))`
+  (the loaded `&shr` dereferenced with the check), proved by `type_case_vplace_pshr_gen` at
+  `PLocal n K` with `ols = Some _`.
+- `drop_box.v`: `drop_box_glue_fn` borrows `&ᵘ (pe_ptr ((PEVal "bx") .*{𝔄}))` (the box step,
+  `b = false`); `drop_box.vo` builds.
+- `tyapply.v` (imports `function.v` now; used by the examples, `drop_box.v`,
+  `elaborated_drop.v`): `subst` is `simpl never`, its W-reification (`simpl_subst`) fails on
+  folded places, and `simpl` unfolds a place program below a `subst`; so `pe_simpl_subst`, on a
+  goal with places (otherwise it is `simpl_subst`), unfolds `subst_v`, `subst_plv`, `subst'` and
+  computes each outermost substitution apart, in an equation (`remember`, `push_subst_in`: one
+  step of `subst` at a time, `subst_step`, `subst_step_eq`, the name conditions decided by
+  `eval_subst_conds_in`, `pe_ptr_subst`/`pe_addr_subst` at the places, `is_closed_nil_subst` at
+  the values; no `simpl`: a `simpl` of the whole goal, or even of the equation, ran away in
+  `get_some_first.v`). A `Closed` hint `solve_closed_pe` (only for terms that contain
+  `pe_ptr`/`pe_addr`) substitutes the same way, abstracts the places and the values, computes
+  `is_closed` around them and closes the places by `pe_ptr_closed`/`pe_addr_closed` (without the
+  guard it ran `vm_compute` on abstract contexts: the runaway of `elaborated_drop.v`).
+- Examples rewritten with the place notations and built: `place_own.v` (`set_snd`: the local
+  `x` at `PEAt "x"`/`PLocal`; `box_pair`: the box `b` at `(PEVal "b") .*{_}`/`POwn`),
+  `place_struct.v`, `storage.v` (locals), `place_moved.v` (a box), `get_first.v`,
+  `uniq_partial.v`, `get_some_first.v` (references). Scripts: `c_place_own.py`,
+  `c_batch_local.py` in `minirust-fixes-3-conv/`.
+- Manifest: the paragraph "Places and accesses" (boxes, references and raw pointers checked, the
+  local step unchecked), "Locals" (rooted at the local step), the entries `pctx` (the flag of
+  `GPOwn`), `pe_load` and `proj_place` (`PEVal`).
+
+Build frontier: built up to `elaborated_drop.vo` (with `drop_box.vo`, `place_proj_rules.vo`,
+`place_fat.vo`, `place_share.vo`, `place_read.vo`, `uniq_drop.vo` and the files before them) and
+the seven examples above; the rest of the library (e.g. `place_res_case.v`, `drop_flag.v`,
+`maybe_moved.v`, `place_sum_any_deep.v`, `dyn_rules.v`, `gsp_uniq.v`) and the other examples are
+not rebuilt.
+
+Finding (decision C, stop-and-report): with `px_cnt (VariableLength p) := p` and `px_expr` the
+path itself, the place programs contain the paths of the slice steps, so they are closed only if
+the paths are: `pe_closed` must include the paths and `pctx_place_closed` needs the closedness of
+the paths of `K`, at about 100 sites (`pctx_vexpr_closed`, `pctx_vptr_closed`, `pe_addr_closed`,
+… in 25 files, used for `skips`, `wp_let` and the closures of `edrop`). The rules get it only from
+the ownership (`px_ok` in `pctx_in`, below borrows only through the accessors), not before the
+first steps. Options: (1) `lty_wf` (printed) requires the paths of `ConcatLty` to be closed (then
+`lty_wf (pctx_plug K lt)`, available at every site from `vplace_own_open`, gives them; the
+conversions to a `ConcatLty` prove it from the ownership of the index path); (2) an internal
+predicate carried by `vplace_own` beside `lty_wf` (every closing site, about 65, re-establishes
+it); (3) keep the evaluated length (option (ii) of the ninth session: the index programs of
+`box_slice.v` stay written with `pe_check`/`pe_then`). C is not implemented; `box_slice.v`
+keeps its `pe_check`/`pe_then` program.
+
+Next steps (in order):
+1. `make -k -j16` of the library and the examples, to list the examples that fail or time out
+   (each new runaway: a `/tmp` copy with `Set Default Timeout 150.` and `coq-goals`).
+2. The examples with the place notations: locals at `PEAt "x"` with `PLocal n K` in the rule
+   contexts, boxes at `(PEVal "b") .*{𝔅}` with `POwn n K` (by the Rust types in their comments:
+   an argument `x: (i32, i32)` is a local, `b: Box<…>` a box), references at `(PEVal "r") .*{𝔄}`;
+   the drafts `c_place_own.py`, `c_batch_local.py` (with the local roots) and `batch1.py`–`batch3.py`
+   (box roots everywhere; to be adapted) are in `minirust-fixes-3-conv/`; the examples that call
+   `type_borrow_droppable_place_instr` (`dangle.v`, `examples/drop_box.v`) get the flag `true`.
+3. C after the user's choice of the closedness option; the "Translation to MiniRust" paragraph
+   for the index places; the full build; the commit of stage 3.
 
 ### Stage 1 (done: the internal alignment and vtable fact)
 
