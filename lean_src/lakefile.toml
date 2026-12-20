@@ -1,0 +1,16 @@
+name = "verusbelt"
+defaultTargets = ["VerusBelt"]
+
+# iris-lean is a monorepo; the `Iris` package lives in the `Iris` subdirectory.
+[[require]]
+name = "iris"
+git = "https://github.com/leanprover-community/iris-lean"
+rev = "master"
+subDir = "Iris"
+
+[[lean_lib]]
+name = "VerusBelt"
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false

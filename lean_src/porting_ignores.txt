@@ -1,0 +1,1370 @@
+SIdx.lt_trans	Lifting of mixin properties not required as they are part of the type class SIdx
+SIdx.lt_wf	Lifting of mixin properties not required as they are part of the type class SIdx
+SIdx.lt_trichotomy	Lifting of mixin properties not required as they are part of the type class SIdx
+SIdx.le_lteq	Lifting of mixin properties not required as they are part of the type class SIdx
+SIdx.nlt_0_r	Lifting of mixin properties not required as they are part of the type class SIdx
+SIdx.weak_case	Lifting of mixin properties not required as they are part of the type class SIdx
+SIdx.rec_lim_ext	Proof irrelevance already handled automatically by Lean for the theorems rec_zero, rec_succ and rec_lim
+OfeMixin	Use the OFE type class
+ofe_mixin_of'	Not needed
+dist_ne	Rewrite using Equiv.trans
+dist_proper	Rewrite using Equiv.trans
+dist_proper_2	Rewrite using Equiv.trans
+dist_le'	Use Dist.le
+ofe.dist_S	Subsumed by `Dist.lt`/`Dist.le`.
+ofe_equivalence	OFE is Leibniz; use equality
+ne_proper	OFE is Leibniz; use equality
+ne_proper_2	OFE is Leibniz; use equality
+contractive_proper	OFE is Leibniz; use equality
+ofe_discrete_subrelation	Not needed
+discrete_ofe_discrete	Not needed
+boolO	Canonical Leibniz OFE on `bool`; Lean uses `ofDiscrete Bool`.
+natO	Canonical Leibniz OFE on `nat`; Lean uses `ofDiscrete Nat`.
+positiveO	Canonical Leibniz OFE on `positive`; not applicable in Lean.
+NO	Canonical Leibniz OFE on `N`; not applicable in Lean.
+ZO	Canonical Leibniz OFE on `Z`; not applicable in Lean.
+PropO	Canonical discrete OFE on `Prop`; Lean uses `ofDiscrete Prop`.
+discrete_dist	All equivalences are equalities in Iris-Lean.
+Prop_equiv	All equivalences are equalities in Iris-Lean.
+Prop_equivalence	Consequence of propext.
+ofe_leibniz_subrelation	Generalized-rewriting subrelation; not needed in Lean.
+ofe_mor_proper	Derived from nonexpansivity
+ofe_mor_ext	Use ext
+ccompose_ne	Implicit in type of ccompose
+ccompose_proper	Derived from nonexpansivity
+unitO	Use the unit type
+unit_dist	Local Dist instance; folded into Lean's OFE Unit instance.
+Empty_setO	Use the empty type
+Empty_set_dist	Local Dist instance; folded into Lean's OFE Empty instance.
+optionO	Use Option
+option_dist	Local Dist instance; folded into Lean's OFE (Option α) instance.
+option_dist_Forall2	Local Dist unfolding lemma; trivial in Lean.
+Some_dist_inj	`Inj` instance; subsumed by `some_dist_some`.
+is_Some_ne	`Proper (dist n ==> iff)` setoid instance; not needed in Lean.
+option_fmap_dist_inj	`Inj` instance for `fmap`; setoid rewriting, not needed in Lean.
+discrete_funO	Use a function type
+discrete_fun	Lean uses `(x : α) → β x` directly with `OFEFun`.
+discrete_fun_equiv	Local Equiv instance; folded into Lean's instance.
+discrete_fun_dist	Local Dist instance; folded into Lean's instance.
+ofe_morO	Use Hom type
+ofe_mor_equiv	Inlined in OFE (α -n> β) instance
+ofe_mor_dist	Inlined in OFE (α -n> β) instance
+ofe_mor_chain	Inlined in IsCOFE instance
+discrete_fun_map	Underlying map of mapCodHom
+discrete_fun_map_ext	Use ext
+discrete_fun_map_ne	Implicit in type of mapCodHom
+discrete_fun_map_ne	Implicit in type of mapCodHom
+discrete_funO_map_ne	Implicit in type of mapCodHom
+prodO	Use product type
+prod_dist	Implicit in Prod OFE
+pair_dist_inj	`Inj2` instance; subsumed by the definitional `pair_dist`.
+sumO	Use sum type
+sum_dist	Inlined in OFE (α ⊕ β) instance
+sigO	Use subtype
+sig_equiv	Local Equiv instance; folded into Lean's OFE (Subtype P) instance.
+sig_dist	Local Dist instance; folded into Lean's OFE (Subtype P) instance.
+sig_equiv_def	Trivial unfolding lemma; definitional in Lean.
+sig_dist_def	Trivial unfolding lemma; definitional in Lean.
+sigTO	Use sigma type
+sigT_dist	Local Dist instance; folded into Lean's OFE (Sigma P) instance.
+sigT_equiv	Local Equiv instance; folded into Lean's OFE (Sigma P) instance.
+projT1_proper	Derived from nonexpansivity.
+existT_proper_2	Derived from nonexpansivity (`existT_ne_2`); Leibniz.
+ofe_isoO	Use Iso
+ofe_iso_1_ne	Implicit from the type of `Iso.Hom`
+ofe_iso_2_ne	Implicit from the type of `Iso.Inv`
+iso_ofe_sym_ne	Implicit in the type of Iso.symm.hom
+iso_ofe_trans_ne	Implicit in the type of Iso.symm.inv
+option_compl	Local Compl definition; folded into Lean's IsCOFE instance.
+discrete_fun_chain	Local helper; folded into Lean's IsCOFE instance.
+ofe_mor_compl	Inlined in IsCOFE instance
+inl_chain	Local helper for `sum_compl`; folded into Lean's IsCOFE instance.
+inr_chain	Local helper for `sum_compl`; folded into Lean's IsCOFE instance.
+sum_compl	Local Compl definition; folded into Lean's IsCOFE instance.
+sigT_compl	Local Compl definition; folded into Lean's IsCOFE instance.
+oFunctor_apply	Definition for application of an `oFunctor`; subsumed by `OFunctorPre` in Lean.
+oFunctor_map_proper	Not needed.
+leibnizO_leibniz	Not needed
+ofe_mor_map	Function-space map; subsumed by `Hom.map` in Lean.
+ofe_mor_map_ne	Function-space map proof; subsumed by `Hom.map` in Lean.
+fixpoint_def	Use fixpoint
+fixpoint_aux	Use fixpoint
+fixpoint_unseal	fixpoint is unsealed by default
+laterO	Use the later type
+later_equiv	Local Equiv instance; folded into Lean's OFE (Later A) instance.
+later_dist	Local Dist instance; folded into Lean's OFE (Later A) instance.
+Next_inj	`Inj` instance; `Later` dist is definitionally `DistLater` on the payload.
+later_car_anti_contractive	`Proper` setoid instance; `Later` dist is definitionally `DistLater` on the payload.
+later_map	Underlying map of laterMap
+later_map_ne	Implicit in type of laterMap
+later_map_ne'	Implicit in type of laterMap
+later_map_proper	Derived from nonexpansivity
+iso_ofe_mixin	OFE from an injection; Lean builds OFE instances directly (cf. `OfeMixin`).
+ofe_iso_dist	Local Dist instance; folded into Lean's OFE (Iso α β) instance.
+ofe_iso_equiv	Local Equiv instance; folded into Lean's OFE (Iso α β) instance.
+MonoidOps	Not needed
+monoid_ops	Not needed
+monoid_proper	OFE is Leibniz; use equality
+weak_monoid_homomorphism_proper	OFE is Leibniz; use equality
+cmra_total_mixin	Use CMRA + IsTotal
+cmra_mono'	Use cmra_mono
+cmra_op_proper'	OFE is Leibniz; use equality
+cmra_included_proper	OFE is Leibniz; use equality
+cmra_includedN_proper	OFE is Leibniz; use equality
+cmra_monoN'	Use cmra_monoN
+cmra_mixin_of'	Not needed.
+cmra_ofeO	Not needed.
+RAMixin	Bundled record of RA laws; Lean passes them as arguments to `CMRA.ofDiscrete`.
+Cancelable_proper	Derived from nonexpansivity
+IdFree_proper	Derived from nonexpansivity
+cmra_opM_proper	Derived from nonexpansivity
+CoreId_proper	OFE is Leibniz; use equality
+cmra_validN_proper	OFE is Leibniz; use equality
+cmra_valid_proper	OFE is Leibniz; use equality
+cmra_pcore_proper	OFE is Leibniz; use equality
+cmra_pcore_proper'	OFE is Leibniz; use equality
+Exclusive_proper	OFE is Leibniz; use equality
+cmra_core_proper	Derived from core_ne
+cmra_included_preorder	Reflexivity is inc_refl; transitivity is the Trans instance
+cmra_includedN_preorder	Reflexivity is incN_refl; transitivity is the Trans instance
+discrete_validN_instance	Use CMRA instance
+ucmra_cmraR	Folded into Lean's UCMRA extends CMRA.
+ucmra_ofeO	Folded into Lean's UCMRA → OFE.
+cancelable_proper	OFE is Leibniz; use equality
+id_free_proper	OFE is Leibniz; use equality
+cmra_morphism_proper	OFE is Leibniz; use equality
+rFunctor_map_proper	Not needed.
+rFunctor_apply	Just apply the underlying `OFunctorPre`
+urFunctor_map_proper	Not needed.
+urFunctor_apply	Just apply the underlying `OFunctorPre`
+cmra_transport	Use `transpAp`
+cmra_transport_trans	Use `transpAp` with `Eq.trans`
+cmra_transport_ne	Use `OFE.transpAp_eqv_mp`
+cmra_transport_proper	OFE is Leibniz; use equality
+cmra_transport_op	Use `OFE.transpAp_op_mp`
+cmra_transport_core	Use `OFE.transpAp_pcore_mp`
+cmra_transport_validN	Use `OFE.transpAp_validN_mp` and its converse `OFE.validN_transpAp_mp`
+cmra_transport_valid	Use `OFE.transpAp_validN_mp`/`OFE.validN_transpAp_mp` with `ORA.valid_iff_validN`
+cmra_transport_discrete	No counterpart; see the `transpAp` family
+cmra_transport_core_id	No counterpart; see the `transpAp` family
+discrete_fun_cmra_mixin	Use CMRA instance
+discrete_fun_unit_instance	Use UCMRA instance
+discrete_fun_ucmra_mixin	Use UCMRA instance
+option_unit_instance	Use UCMRA instance
+option_ucmra_mixin	Use UCMRA instance
+unit_op_instance	Use CMRA instance
+unit_pcore_instance	Use CMRA instance
+unit_valid_instance	Use CMRA instance
+unit_validN_instance	Use CMRA instance
+unit_cancelable	Subsumed by empty_cancelable
+unit_core_id	Subsumed by unit_CoreId
+unit_unit_instance	Use UCMRA instance
+unit_ucmra_mixin	Use UCMRA instance
+Empty_set_op_instance	Use CMRA instance
+Empty_set_pcore_instance	Use CMRA instance
+Empty_set_valid_instance	Use CMRA instance
+Empty_set_validN_instance	Use CMRA instance
+Empty_set_cmra_mixin	Use CMRA instance
+prod_unit_instance	Use UCMRA instance
+prod_ucmra_mixin	Use UCMRA instance
+optionRF	Provided by `URFunctor.toRFunctor` from `urFunctorOptionOF`.
+optionRF_contractive	Provided by `URFunctorContractive.toRFunctorContractive` from `urFunctorContractiveOptionOF`.
+agree_eq	Use Agree.Raw.ext
+agreeO	Use Agree with a typeclass instance instead.
+agree_equiv	Defined in Agree OFE instance.
+agreeR	Use the plain Agree type with a typeclass instance instead.
+agree_op_instance	Use the CMRA instance instead.
+agree_pcore_instance	Use the CMRA instance instead.
+agree_validN_instance	Use the CMRA instance instead.
+agree_valid_instance	Use the CMRA instance instead.
+agree_validN_proper	Derivable from Agree.validN_ne using NonExpansive.eqv
+agree_op_proper	Derivable from Agree.op_ne₂ using NonExpansive₂.eqv
+to_agree_op_invN	Use the general Agree.op_invN theorem
+to_agree_op_inv	Use the general Agree.op_inv theorem
+to_agree_proper	Derivable from instNonExpansive_toAgree with NonExpansive.eqv
+to_agree_included_L	Use toAgree_included
+to_agree_op_valid	Use toAgree_op_valid_iff_eq
+to_agree_op_inv_L	Use toAgree_op_valid_iff_eq
+agree_map_proper	Derivable from instNonExpansive_AgreeMap' with NonExpansive.eqv
+frac_op_instance	Use CMRA instance
+frac_pcore_instance	Use CMRA instance
+frac_valid_instance	Use CMRA instance
+frac_ra_mixin	Use CMRA instance
+cmra_update_rewrite_relation	Not needed
+cmra_updateP_proper	OFE is Leibniz; use equality
+cmra_update_proper	OFE is Leibniz; use equality
+cmra_update_preorder	Split into the Std.Refl and Trans instances above
+cmra_update_proper_update	Rocq setoid-rewriting instance; use Update.trans
+cmra_update_flip_proper_update	Rocq setoid-rewriting instance; use Update.trans
+cmra_update_op_proper	Rocq setoid-rewriting instance; use Update.op
+cmra_update_op_flip_proper	Rocq setoid-rewriting instance; use Update.op
+cmra_transport_updateP	Use `transpAp`; transport of updates along `A = B` is handled by rewriting
+cmra_transport_updateP'	Use `transpAp`; transport of updates along `A = B` is handled by rewriting
+local_update_preorder	Use LocalUpdate.id and LocalUpdate.trans
+local_update_proper	OFE is Leibniz; use equality
+DfracOwn_inj	Not needed
+DfracBoth_inj	Not needed
+dfracO	Use DFrac type with typeclass inference
+dfrac_op_instance	Use CMRA instance
+dfrac_pcore_instance	Use CMRA instance
+dfrac_valid_instance	Use CMRA instance
+dfrac_ra_mixin	Not needed
+big_opM_aux	Not needed
+big_opM_def	Not needed
+big_opM_unseal	Not needed
+big_opS_aux	Not needed
+big_opS_def	Not needed
+big_opS_unseal	Not needed
+big_opMS_aux	Not needed
+big_opMS_def	Not needed
+big_opMS_unseal	Not needed
+big_opL_ext	Merged into bigOpL_eq
+big_opL_commute_L	Leibniz (=) variant; use bigOpL_hom
+big_opL_commute1_L	Leibniz (=) variant; use bigOpL_hom_weak
+big_opL_ne'	Use bigOpL_dist
+big_opL_proper'	Use bigOpL_eq
+big_opL_permutation'	Use bigOpL_eq_of_perm
+big_opM_ext	Merged into bigOpM_eq
+big_opM_commute_L	Leibniz (=) variant; use bigOpM_hom
+big_opM_commute1_L	Leibniz (=) variant; use bigOpM_weak_hom
+big_opM_ne'	Use bigOpM_dist
+big_opM_proper'	Use bigOpM_eq
+big_opS_ext	Merged into bigOpS_eq
+big_opS_commute_L	Leibniz (=) variant; use BigOpS.hom
+big_opS_commute1_L	Leibniz (=) variant; use BigOpS.hom_weak
+big_opS_ne'	Use bigOpS_dist
+big_opS_proper'	Use bigOpS_eq
+big_opMS_ext	Merged into bigOpMS_eq
+big_opMS_ne'	Use bigOpMS_dist
+big_opMS_proper'	Use bigOpMS_eq
+big_opMS_commute_L	Leibniz (=) variant; use BigOpMS.hom
+big_opMS_commute1_L	Leibniz (=) variant; use BigOpMS.hom_weak
+view_rel_proper	OFE is Leibniz; use equality
+view_equiv	OFE is Leibniz; use equality
+viewO	Use the plain View type and typeclass inference
+View_proper	Derived from View.mk.ne
+view_auth_proj_proper	Derived from View.auth.ne
+view_frag_proj_proper	Derived from View.frag.ne
+view_auth_proper	Derivable from auth_ne with NonExpansive.eqv
+view_frag_proper	Derivable from frag_ne with NonExpansive.eqv
+viewR	Use the plain View type
+view_valid_instance	In the ORA instance
+view_validN_instance	In the ORA instance
+view_pcore_instance	In the ORA instance
+view_op_instance	In the ORA instance
+view_valid_eq	Defeq from the ORA instance
+view_validN_eq	Defeq from the ORA instance
+view_pcore_eq	Defeq from the ORA instance
+view_op_eq	Defeq from the ORA instance
+view_empty_instance	Inlined in the UORA instance
+view_ucmra_mixin	Not needed
+view_auth_dfrac_op_inv	Use eq_of_valid_auth
+view_core_eq	Not needed
+view_valid_eq	Not needed
+view_validN_eq	Not needed
+view_pcore_eq	Not needed
+view_core_eq	Not needed
+view_op_eq	Not needed
+view_map_ext	OFE is Leibniz; use equality
+auth_view_rel_raw_mono	Use the IsViewRel typeclass
+auth_view_rel_raw_valid	Use the IsViewRel typeclass
+auth_view_rel_raw_unit	Use the IsViewRel typeclass
+authO	Use the Auth type and View.instOFE typeclass
+authR	Use the Auth type and View.instORA typeclass
+authUR	Use the Auth type and View.instUORA typeclass
+auth_cmra_discrete	Inference succeeds automatically
+auth_ofe_discrete	Inference succeeds automatically
+auth_auth_proper	Derivable from auth_ne with NonExpansive.eqv
+auth_frag_proper	Derivable from frag_ne with NonExpansive.eqv
+auth_frag_sep_homomorphism	Found by typeclass inference from the View.Frag instance
+auth_auth_dfrac_op_inv_L	Use auth_dfrac_op_inv
+auth_frag_validN_1	Use frag_validN.mp
+auth_frag_validN_2	Use frag_validN.mpr
+auth_frag_op_validN_1	Use frag_op_validN
+auth_frag_op_validN_2	Use frag_op_validN
+auth_frag_valid_1	Use frag_valid
+auth_frag_valid_2	Use frag_valid
+auth_frag_op_valid_1	Use frag_op_valid
+auth_frag_op_valid_2	Use frag_op_valid
+chain_ofe_mixin	Non needed.
+chain_const_ne	Implicit in the type of `Completion.unit`.
+chain_const_proper	OFE equality is Leibniz equality.
+compl_ne	Implicit in the type of `Completion.complete`.
+compl_proper	OFE equality is Leibniz equality.
+chain_map_ne	Implicit in the type of `Completion.map`.
+solver.tower_equiv	Included in the OFE (TowerLimit T hT) instance
+solver.tower_dist	Included in the OFE (TowerLimit T hT) instance
+solver.tower_ofe_mixin	Included in the OFE (TowerLimit T hT) instance
+solver.tower_cofe	Use the IsCOFE (TowerLimit T hT) instance
+solver.tower_compl	Use the IsCOFE (TowerLimit T hT) instance
+solver.tower_car_ne	Implicit in TowerLimit.proj
+solution	Use OFE.Iso + Inhabited + COFE
+solver.A'	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.A_cofe	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.f	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.g	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.f_S	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.g_S	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.gf	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.fg	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.ff	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.gg	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.ggff	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.f_tower	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.ff_tower	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.gg_tower	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.coerce	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.coerce_id	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.coerce_proper	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.coerce_f	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.g_coerce	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.embed_coerce	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.embed'	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.embed_ne	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.g_embed_coerce	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.gg_gg	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.ff_ff	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.embed_f	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.tower_chain	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.unfold_chain	Internal to Rocq's ℕ-indexed construction; see Enriched.lean
+solver.result	Use `Fix F` with Inhabited + COFE instances and Fix.iso
+solver.tower_inhabited	Implicit in Lean's Inhabited (Fix F) instance
+solver.fold_ne	Implicit in the OFE.Iso structure
+solver.unfold_ne	Implicit in the OFE.Iso structure
+maybe_Cinl	std++ `Maybe` class; pattern match instead
+maybe_Cinr	std++ `Maybe` class; pattern match instead
+csum_equiv	OFE is Leibniz; use equality
+csum_ofe_mixin	Not needed
+Cinl_proper	Derivable using NonExpansive.eqv
+Cinr_proper	Derivable using NonExpansive.eqv
+csum_leibniz	Not needed
+csum_compl	Included in IsCOFE instance
+csumR	Use Csum type with typeclass inference
+csum_pcore_instance	Use ORA instance
+csum_validN_instance	Use ORA instance
+csum_valid_instance	Use ORA instance
+listO	Use List
+list_dist	Local Dist instance; folded into Lean's OFE (List α) instance.
+gmap_dist	Included in the OFE instance
+gmapO_leibniz	OFE is Leibniz; use equality
+gmap_compl	Included in COFE instance
+gmapRF	Found by typeclass inference
+gmapRF_contractive	Found by typeclass inference
+GSet_inj	Use the constructor injectivity lemma DisjointLeibnizSet.valid.inj
+set_unfold_gset_eq	std++ `SetUnfold` instance for `set_solver`; no counterpart in Lean
+set_unfold_gset_included	std++ `SetUnfold` instance for `set_solver`; use LeibnizSet.included_iff_subset
+set_unfold_gset_disj_included	std++ `SetUnfold` instance for `set_solver`; use DisjointLeibnizSet.included_iff_subset
+set_unfold_gset_disj_valid_op	std++ `SetUnfold` instance for `set_solver`; use DisjointLeibnizSet.valid_op_iff_disj
+coPset_valid_instance	Provided by the `CMRA (LeibnizSet S)` instance.
+coPset_unit_instance	Provided by the `UCMRA (LeibnizSet S)` instance.
+coPset_op_instance	Provided by the `CMRA (LeibnizSet S)` instance.
+coPset_pcore_instance	Provided by the `CMRA (LeibnizSet S)` instance.
+coPset_ra_mixin	Provided by the `CMRA (LeibnizSet S)` instance.
+coPset_cmra_discrete	Provided by the generic `ORA.Discrete (LeibnizSet S)` instance.
+coPset_ucmra_mixin	Provided by the `UCMRA (LeibnizSet S)` instance.
+coPset_disj_valid_instance	Provided by the `CMRA (DisjointLeibnizSet S)` instance.
+coPset_disj_unit_instance	Provided by the `UCMRA (DisjointLeibnizSet S)` instance.
+coPset_disj_op_instance	Provided by the `CMRA (DisjointLeibnizSet S)` instance.
+coPset_disj_pcore_instance	Provided by the `CMRA (DisjointLeibnizSet S)` instance.
+coPset_disj_ra_mixin	Provided by the `CMRA (DisjointLeibnizSet S)` instance.
+coPset_disj_cmra_discrete	Provided by `ORA.Discrete (DisjointLeibnizSet S)`.
+coPset_disj_ucmra_mixin	Provided by the `UCMRA (DisjointLeibnizSet S)` instance.
+gsetO	Use `[LawfulSet S A] → LeibnizSet S` and its `COFE` instance.
+gsetR	Use `[LawfulSet S A] → LeibnizSet S` and its `CMRA` instance.
+gsetUR	Use `[LawfulSet S A] → LeibnizSet S` and its `UCMRA` instance.
+gset_valid_instance	Provided by the `CMRA (LeibnizSet S)` instance.
+gset_unit_instance	Provided by the `UCMRA (LeibnizSet S)` instance.
+gset_op_instance	Provided by the `CMRA (LeibnizSet S)` instance.
+gset_pcore_instance	Provided by the `CMRA (LeibnizSet S)` instance.
+gset_ra_mixin	Provided by the `CMRA (LeibnizSet S)` instance.
+gset_cmra_discrete	Provided by the generic `ORA.Discrete (LeibnizSet S)` instance.
+gset_ucmra_mixin	Provided by the `UCMRA (LeibnizSet S)` instance.
+gset_disj	Use `[LawfulSet S A] → DisjointLeibnizSet S`.
+gset_disjO	Use `[LawfulSet S A] → DisjointLeibnizSet S` and its `COFE` instance.
+gset_disjR	Use `[LawfulSet S A] → DisjointLeibnizSet S` and its `CMRA` instance.
+gset_disjUR	Use `[LawfulSet S A] → DisjointLeibnizSet S` and its `UCMRA` instance.
+gset_disj_valid_instance	Provided by the `CMRA (DisjointLeibnizSet S)` instance.
+gset_disj_unit_instance	Provided by the `UCMRA (DisjointLeibnizSet S)` instance.
+gset_disj_op_instance	Provided by the `CMRA (DisjointLeibnizSet S)` instance.
+gset_disj_pcore_instance	Provided by the `CMRA (DisjointLeibnizSet S)` instance.
+gset_disj_ra_mixin	Provided by the `CMRA (DisjointLeibnizSet S)` instance.
+gset_disj_cmra_discrete	Provided by `ORA.Discrete (DisjointLeibnizSet S)`.
+gset_disj_ucmra_mixin	Provided by the `UCMRA (DisjointLeibnizSet S)` instance.
+to_reservation_map	OFE/CMRA are built directly, not via an isomorphism
+from_reservation_map	OFE/CMRA are built directly, not via an isomorphism
+dyn_reservation_map_ofe_mixin	Not needed
+dyn_reservation_map_equiv	Part of OFE instance
+dyn_reservation_map_dist	Part of OFE instance
+DynReservationMap_proper	Derivable using NonExpansive.eqv
+dyn_reservation_map_data_proj_proper	Derivable using NonExpansive.eqv
+dyn_reservation_map_data_proper	Derivable using NonExpansive.eqv
+dyn_reservation_map_valid_eq	Definitional unfolding of Valid
+dyn_reservation_map_validN_eq	Definitional unfolding of ValidN
+dyn_reservation_map_pcore_instance	Use CMRA core instead
+dyn_reservation_map_cmra_mixin	Not needed
+dyn_reservation_map_ucmra_mixin	Not needed
+dyn_reservation_mapR	Derivable using UCMRA
+dyn_reservation_map_empty_instance	Part of UCMRA instance
+maybe_Excl	std++ `Maybe` class; pattern match instead
+excl_equiv	OFE is Leibniz; use equality
+excl_ofe_mixin	Not needed
+excl_leibniz	Not needed
+excl_op_instance	Use CMRA instance
+excl_pcore_instance	Use CMRA instance
+excl_validN_instance	Use CMRA instance
+excl_valid_instance	Use CMRA instance
+excl_cmra_mixin	Not needed
+Excl_proper	Derivable from NonExpansive.eqv
+discrete_fun_insert_proper	Use the NonExpansive instance instead.
+discrete_fun_singleton_proper	Use NonExpansive instance instead.
+gmap_view_fragUR	Inlined as the fragment type `H (DFrac × V)`
+gmap_view_rel_raw_mono	The `mono` field of the `IsViewRel (HeapR ..)` instance
+gmap_view_rel_raw_valid	The `rel_validN` field of the `IsViewRel (HeapR ..)` instance
+gmap_view_rel_raw_unit	The `rel_unit` field of the `IsViewRel (HeapR ..)` instance
+gmap_viewO	Use `HeapView`; the OFE instance is found by typeclass inference
+gmap_viewUR	Use `HeapView`; the UCMRA instance is found by typeclass inference
+gmap_view_cmra_discrete	Found by typeclass inference
+gmap_view_auth_proper	OFE is Leibniz; use `congrArg`
+gmap_view_frag_proper	OFE is Leibniz; use `congrArg`
+gmap_viewRF	Use `HeapViewURF`; `RFunctor` comes from `URFunctor.toRFunctor`
+gmap_viewRF_contractive	Use `HeapViewURF`; `RFunctorContractive` comes from `URFunctorContractive.toRFunctorContractive`
+uPred_equiv'	Inlined in the `OFE` construction
+uPred_equiv	Not needed
+uPred_dist'	Inlined in the `OFE` construction
+uPred_dist	Not needed
+uPred_ofe_mixin	Not needed
+uPred_proper	OFE is Leibniz; use equality
+uPred_compl	Inlined in the `IsCOFE` construction
+uPred_map	Inlined in `uPred_map`
+uPred_map_ne	Inlined in the bundled `-n>` of `uPred_map`.
+uPredO_map_ne	Inlined as the `map_ne` field of the `COFE.OFunctor (UPredOF F)` instance.
+uPred_map_id	Inlined as the `map_id` field of the `COFE.OFunctor (UPredOF F)` instance.
+uPred_map_compose	Inlined as the `map_comp` field of the `COFE.OFunctor (UPredOF F)` instance.
+uPred_map_ext	Inlined as the `map_ne` field of the `COFE.OFunctor (UPredOF F)` instance.
+gid	Use `GType` (= `Nat`) to index `BundledGFunctors` directly.
+gFunctors.nil	`BundledGFunctors` is a function `GType → GFunctor`; no list combinators.
+gFunctors.singleton	`BundledGFunctors` is a function `GType → GFunctor`; no list combinators.
+gFunctors.app	`BundledGFunctors` is a function `GType → GFunctor`; no list combinators.
+gnameO	Use `LeibnizO GName`.
+subG	Superseded by `ElemG`.
+subG_inv	Lemma about `subG`; obsolete with `ElemG`.
+subG_refl	Lemma about `subG`; obsolete with `ElemG`.
+subG_app_l	Lemma about `subG`; obsolete with `ElemG`.
+subG_app_r	Lemma about `subG`; obsolete with `ElemG`.
+iResUR	Sealed copy of `iProp_solution.iResUR`; not needed since Lean does not seal it.
+gmultiset_valid_instance	Provided by the `CMRA (LeibnizMultiSet MS)` instance.
+gmultiset_validN_instance	Provided by the `CMRA (LeibnizMultiSet MS)` instance.
+gmultiset_unit_instance	Provided by the `UCMRA (LeibnizMultiSet MS)` instance.
+gmultiset_op_instance	Provided by the `CMRA (LeibnizMultiSet MS)` instance.
+gmultiset_pcore_instance	Provided by the `CMRA (LeibnizMultiSet MS)` instance.
+gmultiset_ra_mixin	Provided by the `CMRA (LeibnizMultiSet MS)` instance.
+gmultiset_ucmra_mixin	Provided by the `UCMRA (LeibnizMultiSet MS)` instance.
+to_max_prefix_list_proper	OFE is Leibniz; use equality
+to_max_prefix_list_included_L	Use toMaxPrefixList_inc_iff
+to_max_prefix_list_op_valid_L	Use toMaxPrefixList_op_valid
+max_prefix_listURF_contractive	Found by typeclass inference
+max_prefix_listRF_contractive	Found by typeclass inference
+natR	Use the (ℕ, +) Constant Core CMRA.
+nat_ra_mixin	Use the (ℕ, +) Constant Core CMRA.
+nat_op_instance	Use the (ℕ, +) Constant Core CMRA.
+nat_pcore_instance	Use the (ℕ, +) Constant Core CMRA.
+nat_valid_instance	Use the (ℕ, +) Constant Core CMRA.
+nat_validN_instance	Use the (ℕ, +) Constant Core CMRA.
+ZR	Use the (ℤ, +) Constant Core CMRA
+Z_ra_mixin	Use the (ℤ, +) Constant Core CMRA
+Z_op_instance	Use the (ℤ, +) Constant Core CMRA
+Z_pcore_instance	Use the (ℤ, +) Constant Core CMRA
+Z_valid_instance	Use the (ℤ, +) Constant Core CMRA
+Z_validN_instance	Use the (ℤ, +) Constant Core CMRA
+nat_cmra_discrete	Use the (ℕ, +) Constant Core instance.
+Z_cmra_discrete	Use the (ℤ, +) Constant Core instance.
+natUR	Use the (ℕ, +) Constant Core UCMRA.
+nat_ucmra_mixin	Use the (ℕ, +) Constant Core UCMRA.
+nat_unit_instance	Use the (ℕ, +) Constant Core UCMRA.
+ZUR	Use the (ℤ, +) Constant Core UCMRA.
+Z_ucmra_mixin	Use the (ℤ, +) Constant Core UCMRA.
+Z_unit_instance	Use the (ℤ, +) Constant Core UCMRA.
+nat_cancelable	Use the (ℕ, +) Constant Core instance.
+Z_cancelable	Use the (ℤ, +) Constant Core instance.
+max_natO	Use the (ℕ, max) Universal Core CMRA.
+max_natR	Use the (ℕ, max) Universal Core CMRA.
+max_nat_ra_mixin	Use the (ℕ, max) Universal Core CMRA.
+max_nat_op_instance	Use the (ℕ, max) Universal Core CMRA.
+max_nat_pcore_instance	Use the (ℕ, max) Universal Core CMRA.
+max_nat_valid_instance	Use the (ℕ, max) Universal Core CMRA.
+max_nat_validN_instance	Use the (ℕ, max) Universal Core CMRA.
+max_ZO	Use the (ℤ, max) Universal Core CMRA.
+max_ZR	Use the (ℤ, max) Universal Core CMRA.
+max_Z_ra_mixin	Use the (ℤ, max) Universal Core CMRA.
+max_Z_op_instance	Use the (ℤ, max) Universal Core CMRA.
+max_Z_pcore_instance	Use the (ℤ, max) Universal Core CMRA.
+max_Z_valid_instance	Use the (ℤ, max) Universal Core CMRA.
+max_Z_validN_instance	Use the (ℤ, max) Universal Core CMRA.
+min_natO	Use the (ℕ, max) Universal Core CMRA.
+min_natR	Use the (ℕ, max) Universal Core CMRA.
+min_nat_ra_mixin	Use the (ℕ, max) Universal Core CMRA.
+min_nat_op_instance	Use the (ℕ, max) Universal Core CMRA.
+min_nat_pcore_instance	Use the (ℕ, max) Universal Core CMRA.
+min_nat_valid_instance	Use the (ℕ, max) Universal Core CMRA.
+min_nat_validN_instance	Use the (ℕ, max) Universal Core CMRA.
+max_nat_cmra_discrete	Use the (ℕ, max) Universal Core instance.
+max_Z_cmra_discrete	Use the (ℤ, max) Universal Core instance.
+min_nat_cmra_discrete	Use the (ℕ, min) Universal Core instance.
+max_Z_cmra_total	Use the (ℤ, max) Universal Core instance.
+max_nat_core_id	Use the (ℕ, max) Universal Core instance.
+max_Z_core_id	Use the (ℤ, max) Universal Core instance.
+min_nat_core_id	Use the (ℕ, min) Universal Core instance.
+max_natUR	Use the (ℕ, max) Universal Core instance.
+max_nat_ucmra_mixin	Use the (ℕ, max) Universal Core instance.
+max_nat_unit_instance	Use the (ℕ, max) Universal Core instance.
+positiveR	Use (PNat, +) No Core CMRA.
+pos_ra_mixin	Use (PNat, +) No Core CMRA.
+pos_op_instance	Use (PNat, +) No Core CMRA.
+pos_pcore_instance	Use (PNat, +) No Core CMRA.
+pos_valid_instance	Use (PNat, +) No Core CMRA.
+pos_validN_instance	Use (PNat, +) No Core CMRA.
+pos_cmra_discrete	Use (PNat, +) No Core instance.
+pos_cancelable	Use (PNat, +) No Core instance.
+pos_id_free	Use (PNat, +) No Core instance.
+mra_equiv	Use equality.
+mra_equiv_equiv	Use equality.
+mra_valid	Replaced by the `Valid` field of the CMRA instance.
+mra_validN	Replaced by the `ValidN` field of the CMRA instance.
+mra_op	Replaced by the `op` field of the CMRA instance.
+mra_pcore	Replaced by the `pcore` field of the CMRA instance.
+mraR	Use Mra.
+mra_unit	Replaced by the `unit` field of UCMRA instance.
+mraUR	Use Mra.
+reservation_map_ofe_mixin	Not needed
+reservation_map_equiv	Part of OFE instance
+reservation_map_dist	Part of OFE instance
+ReservationMap_proper	Derivable using NonExpansive.eqv
+reservation_map_data_proj_proper	Derivable using NonExpansive.eqv
+reservation_map_data_proper	Derivable using NonExpansive.eqv
+reservation_map_valid_eq	Definitional unfolding of Valid
+reservation_map_validN_eq	Definitional unfolding of ValidN
+reservation_map_cmra_mixin	Not needed
+reservation_map_ucmra_mixin	Not needed
+reservation_mapR	Derivable using UCMRA
+reservation_map_empty_instance	Part of UORA instance
+ufracO	Use UFrac type with typeclass inference
+ufrac_op_instance	Use CMRA instance
+ufrac_pcore_instance	Use CMRA instance
+ufrac_valid_instance	Use CMRA instance
+ufrac_ra_mixin	Use CMRA instance
+vecO	Use Vector
+vec_equiv	OFE is Leibniz; use equality
+vec_dist	Local Dist instance; folded into Lean's OFE (Vector α n) instance.
+vcons_proper	OFE is Leibniz; use equality
+vlookup_proper	OFE is Leibniz; use equality
+vec_to_list_proper	OFE is Leibniz; use equality
+vec_map	Use Vector.map
+bi_ofeO	No coercion required in Lean, use BI.toCOFE.toOFE instead
+bi.pure_ne	No Proper type class in Lean
+bi_rewrite_relation	Rocq-specific setoid-rewriting infrastructure
+BiPureForall	BIPureForall is provable for all BIs using classical logic, see pure_forall_2
+bi.entails_proper	Derivable from _ne with NonExpansive.eqv.
+bi.equiv_entails_2	Use the BiEntails constructor directly
+bi.and_proper	Derivable from _ne with NonExpansive.eqv.
+bi.or_proper	Derivable from _ne with NonExpansive.eqv.
+bi.impl_proper	Derivable from _ne with NonExpansive.eqv
+bi.forall_proper	Derivable from _ne with NonExpansive.eqv.
+bi.exist_proper	Derivable from _ne with NonExpansive.eqv.
+bi.and_mono'	Use and_mono
+bi.and_flip_mono'	Use and_mono
+bi.or_flip_mono'	Use or_mono
+bi.or_mono'	Use or_mono
+bi.impl_flip_mono'	Use imp_mono
+bi.impl_mono'	Use imp_mono
+bi.forall_flip_mono'	Use forall_mono
+bi.forall_mono'	Use forall_mono
+bi.exist_flip_mono'	Use exists_mono
+bi.exist_mono'	Use exists_mono
+bi.sep_flip_mono'	Use _mono.
+bi.sep_mono'	Use _mono.
+bi.sep_proper	Derivable from _ne with NonExpansive.eqv.
+bi.wand_flip_mono'	Use _mono.
+bi.wand_mono'	Use _mono.
+bi.wand_proper	Derivable from _ne with NonExpansive.eqv.
+bi.iff_proper	Derivable from _ne with NonExpansive.eqv.
+bi.wand_iff_proper	Derivable from _ne with NonExpansive.eqv.
+bi.pure_mono'	Use pure_mono.
+bi.pure_proper	Derivable from _ne with NonExpansive.eqv.
+bi.pure_flip_mono	No Proper type class in Lean. Use pure_mono directly.
+bi.pure_impl_1	Proven as pure_imp.1
+bi.pure_impl_2	Proven as pure_imp.2
+bi.pure_forall_1	Proven as pure_forall.1
+bi.bi_pure_forall_em	Do not need BiPureForall in Lean
+bi.affinely_flip_mono'	Use _mono.
+bi.affinely_mono'	Use _mono.
+bi.affinely_proper	Derivable from _ne with NonExpansive.eqv.
+bi.Affine_proper	Derivable from _ne with NonExpansive.eqv.
+bi.absorbingly_flip_mono'	Use _mono.
+bi.absorbingly_mono'	Use _mono.
+bi.absorbingly_proper	Derivable from _ne with NonExpansive.eqv.
+bi.Absorbing_proper	Derivable from _ne with NonExpansive.eqv.
+bi.persistently_flip_mono'	Use _mono.
+bi.persistently_mono'	Use _mono.
+bi.persistently_proper	Derivable from _ne with NonExpansive.eqv.
+bi.Persistent_proper	Derivable from _ne with NonExpansive.eqv.
+bi.persistently_idemp_1	Use `persistently_idem.mp`.
+bi.intuitionistically_flip_mono'	Use _mono.
+bi.intuitionistically_mono'	Use _mono.
+bi.intuitionistically_proper	Derivable from _ne with NonExpansive.eqv.
+bi.affinely_if_flip_mono'	Use _mono.
+bi.affinely_if_mono'	Use _mono.
+bi.affinely_if_proper	Derivable from _ne with NonExpansive.eqv.
+bi.absorbingly_if_flip_mono'	Use _mono.
+bi.absorbingly_if_mono'	Use _mono.
+bi.absorbingly_if_proper	Derivable from _ne with NonExpansive.eqv.
+bi.persistently_if_flip_mono'	Use _mono.
+bi.persistently_if_mono'	Use _mono.
+bi.persistently_if_proper	Derivable from _ne with NonExpansive.eqv.
+bi.intuitionistically_if_flip_mono'	Use _mono.
+bi.intuitionistically_if_mono'	Use _mono.
+bi.intuitionistically_if_proper	Derivable from _ne with NonExpansive.eqv.
+bi.persistent_persistently_2	Use `Persistent.persistent`.
+bi.equiv_entails_1_1	Use `BiEntails.mp`.
+bi.equiv_entails_1_2	Use `BiEntails.mpr`.
+bi.bi_emp_valid_proper	Derivable from _ne with NonExpansive.eqv.
+bi.later_mono'	Use later_mono.
+bi.later_flip_mono'	Use later_mono.
+bi.later_proper	Derivable from later_ne with NonExpansive.eqv
+bi.laterN_iter	laterN in Lean is defined using Nat.repeat directly
+bi.laterN_mono'	Use laterN_mono.
+bi.laterN_flip_mono'	Use laterN_mono.
+bi.laterN_proper	Derivable from laterN_ne with NonExpansive.eqv
+bi.except_0_mono'	Use except0_mono.
+bi.except_0_flip_mono'	Use except0_mono
+bi.except_0_proper	Derivable from except0_ne with NonExpansive.eqv
+bi.only_0_mono'	No Proper type class in Lean
+bi.only_0_flip_mono'	No Proper type class in Lean
+bi.only_0_proper	No Proper type class in Lean
+bi.Timeless_proper	Derivable from the BI structure; Timeless is preserved under ⊣⊢.
+siProp_pure_def	Not needed in Lean.
+siProp_pure_aux	Not needed in Lean.
+siProp_pure_unseal	Not needed in Lean.
+siProp_and_def	Not needed in Lean.
+siProp_and_aux	Not needed in Lean.
+siProp_and_unseal	Not needed in Lean.
+siProp_or_def	Not needed in Lean.
+siProp_or_aux	Not needed in Lean.
+siProp_or_unseal	Not needed in Lean.
+siProp_impl_def	Not needed in Lean.
+siProp_impl_aux	Not needed in Lean.
+siProp_impl_unseal	Not needed in Lean.
+siProp_forall_def	Not needed in Lean.
+siProp_forall_aux	Not needed in Lean.
+siProp_forall_unseal	Not needed in Lean.
+siProp_exist_def	Not needed in Lean.
+siProp_exist_aux	Not needed in Lean.
+siProp_exist_unseal	Not needed in Lean.
+siProp_later_def	Not needed in Lean.
+siProp_later_aux	Not needed in Lean.
+siProp_later_unseal	Not needed in Lean.
+siProp_equiv'	OFE is Leibniz; use equality.
+siProp_equiv	OFE is Leibniz; use equality.
+siProp_dist'	Inlined in the `OFE` construction.
+siProp_dist	Inlined in the `OFE` construction.
+siProp_ofe_mixin	Not needed in Lean.
+siProp_compl	Included in IsCOFE instance.
+siProp_emp	Included in BIBase instance.
+siProp_sep	Included in BIBase instance.
+siProp_wand	Included in BIBase instance.
+siProp_persistently	Included in BIBase instance.
+siProp_pure_forall	Not necessary due to classical logic, see BiPureForall.
+siProp_primitive.pure_forall_2	Not necessary due to classical logic, see BiPureForall.
+siProp_bi_later_mixin	Not needed in Lean.
+siProp_bi_mixin	Not needed in Lean.
+siProp_bi_persistently_mixin	Not needed in Lean.
+siProp.siProp_and_unseal	Not needed in Lean.
+siProp.siProp_cmra_valid_unseal	Not needed in Lean.
+siProp.siProp_emp_unseal	Not needed in Lean.
+siProp.siProp_exist_unseal	Not needed in Lean.
+siProp.siProp_forall_unseal	Not needed in Lean.
+siProp.siProp_impl_unseal	Not needed in Lean.
+siProp.siProp_internal_eq_unseal	Not needed in Lean.
+siProp.siProp_later_unseal	Not needed in Lean.
+siProp.siProp_or_unseal	Not needed in Lean.
+siProp.siProp_persistently_unseal	Not needed in Lean.
+siProp.siProp_pure_unseal	Not needed in Lean.
+siProp.siProp_sep_unseal	Not needed in Lean.
+siProp.siProp_unseal	Not needed in Lean.
+siProp.siProp_wand_unseal	Not needed in Lean.
+siProp_primitive.siProp_unseal	Not needed in Lean.
+siProp_internal_eq_def	Not needed in Lean.
+siProp_internal_eq_aux	Not needed in Lean.
+siProp_internal_eq_unseal	Not needed in Lean.
+siProp_cmra_valid_def	Not needed in Lean.
+siProp_cmra_valid_aux	Not needed in Lean.
+siProp_cmra_valid_unseal	Not needed in Lean.
+SbiMixin	Uses the Sbi typeclass.
+SbiPropExtMixin	Included in Sbi.
+sbi_prop_ext_mixin	Included in Sbi.
+siprop_sbi_mixin	Included in Sbi instance construction.
+siprop_sbi_prop_ext_mixin	Included in Sbi instance construction.
+si_pure_mono'	Use siPure_mono.
+si_pure_flip_mono'	Use siPure_mono.
+si_emp_valid_proper	Derivable from siEmpValid_ne with NonExpansive.eqv.
+si_emp_valid_mono'	Use siEmpValid_mono.
+si_emp_valid_flip_mono'	Use siEmpValid_mono.
+big_sepL_mono'	Use BigSepL.bigSepL_mono directly.
+big_sepL2_mono'	Use BigSepL2.bigSepL2_mono directly.
+big_sepL2_ne'	bigSepL2 is preserved under ≡ by nonexpansivity.
+big_sepL2_proper'	bigSepL2 is preserved under ⊣⊢.
+big_sepM2_aux	Not needed
+big_sepM2_unseal	Not needed
+internal_eq_proper	Derivable from internal_eq_ne with NonExpansive.eqv
+plainly_mono'	Use plainly_mono.
+plainly_flip_mono'	Use plainly_mono.
+plainly_proper	Derivable from plainly_ne with NonExpansive.eqv
+plainly_if_mono'	Use plainly_if_mono.
+plainly_if_flip_mono'	Use plainly_if_mono.
+plainly_if_proper	Derivable from plainly_if_ne with NonExpansive.eqv
+Plain_proper	Derivable from BI.
+prop_ext_2	Subsumed by `prop_ext_symm`
+internal_cmra_valid_proper	Derivable from internalCmraValid_ne with NonExpansive.eqv
+internal_included_proper	Derivable from internalCmraIncluded_ne with NonExpansive.eqv
+sbi_unfold_tceq	Only needed for the Rocq `Hint Extern` that translates `match`.
+to_dfrac_agree_proper	Derivable from mk_ne with NonExpansive.eqv
+dfrac_agree_op_valid_L	Use op_valid
+dfrac_agree_included_L	Use included
+frac_agree_op_valid_L	Use op_valid
+frac_agree_included_L	Use included
+dfrac_agreeRF_contractive	Found by typeclass inference
+excl_auth_auth_proper	Derivable from auth_ne with NonExpansive.eqv
+excl_auth_frag_proper	Derivable from frag_ne with NonExpansive.eqv
+excl_auth_agree_L	Use agree
+excl_authURF_contractive	Found by typeclass inference
+excl_authRF_contractive	Found by typeclass inference
+BiBUpdMixin	Included in BIUpdate typeclass.
+BiFUpdMixin	Included in BIFUpdate typeclass.
+bupd_mono'	Use bupd_mono.
+bupd_flip_mono'	Use bupd_mono.
+bupd_proper	Derivable from bupd_ne with NonExpansive.eqv
+fupd_mono'	Use fupd_mono.
+fupd_flip_mono'	Use fupd_mono.
+fupd_proper	Derivable from BIFUpdate.ne with NonExpansive.eqv
+step_fupdN_proper	Derivable from step_fupdN_ne with NonExpansive.eqv
+step_fupdN_mono'	Use step_fupdN_mono.
+step_fupdN_flip_mono	Use step_fupdN_mono.
+BiEmbedMixin	Use the BiEmbed type class.
+embed_proper	iris-lean has no setoid `Proper` instances; `embed_congr` is the `≡`-respecting lemma.
+embed_flip_mono	iris-lean has no setoid `Proper` instances; covered by `embed_mono`.
+embed_embedding_mixin	Subsumed by embedBiEmbed.
+BiLaterCreditsMixin	Included in BILaterCredits typeclass.
+lc_split	Defined in the `BILaterCredits` class.
+lc_timeless	Defined in the `BILaterCredits` class.
+lc_0_persistent	Defined in the `BILaterCredits` class.
+lc_0_affine	Defined in the `BILaterCredits` class.
+monPred_ofe_mixin	Rocq mixin record; subsumed by the OFE instance.
+sig_monPred_proper	OFE is Leibniz; use equality
+monPred_sig_proper	OFE is Leibniz; use equality
+monPred_defs.monPred_emp_def	Rocq unsealed definition body; use MonPred.emp.
+monPred_defs.monPred_emp_aux	Rocq sealing auxiliary definition.
+monPred_defs.monPred_emp_unseal	Rocq unsealing lemma.
+monPred_emp_unseal	Rocq unsealing lemma.
+monPred_emp_unfold	Rocq unfold lemma; Lean definitions are transparent.
+monPred_defs.monPred_pure_def	Rocq unsealed definition body; use MonPred.pure.
+monPred_defs.monPred_pure_aux	Rocq sealing auxiliary definition.
+monPred_defs.monPred_pure_unseal	Rocq unsealing lemma.
+monPred_pure_unseal	Rocq unsealing lemma.
+monPred_pure_unfold	Rocq unfold lemma; Lean definitions are transparent.
+monPred_defs.monPred_and_def	Rocq unsealed definition body; use MonPred.and.
+monPred_defs.monPred_and_aux	Rocq sealing auxiliary definition.
+monPred_defs.monPred_and_unseal	Rocq unsealing lemma.
+monPred_and_unseal	Rocq unsealing lemma.
+monPred_defs.monPred_or_def	Rocq unsealed definition body; use MonPred.or.
+monPred_defs.monPred_or_aux	Rocq sealing auxiliary definition.
+monPred_defs.monPred_or_unseal	Rocq unsealing lemma.
+monPred_or_unseal	Rocq unsealing lemma.
+monPred_defs.monPred_impl_def	Rocq unsealed definition body; use MonPred.imp.
+monPred_defs.monPred_impl_aux	Rocq sealing auxiliary definition.
+monPred_defs.monPred_impl_unseal	Rocq unsealing lemma.
+monPred_impl_unseal	Rocq unsealing lemma.
+monPred_defs.monPred_forall_def	Rocq unsealed definition body; use MonPred.sForall.
+monPred_defs.monPred_forall_aux	Rocq sealing auxiliary definition.
+monPred_defs.monPred_forall_unseal	Rocq unsealing lemma.
+monPred_forall_unseal	Rocq unsealing lemma.
+monPred_defs.monPred_exist_def	Rocq unsealed definition body; use MonPred.sExists.
+monPred_defs.monPred_exist_aux	Rocq sealing auxiliary definition.
+monPred_defs.monPred_exist_unseal	Rocq unsealing lemma.
+monPred_exist_unseal	Rocq unsealing lemma.
+monPred_defs.monPred_sep_def	Rocq unsealed definition body; use MonPred.sep.
+monPred_defs.monPred_sep_aux	Rocq sealing auxiliary definition.
+monPred_defs.monPred_sep_unseal	Rocq unsealing lemma.
+monPred_sep_unseal	Rocq unsealing lemma.
+monPred_defs.monPred_wand_def	Rocq unsealed definition body; use MonPred.wand.
+monPred_defs.monPred_wand_aux	Rocq sealing auxiliary definition.
+monPred_defs.monPred_wand_unseal	Rocq unsealing lemma.
+monPred_wand_unseal	Rocq unsealing lemma.
+monPred_defs.monPred_persistently_def	Rocq unsealed definition body; use MonPred.persistently.
+monPred_defs.monPred_persistently_aux	Rocq sealing auxiliary definition.
+monPred_defs.monPred_persistently_unseal	Rocq unsealing lemma.
+monPred_persistently_unseal	Rocq unsealing lemma.
+monPred_defs.monPred_later_def	Rocq unsealed definition body; use MonPred.later.
+monPred_defs.monPred_later_aux	Rocq sealing auxiliary definition.
+monPred_defs.monPred_later_unseal	Rocq unsealing lemma.
+monPred_later_unseal	Rocq unsealing lemma.
+monPred_defs.monPred_in_def	Rocq unsealed definition body; use MonPred.monPred_in.
+monPred_defs.monPred_in_aux	Rocq sealing auxiliary definition.
+monPred_defs.monPred_in_unseal	Rocq unsealing lemma.
+monPred_defs.monPred_embed_def	Rocq unsealed definition body; use MonPred.embed.
+monPred_defs.monPred_embed_aux	Rocq sealing auxiliary definition.
+monPred_defs.monPred_embed_unseal	Rocq unsealing lemma.
+monPred_embed_unseal	Rocq unsealing lemma.
+monPred_defs.monPred_objectively_def	Rocq unsealed definition body; use <obj>.
+monPred_defs.monPred_objectively_aux	Rocq sealing auxiliary definition.
+monPred_defs.monPred_objectively_unseal	Rocq unsealing lemma.
+monPred_objectively_unfold	Rocq unfold lemma; Lean definitions are transparent.
+monPred_defs.monPred_subjectively_def	Rocq unsealed definition body; use MonPred.subjectively.
+monPred_defs.monPred_subjectively_aux	Rocq sealing auxiliary definition.
+monPred_defs.monPred_subjectively_unseal	Rocq unsealing lemma.
+monPred_subjectively_unfold	Rocq unfold lemma; Lean definitions are transparent.
+monPred_at_equiv	OFE is Leibniz; use equality
+monPred_dist	Covered by dist_at.
+monPred_dist'	Covered by dist_at.
+monPred_equiv	Covered by equiv_at.
+monPred_equiv'	Covered by equiv_at.
+monPred_unseal	Rocq unsealing command.
+monPred_unseal_bi	Rocq unsealing command.
+monPred_defs.monPred_unseal	Rocq unsealing lemma.
+monPred_bi_mixin	Rocq mixin record; subsumed by monPredI.
+monPred_bi_persistently_mixin	Rocq mixin record; subsumed by monPredI.
+monPred_bi_later_mixin	Rocq mixin record; subsumed by monPredI.
+monPred_bi_pure_forall	BIPureForall is provable for all BIs classically; see pure_forall_2.
+monPred_embedding_mixin	Rocq mixin record; subsumed by the BiEmbed instance.
+monPred_defs.monPred_bupd_def	Rocq unsealed definition body; use MonPred.bupd.
+monPred_defs.monPred_bupd_aux	Rocq sealing auxiliary definition.
+monPred_defs.monPred_bupd_unseal	Rocq unsealing lemma.
+monPred_bupd_unseal	Rocq unsealing lemma.
+monPred_bupd_mixin	Rocq mixin record; subsumed by the BIUpdate instance.
+monPred_defs.monPred_fupd_def	Rocq unsealed definition body; use MonPred.fupd.
+monPred_defs.monPred_fupd_aux	Rocq sealing auxiliary definition.
+monPred_defs.monPred_fupd_unseal	Rocq unsealing lemma.
+monPred_fupd_unseal	Rocq unsealing lemma.
+monPred_fupd_mixin	Rocq mixin record; subsumed by the BIFUpdate instance.
+monPred_at_proper	Use monPred_at_ne / monPred_at_mono.
+monPred_in_proper	Use monPred_in_mono.
+monPred_defs.monPred_lc_def	Not needed
+monPred_defs.monPred_lc_aux	Not needed
+monPred_defs.monPred_lc_unseal	Not needed
+monPred_lc_unseal	Not needed
+monPred_lc_mixin	Subsumed by the BILaterCredits instance.
+monPred_objectively_mono'	Use monPred_objectively_mono.
+monPred_objectively_flip_mono'	Use monPred_objectively_mono.
+monPred_objectively_proper	Use monPred_objectively_ne.
+monPred_subjectively_mono'	Use monPred_subjectively_mono.
+monPred_subjectively_flip_mono'	Use monPred_subjectively_mono.
+monPred_subjectively_proper	Use monPred_subjectively_ne.
+monPred_defs.monPred_si_pure_def	Rocq unsealed definition body; use SiPure.siPure.
+monPred_defs.monPred_si_pure_aux	Rocq sealing auxiliary definition.
+monPred_defs.monPred_si_pure_unseal	Rocq unsealing lemma.
+monPred_si_pure_unseal	Rocq unsealing lemma.
+monPred_defs.monPred_si_emp_valid_def	Rocq unsealed definition body; use SiEmpValid.siEmpValid.
+monPred_defs.monPred_si_emp_valid_aux	Rocq sealing auxiliary definition.
+monPred_defs.monPred_si_emp_valid_unseal	Rocq unsealing lemma.
+monPred_si_emp_valid_unseal	Rocq unsealing lemma.
+monPred_sbi_mixin	Rocq mixin record; subsumed by the Sbi instance.
+monPred_sbi_prop_ext_mixin	Rocq mixin record; subsumed by the Sbi instance.
+bi_tforall_proper	Use `tforall_congr`.
+bi_texist_proper	Use `texist_congr`.
+modality_mono'	No Proper type class in Lean, use rw_mono_rule instead
+modality_flip_mono'	No Proper type class in Lean, use rw_mono_rule instead
+modality_proper	No Proper type class in Lean, use rw_mono_rule instead
+modality_intuitionistic_transform	Handled by simplifying action_spec
+modality_and_transform	Handled by simplifying action_spec
+modality_spatial_transform	Handled by simplifying action_spec
+modality_spatial_clear	Handled by simplifying action_spec
+modality_and_forall	Handled by simplifying action_spec
+modality_intuitionistic_forall	Handled by simplifying action_spec
+modality_intuitionistic_id	Handled by simplifying action_spec
+modality_spatial_forall	Handled by simplifying action_spec
+modality_spatial_id	Handled by simplifying action_spec
+modality_intuitionistic_forall_big_and	Not necessary due to different env representation
+modality_intuitionistic_id_big_and	Not necessary due to different env representation
+modality_spatial_forall_big_sep	Not necessary due to different env representation
+IntoWand'	the `matching` mode of `IntoWand` subsumes it
+into_pureT_hint	IntoPureT is not necessary in Lean
+from_pureT_hint	FromPureT is not necessary in Lean
+MaybeCombineSepAs	No need for progress_indicator
+progress_indicator	No longer required as it is only used by the type class MaybeCombineSepAs
+maybe_combine_sep_as_combine_sep_as	No longer required along with MaybeCombineSepAs
+CombineSepsAs	Iteration is done directly within the metaprogram in Lean
+CombineSepsAsGives	Iteration is done directly within the metaprogram in Lean
+IntoEmpValid	Not needed as recursion is handled directly by metaprogramming
+AffineEnv	Environment-related type classes are not needed as Expr.lean (Hyps) provides the infrastructure
+IntoModalIntuitionisticEnv	Environment-related definitions are not needed as Expr.lean (Hyps) provides the infrastructure
+IntoModalSpatialEnv	Environment-related definitions are not needed as Expr.lean (Hyps) provides the infrastructure
+MaybeIntoLaterNEnvs	Environment-related type classes are not needed as Expr.lean (Hyps) provides the infrastructure
+TransformIntuitionisticEnv	Environment-related type classes are not needed as Expr.lean (Hyps) provides the infrastructure
+TransformSpatialEnv	Environment-related type classes are not needed as Expr.lean (Hyps) provides the infrastructure
+transform_intuitionistic_env_nil	Type class IntoModalIntuitionisticEnv is not needed in Lean
+transform_intuitionistic_env_snoc	Type class IntoModalIntuitionisticEnv is not needed in Lean
+transform_intuitionistic_env_snoc_not	Type IntoModalIntuitionisticEnv class is not needed in Lean
+transform_spatial_env_nil	Type class TransformSpatialEnv is not needed in Lean
+transform_spatial_env_snoc	Type class TransformSpatialEnv is not needed in Lean
+transform_spatial_env_snoc_not	Type class TransformSpatialEnv is not needed in Lean
+affine_env_bi	Type class AffineEnv is not needed in Lean
+affine_env_nil	Type class AffineEnv is not needed in Lean
+affine_env_snoc	Type class AffineEnv is not needed in Lean
+affine_env_spatial	Type class AffineEnv is not needed in Lean
+into_laterN_env_sound	Environment-related theorem not relevant in Lean
+into_laterN_envs	Environment-related type class instance not relevant in Lean
+elim_inv_tc_opaque	No tc_opaque in Lean
+elim_modal_tc_opaque	No tc_opaque in Lean
+from_and_tc_opaque	No tc_opaque in Lean
+from_exist_tc_opaque	No tc_opaque in Lean
+from_forall_tc_opaque	No tc_opaque in Lean
+from_modal_tc_opaque	No tc_opaque in Lean
+from_or_tc_opaque	No tc_opaque in Lean
+from_pure_tc_opaque	No tc_opaque in Lean
+from_sep_tc_opaque	No tc_opaque in Lean
+from_wand_tc_opaque	No tc_opaque in Lean
+into_and_tc_opaque	No tc_opaque in Lean
+into_exist_tc_opaque	No tc_opaque in Lean
+into_forall_tc_opaque	No tc_opaque in Lean
+into_inv_tc_opaque	No tc_opaque in Lean
+into_or_tc_opaque	No tc_opaque in Lean
+into_pure_tc_opaque	No tc_opaque in Lean
+into_sep_tc_opaque	No tc_opaque in Lean
+into_wand_tc_opaque	No tc_opaque in Lean
+tac_accu	Using infrastructure provided by Expr.lean to build the proof
+spec_pat.stack_item	Not necessary in Lean, functionality provided by SpecPat.parse
+spec_pat.parse_go	Not necessary in Lean, functionality provided by SpecPat.parse
+spec_pat.parse_goal	Not necessary in Lean, functionality provided by SpecPat.parse
+spec_pat.close	Not necessary in Lean, functionality provided by SpecPat.parse
+spec_pat.close_ident	Not necessary in Lean, functionality provided by SpecPat.parse
+tac_start	Functionality already handled by ProofModeM infrastructure
+tac_stop	Functionality already handled by ProofModeM infrastructure
+sel_pat.parse_go	Not necessary in Lean, functionality provided by SelPat.parseOne
+sel_pat_pure	Not necessary in Lean, unused function in Rocq
+tac_unlock	The definition locked is not used in Lean
+tac_unlock_True	The definition locked is not used in Lean
+tac_unlock_emp	The definition locked is not used in Lean
+tac_specialize_frame	Not needed as there is no locked in Lean
+tac_specialize_intuitionistic_helper	Functionality provided by Expr.lean infrastructure
+tac_specialize_intuitionistic_helper_done	Functionality provided by Expr.lean infrastructure
+tac_pose_proof_hyp	not needed as Expr.lean already provides the infrastructure
+into_emp_valid_forall	Type class IntoEmpValid not needed in Lean
+into_emp_valid_here	Type class IntoEmpValid not needed in Lean
+into_emp_valid_impl	Type class IntoEmpValid not needed in Lean
+into_emp_valid_proj	Type class IntoEmpValid not needed in Lean
+into_emp_valid_tforall	Type class IntoEmpValid not needed in Lean
+tac_assumption_rocq	iAssumptionCoq is not ported to Lean
+tac_emp_intro	Not necessary as there is no AffineEnv type class in Lean
+tac_combine_as	icombine is implemented by iteration with CombineState
+tac_combine_gives	icombine is implemented by iteration with CombineState
+combine_seps_gives_of_envs	icombine is implemented by iteration with CombineState
+combine_seps_as_from_as_gives	icombine is implemented by iteration with CombineState
+combine_seps_as_gives_nil	icombine is implemented by iteration with CombineState
+combine_seps_as_gives_singleton	icombine is implemented by iteration with CombineState
+combine_seps_gives_cons	icombine is implemented by iteration with CombineState
+combine_seps_gives_of_envs	icombine is implemented by iteration with CombineState
+tac_eval_in	ieval is implemented by iteration using EvalState
+tac_eval	ieval is implemented by iteration using EvalState
+gallina_ident	Not necessary in Lean, reusing rcases patterns directly
+intro_pat.big_conj	Not necessary in Lean, functionality provided by IntroPat.parse
+intro_pat.close	Not necessary in Lean, functionality provided by IntroPat.parse
+intro_pat.close_conj_list	Not necessary in Lean, functionality provided by IntroPat.parse
+intro_pat.close_list	Not necessary in Lean, functionality provided by IntroPat.parse
+intro_pat.parse	Not necessary in Lean, functionality provided by IntroPat.parse
+intro_pat.parse_clear	Not necessary in Lean, functionality provided by IntroPat.parse
+intro_pat.parse_go	Not necessary in Lean, functionality provided by IntroPat.parse
+intro_pat.stack_item	Not necessary in Lean, functionality provided by IntroPat.parse
+tac_wand_intro_drop	Functionality shared with the case destruction pattern for clearing
+tac_löb	No need for a dedicated theorem as iRevertIntro is used
+tac_rename	No needed as Expr.lean provides the infrastructure
+into_wand_wand'	Subsumed by the `WandMode` parameter of `IntoWand`
+into_wand_impl'	Subsumed by the `WandMode` parameter of `IntoWand`
+into_wand_wandM'	Subsumed by the `WandMode` parameter of `IntoWand`
+into_ih_Forall	List.Forall does not exist in the core Lean libraries, and ∀ x ∈ l, p x is used instead
+frame_exist_helper	Logic already handled in the metaprogram frameExist
+GatherEvarsEq	Rocq-specific telescope infrastructure not needed in the Lean metaprogram
+TCCbnTele	Rocq-specific telescope infrastructure not needed in the Lean metaprogram
+combine_sep_lc_S_l	Not necessary in Lean as it is more common to use +1 instead of .succ
+into_except_0_monPred_at_bwd	Backward direction for IntoExcept0 not supported
+into_wand_wand'_monPred	Subsumed by the `WandMode` parameter of `IntoWand`
+into_wand_impl'_monPred	Subsumed by the `WandMode` parameter of `IntoWand`
+bupd_alt_proper	OFE is Leibniz; use equality
+bupd_alt_mono'	Use BUpdPlain_mono.
+bupd_alt_flip_mono'	Use BUpdPlain_mono.
+uPred.uPred_pure_unseal	`UPred.pure` is defined directly without `seal`/`unseal`.
+uPred.uPred_si_pure_unseal	`UPred.uPredSiPure` is unsealed in Lean.
+uPred.uPred_si_emp_valid_unseal	`UPred.uPredSiEmpValid` is unsealed in Lean.
+uPred_and_unseal	`UPred.and` is defined directly without `seal`/`unseal`.
+uPred_and_def	`UPred.and` is defined directly without `seal`/`unseal`.
+uPred_and_aux	`UPred.and` is defined directly without `seal`/`unseal`.
+uPred_or_unseal	`UPred.or` is defined directly without `seal`/`unseal`.
+uPred_or_def	`UPred.or` is defined directly without `seal`/`unseal`.
+uPred_or_aux	`UPred.or` is defined directly without `seal`/`unseal`.
+uPred_impl_unseal	`UPred.imp` is defined directly without `seal`/`unseal`.
+uPred_impl_def	`UPred.imp` is defined directly without `seal`/`unseal`.
+uPred_impl_aux	`UPred.imp` is defined directly without `seal`/`unseal`.
+uPred_forall_unseal	`UPred.sForall` is defined directly without `seal`/`unseal`.
+uPred_forall_def	`UPred.sForall` is defined directly without `seal`/`unseal`.
+uPred_forall_aux	`UPred.sForall` is defined directly without `seal`/`unseal`.
+uPred_exist_unseal	`UPred.sExists` is defined directly without `seal`/`unseal`.
+uPred_exist_def	`UPred.sExists` is defined directly without `seal`/`unseal`.
+uPred_exist_aux	`UPred.sExists` is defined directly without `seal`/`unseal`.
+uPred_sep_unseal	`UPred.sep` is defined directly without `seal`/`unseal`.
+uPred_sep_aux	`UPred.sep` is defined directly without `seal`/`unseal`.
+uPred_sep_def	`UPred.sep` is defined directly without `seal`/`unseal`.
+uPred_wand_unseal	`UPred.wand` is defined directly without `seal`/`unseal`.
+uPred_wand_aux	`UPred.wand` is defined directly without `seal`/`unseal`.
+uPred_wand_def	`UPred.wand` is defined directly without `seal`/`unseal`.
+uPred_persistently_unseal	`UPred.persistently` is defined directly without `seal`/`unseal`.
+uPred_persistently_def	`UPred.persistently` is defined directly without `seal`/`unseal`.
+uPred_persistently_aux	`UPred.persistently` is defined directly without `seal`/`unseal`.
+uPred_later_unseal	`UPred.later` is defined directly without `seal`/`unseal`.
+uPred_later_def	`UPred.later` is defined directly without `seal`/`unseal`.
+uPred_later_aux	`UPred.later` is defined directly without `seal`/`unseal`.
+uPred_ownM_unseal	`UPred.ownM` is defined directly without `seal`/`unseal`.
+uPred_ownM_def	`UPred.ownM` is defined directly without `seal`/`unseal`.
+uPred_ownM_aux	`UPred.ownM` is defined directly without `seal`/`unseal`.
+uPred_bupd_unseal	`UPred.bupd` is defined directly without `seal`/`unseal`.
+uPred_bupd_def	`UPred.bupd` is defined directly without `seal`/`unseal`.
+uPred_bupd_aux	`UPred.bupd` is defined directly without `seal`/`unseal`.
+uPred.uPred_emp_unseal	Connectives are defined directly without `seal`/`unseal`.
+uPred.uPred_pure_unseal	Connectives are defined directly without `seal`/`unseal`.
+uPred.uPred_si_pure_unseal	Connectives are defined directly without `seal`/`unseal`.
+uPred.uPred_si_emp_valid_unseal	Connectives are defined directly without `seal`/`unseal`.
+uPred.uPred_and_unseal	Connectives are defined directly without `seal`/`unseal`.
+uPred.uPred_or_unseal	Connectives are defined directly without `seal`/`unseal`.
+uPred.uPred_impl_unseal	Connectives are defined directly without `seal`/`unseal`.
+uPred.uPred_forall_unseal	Connectives are defined directly without `seal`/`unseal`.
+uPred.uPred_exist_unseal	Connectives are defined directly without `seal`/`unseal`.
+uPred.uPred_sep_unseal	Connectives are defined directly without `seal`/`unseal`.
+uPred.uPred_wand_unseal	Connectives are defined directly without `seal`/`unseal`.
+uPred.uPred_persistently_unseal	Connectives are defined directly without `seal`/`unseal`.
+uPred.uPred_later_unseal	Connectives are defined directly without `seal`/`unseal`.
+uPred.uPred_bupd_unseal	Connectives are defined directly without `seal`/`unseal`.
+uPred.uPred_unseal	No `Ltac unseal` rewrite is needed; nothing is sealed.
+uPred_primitive.uPred_unseal	No `Ltac unseal` rewrite is needed; nothing is sealed.
+pure_ne	Direct consequence of propext
+pure_intro	Inlined in `uPredI` construction
+pure_elim'	Inlined in `uPredI` construction
+uPred_primitive.entails_anti_sym	Use `equiv_iff`
+uPred_primitive.equiv_entails	Use `equiv_iff`
+uPred_primitive.and_elim_l	Inlined in `uPredI` construction
+uPred_primitive.and_elim_r	Inlined in `uPredI` construction
+uPred_primitive.and_intro	Inlined in `uPredI` construction
+uPred_primitive.and_ne	Inlined in `uPredI` construction
+uPred_primitive.or_intro_l	Inlined in `uPredI` construction
+uPred_primitive.or_intro_r	Inlined in `uPredI` construction
+uPred_primitive.or_elim	Inlined in `uPredI` construction
+uPred_primitive.or_ne	Inlined in `uPredI` construction
+uPred_primitive.impl_elim_l'	Inlined in `uPredI` construction
+uPred_primitive.impl_intro_r	Inlined in `uPredI` construction
+uPred_primitive.impl_ne	Inlined in `uPredI` construction
+uPred_primitive.sep_assoc'	Inlined in `uPredI` construction
+uPred_primitive.sep_comm'	Inlined in `uPredI` construction
+uPred_primitive.sep_mono	Inlined in `uPredI` construction
+uPred_primitive.sep_ne	Inlined in `uPredI` construction
+uPred_primitive.True_sep_1	Inlined in `uPredI` construction
+uPred_primitive.True_sep_2	Inlined in `uPredI` construction
+uPred_primitive.wand_elim_l'	Inlined in `uPredI` construction
+uPred_primitive.wand_intro_r	Inlined in `uPredI` construction
+uPred_primitive.wand_ne	Inlined in `uPredI` construction
+uPred_primitive.persistently_and_sep_l_1	Inlined in `uPredI` construction
+uPred_primitive.persistently_exist_1	Inlined in `uPredI` construction
+uPred_primitive.persistently_idemp_2	Inlined in `uPredI` construction
+uPred_primitive.persistently_mono	Inlined in `uPredI` construction
+uPred_primitive.exist_elim	Inlined in `uPredI` construction
+uPred_primitive.exist_intro	Inlined in `uPredI` construction
+uPred_primitive.exist_ne	Inlined in `uPredI` construction
+uPred_primitive.forall_elim	Inlined in `uPredI` construction
+uPred_primitive.forall_intro	Inlined in `uPredI` construction
+uPred_primitive.forall_ne	Inlined in `uPredI` construction
+uPred_primitive.later_intro	Inlined in `uPredI` construction
+uPred_primitive.later_mono	Inlined in `uPredI` construction
+uPred_primitive.later_sep_1	Inlined in `uPredI` construction
+uPred_primitive.later_sep_2	Inlined in `uPredI` construction
+uPred_primitive.later_persistently_1	Inlined in `uPredI` construction
+uPred_primitive.later_persistently_2	Inlined in `uPredI` construction
+uPred_primitive.later_exist_false	Inlined in `uPredI` construction
+uPred_primitive.later_false_em	Inlined in `uPredI` construction
+uPred_primitive.later_forall_2	Inlined in `uPredI` construction
+uPred_bi_mixin	Inlined in `uPredI` construction
+uPred_bi_later_mixin	Inlined in `uPredI` construction
+uPred_bi_persistently_mixin	Inlined in `uPredI` construction
+uPred_primitive.persistently_forall_2	Inlined in `BIPersistentlyForall` construction
+uPred_pure_forall	BiPureForall is not needed
+uPred_si_pure_aux	`UPred.uPredSiPure` is defined directly without `seal`/`unseal`.
+uPred_si_pure_unseal	`UPred.uPredSiPure` is defined directly without `seal`/`unseal`.
+uPred_si_pure_def	`UPred.uPredSiPure` is defined directly without `seal`/`unseal`.
+uPred_si_emp_valid_aux	`UPred.uPredSiEmpValid` is defined directly without `seal`/`unseal`.
+uPred_si_emp_valid_unseal	`UPred.uPredSiEmpValid` is defined directly without `seal`/`unseal`.
+uPred_si_emp_valid_def	`UPred.uPredSiEmpValid` is defined directly without `seal`/`unseal`.
+uPred_sbi_mixin	Inlined in uPred_sbi construction
+uPred_sbi_prop_ext_mixin	Inlined in uPred_sbi construction
+uPred_primitive.bupd_intro	Inlined in BIUpdate instance construction
+uPred_primitive.bupd_mono	Inlined in BIUpdate instance construction
+uPred_primitive.bupd_trans	Inlined in BIUpdate instance construction
+uPred_primitive.bupd_frame_r	Inlined in BIUpdate instance construction
+uPred_bupd_mixin	Inlined in BIUpdate instance construction
+uPred.ownM_proper	OFE is Leibniz; use equality
+subG_inG	Superseded by Lean's direct `ElemG` typeclass synthesis.
+own_def	`iOwn` is defined directly without `seal`/`unseal`.
+own_aux	`iOwn` is defined directly without `seal`/`unseal`.
+own_eq	`iOwn` is defined directly without `seal`/`unseal`.
+own_proper	OFE is Leibniz; use equality
+own_mono'	Use iOwn_mono.
+wsatGS.wsatΣ	Superseded by the `WsatGpreS` typeclass on `BundledGFunctors`.
+wsatGS.subG_wsatΣ	Superseded by Lean's direct `ElemG` typeclass synthesis.
+invariant_unfold_contractive	Only needed for ownI_contractive which is proved directly
+lcΣ	Superseded by the `LcGpreS` typeclass on `BundledGFunctors`.
+subG_lcΣ	Superseded by Lean's direct `ElemG` typeclass synthesis.
+uPred_lc_def	`uPred_lc` is defined directly without `seal`/`unseal`.
+uPred_lc_aux	`uPred_lc` is defined directly without `seal`/`unseal`.
+lc_supply_def	`lc_supply` is defined directly without `seal`/`unseal`.
+lc_supply_aux	`lc_supply` is defined directly without `seal`/`unseal`.
+lc_supply_unseal	`lc_supply` is defined directly without `seal`/`unseal`.
+uPred_lc_mixin	Included in the `uPred_bi_lc` instance.
+le_upd.le_upd_def	`le_upd` is defined directly without `seal`/`unseal`.
+le_upd.le_upd_aux	`le_upd` is defined directly without `seal`/`unseal`.
+le_upd.le_upd_unseal	`le_upd` is defined directly without `seal`/`unseal`.
+le_upd.le_upd_mono'	Subsumed by `le_upd_mono` (the `Proper` morphism form is not used in Lean).
+le_upd.le_upd_flip_mono'	Subsumed by `le_upd_mono` (the `Proper` morphism form is not used in Lean).
+le_upd.le_upd_equiv_proper	Subsumed by the NonExpansive instance `le_upd_ne`.
+le_upd.bi_bupd_mixin_le_upd	Only a safety check, not used
+le_upd.le_upd_finally_aux	Not needed
+le_upd.le_upd_finally_def	Not needed
+le_upd.le_upd_finally_unseal	Not needed
+le_upd.le_upd_finally_proper	Subsumed by the NonExpansive instance `le_upd_finally_ne`
+le_upd.le_upd_finally_mono'	Subsumed by `le_upd_finally_mono`
+le_upd.le_upd_finally_flip_mono'	Subsumed by `le_upd_finally_mono`
+invΣ	Superseded by the `InvGpreS` typeclass on `BundledGFunctors`.
+subG_invΣ	Superseded by Lean's direct `ElemG` typeclass synthesis.
+uPred_fupd_def	`uPred_fupd` is defined directly without `seal`/`unseal`.
+uPred_fupd_aux	`uPred_fupd` is defined directly without `seal`/`unseal`.
+uPred_fupd_unseal	`uPred_fupd` is defined directly without `seal`/`unseal`.
+uPred_fupd_mixin	The `BiFUpdMixin` laws are supplied directly when building `uPred_bi_fupd` below.
+fupd_finally_def	Not needed
+fupd_finally_aux	Not needed
+fupd_finally_unseal	Not needed
+fupd_finally_proper	Subsumed by the NonExpansive instance `fupd_finally_ne`
+fupd_finally_mono'	Subsumed by `fupd_finally_mono`
+fupd_finally_flip_mono'	Subsumed by `fupd_finally_mono`
+inv_def	`inv` is defined directly without `seal`/`unseal`.
+inv_aux	`inv` is defined directly without `seal`/`unseal`.
+inv_unseal	`inv` is defined directly without `seal`/`unseal`.
+inv_proper	Subsumed by the NonExpansive instance `inv_ne`.
+cfg	Configurations are represented inline as `List Expr × State`.
+heap_lang.heap_lang.locO	Canonical Leibniz OFE on `loc`; Lean uses `DiscreteO Loc`.
+heap_lang.heap_lang.to_val	The `toVal` field of `instToVal`; `of_val` is its `ofVal` field.
+heap_lang.heap_lang.of_to_val	The `coe_of_toVal_eq_some` field of `instToVal`, aliased generically as `of_to_val`.
+heap_lang.heap_lang.to_of_val	The `toVal_coe` field of `instToVal`, aliased generically as `to_of_val`.
+heap_lang.heap_lang.of_val_inj	Generic `ProgramLogic.ToVal.ofVal_inj`, aliased as `of_val_inj`, applied to `instToVal`.
+heap_lang.heap_lang.exprO	Canonical Leibniz OFE on `expr`; Lean uses the generic `exprO Exp`, i.e. `DiscreteO Exp`.
+heap_lang.heap_lang.valO	Canonical Leibniz OFE on `val`; Lean uses the generic `valO Val`, i.e. `DiscreteO Val`.
+heap_lang.heap_lang.lit_is_unboxed_dec	`BaseLit.isUnboxed` is `Bool`-valued; decidability is definitional.
+heap_lang.heap_lang.val_is_unboxed_dec	`Val.isUnboxed` is `Bool`-valued; decidability is definitional.
+heap_lang.heap_lang.state_upd_heap	Lean updates the `State` record directly: `{ σ with heap := f σ.heap }`.
+heap_lang.heap_lang.state_upd_used_proph_id	Lean updates the `State` record directly: `{ σ with usedProphId := f σ.usedProphId }`.
+heap_lang.heap_lang.stateO	Canonical Leibniz OFE on `state`; Lean uses the generic `stateO State`, i.e. `DiscreteO State`.
+heap_lang.heap_lang.fill_item_inj	The `fillItem_inj` field of `instEctxItemLanguageExp`.
+heap_lang.heap_lang.fill_item_val	The `fillItem_val` field of `instEctxItemLanguageExp`.
+heap_lang.heap_lang.fill_item_no_val_inj	The `fillItem_no_val_inj` field of `instEctxItemLanguageExp`.
+heap_lang.heap_lang.val_base_stuck	The `val_stuck` field of `instEctxItemLanguageExp`.
+heap_lang.heap_lang.base_ctx_step_val	The `base_ctx_step_val` field of `instEctxItemLanguageExp`.
+heap_lang.heap_ectxi_lang	`instEctxItemLanguageExp` is at once the mixin and the canonical structure it builds.
+heap_lang.heap_ectx_lang	The generic `EctxItemLanguage.instEctxLanguage` (`EctxLanguageOfEctxi`) at `Exp`.
+heap_lang.heap_lang	The generic `EctxLanguage.instLanguage` (`LanguageOfEctx`) at `Exp`.
+heap_lang.AsRecV	Rocq hides `pure_beta` from definitions via a `Hint Extern`; `instPureExecBeta` only matches a syntactic `rec`, and `wp_rec` unfolds the head with `whnf` itself.
+heap_lang.AsRecV_recv	Rocq hides `pure_beta` from definitions via a `Hint Extern`; `instPureExecBeta` only matches a syntactic `rec`, and `wp_rec` unfolds the head with `whnf` itself.
+wp_aux	We do not use Iris' custom seal/unseal visibility control
+wp'	We do not use Iris' custom seal/unseal visibility control
+wp_unseal	We do not use Iris' custom seal/unseal visibility control
+wp_proper	Derivable using NonExpansive.eqv
+wp_mono'	No `Proper` typeclass in Lean
+wp_flip_mono'	No `Proper` typeclass in Lean
+least_fixpoint_ne	No `Proper` typeclass in Lean
+least_fixpoint_proper	OFE is Leibniz; use equality
+greatest_fixpoint_ne	No `Proper` typeclass in Lean; use `greatest_fixpoint_ne_outer`
+greatest_fixpoint_proper	OFE is Leibniz; use equality
+twp_aux	Not needed
+twp_def	Not needed
+twp_unseal	Not needed
+twp_proper	OFE is Leibniz; use equality
+twp_mono'	No `Proper` typeclass in Lean
+Fractional_proper	OFE equivalence is Lean equality; use `congrArg`.
+internal_fractional_proper	OFE equivalence is Lean equality; use `congrArg`.
+ghost_map_auth_def	Not needed
+ghost_map_auth_aux	Not needed
+ghost_map_auth_unseal	Not needed
+ghost_map_elem_def	Not needed
+ghost_map_elem_aux	Not needed
+ghost_map_elem_unseal	Not needed
+ghost_mapΣ	Subsumed by BundledGFunctors typeclass synthesis
+subG_ghost_mapΣ	Subsumed by BundledGFunctors typeclass synthesis
+gen_heapΣ	Subsumed by BundledGFunctors typeclass synthesis
+subG_gen_heapGpreS	Subsumed by BundledGFunctors typeclass synthesis
+pointsto_def	Rocq unsealed definition body; use pointsTo.
+pointsto_aux	Rocq sealing auxiliary definition.
+pointsto_unseal	Rocq unsealing lemma.
+meta_token_def	Rocq unsealed definition body; use metaToken.
+meta_token_aux	Rocq sealing auxiliary definition.
+meta_token_unseal	Rocq unsealing lemma.
+meta_def	Rocq unsealed definition body; use metaInfo.
+meta_aux	Rocq sealing auxiliary definition.
+meta_unseal	Rocq unsealing lemma.
+proph_mapΣ	Subsumed by BundledGFunctors typeclass synthesis
+subG_proph_mapGpreS	Subsumed by BundledGFunctors typeclass synthesis
+proph_def	Not needed
+proph_aux	Not needed
+proph_unseal	Not needed
+inv_heapΣ	Subsumed by BundledGFunctors typeclass synthesis
+subG_inv_heapGpreS	Subsumed by BundledGFunctors typeclass synthesis
+inv_pointsto_own_proper	Pointwise `Iff` on `V → Prop` is Lean equality by `funext`/`propext`; congruence is `congrArg`.
+inv_pointsto_proper	Pointwise `Iff` on `V → Prop` is Lean equality by `funext`/`propext`; congruence is `congrArg`.
+heap_lang.heapΣ	Superseded by the `HeapLangGpreS` typeclass on `BundledGFunctors`.
+heap_lang.subG_heapGpreS	Superseded by Lean's direct `ElemG` typeclass synthesis.
+heap_lang.inv_pointsto_own_proper	Pointwise `Iff` on `Val → Prop` is Lean equality by `funext`/`propext`; congruence is `congrArg`.
+heap_lang.inv_pointsto_proper	Pointwise `Iff` on `Val → Prop` is Lean equality by `funext`/`propext`; congruence is `congrArg`.
+heap_lang.pointsto_def	Rocq sealing auxiliary definition.
+heap_lang.pointsto_aux	Rocq sealing auxiliary definition.
+heap_lang.pointsto_unseal	Rocq unsealing lemma.
+cinvΣ	Superseded by the `CInvG` typeclass on `BundledGFunctors`.
+subG_cinvΣ	Superseded by Lean's direct `ElemG` typeclass synthesis.
+cinv_proper	Subsumed by instNonExpansiveCinv
+atomic_update_def	Rocq sealing auxiliary; folded into `atomic_update` (no sealing in Lean).
+atomic_update_aux	Rocq sealing auxiliary.
+atomic_update_unseal	Rocq unsealing lemma; `atomic_update` unfolds definitionally in Lean.
+heap_lang.erase_val_subst'	`Exp.substStr` leaves `.val w` untouched, so this is the `| val w => rfl` case of `eraseExpr_substStr`.
+heap_lang.erase_heap_insert_Some	Use Iris.Std.LawfulPartialMap.map_insert
+heap_lang.erase_heap_insert_None	Use Iris.Std.LawfulPartialMap.map_insert
+heap_lang.fmap_heap_array	Use `get?_foldl_insert` and `lookup_eraseHeap` directly
+heap_lang.erase_heap_array	Inlined in `eraseState_initHeap`
+heap_lang.erased_base_step_base_step_rec	Proved inline in the `betaS` arm of `erased_baseStep_baseStep`
+heap_lang.is_Resolve	The second disjunct of `erase_eq_fill_item`. 
+heap_lang.is_Resolve_dec	Decidability is unused. 
+heap_lang.non_resolve_prim_step_matched_by_erased_steps_ectx_item	Proved in place in the first branch of the `erase_eq_fill_item`
+heap_lang.prim_step_matched_by_erased_steps_ectx_item	Proved in place in the `append_singleton` branch of `erased_primStep_primStep`; its `Resolve` half is `resolve_fst_primStepMatched`.
+heap_lang.base_step_erased_prim_step_un_op	Proved in place in the catch-all arm of `baseStep_erased_primStep`
+heap_lang.base_step_erased_prim_step_bin_op	Proved in place in the catch-all arm of `baseStep_erased_primStep`
+heap_lang.base_step_erased_prim_step_free	Proved in place in the catch-all arm of `baseStep_erased_primStep`
+heap_lang.base_step_erased_prim_step_load	Proved in place in the catch-all arm of `baseStep_erased_primStep`
+heap_lang.base_step_erased_prim_step_xchg	Proved in place in the catch-all arm of `baseStep_erased_primStep`
+heap_lang.base_step_erased_prim_step_store	Proved in place in the catch-all arm of `baseStep_erased_primStep`
+heap_lang.base_step_erased_prim_step_FAA	Proved in place in the catch-all arm of `baseStep_erased_primStep`
+heap_lang.base_step_erased_prim_step_allocN	Proved in place in the `| allocNS` arm of `baseStep_erased_primStep`.
+heap_lang.base_step_erased_prim_step_CmpXchg	Proved in place in the `| cmpXchgS` arm of `baseStep_erased_primStep`.
+heap_lang.base_step_erased_prim_step_resolve	Proved in place in the `| resolveS` arm of `baseStep_erased_primStep`.
+ectx_lifting.reducible_not_val_inhabitant	Rocq-specific `auto` resolve hint; not needed.
+ownPΣ	Superseded by the `OwnPGpreS` typeclass on `BundledGFunctors`.
+subG_ownPΣ	Superseded by Lean's direct `ElemG` typeclass synthesis.
+ownp.reducible_not_val_inhabitant	Rocq-specific `auto` resolve hint; not needed.
+frac_auth_auth_proper	Derivable from auth_ne with NonExpansive.eqv
+frac_auth_frag_proper	Derivable from frag_ne with NonExpansive.eqv
+frac_auth_agree_L	Use agree
+frac_authURF_contractive	Found by typeclass inference
+frac_authRF_contractive	Found by typeclass inference
+mono_list_auth_proper	OFE is Leibniz; use equality
+mono_list_lb_proper	OFE is Leibniz; use equality
+mono_list_auth_dfrac_op_valid_L	OFE is Leibniz; use auth_dfrac_op_valid
+mono_list_both_dfrac_valid_L	Use both_dfrac_valid
+mono_list_both_valid_L	Use both_valid
+mono_list_lb_op_valid_L	Use lb_op_valid
+mono_list_lb_op_valid_1_L	Use lb_op_valid.mp
+mono_list_lb_op_valid_2_L	Use lb_op_valid.mpr
+mono_listURF_contractive	Found by typeclass inference
+mono_listRF_contractive	Found by typeclass inference
+mono_natR	Use the MonoNat type and View.instCMRA typeclass
+mono_natUR	Use the MonoNat type and View.instUORA typeclass
+time_receipt_view_rel_raw_mono	Defined in the IsViewRel instance
+time_receipt_view_rel_raw_valid	Defined in the IsViewRel instance
+time_receipt_view_rel_raw_unit	Defined in the IsViewRel instance
+mono_ZR	Use the MonoZ type and View.instCMRA typeclass
+mono_ZUR	Use the MonoZ type and View.instUORA typeclass
+ufrac_auth_auth_proper	Derivable from auth_ne with NonExpansive.eqv
+ufrac_auth_frag_proper	Derivable from frag_ne with NonExpansive.eqv
+ufrac_auth_agree_L	Use agree
+ufrac_authURF_contractive	Found by typeclass inference
+ufrac_authRF_contractive	Found by typeclass inference
+coreP_flip_mono	No `Proper` type class in Lean, `rw'` works both ways
+make_laterable_mono'	No Proper type class in Lean, use make_laterable_mono directly
+make_laterable_flip_mono'	No Proper type class in Lean, use make_laterable_mono directly
+make_laterable_proper	No Proper type class in Lean, use make_laterable_mono directly
+mono_listΣ	Subsumed by BundledGFunctors typeclass synthesis
+subG_mono_listΣ	Subsumed by BundledGFunctors typeclass synthesis
+mono_list_auth_own_def	Not needed
+mono_list_auth_own_aux	Not needed
+mono_list_auth_own_unseal	Not needed
+mono_list_lb_own_def	Not needed
+mono_list_lb_own_aux	Not needed
+mono_list_lb_own_unseal	Not needed
+mono_natΣ	Superseded by the `MonoNatG` typeclass on `BundledGFunctors`.
+subG_mono_natΣ	Superseded by Lean's direct `ElemG` typeclass synthesis.
+mono_nat_auth_own_def	`mono_nat_auth_own` is defined directly without `seal`/`unseal`.
+mono_nat_auth_own_aux	`mono_nat_auth_own` is defined directly without `seal`/`unseal`.
+mono_nat_auth_own_unseal	`mono_nat_auth_own` is defined directly without `seal`/`unseal`.
+mono_nat_lb_own_def	`mono_nat_lb_own` is defined directly without `seal`/`unseal`.
+mono_nat_lb_own_aux	`mono_nat_lb_own` is defined directly without `seal`/`unseal`.
+mono_nat_lb_own_unseal	`mono_nat_lb_own` is defined directly without `seal`/`unseal`.
+mono_ZΣ	Superseded by the `MonoZG` typeclass on `BundledGFunctors`.
+mono_Z_auth_own_def	`mono_Z_auth_own` is defined directly without `seal`/`unseal`.
+mono_Z_auth_own_aux	`mono_Z_auth_own` is defined directly without `seal`/`unseal`.
+mono_Z_auth_own_unseal	`mono_Z_auth_own` is defined directly without `seal`/`unseal`.
+mono_Z_lb_own_def	`mono_Z_lb_own` is defined directly without `seal`/`unseal`.
+mono_Z_lb_own_aux	`mono_Z_lb_own` is defined directly without `seal`/`unseal`.
+mono_Z_lb_own_unseal	`mono_Z_lb_own` is defined directly without `seal`/`unseal`.
+bi_rtc_proper	Subsumed by congruence
+bi_tc_proper	Subsumed by congruence
+bi_nsteps_proper	Subsumed by congruence
+heap_lang.mcounterΣ	Superseded by the `MCounterG` typeclass on `BundledGFunctors`.
+heap_lang.subG_mcounterΣ	Superseded by Lean's direct `ElemG` typeclass synthesis.
+heap_lang.ccounterΣ	Superseded by the `CCounterG` typeclass on `BundledGFunctors`.
+heap_lang.subG_ccounterΣ	Superseded by Lean's direct `ElemG` typeclass synthesis.
+tokenΣ	Superseded by the `TokenG` typeclass on `BundledGFunctors`.
+subG_tokenΣ	Superseded by Lean's direct `ElemG` typeclass synthesis.
+token_aux	`token` is defined directly without `seal`/`unseal`.
+token_def	`token` is defined directly without `seal`/`unseal`.
+token_unseal	`token` is defined directly without `seal`/`unseal`.
+heap_lang.spawnΣ	Superseded by the `SpawnG` typeclass on `BundledGFunctors`.
+heap_lang.subG_spawnΣ	Superseded by Lean's direct `ElemG` typeclass synthesis.
+heap_lang.val_to_bool	prohecy_to_bool no longer makes use of this definition
+heap_lang.is_lock_proper	OFE is Leibniz; use equality
+ghost_varΣ	Superseded by the `GhostVarG` typeclass on `BundledGFunctors`.
+subG_ghost_varΣ	Superseded by Lean's direct `ElemG` typeclass synthesis.
+ghost_var_def	`ghost_var` is defined directly without `seal`/`unseal`.
+ghost_var_aux	`ghost_var` is defined directly without `seal`/`unseal`.
+ghost_var_unseal	`ghost_var` is defined directly without `seal`/`unseal`.
+heap_lang.alockΣ	Superseded by the `ALockG` typeclass on `BundledGFunctors`.
+heap_lang.subG_alockΣ	Superseded by Lean's direct `ElemG` typeclass synthesis.
+heap_lang.is_rw_lock_proper	OFE is Leibniz; use equality
+heap_lang.rw_spin_lockΣ	Superseded by the `RwSpinLockG` typeclass on `BundledGFunctors`.
+heap_lang.subG_rw_spin_lockΣ	Superseded by Lean's direct `ElemG` typeclass synthesis.
+heap_lang.spin_lockΣ	Superseded by the `SpinLockG` typeclass on `BundledGFunctors`.
+heap_lang.subG_spin_lockΣ	Superseded by Lean's direct `ElemG` typeclass synthesis.
+heap_lang.tlockΣ	Superseded by the `TicketLockG` typeclass on `BundledGFunctors`.
+heap_lang.subG_tlockΣ	Superseded by Lean's direct `ElemG` typeclass synthesis.
+boxΣ	Superseded by the `BoxG` typeclass on `BundledGFunctors`.
+subG_boxΣ	Superseded by Lean's direct `ElemG` typeclass synthesis.
+slice_proper	Subsumed by the NonExpansive instance `slice_ne`.
+box_proper	Subsumed by the NonExpansive instance `box_ne`.
+na_invΣ	Superseded by the `NaInvG` typeclass on `BundledGFunctors`.
+subG_na_invG	Superseded by Lean's direct `ElemG` typeclass synthesis.
+na_inv_proper	Subsumed by the NonExpansive instance `na_inv_ne`.
+savedAnythingΣ	Subsumed by BundledGFunctors typeclass synthesis
+subG_savedAnythingΣ	Subsumed by BundledGFunctors typeclass synthesis
+saved_anything_proper	Not needed in the setoid-free setting.
+gset_bijΣ	Subsumed by BundledGFunctors typeclass synthesis
+subG_gset_bijΣ	Subsumed by BundledGFunctors typeclass synthesis
+gset_bij_own_auth_def	Not needed
+gset_bij_own_auth_aux	Not needed
+gset_bij_own_auth_eq	Not needed
+gset_bij_own_elem_def	Not needed
+gset_bij_own_elem_aux	Not needed
+gset_bij_own_elem_eq	Not needed
+time_receiptΣ	Superseded by the `TimeReceiptGpreS` typeclass on `BundledGFunctors`.
+subG_time_receiptΣ	Superseded by Lean's direct `ElemG` typeclass synthesis.
+time_receipt_excl_def	Not needed
+time_receipt_excl_aux	Not needed
+time_receipt_excl_eq	Not needed
+time_receipt_pers_def	Not needed
+time_receipt_pers_aux	Not needed
+time_receipt_pers_eq	`Not needed
+time_receipt_supply_def	Not needed
+time_receipt_supply_aux	Not needed
+time_receipt_supply_eq	Not needed
