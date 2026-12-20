@@ -140,7 +140,7 @@ Section slice_own_place.
     iIntros "Own". cbn [pctx_get fst snd].
     set r := lty_rfn lt (pctx_get K2 x) ζm (pctx_path (POwn n K2) q).
     cbn [pctx_plug pctx_pat pctx_rfn ltype_obownb]. rewrite /own_bnodeb.
-    iDestruct "Own" as "(%tπ' & Pt & %Hok & %Hd & Fr0 & %Hpin & %Hpin2 & Kid)".
+    iDestruct "Own" as "(%tπ' & Pt & %Hok & #Vp & %Hd & Fr0 & %Hpin & %Hpin2 & Kid)".
     iDestruct (bi.persistent_entails_r _ ⌜prfn_pmeta r = syn_pmeta (pctx_get K2 x)⌝%I with "Kid")
       as "[Kid %Hpm]"; [iIntros "K"; iApply (ltype_own_gplug_pmeta K2); iApply (ltype_bown_own with "K")|].
     have Hpmr : prfn_pmeta (pctx_rfn K2 x ζm (false :: q) r) = pctx_rpmeta K2 x (prfn_pmeta r)
@@ -174,7 +174,8 @@ Section slice_own_place.
       (lty_excl lt) [] tπ d g tid l)
       with "[Pt Fr0 Fr]" as "Fr".
     { cbn [pctx_obgownb fst snd]. iExists tπ'. rewrite -Hpmr.
-      iFrame "Pt Fr0 Fr". iPureIntro. split_and!; [by rewrite Hpmr|done|done|done|done]. }
+      iAssert (vptr_okm ℭ l' (prfn_pmeta (pctx_rfn K2 x ζm (false :: q) r))) as "#Vp'"; [iExact "Vp"|].
+      iFrame "Pt Fr0 Fr Vp'". iPureIntro. split_and!; [by rewrite Hpmr|done|done|done|done]. }
     iDestruct (pctx_gclose_frame (POwn n K2) bk false false lt lt' m (lty_pat lt') r
       (lty_rfn lt' (pctx_get K2 x) ζm (pctx_path (POwn n K2) q)) (l', bs, x) ζm q
       tπh tπh' (lty_excl lt) [] tπ d g (pctx_depth K2 (pred d)) g d g tid l None with "Fr [H]") as (tπ'') "[%Hb Own]";
@@ -328,7 +329,7 @@ Section slice_own_place.
     iDestruct (tctx_val_elim with "T") as (v Hp w D [-> Hw]) "(⧖ & Own)".
     rewrite -ty_val_eq in Hw. apply syn_val_box_gen in Hw as (-> & _ & _).
     destruct D as [|d]; [done|]. iEval (rewrite /=) in "Own".
-    iDestruct "Own" as "(Bytes & [Free %Hv] & Gho)".
+    iDestruct "Own" as "(Bytes & (Free & %Hv & #Vp) & Gho)".
     have ? := slice_ty_vvalid_len _ _ _ Hv.
     iDestruct (vbytes_frz_slice_elems with "Bytes") as (fbss Hc) "(Bs & Pad)".
     iDestruct "Pad" as "[Pad %Hal]".
@@ -340,6 +341,7 @@ Section slice_own_place.
     rewrite /tctx_elt_interp. iExists _. iSplit; [done|]. iSplit; [iPureIntro; solve_lty_wf|].
     iExists (S d), d, (S d). iFrame "⧖ ⧗".
     iSplit; [done|]. iSplit; [iPureIntro; by apply (oroot_ok_slice ty)|].
+    iSplit; [iExact "Vp"|].
     iSplit; [iPureIntro; lia|]. rewrite (oroot_fr_slice n ty). iFrame "Free".
     iExists (λ _, bt_leaf bs0).
     iSplit; [iPureIntro; intros π; by rewrite /prfn_breg prfn_bmask_slice_in bover_none|].
@@ -354,7 +356,7 @@ Section slice_own_place.
   Proof.
     split; [by intros ??? [? []]|].
     iIntros (G tid [[[[l bs0] xs] ζm] []] mask post ?) "_ _ _ _ _ _ $ [T _] Obs".
-    iDestruct "T" as (v Hp _ D d g) "(⧖ & _ & -> & %Hvr & %Hle & Fr & Own)".
+    iDestruct "T" as (v Hp _ D d g) "(⧖ & _ & -> & %Hvr & Vp & %Hle & Fr & Own)".
     rewrite (oroot_ok_slice ty) in Hvr. destruct Hvr as [Hv Hal].
     have ? := slice_ty_vvalid_len _ _ _ Hv.
     iDestruct "Own" as (tπ Hpin _) "Own".
@@ -367,7 +369,7 @@ Section slice_own_place.
     iApply (tctx_val_intro tid p (own_ty n (slice_ty ty)) (((l, bs0), xs) : ~~ (boxₛ (sliceₛ 𝔄))) _ D with "⧖ [-]");
       [done|rewrite -ty_val_eq /=; by apply (ptr_val_vvalid (slice_ty ty))|].
     destruct D as [|D]; [lia|]. rewrite /=. iEval (rewrite (oroot_fr_slice n ty)) in "Fr".
-    iFrame "Bytes Fr". iSplit; [done|]. iNext.
+    iFrame "Bytes Fr Vp". iSplit; [done|]. iNext.
     iDestruct (ty_gho_own_depth_mono (slice_ty ty) d g D (S D) with "Gho") as "[$ _]"; lia.
   Qed.
   Lemma fhole_conv_slice_unfold {𝔄} `{!Sized 𝔄} al (ty: type 𝔄) :
@@ -483,14 +485,4 @@ Section slice_own_place.
       [intros []|apply lty_wf_to_all=> s; apply (lty_wfg_own_slice_fold s n ty)|done|done|done|done|].
     apply ownptr_slice_fold_bconv.
   Qed.
-
-  (** * The address of an element *)
-
-  (** The address of the element at the runtime index [vi] of the slice place at the root of
-      a box (split at [vi], its right part at [1], and the left part of that an array of one
-      element, [oslice_elem_ctx]). *)
-  Lemma oslice_elem_ctx_vexpr {𝔄} n (ty: type 𝔄) (w: ~~𝔄) (vp vi: val) :
-    pctx_vexpr (POwn n (PConcatR (SliceLty ty) (PConcatL (PElem w PHole) (SliceLty ty)
-      (ConstLength 1)) (VariableLength (of_val vi)))) vp = slice_elem vp vi (syn_bsize 𝔄).
-  Proof. by rewrite /pctx_vexpr /= eval_path_of_val. Qed.
 End slice_own_place.

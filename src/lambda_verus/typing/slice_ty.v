@@ -310,6 +310,14 @@ Proof.
   by destruct (syn_meta 𝔄).
 Qed.
 
+(** The alignment fact of a slice is the alignment of its elements (a slice has no vtable). *)
+Lemma vptr_ok_slice `{!typeG Σ} {𝔄} `{!Sized 𝔄} l (xs: ~~(sliceₛ 𝔄)) :
+  vptr_ok l xs ⊣⊢ ⌜loc_aligned l (syn_align 𝔄)⌝.
+Proof.
+  rewrite /vptr_ok /vptr_okm -/(syn_vmty xs) syn_vmty_slice; [|apply sized].
+  rewrite mty_align_array /pm_vt_own /= right_id. done.
+Qed.
+
 Section slice_bytes.
   Context `{!typeG Σ}.
 

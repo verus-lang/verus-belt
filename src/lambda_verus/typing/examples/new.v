@@ -35,10 +35,10 @@ Section new_examples.
   Definition swap_snd_n : expr := (
     ReBor;; ReBor;; ReBor;;                         (* unfold *x, **x, **x as a pair *)
     let: "c" := (Alloc #8 #4) in                 (* a new box *)
-    "c" <-ᵇ{syn_mty Pₛ}
-      ((Load Na1Ord MPtr (Load Na1Ord MPtr "x")) +ₗ #(struct_off TL Tl 1));;  (* c = ( **x).1 *)
-    ((Load Na1Ord MPtr (Load Na1Ord MPtr "x")) +ₗ #(struct_off TL Tl 1)) <-ᵇ{syn_mty Pₛ}
-      "y";;                                   (* ( **x).1 = y *)
+    pe_addr (PEAt "c") <-ᵇ{syn_mty Pₛ}
+      pe_addr ((PEAt "x") .*{uniq_borₛ tri} .*{tri} .[struct_off TL Tl 1]);;  (* c = ( **x).1 *)
+    pe_addr ((PEAt "x") .*{uniq_borₛ tri} .*{tri} .[struct_off TL Tl 1]) <-ᵇ{syn_mty Pₛ}
+      pe_addr (PEAt "y");;                    (* ( **x).1 = y *)
     ReBor;; ReBor;; ReBor;;                         (* fold back *)
     (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "x"]);;  (* drop x, resolving it *)
     (#☠;; delete [ #8; #4; "y"]);;                (* drop y (moved out) *)
@@ -65,7 +65,7 @@ Section new_examples.
         (subst "return" k (subst "x" vx (subst "y" vy swap_snd_n)))
         swap_snd_n_spec.
   Proof.
-    rewrite /swap_snd_n. simpl_subst.
+    rewrite /swap_snd_n. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
@@ -83,24 +83,24 @@ Section new_examples.
         solve_typing. }
       { solve_typing. } { reflexivity. }
       (* a new box *)
-      tyapply (type_new_bytes 8 4); [lia|by exists 2%nat|apply int_in_range_isize_small; lia|by apply Nat.Lcm0.mod_divide|]. iIntros (vc). simpl_subst.
+      tyapply (type_new_bytes 8 4); [lia|by exists 2%nat|apply int_in_range_isize_small; lia|by apply Nat.Lcm0.mod_divide|]. iIntros (vc). pe_simpl_subst.
       (* c = ( **x).1 *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
       tyapply type_seq.
-      { eapply (type_memcpy_copy_place_instr _ _ _ vc vx (POwn 8 PHole) (OfTy (↯{4} 8)) _ _ _
-          (POwn PTR_SIZE (PUniq α (PUniq β (PField TL +[OfTy i32t] PHole +[])))) (OfTy Pt)
+      { eapply (type_memcpy_copy_place_instr _ _ _ vc vx (PLocal 8 PHole) (OfTy (↯{4} 8)) _ _ _
+          (PLocal PTR_SIZE (PUniq α (PUniq β (PField TL +[OfTy i32t] PHole +[])))) (OfTy Pt)
           Pt static);
-          [by apply pctx_wty_strong|apply resolve_just|solve_typing|by constructor|apply _|
+          [by apply pctx_wty_strong|apply resolve_just|solve_typing|by constructor|apply _|solve_typing|
            solve_typing]. }
       { solve_typing. } { reflexivity. }
       (* ( **x).1 = y *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _]). apply tctx_own_to_oplace. }
       tyseq (eapply (type_memcpy_move_place_instr _ _ _ vx vy
-          (POwn PTR_SIZE (PUniq α (PUniq β (PField TL +[OfTy i32t] PHole +[])))) (OfTy Pt) _ _ _
-          (POwn 8 PHole) Pt);
-          [by apply pctx_wty_same|apply resolve_just|solve_typing]).
+          (PLocal PTR_SIZE (PUniq α (PUniq β (PField TL +[OfTy i32t] PHole +[])))) (OfTy Pt) _ _ _
+          (PLocal 8 PHole) Pt);
+          [by apply pctx_wty_same|apply resolve_just|solve_typing|solve_typing]).
       (* fold back *)
       tyapply type_seq.
       { apply (type_fold_oplace_struct_instr _ _ _ vx PTR_SIZE TL (PUniq α (PUniq β PHole)) +[i32t; Pt]).

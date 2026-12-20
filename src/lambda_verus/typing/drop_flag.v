@@ -151,7 +151,7 @@ Section drop_flag_rules.
   (** ** Reading and setting the flag *)
 
   Lemma type_dflag_read_instr E L I f φ lk o :
-    typed_instr E L I +[f ◁ᵇ{φ, lk} o] (!ᶜ{syn_mty boolₛ} (pctx_vexpr (POwn 1 (PHole (𝔅:=boolₛ))) f))
+    typed_instr E L I +[f ◁ᵇ{φ, lk} o] (!ᶜ{syn_mty boolₛ} (pctx_vexpr (PLocal 1 (PHole (𝔅:=boolₛ))) f))
       (λ v, +[v ◁ᵥ bool_ty; f ◁ᵇ{φ, lk} o]) (λ post '-[x], post -[dflag_val x; x]).
   Proof.
     rewrite (ty_mty_eq bool_ty).
@@ -161,7 +161,7 @@ Section drop_flag_rules.
     iDestruct "Tp" as "(% & #⧖ & Tp)". rewrite /read_copy.
     iApply (wp_cumulative_time_receipt_linear with "TIME ⧖"); [solve_ndisj|]. iIntros "⧗".
     iApply (wp_wand with "[L ⧗ Tp]").
-    { iApply (wp_read_place E L f (POwn 1 (PHole (𝔅:=boolₛ))) (OfTy bool_ty) bool_ty static
+    { iApply (wp_read_place E L f (PLocal 1 (PHole (𝔅:=boolₛ))) (OfTy bool_ty) bool_ty static
         with "LFT LCNT TIME PROPH UNIQ E L ⧗ [Tp]"); [by constructor|solve_typing|done|].
       by iFrame "∗#%". }
     iIntros (w) "(L & W & P)". iExists -[dflag_val (x₀, ζm); (x₀, ζm)]. iFrame "L I Obs W".
@@ -172,7 +172,7 @@ Section drop_flag_rules.
   (** Setting the flag: only an unlinked flag (the whole token), to a constant. *)
   Lemma type_dflag_write_instr E L I f φ o (b: bool) :
     typed_instr E L I +[f ◁ᵇ{φ, false} o]
-      (pctx_vexpr (POwn 1 (PHole (𝔅:=boolₛ))) f <-{syn_mty boolₛ} (MLitV (VBool b)))
+      (pctx_vexpr (PLocal 1 (PHole (𝔅:=boolₛ))) f <-{syn_mty boolₛ} (MLitV (VBool b)))
       (λ _, +[f ◁ᵇ{φ} b]) (λ post '-[x], post -[dflag_set x b]).
   Proof.
     rewrite (ty_mty_eq bool_ty).
@@ -187,8 +187,8 @@ Section drop_flag_rules.
     iDestruct (tctx_elt_val_own_at with "Tb") as (vb db Hpb) "Tb".
     iApply (wp_cumulative_time_receipt_linear with "TIME ⧖"); [solve_ndisj|]. iIntros "⧗".
     iApply (wp_wand with "[L I ⧗ Tp Tb]").
-    { iApply (wp_write_place E L I f (MLitV (VBool b)) (POwn 1 (PHole (𝔅:=boolₛ))) (OfTy bool_ty) bool_ty
-        (POwn 1 (PHole (𝔅:=boolₛ))) (pctx_set (POwn 1 (PHole (𝔅:=boolₛ)))) (const (const True)) tid mask iκs x₀ ζm b D db
+    { iApply (wp_write_place E L I f (MLitV (VBool b)) (PLocal 1 (PHole (𝔅:=boolₛ))) (OfTy bool_ty) bool_ty
+        (PLocal 1 (PHole (𝔅:=boolₛ))) (pctx_set (PLocal 1 (PHole (𝔅:=boolₛ)))) (const (const True)) tid mask iκs x₀ ζm b D db
         with "LFT LCNT TIME PROPH UNIQ E L I ⧗ [Tp] Tb");
         [by apply pctx_wty_same|apply bool_resolve|solve_typing|done|done|].
       by iFrame "∗#%". }
@@ -207,7 +207,7 @@ Section drop_flag_rules.
     llctx_interp L -∗ tctx_elt_interp tid (f ◁ᵇ{φ, lk} o) x -∗
     (llctx_interp L -∗ tctx_elt_interp tid (f ◁ᵇ{φ, lk} Some (dflag_val x)) x -∗
       WP (if dflag_val x then e1 else e2) {{ Φ }}) -∗
-    WP (if: !ᶜ{syn_mty boolₛ} (pctx_vexpr (POwn 1 (PHole (𝔅:=boolₛ))) f) then e1 else e2) {{ Φ }}.
+    WP (if: !ᶜ{syn_mty boolₛ} (pctx_vexpr (PLocal 1 (PHole (𝔅:=boolₛ))) f) then e1 else e2) {{ Φ }}.
   Proof.
     rewrite (ty_mty_eq bool_ty).
     destruct x as [x₀ ζm].
@@ -218,7 +218,7 @@ Section drop_flag_rules.
     wp_bind (!ᶜ{_} _)%E.
     iApply (wp_cumulative_time_receipt_linear with "TIME ⧖"); [solve_ndisj|]. iIntros "⧗".
     iApply (wp_wand with "[L ⧗ Tp]").
-    { iApply (wp_read_place E L f (POwn 1 (PHole (𝔅:=boolₛ))) (OfTy bool_ty) bool_ty static
+    { iApply (wp_read_place E L f (PLocal 1 (PHole (𝔅:=boolₛ))) (OfTy bool_ty) bool_ty static
         with "LFT LCNT TIME PROPH UNIQ E L ⧗ [Tp]"); [by constructor|solve_typing|done|].
       by iFrame "∗#%". }
     iIntros (w) "(L & W & P)".
@@ -235,7 +235,7 @@ Section drop_flag_rules.
     ⊢ typed_body E L I C (f ◁ᵇ{φ, lk} Some true +:: T) e1 tr1 -∗
       typed_body E L I C (f ◁ᵇ{φ, lk} Some false +:: T) e2 tr2 -∗
       typed_body E L I C (f ◁ᵇ{φ, lk} o +:: T)
-        (if: !ᶜ{syn_mty boolₛ} (pctx_vexpr (POwn 1 (PHole (𝔅:=boolₛ))) f) then e1 else e2)
+        (if: !ᶜ{syn_mty boolₛ} (pctx_vexpr (PLocal 1 (PHole (𝔅:=boolₛ))) f) then e1 else e2)
         (λ post '(x -:: xl), if dflag_val x then tr1 post (x -:: xl) else tr2 post (x -:: xl)).
   Proof.
     iIntros "e1 e2". iIntros (tid [x xl] mask post iκs)
@@ -252,7 +252,7 @@ Section drop_flag_rules.
   Lemma type_if_dflag_known {𝔄l ℭ} E L I (C: cctx ℭ) f φ lk (b: bool) (T: tctx 𝔄l) e1 e2 tr :
     ⊢ typed_body E L I C (f ◁ᵇ{φ, lk} Some b +:: T) (if b then e1 else e2) tr -∗
       typed_body E L I C (f ◁ᵇ{φ, lk} Some b +:: T)
-        (if: !ᶜ{syn_mty boolₛ} (pctx_vexpr (POwn 1 (PHole (𝔅:=boolₛ))) f) then e1 else e2) tr.
+        (if: !ᶜ{syn_mty boolₛ} (pctx_vexpr (PLocal 1 (PHole (𝔅:=boolₛ))) f) then e1 else e2) tr.
   Proof.
     iIntros "e". iIntros (tid [x xl] mask post iκs)
       "#LFT #LCNT #TIME #PROPH #UNIQ #E L I C [F T] Obs".

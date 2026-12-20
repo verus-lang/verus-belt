@@ -68,8 +68,9 @@ Section bnew.
         iApply (bytes_frz_plain _ _ _ v); [done|]. rewrite !fmap_replicate /=. iFrame "Hbs".
         iPureIntro. split_and!; [by rewrite ?fmap_replicate|done|by apply uninit_aligned].
       + iSplitL "Fr"; [|iNext; by rewrite /syn_vt_own /=].
-        rewrite freeable_sz_full. iSplit; [iLeft; iFrame "Fr"|done].
-        rewrite ty_align_eq /syn_align /= uninit_align_divide // Nat2Z.id //.
+        rewrite freeable_sz_full. iSplitL "Fr".
+        { iLeft. iFrame "Fr". rewrite ty_align_eq /syn_align /= uninit_align_divide // Nat2Z.id //. }
+        iSplit; [done|]. rewrite vptr_ok_sized // /syn_align /= uninit_align_divide //.
     - iApply (proph_obs_impl with "Obs")=> π Hπ. apply Hπ.
   Qed.
 
@@ -120,7 +121,7 @@ Section subtype.
     iSplit.
     { iIntros "!>" ([[l bs] x0] [|d] g tid) "Hown //=".
       rewrite !vbytes_frz_sized ?own_blk_sized ?own_al_sized !ty_vsize_sized !ty_vvalid_sized
-        !ty_align_eq (syn_bincl_align f Hb).
+        !vptr_ok_Sized !ty_align_eq (syn_bincl_align f Hb).
       iDestruct "Hown" as "(Hown & Hfree & Hgho)".
       iPoseProof ("InOwn" with "Hgho") as "(Hgho & Hwand)".
       rewrite (bytes_frz_bincl ty ty' f) // Hsz. iFrame.
@@ -128,11 +129,13 @@ Section subtype.
       iFrame. iNext. by iApply "Hwand". }
     iSplit.
     { iIntros "!>" ([[l bs] x0] [|d] g tid) "Hpers //=". rewrite !ty_vvalid_sized.
-      iDestruct "Hpers" as "[[% %Hok] Hpers]".
+      rewrite !vptr_ok_Sized (syn_bincl_align f Hb).
+      iDestruct "Hpers" as "([% %Hok] & Vp & Hpers)".
       iSplit; [iPureIntro; split; [by rewrite -Hsz|by apply (syn_vfbytes_ok_bincl f)]|].
-      by iApply "InOwnPers". }
-    iIntros "!>" (κ [[l bs] x0] d g tid) "[% Shr]". rewrite /= !ty_vvalid_sized in H |- *.
-    iSplit; [iPureIntro; by rewrite -Hsz|].
+      iFrame "Vp". by iApply "InOwnPers". }
+    iIntros "!>" (κ [[l bs] x0] d g tid) "(% & Vp & Shr)". rewrite /= !ty_vvalid_sized in H |- *.
+    rewrite !vptr_ok_Sized (syn_bincl_align f Hb).
+    iSplit; [iPureIntro; by rewrite -Hsz|]. iFrame "Vp".
     destruct d as [|d]; [done|]. simpl. iNext. iDestruct "Shr" as "[Pt Shr]".
     rewrite !vbytes_grd_sized (bytes_grd_bincl _ _ _ ty ty' f) //. iFrame "Pt". by iApply "InShr".
   Qed.
@@ -154,10 +157,11 @@ Section subtype.
     - unfold ty_lfts, ty_of_st, st_lfts. by iApply lft_intersect_mono.
     - iModIntro. iIntros (x d g tid) "A". destruct x as [l x].
       destruct d as [|d]; [done|].
-      rewrite /= /by_succ. iDestruct "A" as "[%Hv [#Hpt #Hshr]]".
+      rewrite /= /by_succ. iDestruct "A" as "(%Hv & #Vp & #Hpt & #Hshr)".
       rewrite !ty_vvalid_sized in Hv |- *. rewrite !shr_ty_own_sized.
       iSplit. { iPureIntro. destruct Hb as [Hs _]. rewrite /syn_bsize in Hs.
         rewrite /= /ty_bsize -!ty_mty_eq in Hv |- *. by rewrite -Hs. }
+      iSplit. { rewrite !vptr_ok_Sized (syn_bincl_align f Hb). done. }
       iSplit.
       { rewrite /shr_ty_own -(bytes_grd_bincl _ _ _ ty ty' f) //.
         iApply (bytes_grd_trans_r with "Incl Hpt"). }
@@ -189,14 +193,14 @@ Section subtype.
     iSplit. {
       iModIntro. iIntros (x d g tid) "[#Incl gho]".
       destruct x as [[[[[l x0] ξi] d'] g'] idx].
-      iDestruct "gho" as "[%Hvr [#Hineq UniqBody]]".
+      iDestruct "gho" as "(%Hvr & #Vp & #Hineq & UniqBody)".
       iDestruct (uniq_body_pers_component_impl with "UniqBody") as "#Saved".
       iDestruct (incl_uniq_body ty ty' x0 ξi d' g' with "In [] EqOwn UniqBody") as "UniqBody".
       { iFrame "Lfts1 Lfts2". }
       iDestruct (guards_transitive with "In Incl") as "Incl'".
       iDestruct (guards_transitive with "Incl' Lfts1") as "Incl''".
-      iFrame "UniqBody Incl'' Hineq". iSplit; [by rewrite (ty_vvalid_same ty' ty)|].
-      iIntros "[Hincl'' [_ [Hineq'' UniqBody]]]".
+      iFrame "UniqBody Incl'' Hineq Vp". iSplit; [by rewrite (ty_vvalid_same ty' ty)|].
+      iIntros "(Hincl'' & _ & _ & Hineq'' & UniqBody)".
       iDestruct "UniqBody" as (κp' γ') "(_ & Tok & ⧗ & _)".
       iDestruct "Saved" as (κps) "[Inc P]".
       iSplitR; [iFrame "Incl"|]. iSplit; [done|].
@@ -205,14 +209,14 @@ Section subtype.
     iSplit. {
       iModIntro. iIntros (x d g tid) "#Pers".
       destruct x as [[[[[l x0] ξi] d'] g'] idx].
-      iDestruct "Pers" as "[%Hv [A C]]".
-      iSplit; [iPureIntro; by rewrite (ty_vvalid_same ty' ty)|].
+      iDestruct "Pers" as "(%Hv & #Vp & A & C)".
+      iSplit; [iPureIntro; by rewrite (ty_vvalid_same ty' ty)|]. iFrame "Vp".
       iSplitR; [iFrame "A"|].
       iApply (incl_uniq_body_pers_component with "In [] EqOwn C").
       iFrame "Lfts1 Lfts2".
     }
     iIntros "!>" (κ0 x d g tid) "Shr". destruct x as [[[[[l x0] ξi] d'] g'] idx]. simpl.
-    iDestruct "Shr" as "(%Hv & $ & Pt & Tok & Shr)".
+    iDestruct "Shr" as "(%Hv & $ & $ & Pt & Tok & Shr)".
     iSplit; [iPureIntro; by rewrite (ty_vvalid_same ty' ty)|].
     iAssert (κ0 ⊓ κ' ⊑ κ0 ⊓ κ)%I as "#Incl'".
     { iApply llftl_incl_glb; [iApply llftl_intersect_incl_l|].

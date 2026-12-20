@@ -1136,19 +1136,20 @@ Section own_ty_def.
     ty_gho_own x d g tid := [S(d') := d]
       vbytes_frz ty x.1.1 x.2 x.1.2 ∗
       (freeable_sz (own_blk n ty x.2) (ty_vsize ty x.2) (own_al ty x.2) x.1.1 ∗
-        ⌜ty_vvalid ty x.1.1 x.2⌝) ∗
+        ⌜ty_vvalid ty x.1.1 x.2⌝ ∗ vptr_ok x.1.1 x.2) ∗
       ▷ ty.(ty_gho_own) x.2 d' g tid;
     ty_gho_res x d g tid := [S(d') := d]
       vbytes_frz ty x.1.1 x.2 x.1.2 ∗
       (freeable_sz (own_blk n ty x.2) (ty_vsize ty x.2) (own_al ty x.2) x.1.1 ∗
-        ⌜ty_vvalid ty x.1.1 x.2⌝) ∗
+        ⌜ty_vvalid ty x.1.1 x.2⌝ ∗ vptr_ok x.1.1 x.2) ∗
       ▷ ty.(ty_gho_res) x.2 d' g tid;
     ty_gho_pers x d g tid := [S(d') := d]
-      ⌜ty_vvalid ty x.1.1 x.2 ∧ syn_vfbytes_ok x.2 x.1.2⌝ ∗ ▷ ty.(ty_gho_pers) x.2 d' g tid;
+      ⌜ty_vvalid ty x.1.1 x.2 ∧ syn_vfbytes_ok x.2 x.1.2⌝ ∗ vptr_ok x.1.1 x.2 ∗
+      ▷ ty.(ty_gho_pers) x.2 d' g tid;
     ty_meta := syn_meta _; ty_val := syn_val; ty_meta_eq := eq_refl; ty_val_eq _ := eq_refl;
     ty_fval := syn_fval; ty_fval_eq _ := eq_refl;
     ty_shr κ x d g tid :=
-      ⌜ty_vvalid ty x.1.1 x.2⌝ ∗ [S(d') := d] ▷
+      ⌜ty_vvalid ty x.1.1 x.2⌝ ∗ vptr_ok x.1.1 x.2 ∗ [S(d') := d] ▷
         (vbytes_shr κ (g+1) ty x.1.1 x.2 ∗ ty.(ty_shr) κ x.2 d' g tid);
   |}%I.
   Next Obligation.
@@ -1159,23 +1160,23 @@ Section own_ty_def.
   Qed.
   Next Obligation.
     move=> 𝔄 n ty [|d] g d' g' x tid ??; iIntros "H" => //=.
-    destruct d'; first lia => /=. iDestruct "H" as "[$ H]".
+    destruct d'; first lia => /=. iDestruct "H" as "($ & $ & H)".
     iDestruct (ty.(ty_gho_pers_depth_mono) with "H") as "$" => //; first lia.
   Qed.
   Next Obligation.
     intros 𝔄 n ty x d g tid. iIntros "A". destruct d as [|d']; first by done.
-    iDestruct "A" as "[B [[_ %] pers]]". iDestruct (vbytes_frz_vfbytes_ok with "B") as %?.
-    iSplit; [done|]. iApply ty_gho_pers_impl. iFrame.
+    iDestruct "A" as "[B [(_ & % & #Vp) pers]]". iDestruct (vbytes_frz_vfbytes_ok with "B") as %?.
+    iSplit; [done|]. iFrame "Vp". iApply ty_gho_pers_impl. iFrame.
   Qed.
   Next Obligation.
-    intros 𝔄 n ty κ κ' x m d g tid. iIntros "#Incl [$ Shr]".
+    intros 𝔄 n ty κ κ' x m d g tid. iIntros "#Incl ($ & $ & Shr)".
     destruct d as [|d']; [done|]. iNext. iDestruct "Shr" as "[Pt Shr]". iSplit.
     - replace (g + m + 1) with (m + (g + 1)) by lia.
       iApply (vbytes_grd_trans with "Incl Pt").
     - iApply (ty_shr_lft_mono with "Incl Shr").
   Qed.
   Next Obligation.
-    intros 𝔄 n ty κ d g d' g' x tid ??. iIntros "[$ Shr]".
+    intros 𝔄 n ty κ d g d' g' x tid ??. iIntros "($ & $ & Shr)".
     destruct d as [|d0]; [done|]. destruct d' as [|d0']; [lia|]. iNext.
     iDestruct "Shr" as "[Pt Shr]". iSplit.
     - iApply (vbytes_grd_later_mono with "Pt"). lia.
@@ -1183,7 +1184,7 @@ Section own_ty_def.
   Qed.
   Next Obligation.
     intros 𝔄 n ty E κ x d g tid G ??. iIntros "#LFT #Incl #Pers #Gκ G Bor".
-    destruct d as [|d']; [done|]. simpl. iDestruct "Pers" as "[[%Hvp _] Pers]".
+    destruct d as [|d']; [done|]. simpl. iDestruct "Pers" as "([%Hvp _] & #Vp & Pers)".
     iMod (llftl_sep_split with "LFT Bor") as "[Pt Bor]"; [solve_ndisj|].
     iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [solve_ndisj|].
     iMod (vbytes_frz_shr_bor with "LFT Pt") as "#Pt"; [solve_ndisj|done|].
@@ -1191,14 +1192,14 @@ Section own_ty_def.
     iModIntro. iModIntro. iNext. iMod "Upd" as "[G Bor]".
     iMod (ty_share with "LFT Incl Pers Gκ G Bor") as "Shr"; [done..|].
     iModIntro. iApply (step_fupdN_wand with "Shr"). iIntros ">[$ Shr] !>".
-    iSplit; [done|]. iNext. iFrame "Shr". iApply (vbytes_grd_later_mono with "Pt"). lia.
+    iSplit; [done|]. iSplit; [done|]. iNext. iFrame "Shr". iApply (vbytes_grd_later_mono with "Pt"). lia.
   Qed.
   Next Obligation.
     intros 𝔄 n ty κ x n0 d g tid R.
     iIntros "#LFT #Incl #Shr".
-    destruct d as [|d']; [by iDestruct "Shr" as "[_ []]"|]. simpl.
+    destruct d as [|d']; [by iDestruct "Shr" as "(_ & _ & [])"|]. simpl.
     iApply (bi.laterN_le (S (d' * (g + 2)))). { lia. }
-    iDestruct "Shr" as "[_ Shr]".
+    iDestruct "Shr" as "(_ & _ & Shr)".
     iNext. iDestruct "Shr" as "[_ Shr]".
     iDestruct (ty_shr_guard_proph ty κ x.2 n0 d' g tid R with "LFT Incl Shr")
       as "GP".
@@ -1212,21 +1213,21 @@ Section own_ty_def.
   Qed.
   Next Obligation.
     intros 𝔄 n ty x d g tid. iIntros "A". destruct d as [|d']; first by done.
-    iDestruct "A" as "[B [[_ %] R]]". iDestruct (vbytes_frz_vfbytes_ok with "B") as %?.
-    iSplit; [done|]. iNext. by iApply ty_gho_pers_of_res.
+    iDestruct "A" as "[B [(_ & % & #Vp) R]]". iDestruct (vbytes_frz_vfbytes_ok with "B") as %?.
+    iSplit; [done|]. iFrame "Vp". iNext. by iApply ty_gho_pers_of_res.
   Qed.
   Next Obligation.
     intros 𝔄 n ty E κ x d g tid G ??. iIntros "#LFT #Incl #Gκ G R".
-    destruct d as [|d']; [done|]. simpl. iDestruct "R" as "(Pt & [Fr %Hvp] & R)".
+    destruct d as [|d']; [done|]. simpl. iDestruct "R" as "(Pt & (Fr & %Hvp & #Vp) & R)".
     iMod (llftl_borrow _ κ with "LFT [Pt]") as "[BorPt InhPt]"; [solve_ndisj|iNext; iExact "Pt"|].
     iMod (vbytes_frz_shr_bor with "LFT BorPt") as "#Pt"; [solve_ndisj|done|].
     iModIntro. iModIntro. iNext.
     iMod (ty_share_res with "LFT Incl Gκ G R") as "Shr"; [done..|].
     iModIntro. iApply (step_fupdN_wand with "Shr"). iIntros ">($ & Shr & Inh) !>".
     iSplitL "Shr".
-    { iSplit; [done|]. iNext. iFrame "Shr". iApply (vbytes_grd_later_mono with "Pt"). lia. }
+    { iSplit; [done|]. iSplit; [done|]. iNext. iFrame "Shr". iApply (vbytes_grd_later_mono with "Pt"). lia. }
     iIntros "#†". iMod ("InhPt" with "†") as "PtO". iMod ("Inh" with "†") as "R".
-    iModIntro. iNext. by iFrame.
+    iModIntro. iNext. by iFrame "∗#".
   Qed.
   Next Obligation. solve_vt_nil. Qed.
 
@@ -1236,7 +1237,7 @@ Section own_ty_def.
     - move=> [[l bs] x] [|d] g tid //=. rewrite (own_blk_same n ty ty') (own_al_same ty ty') /ty_vsize (ty_vvalid_same ty ty') (ty_vmty_same ty ty') (vbytes_frz_same ty ty').
       do 3 f_equiv. apply Eqv.
     - move=> [[l bs] x] [|d] g tid //=. rewrite (ty_vvalid_same ty ty'). do 3 f_equiv. apply Eqv.
-    - move=> κ [[l bs] x] d g tid. rewrite (ty_vvalid_same ty ty'). f_equiv.
+    - move=> κ [[l bs] x] d g tid. rewrite (ty_vvalid_same ty ty'). do 2 f_equiv.
       destruct d; [done|]. simpl. f_equiv.
       rewrite (vbytes_grd_same _ _ _ ty ty'). f_equiv. apply Eqv.
   Qed.
@@ -1248,9 +1249,9 @@ Section own_ty_def.
       rewrite (own_blk_same n ty ty') (own_al_same ty ty') /ty_vsize (ty_vvalid_same ty ty') (ty_vmty_same ty ty') (vbytes_frz_same ty ty').
       do 2 f_equiv. f_contractive. by apply EqOwn.
     - move=>/= m ty ty' _ _ _ EqPers _ [[l bs] x] [|d] g tid //=.
-      rewrite (ty_vvalid_same ty ty'). f_equiv. f_contractive. by apply EqPers.
+      rewrite (ty_vvalid_same ty ty'). do 2 f_equiv. f_contractive. by apply EqPers.
     - move=>/= m ty ty' _ _ _ _ EqShr κ [[l bs] x] d g tid.
-      rewrite (ty_vvalid_same ty ty'). f_equiv. destruct d as [|d']; [done|]. simpl.
+      rewrite (ty_vvalid_same ty ty'). do 2 f_equiv. destruct d as [|d']; [done|]. simpl.
       apply later_contractive. split=> m' Hm.
       rewrite (vbytes_grd_same _ _ _ ty ty'). f_equiv. eapply dist_later_lt; [apply EqShr|lia].
   Qed.
@@ -1262,13 +1263,13 @@ Section own_ty_rules.
   Lemma own_ty_gho_intro {𝔄} n (ty: type 𝔄) l x fbs d g tid :
     ty_vvalid ty l x →
     vbytes_frz ty l x fbs -∗ freeable_sz (own_blk n ty x) (ty_vsize ty x) (own_al ty x) l -∗
-    ▷ ty.(ty_gho_own) x d g tid -∗ (own_ty n ty).(ty_gho_own) ((l, fbs), x) (S d) g tid.
-  Proof. iIntros (?) "$ $ $". done. Qed.
+    vptr_ok l x -∗ ▷ ty.(ty_gho_own) x d g tid -∗ (own_ty n ty).(ty_gho_own) ((l, fbs), x) (S d) g tid.
+  Proof. iIntros (?) "$ $ $ $". done. Qed.
 
   (** A box is at a valid range of addresses. *)
   Lemma own_ty_gho_vvalid {𝔄} n (ty: type 𝔄) x d g tid :
     (own_ty n ty).(ty_gho_own) x d g tid -∗ ⌜ty_vvalid ty x.1.1 x.2⌝.
-  Proof. destruct d; [by iIntros|]. by iIntros "(_ & [_ %] & _)". Qed.
+  Proof. destruct d; [by iIntros|]. by iIntros "(_ & (_ & % & _) & _)". Qed.
 
   (** The bytes of a box are fancy bytes of its pointee. *)
   Lemma own_ty_fbytes_ok {𝔄} n (ty: type 𝔄) x d g tid :
@@ -1313,6 +1314,7 @@ Section own_ty_rules.
     iIntros (? Hv Φ) "[Own Gho'] HΦ". have ? := nocell_sized 𝔄 _.
     iDestruct "Own" as "(Bytes & Free & Gho)".
     rewrite /= !vbytes_frz_sized !own_blk_sized !ty_vsize_sized !ty_vvalid_sized !own_al_sized.
+    rewrite (vptr_ok_sized_eq l y x).
     iDestruct (bytes_frz_val with "Bytes") as %[w Hw].
     iDestruct (bytes_frz_plain with "Bytes") as "(Hbs & %Hfbs & %Hbs & %Hal)"; [done|].
     iApply (wp_store_na with "Hbs"); [done|done|by eapply ty_val_wf|by rewrite (ty_bytes_length _ _ _ Hbs)|].
@@ -1344,8 +1346,9 @@ Section own_ty_rules.
     rewrite /= vbytes_frz_sized own_blk_sized ty_vsize_sized ty_vvalid_sized. iSplitL "Hbs".
     - iApply bytes_frz_plain; [done|]. rewrite -list_fmap_compose list_fmap_id. iFrame.
       iPureIntro. split_and!; [done| |done]. by apply ty_bytes_encode.
-    - rewrite own_al_sized freeable_sz_full. iSplit; [iLeft; iFrame "Free"|done].
-      rewrite /ty_align Nat2Z.id. done.
+    - rewrite own_al_sized freeable_sz_full. iSplit; [iLeft; iFrame "Free"|].
+      { rewrite /ty_align Nat2Z.id. done. }
+      iSplit; [done|]. rewrite vptr_ok_sized // -(ty_align_eq ty). done.
   Qed.
 
   (** Deallocating a box; the ownership of its contents is given back. *)

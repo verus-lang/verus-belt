@@ -31,20 +31,20 @@ Section raw.
   Proof.
     induction K in x, l |- *; simpl; try done; intros Hu;
       try (iIntros "Ptrs"; by iApply IHK); try (iIntros "(_ & Ptrs)"; by iApply IHK);
-      try (iIntros "(_ & _ & Ptrs)"; by iApply IHK).
+      try (iIntros "(_ & _ & Ptrs)"; by iApply IHK); try (iIntros "(_ & _ & _ & Ptrs)"; by iApply IHK).
     destruct K; simpl in *;
       [iIntros "(C & _ & _)"; by iDestruct (ptr_bkcell_valid with "C") as %[_ ?]|..];
-      iIntros "(_ & _ & Ptrs)"; by iApply IHK.
+      iIntros "(_ & _ & _ & Ptrs)"; by iApply IHK.
   Qed.
 
   Lemma pctx_vbptrs_uend_pm_valid {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} κ n x bss :
     pctx_uend K = Some κ → pctx_vbptrs K n x bss -∗ ⌜pm_valid (syn_pmeta (pctx_get K x))⌝.
   Proof.
     rename select (PctxVRoot K) into HR.
-    destruct K as [| |𝔅 𝔄' n' K| |𝔅 𝔄' κ' K|𝔅 𝔄' κ' K|𝔅 𝔄' κ' K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka];
+    destruct K as [| |𝔅 𝔄' ? n' K| |𝔅 𝔄' κ' K|𝔅 𝔄' κ' K|𝔅 𝔄' κ' K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka];
       try done; simpl; intros Hu;
-      try (destruct K; [by iIntros "[(_ & _ & _ & %) _]"|..]);
-      iIntros "[_ P]"; iDestruct (pctx_bptrs_ptrs with "P") as "P";
+      try (destruct K; [by iIntros "[(_ & _ & %) _]"|..]);
+      iIntros "(_ & _ & P)"; iDestruct (pctx_bptrs_ptrs with "P") as "P";
       by iApply (pctx_ptrs_uend_pm_valid with "P").
   Qed.
 
@@ -84,10 +84,10 @@ Section raw.
     intros Hok Hsn Alv tid post mask iκs [[x₀ ζm] []].
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [P _] Obs".
     iDestruct (tctx_elt_vplace_at with "P") as (v D Hp) "P".
-    have ?: Closed [] (pctx_vptr K p).
-    { apply pctx_vptr_closed. by eapply eval_path_closed. }
     iEval (rewrite vplace_at_plug) in "P".
     iDestruct "P" as (Hwf) "(#⧖ & ⧗p & Own)".
+    have ?: Closed [] (pctx_vptr K p).
+    { apply pctx_vptr_closed; [exact (pctx_pclosed_of_wf _ _ Hwf)|by eapply eval_path_closed]. }
     have Hh := pctx_hnsl_of_wf K lt Hsn Hwf.
     have Hpmr : prfn_pmeta (lty_rfn lt (pctx_get K x₀) ζm (pctx_vpath K)) = syn_pmeta (pctx_get K x₀).
     { apply lty_rfn_pmeta, (lty_pmok_of_wf K lt Hwf). }
@@ -109,7 +109,7 @@ Section raw.
     (* The pointer to the hole. *)
     iApply wp_fupd.
     iApply (wp_wand with "[P G']").
-    { iApply (pctx_beval_vptr K p Hok ⊤ (lty_size lt) G' x₀ with "G' P");
+    { iApply (pctx_beval_vptr K p false Hok ⊤ (lty_size lt) G' x₀ with "G' P");
         [done|by eapply pctx_mok_of_wf|done]. }
     iIntros (w) "(%Hw & G' & P)". simpl in Hw. subst w.
     (* The place, closed unchanged. *)
@@ -161,7 +161,7 @@ Section raw.
     iDestruct (tctx_elt_vplace_at with "P") as (v D Hp) "P".
     iAssert (⧖D)%I as "#⧖". { by iDestruct "P" as "(_ & $ & _)". }
     iMod (proph_obs_sat with "PROPH Obs") as %[π0 [Ha _]]; [solve_ndisj|].
-    have Hev: pctx_bevalP K p true w (lty_size (OfTy ty)) (λ x, x = x₀).
+    have Hev: pctx_bevalP K p false true w (lty_size (OfTy ty)) (λ x, x = x₀).
     { iIntros (E' G x bss -> _ _ _) "G P". iApply wp_wand; [by iApply wp_eval_path|].
       iIntros (?) "->". iFrame "G P". by rewrite Ha. }
     rewrite /borrow_uniq. wp_bind (Seq Skip Skip). wp_bind Skip.
@@ -172,7 +172,7 @@ Section raw.
     iDestruct (cumulative_time_receipt_sep with "[$⧗1 $⧗2]") as "⧗".
     rewrite (_: S (S D) + S (S D) = 2 * S (S D)); [|lia].
     iApply (wp_wand with "[L ⧗ P]").
-    { iApply (borrow_place_wp E L p K α ty true w (λ x, x = x₀) Hok Out Incl Alv Hev
+    { iApply (borrow_place_wp E L p K α ty false true w (λ x, x = x₀) Hok Out Incl Alv Hev
         tid x₀ ζm D v eq_refl Hp with "LFT LCNT TIME PROPH UNIQ E L ⧗ P"). }
     iIntros (w') "(-> & L & %m1 & %Hm1 & V & P)".
     iExists -[m1; (x₀, (pctx_vpath K, uniq_bor_ξi m1) :: ζm)]. iFrame "L I".

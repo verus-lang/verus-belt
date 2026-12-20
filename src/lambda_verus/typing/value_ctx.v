@@ -691,7 +691,7 @@ Section value_rules.
       rewrite -(val_own_intro_sep _ _ _ _ (VPtr l) (S (S d `max` d'))); [|done|].
       2:{ by eapply (syn_val_box_valid ((l, fb), y)). }
       rewrite /= vbytes_frz_sized ?own_blk_sized ?own_al_sized ty_vsize_sized ty_vvalid_sized.
-      iFrame "⧖S Free Bytes Gho".
+      rewrite (vptr_ok_sized_eq l y x). iFrame "⧖S Free Bytes Gho".
     - iApply (proph_obs_impl with "Obs"). intros π Hπ. by apply Hπ.
   Qed.
 

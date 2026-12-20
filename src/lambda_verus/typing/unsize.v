@@ -58,6 +58,13 @@ Section unsize.
       rewrite ty_vvalid_unsized // unsize_vsize Hpm /=. have := array_len_range n. naive_solver.
     Qed.
 
+    Lemma unsize_vptr_ok l x : vptr_ok l (f x) ⊣⊢ vptr_ok l x.
+    Proof.
+      have ? : Sized 𝔄 by eapply unsize_sized.
+      rewrite vptr_ok_Sized /vptr_ok /vptr_okm -/(syn_vmty (f x)) unsize_vmty unsize_pmeta.
+      rewrite /pm_vt_own /= right_id. done.
+    Qed.
+
     Lemma unsize_vbytes_frz l x fbs : vbytes_frz ty' l (f x) fbs ⊣⊢ bytes_frz ty l x fbs.
     Proof.
       have Hk : syn_kind 𝔄' ≠ MKVt by rewrite unsize_kind.
@@ -137,12 +144,12 @@ Section unsize.
     simpl. iApply wp_value.
     iExists -[(l, f xs)]. iFrame "Obs". iSplit; [|done].
     destruct d as [|d]; [done|]. rewrite /= /by_succ.
-    iDestruct "Own" as "(%Hv & #Pt & #Shr)".
+    iDestruct "Own" as "(%Hv & #Vp & #Pt & #Shr)".
     rewrite ty_vvalid_sized in Hv. iEval (rewrite shr_ty_own_sized) in "Pt".
     have Hvs : ty_vvalid ty' l (f xs) by apply (unsize_vvalid ty ty' n f).
     rewrite tctx_val_val. iExists (S d). iFrame "⧖". iSplit.
     { iPureIntro. rewrite -ty_val_eq. by apply (unsize_ptr_val ty ty' n f). }
-    rewrite /= /by_succ. iSplit; [done|]. iSplit.
+    rewrite /= /by_succ. iSplit; [done|]. iSplit; [by rewrite (unsize_vptr_ok ty ty' n f)|]. iSplit.
     - by rewrite /shr_ty_own (unsize_vbytes_grd ty ty' n f).
     - by rewrite unsize_shr.
   Qed.
@@ -167,12 +174,12 @@ Section unsize.
     { iApply (proph_obs_impl with "Obs"). by intros ? [_ ?]. }
     iSplit; [|done].
     destruct d as [|d]; [done|]. rewrite /= /by_succ.
-    iDestruct "Own" as "(%Hv & #Pt & #Shr)".
+    iDestruct "Own" as "(%Hv & #Vp & #Pt & #Shr)".
     rewrite ty_vvalid_sized in Hv. iEval (rewrite shr_ty_own_sized) in "Pt".
     have Hvs : ty_vvalid ty' l (f xs) by apply (unsize_vvalid ty ty' n f).
     rewrite tctx_val_val. iExists (S d). iFrame "⧖". iSplit.
     { iPureIntro. rewrite -ty_val_eq. by apply (unsize_ptr_val ty ty' n f). }
-    rewrite /= /by_succ. iSplit; [done|]. iSplit.
+    rewrite /= /by_succ. iSplit; [done|]. iSplit; [by rewrite (unsize_vptr_ok ty ty' n f)|]. iSplit.
     - by rewrite /shr_ty_own (unsize_vbytes_grd ty ty' n f).
     - by rewrite unsize_shr.
   Qed.
@@ -193,7 +200,7 @@ Section unsize.
     iExists -[((l, bs), f xs)]. iFrame "Obs". iSplit; [|done].
     destruct d as [|d]; [done|].
     iEval (rewrite /= vbytes_frz_sized own_blk_sized ?own_al_sized ty_vsize_sized ty_vvalid_sized) in "Own".
-    iDestruct "Own" as "(Bytes & [Free %Hv] & Gho)".
+    iDestruct "Own" as "(Bytes & (Free & %Hv & #Vp) & Gho)".
     have Hvs : ty_vvalid ty' l (f xs) by apply (unsize_vvalid ty ty' n f).
     rewrite tctx_val_val. iExists (S d). iFrame "⧖". iSplit.
     { iPureIntro. rewrite -ty_val_eq. by apply (unsize_ptr_val ty ty' n f). }
@@ -201,7 +208,7 @@ Section unsize.
     { intros Hs'. have : syn_pmeta (f xs) = PMLen n by apply unsize_pmeta. rewrite (syn_pmeta_sized (f xs) Hs'). intros Heq; discriminate Heq. }
     rewrite /=. iSplitL "Bytes"; [by rewrite (unsize_vbytes_frz ty ty' n f)|]. iSplitL "Free".
     - rewrite own_blk_unsized // own_al_vmty unsize_vmty_ty (unsize_vsize ty ty' n f).
-      by iFrame "Free".
+      iFrame "Free". iSplit; [done|]. by rewrite (unsize_vptr_ok ty ty' n f).
     - iNext. by rewrite unsize_gho_own.
   Qed.
 
@@ -226,7 +233,7 @@ Section unsize.
     iSplit; [|done].
     destruct d as [|d]; [done|].
     iEval (rewrite /= vbytes_frz_sized own_blk_sized ?own_al_sized ty_vsize_sized ty_vvalid_sized) in "Own".
-    iDestruct "Own" as "(Bytes & [Free %Hv] & Gho)".
+    iDestruct "Own" as "(Bytes & (Free & %Hv & #Vp) & Gho)".
     have Hvs : ty_vvalid ty' l (f xs) by apply (unsize_vvalid ty ty' n f).
     rewrite tctx_val_val. iExists (S d). iFrame "⧖". iSplit.
     { iPureIntro. rewrite -ty_val_eq. by apply (unsize_ptr_val ty ty' n f). }
@@ -234,7 +241,7 @@ Section unsize.
     { intros Hs'. have : syn_pmeta (f xs) = PMLen n by apply unsize_pmeta. rewrite (syn_pmeta_sized (f xs) Hs'). intros Heq; discriminate Heq. }
     rewrite /=. iSplitL "Bytes"; [by rewrite (unsize_vbytes_frz ty ty' n f)|]. iSplitL "Free".
     - rewrite own_blk_unsized // own_al_vmty unsize_vmty_ty (unsize_vsize ty ty' n f).
-      by iFrame "Free".
+      iFrame "Free". iSplit; [done|]. by rewrite (unsize_vptr_ok ty ty' n f).
     - iNext. by rewrite unsize_gho_own.
   Qed.
 

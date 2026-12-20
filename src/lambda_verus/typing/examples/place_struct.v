@@ -27,8 +27,8 @@ Section place_struct.
   *)
   Definition set_mid : expr := (
     let: "seven" := MLit (VInt 7) in
-    "x" +ₗ #(struct_off SL Sl 1) <-{MInt i32} "seven";;          (* x.b = 7 *)
-    let: "v" := !ᶜ{MInt i32} ("x" +ₗ #(struct_off SL Sl 2)) in  (* x.c *)
+    pe_addr ((PEAt "x") .[struct_off SL Sl 1]) <-{MInt i32} "seven";;          (* x.b = 7 *)
+    let: "v" := !ᶜ{MInt i32} (pe_addr ((PEAt "x") .[struct_off SL Sl 2])) in  (* x.c *)
     ((#☠;; (#☠;; (#☠;; #☠)));; delete [ #12; #4; "x"]);;            (* drop x *)
     jump: "return" ["v"])%E.
 
@@ -41,7 +41,7 @@ Section place_struct.
         (subst "return" k (subst "x" vx set_mid))
         (λ post '-[(_, -[_; _; c])], λ mask π, post c mask π).
   Proof.
-    rewrite /set_mid. simpl_subst.
+    rewrite /set_mid. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* x as an owned place, unfolded *)
       tyapply typed_body_tctx_incl.
@@ -51,15 +51,15 @@ Section place_struct.
       tyapply type_let.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (v7). simpl_subst.
+      iIntros (v7). pe_simpl_subst.
       tyseq (eapply (type_write_place_instr _ _ _ vx v7
-          (POwn 12 (PField SL +[OfTy i32t] PHole +[OfTy i32t])) (OfTy i32t) i32t);
+          (PLocal 12 (PField SL +[OfTy i32t] PHole +[OfTy i32t])) (OfTy i32t) i32t);
           [by apply pctx_wty_same|apply resolve_just|solve_typing]).
       (* x.c *)
       tylet (apply (type_read_place_instr _ _ _ vx
-          (POwn 12 (PField SL +[OfTy i32t; OfTy i32t] PHole +[])) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]).
-      iIntros (vv). simpl_subst.
+          (PLocal 12 (PField SL +[OfTy i32t; OfTy i32t] PHole +[])) (OfTy i32t) i32t static);
+          [by constructor|apply _|solve_typing|solve_typing]).
+      iIntros (vv). pe_simpl_subst.
       (* drop x *)
       tyseq (apply (type_drop_oplace_instr _ _ _ vx 12 12
           (StructLty SL +[OfTy i32t; OfTy i32t; OfTy i32t]) (const (const True)));

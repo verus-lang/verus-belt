@@ -39,9 +39,9 @@ Section polonius.
   Definition c2 : expr := (
     Skip;;                                          (* x as a place *)
     Newlft;;
-    let: "r" := &ᵘ "x" in                           (* &mut *x, at 'b *)
+    let: "r" := &ᵘ (pe_ptr ((PEVal "x") .*{i32ₛ})) in (* &mut *x, at 'b *)
     Skip;;                                          (* r as a place *)
-    let: "v" := !ᶜ{MInt i32} "r" in                 (* *r *)
+    let: "v" := !ᶜ{MInt i32} (pe_addr ((PEVal "r") .*{i32ₛ})) in (* *r *)
     let: "zero" := MLit (VInt 0) in
     let: "c" := "v" > "zero" in
     if: "c" then
@@ -50,7 +50,7 @@ Section polonius.
       Skip;;                                        (* resolve r *)
       Endlft;;                                      (* 'b ends, *x unblocked *)
       let: "zero'" := MLit (VInt 0) in
-      "x" <-{MInt i32} "zero'";;                    (* *x = 0 *)
+      pe_addr ((PEVal "x") .*{i32ₛ}) <-{MInt i32} "zero'";; (* *x = 0 *)
       jump: "return" ["x"])%E.
 
   Definition ret_uniq : predl_trans' [uniq_borₛ i32ₛ] (uniq_borₛ i32ₛ) :=
@@ -72,26 +72,26 @@ Section polonius.
         +[vx ◁ᵥ &uniq{α} i32t]
         (subst "return" k (subst "x" vx c2)) c2_spec.
   Proof.
-    rewrite /c2. simpl_subst.
+    rewrite /c2. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyseq (apply (type_uniq_to_vplace_instr _ _ _ vx α i32t)).
       tyapply (type_newlft [α]).
       iIntros (κ).
       tylet (apply (type_borrow_place_instr _ _ _ vx (PUniq α PHole) κ i32t);
         [done|solve_typing|simpl; solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyseq (apply (type_uniq_to_vplace_instr _ _ _ vr κ i32t)).
       tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (PUniq κ PHole) (OfTy i32t) i32t static);
-          [simpl; apply lty_rleaf_ofty|apply _|solve_typing]. }
+          [simpl; apply lty_rleaf_ofty|apply _|solve_typing|solve_typing]. }
       { simpl. solve_typing. } { simpl. reflexivity. }
-      iIntros (vv). simpl_subst.
+      iIntros (vv). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_tail. eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_vplace_to_uniq. }
       tylet (apply (type_val_int_instr i32); apply (bool_decide_unpack _); by vm_compute).
-      iIntros (v0). simpl_subst.
+      iIntros (v0). pe_simpl_subst.
       iApply (type_gt i32 vv v0); [solve_typing|].
-      iIntros (vc). simpl_subst.
+      iIntros (vc). pe_simpl_subst.
       tyapply typed_body_impl; last first.
       { iApply (type_if_val vc). { solve_typing. }
       - (* return r: 'b is made eternal, r coerced to 'a, x given up *)
@@ -114,7 +114,7 @@ Section polonius.
         { apply (unblock_tctx_vplace_uniq _ _ α (PUniq α PHole) i32t); [done|solve_typing|].
           apply unblock_tctx_nil. }
         tylet (apply (type_val_int_instr i32); apply (bool_decide_unpack _); by vm_compute).
-        iIntros (v0'). simpl_subst.
+        iIntros (v0'). pe_simpl_subst.
         tyseq (eapply (type_write_place_instr _ _ _ vx v0' (PUniq α PHole) (OfTy i32t) i32t);
           [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]).
         tyapply typed_body_tctx_incl. { apply tctx_vplace_to_uniq. }
@@ -153,16 +153,16 @@ Section polonius.
   Definition get_default : expr := (
     Skip;;                                          (* x as a place *)
     Newlft;;
-    let: "r" := &ᵘ "x" in                           (* &mut *x, at 'b *)
+    let: "r" := &ᵘ (pe_ptr ((PEVal "x") .*{i32ₛ})) in (* &mut *x, at 'b *)
     letcall: "o" := "g" ["r"] in                    (* g::<'b>(r) *)
-    "t" <-{syn_mty opt_refₛ} "o";;                  (* the result in its slot t *)
-    case: (GetDiscr (syn_mty opt_refₛ) "t") of
+    pe_addr (PEAt "t") <-{syn_mty opt_refₛ} "o";;    (* the result in its slot t *)
+    case: (GetDiscr (syn_mty opt_refₛ) (pe_addr (PEAt "t"))) of
     [ Seq Skip Skip;;                               (* None: t forgotten *)
       Endlft;;                                      (* 'b ends, *x unblocked *)
       let: "zero" := MLit (VInt 0) in
-      "x" <-{MInt i32} "zero";;                     (* *x = 0 *)
+      pe_addr ((PEVal "x") .*{i32ₛ}) <-{MInt i32} "zero";; (* *x = 0 *)
       jump: "return" ["x"];
-      let: "v" := !ᵐ{MPtr} ("t" +ₗ #(enum_off RL opt_refl 1)) in   (* Some(v) *)
+      let: "v" := !ᵐ{MPtr} (pe_addr ((PEAt "t") .as[1] .[enum_off RL opt_refl 1])) in (* Some(v) *)
       Seq Skip Skip;;                               (* t forgotten *)
       jump: "return" ["v"]                          (* 'b eternal, x given up *)
     ])%E.
@@ -192,26 +192,26 @@ Section polonius.
         (subst "return" k (subst "g" vg (subst "x" vx (subst "t" vt get_default))))
         get_default_spec.
   Proof.
-    rewrite /get_default. simpl_subst.
+    rewrite /get_default. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyseq (apply (type_uniq_to_vplace_instr _ _ _ vx α i32t)).
       tyapply (type_newlft [α]).
       iIntros (κ).
       tylet (apply (type_borrow_place_instr _ _ _ vx (PUniq α PHole) κ i32t);
         [done|solve_typing|simpl; solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       iApply (type_letcall κ (λ β, FP ∅ +[&uniq{β} i32t]%T (opt_ref β) AtomicClosed)).
       { solve_typing. } { apply lctx_ictx_alive_nil. solve_typing. }
       { solve_typing. } { solve_typing. }
-      iIntros (vo). simpl_subst.
+      iIntros (vo). pe_simpl_subst.
       tyapply type_seq.
-      { eapply (type_write_place_instr _ _ _ vt vo (POwn n PHole) (OfTy U) (opt_ref κ));
+      { eapply (type_write_place_instr _ _ _ vt vo (PLocal n PHole) (OfTy U) (opt_ref κ));
           [apply pctx_wty_strong|apply uninit_resolve|solve_typing]; try done.
         rewrite !ty_align_eq. symmetry. exact (f_equal snd (syn_layout_uninit opt_refₛ)). }
       { simpl. solve_typing. } { simpl. reflexivity. }
       simpl.
       tyapply typed_body_impl; last first.
-      { iApply (type_case_vplace_deep _ _ _ _ vt (POwn n PHole) +[(); &uniq{κ} i32t]%T _ _ _ -[_; _]);
+      { iApply (type_case_vplace_deep _ _ _ _ vt (PLocal n PHole) +[(); &uniq{κ} i32t]%T _ _ _ -[_; _]);
           [simpl; solve_typing|].
         iSplitL; [|iSplitL; [|done]].
         - (* None: t forgotten; 'b ends, *x unblocked; *x = 0; return x *)
@@ -224,7 +224,7 @@ Section polonius.
             apply (unblock_tctx_vplace_uniq _ _ α (PUniq α PHole) i32t); [done|solve_typing|].
             apply unblock_tctx_nil. }
           tylet (apply (type_val_int_instr i32); apply (bool_decide_unpack _); by vm_compute).
-          iIntros (v0). simpl_subst.
+          iIntros (v0). pe_simpl_subst.
           tyseq (eapply (type_write_place_instr _ _ _ vx v0 (PUniq α PHole) (OfTy i32t) i32t);
             [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]).
           tyapply typed_body_tctx_incl.
@@ -233,8 +233,8 @@ Section polonius.
         - (* Some(v): v moved out, t forgotten; 'b made eternal, v coerced to 'a, x given up *)
           simpl.
           tylet (apply (type_move_place_instr _ _ _ vt
-            (POwn n (PSum RL +[(); &uniq{κ} i32t]%T 1%fin inhabitant PHole)) (&uniq{κ} i32t))).
-          iIntros (vv). simpl_subst.
+            (PLocal n (PSum RL +[(); &uniq{κ} i32t]%T 1%fin inhabitant PHole)) (&uniq{κ} i32t)); solve_typing).
+          iIntros (vv). pe_simpl_subst.
           tyseq (apply (type_forget_oplace_uninit_instr _ _ _ vt n PHole
             (SumLty RL +[(); &uniq{κ} i32t]%T 1%fin (Moved (&uniq{κ} i32t)))); [done|solve_lty_forget]).
           simpl.

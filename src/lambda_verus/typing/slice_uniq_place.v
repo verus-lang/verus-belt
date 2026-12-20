@@ -119,7 +119,7 @@ Section slice_uniq_place.
     iDestruct (tctx_val_elim with "T") as (v Hp w D [-> Hw]) "(#⧖ & Gho)".
     destruct m as [[[[[l' xs] ξi] d'] g'] idx].
     rewrite -ty_val_eq in Hw. apply syn_val_uniq_bor_gen in Hw as (-> & Hl & Hn).
-    iDestruct "Gho" as "(#Incl & %Hvr & %Hle' & Body)".
+    iDestruct "Gho" as "(#Incl & %Hvr & Vp & %Hle' & Body)".
     have ? : ArrayLen (length xs) := slice_ty_vvalid_len _ _ _ Hvr.
     iDestruct (Alv with "LCNT L E") as "#Alv".
     iMod (llctx_interp_make_guarded with "L") as (γ) "[H1 [H2 [#Ghalf #Halfback]]]";
@@ -141,7 +141,8 @@ Section slice_uniq_place.
     iExists _. iSplit; [done|]. iSplit; [iPureIntro; solve_lty_wf|].
     iExists D. iFrame "⧖ ⧗0". iExists D, D. iSplit; [done|].
     iSplit; [iPureIntro; by rewrite /prfn_pmeta lty_rfn_slice_wit|].
-    iSplit; [iPureIntro; by rewrite lty_rfn_slice_wit|]. iSplitL "⧗".
+    iSplit; [iPureIntro; by rewrite lty_rfn_slice_wit|]. iSplitL "Vp"; [by rewrite lty_rfn_slice_wit|].
+    iSplitL "⧗".
     { iApply (cumulative_time_receipt_mono with "⧗"). lia. }
     iFrame "TIME Incl". iSplitR; [by rewrite oincl_leaf|]. iExists d', g'. iSplit; [done|]. done.
   Qed.
@@ -157,8 +158,8 @@ Section slice_uniq_place.
     iIntros (Alv tid post mask iκs [[m ζm] []]) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [T _] Obs".
     destruct m as [[[[[l' xs] ξi] d0] g0] idx0].
     iDestruct "T" as (v Hp _ D)
-      "(#⧖ & _ & %d & %g & %Hle & -> & %Hvr & _ & _ & _ & #Incl & %d' & %g' & %Hle' & Own)".
-    rewrite lty_rfn_slice_wit in Hvr. simpl in Hvr.
+      "(#⧖ & _ & %d & %g & %Hle & -> & %Hvr & #Vp & _ & _ & _ & #Incl & %d' & %g' & %Hle' & Own)".
+    rewrite lty_rfn_slice_wit in Hvr. simpl in Hvr. iEval (rewrite lty_rfn_slice_wit) in "Vp".
     iDestruct (Alv with "LCNT L E") as "#Alv".
     iMod (llctx_interp_make_guarded with "L") as (γ) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
@@ -184,7 +185,7 @@ Section slice_uniq_place.
     { rewrite -ty_val_eq. apply syn_val_uniq_bor_gen. split; [done|].
       have := ptr_val_vvalid (slice_ty ty) l' xs Hvr. rewrite /ptr_val.
       case_decide; [|done]. case_match; [done|..]; case_decide; naive_solver. }
-    iFrame "Incl Body". iPureIntro. split; [done|lia].
+    iFrame "Incl Body Vp". iPureIntro. split; [done|lia].
   Qed.
 
   (** ** Changing the referent at the root of a unique borrow *)

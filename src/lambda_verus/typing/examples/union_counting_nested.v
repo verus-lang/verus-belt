@@ -83,17 +83,20 @@ Section union_counting_nested.
     (Skip;; Skip);;                                              (* u.a.x at its fields *)
     Newlft;;                                                     (* γ *)
     Newlft;;                                                     (* α *)
-    let: "x0" := &ˢ ((("u" +ₗ #(union_off UL Ul 0)) +ₗ #(union_off VL Vl 0)) +ₗ #(struct_off XL Xl 0)) in
+    let: "x0" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0] .[union_off VL Vl 0]
+      .[struct_off XL Xl 0])) in
                                                                  (* &u.a.x.0 at α *)
     Newlft;;                                                     (* δ *)
     Newlft;;                                                     (* β *)
-    let: "y" := &ˢ ("u" +ₗ #(union_off UL Ul 1)) in            (* &u.b at β *)
-    let: "w" := &ˢ (("u" +ₗ #(union_off UL Ul 0)) +ₗ #(union_off VL Vl 1)) in (* &u.a.y at δ *)
+    let: "y" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 1])) in            (* &u.b at β *)
+    let: "w" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0] .[union_off VL Vl 1])) in
+                                                                 (* &u.a.y at δ *)
     Endlft;;                                                     (* end β *)
     Endlft;;                                                     (* end δ *)
     (Skip;; Skip);;                                              (* invalidate u.b *)
     (Skip;; Skip);;                                              (* invalidate u.a.y *)
-    let: "z" := &ᵘ ((("u" +ₗ #(union_off UL Ul 0)) +ₗ #(union_off VL Vl 0)) +ₗ #(struct_off XL Xl 1)) in
+    let: "z" := &ᵘ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0] .[union_off VL Vl 0]
+      .[struct_off XL Xl 1])) in
                                                                  (* &mut u.a.x.1 at γ *)
     Skip;;                                                       (* resolve z *)
     Endlft;;                                                     (* end α *)
@@ -112,7 +115,7 @@ Section union_counting_nested.
         (λ post '-[u], λ mask π, (∃ a b, u.2.2 = -[Some a; Some b] ∧ upat_p a.2 = [true; true]) ∧
           ∀ u', post u' mask π)%type.
   Proof.
-    rewrite /nest. simpl_subst.
+    rewrite /nest. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       (* (U) at a, b *)
@@ -133,7 +136,7 @@ Section union_counting_nested.
       tylet (apply (type_share_place_instr _ _ _ vu
           (POwn 4 (Fa (Some (OfTy u32t)) (Vx (Some (OfTy u32t)) (F0 (OfTy u16t))))) α
           (OfTy u16t) u16t); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
-      iIntros (vx0). simpl_subst.
+      iIntros (vx0). pe_simpl_subst.
       tyapply (type_newlft [ϝ]). iIntros (δ).
       tyapply (type_newlft [ϝ]). iIntros (β).
       (* &u.b at β *)
@@ -146,7 +149,7 @@ Section union_counting_nested.
             (OfTy u32t) u32t); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]. }
         done. }
       { solve_typing. } { reflexivity. }
-      iIntros (vy). simpl_subst.
+      iIntros (vy). pe_simpl_subst.
       (* &u.a.y at δ *)
       tyapply type_let.
       { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [at_locₛ (intₛ u32); oplaceₛ Uₛ])
@@ -157,7 +160,7 @@ Section union_counting_nested.
             (OfTy u32t) u32t); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]. }
         done. }
       { solve_typing. } { reflexivity. }
-      iIntros (vw). simpl_subst.
+      iIntros (vw). pe_simpl_subst.
       (* end β *)
       tyapply (type_endlft _ _ _ _ β).
       { solve_typing. }
@@ -196,7 +199,7 @@ Section union_counting_nested.
             [done|solve_typing|simpl; solve_typing..]. }
         done. }
       { solve_typing. } { reflexivity. }
-      iIntros (vz). simpl_subst.
+      iIntros (vz). pe_simpl_subst.
       tyapply type_seq.
       { apply (type_resolve_val_instr vz (&uniq{γ} u16t)). apply uniq_bor.uniq_resolve.
         solve_typing. }
@@ -257,7 +260,8 @@ Section union_counting_nested.
   Definition write_inner : expr := (
     (Skip;; Skip);;                                              (* u at a, b *)
     (Skip;; Skip);;                                              (* invalidate u.b *)
-    (("u" +ₗ #(union_off UL Ul 0)) +ₗ #(union_off VL Vl 1)) <-{MInt u32} "v";; (* u.a.y = v *)
+    (pe_addr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0]) +ₗ #(union_off VL Vl 1)) <-{MInt u32} "v";;
+                                                                 (* u.a.y = v *)
     (Skip;; Skip);;                                              (* fold u *)
     jump: "return" ["u"])%E.
 
@@ -269,7 +273,7 @@ Section union_counting_nested.
         (subst "return" k (subst "u" vu (subst "v" vv write_inner)))
         (λ post '-[u; _], λ mask π, upat_p u.2.2 = [true; true] ∧ ∀ u', post u' mask π)%type.
   Proof.
-    rewrite /write_inner. simpl_subst.
+    rewrite /write_inner. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }

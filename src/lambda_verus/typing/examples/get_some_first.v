@@ -38,15 +38,15 @@ Section get_some_first.
   *)
   Definition get_some_first : expr := (
     Skip;;                                          (* b as a place *)
-    case: (GetDiscr (syn_mty opt_pairₛ) "b") of
+    case: (GetDiscr (syn_mty opt_pairₛ) (pe_addr ((PEVal "b") .*{opt_pairₛ}))) of
     [ ReBor;;                                       (* None: fold back *)
       Skip;;                                        (* resolve b *)
       let: "u" := MkTuple [] in
       let: "r" := MkVariant 0 "u" in
       jump: "return" ["r"];
       ReBor;;                                       (* Some(p): unfold p *)
-      let: "r0" := &ᵘ ("b" +ₗ #(enum_off OL Ol 1) +ₗ #(struct_off SL Sl 0)) in  (* &mut p.0 *)
-      let: "r1" := &ᵘ ("b" +ₗ #(enum_off OL Ol 1) +ₗ #(struct_off SL Sl 1)) in  (* &mut p.1 *)
+      let: "r0" := &ᵘ (pe_ptr ((PEVal "b") .*{opt_pairₛ} .as[1] .[enum_off OL Ol 1] .[struct_off SL Sl 0])) in  (* &mut p.0 *)
+      let: "r1" := &ᵘ (pe_ptr ((PEVal "b") .*{opt_pairₛ} .as[1] .[enum_off OL Ol 1] .[struct_off SL Sl 1])) in  (* &mut p.1 *)
       Skip;;                                        (* resolve r1 *)
       let: "r" := MkVariant 1 "r0" in
       jump: "return" ["r"]])%E.
@@ -73,7 +73,7 @@ Section get_some_first.
         +[vb ◁ᵥ &uniq{α} opt_pair]
         (subst "return" k (subst "b" vb get_some_first)) get_some_first_spec.
   Proof.
-    rewrite /get_some_first. simpl_subst.
+    rewrite /get_some_first. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* b as a place rooted at its value; match *)
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vb α opt_pair). }
@@ -94,11 +94,11 @@ Section get_some_first.
         { solve_typing. } { reflexivity. }
         tyapply type_let. { apply type_val_unit_instr. }
         { solve_typing. } { reflexivity. }
-        iIntros (vu). simpl_subst.
+        iIntros (vu). pe_simpl_subst.
         tyapply type_let.
         { apply (type_mk_variant_val_instr (EL:=RL) +[(); &uniq{α} i32t]%T 0%fin). done. }
         { solve_typing. } { reflexivity. }
-        iIntros (vr). simpl_subst.
+        iIntros (vr). pe_simpl_subst.
         ty_jump_ret.
       - (* Some(p): unfold the payload *)
         tyapply type_seq.
@@ -109,12 +109,12 @@ Section get_some_first.
         tylet (apply (type_borrow_place_instr _ _ _ vb
             (PUniq α (PSum OL +[(); St]%T 1%fin -[0%Z; 0%Z] (PField SL +[] PHole +[OfTy i32t]))) α i32t);
             [done|solve_typing|simpl; solve_typing..]).
-        iIntros (vr0). simpl_subst.
+        iIntros (vr0). pe_simpl_subst.
         (* &mut p.1, at α *)
         tylet (apply (type_borrow_place_instr _ _ _ vb
             (PUniq α (PSum OL +[(); St]%T 1%fin -[0%Z; 0%Z] (PField SL +[UniqBlocked i32t α] PHole +[])))
             α i32t); [done|solve_typing|simpl; solve_typing..]).
-        iIntros (vr1). simpl_subst.
+        iIntros (vr1). pe_simpl_subst.
         (* resolve the borrow of p.1 *)
         tyapply type_seq.
         { apply (type_resolve_val_instr vr1 (&uniq{α} i32t)). apply uniq_bor.uniq_resolve.
@@ -127,7 +127,7 @@ Section get_some_first.
         tyapply type_let.
         { apply (type_mk_variant_val_instr (EL:=RL) +[(); &uniq{α} i32t]%T 1%fin). done. }
         { solve_typing. } { reflexivity. }
-        iIntros (vr). simpl_subst.
+        iIntros (vr). pe_simpl_subst.
         ty_jump_ret.
     }
     intros post [m []] mask π. simpl.

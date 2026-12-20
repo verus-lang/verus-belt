@@ -53,12 +53,13 @@ Section union_tail_example.
     (PUnionF UL +[u32t; u32t] Unone 0%fin (0%Z: ~~ u32ₛ) PHole) +[OfTy (slice_ty u32t)])).
   Local Notation Ua := (+[Some u32t; None] : hlist (λ 𝔄, option (type 𝔄)) Ul).
 
-  Local Lemma Kua_vexpr α (vs: val) :
-    pctx_vexpr (Kua α) vs =
-      (BinOp OffsetOp (Proj 0 vs) (MLit (VInt (Z.of_nat T_u_off))) +ₗ #(union_off UL Ul 0))%E.
+  (** The place [( *s).u.a]: the field [a] of the field [u] of the referent of [s]. *)
+  Local Notation ua s := ((PEVal s) .*{Tₛ} .[T_u_off] .[union_off UL Ul 0]).
+
+  Local Lemma Kua_vexpr α (vs: val) : pctx_vexpr (Kua α) vs = pe_addr (ua vs).
   Proof.
-    rewrite /pctx_vexpr /pctx_place. cbn [pe_addr pe_load ptr_addr syn_kind]. rewrite /struct_goff.
-    change (tstruct_goffs T_head [unionₛ UL [u32ₛ; u32ₛ]; sliceₛ u32ₛ])
+    rewrite /pctx_vexpr. cbn [pctx_place]. rewrite /struct_goff.
+    change (tstruct_goffs T_head ([] ++ [unionₛ UL [u32ₛ; u32ₛ]; sliceₛ u32ₛ]))
       with (tstruct_goffs T_head [Uₛ; sliceₛ u32ₛ]).
     by rewrite T_goffs_u.
   Qed.
@@ -77,7 +78,7 @@ Section union_tail_example.
     Seq Skip Skip;;                                              (* its fields *)
     (Skip;; Skip);;                                              (* invalidate ( *s).u.b *)
     (Skip;; Skip);;                                              (* ( *s).u at a *)
-    (tstruct_field "s" T_u_off +ₗ #(union_off UL Ul 0)) <-{MInt u32} "x";; (* s.u.a = x *)
+    pe_addr (ua "s") <-{MInt u32} "x";;                        (* s.u.a = x *)
     (Skip;; Skip);;                                              (* fold ( *s).u *)
     (Skip;; #☠);;                                                (* s given up *)
     jump: "return" [])%E.
@@ -90,7 +91,7 @@ Section union_tail_example.
         (λ post '-[m; x], λ mask π,
           is_Some ((phd (uniq_bor_current (𝔄:=Tₛ) m)).2 -!! 0%fin) ∧ post tt mask π)%type.
   Proof.
-    rewrite /set_tu_a_mut /tstruct_field. simpl_subst.
+    rewrite /set_tu_a_mut. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs α T_ty). }
       { solve_typing. } { reflexivity. }

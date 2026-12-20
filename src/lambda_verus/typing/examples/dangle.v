@@ -30,7 +30,7 @@ Section dangle_examples.
 
   Definition drop_box_ref_after (α: lft) : expr := (
     Newlft;;
-    let: "b" := &ᵘ "x" in
+    let: "b" := &ᵘ (pe_ptr (PEAt "x")) in
     let: "f" := drop_box_forget_fn (&shr{α} i32t) in
     letcall: "r" := "f" ["b"] in
     Endlft;;
@@ -44,17 +44,17 @@ Section dangle_examples.
         (subst "return" k (subst "x" vx (drop_box_ref_after α)))
         (λ post '-[_], λ mask π, post () mask π).
   Proof.
-    rewrite /drop_box_ref_after. simpl_subst.
+    rewrite /drop_box_ref_after. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl. { apply tctx_own_to_oplace. }
       tyapply (type_newlft []). iIntros (κ).
       tyapply type_let.
-      { apply (type_borrow_droppable_place_instr _ _ _ vx PTR_SIZE PHole κ
+      { apply (type_borrow_droppable_place_instr _ _ _ vx true PTR_SIZE PHole κ
           (box_ty (&shr{α} i32t))). }
       { solve_typing. } { reflexivity. }
-      iIntros (vb). simpl_subst.
+      iIntros (vb). pe_simpl_subst.
       tyapply type_let. { apply drop_box_forget_fn_type. } { solve_typing. } { reflexivity. }
-      iIntros (vf). simpl_subst.
+      iIntros (vf). pe_simpl_subst.
       (* The call premise is [ϝ' ⊑ₑ κ] only. With [drop_fn_live_ty], it would also contain
          [κ ⊑ₑ α] (the [ty_E] of [&uniq_droppable{κ} _]) and [ϝ' ⊑ₑ α] (the implied bounds),
          which do not follow from [E = []]. *)
@@ -62,7 +62,7 @@ Section dangle_examples.
         ()%T AtomicClosed) drop_spec vf [vb: expr]).
       { solve_typing. } { apply lctx_ictx_alive_nil. solve_typing. }
       { solve_typing. } { solve_typing. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyapply (type_endlft _ _ _ _ κ).
       { solve_typing. }
       { apply unblock_tctx_cons_just.
@@ -107,15 +107,15 @@ Section dangle_examples.
         (λ post '-[], λ mask π,
           ∀ l, post (l, (drop_box_forget_fn (&shr{α} i32t), tt)) mask π)%type.
   Proof.
-    rewrite /drop_box_ref_ptr. simpl_subst.
+    rewrite /drop_box_ref_ptr. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let. { apply drop_box_forget_fn_type. } { solve_typing. } { reflexivity. }
-      iIntros (vf). simpl_subst.
+      iIntros (vf). pe_simpl_subst.
       tyapply type_let.
       { apply (type_fn_alloc_instr false (λ κ, FPlive ∅ [κ]
           +[&uniq_droppable{κ} (box_ty (&shr{α} i32t))]%T ()%T AtomicClosed) drop_spec vf). }
       { solve_typing. } { reflexivity. }
-      iIntros (vp). simpl_subst.
+      iIntros (vp). pe_simpl_subst.
       tyapply (typed_body_tctx_incl _ _ _
         +[vp ◁ᵥ fn_ptr_ty (drop_fn_ty (box_ty (&shr{α} i32t)))]).
       { apply tctx_incl_tail, tctx_incl_resolve_head. }

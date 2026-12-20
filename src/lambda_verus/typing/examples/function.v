@@ -28,7 +28,7 @@ Section bfn_examples.
   *)
   Definition get_snd_f : val :=
     fn: ["x"] :=
-      let: "v" := !ᶜ{MInt i32} ((Load Na1Ord MPtr "x") +ₗ #(struct_off PL Pl 1)) in
+      let: "v" := !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{at_locₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 1])) in
       return: ["v"].
 
   Definition get_snd_f_spec :
@@ -45,7 +45,7 @@ Section bfn_examples.
       (λ '(α, β), FP ∅ +[&shr{α} (&shr{β} Pt)]%T i32t%T AtomicClosed)
       get_snd_f_spec _ [BNamed "x"] _ _ _) as H.
     unlock in H. apply H. clear H.
-    intros [α β] ϝ k ku wl. destruct wl as [vx []]. simpl_subst.
+    intros [α β] ϝ k ku wl. destruct wl as [vx []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_ty_to_vplace|].
@@ -54,8 +54,8 @@ Section bfn_examples.
           (ShrLty (StructLty PL +[OfTy i32t; OfTy i32t]) β)); [done|done|by intros|solve_lty_wf_to]. }
       (* ( **x).1 *)
       tylet (apply (type_read_place_instr _ _ _ vx (PShr α (PShr β (PField PL +[OfTy i32t] PHole +[])))
-          (OfTy i32t) i32t static); [by split|apply _|solve_typing]).
-      iIntros (vv). simpl_subst.
+          (OfTy i32t) i32t static); [by split|apply _|solve_typing|solve_typing]).
+      iIntros (vv). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { eapply tctx_incl_tail. apply tctx_drop_vplace_shr. }
       tyexact type_jump.
       { apply fn_cctx_ret. }
@@ -77,7 +77,7 @@ Section bfn_examples.
       Skip;;                                                     (* x as a place *)
       ReBor;;                                                    (* unfold **x *)
       ReBor;;                                                    (* view ***x as a pair *)
-      let: "r" := &ˢ ((Load Na1Ord MPtr "x") +ₗ #(struct_off PL Pl 0)) in (* &( **x).0 *)
+      let: "r" := &ˢ (pe_ptr ((PEVal "x") .*{at_locₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 0])) in (* &( **x).0 *)
       ReBor;; ReBor;;                                            (* fold back *)
       Skip;;                                                     (* resolve x *)
       return: ["r"].
@@ -101,7 +101,7 @@ Section bfn_examples.
       (λ '(α, β), FP ∅ +[&uniq{α} (&shr{β} Pt)]%T (&shr{β} i32t)%T AtomicClosed)
       first_ref_f_spec _ [BNamed "x"] _ _ _) as H.
     unlock in H. apply H. clear H.
-    intros [α β] ϝ k ku wl. destruct wl as [vx []]. simpl_subst.
+    intros [α β] ϝ k ku wl. destruct wl as [vx []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vx α (&shr{β} Pt)). }
       { solve_typing. } { reflexivity. }
@@ -113,7 +113,7 @@ Section bfn_examples.
           (OfTy Pt) (StructLty PL +[OfTy i32t; OfTy i32t])); [solve_typing|done|done|by intros|solve_lty_wf_to]).
       tylet (eapply (type_share_place_instr _ _ _ vx (PUniq α (PShr β (PField PL +[] PHole +[OfTy i32t])))
           β (OfTy i32t) i32t); [done|by split|simpl; solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyseq (apply (type_change_vplace_shr_instr _ _ _ vx (PUniq α PHole) β PHole
           (StructLty PL +[OfTy i32t; OfTy i32t]) (OfTy Pt)); [solve_typing|done|done|by intros|solve_lty_wf_to]).
       tyapply type_seq.
@@ -156,13 +156,13 @@ Section bfn_examples.
         (subst "return" k (subst "f" vf (subst "x" vx call_get_snd)))
         (λ post '-[_; (_, (_, z))], λ mask π, post (phd (ptl z)) mask π).
   Proof.
-    rewrite /call_get_snd. simpl_subst.
+    rewrite /call_get_snd. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       iApply (type_letcall (α, β) (λ '(α', β'),
         FP ∅ +[&shr{α'} (&shr{β'} Pt)]%T i32t%T AtomicClosed)).
       { solve_typing. } { apply lctx_ictx_alive_nil. solve_typing. }
       { solve_typing. } { solve_typing. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       ty_jump_ret.
     }
     intros post [[vf' []] [[l1 [l2 [z1 [z2 []]]]] []]] mask π. simpl.

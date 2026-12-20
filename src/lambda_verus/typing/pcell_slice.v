@@ -122,7 +122,7 @@ Section pcell_slice.
     inv_ptr_val Hw. cbn [of_val].
     destruct d as [|d]; [done|].
     iEval (rewrite /= vbytes_frz_sized own_blk_sized ?own_al_sized ty_vsize_sized ty_vvalid_sized) in "Own".
-    iDestruct "Own" as "(Bytes & [Free %Hv] & Gho)".
+    iDestruct "Own" as "(Bytes & (Free & %Hv & #Vp) & Gho)".
     iDestruct (bytes_frz_aligned with "Bytes") as %Hal.
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [done|]. iIntros "£ _".
     iMod (lc_fupd_elim_later with "[£] Gho") as "Gho".
@@ -140,7 +140,10 @@ Section pcell_slice.
     - by rewrite vbytes_frz_pcell_slice_array.
     - rewrite own_blk_unsized; [|apply syn_sized_pcell_slice].
       rewrite own_al_vmty /ty_vsize Hvm ty_vmty_sized. iSplitL "Free"; [iExact "Free"|].
-      iPureIntro. by apply (pcell_slice_vvalid_array n ty l g Hlen).
+      iSplit; [iPureIntro; by apply (pcell_slice_vvalid_array n ty l g Hlen)|].
+      iDestruct (vptr_ok_aligned (pcell_ty (syn_wlm (arrayₛ n 𝔄))) with "Vp") as %Ha.
+      iApply (vptr_ok_intro (pcell_ty (syn_wlm (sliceₛ 𝔄)))); [by rewrite Hvm|].
+      iDestruct pcell_vt_own_slice as "[_ H]". by iApply "H".
     - iNext. iSplit; [|by rewrite pcell_vt_own_slice]. iExists γ'. iSplit.
       { change (@syn_vmty (pcellₛ (syn_wlm (sliceₛ 𝔄))) g) with
           (ty_vmty (pcell_ty (syn_wlm (sliceₛ 𝔄))) g). by rewrite Hvm. }
@@ -157,7 +160,7 @@ Section pcell_slice.
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ #Own".
     inv_ptr_val Hw. cbn [of_val].
     destruct d as [|d]; [done|]. rewrite /= /by_succ.
-    iDestruct "Own" as "(%Hv & #Pt & #Shr)".
+    iDestruct "Own" as "(%Hv & #Vp & #Pt & #Shr)".
     rewrite ty_vvalid_sized in Hv. iEval (rewrite shr_ty_own_sized) in "Pt".
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [done|]. iIntros "£ _".
     iPoseProof "Shr" as "[_ Pers]".
@@ -179,6 +182,10 @@ Section pcell_slice.
     have Hvs : ty_vvalid (pcell_ty (syn_wlm (sliceₛ 𝔄))) l g
       by apply (pcell_slice_vvalid_array n ty l g Hlen).
     iSplit; [done|]. iSplit.
+    { iDestruct (vptr_ok_aligned (pcell_ty (syn_wlm (arrayₛ n 𝔄))) with "Vp") as %Ha.
+      iApply (vptr_ok_intro (pcell_ty (syn_wlm (sliceₛ 𝔄)))); [by rewrite Hvm|].
+      iDestruct pcell_vt_own_slice as "[_ H]". by iApply "H". }
+    iSplit.
     - iSplit; [done|]. iDestruct "Pt" as "[_ [%fbs Pt]]". iExists fbs.
       by rewrite (vbytes_frz_pcell_slice_array n ty).
     - iDestruct "Shr" as "[Shr _]". iSplit.
@@ -258,9 +265,11 @@ Section pcell_slice.
     iExists ((l, (g, array_to_list xs)) -:: al). iFrame "Obs T".
     iApply (tctx_val_intro with "⧖ [Own]"); [done|exact Hw|].
     destruct d as [|d]; [done|]. rewrite /= /by_succ.
-    iDestruct "Own" as "(%Hv & _ & [Pt Shr])".
+    iDestruct "Own" as "(%Hv & _ & _ & [Pt Shr])".
     rewrite ty_vvalid_sized cell_points_to_bsize in Hv.
-    iSplit; [by rewrite ty_vvalid_sized cell_points_to_bsize|]. iSplit.
+    iSplit; [by rewrite ty_vvalid_sized cell_points_to_bsize|].
+    iSplit; [iApply (vptr_ok_zst (cell_points_to_ty (slice_ty ty))); [by rewrite ty_align_eq|done]|].
+    iSplit.
     { iApply shr_ty_own_zst; [by eapply ptr_valid_range_valid|apply cell_points_to_bsize|
         by rewrite ty_align_eq|done]. }
     iSplitL "Pt"; [by iApply (cell_shr_unsize n)|by iApply (array_ty_shr_slice n)].

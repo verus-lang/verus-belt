@@ -35,31 +35,32 @@ Section place_rules.
   (** [*x] for [x: Box<i32>] resolved: a resolved leaf is readable. *)
   Lemma read_ofres α β κ I p :
     let K := POwn 4 (PHole (𝔅:=intₛ i32)) in
-    typed_instr E (L α β κ) I +[p ◁ₗ pctx_plug K (OfRes i32t)] (!ᶜ{MInt i32} (pctx_vexpr K p))
+    typed_instr E (L α β κ) I +[p ◁ₗ pctx_plug K (OfRes i32t)] (!ᶜ{MInt i32} (pe_addr ((PEVal p) .*{(intₛ i32)})))
       (λ v, +[v ◁ᵥ i32t; p ◁ₗ pctx_plug K (OfRes i32t)])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
     intros K. apply (type_read_place_instr _ _ _ p K (OfRes i32t) i32t static);
-      [by apply lty_rleaf_res, _|apply _|solve_typing].
+      [by apply lty_rleaf_res, _|apply _|solve_typing|solve_typing].
   Qed.
 
   (** [***x] for [x: Box<&'α mut &'β i32>] whose unique borrow is resolved: through the
       shared reference in the view. *)
   Lemma read_res_shr α β κ I p :
     let K := POwn PTR_SIZE (PResUniq α (PShr β (PHole (𝔅:=intₛ i32)))) in
-    typed_instr E (L α β κ) I +[p ◁ₗ pctx_plug K (OfTy i32t)] (!ᶜ{MInt i32} (pctx_vexpr K p))
+    typed_instr E (L α β κ) I +[p ◁ₗ pctx_plug K (OfTy i32t)]
+      (!ᶜ{MInt i32} (pe_addr ((PEVal p) .*{uniq_borₛ (at_locₛ (intₛ i32))} .*{at_locₛ (intₛ i32)} .*{(intₛ i32)})))
       (λ v, +[v ◁ᵥ i32t; p ◁ₗ pctx_plug K (OfTy i32t)])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
     intros K. apply (type_read_place_instr _ _ _ p K (OfTy i32t) i32t static);
-      [by split|apply _|solve_typing].
+      [by split|apply _|solve_typing|solve_typing].
   Qed.
 
   (** [&( **x).0] for [x: Box<&'α mut P>] whose unique borrow is resolved: shared
       at [α], the lifetime of the view. *)
   Lemma share_res_own α β κ I p :
     let K := POwn PTR_SIZE (PResUniq α (PField PL +[] (PHole (𝔅:=intₛ i32)) +[OfTy i32t])) in
-    typed_instr E (L α β κ) I +[p ◁ₗ pctx_plug K (OfTy i32t)] (&ˢ (pctx_vexpr K p))
+    typed_instr E (L α β κ) I +[p ◁ₗ pctx_plug K (OfTy i32t)] (&ˢ (pe_ptr ((PEVal p) .*{uniq_borₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 0])))
       (λ v, +[v ◁ᵥ &shr{α} i32t; p ◁ₗ pctx_plug K (OfTy i32t)])
       (λ post '-[x], post -[(pctx_vloc K (lty_size (OfTy i32t)) x.1, pctx_get K x.1); x]).
   Proof.
@@ -70,7 +71,7 @@ Section place_rules.
   (** [&*x] again, for [x: Box<i32>] shared-blocked at [β]: shared at [κ ⊑ β]. *)
   Lemma reshare_own α β κ I p :
     let K := POwn 4 (PHole (𝔅:=intₛ i32)) in
-    typed_instr E (L α β κ) I +[p ◁ₗ pctx_plug K (ShrBlocked (OfTy i32t) β)] (&ˢ (pctx_vexpr K p))
+    typed_instr E (L α β κ) I +[p ◁ₗ pctx_plug K (ShrBlocked (OfTy i32t) β)] (&ˢ (pe_ptr ((PEVal p) .*{(intₛ i32)})))
       (λ v, +[v ◁ᵥ &shr{κ} i32t; p ◁ₗ pctx_plug K (ShrBlocked (OfTy i32t) β)])
       (λ post '-[x], post -[(pctx_vloc K (lty_size (ShrBlocked (OfTy i32t) β)) x.1,
         pctx_get K x.1); x]).
@@ -83,7 +84,7 @@ Section place_rules.
       field is shared-blocked at [β]. *)
   Lemma reshare_uniq α β κ I p :
     let K := PUniq α (PField PL +[] (PHole (𝔅:=intₛ i32)) +[OfTy i32t]) in
-    typed_instr E (L α β κ) I +[p ◁ₗ pctx_plug K (ShrBlocked (OfTy i32t) β)] (&ˢ (pctx_vexpr K p))
+    typed_instr E (L α β κ) I +[p ◁ₗ pctx_plug K (ShrBlocked (OfTy i32t) β)] (&ˢ (pe_ptr ((PEVal p) .*{Pₛ} .[struct_off PL Pl 0])))
       (λ v, +[v ◁ᵥ &shr{κ} i32t; p ◁ₗ pctx_plug K (ShrBlocked (OfTy i32t) β)])
       (λ post '-[x], post -[(pctx_vloc K (lty_size (ShrBlocked (OfTy i32t) β)) x.1,
         pctx_get K x.1); x]).
@@ -96,7 +97,7 @@ Section place_rules.
       the field was shared-blocked at [β]: shared at [κ ⊑ α, β]. *)
   Lemma reshare_res α β κ I p :
     let K := POwn PTR_SIZE (PResUniq α (PField PL +[] (PHole (𝔅:=intₛ i32)) +[OfTy i32t])) in
-    typed_instr E (L α β κ) I +[p ◁ₗ pctx_plug K (ShrBlocked (OfTy i32t) β)] (&ˢ (pctx_vexpr K p))
+    typed_instr E (L α β κ) I +[p ◁ₗ pctx_plug K (ShrBlocked (OfTy i32t) β)] (&ˢ (pe_ptr ((PEVal p) .*{uniq_borₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 0])))
       (λ v, +[v ◁ᵥ &shr{κ} i32t; p ◁ₗ pctx_plug K (ShrBlocked (OfTy i32t) β)])
       (λ post '-[x], post -[(pctx_vloc K (lty_size (ShrBlocked (OfTy i32t) β)) x.1,
         pctx_get K x.1); x]).

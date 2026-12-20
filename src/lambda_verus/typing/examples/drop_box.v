@@ -31,7 +31,7 @@ Section drop_box_examples.
   Definition drop_box_i32 : expr := (
     (Skip;; Skip);;                                       (* forget *x *)
     Newlft;;
-    let: "b" := &ᵘ "x" in
+    let: "b" := &ᵘ (pe_ptr (PEAt "x")) in
     let: "f" := drop_box_fn lm4 in
     letcall: "r" := "f" ["b"] in
     Endlft;;
@@ -45,7 +45,7 @@ Section drop_box_examples.
         (subst "return" k (subst "x" vx drop_box_i32))
         (λ post '-[_], λ mask π, post () mask π).
   Proof.
-    rewrite /drop_box_i32. simpl_subst.
+    rewrite /drop_box_i32. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_own_to_oplace|].
@@ -55,16 +55,16 @@ Section drop_box_examples.
       tyapply typed_body_tctx_incl. { apply (tctx_fold_oplace_own _ _ _ _ PHole 4 (↯{4} 4)). }
       tyapply (type_newlft []). iIntros (α).
       tyapply type_let.
-      { apply (type_borrow_droppable_place_instr _ _ _ vx PTR_SIZE PHole α (box_ty (↯{4} 4))). }
+      { apply (type_borrow_droppable_place_instr _ _ _ vx true PTR_SIZE PHole α (box_ty (↯{4} 4))). }
       { solve_typing. } { reflexivity. }
-      iIntros (vb). simpl_subst.
+      iIntros (vb). pe_simpl_subst.
       tyapply type_let. { apply drop_box_fn_nounwind_type. } { solve_typing. } { reflexivity. }
-      iIntros (vf). simpl_subst.
+      iIntros (vf). pe_simpl_subst.
       iApply (type_letcall α (λ κ, FP ∅ +[&uniq_droppable{κ} (box_ty (uninit lm4))]%T ()%T
         AtomicClosed) drop_spec vf [vb: expr]).
       { solve_typing. } { apply lctx_ictx_alive_nil. solve_typing. }
       { solve_typing. } { solve_typing. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyapply (type_endlft _ _ _ _ α).
       { solve_typing. }
       { apply unblock_tctx_cons_just.
@@ -85,7 +85,7 @@ Section drop_box_examples.
   Definition drop_box_slice : expr := (
     (Skip;; Skip);;                                       (* forget *x *)
     Newlft;;
-    let: "b" := &ᵘ "x" in
+    let: "b" := &ᵘ (pe_ptr (PEAt "x")) in
     let: "f" := drop_box_fn lms in
     letcall: "r" := "f" ["b"] in
     Endlft;;
@@ -99,7 +99,7 @@ Section drop_box_examples.
         (subst "return" k (subst "x" vx drop_box_slice))
         (λ post '-[_], λ mask π, post () mask π).
   Proof.
-    rewrite /drop_box_slice. simpl_subst.
+    rewrite /drop_box_slice. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_own_to_oplace|].
@@ -109,16 +109,16 @@ Section drop_box_examples.
       tyapply typed_body_tctx_incl.
       { apply (tctx_fold_oplace_own _ _ _ _ PHole (ty_bsize (slice_ty i32t)) (uninit lms)). }
       tyapply (type_newlft []). iIntros (α).
-      tylet (apply (type_borrow_droppable_place_instr _ _ _ vx (2 * PTR_SIZE) PHole α
+      tylet (apply (type_borrow_droppable_place_instr _ _ _ vx true (2 * PTR_SIZE) PHole α
           (box_ty (uninit lms)))).
-      iIntros (vb). simpl_subst.
+      iIntros (vb). pe_simpl_subst.
       tyapply type_let. { apply drop_box_fn_nounwind_type. } { solve_typing. } { reflexivity. }
-      iIntros (vf). simpl_subst.
+      iIntros (vf). pe_simpl_subst.
       iApply (type_letcall α (λ κ, FP ∅ +[&uniq_droppable{κ} (box_ty (uninit lms))]%T ()%T
         AtomicClosed) drop_spec vf [vb: expr]).
       { solve_typing. } { apply lctx_ictx_alive_nil. solve_typing. }
       { solve_typing. } { solve_typing. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyapply (type_endlft _ _ _ _ α).
       { solve_typing. }
       { apply unblock_tctx_cons_just.

@@ -53,16 +53,16 @@ Section pcell_borrows.
     let: "c" := PCellFromOwn ["b"] in                       (* c: (PCell, PointsTo) *)
     Newlft;;                                                (* α *)
     Newlft;;                                                (* κ ⊑ α *)
-    let: "r" := &ˢ ("c" +ₗ #(struct_off CL Cl 0)) in     (* &c.0, at α *)
-    let: "q" := &ᵘ ("c" +ₗ #(struct_off CL Cl 1)) in     (* &mut c.1, at κ *)
+    let: "r" := &ˢ (pe_ptr ((PEVal "c") .*{structₛ CL Cl} .[struct_off CL Cl 0])) in     (* &c.0, at α *)
+    let: "q" := &ᵘ (pe_ptr ((PEVal "c") .*{structₛ CL Cl} .[struct_off CL Cl 1])) in     (* &mut c.1, at κ *)
     let: "m" := PCellBorrowMut ["r"; "q"] in                (* m: &'κ mut (i32, i32) *)
     Skip;;                                                  (* m as a place *)
     ReBor;;                                                 (* unfold *m *)
     Newlft;;                                                (* β ⊑ κ *)
-    let: "m0" := &ᵘ ("m" +ₗ #(struct_off PL Pl 0)) in   (* &mut ( *m).0, at β *)
+    let: "m0" := &ᵘ (pe_ptr ((PEVal "m") .*{Pₛ} .[struct_off PL Pl 0])) in   (* &mut ( *m).0, at β *)
     let: "seven" := MLit (VInt 7) in
     Skip;;                                                  (* m0 as a place *)
-    "m0" <-{MInt i32} "seven";;                       (* *m0 = 7 *)
+    pe_addr ((PEVal "m0") .*{intₛ i32}) <-{MInt i32} "seven";;                       (* *m0 = 7 *)
     Skip;;                                                  (* resolve m0 *)
     Endlft;;                                                (* end β: unblock ( *m).0 *)
     ReBor;;                                                 (* fold *m *)
@@ -70,16 +70,16 @@ Section pcell_borrows.
     Endlft;;                                                (* end κ: unblock c.1 *)
     Endlft;;                                                (* end α: unblock c.0 *)
     Newlft;;                                                (* γ *)
-    let: "rc" := &ˢ "c" in                          (* &c *)
+    let: "rc" := &ˢ (pe_ptr ((PEVal "c") .*{structₛ CL Cl})) in (* &c *)
     let: "r2" := ("rc" +ₗ #(struct_off CL Cl 0)) in      (* &c.0 *)
     let: "q2" := ("rc" +ₗ #(struct_off CL Cl 1)) in      (* &c.1 *)
     let: "s" := PCellBorrow ["r2"; "q2"] in                 (* s: &'γ (i32, i32) *)
-    let: "x" := !ᶜ{MInt i32} ("s" +ₗ #(struct_off PL Pl 0)) in  (* ( *s).0 *)
+    let: "x" := !ᶜ{MInt i32} (pe_addr ((PEVal "s") .*{Pₛ} .[struct_off PL Pl 0])) in  (* ( *s).0 *)
     Endlft;;                                                (* end γ: unblock c *)
     let: "d" := (Alloc #8 #4) in                         (* d: Box<PCell<(i32, i32)>> *)
-    let: "v" := !ᵐ{pm} ("c" +ₗ #(struct_off CL Cl 0)) in  (* move c.0 out *)
-    "d" <-{pm} "v";;                                  (* *d = v *)
-    let: "pt" := !ᵐ{zst_mty} ("c" +ₗ #(struct_off CL Cl 1)) in  (* move c.1 out *)
+    let: "v" := !ᵐ{pm} (pe_addr ((PEVal "c") .*{structₛ CL Cl} .[struct_off CL Cl 0])) in  (* move c.0 out *)
+    pe_addr ((PEVal "d") .*{uninitₛ 8 4}) <-{pm} "v";;                                  (* *d = v *)
+    let: "pt" := !ᵐ{zst_mty} (pe_addr ((PEVal "c") .*{structₛ CL Cl} .[struct_off CL Cl 1])) in  (* move c.1 out *)
     ((#☠;; (#☠;; #☠));; delete [ #8; #4; "c"]);;          (* drop c (moved out) *)
     let: "e" := PCellIntoInner ["d"; "pt"] in               (* d.into_inner(pt) *)
     (#☠;; delete [ #8; #4; "e"]);;                        (* drop e *)
@@ -94,11 +94,11 @@ Section pcell_borrows.
         (subst "return" k (subst "b" vb pcell_borrows))
         (λ post '-[_], λ mask π, post 7%Z mask π).
   Proof.
-    rewrite /pcell_borrows. simpl_subst.
+    rewrite /pcell_borrows. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* PCell::from_own *)
       tylet (apply (type_pcell_from_own_instr 8 pairt)).
-      iIntros (vc). simpl_subst.
+      iIntros (vc). pe_simpl_subst.
       tyapply (type_newlft []). iIntros (α).
       tyapply (type_newlft [α]). iIntros (κ).
       (* c as an owned place, unfolded *)
@@ -108,13 +108,13 @@ Section pcell_borrows.
       (* &c.0 at α *)
       tylet (eapply (type_share_place_instr _ _ _ vc (POwn 8 (PField CL +[] PHole +[OfTy permt])) α
           (OfTy cellt) cellt); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* &mut c.1 at κ *)
       tyapply type_let.
       { eapply (type_borrow_place_instr _ _ _ vc (POwn 8 (PField CL +[ShrBlocked (OfTy cellt) α] PHole +[])) κ permt);
           [done|solve_typing..]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vq). simpl_subst.
+      iIntros (vq). pe_simpl_subst.
       (* the shared reference to the cell, at κ *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _]).
@@ -123,7 +123,7 @@ Section pcell_borrows.
       tyapply type_let.
       { apply (type_pcell_borrow_mut_instr κ pairt vr vq). solve_typing. }
       { solve_typing. } { reflexivity. }
-      iIntros (vm). simpl_subst.
+      iIntros (vm). pe_simpl_subst.
       (* m as a place; unfold *m *)
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vm κ pairt). }
       { solve_typing. } { reflexivity. }
@@ -136,12 +136,12 @@ Section pcell_borrows.
       { apply (type_borrow_place_instr _ _ _ vm (PUniq κ (PField PL +[] PHole +[OfTy i32t])) β i32t);
           [done|solve_typing|simpl; solve_typing..]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vm0). simpl_subst.
+      iIntros (vm0). pe_simpl_subst.
       (* *m0 = 7, through m0 as a place; resolve m0 *)
       tyapply type_let.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (v7). simpl_subst.
+      iIntros (v7). pe_simpl_subst.
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vm0 β i32t). }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
@@ -185,18 +185,18 @@ Section pcell_borrows.
       tyapply typed_body_tctx_incl. { apply (tctx_fold_oplace_struct _ _ _ _ CL PHole +[cellt; permt]). }
       tylet (eapply (type_share_place_instr _ _ _ vc (POwn 8 PHole) γ (OfTy ct)
           ct); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
-      iIntros (vrc). simpl_subst.
+      iIntros (vrc). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { apply (copy_val_tctx_incl _ _ _ _ _ (Copy0:=shr_ty_copy γ ct)). }
       tylet (apply (type_shr_ty_field_instr γ CL +[] cellt +[permt])).
-      iIntros (vr2). simpl_subst.
+      iIntros (vr2). pe_simpl_subst.
       tylet (apply (type_shr_ty_field_instr γ CL +[cellt] permt +[])).
-      iIntros (vq2). simpl_subst.
+      iIntros (vq2). pe_simpl_subst.
       (* PCell::borrow *)
       tyapply type_let.
       { apply (type_pcell_borrow_instr γ pairt vr2 vq2). solve_typing. }
       { solve_typing. } { reflexivity. }
-      iIntros (vs). simpl_subst.
+      iIntros (vs). pe_simpl_subst.
       (* ( *s).0, through s as a place rooted at its value *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]).
@@ -206,9 +206,9 @@ Section pcell_borrows.
           (StructLty PL +[OfTy i32t; OfTy i32t])); [done|done|by intros|solve_lty_wf_to]. }
       tyapply type_let.
       { apply (type_read_place_instr _ _ _ vs (PShr γ (PField PL +[] PHole +[OfTy i32t]))
-          (OfTy i32t) i32t static); [by split|apply _|solve_typing]. }
+          (OfTy i32t) i32t static); [by split|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vx). simpl_subst.
+      iIntros (vx). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]). eapply (tctx_incl_frame_r +[_] +[]).
         apply tctx_drop_vplace_shr. }
@@ -218,12 +218,12 @@ Section pcell_borrows.
       { apply unblock_tctx_cons_just.
         apply (unblock_tctx_oplace_shr _ _ _ PHole ct). apply unblock_tctx_nil. }
       (* d: a box; move c.0 into it *)
-      tyapply (type_new_bytes 8 4); [lia|by exists 2%nat|apply int_in_range_isize_small; lia|by apply Nat.Lcm0.mod_divide|]. iIntros (vd). simpl_subst.
+      tyapply (type_new_bytes 8 4); [lia|by exists 2%nat|apply int_in_range_isize_small; lia|by apply Nat.Lcm0.mod_divide|]. iIntros (vd). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _]).
         apply (tctx_unfold_oplace_struct _ _ _ _ CL PHole +[cellt; permt]). }
-      tylet (apply (type_move_place_instr _ _ _ vc (POwn 8 (PField CL +[] PHole +[OfTy permt])) cellt)).
-      iIntros (vv). simpl_subst.
+      tylet (apply (type_move_place_instr _ _ _ vc (POwn 8 (PField CL +[] PHole +[OfTy permt])) cellt); solve_typing).
+      iIntros (vv). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _]). eapply (tctx_incl_frame_r +[_] +[_]).
         apply tctx_own_to_oplace. }
@@ -233,8 +233,8 @@ Section pcell_borrows.
       { solve_typing. } { reflexivity. }
       (* move c.1 out; drop c *)
       tylet (apply (type_move_place_instr _ _ _ vc
-          (POwn 8 (PField CL +[Moved cellt] PHole +[])) permt)).
-      iIntros (vpt). simpl_subst.
+          (POwn 8 (PField CL +[Moved cellt] PHole +[])) permt); solve_typing).
+      iIntros (vpt). pe_simpl_subst.
       tyseq (apply (type_drop_oplace_instr _ _ _ vc 8 8 (StructLty CL +[Moved cellt; Moved permt])
           (const (const True))); [done|done|done|done|apply lty_resolve_just]).
       (* d.into_inner(pt) *)
@@ -242,7 +242,7 @@ Section pcell_borrows.
       { eapply (tctx_incl_frame_l _ _ +[_]). eapply (tctx_incl_frame_r +[_] +[_]).
         apply tctx_oplace_to_own. }
       tylet (apply (type_pcell_into_inner_instr 8 pairt vd vpt)).
-      iIntros (ve). simpl_subst.
+      iIntros (ve). pe_simpl_subst.
       (* drop e *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }

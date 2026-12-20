@@ -26,6 +26,12 @@ Section place_proj.
   Local Definition At := array_ty 3 i32t.
   Local Definition Aₛ := arrayₛ 3 i32ₛ.
 
+  (** The element at the index [i] of an array place [a] of [3] elements, through the slice of
+      the array (the first element of [a[i..]]); [sidx s i] the same for a slice place [s]. *)
+  Notation sidx s i := (PEElem (PESubL (ConstLength 1)
+    (PESubR (VariableLength i) (syn_bsize i32ₛ) s))).
+  Notation aidx a i := (sidx (PEUnsize 3 a) i).
+
 
   (*
   ```
@@ -35,8 +41,8 @@ Section place_proj.
   ```
   *)
   Definition replace_at : expr := (
-    let: "r" := skips 48 (!ᶜ{MInt i32} ("x" +ₗ "i" * #(syn_bsize i32ₛ)))%E in
-    (skips 160 (("x" +ₗ "i" * #(syn_bsize i32ₛ)) <-{MInt i32} "v")%E);;
+    let: "r" := skips 48 (!ᶜ{MInt i32} (pe_addr (aidx ((PEVal "x") .*{Aₛ}) "i")))%E in
+    (skips 160 (pe_addr (aidx ((PEVal "x") .*{Aₛ}) "i") <-{MInt i32} "v")%E);;
     jump: "return" ["x"; "r"])%E.
 
   Definition ret_az : predl_trans' [boxₛ Aₛ; i32ₛ] (Π! [boxₛ Aₛ; i32ₛ]) :=
@@ -52,17 +58,17 @@ Section place_proj.
           post -[((l, fb), parray_set 3 a (<[Z.to_nat i := v]> (array_to_list a)));
                  array_to_list a !!! Z.to_nat i] mask π)%type).
   Proof.
-    rewrite /replace_at. simpl_subst.
+    rewrite /replace_at. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
       (* let r = x[i] *)
       tylet (eapply (type_read_proj_instr _ _ _ vx (POwn 12 PHole) _ [PjIndex vi] At);
-          [solve_proj_rd|apply _|solve_proj_skips; by rewrite /= eval_path_of_val|simpl; lia]).
-      iIntros (vr). simpl_subst.
+          [solve_proj_rd|apply _|solve_typing|solve_proj_skips; reflexivity|simpl; lia]).
+      iIntros (vr). pe_simpl_subst.
       (* x[i] = v *)
       tyseq (eapply (type_write_proj_instr _ _ _ vx vv (POwn 12 PHole) [PjIndex vi] At);
-          [solve_proj_unf|done|apply resolve_just|solve_typing|solve_proj_skips; by rewrite /= eval_path_of_val|simpl; lia]).
+          [solve_proj_unf|done|apply resolve_just|solve_typing|solve_proj_skips; reflexivity|simpl; lia]).
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]); apply tctx_oplace_to_own. }
       ty_jump_ret with (apply resolve_tctx_just).
@@ -81,14 +87,14 @@ Section place_proj.
   (** [x.f[i]] for [x: Box<S>], [S { a: i32, f: [i32; 3] }]: a read at [[PjField 1; PjIndex i]]. *)
   Lemma read_field_index ϝ I (vx vi: val) :
     typed_instr [] [ϝ ⊑ₗ []] I +[vx ◁ₗown{16} OfTy St; vi ◁ᵥ int_ty usize]
-      (skips 48 (!ᶜ{MInt i32} (vx +ₗ #(struct_off SL Sl 1) +ₗ vi * #(syn_bsize i32ₛ)))%E)
+      (skips 48 (!ᶜ{MInt i32} (pe_addr (aidx ((PEVal vx) .*{structₛ SL Sl} .[struct_off SL Sl 1]) vi)))%E)
       (λ v, +[v ◁ᵥ i32t; vx ◁ₗown{16} OfTy St; vi ◁ᵥ int_ty usize])
       (λ post '-[x; i], λ mask π, Z.to_nat i < 3 ∧
         post -[array_to_list (phd (ptl x.1.2)) !!! Z.to_nat i; x; i] mask π).
   Proof.
     eapply typed_instr_tr_eq.
     { eapply (type_read_proj_instr _ _ _ vx (POwn 16 PHole) _ [PjField 1; PjIndex vi] St);
-        [solve_proj_rd|apply _|solve_proj_skips; by rewrite /= eval_path_of_val|simpl; lia]. }
+        [solve_proj_rd|apply _|solve_typing|solve_proj_skips; reflexivity|simpl; lia]. }
     intros post [[[l x] ζm] [i []]] mask π [Hi Hp]. simpl. split; [split; [lia|done]|].
     intros x1 ->. done.
   Qed.
@@ -97,14 +103,14 @@ Section place_proj.
       below the borrow (the array is the whole referent). *)
   Lemma read_uniq_index ϝ α I (vw vi: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vw ◁ₗ{α} OfTy At; vi ◁ᵥ int_ty usize]
-      (skips 48 (!ᶜ{MInt i32} (vw +ₗ vi * #(syn_bsize i32ₛ)))%E)
+      (skips 48 (!ᶜ{MInt i32} (pe_addr (aidx ((PEVal vw) .*{Aₛ}) vi)))%E)
       (λ v, +[v ◁ᵥ i32t; vw ◁ₗ{α} OfTy At; vi ◁ᵥ int_ty usize])
       (λ post '-[x; i], λ mask π, Z.to_nat i < 3 ∧
         post -[array_to_list (uniq_bor_current (𝔄:=Aₛ) x.1) !!! Z.to_nat i; x; i] mask π).
   Proof.
     eapply typed_instr_tr_eq.
     { eapply (type_read_proj_instr _ _ _ vw (PUniq α PHole) _ [PjIndex vi] At);
-        [solve_proj_rd|apply _|solve_proj_skips; by rewrite /= eval_path_of_val|simpl; lia]. }
+        [solve_proj_rd|apply _|solve_typing|solve_proj_skips; reflexivity|simpl; lia]. }
     intros post [x [i []]] mask π [Hi Hp]. simpl. split; [split; [lia|done]|].
     intros x1 ->. by destruct x.
   Qed.
@@ -115,7 +121,7 @@ Section place_proj.
   Lemma borrow_whole_index ϝ κ α I (vp vi: val) :
     typed_instr [ϝ ⊑ₑ κ] [ϝ ⊑ₗ []; α ⊑ₗ [ϝ]] I
       +[vp ◁ₗown{8} UniqLty (OfTy At) κ; vi ◁ᵥ int_ty usize]
-      (skips 16 (&ᵘ (Load Na1Ord MPtr vp +ₗ vi * #(syn_bsize i32ₛ)))%E)
+      (skips 16 (&ᵘ (pe_ptr (aidx ((PEAt vp) .*{Aₛ}) vi)))%E)
       (λ v, +[v ◁ᵥ &uniq{α} i32t; vp ◁ₗown{8} UniqLty (UniqBlocked At α) κ; vi ◁ᵥ int_ty usize])
       (λ post '-[x; i], λ mask π, Z.to_nat i < 3 ∧
         ∀ (mw: ~~ (uniq_borₛ Aₛ)) (me: ~~ (uniq_borₛ i32ₛ)),
@@ -130,9 +136,9 @@ Section place_proj.
           post -[me; (x.1, (pctx_vpath (𝔅:=Aₛ) (POwn 8 (PUniq κ PHole)), uniq_bor_ξi mw) :: x.2); i] mask π).
   Proof.
     eapply typed_instr_tr_eq.
-    { eapply (type_borrow_proj_instr _ _ _ vp (POwn 8 (PUniq κ PHole)) α [PjIndex vi] At);
+    { eapply (type_borrow_proj_instr _ _ _ vp (PLocal 8 (PUniq κ PHole)) α [PjIndex vi] At);
         [solve_proj_unf|done|done|solve_proj_side|solve_typing|solve_typing|
-         solve_typing|solve_proj_side|solve_typing|solve_typing|solve_typing|solve_proj_skips; by rewrite /= eval_path_of_val|simpl; lia]. }
+         solve_typing|solve_proj_side|solve_typing|solve_typing|solve_typing|solve_proj_skips; reflexivity|simpl; lia]. }
     intros post [x [i []]] mask π [Hi Hp]. simpl. split; [split; [lia|done]|].
     intros mw me ?? Hf. by apply Hp.
   Qed.
@@ -144,7 +150,7 @@ Section place_proj.
   Lemma borrow_slice_whole ϝ α β I (vb vi: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []; β ⊑ₗ [α]] I
       +[vb ◁ₗown{16} UniqLty (OfTy (slice_ty i32t)) α; vi ◁ᵥ int_ty usize]
-      (skips 16 (&ᵘ (Proj 0 (Load Na1Ord (ptr_mty MKLen) vb) +ₗ vi * #(syn_bsize i32ₛ)))%E)
+      (skips 16 (&ᵘ (pe_ptr (sidx ((PEAt vb) .*{sliceₛ i32ₛ}) vi)))%E)
       (λ v, +[v ◁ᵥ &uniq{β} i32t; vb ◁ₗown{16} UniqLty (UniqBlocked (slice_ty i32t) β) α;
         vi ◁ᵥ int_ty usize])
       (λ post '-[x; i], λ mask π, Z.to_nat i < length (uniq_bor_current (𝔄:=sliceₛ i32ₛ) x.1.2) ∧
@@ -160,10 +166,10 @@ Section place_proj.
             :: x.2); i] mask π).
   Proof.
     eapply typed_instr_tr_eq.
-    { eapply (type_borrow_proj_instr _ _ _ vb (POwn 16 (PUniq α PHole)) β [PjIndex vi]
+    { eapply (type_borrow_proj_instr _ _ _ vb (PLocal 16 (PUniq α PHole)) β [PjIndex vi]
         (slice_ty i32t));
         [solve_proj_unf|done|done|solve_proj_side|
-         solve_typing|solve_typing|solve_typing|solve_proj_side|solve_typing|solve_typing|solve_typing|solve_proj_skips; by rewrite /= eval_path_of_val|
+         solve_typing|solve_typing|solve_typing|solve_proj_side|solve_typing|solve_typing|solve_typing|solve_proj_skips; reflexivity|
          simpl; lia]. }
     intros post [x [i []]] mask π [Hi Hp]. simpl. split; [split; [lia|done]|].
     intros mw me ?? Hf. by apply Hp.
@@ -201,7 +207,7 @@ Section place_proj.
   Proof.
     eapply typed_instr_tr_eq.
     { eapply (type_read_proj_instr _ _ _ vx (POwn 16 PHole) _ [PjField 1; PjIndex vi] St);
-        [solve_proj_rd|apply _|solve_proj_skips; done|rewrite /lty_num_skips /=; lia]. }
+        [solve_proj_rd|apply _|solve_typing|solve_proj_skips; done|rewrite /lty_num_skips /=; lia]. }
     intros post [x [i []]] mask π [Hi Hp]. simpl. split; [split; [lia|done]|].
     intros x1 ->. by destruct x.
   Qed.

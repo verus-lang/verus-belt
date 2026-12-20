@@ -297,7 +297,7 @@ Lemma pctx_owned_movable `{!typeG Σ} {𝔅 𝔄} (K: pctx 𝔅 𝔄) : PctxOwne
 Proof.
   rewrite /PctxOwnedPath /PctxMovable /pctx_movable.
   have G : ∀ b, pctx_owned K → Is_true b → pctx_gmovable K b.
-  { induction K; simpl; intros b Ho Hb; try done; by apply IHK. }
+  { induction K; simpl; intros ? Ho Hb; try done; by apply IHK. }
   intros H. by apply G.
 Qed.
 
@@ -353,13 +353,13 @@ Section typing.
     iDestruct (tctx_val_elim with "T") as (v Hp w D [-> Hw]) "(⧖ & Own)".
     rewrite -ty_val_eq in Hw. apply syn_val_box_gen in Hw as (-> & _ & _).
     destruct D as [|d]; [done|]. iEval (rewrite /=) in "Own".
-    iDestruct "Own" as "(Pt & [Fr %Hv] & Gho)".
+    iDestruct "Own" as "(Pt & (Fr & %Hv & Vp) & Gho)".
     iAssert (▷ pm_vt_own (syn_pmeta x))%I as "#Vt". { iNext. by iApply ty_gho_own_pm_vt. }
     iDestruct (oroot_own_ty_frz_inv n ty with "Pt Fr [//] Vt") as "(Pt & %Hvr & Fr)"; [done|].
     iMod cumulative_time_receipt_0 as "⧗".
     iModIntro. iExists -[(((l, bs), x), [])]. iFrame "Obs". iSplit; [|done].
     rewrite /tctx_elt_interp. iExists _. iSplit; [done|]. iSplit; [iPureIntro; solve_lty_wf|].
-    iExists (S d), d, (S d). iFrame "⧖ ⧗ Fr".
+    iExists (S d), d, (S d). iFrame "⧖ ⧗ Fr Vp".
     iSplit; [done|]. iSplit; [done|]. iSplit; [iPureIntro; lia|].
     rewrite /vroot_bown. iExists (λ _, bt_leaf bs).
     iSplit; [iPureIntro; intros π; by rewrite prfn_breg_in|].
@@ -379,14 +379,14 @@ Section typing.
   Proof.
     split; [by intros ??? [? []]|].
     iIntros (G tid [[[[l bs] x] ζm] []] mask post ?) "_ _ _ _ _ _ $ [T _] Obs".
-    iDestruct "T" as (v Hp _ D d g) "(⧖ & _ & -> & %Hvr & %Hle & Fr & Own)".
+    iDestruct "T" as (v Hp _ D d g) "(⧖ & _ & -> & %Hvr & Vp & %Hle & Fr & Own)".
     iDestruct (vroot_bown_ofty with "Own") as "[Pt Gho]".
     iDestruct (oroot_own_ty_frz n ty with "Pt [//] Fr") as "(Pt & Fr & %Hv)".
     iModIntro. iExists -[((l, bs), x)]. iFrame "Obs". iSplit; [|done].
     iApply (tctx_val_intro tid p (own_ty n ty) ((l, bs), x) _ D with "⧖ [-]");
       [done|rewrite -ty_val_eq /=; by apply (ptr_val_vvalid ty)|].
     destruct D as [|D]; [lia|]. rewrite /=.
-    iFrame "Pt Fr". iSplit; [done|]. iNext.
+    iFrame "Pt Fr Vp". iSplit; [done|]. iNext.
     iDestruct (ty_gho_own_depth_mono _ d g D (S D) with "Gho") as "[$ _]"; lia.
   Qed.
 
@@ -472,7 +472,7 @@ Section typing.
   Proof.
     intros Hh Hto Hf Hsz Hnb Hx Hfm Hown. destruct x as [[[l bs] x₀] ζm].
     iIntros "R T".
-    iDestruct "T" as (v Hp Hwf D d g) "(⧖ & ⧗ & -> & %Hvr & %Hle & Fr & Own)".
+    iDestruct "T" as (v Hp Hwf D d g) "(⧖ & ⧗ & -> & %Hvr & Vp & %Hle & Fr & Own)".
     have ? : PctxSwf K.
     { apply (pctx_swf_of_wf (POwn n K) lt); [|done].
       have [Hs|Hs] : lty_snode lt ∨ ¬ lty_snode lt by destruct lt; simpl; tauto.
@@ -499,7 +499,7 @@ Section typing.
     iDestruct (cumulative_time_receipt_mono (lty_num_receipts (pctx_plug K lt') 0 0) with "⧗") as "⧗";
       [by apply lty_num_receipts_plug_le|].
     iFrame "⧖ ⧗".
-    rewrite /= (oroot_fr_pmeta _ x₀) // (oroot_ok_pmeta _ x₀) // Hpy. iFrame "Fr".
+    rewrite /= (oroot_fr_pmeta _ x₀) // (oroot_ok_pmeta _ x₀) // (vptr_ok_pmeta _ _ x₀) // Hpy. iFrame "Fr Vp".
     iSplit; [done|]. iSplit; [done|]. iSplit; [done|].
     rewrite !lty_rfn_plug pctx_get_set // pctx_rfn_set //.
     iApply (vroot_bown_gplug_close with "H"); [apply lty_rfn_lshape|]. rewrite Hsz Hpm' Hx. iFrame.
@@ -663,7 +663,7 @@ Section typing.
   Proof.
     intros Hk. iIntros "(%bπ & %Ht & %y & %fbs & -> & %Hb & B & H)".
     destruct d as [|d]; simpl; [by iMod "H"|].
-    iDestruct "H" as "(Bp & [Fr >%Hv] & Gho)".
+    iDestruct "H" as "(Bp & (Fr & >%Hv & >#Vp) & Gho)".
     iAssert (▷ ▷ pm_vt_own (syn_pmeta x))%I as "#Vt". { do 2 iNext. by iApply ty_gho_own_pm_vt. }
     iAssert (▷ (vbytes_frz ty l' x bs ∗ ⌜oroot_ok l' x⌝ ∗ oroot_fr n x l'))%I with "[Bp Fr]"
       as "(>Bp & >%Hok & Fr)".
@@ -672,7 +672,7 @@ Section typing.
     iModIntro.
     rewrite /= /own_bnodeb /ptr_bcellb /bleaf /rofty_rel_b /rofty_owned_at /prfn_pmeta !prfn_wit_in.
     iExists (λ _, bt_leaf bs). iSplitL "Pt"; [iExists bp; iFrame "Pt"; iPureIntro; intros π; by rewrite Ht Hb|].
-    iFrame "Fr". iSplit; [done|]. iSplit; [done|].
+    iFrame "Fr Vp". iSplit; [done|]. iSplit; [done|].
     iSplit; [iPureIntro; intros π; by rewrite prfn_breg_in|].
     iSplit; [iPureIntro; intros π; rewrite bt_marks_leaf; apply bmark_ok_none|]. iExists (λ _, bs). iSplit; [done|].
     iExists x, bs. by iFrame "Bp Gho".
@@ -687,7 +687,7 @@ Section typing.
         (inl (PlaceIn (𝔄:=boxₛ 𝔄) ((l', bs), x))) tπ d g tid l.
   Proof.
     rewrite /= /own_bnodeb /ptr_bcellb /bleaf /rofty_rel_b /rofty_owned_at /prfn_pmeta !prfn_wit_in.
-    iIntros "(%tπ' & (%bp & %Hb & Pt) & %Hok & % & Fr & %Hpin & _ & %bπl & %Htl & %y & %fb & -> & _ & %Hbf & B & Gho)".
+    iIntros "(%tπ' & (%bp & %Hb & Pt) & %Hok & Vp & % & Fr & %Hpin & _ & %bπl & %Htl & %y & %fb & -> & _ & %Hbf & B & Gho)".
     have -> : fb = bs.
     { set π := @inhabitant _ proph_asn_inhabited. have := Hpin π. by rewrite Htl /= Hbf prfn_breg_in. }
     iExists (inr <$> bp). iSplit; [done|].
@@ -1088,14 +1088,16 @@ Section typing.
       an unfolded union whose field has the hole in its region and has a valid sibling
       ([PctxMoveOk K]: [PctxMoveNoCell K] or [PctxUExcl K]). The leaf
       becomes moved-out ([Moved ty]: its bytes are kept, plain, those of the moved value); the value of the place does
-      not change (the value of a moved-out leaf is irrelevant). *)
+      not change (the value of a moved-out leaf is irrelevant). The lifetimes of [ty] are
+      alive (the moved value is used). *)
   Lemma type_move_place_instr {𝔅 𝔄} `{!Sized 𝔅} E L I p (K: pctx 𝔅 𝔄) `{!PctxVRoot K} `{!PctxMovable K}
       `{!PctxMoveOk K} (ty: type 𝔅) :
+    lctx_lft_alive E L (ty_lft ty) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy ty)] (!ᵐ{(ty_mty ty)} (pctx_vexpr K p))
       (λ v, +[v ◁ᵥ ty; p ◁ₗ pctx_plug K (Moved ty)])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
-    have [? Hto] := pctx_movable_wf_to K ty _. intros tid post mask iκs [x []].
+    intros _. have [? Hto] := pctx_movable_wf_to K ty _. intros tid post mask iκs [x []].
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L I (Tp & _) Obs".
     destruct x as [x₀ ζm]. rewrite /read_move.
     iDestruct "Tp" as (v Hp) "Tp". iEval (rewrite vplace_own_open) in "Tp".

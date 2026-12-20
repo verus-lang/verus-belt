@@ -57,6 +57,14 @@ Section shr_ty.
     apply nil_length_inv in Hlen. by rewrite Hlen in Hdec.
   Qed.
 
+  (** A zero-sized value of alignment 1 has the alignment fact at any location. *)
+  Lemma vptr_ok_zst {𝔄} (ty: type 𝔄) l x :
+    ty_align ty = 1 → is_Some (ty.(ty_val) x) → ⊢ vptr_ok l x.
+  Proof.
+    intros Ha [v Hv]. have Hs : Sized 𝔄 by apply (syn_val_sized x v); rewrite (ty_val_eq ty).
+    rewrite vptr_ok_sized // -(ty_align_eq ty) Ha. iPureIntro. apply loc_aligned_1.
+  Qed.
+
   Lemma shr_ty_own_mono {𝔄} κ n n' (ty: type 𝔄) l x :
     n ≤ n' → shr_ty_own κ n ty l x -∗ shr_ty_own κ n' ty l x.
   Proof.
@@ -68,13 +76,13 @@ Section shr_ty.
     st_lfts := κ :: ty.(ty_lfts);
     st_E := ty.(ty_E) ++ ty_outlives_E ty κ;
     st_gho x d g tid := [S(d') := d]
-      ⌜ty_vvalid ty x.1 x.2⌝ ∗ shr_ty_own κ (g+1) ty x.1 x.2 ∗
+      ⌜ty_vvalid ty x.1 x.2⌝ ∗ vptr_ok x.1 x.2 ∗ shr_ty_own κ (g+1) ty x.1 x.2 ∗
       ty.(ty_shr) κ (snd x) d' g tid;
   |}%I : simple_type (at_locₛ 𝔄)).
   Next Obligation.
     intros. iIntros "#A". destruct d. { done. } unfold by_succ.
     destruct d'. { lia. }
-    iDestruct "A" as "[%Hv [Pt Shr]]". iSplit; [done|]. iSplit.
+    iDestruct "A" as "(%Hv & Vp & Pt & Shr)". iSplit; [done|]. iFrame "Vp". iSplit.
     { iApply (shr_ty_own_mono with "Pt"). lia. }
     iApply ty_shr_depth_mono; last by iFrame "Shr". { lia. } { lia. }
   Qed.
@@ -88,7 +96,7 @@ Section shr_ty.
       iApply (guards_transitive_additive with "G []"). iApply guards_false. }
     rewrite /by_succ.
     iApply (bi.laterN_le (S (g + d * (g + 2)))); [nia|]. iNext.
-    iDestruct "Gho" as "[_ [Phys Shr]]".
+    iDestruct "Gho" as "(_ & _ & Phys & Shr)".
     iDestruct (ty_shr_lft_mono0 ty κ κ0 with "[] Shr") as "#Shr0".
     { iApply (llftl_incl_trans with "Incl []"). iApply llftl_intersect_incl_l. }
     rewrite (bi.laterN_add g (d * (g + 2))). iNext g.
@@ -107,7 +115,7 @@ Section shr_ty.
     - f_equal. by eapply ty_lfts_ne.
     - f_equal; [by eapply ty_E_ne|by eapply ty_outlives_E_ne].
     - move=> [l x] [|d] g tid //=. rewrite (shr_ty_own_same κ _ ty ty').
-      rewrite (ty_vvalid_same ty ty'). do 2 f_equiv. by eapply ty_shr_ne.
+      rewrite (ty_vvalid_same ty ty'). do 3 f_equiv. by eapply ty_shr_ne.
   Qed.
 End shr_ty.
 
@@ -120,6 +128,11 @@ Section shr_ty_rules.
   Lemma shr_ty_gho_vvalid {𝔄} κ (ty: type 𝔄) l x d g tid :
     (&shr{κ} ty).(ty_gho_own) (l, x) d g tid -∗ ⌜ty_vvalid ty l x⌝.
   Proof. destruct d as [|d]; [by iIntros "[]"|]. by iIntros "(% & _)". Qed.
+
+  (** A shared reference has the alignment and the vtables of its referent. *)
+  Lemma shr_ty_gho_vptr_ok {𝔄} κ (ty: type 𝔄) l x d g tid :
+    (&shr{κ} ty).(ty_gho_own) (l, x) d g tid -∗ vptr_ok l x.
+  Proof. destruct d as [|d]; [by iIntros "[]"|]. by iIntros "(_ & $ & _)". Qed.
 
   Lemma shr_ty_gho_valid {𝔄} `{!Sized 𝔄} κ (ty: type 𝔄) l x d g tid :
     (&shr{κ} ty).(ty_gho_own) (l, x) d g tid -∗ ⌜ptr_valid_range l (ty_bsize ty)⌝.
@@ -154,7 +167,7 @@ Section shr_ty_rules.
   Proof.
     iIntros (? Hv Φ) "(Own & #Gκ & G & £) HΦ". rewrite /= /by_succ.
     have ? : Sized 𝔄 by apply (syn_val_sized x v); rewrite (ty_val_eq ty).
-    iDestruct "Own" as "(_ & #Pt & _)". rewrite shr_ty_own_sized.
+    iDestruct "Own" as "(_ & _ & #Pt & _)". rewrite shr_ty_own_sized.
     iDestruct (bytes_grd_view with "Pt") as (bs) "#Pt'"; [done|].
     iApply (wp_load_na_guarded_gen _ _ _ v G (l ↦b bs ∗ ⌜ty_bytes ty x bs ∧ loc_aligned l (ty_align ty)⌝)
       (λ bs, ty_bytes ty x bs ∧ loc_aligned l (ty_align ty)) (g+1)
@@ -174,7 +187,7 @@ Section shr_ty_rules.
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ #Own".
     inv_ptr_val Hw. cbn [of_val].
     destruct d as [|d]; [done|]. rewrite /= /by_succ.
-    iDestruct "Own" as "(%Hvr0 & #Pt & #Shr)". iEval (rewrite shr_ty_own_sized) in "Pt".
+    iDestruct "Own" as "(%Hvr0 & #Vp & #Pt & #Shr)". iEval (rewrite shr_ty_own_sized) in "Pt".
     iDestruct (copy_shr with "Shr") as "#GOwn".
     iDestruct (Alv with "LCNT L E") as "#Alv".
     iMod (llctx_interp_make_guarded_lft with "Alv L") as (γ)
@@ -199,13 +212,13 @@ Section shr_ty_rules.
       iDestruct (bytes_own_val with "Bytes") as %[? ?]. congruence. }
     iApply wp_fupd. iApply (wp_shr_ty_load κ ty l x v d (S d) tid (fractional.half γ)
       with "[$H1 $£2]"); [solve_ndisj|done| |].
-    { iFrame "Gκ". rewrite /= /by_succ shr_ty_own_sized. iFrame "Pt Shr". done. }
+    { iFrame "Gκ". rewrite /= /by_succ shr_ty_own_sized. iFrame "Vp Pt Shr". done. }
     iIntros "!> H1". iMod (fupd_mask_mono with "(Back H1 H2)") as "$"; [solve_ndisj|].
     iModIntro. iExists -[(l, x); x]. iFrame "Obs".
     iDestruct (ty_gho_own_depth_mono _ d (S d) (S d) (S d) with "Gho") as "[#Gho' _]"; [lia..|].
     iSplitR; [|iSplit; [|done]].
     - iExists _. iSplit; [done|]. rewrite -(val_own_intro_sep _ _ _ _ (VPtr l) (S d)); [|done|by eapply syn_val_at_loc_valid]. iFrame "⧖".
-      rewrite /= /by_succ shr_ty_own_sized. iFrame "Pt Shr". done.
+      rewrite /= /by_succ shr_ty_own_sized. iFrame "Vp Pt Shr". done.
     - iExists _. iSplit; [done|]. rewrite -(val_own_intro_sep _ _ _ _ v (S d)); [|done|done]. by iFrame "⧖ Gho'".
   Qed.
 End shr_ty_rules.

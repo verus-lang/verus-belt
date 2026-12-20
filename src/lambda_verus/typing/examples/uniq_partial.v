@@ -41,7 +41,7 @@ Section uniq_partial.
   Definition first_then_end : expr := (
     Skip;;                                          (* b as a place *)
     ReBor;;                                         (* unfold *b *)
-    let: "r0" := &ᵘ ("b" +ₗ #(struct_off SL Sl 0)) in    (* &mut ( *b).0 *)
+    let: "r0" := &ᵘ (pe_ptr ((PEVal "b") .*{Sₛ} .[struct_off SL Sl 0])) in    (* &mut ( *b).0 *)
     Skip;;                                          (* resolve r0 *)
     jump: "return" [])%E.
 
@@ -60,7 +60,7 @@ Section uniq_partial.
         +[vb ◁ᵥ &uniq{α} St]
         (subst "return" k (subst "b" vb first_then_end)) first_then_end_spec.
   Proof.
-    rewrite /first_then_end. simpl_subst.
+    rewrite /first_then_end. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* b as a place rooted at its value, and its referent unfolded *)
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vb α St). }
@@ -73,7 +73,7 @@ Section uniq_partial.
       { apply (type_borrow_place_instr _ _ _ vb (PUniq α (PField SL +[] PHole +[OfTy i32t])) α i32t);
           [done|solve_typing|simpl; solve_typing..]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vr0). simpl_subst.
+      iIntros (vr0). pe_simpl_subst.
       (* give up b while field 0 is blocked and field 1 is an i32 *)
       tyapply typed_body_tctx_incl.
       { apply (tctx_incl_frame_l +[_] +[] +[_]). apply tctx_drop_vplace_uniq;
@@ -103,7 +103,7 @@ Section uniq_partial.
   Definition snd_of_mut_pair : expr := (
     Skip;;                                          (* b as a place *)
     ReBor;;                                         (* unfold *b *)
-    let: "r1" := &ᵘ ("b" +ₗ #(struct_off XL Xl 1)) in    (* &mut ( *b).1 *)
+    let: "r1" := &ᵘ (pe_ptr ((PEVal "b") .*{Xₛ} .[struct_off XL Xl 1])) in    (* &mut ( *b).1 *)
     (Skip;; #☠);;                                   (* give up b *)
     jump: "return" ["r1"])%E.
 
@@ -128,7 +128,7 @@ Section uniq_partial.
         +[vb ◁ᵥ &uniq{α} (Xt α)]
         (subst "return" k (subst "b" vb snd_of_mut_pair)) snd_of_mut_pair_spec.
   Proof.
-    rewrite /snd_of_mut_pair. simpl_subst.
+    rewrite /snd_of_mut_pair. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vb α (Xt α)). }
       { solve_typing. } { reflexivity. }
@@ -142,7 +142,7 @@ Section uniq_partial.
           (PUniq α (PField XL +[OfTy (&uniq{α} i32t)] PHole +[])) α i32t);
           [done|solve_typing|simpl; solve_typing..]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vr1). simpl_subst.
+      iIntros (vr1). pe_simpl_subst.
       (* give up b, with the unblocked unique borrow at field 0 *)
       tyapply type_seq.
       { apply (type_giveup_vplace_uniq_instr _ _ _ vb α

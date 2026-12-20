@@ -336,12 +336,12 @@ Section lty_res_uniq.
   Proof.
     iIntros (Alv ? Hd Hg) "#LFT #LCNT #PROPH #UNIQ #TIME #E #GL G #⧖ N".
     destruct x as [[[[[l' x0] ξi] d0] g0] idx0].
-    rewrite /uniq_nval /=. iDestruct "N" as "(%tπ' & _ & %Hv0 & _ & _ & _ & N)".
+    rewrite /uniq_nval /=. iDestruct "N" as "(%tπ' & _ & %Hv0 & #Vp & _ & _ & _ & N)".
     rewrite prfn_wit_in /= in Hv0.
     iDestruct (uniq_res_leaf E L κ ty G m l' x0 ξi d g D tid with "LFT LCNT PROPH UNIQ TIME E GL G ⧖ N")
       as "T"; [done..|].
     iApply (ctask_mono with "[] T"). iIntros "($ & $ & N) !>".
-    rewrite /res_nval. iSplit; [iPureIntro; by rewrite prfn_wit_in|]. iExact "N".
+    rewrite /res_nval. iSplit; [iPureIntro; by rewrite prfn_wit_in|]. iSplit; [iExact "Vp"|]. iExact "N".
   Qed.
 
   (** The [nval] of an unfolded unique borrow whose referent is a shared reference viewed as
@@ -362,7 +362,7 @@ Section lty_res_uniq.
   Proof.
     iIntros (Alv ? Hd Hg) "#LFT #LCNT #PROPH #UNIQ #TIME #E #GL G #⧖ N".
     destruct x as [[[[[l' x0] ξi] d0] g0] idx0].
-    rewrite /uniq_nval /=. iDestruct "N" as "(%tπ' & _ & %Hv0 & _ & _ & _ & N)".
+    rewrite /uniq_nval /=. iDestruct "N" as "(%tπ' & _ & %Hv0 & #Vp & _ & _ & _ & N)".
     rewrite /= in Hv0.
     iAssert (▷^m (κ ⊑ ty_lft (shr_ty κ' (lty_fold lt)) ∗ ∃ d' g', ⌜S d' ≤ d ∧ g' ≤ g⌝ ∗
         leaf_uniq false κ ξi (shr_ty κ' (lty_fold lt)) PatLeaf (inl (PlaceIn x0)) d' g' tid l') ∗
@@ -373,7 +373,7 @@ Section lty_res_uniq.
     iDestruct (uniq_res_leaf E L κ (shr_ty κ' (lty_fold lt)) G m l' x0 ξi d g D tid
       with "LFT LCNT PROPH UNIQ TIME E GL G ⧖ N") as "T"; [done..|].
     iApply (ctask_mono with "[Vin] T"). iIntros "($ & $ & N) !>".
-    rewrite /res_nval. iSplit; [done|].
+    rewrite /res_nval. iSplit; [done|]. iSplit; [iExact "Vp"|].
     iNext. iDestruct "N" as "($ & $ & %d' & %g' & % & V)". iExists d', g'. by iFrame.
   Qed.
 
@@ -605,13 +605,13 @@ Section lty_res_uniq.
   Proof.
     iIntros (Alv Alvs Hc Hw Hn ? Hd Hg) "#LFT #LCNT #PROPH #UNIQ #TIME #E #GL G #⧖ N".
     destruct x as [[[[[l' x0] ξi] d0] g0] idx0].
-    rewrite /uniq_nval /=. iDestruct "N" as "(%tπ' & _ & %Hv0 & _ & _ & _ & N)".
+    rewrite /uniq_nval /=. iDestruct "N" as "(%tπ' & _ & %Hv0 & #Vp & _ & _ & _ & N)".
     iDestruct (uniq_res_cpd E L κ lt G m l' x0 ξi ζm q d g D tid
       with "LFT LCNT PROPH UNIQ TIME E GL G ⧖ N") as "T";
       [done..|erewrite ty_vvalid_pmeta; [exact Hv0|];
         by rewrite -/(prfn_pmeta _) lty_rfn_pmeta; [|exact (lty_wfg_pmok lt wpos_uref eq_refl Hw)]|].
     iApply (ctask_mono with "[] T"). iIntros "(#Obs & $ & N) !>". iFrame "Obs".
-    rewrite /res_nval (lty_ruleaf_cpd lt Hc). iSplit; [done|].
+    rewrite /res_nval (lty_ruleaf_cpd lt Hc). iSplit; [done|]. iSplit; [iExact "Vp"|].
     iNext. iDestruct "N" as "[$ N]". iFrame "N".
     iApply (proph_obs_impl with "Obs")=> π Heq.
     by rewrite (uniq_prvar_app_irrel _ x0) Heq.
@@ -630,8 +630,8 @@ Section lty_res_uniq.
     iDestruct "Own" as (tπ') "(Pt & N)".
     iAssert (uniq_nval m κ (lty_fold (OfTy ty)) _ (λ ξi r' _ d' g' tid l', ltype_own (Uniq κ ξi) (OfTy ty) r' d' g' tid l')
       (inr (l', lty_rfn (OfTy ty) x0 ζm (false :: q), ξi)) d g tid) with "[N]" as "N".
-    { rewrite /uniq_nval. iDestruct "N" as "(V & T & Tm & Tk & H)". iExists (λ _, bt_leaf []).
-      iFrame "V T Tm". iSplit; [iPureIntro; by eapply prfn_bdep_const|]. iSplitL "Tk"; [iExact "Tk"|]. iNext. iDestruct "H" as "($ & %d' & %g' & ? & C)".
+    { rewrite /uniq_nval. iDestruct "N" as "(V & Vp & T & Tm & Tk & H)". iExists (λ _, bt_leaf []).
+      iFrame "V Vp T Tm". iSplit; [iPureIntro; by eapply prfn_bdep_const|]. iSplitL "Tk"; [iExact "Tk"|]. iNext. iDestruct "H" as "($ & %d' & %g' & ? & C)".
       iDestruct (uown_t_own with "C") as "C". iExists d', g'. by iFrame. }
     iDestruct (uniq_nval_res_leaf E L κ ty G m (l', x0, ξi, d0, g0, idx0) d g D tid
       with "LFT LCNT PROPH UNIQ TIME E GL G ⧖ N") as "T"; [done..|].
@@ -654,8 +654,8 @@ Section lty_res_uniq.
     iDestruct "Own" as (tπ') "(Pt & N)".
     iAssert (uniq_nval m κ (lty_fold (ShrLty lt κ')) _ (λ ξi r' _ d' g' tid l', ltype_own (Uniq κ ξi) (ShrLty lt κ') r' d' g' tid l')
       (inr (l', lty_rfn (ShrLty lt κ') x0 ζm (false :: q), ξi)) d g tid) with "[N]" as "N".
-    { rewrite /uniq_nval. iDestruct "N" as "(V & T & Tm & Tk & H)". iExists (λ _, bt_leaf []).
-      iFrame "V T Tm". iSplit; [iPureIntro; by eapply prfn_bdep_const|]. iSplitL "Tk"; [iExact "Tk"|]. iNext. iDestruct "H" as "($ & %d' & %g' & ? & C)".
+    { rewrite /uniq_nval. iDestruct "N" as "(V & Vp & T & Tm & Tk & H)". iExists (λ _, bt_leaf []).
+      iFrame "V Vp T Tm". iSplit; [iPureIntro; by eapply prfn_bdep_const|]. iSplitL "Tk"; [iExact "Tk"|]. iNext. iDestruct "H" as "($ & %d' & %g' & ? & C)".
       iDestruct (uown_t_own with "C") as "C". iExists d', g'. by iFrame. }
     iDestruct (uniq_nval_res_shr E L κ κ' lt G m (l', x0, ξi, d0, g0, idx0) d g D tid
       with "LFT LCNT PROPH UNIQ TIME E GL G ⧖ N") as "T"; [done..|].
@@ -682,8 +682,8 @@ Section lty_res_uniq.
     iAssert (uniq_nval m κ (lty_fold lt) (oincl κ (lty_pat lt) ∗ utok false lt (lty_pat lt))
       (λ ξi r' _ d' g' tid l', ltype_own_ogcp true false false false lt (Uniq κ ξi) (lty_pat lt) r' d' g' tid l')
       (inr (l', lty_rfn lt x0 ζm (false :: q), ξi)) d g tid) with "[N]" as "N".
-    { rewrite /uniq_nval. iDestruct "N" as "(V & T & Tm & Tk & H)". iExists (λ _, bt_leaf []).
-      iFrame "V T Tm". iSplit; [iPureIntro; by eapply prfn_bdep_const|]. iSplitL "Tk"; [iExact "Tk"|]. iNext. iDestruct "H" as "($ & %d' & %g' & ? & C)".
+    { rewrite /uniq_nval. iDestruct "N" as "(V & Vp & T & Tm & Tk & H)". iExists (λ _, bt_leaf []).
+      iFrame "V Vp T Tm". iSplit; [iPureIntro; by eapply prfn_bdep_const|]. iSplitL "Tk"; [iExact "Tk"|]. iNext. iDestruct "H" as "($ & %d' & %g' & ? & C)".
       iDestruct (uown_t_own with "C") as "C". iExists d', g'. by iFrame. }
     iDestruct (uniq_nval_res_cpd E L κ lt G m (l', x0, ξi, d0, g0, idx0) ζm (false :: q)
       d g D tid with "LFT LCNT PROPH UNIQ TIME E GL G ⧖ N") as "T"; [done..|].
@@ -938,7 +938,7 @@ Section typing.
     have Hn := Hnb.
     destruct x₀ as [[[[[l' x0] ξi] d0] g0] idx0].
     iDestruct "Own" as (d g [Hd Hg]) "Own".
-    rewrite /= /uniq_rnval. iDestruct "Own" as "(_ & %Hvv & _ & _ & _ & N)".
+    rewrite /= /uniq_rnval. iDestruct "Own" as "(_ & %Hvv & _ & _ & _ & _ & N)".
     iMod (llctx_interp_make_guarded with "L") as (γ) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
     iAssert (ctask (advance_credits D) 1

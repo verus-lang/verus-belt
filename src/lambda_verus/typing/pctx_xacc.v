@@ -530,7 +530,7 @@ Section xframe.
     match K with
     | PHole => 0
     | @GPField _ _ _ 𝔄lb 𝔄 𝔄la L u _ K _ => struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) + pctx_hoff K
-    | POwn _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => 0
+    | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => 0
     | @PSum _ _ _ 𝔄l EL _ i _ K => enum_off EL 𝔄l i + pctx_hoff K
     | @PUnionF _ _ _ 𝔄l UL _ _ i _ K => union_off UL 𝔄l i + pctx_hoff K
     | POpened _ _ _ K | PConcatL K _ _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_hoff K
@@ -552,7 +552,7 @@ Section xframe.
     | @PUnionF _ _ _ 𝔄l UL _ _ i _ K =>
         (pctx_hoff K + n ≤ syn_bsize (𝔄l !!ₗ i))%nat ∧
         (∀ j, j < n → (pctx_hoff K + j)%nat ∉ pctx_excl K []) ∧ pctx_xfree K n
-    | POwn _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => True
+    | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => True
     | GPField _ _ _ K _ | PSum _ _ _ _ K | POpened _ _ _ K | PConcatL K _ _ | PConcatR _ K _
     | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_xfree K n
     end.
@@ -562,7 +562,7 @@ Section xframe.
     match K with
     | PHole => True
     | @PUnionF _ _ _ 𝔄l UL _ _ i _ K => (pctx_hoff K + n ≤ syn_bsize (𝔄l !!ₗ i))%nat ∧ pctx_ufit K n
-    | POwn _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => True
+    | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => True
     | GPField _ _ _ K _ | PSum _ _ _ _ K | POpened _ _ _ K | PConcatL K _ _ | PConcatR _ K _
     | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_ufit K n
     end.
@@ -685,7 +685,7 @@ Section xframe.
     pctx_in_region K → pctx_ufit K n → (∀ j, j ∈ X → j < n) →
     ∀ k, k ∈ pctx_excl K X ↔ k ∈ pctx_excl K [] ∨ ∃ j, j ∈ X ∧ k = (pctx_hoff K + j)%nat.
   Proof.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH];
       intros Hreg Hfit HX k; cbn [pctx_excl pctx_hoff pctx_in_region pctx_ufit] in *; try done.
@@ -778,7 +778,7 @@ Section xframe.
     pctx_in_region K → pctx_ufit K n → (∀ j, j ∈ X → j < n) →
     pctx_excl K X ≡ₚ pctx_excl K [] ++ ((λ j, pctx_hoff K + j)%nat <$> X).
   Proof.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH];
       intros Hreg Hfit HX; cbn [pctx_excl pctx_hoff pctx_in_region pctx_ufit] in *; try done.
@@ -884,7 +884,7 @@ Section xframe.
     pctx_obgownb bk o v iv K n pm m x ζm q r tπh (seq 0 (length fbs)) bkh tπ d g tid l ∗
     bkfbytes bk (pctx_loc K n0 x l) fbs.
   Proof.
-    intros HE. induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+    intros HE. induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]
       in bk, v, iv, m, x, q, r, tπh, tπ, d, l |- *;
@@ -1044,7 +1044,7 @@ Section xframe.
     pctx_obgownb bk o v iv K n pm m x ζm q r tπh [] bkh tπ d g tid l ∗
     bkfbytes bkh (pctx_loc K n0 x l) fbs.
   Proof.
-    intros HE. induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+    intros HE. induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]
       in bk, v, iv, m, x, q, r, tπh, tπ, d, l |- *;
@@ -1150,7 +1150,7 @@ Section xframe.
     pctx_in_region K → pctx_tpmok K → (∀ π, length (bt_bytes (tπh π)) = n0) →
     pctx_obgownb bk o v iv K n pm m x ζm q r tπh (seq 0 n0) bkh tπ d g tid l -∗ ⌜pctx_xfree K n0⌝.
   Proof.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]
       in bk, v, iv, m, x, q, r, tπh, tπ, d, l |- *;

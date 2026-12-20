@@ -16,7 +16,7 @@ A box of a slice [b: Box<[i32]>] is the place [b ◁ₗown{0} SliceLty i32t] of 
 ([type_vplace_slice_split_const_instr]), and the left part of that is an array of one element
 ([type_vplace_slice_subslice_to_array_instr]). The element [b[i]]
 is the hole of [Kel] (the root owned pointer, a fat pointer, then the slice steps), at the
-address [Proj 0 b +ₗ i * #4] ([slice_elem]); the generic place rules read, write, borrow and
+place [elem b i] (the referent of the box, at the offset of [i] elements); the generic place rules read, write, borrow and
 share it. The slice place is folded back in reverse order and is the box again
 ([tctx_oplace_slice_to_own]).
 - [replace_at]: [b[i]] is read and written;
@@ -40,10 +40,17 @@ Section box_slice.
   (** The element [b[i]]. *)
   Notation Kel vi := (oslice_elem_ctx 0 i32t (0%Z: ~~ i32ₛ) vi).
 
-  Lemma Kel_vexpr (vb vi: val) :
-    pctx_vexpr (Kel vi) vb =
-      BinOp OffsetOp (Proj 0 vb) (BinOp MultOp vi (MLit (VInt (Z.of_nat (syn_bsize i32ₛ))))).
-  Proof. apply oslice_elem_ctx_vexpr. Qed.
+  (** The place [b[i]]: the element at the index [i] of the referent of the box [b] (the first
+      element of [b[i..]]); its address for an access ([pe_addr], checked) and for a borrow
+      ([pe_ptr]). *)
+  Notation elem b i := (PEElem (PESubL (ConstLength 1)
+    (PESubR (VariableLength i) (syn_bsize i32ₛ) ((PEVal b) .*{Sₛ})))).
+
+  Lemma Kel_vexpr (vb vi: val) : pctx_vexpr (Kel vi) vb = pe_addr (elem vb vi).
+  Proof. done. Qed.
+
+  Lemma Kel_vptr (vb vi: val) : pctx_vptr (Kel vi) vb = pe_ptr (elem vb vi).
+  Proof. done. Qed.
 
   (*
   ```
@@ -57,8 +64,8 @@ Section box_slice.
   *)
   Definition replace_at : expr := (
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;                       (* its element i *)
-    let: "r" := !ᶜ{MInt i32} (slice_elem "b" "i" (syn_bsize i32ₛ)) in    (* let r = b[i] *)
-    slice_elem "b" "i" (syn_bsize i32ₛ) <-{MInt i32} "v";;              (* b[i] = v *)
+    let: "r" := !ᶜ{MInt i32} (pe_addr (elem "b" "i")) in    (* let r = b[i] *)
+    pe_addr (elem "b" "i") <-{MInt i32} "v";;              (* b[i] = v *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;                       (* fold the slice place *)
     jump: "return" ["b"; "r"])%E.
 
@@ -74,7 +81,7 @@ Section box_slice.
         (λ post '-[((l, _), xs); i; v], λ mask π, (Z.to_nat i < length xs ∧
           ∀ fb, post -[((l, fb), <[Z.to_nat i := v]> xs); xs !!! Z.to_nat i] mask π)%type).
   Proof.
-    rewrite /replace_at /slice_elem. simpl_subst.
+    rewrite /replace_at. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* b as a place; its element i *)
       tyapply typed_body_tctx_incl.
@@ -85,14 +92,14 @@ Section box_slice.
           [done|done|solve_typing]).
       tyseq (apply (type_vplace_slice_subslice_to_array_instr _ _ _ vb (POwn 0 PHole) (Ks2 vi) i32t 1);
           [done|done|solve_typing]).
-      simpl.
+      cbn [pctx_plug happ].
       (* let r = b[i] *)
       tyapply type_let.
       { rewrite -Kel_vexpr.
         apply (type_read_place_instr _ _ _ vb (Kel vi) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]. }
+          [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* b[i] = v *)
       tyapply type_seq.
       { rewrite -Kel_vexpr.
@@ -133,9 +140,9 @@ Section box_slice.
   Definition set_mut : expr := (
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;                       (* its element i *)
     Newlft;;                                                      (* β *)
-    let: "e" := &ᵘ (slice_elem "b" "i" (syn_bsize i32ₛ)) in        (* &mut b[i], at β *)
+    let: "e" := &ᵘ (pe_ptr (elem "b" "i")) in        (* &mut b[i], at β *)
     Skip;;                                                        (* e as a place *)
-    "e" <-{MInt i32} "v";;                                         (* *e = v *)
+    pe_addr ((PEVal "e") .*{i32ₛ}) <-{MInt i32} "v";;              (* *e = v *)
     Skip;;                                                        (* drop e *)
     Endlft;;                                                      (* end β: unblock b[i] *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;                       (* fold the slice place *)
@@ -152,7 +159,7 @@ Section box_slice.
         (λ post '-[((l, _), xs); i; v], λ mask π, (Z.to_nat i < length xs ∧
           ∀ fb, post ((l, fb), <[Z.to_nat i := v]> xs) mask π)%type).
   Proof.
-    rewrite /set_mut /slice_elem. simpl_subst.
+    rewrite /set_mut. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* b as a place; its element i *)
       tyapply typed_body_tctx_incl.
@@ -163,14 +170,14 @@ Section box_slice.
           [done|done|solve_typing]).
       tyseq (apply (type_vplace_slice_subslice_to_array_instr _ _ _ vb (POwn 0 PHole) (Ks2 vi) i32t 1);
           [done|done|solve_typing]).
-      simpl.
+      cbn [pctx_plug happ].
       tyapply (type_newlft []). iIntros (β).
       (* &mut b[i], at β *)
       tyapply type_let.
-      { rewrite -Kel_vexpr.
+      { rewrite -Kel_vptr.
         apply (type_borrow_place_instr _ _ _ vb (Kel vi) β i32t); [done|solve_typing..]. }
       { solve_typing. } { reflexivity. }
-      iIntros (ve). simpl_subst.
+      iIntros (ve). pe_simpl_subst.
       (* *e = v, through e as a place; drop e *)
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ ve β i32t). }
       { solve_typing. } { reflexivity. }
@@ -231,7 +238,7 @@ Section box_slice.
   Definition get_free : expr := (
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;                       (* its element i *)
     Newlft;;                                                      (* γ *)
-    let: "s" := &ˢ (slice_elem "b" "i" (syn_bsize i32ₛ)) in        (* &b[i], at γ *)
+    let: "s" := &ˢ (pe_ptr (elem "b" "i")) in        (* &b[i], at γ *)
     let: "r" := Load Na1Ord (MInt i32) "s" in                     (* *s *)
     Endlft;;                                                      (* end γ: unblock b[i] *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;                       (* fold the slice place *)
@@ -248,7 +255,7 @@ Section box_slice.
         (λ post '-[(_, xs); i], λ mask π, (Z.to_nat i < length xs ∧
           post (xs !!! Z.to_nat i) mask π : Prop)).
   Proof.
-    rewrite /get_free /slice_elem. simpl_subst.
+    rewrite /get_free. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* b as a place; its element i *)
       tyapply typed_body_tctx_incl.
@@ -259,18 +266,18 @@ Section box_slice.
           [done|done|solve_typing]).
       tyseq (apply (type_vplace_slice_subslice_to_array_instr _ _ _ vb (POwn 0 PHole) (Ks2 vi) i32t 1);
           [done|done|solve_typing]).
-      simpl.
+      cbn [pctx_plug happ].
       tyapply (type_newlft []). iIntros (γ).
       (* &b[i], at γ *)
       tyapply type_let.
-      { rewrite -Kel_vexpr.
+      { rewrite -Kel_vptr.
         eapply (type_share_place_instr _ _ _ vb (Kel vi) γ (OfTy i32t) i32t);
           [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vs). simpl_subst.
+      iIntros (vs). pe_simpl_subst.
       (* *s *)
       tylet (apply (type_load_shr_ty_copy_instr γ i32t); [apply _|solve_typing]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { apply tctx_incl_resolve_head. }
       (* end γ: unblock b[i] *)
       tyapply (type_endlft _ _ _ _ γ).

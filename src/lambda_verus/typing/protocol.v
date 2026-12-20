@@ -148,6 +148,7 @@ Section ghost_vals.
     iIntros (Hl Hz Ha Hv Hdef) "⧖ #G". rewrite tctx_val_val. iExists (S d). iFrame "⧖".
     iSplit; [iPureIntro; by eapply syn_val_at_loc_valid|]. rewrite /= /by_succ.
     iSplit; [iPureIntro; by rewrite ty_vvalid_sized Hz|].
+    iSplit; [by iApply (vptr_ok_zst ty)|].
     iSplit; [by iApply shr_ty_own_zst|].
     by iApply (ty_shr_default_from_guard ty).
   Qed.
@@ -157,7 +158,7 @@ Section ghost_vals.
     (&shr{κ} ty).(ty_gho_own) (l, x) (S d) (S d) tid -∗
     (@[κ] &&{↑NllftG; S d + 1}&&> ty.(ty_gho_own) x d (S d) tid).
   Proof.
-    iIntros (?) "(_ & _ & #Shr)". by iApply (ty_shr_default_to_guard ty with "Shr").
+    iIntros (?) "(_ & _ & _ & #Shr)". by iApply (ty_shr_default_to_guard ty with "Shr").
   Qed.
 End ghost_vals.
 
@@ -275,6 +276,7 @@ Section storable_borrow.
     rewrite tctx_val_val. iExists _. iFrame "⧖S". iSplit; [iPureIntro; by eapply syn_val_at_loc_valid|].
     replace (S (S (S d0 `max` g0)) + S d) with (S (S (S d0 `max` g0) + S d)) by lia.
     rewrite /= /by_succ. iSplit; [iPureIntro; done|].
+    iSplit; [iApply (vptr_ok_zst (tracked_ty ty)); [by rewrite /ty_align -ty_mty_eq|done]|].
     iSplit; [iApply shr_ty_own_zst; [by eapply ptr_valid_range_valid|by rewrite /ty_bsize -ty_mty_eq|by rewrite /ty_align -ty_mty_eq|done]|].
     iApply (ty_shr_depth_mono with "Shrκ"); lia.
   Qed.
@@ -798,7 +800,7 @@ Section StorageProtocol_bytes.
     destruct d2 as [|d2]; [done|].
     iDestruct (sr_shr_elim with "Own2") as "#Shr".
     iDestruct (Alv with "LCNT L E") as "#Alv".
-    iDestruct "Huniq" as "(_ & _ & %Hineq & UB)".
+    iDestruct "Huniq" as "(_ & _ & _ & %Hineq & UB)".
     iMod (fractional.frac_split_guard_in_half NllftG with "L Alv")
       as (γ) "[F1 [F2 [#guardHalf #back]]]"; [solve_ndisj|].
     iMod (llftl_begin with "LFT") as (κ1) "[A1 #Kill1]"; [done|].

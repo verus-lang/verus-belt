@@ -119,7 +119,7 @@ Section compound_box_union.
     have HS : Sized (boxₛ (structₛ PL [intₛ i32; intₛ i32])) by vm_compute.
     eapply typed_instr_tr_eq.
     { eapply (type_read_proj_ushrblk_instr (Sized0:=HS) _ _ _ vx K lt α β [PjDeref; PjField 0]);
-        [|done|solve_typing|apply lctx_lft_alive_static|apply _| |done].
+        [|done|solve_typing|apply lctx_lft_alive_static|apply _|solve_typing| |done].
       - eapply pj_own. apply (pj_field PL false +[] i32t +[i32t]); [apply pj_nil|solve_field_sized].
       - simpl. solve_typing. }
     intros post [[[l0 [[l' bs] [a [b []]]]] ζm] []] mask π Hp y Hy. subst K lt.

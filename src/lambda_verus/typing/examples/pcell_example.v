@@ -38,10 +38,10 @@ Section pcell_example.
   Definition pcell_example_b : expr := (
     let: "p" := (Alloc #4 #4) in                         (* a box of 4 bytes *)
     let: "seventeen" := MLit (VInt 17) in
-    "p" <-{MInt i32} "seventeen";;                    (* *p = 17 *)
+    pe_addr (PEAt "p") <-{MInt i32} "seventeen";;     (* *p = 17 *)
     let: "pair" := PCellFromOwn ["p"] in                    (* (PCell, PointsTo) *)
     Newlft;;
-    let: "r" := &ˢ "pair" in                         (* &pair *)
+    let: "r" := &ˢ (pe_ptr (PEAt "pair")) in         (* &pair *)
     let: "pcell_ref" := ("r" +ₗ #(struct_off PPL PPl 0)) in   (* &pair.0 *)
     let: "perm_ref" := ("r" +ₗ #(struct_off PPL PPl 1)) in    (* &pair.1 *)
     let: "intref" := PCellBorrow ["pcell_ref"; "perm_ref"] in
@@ -59,45 +59,45 @@ Section pcell_example.
         +[] (subst "return" k pcell_example_b)
         (λ post '-[], λ mask π, post 17%Z mask π).
   Proof.
-    rewrite /pcell_example_b. simpl_subst.
+    rewrite /pcell_example_b. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
-      tyapply (type_new_bytes 4 4); [lia|by exists 2%nat|apply int_in_range_isize_small; lia|by apply Nat.Lcm0.mod_divide|]. iIntros (vp). simpl_subst.
+      tyapply (type_new_bytes 4 4); [lia|by exists 2%nat|apply int_in_range_isize_small; lia|by apply Nat.Lcm0.mod_divide|]. iIntros (vp). pe_simpl_subst.
       tyapply type_let.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (v17). simpl_subst.
+      iIntros (v17). pe_simpl_subst.
       (* *p = 17, through p as an owned place *)
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_incl_swap|]. eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
       tyapply type_seq.
-      { eapply (type_write_place_instr _ _ _ vp v17 (POwn 4 PHole) (OfTy (↯{4} 4)) i32t);
+      { eapply (type_write_place_instr _ _ _ vp v17 (PLocal 4 PHole) (OfTy (↯{4} 4)) i32t);
           [by apply pctx_wty_strong|apply uninit_resolve|solve_typing]. }
       { solve_typing. } { reflexivity. }
       tyapply typed_body_tctx_incl. { apply tctx_oplace_to_own. }
       (* PCell::new *)
       tylet (apply (type_pcell_from_own_instr 4 i32t)).
-      iIntros (vpair). simpl_subst.
+      iIntros (vpair). pe_simpl_subst.
       tyapply (type_newlft []). iIntros (κ).
       (* &pair, and its fields *)
       tyapply typed_body_tctx_incl. { apply tctx_own_to_oplace. }
-      tylet (eapply (type_share_place_instr _ _ _ vpair (POwn 4 PHole) κ (OfTy pairt) pairt);
+      tylet (eapply (type_share_place_instr _ _ _ vpair (PLocal 4 PHole) κ (OfTy pairt) pairt);
           [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { apply (copy_val_tctx_incl _ _ _ _ _ (Copy0:=shr_ty_copy κ pairt)). }
       tylet (apply (type_shr_ty_field_instr κ PPL +[] (pcell_ty (syn_wlm (intₛ i32)))
           +[cell_points_to_ty i32t])).
-      iIntros (vpc). simpl_subst.
+      iIntros (vpc). pe_simpl_subst.
       tylet (apply (type_shr_ty_field_instr κ PPL +[pcell_ty (syn_wlm (intₛ i32))]
           (cell_points_to_ty i32t) +[])).
-      iIntros (vpt). simpl_subst.
+      iIntros (vpt). pe_simpl_subst.
       (* borrow the contents, and read them *)
       tyapply type_let.
       { apply (type_pcell_borrow_instr κ i32t vpc vpt). solve_typing. }
       { solve_typing. } { reflexivity. }
-      iIntros (vi). simpl_subst.
+      iIntros (vi). pe_simpl_subst.
       tylet (apply (type_load_shr_ty_copy_instr κ i32t); [apply _|solve_typing]).
-      iIntros (vx). simpl_subst.
+      iIntros (vx). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { apply tctx_incl_resolve_head. }
       (* end κ: unblock the pair; drop it *)
       tyapply (type_endlft _ _ _ _ κ).

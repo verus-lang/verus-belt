@@ -46,8 +46,8 @@ Section two_phase.
 
   Definition rsv_read : expr := (
     Skip;;                                                       (* s as a place *)
-    let: "r" := &ᵘ "s" in                                        (* two-phase &mut *s: reservation *)
-    let: "b" := !ᶜ{MInt i32} "s" in                              (* *s, in the first phase *)
+    let: "r" := &ᵘ (pe_ptr ((PEVal "s") .*{i32ₛ})) in                                     (* two-phase &mut *s: reservation *)
+    let: "b" := !ᶜ{MInt i32} (pe_addr ((PEVal "s") .*{i32ₛ})) in                              (* *s, in the first phase *)
     Newlft;;                                                     (* β *)
     let: "r'" := &ᵘ "r" in                                       (* activation *)
     Skip;;                                                       (* drop r' *)
@@ -66,23 +66,23 @@ Section two_phase.
             uniq_bor_current s' = x → uniq_bor_future s' π = uniq_bor_future s π →
             post -[s'; x] mask π) : Prop).
   Proof.
-    rewrite /rsv_read. simpl_subst.
+    rewrite /rsv_read. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs κ i32t). }
       { solve_typing. } { reflexivity. }
       (* the reservation: the pointer to *s *)
       tylet (apply (type_reserve_place_instr _ _ _ vs (PUniq κ PHole) (OfTy i32t));
           [done|by intros []|solve_typing]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* *s, in the first phase *)
       tylet (apply (type_read_place_instr _ _ _ vs (PUniq κ PHole) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]).
-      iIntros (vb). simpl_subst.
+          [by constructor|apply _|solve_typing|solve_typing]).
+      iIntros (vb). pe_simpl_subst.
       tyapply (type_newlft [ϝ]). iIntros (β).
       (* the activation: the borrow at the reserved pointer *)
       tylet (apply (type_activate_place_instr _ _ _ vs vr (PUniq κ PHole) β i32t);
           [done|solve_typing|solve_typing|simpl; solve_typing]).
-      iIntros (vr'). simpl_subst.
+      iIntros (vr'). pe_simpl_subst.
       (* drop r' *)
       tyapply type_seq.
       { apply (type_resolve_val_instr vr' (&uniq{β} i32t)). apply uniq_bor.uniq_resolve. solve_typing. }
@@ -110,9 +110,9 @@ Section two_phase.
   (* rsv_share_write: reservation, then a share of the reserved place in phase 1 *)
   Definition rsv_share_write : expr := (
     Skip;;                                                       (* s as a place *)
-    let: "r" := &ᵘ "s" in                                        (* two-phase &mut *s: reservation *)
+    let: "r" := &ᵘ (pe_ptr ((PEVal "s") .*{i32ₛ})) in                                     (* two-phase &mut *s: reservation *)
     Newlft;;                                                     (* α *)
-    let: "q" := &ˢ "s" in                                        (* &*s *)
+    let: "q" := &ˢ (pe_ptr ((PEVal "s") .*{i32ₛ})) in                                        (* &*s *)
     let: "c" := Load Na1Ord (MInt i32) "q" in                    (* *q *)
     let: "e" := Load Na1Ord (MInt i32) "q" in                    (* *q *)
     Skip;;                                                       (* drop q *)
@@ -120,7 +120,7 @@ Section two_phase.
     Newlft;;                                                     (* β *)
     let: "r'" := &ᵘ "r" in                                       (* activation *)
     Skip;;                                                       (* r' as a place *)
-    "r'" <-{MInt i32} "e";;                                      (* *r' = e *)
+    pe_addr ((PEVal "r'") .*{i32ₛ}) <-{MInt i32} "e";;                                      (* *r' = e *)
     Skip;;                                                       (* drop r' *)
     Endlft;;                                                     (* end β: unblock *s *)
     jump: "return" ["s"; "c"])%E.
@@ -137,21 +137,21 @@ Section two_phase.
             uniq_bor_current s' = x → uniq_bor_future s' π = uniq_bor_future s π →
             post -[s'; x] mask π) : Prop).
   Proof.
-    rewrite /rsv_share_write. simpl_subst.
+    rewrite /rsv_share_write. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs κ i32t). }
       { solve_typing. } { reflexivity. }
       tylet (apply (type_reserve_place_instr _ _ _ vs (PUniq κ PHole) (OfTy i32t));
           [done|by intros []|solve_typing]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyapply (type_newlft [ϝ]). iIntros (α).
       tylet (apply (type_share_place_instr _ _ _ vs (PUniq κ PHole) α (OfTy i32t) i32t);
           [done|apply lty_sleaf_ofty; solve_typing|solve_typing|solve_typing]).
-      iIntros (vq). simpl_subst.
+      iIntros (vq). pe_simpl_subst.
       tylet (apply (type_load_shr_ty_copy_instr α i32t); [apply _|solve_typing]).
-      iIntros (vc). simpl_subst.
+      iIntros (vc). pe_simpl_subst.
       tylet (apply (type_load_shr_ty_copy_instr α i32t); [apply _|solve_typing]).
-      iIntros (ve). simpl_subst.
+      iIntros (ve). pe_simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr vq (&shr{α} i32t)). apply resolve_just. }
       { solve_typing. } { reflexivity. }
       tyapply (type_endlft _ _ _ _ α).
@@ -162,7 +162,7 @@ Section two_phase.
       tyapply (type_newlft [ϝ]). iIntros (β).
       tylet (apply (type_activate_place_instr _ _ _ vs vr (PUniq κ PHole) β i32t);
           [done|solve_typing|solve_typing|simpl; solve_typing]).
-      iIntros (vr'). simpl_subst.
+      iIntros (vr'). pe_simpl_subst.
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vr' β i32t). }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
@@ -196,19 +196,20 @@ Section two_phase.
   Local Definition Pl : syn_typel := [intₛ i32; intₛ i32].
   Local Definition PL := c_layout [MInt i32; MInt i32].
   Local Definition Pt := struct_ty PL +[i32t; i32t].
+  Local Notation Pₛ := (structₛ PL Pl).
 
   Definition rsv_set_snd : expr := (
-    let: "r" := &ᵘ ("x" +ₗ #(struct_off PL Pl 1)) in             (* two-phase &mut x.1: reservation *)
-    let: "a" := !ᶜ{MInt i32} ("x" +ₗ #(struct_off PL Pl 1)) in   (* x.1, in the first phase *)
+    let: "r" := &ᵘ (pe_ptr ((PEVal "x") .*{Pₛ} .[struct_off PL Pl 1])) in             (* two-phase &mut x.1: reservation *)
+    let: "a" := !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{Pₛ} .[struct_off PL Pl 1])) in   (* x.1, in the first phase *)
     Skip;;                                                       (* drop a *)
     Newlft;;                                                     (* β *)
     let: "r'" := &ᵘ "r" in                                       (* activation *)
     let: "five" := MLit (VInt 5) in
     Skip;;                                                       (* r' as a place *)
-    "r'" <-{MInt i32} "five";;                                   (* *r' = 5 *)
+    pe_addr ((PEVal "r'") .*{i32ₛ}) <-{MInt i32} "five";;                                   (* *r' = 5 *)
     Skip;;                                                       (* resolve r' *)
     Endlft;;                                                     (* end β: unblock x.1 *)
-    let: "v" := !ᶜ{MInt i32} ("x" +ₗ #(struct_off PL Pl 1)) in   (* x.1 *)
+    let: "v" := !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{Pₛ} .[struct_off PL Pl 1])) in   (* x.1 *)
     ((#☠;; (#☠;; #☠));; delete [ #8; #4; "x"]);;                (* drop x *)
     jump: "return" ["v"])%E.
 
@@ -221,7 +222,7 @@ Section two_phase.
         (subst "return" k (subst "x" vx rsv_set_snd))
         (λ post '-[_], λ mask π, post 5%Z mask π).
   Proof.
-    rewrite /rsv_set_snd. simpl_subst.
+    rewrite /rsv_set_snd. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_own_to_oplace|].
@@ -229,21 +230,21 @@ Section two_phase.
       (* the reservation: the pointer to x.1 *)
       tylet (eapply (type_reserve_place_instr _ _ _ vx (POwn _ (PField PL +[OfTy i32t] PHole +[]))
           (OfTy i32t)); [done|by intros []|solve_typing]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tylet (apply (type_read_place_instr _ _ _ vx (POwn 8 (PField PL +[OfTy i32t] PHole +[]))
-          (OfTy i32t) i32t static); [by constructor|apply _|solve_typing]).
-      iIntros (va). simpl_subst.
+          (OfTy i32t) i32t static); [by constructor|apply _|solve_typing|solve_typing]).
+      iIntros (va). pe_simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr va i32t). apply resolve_just. }
       { solve_typing. } { reflexivity. }
       tyapply (type_newlft []). iIntros (β).
       (* the activation *)
       tylet (eapply (type_activate_place_instr _ _ _ vx vr (POwn _ (PField PL +[OfTy i32t] PHole +[]))
           β i32t); [done|solve_typing..]).
-      iIntros (vr'). simpl_subst.
+      iIntros (vr'). pe_simpl_subst.
       tyapply type_let.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (v5). simpl_subst.
+      iIntros (v5). pe_simpl_subst.
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vr' β i32t). }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
@@ -259,8 +260,8 @@ Section two_phase.
       { apply (unblock_tctx_oplace _ _ _ (PField PL +[OfTy i32t] PHole +[]) i32t); [solve_typing|].
         apply unblock_tctx_nil. }
       tylet (apply (type_read_place_instr _ _ _ vx (POwn 8 (PField PL +[OfTy i32t] PHole +[])) (OfTy i32t) i32t
-          static); [by constructor|apply _|solve_typing]).
-      iIntros (vv). simpl_subst.
+          static); [by constructor|apply _|solve_typing|solve_typing]).
+      iIntros (vv). pe_simpl_subst.
       tyseq (apply (type_drop_oplace_instr _ _ _ vx 8 8 (StructLty PL +[OfTy i32t; OfTy i32t])
           (const (const True))); [done|done|done|done|apply lty_resolve_just]).
       ty_jump_ret.
@@ -273,18 +274,18 @@ Section two_phase.
   Qed.
   Definition d2_box : expr := (
     Newlft;;                                                     (* β *)
-    let: "r" := &ˢ "x" in                                        (* let r = &*x *)
-    let: "t" := &ᵘ "x" in                                        (* two-phase &mut *x: reservation *)
+    let: "r" := &ˢ (pe_ptr ((PEVal "x") .*{i32ₛ})) in                                        (* let r = &*x *)
+    let: "t" := &ᵘ (pe_ptr ((PEVal "x") .*{i32ₛ})) in                                        (* two-phase &mut *x: reservation *)
     let: "n" := Load Na1Ord (MInt i32) "r" in                    (* *r *)
     Skip;;                                                       (* drop r *)
     Endlft;;                                                     (* end β *)
     Newlft;;                                                     (* α *)
     let: "t'" := &ᵘ "t" in                                       (* activation *)
     Skip;;                                                       (* t' as a place *)
-    "t'" <-{MInt i32} "n";;                                      (* *t' = n *)
+    pe_addr ((PEVal "t'") .*{i32ₛ}) <-{MInt i32} "n";;                                      (* *t' = n *)
     Skip;;                                                       (* drop t' *)
     Endlft;;                                                     (* end α: unblock *x *)
-    let: "v" := !ᶜ{MInt i32} "x" in                              (* *x *)
+    let: "v" := !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{i32ₛ})) in                              (* *x *)
     (#☠;; delete [ #4; #4; "x"]);;                               (* drop x *)
     jump: "return" ["v"])%E.
 
@@ -295,19 +296,19 @@ Section two_phase.
         (subst "return" k (subst "x" vx d2_box))
         (λ post '-[x], λ mask π, post x.2 mask π).
   Proof.
-    rewrite /d2_box. simpl_subst.
+    rewrite /d2_box. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl. { apply tctx_own_to_oplace. }
       tyapply (type_newlft []). iIntros (β).
       tylet (apply (type_share_place_instr _ _ _ vx (POwn 4 PHole) β (OfTy i32t) i32t);
           [done|apply lty_sleaf_ofty; solve_typing|solve_typing|solve_typing]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* the reservation, while *x is shared *)
       tylet (apply (type_reserve_place_instr _ _ _ vx (POwn 4 PHole) (ShrBlocked (OfTy i32t) β));
           [done|by intros []|solve_typing]).
-      iIntros (vt). simpl_subst.
+      iIntros (vt). pe_simpl_subst.
       tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing]).
-      iIntros (vn). simpl_subst.
+      iIntros (vn). pe_simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr vr (&shr{β} i32t)). apply resolve_just. }
       { solve_typing. } { reflexivity. }
       tyapply (type_endlft _ _ _ _ β).
@@ -318,7 +319,7 @@ Section two_phase.
       (* the activation *)
       tylet (apply (type_activate_place_instr _ _ _ vx vt (POwn 4 PHole) α i32t);
           [done|solve_typing..]).
-      iIntros (vt'). simpl_subst.
+      iIntros (vt'). pe_simpl_subst.
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vt' α i32t). }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
@@ -334,8 +335,8 @@ Section two_phase.
       { apply (unblock_tctx_oplace _ _ _ PHole i32t); [solve_typing|].
         apply unblock_tctx_nil. }
       tylet (apply (type_read_place_instr _ _ _ vx (POwn 4 PHole) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]).
-      iIntros (vv). simpl_subst.
+          [by constructor|apply _|solve_typing|solve_typing]).
+      iIntros (vv). pe_simpl_subst.
       tyseq (apply (type_drop_oplace_instr _ _ _ vx 4 4 (OfTy i32t) (const (const True)));
           [done|done|done|done|apply lty_resolve_just]).
       ty_jump_ret.
@@ -349,10 +350,10 @@ Section two_phase.
   Qed.
   Definition rsv_struct : expr := (
     Newlft;;                                                     (* β *)
-    let: "r" := &ˢ ("x" +ₗ #(struct_off PL Pl 0)) in             (* let r = &x.0 *)
-    let: "t" := &ᵘ "x" in                                        (* two-phase &mut *x: reservation *)
+    let: "r" := &ˢ (pe_ptr ((PEVal "x") .*{Pₛ} .[struct_off PL Pl 0])) in             (* let r = &x.0 *)
+    let: "t" := &ᵘ (pe_ptr ((PEVal "x") .*{Pₛ})) in                                        (* two-phase &mut *x: reservation *)
     let: "three" := MLit (VInt 3) in
-    ("x" +ₗ #(struct_off PL Pl 1)) <-{MInt i32} "three";;        (* x.1 = 3, a sibling of r *)
+    pe_addr ((PEVal "x") .*{Pₛ} .[struct_off PL Pl 1]) <-{MInt i32} "three";;        (* x.1 = 3, a sibling of r *)
     let: "n" := Load Na1Ord (MInt i32) "r" in                    (* *r *)
     Skip;;                                                       (* drop r *)
     Endlft;;                                                     (* end β *)
@@ -370,7 +371,7 @@ Section two_phase.
         (subst "return" k (subst "x" vx rsv_struct))
         (λ post '-[x], λ mask π, post (phd x.2) mask π).
   Proof.
-    rewrite /rsv_struct. simpl_subst.
+    rewrite /rsv_struct. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_own_to_oplace|].
@@ -379,22 +380,22 @@ Section two_phase.
       tylet (eapply (type_share_place_instr _ _ _ vx
           (POwn 8 (PField PL +[] PHole +[OfTy i32t])) β (OfTy i32t) i32t);
           [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* the reservation of *x, while x.0 is shared *)
       tylet (apply (type_reserve_place_instr _ _ _ vx (POwn 8 PHole)
           (StructLty PL +[ShrBlocked (OfTy i32t) β; OfTy i32t])); [done|by intros []|solve_typing]).
-      iIntros (vt). simpl_subst.
+      iIntros (vt). pe_simpl_subst.
       tyapply type_let.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (v3). simpl_subst.
+      iIntros (v3). pe_simpl_subst.
       tyapply type_seq.
       { eapply (type_write_place_instr _ _ _ vx v3
           (POwn 8 (PField PL +[ShrBlocked (OfTy i32t) β] PHole +[])) (OfTy i32t) i32t);
           [by apply pctx_wty_same|apply resolve_just|solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing]).
-      iIntros (vn). simpl_subst.
+      iIntros (vn). pe_simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr vr (&shr{β} i32t)). apply resolve_just. }
       { solve_typing. } { reflexivity. }
       tyapply (type_endlft _ _ _ _ β).
@@ -409,7 +410,7 @@ Section two_phase.
       (* the activation *)
       tylet (apply (type_activate_place_instr _ _ _ vx vt (POwn 8 PHole) α Pt);
           [done|solve_typing..]).
-      iIntros (vt'). simpl_subst.
+      iIntros (vt'). pe_simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr vt' (&uniq{α} Pt)). apply uniq_bor.uniq_resolve. solve_typing. }
       { solve_typing. } { reflexivity. }
       tyapply (type_endlft _ _ _ _ α).
@@ -427,8 +428,8 @@ Section two_phase.
   Definition d2_uniq : expr := (
     Skip;;                                                       (* s as a place *)
     Newlft;;                                                     (* β *)
-    let: "r" := &ˢ "s" in                                        (* let r = &*s *)
-    let: "t" := &ᵘ "s" in                                        (* two-phase &mut *s: reservation *)
+    let: "r" := &ˢ (pe_ptr ((PEVal "s") .*{i32ₛ})) in                                        (* let r = &*s *)
+    let: "t" := &ᵘ (pe_ptr ((PEVal "s") .*{i32ₛ})) in                                     (* two-phase &mut *s: reservation *)
     let: "n" := Load Na1Ord (MInt i32) "r" in                    (* *r *)
     let: "c" := Load Na1Ord (MInt i32) "r" in                    (* *r *)
     Skip;;                                                       (* drop r *)
@@ -436,7 +437,7 @@ Section two_phase.
     Newlft;;                                                     (* α *)
     let: "t'" := &ᵘ "t" in                                       (* activation *)
     Skip;;                                                       (* t' as a place *)
-    "t'" <-{MInt i32} "n";;                                      (* *t' = n *)
+    pe_addr ((PEVal "t'") .*{i32ₛ}) <-{MInt i32} "n";;                                      (* *t' = n *)
     Skip;;                                                       (* drop t' *)
     Endlft;;                                                     (* end α: unblock *s *)
     jump: "return" ["s"; "c"])%E.
@@ -453,24 +454,24 @@ Section two_phase.
             uniq_bor_current s' = x → uniq_bor_future s' π = uniq_bor_future s π →
             post -[s'; x] mask π) : Prop).
   Proof.
-    rewrite /d2_uniq. simpl_subst.
+    rewrite /d2_uniq. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs κ i32t). }
       { solve_typing. } { reflexivity. }
       tyapply (type_newlft [ϝ]). iIntros (β).
       tylet (apply (type_share_place_instr _ _ _ vs (PUniq κ PHole) β (OfTy i32t) i32t);
           [done|apply lty_sleaf_ofty; solve_typing|solve_typing|solve_typing]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* the reservation, while *s is shared *)
       tyapply type_let.
       { apply (type_reserve_place_instr _ _ _ vs (PUniq κ PHole) (ShrBlocked (OfTy i32t) β));
           [done|by intros []|solve_typing]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vt). simpl_subst.
+      iIntros (vt). pe_simpl_subst.
       tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing]).
-      iIntros (vn). simpl_subst.
+      iIntros (vn). pe_simpl_subst.
       tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing]).
-      iIntros (vc). simpl_subst.
+      iIntros (vc). pe_simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr vr (&shr{β} i32t)). apply resolve_just. }
       { solve_typing. } { reflexivity. }
       tyapply (type_endlft _ _ _ _ β).
@@ -481,7 +482,7 @@ Section two_phase.
       tyapply (type_newlft [ϝ]). iIntros (α).
       tylet (apply (type_activate_place_instr _ _ _ vs vt (PUniq κ PHole) α i32t);
           [done|solve_typing|solve_typing|simpl; solve_typing]).
-      iIntros (vt'). simpl_subst.
+      iIntros (vt'). pe_simpl_subst.
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vt' α i32t). }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
@@ -514,18 +515,18 @@ Section two_phase.
   Qed.
   Definition rsv_in_shared : expr := (
     Newlft;;                                                     (* β *)
-    let: "r" := &ˢ "x" in                                        (* let r = &*x *)
-    let: "t" := Skip;; &ˢ ("x" +ₗ #(struct_off PL Pl 0)) in      (* two-phase &mut x.0: reservation *)
-    let: "n" := Skip;; Skip;; Skip;; Skip;; Skip;; !ᶜ{MInt i32} ("x" +ₗ #(struct_off PL Pl 1)) in  (* r.1 *)
+    let: "r" := &ˢ (pe_ptr ((PEVal "x") .*{Pₛ})) in                                        (* let r = &*x *)
+    let: "t" := Skip;; &ˢ (pe_ptr ((PEVal "x") .*{Pₛ} .[struct_off PL Pl 0])) in      (* two-phase &mut x.0: reservation *)
+    let: "n" := Skip;; Skip;; Skip;; Skip;; Skip;; !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{Pₛ} .[struct_off PL Pl 1])) in  (* r.1 *)
     Skip;;                                                       (* drop r *)
     Endlft;;                                                     (* end β *)
     Newlft;;                                                     (* α *)
     let: "t'" := &ᵘ "t" in                                       (* activation *)
     Skip;;                                                       (* t' as a place *)
-    "t'" <-{MInt i32} "n";;                                      (* *t' = n *)
+    pe_addr ((PEVal "t'") .*{i32ₛ}) <-{MInt i32} "n";;                                      (* *t' = n *)
     Skip;;                                                       (* drop t' *)
     Endlft;;                                                     (* end α: unblock x.0 *)
-    let: "v" := !ᶜ{MInt i32} ("x" +ₗ #(struct_off PL Pl 0)) in   (* x.0 *)
+    let: "v" := !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{Pₛ} .[struct_off PL Pl 0])) in   (* x.0 *)
     ((#☠;; (#☠;; #☠));; delete [ #8; #4; "x"]);;                (* drop x *)
     jump: "return" ["v"])%E.
 
@@ -536,13 +537,13 @@ Section two_phase.
         (subst "return" k (subst "x" vx rsv_in_shared))
         (λ post '-[x], λ mask π, post (phd (ptl x.2)) mask π).
   Proof.
-    rewrite /rsv_in_shared. simpl_subst.
+    rewrite /rsv_in_shared. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl. { apply tctx_own_to_oplace. }
       tyapply (type_newlft []). iIntros (β).
       tylet (apply (type_share_place_instr _ _ _ vx (POwn 8 PHole) β (OfTy Pt) Pt);
           [done|apply lty_sleaf_ofty; solve_typing|solve_typing|solve_typing]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* the reservation of x.0 inside the shared leaf: a shared reborrow at β, as a raw
          pointer *)
       tyapply type_let.
@@ -557,15 +558,15 @@ Section two_phase.
           { apply lty_sleaf_shrblk_ofty. solve_typing. } all: simpl; solve_typing. }
         intros post [x []] mask π H. split; [done|]. rewrite /pctx_vloc /=. exact H. }
       { solve_typing. } { reflexivity. }
-      iIntros (vt). simpl_subst.
+      iIntros (vt). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] _ +[_; _]). apply tctx_shr_to_rptr. }
       (* r.1 *)
       tyapply type_let.
       { eapply (type_read_proj_instr _ _ _ vx (POwn 8 PHole) (ShrBlocked (OfTy Pt) β) [PjField 1] Pt);
-          [rewrite /Pt; solve_proj_rd|apply _|solve_proj_skips; done|rewrite /lty_num_skips /=; lia]. }
+          [rewrite /Pt; solve_proj_rd|apply _|solve_typing|solve_proj_skips; done|rewrite /lty_num_skips /=; lia]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vn). simpl_subst.
+      iIntros (vn). pe_simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr vr (&shr{β} Pt)). apply resolve_just. }
       { solve_typing. } { reflexivity. }
       tyapply (type_endlft _ _ _ _ β).
@@ -580,7 +581,7 @@ Section two_phase.
       (* the activation *)
       tylet (eapply (type_activate_place_instr _ _ _ vx vt (POwn _ (PField PL +[] PHole +[OfTy i32t]))
           α i32t); [done|solve_typing..]).
-      iIntros (vt'). simpl_subst.
+      iIntros (vt'). pe_simpl_subst.
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vt' α i32t). }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
@@ -596,8 +597,8 @@ Section two_phase.
       { apply (unblock_tctx_oplace _ _ _ (PField PL +[] PHole +[OfTy i32t]) i32t); [solve_typing|].
         apply unblock_tctx_nil. }
       tylet (apply (type_read_place_instr _ _ _ vx (POwn 8 (PField PL +[] PHole +[OfTy i32t])) (OfTy i32t) i32t
-          static); [by constructor|apply _|solve_typing]).
-      iIntros (vv). simpl_subst.
+          static); [by constructor|apply _|solve_typing|solve_typing]).
+      iIntros (vv). pe_simpl_subst.
       tyseq (apply (type_drop_oplace_instr _ _ _ vx 8 8 (StructLty PL +[OfTy i32t; OfTy i32t])
           (const (const True))); [done|done|done|done|apply lty_resolve_just]).
       ty_jump_ret.
@@ -615,16 +616,16 @@ Section two_phase.
 
   Definition rsv_shr_uniq : expr := (
     Newlft;;                                                     (* β *)
-    let: "r" := &ˢ "m" in                                        (* let r = &m *)
-    let: "t" := Skip;; &ˢ (Load Na1Ord MPtr "m") in              (* two-phase &mut *m: reservation *)
-    let: "n" := Skip;; !ᶜ{MInt i32} (Load Na1Ord MPtr "m") in     (* **r *)
+    let: "r" := &ˢ (pe_ptr ((PEVal "m") .*{uniq_borₛ i32ₛ})) in                                        (* let r = &m *)
+    let: "t" := Skip;; &ˢ (pe_ptr ((PEVal "m") .*{uniq_borₛ i32ₛ} .*{i32ₛ})) in              (* two-phase &mut *m: reservation *)
+    let: "n" := Skip;; !ᶜ{MInt i32} (pe_addr ((PEVal "m") .*{uniq_borₛ i32ₛ} .*{i32ₛ})) in     (* **r *)
     Skip;;                                                       (* drop r *)
     Endlft;;                                                     (* end β *)
     ReBor;;                                                      (* unfold *m *)
     Newlft;;                                                     (* α *)
     let: "t'" := &ᵘ "t" in                                       (* activation *)
     Skip;;                                                       (* t' as a place *)
-    "t'" <-{MInt i32} "n";;                                      (* *t' = n *)
+    pe_addr ((PEVal "t'") .*{i32ₛ}) <-{MInt i32} "n";;                                      (* *t' = n *)
     Skip;;                                                       (* drop t' *)
     Endlft;;                                                     (* end α: unblock *m *)
     ReBor;;                                                      (* fold *m *)
@@ -639,13 +640,13 @@ Section two_phase.
         (λ post '-[m], λ mask π, let x := uniq_bor_current (𝔄:=i32ₛ) m.2 in
           (∀ m', uniq_bor_current (𝔄:=i32ₛ) m'.2 = x → post m' mask π) : Prop).
   Proof.
-    rewrite /rsv_shr_uniq. simpl_subst.
+    rewrite /rsv_shr_uniq. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl. { apply tctx_own_to_oplace. }
       tyapply (type_newlft [ϝ]). iIntros (β).
       tylet (apply (type_share_place_instr _ _ _ vm (POwn PTR_SIZE PHole) β (OfTy (&uniq{κ} i32t)) (&uniq{κ} i32t));
           [done|apply lty_sleaf_ofty; solve_typing|solve_typing|solve_typing]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* the reservation of *m inside the shared leaf of m: a shared reborrow at β, as a raw
          pointer *)
       tyapply type_let.
@@ -661,16 +662,16 @@ Section two_phase.
           { apply lty_sleaf_shrblk_ofty. solve_typing. } all: simpl; solve_typing. }
         intros post [x []] mask π H. split; [done|]. rewrite /pctx_vloc /=. exact H. }
       { solve_typing. } { reflexivity. }
-      iIntros (vt). simpl_subst.
+      iIntros (vt). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] _ +[_; _]). apply tctx_shr_to_rptr. }
       (* **r *)
       tyapply type_let.
       { eapply (type_read_proj_instr _ _ _ vm (POwn PTR_SIZE PHole) (ShrBlocked (OfTy (&uniq{κ} i32t)) β)
           [PjDeref] (&uniq{κ} i32t));
-          [solve_proj_rd|apply _|solve_proj_skips; done|rewrite /lty_num_skips /=; lia]. }
+          [solve_proj_rd|apply _|solve_typing|solve_proj_skips; done|rewrite /lty_num_skips /=; lia]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vn). simpl_subst.
+      iIntros (vn). pe_simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr vr (&shr{β} (&uniq{κ} i32t))). apply resolve_just. }
       { solve_typing. } { reflexivity. }
       tyapply (type_endlft _ _ _ _ β).
@@ -685,7 +686,7 @@ Section two_phase.
       (* the activation at *m *)
       tylet (eapply (type_activate_place_instr _ _ _ vm vt (POwn PTR_SIZE (PUniq κ PHole)) α i32t);
           [done|solve_typing..]).
-      iIntros (vt'). simpl_subst.
+      iIntros (vt'). pe_simpl_subst.
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vt' α i32t). }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
@@ -724,9 +725,9 @@ Section two_phase.
 
   Definition rsv_slice : expr := (
     Skip;;                                                       (* s as a place *)
-    let: "t" := &ᵘ "s" in                                        (* two-phase &mut *s: reservation *)
+    let: "t" := &ᵘ (pe_ptr ((PEVal "s") .*{Sₛ})) in                                        (* two-phase &mut *s: reservation *)
     Newlft;;                                                     (* α *)
-    let: "q" := &ˢ "s" in                                        (* &*s *)
+    let: "q" := &ˢ (pe_ptr ((PEVal "s") .*{Sₛ})) in                                        (* &*s *)
     let: "n" := Proj 1 "q" in                                    (* (&*s).len() *)
     Skip;;                                                       (* drop q *)
     Endlft;;                                                     (* end α *)
@@ -748,20 +749,20 @@ Section two_phase.
             uniq_bor_current s' = x → uniq_bor_future s' π = uniq_bor_future s π →
             post -[s'; Z.of_nat (length x)] mask π) : Prop).
   Proof.
-    rewrite /rsv_slice. simpl_subst.
+    rewrite /rsv_slice. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs κ St). }
       { solve_typing. } { reflexivity. }
       (* the reservation: the fat pointer to *s *)
       tylet (apply (type_reserve_place_instr _ _ _ vs (PUniq κ PHole) (OfTy St));
           [done|by intros []|solve_typing]).
-      iIntros (vt). simpl_subst.
+      iIntros (vt). pe_simpl_subst.
       tyapply (type_newlft [ϝ]). iIntros (α).
       tylet (apply (type_share_place_instr _ _ _ vs (PUniq κ PHole) α (OfTy St) St);
           [done|apply lty_sleaf_ofty; solve_typing|solve_typing|solve_typing]).
-      iIntros (vq). simpl_subst.
+      iIntros (vq). pe_simpl_subst.
       tylet (apply (type_slice_len_instr α i32t)).
-      iIntros (vn). simpl_subst.
+      iIntros (vn). pe_simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr vq (&shr{α} St)). apply resolve_just. }
       { solve_typing. } { reflexivity. }
       tyapply (type_endlft _ _ _ _ α).
@@ -773,7 +774,7 @@ Section two_phase.
       (* the activation *)
       tylet (apply (type_activate_place_instr _ _ _ vs vt (PUniq κ PHole) β St);
           [done|solve_typing|solve_typing|simpl; solve_typing]).
-      iIntros (vt'). simpl_subst.
+      iIntros (vt'). pe_simpl_subst.
       tyapply type_seq.
       { apply (type_resolve_val_instr vt' (&uniq{β} St)). apply uniq_bor.uniq_resolve. solve_typing. }
       { solve_typing. } { reflexivity. }

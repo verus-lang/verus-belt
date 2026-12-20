@@ -131,7 +131,7 @@ Section proj_cases.
       (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) :
     lctx_lft_alive E L (pctx_lft K) →
     lty_fold lt' = lty_fold lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
-    lty_blk_ok E L K lt lt' → pctx_hnsl K → lty_wf_to (pctx_pos K) lt lt' →
+    lty_blk_ok E L K lt lt' → pctx_hnsl K → (∀ xl, Q xl → lty_wf_to (pctx_pos K) lt lt') →
     (∀ y ζm q, lty_rfn lt' y ζm q = lty_rfn lt y ζm q) →
     (∀ tid xl, tctx_interp tid T xl -∗ ⌜Q xl⌝) →
     vhole_conv K lt lt' Q P R →
@@ -201,7 +201,7 @@ Section proj_cases.
     - apply lty_num_receipts_le_of_eq, lty_num_receipts_asslice_concats. by intros.
     - apply (lty_blk_ok_plug_nil _ _ _ (PAsSlice n ty Ks)); [by apply (pctx_concats_noshr Ks)|done].
     - by apply pctx_hnsl_nslice.
-    - apply lty_wf_to_all=> s. apply (lty_wfg_concats_conv (PAsSlice n ty Ks)); [done|]. intros s'. by apply lty_wfg_slice_split.
+    - intros xl [Hok _]. apply lty_wf_to_all=> s. apply (lty_wfg_concats_conv (PAsSlice n ty Ks)); [done|]. intros s'. apply lty_wfg_slice_split; [done|exact (px_ok_closed _ Hok)].
     - intros. by rewrite /lt /lt' !(lty_rfn_plug (PAsSlice n ty Ks)) lty_rfn_concat_slice.
     - iIntros (tid [i []]) "[Ti _]". iDestruct (tctx_val_elim with "Ti") as (v Hpv w d [-> Hw]) "_".
       apply int_ty_val_inv in Hw as [-> Hr]. iPureIntro. split; [by exists i|].
@@ -249,7 +249,7 @@ Section proj_cases.
     - apply lty_num_receipts_le_of_eq, lty_num_receipts_asslice_concats. by intros.
     - apply (lty_blk_ok_plug_nil _ _ _ (PAsSlice n ty Ks)); [by apply (pctx_concats_noshr Ks)|done].
     - by apply pctx_hnsl_nslice.
-    - apply lty_wf_to_all=> s. apply (lty_wfg_concats_conv (PAsSlice n ty Ks)); [done|]. intros s'. by apply lty_wfg_slice_split.
+    - intros ? ?. apply lty_wf_to_all=> s. apply (lty_wfg_concats_conv (PAsSlice n ty Ks)); [done|]. intros s'. by apply lty_wfg_slice_split.
     - intros. by rewrite /lt /lt' !(lty_rfn_plug (PAsSlice n ty Ks)) lty_rfn_concat_slice.
     - by iIntros.
     - apply (vhole_conv_asslice n K ty Ks _ _ _ (λ ys (_: plist (~~) []), k ≤ length ys));
@@ -292,7 +292,7 @@ Section proj_cases.
     - apply lty_num_receipts_le_of_eq, lty_num_receipts_asslice_concats. by intros.
     - apply (lty_blk_ok_plug_nil _ _ _ (PAsSlice n ty Ks)); [by apply (pctx_concats_noshr Ks)|done].
     - by apply pctx_hnsl_nslice.
-    - apply lty_wf_to_all=> s. apply (lty_wfg_concats_conv (PAsSlice n ty Ks)); [done|]. intros s'. apply lty_wfg_slice_join.
+    - intros ? ?. apply lty_wf_to_all=> s. apply (lty_wfg_concats_conv (PAsSlice n ty Ks)); [done|]. intros s'. apply lty_wfg_slice_join.
     - intros. by rewrite /lt /lt' !(lty_rfn_plug (PAsSlice n ty Ks)) lty_rfn_concat_slice.
     - by iIntros.
     - apply (vhole_conv_asslice n K ty Ks _ _ _ (λ _ (_: plist (~~) []), True));
@@ -337,7 +337,7 @@ Section proj_cases.
     - apply lty_num_receipts_le_of_eq, lty_num_receipts_asslice_concats. by intros.
     - apply (lty_blk_ok_plug_nil _ _ _ (PAsSlice n ty Ks)); [by apply (pctx_concats_noshr Ks)|done].
     - by apply pctx_hnsl_nslice.
-    - apply lty_wf_to_all=> s. apply (lty_wfg_concats_conv (PAsSlice n ty Ks)); [done|]. intros s'. apply lty_wfg_slice_join.
+    - intros ? ?. apply lty_wf_to_all=> s. apply (lty_wfg_concats_conv (PAsSlice n ty Ks)); [done|]. intros s'. apply lty_wfg_slice_join.
     - intros. by rewrite /lt /lt' !(lty_rfn_plug (PAsSlice n ty Ks)) lty_rfn_concat_slice.
     - by iIntros.
     - apply (vhole_conv_asslice n K ty Ks _ _ _ (λ _ (_: plist (~~) []), True));
@@ -381,7 +381,7 @@ Section proj_cases.
     - apply lty_num_receipts_le_of_eq, lty_num_receipts_asslice_concats. intros. by rewrite /= Nat.mul_0_r.
     - apply (lty_blk_ok_plug_nil _ _ _ (PAsSlice n ty Ks)); [by apply (pctx_concats_noshr Ks)|by induction k].
     - by apply pctx_hnsl_nslice.
-    - apply lty_wf_to_all=> s. apply (lty_wfg_concats_conv (PAsSlice n ty Ks)); [done|]. intros s'. apply lty_wfg_slice_to_array.
+    - intros ? ?. apply lty_wf_to_all=> s. apply (lty_wfg_concats_conv (PAsSlice n ty Ks)); [done|]. intros s'. apply lty_wfg_slice_to_array.
     - intros. by rewrite /lt /lt' !(lty_rfn_plug (PAsSlice n ty Ks)) lty_rfn_array_ofty.
     - by iIntros.
     - apply (vhole_conv_asslice n K ty Ks _ _ _ (λ ys (_: plist (~~) []), length ys = k));
@@ -424,7 +424,7 @@ Section proj_cases.
     - apply lty_num_receipts_le_of_eq, lty_num_receipts_asslice_concats. intros. by rewrite /= Nat.mul_0_r.
     - apply (lty_blk_ok_plug_nil _ _ _ (PAsSlice n ty Ks)); [by apply (pctx_concats_noshr Ks)|done].
     - by apply pctx_hnsl_nslice.
-    - apply lty_wf_to_all=> s. apply (lty_wfg_concats_conv (PAsSlice n ty Ks)); [done|]. intros s'. apply lty_wfg_array_to_slice.
+    - intros ? ?. apply lty_wf_to_all=> s. apply (lty_wfg_concats_conv (PAsSlice n ty Ks)); [done|]. intros s'. apply lty_wfg_array_to_slice.
     - intros. by rewrite /lt /lt' !(lty_rfn_plug (PAsSlice n ty Ks)) lty_rfn_array_ofty.
     - by iIntros.
     - apply (vhole_conv_asslice n K ty Ks _ _ _ (λ _ (_: plist (~~) []), True));
@@ -492,7 +492,7 @@ Section proj_cases.
     - apply lty_num_receipts_le_of_eq, lty_num_receipts_asslice_concats. by intros.
     - apply (lty_blk_ok_plug_nil _ _ _ (PAsSlice n ty Ks)); [by apply (pctx_concats_noshr Ks)|done].
     - by apply pctx_hnsl_nslice.
-    - intros Hw. eapply (lty_wfg_plug_change (PAsSlice n ty Ks) _ (SliceLty ty)); [done|exact Hw|].
+    - intros ? ? Hw. eapply (lty_wfg_plug_change (PAsSlice n ty Ks) _ (SliceLty ty)); [done|exact Hw|].
       apply lty_wfg_slice_asarray; [| |done|exact (lty_wfg_plug (PAsSlice n ty Ks) _ _ Hw)].
       + apply pctx_gpos_view; [simpl; by apply pctx_concats_noshr|by apply pctx_gpos_view].
       + apply (pctx_concats_gpos_uk Ks (wpos_slice (pctx_pos K))); [done|]. simpl. destruct (wp_uk _); auto.
@@ -538,7 +538,7 @@ Section proj_cases.
     - apply lty_num_receipts_le_of_eq, lty_num_receipts_asslice_concats. by intros.
     - apply (lty_blk_ok_plug_nil _ _ _ (PAsSlice n ty Ks)); [by apply (pctx_concats_noshr Ks)|done].
     - by apply pctx_hnsl_nslice.
-    - apply lty_wf_to_all=> s. apply (lty_wfg_concats_conv (PAsSlice n ty Ks)); [done|].
+    - intros ? ?. apply lty_wf_to_all=> s. apply (lty_wfg_concats_conv (PAsSlice n ty Ks)); [done|].
       intros s'. apply lty_wfg_asarray_slice.
     - intros. by rewrite /lt /lt' !(lty_rfn_plug (PAsSlice n ty Ks)) lty_rfn_asarray_slice.
     - by iIntros.
@@ -615,7 +615,7 @@ Section proj_cases.
     - apply lty_num_receipts_le_of_eq, lty_num_receipts_concats. fun_ext=> e. by fun_ext=> mm.
     - apply (lty_blk_ok_plug_nil _ _ _ Ks); [by apply (pctx_concats_noshr Ks)|done].
     - done.
-    - apply lty_wf_to_all=> s. apply lty_wfg_concats_conv; [done|]. intros s'. by apply lty_wfg_slice_split.
+    - intros xl [Hok _]. apply lty_wf_to_all=> s. apply lty_wfg_concats_conv; [done|]. intros s'. apply lty_wfg_slice_split; [done|exact (px_ok_closed _ Hok)].
     - intros. by rewrite /lt /lt' !lty_rfn_plug lty_rfn_concat_slice.
     - iIntros (tid [i []]) "[Ti _]". iDestruct (tctx_val_elim with "Ti") as (v Hpv w d [-> Hw]) "_".
       apply int_ty_val_inv in Hw as [-> Hr]. iPureIntro. split; [by exists i|].
@@ -661,7 +661,7 @@ Section proj_cases.
     - apply lty_num_receipts_le_of_eq, lty_num_receipts_concats. fun_ext=> e. by fun_ext=> mm.
     - apply (lty_blk_ok_plug_nil _ _ _ Ks); [by apply (pctx_concats_noshr Ks)|done].
     - done.
-    - apply lty_wf_to_all=> s. apply lty_wfg_concats_conv; [done|]. intros s'. by apply lty_wfg_slice_split.
+    - intros ? ?. apply lty_wf_to_all=> s. apply lty_wfg_concats_conv; [done|]. intros s'. by apply lty_wfg_slice_split.
     - intros. by rewrite /lt /lt' !lty_rfn_plug lty_rfn_concat_slice.
     - by iIntros.
     - apply (vhole_conv_concats K Ks _ _ _ (λ ys (_: plist (~~) []), k ≤ length ys));
@@ -691,7 +691,7 @@ Section proj_cases.
     - apply lty_num_receipts_le_of_eq, lty_num_receipts_concats. fun_ext=> e. by fun_ext=> mm.
     - apply (lty_blk_ok_plug_nil _ _ _ Ks); [by apply (pctx_concats_noshr Ks)|done].
     - done.
-    - rewrite /lty_wf_to /lty_wf_at /lt /lt'=> Hw.
+    - intros ? ?. rewrite /lty_wf_to /lty_wf_at /lt /lt'=> Hw.
       eapply (lty_wfg_plug_change Ks _ (SliceLty ty)); [done|exact Hw|].
       apply lty_wfg_slice_split_end; [by rewrite pctx_concats_meta|exact (lty_wfg_plug Ks _ _ Hw)].
     - intros. by rewrite /lt /lt' !lty_rfn_plug lty_rfn_concat_slice.
@@ -736,7 +736,7 @@ Section proj_cases.
     - apply lty_num_receipts_le_of_eq, lty_num_receipts_concats. fun_ext=> e. by fun_ext=> mm.
     - apply (lty_blk_ok_plug_nil _ _ _ Ks); [by apply (pctx_concats_noshr Ks)|done].
     - done.
-    - apply lty_wf_to_all=> s. apply lty_wfg_concats_conv; [done|]. intros s'. apply lty_wfg_slice_join.
+    - intros ? ?. apply lty_wf_to_all=> s. apply lty_wfg_concats_conv; [done|]. intros s'. apply lty_wfg_slice_join.
     - intros. by rewrite /lt /lt' !lty_rfn_plug lty_rfn_concat_slice.
     - by iIntros.
     - apply (vhole_conv_concats K Ks _ _ _ (λ _ (_: plist (~~) []), True));
@@ -782,7 +782,7 @@ Section proj_cases.
     - apply lty_num_receipts_le_of_eq, lty_num_receipts_concats. fun_ext=> e. by fun_ext=> mm.
     - apply (lty_blk_ok_plug_nil _ _ _ Ks); [by apply (pctx_concats_noshr Ks)|done].
     - done.
-    - apply lty_wf_to_all=> s. apply lty_wfg_concats_conv; [done|]. intros s'. apply lty_wfg_slice_join.
+    - intros ? ?. apply lty_wf_to_all=> s. apply lty_wfg_concats_conv; [done|]. intros s'. apply lty_wfg_slice_join.
     - intros. by rewrite /lt /lt' !lty_rfn_plug lty_rfn_concat_slice.
     - by iIntros.
     - apply (vhole_conv_concats K Ks _ _ _ (λ _ (_: plist (~~) []), True));
@@ -836,7 +836,7 @@ Section proj_cases.
     - apply lty_num_receipts_le_of_eq, lty_num_receipts_concats. fun_ext=> e. fun_ext=> mm. by rewrite /= Nat.mul_0_r.
     - apply (lty_blk_ok_plug_nil _ _ _ Ks); [by apply (pctx_concats_noshr Ks)|by induction k].
     - done.
-    - apply lty_wf_to_all=> s. apply lty_wfg_concats_conv; [done|]. intros s'. apply lty_wfg_slice_to_array.
+    - intros ? ?. apply lty_wf_to_all=> s. apply lty_wfg_concats_conv; [done|]. intros s'. apply lty_wfg_slice_to_array.
     - intros. by rewrite /lt /lt' !lty_rfn_plug lty_rfn_array_ofty.
     - by iIntros.
     - apply (vhole_conv_concats K Ks _ _ _ (λ ys (_: plist (~~) []), length ys = k));
@@ -878,7 +878,7 @@ Section proj_cases.
     - apply lty_num_receipts_le_of_eq, lty_num_receipts_concats. fun_ext=> e. fun_ext=> mm. by rewrite /= Nat.mul_0_r.
     - apply (lty_blk_ok_plug_nil _ _ _ Ks); [by apply (pctx_concats_noshr Ks)|done].
     - done.
-    - apply lty_wf_to_all=> s. apply lty_wfg_concats_conv; [done|]. intros s'. apply lty_wfg_array_to_slice.
+    - intros ? ?. apply lty_wf_to_all=> s. apply lty_wfg_concats_conv; [done|]. intros s'. apply lty_wfg_array_to_slice.
     - intros. by rewrite /lt /lt' !lty_rfn_plug lty_rfn_array_ofty.
     - by iIntros.
     - apply (vhole_conv_concats K Ks _ _ _ (λ _ (_: plist (~~) []), True));
@@ -914,12 +914,12 @@ Section proj_cases.
   Proof.
     intros Hk. rewrite bytes_frz_box_gen.
     iIntros "[H (%bp & -> & Pt)]". destruct d as [|d]; [done|]. simpl.
-    iDestruct "H" as "(B & [Fr %Hv] & Gho)".
+    iDestruct "H" as "(B & (Fr & %Hv & Vp) & Gho)".
     iAssert (▷ pm_vt_own (syn_pmeta x))%I as "#Vt". { iNext. by iApply ty_gho_own_pm_vt. }
     iDestruct (oroot_own_ty_frz_inv with "B Fr [//] Vt") as "(B & %Hok & Fr)"; [done|].
     rewrite /= /own_bnodeb /ptr_bcellb /bleaf /rofty_rel_b /rofty_owned_at /prfn_pmeta !prfn_wit_in.
     iExists (λ _, bt_leaf bs). iSplitL "Pt"; [iExists bp; by iFrame|].
-    iFrame "Fr". iSplit; [done|]. iSplit; [done|].
+    iFrame "Fr Vp". iSplit; [done|]. iSplit; [done|].
     iSplit; [iPureIntro; intros π; by rewrite prfn_breg_in|].
     iSplit; [iPureIntro; intros π; rewrite bt_marks_leaf; apply bmark_ok_none|]. iExists (λ _, bs). iSplit; [done|].
     iExists x, bs. iFrame. done.
@@ -932,7 +932,7 @@ Section proj_cases.
       bytes_frz (own_ty n ty) l ((l', bs), x) fbs.
   Proof.
     rewrite /= /own_bnodeb /ptr_bcellb /bleaf /rofty_rel_b /rofty_owned_at /prfn_pmeta !prfn_wit_in.
-    iIntros "(%tπ' & (%bp & _ & Pt) & %Hok & % & Fr & %Hpin & _ & %bπl & %Htl & %y & %fb & -> & _ & %Hbf & B & Gho)".
+    iIntros "(%tπ' & (%bp & _ & Pt) & %Hok & Vp & % & Fr & %Hpin & _ & %bπl & %Htl & %y & %fb & -> & _ & %Hbf & B & Gho)".
     have -> : fb = bs.
     { set π := @inhabitant _ proph_asn_inhabited. have := Hpin π. by rewrite Htl /= Hbf prfn_breg_in. }
     iExists (inr <$> bp).
@@ -1078,7 +1078,8 @@ Section proj_cases.
       (T': tctx 𝔇l') (f: plist (~~) 𝔇l') (Q: plist (~~) 𝔇l → Prop)
       (P: ~~ℭ → plist (~~) 𝔇l → Prop) (R: Prop) :
     lctx_lft_alive E L (pctx_lft K) →
-    lty_fold lt' = lty_fold lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) → lty_wf_to (pctx_pos (PShr κ K2)) lt lt' →
+    lty_fold lt' = lty_fold lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
+    (∀ xl, Q xl → lty_wf_to (pctx_pos (PShr κ K2)) lt lt') →
     (∀ tid xl, tctx_interp tid T xl -∗ ⌜Q xl⌝) →
     (∀ xl y, Q xl → P y xl → lty_vin lt y → R ∧ lty_vin lt' y) →
     (R → ∀ tid D, ⧖D -∗ tctx_interp tid T' f) →
@@ -1097,7 +1098,7 @@ Section proj_cases.
     - intros e mm. rewrite /=. by apply lty_num_receipts_plug_le.
     - done.
     - by apply pctx_hnsl_nslice.
-    - apply lty_wf_to_all=> s. by apply (lty_wfg_shr_change _ κ K2 lt lt').
+    - intros xl Hq. apply lty_wf_to_all=> s. by apply (lty_wfg_shr_change _ κ K2 lt lt' (Ht xl Hq)).
     - done.
     - apply (vplace_conv_gen_shr_ctx K κ _ _ Q (λ y xl, P (pctx_get K2 y) xl)); [done|].
       intros xl y Hq HP Hy. apply lty_vin_plug in Hy as (Hk & Hh & Hfe).
@@ -1119,5 +1120,8 @@ Section proj_cases.
       (const (p ◁ₗ pctx_plug K (ShrLty (pctx_plug K2 lt') κ) +:: T'))
       (λ post '(x -:: xl), λ mask π,
         P (pctx_get K2 (pctx_get K x.1).2) xl ∧ (Q xl → post (x -:: f) mask π)).
-  Proof. intros. apply typed_instr_of_ghost2. by eapply ghost_change_vplace_shr_ctx. Qed.
+  Proof.
+    intros Alv Hf Hn Ht HQ Hv HT'. apply typed_instr_of_ghost2.
+    apply (ghost_change_vplace_shr_ctx E L p K κ K2 lt lt' T T' f Q P R Alv Hf Hn (λ _ _, Ht) HQ Hv HT').
+  Qed.
 End proj_cases.

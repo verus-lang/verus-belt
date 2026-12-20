@@ -16,8 +16,8 @@ reference ([ShrLty … β]).
   ([type_unfold_oplace_uniq_instr], which also covers an unsized referent), the referent into the slice
   place of its elements ([type_unfold_vplace_uniq_slice_instr]), which is split at [i] and [1]
   at the nested borrow ([type_vplace_slice_*_instr]); the element is written with the
-  generic [type_write_place_instr] at the address [Proj 0 (!{fat} (s +ₗ 0)) +ₗ i * 4] (the load
-  of the fat pointer, [ptr_load_expr]); everything is folded back;
+  generic [type_write_place_instr] at the place [( *( *s).f)[i]] (through the fat pointer
+  [( *s).f]); everything is folded back;
 - [get_g]: [s.g[1]], a constant index below the shared reference in the place: the view of its
   referent is changed for a split one ([type_change_vplace_shr_gen_instr], under [2 ≤ len]),
   the element read with the generic [type_read_place_instr], the view changed back;
@@ -48,12 +48,12 @@ Section slice_field.
     (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t) (ConstLength 1))
     (VariableLength (of_val vi)))) +[OfTy (&shr{β} St)%T])).
 
-  (** [&mut s.f[i]]'s address: the fat pointer [s.f] is loaded, its address projected out. *)
-  Notation f_elem s i :=
-    (Proj 0 (Load Na1Ord fat_mty (s +ₗ #(struct_off SL Sl 0))) +ₗ i * #(syn_bsize i32ₛ))%E.
+  (** The place [s.f[i]]: the element [i] of the referent of the fat pointer [( *s).f]. *)
+  Notation f_elem s i := (PEElem (PESubL (ConstLength 1) (PESubR (VariableLength i)
+    (syn_bsize i32ₛ) ((PEVal s) .*{structₛ SL Sl} .[struct_off SL Sl 0] .*{Sₛ})))).
 
-  Lemma Kel_vexpr α β (vs vi: val) : pctx_vexpr (Kel α β vi) vs = f_elem (of_val vs) (of_val vi).
-  Proof. by rewrite /= eval_path_of_val. Qed.
+  Lemma Kel_vexpr α β (vs vi: val) : pctx_vexpr (Kel α β vi) vs = pe_addr (f_elem vs vi).
+  Proof. done. Qed.
 
   Definition ret_s : predl_trans' [boxₛ (structₛ SL Sl)] (boxₛ (structₛ SL Sl)) :=
     λ post '-[s], post s.
@@ -68,7 +68,7 @@ Section slice_field.
     (Skip;; Skip);;                                              (* *s.f as a place *)
     (Skip;; Skip);;                                              (* its slice place *)
     (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* its element i *)
-    f_elem "s" "i" <-{MInt i32} "v";;                            (* s.f[i] = v *)
+    pe_addr (f_elem "s" "i") <-{MInt i32} "v";;                            (* s.f[i] = v *)
     (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* fold the slice place *)
     (Skip;; Skip);; (Skip;; Skip);;                              (* fold s.f *)
     jump: "return" ["s"])%E.
@@ -86,7 +86,7 @@ Section slice_field.
             uniq_bor_future u' π = uniq_bor_future (𝔄:=Sₛ) u π →
             ∀ fb, post ((l, fb), -[u'; r]) mask π)%type).
   Proof.
-    rewrite /set_f. simpl_subst.
+    rewrite /set_f. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* s as an owned place, its fields *)
       tyapply typed_body_tctx_incl.
@@ -150,10 +150,11 @@ Section slice_field.
   Notation Kr α β := (POwn 32 (PField SL +[OfTy (&uniq{α} St)%T] (PShr β (PConcatR (SliceLty i32t)
     (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t) (ConstLength 1)) (ConstLength 1))) +[])).
 
-  Notation g_elem s :=
-    (Proj 0 (Load Na1Ord fat_mty (s +ₗ #(struct_off SL Sl 1))) +ₗ #(1 * syn_bsize i32ₛ)%nat)%E.
+  (** The place [s.g[1]]: the element [1] of the referent of the shared reference [( *s).g]. *)
+  Notation g_elem s := (PEElem (PESubL (ConstLength 1) (PESubR (ConstLength 1)
+    (syn_bsize i32ₛ) ((PEVal s) .*{structₛ SL Sl} .[struct_off SL Sl 1] .*{Sₛ})))).
 
-  Lemma Kr_vexpr α β (vs: val) : pctx_vexpr (Kr α β) vs = g_elem (of_val vs).
+  Lemma Kr_vexpr α β (vs: val) : pctx_vexpr (Kr α β) vs = pe_addr (g_elem vs).
   Proof. done. Qed.
 
   Definition ret_sx : predl_trans' [boxₛ (structₛ SL Sl); i32ₛ] (Π! [boxₛ (structₛ SL Sl); i32ₛ]) :=
@@ -167,7 +168,7 @@ Section slice_field.
   Definition get_g : expr := (
     (Skip;; Skip);;                                              (* *s.g as a view *)
     (Skip;; Skip);;                                              (* its element 1 *)
-    let: "x" := !ᶜ{MInt i32} (g_elem "s") in                     (* s.g[1] *)
+    let: "x" := !ᶜ{MInt i32} (pe_addr (g_elem "s")) in                     (* s.g[1] *)
     (Skip;; Skip);;                                              (* the view back *)
     (Skip;; Skip);;                                              (* fold s.g *)
     jump: "return" ["s"; "x"])%E.
@@ -181,7 +182,7 @@ Section slice_field.
         (λ post '-[((l, _), -[u; r])], λ mask π,
           (2 ≤ length r.2 ∧ ∀ fb, post -[((l, fb), -[u; r]); (r.2 !!! 1%nat)] mask π)%type).
   Proof.
-    rewrite /get_g. simpl_subst.
+    rewrite /get_g. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_own_to_oplace|].
@@ -203,9 +204,9 @@ Section slice_field.
       tyapply type_let.
       { rewrite -(Kr_vexpr α β).
         apply (type_read_place_instr _ _ _ vs (Kr α β) (OfTy i32t) i32t static);
-          [done|apply _|solve_typing]. }
+          [done|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vx). simpl_subst.
+      iIntros (vx). pe_simpl_subst.
       (* the view back *)
       tyapply type_seq.
       { apply (type_change_vplace_shr_instr _ _ _ vs (POwn 32 (Kg α)) β PHole Lg (OfTy St));
@@ -234,10 +235,15 @@ Section slice_field.
     (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t) (ConstLength 1))
     (VariableLength (of_val vi))))).
 
-  Notation b_elem b i := (Proj 0 (Load Na1Ord fat_mty b) +ₗ i * #(syn_bsize i32ₛ))%E.
+  (** The place [b[i]]: the element [i] of the referent of the borrow [*b]. *)
+  Notation b_elem b i := (PEElem (PESubL (ConstLength 1) (PESubR (VariableLength i)
+    (syn_bsize i32ₛ) ((PEVal b) .*{uniq_borₛ Sₛ} .*{Sₛ})))).
 
-  Lemma Kbe_vexpr α (vb vi: val) : pctx_vexpr (Kbe α vi) vb = b_elem (of_val vb) (of_val vi).
-  Proof. by rewrite /= eval_path_of_val. Qed.
+  Lemma Kbe_vexpr α (vb vi: val) : pctx_vexpr (Kbe α vi) vb = pe_addr (b_elem vb vi).
+  Proof. done. Qed.
+
+  Lemma Kbe_vptr α (vb vi: val) : pctx_vptr (Kbe α vi) vb = pe_ptr (b_elem vb vi).
+  Proof. done. Qed.
 
   Definition ret_bx : predl_trans' [boxₛ (uniq_borₛ Sₛ); i32ₛ]
       (Π! [boxₛ (uniq_borₛ Sₛ); i32ₛ]) := λ post '-[b; x], post -[b; x].
@@ -253,8 +259,8 @@ Section slice_field.
     (Skip;; Skip);;                                              (* **b as a place *)
     (Skip;; Skip);;                                              (* its slice place *)
     (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* its element i *)
-    let: "x" := !ᶜ{MInt i32} (b_elem "b" "i") in                 (* x = b[i], through the borrow *)
-    b_elem "b" "i" <-{MInt i32} "v";;                            (* b[i] = v, through the borrow *)
+    let: "x" := !ᶜ{MInt i32} (pe_addr (b_elem "b" "i")) in                 (* x = b[i], through the borrow *)
+    pe_addr (b_elem "b" "i") <-{MInt i32} "v";;                            (* b[i] = v, through the borrow *)
     (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* fold the slice place *)
     (Skip;; Skip);; (Skip;; Skip);;                              (* fold *b *)
     jump: "return" ["b"; "x"])%E.
@@ -272,7 +278,7 @@ Section slice_field.
             uniq_bor_future u' π = uniq_bor_future (𝔄:=Sₛ) u π →
             ∀ fb, post -[((l, fb), u'); uniq_bor_current (𝔄:=Sₛ) u !!! Z.to_nat i] mask π)%type).
   Proof.
-    rewrite /local_rw. simpl_subst.
+    rewrite /local_rw. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
@@ -292,9 +298,9 @@ Section slice_field.
       tyapply type_let.
       { rewrite -(Kbe_vexpr α).
         apply (type_read_place_instr _ _ _ vb (Kbe α vi) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]. }
+          [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vx). simpl_subst.
+      iIntros (vx). pe_simpl_subst.
       (* b[i] = v, through the borrow *)
       tyapply type_seq.
       { rewrite -(Kbe_vexpr α).
@@ -344,7 +350,7 @@ Section slice_field.
     (Skip;; Skip);; (Skip;; Skip);;                              (* the slice place of *b *)
     (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* its element i *)
     Newlft;;                                                     (* β *)
-    let: "e" := &ᵘ (b_elem "b" "i") in                           (* &mut b[i], at β *)
+    let: "e" := &ᵘ (pe_ptr (b_elem "b" "i")) in                           (* &mut b[i], at β *)
     Skip;;                                                       (* drop e *)
     Endlft;;                                                     (* end β: unblock b[i] *)
     (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* fold the slice place *)
@@ -362,7 +368,7 @@ Section slice_field.
         (λ post '-[(_, u); i], λ mask π,
           (Z.to_nat i < length (uniq_bor_current (𝔄:=Sₛ) u) ∧ ∀ b', post b' mask π)%type).
   Proof.
-    rewrite /borrow_elem. simpl_subst.
+    rewrite /borrow_elem. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
@@ -380,11 +386,11 @@ Section slice_field.
       tyapply (type_newlft [α]). iIntros (β).
       (* &mut b[i], at β *)
       tyapply type_let.
-      { rewrite -(Kbe_vexpr α).
+      { rewrite -(Kbe_vptr α).
         apply (type_borrow_place_instr _ _ _ vb (Kbe α vi) β i32t);
           [done|solve_typing|simpl; solve_typing..]. }
       { solve_typing. } { reflexivity. }
-      iIntros (ve). simpl_subst.
+      iIntros (ve). pe_simpl_subst.
       (* drop e *)
       tyapply type_seq.
       { apply (type_resolve_val_instr ve (&uniq{β} i32t)). apply uniq_bor.uniq_resolve. solve_typing. }

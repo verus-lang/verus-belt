@@ -1,6 +1,6 @@
 From iris.proofmode Require Import proofmode.
 From lrust.lang Require Import proofmode.
-From lrust.typing Require Import programs cont lpath.
+From lrust.typing Require Import programs cont lpath function.
 Set Default Proof Using "Type".
 
 (** * Applying typing rules outside of the proof mode
@@ -89,9 +89,145 @@ Tactic Notation "wp_bind_nosimpl" open_constr(efoc) :=
 
 (** In the examples, [/=] unfolds the programs of a concrete place context
     ([design_docs/place-expressions.md], §4.4); not in the library, whose proofs keep the
-    programs of abstract contexts folded and use the step equations ([pctx_expr_own],
-    [pctx_vexpr_own], …). *)
+    programs of abstract contexts folded and use the step equations ([pctx_place_app], …). *)
 Global Arguments pctx_expr {_ _ _ _} !K e /.
 Global Arguments pctx_ptr {_ _ _ _} !K e /.
 Global Arguments pctx_vexpr {_ _ _ _} !K e /.
 Global Arguments pctx_vptr {_ _ _ _} !K e /.
+
+(** In the examples, the places of the programs ([pe_addr], [pe_ptr] of a place expression)
+    stay folded: [simpl] does not unfold them, and [pe_simpl_subst] substitutes into the
+    roots of the places ([pe_addr_subst], [pe_ptr_subst]). *)
+Global Arguments pe_addr : simpl never.
+Global Arguments pe_ptr : simpl never.
+
+(** One step of [subst] ([subst] is [simpl never], and [simpl_subst] cannot reify the folded
+    places): [push_subst_in] pushes the substitutions step by step. *)
+Definition subst_step (x : string) (es : expr) (e : expr) : expr :=
+  match e with
+  | Var y => if bool_decide (y = x) then es else Var y
+  | Rec f xl e =>
+    Rec f xl $ if bool_decide (BNamed x ≠ f ∧ BNamed x ∉ xl) then subst x es e else e
+  | BinOp op e1 e2 => BinOp op (subst x es e1) (subst x es e2)
+  | NdInt => NdInt
+  | App e el => App (subst x es e) (map (subst x es) el)
+  | Alloc e1 e2 => Alloc (subst x es e1) (subst x es e2)
+  | Free e1 e2 e3 => Free (subst x es e1) (subst x es e2) (subst x es e3)
+  | Case e el => Case (subst x es e) (map (subst x es) el)
+  | Fork e => Fork (subst x es e)
+  | GlobalLock => GlobalLock
+  | GlobalUnlock => GlobalUnlock
+  | MLit v => MLit v
+  | Load o m e => Load o m (subst x es e)
+  | Store o m e1 e2 => Store o m (subst x es e1) (subst x es e2)
+  | MemCopy o m e1 e2 => MemCopy o m (subst x es e1) (subst x es e2)
+  | MkTuple el => MkTuple (map (subst x es) el)
+  | Proj i e => Proj i (subst x es e)
+  | MkVariant t e => MkVariant t (subst x es e)
+  | VariantTag e => VariantTag (subst x es e)
+  | VariantData e => VariantData (subst x es e)
+  | MCAS m e0 e1 e2 => MCAS m (subst x es e0) (subst x es e1) (subst x es e2)
+  | GetDiscr m e => GetDiscr m (subst x es e)
+  | MkUnion m i e => MkUnion m i (subst x es e)
+  | UnOp op e => UnOp op (subst x es e)
+  | FnAlloc e => FnAlloc (subst x es e)
+  | FnLoad e => FnLoad (subst x es e)
+  | VtAlloc sz al e => VtAlloc sz al (subst x es e)
+  | Abort => Abort
+  end.
+
+Lemma subst_step_eq x es e : subst x es e = subst_step x es e.
+Proof. by destruct e. Qed.
+
+(** The conditions of [subst] on names ([Var], [Rec]) are decided, in [H]. *)
+Ltac eval_subst_conds_in H :=
+  repeat match type of H with
+  | context [@bool_decide (@eq string ?a ?b) ?d] =>
+      let b' := eval vm_compute in (@bool_decide (@eq string a b) d) in
+      change (@bool_decide (@eq string a b) d) with b' in H
+  | context [@bool_decide (BNamed ?x ≠ ?f ∧ BNamed ?x ∉ ?xl) ?d] =>
+      let b' := eval vm_compute in (@bool_decide (BNamed x ≠ f ∧ BNamed x ∉ xl) d) in
+      change (@bool_decide (BNamed x ≠ f ∧ BNamed x ∉ xl) d) with b' in H
+  end.
+
+(** The condition of [pe_addr_subst], [pe_ptr_subst]: the variable is not one of the variables
+    bound around the paths of the place, or its paths are closed. *)
+Ltac solve_pe_subst_ok :=
+  rewrite /pe_subst_ok;
+  first [ left; split; discriminate
+        | right; cbn [pe_pclosed px_closed]; repeat split; solve [apply is_closed_of_val | done] ].
+
+(** All the substitutions in [H] are pushed to the leaves, and into the places
+    ([pe_addr_subst], [pe_ptr_subst]). *)
+Ltac push_subst_in H :=
+  try (match type of H with context [subst_plv _ _ _] => cbn [subst_plv subst'] in H end);
+  repeat match type of H with
+  | context [subst ?x ?es (of_val ?v)] =>
+      rewrite (is_closed_nil_subst (of_val v) x es (is_closed_of_val [] v)) in H
+  | context [subst ?x ?es (pe_ptr ?p)] =>
+      rewrite (pe_ptr_subst x es p ltac:(solve_pe_subst_ok)) in H
+  | context [subst ?x ?es (pe_addr ?p)] =>
+      rewrite (pe_addr_subst x es p ltac:(solve_pe_subst_ok)) in H
+  | context [subst ?x ?es ?e] =>
+      lazymatch e with
+      | subst _ _ _ => fail | of_val _ => fail | pe_ptr _ => fail | pe_addr _ => fail
+      | _ => idtac end;
+      let e' := eval hnf in e in change (subst x es e) with (subst x es e') in H;
+      rewrite (subst_step_eq x es e') in H; cbn [subst_step List.map] in H;
+      eval_subst_conds_in H; cbn beta iota in H
+  end; cbn [pe_subst px_subst] in H.
+
+(** [simpl_subst] for programs with places: each outermost substitution of the goal is computed
+    apart, in an equation ([push_subst_in]), so that no place program is unfolded and the goal
+    is not simplified as a whole; [simpl_subst] for the goals without places. *)
+Ltac pe_simpl_subst_places :=
+  lazymatch goal with
+  | |- context [pe_ptr _] => idtac
+  | |- context [pe_addr _] => idtac
+  end;
+  try unfold subst_v; try (unfold subst'; cbn beta iota);
+  repeat match goal with |- context [subst ?x ?es ?e] =>
+    let t := fresh "t" in let Ht := fresh "Ht" in
+    remember (subst x es e) as t eqn:Ht; symmetry in Ht; push_subst_in Ht; subst t
+  | |- context [subst_plv ?bl ?vl ?e] =>
+    let t := fresh "t" in let Ht := fresh "Ht" in
+    remember (subst_plv bl vl e) as t eqn:Ht; symmetry in Ht; push_subst_in Ht; subst t
+  end.
+Ltac pe_simpl_subst := first [pe_simpl_subst_places | simpl_subst].
+
+(** A program containing places is closed if the roots of its places are ([pe_addr_closed],
+    [pe_ptr_closed]): [is_closed] is computed around the folded places; a root that contains a
+    place is closed in the same way. *)
+Ltac solve_closed_pe :=
+  lazymatch goal with |- Closed ?X ?e =>
+    lazymatch e with context [pe_ptr _] => idtac | context [pe_addr _] => idtac end;
+    change (Is_true (is_closed X e)) end;
+  try unfold subst_v;
+  repeat match goal with |- context [subst ?x ?es ?e] =>
+    let t := fresh "t" in let Ht := fresh "Ht" in
+    remember (subst x es e) as t eqn:Ht; symmetry in Ht; push_subst_in Ht; subst t
+  end;
+  repeat match goal with |- context [pe_ptr ?p] =>
+    let e0 := fresh "e" in let H := fresh "He" in remember (pe_ptr p) as e0 eqn:H end;
+  repeat match goal with |- context [pe_addr ?p] =>
+    let e0 := fresh "e" in let H := fresh "He" in remember (pe_addr p) as e0 eqn:H end;
+  repeat match goal with |- context [of_val ?v] =>
+    let e0 := fresh "e" in let H := fresh "He" in remember (of_val v) as e0 eqn:H end;
+  cbn [is_closed forallb]; repeat (apply (proj2 (andb_True _ _)); split); subst;
+  lazymatch goal with
+  | |- context [pe_ptr ?p] =>
+      apply (pe_ptr_closed _ p); cbn [pe_closed px_closed]; repeat split;
+        solve [apply is_closed_of_val | vm_compute; exact I | solve_closed_pe_root]
+  | |- context [pe_addr ?p] =>
+      apply (pe_addr_closed _ p); cbn [pe_closed px_closed]; repeat split;
+        solve [apply is_closed_of_val | vm_compute; exact I | solve_closed_pe_root]
+  | |- context [of_val ?v] => apply (is_closed_of_val _ v)
+  | _ => vm_compute; exact I
+  end
+with solve_closed_pe_root :=
+  lazymatch goal with
+  | |- Closed _ _ => idtac
+  | |- Is_true (is_closed ?X ?e) => change (Closed X e)
+  | |- (if is_closed ?X ?e then True else False) => change (Closed X e)
+  end; solve_closed_pe.
+Global Hint Extern 1 (Closed _ _) => solve_closed_pe : typeclass_instances.

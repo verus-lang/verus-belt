@@ -61,7 +61,7 @@ Section dyn_examples.
 
   Definition sq_area_f : val :=
     fn: ["s"] :=
-      let: "x" := !ᶜ{MInt u32} "s" in
+      let: "x" := !ᶜ{MInt u32} (pe_addr ((PEVal "s") .*{u32ₛ})) in
       let: "r" := BinOp (IntOp IMulUnchecked u32) "x" "x" in
       return: ["r"].
 
@@ -71,17 +71,17 @@ Section dyn_examples.
     opose proof (@type_fn _ _ _ [at_locₛ u32ₛ] u32ₛ unitₛ false ()
       (λ κ, FP (λ ϝ, [ϝ ⊑ₑ κ]) +[&shr{κ} u32t]%T u32t%T AtomicClosed) _ _ [BNamed "s"] _ _ _) as H.
     unlock in H. apply H. clear H.
-    intros κ ϝ k ku wl. destruct wl as [vs []]. simpl_subst.
+    intros κ ϝ k ku wl. destruct wl as [vs []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_ty_to_vplace|]. apply tctx_vplace_unfold_shr. }
       tylet (apply (type_read_place_instr _ _ _ vs (PShr κ PHole) (OfTy u32t) u32t static);
-        [by split|apply _|solve_typing]).
-      iIntros (vx). simpl_subst.
+        [by split|apply _|solve_typing|solve_typing]).
+      iIntros (vx). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { eapply tctx_incl_tail. apply tctx_drop_vplace_shr. }
       tyapply typed_body_tctx_incl. { apply (copy_val_tctx_incl u32t +[] vx). }
       tylet (apply (type_mul_unchecked_instr u32 vx vx)).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyexact type_jump.
       { apply fn_cctx_ret. }
       { solve_typing. }
@@ -95,7 +95,7 @@ Section dyn_examples.
   (** [struct Len(u32)] (represented as its field): its area is its length. *)
   Definition len_area_f : val :=
     fn: ["s"] :=
-      let: "x" := !ᶜ{MInt u32} "s" in
+      let: "x" := !ᶜ{MInt u32} (pe_addr ((PEVal "s") .*{u32ₛ})) in
       return: ["x"].
 
   Lemma len_area_type : typed_val len_area_f (impl_fn area_sig u32t idₛ) (len_area_f, ()).
@@ -104,13 +104,13 @@ Section dyn_examples.
     opose proof (@type_fn _ _ _ [at_locₛ u32ₛ] u32ₛ unitₛ false ()
       (λ κ, FP (λ ϝ, [ϝ ⊑ₑ κ]) +[&shr{κ} u32t]%T u32t%T AtomicClosed) _ _ [BNamed "s"] _ _ _) as H.
     unlock in H. apply H. clear H.
-    intros κ ϝ k ku wl. destruct wl as [vs []]. simpl_subst.
+    intros κ ϝ k ku wl. destruct wl as [vs []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_ty_to_vplace|]. apply tctx_vplace_unfold_shr. }
       tylet (apply (type_read_place_instr _ _ _ vs (PShr κ PHole) (OfTy u32t) u32t static);
-        [by split|apply _|solve_typing]).
-      iIntros (vx). simpl_subst.
+        [by split|apply _|solve_typing|solve_typing]).
+      iIntros (vx). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { eapply tctx_incl_tail. apply tctx_drop_vplace_shr. }
       tyexact type_jump.
       { apply fn_cctx_ret. }
@@ -149,16 +149,16 @@ Section dyn_examples.
       (λ κ, FP ∅ +[&shr{κ} shape_ty; &shr{κ} shape_ty]%T u32t%T AtomicClosed) total_spec _
       [BNamed "a"; BNamed "b"] _ _ _) as H.
     unlock in H. apply H. clear H.
-    intros κ ϝ k ku wl. destruct wl as [va [vb []]]. simpl_subst.
+    intros κ ϝ k ku wl. destruct wl as [va [vb []]]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       iApply (type_letcall_dyn_shr shape_tr static mk0 0 [] u32ₛ (λ _, +[]) (λ _, u32t) area_spec κ va []);
         [done|solve_typing|apply lctx_ictx_alive_nil; solve_typing|intros; solve_typing|solve_typing|].
-      iIntros (ra). simpl_subst.
+      iIntros (ra). pe_simpl_subst.
       iApply (type_letcall_dyn_shr shape_tr static mk0 0 [] u32ₛ (λ _, +[]) (λ _, u32t) area_spec κ vb []);
         [done|solve_typing|apply lctx_ictx_alive_nil; solve_typing|intros; solve_typing|solve_typing|].
-      iIntros (rb). simpl_subst.
+      iIntros (rb). pe_simpl_subst.
       tylet (apply (type_add_unchecked_instr u32 ra rb)).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyexact type_jump.
       { apply fn_cctx_ret. }
       { solve_typing. }
@@ -211,35 +211,35 @@ Section dyn_examples.
       (λ κ, FP ∅ +[&shr{κ} u32t; &shr{κ} u32t]%T u32t%T AtomicClosed) two_spec _
       [BNamed "x"; BNamed "y"] _ _ _) as H.
     unlock in H. apply H. clear H.
-    intros κ ϝ k ku wl. destruct wl as [vx [vy []]]. simpl_subst.
+    intros κ ϝ k ku wl. destruct wl as [vx [vy []]]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let. { apply sq_area_type. } { solve_typing. } { reflexivity. }
-      iIntros (vfs). simpl_subst.
+      iIntros (vfs). pe_simpl_subst.
       tylet (apply (type_impl_fn_alloc_instr area_sig u32t sq_vw vfs)).
-      iIntros (vps). simpl_subst.
+      iIntros (vps). pe_simpl_subst.
       tyapply type_let. { apply (type_vt_alloc_instr shape_tr u32t sq_vw [vps: expr]); apply _. }
       { solve_typing. } { reflexivity. }
-      iIntros (vvs). simpl_subst.
+      iIntros (vvs). pe_simpl_subst.
       tyapply type_let. { apply len_area_type. } { solve_typing. } { reflexivity. }
-      iIntros (vfl). simpl_subst.
+      iIntros (vfl). pe_simpl_subst.
       tylet (apply (type_impl_fn_alloc_instr area_sig u32t idₛ vfl)).
-      iIntros (vpl). simpl_subst.
+      iIntros (vpl). pe_simpl_subst.
       tyapply type_let. { apply (type_vt_alloc_instr shape_tr u32t idₛ [vpl: expr]); apply _. }
       { solve_typing. } { reflexivity. }
-      iIntros (vvl). simpl_subst.
+      iIntros (vvl). pe_simpl_subst.
       tylet (apply (type_unsize_dyn_shr_instr shape_tr static mk0 u32t sq_vw κ vx vvs);
         [solve_typing|solve_typing|solve_typing|done|done|intros _; by apply view_proph_inj_noproph]).
-      iIntros (vdx). simpl_subst.
+      iIntros (vdx). pe_simpl_subst.
       tylet (apply (type_unsize_dyn_shr_instr shape_tr static mk0 u32t idₛ κ vy vvl);
         [solve_typing|solve_typing|solve_typing|done|done|intros _; by apply view_proph_inj_noproph]).
-      iIntros (vdy). simpl_subst.
+      iIntros (vdy). pe_simpl_subst.
       tyapply type_let. { apply total_type. } { solve_typing. } { reflexivity. }
-      iIntros (vt). simpl_subst.
+      iIntros (vt). pe_simpl_subst.
       iApply (type_letcall κ (λ κ, FP ∅ +[&shr{κ} shape_ty; &shr{κ} shape_ty]%T u32t%T AtomicClosed)
         total_spec vt [vdx: expr; vdy: expr]).
       { solve_typing. } { apply lctx_ictx_alive_nil. solve_typing. }
       { solve_typing. } { solve_typing. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyexact type_jump.
       { apply fn_cctx_ret. }
       { solve_typing. }
@@ -278,22 +278,22 @@ Section dyn_examples.
       (λ _: (), FP ∅ +[own_ty (ty_bsize u32t) u32t]%T unit_ty%T AtomicClosed) boxed_spec _
       [BNamed "b"] _ _ _) as H.
     unlock in H. apply H. clear H.
-    intros [] ϝ k ku wl. destruct wl as [vb []]. simpl_subst.
+    intros [] ϝ k ku wl. destruct wl as [vb []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let. { apply sq_area_type. } { solve_typing. } { reflexivity. }
-      iIntros (vfs). simpl_subst.
+      iIntros (vfs). pe_simpl_subst.
       tylet (apply (type_impl_fn_alloc_instr area_sig u32t sq_vw vfs)).
-      iIntros (vps). simpl_subst.
+      iIntros (vps). pe_simpl_subst.
       tyapply type_let. { apply (type_vt_alloc_instr shape_tr u32t sq_vw [vps: expr]); apply _. }
       { solve_typing. } { reflexivity. }
-      iIntros (vvs). simpl_subst.
+      iIntros (vvs). pe_simpl_subst.
       tylet (apply (type_unsize_dyn_own_instr shape_tr static mk0 u32t sq_vw (ty_bsize u32t) vb vvs);
         [done|solve_typing|solve_typing|done|done|intros _; by apply view_proph_inj_noproph]).
-      iIntros (vd). simpl_subst.
+      iIntros (vd). pe_simpl_subst.
       tyapply type_seq. { apply (type_delete_own_dyn_instr shape_tr static mk0 0 vd). }
       { solve_typing. } { reflexivity. }
       tyapply type_let. { apply type_val_unit_instr. } { apply tctx_extract_ctx_nil. } { reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyexact type_jump.
       { apply fn_cctx_ret. }
       { solve_typing. }
@@ -317,7 +317,7 @@ Section dyn_examples.
   Definition boxed_area_f : val :=
     fn: ["b"] :=
       Newlft;;
-      let: "s" := &ˢ "b" in
+      let: "s" := &ˢ (pe_ptr ((PEVal "b") .*{dynₛ u32ₛ})) in
       letcalldyn: "r" := "s" .{0%nat} [] in
       Endlft;;
       delete [UnOp (SizeOfOp LSDyn) (UnOp MetaOp "b"); UnOp (AlignOfOp LSDyn) (UnOp MetaOp "b");
@@ -336,17 +336,17 @@ Section dyn_examples.
       (λ _: (), FP ∅ +[own_ty 0 shape_ty]%T u32t%T AtomicClosed) boxed_area_spec _
       [BNamed "b"] _ _ _) as H.
     unlock in H. apply H. clear H.
-    intros [] ϝ k ku wl. destruct wl as [vb []]. simpl_subst.
+    intros [] ϝ k ku wl. destruct wl as [vb []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { apply (tctx_own_to_oplace_gen _ _ vb 0 shape_ty). by right. }
       tyapply (type_newlft []). iIntros (κ).
       tylet (eapply (type_share_place_instr _ _ _ vb (POwn 0 PHole) κ (OfTy shape_ty) shape_ty);
           [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
-      iIntros (vs). simpl_subst.
+      iIntros (vs). pe_simpl_subst.
       iApply (type_letcall_dyn_shr shape_tr static mk0 0 [] u32ₛ (λ _, +[]) (λ _, u32t) area_spec κ vs []);
         [done|solve_typing|apply lctx_ictx_alive_nil; solve_typing|intros; solve_typing|solve_typing|].
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyapply (type_endlft _ _ _ _ κ).
       { solve_typing. }
       { apply unblock_tctx_cons_just. apply (unblock_tctx_oplace_shr _ _ _ PHole shape_ty).
@@ -377,7 +377,7 @@ Section dyn_examples.
   Definition boxed_mut_f : val :=
     fn: ["b"] :=
       Newlft;;
-      let: "s" := &ᵘ "b" in
+      let: "s" := &ᵘ (pe_ptr ((PEVal "b") .*{dynₛ u32ₛ})) in
       Skip;;
       Endlft;;
       delete [UnOp (SizeOfOp LSDyn) (UnOp MetaOp "b"); UnOp (AlignOfOp LSDyn) (UnOp MetaOp "b");
@@ -396,13 +396,13 @@ Section dyn_examples.
       (λ _: (), FP ∅ +[own_ty 0 shape_ty]%T unit_ty%T AtomicClosed) boxed_mut_spec _
       [BNamed "b"] _ _ _) as H.
     unlock in H. apply H. clear H.
-    intros [] ϝ k ku wl. destruct wl as [vb []]. simpl_subst.
+    intros [] ϝ k ku wl. destruct wl as [vb []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { apply (tctx_own_to_oplace_gen _ _ vb 0 shape_ty). by right. }
       tyapply (type_newlft []). iIntros (β).
       tylet (apply (type_borrow_place_instr _ _ _ vb (POwn 0 PHole) β shape_ty); [done|solve_typing..]).
-      iIntros (vs). simpl_subst.
+      iIntros (vs). pe_simpl_subst.
       tyapply type_seq.
       { apply (type_resolve_val_instr vs (&uniq{β} shape_ty)). apply uniq_bor.uniq_resolve. solve_typing. }
       { solve_typing. } { reflexivity. }
@@ -413,7 +413,7 @@ Section dyn_examples.
       tyapply type_seq. { apply (type_delete_own_dyn_instr shape_tr static mk0 0 vb). }
       { solve_typing. } { reflexivity. }
       tyapply type_let. { apply type_val_unit_instr. } { apply tctx_extract_ctx_nil. } { reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyexact type_jump.
       { apply fn_cctx_ret. }
       { solve_typing. }
@@ -461,9 +461,9 @@ Section dyn_examples.
   Definition sq_scale_f : val :=
     fn: ["s"; "k"] :=
       Skip;;
-      let: "x" := !ᶜ{MInt u32} "s" in
+      let: "x" := !ᶜ{MInt u32} (pe_addr ((PEVal "s") .*{u32ₛ})) in
       let: "r" := BinOp (IntOp IMulUnchecked u32) "x" "k" in
-      "s" <-{MInt u32} "r";;
+      pe_addr ((PEVal "s") .*{u32ₛ}) <-{MInt u32} "r";;
       Skip;;
       let: "u" := MkTuple [] in
       return: ["u"].
@@ -475,15 +475,15 @@ Section dyn_examples.
       (λ κ, FP (λ ϝ, [ϝ ⊑ₑ κ]) +[&uniq{κ} u32t; u32t]%T unit_ty%T AtomicClosed) _ _
       [BNamed "s"; BNamed "k"] _ _ _) as H.
     unlock in H. apply H. clear H.
-    intros κ ϝ k ku wl. destruct wl as [vs [vk []]]. simpl_subst.
+    intros κ ϝ k ku wl. destruct wl as [vs [vk []]]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs κ u32t). }
       { solve_typing. } { reflexivity. }
       tylet (apply (type_read_place_instr _ _ _ vs (PUniq κ PHole) (OfTy u32t) u32t static);
-        [by constructor|apply _|solve_typing]).
-      iIntros (vx). simpl_subst.
+        [by constructor|apply _|solve_typing|solve_typing]).
+      iIntros (vx). pe_simpl_subst.
       tylet (apply (type_mul_unchecked_instr u32 vx vk)).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyapply type_seq.
       { eapply (type_write_place_instr _ _ _ vs vr (PUniq κ PHole) (OfTy u32t) u32t);
           [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
@@ -493,7 +493,7 @@ Section dyn_examples.
       { apply (type_resolve_val_instr vs (&uniq{κ} u32t)). apply uniq_bor.uniq_resolve. solve_typing. }
       { solve_typing. } { reflexivity. }
       tyapply type_let. { apply type_val_unit_instr. } { apply tctx_extract_ctx_nil. } { reflexivity. }
-      iIntros (vu). simpl_subst.
+      iIntros (vu). pe_simpl_subst.
       tyexact type_jump.
       { apply fn_cctx_ret. }
       { solve_typing. }
@@ -535,17 +535,17 @@ Section dyn_examples.
       (λ κ, FP ∅ +[&uniq{κ} scale_ty]%T unit_ty%T AtomicClosed) grow_spec _
       [BNamed "b"] _ _ _) as H.
     unlock in H. apply H. clear H.
-    intros κ ϝ k ku wl. destruct wl as [vb []]. simpl_subst.
+    intros κ ϝ k ku wl. destruct wl as [vb []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let.
       { apply (type_val_int_instr u32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (v2). simpl_subst.
+      iIntros (v2). pe_simpl_subst.
       iApply (type_letcall_dyn_uniq scale_tr static mk0 0 [u32ₛ] unitₛ (λ _, +[u32t]) (λ _, unit_ty)
         scale_spec κ vb [v2: expr]);
         [done|solve_typing|apply lctx_ictx_alive_nil; solve_typing|solve_typing|intros; solve_typing|
          solve_typing|].
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyexact type_jump.
       { apply fn_cctx_ret. }
       { solve_typing. }
@@ -574,7 +574,7 @@ Section dyn_examples.
       let: "vs" := VtAlloc (ty_bsize u32t) (ty_align u32t) (MkTuple ["ps"]) in
       let: "d" := MkTuple ["b"; "vs"] in
       Newlft;;
-      let: "s" := &ᵘ "d" in
+      let: "s" := &ᵘ (pe_ptr ((PEVal "d") .*{dynₛ pairₛ})) in
       let: "three" := MLit (VInt 3) in
       letcalldyn: "r" := "s" .{0%nat} [Var "three"] in
       Endlft;;
@@ -594,32 +594,32 @@ Section dyn_examples.
       (λ _: (), FP ∅ +[own_ty (ty_bsize u32t) u32t]%T unit_ty%T AtomicClosed) boxed_scale_spec _
       [BNamed "b"] _ _ _) as H.
     unlock in H. apply H. clear H.
-    intros [] ϝ k ku wl. destruct wl as [vb []]. simpl_subst.
+    intros [] ϝ k ku wl. destruct wl as [vb []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let. { apply sq_scale_type. } { solve_typing. } { reflexivity. }
-      iIntros (vfs). simpl_subst.
+      iIntros (vfs). pe_simpl_subst.
       tylet (apply (type_impl_fn_alloc_instr scale_sig u32t sq2_vw vfs)).
-      iIntros (vps). simpl_subst.
+      iIntros (vps). pe_simpl_subst.
       tyapply type_let. { apply (type_vt_alloc_instr scale_tr u32t sq2_vw [vps: expr]); apply _. }
       { solve_typing. } { reflexivity. }
-      iIntros (vvs). simpl_subst.
+      iIntros (vvs). pe_simpl_subst.
       tylet (apply (type_unsize_dyn_own_instr scale_tr static mk0 u32t sq2_vw (ty_bsize u32t) vb vvs);
         [done|solve_typing|solve_typing|done|done|intros _; exact sq2_vw_proph_inj]).
-      iIntros (vd). simpl_subst.
+      iIntros (vd). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply (tctx_own_to_oplace_gen _ _ vd 0 scale_ty). by right. }
       tyapply (type_newlft []). iIntros (β).
       tylet (apply (type_borrow_place_instr _ _ _ vd (POwn 0 PHole) β scale_ty); [done|solve_typing..]).
-      iIntros (vs). simpl_subst.
+      iIntros (vs). pe_simpl_subst.
       tyapply type_let.
       { apply (type_val_int_instr u32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (v3). simpl_subst.
+      iIntros (v3). pe_simpl_subst.
       iApply (type_letcall_dyn_uniq scale_tr static mk0 0 [u32ₛ] unitₛ (λ _, +[u32t]) (λ _, unit_ty)
         scale_spec β vs [v3: expr]);
         [done|solve_typing|apply lctx_ictx_alive_nil; solve_typing|solve_typing|intros; solve_typing|
          solve_typing|].
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyapply (type_endlft _ _ _ _ β).
       { solve_typing. }
       { apply unblock_tctx_cons_just. apply (unblock_tctx_oplace _ _ _ PHole scale_ty); [solve_typing|].
@@ -659,14 +659,19 @@ Section dyn_examples.
     ((inhabitant, []), ((((inhabitant, inhabitant), inhabitant), (0%nat, 0%nat)), 0%Z)).
   Local Instance box_shape_inhabited : Inhabited (~~(boxₛ (dynₛ u32ₛ))) := populate box_shape_w.
   Notation Kxs i := (PAsSlice 2 box_shape (Kidx box_shape (ConstLength i) box_shape_w PHole)).
+  (** The place [( *xs)[i]] (the first element of [( *xs)[i..]]); [**b] for a shared reference
+      [b] to a box of a trait object. *)
+  Notation xs_elem xs i := (PEElem (PESubL (ConstLength 1%nat) (PESubR (ConstLength i)
+    (syn_bsize (boxₛ (dynₛ u32ₛ))) (PEUnsize 2 ((PEVal xs) .*{arrayₛ 2 (boxₛ (dynₛ u32ₛ))}))))).
+  Notation shr_box_obj b := ((PEVal b) .*{boxₛ (dynₛ u32ₛ)} .*{dynₛ u32ₛ}).
 
   Definition sum2_f : val :=
     fn: ["xs"] :=
-      let: "b0" := Skip;; &ˢ ("xs" +ₗ #(0 * syn_bsize (boxₛ (dynₛ u32ₛ)))%nat) in
-      let: "s0" := &ˢ (Load Na1Ord (ptr_mty MKVt) "b0") in
+      let: "b0" := Skip;; &ˢ (pe_ptr (xs_elem "xs" 0%nat)) in
+      let: "s0" := &ˢ (pe_ptr (shr_box_obj "b0")) in
       letcalldyn: "r0" := "s0" .{0%nat} [] in
-      let: "b1" := Skip;; &ˢ ("xs" +ₗ #(1 * syn_bsize (boxₛ (dynₛ u32ₛ)))%nat) in
-      let: "s1" := &ˢ (Load Na1Ord (ptr_mty MKVt) "b1") in
+      let: "b1" := Skip;; &ˢ (pe_ptr (xs_elem "xs" 1%nat)) in
+      let: "s1" := &ˢ (pe_ptr (shr_box_obj "b1")) in
       letcalldyn: "r1" := "s1" .{0%nat} [] in
       let: "r" := BinOp (IntOp IAddUnchecked u32) "r0" "r1" in
       return: ["r"].
@@ -687,7 +692,7 @@ Section dyn_examples.
       (λ κ, FP ∅ +[&shr{κ} (array_ty 2 box_shape)]%T u32t%T AtomicClosed) sum2_spec _
       [BNamed "xs"] _ _ _) as H.
     unlock in H. apply H. clear H.
-    intros κ ϝ k ku wl. destruct wl as [vxs []]. simpl_subst.
+    intros κ ϝ k ku wl. destruct wl as [vxs []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_ty_to_vplace|]. apply tctx_vplace_unfold_shr. }
@@ -695,7 +700,7 @@ Section dyn_examples.
       tylet (eapply (type_share_proj_instr _ _ _ vxs (PShr κ PHole) κ
           (OfTy (array_ty 2 box_shape)) (OfTy (array_ty 2 box_shape)) [PjConstIndex 0]
           (array_ty 2 box_shape)); [solve_proj_ctx|done|done|by split|simpl; solve_typing..|done]).
-      iIntros (vb0). simpl_subst.
+      iIntros (vb0). pe_simpl_subst.
       (* &**b0 *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]).
@@ -705,15 +710,15 @@ Section dyn_examples.
           (OwnPtrLty 0 (OfTy shape_ty))); [done|done|by intros|solve_lty_wf_to]. }
       tylet (eapply (type_share_place_instr _ _ _ vb0 (PShr κ (POwn 0 PHole)) κ
           (OfTy shape_ty) shape_ty (OfTy shape_ty)); [done|by split|simpl; solve_typing..]).
-      iIntros (vs0). simpl_subst.
+      iIntros (vs0). pe_simpl_subst.
       iApply (type_letcall_dyn_shr shape_tr static mk0 0 [] u32ₛ (λ _, +[]) (λ _, u32t) area_spec κ vs0 []);
         [done|solve_typing|apply lctx_ictx_alive_nil; solve_typing|intros; solve_typing|solve_typing|].
-      iIntros (vr0). simpl_subst.
+      iIntros (vr0). pe_simpl_subst.
       (* &xs[1] *)
       tylet (eapply (type_share_proj_instr _ _ _ vxs (PShr κ PHole) κ
           (OfTy (array_ty 2 box_shape)) (OfTy (array_ty 2 box_shape)) [PjConstIndex 1]
           (array_ty 2 box_shape)); [solve_proj_ctx|done|done|by split|simpl; solve_typing..|done]).
-      iIntros (vb1). simpl_subst.
+      iIntros (vb1). pe_simpl_subst.
       (* &**b1 *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]).
@@ -723,12 +728,12 @@ Section dyn_examples.
           (OwnPtrLty 0 (OfTy shape_ty))); [done|done|by intros|solve_lty_wf_to]. }
       tylet (eapply (type_share_place_instr _ _ _ vb1 (PShr κ (POwn 0 PHole)) κ
           (OfTy shape_ty) shape_ty (OfTy shape_ty)); [done|by split|simpl; solve_typing..]).
-      iIntros (vs1). simpl_subst.
+      iIntros (vs1). pe_simpl_subst.
       iApply (type_letcall_dyn_shr shape_tr static mk0 0 [] u32ₛ (λ _, +[]) (λ _, u32t) area_spec κ vs1 []);
         [done|solve_typing|apply lctx_ictx_alive_nil; solve_typing|intros; solve_typing|solve_typing|].
-      iIntros (vr1). simpl_subst.
+      iIntros (vr1). pe_simpl_subst.
       tylet (apply (type_add_unchecked_instr u32 vr0 vr1)).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyexact type_jump.
       { apply fn_cctx_ret. }
       { solve_typing. }

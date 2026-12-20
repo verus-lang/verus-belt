@@ -988,6 +988,57 @@ Lemma ty_vvalid_pmeta `{!typeG Σ} {𝔄} (ty: type 𝔄) l x x' :
   syn_pmeta x = syn_pmeta x' → ty_vvalid ty l x = ty_vvalid ty l x'.
 Proof. intros H. by rewrite /ty_vvalid (ty_vsize_pmeta ty x x') // H. Qed.
 
+(** The alignment and the vtables of a pointer of the metadata [pm] to a referent of type [𝔄]
+    at [l]: [l] is aligned to the value-dependent alignment of the referent (that of the
+    vtable of [pm] for a trait object), and the vtables of [pm] are owned ([pm_vt_own]).
+    [vptr_ok l x] is that of a pointer to [x]. References, boxes and the pointer steps of
+    places keep it next to [ty_vvalid]: a dereference computes the alignment of its referent
+    from the metadata. For a sized type it is the static alignment ([vptr_ok_sized]). *)
+Definition vptr_okm `{!typeG Σ} (𝔄: syn_type) (l: loc) (pm: ptr_meta) : iProp Σ :=
+  ⌜loc_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm))⌝ ∗ pm_vt_own pm.
+Definition vptr_ok `{!typeG Σ} {𝔄} (l: loc) (x: ~~𝔄) : iProp Σ := vptr_okm 𝔄 l (syn_pmeta x).
+Global Instance: Params (@vptr_okm) 4 := {}.
+Global Instance: Params (@vptr_ok) 4 := {}.
+
+Global Instance vptr_okm_persistent `{!typeG Σ} 𝔄 l pm : Persistent (vptr_okm 𝔄 l pm).
+Proof. apply _. Qed.
+Global Instance vptr_okm_timeless `{!typeG Σ} 𝔄 l pm : Timeless (vptr_okm 𝔄 l pm).
+Proof. apply _. Qed.
+Global Instance vptr_ok_persistent `{!typeG Σ} {𝔄} l (x: ~~𝔄) : Persistent (vptr_ok l x).
+Proof. apply _. Qed.
+Global Instance vptr_ok_timeless `{!typeG Σ} {𝔄} l (x: ~~𝔄) : Timeless (vptr_ok l x).
+Proof. apply _. Qed.
+
+Lemma vptr_ok_pmeta `{!typeG Σ} {𝔄} l (x x': ~~𝔄) :
+  syn_pmeta x = syn_pmeta x' → vptr_ok l x = vptr_ok l x'.
+Proof. intros H. by rewrite /vptr_ok H. Qed.
+
+Lemma vptr_ok_sized_eq `{!typeG Σ} {𝔄} `{!Sized 𝔄} l (x x': ~~𝔄) : vptr_ok l x = vptr_ok l x'.
+Proof. apply vptr_ok_pmeta. rewrite !syn_pmeta_sized //; apply sized. Qed.
+
+Lemma vptr_ok_aligned `{!typeG Σ} {𝔄} (ty: type 𝔄) l x :
+  vptr_ok l x -∗ ⌜loc_aligned l (mty_align (ty_vmty ty x))⌝.
+Proof. rewrite -ty_vmty_eq. by iIntros "[$ _]". Qed.
+
+Lemma vptr_ok_vt `{!typeG Σ} {𝔄} l (x: ~~𝔄) : vptr_ok l x -∗ pm_vt_own (syn_pmeta x).
+Proof. by iIntros "[_ $]". Qed.
+
+Lemma vptr_ok_intro `{!typeG Σ} {𝔄} (ty: type 𝔄) l x :
+  loc_aligned l (mty_align (ty_vmty ty x)) → pm_vt_own (syn_pmeta x) -∗ vptr_ok l x.
+Proof. rewrite -ty_vmty_eq. by iIntros (?) "$". Qed.
+
+Lemma vptr_ok_sized `{!typeG Σ} {𝔄} l (x: ~~𝔄) :
+  syn_sized 𝔄 → vptr_ok l x ⊣⊢ ⌜loc_aligned l (syn_align 𝔄)⌝.
+Proof.
+  intros Hs. rewrite /vptr_ok /vptr_okm syn_pmeta_sized // /pm_vt_own /=.
+  rewrite bi.sep_emp. have H := syn_vmty_sized x Hs. rewrite /syn_vmty syn_pmeta_sized // in H.
+  by rewrite H.
+Qed.
+
+Lemma vptr_ok_Sized `{!typeG Σ} {𝔄} `{!Sized 𝔄} l (x: ~~𝔄) :
+  vptr_ok l x ⊣⊢ ⌜loc_aligned l (syn_align 𝔄)⌝.
+Proof. apply vptr_ok_sized, sized. Qed.
+
 (** A type without cells is sized (a slice counts as a cell, [syn_nocell]). *)
 Global Instance nocell_sized 𝔄 : NoCell 𝔄 → Sized 𝔄 | 50.
 Proof.

@@ -46,10 +46,10 @@ Section union_generic.
   ```
   *)
   Definition gen_write : expr := (
-    ("u" +ₗ #(union_off UL Ul 0)) <-{ty_mty ty} "t";;           (* u.a = t *)
+    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_off UL Ul 0)) <-{ty_mty ty} "t";;           (* u.a = t *)
     (Skip;; Skip);;                                              (* invalidate u.a *)
     let: "five" := MLit (VInt 5) in
-    ("u" +ₗ #(union_off UL Ul 1)) <-{MInt u32} "five";;         (* u.b = 5 *)
+    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_off UL Ul 1)) <-{MInt u32} "five";;         (* u.b = 5 *)
     jump: "return" ["u"])%E.
 
   Lemma gen_write_type ϝ (k vu vt: val) :
@@ -60,7 +60,7 @@ Section union_generic.
         (subst "return" k (subst "t" vt (subst "u" vu gen_write)))
         (λ post '-[u; t], λ mask π, ∀ u', post u' mask π)%type.
   Proof.
-    rewrite /gen_write. simpl_subst.
+    rewrite /gen_write. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
@@ -77,7 +77,7 @@ Section union_generic.
       tyapply type_let.
       { apply (type_val_int_instr u32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (v5). simpl_subst.
+      iIntros (v5). pe_simpl_subst.
       (* u.b = 5 *)
       tyapply type_seq.
       { apply (type_write_union_field_instr (UL:=UL) _ _ _ vu v5 (POwn 4 PHole) +[ty; u32t] 1%fin).
@@ -112,13 +112,13 @@ Section union_generic.
   ```
   *)
   Definition gen_borrow : expr := (
-    ("u" +ₗ #(union_off UL Ul 0)) <-{ty_mty ty} "t";;           (* u.a = t *)
+    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_off UL Ul 0)) <-{ty_mty ty} "t";;           (* u.a = t *)
     (Skip;; Skip);;                                              (* (U) u at a *)
     (Skip;; Skip);;                                              (* (I-c) u.a *)
     let: "five" := MLit (VInt 5) in
-    ("u" +ₗ #(union_off UL Ul 1)) <-{MInt u32} "five";;         (* u.b = 5 (W0) *)
+    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_off UL Ul 1)) <-{MInt u32} "five";;         (* u.b = 5 (W0) *)
     Newlft;;                                                     (* γ *)
-    let: "z" := &ᵘ ("u" +ₗ #(union_off UL Ul 1)) in            (* &mut u.b at γ *)
+    let: "z" := &ᵘ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 1])) in            (* &mut u.b at γ *)
     Skip;;                                                       (* resolve z *)
     Endlft;;                                                     (* end γ *)
     (Skip;; Skip);;                                              (* fold u *)
@@ -132,7 +132,7 @@ Section union_generic.
         (subst "return" k (subst "t" vt (subst "u" vu gen_borrow)))
         (λ post '-[u; t], λ mask π, ∀ u', post u' mask π)%type.
   Proof.
-    rewrite /gen_borrow. simpl_subst.
+    rewrite /gen_borrow. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
@@ -153,7 +153,7 @@ Section union_generic.
       tyapply type_let.
       { apply (type_val_int_instr u32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (v5). simpl_subst.
+      iIntros (v5). pe_simpl_subst.
       (* u.b = 5 (W0) *)
       tyapply type_seq.
       { apply (type_write_union_empty_instr (UL:=UL) _ _ _ vu v5 (POwn 4 PHole) +[ty; u32t]
@@ -171,7 +171,7 @@ Section union_generic.
             [done|solve_typing|simpl; solve_typing..]. }
         done. }
       { solve_typing. } { reflexivity. }
-      iIntros (vz). simpl_subst.
+      iIntros (vz). pe_simpl_subst.
       tyapply type_seq.
       { apply (type_resolve_val_instr vz (&uniq{γ} u32t)). apply uniq_bor.uniq_resolve.
         solve_typing. }

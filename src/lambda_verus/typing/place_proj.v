@@ -65,6 +65,9 @@ Section proj_view.
 
   Definition idx_pxok (pis: list path) : Prop := Forall (λ pi, px_ok (VariableLength pi)) pis.
 
+  Lemma idx_pxok_closed pis : idx_pxok pis → Forall (λ pi, Closed [] pi) pis.
+  Proof. intros H. eapply Forall_impl; [exact H|]. intros pi Hok. exact (px_ok_closed _ Hok). Qed.
+
   Lemma idx_tctx_pxok tid (pis: list path) zs :
     tctx_interp tid (idx_tctx pis) zs -∗ ⌜idx_pxok pis⌝.
   Proof.
@@ -560,56 +563,58 @@ Section steps.
     intros post [x []] mask π Hpost. done.
   Qed.
 
-  (** In a view, a projected place is well-formed (its pointees and elements are sized; a
-      split at [EndLength] is at a position with the metadata of the slice). *)
+  (** In a view, a projected place with closed index paths is well-formed (its pointees and
+      elements are sized; a split at [EndLength] is at a position with the metadata of the
+      slice). *)
   Lemma lty_wfg_proj_view_gen {𝔄 𝔅} pjs (T: type 𝔄) (K: pctx 𝔅 𝔄) ty g s o s0 :
-    proj_ctx pjs T K ty g s o →
+    proj_ctx pjs T K ty g s o → Forall (λ pi, Closed [] pi) (proj_paths pjs) →
     wp_view s0 = true → wp_res s0 = false → wp_part s0 = false → wp_uk s0 = UNone →
     syn_sized 𝔄 = true ∨ wp_meta s0 = true →
     lty_wfg s0 (pctx_plug K (OfTy ty)).
   Proof.
-    intros Hc. revert s0. induction Hc; intros s0 Hv Hr Hp Hk Hm; cbn [pctx_plug].
+    intros Hc. revert s0. induction Hc; intros s0 Hcl Hv Hr Hp Hk Hm; cbn [pctx_plug];
+      try pose proof (Forall_inv Hcl) as Hpi.
     - split_and!; by rewrite /= ?Hp ?Hr ?Hk.
     - rewrite lty_wfg_struct ltys_wfg_app. split_and!; [by rewrite Hp|by rewrite Hr|by rewrite /= Hk| | |].
       + clear -Hk. induction tyb; constructor; [|done]. apply lty_wfg_leaf_any; [done..|]. rewrite /= Hk. by left.
-      + apply IHHc; try by rewrite /= ?Hv ?Hk ?andb_false_r.
+      + apply IHHc; [done|..]; try by rewrite /= ?Hv ?Hk ?andb_false_r.
         match goal with Hs: syn_sized _ = true ∨ (_ = true ∧ _ = []) |- _ =>
           destruct Hs as [?|[-> ->]]; [by left|] end.
         inv_hlist tya. destruct (syn_sized 𝔄) eqn:Hs; [by left|right].
         rewrite syn_sized_tstruct Hs in Hm. destruct Hm as [?|Hm]; [done|]. by rewrite /= Hm.
       + clear -Hk. induction tya; split; [|done]. apply lty_wfg_leaf_any; [done..|]. rewrite /= Hk. by left.
-    - split_and!; [by rewrite Hp|by rewrite Hr|by rewrite /= Hk|]. apply IHHc; first [by rewrite /= ?Hv ?Hk ?andb_false_r|by right|
+    - split_and!; [by rewrite Hp|by rewrite Hr|by rewrite /= Hk|]. apply IHHc; first [done|by eapply Forall_inv_tail|by rewrite /= ?Hv ?Hk ?andb_false_r|by right|
         left; apply Is_true_true_1, sized].
-    - split_and!; [by rewrite Hp|by rewrite Hr|by rewrite /= Hk|]. apply IHHc; first [by rewrite /= ?Hv ?Hk ?andb_false_r|by right|
+    - split_and!; [by rewrite Hp|by rewrite Hr|by rewrite /= Hk|]. apply IHHc; first [done|by eapply Forall_inv_tail|by rewrite /= ?Hv ?Hk ?andb_false_r|by right|
         left; apply Is_true_true_1, sized].
-    - split_and!; [by rewrite Hp|by rewrite Hr|by rewrite /= Hk|]. apply IHHc; first [by rewrite /= ?Hv ?Hk ?andb_false_r|by right|
+    - split_and!; [by rewrite Hp|by rewrite Hr|by rewrite /= Hk|]. apply IHHc; first [done|by eapply Forall_inv_tail|by rewrite /= ?Hv ?Hk ?andb_false_r|by right|
         left; apply Is_true_true_1, sized].
-    - rewrite /=. rewrite Hp Hr Hk Hv. split_and!; try done; try exact sized. apply IHHc; first [by rewrite /= ?Hv ?Hk ?andb_false_r|by right|
+    - rewrite /=. rewrite Hp Hr Hk Hv. split_and!; try done; try exact sized. apply IHHc; first [done|by eapply Forall_inv_tail|by rewrite /= ?Hv ?Hk ?andb_false_r|by right|
         left; apply Is_true_true_1, sized].
-    - rewrite /=. rewrite Hp Hr Hk Hv. split_and!; try done; try exact sized. apply IHHc; first [by rewrite /= ?Hv ?Hk ?andb_false_r|by right|
+    - rewrite /=. rewrite Hp Hr Hk Hv. split_and!; try done; try exact sized. apply IHHc; first [done|by eapply Forall_inv_tail|by rewrite /= ?Hv ?Hk ?andb_false_r|by right|
         left; apply Is_true_true_1, sized].
-    - rewrite /=. rewrite Hp Hr Hk Hv. split_and!; try done; try exact sized. apply IHHc; first [by rewrite /= ?Hv ?Hk ?andb_false_r|by right|
+    - rewrite /=. rewrite Hp Hr Hk Hv. split_and!; try done; try exact sized. apply IHHc; first [done|by eapply Forall_inv_tail|by rewrite /= ?Hv ?Hk ?andb_false_r|by right|
         left; apply Is_true_true_1, sized].
-    - rewrite /=. rewrite Hp Hr Hk Hv. split_and!; try done; try exact sized. apply IHHc; first [by rewrite /= ?Hv ?Hk ?andb_false_r|by right|
+    - rewrite /=. rewrite Hp Hr Hk Hv. split_and!; try done; try exact sized. apply IHHc; first [done|by eapply Forall_inv_tail|by rewrite /= ?Hv ?Hk ?andb_false_r|by right|
         left; apply Is_true_true_1, sized].
     - rewrite /=. rewrite Hp Hr Hk Hv. split_and!; try done; try exact sized; try lia.
-      apply IHHc; first [by rewrite /= ?Hv ?Hk ?andb_false_r|by right|
+      apply IHHc; first [done|by eapply Forall_inv_tail|by rewrite /= ?Hv ?Hk ?andb_false_r|by right|
         left; apply Is_true_true_1, sized].
     - rewrite /=. rewrite Hp Hr Hk Hv. split_and!; try done; try exact sized.
-      apply IHHc; first [by rewrite /= ?Hv ?Hk ?andb_false_r|by right|
+      apply IHHc; first [done|by eapply Forall_inv_tail|by rewrite /= ?Hv ?Hk ?andb_false_r|by right|
         left; apply Is_true_true_1, sized].
     - destruct Hm as [Hm|Hm]; [exfalso; apply (syn_sized_slice 𝔄); by rewrite Hm|].
       rewrite /=. rewrite Hp Hr Hk Hv. split_and!; try done; try exact sized; try lia.
-      apply IHHc; first [by rewrite /= ?Hv ?Hk ?Hm ?andb_false_r|by right|
+      apply IHHc; first [done|by eapply Forall_inv_tail|by rewrite /= ?Hv ?Hk ?Hm ?andb_false_r|by right|
         left; apply Is_true_true_1, sized].
     - destruct Hm as [Hm|Hm]; [exfalso; apply (syn_sized_slice 𝔄); by rewrite Hm|].
       rewrite /=. rewrite Hp Hr Hk Hv. split_and!; try done; try exact sized; try lia.
-      apply IHHc; first [by rewrite /= ?Hv ?Hk ?Hm ?andb_false_r|by right|
+      apply IHHc; first [done|by eapply Forall_inv_tail|by rewrite /= ?Hv ?Hk ?Hm ?andb_false_r|by right|
         left; apply Is_true_true_1, sized].
   Qed.
 
   Lemma lty_wfg_proj_view {𝔄 𝔅} pjs (T: type 𝔄) (K: pctx 𝔅 𝔄) ty g s o s0 :
-    proj_ctx pjs T K ty g s o →
+    proj_ctx pjs T K ty g s o → Forall (λ pi, Closed [] pi) (proj_paths pjs) →
     wp_view s0 = true → wp_res s0 = false → wp_part s0 = false → wp_uk s0 = UNone →
     wp_meta s0 = true →
     lty_wfg s0 (pctx_plug K (OfTy ty)).
@@ -639,7 +644,7 @@ Section steps.
       - done.
       - by eapply proj_ctx_fold.
       - by eapply lty_num_receipts_le_of_eq, proj_ctx_nrc.
-      - intros _. by eapply lty_wfg_proj_view.
+      - intros zs [_ Hpx] _. eapply lty_wfg_proj_view; [done|exact (idx_pxok_closed _ Hpx)|done..].
       - iIntros (tid zs) "T". iDestruct (idx_tctx_ok with "T") as %[??].
         iDestruct (idx_tctx_pxok with "T") as %?. done.
       - intros zs y [??] Ho _. split; [done|]. by eapply proj_ctx_vin.
@@ -669,7 +674,7 @@ Section steps.
       - by rewrite /= ?Hf.
       - done.
       - apply lty_num_receipts_le_of_eq. symmetry. by eapply proj_ctx_nrc.
-      - intros _. split_and!; done.
+      - intros ? ? _. split_and!; done.
       - by iIntros.
       - intros _ y _ _ Hv. split; [|done]. apply lty_vin_plug in Hv as [Hv _].
         by eapply proj_ctx_vin_pxok.
@@ -1375,7 +1380,7 @@ Section proj_unf.
     match K' in pctx 𝔅 ℭ return ∀ {𝔄}, pctx ℭ 𝔄 → ~~𝔄 → ~~𝔄 → Prop with
     | PHole => λ _ _ x x', x' = x
     | GPField Lay u lb K'' la => λ _ K, pctx_meq K'' (pctx_app K (GPField Lay u lb PHole la))
-    | POwn n K'' => λ _ K, pctx_meq K'' (pctx_app K (POwn n PHole))
+    | GPOwn b n K'' => λ _ K, pctx_meq K'' (pctx_app K (GPOwn b n PHole))
     | PSum EL tyl i w K'' => λ _ K, pctx_meq K'' (pctx_app K (PSum EL tyl i w PHole))
     | PUnionF UL tyl os i w K'' => λ _ K, pctx_meq K'' (pctx_app K (PUnionF UL tyl os i w PHole))
     | PUniq κ K'' => λ _ K x x', ∃ x1 d g idx, pctx_meq K'' (pctx_app K (PUniq κ PHole)) x x1 ∧
@@ -1641,19 +1646,21 @@ Section proj_unf.
         (λ ks xs, g ks (xs !!! k)) (λ ks xs y, <[k := s ks (xs !!! k) y]> xs)
         (λ ks xs, k < length xs ∧ o ks (xs !!! k))
         (6 + c).
+
+  (** The paths of the splits of the unfolded context are the paths of the index projections. *)
+  Lemma proj_unf_pclosed E L {𝔄 ℭ} (K: pctx ℭ 𝔄) pjs (T: type ℭ) {𝔅} (K': pctx 𝔅 ℭ) tyh g s o c :
+    proj_unf E L K pjs T K' tyh g s o c →
+    Forall (λ pi, Closed [] pi) (proj_paths pjs) → pctx_pclosed K'.
+  Proof.
+    induction 1; cbn [proj_paths pctx_pclosed px_closed]; rewrite ?Forall_cons ?pctx_pclosed_app;
+      cbn [pctx_pclosed px_closed]; try naive_solver.
+    intros Hc. by eapply proj_ctx_pclosed.
+  Qed.
 End proj_unf.
 
 Section proj_unf_lemmas.
   Context `{!typeG Σ}.
   Local Arguments px_len : simpl never.
-
-  (** The contexts of the unfolded projections have no left part at [EndLength]. *)
-  Lemma proj_unf_lnend {𝔄 ℭ 𝔅} E L (K: pctx ℭ 𝔄) pjs (T: type ℭ) (K': pctx 𝔅 ℭ) ty g s o c :
-    proj_unf E L K pjs T K' ty g s o c → pctx_lnend K'.
-  Proof.
-    induction 1; cbn [pctx_lnend]; try (by eapply proj_ctx_lnend); try split_and!; try done.
-    all: apply pctx_lnend_app; [cbn [pctx_lnend]; by split_and!|done|by apply pctx_mflag_sized].
-  Qed.
 
   Lemma pctx_get_kidx_arr {𝔄} n `{!ArrayLen n} (ty: type 𝔄) px (w: ~~𝔄) `{!Inhabited (~~𝔄)} y :
     px_len px n < n →

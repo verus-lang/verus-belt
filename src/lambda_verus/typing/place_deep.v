@@ -187,7 +187,7 @@ Section sum_deep.
     iDestruct "Tp" as (v Hp) "Tp". iEval (rewrite vplace_own_open) in "Tp".
     iDestruct "Tp" as (Hwf D) "(#⧖ & ⧗p & Own)". have Hdl := pctx_vroot_dlev K.
     have ?: Closed [] (pctx_vexpr K p).
-    { apply pctx_vexpr_closed. by eapply eval_path_closed. }
+    { apply pctx_vexpr_closed; [exact (pctx_pclosed_of_wf _ _ Hwf)|by eapply eval_path_closed]. }
     destruct (to_xsum (pctx_get K x₀)) as [j a] eqn:Hj.
     have Hy: pctx_get K x₀ = pinj j a.
     { by rewrite -(semi_iso' to_xsum of_xsum (pctx_get K x₀)) Hj. }

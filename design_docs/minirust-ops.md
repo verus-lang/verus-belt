@@ -323,9 +323,33 @@ The fixes of `design_docs/minirust-audit.md` (status: `design_docs/minirust-fixe
   (`discr_expr`), as MiniRust's `ptr_offset_inbounds`; the reads of a well-formed
   discriminator have a positive size (`discr_uniform_pbb`, MiniRust's `IntType::check_wf`).
   The alignment of `Free` (B2) and the pointer comparisons (B4) are fixed too.
-- **Not fixed yet** (designs and staging in the handover; planned for a follow-up branch):
-  the validity of safe pointers at loads (audit B1: typed loads of references and boxes do not
-  run MiniRust's `check_ptr`, and the read, move and memcpy rules have no liveness premise for
-  the lifetimes of the copied type), the root alignment of places (B5: `PEDeref` does not
-  compute MiniRust's `Place.aligned`; accesses check only their own alignment). The wrapping of `OffsetOp` (B4) is a documented
-  deviation (row `PtrOffset`).
+- **Place alignment** (audit B5, fixed on `minirust-fixes-3`): a place evaluates to its
+  address and MiniRust's `Place.aligned` (`pe_place_a`), computed at each dereference with
+  `AlignedOp` from the layout of the referent (static for sized types and slices, `AlignOfOp`
+  of the metadata otherwise) and kept by the projections; accesses use the checked address
+  (`pe_addr`), `AddrOf` ignores the flag (`pe_ptr`); the root of a local (`PLocal`, `PEAt`)
+  is aligned, as MiniRust's `Local`. Index places with a runtime index use the path
+  expression itself (`px_expr`), whose paths are closed (`lty_wf`). Remaining deviations of
+  the place layer: the pointer loads inside a place program (`ptr_load_expr`, at the raw
+  pointer type) do not check the loaded pointer (MiniRust's `Deref` loads it at its
+  `PtrType`, so a place through a dangling reference without an access, e.g.
+  `&raw const (*r).f`, is UB in MiniRust and not in VerusBelt); the check is an explicit
+  program wrapper (`pe_check`) rather than part of the access steps.
+- **Calling convention**: the calls substitute the argument values (`BetaS`); the composite
+  rules `type_arg_local` (the callee's argument local: `StorageLive` and the store of the
+  argument) and `type_letcall_place` (the load of the argument from a place, the call, the
+  store of the result into a place) type MiniRust's loads and stores of `create_frame`,
+  `eval_argument` and `Return` explicitly (`typing/call_conv.v`, example
+  `typing/examples/call_conv.v`). Not modeled: the deinitialization of the caller's return
+  place (`prepare_for_inplace_passing`; unobservable without `InPlace` arguments) and the ABI
+  check.
+- **Safe-pointer validity at loads** (audit B1): (b) done on `minirust-fixes-3`: the read,
+  move, memcpy and projection read rules require the lifetimes of the copied or moved type to
+  be alive (`lctx_lft_alive E L (ty_lft ty)`); the call rules get no such premise (their
+  arguments are loaded by those rules, `type_letcall_place`). (a) pending, on a follow-up
+  branch (design decided, see "Stage 4: decided design" in the handover): typed loads of
+  references and boxes do not run MiniRust's `check_ptr` yet (MiniRust's `PtrType` as
+  `MPtr`, checks at typed value loads, transmutes and `MemCopy`; documented deviations there:
+  place-internal pointer loads unchecked, the `mty` of cells erases the safe-pointer type,
+  the list-encoding boxes checked at their zero-sized syntactic pointee).
+- The wrapping of `OffsetOp` (B4) is a documented deviation (row `PtrOffset`).

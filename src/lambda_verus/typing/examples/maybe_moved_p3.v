@@ -24,12 +24,8 @@ Section maybe_moved_p3.
 
   Local Definition ret_u {𝔄 𝔅} : predl_trans' [𝔄; 𝔅] unitₛ := λ post '-[_; _], post ().
 
-  (** The flag of a local. *)
-  Local Notation Kf := (POwn 1 (PHole (𝔅:=boolₛ))).
-
   Local Ltac ex_closed := rewrite /Closed; cbn [is_closed]; repeat (apply andb_True; split);
-    try done; try (apply is_closed_of_val);
-    try (apply is_closed_nil_weaken; apply pctx_vexpr_closed, is_closed_of_val).
+    try done; try (apply is_closed_of_val).
 
   (** The continuations: a jump to [k], the drop of [x]. *)
   Local Lemma kj_closed (k: val) : Closed [] (jump: k [])%E.
@@ -42,7 +38,7 @@ Section maybe_moved_p3.
 
   Local Lemma edrop_tree_eq (vx vf kn ku: val) :
     elaborated_drop (tree vf) vx kn ku =
-      (if: !ᶜ{syn_mty boolₛ} (pctx_vexpr Kf vf)
+      (if: !ᶜ{syn_mty boolₛ} (pe_addr (PEAt vf))
        then elaborated_drop (𝔄:=boxₛ (intₛ i32)) (EStatic true (drop_box_forget_fn i32t)) vx kn ku
        else jump: kn [])%E.
   Proof. done. Qed.
@@ -65,10 +61,10 @@ Section maybe_moved_p3.
 
   Definition cond_drop_sigs (n: nat) (vc vx vf kn ku: val) : expr :=
     let k := kdrop vx vf kn ku in
-    (pctx_vexpr Kf vf <-{syn_mty boolₛ} (MLitV (VBool true));;
+    (pe_addr (PEAt vf) <-{syn_mty boolₛ} (MLitV (VBool true));;
      if: vc then
-       pctx_vexpr Kf vf <-{syn_mty boolₛ} (MLitV (VBool false));;
-       let: "y" := !ᵐ{ty_mty boxt} (pctx_vexpr (POwn n (PHole (𝔅:=boxₛ (intₛ i32)))) vx) in jump: k []
+       pe_addr (PEAt vf) <-{syn_mty boolₛ} (MLitV (VBool false));;
+       let: "y" := !ᵐ{ty_mty boxt} (pe_addr (PEAt vx)) in jump: k []
      else jump: k [])%E.
 
   Lemma cond_drop_sigs_type ϝ n (vc vx vf kn ku: val) :
@@ -134,17 +130,15 @@ Section maybe_moved_p3.
         intros post [x [f []]] mask π Hπ y. by split. }
     tyapply typed_body_impl; last first.
     { tyapply type_seq.
-      { ex_closed. }
       { apply (type_dflag_write_instr _ _ _ vf φ None true). }
       { solve_typing. } { reflexivity. }
       iApply (type_if_val vc).
       { solve_typing. }
       - (* c: x is moved out *)
         tyapply type_seq.
-        { ex_closed. }
         { apply (type_dflag_write_instr _ _ _ vf φ (Some true) false). }
         { solve_typing. } { reflexivity. }
-        tylet (apply (type_move_place_instr _ _ _ vx (POwn n PHole) boxt)).
+        tylet (apply (type_move_place_instr _ _ _ vx (PLocal n PHole) boxt); solve_typing).
         iIntros (vy). rewrite /subst' is_closed_nil_subst; [|ex_closed].
         tyexact (type_jump (𝔅l:=[dflagₛ; oplaceₛ (boxₛ (intₛ i32))])
           (λ _: vec val 0, +[of_val vf ◁ᵇ{φ} false; vx ◁ₗown{n} Moved boxt]) _ _ _ ret_u).

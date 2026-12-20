@@ -50,7 +50,7 @@ Section subslice.
   Proof.
     eapply typed_instr_tr_eq.
     { eapply (type_read_proj_instr _ _ _ vx (POwn 16 PHole) _ [PjSubslice 1 4 false] (array_ty 4 i32t));
-        [solve_proj_rd|apply _|solve_proj_skips; done|simpl; lia]. }
+        [solve_proj_rd|apply _|solve_typing|solve_proj_skips; done|simpl; lia]. }
     intros post [[x1 x2] []] mask π Hp. split; [split; [simpl; lia|done]|]. intros x1' Hm. cbn in Hm. subst x1'. exact Hp.
   Qed.
 

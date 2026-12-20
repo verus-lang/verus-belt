@@ -104,7 +104,7 @@ Section place_forget.
   Local Definition Pₛ := structₛ PL Pl.
   Definition reset_b : expr := (
     (Skip;; Skip);;                    (* forget *x *)
-    "x" <-{ty_mty Pt} "y";;            (* *x = y *)
+    pe_addr ((PEVal "x") .*{Pₛ}) <-{ty_mty Pt} "y";;  (* *x = y *)
     jump: "return" ["x"])%E.
 
   Definition ret_box : predl_trans' [boxₛ Pₛ] (boxₛ Pₛ) := λ post '-[r], post r.
@@ -117,7 +117,7 @@ Section place_forget.
         (subst "return" k (subst "x" vx (subst "y" vy reset_b)))
         (λ post '-[(((l, _), _), _); b], λ mask π, (∀ fb, post ((l, fb), b) mask π)%type).
   Proof.
-    rewrite /reset_b. simpl_subst.
+    rewrite /reset_b. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq.
       { apply (type_forget_place_instr _ _ _ vx (POwn 8 PHole) (StructLty PL +[OfTy i32t; Moved i32t])).

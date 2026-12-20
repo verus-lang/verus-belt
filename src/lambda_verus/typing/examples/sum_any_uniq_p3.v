@@ -52,14 +52,17 @@ Section sum_any_uniq_p3.
   Local Notation K0 α := (PUniq α (PSum EL tyl 0%fin w0 (PField PL +[] PHole +[OfTy i32t]))).
   Local Notation K1 α := (PUniq α (PSum EL tyl 1%fin w0 (PField PL +[OfTy i32t] PHole +[]))).
 
+  (** The places of the programs: the referent [*b] of the borrow [b], and the field [j] of the
+      payload of the variant [i] of the enum at the place [r]. *)
+  Local Notation Pb vb := ((PEVal vb) .*{etₛ}).
+  Local Notation Pf r i j := (r .as[i] .[enum_off EL El i] .[struct_off PL [intₛ i32; intₛ i32] j]).
+
   Local Tactic Notation "tyseq'" tactic3(t) :=
     tyapply type_seq; [t|solve_typing|simpl; reflexivity|].
   Local Tactic Notation "tylet'" tactic3(t) :=
     tyapply type_let; [t|solve_typing|simpl; reflexivity|].
 
-  Local Ltac closed_tac := rewrite /Closed /=; repeat (apply andb_True; split); try done;
-      apply is_closed_nil_weaken; first [apply pctx_vexpr_closed, is_closed_of_val
-        |apply pctx_vptr_closed, is_closed_of_val|apply is_closed_of_val].
+  Local Ltac closed_tac := lazymatch goal with |- Closed _ _ => solve_closed_pe end.
 
   Local Definition ret_b : predl_trans' [uniq_borₛ etₛ] (uniq_borₛ etₛ) := λ post '-[m], post m.
 
@@ -84,12 +87,12 @@ Section sum_any_uniq_p3.
       Seq Skip Skip;;                               (* fold the payload *)
       Seq Skip Skip;;                               (* fold *b *)
       jump: kr [vb] in
-    case: GetDiscr m (pctx_vexpr (Kb α) vb) of
+    case: GetDiscr m (pe_addr (Pb vb)) of
       [ Seq Skip Skip;;                             (* unfold the payload *)
-        let: "x" := &ᵘ (pctx_vptr (K0 α) vb) in
+        let: "x" := &ᵘ (pe_ptr (Pf (Pb vb) 0 0)) in
         jump: "k" ["x"];
         Seq Skip Skip;;
-        let: "x" := &ᵘ (pctx_vptr (K1 α) vb) in
+        let: "x" := &ᵘ (pe_ptr (Pf (Pb vb) 1 1)) in
         jump: "k" ["x"] ])%E.
 
   (** The continuation [k] at two signatures: [*b] the sum place at [Left] with [Left.0]
@@ -104,9 +107,9 @@ Section sum_any_uniq_p3.
     intros I. rewrite /join_uniq_multi.
     remember (syn_mty etₛ) as m eqn:Hm.
     tyapply typed_body_impl; last first. {
-    tyapply type_seq. { closed_tac. } { apply (type_uniq_to_vplace_instr _ _ _ vb α et). }
+    tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vb α et). }
     { solve_typing. } { reflexivity. }
-    tyapply (type_newlft [ϝ]). { closed_tac. }
+    tyapply (type_newlft [ϝ]).
     iIntros (κ).
     iApply (type_cont_norec_multi [BNamed "x"]
       [CSig (κ ⊑ₗ [ϝ] :: [ϝ ⊑ₗ []]) I
@@ -114,9 +117,9 @@ Section sum_any_uniq_p3.
        CSig (κ ⊑ₗ [ϝ] :: [ϝ ⊑ₗ []]) I
          (λ v: vec val 1, +[vhd v ◁ᵥ &uniq{κ} i32t; vb ◁ₗ pctx_plug (K1 α) (UniqBlocked i32t κ)]) ret_any]).
     all: try closed_tac.
-    2: { simpl. iSplit; [|iSplit; [|done]].
+    2: { cbn [big_opL cs_L cs_I cs_T cs_tr length]. iSplit; [|iSplit; [|done]].
       - (* Left: x is dead, κ ends, Left.0 is unblocked, *b is folded back *)
-        iIntros (k v). inv_vec v=> vr. simpl_subst.
+        iIntros (k v). inv_vec v=> vr. pe_simpl_subst.
         tyapply typed_body_impl; last first. {
         tyseq (apply (type_resolve_val_instr vr (&uniq{κ} i32t)); apply uniq_bor.uniq_resolve;
           solve_typing).
@@ -132,7 +135,7 @@ Section sum_any_uniq_p3.
         intros post [? [? []]] mask π Hπ. rewrite /trans_tail /trans_upper /=.
         repeat (first [intros [? []]|intro]); apply Hπ.
       - (* Right: the same with Right.1 *)
-        iIntros (k v). inv_vec v=> vr. simpl_subst.
+        iIntros (k v). inv_vec v=> vr. pe_simpl_subst.
         tyapply typed_body_impl; last first. {
         tyseq (apply (type_resolve_val_instr vr (&uniq{κ} i32t)); apply uniq_bor.uniq_resolve;
           solve_typing).
@@ -147,7 +150,7 @@ Section sum_any_uniq_p3.
         ty_jump_ret. }
         intros post [? [? []]] mask π Hπ. rewrite /trans_tail /trans_upper /=.
         repeat (first [intros [? []]|intro]); apply Hπ. }
-    iIntros (k). simpl_subst. rewrite Hm.
+    iIntros (k). pe_simpl_subst. rewrite Hm.
     iApply (type_case_vplace_deep _ _ _ _ vb (Kb α) tyl +[] _ _ -[_; _]); [simpl; solve_typing|].
     iSplitL; [|iSplitL; [|done]].
     - (* Left((ref mut x, _)) *)
@@ -155,14 +158,14 @@ Section sum_any_uniq_p3.
         solve_typing).
       tylet' (apply (type_borrow_place_instr _ _ _ vb (K0 α) κ i32t);
         [done|solve_typing|simpl; solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       jump_sig 0%nat.
     - (* Right((_, ref mut x)) *)
       tyseq' (apply (type_unfold_vplace_struct_instr _ _ _ vb PL (Ks1 α) +[i32t; i32t]); simpl;
         solve_typing).
       tylet' (apply (type_borrow_place_instr _ _ _ vb (K1 α) κ i32t);
         [done|solve_typing|simpl; solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       jump_sig 1%nat. }
     intros post [m0 []] mask π Hπ. rewrite /trans_tail /trans_upper /=. case_match;
       inv_fin i; [|intros i; inv_fin i; [|intros i; inv_fin i]]; rewrite /ret_any /=; intros; apply Hπ.
@@ -179,12 +182,12 @@ Section sum_any_uniq_p3.
     letcont: "k" ["x"] :=
       (Skip;; #☠);;                                 (* give up r *)
       jump: kr ["x"] in
-    case: GetDiscr m (pctx_vexpr (Kb α) vb) of
+    case: GetDiscr m (pe_addr (Pb vb)) of
       [ Seq Skip Skip;;                             (* unfold the payload *)
-        let: "x" := &ᵘ (pctx_vptr (K0 α) vb) in
+        let: "x" := &ᵘ (pe_ptr (Pf (Pb vb) 0 0)) in
         jump: "k" ["x"];
         Seq Skip Skip;;
-        let: "x" := &ᵘ (pctx_vptr (K1 α) vb) in
+        let: "x" := &ᵘ (pe_ptr (Pf (Pb vb) 1 1)) in
         jump: "k" ["x"] ])%E.
 
   Local Definition ret_x : predl_trans' [uniq_borₛ (intₛ i32)] (uniq_borₛ (intₛ i32)) :=
@@ -203,7 +206,7 @@ Section sum_any_uniq_p3.
     intros I. rewrite /get_multi.
     remember (syn_mty etₛ) as m eqn:Hm.
     tyapply typed_body_impl; last first. {
-    tyapply type_seq. { closed_tac. } { apply (type_uniq_to_vplace_instr _ _ _ vb α et). }
+    tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vb α et). }
     { solve_typing. } { reflexivity. }
     iApply (type_cont_norec_multi [BNamed "x"]
       [CSig [ϝ ⊑ₗ []] I
@@ -211,9 +214,9 @@ Section sum_any_uniq_p3.
        CSig [ϝ ⊑ₗ []] I
          (λ v: vec val 1, +[vhd v ◁ᵥ &uniq{α} i32t; vb ◁ₗ pctx_plug (K1 α) (UniqBlocked i32t α)]) ret_any]).
     all: try closed_tac.
-    2: { simpl. iSplit; [|iSplit; [|done]].
+    2: { cbn [big_opL cs_L cs_I cs_T cs_tr length]. iSplit; [|iSplit; [|done]].
       - (* Left: give up r with Left.0 blocked *)
-        iIntros (k v). inv_vec v=> vr. simpl_subst.
+        iIntros (k v). inv_vec v=> vr. pe_simpl_subst.
         tyapply typed_body_impl; last first. {
         tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vb α
             (SumLty EL tyl 0%fin (StructLty PL +[UniqBlocked i32t α; OfTy i32t])));
@@ -221,14 +224,14 @@ Section sum_any_uniq_p3.
         ty_jump_ret. }
         intros post [? [? []]] mask π Hπ. rewrite /trans_tail /trans_upper /=. intros _. apply Hπ.
       - (* Right: give up r with Right.1 blocked *)
-        iIntros (k v). inv_vec v=> vr. simpl_subst.
+        iIntros (k v). inv_vec v=> vr. pe_simpl_subst.
         tyapply typed_body_impl; last first. {
         tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vb α
             (SumLty EL tyl 1%fin (StructLty PL +[OfTy i32t; UniqBlocked i32t α])));
           [solve_typing|simpl; solve_typing|done]).
         ty_jump_ret. }
         intros post [? [? []]] mask π Hπ. rewrite /trans_tail /trans_upper /=. intros _. apply Hπ. }
-    iIntros (k). simpl_subst. rewrite Hm.
+    iIntros (k). pe_simpl_subst. rewrite Hm.
     iApply (type_case_vplace_deep _ _ _ _ vb (Kb α) tyl +[] _ _ -[_; _]); [simpl; solve_typing|].
     iSplitL; [|iSplitL; [|done]].
     - (* Left((ref mut x, _)) *)
@@ -236,14 +239,14 @@ Section sum_any_uniq_p3.
         solve_typing).
       tylet' (apply (type_borrow_place_instr _ _ _ vb (K0 α) α i32t);
         [done|solve_typing|simpl; solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       jump_sig 0%nat.
     - (* Right((_, ref mut x)) *)
       tyseq' (apply (type_unfold_vplace_struct_instr _ _ _ vb PL (Ks1 α) +[i32t; i32t]); simpl;
         solve_typing).
       tylet' (apply (type_borrow_place_instr _ _ _ vb (K1 α) α i32t);
         [done|solve_typing|simpl; solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       jump_sig 1%nat. }
     intros post [m0 []] mask π Hπ. rewrite /trans_tail /trans_upper /=. case_match;
       inv_fin i; [|intros i; inv_fin i; [|intros i; inv_fin i]]; rewrite /ret_any /=; intros; apply Hπ.
@@ -254,6 +257,11 @@ Section sum_any_uniq_p3.
 
   Lemma enum_off_eq : enum_off EL El 1 = enum_off EL El 0.
   Proof. vm_compute. reflexivity. Qed.
+
+  (** The field [1] of the payload is at the same address at both variants: the address of a
+      place does not depend on the variant of a downcast. *)
+  Lemma Pf_1_eq r : pe_addr (Pf r 0 1) = pe_addr (Pf r 1 1).
+  Proof. rewrite enum_off_eq. reflexivity. Qed.
 
   (*
   ```
@@ -267,15 +275,15 @@ Section sum_any_uniq_p3.
   Definition get_snd_multi (m: mty) (α: lft) (kr vb: val) : expr := (
     Skip;;                                          (* r as a place *)
     letcont: "k" ["x"] :=
-      let: "y" := !ᶜ{ty_mty i32t} (pctx_vexpr (Kr α 0%fin) vb) in
+      let: "y" := !ᶜ{ty_mty i32t} (pe_addr (Pf (Pb vb) 0 1)) in
       (Skip;; #☠);;                                 (* give up r *)
       jump: kr ["x"; "y"] in
-    case: GetDiscr m (pctx_vexpr (Kb α) vb) of
+    case: GetDiscr m (pe_addr (Pb vb)) of
       [ Seq Skip Skip;;                             (* unfold the payload *)
-        let: "x" := &ᵘ (pctx_vptr (K0 α) vb) in
+        let: "x" := &ᵘ (pe_ptr (Pf (Pb vb) 0 0)) in
         jump: "k" ["x"];
         Seq Skip Skip;;
-        let: "x" := &ᵘ (pctx_vptr (K10 α) vb) in
+        let: "x" := &ᵘ (pe_ptr (Pf (Pb vb) 1 0)) in
         jump: "k" ["x"] ])%E.
 
   Local Definition ret_xy :
@@ -295,7 +303,7 @@ Section sum_any_uniq_p3.
     intros I. rewrite /get_snd_multi.
     remember (syn_mty etₛ) as m eqn:Hm.
     tyapply typed_body_impl; last first. {
-    tyapply type_seq. { closed_tac. } { apply (type_uniq_to_vplace_instr _ _ _ vb α et). }
+    tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vb α et). }
     { solve_typing. } { reflexivity. }
     iApply (type_cont_norec_multi [BNamed "x"]
       [CSig [ϝ ⊑ₗ []] I
@@ -303,13 +311,13 @@ Section sum_any_uniq_p3.
        CSig [ϝ ⊑ₗ []] I
          (λ v: vec val 1, +[vhd v ◁ᵥ &uniq{α} i32t; vb ◁ₗ pctx_plug (K10 α) (UniqBlocked i32t α)]) ret_any]).
     all: try closed_tac.
-    2: { simpl. iSplit; [|iSplit; [|done]].
+    2: { cbn [big_opL cs_L cs_I cs_T cs_tr length]. iSplit; [|iSplit; [|done]].
       - (* Left: read Left.1, give up r *)
-        iIntros (k v). inv_vec v=> vr. simpl_subst.
+        iIntros (k v). inv_vec v=> vr. pe_simpl_subst.
         tyapply typed_body_impl; last first. {
         tylet (apply (type_read_place_instr _ _ _ vb (Kr α 0%fin) (OfTy i32t) i32t static);
-            [by constructor|apply _|solve_typing]).
-        iIntros (vy). simpl_subst.
+            [by constructor|apply _|solve_typing|solve_typing]).
+        iIntros (vy). pe_simpl_subst.
         tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vb α
             (SumLty EL tyl 0%fin (StructLty PL +[UniqBlocked i32t α; OfTy i32t])));
           [solve_typing|simpl; solve_typing|done]).
@@ -317,19 +325,19 @@ Section sum_any_uniq_p3.
         intros post [x [? []]] mask π Hπ. rewrite /trans_tail /trans_upper /=.
         repeat (first [intros [? []]|intro]). apply Hπ.
       - (* Right: read Right.1 (the same address), give up r *)
-        iIntros (k v). inv_vec v=> vr. simpl_subst.
-        rewrite -enum_off_eq.
+        iIntros (k v). inv_vec v=> vr. pe_simpl_subst.
+        rewrite Pf_1_eq.
         tyapply typed_body_impl; last first. {
         tylet (apply (type_read_place_instr _ _ _ vb (Kr α 1%fin) (OfTy i32t) i32t static);
-            [by constructor|apply _|solve_typing]).
-        iIntros (vy). simpl_subst.
+            [by constructor|apply _|solve_typing|solve_typing]).
+        iIntros (vy). pe_simpl_subst.
         tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vb α
             (SumLty EL tyl 1%fin (StructLty PL +[UniqBlocked i32t α; OfTy i32t])));
           [solve_typing|simpl; solve_typing|done]).
         ty_jump_ret. }
         intros post [x [? []]] mask π Hπ. rewrite /trans_tail /trans_upper /=.
         repeat (first [intros [? []]|intro]). apply Hπ. }
-    iIntros (k). simpl_subst. rewrite Hm.
+    iIntros (k). pe_simpl_subst. rewrite Hm.
     iApply (type_case_vplace_deep _ _ _ _ vb (Kb α) tyl +[] _ _ -[_; _]); [simpl; solve_typing|].
     iSplitL; [|iSplitL; [|done]].
     - (* Left((ref mut x, _)) *)
@@ -337,14 +345,14 @@ Section sum_any_uniq_p3.
         solve_typing).
       tylet' (apply (type_borrow_place_instr _ _ _ vb (K0 α) α i32t);
         [done|solve_typing|simpl; solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       jump_sig 0%nat.
     - (* Right((ref mut x, _)) *)
       tyseq' (apply (type_unfold_vplace_struct_instr _ _ _ vb PL (Ks1 α) +[i32t; i32t]); simpl;
         solve_typing).
       tylet' (apply (type_borrow_place_instr _ _ _ vb (K10 α) α i32t);
         [done|solve_typing|simpl; solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       jump_sig 1%nat. }
     intros post [m0 []] mask π Hπ. rewrite /trans_tail /trans_upper /=. case_match;
       inv_fin i; [|intros i; inv_fin i; [|intros i; inv_fin i]]; rewrite /ret_any /=; intros;
@@ -387,11 +395,11 @@ Section sum_any_uniq_p3.
   ```
   *)
   Definition get_other_case (m: mty) (α: lft) (kr vb: val) (x: expr) : expr := (
-    case: GetDiscr m (pctx_vexpr (Kb α) vb) of
-      [ let: "y" := !ᶜ{ty_mty i32t} (pctx_vexpr (Kl1 α) vb) in
+    case: GetDiscr m (pe_addr (Pb vb)) of
+      [ let: "y" := !ᶜ{ty_mty i32t} (pe_addr (Pf (Pb vb) 0 1)) in
         (Skip;; #☠);;                               (* give up r *)
         jump: kr [x; "y"];
-        let: "y" := !ᶜ{ty_mty i32t} (pctx_vexpr (Kr0 α) vb) in
+        let: "y" := !ᶜ{ty_mty i32t} (pe_addr (Pf (Pb vb) 1 0)) in
         (Skip;; #☠);;
         jump: kr [x; "y"] ])%E.
 
@@ -400,12 +408,12 @@ Section sum_any_uniq_p3.
     letcont: "k" ["x"] :=
       Seq Skip Skip;;                               (* *r at any variant *)
       get_other_case m α kr vb "x" in
-    case: GetDiscr m (pctx_vexpr (Kb α) vb) of
+    case: GetDiscr m (pe_addr (Pb vb)) of
       [ Seq Skip Skip;;                             (* unfold the payload *)
-        let: "x" := &ᵘ (pctx_vptr (K0 α) vb) in
+        let: "x" := &ᵘ (pe_ptr (Pf (Pb vb) 0 0)) in
         jump: "k" ["x"];
         Seq Skip Skip;;
-        let: "x" := &ᵘ (pctx_vptr (K1 α) vb) in
+        let: "x" := &ᵘ (pe_ptr (Pf (Pb vb) 1 1)) in
         jump: "k" ["x"] ])%E.
 
   (** The case after the join, at an enum at any variant (as in the original example). *)
@@ -424,16 +432,16 @@ Section sum_any_uniq_p3.
       iSplitL; [|iSplitL; [|done]].
       - (* Left: read Left.1, give up r *)
         tylet' (apply (type_read_place_instr _ _ _ vb (Kl1 α) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]).
-        iIntros (vy). simpl_subst.
+          [by constructor|apply _|solve_typing|solve_typing]).
+        iIntros (vy). pe_simpl_subst.
         tyseq' (apply (type_giveup_vplace_uniq_instr _ _ _ vb α
             (SumLty EL (sumany_tyl (ltsb α)) 0%fin (StructLty PL +[UniqBlocked i32t α; OfTy i32t])));
           [solve_typing|simpl; solve_typing|done]).
         ty_jump_ret.
       - (* Right: read Right.0, give up r *)
         tylet' (apply (type_read_place_instr _ _ _ vb (Kr0 α) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]).
-        iIntros (vy). simpl_subst.
+          [by constructor|apply _|solve_typing|solve_typing]).
+        iIntros (vy). pe_simpl_subst.
         tyseq' (apply (type_giveup_vplace_uniq_instr _ _ _ vb α
             (SumLty EL (sumany_tyl (ltsb α)) 1%fin (StructLty PL +[OfTy i32t; UniqBlocked i32t α])));
           [solve_typing|simpl; solve_typing|done]).
@@ -454,7 +462,7 @@ Section sum_any_uniq_p3.
     intros I. rewrite /get_other_multi.
     remember (syn_mty etₛ) as m eqn:Hm.
     tyapply typed_body_impl; last first. {
-    tyapply type_seq. { closed_tac. } { apply (type_uniq_to_vplace_instr _ _ _ vb α et). }
+    tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vb α et). }
     { solve_typing. } { reflexivity. }
     iApply (type_cont_norec_multi [BNamed "x"]
       [CSig [ϝ ⊑ₗ []] I
@@ -464,26 +472,26 @@ Section sum_any_uniq_p3.
          (λ v: vec val 1, +[vb ◁ₗ pctx_plug (Kb α) (SumLty EL tyl 1%fin (ltsb α +!! 1%fin));
            vhd v ◁ᵥ &uniq{α} i32t]) ret_any]).
     all: try (rewrite /get_other_case; closed_tac).
-    2: { simpl. iSplit; [|iSplit; [|done]].
+    2: { cbn [big_opL cs_L cs_I cs_T cs_tr length]. iSplit; [|iSplit; [|done]].
       - (* Left: *r at any variant, then the case *)
-        iIntros (k v). inv_vec v=> vr. rewrite /= Hm.
+        iIntros (k v). inv_vec v=> vr. rewrite Hm.
         tyapply typed_body_impl; last first. {
-        rewrite /get_other_case. simpl_subst.
+        rewrite /get_other_case. pe_simpl_subst.
         tyseq (apply (type_sum_sumany_vplace_instr _ _ _ vb (Kb α) tyl 0%fin (ltsb α));
           [simpl; solve_typing|reflexivity|apply ltsb_wf_to|by fun_ext=> e; fun_ext=> mm; simpl; lia|
            simpl; set_solver|done]).
         iApply get_other_case_type. }
         intros post [? [? []]] mask π Hπ ??. apply Hπ.
       - (* Right: the same *)
-        iIntros (k v). inv_vec v=> vr. rewrite /= Hm.
+        iIntros (k v). inv_vec v=> vr. rewrite Hm.
         tyapply typed_body_impl; last first. {
-        rewrite /get_other_case. simpl_subst.
+        rewrite /get_other_case. pe_simpl_subst.
         tyseq (apply (type_sum_sumany_vplace_instr _ _ _ vb (Kb α) tyl 1%fin (ltsb α));
           [simpl; solve_typing|reflexivity|apply ltsb_wf_to|by fun_ext=> e; fun_ext=> mm; simpl; lia|
            simpl; set_solver|done]).
         iApply get_other_case_type. }
         intros post [? [? []]] mask π Hπ ??. apply Hπ. }
-    iIntros (k). simpl_subst. rewrite Hm.
+    iIntros (k). pe_simpl_subst. rewrite Hm.
     iApply (type_case_vplace_deep _ _ _ _ vb (Kb α) tyl +[] _ _ -[_; _]); [simpl; solve_typing|].
     iSplitL; [|iSplitL; [|done]].
     - (* Left((ref mut x, _)) *)
@@ -491,14 +499,14 @@ Section sum_any_uniq_p3.
         solve_typing).
       tylet' (apply (type_borrow_place_instr _ _ _ vb (K0 α) α i32t);
         [done|solve_typing|simpl; solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       jump_sig 0%nat.
     - (* Right((_, ref mut x)) *)
       tyseq' (apply (type_unfold_vplace_struct_instr _ _ _ vb PL (Ks1 α) +[i32t; i32t]); simpl;
         solve_typing).
       tylet' (apply (type_borrow_place_instr _ _ _ vb (K1 α) α i32t);
         [done|solve_typing|simpl; solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       jump_sig 1%nat. }
     intros post [m0 []] mask π Hπ. rewrite /trans_tail /trans_upper /=. case_match;
       inv_fin i; [|intros i; inv_fin i; [|intros i; inv_fin i]]; rewrite /ret_any /=; intros;
@@ -512,9 +520,9 @@ Section sum_any_uniq_p3.
       continuation [kn] has a signature per variant of [e]. *)
   Local Notation Ko0 := (PSum EL tyl 0%fin w0 (PField PL +[] PHole +[OfTy i32t])).
   Local Notation Ko1 := (PSum EL tyl 1%fin w0 (PField PL +[OfTy i32t] PHole +[])).
-  Local Notation Kol1 n α := (POwn n (PSum EL (sumany_tyl (ltsb α)) 0%fin w0
+  Local Notation Kol1 n α := (PLocal n (PSum EL (sumany_tyl (ltsb α)) 0%fin w0
     (PField PL +[UniqBlocked i32t α] PHole +[]))).
-  Local Notation Kor0 n α := (POwn n (PSum EL (sumany_tyl (ltsb α)) 1%fin w0
+  Local Notation Kor0 n α := (PLocal n (PSum EL (sumany_tyl (ltsb α)) 1%fin w0
     (PField PL +[] PHole +[UniqBlocked i32t α]))).
 
   Lemma ltsb_own_wf_to κ n (tyl': typel El) (i: fin 2) :
@@ -537,17 +545,17 @@ Section sum_any_uniq_p3.
   ```
   *)
   Definition own_other_case (m: mty) (n: nat) (α: lft) (kn vx: val) (x: expr) : expr := (
-    case: GetDiscr m (pctx_expr (PHole (𝔅:=etₛ)) vx) of
-      [ let: "y" := !ᶜ{ty_mty i32t} (pctx_vexpr (Kol1 n α) vx) in
+    case: GetDiscr m (pe_addr (PEAt vx)) of
+      [ let: "y" := !ᶜ{ty_mty i32t} (pe_addr (Pf (PEAt vx) 0 1)) in
         jump: kn [x; "y"];
-        let: "y" := !ᶜ{ty_mty i32t} (pctx_vexpr (Kor0 n α) vx) in
+        let: "y" := !ᶜ{ty_mty i32t} (pe_addr (Pf (PEAt vx) 1 0)) in
         jump: kn [x; "y"] ])%E.
 
   Definition own_other_multi (m: mty) (n: nat) (α: lft) (kn vx: val) : expr := (
     letcont: "k" ["x"] := own_other_case m n α kn vx "x" in
-    case: GetDiscr m (pctx_expr (PHole (𝔅:=etₛ)) vx) of
-      [ let: "x" := &ᵘ (pctx_vptr (POwn n Ko0) vx) in jump: "k" ["x"];
-        let: "x" := &ᵘ (pctx_vptr (POwn n Ko1) vx) in jump: "k" ["x"] ])%E.
+    case: GetDiscr m (pe_addr (PEAt vx)) of
+      [ let: "x" := &ᵘ (pe_ptr (Pf (PEAt vx) 0 0)) in jump: "k" ["x"];
+        let: "x" := &ᵘ (pe_ptr (Pf (PEAt vx) 1 1)) in jump: "k" ["x"] ])%E.
 
   Local Definition ret_xye :
     predl_trans' [uniq_borₛ (intₛ i32); intₛ i32; oplaceₛ etₛ]
@@ -573,18 +581,18 @@ Section sum_any_uniq_p3.
   Proof.
     intros I. rewrite /own_other_case /kn_sigs.
     tyapply typed_body_impl; last first.
-    { iApply (type_case_vplace_sumany_deep _ _ _ _ vx (POwn n PHole) (ltsb α) +[vr ◁ᵥ &uniq{α} i32t]
+    { iApply (type_case_vplace_sumany_deep _ _ _ _ vx (PLocal n PHole) (ltsb α) +[vr ◁ᵥ &uniq{α} i32t]
         _ _ -[_; _]); [apply sumany_discr_tagged|simpl; solve_typing|].
       iSplitL; [|iSplitL; [|done]].
       - (* Left: read Left.1 *)
         tylet' (apply (type_read_place_instr _ _ _ vx (Kol1 n α) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]).
-        iIntros (vy). simpl_subst.
+          [by constructor|apply _|solve_typing|solve_typing]).
+        iIntros (vy). pe_simpl_subst.
         jump_sig 0%nat.
       - (* Right: read Right.0 *)
         tylet' (apply (type_read_place_instr _ _ _ vx (Kor0 n α) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]).
-        iIntros (vy). simpl_subst.
+          [by constructor|apply _|solve_typing|solve_typing]).
+        iIntros (vy). pe_simpl_subst.
         jump_sig 1%nat. }
     intros post [? [? []]] mask π Hπ. rewrite /trans_tail /trans_upper /=. case_match;
       inv_fin i; [|intros i; inv_fin i; [|intros i; inv_fin i]]; simpl; intros; apply Hπ.
@@ -609,9 +617,9 @@ Section sum_any_uniq_p3.
          (λ v: vec val 1, +[vx ◁ₗown{n} pctx_plug Ko1 (UniqBlocked i32t α); vhd v ◁ᵥ &uniq{α} i32t])
          ret_any]).
     all: try (rewrite /own_other_case; closed_tac).
-    2: { simpl. iSplit; [|iSplit; [|done]].
+    2: { cbn [big_opL cs_L cs_I cs_T cs_tr length]. iSplit; [|iSplit; [|done]].
       - (* Left: e at any variant, then the case *)
-        iIntros (k v). inv_vec v=> vr. rewrite /own_other_case. simpl_subst. rewrite Hm.
+        iIntros (k v). inv_vec v=> vr. rewrite /own_other_case. pe_simpl_subst. rewrite Hm.
         tyapply typed_body_impl; last first. {
         tyapply typed_body_tctx_incl.
         { eapply (tctx_incl_frame_r +[_] +[_]).
@@ -622,7 +630,7 @@ Section sum_any_uniq_p3.
         iApply own_other_case_type. }
         intros post [? [? []]] mask π Hπ ???. apply Hπ.
       - (* Right: the same *)
-        iIntros (k v). inv_vec v=> vr. rewrite /own_other_case. simpl_subst. rewrite Hm.
+        iIntros (k v). inv_vec v=> vr. rewrite /own_other_case. pe_simpl_subst. rewrite Hm.
         tyapply typed_body_impl; last first. {
         tyapply typed_body_tctx_incl.
         { eapply (tctx_incl_frame_r +[_] +[_]).
@@ -632,21 +640,21 @@ Section sum_any_uniq_p3.
           - intros j e mm. inv_fin j; [done|]. intros j. inv_fin j; [done|]. intros j. inv_fin j. }
         iApply own_other_case_type. }
         intros post [? [? []]] mask π Hπ ???. apply Hπ. }
-    iIntros (k). simpl_subst. rewrite Hm.
+    iIntros (k). pe_simpl_subst. rewrite Hm.
     tyapply typed_body_impl; last first.
-    { iApply (type_case_vplace_deep _ _ _ _ vx (POwn n PHole) tyl +[] _ _ -[_; _]); [simpl; solve_typing|].
+    { iApply (type_case_vplace_deep _ _ _ _ vx (PLocal n PHole) tyl +[] _ _ -[_; _]); [simpl; solve_typing|].
     iSplitL; [|iSplitL; [|done]].
     - (* Left((ref mut x, _)) *)
       tyapply typed_body_tctx_incl.
       { apply (tctx_unfold_oplace_struct _ _ vx n PL (PSum EL tyl 0%fin w0 PHole) +[i32t; i32t]). }
-      tylet' (apply (type_borrow_place_instr _ _ _ vx (POwn n Ko0) α i32t); [done|solve_typing..]).
-      iIntros (vr). simpl_subst.
+      tylet' (apply (type_borrow_place_instr _ _ _ vx (PLocal n Ko0) α i32t); [done|solve_typing..]).
+      iIntros (vr). pe_simpl_subst.
       jump_sig 0%nat.
     - (* Right((_, ref mut x)) *)
       tyapply typed_body_tctx_incl.
       { apply (tctx_unfold_oplace_struct _ _ vx n PL (PSum EL tyl 1%fin w0 PHole) +[i32t; i32t]). }
-      tylet' (apply (type_borrow_place_instr _ _ _ vx (POwn n Ko1) α i32t); [done|solve_typing..]).
-      iIntros (vr). simpl_subst.
+      tylet' (apply (type_borrow_place_instr _ _ _ vx (PLocal n Ko1) α i32t); [done|solve_typing..]).
+      iIntros (vr). pe_simpl_subst.
       jump_sig 1%nat. }
     intros post [[[[l bs] x0] ζm] []] mask π Hπ.
     destruct x0 as [a|[a|[]]]; rewrite /trans_upper /trans_tail /ret_any /=; intros;
@@ -681,7 +689,7 @@ Section sum_any_uniq_p3.
   ```
   *)
   Definition join_skip_case (m: mty) (α: lft) (kr vb: val) : expr := (
-    case: GetDiscr m (pctx_vexpr (Kb α) vb) of
+    case: GetDiscr m (pe_addr (Pb vb)) of
       [ Endlft;;
         Seq Skip Skip;;                             (* fold the payload *)
         Seq Skip Skip;;                             (* fold *b *)
@@ -696,9 +704,9 @@ Section sum_any_uniq_p3.
     letcont: "k" [] :=
       skips 2 (Seq Skip Skip);;                     (* *b at any variant, paying the receipts *)
       join_skip_case m α kr vb in
-    case: GetDiscr m (pctx_vexpr (Kb α) vb) of
+    case: GetDiscr m (pe_addr (Pb vb)) of
       [ Seq Skip Skip;;                             (* unfold the payload *)
-        let: "x" := &ᵘ (pctx_vptr (K0 α) vb) in
+        let: "x" := &ᵘ (pe_ptr (Pf (Pb vb) 0 0)) in
         Skip;;                                      (* resolve x *)
         jump: "k" [];
         jump: "k" [] ])%E.
@@ -751,9 +759,9 @@ Section sum_any_uniq_p3.
     intros I. rewrite /join_skip_uniq_multi.
     remember (syn_mty etₛ) as m eqn:Hm.
     tyapply typed_body_impl; last first. {
-    tyapply type_seq. { closed_tac. } { apply (type_uniq_to_vplace_instr _ _ _ vb α et). }
+    tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vb α et). }
     { solve_typing. } { reflexivity. }
-    tyapply (type_newlft [ϝ]). { closed_tac. }
+    tyapply (type_newlft [ϝ]).
     iIntros (κ).
     iApply (type_cont_norec_multi []
       [CSig (κ ⊑ₗ [ϝ] :: [ϝ ⊑ₗ []]) I
@@ -762,9 +770,9 @@ Section sum_any_uniq_p3.
          (λ _: vec val 0, +[vb ◁ₗ pctx_plug (Kb α) (SumLty EL tyl 1%fin (OfTy pt))])
          ret_any]).
     all: try (rewrite /join_skip_case; closed_tac).
-    2: { simpl. iSplit; [|iSplit; [|done]].
+    2: { cbn [big_opL cs_L cs_I cs_T cs_tr length]. iSplit; [|iSplit; [|done]].
       - (* Left: the receipts are held *)
-        iIntros (k v). inv_vec v. rewrite /join_skip_case. simpl_subst. rewrite Hm.
+        iIntros (k v). inv_vec v. rewrite /join_skip_case. pe_simpl_subst. rewrite Hm.
         tyapply typed_body_impl; last first. {
         tyseq (apply (type_sum_sumany_vplace_skips_instr _ _ _ vb (Kb α) tyl 0%fin (ltsa κ) 2);
           [simpl; solve_typing|reflexivity|apply ltsa_wf_to|simpl; lia|
@@ -772,14 +780,14 @@ Section sum_any_uniq_p3.
         iApply join_skip_case_type. }
         intros post [] mask π Hπ ?. apply Hπ.
       - (* Right: the steps pay the receipts, κ is admitted *)
-        iIntros (k v). inv_vec v. rewrite /join_skip_case. simpl_subst. rewrite Hm.
+        iIntros (k v). inv_vec v. rewrite /join_skip_case. pe_simpl_subst. rewrite Hm.
         tyapply typed_body_impl; last first. {
         tyseq (apply (type_sum_sumany_vplace_skips_instr _ _ _ vb (Kb α) tyl 1%fin (ltsa κ) 2);
           [simpl; solve_typing|reflexivity|apply ltsa_wf_to|simpl; lia|
            apply lty_blk_ok_incl; simpl; constructor; [solve_typing|constructor]]).
         iApply join_skip_case_type. }
         intros post [] mask π Hπ ?. apply Hπ. }
-    iIntros (k). simpl_subst. rewrite Hm.
+    iIntros (k). pe_simpl_subst. rewrite Hm.
     iApply (type_case_vplace_deep _ _ _ _ vb (Kb α) tyl +[] _ _ -[_; _]); [simpl; solve_typing|].
     iSplitL; [|iSplitL; [|done]].
     - (* Left((ref mut x, _)) *)
@@ -787,7 +795,7 @@ Section sum_any_uniq_p3.
         solve_typing).
       tylet' (apply (type_borrow_place_instr _ _ _ vb (K0 α) κ i32t);
         [done|solve_typing|simpl; solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyseq' (apply (type_resolve_val_instr vr (&uniq{κ} i32t)); apply uniq_bor.uniq_resolve;
         solve_typing).
       jump_sig 0%nat.

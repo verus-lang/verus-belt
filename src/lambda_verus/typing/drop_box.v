@@ -62,7 +62,7 @@ Section uninit_box.
     rewrite -ty_val_eq in Hw. apply syn_val_box_gen in Hw as (-> & Hl & Hn).
     cbn [fst snd] in Hn, Hp |- *.
     destruct d as [|d]; [done|]. iEval (rewrite /=) in "Own".
-    iDestruct "Own" as "(Bytes & [Free %Hvv] & >#Vt)".
+    iDestruct "Own" as "(Bytes & [Free [%Hvv _]] & >#Vt)".
     iDestruct (vbytes_frz_own with "Bytes") as "Bytes".
     iDestruct (vbytes_own_uninit_bytes with "Bytes") as (bs) "(Hbs & %Hlen & %Hal)".
     have Hvr : ptr_valid_range l (mty_size (lm_vmty (`lm) (syn_pmeta m))).
@@ -207,12 +207,12 @@ Section drop_box_fn.
       (λ κ, FP ∅ +[&uniq_droppable{κ} (box_ty (uninit lm))]%T ()%T AtomicClosed)
       drop_spec _ [BNamed "b"] _ _ _) as H.
     unlock in H. apply H. clear H.
-    intros κ ϝ k ku wl. destruct wl as [vb []]. simpl_subst.
+    intros κ ϝ k ku wl. destruct wl as [vb []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let.
       { apply (type_udrop_move_instr _ _ _ κ (box_ty (uninit lm)) vb); solve_typing. }
       { solve_typing. } { reflexivity. }
-      iIntros (vbx). simpl_subst.
+      iIntros (vbx). pe_simpl_subst.
       tyapply type_seq. { apply (type_delete_own_uninit_instr _ _ _ lm vbx). }
       { solve_typing. } { reflexivity. }
       tyapply type_let. { apply type_val_unit_instr. } { solve_typing. } { reflexivity. }
@@ -257,12 +257,12 @@ Section drop_fn.
       (λ κ, FPlive ∅ [κ] +[&uniq_droppable{κ} (box_ty ty)]%T ()%T AtomicClosed)
       drop_spec _ [BNamed "b"] _ _ _) as H.
     unlock in H. apply H. clear H.
-    intros κ ϝ k ku wl. destruct wl as [vb []]. simpl_subst.
+    intros κ ϝ k ku wl. destruct wl as [vb []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let.
       { apply (type_udrop_move_instr _ _ _ κ (box_ty ty) vb); solve_typing. }
       { solve_typing. } { reflexivity. }
-      iIntros (vbx). simpl_subst.
+      iIntros (vbx). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { apply tctx_own_to_oplace. }
       tyapply type_seq.
       { apply (type_drop_oplace_instr _ _ _ vbx (ty_bsize ty) _ (OfTy ty) (const (const True)));
@@ -303,7 +303,7 @@ Section drop_box_glue.
     fn: ["b"] :=
       let: "bx" := Load Na1Ord (ty_mty (box_ty ty)) "b" in
       Newlft;;
-      let: "p" := &ᵘ "bx" in
+      let: "p" := &ᵘ (pe_ptr ((PEVal "bx") .*{𝔄})) in
       let: "f" := fT in
       letcall: "u" := "f" ["p"] in
       Endlft;;
@@ -319,16 +319,16 @@ Section drop_box_glue.
       (λ κ, FPlive ∅ [κ] +[&uniq_droppable{κ} (box_ty ty)]%T ()%T AtomicClosed)
       drop_spec _ [BNamed "b"] _ _ _) as H.
     unlock in H. apply H. clear H.
-    intros κ ϝ k ku wl. destruct wl as [vb []]. simpl_subst.
+    intros κ ϝ k ku wl. destruct wl as [vb []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let.
       { apply (type_udrop_move_instr _ _ _ κ (box_ty ty) vb); solve_typing. }
       { solve_typing. } { reflexivity. }
-      iIntros (vbx). simpl_subst.
+      iIntros (vbx). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { apply tctx_own_to_oplace. }
       tyapply (type_newlft [ϝ]). iIntros (κ').
       tyapply type_let.
-      { apply (type_borrow_droppable_place_instr _ _ _ vbx (ty_bsize ty) PHole κ' ty). }
+      { apply (type_borrow_droppable_place_instr _ _ _ vbx false (ty_bsize ty) PHole κ' ty). }
       { solve_typing. } { reflexivity. }
       iIntros (vp). simpl_subst.
       tyapply type_let. { apply HfT. } { solve_typing. } { reflexivity. }
@@ -367,16 +367,16 @@ Section drop_box_glue.
       (λ κ, FP ∅ +[&uniq_droppable{κ} (box_ty ty)]%T ()%T AtomicClosed)
       drop_spec _ [BNamed "b"] _ _ _) as H.
     unlock in H. apply H. clear H.
-    intros κ ϝ k ku wl. destruct wl as [vb []]. simpl_subst.
+    intros κ ϝ k ku wl. destruct wl as [vb []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let.
       { apply (type_udrop_move_instr _ _ _ κ (box_ty ty) vb); solve_typing. }
       { solve_typing. } { reflexivity. }
-      iIntros (vbx). simpl_subst.
+      iIntros (vbx). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { apply tctx_own_to_oplace. }
       tyapply (type_newlft [ϝ]). iIntros (κ').
       tyapply type_let.
-      { apply (type_borrow_droppable_place_instr _ _ _ vbx (ty_bsize ty) PHole κ' ty). }
+      { apply (type_borrow_droppable_place_instr _ _ _ vbx false (ty_bsize ty) PHole κ' ty). }
       { solve_typing. } { reflexivity. }
       iIntros (vp). simpl_subst.
       tyapply type_let. { apply HfT. } { solve_typing. } { reflexivity. }

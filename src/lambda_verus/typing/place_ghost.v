@@ -116,19 +116,21 @@ Section ghost.
   Lemma vplace_at_own {𝔄} n (lt: lty 𝔄) l bs x₀ ζm D tid v :
     vplace_at (OwnPtrLty n lt) (((l, bs), x₀), ζm) D tid v ⊣⊢
       ⌜lty_wf (OwnPtrLty n lt)⌝ ∗ ∃ d g, ⧖D ∗ ⧗(lty_num_receipts lt 0 0) ∗
-        ⌜v = MLitV (ptr_value l (syn_pmeta x₀))⌝ ∗ ⌜oroot_ok l x₀⌝ ∗ ⌜S d ≤ D ∧ g ≤ D⌝ ∗
+        ⌜v = MLitV (ptr_value l (syn_pmeta x₀))⌝ ∗ ⌜oroot_ok l x₀⌝ ∗ vptr_ok l x₀ ∗ ⌜S d ≤ D ∧ g ≤ D⌝ ∗
         oroot_fr n x₀ l ∗ vroot_bown lt (lty_rfn lt x₀ ζm []) bs d g tid l.
   Proof.
     rewrite /vplace_at. iSplit.
-    - iIntros "($ & ⧖ & ⧗ & %d & %g & -> & %Hvr & %Hle & Fr & Own)".
+    - iIntros "($ & ⧖ & ⧗ & %d & %g & -> & %Hvr & Vp & %Hle & Fr & Own)".
       iDestruct (vroot_bown_grfn_pmeta with "Own") as %Hpm. rewrite /prfn_pmeta in Hpm.
       rewrite (oroot_ok_pmeta l x₀ (prfn_wit (lty_rfn lt x₀ ζm []))) // in Hvr.
       iEval (rewrite (oroot_fr_pmeta n x₀ (prfn_wit (lty_rfn lt x₀ ζm []))) //) in "Fr".
+      iEval (rewrite (vptr_ok_pmeta l (prfn_wit (lty_rfn lt x₀ ζm [])) x₀) //) in "Vp".
       iExists d, g. iFrame. iPureIntro. by rewrite /prfn_pmeta Hpm.
-    - iIntros "($ & %d & %g & ⧖ & ⧗ & -> & %Hvr & %Hle & Fr & Own)".
+    - iIntros "($ & %d & %g & ⧖ & ⧗ & -> & %Hvr & Vp & %Hle & Fr & Own)".
       iDestruct (vroot_bown_grfn_pmeta with "Own") as %Hpm. rewrite /prfn_pmeta in Hpm.
       rewrite -(oroot_ok_pmeta l x₀ (prfn_wit (lty_rfn lt x₀ ζm []))) // in Hvr.
       iEval (rewrite -(oroot_fr_pmeta n x₀ (prfn_wit (lty_rfn lt x₀ ζm []))) //) in "Fr".
+      iEval (rewrite (vptr_ok_pmeta l x₀ (prfn_wit (lty_rfn lt x₀ ζm []))) //) in "Vp".
       iFrame "⧖ ⧗". iExists d, g. iFrame. iPureIntro. by rewrite /prfn_pmeta Hpm.
   Qed.
 

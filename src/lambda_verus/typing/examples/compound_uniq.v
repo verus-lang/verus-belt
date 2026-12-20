@@ -74,7 +74,7 @@ Section compound_uniq.
       (λ v, +[v ◁ᵥ Pt; p ◁ₗ pctx_plug (KP κ) (PL1 α β)])
       (λ post '-[x], post -[pctx_get (KP κ) x.1; x]).
   Proof.
-    apply (type_read_place_instr _ _ _ p (KP κ) (PL1 α β) Pt (lty_rlft (PL1 α β))); [|apply _|].
+    apply (type_read_place_instr _ _ _ p (KP κ) (PL1 α β) Pt (lty_rlft (PL1 α β))); [|apply _|solve_typing|].
     - cbn [pctx_rleaf]. apply (lty_rleaf_shrblk (PL0 β) α); solve_lty_shrin.
     - simpl. solve_typing.
   Qed.
@@ -128,7 +128,7 @@ Section compound_uniq.
       (λ v, +[v ◁ᵥ Qt; p ◁ₗ pctx_plug (KQ κ) (QL1 α β)])
       (λ post '-[x], post -[pctx_get (KQ κ) x.1; x]).
   Proof.
-    apply (type_read_place_instr _ _ _ p (KQ κ) (QL1 α β) Qt (lty_rlft (QL1 α β))); [|apply _|].
+    apply (type_read_place_instr _ _ _ p (KQ κ) (QL1 α β) Qt (lty_rlft (QL1 α β))); [|apply _|solve_typing|].
     - cbn [pctx_rleaf]. apply (lty_rleaf_shrblk (QL0 β) α); solve_lty_shrin.
     - simpl. solve_typing.
   Qed.

@@ -78,15 +78,15 @@ Section union_res_view.
     (Skip;; Skip);;                                              (* *x at a *)
     (Skip;; Skip);;                                              (* ( *x).a at its fields *)
     Newlft;;                                                     (* γ *)
-    let: "r" := &ᵘ (((Load Na1Ord MPtr "x") +ₗ #(union_off UL Ul 0)) +ₗ #(struct_off AL Al 0)) in
+    let: "r" := &ᵘ (pe_ptr ((PEVal "x") .*{uniq_borₛ Uₛ} .*{Uₛ} .[union_off UL Ul 0] .[struct_off AL Al 0])) in
                                                                  (* &mut ( *x).a.0 at γ *)
     (Skip;; Skip;; #☠);;                                         (* resolve x *)
     let: "five" := MLit (VInt 5) in
     Skip;;                                                       (* r as a place *)
-    "r" <-{MInt u32} "five";;                                    (* *r = 5 *)
+    pe_addr ((PEVal "r") .*{intₛ u32}) <-{MInt u32} "five";;     (* *r = 5 *)
     Skip;;                                                       (* resolve r *)
     Endlft;;                                                     (* unblock ( *x).a.0 *)
-    let: "c" := !ᶜ{ty_mty Ut} (Load Na1Ord MPtr "x") in          (* *x *)
+    let: "c" := !ᶜ{ty_mty Ut} (pe_addr ((PEVal "x") .*{uniq_borₛ Uₛ} .*{Uₛ})) in  (* **x *)
     (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "x"]);;   (* drop x *)
     jump: "return" ["c"])%E.
 
@@ -101,7 +101,7 @@ Section union_res_view.
             ((uniq_bor_current (𝔄:=Uₛ) m).2 -!! 0%fin)))] → c.2 -!! 1%fin = None →
           post c mask π)%type.
   Proof.
-    rewrite /unblock_read. simpl_subst.
+    rewrite /unblock_read. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       tyapply type_seq.
@@ -118,7 +118,7 @@ Section union_res_view.
       tyapply (type_newlft [α]). iIntros (γ).
       tylet (apply (type_borrow_place_instr _ _ _ vx (POwn PTR_SIZE (PUniq α (Fa None (F0 (OfTy u32t)))))
           γ u32t); [done|simpl; solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* resolve x *)
       tyseq (eapply (type_resolve_place_instr _ _ _ vx (POwn PTR_SIZE PHole)
           (UniqLty (NU (Some (Pa (UniqBlocked u32t γ) (OfTy u32t))) None) α) _ _ (λ _ _ _ _, True));
@@ -127,7 +127,7 @@ Section union_res_view.
       tyapply type_let.
       { apply (type_val_int_instr u32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (v5). simpl_subst.
+      iIntros (v5). pe_simpl_subst.
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vr γ u32t). }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
@@ -149,10 +149,10 @@ Section union_res_view.
       (* *x: the union read as a whole in the view *)
       tyapply type_let.
       { apply (type_read_place_instr _ _ _ vx (POwn PTR_SIZE (PResUniq α PHole)) NUa Ut (lty_rlft NUa));
-          [|apply _|simpl; solve_typing].
+          [|apply _|solve_typing|simpl; solve_typing].
         apply (lty_rleaf_comp NUa); [done|apply crleaf_NUa]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vc). simpl_subst.
+      iIntros (vc). pe_simpl_subst.
       (* drop x *)
       tyseq (apply (type_drop_oplace_res_instr _ _ _ vx PTR_SIZE (Z.of_nat PTR_SIZE)
           (ResUniqLty NUa α)); [done|done|done|done]).
@@ -209,9 +209,11 @@ Section union_res_view.
     (Skip;; Skip);;                                              (* ( *w).a at its fields *)
     (Skip;; Skip);;                                              (* ( *w).b at its fields *)
     Newlft;;                                                     (* β *)
-    let: "x" := &ˢ (("w" +ₗ #(union_off WL Wl 0)) +ₗ #(struct_off AL Al 0)) in (* &( *w).a.0 at β *)
+    let: "x" := &ˢ (pe_ptr ((PEVal "w") .*{Wₛ} .[union_off WL Wl 0] .[struct_off AL Al 0])) in
+                                                                 (* &( *w).a.0 at β *)
     Newlft;;                                                     (* δ *)
-    let: "y" := &ˢ (("w" +ₗ #(union_off WL Wl 1)) +ₗ #(struct_off BL Bl 0)) in (* &( *w).b.0 at δ *)
+    let: "y" := &ˢ (pe_ptr ((PEVal "w") .*{Wₛ} .[union_off WL Wl 1] .[struct_off BL Bl 0])) in
+                                                                 (* &( *w).b.0 at δ *)
     (Skip;; #☠);;                                                (* w given up *)
     Endlft;;                                                     (* end δ *)
     Endlft;;                                                     (* end β *)
@@ -225,7 +227,7 @@ Section union_res_view.
         (λ post '-[m], λ mask π, upat_p (uniq_bor_current (𝔄:=Wₛ) m).2 = [true; true] ∧
           post -[] mask π)%type.
   Proof.
-    rewrite /giveup_two. simpl_subst.
+    rewrite /giveup_two. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vw α Wt). }
       { solve_typing. } { reflexivity. }
@@ -243,7 +245,7 @@ Section union_res_view.
       tyapply (type_newlft [α]). iIntros (β).
       tylet (apply (type_share_place_instr _ _ _ vw (PUniq α (Wa (Some (Pb (OfTy u16t) (OfTy u16t))) (F0 (OfTy u32t)))) β
           (OfTy u32t) u32t); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
-      iIntros (vx). simpl_subst.
+      iIntros (vx). pe_simpl_subst.
       tyapply (type_newlft [α]). iIntros (δ).
       tyapply type_let.
       { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [at_locₛ (intₛ u16); vplaceₛ (uniq_borₛ Wₛ)])
@@ -254,7 +256,7 @@ Section union_res_view.
             (OfTy u16t) u16t); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]. }
         done. }
       { solve_typing. } { reflexivity. }
-      iIntros (vy). simpl_subst.
+      iIntros (vy). pe_simpl_subst.
       (* give up w: two valid fields of the union are not leaves ([lty_no_opened]) *)
       tyapply type_seq.
       { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [])

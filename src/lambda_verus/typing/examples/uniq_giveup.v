@@ -55,7 +55,7 @@ Section uniq_giveup.
         (subst "return" k (subst "w" vw give_nested))
         (λ post '-[w], λ mask π, post -[] mask π).
   Proof.
-    rewrite /give_nested. simpl_subst.
+    rewrite /give_nested. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq.
       { apply (type_uniq_to_vplace_instr _ _ _ vw α (&uniq{β} St)). }
@@ -72,11 +72,13 @@ Section uniq_giveup.
     intros. done.
   Qed.
 
-  (** The address of [( **w)[i]]: the inner fat pointer is loaded, its address projected out. *)
-  Notation w_elem w i := (Proj 0 (Load Na1Ord fat_mty w) +ₗ i * #(syn_bsize i32ₛ))%E.
+  (** The place [( **w)[i]]: the element at the index [i] of the referent of the inner borrow
+      [*w] (the first element of [( **w)[i..]]); its address for an access ([pe_addr], checked). *)
+  Notation w_elem w i := (PEElem (PESubL (ConstLength 1)
+    (PESubR (VariableLength i) (syn_bsize i32ₛ) ((PEVal w) .*{uniq_borₛ Sₛ} .*{Sₛ})))).
 
-  Lemma Kel_vexpr α β (vw vi: val) : pctx_vexpr (Kel α β vi) vw = w_elem (of_val vw) (of_val vi).
-  Proof. by rewrite /= eval_path_of_val. Qed.
+  Lemma Kel_vexpr α β (vw vi: val) : pctx_vexpr (Kel α β vi) vw = pe_addr (w_elem vw vi).
+  Proof. done. Qed.
 
   (*
   ```
@@ -90,7 +92,7 @@ Section uniq_giveup.
     Seq Skip Skip;;                                             (* *w unfolded *)
     Seq Skip Skip;;                                             (* **w as a slice place *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;             (* its element i *)
-    w_elem "w" "i" <-{MInt i32} "v";;                           (* ( **w)[i] = v *)
+    pe_addr (w_elem "w" "i") <-{MInt i32} "v";;                 (* ( **w)[i] = v *)
     (Skip;; #☠);;                                               (* w given up *)
     jump: "return" [])%E.
 
@@ -103,7 +105,7 @@ Section uniq_giveup.
           (Z.to_nat i < length (uniq_bor_current (𝔄:=Sₛ) (uniq_bor_current (𝔄:=uniq_borₛ Sₛ) w)) ∧
           post -[] mask π)%type).
   Proof.
-    rewrite /set_nested. simpl_subst.
+    rewrite /set_nested. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq.
       { apply (type_uniq_to_vplace_instr _ _ _ vw α (&uniq{β} St)). }
@@ -122,7 +124,7 @@ Section uniq_giveup.
       tyapply type_seq.
       { rewrite -(Kel_vexpr α β).
         eapply (type_write_place_instr _ _ _ vw vv (Kel α β vi) (OfTy i32t) i32t);
-          [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
+          [by apply pctx_wty_same|apply resolve_just|solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       (* give up w: the inner referent is a split slice place *)
       tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vw α (UniqLty (Dsplit (OfTy i32t) vi) β));

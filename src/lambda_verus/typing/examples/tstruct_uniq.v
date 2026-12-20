@@ -48,13 +48,24 @@ Section tstruct_uniq_example.
   Notation Dsplit lel vi := (ConcatLty (SliceLty i32t)
     (ConcatLty (ArrayLty 1 lel) (SliceLty i32t) (ConstLength 1)) (VariableLength (of_val vi))).
 
+  (** The places [s.len] and [s.data[px]] of the referent of the pointer [s] to an [S]. *)
+  Local Notation Sₛ := (tstructₛ S_head ([intₛ usize] ++ [sliceₛ (intₛ i32)])).
+  Notation len_pl s := ((PEVal s) .*{Sₛ} .[S_len_off]).
+  Notation elem_pl s px := (PEElem (PESubL (ConstLength 1)
+    (PESubR px (syn_bsize i32ₛ) ((PEVal s) .*{Sₛ} .[S_data_off; MKLen])))).
+
   Lemma Klen_vexpr α (ld: lty (sliceₛ i32ₛ)) (vs: val) :
-    pctx_vexpr (Klen α ld) vs = BinOp OffsetOp (Proj 0 vs) (MLit (VInt (Z.of_nat S_len_off))).
-  Proof. by rewrite /= S_goffs_len. Qed.
+    pctx_vexpr (Klen α ld) vs = pe_addr (len_pl vs).
+  Proof. by rewrite /pctx_vexpr /= S_goffs_len. Qed.
+  Lemma Klen_vptr α (ld: lty (sliceₛ i32ₛ)) (vs: val) :
+    pctx_vptr (Klen α ld) vs = pe_ptr (len_pl vs).
+  Proof. by rewrite /pctx_vptr /= S_goffs_len. Qed.
   Lemma Kel_vexpr α (lh: lty (intₛ usize)) (vs vi: val) :
-    pctx_vexpr (Kel α lh vi) vs = BinOp OffsetOp (BinOp OffsetOp (Proj 0 vs)
-      (MLit (VInt (Z.of_nat S_data_off)))) (BinOp MultOp vi (MLit (VInt (Z.of_nat (syn_bsize i32ₛ))))).
-  Proof. by rewrite /= S_goffs_data eval_path_of_val. Qed.
+    pctx_vexpr (Kel α lh vi) vs = pe_addr (elem_pl vs (VariableLength vi)).
+  Proof. by rewrite /pctx_vexpr /= S_goffs_data. Qed.
+  Lemma Kel_vptr α (lh: lty (intₛ usize)) (vs vi: val) :
+    pctx_vptr (Kel α lh vi) vs = pe_ptr (elem_pl vs (VariableLength vi)).
+  Proof. by rewrite /pctx_vptr /= S_goffs_data. Qed.
 
   (*
   ```
@@ -74,11 +85,11 @@ Section tstruct_uniq_example.
     let: "s" := MkTuple ["a"; MLit (VInt 3)] in                (* a as &mut S *)
     Skip;; Seq Skip Skip;; Seq Skip Skip;;                      (* s as a place *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;             (* data split at i and 1 *)
-    let: "n" := !ᶜ{MInt usize} (tstruct_field "s" S_len_off) in
-    let: "e" := &ᵘ (tstruct_elem "s" S_data_off "i" (syn_bsize i32ₛ)) in
-    tstruct_field "s" S_len_off <-{MInt usize} "v";;
-    let: "m" := !ᶜ{MInt usize} (tstruct_field "s" S_len_off) in
-    let: "h" := &ᵘ (tstruct_field "s" S_len_off) in
+    let: "n" := !ᶜ{MInt usize} (pe_addr (len_pl "s")) in
+    let: "e" := &ᵘ (pe_ptr (elem_pl "s" (VariableLength "i"))) in
+    pe_addr (len_pl "s") <-{MInt usize} "v";;
+    let: "m" := !ᶜ{MInt usize} (pe_addr (len_pl "s")) in
+    let: "h" := &ᵘ (pe_ptr (len_pl "s")) in
     jump: "return" ["n"; "m"; "h"; "e"])%E.
 
   (** The final value of the old borrow of [type_unsize_uniq_gen_instr] (at [unsize_tail_uniq]
@@ -117,7 +128,7 @@ Section tstruct_uniq_example.
               <[Z.to_nat i := uniq_bor_future e π]> (array_to_list (plast xs) : list Z) →
             post -[phd xs; v; h; e] mask π)%type).
   Proof.
-    rewrite /len_elem /tstruct_field /tstruct_elem. simpl_subst.
+    rewrite /len_elem. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* a as &mut S *)
       tyapply type_let.
@@ -126,7 +137,7 @@ Section tstruct_uniq_example.
           [solve_typing|].
         apply lctx_lft_incl_static. }
       { solve_typing. } { reflexivity. }
-      iIntros (s). simpl_subst.
+      iIntros (s). pe_simpl_subst.
       (* s as a place; its tail split at i and 1 *)
       tyseq (apply (type_uniq_to_vplace_instr _ _ _ s α S_ty)).
       tyseq (apply (type_unfold_vplace_tstruct_instr _ _ _ s S_head (PUniq α PHole) +[usizet] i32t);
@@ -143,16 +154,16 @@ Section tstruct_uniq_example.
       tyapply type_let.
       { rewrite -(Klen_vexpr α (Dsplit (OfTy i32t) vi)).
         apply (type_read_place_instr _ _ _ s (Klen α (Dsplit (OfTy i32t) vi)) (OfTy usizet) usizet static);
-          [by constructor|apply _|solve_typing]. }
+          [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vn). simpl_subst.
+      iIntros (vn). pe_simpl_subst.
       (* let e = &mut s.data[i] *)
       tyapply type_let.
-      { rewrite -(Kel_vexpr α (OfTy usizet)).
+      { rewrite -(Kel_vptr α (OfTy usizet)).
         apply (type_borrow_place_instr _ _ _ s (Kel α (OfTy usizet) vi) α i32t);
           [done|solve_typing|simpl; solve_typing..]. }
       { solve_typing. } { reflexivity. }
-      iIntros (ve). simpl_subst.
+      iIntros (ve). pe_simpl_subst.
       (* s.len = v, while the element is borrowed *)
       tyapply type_seq.
       { rewrite -(Klen_vexpr α (Dsplit (UniqBlocked i32t α) vi)).
@@ -163,16 +174,16 @@ Section tstruct_uniq_example.
       tyapply type_let.
       { rewrite -(Klen_vexpr α (Dsplit (UniqBlocked i32t α) vi)).
         apply (type_read_place_instr _ _ _ s (Klen α (Dsplit (UniqBlocked i32t α) vi)) (OfTy usizet) usizet static);
-          [by constructor|apply _|solve_typing]. }
+          [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vm). simpl_subst.
+      iIntros (vm). pe_simpl_subst.
       (* let h = &mut s.len *)
       tyapply type_let.
-      { rewrite -(Klen_vexpr α (Dsplit (UniqBlocked i32t α) vi)).
+      { rewrite -(Klen_vptr α (Dsplit (UniqBlocked i32t α) vi)).
         apply (type_borrow_place_instr _ _ _ s (Klen α (Dsplit (UniqBlocked i32t α) vi)) α usizet);
           [done|solve_typing|simpl; solve_typing..]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vh). simpl_subst.
+      iIntros (vh). pe_simpl_subst.
       (* give up s with both holes borrowed *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]). eapply (tctx_incl_frame_r +[_] +[] +[_; _; _]).
@@ -209,8 +220,8 @@ Section tstruct_uniq_example.
     let: "s" := MkTuple ["a"; MLit (VInt 3)] in                (* a as &mut S *)
     Skip;; Seq Skip Skip;; Seq Skip Skip;;                      (* s as a place *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;             (* data split at i and 1 *)
-    tstruct_elem "s" S_data_off "i" (syn_bsize i32ₛ) <-{MInt i32} "v";;
-    tstruct_field "s" S_len_off <-{MInt usize} "m";;
+    pe_addr (elem_pl "s" (VariableLength "i")) <-{MInt i32} "v";;
+    pe_addr (len_pl "s") <-{MInt usize} "m";;
     (Skip;; #☠);;                                               (* s given up *)
     jump: "return" [])%E.
 
@@ -231,7 +242,7 @@ Section tstruct_uniq_example.
               <[Z.to_nat i := v]> (array_to_list (plast xs) : list Z) →
             post -[] mask π))%type).
   Proof.
-    rewrite /set_give /tstruct_field /tstruct_elem. simpl_subst.
+    rewrite /set_give. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* a as &mut S *)
       tyapply type_let.
@@ -240,7 +251,7 @@ Section tstruct_uniq_example.
           [solve_typing|].
         apply lctx_lft_incl_static. }
       { solve_typing. } { reflexivity. }
-      iIntros (s). simpl_subst.
+      iIntros (s). pe_simpl_subst.
       (* s as a place; its tail split at i and 1 *)
       tyseq (apply (type_uniq_to_vplace_instr _ _ _ s α S_ty)).
       tyseq (apply (type_unfold_vplace_tstruct_instr _ _ _ s S_head (PUniq α PHole) +[usizet] i32t);
@@ -296,7 +307,7 @@ Section tstruct_uniq_example.
   Definition set_len_give : expr := (
     let: "s" := MkTuple ["a"; MLit (VInt 3)] in                (* a as &mut S *)
     Skip;; Seq Skip Skip;;                                      (* s as a place, its fields *)
-    tstruct_field "s" S_len_off <-{MInt usize} "m";;
+    pe_addr (len_pl "s") <-{MInt usize} "m";;
     (Skip;; #☠);;                                               (* s given up *)
     jump: "return" [])%E.
 
@@ -307,7 +318,7 @@ Section tstruct_uniq_example.
         (subst "return" k (subst "a" va (subst "m" vm set_len_give)))
         (λ post '-[a; m], λ mask π, post -[] mask π).
   Proof.
-    rewrite /set_len_give /tstruct_field. simpl_subst.
+    rewrite /set_len_give. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let.
       { apply (type_unsize_uniq_gen_instr α S3_ty S_ty 3 _ _ _ _ _ (UnsizeUniq0:=unsize_tail_uniq S_head
@@ -315,7 +326,7 @@ Section tstruct_uniq_example.
           [solve_typing|].
         apply lctx_lft_incl_static. }
       { solve_typing. } { reflexivity. }
-      iIntros (s). simpl_subst.
+      iIntros (s). pe_simpl_subst.
       tyseq (apply (type_uniq_to_vplace_instr _ _ _ s α S_ty)).
       tyseq (apply (type_unfold_vplace_tstruct_instr _ _ _ s S_head (PUniq α PHole) +[usizet] i32t);
           [by eexists|solve_typing]).

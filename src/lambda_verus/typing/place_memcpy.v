@@ -157,13 +157,15 @@ End memcopy_frz.
 Section memcpy.
   Context `{!typeG Σ}.
 
-  (** Copying the bytes of a readable [Copy] leaf into a writable place. *)
+  (** Copying the bytes of a readable [Copy] leaf into a writable place; the lifetimes of
+      its type are alive. *)
   Lemma type_memcpy_copy_place_instr {𝔅d 𝔄d 𝔅 𝔄 𝔄d'} E L I pd ps (Kd: pctx 𝔅d 𝔄d)
       `{!PctxNoShr Kd} `{!PctxVRoot Kd} (ltd: lty 𝔅d) (Kd': pctx 𝔅 𝔄d') fd Φ
       (Ks: pctx 𝔅 𝔄) `{!PctxVRoot Ks} (lt: lty 𝔅) (ty: type 𝔅) κs :
     pctx_wty Kd ltd ty Kd' fd → lty_wres E L ltd Φ →
     lctx_lft_alive E L (pctx_lft Kd) →
-    pctx_rleaf Ks lt ty κs → Copy ty → lctx_lft_alive E L (pctx_lft Ks ⊓ κs) →
+    pctx_rleaf Ks lt ty κs → Copy ty → lctx_lft_alive E L (ty_lft ty) →
+    lctx_lft_alive E L (pctx_lft Ks ⊓ κs) →
     typed_instr E L I +[pd ◁ₗ pctx_plug Kd ltd; ps ◁ₗ pctx_plug Ks lt]
       (pctx_vexpr Kd pd <-ᵇ{(ty_mty ty)} pctx_vexpr Ks ps)
       (λ _, +[pd ◁ₗ pctx_plug Kd' (OfTy ty); ps ◁ₗ pctx_plug Ks lt])
@@ -171,7 +173,7 @@ Section memcpy.
         ∀ fb, syn_vfbytes_ok (pctx_get Ks xs.1) fb →
         post -[(pctx_bset Kd' (fd xd.1 (pctx_get Ks xs.1)) 0 fb, xd.2); xs] mask π).
   Proof.
-    intros Hw Rslv Alvd Hl Hcopy0 Alvs. assert (NoCell 𝔅) by exact (copy_nocell ty).
+    intros Hw Rslv Alvd Hl Hcopy0 _ Alvs. assert (NoCell 𝔅) by exact (copy_nocell ty).
     iIntros (tid post mask iκs [xd [xs []]])
       "#LFT #LCNT #TIME #PROPH #UNIQ #E L I (Td & Ts & _) Obs".
     destruct xd as [xd₀ ζd]. destruct xs as [xs₀ ζs]. rewrite /memcpy.
@@ -265,12 +267,13 @@ Section memcpy.
       ([PctxMovable], as [type_move_place_instr]: an owned path, or the contents of an opened
       node below unique borrows) into a writable place; the source becomes moved-out
       ([Moved ty]). The destination gets the frozen bytes of the source, which the nearest box
-      above the source records ([pctx_bget]). *)
+      above the source records ([pctx_bget]). The lifetimes of the type of the source are
+      alive. *)
   Lemma type_memcpy_move_place_instr {𝔅d 𝔄d 𝔅 𝔄 𝔄d'} `{!Sized 𝔅} E L I pd ps (Kd: pctx 𝔅d 𝔄d)
       `{!PctxNoShr Kd} `{!PctxVRoot Kd} (ltd: lty 𝔅d) (Kd': pctx 𝔅 𝔄d') fd Φ
       (Ks: pctx 𝔅 𝔄) `{!PctxVRoot Ks} `{!PctxMovable Ks} `{!PctxMoveOk Ks} (ty: type 𝔅) :
     pctx_wty Kd ltd ty Kd' fd → lty_wres E L ltd Φ →
-    lctx_lft_alive E L (pctx_lft Kd) →
+    lctx_lft_alive E L (pctx_lft Kd) → lctx_lft_alive E L (ty_lft ty) →
     typed_instr E L I +[pd ◁ₗ pctx_plug Kd ltd; ps ◁ₗ pctx_plug Ks (OfTy ty)]
       (pctx_vexpr Kd pd <-ᵇ{(ty_mty ty)} pctx_vexpr Ks ps)
       (λ _, +[pd ◁ₗ pctx_plug Kd' (OfTy ty); ps ◁ₗ pctx_plug Ks (Moved ty)])
@@ -279,7 +282,7 @@ Section memcpy.
         (∀ fb'', pctx_bget Ks (syn_bsize 𝔅) xs.1 = Some fb'' → fb = fb'') →
         post -[(pctx_bset Kd' (fd xd.1 (pctx_get Ks xs.1)) 0 fb, xd.2); xs] mask π).
   Proof.
-    intros Hw Rslv Alvd. have [? Hto] := pctx_movable_wf_to Ks ty _.
+    intros Hw Rslv Alvd _. have [? Hto] := pctx_movable_wf_to Ks ty _.
     iIntros (tid post mask iκs [xd [xs []]])
       "#LFT #LCNT #TIME #PROPH #UNIQ #E L I (Td & Ts & _) Obs".
     destruct xd as [xd₀ ζd]. destruct xs as [xs₀ ζs]. rewrite /memcpy.

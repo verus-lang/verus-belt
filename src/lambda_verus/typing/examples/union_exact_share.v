@@ -73,9 +73,9 @@ Section union_exact_share.
     (Skip;; Skip);;                                              (* v at x, y *)
     (Skip;; Skip);;                                              (* v.x at its fields *)
     Newlft;;                                                     (* α *)
-    let: "x0" := &ˢ (("v" +ₗ #(union_off VL Vl 0)) +ₗ #(struct_off XL Xl 0)) in (* &v.x.0 at α *)
+    let: "x0" := &ˢ (pe_ptr ((PEVal "v") .*{Vₛ} .[union_off VL Vl 0] .[struct_off XL Xl 0])) in (* &v.x.0 at α *)
     Newlft;;                                                     (* β *)
-    let: "r" := skips 4 (&ˢ "v") in                              (* &*v at β *)
+    let: "r" := skips 4 (&ˢ (pe_ptr ((PEVal "v") .*{Vₛ}))) in                              (* &*v at β *)
     Endlft;;                                                     (* end β *)
     Endlft;;                                                     (* end α *)
     (Skip;; Skip);;                                              (* fold v.x *)
@@ -90,7 +90,7 @@ Section union_exact_share.
         (subst "return" k (subst "v" vv share_v))
         (λ post '-[v], λ mask π, upat_p v.2.2 = [true; true] ∧ ∀ v', post v' mask π)%type.
   Proof.
-    rewrite /share_v. simpl_subst.
+    rewrite /share_v. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       (* (U) at x, y *)
@@ -105,7 +105,7 @@ Section union_exact_share.
       (* &v.x.0 at α *)
       tylet (apply (type_share_place_instr _ _ _ vv (POwn 4 (Vx (Some (OfTy u32t)) (F0 (OfTy u16t)))) α
           (OfTy u16t) u16t); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
-      iIntros (vx0). simpl_subst.
+      iIntros (vx0). pe_simpl_subst.
       tyapply (type_newlft [α]). iIntros (β).
       (* &*v at β: the unfolded union as a whole, exactly *)
       tyapply type_let.
@@ -119,7 +119,7 @@ Section union_exact_share.
           - cbn [lty_shr_bor_ok hcmap foldr]. split_and?; try exact I; solve_typing. }
         done. }
       { solve_typing. } { reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* end β *)
       tyapply (type_endlft _ _ _ _ β).
       { solve_typing. }
@@ -175,13 +175,13 @@ Section union_exact_share.
     (Skip;; Skip);;                                              (* u.a at x, y *)
     (Skip;; Skip);;                                              (* u.a.x at its fields *)
     Newlft;;                                                     (* α *)
-    let: "x0" := &ˢ ((("u" +ₗ #(union_off UL Ul 0)) +ₗ #(union_off VL Vl 0)) +ₗ #(struct_off XL Xl 0)) in
+    let: "x0" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0] .[union_off VL Vl 0] .[struct_off XL Xl 0])) in
                                                                  (* &u.a.x.0 at α *)
     Newlft;;                                                     (* β *)
-    let: "r" := skips 4 (&ˢ ("u" +ₗ #(union_off UL Ul 0))) in   (* &u.a at β *)
+    let: "r" := skips 4 (&ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0]))) in   (* &u.a at β *)
     Endlft;;                                                     (* end β *)
     Newlft;;                                                     (* δ *)
-    let: "r2" := skips 6 (&ˢ "u") in                             (* &*u at δ *)
+    let: "r2" := skips 6 (&ˢ (pe_ptr ((PEVal "u") .*{Uₛ}))) in                             (* &*u at δ *)
     Endlft;;                                                     (* end δ *)
     Endlft;;                                                     (* end α *)
     (Skip;; Skip);;                                              (* fold u.a.x *)
@@ -198,7 +198,7 @@ Section union_exact_share.
         (λ post '-[u], λ mask π, (∃ a b, u.2.2 = -[Some a; Some b] ∧ upat_p a.2 = [true; true]) ∧
           ∀ u', post u' mask π)%type.
   Proof.
-    rewrite /share_u. simpl_subst.
+    rewrite /share_u. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       (* (U) at a, b *)
@@ -218,7 +218,7 @@ Section union_exact_share.
       tylet (apply (type_share_place_instr _ _ _ vu
           (POwn 4 (Fa (Some (OfTy u32t)) (Vx (Some (OfTy u32t)) (F0 (OfTy u16t))))) α
           (OfTy u16t) u16t); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
-      iIntros (vx0). simpl_subst.
+      iIntros (vx0). pe_simpl_subst.
       tyapply (type_newlft [α]). iIntros (β).
       (* &u.a at β: the inner unfolded union as a whole, exactly, below the outer node *)
       tyapply type_let.
@@ -232,7 +232,7 @@ Section union_exact_share.
           - cbn [lty_shr_bor_ok hcmap foldr]. split_and?; try exact I; solve_typing. }
         done. }
       { solve_typing. } { reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* end β *)
       tyapply (type_endlft _ _ _ _ β).
       { solve_typing. }
@@ -256,7 +256,7 @@ Section union_exact_share.
           - cbn [lty_shr_bor_ok hcmap foldr]. split_and?; try exact I; solve_typing. }
         done. }
       { solve_typing. } { reflexivity. }
-      iIntros (vr2). simpl_subst.
+      iIntros (vr2). pe_simpl_subst.
       (* end δ *)
       tyapply (type_endlft _ _ _ _ δ).
       { solve_typing. }

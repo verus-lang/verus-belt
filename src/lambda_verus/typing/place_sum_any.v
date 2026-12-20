@@ -173,7 +173,7 @@ Section sum_any.
     tctx_elt_interp tid (p ◁ₗown{n} pctx_plug K lt') x ∗ ⧗k'.
   Proof.
     intros Hh Hto Hf Hnb Hx Hown. destruct x as [[[l bs] x₀] ζm].
-    iIntros "⧗k T". iDestruct "T" as (v Hp Hwf D d g) "(⧖ & ⧗ & -> & %Hvr & %Hle & Fr & Own)".
+    iIntros "⧗k T". iDestruct "T" as (v Hp Hwf D d g) "(⧖ & ⧗ & -> & %Hvr & Vp & %Hle & Fr & Own)".
     have ? : PctxSwf K.
     { apply (pctx_swf_of_wf (POwn n K) lt); [|done].
       have [Hs|Hs] : lty_snode lt ∨ ¬ lty_snode lt by destruct lt; simpl; tauto.
@@ -205,7 +205,7 @@ Section sum_any.
     iModIntro. rewrite /tctx_elt_interp. iExists _. iSplit; [done|].
     iSplit; [iPureIntro; by apply (lty_wf_plug_to (POwn n K) lt lt')|]. iExists D, d, g.
     iFrame "⧖ ⧗ Fr".
-    iSplit; [done|]. iSplit; [done|]. iSplit; [done|].
+    iSplit; [done|]. iSplit; [done|]. iSplit; [done|]. iSplit; [done|].
     rewrite !lty_rfn_plug.
     iApply (vroot_bown_gplug_close with "H"); [apply lty_rfn_lshape|]. rewrite Hpm'. iFrame.
   Qed.

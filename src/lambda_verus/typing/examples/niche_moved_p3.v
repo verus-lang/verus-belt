@@ -80,8 +80,9 @@ Section niche_moved_joins.
     intros post [x []] mask π Hπ y. by split.
   Qed.
 
+  (* The payload of [Some] of the local [e] (at [vx]). *)
   Local Definition K1 n : pctx (boxₛ (intₛ i32)) (boxₛ (enumₛ NL El)) :=
-    POwn n (PSum NL tyl 1%fin bw PHole).
+    PLocal n (PSum NL tyl 1%fin bw PHole).
 
   (*
   ```
@@ -91,9 +92,9 @@ Section niche_moved_joins.
   *)
   Definition niche_move_drop (m: mty) (n: nat) (kn ku vx: val) : expr := (
     letcont: "k" [] := elaborated_drop tree vx kn ku in
-    case: GetDiscr m (pctx_expr (PHole (𝔅:=enumₛ NL El)) vx) of
+    case: GetDiscr m (pe_addr (PEAt vx)) of
       [ jump: "k" [];
-        let: "x" := !ᵐ{ty_mty boxt} (pctx_vexpr (K1 n) vx) in jump: "k" [] ])%E.
+        let: "x" := !ᵐ{ty_mty boxt} (pe_addr ((PEAt vx) .as[1] .[enum_off NL El 1])) in jump: "k" [] ])%E.
 
   Lemma niche_move_drop_type ϝ n (kn ku vx: val) :
     let I := InvCtx [] ϝ AtomicClosed in
@@ -115,23 +116,21 @@ Section niche_moved_joins.
        CSig [ϝ ⊑ₗ []] I (λ _: vec val 0, +[vx ◁ₗown{n} SumLty NL tyl 1%fin (lts +!! 1%fin)])
          (λ (post: pred' (~~ unitₛ)) _, λ mask π, post tt mask π)]).
     all: try (apply is_closed_nil_weaken; exact Hc).
-    all: try (rewrite /Closed /=; repeat (apply andb_True; split); try done;
-      apply is_closed_nil_weaken; first [apply pctx_expr_closed, is_closed_of_val
-        |apply pctx_vexpr_closed, is_closed_of_val|apply is_closed_of_val]).
+    all: try solve_closed_pe.
     2: { simpl. iSplit; [|iSplit; [|done]]; iIntros (k v); inv_vec v;
         change (subst_v [] [#] ?e) with e; rewrite /subst' is_closed_nil_subst; try exact Hc;
         iApply niche_move_drop_body. }
-    iIntros (k). simpl_subst. rewrite Hm.
+    iIntros (k). pe_simpl_subst. rewrite Hm.
     tyapply typed_body_impl; last first.
-    { iApply (type_case_vplace_deep _ _ _ _ vx (POwn n PHole) tyl +[] _ _ -[_; _]);
+    { iApply (type_case_vplace_deep _ _ _ _ vx (PLocal n PHole) tyl +[] _ _ -[_; _]);
         [simpl; solve_typing|].
     iSplitL; [|iSplitL; [|done]].
     - (* None *)
       simpl. jump_sig 0%nat.
     - (* Some(b): the box moved out *)
-      tyapply type_let; [apply (type_move_place_instr _ _ _ vx (K1 n) boxt)|solve_typing
+      tyapply type_let; [apply (type_move_place_instr _ _ _ vx (K1 n) boxt); solve_typing|solve_typing
         |simpl; reflexivity|].
-      iIntros (vb). simpl_subst.
+      iIntros (vb). pe_simpl_subst.
       jump_sig 1%nat with apply resolve_tctx_just. }
     intros post [[[[l bs] x0] ζm] []] mask π Hπ. by destruct x0 as [a|[a|[]]].
   Qed.

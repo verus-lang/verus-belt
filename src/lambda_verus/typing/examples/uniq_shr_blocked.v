@@ -46,9 +46,9 @@ Section uniq_shr_blocked.
   Definition read_while_shared : expr := (
     Skip;;                                                       (* s as a place *)
     Newlft;;                                                     (* β *)
-    let: "r" := &ˢ "s" in                                        (* &*s *)
-    let: "r2" := &ˢ "s" in                                       (* &*s again *)
-    let: "b" := !ᶜ{MInt i32} "s" in                              (* *s *)
+    let: "r" := &ˢ (pe_ptr ((PEVal "s") .*{i32ₛ})) in             (* &*s *)
+    let: "r2" := &ˢ (pe_ptr ((PEVal "s") .*{i32ₛ})) in            (* &*s again *)
+    let: "b" := !ᶜ{MInt i32} (pe_addr ((PEVal "s") .*{i32ₛ})) in  (* *s *)
     let: "c" := Load Na1Ord (MInt i32) "r2" in                   (* *r2 *)
     Skip;; Skip;;                                                (* drop r, r2 *)
     Endlft;;                                                     (* end β: unblock *s *)
@@ -67,7 +67,7 @@ Section uniq_shr_blocked.
             uniq_bor_current s' = x → uniq_bor_future s' π = uniq_bor_future s π →
             post -[s'; x; x] mask π) : Prop).
   Proof.
-    rewrite /read_while_shared. simpl_subst.
+    rewrite /read_while_shared. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs κ i32t). }
       { solve_typing. } { reflexivity. }
@@ -75,7 +75,7 @@ Section uniq_shr_blocked.
       (* &*s: the whole referent becomes shared-blocked at β *)
       tylet (apply (type_share_place_instr _ _ _ vs (PUniq κ PHole) β (OfTy i32t) i32t
           (ShrBlocked (OfTy i32t) β)); [done|by constructor; solve_typing|solve_typing|solve_typing]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* &*s again: a re-share of the shared-blocked referent *)
       tyapply type_let.
       { eapply (typed_instr_tr_impl _ _ _ _ _ _ _
@@ -87,14 +87,14 @@ Section uniq_shr_blocked.
             (ShrBlocked (OfTy i32t) β)); [done|by apply lty_sleaf_shrblk_ofty; solve_typing|solve_typing|solve_typing]. }
         intros ? [? []] ?? H. exact H. }
       { solve_typing. } { reflexivity. }
-      iIntros (vr2). simpl_subst.
+      iIntros (vr2). pe_simpl_subst.
       (* *s, while shared *)
       tylet (apply (type_read_place_instr _ _ _ vs (PUniq κ PHole) (ShrBlocked (OfTy i32t) β) i32t β);
-          [by constructor|apply _|solve_typing]).
-      iIntros (vb). simpl_subst.
+          [by constructor|apply _|solve_typing|solve_typing]).
+      iIntros (vb). pe_simpl_subst.
       (* *r2 *)
       tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing]).
-      iIntros (vc). simpl_subst.
+      iIntros (vc). pe_simpl_subst.
       (* drop r, r2 *)
       tyapply type_seq. { apply (type_resolve_val_instr vr (&shr{β} i32t)). apply resolve_just. }
       { solve_typing. } { reflexivity. }
@@ -125,10 +125,13 @@ Section uniq_shr_blocked.
     (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t) (ConstLength 1))
     (VariableLength (of_val vi)))).
 
-  Lemma Kel_vexpr κ (vs vi: val) :
-    pctx_vexpr (Kel κ vi) vs =
-      BinOp OffsetOp (Proj 0 vs) (BinOp MultOp vi (MLit (VInt (Z.of_nat (syn_bsize i32ₛ))))).
-  Proof. by rewrite /= eval_path_of_val. Qed.
+  (** The place [s[i]]: the element at the index [i] of the referent of [s] (the first element
+      of [s[i..]]); its address for an access ([pe_addr], checked). *)
+  Notation elem s i := (PEElem (PESubL (ConstLength 1)
+    (PESubR (VariableLength i) (syn_bsize i32ₛ) ((PEVal s) .*{sliceₛ i32ₛ})))).
+
+  Lemma Kel_vexpr κ (vs vi: val) : pctx_vexpr (Kel κ vi) vs = pe_addr (elem vs vi).
+  Proof. done. Qed.
 
   Definition ret_sn : predl_trans' [uniq_borₛ (sliceₛ i32ₛ); intₛ usize]
       (Π! [uniq_borₛ (sliceₛ i32ₛ); intₛ usize]) :=
@@ -146,13 +149,13 @@ Section uniq_shr_blocked.
   Definition len_then_write : expr := (
     Skip;;                                                       (* s as a place *)
     Newlft;;                                                     (* β *)
-    let: "r" := &ˢ "s" in                                        (* &*s: the fat pointer s *)
+    let: "r" := &ˢ (pe_ptr ((PEVal "s") .*{sliceₛ i32ₛ})) in      (* &*s: the fat pointer s *)
     let: "n" := Proj 1 "r" in                                    (* r.len() *)
     Skip;;                                                       (* drop r *)
     Endlft;;                                                     (* end β: unblock *s *)
     Skip;;                                                       (* s as a slice place *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;              (* its element i *)
-    slice_elem "s" "i" (syn_bsize i32ₛ) <-{MInt i32} "v";;       (* s[i] = v *)
+    pe_addr (elem "s" "i") <-{MInt i32} "v";;                    (* s[i] = v *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;              (* fold the slice place *)
     Skip;;                                                       (* s as a borrow *)
     jump: "return" ["s"; "n"])%E.
@@ -171,7 +174,7 @@ Section uniq_shr_blocked.
             uniq_bor_future s' π = uniq_bor_future s π →
             post -[s'; Z.of_nat (length x)] mask π) : Prop).
   Proof.
-    rewrite /len_then_write /slice_elem. simpl_subst.
+    rewrite /len_then_write. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs κ (slice_ty i32t)). }
       { solve_typing. } { reflexivity. }
@@ -189,11 +192,11 @@ Section uniq_shr_blocked.
              by constructor; solve_typing|solve_typing|solve_typing]. }
         intros ? [? []] ?? H. exact H. }
       { solve_typing. } { reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* r.len() *)
       tyapply type_let. { apply (type_slice_len_instr β i32t vr). }
       { solve_typing. } { reflexivity. }
-      iIntros (vn). simpl_subst.
+      iIntros (vn). pe_simpl_subst.
       (* drop r *)
       tyapply type_seq. { apply (type_resolve_val_instr vr (&shr{β} (slice_ty i32t))). apply resolve_just. }
       { solve_typing. } { reflexivity. }
@@ -219,7 +222,7 @@ Section uniq_shr_blocked.
       tyapply type_seq.
       { rewrite -(Kel_vexpr κ vs vi).
         eapply (type_write_place_instr _ _ _ vs vv (Kel κ vi) (OfTy i32t) i32t);
-          [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
+          [by apply pctx_wty_same|apply resolve_just|solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       (* fold the slice place back; s as a borrow *)
       tyseq (apply (type_vplace_slice_array_to_subslice_instr _ _ _ vs (PUniq κ PHole) (Ks2 vi) i32t 1);
@@ -255,7 +258,7 @@ Section uniq_shr_blocked.
   Lemma share_slice_whole_index ϝ α β I (vp vi: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []; β ⊑ₗ [α]] I
       +[vp ◁ₗown{16} UniqLty (OfTy (slice_ty i32t)) α; vi ◁ᵥ int_ty usize]
-      (Skip;; &ˢ (pe_ptr (proj_place (POwn 16 (PUniq α PHole))
+      (Skip;; &ˢ (pe_ptr (proj_place (PLocal 16 (PUniq α PHole))
         (Kidx i32t (VariableLength vi) inhabitant PHole) vp)))
       (λ v, +[v ◁ᵥ &shr{β} i32t; vp ◁ₗown{16} UniqLty (ShrBlocked (OfTy (slice_ty i32t)) β) α;
         vi ◁ᵥ int_ty usize])
@@ -263,7 +266,7 @@ Section uniq_shr_blocked.
         ∀ l, post -[(l, uniq_bor_current (𝔄:=sliceₛ i32ₛ) x.1.2 !!! Z.to_nat i); x; i] mask π).
   Proof.
     eapply typed_instr_tr_eq.
-    { eapply (type_share_proj_instr _ _ _ vp (POwn 16 (PUniq α PHole)) β
+    { eapply (type_share_proj_instr _ _ _ vp (PLocal 16 (PUniq α PHole)) β
         (OfTy (slice_ty i32t)) (ShrBlocked (OfTy (slice_ty i32t)) β) [PjIndex vi] (slice_ty i32t));
         [solve_proj_ctx|done|done|simpl; constructor; solve_typing|
          simpl; solve_typing|simpl; solve_typing|

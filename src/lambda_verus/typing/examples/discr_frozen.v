@@ -52,11 +52,13 @@ Section discr_frozen.
   *)
   Definition get_or_zero2_pb : expr := (
     ReBor;;                                                    (* unfold *b *)
-    case: (GetDiscr (syn_mty opt2_i32ₛ) (Load Na1Ord MPtr "b")) of
+    case: (GetDiscr (syn_mty opt2_i32ₛ)
+      (pe_addr ((PEVal (Load Na1Ord MPtr (pe_addr (PEAt "b")))) .*{opt2_i32ₛ}))) of
     [ (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "b"]);;       (* None: drop b *)
       let: "z" := MLit (VInt 0) in
       jump: "return" ["z"];
-      let: "v" := !ᶜ{MInt i32} ((Load Na1Ord MPtr "b") +ₗ #(enum_off OL2 Ol 1)) in
+      let: "v" := !ᶜ{MInt i32}
+        (pe_addr ((PEVal "b") .*{at_locₛ opt2_i32ₛ} .*{opt2_i32ₛ} .as[1] .[enum_off OL2 Ol 1])) in
       (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "b"]);;       (* Some(v): drop b *)
       jump: "return" ["v"]])%E.
 
@@ -71,7 +73,7 @@ Section discr_frozen.
         +[vb ◁ᵥ own_ty PTR_SIZE (&shr{α} opt2_i32)]
         (subst "return" k (subst "b" vb get_or_zero2_pb)) get_or_zero2_pb_spec.
   Proof.
-    rewrite /get_or_zero2_pb. simpl_subst.
+    rewrite /get_or_zero2_pb. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       (* unfold *b *)
@@ -90,15 +92,15 @@ Section discr_frozen.
         { solve_typing. } { simpl. reflexivity. }
         tyapply type_let. { by apply (type_val_int_instr i32 0). }
         { solve_typing. } { reflexivity. }
-        iIntros (vz). simpl_subst.
+        iIntros (vz). pe_simpl_subst.
         ty_jump_ret.
       - (* Some(v): read v *)
         tyapply type_let.
         { apply (type_read_place_instr _ _ _ vb
             (POwn PTR_SIZE (PShr α (PSum OL2 +[(); i32t]%T 1%fin 0%Z PHole))) (OfTy i32t) i32t static);
-            [by split|apply _|solve_typing]. }
+            [by split|apply _|solve_typing|solve_typing]. }
         { solve_typing. } { simpl. reflexivity. }
-        iIntros (vv). simpl_subst.
+        iIntros (vv). pe_simpl_subst.
         tyapply type_seq.
         { apply (type_drop_oplace_deep_instr _ _ _ vb PTR_SIZE (Z.of_nat PTR_SIZE)
             (ShrLty (SumLty OL2 +[(); i32t]%T 1%fin (OfTy i32t)) α)); [done|done|done|done|].
@@ -125,10 +127,10 @@ Section discr_frozen.
   *)
   Definition pcell_goz2_b : expr := (
     let: "r" := PCellBorrow ["c"; "perm"] in
-    case: (GetDiscr (syn_mty opt2_i32ₛ) "r") of
+    case: (GetDiscr (syn_mty opt2_i32ₛ) (pe_addr ((PEVal "r") .*{opt2_i32ₛ}))) of
     [ let: "z" := MLit (VInt 0) in
       jump: "return" ["z"];
-      let: "v" := !ᶜ{MInt i32} ("r" +ₗ #(enum_off OL2 Ol 1)) in
+      let: "v" := !ᶜ{MInt i32} (pe_addr ((PEVal "r") .*{opt2_i32ₛ} .as[1] .[enum_off OL2 Ol 1])) in
       jump: "return" ["v"]])%E.
 
   Definition pcell_goz2_spec : predl_trans'
@@ -144,13 +146,13 @@ Section discr_frozen.
         +[vc ◁ᵥ &shr{α} (pcell_ty (syn_wlm opt2_i32ₛ)); vp ◁ᵥ &shr{α} (cell_points_to_ty opt2_i32)]
         (subst "return" k (subst "perm" vp (subst "c" vc pcell_goz2_b))) pcell_goz2_spec.
   Proof.
-    rewrite /pcell_goz2_b. simpl_subst.
+    rewrite /pcell_goz2_b. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* r = c.borrow(perm): a shared reference to the frozen contents *)
       tyapply type_let.
       { apply (type_pcell_borrow_instr α opt2_i32 vc vp). solve_typing. }
       { solve_typing. } { reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_ty_to_vplace|]. apply tctx_vplace_unfold_shr. }
       (* match *r: two reads of the discriminator, at the root *)
@@ -161,15 +163,15 @@ Section discr_frozen.
         tyapply typed_body_tctx_incl. { apply tctx_drop_vplace_shr. }
         tyapply type_let. { by apply (type_val_int_instr i32 0). }
         { solve_typing. } { reflexivity. }
-        iIntros (vz). simpl_subst.
+        iIntros (vz). pe_simpl_subst.
         ty_jump_ret.
       - (* Some(v): read v *)
         tyapply type_let.
         { apply (type_read_place_instr _ _ _ vr
             (PShr α (PSum OL2 +[(); i32t]%T 1%fin 0%Z PHole)) (OfTy i32t) i32t static);
-            [by split|apply _|solve_typing]. }
+            [by split|apply _|solve_typing|solve_typing]. }
         { solve_typing. } { simpl. reflexivity. }
-        iIntros (vv). simpl_subst.
+        iIntros (vv). pe_simpl_subst.
         tyapply typed_body_tctx_incl. { eapply tctx_incl_tail. apply tctx_drop_vplace_shr. }
         ty_jump_ret.
     }

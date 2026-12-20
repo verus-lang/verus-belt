@@ -147,7 +147,7 @@ Section typing.
     iApply (wp_persistent_time_receipt with "TIME Hd'"); [done|].
     iIntros "£ #Hd''".
     destruct d' as [|d']; [done|].
-    iDestruct "Hshr" as "(_ & _ & [%Hvr' #Hshr0])". simpl.
+    iDestruct "Hshr" as "(_ & _ & _ & %Hvr' & #Vp & #Hshr0)". simpl.
     rewrite ty_vvalid_sized in Hvr'.
     iDestruct (lc_weaken 1 with "£") as "£"; [rewrite /advance_credits; lia|].
     iMod (lc_fupd_elim_later with "£ Hshr0") as "Hshr1".
@@ -157,7 +157,7 @@ Section typing.
     iExists -[(l, x)]. iSplitL.
     - iSplit; [|done]. rewrite tctx_val_val. iExists (S (S (S d''))).
       iSplit; [iPureIntro; by eapply syn_val_at_loc_valid|].
-      iFrame "Hd''". simpl. iSplit; [by rewrite ty_vvalid_sized|]. iSplit.
+      iFrame "Hd'' Vp". simpl. iSplit; [by rewrite ty_vvalid_sized|]. iSplit.
       + rewrite /shr_ty_own. iApply (vbytes_grd_later_mono with "Hpt"). lia.
       + iApply (ty_shr_depth_mono with "Hshr"); lia.
     - iApply (proph_obs_impl with "Obs"). by intros π' [_ Hpost].
@@ -180,7 +180,7 @@ Section typing.
     destruct u as [[[[[c [[l' bs] x]] ξi] d] g] ξidx].
     iDestruct (tctx_val_elim with "Hptr") as (vp Hp w d0 [-> Hw]) "[_ _]". inv_ptr_val Hw.
     iDestruct (tctx_val_elim with "Hperm") as (vq Hq w' d'' [-> _]) "[#Hd' Huniq]".
-    iDestruct "Huniq" as "[#Incl [_ [%Hineq UniqBody]]]".
+    iDestruct "Huniq" as "(#Incl & _ & _ & %Hineq & UniqBody)".
     rewrite /PPtrMutBorrow.
     wp_bind ptr. iApply wp_wand; [by iApply wp_eval_path|]. iIntros (? ->).
     wp_bind perm_ref. iApply wp_wand; [by iApply wp_eval_path|]. iIntros (? ->).
@@ -200,8 +200,8 @@ Section typing.
     iMod (uniq_body_transform_bytes (points_to_ty ty) ty ((l, bs), x) x d g ξi ξidx κ tid c l _ _
       (λ (y: ~~𝔄) fbs, (((l, fbs), y) : ~~(trackedₛ (boxₛ 𝔄))))
       (λ (v: 𝔄) fbs, (((l, fbs), v) : trackedₛ (boxₛ 𝔄))) (λ _, []) (λ d g, (S d, g))
-      (λ fbs fw' fw, rfbytes_at ty (syn_pmeta x) l fw' fbs ∗ ⌜fw = FVTuple []⌝)%I
-      with "LFT PROPH UNIQ Incl [] [⧗' £1'] HguardsK H1 £f [UniqBody]") as (ζi ζidx) "[#Obs2 [UniqBody H1]]".
+      (λ fbs fw' fw, rfbytes_at ty (syn_pmeta x) l fw' fbs ∗ ⌜fw = FVTuple []⌝)%I (vptr_ok l x)
+      with "LFT PROPH UNIQ Incl [] [⧗' £1'] HguardsK H1 £f [UniqBody]") as (ζi ζidx) "(#Vp & #Obs2 & UniqBody & H1)".
     { by exists snd. }
     { done. }
     { set_solver. }
@@ -210,8 +210,8 @@ Section typing.
     { iIntros "[gho _]".
       iMod (lc_fupd_elim_later with "£1' gho") as "gho".
       destruct d as [|d]; [done|].
-      iDestruct "gho" as "[pt [free gho]]".
-      iModIntro.
+      iDestruct "gho" as "[pt [(free & %Hfv & #Vp) gho]]".
+      iModIntro. iFrame "Vp".
       iDestruct (ty_gho_own_depth_mono _ _ _ (S d) g with "gho") as "[gho _]". { lia. } { lia. }
       iFrame "gho". rewrite /rbytes /=. iSplitL "pt"; [by iApply vbytes_frz_own|]. iSplitL "⧗'".
       { iIntros (d2 g2) "⧖2".
@@ -226,8 +226,8 @@ Section typing.
         - by iFrame "B". }
       iIntros (x2 fbs2 d2 g2 fw' fw Hx2 _) "[B ->] gho". iModIntro. iSplit; [done|].
       rewrite (rfbytes_at_vbytes_frz ty _ l x2 fw' fbs2 Hx2). iDestruct "B" as "[_ B]".
-      rewrite /= ?own_blk_sized ?own_al_sized !ty_vsize_sized !ty_vvalid_sized.
-      by iFrame "free gho B". }
+      rewrite /= ?own_blk_sized ?own_al_sized !ty_vsize_sized !ty_vvalid_sized (vptr_ok_sized_eq l x2 x).
+      iFrame "free gho B Vp". iPureIntro. by rewrite ty_vvalid_sized in Hfv. }
     { iApply (uniq_body_loc with "UniqBody"). intros ??. by apply vbytes_frz_zst_loc. }
     iDestruct ("Halfback" with "H1 H2") as "X".
     iMod (fupd_mask_mono with "X") as "L". { set_solver. }
@@ -235,7 +235,7 @@ Section typing.
     iExists -[(l, x, ζi, d, g, ζidx)].
     iFrame "L". iSplit.
     - iSplit; [|done]. rewrite tctx_val_val. iExists _. iFrame "Hd''".
-      iSplit; [iPureIntro; by eapply syn_val_uniq_bor_valid|]. iFrame "Incl UniqBody".
+      iSplit; [iPureIntro; by eapply syn_val_uniq_bor_valid|]. iFrame "Incl UniqBody Vp".
       iPureIntro. split; [by rewrite ty_vvalid_sized ty_bsize_eq|lia].
     - iCombine "Obs Obs2" as "Obs3".
       iApply (proph_obs_impl with "Obs3"). intros π [[_ [_ Ha]] Hb].

@@ -365,8 +365,8 @@ Section shrblk_conv.
     intros Hn Hw. eapply tctx_incl_ext.
     { eapply tctx_incl_trans; [apply tctx_ty_to_vplace|].
       eapply tctx_incl_trans; [apply tctx_vplace_unfold_shr|].
-      apply (tctx_vplace_shr_change_gen E L p α PHole (OfTy (lty_fold lt)) lt +[] +[] -[]
-        (λ _, True) (λ y _, lty_vin lt y) True); [done|done|done|by iIntros|
+      apply (tctx_vplace_shr_change_q E L p α PHole (OfTy (lty_fold lt)) lt +[] +[] -[]
+        (λ _, True) (λ y _, lty_vin lt y) True); [done|done|intros ??; done|by iIntros|
         intros ?????; by split|by iIntros]. }
     intros post [x []] mask π. simpl. naive_solver.
   Qed.

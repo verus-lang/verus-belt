@@ -189,7 +189,7 @@ Section rptr_rules.
     iApply (wp_persistent_time_receipt with "TIME Hd'"); [done|].
     iIntros "£ #Hd''".
     destruct d' as [|d']; [done|].
-    iDestruct "Hshr" as "(_ & _ & [%Hvr' #Hshr0])". simpl.
+    iDestruct "Hshr" as "(_ & _ & _ & %Hvr' & #Vp & #Hshr0)". simpl.
     iDestruct (lc_weaken 1 with "£") as "£"; [rewrite /advance_credits; lia|].
     iMod (lc_fupd_elim_later with "£ Hshr0") as "Hshr1".
     destruct d' as [|d'']; [done|].
@@ -199,7 +199,7 @@ Section rptr_rules.
     - iSplit; [|done]. rewrite tctx_val_val. iExists (S (S (S d''))).
       iSplit.
       { iPureIntro. rewrite -ty_val_eq. apply syn_val_at_loc_gen. done. }
-      iFrame "Hd''". simpl. iSplit; [done|]. iSplit.
+      iFrame "Hd''". simpl. iSplit; [done|]. iFrame "Vp". iSplit.
       + rewrite /shr_ty_own. iApply (vbytes_grd_later_mono with "Hpt"). lia.
       + iApply (ty_shr_depth_mono (slice_ty ty) with "Hshr"); lia.
     - iApply (proph_obs_impl with "Obs"). by intros π' (_ & _ & Hpost).
@@ -225,7 +225,7 @@ Section rptr_rules.
     iDestruct (tctx_val_elim with "Hptr") as (vp Hp w d0 [-> Hw]) "[_ _]".
     rewrite -ty_val_eq in Hw. apply syn_val_rptr in Hw as (Hk & -> & Hl & Hn).
     iDestruct (tctx_val_elim with "Hperm") as (vq Hq w' d'' [-> _]) "[#Hd' Huniq]".
-    iDestruct "Huniq" as "[#Incl [_ [%Hineq UniqBody]]]".
+    iDestruct "Huniq" as "(#Incl & _ & _ & %Hineq & UniqBody)".
     rewrite /PPtrMutBorrow.
     wp_bind ptr. iApply wp_wand; [by iApply wp_eval_path|]. iIntros (? ->).
     wp_bind perm_ref. iApply wp_wand; [by iApply wp_eval_path|]. iIntros (? ->).
@@ -245,8 +245,8 @@ Section rptr_rules.
     iMod (uniq_body_transform_bytes (points_to_ty (slice_ty ty)) (slice_ty ty) ((l, bs), x) x d g ξi ξidx κ tid c l _ _
       (λ (y: ~~(sliceₛ 𝔄)) fbs, (((l, fbs), y) : ~~(trackedₛ (boxₛ (sliceₛ 𝔄)))))
       (λ (v: sliceₛ 𝔄) fbs, (((l, fbs), v) : trackedₛ (boxₛ (sliceₛ 𝔄)))) (λ _, []) (λ d g, (S d, g))
-      (λ fbs fw' fw, rfbytes_at (slice_ty ty) (syn_pmeta x) l fw' fbs ∗ ⌜fw = FVTuple []⌝)%I
-      with "LFT PROPH UNIQ Incl [] [⧗' £1'] HguardsK H1 £f [UniqBody]") as (ζi ζidx) "[#Obs2 [UniqBody H1]]".
+      (λ fbs fw' fw, rfbytes_at (slice_ty ty) (syn_pmeta x) l fw' fbs ∗ ⌜fw = FVTuple []⌝)%I (vptr_ok l x)
+      with "LFT PROPH UNIQ Incl [] [⧗' £1'] HguardsK H1 £f [UniqBody]") as (ζi ζidx) "(#Vp & #Obs2 & UniqBody & H1)".
     { by exists snd. }
     { done. }
     { set_solver. }
@@ -255,8 +255,8 @@ Section rptr_rules.
     { iIntros "[gho _]".
       iMod (lc_fupd_elim_later with "£1' gho") as "gho".
       destruct d as [|d]; [done|].
-      iDestruct "gho" as "[pt [free gho]]".
-      iModIntro.
+      iDestruct "gho" as "[pt [(free & %Hfv & #Vp) gho]]".
+      iModIntro. iFrame "Vp".
       iDestruct (ty_gho_own_depth_mono _ _ _ (S d) g with "gho") as "[gho _]". { lia. } { lia. }
       iFrame "gho". rewrite /rbytes /=. iSplitL "pt"; [by iApply vbytes_frz_own|]. iSplitL "⧗'".
       { iIntros (d2 g2) "⧖2".
@@ -271,8 +271,8 @@ Section rptr_rules.
         - by iFrame "B". }
       iIntros (x2 fbs2 d2 g2 fw' fw Hx2 _) "[B ->] gho". iModIntro. iSplit; [done|].
       rewrite (rfbytes_at_vbytes_frz (slice_ty ty) _ l x2 fw' fbs2 Hx2). iDestruct "B" as "[%Hpm B]".
-      rewrite /= (own_blk_pmeta _ (slice_ty ty) x2 x) // (own_al_pmeta (slice_ty ty) x2 x) // (ty_vsize_pmeta (slice_ty ty) x2 x) // (ty_vvalid_pmeta (slice_ty ty) _ x2 x) //.
-      by iFrame "free gho B". }
+      rewrite /= (own_blk_pmeta _ (slice_ty ty) x2 x) // (own_al_pmeta (slice_ty ty) x2 x) // (ty_vsize_pmeta (slice_ty ty) x2 x) // (ty_vvalid_pmeta (slice_ty ty) _ x2 x) // (vptr_ok_pmeta (𝔄:=sliceₛ 𝔄) l x2 x) //.
+      by iFrame "free gho B Vp". }
     { iApply (uniq_body_loc with "UniqBody"). intros ??. by apply vbytes_frz_zst_loc. }
     iDestruct ("Halfback" with "H1 H2") as "X".
     iMod (fupd_mask_mono with "X") as "L". { set_solver. }
@@ -283,7 +283,7 @@ Section rptr_rules.
       iSplit.
       { iPureIntro. rewrite -ty_val_eq. apply syn_val_uniq_bor_gen.
         move: Hvr'. rewrite slice_ty_vvalid /=. intros [? ?]. split; [done|]. done. }
-      iFrame "Incl UniqBody". iPureIntro. split; [done|lia].
+      iFrame "Incl UniqBody Vp". iPureIntro. split; [done|lia].
     - iCombine "Obs Obs2" as "Obs3".
       iApply (proph_obs_impl with "Obs3"). intros π [(_ & _ & _ & Ha) Hb].
       apply Ha; [done|done|]. rewrite /uniq_bor_future /uniq_bor_fbytes /=. by rewrite Hb.

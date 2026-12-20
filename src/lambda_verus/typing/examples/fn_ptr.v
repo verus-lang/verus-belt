@@ -49,14 +49,14 @@ Section fn_ptr_examples.
     opose proof (@type_fn _ _ _ [i32ₛ] i32ₛ fzₛ false (λ z, int_wrap i32 (z + 1))
       (λ _: (), FP ∅ +[i32t] i32t AtomicClosed) fz_spec _ [BNamed "x"] _ _ _) as H.
     unlock in H. apply H. clear H.
-    intros [] ϝ k ku wl. destruct wl as [vx []]. simpl_subst.
+    intros [] ϝ k ku wl. destruct wl as [vx []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (v1). simpl_subst.
+      iIntros (v1). pe_simpl_subst.
       tylet (apply (type_add_instr i32 vx v1)).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyexact type_jump.
       { apply fn_cctx_ret. }
       { solve_typing. }
@@ -83,12 +83,12 @@ Section fn_ptr_examples.
       (λ _: (), FP ∅ +[fn_ptr_ty fz; i32t] i32t AtomicClosed) apply_spec _
       [BNamed "f"; BNamed "x"] _ _ _) as H.
     unlock in H. apply H. clear H.
-    intros [] ϝ k ku wl. destruct wl as [vf [vx []]]. simpl_subst.
+    intros [] ϝ k ku wl. destruct wl as [vf [vx []]]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       iApply (type_letcall_ptr () (λ _: (), FP ∅ +[i32t] i32t AtomicClosed) fz_spec vf [vx: expr]).
       { solve_typing. } { apply lctx_ictx_alive_nil. solve_typing. }
       { solve_typing. } { solve_typing. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyexact type_jump.
       { apply fn_cctx_ret. }
       { solve_typing. }
@@ -116,26 +116,26 @@ Section fn_ptr_examples.
     opose proof (@type_fn _ _ _ [] i32ₛ () false ()
       (λ _: (), FP ∅ +[] i32t AtomicClosed) main_spec _ [] _ _ _) as H.
     unlock in H. apply H. clear H.
-    intros [] ϝ k ku wl. destruct wl. simpl_subst.
+    intros [] ϝ k ku wl. destruct wl. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let. { apply inc_type. } { solve_typing. } { reflexivity. }
-      iIntros (vf). simpl_subst.
+      iIntros (vf). pe_simpl_subst.
       tylet (apply (type_fn_alloc_instr false (λ _: (), FP ∅ +[i32t] i32t AtomicClosed) fz_spec vf)).
-      iIntros (vp). simpl_subst.
+      iIntros (vp). pe_simpl_subst.
       (* the function [inc] is not needed any more *)
       tyapply (typed_body_tctx_incl _ _ _ +[vp ◁ᵥ fn_ptr_ty fz]).
       { apply tctx_incl_tail, tctx_incl_resolve_head. }
       tyapply type_let. { apply apply_type. } { solve_typing. } { reflexivity. }
-      iIntros (vg). simpl_subst.
+      iIntros (vg). pe_simpl_subst.
       tyapply type_let.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (vx). simpl_subst.
+      iIntros (vx). pe_simpl_subst.
       iApply (type_letcall () (λ _: (), FP ∅ +[fn_ptr_ty fz; i32t] i32t AtomicClosed)
         apply_spec vg [vp: expr; vx: expr]).
       { solve_typing. } { apply lctx_ictx_alive_nil. solve_typing. }
       { solve_typing. } { solve_typing. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyexact type_jump.
       { apply fn_cctx_ret. }
       { solve_typing. }
@@ -168,12 +168,12 @@ Section fn_ptr_examples.
       (λ _: (), FP ∅ +[fn_ptr_ty fz] bool_ty AtomicClosed) same_ptr_spec _
       [BNamed "p"] _ _ _) as H.
     unlock in H. apply H. clear H.
-    intros [] ϝ k ku wl. destruct wl as [vp []]. simpl_subst.
+    intros [] ϝ k ku wl. destruct wl as [vp []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl. { apply (copy_val_tctx_incl (fn_ptr_ty fz) +[] vp). }
       tyapply type_let. { apply (type_fn_ptr_eq_instr fz vp vp). }
       { solve_typing. } { reflexivity. }
-      iIntros (vb). simpl_subst.
+      iIntros (vb). pe_simpl_subst.
       tyexact type_jump.
       { apply fn_cctx_ret. }
       { solve_typing. }
@@ -194,7 +194,7 @@ Section fn_ptr_examples.
   *)
   Definition call_boxed_f : val :=
     fn: ["b"; "x"] :=
-      let: "f" := !ᶜ{MPtr} "b" in
+      let: "f" := !ᶜ{MPtr} (pe_addr ((PEVal "b") .*{at_locₛ (exec_funₛ fzₛ)})) in
       (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "b"]);;
       letcallptr: "r" := "f" ["x"] in
       return: ["r"].
@@ -212,19 +212,19 @@ Section fn_ptr_examples.
       (λ _: (), FP ∅ +[own_ty PTR_SIZE (fn_ptr_ty fz); i32t] i32t AtomicClosed) call_boxed_spec _
       [BNamed "b"; BNamed "x"] _ _ _) as H.
     unlock in H. apply H. clear H.
-    intros [] ϝ k ku wl. destruct wl as [vb [vx []]]. simpl_subst.
+    intros [] ϝ k ku wl. destruct wl as [vb [vx []]]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
       tylet (apply (type_read_place_instr _ _ _ vb (POwn PTR_SIZE PHole) (OfTy (fn_ptr_ty fz))
-          (fn_ptr_ty fz) static); [by constructor|apply _|solve_typing]).
-      iIntros (vf). simpl_subst.
+          (fn_ptr_ty fz) static); [by constructor|apply _|solve_typing|solve_typing]).
+      iIntros (vf). pe_simpl_subst.
       tyseq (apply (type_drop_oplace_instr _ _ _ vb PTR_SIZE (Z.of_nat PTR_SIZE) (OfTy (fn_ptr_ty fz))
           (const (const True))); [done|done|done|done|apply lty_resolve_just]).
       iApply (type_letcall_ptr () (λ _: (), FP ∅ +[i32t] i32t AtomicClosed) fz_spec vf [vx: expr]).
       { solve_typing. } { apply lctx_ictx_alive_nil. solve_typing. }
       { solve_typing. } { solve_typing. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyexact type_jump.
       { apply fn_cctx_ret. }
       { solve_typing. }
@@ -249,11 +249,11 @@ Section fn_ptr_examples.
   Local Definition optfₛ := (enumₛ null_niche_layout Ofz).
 
   Definition call_opt : expr := (
-    case: (GetDiscr (syn_mty optfₛ) "o") of
+    case: (GetDiscr (syn_mty optfₛ) (pe_addr ((PEVal "o") .*{optfₛ}))) of
     [ (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "o"]);;
       let: "z" := MLit (VInt 0) in
       jump: "return" ["z"];
-      let: "f" := !ᶜ{MPtr} ("o" +ₗ #(enum_off null_niche_layout Ofz 1)) in
+      let: "f" := !ᶜ{MPtr} (pe_addr ((PEVal "o") .*{optfₛ} .as[1] .[enum_off null_niche_layout Ofz 1])) in
       (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "o"]);;
       letcallptr: "r" := "f" ["x"] in
       jump: "return" ["r"]])%E.
@@ -274,7 +274,7 @@ Section fn_ptr_examples.
         +[vo ◁ᵥ own_ty PTR_SIZE optf; vx ◁ᵥ i32t]
         (subst "return" k (subst "o" vo (subst "x" vx call_opt))) call_opt_spec.
   Proof.
-    rewrite /call_opt. simpl_subst.
+    rewrite /call_opt. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
@@ -290,15 +290,15 @@ Section fn_ptr_examples.
         tyapply (typed_body_tctx_incl _ _ _ +[]). { apply tctx_incl_resolve_head. }
         tyapply type_let. { apply (type_val_int_instr i32 0). apply (bool_decide_unpack _); by vm_compute. }
         { solve_typing. } { reflexivity. }
-        iIntros (vz). simpl_subst.
+        iIntros (vz). pe_simpl_subst.
         ty_jump_ret.
       - (* Some(f): read f, drop o, call f *)
         tyapply type_let.
         { apply (type_read_place_instr _ _ _ vo
             (POwn PTR_SIZE (PSum null_niche_layout +[(); fn_ptr_ty fz]%T 1%fin fz_dflt PHole))
-            (OfTy (fn_ptr_ty fz)) (fn_ptr_ty fz) static); [by constructor|apply _|solve_typing]. }
+            (OfTy (fn_ptr_ty fz)) (fn_ptr_ty fz) static); [by constructor|apply _|solve_typing|solve_typing]. }
         { solve_typing. } { simpl. reflexivity. }
-        iIntros (vf). simpl_subst.
+        iIntros (vf). pe_simpl_subst.
         tyseq (apply (type_drop_oplace_instr _ _ _ vo PTR_SIZE (Z.of_nat PTR_SIZE)
             (SumLty null_niche_layout +[(); fn_ptr_ty fz]%T 1%fin (OfTy (fn_ptr_ty fz)))
             (const (const True)));
@@ -307,7 +307,7 @@ Section fn_ptr_examples.
         iApply (type_letcall_ptr () (λ _: (), FP ∅ +[i32t] i32t AtomicClosed) fz_spec vf [vx: expr]).
         { solve_typing. } { apply lctx_ictx_alive_nil. solve_typing. }
         { solve_typing. } { solve_typing. }
-        iIntros (vr). simpl_subst.
+        iIntros (vr). pe_simpl_subst.
         ty_jump_ret.
     }
     intros post [[[l bs] m] [z []]] mask π. simpl.

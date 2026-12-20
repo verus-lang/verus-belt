@@ -13,8 +13,8 @@ A box stored in a place (a field, an element) is a fat pointer node ([own_node])
 [Box<[i32]>] field is unfolded into the node [OwnPtrLty nb (OfTy (slice_ty i32t))]
 ([tctx_unfold_oplace_own], for a pointee with a length) and its pointee into the slice place of
 its elements ([tctx_oplace_own_slice_unfold]); the elements are reached by the generic split
-rules and accesses, at the address [Proj 0 (!{fat} (s +ₗ o)) +ₗ i * 4] (the load of the fat
-pointer, [ptr_load_expr]).
+rules and accesses, at the place [s.b[i]] (the dereference of the fat pointer loaded from the
+field).
 - [set_b]: [s.b[i] = v] for [s: Box<S2>], [struct S2 { a: i32, b: Box<[i32]> }];
 - [get_ij]: [x[i][j]] for [x: Box<[Box<[i32]>]>]: the element [i] of the outer slice place is a
   box, unfolded into a fat pointer node and the slice place of its elements, split at [j];
@@ -44,11 +44,16 @@ Section box_fat_nodes.
     (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t) (ConstLength 1))
     (VariableLength (of_val vi)))) +[])).
 
-  Notation b_elem s i :=
-    (Proj 0 (Load Na1Ord fat_mty (s +ₗ #(struct_off SL Sl 1))) +ₗ i * #(syn_bsize i32ₛ))%E.
+  (** The places [ *s.b] (the pointee of the box [s.b], for [s: Box<S2>]) and [s.b[i]] (the
+      element at the index [i] of it, the first element of [s.b[i..]]). *)
+  Notation bs_pl s := ((PEVal s) .*{structₛ SL Sl} .[struct_off SL Sl 1] .*{Sₛ}).
+  Notation b_elem s i := (PEElem (PESubL (ConstLength 1)
+    (PESubR (VariableLength i) (syn_bsize i32ₛ) (bs_pl s)))).
 
-  Lemma Kel_vexpr n0 nb (vs vi: val) : pctx_vexpr (Kel n0 nb vi) vs = b_elem (of_val vs) (of_val vi).
-  Proof. by rewrite /= eval_path_of_val. Qed.
+  Lemma Kel_vexpr n0 nb (vs vi: val) : pctx_vexpr (Kel n0 nb vi) vs = pe_addr (b_elem vs vi).
+  Proof. done. Qed.
+  Lemma Kel_vptr n0 nb (vs vi: val) : pctx_vptr (Kel n0 nb vi) vs = pe_ptr (b_elem vs vi).
+  Proof. done. Qed.
 
   Definition ret_s : predl_trans' [boxₛ (structₛ SL Sl)] (boxₛ (structₛ SL Sl)) :=
     λ post '-[s], post s.
@@ -61,7 +66,7 @@ Section box_fat_nodes.
   *)
   Definition set_b : expr := (
     (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* the element i of s.b *)
-    b_elem "s" "i" <-{MInt i32} "v";;                            (* s.b[i] = v *)
+    pe_addr (b_elem "s" "i") <-{MInt i32} "v";;                  (* s.b[i] = v *)
     (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* fold the slice place *)
     jump: "return" ["s"])%E.
 
@@ -75,7 +80,7 @@ Section box_fat_nodes.
           (Z.to_nat i < length xs ∧ ∀ fbb fb,
           post ((l, fb), -[a; ((lb, fbb), <[Z.to_nat i := v]> xs)]) mask π)%type).
   Proof.
-    rewrite /set_b. simpl_subst.
+    rewrite /set_b. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* s as an owned place, its fields; s.b as a fat pointer node and its slice place *)
       tyapply typed_body_tctx_incl.
@@ -141,12 +146,15 @@ Section box_fat_nodes.
       (ConstLength 1)) (VariableLength (of_val vj)))))
     (SliceLty (Bt nb)) (ConstLength 1)) (VariableLength (of_val vi)))).
 
-  Notation elem2 x i j :=
-    (Proj 0 (Load Na1Ord fat_mty (Proj 0 x +ₗ i * #(syn_bsize Bₛ))) +ₗ j * #(syn_bsize i32ₛ))%E.
+  (** The place [x[i][j]]: the element [j] of the pointee of the box [x[i]]. *)
+  Notation elem2 x i j := (PEElem (PESubL (ConstLength 1)
+    (PESubR (VariableLength j) (syn_bsize i32ₛ)
+      ((PEElem (PESubL (ConstLength 1) (PESubR (VariableLength i) (syn_bsize Bₛ)
+        ((PEVal x) .*{sliceₛ Bₛ})))) .*{Sₛ})))).
 
   Lemma Kel2_vexpr n0 nb (vx vi vj: val) :
-    pctx_vexpr (Kel2 n0 nb vi vj) vx = elem2 (of_val vx) (of_val vi) (of_val vj).
-  Proof. by rewrite /= !eval_path_of_val. Qed.
+    pctx_vexpr (Kel2 n0 nb vi vj) vx = pe_addr (elem2 vx vi vj).
+  Proof. done. Qed.
 
   Definition ret_xr : predl_trans' [boxₛ (sliceₛ Bₛ); i32ₛ] (Π! [boxₛ (sliceₛ Bₛ); i32ₛ]) :=
     λ post '-[x; r], post -[x; r].
@@ -160,7 +168,7 @@ Section box_fat_nodes.
   Definition get_ij : expr := (
     (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* x[i] *)
     (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* x[i][j] *)
-    let: "r" := !ᶜ{MInt i32} (elem2 "x" "i" "j") in              (* x[i][j] *)
+    let: "r" := !ᶜ{MInt i32} (pe_addr (elem2 "x" "i" "j")) in    (* x[i][j] *)
     (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* fold x[i] *)
     (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* fold x *)
     jump: "return" ["x"; "r"])%E.
@@ -176,7 +184,7 @@ Section box_fat_nodes.
           post -[((l, fb), <[Z.to_nat i := ((bx_loc (xss !!! Z.to_nat i), fbi),
               (xss !!! Z.to_nat i).2)]> xss); (xss !!! Z.to_nat i).2 !!! Z.to_nat j] mask π)%type).
   Proof.
-    rewrite /get_ij. simpl_subst.
+    rewrite /get_ij. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply (tctx_own_slice_to_oplace _ _ _ n0 (Bt nb)). }
@@ -203,9 +211,9 @@ Section box_fat_nodes.
       tyapply type_let.
       { rewrite -(Kel2_vexpr n0 nb).
         apply (type_read_place_instr _ _ _ vx (Kel2 n0 nb vi vj) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]. }
+          [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* fold x[i] *)
       tyseq (apply (type_vplace_slice_array_to_subslice_instr _ _ _ vx (Kei n0 nb vi) (Ks2 vj) i32t 1);
           [done|done|solve_typing]).
@@ -266,13 +274,16 @@ Section box_fat_nodes.
       (VariableLength (of_val vi))) +[])))
     (SliceLty (Bs nb)) (ConstLength 1)) (VariableLength (of_val vk)))).
 
-  Notation elem3 v k i :=
-    (Proj 0 (Load Na1Ord fat_mty (Proj 0 v +ₗ k * #(syn_bsize BTₛ))) +ₗ #S_data_off
-      +ₗ i * #(syn_bsize i32ₛ))%E.
+  (** The place [( *v)[k].data[i]]: the element [i] of the tail [data] of the pointee of the
+      box [( *v)[k]]. *)
+  Notation elem3 v k i := (PEElem (PESubL (ConstLength 1)
+    (PESubR (VariableLength i) (syn_bsize i32ₛ)
+      ((PEElem (PESubL (ConstLength 1) (PESubR (VariableLength k) (syn_bsize BTₛ)
+        ((PEVal v) .*{sliceₛ BTₛ})))) .*{Tₛ} .[S_data_off; MKLen])))).
 
   Lemma Kel3_vexpr n0 nb (vv vk vi: val) :
-    pctx_vexpr (Kel3 n0 nb vk vi) vv = elem3 (of_val vv) (of_val vk) (of_val vi).
-  Proof. by rewrite /= S_goffs_data /= !eval_path_of_val. Qed.
+    pctx_vexpr (Kel3 n0 nb vk vi) vv = pe_addr (elem3 vv vk vi).
+  Proof. by rewrite /pctx_vexpr /= S_goffs_data. Qed.
 
   Definition ret_vr : predl_trans' [boxₛ (sliceₛ BTₛ); i32ₛ] (Π! [boxₛ (sliceₛ BTₛ); i32ₛ]) :=
     λ post '-[v; r], post -[v; r].
@@ -287,7 +298,7 @@ Section box_fat_nodes.
   Definition get_kdata : expr := (
     (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* v[k] *)
     (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* v[k].data[i] *)
-    let: "r" := !ᶜ{MInt i32} (elem3 "v" "k" "i") in
+    let: "r" := !ᶜ{MInt i32} (pe_addr (elem3 "v" "k" "i")) in
     (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* fold v[k] *)
     (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* fold v *)
     jump: "return" ["v"; "r"])%E.
@@ -302,7 +313,7 @@ Section box_fat_nodes.
           (∃ (s: ~~ BTₛ) (y: Z), ss !! Z.to_nat kk = Some s ∧ phd (ptl s.2) !! Z.to_nat i = Some y ∧
             ∀ fbs fb, post -[((l, fb), <[Z.to_nat kk := ((bx_loc s, fbs), s.2)]> ss); y] mask π)%type).
   Proof.
-    rewrite /get_kdata. simpl_subst.
+    rewrite /get_kdata. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply (tctx_own_slice_to_oplace _ _ _ n0 (Bs nb)). }
@@ -332,9 +343,9 @@ Section box_fat_nodes.
       tyapply type_let.
       { rewrite -(Kel3_vexpr n0 nb).
         apply (type_read_place_instr _ _ _ vv (Kel3 n0 nb vk vi) (OfTy i32t) i32t static);
-          [by constructor|apply _|solve_typing]. }
+          [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* fold v[k] *)
       tyseq (apply (type_vplace_slice_array_to_subslice_instr _ _ _ vv (Kdt n0 nb vk) (Ks2 vi) i32t 1);
           [done|done|solve_typing]).
@@ -379,17 +390,16 @@ Section box_fat_nodes.
       a length, is borrowed or shared whole by the generic rules ([type_borrow_place_instr],
       [type_share_place_instr]: [pctx_uniq_bor_ok], [pctx_ltail]), and so is the tail of a struct at that
       position. The new reference is the fat pointer loaded from the field ([pctx_vptr]), or,
-      for the tail, the address of the tail with the metadata of the loaded pointer, loaded
-      once ([widen]). *)
+      for the tail, the field [data] of the pointee, of the metadata kind of the tail. *)
 
   Lemma Kbs_bexpr n0 nb (vs: val) :
-    pctx_vptr (𝔅:=Sₛ) (Kbs n0 nb) vs = (Load Na1Ord fat_mty (vs +ₗ #(struct_off SL Sl 1)))%E.
+    pctx_vptr (𝔅:=Sₛ) (Kbs n0 nb) vs = pe_ptr (bs_pl vs).
   Proof. done. Qed.
 
   (** [&mut *s.b] for [s: Box<S2>] (the field [s.b] unfolded into its node). *)
   Lemma borrow_nested_whole ϝ β I n0 nb (vs: val) :
     typed_instr [] [ϝ ⊑ₗ []; β ⊑ₗ [ϝ]] I +[vs ◁ₗ pctx_plug (Kbs n0 nb) (OfTy (slice_ty i32t))]
-      (&ᵘ (Load Na1Ord fat_mty (vs +ₗ #(struct_off SL Sl 1))))%E
+      (&ᵘ (pe_ptr (bs_pl vs)))%E
       (λ w, +[w ◁ᵥ &uniq{β} (slice_ty i32t);
         vs ◁ₗ pctx_plug (Kbs n0 nb) (UniqBlocked (slice_ty i32t) β)])
       (λ post '-[x], λ mask π, ∀ m1: ~~ (uniq_borₛ Sₛ),
@@ -403,7 +413,7 @@ Section box_fat_nodes.
   (** [&*s.b] for [s: Box<S2>]. *)
   Lemma share_nested_whole ϝ β I n0 nb (vs: val) :
     typed_instr [] [ϝ ⊑ₗ []; β ⊑ₗ [ϝ]] I +[vs ◁ₗ pctx_plug (Kbs n0 nb) (OfTy (slice_ty i32t))]
-      (&ˢ (Load Na1Ord fat_mty (vs +ₗ #(struct_off SL Sl 1))))%E
+      (&ˢ (pe_ptr (bs_pl vs)))%E
       (λ w, +[w ◁ᵥ &shr{β} (slice_ty i32t);
         vs ◁ₗ pctx_plug (Kbs n0 nb) (ShrBlocked (OfTy (slice_ty i32t)) β)])
       (λ post '-[x], post -[(pctx_vloc (𝔅:=Sₛ) (Kbs n0 nb) (lty_size (OfTy (slice_ty i32t))) x.1,
@@ -421,15 +431,16 @@ Section box_fat_nodes.
   Notation Ktl n0 nb := (POwn n0 (PField SL +[OfTy i32t]
     (POwn nb (GPField S_head true +[OfTy usizet] (PHole (𝔅:=Sₛ)) +[])) +[])).
 
+  (** The place [s.b.data]: the tail of the pointee of the box [s.b]. *)
+  Notation tl_pl s := ((PEVal s) .*{structₛ SL Tfl} .[struct_off SL Tfl 1] .*{Tₛ} .[S_data_off; MKLen]).
+
   Lemma Kt_bexpr n0 nb (vs: val) :
-    pctx_vptr (Ktl n0 nb) vs = (let: "f" := Load Na1Ord fat_mty (vs +ₗ #(struct_off SL Tfl 1)) in
-      MkTuple [Proj 0 "f" +ₗ #S_data_off; Proj 1 "f"])%E.
-  Proof. by rewrite /= /widen /struct_goff S_goffs_data. Qed.
+    pctx_vptr (Ktl n0 nb) vs = pe_ptr (tl_pl vs).
+  Proof. by rewrite /pctx_vptr /= S_goffs_data. Qed.
 
   Lemma borrow_nested_tail ϝ β I n0 nb (vs: val) :
     typed_instr [] [ϝ ⊑ₗ []; β ⊑ₗ [ϝ]] I +[vs ◁ₗ pctx_plug (Ktl n0 nb) (OfTy (slice_ty i32t))]
-      (&ᵘ (let: "f" := Load Na1Ord fat_mty (vs +ₗ #(struct_off SL Tfl 1)) in
-        MkTuple [Proj 0 "f" +ₗ #S_data_off; Proj 1 "f"]))%E
+      (&ᵘ (pe_ptr (tl_pl vs)))%E
       (λ w, +[w ◁ᵥ &uniq{β} (slice_ty i32t);
         vs ◁ₗ pctx_plug (Ktl n0 nb) (UniqBlocked (slice_ty i32t) β)])
       (λ post '-[x], λ mask π, ∀ m1: ~~ (uniq_borₛ Sₛ),
@@ -443,8 +454,7 @@ Section box_fat_nodes.
   (** [&s.b.data] for [s: Box<S3>]. *)
   Lemma share_nested_tail ϝ β I n0 nb (vs: val) :
     typed_instr [] [ϝ ⊑ₗ []; β ⊑ₗ [ϝ]] I +[vs ◁ₗ pctx_plug (Ktl n0 nb) (OfTy (slice_ty i32t))]
-      (&ˢ (let: "f" := Load Na1Ord fat_mty (vs +ₗ #(struct_off SL Tfl 1)) in
-        MkTuple [Proj 0 "f" +ₗ #S_data_off; Proj 1 "f"]))%E
+      (&ˢ (pe_ptr (tl_pl vs)))%E
       (λ w, +[w ◁ᵥ &shr{β} (slice_ty i32t);
         vs ◁ₗ pctx_plug (Ktl n0 nb) (ShrBlocked (OfTy (slice_ty i32t)) β)])
       (λ post '-[x], post -[(pctx_vloc (Ktl n0 nb) (lty_size (OfTy (slice_ty i32t))) x.1,
@@ -457,27 +467,27 @@ Section box_fat_nodes.
   (** ** Borrows of the elements of a nested box of a slice
 
       [&mut s.b[i]] and [&s.b[i]] for [s: Box<S2>] (the place of [set_b], split at [i] and [1]):
-      the generic rules at the sized element, at its address [b_elem s i]. *)
+      the generic rules at the sized element, at the place [b_elem s i]. *)
   Lemma borrow_nested_elem ϝ β I n0 nb (vs vi: val) :
     typed_instr [] [ϝ ⊑ₗ []; β ⊑ₗ [ϝ]] I +[vs ◁ₗ pctx_plug (Kel n0 nb vi) (OfTy i32t)]
-      (&ᵘ (b_elem vs vi))%E
+      (&ᵘ (pe_ptr (b_elem vs vi)))%E
       (λ w, +[w ◁ᵥ &uniq{β} i32t; vs ◁ₗ pctx_plug (Kel n0 nb vi) (UniqBlocked i32t β)])
       (λ post '-[x], λ mask π, ∀ m1: ~~ (uniq_borₛ i32ₛ),
         uniq_bor_current m1 = pctx_get (Kel n0 nb vi) x.1 →
         post -[m1; (x.1, (pctx_vpath (Kel n0 nb vi), uniq_bor_ξi m1) :: x.2)] mask π).
   Proof.
-    rewrite -(Kel_vexpr n0 nb).
+    rewrite -(Kel_vptr n0 nb).
     apply (type_borrow_place_instr _ _ _ vs (Kel n0 nb vi) β i32t); [done|solve_typing..].
   Qed.
 
   Lemma share_nested_elem ϝ β I n0 nb (vs vi: val) :
     typed_instr [] [ϝ ⊑ₗ []; β ⊑ₗ [ϝ]] I +[vs ◁ₗ pctx_plug (Kel n0 nb vi) (OfTy i32t)]
-      (&ˢ (b_elem vs vi))%E
+      (&ˢ (pe_ptr (b_elem vs vi)))%E
       (λ w, +[w ◁ᵥ &shr{β} i32t; vs ◁ₗ pctx_plug (Kel n0 nb vi) (ShrBlocked (OfTy i32t) β)])
       (λ post '-[x], post -[(pctx_vloc (Kel n0 nb vi) (lty_size (OfTy i32t)) x.1,
         pctx_get (Kel n0 nb vi) x.1); x]).
   Proof.
-    rewrite -(Kel_vexpr n0 nb).
+    rewrite -(Kel_vptr n0 nb).
     eapply (type_share_place_instr _ _ _ vs (Kel n0 nb vi) β (OfTy i32t) i32t);
       [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..].
   Qed.

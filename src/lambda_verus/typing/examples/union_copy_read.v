@@ -90,7 +90,7 @@ Section union_copy_read.
       (λ v, +[v ◁ᵥ Vt; p ◁ₗ pctx_plug K (NVα α)])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
-    intros K. apply (type_read_place_instr _ _ _ p K (NVα α) Vt (lty_rlft (NVα α))); [|apply _|].
+    intros K. apply (type_read_place_instr _ _ _ p K (NVα α) Vt (lty_rlft (NVα α))); [|apply _|solve_typing|].
     - apply (lty_rleaf_comp (NVα α)); [done|apply crleaf_NVα].
     - simpl. solve_typing.
   Qed.
@@ -102,7 +102,7 @@ Section union_copy_read.
       (λ v, +[v ◁ᵥ Ut; p ◁ₗ pctx_plug K (NUα α)])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
-    intros K. apply (type_read_place_instr _ _ _ p K (NUα α) Ut (lty_rlft (NUα α))); [|apply _|].
+    intros K. apply (type_read_place_instr _ _ _ p K (NUα α) Ut (lty_rlft (NUα α))); [|apply _|solve_typing|].
     - apply (lty_rleaf_comp (NUα α)); [done|apply crleaf_NUα].
     - simpl. solve_typing.
   Qed.
@@ -116,7 +116,7 @@ Section union_copy_read.
       (λ v, +[v ◁ᵥ Vt; p ◁ₗ pctx_plug K (NVα α)])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
-    intros K. apply (type_read_place_instr _ _ _ p K (NVα α) Vt (lty_rlft (NVα α))); [|apply _|].
+    intros K. apply (type_read_place_instr _ _ _ p K (NVα α) Vt (lty_rlft (NVα α))); [|apply _|solve_typing|].
     - apply (lty_rleaf_comp (NVα α)); [done|apply crleaf_NVα].
     - simpl. solve_typing.
   Qed.
@@ -128,7 +128,7 @@ Section union_copy_read.
       (λ v, +[v ◁ᵥ Vt; p ◁ₗ pctx_plug K (NVα α)])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
-    intros K. apply (type_read_place_instr _ _ _ p K (NVα α) Vt (lty_rlft (NVα α))); [|apply _|].
+    intros K. apply (type_read_place_instr _ _ _ p K (NVα α) Vt (lty_rlft (NVα α))); [|apply _|solve_typing|].
     - apply (lty_rleaf_comp (NVα α)); [done|apply crleaf_NVα].
     - simpl. solve_typing.
   Qed.
@@ -140,7 +140,7 @@ Section union_copy_read.
       (λ v, +[v ◁ᵥ Ut; p ◁ₗ pctx_plug K (NUα α)])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
-    intros K. apply (type_read_place_instr _ _ _ p K (NUα α) Ut (lty_rlft (NUα α))); [|apply _|].
+    intros K. apply (type_read_place_instr _ _ _ p K (NUα α) Ut (lty_rlft (NUα α))); [|apply _|solve_typing|].
     - apply (lty_rleaf_comp (NUα α)); [done|apply crleaf_NUα].
     - simpl. solve_typing.
   Qed.
@@ -167,7 +167,7 @@ Section union_copy_read.
       (λ v, +[v ◁ᵥ Ut; p ◁ₗ pctx_plug K (NUα α)])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
-    intros K. apply (type_read_place_instr _ _ _ p K (NUα α) Ut (lty_rlft (NUα α))); [|apply _|].
+    intros K. apply (type_read_place_instr _ _ _ p K (NUα α) Ut (lty_rlft (NUα α))); [|apply _|solve_typing|].
     - apply (lty_rleaf_comp (NUα α)); [done|apply crleaf_NUα].
     - simpl. solve_typing.
   Qed.
@@ -192,7 +192,7 @@ Section union_copy_read.
       (λ v, +[v ◁ᵥ Vt; p ◁ₗ pctx_plug K (NVα α)])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
-    intros K. apply (type_read_place_instr _ _ _ p K (NVα α) Vt (lty_rlft (NVα α))); [|apply _|].
+    intros K. apply (type_read_place_instr _ _ _ p K (NVα α) Vt (lty_rlft (NVα α))); [|apply _|solve_typing|].
     - apply (lty_rleaf_comp (NVα α)); [done|apply crleaf_NVα].
     - simpl. solve_typing.
   Qed.

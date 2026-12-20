@@ -11,7 +11,7 @@ Set Default Proof Using "Type".
 A unique borrow of a slice [&mut [T]] as a place rooted at its value
 ([type_uniq_slice_to_vplace_instr]), split at [i], then at [1], and whose part [s[i..i+1]] is an
 array of one element (the root rules of [slice_uniq_place.v]). The element is the hole of
-[Kel], at [Proj 0 s +ₗ i * #sz] ([slice_elem]), borrowed with the generic
+[Kel], at the place [selem 𝔄 s i] (the first element of [( *s)[i..]]), borrowed with the generic
 [type_borrow_place_instr]: [&mut s[i]].
 - [elem_mut]: the slice borrow is given up with the element borrowed
   ([tctx_drop_vplace_uniq]): [IndexMut::index_mut];
@@ -37,10 +37,13 @@ Section slice_borrow.
     (PConcatL (PElem w PHole) (SliceLty ty) (ConstLength 1))
     (VariableLength (of_val vi)))).
 
-  Lemma Kel_vexpr {𝔄} `{!Sized 𝔄} κ (ty: type 𝔄) w (vs vi: val) :
-    pctx_vexpr (Kel κ ty w vi) vs =
-      BinOp OffsetOp (Proj 0 vs) (BinOp MultOp vi (MLit (VInt (Z.of_nat (syn_bsize 𝔄))))).
-  Proof. by rewrite /= eval_path_of_val. Qed.
+  (** The place [( *s)[i]] of a slice of elements of syn type [𝔄]. *)
+  Notation selem 𝔄 s i := (PEElem (PESubL (ConstLength 1)
+    (PESubR (VariableLength i) (syn_bsize 𝔄) ((PEVal s) .*{sliceₛ 𝔄})))).
+
+  Lemma Kel_vptr {𝔄} `{!Sized 𝔄} κ (ty: type 𝔄) w (vs vi: val) :
+    pctx_vptr (Kel κ ty w vi) vs = pe_ptr (selem 𝔄 vs vi).
+  Proof. done. Qed.
 
   (*
   ```
@@ -50,7 +53,7 @@ Section slice_borrow.
   Definition elem_mut : expr := (
     Skip;;                                                        (* s as a place *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;               (* its element i *)
-    let: "e" := &ᵘ (slice_elem "s" "i" (syn_bsize i32ₛ)) in        (* &mut s[i] *)
+    let: "e" := &ᵘ (pe_ptr (selem i32ₛ "s" "i")) in        (* &mut s[i] *)
     jump: "return" ["e"])%E.
 
   Definition ret_e : predl_trans' [uniq_borₛ i32ₛ] (uniq_borₛ i32ₛ) := λ post '-[e], post e.
@@ -71,7 +74,7 @@ Section slice_borrow.
               <[Z.to_nat i := uniq_bor_future e π]> (uniq_bor_current (𝔄:=sliceₛ i32ₛ) s) →
             post e mask π)%type).
   Proof.
-    rewrite /elem_mut /slice_elem. simpl_subst.
+    rewrite /elem_mut. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_slice_to_vplace_instr _ _ _ vs α i32t). solve_typing. }
       { solve_typing. } { reflexivity. }
@@ -83,11 +86,11 @@ Section slice_borrow.
           [done|done|solve_typing]).
       (* &mut s[i], at α *)
       tyapply type_let.
-      { rewrite -(Kel_vexpr (𝔄:=i32ₛ) α i32t 0%Z).
+      { rewrite -(Kel_vptr (𝔄:=i32ₛ) α i32t 0%Z).
         apply (type_borrow_place_instr _ _ _ vs (Kel α i32t (0%Z: ~~ i32ₛ) vi) α i32t);
           [done|solve_typing|simpl; solve_typing..]. }
       { solve_typing. } { reflexivity. }
-      iIntros (ve). simpl_subst.
+      iIntros (ve). pe_simpl_subst.
       (* give up s with the element borrowed *)
       tyapply typed_body_tctx_incl.
       { apply (tctx_incl_frame_l +[_] +[] +[_]). apply tctx_drop_vplace_uniq;
@@ -123,9 +126,9 @@ Section slice_borrow.
     Skip;;                                                        (* s as a place *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;               (* its element i *)
     Newlft;;                                                      (* β *)
-    let: "e" := &ᵘ (slice_elem "s" "i" (syn_bsize i32ₛ)) in        (* &mut s[i], at β *)
+    let: "e" := &ᵘ (pe_ptr (selem i32ₛ "s" "i")) in        (* &mut s[i], at β *)
     Skip;;                                                        (* e as a place *)
-    "e" <-{MInt i32} "v";;                                         (* *e = v *)
+    pe_addr ((PEVal "e") .*{i32ₛ}) <-{MInt i32} "v";;              (* *e = v *)
     Skip;;                                                        (* drop e *)
     Endlft;;                                                      (* end β: unblock s[i] *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;               (* fold the slice place *)
@@ -150,7 +153,7 @@ Section slice_borrow.
             uniq_bor_future (𝔄:=sliceₛ i32ₛ) s π = uniq_bor_future s' π →
             post s' mask π)%type).
   Proof.
-    rewrite /set_elem /slice_elem. simpl_subst.
+    rewrite /set_elem. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_slice_to_vplace_instr _ _ _ vs α i32t). solve_typing. }
       { solve_typing. } { reflexivity. }
@@ -163,11 +166,11 @@ Section slice_borrow.
       tyapply (type_newlft [α]). iIntros (β).
       (* &mut s[i], at β *)
       tyapply type_let.
-      { rewrite -(Kel_vexpr (𝔄:=i32ₛ) α i32t 0%Z).
+      { rewrite -(Kel_vptr (𝔄:=i32ₛ) α i32t 0%Z).
         apply (type_borrow_place_instr _ _ _ vs (Kel α i32t (0%Z: ~~ i32ₛ) vi) β i32t);
           [done|solve_typing|simpl; solve_typing..]. }
       { solve_typing. } { reflexivity. }
-      iIntros (ve). simpl_subst.
+      iIntros (ve). pe_simpl_subst.
       (* *e = v, through e as a place; drop e *)
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ ve β i32t). }
       { solve_typing. } { reflexivity. }
@@ -231,7 +234,7 @@ Section slice_borrow.
     Skip;;                                                        (* s as a place *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;               (* its element i *)
     Newlft;;                                                      (* β *)
-    let: "e" := &ᵘ (slice_elem "s" "i" (syn_bsize (uniq_borₛ i32ₛ))) in   (* &mut s[i], at β *)
+    let: "e" := &ᵘ (pe_ptr (selem (uniq_borₛ i32ₛ) "s" "i")) in   (* &mut s[i], at β *)
     Skip;;                                                        (* drop e *)
     Endlft;;                                                      (* end β: unblock s[i] *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;               (* fold the slice place *)
@@ -260,7 +263,7 @@ Section slice_borrow.
             uniq_bor_future (𝔄:=sliceₛ Mₛ) s π = uniq_bor_future s' π →
             post s' mask π)%type).
   Proof.
-    rewrite /touch_elem /slice_elem. simpl_subst.
+    rewrite /touch_elem. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_slice_to_vplace_instr _ _ _ vs α (Mt α)). solve_typing. }
       { solve_typing. } { reflexivity. }
@@ -273,11 +276,11 @@ Section slice_borrow.
       tyapply (type_newlft [α]). iIntros (β).
       (* &mut s[i], at β *)
       tyapply type_let.
-      { rewrite -(Kel_vexpr (𝔄:=Mₛ) α (Mt α) inhabitant).
+      { rewrite -(Kel_vptr (𝔄:=Mₛ) α (Mt α) inhabitant).
         apply (type_borrow_place_instr _ _ _ vs (Kel α (Mt α) (inhabitant: ~~ Mₛ) vi) β (Mt α));
           [done|solve_typing|simpl; solve_typing..]. }
       { solve_typing. } { reflexivity. }
-      iIntros (ve). simpl_subst.
+      iIntros (ve). pe_simpl_subst.
       (* drop e *)
       tyapply type_seq.
       { apply (type_resolve_val_instr ve (&uniq{β} (Mt α))). apply uniq_bor.uniq_resolve. solve_typing. }
@@ -329,7 +332,7 @@ Section slice_borrow.
   Definition elem_mut_m : expr := (
     Skip;;                                                        (* s as a place *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;               (* its element i *)
-    let: "e" := &ᵘ (slice_elem "s" "i" (syn_bsize (uniq_borₛ i32ₛ))) in   (* &mut s[i] *)
+    let: "e" := &ᵘ (pe_ptr (selem (uniq_borₛ i32ₛ) "s" "i")) in   (* &mut s[i] *)
     (Skip;; #☠);;                                                 (* give up s *)
     jump: "return" ["e"])%E.
 
@@ -353,7 +356,7 @@ Section slice_borrow.
               <[Z.to_nat i := uniq_bor_future e π]> (vπ (uniq_bor_current (𝔄:=sliceₛ Mₛ) s) π) →
             post e mask π)%type).
   Proof.
-    rewrite /elem_mut_m /slice_elem. simpl_subst.
+    rewrite /elem_mut_m. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_slice_to_vplace_instr _ _ _ vs α (Mt α)). solve_typing. }
       { solve_typing. } { reflexivity. }
@@ -365,11 +368,11 @@ Section slice_borrow.
           [done|done|solve_typing]).
       (* &mut s[i], at α *)
       tyapply type_let.
-      { rewrite -(Kel_vexpr (𝔄:=Mₛ) α (Mt α) inhabitant).
+      { rewrite -(Kel_vptr (𝔄:=Mₛ) α (Mt α) inhabitant).
         apply (type_borrow_place_instr _ _ _ vs (Kel α (Mt α) (inhabitant: ~~ Mₛ) vi) α (Mt α));
           [done|solve_typing|simpl; solve_typing..]. }
       { solve_typing. } { reflexivity. }
-      iIntros (ve). simpl_subst.
+      iIntros (ve). pe_simpl_subst.
       (* give up s with the element borrowed, in a step *)
       tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vs α
           (ConcatLty (SliceLty (Mt α)) (ConcatLty (ArrayLty 1 (UniqBlocked (Mt α) α))

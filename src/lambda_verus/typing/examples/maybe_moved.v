@@ -29,9 +29,6 @@ Section maybe_moved_examples.
 
   Local Definition ret_u {𝔄 𝔅} : predl_trans' [𝔄; 𝔅] unitₛ := λ post '-[_; _], post ().
 
-  (** The flag of a local. *)
-  Local Notation Kf := (POwn 1 (PHole (𝔅:=boolₛ))).
-
   (** The continuations: a jump to [k], the drop of [x]. *)
   Local Lemma kj_closed (k: val) : Closed [] (jump: k [])%E.
   Proof. rewrite /Closed /=. repeat (apply andb_True; split); try done. apply is_closed_of_val. Qed.
@@ -59,10 +56,10 @@ Section maybe_moved_examples.
 
   Definition cond_drop (n: nat) (vc vx vf kn ku: val) : expr :=
     let k := kdrop vx vf kn ku in
-    (pctx_vexpr Kf vf <-{syn_mty boolₛ} (MLitV (VBool true));;
+    (pe_addr (PEAt vf) <-{syn_mty boolₛ} (MLitV (VBool true));;
      if: vc then
-       pctx_vexpr Kf vf <-{syn_mty boolₛ} (MLitV (VBool false));;
-       let: "y" := !ᵐ{ty_mty boxt} (pctx_vexpr (POwn n (PHole (𝔅:=boxₛ (intₛ i32)))) vx) in jump: k []
+       pe_addr (PEAt vf) <-{syn_mty boolₛ} (MLitV (VBool false));;
+       let: "y" := !ᵐ{ty_mty boxt} (pe_addr (PEAt vx)) in jump: k []
      else jump: k [])%E.
 
   Local Lemma wf_to_ex φ n (lt: lty (boxₛ (intₛ i32))) :
@@ -83,8 +80,9 @@ Section maybe_moved_examples.
     tctx_incl E L +[t] +[t'] tr → tctx_incl E L (t +:: T) (t' +:: T) (trans_upper tr).
   Proof. intros H. apply (tctx_incl_frame_r +[t] +[t'] T), H. Qed.
 
-  Local Ltac ex_closed := rewrite /Closed; cbn [is_closed]; repeat (apply andb_True; split);
-    try done; try (apply is_closed_of_val); try (apply is_closed_nil_weaken; apply pctx_vexpr_closed, is_closed_of_val).
+  Local Ltac ex_closed := first [solve_closed_pe |
+    rewrite /Closed; cbn [is_closed]; repeat (apply andb_True; split);
+    try done; try (apply is_closed_of_val)].
 
   Lemma cond_drop_type ϝ n (vc vx vf kn ku: val) :
     let I := InvCtx [] ϝ AtomicClosed in
@@ -130,17 +128,15 @@ Section maybe_moved_examples.
       intros post [x [f []]] mask π Hπ y. by split. }
     tyapply typed_body_impl; last first.
     { tyapply type_seq.
-      { ex_closed. }
       { apply (type_dflag_write_instr _ _ _ vf φ None true). }
       { solve_typing. } { reflexivity. }
       iApply (type_if_val vc).
       { solve_typing. }
       - (* c: x is moved out *)
         tyapply type_seq.
-        { ex_closed. }
         { apply (type_dflag_write_instr _ _ _ vf φ (Some true) false). }
         { solve_typing. } { reflexivity. }
-        tylet (apply (type_move_place_instr _ _ _ vx (POwn n PHole) boxt)).
+        tylet (apply (type_move_place_instr _ _ _ vx (PLocal n PHole) boxt); solve_typing).
         iIntros (vy). rewrite /subst' is_closed_nil_subst; [|ex_closed].
         tyapply (typed_body_tctx_incl _ _ _
           +[vy ◁ᵥ boxt; vf ◁ᵇ{φ, true} None; vx ◁ₗown{n} MaybeMoved φ boxt]).
@@ -221,6 +217,10 @@ Section maybe_moved_examples.
   Local Definition KL : pctx (boxₛ (intₛ i32)) (enumₛ EL El) :=
     PSum EL tyl 0%fin w0 (PField TL +[] PHole +[OfTy i32t]).
 
+  (** Its place in the local [e] (at [x]): [e.Left.0]. *)
+  Local Notation pl_L x := ((PEAt x) .as[0] .[enum_off EL El 0]
+    .[struct_off TL [boxₛ (intₛ i32); intₛ i32] 0]).
+
   Local Lemma wf_to_KL φ n (lt: lty (boxₛ (intₛ i32))) :
     lty_wf_to (pctx_pos (POwn n KL)) lt (MaybeMoved φ boxt).
   Proof. solve_lty_wf_to. Qed.
@@ -243,11 +243,11 @@ Section maybe_moved_examples.
   *)
   Definition match_drop (m: mty) (n: nat) (vc vx vf kn ku: val) : expr :=
     let k := kdrop2 vx vf kn ku in
-    (pctx_vexpr Kf vf <-{syn_mty boolₛ} (MLitV (VBool true));;
-     case: GetDiscr m (pctx_expr (PHole (𝔅:=enumₛ EL El)) vx) of
+    (pe_addr (PEAt vf) <-{syn_mty boolₛ} (MLitV (VBool true));;
+     case: GetDiscr m (pe_addr (PEAt vx)) of
        [ if: vc then
-           pctx_vexpr Kf vf <-{syn_mty boolₛ} (MLitV (VBool false));;
-           let: "y" := !ᵐ{ty_mty boxt} (pctx_vexpr (POwn n KL) vx) in jump: k []
+           pe_addr (PEAt vf) <-{syn_mty boolₛ} (MLitV (VBool false));;
+           let: "y" := !ᵐ{ty_mty boxt} (pe_addr (pl_L vx)) in jump: k []
          else jump: k [];
          jump: k [] ])%E.
 
@@ -296,12 +296,11 @@ Section maybe_moved_examples.
       intros post [x [f []]] mask π Hπ y. by split. }
     tyapply typed_body_impl; last first.
     { tyapply type_seq.
-      { ex_closed. }
       { apply (type_dflag_write_instr _ _ _ vf φ None true). }
       { solve_typing. } { reflexivity. }
       tyapply (typed_body_tctx_incl _ _ _ +[vx ◁ₗown{n} OfTy et; vf ◁ᵇ{φ} true; vc ◁ᵥ bool_ty]).
       { apply tctx_incl_swap. }
-      iApply (type_case_vplace_deep _ _ _ _ vx (POwn n PHole) tyl +[vf ◁ᵇ{φ} true; vc ◁ᵥ bool_ty] _ _ -[_; _]); [simpl; solve_typing|].
+      iApply (type_case_vplace_deep _ _ _ _ vx (PLocal n PHole) tyl +[vf ◁ᵇ{φ} true; vc ◁ᵥ bool_ty] _ _ -[_; _]); [simpl; solve_typing|].
       iSplitL; [|iSplitL; [|done]].
       - (* Left(p) *)
         tyapply typed_body_tctx_incl.
@@ -310,10 +309,9 @@ Section maybe_moved_examples.
         cbn [plookup]. iApply (type_if_val vc). { solve_typing. }
         + (* c: p.0 is moved out *)
           tyapply type_seq.
-          { ex_closed. }
           { apply (type_dflag_write_instr _ _ _ vf φ (Some true) false). }
           { solve_typing. } { reflexivity. }
-          tylet (apply (type_move_place_instr _ _ _ vx (POwn n KL) boxt)).
+          tylet (apply (type_move_place_instr _ _ _ vx (PLocal n KL) boxt); solve_typing).
           iIntros (vy). rewrite /subst' is_closed_nil_subst; [|ex_closed].
           tyapply (typed_body_tctx_incl _ _ _
             +[vy ◁ᵥ boxt; vf ◁ᵇ{φ, true} None; vx ◁ₗown{n} pctx_plug PHole (SumAnyLty EL (lts φ))]).

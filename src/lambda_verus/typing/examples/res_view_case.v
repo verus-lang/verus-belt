@@ -41,14 +41,15 @@ Section res_view_case.
 
   Definition ret_z : predl_trans' [intₛ i32] (intₛ i32) := λ post '-[z], post z.
 
-  (** The case on the enum at the hole of [K2] in the view of [vr], reading the payload of
-      the variant at the hole of [K0] or [K1]. *)
-  Definition res_case {ℛ: syn_type} (m: mty) (K2: pctx etₛ etₛ → pctx etₛ ℛ)
-      (K0 K1: pctx (intₛ i32) ℛ) (kr vr: val) : expr := (
-    case: GetDiscr m (pctx_vexpr (K2 PHole) vr) of
-      [ let: "y" := !ᶜ{ty_mty i32t} (pctx_vexpr K0 vr) in
+  (** The payload of the variant [i] of the enum at the place [p]. *)
+  Notation pay p i := (p .as[i] .[enum_off EL El i]).
+
+  (** The case on the enum at the place [p], reading the payload of the variant [0] or [1]. *)
+  Definition res_case (m: mty) (p: place_expr) (kr: val) : expr := (
+    case: GetDiscr m (pe_addr p) of
+      [ let: "y" := !ᶜ{ty_mty i32t} (pe_addr (pay p 0)) in
         jump: kr ["y"];
-        let: "y" := !ᶜ{ty_mty i32t} (pctx_vexpr K1 vr) in
+        let: "y" := !ᶜ{ty_mty i32t} (pe_addr (pay p 1)) in
         jump: kr ["y"] ])%E.
 
   (** [match *r] for the resolved [r: &mut Either<i32, i32>]. *)
@@ -56,8 +57,7 @@ Section res_view_case.
     ⊢ typed_body [] [κ ⊑ₗ []] I
         [kr ◁cont{[κ ⊑ₗ []], I, λ v: vec val 1, +[vhd v ◁ᵥ i32t] } ret_z]
         +[vr ◁ₗ pctx_plug (PResUniq κ PHole) (OfTy et)]
-        (res_case (syn_mty etₛ) (PResUniq κ) (PResUniq κ (PSum EL tyl 0%fin 0%Z PHole))
-          (PResUniq κ (PSum EL tyl 1%fin 0%Z PHole)) kr vr)
+        (res_case (syn_mty etₛ) ((PEVal vr) .*{etₛ}) kr)
         (λ post '-[_], λ mask π, ∀ y, post y mask π)%type.
   Proof.
     rewrite /res_case.
@@ -68,18 +68,18 @@ Section res_view_case.
     - (* Left(x): read the payload of variant 0 *)
       tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (PResUniq κ (PSum EL tyl 0%fin 0%Z PHole))
-          (OfTy i32t) i32t static); [constructor|apply _|simpl; solve_typing]. }
+          (OfTy i32t) i32t static); [constructor|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vy). simpl_subst.
+      iIntros (vy). pe_simpl_subst.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
       { by apply elem_of_list_here. } { solve_typing. } { apply resolve_tctx_just. }
       { simpl. reflexivity. }
     - (* Right(y): read the payload of variant 1 *)
       tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (PResUniq κ (PSum EL tyl 1%fin 0%Z PHole))
-          (OfTy i32t) i32t static); [constructor|apply _|simpl; solve_typing]. }
+          (OfTy i32t) i32t static); [constructor|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vy). simpl_subst.
+      iIntros (vy). pe_simpl_subst.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
       { by apply elem_of_list_here. } { solve_typing. } { apply resolve_tctx_just. }
       { simpl. reflexivity. } }
@@ -93,9 +93,7 @@ Section res_view_case.
     ⊢ typed_body [] [κ ⊑ₗ []; κ' ⊑ₗ []] I
         [kr ◁cont{[κ ⊑ₗ []; κ' ⊑ₗ []], I, λ v: vec val 1, +[vhd v ◁ᵥ i32t] } ret_z]
         +[vr ◁ₗ pctx_plug (PResUniq κ (PShr κ' PHole)) (OfTy et)]
-        (res_case (syn_mty etₛ) (λ K, PResUniq κ (PShr κ' K))
-          (PResUniq κ (PShr κ' (PSum EL tyl 0%fin 0%Z PHole)))
-          (PResUniq κ (PShr κ' (PSum EL tyl 1%fin 0%Z PHole))) kr vr)
+        (res_case (syn_mty etₛ) ((PEVal vr) .*{at_locₛ etₛ} .*{etₛ}) kr)
         (λ post '-[_], λ mask π, ∀ y, post y mask π)%type.
   Proof.
     rewrite /res_case.
@@ -105,17 +103,17 @@ Section res_view_case.
     iSplitL; [|iSplitL; [|done]].
     - tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (PResUniq κ (PShr κ' (PSum EL tyl 0%fin 0%Z PHole)))
-          (OfTy i32t) i32t static); [split; [by split|done]|apply _|simpl; solve_typing]. }
+          (OfTy i32t) i32t static); [split; [by split|done]|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vy). simpl_subst.
+      iIntros (vy). pe_simpl_subst.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
       { by apply elem_of_list_here. } { solve_typing. } { apply resolve_tctx_just. }
       { simpl. reflexivity. }
     - tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (PResUniq κ (PShr κ' (PSum EL tyl 1%fin 0%Z PHole)))
-          (OfTy i32t) i32t static); [split; [by split|done]|apply _|simpl; solve_typing]. }
+          (OfTy i32t) i32t static); [split; [by split|done]|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vy). simpl_subst.
+      iIntros (vy). pe_simpl_subst.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
       { by apply elem_of_list_here. } { solve_typing. } { apply resolve_tctx_just. }
       { simpl. reflexivity. } }
@@ -129,9 +127,7 @@ Section res_view_case.
     ⊢ typed_body [] [κ ⊑ₗ []] I
         [kr ◁cont{[κ ⊑ₗ []], I, λ v: vec val 1, +[vhd v ◁ᵥ i32t] } ret_z]
         +[vr ◁ₗ pctx_plug (PResUniq κ PHole) (SumAnyLty EL lts)]
-        (res_case (syn_mty etₛ) (PResUniq κ)
-          (PResUniq κ (PSum EL (sumany_tyl lts) 0%fin 0%Z PHole))
-          (PResUniq κ (PSum EL (sumany_tyl lts) 1%fin 0%Z PHole)) kr vr)
+        (res_case (syn_mty etₛ) ((PEVal vr) .*{etₛ}) kr)
         (λ post '-[_], λ mask π, ∀ y, post y mask π)%type.
   Proof.
     rewrite /res_case.
@@ -141,17 +137,17 @@ Section res_view_case.
     iSplitL; [|iSplitL; [|done]].
     - tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (PResUniq κ (PSum EL (sumany_tyl lts) 0%fin 0%Z PHole))
-          (OfTy i32t) i32t static); [constructor|apply _|simpl; solve_typing]. }
+          (OfTy i32t) i32t static); [constructor|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vy). simpl_subst.
+      iIntros (vy). pe_simpl_subst.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
       { by apply elem_of_list_here. } { solve_typing. } { apply resolve_tctx_just. }
       { simpl. reflexivity. }
     - tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (PResUniq κ (PSum EL (sumany_tyl lts) 1%fin 0%Z PHole))
-          (OfTy i32t) i32t static); [constructor|apply _|simpl; solve_typing]. }
+          (OfTy i32t) i32t static); [constructor|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vy). simpl_subst.
+      iIntros (vy). pe_simpl_subst.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
       { by apply elem_of_list_here. } { solve_typing. } { apply resolve_tctx_just. }
       { simpl. reflexivity. } }
@@ -164,9 +160,7 @@ Section res_view_case.
     ⊢ typed_body [] [κ ⊑ₗ []] I
         [kr ◁cont{[κ ⊑ₗ []], I, λ v: vec val 1, +[vhd v ◁ᵥ i32t] } ret_z]
         +[vr ◁ₗown{n} ResUniqLty (OfTy et) κ]
-        (res_case (syn_mty etₛ) (λ K, POwn n (PResUniq κ K))
-          (POwn n (PResUniq κ (PSum EL tyl 0%fin 0%Z PHole)))
-          (POwn n (PResUniq κ (PSum EL tyl 1%fin 0%Z PHole))) kr vr)
+        (res_case (syn_mty etₛ) ((PEAt vr) .*{etₛ}) kr)
         (λ post '-[_], λ mask π, ∀ y, post y mask π)%type.
   Proof.
     rewrite /res_case.
@@ -175,18 +169,18 @@ Section res_view_case.
       [simpl; solve_typing|].
     iSplitL; [|iSplitL; [|done]].
     - tyapply type_let.
-      { apply (type_read_place_instr _ _ _ vr (POwn n (PResUniq κ (PSum EL tyl 0%fin 0%Z PHole)))
-          (OfTy i32t) i32t static); [constructor|apply _|simpl; solve_typing]. }
+      { apply (type_read_place_instr _ _ _ vr (PLocal n (PResUniq κ (PSum EL tyl 0%fin 0%Z PHole)))
+          (OfTy i32t) i32t static); [constructor|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vy). simpl_subst.
+      iIntros (vy). pe_simpl_subst.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
       { by apply elem_of_list_here. } { solve_typing. } { apply resolve_tctx_just. }
       { simpl. reflexivity. }
     - tyapply type_let.
-      { apply (type_read_place_instr _ _ _ vr (POwn n (PResUniq κ (PSum EL tyl 1%fin 0%Z PHole)))
-          (OfTy i32t) i32t static); [constructor|apply _|simpl; solve_typing]. }
+      { apply (type_read_place_instr _ _ _ vr (PLocal n (PResUniq κ (PSum EL tyl 1%fin 0%Z PHole)))
+          (OfTy i32t) i32t static); [constructor|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vy). simpl_subst.
+      iIntros (vy). pe_simpl_subst.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
       { by apply elem_of_list_here. } { solve_typing. } { apply resolve_tctx_just. }
       { simpl. reflexivity. } }
@@ -200,9 +194,7 @@ Section res_view_case.
     ⊢ typed_body [] [κ ⊑ₗ []; κ' ⊑ₗ []] I
         [kr ◁cont{[κ ⊑ₗ []; κ' ⊑ₗ []], I, λ v: vec val 1, +[vhd v ◁ᵥ i32t] } ret_z]
         +[vr ◁ₗ pctx_plug (PResUniq κ (PUniq κ' PHole)) (OfTy et)]
-        (res_case (syn_mty etₛ) (λ K, PResUniq κ (PUniq κ' K))
-          (PResUniq κ (PUniq κ' (PSum EL tyl 0%fin 0%Z PHole)))
-          (PResUniq κ (PUniq κ' (PSum EL tyl 1%fin 0%Z PHole))) kr vr)
+        (res_case (syn_mty etₛ) ((PEVal vr) .*{uniq_borₛ etₛ} .*{etₛ}) kr)
         (λ post '-[_], λ mask π, ∀ y, post y mask π)%type.
   Proof.
     rewrite /res_case.
@@ -212,17 +204,17 @@ Section res_view_case.
     iSplitL; [|iSplitL; [|done]].
     - tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (PResUniq κ (PUniq κ' (PSum EL tyl 0%fin 0%Z PHole)))
-          (OfTy i32t) i32t static); [constructor|apply _|simpl; solve_typing]. }
+          (OfTy i32t) i32t static); [constructor|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vy). simpl_subst.
+      iIntros (vy). pe_simpl_subst.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
       { by apply elem_of_list_here. } { solve_typing. } { apply resolve_tctx_just. }
       { simpl. reflexivity. }
     - tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (PResUniq κ (PUniq κ' (PSum EL tyl 1%fin 0%Z PHole)))
-          (OfTy i32t) i32t static); [constructor|apply _|simpl; solve_typing]. }
+          (OfTy i32t) i32t static); [constructor|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vy). simpl_subst.
+      iIntros (vy). pe_simpl_subst.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
       { by apply elem_of_list_here. } { solve_typing. } { apply resolve_tctx_just. }
       { simpl. reflexivity. } }
@@ -243,9 +235,7 @@ Section res_view_case.
     ⊢ typed_body [] [κ ⊑ₗ []] I
         [kr ◁cont{[κ ⊑ₗ []], I, λ v: vec val 1, +[vhd v ◁ᵥ i32t] } ret_z]
         +[vr ◁ₗ pctx_plug (PResUniq κ (Fa PHole)) (OfTy et)]
-        (res_case (syn_mty etₛ) (λ K, PResUniq κ (Fa K))
-          (PResUniq κ (Fa (PSum EL tyl 0%fin 0%Z PHole)))
-          (PResUniq κ (Fa (PSum EL tyl 1%fin 0%Z PHole))) kr vr)
+        (res_case (syn_mty etₛ) ((PEVal vr) .*{unionₛ UL Ul} .[union_off UL Ul 0]) kr)
         (λ post '-[_], λ mask π, ∀ y, post y mask π)%type.
   Proof.
     rewrite /res_case.
@@ -255,17 +245,17 @@ Section res_view_case.
     iSplitL; [|iSplitL; [|done]].
     - tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (PResUniq κ (Fa (PSum EL tyl 0%fin 0%Z PHole)))
-          (OfTy i32t) i32t static); [constructor|apply _|simpl; solve_typing]. }
+          (OfTy i32t) i32t static); [constructor|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vy). simpl_subst.
+      iIntros (vy). pe_simpl_subst.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
       { by apply elem_of_list_here. } { solve_typing. } { apply resolve_tctx_just. }
       { simpl. reflexivity. }
     - tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr (PResUniq κ (Fa (PSum EL tyl 1%fin 0%Z PHole)))
-          (OfTy i32t) i32t static); [constructor|apply _|simpl; solve_typing]. }
+          (OfTy i32t) i32t static); [constructor|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vy). simpl_subst.
+      iIntros (vy). pe_simpl_subst.
       tyexact (type_jump (𝔅l:=[intₛ i32]) _ _ _ [# vy]).
       { by apply elem_of_list_here. } { solve_typing. } { apply resolve_tctx_just. }
       { simpl. reflexivity. } }
@@ -282,13 +272,12 @@ Section res_view_case.
   Definition ret_nb : predl_trans' [] boolₛ := λ post '-[], post false.
   Definition ret_b : predl_trans' [boolₛ] boolₛ := λ post '-[b], post b.
 
-  (** The case on the enum at the hole of [K2] in the view of [vr]: [None] jumps to [kn], [Some]
-      reads its payload at the hole of [K1] and jumps to [ks]. *)
-  Definition res_niche_case {ℛ: syn_type} (m: mty) (K2: pctx oₛ ℛ) (K1: pctx boolₛ ℛ)
-      (kn ks vr: val) : expr := (
-    case: GetDiscr m (pctx_vexpr K2 vr) of
+  (** The case on the enum at the place [p]: [None] jumps to [kn], [Some] reads its payload and
+      jumps to [ks]. *)
+  Definition res_niche_case (m: mty) (p: place_expr) (kn ks: val) : expr := (
+    case: GetDiscr m (pe_addr p) of
       [ jump: kn [];
-        let: "y" := !ᶜ{ty_mty bool_ty} (pctx_vexpr K1 vr) in
+        let: "y" := !ᶜ{ty_mty bool_ty} (pe_addr (p .as[1] .[enum_off optb_layout Ol 1])) in
         jump: ks ["y"] ])%E.
 
   (** [match *r { None => false, Some(b) => b }] for the resolved [r: &mut Option<bool>] whose
@@ -298,8 +287,7 @@ Section res_view_case.
         [kn ◁cont{[κ ⊑ₗ []], I, λ v: vec val 0, +[] } ret_nb;
          ks ◁cont{[κ ⊑ₗ []], I, λ v: vec val 1, +[vhd v ◁ᵥ bool_ty] } ret_b]
         +[vr ◁ₗ pctx_plug (PResUniq κ PHole) (SumAnyLty optb_layout olts)]
-        (res_niche_case (syn_mty oₛ) (PResUniq κ PHole)
-          (PResUniq κ (PSum optb_layout (sumany_tyl olts) 1%fin false PHole)) kn ks vr)
+        (res_niche_case (syn_mty oₛ) ((PEVal vr) .*{oₛ}) kn ks)
         (λ post '-[_], λ mask π, ∀ y, post y mask π)%type.
   Proof.
     rewrite /res_niche_case.
@@ -316,9 +304,9 @@ Section res_view_case.
       tyapply type_let.
       { apply (type_read_place_instr _ _ _ vr
           (PResUniq κ (PSum optb_layout (sumany_tyl olts) 1%fin false PHole))
-          (OfTy bool_ty) bool_ty static); [constructor|apply _|simpl; solve_typing]. }
+          (OfTy bool_ty) bool_ty static); [constructor|apply _|solve_typing|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vy). simpl_subst.
+      iIntros (vy). pe_simpl_subst.
       tyexact (type_jump (𝔅l:=[boolₛ]) _ _ _ [# vy]).
       { by apply elem_of_list_further, elem_of_list_here. } { solve_typing. }
       { apply resolve_tctx_just. } { simpl. reflexivity. } }

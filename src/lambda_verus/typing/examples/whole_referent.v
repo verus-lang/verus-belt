@@ -39,7 +39,7 @@ Section whole_referent.
 
   Definition reborrow : expr := (
     Skip;;                                          (* x as a place *)
-    let: "r" := &ᵘ "x" in                           (* &mut *x *)
+    let: "r" := &ᵘ (pe_ptr ((PEVal "x") .*{i32ₛ})) in  (* &mut *x *)
     jump: "return" ["r"])%E.
 
   Lemma reborrow_type ϝ α (k vx: val) :
@@ -52,7 +52,7 @@ Section whole_referent.
           uniq_bor_current r = uniq_bor_current (𝔄:=i32ₛ) m →
           uniq_bor_future (𝔄:=i32ₛ) m π = uniq_bor_future r π → post r mask π) : Prop).
   Proof.
-    rewrite /reborrow. simpl_subst.
+    rewrite /reborrow. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vx α i32t). }
       { solve_typing. } { reflexivity. }
@@ -60,7 +60,7 @@ Section whole_referent.
       { apply (type_borrow_place_instr _ _ _ vx (PUniq α PHole) α i32t);
           [done|solve_typing|simpl; solve_typing..]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* give up x, its whole referent reborrowed *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]). apply tctx_drop_vplace_uniq; [solve_typing|done|done]. }
@@ -78,7 +78,7 @@ Section whole_referent.
   Definition reborrow_nested : expr := (
     Skip;;                                          (* w as a place *)
     Seq Skip Skip;;                                 (* *w unfolded *)
-    let: "r" := &ᵘ (Load Na1Ord fat_mty "w") in     (* &mut **w *)
+    let: "r" := &ᵘ (pe_ptr ((PEVal "w") .*{uniq_borₛ Sₛ} .*{Sₛ})) in  (* &mut **w *)
     (Skip;; #☠);;                                   (* w given up *)
     jump: "return" ["r"])%E.
 
@@ -94,7 +94,7 @@ Section whole_referent.
             (uniq_bor_future r π, uniq_bor_future (𝔄:=Sₛ) (uniq_bor_current (𝔄:=uniq_borₛ Sₛ) w) π) →
           post r mask π) : Prop).
   Proof.
-    rewrite /reborrow_nested. simpl_subst.
+    rewrite /reborrow_nested. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq.
       { apply (type_uniq_to_vplace_instr _ _ _ vw α (&uniq{β} St)). }
@@ -106,7 +106,7 @@ Section whole_referent.
       { apply (type_borrow_place_instr _ _ _ vw (PUniq α (PUniq β PHole)) α St);
           [done|solve_typing|simpl; solve_typing..]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* give up w, the whole referent of the nested borrow reborrowed *)
       tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vw α (UniqLty (UniqBlocked St α) β));
           [solve_typing|solve_typing|done]).
@@ -123,7 +123,7 @@ Section whole_referent.
 
   Definition rsv_give : expr := (
     Skip;;                                                       (* s as a place *)
-    let: "t" := &ᵘ "s" in                                        (* two-phase &mut *s: reservation *)
+    let: "t" := &ᵘ (pe_ptr ((PEVal "s") .*{i32ₛ})) in             (* two-phase &mut *s: reservation *)
     Newlft;;                                                     (* β *)
     let: "r" := &ᵘ "t" in                                        (* activation *)
     Skip;;                                                       (* drop r *)
@@ -138,17 +138,17 @@ Section whole_referent.
         (λ post '-[s], λ mask π,
           (uniq_bor_future (𝔄:=i32ₛ) s π = uniq_bor_current (𝔄:=i32ₛ) s → post -[] mask π) : Prop).
   Proof.
-    rewrite /rsv_give. simpl_subst.
+    rewrite /rsv_give. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs κ i32t). }
       { solve_typing. } { reflexivity. }
       tylet (apply (type_reserve_place_instr _ _ _ vs (PUniq κ PHole) (OfTy i32t));
           [done|by intros []|solve_typing]).
-      iIntros (vt). simpl_subst.
+      iIntros (vt). pe_simpl_subst.
       tyapply (type_newlft [ϝ]). iIntros (β).
       tylet (apply (type_activate_place_instr _ _ _ vs vt (PUniq κ PHole) β i32t);
           [done|solve_typing|solve_typing|simpl; solve_typing]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* give up s while the borrow lives *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]).
@@ -177,7 +177,7 @@ Section whole_referent.
 
   Definition share_give : expr := (
     Skip;;                                          (* s as a place *)
-    let: "r" := &ˢ "s" in                           (* &*s *)
+    let: "r" := &ˢ (pe_ptr ((PEVal "s") .*{Sₛ})) in  (* &*s *)
     (Skip;; #☠);;                                   (* s given up *)
     jump: "return" ["r"])%E.
 
@@ -191,14 +191,14 @@ Section whole_referent.
           r.2 = uniq_bor_current (𝔄:=Sₛ) s →
           uniq_bor_future (𝔄:=Sₛ) s π = uniq_bor_current (𝔄:=Sₛ) s → post r mask π) : Prop).
   Proof.
-    rewrite /share_give. simpl_subst.
+    rewrite /share_give. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs κ St). }
       { solve_typing. } { reflexivity. }
       (* &*s: the whole referent becomes shared-blocked at κ *)
       tylet (apply (type_share_place_instr _ _ _ vs (PUniq κ PHole) κ (OfTy St) St
           (ShrBlocked (OfTy St) κ)); [done|by constructor; solve_typing|solve_typing|solve_typing]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* give up s while its whole referent is shared *)
       tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vs κ (ShrBlocked (OfTy St) κ));
           [solve_typing|solve_typing|done]).
@@ -220,7 +220,8 @@ Section whole_referent.
     Skip;;                                          (* x as a place *)
     Seq Skip Skip;;                                 (* *x unfolded *)
     Seq Skip Skip;;                                 (* *x.0 unfolded *)
-    let: "r" := &ᵘ (Load Na1Ord MPtr ("x" +ₗ #(struct_off FL [uniq_borₛ i32ₛ; i32ₛ] 0))) in (* &mut *x.0 *)
+    let: "r" := &ᵘ (pe_ptr ((PEVal "x") .*{Fₛ} .[struct_off FL [uniq_borₛ i32ₛ; i32ₛ] 0] .*{i32ₛ})) in
+                                                    (* &mut *x.0 *)
     (Skip;; #☠);;                                   (* x given up *)
     jump: "return" ["r"])%E.
 
@@ -238,7 +239,7 @@ Section whole_referent.
               phd (ptl (uniq_bor_current (𝔄:=Fₛ) x))] →
           post r mask π) : Prop).
   Proof.
-    rewrite /reborrow_field. simpl_subst.
+    rewrite /reborrow_field. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vx α (Ft β)). }
       { solve_typing. } { reflexivity. }
@@ -254,7 +255,7 @@ Section whole_referent.
       { apply (type_borrow_place_instr _ _ _ vx (KFf α β) α i32t);
           [done|solve_typing|simpl; solve_typing..]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* give up x, with a nested borrow whose whole referent is reborrowed *)
       tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vx α
           (StructLty FL +[UniqLty (UniqBlocked i32t α) β; OfTy i32t]));

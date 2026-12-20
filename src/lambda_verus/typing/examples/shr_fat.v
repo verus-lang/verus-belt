@@ -13,8 +13,8 @@ Set Default Proof Using "Type".
   metadata-aware, [own_ty]). The referent of [b] is viewed as the owned pointer to a slice
   place ([tctx_change_vplace_shr]), split at [i] and [1] ([tctx_vplace_shr_split_path],
   [tctx_vplace_shr_split_const], [tctx_vplace_shr_subslice_to_array]); the element is read
-  with the generic place read rule at [Kbel], whose address loads the fat pointer of the box
-  ([pctx_vexpr]: [Proj 0 (Load (ptr_mty MKLen) b) +ₗ i * #4]); the view is then folded back.
+  with the generic place read rule at [Kbel], whose place dereferences the fat pointer of the
+  box ([pctx_vexpr]: [pe_addr (bel b i)]); the view is then folded back.
 - [share_box_slice_elem]: [&( **b)[i]], the same element shared ([type_share_place_instr]).
 - [box_shr_tail]: [&( *q).data] for [q: Box<&S>] ([S] of [examples/tstruct.v]): the tail of
   the referent of a shared reference that is not the root ([type_share_place_instr] on a tail
@@ -26,8 +26,7 @@ Set Default Proof Using "Type".
 - [box_shr_tail_index]: [( *q).data[1]] for [q: Box<&S>]: the view below the shared reference
   stored in the box is changed to the struct with its tail split at [1] and [1]
   ([type_change_vplace_shr_gen_instr], under [2 ≤ len]); the element is read with the generic
-  place read rule (its address needs no metadata: [Proj 0 (Load (ptr_mty MKLen) q) +ₗ
-  #S_data_off +ₗ #4]).
+  place read rule (at the place [elem_q q (ConstLength 1)]).
 - [box_shr_tail_rindex], [box_shr_tail_rindex_share]: [( *q).data[i]] and [&( *q).data[i]] at a
   runtime index [i]: the view split at [i] by the general view change
   with the index in the context ([box_shr_tail_split]: [type_change_vplace_shr_ctx_instr]), then the generic read and share rules (no dedicated rule). *)
@@ -44,10 +43,16 @@ Section shr_fat.
     (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty i32t) (ConstLength 1))
     (VariableLength (of_val vi))))).
 
-  Lemma Kbel_vexpr α (vb vi: val) :
-    pctx_vexpr (Kbel α vi) vb =
-      (Proj 0 (Load Na1Ord (ptr_mty MKLen) vb) +ₗ vi * #(syn_bsize i32ₛ))%E.
-  Proof. by rewrite /= eval_path_of_val. Qed.
+  (** The place [r[i]] of a slice place [r]: the first element of [r[i..]]. *)
+  Notation elem_at r px := (PEElem (PESubL (ConstLength 1) (PESubR px (syn_bsize i32ₛ) r))).
+  (** Its place: [( **b)[i]], the referent of the box that is the referent of [b]. *)
+  Notation bel b i := (elem_at ((PEVal b) .*{boxₛ (sliceₛ i32ₛ)} .*{sliceₛ i32ₛ})
+    (VariableLength i)).
+
+  Lemma Kbel_vexpr α (vb vi: val) : pctx_vexpr (Kbel α vi) vb = pe_addr (bel vb vi).
+  Proof. done. Qed.
+  Lemma Kbel_vptr α (vb vi: val) : pctx_vptr (Kbel α vi) vb = pe_ptr (bel vb vi).
+  Proof. done. Qed.
 
   Definition ret_z : predl_trans' [i32ₛ] i32ₛ := λ post '-[z], post z.
 
@@ -57,7 +62,7 @@ Section shr_fat.
   ```
   *)
   Definition get_box_slice : expr := (
-    let: "r" := !ᶜ{MInt i32} (Proj 0 (Load Na1Ord (ptr_mty MKLen) "b") +ₗ "i" * #(syn_bsize i32ₛ)) in
+    let: "r" := !ᶜ{MInt i32} (pe_addr (bel "b" "i")) in
     jump: "return" ["r"])%E.
 
   Lemma get_box_slice_type ϝ α (k vb vi: val) :
@@ -68,7 +73,7 @@ Section shr_fat.
         (λ post '-[(_, (_, xs)); i], λ mask π,
           ((Z.to_nat i < length xs)%nat ∧ post (xs !!! Z.to_nat i) mask π : Prop)).
   Proof.
-    rewrite /get_box_slice. simpl_subst.
+    rewrite /get_box_slice. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* the referent of b as a box of a slice place; its element i *)
       tyapply typed_body_tctx_incl.
@@ -88,14 +93,14 @@ Section shr_fat.
         apply (tctx_vplace_shr_subslice_to_array _ _ _ _
           (POwn 0 (PConcatR (SliceLty i32t) (PConcatL PHole (SliceLty i32t) (ConstLength 1))
             (VariableLength (of_val vi)))) i32t 1). }
-      simpl.
+      cbn [pctx_plug happ].
       (* b[i] *)
       tyapply type_let.
       { rewrite -(Kbel_vexpr α).
         apply (type_read_place_instr _ _ _ vb (Kbel α vi) (OfTy i32t) i32t static);
-          [done|apply _|solve_typing]. }
+          [done|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* fold the view back, return b[i] *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]).
@@ -127,12 +132,12 @@ Section shr_fat.
 
   Lemma share_box_slice_elem ϝ α I (vb vi: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vb ◁ₗ ShrLty (BpS vi) α]
-      (&ˢ (Proj 0 (Load Na1Ord (ptr_mty MKLen) vb) +ₗ vi * #(syn_bsize i32ₛ)))
+      (&ˢ (pe_ptr (bel vb vi)))
       (λ v, +[v ◁ᵥ &shr{α} i32t; vb ◁ₗ ShrLty (BpS vi) α])
       (λ post '-[x], post -[(pctx_vloc (Kbel α vi) (lty_size (OfTy i32t)) x.1,
         pctx_get (Kbel α vi) x.1); x]).
   Proof.
-    rewrite -(Kbel_vexpr α).
+    rewrite -(Kbel_vptr α).
     eapply (type_share_place_instr _ _ _ vb (Kbel α vi) α (OfTy i32t) i32t);
       [done|by split|simpl; solve_typing..].
   Qed.
@@ -145,18 +150,20 @@ Section shr_fat.
   Notation Kqd α := (POwn 16 (PShr α (GPField S_head true +[OfTy usizet]
     (PHole (𝔅:=sliceₛ i32ₛ)) +[]))).
 
-  Lemma box_shr_tail_expr α (vq: val) :
-    pctx_vptr (Kqd α) vq =
-    (let: "f" := Load Na1Ord (ptr_mty MKLen) vq in MkTuple [Proj 0 "f" +ₗ #S_data_off; Proj 1 "f"])%E.
-  Proof. by rewrite /= /widen /struct_goff S_goffs_data. Qed.
+  (** The tail [( *q).data] of the referent of the shared reference in the box [q], and its
+      element at [px]. *)
+  Notation dat_q q := ((PEVal q) .*{at_locₛ Sₛ} .*{Sₛ} .[S_data_off; MKLen]).
+  Notation elem_q q px := (elem_at (dat_q q) px).
+
+  Lemma box_shr_tail_expr α (vq: val) : pctx_vptr (Kqd α) vq = pe_ptr (dat_q vq).
+  Proof. by rewrite /pctx_vptr /= S_goffs_data. Qed.
 
   (** [let t = &( *q).data;] for [q: Box<&S>]: [*q] viewed ([type_unfold_vplace_shr_instr]) as
       the struct with its tail a leaf ([type_change_vplace_shr_instr]), the tail shared. *)
   Lemma box_shr_tail ϝ α I (vq: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vq ◁ₗown{16} OfTy (&shr{α} S_ty)]
       (Seq Skip Skip;; Seq Skip Skip;;
-        &ˢ (let: "f" := Load Na1Ord (ptr_mty MKLen) vq in
-            MkTuple [Proj 0 "f" +ₗ #S_data_off; Proj 1 "f"]))
+        &ˢ (pe_ptr (dat_q vq)))
       (λ v, +[v ◁ᵥ &shr{α} (slice_ty i32t); vq ◁ₗown{16} ShrLty SpS α])
       (λ post '-[x], post -[(x.1.2.1 +ₗ S_data_off, plast x.1.2.2); x]).
   Proof.
@@ -178,15 +185,13 @@ Section shr_fat.
   Notation Kq1 α := (POwn 16 (PShr α (GPField S_head true +[OfTy usizet] (PConcatR (SliceLty i32t)
     (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty i32t) (ConstLength 1)) (ConstLength 1)) +[]))).
 
-  Lemma Kq1_vexpr α (vq: val) :
-    pctx_vexpr (Kq1 α) vq = (Proj 0 (Load Na1Ord (ptr_mty MKLen) vq) +ₗ #S_data_off
-      +ₗ #(syn_bsize i32ₛ))%E.
-  Proof. by rewrite /= S_goffs_data. Qed.
+  Lemma Kq1_vexpr α (vq: val) : pctx_vexpr (Kq1 α) vq = pe_addr (elem_q vq (ConstLength 1)).
+  Proof. by rewrite /pctx_vexpr /= S_goffs_data. Qed.
 
   Lemma box_shr_tail_index ϝ α I (vq: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vq ◁ₗown{16} OfTy (&shr{α} S_ty)]
       (Seq Skip Skip;; Seq Skip Skip;;
-        !ᶜ{MInt i32} (Proj 0 (Load Na1Ord (ptr_mty MKLen) vq) +ₗ #S_data_off +ₗ #(syn_bsize i32ₛ)))
+        !ᶜ{MInt i32} (pe_addr (elem_q vq (ConstLength 1))))
       (λ v, +[v ◁ᵥ i32t; vq ◁ₗown{16} ShrLty Sp1 α])
       (λ post '-[x], λ mask π, (2 ≤ length (plast x.1.2.2))%nat ∧
         post -[plast x.1.2.2 !!! 1%nat; x] mask π).
@@ -203,7 +208,7 @@ Section shr_fat.
         split_and!; try done; try lia. by apply Forall_singleton. }
       rewrite -(Kq1_vexpr α).
       apply (type_read_place_instr _ _ _ vq (Kq1 α) (OfTy i32t) i32t static);
-        [by split|apply _|solve_typing]. }
+        [by split|apply _|solve_typing|solve_typing]. }
     intros post [x []] mask π [Hl Hp]. split; [done|].
     destruct x as [[l [l' [n [ys []]]]] ζ]. simpl in *.
     destruct ys as [|y0 [|y1 ys]]; simpl in *; [lia|lia|done].
@@ -213,7 +218,7 @@ Section shr_fat.
   (** [&**q] for [q: Box<&[i32]>]: the stored fat pointer, loaded, is the new shared reference. *)
   Lemma box_shr_whole ϝ α I (vq: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vq ◁ₗown{16} OfTy (&shr{α} (slice_ty i32t))]
-      (Seq Skip Skip;; &ˢ (Load Na1Ord (ptr_mty MKLen) vq))
+      (Seq Skip Skip;; &ˢ (pe_ptr ((PEVal vq) .*{at_locₛ (sliceₛ i32ₛ)} .*{sliceₛ i32ₛ})))
       (λ v, +[v ◁ᵥ &shr{α} (slice_ty i32t);
         vq ◁ₗown{16} ShrLty (OfTy (slice_ty i32t)) α])
       (λ post '-[x], post -[(x.1.2.1, x.1.2.2); x]).
@@ -230,7 +235,7 @@ Section shr_fat.
   (** [&*r] for [r: &[i32]] (a root shared reference as a place): the reference itself. *)
   Lemma shr_whole ϝ α I (vr: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vr ◁ₗ ShrLty (OfTy (slice_ty i32t)) α]
-      (&ˢ vr)
+      (&ˢ (pe_ptr ((PEVal vr) .*{sliceₛ i32ₛ})))
       (λ v, +[v ◁ᵥ &shr{α} (slice_ty i32t); vr ◁ₗ ShrLty (OfTy (slice_ty i32t)) α])
       (λ post '-[x], post -[(x.1.1, x.1.2); x]).
   Proof.
@@ -253,9 +258,11 @@ Section shr_fat.
       (ConstLength 1)) (VariableLength (of_val vi))) +[]))).
 
   Lemma Kqi_vexpr α (vq vi: val) :
-    pctx_vexpr (Kqi α vi) vq = (Proj 0 (Load Na1Ord (ptr_mty MKLen) vq) +ₗ #S_data_off
-      +ₗ vi * #(syn_bsize i32ₛ))%E.
-  Proof. by rewrite /= S_goffs_data eval_path_of_val. Qed.
+    pctx_vexpr (Kqi α vi) vq = pe_addr (elem_q vq (VariableLength vi)).
+  Proof. by rewrite /pctx_vexpr /= S_goffs_data. Qed.
+  Lemma Kqi_vptr α (vq vi: val) :
+    pctx_vptr (Kqi α vi) vq = pe_ptr (elem_q vq (VariableLength vi)).
+  Proof. by rewrite /pctx_vptr /= S_goffs_data. Qed.
 
   (** The view of [*q] split at the runtime index [vi] (consumed). *)
   Lemma box_shr_tail_split ϝ α I (vq vi: val) :
@@ -272,7 +279,7 @@ Section shr_fat.
       - solve_typing.
       - done.
       - done.
-      - solve_lty_wf_to.
+      - solve_lty_wf_to; try apply is_closed_of_val.
       - iIntros (tid [i []]) "[Ti _]". iDestruct (tctx_val_elim with "Ti") as (v Hp w d [-> Hw]) "_".
         apply int_ty_val_inv in Hw as [-> Hr]. iPureIntro. split; [by exists i|].
         by rewrite /px_len Hp.
@@ -286,8 +293,7 @@ Section shr_fat.
   Lemma box_shr_tail_rindex ϝ α I (vq vi: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vq ◁ₗown{16} OfTy (&shr{α} S_ty); vi ◁ᵥ usizet]
       (Seq Skip Skip;; Seq Skip Skip;;
-        !ᶜ{MInt i32} (Proj 0 (Load Na1Ord (ptr_mty MKLen) vq) +ₗ #S_data_off
-          +ₗ vi * #(syn_bsize i32ₛ)))
+        !ᶜ{MInt i32} (pe_addr (elem_q vq (VariableLength vi))))
       (λ v, +[v ◁ᵥ i32t; vq ◁ₗown{16} ShrLty (Spi vi) α])
       (λ post '-[x; i], λ mask π, (Z.to_nat i < length (plast x.1.2.2))%nat ∧
         post -[plast x.1.2.2 !!! Z.to_nat i; x] mask π).
@@ -300,7 +306,7 @@ Section shr_fat.
       eapply typed_instr_seq; [apply _|apply box_shr_tail_split|].
       rewrite -(Kqi_vexpr α).
       apply (type_read_place_instr _ _ _ vq (Kqi α vi) (OfTy i32t) i32t static);
-        [by split|apply _|solve_typing]. }
+        [by split|apply _|solve_typing|solve_typing]. }
     intros post [x [i []]] mask π [Hi Hp]. simpl in *. split; [done|]. intros Hl.
     rewrite /px_len in Hl. rewrite Hl hd_take1_drop //.
   Qed.
@@ -308,7 +314,7 @@ Section shr_fat.
   Lemma box_shr_tail_rindex_share ϝ α I (vq vi: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vq ◁ₗown{16} OfTy (&shr{α} S_ty); vi ◁ᵥ usizet]
       (Seq Skip Skip;; Seq Skip Skip;;
-        &ˢ (Proj 0 (Load Na1Ord (ptr_mty MKLen) vq) +ₗ #S_data_off +ₗ vi * #(syn_bsize i32ₛ)))
+        &ˢ (pe_ptr (elem_q vq (VariableLength vi))))
       (λ v, +[v ◁ᵥ &shr{α} i32t; vq ◁ₗown{16} ShrLty (Spi vi) α])
       (λ post '-[x; i], λ mask π, (Z.to_nat i < length (plast x.1.2.2))%nat ∧
         ∀ l, post -[(l, plast x.1.2.2 !!! Z.to_nat i); x] mask π).
@@ -319,7 +325,7 @@ Section shr_fat.
           +[vq ◁ₗown{16} ShrLty (OfTy S_ty) α] +[vi ◁ᵥ usizet]);
         apply (type_unfold_vplace_shr_instr _ _ _ vq (POwn 16 PHole) α S_ty); solve_typing|].
       eapply typed_instr_seq; [apply _|apply box_shr_tail_split|].
-      rewrite -(Kqi_vexpr α).
+      rewrite -(Kqi_vptr α).
       apply (type_share_place_instr _ _ _ vq (Kqi α vi) α (OfTy i32t) i32t);
         [done|by split|solve_typing|solve_typing]. }
     intros post [x [i []]] mask π [Hi Hp]. simpl in *. split; [done|]. intros Hl.

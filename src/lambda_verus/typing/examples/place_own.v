@@ -37,15 +37,15 @@ Section place_own.
   *)
   Definition set_snd : expr := (
     Newlft;;
-    let: "r" := &ᵘ ("x" +ₗ #(struct_off PL Pl 1)) in   (* &mut x.1 *)
+    let: "r" := &ᵘ (pe_ptr ((PEAt "x") .[struct_off PL Pl 1])) in   (* &mut x.1 *)
     let: "five" := MLit (VInt 5) in
     Skip;;                                                (* r as a place *)
-    "r" <-{MInt i32} "five";;                        (* *r = 5 *)
+    pe_addr ((PEVal "r") .*{intₛ i32}) <-{MInt i32} "five";;                        (* *r = 5 *)
     Skip;;                                                (* resolve r *)
     Endlft;;                                              (* unblock x.1 *)
     let: "three" := MLit (VInt 3) in
-    ("x" +ₗ #(struct_off PL Pl 0)) <-{MInt i32} "three";;  (* x.0 = 3 *)
-    let: "v" := !ᶜ{MInt i32} ("x" +ₗ #(struct_off PL Pl 1)) in  (* x.1 *)
+    pe_addr ((PEAt "x") .[struct_off PL Pl 0]) <-{MInt i32} "three";;  (* x.0 = 3 *)
+    let: "v" := !ᶜ{MInt i32} (pe_addr ((PEAt "x") .[struct_off PL Pl 1])) in  (* x.1 *)
     ((#☠;; (#☠;; #☠));; delete [ #8; #4; "x"]);;        (* drop x *)
     jump: "return" ["v"])%E.
 
@@ -58,7 +58,7 @@ Section place_own.
         (subst "return" k (subst "x" vx set_snd))
         (λ post '-[_], λ mask π, post 5%Z mask π).
   Proof.
-    rewrite /set_snd. simpl_subst.
+    rewrite /set_snd. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* x as an owned place, unfolded *)
       tyapply typed_body_tctx_incl.
@@ -66,14 +66,14 @@ Section place_own.
         apply (tctx_unfold_oplace_struct _ _ _ _ PL PHole +[i32t; i32t]). }
       tyapply (type_newlft []). iIntros (β).
       (* &mut x.1 *)
-      tylet (eapply (type_borrow_place_instr _ _ _ vx (POwn _ (PField PL +[OfTy i32t] PHole +[])) β i32t);
+      tylet (eapply (type_borrow_place_instr _ _ _ vx (PLocal _ (PField PL +[OfTy i32t] PHole +[])) β i32t);
           [done|solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* write through the borrow, as a place; resolve it *)
       tyapply type_let.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (v5). simpl_subst.
+      iIntros (v5). pe_simpl_subst.
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vr β i32t). }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
@@ -93,13 +93,13 @@ Section place_own.
       tyapply type_let.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (v3). simpl_subst.
-      tyseq (eapply (type_write_place_instr _ _ _ vx v3 (POwn 8 (PField PL +[] PHole +[OfTy i32t])) (OfTy i32t) i32t);
+      iIntros (v3). pe_simpl_subst.
+      tyseq (eapply (type_write_place_instr _ _ _ vx v3 (PLocal 8 (PField PL +[] PHole +[OfTy i32t])) (OfTy i32t) i32t);
           [by apply pctx_wty_same|apply resolve_just|solve_typing]).
       (* x.1 *)
-      tylet (apply (type_read_place_instr _ _ _ vx (POwn 8 (PField PL +[OfTy i32t] PHole +[])) (OfTy i32t) i32t
-          static); [by constructor|apply _|solve_typing]).
-      iIntros (vv). simpl_subst.
+      tylet (apply (type_read_place_instr _ _ _ vx (PLocal 8 (PField PL +[OfTy i32t] PHole +[])) (OfTy i32t) i32t
+          static); [by constructor|apply _|solve_typing|solve_typing]).
+      iIntros (vv). pe_simpl_subst.
       (* drop x *)
       tyseq (apply (type_drop_oplace_instr _ _ _ vx 8 8 (StructLty PL +[OfTy i32t; OfTy i32t])
           (const (const True))); [done|done|done|done|apply lty_resolve_just]).
@@ -131,14 +131,14 @@ Section place_own.
   ([pctx_wty_moved]). *)
   Definition box_pair : expr := (
     Newlft;;
-    let: "r" := &ᵘ (Load Na1Ord MPtr ("b" +ₗ #(struct_off BL Bl 0))) in  (* &mut *( *b).0 *)
+    let: "r" := &ᵘ (pe_ptr ((PEVal "b") .*{structₛ BL Bl} .[struct_off BL Bl 0] .*{intₛ i32})) in  (* &mut *( *b).0 *)
     let: "seven" := MLit (VInt 7) in
     Skip;;                                                (* r as a place *)
-    "r" <-{MInt i32} "seven";;                       (* *r = 7 *)
+    pe_addr ((PEVal "r") .*{intₛ i32}) <-{MInt i32} "seven";;                       (* *r = 7 *)
     Skip;;                                                (* resolve r *)
     Endlft;;                                              (* unblock *( *b).0 *)
-    let: "c" := !ᵐ{MPtr} ("b" +ₗ #(struct_off BL Bl 0)) in  (* move ( *b).0 out *)
-    ("b" +ₗ #(struct_off BL Bl 0)) <-{MPtr} "c";;         (* re-assign ( *b).0 *)
+    let: "c" := !ᵐ{MPtr} (pe_addr ((PEVal "b") .*{structₛ BL Bl} .[struct_off BL Bl 0])) in  (* move ( *b).0 out *)
+    pe_addr ((PEVal "b") .*{structₛ BL Bl} .[struct_off BL Bl 0]) <-{MPtr} "c";;         (* re-assign ( *b).0 *)
     jump: "return" ["b"])%E.
 
   Local Definition box_pairₛ := (boxₛ (structₛ BL Bl))%ST.
@@ -155,7 +155,7 @@ Section place_own.
         (λ post '-[((l, _), ((lb, _), _) -:: w)], λ mask π,
           (∀ fbi fb, post ((l, fb), ((lb, fbi), 7%Z) -:: w) mask π)%type).
   Proof.
-    rewrite /box_pair. simpl_subst.
+    rewrite /box_pair. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* the pointee of b as an owned place, unfolded, with the inner box unfolded *)
       tyapply typed_body_tctx_incl.
@@ -166,12 +166,12 @@ Section place_own.
       (* &mut *( *b).0 *)
       tylet (eapply (type_borrow_place_instr _ _ _ vb (POwn _ (PField BL +[] (POwn 4 PHole) +[OfTy i32t])) β i32t);
           [done|solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* write through the borrow, as a place; resolve it *)
       tyapply type_let.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (v7). simpl_subst.
+      iIntros (v7). pe_simpl_subst.
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vr β i32t). }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
@@ -191,8 +191,8 @@ Section place_own.
       tyapply typed_body_tctx_incl.
       { apply (tctx_fold_oplace_own _ _ _ _ (PField BL +[] PHole +[OfTy i32t]) 4 i32t). }
       tylet (apply (type_move_place_instr _ _ _ vb (POwn (struct_size BL Bl) (PField BL +[] PHole +[OfTy i32t]))
-          (own_ty 4 i32t))).
-      iIntros (vc). simpl_subst.
+          (own_ty 4 i32t)); solve_typing).
+      iIntros (vc). pe_simpl_subst.
       (* re-assign ( *b).0 *)
       tyseq (eapply (type_write_place_instr _ _ _ vb vc (POwn (struct_size BL Bl) (PField BL +[] PHole +[OfTy i32t]))
           (Moved (own_ty 4 i32t)) (own_ty 4 i32t));

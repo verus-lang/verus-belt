@@ -281,7 +281,7 @@ Section view_rd.
     - (* OfTy *) by apply view_leaf_rd.
     - (* UniqLty *)
       rewrite /view_uniq. destruct r as [?|[[l' r'] ξi]]; [by iIntros "[]"|].
-      iIntros "(_ & Pv & _)". iApply (ptr_vgrd_rd (uniq_borₛ 𝔄) with "Pv").
+      iIntros "(_ & _ & Pv & _)". iApply (ptr_vgrd_rd (uniq_borₛ 𝔄) with "Pv").
       + by rewrite /prfn_pmeta syn_kind_pmeta.
       + intros bs Hpv. by apply (pb_reads_ok_ptr l' (prfn_wit r')).
     - (* OwnPtrLty *)

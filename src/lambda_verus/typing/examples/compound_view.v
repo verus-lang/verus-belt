@@ -36,7 +36,7 @@ Section compound_view.
       (λ v, +[v ◁ᵥ Pt; p ◁ₗ pctx_plug K lt])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
-    intros K lt. apply (type_read_place_instr _ _ _ p K lt Pt (lty_rlft lt)); [|apply _|].
+    intros K lt. apply (type_read_place_instr _ _ _ p K lt Pt (lty_rlft lt)); [|apply _|solve_typing|].
     - apply (lty_rleaf_comp lt); [done|]. apply crleaf_struct.
       apply crleafs_cons; [apply crleaf_ofty; apply _|].
       apply crleafs_cons; [apply crleaf_ofty; apply _|]. apply crleafs_nil.
@@ -119,7 +119,7 @@ Section compound_view.
       (λ v, +[v ◁ᵥ Pt; p ◁ₗ pctx_plug K lt])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
-    intros K lt. tyexact (type_read_place_instr _ _ _ p K lt Pt (lty_rlft lt)); [|apply _|].
+    intros K lt. tyexact (type_read_place_instr _ _ _ p K lt Pt (lty_rlft lt)); [|apply _|solve_typing|].
     - apply (lty_rleaf_comp lt); [done|]. apply crleaf_struct.
       apply crleafs_cons; [apply crleaf_shrblk; [apply _|done]|].
       apply crleafs_cons; [apply crleaf_ofty; apply _|]. apply crleafs_nil.
@@ -153,7 +153,7 @@ Section compound_view.
       (λ v, +[v ◁ᵥ Pt; p ◁ₗ pctx_plug K lt])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
-    intros K lt. tyexact (type_read_place_instr _ _ _ p K lt Pt (lty_rlft lt)); [|apply _|].
+    intros K lt. tyexact (type_read_place_instr _ _ _ p K lt Pt (lty_rlft lt)); [|apply _|solve_typing|].
     - apply (lty_rleaf_comp lt); [done|]. apply crleaf_struct.
       apply crleafs_cons; [apply crleaf_shrblk; [apply _|done]|].
       apply crleafs_cons; [apply crleaf_ofty; apply _|]. apply crleafs_nil.
@@ -170,7 +170,7 @@ Section compound_view.
       (λ v, +[v ◁ᵥ Pt; p ◁ₗ pctx_plug K lt])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
-    intros K lt. tyexact (type_read_place_instr _ _ _ p K lt Pt static); [|apply _|].
+    intros K lt. tyexact (type_read_place_instr _ _ _ p K lt Pt static); [|apply _|solve_typing|].
     - done.
     - simpl. solve_typing.
   Qed.

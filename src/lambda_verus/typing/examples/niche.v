@@ -87,9 +87,9 @@ Section niche.
   Definition ret_z : predl_trans' [intₛ i32] (intₛ i32) := λ post '-[z], post z.
 
   (** [match *o { None => 0, Some(_) => 1 }], and drop [o]: [o] is a box of [sz] bytes at
-      the alignment [al] of an enum of MiniRust type [m]. *)
-  Definition is_some_own (m: mty) (sz al: Z) : expr := (
-    case: (GetDiscr m "o") of
+      the alignment [al] of an enum of type [𝔄]. *)
+  Definition is_some_own (𝔄: syn_type) (sz al: Z) : expr := (
+    case: (GetDiscr (syn_mty 𝔄) (pe_addr ((PEVal "o") .*{𝔄}))) of
     [ (#☠;; delete [ #sz; #al; "o"]);;
       let: "z" := MLit (VInt 0) in
       jump: "return" ["z"];
@@ -98,9 +98,9 @@ Section niche.
       jump: "return" ["z"]])%E.
 
   (** [match **b { None => 0, Some(_) => 1 }] for [b: Box<&T>], and drop [b]. *)
-  Definition is_some_shr (m: mty) : expr := (
+  Definition is_some_shr (𝔄: syn_type) : expr := (
     ReBor;;
-    case: (GetDiscr m (Load Na1Ord MPtr "b")) of
+    case: (GetDiscr (syn_mty 𝔄) (pe_addr ((PEVal (Load Na1Ord MPtr (pe_addr (PEAt "b")))) .*{𝔄}))) of
     [ (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "b"]);;
       let: "z" := MLit (VInt 0) in
       jump: "return" ["z"];
@@ -132,10 +132,10 @@ Section niche.
     ⊢ typed_body [] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
         [k ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed, λ v: vec val 1, +[vhd v ◁ᵥ i32t] } ret_z]
         +[vo ◁ᵥ own_ty 1 optb]
-        (subst "return" k (subst "o" vo (is_some_own (syn_mty optbₛ) 1 1)))
+        (subst "return" k (subst "o" vo (is_some_own optbₛ 1 1)))
         (is_some_spec (EL:=optb_layout)).
   Proof.
-    rewrite /is_some_own. simpl_subst.
+    rewrite /is_some_own. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       iApply (type_case_vplace_deep _ _ _ _ vo (POwn 1 PHole) +[(); bool_ty]%T _ _ _ -[_; _]); [simpl; solve_typing|].
@@ -149,7 +149,7 @@ Section niche.
         { solve_typing. } { simpl. reflexivity. }
         tyapply type_let. { apply (type_val_int_instr i32 0), in_range_0. }
         { solve_typing. } { reflexivity. }
-        iIntros (vz). simpl_subst.
+        iIntros (vz). pe_simpl_subst.
         ty_jump_ret.
       - (* Some(_) *)
         tyapply type_seq.
@@ -160,7 +160,7 @@ Section niche.
         { solve_typing. } { simpl. reflexivity. }
         tyapply type_let. { apply (type_val_int_instr i32 1), in_range_1. }
         { solve_typing. } { reflexivity. }
-        iIntros (vz). simpl_subst.
+        iIntros (vz). pe_simpl_subst.
         ty_jump_ret.
     }
     intros post [[[l bs] m] []] mask π. simpl.
@@ -173,10 +173,10 @@ Section niche.
     ⊢ typed_body [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
         [k ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed, λ v: vec val 1, +[vhd v ◁ᵥ i32t] } ret_z]
         +[vb ◁ᵥ own_ty PTR_SIZE (&shr{α} optb)]
-        (subst "return" k (subst "b" vb (is_some_shr (syn_mty optbₛ))))
+        (subst "return" k (subst "b" vb (is_some_shr optbₛ)))
         (is_some_shr_spec (EL:=optb_layout)).
   Proof.
-    rewrite /is_some_shr. simpl_subst.
+    rewrite /is_some_shr. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       tyapply type_seq.
@@ -193,7 +193,7 @@ Section niche.
         { solve_typing. } { simpl. reflexivity. }
         tyapply type_let. { apply (type_val_int_instr i32 0), in_range_0. }
         { solve_typing. } { reflexivity. }
-        iIntros (vz). simpl_subst.
+        iIntros (vz). pe_simpl_subst.
         ty_jump_ret.
       - (* Some(_) *)
         tyapply type_seq.
@@ -203,7 +203,7 @@ Section niche.
         { solve_typing. } { simpl. reflexivity. }
         tyapply type_let. { apply (type_val_int_instr i32 1), in_range_1. }
         { solve_typing. } { reflexivity. }
-        iIntros (vz). simpl_subst.
+        iIntros (vz). pe_simpl_subst.
         ty_jump_ret.
     }
     intros post [[[lb bs] [l1 m]] []] mask π. simpl.
@@ -218,10 +218,10 @@ Section niche.
     ⊢ typed_body [] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
         [k ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed, λ v: vec val 1, +[vhd v ◁ᵥ i32t] } ret_z]
         +[vo ◁ᵥ own_ty PTR_SIZE optbox]
-        (subst "return" k (subst "o" vo (is_some_own (syn_mty optboxₛ) (Z.of_nat PTR_SIZE) (Z.of_nat PTR_ALIGN))))
+        (subst "return" k (subst "o" vo (is_some_own optboxₛ (Z.of_nat PTR_SIZE) (Z.of_nat PTR_ALIGN))))
         (is_some_spec (EL:=NL)).
   Proof.
-    rewrite /is_some_own. simpl_subst.
+    rewrite /is_some_own. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       iApply (type_case_vplace_deep _ _ _ _ vo (POwn PTR_SIZE PHole) +[(); own_ty 4 i32t]%T _ _ _ -[_; _]); [simpl; solve_typing|].
@@ -235,7 +235,7 @@ Section niche.
         { solve_typing. } { simpl. reflexivity. }
         tyapply type_let. { apply (type_val_int_instr i32 0), in_range_0. }
         { solve_typing. } { reflexivity. }
-        iIntros (vz). simpl_subst.
+        iIntros (vz). pe_simpl_subst.
         ty_jump_ret.
       - (* Some(_) *)
         tyapply type_seq.
@@ -246,7 +246,7 @@ Section niche.
         { solve_typing. } { simpl. reflexivity. }
         tyapply type_let. { apply (type_val_int_instr i32 1), in_range_1. }
         { solve_typing. } { reflexivity. }
-        iIntros (vz). simpl_subst.
+        iIntros (vz). pe_simpl_subst.
         ty_jump_ret.
     }
     intros post [[[l bs] m] []] mask π. simpl.
@@ -259,10 +259,10 @@ Section niche.
     ⊢ typed_body [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
         [k ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed, λ v: vec val 1, +[vhd v ◁ᵥ i32t] } ret_z]
         +[vb ◁ᵥ own_ty PTR_SIZE (&shr{α} optbox)]
-        (subst "return" k (subst "b" vb (is_some_shr (syn_mty optboxₛ))))
+        (subst "return" k (subst "b" vb (is_some_shr optboxₛ)))
         (is_some_shr_spec (EL:=NL)).
   Proof.
-    rewrite /is_some_shr. simpl_subst.
+    rewrite /is_some_shr. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       tyapply type_seq.
@@ -279,7 +279,7 @@ Section niche.
         { solve_typing. } { simpl. reflexivity. }
         tyapply type_let. { apply (type_val_int_instr i32 0), in_range_0. }
         { solve_typing. } { reflexivity. }
-        iIntros (vz). simpl_subst.
+        iIntros (vz). pe_simpl_subst.
         ty_jump_ret.
       - (* Some(_) *)
         tyapply type_seq.
@@ -289,7 +289,7 @@ Section niche.
         { solve_typing. } { simpl. reflexivity. }
         tyapply type_let. { apply (type_val_int_instr i32 1), in_range_1. }
         { solve_typing. } { reflexivity. }
-        iIntros (vz). simpl_subst.
+        iIntros (vz). pe_simpl_subst.
         ty_jump_ret.
     }
     intros post [[[lb bs] [l1 m]] []] mask π. simpl.
@@ -304,10 +304,10 @@ Section niche.
     ⊢ typed_body [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
         [k ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed, λ v: vec val 1, +[vhd v ◁ᵥ i32t] } ret_z]
         +[vo ◁ᵥ own_ty PTR_SIZE (optref α)]
-        (subst "return" k (subst "o" vo (is_some_own (syn_mty optpₛ) (Z.of_nat PTR_SIZE) (Z.of_nat PTR_ALIGN))))
+        (subst "return" k (subst "o" vo (is_some_own optpₛ (Z.of_nat PTR_SIZE) (Z.of_nat PTR_ALIGN))))
         (is_some_spec (EL:=NL)).
   Proof.
-    rewrite /is_some_own. simpl_subst.
+    rewrite /is_some_own. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       iApply (type_case_vplace_deep _ _ _ _ vo (POwn PTR_SIZE PHole) +[(); &shr{α} i32t]%T _ _ _ -[_; _]); [simpl; solve_typing|].
@@ -321,7 +321,7 @@ Section niche.
         { solve_typing. } { simpl. reflexivity. }
         tyapply type_let. { apply (type_val_int_instr i32 0), in_range_0. }
         { solve_typing. } { reflexivity. }
-        iIntros (vz). simpl_subst.
+        iIntros (vz). pe_simpl_subst.
         ty_jump_ret.
       - (* Some(_) *)
         tyapply type_seq.
@@ -332,7 +332,7 @@ Section niche.
         { solve_typing. } { simpl. reflexivity. }
         tyapply type_let. { apply (type_val_int_instr i32 1), in_range_1. }
         { solve_typing. } { reflexivity. }
-        iIntros (vz). simpl_subst.
+        iIntros (vz). pe_simpl_subst.
         ty_jump_ret.
     }
     intros post [[[l bs] m] []] mask π. simpl.
@@ -345,10 +345,10 @@ Section niche.
     ⊢ typed_body [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
         [k ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed, λ v: vec val 1, +[vhd v ◁ᵥ i32t] } ret_z]
         +[vb ◁ᵥ own_ty PTR_SIZE (&shr{α} (optref α))]
-        (subst "return" k (subst "b" vb (is_some_shr (syn_mty optpₛ))))
+        (subst "return" k (subst "b" vb (is_some_shr optpₛ)))
         (is_some_shr_spec (EL:=NL)).
   Proof.
-    rewrite /is_some_shr. simpl_subst.
+    rewrite /is_some_shr. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       tyapply type_seq.
@@ -365,7 +365,7 @@ Section niche.
         { solve_typing. } { simpl. reflexivity. }
         tyapply type_let. { apply (type_val_int_instr i32 0), in_range_0. }
         { solve_typing. } { reflexivity. }
-        iIntros (vz). simpl_subst.
+        iIntros (vz). pe_simpl_subst.
         ty_jump_ret.
       - (* Some(_) *)
         tyapply type_seq.
@@ -375,7 +375,7 @@ Section niche.
         { solve_typing. } { simpl. reflexivity. }
         tyapply type_let. { apply (type_val_int_instr i32 1), in_range_1. }
         { solve_typing. } { reflexivity. }
-        iIntros (vz). simpl_subst.
+        iIntros (vz). pe_simpl_subst.
         ty_jump_ret.
     }
     intros post [[[lb bs] [l1 m]] []] mask π. simpl.

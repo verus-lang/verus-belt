@@ -66,12 +66,12 @@ Section union_counting.
     (Skip;; Skip);;                                              (* u.a at its fields *)
     Newlft;;                                                     (* γ *)
     Newlft;;                                                     (* α *)
-    let: "x" := &ˢ (("u" +ₗ #(union_off UL Ul 0)) +ₗ #(struct_off AL Al 0)) in (* &u.a.0 at α *)
+    let: "x" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0] .[struct_off AL Al 0])) in (* &u.a.0 at α *)
     Newlft;;                                                     (* β *)
-    let: "y" := &ˢ ("u" +ₗ #(union_off UL Ul 1)) in            (* &u.b at β *)
+    let: "y" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 1])) in  (* &u.b at β *)
     Endlft;;                                                     (* end β *)
     (Skip;; Skip);;                                              (* invalidate u.b *)
-    let: "z" := &ᵘ (("u" +ₗ #(union_off UL Ul 0)) +ₗ #(struct_off AL Al 1)) in (* &mut u.a.1 at γ *)
+    let: "z" := &ᵘ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0] .[struct_off AL Al 1])) in (* &mut u.a.1 at γ *)
     Skip;;                                                       (* resolve z *)
     Endlft;;                                                     (* end α *)
     Endlft;;                                                     (* end γ *)
@@ -87,7 +87,7 @@ Section union_counting.
         (subst "return" k (subst "u" vu ex_xz))
         (λ post '-[u], λ mask π, upat_p u.2.2 = [true; true] ∧ ∀ u', post u' mask π)%type.
   Proof.
-    rewrite /ex_xz. simpl_subst.
+    rewrite /ex_xz. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       (* (U) at a, b *)
@@ -103,7 +103,7 @@ Section union_counting.
       (* &u.a.0 at α *)
       tylet (apply (type_share_place_instr _ _ _ vu (POwn 4 (Fa (Some (OfTy u32t)) (F0 (OfTy u32t)))) α
           (OfTy u32t) u32t); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
-      iIntros (vx). simpl_subst.
+      iIntros (vx). pe_simpl_subst.
       tyapply (type_newlft [ϝ]). iIntros (β).
       (* &u.b at β *)
       tyapply type_let.
@@ -114,7 +114,7 @@ Section union_counting.
             (OfTy u32t) u32t); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]. }
         done. }
       { solve_typing. } { reflexivity. }
-      iIntros (vy). simpl_subst.
+      iIntros (vy). pe_simpl_subst.
       (* end β *)
       tyapply (type_endlft _ _ _ _ β).
       { solve_typing. }
@@ -138,7 +138,7 @@ Section union_counting.
             [done|solve_typing|simpl; solve_typing..]. }
         done. }
       { solve_typing. } { reflexivity. }
-      iIntros (vz). simpl_subst.
+      iIntros (vz). pe_simpl_subst.
       tyapply type_seq.
       { apply (type_resolve_val_instr vz (&uniq{γ} u32t)). apply uniq_bor.uniq_resolve.
         solve_typing. }
@@ -193,13 +193,13 @@ Section union_counting.
     (Skip;; Skip);;                                              (* u at a, b *)
     (Skip;; Skip);;                                              (* u.a at its fields *)
     Newlft;;                                                     (* α *)
-    let: "x" := &ˢ (("u" +ₗ #(union_off UL Ul 0)) +ₗ #(struct_off AL Al 0)) in (* &u.a.0 at α *)
+    let: "x" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0] .[struct_off AL Al 0])) in (* &u.a.0 at α *)
     Newlft;;                                                     (* β *)
-    let: "y" := &ˢ ("u" +ₗ #(union_off UL Ul 1)) in            (* &u.b at β *)
+    let: "y" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 1])) in  (* &u.b at β *)
     Endlft;;                                                     (* end β *)
     (Skip;; Skip);;                                              (* invalidate u.b *)
     Newlft;;                                                     (* γ *)
-    let: "z" := &ᵘ (("u" +ₗ #(union_off UL Ul 0)) +ₗ #(struct_off AL Al 1)) in (* &mut u.a.1 at γ *)
+    let: "z" := &ᵘ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0] .[struct_off AL Al 1])) in (* &mut u.a.1 at γ *)
     Skip;;                                                       (* resolve z *)
     Endlft;;                                                     (* end γ *)
     Endlft;;                                                     (* end α *)
@@ -215,7 +215,7 @@ Section union_counting.
         (subst "return" k (subst "u" vu ex_zx))
         (λ post '-[u], λ mask π, upat_p u.2.2 = [true; true] ∧ ∀ u', post u' mask π)%type.
   Proof.
-    rewrite /ex_zx. simpl_subst.
+    rewrite /ex_zx. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       (* (U) at a, b *)
@@ -230,7 +230,7 @@ Section union_counting.
       (* &u.a.0 at α *)
       tylet (apply (type_share_place_instr _ _ _ vu (POwn 4 (Fa (Some (OfTy u32t)) (F0 (OfTy u32t)))) α
           (OfTy u32t) u32t); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
-      iIntros (vx). simpl_subst.
+      iIntros (vx). pe_simpl_subst.
       tyapply (type_newlft [ϝ]). iIntros (β).
       (* &u.b at β *)
       tyapply type_let.
@@ -241,7 +241,7 @@ Section union_counting.
             (OfTy u32t) u32t); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]. }
         done. }
       { solve_typing. } { reflexivity. }
-      iIntros (vy). simpl_subst.
+      iIntros (vy). pe_simpl_subst.
       (* end β *)
       tyapply (type_endlft _ _ _ _ β).
       { solve_typing. }
@@ -266,7 +266,7 @@ Section union_counting.
             [done|solve_typing|simpl; solve_typing..]. }
         done. }
       { solve_typing. } { reflexivity. }
-      iIntros (vz). simpl_subst.
+      iIntros (vz). pe_simpl_subst.
       tyapply type_seq.
       { apply (type_resolve_val_instr vz (&uniq{γ} u32t)). apply uniq_bor.uniq_resolve.
         solve_typing. }

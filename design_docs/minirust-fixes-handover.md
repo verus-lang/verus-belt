@@ -1,4 +1,1168 @@
-# MiniRust-conformance fixes: handover (branches `minirust-fixes`, `minirust-fixes-2`)
+# MiniRust-conformance fixes: handover (branches `minirust-fixes`, `minirust-fixes-2`, `minirust-fixes-3`)
+
+## Part 3 (branch `minirust-fixes-3`, from `origin/main` after part 2)
+
+Stages (see "Next steps" of part 2): 1 the internal alignment and vtable fact; 2 B1 (b);
+3 B5; 4 B1 (a); 5 the calling convention.
+
+### User decisions (2026-12-18)
+
+- Creating `&shr` to a place needs the alignment of the place → option (b) of the open point
+  below: an alignment lemma on the place nodes (the compound nodes record their alignment:
+  `struct_vpad_ok`, the enum and union nodes, the pointer cells), with (a) (an alignment lemma
+  along the path, from the `vptr_ok` of the pointer steps and the offsets of fields, payloads,
+  union fields and slice elements) as the fallback only where a node does not record it.
+  Applied at the open sites (`place_share_comp.v`, the two calls of `shr_bor_own_intro`; the
+  nine calls of `shr_bor_gho_of_view` in `place_fat.v`; the one in `place_share.v`).
+- `coq-goals` may be used on this worktree.
+
+User decisions (2026-12-18, second round):
+- Path alignment, option (a), is accepted at every `&shr`-creation site (the node lemma (b) is
+  not needed).
+- `view_pctx_acc` gets the internal hypothesis `prfn_pmeta r = syn_pmeta (pctx_get K x)`
+  (candidate 1 of the open problem below), discharged by its callers via `lty_rfn_pmeta`;
+  internal only.
+
+User decisions (2026-12-18, third round):
+- The call rules (`type_call`, `type_letcall`, `type_letcall_ptr`, `type_letcall_dyn_*`) get
+  no liveness premise (option 1 of "Stage 2" below): the arguments are checked where they are
+  loaded, by the read and move rules; stage 5 composes those with the call.
+- B5 check placement → option (a): a program wrapper (e.g. `let: "p" := pe_place p in if
+  aligned then <access> else stuck`), no `head_step` change. The programs inside the printed
+  access rules (reads, writes, `GetDiscr`/case, memcpy, …) change accordingly (approved).
+  Place evaluation yields `(ptr, aligned)`, with `aligned` computed at each `PEDeref`
+  (`AlignOfOp` of the metadata for `dyn`, static for sized), kept by the projections;
+  address-of ignores it. The printed section "Translation to MiniRust" is updated.
+
+User decision (2026-12-18, fourth round):
+- `aligned` is computed by option (1) of "Stage 3 (B5): open decision": a new pure binary
+  operator `AlignedOp` with `bin_op_eval σ AlignedOp (VPtr l) (VInt a)
+  (VBool (bool_decide (a | l.2)))` (MiniRust's `is_aligned`), an approved change to the
+  printed `bin_op`, `bin_op_eval` and the `BinOpS` step.
+
+User decisions (2026-12-19):
+1. `type_case_oplace_pshr` keeps its printed oplace program (`pctx_expr K2 (Load Na1Ord MPtr
+   (pctx_expr K p))`, root `PEAt p`, no check: MiniRust's `Local`) and is proved directly from
+   the owned root (e.g. through the root-generic `wp_pshr_open*` lemmas), not by reduction to
+   the vplace rule.
+2. (Replaced by the decision of 2026-12-19, second round, below.) Example programs are written
+   with the notations (`pe_check`, `pe_then`, `pe_deref_*`), not as fully unfolded terms.
+
+User decision (2026-12-19, second round; replaces decision 2 above):
+- Example programs are written with place expressions behind a short notation, not with place
+  contexts (`pctx_*`) and not with unfolded `pe_check`/`pe_then` terms: e.g. `x.1` is
+  `pe_addr (PEField off k (PEAt "x"))` through short notations for the root, the field and the
+  dereference, with the roots exactly as the applied rules state them (`PEAt` for the oplace
+  programs of an owned local, `PEPtr`/`PEVal` for the vplace programs, `PEDeref` steps for
+  pointer dereferences), so that the program of the rule and the program of the example are
+  syntactically the same after the structural reduction of `pctx_place`. This applies to every
+  example that states access programs (the raw `"x" +ₗ #off` / `Load …` forms), including the
+  16 that timed out, the 7 that failed and `box_slice.v`.
+
+User decision (2026-12-19, third round; part of stage 3):
+- An oplace is again a special case of a vplace, option (a): a distinct place-context step for
+  the local's own allocation (a new `pctx` constructor, e.g. `PLocal n K`, or a flag on `POwn`
+  marking the root step, whichever touches less), whose `pctx_place` is the unchecked
+  dereference `PEDeref MKThin None …` (MiniRust's `Local`, `PEAt`); the ordinary `POwn` steps
+  (real `Box` dereferences, below the root) stay checked (`PEPtr`). Stop and report if the
+  choice has significant printed consequences beyond adding the constructor or flag to `pctx`
+  and its printed functions.
+- An equation like `pctx_vexpr_own` (`pctx_expr K p = pctx_vexpr (<local step> K) p`) is
+  restored; `type_case_oplace_pshr` is reduced to the vplace rule again, with its oplace program
+  unchanged except that the inner dereference of the loaded `&shr` pointer is the checked
+  `PEPtr` (orchestrator choice: a real reference dereference is checked).
+- The general rules and the examples on owned locals use the local step, so that accesses to
+  locals evaluate with the unchecked root; in the place notation of the examples, a local is
+  rooted with the unchecked local root.
+3. `PELocal e` is redefined as an already-evaluated place `[ptr; aligned]`
+   (`pe_place_a (PELocal e) := e`), so that the projection rules can split at the re-rooting
+   again; first check the impact on the vplace/value-root programs (a separate value-root
+   constructor, e.g. `PEVal e`, may keep them clean); stop and report if the impact on
+   printed statements beyond `place_expr`/`pe_place_a`/`pe_wp` is large.
+4. `aligned` as planned (static for sized types and slices; `AlignOfOp` of `UnOp MetaOp`
+   otherwise; `lm_tvalid` from the valid ranges) is accepted.
+
+User decisions (2026-12-19, fourth round; open points of the ninth session):
+- A. Rules on owned places: the local step `PLocal` (unchecked root) for the drop-flag rules,
+  `edrop` and the oplace case rules; the flag as a parameter (`GPOwn b n K` in the printed
+  statements) for `type_borrow_droppable_place_instr` / `type_borrow_droppable_box_instr`,
+  which serve both locals and boxes.
+- B. The local step's kind is `PEDeref (syn_kind 𝔄') None` (equals `PEAt` for a sized local):
+  accepted.
+- C. Runtime indices in place programs (`box_slice.v` etc.): option (i), `px_expr`/`px_cnt`
+  use the path expression itself, so a program `b[i]` with a variable index is the rule's
+  program after substitution (an approved printed change).
+
+User decision (2026-12-20):
+- Closedness for decision C → option (1) of the tenth session's finding: the printed `lty_wf`
+  requires the paths of `ConcatLty` (and of the other slice steps carrying a path expression)
+  to be closed, an approved strengthening of a printed definition; it is proved at the
+  creation sites (the paths in type contexts are evaluated values).
+
+### Status (part 3)
+
+| Stage | Status |
+|---|---|
+| 1: internal alignment and vtable fact | done (commit `ac9a55d9`, full `make -j16` clean) |
+| 2: B1 (b) liveness premises | done for the read, move, memcpy and projection read rules; the call rules get none (user decision, third round) |
+| 3: B5 | done (twelfth session, see "Stage 3 (B5): twelfth session"; full `make -j16` clean) |
+| 4: B1 (a) | decided (2026-12-20), to be implemented on a follow-up branch, see "Stage 4: decided design" |
+| 5: calling convention | done (thirteenth session, see "Stage 5 (calling convention): done"; full `make -j16` clean) |
+| closing | done (2026-12-20, see "Checks (closing)" and "Interface statement changes"); not merged into `main` |
+
+Stage 2 scope (measured): the read, move and memcpy rules (`type_read_place_instr`,
+`type_move_place_instr` in `place_own.v`, `type_memcpy_copy_place_instr`,
+`type_memcpy_move_place_instr` in `place_memcpy.v`) and the call rules (`type_letcall` in
+`function.v`, `type_letcall_ptr` in `fn_ptr.v`, `type_letcall_dyn_shr`/`_uniq` in
+`dyn_rules.v`) are used about 200 times in about 65 example files; each use gets the new
+premise `lctx_lft_alive E L (ty_lft ty)` (the projection read rules of
+`place_proj_rules.v` too, if they count as reads).
+
+### Stage 2 (B1 (b): liveness premises)
+
+Done: the premise `lctx_lft_alive E L (ty_lft ty)` on
+- `type_read_place_instr` (`place_read.v`, after `Copy ty`), `type_move_place_instr`
+  (`place_own.v`, its only premise), `type_memcpy_copy_place_instr` (after `Copy ty`),
+  `type_memcpy_move_place_instr` (last), in `place_memcpy.v`;
+- the projection reads of `place_proj_rules.v` (they copy values): `type_read_proj_instr`,
+  `type_read_proj_ushrblk_instr`, `type_read_proj_ushrblk_exact_instr` (after `Copy ty`), and
+  the internal `read_proj_shr_instr`, `type_read_shr_root_ctx_instr`,
+  `type_read_shr_root_ctx_sized_instr`, which pass it to `type_read_place_instr`.
+The proofs do not use it yet (the semantics is unchanged until stage 4). All 196 uses in the
+examples are discharged by `solve_typing` (scripted edit: one more `solve_typing` goal).
+`typing/examples/dangling_ref_load.v` no longer type-checks (the read of `*b` needs `κ`
+alive after `κ` has ended) and is deleted (removed from `_CoqProject`).
+
+Not done: the validity lemma (a value of a type whose lifetimes are alive passes
+`check_ptr`) needs the pointer check of stage 4, and comes with it.
+
+Call rules (decided, option 1: no premise; user decision 2026-12-18, third round): `lctx_lft_alive E L (tyl_lft (fp x).(fp_ityl))` on
+`type_call`/`type_letcall` cannot be discharged by the calls of dangling drop functions
+(`FPlive`, `may_dangle`): `drop_box_glue_fn` (`typing/drop_box.v`, the call of the drop
+function of a generic `ty` through `&uniq_droppable{κ} ty`) and
+`examples/dangle.v` (`drop_box_ref_after_type`, an argument of type
+`&uniq_droppable{κ} (box_ty (&shr{α} i32t))` with nothing known about `α`). MiniRust checks
+only the outer pointer of an argument (a shallow validity), which there needs only `κ`.
+For functions with the implied bounds (`FP`), the premise is already implied by the existing
+ones: `fp_E` contains `ϝ ⊑ₑ α` for every lifetime `α` of the argument types, and the call
+proves it from `ϝ ⊑ₑ κ` for the local lifetimes `κ` of `L`, which are alive. Candidates:
+(1) no premise on the call rules (the argument values are loaded by the read and move rules,
+which have it, and the calling convention of stage 5 composes them); (2) the premise on the
+live lifetimes of the function (`κs` for `FPlive E κs …`, `tyl_lft ityl` for `FP`), a new
+definition on `fn_params`.
+
+### Stage 3 (B5): open decision (2026-12-18, nothing implemented)
+
+The language has no operator that compares the address of a pointer with an alignment
+without other conditions, so computing `aligned` needs one of:
+1. A new pure binary operator, e.g. `AlignedOp`: `bin_op_eval σ AlignedOp (VPtr l) (VInt a)
+   (VBool (bool_decide (a | l.2)))` (MiniRust's `Align::is_aligned(ptr.thin_pointer.addr)`
+   in `eval_place` of `Deref`). The printed `bin_op` and `bin_op_eval` change: one more
+   constructor, and one more case of the `BinOpS` step. No other proof obligation.
+2. Existing operators: `UnOp ExposeOp` of the pointer, `IRem` by the alignment, compared with
+   `0`. There is no change to the language, but `ExposeOp` is stuck outside `usize`
+   (B4), so every dereference in `pe_wp` must also prove `int_in_range usize l.2` of the
+   referent. `vptr_okm` does not contain that fact, so adding it means another sweep of the
+   creation sites of `vptr_ok`, as in stage 1. Also, in MiniRust `ExposeOp` is
+   `PointerExposeProvenance`, which has an effect, so the translation would not be literal.
+3. `OffsetFromOp false false` from a literal null pointer (`int_wrap isize l.2`), then `IRem`
+   (`isize`). There is no change to the language and no range fact is needed, but the
+   alignment must be a power of two of at most `isize::MAX` (from `mty_align_pow2`, and from
+   the vtable for `dyn`, where `vt_mapsto` does not record it). The program is also not a
+   readable translation.
+Recommendation: 1. Under the decision "no `head_step` change", option 1 adds a `BinOpS` case,
+so it needs the user's approval.
+
+Implementation plan (the same for 1–3; only `wp_aligned_expr` differs):
+- `PEDeref k (ols: option lay_strategy) q`. `PEAt e` gets `None`; the pointer steps of
+  `pctx_place` get `Some (lm_strategy (syn_meta 𝔄'))`.
+- Two unchecked mutual programs with the existing structure, `pe_place_a p` (thin address)
+  and `pe_place_p p` (pointer), each to `MkTuple [_; aligned]`. `aligned` is set at
+  `PEDeref _ (Some ls) _` by `aligned_expr` (an alignment of `#al` for `LSSized`/`LSSlice`,
+  otherwise `AlignOfOp ls` of the metadata), `#true` at `None`, and kept by the projections.
+- `pe_addr p := let: "p" := pe_place_a p in if: Proj 1 "p" then Proj 0 "p" else stuck`: the
+  checked address, used by every access (`Load`, `Store`, `GetDiscr`, `MemCopy`) and by the
+  inner loads of `PEDeref`, as MiniRust's `Load {source}` does.
+  `pe_ptr p := Proj 0 (pe_place_p p)`: address-of, which ignores `aligned`.
+  So the printed rules that mention `pctx_vexpr`/`pctx_expr` keep their text; only the
+  printed definitions `place_expr`, `pe_addr`, `pe_ptr`, `pctx_place` change.
+- `pe_wp` keeps the flag `m` (metadata needed) and gets the obligation at each
+  `PEDeref _ (Some ls) _`: `vptr_okm`-style alignment of the referent, `pm_vt_own pm` for
+  `dyn`, and for `dyn`/tail layouts the `lm_valid` of the layout (for `wp_align_of_pm`). The
+  same obligation is used for address-of (typed code has `vptr_ok` at every pointer step).
+
+### Stage 3 (B5): plan (not started)
+
+Scope (measured): `pe_addr` 97 uses in 17 files, `pe_ptr` 71/10, `pe_wp` 65/6,
+`pctx_vexpr` 291/71, `pctx_vptr` 172/37, `pctx_expr` 117/19, `pctx_place` 96/11.
+- Syntax: `PEDeref k (ols: option lay_strategy) q`: `None` for the root (`PEAt e`, MiniRust's
+  `Local` place, `aligned: true`), `Some (lm_strategy (syn_meta 𝔄'))` at the pointer steps of
+  `pctx_place`.
+- Programs: one evaluation `pe_place p` to `MkTuple [ptr; aligned]` (the pointer of `pe_ptr`
+  and a boolean); `aligned` is computed at each `PEDeref` with `Some ls` (`#al` compared with
+  the address for `LSSized`/`LSSlice`, `AlignOfOp ls` of the metadata for `LSDyn`/`LSTail`),
+  kept by the projections; `pe_addr`/`pe_ptr` become `Proj 0` of it (and the thin pointer);
+  the accesses (the typed `Load`, `Store`, `GetDiscr` of the place rules) run
+  `let: "p" := pe_place p in if aligned then <access at Proj 0 "p"> else stuck`; address-of
+  ignores it. To decide when starting: the check as a program wrapper (no `head_step`
+  change; the access steps keep their own alignment check) or as new head steps of
+  `Load`/`Store`/`GetDiscr` on a place value.
+- Proofs: `pe_wp` gets the obligation at each `PEDeref` with `Some ls`: `loc_aligned l al`
+  of the referent and, for a trait-object pointee, the vtable points-to of the metadata
+  (`AlignOfOp LSDyn` reads it, `wp_vt_align`); both come from `vptr_ok` (stage 1: in the
+  four `pctx_*ptrs` invariants, the guards `ptr_sgrd` and the nodes). Raw-pointer
+  permissions (`pptr.v`, `rptr.v`, `gsp_*`, `gmb_*`) need it as a premise or from their
+  points-to.
+- Printed changes (approved by the B5 decision): `place_expr`, `pe_addr`, `pe_ptr`,
+  `pctx_place`, the programs of the read, write, memcpy and discriminant rules, and the
+  section "Translation to MiniRust".
+
+### Stage 3 (B5): implementation (in progress, 2026-12-18, fifth session)
+
+State at the end of the fifth session: nothing of stage 3 but this handover is committed; the
+work is in the worktree and in the patch `minirust-fixes-3-wip-stage3.patch` of the scratch
+directory (`git apply` on `ec805713`). Built with `make` (every file up to them):
+`place_pshr.vo`, `place_read.vo` (and `place_puniq.vo`, `place_res*.vo`, `place_slice.vo`);
+`place_share.v` fails at `share_wp_sized` (line ~436, see the first finding below); the
+files after it are not built. `tools/interface/manifest.txt` has the new "Places and
+accesses" paragraph of the translation and entries for `pe_align`, `pe_aligned`,
+`pe_place_a`; not yet generated.
+
+Done:
+- `lang.v`: `AlignedOp`, `BinOpAligned` (`bool_decide (a | l.2)`, the instance
+  `Z_divide_dec`), `bin_op_eval_state`; `lifting.v`: `pure_aligned`.
+- `place_expr.v`: `PEDeref k (ols: option lay_strategy) q`; `PEAt e := PEDeref MKThin None
+  (PELocal e)`; `PEPtr 𝔄 r := PEDeref (syn_kind 𝔄) (Some (lm_strategy (syn_meta 𝔄))) r` (the
+  pointer steps of `pctx_place`). The programs: `pe_place_a`/`pe_place_p` (mutual) evaluate a
+  place to `MkTuple [address or pointer; aligned]`; `pe_aligned k ols d` is `#true` for `None`
+  and `BinOp AlignedOp (ptr_addr k d) (pe_align ls d)` for `Some ls`, where `pe_align` is the
+  static `#al` of `LSSized`/`LSSlice` and `UnOp (AlignOfOp ls) (UnOp MetaOp d)` otherwise
+  (MiniRust's `compute_align` of the metadata, `GetMetadata`); the notations `pe_deref_a`,
+  `pe_deref_p` (the dereference, `let: "d" := …`), `pe_then e e'` (a projection `e'` of
+  `Proj 0 "a"`, the flag kept), `pe_check e` (`let: "p" := e in if: Proj 1 "p" then Proj 0
+  "p" else stuck_term`). `pe_addr p := pe_check (pe_place_a p)`, `pe_ptr p := Proj 0
+  (pe_place_p p)`; the inner loads use `pe_check (pe_place_a q)`. `pe_wp` keeps its form; at
+  `PEDeref k (Some ls) q` the postcondition of the root/load WP also has `pe_dok E k ls l pm`
+  (a WP that `pe_aligned` evaluates to `#true`). `wp_pe_place` (both programs, flag `true`),
+  `wp_pe_addr`, `wp_pe_ptr` (same statements as before), `pe_dokm` (`True` for `None`).
+- `lpath.v`: `pctx_place` uses `PEPtr`; `pctx_place_cong`/`gcong` on `pe_place_a`/`_p`;
+  `pctx_place_deref_load`, `pe_addr_deref_load`, `pctx_vroot_load` (below a pointer step,
+  the root place `q` is the root value `Load (pe_addr q)`), `pctx_vrkind`; the rebase lemmas
+  at non-pointer steps are deleted (they are false: the flag of the root is not `true`):
+  `pe_addr_rebase`, `pe_ptr_rebase`, `pctx_expr_rebase`, the step lemmas of `pctx_expr` and
+  their hint database, `pctx_vexpr_own`/`_res`/`_res_sized`. New statements:
+  `pctx_expr_app`, `pctx_vexpr_app`, `pctx_vptr_app` (split before a pointer step: the rest
+  is `pctx_vexpr K2 (Load … (pctx_expr K1 e))`), `pctx_expr_vroot`, `pctx_ptr_vroot`,
+  `pctx_vptr_sized` (the pointer to a sized hole is `Proj 0 (pe_place_a …)`, the address
+  before the check), `pctx_ctx`/`pctx_ctx_eq` on `pe_place_a`/`_p` (with `deref_ctx`,
+  `field_ctx`, `concatl_ctx`, `concatr_ctx`, closedness instances), `proj_place_actx` etc.
+  with `pe_check_ctx`. The obligation: `wp_align_of_meta`, `wp_pe_align_meta`,
+  `vptr_okm_dok`, `vptr_ok_dok` (from `vptr_okm` and `lm_tvalid`, the validity of struct
+  tails), `syn_msize_tvalid`, `syn_vbsize_tvalid`, `lm_valid_tvalid`, `wp_pctx_expr_hole`.
+- `pctx_tree.v`, `pctx_acc.v`: the pointer steps discharge `pe_dok` from `vptr_ok` and the
+  valid range; `wp_vroot_bframe_ptr` takes `vptr_ok l x` and `lm_tvalid`.
+- `place_pshr.v` (edited, being built): the guards' pointer steps; `wp_pshr_hole` and
+  `wp_pshr_open_root_gen` over a root `PEDeref k ols (PELocal e)` with `pe_dokm` in the
+  premise (the latter gives `vptr_ok x.1 x.2` and `lm_tvalid` to its premise);
+  `ptr_root_place 𝔄 e := PEPtr 𝔄 (PELocal e)`; `wp_pshr_open_root_thin`, `pctx_expr_thin_root`,
+  `pctx_expr_ptr_root`, `pctx_expr_val`, `pctx_expr_not_val` deleted; the printed programs
+  of `type_case_vplace_pshr_root` (`pctx_vexpr (PShr κ K2) p`), `type_case_vplace_pshr`
+  (`pctx_vexpr (pctx_app K (PShr κ K2)) p`) and `type_case_oplace_pshr`
+  (`pctx_vexpr (pctx_app (POwn n K) (PShr κ K2)) p`, the vplace program of the box: an
+  oplace program `pctx_expr K p` has no check at its root, MiniRust's `Local`) change.
+
+Done since (same session, not yet built): `pe_wp_thin` (a thin place: metadata `PMThin`,
+any flag), `wp_pctx_vbptr_sized` (`pctx_acc.v`: the pointer to a sized hole, `pctx_vptr`,
+which is now the unchecked address and not `pctx_vexpr`), `pctx_beval_vptr` (`place_puniq.v`)
+uses it; `wp_pctx_sexpr` (`place_pshr.v`) takes a root place `r` with a `pe_wp` premise;
+`wp_view_racc` (`place_read.v`) and `wp_view_sacc` (`place_share.v`) likewise (their composite
+cases compose `wp_pctx_sexpr` of `PShr κ' K2` at the root `pctx_place K1 r` with
+`pctx_sguards_pe_wp` of `K1`); their callers below a resolved unique borrow give the root
+`PEPtr 𝔅 (PELocal (Load … (pctx_vexpr (POwn n K1) p)))` (the obligation from the `vptr_ok` of
+the resolved node) or `PEPtr 𝔅 (PELocal p)`; `wp_vplace_racc_pshr_root_at` over a root
+`PEDeref k ols (PELocal ea)` (the address root of the projection rule
+`type_read_vplace_pshr_root_addr_instr` is `MKThin`, `None`); `elaborated_drop.v` uses
+`PEPtr`.
+
+Findings that shape the rest:
+- For a sized hole `pctx_vptr K p` (address-of) and `pctx_vexpr K p` (access) are no longer the
+  same program (`pctx_vptr_sized`: `Proj 0 (pe_place_a …)`, no check). The share and borrow
+  rules of sized places reduced `pctx_vptr` to `pctx_vexpr` lemmas (`share_wp_sized`,
+  `pctx_beval_sized`); they need the pointer variant of each address lemma (as
+  `wp_pctx_vbptr_sized`, from `pe_wp_thin`). Plan: `pe_prog b p := if b then pe_ptr p else
+  pe_addr p` and `wp_pe_prog b : (b → pe_kind p = MKThin) → pe_wp false E p (λ l _, Φ #l) -∗
+  WP pe_prog b p {{ Φ }}` (`wp_pe_ptr`, `pe_wp_thin`) in `place_expr.v`; the WP lemmas that end
+  in `wp_pe_addr` (`wp_pshr_hole`, `wp_pshr_open_root_gen`, `wp_pshr_open`, `wp_view_sacc`,
+  `share_vplace_pshr_root_at`, …) conclude `WP pe_prog b …` for a flag `b` with that
+  hypothesis (from `pctx_place_kind_thin`), and `share_wp_b` of a sized hole is proved at both
+  flags.
+- The projection rules (`place_proj_rules.v`) evaluate the part `K` to a value and the part
+  `K'` from it (`fill (pctx_pctx K') v`, re-rooted at the new reference `PShr α K'`/`PUniq α
+  K'` with `pctx_beval_uniq_root`, `pctx_vexpr_shr_actx`). The projection program
+  `pe_addr (proj_place K K' p)` now evaluates `K` to the tuple `[ptr; aligned]` and continues
+  with `pctx_ctx K'` on the tuple; the re-rooted programs have one more dereference (the
+  new reference, with its `pe_aligned`), so they are not the same program, and a WP of the
+  longer program does not give the WP of the shorter one (pure steps go the other way). The
+  `K'` part must be proved for the tuple root directly (e.g. the rules at the root of the
+  new reference over a root place whose evaluation is the tuple, through the `pe_wp`-level
+  lemmas generic in the root), and the `K` part must give the tuple
+  (`pe_place_a`/`pe_place_p`, e.g. a variant of `pctx_beval` whose result is
+  `pe_tupv w`).
+- An oplace program `pctx_expr K p` (root `PEAt p`, MiniRust's `Local`) and the vplace
+  program `pctx_vexpr (POwn n K) p` (a dereference of the box, checked) are different now;
+  `type_case_oplace_pshr` therefore states the vplace program (printed change);
+  `place_write.v` (line ~504) uses `wp_vroot_bframe_ptr` instead of `pctx_vexpr_own`.
+
+Technique for the rest: a WP lemma on `pctx_expr K e` whose callers split the place at a
+pointer step takes a root place `r` (`pe_nonlocal r`) with the premise
+`pe_wp false E r (λ l0 _, ⌜l0 = l⌝ ∗ R)` and the program `pe_addr (pctx_place K r)`;
+composite places are composed with `pctx_place_app` at the `pe_wp` level (the step lemmas
+`pctx_sguards_pe_wp`, `pctx_bptrs_pe_wp`, `pctx_obgown_pe_wp_gen` are generic in the root).
+Still to do: `place_read.v`, `place_share.v`, `place_res_case.v`, `place_fat.v`,
+`place_write.v`, `place_proj_rules.v` (the projection programs evaluate the part of `K` to
+the tuple of its place, `pctx_ctx`), `place_puniq.v` (`pctx_beval`), `elaborated_drop.v`
+(`PEPtr`), the files they break, the examples (52 lemmas state concrete programs of places;
+`simpl` unfolds the new programs), the "Translation to MiniRust" section, and the manifest
+entries of the new definitions.
+
+### Stage 3 (B5): sixth session (2026-12-19)
+
+The work is still uncommitted: worktree plus the patch `minirust-fixes-3-wip-stage3b.patch`
+of the scratch directory (`git apply` on the commit of this handover update; it contains the whole stage-3 work, it
+replaces `minirust-fixes-3-wip-stage3.patch`).
+
+Decision 3 (`PELocal`), as implemented (`place_expr.v`):
+- `PELocal e` is an evaluated place: `pe_place_a (PELocal e) = pe_place_p (PELocal e) = e`;
+  `pe_wp m E (PELocal e) Φ := WP e {{ v, ∃ l pm, ⌜v = pe_tupv (if m then ptr_value l pm else
+  VPtr l)⌝ ∗ Φ l pm }}` (the flag `m` of `pe_wp` now says which of the two programs evaluates
+  the place: the pointer for `m`, the address otherwise).
+- The former value root is the new constructor `PEVal e` (a pointer value dereferenced
+  without a load: `pe_load k a (PEVal e) = e`); `PEAt e := PEDeref MKThin None (PEVal e)`.
+  All existing roots (`pctx_vexpr`, `pctx_vptr`, `proj_place`, `ptr_root_place`, the drop
+  programs of `elaborated_drop.v`) are `PEVal` (a rename; the programs do not change).
+  Printed impact beyond `place_expr`/`pe_place_a`/`pe_wp`: the text `PELocal` → `PEVal` in
+  the printed definitions `pe_load`, `pctx_vexpr`, `pctx_vptr`, `proj_place` and in the
+  printed drop programs (`edrop` of `drop_box`-like entries); no program changes.
+- `pe_nonval` (renamed from `pe_nonlocal`, same meaning: not a value root) and `pe_val_dec`;
+  `pe_mfree p` (no `PELocal` reached through the steps that keep the metadata: the evaluation
+  does not depend on the flag). `pe_wp_flag_le` takes `pe_mfree p`; the root-generic step
+  lemmas (`pctx_bptrs_pe_wp`, `pctx_ptrs_pe_wp`, `pctx_obgown_pe_wp(_gen)`,
+  `pctx_sguards_pe_wp`, `wp_pctx_sexpr(_b)`, `wp_view_racc`'s and `wp_view_sacc`'s root) take
+  `pe_nonval r ∧ pe_mfree r`. `pe_wp_thin` excludes a `PELocal` place itself.
+- `lpath.v`: `pctx_place_reroot` (the split of a place at the hole of `K`: the rest `K'` rooted
+  at `PELocal` of the evaluation of the hole of `K`, of its pointer if `pctx_mflag K' b`),
+  `pctx_place_nonlocal`, `pctx_place_mfree`, `pctx_place_prog_sized`, `pctx_vprog`,
+  `pctx_vprog_app`.
+- `pe_prog b p := if b then pe_ptr p else pe_addr p` and `wp_pe_prog` (`place_expr.v`).
+
+Sized shares at both flags: `share_wp_sized` is deleted; `type_share_vplace_noshr`,
+`type_share_vplace_pshr_root`, `type_share_vplace_pshr`, `type_share_vplace_res`,
+`type_share_vplace_res_root` conclude `share_wp` (both flags) through the `pe_prog` variants
+`wp_pctx_vbptrs_prog` (`pctx_acc.v`), `wp_pctx_sexpr_b`, and the flag `b` (with the
+hypothesis `b → pe_kind (…) = MKThin`, as first pure premise) of `wp_pshr_hole`,
+`wp_pshr_open_root_gen`, `wp_pshr_open` (`place_pshr.v`), `share_vplace_pshr_root_at`,
+`wp_view_sacc` (`place_share.v`). Still `share_wp_b false`: `place_fat.v` (line ~1152 and the
+dispatcher `share_place_wp`, which still calls `share_wp_sized`) and `place_share_comp.v`
+(~1755, ~2716).
+
+Build frontier: built with `make` (every file up to them): `place_pshr.vo`, `place_read.vo`,
+`place_share.vo` (`type_share_vplace_pshr_root_addr_instr` evaluates `pctx_ptr K2 #l` as
+`pe_prog true`, flag `b = true` of `share_vplace_pshr_root_at`). The files after them are not
+built.
+
+Remaining (in order): `place_fat.v` (the call of
+`wp_pshr_open_root_gen` at ~911 still lacks the `ols` argument; the sized shares and the
+dispatcher), `place_share_comp.v`; `place_res_case.v` (`type_case_oplace_pshr`: restore the
+printed oplace program and prove it from the owned root, decision 1), `place_write.v`,
+`place_proj_rules.v` (with `pctx_place_reroot`: the `K'` part at the root `PELocal` of the
+evaluated tuple, through the root-generic lemmas at their exact flags), `elaborated_drop.v`,
+the examples (decision 2: notations), the "Translation to MiniRust" section and the manifest
+entries (`pe_prog` is internal; `PEVal` is part of `place_expr`), then the full build.
+
+### Stage 3 (B5): seventh session (2026-12-19)
+
+The work is still uncommitted: worktree plus the patch `minirust-fixes-3-wip-stage3c.patch` of
+the scratch directory (`git apply` on the commit of this handover update; it contains the whole
+stage-3 work and replaces `minirust-fixes-3-wip-stage3b.patch`).
+
+Done in this session (built with `make`, every file up to them, see "Build frontier"):
+- `slice_own_place.v`: `oslice_elem_ctx_vexpr` states the new program with the notations
+  (`pe_check (pe_then (pe_deref_a MKLen (Some …) vp) (Proj 0 "a" +ₗ vi * #sz))`); the
+  examples that rewrite with it (`box_slice.v` `Kel_vexpr`, …) must be updated with it.
+- `place_share_comp.v`: `share_wp_u b` (a flag, program `pe_prog b (pctx_place K (PEVal p))`);
+  `type_share_vplace_noshr_ucomp`/`_shrblk_ucpd` take `b`; `type_share_vplace_noshr_comp`,
+  `type_share_vplace_noshr_shrblk_cpd` conclude `share_wp` (both flags);
+  `type_share_ctx_u_instr` takes `share_wp_u false`.
+- `place_fat.v`: `share_wp_sized` is no longer called (the sized branch of `share_place_wp`
+  uses `share_wp` everywhere; `type_share_vplace_noshr_blk` at both flags);
+  `wp_shr_vptr_fat`, `wp_shr_vb_fat`, `wp_shr_vb_rtail` take the obligation `pe_dok` of the
+  dereference of the shared reference in the WP of its value (callers: from `vptr_ok` and
+  the validity of the root view); `pctx_ptr_shr_load`, `pctx_expr_shr_load`, `wp_shr_b_fat`,
+  `wp_shr_b_rtail` deleted (the vroot cases use `wp_shr_vb_*` with the loaded value).
+  The whole pointee of a box: `pctx_vb_box` is now `pe_prog b (PEPtr ℭ (PEVal (Load …
+  (pctx_vexpr K e))))` (the box is dereferenced with its flag `aligned`);
+  `share_vplace_pbox_root_at` (with `ols`, `pe_dokm` in the premise), the box roots and
+  `type_share_vplace_pbox_root_addr_instr` (`pe_ptr (PEPtr 𝔅 (PEVal (Load … (pctx_expr K2
+  #l))))`) follow.
+- `place_pshr.v`: `wp_shr_box_vb` concludes `WP pe_prog b (PEPtr 𝔄 (PEVal (Load … e)))` (the
+  obligation `pe_dok` from the `vptr_ok` of the box and the validity of the pointee view);
+  `pctx_vbspec K1 e ea` (the address program of the cell of the hole, as `wp_pctx_vbptrs`),
+  `pctx_vbspec_own_at` (the oplace address `pctx_expr K e` below a box of a sized pointee),
+  `wp_pshr_open_val_gen` and `wp_pshr_open_gen` (any address program `ea` with
+  `pctx_vbspec`, the dereference with `ols = None` or the layout of the referent);
+  `wp_pshr_open_val`, `wp_pshr_open` are their instances; `type_case_vplace_pshr_gen`
+  (internal) and its instances `type_case_vplace_pshr` (printed statement unchanged) and
+  `type_case_oplace_pshr`, whose printed oplace program is restored
+  (`pctx_expr K2 (Load Na1Ord MPtr (pctx_expr K p))`, decision 1: proved from the owned root,
+  `ea = pctx_expr K p`, `ols = None`).
+- `place_res_case.v`: `wp_view_case_ofty`, `wp_view_case_sumany` and `view_case` over a root
+  place `r` (`pe_wp` premise, program `pe_addr (pctx_place K r)`), as `wp_view_racc`; the root
+  rules `type_case_vplace_res_view_gen` (root `PEPtr 𝔅 (PEVal p)`; the value-root branch of
+  the time receipt is deleted: `pe_addr` is never a value) and
+  `type_case_oplace_res_view_gen` (root `PEPtr 𝔅 (PEVal (Load … (pctx_vexpr (POwn n K1)
+  p)))`), as in `place_read.v`.
+- `place_write.v` (~504): `wp_vroot_bframe_ptr` on `pctx_vexpr (POwn n K) p`.
+
+Finding (mfree): every use of `pe_wp_flag_le` (pctx_acc.v, pctx_tree.v, place_pshr.v) is at
+equal flags (as booleans, given the hypotheses of the step: at `PHole`, `b → c`). So
+`pe_mfree` and `pe_wp_flag_le` can be replaced by `pe_wp_flag_eq` (`m1 = m2`), and the
+root-generic step lemmas then accept a `PELocal` root at its exact flag (the premise
+`pe_nonval r ∧ pe_mfree r` becomes `pe_nonval r`). A script for the textual part is in the
+scratch directory (`minirust-fixes-3-mfree.py`, not applied; the side goals `m2 → m1` of the
+uses become `m1 = m2` and need their proofs checked). This is
+what `place_proj_rules.v` needs for the `K'` part rooted at the evaluated tuple
+(`pctx_place_reroot`).
+
+Open problem (place_proj_rules.v), design to choose: the `K` part of a projection program
+`fill (pctx_ctx K' b ++ [final]) Y` evaluates `Y = pe_place_p/a (pctx_place K (PEVal p))` to the
+tuple `pe_tupv w`, inside the share or borrow of the hole of `K` (`share_place_wp`,
+`borrow_place_wp`), whose programs are `pe_prog b …` (`Proj 0 Y`, `pe_check Y`). A WP of those
+does not give a WP of `Y` (`wp_bind_inv` gives `WP Y {{ v, WP pe_check v {{ Φ }} }}`, and the
+shape of `v` cannot be extracted without stepping). Options:
+(A) a result wrapper `F: val → val` (or a flag `t`) on `pctx_beval`/`pctx_bevalP`/`borrow_wp`
+  (three borrow lemmas use the result once, `iSplit; [done|]`) and on `share_wp_b` (about 30
+  share lemmas; their address lemmas `wp_pctx_vbptrs_prog`, `wp_pshr_open(_gen)`,
+  `wp_pshr_hole`, `wp_shr_vb_fat`, `wp_shr_vb_rtail`, `wp_shr_box_vb`, … would get a variant
+  evaluating `pe_place_a/p` to the tuple through `wp_pe_place`);
+(B) the share and borrow lemmas stated at the `pe_wp` level (any continuation), from which both
+  `pe_prog b` and the tuple follow (`wp_pe_addr`, `wp_pe_ptr`, `wp_pe_place`); a larger
+  rewrite of the same lemmas.
+The `K'` part (the root rules at the new reference: `pctx_beval_uniq_root`,
+`type_share_shr_root_ctx_instr`, `type_read_shr_root_ctx_instr`) is then proved at the root
+`PELocal (of_val (pe_tupv w))` through the root-generic step lemmas (after the mfree change).
+
+Build frontier: built with `make`: every file up to `place_share_comp.vo` (with the new
+`place_pshr.v`); `place_fat.v`, `place_res_case.v`, `place_write.v` check completely with
+`coq-goals` against those (not yet built with `make`). Not done: `place_proj_rules.v` (above),
+`elaborated_drop.v` (adapted textually in the sixth session, not built), the files they break,
+the examples (decision 2: notations; `box_slice.v` and the other users of
+`oslice_elem_ctx_vexpr`/`slice_elem` as an access address), the "Translation to MiniRust"
+section (the manifest paragraph "Places and accesses" is written) and the manifest entries,
+then the full build.
+
+### Stage 3 (B5): eighth session (2026-12-19)
+
+The work is still uncommitted: worktree plus the patch `minirust-fixes-3-wip-stage3d.patch` of the
+scratch directory (`git apply` on the commit of this handover update; it contains the whole
+stage-3 work and replaces `minirust-fixes-3-wip-stage3c.patch`).
+
+Orchestrator choices (internal proof structure, no printed change):
+- `pe_mfree` and `pe_wp_flag_le` are deleted; every use is at equal flags and goes through
+  `pe_wp_flag_eq` (`m1 = m2`). The side goals are equalities of booleans; two needed an argument
+  beyond the hypotheses of the step (a struct-tail field: `bool_decide` of a thin kind is
+  `false`; a left part at `EndLength` on a tail path: `pctx_mflag_mok` with `pctx_fat_mok`, the
+  address there does not need the metadata). The root-generic step lemmas take `pe_nonval r`
+  only, so they accept an evaluated root (`PELocal`) at its exact flag.
+- `place_proj_rules.v` via option (A): a result flag `t` (`pe_eval t b p`: `pe_prog b p` for
+  `t = false`, the evaluation `pe_place_p`/`pe_place_a` to the pair for `t = true`; result
+  `pe_tres t b l pm`) on `pctx_beval`, `pctx_bevalP`, `borrow_wp` and `share_wp_b` (and
+  `share_wp_u`); `share_wp` is `∀ t b`. The address lemmas (`wp_pctx_vbptrs_prog`,
+  `wp_pctx_vbb`, `wp_pctx_sexpr_b`, `wp_pshr_hole(_gen)`, `wp_pshr_open_root_gen`,
+  `wp_pshr_open(_gen)`, `wp_view_sacc`, `wp_shr_box_vb`, `wp_shr_vb_fat(_gen)`,
+  `wp_shr_vb_rtail(_gen)`) conclude `WP pe_eval t b …` (`wp_pe_eval`, `wp_pe_eval_thin`).
+- The second part of a projection (`K'`) is rooted at `PELocal (pe_tres true m l pm)` (the
+  evaluated pair of the first part; `pe_addr_local`, `pe_ptr_local`, `pctx_place_reroot`): the
+  root rules at a shared reference are generic in the root place `r` (premise
+  `pe_wp … r (λ l0 pm0, ⌜l0 = x.1 ∧ …⌝)`: `share_vplace_pshr_root_at`,
+  `share_vplace_pbox_root_at`, `share_vplace_shr_tail_root_at`,
+  `share_vplace_shr_rtail_root_at`, `wp_vplace_racc_pshr_root_at`, `wp_pshr_open_root_gen`,
+  `wp_pshr_hole_gen`); the root `PELocal` is discharged by `pe_wp_local_tup`. The typed
+  instructions of the second part: `type_share_root_local_instr` (wrapper),
+  `type_share_vplace_pshr_root_local_instr`, `type_share_vplace_pbox_root_local_instr`,
+  `type_share_vplace_shr_tail_root_local_instr`, `type_share_vplace_shr_rtail_root_local_instr`,
+  `type_read_vplace_pshr_root_local_instr`; borrows: `pctx_beval_uniq_root` (the program
+  `pe_ptr (pctx_place K' (PELocal …))`).
+
+Further internal changes: `pe_wp_fupd` (an update in the postcondition of `pe_wp`),
+`wp_pe_eval_thin` accepts an evaluated root (its premise is only `b → pe_kind p = MKThin`;
+`pctx_place_nonlocal`, `pctx_vprog`, `wp_pe_prog`, `wp_pctx_vbptr_sized`, `wp_shr_vptr_fat`,
+`pctx_vptr_uniq_pctx` are deleted), `pe_eval_deref_load`, `pctx_vprog_app` on `pe_eval`,
+`pctx_mflag_mok`, `pctx_mflag_andc`, `pctx_mflag_thin`, `pctx_fat_mflag_false`,
+`pctx_place_prog_sized` (one conjunct), `oslice_elem_ctx_vptr`. The old `*_root_addr_instr`
+lemmas are replaced by the `*_root_local_instr` ones; `type_read_shr_root_ctx_instr` and
+`type_share_shr_root_ctx_instr` lose their unused hypotheses (`pctx_lnend`, the `rtail` flag,
+the liveness of the type for the read). No printed statement changes in this session.
+
+Build frontier: built with `make` (every file up to them): `place_proj_rules.vo`,
+`place_fat.vo`, `place_share_comp.vo`, `place_share.vo`, `place_read.vo`, `place_pshr.vo`,
+`place_puniq.vo`, `place_write.vo`, `pctx_acc.vo`, `pctx_tree.vo`, `lpath.vo`, `place_expr.vo`. Not
+yet rebuilt against them (they were queued behind the examples in a `make -k -j16` of
+everything): among others `place_res_case.v`, `place_sum_any_deep.v`, `tstruct_fields.v`,
+`uniq_drop.v`, `drop_box.v`, `dyn_rules.v`, `gsp_uniq.v`, `elaborated_drop.v`.
+
+Finding (examples): the examples whose programs are written in raw syntax (e.g.
+`place_own.v`: `&ᵘ ("x" +ₗ #(struct_off PL Pl 1))`, `!ᶜ{…} ("x" +ₗ #…)`) relied on these
+being definitionally the programs of the place rules (`pctx_vptr`, `pctx_vexpr`); they are
+not any more (the owned root is dereferenced with its flag `aligned` and checked), and
+`tylet (eapply (type_…_place_instr …))` then does not fail but runs until the 45-minute
+guard (`coqc-timeout`) kills the file: in the full build, `place_own.v`, `get_first.v`,
+`get_some_first.v`, `niche.v`, `place_deep.v`, `place_res.v`, `uniq_partial.v`,
+`place_moved.v`, `new.v`, `place_struct.v`, `array_move_reassign.v`, `pcell_move.v`,
+`place_forget.v`, `polonius.v`, `storage.v`, `union.v` ran for 40 minutes. So not only the
+52 lemmas that state programs, but every example program that accesses a place must be
+rewritten with the new place programs (decision 2: with the notations `pe_check`, `pe_then`,
+`pe_deref_*`, e.g. `&ᵘ (Proj 0 (pe_then (pe_deref_a MKThin (Some (lm_strategy (syn_meta
+Pₛ))) "x") (Proj 0 "a" +ₗ #(struct_off PL Pl 1))))`); a check that each example program is the
+place program (e.g. `rewrite -K_vptr` first, as `box_slice.v` does) avoids the runaway
+unification. Failing quickly (stated programs): `box_bytes.v`, `slice_borrow.v`,
+`slice_index.v`, `slice_field.v`, `uniq_giveup.v`, `uniq_slice_whole.v`, `slice_nested.v`.
+The examples are not done:
+the lemmas that state concrete programs of places (`K…_vexpr`, `K…_vptr`) and the programs
+of the examples that use them must be restated with the new programs, written with the
+notations (decision 2). Example (`box_slice.v`, done in the worktree, not yet built): a local
+notation `elem b i := pe_then (pe_deref_a MKLen (Some (lm_strategy (syn_meta Sₛ))) b)
+(Proj 0 "a" +ₗ i * #(syn_bsize i32ₛ))`, the accesses `pe_check (elem "b" "i")`, the borrows
+`Proj 0 (elem "b" "i")`, `Kel_vexpr`/`Kel_vptr` from `oslice_elem_ctx_vexpr`/`_vptr`. For a
+pointer step at the root (`Kb κ := PUniq κ (POwn 4 PHole)`): `pctx_vexpr (Kb κ) vb =
+pe_check (pe_deref_a MKThin (Some (lm_strategy (syn_meta u32ₛ))) (Load Na1Ord MPtr (pe_check
+(pe_deref_a MKThin (Some (lm_strategy (syn_meta (boxₛ u32ₛ)))) vb))))`.
+
+### Stage 3 (B5): ninth session (2026-12-19)
+
+The work is still uncommitted: worktree plus the patch `minirust-fixes-3-wip-stage3f.patch` of the
+scratch directory (`git apply` on the commit of this handover update; it contains the whole
+stage-3 work and replaces `minirust-fixes-3-wip-stage3e.patch`).
+
+Done:
+- `uniq_drop.v`: the two borrow rules take the pointer to the hole from `wp_pctx_vbptrs_prog`
+  (`pe_eval false true`, the unchecked pointer) instead of `pctx_vptr_sized` + `wp_pctx_vbptrs`;
+  `uniq_drop.vo` builds.
+- `drop_box.v` does not build against the new programs: `drop_box_glue_fn` writes `&ᵘ "bx"` for
+  the borrow of the referent of the box (`type_borrow_droppable_place_instr` at `POwn _ PHole`),
+  which is no longer the program of the rule (the root is dereferenced with its flag `aligned`);
+  the unification does not fail but runs until the 45-minute guard (as the examples of the
+  eighth session). It needs a place program (`&ᵘ (pe_ptr …)`), as the examples.
+- Place expressions in example programs (decision of the second round): `place_expr.v` gets
+  `pe_subst` (the substitution in the roots of a place) with `pe_place_subst`, `pe_addr_subst`,
+  `pe_ptr_subst` (a substitution commutes with the place programs: the lengths of slice steps
+  are evaluated paths, so only the roots contain variables), and the short notations
+  `p .*{𝔄}` (`PEPtr 𝔄 p`), `p .[off]` (`PEField off MKThin p`), `p .[off; k]`, `p .as[i]`
+  (`PEDowncast i p`); `tyapply.v` (imported by the examples, `drop_box.v`,
+  `elaborated_drop.v`) makes `pe_addr`, `pe_ptr` `simpl never` and defines `pe_simpl_subst`
+  (`simpl_subst`, then the substitution into the places). Example: `x.1` of a local `x` is
+  `pe_addr ((PEAt "x") .[struct_off PL Pl 1])` (with the local step, see below); the
+  referent of a box value `b` is `(PEVal "b") .*{𝔅}`.
+- Finding (`box_slice.v`): an index place `b[i]` cannot be written as a place expression of the
+  program with the variable `"i"`: its length step `VariableLength p` is evaluated at the
+  construction of the program (`px_expr`/`px_cnt` take `eval_path p`, `#0` for a variable), so
+  the program of `PESubR (VariableLength "i") …` does not contain `"i"` and is not the program
+  of the rule after the substitution. Options: (i) `px_expr`/`px_cnt` take the path `p` itself
+  as the expression (it evaluates to the same value, `wp_eval_path`), a printed change of
+  `px_cnt`/`px_expr`; (ii) keep the program of `box_slice.v` written with `pe_check`/`pe_then`
+  (the form of `oslice_elem_ctx_vexpr`), an exception to the decision.
+- The local step (decision of the third round), first part: the constructor `POwn` of `pctx` is
+  now `GPOwn (b: bool) n K` with the notations `POwn n K := GPOwn false n K` (a box) and
+  `PLocal n K := GPOwn true n K` (the allocation of a local), as `GPField`/`PField`; the flag
+  only changes `pctx_place` (and the evaluation contexts `pctx_ctx`): the step is
+  `PEDeref (syn_kind 𝔄') (if b then None else Some (lm_strategy (syn_meta 𝔄'))) r`, i.e.
+  unchecked for a local (`PEAt` for a sized local; the kind of the referent is kept, so an
+  unsized referent stays a fat pointer), checked for a box (`PEPtr`). All the other functions
+  on `pctx` ignore the flag (their arms are `GPOwn _ n K`; `pctx_app`, `pctx_retype`,
+  `pctx_meq` keep it); the instances `pctx_swf_own`, `pctx_no_shr_own`, `pctx_owned_path_own`,
+  `pctx_sized_own`, `pctx_vroot_own` are generic in it. New: `pctx_vexpr_own`, `pctx_vptr_own`
+  (`pctx_vexpr (PLocal n K) e = pctx_expr K e` for a sized local). Constructor or flag: the flag
+  touches less (the inductions over `pctx` keep their cases; the intro patterns get one more
+  name; a new constructor would add a case to every function and induction).
+- The obligations of the dereferences at a `GPOwn` step go through `pe_dokm_own` (`lpath.v`:
+  none for a local) with `pe_dokm_intro`; the shared tactic lines of the pointer steps try the
+  checked form first (`(iSplitR; [… vptr_ok_dok …|]) || (iApply (pe_dokm_intro …); …)`).
+
+Build frontier: `place_expr.vo`, `lpath.vo`, `lty_wf.vo`, `bown_obs.vo`, `bmask_plug.vo`,
+`pctx_tree.vo`, `pctx_retype.vo` build with the flag. `pctx_acc.v` ran away (killed by the
+45-minute guard); a temporary `Set Default Timeout 150.` located the loop at line 3983,
+`by apply vroot_bacc_own` in the `GPOwn` case of `vroot_bacc_m`: the lemma was stated for
+`POwn n K` (flag `false`), and `apply` of a lemma at `POwn` in a case at `GPOwn b` does not fail
+but unfolds until the guard. So every lemma stated at `POwn n K` that is applied in a case of an
+induction or destruct over `pctx` must be generalized to `GPOwn b n K` (in `pctx_acc.v`:
+`xset_own_fst`, `vroot_bacc_own`, `pctx_acc_own`, `pctx_gacc_own_reg`, `hole_agree_own_reg`,
+`hole_agree_own_noreg`, `xset_own_noreg`; `pctx_acc.vo` then builds, in 5 minutes); the same pattern is
+expected in the files after it (a runaway is found fast with the temporary timeout, which must
+not be committed); everything after it is not rebuilt. `drop_box.v` (and so
+`elaborated_drop.v`) needs its program rewritten (above); do not build it before.
+
+Next steps (in order):
+1. Finish the flag through the library (`make -k -j16 src/lambda_verus/typing/place_proj_rules.vo`,
+   then the files after it): the remaining intro patterns name the flag `?`; proofs that write
+   `POwn n' K` inside a `GPOwn` case need the flag named (as in `pctx_retype.v`); the pointer
+   step obligations as above.
+2. The rules on owned locals at the local step (decision, third round): `type_dflag_read_instr`,
+   `type_dflag_write_instr`, `type_if_dflag(_known)`, `dflag_set` (`drop_flag.v`),
+   `type_if_maybe_moved`, `tctx_maybe_moved_intro` (`maybe_moved.v`), the drop programs of
+   `elaborated_drop.v` (`edrop`: the root `PLocal n K`, the flag locals `PEAt f`; the boxes of
+   `EOpenBox` stay `PEPtr`), `type_case_oplace_res_view(_sumany)` (`place_res_case.v`),
+   `type_borrow_droppable_place_instr`/`_box_instr` (`uniq_drop.v`, see the open point);
+   `type_case_oplace_pshr` reduced to `type_case_vplace_pshr` at `PLocal n K` with the program
+   `pctx_vexpr (PShr κ K2) (Load Na1Ord MPtr (pctx_expr K p))` (`pctx_vexpr_app`,
+   `pctx_vexpr_own`). The statements about `POwn n K` used by their proofs are generalized to
+   `GPOwn b n K` as needed.
+3. `drop_box.v`: the program of `drop_box_glue_fn` with a place (`&ᵘ (pe_ptr ((PEVal "bx") .*{𝔄}))`
+   for the box, or the local step, by the open point).
+4. The examples (scripts for 13 of the 16 that timed out are drafted, see below), with the local
+   root `PEAt "x"` (rule contexts `PLocal n K`) for the locals and `(PEVal "b") .*{𝔅}`
+   (`POwn n K`) for the boxes; then `box_slice.v` (open point), the "Translation to MiniRust"
+   section, the manifest entries (`pe_subst` is internal; the notations are not printed), the
+   full build, the commit of stage 3.
+
+Example scripts: `minirust-fixes-3-conv/` in the scratch directory (`conv.py`, `batch1.py`–`batch3.py`
+for `place_own`, `get_first`, `uniq_partial`, `get_some_first`, `place_struct`, `place_res`,
+`place_deep`, `new`, `place_moved`, `storage`; `gpown.py`, `intro.py`, `lpath_flag.py` are the
+applied library scripts). They were written before the local step: they root every owned
+place at the checked box root `(PEVal "x") .*{𝔄}`; for locals the root becomes `PEAt "x"` and
+the rule contexts `PLocal n K`.
+
+Open points (design, printed impact):
+- Oplaces model both locals and boxes: `tctx_own_to_oplace` turns any box value into an oplace
+  (`p ◁ₗown{n} …`), e.g. the arguments `x: (i32, i32)` of `set_snd` (a local) and
+  `b: Box<(Box<i32>, i32)>` of `box_pair` (a box, whose dereference MiniRust checks), and the
+  drop glue `drop_box_glue_fn` borrows the referent of a box with
+  `type_borrow_droppable_place_instr`, the rule that `edrop` uses for the dropped local. The
+  rules generic in `K` serve both (the user picks `PLocal` or `POwn`); the rules stated with an
+  explicit root step (the drop flags, the drop programs, the borrow-droppable rules, the case
+  rules on oplaces) need either the local step only (then a box at the root of such a rule is
+  dereferenced without the check) or the flag as a parameter (`GPOwn b n K` in their printed
+  statements). Proposal: the local step for the drop flags, `edrop` and the oplace case rules
+  (their roots are locals); the flag as a parameter for the two borrow-droppable rules (used
+  for locals by `edrop` and for boxes by `drop_box_glue_fn`).
+- The local step is `PEDeref (syn_kind 𝔄') None` rather than `PEDeref MKThin None`: the kind of
+  the referent is kept, so that an unsized referent (a box of a slice at the root of an oplace,
+  `box_slice.v`) still has its fat pointer; for a sized local it is `PEAt`.
+- `box_slice.v`: see the finding on index places above.
+
+### Stage 3 (B5): tenth session (2026-12-19)
+
+The work is still uncommitted: worktree plus the patch `minirust-fixes-3-wip-stage3h.patch` of the
+scratch directory (`git apply` on the commit of this handover update; it contains the whole
+stage-3 work and replaces `minirust-fixes-3-wip-stage3g.patch`). The user decisions A–C of the
+fourth round are recorded above.
+
+Done:
+- The flag through the library (after `pctx_acc.vo`): intro patterns (`place_own.v`); the
+  lemmas applied inside `GPOwn` cases are generalized to `GPOwn b n K` (or to `GPOwn ob n K`
+  where `b` is taken by the result flag of `share_wp`): `wp_vroot_bframe_gptr` (with
+  `wp_vroot_bframe_ptr` its `b = false` case), `wp_vplace_wacc_own` (`place_write.v`),
+  `wp_vplace_racc_res`, `pctx_read_split` (`place_read.v`), `type_share_vplace_res`
+  (`place_share.v`), `pctx_lown_split`, `pctx_sbox_split`, `pctx_stail_split`, `pctx_vb_box`,
+  `share_vplace_pbox_root_at`, `type_share_vplace_shr_box_root`,
+  `type_share_vplace_pbox_root_local_instr`, `type_share_vplace_shr_box_vroot`,
+  `type_share_vplace_shr_box` (`place_fat.v`), `wp_shr_box_vb` (`place_pshr.v`; the box below a
+  shared reference may be a local step), `pctx_vbspec_own_at`; the pointer-step obligations
+  `rewrite Hk` before `pe_dokm_intro` (`place_pshr.v`). Runaways located with the temporary
+  timeout in a `/tmp` copy (`coq-goals` on the copy): `place_read.v` (the `GPOwn` case of the
+  read access), `elaborated_drop.v` (see below).
+- Decision A: the local step `PLocal` in the programs and contexts of `type_dflag_read_instr`,
+  `type_dflag_write_instr`, `wp_if_dflag`, `type_if_dflag(_known)` (`drop_flag.v`; `dflag_set`
+  keeps `POwn`, the flag is ignored by `pctx_set`), `type_if_maybe_moved` (`maybe_moved.v`, its
+  program only), the oplace case rules of `place_res_case.v` (`type_case_oplace_res_view_gen`,
+  `type_case_oplace_res_view(_sumany)`: every `POwn n` there is `PLocal n`), `edrop` (the root of
+  `elaborated_drop` is `PEDeref (syn_kind 𝔄) None (PEVal p)`, the flag read `pe_addr (PEAt f)`,
+  the typing lemmas at `PLocal n K`; the boxes of `EOpenBox` stay `POwn`/`PEPtr`); the flag as a
+  parameter `(b: bool)` (after `p`) of `type_borrow_droppable_place_instr`,
+  `type_borrow_droppable_box_instr` and `lty_wf_plug_drop_blocked` (`uniq_drop.v`; printed
+  statements at `GPOwn b n K`).
+- `type_case_oplace_pshr`: program `pctx_vexpr (PShr κ K2) (Load Na1Ord MPtr (pctx_expr K p))`
+  (the loaded `&shr` dereferenced with the check), proved by `type_case_vplace_pshr_gen` at
+  `PLocal n K` with `ols = Some _`.
+- `drop_box.v`: `drop_box_glue_fn` borrows `&ᵘ (pe_ptr ((PEVal "bx") .*{𝔄}))` (the box step,
+  `b = false`); `drop_box.vo` builds.
+- `tyapply.v` (imports `function.v` now; used by the examples, `drop_box.v`,
+  `elaborated_drop.v`): `subst` is `simpl never`, its W-reification (`simpl_subst`) fails on
+  folded places, and `simpl` unfolds a place program below a `subst`; so `pe_simpl_subst`, on a
+  goal with places (otherwise it is `simpl_subst`), unfolds `subst_v`, `subst_plv`, `subst'` and
+  computes each outermost substitution apart, in an equation (`remember`, `push_subst_in`: one
+  step of `subst` at a time, `subst_step`, `subst_step_eq`, the name conditions decided by
+  `eval_subst_conds_in`, `pe_ptr_subst`/`pe_addr_subst` at the places, `is_closed_nil_subst` at
+  the values; no `simpl`: a `simpl` of the whole goal, or even of the equation, ran away in
+  `get_some_first.v`). A `Closed` hint `solve_closed_pe` (only for terms that contain
+  `pe_ptr`/`pe_addr`) substitutes the same way, abstracts the places and the values, computes
+  `is_closed` around them and closes the places by `pe_ptr_closed`/`pe_addr_closed` (without the
+  guard it ran `vm_compute` on abstract contexts: the runaway of `elaborated_drop.v`).
+- Examples rewritten with the place notations and built: `place_own.v` (`set_snd`: the local
+  `x` at `PEAt "x"`/`PLocal`; `box_pair`: the box `b` at `(PEVal "b") .*{_}`/`POwn`),
+  `place_struct.v`, `storage.v` (locals), `place_moved.v` (a box), `get_first.v`,
+  `uniq_partial.v`, `get_some_first.v` (references). Scripts: `c_place_own.py`,
+  `c_batch_local.py` in `minirust-fixes-3-conv/`.
+- Manifest: the paragraph "Places and accesses" (boxes, references and raw pointers checked, the
+  local step unchecked), "Locals" (rooted at the local step), the entries `pctx` (the flag of
+  `GPOwn`), `pe_load` and `proj_place` (`PEVal`).
+
+Build frontier: built up to `elaborated_drop.vo` (with `drop_box.vo`, `place_proj_rules.vo`,
+`place_fat.vo`, `place_share.vo`, `place_read.vo`, `uniq_drop.vo` and the files before them) and
+the seven examples above; the rest of the library (e.g. `place_res_case.v`, `drop_flag.v`,
+`maybe_moved.v`, `place_sum_any_deep.v`, `dyn_rules.v`, `gsp_uniq.v`) and the other examples are
+not rebuilt.
+
+Finding (decision C, stop-and-report): with `px_cnt (VariableLength p) := p` and `px_expr` the
+path itself, the place programs contain the paths of the slice steps, so they are closed only if
+the paths are: `pe_closed` must include the paths and `pctx_place_closed` needs the closedness of
+the paths of `K`, at about 100 sites (`pctx_vexpr_closed`, `pctx_vptr_closed`, `pe_addr_closed`,
+… in 25 files, used for `skips`, `wp_let` and the closures of `edrop`). The rules get it only from
+the ownership (`px_ok` in `pctx_in`, below borrows only through the accessors), not before the
+first steps. Options: (1) `lty_wf` (printed) requires the paths of `ConcatLty` to be closed (then
+`lty_wf (pctx_plug K lt)`, available at every site from `vplace_own_open`, gives them; the
+conversions to a `ConcatLty` prove it from the ownership of the index path); (2) an internal
+predicate carried by `vplace_own` beside `lty_wf` (every closing site, about 65, re-establishes
+it); (3) keep the evaluated length (option (ii) of the ninth session: the index programs of
+`box_slice.v` stay written with `pe_check`/`pe_then`). C is not implemented; `box_slice.v`
+keeps its `pe_check`/`pe_then` program.
+
+Next steps (in order):
+1. `make -k -j16` of the library and the examples, to list the examples that fail or time out
+   (each new runaway: a `/tmp` copy with `Set Default Timeout 150.` and `coq-goals`).
+2. The examples with the place notations: locals at `PEAt "x"` with `PLocal n K` in the rule
+   contexts, boxes at `(PEVal "b") .*{𝔅}` with `POwn n K` (by the Rust types in their comments:
+   an argument `x: (i32, i32)` is a local, `b: Box<…>` a box), references at `(PEVal "r") .*{𝔄}`;
+   the drafts `c_place_own.py`, `c_batch_local.py` (with the local roots) and `batch1.py`–`batch3.py`
+   (box roots everywhere; to be adapted) are in `minirust-fixes-3-conv/`; the examples that call
+   `type_borrow_droppable_place_instr` (`dangle.v`, `examples/drop_box.v`) get the flag `true`.
+3. C after the user's choice of the closedness option; the "Translation to MiniRust" paragraph
+   for the index places; the full build; the commit of stage 3.
+
+### Stage 3 (B5): eleventh session (2026-12-20)
+
+The work is still uncommitted: worktree plus the patch `minirust-fixes-3-wip-stage3j.patch` of the
+scratch directory (`git apply` on the commit of this handover update; it contains the whole
+stage-3 work and replaces `minirust-fixes-3-wip-stage3i.patch`). The user decision on the
+closedness of C (2026-12-20) is recorded above.
+
+Done (decision C, option (i) with closedness option (1)):
+- `px_cnt (VariableLength p) := p` and `px_expr (VariableLength p) sz := p * #sz`
+  (`place_expr.v`): the place programs evaluate the path itself (`wp_px_cnt`, `wp_px_expr` by
+  `wp_eval_path`). `eval_path`, `wp_eval_path`, `eval_path_closed` moved to a section on
+  `lrustGS` (`type_context.v`), so that `place_expr.v` can use them.
+- `px_closed px` (`ltype.v`, printed): the path of a `VariableLength` is closed;
+  `px_ok_closed`. The printed `lty_wknode` (part of `lty_wfg`, so of `lty_wf`) requires it at
+  every `ConcatLty` node (the approved strengthening). Consequences, all internal:
+  `pctx_pclosed K` (`lpath.v`, the paths of the slice steps of `K`; `pctx_pclosed_of_wf(g)` in
+  `lty_wf.v`, `pctx_pclosed_app`), `pctx_mokb` also requires `px_closed` at the slice steps
+  (`pctx_mok_pclosed`; the producers of `pe_wp` take the closedness from it),
+  `lty_dclosed lt` (`place_resolve.v`, from `lty_wfg_dclosed`) for `drop_boxes_closed`,
+  `fields_drop_closed`, `elems_drop_closed`, `wp_drop_boxes` (no longer instances).
+- `pe_closed` includes the paths; `pe_pclosed p` (paths only); `pctx_place_closed` is
+  `pe_closed X (pctx_place K r) ↔ pctx_pclosed K ∧ pe_closed X r`; `pctx_expr_closed`,
+  `pctx_vexpr_closed`, `pctx_vptr_closed` (and `_gen`) take `pctx_pclosed K`; the callers take
+  it from the `lty_wf` of the place (`pctx_pclosed_of_wf _ _ Hwf`), the projection rules from
+  `typed_instr_vplace_closed` / `typed_instr_idx_closed` (`place_proj_base.v`: the place is
+  well-formed and the index paths evaluate) with `proj_unf_pclosed`, `proj_ctx_pclosed`.
+  `type_share_root_local_instr` takes the closedness of its program under the `lty_wf` of the
+  place; `type_borrow_of_wp` likewise.
+- The evaluation contexts of the slice steps (`concatl_ctx`, `concatr_ctx`) decide the
+  closedness of the path (junk otherwise); `pctx_ctx_eq` and the equations built on it
+  (`pctx_actx_eq_gen`, `pctx_pctx_eq`, `pctx_place_reroot`, `proj_place_actx`,
+  `proj_place_pctx`, `pe_addr_local`, `pe_ptr_local`, `pctx_vexpr_shr_actx`, …) take
+  `pctx_pclosed`.
+- `pe_wp` carries `⌜px_closed px⌝` at the slice steps, so `wp_pe_place` (and `wp_pe_addr`,
+  `wp_pe_ptr`, `wp_pe_eval(_thin)`) need no closedness premise (a `Rec` is a value only when
+  closed, so the programs need it before the evaluation of the root).
+- Substitution: `pe_subst` substitutes into the paths (`px_subst`); `pe_place_subst`,
+  `pe_addr_subst`, `pe_ptr_subst` hold under `pe_subst_ok x p` (the variable is not one of the
+  variables `"a"`, `"f"` bound around the paths, or the paths are closed); `tyapply.v`
+  discharges it (`solve_pe_subst_ok`); `solve_closed_pe` closes the paths of a place.
+- Creation sites of `ConcatLty`: `lty_wfg_slice_split` takes `px_closed px`;
+  `tctx_vplace_shr_change_gen` (`place_slice.v`) takes its well-formedness premise under the
+  pure fact `Q xl` of the consumed elements (`∀ xl, Q xl → lty_wf_to …`; the split at a path
+  gets the closedness from `px_ok`, `px_ok_closed`); its callers (`place_slice.v`,
+  `place_union.v`, `place_proj_rules.v`, `place_shrblk_conv.v`) intro the two arguments.
+- `oslice_elem_ctx_vexpr`, `oslice_elem_ctx_vptr` (`slice_own_place.v`): proofs adapted (the
+  program contains the path `of_val vi`).
+
+Build frontier: built with the changes: `place_expr.vo`, `lpath.vo`, `lty_wf.vo`, `pctx_tree.vo`,
+`pctx_acc.vo`, `pctx_xacc.vo`, `vplace.vo`, `place_puniq.vo`, `place_pshr.vo`, `place_write.vo`,
+`place_deep.vo`, `place_res.vo`, `place_resolve.vo`, `place_slice.vo`, `place_slice_uniq.vo`,
+`place_res_ops.vo`, `place_sum_any.vo`, `slice_own_place.vo`, `tyapply.vo` and the files they
+depend on; checked to the end by `coq-goals`: `place_read.v`, `place_proj_base.v`; not
+rebuilt: `place_fat.v`, `place_share.v`, `place_proj_cases.v` and the files after them
+(`place_proj.v`, `place_proj_rules.v`, `place_share_comp.v`, `uniq_drop.v`, `drop_box.v`,
+`elaborated_drop.v`, …) and all examples.
+
+Finding: a full `make -k -j16` with the examples spends 45 minutes in
+`examples/pcell_move.v` (killed by the guard; 46 s before stage 3): it is one of the examples
+whose access programs are not rewritten yet. Build the library by explicit targets until the
+examples are rewritten.
+
+Next steps (in order):
+1. `vplace_ghost_change_hole` (`place_proj_cases.v`, and `vplace_ghost_change_gen` of
+   `place_slice_uniq.v` if needed): the well-formedness premise under `Q xl` as for
+   `tctx_vplace_shr_change_gen` (in the proof, `have {}Hto := Hto xl Hq` after `HQ`); in the 15
+   callers, intro the two arguments in the well-formedness bullet; the index cases
+   (`lty_wfg_slice_split` at `VariableLength pi`, lines ~204, 252, 618, 664 of
+   `place_proj_cases.v`) take `px_closed` from the `px_ok` in `Q`.
+2. `make -k -j16 src/lambda_verus/typing/elaborated_drop.vo`, then the other library targets
+   (one per command), fixing the remaining sites by the patterns above
+   (`pctx_pclosed_of_wf _ _ Hwf`, `typed_instr_vplace_closed`, …); delete helpers that end up
+   unused (e.g. `pctx_mok_place_pclosed`, `pctx_place_pclosed_intro`, `pctx_place_pclosed`).
+3. `box_slice.v` with place notations: the element `b[i]` is
+   `PEElem (PESubL (ConstLength 1) (PESubR (VariableLength "i") (syn_bsize i32ₛ) ((PEVal "b") .*{Sₛ})))`
+   (the place of `oslice_elem_ctx 0 i32t _ vi` at `PEVal vb` after the substitution), read
+   with `pe_addr`, borrowed with `pe_ptr`; `Kel_vexpr`/`Kel_vptr` become equations to these
+   places (or are dropped if the rule programs unify directly); then
+   `oslice_elem_ctx_vexpr`/`_vptr` are deleted if unused.
+4. The other examples (about 50 state raw access programs; scripts in
+   `minirust-fixes-3-conv/`), as in the tenth session's step 2; then the "Translation to
+   MiniRust" paragraph for index places (the path is evaluated in the program), the manifest
+   (`px_closed`), the full build, the commit of stage 3.
+
+### Stage 3 (B5): twelfth session (2026-12-20)
+
+Done:
+- `vplace_ghost_change_gen` (`place_slice_uniq.v`), `vplace_ghost_change_hole`,
+  `ghost_change_vplace_shr_ctx` (`place_proj_cases.v`) take their well-formedness premise under
+  the pure fact `Q xl` (as `tctx_vplace_shr_change_gen`); the printed
+  `type_change_vplace_gen_instr` and `type_change_vplace_shr_ctx_instr` keep their statements
+  (unconditional premise); the index cases take `px_closed` from `px_ok_closed`.
+- `pe_wp_rtail`, `wp_shr_vb_rtail(_gen)`, `share_vplace_shr_rtail_root_at` (`place_fat.v`) take
+  `pctx_pclosed K2`; `lty_wfg_proj_view(_gen)` (`place_proj.v`) takes the closedness of the index
+  paths (`idx_pxok_closed`); `typed_instr_vplace_closed_mid` (`place_proj_rules.v`: an element
+  between the place and the index elements); `typed_body_oplace_pclosed` (`elaborated_drop.v`:
+  the closedness of the slice steps of an owned place, from its well-formedness), used by the
+  `edrop_*_stmt` proofs.
+- `solve_closed_pe` (`tyapply.v`) closes roots that contain places (`solve_closed_pe_root`).
+- Manifest: `px_closed`; the "Translation to MiniRust" sentence on index places.
+- `tctx_vplace_shr_change_gen` (printed) keeps its statement; the callers use the internal
+  `tctx_vplace_shr_change_q` (the well-formedness premise under `Q xl`).
+- All examples rewritten with the place notations (about 100 files): locals at `PEAt "x"` with
+  `PLocal n K`, boxes and references at `(PEVal "b") .*{𝔅}`; index places with
+  `PEElem (PESubL (ConstLength 1) (PESubR (VariableLength "i") …))`; helper equations
+  `Kel_vexpr` etc. state the place expressions. Pitfalls: a bare `simpl` on a goal with places
+  runs away (`cbn [pctx_plug happ]`); `0%fin` inside a `%E` place gives an anomaly (write `0`);
+  `pe_simpl_subst` unfolds `pctx_vexpr`/`pctx_vptr` left in programs with substituted
+  variables. `examples/pcell_borrows.v` has a slow `Qed` (more than 10 minutes; within the
+  build guard).
+- Unused items deleted (`tools/unused_items.py --delete`, 46 items: the step equations of the
+  old programs, `tstruct_field`/`tstruct_elem`, `oslice_elem_ctx_vexpr`/`_vptr`, …).
+- Full `make -j16` clean; `make interface` without warnings; closure check 0 missing; unused
+  items 0. Stage 3 committed (`863395ee`).
+
+Next steps (in order): stage 4 (B1 (a): the safe-pointer `mty` with `check_ptr`, see "B1: the
+derivation", option (a), and "B5 and B1: what the proofs need"); stage 5 (the calling
+convention); the closing (merge `origin/main` if it moved, `make clean && make -j16`,
+`make -j16 vos && make -j16 vok`, `make interface` without warnings, `make interface-axioms`,
+`tools/unused_items.py`, `tools/interface/closure_check.py`, the private-path grep, the
+statement diff of `interface.md` against `origin/main` in this handover, `minirust-ops.md`).
+
+### Stage 5 (calling convention): done (2026-12-20, thirteenth session)
+
+New file `typing/call_conv.v` (after `storage.v`), two composite rules over the primitive call
+(new rules, in the manifest's "Functions" section):
+- `type_arg_local` (callee side, MiniRust's `create_frame` for one argument):
+  `let: xb := storage_live n a in pe_addr (PEAt xb) <-{ty_mty ty} va;; e` turns
+  `va ◁ᵥ ty` into the owned local `vx ◁ₗown{n} OfTy ty` (`type_storage_live_instr`,
+  `tctx_own_to_oplace`, the strong write `pctx_wty_strong` from `↯{a} n`); premises: the
+  layout of the local is that of `ty` (`ty_bsize ty = n`, `ty_align ty = a`, a sized type,
+  `syn_kind 𝔄 = MKThin`) and those of `storage_live`.
+- `type_letcall_place` (caller side, one argument): `let: "_a" := !ᶜ{ty_mty ty} (pctx_vexpr K p)
+  in letcall: "_v" := vf ["_a"] in pctx_vexpr Kd d <-{ty_mty oty} "_v";; e`, composed from
+  `type_read_place_instr` (with its liveness premise), `type_letcall` and
+  `type_write_place_instr`; the premises are those of the three rules, plus
+  `(fp x).(fp_ityl) = +[ty]` and the closedness of the paths and of `e`
+  (`pctx_pclosed`, new manifest entry for the closure).
+- The callee's return local is an ordinary local (`type_storage_live_instr`, a write, at the
+  return a read and `type_storage_dead_instr`); the deinitialization of the caller's return
+  place (`prepare_for_inplace_passing`) is not modeled (unobservable: no `InPlace`
+  arguments).
+- Example `typing/examples/call_conv.v`: `id_f_type` (the callee `fn id(x: i32) -> i32 { x }`
+  with its return local and its argument local) and `call_id_type` (`z = f(y)` between two
+  locals); `!assumptions` entries in the manifest. The "Translation to MiniRust" paragraph
+  "Calls" names the two rules.
+- Pitfall: `iApply` of a rule with an unresolved `Closed` premise (a class) and evars in the
+  program makes the typeclass search run away (minutes); give the closedness proof
+  explicitly (`type_let'` with a `have Hc : Closed …`), and bring the type context into the
+  syntactic form `T1 h++ T` (`typed_body_tctx_incl` with `tctx_incl_refl` or an extraction)
+  before `type_let'`.
+
+### Stage 4 (B1 (a)): formulation choices (2026-12-20, thirteenth session; nothing implemented)
+
+The approved design ("B1: the derivation", option (a)) leaves choices with printed impact. Facts
+measured for them:
+- `mty` (`lang/minirust.v`) is defined before `lay_strategy` (`lang/minirust_ops.v`) and
+  `struct_layout`; the MiniRust type of a reference or a box is
+  `syn_meta (at_locₛ 𝔄 | uniq_borₛ 𝔄 | boxₛ 𝔄) = plain_meta (ptr_mty (syn_kind 𝔄))`
+  (`prophecy/syn_type.v`), 62 uses of `ptr_mty` in 18 files; every other use goes through
+  `syn_mty`/`ty_mty` generically.
+- `at_locₛ` is also the syntactic type of `fn_ptr_ty` (a function pointer, MiniRust's `FnPtr`,
+  not a safe pointer), `vt_ptr_ty` (a stand-alone vtable pointer, `at_locₛ unitₛ`),
+  `join_handle` and `uniq_drop_ty`, besides `shr_ty`.
+- The pointee of a box is not always laid out as its syntactic type: `own_ty n ty` has its
+  block size `n` as a parameter, and the list encoding of `typing/examples/list.v` boxes
+  `listₛ …`, whose `syn_meta` is the zero-sized default (the node layout is in the
+  `n` of the box and the conversions `list_to_sumₛ`/`sum_to_listₛ` to `boxₛ (list_sumₛ …)`).
+- Iris side: a check of the referent in the current heap is not persistent, so the law needs
+  the lifetime tokens and the heap interpretation at the load step; the referent of `&shr` is
+  inside `vbytes_grd` (a guard of the bytes at `κ`), that of `&uniq` inside a borrow
+  (`uniq_body`), that of a box in the box's ownership; `type` has 37 defining files,
+  212 `Program Definition … : type`, and the existing law `ty_gho_pers_vt` is discharged by a
+  tactic for the types without metadata (`solve_vt_nil`) and by `limit_preserving` for
+  `fix_ty`.
+- `MemCopy` (the memcpy rules) is a verbatim byte copy, no decode: MiniRust's assignment
+  `*a = *b` is a typed load (with `check_value`) and store.
+
+Choices:
+1. The constructor. (a) `MRef (m : mty) (ls : lay_strategy) (inh : bool)`: `m` the
+   representation (`ptr_mty k`), so that `decode_value`, `encode_value`, `mty_size`,
+   `mty_align`, `mty_pbytes`, `mty_wf`, `val_wf` delegate structurally to `m`; `ls`, `inh`
+   MiniRust's `PointeeInfo` (layout, inhabited). Needs `struct_layout` and `lay_strategy`
+   moved before `mty` (printed locations only). (b) a flag on `MPtr` (changes every `MPtr`,
+   and fat pointers are tuples, so the check would have to sit on the tuple).
+2. Where the pointee information comes from. (a) `syn_meta 𝔄` of the pointee
+   (`lm_strategy`, a new `syn_inhabited 𝔄`): the MiniRust type of `&T`/`Box<T>` then depends
+   on `T`'s layout; boxes whose syntactic pointee is not their layout (the list encoding,
+   `own_ty n` with `n` larger than the pointee) are checked at the syntactic layout (weaker
+   than MiniRust there, a documented deviation); `fn_ptr_ty`/`vt_ptr_ty` would need their own
+   syntactic type (or keep `ptr_mty`, i.e. no check, as MiniRust's `FnPtr`/`VTablePtr`).
+   (b) only the kind (`MRef k`) and the check at the size and alignment of the value's
+   metadata given by the type (needs a function from the type, not from `mty`): not
+   expressible in `head_step` without the pointee layout.
+3. "Inhabited". (a) `inh := syn_inhabited 𝔄`, a new structural function (false for an enum
+   without variants, a struct/tuple/array of positive length with an uninhabited field,
+   true otherwise, e.g. for `MaybeUninit`/`uninit_lmₛ` and references), with the lemma
+   `~~𝔄 → syn_inhabited 𝔄 = true` (`psum [] = ∅`), so the typed law needs no new type law
+   for it; (b) no inhabitedness check (a documented deviation: VerusBelt is less UB than
+   MiniRust for `&!` values, which no typed program has).
+4. Where the law lives. (a) a new field of `type` (e.g. `ty_check_ok`: the ownership of a
+   value, the tokens of `ty_lft`, the heap interpretation ⊢ the check of `ty_val x` at
+   `ty_mty`), discharged by a tactic for the types whose `syn_mty` has no `MRef` and proved
+   for `shr_ty`, `uniq_ty`, `own_ty`, `uniq_drop_ty`, `join_handle` and the structural types
+   (products, structs, enums, arrays, `mod_ty`, `fix_ty` by limit preservation); the cells
+   (`pcellₛ lm`, `uninit_lmₛ lm`) need it for `lm` of a reference layout (their values are
+   uninitialized or ids: the check must be vacuous there, see 6). (b) a class
+   `TyCheckOk ty` as a new premise of the read, move and memcpy rules (printed premises,
+   weaker rules, instances per type). (c) a separate typed lemma per rule family, no record
+   change (each read/move/memcpy proof does the case split itself; not generic in `ty`).
+5. Which loads check. (a) all loads at an `mty` with `MRef` (`LoadScS`, `LoadNa2S`, the
+   failing and stuck `MCAS` steps) plus `TransmuteOp` to such an `mty` (a new state-reading
+   step like `UnOpVtS`, since `un_op_eval` is pure) and, per the approved text, the place
+   `Deref` (`PEDeref` with a dereferenceability check, and the pointer loads of the place
+   programs, `ptr_load_expr`/`ptr_mty`, at the safe `mty`): the place layer (183 `pe_wp`
+   uses, the guards of `place_pshr.v`) must then prove the check at each pointer step;
+   (b) only the typed loads of values (`!ᶜ`, `!ᵐ` at `ty_mty`) and transmutes, the place
+   pointer loads staying at `ptr_mty` (a documented deviation: a place through a dangling
+   reference without an access, e.g. `&raw const (*r).f`, is UB in MiniRust and not in
+   VerusBelt); (c) as (b), plus `MemCopy` checks its bytes at `m` (MiniRust's typed copy).
+6. Cells and uninitialized memory whose layout is that of a reference: `syn_meta (pcellₛ lm) =
+   lm`, so with 2 (a) their `mty` contains `MRef`; their loads (moves of a `PCell<&T>`) would
+   check a value the cell type does not own. Options: (a) erase `MRef` in the `mty` of cells
+   and uninit (`mty_erase_ref`, a printed definition change of `syn_meta`); (b) require the
+   law only for `NoCell` types and keep the cell moves on `MemCopy`.
+
+Also in the thirteenth session: `examples/uniq_shr_blocked.v`, `share_slice_whole_index`: the local
+`p` at the local step `PLocal 16` instead of `POwn 16` (commit `451d182c`).
+
+Next steps (in order, superseded by "Stage 4: decided design": stage 4 moves to a follow-up branch): the decisions on stage 4 above, then stage 4; the closing (merge
+`origin/main` if it moved, `make clean && make -j16`, `make -j16 vos && make -j16 vok`, `make
+interface` without warnings, `make interface-axioms`, `tools/unused_items.py`,
+`tools/interface/closure_check.py`, the private-path grep, the statement diff of `interface.md`
+against `origin/main` in this handover, `minirust-ops.md`: B1 and B5 fixed, deviations).
+
+### Stage 4: decided design (user decisions of 2026-12-20; follow-up branch)
+
+Stage 4 is not part of this branch: it is implemented on a follow-up branch from `origin/main`
+after this branch is merged. The user decided the choices of "Stage 4 (B1 (a)): formulation
+choices" as follows.
+1. The constructor mirrors MiniRust's `PtrType` (`spec/lang/types.md`): `MPtr (pt : ptr_type)`
+   with
+   `ptr_type = PTRef (mutbl) (pointee : pointee_info) | PTBox (pointee : pointee_info) |
+   PTRaw (meta_kind) | PTFnPtr | PTVTablePtr` and `pointee_info = {layout : lay_strategy;
+   inhabited : bool}` (no `unsafe_cells`, `freeze`, `unpin`). Wide pointers are no longer
+   tuples: the metadata is part of the pointer value of `MPtr` (as MiniRust's
+   `PointerMeta`), and `ConstructWidePointer` becomes the construction of such a value.
+2. The syntactic types: `shr_ty` → `PTRef Shared`, `uniq_ty` → `PTRef Mut`, `own_ty` →
+   `PTBox` with the layout of `T` (not the block size `n`), `rptr` → `PTRaw`, `fn_ptr_ty` →
+   `PTFnPtr`, `vt_ptr_ty` → `PTVTablePtr` (by their own syntactic types or a per-type choice),
+   `uniq_drop_ty` → `PTRef Mut`, `join_handle` → `PTRaw`. The boxes of the list encoding
+   (`typing/examples/list.v`, a zero-sized syntactic pointee) are checked at that syntactic
+   layout: a weaker check than MiniRust's, documented.
+3. Inhabitedness: a structural `syn_inhabited 𝔄` (false for an enum without variants and for a
+   struct, tuple or array of positive length with an uninhabited field; true otherwise), with
+   the lemma `~~𝔄 → syn_inhabited 𝔄 = true`, so the law needs no new type law for it.
+4. The law is a new field of `type` (the ownership of a value, the tokens of `ty_lft` and the
+   heap interpretation give the check of `ty_val x` at `ty_mty`), discharged by a tactic for
+   the types without safe pointers in their `mty` and proved for the pointer types and the
+   structural types (`fix_ty` by limit preservation).
+5. Checks run at the typed value loads (`!ᶜ`, `!ᵐ` at `ty_mty`), at `TransmuteOp` to an
+   `mty` with a safe pointer, and at `MemCopy` (MiniRust's typed copy). The pointer loads
+   inside place programs (`ptr_load_expr` at the raw pointer type) stay unchecked: a
+   documented deviation (a place through a dangling reference without an access, e.g.
+   `&raw const (*r).f`, is UB in MiniRust and not in VerusBelt).
+6. The `mty` of cells and of uninitialized memory erases the safe-pointer type (e.g. to `PTRaw`).
+   For cells this is a documented deviation: MiniRust's `UnsafeCell` is transparent, so a move
+   of a `PCell<&T>` would check the pointer there. For `MaybeUninit` (`uninit_lmₛ`) it is
+   faithful (MiniRust's `MaybeUninit` is a union, whose loads check nothing).
+
+### Stage 1 (done: the internal alignment and vtable fact)
+
+The fact: `vptr_okm 𝔄 l pm := ⌜loc_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm))⌝ ∗
+pm_vt_own pm` and `vptr_ok l x := vptr_okm 𝔄 l (syn_pmeta x)` (`typing/type.v`, next to
+`ty_vvalid`; persistent, timeless; `vptr_ok_sized`, `vptr_ok_Sized`, `vptr_ok_sized_eq`,
+`vptr_ok_pmeta`, `vptr_ok_aligned`, `vptr_ok_vt`, `vptr_ok_intro`). It is a separate conjunct
+right after `⌜ty_vvalid …⌝` (or `⌜oroot_ok …⌝`); no printed definition changes.
+
+Done so far (edited; the build is being fixed file by file with `make -k`):
+- types: `shr_ty` (`st_gho`), `uniq_ty` (all four predicates), `own_ty` (all four: in the
+  freeable group of `ty_gho_own`/`ty_gho_res`, after the pure part of `ty_gho_pers`, after
+  `⌜ty_vvalid⌝` in `ty_shr`); lemmas `shr_ty_gho_vptr_ok`, `uniq_ty_gho_vptr_ok`,
+  `own_ty_gho_vptr_ok`, `vptr_ok_zst` (`shr_bor.v`); `own_ty_gho_intro` takes it;
+- nodes (`ltype.v`): `uniq_node`, `own_node`, `uniq_bnodeb`, `own_bnodeb`, `res_bnodeb`,
+  `res_node`, `view_uniq`, `view_own`, `uniq_nval`, `uniq_rnval`, `own_nval`, `res_nval`;
+  the `POwn` frame of `pctx_obgownb` (`lpath.v`, `vptr_okm` at `pctx_rpmeta`);
+- `uniq_util.v`: `uniq_body_transform_bdep` and `uniq_body_transform_bytes` take an extra
+  `Rx: iProp Σ` produced by the callback and returned (the pointer conversions of `pptr.v`,
+  `rptr.v` export the `vptr_ok` of the pointee of the `points_to_ty` from inside the borrow);
+- fixed: `own.v`, `value_ctx.v`, `subtype.v`, `ra.v`, `local_inv.v`, `atomic_inv.v`,
+  `protocol.v`, `pptr.v`, `rptr.v`, `pcell.v`, `pcell_borrow.v` (partly), `bown_obs.v`,
+  `examples/own.v`, `ltype.v`.
+
+Done since (second session):
+- `pctx_acc.v`: the four invariants `pctx_ptrs`, `pctx_bptrs`, `pctx_vptrs`, `pctx_vbptrs`
+  carry `vptr_ok` of the referent at every pointer step (`POwn`, `PUniq`, `PShr`,
+  `PResUniq`), as a separate conjunct after the pure facts; the partial alignment facts
+  (`syn_sized 𝔄' ∨ loc_aligned …` at `POwn`, `pctx_holeb K = false → loc_aligned …` at
+  `PUniq`) and the alignment conjunct of `pctx_uacc_res` are deleted (`oroot_ok_falign`
+  deleted); new `vptr_ok_salign` (static alignment from `vptr_ok`) and `vptr_ok_pmeta_wand`;
+  the root `vroot_own` of an owned pointer carries `vptr_ok` (`vroot_own_own_eq`,
+  `vroot_own_own_intro` take it);
+- `pctx_retype.v`: `vptr_okm_malign`, `vptr_okm_malign_eq` (the alignment of `vptr_okm` is
+  `syn_malign`, kept by the retyping);
+- `vplace.v`: `oplace_own` carries `vptr_ok l x₀`; `place_ghost.v`: `vplace_at_own` too;
+- `place_pshr.v`: `ptr_sgrd` carries `vptr_okm 𝔄' l' pm` at the metadata of the guard;
+- `place_shr.v`: `shr_bor_own_intro` takes `loc_aligned l (ty_align ty)`;
+- `place_puniq.v`: `uniq_ofty_unfold_bown` takes `vptr_ok l' x`; new `pctx_ptrs_uend_vptr`,
+  `pctx_vbptrs_uend_vptr` (the whole referent of the last unique borrow); the mutable borrow
+  of a leaf takes the alignment from the frozen bytes (`bytes_frz_aligned`), that of a tail
+  hole from `vbytes_frz` and the vtables from the ghost ownership (`ty_gho_own_pm_vt`);
+- `place_pshr.v`: `shr_bor_gho_of_view` takes `vptr_ok l y`;
+- fixed: `pctx_tree.v`, `pcell_borrow.v`, `pctx_retype.v`, `pctx_acc.v`, `pctx_xacc.v`,
+  `vplace.v`, `place_ghost.v`, `place_own.v`, `place_shr.v`, `place_resolve.v`,
+  `place_puniq.v`, `place_pshr.v`, `place_write.v`, `place_res.v`; edited and not yet
+  checked: `place_read.v`, `place_res_case.v`, `place_share.v`, `place_share_comp.v` (`pctx_ptrs_ltail_aligned`, `pctx_vptrs_ltail_aligned` from
+  `vptr_ok_salign`), `place_res_ops.v`, `place_proj_cases.v`, `uniq_drop.v`,
+  `slice_uniq_place.v`, `dyn_rules.v`, `unsize_uniq.v`, and the `oplace_own` destructs
+  (`… %Hvr & Vp & %Hle & Fr & Own`) in `place_fat.v`, `place_forget.v`,
+  `place_forget_gen.v`, `place_res.v`, `place_sum_any.v`, `slice_own_place.v`.
+
+Build frontier: `make -k -j16` passes up to `place_res.v`; it fails in `place_res_view.v`
+line 263 (an `iFrame` of `ptr_vgrd` in a view node: one more conjunct) and `slice.v` line 81
+(`vbytes_grd_sized` after the `shr_ty` change); the files after them are not compiled yet.
+
+Open point (sharing a place): the ownership of `shr_ty` now contains `vptr_ok l x`, so a rule
+that creates `&shr` to a place must prove that the location of the place is aligned. The
+leaf case (`place_share.v`, `type_share_vplace_*`) takes it from the frozen bytes of the leaf
+(`bkfrz_aligned`). The two compound cases of `place_share_comp.v` (the calls of
+`shr_bor_own_intro` near lines 1731 and 2603: a compound hole shared as a whole) and the nine
+calls of `shr_bor_gho_of_view` in `place_fat.v` (a shared reference to a subplace of a shared
+place, from its shared view) and one in `place_share.v` have no alignment at hand yet. Candidates: (a) an alignment lemma along the path
+(`pctx_vbptrs K n x bss -∗ ⌜loc_aligned (pctx_vloc K n x) (syn_align 𝔅)⌝` for a sized hole,
+from `vptr_ok` at the pointer steps and the alignment of fields, payloads, union fields and
+slice elements; the fields of a struct with a trait-object tail need the value-dependent
+alignment); (b) an alignment lemma of the nodes (compound nodes record their alignment:
+`struct_vpad_ok`, the enum and union nodes, the pointer cells); (c) opening the guard of the
+shared bytes (`bytes_grd_aligned`, with a lifetime token and later credits).
+
+Third session (2026-12-18): the alignment of shared places.
+- Fixed: `place_res_view.v` (the depth and guard lemmas of `view_uniq`/`view_own`; the shares of
+  owned and unique-borrow nodes extract `vptr_ok` from the borrow), `slice.v` (the element of a
+  shared slice: `vptr_ok_slice`, the element offset is a multiple of the alignment),
+  `pcell_slice.v`, `unsize.v` (`unsize_vptr_ok`), `slice_subtype.v`, `rptr.v`, `unsize_uniq.v`,
+  `slice_own_place.v` (the `POwn` frame).
+- New (`slice_ty.v`): `vptr_ok_slice`. New (`pctx_acc.v`): `vptr_ok_nodyn`,
+  `ty_vvalid_lm_valid`, `gstruct_vbsize_lm_valid`, `loc_aligned_tstruct_tail` (moved from
+  `place_share_comp.v`), `loc_aligned_gfield` (a field of an aligned struct of a valid layout:
+  the head fields of a struct with a trait-object tail need the validity of the layout, which
+  the valid range of the struct gives), `syn_align_slice_or`, `loc_aligned_slice_shift`,
+  `pctx_ptrs_aligned` (path alignment of an owned path from an aligned root at a valid range),
+  `pctx_vptrs_aligned`.
+- `place_pshr.v`: `ptr_sgrd` also records the valid range of the referent
+  (`ptr_valid_range l' (syn_vbsize z)`); `pctx_ralign`; `shr_pctx_view` takes the alignment
+  of the root (`pctx_ralign K l`: none below a pointer step) and gives that of the hole;
+  `wp_pshr_hole`, `wp_pshr_open_root_gen`, `wp_pshr_open_root(_thin)`, `wp_pshr_open` give the
+  alignment of the hole in their pure facts; `wp_pshr_open_val` gives `vptr_ok` of the
+  referent; `pctx_sguards_aligned` (path alignment from the guards).
+- `place_share_comp.v`: `pctx_vbptrs_aligned`, `tstruct_vt_invalid`, `vptr_ok_fat` (a tail
+  path keeps `vptr_ok`; a trait-object hole is the root), `pctx_ptrs_ltail_vptr`,
+  `pctx_vbptrs_ltail_vptr`; the two compound shares take the alignment from
+  `pctx_vbptrs_aligned`.
+- `place_fat.v`: `vptr_ok_rtail`; the nine sites (tail paths below a shared reference:
+  `vptr_ok_nodyn`/`pctx_fat_aligned`, `vptr_ok_rtail`; the pointee of a box: the `vptr_ok` of
+  the sharing of the box; blocked holes: `pctx_vbptrs_aligned`, `pctx_vbptrs_uend_vptr`,
+  `pctx_vbptrs_ltail_vptr`).
+- `place_share.v`: the sites below a shared reference take the alignment from
+  `wp_pshr_open(_root_gen)`; `wp_view_sacc` takes the alignment of the root and gives that of
+  the hole (from `pctx_sguards_aligned` or `shr_pctx_view`); the resolved roots give it from
+  `vptr_ok` of their nodes.
+
+Frontier at the end of the third session (work-in-progress patch
+`minirust-fixes-3-wip-stage1d.patch` in the scratch directory; nothing committed): checked
+with `coq-goals` or built: `pctx_acc.v`, `place_pshr.v`, `place_res_view.v`, `dyn_rules.v`
+(`vt_impl_vptr_ok`; the unsizings to `dyn`, the calls through `&dyn`/`&mut dyn` take the
+alignment of the concrete value from the value-dependent alignment of the trait object),
+`place_res_rslv.v`, `place_sum_any.v`, `view_discr.v`; edited, not yet built:
+`place_raw.v`, `slice_own_place.v` (second lemma), `place_share.v`, `place_share_comp.v`,
+`place_fat.v`; failing: `place_res_ops.v` line ~1391 (`view_pctx_acc`, the `ptr_sgrd` of
+the `view_own`/`view_uniq` steps) and `place_forget.v` line 245 (not looked at).
+
+Open problem (`view_pctx_acc`): `ptr_sgrd` now records `ptr_valid_range l' (syn_vbsize z)` of
+the value `z` of the referent (needed by `pctx_sguards_aligned` for the validity of the
+layouts of the structs below the pointer, `loc_aligned_gfield`). `shr_pctx_view` has it (the
+`ty_vvalid` of the sharing of the pointer), but the view nodes of `view_pctx_acc` record the
+range of the refinement of the referent (`oroot_ok`/`ty_vvalid` at
+`prfn_wit (pctx_rfn K x.2 …)`), which is that of `x.2` only with
+`prfn_pmeta r = syn_pmeta (pctx_get K x)` (`pctx_rfn_vbsize`), not a hypothesis of
+`view_pctx_acc`. Candidates: (1) add that hypothesis to `view_pctx_acc` (its callers in
+`wp_view_sacc` have `lty_rfn` refinements, `lty_rfn_pmeta`); (2) record in `ptr_sgrd` the range
+at the metadata `pm` (`syn_msize 𝔄' pm`) and state `pctx_sguards_aligned` with ranges at
+metadata; (3) drop the range from `ptr_sgrd` and take, in `wp_view_sacc` (sized holes below
+no shared reference), the alignment from `pctx_ptrs_aligned` of the owned path instead.
+
+On the user decision (b): the nodes at these sites do not all record their alignment (a
+shared-blocked leaf records it only inside its guard; array, slice and concatenation nodes and
+the type-level shared views do not record it), so every site uses the path lemmas (a); a node
+lemma (b) would only duplicate them where it applies (struct, enum, union and pointer nodes).
+
+Typical fixes: one more conjunct in destruct patterns of the edited nodes, frames and types
+(`Vp` spatial when a later `iFrame` must pick it up, `#Vp` when it is needed in several
+subgoals); `iFrame "… Vp"`; `vptr_ok_pmeta`/`vptr_ok_pmeta_wand` when the value changes at the
+same metadata; `vptr_ok_zst` for zero-sized referents; `vptr_ok_Sized` for sized referents.
+
+Fourth session (2026-12-18): stage 1 finished.
+- `view_pctx_acc_gen`, `view_pctx_acc` and `view_pctx_no_opened` (`place_res_ops.v`) take the
+  hypothesis `prfn_pmeta r = syn_pmeta (pctx_get K x)` (user decision, candidate 1 of the open
+  problem above); the `ptr_sgrd` of the `view_own`/`view_uniq` steps takes the range of the
+  referent from `pctx_rfn_vbsize`. The callers discharge it with `prfn_pmeta_syn_sized` (sized
+  holes), `prfn_pmeta_inl` (shared and blocked leaves at `PlaceIn`/`PlaceGhost` of
+  `pctx_get`) or `lty_rfn_pmeta` (`OfTy`/`SumAnyLty` leaves). The second closer still has its
+  own (now redundant) copy of the hypothesis; it can be dropped (one external caller,
+  `place_res_ops.v`, the unblock of a unique borrow).
+- New (`place_share_comp.v`): `pctx_hfat_ltail` (below no shared reference and no whole
+  referent of a unique borrow, a hole at a fat position from the last pointer is at a fat
+  position of the root or on a tail path), `pctx_cfat_falign`, `pctx_vbptrs_falign_vptr`
+  (the hole of a `pctx_falign` position has `vptr_ok`: `pctx_vbptrs_uend_vptr` or
+  `pctx_vbptrs_ltail_vptr`), used by the fat compound shares (`type_share_vplace_noshr_tcomp`,
+  `type_share_vplace_noshr_shrblk_fcpd`); the slice compound share takes it from
+  `vptr_ok_slice`. `shr_bor_own_vintro` (`place_root.v`) takes `vptr_ok l x`.
+- Fixed: `place_res_ops.v`, `place_forget.v`, `place_forget_gen.v`, `uniq_drop.v`,
+  `place_read.v`, `place_res_case.v`, `place_share.v`, `slice_uniq_place.v`, `drop_box.v`,
+  `place_root.v`, `place_share_comp.v`, `place_fat.v`.
+- Pitfall: `rewrite vptr_ok_Sized` (or `vptr_ok_sized`, `vptr_ok_nodyn`) without arguments
+  rewrites the first `vptr_ok` it finds, which can be a hypothesis of the proof-mode context;
+  give the location (`rewrite (vptr_ok_sized l x)`) or use `iEval (rewrite vptr_ok_Sized)`.
 
 ## Part 2 (branch `minirust-fixes-2`, from `origin/main` at `0683a609`)
 
@@ -540,7 +1704,86 @@ once B1 is fixed); `wp_alloc_bytes`, `wp_new`, `wp_own_ty_new`, `spawn_spec` (pr
 `int_in_range isize`), `transmute_eval`, `int_in_range_isize_small`, `wp_storage_live`,
 `wp_storage_dead`.
 
+Part 3 (branch `minirust-fixes-3`, regenerated at the closing; final statement diff of
+`design_docs/interface.md` vs `origin/main`, locations, line links and the status block
+ignored; 86 changed entries, 16 new entries, no removed entries):
+- `bin_op`: new constructor `AlignedOp`; `bin_op_eval`: new case `BinOpAligned l a`,
+  `bin_op_eval σ AlignedOp (VPtr l) (VInt a) (VBool (bool_decide (a | l.2)))` (MiniRust's
+  `is_aligned`) — language fix (approved, B5, fourth round of 2026-12-18).
+- `place_expr`: `PELocal e` is an evaluated place (the pair `[ptr; aligned]`); new value root
+  `PEVal e`; `PEDeref k ols p` with the layout `ols : option lay_strategy` of the referent
+  (`None` for the root of a place at an address) — language fix (approved, B5; third round of
+  2026-12-19, decision 3).
+- `pe_addr` (now `pe_check (pe_place_a p)`, the checked address), `pe_ptr` (now
+  `Proj 0 (pe_place_p p)`, address-of ignores `aligned`), `pe_kind` (the new constructor and
+  argument), `pe_load` (`PEVal` instead of `PELocal`) — approved definition change (B5).
+- New entries `pe_place_a`, `pe_place_p` (the evaluation of a place to `[ptr; aligned]`),
+  `pe_aligned`, `pe_align` (the flag at a dereference: static for sized types and slices,
+  `AlignOfOp` of the metadata otherwise), `PEAt` (`PEDeref MKThin None (PELocal e)`), `PEPtr`
+  (`PEDeref (syn_kind 𝔄) (Some (lm_strategy (syn_meta 𝔄)))`), and the notations
+  `pe_deref_a`, `pe_deref_p`, `pe_then`, `pe_check` — approved definition change (B5; their
+  definitions).
+- `px_cnt`, `px_expr`: a `VariableLength p` index uses the path expression `p` itself (no
+  `eval_path`) — approved definition change (fourth round of 2026-12-19, C (i)).
+- `lty_wknode` (the well-formedness `lty_wf` of the nodes), `ConcatLty`: new conjunct
+  `px_closed px`; new entry `px_closed` — approved definition change (strengthening of
+  `lty_wf`, decision of 2026-12-20).
+- `pctx`: `POwn n K` replaced by `GPOwn (b : bool) n K`, with the new entries `POwn n K`
+  (`b = false`, a box, checked) and `PLocal n K` (`b = true`, the allocation of a local,
+  MiniRust's `Local`, unchecked); `pctx_place` maps `GPOwn b` to `PEDeref (syn_kind 𝔄') None`
+  for `b = true` and to the checked `PEPtr 𝔄'` otherwise, and the reference steps to
+  `PEPtr` — approved definition change (third round of 2026-12-19, option (a); B. of the
+  fourth round).
+- The functions over `pctx` with the `GPOwn _ _ K` pattern instead of `POwn _ K` (no change of
+  meaning): `pctx_stail`, `pctx_sbox`, `pctx_lown`, `pctx_plug`, `pctx_get`, `pctx_in_region`,
+  `pctx_hole_offset`, `pctx_bset`, `pctx_bget`, `pctx_fopen`, `pctx_blft`, `pctx_slft`,
+  `pctx_lft'`, `pctx_rleaf`, `pctx_hnsl`, `PctxVRoot`, `pctx_no_sum`, `pctx_no_shr`,
+  `pctx_owned`, `pctx_xseen` (also its description), `pctx_vsleaf`, `pctx_sleaf`, `pctx_hfat`,
+  `pctx_hinv`, `pctx_ltail`, `pctx_gmovable`, `pctx_feq`, `pctx_meq`, `pctx_agree`,
+  `pctx_dlev`, `pctx_root`, `pctx_swf`, `pctx_uexcl`, `pctx_ulfts`, `pctx_vlft`, `pctx_hasptr`,
+  `pctx_gpos`, `pctx_loc`, `pctx_path`, `pctx_set`, `pctx_app`, `pctx_vpath`, `pctx_in`,
+  `pctx_mode`, `pctx_uend`, `pctx_gopen`, `pctx_gukpos`, `pctx_reset`, `pctx_retype` —
+  approved definition change (the constructor of the local step).
+- `pctx_vexpr`, `pctx_vptr`, `proj_place`: rooted at `PEVal e` instead of `PELocal e` —
+  approved definition change (B5).
+- `lty_esized`: description only (no statement change).
+- `type_read_place_instr`, `type_move_place_instr`, `type_memcpy_copy_place_instr`,
+  `type_memcpy_move_place_instr`, `type_read_proj_instr`, `type_read_proj_ushrblk_instr`,
+  `type_read_proj_ushrblk_exact_instr`: new premise `lctx_lft_alive E L (ty_lft ty)` —
+  approved premise (B1 (b)).
+- `type_dflag_read_instr`, `type_dflag_write_instr`, `type_if_dflag`, `type_if_dflag_known`,
+  `type_if_maybe_moved`: the flag local at `PLocal 1` instead of `POwn 1` — approved program
+  change (fourth round of 2026-12-19, A).
+- `type_case_oplace_res_view`, `type_case_oplace_res_view_sumany`: `PLocal n` instead of
+  `POwn n` (program, lifetime premise, postcondition) — approved program change (A).
+- `type_case_vplace_pshr`: program `pctx_vexpr (pctx_app K (PShr κ K2)) p` instead of
+  `pctx_expr K2 (Load Na1Ord MPtr (pctx_vexpr K p))` (the dereference of the shared
+  reference checked) — approved program change (B5).
+- `type_borrow_droppable_place_instr`, `type_borrow_droppable_box_instr`: the flag as a
+  parameter, `GPOwn b n K` instead of `POwn n K` — approved program change (A); a
+  generalization (the old statement is the case `b = false`).
+- `edrop`: the pointer step at `PEPtr 𝔅 r`, the flag read at `pe_addr (PEAt f)`;
+  `elaborated_drop`: root `PEDeref (syn_kind 𝔄) None (PEVal p)`; `drop_box_glue_fn`:
+  `&ᵘ (pe_ptr ((PEVal "bx") .*{𝔄}))` instead of `&ᵘ "bx"` — approved program change (B5,
+  A).
+- Section "Translation to MiniRust": the locals rooted at the local step `PLocal` (the
+  unchecked dereference), the paragraph on places and accesses (`aligned`, `pe_check`, index
+  places) and the paragraph "Calls" — approved (B5, stage 5).
+- New rules: `type_arg_local`, `type_letcall_place` (stage 5, calling convention); new entry
+  `pctx_pclosed` (a definition used by `type_letcall_place`).
+
+Weakenings: none (the new premises are the approved B1 (b) premises; every other statement
+change is a program or definition change of the approved fixes).
+
 ## Checks (closing)
+
+Part 3 (`minirust-fixes-3`, 2026-12-20, at `3978a2e5` plus the closing commit; stages 1, 2,
+3 and 5, stage 4 on a follow-up branch): `origin/main` had not moved (`87a37cbd`, already
+merged). `make clean && make -j16`: clean; `make -j16 vos`, `make -j16 vok`: clean (nothing
+left to do after the full `.vo` build); `make interface` with `MINIRUST_SRC`: no warnings;
+`make interface-axioms`: only `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq`,
+`Classical_Prop.classic` (293 theorems); `tools/unused_items.py`: 0 items;
+`tools/interface/closure_check.py`: 0 missing; no private paths.
 
 Part 2 (`minirust-fixes-2`, 2026-12-17, at `58e097d9` plus the closing commit): `origin/main`
 already merged (no move). `make clean && make -j16`: clean; `make -j16 vos`, `make -j16

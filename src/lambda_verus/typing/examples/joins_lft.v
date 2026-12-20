@@ -32,14 +32,13 @@ Section joins_lft.
 
   Notation i32t := (int_ty i32).
   Notation i32ₛ := (intₛ i32).
-  Local Notation Ka n := (POwn n (PHole (𝔅:=i32ₛ))).
+  Local Notation Ka n := (PLocal n (PHole (𝔅:=i32ₛ))).
 
   Local Definition ret_a : predl_trans' [oplaceₛ i32ₛ] (oplaceₛ i32ₛ) := λ post '-[a], post a.
 
-  Local Ltac ex_closed := rewrite /Closed; cbn [is_closed]; repeat (apply andb_True; split);
-    try done; try (apply is_closed_of_val);
-    try (apply is_closed_nil_weaken; first [apply pctx_vexpr_closed, is_closed_of_val
-      |apply pctx_vptr_closed, is_closed_of_val]).
+  Local Ltac ex_closed := first [solve_closed_pe |
+    rewrite /Closed; cbn [is_closed]; repeat (apply andb_True; split);
+    try done; try (apply is_closed_of_val)].
 
   (** The final value of a place unblocked after a write [z] through a resolved borrow is [z]:
       the goal [(π (uniq_prvar x0 ξi)).1 = z] follows from the resolution of the borrow
@@ -57,9 +56,9 @@ Section joins_lft.
   Local Ltac borrow_write va n κ :=
     tylet (apply (type_borrow_place_instr _ _ _ va (Ka n) κ i32t); [done|solve_typing..]);
     let vx := fresh "vx" in let vz := fresh "vz" in
-    iIntros (vx); simpl_subst;
+    iIntros (vx); pe_simpl_subst;
     tylet (apply (type_val_int_instr i32); apply (bool_decide_unpack _); by vm_compute);
-    iIntros (vz); simpl_subst;
+    iIntros (vz); pe_simpl_subst;
     tyseq (apply (type_uniq_to_vplace_instr _ _ _ vx κ i32t));
     tyseq (eapply (type_write_place_instr _ _ _ vx vz (PUniq κ PHole) (OfTy i32t) i32t);
       [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]);
@@ -77,9 +76,9 @@ Section joins_lft.
     Newlft;;
     letcont: "k" ["r"] := Skip;; Endlft;; jump: kn [] in
     if: vc then
-      let: "x" := &ᵘ (pctx_vptr (Ka n) va) in
+      let: "x" := &ᵘ (pe_ptr (PEAt va)) in
       let: "v" := MLit (VInt 5) in
-      Skip;; "x" <-{MInt i32} "v";; jump: "k" ["x"]
+      Skip;; pe_addr ((PEVal "x") .*{i32ₛ}) <-{MInt i32} "v";; jump: "k" ["x"]
     else
       let: "u" := MkTuple [] in jump: "k" ["u"])%E.
 
@@ -92,7 +91,7 @@ Section joins_lft.
           ∀ a', (if c then a'.1.2 = 5%Z else a' = a) → post a' mask π)%type.
   Proof.
     intros I T'. rewrite /mut_or_none.
-    tyapply (type_newlft []). { ex_closed. }
+    tyapply (type_newlft []).
     iIntros (κ).
     iApply (type_cont_norec_multi [BNamed "r"]
       [CSig [κ ⊑ₗ []; ϝ ⊑ₗ []] I
@@ -102,26 +101,26 @@ Section joins_lft.
     all: try ex_closed.
     2: { simpl. iSplit; [|iSplit; [|done]].
       - (* x: resolved; κ ends, a is unblocked *)
-        iIntros (k v). inv_vec v=> vr. simpl_subst.
+        iIntros (k v). inv_vec v=> vr. pe_simpl_subst.
         tyseq (apply (type_resolve_val_instr vr (&uniq{κ} i32t)); apply uniq_bor.uniq_resolve;
           solve_typing).
         tyapply (type_endlft _ _ _ _ κ). { solve_typing. }
         { apply (unblock_tctx_oplace _ _ _ PHole i32t); [solve_typing|apply unblock_tctx_nil]. }
         ty_jump_ret.
       - (* the dummy argument: resolved; κ ends, blocking nothing *)
-        iIntros (k v). inv_vec v=> vr. simpl_subst.
+        iIntros (k v). inv_vec v=> vr. pe_simpl_subst.
         tyseq (apply (type_resolve_val_instr vr ()); apply resolve_just).
         tyapply (type_endlft _ _ _ _ κ). { solve_typing. }
         { apply unblock_tctx_just. }
         ty_jump_ret. }
-    iIntros (k). simpl_subst.
+    iIntros (k). pe_simpl_subst.
     tyapply typed_body_impl; last first.
     { iApply (type_if_val vc). { solve_typing. }
     - (* x = &mut a; *x = 5 *)
       borrow_write va n κ. jump_sig 0%nat.
     - (* no borrow *)
       tylet (apply type_val_unit_instr).
-      iIntros (vu). simpl_subst.
+      iIntros (vu). pe_simpl_subst.
       jump_sig 1%nat. }
     intros post [c [a []]] mask π Hspec.
     destruct c; rewrite /trans_upper /trans_tail /ret_a /=;
@@ -139,13 +138,13 @@ Section joins_lft.
   Local Ltac incr_resolve vr κ :=
     tyseq (apply (type_uniq_to_vplace_instr _ _ _ vr κ i32t));
     tylet (apply (type_read_place_instr _ _ _ vr (PUniq κ PHole) (OfTy i32t) i32t static);
-      [by constructor|apply _|solve_typing]);
+      [by constructor|apply _|solve_typing|solve_typing]);
     let vx := fresh "vx" in let v1 := fresh "v1" in let vy := fresh "vy" in
-    iIntros (vx); simpl_subst;
+    iIntros (vx); pe_simpl_subst;
     tylet (apply (type_val_int_instr i32); apply (bool_decide_unpack _); by vm_compute);
-    iIntros (v1); simpl_subst;
+    iIntros (v1); pe_simpl_subst;
     tylet (apply (type_add_instr i32 vx v1));
-    iIntros (vy); simpl_subst;
+    iIntros (vy); pe_simpl_subst;
     tyseq (eapply (type_write_place_instr _ _ _ vr vy (PUniq κ PHole) (OfTy i32t) i32t);
       [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]);
     tyapply typed_body_tctx_incl;
@@ -165,16 +164,16 @@ Section joins_lft.
     Newlft;;
     letcont: "k" ["r"] :=
       Skip;;
-      let: "x" := !ᶜ{MInt i32} "r" in
+      let: "x" := !ᶜ{MInt i32} (pe_addr ((PEVal "r") .*{i32ₛ})) in
       let: "one" := MLit (VInt 1) in
       let: "y" := BinOp (IntOp IAdd i32) "x" "one" in
-      "r" <-{MInt i32} "y";;
+      pe_addr ((PEVal "r") .*{i32ₛ}) <-{MInt i32} "y";;
       Skip;;
       Endlft;; jump: kn [] in
     if: vc then
-      let: "r" := &ᵘ (pctx_vptr (Ka n) va) in jump: "k" ["r"]
+      let: "r" := &ᵘ (pe_ptr (PEAt va)) in jump: "k" ["r"]
     else
-      let: "r" := &ᵘ (pctx_vptr (Ka m) vb) in jump: "k" ["r"])%E.
+      let: "r" := &ᵘ (pe_ptr (PEAt vb)) in jump: "k" ["r"])%E.
 
   Lemma mut_a_or_b_type ϝ n m (vc va vb kn: val) :
     let I := InvCtx [] ϝ AtomicClosed in
@@ -187,7 +186,7 @@ Section joins_lft.
             post (a', b') mask π)%type.
   Proof.
     intros I T'. rewrite /mut_a_or_b.
-    tyapply (type_newlft []). { ex_closed. }
+    tyapply (type_newlft []).
     iIntros (κ).
     iApply (type_cont_norec_multi [BNamed "r"]
       [CSig [κ ⊑ₗ []; ϝ ⊑ₗ []] I
@@ -199,26 +198,26 @@ Section joins_lft.
     all: try ex_closed.
     2: { simpl. iSplit; [|iSplit; [|done]].
       - (* r points to a *)
-        iIntros (k v). inv_vec v=> vr. simpl_subst.
+        iIntros (k v). inv_vec v=> vr. pe_simpl_subst.
         incr_resolve vr κ.
         tyapply (type_endlft _ _ _ _ κ). { solve_typing. }
         { apply (unblock_tctx_oplace _ _ _ PHole i32t); [solve_typing|apply unblock_tctx_just]. }
         ty_jump_ret.
       - (* r points to b *)
-        iIntros (k v). inv_vec v=> vr. simpl_subst.
+        iIntros (k v). inv_vec v=> vr. pe_simpl_subst.
         incr_resolve vr κ.
         tyapply (type_endlft _ _ _ _ κ). { solve_typing. }
         { apply unblock_tctx_cons_just.
           apply (unblock_tctx_oplace _ _ _ PHole i32t); [solve_typing|apply unblock_tctx_nil]. }
         ty_jump_ret. }
-    iIntros (k). simpl_subst.
+    iIntros (k). pe_simpl_subst.
     tyapply typed_body_impl; last first.
     { iApply (type_if_val vc). { solve_typing. }
     - tylet (apply (type_borrow_place_instr _ _ _ va (Ka n) κ i32t); [done|solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       jump_sig 0%nat.
     - tylet (apply (type_borrow_place_instr _ _ _ vb (Ka m) κ i32t); [done|solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       jump_sig 1%nat. }
     intros post [c [a [b []]]] mask π Hspec.
     destruct c; rewrite /trans_upper /trans_tail /ret_ab /=;
@@ -251,13 +250,13 @@ Section joins_lft.
     Newlft;; Newlft;;
     letcont: "k" ["x"] := Skip;; Endlft;; Endlft;; jump: kn [] in
     if: vc then
-      let: "x" := &ᵘ (pctx_vptr (Ka n) va) in
+      let: "x" := &ᵘ (pe_ptr (PEAt va)) in
       let: "v" := MLit (VInt 5) in
-      Skip;; "x" <-{MInt i32} "v";; jump: "k" ["x"]
+      Skip;; pe_addr ((PEVal "x") .*{i32ₛ}) <-{MInt i32} "v";; jump: "k" ["x"]
     else
-      let: "x" := &ᵘ (pctx_vptr (Ka n) va) in
+      let: "x" := &ᵘ (pe_ptr (PEAt va)) in
       let: "v" := MLit (VInt 7) in
-      Skip;; "x" <-{MInt i32} "v";; jump: "k" ["x"])%E.
+      Skip;; pe_addr ((PEVal "x") .*{i32ₛ}) <-{MInt i32} "v";; jump: "k" ["x"])%E.
 
   Lemma mut_two_lfts_type ϝ n (vc va kn: val) :
     let I := InvCtx [] ϝ AtomicClosed in
@@ -268,9 +267,9 @@ Section joins_lft.
           ∀ a', a'.1.2 = (if c then 5 else 7)%Z → post a' mask π)%type.
   Proof.
     intros I T'. rewrite /mut_two_lfts.
-    tyapply (type_newlft []). { ex_closed. }
+    tyapply (type_newlft []).
     iIntros (κ1).
-    tyapply (type_newlft []). { ex_closed. }
+    tyapply (type_newlft []).
     iIntros (κ2).
     iApply (type_cont_norec_multi [BNamed "x"]
       [CSig [κ2 ⊑ₗ []; κ1 ⊑ₗ []; ϝ ⊑ₗ []] I
@@ -280,7 +279,7 @@ Section joins_lft.
     all: try ex_closed.
     2: { simpl. iSplit; [|iSplit; [|done]].
       - (* x at κ1: κ2 ends blocking nothing, κ1 ends and unblocks a *)
-        iIntros (k v). inv_vec v=> vr. simpl_subst.
+        iIntros (k v). inv_vec v=> vr. pe_simpl_subst.
         tyseq (apply (type_resolve_val_instr vr (&uniq{κ1} i32t)); apply uniq_bor.uniq_resolve;
           solve_typing).
         tyapply (type_endlft _ _ _ _ κ2). { solve_typing. } { apply unblock_tctx_just. }
@@ -288,14 +287,14 @@ Section joins_lft.
         { apply (unblock_tctx_oplace _ _ _ PHole i32t); [solve_typing|apply unblock_tctx_nil]. }
         ty_jump_ret.
       - (* x at κ2: κ2 ends and unblocks a, κ1 ends blocking nothing *)
-        iIntros (k v). inv_vec v=> vr. simpl_subst.
+        iIntros (k v). inv_vec v=> vr. pe_simpl_subst.
         tyseq (apply (type_resolve_val_instr vr (&uniq{κ2} i32t)); apply uniq_bor.uniq_resolve;
           solve_typing).
         tyapply (type_endlft _ _ _ _ κ2). { solve_typing. }
         { apply (unblock_tctx_oplace _ _ _ PHole i32t); [solve_typing|apply unblock_tctx_nil]. }
         tyapply (type_endlft _ _ _ _ κ1). { solve_typing. } { apply unblock_tctx_just. }
         ty_jump_ret. }
-    iIntros (k). simpl_subst.
+    iIntros (k). pe_simpl_subst.
     tyapply typed_body_impl; last first.
     { iApply (type_if_val vc). { solve_typing. }
     - borrow_write va n κ1. jump_sig 0%nat.
@@ -311,13 +310,13 @@ Section joins_lft.
   (** [x += 1] on the owned place [x] (of [n] bytes): read, wrapping add, write. *)
   Local Ltac incr_own vx n :=
     tylet (apply (type_read_place_instr _ _ _ vx (Ka n) (OfTy i32t) i32t static);
-      [by constructor|apply _|solve_typing]);
+      [by constructor|apply _|solve_typing|solve_typing]);
     let vt := fresh "vt" in let v1 := fresh "v1" in let vu := fresh "vu" in
-    iIntros (vt); simpl_subst;
+    iIntros (vt); pe_simpl_subst;
     tylet (apply (type_val_int_instr i32); apply (bool_decide_unpack _); by vm_compute);
-    iIntros (v1); simpl_subst;
+    iIntros (v1); pe_simpl_subst;
     tylet (apply (type_add_instr i32 vt v1));
-    iIntros (vu); simpl_subst;
+    iIntros (vu); pe_simpl_subst;
     tyseq (eapply (type_write_place_instr _ _ _ vx vu (Ka n) (OfTy i32t) i32t);
       [by apply pctx_wty_same|apply resolve_just|solve_typing]).
 
@@ -347,22 +346,22 @@ Section joins_lft.
   *)
   Definition non_lifo (n m: nat) (vx vy kn: val) : expr := (
     Newlft;; Newlft;;
-    let: "a" := &ᵘ vx in
-    let: "b" := &ᵘ vy in
+    let: "a" := &ᵘ (pe_ptr (PEAt vx)) in
+    let: "b" := &ᵘ (pe_ptr (PEAt vy)) in
     Skip;;
-    let: "t" := !ᶜ{MInt i32} "a" in let: "one" := MLit (VInt 1) in
-    let: "u" := BinOp (IntOp IAdd i32) "t" "one" in "a" <-{MInt i32} "u";;
-    Skip;;
-    Endlft;;
-    let: "t" := !ᶜ{MInt i32} vx in let: "one" := MLit (VInt 1) in
-    let: "u" := BinOp (IntOp IAdd i32) "t" "one" in vx <-{MInt i32} "u";;
-    Skip;;
-    let: "t" := !ᶜ{MInt i32} "b" in let: "one" := MLit (VInt 1) in
-    let: "u" := BinOp (IntOp IAdd i32) "t" "one" in "b" <-{MInt i32} "u";;
+    let: "t" := !ᶜ{MInt i32} (pe_addr ((PEVal "a") .*{i32ₛ})) in let: "one" := MLit (VInt 1) in
+    let: "u" := BinOp (IntOp IAdd i32) "t" "one" in pe_addr ((PEVal "a") .*{i32ₛ}) <-{MInt i32} "u";;
     Skip;;
     Endlft;;
-    let: "t" := !ᶜ{MInt i32} vy in let: "one" := MLit (VInt 1) in
-    let: "u" := BinOp (IntOp IAdd i32) "t" "one" in vy <-{MInt i32} "u";;
+    let: "t" := !ᶜ{MInt i32} (pe_addr (PEAt vx)) in let: "one" := MLit (VInt 1) in
+    let: "u" := BinOp (IntOp IAdd i32) "t" "one" in pe_addr (PEAt vx) <-{MInt i32} "u";;
+    Skip;;
+    let: "t" := !ᶜ{MInt i32} (pe_addr ((PEVal "b") .*{i32ₛ})) in let: "one" := MLit (VInt 1) in
+    let: "u" := BinOp (IntOp IAdd i32) "t" "one" in pe_addr ((PEVal "b") .*{i32ₛ}) <-{MInt i32} "u";;
+    Skip;;
+    Endlft;;
+    let: "t" := !ᶜ{MInt i32} (pe_addr (PEAt vy)) in let: "one" := MLit (VInt 1) in
+    let: "u" := BinOp (IntOp IAdd i32) "t" "one" in pe_addr (PEAt vy) <-{MInt i32} "u";;
     jump: kn [])%E.
 
   Lemma non_lifo_type ϝ n m (vx vy kn: val) :
@@ -379,9 +378,9 @@ Section joins_lft.
     tyapply (type_newlft []). iIntros (κb).
     tyapply typed_body_impl; last first.
     { tylet (apply (type_borrow_place_instr _ _ _ vx (Ka n) κa i32t); [done|solve_typing..]).
-      iIntros (va). simpl_subst.
+      iIntros (va). pe_simpl_subst.
       tylet (apply (type_borrow_place_instr _ _ _ vy (Ka m) κb i32t); [done|solve_typing..]).
-      iIntros (vb). simpl_subst.
+      iIntros (vb). pe_simpl_subst.
       incr_resolve va κa.
       iApply (typed_body_llctx_permut _ _ [κa ⊑ₗ []; κb ⊑ₗ []; ϝ ⊑ₗ []]).
       { apply Permutation_swap. }
@@ -415,24 +414,24 @@ Section joins_lft.
   *)
   Definition non_lifo_if (n m: nat) (vc vx vy kn: val) : expr := (
     Newlft;; Newlft;;
-    let: "a" := &ᵘ vx in
-    let: "b" := &ᵘ vy in
+    let: "a" := &ᵘ (pe_ptr (PEAt vx)) in
+    let: "b" := &ᵘ (pe_ptr (PEAt vy)) in
     letcont: "k" [] := jump: kn [] in
     if: vc then
-      Skip;; let: "t" := !ᶜ{MInt i32} "a" in let: "one" := MLit (VInt 1) in
-      let: "u" := BinOp (IntOp IAdd i32) "t" "one" in "a" <-{MInt i32} "u";; Skip;; Endlft;;
-      let: "t" := !ᶜ{MInt i32} vx in let: "one" := MLit (VInt 1) in
-      let: "u" := BinOp (IntOp IAdd i32) "t" "one" in vx <-{MInt i32} "u";;
-      Skip;; let: "t" := !ᶜ{MInt i32} "b" in let: "one" := MLit (VInt 1) in
-      let: "u" := BinOp (IntOp IAdd i32) "t" "one" in "b" <-{MInt i32} "u";; Skip;; Endlft;;
+      Skip;; let: "t" := !ᶜ{MInt i32} (pe_addr ((PEVal "a") .*{i32ₛ})) in let: "one" := MLit (VInt 1) in
+      let: "u" := BinOp (IntOp IAdd i32) "t" "one" in pe_addr ((PEVal "a") .*{i32ₛ}) <-{MInt i32} "u";; Skip;; Endlft;;
+      let: "t" := !ᶜ{MInt i32} (pe_addr (PEAt vx)) in let: "one" := MLit (VInt 1) in
+      let: "u" := BinOp (IntOp IAdd i32) "t" "one" in pe_addr (PEAt vx) <-{MInt i32} "u";;
+      Skip;; let: "t" := !ᶜ{MInt i32} (pe_addr ((PEVal "b") .*{i32ₛ})) in let: "one" := MLit (VInt 1) in
+      let: "u" := BinOp (IntOp IAdd i32) "t" "one" in pe_addr ((PEVal "b") .*{i32ₛ}) <-{MInt i32} "u";; Skip;; Endlft;;
       jump: "k" []
     else
-      Skip;; let: "t" := !ᶜ{MInt i32} "b" in let: "one" := MLit (VInt 1) in
-      let: "u" := BinOp (IntOp IAdd i32) "t" "one" in "b" <-{MInt i32} "u";; Skip;; Endlft;;
-      let: "t" := !ᶜ{MInt i32} vy in let: "one" := MLit (VInt 1) in
-      let: "u" := BinOp (IntOp IAdd i32) "t" "one" in vy <-{MInt i32} "u";;
-      Skip;; let: "t" := !ᶜ{MInt i32} "a" in let: "one" := MLit (VInt 1) in
-      let: "u" := BinOp (IntOp IAdd i32) "t" "one" in "a" <-{MInt i32} "u";; Skip;; Endlft;;
+      Skip;; let: "t" := !ᶜ{MInt i32} (pe_addr ((PEVal "b") .*{i32ₛ})) in let: "one" := MLit (VInt 1) in
+      let: "u" := BinOp (IntOp IAdd i32) "t" "one" in pe_addr ((PEVal "b") .*{i32ₛ}) <-{MInt i32} "u";; Skip;; Endlft;;
+      let: "t" := !ᶜ{MInt i32} (pe_addr (PEAt vy)) in let: "one" := MLit (VInt 1) in
+      let: "u" := BinOp (IntOp IAdd i32) "t" "one" in pe_addr (PEAt vy) <-{MInt i32} "u";;
+      Skip;; let: "t" := !ᶜ{MInt i32} (pe_addr ((PEVal "a") .*{i32ₛ})) in let: "one" := MLit (VInt 1) in
+      let: "u" := BinOp (IntOp IAdd i32) "t" "one" in pe_addr ((PEVal "a") .*{i32ₛ}) <-{MInt i32} "u";; Skip;; Endlft;;
       jump: "k" [])%E.
 
   Lemma non_lifo_if_type ϝ n m (vc vx vy kn: val) :
@@ -453,14 +452,14 @@ Section joins_lft.
     tyapply (type_newlft []). iIntros (κb).
     tyapply typed_body_impl; last first.
     { tylet (apply (type_borrow_place_instr _ _ _ vx (Ka n) κa i32t); [done|solve_typing..]).
-      iIntros (va). simpl_subst.
+      iIntros (va). pe_simpl_subst.
       tylet (apply (type_borrow_place_instr _ _ _ vy (Ka m) κb i32t); [done|solve_typing..]).
-      iIntros (vb). simpl_subst.
+      iIntros (vb). pe_simpl_subst.
       iApply (type_cont_norec_multi []
         [CSig [ϝ ⊑ₗ []] I (λ _: vec val 0, +[vx ◁ₗown{n} OfTy i32t; vy ◁ₗown{m} OfTy i32t]) _]).
       2: { rewrite big_andL_singleton. cbn [cs_L cs_I cs_T cs_tr].
-        iIntros (k v). inv_vec v. simpl_subst. ty_jump_ret. }
-      iIntros (k). simpl_subst.
+        iIntros (k v). inv_vec v. pe_simpl_subst. ty_jump_ret. }
+      iIntros (k). pe_simpl_subst.
       iApply (type_if_val vc). { solve_typing. }
       - (* 'ka first: brought to the head of L *)
         incr_resolve va κa.

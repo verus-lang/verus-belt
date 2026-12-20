@@ -112,7 +112,7 @@ Section shrblk_conv.
       - done.
       - apply lty_wf_to_all=> s Hs. by apply (lty_wfg_unfold_sum s opt_i32).
       - apply (type_read_place_instr _ _ _ r K (OfTy i32t) i32t static);
-          [by split|apply _|solve_typing]. }
+          [by split|apply _|solve_typing|solve_typing]. }
     intros post [[l y] []] mask π (z & Hy & Hp). simpl in *. subst y. split.
     - done.
     - exact Hp.

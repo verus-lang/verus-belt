@@ -10,8 +10,7 @@ Set Default Proof Using "Type".
 (** * Rules of structs whose last field is a slice
 
 Value-level helpers for [S = tstruct_ty H (tyl h++ +[slice_ty ty])] (e.g. [struct S { len:
-usize, data: [i32] }]; [design_docs/layout-meta-and-slices.md], §11.6): the addresses of a
-head field and of an element of the tail ([tstruct_field], [tstruct_elem]), and the freeing of a box of [S] ([type_delete_own_tstruct_instr]). The
+usize, data: [i32] }]; [design_docs/layout-meta-and-slices.md], §11.6): the freeing of a box of [S] ([type_delete_own_tstruct_instr]). The
 unsizing of [S<[T; n]>] (the struct [tstruct_ty H (tyl h++ +[array_ty n ty])]) to [S<[T]>] is in
 [typing/unsize.v]. A pointer to [S] is fat, with the length of the tail ([syn_pmeta]); the
 pointer to the tail keeps it (MiniRust: an unsized field keeps the metadata of its root).
@@ -28,10 +27,6 @@ generic place rules read, write, move, borrow and share their holes (examples:
 
 Implicit Type 𝔄 𝔅: syn_type.
 
-(** The address of the field at offset [o] of the struct pointed to by the fat pointer [p]. *)
-Definition tstruct_field (p: expr) (o: nat) : expr :=
-  BinOp OffsetOp (Proj 0 p) (MLit (VInt (Z.of_nat o))).
-
 (** * Boxes of structs whose last field is a slice
 
 A box of [S] owns its whole block (the block size of a box of an unsized type is the size of
@@ -39,11 +34,6 @@ its value, [own_blk]). It is obtained from a box of [S<[T; n]>] by unsizing
 ([type_unsize_own_gen_instr], [typing/unsize.v]); its fields and the elements of its tail are
 accessed as a place ([typing/tstruct_place.v]). It is freed with the size computed at runtime
 by MiniRust's [ComputeSize] (rounded up to its alignment; [type_delete_own_tstruct_instr]). *)
-
-(** The address of the element at the index [q] of the tail at offset [o]. *)
-Definition tstruct_elem (p: expr) (o: nat) (q: expr) (sz: nat) : expr :=
-  BinOp OffsetOp (BinOp OffsetOp (Proj 0 p) (MLit (VInt (Z.of_nat o))))
-    (BinOp MultOp q (MLit (VInt (Z.of_nat sz)))).
 
 Section tstruct_own.
   Context `{!typeG Σ}.

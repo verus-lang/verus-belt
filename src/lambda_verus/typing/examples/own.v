@@ -23,8 +23,8 @@ Section own_ty_tests.
   (** Re-establishes the ownership of a box whose contents have trivial ownership (the
       proof mode unfolds it when it is introduced). *)
   Local Ltac rebuild d g tid :=
-    iDestruct "Own" as "(B & [F %] & _)";
-    iDestruct (own_ty_gho_intro _ _ _ _ _ d g tid with "B F []") as "Own";
+    iDestruct "Own" as "(B & (F & % & Vp) & _)";
+    iDestruct (own_ty_gho_intro _ _ _ _ _ d g tid with "B F Vp []") as "Own";
     [solve [done|iNext; repeat iSplit; done]..|].
 
   (** Load the pair, store the swapped pair, and load it again. *)
@@ -47,7 +47,7 @@ Section own_ty_tests.
       [done|by apply pair_ty_val|iNext; by iSplit|].
     iIntros "!> [Own _]". wp_seq. rebuild d g tid.
     iApply (wp_own_ty_load n pair_ty l _ -[b; a] _ (S d) g tid with "Own"); [by apply pair_ty_val|].
-    iIntros "!> Own". iDestruct "Own" as "(B & [F %] & _)". iApply "HΦ". iFrame "B F". iSplit; [done|]. iNext. repeat iSplit; done.
+    iIntros "!> Own". iDestruct "Own" as "(B & (F & % & #Vp) & _)". iApply "HΦ". iFrame "B F Vp". iSplit; [done|]. iNext. repeat iSplit; done.
   Qed.
 
   (** ** [Box<Option<i32>>], at the tagged layout *)

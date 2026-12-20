@@ -42,7 +42,7 @@ Section pctx_retype.
       else prfn_bmask (pctx_rfn K x ζm q r) n π.
   Proof.
     intros Hn Hs Hk Hf. revert Hn Hf.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn' ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in x, ζm, q, n, r, r', Hs, Hk |- *;
       intros Hn Hf; simpl in Hn; try done.
@@ -137,6 +137,19 @@ Section pctx_retype.
 
   (** The facts of the root of a retyped context without sums, from those of the context, when
       the facts of the new hole follow from those of the old one. *)
+  (** The alignment of [vptr_okm] is that of the block of an owned pointee ([syn_malign]). *)
+  Lemma vptr_okm_malign 𝔄 l pm :
+    vptr_okm 𝔄 l pm ⊣⊢ ⌜loc_aligned l (syn_malign 𝔄 pm)⌝ ∗ pm_vt_own pm.
+  Proof.
+    rewrite /vptr_okm /syn_malign. destruct (syn_sized 𝔄) eqn:Hs; [|done].
+    have Hk : syn_kind 𝔄 ≠ MKVt. { rewrite syn_kind_sized; [done|by rewrite Hs]. }
+    by rewrite (lm_vmty_aligned_nodyn 𝔄 l pm Hk).
+  Qed.
+
+  Lemma vptr_okm_malign_eq 𝔄 𝔅 l pm :
+    syn_malign 𝔅 pm = syn_malign 𝔄 pm → vptr_okm 𝔄 l pm -∗ vptr_okm 𝔅 l pm.
+  Proof. intros H. rewrite !vptr_okm_malign H. by iIntros "$". Qed.
+
   Lemma pctx_root_okm_retype {𝔅 𝔄} (K: pctx 𝔅 𝔄) 𝔅' l pm :
     pctx_no_sum K → syn_layout 𝔅' = syn_layout 𝔅 → syn_kind 𝔅' = syn_kind 𝔅 →
     (∀ l pm, oroot_okm 𝔅 l pm →
@@ -316,7 +329,7 @@ Section pctx_retype.
     intros Hn Hs Hk Hok' Hpr Hpr' Hpm Hhl Hc. have Hl := hole_rcond_len _ _ _ _ _ Hc.
     destruct Hc as [Hc Hrp].
     revert Hn Hpm Hhl.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' bo n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn' ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in iv, Hsw, Htm, v, m, x, q, r, r', tπh, tπh', d, l, tπ,
       Hs, Hk, Hok', Hpr, Hpr', Hc, Hrp, Hl |- *;
@@ -387,7 +400,7 @@ Section pctx_retype.
       have [Hsw' _] := pctx_swf_c_retype K 𝔅' Hn.
       pose bs' := if pctx_in_region K then
         (match ob with Some fb => list_inserts (pctx_hole_offset K y0) fb bs | None => bs end) else bs.
-      have Ex : pctx_xset (pctx_retype (POwn n' K) 𝔅') (pctx_reset (POwn n' K) ((l', bs), y0) y) ob =
+      have Ex : pctx_xset (pctx_retype (GPOwn bo n' K) 𝔅') (pctx_reset (GPOwn bo n' K) ((l', bs), y0) y) ob =
           ((l', bs'), pctx_xset (pctx_retype K 𝔅') (pctx_reset K y0 y) ob).
       { rewrite /bs'. destruct ob; simpl;
           [by rewrite Nat.add_0_r pctx_in_region_retype // pctx_hole_offset_reset|by destruct (pctx_in_region K)]. }
@@ -395,7 +408,7 @@ Section pctx_retype.
       { rewrite /bs'. destruct (pctx_in_region K), ob; rewrite ?length_inserts //. }
       rewrite Ex. cbn [pctx_retype pctx_obgownb fst snd].
       rewrite xset_rpmeta pctx_rpmeta_reset //.
-      iIntros "(%tπ' & Pt & %Hok & Fr & %Hd & %Hpin & %Hpin2 & %Hmp & Kf)".
+      iIntros "(%tπ' & Pt & %Hok & #Vp & Fr & %Hd & %Hpin & %Hpin2 & %Hmp & Kf)".
       iDestruct (pctx_obgown_self with "Kf") as %Hself.
       iDestruct (pctx_obgown_mself with "Kf") as %Hmself.
       have Hlt' : ∀ π, length (bt_bytes (tπ' π)) = length bs by intros π; rewrite Hpin prfn_breg_length.
@@ -404,6 +417,7 @@ Section pctx_retype.
       iDestruct (IH with "Kf") as (tπ'') "(Kf & %Hkk & %Hkm)"; [done..|].
       iExists tπ. iSplitL; [|iSplit; iPureIntro; intros π; done].
       iExists tπ''. iFrame "Kf Pt". iSplit; [done|].
+      iSplit; [by iApply (vptr_okm_malign_eq _ _ _ _ Hal2 with "Vp")|].
       iSplitL "Fr"; [rewrite /oroot_frm Hm2 Hss Hal2; done|].
       iSplit; [done|]. iPureIntro.
       apply (bpins_retype K y0 y ζm (false :: q) pm bs bs' ob r r' tπh tπh' tπ' tπ''); first [done|by split].

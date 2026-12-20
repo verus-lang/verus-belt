@@ -58,10 +58,10 @@ Section slice_shr.
     have Hi0 : (0 ≤ i)%Z by move: Hi; rewrite /int_in_range /=; lia.
     simpl in Hx. have Hlt : (Z.to_nat i < length xs)%nat by eapply lookup_lt_Some.
     destruct d as [|d]; [done|]. iEval (rewrite /= /by_succ) in "Own".
-    iDestruct "Own" as "(%Hv & #Pt & #Shr)".
+    iDestruct "Own" as "(%Hv & #Vp & #Pt & #Shr)".
     iSplitR; [|iSplitR; [|done]].
     - iExists _. iSplit; [done|]. rewrite -(val_own_intro_sep _ _ _ _ _ (S d)); [|done|done].
-      iFrame "⧖". rewrite /= /by_succ. by iFrame "Pt Shr".
+      iFrame "⧖". rewrite /= /by_succ. by iFrame "Vp Pt Shr".
     - set o := (Z.to_nat i * syn_bsize 𝔄)%nat.
       have Ho : l +ₗ (i * syn_bsize 𝔄) = l +ₗ o.
       { rewrite /o. f_equal. rewrite Nat2Z.inj_mul Z2Nat.id //. }
@@ -78,6 +78,11 @@ Section slice_shr.
       { iPureIntro. rewrite -ty_val_eq. apply (syn_val_at_loc_valid (l +ₗ o, x) (ty_bsize ty)).
         move: Hvo. by rewrite ty_vvalid_sized. }
       rewrite /= /by_succ. iSplit; [done|]. iSplit.
+      { iDestruct (vptr_ok_salign with "Vp") as %Hal. rewrite syn_align_slice in Hal.
+        rewrite vptr_ok_Sized. iPureIntro. apply loc_aligned_shift_nat; [done|].
+        rewrite /o. apply Nat.divide_mul_r. rewrite /syn_bsize /syn_align.
+        apply mty_align_divide, syn_mty_wf. }
+      iSplit.
       + rewrite /shr_ty_own vbytes_grd_sized.
         iEval (rewrite /shr_ty_own -{1}(array_to_list_to_array xs) vbytes_grd_slice_array) in "Pt".
         iApply (bytes_grd_sub with "Pt").

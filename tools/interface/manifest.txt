@@ -6,7 +6,7 @@
 !require guarding guard
 !require lrust.prophecy pbrel
 !require-all lrust.typing src/lambda_verus/typing
-!require-only lrust.typing.examples.fn_ptr lrust.typing.examples.uniq_fbytes lrust.typing.examples.array lrust.typing.examples.array_repeat lrust.typing.examples.array_move_reassign lrust.typing.examples.minirust_ops lrust.typing.examples.slice lrust.typing.examples.slice_index lrust.typing.examples.list lrust.typing.examples.own lrust.typing.examples.niche lrust.typing.examples.pcell_example lrust.typing.examples.pcell_borrows lrust.typing.examples.pcell_parts lrust.typing.examples.pcell_slice lrust.typing.examples.pcell_tail lrust.typing.examples.function lrust.typing.examples.unwind lrust.typing.examples.get_some_first lrust.typing.examples.discr_frozen lrust.typing.examples.place_res lrust.typing.examples.slice_borrow lrust.typing.examples.box_slice lrust.typing.examples.box_slice_whole lrust.typing.examples.slice_field lrust.typing.examples.tstruct lrust.typing.examples.tstruct_place lrust.typing.examples.tstruct_uniq lrust.typing.examples.place_proj lrust.typing.examples.subslice lrust.typing.examples.slice_patterns lrust.typing.examples.uniq_slice_whole lrust.typing.examples.tstruct_fat lrust.typing.examples.tstruct_uniq_fat lrust.typing.examples.uniq_shr_blocked lrust.typing.examples.union lrust.typing.examples.union_cells lrust.typing.examples.union_box lrust.typing.examples.union_pool lrust.typing.examples.union_counting lrust.typing.examples.union_counting_nested lrust.typing.examples.union_counting_cells lrust.typing.examples.union_generic lrust.typing.examples.cells_share lrust.typing.examples.union_exact_share lrust.typing.examples.union_copy_read lrust.typing.examples.union_res_view lrust.typing.examples.res_view_case lrust.typing.examples.tail_box lrust.typing.examples.two_phase lrust.typing.examples.box_free lrust.typing.examples.compound_share lrust.typing.examples.compound_box_union lrust.typing.examples.compound_fat lrust.typing.examples.shrblk_conv lrust.typing.examples.shrblk_relational lrust.typing.examples.pcell_compound lrust.typing.examples.compound_slice lrust.typing.examples.compound_view lrust.typing.examples.compound_uniq lrust.typing.examples.resolve_opened lrust.typing.examples.write_compound lrust.typing.examples.place_forget lrust.typing.examples.gsp_arena lrust.typing.examples.drop_box lrust.typing.examples.dangle lrust.typing.examples.elaborated_drop lrust.typing.examples.elaborated_drop_cell lrust.typing.examples.sum_any lrust.typing.examples.sum_any_uniq lrust.typing.examples.niche_moved lrust.typing.examples.maybe_moved lrust.typing.examples.whole_referent lrust.typing.examples.dyn lrust.typing.examples.joins lrust.typing.examples.joins_lft lrust.typing.examples.joins_struct lrust.typing.examples.joins_moved lrust.typing.examples.loops lrust.typing.examples.polonius lrust.typing.examples.sum_any_p3 lrust.typing.examples.sum_any_uniq_p3 lrust.typing.examples.niche_moved_p3 lrust.typing.examples.maybe_moved_p3 lrust.typing.examples.storage
+!require-only lrust.typing.examples.fn_ptr lrust.typing.examples.uniq_fbytes lrust.typing.examples.array lrust.typing.examples.array_repeat lrust.typing.examples.array_move_reassign lrust.typing.examples.minirust_ops lrust.typing.examples.slice lrust.typing.examples.slice_index lrust.typing.examples.list lrust.typing.examples.own lrust.typing.examples.niche lrust.typing.examples.pcell_example lrust.typing.examples.pcell_borrows lrust.typing.examples.pcell_parts lrust.typing.examples.pcell_slice lrust.typing.examples.pcell_tail lrust.typing.examples.function lrust.typing.examples.unwind lrust.typing.examples.get_some_first lrust.typing.examples.discr_frozen lrust.typing.examples.place_res lrust.typing.examples.slice_borrow lrust.typing.examples.box_slice lrust.typing.examples.box_slice_whole lrust.typing.examples.slice_field lrust.typing.examples.tstruct lrust.typing.examples.tstruct_place lrust.typing.examples.tstruct_uniq lrust.typing.examples.place_proj lrust.typing.examples.subslice lrust.typing.examples.slice_patterns lrust.typing.examples.uniq_slice_whole lrust.typing.examples.tstruct_fat lrust.typing.examples.tstruct_uniq_fat lrust.typing.examples.uniq_shr_blocked lrust.typing.examples.union lrust.typing.examples.union_cells lrust.typing.examples.union_box lrust.typing.examples.union_pool lrust.typing.examples.union_counting lrust.typing.examples.union_counting_nested lrust.typing.examples.union_counting_cells lrust.typing.examples.union_generic lrust.typing.examples.cells_share lrust.typing.examples.union_exact_share lrust.typing.examples.union_copy_read lrust.typing.examples.union_res_view lrust.typing.examples.res_view_case lrust.typing.examples.tail_box lrust.typing.examples.two_phase lrust.typing.examples.box_free lrust.typing.examples.compound_share lrust.typing.examples.compound_box_union lrust.typing.examples.compound_fat lrust.typing.examples.shrblk_conv lrust.typing.examples.shrblk_relational lrust.typing.examples.pcell_compound lrust.typing.examples.compound_slice lrust.typing.examples.compound_view lrust.typing.examples.compound_uniq lrust.typing.examples.resolve_opened lrust.typing.examples.write_compound lrust.typing.examples.place_forget lrust.typing.examples.gsp_arena lrust.typing.examples.drop_box lrust.typing.examples.dangle lrust.typing.examples.elaborated_drop lrust.typing.examples.elaborated_drop_cell lrust.typing.examples.sum_any lrust.typing.examples.sum_any_uniq lrust.typing.examples.niche_moved lrust.typing.examples.maybe_moved lrust.typing.examples.whole_referent lrust.typing.examples.dyn lrust.typing.examples.joins lrust.typing.examples.joins_lft lrust.typing.examples.joins_struct lrust.typing.examples.joins_moved lrust.typing.examples.loops lrust.typing.examples.polonius lrust.typing.examples.sum_any_p3 lrust.typing.examples.sum_any_uniq_p3 lrust.typing.examples.niche_moved_p3 lrust.typing.examples.maybe_moved_p3 lrust.typing.examples.storage lrust.typing.examples.call_conv
 
 !assumptions type_soundness -- main theorem
 !assumptions type_soundness_closed -- closed form
@@ -299,6 +299,8 @@
 !assumptions lrust.typing.examples.place_forget.forget_slice_uninit -- a box of a slice (a leaf at a fat position) forgotten into uninitialized memory at its length
 !assumptions lrust.typing.examples.place_forget.forget_slice_place_uninit -- the same for a slice place
 !assumptions lrust.typing.examples.storage.local_int_type -- a local in memory: `StorageLive`, a write, a read, `StorageDead`
+!assumptions lrust.typing.examples.call_conv.id_f_type -- MiniRust's calling convention, callee side: the return local and the argument local allocated, the argument stored into its local (`type_arg_local`), the return local loaded and the locals freed at the return
+!assumptions lrust.typing.examples.call_conv.call_id_type -- MiniRust's calling convention, caller side: the argument read from a local, the call, the result written into a local (`type_letcall_place`)
 
 # =========================================================================== 1. Language
 = Language: memory model and semantics
@@ -461,13 +463,26 @@ print place_expr -- MiniRust's place expressions for VerusBelt's places (`Local`
 @minirust lang/syntax.md:242
 print pe_kind -- the metadata kind of a place
 @minirust lang/types.md:183
-print pe_addr -- the address of a place (MiniRust's `place.ptr.thin_pointer`): field offsets, a load per pointer step
+print pe_align -- MiniRust's `compute_align` of the referent of a pointer: static for a sized type or a slice, `ComputeAlign` of the metadata otherwise
+@minirust lang/machine.md:390
+print pe_aligned -- MiniRust's flag `place.aligned` of a dereference (`AlignedOp`); `true` at the root of a place at an address
+@minirust lang/step/expressions.md:257-262
+print pe_place_a -- MiniRust's `eval_place`: the pair of the address (`pe_place_a`) or of the pointer (`pe_place_p`) of a place and its flag `aligned`, computed at each dereference and kept by the projections
 @minirust lang/step/expressions.md:216
-print pe_ptr -- the pointer to a place (MiniRust's `place.ptr`): fat exactly for a place of kind `MKLen`
+print pe_place_p -- the pointer of a place and its flag `aligned` (with `pe_place_a`)
+print PEAt -- the root of a place at the address `e` (MiniRust's `Local`: not checked)
+print PEPtr -- the checked dereference of the pointer at the place `r` to a referent of type `𝔄`
+print pe_deref_a -- the dereference of the pointer `e` to a referent of kind `k`: its address and the flag `aligned`
+print pe_deref_p -- the same with the pointer `e` itself
+print pe_then -- a projection: the address `e'` of the projected place, the flag `aligned` kept
+print pe_check -- the address of an evaluated place, stuck if it is not aligned
+print pe_addr -- the address of a place for an access (MiniRust's `place.ptr.thin_pointer`), after the check of `place.aligned`
+@minirust lang/step/expressions.md:139
+print pe_ptr -- the pointer to a place (MiniRust's `place.ptr`, used by `AddrOf`, which ignores `aligned`): fat exactly for a place of kind `MKLen`
 @minirust lang/step/expressions.md:216
 print ptr_addr -- the address of the referent of a pointer value of kind `k` (MiniRust's `thin_pointer`): the value itself, or the address `Proj 0 v` of a fat pointer
 @minirust mem/pointer.md:48
-print pe_load -- MiniRust's `Load {source: q}` of a pointer of kind `k`; a value root (`PELocal`) is not loaded
+print pe_load -- MiniRust's `Load {source: q}` of a pointer of kind `k`; a value root (`PEVal`) is not loaded
 @minirust lang/step/expressions.md:147
 print widen -- MiniRust's `ptr.widen(root.ptr.metadata)` for a tail field: the pointer evaluated once
 @minirust mem/pointer.md:61
@@ -573,7 +588,8 @@ print machine_step -- the machine: the steps of the thread pool, none from an ab
 >   place, is a box: an allocation made by `storage_live n a` (MiniRust's `StorageLive`, at
 >   the size and alignment of the type of the local) and freed by `storage_dead n a p`
 >   (`StorageDead`); the variable holds the pointer, and the places of the typing rules are
->   rooted at it (`PELocal`, `pe_addr`: the root is the pointer value). Zero-sized locals have
+>   rooted at it (the local step `PLocal` of the place contexts, the unchecked dereference of
+>   the pointer value). Zero-sized locals have
 >   no storage.
 > **Value variables.** A let-bound value (`let: x := e in …`) is a MiniRust local that is
 >   written once and read as an operand (`Operand::Copy`/`Move` of the local): each use of a
@@ -587,17 +603,34 @@ print machine_step -- the machine: the steps of the thread pool, none from an ab
 >   `Proj`/`VariantTag`/`VariantData` and `OffsetOp` on untyped values have no MiniRust
 >   counterpart (they are helpers of the typing: index arithmetic, projections of values that
 >   MiniRust reads through places).
-> **Places and accesses.** `Load`/`Store` at `mty` are MiniRust's `place_load`/`place_store`
->   at the type; a field or element projection is MiniRust's pointer arithmetic (`+ₗ`)
->   followed by an access at the field type (which is what VerusBelt's per-access alignment
->   check corresponds to); `GetDiscr` is `GetDiscriminant`.
+> **Places and accesses.** The place of a typing rule (`pctx_place`) is evaluated to its
+>   address or its pointer and MiniRust's flag `place.aligned` (`pe_place_a`, `pe_place_p`):
+>   the flag is computed at each dereference from the layout of the referent (`PEPtr`,
+>   `pe_aligned`: `AlignedOp` of the address and the alignment, MiniRust's `compute_align`
+>   of the metadata) and kept by the projections; the dereferences of boxes (`POwn`),
+>   references and raw pointers are checked, while the root of a local (the local step
+>   `PLocal` of the place contexts, `PEDeref _ None`, `PEAt` for a sized local: MiniRust's
+>   `Local`) is aligned. An access uses the checked address (`pe_addr`: stuck if the place is
+>   not aligned, MiniRust's `if !place.aligned { throw_ub!(…) }` of `place_load`,
+>   `place_store` and `GetDiscriminant`), and so does the load of a pointer stored in memory
+>   (`Load {source}`); `AddrOf` takes the pointer and ignores the flag (`pe_ptr`).
+>   `Load`/`Store` at `mty` are then MiniRust's `typed_load`/`typed_store` at the type (their
+>   own alignment check holds); a field or element projection is MiniRust's pointer
+>   arithmetic (`+ₗ`); `GetDiscr` is `GetDiscriminant`. An index place (`b[i]`: a slice step at
+>   a path, `VariableLength p`) evaluates its path in the place program (`px_cnt`,
+>   `px_expr`), as MiniRust's `Index` place evaluates its index operand; the path is closed
+>   (`px_closed`).
 > **Calls.** `App` of a closure with values is MiniRust's `Call`: the arguments are the
 >   values of the operands (loaded at the caller types), stored into the argument locals of the
 >   callee at the caller types (which resets padding), and the result is copied back into the
->   return place. VerusBelt substitutes the values (`BetaS`); the stores and loads of the
->   calling convention are unobservable for typed callers, since a typed value is stored and
->   reloaded unchanged (`decode_encode_value`) and the callee cannot reach the return place
->   before it returns. No ABI check.
+>   return place. VerusBelt substitutes the values (`BetaS`); the composite rules
+>   `type_arg_local` (the callee's argument local: `storage_live` and the store of the
+>   argument) and `type_letcall_place` (the caller: the load of the argument from a place, the
+>   call, the store of the result into a place) type the loads and stores of the calling
+>   convention explicitly, and the callee's return local is an ordinary local, loaded at the
+>   return. The deinitialization of the caller's return place before the call
+>   (`prepare_for_inplace_passing`) is unobservable, since the callee cannot reach the return
+>   place before it returns (there are no `InPlace` arguments). No ABI check.
 > **Control flow.** `Case` on an integer in `[0, n)` and `If` are `Switch`; `Case` has no
 >   fallback (an integer outside the range is stuck), so a `Switch` with an `otherwise` target
 >   is translated with comparisons. `Abort` is the `Abort` intrinsic.
@@ -1140,6 +1173,8 @@ decl fn_cctx -- the continuations of a function body: return, and unwind if it m
 check type_call -- call a function that does not unwind
 check type_call_unwind -- call a function that may unwind, with an unwind continuation
 check type_fn -- type a (non-recursive) function literal
+check type_arg_local -- MiniRust's calling convention, callee side: the local of an argument (`create_frame`: `StorageLive` of the local and the store of the argument value at its type), from the argument value to an owned place
+check type_letcall_place -- MiniRust's calling convention, caller side, for one argument: the argument read from a place (`eval_argument` of a `ByValue` load), the call (`type_letcall`), the result written into a place (the store into the return place on `Return`)
 check fn_subtype_E -- a function whose body context is satisfied by the body context of another (e.g. a live list against the implied bounds) is a subtype of it
 check tctx_fn_weaken_E -- the same for a function value in the context
 check fn_unwind_subtype -- a function that does not unwind is one that may unwind (`fn false ≤ fn true`), for a specification that implies its own
@@ -1588,6 +1623,8 @@ print hlist_set -- replacing the element at `i` of a heterogeneous list
 print plen -- the length of the left part of a split slice place (`ConcatLty`): a constant or a path
 check px_len -- the value of a `plen` (a path is evaluated purely, `eval_path`)
 check px_ok -- a path `plen` evaluates to a `usize` (the place owns `p ◁ᵥ usize`)
+print px_closed -- the path of a `plen` is closed (required at every `ConcatLty` node of a well-formed place, `lty_wknode`)
+print pctx_pclosed -- the paths of the slice steps of a place context are closed (`px_closed`)
 print lty -- place types
 > `OfTy ty`: an owned leaf; `UniqBlocked ty κ`: lent out by `&uniq` until `κ` ends; `ShrBlocked lt κ`:
 > the place `lt` shared until `κ` ends (a leaf `ShrBlocked (OfTy ty) κ`, or a compound place shared as a whole, `lty_shrin`); `Moved ty`: moved out (uninitialized); `OfRes ty`: a leaf under a
@@ -1599,7 +1636,7 @@ print lty -- place types
 > `lts +!! j` (a place type per variant, the join of paths that opened different variants; not
 > below shared references, no context step into a component); `MaybeMoved φ ty`: `OfTy ty` if the drop flag
 > named `φ` is set, `Moved ty` otherwise (owned positions outside views only, sized).
-print pctx -- place contexts (paths into a place type)
+print pctx -- place contexts (paths into a place type); the owned step `GPOwn b n K` is the dereference of a box (`POwn n K`, `b = false`, checked) or the allocation of a local (`PLocal n K`, `b = true`, MiniRust's `Local`)
 check pctx_plug -- plug a place type into a context
 check pctx_get -- the model of the focused part
 print pctx_in_region -- the hole is in the byte region of the root of `K`: no pointer step between them
@@ -1619,7 +1656,7 @@ check pctx_vexpr -- the address expression of the focused place
 decl pctx_expr -- the address expression of the hole below the address `e` of the root (`PEAt e`)
 print pctx_place -- the place expression (`place_expr`, see [Place expressions](#place-expressions)) of the hole of a context; each step has the metadata kind of its own referent
 print pctx_vptr -- the program of a borrow or a share: the pointer to the hole from the root pointer (MiniRust's `place.ptr`, `AddrOf`): thin for a sized hole (`pctx_vptr_sized`: its address `pctx_vexpr`), fat for a hole of kind `MKLen`: the root itself, the pointer loaded from its cell, or the address of the hole with the metadata of the root or of the loaded pointer (`widen`, the pointer evaluated once)
-print proj_place -- the place expression of a projection: the hole of `K'` below the hole of `K`, in the place rooted at the value `p` (`pctx_place (pctx_app K K') (PELocal p)`); `pe_addr_proj_place`, `pe_ptr_proj_place`: its address and pointer are `pctx_vexpr`/`pctx_vptr` at `pctx_app K K'`
+print proj_place -- the place expression of a projection: the hole of `K'` below the hole of `K`, in the place rooted at the value `p` (`pctx_place (pctx_app K K') (PEVal p)`); `pe_addr_proj_place`, `pe_ptr_proj_place`: its address and pointer are `pctx_vexpr`/`pctx_vptr` at `pctx_app K K'`
 
 == Side conditions
 
@@ -2142,6 +2179,8 @@ print Kss -- The context of the sub-array of `k` elements from `from` of an arra
 print Ksub -- The context of the sub-array of `k` elements from `from` of a slice: the left part of length `k` of the right part of the split at `from`, seen as an array
 print Ktail -- The context of the tail of a struct with a slice tail (head fields as leaves)
 print PField -- The field step of a struct whose field is not at a fat position (`u = false`; see `design_docs/layout-meta-and-slices.md`, §13)
+print POwn -- the step of a box (`GPOwn false`: its dereference is checked)
+print PLocal -- the step of the allocation of a local (`GPOwn true`: MiniRust's `Local`, not checked)
 print PctxUExcl -- the class form of `pctx_uexcl`
 print bor_kind -- the borrow kinds of places
 print dflag_id -- The name of a drop flag (`design_docs/maybe-moved.md` §2): a ghost name, bound by `typed_body_dflag_new` (`typing/drop_flag.v`)

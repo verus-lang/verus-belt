@@ -22,9 +22,6 @@ Section box_bytes.
   Notation u32ₛ := (intₛ u32).
   Notation Kb κ := (PUniq κ (POwn 4 (PHole (𝔅:=u32ₛ)))).
 
-  Lemma Kb_vexpr κ (vb: val) : pctx_vexpr (Kb κ) vb = Load Na1Ord MPtr (of_val vb).
-  Proof. done. Qed.
-
   Definition ret_b : predl_trans' [uniq_borₛ (boxₛ u32ₛ)] (uniq_borₛ (boxₛ u32ₛ)) :=
     λ post '-[b], post b.
 
@@ -37,7 +34,7 @@ Section box_bytes.
     Skip;;                                                       (* b as a place *)
     (Skip;; Skip);;                                              (* unfold the box *b *)
     let: "five" := MLit (VInt 5) in
-    Load Na1Ord MPtr "b" <-{MInt u32} "five";;                   (* **b = 5 *)
+    pe_addr ((PEVal "b") .*{boxₛ u32ₛ} .*{u32ₛ}) <-{MInt u32} "five";;  (* **b = 5 *)
     (Skip;; Skip);;                                              (* fold the box *)
     jump: "return" ["b"])%E.
 
@@ -53,7 +50,7 @@ Section box_bytes.
               (bx_of (bx_loc (uniq_bor_current b)) (list_inserts 0 fb (bx_fbs (uniq_bor_current b)))
                 5%Z)) d g idx) mask π)%type.
   Proof.
-    rewrite /keep. simpl_subst.
+    rewrite /keep. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vb κ (own_ty 4 u32t)). }
       { solve_typing. } { reflexivity. }
@@ -62,10 +59,9 @@ Section box_bytes.
       tyapply type_let.
       { apply (type_val_int_instr u32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (v5). simpl_subst.
+      iIntros (v5). pe_simpl_subst.
       tyapply type_seq.
-      { rewrite -(Kb_vexpr κ vb).
-        eapply (type_write_place_instr _ _ _ vb v5 (Kb κ) (OfTy u32t) u32t);
+      { eapply (type_write_place_instr _ _ _ vb v5 (Kb κ) (OfTy u32t) u32t);
           [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       tyapply type_seq.
@@ -102,12 +98,12 @@ Section box_bytes.
         (λ post '-[b], λ mask π,
           post (bx_of (bx_loc b) (default [] (syn_venc (5%Z: ~~ u32ₛ))) 5%Z) mask π).
   Proof.
-    rewrite /store5. simpl_subst.
+    rewrite /store5. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let.
       { apply (type_val_int_instr u32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (v5). simpl_subst.
+      iIntros (v5). pe_simpl_subst.
       tyseq (apply (type_store_own_ty_instr 4 u32t vb v5)).
       ty_jump_ret with ((repeat apply resolve_tctx_cons_just); apply resolve_tctx_nil).
     }
