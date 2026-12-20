@@ -6,7 +6,7 @@
 !require guarding guard
 !require lrust.prophecy pbrel
 !require-all lrust.typing src/lambda_verus/typing
-!require-only lrust.typing.examples.fn_ptr lrust.typing.examples.uniq_fbytes lrust.typing.examples.array lrust.typing.examples.array_repeat lrust.typing.examples.array_move_reassign lrust.typing.examples.minirust_ops lrust.typing.examples.slice lrust.typing.examples.slice_index lrust.typing.examples.list lrust.typing.examples.own lrust.typing.examples.niche lrust.typing.examples.pcell_example lrust.typing.examples.pcell_borrows lrust.typing.examples.pcell_parts lrust.typing.examples.pcell_slice lrust.typing.examples.pcell_tail lrust.typing.examples.function lrust.typing.examples.unwind lrust.typing.examples.get_some_first lrust.typing.examples.discr_frozen lrust.typing.examples.place_res lrust.typing.examples.slice_borrow lrust.typing.examples.box_slice lrust.typing.examples.box_slice_whole lrust.typing.examples.slice_field lrust.typing.examples.tstruct lrust.typing.examples.tstruct_place lrust.typing.examples.tstruct_uniq lrust.typing.examples.place_proj lrust.typing.examples.subslice lrust.typing.examples.slice_patterns lrust.typing.examples.uniq_slice_whole lrust.typing.examples.tstruct_fat lrust.typing.examples.tstruct_uniq_fat lrust.typing.examples.uniq_shr_blocked lrust.typing.examples.union lrust.typing.examples.union_cells lrust.typing.examples.union_box lrust.typing.examples.union_pool lrust.typing.examples.union_counting lrust.typing.examples.union_counting_nested lrust.typing.examples.union_counting_cells lrust.typing.examples.union_generic lrust.typing.examples.cells_share lrust.typing.examples.union_exact_share lrust.typing.examples.union_copy_read lrust.typing.examples.union_res_view lrust.typing.examples.res_view_case lrust.typing.examples.tail_box lrust.typing.examples.two_phase lrust.typing.examples.box_free lrust.typing.examples.compound_share lrust.typing.examples.compound_box_union lrust.typing.examples.compound_fat lrust.typing.examples.shrblk_conv lrust.typing.examples.shrblk_relational lrust.typing.examples.pcell_compound lrust.typing.examples.compound_slice lrust.typing.examples.compound_view lrust.typing.examples.compound_uniq lrust.typing.examples.resolve_opened lrust.typing.examples.write_compound lrust.typing.examples.place_forget lrust.typing.examples.gsp_arena lrust.typing.examples.drop_box lrust.typing.examples.dangle lrust.typing.examples.elaborated_drop lrust.typing.examples.elaborated_drop_cell lrust.typing.examples.sum_any lrust.typing.examples.sum_any_uniq lrust.typing.examples.niche_moved lrust.typing.examples.maybe_moved lrust.typing.examples.whole_referent lrust.typing.examples.dyn lrust.typing.examples.joins lrust.typing.examples.joins_lft lrust.typing.examples.joins_struct lrust.typing.examples.joins_moved lrust.typing.examples.loops lrust.typing.examples.polonius lrust.typing.examples.sum_any_p3 lrust.typing.examples.sum_any_uniq_p3 lrust.typing.examples.niche_moved_p3 lrust.typing.examples.maybe_moved_p3 lrust.typing.examples.storage
+!require-only lrust.typing.examples.fn_ptr lrust.typing.examples.uniq_fbytes lrust.typing.examples.array lrust.typing.examples.array_repeat lrust.typing.examples.array_move_reassign lrust.typing.examples.minirust_ops lrust.typing.examples.slice lrust.typing.examples.slice_index lrust.typing.examples.list lrust.typing.examples.own lrust.typing.examples.niche lrust.typing.examples.pcell_example lrust.typing.examples.pcell_borrows lrust.typing.examples.pcell_parts lrust.typing.examples.pcell_slice lrust.typing.examples.pcell_tail lrust.typing.examples.function lrust.typing.examples.unwind lrust.typing.examples.get_some_first lrust.typing.examples.discr_frozen lrust.typing.examples.place_res lrust.typing.examples.slice_borrow lrust.typing.examples.box_slice lrust.typing.examples.box_slice_whole lrust.typing.examples.slice_field lrust.typing.examples.tstruct lrust.typing.examples.tstruct_place lrust.typing.examples.tstruct_uniq lrust.typing.examples.place_proj lrust.typing.examples.subslice lrust.typing.examples.slice_patterns lrust.typing.examples.uniq_slice_whole lrust.typing.examples.tstruct_fat lrust.typing.examples.tstruct_uniq_fat lrust.typing.examples.uniq_shr_blocked lrust.typing.examples.union lrust.typing.examples.union_cells lrust.typing.examples.union_box lrust.typing.examples.union_pool lrust.typing.examples.union_counting lrust.typing.examples.union_counting_nested lrust.typing.examples.union_counting_cells lrust.typing.examples.union_generic lrust.typing.examples.cells_share lrust.typing.examples.union_exact_share lrust.typing.examples.union_copy_read lrust.typing.examples.union_res_view lrust.typing.examples.res_view_case lrust.typing.examples.tail_box lrust.typing.examples.two_phase lrust.typing.examples.box_free lrust.typing.examples.compound_share lrust.typing.examples.compound_box_union lrust.typing.examples.compound_fat lrust.typing.examples.shrblk_conv lrust.typing.examples.shrblk_relational lrust.typing.examples.pcell_compound lrust.typing.examples.compound_slice lrust.typing.examples.compound_view lrust.typing.examples.compound_uniq lrust.typing.examples.resolve_opened lrust.typing.examples.write_compound lrust.typing.examples.place_forget lrust.typing.examples.gsp_arena lrust.typing.examples.drop_box lrust.typing.examples.dangle lrust.typing.examples.elaborated_drop lrust.typing.examples.elaborated_drop_cell lrust.typing.examples.sum_any lrust.typing.examples.sum_any_uniq lrust.typing.examples.niche_moved lrust.typing.examples.maybe_moved lrust.typing.examples.whole_referent lrust.typing.examples.dyn lrust.typing.examples.joins lrust.typing.examples.joins_lft lrust.typing.examples.joins_struct lrust.typing.examples.joins_moved lrust.typing.examples.loops lrust.typing.examples.polonius lrust.typing.examples.sum_any_p3 lrust.typing.examples.sum_any_uniq_p3 lrust.typing.examples.niche_moved_p3 lrust.typing.examples.maybe_moved_p3 lrust.typing.examples.storage lrust.typing.examples.call_conv
 
 !assumptions type_soundness -- main theorem
 !assumptions type_soundness_closed -- closed form
@@ -299,6 +299,8 @@
 !assumptions lrust.typing.examples.place_forget.forget_slice_uninit -- a box of a slice (a leaf at a fat position) forgotten into uninitialized memory at its length
 !assumptions lrust.typing.examples.place_forget.forget_slice_place_uninit -- the same for a slice place
 !assumptions lrust.typing.examples.storage.local_int_type -- a local in memory: `StorageLive`, a write, a read, `StorageDead`
+!assumptions lrust.typing.examples.call_conv.id_f_type -- MiniRust's calling convention, callee side: the return local and the argument local allocated, the argument stored into its local (`type_arg_local`), the return local loaded and the locals freed at the return
+!assumptions lrust.typing.examples.call_conv.call_id_type -- MiniRust's calling convention, caller side: the argument read from a local, the call, the result written into a local (`type_letcall_place`)
 
 # =========================================================================== 1. Language
 = Language: memory model and semantics
@@ -621,10 +623,14 @@ print machine_step -- the machine: the steps of the thread pool, none from an ab
 > **Calls.** `App` of a closure with values is MiniRust's `Call`: the arguments are the
 >   values of the operands (loaded at the caller types), stored into the argument locals of the
 >   callee at the caller types (which resets padding), and the result is copied back into the
->   return place. VerusBelt substitutes the values (`BetaS`); the stores and loads of the
->   calling convention are unobservable for typed callers, since a typed value is stored and
->   reloaded unchanged (`decode_encode_value`) and the callee cannot reach the return place
->   before it returns. No ABI check.
+>   return place. VerusBelt substitutes the values (`BetaS`); the composite rules
+>   `type_arg_local` (the callee's argument local: `storage_live` and the store of the
+>   argument) and `type_letcall_place` (the caller: the load of the argument from a place, the
+>   call, the store of the result into a place) type the loads and stores of the calling
+>   convention explicitly, and the callee's return local is an ordinary local, loaded at the
+>   return. The deinitialization of the caller's return place before the call
+>   (`prepare_for_inplace_passing`) is unobservable, since the callee cannot reach the return
+>   place before it returns (there are no `InPlace` arguments). No ABI check.
 > **Control flow.** `Case` on an integer in `[0, n)` and `If` are `Switch`; `Case` has no
 >   fallback (an integer outside the range is stuck), so a `Switch` with an `otherwise` target
 >   is translated with comparisons. `Abort` is the `Abort` intrinsic.
@@ -1167,6 +1173,8 @@ decl fn_cctx -- the continuations of a function body: return, and unwind if it m
 check type_call -- call a function that does not unwind
 check type_call_unwind -- call a function that may unwind, with an unwind continuation
 check type_fn -- type a (non-recursive) function literal
+check type_arg_local -- MiniRust's calling convention, callee side: the local of an argument (`create_frame`: `StorageLive` of the local and the store of the argument value at its type), from the argument value to an owned place
+check type_letcall_place -- MiniRust's calling convention, caller side, for one argument: the argument read from a place (`eval_argument` of a `ByValue` load), the call (`type_letcall`), the result written into a place (the store into the return place on `Return`)
 check fn_subtype_E -- a function whose body context is satisfied by the body context of another (e.g. a live list against the implied bounds) is a subtype of it
 check tctx_fn_weaken_E -- the same for a function value in the context
 check fn_unwind_subtype -- a function that does not unwind is one that may unwind (`fn false ≤ fn true`), for a specification that implies its own
@@ -1616,6 +1624,7 @@ print plen -- the length of the left part of a split slice place (`ConcatLty`): 
 check px_len -- the value of a `plen` (a path is evaluated purely, `eval_path`)
 check px_ok -- a path `plen` evaluates to a `usize` (the place owns `p ◁ᵥ usize`)
 print px_closed -- the path of a `plen` is closed (required at every `ConcatLty` node of a well-formed place, `lty_wknode`)
+print pctx_pclosed -- the paths of the slice steps of a place context are closed (`px_closed`)
 print lty -- place types
 > `OfTy ty`: an owned leaf; `UniqBlocked ty κ`: lent out by `&uniq` until `κ` ends; `ShrBlocked lt κ`:
 > the place `lt` shared until `κ` ends (a leaf `ShrBlocked (OfTy ty) κ`, or a compound place shared as a whole, `lty_shrin`); `Moved ty`: moved out (uninitialized); `OfRes ty`: a leaf under a

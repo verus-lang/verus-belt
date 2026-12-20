@@ -323,9 +323,21 @@ The fixes of `design_docs/minirust-audit.md` (status: `design_docs/minirust-fixe
   (`discr_expr`), as MiniRust's `ptr_offset_inbounds`; the reads of a well-formed
   discriminator have a positive size (`discr_uniform_pbb`, MiniRust's `IntType::check_wf`).
   The alignment of `Free` (B2) and the pointer comparisons (B4) are fixed too.
-- **Not fixed yet** (designs and staging in the handover; planned for a follow-up branch):
-  the validity of safe pointers at loads (audit B1: typed loads of references and boxes do not
-  run MiniRust's `check_ptr`; the read, move, memcpy and projection read rules require the
-  lifetimes of the copied or moved type to be alive, `lctx_lft_alive E L (ty_lft ty)`), the root alignment of places (B5: `PEDeref` does not
-  compute MiniRust's `Place.aligned`; accesses check only their own alignment). The wrapping of `OffsetOp` (B4) is a documented
-  deviation (row `PtrOffset`).
+- **Place alignment** (audit B5): a place evaluates to its address and MiniRust's
+  `Place.aligned` (`pe_place_a`), computed at each dereference with `AlignedOp` from the
+  layout of the referent and kept by the projections; accesses use the checked address
+  (`pe_addr`), `AddrOf` ignores the flag (`pe_ptr`); the root of a local (`PLocal`, `PEAt`)
+  is aligned, as MiniRust's `Local`.
+- **Calling convention**: the calls substitute the argument values (`BetaS`); the composite
+  rules `type_arg_local` (the callee's argument local: `StorageLive` and the store of the
+  argument) and `type_letcall_place` (the load of the argument from a place, the call, the
+  store of the result into a place) type MiniRust's loads and stores of `create_frame`,
+  `eval_argument` and `Return` explicitly (`typing/call_conv.v`, example
+  `typing/examples/call_conv.v`). Not modeled: the deinitialization of the caller's return
+  place (`prepare_for_inplace_passing`; unobservable without `InPlace` arguments) and the ABI
+  check.
+- **Not fixed yet** (designs and staging in the handover): the validity of safe pointers at
+  loads (audit B1: typed loads of references and boxes do not run MiniRust's `check_ptr`; the
+  read, move, memcpy and projection read rules require the lifetimes of the copied or moved
+  type to be alive, `lctx_lft_alive E L (ty_lft ty)`). The wrapping of `OffsetOp` (B4) is a
+  documented deviation (row `PtrOffset`).

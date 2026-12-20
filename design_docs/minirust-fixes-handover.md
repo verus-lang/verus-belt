@@ -106,7 +106,8 @@ User decision (2026-12-20):
 | 1: internal alignment and vtable fact | done (commit `ac9a55d9`, full `make -j16` clean) |
 | 2: B1 (b) liveness premises | done for the read, move, memcpy and projection read rules; the call rules get none (user decision, third round) |
 | 3: B5 | done (twelfth session, see "Stage 3 (B5): twelfth session"; full `make -j16` clean) |
-| 4: B1 (a), 5: calling convention | not started |
+| 4: B1 (a) | not started: formulation choices to decide, see "Stage 4 (B1 (a)): formulation choices" |
+| 5: calling convention | done (thirteenth session, see "Stage 5 (calling convention): done"; full `make -j16` clean) |
 
 Stage 2 scope (measured): the read, move and memcpy rules (`type_read_place_instr`,
 `type_move_place_instr` in `place_own.v`, `type_memcpy_copy_place_instr`,
@@ -856,6 +857,119 @@ convention); the closing (merge `origin/main` if it moved, `make clean && make -
 `make -j16 vos && make -j16 vok`, `make interface` without warnings, `make interface-axioms`,
 `tools/unused_items.py`, `tools/interface/closure_check.py`, the private-path grep, the
 statement diff of `interface.md` against `origin/main` in this handover, `minirust-ops.md`).
+
+### Stage 5 (calling convention): done (2026-12-20, thirteenth session)
+
+New file `typing/call_conv.v` (after `storage.v`), two composite rules over the primitive call
+(new rules, in the manifest's "Functions" section):
+- `type_arg_local` (callee side, MiniRust's `create_frame` for one argument):
+  `let: xb := storage_live n a in pe_addr (PEAt xb) <-{ty_mty ty} va;; e` turns
+  `va ◁ᵥ ty` into the owned local `vx ◁ₗown{n} OfTy ty` (`type_storage_live_instr`,
+  `tctx_own_to_oplace`, the strong write `pctx_wty_strong` from `↯{a} n`); premises: the
+  layout of the local is that of `ty` (`ty_bsize ty = n`, `ty_align ty = a`, a sized type,
+  `syn_kind 𝔄 = MKThin`) and those of `storage_live`.
+- `type_letcall_place` (caller side, one argument): `let: "_a" := !ᶜ{ty_mty ty} (pctx_vexpr K p)
+  in letcall: "_v" := vf ["_a"] in pctx_vexpr Kd d <-{ty_mty oty} "_v";; e`, composed from
+  `type_read_place_instr` (with its liveness premise), `type_letcall` and
+  `type_write_place_instr`; the premises are those of the three rules, plus
+  `(fp x).(fp_ityl) = +[ty]` and the closedness of the paths and of `e`
+  (`pctx_pclosed`, new manifest entry for the closure).
+- The callee's return local is an ordinary local (`type_storage_live_instr`, a write, at the
+  return a read and `type_storage_dead_instr`); the deinitialization of the caller's return
+  place (`prepare_for_inplace_passing`) is not modeled (unobservable: no `InPlace`
+  arguments).
+- Example `typing/examples/call_conv.v`: `id_f_type` (the callee `fn id(x: i32) -> i32 { x }`
+  with its return local and its argument local) and `call_id_type` (`z = f(y)` between two
+  locals); `!assumptions` entries in the manifest. The "Translation to MiniRust" paragraph
+  "Calls" names the two rules.
+- Pitfall: `iApply` of a rule with an unresolved `Closed` premise (a class) and evars in the
+  program makes the typeclass search run away (minutes); give the closedness proof
+  explicitly (`type_let'` with a `have Hc : Closed …`), and bring the type context into the
+  syntactic form `T1 h++ T` (`typed_body_tctx_incl` with `tctx_incl_refl` or an extraction)
+  before `type_let'`.
+
+### Stage 4 (B1 (a)): formulation choices (2026-12-20, thirteenth session; nothing implemented)
+
+The approved design ("B1: the derivation", option (a)) leaves choices with printed impact. Facts
+measured for them:
+- `mty` (`lang/minirust.v`) is defined before `lay_strategy` (`lang/minirust_ops.v`) and
+  `struct_layout`; the MiniRust type of a reference or a box is
+  `syn_meta (at_locₛ 𝔄 | uniq_borₛ 𝔄 | boxₛ 𝔄) = plain_meta (ptr_mty (syn_kind 𝔄))`
+  (`prophecy/syn_type.v`), 62 uses of `ptr_mty` in 18 files; every other use goes through
+  `syn_mty`/`ty_mty` generically.
+- `at_locₛ` is also the syntactic type of `fn_ptr_ty` (a function pointer, MiniRust's `FnPtr`,
+  not a safe pointer), `vt_ptr_ty` (a stand-alone vtable pointer, `at_locₛ unitₛ`),
+  `join_handle` and `uniq_drop_ty`, besides `shr_ty`.
+- The pointee of a box is not always laid out as its syntactic type: `own_ty n ty` has its
+  block size `n` as a parameter, and the list encoding of `typing/examples/list.v` boxes
+  `listₛ …`, whose `syn_meta` is the zero-sized default (the node layout is in the
+  `n` of the box and the conversions `list_to_sumₛ`/`sum_to_listₛ` to `boxₛ (list_sumₛ …)`).
+- Iris side: a check of the referent in the current heap is not persistent, so the law needs
+  the lifetime tokens and the heap interpretation at the load step; the referent of `&shr` is
+  inside `vbytes_grd` (a guard of the bytes at `κ`), that of `&uniq` inside a borrow
+  (`uniq_body`), that of a box in the box's ownership; `type` has 37 defining files,
+  212 `Program Definition … : type`, and the existing law `ty_gho_pers_vt` is discharged by a
+  tactic for the types without metadata (`solve_vt_nil`) and by `limit_preserving` for
+  `fix_ty`.
+- `MemCopy` (the memcpy rules) is a verbatim byte copy, no decode: MiniRust's assignment
+  `*a = *b` is a typed load (with `check_value`) and store.
+
+Choices:
+1. The constructor. (a) `MRef (m : mty) (ls : lay_strategy) (inh : bool)`: `m` the
+   representation (`ptr_mty k`), so that `decode_value`, `encode_value`, `mty_size`,
+   `mty_align`, `mty_pbytes`, `mty_wf`, `val_wf` delegate structurally to `m`; `ls`, `inh`
+   MiniRust's `PointeeInfo` (layout, inhabited). Needs `struct_layout` and `lay_strategy`
+   moved before `mty` (printed locations only). (b) a flag on `MPtr` (changes every `MPtr`,
+   and fat pointers are tuples, so the check would have to sit on the tuple).
+2. Where the pointee information comes from. (a) `syn_meta 𝔄` of the pointee
+   (`lm_strategy`, a new `syn_inhabited 𝔄`): the MiniRust type of `&T`/`Box<T>` then depends
+   on `T`'s layout; boxes whose syntactic pointee is not their layout (the list encoding,
+   `own_ty n` with `n` larger than the pointee) are checked at the syntactic layout (weaker
+   than MiniRust there, a documented deviation); `fn_ptr_ty`/`vt_ptr_ty` would need their own
+   syntactic type (or keep `ptr_mty`, i.e. no check, as MiniRust's `FnPtr`/`VTablePtr`).
+   (b) only the kind (`MRef k`) and the check at the size and alignment of the value's
+   metadata given by the type (needs a function from the type, not from `mty`): not
+   expressible in `head_step` without the pointee layout.
+3. "Inhabited". (a) `inh := syn_inhabited 𝔄`, a new structural function (false for an enum
+   without variants, a struct/tuple/array of positive length with an uninhabited field,
+   true otherwise, e.g. for `MaybeUninit`/`uninit_lmₛ` and references), with the lemma
+   `~~𝔄 → syn_inhabited 𝔄 = true` (`psum [] = ∅`), so the typed law needs no new type law
+   for it; (b) no inhabitedness check (a documented deviation: VerusBelt is less UB than
+   MiniRust for `&!` values, which no typed program has).
+4. Where the law lives. (a) a new field of `type` (e.g. `ty_check_ok`: the ownership of a
+   value, the tokens of `ty_lft`, the heap interpretation ⊢ the check of `ty_val x` at
+   `ty_mty`), discharged by a tactic for the types whose `syn_mty` has no `MRef` and proved
+   for `shr_ty`, `uniq_ty`, `own_ty`, `uniq_drop_ty`, `join_handle` and the structural types
+   (products, structs, enums, arrays, `mod_ty`, `fix_ty` by limit preservation); the cells
+   (`pcellₛ lm`, `uninit_lmₛ lm`) need it for `lm` of a reference layout (their values are
+   uninitialized or ids: the check must be vacuous there, see 6). (b) a class
+   `TyCheckOk ty` as a new premise of the read, move and memcpy rules (printed premises,
+   weaker rules, instances per type). (c) a separate typed lemma per rule family, no record
+   change (each read/move/memcpy proof does the case split itself; not generic in `ty`).
+5. Which loads check. (a) all loads at an `mty` with `MRef` (`LoadScS`, `LoadNa2S`, the
+   failing and stuck `MCAS` steps) plus `TransmuteOp` to such an `mty` (a new state-reading
+   step like `UnOpVtS`, since `un_op_eval` is pure) and, per the approved text, the place
+   `Deref` (`PEDeref` with a dereferenceability check, and the pointer loads of the place
+   programs, `ptr_load_expr`/`ptr_mty`, at the safe `mty`): the place layer (183 `pe_wp`
+   uses, the guards of `place_pshr.v`) must then prove the check at each pointer step;
+   (b) only the typed loads of values (`!ᶜ`, `!ᵐ` at `ty_mty`) and transmutes, the place
+   pointer loads staying at `ptr_mty` (a documented deviation: a place through a dangling
+   reference without an access, e.g. `&raw const (*r).f`, is UB in MiniRust and not in
+   VerusBelt); (c) as (b), plus `MemCopy` checks its bytes at `m` (MiniRust's typed copy).
+6. Cells and uninitialized memory whose layout is that of a reference: `syn_meta (pcellₛ lm) =
+   lm`, so with 2 (a) their `mty` contains `MRef`; their loads (moves of a `PCell<&T>`) would
+   check a value the cell type does not own. Options: (a) erase `MRef` in the `mty` of cells
+   and uninit (`mty_erase_ref`, a printed definition change of `syn_meta`); (b) require the
+   law only for `NoCell` types and keep the cell moves on `MemCopy`.
+
+Also in the thirteenth session: `examples/uniq_shr_blocked.v`, `share_slice_whole_index`: the local
+`p` at the local step `PLocal 16` instead of `POwn 16` (commit `451d182c`).
+
+Next steps (in order): the decisions on stage 4 above, then stage 4; the closing (merge
+`origin/main` if it moved, `make clean && make -j16`, `make -j16 vos && make -j16 vok`, `make
+interface` without warnings, `make interface-axioms`, `tools/unused_items.py`,
+`tools/interface/closure_check.py`, the private-path grep, the statement diff of `interface.md`
+against `origin/main` in this handover, `minirust-ops.md`: B1 and B5 fixed, deviations).
 
 ### Stage 1 (done: the internal alignment and vtable fact)
 
