@@ -65,18 +65,18 @@ Section loops.
       [CSig [ϝ ⊑ₗ []] I (λ v: vec val 1, +[vhd v ◁ᵥ i32t; vn ◁ᵥ i32t]) count_inv]).
     all: try ex_closed.
     2: { iModIntro. simpl. iSplit; [|done].
-      iIntros (k v). inv_vec v=> vi. simpl_subst.
+      iIntros (k v). inv_vec v=> vi. pe_simpl_subst.
       tyapply typed_body_impl; last first.
       { tyapply typed_body_tctx_incl.
         { eapply tctx_incl_trans; [apply (copy_val_tctx_incl i32t)|].
           eapply (tctx_incl_frame_l +[_] +[_; _] +[_; _]). apply (copy_val_tctx_incl i32t). }
         iApply (type_lt i32 vi vn); [solve_typing|].
-        iIntros (vc). simpl_subst.
+        iIntros (vc). pe_simpl_subst.
         iApply (type_if_val vc). { solve_typing. }
         - tylet (apply (type_val_int_instr i32); apply (bool_decide_unpack _); by vm_compute).
-          iIntros (v1). simpl_subst.
+          iIntros (v1). pe_simpl_subst.
           tylet (apply (type_add_unchecked_instr i32 vi v1)).
-          iIntros (vj). simpl_subst.
+          iIntros (vj). pe_simpl_subst.
           jump_sig 0%nat.
         - (* the integer n is forgotten *)
           jump_sig 1%nat with apply resolve_tctx_just. }
@@ -86,10 +86,10 @@ Section loops.
       - move: Hn. rewrite /int_in_range /=. intros Hn.
         split; [lia|]. split; [done|]. split; [lia|done].
       - by have -> : i = Z.max 0 n by lia. }
-    iIntros (k). simpl_subst.
+    iIntros (k). pe_simpl_subst.
     tyapply typed_body_impl; last first.
     { tylet (apply (type_val_int_instr i32); apply (bool_decide_unpack _); by vm_compute).
-      iIntros (v0). simpl_subst.
+      iIntros (v0). pe_simpl_subst.
       jump_sig 0%nat. }
     intros post [n []] mask π. rewrite /count_inv /trans_upper /trans_tail /=.
     intros [Hn Hp]. split; [done|]. split; [lia|done].
@@ -104,12 +104,12 @@ Section loops.
   Definition bump_to (vr vn kr: val) : expr := (
     letcont: "loop" [] :=
       Skip;;                                                    (* r as a place *)
-      let: "v" := !ᶜ{MInt i32} vr in
+      let: "v" := !ᶜ{MInt i32} (pe_addr ((PEVal vr) .*{i32ₛ})) in
       let: "c" := "v" < vn in
       if: "c" then
         let: "one" := MLit (VInt 1) in
         let: "w" := BinOp (IntOp IAddUnchecked i32) "v" "one" in
-        vr <-{MInt i32} "w";;
+        pe_addr ((PEVal vr) .*{i32ₛ}) <-{MInt i32} "w";;
         jump: "loop" []
       else Skip;; jump: kr []                                   (* r resolved *)
     in jump: "loop" [])%E.
@@ -132,22 +132,22 @@ Section loops.
       [CSig [ϝ ⊑ₗ []] I (λ _: vec val 0, +[vr ◁ᵥ &uniq{α} i32t; vn ◁ᵥ i32t]) bump_inv]).
     all: try ex_closed.
     2: { iModIntro. simpl. iSplit; [|done].
-      iIntros (k v). inv_vec v. simpl_subst.
+      iIntros (k v). inv_vec v. pe_simpl_subst.
       tyapply typed_body_impl; last first.
       { tyseq (apply (type_uniq_to_vplace_instr _ _ _ vr α i32t)).
         tylet (apply (type_read_place_instr _ _ _ vr (PUniq α PHole) (OfTy i32t) i32t static);
           [by constructor|apply _|solve_typing|solve_typing]).
-        iIntros (vv). simpl_subst.
+        iIntros (vv). pe_simpl_subst.
         tyapply typed_body_tctx_incl.
         { eapply tctx_incl_trans; [apply (copy_val_tctx_incl i32t)|].
           eapply (tctx_incl_frame_l +[_] +[_; _] +[_; _; _]). apply (copy_val_tctx_incl i32t). }
         iApply (type_lt i32 vv vn); [solve_typing|].
-        iIntros (vc). simpl_subst.
+        iIntros (vc). pe_simpl_subst.
         iApply (type_if_val vc). { solve_typing. }
         - tylet (apply (type_val_int_instr i32); apply (bool_decide_unpack _); by vm_compute).
-          iIntros (v1). simpl_subst.
+          iIntros (v1). pe_simpl_subst.
           tylet (apply (type_add_unchecked_instr i32 vv v1)).
-          iIntros (vw). simpl_subst.
+          iIntros (vw). pe_simpl_subst.
           tyseq (eapply (type_write_place_instr _ _ _ vr vw (PUniq α PHole) (OfTy i32t) i32t);
             [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]).
           tyapply typed_body_tctx_incl.
@@ -171,11 +171,11 @@ Section loops.
         rewrite /uniq_bor_future /=. rewrite (uniq_prvar_app_irrel (𝔄:=i32ₛ) (x0 + 1) x0 ξi π).
         intros Hf. apply Hp. etrans; [apply Hf|lia].
       - intros _ _ _ Hf. apply Hp. lia. }
-    iIntros (k). simpl_subst.
+    iIntros (k). pe_simpl_subst.
     tyapply typed_body_impl; last first. { jump_sig 0%nat. }
     intros post [r [n []]] mask π. by rewrite /trans_tail /=.
   Qed.
-  Local Notation Kl := (POwn 4 (PHole (𝔅:=i32ₛ))).
+  Local Notation Kl := (PLocal 4 (PHole (𝔅:=i32ₛ))).
 
   (*
   ```
@@ -189,7 +189,7 @@ Section loops.
     letcont: "loop" ["i"] :=
       let: "c" := "i" < vn in
       if: "c" then
-        pctx_vexpr Kl vl <-{MInt i32} "i";;
+        pe_addr (PEAt vl) <-{MInt i32} "i";;
         let: "one" := MLit (VInt 1) in
         let: "j" := BinOp (IntOp IAddUnchecked i32) "i" "one" in
         jump: "loop" ["j"]
@@ -220,7 +220,7 @@ Section loops.
          +[vhd v ◁ᵥ i32t; vn ◁ᵥ i32t; vl ◁ₗown{4} OfTy i32t]) last_inv1]).
     all: try ex_closed.
     2: { iModIntro. simpl. iSplit; [|iSplit; [|done]].
-      - iIntros (k v). inv_vec v=> vi. simpl_subst.
+      - iIntros (k v). inv_vec v=> vi. pe_simpl_subst.
         tyapply typed_body_impl; last first.
         { tyapply typed_body_tctx_incl.
           { eapply tctx_incl_trans; [apply (copy_val_tctx_incl i32t)|].
@@ -228,14 +228,14 @@ Section loops.
             eapply (tctx_incl_frame_l +[_; _] +[_; _; _] +[_; _; _]).
             apply (copy_val_tctx_incl i32t). }
           iApply (type_lt i32 vi vn); [solve_typing|].
-          iIntros (vc). simpl_subst.
+          iIntros (vc). pe_simpl_subst.
           iApply (type_if_val vc). { solve_typing. }
           - tyseq (eapply (type_write_place_instr _ _ _ vl vi Kl (Moved i32t) i32t);
               [by apply pctx_wty_moved|apply lty_wres_moved|solve_typing]).
             tylet (apply (type_val_int_instr i32); apply (bool_decide_unpack _); by vm_compute).
-            iIntros (v1). simpl_subst.
+            iIntros (v1). pe_simpl_subst.
             tylet (apply (type_add_unchecked_instr i32 vi v1)).
-            iIntros (vj). simpl_subst.
+            iIntros (vj). pe_simpl_subst.
             jump_sig 1%nat.
           - jump_sig 2%nat with apply resolve_tctx_just. }
         intros post [i [n [x []]]] mask π.
@@ -244,7 +244,7 @@ Section loops.
         case_bool_decide.
         + intros _ fb _. split; [lia|]. split; [done|]. split; [lia|done].
         + have Hm : Z.max 0 n = 0 by lia. by rewrite Hm in Hp.
-      - iIntros (k v). inv_vec v=> vi. simpl_subst.
+      - iIntros (k v). inv_vec v=> vi. pe_simpl_subst.
         tyapply typed_body_impl; last first.
         { tyapply typed_body_tctx_incl.
           { eapply tctx_incl_trans; [apply (copy_val_tctx_incl i32t)|].
@@ -252,14 +252,14 @@ Section loops.
             eapply (tctx_incl_frame_l +[_; _] +[_; _; _] +[_; _; _]).
             apply (copy_val_tctx_incl i32t). }
           iApply (type_lt i32 vi vn); [solve_typing|].
-          iIntros (vc). simpl_subst.
+          iIntros (vc). pe_simpl_subst.
           iApply (type_if_val vc). { solve_typing. }
           - tyseq (eapply (type_write_place_instr _ _ _ vl vi Kl (OfTy i32t) i32t);
               [by apply pctx_wty_same|apply resolve_just|solve_typing]).
             tylet (apply (type_val_int_instr i32); apply (bool_decide_unpack _); by vm_compute).
-            iIntros (v1). simpl_subst.
+            iIntros (v1). pe_simpl_subst.
             tylet (apply (type_add_unchecked_instr i32 vi v1)).
-            iIntros (vj). simpl_subst.
+            iIntros (vj). pe_simpl_subst.
             jump_sig 1%nat.
           - jump_sig 2%nat with apply resolve_tctx_just. }
         intros post [i [n [x []]]] mask π.
@@ -268,10 +268,10 @@ Section loops.
         case_bool_decide.
         + intros _ fb _. split; [lia|]. split; [done|]. split; [lia|done].
         + by have -> : i = Z.max 0 n by lia. }
-    iIntros (k). simpl_subst.
+    iIntros (k). pe_simpl_subst.
     tyapply typed_body_impl; last first.
     { tylet (apply (type_val_int_instr i32); apply (bool_decide_unpack _); by vm_compute).
-      iIntros (v0). simpl_subst.
+      iIntros (v0). pe_simpl_subst.
       jump_sig 0%nat. }
     intros post [n [x []]] mask π. rewrite /last_inv0 /trans_upper /trans_tail /=.
     intros [Hn Hp]. done.

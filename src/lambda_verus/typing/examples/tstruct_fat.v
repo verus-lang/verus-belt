@@ -13,9 +13,8 @@ Set Default Proof Using "Type".
 For [struct S { len: usize, data: [i32] }] ([S_ty] of [examples/tstruct.v]), a box [b: Box<S>]
 is the place [b ◁ₗown{0} tstruct_fplace S_head +[usize] i32] of its head field and of its tail as
 a leaf at a fat position ([tctx_own_to_oplace_gen], [tctx_unfold_oplace_tstruct]). The whole tail is borrowed
-([type_borrow_place_instr]: [&mut b.data], the program is the fat pointer
-[let: "f" := b in MkTuple [Proj 0 "f" +ₗ #S_data_off; Proj 1 "f"]], [pctx_vptr]: the root
-pointer is evaluated once) or shared ([type_share_place_instr]:
+([type_borrow_place_instr]: [&mut b.data], the pointer to the tail of the pointee of [b], with
+its metadata) or shared ([type_share_place_instr]:
 [&b.data]); meanwhile [b.len] is read; after the lifetime the generic unblocking rule
 ([unblock_tctx_oplace]) gives back the tail, and the place is the box again
 ([tctx_fold_oplace_tstruct], [tctx_oplace_to_own]).
@@ -39,14 +38,17 @@ Section tstruct_fat_example.
   Notation Kdat lh := (GPField S_head true +[lh] (PHole (𝔅:=sliceₛ i32ₛ)) +[]).
   Notation Klen ld := (POwn 0 (GPField S_head true +[] (PHole (𝔅:=intₛ usize)) +[ld])).
 
-  (** The fat pointer to the tail ([widen] of the root pointer, evaluated once). *)
+  (** The places [p.data] (the tail, of the metadata kind of a slice) and [p.len] of a place [p]
+      of type [S]. *)
+  Notation dat_pl p := (p .[S_data_off; MKLen]).
+  Notation len_pl p := (p .[S_len_off]).
+
   Lemma Kdat_vptr (lh: lty (intₛ usize)) (vb: val) :
-    pctx_vptr (POwn 0 (Kdat lh)) vb =
-      (let: "f" := vb in MkTuple [Proj 0 "f" +ₗ #S_data_off; Proj 1 "f"])%E.
-  Proof. by rewrite /= /widen /struct_goff S_goffs_data. Qed.
+    pctx_vptr (POwn 0 (Kdat lh)) vb = pe_ptr (dat_pl ((PEVal vb) .*{Sₛ})).
+  Proof. by rewrite /pctx_vptr /= S_goffs_data. Qed.
   Lemma Klen_vexpr (ld: lty (sliceₛ i32ₛ)) (vb: val) :
-    pctx_vexpr (Klen ld) vb = BinOp OffsetOp (Proj 0 vb) (MLit (VInt (Z.of_nat S_len_off))).
-  Proof. by rewrite /= S_goffs_len. Qed.
+    pctx_vexpr (Klen ld) vb = pe_addr (len_pl ((PEVal vb) .*{Sₛ})).
+  Proof. by rewrite /pctx_vexpr /= S_goffs_len. Qed.
 
   (** The element [r[i]] of the slice borrow [r] at [β]. *)
   Notation Ks1 vi := (PConcatR (SliceLty i32t) PHole (VariableLength (of_val vi))).
@@ -56,10 +58,13 @@ Section tstruct_fat_example.
     (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t) (ConstLength 1))
     (VariableLength (of_val vi)))).
 
-  Lemma Kel_vexpr β (vs vi: val) :
-    pctx_vexpr (Kel β vi) vs =
-      BinOp OffsetOp (Proj 0 vs) (BinOp MultOp vi (MLit (VInt (Z.of_nat (syn_bsize i32ₛ))))).
-  Proof. by rewrite /= eval_path_of_val. Qed.
+  (** The place [r[i]]: the element at the index [i] of the referent of the slice borrow [r]
+      (the first element of [r[i..]]). *)
+  Notation elem r i := (PEElem (PESubL (ConstLength 1)
+    (PESubR (VariableLength i) (syn_bsize i32ₛ) ((PEVal r) .*{sliceₛ i32ₛ})))).
+
+  Lemma Kel_vexpr β (vs vi: val) : pctx_vexpr (Kel β vi) vs = pe_addr (elem vs vi).
+  Proof. done. Qed.
 
   Definition ret_bn : predl_trans' [boxₛ Sₛ; intₛ usize] (Π! [boxₛ Sₛ; intₛ usize]) :=
     λ post '-[b; n], post -[b; n].
@@ -76,11 +81,11 @@ Section tstruct_fat_example.
   *)
   Definition set_tail : expr := (
     Newlft;;                                                     (* β *)
-    let: "r" := &ᵘ (let: "f" := "b" in MkTuple [Proj 0 "f" +ₗ #S_data_off; Proj 1 "f"]) in  (* &mut b.data *)
-    let: "n" := !ᶜ{MInt usize} (Proj 0 "b" +ₗ #S_len_off) in    (* b.len *)
+    let: "r" := &ᵘ (pe_ptr (dat_pl ((PEVal "b") .*{Sₛ}))) in  (* &mut b.data *)
+    let: "n" := !ᶜ{MInt usize} (pe_addr (len_pl ((PEVal "b") .*{Sₛ}))) in  (* b.len *)
     Skip;;                                                       (* r as a place *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;              (* its element i *)
-    slice_elem "r" "i" (syn_bsize i32ₛ) <-{MInt i32} "v";;       (* r[i] = v *)
+    pe_addr (elem "r" "i") <-{MInt i32} "v";;                    (* r[i] = v *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;              (* fold the slice place *)
     Skip;;                                                       (* r as a borrow *)
     Skip;;                                                       (* drop r *)
@@ -96,7 +101,7 @@ Section tstruct_fat_example.
         (λ post '-[((l, _), x); i; v], λ mask π, (((Z.to_nat i < length (phd (ptl x)))%nat ∧ ∀ fb,
           post -[((l, fb), -[phd x; <[Z.to_nat i := v]> (phd (ptl x))]); phd x] mask π) : Prop)).
   Proof.
-    rewrite /set_tail /slice_elem. simpl_subst.
+    rewrite /set_tail. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* b as a place, its tail a leaf *)
       tyapply typed_body_tctx_incl.
@@ -109,7 +114,7 @@ Section tstruct_fat_example.
         apply (type_borrow_place_instr _ _ _ vb (POwn 0 (Kdat (OfTy usizet))) β (slice_ty i32t));
           [done|solve_typing..]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* let n = b.len, while b.data is borrowed *)
       tyapply type_let.
       { rewrite -(Klen_vexpr (UniqBlocked (slice_ty i32t) β)).
@@ -120,7 +125,7 @@ Section tstruct_fat_example.
             [by constructor|apply _|solve_typing|solve_typing]. }
         intros ? [? []] ?? H. exact H. }
       { solve_typing. } { reflexivity. }
-      iIntros (vn). simpl_subst.
+      iIntros (vn). pe_simpl_subst.
       (* r as a place; its element i *)
       tyapply type_seq. { apply (type_uniq_slice_to_vplace_instr _ _ _ vr β i32t). solve_typing. }
       { solve_typing. } { reflexivity. }
@@ -205,8 +210,8 @@ Section tstruct_fat_example.
 
   Definition len_tail : expr := (
     Newlft;;                                                     (* β *)
-    let: "s" := &ˢ (let: "f" := "b" in MkTuple [Proj 0 "f" +ₗ #S_data_off; Proj 1 "f"]) in  (* &b.data *)
-    let: "n" := !ᶜ{MInt usize} (Proj 0 "b" +ₗ #S_len_off) in    (* b.len *)
+    let: "s" := &ˢ (pe_ptr (dat_pl ((PEVal "b") .*{Sₛ}))) in  (* &b.data *)
+    let: "n" := !ᶜ{MInt usize} (pe_addr (len_pl ((PEVal "b") .*{Sₛ}))) in  (* b.len *)
     let: "k" := Proj 1 "s" in                                    (* s.len() *)
     Skip;;                                                       (* drop s *)
     Endlft;;                                                     (* end β: unblock b.data *)
@@ -222,7 +227,7 @@ Section tstruct_fat_example.
         (λ post '-[((l, _), x)], λ mask π, (∀ fb,
           post -[((l, fb), x); phd x; Z.of_nat (length (phd (ptl x)))] mask π)%type).
   Proof.
-    rewrite /len_tail. simpl_subst.
+    rewrite /len_tail. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { (eapply tctx_incl_trans; [apply tctx_own_to_oplace_gen; by right|]; by apply (tctx_unfold_oplace_tstruct _ _ _ _ S_head PHole (+[usizet]: typel [intₛ usize]) i32t)). }
@@ -234,7 +239,7 @@ Section tstruct_fat_example.
           (OfTy (slice_ty i32t)) (slice_ty i32t));
           [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vs). simpl_subst.
+      iIntros (vs). pe_simpl_subst.
       (* let n = b.len, while b.data is shared *)
       tyapply type_let.
       { rewrite -(Klen_vexpr (ShrBlocked (OfTy (slice_ty i32t)) β)).
@@ -245,10 +250,10 @@ Section tstruct_fat_example.
             usizet static); [by constructor|apply _|solve_typing|solve_typing]. }
         intros ? [? []] ?? H. exact H. }
       { solve_typing. } { reflexivity. }
-      iIntros (vn). simpl_subst.
+      iIntros (vn). pe_simpl_subst.
       (* s.len() *)
       tylet (apply (type_slice_len_instr β i32t vs)).
-      iIntros (vk). simpl_subst.
+      iIntros (vk). pe_simpl_subst.
       (* drop s *)
       tyapply type_seq.
       { apply (type_resolve_val_instr vs (&shr{β} (slice_ty i32t))). apply resolve_just. }
@@ -276,11 +281,11 @@ Section tstruct_fat_example.
     +[OfTy (slice_ty i32t)])).
 
   Lemma KlenS_vexpr α (vs: val) :
-    pctx_vexpr (KlenS α) vs = BinOp OffsetOp (Proj 0 vs) (MLit (VInt (Z.of_nat S_len_off))).
-  Proof. by rewrite /= S_goffs_len. Qed.
+    pctx_vexpr (KlenS α) vs = pe_addr (len_pl ((PEVal vs) .*{Sₛ})).
+  Proof. by rewrite /pctx_vexpr /= S_goffs_len. Qed.
   Lemma tail_shr_expr α (vs: val) :
-    pctx_vptr (PShr α (Kdat (OfTy usizet))) vs = (let: "f" := vs in MkTuple [Proj 0 "f" +ₗ #S_data_off; Proj 1 "f"])%E.
-  Proof. by rewrite /= /widen /struct_goff S_goffs_data. Qed.
+    pctx_vptr (PShr α (Kdat (OfTy usizet))) vs = pe_ptr (dat_pl ((PEVal vs) .*{Sₛ})).
+  Proof. by rewrite /pctx_vptr /= S_goffs_data. Qed.
 
   Definition ret_nk : predl_trans' [intₛ usize; intₛ usize] (Π! [intₛ usize; intₛ usize]) :=
     λ post '-[n; k], post -[n; k].
@@ -294,8 +299,8 @@ Section tstruct_fat_example.
   ```
   *)
   Definition tail_shr : expr := (
-    let: "t" := &ˢ (let: "f" := "s" in MkTuple [Proj 0 "f" +ₗ #S_data_off; Proj 1 "f"]) in  (* &s.data *)
-    let: "n" := !ᶜ{MInt usize} (Proj 0 "s" +ₗ #S_len_off) in    (* s.len *)
+    let: "t" := &ˢ (pe_ptr (dat_pl ((PEVal "s") .*{Sₛ}))) in  (* &s.data *)
+    let: "n" := !ᶜ{MInt usize} (pe_addr (len_pl ((PEVal "s") .*{Sₛ}))) in  (* s.len *)
     let: "k" := Proj 1 "t" in                                    (* t.len() *)
     Skip;;                                                       (* drop t *)
     jump: "return" ["n"; "k"])%E.
@@ -308,7 +313,7 @@ Section tstruct_fat_example.
         (subst "return" k (subst "s" vs tail_shr))
         (λ post '-[(_, x)], λ mask π, post -[phd x; Z.of_nat (length (phd (ptl x)))] mask π).
   Proof.
-    rewrite /tail_shr. simpl_subst.
+    rewrite /tail_shr. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* s as the view of a struct place, its tail a leaf *)
       tyapply typed_body_tctx_incl.
@@ -321,17 +326,17 @@ Section tstruct_fat_example.
         apply (type_share_place_instr _ _ _ vs (PShr α (Kdat (OfTy usizet))) α
           (OfTy (slice_ty i32t)) (slice_ty i32t)); [done|by split|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vt). simpl_subst.
+      iIntros (vt). pe_simpl_subst.
       (* s.len *)
       tyapply type_let.
       { rewrite -(KlenS_vexpr α).
         apply (type_read_place_instr _ _ _ vs (KlenS α) (OfTy usizet) usizet static);
           [by split|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vn). simpl_subst.
+      iIntros (vn). pe_simpl_subst.
       (* t.len() *)
       tylet (apply (type_slice_len_instr α i32t vt)).
-      iIntros (vk). simpl_subst.
+      iIntros (vk). pe_simpl_subst.
       (* drop t, and s *)
       tyapply type_seq.
       { apply (type_resolve_val_instr vt (&shr{α} (slice_ty i32t))). apply resolve_just. }

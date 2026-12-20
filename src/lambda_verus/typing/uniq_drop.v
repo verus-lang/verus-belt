@@ -212,12 +212,12 @@ Section uniq_drop_borrow.
   Context `{!typeG Σ}.
 
   (** At an owned path, the leaf [OfTy ty] may become [DropBlocked ty α]. *)
-  Lemma lty_wf_plug_drop_blocked {𝔅 𝔄} `{!Sized 𝔅} (K: pctx 𝔅 𝔄) `{!PctxOwnedPath K} n
+  Lemma lty_wf_plug_drop_blocked {𝔅 𝔄} `{!Sized 𝔅} (K: pctx 𝔅 𝔄) `{!PctxOwnedPath K} (b: bool) n
       (ty: type 𝔅) α :
-    lty_wf (pctx_plug (POwn n K) (OfTy ty)) → lty_wf (pctx_plug (POwn n K) (DropBlocked ty α)).
+    lty_wf (pctx_plug (GPOwn b n K) (OfTy ty)) → lty_wf (pctx_plug (GPOwn b n K) (DropBlocked ty α)).
   Proof.
-    apply (lty_wf_plug_to (POwn n K) (OfTy ty)); [|done].
-    have [_ Hto] := pctx_movable_wf_to (POwn n K) ty (pctx_owned_movable (POwn n K) _).
+    apply (lty_wf_plug_to (GPOwn b n K) (OfTy ty)); [|done].
+    have [_ Hto] := pctx_movable_wf_to (GPOwn b n K) ty (pctx_owned_movable (GPOwn b n K) _).
     intros Hs. exact (Hto Hs).
   Qed.
 
@@ -230,34 +230,33 @@ Section uniq_drop_borrow.
       ([unblock_tctx_oplace_drop]). The unions of the path have no valid sibling of the hole's
       field ([PctxUExcl K]): the hole is reached by the exclusive access
       ([vroot_bacc_olft_m]), its bytes are in memory. *)
-  Lemma type_borrow_droppable_place_instr {𝔅 𝔄} `{!Sized 𝔅} E L I p n (K: pctx 𝔅 𝔄)
+  Lemma type_borrow_droppable_place_instr {𝔅 𝔄} `{!Sized 𝔅} E L I p (b: bool) n (K: pctx 𝔅 𝔄)
       `{!PctxOwnedPath K} `{!PctxUExcl K} α (ty: type 𝔅) :
-    typed_instr E L I +[p ◁ₗown{n} pctx_plug K (OfTy ty)] (&ᵘ (pctx_vptr (POwn n K) p))
+    typed_instr E L I +[p ◁ₗown{n} pctx_plug K (OfTy ty)] (&ᵘ (pctx_vptr (GPOwn b n K) p))
       (λ w, +[w ◁ᵥ &uniq_droppable{α} ty; p ◁ₗown{n} pctx_plug K (DropBlocked ty α)])
       (λ post '-[x], λ mask π, ∀ l, post -[(l, pctx_get K x.1.2); x] mask π).
   Proof.
     iIntros (tid post mask iκs [[x₀ ζm] []]) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [Tp _] Obs".
     iDestruct "Tp" as (v Hp) "Own".
-    iDestruct (vplace_own_open (POwn n K) (OfTy ty) x₀ ζm with "Own") as (Hwf D) "(#⧖ & ⧗p & Own)".
+    iDestruct (vplace_own_open (GPOwn b n K) (OfTy ty) x₀ ζm with "Own") as (Hwf D) "(#⧖ & ⧗p & Own)".
     have ? : PctxNoShr K by apply pctx_owned_noshr.
-    have HUx : PctxUExcl (POwn n K) by exact PctxUExcl0.
-    have HM : PctxMovable (POwn n K) by apply pctx_owned_movable; apply _.
-    have Hu : pctx_uend (POwn n K) = None by apply (pctx_gmovable_uend (POwn n K) true), HM.
-    have ? : PctxSwf K by apply (pctx_swf_of_wf_ns (POwn n K) (OfTy ty) (λ H, H) Hwf).
-    have Hwf' : lty_wf (pctx_plug (POwn n K) (DropBlocked ty α)).
+    have HUx : PctxUExcl (GPOwn b n K) by exact PctxUExcl0.
+    have HM : PctxMovable (GPOwn b n K) by apply pctx_owned_movable; apply _.
+    have Hu : pctx_uend (GPOwn b n K) = None by apply (pctx_gmovable_uend (GPOwn b n K) true), HM.
+    have ? : PctxSwf K by apply (pctx_swf_of_wf_ns (GPOwn b n K) (OfTy ty) (λ H, H) Hwf).
+    have Hwf' : lty_wf (pctx_plug (GPOwn b n K) (DropBlocked ty α)).
     { by apply lty_wf_plug_drop_blocked. }
-    have ? : Closed [] (pctx_vptr (POwn n K) p).
-    { apply pctx_vptr_closed. by eapply eval_path_closed. }
-    have Hdl : 1 ≤ pctx_dlev (POwn n K) by apply pctx_vroot_dlev.
+    have ? : Closed [] (pctx_vptr (GPOwn b n K) p).
+    { apply pctx_vptr_closed; [exact (pctx_pclosed_of_wf _ _ Hwf)|by eapply eval_path_closed]. }
+    have Hdl : 1 ≤ pctx_dlev (GPOwn b n K) by apply pctx_vroot_dlev.
     iDestruct (invctx_interp_gcells with "I") as "[#GC I]".
     rewrite /borrow_uniq. wp_bind (Seq Skip Skip). wp_bind Skip.
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [solve_ndisj|]. iIntros "£ _".
     wp_let. wp_let. wp_let. wp_let.
-    rewrite pctx_vptr_sized.
     (* The exclusive access to the leaf. *)
     iMod lc_zero as "£0".
-    iAssert (£(pctx_vacc_cred (POwn n K) D))%I with "[£0]" as "£a"; [by rewrite pctx_vacc_cred_own|].
-    iMod (vroot_bacc_olft_m true (POwn n K) (OfTy ty) _ x₀ ζm D tid v ⊤ True%I
+    iAssert (£(pctx_vacc_cred (GPOwn b n K) D))%I with "[£0]" as "£a"; [by rewrite /pctx_vacc_cred /= pctx_ulfts_owned|].
+    iMod (vroot_bacc_olft_m true (GPOwn b n K) (OfTy ty) _ x₀ ζm D tid v ⊤ True%I
       with "LFT PROPH UNIQ [] [//] £a Own")
       as (G' dh gh tπh bkh bss) "(% & G' & #G'G & -> & %Hdh & %Hagr & #(_ & %Hbk & _) & H & P & #UI & Cl)";
       [exact hole_xhook_excl|done|solve_ndisj|by rewrite prfn_pmeta_inl|solve_lshape| |
@@ -265,19 +264,19 @@ Section uniq_drop_borrow.
     { intros _ _. split; [done|]. left. split; [by apply sized|done]. }
     have -> : bkh = [] by apply Hbk.
     destruct Hdh as (Hdh & Hgh & Hin).
-    have Hm := pctx_hmode_le (POwn n K) 0.
-    iEval (rewrite (pctx_kind_owned (POwn n K)) //) in "H".
-    iEval (rewrite /pctx_vbcloser_gen (pctx_kind_owned (POwn n K)) //) in "Cl".
-    set mh := pctx_hmode (POwn n K) 0.
-    set y := pctx_get (POwn n K) x₀.
-    set lK := pctx_vloc (POwn n K) (lty_size (OfTy ty)) x₀.
-    iDestruct (pctx_vbptrs_valid (POwn n K) _ with "P") as %HlK; [apply sized|].
+    have Hm := pctx_hmode_le (GPOwn b n K) 0.
+    iEval (rewrite (pctx_kind_owned (GPOwn b n K)) //) in "H".
+    iEval (rewrite /pctx_vbcloser_gen (pctx_kind_owned (GPOwn b n K)) //) in "Cl".
+    set mh := pctx_hmode (GPOwn b n K) 0.
+    set y := pctx_get (GPOwn b n K) x₀.
+    set lK := pctx_vloc (GPOwn b n K) (lty_size (OfTy ty)) x₀.
+    iDestruct (pctx_vbptrs_valid (GPOwn b n K) _ with "P") as %HlK; [apply sized|].
     have HlK' : ty_vvalid ty lK y by rewrite ty_vvalid_sized ty_bsize_eq.
     iEval (cbn [hole_bown ltype_obownb lty_pat lty_rfn]) in "H".
     iDestruct "H" as (bπ Ht y' fbs -> Hb) "[Pt1 Gho1]".
     (* The address of the hole. *)
     iApply wp_fupd. iApply (wp_wand with "[P G']").
-    { iApply (wp_pctx_vbptrs ⊤ (POwn n K) (lty_size (OfTy ty)) G' x₀ bss p True%I with "[G'] P");
+    { iApply (wp_pctx_vbptrs_prog ⊤ (GPOwn b n K) (lty_size (OfTy ty)) G' x₀ bss p True%I false true with "[G'] P");
         [solve_ndisj|by eapply pctx_mok_of_wf|].
       iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->". by iFrame. }
     iIntros (w) "(-> & _ & G' & P)".
@@ -295,10 +294,10 @@ Section uniq_drop_borrow.
     iMod (llftl_borrow _ α (udrop_body ty γ lK y) with "LFT [Pt1]") as "[Bor Inh]";
       [solve_ndisj|by iRight|].
     (* The drop-blocked leaf. *)
-    iMod ("Cl" $! (DropBlocked ty α) (lty_rfn (DropBlocked ty α) y ζm (pctx_vpath (POwn n K)))
+    iMod ("Cl" $! (DropBlocked ty α) (lty_rfn (DropBlocked ty α) y ζm (pctx_vpath (GPOwn b n K)))
       dh gh D [] 1%Qp True%I None tπh
       with "[%] [%] [%] [%] [%] [%] [%] [%] [%] [%] [] [] ⧖ G' P [] [£1 Inh]") as "(Own & _ & _)".
-    { by apply lty_hok_hole_of_wf, (lty_wf_plug (POwn n K) _ Hwf'). }
+    { by apply lty_hok_hole_of_wf, (lty_wf_plug (GPOwn b n K) _ Hwf'). }
     { done. }
     { done. }
     { intros ??. by rewrite app_nil_r. }
@@ -328,8 +327,8 @@ Section uniq_drop_borrow.
       destruct D as [|D']; [lia|]. iSplit; [done|]. iSplitR "Gho1"; [|by iNext].
       iExists γ. iFrame. }
     iSplit; [|done]. rewrite /tctx_elt_interp. iExists _. iSplit; [done|].
-    iApply (vplace_own_close (POwn n K) (DropBlocked ty α) with "⧖ [⧗p]"); [done| |done].
-    by rewrite (lty_vnrc_plug_eq (POwn n K) (OfTy ty) (DropBlocked ty α)).
+    iApply (vplace_own_close (GPOwn b n K) (DropBlocked ty α) with "⧖ [⧗p]"); [done| |done].
+    by rewrite (lty_vnrc_plug_eq (GPOwn b n K) (OfTy ty) (DropBlocked ty α)).
   Qed.
 
   (** The droppable borrow of the box at the hole of an owned path [K] (sums allowed) whose
@@ -340,11 +339,11 @@ Section uniq_drop_borrow.
       keeps its type). The unions of the path have no valid sibling of the hole's field
       ([PctxUExcl K]): the hole is reached by the exclusive access ([vroot_bacc_olft_m]), its
       pointer bytes are in memory. *)
-  Lemma type_borrow_droppable_box_instr {𝔅 𝔄} `{!Sized 𝔅} E L I p n (K: pctx (boxₛ 𝔅) 𝔄)
+  Lemma type_borrow_droppable_box_instr {𝔅 𝔄} `{!Sized 𝔅} E L I p (b: bool) n (K: pctx (boxₛ 𝔅) 𝔄)
       `{!PctxOwnedPath K} `{!PctxUExcl K} α m (t: type 𝔅) :
     m = syn_bsize 𝔅 →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (OwnPtrLty m (Moved t))]
-      (&ᵘ (pctx_vptr (POwn n K) p))
+      (&ᵘ (pctx_vptr (GPOwn b n K) p))
       (λ w, +[w ◁ᵥ &uniq_droppable{α} (box_ty (uninit (syn_ulm 𝔅)));
               p ◁ₗown{n} pctx_plug K (DropBlocked (own_ty m t) α)])
       (λ post '-[x], λ mask π, ∀ y, post -[y; x] mask π).
@@ -355,31 +354,30 @@ Section uniq_drop_borrow.
       rewrite /Sized /syn_sized Hm' lm_sized_uninit_meta. apply sized. }
     iIntros (tid post mask iκs [[x₀ ζm] []]) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [Tp _] Obs".
     iDestruct "Tp" as (v Hp) "Own".
-    iDestruct (vplace_own_open (POwn n K) (OwnPtrLty (syn_bsize 𝔅) (Moved t)) x₀ ζm with "Own")
+    iDestruct (vplace_own_open (GPOwn b n K) (OwnPtrLty (syn_bsize 𝔅) (Moved t)) x₀ ζm with "Own")
       as (Hwf D) "(#⧖ & ⧗p & Own)".
     have ? : PctxNoShr K by apply pctx_owned_noshr.
-    have HUx : PctxUExcl (POwn n K) by exact PctxUExcl0.
-    have HM : PctxMovable (POwn n K) by apply pctx_owned_movable; apply _.
-    have Hu : pctx_uend (POwn n K) = None by apply (pctx_gmovable_uend (POwn n K) true), HM.
-    have ? : PctxSwf K by apply (pctx_swf_of_wf_ns (POwn n K) (OwnPtrLty (syn_bsize 𝔅) (Moved t))
+    have HUx : PctxUExcl (GPOwn b n K) by exact PctxUExcl0.
+    have HM : PctxMovable (GPOwn b n K) by apply pctx_owned_movable; apply _.
+    have Hu : pctx_uend (GPOwn b n K) = None by apply (pctx_gmovable_uend (GPOwn b n K) true), HM.
+    have ? : PctxSwf K by apply (pctx_swf_of_wf_ns (GPOwn b n K) (OwnPtrLty (syn_bsize 𝔅) (Moved t))
       (λ H, H) Hwf).
-    have Hwf0 : lty_wf (pctx_plug (POwn n K) (OfTy (own_ty (syn_bsize 𝔅) t))).
-    { apply (lty_wf_plug_to (POwn n K) (OwnPtrLty (syn_bsize 𝔅) (Moved t))); [|done|done].
+    have Hwf0 : lty_wf (pctx_plug (GPOwn b n K) (OfTy (own_ty (syn_bsize 𝔅) t))).
+    { apply (lty_wf_plug_to (GPOwn b n K) (OwnPtrLty (syn_bsize 𝔅) (Moved t))); [|done|done].
       apply lty_wf_to_all=> s. apply lty_wfg_fold_ofty; [by intros []|done]. }
-    have Hwf' : lty_wf (pctx_plug (POwn n K) (DropBlocked (own_ty (syn_bsize 𝔅) t) α)).
+    have Hwf' : lty_wf (pctx_plug (GPOwn b n K) (DropBlocked (own_ty (syn_bsize 𝔅) t) α)).
     { by apply lty_wf_plug_drop_blocked. }
-    have ? : Closed [] (pctx_vptr (POwn n K) p).
-    { apply pctx_vptr_closed. by eapply eval_path_closed. }
-    have Hdl : 1 ≤ pctx_dlev (POwn n K) by apply pctx_vroot_dlev.
+    have ? : Closed [] (pctx_vptr (GPOwn b n K) p).
+    { apply pctx_vptr_closed; [exact (pctx_pclosed_of_wf _ _ Hwf)|by eapply eval_path_closed]. }
+    have Hdl : 1 ≤ pctx_dlev (GPOwn b n K) by apply pctx_vroot_dlev.
     iDestruct (invctx_interp_gcells with "I") as "[#GC I]".
     rewrite /borrow_uniq. wp_bind (Seq Skip Skip). wp_bind Skip.
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [solve_ndisj|]. iIntros "£ #⧖S".
     wp_let. wp_let. wp_let. wp_let.
-    rewrite pctx_vptr_sized.
     (* The exclusive access to the box. *)
     iMod lc_zero as "£0".
-    iAssert (£(pctx_vacc_cred (POwn n K) D))%I with "[£0]" as "£a"; [by rewrite pctx_vacc_cred_own|].
-    iMod (vroot_bacc_olft_m true (POwn n K) (OwnPtrLty (syn_bsize 𝔅) (Moved t)) _ x₀ ζm D tid v ⊤
+    iAssert (£(pctx_vacc_cred (GPOwn b n K) D))%I with "[£0]" as "£a"; [by rewrite /pctx_vacc_cred /= pctx_ulfts_owned|].
+    iMod (vroot_bacc_olft_m true (GPOwn b n K) (OwnPtrLty (syn_bsize 𝔅) (Moved t)) _ x₀ ζm D tid v ⊤
       True%I with "LFT PROPH UNIQ [] [//] £a Own")
       as (G' dh gh tπh bkh bss) "(% & G' & #G'G & -> & %Hdh & %Hagr & #(_ & %Hbk & _) & H & P & #UI & Cl)";
       [exact hole_xhook_excl|done|solve_ndisj|done|solve_lshape| |
@@ -387,21 +385,21 @@ Section uniq_drop_borrow.
     { intros _ _. split; [done|]. left. split; [apply sized|done]. }
     have -> : bkh = [] by apply Hbk.
     destruct Hdh as (Hdh & Hgh & Hin).
-    have Hm := pctx_hmode_le (POwn n K) 0.
-    iEval (rewrite (pctx_kind_owned (POwn n K)) //) in "H".
-    iEval (rewrite /pctx_vbcloser_gen (pctx_kind_owned (POwn n K)) //) in "Cl".
-    set mh := pctx_hmode (POwn n K) 0.
+    have Hm := pctx_hmode_le (GPOwn b n K) 0.
+    iEval (rewrite (pctx_kind_owned (GPOwn b n K)) //) in "H".
+    iEval (rewrite /pctx_vbcloser_gen (pctx_kind_owned (GPOwn b n K)) //) in "Cl".
+    set mh := pctx_hmode (GPOwn b n K) 0.
     set y := pctx_get K x₀.2.
-    set lK := pctx_vloc (POwn n K) (lty_size (OwnPtrLty (syn_bsize 𝔅) (Moved t))) x₀.
-    iDestruct (pctx_vbptrs_valid (POwn n K) _ with "P") as %HlK0; [apply sized|].
+    set lK := pctx_vloc (GPOwn b n K) (lty_size (OwnPtrLty (syn_bsize 𝔅) (Moved t))) x₀.
+    iDestruct (pctx_vbptrs_valid (GPOwn b n K) _ with "P") as %HlK0; [apply sized|].
     destruct y as [[l' bsy] y2] eqn:Hy.
     iEval (cbn [hole_bown ltype_obownb lty_pat lty_rfn fst snd own_bnodeb]) in "H".
     iDestruct "H" as (tπ') "((%bp & %Htπ & Pt & %Hpv & %Halp) & %Hok & #Vp & %Hd0 & Fr' & %Hbt & _ & L2)".
     rewrite /moved_bleafb. iDestruct "L2" as (bs fbs' Htπ' Hw') "([Hbs %Hlbs] & %Hal' & _)". cbn [bkmt] in *.
     (* The address of the hole. *)
     iApply wp_fupd. iApply (wp_wand with "[P G']").
-    { iApply (wp_pctx_vbptrs ⊤ (POwn n K) (lty_size (OwnPtrLty (syn_bsize 𝔅) (Moved t))) G' x₀ bss
-        p True%I with "[G'] P"); [solve_ndisj|by eapply pctx_mok_of_wf|].
+    { iApply (wp_pctx_vbptrs_prog ⊤ (GPOwn b n K) (lty_size (OwnPtrLty (syn_bsize 𝔅) (Moved t))) G' x₀ bss
+        p True%I false true with "[G'] P"); [solve_ndisj|by eapply pctx_mok_of_wf|].
       iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->". by iFrame. }
     iIntros (w) "(-> & _ & G' & P)".
     (* The freeable token of the pointee. *)
@@ -445,10 +443,10 @@ Section uniq_drop_borrow.
     { rewrite /syn_bsize /= lm_kind_uninit_meta. by rewrite syn_kind_meta. }
     (* The drop-blocked leaf, at the tree of the pointer bytes. *)
     iMod ("Cl" $! (DropBlocked (own_ty (syn_bsize 𝔅) t) α)
-      (lty_rfn (DropBlocked (own_ty (syn_bsize 𝔅) t) α) ((l', bsy), y2) ζm (pctx_vpath (POwn n K)))
+      (lty_rfn (DropBlocked (own_ty (syn_bsize 𝔅) t) α) ((l', bsy), y2) ζm (pctx_vpath (GPOwn b n K)))
       dh gh D [] 1%Qp True%I None (λ _, bt_leaf (inr <$> bp))
       with "[%] [%] [%] [%] [%] [%] [%] [%] [%] [%] [] [] ⧖ G' P [] [£1 Inh]") as "(Own & _ & _)".
-    { by apply lty_hok_hole_of_wf, (lty_wf_plug (POwn n K) _ Hwf'). }
+    { by apply lty_hok_hole_of_wf, (lty_wf_plug (GPOwn b n K) _ Hwf'). }
     { done. }
     { done. }
     { intros ζl _. apply prfn_rsv_in. }
@@ -504,10 +502,10 @@ Section uniq_drop_borrow.
         rewrite (_: syn_align _ = syn_align 𝔅); [done|].
         by rewrite /syn_align /syn_mty /𝔅' /lm /= lm_mty_align_uninit_meta. }
     iSplit; [|done]. rewrite /tctx_elt_interp. iExists _. iSplit; [done|].
-    iApply (vplace_own_close (POwn n K) (DropBlocked (own_ty (syn_bsize 𝔅) t) α) with "⧖ [⧗p]");
+    iApply (vplace_own_close (GPOwn b n K) (DropBlocked (own_ty (syn_bsize 𝔅) t) α) with "⧖ [⧗p]");
       [done| |].
-    { by rewrite (lty_vnrc_plug_eq (POwn n K) (OwnPtrLty (syn_bsize 𝔅) (Moved t))
+    { by rewrite (lty_vnrc_plug_eq (GPOwn b n K) (OwnPtrLty (syn_bsize 𝔅) (Moved t))
       (DropBlocked (own_ty (syn_bsize 𝔅) t) α)). }
-    rewrite (_: pctx_get (POwn n K) x₀ = (l', bsy, y2)); [done|exact Hy].
+    rewrite (_: pctx_get (GPOwn b n K) x₀ = (l', bsy, y2)); [done|exact Hy].
   Qed.
 End uniq_drop_borrow.

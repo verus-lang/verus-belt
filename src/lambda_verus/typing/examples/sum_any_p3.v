@@ -54,14 +54,20 @@ Section sum_any_joins.
 
   (* [jump_sig], leaving the rest of the context unresolved ([resolve_tctx_just]). *)
 
-  Local Ltac ex_closed := rewrite /Closed /=; repeat (apply andb_True; split); try done;
+  Local Ltac ex_closed := first [solve_closed_pe | rewrite /Closed /=; repeat (apply andb_True; split); try done;
     apply is_closed_nil_weaken; first [apply pctx_expr_closed, is_closed_of_val
-      |apply pctx_vptr_closed, is_closed_of_val|apply is_closed_of_val].
+      |apply pctx_vptr_closed, is_closed_of_val|apply is_closed_of_val]].
 
+  (* The fields [Left.0] and [Right.1] of the local [e] (at [vx]): their contexts and their
+     places. *)
   Local Definition K0 n : pctx (intₛ i32) (boxₛ (enumₛ EL El)) :=
-    POwn n (PSum EL tyl 0%fin w0 (PField TL +[] PHole +[OfTy boxt])).
+    PLocal n (PSum EL tyl 0%fin w0 (PField TL +[] PHole +[OfTy boxt])).
   Local Definition K1 n : pctx (intₛ i32) (boxₛ (enumₛ EL El)) :=
-    POwn n (PSum EL tyl 1%fin w1 (PField UL +[OfTy boxt] PHole +[])).
+    PLocal n (PSum EL tyl 1%fin w1 (PField UL +[OfTy boxt] PHole +[])).
+  Local Definition T0l : syn_typel := [intₛ i32; boxₛ (intₛ i32)].
+  Local Definition T1l : syn_typel := [boxₛ (intₛ i32); intₛ i32].
+  Local Notation e_l0 vx := ((PEAt vx) .as[0] .[enum_off EL El 0] .[struct_off TL T0l 0]).
+  Local Notation e_r1 vx := ((PEAt vx) .as[1] .[enum_off EL El 1] .[struct_off UL T1l 1]).
 
   (** The states of [e] after the arms: [Left.0] moved out at variant [Left], [Right.1] at
       [Right]. *)
@@ -126,9 +132,9 @@ Section sum_any_joins.
   *)
   Definition move_join_drop (m: mty) (n: nat) (kn ku vx: val) : expr := (
     letcont: "k" [] := elaborated_drop tree vx kn ku in
-    case: GetDiscr m (pctx_expr (PHole (𝔅:=enumₛ EL El)) vx) of
-      [ let: "x" := !ᵐ{ty_mty i32t} (pctx_vexpr (K0 n) vx) in jump: "k" [];
-        let: "y" := !ᵐ{ty_mty i32t} (pctx_vexpr (K1 n) vx) in jump: "k" [] ])%E.
+    case: GetDiscr m (pe_addr (PEAt vx)) of
+      [ let: "x" := !ᵐ{ty_mty i32t} (pe_addr (e_l0 vx)) in jump: "k" [];
+        let: "y" := !ᵐ{ty_mty i32t} (pe_addr (e_r1 vx)) in jump: "k" [] ])%E.
 
   Lemma move_join_drop_type ϝ n (kn ku vx: val) :
     let I := InvCtx [] ϝ AtomicClosed in
@@ -150,28 +156,26 @@ Section sum_any_joins.
        CSig [ϝ ⊑ₗ []] I (λ _: vec val 0, +[vx ◁ₗown{n} SumLty EL tyl 1%fin (lts +!! 1%fin)])
          (λ (post: pred' (~~ unitₛ)) _, λ mask π, post tt mask π)]).
     all: try (apply is_closed_nil_weaken; exact Hc).
-    all: try (rewrite /Closed /=; repeat (apply andb_True; split); try done;
-      apply is_closed_nil_weaken; first [apply pctx_expr_closed, is_closed_of_val
-        |apply pctx_vexpr_closed, is_closed_of_val|apply is_closed_of_val]).
+    all: try solve_closed_pe.
     2: { simpl. iSplit; [|iSplit; [|done]]; iIntros (k v); inv_vec v;
         change (subst_v [] [#] ?e) with e; rewrite /subst' is_closed_nil_subst; try exact Hc;
         iApply move_join_drop_body. }
-    iIntros (k). simpl_subst. rewrite Hm.
+    iIntros (k). pe_simpl_subst. rewrite Hm.
     tyapply typed_body_impl; last first.
-    { iApply (type_case_vplace_deep _ _ _ _ vx (POwn n PHole) tyl +[] _ _ -[_; _]);
+    { iApply (type_case_vplace_deep _ _ _ _ vx (PLocal n PHole) tyl +[] _ _ -[_; _]);
         [simpl; solve_typing|].
     iSplitL; [|iSplitL; [|done]].
     - (* Left((x, _)): x moved out *)
       tyapply typed_body_tctx_incl.
       { apply (tctx_unfold_oplace_struct _ _ vx n TL (PSum EL tyl 0%fin w0 PHole) +[i32t; boxt]). }
       tylet (apply (type_move_place_instr _ _ _ vx (K0 n) i32t); solve_typing).
-      iIntros (vx0). simpl_subst.
+      iIntros (vx0). pe_simpl_subst.
       jump_sig 0%nat with apply resolve_tctx_just.
     - (* Right((_, y)): y moved out *)
       tyapply typed_body_tctx_incl.
       { apply (tctx_unfold_oplace_struct _ _ vx n UL (PSum EL tyl 1%fin w1 PHole) +[boxt; i32t]). }
       tylet (apply (type_move_place_instr _ _ _ vx (K1 n) i32t); solve_typing).
-      iIntros (vy). simpl_subst.
+      iIntros (vy). pe_simpl_subst.
       jump_sig 1%nat with apply resolve_tctx_just. }
     intros post [[[[l bs] x0] ζm] []] mask π Hπ. by destruct x0 as [a|[a|[]]].
   Qed.
@@ -185,9 +189,9 @@ Section sum_any_joins.
   Definition borrow_join_unblock (m: mty) (n: nat) (kn vx: val) : expr := (
     Newlft;;
     letcont: "k" ["x"] := Skip;; Endlft;; jump: kn [] in
-    case: GetDiscr m (pctx_expr (PHole (𝔅:=enumₛ EL El)) vx) of
-      [ let: "x" := &ᵘ (pctx_vptr (K0 n) vx) in jump: "k" ["x"];
-        let: "x" := &ᵘ (pctx_vptr (K1 n) vx) in jump: "k" ["x"] ])%E.
+    case: GetDiscr m (pe_addr (PEAt vx)) of
+      [ let: "x" := &ᵘ (pe_ptr (e_l0 vx)) in jump: "k" ["x"];
+        let: "x" := &ᵘ (pe_ptr (e_r1 vx)) in jump: "k" ["x"] ])%E.
 
   Lemma borrow_join_unblock_type ϝ n (kn vx: val) :
     let I := InvCtx [] ϝ AtomicClosed in
@@ -198,7 +202,7 @@ Section sum_any_joins.
   Proof.
     intros I T'. rewrite /borrow_join_unblock.
     remember (syn_mty (enumₛ EL El)) as m eqn:Hm.
-    tyapply (type_newlft []). { ex_closed. }
+    tyapply (type_newlft []).
     iIntros (κ).
     iApply (type_cont_norec_multi [BNamed "x"]
       [CSig [κ ⊑ₗ []; ϝ ⊑ₗ []] I
@@ -212,7 +216,7 @@ Section sum_any_joins.
     all: try ex_closed.
     2: { simpl. iSplit; [|iSplit; [|done]].
       - (* Left: Left.0 is unblocked *)
-        iIntros (k v). inv_vec v=> vr. simpl_subst.
+        iIntros (k v). inv_vec v=> vr. pe_simpl_subst.
         tyapply typed_body_impl; last first.
         { tyseq (apply (type_resolve_val_instr vr (&uniq{κ} i32t)); apply uniq_bor.uniq_resolve;
             solve_typing).
@@ -227,7 +231,7 @@ Section sum_any_joins.
           ty_jump_ret. }
         intros post [? [? []]] mask π Hπ _ [? []] _. exact Hπ.
       - (* Right: Right.1 is unblocked *)
-        iIntros (k v). inv_vec v=> vr. simpl_subst.
+        iIntros (k v). inv_vec v=> vr. pe_simpl_subst.
         tyapply typed_body_impl; last first.
         { tyseq (apply (type_resolve_val_instr vr (&uniq{κ} i32t)); apply uniq_bor.uniq_resolve;
             solve_typing).
@@ -241,22 +245,22 @@ Section sum_any_joins.
               |apply (tctx_fold_oplace_sum _ _ vx n PHole tyl 1%fin)]. }
           ty_jump_ret. }
         intros post [? [? []]] mask π Hπ _ [? []] _. exact Hπ. }
-    iIntros (k). simpl_subst. rewrite Hm.
+    iIntros (k). pe_simpl_subst. rewrite Hm.
     tyapply typed_body_impl; last first.
-    { iApply (type_case_vplace_deep _ _ _ _ vx (POwn n PHole) tyl +[] _ _ -[_; _]);
+    { iApply (type_case_vplace_deep _ _ _ _ vx (PLocal n PHole) tyl +[] _ _ -[_; _]);
         [simpl; solve_typing|].
     iSplitL; [|iSplitL; [|done]].
     - (* Left((ref mut x, _)) *)
       tyapply typed_body_tctx_incl.
       { apply (tctx_unfold_oplace_struct _ _ vx n TL (PSum EL tyl 0%fin w0 PHole) +[i32t; boxt]). }
       tylet (apply (type_borrow_place_instr _ _ _ vx (K0 n) κ i32t); [done|solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       jump_sig 0%nat.
     - (* Right((_, ref mut x)) *)
       tyapply typed_body_tctx_incl.
       { apply (tctx_unfold_oplace_struct _ _ vx n UL (PSum EL tyl 1%fin w1 PHole) +[boxt; i32t]). }
       tylet (apply (type_borrow_place_instr _ _ _ vx (K1 n) κ i32t); [done|solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       jump_sig 1%nat. }
     intros post [[[[l bs] x0] ζm] []] mask π Hπ.
     destruct x0 as [a|[a|[]]]; rewrite /trans_upper /trans_tail /=; intros; done.
@@ -270,8 +274,8 @@ Section sum_any_joins.
   Definition borrow_skip_join (m: mty) (n: nat) (kn vx: val) : expr := (
     Newlft;;
     letcont: "k" [] := Endlft;; jump: kn [] in
-    case: GetDiscr m (pctx_expr (PHole (𝔅:=enumₛ EL El)) vx) of
-      [ let: "x" := &ᵘ (pctx_vptr (K0 n) vx) in jump: "k" [];
+    case: GetDiscr m (pe_addr (PEAt vx)) of
+      [ let: "x" := &ᵘ (pe_ptr (e_l0 vx)) in jump: "k" [];
         skips 1 Skip;; jump: "k" [] ])%E.
 
   Lemma borrow_skip_join_type ϝ n (kn vx: val) :
@@ -283,7 +287,7 @@ Section sum_any_joins.
   Proof.
     intros I T'. rewrite /borrow_skip_join.
     remember (syn_mty (enumₛ EL El)) as m eqn:Hm.
-    tyapply (type_newlft []). { ex_closed. }
+    tyapply (type_newlft []).
     iIntros (κ).
     iApply (type_cont_norec_multi []
       [CSig [κ ⊑ₗ []; ϝ ⊑ₗ []] I
@@ -295,7 +299,7 @@ Section sum_any_joins.
     all: try ex_closed.
     2: { simpl. iSplit; [|iSplit; [|done]].
       - (* Left: Left.0 is unblocked *)
-        iIntros (k v). inv_vec v. simpl_subst.
+        iIntros (k v). inv_vec v. pe_simpl_subst.
         tyapply typed_body_impl; last first.
         { tyapply (type_endlft _ _ _ _ κ). { solve_typing. }
           { apply (unblock_tctx_oplace vx n κ
@@ -308,24 +312,24 @@ Section sum_any_joins.
           ty_jump_ret. }
         intros post [? []] mask π Hπ [? []] _. exact Hπ.
       - (* Right: nothing is blocked *)
-        iIntros (k v). inv_vec v. simpl_subst.
+        iIntros (k v). inv_vec v. pe_simpl_subst.
         tyapply typed_body_impl; last first.
         { tyapply (type_endlft _ _ _ _ κ). { solve_typing. } { apply unblock_tctx_just. }
           ty_jump_ret. }
         intros post [? []] mask π Hπ [? []] _. exact Hπ. }
-    iIntros (k). simpl_subst. rewrite Hm.
+    iIntros (k). pe_simpl_subst. rewrite Hm.
     tyapply typed_body_impl; last first.
-    { iApply (type_case_vplace_deep _ _ _ _ vx (POwn n PHole) tyl +[] _ _ -[_; _]);
+    { iApply (type_case_vplace_deep _ _ _ _ vx (PLocal n PHole) tyl +[] _ _ -[_; _]);
         [simpl; solve_typing|].
     iSplitL; [|iSplitL; [|done]].
     - (* Left((ref mut x, _)) *)
       tyapply typed_body_tctx_incl.
       { apply (tctx_unfold_oplace_struct _ _ vx n TL (PSum EL tyl 0%fin w0 PHole) +[i32t; boxt]). }
       tylet (apply (type_borrow_place_instr _ _ _ vx (K0 n) κ i32t); [done|solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       jump_sig 0%nat with apply resolve_tctx_just.
     - (* Right(_): e folded back *)
-      simpl. tyseq (apply (type_fold_vplace_sum_deep_instr (EL:=EL) _ _ _ vx (POwn n PHole) tyl 1%fin);
+      simpl. tyseq (apply (type_fold_vplace_sum_deep_instr (EL:=EL) _ _ _ vx (PLocal n PHole) tyl 1%fin);
         solve_typing).
       jump_sig 1%nat. }
     intros post [[[[l bs] x0] ζm] []] mask π Hπ.

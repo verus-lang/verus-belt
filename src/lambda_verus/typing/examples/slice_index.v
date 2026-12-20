@@ -12,8 +12,8 @@ viewed as a slice ([type_unfold_vplace_asslice_instr] at [K := POwn 12 PHole]), 
 ([type_vplace_asslice_split_path_instr]), its right part split at [1]
 ([type_vplace_asslice_split_const_instr]), and the left part of that, a slice of one element,
 viewed as an array of one element ([type_vplace_asslice_subslice_to_array_instr]). The element is then the hole of the context [Kel]
-(through [PAsSlice], [PConcatR], [PConcatL] and [PElem]), at the address
-[x +ₗ i * #4] ([pctx_vexpr]), read and written with the generic place rules
+(through [PAsSlice], [PConcatR], [PConcatL] and [PElem]), at the place
+[elem x i] ([pctx_vexpr], [pe_addr]), read and written with the generic place rules
 ([type_read_place_instr], [type_write_place_instr]). The place is then folded back in
 reverse order. *)
 
@@ -33,9 +33,14 @@ Section slice_index.
   Notation Kel vi := (POwn 12 (PAsSlice 3 i32t (PConcatR (SliceLty i32t)
     (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty i32t) (ConstLength 1)) (VariableLength (of_val vi))))).
 
-  Lemma Kel_vexpr (vx vi: val) :
-    pctx_vexpr (Kel vi) vx = (vx +ₗ vi * #(syn_bsize i32ₛ))%E.
-  Proof. by rewrite /= eval_path_of_val. Qed.
+  (** The place [r[i]] of a slice place [r]: the first element of [r[i..]]. *)
+  Notation elem_at r i := (PEElem (PESubL (ConstLength 1)
+    (PESubR (VariableLength i) (syn_bsize i32ₛ) r))).
+  (** The place [x[i]]: the referent of the box [x], as a slice, at the index [i]. *)
+  Notation elem x i := (elem_at (PEUnsize 3 ((PEVal x) .*{Aₛ})) i).
+
+  Lemma Kel_vexpr (vx vi: val) : pctx_vexpr (Kel vi) vx = pe_addr (elem vx vi).
+  Proof. done. Qed.
 
   (*
   ```
@@ -49,8 +54,8 @@ Section slice_index.
   *)
   Definition replace_at : expr := (
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;     (* its element i *)
-    let: "r" := !ᶜ{MInt i32} ("x" +ₗ "i" * #(syn_bsize i32ₛ)) in    (* let r = x[i] *)
-    ("x" +ₗ "i" * #(syn_bsize i32ₛ)) <-{MInt i32} "v";;              (* x[i] = v *)
+    let: "r" := !ᶜ{MInt i32} (pe_addr (elem "x" "i")) in    (* let r = x[i] *)
+    pe_addr (elem "x" "i") <-{MInt i32} "v";;              (* x[i] = v *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;     (* fold the array place *)
     jump: "return" ["x"; "r"])%E.
 
@@ -67,7 +72,7 @@ Section slice_index.
           post -[((l, fb), parray_set 3 a (<[Z.to_nat i := v]> (array_to_list a)));
                  array_to_list a !!! Z.to_nat i] mask π)%type).
   Proof.
-    rewrite /replace_at. simpl_subst.
+    rewrite /replace_at. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* x as an owned place; its element i *)
       tyapply typed_body_tctx_incl.
@@ -80,14 +85,14 @@ Section slice_index.
           [done|solve_typing]).
       tyseq (apply (type_vplace_asslice_subslice_to_array_instr _ _ _ vx 3 (POwn 12 PHole) (Ks2 vi) i32t 1);
           [done|solve_typing]).
-      simpl.
+      cbn [pctx_plug happ].
       (* let r = x[i] *)
       tyapply type_let.
       { rewrite -Kel_vexpr.
         apply (type_read_place_instr _ _ _ vx (Kel vi) (OfTy i32t) i32t static);
           [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* x[i] = v *)
       tyapply type_seq.
       { rewrite -Kel_vexpr.
@@ -123,8 +128,8 @@ Section slice_index.
   [ShrLty (SliceLty i32t) α] ([tctx_ty_to_vplace], [tctx_vplace_unfold_shr],
   [tctx_change_vplace_shr]); the view is split at [i] ([tctx_vplace_shr_split_path]), its
   right part at [1], and the left part of that is an array of one element. The element is
-  the hole of [Kshr] below the shared reference at the root, at the address
-  [Proj 0 s +ₗ i * #4] ([pctx_vexpr] of a fat root), read with the generic place read rule;
+  the hole of [Kshr] below the shared reference at the root, at the place
+  [shr_elem s i] ([pctx_vexpr] of a fat root), read with the generic place read rule;
   the view is then folded back and dropped. *)
 
   (** The element [s[i]] of the view of a shared slice [s]. *)
@@ -132,9 +137,10 @@ Section slice_index.
     (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty i32t) (ConstLength 1))
     (VariableLength (of_val vi)))).
 
-  Lemma Kshr_vexpr α (vs vi: val) :
-    pctx_vexpr (Kshr α vi) vs = (Proj 0 vs +ₗ vi * #(syn_bsize i32ₛ))%E.
-  Proof. by rewrite /= eval_path_of_val. Qed.
+  Notation shr_elem s i := (elem_at ((PEVal s) .*{sliceₛ i32ₛ}) i).
+
+  Lemma Kshr_vexpr α (vs vi: val) : pctx_vexpr (Kshr α vi) vs = pe_addr (shr_elem vs vi).
+  Proof. done. Qed.
 
   (*
   ```
@@ -143,7 +149,7 @@ Section slice_index.
   *)
   Definition get_at : expr := (
     let: "s" := MkTuple ["a"; MLit (VInt 3)] in                         (* a as &[i32] *)
-    let: "r" := !ᶜ{MInt i32} (Proj 0 "s" +ₗ "i" * #(syn_bsize i32ₛ)) in  (* s[i] *)
+    let: "r" := !ᶜ{MInt i32} (pe_addr (shr_elem "s" "i")) in  (* s[i] *)
     jump: "return" ["r"])%E.
 
   Definition ret_z : predl_trans' [i32ₛ] i32ₛ := λ post '-[z], post z.
@@ -156,11 +162,11 @@ Section slice_index.
         (λ post '-[(_, a); i], λ mask π,
           ((i < 3)%Z ∧ post (array_to_list a !!! Z.to_nat i) mask π : Prop)).
   Proof.
-    rewrite /get_at. simpl_subst.
+    rewrite /get_at. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* a as &[i32] *)
       tylet (apply (type_unsize_shr_instr α 3 i32t)).
-      iIntros (vs). simpl_subst.
+      iIntros (vs). pe_simpl_subst.
       (* s as a view; its element i *)
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [eapply (tctx_incl_frame_r +[_] +[_]); apply tctx_ty_to_vplace|].
@@ -179,14 +185,14 @@ Section slice_index.
         apply (tctx_vplace_shr_subslice_to_array _ _ _ _
           (PConcatR (SliceLty i32t) (PConcatL PHole (SliceLty i32t) (ConstLength 1))
             (VariableLength (of_val vi))) i32t 1). }
-      simpl.
+      cbn [pctx_plug happ].
       (* s[i] *)
       tyapply type_let.
       { rewrite -(Kshr_vexpr α).
         apply (type_read_place_instr _ _ _ vs (Kshr α vi) (OfTy i32t) i32t static);
           [done|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* fold the view back, return s[i] *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]).
@@ -215,7 +221,7 @@ Section slice_index.
   ([type_uniq_to_vplace_instr]), whose referent is unfolded into its slice place below the
   borrow ([type_unfold_vplace_asslice_instr]), split at [i], then at [1], and whose part
   [x[i..i+1]] is an array of one element (the rules below a unique borrow of
-  [place_slice_uniq.v]). The element is the hole of [Kuniq], at [b +ₗ i * #4], read and
+  [place_slice_uniq.v]). The element is the hole of [Kuniq], at [uniq_elem b i], read and
   written with the generic place rules; the place is folded back, and the borrow is
   returned. *)
 
@@ -223,9 +229,10 @@ Section slice_index.
     (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty i32t) (ConstLength 1))
     (VariableLength (of_val vi))))).
 
-  Lemma Kuniq_vexpr κ (vb vi: val) :
-    pctx_vexpr (Kuniq κ vi) vb = (vb +ₗ vi * #(syn_bsize i32ₛ))%E.
-  Proof. by rewrite /= eval_path_of_val. Qed.
+  Notation uniq_elem b i := (elem_at (PEUnsize 3 ((PEVal b) .*{Aₛ})) i).
+
+  Lemma Kuniq_vexpr κ (vb vi: val) : pctx_vexpr (Kuniq κ vi) vb = pe_addr (uniq_elem vb vi).
+  Proof. done. Qed.
 
   (*
   ```
@@ -238,8 +245,8 @@ Section slice_index.
     Skip;;                                                         (* b as a place *)
     Seq Skip Skip;;                                                (* *b as a slice place *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;                (* its element i *)
-    let: "r" := !ᶜ{MInt i32} ("b" +ₗ "i" * #(syn_bsize i32ₛ)) in    (* let r = b[i] *)
-    ("b" +ₗ "i" * #(syn_bsize i32ₛ)) <-{MInt i32} "v";;              (* b[i] = v *)
+    let: "r" := !ᶜ{MInt i32} (pe_addr (uniq_elem "b" "i")) in    (* let r = b[i] *)
+    pe_addr (uniq_elem "b" "i") <-{MInt i32} "v";;              (* b[i] = v *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;; (* fold back *)
     jump: "return" ["b"; "r"])%E.
 
@@ -258,7 +265,7 @@ Section slice_index.
           uniq_bor_future (𝔄:=Aₛ) m π = uniq_bor_future r π →
           post -[r; array_to_list (uniq_bor_current (𝔄:=Aₛ) m) !!! Z.to_nat i] mask π)%type).
   Proof.
-    rewrite /replace_at_mut. simpl_subst.
+    rewrite /replace_at_mut. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vb κ At). }
       { solve_typing. } { reflexivity. }
@@ -277,7 +284,7 @@ Section slice_index.
         apply (type_read_place_instr _ _ _ vb (Kuniq κ vi) (OfTy i32t) i32t static);
           [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* b[i] = v *)
       tyapply type_seq.
       { rewrite -(Kuniq_vexpr κ).

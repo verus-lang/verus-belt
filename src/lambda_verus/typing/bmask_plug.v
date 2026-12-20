@@ -685,7 +685,7 @@ Section bmask_plug.
         (prfn_bmask (pctx_rfn K x ζm q r) n π).
   Proof.
     intros Hreg Hin Hsw Htp Hf Hpm Hms.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in r, r', Hpm, x, ζm, q, n, Hreg, Hin, Hsw, Htp, Hf, Hms |- *;
       simpl in Hreg, Hin, Hsw, Htp, Hf, Hms; try done.
@@ -797,7 +797,7 @@ Section bmask_plug.
   Lemma pctx_obgownb_umsep {𝔅 𝔄} (K: pctx 𝔅 𝔄) bk o v iv n pm m x ζm q r tπh Xh bkh tπ d g tid l :
     pctx_obgownb bk o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l ⊢ ⌜pctx_umsep K x ζm q⌝.
   Proof.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]
       in r, bk, v, iv, m, x, ζm, q, tπ, d, l |- *; cbn [pctx_obgownb pctx_umsep]; iIntros "H".
@@ -887,7 +887,7 @@ Section bmask_bset.
       prfn_bmask (pctx_rfn K x ζm q r) n π) ∧
     prfn_pmeta (pctx_rfn K (pctx_bset K x o fb) ζm q r) = prfn_pmeta (pctx_rfn K x ζm q r).
   Proof.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in r, x, ζm, q |- *; intros Hsw; simpl in Hsw;
       try (by split).
@@ -1309,7 +1309,7 @@ Section hfits_valid.
     pctx_hole_offset K x + syn_vbsize (pctx_get K x) ≤ syn_vbsize x ∧
     pctx_hslot K x (syn_pmeta (pctx_get K x)) (syn_vbsize x) = syn_vbsize (pctx_get K x).
   Proof.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in x, ζm, q, l |- *;
       intros Hreg Hin Hsw Htp Hl; simpl in Hreg, Hin, Hsw, Htp; try done.

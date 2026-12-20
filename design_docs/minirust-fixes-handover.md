@@ -105,7 +105,7 @@ User decision (2026-12-20):
 |---|---|
 | 1: internal alignment and vtable fact | done (commit `ac9a55d9`, full `make -j16` clean) |
 | 2: B1 (b) liveness premises | done for the read, move, memcpy and projection read rules; the call rules get none (user decision, third round) |
-| 3: B5 | in progress (eleventh session: decision C in the library, partly built, see "Stage 3 (B5): eleventh session"; examples open) |
+| 3: B5 | done (twelfth session, see "Stage 3 (B5): twelfth session"; full `make -j16` clean) |
 | 4: B1 (a), 5: calling convention | not started |
 
 Stage 2 scope (measured): the read, move and memcpy rules (`type_read_place_instr`,
@@ -818,6 +818,37 @@ Next steps (in order):
    `minirust-fixes-3-conv/`), as in the tenth session's step 2; then the "Translation to
    MiniRust" paragraph for index places (the path is evaluated in the program), the manifest
    (`px_closed`), the full build, the commit of stage 3.
+
+### Stage 3 (B5): twelfth session (2026-12-20)
+
+Done:
+- `vplace_ghost_change_gen` (`place_slice_uniq.v`), `vplace_ghost_change_hole`,
+  `ghost_change_vplace_shr_ctx` (`place_proj_cases.v`) take their well-formedness premise under
+  the pure fact `Q xl` (as `tctx_vplace_shr_change_gen`); the printed
+  `type_change_vplace_gen_instr` and `type_change_vplace_shr_ctx_instr` keep their statements
+  (unconditional premise); the index cases take `px_closed` from `px_ok_closed`.
+- `pe_wp_rtail`, `wp_shr_vb_rtail(_gen)`, `share_vplace_shr_rtail_root_at` (`place_fat.v`) take
+  `pctx_pclosed K2`; `lty_wfg_proj_view(_gen)` (`place_proj.v`) takes the closedness of the index
+  paths (`idx_pxok_closed`); `typed_instr_vplace_closed_mid` (`place_proj_rules.v`: an element
+  between the place and the index elements); `typed_body_oplace_pclosed` (`elaborated_drop.v`:
+  the closedness of the slice steps of an owned place, from its well-formedness), used by the
+  `edrop_*_stmt` proofs.
+- `solve_closed_pe` (`tyapply.v`) closes roots that contain places (`solve_closed_pe_root`).
+- Manifest: `px_closed`; the "Translation to MiniRust" sentence on index places.
+- `tctx_vplace_shr_change_gen` (printed) keeps its statement; the callers use the internal
+  `tctx_vplace_shr_change_q` (the well-formedness premise under `Q xl`).
+- All examples rewritten with the place notations (about 100 files): locals at `PEAt "x"` with
+  `PLocal n K`, boxes and references at `(PEVal "b") .*{𝔅}`; index places with
+  `PEElem (PESubL (ConstLength 1) (PESubR (VariableLength "i") …))`; helper equations
+  `Kel_vexpr` etc. state the place expressions. Pitfalls: a bare `simpl` on a goal with places
+  runs away (`cbn [pctx_plug happ]`); `0%fin` inside a `%E` place gives an anomaly (write `0`);
+  `pe_simpl_subst` unfolds `pctx_vexpr`/`pctx_vptr` left in programs with substituted
+  variables. `examples/pcell_borrows.v` has a slow `Qed` (more than 10 minutes; within the
+  build guard).
+- Unused items deleted (`tools/unused_items.py --delete`, 46 items: the step equations of the
+  old programs, `tstruct_field`/`tstruct_elem`, `oslice_elem_ctx_vexpr`/`_vptr`, …).
+- Full `make -j16` clean; `make interface` without warnings; closure check 0 missing; unused
+  items 0. Stage 3 committed.
 
 ### Stage 1 (done: the internal alignment and vtable fact)
 

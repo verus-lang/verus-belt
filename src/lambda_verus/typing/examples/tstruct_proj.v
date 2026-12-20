@@ -44,14 +44,24 @@ Section tstruct_proj.
   Notation Kdi vi := (GPField S_head true +[OfTy usizet]
     (Kidx i32t (VariableLength (of_val vi)) inhabitant PHole) +[]).
 
+  (** The places [len] and [data[px]] of the struct [S] at the place [r]. *)
+  Notation len_pl r := (r .[S_len_off]).
+  Notation data_pl r px := (PEElem (PESubL (ConstLength 1)
+    (PESubR px (syn_bsize i32ₛ) (r .[S_data_off; MKLen])))).
+
   Lemma Kdi_own_vexpr (vb vi: val) :
-    pctx_vexpr (pctx_app (POwn 0 PHole) (Kdi vi)) vb = ((Proj 0 vb +ₗ #S_data_off) +ₗ vi * #(syn_bsize i32ₛ))%E.
-  Proof. by rewrite /= S_goffs_data eval_path_of_val. Qed.
+    pctx_vexpr (pctx_app (POwn 0 PHole) (Kdi vi)) vb =
+      pe_addr (data_pl ((PEVal vb) .*{Sₛ}) (VariableLength vi)).
+  Proof. by rewrite /pctx_vexpr /= S_goffs_data. Qed.
+  Lemma Kdi_own_vptr (vb vi: val) :
+    pctx_vptr (pctx_app (POwn 0 PHole) (Kdi vi)) vb =
+      pe_ptr (data_pl ((PEVal vb) .*{Sₛ}) (VariableLength vi)).
+  Proof. by rewrite /pctx_vptr /= S_goffs_data. Qed.
 
   (** [b.data[i]] for [b: Box<S>]: a read. *)
   Lemma read_box_tail_index ϝ I (vb vi: val) :
     typed_instr [] [ϝ ⊑ₗ []] I +[vb ◁ₗown{0} OfTy S_ty; vi ◁ᵥ int_ty usize]
-      (skips 48 (!ᶜ{MInt i32} ((Proj 0 vb +ₗ #S_data_off) +ₗ vi * #(syn_bsize i32ₛ)))%E)
+      (skips 48 (!ᶜ{MInt i32} (pe_addr (data_pl ((PEVal vb) .*{Sₛ}) (VariableLength vi))))%E)
       (λ v, +[v ◁ᵥ i32t; vb ◁ₗown{0} OfTy S_ty; vi ◁ᵥ int_ty usize])
       (λ post '-[x; i], λ mask π, Z.to_nat i < length (phd (ptl x.1.2)) ∧
         post -[phd (ptl x.1.2) !!! Z.to_nat i; x; i] mask π).
@@ -65,7 +75,7 @@ Section tstruct_proj.
   (** [b.data[i] = v] for [b: Box<S>]: a write. *)
   Lemma write_box_tail_index ϝ I (vb vv vi: val) :
     typed_instr [] [ϝ ⊑ₗ []] I +[vb ◁ₗown{0} OfTy S_ty; vv ◁ᵥ i32t; vi ◁ᵥ int_ty usize]
-      (skips 160 (((Proj 0 vb +ₗ #S_data_off) +ₗ vi * #(syn_bsize i32ₛ)) <-{MInt i32} vv)%E)
+      (skips 160 (pe_addr (data_pl ((PEVal vb) .*{Sₛ}) (VariableLength vi)) <-{MInt i32} vv)%E)
       (λ _, +[vb ◁ₗown{0} OfTy S_ty; vi ◁ᵥ int_ty usize])
       (λ post '-[x; v; i], λ mask π, Z.to_nat i < length (phd (ptl x.1.2)) ∧
         ∀ fb, post -[((x.1.1.1, fb), -[phd x.1.2; <[Z.to_nat i := v]> (phd (ptl x.1.2))], x.2); i] mask π).
@@ -80,13 +90,13 @@ Section tstruct_proj.
 
   Lemma Kdi_uniq_vexpr α (vs vi: val) :
     pctx_vexpr (pctx_app (PUniq α PHole) (Kdi vi)) vs =
-      ((Proj 0 vs +ₗ #S_data_off) +ₗ vi * #(syn_bsize i32ₛ))%E.
-  Proof. by rewrite /= S_goffs_data eval_path_of_val. Qed.
+      pe_addr (data_pl ((PEVal vs) .*{Sₛ}) (VariableLength vi)).
+  Proof. by rewrite /pctx_vexpr /= S_goffs_data. Qed.
 
   (** [s.data[i]] for a root [s: &mut S]: a read below the borrow. *)
   Lemma read_uniq_tail_index ϝ α I (vs vi: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vs ◁ₗ{α} OfTy S_ty; vi ◁ᵥ int_ty usize]
-      (skips 48 (!ᶜ{MInt i32} ((Proj 0 vs +ₗ #S_data_off) +ₗ vi * #(syn_bsize i32ₛ)))%E)
+      (skips 48 (!ᶜ{MInt i32} (pe_addr (data_pl ((PEVal vs) .*{Sₛ}) (VariableLength vi))))%E)
       (λ v, +[v ◁ᵥ i32t; vs ◁ₗ{α} OfTy S_ty; vi ◁ᵥ int_ty usize])
       (λ post '-[x; i], λ mask π, Z.to_nat i < length (plast (uniq_bor_current (𝔄:=Sₛ) x.1)) ∧
         post -[plast (uniq_bor_current (𝔄:=Sₛ) x.1) !!! Z.to_nat i; x; i] mask π).
@@ -101,7 +111,7 @@ Section tstruct_proj.
   (** [s.data[i] = v] for a root [s: &mut S]: a write below the borrow. *)
   Lemma write_uniq_tail_index ϝ α I (vs vv vi: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vs ◁ₗ{α} OfTy S_ty; vv ◁ᵥ i32t; vi ◁ᵥ int_ty usize]
-      (skips 160 (((Proj 0 vs +ₗ #S_data_off) +ₗ vi * #(syn_bsize i32ₛ)) <-{MInt i32} vv)%E)
+      (skips 160 (pe_addr (data_pl ((PEVal vs) .*{Sₛ}) (VariableLength vi)) <-{MInt i32} vv)%E)
       (λ _, +[vs ◁ₗ{α} OfTy S_ty; vi ◁ᵥ int_ty usize])
       (λ post '-[x; v; i], λ mask π, Z.to_nat i < length (plast (uniq_bor_current (𝔄:=Sₛ) x.1)) ∧
         post -[(uniq_bor_set_current (𝔄:=Sₛ) x.1
@@ -121,8 +131,7 @@ Section tstruct_proj.
   Lemma borrow_uniq_tail_index ϝ α β I (vp vi: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []; β ⊑ₗ [α]] I
       +[vp ◁ₗown{16} UniqLty (OfTy S_ty) α; vi ◁ᵥ int_ty usize]
-      (skips 24 (&ᵘ ((Proj 0 (Load Na1Ord (ptr_mty MKLen) vp) +ₗ #S_data_off) +ₗ
-        vi * #(syn_bsize i32ₛ)))%E)
+      (skips 24 (&ᵘ (pe_ptr (data_pl ((PEAt vp) .*{Sₛ}) (VariableLength vi))))%E)
       (λ v, +[v ◁ᵥ &uniq{β} i32t; vp ◁ₗown{16} UniqLty (UniqBlocked S_ty β) α;
         vi ◁ᵥ int_ty usize])
       (λ post '-[x; i], λ mask π,
@@ -137,12 +146,12 @@ Section tstruct_proj.
             :: x.2); i] mask π).
   Proof.
     eapply typed_instr_tr_eq.
-    { eapply (type_borrow_proj_instr _ _ _ vp (POwn 16 (PUniq α PHole)) β [PjField 1; PjIndex vi]
+    { eapply (type_borrow_proj_instr _ _ _ vp (PLocal 16 (PUniq α PHole)) β [PjField 1; PjIndex vi]
         S_ty);
         [solve_proj_unf|done|done|solve_proj_side|
          solve_typing|solve_typing|solve_typing|cbn [pctx_app]; solve_proj_side|solve_typing|
          solve_typing|solve_typing|
-         solve_proj_skips; by rewrite pe_ptr_proj_place pctx_vptr_sized /= S_goffs_data eval_path_of_val|
+         solve_proj_skips; by rewrite /proj_place /= S_goffs_data|
          simpl; lia]. }
     intros post [[[l0 [[[[[l [n [xs []]]] ξ] d] g'] idx]] ζm] [i []]] mask π [Hi Hp].
     rewrite /plast /= in Hi Hp |- *. split; [split; [lia|done]|].
@@ -154,7 +163,7 @@ Section tstruct_proj.
       ([type_borrow_proj_instr] with [pu_tindex_uniq]). *)
   Lemma borrow_box_tail_index ϝ β I (vb vi: val) :
     typed_instr [] [ϝ ⊑ₗ []; β ⊑ₗ [ϝ]] I +[vb ◁ₗown{0} OfTy S_ty; vi ◁ᵥ int_ty usize]
-      (skips 24 (&ᵘ ((Proj 0 vb +ₗ #S_data_off) +ₗ vi * #(syn_bsize i32ₛ)))%E)
+      (skips 24 (&ᵘ (pe_ptr (data_pl ((PEVal vb) .*{Sₛ}) (VariableLength vi))))%E)
       (λ v, +[v ◁ᵥ &uniq{β} i32t; vb ◁ₗown{0} UniqBlocked S_ty β; vi ◁ᵥ int_ty usize])
       (λ post '-[x; i], λ mask π, Z.to_nat i < length (phd (ptl x.1.2)) ∧
         ∀ (mw: ~~ (uniq_borₛ Sₛ)) (me: ~~ (uniq_borₛ i32ₛ)),
@@ -169,7 +178,7 @@ Section tstruct_proj.
         [solve_proj_unf|done|done|solve_proj_side|
          solve_typing|solve_typing|solve_typing|cbn [pctx_app]; solve_proj_side|solve_typing|
          solve_typing|solve_typing|
-         solve_proj_skips; by rewrite pe_ptr_proj_place pctx_vptr_sized -Kdi_own_vexpr|simpl; lia]. }
+         solve_proj_skips; by rewrite -Kdi_own_vptr|simpl; lia]. }
     intros post [[[l [n [xs []]]] ζm] [i []]] mask π [Hi Hp].
     rewrite /plast /= in Hi Hp |- *. split; [split; [lia|done]|].
     intros mw me H1 H2 H3. apply Hp; [done|done|]. by rewrite H3.
@@ -183,7 +192,7 @@ Section tstruct_proj.
       borrowed in place, the tail of the box is the slice place of its elements). *)
   Lemma borrow_box_tail_index_u ϝ β I (vb vi: val) :
     typed_instr [] [ϝ ⊑ₗ []; β ⊑ₗ [ϝ]] I +[vb ◁ₗown{0} OfTy S_ty; vi ◁ᵥ int_ty usize]
-      (skips 16 (&ᵘ ((Proj 0 vb +ₗ #S_data_off) +ₗ vi * #(syn_bsize i32ₛ)))%E)
+      (skips 16 (&ᵘ (pe_ptr (data_pl ((PEVal vb) .*{Sₛ}) (VariableLength vi))))%E)
       (λ v, +[v ◁ᵥ &uniq{β} i32t; vb ◁ₗown{0} pctx_plug (Kdiu vi) (UniqBlocked i32t β)])
       (λ post '-[x; i], λ mask π, Z.to_nat i < length (phd (ptl x.1.2)) ∧
         ∀ (m1: ~~ (uniq_borₛ i32ₛ)), uniq_bor_current m1 = phd (ptl x.1.2) !!! Z.to_nat i →
@@ -193,7 +202,7 @@ Section tstruct_proj.
     { eapply (type_borrow_proj_unfolded_instr _ _ _ vb (POwn 0 PHole) [PjField 1; PjIndex vi] S_ty
         _ i32t _ _ _ _ _ β);
         [solve_proj_unf|done|cbn [pctx_app]; apply _|solve_typing|solve_typing|
-         solve_typing|solve_proj_skips; by rewrite -Kdi_own_vexpr|simpl; lia]. }
+         solve_typing|solve_proj_skips; by rewrite -Kdi_own_vptr|simpl; lia]. }
     intros post [[[l [n [xs []]]] ζm] [i []]] mask π [Hi Hp]. simpl in *.
     split; [split; [lia|done]|]. intros _ m1 Hm1. by apply Hp.
   Qed.
@@ -203,7 +212,7 @@ Section tstruct_proj.
       is projected ([type_share_proj_instr]). *)
   Lemma share_box_tail_index ϝ β I (vb vi: val) :
     typed_instr [] [ϝ ⊑ₗ []; β ⊑ₗ [ϝ]] I +[vb ◁ₗown{0} OfTy S_ty; vi ◁ᵥ int_ty usize]
-      (Skip;; &ˢ (pe_ptr (proj_place (POwn 0 PHole) (Kdi vi) vb)))
+      (Skip;; &ˢ (pe_ptr (data_pl ((PEVal vb) .*{Sₛ}) (VariableLength vi))))
       (λ v, +[v ◁ᵥ &shr{β} i32t; vb ◁ₗown{0} ShrBlocked (OfTy S_ty) β; vi ◁ᵥ int_ty usize])
       (λ post '-[x; i], λ mask π, Z.to_nat i < length (phd (ptl x.1.2)) ∧ ∀ l,
         post -[(l, phd (ptl x.1.2) !!! Z.to_nat i); x; i] mask π).
@@ -212,7 +221,7 @@ Section tstruct_proj.
     { eapply (type_share_proj_instr _ _ _ vb (POwn 0 PHole) β (OfTy S_ty) (ShrBlocked (OfTy S_ty) β)
         [PjField 1; PjIndex vi] S_ty); [rewrite /S_ty /=; solve_proj_ctx|done|done|
         apply lty_sleaf_ofty; solve_typing|simpl; solve_typing|simpl; solve_typing|
-        simpl; solve_typing|simpl; solve_typing|done]. }
+        simpl; solve_typing|simpl; solve_typing|by rewrite -Kdi_own_vptr]. }
     intros post [[[l [n [xs []]]] ζm] [i []]] mask π [Hi Hp]. simpl in *.
     split; [split; [lia|done]|]. apply Hp.
   Qed.
@@ -220,7 +229,7 @@ Section tstruct_proj.
   (** The same, leaving the box unfolded ([type_share_proj_unfolded_instr]). *)
   Lemma share_box_tail_index_u ϝ β I (vb vi: val) :
     typed_instr [] [ϝ ⊑ₗ []; β ⊑ₗ [ϝ]] I +[vb ◁ₗown{0} OfTy S_ty; vi ◁ᵥ int_ty usize]
-      (skips 16 (&ˢ ((Proj 0 vb +ₗ #S_data_off) +ₗ vi * #(syn_bsize i32ₛ)))%E)
+      (skips 16 (&ˢ (pe_ptr (data_pl ((PEVal vb) .*{Sₛ}) (VariableLength vi))))%E)
       (λ v, +[v ◁ᵥ &shr{β} i32t; vb ◁ₗown{0} pctx_plug (Kdiu vi) (ShrBlocked (OfTy i32t) β)])
       (λ post '-[x; i], λ mask π, Z.to_nat i < length (phd (ptl x.1.2)) ∧ ∀ l,
         post -[(l, phd (ptl x.1.2) !!! Z.to_nat i); x] mask π).
@@ -229,7 +238,7 @@ Section tstruct_proj.
     { eapply (type_share_proj_unfolded_instr _ _ _ vb (POwn 0 PHole) [PjField 1; PjIndex vi] S_ty
         _ i32t _ _ _ _ _ β (ShrBlocked (OfTy i32t) β));
         [solve_proj_unf|done|apply lty_sleaf_ofty; solve_typing|solve_typing|
-         solve_typing|solve_proj_skips; by rewrite -Kdi_own_vexpr|simpl; lia]. }
+         solve_typing|solve_proj_skips; by rewrite -Kdi_own_vptr|simpl; lia]. }
     intros post [[[l [n [xs []]]] ζm] [i []]] mask π [Hi Hp]. simpl in *.
     split; [split; [lia|done]|]. intros _. apply Hp.
   Qed.
@@ -239,7 +248,8 @@ Section tstruct_proj.
       stored in the box, [pu_uniq] then [pu_tindex_uniq]). *)
   Lemma read_box_uniq_tail_index ϝ α I (vb vi: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vb ◁ₗown{16} OfTy (&uniq{α} S_ty); vi ◁ᵥ int_ty usize]
-      (skips 48 (!ᶜ{MInt i32} (pctx_vexpr (POwn 16 (pctx_app (PUniq α PHole) (Kdi vi))) vb))%E)
+      (skips 48 (!ᶜ{MInt i32}
+        (pe_addr (data_pl ((PEVal vb) .*{uniq_borₛ Sₛ} .*{Sₛ}) (VariableLength vi))))%E)
       (λ v, +[v ◁ᵥ i32t; vb ◁ₗown{16} OfTy (&uniq{α} S_ty); vi ◁ᵥ int_ty usize])
       (λ post '-[x; i], λ mask π,
         Z.to_nat i < length (plast (uniq_bor_current (𝔄:=Sₛ) x.1.2)) ∧ ∀ v x', post -[v; x'; i] mask π).
@@ -247,7 +257,8 @@ Section tstruct_proj.
     eapply typed_instr_tr_impl;
       [|eapply (type_read_proj_instr _ _ _ vb (POwn 16 PHole) _ [PjDeref; PjField 1; PjIndex vi]
           (&uniq{α} S_ty));
-        [solve_proj_rd|apply _|solve_typing|solve_proj_skips; done|simpl; lia]].
+        [solve_proj_rd|apply _|solve_typing|
+         solve_proj_skips; by rewrite /proj_place /= S_goffs_data|simpl; lia]].
     intros post [x [i []]] mask π [Hi Hp]. simpl. split; [split; [|done]|].
     - move: Hi. destruct x as [[l0 [[[[[l [n [xs []]]] ξ] d] g'] idx]] ζm]. rewrite /plast /=. lia.
     - intros. apply Hp.
@@ -259,7 +270,8 @@ Section tstruct_proj.
   Lemma write_uniq_uniq_tail_index ϝ α β I (vw vv vi: val) :
     typed_instr [ϝ ⊑ₑ α; ϝ ⊑ₑ β; α ⊑ₑ β] [ϝ ⊑ₗ []] I
       +[vw ◁ₗ{α} OfTy (&uniq{β} S_ty); vv ◁ᵥ i32t; vi ◁ᵥ int_ty usize]
-      (skips 160 (pctx_vexpr (PUniq α (PUniq β (Kdi vi))) vw <-{MInt i32} vv)%E)
+      (skips 160 (pe_addr (data_pl ((PEVal vw) .*{uniq_borₛ Sₛ} .*{Sₛ}) (VariableLength vi))
+        <-{MInt i32} vv)%E)
       (λ _, +[vw ◁ₗ{α} OfTy (&uniq{β} S_ty); vi ◁ᵥ int_ty usize])
       (λ post '-[x; v; i], λ mask π,
         Z.to_nat i < length (plast (uniq_bor_current (𝔄:=Sₛ) (uniq_bor_current (𝔄:=uniq_borₛ Sₛ) x.1))) ∧
@@ -268,7 +280,8 @@ Section tstruct_proj.
     eapply typed_instr_tr_impl;
       [|eapply (type_write_proj_instr _ _ _ vw vv (PUniq α PHole) [PjDeref; PjField 1; PjIndex vi]
           (&uniq{β} S_ty));
-        [solve_proj_unf|cbn [pctx_app]; apply _|apply resolve_just|solve_typing|solve_proj_skips; done|simpl; lia]].
+        [solve_proj_unf|cbn [pctx_app]; apply _|apply resolve_just|solve_typing|
+         solve_proj_skips; by rewrite /proj_place /= S_goffs_data|simpl; lia]].
     intros post [x [v [i []]]] mask π [Hi Hp]. simpl. split; [split; [|done]|].
     - move: Hi. destruct x as [[[[[[l [[[[[l' [n [xs []]]] ξ'] d'] g''] idx']] ξ] d] g'] idx] ζm].
       rewrite /plast /=. lia.
@@ -281,16 +294,22 @@ Section tstruct_proj.
   Notation Kl := (GPField S_head true +[] (PHole (𝔅:=intₛ usize)) +[OfTy (slice_ty i32t)]).
 
   Lemma Kl_own_vexpr (vb: val) :
-    pctx_vexpr (pctx_app (POwn 0 PHole) Kl) vb = (Proj 0 vb +ₗ #S_len_off)%E.
-  Proof. by rewrite /= S_goffs_len. Qed.
+    pctx_vexpr (pctx_app (POwn 0 PHole) Kl) vb = pe_addr (len_pl ((PEVal vb) .*{Sₛ})).
+  Proof. by rewrite /pctx_vexpr /= S_goffs_len. Qed.
+  Lemma Kl_own_vptr (vb: val) :
+    pctx_vptr (pctx_app (POwn 0 PHole) Kl) vb = pe_ptr (len_pl ((PEVal vb) .*{Sₛ})).
+  Proof. by rewrite /pctx_vptr /= S_goffs_len. Qed.
   Lemma Kl_uniq_vexpr α (vs: val) :
-    pctx_vexpr (pctx_app (PUniq α PHole) Kl) vs = (Proj 0 vs +ₗ #S_len_off)%E.
-  Proof. by rewrite /= S_goffs_len. Qed.
+    pctx_vexpr (pctx_app (PUniq α PHole) Kl) vs = pe_addr (len_pl ((PEVal vs) .*{Sₛ})).
+  Proof. by rewrite /pctx_vexpr /= S_goffs_len. Qed.
+  Lemma Kl_uniq_vptr α (vs: val) :
+    pctx_vptr (pctx_app (PUniq α PHole) Kl) vs = pe_ptr (len_pl ((PEVal vs) .*{Sₛ})).
+  Proof. by rewrite /pctx_vptr /= S_goffs_len. Qed.
 
   (** [b.len] for [b: Box<S>]. *)
   Lemma read_box_len ϝ I (vb: val) :
     typed_instr [] [ϝ ⊑ₗ []] I +[vb ◁ₗown{0} OfTy S_ty]
-      (skips 48 (!ᶜ{MInt usize} (Proj 0 vb +ₗ #S_len_off))%E)
+      (skips 48 (!ᶜ{MInt usize} (pe_addr (len_pl ((PEVal vb) .*{Sₛ}))))%E)
       (λ v, +[v ◁ᵥ usizet; vb ◁ₗown{0} OfTy S_ty])
       (λ post '-[x], post -[phd x.1.2; x]).
   Proof.
@@ -304,7 +323,7 @@ Section tstruct_proj.
   (** [b.len = v] for [b: Box<S>]. *)
   Lemma write_box_len ϝ I (vb vv: val) :
     typed_instr [] [ϝ ⊑ₗ []] I +[vb ◁ₗown{0} OfTy S_ty; vv ◁ᵥ usizet]
-      (skips 160 ((Proj 0 vb +ₗ #S_len_off) <-{MInt usize} vv)%E)
+      (skips 160 (pe_addr (len_pl ((PEVal vb) .*{Sₛ})) <-{MInt usize} vv)%E)
       (λ _, +[vb ◁ₗown{0} OfTy S_ty])
       (λ post '-[x; v], λ mask π, ∀ fb,
         post -[((x.1.1.1, list_inserts S_len_off fb x.1.1.2), -[v; phd (ptl x.1.2)], x.2)] mask π).
@@ -319,7 +338,7 @@ Section tstruct_proj.
   (** [&mut b.len] for [b: Box<S>], the box left unfolded ([type_borrow_proj_unfolded_instr]). *)
   Lemma borrow_box_len_u ϝ β I (vb: val) :
     typed_instr [] [ϝ ⊑ₗ []; β ⊑ₗ [ϝ]] I +[vb ◁ₗown{0} OfTy S_ty]
-      (skips 16 (&ᵘ (Proj 0 vb +ₗ #S_len_off))%E)
+      (skips 16 (&ᵘ (pe_ptr (len_pl ((PEVal vb) .*{Sₛ}))))%E)
       (λ v, +[v ◁ᵥ &uniq{β} usizet; vb ◁ₗown{0} pctx_plug Kl (UniqBlocked usizet β)])
       (λ post '-[x], λ mask π,
         ∀ (m1: ~~ (uniq_borₛ (intₛ usize))), uniq_bor_current m1 = phd x.1.2 →
@@ -329,7 +348,7 @@ Section tstruct_proj.
     { eapply (type_borrow_proj_unfolded_instr _ _ _ vb (POwn 0 PHole) [PjField 0] S_ty
         _ usizet _ _ _ _ _ β);
         [rewrite /S_ty; solve_proj_unf|done|cbn [pctx_app]; apply _|solve_typing|solve_typing|
-         solve_typing|solve_proj_skips; by rewrite /pctx_vptr -Kl_own_vexpr|simpl; lia]. }
+         solve_typing|solve_proj_skips; by rewrite -Kl_own_vptr|simpl; lia]. }
     intros post [[[l [n [xs []]]] ζm] []] mask π Hp. simpl in *. split; [done|].
     intros _ m1 Hm. by apply Hp.
   Qed.
@@ -337,7 +356,7 @@ Section tstruct_proj.
   (** [s.len] for a root [s: &mut S]. *)
   Lemma read_uniq_len ϝ α I (vs: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vs ◁ₗ{α} OfTy S_ty]
-      (skips 48 (!ᶜ{MInt usize} (Proj 0 vs +ₗ #S_len_off))%E)
+      (skips 48 (!ᶜ{MInt usize} (pe_addr (len_pl ((PEVal vs) .*{Sₛ}))))%E)
       (λ v, +[v ◁ᵥ usizet; vs ◁ₗ{α} OfTy S_ty])
       (λ post '-[x], post -[phd (uniq_bor_current (𝔄:=Sₛ) x.1); x]).
   Proof.
@@ -351,7 +370,7 @@ Section tstruct_proj.
   (** [s.len = v] for a root [s: &mut S]. *)
   Lemma write_uniq_len ϝ α I (vs vv: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vs ◁ₗ{α} OfTy S_ty; vv ◁ᵥ usizet]
-      (skips 160 ((Proj 0 vs +ₗ #S_len_off) <-{MInt usize} vv)%E)
+      (skips 160 (pe_addr (len_pl ((PEVal vs) .*{Sₛ})) <-{MInt usize} vv)%E)
       (λ _, +[vs ◁ₗ{α} OfTy S_ty])
       (λ post '-[x; v], post -[(uniq_bor_set_current (𝔄:=Sₛ) x.1
           -[v; plast (uniq_bor_current (𝔄:=Sₛ) x.1)], x.2)]).
@@ -366,7 +385,7 @@ Section tstruct_proj.
   (** [&mut s.len] for a root [s: &mut S], the referent left unfolded. *)
   Lemma borrow_uniq_len_u ϝ α β I (vs: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []; β ⊑ₗ [α]] I +[vs ◁ₗ{α} OfTy S_ty]
-      (skips 16 (&ᵘ (Proj 0 vs +ₗ #S_len_off))%E)
+      (skips 16 (&ᵘ (pe_ptr (len_pl ((PEVal vs) .*{Sₛ}))))%E)
       (λ v, +[v ◁ᵥ &uniq{β} usizet; vs ◁ₗ{α} pctx_plug Kl (UniqBlocked usizet β)])
       (λ post '-[x], λ mask π,
         ∀ (m1: ~~ (uniq_borₛ (intₛ usize))), uniq_bor_current m1 = phd (uniq_bor_current (𝔄:=Sₛ) x.1) →
@@ -376,7 +395,7 @@ Section tstruct_proj.
     { eapply (type_borrow_proj_unfolded_instr _ _ _ vs (PUniq α PHole) [PjField 0] S_ty
         _ usizet _ _ _ _ _ β);
         [rewrite /S_ty; solve_proj_unf|done|cbn [pctx_app]; apply _|solve_typing|solve_typing|
-         solve_typing|solve_proj_skips; by rewrite /pctx_vptr -(Kl_uniq_vexpr α)|simpl; lia]. }
+         solve_typing|solve_proj_skips; by rewrite -(Kl_uniq_vptr α)|simpl; lia]. }
     intros post [[[[[[[l [n [xs []]]] ξ] d] g'] idx] ζm] []] mask π Hp. simpl in *.
     split; [done|]. intros _ m1 Hm. by apply Hp.
   Qed.
@@ -389,17 +408,17 @@ Section tstruct_proj.
     (Kidx i32t (ConstLength 2) inhabitant PHole) +[]).
 
   Lemma Kd2_own_vexpr (vb: val) :
-    pctx_vexpr (pctx_app (POwn 0 PHole) Kd2) vb = ((Proj 0 vb +ₗ #S_data_off) +ₗ #(2 * syn_bsize i32ₛ))%E.
-  Proof. by rewrite /= S_goffs_data. Qed.
+    pctx_vexpr (pctx_app (POwn 0 PHole) Kd2) vb = pe_addr (data_pl ((PEVal vb) .*{Sₛ}) (ConstLength 2)).
+  Proof. by rewrite /pctx_vexpr /= S_goffs_data. Qed.
 
   Lemma Kd2_uniq_vexpr α (vs: val) :
-    pctx_vexpr (pctx_app (PUniq α PHole) Kd2) vs = ((Proj 0 vs +ₗ #S_data_off) +ₗ #(2 * syn_bsize i32ₛ))%E.
-  Proof. by rewrite /= S_goffs_data. Qed.
+    pctx_vexpr (pctx_app (PUniq α PHole) Kd2) vs = pe_addr (data_pl ((PEVal vs) .*{Sₛ}) (ConstLength 2)).
+  Proof. by rewrite /pctx_vexpr /= S_goffs_data. Qed.
 
   (** [b.data[2]] for [b: Box<S>]: a read. *)
   Lemma read_box_tail_cindex ϝ I (vb: val) :
     typed_instr [] [ϝ ⊑ₗ []] I +[vb ◁ₗown{0} OfTy S_ty]
-      (skips 48 (!ᶜ{MInt i32} ((Proj 0 vb +ₗ #S_data_off) +ₗ #(2 * syn_bsize i32ₛ)))%E)
+      (skips 48 (!ᶜ{MInt i32} (pe_addr (data_pl ((PEVal vb) .*{Sₛ}) (ConstLength 2))))%E)
       (λ v, +[v ◁ᵥ i32t; vb ◁ₗown{0} OfTy S_ty])
       (λ post '-[x], λ mask π, 2 < length (phd (ptl x.1.2)) ∧
         post -[phd (ptl x.1.2) !!! 2%nat; x] mask π).
@@ -414,7 +433,7 @@ Section tstruct_proj.
   (** [b.data[2] = v] for [b: Box<S>]: a write. *)
   Lemma write_box_tail_cindex ϝ I (vb vv: val) :
     typed_instr [] [ϝ ⊑ₗ []] I +[vb ◁ₗown{0} OfTy S_ty; vv ◁ᵥ i32t]
-      (skips 160 (((Proj 0 vb +ₗ #S_data_off) +ₗ #(2 * syn_bsize i32ₛ)) <-{MInt i32} vv)%E)
+      (skips 160 (pe_addr (data_pl ((PEVal vb) .*{Sₛ}) (ConstLength 2)) <-{MInt i32} vv)%E)
       (λ _, +[vb ◁ₗown{0} OfTy S_ty])
       (λ post '-[x; v], λ mask π, 2 < length (phd (ptl x.1.2)) ∧
         ∀ fb, post -[((x.1.1.1, list_inserts (S_data_off + 2 * syn_bsize i32ₛ) fb x.1.1.2),
@@ -431,7 +450,7 @@ Section tstruct_proj.
   (** [s.data[2]] for a root [s: &mut S]: a read below the borrow. *)
   Lemma read_uniq_tail_cindex ϝ α I (vs: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vs ◁ₗ{α} OfTy S_ty]
-      (skips 48 (!ᶜ{MInt i32} ((Proj 0 vs +ₗ #S_data_off) +ₗ #(2 * syn_bsize i32ₛ)))%E)
+      (skips 48 (!ᶜ{MInt i32} (pe_addr (data_pl ((PEVal vs) .*{Sₛ}) (ConstLength 2))))%E)
       (λ v, +[v ◁ᵥ i32t; vs ◁ₗ{α} OfTy S_ty])
       (λ post '-[x], λ mask π, 2 < length (plast (uniq_bor_current (𝔄:=Sₛ) x.1)) ∧
         post -[plast (uniq_bor_current (𝔄:=Sₛ) x.1) !!! 2%nat; x] mask π).
@@ -446,7 +465,7 @@ Section tstruct_proj.
   (** [s.data[2] = v] for a root [s: &mut S]: a write below the borrow. *)
   Lemma write_uniq_tail_cindex ϝ α I (vs vv: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vs ◁ₗ{α} OfTy S_ty; vv ◁ᵥ i32t]
-      (skips 160 (((Proj 0 vs +ₗ #S_data_off) +ₗ #(2 * syn_bsize i32ₛ)) <-{MInt i32} vv)%E)
+      (skips 160 (pe_addr (data_pl ((PEVal vs) .*{Sₛ}) (ConstLength 2)) <-{MInt i32} vv)%E)
       (λ _, +[vs ◁ₗ{α} OfTy S_ty])
       (λ post '-[x; v], λ mask π, 2 < length (plast (uniq_bor_current (𝔄:=Sₛ) x.1)) ∧
         post -[(uniq_bor_set_current (𝔄:=Sₛ) x.1
@@ -466,8 +485,7 @@ Section tstruct_proj.
       [pu_tcindex_uniq]). *)
   Lemma borrow_uniq_tail_cindex ϝ α β I (vp: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []; β ⊑ₗ [α]] I +[vp ◁ₗown{16} UniqLty (OfTy S_ty) α]
-      (skips 24 (&ᵘ ((Proj 0 (Load Na1Ord (ptr_mty MKLen) vp) +ₗ #S_data_off) +ₗ
-        #(2 * syn_bsize i32ₛ)))%E)
+      (skips 24 (&ᵘ (pe_ptr (data_pl ((PEAt vp) .*{Sₛ}) (ConstLength 2))))%E)
       (λ v, +[v ◁ᵥ &uniq{β} i32t; vp ◁ₗown{16} UniqLty (UniqBlocked S_ty β) α])
       (λ post '-[x], λ mask π,
         2 < length (plast (uniq_bor_current (𝔄:=Sₛ) x.1.2)) ∧
@@ -481,12 +499,12 @@ Section tstruct_proj.
             :: x.2)] mask π).
   Proof.
     eapply typed_instr_tr_eq.
-    { eapply (type_borrow_proj_instr _ _ _ vp (POwn 16 (PUniq α PHole)) β [PjField 1; PjConstIndex 2]
+    { eapply (type_borrow_proj_instr _ _ _ vp (PLocal 16 (PUniq α PHole)) β [PjField 1; PjConstIndex 2]
         S_ty);
         [solve_proj_unf|done|done|solve_proj_side|
          solve_typing|solve_typing|solve_typing|cbn [pctx_app]; solve_proj_side|solve_typing|
          solve_typing|solve_typing|
-         solve_proj_skips; by rewrite pe_ptr_proj_place pctx_vptr_sized /= S_goffs_data|simpl; lia]. }
+         solve_proj_skips; by rewrite /proj_place /= S_goffs_data|simpl; lia]. }
     intros post [[[l0 [[[[[l [n [xs []]]] ξ] d] g'] idx]] ζm] []] mask π [Hi Hp].
     rewrite /plast /= in Hi Hp |- *. split; [split; [lia|done]|].
     intros mw me H1 H2 H3. apply Hp; [done|done|]. by rewrite H3.
@@ -499,13 +517,14 @@ Section tstruct_proj.
       ([type_read_proj_instr], [prd_shr]). *)
   Lemma read_shr_tail_cindex ϝ β I (vs: val) :
     typed_instr [ϝ ⊑ₑ β] [ϝ ⊑ₗ []] I +[vs ◁ₗ ShrLty (OfTy S_ty) β]
-      (Skip;; !ᶜ{MInt i32} (pe_addr (proj_place (PShr β PHole) Kd2 vs)))
+      (Skip;; !ᶜ{MInt i32} (pe_addr (data_pl ((PEVal vs) .*{Sₛ}) (ConstLength 2))))
       (λ v, +[v ◁ᵥ i32t; vs ◁ₗ ShrLty (OfTy S_ty) β])
       (λ post '-[x], λ mask π, 2 < length (plast x.1.2) ∧ post -[plast x.1.2 !!! 2%nat; x] mask π).
   Proof.
     eapply typed_instr_tr_eq.
     { eapply (type_read_proj_instr _ _ _ vs (PShr β PHole) _ [PjField 1; PjConstIndex 2] S_ty);
-        [rewrite /S_ty /=; solve_proj_rd|apply _|solve_typing|solve_proj_skips; done|rewrite /lty_num_skips /=; lia]. }
+        [rewrite /S_ty /=; solve_proj_rd|apply _|solve_typing|
+         solve_proj_skips; by rewrite /proj_place /= S_goffs_data|rewrite /lty_num_skips /=; lia]. }
     intros post [[[l [n [xs []]]] ζm] []] mask π [Hi Hp]. simpl in *. rewrite /plast /= in Hi Hp |- *.
     split; [split; [lia|done]|]. intros x1 ->. done.
   Qed.
@@ -515,15 +534,16 @@ Section tstruct_proj.
       is a view). *)
   Lemma read_local_shr_tail_cindex ϝ β I (vp: val) :
     typed_instr [ϝ ⊑ₑ β] [ϝ ⊑ₗ []] I +[vp ◁ₗown{16} OfTy (&shr{β} S_ty)]
-      (skips 48 (!ᶜ{MInt i32} (pctx_vexpr (POwn 16 (PShr β Kd2)) vp))%E)
+      (skips 48 (!ᶜ{MInt i32} (pe_addr (data_pl ((PEAt vp) .*{Sₛ}) (ConstLength 2))))%E)
       (λ v, +[v ◁ᵥ i32t; vp ◁ₗown{16} OfTy (&shr{β} S_ty)])
       (λ post '-[x], λ mask π, 2 < length (plast x.1.2.2) ∧
         post -[plast x.1.2.2 !!! 2%nat; x] mask π).
   Proof.
     eapply typed_instr_tr_eq.
-    { eapply (type_read_proj_instr _ _ _ vp (POwn 16 PHole) _ [PjDeref; PjField 1; PjConstIndex 2]
+    { eapply (type_read_proj_instr _ _ _ vp (PLocal 16 PHole) _ [PjDeref; PjField 1; PjConstIndex 2]
         (&shr{β} S_ty));
-        [rewrite /S_ty /=; solve_proj_rd|apply _|solve_typing|solve_proj_skips; done|simpl; lia]. }
+        [rewrite /S_ty /=; solve_proj_rd|apply _|solve_typing|
+         solve_proj_skips; by rewrite /proj_place /= S_goffs_data|simpl; lia]. }
     intros post [[[l [l' [n [xs []]]]] ζm] []] mask π [Hi Hp]. simpl in *. rewrite /plast /= in Hi Hp |- *.
     split; [split; [lia|done]|]. intros x1 ->. done.
   Qed.

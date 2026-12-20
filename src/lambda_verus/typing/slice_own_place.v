@@ -485,14 +485,4 @@ Section slice_own_place.
       [intros []|apply lty_wf_to_all=> s; apply (lty_wfg_own_slice_fold s n ty)|done|done|done|done|].
     apply ownptr_slice_fold_bconv.
   Qed.
-
-  (** * The address of an element *)
-
-  (** The address of the element at the runtime index [vi] of the slice place at the root of
-      a box (split at [vi], its right part at [1], and the left part of that an array of one
-      element, [oslice_elem_ctx]). *)
-  Lemma oslice_elem_ctx_vexpr {𝔄} n (ty: type 𝔄) (w: ~~𝔄) (vp vi: val) :
-    pctx_vexpr (POwn n (PConcatR (SliceLty ty) (PConcatL (PElem w PHole) (SliceLty ty)
-      (ConstLength 1)) (VariableLength (of_val vi)))) vp = slice_elem vp vi (syn_bsize 𝔄).
-  Proof. by rewrite /pctx_vexpr /= eval_path_of_val. Qed.
 End slice_own_place.

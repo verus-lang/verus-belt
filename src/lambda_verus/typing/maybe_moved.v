@@ -140,7 +140,7 @@ Section maybe_moved.
     ⊢ typed_body E L I C (f ◁ᵇ{φ} true +:: p ◁ₗown{n} pctx_plug K (OfTy ty) +:: T) e1 tr1 -∗
       typed_body E L I C (f ◁ᵇ{φ} false +:: p ◁ₗown{n} pctx_plug K (Moved ty) +:: T) e2 tr2 -∗
       typed_body E L I C (f ◁ᵇ{φ, true} None +:: p ◁ₗown{n} pctx_plug K (MaybeMoved φ ty) +:: T)
-        (if: !ᶜ{syn_mty boolₛ} (pctx_vexpr (POwn 1 (PHole (𝔅:=boolₛ))) f) then e1 else e2)
+        (if: !ᶜ{syn_mty boolₛ} (pctx_vexpr (PLocal 1 (PHole (𝔅:=boolₛ))) f) then e1 else e2)
         (λ post '(a -:: x -:: xl), if dflag_val a then tr1 post (a -:: x -:: xl)
                                     else tr2 post (a -:: x -:: xl)).
   Proof.

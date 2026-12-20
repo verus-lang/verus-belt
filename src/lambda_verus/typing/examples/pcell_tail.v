@@ -46,9 +46,11 @@ Section pcell_tail_example.
     by rewrite /S_head_off /tstruct_off Ho.
   Qed.
 
-  Lemma Khead_vexpr α (vs: val) :
-    pctx_vexpr (Khead α) vs = BinOp OffsetOp (Proj 0 vs) (MLit (VInt (Z.of_nat S_head_off))).
-  Proof. by rewrite /= /S_head_off /tstruct_off /=. Qed.
+  (** The place [s.head] of the referent of the pointer [s] to an [S]. *)
+  Notation head_pl s := ((PEVal s) .*{Sₛ} .[S_head_off]).
+
+  Lemma Khead_vptr α (vs: val) : pctx_vptr (Khead α) vs = pe_ptr (head_pl vs).
+  Proof. by rewrite /pctx_vptr /= /S_head_off /tstruct_off /=. Qed.
 
   Definition ret_box : predl_trans' [boxₛ Sₛ] (Π! [boxₛ Sₛ]) := λ post '-[b], post -[b].
 
@@ -75,18 +77,18 @@ Section pcell_tail_example.
         (subst "return" k (subst "b" vb roundtrip))
         (λ post '-[((l, _), xs)], λ mask π, ∀ fb, post -[((l, fb), tstruct_of_inst xs)] mask π)%type.
   Proof.
-    rewrite /roundtrip. set (n := ty_bsize S3_ty). simpl_subst. subst n.
+    rewrite /roundtrip. set (n := ty_bsize S3_ty). pe_simpl_subst. subst n.
     tyapply typed_body_impl; last first. {
       tyapply type_let.
       { apply (type_unsize_own_gen_instr (ty_bsize S3_ty) S3_ty S_ty 3 tstruct_of_inst). done. }
       { solve_typing. } { reflexivity. }
-      iIntros (s). simpl_subst.
+      iIntros (s). pe_simpl_subst.
       (* PCell::new *)
       tylet (apply (type_pcell_new_instr 0 S_ty)).
-      iIntros (perm). simpl_subst.
+      iIntros (perm). pe_simpl_subst.
       (* PCell::into_inner *)
       tylet (apply (type_pcell_into_inner_instr 0 S_ty)).
-      iIntros (t). simpl_subst.
+      iIntros (t). pe_simpl_subst.
       ty_jump_ret.
     }
     intros post [[[l bs] xs] []] mask π. simpl.
@@ -101,7 +103,7 @@ Section pcell_tail_example.
   *)
   Definition head : expr := (
     let: "s" := PCellBorrow ["c"; "perm"] in                    (* &S *)
-    let: "ph" := &ˢ (tstruct_field "s" S_head_off) in            (* &s.head *)
+    let: "ph" := &ˢ (pe_ptr (head_pl "s")) in                  (* &s.head *)
     let: "h" := Load Na1Ord (MInt i32) "ph" in                   (* s.head *)
     Skip;;                                                       (* drop ph *)
     jump: "return" ["h"])%E.
@@ -117,13 +119,13 @@ Section pcell_tail_example.
         (subst "return" k (subst "c" vc (subst "perm" vp head)))
         (λ post '-[(_, g); (_, (g', x))], λ mask π, g = g' ∧ post -[phd (psepl x)] mask π)%type.
   Proof.
-    rewrite /head /tstruct_field. simpl_subst.
+    rewrite /head. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* c.borrow(perm) *)
       tyapply type_let.
       { apply (type_pcell_borrow_instr α S_ty vc vp). solve_typing. }
       { solve_typing. } { reflexivity. }
-      iIntros (s). simpl_subst.
+      iIntros (s). pe_simpl_subst.
       (* s as the view of a struct place *)
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_ty_to_vplace|].
@@ -131,14 +133,14 @@ Section pcell_tail_example.
         apply (tctx_change_vplace_shr _ _ s α PHole (OfTy S_ty) Sp); [done|done|by intros|solve_lty_wf_to]. }
       (* &s.head *)
       tyapply type_let.
-      { rewrite -(Khead_vexpr α).
+      { rewrite -(Khead_vptr α).
         eapply (type_share_place_instr _ _ _ s (Khead α) α (OfTy i32t) i32t);
           [done|by split|simpl; solve_typing..]. }
       { solve_typing. } { reflexivity. }
-      iIntros (ph). simpl_subst.
+      iIntros (ph). pe_simpl_subst.
       (* s.head *)
       tylet (apply (type_load_shr_ty_copy_instr α i32t); [apply _|solve_typing]).
-      iIntros (h). simpl_subst.
+      iIntros (h). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _]). apply tctx_drop_vplace_shr. }
       tyapply type_seq. { apply (type_resolve_val_instr ph (&shr{α} i32t)). apply resolve_just. }

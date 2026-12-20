@@ -10,9 +10,7 @@ Set Default Proof Using "Type".
 
 A unique borrow of a slice [s: &mut [i32]] is the place [s ◁ₗ{κ} OfTy (slice_ty i32t)]
 ([type_uniq_to_vplace_instr], for any referent). Its whole referent is reborrowed
-([type_borrow_place_instr] at the whole referent: [&mut *s], the program is the fat pointer [s]
-itself); after
-the lifetime, the reborrowed referent is unblocked ([unblock_tctx_vplace_uniq], for any
+([type_borrow_place_instr] at the whole referent: [&mut *s]); after the lifetime, the reborrowed referent is unblocked ([unblock_tctx_vplace_uniq], for any
 referent) and the place folded back to the borrow ([tctx_vplace_to_uniq]).
 - [set_whole]: [{ let r = &mut *s; r[i] = v; } s]: the borrow has [v] at [i]. *)
 
@@ -33,10 +31,13 @@ Section uniq_slice_whole.
     (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t) (ConstLength 1))
     (VariableLength (of_val vi)))).
 
-  Lemma Kel_vexpr β (vs vi: val) :
-    pctx_vexpr (Kel β vi) vs =
-      BinOp OffsetOp (Proj 0 vs) (BinOp MultOp vi (MLit (VInt (Z.of_nat (syn_bsize i32ₛ))))).
-  Proof. by rewrite /= eval_path_of_val. Qed.
+  (** The place [r[i]]: the element at the index [i] of the referent of the slice borrow [r]
+      (the first element of [r[i..]]). *)
+  Notation elem r i := (PEElem (PESubL (ConstLength 1)
+    (PESubR (VariableLength i) (syn_bsize i32ₛ) ((PEVal r) .*{Sₛ})))).
+
+  Lemma Kel_vexpr β (vs vi: val) : pctx_vexpr (Kel β vi) vs = pe_addr (elem vs vi).
+  Proof. done. Qed.
 
   Definition ret_s : predl_trans' [uniq_borₛ Sₛ] (Π! [uniq_borₛ Sₛ]) := λ post '-[a], post -[a].
 
@@ -51,10 +52,10 @@ Section uniq_slice_whole.
   Definition set_whole : expr := (
     Skip;;                                                       (* s as a place *)
     Newlft;;                                                     (* β *)
-    let: "r" := &ᵘ "s" in                                        (* &mut *s, at β *)
+    let: "r" := &ᵘ (pe_ptr ((PEVal "s") .*{Sₛ})) in               (* &mut *s, at β *)
     Skip;;                                                       (* r as a place *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;              (* its element i *)
-    slice_elem "r" "i" (syn_bsize i32ₛ) <-{MInt i32} "v";;       (* r[i] = v *)
+    pe_addr (elem "r" "i") <-{MInt i32} "v";;                    (* r[i] = v *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;              (* fold the slice place *)
     Skip;;                                                       (* r as a borrow *)
     Skip;;                                                       (* drop r *)
@@ -73,7 +74,7 @@ Section uniq_slice_whole.
             uniq_bor_future s' π = uniq_bor_future s π →
             post -[s'] mask π) : Prop)).
   Proof.
-    rewrite /set_whole /slice_elem. simpl_subst.
+    rewrite /set_whole. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* s as a place: the whole slice at the root *)
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs κ St). }
@@ -82,7 +83,7 @@ Section uniq_slice_whole.
       (* &mut *s, at β *)
       tylet (apply (type_borrow_place_instr _ _ _ vs (PUniq κ PHole) β St);
           [done|solve_typing|solve_typing|simpl; solve_typing]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* r as a place; its element i *)
       (* (the transformers of [type_vplace_slice_*_instr] mention the local [β] through
          [pctx_get (PUniq β PHole)]; [simpl] drops it before the transformer is unified) *)

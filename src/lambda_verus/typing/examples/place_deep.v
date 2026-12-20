@@ -27,6 +27,9 @@ Section place_deep.
   Local Definition tri := structₛ TL Tl.
   Local Definition Tt := struct_ty TL +[i32t; Pt].
 
+  (** The place [( **x).1] of the local [x]. *)
+  Local Notation x_snd x := ((PEAt x) .*{uniq_borₛ tri} .*{tri} .[struct_off TL Tl 1]).
+
   (*
   ```
   fn swap_snd<'a, 'b>(x: &'a mut &'b mut (i32, (i32, i32)), y: (i32, i32)) -> (i32, i32) {
@@ -38,10 +41,8 @@ Section place_deep.
   *)
   Definition swap_snd : expr := (
     ReBor;; ReBor;; ReBor;;                         (* unfold *x, **x, **x as a pair *)
-    "c" <-ᵇ{syn_mty Pₛ}
-      ((Load Na1Ord MPtr (Load Na1Ord MPtr "x")) +ₗ #(struct_off TL Tl 1));;  (* c = ( **x).1 *)
-    ((Load Na1Ord MPtr (Load Na1Ord MPtr "x")) +ₗ #(struct_off TL Tl 1)) <-ᵇ{syn_mty Pₛ}
-      "y";;                                   (* ( **x).1 = y *)
+    pe_addr (PEAt "c") <-ᵇ{syn_mty Pₛ} pe_addr (x_snd "x");;  (* c = ( **x).1 *)
+    pe_addr (x_snd "x") <-ᵇ{syn_mty Pₛ} pe_addr (PEAt "y");;  (* ( **x).1 = y *)
     ReBor;; ReBor;; ReBor;;                         (* fold back *)
     (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "x"]);;  (* drop x, resolving it *)
     (#☠;; delete [ #8; #4; "y"]);;                (* drop y (moved out) *)
@@ -68,7 +69,7 @@ Section place_deep.
         (subst "return" k (subst "x" vx (subst "y" vy (subst "c" vc swap_snd))))
         swap_snd_spec.
   Proof.
-    rewrite /swap_snd. simpl_subst.
+    rewrite /swap_snd. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
@@ -90,8 +91,8 @@ Section place_deep.
       { eapply (tctx_incl_frame_l _ _ +[_]). eapply (tctx_incl_frame_l _ _ +[_]).
         apply tctx_own_to_oplace. }
       tyapply type_seq.
-      { eapply (type_memcpy_copy_place_instr _ _ _ vc vx (POwn 8 PHole) (OfTy (↯{4} 8)) _ _ _
-          (POwn PTR_SIZE (PUniq α (PUniq β (PField TL +[OfTy i32t] PHole +[])))) (OfTy Pt)
+      { eapply (type_memcpy_copy_place_instr _ _ _ vc vx (PLocal 8 PHole) (OfTy (↯{4} 8)) _ _ _
+          (PLocal PTR_SIZE (PUniq α (PUniq β (PField TL +[OfTy i32t] PHole +[])))) (OfTy Pt)
           Pt static);
           [by apply pctx_wty_strong|apply resolve_just|solve_typing|by constructor|apply _|solve_typing|
            solve_typing]. }
@@ -100,8 +101,8 @@ Section place_deep.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _]). apply tctx_own_to_oplace. }
       tyseq (eapply (type_memcpy_move_place_instr _ _ _ vx vy
-          (POwn PTR_SIZE (PUniq α (PUniq β (PField TL +[OfTy i32t] PHole +[])))) (OfTy Pt) _ _ _
-          (POwn 8 PHole) Pt);
+          (PLocal PTR_SIZE (PUniq α (PUniq β (PField TL +[OfTy i32t] PHole +[])))) (OfTy Pt) _ _ _
+          (PLocal 8 PHole) Pt);
           [by apply pctx_wty_same|apply resolve_just|solve_typing|solve_typing]).
       (* fold back *)
       tyapply type_seq.

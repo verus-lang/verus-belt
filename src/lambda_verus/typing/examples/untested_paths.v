@@ -39,7 +39,7 @@ Section untested_paths.
   *)
   Definition read_res_leaf : expr := (
     (Skip;; Skip;; Skip;; #☠);;                                         (* resolve *x *)
-    let: "a" := !ᶜ{MInt i32} ("x" +ₗ #(struct_off PL Pl 0)) in   (* ( *x).0 *)
+    let: "a" := !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{Pₛ} .[struct_off PL Pl 0])) in   (* ( *x).0 *)
     jump: "return" ["a"])%E.
 
   Definition read_res_leaf_spec : predl_trans' [boxₛ Pₛ] (intₛ i32) :=
@@ -52,7 +52,7 @@ Section untested_paths.
         +[vx ◁ᵥ own_ty (struct_size PL Pl) Pt]
         (subst "return" k (subst "x" vx read_res_leaf)) read_res_leaf_spec.
   Proof.
-    rewrite /read_res_leaf. simpl_subst.
+    rewrite /read_res_leaf. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_own_to_oplace|].
@@ -68,7 +68,7 @@ Section untested_paths.
       tylet (apply (type_read_place_instr _ _ _ vx
           (POwn (struct_size PL Pl) (PField PL +[] PHole +[OfRes i32t]))
           (OfRes i32t) i32t static); [by constructor|apply _|solve_typing|solve_typing]).
-      iIntros (va). simpl_subst.
+      iIntros (va). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { apply (tctx_incl_resolve_lower +[_] +[_]). }
       ty_jump_ret.
     }
@@ -92,7 +92,7 @@ Section untested_paths.
   Definition share_res_box : expr := (
     ReBor;;                                                      (* unfold *b *)
     (Skip;; Skip;; #☠);;                                                (* resolve *b *)
-    let: "r" := &ˢ (Load Na1Ord MPtr "b") in                     (* &**b *)
+    let: "r" := &ˢ (pe_ptr ((PEVal "b") .*{uniq_borₛ Pₛ} .*{Pₛ})) in   (* &**b *)
     jump: "return" ["r"])%E.
 
   Definition share_res_box_spec : predl_trans' [boxₛ (uniq_borₛ Pₛ)] (at_locₛ Pₛ) :=
@@ -108,7 +108,7 @@ Section untested_paths.
         +[vb ◁ᵥ own_ty PTR_SIZE (&uniq{α} Pt)]
         (subst "return" k (subst "b" vb share_res_box)) share_res_box_spec.
   Proof.
-    rewrite /share_res_box. simpl_subst.
+    rewrite /share_res_box. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       (* unfold *b *)
@@ -122,7 +122,7 @@ Section untested_paths.
       (* &**b, below the resolved borrow *)
       tylet (eapply (type_share_place_instr _ _ _ vb (POwn PTR_SIZE (PResUniq α PHole)) α
           (OfTy Pt) Pt); [done|split; [constructor|done]|simpl; solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { apply (tctx_incl_resolve_lower +[_] +[_]). }
       ty_jump_ret.
     }
@@ -156,9 +156,9 @@ Section untested_paths.
   Definition share_res_box_partial : expr := (
     ReBor;; ReBor;;                                              (* unfold *b, **b as a pair *)
     Newlft;;
-    let: "r" := &ᵘ ((Load Na1Ord MPtr "b") +ₗ #(struct_off PL Pl 0)) in  (* &mut ( **b).0 *)
+    let: "r" := &ᵘ (pe_ptr ((PEVal "b") .*{uniq_borₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 0])) in  (* &mut ( **b).0 *)
     (Skip;; Skip;; #☠);;                                                (* resolve *b *)
-    let: "s" := &ˢ ((Load Na1Ord MPtr "b") +ₗ #(struct_off PL Pl 1)) in  (* &( **b).1 *)
+    let: "s" := &ˢ (pe_ptr ((PEVal "b") .*{uniq_borₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 1])) in  (* &( **b).1 *)
     Endlft;;
     jump: "return" ["s"])%E.
 
@@ -174,7 +174,7 @@ Section untested_paths.
         +[vb ◁ᵥ own_ty PTR_SIZE (&uniq{α} Pt)]
         (subst "return" k (subst "b" vb share_res_box_partial)) share_res_box_partial_spec.
   Proof.
-    rewrite /share_res_box_partial. simpl_subst.
+    rewrite /share_res_box_partial. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       (* unfold *b, **b as a pair *)
@@ -190,7 +190,7 @@ Section untested_paths.
       tylet (apply (type_borrow_place_instr _ _ _ vb
           (POwn PTR_SIZE (PUniq α (PField PL +[] PHole +[OfTy i32t]))) γ i32t);
           [done|simpl; solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* resolve *b *)
       tyapply type_seq.
       { (* (the observation, stated without the local lifetime) *)
@@ -215,7 +215,7 @@ Section untested_paths.
           phd (ptl (uniq_bor_current (𝔄:=Pₛ) x.1.2))); x]).
         by intros post [x []] mask π. }
       { solve_typing. } { reflexivity. }
-      iIntros (vs). simpl_subst.
+      iIntros (vs). pe_simpl_subst.
       (* forget r and b, end γ *)
       tyapply typed_body_tctx_incl. { apply (tctx_incl_resolve_lower +[_] +[_; _]). }
       tyapply (type_endlft _ _ _ _ γ).
@@ -246,7 +246,8 @@ Section untested_paths.
     ReBor;; ReBor;; ReBor;;                   (* unfold *x, **x, ***x *)
     (Skip;; Skip;; #☠);;                                                (* resolve *x *)
     let: "a" := !ᶜ{MInt i32}
-      (Load Na1Ord MPtr (Load Na1Ord MPtr "x") +ₗ #(struct_off PL Pl 0)) in  (* ( ***x).0 *)
+      (pe_addr ((PEVal "x") .*{uniq_borₛ (at_locₛ Pₛ)} .*{at_locₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 0])) in
+                                                                       (* ( ***x).0 *)
     jump: "return" ["a"])%E.
 
   Definition read_res_shr_spec :
@@ -263,7 +264,7 @@ Section untested_paths.
         +[vx ◁ᵥ own_ty PTR_SIZE (&uniq{α} (&shr{β} Pt))]
         (subst "return" k (subst "x" vx read_res_shr)) read_res_shr_spec.
   Proof.
-    rewrite /read_res_shr. simpl_subst.
+    rewrite /read_res_shr. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       (* unfold *x, **x, ***x *)
@@ -287,7 +288,7 @@ Section untested_paths.
       tylet (apply (type_read_place_instr _ _ _ vx
           (POwn PTR_SIZE (PResUniq α (PShr β (PField PL +[] PHole +[OfTy i32t]))))
           (OfTy i32t) i32t static); [split; [by split|done]|apply _|solve_typing|solve_typing]).
-      iIntros (va). simpl_subst.
+      iIntros (va). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { apply (tctx_incl_resolve_lower +[_] +[_]). }
       ty_jump_ret.
     }
@@ -316,7 +317,7 @@ Section untested_paths.
     ReBor;; ReBor;;                          (* unfold *p, **p *)
     (Skip;; #☠);;                            (* resolve p *)
     let: "a" := !ᶜ{MInt i32}
-      (Load Na1Ord MPtr "p" +ₗ #(struct_off PL Pl 0)) in        (* ( **p).0 *)
+      (pe_addr ((PEVal "p") .*{at_locₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 0])) in  (* ( **p).0 *)
     jump: "return" ["a"])%E.
 
   Definition read_res_uniq_shr_spec :
@@ -333,7 +334,7 @@ Section untested_paths.
         +[vp ◁ᵥ &uniq{α} (&shr{β} Pt)]
         (subst "return" k (subst "p" vp read_res_uniq_shr)) read_res_uniq_shr_spec.
   Proof.
-    rewrite /read_res_uniq_shr. simpl_subst.
+    rewrite /read_res_uniq_shr. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* p as a place rooted at its value *)
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vp α (&shr{β} Pt)). }
@@ -353,7 +354,7 @@ Section untested_paths.
       tylet (apply (type_read_place_instr _ _ _ vp
           (PResUniq α (PShr β (PField PL +[] PHole +[OfTy i32t])))
           (OfTy i32t) i32t static); [split; [by split|done]|apply _|solve_typing|solve_typing]).
-      iIntros (va). simpl_subst.
+      iIntros (va). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { apply (tctx_incl_resolve_lower +[_] +[_]). }
       ty_jump_ret.
     }

@@ -895,7 +895,10 @@ Section pctx.
      last field, [GPField L true lb K +[]] ([design_docs/layout-meta-and-slices.md], §13.4). *)
   | GPField {𝔅 𝔄lb 𝔄 𝔄la} (L: struct_layout) (u: bool) (lb: hlist lty 𝔄lb)
       (K: pctx 𝔅 𝔄) (la: hlist lty 𝔄la) : pctx 𝔅 (gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))
-  | POwn {𝔅 𝔄'} (n: nat) (K: pctx 𝔅 𝔄') : pctx 𝔅 (boxₛ 𝔄')
+  (* The referent of an owned pointer of size [n]: a box ([b = false], [POwn n K]), or the
+     allocation of a local ([b = true], [PLocal n K]: MiniRust's [Local], whose place is not
+     checked for alignment, [pctx_place]). *)
+  | GPOwn {𝔅 𝔄'} (b: bool) (n: nat) (K: pctx 𝔅 𝔄') : pctx 𝔅 (boxₛ 𝔄')
   (* The payload of a sum at variant [i]; [w] is a default value of the payload,
      used (by [pctx_get]) only for values of other variants. *)
   | PSum {𝔅 𝔄l} (EL: enum_layout) (tyl: typel 𝔄l) (i: fin (length 𝔄l))
@@ -934,6 +937,9 @@ Section pctx.
   | PAsArray {𝔅 𝔄} (k: nat) `{!ArrayLen k} (ty: type 𝔄) (w: ~~(arrayₛ k 𝔄))
       (K: pctx 𝔅 (arrayₛ k 𝔄)) : pctx 𝔅 (sliceₛ 𝔄).
 
+  Notation POwn n K := (GPOwn false n K).
+  Notation PLocal n K := (GPOwn true n K).
+
   (** The plugged place is compound (the referent of a shared reference or of a resolved
       unique borrow is a view, the plugged place is not compound). *)
   Definition pctx_nonempty {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
@@ -943,7 +949,7 @@ Section pctx.
     match K in pctx 𝔅 𝔄 return lty 𝔅 → lty 𝔄 with
     | PHole => λ lt, lt
     | GPField L u lb K la => λ lt, GStructLty L u (lb h++ pctx_plug K lt +:: la)
-    | POwn n K => λ lt, OwnPtrLty n (pctx_plug K lt)
+    | GPOwn _ n K => λ lt, OwnPtrLty n (pctx_plug K lt)
     | @PSum _ _ EL tyl i _ K => λ lt, @SumLty _ _ _ EL tyl i (pctx_plug K lt)
     | PUniq κ K => λ lt, UniqLty (pctx_plug K lt) κ
     | PShr κ K => λ lt, ShrLty (pctx_plug K lt) κ
@@ -962,7 +968,7 @@ Section pctx.
     match K in pctx 𝔅 𝔄 return ~~𝔄 → ~~𝔅 with
     | PHole => λ x, x
     | GPField _ _ _ K _ => λ x, pctx_get K (phd (psepr x))
-    | POwn _ K => λ x, pctx_get K x.2
+    | GPOwn _ _ K => λ x, pctx_get K x.2
     | PSum _ _ i w K => λ x, pctx_get K (psum_proj_or i x w)
     | PUniq _ K => λ x, pctx_get K (uniq_bor_current x)
     | PShr _ K => λ x, pctx_get K x.2
@@ -981,7 +987,7 @@ Section pctx.
     | PHole => λ _ y, y
     | @GPField _ 𝔄lb 𝔄 𝔄la _ _ _ K _ => λ x y,
         papp (Xl:=𝔄lb) (Yl:=𝔄 :: 𝔄la) (psepl x) (pctx_set K (phd (psepr x)) y -:: ptl (psepr x))
-    | POwn _ K => λ x y, (x.1, pctx_set K x.2 y)
+    | GPOwn _ _ K => λ x y, (x.1, pctx_set K x.2 y)
     | PSum _ _ i w K => λ x y, (pinj i (pctx_set K (psum_proj_or i x w) y))
     | PUniq _ K => λ x y, uniq_bor_set_current x (pctx_set K (uniq_bor_current x) y)
     | PShr _ K => λ x y, (x.1, pctx_set K x.2 y)
@@ -1001,7 +1007,7 @@ Section pctx.
     match K with
     | PHole => q
     | @GPField _ 𝔄lb _ _ _ _ _ K _ => pctx_path K (fcode (length 𝔄lb) ++ q)
-    | POwn _ K => pctx_path K (false :: q)
+    | GPOwn _ _ K => pctx_path K (false :: q)
     | PSum _ _ _ _ K => pctx_path K (false :: q)
     | PUnionF _ _ _ i _ K => pctx_path K (fcode i ++ q)
     | PUniq _ K | PShr _ K | PResUniq _ K => pctx_path K (false :: q)
@@ -1015,7 +1021,7 @@ Section pctx.
     match K with
     | PHole => n
     | @GPField _ 𝔄lb 𝔄 𝔄la L u _ _ _ => syn_bsize (gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))
-    | @POwn _ 𝔄' _ _ => syn_bsize (boxₛ 𝔄')
+    | @GPOwn _ 𝔄' _ _ _ => syn_bsize (boxₛ 𝔄')
     | @PShr _ 𝔄' _ _ => syn_bsize (at_locₛ 𝔄')
     | @PSum _ 𝔄l EL _ _ _ _ => enum_size EL 𝔄l
     | @PUnionF _ 𝔄l UL _ _ _ _ _ => union_size UL 𝔄l
@@ -1042,7 +1048,7 @@ Section pctx.
     | PHole => True
     (* Nor in a struct with an unsized tail (whose root is unsized). *)
     | GPField _ u _ K _ => if u then False else pctx_no_sum K
-    | POwn _ K | PUniq _ K | PShr _ K | PResUniq _ K => pctx_no_sum K
+    | GPOwn _ _ K | PUniq _ K | PShr _ K | PResUniq _ K => pctx_no_sum K
     | PSum _ _ _ _ _ | PUnionF _ _ _ _ _ _ | PConcatL _ _ _ | PConcatR _ _ _ | PElem _ _ | PAsSlice _ _ _
     | PAsArray _ _ _ _ => False
     (* Nor in an opened node (whose folded type is fixed). *)
@@ -1058,7 +1064,7 @@ Section pctx.
   Fixpoint pctx_swf {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
     match K with
     | PHole => True
-    | GPField _ _ _ K _ | POwn _ K | PSum _ _ _ _ K | PUniq _ K | PShr _ K | PResUniq _ K
+    | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUniq _ K | PShr _ K | PResUniq _ K
     | PElem _ K | POpened _ _ _ K | PUnionF _ _ _ _ _ K => pctx_swf K
     | PConcatL K r _ => pctx_sstep K ∧ lty_pshape r ∧ pctx_swf K
     | PConcatR l K _ => lty_pshape l ∧ pctx_sstep K ∧ pctx_swf K
@@ -1070,7 +1076,7 @@ Section pctx.
   Fixpoint pctx_no_shr {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
     match K with
     | PHole => true
-    | GPField _ _ _ K _ | POwn _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K
+    | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K
     | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | POpened _ _ _ K | PAsArray _ _ _ K => pctx_no_shr K
     | PUniq _ K => pctx_no_shr K
     | PShr _ _ | PResUniq _ _ => false
@@ -1081,7 +1087,7 @@ Section pctx.
   Fixpoint pctx_owned {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
     match K with
     | PHole => true
-    | GPField _ _ _ K _ | POwn _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K
+    | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K
     | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_owned K
     (* An opened node is only below a unique borrow. *)
     | PUniq _ _ | PShr _ _ | PResUniq _ _ | POpened _ _ _ _ => false
@@ -1098,7 +1104,7 @@ Section pctx.
   Fixpoint pctx_gmovable {𝔅 𝔄} (K: pctx 𝔅 𝔄) (b: bool) : bool :=
     match K with
     | PHole => b
-    | GPField _ _ _ K _ | POwn _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K
+    | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K
     | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_gmovable K b
     | PUniq _ K => pctx_gmovable K false
     | POpened _ _ _ K => pctx_gmovable K true
@@ -1114,7 +1120,7 @@ Section pctx.
     match K with
     | PHole => k
     | GPField _ u _ K la => pctx_gukpos K (uk_field k u (hnilb la))
-    | POwn _ K => pctx_gukpos K (uk_own k)
+    | GPOwn _ _ K => pctx_gukpos K (uk_own k)
     | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K => pctx_gukpos K (uk_in k)
     | PUniq _ K | PResUniq _ K => pctx_gukpos K URoot
     | PShr _ K => pctx_gukpos K UNone
@@ -1131,7 +1137,7 @@ Section pctx.
   Fixpoint pctx_uok {𝔅 𝔄} (K: pctx 𝔅 𝔄) : lty 𝔅 → Prop :=
     match K with
     | PHole | PShr _ _ => λ _, True
-    | GPField _ _ _ K _ | POwn _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K | PResUniq _ K
+    | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K | PResUniq _ K
     | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | POpened _ _ _ K | PAsArray _ _ _ K => pctx_uok K
     | PUniq _ K => λ lt, lty_uok URoot (pctx_plug K lt) ∧ pctx_uok K lt
     end.
@@ -1205,7 +1211,7 @@ Section pctx.
       region of its root ([pctx_hoff], [lty_excl]) are then those of its values. *)
   Fixpoint pctx_nend {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
     match K with
-    | PHole | POwn _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => True
+    | PHole | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => True
     | PConcatL K _ px | PConcatR _ K px => px_end px = false ∧ pctx_nend K
     | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K | PAsSlice _ _ K
     | POpened _ _ _ K | PAsArray _ _ _ K => pctx_nend K
@@ -1220,7 +1226,7 @@ Section pctx.
     | PHole => True
     | GPField _ u _ K la => ltys_tpmok u la ∧ pctx_tpmok K
     | PUnionF _ _ _ _ _ K => pctx_nend K ∧ pctx_tpmok K
-    | POwn _ K | PSum _ _ _ _ K | PUniq _ K | PShr _ K | PResUniq _ K
+    | GPOwn _ _ K | PSum _ _ _ _ K | PUniq _ K | PShr _ K | PResUniq _ K
     | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
     | PAsArray _ _ _ K => pctx_tpmok K
     end.
@@ -1232,7 +1238,7 @@ Section pctx.
     match K in pctx 𝔅 𝔄 return ~~𝔄 → Prop with
     | PHole => λ _, True
     | GPField _ _ _ K _ => λ x, pctx_in K (phd (psepr x))
-    | POwn _ K | PShr _ K => λ x, pctx_in K x.2
+    | GPOwn _ _ K | PShr _ K => λ x, pctx_in K x.2
     | PSum _ _ i _ K => λ x, match psum_proj i x with Some y => pctx_in K y | None => False end
     (* The valid entries are those of the valid fields. *)
     | PUnionF _ _ os i _ K => λ x, upat_p x.2 = uf_pat os i ∧
@@ -1254,7 +1260,7 @@ Section pctx.
     | PHole => λ _ l, l
     | @GPField _ 𝔄lb 𝔄 𝔄la L u _ K _ => λ x l,
         pctx_loc K n (phd (psepr x)) (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
-    | POwn _ K => λ x _, pctx_loc K n x.2 x.1.1
+    | GPOwn _ _ K => λ x _, pctx_loc K n x.2 x.1.1
     | @PSum _ 𝔄l EL _ i w K => λ x l,
         pctx_loc K n (psum_proj_or i x w) (l +ₗ enum_off EL 𝔄l i)
     | @PUnionF _ 𝔄l UL _ _ i w K => λ x l,
@@ -1278,7 +1284,7 @@ Section pctx.
     | PHole => m
     | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | POpened _ _ _ K => pctx_mode K m
     | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_mode K m
-    | POwn _ K | PUniq _ K | PShr _ K | PResUniq _ K => pctx_mode K (m + 1)
+    | GPOwn _ _ K | PUniq _ K | PShr _ K | PResUniq _ K => pctx_mode K (m + 1)
     end.
 
   (** The depth of the hole, in a place at depth [d]. *)
@@ -1287,7 +1293,7 @@ Section pctx.
     | PHole => d
     | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | POpened _ _ _ K => pctx_depth K d
     | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_depth K d
-    | POwn _ K | PUniq _ K | PShr _ K | PResUniq _ K => pctx_depth K (pred d)
+    | GPOwn _ _ K | PUniq _ K | PShr _ K | PResUniq _ K => pctx_depth K (pred d)
     end.
 
   (** The pattern of the place, with pattern [p] at the hole. *)
@@ -1296,7 +1302,7 @@ Section pctx.
     | PHole => p
     | GPField _ _ lb K la =>
         PatStruct (hcmap (λ _ lt, lty_pat lt) lb ++ pctx_pat K p :: hcmap (λ _ lt, lty_pat lt) la)
-    | POwn _ K => PatOwn (pctx_pat K p)
+    | GPOwn _ _ K => PatOwn (pctx_pat K p)
     | PSum _ _ _ _ K => PatSum (pctx_pat K p)
     | PUnionF _ _ os i _ K => PatSum (PatStruct (<[fin_to_nat i := pctx_pat K p]> (usib_pats os)))
     | POpened _ κo κl K => PatOpened κo κl (pctx_pat K p)
@@ -1316,7 +1322,7 @@ Section pctx.
         inr (papp (Yl:=𝔄 :: 𝔄la) (fields_rfn ζm q lb 0 (psepl x))
           (pctx_rfn K (phd (psepr x)) ζm (fcode (length 𝔄lb) ++ q) r -::
            fields_rfn ζm q la (S (length 𝔄lb)) (ptl (psepr x))))
-    | POwn _ K => λ x ζm q r, inr (x.1.1, x.1.2, pctx_rfn K x.2 ζm (false :: q) r)
+    | GPOwn _ _ K => λ x ζm q r, inr (x.1.1, x.1.2, pctx_rfn K x.2 ζm (false :: q) r)
     | PSum _ _ i _ K => λ x ζm q r,
         match psum_proj i x with
         | Some y => prfn_sum i (pctx_rfn K y ζm (false :: q) r)
@@ -1367,7 +1373,7 @@ Section pctx.
   Fixpoint pctx_in_region {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
     match K with
     | PHole => true
-    | POwn _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => false
+    | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => false
     | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PConcatL K _ _ | PConcatR _ K _
     | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K | PAsArray _ _ _ K => pctx_in_region K
     end.
@@ -1379,7 +1385,7 @@ Section pctx.
     | PHole => λ _, 0%nat
     | @GPField _ 𝔄lb 𝔄 𝔄la L u _ K _ => λ x,
         (struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) + pctx_hole_offset K (phd (psepr x)))%nat
-    | POwn _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => λ _, 0%nat
+    | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => λ _, 0%nat
     | @PSum _ 𝔄l EL _ i w K => λ x, (enum_off EL 𝔄l i + pctx_hole_offset K (psum_proj_or i x w))%nat
     | @PUnionF _ 𝔄l UL _ _ i w K => λ x, (union_off UL 𝔄l i + pctx_hole_offset K (union_get i x w))%nat
     | POpened _ _ _ K => pctx_hole_offset K
@@ -1399,7 +1405,7 @@ Section pctx.
     | PHole => λ x _ _, x
     | @GPField _ 𝔄lb 𝔄 𝔄la _ _ _ K _ => λ x o fb,
         papp (Xl:=𝔄lb) (Yl:=𝔄 :: 𝔄la) (psepl x) (pctx_bset K (phd (psepr x)) o fb -:: ptl (psepr x))
-    | POwn _ K => λ x o fb,
+    | GPOwn _ _ K => λ x o fb,
         ((x.1.1, if pctx_in_region K then list_inserts (pctx_hole_offset K x.2 + o) fb x.1.2 else x.1.2),
          pctx_bset K x.2 o fb)
     | PSum _ _ i _ K => λ x o fb,
@@ -1430,7 +1436,7 @@ Section pctx.
     match K in pctx 𝔅 𝔄 return ~~𝔄 → option (list fbyte) with
     | PHole => λ _, None
     | GPField _ _ _ K _ => λ x, pctx_bget K n (phd (psepr x))
-    | POwn _ K => λ x,
+    | GPOwn _ _ K => λ x,
         if pctx_in_region K then Some (list_slice (pctx_hole_offset K x.2) n x.1.2) else pctx_bget K n x.2
     | PSum _ _ i w K => λ x, pctx_bget K n (psum_proj_or i x w)
     | PUnionF _ _ _ i w K => λ x, pctx_bget K n (union_get i x w)
@@ -1663,7 +1669,7 @@ Section pctx.
     | GPField _ _ lb K la =>
         hsum (λ _ lt, lty_num_receipts lt e mm) lb + pctx_nrc K e mm +
           hsum (λ _ lt, lty_num_receipts lt e mm) la
-    | POwn _ K => pctx_nrc K e (S mm)
+    | GPOwn _ _ K => pctx_nrc K e (S mm)
     | PSum _ _ _ _ K | POpened _ _ _ K => pctx_nrc K e mm
     | PUnionF _ _ os i _ K =>
         hsum (λ _ ol, match ol with Some lt => lty_num_receipts lt e mm | None => 0 end)
@@ -1680,7 +1686,7 @@ Section pctx.
     | PHole => e
     | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | POpened _ _ _ K => pctx_ne K e mm
     | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_ne K e mm
-    | POwn _ K | PShr _ K => pctx_ne K e (S mm)
+    | GPOwn _ _ K | PShr _ K => pctx_ne K e (S mm)
     | PUniq _ K | PResUniq _ K => pctx_ne K (e + mm + 1) 0
     end.
 
@@ -1689,7 +1695,7 @@ Section pctx.
     | PHole => mm
     | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | POpened _ _ _ K => pctx_nmm K e mm
     | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_nmm K e mm
-    | POwn _ K | PShr _ K => pctx_nmm K e (S mm)
+    | GPOwn _ _ K | PShr _ K => pctx_nmm K e (S mm)
     | PUniq _ K | PResUniq _ K => pctx_nmm K (e + mm + 1) 0
     end.
 
@@ -1709,7 +1715,7 @@ Section pctx.
   Lemma pctx_swf_field {𝔅 𝔄lb 𝔄 𝔄la} L u (lb: hlist lty 𝔄lb) (K: pctx 𝔅 𝔄) (la: hlist lty 𝔄la) :
     ltys_tpmok u la → PctxSwf K → PctxSwf (GPField L u lb K la).
   Proof. intros ? [??]. done. Qed.
-  Global Instance pctx_swf_own {𝔅 𝔄'} n (K: pctx 𝔅 𝔄') : PctxSwf K → PctxSwf (POwn n K).
+  Global Instance pctx_swf_own {𝔅 𝔄'} b n (K: pctx 𝔅 𝔄') : PctxSwf K → PctxSwf (GPOwn b n K).
   Proof. done. Qed.
   Global Instance pctx_swf_uniq {𝔅 𝔄'} κ (K: pctx 𝔅 𝔄') : PctxSwf K → PctxSwf (PUniq κ K).
   Proof. done. Qed.
@@ -2492,9 +2498,9 @@ Section pctx.
   Proof. rewrite /PctxOwnedPath /PctxNoShr. induction K; simpl; tauto. Qed.
   Global Instance pctx_no_shr_hole {𝔅} : PctxNoShr (PHole (𝔅:=𝔅)) := I.
   Global Instance pctx_owned_path_hole {𝔅} : PctxOwnedPath (PHole (𝔅:=𝔅)) := I.
-  Global Instance pctx_no_shr_own {𝔅 𝔄'} n (K: pctx 𝔅 𝔄') : PctxNoShr K → PctxNoShr (POwn n K).
+  Global Instance pctx_no_shr_own {𝔅 𝔄'} b n (K: pctx 𝔅 𝔄') : PctxNoShr K → PctxNoShr (GPOwn b n K).
   Proof. done. Qed.
-  Global Instance pctx_owned_path_own {𝔅 𝔄'} n (K: pctx 𝔅 𝔄') : PctxOwnedPath K → PctxOwnedPath (POwn n K).
+  Global Instance pctx_owned_path_own {𝔅 𝔄'} b n (K: pctx 𝔅 𝔄') : PctxOwnedPath K → PctxOwnedPath (GPOwn b n K).
   Proof. done. Qed.
   Global Instance pctx_no_shr_uniq {𝔅 𝔄'} κ (K: pctx 𝔅 𝔄') : PctxNoShr K → PctxNoShr (PUniq κ K).
   Proof. done. Qed.
@@ -2564,7 +2570,7 @@ Section pctx.
        [shr_pctx_view] of [place_pshr.v]). *)
     | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | POpened _ _ _ K => pctx_sized K
     | @PResUniq _ 𝔄' _ K => syn_sized 𝔄' ∧ pctx_sized K
-    | POwn _ K | PUniq _ K | PShr _ K => pctx_sized K
+    | GPOwn _ _ K | PUniq _ K | PShr _ K => pctx_sized K
     (* The element of a slice place is sized (for its shared view, [node_view] of
        [place_pshr.v]). *)
     | @PElem _ 𝔄' _ K => syn_sized 𝔄' ∧ pctx_sized K
@@ -2592,8 +2598,8 @@ Section pctx.
   Global Instance pctx_sized_opened {𝔅 𝔄} (ty: type 𝔄) κo κl (K: pctx 𝔅 𝔄) :
     PctxSized K → PctxSized (POpened ty κo κl K).
   Proof. done. Qed.
-  Global Instance pctx_sized_own {𝔅 𝔄'} n (K: pctx 𝔅 𝔄') :
-    PctxSized K → PctxSized (POwn n K).
+  Global Instance pctx_sized_own {𝔅 𝔄'} b n (K: pctx 𝔅 𝔄') :
+    PctxSized K → PctxSized (GPOwn b n K).
   Proof. done. Qed.
   Global Instance pctx_sized_uniq {𝔅 𝔄'} κ (K: pctx 𝔅 𝔄') :
     PctxSized K → PctxSized (PUniq κ K).
@@ -2701,7 +2707,7 @@ Section pctx.
     | @GPField _ 𝔄lb 𝔄 𝔄la L u lb K la =>
         concat (zip_with (λ o ks, (λ k, o + k)%nat <$> ks) (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la))
           (hcmap (λ _ lt, lty_excl lt) lb ++ pctx_excl K Xh :: hcmap (λ _ lt, lty_excl lt) la))
-    | POwn _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => []
+    | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => []
     | @PSum _ 𝔄l EL _ i _ K => (λ k, enum_off EL 𝔄l i + k)%nat <$> pctx_excl K Xh
     | @PUnionF _ 𝔄l UL _ os i _ K =>
         union_excl UL 𝔄l (<[fin_to_nat i := pctx_excl K Xh]> (ults_excl os))
@@ -2750,7 +2756,7 @@ Section pctx.
     (* The node of an owned pointer ([own_bnodeb]) at the metadata of its pointee (that of the
        hole along a tail path, [pctx_rpmeta]); its pointee is at a fat position, in a region of
        its own. *)
-    | @POwn _ 𝔄' n' K => λ x ζm q r tπh Xh bkh tπ d g tid l,
+    | @GPOwn _ 𝔄' _ n' K => λ x ζm q r tπh Xh bkh tπ d g tid l,
         ∃ tπ', ptr_bcellb bk l x.1.1 (pctx_rpmeta K x.2 pm) tπ ∗
           ⌜oroot_okm 𝔄' x.1.1 (pctx_rpmeta K x.2 pm)⌝ ∗ vptr_okm 𝔄' x.1.1 (pctx_rpmeta K x.2 pm) ∗
           ▷^m (oroot_frm 𝔄' n' (pctx_rpmeta K x.2 pm) x.1.1) ∗ ⌜d ≠ 0%nat⌝ ∗
@@ -2873,7 +2879,7 @@ Section pctx.
     match K with
     | PHole => v
     | GPField _ u _ K la => pctx_hfat K (u && hnilb la && v)
-    | PUniq _ K | POwn _ K => pctx_hfat K true
+    | PUniq _ K | GPOwn _ _ K => pctx_hfat K true
     | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PShr _ K | PResUniq _ K => pctx_hfat K false
     | POpened _ _ _ K => pctx_hfat K v
     | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_hfat K false
@@ -2887,7 +2893,7 @@ Section pctx.
     match K with
     | PHole => iv
     | PSum _ _ _ _ K => pctx_hinv K true
-    | PUnionF _ _ _ _ _ K | PUniq _ K | POwn _ K | PShr _ K | PResUniq _ K => pctx_hinv K false
+    | PUnionF _ _ _ _ _ K | PUniq _ K | GPOwn _ _ K | PShr _ K | PResUniq _ K => pctx_hinv K false
     | GPField _ _ _ K _ | POpened _ _ _ K | PConcatL K _ _ | PConcatR _ K _ | PElem _ K
     | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_hinv K iv
     end.
@@ -3097,21 +3103,14 @@ Section pctx.
     ⌜pctx_fat K v = false → pctx_hfat K v = true → syn_sized 𝔅 ∨ syn_kind 𝔅 ≠ MKThin⌝.
   Proof. iIntros "(% & % & % & % & % & A)". by iApply pctx_obgownb_hfat_kind. Qed.
 
-  Lemma shr_root_expr_sized 𝔄 e : syn_sized 𝔄 → shr_root_expr 𝔄 e = e.
-  Proof. intros Hs. by rewrite syn_kind_sized. Qed.
-
   Global Instance shr_root_expr_closed 𝔄 e : Closed [] e → Closed [] (shr_root_expr 𝔄 e).
   Proof. by destruct (syn_kind 𝔄). Qed.
 
   (** The address of the referent of a pointer to a value of [𝔄] stored at the address [e]: the
       load of the pointer (a fat pointer, MiniRust's wide pointer, for a slice:
-      [ptr_mty (syn_kind 𝔄)]), and its address ([shr_root_expr]). For a sized [𝔄] it is
-      [Load Na1Ord MPtr e] ([ptr_load_expr_sized]). *)
+      [ptr_mty (syn_kind 𝔄)]), and its address ([shr_root_expr]). *)
   Definition ptr_load_expr (𝔄: syn_type) (e: expr) : expr :=
     shr_root_expr 𝔄 (Load Na1Ord (ptr_mty (syn_kind 𝔄)) e).
-
-  Lemma ptr_load_expr_sized 𝔄 e : syn_sized 𝔄 → ptr_load_expr 𝔄 e = Load Na1Ord MPtr e.
-  Proof. intros Hs. by rewrite /ptr_load_expr syn_kind_sized. Qed.
 
   Global Instance ptr_load_expr_closed 𝔄 e : Closed [] e → Closed [] (ptr_load_expr 𝔄 e).
   Proof. intros. apply shr_root_expr_closed. rewrite /Closed /=. done. Qed.
@@ -3121,7 +3120,9 @@ Section pctx.
       [pctx_place K r] is the place expression ([typing/place_expr.v]) of the hole of [K],
       from the place expression [r] of its root ([design_docs/place-expressions.md], §4.3).
       Each step has the metadata kind of its own referent: a pointer step ([POwn], [PUniq],
-      [PShr], [PResUniq]) dereferences a pointer of the kind of its pointee, the tail of a
+      [PShr], [PResUniq]) dereferences a pointer of the kind of its pointee, with the layout
+      of its pointee for the flag [aligned] ([PEPtr]); the step of a local ([PLocal]) is not
+      checked (MiniRust's [Local]: [PEAt] for a sized local); the tail of a
       struct with an unsized tail has the kind of the tail (it keeps the metadata), the other
       fields, the payloads of sums and unions and the elements are thin, and the slice steps
       are slices. *)
@@ -3134,8 +3135,9 @@ Section pctx.
     | @PSum _ 𝔄l EL _ i _ K => pctx_place K (PEField (enum_off EL 𝔄l i) MKThin (PEDowncast i r))
     | @PUnionF _ 𝔄l UL _ _ i _ K => pctx_place K (PEField (union_off UL 𝔄l i) MKThin r)
     | POpened _ _ _ K => pctx_place K r
-    | @POwn _ 𝔄' _ K | @PUniq _ 𝔄' _ K | @PShr _ 𝔄' _ K | @PResUniq _ 𝔄' _ K =>
-        pctx_place K (PEDeref (syn_kind 𝔄') r)
+    | @GPOwn _ 𝔄' b _ K =>
+        pctx_place K (PEDeref (syn_kind 𝔄') (if b then None else Some (lm_strategy (syn_meta 𝔄'))) r)
+    | @PUniq _ 𝔄' _ K | @PShr _ 𝔄' _ K | @PResUniq _ 𝔄' _ K => pctx_place K (PEPtr 𝔄' r)
     | PConcatL K _ px => pctx_place K (PESubL px r)
     | @PConcatR _ 𝔄' _ K px => pctx_place K (PESubR px (syn_bsize 𝔄') r)
     | PElem _ K => pctx_place K (PEElem r)
@@ -3143,15 +3145,24 @@ Section pctx.
     | PAsArray _ _ _ K => pctx_place K (PEAsArray r)
     end.
 
-  Lemma pctx_place_nonlocal {𝔅 𝔄} (K: pctx 𝔅 𝔄) r :
-    pe_nonlocal r → pe_nonlocal (pctx_place K r).
+  Lemma pctx_place_nonval {𝔅 𝔄} (K: pctx 𝔅 𝔄) r :
+    pe_nonval r → pe_nonval (pctx_place K r).
   Proof. induction K in r |- *; simpl; try done; intros; by apply IHK. Qed.
 
-  Lemma pctx_place_root {𝔅 𝔄} (K: pctx 𝔅 𝔄) r : pe_root (pctx_place K r) = pe_root r.
-  Proof. induction K in r |- *; simpl; by rewrite ?IHK. Qed.
+  (** The paths of the slice steps of [K] are closed ([px_closed]; from the well-formedness of
+      the place type, [pctx_pclosed_of_wf]). *)
+  Fixpoint pctx_pclosed {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
+    match K with
+    | PHole => True
+    | PConcatL K _ px | PConcatR _ K px => px_closed px ∧ pctx_pclosed K
+    | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K
+    | PUniq _ K | PShr _ K | PResUniq _ K | PAsSlice _ _ K | POpened _ _ _ K
+    | PAsArray _ _ _ K => pctx_pclosed K
+    end.
 
-  Lemma pctx_place_closed {𝔅 𝔄} (K: pctx 𝔅 𝔄) X r : pe_closed X (pctx_place K r) ↔ pe_closed X r.
-  Proof. induction K in r |- *; simpl; by rewrite ?IHK. Qed.
+  Lemma pctx_place_closed {𝔅 𝔄} (K: pctx 𝔅 𝔄) X r :
+    pe_closed X (pctx_place K r) ↔ pctx_pclosed K ∧ pe_closed X r.
+  Proof. induction K in r |- *; simpl; rewrite ?IHK /=; naive_solver. Qed.
 
   (** [pctx_mflag K b]: the flag of [pe_wp] at the root of [pctx_place K] for the flag [b] at
       the hole, i.e. whether the programs of the hole need the pointer of the root (with its
@@ -3175,7 +3186,8 @@ Section pctx.
       the pointer steps and the slice place of an array give it, the struct tails, the slice
       parts and the opened nodes keep it, the other steps lose it). A right part at
       [EndLength] always needs it, a left part at [EndLength] only if the pointer of the hole
-      needs the metadata of the part. It follows from the well-formedness of the place
+      needs the metadata of the part. The paths of the splits are closed ([px_closed]), so that
+      the programs of the steps can be evaluated. It follows from the well-formedness of the place
       ([pctx_mok_of_wfg], [typing/lty_wf.v]). [pctx_mokb K c b]: the same for the evaluation of
       the hole at the flag [b] ([pe_wp]; [pctx_mok K c] at [b = true], which implies the others,
       [pctx_mokb_flag]). *)
@@ -3184,10 +3196,11 @@ Section pctx.
     | PHole => True
     | GPField _ u _ K la => pctx_mokb K (u && hnilb la && c) b
     | POpened _ _ _ K => pctx_mokb K c b
-    | POwn _ K | PUniq _ K | PShr _ K | PResUniq _ K | PAsSlice _ _ K => pctx_mokb K true b
+    | GPOwn _ _ K | PUniq _ K | PShr _ K | PResUniq _ K | PAsSlice _ _ K => pctx_mokb K true b
     | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K | PAsArray _ _ _ K => pctx_mokb K false b
-    | PConcatL K _ px => (pctx_mflag K b && px_end px = true → c = true) ∧ pctx_mokb K c b
-    | PConcatR _ K px => (px_end px = true → c = true) ∧ pctx_mokb K c b
+    | PConcatL K _ px =>
+        (pctx_mflag K b && px_end px = true → c = true) ∧ px_closed px ∧ pctx_mokb K c b
+    | PConcatR _ K px => (px_end px = true → c = true) ∧ px_closed px ∧ pctx_mokb K c b
     end.
   Notation pctx_mok K c := (pctx_mokb K c true).
 
@@ -3196,8 +3209,8 @@ Section pctx.
   Proof.
     induction K in c, c' |- *; simpl; intros Hc; try done; try by apply IHK.
     - apply IHK. destruct u, (hnilb _), c, c'; naive_solver.
-    - intros [He HK]. split; [naive_solver|]. by apply (IHK c).
-    - intros [He HK]. split; [naive_solver|]. by apply (IHK c).
+    - intros [He [Hx HK]]. split; [naive_solver|]. split; [done|]. by apply (IHK c).
+    - intros [He [Hx HK]]. split; [naive_solver|]. split; [done|]. by apply (IHK c).
   Qed.
 
   Lemma pctx_mok_true {𝔅 𝔄} (K: pctx 𝔅 𝔄) c b : pctx_mokb K c b → pctx_mokb K true b.
@@ -3214,9 +3227,42 @@ Section pctx.
   Lemma pctx_mokb_flag {𝔅 𝔄} (K: pctx 𝔅 𝔄) c b : pctx_mok K c → pctx_mokb K c b.
   Proof.
     induction K in c |- *; simpl; try done; try by apply IHK.
-    - intros [He HK]. split; [|by apply IHK]. intros [Hm Hx]%andb_prop. apply He.
+    - intros [He [Hc HK]]. split; [|split; [done|by apply IHK]]. intros [Hm Hx]%andb_prop. apply He.
       by rewrite (pctx_mflag_mono K b Hm) Hx.
-    - intros [He HK]. split; [done|by apply IHK].
+    - intros [He [Hc HK]]. split; [done|split; [done|by apply IHK]].
+  Qed.
+
+  (** The address of a hole that needs the metadata of the root needs the root to have it. *)
+  Lemma pctx_mflag_mok {𝔅 𝔄} (K: pctx 𝔅 𝔄) c :
+    pctx_mflag K false = true → pctx_mokb K c false → c = true.
+  Proof.
+    induction K in c |- *; cbn [pctx_mflag pctx_mokb]; try done; try by apply IHK.
+    - intros [Hm _]%andb_prop H. have := IHK _ Hm H. by destruct u, (hnilb _), c.
+    - intros Hm [He _]. by apply He.
+    - intros Hm [He [_ HK]]. apply orb_true_iff in Hm as [Hm|Hm]; [by apply (IHK c)|by apply He].
+  Qed.
+
+  Lemma pctx_mflag_andc {𝔅 𝔄} (K: pctx 𝔅 𝔄) c :
+    pctx_mok K c → pctx_mflag K false && c = pctx_mflag K false.
+  Proof.
+    intros Hm. destruct (pctx_mflag K false) eqn:Hf; [|done].
+    by rewrite (pctx_mflag_mok K c Hf (pctx_mokb_flag K c false Hm)).
+  Qed.
+
+  (** A hole whose pointer keeps the metadata of the root, and whose address does not need it,
+      has the metadata kind of the root. *)
+  Lemma pctx_mflag_thin {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
+    pctx_mflag K true = true → pctx_mflag K false = false → syn_kind 𝔅 = MKThin →
+    syn_kind 𝔄 = MKThin.
+  Proof.
+    induction K; cbn [pctx_mflag]; intros Hm Hf Hk; try done.
+    - apply andb_prop in Hm as [Hm Hd]. apply bool_decide_eq_true in Hd.
+      exfalso. apply Hd. destruct (_ && _) eqn:Hu; [|done]. apply IHK; [done| |done].
+      apply andb_false_iff in Hf as [Hf|Hf]; [done|]. apply bool_decide_eq_false in Hf.
+      exfalso. by apply Hf.
+    - apply andb_prop in Hm as [Hm Hx]. rewrite Hx andb_true_r in Hf. by apply IHK.
+    - apply orb_false_iff in Hf as [Hf Hx]. rewrite Hx orb_false_r in Hm. by apply IHK.
+    - by apply IHK.
   Qed.
 
   (** Below a sized root, no split needs the metadata of the root (a split at [EndLength]
@@ -3244,102 +3290,58 @@ Section pctx.
     - by apply IHK.
   Qed.
 
-  (** A root whose metadata the address of the hole needs is fat. *)
-  Lemma pctx_mflag_kind {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_mflag K false = true → syn_kind 𝔄 ≠ MKThin.
-  Proof.
-    induction K; cbn [pctx_mflag]; intros Hm; try done; try by apply IHK.
-    apply andb_prop in Hm as [_ Hk%bool_decide_eq_true]. destruct u, la; cbn [hnilb andb] in Hk; try done.
-    by rewrite /= fmap_app last_snoc.
-  Qed.
-
-  Lemma pctx_mflag_false_of_true {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
-    pctx_mflag K true = false → pctx_mflag K false = false.
-  Proof.
-    induction K; cbn [pctx_mflag]; intros H; try done; try by apply IHK.
-    - apply andb_false_iff in H as [H|H]; [by rewrite IHK|by rewrite H andb_false_r].
-    - apply andb_false_iff in H as [H|H]; [by rewrite IHK|by rewrite H andb_false_r].
-    - apply orb_false_iff in H as [H1 H2]. by rewrite IHK // H2.
-  Qed.
-
-  (** [pctx_lnend K]: the address of the hole below a left part of a split of [K] that is not
-      at [EndLength] does not need the metadata of the part. *)
-  Fixpoint pctx_lnend {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
-    match K with
-    | PHole => True
-    | PConcatL K _ px => (px_end px = false → pctx_mflag K false = false) ∧ pctx_lnend K
-    | GPField _ _ _ K _ | POwn _ K | PSum _ _ _ _ K | PUniq _ K | PShr _ K | PResUniq _ K
-    | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K | PUnionF _ _ _ _ _ K
-    | POpened _ _ _ K => pctx_lnend K
-    end.
-
-  (** A context computes the address and the pointer of its hole from the address and the
-      pointer of its root only. *)
+  (** A context computes the evaluation of its hole from the evaluations of its root only. *)
   Lemma pctx_place_cong {𝔅 𝔄} (K: pctx 𝔅 𝔄) r1 r2 :
-    pe_nonlocal r1 → pe_nonlocal r2 → pe_addr r1 = pe_addr r2 → pe_ptr r1 = pe_ptr r2 →
-    pe_addr (pctx_place K r1) = pe_addr (pctx_place K r2) ∧
-    pe_ptr (pctx_place K r1) = pe_ptr (pctx_place K r2).
+    pe_nonval r1 → pe_nonval r2 → pe_place_a r1 = pe_place_a r2 →
+    pe_place_p r1 = pe_place_p r2 →
+    pe_place_a (pctx_place K r1) = pe_place_a (pctx_place K r2) ∧
+    pe_place_p (pctx_place K r1) = pe_place_p (pctx_place K r2).
   Proof.
     induction K in r1, r2 |- *; simpl; intros H1 H2 Ha Hp; try (by split);
-      apply IHK; try done; simpl; rewrite ?Ha ?Hp //;
-      try (by destruct r1, r2); try (by case_match; rewrite ?Ha ?Hp).
-    all: by rewrite (pe_addr_deref_nl _ r1) // (pe_addr_deref_nl _ r2) // ?Ha.
+      apply IHK; try done; simpl; rewrite ?Ha ?Hp //; try (by case_match; rewrite ?Ha ?Hp).
+    all: by rewrite (pe_load_nl _ _ r1) // (pe_load_nl _ _ r2) // ?Ha.
   Qed.
 
-  (** The address (for [b = false]) or the pointer ([b = true]) of the hole depends on a root
-      that is not a value only through its address, and through its pointer if it needs it
-      ([pctx_mflag K b]). *)
-  Lemma pctx_place_gcong {𝔅 𝔄} (K: pctx 𝔅 𝔄) (b: bool) q1 q2 :
-    pe_nonlocal q1 → pe_nonlocal q2 → pe_addr q1 = pe_addr q2 →
-    (pctx_mflag K b = true → pe_ptr q1 = pe_ptr q2) →
-    (if b then pe_ptr else pe_addr) (pctx_place K q1) =
-      (if b then pe_ptr else pe_addr) (pctx_place K q2).
+  (** Below a pointer step, the place of the referent of the pointer stored at the place [q]
+      is that of the referent of the pointer loaded from the address of [q]. *)
+  Lemma pctx_place_deref_load {𝔅 𝔄} (K: pctx 𝔅 𝔄) k ols q :
+    pe_nonval q →
+    pe_place_a (pctx_place K (PEDeref k ols q)) =
+      pe_place_a (pctx_place K (PEDeref k ols (PEVal (Load Na1Ord (ptr_mty k) (pe_addr q))))) ∧
+    pe_place_p (pctx_place K (PEDeref k ols q)) =
+      pe_place_p (pctx_place K (PEDeref k ols (PEVal (Load Na1Ord (ptr_mty k) (pe_addr q))))).
+  Proof. intros Hq. apply pctx_place_cong; [done..| |]; by rewrite /= pe_load_nl. Qed.
+
+  Lemma pe_ptr_deref_load {𝔅 𝔄} (K: pctx 𝔅 𝔄) k ols q :
+    pe_nonval q →
+    pe_ptr (pctx_place K (PEDeref k ols q)) =
+      pe_ptr (pctx_place K (PEDeref k ols (PEVal (Load Na1Ord (ptr_mty k) (pe_addr q))))).
+  Proof. intros Hq. by rewrite /pe_ptr (proj2 (pctx_place_deref_load K k ols q Hq)). Qed.
+
+  Lemma pe_eval_deref_load {𝔅 𝔄} (K: pctx 𝔅 𝔄) k ols q (t b: bool) :
+    pe_nonval q →
+    pe_eval t b (pctx_place K (PEDeref k ols q)) =
+      pe_eval t b (pctx_place K (PEDeref k ols (PEVal (Load Na1Ord (ptr_mty k) (pe_addr q))))).
   Proof.
-    induction K in q1, q2 |- *; cbn [pctx_place pctx_mflag]; intros H1 H2 Ha Hp;
-      [destruct b; [by apply Hp|done]|..];
-      (apply IHK; [done|done| |intros Hm]); cbn [pe_addr pe_ptr];
-      rewrite ?(pe_load_nl _ _ q1) ?(pe_load_nl _ _ q2) // ?Ha //.
-    - (* GPField *)
-      set k := (if u && hnilb la then syn_kind 𝔄 else MKThin) in Hp |- *.
-      destruct k; try done; rewrite /widen Hp // Hm; by apply bool_decide_eq_true_2.
-    - (* PConcatL *) destruct (px_end px) eqn:He; [|done]. by rewrite Hp // Hm.
-    - (* PConcatR *) destruct (px_end px) eqn:He; [by rewrite Hp // orb_true_r|done].
-    - (* PConcatR *) by rewrite /sub_ptr Hp // Hm.
-    - (* POpened *) by apply Hp.
+    intros Hq. destruct (pctx_place_deref_load K k ols q Hq) as [Ha Hp].
+    destruct t, b; rewrite /pe_eval /pe_prog /pe_ptr /pe_addr ?Ha ?Hp //.
   Qed.
-
-  Lemma pctx_place_addr_cong {𝔅 𝔄} (K: pctx 𝔅 𝔄) q1 q2 :
-    pctx_mflag K false = false →
-    pe_nonlocal q1 → pe_nonlocal q2 → pe_addr q1 = pe_addr q2 →
-    pe_addr (pctx_place K q1) = pe_addr (pctx_place K q2).
-  Proof. intros Hm H1 H2 Ha. apply (pctx_place_gcong K false); [done..|]. by rewrite Hm. Qed.
-
-  Lemma pe_addr_rebase {𝔅 𝔄} (K: pctx 𝔅 𝔄) q :
-    pctx_mflag K false = false →
-    pe_nonlocal q → pe_addr (pctx_place K q) = pe_addr (pctx_place K (PEAt (pe_addr q))).
-  Proof. intros Hm Hq. by apply pctx_place_addr_cong. Qed.
 
   (** A pointer step. *)
   Fixpoint pctx_hasptr {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
     match K with
     | PHole => false
-    | POwn _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => true
+    | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => true
     | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | POpened _ _ _ K => pctx_hasptr K
     | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_hasptr K
     end.
-
-  (** The pointer to the hole depends on a root that is not a value only through its address
-      if it does not need the pointer of the root. *)
-  Lemma pe_ptr_rebase {𝔅 𝔄} (K: pctx 𝔅 𝔄) q1 q2 :
-    pctx_mflag K true = false → pe_nonlocal q1 → pe_nonlocal q2 → pe_addr q1 = pe_addr q2 →
-    pe_ptr (pctx_place K q1) = pe_ptr (pctx_place K q2).
-  Proof. intros Hm H1 H2 Ha. apply (pctx_place_gcong K true); [done..|]. by rewrite Hm. Qed.
 
   (** The kind of the hole is that of its type, if thin. *)
   Lemma pctx_place_kind_thin {𝔅 𝔄} (K: pctx 𝔅 𝔄) r :
     (syn_kind 𝔄 = MKThin → pe_kind r = MKThin) →
     syn_kind 𝔅 = MKThin → pe_kind (pctx_place K r) = MKThin.
   Proof.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n K IH|𝔅 𝔄l EL tyl i w K IH
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n K IH|𝔅 𝔄l EL tyl i w K IH
       |𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' K IH r' px|𝔅 𝔄' l' K IH px|𝔅 𝔄' w K IH
       |𝔅 𝔄' n ? ty K IH|𝔅 𝔄l UL tyl os i w K IH|𝔅 𝔄' ty κo κl K IH|Ba Aa ka Hka tya wa K IH] in r |- *;
       simpl; intros Hr; try done; apply IH; simpl; try done; try discriminate.
@@ -3360,7 +3362,7 @@ Section pctx.
     | PHole => c
     | GPField _ u _ K la => pctx_ptail K (u && hnilb la && c)
     | POpened _ _ _ K => pctx_ptail K c
-    | POwn _ K | PUniq _ K | PShr _ K | PResUniq _ K => pctx_ptail K true
+    | GPOwn _ _ K | PUniq _ K | PShr _ K | PResUniq _ K => pctx_ptail K true
     | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PConcatL K _ _ | PConcatR _ K _ | PElem _ K
     | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_ptail K false
     end.
@@ -3376,44 +3378,6 @@ Section pctx.
   Proof.
     induction K; simpl; try done; try by apply IHK.
     intros [Hu Hf]%andb_prop. rewrite Hu. by apply IHK.
-  Qed.
-
-  (** Along steps that keep the metadata from a fat root to a hole whose pointer needs it, the
-      hole is fat and not on a tail path below a pointer step. *)
-  Lemma pctx_mflag_path {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
-    pctx_mflag K true = true → pctx_mflag K false = false → syn_kind 𝔄 = MKLen →
-    syn_kind 𝔅 = MKLen ∧ pctx_ptail K false = false.
-  Proof.
-    induction K; cbn [pctx_mflag pctx_ptail]; intros Ht Hf Hk; try done; try by apply IHK.
-    - apply andb_prop in Ht as [Ht Hb%bool_decide_eq_true].
-      rewrite bool_decide_true // andb_true_r in Hf.
-      rewrite andb_false_r. apply IHK; [done|done|].
-      destruct u, la; cbn [hnilb andb] in Hb; try done. by rewrite /= fmap_app last_snoc in Hk.
-    - apply andb_prop in Ht as [Ht He]. rewrite He andb_true_r in Hf. by apply IHK.
-    - apply orb_false_iff in Hf as [Hf He]. rewrite He orb_false_r in Ht. by apply IHK.
-  Qed.
-
-  (** A hole that is sized or on a tail path below a pointer step, whose address does not need
-      the metadata of the root, is evaluated from the address of the root. *)
-  Lemma pctx_mok_lnend {𝔅 𝔄} (K: pctx 𝔅 𝔄) c c0 :
-    pctx_mok K c → pctx_mflag K false = false → pctx_lnend K →
-    syn_sized 𝔅 = true ∨ pctx_ptail K c0 → pctx_mok K false.
-  Proof.
-    induction K in c, c0 |- *; cbn [pctx_mokb pctx_mflag pctx_lnend pctx_ptail];
-      intros Hm Hf Hl Hs; try done; try by apply (IHK c c0).
-    - destruct u, la; cbn [hnilb andb] in *; try done.
-      destruct (pctx_mflag K false) eqn:HmK.
-      + exfalso. have Hk := pctx_mflag_kind K HmK. by rewrite bool_decide_true in Hf.
-      + by apply (IHK c c0).
-    - destruct Hm as [_ Hm], Hl as [HfK Hl].
-      have HmK : pctx_mflag K false = false.
-      { destruct (px_end px); [by rewrite andb_true_r in Hf|by apply HfK]. }
-      split; [|by apply (IHK c false)].
-      intros [Ht He]%andb_prop. exfalso.
-      destruct (pctx_mflag_path K Ht HmK eq_refl) as [Hk Hp].
-      destruct Hs as [Hs|Hs]; [rewrite syn_kind_sized in Hk; [done|by rewrite Hs]|by rewrite Hp in Hs].
-    - destruct Hm as [_ Hm]. apply orb_false_iff in Hf as [Hf He].
-      split; [by rewrite He|]. by apply (IHK c false).
   Qed.
 
   (** The metadata of the field of a struct along a tail step: that of the struct, if
@@ -3437,81 +3401,20 @@ Section pctx.
   (** ** The address and the pointer of the hole
 
       [pctx_expr K e] is the address of the hole, from the address [e] of the root ([PEAt e]):
-      MiniRust's [place.ptr.thin_pointer] of the place expression of the hole ([pe_addr]; field
-      offsets, and a load per pointer, at the metadata kind of its referent: a fat pointer for
-      a slice). [pctx_ptr K e] is the pointer to the hole (MiniRust's [place.ptr], [pe_ptr]):
-      fat exactly when the hole has a wide kind ([design_docs/place-expressions.md],
-      §4.4). *)
+      MiniRust's [place.ptr.thin_pointer] of the place expression of the hole after the check
+      of its flag [aligned] ([pe_addr]; field offsets, and a load per pointer, at the metadata
+      kind of its referent: a fat pointer for a slice). [pctx_ptr K e] is the pointer to the
+      hole (MiniRust's [place.ptr], [pe_ptr]): fat exactly when the hole has a wide kind
+      ([design_docs/place-expressions.md], §4.4). *)
   Definition pctx_expr {𝔅 𝔄} (K: pctx 𝔅 𝔄) (e: expr) : expr := pe_addr (pctx_place K (PEAt e)).
   Definition pctx_ptr {𝔅 𝔄} (K: pctx 𝔅 𝔄) (e: expr) : expr := pe_ptr (pctx_place K (PEAt e)).
 
-  Lemma pctx_expr_rebase {𝔅 𝔄} (K: pctx 𝔅 𝔄) q :
-    pctx_mflag K false = false →
-    pe_nonlocal q → pe_addr (pctx_place K q) = pctx_expr K (pe_addr q).
-  Proof. apply pe_addr_rebase. Qed.
-
-  (** The steps of [pctx_expr] (for the proofs by induction on the context; the hint database
-      [pctx_expr]), for the contexts that do not need the pointer of their root. *)
-  Lemma pctx_expr_hole {𝔅} e : pctx_expr (PHole (𝔅:=𝔅)) e = e.
-  Proof. done. Qed.
-  Lemma pctx_expr_field {𝔅 𝔄lb 𝔄 𝔄la} L u (lb: hlist lty 𝔄lb) (K: pctx 𝔅 𝔄)
-      (la: hlist lty 𝔄la) e :
-    pctx_mflag K false = false →
-    pctx_expr (GPField L u lb K la) e =
-      pctx_expr K (e +ₗ #(struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)))%E.
-  Proof. intros. rewrite /pctx_expr /=. by apply pe_addr_rebase. Qed.
-  Lemma pctx_expr_own {𝔅 𝔄'} n (K: pctx 𝔅 𝔄') e :
-    pctx_mflag K false = false →
-    pctx_expr (POwn n K) e = pctx_expr K (ptr_load_expr 𝔄' e).
-  Proof. intros. rewrite /pctx_expr /=. by apply pe_addr_rebase. Qed.
-  Lemma pctx_expr_sum {𝔅 𝔄l} EL (tyl: typel 𝔄l) i w (K: pctx 𝔅 (𝔄l !!ₗ i)) e :
-    pctx_mflag K false = false →
-    pctx_expr (PSum EL tyl i w K) e = pctx_expr K (e +ₗ #(enum_off EL 𝔄l i))%E.
-  Proof. intros. rewrite /pctx_expr /=. by apply pe_addr_rebase. Qed.
-  Lemma pctx_expr_uniq {𝔅 𝔄'} κ (K: pctx 𝔅 𝔄') e :
-    pctx_mflag K false = false →
-    pctx_expr (PUniq κ K) e = pctx_expr K (ptr_load_expr 𝔄' e).
-  Proof. intros. rewrite /pctx_expr /=. by apply pe_addr_rebase. Qed.
-  Lemma pctx_expr_shr {𝔅 𝔄'} κ (K: pctx 𝔅 𝔄') e :
-    pctx_mflag K false = false →
-    pctx_expr (PShr κ K) e = pctx_expr K (ptr_load_expr 𝔄' e).
-  Proof. intros. rewrite /pctx_expr /=. by apply pe_addr_rebase. Qed.
-  Lemma pctx_expr_res {𝔅 𝔄'} κ (K: pctx 𝔅 𝔄') e :
-    pctx_mflag K false = false →
-    pctx_expr (PResUniq κ K) e = pctx_expr K (ptr_load_expr 𝔄' e).
-  Proof. intros. rewrite /pctx_expr /=. by apply pe_addr_rebase. Qed.
-  Lemma pctx_expr_concat_l {𝔅 𝔄} (K: pctx 𝔅 (sliceₛ 𝔄)) r px e :
-    pctx_mflag K false = false →
-    pctx_expr (PConcatL K r px) e = pctx_expr K e.
-  Proof. intros. rewrite /pctx_expr /=. by apply pe_addr_rebase. Qed.
-  Lemma pctx_expr_concat_r {𝔅 𝔄} l (K: pctx 𝔅 (sliceₛ 𝔄)) px e :
-    px_end px = false → pctx_mflag K false = false →
-    pctx_expr (PConcatR l K px) e = pctx_expr K (e +ₗ px_expr px (syn_bsize 𝔄))%E.
-  Proof. intros He ?. rewrite /pctx_expr /= (pe_addr_rebase K) //=. by rewrite He. Qed.
-  Lemma pctx_expr_elem {𝔅 𝔄} w (K: pctx 𝔅 𝔄) e :
-    pctx_mflag K false = false →
-    pctx_expr (PElem w K) e = pctx_expr K e.
-  Proof. intros. rewrite /pctx_expr /=. by apply pe_addr_rebase. Qed.
-  Lemma pctx_expr_asslice {𝔅 𝔄} n `{!ArrayLen n} ty (K: pctx 𝔅 (sliceₛ 𝔄)) e :
-    pctx_mflag K false = false →
-    pctx_expr (PAsSlice n ty K) e = pctx_expr K e.
-  Proof. intros. rewrite /pctx_expr /=. by apply pe_addr_rebase. Qed.
-  Lemma pctx_expr_union {𝔅 𝔄l} UL (tyl: typel 𝔄l) os i w (K: pctx 𝔅 (𝔄l !!ₗ i)) e :
-    pctx_mflag K false = false →
-    pctx_expr (PUnionF UL tyl os i w K) e = pctx_expr K (e +ₗ #(union_off UL 𝔄l i))%E.
-  Proof. intros. rewrite /pctx_expr /=. by apply pe_addr_rebase. Qed.
-  Lemma pctx_expr_opened {𝔅 𝔄} (ty: type 𝔄) κo κl (K: pctx 𝔅 𝔄) e :
-    pctx_expr (POpened ty κo κl K) e = pctx_expr K e.
-  Proof. done. Qed.
-  Lemma pctx_expr_asarray {𝔅 𝔄} k `{!ArrayLen k} ty w (K: pctx 𝔅 (arrayₛ k 𝔄)) e :
-    pctx_mflag K false = false →
-    pctx_expr (PAsArray k ty w K) e = pctx_expr K e.
-  Proof. intros. rewrite /pctx_expr /=. by apply pe_addr_rebase. Qed.
-
-  Lemma pctx_expr_closed_gen {𝔅 𝔄} (K: pctx 𝔅 𝔄) X e : Closed X e → Closed X (pctx_expr K e).
+  Lemma pctx_expr_closed_gen {𝔅 𝔄} (K: pctx 𝔅 𝔄) X e :
+    pctx_pclosed K → Closed X e → Closed X (pctx_expr K e).
   Proof. intros. apply pe_addr_closed, pctx_place_closed. done. Qed.
 
-  Lemma pctx_expr_closed {𝔅 𝔄} (K: pctx 𝔅 𝔄) e : Closed [] e → Closed [] (pctx_expr K e).
+  Lemma pctx_expr_closed {𝔅 𝔄} (K: pctx 𝔅 𝔄) e :
+    pctx_pclosed K → Closed [] e → Closed [] (pctx_expr K e).
   Proof. apply pctx_expr_closed_gen. Qed.
 
   (** The context is the empty one. *)
@@ -3533,11 +3436,6 @@ Section pctx.
         |done|tc_solve|].
       simpl. iApply wp_value. by iFrame.
   Qed.
-
-  Lemma wp_root_expr {𝔄} E (e: expr) (l: loc) (x: ~~𝔄) (P: iProp Σ) :
-    WP e @ E {{ w, ⌜w = MLitV (ptr_value l (syn_pmeta x))⌝ ∗ P }} -∗
-    WP shr_root_expr 𝔄 e @ E {{ w, ⌜w = #l⌝ ∗ P }}.
-  Proof. apply wp_root_pm, syn_kind_pmeta. Qed.
 
   (** MiniRust's [ComputeSize] / [ComputeAlign] of a valid layout at a metadata whose
       trait-object metadata have their vtables at [vtl]: the size and the alignment of the
@@ -3627,6 +3525,93 @@ Section pctx.
       intros ?? [= <- <-]. split; [done|]. exists ps. by rewrite decide_True.
   Qed.
 
+  (** MiniRust's [ComputeAlign] of a valid layout [lm] at the metadata of the pointer value
+      [ptr_value l pm] (its [GetMetadata]), the vtable of a trait object read from
+      [pm_vt_own pm]: the alignment of the value-dependent MiniRust type. *)
+  Lemma wp_align_of_meta E lm (l: loc) pm :
+    lm_kind lm = pm_kind pm → lm_valid lm → pm_vt_own pm -∗
+    WP UnOp (AlignOfOp (lm_strategy lm)) (UnOp MetaOp (MLit (ptr_value l pm))) @ E
+      {{ v, ⌜v = #(mty_align (lm_vmty lm pm))⌝ }}.
+  Proof.
+    iIntros (Hk Hv) "#Vt". wp_bind (UnOp MetaOp _).
+    eapply (tac_wp_pure []); [apply (pure_un_op _ _ (pm_mval pm)); by destruct pm|done|tc_solve|].
+    simpl. iApply wp_value. destruct (lm_hasdyn lm) eqn:Hd.
+    - have Hvt := lm_hasdyn_kind lm Hd. destruct pm as [| |vt m]; [by rewrite Hvt in Hk..|].
+      rewrite /pm_vt_own /=. iDestruct "Vt" as "[[%Hwf [%ps Hvt]] _]".
+      iApply (wp_vt_op with "Hvt"); [|by iIntros "!> _"].
+      rewrite /vt_op_eval ls_dyn_strategy Hd.
+      rewrite (ls_size_align_lm_vt _ _ (PMVt vt m)) //.
+      intros ?? [= <- <-]. split; [done|]. exists ps. by rewrite decide_True.
+    - eapply (tac_wp_pure []); [apply pure_un_op|done|tc_solve|].
+      { rewrite /= (ls_size_align_lm_vt no_vtables lm pm) //. intros vt m ->. exfalso.
+        by apply (lm_kind_vt_invalid lm); [rewrite Hk|..]. }
+      simpl. by iApply wp_value.
+  Qed.
+
+  (** The struct tails of a layout are valid ([ComputeAlign] of a struct with an unsized tail
+      reads the alignment of its tail). *)
+  Definition lm_tvalid (lm: layout_meta) : Prop :=
+    match lm with LMTail _ _ _ => lm_valid lm | _ => True end.
+
+  Lemma lm_valid_tvalid lm : lm_valid lm → lm_tvalid lm.
+  Proof. by destruct lm. Qed.
+
+  Lemma syn_msize_tvalid 𝔄 (l: loc) pm :
+    ptr_valid_range l (syn_msize 𝔄 pm) → lm_tvalid (syn_meta 𝔄).
+  Proof.
+    intros Hr. destruct (syn_meta 𝔄) as [| |H hms tm| |] eqn:Hm; try done. cbn [lm_tvalid].
+    rewrite -Hm. apply (lm_vmty_invalid_size l _ pm).
+    destruct 𝔄; cbn [syn_meta] in Hm; try discriminate; cbn [syn_msize] in Hr; try done.
+    - match goal with b: bool |- _ => destruct b end; [done|discriminate].
+    - rewrite /slice_meta in Hm. by destruct (syn_meta _).
+  Qed.
+
+  Lemma syn_vbsize_tvalid {𝔄} (l: loc) (x: ~~𝔄) :
+    ptr_valid_range l (syn_vbsize x) → lm_tvalid (syn_meta 𝔄).
+  Proof. rewrite syn_vbsize_msize. apply syn_msize_tvalid. Qed.
+
+  (** The alignment of the flag [aligned] of a dereference ([pe_align]): that of the
+      value-dependent MiniRust type (an invalid layout has the alignment [1]). *)
+  Lemma wp_pe_align_meta E lm (l: loc) pm :
+    lm_kind lm = pm_kind pm → lm_tvalid lm → pm_vt_own pm -∗
+    WP pe_align (lm_strategy lm) (MLit (ptr_value l pm)) @ E
+      {{ v, ∃ a: nat, ⌜v = #a ∧ (loc_aligned l (mty_align (lm_vmty lm pm)) → loc_aligned l a)⌝ }}.
+  Proof.
+    iIntros (Hk Hv) "#Vt". destruct lm as [sm|em|H hms tm|k'|u]; cbn [pe_align lm_strategy].
+    - iApply wp_value. by iExists _.
+    - destruct pm as [|n|]; try done. iApply wp_value. iExists _. iPureIntro. split; [done|]. done.
+    - iApply (wp_wand with "[]"); [by iApply (wp_align_of_meta _ (LMTail H hms tm))|].
+      iIntros (?) "->". by iExists _.
+    - iApply wp_value. iExists 1%nat. iPureIntro. split; [done|]. intros _. apply Z.divide_1_l.
+    - iApply (wp_wand with "[]"); [by iApply (wp_align_of_meta _ (LMDyn u))|].
+      iIntros (?) "->". by iExists _.
+  Qed.
+
+  (** The obligation of a dereference ([pe_dok]) of a pointer of metadata [pm] to a referent at
+      [l], from its alignment and its vtables ([vptr_okm]). *)
+  Lemma vptr_okm_dok {𝔄} E (l: loc) pm :
+    pm_kind pm = syn_kind 𝔄 → lm_tvalid (syn_meta 𝔄) →
+    vptr_okm 𝔄 l pm -∗ pe_dok E (syn_kind 𝔄) (lm_strategy (syn_meta 𝔄)) l pm.
+  Proof.
+    iIntros (Hk Hv) "[%Hal #Vt]". rewrite /pe_dok /pe_aligned.
+    wp_bind (ptr_addr _ _). iApply wp_ptr_addr. iApply wp_value. iExists l, pm. iSplit; [done|].
+    wp_bind (pe_align _ _). iApply (wp_wand with "[]").
+    { iApply (wp_pe_align_meta with "Vt"); [by rewrite -syn_kind_meta|done]. }
+    iIntros (?) "(%a & -> & %Ha)". eapply (tac_wp_pure []); [apply pure_aligned|done|tc_solve|].
+    simpl. iApply wp_value. rewrite bool_decide_true //. by apply Ha.
+  Qed.
+
+  Lemma vptr_ok_dok {𝔄} E (l: loc) (x: ~~𝔄) :
+    lm_tvalid (syn_meta 𝔄) →
+    vptr_ok l x -∗ pe_dok E (syn_kind 𝔄) (lm_strategy (syn_meta 𝔄)) l (syn_pmeta x).
+  Proof. intros. apply vptr_okm_dok; [apply syn_kind_pmeta|done]. Qed.
+
+  (** The obligation of the dereference of the step [GPOwn b]: none for a local ([b = true]). *)
+  Lemma pe_dokm_own E (b: bool) 𝔄 l pm :
+    pe_dok E (syn_kind 𝔄) (lm_strategy (syn_meta 𝔄)) l pm -∗
+    pe_dokm E (syn_kind 𝔄) (if b then None else Some (lm_strategy (syn_meta 𝔄))) l pm.
+  Proof. destruct b; [by iIntros "_"|by iIntros "$"]. Qed.
+
   (** The load of a pointer of metadata [pm] from its cell, at the MiniRust type of its
       referent (a fat pointer for a slice or a trait object); a later of [Q] is stripped at the
       load. *)
@@ -3658,90 +3643,145 @@ Section pctx.
 
   (** ** The evaluation contexts of the root in the programs of a place
 
-      The address ([pe_addr]) and the pointer ([pe_ptr]) of the hole of [K] evaluate those of a
-      root [r] that is not a value in an evaluation context: [pctx_actx K] around the address
-      of [r], and [pctx_pctx K] around the pointer of [r] if [K] keeps the metadata of its root
-      ([pctx_mflag K true]), around its address otherwise. A program on the hole of [K] can
-      thus be evaluated by evaluating the root first ([wp_bind]). *)
-  Definition widen_body (off: expr) : expr := (MkTuple [Proj 0 "f" +ₗ off; Proj 1 "f"])%E.
-  Definition sub_ptr_body (px: plen) (sz: nat) : expr :=
-    (MkTuple [Proj 0 "f" +ₗ px_expr px sz; BinOp (IntOp ISub usize) (Proj 1 "f") (px_cnt px)])%E.
+      The evaluation of the hole of [K] (of its address for [b = false], of its pointer for
+      [b = true], with the flag [aligned], [pe_place_a], [pe_place_p]) evaluates that of a
+      root [r] that is not a value in an evaluation context [pctx_ctx K b]: around the
+      evaluation of the pointer of [r] if [K] keeps the metadata of its root
+      ([pctx_mflag K b]), of its address otherwise. A program on the hole of [K] can thus be
+      evaluated by evaluating the root first ([wp_bind]). *)
+  Notation pe_then_ctx e' := (LetCtx (BNamed "a") (MkTuple [e'; Proj 1 "a"])%E).
+  Definition pe_check_ctx : ectx_item :=
+    LetCtx (BNamed "p") (if: Proj 1 "p" then Proj 0 "p" else stuck_term)%E.
 
-  Global Instance widen_body_closed (off: nat) :
-    Closed (BAnon :b: [BNamed "f"] +b+ []) (widen_body #off).
+  Local Instance deref_body_closed k ols (b: bool) :
+    Closed (BAnon :b: [BNamed "d"] +b+ [])
+      (MkTuple [if b then "d" else ptr_addr k "d"; pe_aligned k ols "d"]).
+  Proof. rewrite /Closed. apply (pe_deref_body_closed []). Qed.
+  Local Instance widen_then_closed (off: nat) :
+    Closed (BAnon :b: [BNamed "a"] +b+ []) (MkTuple [widen (Proj 0 "a") #off; Proj 1 "a"]).
   Proof. done. Qed.
-  Global Instance sub_ptr_body_closed px sz :
-    Closed (BAnon :b: [BNamed "f"] +b+ []) (sub_ptr_body px sz).
+  Local Lemma sub_ptr_then_closed px sz :
+    px_closed px →
+    Closed (BAnon :b: [BNamed "a"] +b+ []) (MkTuple [sub_ptr (Proj 0 "a") px sz; Proj 1 "a"]).
   Proof.
-    rewrite /Closed /sub_ptr_body /= !andb_True. split_and!; try done.
-    - apply px_expr_closed_f.
-    - apply px_cnt_closed_f.
+    intros Hc. rewrite /Closed /sub_ptr /= !andb_True. split_and!; try done; eapply is_closed_weaken;
+      [by apply px_expr_closed_f|set_solver|by apply px_cnt_closed_f|set_solver].
   Qed.
+  Local Lemma cnt_then_closed p :
+    Closed [] p →
+    Closed (BAnon :b: [BNamed "a"] +b+ [])
+      (MkTuple [MkTuple [Proj 0 "a"; px_cnt (VariableLength p)]; Proj 1 "a"]).
+  Proof. intros Hc. rewrite /Closed /= ?andb_True. split_and?; try done. by apply is_closed_weaken_nil. Qed.
+  Local Instance cnt_then_closed_const n :
+    Closed (BAnon :b: [BNamed "a"] +b+ [])
+      (MkTuple [MkTuple [Proj 0 "a"; px_cnt (ConstLength n)]; Proj 1 "a"]).
+  Proof. done. Qed.
+  Local Lemma off_then_closed p sz :
+    Closed [] p →
+    Closed (BAnon :b: [BNamed "a"] +b+ [])
+      (MkTuple [Proj 0 "a" +ₗ px_expr (VariableLength p) sz; Proj 1 "a"]).
+  Proof. intros Hc. rewrite /Closed /= ?andb_True. split_and?; try done. by apply is_closed_weaken_nil. Qed.
+  Local Instance off_then_closed_const n sz :
+    Closed (BAnon :b: [BNamed "a"] +b+ [])
+      (MkTuple [Proj 0 "a" +ₗ px_expr (ConstLength n) sz; Proj 1 "a"]).
+  Proof. done. Qed.
 
-  Global Instance end_ptr_body_closed px :
-    Closed (BAnon :b: [BNamed "f"] +b+ []) (MkTuple [Proj 0 "f"; px_cnt px]).
-  Proof. rewrite /Closed /= ?andb_true_r. apply px_cnt_closed_f. Qed.
-  Global Instance end_addr_body_closed px sz :
-    Closed (BAnon :b: [BNamed "f"] +b+ []) (Proj 0 "f" +ₗ px_expr px sz)%E.
-  Proof. rewrite /Closed /= ?andb_true_r. apply px_expr_closed_f. Qed.
+  Local Instance cnt_then_closed_end k :
+    Closed (BAnon :b: [BNamed "a"] +b+ [])
+      (MkTuple [let: "f" := Proj 0 "a" in MkTuple [Proj 0 "f"; px_cnt (EndLength k)]; Proj 1 "a"]).
+  Proof. done. Qed.
+  Local Instance off_then_closed_end k sz :
+    Closed (BAnon :b: [BNamed "a"] +b+ [])
+      (MkTuple [let: "f" := Proj 0 "a" in Proj 0 "f" +ₗ px_expr (EndLength k) sz; Proj 1 "a"]).
+  Proof. done. Qed.
 
-  (** The items of a pointer step and of the metadata of a struct field. *)
-  Definition deref_actx (k: meta_kind) : list ectx_item :=
-    LoadCtx Na1Ord (ptr_mty k) :: (if k is MKThin then [] else [ProjCtx 0]).
-  Definition field_pctx (b: bool) (off: nat) (k: meta_kind) : list ectx_item :=
-    if b then (if k is MKThin then [BinOpLCtx OffsetOp #off] else [LetCtx (BNamed "f") (widen_body #off)])
-    else [BinOpLCtx OffsetOp #off].
+  (** The items of a pointer step, of a struct field and of the parts of a split slice. *)
+  Definition deref_ctx (k: meta_kind) (ols: option lay_strategy) (b: bool) : list ectx_item :=
+    [pe_check_ctx; LoadCtx Na1Ord (ptr_mty k);
+     LetCtx (BNamed "d") (MkTuple [if b then "d" else ptr_addr k "d"; pe_aligned k ols "d"])].
+  Definition field_ctx (b: bool) (off: nat) (k: meta_kind) : ectx_item :=
+    if b then (if k is MKThin then pe_then_ctx (Proj 0 "a" +ₗ #off) else pe_then_ctx (widen (Proj 0 "a") #off))
+    else pe_then_ctx (Proj 0 "a" +ₗ #off).
+  Definition concatl_ctx (px: plen) : ectx_item :=
+    match px with
+    | ConstLength n => pe_then_ctx (MkTuple [Proj 0 "a"; px_cnt (ConstLength n)])
+    | VariableLength p =>
+        match decide (Closed [] p) with
+        | left Hc => AppRCtx (@RecV BAnon (BNamed "a" :: nil) _ (cnt_then_closed p Hc)) nil nil
+        | right _ => pe_then_ctx (MkTuple [Proj 0 "a"; #(0%nat)])  (* junk: a path is closed ([pctx_ctx_eq]) *)
+        end
+    | EndLength k =>
+        pe_then_ctx (let: "f" := Proj 0 "a" in MkTuple [Proj 0 "f"; px_cnt (EndLength k)])
+    end.
+  Definition concatr_ctx (b: bool) (px: plen) (sz: nat) : ectx_item :=
+    if b then
+      match decide (px_closed px) with
+      | left Hc => AppRCtx (@RecV BAnon (BNamed "a" :: nil) _ (sub_ptr_then_closed px sz Hc)) nil nil
+      | right _ => pe_then_ctx (Proj 0 "a")  (* junk: a path is closed ([pctx_ctx_eq]) *)
+      end
+    else match px with
+    | ConstLength n => pe_then_ctx (Proj 0 "a" +ₗ px_expr (ConstLength n) sz)
+    | VariableLength p =>
+        match decide (Closed [] p) with
+        | left Hc => AppRCtx (@RecV BAnon (BNamed "a" :: nil) _ (off_then_closed p sz Hc)) nil nil
+        | right _ => pe_then_ctx (Proj 0 "a")  (* junk: a path is closed ([pctx_ctx_eq]) *)
+        end
+    | EndLength k => pe_then_ctx (let: "f" := Proj 0 "a" in Proj 0 "f" +ₗ px_expr (EndLength k) sz)
+    end.
 
   Fixpoint pctx_ctx {𝔅 𝔄} (K: pctx 𝔅 𝔄) (b: bool) : list ectx_item :=
     match K with
     | PHole => []
     | @GPField _ 𝔄lb 𝔄 𝔄la L u _ K la =>
-        field_pctx (pctx_mflag K b) (struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
-          (if u && hnilb la then syn_kind 𝔄 else MKThin) ++ pctx_ctx K b
-    | @PSum _ 𝔄l EL _ i _ K => BinOpLCtx OffsetOp #(enum_off EL 𝔄l i) :: pctx_ctx K b
-    | @PUnionF _ 𝔄l UL _ _ i _ K => BinOpLCtx OffsetOp #(union_off UL 𝔄l i) :: pctx_ctx K b
+        field_ctx (pctx_mflag K b) (struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
+          (if u && hnilb la then syn_kind 𝔄 else MKThin) :: pctx_ctx K b
+    | @PSum _ 𝔄l EL _ i _ K => pe_then_ctx (Proj 0 "a" +ₗ #(enum_off EL 𝔄l i)) :: pctx_ctx K b
+    | @PUnionF _ 𝔄l UL _ _ i _ K => pe_then_ctx (Proj 0 "a" +ₗ #(union_off UL 𝔄l i)) :: pctx_ctx K b
     | POpened _ _ _ K | PElem _ K | PAsArray _ _ _ K => pctx_ctx K b
-    | PConcatL K _ px =>
-        (if pctx_mflag K b then
-          [if px_end px then LetCtx (BNamed "f") (MkTuple [Proj 0 "f"; px_cnt px])%E
-           else MkTupleCtx [] [px_cnt px]] else []) ++ pctx_ctx K b
-    | PAsSlice n _ K => (if pctx_mflag K b then [MkTupleCtx [] [(#n)%E]] else []) ++ pctx_ctx K b
-    | @POwn _ 𝔄' _ K | @PUniq _ 𝔄' _ K | @PShr _ 𝔄' _ K | @PResUniq _ 𝔄' _ K =>
-        (if pctx_mflag K b then [LoadCtx Na1Ord (ptr_mty (syn_kind 𝔄'))]
-         else deref_actx (syn_kind 𝔄')) ++ pctx_ctx K b
-    | @PConcatR _ 𝔄' _ K px =>
-        (if pctx_mflag K b then LetCtx (BNamed "f") (sub_ptr_body px (syn_bsize 𝔄'))
-         else if px_end px then LetCtx (BNamed "f") (Proj 0 "f" +ₗ px_expr px (syn_bsize 𝔄'))%E
-         else BinOpLCtx OffsetOp (px_expr px (syn_bsize 𝔄'))) :: pctx_ctx K b
+    | PConcatL K _ px => (if pctx_mflag K b then [concatl_ctx px] else []) ++ pctx_ctx K b
+    | PAsSlice n _ K =>
+        (if pctx_mflag K b then [pe_then_ctx (MkTuple [Proj 0 "a"; #n])] else []) ++ pctx_ctx K b
+    | @GPOwn _ 𝔄' bl _ K =>
+        deref_ctx (syn_kind 𝔄') (if bl then None else Some (lm_strategy (syn_meta 𝔄'))) (pctx_mflag K b)
+          ++ pctx_ctx K b
+    | @PUniq _ 𝔄' _ K | @PShr _ 𝔄' _ K | @PResUniq _ 𝔄' _ K =>
+        deref_ctx (syn_kind 𝔄') (Some (lm_strategy (syn_meta 𝔄'))) (pctx_mflag K b) ++ pctx_ctx K b
+    | @PConcatR _ 𝔄' _ K px => concatr_ctx (pctx_mflag K b) px (syn_bsize 𝔄') :: pctx_ctx K b
     end.
 
   Notation pctx_actx K := (pctx_ctx K false).
   Notation pctx_pctx K := (pctx_ctx K true).
 
   Lemma pctx_ctx_eq {𝔅 𝔄} (K: pctx 𝔅 𝔄) (b: bool) r :
-    pe_nonlocal r →
-    (if b then pe_ptr else pe_addr) (pctx_place K r) =
-      fill (pctx_ctx K b) (if pctx_mflag K b then pe_ptr r else pe_addr r).
+    pctx_pclosed K → pe_nonval r →
+    (if b then pe_place_p else pe_place_a) (pctx_place K r) =
+      fill (pctx_ctx K b) ((if pctx_mflag K b then pe_place_p else pe_place_a) r).
   Proof.
-    induction K in r |- *; intros Hr; cbn [pctx_place pctx_ctx pctx_mflag]; [by destruct b|..];
-      rewrite IHK; try done; rewrite ?fill_app /field_pctx;
+    induction K in r |- *; intros Hc Hr; cbn [pctx_place pctx_ctx pctx_mflag pctx_pclosed] in *;
+      [by destruct b|..]; try destruct Hc as [Hpx Hc];
+      rewrite IHK; try done; rewrite ?fill_app /field_ctx /concatl_ctx /concatr_ctx;
       destruct (pctx_mflag K b); simpl; try done;
       try (rewrite (pe_load_nl _ _ _ Hr); by destruct (syn_kind _));
-      try (by destruct (px_end px)).
+      try (by destruct px; cbn [px_closed] in Hpx; repeat case_decide; try done; contradiction).
     destruct (u && hnilb la); [destruct (syn_kind _)|]; done.
   Qed.
 
   Lemma pctx_actx_eq_gen {𝔅 𝔄} (K: pctx 𝔅 𝔄) r :
-    pe_nonlocal r →
-    pe_addr (pctx_place K r) =
-      fill (pctx_actx K) (if pctx_mflag K false then pe_ptr r else pe_addr r).
-  Proof. intros Hr. exact (pctx_ctx_eq K false r Hr). Qed.
+    pctx_pclosed K → pe_nonval r →
+    pe_place_a (pctx_place K r) =
+      fill (pctx_actx K) ((if pctx_mflag K false then pe_place_p else pe_place_a) r).
+  Proof. intros Hc Hr. exact (pctx_ctx_eq K false r Hc Hr). Qed.
 
   Lemma pctx_pctx_eq {𝔅 𝔄} (K: pctx 𝔅 𝔄) r :
-    pe_nonlocal r →
-    pe_ptr (pctx_place K r) =
-      fill (pctx_pctx K) (if pctx_mflag K true then pe_ptr r else pe_addr r).
-  Proof. intros Hr. exact (pctx_ctx_eq K true r Hr). Qed.
+    pctx_pclosed K → pe_nonval r →
+    pe_place_p (pctx_place K r) =
+      fill (pctx_pctx K) ((if pctx_mflag K true then pe_place_p else pe_place_a) r).
+  Proof. intros Hc Hr. exact (pctx_ctx_eq K true r Hc Hr). Qed.
+
+  (** The place of a sized hole is thin (its pointer is its address, [wp_pe_eval_thin]). *)
+  Lemma pctx_place_prog_sized {𝔅 𝔄} `{!Sized 𝔅} (K: pctx 𝔅 𝔄) r (b: bool) :
+    (syn_kind 𝔄 = MKThin → pe_kind r = MKThin) → b → pe_kind (pctx_place K r) = MKThin.
+  Proof. intros Hk _. apply pctx_place_kind_thin; [done|]. apply syn_kind_sized, sized. Qed.
 
   (** ** Patterns *)
 
@@ -3756,7 +3796,7 @@ Section pctx.
     | PHole => []
     | GPField _ _ lb K la => ltys_otoks lb (hcmap (λ _ lt, lty_pat lt) lb) ++ pctx_otoks K ++
         ltys_otoks la (hcmap (λ _ lt, lty_pat lt) la)
-    | POwn _ K | PSum _ _ _ _ K | PUniq _ K | PElem _ K | PAsSlice _ _ K
+    | GPOwn _ _ K | PSum _ _ _ _ K | PUniq _ K | PElem _ K | PAsSlice _ _ K
     | PAsArray _ _ _ K => pctx_otoks K
     | PUnionF _ _ os i _ K => ultys_otoks (hlist_set os i None) (usib_pats os) ++ pctx_otoks K
     | PConcatL K r _ => pctx_otoks K ++ lty_otoks r (lty_pat r)
@@ -3771,7 +3811,7 @@ Section pctx.
     | PHole => []
     | GPField _ _ lb K la => concat (pat_okeys <$> hcmap (λ _ lt, lty_pat lt) lb) ++
         pctx_okeys K ++ concat (pat_okeys <$> hcmap (λ _ lt, lty_pat lt) la)
-    | POwn _ K | PSum _ _ _ _ K | PUniq _ K | PResUniq _ K | PElem _ K
+    | GPOwn _ _ K | PSum _ _ _ _ K | PUniq _ K | PResUniq _ K | PElem _ K
     | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_okeys K
     | PUnionF _ _ os i _ K =>
         concat (pat_okeys <$> <[fin_to_nat i := PatLeaf]> (usib_pats os)) ++ pctx_okeys K
@@ -4120,7 +4160,7 @@ Section pctx.
     | PHole => b
     | POpened _ _ _ K => pctx_gopen K true
     | PUniq _ K | PResUniq _ K | PShr _ K => pctx_gopen K false
-    | GPField _ _ _ K _ | POwn _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K
+    | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K
     | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_gopen K b
     end.
   Definition pctx_uopen {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool := pctx_gopen K false.
@@ -4245,7 +4285,7 @@ Section pctx.
     match K with
     | PHole => 𝔅'
     | @GPField _ 𝔄lb _ 𝔄la L u _ K _ => gstructₛ L u (𝔄lb ++ pctx_root K 𝔅' :: 𝔄la)
-    | POwn _ K => boxₛ (pctx_root K 𝔅')
+    | GPOwn _ _ K => boxₛ (pctx_root K 𝔅')
     (* Not supported: changing the type of the payload of a sum, or of the elements of a
        slice (the layer is dropped, see [pctx_no_sum]). *)
     | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K
@@ -4260,7 +4300,7 @@ Section pctx.
     match K as K0 in pctx _ _ return pctx 𝔅' (pctx_root K0 𝔅') with
     | PHole => PHole
     | GPField L u lb K la => GPField L u lb (pctx_retype K 𝔅') la
-    | POwn n K => POwn n (pctx_retype K 𝔅')
+    | GPOwn b n K => GPOwn b n (pctx_retype K 𝔅')
     | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K
     | POpened _ _ _ K | PAsArray _ _ _ K =>
         pctx_retype K 𝔅'
@@ -4282,7 +4322,7 @@ Section pctx.
     | PHole => λ _ y, y
     | @GPField _ 𝔄lb _ 𝔄la _ _ _ K _ => λ x y,
         papp (Xl:=𝔄lb) (Yl:=_ :: 𝔄la) (psepl x) (pctx_reset K (phd (psepr x)) y -:: ptl (psepr x))
-    | POwn _ K => λ x y, (x.1, pctx_reset K x.2 y)
+    | GPOwn _ _ K => λ x y, (x.1, pctx_reset K x.2 y)
     | PSum _ _ i w K => λ x y, pctx_reset K (psum_proj_or i x w) y
     | PUnionF _ _ _ i w K => λ x y, pctx_reset K (union_get i x w) y
     | POpened _ _ _ K => pctx_reset K
@@ -4413,8 +4453,8 @@ Section pctx.
       hole are [pctx_vpath], [pctx_vrfn], [pctx_vnrc]/[pctx_vne]/[pctx_vnmm] and
       [pctx_vloc]. *)
   Class PctxVRoot {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
-    pctx_vroot : match K with POwn _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => True | _ => False end.
-  Global Instance pctx_vroot_own {𝔅 𝔄'} n (K: pctx 𝔅 𝔄') : PctxVRoot (POwn n K).
+    pctx_vroot : match K with GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => True | _ => False end.
+  Global Instance pctx_vroot_own {𝔅 𝔄'} b n (K: pctx 𝔅 𝔄') : PctxVRoot (GPOwn b n K).
   Proof. done. Qed.
   Global Instance pctx_vroot_uniq {𝔅 𝔄'} κ (K: pctx 𝔅 𝔄') : PctxVRoot (PUniq κ K).
   Proof. done. Qed.
@@ -4435,7 +4475,7 @@ Section pctx.
 
   Definition pctx_vpath {𝔅 𝔄} (K: pctx 𝔅 𝔄) : lpath :=
     match K with
-    | POwn _ K' => pctx_path K' []
+    | GPOwn _ _ K' => pctx_path K' []
     | PUniq _ K' => pctx_path K' []
     | PShr _ K' => pctx_path K' []
     | PResUniq _ K' => pctx_path K' []
@@ -4444,7 +4484,7 @@ Section pctx.
 
   Definition pctx_vrfn {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → blk_map → prfn 𝔅 → prfn 𝔄 :=
     match K in pctx 𝔅 𝔄 return ~~𝔄 → blk_map → prfn 𝔅 → prfn 𝔄 with
-    | POwn _ K' => λ x ζm r, inr (x.1.1, x.1.2, pctx_rfn K' x.2 ζm [] r)
+    | GPOwn _ _ K' => λ x ζm r, inr (x.1.1, x.1.2, pctx_rfn K' x.2 ζm [] r)
     | PUniq _ K' | PResUniq _ K' => λ x ζm r,
         inr (uniq_bor_loc x, pctx_rfn K' (uniq_bor_current x) ζm [] r, uniq_bor_ξi x)
     | K' => λ x ζm r, pctx_rfn K' x ζm [] r
@@ -4479,11 +4519,11 @@ Section pctx.
     match lt with OwnPtrLty _ lt' => lty_num_receipts lt' 0 0 | lt' => lty_num_receipts lt' 0 0 end.
 
   Definition pctx_vnrc {𝔅 𝔄} (K: pctx 𝔅 𝔄) : nat :=
-    match K with POwn _ K' => pctx_nrc K' 0 0 | K' => pctx_nrc K' 0 0 end.
+    match K with GPOwn _ _ K' => pctx_nrc K' 0 0 | K' => pctx_nrc K' 0 0 end.
   Definition pctx_vne {𝔅 𝔄} (K: pctx 𝔅 𝔄) : nat :=
-    match K with POwn _ K' => pctx_ne K' 0 0 | K' => pctx_ne K' 0 0 end.
+    match K with GPOwn _ _ K' => pctx_ne K' 0 0 | K' => pctx_ne K' 0 0 end.
   Definition pctx_vnmm {𝔅 𝔄} (K: pctx 𝔅 𝔄) : nat :=
-    match K with POwn _ K' => pctx_nmm K' 0 0 | K' => pctx_nmm K' 0 0 end.
+    match K with GPOwn _ _ K' => pctx_nmm K' 0 0 | K' => pctx_nmm K' 0 0 end.
 
   Lemma lty_vnrc_plug {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} lt :
     lty_vnrc (pctx_plug K lt) = pctx_vnrc K + lty_num_receipts lt (pctx_vne K) (pctx_vnmm K).
@@ -4501,55 +4541,62 @@ Section pctx.
   Proof. intros Hle. rewrite !lty_vnrc_plug. specialize (Hle (pctx_vne K) (pctx_vnmm K)). lia. Qed.
 
   (** The address of the hole ([pe_addr]) and the pointer to it ([pe_ptr]), from the value [e]
-      of the root pointer ([PELocal e], MiniRust's [Local]; the first step of [K] is the root
-      pointer, [PctxVRoot]). The root pointer is evaluated once ([pctx_vptr]: a tail below it
+      of the root pointer ([PEVal e]; the first step of [K] is the root pointer,
+      [PctxVRoot]). The root pointer is evaluated once ([pctx_vptr]: a tail below it
       binds it, [widen]). *)
-  Definition pctx_vexpr {𝔅 𝔄} (K: pctx 𝔅 𝔄) (e: expr) : expr := pe_addr (pctx_place K (PELocal e)).
-  Definition pctx_vptr {𝔅 𝔄} (K: pctx 𝔅 𝔄) (e: expr) : expr := pe_ptr (pctx_place K (PELocal e)).
+  Definition pctx_vexpr {𝔅 𝔄} (K: pctx 𝔅 𝔄) (e: expr) : expr := pe_addr (pctx_place K (PEVal e)).
+  Definition pctx_vptr {𝔅 𝔄} (K: pctx 𝔅 𝔄) (e: expr) : expr := pe_ptr (pctx_place K (PEVal e)).
 
-  Lemma pctx_vexpr_closed_gen {𝔅 𝔄} (K: pctx 𝔅 𝔄) X e : Closed X e → Closed X (pctx_vexpr K e).
+  Lemma pctx_vexpr_closed_gen {𝔅 𝔄} (K: pctx 𝔅 𝔄) X e :
+    pctx_pclosed K → Closed X e → Closed X (pctx_vexpr K e).
   Proof. intros. apply pe_addr_closed, pctx_place_closed. done. Qed.
 
-  Lemma pctx_vexpr_closed {𝔅 𝔄} (K: pctx 𝔅 𝔄) e : Closed [] e → Closed [] (pctx_vexpr K e).
+  Lemma pctx_vexpr_closed {𝔅 𝔄} (K: pctx 𝔅 𝔄) e :
+    pctx_pclosed K → Closed [] e → Closed [] (pctx_vexpr K e).
   Proof. apply pctx_vexpr_closed_gen. Qed.
 
-  Lemma pctx_vptr_closed_gen {𝔅 𝔄} (K: pctx 𝔅 𝔄) X e : Closed X e → Closed X (pctx_vptr K e).
+  Lemma pctx_vptr_closed_gen {𝔅 𝔄} (K: pctx 𝔅 𝔄) X e :
+    pctx_pclosed K → Closed X e → Closed X (pctx_vptr K e).
   Proof. intros. apply pe_ptr_closed, pctx_place_closed. done. Qed.
 
-  Lemma pctx_vptr_closed {𝔅 𝔄} (K: pctx 𝔅 𝔄) e : Closed [] e → Closed [] (pctx_vptr K e).
+  Lemma pctx_vptr_closed {𝔅 𝔄} (K: pctx 𝔅 𝔄) e :
+    pctx_pclosed K → Closed [] e → Closed [] (pctx_vptr K e).
   Proof. apply pctx_vptr_closed_gen. Qed.
 
-  (** For a sized hole, the pointer to it is its address. *)
-  Lemma pctx_vptr_sized {𝔅 𝔄} `{!Sized 𝔅} (K: pctx 𝔅 𝔄) e : pctx_vptr K e = pctx_vexpr K e.
+  (** For a sized hole, the pointer to it is its address before the check of its flag
+      [aligned]. *)
+  Lemma pctx_vptr_sized {𝔅 𝔄} `{!Sized 𝔅} (K: pctx 𝔅 𝔄) e :
+    pctx_vptr K e = Proj 0 (pe_place_a (pctx_place K (PEVal e))).
   Proof.
-    rename select (Sized 𝔅) into Hs. apply pe_ptr_thin, pctx_place_kind_thin; [done|].
-    by apply syn_kind_sized.
+    rename select (Sized 𝔅) into Hs. rewrite /pctx_vptr /pe_ptr pe_place_thin //.
+    apply pctx_place_kind_thin; [done|]. apply syn_kind_sized, sized.
   Qed.
 
-  Lemma pctx_ptr_sized {𝔅 𝔄} `{!Sized 𝔅} (K: pctx 𝔅 𝔄) e : pctx_ptr K e = pctx_expr K e.
-  Proof.
-    rename select (Sized 𝔅) into Hs. apply pe_ptr_thin, pctx_place_kind_thin; [done|].
-    by apply syn_kind_sized.
-  Qed.
+  (** The metadata kind of the referent of the root pointer. *)
+  Definition pctx_vrkind {𝔅 𝔄} (K: pctx 𝔅 𝔄) : meta_kind :=
+    match K with
+    | @GPOwn _ 𝔄' _ _ _ | @PUniq _ 𝔄' _ _ | @PShr _ 𝔄' _ _ | @PResUniq _ 𝔄' _ _ => syn_kind 𝔄'
+    | _ => MKThin
+    end.
 
-  (** The address of the hole below the root pointer, from that of its referent. *)
-  Lemma pctx_vexpr_own {𝔅 𝔄'} n (K: pctx 𝔅 𝔄') e :
-    pctx_mflag K false = false →
-    pctx_vexpr (POwn n K) e = pctx_expr K (shr_root_expr 𝔄' e).
-  Proof. intros. by rewrite /pctx_vexpr /= pctx_expr_rebase. Qed.
-  Lemma pctx_vexpr_res {𝔅 𝔄'} κ (K: pctx 𝔅 𝔄') e :
-    pctx_mflag K false = false →
-    pctx_vexpr (PResUniq κ K) e = pctx_expr K (shr_root_expr 𝔄' e).
-  Proof. intros. by rewrite /pctx_vexpr /= pctx_expr_rebase. Qed.
-  Lemma pctx_vexpr_res_sized {𝔅 𝔄'} κ (K: pctx 𝔅 𝔄') e :
-    syn_sized 𝔄' → pctx_mflag K false = false → pctx_vexpr (PResUniq κ K) e = pctx_expr K e.
-  Proof. intros. by rewrite pctx_vexpr_res // shr_root_expr_sized. Qed.
+  (** Below a pointer step at the root, the place rooted at the place [q] is the place rooted
+      at the value of the pointer loaded from the address of [q]. *)
+  Lemma pctx_vroot_load {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} q :
+    pe_nonval q →
+    pe_place_a (pctx_place K q) =
+      pe_place_a (pctx_place K (PEVal (Load Na1Ord (ptr_mty (pctx_vrkind K)) (pe_addr q)))) ∧
+    pe_place_p (pctx_place K q) =
+      pe_place_p (pctx_place K (PEVal (Load Na1Ord (ptr_mty (pctx_vrkind K)) (pe_addr q)))).
+  Proof.
+    rename select (PctxVRoot K) into HR. intros Hq.
+    destruct K; try done; cbn [pctx_place pctx_vrkind]; by apply pctx_place_deref_load.
+  Qed.
 
   (** The metadata of the root pointer: the length of the current referent of a unique
       borrow or an owned pointer of a slice. *)
   Definition pctx_vrmeta {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → ptr_meta :=
     match K in pctx 𝔅 𝔄 return ~~𝔄 → ptr_meta with
-    | POwn _ K' => λ x, syn_pmeta x.2
+    | GPOwn _ _ K' => λ x, syn_pmeta x.2
     | PUniq _ K' => λ x, syn_pmeta (uniq_bor_current x)
     | _ => λ _, PMThin
     end.
@@ -4559,7 +4606,7 @@ Section pctx.
       steps ([pctx_hfat]). *)
   Definition pctx_vfat {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
     match K with
-    | POwn _ K' => pctx_hfat K' true
+    | GPOwn _ _ K' => pctx_hfat K' true
     | PUniq _ K' => if pctx_holeb K' then false else pctx_hfat K' true
     | _ => false
     end.
@@ -4569,7 +4616,7 @@ Section pctx.
 
   Definition pctx_vrloc {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) : ~~𝔄 → loc :=
     match K in pctx 𝔅 𝔄 return ~~𝔄 → loc with
-    | POwn _ K' => λ x, x.1.1
+    | GPOwn _ _ K' => λ x, x.1.1
     | PUniq _ K' => λ x, uniq_bor_loc x
     | PShr _ K' => λ x, x.1
     | PResUniq _ K' => λ x, uniq_bor_loc x
@@ -4587,7 +4634,7 @@ Section pctx.
     match K1 in pctx 𝔅 𝔄 return pctx ℭ 𝔅 → pctx ℭ 𝔄 with
     | PHole => λ K2, K2
     | GPField L u lb K la => λ K2, GPField L u lb (pctx_app K K2) la
-    | POwn n K => λ K2, POwn n (pctx_app K K2)
+    | GPOwn b n K => λ K2, GPOwn b n (pctx_app K K2)
     | @PSum _ _ EL tyl i w K => λ K2, @PSum _ _ EL tyl i w (pctx_app K K2)
     | @PUnionF _ _ UL tyl os i w K => λ K2, @PUnionF _ _ UL tyl os i w (pctx_app K K2)
     | POpened ty κo κl K => λ K2, POpened ty κo κl (pctx_app K K2)
@@ -4601,6 +4648,10 @@ Section pctx.
     | PAsArray k ty w K => λ K2, PAsArray k ty w (pctx_app K K2)
     end K2.
 
+  Lemma pctx_pclosed_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) :
+    pctx_pclosed (pctx_app K1 K2) ↔ pctx_pclosed K1 ∧ pctx_pclosed K2.
+  Proof. induction K1; cbn [pctx_app pctx_pclosed]; rewrite ?IHK1; naive_solver. Qed.
+
   Lemma pctx_mflag_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) b :
     pctx_mflag (pctx_app K1 K2) b = pctx_mflag K1 (pctx_mflag K2 b).
   Proof. induction K1; cbn [pctx_app pctx_mflag]; by rewrite ?IHK1. Qed.
@@ -4609,7 +4660,7 @@ Section pctx.
     pctx_mokb (pctx_app K1 K2) c b → pctx_mokb K1 c (pctx_mflag K2 b).
   Proof.
     induction K1 in K2, c |- *; cbn [pctx_app pctx_mokb]; try done; try (by apply IHK1).
-    all: rewrite ?pctx_mflag_app; intros [He H]; split; [done|by apply IHK1].
+    all: rewrite ?pctx_mflag_app; intros [He [Hx H]]; split; [done|split; [done|by apply IHK1]].
   Qed.
 
   Lemma pctx_mok_app_r {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) c b :
@@ -4617,13 +4668,6 @@ Section pctx.
   Proof.
     induction K1 in K2, c |- *; cbn [pctx_app pctx_mokb]; try naive_solver.
     apply pctx_mok_true.
-  Qed.
-
-  Lemma pctx_lnend_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) :
-    pctx_lnend K1 → pctx_lnend K2 → pctx_mflag K2 false = false → pctx_lnend (pctx_app K1 K2).
-  Proof.
-    induction K1; cbn [pctx_app pctx_lnend]; intros H1 H2 Hm; try done; try by apply IHK1.
-    destruct H1 as (Hf & H1). rewrite pctx_mflag_app Hm. split; [done|by apply IHK1].
   Qed.
 
   Lemma pctx_sstep_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) :
@@ -4650,33 +4694,26 @@ Section pctx.
     pctx_place (pctx_app K1 K2) r = pctx_place K2 (pctx_place K1 r).
   Proof. induction K1 in K2, r |- *; simpl; by rewrite ?IHK1. Qed.
 
-  Lemma pctx_expr_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) e :
-    pctx_mflag K2 false = false →
-    pctx_expr (pctx_app K1 K2) e = pctx_expr K2 (pctx_expr K1 e).
+  Lemma pctx_vexpr_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) `{!PctxVRoot K1} (K2: pctx ℭ 𝔅) `{!PctxVRoot K2} e :
+    pctx_vexpr (pctx_app K1 K2) e =
+      pctx_vexpr K2 (Load Na1Ord (ptr_mty (pctx_vrkind K2)) (pctx_vexpr K1 e)).
   Proof.
-    intros Hm. rewrite /pctx_expr pctx_place_app pctx_expr_rebase //. by apply pctx_place_nonlocal.
+    rename select (PctxVRoot K1) into HR.
+    rewrite /pctx_vexpr pctx_place_app /pe_addr (proj1 (pctx_vroot_load K2 _ _)) //.
+    destruct K1; try done; simpl; by apply pctx_place_nonval.
   Qed.
 
-  Lemma pctx_vexpr_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) `{!PctxVRoot K1} (K2: pctx ℭ 𝔅) e :
-    pctx_mflag K2 false = false →
-    pctx_vexpr (pctx_app K1 K2) e = pctx_expr K2 (pctx_vexpr K1 e).
+  Lemma pctx_vprog_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) `{!PctxVRoot K1} (K2: pctx ℭ 𝔅) `{!PctxVRoot K2} e
+      (t b: bool) :
+    pe_eval t b (pctx_place (pctx_app K1 K2) (PEVal e)) =
+      pe_eval t b (pctx_place K2 (PEVal (Load Na1Ord (ptr_mty (pctx_vrkind K2)) (pctx_vexpr K1 e)))).
   Proof.
-    rename select (PctxVRoot K1) into HR. intros Hm.
-    rewrite /pctx_vexpr pctx_place_app pctx_expr_rebase //.
-    destruct K1; try done; simpl; by apply pctx_place_nonlocal.
+    rename select (PctxVRoot K1) into HR. rewrite pctx_place_app.
+    have Hn : pe_nonval (pctx_place K1 (PEVal e)).
+    { destruct K1; try done; simpl; by apply pctx_place_nonval. }
+    have [Ha Hp] := pctx_vroot_load K2 _ Hn.
+    destruct t, b; rewrite /pe_eval /pe_prog /pe_ptr /pe_addr ?Ha ?Hp //.
   Qed.
-
-  (** The pointer to the hole of [K2] from the address of the hole of [K1], if [K2] does not
-      need the pointer of its root. *)
-  Lemma pctx_vptr_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) `{!PctxVRoot K1} (K2: pctx ℭ 𝔅) e :
-    pctx_mflag K2 true = false → pctx_vptr (pctx_app K1 K2) e = pctx_ptr K2 (pctx_vexpr K1 e).
-  Proof.
-    rename select (PctxVRoot K1) into HR. intros Hp.
-    rewrite /pctx_vptr /pctx_ptr pctx_place_app. apply pe_ptr_rebase; [done| |done|done].
-    destruct K1; try done; simpl; by apply pctx_place_nonlocal.
-  Qed.
-
-
 
   Lemma pctx_pat_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) p :
     pctx_pat (pctx_app K1 K2) p = pctx_pat K1 (pctx_pat K2 p).
@@ -4713,10 +4750,10 @@ Section pctx.
       rules ([typing/place_proj_rules.v]); they evaluate the address or the pointer of the
       hole of [K] first ([proj_place_actx], [proj_place_pctx]). *)
   Definition proj_place {ℭ 𝔅 𝔄} (K: pctx 𝔅 𝔄) (K': pctx ℭ 𝔅) (p: expr) : place_expr :=
-    pctx_place (pctx_app K K') (PELocal p).
+    pctx_place (pctx_app K K') (PEVal p).
 
   Lemma proj_place_eq {ℭ 𝔅 𝔄} (K: pctx 𝔅 𝔄) (K': pctx ℭ 𝔅) p :
-    proj_place K K' p = pctx_place K' (pctx_place K (PELocal p)).
+    proj_place K K' p = pctx_place K' (pctx_place K (PEVal p)).
   Proof. apply pctx_place_app. Qed.
 
   Lemma pe_addr_proj_place {ℭ 𝔅 𝔄} (K: pctx 𝔅 𝔄) (K': pctx ℭ 𝔅) p :
@@ -4727,44 +4764,43 @@ Section pctx.
     pe_ptr (proj_place K K' p) = pctx_vptr (pctx_app K K') p.
   Proof. done. Qed.
 
-  Lemma pctx_vroot_nonlocal {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} e :
-    pe_nonlocal (pctx_place K (PELocal e)).
+  Lemma pctx_vroot_nonval {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} e :
+    pe_nonval (pctx_place K (PEVal e)).
   Proof.
-    rename select (PctxVRoot K) into HR. destruct K; try done; simpl; by apply pctx_place_nonlocal.
+    rename select (PctxVRoot K) into HR. destruct K; try done; simpl; by apply pctx_place_nonval.
   Qed.
 
   Lemma proj_place_actx {ℭ 𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} (K': pctx ℭ 𝔅) p :
+    pctx_pclosed K' →
     pe_addr (proj_place K K' p) =
-      fill (pctx_actx K') (if pctx_mflag K' false then pctx_vptr K p else pctx_vexpr K p).
+      fill (pctx_actx K' ++ [pe_check_ctx])
+        (pe_eval true (pctx_mflag K' false) (pctx_place K (PEVal p))).
   Proof.
-    rewrite proj_place_eq pctx_actx_eq_gen; [|exact (pctx_vroot_nonlocal K p)].
-    by destruct (pctx_mflag K' false).
+    intros Hc. rewrite proj_place_eq /pe_addr pctx_actx_eq_gen; [|done|exact (pctx_vroot_nonval K p)].
+    rewrite fill_app. by destruct (pctx_mflag K' false).
   Qed.
 
   Lemma proj_place_pctx {ℭ 𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} (K': pctx ℭ 𝔅) p :
+    pctx_pclosed K' →
     pe_ptr (proj_place K K' p) =
-      fill (pctx_pctx K') (if pctx_mflag K' true then pctx_vptr K p else pctx_vexpr K p).
+      fill (pctx_pctx K' ++ [ProjCtx 0])
+        (pe_eval true (pctx_mflag K' true) (pctx_place K (PEVal p))).
   Proof.
-    rewrite proj_place_eq pctx_pctx_eq; [|exact (pctx_vroot_nonlocal K p)]. by destruct (pctx_mflag K' true).
+    intros Hc. rewrite proj_place_eq /pe_ptr pctx_pctx_eq; [|done|exact (pctx_vroot_nonval K p)].
+    rewrite fill_app. by destruct (pctx_mflag K' true).
   Qed.
 
-  (** The same programs below a shared reference [w] (a value) to the hole of [K]. *)
-  Lemma pctx_vexpr_shr_actx {ℭ 𝔅} α (K': pctx ℭ 𝔅) w :
-    pctx_vexpr (PShr α K') w =
-      fill (pctx_actx K') (if pctx_mflag K' false then w else shr_root_expr 𝔅 w).
-  Proof. rewrite /pctx_vexpr /= pctx_actx_eq_gen //. Qed.
+  (** The rest [K'] of a place rooted at the evaluation [e] of the place of the hole of [K]
+      ([PELocal], the second part of a projection). *)
+  Lemma pe_addr_local {ℭ 𝔅} (K': pctx ℭ 𝔅) e :
+    pctx_pclosed K' →
+    pe_addr (pctx_place K' (PELocal e)) = fill (pctx_actx K' ++ [pe_check_ctx]) e.
+  Proof. intros Hc. rewrite /pe_addr pctx_actx_eq_gen // fill_app. by destruct (pctx_mflag K' false). Qed.
 
-  Lemma pctx_vptr_shr_pctx {ℭ 𝔅} α (K': pctx ℭ 𝔅) w :
-    pctx_vptr (PShr α K') w =
-      fill (pctx_pctx K') (if pctx_mflag K' true then w else shr_root_expr 𝔅 w).
-  Proof. rewrite /pctx_vptr /= pctx_pctx_eq //. Qed.
-
-  (** The same programs from the address [e] of the hole of [K]. *)
-  Lemma pctx_expr_actx {ℭ 𝔅} (K': pctx ℭ 𝔅) e : pctx_expr K' e = fill (pctx_actx K') e.
-  Proof. rewrite /pctx_expr pctx_actx_eq_gen //. by destruct (pctx_mflag K' false). Qed.
-
-  Lemma pctx_ptr_pctx {ℭ 𝔅} (K': pctx ℭ 𝔅) e : pctx_ptr K' e = fill (pctx_pctx K') e.
-  Proof. rewrite /pctx_ptr pctx_pctx_eq //. by destruct (pctx_mflag K' true). Qed.
+  Lemma pe_ptr_local {ℭ 𝔅} (K': pctx ℭ 𝔅) e :
+    pctx_pclosed K' →
+    pe_ptr (pctx_place K' (PELocal e)) = fill (pctx_pctx K' ++ [ProjCtx 0]) e.
+  Proof. intros Hc. rewrite /pe_ptr pctx_pctx_eq // fill_app. by destruct (pctx_mflag K' true). Qed.
 
   (** ** Exclusive union fields
 
@@ -4777,7 +4813,7 @@ Section pctx.
     match K with
     | PHole => true
     | PUnionF _ _ os i _ K => (pctx_hasptr K || unosibs os i) && pctx_uexcl K
-    | GPField _ _ _ K _ | POwn _ K | PSum _ _ _ _ K | PUniq _ K | PShr _ K | PResUniq _ K
+    | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUniq _ K | PShr _ K | PResUniq _ K
     | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
     | PAsArray _ _ _ K => pctx_uexcl K
     end.
@@ -4805,17 +4841,16 @@ Section pctx.
 
 End pctx.
 
+(** The step of a box, and of the allocation of a local. *)
+Notation POwn n K := (GPOwn false n K).
+Notation PLocal n K := (GPOwn true n K).
+
 Notation pctx_mok K c := (pctx_mokb K c true).
 Notation pctx_actx K := (pctx_ctx K false).
 Notation pctx_pctx K := (pctx_ctx K true).
 
 (** [PctxUExcl] is computed. *)
 Global Hint Extern 0 (PctxUExcl _) => exact I : typeclass_instances.
-
-(** The steps of [pctx_expr], for [autorewrite with pctx_expr]. *)
-Global Hint Rewrite @pctx_expr_hole @pctx_expr_field @pctx_expr_own @pctx_expr_sum @pctx_expr_uniq
-  @pctx_expr_shr @pctx_expr_res @pctx_expr_concat_l @pctx_expr_concat_r @pctx_expr_elem
-  @pctx_expr_asslice @pctx_expr_union @pctx_expr_opened @pctx_expr_asarray : pctx_expr.
 
 (** The fields and the rest of a place at byte trees at the backend [[]]. *)
 Notation fields_obown := (fields_obownb []).

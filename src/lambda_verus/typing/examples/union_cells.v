@@ -44,13 +44,13 @@ Section union_cells.
   ```
   *)
   Definition cell_union : expr := (
-    let: "w" := !ᵐ{MInt i32} "c" in                             (* move *c out *)
-    ("u" +ₗ #(union_off CUL CUl 0)) <-{MInt i32} "w";;          (* u.a = w *)
-    let: "x" := !ᵐ{syn_mty CUₛ} "u" in                          (* move *u out *)
-    "v" <-{syn_mty CUₛ} "x";;                                    (* *v = x *)
+    let: "w" := !ᵐ{MInt i32} (pe_addr ((PEVal "c") .*{cellₛ})) in (* move *c out *)
+    (pe_addr ((PEVal "u") .*{CUₛ}) +ₗ #(union_off CUL CUl 0)) <-{MInt i32} "w";;          (* u.a = w *)
+    let: "x" := !ᵐ{syn_mty CUₛ} (pe_addr ((PEVal "u") .*{CUₛ})) in                          (* move *u out *)
+    pe_addr ((PEVal "v") .*{uninitₛ 4 4}) <-{syn_mty CUₛ} "x";;                                    (* *v = x *)
     (Skip;; Skip);;                                              (* v at a *)
-    let: "y" := !ᵐ{MInt i32} ("v" +ₗ #(union_off CUL CUl 0)) in (* move v.a out *)
-    "s" <-{MInt i32} "y";;                                       (* *s = y *)
+    let: "y" := !ᵐ{MInt i32} (pe_addr ((PEVal "v") .*{CUₛ} .[union_off CUL CUl 0])) in (* move v.a out *)
+    pe_addr ((PEVal "s") .*{uninitₛ 4 4}) <-{MInt i32} "y";;                                       (* *s = y *)
     (Skip;; Skip);;                                              (* forget v *)
     (#☠;; delete [ #4; #4; "c"]);;                               (* drop c (moved out) *)
     (#☠;; delete [ #4; #4; "u"]);;                               (* drop u (moved out) *)
@@ -68,14 +68,14 @@ Section union_cells.
         (λ post '-[(_, u); (_, g); _; ((ls, _), _)], λ mask π,
           u.2 -!! 0%fin = None ∧ ∀ fb, post ((ls, fb), g) mask π)%type.
   Proof.
-    rewrite /cell_union. simpl_subst.
+    rewrite /cell_union. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* move *c out: the cell is in transit *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]). eapply (tctx_incl_frame_r +[_] +[_]).
         apply tctx_own_to_oplace. }
       tylet (apply (type_move_place_instr _ _ _ vc (POwn 4 PHole) cellt); solve_typing).
-      iIntros (vw). simpl_subst.
+      iIntros (vw). pe_simpl_subst.
       (* u.a = w: a field write of the cell into the union leaf (the old entries are leaked) *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _]). eapply (tctx_incl_frame_r +[_] +[_]).
@@ -86,7 +86,7 @@ Section union_cells.
       { solve_typing. } { reflexivity. }
       (* move *u out: a typed move of a union with a cell entry *)
       tylet (apply (type_move_place_instr _ _ _ vu (POwn 4 PHole) CUt); solve_typing).
-      iIntros (vx). simpl_subst.
+      iIntros (vx). pe_simpl_subst.
       (* *v = x *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _; _]). eapply (tctx_incl_frame_r +[_] +[_]).
@@ -101,7 +101,7 @@ Section union_cells.
            intros j; inv_fin j; [by intros [=]|]; intros j; inv_fin j|solve_typing]).
       (* move v.a out *)
       tylet (apply (type_move_place_instr _ _ _ vv Ka cellt); solve_typing).
-      iIntros (vy). simpl_subst.
+      iIntros (vy). pe_simpl_subst.
       (* *s = y *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _; _; _]). eapply (tctx_incl_frame_r +[_] +[_]).
@@ -151,12 +151,12 @@ Section union_cells.
   ```
   *)
   Definition mk_cell_union : expr := (
-    let: "w" := !ᵐ{MInt i32} "c" in                             (* move *c out *)
+    let: "w" := !ᵐ{MInt i32} (pe_addr ((PEVal "c") .*{cellₛ})) in (* move *c out *)
     let: "u" := MkUnion (syn_mty CUₛ) 0 "w" in                  (* CU { a: w } *)
-    "v" <-{syn_mty CUₛ} "u";;                                    (* *v = u *)
+    pe_addr ((PEVal "v") .*{uninitₛ 4 4}) <-{syn_mty CUₛ} "u";;                                    (* *v = u *)
     (Skip;; Skip);;                                              (* v at a *)
-    let: "y" := !ᵐ{MInt i32} ("v" +ₗ #(union_off CUL CUl 0)) in (* move v.a out *)
-    "s" <-{MInt i32} "y";;                                       (* *s = y *)
+    let: "y" := !ᵐ{MInt i32} (pe_addr ((PEVal "v") .*{CUₛ} .[union_off CUL CUl 0])) in (* move v.a out *)
+    pe_addr ((PEVal "s") .*{uninitₛ 4 4}) <-{MInt i32} "y";;                                       (* *s = y *)
     (Skip;; Skip);;                                              (* forget v *)
     (#☠;; delete [ #4; #4; "c"]);;                               (* drop c (moved out) *)
     (#☠;; delete [ #4; #4; "v"]);;                               (* drop v (forgotten) *)
@@ -170,16 +170,16 @@ Section union_cells.
         (subst "return" k (subst "c" vc (subst "v" vv (subst "s" vs mk_cell_union))))
         (λ post '-[(_, g); _; ((ls, _), _)], λ mask π, ∀ fb, post ((ls, fb), g) mask π)%type.
   Proof.
-    rewrite /mk_cell_union. simpl_subst.
+    rewrite /mk_cell_union. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* move *c out: the cell is in transit *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
       tylet (apply (type_move_place_instr _ _ _ vc (POwn 4 PHole) cellt); solve_typing).
-      iIntros (vw). simpl_subst.
+      iIntros (vw). pe_simpl_subst.
       (* CU { a: w }: the cell travels with the union value *)
       tylet (apply (type_mk_union_instr CUL +[cellt; u32t] 0%fin vw)).
-      iIntros (vu). simpl_subst.
+      iIntros (vu). pe_simpl_subst.
       (* *v = u *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _]). eapply (tctx_incl_frame_r +[_] +[_]).
@@ -194,7 +194,7 @@ Section union_cells.
            intros j; inv_fin j; [by intros [=]|]; intros j; inv_fin j|solve_typing]).
       (* move v.a out *)
       tylet (apply (type_move_place_instr _ _ _ vv Ka cellt); solve_typing).
-      iIntros (vy). simpl_subst.
+      iIntros (vy). pe_simpl_subst.
       (* *s = y *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _; _]). eapply (tctx_incl_frame_r +[_] +[_]).
@@ -231,7 +231,7 @@ Section union_cells.
   ```
   *)
   Definition shr_cell : expr := (
-    let: "c" := &ˢ ("r" +ₗ #(union_off CUL CUl 0)) in           (* &r.a *)
+    let: "c" := &ˢ (pe_ptr ((PEVal "r") .*{CUₛ} .[union_off CUL CUl 0])) in           (* &r.a *)
     let: "b" := PCellBorrow ["c"; "perm"] in                     (* PCell::borrow *)
     jump: "return" ["b"])%E.
 
@@ -247,7 +247,7 @@ Section union_cells.
         (λ post '-[(l, u); (_, (g', z))], λ mask π,
           u.2 -!! 0%fin = Some g' ∧ post (l +ₗ union_off CUL CUl 0, z) mask π)%type.
   Proof.
-    rewrite /shr_cell. simpl_subst.
+    rewrite /shr_cell. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]).
@@ -257,11 +257,11 @@ Section union_cells.
       tylet (eapply (type_share_place_instr _ _ _ vr (PShr α (PUnionF CUL +[cellt; u32t] Unone 0%fin
           (1%positive: ~~ cellₛ) PHole)) α (OfTy cellt) cellt);
           [done|by split|simpl; solve_typing..]).
-      iIntros (vc). simpl_subst.
+      iIntros (vc). pe_simpl_subst.
       tyapply type_let.
       { apply (type_pcell_borrow_instr α (int_ty i32) vc vq). solve_typing. }
       { solve_typing. } { reflexivity. }
-      iIntros (vb). simpl_subst.
+      iIntros (vb). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { eapply tctx_incl_tail. apply tctx_drop_vplace_shr. }
       ty_jump_ret.
     }
@@ -293,11 +293,11 @@ Section union_cells.
   ```
   *)
   Definition maybe_uninit : expr := (
-    let: "w" := !ᵐ{MInt i32} "c" in                             (* move *c out *)
-    ("m" +ₗ #(union_off MUL MUl 1)) <-{MInt i32} "w";;          (* m.value = w *)
+    let: "w" := !ᵐ{MInt i32} (pe_addr ((PEVal "c") .*{cellₛ})) in (* move *c out *)
+    (pe_addr ((PEVal "m") .*{MUₛ}) +ₗ #(union_off MUL MUl 1)) <-{MInt i32} "w";;          (* m.value = w *)
     (Skip;; Skip);;                                              (* m at value *)
-    let: "y" := !ᵐ{MInt i32} ("m" +ₗ #(union_off MUL MUl 1)) in (* move m.value out *)
-    "s" <-{MInt i32} "y";;                                       (* *s = y *)
+    let: "y" := !ᵐ{MInt i32} (pe_addr ((PEVal "m") .*{MUₛ} .[union_off MUL MUl 1])) in (* move m.value out *)
+    pe_addr ((PEVal "s") .*{uninitₛ 4 4}) <-{MInt i32} "y";;                                       (* *s = y *)
     (Skip;; Skip);;                                              (* forget m *)
     (#☠;; delete [ #4; #4; "c"]);;                               (* drop c (moved out) *)
     (#☠;; delete [ #4; #4; "m"]);;                               (* drop m (forgotten) *)
@@ -312,14 +312,14 @@ Section union_cells.
         (λ post '-[(_, m); (_, g); ((ls, _), _)], λ mask π,
           m.2 -!! 1%fin = None ∧ ∀ fb, post ((ls, fb), g) mask π)%type.
   Proof.
-    rewrite /maybe_uninit. simpl_subst.
+    rewrite /maybe_uninit. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* move *c out *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]). eapply (tctx_incl_frame_r +[_] +[_]).
         apply tctx_own_to_oplace. }
       tylet (apply (type_move_place_instr _ _ _ vc (POwn 4 PHole) cellt); solve_typing).
-      iIntros (vw). simpl_subst.
+      iIntros (vw). pe_simpl_subst.
       (* m.value = w: a field write of the cell into the union leaf (the old entries are leaked) *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _]). eapply (tctx_incl_frame_r +[_] +[_]).
@@ -335,7 +335,7 @@ Section union_cells.
       (* move m.value out *)
       tylet (apply (type_move_place_instr _ _ _ vm (POwn 4 (PUnionF MUL +[unit_ty; cellt] MUnone 1%fin
           (1%positive: ~~ cellₛ) PHole)) cellt); solve_typing).
-      iIntros (vy). simpl_subst.
+      iIntros (vy). pe_simpl_subst.
       (* *s = y *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _; _]). eapply (tctx_incl_frame_r +[_] +[_]).

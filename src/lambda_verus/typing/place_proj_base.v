@@ -186,6 +186,42 @@ Section idx_tctx.
     - split; [|done]. simpl. move: Hr. rewrite /int_in_range /=. lia.
   Qed.
 
+  (** The paths of the index elements evaluate, so they are closed. *)
+  Lemma idx_tctx_closed tid (pis: list path) zs :
+    tctx_interp tid (idx_tctx pis) zs -∗
+    ⌜Forall (λ pi, Closed [] pi) pis⌝ ∗ tctx_interp tid (idx_tctx pis) zs.
+  Proof.
+    induction pis as [|pi pis IH]; simpl; [iIntros "$"; iPureIntro; constructor|].
+    destruct zs as [z zs]. iIntros "[Ti T]".
+    iDestruct (IH with "T") as (Hc) "$".
+    rewrite /tctx_elt_interp. iDestruct "Ti" as (v Hp) "Ti".
+    iSplit; [iPureIntro; constructor; [by eapply eval_path_closed|done]|].
+    iExists v. by iFrame.
+  Qed.
+
+  (** The same for any first element. *)
+  Lemma typed_instr_idx_closed {𝔄 𝔅l} E L I (t: tctx_elt 𝔄) pis e (T': val → tctx 𝔅l) tr :
+    (Forall (λ pi, Closed [] pi) pis → typed_instr E L I (t +:: idx_tctx pis) e T' tr) →
+    typed_instr E L I (t +:: idx_tctx pis) e T' tr.
+  Proof.
+    iIntros (H tid post mask iκs [x xl]) "LFT LCNT TIME PROPH UNIQ E L I [Ht T] Obs".
+    iDestruct (idx_tctx_closed with "T") as (Hc) "T".
+    iApply (H Hc with "LFT LCNT TIME PROPH UNIQ E L I [Ht T] Obs"). iFrame "T". iExact "Ht".
+  Qed.
+
+  (** The facts of a place [p ◁ₗ lt] with index elements: [p] and the paths of the index
+      elements are closed, and [lt] is well-formed. *)
+  Lemma typed_instr_vplace_closed {𝔄 𝔅l} E L I p (lt: lty 𝔄) pis e (T': val → tctx 𝔅l) tr :
+    (Closed [] p → lty_wf lt → Forall (λ pi, Closed [] pi) pis →
+      typed_instr E L I (p ◁ₗ lt +:: idx_tctx pis) e T' tr) →
+    typed_instr E L I (p ◁ₗ lt +:: idx_tctx pis) e T' tr.
+  Proof.
+    iIntros (H tid post mask iκs [x xl]) "LFT LCNT TIME PROPH UNIQ E L I [Hp T] Obs".
+    iDestruct "Hp" as (v Hv) "Hp". iDestruct (vplace_own_unfold with "Hp") as "[%Hwf Hp]".
+    iDestruct (idx_tctx_closed with "T") as (Hc) "T".
+    iApply (H (eval_path_closed _ _ Hv) Hwf Hc with "LFT LCNT TIME PROPH UNIQ E L I [Hp T] Obs").
+    iFrame "T". iExists v. iSplit; [done|]. iApply vplace_own_unfold. by iFrame.
+  Qed.
 End idx_tctx.
 
 (** The lengths of the paths of the goal at the list length [0] ([px_len_var]). *)
@@ -353,11 +389,6 @@ Section proj_ctx.
           drop (length xs - to) xs)
         (λ ks xs, from + to ≤ length xs ∧ o ks (take (length xs - from - to) (drop from xs))).
 
-  (** The contexts of the projections have no left part at [EndLength]. *)
-  Lemma proj_ctx_lnend {𝔄 𝔅} pjs (T: type 𝔄) (K: pctx 𝔅 𝔄) ty g s o :
-    proj_ctx pjs T K ty g s o → pctx_lnend K.
-  Proof. induction 1; cbn [pctx_lnend]; try split_and!; done. Qed.
-
   (** The normal forms are correct. *)
   Lemma proj_ctx_get {𝔄 𝔅} pjs (T: type 𝔄) (K: pctx 𝔅 𝔄) ty g s o :
     proj_ctx pjs T K ty g s o → ∀ ks x, proj_idx_ok (proj_paths pjs) ks → o ks x →
@@ -405,5 +436,13 @@ Section proj_ctx.
     - destruct Ho as [Hn Ho]. have Hf : ∀ n, px_len (ConstLength from) n = from by done.
       rewrite !Hf length_drop px_len_end; [|len_unify; lia]. rewrite (IH ks) // drop_drop.
       do 3 f_equal. len_unify; lia.
+  Qed.
+  (** The paths of the splits of the context of a projection are the paths of its index
+      projections. *)
+  Lemma proj_ctx_pclosed pjs {𝔄} (ty: type 𝔄) {𝔅} (K: pctx 𝔅 𝔄) tyh g s o :
+    proj_ctx pjs ty K tyh g s o → Forall (λ pi, Closed [] pi) (proj_paths pjs) → pctx_pclosed K.
+  Proof.
+    induction 1; cbn [proj_paths pctx_pclosed px_closed]; rewrite ?Forall_cons ?pctx_pclosed_app;
+      cbn [pctx_pclosed px_closed]; naive_solver.
   Qed.
 End proj_ctx.

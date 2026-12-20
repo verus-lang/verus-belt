@@ -83,7 +83,7 @@ Section uniq_slice.
     lctx_lft_alive E L (pctx_lft K) →
     lty_fold lt' = lty_fold lt → lty_size lt' = lty_size lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
     lty_blk_ok E L K lt lt' →
-    pctx_hnsl K → lty_wf_to (pctx_pos K) lt lt' →
+    pctx_hnsl K → (∀ xl, Q xl → lty_wf_to (pctx_pos K) lt lt') →
     (∀ tid xl, tctx_interp tid T xl -∗ ⌜Q xl⌝) →
     vplace_conv_gen K lt lt' Q P R →
     (R → ∀ tid D, ⧖D -∗ tctx_interp tid T' f) →
@@ -92,7 +92,7 @@ Section uniq_slice.
   Proof.
     intros Alv Hf Hsz Hnrc Hp Hh Hto HQ [Hxo Hconv] HT' tid post mask x xl D v Hpv.
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L ⧗ T TT #Obs".
-    iDestruct (HQ with "TT") as %Hq.
+    iDestruct (HQ with "TT") as %Hq. have {}Hto := Hto xl Hq.
     iMod (proph_obs_sat with "PROPH Obs") as %[π0 [HP _]]; [solve_ndisj|].
     destruct x as [x₀ ζm]. simpl in HP.
     iDestruct (vplace_at_plug with "T") as (Hwf) "(#⧖ & ⧗p & Own)". have Hdl: 1 ≤ pctx_dlev K by apply pctx_vroot_dlev.
@@ -146,7 +146,10 @@ Section uniq_slice.
     typed_instr E L I (p ◁ₗ pctx_plug K lt +:: T) (Seq Skip Skip)
       (const (p ◁ₗ pctx_plug K lt' +:: T'))
       (λ post '(x -:: xl), λ mask π, P (pctx_get K x.1) xl ∧ (Q xl → post (x -:: f) mask π)).
-  Proof. intros. apply typed_instr_of_ghost2. by eapply vplace_ghost_change_gen. Qed.
+  Proof.
+    intros Alv Hf Hsz Hnrc Hp Hh Hto HQ Hc HT'. apply typed_instr_of_ghost2.
+    exact (vplace_ghost_change_gen E L p K lt lt' T T' f Q P R Alv Hf Hsz Hnrc Hp Hh (λ _ _, Hto) HQ Hc HT').
+  Qed.
 
   (** ** Rule 1: an array is the slice place of its elements (in any mode) *)
 

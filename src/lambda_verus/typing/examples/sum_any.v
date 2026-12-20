@@ -30,6 +30,8 @@ Section sum_any_examples.
   (* [(i32, Box<i32>)] and [(Box<i32>, i32)]. *)
   Local Definition TL := c_layout [MInt i32; MPtr].
   Local Definition UL := c_layout [MPtr; MInt i32].
+  Local Notation Tl := [intₛ i32; boxₛ (intₛ i32)].
+  Local Notation Ul := [boxₛ (intₛ i32); intₛ i32].
   Local Definition t0ₛ := (structₛ TL [intₛ i32; boxₛ (intₛ i32)])%ST.
   Local Definition t1ₛ := (structₛ UL [boxₛ (intₛ i32); intₛ i32])%ST.
   Local Definition t0 := struct_ty TL +[i32t; boxt].
@@ -80,9 +82,11 @@ Section sum_any_examples.
   *)
   Definition move_join_drop (m: mty) (n: nat) (kn ku vx: val) : expr := (
     letcont: "k" [] := elaborated_drop tree vx kn ku in
-    case: GetDiscr m (pctx_expr (PHole (𝔅:=enumₛ EL El)) vx) of
-      [ let: "x" := !ᵐ{ty_mty i32t} (pctx_vexpr (K0 n) vx) in jump: "k" [];
-        let: "y" := !ᵐ{ty_mty i32t} (pctx_vexpr (K1 n) vx) in jump: "k" [] ])%E.
+    case: GetDiscr m (pe_addr ((PEVal vx) .*{enumₛ EL El})) of
+      [ let: "x" := !ᵐ{ty_mty i32t} (pe_addr ((PEVal vx) .*{enumₛ EL El} .as[0] .[enum_off EL El 0]
+          .[struct_off TL Tl 0])) in jump: "k" [];
+        let: "y" := !ᵐ{ty_mty i32t} (pe_addr ((PEVal vx) .*{enumₛ EL El} .as[1] .[enum_off EL El 1]
+          .[struct_off UL Ul 1])) in jump: "k" [] ])%E.
 
   (** The join: the components of the variants have no opened nodes, and the other one is
       well-formed at the payload. *)
@@ -113,9 +117,6 @@ Section sum_any_examples.
     iApply (type_cont_norec [] (λ _: vec val 0, +[vx ◁ₗown{n} SumAnyLty EL lts])
       (λ (post: pred' (~~ unitₛ)) '-[_], λ mask π, post tt mask π) [ϝ ⊑ₗ []] I).
     all: try (apply is_closed_nil_weaken; exact Hc).
-    all: try (rewrite /Closed /=; repeat (apply andb_True; split); try done;
-      apply is_closed_nil_weaken; first [apply pctx_expr_closed, is_closed_of_val
-        |apply pctx_vexpr_closed, is_closed_of_val|apply is_closed_of_val]).
     2: { iIntros (k v). inv_vec v. change (subst_v [] [#] ?e) with e.
       rewrite /subst' is_closed_nil_subst; [|exact Hc].
       tyapply typed_body_impl; last first.
@@ -127,7 +128,7 @@ Section sum_any_examples.
         - by apply elem_of_list_here.
         - intros _. by apply elem_of_list_further, elem_of_list_here. }
       intros post [x []] mask π Hπ y. by split. }
-    iIntros (k). simpl_subst. rewrite Hm.
+    iIntros (k). pe_simpl_subst. rewrite Hm.
     tyapply typed_body_impl; last first.
     { iApply (type_case_vplace_deep _ _ _ _ vx (POwn n PHole) tyl +[] _ _ -[_; _]); [simpl; solve_typing|].
     iSplitL; [|iSplitL; [|done]].
@@ -137,7 +138,7 @@ Section sum_any_examples.
       tyapply type_let.
       { apply (type_move_place_instr _ _ _ vx (K0 n) i32t); solve_typing. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vx0). simpl_subst.
+      iIntros (vx0). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_tail. apply (tctx_oplace_sum_sumany _ _ vx n PHole tyl 0%fin lts).
         - reflexivity.
@@ -154,7 +155,7 @@ Section sum_any_examples.
       tyapply type_let.
       { apply (type_move_place_instr _ _ _ vx (K1 n) i32t); solve_typing. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vy). simpl_subst.
+      iIntros (vy). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_tail. apply (tctx_oplace_sum_sumany _ _ vx n PHole tyl 1%fin lts).
         - reflexivity.
@@ -183,9 +184,11 @@ Section sum_any_examples.
   Definition borrow_join_unblock (m: mty) (n: nat) (kn vx: val) : expr := (
     Newlft;;
     letcont: "k" ["x"] := Skip;; Endlft;; jump: kn [] in
-    case: GetDiscr m (pctx_expr (PHole (𝔅:=enumₛ EL El)) vx) of
-      [ let: "x" := &ᵘ (pctx_vptr (K0 n) vx) in jump: "k" ["x"];
-        let: "x" := &ᵘ (pctx_vptr (K1 n) vx) in jump: "k" ["x"] ])%E.
+    case: GetDiscr m (pe_addr ((PEVal vx) .*{enumₛ EL El})) of
+      [ let: "x" := &ᵘ (pe_ptr ((PEVal vx) .*{enumₛ EL El} .as[0] .[enum_off EL El 0]
+          .[struct_off TL Tl 0])) in jump: "k" ["x"];
+        let: "x" := &ᵘ (pe_ptr ((PEVal vx) .*{enumₛ EL El} .as[1] .[enum_off EL El 1]
+          .[struct_off UL Ul 1])) in jump: "k" ["x"] ])%E.
 
   Lemma ltsb_wf_to κ n (i: fin 2) :
     lty_wf_to (pctx_pos (POwn n (PHole (𝔅:=enumₛ EL El)))) (SumLty EL tyl i (ltsb κ +!! i))
@@ -207,17 +210,11 @@ Section sum_any_examples.
     intros I T'. rewrite /borrow_join_unblock.
     remember (syn_mty (enumₛ EL El)) as m eqn:Hm.
     tyapply (type_newlft []).
-    { rewrite /Closed /=. repeat (apply andb_True; split); try done;
-      apply is_closed_nil_weaken; first [apply pctx_expr_closed, is_closed_of_val
-        |apply pctx_vptr_closed, is_closed_of_val|apply is_closed_of_val]. }
     iIntros (κ).
     iApply (type_cont_norec [BNamed "x"]
       (λ v: vec val 1, +[vhd v ◁ᵥ &uniq{κ} i32t; vx ◁ₗown{n} SumAnyLty EL (ltsb κ)])
       (λ (post: pred' (~~ unitₛ)) _, λ mask π, post tt mask π) _ I).
-    all: try (rewrite /Closed /=; repeat (apply andb_True; split); try done;
-      apply is_closed_nil_weaken; first [apply pctx_expr_closed, is_closed_of_val
-        |apply pctx_vptr_closed, is_closed_of_val|apply is_closed_of_val]).
-    2: { iIntros (k v). inv_vec v=> vr. simpl_subst.
+    2: { iIntros (k v). inv_vec v=> vr. pe_simpl_subst.
       tyapply typed_body_impl; last first.
       { (* x is dead *)
         tyapply type_seq. { apply (type_resolve_val_instr vr (&uniq{κ} i32t)).
@@ -261,7 +258,7 @@ Section sum_any_examples.
         { reflexivity. } }
       intros post [m1 [x []]] mask π Hπ _ [[[[l' bs'] x0'] ζm'] []] _. simpl.
       by destruct x0' as [a|[a|[]]]. }
-    iIntros (k). simpl_subst. rewrite Hm.
+    iIntros (k). pe_simpl_subst. rewrite Hm.
     tyapply typed_body_impl; last first.
     { iApply (type_case_vplace_deep _ _ _ _ vx (POwn n PHole) tyl +[] _ _ -[_; _]); [simpl; solve_typing|].
     iSplitL; [|iSplitL; [|done]].
@@ -271,7 +268,7 @@ Section sum_any_examples.
       tyapply type_let.
       { apply (type_borrow_place_instr _ _ _ vx (K0 n) κ i32t); [done|solve_typing..]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_tail. apply (tctx_oplace_sum_sumany _ _ vx n PHole tyl 0%fin (ltsb κ)).
         - reflexivity.
@@ -288,7 +285,7 @@ Section sum_any_examples.
       tyapply type_let.
       { apply (type_borrow_place_instr _ _ _ vx (K1 n) κ i32t); [done|solve_typing..]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_tail. apply (tctx_oplace_sum_sumany _ _ vx n PHole tyl 1%fin (ltsb κ)).
         - reflexivity.
@@ -317,8 +314,9 @@ Section sum_any_examples.
   Definition borrow_skip_join (m: mty) (n: nat) (kn vx: val) : expr := (
     Newlft;;
     letcont: "k" [] := Endlft;; jump: kn [] in
-    case: GetDiscr m (pctx_expr (PHole (𝔅:=enumₛ EL El)) vx) of
-      [ let: "x" := &ᵘ (pctx_vptr (K0 n) vx) in jump: "k" [];
+    case: GetDiscr m (pe_addr ((PEVal vx) .*{enumₛ EL El})) of
+      [ let: "x" := &ᵘ (pe_ptr ((PEVal vx) .*{enumₛ EL El} .as[0] .[enum_off EL El 0]
+          .[struct_off TL Tl 0])) in jump: "k" [];
         skips 1 Skip;; jump: "k" [] ])%E.
 
   Lemma ltsa_wf_to κ n (i: fin 2) :
@@ -344,17 +342,11 @@ Section sum_any_examples.
     intros I T'. rewrite /borrow_skip_join.
     remember (syn_mty (enumₛ EL El)) as m eqn:Hm.
     tyapply (type_newlft []).
-    { rewrite /Closed /=. repeat (apply andb_True; split); try done;
-      apply is_closed_nil_weaken; first [apply pctx_expr_closed, is_closed_of_val
-        |apply pctx_vptr_closed, is_closed_of_val|apply is_closed_of_val]. }
     iIntros (κ).
     iApply (type_cont_norec []
       (λ _: vec val 0, +[vx ◁ₗown{n} SumAnyLty EL (ltsa κ)])
       (λ (post: pred' (~~ unitₛ)) _, λ mask π, post tt mask π) _ I).
-    all: try (rewrite /Closed /=; repeat (apply andb_True; split); try done;
-      apply is_closed_nil_weaken; first [apply pctx_expr_closed, is_closed_of_val
-        |apply pctx_vptr_closed, is_closed_of_val|apply is_closed_of_val]).
-    2: { iIntros (k v). inv_vec v. simpl_subst.
+    2: { iIntros (k v). inv_vec v. pe_simpl_subst.
       tyapply typed_body_impl; last first.
       { (* end κ: the blocked field of variant [Left] is unblocked *)
         tyapply (type_endlft _ _ _ _ κ).
@@ -390,7 +382,7 @@ Section sum_any_examples.
         { reflexivity. } }
       intros post [x []] mask π Hπ [[[[l' bs'] x0'] ζm'] []] _. simpl.
       by destruct x0' as [a|[a|[]]]. }
-    iIntros (k). simpl_subst. rewrite Hm.
+    iIntros (k). pe_simpl_subst. rewrite Hm.
     tyapply typed_body_impl; last first.
     { iApply (type_case_vplace_deep _ _ _ _ vx (POwn n PHole) tyl +[] _ _ -[_; _]); [simpl; solve_typing|].
     iSplitL; [|iSplitL; [|done]].
@@ -400,7 +392,7 @@ Section sum_any_examples.
       tyapply type_let.
       { apply (type_borrow_place_instr _ _ _ vx (K0 n) κ i32t); [done|solve_typing..]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_tail. apply (tctx_oplace_sum_sumany _ _ vx n PHole tyl 0%fin (ltsa κ)).
         - reflexivity.

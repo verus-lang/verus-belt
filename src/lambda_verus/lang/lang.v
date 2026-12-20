@@ -43,13 +43,17 @@ Open Scope loc_scope.
     - [OffsetFromOp inb nonneg]: [PtrOffsetFrom { inbounds, nonneg }];
     - [MultOp]: the multiplication of mathematical integers (unbounded on [Z]), which MiniRust
       uses internally for the offset of an element of an array or a slice
-      ([PlaceExpr::Index]); it is not a MiniRust operator. *)
+      ([PlaceExpr::Index]); it is not a MiniRust operator;
+    - [AlignedOp]: whether the address of a pointer is a multiple of an integer, MiniRust's
+      [Align::is_aligned] of the address, which [eval_place] of [Deref] uses internally for
+      the [aligned] flag of a place; it is not a MiniRust operator. *)
 Inductive bin_op : Set :=
 | MultOp | LtOp | LeOp | GtOp | GeOp | EqOp | NeOp | CmpOp | OffsetOp
 | IntOp (op : int_bin_op) (it : IntType)
 | IntOvfOp (op : int_ovf_op) (it : IntType)
 | OffsetInbOp
-| OffsetFromOp (inb nonneg : bool).
+| OffsetFromOp (inb nonneg : bool)
+| AlignedOp.
 Inductive order : Set :=
 | ScOrd | Na1Ord | Na2Ord.
 
@@ -418,6 +422,9 @@ Definition bin_op_ord (op : bin_op) : option ord_op :=
 (** The byte at [l] is allocated (in a live allocation). *)
 Definition loc_alive (σ : state) (l : loc) : Prop := is_Some (σ.(st_mem) !! l).
 
+(** The divisibility of integers is decidable ([AlignedOp]). *)
+Global Instance Z_divide_dec : RelDecision Z.divide := Znumtheory.Zdivide_dec.
+
 Inductive bin_op_eval (σ : state) : bin_op → Value → Value → Value → Prop :=
 | BinOpMult z1 z2 :
     bin_op_eval σ MultOp (VInt z1) (VInt z2) (VInt (z1 * z2))
@@ -443,7 +450,9 @@ Inductive bin_op_eval (σ : state) : bin_op → Value → Value → Value → Pr
       signed_deref (loc_alive σ) l1 (- ptr_distance inb l1 l2) ∧
       signed_deref (loc_alive σ) l2 (ptr_distance inb l1 l2)) →
     (nonneg = true → 0 ≤ ptr_distance inb l1 l2) →
-    bin_op_eval σ (OffsetFromOp inb nonneg) (VPtr l1) (VPtr l2) (VInt (ptr_distance inb l1 l2)).
+    bin_op_eval σ (OffsetFromOp inb nonneg) (VPtr l1) (VPtr l2) (VInt (ptr_distance inb l1 l2))
+| BinOpAligned l a :
+    bin_op_eval σ AlignedOp (VPtr l) (VInt a) (VBool (bool_decide (a | l.2)%Z)).
 
 (** The unit value: the result of the instructions without a result. *)
 Notation unitV := (VTuple []) (only parsing).
@@ -1124,6 +1133,7 @@ Proof.
   - constructor; [|done]. intros Hi.
     match goal with H : _ = true → _ ∧ _ |- _ => destruct (H Hi) as (?&?&?) end.
     split_and!; eauto using signed_deref_impl.
+  - by constructor.
 Qed.
 
 (* Misc *)

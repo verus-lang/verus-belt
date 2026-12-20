@@ -71,26 +71,26 @@ Section slice_example.
         (subst "return" k (subst "a" va second))
         (λ post '-[(_, xs)], λ mask π, post -[3%Z; phd (ptl xs)] mask π).
   Proof.
-    rewrite /second /slice_elem. simpl_subst.
+    rewrite /second /slice_elem. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* a as &[i32] *)
       tylet (apply (type_unsize_shr_instr α 3 i32t)).
-      iIntros (s). simpl_subst.
+      iIntros (s). pe_simpl_subst.
       (* s.len() *)
       tylet (apply (type_slice_len_instr α i32t)).
-      iIntros (n). simpl_subst.
+      iIntros (n). pe_simpl_subst.
       tyapply type_let.
       { apply (type_val_int_instr usize 1). rewrite /int_in_range /=. split; [lia|].
         have Hs := PTR_SIZE_pos. rewrite /int_modulus -(Z.pow_0_r 256).
         apply Z.pow_lt_mono_r; simpl; lia. }
       { solve_typing. } { reflexivity. }
-      iIntros (i). simpl_subst.
+      iIntros (i). pe_simpl_subst.
       (* &s[1] *)
       tylet (apply (type_slice_borrow_instr α i32t)).
-      iIntros (e). simpl_subst.
+      iIntros (e). pe_simpl_subst.
       (* s[1] *)
       tylet (apply (type_load_shr_ty_copy_instr α i32t); [apply _|solve_typing]).
-      iIntros (vv). simpl_subst.
+      iIntros (vv). pe_simpl_subst.
       (* drop the references *)
       tyapply type_seq. { apply (type_resolve_val_instr s (&shr{α} (slice_ty i32t))).
         apply resolve_just. }
@@ -104,12 +104,14 @@ Section slice_example.
     destruct xs as [x0 [x1 [x2 []]]]. eexists. split; [done|]. done.
   Qed.
   (** The element [s[1]] of the slice place at the root of a box: [s[1..]], in it [s[1..2]], its
-      only element. *)
+      only element; its place. *)
   Notation Kc1 := (POwn 0 (PConcatR (SliceLty i32t)
     (PConcatL (PElem (0%Z: ~~ (intₛ i32)) PHole) (SliceLty i32t) (ConstLength 1)) (ConstLength 1))).
 
-  Lemma Kc1_vexpr (vs: val) :
-    pctx_vexpr Kc1 vs = (Proj 0 vs +ₗ #(1 * syn_bsize (intₛ i32))%nat)%E.
+  Notation elem1 s := (PEElem (PESubL (ConstLength 1)
+    (PESubR (ConstLength 1) (syn_bsize (intₛ i32)) ((PEVal s) .*{sliceₛ (intₛ i32)})))).
+
+  Lemma Kc1_vexpr (vs: val) : pctx_vexpr Kc1 vs = pe_addr (elem1 vs).
   Proof. done. Qed.
 
   (*
@@ -123,7 +125,7 @@ Section slice_example.
     let: "s" := MkTuple ["b"; MLit (VInt 3)] in                (* b as Box<[i32]> *)
     let: "n" := Proj 1 "s" in                                    (* s.len() *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;              (* s as a place; s[1] *)
-    let: "v" := Load Na1Ord (MInt i32) (Proj 0 "s" +ₗ #(1 * syn_bsize (intₛ i32))%nat) in (* s[1] *)
+    let: "v" := !ᶜ{MInt i32} (pe_addr (elem1 "s")) in        (* s[1] *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;              (* fold the slice place *)
     new_delete.delete [BinOp MultOp (Proj 1 "s") #(syn_bsize (intₛ i32));
       #(syn_align (intₛ i32)); Proj 0 "s"];;                    (* drop(s) *)
@@ -137,14 +139,14 @@ Section slice_example.
         (subst "return" k (subst "b" vb second_box))
         (λ post '-[(_, xs)], λ mask π, post -[3%Z; phd (ptl xs)] mask π).
   Proof.
-    rewrite /second_box /slice_elem. simpl_subst.
+    rewrite /second_box. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* b as Box<[i32]> *)
       tylet (by apply (type_unsize_own_instr 12 3 i32t)).
-      iIntros (s). simpl_subst.
+      iIntros (s). pe_simpl_subst.
       (* s.len() *)
       tylet (apply (type_slice_len_own_instr 0 i32t)).
-      iIntros (n). simpl_subst.
+      iIntros (n). pe_simpl_subst.
       (* s[1], from the place of s: s[..1] and s[1..], in s[1..] s[1..2] and s[2..] *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]); apply tctx_own_slice_to_oplace. }
@@ -157,13 +159,13 @@ Section slice_example.
           (PConcatR (SliceLty i32t) (PConcatL PHole (SliceLty i32t) (ConstLength 1))
             (ConstLength 1)) i32t 1);
           [done|done|solve_typing]).
-      simpl.
+      cbn [pctx_plug happ].
       tyapply type_let.
       { rewrite -(Kc1_vexpr s).
         apply (type_read_place_instr _ _ _ s Kc1 (OfTy i32t) i32t static);
           [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vv). simpl_subst.
+      iIntros (vv). pe_simpl_subst.
       (* fold s back *)
       tyseq (apply (type_vplace_slice_array_to_subslice_instr _ _ _ s (POwn 0 PHole)
           (PConcatR (SliceLty i32t) (PConcatL PHole (SliceLty i32t) (ConstLength 1))
@@ -216,20 +218,20 @@ Section slice_example.
         (subst "return" k (subst "b" vb raw_len))
         (λ post '-[_], λ mask π, post -[3%Z] mask π).
   Proof.
-    rewrite /raw_len /GhostOp. simpl_subst.
+    rewrite /raw_len /GhostOp. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* b as Box<[i32]> *)
       tylet (by apply (type_unsize_own_instr 12 3 i32t)).
-      iIntros (s). simpl_subst.
+      iIntros (s). pe_simpl_subst.
       (* into_raw *)
       tylet (apply (typed_pptr_from_own_slice 0 s i32t)).
-      iIntros (perm). simpl_subst.
+      iIntros (perm). pe_simpl_subst.
       (* p.len() *)
       tylet (apply (type_rptr_len_instr s)).
-      iIntros (n). simpl_subst.
+      iIntros (n). pe_simpl_subst.
       (* from_raw *)
       tylet (apply (typed_pptr_to_own_slice perm s i32t)).
-      iIntros (t). simpl_subst.
+      iIntros (t). pe_simpl_subst.
       (* drop(t) *)
       tyapply type_seq.
       { apply (type_delete_own_slice_instr 0 i32t t (const (const True))). apply resolve_just. }
@@ -240,6 +242,10 @@ Section slice_example.
     rewrite /trans_upper /trans_tail /ret_n /=. intros Hp.
     destruct xs as [x0 [x1 [x2 []]]]. split; [done|]. split; [done|]. intros _. done.
   Qed.
+
+  (** The place [s[i]]: the element at the index [i] of the referent of the reference [s]. *)
+  Notation elem s i := (PEElem (PESubL (ConstLength 1)
+    (PESubR (VariableLength i) (syn_bsize (intₛ i32)) ((PEVal s) .*{sliceₛ (intₛ i32)})))).
 
   (*
   ```
@@ -252,7 +258,7 @@ Section slice_example.
     let: "s" := MkTuple ["a"; MLit (VInt 3)] in                (* a as &mut [i32] *)
     let: "n" := Proj 1 "s" in                                    (* s.len() *)
     Skip;; Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;       (* s as a place; s[i] *)
-    let: "e" := &ᵘ (slice_elem "s" "i" (syn_bsize (intₛ i32))) in (* &mut s[i] *)
+    let: "e" := &ᵘ (pe_ptr (elem "s" "i")) in               (* &mut s[i] *)
     jump: "return" ["n"; "e"])%E.
 
   Definition ret_nu : predl_trans' [intₛ usize; uniq_borₛ (intₛ i32)]
@@ -267,10 +273,8 @@ Section slice_example.
     (PConcatL (PElem (𝔄:=intₛ i32) 0%Z PHole) (SliceLty i32t) (ConstLength 1))
     (VariableLength (of_val vi)))).
 
-  Lemma Kel_vexpr κ (vs vi: val) :
-    pctx_vexpr (Kel κ vi) vs =
-      BinOp OffsetOp (Proj 0 vs) (BinOp MultOp vi (MLit (VInt (Z.of_nat (syn_bsize (intₛ i32)))))).
-  Proof. by rewrite /= eval_path_of_val. Qed.
+  Lemma Kel_vptr κ (vs vi: val) : pctx_vptr (Kel κ vi) vs = pe_ptr (elem vs vi).
+  Proof. done. Qed.
 
   (** For [i < 3]: the element borrow [e] has the current value [a[i]], and the final value
       of [a] is that of [a] with [e]'s final value at [i]. The slice borrow is a place, split at
@@ -289,14 +293,14 @@ Section slice_example.
             <[Z.to_nat i := uniq_bor_future e π]> (array_to_list (uniq_bor_current a)) →
           post -[3%Z; e] mask π)%type).
   Proof.
-    rewrite /elem_mut /slice_elem. simpl_subst.
+    rewrite /elem_mut. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* a as &mut [i32] *)
       tylet (apply (type_unsize_uniq_instr α 3 i32t); [solve_typing|apply lctx_lft_incl_static]).
-      iIntros (s). simpl_subst.
+      iIntros (s). pe_simpl_subst.
       (* s.len() *)
       tylet (apply (type_slice_len_uniq_instr α i32t)).
-      iIntros (n). simpl_subst.
+      iIntros (n). pe_simpl_subst.
       (* s as a place; split at i, then at 1; s[i..i+1] as an array of one element *)
       tyapply type_seq. { apply (type_uniq_slice_to_vplace_instr _ _ _ s α i32t). solve_typing. }
       { solve_typing. } { reflexivity. }
@@ -308,11 +312,11 @@ Section slice_example.
           [done|done|solve_typing]).
       (* &mut s[i], at α *)
       tyapply type_let.
-      { rewrite -(Kel_vexpr α).
+      { rewrite -(Kel_vptr α).
         apply (type_borrow_place_instr _ _ _ s (Kel α vi) α i32t);
           [done|solve_typing|simpl; solve_typing..]. }
       { solve_typing. } { reflexivity. }
-      iIntros (e). simpl_subst.
+      iIntros (e). pe_simpl_subst.
       (* give up s with the element borrowed *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l +[_; _] +[_] +[_]). eapply (tctx_incl_frame_r +[_] +[] +[_]).
@@ -370,14 +374,14 @@ Section slice_example.
           length (uniq_bor_future s π) = length (uniq_bor_current s) →
           post -[Z.of_nat (length (uniq_bor_current s)); s] mask π)%type).
   Proof.
-    rewrite /len_keep. simpl_subst.
+    rewrite /len_keep. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* the length of the final value of s *)
       tyapply typed_body_tctx_incl.
       { apply (uniq_bor_future_len _ _ α i32t). solve_typing. }
       (* s.len() *)
       tylet (apply (type_slice_len_uniq_instr α i32t)).
-      iIntros (n). simpl_subst.
+      iIntros (n). pe_simpl_subst.
       ty_jump_ret.
     }
     intros post [s []] mask π. by rewrite /ret_ns /=.
@@ -405,12 +409,12 @@ Section slice_example.
         (λ post '-[(l, pm); (_, ((l', _), xs))], λ mask π,
           (l = l' ∧ pm = PMLen (length xs) ∧ post -[Z.of_nat (length xs)] mask π)%type).
   Proof.
-    rewrite /raw_borrow_len. simpl_subst.
+    rewrite /raw_borrow_len. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tylet (apply (typed_pptr_borrow_slice α vp vr i32t)).
-      iIntros (s). simpl_subst.
+      iIntros (s). pe_simpl_subst.
       tylet (apply (type_slice_len_instr α i32t)).
-      iIntros (n). simpl_subst.
+      iIntros (n). pe_simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr s (&shr{α} (slice_ty i32t))).
         apply resolve_just. }
       { solve_typing. } { reflexivity. }
@@ -451,12 +455,12 @@ Section slice_example.
             uniq_bor_future r π = ((l, uniq_bor_fbytes s π), uniq_bor_future s π) →
             post -[s] mask π)%type).
   Proof.
-    rewrite /raw_borrow_mut. simpl_subst.
+    rewrite /raw_borrow_mut. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let.
       { apply (typed_pptr_borrow_mut_slice α vp vr i32t). solve_typing. }
       { solve_typing. } { reflexivity. }
-      iIntros (s). simpl_subst.
+      iIntros (s). pe_simpl_subst.
       ty_jump_ret.
     }
     intros post [[l pm] [r []]] mask π. destruct r as [[[[[c [[l' bs] xs]] ξi] d] g] idx]. simpl.
@@ -484,13 +488,13 @@ Section slice_example.
         (subst "return" k (subst "p" vp thin_to_fat))
         (λ post '-[(l, _)], λ mask π, post -[(l, PMLen 3)] mask π).
   Proof.
-    rewrite /thin_to_fat. simpl_subst.
+    rewrite /thin_to_fat. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl. { apply tctx_rptr_to_ptr. }
       tyapply type_let.
       { apply (type_unsize_rptr_instr 3). apply array_len_range, _. }
       { solve_typing. } { reflexivity. }
-      iIntros (q). simpl_subst.
+      iIntros (q). pe_simpl_subst.
       ty_jump_ret.
     }
     intros post [[l pm] []] mask π. simpl. rewrite /trans_upper /trans_tail /ret_r /=. done.
@@ -520,7 +524,7 @@ Section slice_example.
   *)
   Definition box_len_ref : expr := (
     Newlft;;
-    let: "s" := &ˢ "b" in                                        (* &*b *)
+    let: "s" := &ˢ (pe_ptr ((PEVal "b") .*{sliceₛ (intₛ i32)})) in  (* &*b *)
     let: "k" := Proj 1 "s" in                                    (* s.len() *)
     Skip;;                                                       (* drop s *)
     Endlft;;                                                     (* unblock b *)
@@ -537,7 +541,7 @@ Section slice_example.
         (subst "return" k (subst "b" vb box_len_ref))
         (λ post '-[((l, _), xs)], λ mask π, (∀ fb, post -[((l, fb), xs)] mask π)%type).
   Proof.
-    rewrite /box_len_ref. simpl_subst.
+    rewrite /box_len_ref. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { apply (tctx_own_to_oplace_gen _ _ vb 0 (slice_ty i32t)). by right. }
@@ -545,10 +549,10 @@ Section slice_example.
       tyapply (type_newlft []). iIntros (κ).
       tylet (eapply (type_share_place_instr _ _ _ vb (POwn 0 PHole) κ (OfTy (slice_ty i32t)) (slice_ty i32t));
           [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
-      iIntros (vs). simpl_subst.
+      iIntros (vs). pe_simpl_subst.
       (* s.len() *)
       tylet (apply (type_slice_len_instr κ i32t)).
-      iIntros (vk). simpl_subst.
+      iIntros (vk). pe_simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr vs (&shr{κ} (slice_ty i32t))).
         apply resolve_just. }
       { solve_typing. } { reflexivity. }
@@ -576,7 +580,8 @@ Section slice_example.
   [pctx_sbox]: the new reference is the fat pointer loaded from [b]).
   *)
   Definition shr_box_len : expr := (
-    let: "s" := &ˢ (Load Na1Ord (ptr_mty MKLen) "b") in          (* &**b *)
+    let: "s" := &ˢ (pe_ptr ((PEVal "b") .*{boxₛ (sliceₛ (intₛ i32))} .*{sliceₛ (intₛ i32)})) in
+                                                                 (* &**b *)
     let: "k" := Proj 1 "s" in                                    (* s.len() *)
     jump: "return" ["k"])%E.
 
@@ -588,7 +593,7 @@ Section slice_example.
         (subst "return" k (subst "b" vb shr_box_len))
         (λ post '-[(_, (_, xs))], post -[Z.of_nat (length xs)]).
   Proof.
-    rewrite /shr_box_len. simpl_subst.
+    rewrite /shr_box_len. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_ty_to_vplace|].
@@ -599,10 +604,10 @@ Section slice_example.
       tylet (eapply (type_share_place_instr _ _ _ vb (PShr κ (POwn 0 PHole)) κ
           (OfTy (slice_ty i32t)) (slice_ty i32t) (OfTy (slice_ty i32t)));
           [done|by split|simpl; solve_typing..]).
-      iIntros (vs). simpl_subst.
+      iIntros (vs). pe_simpl_subst.
       (* s.len() *)
       tylet (apply (type_slice_len_instr κ i32t)).
-      iIntros (vn). simpl_subst.
+      iIntros (vn). pe_simpl_subst.
       ty_jump_ret with (apply resolve_tctx_just).
     }
     intros post [[l [lb xs]] []] mask π. simpl.

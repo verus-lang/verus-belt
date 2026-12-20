@@ -41,7 +41,7 @@ Section place_pshr.
   reference, a field offset, and a guarded typed load of [i32].
   *)
   Definition get_snd_pb : expr := (
-    let: "v" := !ᶜ{MInt i32} ((Load Na1Ord MPtr "x") +ₗ #(struct_off PL Pl 1)) in
+    let: "v" := !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{at_locₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 1])) in
     jump: "return" ["v"])%E.
 
   Lemma get_snd_pb_type ϝ α β (k vx: val) :
@@ -51,7 +51,7 @@ Section place_pshr.
         (subst "return" k (subst "x" vx get_snd_pb))
         (λ post '-[(_, (_, z))], λ mask π, post (phd (ptl z)) mask π).
   Proof.
-    rewrite /get_snd_pb. simpl_subst.
+    rewrite /get_snd_pb. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_ty_to_vplace|].
@@ -61,7 +61,7 @@ Section place_pshr.
       (* ( **x).1 *)
       tylet (apply (type_read_place_instr _ _ _ vx (PShr α (PShr β (PField PL +[OfTy i32t] PHole +[])))
           (OfTy i32t) i32t static); [by split|apply _|solve_typing|solve_typing]).
-      iIntros (vv). simpl_subst.
+      iIntros (vv). pe_simpl_subst.
       (* drop x *)
       tyapply typed_body_tctx_incl. { eapply tctx_incl_tail. apply tctx_drop_vplace_shr. }
       ty_jump_ret.
@@ -84,7 +84,8 @@ Section place_pshr.
     ReBor;;                                                    (* unfold *b *)
     ReBor;;                                                    (* view **b as a pair *)
     let: "v" := !ᶜ{MInt i32}
-      (Load Na1Ord MPtr ((Load Na1Ord MPtr "b") +ₗ #(struct_off BL Bl 1))) in  (* *( **b).1 *)
+      (pe_addr ((PEVal "b") .*{at_locₛ (structₛ BL Bl)} .*{structₛ BL Bl} .[struct_off BL Bl 1]
+        .*{intₛ i32})) in                                                    (* *( **b).1 *)
     (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "b"]);;         (* drop b *)
     jump: "return" ["v"])%E.
 
@@ -95,7 +96,7 @@ Section place_pshr.
         (subst "return" k (subst "b" vb get_boxed_pb))
         (λ post '-[(_, (_, zs))], λ mask π, post (phd (ptl zs)).2 mask π).
   Proof.
-    rewrite /get_boxed_pb. simpl_subst.
+    rewrite /get_boxed_pb. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       (* unfold *b *)
@@ -111,7 +112,7 @@ Section place_pshr.
       tylet (apply (type_read_place_instr _ _ _ vb
           (POwn PTR_SIZE (PShr α (PField BL +[OfTy i32t] (POwn 4 PHole) +[]))) (OfTy i32t) i32t static);
           [by split|apply _|solve_typing|solve_typing]).
-      iIntros (vv). simpl_subst.
+      iIntros (vv). pe_simpl_subst.
       (* drop b *)
       tyapply type_seq.
       { apply (type_drop_oplace_deep_instr _ _ _ vb PTR_SIZE (Z.of_nat PTR_SIZE)
@@ -142,11 +143,13 @@ Section place_pshr.
 
   Definition get_or_zero_pb : expr := (
     ReBor;;                                                    (* unfold *b *)
-    case: (GetDiscr (syn_mty opt_i32ₛ) (Load Na1Ord MPtr "b")) of
+    case: (GetDiscr (syn_mty opt_i32ₛ)
+      (pe_addr ((PEVal (Load Na1Ord MPtr (pe_addr (PEAt "b")))) .*{opt_i32ₛ}))) of
     [ (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "b"]);;       (* None: drop b *)
       let: "z" := MLit (VInt 0) in
       jump: "return" ["z"];
-      let: "v" := !ᶜ{MInt i32} ((Load Na1Ord MPtr "b") +ₗ #(enum_off OL Ol 1)) in
+      let: "v" := !ᶜ{MInt i32}
+        (pe_addr ((PEVal "b") .*{at_locₛ opt_i32ₛ} .*{opt_i32ₛ} .as[1] .[enum_off OL Ol 1])) in
       (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "b"]);;       (* Some(v): drop b *)
       jump: "return" ["v"]])%E.
 
@@ -161,7 +164,7 @@ Section place_pshr.
         +[vb ◁ᵥ own_ty PTR_SIZE (&shr{α} opt_i32)]
         (subst "return" k (subst "b" vb get_or_zero_pb)) get_or_zero_pb_spec.
   Proof.
-    rewrite /get_or_zero_pb. simpl_subst.
+    rewrite /get_or_zero_pb. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       (* unfold *b *)
@@ -180,7 +183,7 @@ Section place_pshr.
         { solve_typing. } { simpl. reflexivity. }
         tyapply type_let. { by apply (type_val_int_instr i32 0). }
         { solve_typing. } { reflexivity. }
-        iIntros (vz). simpl_subst.
+        iIntros (vz). pe_simpl_subst.
         ty_jump_ret.
       - (* Some(v): read v *)
         tyapply type_let.
@@ -188,7 +191,7 @@ Section place_pshr.
             (POwn PTR_SIZE (PShr α (PSum OL +[(); i32t]%T 1%fin 0%Z PHole))) (OfTy i32t) i32t static);
             [by split|apply _|solve_typing|solve_typing]. }
         { solve_typing. } { simpl. reflexivity. }
-        iIntros (vv). simpl_subst.
+        iIntros (vv). pe_simpl_subst.
         tyapply type_seq.
         { apply (type_drop_oplace_deep_instr _ _ _ vb PTR_SIZE (Z.of_nat PTR_SIZE)
             (ShrLty (SumLty OL +[(); i32t]%T 1%fin (OfTy i32t)) α)); [done|done|done|done|].
@@ -217,7 +220,7 @@ Section place_pshr.
     Skip;;                                                     (* x as a place *)
     ReBor;;                                                    (* unfold **x *)
     ReBor;;                                                    (* view ***x as a pair *)
-    let: "r" := &ˢ ((Load Na1Ord MPtr "x") +ₗ #(struct_off PL Pl 0)) in (* &( **x).0 *)
+    let: "r" := &ˢ (pe_ptr ((PEVal "x") .*{at_locₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 0])) in (* &( **x).0 *)
     ReBor;; ReBor;;                                            (* fold back *)
     Skip;;                                                     (* resolve x *)
     jump: "return" ["r"])%E.
@@ -240,7 +243,7 @@ Section place_pshr.
         +[vx ◁ᵥ &uniq{α} (&shr{β} Pt)]
         (subst "return" k (subst "x" vx first_ref_pb)) first_ref_pb_spec.
   Proof.
-    rewrite /first_ref_pb. simpl_subst.
+    rewrite /first_ref_pb. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* x as a place rooted at its value *)
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vx α (&shr{β} Pt)). }
@@ -256,7 +259,7 @@ Section place_pshr.
       (* &( **x).0 *)
       tylet (eapply (type_share_place_instr _ _ _ vx (PUniq α (PShr β (PField PL +[] PHole +[OfTy i32t])))
           β (OfTy i32t) i32t); [done|by split|simpl; solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* fold back *)
       tyseq (apply (type_change_vplace_shr_instr _ _ _ vx (PUniq α PHole) β PHole
           (StructLty PL +[OfTy i32t; OfTy i32t]) (OfTy Pt)); [solve_typing|done|done|by intros|solve_lty_wf_to]).

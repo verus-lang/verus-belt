@@ -807,6 +807,40 @@ Section drop_boxes.
   Global Instance align_expr_closed 𝔄 e : Closed [] e → Closed [] (align_expr 𝔄 e).
   Proof. rewrite /align_expr. destruct (syn_sized 𝔄); apply _. Qed.
 
+  (** The paths of the splits in the nodes of a place visited by [drop_boxes] are closed
+      ([px_closed]; from the well-formedness of the place, [lty_wfg_dclosed]). *)
+  Fixpoint lty_dclosed {𝔄} (lt: lty 𝔄) : Prop :=
+    match lt with
+    | OwnPtrLty _ lt' | SumLty _ _ _ lt' | ArrayLty _ lt' | AsSliceLty _ _ lt' => lty_dclosed lt'
+    | GStructLty _ _ lts =>
+        (fix go {𝔅l} (lts: hlist lty 𝔅l) : Prop :=
+          match lts with +[] => True | lt' +:: lts' => lty_dclosed lt' ∧ go lts' end) _ lts
+    | ConcatLty l r px => px_closed px ∧ lty_dclosed l ∧ lty_dclosed r
+    | _ => True
+    end.
+
+  Fixpoint ltys_dclosed {𝔅l} (lts: hlist lty 𝔅l) : Prop :=
+    match lts with +[] => True | lt' +:: lts' => lty_dclosed lt' ∧ ltys_dclosed lts' end.
+
+  Lemma lty_dclosed_struct {𝔄l} Lay u (lts: hlist lty 𝔄l) :
+    lty_dclosed (GStructLty Lay u lts) ↔ ltys_dclosed lts.
+  Proof. cbn [lty_dclosed]. induction lts; simpl; by rewrite ?IHlts. Qed.
+
+  Lemma lty_wfg_dclosed {𝔄} s (lt: lty 𝔄) : lty_wfg s lt → lty_dclosed lt.
+  Proof.
+    revert s.
+    induction 𝔄, lt as [| | | 𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH| | | | | |𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      intros s Hw; try done.
+    - destruct Hw as (_ & _ & _ & H). by eapply IH.
+    - rewrite lty_dclosed_struct. rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & _ & Hw).
+      clear -IH Hw. induction IH as [|𝔅 𝔅l lt lts Hl _ IHl]; [done|].
+      destruct Hw as [H1 H2]. split; [by eapply Hl|by apply IHl].
+    - destruct Hw as (_ & _ & _ & H). by eapply IH.
+    - destruct Hw as (_ & _ & _ & _ & H). by eapply IH.
+    - destruct Hw as (_ & _ & (_ & _ & Hc) & _ & H1 & H2). split_and!; [done|by eapply IH1|by eapply IH2].
+    - destruct Hw as (_ & _ & _ & _ & H). by eapply IH.
+  Qed.
+
   (** The program that frees the pointees of the owned pointers of a place (whose
       memory starts at the address computed by [e]), innermost first. The address of
       a pointee is computed again from [e] for each access (as [pctx_expr]): the memory
@@ -895,42 +929,46 @@ Section drop_boxes.
     apply _.
   Qed.
 
-  Global Instance drop_boxes_closed {𝔄} (lt: lty 𝔄) e :
-    Closed [] e → Closed [] (drop_boxes lt e).
+  Lemma drop_boxes_closed {𝔄} (lt: lty 𝔄) e :
+    lty_dclosed lt → Closed [] e → Closed [] (drop_boxes lt e).
   Proof.
-    revert e.
+    intros Hdc. revert Hdc e.
     induction 𝔄, lt as [| | | 𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH| | | | | |𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
-      intros e ?; simpl; try done.
+      intros Hdc e ?; simpl; try done.
     - destruct (own_freeb n lt); [|done].
       have ?: Closed [] (drop_boxes lt (ptr_load_expr 𝔄 e)%E).
-      { apply IH. apply _. }
+      { apply IH; [done|apply _]. }
       have ?: Closed [] (size_expr 𝔄 e) by apply size_expr_closed.
       have ?: Closed [] (align_expr 𝔄 e) by apply align_expr_closed.
       have ?: Closed [] (ptr_load_expr 𝔄 e) by apply _.
       apply _.
-    - rewrite -/(fields_drop e Lay u 𝔄l 0 lts). by apply fields_drop_closed_aux.
-    - apply IH. apply _.
-    - rewrite -/(elems_drop e lt 0 n). by apply elems_drop_closed_aux.
-    - destruct (px_end px) eqn:Hend; [done|].
+    - rewrite -/(fields_drop e Lay u 𝔄l 0 lts). apply fields_drop_closed_aux; [|done].
+      have Hd : ltys_dclosed lts by apply (proj1 (lty_dclosed_struct Lay u lts) Hdc).
+      clear -IH Hd. induction IH as [|𝔅 𝔅l lt lts Hl _ IHl]; constructor.
+      + intros e' ?. apply Hl; [apply Hd|done].
+      + apply IHl, Hd.
+    - apply IH; [done|apply _].
+    - rewrite -/(elems_drop e lt 0 n). apply elems_drop_closed_aux; [|done]. intros. by apply IH.
+    - destruct Hdc as (Hc & Hd1 & Hd2). destruct (px_end px) eqn:Hend; [done|].
       have ?: Closed [] (drop_boxes lt1 e) by apply IH1.
       have ?: Closed [] (drop_boxes lt2 (e +ₗ px_expr px (syn_bsize 𝔄))%E).
-      { apply IH2. have := px_expr_closed px (syn_bsize 𝔄) Hend. apply _. }
+      { apply IH2; [done|]. have := px_expr_closed px (syn_bsize 𝔄) Hend Hc. apply _. }
       apply _.
     - by apply IH.
   Qed.
 
-  Global Instance elems_drop_closed {𝔅} e (lt: lty 𝔅) j k :
-    Closed [] e → Closed [] (elems_drop e lt j k).
+  Lemma elems_drop_closed {𝔅} e (lt: lty 𝔅) j k :
+    lty_dclosed lt → Closed [] e → Closed [] (elems_drop e lt j k).
   Proof. intros. apply elems_drop_closed_aux; [intros; by apply drop_boxes_closed|done]. Qed.
 
-  Global Instance fields_drop_closed {𝔅l} e Lay u 𝔄l j (lts: hlist lty 𝔅l) :
-    Closed [] e → Closed [] (fields_drop e Lay u 𝔄l j lts).
+  Lemma fields_drop_closed {𝔅l} e Lay u 𝔄l j (lts: hlist lty 𝔅l) :
+    ltys_dclosed lts → Closed [] e → Closed [] (fields_drop e Lay u 𝔄l j lts).
   Proof.
-    intros ?. induction lts as [|𝔅 𝔅l lt lts IH] in j |- *; [simpl; apply _|].
-    rewrite fields_drop_cons.
+    intros Hd ?. induction lts as [|𝔅 𝔅l lt lts IH] in j, Hd |- *; [simpl; apply _|].
+    destruct Hd as [Hd1 Hd2]. rewrite fields_drop_cons.
     have ?: Closed [] (fields_drop e Lay u 𝔄l (S j) lts) by apply IH.
     have ?: Closed [] (drop_boxes lt (e +ₗ #(struct_goff Lay u 𝔄l j))%E)
-      by apply drop_boxes_closed; apply _.
+      by apply drop_boxes_closed; [done|apply _].
     apply _.
   Qed.
 
@@ -1175,7 +1213,9 @@ Section drop_boxes.
     iApply (Hev $! _ (▷ P)%I with "R [P]"); [by rewrite bi.laterN_add|]. iIntros "R P".
     destruct px as [n|p|]; simpl; [| |done].
     - wp_op. by iApply ("HΨ" with "R P").
-    - destruct Hok as (z & Hev' & Hz). rewrite Hev' /=. wp_op. wp_op.
+    - destruct Hok as (z & Hev' & Hz).
+      wp_bind p. iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->".
+      wp_op. wp_op. rewrite Hev' /=.
       rewrite /int_in_range /= in Hz.
       rewrite (_: (l +ₗ z * sz) = (l +ₗ (Z.to_nat z * sz)%nat)); [by iApply ("HΨ" with "R P")|].
       f_equal. rewrite Nat2Z.inj_mul Z2Nat.id; [done|lia].
@@ -1185,12 +1225,12 @@ Section drop_boxes.
       Lay u 𝔄l j pm :
     ↑naN ⊆ E → j + length 𝔅l ≤ length 𝔄l →
     HForall (λ 𝔄 lt, ∀ m k pm (l: loc) (e: expr) (R: iProp Σ) Φ,
-      lty_mfreeb lt = true → pm_kind pm = syn_kind 𝔄 → Closed [] e → m ≤ k + 1 →
+      lty_dclosed lt → lty_mfreeb lt = true → pm_kind pm = syn_kind 𝔄 → Closed [] e → m ≤ k + 1 →
       (⊢ drop_ev E e k l R) →
       R -∗ lty_omemb m lt pm l -∗
       (R -∗ mem_bytes l (lty_msize lt pm) -∗ Φ #☠) -∗
       WP drop_boxes lt e @ E {{ Φ }}) lts →
-    fields_mfreeb u lts = true →
+    ltys_dclosed lts → fields_mfreeb u lts = true →
     (u = true → match last 𝔅l with Some 𝔗 => syn_vsized 𝔗 ∧ pm_kind pm = syn_kind 𝔗 | None => True end) →
     Closed [] e → m ≤ k + 1 → (⊢ drop_ev E e k l R) →
     R -∗ fields_omem mem_bytes m l u pm (drop j (struct_goffs Lay u 𝔄l)) lts -∗
@@ -1199,14 +1239,14 @@ Section drop_boxes.
     WP fields_drop e Lay u 𝔄l j lts @ E {{ Ψ }}.
   Proof.
     intros ? Hj Hall. induction Hall as [|𝔄 𝔅l lt lts Hlt _ IH] in j, Hj, Ψ |- *;
-      intros Hf Hu ? Hm Hev; iIntros "R M HΨ".
+      intros Hd Hf Hu ? Hm Hev; iIntros "R M HΨ".
     - rewrite /fields_drop. iApply wp_value. iApply ("HΨ" with "R").
       by destruct (drop j (struct_goffs Lay u 𝔄l)).
     - rewrite (drop_S _ (struct_goff Lay u 𝔄l j)); last first.
       { apply struct_goff_lookup. simpl in Hj. lia. }
       set o := struct_goff Lay u 𝔄l j. cbn [fields_mfreeb] in Hf.
-      apply andb_true_iff in Hf as [Hf1 Hf2]. iDestruct "M" as "[M1 M2]".
-      rewrite fields_drop_cons.
+      apply andb_true_iff in Hf as [Hf1 Hf2]. iDestruct "M" as "[M1 M2]". destruct Hd as [Hd1 Hd2].
+      rewrite fields_drop_cons. have ? := fields_drop_closed e Lay u 𝔄l (S j) lts Hd2 _.
       have Hev' := drop_ev_offset E e k l R o Hev.
       wp_bind (drop_boxes _ _).
       (* The field: the tail at [pm], or a sized field at [PMThin]. *)
@@ -1215,20 +1255,20 @@ Section drop_boxes.
         WP drop_boxes lt (e +ₗ #o) @ E {{ Φ }})%I with "[R M1]" as "W".
       { iIntros (Φ) "HΦ". rewrite hnilb_nil in Hf1 |- *. destruct u, 𝔅l; simpl in Hf1 |- *.
         - simpl in Hu. destruct (Hu eq_refl) as [Hv Hk].
-          iApply (Hlt m (k + 1) pm (l +ₗ o) (e +ₗ #o)%E R _ Hf1 Hk _ ltac:(lia) Hev' with "R M1").
+          iApply (Hlt m (k + 1) pm (l +ₗ o) (e +ₗ #o)%E R _ Hd1 Hf1 Hk _ ltac:(lia) Hev' with "R M1").
           iIntros "R B". iApply ("HΦ" with "R"). by rewrite /lty_msize syn_msize_vmty.
         - apply andb_true_iff in Hf1 as [Hs Hf1]. rewrite Hs.
-          iApply (Hlt m (k + 1) PMThin (l +ₗ o) (e +ₗ #o)%E R _ Hf1
+          iApply (Hlt m (k + 1) PMThin (l +ₗ o) (e +ₗ #o)%E R _ Hd1 Hf1
             (eq_sym (syn_kind_sized _ (lty_sized_sized _ Hs))) _ ltac:(lia) Hev' with "R M1").
           iIntros "R B". iApply ("HΦ" with "R").
           by rewrite /lty_msize (syn_msize_sized _ _ (lty_sized_sized _ Hs)).
         - apply andb_true_iff in Hf1 as [Hs Hf1]. rewrite Hs.
-          iApply (Hlt m (k + 1) PMThin (l +ₗ o) (e +ₗ #o)%E R _ Hf1
+          iApply (Hlt m (k + 1) PMThin (l +ₗ o) (e +ₗ #o)%E R _ Hd1 Hf1
             (eq_sym (syn_kind_sized _ (lty_sized_sized _ Hs))) _ ltac:(lia) Hev' with "R M1").
           iIntros "R B". iApply ("HΦ" with "R").
           by rewrite /lty_msize (syn_msize_sized _ _ (lty_sized_sized _ Hs)).
         - apply andb_true_iff in Hf1 as [Hs Hf1]. rewrite Hs.
-          iApply (Hlt m (k + 1) PMThin (l +ₗ o) (e +ₗ #o)%E R _ Hf1
+          iApply (Hlt m (k + 1) PMThin (l +ₗ o) (e +ₗ #o)%E R _ Hd1 Hf1
             (eq_sym (syn_kind_sized _ (lty_sized_sized _ Hs))) _ ltac:(lia) Hev' with "R M1").
           iIntros "R B". iApply ("HΦ" with "R").
           by rewrite /lty_msize (syn_msize_sized _ _ (lty_sized_sized _ Hs)). }
@@ -1244,16 +1284,16 @@ Section drop_boxes.
       R -∗ lty_omemb m lt PMThin l -∗
       (R -∗ mem_bytes l (syn_bsize 𝔅) -∗ Φ #☠) -∗
       WP drop_boxes lt e @ E {{ Φ }}) →
-    Closed [] e → m ≤ k + 1 → (⊢ drop_ev E e k l R) →
+    lty_dclosed lt → Closed [] e → m ≤ k + 1 → (⊢ drop_ev E e k l R) →
     R -∗ ([∗ list] i ↦ _ ∈ seq 0 n, lty_omemb m lt PMThin (l +ₗ ((j + i) * syn_bsize 𝔅)%nat)) -∗
     (R -∗ ([∗ list] i ↦ _ ∈ seq 0 n, mem_bytes (l +ₗ ((j + i) * syn_bsize 𝔅)%nat) (syn_bsize 𝔅))
       -∗ Ψ #☠) -∗
     WP elems_drop e lt j n @ E {{ Ψ }}.
   Proof.
-    intros ? Hlt ? Hm Hev. induction n as [|n IH] in j, Ψ |- *; iIntros "R M HΨ".
+    intros ? Hlt Hd ? Hm Hev. induction n as [|n IH] in j, Ψ |- *; iIntros "R M HΨ".
     - rewrite /elems_drop /=. iApply wp_value. by iApply ("HΨ" with "R").
     - cbn [seq]. rewrite !big_sepL_cons Nat.add_0_r. iDestruct "M" as "[M1 M2]".
-      rewrite elems_drop_S.
+      rewrite elems_drop_S. have ? := elems_drop_closed e lt (S j) n Hd _.
       have Hev' := drop_ev_offset E e k l R (j * syn_bsize 𝔅) Hev.
       wp_bind (drop_boxes _ _).
       iApply (Hlt m (k + 1) (l +ₗ (j * syn_bsize 𝔅)%nat) (e +ₗ #(j * syn_bsize 𝔅)%nat)%E R _ _
@@ -1267,7 +1307,7 @@ Section drop_boxes.
   Qed.
 
   Lemma wp_drop_boxes {𝔄} (lt: lty 𝔄) m k pm (l: loc) (e: expr) (R: iProp Σ) E Φ :
-    ↑naN ⊆ E → lty_mfreeb lt = true → pm_kind pm = syn_kind 𝔄 → Closed [] e → m ≤ k + 1 →
+    ↑naN ⊆ E → lty_dclosed lt → lty_mfreeb lt = true → pm_kind pm = syn_kind 𝔄 → Closed [] e → m ≤ k + 1 →
     (⊢ drop_ev E e k l R) →
     R -∗ lty_omemb m lt pm l -∗
     (R -∗ mem_bytes l (lty_msize lt pm) -∗ Φ #☠) -∗
@@ -1275,7 +1315,7 @@ Section drop_boxes.
   Proof.
     intros ?. revert m k pm l e R Φ.
     induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
-      using lty_ind'; intros m k pm l e R Φ Hf Hk ? Hm Hev; cbn [lty_mfreeb] in Hf; try done;
+      using lty_ind'; intros m k pm l e R Φ Hdc Hf Hk ? Hm Hev; cbn [lty_mfreeb] in Hf; try done;
       rewrite ?lty_omem_struct ?drop_boxes_struct ?drop_boxes_array; cbn [drop_boxes];
       iIntros "R M HΦ".
     - (* OfTy *)
@@ -1303,7 +1343,7 @@ Section drop_boxes.
         apply bool_decide_eq_true in Hn.
         wp_bind (drop_boxes lt (ptr_load_expr 𝔄 e)).
         iApply (IH (m + 1) (k + 1) pm' l' (ptr_load_expr 𝔄 e) (R ∗ ptr_vcell l l' pm')%I
-          _ Hf' Hk' _ ltac:(lia) Hev' with "[$R $Pt] M").
+          _ Hdc Hf' Hk' _ ltac:(lia) Hev' with "[$R $Pt] M").
         iIntros "[R Pt] (%bs & Pt' & %Hl)". wp_seq.
         rewrite /size_expr /align_expr. rewrite /lty_sized in Hs. rewrite Hs.
         have Hs0 : syn_sized 𝔄 by rewrite Hs. rewrite /lty_size in Hn.
@@ -1325,7 +1365,7 @@ Section drop_boxes.
         iEval (rewrite /oroot_frm) in "Fr". iDestruct "Fr" as "[Fr #Vt]".
         wp_bind (drop_boxes lt (ptr_load_expr 𝔄 e)).
         iApply (IH (m + 1) (k + 1) pm' l' (ptr_load_expr 𝔄 e) (R ∗ ptr_vcell l l' pm')%I
-          _ Hf' Hk' _ ltac:(lia) Hev' with "[$R $Pt] M").
+          _ Hdc Hf' Hk' _ ltac:(lia) Hev' with "[$R $Pt] M").
         iIntros "[R Pt] (%bs & Pt' & %Hl)". wp_seq.
         rewrite /size_expr /align_expr Hs.
         (* [ComputeSize] *)
@@ -1364,7 +1404,8 @@ Section drop_boxes.
         iIntros "!> _". iApply ("HΦ" with "R"). by iApply (ptr_vcell_mem_bytes_at_loc with "Pt").
     - (* GStructLty *)
       apply andb_true_iff in Hf as [Hu Hf]. iDestruct "M" as "[M Pad]".
-      iApply (wp_fields_drop _ _ _ _ _ _ _ _ Lay u 𝔄l 0 pm with "R M [Pad HΦ]"); [done|lia|done|done| |done..|].
+      have Hd := proj1 (lty_dclosed_struct Lay u lts) Hdc.
+      iApply (wp_fields_drop _ _ _ _ _ _ _ _ Lay u 𝔄l 0 pm with "R M [Pad HΦ]"); [done|lia|done|done|done| |done..|].
       { intros ->. destruct (last 𝔄l) as [𝔗|] eqn:Elast; [|done]. simpl in Hu.
         split; [by rewrite Hu|]. rewrite Hk /= fmap_last Elast. done. }
       iIntros "R Bs". iApply ("HΦ" with "R"). iApply mem_bytes_gstruct. by iFrame.
@@ -1379,7 +1420,7 @@ Section drop_boxes.
       iDestruct "M" as "(Rest & M)".
       have Hev2 := drop_ev_offset E e k l R (enum_off EL 𝔄l i) Hev.
       have Hs0 := lty_sized_sized _ Hs.
-      iApply (IH m (k + 1) PMThin (l +ₗ enum_off EL 𝔄l i) (e +ₗ #(enum_off EL 𝔄l i))%E R _ Hf
+      iApply (IH m (k + 1) PMThin (l +ₗ enum_off EL 𝔄l i) (e +ₗ #(enum_off EL 𝔄l i))%E R _ Hdc Hf
         (eq_sym (syn_kind_sized _ Hs0)) _ ltac:(lia) Hev2 with "R M [-]").
       iIntros "R Pt". iApply ("HΦ" with "R [-]"). rewrite /lty_msize (syn_msize_sized _ _ Hs0).
       iDestruct "Rest" as (b1 b2) "(B1 & B2 & %Hr & _)". destruct Hr as (H1 & H2 & _).
@@ -1401,23 +1442,24 @@ Section drop_boxes.
         (⊢ drop_ev E e' k' l'' R') → R' -∗ lty_omemb m' lt PMThin l'' -∗
         (R' -∗ mem_bytes l'' (syn_bsize 𝔄) -∗ Φ' #☠) -∗ WP drop_boxes lt e' @ E {{ Φ' }}.
       { intros m' k' l'' e' R' Φ' ?? Hev''. iIntros "R M HΦ".
-        iApply (IH with "R M"); [done|exact (eq_sym (syn_kind_sized _ Hs0))|..]; try done.
+        iApply (IH with "R M"); [done|done|exact (eq_sym (syn_kind_sized _ Hs0))|..]; try done.
         iIntros "R B". iApply ("HΦ" with "R"). by rewrite /lty_msize (syn_msize_sized _ _ Hs0). }
-      iApply (wp_elems_drop E lt m k l e R _ 0 n ltac:(done) Hlt ltac:(done) Hm Hev with "R M").
+      iApply (wp_elems_drop E lt m k l e R _ 0 n ltac:(done) Hlt Hdc ltac:(done) Hm Hev with "R M").
       iIntros "R Bs". iApply ("HΦ" with "R"). by iApply mem_bytes_elems.
     - (* ConcatLty *)
       apply andb_true_iff in Hf as [[Hend Hf1]%andb_true_iff Hf2]. apply negb_true_iff in Hend.
       cbn [drop_boxes]. rewrite Hend. cbn [lty_omem_gen].
       iDestruct "M" as ([Hok Hle]) "[M1 M2]".
       destruct pm as [|k0|]; [done| |done]. simpl in Hle.
-      have ? := px_expr_closed px (syn_bsize 𝔄) Hend.
+      destruct Hdc as (Hc & Hd1 & Hd2).
+      have ? := px_expr_closed px (syn_bsize 𝔄) Hend Hc.
       have ?: Closed [] (drop_boxes lt2 (e +ₗ px_expr px (syn_bsize 𝔄))%E)
-        by apply drop_boxes_closed; apply _.
+        by apply drop_boxes_closed; [done|apply _].
       wp_bind (drop_boxes lt1 e).
-      iApply (IH1 m k (PMLen (px_len px k0)) l e R _ Hf1 eq_refl _ Hm Hev with "R M1"). iIntros "R B1". wp_seq.
+      iApply (IH1 m k (PMLen (px_len px k0)) l e R _ Hd1 Hf1 eq_refl _ Hm Hev with "R M1"). iIntros "R B1". wp_seq.
       have Hev2 := drop_ev_px E e k l R px k0 (syn_bsize 𝔄) Hend Hok Hev.
       iApply (IH2 m (k + 1) (PMLen (k0 - px_len px k0)) (l +ₗ (px_len px k0 * syn_bsize 𝔄)%nat)
-        (e +ₗ px_expr px (syn_bsize 𝔄))%E R _ Hf2 eq_refl _ ltac:(lia) Hev2 with "R M2").
+        (e +ₗ px_expr px (syn_bsize 𝔄))%E R _ Hd2 Hf2 eq_refl _ ltac:(lia) Hev2 with "R M2").
       iIntros "R B2".
       iApply ("HΦ" with "R"). rewrite /lty_msize /=.
       rewrite (_: (k0 * syn_bsize 𝔄)%nat = (px_len px k0 * syn_bsize 𝔄 + (k0 - px_len px k0) * syn_bsize 𝔄)%nat);
@@ -1510,7 +1552,8 @@ Section oplace.
     have ?: Closed [] (root_size_expr 𝔄 p) by rewrite /root_size_expr; apply _.
     have ?: Closed [] (root_align_expr 𝔄 p) by rewrite /root_align_expr; apply _.
     wp_bind (drop_boxes lt _).
-    iApply (wp_drop_boxes lt 1 0 pm l (shr_root_expr 𝔄 p) True%I (⊤∖↑advN) _ ltac:(solve_ndisj) Hf
+    iApply (wp_drop_boxes lt 1 0 pm l (shr_root_expr 𝔄 p) True%I (⊤∖↑advN) _ ltac:(solve_ndisj)
+      (lty_wfg_dclosed _ _ Hwf) Hf
       Hk _ ltac:(lia) Hev with "[//] M").
     iIntros "_ (%bs & Pt & %Hl)". wp_seq.
     (* [ComputeSize] *)
@@ -1565,7 +1608,7 @@ Section oplace.
     iIntros (Hf -> Rslv tid post mask iκs [x []])
       "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [(%v & %Hp & Own) _] Obs".
     destruct x as [[[l bs0] x₀] ζm].
-    iDestruct "Own" as (_ D d g) "(#⧖ & _ & -> & %Hvr & Vp & %Hle & Fr & Own)".
+    iDestruct "Own" as (Hwf D d g) "(#⧖ & _ & -> & %Hvr & Vp & %Hle & Fr & Own)".
     have Hsz := lty_freeb_sized lt Hf. have ? : Sized 𝔄 := Hsz.
     iAssert (ltype_vown true (Owned 1) lt (lty_rfn lt x₀ ζm []) d g tid l) with "[Own]" as "Own";
       [by iApply vroot_bown_vown|].
@@ -1593,7 +1636,7 @@ Section oplace.
     { iIntros (Ψ P) "_ P HΨ". wp_bind p. iApply wp_wand; [by iApply wp_eval_path|].
       iIntros (?) "->". by iApply ("HΨ" with "[//] P"). }
     iApply (wp_drop_boxes lt 1 0 PMThin l p True%I (⊤∖↑advN) _ ltac:(solve_ndisj)
-      (lty_freeb_mfreeb lt Hf) (eq_sym (syn_kind_sized _ Hsz)) _ ltac:(lia) Hev with "[//] M").
+      (lty_wfg_dclosed _ _ Hwf) (lty_freeb_mfreeb lt Hf) (eq_sym (syn_kind_sized _ Hsz)) _ ltac:(lia) Hev with "[//] M").
     iIntros "_ (%bs & Pt & %Hl)". rewrite /lty_msize syn_msize_sized // -/(lty_size lt) in Hl. iMod cumulative_time_receipt_0 as "⧗". wp_seq. wp_seq.
     set 𝔅' := uninitₛ (lty_size lt) (lty_align lt).
     iAssert (ltype_own_ogcp false false true false (OfTy (↯{lty_align lt} (lty_size lt))) (Owned 1)
@@ -1976,7 +2019,7 @@ Section oplace_rslv.
     iIntros (Hf -> -> -> Rslv tid post mask iκs [x []])
       "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [(%v & %Hp & Own) _] Obs".
     destruct x as [[[l bs0] x₀] ζm].
-    iDestruct "Own" as (_ D d g) "(#⧖ & _ & -> & %Hvr & Vp & %Hle & Fr & Own)".
+    iDestruct "Own" as (Hwf D d g) "(#⧖ & _ & -> & %Hvr & Vp & %Hle & Fr & Own)".
     have Hsz := lty_freeb_sized lt Hf. have ? : Sized 𝔄 := Hsz.
     iAssert (ltype_vown true (Owned 1) lt (lty_rfn lt x₀ ζm []) d g tid l) with "[Own]" as "Own";
       [by iApply vroot_bown_vown|].
@@ -2003,7 +2046,7 @@ Section oplace_rslv.
     { iIntros (Ψ P) "_ P HΨ". wp_bind p. iApply wp_wand; [by iApply wp_eval_path|].
       iIntros (?) "->". by iApply ("HΨ" with "[//] P"). }
     iApply (wp_drop_boxes lt 1 0 PMThin l p True%I (⊤∖↑advN) _ ltac:(solve_ndisj)
-      (lty_freeb_mfreeb lt Hf) (eq_sym (syn_kind_sized _ Hsz)) _ ltac:(lia) Hev with "[//] M").
+      (lty_wfg_dclosed _ _ Hwf) (lty_freeb_mfreeb lt Hf) (eq_sym (syn_kind_sized _ Hsz)) _ ltac:(lia) Hev with "[//] M").
     iIntros "_ (%bs & Pt & %Hl)". rewrite /lty_msize syn_msize_sized // -/(lty_size lt) in Hl. wp_seq.
     wp_bind p. iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->".
     iEval (rewrite freeable_sz_full) in "Fr".

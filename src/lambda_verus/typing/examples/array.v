@@ -41,19 +41,19 @@ Section array.
   *)
   Definition arr_ops : expr := (
     let: "five" := MLit (VInt 5) in
-    ("x" +ₗ #(array_off 3 i32ₛ 1)) <-{MInt i32} "five";;           (* x[1] = 5 *)
-    let: "v" := !ᶜ{MInt i32} ("x" +ₗ #(array_off 3 i32ₛ 1)) in      (* let v = x[1] *)
+    pe_addr ((PEVal "x") .*{Aₛ} .[array_off 3 i32ₛ 1]) <-{MInt i32} "five";;  (* x[1] = 5 *)
+    let: "v" := !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{Aₛ} .[array_off 3 i32ₛ 1])) in  (* let v = x[1] *)
     Newlft;;
-    let: "r" := &ᵘ ("x" +ₗ #(array_off 3 i32ₛ 2)) in                (* &mut x[2] *)
+    let: "r" := &ᵘ (pe_ptr ((PEVal "x") .*{Aₛ} .[array_off 3 i32ₛ 2])) in  (* &mut x[2] *)
     Skip;;                                                          (* r as a place *)
-    "r" <-{MInt i32} "v";;                                          (* *r = v *)
+    pe_addr ((PEVal "r") .*{i32ₛ}) <-{MInt i32} "v";;               (* *r = v *)
     Skip;;                                                          (* resolve r *)
     Endlft;;                                                        (* unblock x[2] *)
     Newlft;;
-    let: "s" := &ˢ ("x" +ₗ #(array_off 3 i32ₛ 0)) in                (* &x[0] *)
+    let: "s" := &ˢ (pe_ptr ((PEVal "x") .*{Aₛ} .[array_off 3 i32ₛ 0])) in  (* &x[0] *)
     let: "w" := Load Na1Ord (MInt i32) "s" in                       (* *s *)
     Endlft;;                                                        (* unblock x[0] *)
-    ("x" +ₗ #(array_off 3 i32ₛ 1)) <-{MInt i32} "w";;               (* x[1] = w *)
+    pe_addr ((PEVal "x") .*{Aₛ} .[array_off 3 i32ₛ 1]) <-{MInt i32} "w";;  (* x[1] = w *)
     jump: "return" ["x"])%E.
 
   Definition ret_arr : predl_trans' [boxₛ Aₛ] (boxₛ Aₛ) := λ post '-[r], post r.
@@ -65,7 +65,7 @@ Section array.
         (subst "return" k (subst "x" vx arr_ops))
         (λ post '-[((l, _), -[a0; _; _])], λ mask π, (∀ fb, post ((l, fb), -[a0; a0; 5%Z]) mask π)%type).
   Proof.
-    rewrite /arr_ops. simpl_subst.
+    rewrite /arr_ops. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* x as an owned place, unfolded *)
       tyapply typed_body_tctx_incl.
@@ -76,7 +76,7 @@ Section array.
       tyapply type_let.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (v5). simpl_subst.
+      iIntros (v5). pe_simpl_subst.
       tyseq (eapply (type_write_place_instr _ _ _ vx v5
           (POwn 12 (PFieldIndex 3 i32ₛ +[OfTy i32t] PHole +[OfTy i32t])) (OfTy i32t) i32t);
           [by apply pctx_wty_same|apply resolve_just|solve_typing]).
@@ -84,12 +84,12 @@ Section array.
       tylet (apply (type_read_place_instr _ _ _ vx
           (POwn 12 (PFieldIndex 3 i32ₛ +[OfTy i32t] PHole +[OfTy i32t])) (OfTy i32t) i32t static);
           [by constructor|apply _|solve_typing|solve_typing]).
-      iIntros (vv). simpl_subst.
+      iIntros (vv). pe_simpl_subst.
       (* &mut x[2] *)
       tyapply (type_newlft []). iIntros (β).
       tylet (eapply (type_borrow_place_instr _ _ _ vx
           (POwn _ (PFieldIndex 3 i32ₛ +[OfTy i32t; OfTy i32t] PHole +[])) β i32t); [done|solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* *r = v, as a place; resolve r *)
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vr β i32t). }
       { solve_typing. } { reflexivity. }
@@ -111,9 +111,9 @@ Section array.
       tylet (eapply (type_share_place_instr _ _ _ vx
           (POwn 12 (PFieldIndex 3 i32ₛ +[] PHole +[OfTy i32t; OfTy i32t])) κ (OfTy i32t) i32t);
           [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
-      iIntros (vs). simpl_subst.
+      iIntros (vs). pe_simpl_subst.
       tylet (apply (type_load_shr_ty_copy_instr κ i32t); [apply _|solve_typing]).
-      iIntros (vw). simpl_subst.
+      iIntros (vw). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { apply tctx_incl_resolve_head. }
       (* end κ: unblock x[0] *)
       tyapply (type_endlft _ _ _ _ κ).
@@ -155,8 +155,8 @@ Section array.
   ```
   *)
   Definition replace_first : expr := (
-    let: "z" := !ᵐ{MPtr} ("x" +ₗ #(array_off 2 bxₛ 0)) in    (* move x[0] out *)
-    ("x" +ₗ #(array_off 2 bxₛ 0)) <-{MPtr} "y";;               (* x[0] = y *)
+    let: "z" := !ᵐ{MPtr} (pe_addr ((PEVal "x") .*{Bₛ} .[array_off 2 bxₛ 0])) in  (* move x[0] out *)
+    pe_addr ((PEVal "x") .*{Bₛ} .[array_off 2 bxₛ 0]) <-{MPtr} "y";;             (* x[0] = y *)
     (#☠;; delete [ #4; #4; "z"]);;                              (* drop z: a box of i32 *)
     jump: "return" ["x"])%E.
 
@@ -170,7 +170,7 @@ Section array.
         (subst "return" k (subst "x" vx (subst "y" vy replace_first)))
         (λ post '-[((l, _), -[_; b1]); b], λ mask π, (∀ fb, post ((l, fb), -[b; b1]) mask π)%type).
   Proof.
-    rewrite /replace_first. simpl_subst.
+    rewrite /replace_first. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]).
@@ -180,7 +180,7 @@ Section array.
       (* move x[0] out *)
       tylet (apply (type_move_place_instr _ _ _ vx
           (POwn (syn_bsize Bₛ) (PFieldIndex 2 bxₛ +[] PHole +[OfTy boxt])) boxt); solve_typing).
-      iIntros (vz). simpl_subst.
+      iIntros (vz). pe_simpl_subst.
       (* x[0] = y *)
       tyseq (eapply (type_write_place_instr _ _ _ vx vy
           (POwn (syn_bsize Bₛ) (PFieldIndex 2 bxₛ +[] PHole +[OfTy boxt])) (Moved boxt) boxt);
@@ -217,9 +217,11 @@ Section array.
   *)
   Definition set_inner : expr := (
     let: "three" := MLit (VInt 3) in
-    (("s" +ₗ #(struct_off SL Sl 1)) +ₗ #(array_off 2 i32ₛ 1)) <-{MInt i32} "three";;   (* s.b[1] = 3 *)
-    let: "a" := !ᶜ{MInt i32} ("s" +ₗ #(struct_off SL Sl 0)) in                     (* s.a *)
-    (("s" +ₗ #(struct_off SL Sl 1)) +ₗ #(array_off 2 i32ₛ 0)) <-{MInt i32} "a";;      (* s.b[0] = s.a *)
+    pe_addr ((PEVal "s") .*{Sₛ} .[struct_off SL Sl 1] .[array_off 2 i32ₛ 1]) <-{MInt i32} "three";;
+                                                                   (* s.b[1] = 3 *)
+    let: "a" := !ᶜ{MInt i32} (pe_addr ((PEVal "s") .*{Sₛ} .[struct_off SL Sl 0])) in  (* s.a *)
+    pe_addr ((PEVal "s") .*{Sₛ} .[struct_off SL Sl 1] .[array_off 2 i32ₛ 0]) <-{MInt i32} "a";;
+                                                                   (* s.b[0] = s.a *)
     jump: "return" ["s"])%E.
 
   Definition ret_s : predl_trans' [boxₛ Sₛ] (boxₛ Sₛ) := λ post '-[r], post r.
@@ -231,7 +233,7 @@ Section array.
         (subst "return" k (subst "s" vs set_inner))
         (λ post '-[((l, _), -[a; _])], λ mask π, (∀ fb, post ((l, fb), -[a; -[a; 3%Z]]) mask π)%type).
   Proof.
-    rewrite /set_inner. simpl_subst.
+    rewrite /set_inner. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* s as an owned place: the struct unfolded, then its array field *)
       tyapply typed_body_tctx_incl.
@@ -243,7 +245,7 @@ Section array.
       tyapply type_let.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (v3). simpl_subst.
+      iIntros (v3). pe_simpl_subst.
       tyseq (eapply (type_write_place_instr _ _ _ vs v3
           (POwn 12 (PField SL +[OfTy i32t] (PFieldIndex 2 i32ₛ +[OfTy i32t] PHole +[]) +[])) (OfTy i32t) i32t);
           [by apply pctx_wty_same|apply resolve_just|solve_typing]).
@@ -251,7 +253,7 @@ Section array.
       tylet (apply (type_read_place_instr _ _ _ vs
           (POwn 12 (PField SL +[] PHole +[StructLty (array_lay 2 i32ₛ) +[OfTy i32t; OfTy i32t]]))
           (OfTy i32t) i32t static); [by constructor|apply _|solve_typing|solve_typing]).
-      iIntros (va). simpl_subst.
+      iIntros (va). pe_simpl_subst.
       (* s.b[0] = s.a *)
       tyseq (eapply (type_write_place_instr _ _ _ vs va
           (POwn 12 (PField SL +[OfTy i32t] (PFieldIndex 2 i32ₛ +[] PHole +[OfTy i32t]) +[])) (OfTy i32t) i32t);
@@ -276,7 +278,7 @@ Section array.
     Skip;;                                                      (* b as a place *)
     Seq Skip Skip;;                                             (* unfold *b *)
     let: "four" := MLit (VInt 4) in
-    ("b" +ₗ #(array_off 3 i32ₛ 1)) <-{MInt i32} "four";;        (* ( *b)[1] = 4 *)
+    pe_addr ((PEVal "b") .*{Aₛ} .[array_off 3 i32ₛ 1]) <-{MInt i32} "four";;  (* ( *b)[1] = 4 *)
     Seq Skip Skip;;                                             (* fold *b *)
     jump: "return" ["b"])%E.
 
@@ -294,7 +296,7 @@ Section array.
         +[vb ◁ᵥ &uniq{α} At]
         (subst "return" k (subst "b" vb set_mid)) set_mid_spec.
   Proof.
-    rewrite /set_mid. simpl_subst.
+    rewrite /set_mid. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* b as a place rooted at its value, and its referent unfolded *)
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vb α At). }
@@ -307,7 +309,7 @@ Section array.
       tyapply type_let.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (v4). simpl_subst.
+      iIntros (v4). pe_simpl_subst.
       tyapply type_seq.
       { eapply (type_write_place_instr _ _ _ vb v4
           (PUniq α (PFieldIndex 3 i32ₛ +[OfTy i32t] PHole +[OfTy i32t])) (OfTy i32t) i32t);

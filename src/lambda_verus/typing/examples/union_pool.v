@@ -61,9 +61,9 @@ Section union_pool_example.
   Definition share_xy : expr := (
     (Skip;; Skip);;                                              (* u at x, y *)
     Newlft;;                                                     (* α *)
-    let: "a" := &ˢ ("u" +ₗ #(union_off UL Ul 0)) in            (* &u.x at α *)
+    let: "a" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0])) in  (* &u.x at α *)
     Newlft;;                                                     (* β *)
-    let: "b" := &ˢ ("u" +ₗ #(union_off UL Ul 1)) in            (* &u.y at β *)
+    let: "b" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 1])) in  (* &u.y at β *)
     Endlft;;                                                     (* end β: unblock u.y *)
     Endlft;;                                                     (* end α: unblock u.x *)
     (Skip;; Skip);;                                              (* fold u *)
@@ -77,7 +77,7 @@ Section union_pool_example.
         (subst "return" k (subst "u" vu share_xy))
         (λ post '-[u], λ mask π, upat_p u.2.2 = [true; true] ∧ post u mask π)%type.
   Proof.
-    rewrite /share_xy. simpl_subst.
+    rewrite /share_xy. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       (* (U) at x, y *)
@@ -87,7 +87,7 @@ Section union_pool_example.
       (* &u.x at α *)
       tylet (apply (type_share_place_instr _ _ _ vu (Kx (Some (OfTy u32t))) α (OfTy u32t) u32t);
           [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
-      iIntros (va). simpl_subst.
+      iIntros (va). pe_simpl_subst.
       tyapply (type_newlft [ϝ]). iIntros (β).
       (* &u.y at β *)
       tyapply type_let.
@@ -98,7 +98,7 @@ Section union_pool_example.
             (OfTy u32t) u32t); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]. }
         done. }
       { solve_typing. } { reflexivity. }
-      iIntros (vb). simpl_subst.
+      iIntros (vb). pe_simpl_subst.
       tyapply (type_endlft _ _ _ _ β).
       { solve_typing. }
       { simpl. eapply unblock_tctx_impl; last first.
@@ -146,8 +146,8 @@ Section union_pool_example.
     (Skip;; Skip);;                                              (* u at x, y *)
     Newlft;;                                                     (* β *)
     Newlft;;                                                     (* α *)
-    let: "a" := &ˢ ("u" +ₗ #(union_off UL Ul 0)) in            (* &u.x at α *)
-    let: "b" := &ˢ ("u" +ₗ #(union_off UL Ul 1)) in            (* &u.y at β *)
+    let: "a" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0])) in  (* &u.x at α *)
+    let: "b" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 1])) in  (* &u.y at β *)
     Endlft;;                                                     (* end α: unblock u.x *)
     Endlft;;                                                     (* end β: unblock u.y *)
     (Skip;; Skip);;                                              (* fold u *)
@@ -161,7 +161,7 @@ Section union_pool_example.
         (subst "return" k (subst "u" vu share_yx))
         (λ post '-[u], λ mask π, upat_p u.2.2 = [true; true] ∧ post u mask π)%type.
   Proof.
-    rewrite /share_yx. simpl_subst.
+    rewrite /share_yx. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       (* (U) at x, y *)
@@ -172,7 +172,7 @@ Section union_pool_example.
       (* &u.x at α *)
       tylet (apply (type_share_place_instr _ _ _ vu (Kx (Some (OfTy u32t))) α (OfTy u32t) u32t);
           [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
-      iIntros (va). simpl_subst.
+      iIntros (va). pe_simpl_subst.
       (* &u.y at β *)
       tyapply type_let.
       { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [at_locₛ (intₛ u32); oplaceₛ Uₛ]) '(-[x]: plist (~~) [oplaceₛ Uₛ]),
@@ -182,7 +182,7 @@ Section union_pool_example.
             (OfTy u32t) u32t); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]. }
         done. }
       { solve_typing. } { reflexivity. }
-      iIntros (vb). simpl_subst.
+      iIntros (vb). pe_simpl_subst.
       (* end α *)
       tyapply (type_endlft _ _ _ _ α).
       { solve_typing. }
@@ -228,8 +228,8 @@ Section union_pool_example.
   Definition read_y_shared_x : expr := (
     (Skip;; Skip);;                                              (* u at x, y *)
     Newlft;;                                                     (* α *)
-    let: "a" := &ˢ ("u" +ₗ #(union_off UL Ul 0)) in            (* &u.x at α *)
-    let: "v" := !ᶜ{MInt u32} ("u" +ₗ #(union_off UL Ul 1)) in  (* u.y *)
+    let: "a" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0])) in  (* &u.x at α *)
+    let: "v" := !ᶜ{MInt u32} (pe_addr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 1])) in  (* u.y *)
     Endlft;;                                                     (* end α: unblock u.x *)
     (Skip;; Skip);;                                              (* fold u *)
     (#☠;; delete [ #4; #4; "u"]);;                               (* drop u *)
@@ -242,7 +242,7 @@ Section union_pool_example.
         (subst "return" k (subst "u" vu read_y_shared_x))
         (λ post '-[(_, u)], λ mask π, ∃ a b, u.2 = -[Some a; Some b] ∧ post b mask π)%type.
   Proof.
-    rewrite /read_y_shared_x. simpl_subst.
+    rewrite /read_y_shared_x. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       (* (U) at x, y *)
@@ -252,7 +252,7 @@ Section union_pool_example.
       (* &u.x at α *)
       tylet (apply (type_share_place_instr _ _ _ vu (Kx (Some (OfTy u32t))) α (OfTy u32t) u32t);
           [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
-      iIntros (va). simpl_subst.
+      iIntros (va). pe_simpl_subst.
       (* u.y, while u.x is shared *)
       tyapply type_let.
       { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [intₛ u32; oplaceₛ Uₛ])
@@ -261,7 +261,7 @@ Section union_pool_example.
             u32t static); [by constructor|apply _|solve_typing|solve_typing]. }
         done. }
       { solve_typing. } { reflexivity. }
-      iIntros (vv). simpl_subst.
+      iIntros (vv). pe_simpl_subst.
       (* end α *)
       tyapply (type_endlft _ _ _ _ α).
       { solve_typing. }
@@ -301,7 +301,7 @@ Section union_pool_example.
     (Skip;; Skip);;                                              (* invalidate u.x *)
     (Skip;; Skip);;                                              (* invalidate u.y *)
     (Skip;; Skip);;                                              (* u with no valid field *)
-    ("u" +ₗ #(union_off UL Ul 0)) <-{MInt u32} "n";;            (* u.x = n *)
+    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_off UL Ul 0)) <-{MInt u32} "n";;            (* u.x = n *)
     (Skip;; Skip);;                                              (* fold u *)
     jump: "return" ["u"])%E.
 
@@ -314,7 +314,7 @@ Section union_pool_example.
         (λ post '-[((l, _), u); n], λ mask π, ∀ fb, syn_fbytes_ok n fb →
           ∀ fbu, post ((l, fbu), ((union_merge UL Ul u.1 0%fin fb, ponly (Xl:=Ul) 0%fin (Some n)) : ~~Uₛ)) mask π)%type.
   Proof.
-    rewrite /reset_x. simpl_subst.
+    rewrite /reset_x. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }

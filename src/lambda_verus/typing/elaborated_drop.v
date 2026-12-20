@@ -162,11 +162,11 @@ Fixpoint edrop {𝔄} (t: edt 𝔄) (r: place_expr) (kn: expr) (ku: option expr)
       edrop t' (PEField (enum_off EL 𝔄l i) MKThin (PEDowncast i r))
         (ekont (enorm (ejump kn))) ((λ u, ekont (enorm (ejump u))) <$> ku)
   | @EOpenBox 𝔅 fb t' =>
-      edrop t' (PEDeref (syn_kind 𝔅) r) (ekont (edrop_call fb r kn ku))
+      edrop t' (PEPtr 𝔅 r) (ekont (edrop_call fb r kn ku))
         ((λ u, ekont (edrop_call fb r u None)) <$> ku)
   | ECond f t' =>
-      (* The read of the flag local [f] ([pctx_vexpr (POwn 1 PHole) f], [wp_if_dflag]). *)
-      (if: !ᶜ{syn_mty boolₛ} (pe_addr (PEDeref (syn_kind boolₛ) (PELocal f)))
+      (* The read of the flag local [f] ([pctx_vexpr (PLocal 1 PHole) f], [wp_if_dflag]). *)
+      (if: !ᶜ{syn_mty boolₛ} (pe_addr (PEAt f))
        then edrop t' r kn ku else ejump kn)%E
   end.
 
@@ -331,10 +331,10 @@ Section edrop_call.
       (trb: lft → predl_trans [oplaceₛ 𝔄] [at_locₛ 𝔇; oplaceₛ 𝔄]) :
     let I := InvCtx Il ϝ' AtomicClosed in
     let T' := λ _: vec val 0, p ◁ₗown{n} pctx_plug K (Moved tyd) +:: T in
-    Closed [] (pctx_vptr (POwn n K) p) →
+    Closed [] (pctx_vptr (PLocal n K) p) →
     Forall (lctx_lft_alive E L) L.*1.*1 → lctx_ictx_alive E L I → Forall (lctx_lft_alive E L) κl →
     (∀ κ, typed_instr E (κ ⊑ₗ κl :: L) I +[p ◁ₗown{n} pctx_plug K lt0]
-       (&ᵘ (pctx_vptr (POwn n K) p))
+       (&ᵘ (pctx_vptr (PLocal n K) p))
        (λ w, +[w ◁ᵥ &uniq_droppable{κ} tyb; p ◁ₗown{n} pctx_plug K (DropBlocked tyd κ)]) (trb κ)) →
     (∀ κ post x mask π, (∀ b, post -[b; x] mask π) → trb κ post -[x] mask π) →
     typed_val f (fn true (edrop_fp d tyb) spec) (f, ()) →
@@ -343,7 +343,7 @@ Section edrop_call.
       (fp_E (edrop_fp d tyb κ) ϝ)) →
     kn ◁cont{L, I, T'} trn ∈ C → (∀ u, ku = Some u → u ◁cont{L, I, T'} tru ∈ C) →
     ⊢ typed_body E L I C (p ◁ₗown{n} pctx_plug K lt0 +:: T)
-        (edrop_call f (pctx_place (POwn n K) (PELocal p)) kn (of_val <$> ku))
+        (edrop_call f (pctx_place (PLocal n K) (PEVal p)) kn (of_val <$> ku))
         (λ post '(_ -:: xl), λ mask π, ∀ y, trn post (y -:: xl) mask π ∧
            (is_Some ku → tru post (y -:: xl) mask π))%type.
   Proof.
@@ -353,7 +353,7 @@ Section edrop_call.
     have Heu : Closed [] eu by destruct ku; rewrite /eu /=; apply _.
     set kx := RecV BAnon [] eu.
     rewrite /edrop_call /ekont_ret /ekont /ejump -/eu.
-    change (pe_ptr (pctx_place (POwn n K) (PELocal p))) with (pctx_vptr (POwn n K) p).
+    change (pe_ptr (pctx_place (PLocal n K) (PEVal p))) with (pctx_vptr (PLocal n K) p).
     tyapply (type_newlft κl). iIntros (κ).
     have HL' : Forall (lctx_lft_alive E (κ ⊑ₗ κl :: L)) (κ ⊑ₗ κl :: L).*1.*1.
     { constructor.
@@ -553,7 +553,7 @@ Section edrop_typing.
     kn ◁cont{L, I, T'} trn ∈ C → (∀ u, ku = Some u → edt_unwinds t → u ◁cont{L, I, T'} tru ∈ C) →
     dflags_in Fs T →
     ⊢ typed_body E L I C (p ◁ₗown{n} pctx_plug K lt +:: T)
-        (edrop t (pctx_place (POwn n K) (PELocal p)) kn (of_val <$> ku))
+        (edrop t (pctx_place (PLocal n K) (PEVal p)) kn (of_val <$> ku))
         (λ post '(_ -:: xl), λ mask π, ∀ y, trn post (y -:: xl) mask π ∧
            (is_Some ku → edt_unwinds t → tru post (y -:: xl) mask π))%type.
 
@@ -572,17 +572,30 @@ Section edrop_typing.
     dflags_in Fs T →
     ⊢ typed_body E L I C
         (p ◁ₗown{n} pctx_plug K (StructLty Lay (hmap (λ _ ty, Moved ty) tyb h++ lts)) +:: T)
-        (edrop_fields Lay (pctx_place (POwn n K) (PELocal p)) 𝔄lb ts kn (of_val <$> ku))
+        (edrop_fields Lay (pctx_place (PLocal n K) (PEVal p)) 𝔄lb ts kn (of_val <$> ku))
         (λ post '(_ -:: xl), λ mask π, ∀ y, trn post (y -:: xl) mask π ∧
            (is_Some ku → edts_unwinds ts → tru post (y -:: xl) mask π))%type.
 
   Local Lemma pctx_vptr_own_closed {𝔅 𝔄} (K: pctx 𝔅 𝔄) n p :
-    Closed [] p → Closed [] (pctx_vptr (POwn n K) p).
+    pctx_pclosed K → Closed [] p → Closed [] (pctx_vptr (PLocal n K) p).
   Proof. intros. by apply pctx_vptr_closed. Qed.
 
   Local Lemma pe_closed_own {𝔅 𝔄} (K: pctx 𝔅 𝔄) n p :
-    Closed [] p → pe_closed [] (pctx_place (POwn n K) (PELocal p)).
-  Proof. intros. by apply pctx_place_closed. Qed.
+    pctx_pclosed K → Closed [] p → pe_closed [] (pctx_place (PLocal n K) (PEVal p)).
+  Proof. intros. apply pctx_place_closed. by split. Qed.
+
+  (** A rule for an owned place of the context: the paths of the slice steps of its context
+      are closed (from its well-formedness). *)
+  Lemma typed_body_oplace_pclosed {𝔅 𝔄 𝔄l ℭ} E L I (C: cctx ℭ) p n (K: pctx 𝔅 𝔄) (lt: lty 𝔅)
+      (T: tctx 𝔄l) e tr :
+    (pctx_pclosed K → ⊢ typed_body E L I C (p ◁ₗown{n} pctx_plug K lt +:: T) e tr) →
+    ⊢ typed_body E L I C (p ◁ₗown{n} pctx_plug K lt +:: T) e tr.
+  Proof.
+    iIntros (H tid [x xl] mask post iκs) "LFT LCNT TIME PROPH UNIQ E L I C [Hp T] Obs".
+    iDestruct "Hp" as (v Hv Hwf) "Hp".
+    iApply (H (pctx_pclosed_of_wf (PLocal n K) lt Hwf) with "LFT LCNT TIME PROPH UNIQ E L I C [Hp T] Obs").
+    iFrame "T". iExists v. by iFrame.
+  Qed.
 
   (** A dead part: forgotten. *)
   Lemma edrop_dead_stmt E L {𝔄} `{!Sized 𝔄} (lt: lty 𝔄) :
@@ -590,12 +603,13 @@ Section edrop_typing.
   Proof.
     intros Hfg 𝔄r 𝔄l ℭ ? K ? Hxs n p T Il ϝ' C kn ku trn tru I T' Hp HL HI Hkn Hku HFs.
     have ? : PctxUExcl K := pctx_xseen_uexcl K Hxs.
-    have ? : PctxMoveNoCell (POwn n K) by rewrite /PctxMoveNoCell /= Hxs.
+    have ? : PctxMoveNoCell (PLocal n K) by rewrite /PctxMoveNoCell /= Hxs.
+    apply typed_body_oplace_pclosed=> HcK.
     rewrite /= /enorm /ejump.
     tyapply typed_body_impl; last first.
     { tyapply type_seq.
-      { apply (type_forget_place_instr (PctxMovable0 := pctx_owned_movable (POwn n K) _)
-          _ _ _ p (POwn n K) lt Hfg). }
+      { apply (type_forget_place_instr (PctxMovable0 := pctx_owned_movable (PLocal n K) _)
+          _ _ _ p (PLocal n K) lt Hfg). }
       { eapply tctx_extract_ctx_elt; [apply tctx_extract_elt_here_exact|apply tctx_extract_ctx_nil]. }
       { reflexivity. }
       tyexact (type_jump_ctx T' _ [#]). done. }
@@ -617,7 +631,8 @@ Section edrop_typing.
   Proof.
     intros Hf Hd 𝔄r 𝔄l ℭ ? K ? Hxs n p T Il ϝ' C kn ku trn tru I T' Hp HL HI Hkn Hku HFs.
     have ? : PctxUExcl K := pctx_xseen_uexcl K Hxs.
-    have ? : PctxMoveNoCell (POwn n K) by rewrite /PctxMoveNoCell /= Hxs.
+    have ? : PctxMoveNoCell (PLocal n K) by rewrite /PctxMoveNoCell /= Hxs.
+    apply typed_body_oplace_pclosed=> HcK.
     tyapply typed_body_impl; last first.
     { iApply (edrop_call_type E L Il ϝ' C p n K (OfTy ty) ty ty d
         (if d then [] else [ty_lft ty]) drop_unwind_spec f T kn ku trn tru
@@ -657,8 +672,9 @@ Section edrop_typing.
   Proof.
     intros Hfb IH 𝔄r 𝔄l ℭ ? K ? Hxs n p T Il ϝ' C kn ku trn tru I T' Hp HL HI Hkn Hku HFs.
     have ? : PctxUExcl K := pctx_xseen_uexcl K Hxs.
-    have ? : PctxMoveNoCell (POwn n K) by rewrite /PctxMoveNoCell /= Hxs.
-    set r := pctx_place (POwn n K) (PELocal p).
+    have ? : PctxMoveNoCell (PLocal n K) by rewrite /PctxMoveNoCell /= Hxs.
+    apply typed_body_oplace_pclosed=> HcK.
+    set r := pctx_place (PLocal n K) (PEVal p).
     have Hr : pe_closed [] r by apply pe_closed_own.
     set K' := pctx_app K (POwn (syn_bsize 𝔅) PHole).
     have ? : PctxOwnedPath K' by apply pctx_owned_app.
@@ -666,8 +682,8 @@ Section edrop_typing.
     set T'' := λ _: vec val 0, p ◁ₗown{n} pctx_plug K' (Moved (lty_fold lt)) +:: T.
     have HK' : pctx_plug K (OwnPtrLty (syn_bsize 𝔅) lt) = pctx_plug K' lt.
     { by rewrite /K' pctx_plug_app. }
-    have Hr' : PEDeref (syn_kind 𝔅) r = pctx_place (POwn n K') (PELocal p).
-    { by rewrite /r /K' -/(pctx_app (POwn n K) _) pctx_place_app. }
+    have Hr' : PEPtr 𝔅 r = pctx_place (PLocal n K') (PEVal p).
+    { by rewrite /r /K' -/(pctx_app (PLocal n K) _) pctx_place_app. }
     (* The free of the box, at the borrow of the box with its dropped pointee. *)
     have Hcall : ∀ (C': cctx ℭ) (kn': val) (ku': option val) trn' tru',
       kn' ◁cont{L, I, T'} trn' ∈ C' → (∀ u, ku' = Some u → u ◁cont{L, I, T'} tru' ∈ C') →
@@ -730,7 +746,7 @@ Section edrop_typing.
   (** The continuation after the drop of the payload at variant [i]: the sum node is
       forgotten ([enorm]), then [k]. *)
   Local Lemma edrop_sum_norm_type {𝔄 𝔄l ℭ 𝔅l} `{!Sized 𝔄} E L I (C: cctx ℭ) p n EL
-      (tyl: typel 𝔅l) i w (K: pctx (enumₛ EL 𝔅l) 𝔄) `{!PctxOwnedPath K} `{!PctxMoveNoCell (POwn n K)}
+      (tyl: typel 𝔅l) i w (K: pctx (enumₛ EL 𝔅l) 𝔄) `{!PctxOwnedPath K} `{!PctxMoveNoCell (PLocal n K)}
       (ty: type (𝔅l !!ₗ i))
       (T: tctx 𝔄l) (k: val) tr :
     Sized (𝔅l !!ₗ i) →
@@ -743,8 +759,8 @@ Section edrop_typing.
     intros Hs Hk. rewrite pctx_plug_app /enorm /ejump /=.
     tyapply typed_body_impl; last first.
     { tyapply type_seq.
-      { apply (type_forget_place_instr (PctxMovable0 := pctx_owned_movable (POwn n K) _)
-          _ _ _ p (POwn n K) (SumLty EL tyl i (Moved ty))). split; [|done]. apply Hs. }
+      { apply (type_forget_place_instr (PctxMovable0 := pctx_owned_movable (PLocal n K) _)
+          _ _ _ p (PLocal n K) (SumLty EL tyl i (Moved ty))). split; [|done]. apply Hs. }
       { eapply tctx_extract_ctx_elt; [apply tctx_extract_elt_here_exact|apply tctx_extract_ctx_nil]. }
       { reflexivity. }
       tyexact (type_jump_ctx (λ _: vec val 0, p ◁ₗown{n} pctx_plug K
@@ -759,16 +775,17 @@ Section edrop_typing.
   Proof.
     intros Hok IH 𝔄r 𝔄l' ℭ ? K ? Hxs n p T Il ϝ' C kn ku trn tru I T' Hp HL HI Hkn Hku HFs.
     have ? : PctxUExcl K := pctx_xseen_uexcl K Hxs.
-    have ? : PctxMoveNoCell (POwn n K) by rewrite /PctxMoveNoCell /= Hxs.
+    have ? : PctxMoveNoCell (PLocal n K) by rewrite /PctxMoveNoCell /= Hxs.
+    apply typed_body_oplace_pclosed=> HcK.
     have ? := edt_ok_sized _ _ _ _ _ Hok.
-    set r := pctx_place (POwn n K) (PELocal p).
+    set r := pctx_place (PLocal n K) (PEVal p).
     set K' := pctx_app K (PSum EL tyl i w PHole).
     have ? : PctxOwnedPath K' by apply pctx_owned_app.
     have ? : pctx_xseen K' = false by apply pctx_xseen_app.
     set T'' := λ _: vec val 0, p ◁ₗown{n} pctx_plug K' (Moved (lty_fold lt)) +:: T.
     have HK' : pctx_plug K (SumLty EL tyl i lt) = pctx_plug K' lt by rewrite /K' pctx_plug_app.
-    have Hr' : PEField (enum_off EL 𝔄l i) MKThin (PEDowncast i r) = pctx_place (POwn n K') (PELocal p).
-    { by rewrite /r /K' -/(pctx_app (POwn n K) _) pctx_place_app. }
+    have Hr' : PEField (enum_off EL 𝔄l i) MKThin (PEDowncast i r) = pctx_place (PLocal n K') (PEVal p).
+    { by rewrite /r /K' -/(pctx_app (PLocal n K) _) pctx_place_app. }
     have Hcn : Closed [] (enorm (ejump kn)) by apply enorm_jump_closed, is_closed_of_val.
     iApply (type_cont_val [] (enorm (ejump kn)) T''
       (λ post '(_ -:: xl), λ mask π, ∀ y, trn post (y -:: xl) mask π)%type L I); last first.
@@ -822,13 +839,14 @@ Section edrop_typing.
   Proof.
     intros Hok IH 𝔄r 𝔄l' ℭ ? K ? Hxs n p T Il ϝ' C kn ku trn tru I T' Hp HL HI Hkn Hku HFs.
     have ? : PctxUExcl K := pctx_xseen_uexcl K Hxs.
-    have ? : PctxMoveNoCell (POwn n K) by rewrite /PctxMoveNoCell /= Hxs.
-    set r := pctx_place (POwn n K) (PELocal p).
+    have ? : PctxMoveNoCell (PLocal n K) by rewrite /PctxMoveNoCell /= Hxs.
+    apply typed_body_oplace_pclosed=> HcK.
+    set r := pctx_place (PLocal n K) (PEVal p).
     rewrite edrop_enum_eq.
     set tr := (λ post '(_ -:: xl), λ mask π, ∀ y, trn post (y -:: xl) mask π ∧
       (is_Some ku → edts_unwinds ts → tru post (y -:: xl) mask π))%type.
     tyapply typed_body_impl; last first.
-    { iApply (type_case_vplace_deep E L I C p (POwn n K) tyl T _
+    { iApply (type_case_vplace_deep E L I C p (PLocal n K) tyl T _
         (edrop_branches EL 𝔄l r (of_val kn) (of_val <$> ku) 0 ts) (pbyidx (λ _, tr)));
         [done|apply lctx_lft_alive_alft_owned, pctx_owned_path|].
       iApply big_sepN_intro. intros i.
@@ -857,14 +875,15 @@ Section edrop_typing.
   Proof.
     intros Hd Hok IH 𝔄r 𝔄l' ℭ ? K ? Hxs n p T Il ϝ' C kn ku trn tru I T' Hp HL HI Hkn Hku HFs.
     have ? : PctxUExcl K := pctx_xseen_uexcl K Hxs.
-    have ? : PctxNoExclBlockedUnderUnion (POwn n K) (hcmap (λ _ lt, lty_excl lt) lts) by rewrite /PctxNoExclBlockedUnderUnion /= Hxs.
-    have ? : PctxMoveNoCell (POwn n K) by rewrite /PctxMoveNoCell /= Hxs.
-    set r := pctx_place (POwn n K) (PELocal p).
+    have ? : PctxNoExclBlockedUnderUnion (PLocal n K) (hcmap (λ _ lt, lty_excl lt) lts) by rewrite /PctxNoExclBlockedUnderUnion /= Hxs.
+    have ? : PctxMoveNoCell (PLocal n K) by rewrite /PctxMoveNoCell /= Hxs.
+    apply typed_body_oplace_pclosed=> HcK.
+    set r := pctx_place (PLocal n K) (PEVal p).
     rewrite edrop_enum_eq.
     set tr := (λ post '(_ -:: xl), λ mask π, ∀ y, trn post (y -:: xl) mask π ∧
       (is_Some ku → edts_unwinds ts → tru post (y -:: xl) mask π))%type.
     tyapply typed_body_impl; last first.
-    { iApply (type_case_vplace_sumany_deep E L I C p (POwn n K) lts T _
+    { iApply (type_case_vplace_sumany_deep E L I C p (PLocal n K) lts T _
         (edrop_branches EL 𝔄l r (of_val kn) (of_val <$> ku) 0 ts) (pbyidx (λ _, tr)));
         [done|done|apply lctx_lft_alive_alft_owned, pctx_owned_path|].
       iApply big_sepN_intro. intros i.
@@ -904,15 +923,16 @@ Section edrop_typing.
   Proof.
     intros Lay 𝔄lb tyb 𝔄r 𝔄l ℭ ? K ? Hxs n p T Il ϝ' C kn ku trn tru I T' Hs Hp HL HI Hkn Hku HFs.
     have ? : PctxUExcl K := pctx_xseen_uexcl K Hxs.
-    have ? : PctxMoveNoCell (POwn n K) by rewrite /PctxMoveNoCell /= Hxs.
+    have ? : PctxMoveNoCell (PLocal n K) by rewrite /PctxMoveNoCell /= Hxs.
+    apply typed_body_oplace_pclosed=> HcK.
     rewrite /= /enorm /ejump.
     have Hf : lty_fold (StructLty Lay (hmap (λ _ ty, Moved ty) tyb h++ +[])) =
       struct_ty Lay (tyb h++ hmap (λ _ lt, lty_fold lt) +[]).
     { by rewrite /= hmap_app hmap_fold_moved. }
     tyapply typed_body_impl; last first.
     { tyapply type_seq.
-      { apply (type_forget_place_instr (PctxMovable0 := pctx_owned_movable (POwn n K) _)
-          _ _ _ p (POwn n K) (StructLty Lay (hmap (λ _ ty, Moved ty) tyb h++ +[]))).
+      { apply (type_forget_place_instr (PctxMovable0 := pctx_owned_movable (PLocal n K) _)
+          _ _ _ p (PLocal n K) (StructLty Lay (hmap (λ _ ty, Moved ty) tyb h++ +[]))).
         apply lty_forget_struct. split; [done|]. by apply ltys_forget_moved. }
       { eapply tctx_extract_ctx_elt; [apply tctx_extract_elt_here_exact|apply tctx_extract_ctx_nil]. }
       { reflexivity. }
@@ -971,9 +991,10 @@ Section edrop_typing.
   Proof.
     intros Hok IHt IHts Lay 𝔄lb tyb 𝔄r 𝔄l ℭ ? K ? Hxs n p T Il ϝ' C kn ku trn tru I T' Hs Hp HL HI Hkn Hku HFs.
     have ? : PctxUExcl K := pctx_xseen_uexcl K Hxs.
-    have ? : PctxMoveNoCell (POwn n K) by rewrite /PctxMoveNoCell /= Hxs.
+    have ? : PctxMoveNoCell (PLocal n K) by rewrite /PctxMoveNoCell /= Hxs.
+    apply typed_body_oplace_pclosed=> HcK.
     have ? := edt_ok_sized _ _ _ _ _ Hok.
-    set r := pctx_place (POwn n K) (PELocal p).
+    set r := pctx_place (PLocal n K) (PEVal p).
     set Kf := pctx_app K (GPField Lay false (hmap (λ _ ty, Moved ty) tyb) PHole lts).
     have ? : PctxOwnedPath Kf by apply pctx_owned_app.
     have ? : pctx_xseen Kf = false by apply pctx_xseen_app.
@@ -992,7 +1013,7 @@ Section edrop_typing.
     have E2 : pctx_plug K (Moved (struct_ty Lay (tyb h++ hmap (λ _ lt, lty_fold lt) (lt +:: lts)))) =
       pctx_plug K' (Moved (struct_ty Lay (tyb' h++ hmap (λ _ lt, lty_fold lt) lts))).
     { by rewrite /K' pctx_plug_rew moved_struct_rew /tyb' (happ_snoc_rew (F:=type)). }
-    have E3 : pctx_place (POwn n K') (PELocal p) = r.
+    have E3 : pctx_place (PLocal n K') (PEVal p) = r.
     { by rewrite /r /= pctx_place_rew. }
     have Hr : pe_closed [] r by apply pe_closed_own.
     have Hcn : Closed [] (edrop_fields Lay r (lsnoc 𝔄lb 𝔅) ts kn (of_val <$> ku)).
@@ -1003,7 +1024,7 @@ Section edrop_typing.
         (is_Some ku → edts_unwinds ts → tru post (y -:: xl) mask π))%type L I); last first.
     { iIntros (vl). inv_vec vl. rewrite /subst_v /Tf /=. rewrite E1.
       tyapply (typed_body_expr_eq _ _ _ _ _ _
-        (edrop_fields Lay (pctx_place (POwn n K') (PELocal p)) (lsnoc 𝔄lb 𝔅) ts kn (of_val <$> ku)));
+        (edrop_fields Lay (pctx_place (PLocal n K') (PEVal p)) (lsnoc 𝔄lb 𝔅) ts kn (of_val <$> ku)));
         [by rewrite E3|].
       iApply (IHts Lay (lsnoc 𝔄lb 𝔅) tyb' 𝔄r 𝔄l ℭ _ K' _ ltac:(assumption) n p T Il ϝ' C kn ku trn tru).
       - done.
@@ -1014,7 +1035,7 @@ Section edrop_typing.
       - done. }
     cbn [edrop_fields].
     rewrite (_: PEField (struct_goff Lay false (𝔄lb ++ 𝔅 :: 𝔄la) (length 𝔄lb)) MKThin r =
-      pctx_place (POwn n Kf) (PELocal p)); [|by rewrite /r /Kf -/(pctx_app (POwn n K) _) pctx_place_app].
+      pctx_place (PLocal n Kf) (PEVal p)); [|by rewrite /r /Kf -/(pctx_app (PLocal n K) _) pctx_place_app].
     rewrite (_: pctx_plug K (StructLty Lay (hmap (λ _ ty, Moved ty) tyb h++ lt +:: lts)) =
       pctx_plug Kf lt); [|by rewrite /Kf pctx_plug_app].
     destruct ku as [u|]; last first.
@@ -1043,7 +1064,7 @@ Section edrop_typing.
       (λ post '(_ -:: xl), λ mask π, ∀ y, tru post (y -:: xl) mask π)%type L I); last first.
     { iIntros (vl). inv_vec vl. rewrite /subst_v /Tf /=. rewrite E1.
       tyapply (typed_body_expr_eq _ _ _ _ _ _
-        (edrop_fields Lay (pctx_place (POwn n K') (PELocal p)) (lsnoc 𝔄lb 𝔅) ts u None));
+        (edrop_fields Lay (pctx_place (PLocal n K') (PEVal p)) (lsnoc 𝔄lb 𝔅) ts u None));
         [by rewrite E3|].
       tyapply typed_body_impl; last first.
       { iApply (IHts Lay (lsnoc 𝔄lb 𝔅) tyb' 𝔄r 𝔄l ℭ _ K' _ ltac:(assumption) n p T Il ϝ' _ u None tru
@@ -1072,7 +1093,8 @@ Section edrop_typing.
   Proof.
     intros IH 𝔄r 𝔄l' ℭ ? K ? Hxs n p T Il ϝ' C kn ku trn tru I T' Hp HL HI Hkn Hku HFs.
     have ? : PctxUExcl K := pctx_xseen_uexcl K Hxs.
-    have ? : PctxMoveNoCell (POwn n K) by rewrite /PctxMoveNoCell /= Hxs.
+    have ? : PctxMoveNoCell (PLocal n K) by rewrite /PctxMoveNoCell /= Hxs.
+    apply typed_body_oplace_pclosed=> HcK.
     rewrite edrop_struct_eq.
     tyapply typed_body_impl; last first.
     { iApply (IH Lay [] +[] 𝔄r 𝔄l' ℭ _ K _ ltac:(assumption) n p T Il ϝ' C kn ku trn tru); [done|done|done|done| |done].
@@ -1088,7 +1110,8 @@ Section edrop_typing.
   Proof.
     intros Hin IH 𝔄r 𝔄l ℭ ? K ? Hxs n p T Il ϝ' C kn ku trn tru I T' Hp HL HI Hkn Hku HFs.
     have ? : PctxUExcl K := pctx_xseen_uexcl K Hxs.
-    have ? : PctxMoveNoCell (POwn n K) by rewrite /PctxMoveNoCell /= Hxs.
+    have ? : PctxMoveNoCell (PLocal n K) by rewrite /PctxMoveNoCell /= Hxs.
+    apply typed_body_oplace_pclosed=> HcK.
     cbn [edrop]. have HF := proj1 (Forall_forall _ _) HFs _ Hin. simpl in HF.
     iIntros (tid [x xl] mask post iκs) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I C [P T] Obs".
     iDestruct (HF with "T") as (xf) "[F W]".
@@ -1142,7 +1165,7 @@ End edrop_typing.
 (** The drop of the owned place [p] along [t], with the normal continuation [kn] and the unwind
     continuation [ku]. *)
 Definition elaborated_drop {𝔄} (t: edt 𝔄) (p: path) (kn ku: val) : expr :=
-  edrop t (PEDeref (syn_kind 𝔄) (PELocal p)) kn (Some (of_val ku)).
+  edrop t (PEDeref (syn_kind 𝔄) None (PEVal p)) kn (Some (of_val ku)).
 
 Section elaborated_drop.
   Context `{!typeG Σ}.

@@ -84,10 +84,10 @@ Section union_example.
       (λ _: (), FP ∅ +[u32t] Ut AtomicClosed) mk_spec _
       [BNamed "x"] _ _ _) as H.
     unlock in H. apply H. clear H.
-    intros [] ϝ k ku wl. destruct wl as [vx []]. simpl_subst.
+    intros [] ϝ k ku wl. destruct wl as [vx []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tylet (apply (type_mk_union_instr UL +[u32t; Bt] 0%fin vx)).
-      iIntros (vu). simpl_subst.
+      iIntros (vu). pe_simpl_subst.
       tyexact type_jump.
       + apply fn_cctx_ret.
       + solve_typing.
@@ -121,9 +121,9 @@ Section union_example.
   ```
   *)
   Definition write_read : expr := (
-    ("u" +ₗ #(union_off UL Ul 0)) <-{MInt u32} "x";;            (* u.a = x *)
+    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_off UL Ul 0)) <-{MInt u32} "x";;            (* u.a = x *)
     (Skip;; Skip);;                                              (* u at a *)
-    let: "v" := !ᶜ{MInt u32} ("u" +ₗ #(union_off UL Ul 0)) in  (* let v = u.a *)
+    let: "v" := !ᶜ{MInt u32} (pe_addr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0])) in  (* let v = u.a *)
     (Skip;; Skip);;                                              (* fold u *)
     (#☠;; delete [ #4; #4; "u"]);;                               (* drop u *)
     jump: "return" ["v"])%E.
@@ -135,7 +135,7 @@ Section union_example.
         (subst "return" k (subst "u" vu (subst "x" vx write_read)))
         (λ post '-[_; x], post x).
   Proof.
-    rewrite /write_read. simpl_subst.
+    rewrite /write_read. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
@@ -148,7 +148,7 @@ Section union_example.
       (* let v = u.a *)
       tylet (apply (type_read_place_instr _ _ _ vu Ka (OfTy u32t) u32t static);
           [by constructor|apply _|solve_typing|solve_typing]).
-      iIntros (vv). simpl_subst.
+      iIntros (vv). pe_simpl_subst.
       (* (F) *)
       tyseq (apply (type_fold_oplace_union_instr (UL:=UL) _ _ _ vu 4 PHole +[u32t; Bt] Ua);
           solve_typing).
@@ -178,10 +178,10 @@ Section union_example.
   precondition: MiniRust's read is undefined if the bytes do not decode).
   *)
   Definition transmute : expr := (
-    ("u" +ₗ #(union_off UL Ul 0)) <-{MInt u32} "x";;            (* u.a = x *)
+    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_off UL Ul 0)) <-{MInt u32} "x";;            (* u.a = x *)
     (Skip;; Skip);;                                              (* validate u.b *)
     (Skip;; Skip);;                                              (* u at a, b *)
-    let: "v" := !ᶜ{ty_mty Bt} ("u" +ₗ #(union_off UL Ul 1)) in  (* let v = u.b *)
+    let: "v" := !ᶜ{ty_mty Bt} (pe_addr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 1])) in  (* let v = u.b *)
     (Skip;; Skip);;                                              (* fold u *)
     (#☠;; delete [ #4; #4; "u"]);;                               (* drop u *)
     jump: "return" ["v"])%E.
@@ -197,7 +197,7 @@ Section union_example.
           let y : ~~Uₛ := (union_merge UL Ul u.1 0%fin fb, ponly (Xl:=Ul) 0%fin (Some x)) in
           (∃ z, uvalid_at y 1%fin z) ∧ ∀ z, uvalid_at y 1%fin z → post z mask π)%type.
   Proof.
-    rewrite /transmute. simpl_subst.
+    rewrite /transmute. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
@@ -213,7 +213,7 @@ Section union_example.
       (* let v = u.b *)
       tylet (apply (type_read_place_instr _ _ _ vu Kb (OfTy Bt) Bt static);
           [by constructor|apply _|solve_typing|solve_typing]).
-      iIntros (vv). simpl_subst.
+      iIntros (vv). pe_simpl_subst.
       (* (F) *)
       tyseq (apply (type_fold_oplace_union_instr (UL:=UL) _ _ _ vu 4 PHole +[u32t; Bt] Uab);
           solve_typing).
@@ -236,7 +236,7 @@ Section union_example.
   Field [b] becomes the valid field, whatever was valid before.
   *)
   Definition set_b : expr := (
-    ("u" +ₗ #(union_off UL Ul 1)) <-{(ty_mty Bt)} "y";;         (* u.b = y *)
+    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_off UL Ul 1)) <-{(ty_mty Bt)} "y";;         (* u.b = y *)
     jump: "return" ["u"])%E.
 
   Lemma set_b_type ϝ (k vu vy: val) :
@@ -248,7 +248,7 @@ Section union_example.
         (λ post '-[((l, _), u); y], λ mask π, ∀ fb, syn_fbytes_ok y fb →
           ∀ fbu, post ((l, fbu), ((union_merge UL Ul u.1 1%fin fb, ponly (Xl:=Ul) 1%fin (Some y)) : ~~Uₛ)) mask π)%type.
   Proof.
-    rewrite /set_b. simpl_subst.
+    rewrite /set_b. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
@@ -274,7 +274,7 @@ Section union_example.
   Definition take_a : expr := (
     (Skip;; Skip);;                                              (* invalidate u.b *)
     (Skip;; Skip);;                                              (* u at a *)
-    let: "v" := !ᵐ{MInt u32} ("u" +ₗ #(union_off UL Ul 0)) in  (* move u.a out *)
+    let: "v" := !ᵐ{MInt u32} (pe_addr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0])) in  (* move u.a out *)
     (Skip;; Skip);;                                              (* forget u *)
     (#☠;; delete [ #4; #4; "u"]);;                               (* drop u *)
     jump: "return" ["v"])%E.
@@ -286,7 +286,7 @@ Section union_example.
         (subst "return" k (subst "u" vu take_a))
         (λ post '-[(_, u)], λ mask π, ∃ a, u.2 -!! 0%fin = Some a ∧ post a mask π)%type.
   Proof.
-    rewrite /take_a. simpl_subst.
+    rewrite /take_a. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       (* (IL) at b *)
@@ -297,7 +297,7 @@ Section union_example.
           [solve_uapart|solve_typing]).
       (* move u.a out *)
       tylet (apply (type_move_place_instr _ _ _ vu Ka u32t); solve_typing).
-      iIntros (vv). simpl_subst.
+      iIntros (vv). pe_simpl_subst.
       (* forget the union *)
       tyapply type_seq.
       { have HS : Sized Uₛ by vm_compute.
@@ -326,7 +326,7 @@ Section union_example.
     (Skip;; Skip);;                                              (* invalidate u.b *)
     (Skip;; Skip);;                                              (* u at a *)
     Newlft;;
-    let: "r" := &ᵘ ("u" +ₗ #(union_off UL Ul 0)) in            (* r = &mut u.a *)
+    let: "r" := &ᵘ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0])) in            (* r = &mut u.a *)
     Skip;;                                                       (* resolve r *)
     Endlft;;
     (Skip;; Skip);;                                              (* fold u *)
@@ -340,7 +340,7 @@ Section union_example.
         (subst "return" k (subst "u" vu reborrow_a))
         (λ post '-[(l, u)], λ mask π, is_Some (u.2 -!! 0%fin) ∧ ∀ u', post u' mask π)%type.
   Proof.
-    rewrite /reborrow_a. simpl_subst.
+    rewrite /reborrow_a. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       tyseq (apply (type_union_invalidate_leaf_oplace_instr (UL:=UL) _ _ _ vu 4 PHole +[u32t; Bt] 1%fin);
@@ -350,7 +350,7 @@ Section union_example.
       tyapply (type_newlft []). iIntros (β).
       tylet (apply (type_borrow_place_instr _ _ _ vu Ka β u32t);
           [done|solve_typing|simpl; solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyapply type_seq.
       { apply (type_resolve_val_instr vr (&uniq{β} u32t)). apply uniq_bor.uniq_resolve.
         solve_typing. }
@@ -383,7 +383,7 @@ Section union_example.
     Skip;;                                                       (* u as a place *)
     (Skip;; Skip);;                                              (* invalidate ( *u).b *)
     (Skip;; Skip);;                                              (* *u at a *)
-    ("u" +ₗ #(union_off UL Ul 0)) <-{MInt u32} "x";;            (* u.a = x *)
+    pe_addr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0]) <-{MInt u32} "x";;            (* u.a = x *)
     (Skip;; Skip);;                                              (* fold *u *)
     jump: "return" [])%E.
 
@@ -398,7 +398,7 @@ Section union_example.
             (union_merge UL Ul (uniq_bor_current m).1 0%fin fb, ponly (Xl:=Ul) 0%fin (Some x)) →
           post tt mask π)%type.
   Proof.
-    rewrite /set_a_mut. simpl_subst.
+    rewrite /set_a_mut. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vu α Ut). }
       { solve_typing. } { reflexivity. }
@@ -447,7 +447,7 @@ Section union_example.
     (Skip;; Skip);;                                              (* *s *)
     (Skip;; Skip);;                                              (* invalidate ( *s).u.b *)
     (Skip;; Skip);;                                              (* ( *s).u at a *)
-    (("s" +ₗ #(struct_off SL Sl 1)) +ₗ #(union_off UL Ul 0)) <-{MInt u32} "x";; (* s.u.a = x *)
+    pe_addr ((PEVal "s") .*{Sₛ} .[struct_off SL Sl 1] .[union_off UL Ul 0]) <-{MInt u32} "x";; (* s.u.a = x *)
     (Skip;; Skip);;                                              (* fold ( *s).u *)
     jump: "return" [])%E.
 
@@ -465,7 +465,7 @@ Section union_example.
                ponly (Xl:=Ul) 0%fin (Some x))] →
           post tt mask π)%type.
   Proof.
-    rewrite /set_su_a_mut. simpl_subst.
+    rewrite /set_su_a_mut. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs α St). }
       { solve_typing. } { reflexivity. }
@@ -510,7 +510,7 @@ Section union_example.
     Skip;;                                                       (* u as a place *)
     (Skip;; Skip);;                                              (* invalidate ( *u).b *)
     (Skip;; Skip);;                                              (* *u at a *)
-    let: "r" := &ᵘ ("u" +ₗ #(union_off UL Ul 0)) in            (* &mut ( *u).a *)
+    let: "r" := &ᵘ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0])) in            (* &mut ( *u).a *)
     jump: "return" ["r"])%E.
 
   Definition ret_uniq_u32 : predl_trans' [uniq_borₛ (intₛ u32)] (uniq_borₛ (intₛ u32)) :=
@@ -533,7 +533,7 @@ Section union_example.
         +[vu ◁ᵥ &uniq{α} Ut]
         (subst "return" k (subst "u" vu get_a_mut)) get_a_mut_spec.
   Proof.
-    rewrite /get_a_mut. simpl_subst.
+    rewrite /get_a_mut. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vu α Ut). }
       { solve_typing. } { reflexivity. }
@@ -545,7 +545,7 @@ Section union_example.
       { apply (type_borrow_place_instr _ _ _ vu (Kua α) α u32t);
           [done|solve_typing|simpl; solve_typing..]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { apply (tctx_incl_frame_l +[_] +[] +[_]). apply tctx_drop_vplace_uniq; [solve_typing|done|done]. }
       ty_jump_ret.
@@ -582,7 +582,7 @@ Section union_example.
     (Skip;; Skip);;                                              (* *s *)
     (Skip;; Skip);;                                              (* invalidate ( *s).u.b *)
     (Skip;; Skip);;                                              (* ( *s).u at a *)
-    let: "r" := &ᵘ (("s" +ₗ #(struct_off SL Sl 1)) +ₗ #(union_off UL Ul 0)) in (* &mut s.u.a *)
+    let: "r" := &ᵘ (pe_ptr ((PEVal "s") .*{Sₛ} .[struct_off SL Sl 1] .[union_off UL Ul 0])) in (* &mut s.u.a *)
     jump: "return" ["r"])%E.
 
   Definition get_su_a_mut_spec : predl_trans' [uniq_borₛ Sₛ] (uniq_borₛ (intₛ u32)) :=
@@ -603,7 +603,7 @@ Section union_example.
         +[vs ◁ᵥ &uniq{α} St]
         (subst "return" k (subst "s" vs get_su_a_mut)) get_su_a_mut_spec.
   Proof.
-    rewrite /get_su_a_mut. simpl_subst.
+    rewrite /get_su_a_mut. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs α St). }
       { solve_typing. } { reflexivity. }
@@ -619,7 +619,7 @@ Section union_example.
       { apply (type_borrow_place_instr _ _ _ vs (Ksua α) α u32t);
           [done|solve_typing|simpl; solve_typing..]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { apply (tctx_incl_frame_l +[_] +[] +[_]). apply tctx_drop_vplace_uniq; [solve_typing|done|]. simpl. split_and!; done. }
       ty_jump_ret.
@@ -651,7 +651,7 @@ Section union_example.
   *)
   Definition set_b_mut : expr := (
     Skip;;                                                       (* u as a place *)
-    ("u" +ₗ #(union_off UL Ul 1)) <-{(ty_mty Bt)} "y";;         (* u.b = y *)
+    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_off UL Ul 1)) <-{(ty_mty Bt)} "y";;         (* u.b = y *)
     jump: "return" [])%E.
 
   Lemma set_b_mut_type ϝ α (k vu vy: val) :
@@ -665,7 +665,7 @@ Section union_example.
             (union_merge UL Ul (uniq_bor_current m).1 1%fin fb, ponly (Xl:=Ul) 1%fin (Some y)) →
           post tt mask π)%type.
   Proof.
-    rewrite /set_b_mut. simpl_subst.
+    rewrite /set_b_mut. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vu α Ut). }
       { solve_typing. } { reflexivity. }
@@ -690,7 +690,7 @@ Section union_example.
   pattern of the valid fields), and [a] read by a guarded typed load.
   *)
   Definition get_a : expr := (
-    let: "v" := !ᶜ{MInt u32} ("u" +ₗ #(union_off UL Ul 0)) in  (* u.a *)
+    let: "v" := !ᶜ{MInt u32} (pe_addr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0])) in  (* u.a *)
     jump: "return" ["v"])%E.
 
   Lemma get_a_type ϝ α (k vu: val) :
@@ -700,7 +700,7 @@ Section union_example.
         (subst "return" k (subst "u" vu get_a))
         (λ post '-[(_, u)], λ mask π, ∃ a, u.2 -!! 0%fin = Some a ∧ post a mask π)%type.
   Proof.
-    rewrite /get_a. simpl_subst.
+    rewrite /get_a. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_ty_to_vplace|].
@@ -708,7 +708,7 @@ Section union_example.
         apply (tctx_unfold_vplace_shr_union (UL:=UL) _ _ vu α PHole +[u32t; Bt] [true; false]). }
       tylet (apply (type_read_place_instr _ _ _ vu (PShr α (PUnionF UL +[u32t; Bt] Unone 0%fin (0%Z: ~~ (intₛ u32)) PHole))
           (OfTy u32t) u32t static); [by split|apply _|solve_typing|solve_typing]).
-      iIntros (vv). simpl_subst.
+      iIntros (vv). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { eapply tctx_incl_tail. apply tctx_drop_vplace_shr. }
       ty_jump_ret.
     }

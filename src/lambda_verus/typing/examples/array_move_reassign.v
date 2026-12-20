@@ -32,11 +32,11 @@ Section g5.
   Local Definition Bₛ := arrayₛ 2 bxₛ.
 
   Definition g5 : expr := (
-    let: "a" := !ᵐ{MPtr} ("x" +ₗ #(array_off 2 bxₛ 0)) in      (* let [a, _] = arr: move arr[0] *)
-    let: "b" := !ᵐ{MPtr} ("x" +ₗ #(array_off 2 bxₛ 1)) in      (* drop(arr[1..2]): arr[1] ... *)
+    let: "a" := !ᵐ{MPtr} (pe_addr ((PEAt "x") .[array_off 2 bxₛ 0])) in      (* let [a, _] = arr: move arr[0] *)
+    let: "b" := !ᵐ{MPtr} (pe_addr ((PEAt "x") .[array_off 2 bxₛ 1])) in      (* drop(arr[1..2]): arr[1] ... *)
     (#☠;; delete [ #4; #4; "b"]);;                              (* ... dropped *)
     let: "v" := MkTuple ["a"; "y"] in                           (* [a, String::new()] *)
-    "x" <-{ty_mty Bt} "v";;                                     (* arr = [..] *)
+    pe_addr (PEAt "x") <-{ty_mty Bt} "v";;                                (* arr = [..] *)
     jump: "return" ["x"])%E.
 
   Definition ret_barr : predl_trans' [boxₛ Bₛ] (boxₛ Bₛ) := λ post '-[r], post r.
@@ -49,7 +49,7 @@ Section g5.
         (subst "return" k (subst "x" vx (subst "y" vy g5)))
         (λ post '-[((l, _), -[b0; _]); b], λ mask π, (∀ fb, post ((l, fb), -[b0; b]) mask π)%type).
   Proof.
-    rewrite /g5. simpl_subst.
+    rewrite /g5. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]).
@@ -57,11 +57,11 @@ Section g5.
         apply (tctx_unfold_oplace_array _ _ _ _ 2 PHole boxt). }
       simpl.
       tylet (apply (type_move_place_instr _ _ _ vx
-          (POwn (syn_bsize Bₛ) (PFieldIndex 2 bxₛ +[] PHole +[OfTy boxt])) boxt); solve_typing).
-      iIntros (va). simpl_subst.
+          (PLocal (syn_bsize Bₛ) (PFieldIndex 2 bxₛ +[] PHole +[OfTy boxt])) boxt); solve_typing).
+      iIntros (va). pe_simpl_subst.
       tylet (apply (type_move_place_instr _ _ _ vx
-          (POwn (syn_bsize Bₛ) (PFieldIndex 2 bxₛ +[Moved boxt] PHole +[])) boxt); solve_typing).
-      iIntros (vb). simpl_subst.
+          (PLocal (syn_bsize Bₛ) (PFieldIndex 2 bxₛ +[Moved boxt] PHole +[])) boxt); solve_typing).
+      iIntros (vb). pe_simpl_subst.
       (* drop the moved-out element 1 *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] _ +[_; _; _]). apply tctx_own_to_oplace. }
@@ -69,10 +69,10 @@ Section g5.
           [done|done|done|done|apply lty_resolve_just]).
       (* [a, String::new()] *)
       tylet (by apply (type_mk_struct_val_instr (array_lay 2 bxₛ) +[boxt; boxt] -[(va: path); (vy: path)])).
-      iIntros (vv). simpl_subst.
+      iIntros (vv). pe_simpl_subst.
       (* arr = [..]: the whole array place, both elements moved out, overwritten *)
       tyapply type_seq.
-      { eapply (type_write_place_instr _ _ _ vx vv (POwn (syn_bsize Bₛ) PHole)
+      { eapply (type_write_place_instr _ _ _ vx vv (PLocal (syn_bsize Bₛ) PHole)
           (ArrayFieldsLty 2 bxₛ +[Moved boxt; Moved boxt])
           (lty_fold (ArrayFieldsLty 2 bxₛ +[Moved boxt; Moved boxt])) _ _ (λ _ _, True));
           [eapply pctx_wty_keep; [done|cbn; tauto]|done|solve_typing]. }
@@ -85,9 +85,9 @@ Section g5.
   Qed.
 
   Definition g5_leak : expr := (
-    let: "a" := !ᵐ{MPtr} ("x" +ₗ #(array_off 2 bxₛ 0)) in      (* move arr[0] *)
+    let: "a" := !ᵐ{MPtr} (pe_addr ((PEAt "x") .[array_off 2 bxₛ 0])) in      (* move arr[0] *)
     let: "v" := MkTuple ["a"; "y"] in                           (* [a, String::new()] *)
-    "x" <-{ty_mty Bt} "v";;                                     (* arr = [..]: arr[1] leaked *)
+    pe_addr (PEAt "x") <-{ty_mty Bt} "v";;                                (* arr = [..]: arr[1] leaked *)
     jump: "return" ["x"])%E.
 
   Lemma g5_leak_type ϝ (k vx vy: val) :
@@ -98,7 +98,7 @@ Section g5.
         (subst "return" k (subst "x" vx (subst "y" vy g5_leak)))
         (λ post '-[((l, _), -[b0; _]); b], λ mask π, (∀ fb, post ((l, fb), -[b0; b]) mask π)%type).
   Proof.
-    rewrite /g5_leak. simpl_subst.
+    rewrite /g5_leak. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]).
@@ -106,13 +106,13 @@ Section g5.
         apply (tctx_unfold_oplace_array _ _ _ _ 2 PHole boxt). }
       simpl.
       tylet (apply (type_move_place_instr _ _ _ vx
-          (POwn (syn_bsize Bₛ) (PFieldIndex 2 bxₛ +[] PHole +[OfTy boxt])) boxt); solve_typing).
-      iIntros (va). simpl_subst.
+          (PLocal (syn_bsize Bₛ) (PFieldIndex 2 bxₛ +[] PHole +[OfTy boxt])) boxt); solve_typing).
+      iIntros (va). pe_simpl_subst.
       tylet (by apply (type_mk_struct_val_instr (array_lay 2 bxₛ) +[boxt; boxt] -[(va: path); (vy: path)])).
-      iIntros (vv). simpl_subst.
+      iIntros (vv). pe_simpl_subst.
       (* the old element 1 is forgotten: [lty_forget] holds of an unblocked leaf *)
       tyapply type_seq.
-      { eapply (type_write_place_instr _ _ _ vx vv (POwn (syn_bsize Bₛ) PHole)
+      { eapply (type_write_place_instr _ _ _ vx vv (PLocal (syn_bsize Bₛ) PHole)
           (ArrayFieldsLty 2 bxₛ +[Moved boxt; OfTy boxt])
           (lty_fold (ArrayFieldsLty 2 bxₛ +[Moved boxt; OfTy boxt])) _ _ (λ _ _, True));
           [eapply pctx_wty_keep; [done|cbn; tauto]|done|solve_typing]. }
@@ -128,13 +128,13 @@ Section g5.
   Local Definition Cₛ := arrayₛ 3 bxₛ.
 
   Definition g5e : expr := (
-    let: "a" := !ᵐ{MPtr} ("x" +ₗ #(array_off 3 bxₛ 0)) in      (* let [a, rest @ ..] = arr: arr[0] *)
-    let: "b" := !ᵐ{MPtr} ("x" +ₗ #(array_off 3 bxₛ 1)) in      (* rest = [arr[1], arr[2]] *)
-    let: "c" := !ᵐ{MPtr} ("x" +ₗ #(array_off 3 bxₛ 2)) in
+    let: "a" := !ᵐ{MPtr} (pe_addr ((PEAt "x") .[array_off 3 bxₛ 0])) in      (* let [a, rest @ ..] = arr: arr[0] *)
+    let: "b" := !ᵐ{MPtr} (pe_addr ((PEAt "x") .[array_off 3 bxₛ 1])) in      (* rest = [arr[1], arr[2]] *)
+    let: "c" := !ᵐ{MPtr} (pe_addr ((PEAt "x") .[array_off 3 bxₛ 2])) in
     (#☠;; delete [ #4; #4; "b"]);;                              (* drop(rest): its elements *)
     (#☠;; delete [ #4; #4; "c"]);;
     let: "v" := MkTuple ["a"; "y"; "z"] in                      (* [a, String::new(), String::new()] *)
-    "x" <-{ty_mty Ct} "v";;                                     (* arr = [..] *)
+    pe_addr (PEAt "x") <-{ty_mty Ct} "v";;                                (* arr = [..] *)
     jump: "return" ["x"])%E.
 
   Definition ret_carr : predl_trans' [boxₛ Cₛ] (boxₛ Cₛ) := λ post '-[r], post r.
@@ -148,7 +148,7 @@ Section g5.
         (λ post '-[((l, _), -[b0; _; _]); b; c], λ mask π,
           (∀ fb, post ((l, fb), -[b0; b; c]) mask π)%type).
   Proof.
-    rewrite /g5e. simpl_subst.
+    rewrite /g5e. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]).
@@ -156,14 +156,14 @@ Section g5.
         apply (tctx_unfold_oplace_array _ _ _ _ 3 PHole boxt). }
       simpl.
       tylet (apply (type_move_place_instr _ _ _ vx
-          (POwn (syn_bsize Cₛ) (PFieldIndex 3 bxₛ +[] PHole +[OfTy boxt; OfTy boxt])) boxt); solve_typing).
-      iIntros (va). simpl_subst.
+          (PLocal (syn_bsize Cₛ) (PFieldIndex 3 bxₛ +[] PHole +[OfTy boxt; OfTy boxt])) boxt); solve_typing).
+      iIntros (va). pe_simpl_subst.
       tylet (apply (type_move_place_instr _ _ _ vx
-          (POwn (syn_bsize Cₛ) (PFieldIndex 3 bxₛ +[Moved boxt] PHole +[OfTy boxt])) boxt); solve_typing).
-      iIntros (vb). simpl_subst.
+          (PLocal (syn_bsize Cₛ) (PFieldIndex 3 bxₛ +[Moved boxt] PHole +[OfTy boxt])) boxt); solve_typing).
+      iIntros (vb). pe_simpl_subst.
       tylet (apply (type_move_place_instr _ _ _ vx
-          (POwn (syn_bsize Cₛ) (PFieldIndex 3 bxₛ +[Moved boxt; Moved boxt] PHole +[])) boxt); solve_typing).
-      iIntros (vc). simpl_subst.
+          (PLocal (syn_bsize Cₛ) (PFieldIndex 3 bxₛ +[Moved boxt; Moved boxt] PHole +[])) boxt); solve_typing).
+      iIntros (vc). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _]). eapply (tctx_incl_frame_r +[_] +[_]).
         apply tctx_own_to_oplace. }
@@ -175,9 +175,9 @@ Section g5.
           [done|done|done|done|apply lty_resolve_just]).
       tylet (by apply (type_mk_struct_val_instr (array_lay 3 bxₛ) +[boxt; boxt; boxt]
         -[(va: path); (vy: path); (vz: path)])).
-      iIntros (vv). simpl_subst.
+      iIntros (vv). pe_simpl_subst.
       tyapply type_seq.
-      { eapply (type_write_place_instr _ _ _ vx vv (POwn (syn_bsize Cₛ) PHole)
+      { eapply (type_write_place_instr _ _ _ vx vv (PLocal (syn_bsize Cₛ) PHole)
           (ArrayFieldsLty 3 bxₛ +[Moved boxt; Moved boxt; Moved boxt])
           (lty_fold (ArrayFieldsLty 3 bxₛ +[Moved boxt; Moved boxt; Moved boxt])) _ _ (λ _ _, True));
           [eapply pctx_wty_keep; [done|cbn; tauto]|done|solve_typing]. }

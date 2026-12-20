@@ -68,13 +68,15 @@ Section tstruct_example.
   Notation Kd1S α := (PShr α (Kd (PConcatR (SliceLty i32t)
     (PConcatL (PElem (𝔄:=intₛ i32) 0%Z PHole) (SliceLty i32t) (ConstLength 1)) (ConstLength 1)))).
 
-  Lemma KlenS_vexpr α (vs: val) :
-    pctx_vexpr (KlenS α) vs = BinOp OffsetOp (Proj 0 vs) (MLit (VInt (Z.of_nat S_len_off))).
-  Proof. by rewrite /= S_goffs_len. Qed.
-  Lemma Kd1S_vexpr α (vs: val) :
-    pctx_vexpr (Kd1S α) vs = BinOp OffsetOp (BinOp OffsetOp (Proj 0 vs)
-      (MLit (VInt (Z.of_nat S_data_off)))) (MLit (VInt (Z.of_nat (syn_bsize (intₛ i32))))).
-  Proof. by rewrite /= S_goffs_data. Qed.
+  (** The places [s.len] and [s.data[px]] of the referent of the pointer [s] to an [S]. *)
+  Notation len_pl s := ((PEVal s) .*{Sₛ} .[S_len_off]).
+  Notation elem_pl s px := (PEElem (PESubL (ConstLength 1)
+    (PESubR px (syn_bsize (intₛ i32)) ((PEVal s) .*{Sₛ} .[S_data_off; MKLen])))).
+
+  Lemma KlenS_vexpr α (vs: val) : pctx_vexpr (KlenS α) vs = pe_addr (len_pl vs).
+  Proof. by rewrite /pctx_vexpr /= S_goffs_len. Qed.
+  Lemma Kd1S_vexpr α (vs: val) : pctx_vexpr (Kd1S α) vs = pe_addr (elem_pl vs (ConstLength 1)).
+  Proof. by rewrite /pctx_vexpr /= S_goffs_data. Qed.
 
   (*
   ```
@@ -84,9 +86,8 @@ Section tstruct_example.
   *)
   Definition get : expr := (
     let: "s" := MkTuple ["a"; MLit (VInt 3)] in                (* a as &S *)
-    let: "n" := !ᶜ{MInt usize} (tstruct_field "s" S_len_off) in  (* s.len *)
-    let: "v" := !ᶜ{MInt i32}
-      (tstruct_field "s" S_data_off +ₗ #(syn_bsize (intₛ i32))) in  (* s.data[1] *)
+    let: "n" := !ᶜ{MInt usize} (pe_addr (len_pl "s")) in  (* s.len *)
+    let: "v" := !ᶜ{MInt i32} (pe_addr (elem_pl "s" (ConstLength 1))) in  (* s.data[1] *)
     jump: "return" ["n"; "v"])%E.
 
   Definition ret_nz : predl_trans' [intₛ usize; intₛ i32] (Π! [intₛ usize; intₛ i32]) :=
@@ -100,11 +101,11 @@ Section tstruct_example.
         (subst "return" k (subst "a" va get))
         (λ post '-[(_, xs)], λ mask π, post -[phd xs; phd (ptl (phd (ptl xs)))] mask π).
   Proof.
-    rewrite /get /tstruct_field. simpl_subst.
+    rewrite /get. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* a as &S *)
       tylet (apply (type_unsize_shr_gen_instr α S3_ty S_ty 3 tstruct_of_inst)).
-      iIntros (vs). simpl_subst.
+      iIntros (vs). pe_simpl_subst.
       (* s as the view of a struct place *)
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_ty_to_vplace|].
@@ -116,7 +117,7 @@ Section tstruct_example.
         apply (type_read_place_instr _ _ _ vs (KlenS α) (OfTy usizet) usizet static);
           [by split|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vn). simpl_subst.
+      iIntros (vn). pe_simpl_subst.
       (* s.data[1..] and s.data[1..2] *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]).
@@ -131,7 +132,7 @@ Section tstruct_example.
         apply (type_read_place_instr _ _ _ vs (Kd1S α) (OfTy i32t) i32t static);
           [by split|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vv). simpl_subst.
+      iIntros (vv). pe_simpl_subst.
       (* drop s *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_]). eapply (tctx_incl_frame_r +[_] +[] +[_]).
@@ -154,12 +155,10 @@ Section tstruct_example.
     (PConcatL (PElem (𝔄:=intₛ i32) 0%Z PHole) (SliceLty i32t) (ConstLength 1)) (VariableLength (of_val vi))))).
   Notation Klen := (POwn 0 (GPField S_head true +[] (PHole (𝔅:=intₛ usize)) +[SliceLty i32t])).
 
-  Lemma Klen_vexpr (vs: val) : pctx_vexpr Klen vs = BinOp OffsetOp (Proj 0 vs) (MLit (VInt (Z.of_nat S_len_off))).
-  Proof. by rewrite /= S_goffs_len. Qed.
-  Lemma Kel_vexpr (vs vi: val) :
-    pctx_vexpr (Kel vi) vs = BinOp OffsetOp (BinOp OffsetOp (Proj 0 vs) (MLit (VInt (Z.of_nat S_data_off))))
-      (BinOp MultOp vi (MLit (VInt (Z.of_nat (syn_bsize (intₛ i32)))))).
-  Proof. by rewrite /= S_goffs_data eval_path_of_val. Qed.
+  Lemma Klen_vexpr (vs: val) : pctx_vexpr Klen vs = pe_addr (len_pl vs).
+  Proof. by rewrite /pctx_vexpr /= S_goffs_len. Qed.
+  Lemma Kel_vexpr (vs vi: val) : pctx_vexpr (Kel vi) vs = pe_addr (elem_pl vs (VariableLength vi)).
+  Proof. by rewrite /pctx_vexpr /= S_goffs_data. Qed.
 
 
   (*
@@ -172,11 +171,11 @@ Section tstruct_example.
   *)
   Definition bx : expr := (
     let: "s" := MkTuple ["b"; MLit (VInt 3)] in                (* b as Box<S> *)
-    let: "n" := !ᶜ{MInt usize} (tstruct_field "s" S_len_off) in   (* s.len *)
+    let: "n" := !ᶜ{MInt usize} (pe_addr (len_pl "s")) in   (* s.len *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;             (* data split at i and 1 *)
     let: "seven" := MLit (VInt 7) in
-    tstruct_elem "s" S_data_off "i" (syn_bsize (intₛ i32)) <-{MInt i32} "seven";;  (* s.data[i] = 7 *)
-    let: "v" := !ᶜ{MInt i32} (tstruct_elem "s" S_data_off "i" (syn_bsize (intₛ i32))) in  (* s.data[i] *)
+    pe_addr (elem_pl "s" (VariableLength "i")) <-{MInt i32} "seven";;  (* s.data[i] = 7 *)
+    let: "v" := !ᶜ{MInt i32} (pe_addr (elem_pl "s" (VariableLength "i"))) in  (* s.data[i] *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;             (* fold the slice place *)
     jump: "return" ["s"; "n"; "v"])%E.
 
@@ -195,13 +194,13 @@ Section tstruct_example.
           post -[((l, fb), psnoc (psepl (tstruct_of_inst xs))
               (<[Z.to_nat i := 7%Z]> (plast (tstruct_of_inst xs)))); phd xs; 7%Z] mask π)%type).
   Proof.
-    rewrite /bx /tstruct_field /tstruct_elem. set (n := ty_bsize S3_ty). simpl_subst. subst n.
+    rewrite /bx. set (n := ty_bsize S3_ty). pe_simpl_subst. subst n.
     tyapply typed_body_impl; last first. {
       (* b as Box<S> *)
       tyapply type_let.
       { apply (type_unsize_own_gen_instr (ty_bsize S3_ty) S3_ty S_ty 3 tstruct_of_inst). done. }
       { solve_typing. } { reflexivity. }
-      iIntros (vs). simpl_subst.
+      iIntros (vs). pe_simpl_subst.
       (* s as a place; its element i *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]); (eapply tctx_incl_trans; [apply tctx_own_to_oplace_gen; by right|]; eapply tctx_incl_trans; [by apply (tctx_unfold_oplace_tstruct _ _ _ _ S_head PHole (+[usizet]: typel [intₛ usize]) i32t)|]; by apply (tctx_oplace_tstruct_tail_to_slice _ _ _ _ S_head PHole)). }
@@ -211,7 +210,7 @@ Section tstruct_example.
         apply (type_read_place_instr _ _ _ vs Klen (OfTy usizet) usizet static);
           [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vn). simpl_subst.
+      iIntros (vn). pe_simpl_subst.
       (* the tail split at i and 1 *)
       tyseq (apply (type_vplace_slice_split_path_instr _ _ _ vs Ktl PHole i32t vi);
           [done|done|solve_typing]).
@@ -223,7 +222,7 @@ Section tstruct_example.
       tyapply type_let.
       { apply (type_val_int_instr i32 7). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (sv). simpl_subst.
+      iIntros (sv). pe_simpl_subst.
       (* s.data[i] = 7 *)
       tyapply type_seq.
       { rewrite -Kel_vexpr.
@@ -236,7 +235,7 @@ Section tstruct_example.
         apply (type_read_place_instr _ _ _ vs (Kel vi) (OfTy i32t) i32t static);
           [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vv). simpl_subst.
+      iIntros (vv). pe_simpl_subst.
       (* fold back *)
       tyseq (apply (type_vplace_slice_array_to_subslice_instr _ _ _ vs Ktl (Ks2 vi) i32t 1);
           [done|done|solve_typing]).

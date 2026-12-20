@@ -46,8 +46,9 @@ Section niche_moved.
     - intros j. inv_fin j; [|intros j; inv_fin j; [|intros j; inv_fin j]]; by apply edt_ok_dead.
   Qed.
 
+  (* The payload of [Some] of the local [e] (at [vx]). *)
   Local Definition K1 n : pctx (boxₛ (intₛ i32)) (boxₛ (enumₛ NL El)) :=
-    POwn n (PSum NL tyl 1%fin bw PHole).
+    PLocal n (PSum NL tyl 1%fin bw PHole).
 
   (*
   ```
@@ -57,9 +58,9 @@ Section niche_moved.
   *)
   Definition niche_move_drop (m: mty) (n: nat) (kn ku vx: val) : expr := (
     letcont: "k" [] := elaborated_drop tree vx kn ku in
-    case: GetDiscr m (pctx_expr (PHole (𝔅:=enumₛ NL El)) vx) of
+    case: GetDiscr m (pe_addr (PEAt vx)) of
       [ jump: "k" [];
-        let: "x" := !ᵐ{ty_mty boxt} (pctx_vexpr (K1 n) vx) in jump: "k" [] ])%E.
+        let: "x" := !ᵐ{ty_mty boxt} (pe_addr ((PEAt vx) .as[1] .[enum_off NL El 1])) in jump: "k" [] ])%E.
 
   Lemma lts_wf_to n (i: fin 2) :
     lty_wf_to (pctx_pos (POwn n (PHole (𝔅:=enumₛ NL El)))) (SumLty NL tyl i (lts +!! i))
@@ -88,9 +89,7 @@ Section niche_moved.
     iApply (type_cont_norec [] (λ _: vec val 0, +[vx ◁ₗown{n} SumAnyLty NL lts])
       (λ (post: pred' (~~ unitₛ)) '-[_], λ mask π, post tt mask π) [ϝ ⊑ₗ []] I).
     all: try (apply is_closed_nil_weaken; exact Hc).
-    all: try (rewrite /Closed /=; repeat (apply andb_True; split); try done;
-      apply is_closed_nil_weaken; first [apply pctx_expr_closed, is_closed_of_val
-        |apply pctx_vexpr_closed, is_closed_of_val|apply is_closed_of_val]).
+    all: try solve_closed_pe.
     2: { iIntros (k v). inv_vec v. change (subst_v [] [#] ?e) with e.
       rewrite /subst' is_closed_nil_subst; [|exact Hc].
       tyapply typed_body_impl; last first.
@@ -102,9 +101,9 @@ Section niche_moved.
         - by apply elem_of_list_here.
         - intros _. by apply elem_of_list_further, elem_of_list_here. }
       intros post [x []] mask π Hπ y. by split. }
-    iIntros (k). simpl_subst. rewrite Hm.
+    iIntros (k). pe_simpl_subst. rewrite Hm.
     tyapply typed_body_impl; last first.
-    { iApply (type_case_vplace_deep _ _ _ _ vx (POwn n PHole) tyl +[] _ _ -[_; _]); [simpl; solve_typing|].
+    { iApply (type_case_vplace_deep _ _ _ _ vx (PLocal n PHole) tyl +[] _ _ -[_; _]); [simpl; solve_typing|].
     iSplitL; [|iSplitL; [|done]].
     - (* None *)
       tyapply typed_body_tctx_incl.
@@ -121,7 +120,7 @@ Section niche_moved.
       tyapply type_let.
       { apply (type_move_place_instr _ _ _ vx (K1 n) boxt); solve_typing. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vb). simpl_subst.
+      iIntros (vb). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_tail. apply (tctx_oplace_sum_sumany _ _ vx n PHole tyl 1%fin lts).
         - reflexivity.

@@ -24,15 +24,13 @@ Section joins_moved.
 
   Local Definition ret_u {𝔄 𝔅} : predl_trans' [𝔄; 𝔅] unitₛ := λ post '-[_; _], post ().
 
-  (** The flag of a local; the local [a]; the pointee of the box behind [x]. *)
-  Local Notation Kf := (POwn 1 (PHole (𝔅:=boolₛ))).
-  Local Notation Ka n := (POwn n (PHole (𝔅:=boxₛ i32ₛ))).
+  (** The local [a]; the pointee of the box behind [x]. *)
+  Local Notation Ka n := (PLocal n (PHole (𝔅:=boxₛ i32ₛ))).
   Local Notation Kb κ := (PUniq κ (POwn (ty_bsize i32t) (PHole (𝔅:=i32ₛ)))).
 
-  Local Ltac ex_closed := rewrite /Closed; cbn [is_closed]; repeat (apply andb_True; split);
-    try done; try (apply is_closed_of_val);
-    try (apply is_closed_nil_weaken; first [apply pctx_vexpr_closed, is_closed_of_val
-      |apply pctx_vptr_closed, is_closed_of_val]).
+  Local Ltac ex_closed := first [solve_closed_pe |
+    rewrite /Closed; cbn [is_closed]; repeat (apply andb_True; split);
+    try done; try (apply is_closed_of_val)].
 
   (** The continuations: a jump to [k], the drop of [a]. *)
   Local Lemma kj_closed (k: val) : Closed [] (jump: k [])%E.
@@ -53,7 +51,7 @@ Section joins_moved.
     @RecV BAnon [] (elaborated_drop (tree vf) va (kj kn) (kj ku)) (kdrop_closed va vf kn ku).
 
   Local Lemma wf_to_ex φ n (lt: lty (boxₛ i32ₛ)) :
-    lty_wf_to (pctx_pos (Ka n)) lt (MaybeMoved φ boxt).
+    lty_wf_to (pctx_pos (POwn n (PHole (𝔅:=boxₛ i32ₛ)))) lt (MaybeMoved φ boxt).
   Proof. solve_lty_wf_to. Qed.
 
   (** Forgetting the known value of a linked flag, in front of [T]. *)
@@ -77,18 +75,18 @@ Section joins_moved.
   *)
   Definition moved_or_borrowed (n: nat) (vc va vf kn ku: val) : expr :=
     let k := kdrop va vf kn ku in
-    (pctx_vexpr Kf vf <-{syn_mty boolₛ} (MLitV (VBool true));;
+    (pe_addr (PEAt vf) <-{syn_mty boolₛ} (MLitV (VBool true));;
      Newlft;;
      letcont: "k1" ["r"] := Skip;; Endlft;; jump: k [] in
      if: vc then
-       pctx_vexpr Kf vf <-{syn_mty boolₛ} (MLitV (VBool false));;
-       let: "y" := !ᵐ{ty_mty boxt} (pctx_vexpr (Ka n) va) in jump: "k1" ["y"]
+       pe_addr (PEAt vf) <-{syn_mty boolₛ} (MLitV (VBool false));;
+       let: "y" := !ᵐ{ty_mty boxt} (pe_addr (PEAt va)) in jump: "k1" ["y"]
      else
-       let: "x" := &ᵘ (pctx_vptr (Ka n) va) in
+       let: "x" := &ᵘ (pe_ptr (PEAt va)) in
        let: "v" := MLit (VInt 5) in
        Skip;;                                   (* x as a place *)
        (Skip;; Skip);;                          (* unfold the box *x *)
-       Load Na1Ord MPtr "x" <-{MInt i32} "v";;  (* **x = 5 *)
+       pe_addr ((PEVal "x") .*{boxₛ i32ₛ} .*{i32ₛ}) <-{MInt i32} "v";;  (* **x = 5 *)
        (Skip;; Skip);;                          (* fold the box *)
        jump: "k1" ["x"])%E.
 
@@ -137,13 +135,12 @@ Section joins_moved.
       intros post [x [f []]] mask π Hπ y. by split. }
     tyapply typed_body_impl; last first.
     { tyapply type_seq.
-      { ex_closed. }
       { apply (type_dflag_write_instr _ _ _ vf φ None true). }
       { solve_typing. } { reflexivity. }
       (* The transformer of the rest does not depend on the lifetime [κ] of the borrow. *)
       tyapply (typed_body_impl (𝔅:=unitₛ) _ (λ post (_: plist _ _) mask π, post () mask π));
         last first.
-      { tyapply (type_newlft []). { ex_closed. }
+      { tyapply (type_newlft []).
         iIntros (κ).
         iApply (type_cont_norec_multi [BNamed "r"]
           [CSig [κ ⊑ₗ []; ϝ ⊑ₗ []] I
@@ -187,19 +184,19 @@ Section joins_moved.
             { rewrite /Tk. solve_typing. }
             { apply resolve_tctx_just. }
             { reflexivity. } }
-        iIntros (k1). simpl_subst.
+        iIntros (k1). pe_simpl_subst.
         tyapply typed_body_impl; last first.
         { iApply (type_if_val vc). { solve_typing. }
         - (* c: a is moved out *)
           tyseq (apply (type_dflag_write_instr _ _ _ vf φ (Some true) false)).
           tylet (apply (type_move_place_instr _ _ _ va (Ka n) boxt); solve_typing).
-          iIntros (vy). simpl_subst.
+          iIntros (vy). pe_simpl_subst.
           jump_sig 0%nat.
         - (* not c: x = &mut a; **x = 5 *)
           tylet (apply (type_borrow_place_instr _ _ _ va (Ka n) κ boxt); [done|solve_typing..]).
-          iIntros (vx). simpl_subst.
+          iIntros (vx). pe_simpl_subst.
           tylet (apply (type_val_int_instr i32); apply (bool_decide_unpack _); by vm_compute).
-          iIntros (v5). simpl_subst.
+          iIntros (v5). pe_simpl_subst.
           tyseq (apply (type_uniq_to_vplace_instr _ _ _ vx κ boxt)).
           tyseq (apply (type_unfold_vplace_own_any_instr _ _ _ vx (PUniq κ PHole) (ty_bsize i32t) i32t);
             [by left|solve_typing]).

@@ -171,17 +171,19 @@ Section gsp_arena.
     let: "po" := GhostOp in                 (* ghost: OwnHere *)
     let: "ps" := GhostOp in                 (* ghost: Slot 0 *)
     let: "h" := GhostOp in                  (* h = GSP_Split(r, po, ps) *)
-    "o" <-{zst_mty} "r";;                 (* *o = r *)
+    pe_addr ((PEVal "o") .*{uninit_lmₛ (ulm_sz 0 1)}) <-{zst_mty} "r";;  (* *o = r *)
     Newlft;;                                (* κ *)
-    let: "so" := &ˢ "o" in               (* so: &'κ owner *)
+    let: "so" := &ˢ (pe_ptr ((PEVal "o") .*{ghostₛ (positiveₛ * intₛ i32)%ST})) in
+                                            (* so: &'κ owner *)
     let: "s" := GhostOp in                  (* ghost: 0 *)
     let: "m" := GhostRet ["so"] in          (* m = GSP_LendOwnedWithShr(so, h, s) *)
     let: "t7" := GhostOp in                 (* tracked: 7 *)
     Skip;;                                  (* m as a place *)
-    "m" <-{zst_mty} "t7";;               (* *m = 7 *)
+    pe_addr ((PEVal "m") .*{trackedₛ (intₛ i32)}) <-{zst_mty} "t7";;  (* *m = 7 *)
     Skip;;                                  (* resolve m *)
     Endlft;;                                (* end κ: unblock *o and h *)
-    let: "r" := !ᵐ{zst_mty} "o" in       (* move the owner out of o *)
+    let: "r" := !ᵐ{zst_mty} (pe_addr ((PEVal "o") .*{ghostₛ (positiveₛ * intₛ i32)%ST})) in
+                                            (* move the owner out of o *)
     let: "a" := GhostOp in                  (* a = GSP_Join(r, h) *)
     let: "pw" := GhostOp in                 (* ghost: OwnMoved 7 ⋅ Slot 7 *)
     let: "sw" := GhostOp in                 (* ghost: 7 *)
@@ -200,26 +202,26 @@ Section gsp_arena.
         (subst "return" k (subst "o" vo gsp_arena_b))
         (λ post '-[_], λ mask π, post 7%Z mask π).
   Proof using ARG.
-    rewrite /gsp_arena_b /GhostOp. simpl_subst.
+    rewrite /gsp_arena_b /GhostOp. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let. { apply (ghost_constant _ _ _ gar (vsp_op OwnHere (Slot 0))). }
       { solve_typing. } { reflexivity. }
-      iIntros (va0). simpl_subst.
+      iIntros (va0). pe_simpl_subst.
       tyapply type_let. { apply (tracked_gint_new _ _ _ 0). }
       { solve_typing. } { reflexivity. }
-      iIntros (vs0). simpl_subst.
+      iIntros (vs0). pe_simpl_subst.
       tyapply type_let. { apply (typed_gsp_alloc gint () va0 vs0 gar). }
       { solve_typing. } { reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyapply type_let. { apply (ghost_constant _ _ _ gar OwnHere). }
       { solve_typing. } { reflexivity. }
-      iIntros (vpo). simpl_subst.
+      iIntros (vpo). pe_simpl_subst.
       tyapply type_let. { apply (ghost_constant _ _ _ gar (Slot 0)). }
       { solve_typing. } { reflexivity. }
-      iIntros (vps). simpl_subst.
+      iIntros (vps). pe_simpl_subst.
       tyapply type_let. { apply (typed_gsp_split gint vr vpo vps gar). }
       { solve_typing. } { reflexivity. }
-      iIntros (vh). simpl_subst.
+      iIntros (vh). pe_simpl_subst.
       (* *o = r, through o as an owned place *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _]). apply tctx_own_to_oplace. }
@@ -233,17 +235,17 @@ Section gsp_arena.
       { eapply (type_share_place_instr _ _ _ vo (POwn 0 PHole) κ (OfTy gst) gst);
           [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vso). simpl_subst.
+      iIntros (vso). pe_simpl_subst.
       (* m = &mut so[h], from the owned permission *)
       tyapply type_let. { apply (ghost_constant _ _ _ gint 0%Z). }
       { solve_typing. } { reflexivity. }
-      iIntros (vs). simpl_subst.
+      iIntros (vs). pe_simpl_subst.
       tylet (apply (typed_gsp_lend_owned_with_shr gint () Slot κ vso vh vs); solve_typing).
-      iIntros (vm). simpl_subst.
+      iIntros (vm). pe_simpl_subst.
       (* *m = 7, through m as a place; resolve m *)
       tyapply type_let. { apply (tracked_gint_new _ _ _ 7). }
       { solve_typing. } { reflexivity. }
-      iIntros (vt7). simpl_subst.
+      iIntros (vt7). pe_simpl_subst.
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vm κ trk). }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
@@ -263,19 +265,19 @@ Section gsp_arena.
       (* r = *o; a = r.join(h) *)
       tyapply type_let. { apply (type_move_place_instr _ _ _ vo (POwn 0 PHole) gst); solve_typing. }
       { solve_typing. } { reflexivity. }
-      iIntros (vr2). simpl_subst.
+      iIntros (vr2). pe_simpl_subst.
       tyapply type_let. { apply (typed_gsp_join gint vr2 vh). }
       { solve_typing. } { reflexivity. }
-      iIntros (va). simpl_subst.
+      iIntros (va). pe_simpl_subst.
       (* w = a.take() *)
       tylet (apply (ghost_constant _ _ _ gar (vsp_op (OwnMoved 7) (Slot 7)))).
-      iIntros (vpw). simpl_subst.
+      iIntros (vpw). pe_simpl_subst.
       tyapply type_let. { apply (ghost_constant _ _ _ gint 7%Z). }
       { solve_typing. } { reflexivity. }
-      iIntros (vsw). simpl_subst.
+      iIntros (vsw). pe_simpl_subst.
       tyapply type_let. { apply (typed_gsp_withdraw gint () va vpw vsw gar). }
       { solve_typing. } { reflexivity. }
-      iIntros (vw). simpl_subst.
+      iIntros (vw). pe_simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr va gst). apply resolve_just. }
       { solve_typing. } { reflexivity. }
       tyseq (apply (type_drop_oplace_instr _ _ _ vo 0 0 (Moved gst) (const (const True)));

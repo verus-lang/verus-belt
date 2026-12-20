@@ -293,10 +293,10 @@ Section rules.
   (** ** Well-formedness of the slice conversions, at any position *)
 
   Lemma lty_wfg_slice_split s {𝔄} (ty: type 𝔄) px :
-    px_end px = false →
+    px_end px = false → px_closed px →
     lty_wfg s (SliceLty ty) → lty_wfg s (ConcatLty (SliceLty ty) (SliceLty ty) px).
   Proof.
-    intros He. destruct s as [r v pt rs k op mt]; destruct v, pt, rs, k; simpl; rewrite He;
+    intros He Hc. destruct s as [r v pt rs k op mt]; destruct v, pt, rs, k; simpl; rewrite He;
       naive_solver.
   Qed.
   (** A split at [EndLength] needs the metadata of the slice ([wp_meta]). *)
@@ -355,11 +355,13 @@ Section shr_rules.
   Context `{!typeG Σ}.
 
   (** Changing the view of the hole of [K], consuming [T] (which gives [Q]) and producing
-      [T'] (from the pure fact [R] learnt from the view). *)
-  Lemma tctx_vplace_shr_change_gen {ℭ 𝔅 𝔇l 𝔇l'} E L p κ (K: pctx ℭ 𝔅) (lt lt': lty ℭ)
+      [T'] (from the pure fact [R] learnt from the view); the change is well-formed under [Q]
+      (e.g. a split at a path, closed by [px_ok]). *)
+  Lemma tctx_vplace_shr_change_q {ℭ 𝔅 𝔇l 𝔇l'} E L p κ (K: pctx ℭ 𝔅) (lt lt': lty ℭ)
       (T: tctx 𝔇l) (T': tctx 𝔇l') (f: plist (~~) 𝔇l') (Q: plist (~~) 𝔇l → Prop)
       (P: ~~ℭ → plist (~~) 𝔇l → Prop) (R: Prop) :
-    lty_fold lt' = lty_fold lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) → lty_wf_to (pctx_pos (PShr κ K)) lt lt' →
+    lty_fold lt' = lty_fold lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
+    (∀ xl, Q xl → lty_wf_to (pctx_pos (PShr κ K)) lt lt') →
     (∀ tid xl, tctx_interp tid T xl -∗ ⌜Q xl⌝) →
     (∀ xl y, Q xl → P y xl → lty_vin lt y → R ∧ lty_vin lt' y) →
     (R → ∀ tid D, ⧖D -∗ tctx_interp tid T' f) →
@@ -372,7 +374,7 @@ Section shr_rules.
     have Hn' := lty_num_receipts_plug_le K lt lt' Hn.
     split. { intros post post' Hpost [x xl] mask π. simpl. by rewrite Hpost. }
     iIntros (G tid [[x ζm] xl] mask post ?) "_ _ PROPH _ _ _ $ [T TT] #Obs".
-    iDestruct (HQ with "TT") as %Hq.
+    iDestruct (HQ with "TT") as %Hq. have {}Ht := Ht xl Hq.
     iMod (proph_obs_sat with "PROPH Obs") as %[π0 [HP _]]; [solve_ndisj|]. simpl in HP.
     iDestruct "T" as (v Hp Hwf D) "(#⧖ & ⧗ & %d & %g & %Hle & Leaf & %Hvin)".
     simpl in Hvin. apply lty_vin_plug in Hvin as (Hvk & Hvh & Hfe).
@@ -387,6 +389,22 @@ Section shr_rules.
     simpl. apply lty_vin_plug. split_and!; [done|done|]. by apply (pctx_feq_fold K lt' lt).
   Qed.
 
+  (** The same with a change that is well-formed in any case. *)
+  Lemma tctx_vplace_shr_change_gen {ℭ 𝔅 𝔇l 𝔇l'} E L p κ (K: pctx ℭ 𝔅) (lt lt': lty ℭ)
+      (T: tctx 𝔇l) (T': tctx 𝔇l') (f: plist (~~) 𝔇l') (Q: plist (~~) 𝔇l → Prop)
+      (P: ~~ℭ → plist (~~) 𝔇l → Prop) (R: Prop) :
+    lty_fold lt' = lty_fold lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) → lty_wf_to (pctx_pos (PShr κ K)) lt lt' →
+    (∀ tid xl, tctx_interp tid T xl -∗ ⌜Q xl⌝) →
+    (∀ xl y, Q xl → P y xl → lty_vin lt y → R ∧ lty_vin lt' y) →
+    (R → ∀ tid D, ⧖D -∗ tctx_interp tid T' f) →
+    tctx_incl E L (p ◁ₗ ShrLty (pctx_plug K lt) κ +:: T)
+      (p ◁ₗ ShrLty (pctx_plug K lt') κ +:: T')
+      (λ post '(x -:: xl), λ mask π, P (pctx_get K x.1.2) xl ∧ (Q xl → post (x -:: f) mask π)).
+  Proof.
+    intros Hf Hn Ht HQ Hv HT'.
+    exact (tctx_vplace_shr_change_q E L p κ K lt lt' T T' f Q P R Hf Hn (λ _ _, Ht) HQ Hv HT').
+  Qed.
+
   (** *** Rule 1: an array is the slice place of its elements *)
 
   (** *** Rule 2: splitting a slice at the value of a path *)
@@ -398,12 +416,13 @@ Section shr_rules.
         (px_len (VariableLength pi) 0 = Z.to_nat i → post -[a] mask π)).
   Proof.
     eapply tctx_incl_impl.
-    { apply (tctx_vplace_shr_change_gen E L p κ K _ _ +[pi ◁ᵥ int_ty usize] +[] -[]
+    { apply (tctx_vplace_shr_change_q E L p κ K _ _ +[pi ◁ᵥ int_ty usize] +[] -[]
         (λ xl, px_ok (VariableLength pi) ∧ px_len (VariableLength pi) 0 = Z.to_nat (phd xl))
         (λ y xl, Z.to_nat (phd xl) ≤ length y) True).
       - done.
       - apply lty_num_receipts_le_of_eq; fun_ext=> e. by fun_ext=> mm.
-      - apply lty_wf_to_all=> s. by apply lty_wfg_slice_split.
+      - intros xl [Hok _]. apply lty_wf_to_all=> s.
+        apply lty_wfg_slice_split; [done|exact (px_ok_closed _ Hok)].
       - iIntros (tid [i []]) "[Ti _]". iDestruct (tctx_val_elim with "Ti") as (v Hp w d [-> Hw]) "_".
         apply int_ty_val_inv in Hw as [-> Hr]. iPureIntro. split; [by exists i|].
         by rewrite /px_len Hp.
@@ -421,11 +440,11 @@ Section shr_rules.
       (λ post '-[a], λ mask π, k ≤ length (pctx_get K a.1.2) ∧ post -[a] mask π).
   Proof.
     eapply tctx_incl_impl.
-    { apply (tctx_vplace_shr_change_gen E L p κ K _ _ +[] +[] -[] (λ _, True)
+    { apply (tctx_vplace_shr_change_q E L p κ K _ _ +[] +[] -[] (λ _, True)
         (λ y _, k ≤ length y) True).
       - done.
       - apply lty_num_receipts_le_of_eq; fun_ext=> e. by fun_ext=> mm.
-      - apply lty_wf_to_all=> s. by apply lty_wfg_slice_split.
+      - intros ? ?. apply lty_wf_to_all=> s. by apply lty_wfg_slice_split.
       - by iIntros.
       - intros xl y _ Hy _. split; [done|]. by simpl.
       - by iIntros. }
@@ -443,11 +462,11 @@ Section shr_rules.
       (λ post '-[a], λ mask π, k ≤ length (pctx_get K a.1.2) ∧ post -[a] mask π).
   Proof.
     intros HK. eapply tctx_incl_impl.
-    { apply (tctx_vplace_shr_change_gen E L p κ K _ _ +[] +[] -[] (λ _, True)
+    { apply (tctx_vplace_shr_change_q E L p κ K _ _ +[] +[] -[] (λ _, True)
         (λ y _, k ≤ length y) True).
       - done.
       - apply lty_num_receipts_le_of_eq; fun_ext=> e. by fun_ext=> mm.
-      - intros Hw. apply lty_wfg_slice_split_end; [|done].
+      - intros ? ?. intros Hw. apply lty_wfg_slice_split_end; [|done].
         rewrite /pctx_pos /= pctx_concats_meta //.
       - by iIntros.
       - intros xl y _ Hy Hv. split; [done|]. cbn [lty_vin] in *. rewrite px_len_end //.
@@ -466,12 +485,12 @@ Section shr_rules.
       (λ post '-[a], post -[a; Z.of_nat (px_len (VariableLength pi) 0)]).
   Proof.
     eapply tctx_incl_impl.
-    { apply (tctx_vplace_shr_change_gen E L p κ K _ _ +[] +[pi ◁ᵥ int_ty usize]
+    { apply (tctx_vplace_shr_change_q E L p κ K _ _ +[] +[pi ◁ᵥ int_ty usize]
         -[Z.of_nat (px_len (VariableLength pi) 0)] (λ _, True) (λ _ _, True)
         (px_ok (VariableLength pi))).
       - done.
       - apply lty_num_receipts_le_of_eq; fun_ext=> e. by fun_ext=> mm.
-      - apply lty_wf_to_all=> s. apply lty_wfg_slice_join.
+      - intros ? ?. apply lty_wf_to_all=> s. apply lty_wfg_slice_join.
       - by iIntros.
       - intros xl y _ _ (Hok & _). by split.
       - intros (z & Hp & Hr) tid D. iIntros "⧖". iSplit; [|done].
@@ -509,11 +528,11 @@ Section shr_rules.
       (λ post '-[a], λ mask π, length (pctx_get K a.1.2) = k ∧ post -[a] mask π).
   Proof.
     eapply tctx_incl_impl.
-    { apply (tctx_vplace_shr_change_gen E L p κ K _ _ +[] +[] -[] (λ _, True)
+    { apply (tctx_vplace_shr_change_q E L p κ K _ _ +[] +[] -[] (λ _, True)
         (λ y _, length y = k) True).
       - done.
       - apply lty_num_receipts_le_of_eq; fun_ext=> e. fun_ext=> mm. by rewrite /= Nat.mul_0_r.
-      - apply lty_wf_to_all=> s. apply lty_wfg_slice_to_array.
+      - intros ? ?. apply lty_wf_to_all=> s. apply lty_wfg_slice_to_array.
       - by iIntros.
       - intros xl y _ Hy _. split; [done|]. split; [done|]. by apply Forall_true.
       - by iIntros. }

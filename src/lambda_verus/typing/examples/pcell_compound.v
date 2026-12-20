@@ -40,12 +40,12 @@ Section pcell_compound.
   Definition pcell_compound_b : expr := (
     let: "p" := (Alloc #4 #4) in
     let: "seventeen" := MLit (VInt 17) in
-    "p" <-{MInt i32} "seventeen";;
+    pe_addr ((PEVal "p") .*{uninitₛ 4 4}) <-{MInt i32} "seventeen";;
     let: "pair" := PCellFromOwn ["p"] in
     Newlft;;                                                      (* β *)
-    let: "pp" := &ˢ ("pair" +ₗ #(struct_off PPL PPl 1)) in      (* &pair.1, at β *)
+    let: "pp" := &ˢ (pe_ptr ((PEAt "pair") .[struct_off PPL PPl 1])) in (* &pair.1, at β *)
     Newlft;;                                                      (* α *)
-    let: "r" := (Skip;; Skip;; &ˢ "pair") in                      (* &pair, at α *)
+    let: "r" := (Skip;; Skip;; &ˢ (pe_ptr (PEAt "pair"))) in      (* &pair, at α *)
     let: "pcell_ref" := ("r" +ₗ #(struct_off PPL PPl 0)) in      (* &r.0 *)
     let: "perm_ref" := ("r" +ₗ #(struct_off PPL PPl 1)) in       (* &r.1 *)
     let: "intref" := PCellBorrow ["pcell_ref"; "perm_ref"] in
@@ -63,13 +63,13 @@ Section pcell_compound.
         +[] (subst "return" k pcell_compound_b)
         (λ post '-[], λ mask π, post 17%Z mask π).
   Proof.
-    rewrite /pcell_compound_b. simpl_subst.
+    rewrite /pcell_compound_b. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
-      tyapply (type_new_bytes 4 4); [lia|by exists 2%nat|apply int_in_range_isize_small; lia|by apply Nat.Lcm0.mod_divide|]. iIntros (vp). simpl_subst.
+      tyapply (type_new_bytes 4 4); [lia|by exists 2%nat|apply int_in_range_isize_small; lia|by apply Nat.Lcm0.mod_divide|]. iIntros (vp). pe_simpl_subst.
       tyapply type_let.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (v17). simpl_subst.
+      iIntros (v17). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_incl_swap|]. eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
       tyapply type_seq.
@@ -78,22 +78,22 @@ Section pcell_compound.
       { solve_typing. } { reflexivity. }
       tyapply typed_body_tctx_incl. { apply tctx_oplace_to_own. }
       tylet (apply (type_pcell_from_own_instr 4 i32t)).
-      iIntros (vpair). simpl_subst.
+      iIntros (vpair). pe_simpl_subst.
       tyapply (type_newlft []). iIntros (β).
       (* the pair as the place of its fields *)
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_trans; [apply tctx_own_to_oplace|].
         apply (tctx_unfold_oplace_struct _ _ vpair 4 PPL PHole +[cellt; permt]). }
       (* &pair.1, at β *)
-      tylet (eapply (type_share_place_instr _ _ _ vpair (POwn 4 (GPField PPL false +[OfTy cellt] PHole +[]))
+      tylet (eapply (type_share_place_instr _ _ _ vpair (PLocal 4 (GPField PPL false +[OfTy cellt] PHole +[]))
           β (OfTy permt) permt (ShrBlocked (OfTy permt) β));
           [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
-      iIntros (vpp). simpl_subst.
+      iIntros (vpp). pe_simpl_subst.
       tyapply (type_newlft [β]). iIntros (α).
       (* &pair, at α: the pair becomes shared-blocked at α *)
       tyapply typed_body_tctx_incl. { apply tctx_incl_swap. }
       tyapply type_let.
-      { eapply (type_share_place_instr _ _ _ vpair (POwn 4 PHole) α
+      { eapply (type_share_place_instr _ _ _ vpair (PLocal 4 PHole) α
           (StructLty PPL +[OfTy cellt; ShrBlocked (OfTy permt) β]) (lty_fold (StructLty PPL +[OfTy cellt; ShrBlocked (OfTy permt) β]))
           (ShrBlocked (StructLty PPL +[OfTy cellt; ShrBlocked (OfTy permt) β]) α));
           [done| |simpl; solve_typing..].
@@ -101,25 +101,25 @@ Section pcell_compound.
       { solve_typing. }
       (* the transformer, without [β] (in [lty_size]) *)
       { rewrite /lty_size. reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { apply (copy_val_tctx_incl _ _ _ _ _ (Copy0:=shr_ty_copy α pairt)). }
       tylet (apply (type_shr_ty_field_instr α PPL +[] cellt +[permt])).
-      iIntros (vpc). simpl_subst.
+      iIntros (vpc). pe_simpl_subst.
       tylet (apply (type_shr_ty_field_instr α PPL +[cellt] permt +[])).
-      iIntros (vpt). simpl_subst.
+      iIntros (vpt). pe_simpl_subst.
       tyapply type_let.
       { apply (type_pcell_borrow_instr α i32t vpc vpt). solve_typing. }
       { solve_typing. } { reflexivity. }
-      iIntros (vi). simpl_subst.
+      iIntros (vi). pe_simpl_subst.
       tylet (apply (type_load_shr_ty_copy_instr α i32t); [apply _|solve_typing]).
-      iIntros (vx). simpl_subst.
+      iIntros (vx). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { apply tctx_incl_resolve_head. }
       (* end α: the pair is given back *)
       tyapply (type_endlft _ _ _ _ α).
       { solve_typing. }
       { apply unblock_tctx_cons_just.
-        apply (unblock_tctx_vplace_comp _ α (POwn _ PHole)
+        apply (unblock_tctx_vplace_comp _ α (PLocal _ PHole)
           (ShrBlocked (StructLty PPL +[OfTy cellt; ShrBlocked (OfTy permt) β]) α)
           (StructLty PPL +[OfTy cellt; ShrBlocked (OfTy permt) β])).
         { apply cunblk_shr. solve_lty_shrin. }

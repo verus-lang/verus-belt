@@ -42,7 +42,7 @@ Section pctx_retype.
       else prfn_bmask (pctx_rfn K x ζm q r) n π.
   Proof.
     intros Hn Hs Hk Hf. revert Hn Hf.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn' ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in x, ζm, q, n, r, r', Hs, Hk |- *;
       intros Hn Hf; simpl in Hn; try done.
@@ -329,7 +329,7 @@ Section pctx_retype.
     intros Hn Hs Hk Hok' Hpr Hpr' Hpm Hhl Hc. have Hl := hole_rcond_len _ _ _ _ _ Hc.
     destruct Hc as [Hc Hrp].
     revert Hn Hpm Hhl.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' bo n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn' ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in iv, Hsw, Htm, v, m, x, q, r, r', tπh, tπh', d, l, tπ,
       Hs, Hk, Hok', Hpr, Hpr', Hc, Hrp, Hl |- *;
@@ -400,7 +400,7 @@ Section pctx_retype.
       have [Hsw' _] := pctx_swf_c_retype K 𝔅' Hn.
       pose bs' := if pctx_in_region K then
         (match ob with Some fb => list_inserts (pctx_hole_offset K y0) fb bs | None => bs end) else bs.
-      have Ex : pctx_xset (pctx_retype (POwn n' K) 𝔅') (pctx_reset (POwn n' K) ((l', bs), y0) y) ob =
+      have Ex : pctx_xset (pctx_retype (GPOwn bo n' K) 𝔅') (pctx_reset (GPOwn bo n' K) ((l', bs), y0) y) ob =
           ((l', bs'), pctx_xset (pctx_retype K 𝔅') (pctx_reset K y0 y) ob).
       { rewrite /bs'. destruct ob; simpl;
           [by rewrite Nat.add_0_r pctx_in_region_retype // pctx_hole_offset_reset|by destruct (pctx_in_region K)]. }

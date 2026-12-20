@@ -1271,11 +1271,6 @@ Section own_ty_rules.
     (own_ty n ty).(ty_gho_own) x d g tid -∗ ⌜ty_vvalid ty x.1.1 x.2⌝.
   Proof. destruct d; [by iIntros|]. by iIntros "(_ & (_ & % & _) & _)". Qed.
 
-  (** A box has the alignment and the vtables of its pointee. *)
-  Lemma own_ty_gho_vptr_ok {𝔄} n (ty: type 𝔄) x d g tid :
-    (own_ty n ty).(ty_gho_own) x d g tid -∗ vptr_ok x.1.1 x.2.
-  Proof. destruct d; [by iIntros|]. by iIntros "(_ & (_ & _ & $) & _)". Qed.
-
   (** The bytes of a box are fancy bytes of its pointee. *)
   Lemma own_ty_fbytes_ok {𝔄} n (ty: type 𝔄) x d g tid :
     (own_ty n ty).(ty_gho_own) x d g tid -∗ ⌜syn_vfbytes_ok (bx_val x) (bx_fbs x)⌝.

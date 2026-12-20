@@ -1601,10 +1601,11 @@ Section share_comp.
     all: rewrite Hc /union_cnode; by iDestruct "H" as "[]".
   Qed.
 
-  (** The share of a compound place as a whole ([share_wp_b] with the address of the hole), at
-      a shared value related to the value of the place by [prfn_sval]: the depths and indices of
-      the nested unique borrows are those of their bodies. *)
-  Definition share_wp_u {𝔅 𝔄} (E: elctx) (L: llctx) (p: path) (K: pctx 𝔅 𝔄) (α: lft)
+  (** The share of a sized compound place as a whole (as [share_wp_b]: the pointer to the hole
+      for [b], its address otherwise, or for [t] the pair of either and its flag [aligned]), at a shared value related to the value of the place by
+      [prfn_sval]: the depths and indices of the nested unique borrows are those of their
+      bodies. *)
+  Definition share_wp_u {𝔅 𝔄} (t b: bool) (E: elctx) (L: llctx) (p: path) (K: pctx 𝔅 𝔄) (α: lft)
       (lt lt': lty 𝔅) (k: nat) : Prop :=
     ∀ tid x₀ ζm D v,
       eval_path p = Some v → lty_wf (pctx_plug K lt) →
@@ -1612,8 +1613,8 @@ Section share_comp.
       llctx_interp L -∗ ⧖D -∗ ⧗(S (S D)) -∗ ⧗k -∗ £k -∗ ⧗(lty_vnrc (pctx_plug K lt)) -∗
       vroot_own (pctx_plug K lt) (pctx_vrfn K x₀ ζm (lty_rfn lt (pctx_get K x₀) ζm (pctx_vpath K)))
         D tid v -∗
-      WP pctx_vexpr K p @ ⊤ ∖ ↑advN {{ w,
-        ⌜w = #(pctx_vloc K (lty_size lt) x₀)⌝ ∗ llctx_interp L ∗
+      WP pe_eval t b (pctx_place K (PEVal p)) @ ⊤ ∖ ↑advN {{ w,
+        ⌜w = pe_tres t false (pctx_vloc K (lty_size lt) x₀) PMThin⌝ ∗ llctx_interp L ∗
         (∃ y, ⌜prfn_sval (lty_rfn lt (pctx_get K x₀) ζm (pctx_vpath K)) y⌝ ∗
           tctx_elt_interp tid
             (MLitV (ptr_value (pctx_vloc K (lty_size lt) x₀) (syn_pmeta (pctx_get K x₀))) ◁ᵥ
@@ -1632,10 +1633,10 @@ Section share_comp.
       before the share gives a receipt (for the node below a unique borrow, [lty_num_receipts]) and a
       credit (for the inheritance of a leaf in [Owned 0] mode). *)
   Lemma type_share_vplace_noshr_ucomp {𝔅 𝔄} `{!Sized 𝔅} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
-      `{!PctxVRoot K} (lt: lty 𝔅) α :
+      `{!PctxVRoot K} (lt: lty 𝔅) α (t b: bool) :
     lty_leafb lt = false → lty_is_cpd lt → lty_ushrin lt → lty_shr_bor_ok E L α lt →
     lctx_lft_incl E L α (pctx_blft K) → lctx_lft_alive E L (pctx_lft K ⊓ α) →
-    share_wp_u E L p K α lt (ShrBlocked lt α) (lty_scnt lt).
+    share_wp_u t b E L p K α lt (ShrBlocked lt α) (lty_scnt lt).
   Proof.
     intros Hlb Hc Hs Hok Inclα Alv tid x₀ ζm D v Hp Hwf.
     have Hz : syn_sized 𝔅 by rename select (Sized _) into Hz'; exact Hz'.
@@ -1647,7 +1648,7 @@ Section share_comp.
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L #⧖ ⧗ ⧗s £s ⧗p Own".
     rewrite (syn_pmeta_sized _ sized). have Hdl: 1 ≤ pctx_dlev K by apply pctx_vroot_dlev.
     have ?: Closed [] (pctx_vexpr K p).
-    { apply pctx_vexpr_closed. by eapply eval_path_closed. }
+    { apply pctx_vexpr_closed; [exact (pctx_pclosed_of_wf _ _ Hwf)|by eapply eval_path_closed]. }
     iDestruct (lty_shr_bor_ok_cfacts with "L E") as "#Facts"; [done|].
     iDestruct (Inclα with "L E") as "#Inclα".
     iDestruct (Alv with "LCNT L E") as "#Alv".
@@ -1696,7 +1697,7 @@ Section share_comp.
     (* The address of the hole. *)
     iApply wp_fupd.
     iApply (wp_wand with "[P G']").
-    { iApply (wp_pctx_vbptrs _ K (lty_size lt) G' x₀ bss p True%I with "[G'] P"); [solve_ndisj|by eapply pctx_mok_of_wf|].
+    { iApply (wp_pctx_vbptrs_prog _ K (lty_size lt) G' x₀ bss p True%I t b with "[G'] P"); [solve_ndisj|by eapply pctx_mok_of_wf|].
       iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->". by iFrame. }
     iIntros (w) "(-> & _ & G' & P)".
     (* Share the contents of the hole. *)
@@ -1752,16 +1753,17 @@ Section share_comp.
       `{!PctxVRoot K} (lt: lty 𝔅) α :
     lty_leafb lt = false → lty_is_cpd lt → lty_shrok E L α lt →
     lctx_lft_incl E L α (pctx_blft K) → lctx_lft_alive E L (pctx_lft K ⊓ α) →
-    share_wp_b false E L p K α lt (lty_fold lt) (ShrBlocked lt α) (lty_scnt lt).
+    share_wp E L p K α lt (lty_fold lt) (ShrBlocked lt α) (lty_scnt lt).
   Proof.
-    intros Hlb Hc [Hs Hok] Inclα Alv tid x₀ ζm D v Hp Hwf.
+    intros Hlb Hc [Hs Hok] Inclα Alv t b tid x₀ ζm D v Hp Hwf.
     have Hz : syn_sized 𝔅 by rename select (Sized _) into Hz'; exact Hz'.
     have He : ∀ ℭ, 𝔅 = sliceₛ ℭ → syn_sized ℭ by intros ? ->; apply syn_sized_slice in Hz.
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L #⧖ ⧗ ⧗s £s ⧗p Own".
     iApply (wp_wand with "[-]").
-    { iApply (type_share_vplace_noshr_ucomp E L p K lt α Hlb Hc (lty_shrin_ushrin _ Hs) Hok Inclα Alv
+    { iApply (type_share_vplace_noshr_ucomp E L p K lt α t b Hlb Hc (lty_shrin_ushrin _ Hs) Hok Inclα Alv
         with "LFT LCNT TIME PROPH UNIQ E L ⧖ ⧗ ⧗s £s ⧗p Own"); done. }
-    iIntros (w) "($ & $ & (%y & %Hy & S) & $)".
+    iIntros (w) "(-> & $ & (%y & %Hy & S) & $)".
+    iSplitR; [iPureIntro; rewrite (syn_pmeta_sized _ sized); by destruct t, b|].
     by rewrite (lty_rfn_sval_exact lt Hs (or_introl Hz) He _ _ _ _ Hy).
   Qed.
 
@@ -1782,7 +1784,7 @@ Section share_comp.
     pctx_ltail K = true → syn_sized 𝔅 = false →
     pctx_ptrs K n x l -∗ ⌜loc_aligned (pctx_loc K n x l) (syn_align 𝔅)⌝.
   Proof.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH
       |𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' K IH r' px|𝔅 𝔄' l' K IH px|𝔅 𝔄' w K IH
       |𝔅 𝔄' n' ? ty K IH|𝔅 𝔄l UL tyl os i w K IH|𝔅 𝔄' ty κo κl K IH|Ba Aa ka Hka tya wa K IH] in x, l |- *;
       simpl; intros Ht Hs; try done;
@@ -1799,7 +1801,7 @@ Section share_comp.
     pctx_vptrs K n x -∗ ⌜loc_aligned (pctx_vloc K n x) (syn_align 𝔅)⌝.
   Proof.
     rename select (PctxVRoot K) into HR. intros Ht Hs.
-    destruct K as [| |𝔅 𝔄' n' K| |𝔅 𝔄' κ K|𝔅 𝔄' κ K|𝔅 𝔄' κ K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka];
+    destruct K as [| |𝔅 𝔄' ? n' K| |𝔅 𝔄' κ K|𝔅 𝔄' κ K|𝔅 𝔄' κ K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka];
       try done; simpl in *.
     - iIntros "(_ & Vp & P)". apply orb_prop in Ht as [Hf|Ht];
         [|by iApply (pctx_ptrs_ltail_aligned with "P")].
@@ -1857,7 +1859,7 @@ Section share_comp.
   Proof.
     rename select (PctxVRoot K) into HR. rename select (PctxNoShr K) into HN.
     rewrite /pctx_cfat /pctx_falign. destruct (pctx_uend K) eqn:Hu; [by left|]. intros Hv. right.
-    destruct K as [| |? ? n' K| |? ? κ K| | | | | | | | |]; try done; simpl in *.
+    destruct K as [| |? ? ? n' K| |? ? κ K| | | | | | | | |]; try done; simpl in *.
     - destruct (pctx_hfat_ltail K true HN Hu Hv) as [Hf|Ht]; by rewrite ?Hf ?Ht ?orb_true_r.
     - destruct K; try done; simpl in Hv;
         destruct (pctx_hfat_ltail _ true HN Hu Hv) as [Hf|Ht]; by rewrite /= ?Hf ?Ht ?orb_true_r.
@@ -1955,7 +1957,7 @@ Section share_comp.
   Lemma pctx_ptrs_ltail_vptr {𝔅 𝔄} (K: pctx 𝔅 𝔄) n x l :
     pctx_ltail K = true → pctx_ptrs K n x l -∗ vptr_ok (pctx_loc K n x l) (pctx_get K x).
   Proof.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH
       |𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' K IH r' px|𝔅 𝔄' l' K IH px|𝔅 𝔄' w K IH
       |𝔅 𝔄' n' ? ty K IH|𝔅 𝔄l UL tyl os i w K IH|𝔅 𝔄' ty κo κl K IH|Ba Aa ka Hka tya wa K IH] in x, l |- *;
       simpl; intros Ht; try done;
@@ -1972,7 +1974,7 @@ Section share_comp.
   Proof.
     rename select (PctxVRoot K) into HR. rename select (PctxNoShr K) into HN.
     iIntros (Ht) "P". iDestruct (pctx_vbptrs_vptrs with "P") as "P". revert Ht.
-    destruct K as [| |𝔅 𝔄' n' K| |𝔅 𝔄' κ K|𝔅 𝔄' κ K|𝔅 𝔄' κ K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka];
+    destruct K as [| |𝔅 𝔄' ? n' K| |𝔅 𝔄' κ K|𝔅 𝔄' κ K|𝔅 𝔄' κ K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka];
       try done; simpl in *; intros Ht.
     - iDestruct "P" as "(%Hv & #Vp & P)". apply orb_prop in Ht as [Hf|Ht];
         [by iApply (vptr_ok_fat K true)|by iApply (pctx_ptrs_ltail_vptr with "P")].
@@ -2240,7 +2242,7 @@ Section share_comp.
     lctx_lft_incl E L α (pctx_blft K) → lctx_lft_alive E L (pctx_lft K ⊓ α) →
     share_wp E L p K α lt (lty_fold lt) (ShrBlocked lt α) (lty_scnt lt).
   Proof.
-    intros Hal Hhn Hsh Hnz [Hs Hok] Inclα Alv b tid x₀ ζm D v Hp Hwf.
+    intros Hal Hhn Hsh Hnz [Hs Hok] Inclα Alv t b tid x₀ ζm D v Hp Hwf.
     have Hsz : Sized 𝔅 by done.
     have Hsb : lty_sshapeb lt = true by apply lty_sshapeb_sshape.
     have Hn : lty_ofty lt = false by destruct lt.
@@ -2323,7 +2325,7 @@ Section share_comp.
     (* The pointer to the hole. *)
     iApply wp_fupd.
     iApply (wp_wand with "[P G']").
-    { iApply (wp_pctx_vbb _ K (lty_size lt) G' x₀ bss p True%I b with "[G'] P"); [solve_ndisj|by intros _|by eapply pctx_mok_of_wf|].
+    { iApply (wp_pctx_vbb _ K (lty_size lt) G' x₀ bss p True%I t b with "[G'] P"); [solve_ndisj|by intros _|by eapply pctx_mok_of_wf|].
       iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->". by iFrame. }
     iIntros (w) "(-> & _ & G' & P)".
     (* Share the contents of the hole. *)
@@ -2436,7 +2438,7 @@ Section share_comp.
       (lty_fold (GStructLty SL true (lb h++ +[lt]))) (ShrBlocked (GStructLty SL true (lb h++ +[lt])) α)
       (lty_scnt (GStructLty SL true (lb h++ +[lt]))).
   Proof.
-    intros Hal Hhn [Hs Hok] Inclα Alv b tid x₀ ζm D v Hp Hwf.
+    intros Hal Hhn [Hs Hok] Inclα Alv t b tid x₀ ζm D v Hp Hwf.
     have Hs' := Hs. apply lty_shrin_struct in Hs' as [Ht Hsf].
     apply ltys_shrinb_app in Hsf as [Hsb [Hst _]]. destruct (ltys_tshrin_app lb lt Ht) as (Hnz & Hsh & Hnzt).
     have Hsz : Sized 𝔅 by done.
@@ -2517,7 +2519,7 @@ Section share_comp.
     (* The pointer to the hole. *)
     iApply wp_fupd.
     iApply (wp_wand with "[P G']").
-    { iApply (wp_pctx_vbb _ K (lty_size ls) G' x₀ bss p True%I b with "[G'] P"); [solve_ndisj|by intros _|by eapply pctx_mok_of_wf|].
+    { iApply (wp_pctx_vbb _ K (lty_size ls) G' x₀ bss p True%I t b with "[G'] P"); [solve_ndisj|by intros _|by eapply pctx_mok_of_wf|].
       iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->". by iFrame. }
     iIntros (w) "(-> & _ & G' & P)".
     (* Share the contents of the hole. *)
@@ -2586,7 +2588,7 @@ Section share_comp.
     lctx_lft_incl E L α β → lctx_lft_alive E L (pctx_lft K) →
     share_wp E L p K α (ShrBlocked lt β) (lty_fold lt) (ShrBlocked lt β) 0.
   Proof.
-    intros Hn Hs Hpt Hcf Inclα Alv b tid x₀ ζm D v Hp Hwf.
+    intros Hn Hs Hpt Hcf Inclα Alv t b tid x₀ ζm D v Hp Hwf.
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L #⧖ ⧗ _ _ ⧗p Own".
     have Hdl: 1 ≤ pctx_dlev K by apply pctx_vroot_dlev.
     have ?: Closed [] p by eapply eval_path_closed.
@@ -2616,7 +2618,7 @@ Section share_comp.
     iDestruct "V" as (y' fbs Hy' Hfb) "[#V' #Z']".
     have ? := lty_rfn_sval_exact_u lt Hs Hz He _ _ _ _ Hy'. subst y'.
     iApply wp_fupd. iApply (wp_wand with "[P G']").
-    { iApply (wp_pctx_vbb _ K (lty_size (ShrBlocked lt β)) G' x₀ bss p True%I b with "[G'] P");
+    { iApply (wp_pctx_vbb _ K (lty_size (ShrBlocked lt β)) G' x₀ bss p True%I t b with "[G'] P");
         [solve_ndisj|by intros _|by eapply pctx_mok_of_wf|].
       iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->". by iFrame. }
     iIntros (w) "(-> & _ & G' & P)".
@@ -2652,16 +2654,16 @@ Section share_comp.
       (its body, [vroot_bacc_cpd]): from its shared view, at its folded type, at the shared value
       that its node keeps ([prfn_sval] of its refinement); the place does not change. *)
   Lemma type_share_vplace_noshr_shrblk_ucpd {𝔅 𝔄} `{!Sized 𝔅} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
-      `{!PctxVRoot K} (lt: lty 𝔅) β α :
+      `{!PctxVRoot K} (lt: lty 𝔅) β α (t b: bool) :
     lty_ofty lt = false → lctx_lft_incl E L α β →
     lctx_lft_alive E L (pctx_lft K) →
-    share_wp_u E L p K α (ShrBlocked lt β) (ShrBlocked lt β) 0.
+    share_wp_u t b E L p K α (ShrBlocked lt β) (ShrBlocked lt β) 0.
   Proof.
     intros Hn Inclα Alv tid x₀ ζm D v Hp Hwf.
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L #⧖ ⧗ _ _ ⧗p Own".
     rewrite (syn_pmeta_sized (pctx_get K x₀) sized). have Hdl: 1 ≤ pctx_dlev K by apply pctx_vroot_dlev.
     have ?: Closed [] (pctx_vexpr K p).
-    { apply pctx_vexpr_closed. by eapply eval_path_closed. }
+    { apply pctx_vexpr_closed; [exact (pctx_pclosed_of_wf _ _ Hwf)|by eapply eval_path_closed]. }
     iDestruct (Inclα with "L E") as "#Inclα".
     iDestruct (Alv with "LCNT L E") as "#Alv".
     iMod (share_wp_credits with "TIME ⧗ ⧖") as "[£ #⧖S]"; [solve_ndisj|].
@@ -2680,7 +2682,7 @@ Section share_comp.
     iEval (rewrite /= Hn /=) in "H". iDestruct "H" as "(#Fa & #V & Inh)".
     iDestruct "V" as (y' fbs Hy' Hfb) "[#V' #Z']".
     iApply wp_fupd. iApply (wp_wand with "[P G']").
-    { iApply (wp_pctx_vbptrs _ K (lty_size (ShrBlocked lt β)) G' x₀ bss p True%I with "[G'] P"); [solve_ndisj|by eapply pctx_mok_of_wf|].
+    { iApply (wp_pctx_vbptrs_prog _ K (lty_size (ShrBlocked lt β)) G' x₀ bss p True%I t b with "[G'] P"); [solve_ndisj|by eapply pctx_mok_of_wf|].
       iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->". by iFrame. }
     iIntros (w) "(-> & _ & G' & P)".
     iMod ("Cl" $! (ShrBlocked lt β) (lty_rfn lt y ζm (pctx_vpath K)) dh gh D tπ
@@ -2713,16 +2715,17 @@ Section share_comp.
       `{!PctxVRoot K} (lt: lty 𝔅) β α :
     lty_ofty lt = false → lty_shrin lt → lctx_lft_incl E L α β →
     lctx_lft_alive E L (pctx_lft K) →
-    share_wp_b false E L p K α (ShrBlocked lt β) (lty_fold lt) (ShrBlocked lt β) 0.
+    share_wp E L p K α (ShrBlocked lt β) (lty_fold lt) (ShrBlocked lt β) 0.
   Proof.
-    intros Hn Hs Inclα Alv tid x₀ ζm D v Hp Hwf.
+    intros Hn Hs Inclα Alv t b tid x₀ ζm D v Hp Hwf.
     have Hz : syn_sized 𝔅 by rename select (Sized _) into Hz'; exact Hz'.
     have He : ∀ ℭ, 𝔅 = sliceₛ ℭ → syn_sized ℭ by intros ? ->; apply syn_sized_slice in Hz.
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L #⧖ ⧗ ⧗s £s ⧗p Own".
     iApply (wp_wand with "[-]").
-    { iApply (type_share_vplace_noshr_shrblk_ucpd E L p K lt β α Hn Inclα Alv
+    { iApply (type_share_vplace_noshr_shrblk_ucpd E L p K lt β α t b Hn Inclα Alv
         with "LFT LCNT TIME PROPH UNIQ E L ⧖ ⧗ ⧗s £s ⧗p Own"); done. }
-    iIntros (w) "($ & $ & (%y & %Hy & S) & $)". simpl in Hy.
+    iIntros (w) "(-> & $ & (%y & %Hy & S) & $)". simpl in Hy.
+    iSplitR; [iPureIntro; rewrite (syn_pmeta_sized _ sized); by destruct t, b|].
     by rewrite (lty_rfn_sval_exact lt Hs (or_introl Hz) He _ _ _ _ Hy).
   Qed.
 
@@ -2776,15 +2779,17 @@ Section share_comp.
   Proof.
     intros Hsc Inclα Alv. destruct Hsc as [𝔅 HS K lt Hlb Hc Hs Hok|𝔅 K lt Hal Hhn Hsh Hnz Hok|
       𝔄lb 𝔅 SL K lb lt Hal Hhn Hok].
-    - have Hu := type_share_vplace_noshr_ucomp E L p K lt α Hlb Hc Hs Hok Inclα Alv.
+    - have Hu := type_share_vplace_noshr_ucomp E L p K lt α false true Hlb Hc Hs Hok Inclα Alv.
       intros tid post mask iκs [x []]. iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [T _] Obs".
       destruct x as [x₀ ζm]. iDestruct "T" as (v Hp) "T". iEval (rewrite vplace_own_open) in "T".
       iDestruct "T" as (Hwf D) "(#⧖ & ⧗p & Own)".
-      have ?: Closed [] (&ˢ (pctx_vptr K p))%E by eapply share_vptr_closed.
+      have ?: Closed [] (&ˢ (pctx_vptr K p))%E
+        by eapply share_vptr_closed; [exact (pctx_pclosed_of_wf _ _ Hwf)|done].
       iApply (wp_skips with "TIME ⧖"); [solve_ndisj|].
       iIntros "⧗k £k". rewrite /share.
       iApply (wp_cumulative_time_receipt_linear with "TIME ⧖"); [solve_ndisj|]. iIntros "⧗".
-      rewrite pctx_vptr_sized. wp_bind (pctx_vexpr K p).
+      change (pctx_vptr K p) with (pe_eval false true (pctx_place K (PEVal p))).
+      wp_bind (pe_eval false true _).
       iApply (wp_wand with "[L ⧗ ⧗k £k ⧗p Own]").
       { iApply (Hu with "LFT LCNT TIME PROPH UNIQ E L ⧖ ⧗ ⧗k £k ⧗p Own"); done. }
       iIntros (w) "(-> & L & (%y & %Hy & W) & P)". wp_pure _.
@@ -2803,14 +2808,14 @@ Section share_comp.
   (** The share of a sized hole at a shared value ([share_wp_u]) in an evaluation context [Kc],
       whose program continues with the address of the hole (as [type_share_ctx_instr]). *)
   Lemma type_share_ctx_u_instr {𝔅 𝔄 𝔄l 𝔅l} `{!Sized 𝔅} E L I p (K: pctx 𝔅 𝔄) `{!PctxVRoot K} α
-      (lt lt': lty 𝔅) k (T: tctx 𝔄l) (Kc: list ectx_item) (T': val → tctx 𝔅l) tr :
-    share_wp_u E L p K α lt lt' k →
-    Closed [] (fill Kc (pctx_vexpr K p)) →
+      (lt lt': lty 𝔅) k (T: tctx 𝔄l) (Kc: list ectx_item) (t: bool) (T': val → tctx 𝔅l) tr :
+    share_wp_u t false E L p K α lt lt' k →
+    Closed [] (fill Kc (pe_eval t false (pctx_place K (PEVal p)))) →
     (∀ l pm, pm_kind pm = syn_kind 𝔅 →
       typed_instr E L I (MLitV (ptr_value l pm) ◁ᵥ &shr{α} (lty_fold lt) +:: p ◁ₗ pctx_plug K lt' +:: T)
-        (fill Kc #l) T' tr) →
+        (fill Kc (pe_tres t false l PMThin)) T' tr) →
     typed_instr E L I (p ◁ₗ pctx_plug K lt +:: T)
-      (skips (S k) (fill Kc (pctx_vexpr K p))) T'
+      (skips (S k) (fill Kc (pe_eval t false (pctx_place K (PEVal p))))) T'
       (λ post '(x -:: xl), λ mask π,
         ∀ y, prfn_sval (lty_rfn lt (pctx_get K x.1) x.2 (pctx_vpath K)) y →
           tr post ((pctx_vloc K (lty_size lt) x.1, y) -:: x -:: xl) mask π).
@@ -3237,7 +3242,7 @@ Section cunblk.
   Proof.
     intros Hcu [Ho|(Hne & Hs & Hc & Hlt & Alv)] Un; [|by apply unblock_tctx_vplace_comp_deep].
     rename select (PctxVRoot K) into HR.
-    destruct K as [| |𝔅' 𝔄' n K0| | | | | | | | | | |]; try done; try (exfalso; exact HR).
+    destruct K as [| |𝔅' 𝔄' ? n K0| | | | | | | | | | |]; try done; try (exfalso; exact HR).
     have ? : PctxOwnedPath K0 := Ho. by apply (unblock_tctx_oplace_comp p n α K0).
   Qed.
   (** Unblocking a shared-blocked compound place in [Owned] mode (in a place rooted at a value,

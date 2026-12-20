@@ -129,6 +129,10 @@ Section sp_mutex.
   Local Notation gelt := (ghost_ty gmx).
   Local Notation gz := (ghost_ty gint).
 
+  (** The referent of the box [b]: uninitialized, then the guard. *)
+  Local Notation b_un := ((PEVal "b") .*{uninit_lmₛ (ulm_sz 0 1)}).
+  Local Notation b_gd := ((PEVal "b") .*{ghostₛ (positiveₛ * MXₛ)}).
+
   (** A tracked integer (its ghost type has no ownership). *)
   Lemma tracked_gint_new E L I (c : Z) :
     typed_instr E L I +[] GhostOp (λ v, +[v ◁ᵥ trk]) (λ post '-[], post -[c]).
@@ -166,18 +170,18 @@ Section sp_mutex.
     let: "pm" := GhostOp in                 (* ghost: Locked *)
     let: "pg" := GhostOp in                 (* ghost: Held 0 *)
     let: "h" := GhostOp in                  (* h = SP_Split(r, pm, pg) *)
-    "b" <-{zst_mty} "h";;                 (* *b = h *)
+    pe_addr b_un <-{zst_mty} "h";;         (* *b = h *)
     Newlft;;                                (* κ *)
-    let: "q" := &ᵘ "b" in                (* q: &'κ mut guard *)
+    let: "q" := &ᵘ (pe_ptr b_gd) in       (* q: &'κ mut guard *)
     let: "lent" := GhostOp in               (* ghost: HeldOut *)
     let: "s" := GhostOp in                  (* ghost: 0 *)
     let: "m" := GhostRet ["q"] in           (* m = SP_BorrowMut(q, lent, s) *)
     let: "t7" := GhostOp in                 (* tracked: 7 *)
     Skip;;                                  (* m as a place *)
-    "m" <-{zst_mty} "t7";;               (* *m = 7 *)
+    pe_addr ((PEVal "m") .*{trackedₛ (intₛ i32)}) <-{zst_mty} "t7";;  (* *m = 7 *)
     Skip;;                                  (* resolve m *)
     Endlft;;                                (* end κ: unblock *b *)
-    let: "h" := !ᵐ{zst_mty} "b" in       (* move the guard out of b *)
+    let: "h" := !ᵐ{zst_mty} (pe_addr b_gd) in  (* move the guard out of b *)
     (#☠;; delete [ #0; #1; "b"]);;           (* drop b *)
     let: "r" := GhostOp in                  (* r = SP_Join(r, h) *)
     let: "ul" := GhostOp in                 (* ghost: Unlocked 7 *)
@@ -200,34 +204,34 @@ Section sp_mutex.
         (subst "return" k (subst "b" vb sp_mutex_b))
         (λ post '-[_], λ mask π, post 7%Z mask π).
   Proof using MXG.
-    (* [GhostOp] is unfolded, so that [simpl_subst] can reflect the body *)
-    rewrite /sp_mutex_b /GhostOp. simpl_subst.
+    (* [GhostOp] is unfolded, so that [pe_simpl_subst] can reflect the body *)
+    rewrite /sp_mutex_b /GhostOp. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let. { apply (ghost_constant _ _ _ gmx (Unlocked 0)). }
       { solve_typing. } { reflexivity. }
-      iIntros (vu0). simpl_subst.
+      iIntros (vu0). pe_simpl_subst.
       tyapply type_let. { apply (tracked_gint_new _ _ _ 0). }
       { solve_typing. } { reflexivity. }
-      iIntros (vs0). simpl_subst.
+      iIntros (vs0). pe_simpl_subst.
       tyapply type_let. { apply (typed_sp_alloc mutex_const gint () vu0 vs0 gmx). }
       { solve_typing. } { reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* lock *)
       tyapply type_let. { apply (ghost_constant _ _ _ gmx (vsp_op Locked (Held 0))). }
       { solve_typing. } { reflexivity. }
-      iIntros (vlk). simpl_subst.
+      iIntros (vlk). pe_simpl_subst.
       tyapply type_let. { apply (typed_sp_update mutex_const gint vr vlk gmx). }
       { solve_typing. } { reflexivity. }
-      iIntros (vr1). simpl_subst.
+      iIntros (vr1). pe_simpl_subst.
       tyapply type_let. { apply (ghost_constant _ _ _ gmx Locked). }
       { solve_typing. } { reflexivity. }
-      iIntros (vpm). simpl_subst.
+      iIntros (vpm). pe_simpl_subst.
       tyapply type_let. { apply (ghost_constant _ _ _ gmx (Held 0)). }
       { solve_typing. } { reflexivity. }
-      iIntros (vpg). simpl_subst.
+      iIntros (vpg). pe_simpl_subst.
       tyapply type_let. { apply (typed_sp_split mutex_const gint vr1 vpm vpg gmx). }
       { solve_typing. } { reflexivity. }
-      iIntros (vh). simpl_subst.
+      iIntros (vh). pe_simpl_subst.
       (* *b = h, through b as an owned place *)
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _]). apply tctx_own_to_oplace. }
@@ -240,26 +244,26 @@ Section sp_mutex.
       tyapply type_let.
       { apply (type_borrow_place_instr _ _ _ vb (POwn 0 PHole) κ srt); [done|solve_typing..]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vq). simpl_subst.
+      iIntros (vq). pe_simpl_subst.
       (* m = q.deref_mut() *)
       tyapply type_let. { apply (ghost_constant _ _ _ gmx HeldOut). }
       { solve_typing. } { reflexivity. }
-      iIntros (vlent). simpl_subst.
+      iIntros (vlent). pe_simpl_subst.
       tyapply type_let. { apply (ghost_constant _ _ _ gint 0%Z). }
       { solve_typing. } { reflexivity. }
-      iIntros (vs). simpl_subst.
+      iIntros (vs). pe_simpl_subst.
       tylet (apply (typed_sp_borrow_mut mutex_const gint () Held Held κ vq vlent vs gmx);
           [done|solve_typing]).
-      iIntros (vm). simpl_subst.
+      iIntros (vm). pe_simpl_subst.
       (* *m = 7, through m as a place; resolve m *)
       tyapply type_let. { apply (tracked_gint_new _ _ _ 7). }
       { solve_typing. } { reflexivity. }
-      iIntros (vt7). simpl_subst.
+      iIntros (vt7). pe_simpl_subst.
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vm κ trk). }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
       { eapply (type_write_place_instr _ _ _ vm vt7 (PUniq κ PHole) (OfTy trk) trk);
-          [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
+          [by apply pctx_wty_same|apply resolve_just|solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_vplace_to_uniq. }
@@ -274,35 +278,35 @@ Section sp_mutex.
       (* move the guard out of b; drop b *)
       tyapply type_let. { apply (type_move_place_instr _ _ _ vb (POwn 0 PHole) srt); solve_typing. }
       { solve_typing. } { reflexivity. }
-      iIntros (vh2). simpl_subst.
+      iIntros (vh2). pe_simpl_subst.
       tyseq (apply (type_drop_oplace_instr _ _ _ vb 0 0 (Moved srt) (const (const True)));
           [done|done|done|done|apply lty_resolve_just]).
       (* unlock *)
       tyapply type_let. { apply (typed_sp_join mutex_const gint vr1 vh2). }
       { solve_typing. } { reflexivity. }
-      iIntros (vr2). simpl_subst.
+      iIntros (vr2). pe_simpl_subst.
       tyapply type_let. { apply (ghost_constant _ _ _ gmx (Unlocked 7)). }
       { solve_typing. } { reflexivity. }
-      iIntros (vul). simpl_subst.
+      iIntros (vul). pe_simpl_subst.
       tyapply type_let. { apply (typed_sp_update mutex_const gint vr2 vul gmx). }
       { solve_typing. } { reflexivity. }
-      iIntros (vr3). simpl_subst.
+      iIntros (vr3). pe_simpl_subst.
       (* lock again, and take the stored value *)
       tyapply type_let. { apply (ghost_constant _ _ _ gmx (vsp_op Locked (Held 7))). }
       { solve_typing. } { reflexivity. }
-      iIntros (vlk2). simpl_subst.
+      iIntros (vlk2). pe_simpl_subst.
       tyapply type_let. { apply (typed_sp_update mutex_const gint vr3 vlk2 gmx). }
       { solve_typing. } { reflexivity. }
-      iIntros (vr4). simpl_subst.
+      iIntros (vr4). pe_simpl_subst.
       tyapply type_let. { apply (ghost_constant _ _ _ gmx (vsp_op Locked HeldOut)). }
       { solve_typing. } { reflexivity. }
-      iIntros (vlo). simpl_subst.
+      iIntros (vlo). pe_simpl_subst.
       tyapply type_let. { apply (ghost_constant _ _ _ gint 7%Z). }
       { solve_typing. } { reflexivity. }
-      iIntros (vs7). simpl_subst.
+      iIntros (vs7). pe_simpl_subst.
       tyapply type_let. { apply (typed_sp_withdraw mutex_const gint () vr4 vlo vs7 gmx). }
       { solve_typing. } { reflexivity. }
-      iIntros (vw). simpl_subst.
+      iIntros (vw). pe_simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr vr4 srt). apply resolve_just. }
       { solve_typing. } { reflexivity. }
       ty_jump_ret.

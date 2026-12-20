@@ -37,14 +37,18 @@ Section tail_box.
   Notation Kd2 := (GPField S_head true +[OfTy usizet]
     (Kidx bi32t (ConstLength 2) inhabitant (POwn 4 PHole)) +[]).
 
+  (** The place [( *s).data[2]]: the pointee of the box at the index [2] of the tail of the
+      referent of [s] (the first element of [( *s).data[2..]]). *)
+  Notation d2 s := ((PEElem (PESubL (ConstLength 1) (PESubR (ConstLength 2) (syn_bsize (boxₛ i32ₛ))
+    ((PEVal s) .*{Bₛ} .[B_data_off; MKLen])))) .*{i32ₛ}).
+
   Lemma Kd2_vexpr α (vs: val) :
-    pctx_vexpr (pctx_app (PUniq α PHole) Kd2) vs =
-      Load Na1Ord MPtr ((Proj 0 vs +ₗ #B_data_off) +ₗ #(2 * syn_bsize (boxₛ i32ₛ))%nat)%E.
-  Proof. rewrite /= B_goffs_data /=. done. Qed.
+    pctx_vexpr (pctx_app (PUniq α PHole) Kd2) vs = pe_addr (d2 vs).
+  Proof. by rewrite /pctx_vexpr /= B_goffs_data. Qed.
 
   Lemma write_uniq_tail_box ϝ α I (vs vv: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vs ◁ₗ{α} OfTy B_ty; vv ◁ᵥ i32t]
-      (skips 160 (Load Na1Ord MPtr ((Proj 0 vs +ₗ #B_data_off) +ₗ #(2 * syn_bsize (boxₛ i32ₛ))%nat) <-{MInt i32} vv)%E)
+      (skips 160 (pe_addr (d2 vs) <-{MInt i32} vv)%E)
       (λ _, +[vs ◁ₗ{α} OfTy B_ty])
       (λ post '-[x; v], λ mask π, 2 < length (plast (uniq_bor_current (𝔄:=Bₛ) x.1)) ∧
         ∀ fb, syn_vfbytes_ok v fb →
@@ -56,7 +60,7 @@ Section tail_box.
   Proof.
     eapply typed_instr_tr_eq.
     { eapply (type_write_proj_instr _ _ _ vs vv (PUniq α PHole) [PjField 1; PjConstIndex 2; PjDeref] B_ty);
-        [solve_proj_unf|cbn [pctx_app]; apply _|apply resolve_just|solve_typing|solve_proj_skips; by rewrite -(Kd2_vexpr α)|simpl; lia]. }
+        [solve_proj_unf|cbn [pctx_app]; apply _|apply resolve_just|solve_typing|solve_proj_skips; by rewrite pe_addr_proj_place (Kd2_vexpr α)|simpl; lia]. }
     intros post [[[[[[[l [n [xs []]]] ξ] d] g'] idx] ζm] [v []]] mask π [Hi Hp]. simpl in *.
     rewrite /plast /= in Hi Hp. split; [split; [lia|done]|]. intros _ fb [Hfb _] ? ->.
     destruct xs as [|x0 [|x1 [|[[l2 bs2] y2] xs]]]; simpl in Hi; [lia..|].

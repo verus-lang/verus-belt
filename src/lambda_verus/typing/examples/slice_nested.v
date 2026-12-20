@@ -49,9 +49,13 @@ Section slice_nested.
     (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty i32t) (ConstLength 1))
     (VariableLength (of_val vj)))))).
 
-  Lemma Kij_vexpr (vx vi vj: val) :
-    pctx_vexpr (Kij vi vj) vx = (vx +ₗ vi * #(syn_bsize Aₛ) +ₗ vj * #(syn_bsize i32ₛ))%E.
-  Proof. by rewrite /= !eval_path_of_val. Qed.
+  (** The place [x[i][j]] of the box [x]: the element [j] of the element [i] of its referent. *)
+  Notation xij x i j := (PEElem (PESubL (ConstLength 1) (PESubR (VariableLength j) (syn_bsize i32ₛ)
+    (PEUnsize 3 (PEElem (PESubL (ConstLength 1) (PESubR (VariableLength i) (syn_bsize Aₛ)
+      (PEUnsize 4 ((PEVal x) .*{AAₛ}))))))))).
+
+  Lemma Kij_vexpr (vx vi vj: val) : pctx_vexpr (Kij vi vj) vx = pe_addr (xij vx vi vj).
+  Proof. done. Qed.
 
   (** The model of a [[[i32; 3]; 4]] as a list of lists. *)
   Local Definition a2l (a: ~~AAₛ) : list (list Z) := array_to_list <$> array_to_list a.
@@ -69,8 +73,8 @@ Section slice_nested.
   Definition replace_at2 : expr := (
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;               (* x[i] as a slice place *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;               (* its element j *)
-    let: "r" := !ᶜ{MInt i32} ("x" +ₗ "i" * #(syn_bsize Aₛ) +ₗ "j" * #(syn_bsize i32ₛ)) in
-    ("x" +ₗ "i" * #(syn_bsize Aₛ) +ₗ "j" * #(syn_bsize i32ₛ)) <-{MInt i32} "v";;
+    let: "r" := !ᶜ{MInt i32} (pe_addr (xij "x" "i" "j")) in
+    pe_addr (xij "x" "i" "j") <-{MInt i32} "v";;
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;               (* fold x[i] back *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;               (* fold x back *)
     jump: "return" ["x"; "r"])%E.
@@ -88,7 +92,7 @@ Section slice_nested.
           (∀ a' fb, a2l a' = <[Z.to_nat i := <[Z.to_nat j := v]> (a2l a !!! Z.to_nat i)]> (a2l a) →
             post -[((l, fb), a'); a2l a !!! Z.to_nat i !!! Z.to_nat j] mask π))%type).
   Proof.
-    rewrite /replace_at2. simpl_subst.
+    rewrite /replace_at2. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* x as an owned place; its element i, as a slice; its element j *)
       tyapply typed_body_tctx_incl.
@@ -109,14 +113,14 @@ Section slice_nested.
           [done|solve_typing]).
       tyseq (apply (type_vplace_asslice_subslice_to_array_instr _ _ _ vx 3 (POwn 48 (Ko vi PHole)) (Ki2 vj) i32t 1);
           [done|solve_typing]).
-      simpl.
+      cbn [pctx_plug happ].
       (* let r = x[i][j] *)
       tyapply type_let.
       { rewrite -Kij_vexpr.
         apply (type_read_place_instr _ _ _ vx (Kij vi vj) (OfTy i32t) i32t static);
           [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* x[i][j] = v *)
       tyapply type_seq.
       { rewrite -Kij_vexpr.
@@ -169,9 +173,12 @@ Section slice_nested.
     (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty i32t) (ConstLength 1))
     (VariableLength (of_val vi)))))).
 
-  Lemma Kbi_vexpr (vs vi: val) :
-    pctx_vexpr (Kbi vi) vs = (vs +ₗ #(struct_off SL Sl 1) +ₗ vi * #(syn_bsize i32ₛ))%E.
-  Proof. by rewrite /= !eval_path_of_val. Qed.
+  (** The place [s.b[i]] of the box [s]. *)
+  Notation sbi s i := (PEElem (PESubL (ConstLength 1) (PESubR (VariableLength i) (syn_bsize i32ₛ)
+    (PEUnsize 3 ((PEVal s) .*{Sₛ} .[struct_off SL Sl 1]))))).
+
+  Lemma Kbi_vexpr (vs vi: val) : pctx_vexpr (Kbi vi) vs = pe_addr (sbi vs vi).
+  Proof. done. Qed.
 
   (*
   ```
@@ -180,9 +187,9 @@ Section slice_nested.
   ```
   *)
   Definition set_at : expr := (
-    let: "a" := !ᶜ{MInt i32} ("s" +ₗ #(struct_off SL Sl 0)) in                    (* s.a *)
+    let: "a" := !ᶜ{MInt i32} (pe_addr ((PEVal "s") .*{Sₛ} .[struct_off SL Sl 0])) in                    (* s.a *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;               (* s.b as a slice; s.b[i] *)
-    ("s" +ₗ #(struct_off SL Sl 1) +ₗ "i" * #(syn_bsize i32ₛ)) <-{MInt i32} "a";;   (* s.b[i] = a *)
+    pe_addr (sbi "s" "i") <-{MInt i32} "a";;   (* s.b[i] = a *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;               (* fold s.b back *)
     jump: "return" ["s"])%E.
 
@@ -196,7 +203,7 @@ Section slice_nested.
         (λ post '-[((l, _), -[a; b]); i], λ mask π, ((i < 3)%Z ∧ ∀ fb,
           post ((l, fb), -[a; parray_set 3 b (<[Z.to_nat i := a]> (array_to_list b))]) mask π)%type).
   Proof.
-    rewrite /set_at. simpl_subst.
+    rewrite /set_at. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* s as an owned place, the struct unfolded *)
       tyapply typed_body_tctx_incl.
@@ -206,7 +213,7 @@ Section slice_nested.
       (* s.a *)
       tylet (apply (type_read_place_instr _ _ _ vs (POwn 16 (PField SL +[] PHole +[OfTy At]))
           (OfTy i32t) i32t static); [by constructor|apply _|solve_typing|solve_typing]).
-      iIntros (va). simpl_subst.
+      iIntros (va). pe_simpl_subst.
       (* s.b as a slice; its element i *)
       tyseq (apply (type_unfold_vplace_asslice_instr _ _ _ vs 3 (POwn 16 (Kb PHole)) i32t);
           solve_typing).
@@ -263,10 +270,13 @@ Section slice_nested.
     (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty i32t) (ConstLength 1))
     (VariableLength (of_val vj))))))).
 
-  Lemma Kbij_vexpr (vx vi vj: val) :
-    pctx_vexpr (Kbij vi vj) vx =
-      (Load Na1Ord MPtr (vx +ₗ vi * #(syn_bsize (boxₛ Aₛ))) +ₗ vj * #(syn_bsize i32ₛ))%E.
-  Proof. by rewrite /= !eval_path_of_val. Qed.
+  (** The place [x[i][j]] of the box [x]: the element [j] of the referent of the box [x[i]]. *)
+  Notation bij x i j := (PEElem (PESubL (ConstLength 1) (PESubR (VariableLength j) (syn_bsize i32ₛ)
+    (PEUnsize 3 ((PEElem (PESubL (ConstLength 1) (PESubR (VariableLength i) (syn_bsize (boxₛ Aₛ))
+      (PEUnsize 2 ((PEVal x) .*{BAₛ}))))) .*{Aₛ}))))).
+
+  Lemma Kbij_vexpr (vx vi vj: val) : pctx_vexpr (Kbij vi vj) vx = pe_addr (bij vx vi vj).
+  Proof. done. Qed.
 
   (** The model of a [[Box<[i32; 3]>; 2]] as a list of lists. *)
   Local Definition b2l (a: ~~BAₛ) : list (list Z) :=
@@ -283,8 +293,7 @@ Section slice_nested.
   Definition get_at2 : expr := (
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;               (* x[i] (a box) *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;               (* its element j *)
-    let: "r" := !ᶜ{MInt i32} (Load Na1Ord MPtr ("x" +ₗ "i" * #(syn_bsize (boxₛ Aₛ)))
-      +ₗ "j" * #(syn_bsize i32ₛ)) in
+    let: "r" := !ᶜ{MInt i32} (pe_addr (bij "x" "i" "j")) in
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;               (* fold x[i] back *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;               (* fold x back *)
     jump: "return" ["x"; "r"])%E.
@@ -303,7 +312,7 @@ Section slice_nested.
           post -[((l, fb), parray_set 2 a (<[Z.to_nat i := ((bx_loc ai, fbi), bx_val ai)]>
               (array_to_list a))); b2l a !!! Z.to_nat i !!! Z.to_nat j] mask π)%type).
   Proof.
-    rewrite /get_at2. simpl_subst.
+    rewrite /get_at2. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* x as an owned place; its element i (a box), unfolded; its element j *)
       tyapply typed_body_tctx_incl.
@@ -327,14 +336,14 @@ Section slice_nested.
           [done|solve_typing]).
       tyseq (apply (type_vplace_asslice_subslice_to_array_instr _ _ _ vx 3 (POwn 16 (Kbo vi (POwn 12 PHole))) (Ki2 vj) i32t 1);
           [done|solve_typing]).
-      simpl.
+      cbn [pctx_plug happ].
       (* let r = x[i][j] *)
       tyapply type_let.
       { rewrite -Kbij_vexpr.
         apply (type_read_place_instr _ _ _ vx (Kbij vi vj) (OfTy i32t) i32t static);
           [by constructor|apply _|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* fold back, return (x, r) *)
       tyseq (apply (type_vplace_asslice_array_to_subslice_instr _ _ _ vx 3 (POwn 16 (Kbo vi (POwn 12 PHole))) (Ki2 vj) i32t 1);
           [done|solve_typing]).

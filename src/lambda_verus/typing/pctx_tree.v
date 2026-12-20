@@ -397,7 +397,7 @@ Section pctx_tree.
   Fixpoint pctx_no_ref {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
     match K with
     | PHole => true
-    | GPField _ _ _ K _ | POwn _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K
+    | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K
     | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | POpened _ _ _ K | PAsArray _ _ _ K => pctx_no_ref K
     | PUniq _ _ | PShr _ _ | PResUniq _ _ => false
     end.
@@ -596,7 +596,7 @@ Section pctx_tree.
   Proof.
     rename select (PctxNoRef K) into HK. rewrite /PctxNoRef in HK.
     rename select (PctxSwf K) into HW. destruct HW as [Hsw Htm].
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in bk, iv, HK, Hsw, Htm, v, lt, p, r, tπh, m, x, q, d, l, tπ |- *;
       intros Hlsh; simpl in HK, Hsw, Htm; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end).
@@ -765,7 +765,7 @@ Section pctx_tree.
   Proof.
     rename select (PctxNoRef K) into HK. rewrite /PctxNoRef in HK.
     rename select (PctxSwf K) into HW. destruct HW as [Hsw Htm].
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in bk, iv, HK, Hsw, Htm, v, lt, p, r, m, x, q, d, l, tπ |- *;
       intros Hlsh Hpm Hl; simpl in HK, Hsw, Htm; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end).
@@ -1001,7 +1001,7 @@ Section pctx_tree.
     ⌜pctx_in_region K → ∀ π, pctx_hole_offset K x + length (bt_bytes (tπh π)) ≤ length (bt_bytes (tπ π)) ∧
       list_inserts (pctx_hole_offset K x) (bt_bytes (tπh π)) (bt_bytes (tπ π)) = bt_bytes (tπ π)⌝.
   Proof.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in bk, iv, v, m, x, q, r, tπh, d, l, tπ |- *;
       cbn [pctx_obgownb pctx_in_region pctx_hole_offset pctx_rmk].
@@ -1060,7 +1060,7 @@ Section pctx_tree.
     ⌜pctx_in_region K → ∀ π,
       list_inserts (pctx_hole_offset K x) (pctx_rmk K (bt_marks (tπh π))) (bt_marks (tπ π)) = bt_marks (tπ π)⌝.
   Proof.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in bk, iv, v, m, x, q, r, tπh, d, l, tπ |- *;
       cbn [pctx_obgownb pctx_in_region pctx_hole_offset pctx_rmk].
@@ -1138,7 +1138,7 @@ Section pctx_tree.
     pctx_in_region K = false → pctx_swf K → pctx_tpmok K → prfn_pmeta r' = prfn_pmeta r →
     ∀ n π, prfn_bmask (pctx_rfn K x ζm q r') n π = prfn_bmask (pctx_rfn K x ζm q r) n π.
   Proof.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in r, r', x, ζm, q |- *;
       intros Hreg Hsw Htp Hpm n π; simpl in Hreg, Hsw, Htp;
@@ -1298,7 +1298,7 @@ Section pctx_tree.
       ∀ fb'', pctx_bget K (length B) x = Some fb'' → fb'' = B⌝.
   Proof.
     intros Hpm Hnm HB.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in bk, iv, v, m, x, q, r, tπh, d, l, tπ, Hpm, Hnm, HB |- *;
       cbn [pctx_obgownb pctx_bset pctx_bget].
@@ -1517,7 +1517,7 @@ Section pctx_tree.
         else bt_bytes (tπ π)⌝ ∗ ⌜pctx_rmarks K x tπh' tπ tπ'⌝.
   Proof.
     rename select (PctxSwf K) into HW. destruct HW as [Hsw Htm]. rewrite /pctx_rmarks.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in bk, iv, Hsw, Htm, v, m, x, q, r, r', tπh, tπh', d, l, tπ |- *;
       intros Hux Hpr Hpr' Hc Hrp; have Hl := hole_ocond_len _ _ _ _ _ Hc; rewrite /PctxUExcl /= in Hux; simpl in Hsw, Htm; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end).
@@ -1884,7 +1884,7 @@ Section pctx_tree.
       ⌜∀ π, bt_bytes (tπ' π) = bt_bytes (tπ π)⌝ ∗ ⌜pctx_rmarks K x tπh' tπ tπ'⌝.
   Proof.
     rename select (PctxSwf K) into HW. destruct HW as [Hsw Htm]. rewrite /pctx_rmarks.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in bk, iv, Hsw, Htm, v, m, x, q, r, r', tπh, tπh', d, l, tπ |- *;
       intros Hpr Hpr' Hb Hm Hrp; simpl in Hsw, Htm; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end).
@@ -2197,7 +2197,7 @@ Section pctx_tree.
   Proof.
     rename select (PctxNoRef K) into HK. rewrite /PctxNoRef in HK.
     rename select (PctxSwf K) into HW. destruct HW as [Hsw Htm].
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in bk, iv, HK, Hsw, Htm, v, lt, p, r, m, x, q, d, l, tπ |- *;
       intros Hlsh; simpl in HK, Hsw, Htm; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end).
@@ -2434,7 +2434,7 @@ Section pctx_tree.
       [x], if the hole is not on a tail path of the root). *)
   Lemma pctx_obgown_pe_wp_gen {iv: bool} {o fv: bool} {𝔅 𝔄} E (K: pctx 𝔅 𝔄) bk n pm m x ζm q r0
       tπh Xh bkh tπ d g tid (l: loc) r (c: bool) (R: iProp Σ) (Φ: loc → ptr_meta → iProp Σ) :
-    pe_nonlocal r → ↑naN ⊆ E → pctx_mok K c →
+    pe_nonval r → ↑naN ⊆ E → pctx_mok K c →
     bk_wf bk -∗
     pe_wp (pctx_mflag K false && c) E r (λ l0 pm0, ⌜l0 = l ∧
       (c → pctx_fat K true = false → pm0 = syn_pmeta x ∧ pm_valid pm0)⌝ ∗ R) -∗
@@ -2443,20 +2443,21 @@ Section pctx_tree.
       Φ (pctx_loc K n x l) pm') -∗
     pe_wp false E (pctx_place K r) Φ.
   Proof.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' n' K IH|𝔅 𝔄l EL tyl i w K IH
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH
       |𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' K IH r' px|𝔅 𝔄' l' K IH px|𝔅 𝔄' w K IH
       |𝔅 𝔄' n' ? ty K IH|𝔅 𝔄l UL tyl os i w K IH|𝔅 𝔄' ty κo κl K IH|Ba Aa ka Hka tya wa K IH]
       in bk, iv, fv, m, x, q, r0, tπh, d, l, tπ, r, c, R |- *; intros Hr HE Hmok; iIntros "#BK";
       cbn [pctx_obgownb pctx_place pctx_loc pctx_mflag pctx_mokb pctx_fat] in *.
-    - iIntros "H Own C". iApply (pe_wp_flag_le (false && c)); [done|].
+    - iIntros "H Own C". iApply (pe_wp_flag_eq (false && c)); [done|].
       iApply (pe_wp_mono with "[Own C] H"). iIntros (lr pmr) "[[-> _] R]".
       iApply ("C" with "R Own").
     - iIntros "H (%a & %b & %c' & %bs & Ht & Hf & SibA & Own & SibB & Pad) C".
       iApply (IH _ _ _ _ _ _ _ _ _ _ _ _ _ R with "BK [H] Own [Ht Hf SibA SibB Pad C]"); [done|done|done|..].
       + cbn [pe_wp].
-        iDestruct (pe_wp_flag_le _ ((pctx_mflag K false && (u && hnilb la && c)) &&
+        iDestruct (pe_wp_flag_eq _ ((pctx_mflag K false && (u && hnilb la && c)) &&
           bool_decide ((if u && hnilb la then syn_kind 𝔄f else MKThin) ≠ MKThin)) with "H") as "H".
-        { destruct (pctx_mflag K false), (u && hnilb la), c, (bool_decide _); (clear IH; naive_solver). }
+        { clear IH. destruct (pctx_mflag K false), c, (u && hnilb la); simpl;
+          rewrite ?andb_true_r ?andb_false_r; try done; by rewrite bool_decide_false. }
         iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> %Hc] R]". iFrame "R".
         destruct (pctx_mflag K false) eqn:Hmf.
         * have Hf := pctx_mflag_nfat K Hmf.
@@ -2486,6 +2487,8 @@ Section pctx_tree.
         iApply (pe_wp_mono with "[Pt] H"). iIntros (lr pmr) "[[-> _] R]".
         iApply (wp_wand with "[Pt]"); [iApply (wp_ptr_bcellb_load with "BK Pt"); [done|by apply Hvr]|].
         iIntros (w) "[-> Pt]". iExists x.1.1, _. iSplit; [iPureIntro; split; [done|by apply Hvr]|].
+        iApply (pe_dokm_intro with "[]").
+        { iApply pe_dokm_own. iApply (vptr_okm_dok with "Vp"); [by apply Hvr|by eapply syn_msize_tvalid, (proj1 Hvr)]. }
         iFrame. iPureIntro. split; [done|]. intros _ Hf. rewrite pctx_rpmeta_nfat //. split; [done|].
         destruct (syn_sized 𝔄') eqn:Hs; [rewrite syn_pmeta_sized; [exact I|by rewrite Hs]|].
         destruct Hvr as (_ & [Hs'|(_ & Hv & _)] & _); [by rewrite Hs in Hs'|]. by rewrite pctx_rpmeta_nfat in Hv.
@@ -2500,10 +2503,10 @@ Section pctx_tree.
     - by iIntros "_ []".
     - by iIntros "_ []".
     - (* the left part of a slice: the metadata of the split slice at [EndLength] *)
-      destruct Hmok as [He Hmok].
+      destruct Hmok as [He [Hpx Hmok]].
       iIntros "H (%Hp & %t1 & %t2 & Ht & Own & Sib) C".
       iApply (IH _ _ _ _ _ _ _ _ _ _ _ _ c R with "BK [H] Own [Ht Sib C]"); [done|done|done|..].
-      + cbn [pe_wp]. iApply (pe_wp_flag_le (pctx_mflag K false && px_end px && c));
+      + cbn [pe_wp]. iSplitR; [by iPureIntro|]. iApply (pe_wp_flag_eq (pctx_mflag K false && px_end px && c));
           [destruct (pctx_mflag K false), (px_end px), c; (clear IH; naive_solver)|].
         iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> %Hc] R]". iFrame "R".
         destruct Hp as (Hok & Hle & _). iPureIntro. split; [done|].
@@ -2517,10 +2520,10 @@ Section pctx_tree.
           split; [by destruct (pctx_mflag K false)|]. split; [done|by intros []].
       + iIntros (pm') "R Own". iApply ("C" with "R"). iSplit; [done|]. iExists t1, t2. by iFrame.
     - (* the right part of a slice *)
-      destruct Hmok as [He Hmok].
+      destruct Hmok as [He [Hpx Hmok]].
       iIntros "H (%Hp & %t1 & %t2 & Ht & Hl & Sib & Own) C".
       iApply (IH _ _ _ _ _ _ _ _ _ _ _ _ c R with "BK [H] Own [Ht Hl Sib C]"); [done|done|done|..].
-      + cbn [pe_wp]. iApply (pe_wp_flag_le ((pctx_mflag K false || px_end px) && c)).
+      + cbn [pe_wp]. iSplitR; [by iPureIntro|]. iApply (pe_wp_flag_eq ((pctx_mflag K false || px_end px) && c)).
         { destruct (pctx_mflag K false), (px_end px) eqn:Hend, c; try (clear IH; naive_solver).
           all: by have := He eq_refl. }
         iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> %Hc] R]". iFrame "R".
@@ -2567,7 +2570,7 @@ Section pctx_tree.
 
   Lemma pctx_obgown_pe_wp {iv: bool} {o fv: bool} {𝔅 𝔄} E (K: pctx 𝔅 𝔄) bk n pm m x ζm q r0 tπh Xh bkh tπ
       d g tid (l: loc) r (R: iProp Σ) (Φ: loc → ptr_meta → iProp Σ) :
-    pe_nonlocal r → ↑naN ⊆ E → pctx_mok K false →
+    pe_nonval r → ↑naN ⊆ E → pctx_mok K false →
     bk_wf bk -∗
     pe_wp false E r (λ l0 _, ⌜l0 = l⌝ ∗ R) -∗
     pctx_obgownb bk o fv iv K n pm m x ζm q r0 tπh Xh bkh tπ d g tid l -∗

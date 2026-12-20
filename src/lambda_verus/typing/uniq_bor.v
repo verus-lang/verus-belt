@@ -352,11 +352,6 @@ Section typing.
     apply uniq_body_proper; [apply lft_equiv_refl|]. intros. apply Hsend.
   Qed.
 
-  (** A unique borrow has the alignment and the vtables of its referent. *)
-  Lemma uniq_ty_gho_vptr_ok {𝔄} κ (ty: type 𝔄) x d g tid :
-    (&uniq{κ} ty).(ty_gho_own) x d g tid -∗ vptr_ok (uniq_bor_loc x) (uniq_bor_current x).
-  Proof. destruct x as [[[[[l x0] ξi] d'] g'] idx]. by iIntros "(_ & _ & $ & _)". Qed.
-
   Lemma uniq_resolve {𝔄} E L κ (ty: type 𝔄) :
     lctx_lft_alive E L κ → resolve E L (&uniq{κ} ty) (λ x π, snd (vπ x π) = fst (vπ x π)).
   Proof.

@@ -403,6 +403,18 @@ Proof.
     done.
 Qed.
 
+(** Whether the address of a pointer is a multiple of [a] ([AlignedOp]). *)
+Global Instance pure_aligned l a :
+  PureExec True 1 (BinOp AlignedOp (MLit (VPtr l)) (MLit (VInt a)))
+    (MLit (VBool (bool_decide (a | l.2)%Z))).
+Proof.
+  intros _. apply nsteps_once, pure_base_step_pure_step. constructor.
+  - intros σ. do 3 eexists. econstructor. by econstructor.
+  - intros σ κ e' σ' efs Hstep. inv_head_step.
+    match goal with H : bin_op_eval _ _ _ _ _ |- _ => inversion H; clear H; simplify_eq/= end.
+    done.
+Qed.
+
 (** MiniRust's unary operators ([UnOp]), when they are not UB. *)
 Lemma pure_un_op op v v' :
   un_op_eval op v = Some v' → PureExec True 1 (UnOp op (MLit v)) (MLit v').

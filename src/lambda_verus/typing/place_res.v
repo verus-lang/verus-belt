@@ -311,7 +311,8 @@ Section res_sum.
     have HwK : PctxSwf K by apply (pctx_swf_of_wf_ns (POwn n K) (OfRes _) (λ H, H) Hwf).
     rewrite oroot_val_sized in Hp.
     have ?: Closed [] (pctx_expr K p).
-    { apply pctx_expr_closed. have ?: Closed [] p by eapply eval_path_closed. apply _. }
+    { apply pctx_expr_closed; [exact (pctx_pclosed_of_wf (POwn n K) _ Hwf)|].
+      have ?: Closed [] p by eapply eval_path_closed. apply _. }
     rewrite lty_rfn_plug.
     iDestruct (vroot_bown_gplug_open_rfn with "Own") as (tπh bkh) "(L1 & Rest & _)"; [by destruct Hvr|].
     iDestruct (vroot_bframe_hole_bk with "Rest") as "[%Hbv #BK]".

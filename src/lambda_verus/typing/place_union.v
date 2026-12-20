@@ -2229,12 +2229,12 @@ Section union_shr.
       (λ post '-[x], λ mask π, (∀ j: fin (length 𝔄l), vm !! fin_to_nat j = Some true →
         is_Some ((pctx_get K x.1.2).2 -!! j)) ∧ post -[x] mask π).
   Proof.
-    eapply tctx_incl_impl; [apply (tctx_vplace_shr_change_gen E L p κ K _ _ +[] +[] -[]
+    eapply tctx_incl_impl; [apply (tctx_vplace_shr_change_q E L p κ K _ _ +[] +[] -[]
       (λ _, True) (λ y _, ∀ j: fin (length 𝔄l), vm !! fin_to_nat j = Some true → is_Some (y.2 -!! j))
       True)| |].
     - apply lty_fold_union_leaves.
     - apply lty_num_receipts_le_of_eq, lty_num_receipts_union_uofty.
-    - intros H. apply (lty_wfg_unfold_union _ (union_ty UL tyl)); [apply uofty_ileaf|done].
+    - intros _ _ Hw. apply (lty_wfg_unfold_union _ (union_ty UL tyl)); [apply uofty_ileaf|done].
     - by iIntros.
     - intros _ y _ Hvm _. split; [done|]. by apply lty_vin_union_leaves.
     - by iIntros.
@@ -2265,11 +2265,11 @@ Section union_shr.
       +[p ◁ₗ ShrLty (pctx_plug K (OfTy (union_ty UL (uftys tyl os)))) κ]
       (λ post '-[x], post -[x]).
   Proof.
-    eapply tctx_incl_impl; [apply (tctx_vplace_shr_change_gen E L p κ K _ _ +[] +[] -[]
+    eapply tctx_incl_impl; [apply (tctx_vplace_shr_change_q E L p κ K _ _ +[] +[] -[]
       (λ _, True) (λ _ _, True) True)| |].
     - by rewrite lty_fold_union_uofty.
     - apply lty_num_receipts_le_of_eq. symmetry. apply lty_num_receipts_union_uofty.
-    - apply lty_wf_to_all=> s. apply lty_wfg_fold_ofty; [by intros []|done].
+    - intros ? ?. apply lty_wf_to_all=> s. apply lty_wfg_fold_ofty; [by intros []|done].
     - by iIntros.
     - done.
     - by iIntros.

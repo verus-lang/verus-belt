@@ -175,6 +175,17 @@ Definition px_ok (px: plen) : Prop :=
   | VariableLength p => ∃ z, eval_path p = Some (MLitV (VInt z)) ∧ int_in_range usize z
   end.
 
+(** The path of a split is a closed expression (as every path of a type context, whose value is
+    known, [eval_path_closed]): the place programs evaluate it ([px_cnt]). *)
+Definition px_closed (px: plen) : Prop :=
+  match px with
+  | ConstLength _ | EndLength _ => True
+  | VariableLength p => Closed [] p
+  end.
+
+Lemma px_ok_closed px : px_ok px → px_closed px.
+Proof. destruct px as [|p|]; [done| |done]. intros (z & Hp & _). by eapply eval_path_closed. Qed.
+
 (** The split point is computed from the metadata of the split slice. *)
 Definition px_end (px: plen) : bool := match px with EndLength _ => true | _ => false end.
 

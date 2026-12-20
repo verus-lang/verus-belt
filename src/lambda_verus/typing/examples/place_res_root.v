@@ -30,7 +30,7 @@ Section place_res_root.
   Definition downgrade : expr := (
     Skip;;                                   (* x as a place *)
     (Skip;; #☠);;                            (* resolve x *)
-    let: "r" := &ˢ "x" in            (* &*x *)
+    let: "r" := &ˢ (pe_ptr ((PEVal "x") .*{Pₛ})) in            (* &*x *)
     jump: "return" ["r"])%E.
 
   Definition ret_pair : predl_trans' [at_locₛ Pₛ] (at_locₛ Pₛ) :=
@@ -51,7 +51,7 @@ Section place_res_root.
         +[vx ◁ᵥ &uniq{α} Pt]
         (subst "return" k (subst "x" vx downgrade)) downgrade_spec.
   Proof.
-    rewrite /downgrade. simpl_subst.
+    rewrite /downgrade. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* x as a place rooted at its value *)
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vx α Pt). }
@@ -62,7 +62,7 @@ Section place_res_root.
       (* &*x, below the resolved borrow *)
       tylet (eapply (type_share_place_instr _ _ _ vx (PResUniq α PHole) α
           (OfTy Pt) Pt); [done|split; [constructor|done]|simpl; solve_typing..]).
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* forget the resolved place *)
       tyapply typed_body_tctx_incl. { apply (tctx_incl_resolve_lower +[_] +[_]). }
       ty_jump_ret.

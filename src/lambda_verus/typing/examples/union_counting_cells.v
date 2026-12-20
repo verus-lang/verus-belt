@@ -66,8 +66,8 @@ Section union_counting_cells.
   Definition cell_next : expr := (
     (Skip;; Skip);;                                              (* u at c, k *)
     Newlft;;                                                     (* α *)
-    let: "x" := &ˢ ("u" +ₗ #(union_off CKL CKl 0)) in          (* &u.c at α *)
-    let: "r" := !ᶜ{MInt u32} ("u" +ₗ #(union_off CKL CKl 1)) in (* u.k *)
+    let: "x" := &ˢ (pe_ptr ((PEVal "u") .*{CKₛ} .[union_off CKL CKl 0])) in          (* &u.c at α *)
+    let: "r" := !ᶜ{MInt u32} (pe_addr ((PEVal "u") .*{CKₛ} .[union_off CKL CKl 1])) in (* u.k *)
     Endlft;;                                                     (* end α *)
     (Skip;; Skip);;                                              (* fold u *)
     jump: "return" ["u"])%E.
@@ -80,7 +80,7 @@ Section union_counting_cells.
         (subst "return" k (subst "u" vu cell_next))
         (λ post '-[u], λ mask π, upat_p u.2.2 = [true; true] ∧ ∀ u', post u' mask π)%type.
   Proof.
-    rewrite /cell_next. simpl_subst.
+    rewrite /cell_next. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       (* (U) at c, k *)
@@ -90,7 +90,7 @@ Section union_counting_cells.
       (* &u.c at α *)
       tylet (apply (type_share_place_instr _ _ _ vu (POwn 4 (Fc (Some (OfTy u32t)))) α
           (OfTy cellt) cellt); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
-      iIntros (vx). simpl_subst.
+      iIntros (vx). pe_simpl_subst.
       (* u.k, next to the shared cell field *)
       tyapply type_let.
       { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [intₛ u32; oplaceₛ CKₛ])
@@ -99,7 +99,7 @@ Section union_counting_cells.
             (OfTy u32t) u32t static); [by constructor|apply _|solve_typing|solve_typing]. }
         done. }
       { solve_typing. } { reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       (* end α *)
       tyapply (type_endlft _ _ _ _ α).
       { solve_typing. }
@@ -171,12 +171,14 @@ Section union_counting_cells.
     (Skip;; Skip);;                                              (* u.s at its fields *)
     Newlft;;                                                     (* γ *)
     Newlft;;                                                     (* α *)
-    let: "x" := &ˢ (("u" +ₗ #(union_off SBL SBl 0)) +ₗ #(struct_off SL Sl 0)) in (* &u.s.c at α *)
+    let: "x" := &ˢ (pe_ptr ((PEVal "u") .*{SBₛ} .[union_off SBL SBl 0] .[struct_off SL Sl 0])) in
+                                                                 (* &u.s.c at α *)
     Newlft;;                                                     (* β *)
-    let: "y" := &ˢ ("u" +ₗ #(union_off SBL SBl 1)) in          (* &u.b at β *)
+    let: "y" := &ˢ (pe_ptr ((PEVal "u") .*{SBₛ} .[union_off SBL SBl 1])) in          (* &u.b at β *)
     Endlft;;                                                     (* end β *)
     (Skip;; Skip);;                                              (* invalidate u.b *)
-    let: "z" := &ᵘ (("u" +ₗ #(union_off SBL SBl 0)) +ₗ #(struct_off SL Sl 1)) in (* &mut u.s.k at γ *)
+    let: "z" := &ᵘ (pe_ptr ((PEVal "u") .*{SBₛ} .[union_off SBL SBl 0] .[struct_off SL Sl 1])) in
+                                                                 (* &mut u.s.k at γ *)
     Skip;;                                                       (* resolve z *)
     Endlft;;                                                     (* end α *)
     Endlft;;                                                     (* end γ *)
@@ -192,7 +194,7 @@ Section union_counting_cells.
         (subst "return" k (subst "u" vu cell_nested))
         (λ post '-[u], λ mask π, upat_p u.2.2 = [true; true] ∧ ∀ u', post u' mask π)%type.
   Proof.
-    rewrite /cell_nested. simpl_subst.
+    rewrite /cell_nested. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       (* (U) at s, b *)
@@ -208,7 +210,7 @@ Section union_counting_cells.
       (* &u.s.c at α *)
       tylet (apply (type_share_place_instr _ _ _ vu (POwn 4 (Fs (Some (OfTy u32t)) (F0 (OfTy u32t)))) α
           (OfTy cellt) cellt); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
-      iIntros (vx). simpl_subst.
+      iIntros (vx). pe_simpl_subst.
       tyapply (type_newlft [ϝ]). iIntros (β).
       (* &u.b at β *)
       tyapply type_let.
@@ -219,7 +221,7 @@ Section union_counting_cells.
             (OfTy u32t) u32t); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]. }
         done. }
       { solve_typing. } { reflexivity. }
-      iIntros (vy). simpl_subst.
+      iIntros (vy). pe_simpl_subst.
       (* end β *)
       tyapply (type_endlft _ _ _ _ β).
       { solve_typing. }
@@ -243,7 +245,7 @@ Section union_counting_cells.
             [done|solve_typing|simpl; solve_typing..]. }
         done. }
       { solve_typing. } { reflexivity. }
-      iIntros (vz). simpl_subst.
+      iIntros (vz). pe_simpl_subst.
       tyapply type_seq.
       { apply (type_resolve_val_instr vz (&uniq{γ} u32t)). apply uniq_bor.uniq_resolve.
         solve_typing. }

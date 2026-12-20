@@ -297,7 +297,7 @@ Lemma pctx_owned_movable `{!typeG Σ} {𝔅 𝔄} (K: pctx 𝔅 𝔄) : PctxOwne
 Proof.
   rewrite /PctxOwnedPath /PctxMovable /pctx_movable.
   have G : ∀ b, pctx_owned K → Is_true b → pctx_gmovable K b.
-  { induction K; simpl; intros b Ho Hb; try done; by apply IHK. }
+  { induction K; simpl; intros ? Ho Hb; try done; by apply IHK. }
   intros H. by apply G.
 Qed.
 

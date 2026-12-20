@@ -64,8 +64,8 @@ Section place_moved.
   The payload is at offset [enum_off OL Ol 1] (after the tag, aligned to pointers) of the pointee of
   [x]. *)
   Definition replace_payload : expr := (
-    let: "z" := !ᵐ{MPtr} ("x" +ₗ #(enum_off OL Ol 1)) in    (* move ( *x).0 out *)
-    ("x" +ₗ #(enum_off OL Ol 1)) <-{MPtr} "y";;               (* ( *x).0 = y *)
+    let: "z" := !ᵐ{MPtr} (pe_addr ((PEVal "x") .*{optₛ} .as[1] .[enum_off OL Ol 1])) in    (* move ( *x).0 out *)
+    pe_addr ((PEVal "x") .*{optₛ} .as[1] .[enum_off OL Ol 1]) <-{MPtr} "y";;               (* ( *x).0 = y *)
     (#☠;; delete [ #4; #4; "z"]);;                            (* drop z: a box of i32 *)
     jump: "return" ["x"])%E.
 
@@ -80,12 +80,12 @@ Section place_moved.
         (λ post '-[(((l, _), s), _); b], λ mask π,
           (∀ fb, post ((l, fb), pinj (Xl:=[()%ST; boxₛ (intₛ i32)]) 1%fin b) mask π)%type).
   Proof.
-    rewrite /replace_payload. simpl_subst.
+    rewrite /replace_payload. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* move ( *x).0 out *)
       tylet (apply (type_move_place_instr _ _ _ vx
           (POwn 5 (PSum OL +[(); boxt]%T 1%fin (((1%positive, 0%Z), []), 0%Z) PHole)) boxt); solve_typing).
-      iIntros (vz). simpl_subst.
+      iIntros (vz). pe_simpl_subst.
       (* ( *x).0 = y *)
       tyseq (eapply (type_write_place_instr _ _ _ vx vy
           (POwn 5 (PSum OL +[(); boxt]%T 1%fin (((1%positive, 0%Z), []), 0%Z) PHole)) (Moved boxt) boxt);

@@ -56,8 +56,8 @@ Definition trans_tail {ℭ 𝔄l 𝔅l} (tr: predl_trans 𝔄l 𝔅l)
   : predl_trans (ℭ :: 𝔄l) (ℭ :: 𝔅l) :=
   λ post '(c -:: al), tr (λ bl, post (c -:: bl)) al.
 
-Section type_context.
-  Context `{!typeG Σ}.
+Section eval_path.
+  Context `{!lrustGS Σ}.
 
   Fixpoint eval_path (p: path) : option val := match p with
     | BinOp OffsetOp e (#(VInt n))%E => match eval_path e with
@@ -85,6 +85,10 @@ Section type_context.
     - case=>// e IH. case=>//. case=>//= ? _. move: IH. case (eval_path e)=>//.
       case=>//. case=>// ? IH ? _. move: (IH _ eq_refl). apply _.
   Qed.
+End eval_path.
+
+Section type_context.
+  Context `{!typeG Σ}.
 
   (** Type Context Element Interpretation *)
   Definition tctx_elt_interp {𝔄} (tid: thread_id) (t: tctx_elt 𝔄) (x: ~~ 𝔄)

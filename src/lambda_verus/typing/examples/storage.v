@@ -27,8 +27,8 @@ Section storage_example.
   Definition local_int : expr := (
     let: "x" := storage_live 4 4 in
     let: "five" := MLit (VInt 5) in
-    "x" <-{MInt i32} "five";;
-    let: "v" := !ᶜ{MInt i32} "x" in
+    pe_addr (PEAt "x") <-{MInt i32} "five";;
+    let: "v" := !ᶜ{MInt i32} (pe_addr (PEAt "x")) in
     (#☠;; storage_dead 4 4 "x");;
     jump: "return" ["v"])%E.
 
@@ -38,22 +38,22 @@ Section storage_example.
         +[] (subst "return" k local_int)
         (λ post '-[], λ mask π, post 5%Z mask π).
   Proof.
-    rewrite /local_int /storage_live /storage_dead. simpl_subst.
+    rewrite /local_int /storage_live /storage_dead. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tylet (apply (type_storage_live_instr 4 4);
           [lia|by apply int_in_range_isize_small|by exists (S (S O))|by apply Nat.Lcm0.mod_divide]).
-      iIntros (vx). simpl_subst.
+      iIntros (vx). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { apply tctx_own_to_oplace. }
       tyapply type_let.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (v5). simpl_subst.
-      tyseq (eapply (type_write_place_instr _ _ _ vx v5 (POwn 4 PHole) (OfTy (↯{4} 4)) i32t);
+      iIntros (v5). pe_simpl_subst.
+      tyseq (eapply (type_write_place_instr _ _ _ vx v5 (PLocal 4 PHole) (OfTy (↯{4} 4)) i32t);
           [by apply pctx_wty_strong|apply resolve_just|solve_typing]).
       simpl.
-      tylet (apply (type_read_place_instr _ _ _ vx (POwn 4 PHole) (OfTy i32t) i32t static);
+      tylet (apply (type_read_place_instr _ _ _ vx (PLocal 4 PHole) (OfTy i32t) i32t static);
           [by constructor|apply _|solve_typing|solve_typing]).
-      iIntros (vv). simpl_subst.
+      iIntros (vv). pe_simpl_subst.
       tyseq (apply (type_storage_dead_instr _ _ _ vx 4 4 (OfTy i32t) (const (const True)));
           [done|done|done|apply lty_resolve_just]).
       ty_jump_ret.

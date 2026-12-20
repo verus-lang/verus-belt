@@ -63,10 +63,11 @@ Section union_box_example.
     (Skip;; Skip);;                                              (* invalidate ( **s).b *)
     (Skip;; Skip);;                                              (* ( **s) at a *)
     Newlft;;                                                     (* β *)
-    let: "r" := &ᵘ (Load Na1Ord MPtr "s" +ₗ #(union_off UL Ul 0)) in (* &mut ( **s).a, at β *)
+    let: "r" := &ᵘ (pe_ptr ((PEVal "s") .*{boxₛ Uₛ} .*{Uₛ} .[union_off UL Ul 0])) in
+                                                                 (* &mut ( **s).a, at β *)
     let: "five" := MLit (VInt 5) in
     Skip;;                                                       (* r as a place *)
-    "r" <-{MInt u32} "five";;                                    (* *r = 5 *)
+    pe_addr ((PEVal "r") .*{intₛ u32}) <-{MInt u32} "five";;      (* *r = 5 *)
     Skip;;                                                       (* resolve r *)
     Endlft;;                                                     (* end β: unblock ( **s).a *)
     (Skip;; Skip);;                                              (* fold ( **s) *)
@@ -86,7 +87,7 @@ Section union_box_example.
           uniq_bor_future (𝔄:=boxₛ Uₛ) m π = (((uniq_bor_current (𝔄:=boxₛ Uₛ) m).1.1, fbu), u) →
           post tt mask π)%type.
   Proof.
-    rewrite /f. simpl_subst.
+    rewrite /f. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs α (own_ty 4 Ut)). }
       { solve_typing. } { reflexivity. }
@@ -101,11 +102,11 @@ Section union_box_example.
       { apply (type_borrow_place_instr _ _ _ vs (Kba α 4) β u32t);
           [done|solve_typing|simpl; solve_typing..]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vr). simpl_subst.
+      iIntros (vr). pe_simpl_subst.
       tyapply type_let.
       { apply (type_val_int_instr u32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (v5). simpl_subst.
+      iIntros (v5). pe_simpl_subst.
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vr β u32t). }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
@@ -179,7 +180,7 @@ Section union_box_example.
     (Skip;; Skip);;                                              (* invalidate ( *( *s).bx).b *)
     (Skip;; Skip);;                                              (* *( *s).bx at a *)
     let: "five" := MLit (VInt 5) in
-    (Load Na1Ord MPtr ("s" +ₗ #(struct_off SL Sl 1)) +ₗ #(union_off UL Ul 0))
+    pe_addr ((PEVal "s") .*{Sₛ} .[struct_off SL Sl 1] .*{Uₛ} .[union_off UL Ul 0])
       <-{MInt u32} "five";;                                      (* ( *s.bx).a = 5 *)
     (Skip;; Skip);;                                              (* fold *( *s).bx *)
     (Skip;; Skip);;                                              (* fold the box *)
@@ -201,7 +202,7 @@ Section union_box_example.
               (((phd (ptl (uniq_bor_current (𝔄:=Sₛ) m))).1.1, fbu), u)] →
           post tt mask π)%type.
   Proof.
-    rewrite /g. simpl_subst.
+    rewrite /g. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vs α St). }
       { solve_typing. } { reflexivity. }
@@ -217,7 +218,7 @@ Section union_box_example.
       tyapply type_let.
       { apply (type_val_int_instr u32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (v5). simpl_subst.
+      iIntros (v5). pe_simpl_subst.
       tyseq (eapply (type_write_place_instr _ _ _ vs v5 (Kxba α) (OfTy u32t) u32t);
           [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]).
       tyseq (apply (type_fold_vplace_union_instr (UL:=UL) _ _ _ vs (Kxb α) +[u32t; Bt] Ua);

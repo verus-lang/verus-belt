@@ -33,7 +33,8 @@ Section union_nested_example.
     (Skip;; Skip);;                                              (* unfold *x *)
     (Skip;; Skip);;                                              (* unfold the box **x *)
     let: "five" := MLit (VInt 5) in
-    Load Na1Ord MPtr (Load Na1Ord MPtr "x") <-{MInt u32} "five";; (* ***x = 5 *)
+    pe_addr ((PEVal "x") .*{uniq_borₛ (boxₛ (intₛ u32))} .*{boxₛ (intₛ u32)} .*{intₛ u32})
+      <-{MInt u32} "five";;                                      (* ***x = 5 *)
     (Skip;; Skip);;                                              (* fold the box *)
     (Skip;; Skip);;                                              (* fold *x *)
     Skip;;                                                       (* resolve x *)
@@ -52,7 +53,7 @@ Section union_nested_example.
              uniq_bor_future (uniq_bor_current m) π) →
           post tt mask π)%type.
   Proof.
-    rewrite /store3. simpl_subst.
+    rewrite /store3. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vx α (&uniq{β} (own_ty 4 u32t))). }
       { solve_typing. } { reflexivity. }
@@ -65,7 +66,7 @@ Section union_nested_example.
       tyapply type_let.
       { apply (type_val_int_instr u32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
-      iIntros (v5). simpl_subst.
+      iIntros (v5). pe_simpl_subst.
       tyseq (eapply (type_write_place_instr _ _ _ vx v5 (PUniq α (PUniq β (POwn 4 PHole))) (OfTy u32t) u32t);
           [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]).
       tyapply type_seq.

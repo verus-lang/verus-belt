@@ -84,12 +84,15 @@ Section lty_wf.
 
   (** The node at a position: foldable for the lenders ([lty_uknode]), but a moved-out or a
       resolved leaf in the contents of an opened node, which is only byte-observable
-      ([lty_bknode]); a split at [EndLength] only at a position with metadata ([wp_meta]). *)
+      ([lty_bknode]); a split at [EndLength] only at a position with metadata ([wp_meta]); the
+      path of a split is closed ([px_closed]). *)
   Definition lty_wknode (s: wpos) {𝔄} (lt: lty 𝔄) : Prop :=
     match lt with
     | Moved _ | DropBlocked _ _ | OfRes _ => if wp_op s then lty_bknode (wp_uk s) lt else lty_uknode (wp_uk s) lt
-    (* A split at [EndLength] only where the program has the metadata of the split slice. *)
-    | ConcatLty _ _ px => lty_uknode (wp_uk s) lt ∧ (px_end px = true → wp_meta s = true)
+    (* A split at [EndLength] only where the program has the metadata of the split slice; a
+       split at a path only with a closed path. *)
+    | ConcatLty _ _ px =>
+        lty_uknode (wp_uk s) lt ∧ (px_end px = true → wp_meta s = true) ∧ px_closed px
     | _ => lty_uknode (wp_uk s) lt
     end.
 
@@ -361,7 +364,7 @@ Section lty_wf.
     match K with
     | PHole => s
     | GPField _ u _ K la => pctx_gpos K (wpos_field s u (hnilb la))
-    | POwn _ K => pctx_gpos K (wpos_own s)
+    | GPOwn _ _ K => pctx_gpos K (wpos_own s)
     | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K => pctx_gpos K (wpos_child s (uk_in (wp_uk s)))
     | PUniq _ K => pctx_gpos K (wpos_uniq s)
     | PShr _ K => pctx_gpos K wpos_shr
@@ -440,10 +443,10 @@ Section lty_wf.
       first
       [ rewrite lty_wfg_struct ltys_wfg_app in Hw; destruct Hw as (_ & _ & _ & _ & H & _);
         apply (IHK _ _ _ H); cbn; destruct u, (hnilb _), (wp_meta s), c; naive_solver
-      | destruct Hw as (_ & _ & [_ He] & _ & H & _); split; [try (intros [_ ?]%andb_prop); naive_solver|];
-        apply (IHK _ _ _ H); simpl; naive_solver
-      | destruct Hw as (_ & _ & [_ He] & _ & _ & H); split; [try (intros [_ ?]%andb_prop); naive_solver|];
-        apply (IHK _ _ _ H); simpl; naive_solver
+      | destruct Hw as (_ & _ & (_ & He & Hx) & _ & H & _); split; [try (intros [_ ?]%andb_prop); naive_solver|];
+        split; [done|]; apply (IHK _ _ _ H); simpl; naive_solver
+      | destruct Hw as (_ & _ & (_ & He & Hx) & _ & _ & H); split; [try (intros [_ ?]%andb_prop); naive_solver|];
+        split; [done|]; apply (IHK _ _ _ H); simpl; naive_solver
       | destruct Hw as (_ & _ & _ & H); apply foldr_and_hlist_set_at in H;
         apply (IHK _ _ _ H); simpl; naive_solver
       | destruct Hw as (_ & _ & _ & H); apply (IHK _ _ _ H); simpl; naive_solver
@@ -465,9 +468,9 @@ Section lty_wf.
       first
       [ rewrite lty_wfg_struct ltys_wfg_app in Hw; destruct Hw as (_ & _ & _ & _ & H & _);
         apply (IHK _ _ H); by rewrite /= Hm andb_false_r
-      | destruct Hw as (_ & _ & [_ He] & _ & H & _); split;
+      | destruct Hw as (_ & _ & (_ & He & _) & _ & H & _); split;
         [destruct (px_end px); [by rewrite He in Hm|done]|by apply (IHK _ _ H)]
-      | destruct Hw as (_ & _ & [_ He] & _ & _ & H); split;
+      | destruct Hw as (_ & _ & (_ & He & _) & _ & _ & H); split;
         [destruct (px_end px); [by rewrite He in Hm|done]|by apply (IHK _ _ H)]
       | destruct Hw as (_ & _ & _ & H); apply foldr_and_hlist_set_at in H; by apply (IHK _ _ H)
       | destruct Hw as (_ & _ & _ & H); by apply (IHK _ _ H)
@@ -475,6 +478,27 @@ Section lty_wf.
       | destruct Hw as (_ & _ & _ & _ & _ & H); by apply (IHK _ _ H)
       | destruct Hw as (_ & _ & _ & _ & _ & _ & H); by apply (IHK _ _ H) ].
   Qed.
+
+  (** The paths of the splits of a well-formed place are closed. *)
+  Lemma pctx_pclosed_of_wfg {𝔅 𝔄} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) :
+    lty_wfg s (pctx_plug K lt) → pctx_pclosed K.
+  Proof.
+    induction K in s, lt |- *; cbn [pctx_plug pctx_pclosed]; intros Hw; try done;
+      first
+      [ rewrite lty_wfg_struct ltys_wfg_app in Hw; destruct Hw as (_ & _ & _ & _ & H & _);
+        by apply (IHK _ _ H)
+      | destruct Hw as (_ & _ & (_ & _ & Hc) & _ & H & _); split; [done|by apply (IHK _ _ H)]
+      | destruct Hw as (_ & _ & (_ & _ & Hc) & _ & _ & H); split; [done|by apply (IHK _ _ H)]
+      | destruct Hw as (_ & _ & _ & H); apply foldr_and_hlist_set_at in H; by apply (IHK _ _ H)
+      | destruct Hw as (_ & _ & _ & H); by apply (IHK _ _ H)
+      | destruct Hw as (_ & _ & _ & _ & H); by apply (IHK _ _ H)
+      | destruct Hw as (_ & _ & _ & _ & _ & H); by apply (IHK _ _ H)
+      | destruct Hw as (_ & _ & _ & _ & _ & _ & H); by apply (IHK _ _ H) ].
+  Qed.
+
+  Lemma pctx_pclosed_of_wf {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt: lty 𝔅) :
+    lty_wf (pctx_plug K lt) → pctx_pclosed K.
+  Proof. apply pctx_pclosed_of_wfg. Qed.
 
   (** The hole is changed for one of the same folded type, well-formed at its position. *)
   Lemma lty_wfg_plug_change {𝔅 𝔄} (K: pctx 𝔅 𝔄) s (lt lt': lty 𝔅) :
@@ -641,7 +665,7 @@ Section pctx_struct.
   Fixpoint pctx_hnsl {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
     match K with
     | PHole | PShr _ _ => True
-    | GPField _ _ _ K _ | POwn _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K | PUniq _ K
+    | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K | PUniq _ K
     | PResUniq _ K | POpened _ _ _ K => pctx_hnsl K
     | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K => pctx_sstep K ∧ pctx_hnsl K
     | PAsArray _ _ _ K => pctx_hnsl K

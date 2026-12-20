@@ -12,8 +12,8 @@ Set Default Proof Using "Type".
 A box of a slice [b: Box<[i32]>] is the place [b ◁ₗown{0} OfTy (slice_ty i32t)], whose leaf at
 the root holds the root bytes of the slice ([tctx_own_to_oplace_gen]: the pointee of the root
 owned pointer is at a fat position). The whole slice is borrowed by the generic
-[type_borrow_place_instr] at [POwn 0 PHole] ([&mut *b], the program is the fat pointer [b]
-itself, [pctx_vptr]) or shared by [type_share_place_instr] ([&*b]); after the lifetime, the
+[type_borrow_place_instr] at [POwn 0 PHole] ([&mut *b], the program is the fat pointer to
+the referent of [b], [pctx_vptr]) or shared by [type_share_place_instr] ([&*b]); after the lifetime, the
 generic unblocking rules give back the box ([unblock_tctx_oplace], [unblock_tctx_oplace_shr] at the empty context).
 - [len_mut]: [s = &mut *b], [s.len()], [s] dropped;
 - [set_whole]: [s = &mut *b], [s[i] = v] through the slice borrow as a place (the root rules
@@ -46,7 +46,7 @@ Section box_slice_whole.
   *)
   Definition len_mut : expr := (
     Newlft;;                                                     (* β *)
-    let: "s" := &ᵘ "b" in                                        (* &mut *b, at β *)
+    let: "s" := &ᵘ (pe_ptr ((PEVal "b") .*{Sₛ})) in             (* &mut *b, at β *)
     let: "k" := Proj 1 "s" in                                    (* s.len() *)
     Skip;;                                                       (* drop s *)
     Endlft;;                                                     (* end β: unblock *b *)
@@ -60,7 +60,7 @@ Section box_slice_whole.
         (subst "return" k (subst "b" vb len_mut))
         (λ post '-[((l, _), xs)], λ mask π, (∀ fb, post -[((l, fb), xs); Z.of_nat (length xs)] mask π)%type).
   Proof.
-    rewrite /len_mut. simpl_subst.
+    rewrite /len_mut. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* b as a place: the whole slice at the root *)
       tyapply typed_body_tctx_incl.
@@ -68,10 +68,10 @@ Section box_slice_whole.
       tyapply (type_newlft []). iIntros (β).
       (* &mut *b, at β *)
       tylet (apply (type_borrow_place_instr _ _ _ vb (POwn 0 PHole) β St); [done|solve_typing..]).
-      iIntros (vs). simpl_subst.
+      iIntros (vs). pe_simpl_subst.
       (* s.len() *)
       tylet (apply (type_slice_len_uniq_instr β i32t vs)).
-      iIntros (vk). simpl_subst.
+      iIntros (vk). pe_simpl_subst.
       (* drop s *)
       tyapply type_seq.
       { apply (type_resolve_val_instr vs (&uniq{β} St)). apply uniq_bor.uniq_resolve. solve_typing. }
@@ -99,10 +99,13 @@ Section box_slice_whole.
     (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t) (ConstLength 1))
     (VariableLength (of_val vi)))).
 
-  Lemma Kel_vexpr β (vs vi: val) :
-    pctx_vexpr (Kel β vi) vs =
-      BinOp OffsetOp (Proj 0 vs) (BinOp MultOp vi (MLit (VInt (Z.of_nat (syn_bsize i32ₛ))))).
-  Proof. by rewrite /= eval_path_of_val. Qed.
+  (** The place [s[i]]: the element at the index [i] of the referent of the slice borrow [s]
+      (the first element of [s[i..]]); its address for an access ([pe_addr], checked). *)
+  Notation elem s i := (PEElem (PESubL (ConstLength 1)
+    (PESubR (VariableLength i) (syn_bsize i32ₛ) ((PEVal s) .*{Sₛ})))).
+
+  Lemma Kel_vexpr β (vs vi: val) : pctx_vexpr (Kel β vi) vs = pe_addr (elem vs vi).
+  Proof. done. Qed.
 
   Definition ret_b : predl_trans' [boxₛ Sₛ] (Π! [boxₛ Sₛ]) := λ post '-[a], post -[a].
 
@@ -116,10 +119,10 @@ Section box_slice_whole.
   *)
   Definition set_whole : expr := (
     Newlft;;                                                     (* β *)
-    let: "s" := &ᵘ "b" in                                        (* &mut *b, at β *)
+    let: "s" := &ᵘ (pe_ptr ((PEVal "b") .*{Sₛ})) in             (* &mut *b, at β *)
     Skip;;                                                       (* s as a place *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;              (* its element i *)
-    slice_elem "s" "i" (syn_bsize i32ₛ) <-{MInt i32} "v";;       (* s[i] = v *)
+    pe_addr (elem "s" "i") <-{MInt i32} "v";;                    (* s[i] = v *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;              (* fold the slice place *)
     Skip;;                                                       (* s as a borrow *)
     Skip;;                                                       (* drop s *)
@@ -135,7 +138,7 @@ Section box_slice_whole.
         (λ post '-[((l, _), xs); i; v], λ mask π, (Z.to_nat i < length xs ∧
           ∀ fb, post -[((l, fb), <[Z.to_nat i := v]> xs)] mask π)%type).
   Proof.
-    rewrite /set_whole /slice_elem. simpl_subst.
+    rewrite /set_whole. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* b as a place: the whole slice at the root *)
       tyapply typed_body_tctx_incl.
@@ -143,7 +146,7 @@ Section box_slice_whole.
       tyapply (type_newlft []). iIntros (β).
       (* &mut *b, at β *)
       tylet (apply (type_borrow_place_instr _ _ _ vb (POwn 0 PHole) β St); [done|solve_typing..]).
-      iIntros (vs). simpl_subst.
+      iIntros (vs). pe_simpl_subst.
       (* s as a place; its element i *)
       (* (the transformers of [type_vplace_slice_*_instr] mention the local [β] through
          [pctx_get (PUniq β PHole)]; [simpl] drops it before the transformer is unified) *)
@@ -165,7 +168,7 @@ Section box_slice_whole.
       tyapply type_seq.
       { rewrite -(Kel_vexpr β vs vi).
         eapply (type_write_place_instr _ _ _ vs vv (Kel β vi) (OfTy i32t) i32t);
-          [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
+          [by apply pctx_wty_same|apply resolve_just|solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       (* fold the slice place back; s as a borrow *)
       tyapply type_seq.

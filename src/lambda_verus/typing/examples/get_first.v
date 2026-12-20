@@ -28,8 +28,8 @@ Section get_first.
   Definition get_first : expr := (
     Skip;;                                          (* b as a place *)
     ReBor;;                                         (* unfold *b *)
-    let: "r0" := &ᵘ ("b" +ₗ #(struct_off SL Sl 0)) in    (* &mut ( *b).0 *)
-    let: "r1" := &ᵘ ("b" +ₗ #(struct_off SL Sl 1)) in    (* &mut ( *b).1, to drop b *)
+    let: "r0" := &ᵘ (pe_ptr ((PEVal "b") .*{Sₛ} .[struct_off SL Sl 0])) in    (* &mut ( *b).0 *)
+    let: "r1" := &ᵘ (pe_ptr ((PEVal "b") .*{Sₛ} .[struct_off SL Sl 1])) in    (* &mut ( *b).1, to drop b *)
     Skip;;                                          (* resolve r1 *)
     jump: "return" ["r0"])%E.
 
@@ -51,7 +51,7 @@ Section get_first.
         +[vb ◁ᵥ &uniq{α} St]
         (subst "return" k (subst "b" vb get_first)) get_first_spec.
   Proof.
-    rewrite /get_first. simpl_subst.
+    rewrite /get_first. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* b as a place rooted at its value, and its referent unfolded *)
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vb α St). }
@@ -64,13 +64,13 @@ Section get_first.
       { apply (type_borrow_place_instr _ _ _ vb (PUniq α (PField SL +[] PHole +[OfTy i32t])) α i32t);
           [done|solve_typing|simpl; solve_typing..]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vr0). simpl_subst.
+      iIntros (vr0). pe_simpl_subst.
       (* &mut ( *b).1, at α *)
       tyapply type_let.
       { apply (type_borrow_place_instr _ _ _ vb
           (PUniq α (PField SL +[UniqBlocked i32t α] PHole +[])) α i32t); [done|solve_typing|simpl; solve_typing..]. }
       { solve_typing. } { simpl. reflexivity. }
-      iIntros (vr1). simpl_subst.
+      iIntros (vr1). pe_simpl_subst.
       (* resolve the borrow of field 1 *)
       tyapply type_seq.
       { apply (type_resolve_val_instr vr1 (&uniq{α} i32t)). apply uniq_bor.uniq_resolve.

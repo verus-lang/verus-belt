@@ -451,33 +451,33 @@ Section write_acc.
   (** The write access to any place [lt] that owns its bytes ([lty_forget]) on an owned
       path without sums, for a value of any type [ty'] of the same layout: the ownership of
       the place splits; the closer puts a leaf [OfTy ty'] in the retyped context. *)
-  Lemma wp_vplace_wacc_own {𝔅 𝔄 𝔅'} `{!Sized 𝔅'} E n (K: pctx 𝔅 𝔄) `{!PctxOwnedPath K} (lt: lty 𝔅)
+  Lemma wp_vplace_wacc_own {𝔅 𝔄 𝔅'} `{!Sized 𝔅'} E (b: bool) n (K: pctx 𝔅 𝔄) `{!PctxOwnedPath K} (lt: lty 𝔅)
       (ty': type 𝔅') x₀ ζm D tid p v (G: iProp Σ) Φ :
     pctx_no_sum K → syn_layout 𝔅' = syn_layout 𝔅 → syn_kind 𝔅' = syn_kind 𝔅 →
-    lty_forget lt → ↑naN ⊆ E → eval_path p = Some v → lty_wf (pctx_plug (POwn n K) lt) →
-    G -∗ ⧖D -∗ ⧗(lty_vnrc (pctx_plug (POwn n K) lt)) -∗
-    vroot_own (pctx_plug (POwn n K) lt)
-      (pctx_vrfn (POwn n K) x₀ ζm (lty_rfn lt (pctx_get (POwn n K) x₀) ζm (pctx_vpath (POwn n K))))
+    lty_forget lt → ↑naN ⊆ E → eval_path p = Some v → lty_wf (pctx_plug (GPOwn b n K) lt) →
+    G -∗ ⧖D -∗ ⧗(lty_vnrc (pctx_plug (GPOwn b n K) lt)) -∗
+    vroot_own (pctx_plug (GPOwn b n K) lt)
+      (pctx_vrfn (GPOwn b n K) x₀ ζm (lty_rfn lt (pctx_get (GPOwn b n K) x₀) ζm (pctx_vpath (GPOwn b n K))))
       D tid v -∗
-    (∀ (l: loc) dh gh, ⌜dh + pctx_dlev (POwn n K) ≤ D ∧ gh ≤ D⌝ -∗
+    (∀ (l: loc) dh gh, ⌜dh + pctx_dlev (GPOwn b n K) ≤ D ∧ gh ≤ D⌝ -∗
       ltype_own (Owned (pctx_mode K 1)) lt
-        (lty_rfn lt (pctx_get (POwn n K) x₀) ζm (pctx_vpath (POwn n K))) dh gh tid l -∗
-      vplace_wcloser (POwn n K) ty' (pctx_retype (POwn n K) 𝔅') (pctx_reset (POwn n K)) x₀ ζm D
+        (lty_rfn lt (pctx_get (GPOwn b n K) x₀) ζm (pctx_vpath (GPOwn b n K))) dh gh tid l -∗
+      vplace_wcloser (GPOwn b n K) ty' (pctx_retype (GPOwn b n K) 𝔅') (pctx_reset (GPOwn b n K)) x₀ ζm D
         tid v l E G ={E}=∗ Φ #l) -∗
-    WP pctx_vexpr (POwn n K) p @ E {{ Φ }}.
+    WP pctx_vexpr (GPOwn b n K) p @ E {{ Φ }}.
   Proof.
     iIntros (Hns Hsz Hkd Hfg HE Hp Hwf) "G #⧖ ⧗p Own HΦ".
-    have ? : PctxSwf K by apply (pctx_swf_of_wf_ns (POwn n K) lt (lty_forget_nsnode _ Hfg) Hwf).
+    have ? : PctxSwf K by apply (pctx_swf_of_wf_ns (GPOwn b n K) lt (lty_forget_nsnode _ Hfg) Hwf).
     have HKw : pctx_swf K by apply pctx_swf_c.
-    have Hpmh : prfn_pmeta (lty_rfn lt (pctx_get (POwn n K) x₀) ζm (pctx_vpath (POwn n K))) =
-      syn_pmeta (pctx_get (POwn n K) x₀).
-    { apply lty_rfn_pmeta, (lty_pmok_of_wf (POwn n K) lt Hwf). }
+    have Hpmh : prfn_pmeta (lty_rfn lt (pctx_get (GPOwn b n K) x₀) ζm (pctx_vpath (GPOwn b n K))) =
+      syn_pmeta (pctx_get (GPOwn b n K) x₀).
+    { apply lty_rfn_pmeta, (lty_pmok_of_wf (GPOwn b n K) lt Hwf). }
     have Hpm0 : prfn_pmeta (pctx_rfn K x₀.2 ζm []
-        (lty_rfn lt (pctx_get (POwn n K) x₀) ζm (pctx_vpath (POwn n K)))) = syn_pmeta x₀.2.
+        (lty_rfn lt (pctx_get (GPOwn b n K) x₀) ζm (pctx_vpath (GPOwn b n K)))) = syn_pmeta x₀.2.
     { apply pctx_rfn_pmeta_get; [done|solve_tpmok|exact Hpmh]. }
     iEval (rewrite (vroot_own_own_eq _ _ _ _ _ x₀.2) //) in "Own".
     destruct x₀ as [[l bs0] x₀]. simpl.
-    iDestruct "Own" as (d g -> Hvr) "(Vp & %Hle & Fr & Own)".
+    iDestruct "Own" as (d g -> Hvr) "(#Vp & %Hle & Fr & Own)".
     iDestruct (vroot_bown_gplug_open with "Own") as (tπh bkh) "(L1 & Rest & %Hlh)";
       [solve_lshape|exact Hpmh|by destruct Hvr|].
     iAssert ⌜bkh = []⌝%I as %->.
@@ -501,12 +501,13 @@ Section write_acc.
     { rewrite /lty_size. by apply syn_layout_eq in Hsz as [-> _]. }
     (* The address of the hole: the root is sized. *)
     have Hs𝔄 : syn_sized 𝔄 := pctx_root_sized K Hs𝔅 (pctx_no_sum_sstep K Hns) (pctx_no_sum_ntail K Hns).
-    rewrite pctx_vexpr_own; [|by apply pctx_mflag_sized].
+    rewrite /pctx_vexpr. cbn [pctx_place].
     iApply wp_fupd. iApply (wp_wand with "[Rest]").
-    { iApply (wp_vroot_bframe_expr E K (lty_size lt) _ x₀ ζm _ tπh _ [] bs0 d g tid l _
-        True True with "[] Rest");
-        [done|apply (pctx_mok_sized _ true); [done|exact (pctx_mok_of_wf (POwn n K) lt false Hwf)]|].
-      iApply (wp_root_expr _ _ l x₀). wp_bind p. iApply wp_wand; [by iApply wp_eval_path|].
+    { iApply (wp_vroot_bframe_gptr b E K (lty_size lt) _ x₀ ζm _ tπh _ [] bs0 d g tid l _
+        True True with "Vp [] Rest");
+        [done|exact (pctx_mok_of_wf (GPOwn b n K) lt false Hwf)|by eapply oroot_ok_pm_valid|
+         by eapply syn_vbsize_tvalid, (proj1 Hvr)|].
+      iApply wp_wand; [by iApply wp_eval_path|].
       iIntros (?) "->". iFrame; by iPureIntro. }
     iIntros (w) "(-> & _ & _ & Rest)". iDestruct (ltype_own_iv_false with "L1") as "L1".
     iApply ("HΦ" with "[%] L1").
@@ -530,8 +531,8 @@ Section write_acc.
       iSplit; [done|]. iSplit; [done|]. iFrame "Pt". by iApply Hgho. }
     iDestruct (vroot_bframe_depth_mono _ _ _ _ _ _ _ _ _ _ _ _ (pred D') D' with "Rest") as "Rest"; [lia|lia|].
     have Hin' := pctx_in_bset K x₀ 0 fb Hin.
-    iApply (vplace_at_close (POwn n (pctx_retype K 𝔅')) _ _ _ D' with "⧖' [⧗p]").
-    { by apply (lty_wf_plug_retype (POwn n K) lt). }
+    iApply (vplace_at_close (GPOwn b n (pctx_retype K 𝔅')) _ _ _ D' with "⧖' [⧗p]").
+    { by apply (lty_wf_plug_retype (GPOwn b n K) lt). }
     { rewrite /= (lty_num_receipts_plug_retype K (OfTy (lty_fold lt)) (OfTy ty')) //.
       iApply (cumulative_time_receipt_mono with "⧗p"). rewrite !lty_num_receipts_plug /=. lia. }
     have ? : Sized 𝔄 := pctx_root_sized K Hs𝔅 (pctx_no_sum_sstep K Hns) (pctx_no_sum_ntail K Hns).
@@ -607,11 +608,11 @@ Section write_acc.
           iApply ("HΦ" with "[//] W Cl").
     - (* A strong update, on an owned path. *)
       rename select (PctxVRoot K) into HR.
-      destruct K as [| |? 𝔄'' n K| | | | | | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka]; try done; try (exfalso; exact Hnu).
+      destruct K as [| |? 𝔄'' ? n K| | | | | | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka]; try done; try (exfalso; exact Hnu).
       have HnuK : PctxOwnedPath K by exact Hnu. intros _ HlE Hp Hwf.
       have ? : ↑naN ⊆ E by etrans; [apply lazyE_NllftG|exact HlE].
       iIntros "_ _ _ _ G £ ⧖ ⧗p Own HΦ".
-      iApply (wp_vplace_wacc_own _ n K lt ty'' with "G ⧖ ⧗p Own");
+      iApply (wp_vplace_wacc_own _ _ n K lt ty'' with "G ⧖ ⧗p Own");
         [done|apply syn_layout_eq; split; [rewrite -(ty_bsize_eq ty''); exact Hsz|rewrite -(ty_align_eq ty''); exact Hal]|done..|].
       iIntros (l dh gh [Hdh Hgh]) "L1 Cl".
       destruct (lty_ofty_case lt) as [[ty ->]|Hn].

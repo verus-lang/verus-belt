@@ -90,8 +90,10 @@ Section box_free.
     (ConcatLty (ArrayLty 1 (Moved (Bi nm))) (SliceLty (Bi nm)) (ConstLength 1))
     (VariableLength (of_val vi)))]).
 
-  Notation s5_elem s i :=
-    (Proj 0 (Load Na1Ord fat_mty (s +ₗ #(struct_off SL Sl5 1))) +ₗ i * #(syn_bsize Biₛ))%E.
+  (** The place [( *s).b[i]]: the element at the index [i] of the referent of [s.b] (the first
+      element of [( *s).b[i..]]). *)
+  Notation s5_elem s i := (PEElem (PESubL (ConstLength 1) (PESubR (VariableLength i)
+    (syn_bsize Biₛ) ((PEVal s) .*{structₛ SL Sl5} .[struct_off SL Sl5 1] .*{S5ₛ})))).
   Notation s5_b s := (s +ₗ #(struct_off SL Sl5 1))%E.
   (* The program dropping [s]: the boxes of the elements other than [i] are leaked (they are
      folded leaves), the block of [s.b] is freed at the size of its value, then [s]. *)
@@ -103,8 +105,8 @@ Section box_free.
       delete [ #(Z.of_nat (syn_bsize (structₛ SL Sl5))); #(Z.of_nat (syn_align (structₛ SL Sl5))); s])%E.
 
   Lemma K5e_vexpr n0 nb nm (vs vi: val) :
-    pctx_vexpr (K5e n0 nb nm vi) vs = s5_elem (of_val vs) (of_val vi).
-  Proof. by rewrite /= eval_path_of_val. Qed.
+    pctx_vexpr (K5e n0 nb nm vi) vs = pe_addr (s5_elem vs vi).
+  Proof. done. Qed.
 
   Lemma s5_drop_eq nb nm (vs vi: val) :
     (drop_boxes (lt5 nb nm vi) (of_val vs);;
@@ -122,7 +124,7 @@ Section box_free.
   *)
   Definition take_elem : expr := (
     (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* the element i of s.b *)
-    let: "t" := !ᵐ{MPtr} (s5_elem "s" "i") in                    (* move s.b[i] out *)
+    let: "t" := !ᵐ{MPtr} (pe_addr (s5_elem "s" "i")) in          (* move s.b[i] out *)
     s5_drop "s" "i";;                                            (* drop s *)
     jump: "return" ["t"])%E.
 
@@ -135,7 +137,7 @@ Section box_free.
         (λ post '-[(_, -[a; (_, xs)]); i], λ mask π,
           (∃ y, xs !! Z.to_nat i = Some y ∧ post y mask π)%type).
   Proof.
-    intros Hn0. rewrite /take_elem. simpl_subst.
+    intros Hn0. rewrite /take_elem. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* s as an owned place, its fields; s.b as a fat pointer node and its slice place *)
       tyapply typed_body_tctx_incl.
@@ -157,7 +159,7 @@ Section box_free.
       { rewrite -(K5e_vexpr n0 nb nm).
         apply (type_move_place_instr _ _ _ vs (K5e n0 nb nm vi) (Bi nm)); solve_typing. }
       { solve_typing. } { reflexivity. }
-      iIntros (vt). simpl_subst.
+      iIntros (vt). pe_simpl_subst.
       (* drop s: the box s.b is freed with its moved-out element *)
       tyapply type_seq.
       { rewrite -(s5_drop_eq nb nm vs vi).
