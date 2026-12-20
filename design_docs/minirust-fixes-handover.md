@@ -848,7 +848,14 @@ Done:
 - Unused items deleted (`tools/unused_items.py --delete`, 46 items: the step equations of the
   old programs, `tstruct_field`/`tstruct_elem`, `oslice_elem_ctx_vexpr`/`_vptr`, …).
 - Full `make -j16` clean; `make interface` without warnings; closure check 0 missing; unused
-  items 0. Stage 3 committed.
+  items 0. Stage 3 committed (`863395ee`).
+
+Next steps (in order): stage 4 (B1 (a): the safe-pointer `mty` with `check_ptr`, see "B1: the
+derivation", option (a), and "B5 and B1: what the proofs need"); stage 5 (the calling
+convention); the closing (merge `origin/main` if it moved, `make clean && make -j16`,
+`make -j16 vos && make -j16 vok`, `make interface` without warnings, `make interface-axioms`,
+`tools/unused_items.py`, `tools/interface/closure_check.py`, the private-path grep, the
+statement diff of `interface.md` against `origin/main` in this handover, `minirust-ops.md`).
 
 ### Stage 1 (done: the internal alignment and vtable fact)
 
