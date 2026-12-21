@@ -8,7 +8,7 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
 |---|---|
 | A: `MPtr (pt : ptr_type)`, wide pointers as pointer values (no tuples), every pointer at a raw pointer type | done (clean `make -j16 vos`/`vok`) |
 | B: the per-type pointer types (`PTRef`, `PTBox`, `PTFnPtr`, `PTVTablePtr`, `PTRaw`), `syn_inhabited`, the erasure in cells and uninitialized memory | done (clean `make -j16`, `vos`, `vok`; see "Checkpoint B", "… second session", "… third session") |
-| C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | not started: open decision (see "Checkpoint C: open decision") |
+| C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | in progress: part 1 done (`pi_freeze`, `syn_freeze`, the block-size invariant of the heap); open decision (see "Checkpoint C: fifth session") |
 | D: the checks at `TransmuteOp` and `MemCopy` | not started |
 | closing | not started |
 
@@ -31,6 +31,18 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
    registry stores erased types (`frepr_cell` requires `R !! g = Some (mty_erase m, cs)`; the
    `FVCell` case of `gcells`/`gcell_at` uses `gcell_reg g γ (mty_erase m)`; `gcell_create`
    registers at `mty_erase m`).
+6. (2026-12-21, the blocker of "Checkpoint C: open decision") Referents with cells: option
+   (1). `pointee_info` gets MiniRust's `PointeeInfo.freeze` as `pi_freeze`, computed
+   structurally from the pointee (false iff it contains a cell); `check_ptr` checks
+   `dereferenceable` only when `pi_freeze = true`; the other checks (non-null, aligned, size
+   at most `isize::MAX`, inhabited, vtable) always apply. The printed changes to
+   `pointee_info`, `syn_pointee` and `check_value` are approved; the deviation is documented
+   in `minirust-ops.md` (MiniRust requires dereferenceability also for references to
+   non-`Freeze` types, and uses `freeze` only for aliasing). Option (2) (split the ownership
+   of a byte into a liveness part and a contents part) is queued separately as a follow-up,
+   not part of this branch. Internal: the law takes the later credits
+   `£ (mty_nsafe (ty_mty ty) * S g)` as proposed; the load sites pay them from their
+   budgets.
 
 ### Checkpoint B (in progress)
 
@@ -247,6 +259,54 @@ all `.vo` files, `vos`/`vok` up to date, no `Admitted`); `make interface` withou
 statement diff of `interface.md` against `origin/main` (checkpoints A and B) is in
 "Interface statement changes" at the closing. Next: checkpoint C (as in "Checkpoint B (in
 progress)", next steps), then D, the docs and the closing.
+
+### Checkpoint C: fifth session (2026-12-21): part 1 done, open decision
+
+Done (clean `make -j16 vos` and `vok`, committed):
+- Decision 6: `lang/minirust.v`: `pointee_info` has `pi_freeze` (MiniRust's
+  `PointeeInfo.freeze`). `prophecy/syn_type.v`: `syn_freeze 𝔄` (structural: `false` for
+  `pcellₛ` and `dynₛ`, a struct, an enum or a union is `Freeze` if all its fields are, a slice
+  if its element is, every other syntactic type is `Freeze`, pointers and boxes whatever their
+  pointee); `syn_pointee lm inh frz`, the pointer cases of `syn_meta` pass `syn_freeze 𝔄`;
+  `syn_freeze_cells` (the fancy value of a `Freeze` type embeds no cells, so its fancy bytes
+  are plain, `frepr_plain_of_nocells`). Manifest: `syn_freeze`, new descriptions of
+  `pointee_info`, `syn_pointee`.
+- `lang/heap.v` (internal): `mem_blocks_ok` has a third part, the live bytes of a block span at
+  most `isize::MAX` addresses (`int_in_range isize (j - i + 1)` for live `(b, i)`, `(b, j)`,
+  `i ≤ j`); it is kept by `AllocS` (`heap_alloc_bytes`, `heap_freeable_rel_init_mem` take
+  `int_in_range isize n`), `FreeS` and the steps that keep the domain;
+  `heap_ctx_block_isize`. With it, a dereferenceable referent (the `Freeze` case of the law)
+  has a size of at most `isize::MAX`.
+- `syn_freeze_cells` and `heap_ctx_block_isize` are not used yet (the law uses them).
+
+Open decision (blocks the definition of `check_ptr`, printed): the size bound
+`int_in_range isize sz` of `check_ptr` (decided to apply always) is not provable for a
+reference to a non-`Freeze` pointee (`&shr`, `&uniq`, `uniq_drop` of a type with cells).
+With `Freeze`, the referent's bytes are plain and live, and `heap_ctx_block_isize` bounds the
+size. With cells, the only witness of a cell byte in the referent's fancy bytes is
+`loc_in_alloc l` (the allocation exists and its base is at or before `l`;
+`gfbytes_cells l cs ⊣⊢ loc_in_alloc l`, `loc_in_alloc_shift` for any non-negative shift), and
+`ty_vvalid` (`ptr_valid_range l sz`: `l.2 + sz < 2^64`) gives only `sz < usize::MAX`. So a
+`&PCell<[u8; N]>` or `&[PCell<u8>]` value with a size above `isize::MAX` is not excluded by
+its ownership. Boxes are not affected (the freeable shows that the whole block is live, also
+with cells). Options:
+- (a) `check_ptr` checks the size bound, like `dereferenceable`, only when `pi_freeze = true`
+  (printed: the definition of `check_ptr`; the documented deviation becomes "references and
+  boxes to non-`Freeze` pointees are checked for non-null, alignment, inhabitedness and the
+  vtable, not for dereferenceability and the size bound"). (a') as (a), but boxes always get
+  the full check (the freeable proves it): printed, `check_ptr` distinguishes `PTBox`.
+- (b) keep the bound for every pointee: references carry `int_in_range isize (ty_vsize ty x)`
+  in their ownership (internal: a new conjunct of `shr_ty`, `uniq_ty`, `uniq_drop_ty`, or of
+  `ty_vvalid`); every rule that makes a reference must establish it (borrows of places, whose
+  bound must come from the allocation of the place's root through the place layer; reborrows,
+  unsizing, slice splitting, the conversions from raw pointers, `pcell_slice.v`): a large
+  internal change, without printed impact if it stays in the ownership.
+- (c) a memory-model change: the ghost allocation record gets the size of the allocation, and
+  the cell bytes' witness bounds the location from above; this breaks `loc_in_alloc_shift`
+  and `gfbytes_cells` and is part of the queued follow-up option (2) (the liveness part of a
+  byte), which would also give back dereferenceability.
+Recommendation: (a) now (or (a') for boxes), and the size bound for non-`Freeze` referents
+together with dereferenceability in the follow-up (2).
 
 ### Checkpoint C: open decision (2026-12-21, fourth session; nothing implemented)
 

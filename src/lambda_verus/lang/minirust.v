@@ -434,9 +434,11 @@ Inductive mutability := Immutable | Mutable.
 Global Instance mutability_eq_dec : EqDecision mutability.
 Proof. solve_decision. Defined.
 
-(** MiniRust's [PointeeInfo] (without [unsafe_cells], [freeze] and [unpin], which only the
-    aliasing models use): the layout of the pointee and whether it is inhabited. *)
-Record pointee_info := PointeeInfo { pi_layout : lay_strategy; pi_inhabited : bool }.
+(** MiniRust's [PointeeInfo] (without [unsafe_cells] and [unpin], which only the aliasing
+    models use): the layout of the pointee, whether it is inhabited, and whether it is
+    [Freeze] (it has no cell outside indirection). *)
+Record pointee_info :=
+  PointeeInfo { pi_layout : lay_strategy; pi_inhabited : bool; pi_freeze : bool }.
 
 Global Instance pointee_info_eq_dec : EqDecision pointee_info.
 Proof. solve_decision. Defined.
@@ -610,15 +612,17 @@ Global Instance ptr_type_countable : Countable ptr_type.
 Proof.
   refine (inj_countable'
     (λ pt, match pt with
-      | PTRef m pi => inl (inl (inl (bool_decide (m = Mutable), pi.(pi_layout), pi.(pi_inhabited))))
-      | PTBox pi => inl (inl (inr (pi.(pi_layout), pi.(pi_inhabited))))
+      | PTRef m pi => inl (inl (inl (bool_decide (m = Mutable), pi.(pi_layout), pi.(pi_inhabited),
+          pi.(pi_freeze))))
+      | PTBox pi => inl (inl (inr (pi.(pi_layout), pi.(pi_inhabited), pi.(pi_freeze))))
       | PTRaw k => inl (inr k)
       | PTFnPtr => inr true
       | PTVTablePtr => inr false
       end)
     (λ c, match c with
-      | inl (inl (inl (b, ls, inh))) => PTRef (if b then Mutable else Immutable) (PointeeInfo ls inh)
-      | inl (inl (inr (ls, inh))) => PTBox (PointeeInfo ls inh)
+      | inl (inl (inl (b, ls, inh, frz))) =>
+          PTRef (if b then Mutable else Immutable) (PointeeInfo ls inh frz)
+      | inl (inl (inr (ls, inh, frz))) => PTBox (PointeeInfo ls inh frz)
       | inl (inr k) => PTRaw k
       | inr true => PTFnPtr
       | inr false => PTVTablePtr

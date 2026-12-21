@@ -331,7 +331,7 @@ print mty -- MiniRust types: the layouts of typed memory accesses
 print ptr_type -- MiniRust's `PtrType`: references, boxes (safe pointers, with the information of their pointee), raw pointers, function pointers, stand-alone vtable pointers
 @minirust lang/types.md:35
 print mutability -- the mutability of a reference
-print pointee_info -- MiniRust's `PointeeInfo` without `unsafe_cells`, `freeze`, `unpin`: the layout strategy of the pointee and whether it is inhabited
+print pointee_info -- MiniRust's `PointeeInfo` without `unsafe_cells`, `unpin`: the layout strategy of the pointee, whether it is inhabited and whether it is `Freeze`
 print pt_kind -- the metadata kind of a pointer type
 print ls_kind -- the metadata kind of a layout strategy
 print discr -- discriminator tree: how an enum's variant is read from its bytes
@@ -1735,8 +1735,9 @@ print lty_no_opened -- no opened node in the place (the only condition of the gi
 print lty_sbl -- the intersection of the lifetimes of the shared-blocked leaves
 print sized_meta -- the layout metadata of a sized type: MiniRust type, cell region, possible bytes
 print syn_meta -- the layout metadata of a syntactic type (one fixpoint)
-print syn_pointee -- the pointee information of a safe pointer: the layout strategy of the pointee's metadata (`lm_pointee_ls`) and its inhabitedness
+print syn_pointee -- the pointee information of a safe pointer: the layout strategy of the pointee's metadata (`lm_pointee_ls`), its inhabitedness and whether it is `Freeze`
 print syn_inhabited -- structural inhabitedness: a struct (or tuple, array) is inhabited if all its fields are, an enum if one of its variants is, every other syntactic type is
+print syn_freeze -- structural `Freeze`: false for a cell and a trait object, a struct, enum, union or slice is `Freeze` if all its fields (elements) are, every other syntactic type (pointers and boxes whatever their pointee) is
 print at_loc_pt -- the pointer type of an `at_locₛ` value: a function pointer, a raw pointer for a join handle, a stand-alone vtable pointer, otherwise a shared reference
 print syn_mty -- its MiniRust type
 print syn_pbytes -- its possible bytes: a cell (`pcellₛ`) has any bytes

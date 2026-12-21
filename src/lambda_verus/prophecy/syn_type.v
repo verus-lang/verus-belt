@@ -1030,10 +1030,24 @@ Fixpoint syn_inhabited (𝔄: syn_type) : bool :=
   | _ => true
   end.
 
+(** MiniRust's [PointeeInfo.freeze] of a syntactic type: [false] for a cell ([pcellₛ]), a
+    trait object ([dynₛ]: its concrete value may have cells) and a struct, an enum, a union
+    or a slice with such a field or element, [true] otherwise (a pointer or a box is
+    [Freeze] whatever its pointee). The values of a [Freeze] type embed no cells
+    ([syn_freeze_cells]). *)
+Fixpoint syn_freeze (𝔄: syn_type) : bool :=
+  match 𝔄 with
+  | pcellₛ _ | dynₛ _ => false
+  | gstructₛ _ _ 𝔄l | enumₛ _ 𝔄l | unionₛ _ 𝔄l => forallb syn_freeze 𝔄l
+  | sliceₛ 𝔄 => syn_freeze 𝔄
+  | _ => true
+  end.
+
 (** The pointee information of the safe pointers to a type of metadata [lm] (MiniRust's
-    [PointeeInfo]): its layout ([lm_pointee_ls]) and whether it is inhabited. *)
-Definition syn_pointee (lm: layout_meta) (inh: bool) : pointee_info :=
-  PointeeInfo (lm_pointee_ls lm) inh.
+    [PointeeInfo]): its layout ([lm_pointee_ls]), whether it is inhabited and whether it is
+    [Freeze]. *)
+Definition syn_pointee (lm: layout_meta) (inh frz: bool) : pointee_info :=
+  PointeeInfo (lm_pointee_ls lm) inh frz.
 
 (** The pointer type of [at_locₛ 𝔄] (MiniRust's [PtrType]): a function pointer
     ([fn_ptr_ty], [typing/fn_ptr.v]), a raw pointer for a join handle ([typing/spawn.v]), a
@@ -1052,10 +1066,11 @@ Fixpoint syn_meta (𝔄: syn_type) : layout_meta :=
   | intₛ it => plain_meta (MInt it)
   | boolₛ => plain_meta MBool
   | locₛ | exec_funₛ _ => plain_meta (ptr_mty MKThin)
-  | at_locₛ 𝔄 => plain_meta (MPtr (at_loc_pt 𝔄 (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄))))
+  | at_locₛ 𝔄 =>
+      plain_meta (MPtr (at_loc_pt 𝔄 (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄))))
   | uniq_borₛ 𝔄 | uniq_dropₛ 𝔄 =>
-      plain_meta (MPtr (PTRef Mutable (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄))))
-  | boxₛ 𝔄 => plain_meta (MPtr (PTBox (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄))))
+      plain_meta (MPtr (PTRef Mutable (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄))))
+  | boxₛ 𝔄 => plain_meta (MPtr (PTBox (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄))))
   | rptrₛ k => plain_meta (ptr_mty k)
   | gstructₛ L u 𝔄l => if u then gtail_meta L ((λ 𝔄, syn_meta 𝔄) <$> 𝔄l) else
       struct_meta L ((λ 𝔄, lm_mty (syn_meta 𝔄)) <$> 𝔄l)
@@ -1429,11 +1444,11 @@ Proof. by destruct lm. Qed.
 
 (** The pointers to a sized type are thin. *)
 (** The safe pointers have the metadata kind of their pointee. *)
-Lemma pt_kind_pointee 𝔄 m b : pt_kind (PTRef m (syn_pointee (syn_meta 𝔄) b)) = syn_kind 𝔄.
+Lemma pt_kind_pointee 𝔄 m b c : pt_kind (PTRef m (syn_pointee (syn_meta 𝔄) b c)) = syn_kind 𝔄.
 Proof. by rewrite /= ls_kind_pointee -syn_kind_meta. Qed.
-Lemma pt_kind_box_pointee 𝔄 b : pt_kind (PTBox (syn_pointee (syn_meta 𝔄) b)) = syn_kind 𝔄.
+Lemma pt_kind_box_pointee 𝔄 b c : pt_kind (PTBox (syn_pointee (syn_meta 𝔄) b c)) = syn_kind 𝔄.
 Proof. by rewrite /= ls_kind_pointee -syn_kind_meta. Qed.
-Lemma pt_kind_at_loc 𝔄 b : pt_kind (at_loc_pt 𝔄 (syn_pointee (syn_meta 𝔄) b)) = syn_kind 𝔄.
+Lemma pt_kind_at_loc 𝔄 b c : pt_kind (at_loc_pt 𝔄 (syn_pointee (syn_meta 𝔄) b c)) = syn_kind 𝔄.
 Proof. destruct 𝔄; try done; apply pt_kind_pointee. Qed.
 
 (** The decoding of a pointer depends only on the metadata kind of its type. *)
@@ -1442,25 +1457,29 @@ Proof. done. Qed.
 Lemma syn_decode_at_loc 𝔄 bs :
   decode_value (syn_mty (at_locₛ 𝔄)) bs = decode_value (ptr_mty (syn_kind 𝔄)) bs.
 Proof.
-  change (syn_mty (at_locₛ 𝔄)) with (MPtr (at_loc_pt 𝔄 (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄)))).
+  change (syn_mty (at_locₛ 𝔄))
+    with (MPtr (at_loc_pt 𝔄 (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄)))).
   by rewrite decode_value_ptr pt_kind_at_loc.
 Qed.
 Lemma syn_decode_uniq_drop 𝔄 bs :
   decode_value (syn_mty (uniq_dropₛ 𝔄)) bs = decode_value (ptr_mty (syn_kind 𝔄)) bs.
 Proof.
-  change (syn_mty (uniq_dropₛ 𝔄)) with (MPtr (PTRef Mutable (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄)))).
+  change (syn_mty (uniq_dropₛ 𝔄))
+    with (MPtr (PTRef Mutable (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄)))).
   by rewrite decode_value_ptr pt_kind_pointee.
 Qed.
 Lemma syn_decode_uniq_bor 𝔄 bs :
   decode_value (syn_mty (uniq_borₛ 𝔄)) bs = decode_value (ptr_mty (syn_kind 𝔄)) bs.
 Proof.
-  change (syn_mty (uniq_borₛ 𝔄)) with (MPtr (PTRef Mutable (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄)))).
+  change (syn_mty (uniq_borₛ 𝔄))
+    with (MPtr (PTRef Mutable (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄)))).
   by rewrite decode_value_ptr pt_kind_pointee.
 Qed.
 Lemma syn_decode_box 𝔄 bs :
   decode_value (syn_mty (boxₛ 𝔄)) bs = decode_value (ptr_mty (syn_kind 𝔄)) bs.
 Proof.
-  change (syn_mty (boxₛ 𝔄)) with (MPtr (PTBox (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄)))).
+  change (syn_mty (boxₛ 𝔄))
+    with (MPtr (PTBox (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄)))).
   by rewrite decode_value_ptr pt_kind_box_pointee.
 Qed.
 
@@ -3504,6 +3523,41 @@ Proof. intros Hall. rewrite syn_fval_union_uall //. intros [? (v & Hv & _)%fmap_
 
 Lemma syn_fval_nocell_cells {𝔄} (y: ~~𝔄) fv : syn_nocell 𝔄 → syn_fval y = Some fv → fv_cells fv = [].
 Proof. intros Hn. rewrite syn_fval_nocell //. intros (w & _ & ->)%fmap_Some_1. apply fv_cells_lift. Qed.
+
+(** The values of a [Freeze] type ([syn_freeze]) embed no cells. *)
+Lemma syn_freeze_cells {𝔄} (x: ~~𝔄) fv : syn_freeze 𝔄 → syn_fval x = Some fv → fv_cells fv = [].
+Proof.
+  move: 𝔄 x fv. fix FIX 1. intros 𝔄 x fv; destruct 𝔄; cbn [syn_freeze syn_fval];
+    try (clear FIX; intros _ (w & _ & ->)%fmap_Some_1; apply fv_cells_lift); try done.
+  - clear FIX. intros _ [= <-]. rewrite /ulm_fval. destruct (ulm_pmeta _ x); apply fv_cells_lift.
+  - intros Hl (fvs & Hfvs & ->)%fmap_Some_1. apply mapM_Some in Hfvs. simpl.
+    revert x fvs Hfvs. induction l as [|𝔅 l IH]; intros x fvs Hfvs; [by inversion Hfvs|].
+    destruct x as [y x]. move: Hl=> /= /andb_True[Hy Hl].
+    apply Forall2_cons_inv_l in Hfvs as (fv0 & fvs0 & Hy0 & Hfvs & ->).
+    by rewrite /= (FIX _ y fv0 Hy Hy0) (IH Hl x fvs0 Hfvs).
+  - intros Hl.
+    assert (∀ (i: fin (length l)) (y : ~~ (l !!ₗ i)) fv,
+      syn_fval y = Some fv → fv_cells fv = []) as Hall.
+    { clear x. induction l as [|𝔄0 l IH]; intros i; [inv_fin i|].
+      move: Hl=> /= /andb_True[H Hl]. inv_fin i; [intros y fv0; by apply (FIX _ y)|by apply IH]. }
+    clear FIX.
+    replace x with (of_xsum (to_xsum x)); last by rewrite semi_iso'.
+    destruct (to_xsum x) as [i y]. rewrite !psum_map1_pinj !to_xsum_pinj.
+    intros (fv0 & Hfv0 & ->)%fmap_Some_1. simpl. by apply (Hall i y).
+  - intros Hl (fvs & Hfvs & ->)%fmap_Some_1. apply mapM_Some in Hfvs. simpl.
+    induction Hfvs as [|y fv' ys fvs' Hy _ IH]; [done|]. by rewrite /= (FIX _ y fv' Hl Hy).
+  - intros Hl.
+    assert (∀ (i: fin (length l)) (y : ~~ (l !!ₗ i)) fv,
+      syn_fval y = Some fv → fv_cells fv = []) as Hall.
+    { clear x. induction l as [|𝔄0 l IH]; intros i; [inv_fin i|].
+      move: Hl=> /= /andb_True[H Hl]. inv_fin i; [intros y fv0; by apply (FIX _ y)|by apply IH]. }
+    clear FIX. intros (ces & -> & Hces & _)%union_fval_spec.
+    destruct (ucell_entries_spec _ _ Hces) as (H1 & _ & _ & _).
+    destruct ces as [|e ces]; [done|]. exfalso.
+    destruct (H1 0%nat e eq_refl) as (Hov & Hc).
+    apply (plist_to_list_pmap_opt_Some (λ X (y : ~~X), syn_fval y)) in Hov as (j & _ & y & _ & Hfy).
+    by apply Hc, (Hall j y).
+Qed.
 
 (** The cell entries of a represented union value are valid entries with cells. *)
 Lemma union_frepr_entries R UL 𝔄l (x: ~~(unionₛ UL 𝔄l)) fv fbs :
