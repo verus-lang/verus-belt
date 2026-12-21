@@ -8,7 +8,7 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
 |---|---|
 | A: `MPtr (pt : ptr_type)`, wide pointers as pointer values (no tuples), every pointer at a raw pointer type | done (clean `make -j16 vos`/`vok`) |
 | B: the per-type pointer types (`PTRef`, `PTBox`, `PTFnPtr`, `PTVTablePtr`, `PTRaw`), `syn_inhabited`, the erasure in cells and uninitialized memory | done (clean `make -j16`, `vos`, `vok`; see "Checkpoint B", "… second session", "… third session") |
-| C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | in progress: part 1 done (`pi_freeze`, `syn_freeze`, the block-size invariant of the heap); open decision (see "Checkpoint C: fifth session") |
+| C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | in progress: part 1 done (`pi_freeze`, `syn_freeze`, the block-size invariant of the heap); decision 7 taken; `check_value` drafted (patch); open decision on mutable references (see "Checkpoint C: sixth session") |
 | D: the checks at `TransmuteOp` and `MemCopy` | not started |
 | closing | not started |
 
@@ -43,6 +43,14 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
    not part of this branch. Internal: the law takes the later credits
    `£ (mty_nsafe (ty_mty ty) * S g)` as proposed; the load sites pay them from their
    budgets.
+7. (2026-12-21, the open decision of "Checkpoint C: fifth session") The size bound
+   (`size ≤ isize::MAX`): option (a'). `check_ptr` checks it only when `pi_freeze = true`
+   (like `dereferenceable`), except for `PTBox`, which always gets the full check (the
+   freeable of a box shows that the whole block is live). The printed `check_ptr` treats
+   `PTBox` separately (approved). The deviation (dereferenceability and the size bound are
+   not checked for references to non-`Freeze` pointees) is documented in `minirust-ops.md`;
+   the queued follow-up (the split of the ownership of a byte) would remove it and is not
+   part of this branch.
 
 ### Checkpoint B (in progress)
 
@@ -259,6 +267,64 @@ all `.vo` files, `vos`/`vok` up to date, no `Admitted`); `make interface` withou
 statement diff of `interface.md` against `origin/main` (checkpoints A and B) is in
 "Interface statement changes" at the closing. Next: checkpoint C (as in "Checkpoint B (in
 progress)", next steps), then D, the docs and the closing.
+
+### Checkpoint C: sixth session (2026-12-21): open decision (mutable references)
+
+Recorded decision 7 (the size bound, option (a')). Work in progress (not committed; the
+worktree is at `82c95f65` plus this handover; `~/vb-scratch/minirust-fixes-4-wip-h.patch` is
+the `git diff` of `lang/lang.v`, checked with `coq-goals` up to its last lemma):
+- `lang/lang.v`, after `loc_alive`: `dereferenceable σ l n` (`∀ i, 0 ≤ i < n → loc_alive σ
+  (l +ₗ i)`); `check_safe_ptr σ full pi l meta` (`ls_size_align (vt_lookup σ) pi_layout meta =
+  Some (sz, al)`, `l.2 ≠ 0`, `loc_aligned l al`, `pi_inhabited = true`, and with `full`:
+  `int_in_range isize sz` and `dereferenceable σ l sz`); `check_ptr σ pt l meta` (`PTBox`:
+  `full = true`; `PTRef _ pi`: `full = pi_freeze`; `PTVTablePtr`: `is_Some (vt_lookup σ l)`;
+  raw and function pointers: `True`); `check_value σ m v` (structural; nested `fix` over the
+  fields and over the variants, `check_value_tuple`, `check_value_enum`); `mty_nsafe`
+  (references outside indirection: sum over fields, maximum over variants; `mty_nsafe_tuple`,
+  `mty_nsafe_enum_le`); `check_value_erase` (`check_value σ (mty_erase m) v`),
+  `mty_nsafe_erase`. Not yet: the premises in `head_step`.
+
+Open decision (blocks the law for `uniq_ty`; printed impact): dereferenceability (and, by
+decision 7, the size bound) of the referent of `&uniq{κ} ty` is not provable from the
+ownership of the borrow when the root of the referent is blocked by a reborrow. The ownership
+of `uniq_ty` (`uniq_body`, `uniq_gbody`, `leaf_contents`, `leaf_root_b`, `typing/uniq_util.v`)
+allows any pattern `p` with `pat_ok κp p`, and for `p = PatUniqBlocked α` the root is
+`uniq_blocked_root`: the bytes of the referent are only available after `[†α]`
+(`[†α] ={lazyB}=∗ ∃ fv fbs, rfbytes_at …`), while they are owned by the reborrow at `α`. A
+value of `&uniq` in this state can be loaded (its ownership is that of the type, at any
+pattern), so the law cannot give `dereferenceable σ l sz` for it, also for a `Freeze` pointee.
+(The other checks hold: `ty_vvalid` gives non-null, `vptr_ok` alignment and the vtables, and
+`syn_inhabited_of` inhabitedness; they are outside the borrow, so `uniq_ty` would need neither
+a borrow opening nor credits.) `&shr` is not affected (its bytes are under a guard of `@[κ]`,
+for any state of the lender), boxes are not affected (the freeable), and `uniq_drop_ty` is
+not affected (a full borrow of `udrop_body`, whose disjuncts both own the bytes; but it has the
+same pointer type `PTRef Mutable` as `&uniq`). Options:
+- (A) `check_ptr` checks dereferenceability and the size bound for `PTBox`, and for
+  `PTRef Immutable pi` with `pi_freeze = true`, not for `PTRef Mutable` (printed: `check_ptr`
+  depends on the mutability, which MiniRust's `check_ptr` does not; the documented deviation
+  becomes "mutable references and references to non-`Freeze` pointees are not checked for
+  dereferenceability and the size bound"). `mty_nsafe` then counts only shared references.
+- (B) Keep the check for `&mut` of `Freeze` pointees and change the model so that a blocked
+  root keeps a liveness witness of its bytes: the split of the ownership of a byte into a
+  liveness part and a contents part (the queued follow-up, option (2) of decision 6), with
+  `uniq_blocked_root` keeping the liveness part. Not part of this branch; the `&uniq` part of
+  checkpoint C would wait for it.
+Recommendation: (A) now; the follow-up (B) would remove the deviation together with the one
+for non-`Freeze` pointees.
+
+Plan after the decision (unchanged otherwise): the law field `ty_check` of `type` (from
+`ty_gho_own x d g tid`, `llft_ctx`, `G &&{↑NllftG}&&> @[ty_lft ty]`, `G`, `£ (mty_nsafe (ty_mty
+ty) * S g)` and `heap_ctx σ`, for `ty_val x = Some v`, an update at `E ⊇ ↑Nllft ∪ ↑prophN ∪
+↑uniqN ∪ ↑gmbN` gives `⌜check_value σ (ty_mty ty) v⌝` and gives back the rest), of
+`simple_type` (persistent `st_gho`), pure fields of `plain_type` and `ghost_type`; first
+commit the field with its proofs (the definitions of `lang.v` unused by `head_step`), then the
+premises of `head_step`, the WP lemmas and the load sites. Ingredients found: `&shr`:
+compose `G` with the guard of `shr_ty_own` (`vbytes_grd (llft_alive κ) (↑NllftG) (g+1)`),
+open it with `£ (S g)`, `syn_freeze_cells` and `frepr_plain_of_nocells` (plain fancy bytes,
+`gfbytes_bytes`), `bytes_ctx_lookup` (live bytes), `heap_ctx_block_isize` (the bound),
+`ls_size_align_lm_vt` with `heap_vt_lookup` (size and alignment); boxes: `vbytes_frz` is
+owned outside the later, the freeable shows the block live; `uniq_drop_ty`: one opening of
+the full borrow (timeless bytes).
 
 ### Checkpoint C: fifth session (2026-12-21): part 1 done, open decision
 
