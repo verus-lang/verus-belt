@@ -7,10 +7,22 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
 | Checkpoint | Status |
 |---|---|
 | A: `MPtr (pt : ptr_type)`, wide pointers as pointer values (no tuples), every pointer at a raw pointer type | done (clean `make -j16 vos`/`vok`) |
-| B: the per-type pointer types (`PTRef`, `PTBox`, `PTFnPtr`, `PTVTablePtr`, `PTRaw`), `syn_inhabited`, the erasure in cells and uninitialized memory | in progress (see "Checkpoint B") |
+| B: the per-type pointer types (`PTRef`, `PTBox`, `PTFnPtr`, `PTVTablePtr`, `PTRaw`), `syn_inhabited`, the erasure in cells and uninitialized memory | in progress (see "Checkpoint B" and "Checkpoint B: second session") |
 | C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | not started |
 | D: the checks at `TransmuteOp` and `MemCopy` | not started |
 | closing | not started |
+
+### User decisions (2026-12-21)
+
+1. `uniq_drop_ty` gets its own syntactic type, mapping to `PTRef Mutable`.
+2. `ConstructWideOp` mirrors MiniRust's `ConstructWidePointer(ptr_ty)`: it takes the target
+   `ptr_type` and runs the same validity check as the typed loads on its result
+   (state-reading for safe pointer types); the unsizing rules discharge it (referent
+   ownership, `vptr_ok`, vtable points-to, slice length). Their printed programs gain the
+   pointer-type argument (approved).
+3. Subtyping: `tctx_subtype_val` (internal) gets the premise
+   `mty_erase (ty_mty ty') = mty_erase (ty_mty ty)` instead of equality, with a new lemma
+   that `frepr` is invariant under `mty_erase` (`fvalue.v`).
 
 ### Checkpoint B (in progress)
 
@@ -81,6 +93,90 @@ premises of `LoadScS`, `LoadNa2S`, `MCasFailS`, `MCasSucS`, `MCasStuckS`; the WP
 for an `mty` without safe pointers, `mty_erase m = m`); the law field of `type` and its
 proofs; then D (`TransmuteOp` as a state-reading step, `MemCopy`'s check of `m`), docs and
 closing.
+
+### Checkpoint B: second session (2026-12-21)
+
+Done in the worktree (not committed; `git diff` saved as described in "Session state" below):
+- Decision 1: new syntactic type `uniq_dropₛ 𝔄` (last constructor of `syn_type`; the value of
+  `at_locₛ 𝔄`, `syn_meta` `PTRef Mutable`), in every fixpoint and proof over `syn_type`
+  (`syn_type.v`, `prophecy.v` `syn_indep`, `pbrel.v`, `uniq_cmra.v`); `uniq_drop_ty : type
+  (uniq_dropₛ 𝔄)`; the drop specifications take it: `drop_spec`, `drop_unwind_spec`,
+  `drop_box_spec : fn_spec [uniq_dropₛ …]` (`drop_box.v`), `edrop_fp`, `elaborated_drop`
+  (`elaborated_drop.v`), `examples/elaborated_drop_cell.v` (printed: the argument type of
+  these specifications, a consequence of decision 1). New lemmas `syn_decode_uniq_drop`,
+  `syn_val_uniq_drop_gen`, `syn_bytes_uniq_drop_gen`, `syn_align_uniq_drop`.
+- `bytes_layout.v`: `syn_mty_at_loc`/`_box` (and new `_uniq_bor`, `_uniq_drop`) state
+  `mty_erase (syn_mty …) = ptr_mty (syn_kind 𝔄)`; new `syn_bsize_*`, `syn_pbytes_*` of the
+  four pointer types; `syn_bytes_*_gen` go through `syn_decode_*`; new `syn_bincl_erase`
+  (types without cells whose MiniRust types are equal up to `mty_erase`), used by
+  `syn_bincl_at_loc_map`/`syn_bincl_box_map` (`syn_bincl_same` needs equal types).
+- Decision 3: `tctx_subtype_val` has the premise `mty_erase (ty_mty ty') = mty_erase (ty_mty
+  ty)`; its proof goes through the new `val_cells_bincl` (`subtype.v`), which needs only
+  `val_wf_erase` (new, `minirust.v`), `decode_value_erase` and `syn_bincl` (the bytes and the
+  cells of the value come from `syn_bincl f`, not from an `frepr` lemma); callers
+  `tctx_subtype_own_ty`/`_shr_ty`, `tctx_subtype_shr_slice`, `tctx_fn_ptr_subtype`.
+- `pbrel_nodes.v` (pointer cases through `syn_pbytes_*`, cell case), `bytes_layout.v`
+  `syn_pbytes_sound` (cell case).
+- Examples whose programs moved/wrote boxes, references and function pointers at
+  `ptr_mty MKThin` now use the type's MiniRust type (`syn_mty bxₛ`, `ty_mty boxt`, …):
+  `array.v`, `array_move_reassign.v`, `box_conv.v`, `box_free.v`, `place_moved.v`,
+  `place_own.v`, `polonius.v`, `fn_ptr.v`, `get_snd.v`. The pointer loads inside place
+  expressions (`Load Na1Ord (ptr_mty MKThin) (pe_addr (PEAt "b"))`) stay raw.
+
+Finding (blocks `pcell.v`; internal, no printed impact): with the erased cell metadata, a
+cell is no longer registered at the type of its contents. The registry of the cells
+(`gcell_reg g γ m`), the representation (`frepr_cell`: `R !! g = Some (m, cs)`) and the
+cells of contents (`gcells`) compare MiniRust types exactly, so the bytes of a new cell
+(`gcont l (cell type) (FVCell g)`, `type_pcell_new_instr`) and the contents of the cell (at
+the type of the contents) no longer fit (`pcell_vmty`: the cell type is `mty_erase` of the
+contents type, except for a trait object). Chosen fix (F): the registry stores erased types:
+`frepr_cell` requires `R !! g = Some (mty_erase m, cs)`, the `FVCell` case of `gcells` (and
+`gcell_at`) is `gcell_reg g γ (mty_erase m)`, `gcell_create` registers at `mty_erase m`. Then
+`frepr R (mty_erase m) fbs fv ↔ frepr R m fbs fv` (the `frepr` lemma of decision 3, in
+`fvalue.v`), and `gcells`, `gcont_c`, `gcont` are invariant under `mty_erase` without side
+conditions; `pcell.v` relates the cell and its contents by `mty_erase (cell type) = mty_erase
+(contents type)`. Rejected: (D) keep exact registry types and convert at the cell boundary
+under a side condition "the cells of `fv` are at erased types of `m`" (needs a lemma over
+every syntactic type, also at the value-dependent types of unsized values); (B) compare the
+types up to erasure in `frepr_cell`/`gcells` (breaks the agreement of `frepr`'s registry
+with the global registry, `greg`).
+
+Started (F): `lang/fvalue.v` has the new `frepr_cell` (`R !! g = Some (mty_erase m, cs)`),
+`mty_used_erase`, `in_field_erase`, `frepr_erase_1`, `frepr_erase_2`, `frepr_erase`
+(checked with `coq-goals` on the whole file, against the `.vo` files before the change;
+nothing above it is rebuilt yet).
+
+Session state (end of the second session): the worktree has all the edits above (26 files,
+not committed); `git diff` against `efb0816c` is `~/vb-scratch/minirust-fixes-4-wip-c.patch`.
+No make is running. The `.vo` files on disk were built before the `fvalue.v` change (a
+consistent set up to the failures below, usable with `coq-goals`); the last full
+`make -k -j16` (before `fvalue.v`) failed in `pcell.v` 193 (the finding above), `lpath.v`
+4357 (`pctx_root_layout`: the pointer cases of `syn_layout` no longer compute to
+`ptr_mty (syn_kind _)`; use `syn_bsize_at_loc`/`_box`/`_uniq_bor`, `syn_align_*` and
+`pctx_root_kind`) and `examples/list.v` 53 and 91 (the zero-sized list boxes: `syn_mty`
+of the box is no longer `ptr_mty MKThin` by computation); everything depending on `pcell.v`
+or `lpath.v` was not compiled.
+
+Next steps:
+1. (F) in `typing/gcont.v`: the `FVCell` case of `gcells` and `gcell_at` with
+   `gcell_reg g γ (mty_erase m)`; `gcells_erase` (via `gcells_mcells` and an `mcells`
+   lemma: `mcells (mty_erase m) fv` has the erased types of `mcells m fv`), `gcont_c_erase`,
+   `gcont_erase`; `gmb_cells.v`: `gcont_cell`, `gcont_cell_inv`, `gcell_create` (register at
+   `mty_erase m`); `pcell.v`: `gcell_pers g γ m` at `mty_erase m`, `pcell_vmty` restated as
+   `mty_erase (ty_vmty (pcell_ty (syn_wlm 𝔄)) g) = mty_erase (ty_vmty ty x)` (with
+   `pcell_vsize`, `pcell_align` for the sizes), the uses of `Hvm` through `gcont_erase`;
+   `pcell_mty` likewise; then `pcell_slice.v`, `pcell_borrow.v`; then every proof that
+   inverts `frepr_cell` or uses the `FVCell` case of `gcells` (the cell type is now
+   `mty_erase m`: `mty_size_erase`, `mty_erase_idem`).
+2. `lpath.v` 4357, `examples/list.v`, `examples/niche.v` (`null_niche_mtys`), then the other
+   files of the vok list of the first session (`lty_forget.v` 133, `place_sum_any.v` 674,
+   `view_discr.v` 285, `pctx_xacc.v` 422, `bown_obs.v` 1505, `place_resolve.v` 469,
+   `place_res.v` 209, `place_forget_gen.v` 82, `slice_subtype.v`, `uniq_drop.v` 73,
+   `pcell_slice.v` 40), and the timeouts (`drop_box.v` and the examples; the examples'
+   programs are fixed as listed above, `place_res.v` 62 still loads a box at
+   `ptr_mty MKThin` inside a drop: check the rule it uses).
+3. `make -k -j16` until clean, `make -j16 vos && make -j16 vok`, commit checkpoint B, push;
+   then checkpoints C and D (decision 2 for `ConstructWideOp`).
 
 ### Checkpoint A (done)
 
