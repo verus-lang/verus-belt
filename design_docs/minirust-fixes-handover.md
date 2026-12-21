@@ -8,7 +8,7 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
 |---|---|
 | A: `MPtr (pt : ptr_type)`, wide pointers as pointer values (no tuples), every pointer at a raw pointer type | done (clean `make -j16 vos`/`vok`) |
 | B: the per-type pointer types (`PTRef`, `PTBox`, `PTFnPtr`, `PTVTablePtr`, `PTRaw`), `syn_inhabited`, the erasure in cells and uninitialized memory | done (clean `make -j16`, `vos`, `vok`; see "Checkpoint B", "… second session", "… third session") |
-| C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | not started |
+| C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | not started: open decision (see "Checkpoint C: open decision") |
 | D: the checks at `TransmuteOp` and `MemCopy` | not started |
 | closing | not started |
 
@@ -247,6 +247,56 @@ all `.vo` files, `vos`/`vok` up to date, no `Admitted`); `make interface` withou
 statement diff of `interface.md` against `origin/main` (checkpoints A and B) is in
 "Interface statement changes" at the closing. Next: checkpoint C (as in "Checkpoint B (in
 progress)", next steps), then D, the docs and the closing.
+
+### Checkpoint C: open decision (2026-12-21, fourth session; nothing implemented)
+
+Planned formulation (not started):
+- `lang.v`, after `vt_lookup`: `dereferenceable σ l n := ∀ i, 0 ≤ i < n → loc_alive σ (l +ₗ i)`
+  (MiniRust's `check_ptr` of `mem/basic.md`: nothing for `n = 0`; VerusBelt frees whole
+  blocks, so live bytes are in a live allocation); `check_ptr σ pt l meta` (safe pointee:
+  `ls_size_align (vt_lookup σ) pi_layout meta = Some (sz, al)`, `int_in_range isize sz`,
+  `l.2 ≠ 0`, `loc_aligned l al`, `pi_inhabited = true`, `dereferenceable σ l sz`;
+  `PTVTablePtr`: `is_Some (vt_lookup σ l)`; raw and function pointers: nothing);
+  `check_value σ m v` structural over `m` and `v` (pointers: `check_ptr` at the metadata value
+  `vmeta_val`; tuples: each field; enums: the variant's payload; unions, integers, Booleans:
+  nothing); `check_value σ (mty_erase m) v` holds for all `v`.
+- Premises of `LoadScS`, `LoadNa2S` (`check_value σ m v`), `MCasFailS` (`v`), `MCasSucS`,
+  `MCasStuckS` (`v1`); the WP lemmas take `P ∗ (∀ σ, heap_ctx σ -∗ P ={E}=∗ ⌜check_value σ m v⌝ ∗
+  heap_ctx σ ∗ P)` (used at the reading step) and give back `P`; the existing lemmas keep a pure
+  premise `∀ σ, check_value σ m v` (discharged by `mty_erase m = m`).
+- The law (a field of `type`, and of `simple_type`; a pure field of `plain_type` and
+  `ghost_type`): from `ty_gho_own x d g tid`, `G` with `G &&{↑NllftG}&&> @[ty_lft ty]`,
+  `£ (mty_nsafe (ty_mty ty) * S g)` and `heap_ctx σ`, an update at `E` gives
+  `⌜check_value σ (ty_mty ty) v⌝` and gives back everything else. The credits are needed:
+  the logic has later credits, so `BiFUpdPlainly` (`fupd_plain_keep_l`, `fupd_plain_mask`) is
+  not available, and a pure fact of guarded bytes (the `g+1` laters of `shr_ty_own`) needs
+  `£ (g+1)` per safe pointer; `mty_nsafe` (the number of safe pointers outside indirection:
+  sum over fields, maximum over variants, times the length of an array, 0 for unions)
+  bounds them. Boxes need no credits (`own_ty_gho_alive`: the freeable), unique borrows one
+  borrow opening (timeless bytes), vtables the persistent vtable points-to (`vptr_ok`).
+
+Blocker (needs a decision; printed impact for some options): `dereferenceable` of the
+referent of `&shr`/`&uniq` is not provable when the referent has cells. The bytes of a cell
+in the referent's fancy bytes (`gfb l (inl _) := loc_in_alloc l`, `typing/gcont.v`) own only
+the allocation witness: the byte itself is in the cell's GMB instance, and while the cell's
+contents are lent (`gcell_lend`: `&PCell` and a borrowed permission give `&mut` of the
+contents) they are inside a lifetime-logic borrow of another lifetime. `heap_ctx_offset_alive`
+(contiguity) covers a cell byte only if a plain byte of the same referent comes after it, so
+e.g. `&PCell<i32>` (all bytes cells) has no liveness witness at all. Options:
+1. MiniRust's `PointeeInfo.freeze` in `pointee_info` (`pi_freeze`, false when the pointee has
+   cells outside indirection), and VerusBelt's `check_ptr` checks `dereferenceable` only for
+   `pi_freeze = true` (the other checks stay): printed (`pointee_info`, `syn_pointee`,
+   `check_value`), a documented deviation (references to types with cells are not checked for
+   dereferenceability).
+2. A memory-model change without printed impact: split the ownership of a byte into a
+   liveness part (required by `FreeS`'s ghost update) and a contents part; the parent's cell
+   bytes keep the liveness part (`gfb l (inl _) := loc_in_alloc l ∗ l ↦alive`), the GMB
+   contents own the contents part. Faithful, but a large internal refactor of `heap.v`,
+   `gcont.v`, `gmb_cells.v` (cell creation, moves, `gtransit`, destruction).
+3. As 2 only for referents with at least one plain byte (the allocation size in the ghost
+   allocation map, so that one live byte proves the whole allocation live), with 1 for the
+   others: no simpler than 1.
+Dropping `dereferenceable` from the check would not fix B1 (the dangling-reference load).
 
 ### Checkpoint A (done)
 
