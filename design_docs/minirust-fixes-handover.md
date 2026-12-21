@@ -8,7 +8,7 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
 |---|---|
 | A: `MPtr (pt : ptr_type)`, wide pointers as pointer values (no tuples), every pointer at a raw pointer type | done (clean `make -j16 vos`/`vok`) |
 | B: the per-type pointer types (`PTRef`, `PTBox`, `PTFnPtr`, `PTVTablePtr`, `PTRaw`), `syn_inhabited`, the erasure in cells and uninitialized memory | done (clean `make -j16`, `vos`, `vok`; see "Checkpoint B", "… second session", "… third session") |
-| C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | in progress: part 1 done (`pi_freeze`, `syn_freeze`, the block-size invariant of the heap); decision 7 taken; `check_value` drafted (patch); open decision on mutable references (see "Checkpoint C: sixth session") |
+| C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | in progress: part 1 done (`pi_freeze`, `syn_freeze`, the block-size invariant of the heap); decisions 7 and 8 taken; `check_value` and its helpers committed in `lang/lang.v` (not yet used); two open decisions block the law (see "Checkpoint C: seventh session") |
 | D: the checks at `TransmuteOp` and `MemCopy` | not started |
 | closing | not started |
 
@@ -51,6 +51,16 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
    not checked for references to non-`Freeze` pointees) is documented in `minirust-ops.md`;
    the queued follow-up (the split of the ownership of a byte) would remove it and is not
    part of this branch.
+8. (2026-12-21, the open decision of "Checkpoint C: sixth session") Mutable references:
+   option (A). `check_ptr` checks dereferenceability and the size bound only for `PTBox`
+   (always) and for `PTRef Immutable` with `pi_freeze = true`, not for `PTRef Mutable` (any
+   pointee); the other checks (non-null, aligned, inhabited, vtable) always apply. The
+   printed change to `check_ptr` (it depends on the mutability) is approved; the deviation is
+   documented in `minirust-ops.md` ("mutable references, and references to non-`Freeze`
+   pointees, are not checked for dereferenceability or the size bound"). `mty_nsafe` counts
+   only the shared references whose check needs a guard opening; the `uniq_ty` /
+   `uniq_drop_ty` proofs need no borrow opening. The byte-ownership-split follow-up (queued
+   separately, not part of this branch) would remove these deviations.
 
 ### Checkpoint B (in progress)
 
@@ -267,6 +277,59 @@ all `.vo` files, `vos`/`vok` up to date, no `Admitted`); `make interface` withou
 statement diff of `interface.md` against `origin/main` (checkpoints A and B) is in
 "Interface statement changes" at the closing. Next: checkpoint C (as in "Checkpoint B (in
 progress)", next steps), then D, the docs and the closing.
+
+### Checkpoint C: seventh session (2026-12-21): two open decisions (the law of `mod_ty`, referents of syntactic type `vtableₛ`)
+
+Done (clean `make -j16`, committed): decision 8 recorded; `lang/lang.v` has the draft of the
+sixth session with `check_ptr` per decision 8 (`PTRef Immutable pi`: `check_safe_ptr σ
+pi.(pi_freeze)`, `PTRef Mutable`: `check_safe_ptr σ false`) and `mty_nsafe` counting only
+`PTRef Immutable pi` with `pi_freeze = true`. Not yet used by `head_step` (so
+`tools/unused_items.py` will list them until the premises are added).
+
+Open decisions (block the law field `ty_check`; both have printed impact):
+1. `mod_ty` (`<{f; fⁱ}> ty : type 𝔅` from `ty : type 𝔄`). Its law needs the check of
+   `syn_val y` at `syn_mty 𝔅` from the check of `syn_val (fⁱ y)` at `syn_mty 𝔄` (the law of
+   `ty`), and the credits `mty_nsafe (syn_mty 𝔄) ≤ mty_nsafe (syn_mty 𝔅)`. `Isoₛ` (printed)
+   only relates bytes (`syn_iso_bytes`, `syn_bincl`), not pointer types: e.g. an iso between
+   `at_locₛ unitₛ` and `at_locₛ vtableₛ` satisfies all fields of `Isoₛ`, and `mod_ty` of a
+   shared reference along it would be a `type (at_locₛ vtableₛ)` whose check
+   (`vt_lookup σ l`) does not follow. The one non-trivial instance,
+   `sum_list_isoₛ` (`examples/list.v`, `boxₛ (list_sumₛ 𝔄)` vs `rlistₛ 𝔄 = boxₛ (listₛ …)`),
+   has different `PTBox` pointees (the `list_sumₛ` layout vs the zero-sized `listₛ`); the
+   check of the former implies that of the latter. Options: (a) a new field of `Isoₛ`
+   (printed): for every `σ` and `y` with `syn_val y = Some v`, the check of `syn_val (fⁱ y)`
+   at `syn_mty 𝔄` implies `check_value σ (syn_mty 𝔅) v`, and `mty_nsafe (syn_mty 𝔄) ≤
+   mty_nsafe (syn_mty 𝔅)` (instances: `isoₛ_id_id`, `isoₛ_compose`, `sum_list_isoₛ`);
+   (b) a separate class as a premise of `mod_ty` (printed: `mod_ty` and its rules get the
+   premise); (c) `Isoₛ` requires `syn_mty 𝔄 = syn_mty 𝔅` up to the pointees of boxes
+   (does not cover a general iso, stronger than needed). Recommendation: (a).
+2. Referents of syntactic type `vtableₛ`. `at_loc_pt vtableₛ = PTVTablePtr`, so `&shr ty` for
+   any `ty : type vtableₛ` has the MiniRust type of a stand-alone vtable pointer and its
+   check is `is_Some (vt_lookup σ l)`, which the ownership of `shr_ty` does not give (the
+   referent is zero-sized; `vt_ptr_ty` owns the vtable through `vt_impl`, `&shr` does not).
+   The law of `shr_ty` is generic in `ty`, so it is unprovable for such a `ty` (none is
+   defined today, but `type` does not exclude one; with `mod_ty` also not excludable by a
+   law of `type`). Options: (V1) `vt_ptr_ty` gets its own syntactic type (a new `syn_type`
+   constructor with the refinement of `at_locₛ vtableₛ`, as `uniq_dropₛ` in decision 1;
+   `vtableₛ` and the `vtableₛ` case of `at_loc_pt` are deleted; printed: `syn_type`,
+   `at_loc_pt`, `syn_meta`, `vt_ptr_ty`'s type); (V2) no check for `PTVTablePtr` (printed:
+   `check_ptr`; a further documented deviation). Recommendation: (V1). (`exec_funₛ` and
+   `join_handleₛ` referents are not affected: their checks are `True`.)
+
+Facts for the law (from this session's reading): all type records use `ty_meta := syn_meta
+_`, `ty_val := syn_val`, so the law is about `syn_mty 𝔄` and `syn_val x`; the record
+literals of `type` are in about 20 files (27 sites), plus the `simple_type`s (`shr_ty`,
+`ghost.v`, `pcell.v`), the `plain_type`s (`int.v`, `fn_ptr.v`, `vt_ptr_ty` in `dyn.v`) and the
+`ghost_type`s (`ghost.v`-like instances in `gsp_typing.v`, `gsp_uniq.v`, `protocol.v`, `ra.v`,
+the examples `gsp_arena.v`, `sp_mutex.v`). `vt_ptr_ty` is a `plain_type` whose check needs the
+heap (`vt_impl` owns `x.1 ↦ᵛᵗ …`, `heap_vt_lookup`), so the field of `plain_type` is an
+entailment `pt_gho x tid -∗ heap_ctx σ -∗ ⌜check_value σ (syn_mty 𝔄) v⌝` rather than a pure
+fact; the field of `ghost_type` can be pure. `shr_ty`: `ty_vvalid` (non-null) and
+`vptr_ok` (alignment, vtables of the metadata) are outside the guard, so a non-`Freeze`
+referent needs no credits; `ls_size_align_lm_vt` is in `typing/lpath.v`, downstream of
+`type.v`, and must move (or a variant be proved) before the law. The WP lemmas: the state
+interpretation is `heap_ctx σ ∗ time_interp`, available at the WP mask before each step
+(`LoadNa2S` is the second step of `wp_load_na`).
 
 ### Checkpoint C: sixth session (2026-12-21): open decision (mutable references)
 

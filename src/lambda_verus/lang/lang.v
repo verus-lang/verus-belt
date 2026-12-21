@@ -428,6 +428,125 @@ Definition bin_op_ord (op : bin_op) : option ord_op :=
 (** The byte at [l] is allocated (in a live allocation). *)
 Definition loc_alive (σ : state) (l : loc) : Prop := is_Some (σ.(st_mem) !! l).
 
+(** MiniRust's [dereferenceable] ([mem/basic.md], [check_ptr] of the memory): the [n] bytes
+    at [l] are live (nothing for [n = 0]). VerusBelt frees whole blocks, so live bytes are in a
+    live allocation. *)
+Definition dereferenceable (σ : state) (l : loc) (n : nat) : Prop :=
+  ∀ i : Z, 0 ≤ i < n → loc_alive σ (l +ₗ i).
+
+(** The checks of MiniRust's [check_ptr] ([lang/representation.md]) for a safe pointer [l] to
+    the pointee [pi], at the metadata value [meta]: the size and the alignment of the pointee
+    ([ComputeSize], [ComputeAlign], which read the vtable of a trait object) exist, the
+    pointer is non-null and aligned, and the pointee is inhabited; with [full], also the size
+    is at most [isize::MAX] and the [size] bytes at [l] are dereferenceable. *)
+Definition check_safe_ptr (σ : state) (full : bool) (pi : pointee_info) (l : loc)
+    (meta : Value) : Prop :=
+  ∃ sz al, ls_size_align (vt_lookup σ) pi.(pi_layout) meta = Some (sz, al) ∧
+    l.2 ≠ 0 ∧ loc_aligned l al ∧ pi.(pi_inhabited) = true ∧
+    (full = true → int_in_range isize (Z.of_nat sz) ∧ dereferenceable σ l sz).
+
+(** MiniRust's [check_ptr] of a pointer [l] with the metadata value [meta] at the pointer type
+    [pt]. A box gets all the checks of a safe pointer; a shared reference gets the size bound
+    and dereferenceability only if its pointee is [Freeze] ([pi_freeze]), a mutable reference
+    never (MiniRust checks them for every reference); a stand-alone vtable pointer must point
+    to a vtable; raw pointers and function pointers are not checked (MiniRust also checks the
+    vtable in the metadata of a raw pointer). *)
+Definition check_ptr (σ : state) (pt : ptr_type) (l : loc) (meta : Value) : Prop :=
+  match pt with
+  | PTBox pi => check_safe_ptr σ true pi l meta
+  | PTRef Immutable pi => check_safe_ptr σ pi.(pi_freeze) pi l meta
+  | PTRef Mutable pi => check_safe_ptr σ false pi l meta
+  | PTVTablePtr => is_Some (vt_lookup σ l)
+  | PTRaw _ | PTFnPtr => True
+  end.
+
+(** MiniRust's [check_value] ([lang/representation.md]) of a value [v] decoded at [m]: the
+    pointers (outside indirection) pass [check_ptr], at their metadata; the fields of a tuple
+    and the payload of the variant of an enum are checked; integers, Booleans and unions need
+    no check (their decoding already checks what MiniRust's [check_value] checks). *)
+Fixpoint check_value (σ : state) (m : mty) (v : Value) {struct m} : Prop :=
+  match m, v with
+  | MPtr pt, VPtr l => check_ptr σ pt l (VTuple [])
+  | MPtr pt, VWPtr l vm => check_ptr σ pt l (vmeta_val vm)
+  | MTuple fs _ _, VTuple vs =>
+      (fix go fs vs := match fs, vs with
+        | (_, f) :: fs, w :: vs => check_value σ f w ∧ go fs vs
+        | _, _ => True end) fs vs
+  | MEnum vars _ _ _, VVariant t w =>
+      (fix go vars i := match vars, i with
+        | (vm, _, _) :: _, O => check_value σ vm w
+        | _ :: vars, S i => go vars i
+        | [], _ => True end) vars (Z.to_nat t)
+  | _, _ => True
+  end.
+
+Lemma check_value_enum σ vars d sz al t w :
+  check_value σ (MEnum vars d sz al) (VVariant t w) ↔
+    match vars !! Z.to_nat t with Some (vm, _, _) => check_value σ vm w | None => True end.
+Proof.
+  simpl. generalize (Z.to_nat t) as i. induction vars as [|[[vm o] tg] vars IH]; intros [|i];
+    simpl; [done..|]. apply IH.
+Qed.
+
+(** The number of shared references to [Freeze] pointees in a value of [m] outside
+    indirection (a sum over the fields of a tuple, the maximum over the variants of an enum):
+    the references whose check reads their referent, so that the check of a typed value
+    needs later credits for them ([ty_check] of [typing/type.v]). *)
+Fixpoint mty_nsafe (m : mty) : nat :=
+  match m with
+  | MPtr (PTRef Immutable pi) => if pi.(pi_freeze) then 1%nat else 0%nat
+  | MTuple fs _ _ =>
+      (fix go fs := match fs with [] => 0 | (_, f) :: fs => mty_nsafe f + go fs end)%nat fs
+  | MEnum vars _ _ _ =>
+      (fix go vars := match vars with
+        | [] => 0 | (vm, _, _) :: vars => mty_nsafe vm `max` go vars end)%nat vars
+  | _ => 0
+  end.
+
+Lemma check_value_tuple σ fs sz al vs :
+  check_value σ (MTuple fs sz al) (VTuple vs) ↔
+    ∀ i o f w, fs !! i = Some (o, f) → vs !! i = Some w → check_value σ f w.
+Proof.
+  simpl. revert vs. induction fs as [|[o f] fs IH]; intros [|w vs]; simpl;
+    [naive_solver..|]. rewrite IH. split.
+  - intros [Hw Hr] [|i] o' f' w' Hf Hv; simplify_eq/=; [done|]. by eapply Hr.
+  - intros H. split; [by apply (H 0%nat o f w)|]. intros i o' f' w' ??. by apply (H (S i) o' f' w').
+Qed.
+
+Lemma mty_nsafe_tuple fs sz al :
+  mty_nsafe (MTuple fs sz al) = sum_list ((λ f, mty_nsafe f.2) <$> fs).
+Proof. simpl. induction fs as [|[o f] fs IH]; [done|]. by rewrite /= IH. Qed.
+
+Lemma mty_nsafe_enum_le vars d sz al i vm o tg :
+  vars !! i = Some (vm, o, tg) → (mty_nsafe vm ≤ mty_nsafe (MEnum vars d sz al))%nat.
+Proof.
+  simpl. revert i. induction vars as [|[[vm' o'] tg'] vars IH]; intros [|i] Hi; simplify_eq/=;
+    [lia|]. etrans; [by eapply IH|lia].
+Qed.
+
+(** A value of a type without safe pointers ([mty_erase]) passes the check. *)
+Lemma check_value_erase σ m v : check_value σ (mty_erase m) v.
+Proof.
+  revert v. induction m as [it| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind';
+    intros v; try done.
+  - destruct v; done.
+  - destruct v as [| | | |vs| |]; try done. simpl. revert vs.
+    induction IH as [|[o f] fs Hf _ IHfs]; intros [|w vs]; simpl; try done. split; [done|].
+    apply IHfs.
+  - destruct v as [| | | | |t w|]; try done. rewrite mty_erase_enum check_value_enum /vars_erase list_lookup_fmap.
+    destruct (vars !! Z.to_nat t) as [[[vm o] tg]|] eqn:Hv; [|done]. simpl.
+    by eapply (Forall_lookup_1 _ _ _ _ IH Hv).
+Qed.
+
+Lemma mty_nsafe_erase m : mty_nsafe (mty_erase m) = 0%nat.
+Proof.
+  induction m as [it| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind'; try done.
+  - rewrite mty_erase_tuple mty_nsafe_tuple /fields_erase -list_fmap_compose.
+    induction IH as [|[o f] fs Hf _ IHfs]; [done|]. by rewrite /= Hf IHfs.
+  - rewrite mty_erase_enum /= /vars_erase. induction IH as [|[[vm o] tg] vars Hf _ IHv]; [done|].
+    simpl in *. by rewrite Hf IHv.
+Qed.
+
 (** The divisibility of integers is decidable ([AlignedOp]). *)
 Global Instance Z_divide_dec : RelDecision Z.divide := Znumtheory.Zdivide_dec.
 
