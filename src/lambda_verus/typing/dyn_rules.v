@@ -241,7 +241,7 @@ Section dyn_rules.
     iIntros "!>" (l) "(%Hv & #Hvt & #Pin)".
     iExists -[(l, ())]. iFrame "L I". iSplitR "Obs".
     - iSplitL; [|done]. iExists _. iSplit; [done|].
-      rewrite -(val_own_intro_sep _ _ _ _ (VPtr l) 0); [|done|by rewrite -ty_val_eq; apply syn_val_at_loc].
+      rewrite -(val_own_intro_sep _ _ _ _ (VPtr l) 0); [|done|by rewrite -ty_val_eq /= /ptr_val decide_True].
       iSplit; [done|]. simpl. iFrame "Pin". iExists ps. by iFrame "Hvt Ms".
     - iApply (proph_obs_impl with "Obs"). auto.
   Qed.
@@ -325,7 +325,7 @@ Section dyn_rules.
     inv_ptr_val Hw. cbn [of_val].
     wp_bind q. iApply (wp_val with "q"). iIntros (wq dq Hq Hwq) "_ #Vt".
     have [-> Hvt] : wq = VPtr vt ∧ ptr_valid vt.
-    { rewrite -ty_val_eq in Hwq. by apply syn_val_at_loc in Hwq. }
+    { rewrite -ty_val_eq in Hwq. by apply syn_val_vt_ptr in Hwq. }
     destruct d as [|d]; [done|].
     iApply (wp_cumulative_time_receipt_linear with "TIME ⧖"); [solve_ndisj|]. iIntros "⧗".
     iMod (cumulative_persistent_time_receipt with "TIME ⧗ ⧖") as "#⧖'"; [solve_ndisj|].
@@ -389,7 +389,7 @@ Section dyn_rules.
     { rewrite -ty_val_eq in Hw. by apply syn_val_at_loc in Hw. }
     wp_bind q. iApply (wp_val with "q"). iIntros (wq dq Hq Hwq) "_ #Vt".
     have [-> Hvt] : wq = VPtr vt ∧ ptr_valid vt.
-    { rewrite -ty_val_eq in Hwq. by apply syn_val_at_loc in Hwq. }
+    { rewrite -ty_val_eq in Hwq. by apply syn_val_vt_ptr in Hwq. }
     destruct d as [|d]; [done|].
     iDestruct "Own" as "(%Hv & #Vp & #Bytes & #Shr)".
     iDestruct (vptr_ok_salign with "Vp") as %Hal.

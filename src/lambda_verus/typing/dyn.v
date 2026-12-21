@@ -235,8 +235,8 @@ Section traits.
       [Constant::VTablePointer]): a plain, [Copy] pointer value whose ownership is
       [vt_impl]. *)
   Program Definition vt_ptr_ty {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐)
-      : type (at_locₛ vtableₛ) :=
-    {| pt_gho (x: ~~ (at_locₛ vtableₛ)) tid := vt_impl Tr ty vw x.1 tid |}%I.
+      : type vt_ptrₛ :=
+    {| pt_gho (x: ~~ vt_ptrₛ) tid := vt_impl Tr ty vw x.1 tid |}%I.
   Next Obligation. done. Qed.
   Next Obligation. done. Qed.
   Next Obligation. done. Qed.

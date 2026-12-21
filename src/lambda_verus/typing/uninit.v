@@ -175,7 +175,10 @@ Section typing.
         case_decide as Hl; [|done]. rewrite /list_slice !length_take !length_drop.
         rewrite !decide_True; [done|lia|lia].
       - by apply syn_bincl_uninit_split_struct.
-      - intros []. reflexivity. }
+      - intros []. reflexivity.
+      - intros σ [] _ w _. rewrite uninit_pair_mty //. destruct w; try done;
+          apply check_value_tuple; intros [|[|i]] o f w' Hf _; simplify_eq/=; by destruct w'.
+      - by rewrite uninit_pair_mty. }
     iIntros "_!>_". iSplit; [iApply lft_equiv_refl|].
     iSplit; first iModIntro=>/=.
     - iIntros (????). iSplit; iIntros "_"; rewrite /syn_vt_own /=; done.

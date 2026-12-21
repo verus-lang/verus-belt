@@ -483,6 +483,26 @@ Proof.
     by rewrite /sl_mty /tail_sized_layout /= lm_vmty_align.
 Qed.
 
+(** MiniRust's [ComputeSize] / [ComputeAlign] of a valid layout at a metadata whose
+    trait-object metadata have their vtables at [vtl]: the size and the alignment of the
+    value-dependent MiniRust type. *)
+Lemma ls_size_align_lm_vt vtl lm pm :
+  lm_kind lm = pm_kind pm → lm_valid lm →
+  (∀ vt m, pm = PMVt vt m →
+    mty_wf m ∧ ∃ ps, vtl vt = Some (VTable (mty_size m) (mty_align m) ps)) →
+  ls_size_align vtl (lm_strategy lm) (pm_mval pm) =
+    Some (mty_size (lm_vmty lm pm), mty_align (lm_vmty lm pm)).
+Proof.
+  intros Hk Hv Hvt. destruct (lm_hasdyn lm) eqn:Hd.
+  2:{ by rewrite ls_size_align_lm // lm_vmty_align. }
+  induction lm as [sm|em|H hms tm IH|k|u]; cbn [lm_hasdyn lm_kind] in *; try done.
+  - cbn [lm_strategy ls_size_align]. rewrite IH //.
+  - destruct pm as [| |vt m]; try done. destruct (Hvt vt m) as [Hwf [ps Hl]]; [done|].
+    cbn [lm_strategy ls_size_align pm_mval lm_vmty]. rewrite Hl /= /vt_mty.
+    have -> : mty_wfb m = true by apply Is_true_true, mty_wfb_correct.
+    by destruct u.
+Qed.
+
 (** The value-dependent MiniRust type of an invalid metadata is not that of any allocation. *)
 Lemma lm_vmty_invalid_size l lm pm :
   ptr_valid_range l (mty_size (lm_vmty lm pm)) → lm_valid lm.

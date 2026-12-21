@@ -8,7 +8,7 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
 |---|---|
 | A: `MPtr (pt : ptr_type)`, wide pointers as pointer values (no tuples), every pointer at a raw pointer type | done (clean `make -j16 vos`/`vok`) |
 | B: the per-type pointer types (`PTRef`, `PTBox`, `PTFnPtr`, `PTVTablePtr`, `PTRaw`), `syn_inhabited`, the erasure in cells and uninitialized memory | done (clean `make -j16`, `vos`, `vok`; see "Checkpoint B", "… second session", "… third session") |
-| C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | in progress: part 1 done (`pi_freeze`, `syn_freeze`, the block-size invariant of the heap); decisions 7 and 8 taken; `check_value` and its helpers committed in `lang/lang.v` (not yet used); two open decisions block the law (see "Checkpoint C: seventh session") |
+| C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | in progress: part 1 done (`pi_freeze`, `syn_freeze`, the block-size invariant of the heap); decisions 7–10 taken and 9, 10 implemented; `check_value` and its helpers committed in `lang/lang.v` (not yet used); one open decision blocks the law (see "Checkpoint C: eighth session") |
 | D: the checks at `TransmuteOp` and `MemCopy` | not started |
 | closing | not started |
 
@@ -61,6 +61,70 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
    only the shared references whose check needs a guard opening; the `uniq_ty` /
    `uniq_drop_ty` proofs need no borrow opening. The byte-ownership-split follow-up (queued
    separately, not part of this branch) would remove these deviations.
+9. (2026-12-21, open decision 1 of "Checkpoint C: seventh session") `mod_ty`: option (a). A
+   new field of `Isoₛ` (printed, approved): the check at `syn_mty 𝔄` implies the check at
+   `syn_mty 𝔅` along the iso (`syn_iso_check`), and `mty_nsafe (syn_mty 𝔄) ≤ mty_nsafe
+   (syn_mty 𝔅)` (`syn_iso_nsafe`); proved for `isoₛ_id_id`, `isoₛ_compose`, `sum_list_isoₛ`.
+10. (2026-12-21, open decision 2 of "Checkpoint C: seventh session") Option (V1): `vt_ptr_ty`
+   gets its own syntactic type (as `uniq_dropₛ` in decision 1); `vtableₛ` and its
+   `at_loc_pt` case are deleted. The printed changes to `syn_type`, `at_loc_pt`, `syn_meta`
+   and the type of `vt_ptr_ty` are approved.
+
+### Checkpoint C: eighth session (2026-12-21): decisions 9 and 10 done; open decision (structs of a generic product type)
+
+Done (clean `make -j16 vos` and `vok`, committed):
+- Decision 9: `Isoₛ` (`prophecy/syn_type.v`) has the fields `syn_iso_check σ x` (if every
+  MiniRust value of `x` passes `check_value σ (syn_mty 𝔄)`, every MiniRust value of
+  `f ~~$ₛ x` passes `check_value σ (syn_mty 𝔅)`) and `syn_iso_nsafe` (`mty_nsafe (syn_mty 𝔄)
+  ≤ mty_nsafe (syn_mty 𝔅)`); proved for `isoₛ_id_id`, `isoₛ_compose`, `sum_list_isoₛ`
+  (`examples/list.v`: both are boxes at the same location, the zero-sized pointee of
+  `rlistₛ 𝔄` needs only the non-null address of the box's check) and the inline iso of
+  `uninit_plus_struct` (`typing/uninit.v`: a struct of padding fields, nothing to check).
+- Decision 10: the constructor `vtableₛ` of `syn_type` is replaced by `vt_ptrₛ`, the
+  syntactic type of `vt_ptr_ty` (its refinement is that of `at_locₛ unitₛ`, `loc * ()`, so
+  the printed rules of `typing/dyn_rules.v`, with `(l, ())`, are unchanged):
+  `syn_meta vt_ptrₛ = plain_meta (MPtr PTVTablePtr)`, `syn_val` is `ptr_val x.1 PMThin`,
+  `pbrel` decodes at `MPtr PTVTablePtr` (the new cases of the printed fixpoints
+  `indep_interp_of_syn_type`, `proph_interp_of_syn_type`, `abstracted_syn_type`, `syn_val`
+  and `pbrel` are consequences of the new constructor); the `vtableₛ` case of
+  `at_loc_pt` is deleted (an `at_locₛ 𝔄` is a function pointer, a raw pointer of a join
+  handle or a shared reference). `vt_ptr_ty : type vt_ptrₛ` (`typing/dyn.v`). New lemma
+  `syn_val_vt_ptr` (`typing/bytes_layout.v`), used by `dyn_rules.v`.
+- `ls_size_align_lm_vt` moved from `typing/lpath.v` to `lang/minirust_ops.v` (after
+  `ls_size_align_lm`), so that the law of `type.v` can use it.
+
+Open decision (blocks the law field `ty_check`; printed impact): structs of a generic
+product type. `gstruct_of L u (ty : type (Π! 𝔄l)) : type (gstructₛ L u 𝔄l)` (printed)
+takes any type of the logical product `Π! 𝔄l`, whose MiniRust type is zero-sized
+(`zst_mty`), so the law of `ty` in the decided form (`check_value σ (ty_mty ty) v` for
+`ty_val x = Some v`, with `£ (mty_nsafe (ty_mty ty) * S g)`) says nothing about the
+components: a `type (Π! [at_locₛ unitₛ])` whose ownership is `True` satisfies it, and its
+`gstruct_of` is a struct with an unbacked shared reference, whose check (dereferenceability)
+does not hold. So the law of `gstruct_of` is unprovable in the decided form (all other type
+literals are fine: `enum_ty` and the unions take a list of types, `fields_cons_ty` is a
+product). Options:
+- (G1) The law states a structural check of the syntactic value instead: `syn_check σ x`
+  (internal definition by recursion on `𝔄`: for `Π! 𝔄l` and `gstructₛ L u 𝔄l` the
+  conjunction of the checks of the components, otherwise `∀ v, syn_val x = Some v →
+  check_value σ (syn_mty 𝔄) v`), with the credits `£ (syn_nsafe 𝔄 * S g)` (`syn_nsafe`: the
+  sum over the components of a product or a struct, otherwise `mty_nsafe (syn_mty 𝔄)`); a
+  lemma gives `check_value σ (syn_mty 𝔄) v` from `syn_check σ x` and `syn_val x = Some v`
+  (structs: the fields of `struct_mty` are the `syn_mty` of the components), so the load
+  sites are unchanged. `mod_ty` must then carry the component checks along an iso of
+  products (e.g. the swap `Π! [𝔄; 𝔅] ↔ Π! [𝔅; 𝔄]`, which satisfies the approved
+  `syn_iso_check` trivially: both are zero-sized). Printed: the fields of decision 9 become `syn_iso_check σ x :
+  syn_check σ x → syn_check σ (f ~~$ₛ x)` and `syn_iso_nsafe : syn_nsafe 𝔄 ≤ syn_nsafe 𝔅`
+  (for types that are not products or structs they are the approved statements), and
+  `syn_check`, `syn_nsafe` are printed with them. The law's credits differ from decision 6
+  (`mty_nsafe (ty_mty ty)`) for products and structs.
+- (G2) `gstruct_of` takes the list of the field types (`tyl : typel 𝔄l`) instead of a type of
+  `Π! 𝔄l`, with the ownership, persistent predicate and sharing of `fields_ty tyl` (printed:
+  the header of `gstruct_of` and the body of `struct_ty`, `gstruct_of L u (fields_ty tyl)` →
+  `gstruct_of L u tyl`; `gstruct_of` and `struct_of` are used only in `typing/struct.v`, whose
+  `struct_of` instances (`Copy`, `Send`, `Sync`, `ResOwn`, `resolve`, the non-expansiveness)
+  are restated for `tyl`). The law and decision 9 stay as decided: nothing then reads the
+  components of a product type, whose own law is the trivial check of a zero-sized type.
+Recommendation: (G2) (smaller, and it keeps the decided law, credits and decision 9).
 
 ### Checkpoint B (in progress)
 

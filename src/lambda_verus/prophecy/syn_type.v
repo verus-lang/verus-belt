@@ -39,14 +39,16 @@ Inductive syn_type := intₛ (_: IntType) | boolₛ | unitₛ | Propₛ | positi
 | boxₛ (_: syn_type)
 | fbytesₛ
 | dynₛ (_: syn_type)
-| vtableₛ
+| vt_ptrₛ
 | uniq_dropₛ (_: syn_type)
 .
 
 (** [uniq_dropₛ 𝔄] is the syntactic type of a droppable unique borrow ([typing/uniq_drop.v]):
     its value is that of a shared reference ([at_locₛ 𝔄]: the address and the current value
-    of the referent), its MiniRust type is that of a mutable reference. [vtableₛ] is the
-    pointee of a stand-alone vtable pointer ([typing/dyn.v]). *)
+    of the referent), its MiniRust type is that of a mutable reference. [vt_ptrₛ] is the
+    syntactic type of a stand-alone vtable pointer ([vt_ptr_ty], [typing/dyn.v]): its value
+    is that of [at_locₛ unitₛ] (the address and a unit), its MiniRust type is
+    [MPtr PTVTablePtr]. *)
 
 (** Uninitialized memory of a layout metadata ([uninit_lmₛ lm], [lm : wf_ulm], see
     [uninit_meta] in [lang/minirust.v]); [uninitₛ n a] is [n] bytes aligned to [a]. Its value
@@ -167,7 +169,7 @@ Fixpoint indep_interp_of_syn_type (𝔄: syn_type) : Type :=
   | exec_funₛ 𝔄₀ => val * indep_interp_of_syn_type 𝔄₀
   | join_handleₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀
   | maskₛ => Mask
-  | vtableₛ => ()
+  | vt_ptrₛ => loc * ()
   | gstructₛ _ _ 𝔄l => plist indep_interp_of_syn_type 𝔄l
   | enumₛ _ 𝔄l => psum indep_interp_of_syn_type 𝔄l
   | sliceₛ 𝔄₀ => list (indep_interp_of_syn_type 𝔄₀)
@@ -207,7 +209,7 @@ Fixpoint proph_interp_of_syn_type (𝔄: syn_type) : Type :=
   | exec_funₛ 𝔄₀ => val * indep_interp_of_syn_type 𝔄₀
   | join_handleₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀
   | maskₛ => Mask
-  | vtableₛ => ()
+  | vt_ptrₛ => loc * ()
   | gstructₛ _ _ 𝔄l => plist proph_interp_of_syn_type 𝔄l
   | enumₛ _ 𝔄l => psum proph_interp_of_syn_type 𝔄l
   | sliceₛ 𝔄₀ => list (proph_interp_of_syn_type 𝔄₀)
@@ -249,7 +251,7 @@ Fixpoint abstracted_syn_type (𝔄: syn_type) : Type :=
   | exec_funₛ 𝔄₀ => val * abstracted_syn_type 𝔄₀
   | join_handleₛ 𝔄₀ => abstracted_syn_type 𝔄₀
   | maskₛ => Mask
-  | vtableₛ => ()
+  | vt_ptrₛ => loc * ()
   | gstructₛ _ _ 𝔄l => plist abstracted_syn_type 𝔄l
   | enumₛ _ 𝔄l => psum abstracted_syn_type 𝔄l
   | sliceₛ 𝔄₀ => list (abstracted_syn_type 𝔄₀)
@@ -265,7 +267,7 @@ Fixpoint abstracted_syn_type (𝔄: syn_type) : Type :=
 Fixpoint syn_type_beq 𝔄 𝔅 : bool :=
   match 𝔄, 𝔅 with
   | boolₛ, boolₛ | (), () | Propₛ, Propₛ | positiveₛ, positiveₛ
-  | locₛ, locₛ | namespaceₛ, namespaceₛ | maskₛ, maskₛ | fbytesₛ, fbytesₛ | vtableₛ, vtableₛ
+  | locₛ, locₛ | namespaceₛ, namespaceₛ | maskₛ, maskₛ | fbytesₛ, fbytesₛ | vt_ptrₛ, vt_ptrₛ
     => true
   | intₛ it, intₛ it' => bool_decide (it = it')
   | uninit_lmₛ lm, uninit_lmₛ lm' => bool_decide (lm = lm')
@@ -566,7 +568,7 @@ Fixpoint vπ {𝔄} : ~~𝔄 → proph_asn → 𝔄 :=
   | join_handleₛ 𝔄₀  => λ x π , x
   | exec_funₛ 𝔄₀  => λ x π , x
   | maskₛ => λ x π, x
-  | vtableₛ => λ x π, x
+  | vt_ptrₛ => λ x π, x
   | namespaceₛ => λ x π, x
   | gstructₛ _ _ 𝔄l => λ x π , pmap (λ _ x0 , vπ x0 π) x
   | enumₛ _ 𝔄l => λ x π , psum_map1 (λ _ x0, vπ x0 π) x
@@ -662,7 +664,7 @@ Fixpoint ξl {𝔄} : ~~𝔄 → list proph_var :=
   | join_handleₛ 𝔄₀  => λ x , []
   | exec_funₛ 𝔄₀  => λ x , []
   | maskₛ => λ x , []
-  | vtableₛ => λ x , []
+  | vt_ptrₛ => λ x , []
   | namespaceₛ => λ x , []
   | gstructₛ _ _ 𝔄l => λ x , List.concat (plist_to_list (pmap (λ _ x0 , ξl x0) x))
   | enumₛ _ 𝔄l => λ x ,
@@ -741,7 +743,7 @@ Fixpoint syn_abstract {𝔄} : ~~𝔄 → abstracted_syn_type 𝔄 :=
   | join_handleₛ 𝔄₀  => λ x , @syn_abstract 𝔄₀ x
   | exec_funₛ 𝔄₀  => λ x  , (fst x, @syn_abstract 𝔄₀ (snd x))
   | maskₛ => λ x , x
-  | vtableₛ => λ x , x
+  | vt_ptrₛ => λ x , x
   | namespaceₛ => λ x , x
   | gstructₛ _ _ 𝔄l => λ x , pmap (λ _ x0 , syn_abstract x0) x
   | enumₛ _ 𝔄l => λ x , psum_map1 (λ _ x0, syn_abstract x0) x
@@ -795,7 +797,7 @@ pointer depend only on the metadata kind of its type ([decode_value_ptr]).
 
 Layouts (sizes are abstract):
 - [intₛ it] is [MInt it], [boolₛ] is [MBool], and the pointer-like types ([locₛ],
-  [at_locₛ], [uniq_dropₛ], [boxₛ], [uniq_borₛ], [exec_funₛ], [rptrₛ]) are [MPtr];
+  [at_locₛ], [uniq_dropₛ], [boxₛ], [uniq_borₛ], [exec_funₛ], [rptrₛ], [vt_ptrₛ]) are [MPtr];
 - a struct [structₛ L 𝔄l] is laid out by its explicit layout [L] ([struct_mty]);
 - an enum [enumₛ EL 𝔄l] is laid out by its explicit layout [EL] ([enum_mty]): the payload
   of each variant at its offset, its tagger, and the discriminator of [EL] (or of
@@ -1050,14 +1052,12 @@ Definition syn_pointee (lm: layout_meta) (inh frz: bool) : pointee_info :=
   PointeeInfo (lm_pointee_ls lm) inh frz.
 
 (** The pointer type of [at_locₛ 𝔄] (MiniRust's [PtrType]): a function pointer
-    ([fn_ptr_ty], [typing/fn_ptr.v]), a raw pointer for a join handle ([typing/spawn.v]), a
-    stand-alone vtable pointer ([vt_ptr_ty], [typing/dyn.v]), and otherwise a shared reference
-    with the pointee information [pi]. *)
+    ([fn_ptr_ty], [typing/fn_ptr.v]), a raw pointer for a join handle ([typing/spawn.v]), and
+    otherwise a shared reference with the pointee information [pi]. *)
 Definition at_loc_pt (𝔄: syn_type) (pi: pointee_info) : ptr_type :=
   match 𝔄 with
   | exec_funₛ _ => PTFnPtr
   | join_handleₛ _ => PTRaw MKThin
-  | vtableₛ => PTVTablePtr
   | _ => PTRef Immutable pi
   end.
 
@@ -1072,6 +1072,7 @@ Fixpoint syn_meta (𝔄: syn_type) : layout_meta :=
       plain_meta (MPtr (PTRef Mutable (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄))))
   | boxₛ 𝔄 => plain_meta (MPtr (PTBox (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄))))
   | rptrₛ k => plain_meta (ptr_mty k)
+  | vt_ptrₛ => plain_meta (MPtr PTVTablePtr)
   | gstructₛ L u 𝔄l => if u then gtail_meta L ((λ 𝔄, syn_meta 𝔄) <$> 𝔄l) else
       struct_meta L ((λ 𝔄, lm_mty (syn_meta 𝔄)) <$> 𝔄l)
       ((λ 𝔄, lm_cells (syn_meta 𝔄)) <$> 𝔄l) ((λ 𝔄, lm_pbytes (syn_meta 𝔄)) <$> 𝔄l)
@@ -1175,6 +1176,7 @@ Fixpoint syn_val {𝔄} : ~~𝔄 → option Value :=
   | boolₛ => λ b, Some (VBool b)
   | locₛ => λ l, if decide (ptr_valid l) then Some (VPtr l) else None
   | at_locₛ _ | uniq_dropₛ _ => λ x, ptr_val x.1 (syn_pmeta x.2)
+  | vt_ptrₛ => λ x, ptr_val x.1 PMThin
   | boxₛ _ => λ x, ptr_val x.1.1 (syn_pmeta x.2)
   | uniq_borₛ _ => λ x, match x with (l, x0, _, _, _, _) => ptr_val l (syn_pmeta x0) end
   | exec_funₛ _ => λ _, None
@@ -1911,6 +1913,7 @@ Proof.
     try (clear FIX; case_decide; intros; simplify_eq; by constructor);
     try (clear FIX; apply ptr_val_wf;
       first [apply pt_kind_at_loc|apply pt_kind_pointee|apply pt_kind_box_pointee]);
+    try (clear FIX; apply (ptr_val_wf (𝔄:=unitₛ) _ ()); done);
     try (clear FIX; rename select wf_ulm into lm; rewrite -(wf_ulm_uninit lm);
       destruct (proj1_sig lm); simpl; intros; simplify_eq; by repeat constructor).
   - clear FIX. destruct x as [[[[[??]?]?]?]?]. apply ptr_val_wf. apply pt_kind_pointee.
@@ -3101,7 +3104,10 @@ Definition syn_bytes_pres {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) : Prop :=
     of [f x] at [𝔅] ([syn_iso_bytes]; the MiniRust types and values themselves may differ,
     e.g. [() * 𝔄] and [𝔄]), and so do the fancy bytes, with the cells at the same offsets
     ([syn_iso_bincl]; so the sizes agree, [syn_iso_bsize_eq]). Hence a subtyping along an
-    isomorphism needs no extra hypothesis ([mod_ty_in], [eqtype_unfold]). *)
+    isomorphism needs no extra hypothesis ([mod_ty_in], [eqtype_unfold]). The validity check
+    of the MiniRust values ([check_value]) at [𝔄] implies that at [𝔅] ([syn_iso_check]), and
+    [𝔅] has at least as many references whose check reads the referent
+    ([syn_iso_nsafe]), so that [mod_ty] keeps the law [ty_check] of [typing/type.v]. *)
 Class Isoₛ {𝔄 𝔅 : syn_type} (f : 𝔄 →ₛ 𝔅) (g : 𝔅 →ₛ 𝔄) := {
     syn_iso : Iso (syn_type_morphism_fn f) (syn_type_morphism_fn g) ;
     syn_iso_proph : Iso (syn_type_morphism_proph_fn f) (syn_type_morphism_proph_fn g) ;
@@ -3109,6 +3115,10 @@ Class Isoₛ {𝔄 𝔅 : syn_type} (f : 𝔄 →ₛ 𝔅) (g : 𝔅 →ₛ 𝔄
     syn_iso_bincl : syn_bincl f ;
     (* An isomorphism keeps the trait-object metadata of a value. *)
     syn_iso_vts x : syn_vts (f ~~$ₛ x) = syn_vts x ;
+    syn_iso_check σ x :
+      (∀ v, syn_val x = Some v → check_value σ (syn_mty 𝔄) v) →
+      ∀ w, syn_val (f ~~$ₛ x) = Some w → check_value σ (syn_mty 𝔅) w ;
+    syn_iso_nsafe : mty_nsafe (syn_mty 𝔄) ≤ mty_nsafe (syn_mty 𝔅) ;
 }.
 Global Existing Instance syn_iso.
 Global Existing Instance syn_iso_proph.
@@ -3130,6 +3140,8 @@ Proof.
     - intros x bs. simpl. by rewrite syn_iso_bytes0 syn_iso_bytes1.
     - by apply syn_bincl_compose.
     - intros x. simpl. by rewrite syn_iso_vts1 syn_iso_vts0.
+    - intros σ x Hx. apply (syn_iso_check1 σ (f ~~$ₛ x)). by apply syn_iso_check0.
+    - by etrans.
 Qed.
 
 Lemma syn_iso_vts_inv {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) g `{!Isoₛ f g} y : syn_vts (g ~~$ₛ y) = syn_vts y.

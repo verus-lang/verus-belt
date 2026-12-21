@@ -74,6 +74,9 @@ Lemma syn_val_at_loc {𝔄} `{!Sized 𝔄} (x: ~~ (at_locₛ 𝔄)) v :
   syn_val x = Some v ↔ v = VPtr x.1 ∧ ptr_valid x.1.
 Proof. rewrite syn_val_at_loc_gen syn_pmeta_sized //=. naive_solver. Qed.
 
+Lemma syn_val_vt_ptr (x: ~~ vt_ptrₛ) v : syn_val x = Some v ↔ v = VPtr x.1 ∧ ptr_valid x.1.
+Proof. rewrite /= /ptr_val. case_decide; naive_solver. Qed.
+
 Lemma syn_val_at_loc_valid {𝔄} `{!Sized 𝔄} (x: ~~ (at_locₛ 𝔄)) n :
   ptr_valid_range x.1 n → syn_val x = Some (VPtr x.1).
 Proof. intros. apply syn_val_at_loc. split; [done|]. by eapply ptr_valid_range_valid. Qed.

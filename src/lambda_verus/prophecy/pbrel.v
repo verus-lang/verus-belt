@@ -11,7 +11,8 @@ a value whose prophetic value is [v : 𝔄]. It is defined by structural recursi
 syntactic type, along the value-dependent MiniRust type of [v] ([lm_vmty (syn_meta 𝔄)
 (sem_pmeta v)]):
 - an integer, a boolean, a location, a raw pointer, a shared reference ([at_locₛ]), a
-  droppable unique borrow ([uniq_dropₛ]) or a box ([boxₛ]): plain bytes that decode to the MiniRust value of [v] (the pointer bytes of a
+  droppable unique borrow ([uniq_dropₛ]), a stand-alone vtable pointer ([vt_ptrₛ]) or a box
+  ([boxₛ]): plain bytes that decode to the MiniRust value of [v] (the pointer bytes of a
   box or a shared reference are determined by [v], since its location is part of it; the
   provenance of the bytes of an integer is free); the relation of a box is shallow: the
   bytes of its pointee ([bx_fbs]) are not related to the pointee;
@@ -131,6 +132,7 @@ Fixpoint pbrel {𝔄} : 𝔄 → list fbyte → Prop :=
   | boxₛ 𝔅 => λ v fbs, fbs_decode (ptr_mty (syn_kind 𝔅)) fbs (ptr_value v.1.1 (sem_pmeta v.2))
   | uniq_borₛ 𝔅 => λ v fbs, ∃ l, fbs_decode (ptr_mty (syn_kind 𝔅)) fbs (ptr_value l (sem_pmeta v.1))
   | rptrₛ k => λ v fbs, fbs_decode (ptr_mty k) fbs (ptr_value v.1 v.2)
+  | vt_ptrₛ => λ v fbs, fbs_decode (MPtr PTVTablePtr) fbs (ptr_value v.1 PMThin)
   | uninit_lmₛ lm => λ x fbs, ∃ bs, fbs = inr <$> bs ∧
       length bs = mty_size (lm_vmty (`lm) (ulm_pmeta (lm_kind (`lm)) x))
   | pcellₛ lm => λ g fbs, ∃ cs, fbs = inl <$> cs ∧
@@ -465,7 +467,7 @@ Proof.
     | (* rptr *) revert Hw; case_decide; [|done]; intros ->%ptr_val_Some; by exists bs
     | (* box *) apply ptr_val_Some in Hw as ->; exists bs; split; [done|];
         by rewrite -syn_decode_box /= sem_pmeta_vπ
-    | pbrel_zst Hw Hd bs | (* vtable *) pbrel_zst Hw Hd bs
+    | pbrel_zst Hw Hd bs | (* vt_ptr *) apply ptr_val_Some in Hw as ->; by exists bs
     | (* uniq_drop *) apply ptr_val_Some in Hw as ->; exists bs; split; [done|];
         by rewrite -syn_decode_uniq_drop /= sem_pmeta_vπ].
 Qed.
