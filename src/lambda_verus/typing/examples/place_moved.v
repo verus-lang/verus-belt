@@ -32,7 +32,7 @@ Section place_moved.
       [x: Box<Option<Box<i32>>>] at the variant [Some]. *)
   Lemma move_sum_payload L I p :
     let K := POwn 5 (PSum OL +[(); boxt]%T 1%fin (((1%positive, 0%Z), []), 0%Z) PHole) in
-    typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy boxt)] (!ᵐ{ptr_mty MKThin} (pctx_vexpr K p))
+    typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy boxt)] (!ᵐ{ty_mty boxt} (pctx_vexpr K p))
       (λ v, +[v ◁ᵥ boxt; p ◁ₗ pctx_plug K (Moved boxt)])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof. intros K. apply (type_move_place_instr _ _ _ p K boxt); solve_typing. Qed.
@@ -41,7 +41,7 @@ Section place_moved.
   Lemma reinit_sum_payload L I p pb :
     let K := POwn 5 (PSum OL +[(); boxt]%T 1%fin (((1%positive, 0%Z), []), 0%Z) PHole) in
     typed_instr E L I +[p ◁ₗ pctx_plug K (Moved boxt); pb ◁ᵥ boxt]
-      (pctx_vexpr K p <-{ptr_mty MKThin} pb)
+      (pctx_vexpr K p <-{ty_mty boxt} pb)
       (λ _, +[p ◁ₗ pctx_plug K (OfTy boxt)])
       (λ post '-[x; b], λ mask π, True →
         post -[(pctx_bset K (pctx_set K x.1 b) 0 (syn_cfbytes b), x.2)] mask π).
@@ -64,8 +64,8 @@ Section place_moved.
   The payload is at offset [enum_off OL Ol 1] (after the tag, aligned to pointers) of the pointee of
   [x]. *)
   Definition replace_payload : expr := (
-    let: "z" := !ᵐ{ptr_mty MKThin} (pe_addr ((PEVal "x") .*{optₛ} .as[1] .[enum_off OL Ol 1])) in    (* move ( *x).0 out *)
-    pe_addr ((PEVal "x") .*{optₛ} .as[1] .[enum_off OL Ol 1]) <-{ptr_mty MKThin} "y";;               (* ( *x).0 = y *)
+    let: "z" := !ᵐ{syn_mty (boxₛ (intₛ i32))} (pe_addr ((PEVal "x") .*{optₛ} .as[1] .[enum_off OL Ol 1])) in    (* move ( *x).0 out *)
+    pe_addr ((PEVal "x") .*{optₛ} .as[1] .[enum_off OL Ol 1]) <-{syn_mty (boxₛ (intₛ i32))} "y";;               (* ( *x).0 = y *)
     (#☠;; delete [ #4; #4; "z"]);;                            (* drop z: a box of i32 *)
     jump: "return" ["x"])%E.
 

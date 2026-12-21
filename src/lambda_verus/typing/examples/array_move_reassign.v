@@ -32,8 +32,8 @@ Section g5.
   Local Definition Bₛ := arrayₛ 2 bxₛ.
 
   Definition g5 : expr := (
-    let: "a" := !ᵐ{ptr_mty MKThin} (pe_addr ((PEAt "x") .[array_off 2 bxₛ 0])) in      (* let [a, _] = arr: move arr[0] *)
-    let: "b" := !ᵐ{ptr_mty MKThin} (pe_addr ((PEAt "x") .[array_off 2 bxₛ 1])) in      (* drop(arr[1..2]): arr[1] ... *)
+    let: "a" := !ᵐ{syn_mty bxₛ} (pe_addr ((PEAt "x") .[array_off 2 bxₛ 0])) in      (* let [a, _] = arr: move arr[0] *)
+    let: "b" := !ᵐ{syn_mty bxₛ} (pe_addr ((PEAt "x") .[array_off 2 bxₛ 1])) in      (* drop(arr[1..2]): arr[1] ... *)
     (#☠;; delete [ #4; #4; "b"]);;                              (* ... dropped *)
     let: "v" := MkTuple ["a"; "y"] in                           (* [a, String::new()] *)
     pe_addr (PEAt "x") <-{ty_mty Bt} "v";;                                (* arr = [..] *)
@@ -85,7 +85,7 @@ Section g5.
   Qed.
 
   Definition g5_leak : expr := (
-    let: "a" := !ᵐ{ptr_mty MKThin} (pe_addr ((PEAt "x") .[array_off 2 bxₛ 0])) in      (* move arr[0] *)
+    let: "a" := !ᵐ{syn_mty bxₛ} (pe_addr ((PEAt "x") .[array_off 2 bxₛ 0])) in      (* move arr[0] *)
     let: "v" := MkTuple ["a"; "y"] in                           (* [a, String::new()] *)
     pe_addr (PEAt "x") <-{ty_mty Bt} "v";;                                (* arr = [..]: arr[1] leaked *)
     jump: "return" ["x"])%E.
@@ -128,9 +128,9 @@ Section g5.
   Local Definition Cₛ := arrayₛ 3 bxₛ.
 
   Definition g5e : expr := (
-    let: "a" := !ᵐ{ptr_mty MKThin} (pe_addr ((PEAt "x") .[array_off 3 bxₛ 0])) in      (* let [a, rest @ ..] = arr: arr[0] *)
-    let: "b" := !ᵐ{ptr_mty MKThin} (pe_addr ((PEAt "x") .[array_off 3 bxₛ 1])) in      (* rest = [arr[1], arr[2]] *)
-    let: "c" := !ᵐ{ptr_mty MKThin} (pe_addr ((PEAt "x") .[array_off 3 bxₛ 2])) in
+    let: "a" := !ᵐ{syn_mty bxₛ} (pe_addr ((PEAt "x") .[array_off 3 bxₛ 0])) in      (* let [a, rest @ ..] = arr: arr[0] *)
+    let: "b" := !ᵐ{syn_mty bxₛ} (pe_addr ((PEAt "x") .[array_off 3 bxₛ 1])) in      (* rest = [arr[1], arr[2]] *)
+    let: "c" := !ᵐ{syn_mty bxₛ} (pe_addr ((PEAt "x") .[array_off 3 bxₛ 2])) in
     (#☠;; delete [ #4; #4; "b"]);;                              (* drop(rest): its elements *)
     (#☠;; delete [ #4; #4; "c"]);;
     let: "v" := MkTuple ["a"; "y"; "z"] in                      (* [a, String::new(), String::new()] *)

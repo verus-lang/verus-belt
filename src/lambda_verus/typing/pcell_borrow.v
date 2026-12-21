@@ -51,8 +51,9 @@ Section cell_borrow.
     { rewrite /D Nat.succ_max_distr persistent_time_receipt_sep. by iFrame "⧖p ⧖q". }
     (* (L2): the guards of the move right and of the permission give a guard of the
        contents *)
-    iDestruct (guard_pcell_mr _ _ (syn_wlm 𝔄) l g γ with "[] Gp") as "Ga"; [by rewrite Hvm|].
-    iEval (rewrite Hvm) in "Ga".
+    iDestruct (guard_pcell_mr _ _ (syn_wlm 𝔄) l g γ with "[] Gp") as "Ga";
+      [by rewrite (gcell_pers_erase_eq _ _ _ _ Hvm)|].
+    iEval (rewrite -gcell_mr_erase Hvm gcell_mr_erase) in "Ga".
     iDestruct (lguards_weaken_later _ _ _ _ (S D + 1) with "Ga") as "Ga'"; [lia|].
     iDestruct (lguards_weaken_later _ _ _ _ (S D + 1) with "Gb") as "Gb'"; [lia|].
     iDestruct (gcell_perm_guards with "Ga' Gb'") as "[GaD GbD]".
@@ -70,7 +71,7 @@ Section cell_borrow.
       [solve_ndisj|].
     iDestruct (lguards_weaken_later _ _ _ _ (S D + 1) with "Gs") as "GsD"; [lia|].
     iDestruct (gcell_share_frz with "GI GaD GbD GsD") as "#Gc"; [solve_ndisj|].
-    iEval (rewrite gcont_c_loc) in "Gc".
+    iEval (rewrite gcont_c_erase gcont_c_loc) in "Gc".
     iMod (fupd_mask_mono with "(Back H1 H2)") as "L"; [solve_ndisj|].
     wp_rec. iFrame "L". iExists -[(l, x)]. iSplitR "Obs"; last first.
     { iApply (proph_obs_impl with "Obs"). by intros π [_ ?]. }
@@ -79,7 +80,7 @@ Section cell_borrow.
     iFrame "⧖D". rewrite /= /by_succ.
     have Hvs : ty_vvalid ty l x by rewrite -(pcell_vvalid ty l g x Hpm).
     iSplit; [done|]. iSplit; [by rewrite -(pcell_vptr_ok ty l g x Hpm)|]. iSplit.
-    - iSplit; [done|]. iExists fbs. rewrite (vbytes_frz_gcont_c ty l x fv); [|by rewrite -Hvm|done].
+    - iSplit; [done|]. iExists fbs. rewrite (vbytes_frz_gcont_c ty l x fv); [|by rewrite -(pcell_valign ty g x Hpm)|done].
       done.
     - iApply (ty_shr_depth_mono with "TyShr"); lia.
   Qed.

@@ -186,7 +186,7 @@ Section slice_subtype.
     tctx_incl E L (p ◁ᵥ (&shr{κ} (slice_ty ty))%T +:: T) (p ◁ᵥ (&shr{κ'} (slice_ty ty'))%T +:: T)
       (λ post '(a -:: al), post ((a.1, (~~!ₛ f) <$> a.2) -:: al)).
   Proof.
-    intros. eapply tctx_incl_ext; [apply tctx_subtype_val; [by apply shr_ty_slice_subtype|done|]|].
+    intros. eapply tctx_incl_ext; [apply tctx_subtype_val; [by apply shr_ty_slice_subtype|by rewrite -!ty_mty_eq !syn_mty_at_loc|]|].
     - intros _ [??]. rewrite -!ty_fval_eq /= length_fmap //.
     - by intros ? [[??]?].
   Qed.

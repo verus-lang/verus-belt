@@ -447,8 +447,8 @@ Section box_conv.
   *)
   Definition swap_elem : expr := (
     (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* the element i of s.b *)
-    let: "t" := !ᵐ{ptr_mty MKThin} (pe_addr (s5_elem "s" "i")) in          (* move s.b[i] out *)
-    pe_addr (s5_elem "s" "i") <-{ptr_mty MKThin} "w";;                     (* s.b[i] = w *)
+    let: "t" := !ᵐ{syn_mty Biₛ} (pe_addr (s5_elem "s" "i")) in          (* move s.b[i] out *)
+    pe_addr (s5_elem "s" "i") <-{syn_mty Biₛ} "w";;                     (* s.b[i] = w *)
     (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* fold the slice place *)
     jump: "return" ["s"; "t"])%E.
 

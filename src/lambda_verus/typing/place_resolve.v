@@ -462,11 +462,11 @@ Section lty_mem.
 
   (** A pointer cell of metadata of the kind of [𝔄] (a fat pointer for a slice), at the static
       size of a box of [𝔄]. *)
-  Lemma ptr_vcell_mem_bytes_at_loc {𝔄} l l' pm :
-    pm_kind pm = syn_kind 𝔄 → ptr_vcell l l' pm -∗ mem_bytes l (syn_bsize (at_locₛ 𝔄)).
+  Lemma ptr_vcell_mem_bytes_box {𝔄} l l' pm :
+    pm_kind pm = syn_kind 𝔄 → ptr_vcell l l' pm -∗ mem_bytes l (syn_bsize (boxₛ 𝔄)).
   Proof.
     iIntros (Hk) "(%bs & Hbs & %Hbs & _)". iExists bs. iFrame. iPureIntro.
-    rewrite (ptr_vbytes_length _ _ _ Hbs) Hk. done.
+    rewrite (ptr_vbytes_length _ _ _ Hbs) Hk syn_bsize_box. done.
   Qed.
 
   (** A pointer cell of the metadata of a value of [𝔄] (a fat pointer for a slice), at the
@@ -477,7 +477,7 @@ Section lty_mem.
   Proof.
     iIntros "(%bs & Hbs & %Hbs & %Hal)". rewrite syn_align_uniq_bor. iSplit; [|done].
     iApply pad_cell_mem_cell. iExists bs. iFrame. iPureIntro.
-    rewrite (ptr_vbytes_length _ _ _ Hbs) syn_kind_pmeta. done.
+    rewrite (ptr_vbytes_length _ _ _ Hbs) syn_kind_pmeta syn_bsize_uniq_bor. done.
   Qed.
 
   (** A big separating conjunction indexed by the positions of a list only. *)
@@ -1326,7 +1326,7 @@ Section drop_boxes.
       cbn [lty_omem_gen]. iDestruct "M" as (l' pm') "(Pt & %Hk' & M)".
       rewrite (_ : lty_msize (OwnPtrLty n lt) pm = syn_bsize (boxₛ 𝔄)); [|done].
       destruct (own_freeb n lt) eqn:Hfb; last first.
-      { iApply wp_value. iApply ("HΦ" with "R"). by iApply (ptr_vcell_mem_bytes_at_loc with "Pt"). }
+      { iApply wp_value. iApply ("HΦ" with "R"). by iApply (ptr_vcell_mem_bytes_box with "Pt"). }
       iDestruct "M" as (Hok) "[Fr M]". apply andb_true_iff in Hfb as [Hf' Hn].
       have Hev': ⊢ drop_ev E (ptr_load_expr 𝔄 e) (k + 1) l' (R ∗ ptr_vcell l l' pm').
       { iIntros (Ψ P) "[R Pt] P HΨ".
@@ -1357,7 +1357,7 @@ Section drop_boxes.
         iApply (wp_delete_bytes bs with "[Pt' Fr]");
           [done|by rewrite Hl -Hn|apply (lty_align_pow2 lt)|..].
         { iFrame "Pt'". rewrite Hl -Hn /lty_align. iDestruct "Fr" as "[$|%]"; by iRight. }
-        iIntros "!> _". iApply ("HΦ" with "R"). by iApply (ptr_vcell_mem_bytes_at_loc with "Pt").
+        iIntros "!> _". iApply ("HΦ" with "R"). by iApply (ptr_vcell_mem_bytes_box with "Pt").
       + (* an unsized pointee: the size from the metadata in the cell (and the vtable of a
            trait object, in the facts of the pointee) *)
         rewrite /lty_sized in Hs. destruct Hok as (Hr & [Hs'|(HK & Hpv & Hal' & Hv)] & _);
@@ -1401,7 +1401,7 @@ Section drop_boxes.
         iApply (wp_delete_bytes bs with "[Pt' Fr]");
           [done|by rewrite Hl|apply mty_align_pow2, lm_wf_vmty, syn_meta_wf|..].
         { iFrame "Pt'". rewrite Hl. iDestruct "Fr" as "[$|%]"; by iRight. }
-        iIntros "!> _". iApply ("HΦ" with "R"). by iApply (ptr_vcell_mem_bytes_at_loc with "Pt").
+        iIntros "!> _". iApply ("HΦ" with "R"). by iApply (ptr_vcell_mem_bytes_box with "Pt").
     - (* GStructLty *)
       apply andb_true_iff in Hf as [Hu Hf]. iDestruct "M" as "[M Pad]".
       have Hd := proj1 (lty_dclosed_struct Lay u lts) Hdc.

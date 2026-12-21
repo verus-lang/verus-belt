@@ -109,6 +109,10 @@ Section place_res.
       tyseq (apply (type_change_oplace_shr_instr _ _ _ vx (struct_size XL Xl)
           (PField XL +[OwnPtrLty 4 (OfTy i32t)] PHole +[]) α PHole (OfTy Pt)
           (StructLty PL +[OfTy i32t; OfTy i32t])); [solve_typing|done|done|by intros|solve_lty_wf_to]).
+      (* the struct with the shared reference has the layout of [Xl] *)
+      have HXl : syn_layout <$> Xl = syn_layout <$> [boxₛ (intₛ i32); at_locₛ Pₛ].
+      { by rewrite /Xl /= syn_layout_at_loc_uniq_bor. }
+      rewrite !(struct_off_layout XL Xl _ _ HXl).
       tylet (apply (type_read_place_instr _ _ _ vx
           (PLocal (struct_size XL Xl) (PField XL +[OwnPtrLty 4 (OfTy i32t)] (PShr α (PField PL +[] PHole +[OfTy i32t])) +[]))
           (OfTy i32t) i32t static); [by split|apply _|solve_typing|solve_typing]).
@@ -117,7 +121,8 @@ Section place_res.
       tyseq (apply (type_drop_oplace_res_instr _ _ _ vx (struct_size XL Xl)
           (Z.of_nat (struct_size XL Xl))
           (StructLty XL +[OwnPtrLty 4 (OfTy i32t); ShrLty (StructLty PL +[OfTy i32t; OfTy i32t]) α]));
-          [done|done|done|done]).
+          [done|by rewrite /lty_size syn_bsize_struct -(struct_size_layout XL Xl _ HXl)|done|
+           by rewrite /lty_align !syn_align_struct -(struct_lay_layout XL Xl _ HXl)]).
       ty_jump_ret.
     }
     intros post [[lx [[lb z] [m []]]] []] mask π. simpl.

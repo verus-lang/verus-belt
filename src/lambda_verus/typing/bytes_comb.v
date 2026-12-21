@@ -371,10 +371,10 @@ Section footprints.
   Lemma mfp_gcell_at l c : mfp (gcell_at l c) (λ k, mty_size c.2 ≠ 0%nat ∧ k = l +ₗ c.1.1).
   Proof.
     destruct (decide (mty_size c.2 = 0%nat)) as [Hz|Hnz].
-    { exists [], (∃ γ, gcell_reg c.1.2 γ c.2)%I. split; [apply _|]. split.
+    { exists [], (∃ γ, gcell_reg c.1.2 γ (mty_erase c.2))%I. split; [apply _|]. split.
       - rewrite /gcell_at /mown big_sepL_nil left_id. f_equiv=> γ. by rewrite gcell_mr_zst // right_id.
       - iIntros "_ %x %Hx". by apply elem_of_nil in Hx. }
-    exists [MCell c.1.2 (l +ₗ c.1.1)], (∃ γ, gcell_reg c.1.2 γ c.2)%I. split; [apply _|]. split.
+    exists [MCell c.1.2 (l +ₗ c.1.1)], (∃ γ, gcell_reg c.1.2 γ (mty_erase c.2))%I. split; [apply _|]. split.
     - rewrite /gcell_at /mown big_sepL_singleton. setoid_rewrite gcell_mr_nz; [|done..]. iSplit.
       + iIntros "(%γ & #R & A)". iDestruct (gcell_reg_key with "R") as %<-.
         rewrite gmb_a_cell_own. iFrame "A". by iExists γ.
@@ -529,7 +529,7 @@ Section footprints.
     apply mfpk_big_sepL. intros i c _.
     destruct (decide (mty_size c.2 = 0%nat)) as [Hz|Hnz].
     { apply mfpk_pers. rewrite /gcell_at. setoid_rewrite gcell_mr_zst; [|done..]. apply _. }
-    exists [MCell c.1.2 (l +ₗ c.1.1)], (∃ γ, gcell_reg c.1.2 γ c.2)%I. split; [apply _|].
+    exists [MCell c.1.2 (l +ₗ c.1.1)], (∃ γ, gcell_reg c.1.2 γ (mty_erase c.2))%I. split; [apply _|].
     split; [|by repeat constructor].
     rewrite /gcell_at /mown big_sepL_singleton. setoid_rewrite gcell_mr_nz; [|done..]. iSplit.
     - iIntros "(%γ & #R & A)". iDestruct (gcell_reg_key with "R") as %<-.

@@ -16,7 +16,8 @@ the referent ([mem_cellv]: its bytes, which may embed cells, valid at the reads 
 not the ownership of [ty]: the
 borrower may move the referent out ([type_udrop_move_instr]), e.g. to free a box it contains.
 Its value is the address of the referent and the current value of the referent (as for a
-shared reference, [at_locₛ]); it has no final value.
+shared reference; its syntactic type is [uniq_dropₛ 𝔄], whose MiniRust type is that of a mutable
+reference); it has no final value.
 
 The borrow is a full borrow of the lifetime logic, of a one-shot body ([udrop_body]): the
 exact contents of the referent ([cbytes]), or, once the referent has been moved out, its
@@ -70,13 +71,18 @@ Section uniq_drop.
   (** Thin boxes of pointees of the same kind have the same memory. *)
   Lemma mem_cellv_box_kind {𝔅 𝔅'} l : syn_kind 𝔅' = syn_kind 𝔅 →
     mem_cellv (boxₛ 𝔅') l ⊢ mem_cellv (boxₛ 𝔅) l.
-  Proof. intros Hk. by rewrite /mem_cellv /syn_bsize /syn_mty /syn_pbytes /= Hk. Qed.
+  Proof.
+    intros Hk. rewrite /mem_cellv !syn_bsize_box !syn_pbytes_box Hk.
+    iIntros "[[%fv C]|B]"; [iLeft; iExists fv|by iRight].
+    rewrite -(gcont_erase l (syn_mty (boxₛ 𝔅)) fv) -(gcont_erase l (syn_mty (boxₛ 𝔅')) fv)
+      !syn_mty_box Hk. done.
+  Qed.
 
   (** The ownership of the borrow of the referent [x] at [l], outside the ownership of [x]. *)
   Definition udrop_own {𝔄} (κ: lft) (ty: type 𝔄) (l: loc) (x: ~~𝔄) : iProp Σ :=
     ∃ γ, udrop_tok γ ∗ &{κ} (udrop_body ty γ l x).
 
-  Program Definition uniq_drop_ty {𝔄} (κ: lft) (ty: type 𝔄) : type (at_locₛ 𝔄) := {|
+  Program Definition uniq_drop_ty {𝔄} (κ: lft) (ty: type 𝔄) : type (uniq_dropₛ 𝔄) := {|
     ty_lfts := κ :: ty.(ty_lfts);
     ty_E := ty.(ty_E) ++ ty_outlives_E ty κ;
     ty_gho_own x d g tid := [S(d') := d]
@@ -183,7 +189,7 @@ Section uniq_drop_rules.
   Proof.
     iIntros (Alv tid post mask iκs [[l x] []]) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [p _] Obs".
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ Own".
-    rewrite -ty_val_eq in Hw. apply syn_val_at_loc_gen in Hw as (-> & Hl & Hpm).
+    rewrite -ty_val_eq in Hw. apply syn_val_uniq_drop_gen in Hw as (-> & Hl & Hpm).
     cbn [fst snd] in *. rewrite (syn_pmeta_sized x sized) /=.
     destruct d as [|d]; [done|]. iDestruct "Own" as "(%Hv & (%γ & Tok & Bor) & Gho)".
     iDestruct (Alv with "LCNT L E") as "#Alv".
@@ -320,7 +326,7 @@ Section uniq_drop_borrow.
     iFrame "L I". iSplitR "Obs"; last first.
     { iApply (proph_obs_impl with "Obs")=> π Hπ. by apply Hπ. }
     iSplitL "Tok Bor Gho1".
-    { have ? : NoCell (at_locₛ 𝔅) := Logic.I. rewrite tctx_val_val. iExists D. iFrame "⧖".
+    { have ? : NoCell (uniq_dropₛ 𝔅) := Logic.I. rewrite tctx_val_val. iExists D. iFrame "⧖".
       iSplit.
       { iPureIntro. rewrite -ty_val_eq /=. have := ptr_val_vvalid ty lK y HlK'.
         by rewrite (syn_pmeta_sized y). }
@@ -440,7 +446,7 @@ Section uniq_drop_borrow.
     have Hsz : ty_bsize (uninit lm) = syn_bsize 𝔅.
     { rewrite /ty_bsize -ty_mty_eq. apply (proj1 (proj1 (syn_layout_eq _ _) (syn_layout_ulm 𝔅))). }
     have Hb : syn_bsize (boxₛ 𝔅') = syn_bsize (boxₛ 𝔅).
-    { rewrite /syn_bsize /= lm_kind_uninit_meta. by rewrite syn_kind_meta. }
+    { by rewrite !syn_bsize_box !syn_kind_meta /= lm_kind_uninit_meta. }
     (* The drop-blocked leaf, at the tree of the pointer bytes. *)
     iMod ("Cl" $! (DropBlocked (own_ty (syn_bsize 𝔅) t) α)
       (lty_rfn (DropBlocked (own_ty (syn_bsize 𝔅) t) α) ((l', bsy), y2) ζm (pctx_vpath (GPOwn b n K)))
@@ -474,7 +480,7 @@ Section uniq_drop_borrow.
     iFrame "L I". iSplitR "Obs"; last first.
     { iApply (proph_obs_impl with "Obs")=> π Hπ. by apply Hπ. }
     iSplitL "Tok Bor Fr' Bu".
-    { have ? : NoCell (at_locₛ (boxₛ 𝔅')) := Logic.I. rewrite tctx_val_val. iExists (S D).
+    { have ? : NoCell (uniq_dropₛ (boxₛ 𝔅')) := Logic.I. rewrite tctx_val_val. iExists (S D).
       iFrame "⧖S".
       have HlK : ty_vvalid (box_ty (uninit lm)) lK yb.
       { rewrite ty_vvalid_sized ty_bsize_eq Hb. exact HlK0. }

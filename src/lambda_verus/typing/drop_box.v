@@ -126,7 +126,7 @@ function that does not unwind has them ([drop_fn_ty_glue], [drop_fn_live_ty_glue
 Section drop_fn_types.
   Context `{!typeG Σ}.
 
-  Definition drop_spec {𝔄} : fn_spec [at_locₛ 𝔄] unitₛ unitₛ :=
+  Definition drop_spec {𝔄} : fn_spec [uniq_dropₛ 𝔄] unitₛ unitₛ :=
     λ _ post _ '-[_], λ mask π, post () mask π.
 
   Definition drop_fn_ty {𝔄} (ty: type 𝔄) : type (exec_funₛ unitₛ) :=
@@ -149,7 +149,7 @@ Section drop_fn_types.
     subtype E L (fn_ptr_ty (drop_fn_ty ty)) (fn_ptr_ty (drop_fn_live_ty ty)) idₛ.
   Proof. apply fn_ptr_subtype_id, drop_fn_ty_live. Qed.
 
-  Definition drop_unwind_spec {𝔄} : fn_spec [at_locₛ 𝔄] unitₛ unitₛ :=
+  Definition drop_unwind_spec {𝔄} : fn_spec [uniq_dropₛ 𝔄] unitₛ unitₛ :=
     λ _ post post_u _, λ mask π, post () mask π ∧ post_u mask π.
 
   Definition drop_glue_fn_ty {𝔄} (ty: type 𝔄) : type (exec_funₛ unitₛ) :=
@@ -186,7 +186,7 @@ it; it does not unwind ([drop_box_fn_nounwind_type]), so it has [drop_box_fn_ty 
 Section drop_box_fn.
   Context `{!typeG Σ}.
 
-  Definition drop_box_spec (lm: wf_ulm) : fn_spec [at_locₛ (boxₛ (uninit_lmₛ lm))] unitₛ unitₛ :=
+  Definition drop_box_spec (lm: wf_ulm) : fn_spec [uniq_dropₛ (boxₛ (uninit_lmₛ lm))] unitₛ unitₛ :=
     λ _ post post_u '-[_], λ mask π, post () mask π ∧ post_u mask π.
 
   Definition drop_box_fn_ty (lm: wf_ulm) : type (exec_funₛ unitₛ) :=
@@ -194,7 +194,7 @@ Section drop_box_fn.
 
   Definition drop_box_fn (lm: wf_ulm) : val :=
     fn: ["b"] :=
-      let: "bx" := Load Na1Ord (ptr_mty (lm_kind (`lm))) "b" in
+      let: "bx" := Load Na1Ord (ty_mty (box_ty (uninit lm))) "b" in
       new_delete.delete [box_size_expr lm "bx"; box_align_expr lm "bx"; box_addr_expr "bx"];;
       let: "r" := MkTuple [] in
       return: ["r"].
@@ -203,7 +203,7 @@ Section drop_box_fn.
     typed_val (drop_box_fn lm) (drop_fn_live_ty (box_ty (uninit lm))) (drop_box_fn lm, ()).
   Proof.
     unfold drop_box_fn. unlock.
-    opose proof (@type_fn _ _ _ [at_locₛ (boxₛ (uninit_lmₛ lm))] unitₛ unitₛ false ()
+    opose proof (@type_fn _ _ _ [uniq_dropₛ (boxₛ (uninit_lmₛ lm))] unitₛ unitₛ false ()
       (λ κ, FP ∅ +[&uniq_droppable{κ} (box_ty (uninit lm))]%T ()%T AtomicClosed)
       drop_spec _ [BNamed "b"] _ _ _) as H.
     unlock in H. apply H. clear H.
@@ -253,7 +253,7 @@ Section drop_fn.
     typed_val (drop_box_forget_fn ty) (drop_fn_ty (box_ty ty)) (drop_box_forget_fn ty, ()).
   Proof.
     unfold drop_box_forget_fn. unlock.
-    opose proof (@type_fn _ _ _ [at_locₛ (boxₛ 𝔄)] unitₛ unitₛ false ()
+    opose proof (@type_fn _ _ _ [uniq_dropₛ (boxₛ 𝔄)] unitₛ unitₛ false ()
       (λ κ, FPlive ∅ [κ] +[&uniq_droppable{κ} (box_ty ty)]%T ()%T AtomicClosed)
       drop_spec _ [BNamed "b"] _ _ _) as H.
     unlock in H. apply H. clear H.
@@ -315,7 +315,7 @@ Section drop_box_glue.
     typed_val (drop_box_glue_fn ty fT) (drop_fn_ty (box_ty ty)) (drop_box_glue_fn ty fT, ()).
   Proof.
     intros HfT. unfold drop_box_glue_fn. unlock.
-    opose proof (@type_fn _ _ _ [at_locₛ (boxₛ 𝔄)] unitₛ unitₛ false ()
+    opose proof (@type_fn _ _ _ [uniq_dropₛ (boxₛ 𝔄)] unitₛ unitₛ false ()
       (λ κ, FPlive ∅ [κ] +[&uniq_droppable{κ} (box_ty ty)]%T ()%T AtomicClosed)
       drop_spec _ [BNamed "b"] _ _ _) as H.
     unlock in H. apply H. clear H.
@@ -363,7 +363,7 @@ Section drop_box_glue.
     typed_val (drop_box_glue_fn ty fT) (drop_fn_live_ty (box_ty ty)) (drop_box_glue_fn ty fT, ()).
   Proof.
     intros HfT. unfold drop_box_glue_fn. unlock.
-    opose proof (@type_fn _ _ _ [at_locₛ (boxₛ 𝔄)] unitₛ unitₛ false ()
+    opose proof (@type_fn _ _ _ [uniq_dropₛ (boxₛ 𝔄)] unitₛ unitₛ false ()
       (λ κ, FP ∅ +[&uniq_droppable{κ} (box_ty ty)]%T ()%T AtomicClosed)
       drop_spec _ [BNamed "b"] _ _ _) as H.
     unlock in H. apply H. clear H.

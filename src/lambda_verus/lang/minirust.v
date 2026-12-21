@@ -1424,6 +1424,104 @@ Lemma mty_wf_tuple_inv fs sz al :
     tuple_align_ok fs sz al.
 Proof. by inversion 1. Qed.
 
+(** ** The erasure of the pointer types
+
+[mty_erase m]: [m] with every pointer type replaced by the raw pointer type of its metadata
+kind. It has the size, the alignment, the possible bytes and the representation of [m]
+([mty_size_erase], [mty_pbytes_erase], [encode_value_erase], [decode_value_erase]); it is the
+MiniRust type of the contents of a cell ([cell_sm]), whose loads check no pointer
+([check_value]). *)
+Fixpoint mty_erase (m : mty) : mty :=
+  match m with
+  | MPtr pt => MPtr (PTRaw (pt_kind pt))
+  | MTuple fs sz al =>
+      MTuple ((fix go fs := match fs with
+        | [] => [] | (o, f) :: fs => (o, mty_erase f) :: go fs end) fs) sz al
+  | MEnum vars d sz al =>
+      MEnum ((fix go vars := match vars with
+        | [] => [] | (vm, o, tg) :: vars => (mty_erase vm, o, tg) :: go vars end) vars) d sz al
+  | MUnion fs chs sz al =>
+      MUnion ((fix go fs := match fs with
+        | [] => [] | (o, f) :: fs => (o, mty_erase f) :: go fs end) fs) chs sz al
+  | m => m
+  end.
+
+Definition fields_erase (fs : list (nat * mty)) : list (nat * mty) := (λ f, (f.1, mty_erase f.2)) <$> fs.
+Definition vars_erase (vars : list (mty * nat * tagger)) : list (mty * nat * tagger) :=
+  (λ v, (mty_erase v.1.1, v.1.2, v.2)) <$> vars.
+
+Lemma mty_erase_tuple fs sz al : mty_erase (MTuple fs sz al) = MTuple (fields_erase fs) sz al.
+Proof. simpl. f_equal. induction fs as [|[o f] fs IH]; [done|]. by rewrite /= IH. Qed.
+Lemma mty_erase_enum vars d sz al : mty_erase (MEnum vars d sz al) = MEnum (vars_erase vars) d sz al.
+Proof. simpl. f_equal. induction vars as [|[[vm o] tg] vars IH]; [done|]. by rewrite /= IH. Qed.
+Lemma mty_erase_union fs chs sz al :
+  mty_erase (MUnion fs chs sz al) = MUnion (fields_erase fs) chs sz al.
+Proof. simpl. f_equal. induction fs as [|[o f] fs IH]; [done|]. by rewrite /= IH. Qed.
+
+Lemma pt_size_erase pt : pt_size (PTRaw (pt_kind pt)) = pt_size pt.
+Proof. done. Qed.
+Lemma mty_size_erase m : mty_size (mty_erase m) = mty_size m.
+Proof. by destruct m. Qed.
+Lemma mty_align_erase m : mty_align (mty_erase m) = mty_align m.
+Proof. by destruct m. Qed.
+
+Lemma mty_pbytes_erase m : mty_pbytes (mty_erase m) = mty_pbytes m.
+Proof.
+  induction m as [| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind'; try done.
+  - rewrite mty_erase_tuple !mty_pbytes_tuple /fields_erase -list_fmap_compose. f_equal.
+    apply list_fmap_ext=> k [o f] Hk /=. by rewrite (Forall_lookup_1 _ _ _ _ IH Hk).
+  - rewrite mty_erase_enum !mty_pbytes_enum /vars_erase -list_fmap_compose. f_equal.
+    apply list_fmap_ext=> k [[vm o] tg] Hk /=. by rewrite (Forall_lookup_1 _ _ _ _ IH Hk).
+Qed.
+
+Lemma vars_pb_erase vars : vars_pb (vars_erase vars) = vars_pb vars.
+Proof.
+  rewrite /vars_pb /vars_erase -list_fmap_compose. apply list_fmap_ext=> k v _ /=.
+  by rewrite mty_pbytes_erase.
+Qed.
+
+Lemma fields_disjoint_erase fs : fields_disjoint (fields_erase fs) ↔ fields_disjoint fs.
+Proof.
+  rewrite /fields_disjoint /fields_erase. split.
+  - intros H i j o1 m1 o2 m2 Hij Hi Hj. rewrite -(mty_size_erase m1) -(mty_size_erase m2).
+    apply (H i j); [done|by rewrite list_lookup_fmap Hi|by rewrite list_lookup_fmap Hj].
+  - intros H i j o1 m1 o2 m2 Hij. rewrite !list_lookup_fmap.
+    destruct (fs !! i) as [[o1' m1']|] eqn:Hi, (fs !! j) as [[o2' m2']|] eqn:Hj; try done.
+    intros [= <- <-] [= <- <-]. rewrite !mty_size_erase. by apply (H i j _ _ _ _ Hij Hi Hj).
+Qed.
+
+Lemma mty_wf_erase m : mty_wf m → mty_wf (mty_erase m).
+Proof.
+  induction m as [| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind'; intros Hwf;
+    try done; [constructor| | |].
+  - apply mty_wf_tuple_inv in Hwf as (Hd & Hin & Hfs & Hal & Hsz & Hfal).
+    rewrite mty_erase_tuple. constructor.
+    + by apply fields_disjoint_erase.
+    + unfold fields_erase, vars_erase, fields_aligned; apply Forall_fmap. eapply Forall_impl; [exact Hin|]. intros f. by rewrite /= mty_size_erase.
+    + unfold fields_erase, vars_erase, fields_aligned; apply Forall_fmap, Forall_lookup=> k f Hk /=.
+      exact (Forall_lookup_1 _ _ _ _ IH Hk (Forall_lookup_1 _ _ _ _ Hfs Hk)).
+    + split_and!; [done|done|]. unfold fields_erase, vars_erase, fields_aligned; apply Forall_fmap. eapply Forall_impl; [exact Hfal|].
+      intros f. by rewrite /= mty_align_erase.
+  - apply mty_wf_enum_inv in Hwf as ((Hvars & Hu & Hok) & Hws & (Hp & Hsz & Hva & Hr)).
+    rewrite mty_erase_enum. constructor.
+    + split_and!.
+      * unfold fields_erase, vars_erase, fields_aligned; apply Forall_fmap. eapply Forall_impl; [exact Hvars|]. intros v. by rewrite /= mty_size_erase.
+      * by rewrite /discr_uniform vars_pb_erase.
+      * by rewrite /discr_ok vars_pb_erase.
+    + unfold fields_erase, vars_erase, fields_aligned; apply Forall_fmap, Forall_lookup=> k v Hk /=.
+      exact (Forall_lookup_1 _ _ _ _ IH Hk (Forall_lookup_1 _ _ _ _ Hws Hk)).
+    + split_and!; [done|done| |done]. unfold fields_erase, vars_erase, fields_aligned; apply Forall_fmap. eapply Forall_impl; [exact Hva|].
+      intros v. by rewrite /= mty_align_erase.
+  - apply mty_wf_union_inv in Hwf as ((Hin & Hdc & Hc) & Hfs & (Hp & Hsz & Hfal)).
+    rewrite mty_erase_union. constructor.
+    + split_and!; [|done|done]. unfold fields_erase, vars_erase, fields_aligned; apply Forall_fmap. eapply Forall_impl; [exact Hin|].
+      intros f. by rewrite /= mty_size_erase.
+    + unfold fields_erase, vars_erase, fields_aligned; apply Forall_fmap, Forall_lookup=> k f Hk /=.
+      exact (Forall_lookup_1 _ _ _ _ IH Hk (Forall_lookup_1 _ _ _ _ Hfs Hk)).
+    + split_and!; [done|done|]. unfold fields_erase, vars_erase, fields_aligned; apply Forall_fmap. eapply Forall_impl; [exact Hfal|].
+      intros f. by rewrite /= mty_align_erase.
+Qed.
+
 (** A tuple without fields (padding) is well formed if its alignment is a power of two that
     divides its size. *)
 Lemma mty_wf_tuple_nil sz al : is_pow2 al → Nat.divide al sz → mty_wf (MTuple [] sz al).
@@ -1499,6 +1597,25 @@ Inductive val_wf : mty → Value → Prop :=
     val_wf (MEnum vars d sz al) (VVariant t v)
 | VUnion_wf fs chs sz al cs :
     Forall2 (λ c ch, length c = ch.2) cs chs → val_wf (MUnion fs chs sz al) (VUnion cs).
+
+(** The well-formed values of a type and of its erasure ([mty_erase]) are the same. *)
+Lemma val_wf_erase m v : val_wf (mty_erase m) v ↔ val_wf m v.
+Proof.
+  revert v. induction m as [| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind';
+    intros v; try done.
+  - split; inversion 1; subst; by constructor.
+  - rewrite mty_erase_tuple. split; intros Hw; inversion Hw as [| | | | |? ? ? vs Hvs| |];
+      subst; constructor; clear Hw; revert vs Hvs;
+      (induction IH as [|[o f] fs Hf _ IH']; intros vs Hvs; inversion Hvs; subst; constructor;
+        [by apply Hf|by apply IH']).
+  - rewrite mty_erase_enum. split; inversion 1 as [| | | | | |? ? ? ? t vm o tg w Ht Hk Hw|]; subst.
+    + rewrite /vars_erase list_lookup_fmap in Hk.
+      destruct (vars !! Z.to_nat t) as [[[vm' o'] tg']|] eqn:Hk'; simplify_eq/=.
+      econstructor; [done|done|]. by apply (Forall_lookup_1 _ _ _ _ IH Hk').
+    + econstructor; [done|by rewrite /vars_erase list_lookup_fmap Hk|].
+      by apply (Forall_lookup_1 _ _ _ _ IH Hk).
+  - rewrite mty_erase_union. split; inversion 1; subst; by constructor.
+Qed.
 
 (** MiniRust's "less defined" order on values ([le_defined], [representation.md]): equality
     except on the chunks of unions, which are ordered by [bytes_le] pointwise. *)
@@ -2606,6 +2723,36 @@ Section repr.
       apply fmap_Some_1 in Hd as (w & Hw & ->).
       econstructor; [done|done|].
       by eapply (Forall_lookup_1 _ _ _ _ IH Hvm _ _ (Forall_lookup_1 _ _ _ _ Hwfs Hvm)).
+  Qed.
+
+  (** *** The erasure of the pointer types keeps the representation *)
+  Lemma encode_value_erase m v : encode_value (mty_erase m) v = encode_value m v.
+  Proof.
+    revert v. induction m as [| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind';
+      intros v; try done.
+    - destruct v as [| | | |vs| |]; rewrite mty_erase_tuple; try done.
+      rewrite !encode_value_tuple. f_equal. revert vs.
+      induction IH as [|[o f] fs Hf _ IH']; intros [|v vs]; [done..|]. cbn. by rewrite Hf IH'.
+    - destruct v as [| | | | |t w|]; rewrite mty_erase_enum; try done.
+      rewrite !encode_value_enum /vars_erase list_lookup_fmap.
+      destruct (vars !! Z.to_nat t) as [[[vm o] tg]|] eqn:Hk; [|done]. simpl.
+      by rewrite (Forall_lookup_1 _ _ _ _ IH Hk).
+    all: by destruct v; rewrite ?mty_erase_union.
+  Qed.
+
+  Lemma decode_value_erase m bs : decode_value (mty_erase m) bs = decode_value m bs.
+  Proof.
+    revert bs. induction m as [| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind';
+      intros bs; try done.
+    - rewrite mty_erase_tuple !decode_value_tuple. case_decide; [|done]. f_equal.
+      rewrite /fields_erase. induction IH as [|[o f] fs Hf _ IH']; [done|].
+      cbn [fmap list_fmap mapM]. rewrite /= mty_size_erase Hf. by rewrite IH'.
+    - rewrite mty_erase_enum !decode_value_enum. case_decide; [|done].
+      destruct (decode_discr d bs) as [t|]; simpl; [|done]. case_decide; [|done].
+      rewrite /vars_erase list_lookup_fmap.
+      destruct (vars !! Z.to_nat t) as [[[vm o] tg]|] eqn:Hk; [|done]. simpl.
+      by rewrite mty_size_erase (Forall_lookup_1 _ _ _ _ IH Hk).
+    all: by rewrite ?mty_erase_union.
   Qed.
 End repr.
 
@@ -3957,33 +4104,75 @@ Qed.
 (** ** The metadata of a cell
 
 A cell ([PCell<T>], MiniRust's [UnsafeCell<T>], [#[repr(transparent)]]) has the layout of its
-contents, but every byte of it is a cell: [cell_meta lm] keeps the MiniRust types and makes
-the cell region the whole value and the possible bytes any bytes. So two cells whose contents
-have the same MiniRust layout have the same metadata. The metadata of a trait object is its
+contents, but every byte of it is a cell: [cell_meta lm] keeps the MiniRust types with their
+pointer types erased ([mty_erase]: a load of a cell checks no pointer, unlike MiniRust's
+transparent [UnsafeCell], see [design_docs/minirust-ops.md]) and makes the cell region the
+whole value and the possible bytes any bytes. So two cells whose contents have the same
+MiniRust layout have the same metadata. The metadata of a trait object is its
 own cell metadata: its MiniRust type is that of the concrete value, its static cell region is
 empty and its possible bytes are any bytes; the cells of a trait object are in its fancy
 value. *)
-Definition cell_sm (m : mty) : sized_meta := SM m [(0%nat, mty_size m)] (PBAny (mty_size m)).
+Definition cell_sm (m : mty) : sized_meta :=
+  SM (mty_erase m) [(0%nat, mty_size m)] (PBAny (mty_size m)).
 
 Fixpoint cell_meta (lm : layout_meta) : layout_meta :=
   match lm with
   | LMSized sm => LMSized (cell_sm sm.(sm_mty))
   | LMSlice em => LMSlice (cell_sm em.(sm_mty))
-  | LMTail H hms tm => LMTail H hms (cell_meta tm)
+  | LMTail H hms tm => LMTail H (mty_erase <$> hms) (cell_meta tm)
   | LMInvalid k => LMInvalid k
   | LMDyn u => LMDyn u
   end.
 
-Lemma lm_vmty_cell_meta lm pm : lm_vmty (cell_meta lm) pm = lm_vmty lm pm.
-Proof. induction lm as [| | H hms tm IH| |]; simpl; [done|done|by rewrite IH|done|done]. Qed.
+Lemma mty_erase_idem m : mty_erase (mty_erase m) = mty_erase m.
+Proof.
+  induction m as [| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind'; try done.
+  - rewrite !mty_erase_tuple /fields_erase -list_fmap_compose. f_equal.
+    apply list_fmap_ext=> k [o f] Hk /=. by rewrite (Forall_lookup_1 _ _ _ _ IH Hk).
+  - rewrite !mty_erase_enum /vars_erase -list_fmap_compose. f_equal.
+    apply list_fmap_ext=> k [[vm o] tg] Hk /=. by rewrite (Forall_lookup_1 _ _ _ _ IH Hk).
+  - rewrite !mty_erase_union /fields_erase -list_fmap_compose. f_equal.
+    apply list_fmap_ext=> k [o f] Hk /=. by rewrite (Forall_lookup_1 _ _ _ _ IH Hk).
+Qed.
+
+Lemma zip_fmap_erase (offs : list nat) (ms : list mty) :
+  zip offs (mty_erase <$> ms) = fields_erase (zip offs ms).
+Proof.
+  revert ms. induction offs as [|o offs IH]; intros [|m ms]; [done..|].
+  by rewrite /fields_erase /= IH.
+Qed.
+
+Lemma mty_erase_sl L ms : mty_erase (sl_mty L ms) = sl_mty L (mty_erase <$> ms).
+Proof. by rewrite /sl_mty mty_erase_tuple zip_fmap_erase. Qed.
+Lemma mty_erase_array m n : mty_erase (array_mty m n) = array_mty (mty_erase m) n.
+Proof. by rewrite /array_mty mty_erase_sl fmap_replicate mty_size_erase mty_align_erase. Qed.
+Lemma mty_erase_never a : mty_erase (never_mty a) = never_mty a.
+Proof. done. Qed.
+Lemma tail_sized_layout_erase H m : tail_sized_layout H (mty_erase m) = tail_sized_layout H m.
+Proof. by rewrite /tail_sized_layout mty_size_erase mty_align_erase. Qed.
+
 Lemma lm_align_cell_meta lm : lm_align (cell_meta lm) = lm_align lm.
-Proof. induction lm as [| | H hms tm IH| |]; simpl; [done|done|by rewrite IH|done|done]. Qed.
-Lemma lm_mty_cell_meta lm : lm_mty (cell_meta lm) = lm_mty lm.
-Proof. destruct lm; simpl; rewrite ?lm_align_cell_meta; done. Qed.
+Proof.
+  induction lm as [| | H hms tm IH| |]; simpl; [apply mty_align_erase..|by rewrite IH|done|done].
+Qed.
+(** A cell has the erased MiniRust type of its contents (except for a trait object, whose
+    MiniRust type is that of its concrete value, given by its metadata). *)
+Lemma lm_vmty_cell_meta lm pm :
+  lm_hasdyn lm = false → lm_vmty (cell_meta lm) pm = mty_erase (lm_vmty lm pm).
+Proof.
+  induction lm as [| | H hms tm IH| |]; intros Hd; cbn [lm_vmty cell_meta lm_hasdyn] in *.
+  - done.
+  - destruct pm; [|by rewrite mty_erase_array|]; by rewrite /lm_mty /= mty_align_erase.
+  - by rewrite IH // mty_erase_sl fmap_app tail_sized_layout_erase.
+  - done.
+  - done.
+Qed.
+Lemma lm_mty_cell_meta lm : lm_mty (cell_meta lm) = mty_erase (lm_mty lm).
+Proof. destruct lm; simpl; rewrite ?lm_align_cell_meta ?mty_align_erase; done. Qed.
 Lemma lm_sized_cell_meta lm : lm_sized (cell_meta lm) = lm_sized lm.
 Proof. by destruct lm. Qed.
 Lemma lm_pbytes_size_cell lm : pb_size (lm_pbytes (cell_meta lm)) = mty_size (lm_mty (cell_meta lm)).
-Proof. by destruct lm. Qed.
+Proof. destruct lm; simpl; rewrite ?mty_size_erase; done. Qed.
 Lemma lm_kind_cell_meta lm : lm_kind (cell_meta lm) = lm_kind lm.
 Proof. induction lm as [| | H hms tm IH| |]; simpl; [done|done|by rewrite IH|done|done]. Qed.
 Lemma lm_hasdyn_cell_meta lm : lm_hasdyn (cell_meta lm) = lm_hasdyn lm.
@@ -4006,7 +4195,9 @@ Fixpoint lm_wf (lm : layout_meta) : Prop :=
 Fixpoint lm_wfb (lm : layout_meta) : bool :=
   match lm with
   | LMSized sm | LMSlice sm => mty_wfb sm.(sm_mty) && bool_decide (sm = cell_sm sm.(sm_mty))
-  | LMTail H hms tm => bool_decide (sl_hwf H hms) && negb (lm_sized tm || lm_hasdyn tm) && lm_wfb tm
+  | LMTail H hms tm =>
+      bool_decide (sl_hwf H hms) && bool_decide (mty_erase <$> hms = hms) &&
+      negb (lm_sized tm || lm_hasdyn tm) && lm_wfb tm
   | LMInvalid _ | LMDyn _ => true
   end.
 
@@ -4017,22 +4208,35 @@ Proof.
     split; intros [? Heq]; split; try done; [by rewrite -Heq|by injection Heq].
   - rewrite andb_True bool_decide_spec mty_wfb_correct.
     split; intros [? Heq]; split; try done; [by rewrite -Heq|by injection Heq].
-  - rewrite !andb_True bool_decide_spec IH. destruct (lm_sized tm || lm_hasdyn tm); simpl.
+  - rewrite !andb_True !bool_decide_spec IH. destruct (lm_sized tm || lm_hasdyn tm); simpl.
     + split; [by intros [[_ []] _]|by intros [(_ & [=] & _) _]].
     + split.
-      * intros [[? _] [? ->]]. done.
-      * intros [(? & _ & ?) Heq]. injection Heq as ->. done.
+      * intros [[[? Hh] _] [? ->]]. by rewrite Hh.
+      * intros [(? & _ & ?) Heq]. injection Heq as Hh ->. done.
   - naive_solver.
   - naive_solver.
+Qed.
+
+Lemma sl_hwf_erase H ms : sl_hwf H ms → sl_hwf H (mty_erase <$> ms).
+Proof.
+  intros (Hl & Hw & Hin). split_and!.
+  - by rewrite length_fmap.
+  - rewrite zip_fmap_erase -mty_erase_tuple. by apply mty_wf_erase.
+  - rewrite zip_fmap_erase /fields_erase. apply Forall_fmap. eapply Forall_impl; [exact Hin|].
+    intros f. by rewrite /= mty_size_erase.
 Qed.
 
 Lemma lm_wf_cell_meta lm : lm_wf lm → lm_wfb (cell_meta lm).
 Proof.
   intros Hw. apply lm_wfb_correct. split.
+  - induction lm as [| | H hms tm IH| |]; simpl in *; try done; [by apply mty_wf_erase..|].
+    destruct Hw as (? & ? & ?). rewrite lm_sized_cell_meta lm_hasdyn_cell_meta.
+    split_and!; [by apply sl_hwf_erase|done|naive_solver].
   - induction lm as [| | H hms tm IH| |]; simpl in *; try done.
-    destruct Hw as (? & ? & ?). rewrite lm_sized_cell_meta lm_hasdyn_cell_meta. naive_solver.
-  - induction lm as [| | H hms tm IH| |]; simpl in *; try done. destruct Hw as (_ & _ & ?).
-    by rewrite IH.
+    + by rewrite /cell_sm /= mty_erase_idem mty_size_erase.
+    + by rewrite /cell_sm /= mty_erase_idem mty_size_erase.
+    + destruct Hw as (_ & _ & ?). rewrite IH // -list_fmap_compose.
+      f_equal. apply list_fmap_ext=> ???. apply mty_erase_idem.
 Qed.
 
 Lemma lm_wf_align lm : lm_wf lm → is_pow2 (lm_align lm).

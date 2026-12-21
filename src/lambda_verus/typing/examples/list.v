@@ -88,7 +88,10 @@ Qed.
 
 (** Both are pointers, to the same location: the bytes are the same. *)
 Lemma syn_bincl_sum_to_list {𝔄} : syn_bincl (sum_to_listₛ (𝔄:=𝔄)).
-Proof. apply syn_bincl_same; [done|by intros ??|]. by intros [l [[]|[[x [[loc xl] []]]|[]]]]. Qed.
+Proof.
+  apply syn_bincl_erase; [done|done|done|by intros ??|].
+  by intros [l [[]|[[x [[loc xl] []]]|[]]]].
+Qed.
 
 Local Instance sum_list_isoₛ {𝔄} : @Isoₛ
     (boxₛ (list_sumₛ 𝔄))

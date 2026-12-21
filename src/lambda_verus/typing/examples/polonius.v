@@ -162,7 +162,7 @@ Section polonius.
       let: "zero" := MLit (VInt 0) in
       pe_addr ((PEVal "x") .*{i32ₛ}) <-{MInt i32} "zero";; (* *x = 0 *)
       jump: "return" ["x"];
-      let: "v" := !ᵐ{ptr_mty MKThin} (pe_addr ((PEAt "t") .as[1] .[enum_off RL opt_refl 1])) in (* Some(v) *)
+      let: "v" := !ᵐ{syn_mty (uniq_borₛ i32ₛ)} (pe_addr ((PEAt "t") .as[1] .[enum_off RL opt_refl 1])) in (* Some(v) *)
       Seq Skip Skip;;                               (* t forgotten *)
       jump: "return" ["v"]                          (* 'b eternal, x given up *)
     ])%E.

@@ -36,7 +36,7 @@ Section elaborated_drop_cell_examples.
   Lemma drop_cell_fn_type : typed_val drop_cell_fn (drop_fn_ty cellt) (drop_cell_fn, ()).
   Proof.
     unfold drop_cell_fn. unlock.
-    opose proof (@type_fn _ _ _ [at_locₛ cellₛ] unitₛ unitₛ false ()
+    opose proof (@type_fn _ _ _ [uniq_dropₛ cellₛ] unitₛ unitₛ false ()
       (λ κ, FPlive ∅ [κ] +[&uniq_droppable{κ} cellt]%T ()%T AtomicClosed)
       drop_spec _ [BNamed "b"] _ _ _) as H.
     unlock in H. apply H. clear H.

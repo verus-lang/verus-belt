@@ -1,7 +1,7 @@
 From iris.proofmode Require Import proofmode.
 From lrust.lang Require Import proofmode.
 From lrust.typing Require Export type.
-From lrust.typing Require Import programs type_context lft_contexts uniq_util uniq_bor own shr_bor bytes_layout value_ctx uninit freeable_util.
+From lrust.typing Require Import programs type_context lft_contexts uniq_util uniq_bor own shr_bor bytes_layout value_ctx gmb_cells uninit freeable_util.
 From lrust.lifetime Require Import lifetime_full.
 From guarding Require Import guard tactics.
 Set Default Proof Using "Type".
@@ -18,8 +18,8 @@ Set Default Proof Using "Type".
     parents own bytes, so a box, a unique borrow or a shared reference can be retyped only
     if the bytes of its referent represent the value at the new type too. Rules:
     [own_ty_subtype], [shr_ty_subtype], [uniq_ty_subtype], and
-    [tctx_subtype_val] for MiniRust values (which needs the MiniRust types and the fancy
-    values to agree, as for pointers). *)
+    [tctx_subtype_val] for MiniRust values (which needs the MiniRust types to agree up to
+    their pointer types and the fancy values to agree, as for pointers). *)
 
 Implicit Type 𝔄 𝔅: syn_type.
 
@@ -230,11 +230,40 @@ Section subtype.
 
   (** ** MiniRust values *)
 
-  (** A value of [ty] is a value of [ty'], if the MiniRust types and the fancy values
-      agree (e.g. pointers: boxes, references). The value may contain cells: they stay in
-      transit. *)
+  (** A value in transit at the MiniRust type of [𝔄] is one at that of [𝔅], along a
+      byte-preserving map [f] that keeps its fancy value, if the two MiniRust types are equal
+      up to their pointer types ([mty_erase]): the bytes and the cells of the value are the
+      same ([syn_bincl]). *)
+  Lemma val_cells_bincl {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) (x: ~~𝔄) fv w :
+    syn_bincl f → mty_erase (syn_mty 𝔅) = mty_erase (syn_mty 𝔄) →
+    syn_fval x = Some fv → syn_fval (f ~~$ₛ x) = Some fv →
+    val_cells (syn_mty 𝔄) fv w -∗ val_cells (syn_mty 𝔅) fv w.
+  Proof.
+    rewrite /val_cells /gtransit.
+    iIntros ((_ & Hbs & Hc & _) Hm Hx Hfx) "[[%Hwf %Hl] [%Hnd H]]".
+    iSplit. { iPureIntro. split; [|done]. by rewrite -val_wf_erase Hm val_wf_erase. }
+    iSplit; [done|]. iIntros (l' bs' Hd) "Hbs".
+    have Hd' : decode_value (syn_mty 𝔄) bs' = Some w.
+    { by rewrite -decode_value_erase -Hm decode_value_erase. }
+    iMod ("H" with "[//] Hbs") as "(%R & Hfb & [%Hrep %HR] & C)".
+    have Hlen := frepr_length _ _ _ _ HR Hrep.
+    have Hfa : syn_fbytes R x (fb_mix (fv_fbytes (syn_mty 𝔄) fv) bs').
+    { split; [by rewrite /syn_bsize|]. by exists fv. }
+    destruct (proj1 (Hbs x R _) Hfa) as (_ & fv' & Hfx' & Hrep').
+    rewrite Hfx in Hfx'. injection Hfx' as <-.
+    have Hmc := Hc x R _ fv fv Hfa Hx Hfx.
+    iModIntro. iApply (gcont_c_canon _ _ _ (fb_mix (fv_fbytes (syn_mty 𝔄) fv) bs') with "[Hfb C]").
+    - apply syn_mty_wf.
+    - rewrite (decode_value_length _ _ _ Hd) Hlen. by rewrite -mty_size_erase Hm mty_size_erase.
+    - intros i b. apply fb_mix_lookup_inr.
+    - iExists R. iFrame "Hfb". iSplit; [done|]. by rewrite !gcells_mcells -Hmc.
+  Qed.
+
+  (** A value of [ty] is a value of [ty'], if the MiniRust types agree up to their pointer
+      types and the fancy values agree (e.g. pointers: boxes, references). The value may
+      contain cells: they stay in transit. *)
   Lemma tctx_subtype_val {𝔄 𝔅 𝔄l} (ty: type 𝔄) (ty': type 𝔅) (f: 𝔄 →ₛ 𝔅) (T: tctx 𝔄l) p E L :
-    subtype E L ty ty' f → (ty_mty ty') = (ty_mty ty) →
+    subtype E L ty ty' f → mty_erase (ty_mty ty') = mty_erase (ty_mty ty) →
     (syn_bincl f → ∀ x, ty'.(ty_fval) (f ~~$ₛ x) = ty.(ty_fval) x) →
     tctx_incl E L (p ◁ᵥ ty +:: T) (p ◁ᵥ ty' +:: T)
       (λ post '(a -:: al), post (f ~~$ₛ a -:: al)).
@@ -247,8 +276,11 @@ Section subtype.
     iMod ("back" with "L1") as "G".
     iModIntro. iExists (f ~~$ₛ x -:: wπl). iFrame "G T".
     iSplitR "Obs".
-    - iExists _. iSplit; [done|]. iExists w, d, fv. rewrite Hm Hfv //. iFrame "Hc ⧖".
-      iSplit; [done|]. iDestruct ("InOwn" with "Gho") as "[$ _]".
+    - iExists _. iSplit; [done|]. iExists w, d, fv. rewrite Hfv //. iFrame "⧖".
+      iSplit; [done|]. iSplitL "Hc".
+      { rewrite -!ty_mty_eq. iApply (val_cells_bincl f x with "Hc"); [done|by rewrite (ty_mty_eq ty) (ty_mty_eq ty')|
+          by rewrite (ty_fval_eq ty)|by rewrite (ty_fval_eq ty') Hfv]. }
+      iDestruct ("InOwn" with "Gho") as "[$ _]".
     - iApply (proph_obs_impl with "Obs"). intros. done.
   Qed.
 

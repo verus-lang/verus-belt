@@ -32,25 +32,29 @@ Section pcell_slice.
     syn_pmeta g = PMLen (pcell_slice_len g).
   Proof. exact (syn_pmeta_pcell_wlm (𝔄:=sliceₛ 𝔄) g). Qed.
 
-  (** A cell of a slice is registered at the array of its contents. *)
+  (** A cell of a slice is registered at the array of its contents (with the pointer types
+      erased). *)
   Lemma syn_vmty_pcell_slice {𝔄} `{Hs: !Sized 𝔄} (g: ~~(pcellₛ (syn_wlm (sliceₛ 𝔄)))) :
-    syn_vmty g = array_mty (syn_mty 𝔄) (pcell_slice_len g).
+    syn_vmty g = array_mty (mty_erase (syn_mty 𝔄)) (pcell_slice_len g).
   Proof.
-    rewrite /syn_vmty syn_pmeta_pcell_slice /= lm_vmty_cell_meta. move: Hs.
-    rewrite /Sized /syn_sized /syn_mty. by destruct (syn_meta 𝔄).
+    rewrite /syn_vmty syn_pmeta_pcell_slice /= lm_vmty_cell_meta.
+    { rewrite -mty_erase_array. f_equal. move: Hs. rewrite /Sized /syn_sized /syn_mty.
+      by destruct (syn_meta 𝔄). }
+    move: Hs. rewrite /Sized /syn_sized. by destruct (syn_meta 𝔄).
   Qed.
 
-  (** A sized cell is registered at the MiniRust type of its contents. *)
+  (** A sized cell is registered at the MiniRust type of its contents (with the pointer types
+      erased). *)
   Lemma syn_vmty_pcell_sized {𝔄} `{Hs: !Sized 𝔄} (g: ~~(pcellₛ (syn_wlm 𝔄))) :
-    syn_vmty g = syn_mty 𝔄.
+    syn_vmty g = mty_erase (syn_mty 𝔄).
   Proof.
     move: Hs. rewrite /Sized /syn_sized /syn_vmty /syn_mty /=.
     by destruct (syn_meta 𝔄).
   Qed.
 
   Lemma syn_vmty_pcell_array {𝔄} n (g: ~~(pcellₛ (syn_wlm (arrayₛ n 𝔄)))) :
-    syn_vmty g = array_mty (syn_mty 𝔄) n.
-  Proof. by rewrite syn_vmty_pcell_sized syn_mty_array. Qed.
+    syn_vmty g = array_mty (mty_erase (syn_mty 𝔄)) n.
+  Proof. by rewrite syn_vmty_pcell_sized syn_mty_array mty_erase_array. Qed.
 
   (** The id of a cell of an array encodes its length. *)
   Lemma pcell_array_len {𝔄} n (g: positive) :
@@ -58,7 +62,7 @@ Section pcell_slice.
       pcell_slice_len g = mty_nfields (lm_mty (proj1_sig (syn_wlm (arrayₛ n 𝔄))))) →
     pcell_slice_len g = n.
   Proof.
-    rewrite syn_wlm_meta lm_sized_cell_meta lm_mty_cell_meta. intros H.
+    rewrite syn_wlm_meta lm_sized_cell_meta lm_mty_cell_meta mty_nfields_erase. intros H.
     rewrite H; [|done]. change (lm_mty (syn_meta (arrayₛ n 𝔄))) with (syn_mty (arrayₛ n 𝔄)).
     by rewrite syn_mty_array mty_nfields_array.
   Qed.

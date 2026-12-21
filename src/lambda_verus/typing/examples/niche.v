@@ -26,44 +26,46 @@ Proof. split; [done|]. apply mty_wfb_correct. by vm_compute. Qed.
 Lemma optb_layout_valid : discr_valid optb_layout [PBTuple [] 0; PBBool].
 Proof. apply (bool_decide_unpack _). by vm_compute. Qed.
 
-(** The null niche: the size and the alignment of a (thin) pointer. *)
-Lemma null_niche_mtys 𝔄 `{!Sized 𝔄} : syn_mty <$> [unitₛ; at_locₛ 𝔄] = [MTuple [] 0 1; ptr_mty MKThin].
-Proof. by rewrite !fmap_cons fmap_nil syn_mty_at_loc_sized. Qed.
-Lemma null_niche_pbs 𝔄 `{!Sized 𝔄} : syn_pbytes <$> [unitₛ; at_locₛ 𝔄] = [PBTuple [] 0; PBPtr].
+(** The null niche: the payload is a thin pointer. *)
+Lemma null_niche_el_wf 𝔄 `{!Sized 𝔄} : el_wf null_niche_layout (syn_mty <$> [unitₛ; at_locₛ 𝔄]).
 Proof.
-  rewrite !fmap_cons fmap_nil. change (syn_pbytes (at_locₛ 𝔄)) with (mty_pbytes (ptr_mty (syn_kind 𝔄))).
-  by rewrite syn_kind_sized.
+  rewrite !fmap_cons fmap_nil. pose proof (syn_mty_at_loc_sized 𝔄) as H. revert H.
+  destruct (syn_mty (at_locₛ 𝔄)) as [| |pt| | |]; intros H; try discriminate H.
+  injection H as Hk. by apply null_niche_wf.
 Qed.
+Lemma null_niche_pbs 𝔄 `{!Sized 𝔄} : syn_pbytes <$> [unitₛ; at_locₛ 𝔄] = [PBTuple [] 0; PBPtr].
+Proof. by rewrite !fmap_cons fmap_nil syn_pbytes_at_loc syn_kind_sized. Qed.
 
 Lemma null_niche_bsize 𝔄 `{!Sized 𝔄} : syn_bsize (enumₛ null_niche_layout [unitₛ; at_locₛ 𝔄]) = PTR_SIZE.
 Proof.
-  rewrite syn_bsize_enum /enum_size /enum_ly null_niche_mtys null_niche_pbs enum_lay_wf_eq //.
-  by apply null_niche_wf. apply null_niche_valid.
+  rewrite syn_bsize_enum /enum_size /enum_ly null_niche_pbs enum_lay_wf_eq //.
+  by apply null_niche_el_wf. apply null_niche_valid.
 Qed.
 Lemma null_niche_align 𝔄 `{!Sized 𝔄} : syn_align (enumₛ null_niche_layout [unitₛ; at_locₛ 𝔄]) = PTR_ALIGN.
 Proof.
-  rewrite syn_align_enum /enum_ly null_niche_mtys null_niche_pbs enum_lay_wf_eq //.
-  by apply null_niche_wf. apply null_niche_valid.
+  rewrite syn_align_enum /enum_ly null_niche_pbs enum_lay_wf_eq //.
+  by apply null_niche_el_wf. apply null_niche_valid.
 Qed.
 
 (** The same for a box payload ([Option<Box<T>>]). *)
-Lemma null_niche_mtys_box 𝔄 `{!Sized 𝔄} : syn_mty <$> [unitₛ; boxₛ 𝔄] = [MTuple [] 0 1; ptr_mty MKThin].
-Proof. by rewrite !fmap_cons fmap_nil syn_mty_box_sized. Qed.
-Lemma null_niche_pbs_box 𝔄 `{!Sized 𝔄} : syn_pbytes <$> [unitₛ; boxₛ 𝔄] = [PBTuple [] 0; PBPtr].
+Lemma null_niche_el_wf_box 𝔄 `{!Sized 𝔄} : el_wf null_niche_layout (syn_mty <$> [unitₛ; boxₛ 𝔄]).
 Proof.
-  rewrite !fmap_cons fmap_nil. change (syn_pbytes (boxₛ 𝔄)) with (mty_pbytes (ptr_mty (syn_kind 𝔄))).
-  by rewrite syn_kind_sized.
+  rewrite !fmap_cons fmap_nil. pose proof (syn_mty_box_sized 𝔄) as H. revert H.
+  destruct (syn_mty (boxₛ 𝔄)) as [| |pt| | |]; intros H; try discriminate H.
+  injection H as Hk. by apply null_niche_wf.
 Qed.
+Lemma null_niche_pbs_box 𝔄 `{!Sized 𝔄} : syn_pbytes <$> [unitₛ; boxₛ 𝔄] = [PBTuple [] 0; PBPtr].
+Proof. by rewrite !fmap_cons fmap_nil syn_pbytes_box syn_kind_sized. Qed.
 
 Lemma null_niche_bsize_box 𝔄 `{!Sized 𝔄} : syn_bsize (enumₛ null_niche_layout [unitₛ; boxₛ 𝔄]) = PTR_SIZE.
 Proof.
-  rewrite syn_bsize_enum /enum_size /enum_ly null_niche_mtys_box null_niche_pbs_box enum_lay_wf_eq //.
-  by apply null_niche_wf. apply null_niche_valid.
+  rewrite syn_bsize_enum /enum_size /enum_ly null_niche_pbs_box enum_lay_wf_eq //.
+  by apply null_niche_el_wf_box. apply null_niche_valid.
 Qed.
 Lemma null_niche_align_box 𝔄 `{!Sized 𝔄} : syn_align (enumₛ null_niche_layout [unitₛ; boxₛ 𝔄]) = PTR_ALIGN.
 Proof.
-  rewrite syn_align_enum /enum_ly null_niche_mtys_box null_niche_pbs_box enum_lay_wf_eq //.
-  by apply null_niche_wf. apply null_niche_valid.
+  rewrite syn_align_enum /enum_ly null_niche_pbs_box enum_lay_wf_eq //.
+  by apply null_niche_el_wf_box. apply null_niche_valid.
 Qed.
 
 Lemma optb_bsize : syn_bsize (enumₛ optb_layout [unitₛ; boolₛ]) = 1%nat.

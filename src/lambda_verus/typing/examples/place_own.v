@@ -126,7 +126,7 @@ Section place_own.
   inner box is unfolded in place
   ([tctx_unfold_oplace_own]) and its pointee borrowed through it (the path
   [PField BL +[] (POwn 4 PHole) +[_]] loads the address of the inner box); the move out of [b.0] is
-  a typed [Load] of [MPtr] ([!ᵐ{ptr_mty MKThin}], [type_move_place_instr]), which leaves the moved-out leaf
+  a typed [Load] of [MPtr] ([!ᵐ{syn_mty (boxₛ (intₛ i32))}], [type_move_place_instr]), which leaves the moved-out leaf
   [Moved (own_ty 4 i32t)]; the re-assignment a typed [Store], which re-initializes it
   ([pctx_wty_moved]). *)
   Definition box_pair : expr := (
@@ -137,8 +137,8 @@ Section place_own.
     pe_addr ((PEVal "r") .*{intₛ i32}) <-{MInt i32} "seven";;                       (* *r = 7 *)
     Skip;;                                                (* resolve r *)
     Endlft;;                                              (* unblock *( *b).0 *)
-    let: "c" := !ᵐ{ptr_mty MKThin} (pe_addr ((PEVal "b") .*{structₛ BL Bl} .[struct_off BL Bl 0])) in  (* move ( *b).0 out *)
-    pe_addr ((PEVal "b") .*{structₛ BL Bl} .[struct_off BL Bl 0]) <-{ptr_mty MKThin} "c";;         (* re-assign ( *b).0 *)
+    let: "c" := !ᵐ{syn_mty (boxₛ (intₛ i32))} (pe_addr ((PEVal "b") .*{structₛ BL Bl} .[struct_off BL Bl 0])) in  (* move ( *b).0 out *)
+    pe_addr ((PEVal "b") .*{structₛ BL Bl} .[struct_off BL Bl 0]) <-{syn_mty (boxₛ (intₛ i32))} "c";;         (* re-assign ( *b).0 *)
     jump: "return" ["b"])%E.
 
   Local Definition box_pairₛ := (boxₛ (structₛ BL Bl))%ST.

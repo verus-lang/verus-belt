@@ -5,11 +5,12 @@ cell heap: the cells are instances of guarded mutable borrows: the registry [R] 
 positions of the cells in fancy bytes, for [frepr] in [gcont], [typing/gcont.v]). A _fancy
 value_ ([FValue]) is a MiniRust [Value] that may embed cells: [FVCell g] stands for the
 current value of the cell [g]. A registry [R : gmap gid (mty * list positive)] records for
-each cell its MiniRust type [m_g] and its byte-cells [cs_g] (one per byte).
+each cell its MiniRust type [m_g] (with its pointer types erased, [mty_erase]) and its
+byte-cells [cs_g] (one per byte).
 
 - [frepr R m fbs fv]: the _fancy bytes_ [fbs] (each a byte-cell or an abstract byte)
   represent [fv] at the MiniRust type [m]: a cell [FVCell g] must sit at a position whose
-  sub-type is [m_g] (a tuple field, an enum payload or the whole value: alignment
+  sub-type erases to [m_g] (a tuple field, an enum payload or the whole value: alignment
   requirement A), and occupy exactly the byte-cells [cs_g]; the other parts are plain bytes
   that decode as [decode_value] does.
 - [fv_sub], [fv_upd]: sub-values and their replacement; [fb_mix]: fancy bytes with new
@@ -225,7 +226,7 @@ Section frepr.
       fbs !! j = Some fb → is_plain fb.
 
   Inductive frepr R : mty → list (positive + AbstractByte) → FValue → Prop :=
-  | frepr_cell m g cs : R !! g = Some (m, cs) → frepr R m (inl <$> cs) (FVCell g)
+  | frepr_cell m g cs : R !! g = Some (mty_erase m, cs) → frepr R m (inl <$> cs) (FVCell g)
   | frepr_plain m bs v : decode_value m bs = Some v → frepr R m (inr <$> bs) (fv_lift v)
   | frepr_tuple fs sz al fbs fvs :
       length fbs = sz → length fvs = length fs →
@@ -399,7 +400,7 @@ Section frepr_ops.
   Proof.
     intros HR Hrep. destruct (frepr_never _ _ _ _ Hrep) as [g ->].
     inversion Hrep as [m g' cs Hg|m bs v _ Hv| | |]; subst.
-    - by apply (proj2 (HR _ _ _ Hg) a).
+    - rewrite mty_erase_never in Hg. by apply (proj2 (HR _ _ _ Hg) a).
     - by destruct v.
   Qed.
 
@@ -407,9 +408,103 @@ Section frepr_ops.
   Proof.
     intros HR. induction 1 as [m g cs Hg|m bs v Hdec|fs sz al fbs fvs Hlen|vars d sz al fbs t vm o tg w Hlen
       |fs chs sz al fbs ces ufs Hlen]; simpl; try done.
-    - rewrite length_fmap. by eapply reg_wf_length.
+    - rewrite length_fmap (reg_wf_length _ _ _ _ HR Hg). apply mty_size_erase.
     - rewrite length_fmap. by eapply decode_value_length.
   Qed.
+
+  (** ** The representation is invariant under the erasure of the pointer types
+
+  The registry records the erased types of the cells ([frepr_cell]), so the representation at
+  [m] is that at [mty_erase m]. *)
+  Lemma mty_used_erase m : mty_used (mty_erase m) = mty_used m.
+  Proof.
+    induction m as [| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind'; try done.
+    - rewrite mty_erase_tuple !mty_used_tuple /fields_erase.
+      induction IH as [|[o f] fs Hf _ IH']; [done|]. by rewrite /= Hf IH'.
+    - rewrite mty_erase_enum !mty_used_enum /vars_erase. f_equal.
+      induction IH as [|[[vm o] tg] vars Hv _ IH']; [done|]. by rewrite /= Hv IH'.
+  Qed.
+
+  Lemma in_field_erase fs i : in_field (fields_erase fs) i ↔ in_field fs i.
+  Proof.
+    rewrite /in_field /fields_erase. split.
+    - intros (f & (f0 & -> & Hf0)%elem_of_list_fmap & Hi). exists f0. split; [done|].
+      by rewrite /= mty_size_erase in Hi.
+    - intros (f & Hf & Hi). exists (f.1, mty_erase f.2). split; [by apply (elem_of_list_fmap_1 (λ f : nat * mty, (f.1, mty_erase f.2)))|].
+      by rewrite /= mty_size_erase.
+  Qed.
+
+  Lemma frepr_erase_1 R m fbs fv : frepr R m fbs fv → frepr R (mty_erase m) fbs fv.
+  Proof.
+    induction 1 as [m g cs Hg|m bs v Hdec|fs sz al fbs fvs Hlen Hlenf Hfs IH Hpad
+      |vars d sz al fbs t vm o tg w Hlen Hd Ht0 Hvm Hw IH Hpad Hrp
+      |fs chs sz al fbs ces ufs Hlen Hnd Hufs Hdisj Hce Hfs IH Hpad].
+    - constructor. by rewrite mty_erase_idem.
+    - constructor. by rewrite decode_value_erase.
+    - rewrite mty_erase_tuple. constructor; [done|by rewrite /fields_erase length_fmap| |].
+      + intros k f fv Hk Hfv. rewrite /fields_erase list_lookup_fmap in Hk.
+        destruct (fs !! k) as [f0|] eqn:Hk0; [|done]. injection Hk as <-.
+        rewrite /= mty_size_erase. by apply (IH k f0 fv).
+      + intros i fb Hi Hni. apply (Hpad i fb Hi). by rewrite -in_field_erase.
+    - rewrite mty_erase_enum. eapply (frepr_enum _ _ _ _ _ _ _ (mty_erase vm)); try done.
+      + by rewrite /vars_erase list_lookup_fmap Hvm.
+      + by rewrite mty_size_erase.
+      + intros i fb Hi Hni. apply (Hpad i fb Hi). by rewrite -(mty_size_erase vm).
+    - rewrite mty_erase_union. apply (frepr_union _ _ _ _ _ _ _ (fields_erase ufs)); try done.
+      + rewrite /fields_erase Forall2_fmap_r. eapply Forall2_impl; [exact Hufs|].
+        intros e f Hf. by rewrite list_lookup_fmap Hf.
+      + by apply fields_disjoint_erase.
+      + intros j e f Hj Hf. rewrite /fields_erase list_lookup_fmap in Hf.
+        destruct (ufs !! j) as [f0|] eqn:Hf0; [|done]. injection Hf as <-.
+        rewrite /= mty_used_erase. by apply (Hce j e f0).
+      + intros j e f Hj Hf. rewrite /fields_erase list_lookup_fmap in Hf.
+        destruct (ufs !! j) as [f0|] eqn:Hf0; [|done]. injection Hf as <-.
+        rewrite /= mty_size_erase. by apply (IH j e f0).
+      + intros i fb Hi Hni. apply (Hpad i fb Hi). by rewrite -in_field_erase.
+  Qed.
+
+  Lemma frepr_erase_2 R m fbs fv : frepr R (mty_erase m) fbs fv → frepr R m fbs fv.
+  Proof.
+    intros Hr. remember (mty_erase m) as m' eqn:Hm'. revert m Hm'.
+    induction Hr as [m' g cs Hg|m' bs v Hdec|fs sz al fbs fvs Hlen Hlenf Hfs IH Hpad
+      |vars d sz al fbs t vm o tg w Hlen Hd Ht0 Hvm Hw IH Hpad Hrp
+      |fs chs sz al fbs ces ufs Hlen Hnd Hufs Hdisj Hce Hfs IH Hpad]; intros m0 Hm0; subst.
+    - constructor. by rewrite mty_erase_idem in Hg.
+    - constructor. by rewrite -decode_value_erase.
+    - destruct m0 as [| |pt|fs0 sz0 al0|vars0 d0 sz0 al0|fs0 chs0 sz0 al0]; try discriminate.
+      rewrite mty_erase_tuple in Hm0. injection Hm0; intros; subst.
+      constructor; [done|by rewrite /fields_erase length_fmap in Hlenf| |].
+      + intros k f fv Hk Hfv. have Hk' : fields_erase fs0 !! k = Some (f.1, mty_erase f.2).
+        { by rewrite /fields_erase list_lookup_fmap Hk. }
+        have := IH k _ fv Hk' Hfv f.2 eq_refl. by rewrite /= mty_size_erase.
+      + intros i fb Hi Hni. apply (Hpad i fb Hi). by rewrite in_field_erase.
+    - destruct m0 as [| |pt|fs0 sz0 al0|vars0 d0 sz0 al0|fs0 chs0 sz0 al0]; try discriminate.
+      rewrite mty_erase_enum in Hm0. injection Hm0; intros; subst.
+      rewrite /vars_erase list_lookup_fmap in Hvm.
+      destruct (vars0 !! Z.to_nat t) as [[[vm0 o0] tg0]|] eqn:Hk; [|done]. simplify_eq/=.
+      eapply (frepr_enum _ _ _ _ _ _ _ vm0); try done.
+      + rewrite mty_size_erase in IH. by apply IH.
+      + intros i fb Hi Hni. apply (Hpad i fb Hi). by rewrite mty_size_erase.
+    - destruct m0 as [| |pt|fs0 sz0 al0|vars0 d0 sz0 al0|fs0 chs0 sz0 al0]; try discriminate.
+      rewrite mty_erase_union in Hm0. injection Hm0; intros; subst.
+      have [ufs0 [Hu Hufs0]] : ∃ ufs0, ufs = fields_erase ufs0 ∧
+        Forall2 (λ e f, fs0 !! e.1 = Some f) ces ufs0.
+      { clear -Hufs. induction Hufs as [|e f ces ufs Hf _ IH']; [by exists []|].
+        destruct IH' as (ufs0 & -> & H). rewrite /fields_erase list_lookup_fmap in Hf.
+        destruct (fs0 !! e.1) as [f0|] eqn:He; [|done]. injection Hf as <-.
+        exists (f0 :: ufs0). split; [done|]. by constructor. }
+      subst ufs. apply (frepr_union _ _ _ _ _ _ _ ufs0); try done.
+      + by apply fields_disjoint_erase.
+      + intros j e f Hj Hf. have := Hce j e (f.1, mty_erase f.2) Hj.
+        rewrite /fields_erase list_lookup_fmap Hf /= mty_used_erase. naive_solver.
+      + intros j e f Hj Hf. have Hf' : fields_erase ufs0 !! j = Some (f.1, mty_erase f.2).
+        { by rewrite /fields_erase list_lookup_fmap Hf. }
+        have := IH j e _ Hj Hf' f.2 eq_refl. by rewrite /= mty_size_erase.
+      + intros i fb Hi Hni. apply (Hpad i fb Hi). by rewrite in_field_erase.
+  Qed.
+
+  Lemma frepr_erase R m fbs fv : frepr R (mty_erase m) fbs fv ↔ frepr R m fbs fv.
+  Proof. split; [apply frepr_erase_2|apply frepr_erase_1]. Qed.
 
   (** A represented fancy value is not tagged. *)
   Lemma frepr_top R m fbs fv : frepr R m fbs fv → fv_top fv = fv.
@@ -854,7 +949,7 @@ Section frepr_ops.
     induction 1 as [m g' cs Hg'|m bs v Hdec|fs sz al fbs fvs Hlen Hlenf Hfs IH Hpad
       |vars d sz al fbs t vm o tg w Hlen Hd Ht0 Hvm Hw IH Hpad
       |fs chs sz al fbs ces ufs Hlen Hnd Hufs Hdisj Hce Hfs IH Hpad]; intros Hg.
-    - apply elem_of_list_singleton in Hg as ->. exists m, cs. split; [done|].
+    - apply elem_of_list_singleton in Hg as ->. exists (mty_erase m), cs. split; [done|].
       intros c Hc. apply elem_of_list_fmap. eauto.
     - rewrite fv_cells_lift in Hg. by apply not_elem_of_nil in Hg.
     - destruct (fv_cells_tuple_inv _ _ Hg) as (k & fvk & Hk & Hgk).
@@ -1271,7 +1366,7 @@ Section fv_fbytes.
     induction Hrep as [m g cs Hg|m bs v Hdec|fs sz al fbs fvs Hlen Hlenf Hfs IH Hpad
       |vars d sz al fbs t vm o tg w Hlen Hd Ht0 Hvm Hw IH Hpad Hrp
       |fs chs sz al fbs ces ufs Hlen Hnd Hufs Hdisj Hce Hfs IH Hpad]; intros Hwf.
-    - rewrite fv_fbytes_cell (proj1 (HR _ _ _ Hg)) -list_fmap_compose !fmap_replicate //.
+    - rewrite fv_fbytes_cell (proj1 (HR _ _ _ Hg)) mty_size_erase -list_fmap_compose !fmap_replicate //.
     - rewrite fv_fbytes_lift !fb_label_inr length_encode_value.
       by rewrite (decode_value_length _ _ _ Hdec).
     - destruct (mty_wf_tuple_inv _ _ _ Hwf) as (Hdisj & Hin & Hwfs & _).

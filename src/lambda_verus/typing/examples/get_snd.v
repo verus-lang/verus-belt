@@ -29,8 +29,8 @@ Section get_snd.
   ```
   *)
   Definition get_snd : expr := (
-    let: "x1" := Load Na1Ord (ptr_mty MKThin) "x" in             (* *x *)
-    let: "x2" := Load Na1Ord (ptr_mty MKThin) "x1" in            (* **x *)
+    let: "x1" := Load Na1Ord (syn_mty (at_locₛ (at_locₛ Pₛ))) "x" in             (* *x *)
+    let: "x2" := Load Na1Ord (syn_mty (at_locₛ Pₛ)) "x1" in            (* **x *)
     let: "x3" := ("x2" +ₗ #(struct_off PL Pl 1)) in   (* &( **x).1 *)
     let: "v" := Load Na1Ord (MInt i32) "x3" in       (* ( **x).1 *)
     Skip;; Skip;;                                            (* drop x1, x3 *)

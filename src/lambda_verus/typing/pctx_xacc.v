@@ -419,11 +419,11 @@ Section xconv.
       cbn [ltype_obownb]. iModIntro. by iApply bleaf_leaf_xr.
     - (* UniqLty *)
       cbn [ltype_obownb]. destruct r as [?|[[l' r'] ξi]]; [done|].
-      iDestruct "H" as (tπ') "(C & H)". iModIntro. iApply ptr_xr; [done|]. iFrame "C".
+      iDestruct "H" as (tπ') "(C & H)". iModIntro. iApply ptr_xr; [by rewrite syn_bsize_uniq_bor|]. iFrame "C".
       iIntros (bk') "C". iExists tπ'. iFrame.
     - (* OwnPtrLty *)
       cbn [ltype_obownb]. destruct r as [?|[[l' bs] r']]; [done|].
-      iDestruct "H" as (tπ') "(C & H)". iModIntro. iApply ptr_xr; [done|]. iFrame "C".
+      iDestruct "H" as (tπ') "(C & H)". iModIntro. iApply ptr_xr; [by rewrite syn_bsize_box|]. iFrame "C".
       iIntros (bk') "C". iExists tπ'. iFrame.
     - (* GStructLty *)
       apply lty_forget_struct in Hf as [-> Hf]. cbn [ltype_obownb].
@@ -456,7 +456,7 @@ Section xconv.
       cbn [ltype_obownb]. iModIntro. by iApply res_xr.
     - (* ResUniqLty *)
       cbn [ltype_obownb]. rewrite /res_bnodeb. destruct r as [?|[[l' r'] ξi]]; [done|].
-      iDestruct "H" as "(C & H)". iModIntro. iApply ptr_xr; [done|]. iFrame "C".
+      iDestruct "H" as "(C & H)". iModIntro. iApply ptr_xr; [by rewrite ?syn_bsize_uniq_bor ?syn_bsize_box|]. iFrame "C".
       iIntros (bk') "C". iFrame.
     - (* Moved *)
       cbn [ltype_obownb]. iModIntro. by iApply moved_xr.

@@ -155,8 +155,8 @@ Section array.
   ```
   *)
   Definition replace_first : expr := (
-    let: "z" := !ᵐ{ptr_mty MKThin} (pe_addr ((PEVal "x") .*{Bₛ} .[array_off 2 bxₛ 0])) in  (* move x[0] out *)
-    pe_addr ((PEVal "x") .*{Bₛ} .[array_off 2 bxₛ 0]) <-{ptr_mty MKThin} "y";;             (* x[0] = y *)
+    let: "z" := !ᵐ{syn_mty bxₛ} (pe_addr ((PEVal "x") .*{Bₛ} .[array_off 2 bxₛ 0])) in  (* move x[0] out *)
+    pe_addr ((PEVal "x") .*{Bₛ} .[array_off 2 bxₛ 0]) <-{syn_mty bxₛ} "y";;             (* x[0] = y *)
     (#☠;; delete [ #4; #4; "z"]);;                              (* drop z: a box of i32 *)
     jump: "return" ["x"])%E.
 

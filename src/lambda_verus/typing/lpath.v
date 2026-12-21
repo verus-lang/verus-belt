@@ -4352,7 +4352,10 @@ Section pctx.
     pctx_no_sum K → syn_layout 𝔅' = syn_layout 𝔅 → syn_kind 𝔅' = syn_kind 𝔅 → syn_layout (pctx_root K 𝔅') = syn_layout 𝔄.
   Proof.
     induction K; simpl; try destr_tail; intros ???; try done;
-      try (by rewrite /syn_layout /syn_bsize /syn_align /syn_mty /= (pctx_root_kind K)).
+      try (by rewrite /syn_layout /syn_bsize /syn_align /syn_mty /= (pctx_root_kind K));
+      try (by rewrite /syn_layout ?syn_bsize_at_loc ?syn_bsize_box ?syn_bsize_uniq_bor
+        ?syn_bsize_uniq_drop ?syn_align_at_loc ?syn_align_box ?syn_align_uniq_bor
+        ?syn_align_uniq_drop (pctx_root_kind K)).
     apply syn_layout_struct. rewrite !fmap_app /=. by rewrite IHK.
   Qed.
 
@@ -4375,7 +4378,9 @@ Section pctx.
     pctx_no_sum K → syn_layout 𝔅' = syn_layout 𝔅 → syn_kind 𝔅' = syn_kind 𝔅 → pctx_size (pctx_retype K 𝔅') n = pctx_size K n.
   Proof.
     destruct K; simpl; try destr_tail; intros Hn Hs Hk; try done;
-      try (by rewrite /syn_bsize /syn_mty /= pctx_root_kind).
+      try (by rewrite /syn_bsize /syn_mty /= pctx_root_kind);
+      try (by rewrite ?syn_bsize_at_loc ?syn_bsize_box ?syn_bsize_uniq_bor ?syn_bsize_uniq_drop
+        pctx_root_kind).
     apply struct_size_layout. by apply pctx_layout_fields.
   Qed.
 

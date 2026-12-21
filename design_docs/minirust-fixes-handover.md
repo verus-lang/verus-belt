@@ -7,7 +7,7 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
 | Checkpoint | Status |
 |---|---|
 | A: `MPtr (pt : ptr_type)`, wide pointers as pointer values (no tuples), every pointer at a raw pointer type | done (clean `make -j16 vos`/`vok`) |
-| B: the per-type pointer types (`PTRef`, `PTBox`, `PTFnPtr`, `PTVTablePtr`, `PTRaw`), `syn_inhabited`, the erasure in cells and uninitialized memory | in progress (see "Checkpoint B" and "Checkpoint B: second session") |
+| B: the per-type pointer types (`PTRef`, `PTBox`, `PTFnPtr`, `PTVTablePtr`, `PTRaw`), `syn_inhabited`, the erasure in cells and uninitialized memory | done (clean `make -j16`, `vos`, `vok`; see "Checkpoint B", "… second session", "… third session") |
 | C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | not started |
 | D: the checks at `TransmuteOp` and `MemCopy` | not started |
 | closing | not started |
@@ -23,6 +23,14 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
 3. Subtyping: `tctx_subtype_val` (internal) gets the premise
    `mty_erase (ty_mty ty') = mty_erase (ty_mty ty)` instead of equality, with a new lemma
    that `frepr` is invariant under `mty_erase` (`fvalue.v`).
+4. (confirmed later on 2026-12-21) The drop specifications (`drop_spec`, `drop_unwind_spec`,
+   `drop_box_spec`, `edrop_fp`, `elaborated_drop`, the example
+   `examples/elaborated_drop_cell.v`) take `uniq_dropₛ …` instead of `at_locₛ …` (an
+   approved printed change).
+5. (confirmed later on 2026-12-21) Plan (F) of "Checkpoint B: second session": the cell
+   registry stores erased types (`frepr_cell` requires `R !! g = Some (mty_erase m, cs)`; the
+   `FVCell` case of `gcells`/`gcell_at` uses `gcell_reg g γ (mty_erase m)`; `gcell_create`
+   registers at `mty_erase m`).
 
 ### Checkpoint B (in progress)
 
@@ -104,7 +112,8 @@ Done in the worktree (not committed; `git diff` saved as described in "Session s
   `drop_box_spec : fn_spec [uniq_dropₛ …]` (`drop_box.v`), `edrop_fp`, `elaborated_drop`
   (`elaborated_drop.v`), `examples/elaborated_drop_cell.v` (printed: the argument type of
   these specifications, a consequence of decision 1). New lemmas `syn_decode_uniq_drop`,
-  `syn_val_uniq_drop_gen`, `syn_bytes_uniq_drop_gen`, `syn_align_uniq_drop`.
+  `syn_val_uniq_drop_gen`, `syn_align_uniq_drop` (`syn_bytes_uniq_drop_gen` was deleted in the
+  third session: unused).
 - `bytes_layout.v`: `syn_mty_at_loc`/`_box` (and new `_uniq_bor`, `_uniq_drop`) state
   `mty_erase (syn_mty …) = ptr_mty (syn_kind 𝔄)`; new `syn_bsize_*`, `syn_pbytes_*` of the
   four pointer types; `syn_bytes_*_gen` go through `syn_decode_*`; new `syn_bincl_erase`
@@ -177,6 +186,67 @@ Next steps:
    `ptr_mty MKThin` inside a drop: check the rule it uses).
 3. `make -k -j16` until clean, `make -j16 vos && make -j16 vok`, commit checkpoint B, push;
    then checkpoints C and D (decision 2 for `ConstructWideOp`).
+
+### Checkpoint B: third session (2026-12-21)
+
+Plan (F) (user decision 5) is implemented:
+- `typing/gcont.v`: the `FVCell` case of `gcells` and `gcell_at` is
+  `gcell_reg g γ (mty_erase m) ∗ gcell_mr γ m l` (`m` the sub-type at the position of the
+  cell); new `mty_erase_never_inv`, `gcell_mr_erase`, `gcells_erase`, `gcont_c_erase`,
+  `gcont_erase` (`gcells`, `gcont_c`, `gcont` at `mty_erase m` are those at `m`).
+- `typing/gmb_cells.v`: `gcont_cell`, `gcont_cell_inv`, `gcell_destroy`, `gcell_acc` take or
+  give `gcell_reg g γ (mty_erase m)` and `gmb_inv (gcont_c (mty_erase m)) γ`;
+  `gcell_create` registers at `mty_erase m` (the instance invariant is at
+  `gcont_c (mty_erase m)`); the deep opening (`gopen_rec`) converts at the cell boundary; the
+  shared loads `wp_gcell_load_na_shared`, `wp_gcell_load_sc_shared`,
+  `wp_gcell_load_sc_shared_loc` take the instance at `gcont_c (mty_erase m)`. The other
+  instance lemmas (`gcell_share`, `gcell_freeze`, `gcell_share_frz`, the lends) stay generic
+  in the instance type (their callers pass `mty_erase m` and rewrite with `gcont_c_erase`
+  inside the guards).
+- `typing/pcell.v`: `gcell_pers g γ m := gcell_reg g γ (mty_erase m) ∗ gmb_inv (gcont_c
+  (mty_erase m)) γ ∗ …`, `gcell_pers_agree` gives `mty_erase m = mty_erase m'`; new
+  `gcell_pers_erase_eq`, `gcell_pers_erase`, `gcont_erase_eq`,
+  `lm_vmty_cell_meta_erase`, `pcell_valign`, `pcell_size`, `mty_nfields_erase`;
+  `pcell_vmty` states `mty_erase (ty_vmty (pcell_ty …) g) = mty_erase (ty_vmty ty x)`,
+  `pcell_mty` and `pcell_vmty_sized` give `mty_erase (ty_mty ty)`; `pcell_pmeta_sized` is
+  deleted (unused).
+- `typing/pcell_slice.v` (`syn_vmty_pcell_slice`/`_sized`/`_array` at the erased contents
+  type), `typing/pcell_borrow.v`, `typing/bytes_comb.v` (the registry witnesses of
+  `mfp_gcell_at`/`mfpk_gcells`), `typing/gmb_cells_tests.v` (the cell types are given
+  explicitly: `mty_erase ?m` does not unify with a computed type).
+- `typing/drop_box.v`: `drop_box_fn lm` loads the box at `ty_mty (box_ty (uninit lm))` (the
+  type of the rule it uses, `type_udrop_move_instr`), not at `ptr_mty (lm_kind lm)` (printed
+  program: the MiniRust type of a box is now `PTBox`, like the example programs of the
+  second session); this was the 45-minute timeout of `drop_box.v`.
+- `examples/place_res.v`: after the unique borrow is re-read as a shared reference, the
+  offsets, size and alignment of the struct `XL Xl` are no longer convertible with those of
+  the retyped struct (`at_locₛ` and `uniq_borₛ` have different MiniRust types, equal layouts);
+  the proof rewrites them with `struct_off_layout`/`struct_size_layout`/`struct_lay_layout`
+  (the program is unchanged; this was the timeout of the example). `typing/place_res.v`:
+  new `syn_layout_at_loc_uniq_bor`; `typing/place_resolve.v`: `ptr_vcell_mem_bytes_at_loc`
+  became `ptr_vcell_mem_bytes_box` (all its uses are boxes).
+- Sizes of pointer types (no longer `ptr_mty (syn_kind 𝔄)` by computation), through
+  `syn_bsize_at_loc`/`_box`/`_uniq_bor`/`_uniq_drop`, `syn_align_*`, `syn_pbytes_*`:
+  `prophecy/pbrel.v`, `typing/lpath.v` (`pctx_root_layout`, `pctx_size_retype`),
+  `lty_forget.v`, `place_sum_any.v`, `view_discr.v`, `place_resolve.v`,
+  `place_forget_gen.v`, `bown_obs.v`; `examples/list.v` (`syn_bincl_sum_to_list` through
+  `syn_bincl_erase`); `examples/niche.v` (`null_niche_mtys` replaced by `null_niche_el_wf`,
+  through `null_niche_wf pt`; the same for boxes).
+
+- Interface manifest (`tools/interface/manifest.txt`): the entries `fat_mty`, `vt_fat_mty`
+  (deleted in checkpoint A) are removed; new printed entries for the definitions that the
+  printed statements of checkpoints A and B use (`closure_check.py`): `ptr_vmeta`,
+  `ptr_type`, `mutability`, `pointee_info`, `pt_kind`, `ls_kind`, `pt_size`, `encode_pval`,
+  `decode_pval`, `vmeta_val`, `val_vmeta`, `pt_pbytes`, `mty_erase`, `lm_pointee_ls`,
+  `kind_ls`, `syn_pointee`, `syn_inhabited`, `at_loc_pt`; `ptr_mty`, `ptr_val` with new
+  descriptions.
+
+State at the end of the third session: checkpoint B is committed (clean `make -k -j16` of
+all `.vo` files, `vos`/`vok` up to date, no `Admitted`); `make interface` without warnings,
+`tools/unused_items.py` 0 items, `tools/interface/closure_check.py` 0 missing. The
+statement diff of `interface.md` against `origin/main` (checkpoints A and B) is in
+"Interface statement changes" at the closing. Next: checkpoint C (as in "Checkpoint B (in
+progress)", next steps), then D, the docs and the closing.
 
 ### Checkpoint A (done)
 

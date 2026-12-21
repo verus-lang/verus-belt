@@ -447,6 +447,26 @@ Definition pm_mval (pm : ptr_meta) : Value :=
 Fixpoint lm_valid (lm : layout_meta) : Prop :=
   match lm with LMInvalid _ => False | LMTail _ _ tm => lm_valid tm | _ => True end.
 
+(** The layout of the pointee of a pointer to a value of metadata [lm] (MiniRust's
+    [PointeeInfo.layout]): [lm_strategy lm], except that an invalid type (which has no
+    values) gets the empty layout of its metadata kind ([kind_ls]), so that the pointers to it
+    have the metadata kind of [lm] ([ls_kind_pointee]). *)
+Definition kind_ls (k : meta_kind) : lay_strategy :=
+  match k with MKThin => LSSized 0 1 | MKLen => LSSlice 0 1 | MKVt => LSDyn end.
+
+Fixpoint lm_pointee_ls (lm : layout_meta) : lay_strategy :=
+  match lm with
+  | LMTail H _ tm => LSTail H (lm_pointee_ls tm)
+  | LMInvalid k => kind_ls k
+  | _ => lm_strategy lm
+  end.
+
+Lemma ls_kind_pointee lm : ls_kind (lm_pointee_ls lm) = lm_kind lm.
+Proof. induction lm as [| |H hms tm IH|[]|]; simpl; done. Qed.
+
+Lemma lm_pointee_ls_valid lm : lm_valid lm → lm_pointee_ls lm = lm_strategy lm.
+Proof. induction lm as [| |H hms tm IH| |]; simpl; [done|done|intros; by rewrite IH|by intros []|done]. Qed.
+
 Lemma ls_dyn_strategy lm : ls_dyn (lm_strategy lm) = lm_hasdyn lm.
 Proof. induction lm; cbn [lm_strategy ls_dyn lm_hasdyn]; done. Qed.
 

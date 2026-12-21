@@ -671,12 +671,12 @@ Section peek.
     - (* UniqLty *)
       cbn [ltype_obownb]. destruct r as [?|[[l' r'] ξi]]; [done|].
       iDestruct "H" as (tπ') "(C & H)". iModIntro.
-      iApply (ptr_xrd iv (uniq_borₛ 𝔄)); [done|intros bs Hpv; by apply (pb_reads_ok_ptr l' (prfn_wit r'))|].
+      iApply (ptr_xrd iv (uniq_borₛ 𝔄)); [by rewrite syn_bsize_uniq_bor|intros bs Hpv; by apply (pb_reads_ok_ptr l' (prfn_wit r'))|].
       iFrame "C". iIntros (bk') "C". iExists tπ'. iFrame.
     - (* OwnPtrLty *)
       cbn [ltype_obownb]. destruct r as [?|[[l' bs] r']]; [done|].
       iDestruct "H" as (tπ') "(C & H)". iModIntro.
-      iApply (ptr_xrd iv (boxₛ 𝔄)); [done|intros bs' Hpv; by apply (pb_reads_ok_ptr l' (prfn_wit r'))|].
+      iApply (ptr_xrd iv (boxₛ 𝔄)); [by rewrite syn_bsize_box|intros bs' Hpv; by apply (pb_reads_ok_ptr l' (prfn_wit r'))|].
       iFrame "C". iIntros (bk') "C". iExists tπ'. iFrame.
     - (* GStructLty *)
       apply lty_forget_struct in Hf as [-> Hf]. cbn [ltype_obownb].
@@ -714,7 +714,7 @@ Section peek.
     - (* ResUniqLty *)
       cbn [ltype_obownb]. rewrite /res_bnodeb. destruct r as [?|[[l' r'] ξi]]; [done|].
       iDestruct "H" as "(C & H)". iModIntro.
-      iApply (ptr_xrd iv (uniq_borₛ 𝔄)); [done|intros bs Hpv; by apply (pb_reads_ok_ptr l' (prfn_wit r'))|].
+      iApply (ptr_xrd iv (uniq_borₛ 𝔄)); [by rewrite syn_bsize_uniq_bor|intros bs Hpv; by apply (pb_reads_ok_ptr l' (prfn_wit r'))|].
       iFrame "C". iIntros (bk') "C". iFrame.
     - (* Moved *)
       cbn [ltype_obownb]. iModIntro. by iApply moved_xrd.

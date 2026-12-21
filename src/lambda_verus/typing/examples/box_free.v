@@ -124,7 +124,7 @@ Section box_free.
   *)
   Definition take_elem : expr := (
     (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* the element i of s.b *)
-    let: "t" := !ᵐ{ptr_mty MKThin} (pe_addr (s5_elem "s" "i")) in          (* move s.b[i] out *)
+    let: "t" := !ᵐ{syn_mty Biₛ} (pe_addr (s5_elem "s" "i")) in          (* move s.b[i] out *)
     s5_drop "s" "i";;                                            (* drop s *)
     jump: "return" ["t"])%E.
 
