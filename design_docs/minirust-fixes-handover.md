@@ -69,6 +69,11 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
    gets its own syntactic type (as `uniq_dropₛ` in decision 1); `vtableₛ` and its
    `at_loc_pt` case are deleted. The printed changes to `syn_type`, `at_loc_pt`, `syn_meta`
    and the type of `vt_ptr_ty` are approved.
+11. (2026-12-21, the open decision of "Checkpoint C: eighth session") Option (G2):
+   `gstruct_of` takes the field types `tyl : typel 𝔄l` (with the predicates of
+   `fields_ty tyl`) instead of an arbitrary `type (Π! 𝔄l)`. The printed changes to the
+   header of `gstruct_of` and the body of `struct_ty` (`gstruct_of L u tyl`) are approved;
+   the instances of `typing/struct.v` are restated.
 
 ### Checkpoint C: eighth session (2026-12-21): decisions 9 and 10 done; open decision (structs of a generic product type)
 

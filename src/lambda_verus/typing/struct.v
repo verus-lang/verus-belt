@@ -12,10 +12,10 @@ Set Default Proof Using "Type".
 the explicit layout [L] (see [design_docs/minirust-layout.md], §7). Its value is the
 [plist] of the values of the fields. The layout only determines the bytes (through
 [syn_mty (structₛ L 𝔄l)], [struct_mty]); the ghost parts are those of the fields:
-[struct_ty L tyl] is [struct_of L (fields_ty tyl)], where [fields_ty tyl : type (Π! 𝔄l)]
-is the list of the fields, at the logical (zero-sized) type [Π! 𝔄l] (built from
-[fields_nil_ty] and [fields_cons_ty]), and [struct_of L] gives a type of fields the bytes of
-a struct of layout [L]. The place type of a struct ([StructLty] in [typing/ltype.v]) is likewise the list of the
+[struct_ty L tyl] is [gstruct_of L false tyl], whose predicates are those of
+[fields_ty tyl : type (Π! 𝔄l)], the list of the fields at the logical (zero-sized) type
+[Π! 𝔄l] (built from [fields_nil_ty] and [fields_cons_ty]), with the bytes of a struct of
+layout [L]. The place type of a struct ([StructLty] in [typing/ltype.v]) is likewise the list of the
 place types of its fields under the layout.
 
 A struct whose last field is its tail (MiniRust's [unsized_field], which may be dynamically
@@ -189,17 +189,18 @@ Section struct.
     destruct x as [x0 x]. by rewrite /= IH assoc.
   Qed.
 
-  (** A type of fields as a struct of layout [L]. *)
-  Program Definition gstruct_of {𝔄l} (L: struct_layout) (u: bool) (ty: type (Π! 𝔄l))
+  (** The fields of types [tyl] as a struct of layout [L]: the predicates are those of
+      [fields_ty tyl]. *)
+  Program Definition gstruct_of {𝔄l} (L: struct_layout) (u: bool) (tyl: typel 𝔄l)
       : type (gstructₛ L u 𝔄l) := {|
-    ty_lfts := ty.(ty_lfts);
-    ty_E := ty.(ty_E);
-    ty_gho_pers x d g tid := ty.(ty_gho_pers) x d g tid ;
-    ty_gho_own x d g tid := ty.(ty_gho_own) x d g tid ;
-    ty_gho_res x d g tid := ty.(ty_gho_res) x d g tid ;
+    ty_lfts := (fields_ty tyl).(ty_lfts);
+    ty_E := (fields_ty tyl).(ty_E);
+    ty_gho_pers x d g tid := (fields_ty tyl).(ty_gho_pers) x d g tid ;
+    ty_gho_own x d g tid := (fields_ty tyl).(ty_gho_own) x d g tid ;
+    ty_gho_res x d g tid := (fields_ty tyl).(ty_gho_res) x d g tid ;
     ty_meta := syn_meta _; ty_val := syn_val; ty_meta_eq := eq_refl; ty_val_eq _ := eq_refl;
     ty_fval := syn_fval; ty_fval_eq _ := eq_refl;
-    ty_shr κ x d g tid := ty.(ty_shr) κ x d g tid;
+    ty_shr κ x d g tid := (fields_ty tyl).(ty_shr) κ x d g tid;
   |}%I.
   Next Obligation. intros. apply ty_gho_own_depth_mono; trivial. Qed.
   Next Obligation. intros. apply ty_gho_pers_depth_mono; trivial. Qed.
@@ -209,24 +210,23 @@ Section struct.
   Next Obligation. intros. by apply ty_share. Qed.
   Next Obligation.
     intros. iIntros "LFT Incl Shr".
-    iApply (ty_shr_guard_proph ty κ x with "LFT Incl Shr").
+    iApply (ty_shr_guard_proph (fields_ty tyl) κ x with "LFT Incl Shr").
   Qed.
   Next Obligation. intros. apply ty_gho_res_of_own. Qed.
   Next Obligation. intros. apply ty_gho_pers_of_res. Qed.
   Next Obligation. intros. by apply ty_share_res. Qed.
   Next Obligation. intros. iIntros "P". iApply (ty_gho_pers_vt with "P"). Qed.
 
-  Global Instance gstruct_of_ne {𝔄l} L u : NonExpansive (@gstruct_of 𝔄l L u).
-  Proof. solve_ne_type. Qed.
-
   Definition gstruct_ty {𝔄l} (L: struct_layout) (u: bool) (tyl: typel 𝔄l) : type (gstructₛ L u 𝔄l) :=
-    gstruct_of L u (fields_ty tyl).
+    gstruct_of L u tyl.
 
   Global Instance gstruct_ty_ne {𝔄l} L u : NonExpansive (@gstruct_ty 𝔄l L u).
-  Proof. solve_proper. Qed.
+  Proof.
+    intros n tyl tyl' Eq. have Eq': fields_ty tyl ≡{n}≡ fields_ty tyl' by f_equiv.
+    destruct Eq' as [? ? ? ? ?]. split=>//=.
+  Qed.
 End struct.
 
-Notation struct_of L ty := (gstruct_of L false ty).
 Notation struct_ty L tyl := (gstruct_ty L false tyl).
 Notation tstruct_ty L tyl := (gstruct_ty L true tyl).
 
@@ -311,18 +311,24 @@ Section typing.
     move=> ?? T Tl ???. by apply fields_cons_type_contractive.
   Qed.
 
-  Global Instance struct_of_type_ne {𝔄l} L {u} : TypeNonExpansive (gstruct_of (𝔄l:=𝔄l) L u).
-  Proof.
-    split=>/= *; by [apply type_lft_morphism_id_like|do 3 f_equiv|do 3 f_equiv|eauto].
-  Qed.
-
+  (* The predicates of [gstruct_ty L u (T ty)] are those of [fields_ty (T ty)]. *)
   Global Instance struct_type_ne {𝔄 𝔅l} L {u} (T: type 𝔄 → typel 𝔅l) :
     ListTypeNonExpansive T → TypeNonExpansive (gstruct_ty L u ∘ T)%T.
-  Proof. intros. apply (type_ne_ne_compose (gstruct_of L u) (fields_ty ∘ T)); apply _. Qed.
+  Proof.
+    intros HT. have [? Ho Hp Hs] := fields_type_ne T HT.
+    split; [|exact Ho|exact Hp|exact Hs].
+    destruct (_ : TypeLftMorphism (fields_ty ∘ T)) as [α βs E' Hα HE|α E' Hα HE];
+      [eapply type_lft_morphism_add|eapply type_lft_morphism_const]; [apply Hα|apply HE|apply Hα|apply HE].
+  Qed.
 
   Global Instance struct_type_contractive {𝔄 𝔅l} L {u} (T: type 𝔄 → typel 𝔅l) :
     ListTypeContractive T → TypeContractive (gstruct_ty L u ∘ T)%T.
-  Proof. intros. apply (type_contractive_compose_left (gstruct_of L u) (fields_ty ∘ T)); apply _. Qed.
+  Proof.
+    intros HT. have [? Ho Hp Hs] := fields_type_contractive T HT.
+    split; [|exact Ho|exact Hp|exact Hs].
+    destruct (_ : TypeLftMorphism (fields_ty ∘ T)) as [α βs E' Hα HE|α E' Hα HE];
+      [eapply type_lft_morphism_add|eapply type_lft_morphism_const]; [apply Hα|apply HE|apply Hα|apply HE].
+  Qed.
 
   Global Instance fields_cons_copy {𝔄 𝔄l} (ty: type 𝔄) (ty': type (Π! 𝔄l)) :
     Copy ty → Copy ty' → Copy (fields_cons_ty ty ty').
@@ -412,43 +418,25 @@ Section typing.
   Proof. elim; apply _. Qed.
 
   (** The struct instances, from those of the fields. *)
-  Global Instance struct_of_copy {𝔄l} L {u} (ty: type (Π! 𝔄l)) :
-    NoCellL 𝔄l → Copy ty → Copy (gstruct_of L u ty).
-  Proof.
-    intros Hnc Hcopy. inversion Hcopy. split.
-    - exact Hnc.
-    - intros. apply copy_persistent.
-    - intros. apply copy_shr.
-  Qed.
-
-  Global Instance struct_of_send {𝔄l} L {u} (ty: type (Π! 𝔄l)) : Send ty → Send (gstruct_of L u ty).
-  Proof. move=> Hsend ?????. apply Hsend. Qed.
-
-  Global Instance struct_of_sync {𝔄l} L {u} (ty: type (Π! 𝔄l)) : Sync ty → Sync (gstruct_of L u ty).
-  Proof. intros Hsync tid tid' x d g. apply Hsync. Qed.
-
-  Global Instance struct_of_res_own {𝔄l} L {u} (ty: type (Π! 𝔄l)) :
-    ResOwn ty → ResOwn (gstruct_of L u ty).
-  Proof. move=> ? x d g tid /=. by rewrite res_own. Qed.
-
-  Lemma struct_of_resolve {𝔄l} L {u} (ty: type (Π! 𝔄l)) Φ E L' :
-    resolve E L' ty Φ → resolve E L' (gstruct_of L u ty) Φ.
-  Proof. done. Qed.
-
   Global Instance struct_copy {𝔄l} L {u} (tyl: typel 𝔄l) : ListCopy tyl → Copy (gstruct_ty L u tyl).
-  Proof. intros. apply struct_of_copy; [by apply (list_copy_nocell tyl)|apply _]. Qed.
+  Proof.
+    intros Hcopy. have [_ Hp Hs] : Copy (fields_ty tyl) by apply _. split.
+    - by apply (list_copy_nocell tyl).
+    - intros. apply Hp.
+    - intros. apply Hs.
+  Qed.
   Global Instance struct_send {𝔄l} L {u} (tyl: typel 𝔄l) : ListSend tyl → Send (gstruct_ty L u tyl).
-  Proof. intros. apply _. Qed.
+  Proof. intros ? ?????. by apply fields_send. Qed.
   Global Instance struct_sync {𝔄l} L {u} (tyl: typel 𝔄l) : ListSync tyl → Sync (gstruct_ty L u tyl).
-  Proof. intros. apply _. Qed.
+  Proof. intros ? tid tid' x d g. by apply fields_sync. Qed.
   Global Instance struct_res_own {𝔄l} L {u} (tyl: typel 𝔄l) :
     TCHForall (λ 𝔄, @ResOwn _ _ 𝔄) tyl → ResOwn (gstruct_ty L u tyl).
-  Proof. intros. apply _. Qed.
+  Proof. intros ? x d g tid. by apply fields_res_own. Qed.
 
   Lemma struct_resolve {𝔄l} L {u} (tyl: typel 𝔄l) Φl E L' :
     resolvel E L' tyl Φl →
     resolve E L' (gstruct_ty L u tyl) (λ al π, pforall (λ _ '(Φ, a), Φ a π) (pzip Φl al)).
-  Proof. intros. by apply struct_of_resolve, fields_resolve. Qed.
+  Proof. apply fields_resolve. Qed.
 
   Lemma struct_resolve_just {𝔄l} L {u} (tyl: typel 𝔄l) E L' :
     resolve E L' (gstruct_ty L u tyl) (const (const True)).
