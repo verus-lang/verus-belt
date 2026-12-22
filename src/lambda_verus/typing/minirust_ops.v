@@ -779,14 +779,6 @@ Section minirust_ops.
     by replace (a + Z.min z 0 + i) with (a0 + (a + Z.min z 0 + i - a0)) by lia.
   Qed.
 
-  Local Transparent freeable_sz.
-  Local Lemma freeable_sz_alive σ n (sz al: nat) l i :
-    0 ≤ i < sz → heap_ctx σ -∗ freeable_sz n sz al l -∗ ⌜loc_alive σ (l +ₗ i)⌝.
-  Proof.
-    iIntros (Hi) "σ F". rewrite /freeable_sz. destruct sz as [|sz]; [lia|].
-    destruct n as [|n]; [done|]. iDestruct "F" as "[F _]". by iApply (heap_freeable_alive with "σ F").
-  Qed.
-  Local Opaque freeable_sz.
 
   (** The bytes of a box are live and at valid addresses. *)
   Lemma own_ty_gho_alive {𝔄} `{!Sized 𝔄} n (ty: type 𝔄) x d g tid σ :
@@ -795,7 +787,7 @@ Section minirust_ops.
   Proof.
     iIntros "σ Own". destruct d as [|d]; [done|].
     iDestruct "Own" as "(_ & (F & _) & _)". rewrite own_blk_sized ?own_al_sized ty_vsize_sized.
-    iIntros (i Hi). by iApply (freeable_sz_alive with "σ F").
+    iDestruct (freeable_sz_alive with "σ F") as %Ha. iPureIntro. intros i Hi. apply Ha. lia.
   Qed.
 
   (** The rules for a value [po ◁ᵥ tyo] that owns the [sz] bytes at [lo y]. *)

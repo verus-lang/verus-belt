@@ -37,6 +37,7 @@ Section unit.
     iModIntro. iFrame "G". iSplit; [done|]. by iIntros "_ !> !>".
   Qed.
   Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_ty_check_triv. Qed.
 End unit.
 
 Notation "()" := unit_ty : lrust_type_scope.

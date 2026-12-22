@@ -56,6 +56,7 @@ Section struct.
     iModIntro. iFrame "G". iSplit; [done|]. by iIntros "_ !> !>".
   Qed.
   Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_ty_check_triv. Qed.
 
   Program Definition fields_cons_ty {𝔄 𝔄l} (ty: type 𝔄) (ty': type (Π! 𝔄l))
       : type (Π! (𝔄 :: 𝔄l)) := {|
@@ -143,6 +144,7 @@ Section struct.
     iDestruct (ty_gho_pers_vt with "A") as "A". iDestruct (ty_gho_pers_vt with "B") as "B".
     rewrite /syn_vt_own /= big_sepL_app. iFrame.
   Qed.
+  Next Obligation. solve_ty_check_triv. Qed.
 
   Global Instance fields_cons_ty_ne {𝔄 𝔄l} : NonExpansive2 (@fields_cons_ty 𝔄 𝔄l).
   Proof. solve_ne_type. Qed.
@@ -189,6 +191,62 @@ Section struct.
     destruct x as [x0 x]. by rewrite /= IH assoc.
   Qed.
 
+  (** The MiniRust values of the fields of [x] pass the checks at the MiniRust types of the
+      fields ([ty_check] of each field). *)
+  Lemma fields_ty_check {𝔄l} (tyl: typel 𝔄l) E x d g tid G σ vs :
+    ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E →
+    mapM id (plist_to_list (pmap (λ _ x0, syn_val x0) x)) = Some vs →
+    llft_ctx -∗ (G &&{↑NllftG}&&> @[ty_lft (fields_ty tyl)]) -∗ G -∗
+    £ (sum_list ((λ 𝔄, mty_nsafe (syn_mty 𝔄)) <$> 𝔄l) * S g) -∗ heap_ctx σ -∗
+    (fields_ty tyl).(ty_gho_own) x d g tid ={E}=∗
+      ⌜Forall2 (check_value σ) (syn_mty <$> 𝔄l) vs⌝ ∗ G ∗ heap_ctx σ ∗
+      (fields_ty tyl).(ty_gho_own) x d g tid.
+  Proof.
+    iIntros (?). iInduction tyl as [|𝔄 𝔄l ty tyl] "IH" forall (x vs);
+      iIntros (Hvs) "#LFT #Gκ G £ σ Own".
+    { destruct x. inversion Hvs; subst. iFrame. iPureIntro. constructor. }
+    destruct x as [x0 x]. simpl in Hvs.
+    destruct (syn_val x0) as [v0|] eqn:H0; [|done]. simpl in Hvs.
+    destruct (mapM id _) as [vs'|] eqn:Hr; [|done]. simplify_eq/=.
+    iDestruct "Own" as "[O0 O]". rewrite Nat.mul_add_distr_r. iDestruct "£" as "[£0 £]".
+    rewrite lft_intersect_list_app.
+    iMod (ty_check with "LFT [] G £0 σ O0") as "(%Hc0 & G & σ & O0)"; [done|done|..].
+    { iApply (guards_transitive with "Gκ"). iApply llftl_intersect_incl_l. }
+    iMod ("IH" with "[//] LFT [] G £ σ O") as "(%Hc & $ & $ & O)".
+    { iApply (guards_transitive with "Gκ"). iApply llftl_intersect_incl_r. }
+    inversion Hvs; subst. iFrame. iPureIntro. by constructor.
+  Qed.
+
+  (** The MiniRust type of a struct is a struct of the MiniRust types of its fields, or (with
+      a trait-object or an unsized tail) a type without values. *)
+  Lemma gstruct_mty_cases L u 𝔄l :
+    (∃ L', syn_mty (gstructₛ L u 𝔄l) = struct_mty L' (syn_mty <$> 𝔄l)) ∨
+    ∃ a, syn_mty (gstructₛ L u 𝔄l) = never_mty a.
+  Proof.
+    rewrite /syn_mty /=. destruct u; [|left; by eexists].
+    rewrite /gtail_meta. destruct (last _) as [tm|] eqn:Hl.
+    - destruct tm; simpl; try destruct (lm_hasdyn _); try (right; by eexists).
+      left. eexists. by rewrite -list_fmap_compose.
+    - apply last_None, fmap_nil_inv in Hl as ->. left. by exists L.
+  Qed.
+
+  Lemma check_value_struct_mty σ L ms vs :
+    Forall2 (check_value σ) ms vs → check_value σ (struct_mty L ms) (VTuple vs).
+  Proof.
+    intros Hc. rewrite /struct_mty /sl_mty check_value_tuple. intros i o f w Hf Hw.
+    apply lookup_zip_with_Some in Hf as (o' & f' & [= <- <-] & _ & Hf).
+    by eapply Forall2_lookup_lr.
+  Qed.
+
+  Lemma mty_nsafe_struct_mty L ms :
+    Forall mty_wf ms → mty_nsafe (struct_mty L ms) = sum_list (mty_nsafe <$> ms).
+  Proof.
+    intros Hwf. rewrite /struct_mty /sl_mty mty_nsafe_tuple.
+    have [Hlen _] := struct_lay_wf L ms Hwf. revert Hlen.
+    generalize (sl_offs (struct_lay L ms)) as offs. clear Hwf.
+    induction ms as [|m ms IH]; intros [|o offs] Hlen; simplify_eq/=; [done|]. by rewrite IH.
+  Qed.
+
   (** The fields of types [tyl] as a struct of layout [L]: the predicates are those of
       [fields_ty tyl]. *)
   Program Definition gstruct_of {𝔄l} (L: struct_layout) (u: bool) (tyl: typel 𝔄l)
@@ -216,6 +274,17 @@ Section struct.
   Next Obligation. intros. apply ty_gho_pers_of_res. Qed.
   Next Obligation. intros. by apply ty_share_res. Qed.
   Next Obligation. intros. iIntros "P". iApply (ty_gho_pers_vt with "P"). Qed.
+  Next Obligation.
+    intros 𝔄l L u tyl E x d g tid G σ v ? Hv. iIntros "LFT Gκ G £ σ Own".
+    simpl in Hv. destruct (mapM id _) as [vs|] eqn:Hvs; [|done]. simpl in Hv. inversion Hv; subst.
+    have Hwf : Forall mty_wf (syn_mty <$> 𝔄l).
+    { apply Forall_fmap, Forall_forall. intros. apply syn_mty_wf. }
+    destruct (gstruct_mty_cases L u 𝔄l) as [[L' Hm]|[a Hm]]; rewrite Hm; last first.
+    { by iFrame. }
+    iMod (fields_ty_check with "LFT Gκ G [£] σ Own") as "(%Hc & $ & $ & $)"; [done|done| |].
+    { by rewrite mty_nsafe_struct_mty // -list_fmap_compose. }
+    iPureIntro. by apply check_value_struct_mty.
+  Qed.
 
   Definition gstruct_ty {𝔄l} (L: struct_layout) (u: bool) (tyl: typel 𝔄l) : type (gstructₛ L u 𝔄l) :=
     gstruct_of L u tyl.

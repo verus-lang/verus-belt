@@ -29,6 +29,10 @@ Section uninit.
   Next Obligation. intros. by iIntros "$". Qed.
   Next Obligation. intros. by iIntros "$". Qed.
   Next Obligation. intros. by iIntros "$". Qed.
+  Next Obligation.
+    intros. iIntros "_ _ $ _ $ $ !%". simpl in *. case_match; simplify_eq.
+    apply check_value_triv. by right.
+  Qed.
 
   (** The ownership of uninitialized memory of a layout that is not the one of a trait object
       is trivial. *)

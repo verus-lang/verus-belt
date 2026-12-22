@@ -140,6 +140,7 @@ Section fn.
   Next Obligation. done. Qed.
   Next Obligation. done. Qed.
   Next Obligation. done. Qed.
+  Next Obligation. solve_pt_check_triv. Qed.
 End fn.
 
 (** [fn< p >( E; ity, .. ) → oty]: a function that does not unwind; [fn↯< p >(..) → oty]:

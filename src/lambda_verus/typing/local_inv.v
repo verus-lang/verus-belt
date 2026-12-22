@@ -84,6 +84,7 @@ Section local_invariants.
     iApply (lguards_weaken_later _ _ _ 0); [lia|]. iApply guards_refl.
   Qed.
   Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_ty_check_triv. Qed.
 
   (** The closer of an open local invariant: the closer of the borrow, which gives back the
       index token and the open tokens [κl] (that kept [κ] alive), the second set of these
@@ -113,6 +114,7 @@ Section local_invariants.
   Next Obligation. intros. iIntros "$". Qed.
   Next Obligation. by iIntros. Qed.
   Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_ty_check_triv. Qed.
 
   (** A local invariant is [Send] if its contents are: its ownership is its contents. *)
   Global Instance local_inv_ty_send {𝔄 ℭ} (ty: type 𝔄) (pred: abstracted_syn_type 𝔄 → ~~ℭ → Prop) :

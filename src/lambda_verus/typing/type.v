@@ -639,6 +639,32 @@ Qed.
 (** Discharges [ty_gho_pers_vt] for a type without trait-object metadata. *)
 Ltac solve_vt_nil := intros; iIntros "_"; rewrite /syn_vt_own /=; done.
 
+(** A value of a MiniRust type that is not a pointer, a tuple or an enum (e.g. an integer),
+    or a value that is not a pointer, a tuple or a variant (e.g. the empty tuple of a
+    zero-sized type at any MiniRust type) passes the check. *)
+Lemma check_value_triv σ m v :
+  (match m with MPtr _ | MTuple _ _ _ | MEnum _ _ _ _ => False | _ => True end ∨
+   match v with VPtr _ | VWPtr _ _ | VTuple (_ :: _) | VVariant _ _ => False | _ => True end) →
+  check_value σ m v.
+Proof.
+  intros H. destruct m as [| |pt|fs ? ?|vars ? ? ?|], v as [| | | |[|??]| |]; simpl in *;
+    try done; try (by destruct H as [[]|[]]).
+  by destruct fs as [|[]].
+Qed.
+
+(** Discharges [ty_check] (and [st_check]) for a type whose values pass the check without
+    any ownership ([check_value_triv], or no MiniRust value). *)
+Ltac solve_ty_check_triv :=
+  intros; iIntros "_ _ G _ σ O"; iModIntro; iFrame;
+  iPureIntro; simplify_eq/=;
+  first [done|apply check_value_triv; simpl; tauto|apply check_value_erase].
+(** The same for [pt_check] and [gt_check]. *)
+Ltac solve_pt_check_triv :=
+  intros; iIntros "_ _"; iPureIntro; simplify_eq/=;
+  first [done|apply check_value_triv; simpl; tauto].
+Ltac solve_gt_check_triv :=
+  intros; simplify_eq/=; first [done|apply check_value_triv; simpl; tauto].
+
 (** * Type *)
 
 Record type `{!typeG Σ} 𝔄 := {
@@ -752,6 +778,15 @@ Record type `{!typeG Σ} 𝔄 := {
      of the layout of a trait object, and a struct with a trait-object tail; a value without
      trait-object metadata (outside pointers) has nothing to own. *)
   ty_gho_pers_vt x d g tid : ty_gho_pers x d g tid -∗ syn_vt_own x;
+  (* The validity of the MiniRust value of [x] ([check_value], MiniRust's [check_value] at
+     a typed load) in any heap [σ]: from the ownership, a guard [G] of the lifetimes of the
+     type, and [S g] later credits for each shared reference to a [Freeze] pointee outside
+     indirection ([mty_nsafe]), whose referent is under a guard of [g+1] laters. *)
+  ty_check E x d g tid G σ v :
+      ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E → syn_val x = Some v →
+      llft_ctx -∗ (G &&{↑NllftG}&&> @[lft_intersect_list ty_lfts]) -∗ G -∗
+      £ (mty_nsafe (syn_mty 𝔄) * S g) -∗ heap_ctx σ -∗ ty_gho_own x d g tid ={E}=∗
+        ⌜check_value σ (syn_mty 𝔄) v⌝ ∗ G ∗ heap_ctx σ ∗ ty_gho_own x d g tid;
 
  (* ty_gho_own_depth_mono d g d' g' vπ tid :
     (d ≤ d')%nat → (g ≤ g')%nat → ty_gho_own vπ d g tid -∗ ty_gho_own vπ d' g' tid;
@@ -800,6 +835,7 @@ Arguments ty_gho_res_of_own {_ _ _}.
 Arguments ty_gho_pers_of_res {_ _ _}.
 Arguments ty_share_res {_ _ _}.
 Arguments ty_gho_pers_vt {_ _ _}.
+Arguments ty_check {_ _ _}.
 
 Notation ty_lft ty := (lft_intersect_list ty.(ty_lfts)).
 
@@ -1039,6 +1075,43 @@ Lemma vptr_ok_Sized `{!typeG Σ} {𝔄} `{!Sized 𝔄} l (x: ~~𝔄) :
   vptr_ok l x ⊣⊢ ⌜loc_aligned l (syn_align 𝔄)⌝.
 Proof. apply vptr_ok_sized, sized. Qed.
 
+(** The MiniRust value [ptr_value l pm] of a pointer passes the check of [l] at the metadata
+    value of [pm]. *)
+Lemma check_value_ptr_value σ pt l pm :
+  check_value σ (MPtr pt) (ptr_value l pm) ↔ check_ptr σ pt l (pm_mval pm).
+Proof. by destruct pm. Qed.
+
+(** The checks of a safe pointer to [x] at [l] ([check_safe_ptr]): the size and the alignment
+    of the referent ([ComputeSize], [ComputeAlign]), non-null, aligned and inhabited, from the
+    validity of the range ([ty_vvalid]), the alignment and the vtables ([vptr_ok], whose
+    vtables are in the heap [σ]); with [full], given that the bytes of the referent are live. *)
+Lemma check_safe_ptr_intro `{!typeG Σ} {𝔄} (ty: type 𝔄) σ (full: bool) l x :
+  ty_vvalid ty l x →
+  (full = true → ∀ i : Z, (0 ≤ i < Z.of_nat (ty_vsize ty x))%Z → loc_alive σ (l +ₗ i)) →
+  heap_ctx σ -∗ vptr_ok l x -∗
+  ⌜check_safe_ptr σ full (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄)) l
+    (pm_mval (syn_pmeta x))⌝.
+Proof.
+  iIntros (Hvv Hfull) "σ [%Hal Vt]".
+  have Hval : lm_valid (syn_meta 𝔄).
+  { apply (lm_vmty_invalid_size l _ (syn_pmeta x)). apply ty_vvalid_range in Hvv.
+    by rewrite /ty_vsize -ty_vmty_eq in Hvv. }
+  iAssert ⌜∀ vt m, syn_pmeta x = PMVt vt m →
+    mty_wf m ∧ ∃ ps, vt_lookup σ vt = Some (VTable (mty_size m) (mty_align m) ps)⌝%I as %Hvt.
+  { iIntros (vt m Hpm). rewrite /pm_vt_own Hpm /=. iDestruct "Vt" as "[[%Hwf [%ps Hv]] _]".
+    iDestruct (heap_vt_lookup with "σ Hv") as %Hl. iPureIntro. split; [done|]. by exists ps. }
+  iAssert ⌜full = true → int_in_range isize (Z.of_nat (ty_vsize ty x)) ∧
+    dereferenceable σ l (ty_vsize ty x)⌝%I as %Hd.
+  { destruct full; [|by iIntros (?)]. iDestruct (heap_ctx_deref with "σ") as %?; [by apply Hfull|].
+    by iIntros (_). }
+  iPureIntro. exists (ty_vsize ty x), (mty_align (lm_vmty (syn_meta 𝔄) (syn_pmeta x))).
+  split_and!; [|apply ty_vvalid_range in Hvv; destruct Hvv; lia|done|apply (syn_inhabited_of _ x)|].
+  - rewrite /syn_pointee /= lm_pointee_ls_valid //.
+    rewrite (ls_size_align_lm_vt _ _ _ _ Hval Hvt); [|by rewrite syn_kind_pmeta syn_kind_meta].
+    by rewrite /ty_vsize -ty_vmty_eq.
+  - done.
+Qed.
+
 (** A type without cells is sized (a slice counts as a cell, [syn_nocell]). *)
 Global Instance nocell_sized 𝔄 : NoCell 𝔄 → Sized 𝔄 | 50.
 Proof.
@@ -1264,6 +1337,12 @@ Record simple_type `{!typeG Σ} 𝔄 := {
       );
   (* As [ty_gho_pers_vt]. *)
   st_gho_vt x d g tid : st_gho x d g tid -∗ syn_vt_own x;
+  (* As [ty_check]. *)
+  st_check E x d g tid G σ v :
+      ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E → syn_val x = Some v →
+      llft_ctx -∗ (G &&{↑NllftG}&&> @[lft_intersect_list st_lfts]) -∗ G -∗
+      £ (mty_nsafe (syn_mty 𝔄) * S g) -∗ heap_ctx σ -∗ st_gho x d g tid ={E}=∗
+        ⌜check_value σ (syn_mty 𝔄) v⌝ ∗ G ∗ heap_ctx σ;
 }.
 Global Existing Instance st_gho_persistent.
 Global Instance: Params (@vπ) 3 := {}.
@@ -1311,6 +1390,10 @@ Qed.
 Next Obligation. by iIntros. Qed.
 Next Obligation. by iIntros. Qed.
 Next Obligation. intros. apply st_gho_vt. Qed.
+Next Obligation.
+  intros. iIntros "LFT Gκ G £ σ #Own".
+  iMod (st_check with "LFT Gκ G £ σ Own") as "($ & $ & $)"; [done..|]. by iFrame "Own".
+Qed.
 
 Coercion ty_of_st: simple_type >-> type.
 
@@ -1323,6 +1406,10 @@ Record plain_type `{!typeG Σ} 𝔄 := {
   pt_non_prophetic (x: ~~𝔄) : ξl x = [];
   (* A plain value has no trait-object metadata. *)
   pt_novts (x: ~~𝔄) : syn_vts x = [];
+  (* As [ty_check]: the ownership gives the validity of the value (e.g. a vtable pointer
+     owns its vtable). *)
+  pt_check x tid σ v : syn_val x = Some v → pt_gho x tid -∗ heap_ctx σ -∗
+    ⌜check_value σ (syn_mty 𝔄) v⌝;
 }.
 Global Existing Instance pt_gho_persistent.
 Global Instance: Params (@pt_gho) 3 := {}.
@@ -1339,6 +1426,9 @@ Next Obligation.
   iApply proph_grd_nil. apply syn_indep_nil. apply (pt_non_prophetic _ pt).
 Qed.
 Next Obligation. intros. iIntros "_". by rewrite /syn_vt_own pt_novts. Qed.
+Next Obligation.
+  intros. iIntros "_ _ $ _ σ Own". iDestruct (pt_check with "Own σ") as %?; [done|]. by iFrame.
+Qed.
 
 Coercion st_of_pt: plain_type >-> simple_type.
 
@@ -1354,6 +1444,8 @@ Record ghost_type `{!typeG Σ} 𝔄 := {
   gt_non_prophetic (x: ~~𝔄) : @ξl 𝔄 x = [];
   (* A ghost value has no trait-object metadata. *)
   gt_novts (x: ~~𝔄) : syn_vts x = [];
+  (* As [ty_check]: the MiniRust value of a ghost value is valid. *)
+  gt_check σ (x: ~~𝔄) v : syn_val x = Some v → check_value σ (syn_mty 𝔄) v;
 }.
 Global Instance: Params (@gt_gho) 3 := {}.
 Arguments gt_gho {_ _ _} _ _ / : simpl nomatch.
@@ -1379,6 +1471,9 @@ Qed.
 Next Obligation. by iIntros. Qed.
 Next Obligation. by iIntros. Qed.
 Next Obligation. intros. iIntros "_". by rewrite /syn_vt_own gt_novts. Qed.
+Next Obligation.
+  intros. iIntros "_ _ $ _ $ $ !%". by eapply gt_check.
+Qed.
 
 Coercion ty_of_gt: ghost_type >-> type.
 

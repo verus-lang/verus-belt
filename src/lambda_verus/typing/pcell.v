@@ -82,6 +82,7 @@ Section pcell.
     iApply proph_grd_nil. by apply syn_indep_nil.
   Qed.
   Next Obligation. intros. by iIntros "[_ $]". Qed.
+  Next Obligation. solve_ty_check_triv. Qed.
 
   Lemma pcell_vt_own_pmeta (lm: wf_lm) (g: ~~(pcellₛ lm)) : syn_vt_own g ⊣⊢ pm_vt_own (syn_pmeta g).
   Proof. done. Qed.
@@ -492,6 +493,7 @@ Section cell_points_to.
     iModIntro. iNext. iFrame.
   Qed.
   Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_ty_check_triv. Qed.
 
   Global Instance cell_points_to_res_own {𝔄} (ty: type 𝔄) :
     ResOwn ty → ResOwn (cell_points_to_ty ty).

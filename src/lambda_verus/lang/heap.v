@@ -1398,6 +1398,32 @@ Section bytes_ctx.
     destruct REL as (_ & _ & _ & (_ & _ & Hext) & _). by apply (Hext b).
   Qed.
 
+  (** [n] live bytes at [l] are dereferenceable, and [n] is at most [isize::MAX]. *)
+  Lemma heap_ctx_deref σ l (n : nat) :
+    (∀ i, 0 ≤ i < n → loc_alive σ (l +ₗ i)) →
+    heap_ctx σ -∗ ⌜int_in_range isize (Z.of_nat n) ∧ dereferenceable σ l n⌝.
+  Proof.
+    iIntros (Ha) "σ". destruct n as [|n].
+    { iPureIntro. split; [apply int_in_range_isize_small; lia|intros ??; lia]. }
+    iDestruct (heap_ctx_block_isize σ l.1 l.2 (l.2 + n) with "σ") as %Hr.
+    - have H0 := Ha 0 ltac:(lia). by rewrite shift_loc_0 in H0; destruct l.
+    - have H1 := Ha n ltac:(lia). by rewrite /shift_loc in H1.
+    - lia.
+    - iPureIntro. split; [|done]. by replace (Z.of_nat (S n)) with (l.2 + n - l.2 + 1) by lia.
+  Qed.
+
+  (** Owned bytes are live. *)
+  Lemma heap_ctx_bytes_alive σ l bs :
+    heap_ctx σ -∗ l ↦b bs -∗ ⌜∀ i, 0 ≤ i < length bs → loc_alive σ (l +ₗ i)⌝.
+  Proof.
+    iDestruct 1 as (hF) "(HB & _)". iIntros "Hbs".
+    iDestruct (bytes_ctx_lookup with "HB Hbs") as %Hr. iPureIntro.
+    clear -Hr. revert l Hr. induction bs as [|b bs IH]; intros l Hr i Hi; simpl in *; [lia|].
+    destruct Hr as [[ls [Hl _]] Hr].
+    destruct (decide (i = 0)) as [->|]; [rewrite shift_loc_0; by eexists|].
+    replace i with (1 + (i - 1)) by lia. rewrite -shift_loc_assoc. apply IH; [done|lia].
+  Qed.
+
   (** An allocated byte is at a valid address ([mem_blocks_ok]). *)
   Lemma heap_ctx_ptr_valid σ l ab : heap_ctx σ -∗ l ↦b [ab] -∗ ⌜ptr_valid l⌝.
   Proof.

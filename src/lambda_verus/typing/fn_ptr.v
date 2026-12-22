@@ -35,6 +35,7 @@ Section fn_ptr.
   Next Obligation. done. Qed.
   Next Obligation. done. Qed.
   Next Obligation. done. Qed.
+  Next Obligation. intros. iIntros "_ _ !%". rewrite /syn_mty /= ?/ptr_mty. by destruct v. Qed.
 
   Global Instance fn_ptr_ty_ne {ℭ} : NonExpansive (@fn_ptr_ty ℭ).
   Proof.

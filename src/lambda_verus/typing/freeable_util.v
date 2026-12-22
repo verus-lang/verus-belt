@@ -25,6 +25,15 @@ Section freeable.
     by rewrite right_id /freeable_sz Qp.div_diag.
   Qed.
 
+  (** The bytes of a block with a part of its freeable permission are live. *)
+  Lemma freeable_sz_alive σ n (sz al: nat) l :
+    heap_ctx σ -∗ freeable_sz n sz al l -∗
+      ⌜∀ i : Z, (0 ≤ i < Z.of_nat sz)%Z → loc_alive σ (l +ₗ i)⌝.
+  Proof.
+    iIntros "σ F" (i Hi). rewrite /freeable_sz. destruct sz as [|sz]; [lia|].
+    destruct n as [|n]; [done|]. iDestruct "F" as "[F _]". iApply (heap_freeable_alive with "σ F"); lia.
+  Qed.
+
   (* Make sure 'simpl' doesn't unfold. *)
   Global Opaque freeable_sz.
 End freeable.

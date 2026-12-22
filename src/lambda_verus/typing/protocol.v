@@ -32,6 +32,7 @@ Section StorageProtocol.
   Next Obligation. done. Qed.
   Next Obligation. done. Qed.
   Next Obligation. done. Qed.
+  Next Obligation. solve_gt_check_triv. Qed.
 
   Local Lemma storable_ty_gho_change_tid {𝔄} (ty : type 𝔄) tid tid' x :
     Sync ty → (storable_ty ty).(gt_gho) x tid ⊣⊢ (storable_ty ty).(gt_gho) x tid'.
@@ -81,6 +82,7 @@ Section StorageProtocol.
       Qed.
       Next Obligation. done. Qed.
     Next Obligation. done. Qed.
+    Next Obligation. solve_gt_check_triv. Qed.
 
   Lemma storage_ty_sync : Sync tyC → Sync storage_resource_ty.
   Proof.

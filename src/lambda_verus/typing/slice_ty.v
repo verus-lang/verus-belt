@@ -238,6 +238,7 @@ Section slice.
     by iApply (big_sepL_share_res with "LFT Incl Gκ G R").
   Qed.
   Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_ty_check_triv. Qed.
 
   Global Instance slice_ty_ne {𝔄} : NonExpansive (@slice_ty 𝔄).
   Proof. solve_ne_type. Qed.

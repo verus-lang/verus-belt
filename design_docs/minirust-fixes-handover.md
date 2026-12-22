@@ -8,7 +8,7 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
 |---|---|
 | A: `MPtr (pt : ptr_type)`, wide pointers as pointer values (no tuples), every pointer at a raw pointer type | done (clean `make -j16 vos`/`vok`) |
 | B: the per-type pointer types (`PTRef`, `PTBox`, `PTFnPtr`, `PTVTablePtr`, `PTRaw`), `syn_inhabited`, the erasure in cells and uninitialized memory | done (clean `make -j16`, `vos`, `vok`; see "Checkpoint B", "… second session", "… third session") |
-| C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | in progress: part 1 done (`pi_freeze`, `syn_freeze`, the block-size invariant of the heap); decisions 7–10 taken and 9, 10 implemented; `check_value` and its helpers committed in `lang/lang.v` (not yet used); one open decision blocks the law (see "Checkpoint C: eighth session") |
+| C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | in progress: part 1 done (`pi_freeze`, `syn_freeze`, the block-size invariant of the heap); decisions 7–11 taken and implemented; the law `ty_check` and its proofs done (see "Checkpoint C: ninth session"); not yet: the `head_step` premises, the WP lemmas, the load sites, blocked by an open decision (three load rules without the liveness premise) |
 | D: the checks at `TransmuteOp` and `MemCopy` | not started |
 | closing | not started |
 
@@ -74,6 +74,66 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
    `fields_ty tyl`) instead of an arbitrary `type (Π! 𝔄l)`. The printed changes to the
    header of `gstruct_of` and the body of `struct_ty` (`gstruct_of L u tyl`) are approved;
    the instances of `typing/struct.v` are restated.
+
+### Checkpoint C: ninth session (2026-12-22): decision 11 and the law `ty_check` done; open decision (load rules without the liveness premise)
+
+Done:
+- Decision 11 (commit `8208d586`, clean `make -j16 vos`/`vok`): `gstruct_of L u (tyl: typel 𝔄l)`
+  has the predicates of `fields_ty tyl`; `gstruct_ty L u tyl := gstruct_of L u tyl`; the
+  notation `struct_of` and the `struct_of_*` instances are deleted; `struct_copy`,
+  `struct_send`, `struct_sync`, `struct_res_own`, `struct_resolve`, `struct_type_ne`,
+  `struct_type_contractive` are proved from the `fields_*` instances.
+- The law (clean `make -j16 vos`/`vok`): the field `ty_check` of `type` (last field): from
+  `llft_ctx`, `G &&{↑NllftG}&&> @[ty_lft ty]`, `G`, `£ (mty_nsafe (syn_mty 𝔄) * S g)`,
+  `heap_ctx σ` and `ty_gho_own x d g tid`, for `syn_val x = Some v`, an update at
+  `E ⊇ ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN` gives `⌜check_value σ (syn_mty 𝔄) v⌝` and gives
+  back `G`, `heap_ctx σ` and the ownership. `st_check` of `simple_type` (the same from the
+  persistent `st_gho`), `pt_check` of `plain_type` (an entailment `pt_gho x tid -∗ heap_ctx σ
+  -∗ ⌜check_value …⌝`), `gt_check` of `ghost_type` (pure; `ghost_type` is printed in full,
+  so this is a printed change, the decided form of "Checkpoint C: sixth session").
+  Tactics `solve_ty_check_triv`, `solve_pt_check_triv`, `solve_gt_check_triv` (with
+  `check_value_triv`: no pointer, tuple or enum in the MiniRust type, or a value that is
+  none of those). Proofs: `shr_ty` (a `Freeze` referent: the guard of `shr_ty_own` composed
+  with `G`, opened with `£ (S g)`, `vbytes_frz_alive`; then `check_safe_ptr_intro`; the
+  function-pointer and join-handle cases of `at_loc_pt` by `at_loc_pt_cases`), `own_ty`
+  (`freeable_sz_alive`, moved to `typing/freeable_util.v` with the bound inside), `uniq_ty`
+  and `uniq_drop_ty` (outside the borrow; `uniq_drop_ty`'s ownership and resolved
+  ownership get `vptr_ok x.1 x.2` next to `ty_vvalid`, internal, given by its two
+  constructors from the alignment of the bytes), `vt_ptr_ty` (`heap_vt_lookup`),
+  `gstruct_of` (`fields_ty_check`, `gstruct_mty_cases`, `check_value_struct_mty`,
+  `mty_nsafe_struct_mty`), `enum_ty` (`enum_mty_variant`), `mod_ty` (decision 9's fields),
+  `Tn'`/`fix_ty` (limit preservation); the other types by the tactics (`uninit`,
+  `ptr_ty`, `rptr_ty`, `fn_ptr_ty`, `join_handle` by a case on the value).
+  New internal lemmas: `heap_ctx_deref`, `heap_ctx_bytes_alive` (`lang/heap.v`),
+  `check_value_ptr_value`, `check_safe_ptr_intro` (`typing/type.v`).
+- Not yet: the premises of `head_step`, the WP lemmas and the load sites (and so
+  `check_value` and the new lemmas are still unused by the semantics).
+
+Open decision (blocks the load sites; printed impact): three printed load rules have no
+liveness premise for the lifetimes of the loaded type, which the law needs (the guard of
+`@[ty_lft ty]`, for the shared references to `Freeze` pointees in the loaded value):
+`type_load_own_ty_copy_instr` (copy out of a box), `type_load_shr_ty_copy_instr` (copy out
+of a shared reference: only `κ` is known alive, not the lifetimes of `ty`; the sharing
+predicate of `ty` at `κ` does not record `κ ⊑ ty_lft ty`), `type_udrop_move_instr` (move
+out of a droppable borrow). The read and move rules of places got the premise
+`lctx_lft_alive E L (ty_lft ty)` in stage 2 (B1 (b)); these three did not. For
+`type_udrop_move_instr` the premise cannot be discharged at its uses in `typing/drop_box.v`
+(the drop of a box of a type whose lifetimes may be dead, `may_dangle`: the moved value is a
+`box_ty ty`, whose check needs no token). Options:
+- (L1) the premise `lctx_lft_alive E L (ty_lft ty)` on the two copy rules (printed; their
+  uses in the examples, e.g. `get_snd.v`, `array.v`, `box_slice.v`, `pcell_compound.v`, get
+  one more `solve_typing` goal); and for `type_udrop_move_instr` the law in a weaker form,
+  where the guard of `@[ty_lft ty]` is needed only if `mty_nsafe (syn_mty 𝔄) ≠ 0` (the only
+  checks that open a guard are those of shared references to `Freeze` pointees, which
+  `mty_nsafe` counts), with the premise `mty_nsafe (ty_mty ty) = 0 ∨ lctx_lft_alive E L
+  (ty_lft ty)` on `type_udrop_move_instr` (printed; `drop_box.v` discharges the left
+  disjunct by computation for `box_ty`).
+- (L2) as (L1) for the copy rules; `type_udrop_move_instr` keeps no premise but is stated
+  only for `ty` with `mty_nsafe (ty_mty ty) = 0` (printed premise) and a separate rule with
+  the liveness premise for the other types.
+- (L3) the premise on all three rules, and `drop_box.v` moves the box out with a dedicated
+  rule for boxes (internal or printed).
+Recommendation: (L1).
 
 ### Checkpoint C: eighth session (2026-12-21): decisions 9 and 10 done; open decision (structs of a generic product type)
 

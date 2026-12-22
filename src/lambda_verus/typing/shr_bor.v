@@ -71,6 +71,12 @@ Section shr_ty.
     iIntros (?) "G". by iApply (vbytes_grd_later_mono with "G").
   Qed.
 
+  (** The pointer type of [at_locₛ 𝔄] is a shared reference, or a pointer type that is not
+      checked. *)
+  Lemma at_loc_pt_cases 𝔄 pi :
+    at_loc_pt 𝔄 pi = PTRef Immutable pi ∨ ∀ σ l m, check_ptr σ (at_loc_pt 𝔄 pi) l m.
+  Proof. destruct 𝔄; first [by left|by right]. Qed.
+
   Program Definition shr_ty {𝔄} (κ: lft) (ty: type 𝔄) : type (at_locₛ 𝔄) :=
     @ty_of_st _ _ ((at_locₛ 𝔄)) ({|
     st_lfts := κ :: ty.(ty_lfts);
@@ -108,6 +114,31 @@ Section shr_ty.
     iNext. iIntros "#Rκ _". iApply proph_grd_mono; [|by iApply "GP"]. lia.
   Qed.
   Next Obligation. solve_vt_nil. Qed.
+  (* The check of the pointer: for a [Freeze] referent, the guard of its bytes is opened (with
+     the [S g] credits), and its bytes are live. *)
+  Next Obligation.
+    intros 𝔄 κ ty E [l x] [|d] g tid G σ v ? Hv; iIntros "#LFT #Gκ G £ σ #Own";
+      [by iDestruct "Own" as "[]"|].
+    iDestruct "Own" as "(%Hvv & Vp & Pt & _)".
+    apply syn_val_at_loc_gen in Hv as (-> & _ & _). cbn [fst snd] in *.
+    change (syn_mty (at_locₛ 𝔄)) with (MPtr (at_loc_pt 𝔄 (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄)))).
+    rewrite check_value_ptr_value.
+    destruct (at_loc_pt_cases 𝔄 (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄)))
+      as [Hpt|Htr]; [|iFrame; iPureIntro; apply Htr]. rewrite Hpt /=.
+    iAssert (|={E}=> ⌜syn_freeze 𝔄 = true →
+      ∀ i : Z, (0 ≤ i < Z.of_nat (ty_vsize ty x))%Z → loc_alive σ (l +ₗ i)⌝ ∗ G ∗ heap_ctx σ)%I
+      with "[G £ σ]" as ">(%Ha & G & σ)".
+    { destruct (syn_freeze 𝔄) eqn:Hf; [|by iFrame]. iDestruct "Pt" as "[_ [%fbs Pt]]".
+      iDestruct (guards_transitive with "Gκ []") as "Gκ'"; [iApply llftl_intersect_incl_l|].
+      iDestruct (guards_transitive_right with "Gκ' Pt") as "GP".
+      iMod (guards_open_later with "GP G") as "Op"; [solve_ndisj|].
+      rewrite Nat.mul_1_l. replace (S g) with (g + 1) by lia.
+      iMod (lc_fupd_elim_laterN with "£ Op") as ">[Frz Close]".
+      iDestruct (vbytes_frz_alive with "σ Frz") as %Ha; [by rewrite Hf|].
+      iMod ("Close" with "Frz") as "$". by iFrame. }
+    iDestruct (check_safe_ptr_intro ty σ (syn_freeze 𝔄) with "σ Vp") as %?; [done|done|].
+    by iFrame.
+  Qed.
 
   Global Instance shr_ty_ne {𝔄} κ : NonExpansive (@shr_ty 𝔄 κ).
   Proof.
