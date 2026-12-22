@@ -242,9 +242,10 @@ Section traits.
   Next Obligation. done. Qed.
   (* The vtable pointer points to the vtable it owns. *)
   Next Obligation.
-    intros 𝔐 Tr ℭ ty vw [l []] tid σ v Hv. iIntros "[(%ps & Hvt & _) _] σ".
+    intros 𝔐 Tr ℭ ty vw [l []] tid σ fv v' Hfv Hag. iIntros "[(%ps & Hvt & _) _] σ".
+    destruct (syn_fval_agree_nocell _ _ _ Hfv Hag ltac:(done)) as (v & Hv & Hcv).
     apply syn_val_vt_ptr in Hv as [-> _].
-    iDestruct (heap_vt_lookup with "σ Hvt") as %Hl. iPureIntro. simpl. by rewrite Hl.
+    iDestruct (heap_vt_lookup with "σ Hvt") as %Hl. iPureIntro. apply Hcv. simpl. by rewrite Hl.
   Qed.
 
   Global Instance vt_ptr_copy {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) vw : Copy (vt_ptr_ty Tr ty vw).

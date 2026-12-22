@@ -148,7 +148,7 @@ Section pcell_slice.
       iDestruct (vptr_ok_aligned (pcell_ty (syn_wlm (arrayₛ n 𝔄))) with "Vp") as %Ha.
       iApply (vptr_ok_intro (pcell_ty (syn_wlm (sliceₛ 𝔄)))); [by rewrite Hvm|].
       iDestruct pcell_vt_own_slice as "[_ H]". by iApply "H".
-    - iNext. iSplit; [|by rewrite pcell_vt_own_slice]. iExists γ'. iSplit.
+    - iNext. iSplit; [|rewrite pcell_vt_own_slice; iSplit; [done|iPureIntro; first [apply lm_erased_syn_wlm|apply lm_erased_cell_meta]]]. iExists γ'. iSplit.
       { change (@syn_vmty (pcellₛ (syn_wlm (sliceₛ 𝔄))) g) with
           (ty_vmty (pcell_ty (syn_wlm (sliceₛ 𝔄))) g). by rewrite Hvm. }
       iPureIntro. intros Hs'. by destruct (pcell_slice_lm_unsized 𝔄).
@@ -196,12 +196,12 @@ Section pcell_slice.
       { iDestruct "Shr" as (d0 g0 Hle) "Shr". iExists d0, g0. iSplit; [done|].
         iApply (guards_weaken_rhs_wand with "Shr"). iIntros "!> #H0".
         iDestruct "H0" as "[(%γ0 & Hp0 & _) _]". iSplit.
-        + iSplit; [|by rewrite pcell_vt_own_slice].
+        + iSplit; [|rewrite pcell_vt_own_slice; iSplit; [done|iPureIntro; first [apply lm_erased_syn_wlm|apply lm_erased_cell_meta]]].
           iExists γ0. iSplit; [|iPureIntro; intros ?; by destruct (pcell_slice_lm_unsized 𝔄)].
           change (@syn_vmty (pcellₛ (syn_wlm (sliceₛ 𝔄))) g) with
             (ty_vmty (pcell_ty (syn_wlm (sliceₛ 𝔄))) g). by rewrite Hvm.
-        + iIntros "_". iSplit; [iExists γ0; by iFrame "Hp0"|by rewrite pcell_vt_own_sized]. }
-      iNext. iSplit; [|by rewrite pcell_vt_own_slice].
+        + iIntros "_". iSplit; [iExists γ0; by iFrame "Hp0"|]. iDestruct "Pers" as "(_ & $ & $)". }
+      iNext. iSplit; [|rewrite pcell_vt_own_slice; iSplit; [done|iPureIntro; first [apply lm_erased_syn_wlm|apply lm_erased_cell_meta]]].
       iExists γ. iSplit; [|iPureIntro; intros ?; by destruct (pcell_slice_lm_unsized 𝔄)].
       change (@syn_vmty (pcellₛ (syn_wlm (sliceₛ 𝔄))) g) with
         (ty_vmty (pcell_ty (syn_wlm (sliceₛ 𝔄))) g). by rewrite Hvm.

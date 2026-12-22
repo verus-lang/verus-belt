@@ -184,6 +184,64 @@ Proof.
   - f_equal. by apply IH.
 Qed.
 
+(** The MiniRust value [v] agrees with the fancy value [fv] at [m] outside the cells of [fv]:
+    a cell agrees with any value, a tuple field by field, a variant by its tag and its
+    payload, a union with any value; any other fancy value is that of [v]. *)
+Fixpoint fv_agree (m : mty) (fv : FValue) (v : Value) {struct m} : Prop :=
+  match fv with
+  | FVCell _ => True
+  | _ =>
+    match m, fv, v with
+    | MTuple fs _ _, FVTuple fvs, VTuple vs =>
+        length fvs = length vs ∧
+        (fix go fs fvs vs := match fs, fvs, vs with
+          | (_, f) :: fs, fv :: fvs, w :: vs => fv_agree f fv w ∧ go fs fvs vs
+          | _, _, _ => True end) fs fvs vs
+    | MEnum vars _ _ _, FVVariant t fw, VVariant t' w =>
+        t = t' ∧
+        (fix go vars i := match vars, i with
+          | (vm, _, _) :: _, O => fv_agree vm fw w
+          | _ :: vars, S i => go vars i
+          | [], _ => True end) vars (Z.to_nat t)
+    | MUnion _ _ _ _, _, _ => True
+    | _, _, _ => fv = fv_lift v
+    end
+  end.
+
+Lemma fv_agree_tuple fs sz al fvs vs :
+  fv_agree (MTuple fs sz al) (FVTuple fvs) (VTuple vs) ↔
+    length fvs = length vs ∧
+    ∀ i o f fv w, fs !! i = Some (o, f) → fvs !! i = Some fv → vs !! i = Some w →
+      fv_agree f fv w.
+Proof.
+  simpl. apply and_iff_compat_l. revert fvs vs.
+  induction fs as [|[o f] fs IH]; intros [|fv fvs] [|w vs]; simpl; try naive_solver.
+  rewrite IH. split.
+  - intros [Hw Hr] [|i] o' f' fv' w' Hf Hfv Hv; simplify_eq/=; [done|]. by eapply Hr.
+  - intros H. split; [by apply (H 0%nat o f fv w)|]. intros i o' f' fv' w' ???.
+    by apply (H (S i) o' f' fv' w').
+Qed.
+
+Lemma fv_agree_enum vars d sz al t fw t' w :
+  fv_agree (MEnum vars d sz al) (FVVariant t fw) (VVariant t' w) ↔
+    t = t' ∧ match vars !! Z.to_nat t with Some (vm, _, _) => fv_agree vm fw w | None => True end.
+Proof.
+  simpl. apply and_iff_compat_l. generalize (Z.to_nat t) as i.
+  induction vars as [|[[vm o] tg] vars IH]; intros [|i]; simpl; [done..|]. apply IH.
+Qed.
+
+(** A value agrees with its own fancy value. *)
+Lemma fv_agree_refl m v : fv_agree m (fv_lift v) v.
+Proof.
+  revert v. induction m as [it| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind';
+    intros v; destruct v as [| | | |vs|t w|]; simpl; try done.
+  - split; [by rewrite length_map|]. clear sz al. revert vs.
+    induction IH as [|[o f] fs Hf _ IHfs]; intros [|w vs]; simpl; try done. split; [apply Hf|].
+    apply IHfs.
+  - split; [done|]. clear d sz al. generalize (Z.to_nat t) as i.
+    induction IH as [|[[vm o] tg] vars Hv _ IHv]; intros [|i]; simpl; [done..|apply Hv|apply IHv].
+Qed.
+
 (** The chunks of a list of (fancy) bytes: the slices at the chunk ranges. For plain bytes
     this is MiniRust's [union_chunks] ([fchunks_plain]). *)
 Definition fchunks {A} (chs : list (nat * nat)) (bs : list A) : list (list A) :=
@@ -1090,6 +1148,39 @@ Section frepr_more.
     intros Hl. rewrite -{1}(fb_mix_plain b1 b1) // -{1}(fb_mix_plain b2 b2) //.
     rewrite -fb_mix_app; [|done]. rewrite -fb_mix_app; [|by rewrite length_fmap].
     apply fb_mix_lookup_inr.
+  Qed.
+
+  (** Bytes that keep the plain bytes of represented fancy bytes decode to a value that
+      agrees with the fancy value (e.g. the bytes of a typed move, after its cells have been
+      moved out). *)
+  Lemma frepr_fv_agree R m fbs fv bs v :
+    frepr R m fbs fv → (∀ i b, fbs !! i = Some (inr b) → bs !! i = Some b) →
+    decode_value m bs = Some v → fv_agree m fv v.
+  Proof.
+    intros Hrep. revert bs v.
+    induction Hrep as [m g cs Hg|m bs0 v0 Hdec|fs sz al fbs fvs Hlen Hlenf Hfs IH Hpad
+      |vars d sz al fbs t vm o tg w Hlen Hdc Ht0 Hvm Hw IH Hpad Hrp
+      |fs chs sz al fbs ces ufs]; intros bs v Hag Hd.
+    - by destruct m.
+    - have Hbs : bs = bs0.
+      { apply list_eq. intros i. destruct (bs0 !! i) as [b|] eqn:Hb.
+        - apply Hag. by rewrite list_lookup_fmap Hb.
+        - apply lookup_ge_None in Hb. apply lookup_ge_None.
+          rewrite (decode_value_length _ _ _ Hd) -(decode_value_length _ _ _ Hdec). lia. }
+      subst bs. rewrite Hdec in Hd. injection Hd as <-. apply fv_agree_refl.
+    - move: Hd. rewrite decode_value_tuple. case_decide as Hlb; [|done].
+      intros (vs & Hvs & ->)%fmap_Some_1. apply mapM_Some in Hvs.
+      apply fv_agree_tuple. split.
+      { rewrite Hlenf. by eapply Forall2_length. }
+      intros i o f fv w Hf Hfv Hw. eapply (IH i (o, f) fv Hf Hfv (list_slice o (mty_size f) bs)).
+      + intros j b. cbn [fst snd]. rewrite !lookup_list_slice. case_decide; [apply Hag|done].
+      + by destruct (Forall2_lookup_l _ _ _ _ _ Hvs Hf) as (w' & Hw' & Hd'); simplify_eq.
+    - move: Hd. rewrite decode_value_enum. case_decide as Hlb; [|done].
+      rewrite -(decode_discr_plain_eq d fbs bs) //; [|lia]. rewrite Hdc /=.
+      rewrite decide_True //. rewrite Hvm /=. intros (w' & Hw' & ->)%fmap_Some_1.
+      apply (proj2 (fv_agree_enum vars d sz al t w t w')). split; [done|]. rewrite Hvm. eapply (IH (list_slice o (mty_size vm) bs)); [|done].
+      intros j b. rewrite !lookup_list_slice. case_decide; [apply Hag|done].
+    - done.
   Qed.
 End frepr_more.
 

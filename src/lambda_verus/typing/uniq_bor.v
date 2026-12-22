@@ -279,9 +279,11 @@ Section uniq_ty.
   Next Obligation. solve_vt_nil. Qed.
   (* The check of a mutable reference does not read its referent ([check_ptr]). *)
   Next Obligation.
-    intros 𝔄 κ ty E [[[[[l x0] ξi] d'] g'] idx] d g tid G σ v ? Hv. iIntros "_ _ $ σ Own".
+    intros 𝔄 κ ty E [[[[[l x0] ξi] d'] g'] idx] d g tid G σ fv v' ? Hfv Hag.
+    iIntros "_ _ $ σ Own".
+    destruct (syn_fval_agree_nocell _ _ _ Hfv Hag ltac:(done)) as (v & Hv & Hcv).
     iAssert ⌜check_value σ (syn_mty (uniq_borₛ 𝔄)) v⌝%I as %?;
-      [|iFrame; by iApply laterN_except_0_pure_intro].
+      [|iFrame; iApply laterN_except_0_pure_intro; by apply Hcv].
     iDestruct "Own" as "(_ & %Hvv & Vp & _)".
     simpl in Hv. apply ptr_val_Some in Hv as ->.
     change (syn_mty (uniq_borₛ 𝔄)) with (MPtr (PTRef Mutable (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄)))).

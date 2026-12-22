@@ -111,12 +111,14 @@ Proof.
     - done.
     - (* Both are boxes at the same location; the check of the zero-sized pointee of
          [rlistₛ 𝔄] needs only the non-null address. *)
-      intros σ [[l fbs] x] H w.
-      have -> : syn_val (sum_to_listₛ ~~$ₛ ((l, fbs), x)) =
-        syn_val (((l, fbs), x) : ~~(boxₛ (list_sumₛ 𝔄))).
+      intros σ [[l fbs] x] fv w.
+      have -> : syn_fval (sum_to_listₛ ~~$ₛ ((l, fbs), x)) =
+        syn_fval (((l, fbs), x) : ~~(boxₛ (list_sumₛ 𝔄))).
       { by destruct x as [[]|[[elem [[[loc lb] xl] []]]|[]]]. }
-      intros Hw. specialize (H w Hw). move: Hw H. rewrite /= /ptr_val. case_decide; [|done].
-      intros [= <-] (sz & al & _ & Hl & _). exists 0%nat, 1%nat.
+      intros Hfv Hag. exists fv, w. split; [done|]. split; [done|].
+      move: Hfv Hag. rewrite /= /ptr_val. case_decide; [|done].
+      intros [= <-] Hag. apply (fv_lift_inj (VPtr l) w) in Hag as <-.
+      intros (sz & al & _ & Hl & _). exists 0%nat, 1%nat.
       split; [done|]. split; [done|]. split; [apply loc_aligned_1|]. split; [done|].
       intros _. split; [apply int_in_range_isize_small; lia|]. intros i Hi. lia.
     - done.

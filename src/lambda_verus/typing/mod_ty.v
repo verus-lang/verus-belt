@@ -39,19 +39,14 @@ Section mod_ty.
   Qed.
 
   Next Obligation.
-    intros 𝔄 𝔅 f fⁱ ? ty E y d g tid G σ v ? Hv. iIntros "LFT Gκ G σ Own".
+    intros 𝔄 𝔅 f fⁱ ? ty E y d g tid G σ fv' w ? Hfv Hag. iIntros "LFT Gκ G σ Own".
     have Hy : f ~~$ₛ (fⁱ ~~$ₛ y) = y by rewrite semi_iso'.
-    have Hc : ∀ P : Prop, (P → ∀ w, syn_val (fⁱ ~~$ₛ y) = Some w → check_value σ (syn_mty 𝔄) w) →
-      P → check_value σ (syn_mty 𝔅) v.
-    { intros P HPw HP. rewrite -Hy in Hv. by apply (syn_iso_check σ (fⁱ ~~$ₛ y) (HPw HP)). }
-    destruct (syn_val (fⁱ ~~$ₛ y)) as [w|] eqn:Hw; last first.
-    { iFrame. iApply laterN_except_0_pure_intro.
-      apply (Hc True); [|done]. intros _ w' Hw'. rewrite ?Hw in Hw'. by simplify_eq. }
-    iMod (ty_check with "LFT [Gκ] G σ Own") as "(Hcw & $ & $ & $)"; [done|done| |].
+    rewrite -Hy in Hfv.
+    destruct (syn_iso_check σ (fⁱ ~~$ₛ y) fv' w Hfv Hag) as (fv & v & Hfv0 & Hag0 & Hc).
+    iMod (ty_check with "LFT [Gκ] G σ Own") as "(Hcw & $ & $ & $)"; [done|done|done| |].
     { iIntros (Hn). iApply "Gκ". iPureIntro.
       have Hle : mty_nsafe (syn_mty 𝔄) ≤ mty_nsafe (syn_mty 𝔅) by eapply syn_iso_nsafe. lia. }
-    iModIntro. iApply (laterN_except_0_pure_mono with "Hcw"). intros Hcw.
-    apply (Hc True); [|done]. intros _ w' Hw'. rewrite ?Hw in Hw'. by simplify_eq.
+    iModIntro. by iApply (laterN_except_0_pure_mono with "Hcw").
   Qed.
 
   Global Instance mod_ty_ne {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) (fⁱ: 𝔅 →ₛ 𝔄) `{!Isoₛ f fⁱ} : NonExpansive (mod_ty f fⁱ).

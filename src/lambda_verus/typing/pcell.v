@@ -64,6 +64,16 @@ Section pcell.
   Lemma gcont_erase_eq l m m' fv : mty_erase m = mty_erase m' → gcont l m fv ⊣⊢ gcont l m' fv.
   Proof. intros H. by rewrite -(gcont_erase l m) H gcont_erase. Qed.
 
+  (** The metadata of a cell has an erased MiniRust type (no safe pointers, [mty_erase]): a
+      typed load of a cell checks nothing of its contents. *)
+  Definition lm_erased (lm: layout_meta) : Prop := mty_erase (lm_mty lm) = lm_mty lm.
+
+  Lemma lm_erased_cell_meta lm : lm_erased (cell_meta lm).
+  Proof. by rewrite /lm_erased lm_mty_cell_meta mty_erase_idem. Qed.
+
+  Lemma lm_erased_syn_wlm 𝔄 : lm_erased (proj1_sig (syn_wlm 𝔄)).
+  Proof. rewrite syn_wlm_meta. apply lm_erased_cell_meta. Qed.
+
   (** The cell of contents of (cell) metadata [lm]: its id [g] is registered at the
       value-dependent MiniRust type of the contents ([syn_vmty g], i.e. [lm_vmty (`lm)] at the
       metadata [syn_pmeta g] encoded in [g]); the id of a sized cell encodes the number of
@@ -73,7 +83,8 @@ Section pcell.
     @ty_of_st _ _ (pcellₛ lm) ({|
       st_lfts := []; st_E := [];
       st_gho g _ _ _ := (∃ γ, gcell_pers g γ (@syn_vmty (pcellₛ lm) g) ∗
-        ⌜lm_sized (`lm) → pcell_slice_len g = mty_nfields (lm_mty (`lm))⌝) ∗ syn_vt_own g;
+        ⌜lm_sized (`lm) → pcell_slice_len g = mty_nfields (lm_mty (`lm))⌝) ∗ syn_vt_own g ∗
+        ⌜lm_erased (`lm)⌝;
     |}%I : simple_type (pcellₛ lm)).
   Solve Obligations with
     (try (move=> *; apply _)); (try (move=> *; by iIntros "$")); (try (move=> * ? Hin; by apply elem_of_nil in Hin)).
@@ -81,8 +92,11 @@ Section pcell.
     intros. iIntros "_ _ _". iApply bi.laterN_intro. iIntros "_ _".
     iApply proph_grd_nil. by apply syn_indep_nil.
   Qed.
-  Next Obligation. intros. by iIntros "[_ $]". Qed.
-  Next Obligation. solve_ty_check_triv. Qed.
+  Next Obligation. intros. by iIntros "(_ & $ & _)". Qed.
+  Next Obligation.
+    intros lm E x d g tid G σ fv v ? Hfv Hag. iIntros "_ _ $ $ (_ & _ & %He) !>".
+    iApply laterN_except_0_pure_intro. rewrite /syn_mty /= -He. apply check_value_erase.
+  Qed.
 
   Lemma pcell_vt_own_pmeta (lm: wf_lm) (g: ~~(pcellₛ lm)) : syn_vt_own g ⊣⊢ pm_vt_own (syn_pmeta g).
   Proof. done. Qed.
@@ -115,12 +129,14 @@ Section pcell.
 
   Lemma pcell_ty_own lm g d d' tid :
     (pcell_ty lm).(ty_gho_own) g d d' tid ⊣⊢ (∃ γ, gcell_pers g γ (ty_vmty (pcell_ty lm) g) ∗
-      ⌜lm_sized (`lm) → pcell_slice_len g = mty_nfields (lm_mty (`lm))⌝) ∗ syn_vt_own g.
+      ⌜lm_sized (`lm) → pcell_slice_len g = mty_nfields (lm_mty (`lm))⌝) ∗ syn_vt_own g ∗
+      ⌜lm_erased (`lm)⌝.
   Proof. done. Qed.
 
   Lemma pcell_ty_pers lm g d d' tid :
     (pcell_ty lm).(ty_gho_pers) g d d' tid ⊣⊢ (∃ γ, gcell_pers g γ (ty_vmty (pcell_ty lm) g) ∗
-      ⌜lm_sized (`lm) → pcell_slice_len g = mty_nfields (lm_mty (`lm))⌝) ∗ syn_vt_own g.
+      ⌜lm_sized (`lm) → pcell_slice_len g = mty_nfields (lm_mty (`lm))⌝) ∗ syn_vt_own g ∗
+      ⌜lm_erased (`lm)⌝.
   Proof. done. Qed.
 
   (** The bytes of a cell are its contents at [FVCell g]: the move right of the instance. *)
@@ -582,7 +598,7 @@ Section pcell_rules.
         iFrame "Free". iSplit; [done|]. by rewrite (pcell_vptr_ok ty l g x Hpm).
       + iNext. rewrite pcell_ty_own. iSplit; last first.
         { iDestruct (syn_vt_own_pmeta with "Vx") as "V'".
-          rewrite pcell_vt_own_pmeta Hpm. iExact "V'". }
+          rewrite pcell_vt_own_pmeta Hpm. iFrame "V'". iPureIntro. apply lm_erased_syn_wlm. }
         iExists γ. rewrite /gcell_pers Hvm. iFrame "Hreg GI". iSplit; [done|].
         iPureIntro. by apply (cell_id_sized g x Hid).
     - rewrite tctx_val_val. iExists (S d). iSplit; [done|]. iFrame "⧖".
@@ -699,7 +715,7 @@ Section pcell_rules.
         pcell_pair_align. done.
     - iNext. simpl.
       iSplitR; [iSplit; [iExists γ; rewrite -pcell_ty_vmty (pcell_vmty_sized ty) /gcell_pers mty_erase_idem; iFrame "Hreg GI";
-        iSplit; [done|]; iPureIntro; by apply (cell_id_sized g x Hid)|by rewrite pcell_vt_own_sized]|].
+        iSplit; [done|]; iPureIntro; by apply (cell_id_sized g x Hid)|rewrite pcell_vt_own_sized; iSplit; [done|iPureIntro; apply lm_erased_syn_wlm]]|].
       iSplitL; [|done].
       iSplitL "B"; [rewrite cell_own_sized; iExists γ, fv; by iFrame "Hreg GI B"|]. done.
   Qed.
@@ -887,14 +903,14 @@ Section pcell_atomics.
   Proof. done. Qed.
 
   Lemma type_pcell_load_sc_instr {𝔄} κ (ty: type 𝔄) p q E L I :
-    Copy ty → lctx_lft_alive E L κ →
+    Copy ty → lctx_lft_alive E L κ → lctx_lft_alive E L (ty_lft ty) →
     typed_instr E L I
       +[p ◁ᵥ &shr{κ} (pcell_ty (syn_wlm 𝔄)); q ◁ᵥ &shr{κ} (cell_points_to_ty ty)]
       (Load ScOrd (ty_mty ty) p)
       (λ v, +[v ◁ᵥ ty]) (λ post '-[(_, g); (_, (g', x))], λ mask π, g = g' ∧ post -[x] mask π).
   Proof.
     intros Hcopy0. assert (NoCell 𝔄) by exact (copy_nocell ty). revert Hcopy0.
-    iIntros (? Alv tid post mask iκs [[l g] [[l' [g' x]] []]])
+    iIntros (? Alv Alvty tid post mask iκs [[l g] [[l' [g' x]] []]])
       "#LFT #LCNT #TIME #PROPH _ #E L $ (p & q & _) #Obs".
     iMod (proph_obs_sat with "PROPH Obs") as "(% & <- & _)"; [done|].
     iDestruct (tctx_val_elim with "q") as (vq Hq wq dq [-> Hwq]) "[#⧖q #Own']".
@@ -1041,7 +1057,7 @@ Section pcell_atomics.
   Qed.
 
   Lemma type_pcell_mcas_instr {𝔄} `{!NoCell 𝔄} κ (ty: type 𝔄) p q r1 r2 E L I :
-    lctx_lft_alive E L κ →
+    lctx_lft_alive E L κ → lctx_lft_alive E L (ty_lft ty) →
     typed_instr E L I
       +[p ◁ᵥ &shr{κ} (pcell_ty (syn_wlm 𝔄)); q ◁ᵥ &uniq{κ} (cell_points_to_ty ty);
         r1 ◁ᵥ ty; r2 ◁ᵥ ty]
@@ -1052,7 +1068,7 @@ Section pcell_atomics.
         then uniq_bor_future bor π = (g, vπ y2 π) → post -[true] mask π
         else uniq_bor_future bor π = (g, vπ x π) → post -[false] mask π).
   Proof.
-    iIntros (Alv tid post mask iκs [[l g] [[[[[[l' [g' x]] ξi] di] gi] ξidx] [y1 [y2 []]]]])
+    iIntros (Alv Alvty tid post mask iκs [[l g] [[[[[[l' [g' x]] ξi] di] gi] ξidx] [y1 [y2 []]]]])
       "#LFT #LCNT #TIME #PROPH #UNIQ #E L $ (p & q & r1 & r2 & _) #Obs".
     iMod (proph_obs_sat with "PROPH Obs") as "(% & <- & _)"; [done|].
     iDestruct (Alv with "LCNT L E") as "#Alv".

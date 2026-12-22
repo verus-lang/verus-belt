@@ -26,6 +26,24 @@ Section sum.
 
   (** The check of a variant of an enum: that of its payload, whose references reading their
       referent ([mty_nsafe]) are no more than those of the enum. *)
+  (** A value that agrees with a variant at the type of an enum passes the check, or is the
+      variant of a value that agrees with the payload. *)
+  Lemma enum_mty_variant_agree σ EL 𝔄l (i: fin (length 𝔄l)) fw v :
+    fv_agree (syn_mty (enumₛ EL 𝔄l)) (FVVariant (Z.of_nat (fin_to_nat i)) fw) v →
+    check_value σ (syn_mty (enumₛ EL 𝔄l)) v ∨
+    ∃ w, v = VVariant (Z.of_nat (fin_to_nat i)) w ∧ fv_agree (syn_mty (𝔄l !!ₗ i)) fw w.
+  Proof.
+    rewrite /syn_mty. cbn [syn_meta]. rewrite /enum_meta. cbn [lm_mty sm_mty].
+    rewrite /enum_mty /el_mty.
+    destruct v as [| | | | |t w|]; intros Hag; try (by left).
+    apply (proj1 (fv_agree_enum _ _ _ _ _ _ _ _)) in Hag as [<- Hag]. move: Hag.
+    rewrite check_value_enum Nat2Z.id.
+    destruct (zip_with _ _ _ !! fin_to_nat i) as [[[vm o] tg]|] eqn:Hz; [|by left].
+    intros Hag. right. exists w. split; [done|]. move: Hag (Hz).
+    rewrite lookup_zip_with list_lookup_fmap llookup_lookup /=.
+    destruct (el_vars _ !! fin_to_nat i) as [p|]; [|done]. by intros ? [= <- _ _].
+  Qed.
+
   Lemma enum_mty_variant σ EL 𝔄l (i: fin (length 𝔄l)) w :
     check_value σ (syn_mty (enumₛ EL 𝔄l)) (VVariant (Z.of_nat (fin_to_nat i)) w) ∨
     (mty_nsafe (syn_mty (𝔄l !!ₗ i)) ≤ mty_nsafe (syn_mty (enumₛ EL 𝔄l)))%nat ∧
@@ -132,14 +150,16 @@ Section sum.
   Qed.
   Next Obligation. solve_vt_nil. Qed.
   Next Obligation.
-    intros 𝔄l EL tyl E x d g tid G σ v ? Hv. iIntros "#LFT #Gκ G σ Own".
+    intros 𝔄l EL tyl E x d g tid G σ fv v ? Hfv Hag. iIntros "#LFT #Gκ G σ Own".
     destruct (to_xsum x) as [i x0] eqn:Hx.
     have Hx' : x = pinj i x0 by rewrite -(semi_iso' to_xsum of_xsum x) Hx.
-    subst x. rewrite /= psum_map1_pinj to_xsum_pinj in Hv.
-    destruct (syn_val x0) as [w|] eqn:Hw; simpl in Hv; simplify_eq.
+    subst x. rewrite /= psum_map1_pinj to_xsum_pinj in Hfv.
+    destruct (syn_fval x0) as [fw|] eqn:Hw; simpl in Hfv; simplify_eq.
+    destruct (enum_mty_variant_agree σ EL 𝔄l i fw v Hag) as [Hc|(w & -> & Hagw)];
+      [iFrame; by iApply laterN_except_0_pure_intro|].
     destruct (enum_mty_variant σ EL 𝔄l i w) as [Hc|[Hle Hc]];
       [iFrame; by iApply laterN_except_0_pure_intro|].
-    iMod (ty_check with "LFT [] G σ Own") as "(Hcw & $ & $ & $)"; [done|done| |].
+    iMod (ty_check with "LFT [] G σ Own") as "(Hcw & $ & $ & $)"; [done|done|done| |].
     { iIntros (Hn). iApply (guards_transitive with "[]"); [iApply "Gκ"; iPureIntro; lia|].
       iApply lft_intersect_tyl_lfts_lookup_incl. }
     iModIntro. by iApply (laterN_except_0_pure_mono with "Hcw").

@@ -118,8 +118,11 @@ Section shr_ty.
      twice simultaneously (closed at once, without laters), and its bytes are live under the
      [g+1] laters of the guard. *)
   Next Obligation.
-    intros 𝔄 κ ty E [l x] [|d] g tid G σ v ? Hv; iIntros "#LFT #Gκ G σ #Own";
+    intros 𝔄 κ ty E [l x] [|d] g tid G σ fv v' ? Hfv Hag; iIntros "#LFT #Gκ G σ #Own";
       [by iDestruct "Own" as "[]"|].
+    destruct (syn_fval_agree_nocell _ _ _ Hfv Hag ltac:(done)) as (v & Hv & Hcv).
+    iApply (fupd_mono _ _ ((▷^(S g) ◇ ⌜check_value σ (syn_mty (at_locₛ 𝔄)) v⌝) ∗ G ∗ heap_ctx σ)%I).
+    { iIntros "(H & $ & $)". iApply (laterN_except_0_pure_mono with "H"). apply Hcv. }
     iDestruct "Own" as "(%Hvv & Vp & Pt & _)".
     apply syn_val_at_loc_gen in Hv as (-> & _ & _). cbn [fst snd] in *.
     change (syn_mty (at_locₛ 𝔄)) with (MPtr (at_loc_pt 𝔄 (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄)))).

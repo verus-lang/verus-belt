@@ -1245,9 +1245,10 @@ Section own_ty_def.
   Qed.
   Next Obligation. solve_vt_nil. Qed.
   Next Obligation.
-    intros 𝔄 n ty E [[l fbs] x] [|d] g tid G σ v ? Hv; iIntros "_ _ $ σ Own"; [done|].
+    intros 𝔄 n ty E [[l fbs] x] [|d] g tid G σ fv v' ? Hfv Hag; iIntros "_ _ $ σ Own"; [done|].
+    destruct (syn_fval_agree_nocell _ _ _ Hfv Hag ltac:(done)) as (v & Hv & Hcv).
     iAssert ⌜check_value σ (syn_mty (boxₛ 𝔄)) v⌝%I as %?;
-      [|iFrame; by iApply laterN_except_0_pure_intro].
+      [|iFrame; iApply laterN_except_0_pure_intro; by apply Hcv].
     iDestruct "Own" as "(_ & (F & %Hvv & Vp) & _)".
     apply syn_val_box_gen in Hv as (-> & _ & _).
     change (syn_mty (boxₛ 𝔄)) with (MPtr (PTBox (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄)))).

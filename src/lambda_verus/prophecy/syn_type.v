@@ -3105,7 +3105,9 @@ Definition syn_bytes_pres {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) : Prop :=
     e.g. [() * 𝔄] and [𝔄]), and so do the fancy bytes, with the cells at the same offsets
     ([syn_iso_bincl]; so the sizes agree, [syn_iso_bsize_eq]). Hence a subtyping along an
     isomorphism needs no extra hypothesis ([mod_ty_in], [eqtype_unfold]). The validity check
-    of the MiniRust values ([check_value]) at [𝔄] implies that at [𝔅] ([syn_iso_check]), and
+    ([check_value]) of a MiniRust value that agrees with the fancy value of [f x] at [𝔅]
+    ([fv_agree]) follows from that of a value that agrees with the fancy value of [x] at [𝔄]
+    ([syn_iso_check]), and
     [𝔅] has at least as many references whose check reads the referent
     ([syn_iso_nsafe]), so that [mod_ty] keeps the law [ty_check] of [typing/type.v]. *)
 Class Isoₛ {𝔄 𝔅 : syn_type} (f : 𝔄 →ₛ 𝔅) (g : 𝔅 →ₛ 𝔄) := {
@@ -3115,9 +3117,10 @@ Class Isoₛ {𝔄 𝔅 : syn_type} (f : 𝔄 →ₛ 𝔅) (g : 𝔅 →ₛ 𝔄
     syn_iso_bincl : syn_bincl f ;
     (* An isomorphism keeps the trait-object metadata of a value. *)
     syn_iso_vts x : syn_vts (f ~~$ₛ x) = syn_vts x ;
-    syn_iso_check σ x :
-      (∀ v, syn_val x = Some v → check_value σ (syn_mty 𝔄) v) →
-      ∀ w, syn_val (f ~~$ₛ x) = Some w → check_value σ (syn_mty 𝔅) w ;
+    syn_iso_check σ x fv' w :
+      syn_fval (f ~~$ₛ x) = Some fv' → fv_agree (syn_mty 𝔅) fv' w →
+      ∃ fv v, syn_fval x = Some fv ∧ fv_agree (syn_mty 𝔄) fv v ∧
+        (check_value σ (syn_mty 𝔄) v → check_value σ (syn_mty 𝔅) w) ;
     syn_iso_nsafe : mty_nsafe (syn_mty 𝔄) ≤ mty_nsafe (syn_mty 𝔅) ;
 }.
 Global Existing Instance syn_iso.
@@ -3130,7 +3133,7 @@ Lemma syn_bincl_iso {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) g `{!Isoₛ f g} : syn_bin
 Proof. apply (syn_bincl_inv f g); [|apply syn_iso_bincl]. intros y. destruct Isoₛ0. by rewrite semi_iso'. Qed.
 
 Global Instance isoₛ_id_id {𝔄} : @Isoₛ 𝔄 𝔄 idₛ idₛ.
-Proof. split; try apply _; done. Qed.
+Proof. split; try apply _; try done. intros σ x fv w ??. by exists fv, w. Qed.
 
 Global Instance isoₛ_compose {𝔄 𝔅 ℭ} `{!@Isoₛ 𝔄 𝔅 f f'} `{!@Isoₛ 𝔅 ℭ g g'}
     : Isoₛ (g ∘ₛ f) (f' ∘ₛ g').
@@ -3140,7 +3143,10 @@ Proof.
     - intros x bs. simpl. by rewrite syn_iso_bytes0 syn_iso_bytes1.
     - by apply syn_bincl_compose.
     - intros x. simpl. by rewrite syn_iso_vts1 syn_iso_vts0.
-    - intros σ x Hx. apply (syn_iso_check1 σ (f ~~$ₛ x)). by apply syn_iso_check0.
+    - intros σ x fv'' w Hx Hw.
+      destruct (syn_iso_check1 σ (f ~~$ₛ x) fv'' w Hx Hw) as (fv' & v' & Hx' & Hv' & Hc').
+      destruct (syn_iso_check0 σ x fv' v' Hx' Hv') as (fv & v & ? & ? & Hc).
+      exists fv, v. naive_solver.
     - by etrans.
 Qed.
 

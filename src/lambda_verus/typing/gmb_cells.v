@@ -680,11 +680,12 @@ Section gcells_api.
   Proof. by iIntros "[_ [% _]]". Qed.
 
   (** The deep opening, with the registry: it moves all the cells of [fv] (and the cells
-      nested in them); the location [l] then holds plain bytes that decode at [m]. *)
+      nested in them); the location [l] then holds plain bytes that decode at [m], to a value
+      that agrees with [fv] outside its cells ([fv_agree]). *)
   Lemma gcont_open E l m fv :
     lazyE ∪ ↑gcellsN ⊆ E → mty_wf m →
     gcells_ctx -∗ £ 1 -∗ gcont l m fv ={E}=∗
-      ∃ bs v, l ↦b bs ∗ ⌜decode_value m bs = Some v⌝ ∗ gtransit m fv v.
+      ∃ bs v, l ↦b bs ∗ ⌜decode_value m bs = Some v⌝ ∗ ⌜fv_agree m fv v⌝ ∗ gtransit m fv v.
   Proof.
     iIntros (HE Hwf) "#GC Lc C".
     iDestruct "C" as (R fbs) "(Hfb & [%Hrep %HR] & Hc)".
@@ -693,6 +694,7 @@ Section gcells_api.
       iDestruct (gcont_lift_bytes with "[Hfb Hc]") as (bs) "[Hbs %Hd]".
       { iExists R, fbs. by iFrame. }
       iModIntro. iExists bs, w0. iFrame "Hbs". iSplit; [done|].
+      iSplit; [iPureIntro; apply fv_agree_refl|].
       iApply gtransit_lift. by eapply decode_value_wf. }
     iDestruct "GC" as "[GCi _]".
     iInv "GCi" as (Reg) "[>Auth Ctx]" "Hcl".
@@ -700,11 +702,12 @@ Section gcells_api.
     iMod (fupd_mask_subseteq lazyE) as "Hclm".
     { have := lazyE_gcellsN. set_solver. }
     iMod (gopen_rec Reg (size Reg) R m fbs fv HR Hrep [] l Hwf with "Ctx Auth [] Hfb Hc")
-      as (bs v) "(Auth & _ & Hbs & %Hd & _ & Cl)".
+      as (bs v) "(Auth & _ & Hbs & %Hd & %Hfa & Cl)".
     { constructor. } { by intros ? ?%elem_of_nil. } { simpl. lia. } { by rewrite /gtoks. }
     iMod "Hclm" as "_". iMod ("Hcl" with "[Auth]") as "_".
     { iNext. iExists Reg. iFrame "Auth Ctx". }
-    iModIntro. iExists bs, v. iFrame "Hbs". iSplit; [done|]. iSplit.
+    iModIntro. iExists bs, v. iFrame "Hbs". iSplit; [done|].
+    iSplit; [iPureIntro; by eapply frepr_fv_agree|]. iSplit.
     { iPureIntro. split; [by eapply decode_value_wf|]. intros w0 ->. by rewrite fv_cells_lift in Hc. }
     iSplit; [iPureIntro; by eapply frepr_nodyn|].
     iIntros (l' bs' Hd') "Hbs'". iMod ("Cl" with "[//] Hbs'") as "(Hfb & Hc & %Hrep')".
@@ -1111,7 +1114,7 @@ Section gcells_wp.
     {{{ v bs, RET MLitV v; l ↦b bs ∗ ⌜decode_value m bs = Some v⌝ ∗ gtransit m fv v }}}.
   Proof.
     iIntros (HE Hwf Hal Φ) "(#GC & Lc & C) HΦ".
-    iMod (gcont_open with "GC Lc C") as (bs v) "(Hbs & %Hd & Tr)"; [done..|].
+    iMod (gcont_open with "GC Lc C") as (bs v) "(Hbs & %Hd & _ & Tr)"; [done..|].
     iApply (wp_load_na with "Hbs"); [done|done|]. iIntros "!> Hbs". iApply "HΦ". by iFrame.
   Qed.
 
@@ -1168,7 +1171,7 @@ Section gcells_wp.
     {{{ bs, RET #☠; l ↦b bs ∗ ⌜length bs = mty_size m⌝ ∗ gcont l' m fv }}}.
   Proof.
     iIntros (HE Hwf Hal Hal' Hlen Φ) "(#GC & Lc & C & Hl') HΦ".
-    iMod (gcont_open with "GC Lc C") as (bs v) "(Hbs & %Hd & Tr)"; [set_solver|done|].
+    iMod (gcont_open with "GC Lc C") as (bs v) "(Hbs & %Hd & _ & Tr)"; [set_solver|done|].
     iApply wp_fupd.
     iApply (wp_memcopy with "[$Hl' $Hbs]"); [set_solver|done|done|done|by eapply decode_value_length|].
     iIntros "!> [Hl' Hbs]".

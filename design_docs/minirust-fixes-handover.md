@@ -8,7 +8,7 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
 |---|---|
 | A: `MPtr (pt : ptr_type)`, wide pointers as pointer values (no tuples), every pointer at a raw pointer type | done (clean `make -j16 vos`/`vok`) |
 | B: the per-type pointer types (`PTRef`, `PTBox`, `PTFnPtr`, `PTVTablePtr`, `PTRaw`), `syn_inhabited`, the erasure in cells and uninitialized memory | done (clean `make -j16`, `vos`, `vok`; see "Checkpoint B", "… second session", "… third session") |
-| C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | in progress: part 1 done (`pi_freeze`, `syn_freeze`, the block-size invariant of the heap); decisions 7–13 taken and implemented; the law `ty_check` and its proofs done (see "Checkpoint C: ninth session", "… tenth session", "… eleventh session"); not yet: the `head_step` premises, the WP lemmas, the load sites, blocked by two open decisions (values with cells at typed moves; the liveness premises of the cell load rules) |
+| C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | in progress: part 1 done (`pi_freeze`, `syn_freeze`, the block-size invariant of the heap); decisions 7–15 taken and implemented; the law `ty_check` (over fancy values) and its proofs done (see "Checkpoint C: ninth session" to "… twelfth session"); not yet: the `head_step` premises, the WP lemmas, the load sites |
 | D: the checks at `TransmuteOp` and `MemCopy` | not started |
 | closing | not started |
 
@@ -94,6 +94,51 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
    laters without consuming the bytes or `heap_ctx σ`; the facts of the fields of a struct,
    of a payload and along an iso combine under the same laters. Each load site pays `£ (S
    g)` once. Internal only; it replaces the credit part of decision 6.
+
+14. (2026-12-22, open decision 1 of "Checkpoint C: eleventh session") Option (C1). The law
+   (`ty_check`, `st_check`, `pt_check`, and the printed `gt_check`) is stated over fancy
+   values: for `syn_fval x = Some fv` and any MiniRust value `v` with `fv_agree (syn_mty 𝔄)
+   fv v`, the check of `v` (instead of `syn_val x = Some v`). `fv_agree m fv v`
+   (`lang/fvalue.v`, printed) is structural: a cell agrees with any value, a tuple field by
+   field, a variant by its tag and payload, a union with any value, any other fancy value is
+   `fv_lift v` (`fv_agree_refl`: `fv_agree m (fv_lift v) v`). A new lemma `frepr_fv_agree`
+   proves it from `frepr` for the bytes of a typed move (`gcont_open` gives it, and so
+   `wp_gcont_load_move` / `wp_bytes_own_move`). The field `syn_iso_check` of `Isoₛ` changes
+   form accordingly (approved printed change).
+15. (2026-12-22, open decision 2 of "Checkpoint C: eleventh session") Option (P1).
+   `type_pcell_load_sc_instr` and `type_pcell_mcas_instr` get the premise `lctx_lft_alive E
+   L (ty_lft ty)` (printed, approved; they have no uses in the examples).
+
+### Checkpoint C: twelfth session (2026-12-22): decisions 14 and 15 done
+
+Done (committed after a clean `make -j16 vos`/`vok`):
+- Decision 14: `fv_agree` (`lang/fvalue.v`) with `fv_agree_tuple`, `fv_agree_enum`,
+  `fv_agree_refl`, and `frepr_fv_agree` (bytes that keep the plain bytes of represented fancy
+  bytes decode to a value that agrees with the fancy value); `gcont_open` gives
+  `⌜fv_agree m fv v⌝` for the loaded value. The law fields `ty_check`, `st_check`,
+  `pt_check`, `gt_check` (`typing/type.v`) take `fv` and `v` with `syn_fval x = Some fv` and
+  `fv_agree (syn_mty 𝔄) fv v`. New internal lemmas `fv_agree_check` (a value that agrees with
+  `fv_lift w` passes the check if `w` does), `syn_fval_agree_nocell` (for a type without
+  cells, reduce to the MiniRust value); the tactic `solve_check_agree` (used by
+  `solve_ty_check_triv`, `solve_pt_check_triv`, `solve_gt_check_triv`). `syn_iso_check` of
+  `Isoₛ` is `syn_fval (f x) = Some fv' → fv_agree (syn_mty 𝔅) fv' w → ∃ fv v, syn_fval x =
+  Some fv ∧ fv_agree (syn_mty 𝔄) fv v ∧ (check_value σ (syn_mty 𝔄) v → check_value σ
+  (syn_mty 𝔅) w)` (one source value per target value, so that `mod_ty` runs the law of the
+  inner type once); proved for `isoₛ_id_id`, `isoₛ_compose`, `sum_list_isoₛ`, the iso of
+  `uninit_plus_struct`. Law proofs restated: `fields_ty_check` (`Forall3 fv_agree` over the
+  fields; new `Forall3_lookup_intro`, `fv_agree_struct_mty`), `gstruct_of`, `enum_ty` (new
+  `enum_mty_variant_agree`), `mod_ty`, `fix_ty`/`Tn'`, the pointer types (`own_ty`, `shr_ty`,
+  `uniq_ty`, `uniq_drop_ty`, `vt_ptr_ty` via `syn_fval_agree_nocell`), `uninit`, `slice_ty`.
+- `pcell_ty lm` (internal, the body is not printed): its ownership has the pure fact
+  `lm_erased (`lm)` (`mty_erase (lm_mty lm) = lm_mty lm`; `lm_erased_cell_meta`,
+  `lm_erased_syn_wlm`): the law of a cell holds for any value that agrees with `FVCell g`
+  only if the MiniRust type of the cell is erased, which holds for every cell of the
+  development (`syn_wlm 𝔄`) but not for `pcellₛ lm` with an arbitrary `lm`.
+- Decision 15: the premises on `type_pcell_load_sc_instr` and `type_pcell_mcas_instr` (not
+  used yet by the proofs).
+
+Next: the `head_step` premises, the WP lemmas and the load sites (the plan of the eleventh
+session; the helpers `ty_check_upd`/`ty_check_upd_val` build the closure from the law).
 
 ### Checkpoint C: eleventh session (2026-12-22): decision 13 done; two open decisions (values with cells at typed moves; the cell load rules)
 

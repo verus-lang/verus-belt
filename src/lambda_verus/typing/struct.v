@@ -191,11 +191,12 @@ Section struct.
     destruct x as [x0 x]. by rewrite /= IH assoc.
   Qed.
 
-  (** The MiniRust values of the fields of [x] pass the checks at the MiniRust types of the
-      fields ([ty_check] of each field). *)
-  Lemma fields_ty_check {𝔄l} (tyl: typel 𝔄l) E x d g tid G σ vs :
+  (** The MiniRust values [vs] that agree with the fancy values of the fields of [x] pass the
+      checks at the MiniRust types of the fields ([ty_check] of each field). *)
+  Lemma fields_ty_check {𝔄l} (tyl: typel 𝔄l) E x d g tid G σ fvs vs :
     ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E →
-    mapM id (plist_to_list (pmap (λ _ x0, syn_val x0) x)) = Some vs →
+    mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) x)) = Some fvs →
+    Forall3 fv_agree (syn_mty <$> 𝔄l) fvs vs →
     llft_ctx -∗
     (⌜sum_list ((λ 𝔄, mty_nsafe (syn_mty 𝔄)) <$> 𝔄l) ≠ 0⌝ →
       G &&{↑NllftG}&&> @[ty_lft (fields_ty tyl)]) -∗ G -∗
@@ -203,20 +204,22 @@ Section struct.
       (▷^(S g) ◇ ⌜Forall2 (check_value σ) (syn_mty <$> 𝔄l) vs⌝) ∗ G ∗ heap_ctx σ ∗
       (fields_ty tyl).(ty_gho_own) x d g tid.
   Proof.
-    iIntros (?). iInduction tyl as [|𝔄 𝔄l ty tyl] "IH" forall (x vs);
-      iIntros (Hvs) "#LFT #Gκ G σ Own".
-    { destruct x. inversion Hvs; subst. iFrame. iApply laterN_except_0_pure_intro. constructor. }
-    destruct x as [x0 x]. simpl in Hvs.
-    destruct (syn_val x0) as [v0|] eqn:H0; [|done]. simpl in Hvs.
-    destruct (mapM id _) as [vs'|] eqn:Hr; [|done]. simplify_eq/=.
+    iIntros (?). iInduction tyl as [|𝔄 𝔄l ty tyl] "IH" forall (x fvs vs);
+      iIntros (Hfvs Hag) "#LFT #Gκ G σ Own".
+    { destruct x. inversion Hfvs; subst. inversion Hag; subst. iFrame.
+      iApply laterN_except_0_pure_intro. constructor. }
+    destruct x as [x0 x]. simpl in Hfvs.
+    destruct (syn_fval x0) as [fv0|] eqn:H0; [|done]. simpl in Hfvs.
+    destruct (mapM id _) as [fvs'|] eqn:Hr; [|done]. simplify_eq/=.
+    inversion Hag as [|? ? v0 ? ? vs' Hag0 Hag']; subst. injection Hfvs as <- <-.
     iDestruct "Own" as "[O0 O]". rewrite lft_intersect_list_app.
-    iMod (ty_check with "LFT [] G σ O0") as "(Hc0 & G & σ & O0)"; [done|done|..].
+    iMod (ty_check with "LFT [] G σ O0") as "(Hc0 & G & σ & O0)"; [done|done|done|..].
     { iIntros (Hn). iApply (guards_transitive with "[]"); [iApply "Gκ"; iPureIntro; simpl; lia|].
       iApply llftl_intersect_incl_l. }
-    iMod ("IH" with "[//] LFT [] G σ O") as "(Hc & $ & $ & O)".
+    iMod ("IH" with "[//] [//] LFT [] G σ O") as "(Hc & $ & $ & O)".
     { iIntros (Hn). iApply (guards_transitive with "[]"); [iApply "Gκ"; iPureIntro; simpl in *; lia|].
       iApply llftl_intersect_incl_r. }
-    inversion Hvs; subst. iModIntro. iFrame "O0 O".
+    iModIntro. iFrame "O0 O".
     iDestruct (laterN_except_0_pure_sep with "Hc0 Hc") as "Hc".
     iApply (laterN_except_0_pure_mono with "Hc"). intros []. by constructor.
   Qed.
@@ -240,6 +243,33 @@ Section struct.
     intros Hc. rewrite /struct_mty /sl_mty check_value_tuple. intros i o f w Hf Hw.
     apply lookup_zip_with_Some in Hf as (o' & f' & [= <- <-] & _ & Hf).
     by eapply Forall2_lookup_lr.
+  Qed.
+
+  Lemma Forall3_lookup_intro {A B C} (P : A → B → C → Prop) l k k' :
+    length l = length k → length k = length k' →
+    (∀ i x y z, l !! i = Some x → k !! i = Some y → k' !! i = Some z → P x y z) →
+    Forall3 P l k k'.
+  Proof.
+    revert k k'. induction l as [|x l IH]; intros [|y k] [|z k'] Hl Hk H; simpl in *;
+      try lia; constructor; [by apply (H 0%nat)|].
+    apply IH; [lia|lia|]. intros i. apply (H (S i)).
+  Qed.
+
+  (** A value that agrees with a tuple of fancy values at a struct type is a tuple of values
+      that agree with them at the field types. *)
+  Lemma fv_agree_struct_mty L ms fvs v :
+    Forall mty_wf ms → length fvs = length ms → fv_agree (struct_mty L ms) (FVTuple fvs) v →
+    ∃ vs, v = VTuple vs ∧ Forall3 fv_agree ms fvs vs.
+  Proof.
+    intros Hwf Hl Hag. have [Hlo _] := struct_lay_wf L ms Hwf.
+    rewrite /struct_mty /sl_mty in Hag.
+    destruct v as [| | | |vs| |]; try (simpl in Hag; by destruct fvs).
+    apply (proj1 (fv_agree_tuple _ _ _ _ _)) in Hag as [Hlv Hag].
+    exists vs. split; [done|]. apply Forall3_lookup_intro; [lia|lia|].
+    intros i m fv w Hm Hfv Hw.
+    destruct (lookup_lt_is_Some_2 (sl_offs (struct_lay L ms)) i) as [o Ho].
+    { rewrite Hlo. by eapply lookup_lt_Some. }
+    eapply Hag; [|done|done]. by rewrite lookup_zip_with Ho Hm.
   Qed.
 
   Lemma mty_nsafe_struct_mty L ms :
@@ -279,16 +309,22 @@ Section struct.
   Next Obligation. intros. by apply ty_share_res. Qed.
   Next Obligation. intros. iIntros "P". iApply (ty_gho_pers_vt with "P"). Qed.
   Next Obligation.
-    intros 𝔄l L u tyl E x d g tid G σ v ? Hv. iIntros "LFT Gκ G σ Own".
-    simpl in Hv. destruct (mapM id _) as [vs|] eqn:Hvs; [|done]. simpl in Hv. inversion Hv; subst.
+    intros 𝔄l L u tyl E x d g tid G σ fv v ? Hfv Hag. iIntros "LFT Gκ G σ Own".
+    simpl in Hfv. destruct (mapM id _) as [fvs|] eqn:Hfvs; [|done]. simpl in Hfv.
+    inversion Hfv; subst.
     have Hwf : Forall mty_wf (syn_mty <$> 𝔄l).
     { apply Forall_fmap, Forall_forall. intros. apply syn_mty_wf. }
-    destruct (gstruct_mty_cases L u 𝔄l) as [[L' Hm]|[a Hm]]; rewrite Hm; last first.
-    { iFrame. by iApply laterN_except_0_pure_intro. }
+    destruct (gstruct_mty_cases L u 𝔄l) as [[L' Hm]|[a Hm]]; rewrite Hm; rewrite Hm in Hag;
+      last first.
+    { iFrame. iApply laterN_except_0_pure_intro. by destruct v. }
+    have Hlf : length fvs = length (syn_mty <$> 𝔄l).
+    { rewrite length_fmap. apply mapM_Some in Hfvs. apply Forall2_length in Hfvs.
+      by rewrite -Hfvs length_plist_to_list. }
+    destruct (fv_agree_struct_mty _ _ _ _ Hwf Hlf Hag) as (vs & -> & Hag3).
     have Hn : mty_nsafe (struct_mty L' (syn_mty <$> 𝔄l)) =
       sum_list ((λ 𝔄, mty_nsafe (syn_mty 𝔄)) <$> 𝔄l).
     { by rewrite mty_nsafe_struct_mty // -list_fmap_compose. }
-    iMod (fields_ty_check with "LFT [Gκ] G σ Own") as "(Hc & $ & $ & $)"; [done|done| |].
+    iMod (fields_ty_check with "LFT [Gκ] G σ Own") as "(Hc & $ & $ & $)"; [done|done|done| |].
     { rewrite -Hn. iApply "Gκ". }
     iModIntro. iApply (laterN_except_0_pure_mono with "Hc"). apply check_value_struct_mty.
   Qed.

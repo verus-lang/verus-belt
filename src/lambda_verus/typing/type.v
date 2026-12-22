@@ -652,6 +652,52 @@ Proof.
   by destruct fs as [|[]].
 Qed.
 
+(** A value that agrees with the fancy value of a MiniRust value [w] passes the check if [w]
+    does (outside unions, it is [w]). *)
+Lemma fv_agree_check σ m w v : fv_agree m (fv_lift w) v → check_value σ m w → check_value σ m v.
+Proof.
+  revert w v. induction m as [it| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind';
+    intros w v Hag; try (by destruct w, v; simpl in Hag; simplify_eq/=; try (rewrite (fv_lift_inj _ _ Hag))).
+  - destruct w as [| | | |ws| |], v as [| | | |vs| |]; simpl in Hag;
+      try (by intros; rewrite (fv_lift_inj _ _ Hag)); try done.
+    apply (proj1 (fv_agree_tuple fs sz al (map fv_lift ws) vs)) in Hag as [Hl Hag].
+    rewrite !check_value_tuple. intros Hc i o f x Hf Hx.
+    rewrite length_map in Hl. destruct (lookup_lt_is_Some_2 ws i) as [w Hw].
+    { rewrite Hl. by eapply lookup_lt_Some. }
+    have Hf' := Forall_lookup_1 _ _ _ _ IH Hf. simpl in Hf'.
+    eapply Hf'; [|by eapply Hc]. eapply Hag; [done| |done]. by rewrite list_lookup_map Hw.
+  - destruct w as [| | | | |t w|], v as [| | | | |t' x|]; simpl in Hag;
+      try (by intros; rewrite (fv_lift_inj _ _ Hag)); try done.
+    apply (proj1 (fv_agree_enum vars d sz al t (fv_lift w) t' x)) in Hag as [<- Hag].
+    rewrite !check_value_enum.
+    destruct (vars !! Z.to_nat t) as [[[vm o] tg]|] eqn:Hv; [|done].
+    have Hv' := Forall_lookup_1 _ _ _ _ IH Hv. simpl in Hv'. by apply Hv'.
+Qed.
+
+(** For a type without cells, a value that agrees with the fancy value of [x] passes the check
+    if the MiniRust value of [x] does. *)
+Lemma syn_fval_agree_nocell {𝔄} (x : ~~𝔄) fv v :
+  syn_fval x = Some fv → fv_agree (syn_mty 𝔄) fv v → syn_nocell 𝔄 →
+  ∃ w, syn_val x = Some w ∧ ∀ σ, check_value σ (syn_mty 𝔄) w → check_value σ (syn_mty 𝔄) v.
+Proof.
+  intros Hf Ha Hn. rewrite syn_fval_nocell // in Hf.
+  destruct (syn_val x) as [w|]; simplify_eq/=. exists w. split; [done|]. intros σ.
+  by apply fv_agree_check.
+Qed.
+
+(** The check of a value that agrees with a fancy value, for the trivial cases of
+    [solve_ty_check_triv]: no check at the MiniRust type ([check_value_erase],
+    [check_value_triv]), or the fancy value of a MiniRust value that passes the check
+    ([fv_agree_check]). *)
+Ltac solve_check_agree :=
+  first [done|apply check_value_erase|apply check_value_triv; simpl; tauto|
+    match goal with |- check_value _ _ ?v => by simpl; destruct v end|
+    match goal with Hf : syn_fval _ = Some _, Ha : fv_agree _ _ _ |- _ =>
+      let w := fresh "w" in let Hw := fresh "Hw" in let Hc := fresh "Hc" in
+      destruct (syn_fval_agree_nocell _ _ _ Hf Ha ltac:(done)) as (w & Hw & Hc);
+      apply Hc; simpl in Hw; simplify_eq;
+      first [done|apply check_value_triv; simpl; tauto|apply check_value_erase] end].
+
 (** The result of [ty_check] ([▷^n ◇ ⌜φ⌝]): introduced from a fact, weakened, combined. *)
 Lemma laterN_except_0_pure_intro {PROP : bi} n (φ : Prop) : φ → ⊢@{PROP} ▷^n ◇ ⌜φ⌝.
 Proof. iIntros (Hφ). iApply bi.laterN_intro. iModIntro. by iPureIntro. Qed.
@@ -663,17 +709,13 @@ Lemma laterN_except_0_pure_sep {PROP : bi} n (φ ψ : Prop) :
 Proof. iIntros "A B". iNext. iMod "A" as %?. iMod "B" as %?. by iPureIntro. Qed.
 
 (** Discharges [ty_check] (and [st_check]) for a type whose values pass the check without
-    any ownership ([check_value_triv], or no MiniRust value). *)
+    any ownership ([solve_check_agree]). *)
 Ltac solve_ty_check_triv :=
   intros; iIntros "_ _ G σ O"; iModIntro; iFrame; iApply laterN_except_0_pure_intro;
-  simplify_eq/=;
-  first [done|apply check_value_triv; simpl; tauto|apply check_value_erase].
+  solve_check_agree.
 (** The same for [pt_check] and [gt_check]. *)
-Ltac solve_pt_check_triv :=
-  intros; iIntros "_ _"; iPureIntro; simplify_eq/=;
-  first [done|apply check_value_triv; simpl; tauto].
-Ltac solve_gt_check_triv :=
-  intros; simplify_eq/=; first [done|apply check_value_triv; simpl; tauto].
+Ltac solve_pt_check_triv := intros; iIntros "_ _"; iPureIntro; solve_check_agree.
+Ltac solve_gt_check_triv := intros; solve_check_agree.
 
 (** * Type *)
 
@@ -788,13 +830,15 @@ Record type `{!typeG Σ} 𝔄 := {
      of the layout of a trait object, and a struct with a trait-object tail; a value without
      trait-object metadata (outside pointers) has nothing to own. *)
   ty_gho_pers_vt x d g tid : ty_gho_pers x d g tid -∗ syn_vt_own x;
-  (* The validity of the MiniRust value of [x] ([check_value], MiniRust's [check_value] at
-     a typed load) in any heap [σ], from the ownership, under [S g] laters: the referent of a
-     shared reference to a [Freeze] pointee outside indirection is under a guard of [g+1]
-     laters. If there are such references ([mty_nsafe]), also from a guard [G] of the
-     lifetimes of the type. *)
-  ty_check E x d g tid G σ v :
-      ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E → syn_val x = Some v →
+  (* The validity ([check_value], MiniRust's [check_value] at a typed load) of a MiniRust
+     value [v] that agrees with the fancy value of [x] outside its cells ([fv_agree]; e.g.
+     the MiniRust value of [x], or the value of a typed move of [x]), in any heap [σ], from
+     the ownership, under [S g] laters: the referent of a shared reference to a [Freeze]
+     pointee outside indirection is under a guard of [g+1] laters. If there are such
+     references ([mty_nsafe]), also from a guard [G] of the lifetimes of the type. *)
+  ty_check E x d g tid G σ fv v :
+      ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E →
+      syn_fval x = Some fv → fv_agree (syn_mty 𝔄) fv v →
       llft_ctx -∗
       (⌜mty_nsafe (syn_mty 𝔄) ≠ 0⌝ → G &&{↑NllftG}&&> @[lft_intersect_list ty_lfts]) -∗ G -∗
       heap_ctx σ -∗ ty_gho_own x d g tid ={E}=∗
@@ -1350,8 +1394,9 @@ Record simple_type `{!typeG Σ} 𝔄 := {
   (* As [ty_gho_pers_vt]. *)
   st_gho_vt x d g tid : st_gho x d g tid -∗ syn_vt_own x;
   (* As [ty_check]. *)
-  st_check E x d g tid G σ v :
-      ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E → syn_val x = Some v →
+  st_check E x d g tid G σ fv v :
+      ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E →
+      syn_fval x = Some fv → fv_agree (syn_mty 𝔄) fv v →
       llft_ctx -∗
       (⌜mty_nsafe (syn_mty 𝔄) ≠ 0⌝ → G &&{↑NllftG}&&> @[lft_intersect_list st_lfts]) -∗ G -∗
       heap_ctx σ -∗ st_gho x d g tid ={E}=∗
@@ -1421,7 +1466,8 @@ Record plain_type `{!typeG Σ} 𝔄 := {
   pt_novts (x: ~~𝔄) : syn_vts x = [];
   (* As [ty_check]: the ownership gives the validity of the value (e.g. a vtable pointer
      owns its vtable). *)
-  pt_check x tid σ v : syn_val x = Some v → pt_gho x tid -∗ heap_ctx σ -∗
+  pt_check x tid σ fv v : syn_fval x = Some fv → fv_agree (syn_mty 𝔄) fv v →
+    pt_gho x tid -∗ heap_ctx σ -∗
     ⌜check_value σ (syn_mty 𝔄) v⌝;
 }.
 Global Existing Instance pt_gho_persistent.
@@ -1440,7 +1486,7 @@ Next Obligation.
 Qed.
 Next Obligation. intros. iIntros "_". by rewrite /syn_vt_own pt_novts. Qed.
 Next Obligation.
-  intros. iIntros "_ _ $ σ Own". iDestruct (pt_check with "Own σ") as %?; [done|].
+  intros. iIntros "_ _ $ σ Own". iDestruct (pt_check with "Own σ") as %?; [done..|].
   iFrame. by iApply laterN_except_0_pure_intro.
 Qed.
 
@@ -1458,8 +1504,10 @@ Record ghost_type `{!typeG Σ} 𝔄 := {
   gt_non_prophetic (x: ~~𝔄) : @ξl 𝔄 x = [];
   (* A ghost value has no trait-object metadata. *)
   gt_novts (x: ~~𝔄) : syn_vts x = [];
-  (* As [ty_check]: the MiniRust value of a ghost value is valid. *)
-  gt_check σ (x: ~~𝔄) v : syn_val x = Some v → check_value σ (syn_mty 𝔄) v;
+  (* As [ty_check]: a MiniRust value that agrees with the fancy value of a ghost value is
+     valid. *)
+  gt_check σ (x: ~~𝔄) fv v :
+    syn_fval x = Some fv → fv_agree (syn_mty 𝔄) fv v → check_value σ (syn_mty 𝔄) v;
 }.
 Global Instance: Params (@gt_gho) 3 := {}.
 Arguments gt_gho {_ _ _} _ _ / : simpl nomatch.
