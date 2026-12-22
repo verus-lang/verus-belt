@@ -89,7 +89,7 @@ Section slice_example.
       tylet (apply (type_slice_borrow_instr α i32t)).
       iIntros (e). pe_simpl_subst.
       (* s[1] *)
-      tylet (apply (type_load_shr_ty_copy_instr α i32t); [apply _|solve_typing]).
+      tylet (apply (type_load_shr_ty_copy_instr α i32t); [apply _|solve_typing|solve_typing]).
       iIntros (vv). pe_simpl_subst.
       (* drop the references *)
       tyapply type_seq. { apply (type_resolve_val_instr s (&shr{α} (slice_ty i32t))).

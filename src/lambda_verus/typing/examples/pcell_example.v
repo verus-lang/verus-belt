@@ -96,7 +96,7 @@ Section pcell_example.
       { apply (type_pcell_borrow_instr κ i32t vpc vpt). solve_typing. }
       { solve_typing. } { reflexivity. }
       iIntros (vi). pe_simpl_subst.
-      tylet (apply (type_load_shr_ty_copy_instr κ i32t); [apply _|solve_typing]).
+      tylet (apply (type_load_shr_ty_copy_instr κ i32t); [apply _|solve_typing|solve_typing]).
       iIntros (vx). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { apply tctx_incl_resolve_head. }
       (* end κ: unblock the pair; drop it *)

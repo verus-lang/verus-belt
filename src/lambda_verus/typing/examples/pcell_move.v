@@ -170,7 +170,7 @@ Section pcell_move.
       iIntros (vb). pe_simpl_subst.
       (* *b *)
       tyapply type_let.
-      { apply (type_load_own_ty_copy_instr 4 i32t vb). apply _. }
+      { apply (type_load_own_ty_copy_instr 4 i32t vb); [apply _|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vx). pe_simpl_subst.
       (* drop b *)

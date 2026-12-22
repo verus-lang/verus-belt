@@ -112,7 +112,7 @@ Section array.
           (POwn 12 (PFieldIndex 3 i32ₛ +[] PHole +[OfTy i32t; OfTy i32t])) κ (OfTy i32t) i32t);
           [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
       iIntros (vs). pe_simpl_subst.
-      tylet (apply (type_load_shr_ty_copy_instr κ i32t); [apply _|solve_typing]).
+      tylet (apply (type_load_shr_ty_copy_instr κ i32t); [apply _|solve_typing|solve_typing]).
       iIntros (vw). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { apply tctx_incl_resolve_head. }
       (* end κ: unblock x[0] *)

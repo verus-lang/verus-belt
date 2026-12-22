@@ -93,7 +93,7 @@ Section uniq_shr_blocked.
           [by constructor|apply _|solve_typing|solve_typing]).
       iIntros (vb). pe_simpl_subst.
       (* *r2 *)
-      tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing]).
+      tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing|solve_typing]).
       iIntros (vc). pe_simpl_subst.
       (* drop r, r2 *)
       tyapply type_seq. { apply (type_resolve_val_instr vr (&shr{β} i32t)). apply resolve_just. }

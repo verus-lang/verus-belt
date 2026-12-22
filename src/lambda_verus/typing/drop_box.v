@@ -210,7 +210,7 @@ Section drop_box_fn.
     intros κ ϝ k ku wl. destruct wl as [vb []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let.
-      { apply (type_udrop_move_instr _ _ _ κ (box_ty (uninit lm)) vb); solve_typing. }
+      { apply (type_udrop_move_instr _ _ _ κ (box_ty (uninit lm)) vb); first [by left|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vbx). pe_simpl_subst.
       tyapply type_seq. { apply (type_delete_own_uninit_instr _ _ _ lm vbx). }
@@ -260,7 +260,7 @@ Section drop_fn.
     intros κ ϝ k ku wl. destruct wl as [vb []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let.
-      { apply (type_udrop_move_instr _ _ _ κ (box_ty ty) vb); solve_typing. }
+      { apply (type_udrop_move_instr _ _ _ κ (box_ty ty) vb); first [by left|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vbx). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { apply tctx_own_to_oplace. }
@@ -322,7 +322,7 @@ Section drop_box_glue.
     intros κ ϝ k ku wl. destruct wl as [vb []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let.
-      { apply (type_udrop_move_instr _ _ _ κ (box_ty ty) vb); solve_typing. }
+      { apply (type_udrop_move_instr _ _ _ κ (box_ty ty) vb); first [by left|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vbx). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { apply tctx_own_to_oplace. }
@@ -370,7 +370,7 @@ Section drop_box_glue.
     intros κ ϝ k ku wl. destruct wl as [vb []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let.
-      { apply (type_udrop_move_instr _ _ _ κ (box_ty ty) vb); solve_typing. }
+      { apply (type_udrop_move_instr _ _ _ κ (box_ty ty) vb); first [by left|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vbx). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { apply tctx_own_to_oplace. }

@@ -129,7 +129,8 @@ Section shr_ty.
       ∀ i : Z, (0 ≤ i < Z.of_nat (ty_vsize ty x))%Z → loc_alive σ (l +ₗ i)⌝ ∗ G ∗ heap_ctx σ)%I
       with "[G £ σ]" as ">(%Ha & G & σ)".
     { destruct (syn_freeze 𝔄) eqn:Hf; [|by iFrame]. iDestruct "Pt" as "[_ [%fbs Pt]]".
-      iDestruct (guards_transitive with "Gκ []") as "Gκ'"; [iApply llftl_intersect_incl_l|].
+      iDestruct ("Gκ" with "[%]") as "Gκ0"; [simpl; lia|].
+      iDestruct (guards_transitive with "Gκ0 []") as "Gκ'"; [iApply llftl_intersect_incl_l|].
       iDestruct (guards_transitive_right with "Gκ' Pt") as "GP".
       iMod (guards_open_later with "GP G") as "Op"; [solve_ndisj|].
       rewrite Nat.mul_1_l. replace (S g) with (g + 1) by lia.
@@ -209,12 +210,12 @@ Section shr_ty_rules.
   (** Reading the referent of a [Copy] type through a shared reference: a guarded typed
       [Load]. *)
   Lemma type_load_shr_ty_copy_instr {𝔄} κ (ty: type 𝔄) p E L I :
-    Copy ty → lctx_lft_alive E L κ →
+    Copy ty → lctx_lft_alive E L κ → lctx_lft_alive E L (ty_lft ty) →
     typed_instr E L I +[p ◁ᵥ &shr{κ} ty] (Load Na1Ord (ty_mty ty) p)
       (λ v, +[p ◁ᵥ &shr{κ} ty; v ◁ᵥ ty]) (λ post '-[a], post -[a; a.2]).
   Proof.
     intros Hcopy0. assert (NoCell 𝔄) by exact (copy_nocell ty). revert Hcopy0.
-    iIntros (? Alv tid post mask iκs [[l x] []]) "#LFT #LCNT #TIME _ _ #E L $ [p _] Obs".
+    iIntros (? Alv Alvty tid post mask iκs [[l x] []]) "#LFT #LCNT #TIME _ _ #E L $ [p _] Obs".
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ #Own".
     inv_ptr_val Hw. cbn [of_val].
     destruct d as [|d]; [done|]. rewrite /= /by_succ.

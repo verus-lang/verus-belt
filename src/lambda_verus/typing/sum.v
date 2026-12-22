@@ -139,7 +139,8 @@ Section sum.
     destruct (enum_mty_variant σ EL 𝔄l i w) as [Hc|[Hle Hc]]; [by iFrame|].
     iDestruct (lc_weaken (mty_nsafe (syn_mty (𝔄l !!ₗ i)) * S g) with "£") as "£"; [nia|].
     iMod (ty_check with "LFT [] G £ σ Own") as "(%Hcw & $ & $ & $)"; [done|done| |].
-    { iApply (guards_transitive with "Gκ"). iApply lft_intersect_tyl_lfts_lookup_incl. }
+    { iIntros (Hn). iApply (guards_transitive with "[]"); [iApply "Gκ"; iPureIntro; lia|].
+      iApply lft_intersect_tyl_lfts_lookup_incl. }
     iPureIntro. by apply Hc.
   Qed.
 

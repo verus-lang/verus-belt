@@ -48,7 +48,9 @@ Section mod_ty.
     { iFrame. iPureIntro. apply (Hc True); [|done]. intros _ w' Hw'. rewrite ?Hw in Hw'. by simplify_eq. }
     iDestruct (lc_weaken (mty_nsafe (syn_mty 𝔄) * S g) with "£") as "£".
     { apply Nat.mul_le_mono_r. eapply syn_iso_nsafe. }
-    iMod (ty_check with "LFT Gκ G £ σ Own") as "(%Hcw & $ & $ & $)"; [done|done|].
+    iMod (ty_check with "LFT [Gκ] G £ σ Own") as "(%Hcw & $ & $ & $)"; [done|done| |].
+    { iIntros (Hn). iApply "Gκ". iPureIntro.
+      have Hle : mty_nsafe (syn_mty 𝔄) ≤ mty_nsafe (syn_mty 𝔅) by eapply syn_iso_nsafe. lia. }
     iPureIntro. apply (Hc True); [|done]. intros _ w' Hw'. rewrite ?Hw in Hw'. by simplify_eq.
   Qed.
 

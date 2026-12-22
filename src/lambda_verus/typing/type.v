@@ -779,12 +779,14 @@ Record type `{!typeG Σ} 𝔄 := {
      trait-object metadata (outside pointers) has nothing to own. *)
   ty_gho_pers_vt x d g tid : ty_gho_pers x d g tid -∗ syn_vt_own x;
   (* The validity of the MiniRust value of [x] ([check_value], MiniRust's [check_value] at
-     a typed load) in any heap [σ]: from the ownership, a guard [G] of the lifetimes of the
-     type, and [S g] later credits for each shared reference to a [Freeze] pointee outside
-     indirection ([mty_nsafe]), whose referent is under a guard of [g+1] laters. *)
+     a typed load) in any heap [σ]: from the ownership, and [S g] later credits for each
+     shared reference to a [Freeze] pointee outside indirection ([mty_nsafe]), whose referent
+     is under a guard of [g+1] laters; if there are such references, also from a guard [G]
+     of the lifetimes of the type. *)
   ty_check E x d g tid G σ v :
       ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E → syn_val x = Some v →
-      llft_ctx -∗ (G &&{↑NllftG}&&> @[lft_intersect_list ty_lfts]) -∗ G -∗
+      llft_ctx -∗
+      (⌜mty_nsafe (syn_mty 𝔄) ≠ 0⌝ → G &&{↑NllftG}&&> @[lft_intersect_list ty_lfts]) -∗ G -∗
       £ (mty_nsafe (syn_mty 𝔄) * S g) -∗ heap_ctx σ -∗ ty_gho_own x d g tid ={E}=∗
         ⌜check_value σ (syn_mty 𝔄) v⌝ ∗ G ∗ heap_ctx σ ∗ ty_gho_own x d g tid;
 
@@ -1340,7 +1342,8 @@ Record simple_type `{!typeG Σ} 𝔄 := {
   (* As [ty_check]. *)
   st_check E x d g tid G σ v :
       ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E → syn_val x = Some v →
-      llft_ctx -∗ (G &&{↑NllftG}&&> @[lft_intersect_list st_lfts]) -∗ G -∗
+      llft_ctx -∗
+      (⌜mty_nsafe (syn_mty 𝔄) ≠ 0⌝ → G &&{↑NllftG}&&> @[lft_intersect_list st_lfts]) -∗ G -∗
       £ (mty_nsafe (syn_mty 𝔄) * S g) -∗ heap_ctx σ -∗ st_gho x d g tid ={E}=∗
         ⌜check_value σ (syn_mty 𝔄) v⌝ ∗ G ∗ heap_ctx σ;
 }.

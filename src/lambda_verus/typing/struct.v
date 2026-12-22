@@ -196,7 +196,9 @@ Section struct.
   Lemma fields_ty_check {𝔄l} (tyl: typel 𝔄l) E x d g tid G σ vs :
     ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E →
     mapM id (plist_to_list (pmap (λ _ x0, syn_val x0) x)) = Some vs →
-    llft_ctx -∗ (G &&{↑NllftG}&&> @[ty_lft (fields_ty tyl)]) -∗ G -∗
+    llft_ctx -∗
+    (⌜sum_list ((λ 𝔄, mty_nsafe (syn_mty 𝔄)) <$> 𝔄l) ≠ 0⌝ →
+      G &&{↑NllftG}&&> @[ty_lft (fields_ty tyl)]) -∗ G -∗
     £ (sum_list ((λ 𝔄, mty_nsafe (syn_mty 𝔄)) <$> 𝔄l) * S g) -∗ heap_ctx σ -∗
     (fields_ty tyl).(ty_gho_own) x d g tid ={E}=∗
       ⌜Forall2 (check_value σ) (syn_mty <$> 𝔄l) vs⌝ ∗ G ∗ heap_ctx σ ∗
@@ -211,9 +213,11 @@ Section struct.
     iDestruct "Own" as "[O0 O]". rewrite Nat.mul_add_distr_r. iDestruct "£" as "[£0 £]".
     rewrite lft_intersect_list_app.
     iMod (ty_check with "LFT [] G £0 σ O0") as "(%Hc0 & G & σ & O0)"; [done|done|..].
-    { iApply (guards_transitive with "Gκ"). iApply llftl_intersect_incl_l. }
+    { iIntros (Hn). iApply (guards_transitive with "[]"); [iApply "Gκ"; iPureIntro; simpl; lia|].
+      iApply llftl_intersect_incl_l. }
     iMod ("IH" with "[//] LFT [] G £ σ O") as "(%Hc & $ & $ & O)".
-    { iApply (guards_transitive with "Gκ"). iApply llftl_intersect_incl_r. }
+    { iIntros (Hn). iApply (guards_transitive with "[]"); [iApply "Gκ"; iPureIntro; simpl in *; lia|].
+      iApply llftl_intersect_incl_r. }
     inversion Hvs; subst. iFrame. iPureIntro. by constructor.
   Qed.
 
@@ -281,8 +285,12 @@ Section struct.
     { apply Forall_fmap, Forall_forall. intros. apply syn_mty_wf. }
     destruct (gstruct_mty_cases L u 𝔄l) as [[L' Hm]|[a Hm]]; rewrite Hm; last first.
     { by iFrame. }
-    iMod (fields_ty_check with "LFT Gκ G [£] σ Own") as "(%Hc & $ & $ & $)"; [done|done| |].
+    have Hn : mty_nsafe (struct_mty L' (syn_mty <$> 𝔄l)) =
+      sum_list ((λ 𝔄, mty_nsafe (syn_mty 𝔄)) <$> 𝔄l).
     { by rewrite mty_nsafe_struct_mty // -list_fmap_compose. }
+    iMod (fields_ty_check with "LFT [Gκ] G [£] σ Own") as "(%Hc & $ & $ & $)"; [done|done| | |].
+    { rewrite -Hn. iApply "Gκ". }
+    { by rewrite Hn. }
     iPureIntro. by apply check_value_struct_mty.
   Qed.
 

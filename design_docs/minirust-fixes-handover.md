@@ -8,7 +8,7 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
 |---|---|
 | A: `MPtr (pt : ptr_type)`, wide pointers as pointer values (no tuples), every pointer at a raw pointer type | done (clean `make -j16 vos`/`vok`) |
 | B: the per-type pointer types (`PTRef`, `PTBox`, `PTFnPtr`, `PTVTablePtr`, `PTRaw`), `syn_inhabited`, the erasure in cells and uninitialized memory | done (clean `make -j16`, `vos`, `vok`; see "Checkpoint B", "… second session", "… third session") |
-| C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | in progress: part 1 done (`pi_freeze`, `syn_freeze`, the block-size invariant of the heap); decisions 7–11 taken and implemented; the law `ty_check` and its proofs done (see "Checkpoint C: ninth session"); not yet: the `head_step` premises, the WP lemmas, the load sites, blocked by an open decision (three load rules without the liveness premise) |
+| C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | in progress: part 1 done (`pi_freeze`, `syn_freeze`, the block-size invariant of the heap); decisions 7–12 taken and implemented; the law `ty_check` and its proofs done (see "Checkpoint C: ninth session", "… tenth session"); not yet: the `head_step` premises, the WP lemmas, the load sites, blocked by an open decision (the credits of the law cannot be paid at the load sites) |
 | D: the checks at `TransmuteOp` and `MemCopy` | not started |
 | closing | not started |
 
@@ -74,6 +74,58 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
    `fields_ty tyl`) instead of an arbitrary `type (Π! 𝔄l)`. The printed changes to the
    header of `gstruct_of` and the body of `struct_ty` (`gstruct_of L u tyl`) are approved;
    the instances of `typing/struct.v` are restated.
+
+12. (2026-12-22, the open decision of "Checkpoint C: ninth session") Option (L1).
+   `type_load_own_ty_copy_instr` and `type_load_shr_ty_copy_instr` get the premise
+   `lctx_lft_alive E L (ty_lft ty)` (printed, approved; their uses in the examples get one
+   more `solve_typing` goal). The law `ty_check` (and `st_check`) needs the guard of
+   `@[ty_lft ty]` only when `mty_nsafe (syn_mty 𝔄) ≠ 0` (the premise
+   `⌜mty_nsafe (syn_mty 𝔄) ≠ 0⌝ → G &&{↑NllftG}&&> @[…]`). `type_udrop_move_instr` gets the
+   premise `mty_nsafe (ty_mty ty) = 0 ∨ lctx_lft_alive E L (ty_lft ty)` (printed, approved);
+   `typing/drop_box.v` discharges the left disjunct by computation (`by left`). The printed
+   `gt_check` field of `ghost_type` is confirmed.
+
+### Checkpoint C: tenth session (2026-12-22): decision 12 done; open decision (the credits of the law)
+
+Done (clean `make -j16 vos`/`vok`, committed):
+- Decision 12: `ty_check`/`st_check` (`typing/type.v`) take
+  `⌜mty_nsafe (syn_mty 𝔄) ≠ 0⌝ → G &&{↑NllftG}&&> @[ty_lft]`; the proofs that use the guard
+  derive the premise (`shr_ty`: `mty_nsafe` is 1 for a `Freeze` referent; `fields_ty_check`
+  (its guard premise is conditional on the sum over the fields), `gstruct_of`, `enum_ty`,
+  `mod_ty` (`syn_iso_nsafe`), `fix_ty`/`Tn'`). The premises of the three printed rules and
+  their uses (`drop_box.v`, the examples `array.v`, `box_slice.v`, `get_snd.v`,
+  `pcell_compound.v`, `pcell_example.v`, `pcell_move.v`, `pcell_parts.v`, `pcell_tail.v`,
+  `slice.v`, `tstruct_place.v`, `two_phase.v`, `uniq_shr_blocked.v`). The new premises are
+  not used by the proofs yet (the load sites use them).
+
+Open decision (blocks the load sites; no printed impact): the credits of the law cannot be paid
+at the load sites. The law takes `£ (mty_nsafe (syn_mty 𝔄) * S g)` (decision 6, internal),
+and the load sites would pay them from their budgets. These budgets are fixed per step: a typed
+load is one step (`LoadScS`) or two (`Na1`/`Na2`), and the credits available at a load site
+come from the time receipts, `£ (advance_credits D)` with `advance_credits D = 10 D² + 10 D +
+10` (`pkg_credits`, `wp_persistent_time_receipt`), where `D` is the depth of the place or the
+value (`g ≤ D`). `mty_nsafe` is not bounded by the depth: a struct of `N` shared references to
+`i32` (a `Copy` type, depth 1 as a value) has `mty_nsafe = N`, and needs `2 N` credits, more
+than the `30` of `advance_credits 1` once `N > 15`. So the decided law cannot be used by the
+typed read and load rules for such types. Options:
+- (K1) The law gives the check under laters instead of taking credits:
+  `… -∗ G -∗ heap_ctx σ -∗ ty_gho_own x d g tid ={E}=∗ ▷^(S g) ◇ ⌜check_value σ (syn_mty 𝔄) v⌝
+  ∗ G ∗ heap_ctx σ ∗ ty_gho_own x d g tid` (no credits). For a shared reference to a `Freeze`
+  pointee, the guard of its bytes (`g+1` laters) is opened with the simultaneous opening of
+  the guarding library (`lguards_open_two_simultaneously`, whose closing needs no later, as in
+  `guards_and_pers_with_excl`); the persistent `▷^(g+1) ◇ ⌜live bytes⌝` is derived from the
+  opened bytes and `heap_ctx σ` without consuming them, and the guard is closed at once. The
+  facts of the fields of a struct, of a payload, along an iso, combine under the same laters.
+  The load site pays `£ (S g)` once (`lc_fupd_elim_laterN`), which every budget has
+  (`advance_credits D ≥ S D`). `mty_nsafe` then only decides whether the guard of the
+  lifetimes is needed (decision 12). Internal only (the law is not printed); it replaces the
+  internal credit part of decision 6.
+- (K2) Keep the credits; the typed read and load rules get a printed premise bounding
+  `mty_nsafe (ty_mty ty)` by the budget of their depth (restrictive, and the depth is not
+  known in the rules' statements).
+- (K3) Keep the credits; the programs of the read and load rules take extra steps (e.g. a
+  `Skip` per shared reference) to get more credits (printed programs change).
+Recommendation: (K1).
 
 ### Checkpoint C: ninth session (2026-12-22): decision 11 and the law `ty_check` done; open decision (load rules without the liveness premise)
 

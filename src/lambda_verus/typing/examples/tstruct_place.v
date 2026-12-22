@@ -358,7 +358,7 @@ Section tstruct_place_example.
       { solve_typing. } { reflexivity. }
       iIntros (vs). pe_simpl_subst.
       (* *s *)
-      tylet (apply (type_load_shr_ty_copy_instr γ i32t); [apply _|solve_typing]).
+      tylet (apply (type_load_shr_ty_copy_instr γ i32t); [apply _|solve_typing|solve_typing]).
       iIntros (vr). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { apply tctx_incl_resolve_head. }
       (* end γ: unblock b.data[i] *)

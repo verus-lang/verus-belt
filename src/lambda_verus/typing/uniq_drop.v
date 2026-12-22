@@ -197,11 +197,11 @@ Section uniq_drop_rules.
       value may contain cells, which are moved with it ([val_cells]); the borrow is consumed,
       its body is left with the memory of the referent (plain bytes). *)
   Lemma type_udrop_move_instr {𝔄} `{!Sized 𝔄} E L I κ (ty: type 𝔄) p :
-    lctx_lft_alive E L κ →
+    lctx_lft_alive E L κ → mty_nsafe (ty_mty ty) = 0 ∨ lctx_lft_alive E L (ty_lft ty) →
     typed_instr E L I +[p ◁ᵥ &uniq_droppable{κ} ty] (Load Na1Ord (ty_mty ty) p)
       (λ w, +[w ◁ᵥ ty]) (λ post '-[a], post -[a.2]).
   Proof.
-    iIntros (Alv tid post mask iκs [[l x] []]) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [p _] Obs".
+    iIntros (Alv Alvty tid post mask iκs [[l x] []]) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [p _] Obs".
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ Own".
     rewrite -ty_val_eq in Hw. apply syn_val_uniq_drop_gen in Hw as (-> & Hl & Hpm).
     cbn [fst snd] in *. rewrite (syn_pmeta_sized x sized) /=.
