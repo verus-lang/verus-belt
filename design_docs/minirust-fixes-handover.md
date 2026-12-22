@@ -145,8 +145,11 @@ Done (committed after a clean `make -j16 vos`/`vok`):
 - `minirust-ops.md`: the deviations of B1 (a); the manifest prints `check_value`,
   `check_ptr`, `check_safe_ptr`, `fv_agree`.
 
-Next: checkpoint D (`TransmuteOp`, `MemCopy`, `ConstructWideOp (pt : ptr_type)`), then the
-docs and the closing checks.
+Next: checkpoint D (`TransmuteOp`, `MemCopy`, `ConstructWideOp (pt : ptr_type)`); the
+docs still open: the "Translation to MiniRust" note of the manifest (value variables and
+typed loads now run `check_value`), the `ConstructWidePointer` row of `minirust-ops.md`
+(after D); then the closing checks (`vos`/`vok`, `Print Assumptions`, the interface and its
+closure check, the classification of the printed changes).
 
 ### Checkpoint C: twelfth session (2026-12-22): decisions 14 and 15 done
 
