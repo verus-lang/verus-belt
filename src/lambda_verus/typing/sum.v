@@ -24,7 +24,8 @@ Section sum.
     apply lft_intersect_list_submseteq_incl, sublist_submseteq, tyl_lfts_lookup_sublist.
   Qed.
 
-  (** The check of a variant of an enum: that of its payload, at no more credits. *)
+  (** The check of a variant of an enum: that of its payload, whose references reading their
+      referent ([mty_nsafe]) are no more than those of the enum. *)
   Lemma enum_mty_variant σ EL 𝔄l (i: fin (length 𝔄l)) w :
     check_value σ (syn_mty (enumₛ EL 𝔄l)) (VVariant (Z.of_nat (fin_to_nat i)) w) ∨
     (mty_nsafe (syn_mty (𝔄l !!ₗ i)) ≤ mty_nsafe (syn_mty (enumₛ EL 𝔄l)))%nat ∧
@@ -131,17 +132,17 @@ Section sum.
   Qed.
   Next Obligation. solve_vt_nil. Qed.
   Next Obligation.
-    intros 𝔄l EL tyl E x d g tid G σ v ? Hv. iIntros "#LFT #Gκ G £ σ Own".
+    intros 𝔄l EL tyl E x d g tid G σ v ? Hv. iIntros "#LFT #Gκ G σ Own".
     destruct (to_xsum x) as [i x0] eqn:Hx.
     have Hx' : x = pinj i x0 by rewrite -(semi_iso' to_xsum of_xsum x) Hx.
     subst x. rewrite /= psum_map1_pinj to_xsum_pinj in Hv.
     destruct (syn_val x0) as [w|] eqn:Hw; simpl in Hv; simplify_eq.
-    destruct (enum_mty_variant σ EL 𝔄l i w) as [Hc|[Hle Hc]]; [by iFrame|].
-    iDestruct (lc_weaken (mty_nsafe (syn_mty (𝔄l !!ₗ i)) * S g) with "£") as "£"; [nia|].
-    iMod (ty_check with "LFT [] G £ σ Own") as "(%Hcw & $ & $ & $)"; [done|done| |].
+    destruct (enum_mty_variant σ EL 𝔄l i w) as [Hc|[Hle Hc]];
+      [iFrame; by iApply laterN_except_0_pure_intro|].
+    iMod (ty_check with "LFT [] G σ Own") as "(Hcw & $ & $ & $)"; [done|done| |].
     { iIntros (Hn). iApply (guards_transitive with "[]"); [iApply "Gκ"; iPureIntro; lia|].
       iApply lft_intersect_tyl_lfts_lookup_incl. }
-    iPureIntro. by apply Hc.
+    iModIntro. by iApply (laterN_except_0_pure_mono with "Hcw").
   Qed.
 
   Global Instance enum_ty_ne {𝔄l} EL :

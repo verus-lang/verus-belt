@@ -8,7 +8,7 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
 |---|---|
 | A: `MPtr (pt : ptr_type)`, wide pointers as pointer values (no tuples), every pointer at a raw pointer type | done (clean `make -j16 vos`/`vok`) |
 | B: the per-type pointer types (`PTRef`, `PTBox`, `PTFnPtr`, `PTVTablePtr`, `PTRaw`), `syn_inhabited`, the erasure in cells and uninitialized memory | done (clean `make -j16`, `vos`, `vok`; see "Checkpoint B", "… second session", "… third session") |
-| C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | in progress: part 1 done (`pi_freeze`, `syn_freeze`, the block-size invariant of the heap); decisions 7–12 taken and implemented; the law `ty_check` and its proofs done (see "Checkpoint C: ninth session", "… tenth session"); not yet: the `head_step` premises, the WP lemmas, the load sites, blocked by an open decision (the credits of the law cannot be paid at the load sites) |
+| C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | in progress: part 1 done (`pi_freeze`, `syn_freeze`, the block-size invariant of the heap); decisions 7–13 taken and implemented; the law `ty_check` and its proofs done (see "Checkpoint C: ninth session", "… tenth session", "… eleventh session"); not yet: the `head_step` premises, the WP lemmas, the load sites, blocked by two open decisions (values with cells at typed moves; the liveness premises of the cell load rules) |
 | D: the checks at `TransmuteOp` and `MemCopy` | not started |
 | closing | not started |
 
@@ -84,6 +84,83 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
    premise `mty_nsafe (ty_mty ty) = 0 ∨ lctx_lft_alive E L (ty_lft ty)` (printed, approved);
    `typing/drop_box.v` discharges the left disjunct by computation (`by left`). The printed
    `gt_check` field of `ghost_type` is confirmed.
+
+13. (2026-12-22, the open decision of "Checkpoint C: tenth session") Option (K1). The law
+   `ty_check` (and `st_check`) takes no credits and gives `▷^(S g) ◇ ⌜check_value σ (syn_mty
+   𝔄) v⌝`, handing back `G`, `heap_ctx σ` and the ownership (`pt_check`, `gt_check` are
+   unchanged: they need no later). The shared reference to a `Freeze` referent opens the
+   guard of its bytes with `lguards_open_two_simultaneously` (closed at once, without laters,
+   as in `guards_and_pers_with_excl`); the persistent liveness fact is derived under the
+   laters without consuming the bytes or `heap_ctx σ`; the facts of the fields of a struct,
+   of a payload and along an iso combine under the same laters. Each load site pays `£ (S
+   g)` once. Internal only; it replaces the credit part of decision 6.
+
+### Checkpoint C: eleventh session (2026-12-22): decision 13 done; two open decisions (values with cells at typed moves; the cell load rules)
+
+Done (committed after a clean `make -j16 vos`/`vok`):
+- Decision 13: `ty_check`/`st_check` (`typing/type.v`) take no credits and give
+  `(▷^(S g) ◇ ⌜check_value σ (syn_mty 𝔄) v⌝) ∗ G ∗ heap_ctx σ ∗ …`. New internal lemmas
+  `laterN_except_0_pure_intro`, `laterN_except_0_pure_mono`, `laterN_except_0_pure_sep`
+  (`typing/type.v`, before `solve_ty_check_triv`). Proofs redone: `shr_ty` (`shr_bor.v`: the
+  guard of the bytes opened with `lguards_open_two_simultaneously` and closed at once; the
+  liveness under the laters by a persistent `iAssert`), `fields_ty_check`/`gstruct_of`
+  (`struct.v`), `enum_ty` (`sum.v`), `mod_ty`, `fix_ty` (`Tn'`), `own_ty`, `uniq_ty`,
+  `uniq_drop_ty`, `uninit`, `spawn.v`, the coercions of `type.v` and the tactic
+  `solve_ty_check_triv`.
+
+Not done: the `head_step` premises, the WP lemmas, the load sites (a draft of the
+`head_step` premises and of the WP lemmas with a check closure is described below; it is not
+committed). Planned shape (internal): `check_upd E m v P Q := ∀ σ, P -∗ heap_ctx σ ={E}=∗
+⌜check_value σ m v⌝ ∗ heap_ctx σ ∗ Q` (`lang/lifting.v`), run by the WP lemmas in the heap of
+the checking step (`LoadScS`, `LoadNa2S`); `_chk` variants of `wp_load_sc`, `wp_load_na`,
+`wp_load_na_guarded_ex`, `wp_load_na_guarded_gen` take the closure, and the existing lemmas
+take the pure premise `∀ σ, check_value σ m v` (raw pointers, erased types and
+`check_value_triv`: a new tactic `solve_check_value_triv`); a typed load site builds the
+closure from the law and `£ (S g)` (e.g. `wp_read_place` gets a second package of credits
+from the same `⧗(S (S D))`, by `cumulative_persistent_time_receipt_get_credits` on each
+`⧗1`).
+
+Open decision 1 (blocks the typed moves; printed impact in some options): values with cells
+at typed moves. The moves of a value of any type (with cells: `wp_bytes_own_move` of `value_ctx.v`, through
+`wp_gcont_load_move` of `gmb_cells.v`, used by `type_move_place_instr` (`place_own.v`) and
+`type_udrop_move_instr` (`uniq_drop.v`), both with the program `!ᵐ{ty_mty ty} …`) are typed loads at
+`ty_mty ty`, so `LoadNa2S` with its check needs `check_value σ (ty_mty ty) v` for the loaded
+value `v`. The law gives the check only for `syn_val x = Some v`, and `syn_val` is `None` on
+every value with a cell (`pcellₛ` has no MiniRust value; the structs, enums, unions with a cell
+field inherit `None`). So for a type with a cell and a safe pointer outside the cell, e.g. a
+struct `(&'a i32, PCell<u8>)`, the law says nothing, and the check of the pointer field cannot
+be proved at the move (the value in transit is only related to its fancy value by
+`gtransit`: `∀ w0, fv = fv_lift w0 → v = w0`). Options:
+- (C1) The law over fancy values: `ty_fval x = Some fv → fv_agree (syn_mty 𝔄) fv v → …
+  ▷^(S g) ◇ ⌜check_value σ (syn_mty 𝔄) v⌝`, with a structural `fv_agree m fv v` (the
+  MiniRust value `v` is `fv` outside its cells; any value at a cell, whose MiniRust type is
+  erased, so its check is trivial); `fv_agree m (fv_lift w) v ↔ v = w`. The moves prove
+  `fv_agree` from the representation (a new lemma: the bytes `fbs` with `frepr R m fbs fv`,
+  decoded after the cells are read, `decode_value m (fb_mix … bs) = Some v`, agree with `fv`;
+  by induction on `frepr`), carried by `gtransit`. All the law proofs are restated over
+  `syn_fval` (`gstruct_of`, `enum_ty`, unions, `pcell` (trivial), `slice`). Printed: decision
+  9's field `syn_iso_check` of `Isoₛ` becomes its `fv_agree` form (`syn_fval` along the
+  iso), and `fv_agree` is printed with it.
+- (C2) The MiniRust type of a type with cells erases all its safe pointers (as the cells
+  themselves, decision 6): `syn_meta` of a struct, enum or union with a cell field is erased
+  (a printed change to `syn_meta`/`syn_mty`). A documented deviation: MiniRust checks the
+  pointers outside the cells of such values at a typed copy or move.
+- (C3) The move rules of types with cells load at `mty_erase (ty_mty ty)` (printed programs of
+  `type_move_place_instr`, `type_udrop_move_instr` and the value moves; the same deviation as
+  (C2), only at moves).
+Recommendation: (C1) (faithful to MiniRust; one printed field changed in form, and the law
+stays internal), or (C2) if the smaller change is preferred.
+
+Open decision 2 (printed premises): the cell load rules have no liveness premise for the
+lifetimes of the loaded type, which the law needs when `mty_nsafe (ty_mty ty) ≠ 0` (the
+situation of decision 12): `type_pcell_load_sc_instr` (copy out of a cell through its
+permission, `Load ScOrd (ty_mty ty)`) and `type_pcell_mcas_instr` (the failing and the
+succeeding `MCAS` check the current contents, at `ty_mty ty`). Options:
+- (P1) the premise `lctx_lft_alive E L (ty_lft ty)` on both rules (printed; their uses in the
+  examples, e.g. `pcell_example.v`, get one more `solve_typing` goal), as (L1) of decision 12;
+- (P2) the premise `mty_nsafe (ty_mty ty) = 0 ∨ lctx_lft_alive E L (ty_lft ty)` (as
+  `type_udrop_move_instr`).
+Recommendation: (P1).
 
 ### Checkpoint C: tenth session (2026-12-22): decision 12 done; open decision (the credits of the law)
 

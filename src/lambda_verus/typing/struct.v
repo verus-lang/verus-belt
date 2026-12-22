@@ -199,26 +199,26 @@ Section struct.
     llft_ctx -∗
     (⌜sum_list ((λ 𝔄, mty_nsafe (syn_mty 𝔄)) <$> 𝔄l) ≠ 0⌝ →
       G &&{↑NllftG}&&> @[ty_lft (fields_ty tyl)]) -∗ G -∗
-    £ (sum_list ((λ 𝔄, mty_nsafe (syn_mty 𝔄)) <$> 𝔄l) * S g) -∗ heap_ctx σ -∗
-    (fields_ty tyl).(ty_gho_own) x d g tid ={E}=∗
-      ⌜Forall2 (check_value σ) (syn_mty <$> 𝔄l) vs⌝ ∗ G ∗ heap_ctx σ ∗
+    heap_ctx σ -∗ (fields_ty tyl).(ty_gho_own) x d g tid ={E}=∗
+      (▷^(S g) ◇ ⌜Forall2 (check_value σ) (syn_mty <$> 𝔄l) vs⌝) ∗ G ∗ heap_ctx σ ∗
       (fields_ty tyl).(ty_gho_own) x d g tid.
   Proof.
     iIntros (?). iInduction tyl as [|𝔄 𝔄l ty tyl] "IH" forall (x vs);
-      iIntros (Hvs) "#LFT #Gκ G £ σ Own".
-    { destruct x. inversion Hvs; subst. iFrame. iPureIntro. constructor. }
+      iIntros (Hvs) "#LFT #Gκ G σ Own".
+    { destruct x. inversion Hvs; subst. iFrame. iApply laterN_except_0_pure_intro. constructor. }
     destruct x as [x0 x]. simpl in Hvs.
     destruct (syn_val x0) as [v0|] eqn:H0; [|done]. simpl in Hvs.
     destruct (mapM id _) as [vs'|] eqn:Hr; [|done]. simplify_eq/=.
-    iDestruct "Own" as "[O0 O]". rewrite Nat.mul_add_distr_r. iDestruct "£" as "[£0 £]".
-    rewrite lft_intersect_list_app.
-    iMod (ty_check with "LFT [] G £0 σ O0") as "(%Hc0 & G & σ & O0)"; [done|done|..].
+    iDestruct "Own" as "[O0 O]". rewrite lft_intersect_list_app.
+    iMod (ty_check with "LFT [] G σ O0") as "(Hc0 & G & σ & O0)"; [done|done|..].
     { iIntros (Hn). iApply (guards_transitive with "[]"); [iApply "Gκ"; iPureIntro; simpl; lia|].
       iApply llftl_intersect_incl_l. }
-    iMod ("IH" with "[//] LFT [] G £ σ O") as "(%Hc & $ & $ & O)".
+    iMod ("IH" with "[//] LFT [] G σ O") as "(Hc & $ & $ & O)".
     { iIntros (Hn). iApply (guards_transitive with "[]"); [iApply "Gκ"; iPureIntro; simpl in *; lia|].
       iApply llftl_intersect_incl_r. }
-    inversion Hvs; subst. iFrame. iPureIntro. by constructor.
+    inversion Hvs; subst. iModIntro. iFrame "O0 O".
+    iDestruct (laterN_except_0_pure_sep with "Hc0 Hc") as "Hc".
+    iApply (laterN_except_0_pure_mono with "Hc"). intros []. by constructor.
   Qed.
 
   (** The MiniRust type of a struct is a struct of the MiniRust types of its fields, or (with
@@ -279,19 +279,18 @@ Section struct.
   Next Obligation. intros. by apply ty_share_res. Qed.
   Next Obligation. intros. iIntros "P". iApply (ty_gho_pers_vt with "P"). Qed.
   Next Obligation.
-    intros 𝔄l L u tyl E x d g tid G σ v ? Hv. iIntros "LFT Gκ G £ σ Own".
+    intros 𝔄l L u tyl E x d g tid G σ v ? Hv. iIntros "LFT Gκ G σ Own".
     simpl in Hv. destruct (mapM id _) as [vs|] eqn:Hvs; [|done]. simpl in Hv. inversion Hv; subst.
     have Hwf : Forall mty_wf (syn_mty <$> 𝔄l).
     { apply Forall_fmap, Forall_forall. intros. apply syn_mty_wf. }
     destruct (gstruct_mty_cases L u 𝔄l) as [[L' Hm]|[a Hm]]; rewrite Hm; last first.
-    { by iFrame. }
+    { iFrame. by iApply laterN_except_0_pure_intro. }
     have Hn : mty_nsafe (struct_mty L' (syn_mty <$> 𝔄l)) =
       sum_list ((λ 𝔄, mty_nsafe (syn_mty 𝔄)) <$> 𝔄l).
     { by rewrite mty_nsafe_struct_mty // -list_fmap_compose. }
-    iMod (fields_ty_check with "LFT [Gκ] G [£] σ Own") as "(%Hc & $ & $ & $)"; [done|done| | |].
+    iMod (fields_ty_check with "LFT [Gκ] G σ Own") as "(Hc & $ & $ & $)"; [done|done| |].
     { rewrite -Hn. iApply "Gκ". }
-    { by rewrite Hn. }
-    iPureIntro. by apply check_value_struct_mty.
+    iModIntro. iApply (laterN_except_0_pure_mono with "Hc"). apply check_value_struct_mty.
   Qed.
 
   Definition gstruct_ty {𝔄l} (L: struct_layout) (u: bool) (tyl: typel 𝔄l) : type (gstructₛ L u 𝔄l) :=

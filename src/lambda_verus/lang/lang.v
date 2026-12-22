@@ -491,7 +491,8 @@ Qed.
 (** The number of shared references to [Freeze] pointees in a value of [m] outside
     indirection (a sum over the fields of a tuple, the maximum over the variants of an enum):
     the references whose check reads their referent, so that the check of a typed value
-    needs later credits for them ([ty_check] of [typing/type.v]). *)
+    needs the guard of the lifetimes of its type only if there are such references
+    ([ty_check] of [typing/type.v]). *)
 Fixpoint mty_nsafe (m : mty) : nat :=
   match m with
   | MPtr (PTRef Immutable pi) => if pi.(pi_freeze) then 1%nat else 0%nat

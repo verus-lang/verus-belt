@@ -652,11 +652,21 @@ Proof.
   by destruct fs as [|[]].
 Qed.
 
+(** The result of [ty_check] ([▷^n ◇ ⌜φ⌝]): introduced from a fact, weakened, combined. *)
+Lemma laterN_except_0_pure_intro {PROP : bi} n (φ : Prop) : φ → ⊢@{PROP} ▷^n ◇ ⌜φ⌝.
+Proof. iIntros (Hφ). iApply bi.laterN_intro. iModIntro. by iPureIntro. Qed.
+Lemma laterN_except_0_pure_mono {PROP : bi} n (φ ψ : Prop) :
+  (φ → ψ) → ▷^n ◇ ⌜φ⌝ ⊢@{PROP} ▷^n ◇ ⌜ψ⌝.
+Proof. intros H. apply bi.laterN_mono, bi.except_0_mono, bi.pure_mono, H. Qed.
+Lemma laterN_except_0_pure_sep {PROP : bi} n (φ ψ : Prop) :
+  ⊢@{PROP} ▷^n ◇ ⌜φ⌝ -∗ ▷^n ◇ ⌜ψ⌝ -∗ ▷^n ◇ ⌜φ ∧ ψ⌝.
+Proof. iIntros "A B". iNext. iMod "A" as %?. iMod "B" as %?. by iPureIntro. Qed.
+
 (** Discharges [ty_check] (and [st_check]) for a type whose values pass the check without
     any ownership ([check_value_triv], or no MiniRust value). *)
 Ltac solve_ty_check_triv :=
-  intros; iIntros "_ _ G _ σ O"; iModIntro; iFrame;
-  iPureIntro; simplify_eq/=;
+  intros; iIntros "_ _ G σ O"; iModIntro; iFrame; iApply laterN_except_0_pure_intro;
+  simplify_eq/=;
   first [done|apply check_value_triv; simpl; tauto|apply check_value_erase].
 (** The same for [pt_check] and [gt_check]. *)
 Ltac solve_pt_check_triv :=
@@ -779,16 +789,16 @@ Record type `{!typeG Σ} 𝔄 := {
      trait-object metadata (outside pointers) has nothing to own. *)
   ty_gho_pers_vt x d g tid : ty_gho_pers x d g tid -∗ syn_vt_own x;
   (* The validity of the MiniRust value of [x] ([check_value], MiniRust's [check_value] at
-     a typed load) in any heap [σ]: from the ownership, and [S g] later credits for each
-     shared reference to a [Freeze] pointee outside indirection ([mty_nsafe]), whose referent
-     is under a guard of [g+1] laters; if there are such references, also from a guard [G]
-     of the lifetimes of the type. *)
+     a typed load) in any heap [σ], from the ownership, under [S g] laters: the referent of a
+     shared reference to a [Freeze] pointee outside indirection is under a guard of [g+1]
+     laters. If there are such references ([mty_nsafe]), also from a guard [G] of the
+     lifetimes of the type. *)
   ty_check E x d g tid G σ v :
       ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E → syn_val x = Some v →
       llft_ctx -∗
       (⌜mty_nsafe (syn_mty 𝔄) ≠ 0⌝ → G &&{↑NllftG}&&> @[lft_intersect_list ty_lfts]) -∗ G -∗
-      £ (mty_nsafe (syn_mty 𝔄) * S g) -∗ heap_ctx σ -∗ ty_gho_own x d g tid ={E}=∗
-        ⌜check_value σ (syn_mty 𝔄) v⌝ ∗ G ∗ heap_ctx σ ∗ ty_gho_own x d g tid;
+      heap_ctx σ -∗ ty_gho_own x d g tid ={E}=∗
+        (▷^(S g) ◇ ⌜check_value σ (syn_mty 𝔄) v⌝) ∗ G ∗ heap_ctx σ ∗ ty_gho_own x d g tid;
 
  (* ty_gho_own_depth_mono d g d' g' vπ tid :
     (d ≤ d')%nat → (g ≤ g')%nat → ty_gho_own vπ d g tid -∗ ty_gho_own vπ d' g' tid;
@@ -1344,8 +1354,8 @@ Record simple_type `{!typeG Σ} 𝔄 := {
       ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E → syn_val x = Some v →
       llft_ctx -∗
       (⌜mty_nsafe (syn_mty 𝔄) ≠ 0⌝ → G &&{↑NllftG}&&> @[lft_intersect_list st_lfts]) -∗ G -∗
-      £ (mty_nsafe (syn_mty 𝔄) * S g) -∗ heap_ctx σ -∗ st_gho x d g tid ={E}=∗
-        ⌜check_value σ (syn_mty 𝔄) v⌝ ∗ G ∗ heap_ctx σ;
+      heap_ctx σ -∗ st_gho x d g tid ={E}=∗
+        (▷^(S g) ◇ ⌜check_value σ (syn_mty 𝔄) v⌝) ∗ G ∗ heap_ctx σ;
 }.
 Global Existing Instance st_gho_persistent.
 Global Instance: Params (@vπ) 3 := {}.
@@ -1394,8 +1404,8 @@ Next Obligation. by iIntros. Qed.
 Next Obligation. by iIntros. Qed.
 Next Obligation. intros. apply st_gho_vt. Qed.
 Next Obligation.
-  intros. iIntros "LFT Gκ G £ σ #Own".
-  iMod (st_check with "LFT Gκ G £ σ Own") as "($ & $ & $)"; [done..|]. by iFrame "Own".
+  intros. iIntros "LFT Gκ G σ #Own".
+  iMod (st_check with "LFT Gκ G σ Own") as "($ & $ & $)"; [done..|]. by iFrame "Own".
 Qed.
 
 Coercion ty_of_st: simple_type >-> type.
@@ -1430,7 +1440,8 @@ Next Obligation.
 Qed.
 Next Obligation. intros. iIntros "_". by rewrite /syn_vt_own pt_novts. Qed.
 Next Obligation.
-  intros. iIntros "_ _ $ _ σ Own". iDestruct (pt_check with "Own σ") as %?; [done|]. by iFrame.
+  intros. iIntros "_ _ $ σ Own". iDestruct (pt_check with "Own σ") as %?; [done|].
+  iFrame. by iApply laterN_except_0_pure_intro.
 Qed.
 
 Coercion st_of_pt: plain_type >-> simple_type.
@@ -1475,7 +1486,7 @@ Next Obligation. by iIntros. Qed.
 Next Obligation. by iIntros. Qed.
 Next Obligation. intros. iIntros "_". by rewrite /syn_vt_own gt_novts. Qed.
 Next Obligation.
-  intros. iIntros "_ _ $ _ $ $ !%". by eapply gt_check.
+  intros. iIntros "_ _ $ $ $ !>". iApply laterN_except_0_pure_intro. by eapply gt_check.
 Qed.
 
 Coercion ty_of_gt: ghost_type >-> type.

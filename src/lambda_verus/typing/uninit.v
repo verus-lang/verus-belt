@@ -30,7 +30,7 @@ Section uninit.
   Next Obligation. intros. by iIntros "$". Qed.
   Next Obligation. intros. by iIntros "$". Qed.
   Next Obligation.
-    intros. iIntros "_ _ $ _ $ $ !%". simpl in *. case_match; simplify_eq.
+    intros. iIntros "_ _ $ $ $ !>". iApply laterN_except_0_pure_intro. simpl in *. case_match; simplify_eq.
     apply check_value_triv. by right.
   Qed.
 

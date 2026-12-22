@@ -114,31 +114,44 @@ Section shr_ty.
     iNext. iIntros "#Rκ _". iApply proph_grd_mono; [|by iApply "GP"]. lia.
   Qed.
   Next Obligation. solve_vt_nil. Qed.
-  (* The check of the pointer: for a [Freeze] referent, the guard of its bytes is opened (with
-     the [S g] credits), and its bytes are live. *)
+  (* The check of the pointer: for a [Freeze] referent, the guard of its bytes is opened
+     twice simultaneously (closed at once, without laters), and its bytes are live under the
+     [g+1] laters of the guard. *)
   Next Obligation.
-    intros 𝔄 κ ty E [l x] [|d] g tid G σ v ? Hv; iIntros "#LFT #Gκ G £ σ #Own";
+    intros 𝔄 κ ty E [l x] [|d] g tid G σ v ? Hv; iIntros "#LFT #Gκ G σ #Own";
       [by iDestruct "Own" as "[]"|].
     iDestruct "Own" as "(%Hvv & Vp & Pt & _)".
     apply syn_val_at_loc_gen in Hv as (-> & _ & _). cbn [fst snd] in *.
     change (syn_mty (at_locₛ 𝔄)) with (MPtr (at_loc_pt 𝔄 (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄)))).
     rewrite check_value_ptr_value.
     destruct (at_loc_pt_cases 𝔄 (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄)))
-      as [Hpt|Htr]; [|iFrame; iPureIntro; apply Htr]. rewrite Hpt /=.
-    iAssert (|={E}=> ⌜syn_freeze 𝔄 = true →
-      ∀ i : Z, (0 ≤ i < Z.of_nat (ty_vsize ty x))%Z → loc_alive σ (l +ₗ i)⌝ ∗ G ∗ heap_ctx σ)%I
-      with "[G £ σ]" as ">(%Ha & G & σ)".
-    { destruct (syn_freeze 𝔄) eqn:Hf; [|by iFrame]. iDestruct "Pt" as "[_ [%fbs Pt]]".
+      as [Hpt|Htr]; [|iFrame; iApply laterN_except_0_pure_intro; apply Htr]. rewrite Hpt /=.
+    iAssert (|={E}=> (▷^(S g) ◇ ⌜syn_freeze 𝔄 = true →
+      ∀ i : Z, (0 ≤ i < Z.of_nat (ty_vsize ty x))%Z → loc_alive σ (l +ₗ i)⌝) ∗ G ∗ heap_ctx σ)%I
+      with "[G σ]" as ">(#Ha & G & σ)".
+    { destruct (syn_freeze 𝔄) eqn:Hf; [|iFrame; by iApply laterN_except_0_pure_intro].
+      iDestruct "Pt" as "[_ [%fbs Pt]]".
       iDestruct ("Gκ" with "[%]") as "Gκ0"; [simpl; lia|].
       iDestruct (guards_transitive with "Gκ0 []") as "Gκ'"; [iApply llftl_intersect_incl_l|].
       iDestruct (guards_transitive_right with "Gκ' Pt") as "GP".
-      iMod (guards_open_later with "GP G") as "Op"; [solve_ndisj|].
-      rewrite Nat.mul_1_l. replace (S g) with (g + 1) by lia.
-      iMod (lc_fupd_elim_laterN with "£ Op") as ">[Frz Close]".
-      iDestruct (vbytes_frz_alive with "σ Frz") as %Ha; [by rewrite Hf|].
-      iMod ("Close" with "Frz") as "$". by iFrame. }
-    iDestruct (check_safe_ptr_intro ty σ (syn_freeze 𝔄) with "σ Vp") as %?; [done|done|].
-    by iFrame.
+      iMod (lguards_open_two_simultaneously with "GP GP G") as (T) "(T & Op & _ & Close)";
+        [solve_ndisj|].
+      iAssert (▷^(S g) ◇ ⌜true = true →
+        ∀ i : Z, (0 ≤ i < Z.of_nat (ty_vsize ty x))%Z → loc_alive σ (l +ₗ i)⌝)%I
+        with "[T Op σ]" as "#Ha".
+      { iDestruct ("Op" with "T") as "Op".
+        iNext. iNext. iMod "Op" as "[Frz _]".
+        iDestruct (vbytes_frz_alive with "σ Frz") as %Ha; [by rewrite Hf|].
+        iModIntro. by iIntros "!%". }
+      iMod ("Close" with "T") as "$". by iFrame "Ha σ". }
+    iAssert ⌜(syn_freeze 𝔄 = true →
+      ∀ i : Z, (0 ≤ i < Z.of_nat (ty_vsize ty x))%Z → loc_alive σ (l +ₗ i)) →
+      check_safe_ptr σ (syn_freeze 𝔄) (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄))
+        l (pm_mval (syn_pmeta x))⌝%I as %Himp.
+    { rewrite bi.pure_impl_forall. iIntros (Hl).
+      by iApply (check_safe_ptr_intro ty σ (syn_freeze 𝔄) with "σ Vp"). }
+    iModIntro. iFrame "G σ". iApply (laterN_except_0_pure_mono with "Ha").
+    intros Hl. by apply Himp.
   Qed.
 
   Global Instance shr_ty_ne {𝔄} κ : NonExpansive (@shr_ty 𝔄 κ).

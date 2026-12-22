@@ -133,8 +133,8 @@ Section S.
   Qed.
   Next Obligation. move=> >. apply ty_gho_pers_vt. Qed.
   Next Obligation.
-    move=> n E x d g tid G σ v ? Hv. iIntros "#LFT #Gκ G £ σ Own".
-    iApply (ty_check (Tn n) with "LFT [] G £ σ Own"); [done|done|].
+    move=> n E x d g tid G σ v ? Hv. iIntros "#LFT #Gκ G σ Own".
+    iApply (ty_check (Tn n) with "LFT [] G σ Own"); [done|done|].
     iIntros (Hn). iApply (guards_transitive with "[]"); [by iApply "Gκ"|].
     iDestruct (Tn_ty_lft_const n 0) as "[_ $]".
   Qed.
