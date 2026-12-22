@@ -922,13 +922,14 @@ Section pcell_atomics.
     iEval (rewrite shr_ty_own_sized) in "Gp".
     iEval (rewrite cell_shr_sized) in "Pt". iDestruct "Pt" as (γ fv Hfv Hid) "[#Hp #Gb]".
     iDestruct (Alv with "LCNT L E") as "#Alv".
+    iDestruct (Alvty with "LCNT L E") as "#Alvty".
     iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
       "(H1 & H2 & #Gh & #Gκ & #Back)"; [solve_ndisj|].
     set D := S d0 `max` S dq0.
     iAssert (⧖D)%I as "#⧖D"; [rewrite persistent_time_receipt_sep; by iFrame "⧖ ⧖q"|].
     iApply (wp_persistent_time_receipt with "TIME ⧖D"); [done|]. iIntros "£ #⧖S".
-    iDestruct (lc_weaken ((S dq0 + 1) + (D + 1) + (S d0 + 1)) with "£") as "[[£1 £2] £3]";
-      [rewrite /advance_credits; lia|].
+    iDestruct (lc_weaken ((S dq0 + 1) + (D + 1) + (S d0 + 1) + S (S dq0)) with "£")
+      as "[[[£1 £2] £3] £c]"; [rewrite /advance_credits; nia|].
     iDestruct (copy_shr with "TyShr") as "#GOwn".
     iDestruct (guards_transitive_right with "Gκ GOwn") as "GO".
     iAssert (|={⊤ ∖ ↑advN}=> fractional.half γh ∗ ty.(ty_gho_own) x dq0 (S dq0) tid)%I
@@ -949,12 +950,15 @@ Section pcell_atomics.
     rewrite ty_fval_nocell // in Hfv. apply fmap_Some in Hfv as (v & Hv & ->).
     iDestruct "Hp" as "(_ & #GI & _)".
     have -> : (MLit $ VPtr l) = (MLit $ VPtr (l +ₗ 0%nat)) by rewrite shift_loc_0_nat.
+    iDestruct (ty_check_upd_val ty (⊤ ∖ ↑advN) x dq0 (S dq0) tid (fractional.half γh) v
+      with "LFT [] H2 £c Gho") as "Chk"; [solve_ndisj|done| |].
+    { iIntros (_). iApply (guards_transitive with "Gh Alvty"). }
     iApply wp_fupd.
     iApply (wp_gcell_load_sc_shared_loc _ γ l (ty_mty ty) (fv_lift v) 0 (ty_mty ty) v
-      (fractional.half γh) (D + 1) with "[H1 £2]");
+      (fractional.half γh) (D + 1) _ with "[H1 £2 Chk]");
       [solve_ndisj|done|by rewrite shift_loc_0_nat|apply fv_sub_here|..].
-    { rewrite naN_NllftG. iFrame "GI GaD' GbD' H1 £2". }
-    iIntros "!> H1".
+    { rewrite naN_NllftG. iFrame "GI GaD' GbD' H1 £2 Chk". }
+    iIntros "!> (H1 & H2 & _)".
     iMod (fupd_mask_mono with "(Back H1 H2)") as "$"; [solve_ndisj|].
     iModIntro. iExists -[x]. iSplitR "Obs"; last first.
     { iApply (proph_obs_impl with "Obs"). by intros π [_ ?]. }
@@ -1080,10 +1084,14 @@ Section pcell_atomics.
     destruct d as [|d0]; [done|].
     have Hm := ty_mty_wf ty.
     iApply wp_fupd.
-    iApply (wp_cumulative_time_receipt2 with "TIME"); [solve_ndisj|]. iIntros "⧗".
-    iDestruct (cumulative_time_receipt_sep 1 1 with "⧗") as "[⧗a ⧗b]".
     set D := S d0 `max` dy.
     iAssert (⧖D)%I as "#⧖D"; [rewrite persistent_time_receipt_sep; by iFrame "⧖ ⧖y"|].
+    iDestruct (Alvty with "LCNT L E") as "#Alvty".
+    iApply (wp_cumulative_time_receipt_linear with "TIME ⧖D"); [solve_ndisj|]. iIntros "⧗".
+    iDestruct (cumulative_time_receipt_sep 1 (S D) with "⧗") as "[⧗a ⧗b]".
+    iDestruct (cumulative_time_receipt_sep 1 D with "⧗b") as "[⧗b ⧗c]".
+    iEval (rewrite (_ : D = (1 + (D - 1))%nat); [|lia]) in "⧗c".
+    iDestruct (cumulative_time_receipt_sep with "⧗c") as "[⧗c _]".
     iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗a ⧖D") as "[#⧖D1 £]";
       [solve_ndisj|].
     iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗b ⧖D1") as "[#⧖D2 _]";
@@ -1098,9 +1106,15 @@ Section pcell_atomics.
     iDestruct (bytes_own_aligned with "Bytes") as %Hal.
     rewrite /cbytes (bytes_own_gcont _ _ _ (fv_lift vx)); [|done|by rewrite ty_fval_nocell // Hvx].
     have -> : (MLit $ VPtr l) = (MLit $ VPtr (l +ₗ 0%nat)) by rewrite shift_loc_0_nat.
-    iApply (wp_gcont_mcas_sub _ l _ _ 0 _ vx v1 v2 (fv_lift v2) with "Bytes");
+    iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗c ⧖x") as "[_ £c]";
+      [solve_ndisj|].
+    iDestruct (lc_weaken (S gi) with "£c") as "£c"; [rewrite /advance_credits; nia|].
+    iDestruct (ty_check_upd_val ty (⊤ ∖ ↑advN) x di gi tid (fractional.half γh) vx
+      with "LFT [] H2 £c Gx") as "Chk"; [solve_ndisj|done| |].
+    { iIntros (_). iApply (guards_transitive with "Gh Alvty"). }
+    iApply (wp_gcont_mcas_sub _ l _ _ 0 _ vx v1 v2 (fv_lift v2) True%I with "[$Bytes $Chk]");
       [solve_ndisj|done|by rewrite shift_loc_0_nat|by eapply ty_val_wf|apply fv_repl_here|].
-    iIntros "!>" (b) "[[[-> %Heq] Bytes]|[[-> %Hne] Bytes]]".
+    iIntros "!>" (b) "[[[[-> %Heq] Bytes]|[[-> %Hne] Bytes]] [H2 Gx]]".
     - subst v1.
       iMod (fupd_mask_subseteq (↑Nllft)) as "Hback"; [solve_ndisj|].
       iMod ("Close" $! y2 D D with "[Gy Bytes] ⧗s") as "[UB H1]".

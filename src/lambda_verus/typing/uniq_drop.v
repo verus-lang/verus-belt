@@ -209,6 +209,10 @@ Section uniq_drop_rules.
     cbn [fst snd] in *. rewrite (syn_pmeta_sized x sized) /=.
     destruct d as [|d]; [done|]. iDestruct "Own" as "([%Hv _] & (%γ & Tok & Bor) & Gho)".
     iDestruct (Alv with "LCNT L E") as "#Alv".
+    iAssert ((⌜mty_nsafe (ty_mty ty) ≠ 0⌝ → llctx_interp L &&{↑NllftG}&&> @[ty_lft ty]) ∗
+      llctx_interp L)%I with "[L]" as "[#AlvL L]".
+    { destruct Alvty as [Hns|Alvty]; [iFrame "L"; iIntros (?); lia|].
+      iDestruct (Alvty with "LCNT L E") as "#A". iFrame "L". by iIntros (_). }
     iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
       "(H1 & H2 & #Ghalf & #Gk & #Halfback)"; [solve_ndisj|].
     iMod (llftl_bor_acc_guarded with "LFT Bor Gk H1") as "[Body Close]"; [solve_ndisj|].
@@ -217,9 +221,15 @@ Section uniq_drop_rules.
     iDestruct (invctx_interp_gcells with "I") as "[#GC I]".
     iApply wp_fupd.
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [solve_ndisj|]. iIntros "£ _".
-    iDestruct (lc_weaken 1 with "£") as "£"; [rewrite /advance_credits; lia|].
-    iApply (wp_bytes_own_move with "[$GC $£ $B]"); [solve_ndisj|].
-    iIntros "!>" (vw fv bs) "(%Hfv & Hc & Hbs & %Hlen & %Hrd)".
+    iDestruct (lc_weaken (1 + S (S d) + 1) with "£") as "[[£ £c] £l]";
+      [rewrite /advance_credits; nia|].
+    iMod (lc_fupd_elim_later with "£l Gho") as "Gho".
+    iApply (wp_bytes_own_move _ ty _ _ (fractional.half γh ∗ ty.(ty_gho_own) x d (S d) tid)%I
+      with "[$GC $£ $B H2 Gho £c]"); [solve_ndisj| |].
+    { iIntros (fv' w' Hfv' Hag').
+      iApply (ty_check_upd with "LFT [] H2 £c Gho"); [solve_ndisj|done|done|].
+      iIntros (Hn). iDestruct ("AlvL" $! Hn) as "#A". iApply (guards_transitive with "Ghalf A"). }
+    iIntros "!>" (vw fv bs) "(%Hfv & Hc & Hbs & %Hlen & %Hrd & H2 & Gho)".
     iMod (fupd_mask_mono with "(Close [Tok Hbs])") as "[_ H1]"; [solve_ndisj| |].
     { iSplitR; [iIntros "!> H !>"; by iLeft|]. iNext. iFrame "Tok". iExists bs. by iFrame. }
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].

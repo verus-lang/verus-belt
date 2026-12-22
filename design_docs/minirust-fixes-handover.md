@@ -8,7 +8,7 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
 |---|---|
 | A: `MPtr (pt : ptr_type)`, wide pointers as pointer values (no tuples), every pointer at a raw pointer type | done (clean `make -j16 vos`/`vok`) |
 | B: the per-type pointer types (`PTRef`, `PTBox`, `PTFnPtr`, `PTVTablePtr`, `PTRaw`), `syn_inhabited`, the erasure in cells and uninitialized memory | done (clean `make -j16`, `vos`, `vok`; see "Checkpoint B", "… second session", "… third session") |
-| C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | in progress: part 1 done (`pi_freeze`, `syn_freeze`, the block-size invariant of the heap); decisions 7–15 taken and implemented; the law `ty_check` (over fancy values) and its proofs done (see "Checkpoint C: ninth session" to "… twelfth session"); not yet: the `head_step` premises, the WP lemmas, the load sites |
+| C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | done (decisions 7–15; see "Checkpoint C: ninth session" to "… thirteenth session") |
 | D: the checks at `TransmuteOp` and `MemCopy` | not started |
 | closing | not started |
 
@@ -108,6 +108,45 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
 15. (2026-12-22, open decision 2 of "Checkpoint C: eleventh session") Option (P1).
    `type_pcell_load_sc_instr` and `type_pcell_mcas_instr` get the premise `lctx_lft_alive E
    L (ty_lft ty)` (printed, approved; they have no uses in the examples).
+
+### Checkpoint C: thirteenth session (2026-12-22): the checks at the typed loads done
+
+Done (committed after a clean `make -j16 vos`/`vok`):
+- `head_step`: `LoadScS`, `LoadNa2S`, `MCasFailS`, `MCasSucS`, `MCasStuckS` require
+  `check_value σ m v` of the loaded (current) value (`lang/lang.v`); `check_value_triv`
+  moved to `lang/lang.v`, with `check_value_raw`, `val_noptr`, `check_value_noptr` and the
+  tactic `solve_check_value_triv` (raw pointers, erased types, values without pointers).
+- WP lemmas (`lang/lifting.v`): the closure `check_upd E m v P Q` (run in the heap of the
+  checking step), `check_upd_pure`; `wp_load_sc_chk`, `wp_load_na_chk`, `wp_mcas_chk` (with
+  `P`), `wp_load_na_guarded_ex_chk`, `wp_load_na_guarded_gen_chk`, `wp_load_na_guarded_chk`
+  (closures with `P = True`, the guard handed back next to `Q`); the old lemmas take the
+  pure premise `∀ σ, check_value σ m v`. `typing/gmb_cells.v`: `wp_gcont_load_move` (a
+  closure for any value that agrees with the fancy value, `gcont_open` gives the agreement),
+  `wp_gcont_mcas_sub` and `wp_load_sc_guarded_gen_chk`, `wp_gcell_load_sc_shared_loc` take
+  closures; the other sub-value lemmas a pure premise. `place_ghost.v`: `pkg_credits2` (two
+  packages from one `⧗(S (S D))`). `type.v`: `ty_check_upd`, `ty_check_upd_val` (the closure
+  from the law, a guard of the lifetimes and `£ (S g)`).
+- The typed load sites: `type_load_own_ty_copy_instr` (`value_ctx.v`),
+  `wp_shr_ty_load`/`type_load_shr_ty_copy_instr` (`shr_bor.v`), `type_pcell_load_sc_instr`
+  and `type_pcell_mcas_instr` (`pcell.v`; the MCAS gets the credits of the contents from the
+  receipt `⧖(S di max gi)` of the borrowed contents and a third `⧗1` of
+  `wp_cumulative_time_receipt_linear`), `type_move_place_instr` and `wp_bkfrz_load_nocell`
+  (`place_own.v`), `type_udrop_move_instr` (`uniq_drop.v`; the guard only when `mty_nsafe ≠
+  0`), `wp_read_place` and the shared-root read `type_read_vplace_pshr_root_local_instr`
+  (`place_read.v`; both get the internal premise `lctx_lft_alive E L (ty_lft ty)`, passed
+  by the internal rules `read_proj_unf_instr`, `type_read_shr_root_ctx(_sized)_instr` of
+  `place_proj_rules.v` from the printed `type_read_proj_instr`, and by `drop_flag.v`); the
+  raw-pointer and integer loads (`lpath.v`, `place_resolve.v`, `pctx_tree.v`,
+  `place_pshr.v`, `bytes_layout.v`, `place_sum.v`, `place_sum_any.v`, `proofmode.v`) by
+  `solve_check_value_triv`. `wp_own_ty_load` (`own.v`, used by `examples/own.v`) and the
+  test lemma `wp_store_load` (`minirust_tests.v`) take the pure premise.
+- `lang/lib/spawn.v`: the join loads the result at `mty_erase m` (the library does not
+  track the validity of the result; documented in `minirust-ops.md`).
+- `minirust-ops.md`: the deviations of B1 (a); the manifest prints `check_value`,
+  `check_ptr`, `check_safe_ptr`, `fv_agree`.
+
+Next: checkpoint D (`TransmuteOp`, `MemCopy`, `ConstructWideOp (pt : ptr_type)`), then the
+docs and the closing checks.
 
 ### Checkpoint C: twelfth session (2026-12-22): decisions 14 and 15 done
 

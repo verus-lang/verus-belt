@@ -469,7 +469,7 @@ Section get_discr_enum.
     iIntros "!>" (off it z k [Hoff Hpos] Hz) "H".
     iDestruct (gfbytes_read_wit with "H") as "[H #Hw]"; [done|done|].
     iDestruct (gfbytes_read_acc with "H") as (bs) "(%Hbs & Hbs & Cl)"; [done|].
-    iApply (wp_load_na_inb with "[$Hw $Hbs]"); [done|done| |].
+    iApply (wp_load_na_inb with "[$Hw $Hbs]"); [done|done| |solve_check_value_triv|].
     { intros ->. apply decode_value_length in Hbs. simpl in Hbs. lia. }
     iIntros "!> Hbs". iSplit; [done|]. by iApply "Cl".
   Qed.

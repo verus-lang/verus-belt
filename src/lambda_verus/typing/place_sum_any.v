@@ -818,7 +818,7 @@ Section discr.
     iDestruct (enum_wit_read with "Wt") as "#Hw"; [done|done|done|done|].
     iApply (wp_load_na_inb_guarded _ _ _ _ (VInt z) G (l ↦b b1 ∗ l2 ↦b b2)
       (λ bs, decode_value (MInt it) bs = Some (VInt z)) 0 with "[$G $£0 $Gd]");
-      [done|intros ??; exact Hao|done| | |].
+      [done|intros ??; exact Hao|done| |solve_check_value_triv| |].
     { intros bs Hbs ->. apply decode_value_length in Hbs. simpl in Hbs. lia. }
     { iIntros "!> [H1 H2]". destruct Hlg as [Hle|Hge].
       - iAssert (gfbytes l (inr <$> b1)) with "[H1]" as "H1"; [by rewrite gfbytes_bytes|].

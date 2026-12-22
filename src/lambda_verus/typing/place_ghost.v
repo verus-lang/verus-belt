@@ -66,6 +66,18 @@ Section ghost.
     by rewrite Nat.add_1_r.
   Qed.
 
+  (** Two packages from the same receipts. *)
+  Lemma pkg_credits2 E D :
+    ↑timeN ⊆ E → time_ctx -∗ ⧗(S (S D)) -∗ ⧖D ={E}=∗
+      £(advance_credits D) ∗ £(advance_credits D) ∗ ⧖(S D).
+  Proof.
+    iIntros (?) "#TIME ⧗ #⧖". iDestruct (cumulative_time_receipt_sep 1 (S D) with "⧗") as "[⧗ ⧗']".
+    iDestruct (cumulative_time_receipt_sep 1 D with "⧗'") as "[⧗' _]".
+    iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗ ⧖") as "[⧖S $]"; [done|].
+    iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗' ⧖") as "[_ $]"; [done|].
+    by rewrite Nat.add_1_r.
+  Qed.
+
   (** Packages at a depth are packages at any smaller depth. *)
   Lemma pkg_mono k k' D D' : k' * S (S D') ≤ k * S (S D) → ⧗(k * S (S D)) ⊢ ⧗(k' * S (S D')).
   Proof. intros. by apply cumulative_time_receipt_mono. Qed.

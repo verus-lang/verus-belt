@@ -539,6 +539,50 @@ Proof.
     by eapply (Forall_lookup_1 _ _ _ _ IH Hv).
 Qed.
 
+(** A raw pointer passes the check. *)
+Lemma check_value_raw σ k v : check_value σ (MPtr (PTRaw k)) v.
+Proof. by destruct v. Qed.
+
+(** A value of a MiniRust type that is not a pointer, a tuple or an enum (e.g. an integer),
+    or a value that is not a pointer, a tuple or a variant (e.g. the empty tuple of a
+    zero-sized type at any MiniRust type) passes the check. *)
+Lemma check_value_triv σ m v :
+  (match m with MPtr _ | MTuple _ _ _ | MEnum _ _ _ _ => False | _ => True end ∨
+   match v with VPtr _ | VWPtr _ _ | VTuple (_ :: _) | VVariant _ _ => False | _ => True end) →
+  check_value σ m v.
+Proof.
+  intros H. destruct m as [| |pt|fs ? ?|vars ? ? ?|], v as [| | | |[|??]| |]; simpl in *;
+    try done; try (by destruct H as [[]|[]]).
+  by destruct fs as [|[]].
+Qed.
+
+(** A value without pointers. *)
+Fixpoint val_noptr (v : Value) : bool :=
+  match v with
+  | VPtr _ | VWPtr _ _ => false
+  | VTuple vs => forallb val_noptr vs
+  | VVariant _ w => val_noptr w
+  | _ => true
+  end.
+
+(** A value without pointers passes the check at any MiniRust type. *)
+Lemma check_value_noptr σ m v : val_noptr v → check_value σ m v.
+Proof.
+  revert v. induction m as [it| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind';
+    intros v Hv; destruct v as [| | | |vs|t w|]; simpl in *; try done.
+  - clear sz al. revert vs Hv. induction IH as [|[o f] fs Hf _ IHfs]; intros [|w vs] Hv;
+      simpl in *; try done.
+    apply andb_True in Hv as [Hw Hvs]. split; [by apply Hf|by apply IHfs].
+  - clear d sz al. generalize (Z.to_nat t) as i.
+    induction IH as [|[[vm o] tg] vars Hvm _ IHv]; intros [|i]; simpl; [done|done|by apply Hvm|apply IHv].
+Qed.
+
+(** Discharges a check in every heap ([∀ σ, check_value σ m v]) of a raw pointer, an erased
+    type, a value without pointers, or by [check_value_triv]. *)
+Ltac solve_check_value_triv :=
+  intros ?; first [apply check_value_raw|apply check_value_erase
+    |apply check_value_triv; simpl; tauto|apply check_value_noptr; done].
+
 Lemma mty_nsafe_erase m : mty_nsafe (mty_erase m) = 0%nat.
 Proof.
   induction m as [it| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind'; try done.
@@ -698,10 +742,12 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
 | ForkS e σ:
     head_step (Fork e) σ [] (MLit unitV) σ [e]
 (** Typed loads and stores of any size, with a two-phase race detection (as in
-    lambda-Rust), over the whole byte range, at aligned locations. *)
+    lambda-Rust), over the whole byte range, at aligned locations. A typed load checks the
+    loaded value in the current heap ([check_value]); it is stuck if the check fails. *)
 | LoadScS l m bs v σ :
     loc_aligned l (mty_align m) →
     mem_range is_reading σ.(st_mem) l bs → length bs = mty_size m → decode_value m bs = Some v →
+    check_value σ m v →
     head_step (Load ScOrd m (MLit $ VPtr l)) σ [] (MLit v) σ []
 | LoadNa1S l m bs σ :
     loc_aligned l (mty_align m) →
@@ -713,6 +759,7 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
 | LoadNa2S l m bs v σ :
     loc_aligned l (mty_align m) →
     mem_range is_reading_S σ.(st_mem) l bs → length bs = mty_size m → decode_value m bs = Some v →
+    check_value σ m v →
     head_step (Load Na2Ord m (MLit $ VPtr l)) σ
               []
               (MLit v) (State (mem_alter ls_dec l (mty_size m) σ.(st_mem)) σ.(st_lock) σ.(st_fns) σ.(st_align))
@@ -801,11 +848,12 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
 | MCasFailS l m e1 v1 e2 v2 bs v σ :
     loc_aligned l (mty_align m) → to_val e1 = Some (MLitV v1) → to_val e2 = Some (MLitV v2) →
     mem_range is_reading σ.(st_mem) l bs → length bs = mty_size m → decode_value m bs = Some v →
-    v ≠ v1 →
+    check_value σ m v → v ≠ v1 →
     head_step (MCAS m (MLit $ VPtr l) e1 e2) σ [] (MLit (VBool false)) σ []
 | MCasSucS l m e1 v1 e2 v2 bs σ :
     loc_aligned l (mty_align m) → to_val e1 = Some (MLitV v1) → to_val e2 = Some (MLitV v2) → val_wf m v2 →
     mem_range (.= RSt 0) σ.(st_mem) l bs → length bs = mty_size m → decode_value m bs = Some v1 →
+    check_value σ m v1 →
     head_step (MCAS m (MLit $ VPtr l) e1 e2) σ
               []
               (MLit (VBool true)) (State (mem_write l (encode_value m v2) σ.(st_mem)) σ.(st_lock) σ.(st_fns) σ.(st_align))
@@ -813,7 +861,7 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
 | MCasStuckS l m e1 v1 e2 v2 bs σ :
     loc_aligned l (mty_align m) → to_val e1 = Some (MLitV v1) → to_val e2 = Some (MLitV v2) → val_wf m v2 →
     mem_range is_reading σ.(st_mem) l bs → length bs = mty_size m → decode_value m bs = Some v1 →
-    ¬ mem_range (.= RSt 0) σ.(st_mem) l bs →
+    check_value σ m v1 → ¬ mem_range (.= RSt 0) σ.(st_mem) l bs →
     head_step (MCAS m (MLit $ VPtr l) e1 e2) σ [] stuck_term σ []
 (** [FnAlloc (Rec f xl e)] ([&ᶠ]) makes a new function allocation of the closure: an unused
     block, at an address available for functions ([fn_addr_ok]). *)

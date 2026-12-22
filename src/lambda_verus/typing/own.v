@@ -1315,16 +1315,16 @@ Section own_ty_rules.
 
   (** Reading the pointee: a typed [Load] of [ty_mty ty] returns the value of [x]. *)
   Lemma wp_own_ty_load {𝔄} n (ty: type 𝔄) l fbs x v d g tid E :
-    ty.(ty_val) x = Some v →
+    ty.(ty_val) x = Some v → (∀ σ, check_value σ (ty_mty ty) v) →
     {{{ (own_ty n ty).(ty_gho_own) ((l, fbs), x) d g tid }}}
       Load Na1Ord (ty_mty ty) #l @ E
     {{{ RET MLitV v; (own_ty n ty).(ty_gho_own) ((l, fbs), x) d g tid }}}.
   Proof.
-    iIntros (Hv Φ) "Own HΦ". destruct d as [|d]; [done|].
+    iIntros (Hv Hc Φ) "Own HΦ". destruct d as [|d]; [done|].
     have ? : Sized 𝔄 by apply (syn_val_sized x v); rewrite (ty_val_eq ty).
     iDestruct "Own" as "(Bytes & Free & Gho)". rewrite /= vbytes_frz_sized.
     iDestruct (bytes_frz_plain with "Bytes") as "(Hbs & %Hfbs & %Hbs & %Hal)"; [done|].
-    iApply (wp_load_na with "Hbs"); [done|by eapply ty_bytes_decode|].
+    iApply (wp_load_na with "Hbs"); [done|by eapply ty_bytes_decode|done|].
     iIntros "!> Hbs". iApply "HΦ". iFrame. iApply bytes_frz_plain; [done|]. by iFrame.
   Qed.
 

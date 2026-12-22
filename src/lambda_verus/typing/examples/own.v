@@ -40,13 +40,15 @@ Section own_ty_tests.
   Proof.
     iIntros (? Ha Hb Φ) "Own HΦ". rebuild d g tid.
     wp_bind_nosimpl (Load _ _ _).
-    iApply (wp_own_ty_load n pair_ty l fbs -[a; b] _ (S d) g tid with "Own"); [by apply pair_ty_val|].
+    iApply (wp_own_ty_load n pair_ty l fbs -[a; b] _ (S d) g tid with "Own");
+      [by apply pair_ty_val|solve_check_value_triv|].
     iIntros "!> Own". wp_seq. rebuild d g tid.
     wp_bind_nosimpl (Store _ _ _ _).
     iApply (wp_own_ty_store n pair_ty l fbs -[a; b] -[b; a] _ d g tid with "[$Own]");
       [done|by apply pair_ty_val|iNext; by iSplit|].
     iIntros "!> [Own _]". wp_seq. rebuild d g tid.
-    iApply (wp_own_ty_load n pair_ty l _ -[b; a] _ (S d) g tid with "Own"); [by apply pair_ty_val|].
+    iApply (wp_own_ty_load n pair_ty l _ -[b; a] _ (S d) g tid with "Own");
+      [by apply pair_ty_val|solve_check_value_triv|].
     iIntros "!> Own". iDestruct "Own" as "(B & (F & % & #Vp) & _)". iApply "HΦ". iFrame "B F Vp". iSplit; [done|]. iNext. repeat iSplit; done.
   Qed.
 
@@ -99,7 +101,7 @@ Section own_ty_tests.
     iIntros "!>" (l) "Own". wp_let. rebuild 0%nat 0%nat tid.
     wp_bind (Load _ _ _).
     iApply (wp_own_ty_load _ opt_ty l _ (some_i32 5) _ 1 0 tid with "Own");
-      [by apply opt_ty_val_some|].
+      [by apply opt_ty_val_some|solve_check_value_triv|].
     iIntros "!> Own". wp_let. rebuild 0%nat 0%nat tid.
     wp_bind (Store _ _ _ _).
     iApply (wp_own_ty_store _ opt_ty l _ (some_i32 5) none_i32 _ 0 0 tid with "[$Own]");

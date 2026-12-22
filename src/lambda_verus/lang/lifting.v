@@ -973,14 +973,23 @@ Lemma wp_vt_method E l vt i m :
 Proof. intros Hm. apply wp_vt_op. by rewrite /= decide_True /= ?Hm. Qed.
 
 (** ** Typed loads *)
-Lemma wp_load_sc E l m bs v :
+(** The check of a value [v] loaded at [m] ([check_value]) in the heap of the step that reads
+    it: from [P] and the heap interpretation, at the mask [E] of the load; gives back [Q]. *)
+Definition check_upd (E : coPset) (m : mty) (v : Value) (P Q : iProp Σ) : iProp Σ :=
+  ∀ σ, P -∗ heap_ctx σ ={E}=∗ ⌜check_value σ m v⌝ ∗ heap_ctx σ ∗ Q.
+
+Lemma check_upd_pure E m v P : (∀ σ, check_value σ m v) → ⊢ check_upd E m v P P.
+Proof. iIntros (Hc σ) "P σ !>". iSplit; [iPureIntro; apply Hc|]. iFrame. Qed.
+
+Lemma wp_load_sc_chk E l m bs v P Q :
   loc_aligned l (mty_align m) → decode_value m bs = Some v →
-  {{{ ▷ l ↦b bs }}} Load ScOrd m (MLit $ VPtr l) @ E
-  {{{ RET MLitV v; l ↦b bs }}}.
+  {{{ ▷ l ↦b bs ∗ P ∗ check_upd E m v P Q }}} Load ScOrd m (MLit $ VPtr l) @ E
+  {{{ RET MLitV v; l ↦b bs ∗ Q }}}.
 Proof.
-  iIntros (Hal Hdec Φ) ">Hbs HΦ". have Hlen := decode_value_length _ _ _ Hdec.
+  iIntros (Hal Hdec Φ) "(>Hbs & P & Chk) HΦ". have Hlen := decode_value_length _ _ _ Hdec.
   iApply wp_lift_atomic_base_step_no_fork; auto.
-  iIntros (σ1 stepcnt κ κs n') "[Hσ Ht] !>". heap_split.
+  iIntros (σ1 stepcnt κ κs n') "[Hσ Ht]".
+  iMod ("Chk" with "P Hσ") as "(%Hc & Hσ & Q)". iModIntro. heap_split.
   iDestruct (bytes_ctx_lookup with "HB Hbs") as %Hrange.
   have Hrange' := Hrange.
   iSplit. { iPureIntro. eexists _, _, _, _. by eapply LoadScS. }
@@ -989,15 +998,26 @@ Proof.
     have Heq := mem_range_det _ _ _ _ _ _ Hrange' H ltac:(lia) end. subst.
   match goal with H : decode_value _ _ = Some _ |- _ => rewrite Hdec in H; simplify_eq end.
   iMod (time_interp_step with "Ht") as "$". iModIntro. iSplit; [done|].
-  iSplitR "HΦ Hbs"; [by iFrame|]. by iApply "HΦ".
+  iSplitR "HΦ Hbs Q"; [by iFrame|]. iApply "HΦ". by iFrame.
 Qed.
 
-Lemma wp_load_na E l m bs v :
-  loc_aligned l (mty_align m) → decode_value m bs = Some v →
-  {{{ ▷ l ↦b bs }}} Load Na1Ord m (MLit $ VPtr l) @ E
+Lemma wp_load_sc E l m bs v :
+  loc_aligned l (mty_align m) → decode_value m bs = Some v → (∀ σ, check_value σ m v) →
+  {{{ ▷ l ↦b bs }}} Load ScOrd m (MLit $ VPtr l) @ E
   {{{ RET MLitV v; l ↦b bs }}}.
 Proof.
-  iIntros (Hal Hdec Φ) ">Hbs HΦ". have Hlen := decode_value_length _ _ _ Hdec.
+  iIntros (Hal Hdec Hc Φ) "Hbs HΦ".
+  iApply (wp_load_sc_chk _ _ _ _ _ True%I True%I with "[$Hbs]"); [done|done| |].
+  { iSplit; [done|]. by iApply check_upd_pure. }
+  iIntros "!> [Hbs _]". by iApply "HΦ".
+Qed.
+
+Lemma wp_load_na_chk E l m bs v P Q :
+  loc_aligned l (mty_align m) → decode_value m bs = Some v →
+  {{{ ▷ l ↦b bs ∗ P ∗ check_upd E m v P Q }}} Load Na1Ord m (MLit $ VPtr l) @ E
+  {{{ RET MLitV v; l ↦b bs ∗ Q }}}.
+Proof.
+  iIntros (Hal Hdec Φ) "(>Hbs & P & Chk) HΦ". have Hlen := decode_value_length _ _ _ Hdec.
   iApply wp_lift_base_step; auto.
   iIntros (σ1 stepcnt κ κs n) "[Hσ Ht]". heap_split.
   iMod (bytes_ctx_read_begin with "HB Hbs") as "(%Hrange & HB & Hbs)".
@@ -1006,12 +1026,13 @@ Proof.
   { iPureIntro. eexists _, _, _, _. by eapply LoadNa1S. }
   iNext; iIntros (e2 σ2 efs Hstep); inv_head_step. iMod "Hclose" as "_".
   iMod (time_interp_step with "Ht") as "$". iIntros "credit !>".
-  iSplitR "HΦ Hbs".
+  iSplitR "HΦ Hbs P Chk".
   { iExists hF. rewrite -Hlen. iFrame. iPureIntro.
     eapply heap_freeable_rel_dom; [|done]. intros ?. by rewrite is_Some_mem_alter. }
   iSplit; last done.
   clear dependent σ1 hF. iApply wp_lift_atomic_base_step_no_fork; auto.
   iIntros (σ1 stepcnt' κ' κs' n') "[Hσ Ht]".
+  iMod ("Chk" with "P Hσ") as "(%Hc & Hσ & Q)".
   iMod (time_interp_step with "Ht") as "$". heap_split.
   iMod (bytes_ctx_read_end with "HB Hbs") as "(%Hrange & HB & Hbs)".
   have Hrange' := Hrange.
@@ -1021,10 +1042,21 @@ Proof.
   match goal with H : mem_range _ _ _ ?bs' |- _ =>
     have Heq := mem_range_det _ _ _ _ _ _ Hrange' H ltac:(lia) end. subst.
   match goal with H : decode_value _ _ = Some _ |- _ => rewrite Hdec in H; simplify_eq end.
-  iSplit; [done|]. iSplitR "HΦ Hbs".
+  iSplit; [done|]. iSplitR "HΦ Hbs Q".
   { iExists hF. rewrite -Hlen. iFrame. iPureIntro.
     eapply heap_freeable_rel_dom; [|done]. intros ?. by rewrite is_Some_mem_alter. }
-  by iApply "HΦ".
+  iApply "HΦ". by iFrame.
+Qed.
+
+Lemma wp_load_na E l m bs v :
+  loc_aligned l (mty_align m) → decode_value m bs = Some v → (∀ σ, check_value σ m v) →
+  {{{ ▷ l ↦b bs }}} Load Na1Ord m (MLit $ VPtr l) @ E
+  {{{ RET MLitV v; l ↦b bs }}}.
+Proof.
+  iIntros (Hal Hdec Hc Φ) "Hbs HΦ".
+  iApply (wp_load_na_chk _ _ _ _ _ True%I True%I with "[$Hbs]"); [done|done| |].
+  { iSplit; [done|]. by iApply check_upd_pure. }
+  iIntros "!> [Hbs _]". by iApply "HΦ".
 Qed.
 
 (** ** Typed stores *)
@@ -1145,12 +1177,13 @@ for the duration of the read ([bytes_ctx_read_begin_guarded]); this costs [£d] 
 at the bytes and [£d] that stay with [G] in the bank. *)
 Lemma wp_load_sc_guarded E l m bs v G d :
   ↑naN ⊆ E → loc_aligned l (mty_align m) → decode_value m bs = Some v →
+  (∀ σ, check_value σ m v) →
   {{{ (G &&{↑naN; d}&&> l ↦b bs) ∗ G ∗ £d }}} Load ScOrd m (MLit $ VPtr l) @ E
   {{{ RET MLitV v; G }}}.
 Proof.
-  iIntros (? Hal Hdec Φ) "(#Guard & G & £) HΦ". have Hlen := decode_value_length _ _ _ Hdec.
+  iIntros (? Hal Hdec Hc Φ) "(#Guard & G & £) HΦ". have Hlen := decode_value_length _ _ _ Hdec.
   iApply wp_lift_atomic_base_step_no_fork; auto.
-  iIntros (σ1 stepcnt κ κs n') "[Hσ Ht]". heap_split.
+  iIntros (σ1 stepcnt κ κs n') "[Hσ Ht]". heap_split. have Hc1 := Hc σ1.
   iMod (guards_open_later with "Guard G") as "Open"; [done|].
   iMod (lc_fupd_elim_laterN with "£ Open") as ">[Hbs Back]".
   iDestruct (bytes_ctx_lookup with "HB Hbs") as %Hrange.
@@ -1169,15 +1202,19 @@ Qed.
     which all decode to some value; [Ψ] may give the alignment of [l] (known once the guard is
     opened, e.g. below a shared reference). The result is the value of the bytes of one of the
     openings. *)
-Lemma wp_load_na_guarded_ex E l m G P (Ψ : list abyte → Prop) d :
+(** A guarded load: the guard [G] of [P] is opened in the first step (and closed at the
+    second), and [P] holds bytes [bs] with [Ψ bs]; the check of the loaded value is given by
+    the closure [check_upd] (run in the heap of the second step). *)
+Lemma wp_load_na_guarded_ex_chk E l m G P (Ψ : list abyte → Prop) d (Q : Value → iProp Σ) :
   ↑naN ⊆ E → (∀ bs, Ψ bs → loc_aligned l (mty_align m)) →
   (∀ bs, Ψ bs → is_Some (decode_value m bs)) →
   {{{ (G &&{↑naN; d}&&> P) ∗ □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ l ↦b bs ∗ (l ↦b bs -∗ P)) ∗
-      G ∗ £(2*d) }}}
+      G ∗ £(2*d) ∗
+      (∀ v, ⌜∃ bs, Ψ bs ∧ decode_value m bs = Some v⌝ -∗ check_upd E m v True (Q v)) }}}
     Load Na1Ord m (MLit $ VPtr l) @ E
-  {{{ v, RET MLitV v; ⌜∃ bs, Ψ bs ∧ decode_value m bs = Some v⌝ ∗ G }}}.
+  {{{ v, RET MLitV v; ⌜∃ bs, Ψ bs ∧ decode_value m bs = Some v⌝ ∗ G ∗ Q v }}}.
 Proof.
-  iIntros (? Hal HΨ Φ) "(#Guard & #HP & G & £) HΦ".
+  iIntros (? Hal HΨ Φ) "(#Guard & #HP & G & £ & Chk) HΦ".
   iApply wp_lift_base_step; auto.
   iIntros (σ1 stepcnt κ κs n) "[Hσ Ht]". heap_split.
   iMod (bytes_ctx_read_begin_guarded _ _ _ Ψ (mty_size m) with "£ Guard HP G HB")
@@ -1189,12 +1226,13 @@ Proof.
   { iPureIntro. eexists _, _, _, _. by eapply LoadNa1S. }
   iNext; iIntros (e2 σ2 efs Hstep); inv_head_step. iMod "Hclose" as "_".
   iMod (time_interp_step with "Ht") as "$". iIntros "credit !>".
-  iSplitR "HΦ Tok credit".
+  iSplitR "HΦ Tok credit Chk".
   { iExists hF. rewrite -Hlen. iFrame. iPureIntro.
     eapply heap_freeable_rel_dom; [|done]. intros ?. by rewrite is_Some_mem_alter. }
   iSplit; last done.
   clear dependent σ1 hF. iApply wp_lift_atomic_base_step_no_fork; auto.
   iIntros (σ1 stepcnt' κ' κs' n') "[Hσ Ht]".
+  iMod ("Chk" $! v with "[%] [//] Hσ") as "(%Hc & Hσ & Q)"; [by exists bs|].
   iMod (time_interp_step with "Ht") as "$". heap_split.
   iMod (bytes_ctx_read_end_guarded with "HB Tok") as "(%Hrange & HB & G)".
   iMod (lc_fupd_elim_later with "credit G") as "G".
@@ -1205,35 +1243,80 @@ Proof.
   match goal with H : mem_range _ _ _ ?bs' |- _ =>
     have Heq := mem_range_det _ _ _ _ _ _ Hrange' H ltac:(lia) end. subst.
   match goal with H : decode_value _ _ = Some _ |- _ => rewrite Hdec in H; simplify_eq end.
-  iSplit; [done|]. iSplitR "HΦ G".
+  iSplit; [done|]. iSplitR "HΦ G Q".
   { iExists hF. rewrite -Hlen. iFrame. iPureIntro.
     eapply heap_freeable_rel_dom; [|done]. intros ?. by rewrite is_Some_mem_alter. }
-  iApply "HΦ". iFrame "G". iPureIntro. eauto.
+  iApply "HΦ". iFrame "G Q". iPureIntro. eauto.
+Qed.
+Lemma wp_load_na_guarded_ex E l m G P (Ψ : list abyte → Prop) d :
+  ↑naN ⊆ E → (∀ bs, Ψ bs → loc_aligned l (mty_align m)) →
+  (∀ bs, Ψ bs → is_Some (decode_value m bs)) →
+  (∀ bs v σ, Ψ bs → decode_value m bs = Some v → check_value σ m v) →
+  {{{ (G &&{↑naN; d}&&> P) ∗ □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ l ↦b bs ∗ (l ↦b bs -∗ P)) ∗
+      G ∗ £(2*d) }}}
+    Load Na1Ord m (MLit $ VPtr l) @ E
+  {{{ v, RET MLitV v; ⌜∃ bs, Ψ bs ∧ decode_value m bs = Some v⌝ ∗ G }}}.
+Proof.
+  iIntros (? Hal HΨ Hc Φ) "(Guard & HP & G & £) HΦ".
+  iApply (wp_load_na_guarded_ex_chk _ _ _ _ _ _ _ (λ _, True%I) with "[$Guard $HP $G $£]");
+    [done..| |].
+  { iIntros (v) "%Hv". destruct Hv as (bs & Hb & Hd). iApply check_upd_pure. intros σ.
+    by eapply Hc. }
+  iIntros "!>" (v) "(Hv & G & _)". iApply "HΦ". by iFrame.
 Qed.
 (** The same, when the bytes all decode to [v]. *)
-Lemma wp_load_na_guarded_gen E l m v G P (Ψ : list abyte → Prop) d :
+Lemma wp_load_na_guarded_gen_chk E l m v G P (Ψ : list abyte → Prop) d Q :
   ↑naN ⊆ E → (∀ bs, Ψ bs → loc_aligned l (mty_align m)) →
   (∀ bs, Ψ bs → decode_value m bs = Some v) →
+  {{{ (G &&{↑naN; d}&&> P) ∗ □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ l ↦b bs ∗ (l ↦b bs -∗ P)) ∗
+      G ∗ £(2*d) ∗ check_upd E m v True Q }}}
+    Load Na1Ord m (MLit $ VPtr l) @ E
+  {{{ RET MLitV v; G ∗ Q }}}.
+Proof.
+  iIntros (? Hal HΨ Φ) "(Guard & HP & G & £ & Chk) HΦ".
+  iApply (wp_load_na_guarded_ex_chk _ _ _ _ _ _ _ (λ _, Q) with "[$Guard $HP $G $£ Chk]");
+    [done|done|intros bs Hb; by rewrite (HΨ bs Hb)| |].
+  { iIntros (w) "%Hw". destruct Hw as (bs & Hb & Hd). rewrite HΨ in Hd; [|done].
+    injection Hd as <-. iExact "Chk". }
+  iIntros "!>" (w) "[(%bs & %Hb & %Hd) GQ]". rewrite HΨ in Hd; [|done]. injection Hd as <-.
+  by iApply "HΦ".
+Qed.
+Lemma wp_load_na_guarded_gen E l m v G P (Ψ : list abyte → Prop) d :
+  ↑naN ⊆ E → (∀ bs, Ψ bs → loc_aligned l (mty_align m)) →
+  (∀ bs, Ψ bs → decode_value m bs = Some v) → (∀ σ, check_value σ m v) →
   {{{ (G &&{↑naN; d}&&> P) ∗ □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ l ↦b bs ∗ (l ↦b bs -∗ P)) ∗
       G ∗ £(2*d) }}}
     Load Na1Ord m (MLit $ VPtr l) @ E
   {{{ RET MLitV v; G }}}.
 Proof.
-  iIntros (? Hal HΨ Φ) "H HΦ".
-  iApply (wp_load_na_guarded_ex with "H"); [done|done|intros bs Hb; by rewrite (HΨ bs Hb)|].
-  iIntros "!>" (w) "[(%bs & %Hb & %Hd) G]". rewrite HΨ in Hd; [|done]. injection Hd as <-.
-  by iApply "HΦ".
+  iIntros (? Hal HΨ Hc Φ) "(Guard & HP & G & £) HΦ".
+  iApply (wp_load_na_guarded_gen_chk _ _ _ _ _ _ _ _ True%I with "[$Guard $HP $G $£]");
+    [done..| |].
+  { by iApply check_upd_pure. }
+  iIntros "!> [G _]". by iApply "HΦ".
 Qed.
 
+Lemma wp_load_na_guarded_chk E l m bs v G d Q :
+  ↑naN ⊆ E → loc_aligned l (mty_align m) → decode_value m bs = Some v →
+  {{{ (G &&{↑naN; d}&&> l ↦b bs) ∗ G ∗ £(2*d) ∗ check_upd E m v True Q }}}
+    Load Na1Ord m (MLit $ VPtr l) @ E
+  {{{ RET MLitV v; G ∗ Q }}}.
+Proof.
+  iIntros (? Hal Hdec Φ) "(#Guard & G & £ & Chk) HΦ".
+  iApply (wp_load_na_guarded_gen_chk _ _ _ _ _ _ (.= bs) with "[$Guard $G $£ $Chk]");
+    [done|by intros ? ->|by intros ? ->| |done].
+  iIntros "!> Pt". iExists bs. iFrame. iSplit; [done|]. by iIntros "$".
+Qed.
 
 Lemma wp_load_na_guarded E l m bs v G d :
   ↑naN ⊆ E → loc_aligned l (mty_align m) → decode_value m bs = Some v →
+  (∀ σ, check_value σ m v) →
   {{{ (G &&{↑naN; d}&&> l ↦b bs) ∗ G ∗ £(2*d) }}} Load Na1Ord m (MLit $ VPtr l) @ E
   {{{ RET MLitV v; G }}}.
 Proof.
-  iIntros (? Hal Hdec Φ) "(#Guard & G & £) HΦ".
+  iIntros (? Hal Hdec Hc Φ) "(#Guard & G & £) HΦ".
   iApply (wp_load_na_guarded_gen _ _ _ _ _ _ (.= bs) with "[$Guard $G $£]");
-    [done|by intros ? ->|by intros ? ->| |done].
+    [done|by intros ? ->|by intros ? ->|done| |done].
   iIntros "!> Pt". iExists bs. iFrame. iSplit; [done|]. by iIntros "$".
 Qed.
 
@@ -1359,17 +1442,19 @@ Qed.
 [MCAS m l e1 e2] compares the value decoded at [m] from the bytes at [l] with [e1], by
 equality of [Value]s (so padding is not compared), and if they are equal writes the
 encoding of [e2]. It is atomic. *)
-Lemma wp_mcas E l m bs v e1 v1 e2 v2 :
+Lemma wp_mcas_chk E l m bs v e1 v1 e2 v2 P Q :
   ↑naN ⊆ E → loc_aligned l (mty_align m) → IntoVal e1 (MLitV v1) → IntoVal e2 (MLitV v2) →
   val_wf m v2 →
   decode_value m bs = Some v →
-  {{{ ▷ l ↦b bs }}} MCAS m (MLit $ VPtr l) e1 e2 @ E
+  {{{ ▷ l ↦b bs ∗ P ∗ check_upd E m v P Q }}} MCAS m (MLit $ VPtr l) e1 e2 @ E
   {{{ b, RET MLitV (VBool b);
-      (⌜b = true ∧ v = v1⌝ ∗ l ↦b encode_value m v2) ∨ (⌜b = false ∧ v ≠ v1⌝ ∗ l ↦b bs) }}}.
+      ((⌜b = true ∧ v = v1⌝ ∗ l ↦b encode_value m v2) ∨ (⌜b = false ∧ v ≠ v1⌝ ∗ l ↦b bs)) ∗
+      Q }}}.
 Proof.
-  iIntros (? Hal <- <- Hwf Hdec Φ) ">Hbs HΦ". have Hlen := decode_value_length _ _ _ Hdec.
+  iIntros (? Hal <- <- Hwf Hdec Φ) "(>Hbs & P & Chk) HΦ". have Hlen := decode_value_length _ _ _ Hdec.
   iApply wp_lift_atomic_base_step_no_fork; auto.
-  iIntros (σ1 stepcnt κ κs n') "[Hσ Ht]". heap_split.
+  iIntros (σ1 stepcnt κ κs n') "[Hσ Ht]".
+  iMod ("Chk" with "P Hσ") as "(%Hc & Hσ & Q)". heap_split.
   destruct (decide (v = v1)) as [<-|Hne].
   - have Hlen' : length (encode_value m v2) = length bs by rewrite length_encode_value.
     iMod (bytes_ctx_write _ _ _ _ (encode_value m v2) with "HB Hbs") as "(%Hrange & HB & Hbs)";
@@ -1377,17 +1462,17 @@ Proof.
     have Hrange' := Hrange.
     iModIntro. iSplit.
     { iPureIntro. eexists _, _, _, _. eapply MCasSucS; [done|by rewrite to_of_val|by rewrite to_of_val|done|
-        by eapply mem_range_impl; [|done]|lia|done]. }
+        by eapply mem_range_impl; [|done]|lia|done|done]. }
     iNext; iIntros (e2' σ2 efs Hstep) "credit"; inv_head_step.
     + match goal with H : mem_range is_reading _ _ ?bs' |- _ =>
         have Heq := mem_range_det _ _ _ _ _ _ Hrange' H ltac:(lia) end. subst.
       match goal with H : decode_value _ _ = Some _ |- _ => rewrite Hdec in H end. congruence.
     + iMod (time_interp_step with "Ht") as "$". iModIntro. iSplit; [done|].
-      iSplitR "HΦ Hbs".
+      iSplitR "HΦ Hbs Q".
       { iExists hF. iFrame. iPureIntro.
         eapply heap_freeable_rel_dom; [|done]. intros ?. simpl.
           by rewrite (is_Some_mem_write _ _ _ _ _ _ Hrange' Hlen'). }
-      iApply "HΦ". iLeft. by iFrame.
+      iApply "HΦ". iFrame "Q". iLeft. by iFrame.
     + exfalso. match goal with H : ¬ mem_range _ _ _ ?bs' |- _ => apply H end.
       match goal with H : mem_range is_reading _ _ ?bs' |- _ =>
         have Heq := mem_range_det _ _ _ _ _ _ Hrange' H ltac:(lia) end. by subst.
@@ -1401,7 +1486,21 @@ Proof.
       match goal with H : decode_value _ _ = Some _ |- _ => rewrite Hdec in H; injection H as -> end;
       try done.
     iMod (time_interp_step with "Ht") as "$". iModIntro. iSplit; [done|].
-    iSplitR "HΦ Hbs"; [by iFrame|]. iApply "HΦ". iRight. by iFrame.
+    iSplitR "HΦ Hbs Q"; [by iFrame|]. iApply "HΦ". iFrame "Q". iRight. by iFrame.
+Qed.
+
+Lemma wp_mcas E l m bs v e1 v1 e2 v2 :
+  ↑naN ⊆ E → loc_aligned l (mty_align m) → IntoVal e1 (MLitV v1) → IntoVal e2 (MLitV v2) →
+  val_wf m v2 →
+  decode_value m bs = Some v → (∀ σ, check_value σ m v) →
+  {{{ ▷ l ↦b bs }}} MCAS m (MLit $ VPtr l) e1 e2 @ E
+  {{{ b, RET MLitV (VBool b);
+      (⌜b = true ∧ v = v1⌝ ∗ l ↦b encode_value m v2) ∨ (⌜b = false ∧ v ≠ v1⌝ ∗ l ↦b bs) }}}.
+Proof.
+  iIntros (? Hal ?? Hwf Hdec Hc Φ) "Hbs HΦ".
+  iApply (wp_mcas_chk _ _ _ _ _ _ _ _ _ True%I True%I with "[$Hbs]"); [done..| |].
+  { iSplit; [done|]. by iApply check_upd_pure. }
+  iIntros "!>" (b) "[H _]". by iApply "HΦ".
 Qed.
 
 End lifting.

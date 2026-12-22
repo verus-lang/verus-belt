@@ -122,7 +122,9 @@ Section shr_view.
     iIntros (?) "(%bs & #Gp) G £ HΨ".
     iApply (wp_load_na_guarded_gen _ _ _ (ptr_value l' pm) G (ptr_vcell_at l l' pm bs)
       (λ bs, ptr_vbytes l' pm bs ∧ loc_aligned l PTR_ALIGN) k
-      with "[$G $£]"); [done|intros ? [_ ?]; by rewrite mty_align_ptr_mty|intros ? [Hb ?]; exact Hb|..].
+      with "[$G $£]");
+      [done|intros ? [_ ?]; by rewrite mty_align_ptr_mty|intros ? [Hb ?]; exact Hb|
+       solve_check_value_triv|..].
     { iSplit; [done|]. iIntros "!> (Hbs & %Hbs & %Hal)". iExists bs. iFrame "Hbs".
       iSplit; [done|]. iIntros "Hbs". by iFrame. }
     iIntros "!> G". by iApply "HΨ".

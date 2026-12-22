@@ -1107,15 +1107,21 @@ Section gcells_wp.
   (** *** Moves: typed [Load]/[Store] and verbatim [MemCopy] of a value with cells *)
 
   (** A typed [Load] moves the cells of the value (and the cells nested in them) out: the
-      location keeps plain bytes, and the cells travel with the loaded value. *)
-  Lemma wp_gcont_load_move E l m fv :
+      location keeps plain bytes, and the cells travel with the loaded value. The loaded value
+      agrees with [fv] outside its cells ([fv_agree]); its check ([check_value]) is given by
+      [Chk]. *)
+  Lemma wp_gcont_load_move E l m fv P Q :
     lazyE ∪ ↑gcellsN ⊆ E → mty_wf m → loc_aligned l (mty_align m) →
-    {{{ gcells_ctx ∗ £ 1 ∗ gcont l m fv }}} Load Na1Ord m (MLit $ VPtr l) @ E
-    {{{ v bs, RET MLitV v; l ↦b bs ∗ ⌜decode_value m bs = Some v⌝ ∗ gtransit m fv v }}}.
+    {{{ gcells_ctx ∗ £ 1 ∗ gcont l m fv ∗ P ∗
+        (∀ v, ⌜fv_agree m fv v⌝ -∗ check_upd E m v P (Q v)) }}}
+      Load Na1Ord m (MLit $ VPtr l) @ E
+    {{{ v bs, RET MLitV v; l ↦b bs ∗ ⌜decode_value m bs = Some v⌝ ∗ gtransit m fv v ∗ Q v }}}.
   Proof.
-    iIntros (HE Hwf Hal Φ) "(#GC & Lc & C) HΦ".
-    iMod (gcont_open with "GC Lc C") as (bs v) "(Hbs & %Hd & _ & Tr)"; [done..|].
-    iApply (wp_load_na with "Hbs"); [done|done|]. iIntros "!> Hbs". iApply "HΦ". by iFrame.
+    iIntros (HE Hwf Hal Φ) "(#GC & Lc & C & P & Chk) HΦ".
+    iMod (gcont_open with "GC Lc C") as (bs v) "(Hbs & %Hd & %Hag & Tr)"; [done..|].
+    iApply (wp_load_na_chk _ _ _ _ _ P (Q v) with "[$Hbs $P Chk]"); [done|done| |].
+    { by iApply "Chk". }
+    iIntros "!> [Hbs Q]". iApply "HΦ". by iFrame.
   Qed.
 
   (** A typed [Store] of a value whose cells are in transit puts them at the new location:
@@ -1150,14 +1156,17 @@ Section gcells_wp.
   (** A typed move: [Store m (Load m)]. *)
   Lemma wp_gcont_move E l l' m fv bs0 :
     lazyE ∪ ↑gcellsN ∪ ↑naN ⊆ E → mty_wf m → loc_aligned l (mty_align m) →
-    loc_aligned l' (mty_align m) → length bs0 = mty_size m →
+    loc_aligned l' (mty_align m) → length bs0 = mty_size m → (∀ σ v, check_value σ m v) →
     {{{ gcells_ctx ∗ £ 1 ∗ gcont l m fv ∗ ▷ l' ↦b bs0 }}}
       Store Na1Ord m (MLit $ VPtr l') (Load Na1Ord m (MLit $ VPtr l)) @ E
     {{{ bs, RET #☠; l ↦b bs ∗ gcont l' m fv }}}.
   Proof.
-    iIntros (HE Hwf Hal Hal' Hlen Φ) "(#GC & Lc & C & Hl') HΦ".
-    wp_bind (Load _ _ _). iApply (wp_gcont_load_move with "[$GC $Lc $C]"); [set_solver|done|done|].
-    iIntros "!>" (v bs) "(Hbs & _ & Tr)".
+    iIntros (HE Hwf Hal Hal' Hlen Hc Φ) "(#GC & Lc & C & Hl') HΦ".
+    wp_bind (Load _ _ _).
+    iApply (wp_gcont_load_move _ _ _ _ True%I (λ _, True%I) with "[$GC $Lc $C]");
+      [set_solver|done|done| |].
+    { iSplit; [done|]. iIntros (v _). iApply check_upd_pure. intros σ. apply Hc. }
+    iIntros "!>" (v bs) "(Hbs & _ & Tr & _)".
     iApply (wp_gtransit_store with "[$Hl' $Tr]"); [set_solver|done|done|done|].
     iIntros "!> C". iApply "HΦ". iFrame.
   Qed.
@@ -1182,20 +1191,22 @@ Section gcells_wp.
   (** *** Accesses to plain sub-values of owned contents (e.g. through a lend) *)
   Lemma wp_gcont_load_na_sub E l m fv o m' vo :
     mty_wf m → loc_aligned (l +ₗ Z.of_nat o) (mty_align m') → fv_sub m fv o m' (fv_lift vo) →
+    (∀ σ, check_value σ m' vo) →
     {{{ gcont l m fv }}} Load Na1Ord m' (MLit $ VPtr (l +ₗ o)) @ E
     {{{ RET MLitV vo; gcont l m fv }}}.
   Proof.
-    iIntros (Hwf Hal Hsub Φ) "C HΦ". iDestruct (gcont_sub_view with "C") as (bs Hd) "[Hbs Cl]"; [done..|].
-    iApply (wp_load_na with "Hbs"); [done|done|]. iIntros "!> Hbs". iApply "HΦ". by iApply "Cl".
+    iIntros (Hwf Hal Hsub Hc Φ) "C HΦ". iDestruct (gcont_sub_view with "C") as (bs Hd) "[Hbs Cl]"; [done..|].
+    iApply (wp_load_na with "Hbs"); [done|done|done|]. iIntros "!> Hbs". iApply "HΦ". by iApply "Cl".
   Qed.
 
   Lemma wp_gcont_load_sc_sub E l m fv o m' vo :
     mty_wf m → loc_aligned (l +ₗ Z.of_nat o) (mty_align m') → fv_sub m fv o m' (fv_lift vo) →
+    (∀ σ, check_value σ m' vo) →
     {{{ gcont l m fv }}} Load ScOrd m' (MLit $ VPtr (l +ₗ o)) @ E
     {{{ RET MLitV vo; gcont l m fv }}}.
   Proof.
-    iIntros (Hwf Hal Hsub Φ) "C HΦ". iDestruct (gcont_sub_view with "C") as (bs Hd) "[Hbs Cl]"; [done..|].
-    iApply (wp_load_sc with "Hbs"); [done|done|]. iIntros "!> Hbs". iApply "HΦ". by iApply "Cl".
+    iIntros (Hwf Hal Hsub Hc Φ) "C HΦ". iDestruct (gcont_sub_view with "C") as (bs Hd) "[Hbs Cl]"; [done..|].
+    iApply (wp_load_sc with "Hbs"); [done|done|done|]. iIntros "!> Hbs". iApply "HΦ". by iApply "Cl".
   Qed.
 
   Lemma wp_gcont_store_na_sub E l m fv o m' vo vn fvn :
@@ -1224,19 +1235,21 @@ Section gcells_wp.
     iIntros "!> Hbs". iApply "HΦ". iApply ("Cl" with "[%] [//] Hbs"). by apply decode_encode_value.
   Qed.
 
-  (** Compare-and-exchange of a plain sub-value. *)
-  Lemma wp_gcont_mcas_sub E l m fv o m' vo v1 v2 fvn :
+  (** Compare-and-exchange of a plain sub-value; the check of the current sub-value is given by
+      [Chk]. *)
+  Lemma wp_gcont_mcas_sub E l m fv o m' vo v1 v2 fvn P Q :
     ↑naN ⊆ E → mty_wf m → loc_aligned (l +ₗ Z.of_nat o) (mty_align m') → val_wf m' v2 →
     fv_repl m fv o m' (fv_lift vo) (fv_lift v2) fvn →
-    {{{ gcont l m fv }}} MCAS m' (MLit $ VPtr (l +ₗ o)) (MLit v1) (MLit v2) @ E
+    {{{ gcont l m fv ∗ P ∗ check_upd E m' vo P Q }}}
+      MCAS m' (MLit $ VPtr (l +ₗ o)) (MLit v1) (MLit v2) @ E
     {{{ b, RET MLitV (VBool b);
-        (⌜b = true ∧ vo = v1⌝ ∗ gcont l m fvn) ∨ (⌜b = false ∧ vo ≠ v1⌝ ∗ gcont l m fv) }}}.
+        ((⌜b = true ∧ vo = v1⌝ ∗ gcont l m fvn) ∨ (⌜b = false ∧ vo ≠ v1⌝ ∗ gcont l m fv)) ∗ Q }}}.
   Proof.
-    iIntros (HE Hwf Hal Hv2 Hr Φ) "C HΦ". have Hsub := fv_repl_sub _ _ _ _ _ _ _ Hr.
+    iIntros (HE Hwf Hal Hv2 Hr Φ) "(C & P & Chk) HΦ". have Hsub := fv_repl_sub _ _ _ _ _ _ _ Hr.
     have Hwf' := fv_sub_wf _ _ _ _ _ Hsub Hwf.
     iDestruct (gcont_sub_acc with "C") as (bs Hd) "[Hbs Cl]"; [done..|].
-    iApply (wp_mcas with "Hbs"); [done|done|done|done|].
-    iIntros "!>" (b) "[[[-> ->] Hbs]|[[-> %Hne] Hbs]]"; iApply "HΦ".
+    iApply (wp_mcas_chk _ _ _ _ _ _ _ _ _ P Q with "[$Hbs $P $Chk]"); [done|done|done|done|].
+    iIntros "!>" (b) "[[[[-> ->] Hbs]|[[-> %Hne] Hbs]] Q]"; iApply "HΦ"; iFrame "Q".
     - iLeft. iSplit; [done|]. iApply ("Cl" with "[%] [//] Hbs"). by apply decode_encode_value.
     - iRight. iSplit; [done|]. iApply ("Cl" with "[//] [%] Hbs"). by apply fv_sub_repl_refl.
   Qed.
@@ -1244,29 +1257,34 @@ Section gcells_wp.
   (** *** Guarded loads of plain sub-values (shared access, through (L2)) *)
   Lemma wp_gcont_load_na_guarded E l m fv o m' vo G d :
     ↑naN ⊆ E → mty_wf m → loc_aligned (l +ₗ Z.of_nat o) (mty_align m') → fv_sub m fv o m' (fv_lift vo) →
+    (∀ σ, check_value σ m' vo) →
     {{{ (G &&{↑naN; d}&&> gcont l m fv) ∗ G ∗ £ (2*d) }}}
       Load Na1Ord m' (MLit $ VPtr (l +ₗ o)) @ E
     {{{ RET MLitV vo; G }}}.
   Proof.
-    iIntros (HE Hwf Hal Hsub Φ) "(#Guard & G & £) HΦ".
+    iIntros (HE Hwf Hal Hsub Hc Φ) "(#Guard & G & £) HΦ".
     iApply (wp_load_na_guarded_gen _ _ _ _ _ (gcont l m fv) (λ bs, decode_value m' bs = Some vo)
-      with "[$Guard $G $£]"); [done|intros ??; exact Hal|by intros ? ->| |done].
+      with "[$Guard $G $£]"); [done|intros ??; exact Hal|by intros ? ->|done| |done].
     iIntros "!> C". iDestruct (gcont_sub_view with "C") as (bs Hd) "[Hbs Cl]"; [done..|].
     iExists bs. by iFrame.
   Qed.
 
   (** The atomic load of a guarded proposition [P] that contains bytes [bs] with [Ψ bs] (as
-      [wp_load_na_guarded_gen]; the guard is opened around the single step). *)
-  Lemma wp_load_sc_guarded_gen E l m v G P (Ψ : list abyte → Prop) d :
+      [wp_load_na_guarded_gen]; the guard is opened around the single step); the check of the
+      loaded value is given by [Chk]. *)
+  Lemma wp_load_sc_guarded_gen_chk E l m v G P (Ψ : list abyte → Prop) d Q :
     ↑naN ⊆ E → (∀ bs, Ψ bs → loc_aligned l (mty_align m)) →
     (∀ bs, Ψ bs → decode_value m bs = Some v) →
-    {{{ (G &&{↑naN; d}&&> P) ∗ □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ l ↦b bs ∗ (l ↦b bs -∗ P)) ∗ G ∗ £ d }}}
+    {{{ (G &&{↑naN; d}&&> P) ∗ □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ l ↦b bs ∗ (l ↦b bs -∗ P)) ∗ G ∗ £ d ∗
+        check_upd E m v True Q }}}
       Load ScOrd m (MLit $ VPtr l) @ E
-    {{{ RET MLitV v; G }}}.
+    {{{ RET MLitV v; G ∗ Q }}}.
   Proof.
-    iIntros (? Hal HΨ Φ) "(#Guard & #HP & G & £) HΦ".
+    iIntros (? Hal HΨ Φ) "(#Guard & #HP & G & £ & Chk) HΦ".
     iApply wp_lift_atomic_base_step_no_fork; auto.
-    iIntros (σ1 stepcnt κ κs n') "[Hσ Ht]". iDestruct "Hσ" as (hF) "(HB & HhF & %REL & ato)".
+    iIntros (σ1 stepcnt κ κs n') "[Hσ Ht]".
+    iMod ("Chk" with "[//] Hσ") as "(%Hc & Hσ & Q)".
+    iDestruct "Hσ" as (hF) "(HB & HhF & %REL & ato)".
     iMod (guards_open_later with "Guard G") as "Open"; [done|].
     iMod (lc_fupd_elim_laterN with "£ Open") as ">[P Back]".
     iDestruct ("HP" with "P") as (bs HΨbs) "[Hbs Hcl]".
@@ -1281,18 +1299,33 @@ Section gcells_wp.
       have Heq := mem_range_det _ _ _ _ _ _ Hrange' H ltac:(lia) end. subst.
     match goal with H : decode_value _ _ = Some _ |- _ => rewrite Hdec in H; simplify_eq end.
     iMod (time_interp_step with "Ht") as "$". iModIntro. iSplit; [done|].
-    iSplitR "HΦ G"; [by iFrame|]. by iApply "HΦ".
+    iSplitR "HΦ G Q"; [by iFrame|]. iApply "HΦ". by iFrame.
+  Qed.
+
+  Lemma wp_load_sc_guarded_gen E l m v G P (Ψ : list abyte → Prop) d :
+    ↑naN ⊆ E → (∀ bs, Ψ bs → loc_aligned l (mty_align m)) →
+    (∀ bs, Ψ bs → decode_value m bs = Some v) → (∀ σ, check_value σ m v) →
+    {{{ (G &&{↑naN; d}&&> P) ∗ □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ l ↦b bs ∗ (l ↦b bs -∗ P)) ∗ G ∗ £ d }}}
+      Load ScOrd m (MLit $ VPtr l) @ E
+    {{{ RET MLitV v; G }}}.
+  Proof.
+    iIntros (? Hal HΨ Hc Φ) "(Guard & HP & G & £) HΦ".
+    iApply (wp_load_sc_guarded_gen_chk _ _ _ _ _ _ _ _ True%I with "[$Guard $HP $G $£]");
+      [done..| |].
+    { by iApply check_upd_pure. }
+    iIntros "!> [G _]". by iApply "HΦ".
   Qed.
 
   Lemma wp_gcont_load_sc_guarded E l m fv o m' vo G d :
     ↑naN ⊆ E → mty_wf m → loc_aligned (l +ₗ Z.of_nat o) (mty_align m') → fv_sub m fv o m' (fv_lift vo) →
+    (∀ σ, check_value σ m' vo) →
     {{{ (G &&{↑naN; d}&&> gcont l m fv) ∗ G ∗ £ d }}}
       Load ScOrd m' (MLit $ VPtr (l +ₗ o)) @ E
     {{{ RET MLitV vo; G }}}.
   Proof.
-    iIntros (HE Hwf Hal Hsub Φ) "(#Guard & G & £) HΦ".
+    iIntros (HE Hwf Hal Hsub Hc Φ) "(#Guard & G & £) HΦ".
     iApply (wp_load_sc_guarded_gen _ _ _ _ _ (gcont l m fv) (λ bs, decode_value m' bs = Some vo)
-      with "[$Guard $G $£]"); [done|intros ??; exact Hal|by intros ? ->| |done].
+      with "[$Guard $G $£]"); [done|intros ??; exact Hal|by intros ? ->|done| |done].
     iIntros "!> C". iDestruct (gcont_sub_view with "C") as (bs Hd) "[Hbs Cl]"; [done..|].
     iExists bs. by iFrame.
   Qed.
@@ -1301,17 +1334,18 @@ Section gcells_wp.
       instance is at the erased type of the contents. *)
   Lemma wp_gcell_load_na_shared E γ l m fv o m' vo G d :
     ↑naN ⊆ E → mty_wf m → loc_aligned (l +ₗ Z.of_nat o) (mty_align m') → fv_sub m fv o m' (fv_lift vo) →
+    (∀ σ, check_value σ m' vo) →
     {{{ gmb_inv (gcont_c (mty_erase m)) γ ∗ (G &&{↑naN; d}&&> gca γ l) ∗ (G &&{↑naN; d}&&> gmb_b γ fv) ∗
         G ∗ £ (2*d) }}}
       Load Na1Ord m' (MLit $ VPtr (l +ₗ o)) @ E
     {{{ RET MLitV vo; G }}}.
   Proof.
-    iIntros (HE Hwf Hal Hsub Φ) "(#GI & #Ga & #Gb & G & £) HΦ".
+    iIntros (HE Hwf Hal Hsub Hc Φ) "(#GI & #Ga & #Gb & G & £) HΦ".
     iDestruct (gcell_share with "GI Ga Gb") as "Gc".
     { rewrite /naN /NllftUsr2. solve_ndisj. }
     iEval (setoid_rewrite gcont_c_erase) in "Gc".
     iApply (wp_load_na_guarded_gen _ _ _ _ _ (∃ fbs, gcont_c m l fv fbs ∗ gmb_pin γ fbs)
-      (λ bs, decode_value m' bs = Some vo) with "[$Gc $G $£]"); [done|intros ??; exact Hal|by intros ? ->| |done].
+      (λ bs, decode_value m' bs = Some vo) with "[$Gc $G $£]"); [done|intros ??; exact Hal|by intros ? ->|done| |done].
     iIntros "!> (%fbs & C & Pin)".
     iDestruct (gcont_c_sub_view with "C") as (bs Hd) "[Hbs Cl]"; [done..|].
     iExists bs. iFrame "Hbs". iSplit; [done|]. iIntros "Hbs". iExists fbs. iFrame "Pin".
@@ -1320,17 +1354,18 @@ Section gcells_wp.
 
   Lemma wp_gcell_load_sc_shared E γ l m fv o m' vo G d :
     ↑naN ⊆ E → mty_wf m → loc_aligned (l +ₗ Z.of_nat o) (mty_align m') → fv_sub m fv o m' (fv_lift vo) →
+    (∀ σ, check_value σ m' vo) →
     {{{ gmb_inv (gcont_c (mty_erase m)) γ ∗ (G &&{↑naN; d}&&> gca γ l) ∗ (G &&{↑naN; d}&&> gmb_b γ fv) ∗
         G ∗ £ d }}}
       Load ScOrd m' (MLit $ VPtr (l +ₗ o)) @ E
     {{{ RET MLitV vo; G }}}.
   Proof.
-    iIntros (HE Hwf Hal Hsub Φ) "(#GI & #Ga & #Gb & G & £) HΦ".
+    iIntros (HE Hwf Hal Hsub Hc Φ) "(#GI & #Ga & #Gb & G & £) HΦ".
     iDestruct (gcell_share with "GI Ga Gb") as "Gc".
     { rewrite /naN /NllftUsr2. solve_ndisj. }
     iEval (setoid_rewrite gcont_c_erase) in "Gc".
     iApply (wp_load_sc_guarded_gen _ _ _ _ _ (∃ fbs, gcont_c m l fv fbs ∗ gmb_pin γ fbs)
-      (λ bs, decode_value m' bs = Some vo) with "[$Gc $G $£]"); [done|intros ??; exact Hal|by intros ? ->| |done].
+      (λ bs, decode_value m' bs = Some vo) with "[$Gc $G $£]"); [done|intros ??; exact Hal|by intros ? ->|done| |done].
     iIntros "!> (%fbs & C & Pin)".
     iDestruct (gcont_c_sub_view with "C") as (bs Hd) "[Hbs Cl]"; [done..|].
     iExists bs. iFrame "Hbs". iSplit; [done|]. iIntros "Hbs". iExists fbs. iFrame "Pin".
@@ -1338,20 +1373,20 @@ Section gcells_wp.
   Qed.
   (** The same, at the placement [gcell_loc m l] of the instance (for a zero-sized cell,
       [gcell_zloc]): the contents are read at the location [l] of the cell. *)
-  Lemma wp_gcell_load_sc_shared_loc E γ l m fv o m' vo G d :
+  Lemma wp_gcell_load_sc_shared_loc E γ l m fv o m' vo G d Q :
     ↑naN ⊆ E → mty_wf m → loc_aligned (l +ₗ Z.of_nat o) (mty_align m') →
     fv_sub m fv o m' (fv_lift vo) →
     {{{ gmb_inv (gcont_c (mty_erase m)) γ ∗ (G &&{↑naN; d}&&> gca γ (gcell_loc m l)) ∗
-        (G &&{↑naN; d}&&> gmb_b γ fv) ∗ G ∗ £ d }}}
+        (G &&{↑naN; d}&&> gmb_b γ fv) ∗ G ∗ £ d ∗ check_upd E m' vo True Q }}}
       Load ScOrd m' (MLit $ VPtr (l +ₗ o)) @ E
-    {{{ RET MLitV vo; G }}}.
+    {{{ RET MLitV vo; G ∗ Q }}}.
   Proof.
-    iIntros (HE Hwf Hal Hsub Φ) "(#GI & #Ga & #Gb & G & £) HΦ".
+    iIntros (HE Hwf Hal Hsub Φ) "(#GI & #Ga & #Gb & G & £ & Chk) HΦ".
     iDestruct (gcell_share with "GI Ga Gb") as "Gc".
     { rewrite /naN /NllftUsr2. solve_ndisj. }
     iEval (setoid_rewrite gcont_c_erase) in "Gc".
-    iApply (wp_load_sc_guarded_gen _ _ _ _ _ (∃ fbs, gcont_c m (gcell_loc m l) fv fbs ∗ gmb_pin γ fbs)
-      (λ bs, decode_value m' bs = Some vo) with "[$Gc $G $£]"); [done|intros ??; exact Hal|by intros ? ->| |done].
+    iApply (wp_load_sc_guarded_gen_chk _ _ _ _ _ (∃ fbs, gcont_c m (gcell_loc m l) fv fbs ∗ gmb_pin γ fbs)
+      (λ bs, decode_value m' bs = Some vo) with "[$Gc $G $£ $Chk]"); [done|intros ??; exact Hal|by intros ? ->| |done].
     iIntros "!> (%fbs & C & Pin)". rewrite gcont_c_loc.
     iDestruct (gcont_c_sub_view with "C") as (bs Hd) "[Hbs Cl]"; [done..|].
     iExists bs. iFrame "Hbs". iSplit; [done|]. iIntros "Hbs". iExists fbs. iFrame "Pin".

@@ -149,7 +149,7 @@ Section proj_rules.
   Lemma read_proj_unf_instr {𝔄 ℭ 𝔅} E L I p (K: pctx ℭ 𝔄) `{!PctxVRoot K} pjs
       (T: type ℭ) (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o k n e :
     proj_unf E L K pjs T K' ty g s o k →
-    Copy ty →
+    Copy ty → lctx_lft_alive E L (ty_lft ty) →
     lctx_lft_alive E L (pctx_lft (pctx_app K K')) →
     skips n (!ᶜ{ty_mty ty} (pe_addr (proj_place K K' p)))%E = e → k + S k ≤ n →
     typed_instr E L I (p ◁ₗ pctx_plug K (OfTy T) +:: idx_tctx (proj_paths pjs)) e
@@ -158,7 +158,7 @@ Section proj_rules.
         ∀ x1, pctx_meq K' K x.1 x1 →
           post (g (idx_vals zs) (pctx_get K x.1) -:: (x1, x.2) -:: zs) mask π).
   Proof.
-    intros Hu HCp Alv <- Hn. apply typed_instr_vplace_closed=> ? Hwf0 Hpc.
+    intros Hu HCp Alvt Alv <- Hn. apply typed_instr_vplace_closed=> ? Hwf0 Hpc.
     have HcK : pctx_pclosed (pctx_app K K').
     { apply pctx_pclosed_app. split; [exact (pctx_pclosed_of_wf _ _ Hwf0)|].
       eapply proj_unf_pclosed; [exact Hu|exact Hpc]. }
@@ -607,26 +607,26 @@ Section proj_whole.
   (** The read of [read_proj_shr_instr] below the new shared reference [ptr_value l pm], rooted
       at the evaluation of the place of the hole of the first part ([PELocal]). *)
   Lemma type_read_shr_root_ctx_instr {ℭ 𝔅} E L I α (K': pctx 𝔅 ℭ) (ty: type 𝔅) l pm :
-    Copy ty → lctx_lft_alive E L (pctx_lft (PShr α K')) →
+    Copy ty → lctx_lft_alive E L (pctx_lft (PShr α K')) → lctx_lft_alive E L (ty_lft ty) →
     typed_instr E L I +[MLitV (ptr_value l pm) ◁ₗ pctx_plug (PShr α K') (OfTy ty)]
       (!ᶜ{ty_mty ty} (pe_addr (pctx_place K' (PELocal (pe_tres true (pctx_mflag K' false) l pm)))))
       (λ v, +[v ◁ᵥ ty; MLitV (ptr_value l pm) ◁ₗ pctx_plug (PShr α K') (OfTy ty)])
       (λ post '-[x], post -[pctx_get (PShr α K') x.1; x]).
   Proof.
-    intros HCp Alv.
+    intros HCp Alv Alvt.
     have Alv' := lctx_lft_alive_intersect E L _ _ Alv (lctx_lft_alive_static E L).
     apply (type_read_vplace_pshr_root_local_instr E L I l pm α K' (OfTy ty) ty static
-      _ (conj eq_refl eq_refl) HCp Alv'); [done|intros ??; congruence].
+      _ (conj eq_refl eq_refl) HCp Alv' Alvt); [done|intros ??; congruence].
   Qed.
 
   Lemma type_read_shr_root_ctx_sized_instr {ℭ 𝔅} `{!Sized ℭ} E L I α (K': pctx 𝔅 ℭ) (ty: type 𝔅) l pm :
-    Copy ty → lctx_lft_alive E L (pctx_lft (PShr α K')) →
+    Copy ty → lctx_lft_alive E L (pctx_lft (PShr α K')) → lctx_lft_alive E L (ty_lft ty) →
     typed_instr E L I +[MLitV (ptr_value l pm) ◁ₗ pctx_plug (PShr α K') (OfTy ty)]
       (!ᶜ{ty_mty ty} (pe_addr (pctx_place K' (PELocal (pe_tres true false l pm)))))
       (λ v, +[v ◁ᵥ ty; MLitV (ptr_value l pm) ◁ₗ pctx_plug (PShr α K') (OfTy ty)])
       (λ post '-[x], post -[pctx_get (PShr α K') x.1; x]).
   Proof.
-    intros HCp Alv. have Hp := type_read_shr_root_ctx_instr E L I α K' ty l pm HCp Alv.
+    intros HCp Alv Alvt. have Hp := type_read_shr_root_ctx_instr E L I α K' ty l pm HCp Alv Alvt.
     rewrite (pctx_mflag_sized K') in Hp; [exact Hp|exact sized].
   Qed.
 
@@ -754,7 +754,7 @@ Section proj_whole.
         eapply typed_instr_incl_r.
         { eapply (typed_instr_frame_l E L I _ _ +[_]).
           exact (typed_instr_frame E L I _ _ (idx_tctx (proj_paths pjs)) _ _
-            (type_read_shr_root_ctx_instr E L I α K' ty l pm HCp Alv')). }
+            (type_read_shr_root_ctx_instr E L I α K' ty l pm HCp Alv' Alvt)). }
         intros ?. eapply tctx_incl_trans; [|apply tctx_incl_swap].
         eapply (tctx_incl_frame_l _ _ +[_]), (tctx_incl_frame_l _ _ +[_]), tctx_incl_resolve_head. }
     intros post [x zs] mask π [Ho Hp].
@@ -818,7 +818,7 @@ Section proj_whole.
         eapply typed_instr_incl_r.
         { eapply (typed_instr_frame_l E L I _ _ +[_]).
           exact (typed_instr_frame E L I _ _ (idx_tctx (proj_paths pjs)) _ _
-            (type_read_shr_root_ctx_sized_instr E L I α K' ty l pm HCp Alv')). }
+            (type_read_shr_root_ctx_sized_instr E L I α K' ty l pm HCp Alv' Alvt)). }
         intros ?. eapply tctx_incl_trans; [|apply tctx_incl_swap].
         eapply (tctx_incl_frame_l _ _ +[_]), (tctx_incl_frame_l _ _ +[_]), tctx_incl_resolve_head. }
     intros post [x zs] mask π Hp y Hy. destruct (Hp y Hy) as [Ho Hp'].

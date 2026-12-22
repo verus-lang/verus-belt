@@ -1183,7 +1183,7 @@ Section drop_boxes.
     iIntros (Hk) "WP (%bs & Hbs & %Hbs & %Hal)". rewrite /ptr_load_expr.
     iApply (wp_root_pm _ _ _ pm); [done|]. wp_bind e. iApply (wp_wand with "WP").
     iIntros (v) "[-> P]". rewrite /ptr_vbytes Hk in Hbs.
-    iApply (wp_load_na with "Hbs"); [by rewrite mty_align_ptr_mty|exact Hbs|].
+    iApply (wp_load_na with "Hbs"); [by rewrite mty_align_ptr_mty|exact Hbs|solve_check_value_triv|].
     iIntros "!> Hbs". iSplit; [done|]. iFrame "P". iExists bs. iFrame. iPureIntro.
     by rewrite /ptr_vbytes Hk.
   Qed.

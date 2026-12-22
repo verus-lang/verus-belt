@@ -639,19 +639,6 @@ Qed.
 (** Discharges [ty_gho_pers_vt] for a type without trait-object metadata. *)
 Ltac solve_vt_nil := intros; iIntros "_"; rewrite /syn_vt_own /=; done.
 
-(** A value of a MiniRust type that is not a pointer, a tuple or an enum (e.g. an integer),
-    or a value that is not a pointer, a tuple or a variant (e.g. the empty tuple of a
-    zero-sized type at any MiniRust type) passes the check. *)
-Lemma check_value_triv σ m v :
-  (match m with MPtr _ | MTuple _ _ _ | MEnum _ _ _ _ => False | _ => True end ∨
-   match v with VPtr _ | VWPtr _ _ | VTuple (_ :: _) | VVariant _ _ => False | _ => True end) →
-  check_value σ m v.
-Proof.
-  intros H. destruct m as [| |pt|fs ? ?|vars ? ? ?|], v as [| | | |[|??]| |]; simpl in *;
-    try done; try (by destruct H as [[]|[]]).
-  by destruct fs as [|[]].
-Qed.
-
 (** A value that agrees with the fancy value of a MiniRust value [w] passes the check if [w]
     does (outside unions, it is [w]). *)
 Lemma fv_agree_check σ m w v : fv_agree m (fv_lift w) v → check_value σ m w → check_value σ m v.
@@ -923,6 +910,35 @@ Arguments ty_pbytes {_ _ _} !_ / : simpl nomatch.
 
 Lemma ty_mty_eq `{!typeG Σ} {𝔄} (ty: type 𝔄) : syn_mty 𝔄 = (ty_mty ty).
 Proof. by rewrite /ty_mty -ty_meta_eq. Qed.
+(** The check of a typed load of a value [v] that agrees with the fancy value of [x], from
+    the law [ty_check]: a closure for the WP lemmas of the typed loads ([check_upd]), from a
+    guard of the lifetimes of the type (if the check needs one), [£ (S g)] and the ownership,
+    which it gives back. *)
+Lemma ty_check_upd `{!typeG Σ} {𝔄} (ty: type 𝔄) E x d g tid G fv v :
+  ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E →
+  ty.(ty_fval) x = Some fv → fv_agree (ty_mty ty) fv v →
+  llft_ctx -∗ (⌜mty_nsafe (ty_mty ty) ≠ 0⌝ → G &&{↑NllftG}&&> @[ty_lft ty]) -∗ G -∗ £ (S g) -∗
+  ty.(ty_gho_own) x d g tid -∗
+  check_upd E (ty_mty ty) v True (G ∗ ty.(ty_gho_own) x d g tid).
+Proof.
+  intros HE Hfv Hag. rewrite -!ty_mty_eq in Hag |- *.
+  iIntros "#LFT Gκ G £ Own". iIntros (σ) "_ σ".
+  iMod (ty_check with "LFT Gκ G σ Own") as "(Hc & G & σ & Own)";
+    [done|by rewrite (ty_fval_eq ty)|done|].
+  iMod (lc_fupd_elim_laterN with "£ Hc") as ">%Hc". iModIntro. by iFrame.
+Qed.
+
+(** The same for the MiniRust value of [x]. *)
+Lemma ty_check_upd_val `{!typeG Σ} {𝔄} (ty: type 𝔄) E x d g tid G v :
+  ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E → ty.(ty_val) x = Some v →
+  llft_ctx -∗ (⌜mty_nsafe (ty_mty ty) ≠ 0⌝ → G &&{↑NllftG}&&> @[ty_lft ty]) -∗ G -∗ £ (S g) -∗
+  ty.(ty_gho_own) x d g tid -∗
+  check_upd E (ty_mty ty) v True (G ∗ ty.(ty_gho_own) x d g tid).
+Proof.
+  intros HE Hv. apply (ty_check_upd _ _ _ _ _ _ _ (fv_lift v)); [done| |apply fv_agree_refl].
+  rewrite -(ty_fval_eq ty). apply syn_fval_val. by rewrite (ty_val_eq ty).
+Qed.
+
 Lemma ty_cells_eq `{!typeG Σ} {𝔄} (ty: type 𝔄) : syn_cells 𝔄 = (ty_cells ty).
 Proof. by rewrite /ty_cells -ty_meta_eq. Qed.
 Lemma ty_pbytes_eq `{!typeG Σ} {𝔄} (ty: type 𝔄) : syn_pbytes 𝔄 = (ty_pbytes ty).

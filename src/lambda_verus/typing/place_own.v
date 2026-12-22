@@ -250,13 +250,15 @@ Section bkfrz.
 
   (** A typed load of a value without cells from its frozen bytes at a backend, through the
       guard of the storages ([bkfbytes_guard]; no later): the bytes are plain and stay. *)
-  Lemma wp_bkfrz_load_nocell {𝔄} E bk (ty: type 𝔄) l x fbs :
+  Lemma wp_bkfrz_load_nocell {𝔄} E bk (ty: type 𝔄) l x fbs Q :
     ↑naN ⊆ E → syn_nocell 𝔄 →
     bk_wf bk -∗ bkfrz bk ty l x fbs -∗
+    (∀ w0, ⌜ty.(ty_val) x = Some w0⌝ -∗ check_upd E (ty_mty ty) w0 True Q) -∗
     WP Load Na1Ord (ty_mty ty) #l @ E {{ w, ∃ w0 bs, ⌜w = MLitV w0 ∧ ty.(ty_val) x = Some w0⌝ ∗
-      bkmt bk l bs ∗ ⌜fbs = inr <$> bs ∧ length bs = ty_bsize ty ∧ pb_reads_ok (syn_pbytes 𝔄) bs⌝ }}.
+      bkmt bk l bs ∗ ⌜fbs = inr <$> bs ∧ length bs = ty_bsize ty ∧ pb_reads_ok (syn_pbytes 𝔄) bs⌝ ∗
+      Q }}.
   Proof.
-    iIntros (HE Hnc) "#W B". rewrite bkfrz_g. iDestruct "B" as "[B G]".
+    iIntros (HE Hnc) "#W B Chk". rewrite bkfrz_g. iDestruct "B" as "[B G]".
     iDestruct (bytes_frz_g_fval with "G") as %[fv Hfv].
     rewrite ty_fval_nocell // in Hfv. apply fmap_Some in Hfv as (w0 & Hw0 & _).
     rewrite (bytes_frz_g_plain _ _ _ w0) //. iDestruct "G" as %(Hfbs & Hb & Hal).
@@ -267,9 +269,10 @@ Section bkfrz.
       trans (↑NllftG : coPset); [rewrite /bkN; solve_ndisj|done]. }
     iEval (rewrite Hfbs -/(bkbytes bk l bs)) in "B".
     iMod lc_zero as "Lc0".
-    iApply (wp_load_na_guarded E l (ty_mty ty) bs _ (bkbytes bk l bs) 0 with "[$Gd $B $Lc0]");
-      [done|exact Hal|exact Hd|].
-    iIntros "!> B". iExists w0, bs. rewrite bkmt_b. iFrame "B". iPureIntro.
+    iApply (wp_load_na_guarded_chk E l (ty_mty ty) bs _ (bkbytes bk l bs) 0 _ with "[$Gd $B $Lc0 Chk]");
+      [done|exact Hal|exact Hd| |].
+    { by iApply "Chk". }
+    iIntros "!> [B Q]". iExists w0, bs. rewrite bkmt_b. iFrame "B Q". iPureIntro.
     split; [done|]. split; [done|]. split; [by eapply decode_value_length|].
     rewrite -ty_mty_eq in Hd. by eapply pb_reads_ok_decode.
   Qed.
@@ -1097,15 +1100,17 @@ Section typing.
       (λ v, +[v ◁ᵥ ty; p ◁ₗ pctx_plug K (Moved ty)])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
-    intros _. have [? Hto] := pctx_movable_wf_to K ty _. intros tid post mask iκs [x []].
+    intros Alv. have [? Hto] := pctx_movable_wf_to K ty _. intros tid post mask iκs [x []].
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L I (Tp & _) Obs".
+    iDestruct (Alv with "LCNT L E") as "#Alv".
     destruct x as [x₀ ζm]. rewrite /read_move.
     iDestruct "Tp" as (v Hp) "Tp". iEval (rewrite vplace_own_open) in "Tp".
     iDestruct "Tp" as (Hwf D) "(#⧖ & ⧗p & Own)".
     have Hwf' : lty_wf (pctx_plug K (Moved ty)) by apply (lty_wf_plug_to K (OfTy ty) (Moved ty)).
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [solve_ndisj|].
     iIntros "£ #⧖S".
-    iDestruct (lc_weaken ((3 * D + 5) + 1) with "£") as "[£ £1]"; [rewrite /advance_credits; nia|].
+    iDestruct (lc_weaken ((3 * D + 5) + 1 + S D) with "£") as "[[£ £1] £c]";
+      [rewrite /advance_credits; nia|].
     wp_bind (pctx_vexpr K p).
     have HE : lazyE ⊆ ⊤ ∖ ↑advN by solve_lazyE.
     iApply (wp_vplace_macc _ K ty x₀ ζm D tid p v _ HE Hp Hwf with "LFT PROPH UNIQ £ ⧖ Own").
@@ -1115,8 +1120,13 @@ Section typing.
     - (* At the backend of the root: the cells are moved out with the value. *)
       iDestruct (bytes_frz_own with "Pt1") as "Pt1".
       iDestruct (invctx_interp_gcells with "I") as "[#GC I]".
-      iApply (wp_bytes_own_move with "[$GC $£1 $Pt1]"); [solve_ndisj|].
-      iIntros "!>" (vw fv bs) "(%Hfv & Hc & Hbs & %Hlen & %Hrd)".
+      iApply (wp_bytes_own_move _ ty l _
+        (llctx_interp L ∗ ty.(ty_gho_own) (pctx_get K x₀) dh gh tid)%I
+        with "[$GC $£1 $Pt1 L Gho1 £c]"); [solve_ndisj| |].
+      { iIntros (fv' w' Hfv' Hag'). iDestruct (lc_weaken (S gh) with "£c") as "£c"; [lia|].
+        iApply (ty_check_upd with "LFT [] L £c Gho1"); [solve_ndisj|done|done|].
+        iIntros (_). iApply "Alv". }
+      iIntros "!>" (vw fv bs) "(%Hfv & Hc & Hbs & %Hlen & %Hrd & L & Gho1)".
       iMod ("Cl" with "Hbs [//] [//]") as "Own".
       iModIntro. iExists -[pctx_get K x₀; (x₀, ζm)]. iFrame "L I Obs".
       iSplitR "Own ⧗p".
@@ -1127,8 +1137,14 @@ Section typing.
       by rewrite (lty_vnrc_plug_eq K (OfTy ty) (Moved ty)).
     - (* Below an unfolded union: a value without cells, loaded through the storages. *)
       have Hnc : syn_nocell 𝔅 by destruct (Hbkx ltac:(done)); apply (pctx_move_ok_nocell K).
-      iApply (wp_wand with "[Pt1]"); [iApply (wp_bkfrz_load_nocell with "Wf Pt1"); [solve_ndisj|done]|].
-      iIntros (w) "(%w0 & %bs & [-> %Hw0] & Hbs & %Hfb & %Hlen & %Hrd)".
+      iApply (wp_wand with "[Pt1 L Gho1 £c]").
+      { iApply (wp_bkfrz_load_nocell _ _ _ _ _ _
+          (llctx_interp L ∗ ty.(ty_gho_own) (pctx_get K x₀) dh gh tid)%I with "Wf Pt1");
+          [solve_ndisj|done|].
+        iIntros (w0 Hw0). iDestruct (lc_weaken (S gh) with "£c") as "£c"; [lia|].
+        iApply (ty_check_upd_val with "LFT [] L £c Gho1"); [solve_ndisj|done|].
+        iIntros (_). iApply "Alv". }
+      iIntros (w) "(%w0 & %bs & [-> %Hw0] & Hbs & (%Hfb & %Hlen & %Hrd) & L & Gho1)".
       iMod ("Cl" with "Hbs [//] [//]") as "Own".
       iModIntro. iExists -[pctx_get K x₀; (x₀, ζm)]. iFrame "L I Obs".
       iSplitR "Own ⧗p".

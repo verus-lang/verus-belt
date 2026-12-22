@@ -3602,7 +3602,7 @@ Section pctx.
     iIntros (Hk) "WP (%bs & Hbs & %Hbs & %Hal)".
     wp_bind e. iApply (wp_wand with "WP").
     iIntros (v) "(-> & P & Q)". rewrite /ptr_vbytes Hk in Hbs.
-    iApply (wp_load_na with "Hbs"); [by rewrite mty_align_ptr_mty|exact Hbs|].
+    iApply (wp_load_na with "Hbs"); [by rewrite mty_align_ptr_mty|exact Hbs|solve_check_value_triv|].
     iIntros "!> Hbs". iSplit; [done|]. iFrame "P Q". iExists bs. iFrame. iPureIntro.
     by rewrite /ptr_vbytes Hk.
   Qed.

@@ -122,17 +122,21 @@ Section value_plain.
   (** A typed move out of the bytes of a value: a [Load] of the contents moves their cells
       out (which needs the registry of the cells and a credit). The location keeps plain
       bytes, those of the moved value (valid at the reads of its type, [pb_reads_ok]). *)
-  Lemma wp_bytes_own_move {𝔄} E (ty: type 𝔄) l y :
+  Lemma wp_bytes_own_move {𝔄} E (ty: type 𝔄) l y Q :
     lazyE ∪ ↑gcellsN ⊆ E →
-    {{{ gcells_ctx ∗ £ 1 ∗ bytes_own ty l y }}} Load Na1Ord (ty_mty ty) #l @ E
+    {{{ gcells_ctx ∗ £ 1 ∗ bytes_own ty l y ∗
+        (∀ fv w, ⌜ty.(ty_fval) y = Some fv⌝ -∗ ⌜fv_agree (ty_mty ty) fv w⌝ -∗
+           check_upd E (ty_mty ty) w True Q) }}} Load Na1Ord (ty_mty ty) #l @ E
     {{{ w fv bs, RET MLitV w; ⌜ty.(ty_fval) y = Some fv⌝ ∗ val_cells (ty_mty ty) fv w ∗
-        l ↦b bs ∗ ⌜length bs = ty_bsize ty⌝ ∗ ⌜pb_reads_ok (syn_pbytes 𝔄) bs⌝ }}}.
+        l ↦b bs ∗ ⌜length bs = ty_bsize ty⌝ ∗ ⌜pb_reads_ok (syn_pbytes 𝔄) bs⌝ ∗ Q }}}.
   Proof.
-    iIntros (? Φ) "(#GC & Lc & Own) HΦ". iDestruct (bytes_own_fval with "Own") as %[fv Hfv].
+    iIntros (? Φ) "(#GC & Lc & Own & Chk) HΦ". iDestruct (bytes_own_fval with "Own") as %[fv Hfv].
     iDestruct (bytes_own_aligned with "Own") as %Hal.
     rewrite (bytes_own_gcont _ _ _ fv) //.
-    iApply (wp_gcont_load_move with "[$GC $Lc $Own]"); [done|apply ty_mty_wf|done|].
-    iIntros "!>" (w bs) "(Hbs & %Hd & Tr)". iApply "HΦ". iFrame. iPureIntro.
+    iApply (wp_gcont_load_move _ _ _ _ True%I (λ _, Q) with "[$GC $Lc $Own Chk]");
+      [done|apply ty_mty_wf|done| |].
+    { iSplit; [done|]. iIntros (v Hag). by iApply "Chk". }
+    iIntros "!>" (w bs) "(Hbs & %Hd & Tr & Q)". iApply "HΦ". iFrame. iPureIntro.
     split_and!; [done|by eapply decode_value_length|].
     rewrite -ty_mty_eq in Hd. by eapply pb_reads_ok_decode.
   Qed.
@@ -622,7 +626,8 @@ Section value_rules.
   Proof.
     intros Hcopy0 Alv. assert (NoCell 𝔄) by exact (copy_nocell ty). revert Hcopy0.
     have ? := nocell_sized 𝔄 _.
-    iIntros (? tid post mask iκs [[[l fbs] x] []]) "#LFT #LCNT #TIME _ _ _ $ $ [p _] Obs".
+    iIntros (? tid post mask iκs [[[l fbs] x] []]) "#LFT #LCNT #TIME _ _ #E L $ [p _] Obs".
+    iDestruct (Alv with "LCNT L E") as "#Alv".
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ Own".
     inv_ptr_val Hw. cbn [of_val].
     destruct d as [|d]; [done|].
@@ -631,10 +636,12 @@ Section value_rules.
     iDestruct (bytes_frz_val with "Bytes") as %[v Hv].
     iDestruct (bytes_frz_plain with "Bytes") as "(Hbs & %Hfbs & %Hbs & %Hal)"; [done|].
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [done|]. iIntros "£ _".
-    iDestruct (lc_weaken 1 with "£") as "£"; [rewrite /advance_credits; lia|].
+    iDestruct (lc_weaken (1 + S (S d)) with "£") as "[£ £c]"; [rewrite /advance_credits; nia|].
     iMod (lc_fupd_elim_later with "£ Gho") as "#Gho".
-    iApply wp_fupd. iApply (wp_load_na with "Hbs"); [done|by eapply ty_bytes_decode|].
-    iIntros "!> Hbs !>". iExists -[((l, fbs), x); x]. iFrame "Obs". simpl.
+    iDestruct (ty_check_upd_val ty (⊤ ∖ ↑advN) x d (S d) tid (llctx_interp L) v
+      with "LFT [] L £c Gho") as "Chk"; [solve_ndisj|done|by iIntros|].
+    iApply wp_fupd. iApply (wp_load_na_chk with "[$Hbs $Chk]"); [done|by eapply ty_bytes_decode|].
+    iIntros "!> [Hbs [L _]] !>". iExists -[((l, fbs), x); x]. iFrame "Obs L". simpl.
     iDestruct (ty_gho_own_depth_mono _ d (S d) (S d) (S d) with "Gho") as "[#Gho' _]"; [lia..|].
     iSplitL "Hbs Free".
     - iExists _. iSplit; [done|].

@@ -346,11 +346,26 @@ The fixes of `design_docs/minirust-audit.md` (status: `design_docs/minirust-fixe
 - **Safe-pointer validity at loads** (audit B1): (b) done on `minirust-fixes-3`: the read,
   move, memcpy and projection read rules require the lifetimes of the copied or moved type to
   be alive (`lctx_lft_alive E L (ty_lft ty)`); the call rules get no such premise (their
-  arguments are loaded by those rules, `type_letcall_place`). (a) in progress on `minirust-fixes-4`
-  (design decided, see "Stage 4: decided design" and "Part 4" in the handover): `MPtr (pt :
-  ptr_type)` records MiniRust's `PtrType` and wide pointers are pointer values (`VWPtr`);
-  typed loads of references and boxes do not run MiniRust's `check_ptr` yet (planned: checks
-  at typed value loads, transmutes and `MemCopy`; documented deviations there: place-internal
-  pointer loads unchecked, the `mty` of cells erases the safe-pointer type, the list-encoding
-  boxes checked at their zero-sized syntactic pointee).
+  arguments are loaded by those rules, `type_letcall_place`). (a) on `minirust-fixes-4`:
+  `MPtr (pt : ptr_type)` records MiniRust's `PtrType`, wide pointers are pointer values
+  (`VWPtr`), and the typed loads (`LoadScS`, `LoadNa2S`) and the compare-and-exchange
+  (`MCasFailS`, `MCasSucS`, `MCasStuckS`) run MiniRust's `check_value` on the loaded value
+  in the current heap (`check_value`, `check_ptr`: stuck if the check fails); the typing
+  rules discharge it from the law `ty_check` of the loaded type. Deviations:
+  - the pointer loads inside place programs (`ptr_load_expr`, at the raw pointer type) are
+    not checked (MiniRust's `Deref` loads the pointer at its `PtrType`; a place through a
+    dangling reference without an access, e.g. `&raw const (*r).f`, is UB in MiniRust and
+    not in VerusBelt);
+  - the MiniRust type of a cell (`PCell<T>`, `cell_sm`) erases the safe pointers of the
+    contents (`mty_erase`), so a typed copy or move of a cell does not check the pointers
+    inside it (MiniRust's `UnsafeCell` is transparent); `MaybeUninit` (`uninit_lmₛ`) erases
+    them too, which is faithful (a union);
+  - the boxes of the list encoding (`typing/examples/list.v`) are checked at their zero-sized
+    syntactic pointee (only the non-null, aligned address), a weaker check than MiniRust's;
+  - mutable references, and references to non-`Freeze` pointees, are not checked for
+    dereferenceability or the size bound (`check_safe_ptr` with `full = false`); the
+    other checks (non-null, aligned, inhabited, vtable) apply. A split of the ownership of a
+    byte into liveness and contents (a queued follow-up) would remove this deviation;
+  - `lang/lib/spawn.v`: the join loads the result at the erased type (`mty_erase m`), so the
+    result of a thread is not checked at the join.
 - The wrapping of `OffsetOp` (B4) is a documented deviation (row `PtrOffset`).

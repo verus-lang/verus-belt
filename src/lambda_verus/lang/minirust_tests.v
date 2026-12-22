@@ -24,14 +24,15 @@ Section tests.
 
   Lemma wp_store_load E l m bs v :
     ↑naN ⊆ E → loc_aligned l (mty_align m) → mty_wf m → val_wf m v → length bs = mty_size m →
+    (∀ σ, check_value σ m v) →
     {{{ ▷ l ↦b bs }}}
       Store Na1Ord m (#l) (MLit v) ;; Load Na1Ord m (#l) @ E
     {{{ RET MLitV v; l ↦b encode_value m v }}}.
   Proof.
-    iIntros (? Hal Hm Hv Hlen Φ) "Hl HΦ".
+    iIntros (? Hal Hm Hv Hlen Hc Φ) "Hl HΦ".
     wp_bind (Store _ _ _ _). iApply (wp_store_na with "Hl"); [done..|].
     iIntros "!> Hl". wp_seq.
-    iApply (wp_load_na with "Hl"); [done|by apply decode_encode_value|].
+    iApply (wp_load_na with "Hl"); [done|by apply decode_encode_value|done|].
     iIntros "!> Hl". by iApply "HΦ".
   Qed.
 
@@ -41,7 +42,7 @@ Section tests.
       Store Na1Ord (MInt i32) (#l) (MLit (VInt (-5))) ;; Load Na1Ord (MInt i32) (#l) @ E
     {{{ RET MLitV (VInt (-5)); l ↦b encode_value (MInt i32) (VInt (-5)) }}}.
   Proof.
-    intros. apply wp_store_load; [done|done|constructor|constructor|done].
+    intros. apply wp_store_load; [done|done|constructor|constructor|done|solve_check_value_triv].
     apply (bool_decide_unpack _); by vm_compute.
   Qed.
 
@@ -50,7 +51,7 @@ Section tests.
     {{{ ▷ l ↦b bs }}}
       Store Na1Ord (MPtr (PTRaw MKThin)) (#l) (MLit (VPtr l')) ;; Load Na1Ord (MPtr (PTRaw MKThin)) (#l) @ E
     {{{ RET MLitV (VPtr l'); l ↦b encode_value (MPtr (PTRaw MKThin)) (VPtr l') }}}.
-  Proof. intros. apply wp_store_load; [done|done|constructor|by constructor|done]. Qed.
+  Proof. intros. apply wp_store_load; [done|done|constructor|by constructor|done|solve_check_value_triv]. Qed.
 
   Lemma test_tuple E l bs l' :
     ↑naN ⊆ E → loc_aligned l (mty_align pair_mty) → length bs = mty_size pair_mty → ptr_valid l' →
@@ -60,7 +61,7 @@ Section tests.
     {{{ RET MLitV (VTuple [VInt 7; VPtr l']);
         l ↦b encode_value pair_mty (VTuple [VInt 7; VPtr l']) }}}.
   Proof.
-    intros. apply wp_store_load; [done|done|apply pair_mty_wf| |done].
+    intros. apply wp_store_load; [done|done|apply pair_mty_wf| |done|intros σ; simpl; repeat split].
     repeat constructor; [apply (bool_decide_unpack _); by vm_compute|..]; match goal with H : ptr_valid _ |- _ => destruct H; simpl in *; lia end.
   Qed.
 
@@ -72,7 +73,7 @@ Section tests.
     {{{ RET MLitV (VVariant 1 (VInt 42));
         l ↦b encode_value opt_mty (VVariant 1 (VInt 42)) }}}.
   Proof.
-    intros. apply wp_store_load; [done|done|apply opt_mty_wf| |done].
+    intros. apply wp_store_load; [done|done|apply opt_mty_wf| |done|solve_check_value_triv].
     econstructor; [lia|done|]. constructor. apply (bool_decide_unpack _); by vm_compute.
   Qed.
 
@@ -119,7 +120,7 @@ Section tests.
     iIntros "!> Hl1". rewrite -Henc. wp_seq.
     wp_bind (MemCopy _ _ _ _). iApply (wp_memcopy with "[$Hl2 $Hl1]"); [done..|].
     iIntros "!> [Hl2 Hl1]". wp_seq.
-    iApply (wp_load_na with "Hl2"); [done|done|].
+    iApply (wp_load_na with "Hl2"); [done|done|intros σ; simpl; repeat split|].
     iIntros "!> Hl2". iApply "HΦ". iFrame.
   Qed.
 End tests.
@@ -487,7 +488,7 @@ Section no_prov_tests.
         Load Na1Ord (MTuple [] 0 1) (#(addr_ptr 8)) @ E
       {{ v, ⌜v = MLitV (VTuple [])⌝ }}.
   Proof.
-    iIntros (?). iApply (wp_store_load _ _ _ [] with "[]"); [done|apply loc_aligned_1| | |done|..].
+    iIntros (?). iApply (wp_store_load _ _ _ [] with "[]"); [done|apply loc_aligned_1| | |done|solve_check_value_triv|..].
     - apply mty_wfb_correct. by vm_compute.
     - apply VTuple_wf. constructor.
     - by rewrite heap_mapsto_bytes_nil.
