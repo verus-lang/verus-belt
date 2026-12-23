@@ -41,6 +41,7 @@ Inductive syn_type := intₛ (_: IntType) | boolₛ | unitₛ | Propₛ | positi
 | dynₛ (_: syn_type)
 | vt_ptrₛ
 | uniq_dropₛ (_: syn_type)
+| proph_ghostₛ (_: syn_type)
 .
 
 (** [uniq_dropₛ 𝔄] is the syntactic type of a droppable unique borrow ([typing/uniq_drop.v]):
@@ -48,7 +49,11 @@ Inductive syn_type := intₛ (_: IntType) | boolₛ | unitₛ | Propₛ | positi
     of the referent), its MiniRust type is that of a mutable reference. [vt_ptrₛ] is the
     syntactic type of a stand-alone vtable pointer ([vt_ptr_ty], [typing/dyn.v]): its value
     is that of [at_locₛ unitₛ] (the address and a unit), its MiniRust type is
-    [MPtr PTVTablePtr]. *)
+    [MPtr PTVTablePtr]. [proph_ghostₛ 𝔄] is the syntactic type of a prophecy variable of a
+    ghost value of [𝔄] ([proph_ghost_ty], [typing/proph_ghost.v]; vstd's [ProphecyGhost]): its
+    indep value is a witness of the inhabitation of [~~𝔄] and the id of the variable
+    ([proph_ghost_prvar], of the syntactic type [ghostₛ 𝔄]), its value is the value of the
+    variable, and it is zero-sized. *)
 
 (** Uninitialized memory of a layout metadata ([uninit_lmₛ lm], [lm : wf_ulm], see
     [uninit_meta] in [lang/minirust.v]); [uninitₛ n a] is [n] bytes aligned to [a]. Its value
@@ -180,6 +185,7 @@ Fixpoint indep_interp_of_syn_type (𝔄: syn_type) : Type :=
   (* The metadata, the fancy value of the concrete value, the depth of its ownership and the
      model ([typing/dyn.v]). *)
   | dynₛ 𝔄₀ => (loc * mty) * FValue * (nat * nat) * indep_interp_of_syn_type 𝔄₀
+  | proph_ghostₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀ * positive
   end.
 
 Notation "~~" := indep_interp_of_syn_type.
@@ -223,6 +229,7 @@ Fixpoint proph_interp_of_syn_type (𝔄: syn_type) : Type :=
   | fbytesₛ => list fbyte
   (* The metadata and the model. *)
   | dynₛ 𝔄₀ => (loc * mty) * proph_interp_of_syn_type 𝔄₀
+  | proph_ghostₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀
   end.
 Coercion proph_interp_of_syn_type: syn_type >-> Sortclass.
 
@@ -260,6 +267,7 @@ Fixpoint abstracted_syn_type (𝔄: syn_type) : Type :=
   | boxₛ 𝔄₀ => (loc * list fbyte) * abstracted_syn_type 𝔄₀
   | fbytesₛ => list fbyte
   | dynₛ 𝔄₀ => (loc * mty) * FValue * (nat * nat) * abstracted_syn_type 𝔄₀
+  | proph_ghostₛ 𝔄₀ => abstracted_syn_type 𝔄₀ * positive
   end.
   
 (** Decidable Equality *)
@@ -279,7 +287,7 @@ Fixpoint syn_type_beq 𝔄 𝔅 : bool :=
   | local_invₛ 𝔄₀, local_invₛ 𝔅₀ | trackedₛ 𝔄₀, trackedₛ 𝔅₀
   | exec_funₛ 𝔄₀, exec_funₛ 𝔅₀ | join_handleₛ 𝔄₀, join_handleₛ 𝔅₀
   | storableₛ 𝔄₀, storableₛ 𝔅₀ | sliceₛ 𝔄₀, sliceₛ 𝔅₀ | boxₛ 𝔄₀, boxₛ 𝔅₀
-  | dynₛ 𝔄₀, dynₛ 𝔅₀
+  | dynₛ 𝔄₀, dynₛ 𝔅₀ | proph_ghostₛ 𝔄₀, proph_ghostₛ 𝔅₀
     => syn_type_beq 𝔄₀ 𝔅₀
   | 𝔄₀ * 𝔄₁, 𝔅₀ * 𝔅₁ | 𝔄₀ + 𝔄₁, 𝔅₀ + 𝔅₁ | funₛ 𝔄₀ 𝔄₁, funₛ 𝔅₀ 𝔅₁
     => syn_type_beq 𝔄₀ 𝔅₀ && syn_type_beq 𝔄₁ 𝔅₁
@@ -322,6 +330,7 @@ Fixpoint inh_syn_type' 𝔄 : bool :=
   | xsumₛ 𝔄l | enumₛ _ 𝔄l => existsb inh_syn_type' 𝔄l
   | at_locₛ 𝔄₀ | uniq_dropₛ 𝔄₀ | uniq_borₛ 𝔄₀ | blockedₛ 𝔄₀ | exec_funₛ 𝔄₀ | ghostₛ 𝔄₀ | trackedₛ 𝔄₀
   | invₛ 𝔄₀ | local_invₛ 𝔄₀ | join_handleₛ 𝔄₀ | storableₛ 𝔄₀ | boxₛ 𝔄₀ | dynₛ 𝔄₀
+  | proph_ghostₛ 𝔄₀
     => inh_syn_type' 𝔄₀
   | _ => true
   end.
@@ -335,7 +344,8 @@ Fixpoint inh_syn_type 𝔄 : bool :=
   | xprodₛ 𝔄l | gstructₛ _ _ 𝔄l => forallb inh_syn_type 𝔄l
   | xsumₛ 𝔄l | enumₛ _ 𝔄l => existsb inh_syn_type 𝔄l
   | at_locₛ 𝔄₀ | uniq_dropₛ 𝔄₀ | uniq_borₛ 𝔄₀ | trackedₛ 𝔄₀ | boxₛ 𝔄₀ | dynₛ 𝔄₀ => inh_syn_type 𝔄₀
-  | exec_funₛ 𝔄₀ | ghostₛ 𝔄₀ | storableₛ 𝔄₀ | invₛ 𝔄₀ | local_invₛ 𝔄₀ | join_handleₛ 𝔄₀ => inh_syn_type' 𝔄₀
+  | exec_funₛ 𝔄₀ | ghostₛ 𝔄₀ | storableₛ 𝔄₀ | invₛ 𝔄₀ | local_invₛ 𝔄₀ | join_handleₛ 𝔄₀
+  | proph_ghostₛ 𝔄₀ => inh_syn_type' 𝔄₀
   | _ => true
   end.
 
@@ -378,6 +388,7 @@ Proof.
     + move=> 𝔄 x. exact (inhabitant, fst (FIX 𝔄) x).
     + move=> 𝔄 x. exact (inhabitant, fst (FIX 𝔄) x).
     + move=> 𝔄 x. exact (inhabitant, fst (FIX 𝔄) x).
+    + move=> 𝔄 x. exact (fst (FIX 𝔄) x, inhabitant).
   - case: 𝔄=>//=.
     + move=> ?[|?]; rewrite negb_orb=> /andb_True[/negb_True/bool_decide_spec ??] v;
       [lia|]. by eapply FIX, vhd.
@@ -411,6 +422,7 @@ Proof.
     + move=> 𝔄 Hneg [_ x]. exact (snd (FIX 𝔄) Hneg x).
     + move=> 𝔄 Hneg [_ x]. exact (snd (FIX 𝔄) Hneg x).
     + move=> 𝔄 Hneg [_ x]. exact (snd (FIX 𝔄) Hneg x).
+    + move=> 𝔄 Hneg [x _]. exact (snd (FIX 𝔄) Hneg x).
 Qed.
 
 Local Lemma of_just_and_neg_inh_syn_type {𝔄} :
@@ -449,6 +461,7 @@ Proof.
     + move=> 𝔄 x. exact (inhabitant, fst (FIX 𝔄) x).
     + move=> 𝔄 x. exact (inhabitant, fst (FIX 𝔄) x).
     + move=> 𝔄 x. exact (inhabitant, fst (FIX 𝔄) x).
+    + move=> 𝔄 x. exact (fst (@of_just_and_neg_inh_syn_type' 𝔄) x).
   - case: 𝔄=>//=.
     + move=> ?[|?]; rewrite negb_orb=> /andb_True[/negb_True/bool_decide_spec ??] v;
       [lia|]. by eapply FIX, vhd.
@@ -481,6 +494,7 @@ Proof.
     + move=> 𝔄 Hneg [_ x]. exact (snd (FIX 𝔄) Hneg x).
     + move=> 𝔄 Hneg [_ x]. exact (snd (FIX 𝔄) Hneg x).
     + move=> 𝔄 Hneg [_ x]. exact (snd (FIX 𝔄) Hneg x).
+    + move=> 𝔄 Hneg x. exact (snd (@of_just_and_neg_inh_syn_type' 𝔄) Hneg x).
 Qed.
   
 Lemma of_inh_syn_type {𝔄} : inh_syn_type 𝔄 → 𝔄.
@@ -533,6 +547,18 @@ Proof. apply populate. case=> ??. apply inhabitant. Qed.
 Definition uniq_cellₛ (𝔄: syn_type) : syn_type := (𝔄 * (fbytesₛ * (positiveₛ * (positiveₛ * positiveₛ))))%ST.
 Definition uniq_cell_dflt {𝔄} (v: 𝔄) : uniq_cellₛ 𝔄 := (v, ([], (1%positive, (1%positive, 1%positive)))).
 
+(** The prophecy variable of a value [(x₀, ξi)] of [proph_ghostₛ 𝔄]: the variable of id [ξi]
+    of the syntactic type [ghostₛ 𝔄] (whose values are the indep values of [𝔄]); [x₀]
+    witnesses that this type is inhabited. *)
+Definition proph_ghost_tyi {𝔄} (x₀: ~~𝔄) : syn_typei :=
+  ghostₛ 𝔄 ↾ to_inh_syn_type (𝔄:=ghostₛ 𝔄) x₀.
+Definition proph_ghost_prvar {𝔄} (x₀: ~~𝔄) (ξi: positive) : proph_var :=
+  PrVar (proph_ghost_tyi x₀) ξi.
+
+Lemma proph_ghost_prvar_irrel {𝔄} (x₀ x₀': ~~𝔄) ξi :
+  proph_ghost_prvar x₀ ξi = proph_ghost_prvar x₀' ξi.
+Proof. rewrite /proph_ghost_prvar /proph_ghost_tyi. do 2 f_equal. apply proof_irrel. Qed.
+
 Fixpoint vπ {𝔄} : ~~𝔄 → proph_asn → 𝔄 :=
   match 𝔄 return ~~𝔄 → proph_asn → 𝔄 with
   | intₛ _ => λ x π , x
@@ -579,6 +605,7 @@ Fixpoint vπ {𝔄} : ~~𝔄 → proph_asn → 𝔄 :=
   | boxₛ 𝔄₀ => λ x π, (x.1, @vπ 𝔄₀ x.2 π)
   | fbytesₛ => λ x π, x
   | dynₛ 𝔄₀ => λ x π, (x.1.1.1, @vπ 𝔄₀ x.2 π)
+  | proph_ghostₛ 𝔄₀ => λ x π, π (proph_ghost_prvar x.1 x.2)
   end.
   
 Fixpoint plist_to_list {A: Type} {U: Type} {Xl} (xl: plist (λ (_ : A), U) Xl) : list U :=
@@ -678,6 +705,7 @@ Fixpoint ξl {𝔄} : ~~𝔄 → list proph_var :=
   | boxₛ 𝔄₀ => λ x, @ξl 𝔄₀ x.2
   | fbytesₛ => λ x, []
   | dynₛ 𝔄₀ => λ x, @ξl 𝔄₀ x.2
+  | proph_ghostₛ 𝔄₀ => λ x, [proph_ghost_prvar x.1 x.2]
   end.
   
   
@@ -754,6 +782,7 @@ Fixpoint syn_abstract {𝔄} : ~~𝔄 → abstracted_syn_type 𝔄 :=
   | boxₛ 𝔄₀ => λ x, (x.1, @syn_abstract 𝔄₀ x.2)
   | fbytesₛ => λ x, x
   | dynₛ 𝔄₀ => λ x, (x.1, @syn_abstract 𝔄₀ x.2)
+  | proph_ghostₛ 𝔄₀ => λ x, (@syn_abstract 𝔄₀ x.1, x.2)
   end.
 
 (** ** Boxes

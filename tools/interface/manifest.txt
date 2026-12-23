@@ -6,7 +6,7 @@
 !require guarding guard
 !require lrust.prophecy pbrel
 !require-all lrust.typing src/lambda_verus/typing
-!require-only lrust.typing.examples.fn_ptr lrust.typing.examples.uniq_fbytes lrust.typing.examples.array lrust.typing.examples.array_repeat lrust.typing.examples.array_move_reassign lrust.typing.examples.minirust_ops lrust.typing.examples.slice lrust.typing.examples.slice_index lrust.typing.examples.list lrust.typing.examples.own lrust.typing.examples.niche lrust.typing.examples.pcell_example lrust.typing.examples.pcell_borrows lrust.typing.examples.pcell_parts lrust.typing.examples.pcell_slice lrust.typing.examples.pcell_tail lrust.typing.examples.function lrust.typing.examples.unwind lrust.typing.examples.get_some_first lrust.typing.examples.discr_frozen lrust.typing.examples.place_res lrust.typing.examples.slice_borrow lrust.typing.examples.box_slice lrust.typing.examples.box_slice_whole lrust.typing.examples.slice_field lrust.typing.examples.tstruct lrust.typing.examples.tstruct_place lrust.typing.examples.tstruct_uniq lrust.typing.examples.place_proj lrust.typing.examples.subslice lrust.typing.examples.slice_patterns lrust.typing.examples.uniq_slice_whole lrust.typing.examples.tstruct_fat lrust.typing.examples.tstruct_uniq_fat lrust.typing.examples.uniq_shr_blocked lrust.typing.examples.union lrust.typing.examples.union_cells lrust.typing.examples.union_box lrust.typing.examples.union_pool lrust.typing.examples.union_counting lrust.typing.examples.union_counting_nested lrust.typing.examples.union_counting_cells lrust.typing.examples.union_generic lrust.typing.examples.cells_share lrust.typing.examples.union_exact_share lrust.typing.examples.union_copy_read lrust.typing.examples.union_res_view lrust.typing.examples.res_view_case lrust.typing.examples.tail_box lrust.typing.examples.two_phase lrust.typing.examples.box_free lrust.typing.examples.compound_share lrust.typing.examples.compound_box_union lrust.typing.examples.compound_fat lrust.typing.examples.shrblk_conv lrust.typing.examples.shrblk_relational lrust.typing.examples.pcell_compound lrust.typing.examples.compound_slice lrust.typing.examples.compound_view lrust.typing.examples.compound_uniq lrust.typing.examples.resolve_opened lrust.typing.examples.write_compound lrust.typing.examples.place_forget lrust.typing.examples.gsp_arena lrust.typing.examples.drop_box lrust.typing.examples.dangle lrust.typing.examples.elaborated_drop lrust.typing.examples.elaborated_drop_cell lrust.typing.examples.sum_any lrust.typing.examples.sum_any_uniq lrust.typing.examples.niche_moved lrust.typing.examples.maybe_moved lrust.typing.examples.whole_referent lrust.typing.examples.dyn lrust.typing.examples.joins lrust.typing.examples.joins_lft lrust.typing.examples.joins_struct lrust.typing.examples.joins_moved lrust.typing.examples.loops lrust.typing.examples.polonius lrust.typing.examples.sum_any_p3 lrust.typing.examples.sum_any_uniq_p3 lrust.typing.examples.niche_moved_p3 lrust.typing.examples.maybe_moved_p3 lrust.typing.examples.storage lrust.typing.examples.call_conv
+!require-only lrust.typing.examples.fn_ptr lrust.typing.examples.uniq_fbytes lrust.typing.examples.array lrust.typing.examples.array_repeat lrust.typing.examples.array_move_reassign lrust.typing.examples.minirust_ops lrust.typing.examples.slice lrust.typing.examples.slice_index lrust.typing.examples.list lrust.typing.examples.own lrust.typing.examples.niche lrust.typing.examples.pcell_example lrust.typing.examples.pcell_borrows lrust.typing.examples.pcell_parts lrust.typing.examples.pcell_slice lrust.typing.examples.pcell_tail lrust.typing.examples.function lrust.typing.examples.unwind lrust.typing.examples.get_some_first lrust.typing.examples.discr_frozen lrust.typing.examples.place_res lrust.typing.examples.slice_borrow lrust.typing.examples.box_slice lrust.typing.examples.box_slice_whole lrust.typing.examples.slice_field lrust.typing.examples.tstruct lrust.typing.examples.tstruct_place lrust.typing.examples.tstruct_uniq lrust.typing.examples.place_proj lrust.typing.examples.subslice lrust.typing.examples.slice_patterns lrust.typing.examples.uniq_slice_whole lrust.typing.examples.tstruct_fat lrust.typing.examples.tstruct_uniq_fat lrust.typing.examples.uniq_shr_blocked lrust.typing.examples.union lrust.typing.examples.union_cells lrust.typing.examples.union_box lrust.typing.examples.union_pool lrust.typing.examples.union_counting lrust.typing.examples.union_counting_nested lrust.typing.examples.union_counting_cells lrust.typing.examples.union_generic lrust.typing.examples.cells_share lrust.typing.examples.union_exact_share lrust.typing.examples.union_copy_read lrust.typing.examples.union_res_view lrust.typing.examples.res_view_case lrust.typing.examples.tail_box lrust.typing.examples.two_phase lrust.typing.examples.box_free lrust.typing.examples.compound_share lrust.typing.examples.compound_box_union lrust.typing.examples.compound_fat lrust.typing.examples.shrblk_conv lrust.typing.examples.shrblk_relational lrust.typing.examples.pcell_compound lrust.typing.examples.compound_slice lrust.typing.examples.compound_view lrust.typing.examples.compound_uniq lrust.typing.examples.resolve_opened lrust.typing.examples.write_compound lrust.typing.examples.place_forget lrust.typing.examples.gsp_arena lrust.typing.examples.drop_box lrust.typing.examples.dangle lrust.typing.examples.elaborated_drop lrust.typing.examples.elaborated_drop_cell lrust.typing.examples.sum_any lrust.typing.examples.sum_any_uniq lrust.typing.examples.niche_moved lrust.typing.examples.maybe_moved lrust.typing.examples.whole_referent lrust.typing.examples.dyn lrust.typing.examples.joins lrust.typing.examples.joins_lft lrust.typing.examples.joins_struct lrust.typing.examples.joins_moved lrust.typing.examples.loops lrust.typing.examples.polonius lrust.typing.examples.sum_any_p3 lrust.typing.examples.sum_any_uniq_p3 lrust.typing.examples.niche_moved_p3 lrust.typing.examples.maybe_moved_p3 lrust.typing.examples.storage lrust.typing.examples.call_conv lrust.typing.examples.proph_ghost
 
 !assumptions type_soundness -- main theorem
 !assumptions type_soundness_closed -- closed form
@@ -301,6 +301,7 @@
 !assumptions lrust.typing.examples.storage.local_int_type -- a local in memory: `StorageLive`, a write, a read, `StorageDead`
 !assumptions lrust.typing.examples.call_conv.id_f_type -- MiniRust's calling convention, callee side: the return local and the argument local allocated, the argument stored into its local (`type_arg_local`), the return local loaded and the locals freed at the return
 !assumptions lrust.typing.examples.call_conv.call_id_type -- MiniRust's calling convention, caller side: the argument read from a local, the call, the result written into a local (`type_letcall_place`)
+!assumptions lrust.typing.examples.proph_ghost.ex_type -- `ProphecyGhost`: three variables resolved through shared ones (`resolve_dependent`, `_2`, `_3`), a fresh one resolved to a ghost constant
 
 # =========================================================================== 1. Language
 = Language: memory model and semantics
@@ -1303,6 +1304,22 @@ check ghost_constant -- introduce a ghost constant
 check ghost_snapshot -- snapshot the model of a context element as a ghost value
 check ghost_compute -- compute a ghost value from two context elements
 
+> Prophecy variables of ghost values (vstd's `ProphecyGhost<T>`,
+> `design_docs/prophecy-ghost-design.md`): a tracked, zero-sized value of `proph_ghostₛ 𝔄`
+> whose indep value is a witness of `~~𝔄` and the id of a prophecy variable of the syntactic
+> type `ghostₛ 𝔄` (`proph_ghost_prvar`); its value (vstd's prophetic `value()`) is the value
+> of the variable. It owns the token of the variable; a shared one guards the token by its
+> lifetime, so that it can be a dependency of the resolution of another one.
+
+check proph_ghost_ty -- `ProphecyGhost<T>`: owns the token of its variable, shared as a guard of the token
+print pg_var -- the prophecy variable of a value
+check proph_ghost_value -- vstd's `value()`: the value of the variable
+check typed_proph_ghost_new -- `ProphecyGhost::new()`: a fresh variable, at any value (`w`: a witness of the inhabitation of `~~𝔄`)
+check typed_proph_ghost_resolve -- `resolve(value)`: the variable is resolved to a ghost value
+check typed_proph_ghost_resolve_dependent -- `resolve_dependent(&u, f)`: resolved to `f` of the value of a shared one, at an alive lifetime
+check typed_proph_ghost_resolve_dependent_2 -- `resolve_dependent_2(&u, &v, f)`: resolved to `f` of the values of two shared ones
+check typed_proph_ghost_resolve_dependent_3 -- `resolve_dependent_3(&u, &v, &w, f)`: resolved to `f` of the values of three shared ones
+
 == Resource algebras
 
 print VerusRA -- a Verus resource algebra: prophetic validity, a commutative monoid, validity closed under inclusion
@@ -1473,6 +1490,8 @@ print syn_typei -- the inhabited syntactic types
 print tuple_cells -- The regions of the fields of a tuple type, at their offsets
 print ty_vmty -- The value-dependent MiniRust type of a value (`syn_vmty`): the type's, for a sized type; the array of its elements, for a slice (see …
 print uniq_cell_tyi -- The type of the prophecy variable of a unique borrow of current value `x₀`
+print proph_ghost_tyi -- the type of the prophecy variable of a value of `proph_ghostₛ 𝔄`: `ghostₛ 𝔄`, inhabited by the witness `x₀`
+print proph_ghost_prvar -- the prophecy variable of a value `(x₀, ξi)` of `proph_ghostₛ 𝔄`
 decl uniq_ctx -- the invariant of the unique borrows
 decl val_cells -- The cells of a MiniRust value `w` in transit (`gtransit`, `typing/gmb_cells.v`): a typed `Load` of the contents of the fancy value `fv` moves the cells out …
 print variant_cells -- The regions of the payloads of an enum type, at their offsets
@@ -2416,8 +2435,8 @@ sigs Sized NoCell NoCellL Copy Send Sync ListCopy ListSend ListSync -- Signature
 == Instances
 
 group int_copy bool_copy unit_copy uninit_copy shr_ty_copy struct_copy enum_copy array_copy ghost_copy tracked_copy mod_ty_copy fix_copy ptr_copy rptr_copy fn_ptr_copy vt_ptr_copy -- Copy
-group int_send bool_send unit_send uninit_send own_ty_send shr_send uniq_send struct_send enum_send array_send slice_send fn_send pcell_send cell_points_to_send points_to_send ptr_send rptr_send fn_ptr_send ghost_send tracked_send ra_send mod_ty_send fix_send atomic_inv_ty_send local_inv_ty_send join_handle_send vt_ptr_send dyn_send -- Send
-group int_sync bool_sync unit_sync uninit_sync own_ty_sync shr_sync uniq_sync struct_sync enum_sync array_sync slice_sync fn_sync pcell_sync cell_points_to_sync points_to_sync rptr_sync fn_ptr_sync ghost_sync tracked_sync ra_sync mod_ty_sync fix_sync atomic_inv_ty_sync join_handle_sync vt_ptr_sync dyn_sync -- Sync
+group int_send bool_send unit_send uninit_send own_ty_send shr_send uniq_send struct_send enum_send array_send slice_send fn_send pcell_send cell_points_to_send points_to_send ptr_send rptr_send fn_ptr_send ghost_send tracked_send proph_ghost_send ra_send mod_ty_send fix_send atomic_inv_ty_send local_inv_ty_send join_handle_send vt_ptr_send dyn_send -- Send
+group int_sync bool_sync unit_sync uninit_sync own_ty_sync shr_sync uniq_sync struct_sync enum_sync array_sync slice_sync fn_sync pcell_sync cell_points_to_sync points_to_sync rptr_sync fn_ptr_sync ghost_sync tracked_sync proph_ghost_sync ra_sync mod_ty_sync fix_sync atomic_inv_ty_sync join_handle_sync vt_ptr_sync dyn_sync -- Sync
 
 # =========================================================================== 5. Soundness
 = Soundness

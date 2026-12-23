@@ -111,9 +111,9 @@ Lemma pc_cstr_inh_nn {𝔄} (x: ~~𝔄) : ¬ ¬ ∃ v, pc_cstr x v.
 Proof.
   set v0 := vπ x (@inhabitant _ proph_asn_inhabited).
   have Hm: cell_smeta v0 = cell_pmeta x by apply cell_smeta_vπ.
-  revert v0 Hm. destruct 𝔄 as [| | | | | | | |𝔅 ℭ| | | | | | | | | | | | | | | | | | | | | | | | | | | | |];
+  revert v0 Hm. destruct 𝔄 as [| | | | | | | |𝔅 ℭ| | | | | | | | | | | | | | | | | | | | | | | | | | | | | |];
     intros v0 Hm Hn; try by apply Hn; exists v0.
-  revert v0 Hm Hn. destruct ℭ as [| | | | | | | |𝔇 𝔈| | | | | | | | | | | | | | | | | | | | | | | | | | | | |];
+  revert v0 Hm Hn. destruct ℭ as [| | | | | | | |𝔇 𝔈| | | | | | | | | | | | | | | | | | | | | | | | | | | | | |];
     intros v0 Hm Hn; try by apply Hn; exists v0.
   revert v0 Hm Hn. destruct 𝔇; intros v0 Hm Hn; try by apply Hn; exists v0.
   apply Hn. exists v0. split; [done|]. right=> [[a [fbs [Ha Hp]]]].
@@ -578,7 +578,7 @@ Proof.
     + do 2 (rewrite elem_of_cons). have Ih := IHζl ζ. intuition.
 Qed.
 
-Local Lemma indep_remove_dupes {A} (vπ: proph A) ζl :
+Lemma indep_remove_dupes {A} (vπ: proph A) ζl :
   vπ ./ ζl → vπ ./ remove_dupes ζl.
 Proof.
   unfold proph_dep. intros Ha π π' Hc. apply (Ha π π').
@@ -587,7 +587,7 @@ Proof.
 Qed.
 
 
-Local Lemma combine_guard_proph_vars ζl n F G :
+Lemma combine_guard_proph_vars ζl n F G :
     (∀ ζ , ⌜ζ ∈ ζl⌝ -∗ (G &&{F; n}&&> 1:[ζ])) -∗
     (G &&{F; n}&&> 1:+[remove_dupes ζl]).
 Proof.
