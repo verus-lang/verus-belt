@@ -1448,8 +1448,8 @@ Definition share (e : expr) : expr := place_addr e.
 Fixpoint skips (k : nat) (e : expr) : expr :=
   match k with O => e | S k => Seq Skip (skips k e) end.
 
-(** A byte copy of the bytes of a value of [m] from the place at the address [e2] to the
-    place at the address [e1]: a non-atomic [MemCopy] (byte-preserving), each address taken
+(** A byte copy of the [mty_size m] bytes of the place at the address [e2] to the place at
+    the address [e1]: a non-atomic, untyped [MemCopy] (byte-preserving), each address taken
     in one step ([place_addr]). It is the instruction of the unified place copies
     ([type_memcpy_copy_place_instr], [type_memcpy_move_place_instr] of
     [typing/place_memcpy.v]); notation [e1 <-ᵇ{m} e2]. *)

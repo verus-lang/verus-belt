@@ -4,8 +4,8 @@
 
 ## Status
 
-- Generated: 2026-12-23; branch `memcpy-untyped`, HEAD `3cc9881e ProphecyGhost closing: regenerated interface (axioms checked, closure check 0 missing); design note: printed-interface changes (2026-12-23)`.
-- VerusBelt sources (`src/lambda_verus`): 301 files (114 examples), 181893 lines, 7353 lemmas/theorems, 0 `Admitted`.
+- Generated: 2026-12-23; branch `memcpy-untyped`, HEAD `e94b5da6 MemCopy is an untyped byte copy (MIR's CopyNonOverlapping): MemCopyNa2S loses its bytes_check premise; bytes_check, bytes_check_upd and the _chk copy lemmas removed; memcpy rules and gmb_cells copies without the check; minirust-ops section on CopyNonOverlapping, manifest, regenerated interface (axioms checked, closure check 0 missing) (2026-12-23)`.
+- VerusBelt sources (`src/lambda_verus`): 301 files (114 examples), 181889 lines, 7353 lemmas/theorems, 0 `Admitted`.
 - This report: 1487 items in 5 sections.
 - Axioms (`Print Assumptions` of the 294 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
 
@@ -10245,7 +10245,7 @@ Lemma type_write_place_instr {𝔅 𝔄 𝔅' 𝔄'} E L I p pb (K: pctx 𝔅 �
       post -[(pctx_bset K' (f x.1 b) 0 fb, x.2)] mask π).
 ```
 
-**`type_memcpy_copy_place_instr`** — byte copy of a `Copy` value between places *(typing/place_memcpy.v:162)*
+**`type_memcpy_copy_place_instr`** — byte copy of a `Copy` value between places *(typing/place_memcpy.v:161)*
 ```coq
 Lemma type_memcpy_copy_place_instr {𝔅d 𝔄d 𝔅 𝔄 𝔄d'} E L I pd ps (Kd: pctx 𝔅d 𝔄d)
     `{!PctxNoShr Kd} `{!PctxVRoot Kd} (ltd: lty 𝔅d) (Kd': pctx 𝔅 𝔄d') fd Φ
@@ -10255,7 +10255,6 @@ Lemma type_memcpy_copy_place_instr {𝔅d 𝔄d 𝔅 𝔄 𝔄d'} E L I pd ps (K
   lctx_lft_alive E L (pctx_lft Kd) →
   pctx_rleaf Ks lt ty κs →
   Copy ty →
-  lctx_lft_alive E L (ty_lft ty) →
   lctx_lft_alive E L (pctx_lft Ks ⊓ κs) →
   typed_instr E L I
     +[pd ◁ₗ pctx_plug Kd ltd; ps ◁ₗ pctx_plug Ks lt]
@@ -10266,7 +10265,7 @@ Lemma type_memcpy_copy_place_instr {𝔅d 𝔄d 𝔅 𝔄 𝔄d'} E L I pd ps (K
       post -[(pctx_bset Kd' (fd xd.1 (pctx_get Ks xs.1)) 0 fb, xd.2); xs] mask π).
 ```
 
-**`type_memcpy_move_place_instr`** — byte move between places (the source at a movable position, as `type_move_place_instr`) *(typing/place_memcpy.v:272)*
+**`type_memcpy_move_place_instr`** — byte move between places (the source at a movable position, as `type_move_place_instr`) *(typing/place_memcpy.v:270)*
 ```coq
 Lemma type_memcpy_move_place_instr {𝔅d 𝔄d 𝔅 𝔄 𝔄d'} `{!Sized 𝔅} E L I pd ps (Kd: pctx 𝔅d 𝔄d)
     `{!PctxNoShr Kd} `{!PctxVRoot Kd} (ltd: lty 𝔅d) (Kd': pctx 𝔅 𝔄d') fd Φ
@@ -10274,7 +10273,6 @@ Lemma type_memcpy_move_place_instr {𝔅d 𝔄d 𝔅 𝔄 𝔄d'} `{!Sized 𝔅}
   pctx_wty Kd ltd ty Kd' fd →
   lty_wres E L ltd Φ →
   lctx_lft_alive E L (pctx_lft Kd) →
-  lctx_lft_alive E L (ty_lft ty) →
   typed_instr E L I
     +[pd ◁ₗ pctx_plug Kd ltd; ps ◁ₗ pctx_plug Ks (OfTy ty)]
     (pctx_vexpr Kd pd <-ᵇ{(ty_mty ty)} pctx_vexpr Ks ps)

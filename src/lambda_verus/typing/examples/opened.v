@@ -72,7 +72,7 @@ Section opened.
         post -[(pctx_bset Kb (pctx_set Kb xd.1 (pctx_get (K1 κ) xs.1)) 0 fb, xd.2); xs] mask π).
   Proof.
     apply (type_memcpy_move_place_instr _ _ _ pd p Kb (Moved i32t) Kb (pctx_set Kb)
-      (λ _ _, True) (K1 κ) i32t); [by apply pctx_wty_moved|apply lty_wres_moved|solve_typing|solve_typing].
+      (λ _ _, True) (K1 κ) i32t); [by apply pctx_wty_moved|apply lty_wres_moved|solve_typing].
   Qed.
 
   Lemma close_field κ I p :

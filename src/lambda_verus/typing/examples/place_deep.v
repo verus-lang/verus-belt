@@ -94,8 +94,7 @@ Section place_deep.
       { eapply (type_memcpy_copy_place_instr _ _ _ vc vx (PLocal 8 PHole) (OfTy (↯{4} 8)) _ _ _
           (PLocal PTR_SIZE (PUniq α (PUniq β (PField TL +[OfTy i32t] PHole +[])))) (OfTy Pt)
           Pt static);
-          [by apply pctx_wty_strong|apply resolve_just|solve_typing|by constructor|apply _|solve_typing|
-           solve_typing]. }
+          [by apply pctx_wty_strong|apply resolve_just|solve_typing|by constructor|apply _|solve_typing]. }
       { solve_typing. } { reflexivity. }
       (* ( **x).1 = y *)
       tyapply typed_body_tctx_incl.
@@ -103,7 +102,7 @@ Section place_deep.
       tyseq (eapply (type_memcpy_move_place_instr _ _ _ vx vy
           (PLocal PTR_SIZE (PUniq α (PUniq β (PField TL +[OfTy i32t] PHole +[])))) (OfTy Pt) _ _ _
           (PLocal 8 PHole) Pt);
-          [by apply pctx_wty_same|apply resolve_just|solve_typing|solve_typing]).
+          [by apply pctx_wty_same|apply resolve_just|solve_typing]).
       (* fold back *)
       tyapply type_seq.
       { apply (type_fold_oplace_struct_instr _ _ _ vx PTR_SIZE TL (PUniq α (PUniq β PHole)) +[i32t; Pt]).

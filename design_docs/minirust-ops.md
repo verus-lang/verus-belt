@@ -361,8 +361,10 @@ The fixes of `design_docs/minirust-audit.md` (status: `design_docs/minirust-fixe
   place (`prepare_for_inplace_passing`; unobservable without `InPlace` arguments) and the ABI
   check.
 - **Safe-pointer validity at loads** (audit B1): (b) done on `minirust-fixes-3`: the read,
-  move, memcpy and projection read rules require the lifetimes of the copied or moved type to
-  be alive (`lctx_lft_alive E L (ty_lft ty)`); the call rules get no such premise (their
+  move and projection read rules require the lifetimes of the copied or moved type to be
+  alive (`lctx_lft_alive E L (ty_lft ty)`); the memcpy rules (`type_memcpy_copy_place_instr`,
+  `type_memcpy_move_place_instr`) do not, since the byte copy is untyped and checks nothing
+  (section on `CopyNonOverlapping`); the call rules get no such premise (their
   arguments are loaded by those rules, `type_letcall_place`). (a) on `minirust-fixes-4`:
   `MPtr (pt : ptr_type)` records MiniRust's `PtrType`, wide pointers are pointer values
   (`VWPtr`), and the typed loads (`LoadScS`, `LoadNa2S`) and the compare-and-exchange
