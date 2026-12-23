@@ -469,7 +469,8 @@ Proof.
         by rewrite -syn_decode_box /= sem_pmeta_vπ
     | pbrel_zst Hw Hd bs | (* vt_ptr *) apply ptr_val_Some in Hw as ->; by exists bs
     | (* uniq_drop *) apply ptr_val_Some in Hw as ->; exists bs; split; [done|];
-        by rewrite -syn_decode_uniq_drop /= sem_pmeta_vπ].
+        by rewrite -syn_decode_uniq_drop /= sem_pmeta_vπ
+    | pbrel_zst Hw Hd bs].
 Qed.
 
 (** The same for the fancy bytes of a value of a sized type ([syn_fbytes]). *)
