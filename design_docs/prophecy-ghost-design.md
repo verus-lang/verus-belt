@@ -91,3 +91,15 @@ derivation would be a program of several ghost operations with a borrow of the
 intermediate variable; instead, the three rules are proved from the same semantic lemma
 `proph_ghost_resolve_guarded` (a resolution with guarded tokens of any list of
 dependencies).
+
+## 5. Changes to the printed interface
+
+New entries: `proph_ghost_ty`, `pg_var`, `proph_ghost_value`, `typed_proph_ghost_new`,
+`typed_proph_ghost_resolve`, `typed_proph_ghost_resolve_dependent{,_2,_3}`,
+`proph_ghost_tyi`, `proph_ghost_prvar`, the instances `proph_ghost_send`, `proph_ghost_sync`,
+and the example `examples/proph_ghost.v` (`ex_type`, axioms checked).
+
+The printed definitions over syntactic types get a case for the new constructor, their other
+cases unchanged: `syn_type`, `indep_interp_of_syn_type`, `proph_interp_of_syn_type`,
+`abstracted_syn_type`, `inh_syn_type'`, `inh_syn_type`, `vπ`, `ξl`, `syn_abstract`. No
+printed statement changes otherwise.

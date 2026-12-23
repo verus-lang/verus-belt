@@ -4,10 +4,10 @@
 
 ## Status
 
-- Generated: 2026-12-23; branch `minirust-fixes-4`, HEAD `242ba92f Stage 4 checkpoint D: TransmuteOp checks its result (un_op_check), MemCopy checks the copied bytes (bytes_check), ConstructWideOp takes the pointer type and checks the wide pointer; the unsizing, transmute and memcpy rules discharge the checks; minirust-ops, manifest, handover (2026-12-23)`.
-- VerusBelt sources (`src/lambda_verus`): 299 files (113 examples), 181590 lines, 7344 lemmas/theorems, 0 `Admitted`.
-- This report: 1478 items in 5 sections.
-- Axioms (`Print Assumptions` of the 293 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
+- Generated: 2026-12-23; branch `prophecy-ghost`, HEAD `98affa03 ProphecyGhost: syntactic type proph_ghostₛ, proph_ghost_ty and its rules (new, resolve, resolve_dependent, _2, _3), example, manifest entries, design note (2026-12-23)`.
+- VerusBelt sources (`src/lambda_verus`): 301 files (114 examples), 181987 lines, 7357 lemmas/theorems, 0 `Admitted`.
+- This report: 1488 items in 5 sections.
+- Axioms (`Print Assumptions` of the 294 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
 
 ## Contents
 
@@ -3909,13 +3909,13 @@ Fixpoint uninit_meta (lm : layout_meta) : layout_meta :=
   end.
 ```
 
-**`ulm_car`** — the values of `uninit_lmₛ lm`: nothing when sized, the length when the pointers to it are fat *(prophecy/syn_type.v:62)*
+**`ulm_car`** — the values of `uninit_lmₛ lm`: nothing when sized, the length when the pointers to it are fat *(prophecy/syn_type.v:67)*
 ```coq
 Definition ulm_car (k: meta_kind) : Type :=
   match k with MKThin => unit | MKLen => nat | MKVt => loc * mty end.
 ```
 
-**`ulm_fval`** — the fancy value of uninitialized memory: the value its bytes decode to, tagged with the metadata of a trait object (`fv_tag`) *(prophecy/syn_type.v:70)*
+**`ulm_fval`** — the fancy value of uninitialized memory: the value its bytes decode to, tagged with the metadata of a trait object (`fv_tag`) *(prophecy/syn_type.v:75)*
 ```coq
 Definition ulm_fval (lm: layout_meta) (pm: ptr_meta) : FValue := fv_tag pm (fv_lift (ulm_val lm pm)).
 ```
@@ -4175,7 +4175,7 @@ Lemma enum_resolve {EL 𝔄l} E L (tyl: typel 𝔄l) Φl :
 
 `unionₛ UL 𝔄l`: the spec value is the chunks (fancy bytes) and an optional value per field (`Some` = valid field); the prophetic value has no chunks. `syn_val` checks that each `Some` entry is what the chunks decode to at its field (`union_val`).
 
-**`union_meta`** — the layout metadata of a union: the cells of its fields at their offsets (Rust's conservative `!Freeze` for unions), any bytes *(prophecy/syn_type.v:1020)*
+**`union_meta`** — the layout metadata of a union: the cells of its fields at their offsets (Rust's conservative `!Freeze` for unions), any bytes *(prophecy/syn_type.v:1049)*
 ```coq
 Definition union_meta (UL : union_layout) (ms : list mty) (cs : list cell_region) : layout_meta :=
   LMSized (SM (union_mty UL ms)
@@ -4183,7 +4183,7 @@ Definition union_meta (UL : union_layout) (ms : list mty) (cs : list cell_region
     (PBAny (mty_size (union_mty UL ms)))).
 ```
 
-**`union_val`** — the MiniRust value of a union: `VUnion` of its chunks, if the `Some` entries are valid *(prophecy/syn_type.v:1118)*
+**`union_val`** — the MiniRust value of a union: `VUnion` of its chunks, if the `Some` entries are valid *(prophecy/syn_type.v:1147)*
 ```coq
 Definition union_val (UL : union_layout) (ms : list mty) (cs : list (list AbstractByte))
     (ovs : list (option (option Value))) : option Value :=
@@ -4194,7 +4194,7 @@ Definition union_val (UL : union_layout) (ms : list mty) (cs : list (list Abstra
   then Some (VUnion cs) else None.
 ```
 
-**`ufield_okb`** — the validity check of one entry *(prophecy/syn_type.v:1112)*
+**`ufield_okb`** — the validity check of one entry *(prophecy/syn_type.v:1141)*
 ```coq
 Definition ufield_okb (bs : list AbstractByte) (o : nat) (m : mty) (oov : option (option Value)) : bool :=
   match oov with
@@ -4204,13 +4204,13 @@ Definition ufield_okb (bs : list AbstractByte) (o : nat) (m : mty) (oov : option
   end.
 ```
 
-**`uothers_nocell`** — the valid entries other than `i` have types without cells (precondition of the field write) *(prophecy/syn_type.v:3475)*
+**`uothers_nocell`** — the valid entries other than `i` have types without cells (precondition of the field write) *(prophecy/syn_type.v:3504)*
 ```coq
 Definition uothers_nocell {UL 𝔄l} (i: fin (length 𝔄l)) (x: ~~(unionₛ UL 𝔄l)) : Prop :=
   ∀ j : fin (length 𝔄l), j ≠ i → is_Some (x.2 -!! j) → syn_nocell (𝔄l !!ₗ j).
 ```
 
-**`uall_nocell`** — no valid entry has a type with cells (precondition of R1) *(prophecy/syn_type.v:3478)*
+**`uall_nocell`** — no valid entry has a type with cells (precondition of R1) *(prophecy/syn_type.v:3507)*
 ```coq
 Definition uall_nocell {UL 𝔄l} (x: ~~(unionₛ UL 𝔄l)) : Prop :=
   ∀ j : fin (length 𝔄l), is_Some (x.2 -!! j) → syn_nocell (𝔄l !!ₗ j).
@@ -4266,7 +4266,7 @@ Lemma union_resolve {𝔄l} UL (tyl: typel 𝔄l) Φl E L' :
   resolve E L' (union_ty UL tyl) (λ x π, ∀ i y, x.2 -!! i = Some y → (Φl -!! i) y π).
 ```
 
-**`ucanon`** — the chunks of the union value of one field (MiniRust's `ValueExpr::Union`) *(prophecy/syn_type.v:2843)*
+**`ucanon`** — the chunks of the union value of one field (MiniRust's `ValueExpr::Union`) *(prophecy/syn_type.v:2872)*
 ```coq
 Definition ucanon (UL: union_layout) (𝔄l: syn_typel) (i: fin (length 𝔄l)) (a: ~~(𝔄l !!ₗ i))
     : list (list fbyte) :=
@@ -4278,7 +4278,7 @@ Definition ucanon (UL: union_layout) (𝔄l: syn_typel) (i: fin (length 𝔄l)) 
   end.
 ```
 
-**`syn_val_ucanon`** — the union value of one field is valid *(prophecy/syn_type.v:3294)*
+**`syn_val_ucanon`** — the union value of one field is valid *(prophecy/syn_type.v:3323)*
 ```coq
 Lemma syn_val_ucanon UL 𝔄l (i: fin (length 𝔄l)) (a: ~~(𝔄l !!ₗ i)) v :
   syn_val a = Some v →
@@ -4299,7 +4299,7 @@ Lemma type_mk_union_instr {𝔄l} UL (tyl: typel 𝔄l) (i: fin (length 𝔄l)) 
       ponly i (Some a))]).
 ```
 
-**`ucanon_f`** — the chunks of the union value of one field, for any value: the canonical fancy bytes of the field (with the canonical labels of its cells) over `Uninit` *(prophecy/syn_type.v:3840)*
+**`ucanon_f`** — the chunks of the union value of one field, for any value: the canonical fancy bytes of the field (with the canonical labels of its cells) over `Uninit` *(prophecy/syn_type.v:3869)*
 ```coq
 Definition ucanon_f (UL: union_layout) (𝔄l: syn_typel) (i: fin (length 𝔄l)) (a: ~~(𝔄l !!ₗ i))
     : list (list fbyte) :=
@@ -4307,7 +4307,7 @@ Definition ucanon_f (UL: union_layout) (𝔄l: syn_typel) (i: fin (length 𝔄l)
     (list_inserts (union_off UL 𝔄l i) (syn_cfbytes a) (replicate (union_size UL 𝔄l) (inr Uninit))).
 ```
 
-**`union_mapₛ`** — the field-wise map of a union: the chunks are kept, each `Some` entry is mapped by its field's map *(prophecy/syn_type.v:2576)*
+**`union_mapₛ`** — the field-wise map of a union: the chunks are kept, each `Some` entry is mapped by its field's map *(prophecy/syn_type.v:2605)*
 ```coq
 Program Definition union_mapₛ {𝔄l 𝔅l} (UL: union_layout) (fl : plist2 (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) 𝔄l 𝔅l)
     : unionₛ UL 𝔄l →ₛ unionₛ UL 𝔅l := …
@@ -4390,7 +4390,7 @@ Lemma type_array_repeat_one_instr {𝔄} (ty: type 𝔄) p E L I :
 
 `[T]` (`design_docs/layout-meta-and-slices.md`) is the first unsized type: its metadata is `LMSlice` of the element's, it has no MiniRust type (`never_mty`) and no MiniRust value, and it is reached only through pointers.
 
-**`syn_sized`** — the sized syntactic types: all but the slices, the unsized cells (`pcellₛ lm`, `lm` unsized) and the structs with an unsized tail *(prophecy/syn_type.v:1317)*
+**`syn_sized`** — the sized syntactic types: all but the slices, the unsized cells (`pcellₛ lm`, `lm` unsized) and the structs with an unsized tail *(prophecy/syn_type.v:1346)*
 ```coq
 Definition syn_sized (𝔄: syn_type) : bool := lm_sized (syn_meta 𝔄).
 ```
@@ -4400,7 +4400,7 @@ Definition syn_sized (𝔄: syn_type) : bool := lm_sized (syn_meta 𝔄).
 Definition never_mty (a : nat) : mty := MEnum [] DInvalid (a * never_size) a.
 ```
 
-**`slice_meta`** — the metadata of `[T]`: `LMSlice` of the element's (`LMInvalid` if the element is unsized) *(prophecy/syn_type.v:977)*
+**`slice_meta`** — the metadata of `[T]`: `LMSlice` of the element's (`LMInvalid` if the element is unsized) *(prophecy/syn_type.v:1006)*
 ```coq
 Definition slice_meta (lm : layout_meta) : layout_meta :=
   match lm with LMSized em => LMSlice em | _ => LMInvalid MKLen end.
@@ -4418,7 +4418,7 @@ Lemma slice_resolve {𝔄} E L (ty: type 𝔄) Φ :
   resolve E L (slice_ty ty) (λ xs π, Forall (λ x, Φ x π) xs).
 ```
 
-**`syn_vmty`** — the value-dependent MiniRust type: the array of the elements of a slice *(prophecy/syn_type.v:1608)*
+**`syn_vmty`** — the value-dependent MiniRust type: the array of the elements of a slice *(prophecy/syn_type.v:1637)*
 ```coq
 Definition syn_vmty {𝔄} (x: ~~𝔄) : mty := lm_vmty (syn_meta 𝔄) (syn_pmeta x).
 ```
@@ -4540,7 +4540,7 @@ Pointers to unsized types (slices, structs with an unsized tail) are fat: the ad
 Inductive ptr_meta := PMThin | PMLen (n : nat) | PMVt (vt : loc) (m : mty).
 ```
 
-**`syn_kind`** — the pointers to a slice, or to a struct with an unsized tail (inherited from the tail), are fat *(prophecy/syn_type.v:878)*
+**`syn_kind`** — the pointers to a slice, or to a struct with an unsized tail (inherited from the tail), are fat *(prophecy/syn_type.v:907)*
 ```coq
 Fixpoint syn_kind (𝔄 : syn_type) : meta_kind :=
   match 𝔄 with
@@ -4551,7 +4551,7 @@ Fixpoint syn_kind (𝔄 : syn_type) : meta_kind :=
   end.
 ```
 
-**`syn_pmeta`** — the metadata of a pointer to `x`, from the value `x` *(prophecy/syn_type.v:924)*
+**`syn_pmeta`** — the metadata of a pointer to `x`, from the value `x` *(prophecy/syn_type.v:953)*
 ```coq
 Fixpoint syn_pmeta {𝔄} : ~~𝔄 → ptr_meta :=
   match 𝔄 return ~~𝔄 → ptr_meta with
@@ -4566,12 +4566,12 @@ Fixpoint syn_pmeta {𝔄} : ~~𝔄 → ptr_meta :=
   end.
 ```
 
-**`ptr_mty`** — the MiniRust type of the raw pointers of a kind (`MPtr (PTRaw k)`) *(prophecy/syn_type.v:954)*
+**`ptr_mty`** — the MiniRust type of the raw pointers of a kind (`MPtr (PTRaw k)`) *(prophecy/syn_type.v:983)*
 ```coq
 Definition ptr_mty (k : meta_kind) : mty := MPtr (PTRaw k).
 ```
 
-**`ptr_val`** — the MiniRust value of a pointer (thin `VPtr l`, wide `VWPtr l (VMLen n)` or `VWPtr l (VMVt vt)`) *(prophecy/syn_type.v:967)*
+**`ptr_val`** — the MiniRust value of a pointer (thin `VPtr l`, wide `VWPtr l (VMLen n)` or `VWPtr l (VMVt vt)`) *(prophecy/syn_type.v:996)*
 ```coq
 Definition ptr_val (l : loc) (pm : ptr_meta) : option Value :=
   if decide (ptr_valid l) then
@@ -4967,7 +4967,7 @@ Fixpoint lm_kind (lm : layout_meta) : meta_kind :=
   end.
 ```
 
-**`gtail_meta`** — the metadata of `tstructₛ L 𝔄l`: `LMTail` for an unsized last field, the sized struct at `tail_sized_layout` for a sized one *(prophecy/syn_type.v:1000)*
+**`gtail_meta`** — the metadata of `tstructₛ L 𝔄l`: `LMTail` for an unsized last field, the sized struct at `tail_sized_layout` for a sized one *(prophecy/syn_type.v:1029)*
 ```coq
 Definition gtail_meta (L : struct_layout) (lms : list layout_meta) : layout_meta :=
   let hms := lm_mty <$> removelast lms in
@@ -5341,12 +5341,12 @@ Lemma tctx_fn_ptr_subtype {ℭ ℭ' 𝔄l} (fty: type (exec_funₛ ℭ)) (fty': 
 
 `dyn Tr + 'α` (`design_docs/vtables.md`): a trait is a list of method signatures over a model type `𝔐` (`trait_spec`); an impl is a sized type `ty : type ℭ` with a view `vw : ℭ →ₛ 𝔐`. The value of a trait object is its metadata (the vtable pointer and the concrete MiniRust type), the fancy value and the depth of the concrete value, and its model (`dyn_model`); specifications see the model only. A vtable (`VtAlloc`, MiniRust's `Constant::VTablePointer`) holds the size, the alignment and the method pointers of an impl and pins the impl (`vt_pin`). A value whose metadata (outside pointers) is that of a trait object owns its vtable (`syn_vts`, `syn_vt_own`, the law `ty_gho_pers_vt` of `type`).
 
-**`pm_vts`** — the trait-object metadata of a pointer metadata *(prophecy/syn_type.v:940)*
+**`pm_vts`** — the trait-object metadata of a pointer metadata *(prophecy/syn_type.v:969)*
 ```coq
 Definition pm_vts (pm : ptr_meta) : list (loc * mty) := if pm is PMVt vt m then [(vt, m)] else [].
 ```
 
-**`syn_vts`** — the trait-object metadata of a value outside pointers: trait objects, uninitialized memory and cells of the layout of a trait object, the fields of structs *(prophecy/syn_type.v:942)*
+**`syn_vts`** — the trait-object metadata of a value outside pointers: trait objects, uninitialized memory and cells of the layout of a trait object, the fields of structs *(prophecy/syn_type.v:971)*
 ```coq
 Fixpoint syn_vts {𝔄} : ~~𝔄 → list (loc * mty) :=
   match 𝔄 return ~~𝔄 → list (loc * mty) with
@@ -5668,13 +5668,13 @@ Fixpoint lm_wfb (lm : layout_meta) : bool :=
 Definition wf_lm : Type := { lm : layout_meta | lm_wfb lm = true }.
 ```
 
-**`syn_wlm`** — the index of the cell of contents of type `𝔄`: `cell_meta (syn_meta 𝔄)` *(prophecy/syn_type.v:1880)*
+**`syn_wlm`** — the index of the cell of contents of type `𝔄`: `cell_meta (syn_meta 𝔄)` *(prophecy/syn_type.v:1909)*
 ```coq
 Definition syn_wlm 𝔄 : wf_lm :=
   mk_wf_lm (cell_meta (syn_meta 𝔄)) (Is_true_true_1 _ (lm_wf_cell_meta _ (syn_meta_wf 𝔄))).
 ```
 
-**`pcell_pmeta`** — the metadata of a cell of id `g`: the length (a slice) or the metadata of a trait object encoded in `g` *(prophecy/syn_type.v:910)*
+**`pcell_pmeta`** — the metadata of a cell of id `g`: the length (a slice) or the metadata of a trait object encoded in `g` *(prophecy/syn_type.v:939)*
 ```coq
 Definition pcell_pmeta (k : meta_kind) (g : positive) : ptr_meta :=
   match k with
@@ -5684,19 +5684,19 @@ Definition pcell_pmeta (k : meta_kind) (g : positive) : ptr_meta :=
   end.
 ```
 
-**`pcell_vt`** — the metadata of a trait object encoded in the id of a cell (chosen at creation, `gcell_create`) *(prophecy/syn_type.v:898)*
+**`pcell_vt`** — the metadata of a trait object encoded in the id of a cell (chosen at creation, `gcell_create`) *(prophecy/syn_type.v:927)*
 ```coq
 Definition pcell_vt (g : positive) : loc * mty := (pcell_key g).2.
 ```
 
-**`pcell_key`** — the key encoded in the id of a cell: a length and the metadata of a trait object *(prophecy/syn_type.v:894)*
+**`pcell_key`** — the key encoded in the id of a cell: a length and the metadata of a trait object *(prophecy/syn_type.v:923)*
 ```coq
 Definition pcell_key (g : positive) : nat * (loc * mty) :=
   match decode (A:=positive * (nat * (loc * mty))) g with
   | Some (_, k) => k | None => (0%nat, ((1%positive, 0%Z), MBool)) end.
 ```
 
-**`lm_cell_len`** — the length encoded in the id of a cell: the metadata of an unsized value, the number of fields of a sized one *(prophecy/syn_type.v:919)*
+**`lm_cell_len`** — the length encoded in the id of a cell: the metadata of an unsized value, the number of fields of a sized one *(prophecy/syn_type.v:948)*
 ```coq
 Definition lm_cell_len (lm : layout_meta) (pm : ptr_meta) : nat :=
   if pm is PMLen n then n else mty_nfields (lm_mty lm).
@@ -5819,7 +5819,7 @@ Lemma type_pcell_borrow_mut_instr {𝔄} κ (ty: type 𝔄) p q E L I :
         post -[bor'] mask π).
 ```
 
-**`pcell_slice_len`** — the length encoded in the id of a cell (chosen at creation, `gcell_create`) *(prophecy/syn_type.v:897)*
+**`pcell_slice_len`** — the length encoded in the id of a cell (chosen at creation, `gcell_create`) *(prophecy/syn_type.v:926)*
 ```coq
 Definition pcell_slice_len (g : positive) : nat := (pcell_key g).1.
 ```
@@ -5965,6 +5965,87 @@ Lemma ghost_compute {𝔄 𝔅 ℭ} E L I (t1 : tctx_elt 𝔄) (t2 : tctx_elt �
     GhostOp
     (λ v, +[t1; t2; v ◁ᵥ ghost_ty ty])
     (λ post '-[x; y], post -[x; y; f x y]).
+```
+
+Prophecy variables of ghost values (vstd's `ProphecyGhost<T>`, `design_docs/prophecy-ghost-design.md`): a tracked, zero-sized value of `proph_ghostₛ 𝔄` whose indep value is a witness of `~~𝔄` and the id of a prophecy variable of the syntactic type `ghostₛ 𝔄` (`proph_ghost_prvar`); its value (vstd's prophetic `value()`) is the value of the variable. It owns the token of the variable; a shared one guards the token by its lifetime, so that it can be a dependency of the resolution of another one.
+
+**`proph_ghost_ty`** — `ProphecyGhost<T>`: owns the token of its variable, shared as a guard of the token *(typing/proph_ghost.v:39)*
+```coq
+Program Definition proph_ghost_ty {𝔄} : type (proph_ghostₛ 𝔄) := …
+```
+
+**`pg_var`** — the prophecy variable of a value *(typing/proph_ghost.v:26)*
+```coq
+Definition pg_var {𝔄} (x: ~~(proph_ghostₛ 𝔄)) : proph_var := proph_ghost_prvar x.1 x.2.
+```
+
+**`proph_ghost_value`** — vstd's `value()`: the value of the variable *(typing/proph_ghost.v:30)*
+```coq
+Lemma proph_ghost_value {𝔄} (x: ~~(proph_ghostₛ 𝔄)) π : vπ x π = π (pg_var x).
+```
+
+**`typed_proph_ghost_new`** — `ProphecyGhost::new()`: a fresh variable, at any value (`w`: a witness of the inhabitation of `~~𝔄`) *(typing/proph_ghost.v:141)*
+```coq
+Lemma typed_proph_ghost_new {𝔄} E L I (w: ~~𝔄) :
+  typed_instr E L I
+    +[]
+    GhostOp
+    (λ v, +[v ◁ᵥ @proph_ghost_ty 𝔄])
+    (λ post '-[], λ mask π, ∀ x, post -[x] mask π).
+```
+
+**`typed_proph_ghost_resolve`** — `resolve(value)`: the variable is resolved to a ghost value *(typing/proph_ghost.v:154)*
+```coq
+Lemma typed_proph_ghost_resolve {𝔄} E L I p1 p2 (ty: type 𝔄) :
+  typed_instr E L I
+    +[p1 ◁ᵥ @proph_ghost_ty 𝔄; p2 ◁ᵥ ghost_ty ty]
+    GhostOp
+    (λ _, +[])
+    (λ post '-[x; v], λ mask π, vπ x π = v → post -[] mask π).
+```
+
+**`typed_proph_ghost_resolve_dependent`** — `resolve_dependent(&u, f)`: resolved to `f` of the value of a shared one, at an alive lifetime *(typing/proph_ghost.v:171)*
+```coq
+Lemma typed_proph_ghost_resolve_dependent {𝔄 𝔅} E L I κ p1 p2 (f: ~~𝔅 → ~~𝔄) :
+  lctx_lft_alive E L κ →
+  typed_instr E L I
+    +[p1 ◁ᵥ @proph_ghost_ty 𝔄; p2 ◁ᵥ &shr{κ} (@proph_ghost_ty 𝔅)]
+    GhostOp
+    (λ _, +[p2 ◁ᵥ &shr{κ} (@proph_ghost_ty 𝔅)])
+    (λ post '-[x; y], λ mask π, vπ x π = f (@vπ (proph_ghostₛ 𝔅) y.2 π) → post -[y] mask π).
+```
+
+**`typed_proph_ghost_resolve_dependent_2`** — `resolve_dependent_2(&u, &v, f)`: resolved to `f` of the values of two shared ones *(typing/proph_ghost.v:196)*
+```coq
+Lemma typed_proph_ghost_resolve_dependent_2 {𝔄 𝔅 ℭ} E L I κ1 κ2 p1 p2 p3
+    (f: ~~𝔅 → ~~ℭ → ~~𝔄) :
+  lctx_lft_alive E L κ1 →
+  lctx_lft_alive E L κ2 →
+  typed_instr E L I
+    +[p1 ◁ᵥ @proph_ghost_ty 𝔄; p2 ◁ᵥ &shr{κ1} (@proph_ghost_ty 𝔅);
+      p3 ◁ᵥ &shr{κ2} (@proph_ghost_ty ℭ)]
+    GhostOp
+    (λ _, +[p2 ◁ᵥ &shr{κ1} (@proph_ghost_ty 𝔅); p3 ◁ᵥ &shr{κ2} (@proph_ghost_ty ℭ)])
+    (λ post '-[x; y; z], λ mask π,
+      vπ x π = f (@vπ (proph_ghostₛ 𝔅) y.2 π) (@vπ (proph_ghostₛ ℭ) z.2 π) → post -[y; z] mask π).
+```
+
+**`typed_proph_ghost_resolve_dependent_3`** — `resolve_dependent_3(&u, &v, &w, f)`: resolved to `f` of the values of three shared ones *(typing/proph_ghost.v:233)*
+```coq
+Lemma typed_proph_ghost_resolve_dependent_3 {𝔄 𝔅 ℭ 𝔇} E L I κ1 κ2 κ3 p1 p2 p3 p4
+    (f: ~~𝔅 → ~~ℭ → ~~𝔇 → ~~𝔄) :
+  lctx_lft_alive E L κ1 →
+  lctx_lft_alive E L κ2 →
+  lctx_lft_alive E L κ3 →
+  typed_instr E L I
+    +[p1 ◁ᵥ @proph_ghost_ty 𝔄; p2 ◁ᵥ &shr{κ1} (@proph_ghost_ty 𝔅);
+      p3 ◁ᵥ &shr{κ2} (@proph_ghost_ty ℭ); p4 ◁ᵥ &shr{κ3} (@proph_ghost_ty 𝔇)]
+    GhostOp
+    (λ _, +[p2 ◁ᵥ &shr{κ1} (@proph_ghost_ty 𝔅); p3 ◁ᵥ &shr{κ2} (@proph_ghost_ty ℭ);
+            p4 ◁ᵥ &shr{κ3} (@proph_ghost_ty 𝔇)])
+    (λ post '-[x; y; z; u], λ mask π,
+      vπ x π = f (@vπ (proph_ghostₛ 𝔅) y.2 π) (@vπ (proph_ghostₛ ℭ) z.2 π)
+        (@vπ (proph_ghostₛ 𝔇) u.2 π) → post -[y; z; u] mask π).
 ```
 
 ### Resource algebras
@@ -6785,17 +6866,17 @@ Notation array_lay n 𝔄 := (array_layout n (syn_bsize 𝔄) (syn_align 𝔄)).
 Notation box_addr_expr e := (UnOp ThinPtrOp e%E).
 ```
 
-**`box_mapₛ`** — The map of the pointee of a box; the location and the bytes are kept *(prophecy/syn_type.v:2437)*
+**`box_mapₛ`** — The map of the pointee of a box; the location and the bytes are kept *(prophecy/syn_type.v:2466)*
 ```coq
 Program Definition box_mapₛ {𝔄 𝔄'} (f : 𝔄 →ₛ 𝔄') : (boxₛ 𝔄 →ₛ boxₛ 𝔄') := …
 ```
 
-**`bx_fbs`** — the bytes of a box value *(prophecy/syn_type.v:766)*
+**`bx_fbs`** — the bytes of a box value *(prophecy/syn_type.v:795)*
 ```coq
 Definition bx_fbs {A} (x: (loc * list fbyte) * A) : list fbyte := x.1.2.
 ```
 
-**`bx_val`** — the pointee value of a box value *(prophecy/syn_type.v:767)*
+**`bx_val`** — the pointee value of a box value *(prophecy/syn_type.v:796)*
 ```coq
 Definition bx_val {A} (x: (loc * list fbyte) * A) : A := x.2.
 ```
@@ -6813,7 +6894,7 @@ Record cctx_elt 𝔄 := CCtxe {
 }.
 ```
 
-**`cells_shift`** — a cell region shifted by `o` bytes *(prophecy/syn_type.v:855)*
+**`cells_shift`** — a cell region shifted by `o` bytes *(prophecy/syn_type.v:884)*
 ```coq
 Definition cells_shift (o : nat) (r : cell_region) : cell_region :=
   (λ c, ((o + c.1)%nat, c.2)) <$> r.
@@ -6834,7 +6915,7 @@ Definition elctx_elt_interp `{!invGS Σ, !llft_logicGS Σ} (x : elctx_elt) : iPr
 Definition enum_discr (EL: enum_layout) (𝔄l: syn_typel) : discr := (enum_ly EL 𝔄l).(el_discr).
 ```
 
-**`enum_meta`** — the layout metadata of an enum *(prophecy/syn_type.v:1010)*
+**`enum_meta`** — the layout metadata of an enum *(prophecy/syn_type.v:1039)*
 ```coq
 Definition enum_meta (EL : enum_layout) (ms : list mty) (cs : list cell_region)
     (pbs : list pbytes) : layout_meta :=
@@ -6914,12 +6995,12 @@ Definition pcell_pair_layout (m: mty) : struct_layout :=
   SL [0; mty_size m]%nat (mty_size m) (mty_align m).
 ```
 
-**`plain_meta`** — A type without cells whose possible bytes are those of its MiniRust type *(prophecy/syn_type.v:981)*
+**`plain_meta`** — A type without cells whose possible bytes are those of its MiniRust type *(prophecy/syn_type.v:1010)*
 ```coq
 Definition plain_meta (m : mty) : layout_meta := LMSized (SM m [] (mty_pbytes m)).
 ```
 
-**`plist_to_list`** — the list of a list of values of the same type *(prophecy/syn_type.v:584)*
+**`plist_to_list`** — the list of a list of values of the same type *(prophecy/syn_type.v:611)*
 ```coq
 Fixpoint plist_to_list {A: Type} {U: Type} {Xl} (xl: plist (λ (_ : A), U) Xl) : list U :=
   match Xl, xl with [], _ => [] | _::_, x -:: xl' => x :: (plist_to_list xl') end.
@@ -6930,12 +7011,12 @@ Fixpoint plist_to_list {A: Type} {U: Type} {Xl} (xl: plist (λ (_ : A), U) Xl) :
 Definition pm_len (pm: ptr_meta) : nat := if pm is PMLen n then n else 0.
 ```
 
-**`proph`** — prophetic values (functions of the prophecy assignment) *(prophecy/syn_type.v:517)*
+**`proph`** — prophetic values (functions of the prophecy assignment) *(prophecy/syn_type.v:531)*
 ```coq
 Notation proph A := (proph_asn → A).
 ```
 
-**`proph_var`** — a prophecy variable: its type and its identifier *(prophecy/syn_type.v:508)*
+**`proph_var`** — a prophecy variable: its type and its identifier *(prophecy/syn_type.v:522)*
 ```coq
 Record proph_var := PrVar { pv_ty: syn_typei; pv_id: positive }.
 ```
@@ -6950,7 +7031,7 @@ Fixpoint pset {A} {F: A → Type} {Xl: list A} : plist F Xl → ∀ i, F (Xl !!�
   end.
 ```
 
-**`ptr_value`** — the MiniRust pointer value of a location and a metadata *(prophecy/syn_type.v:958)*
+**`ptr_value`** — the MiniRust pointer value of a location and a metadata *(prophecy/syn_type.v:987)*
 ```coq
 Definition ptr_value (l : loc) (pm : ptr_meta) : Value :=
   match pm with
@@ -6976,7 +7057,7 @@ Definition struct_goff (L: struct_layout) (u: bool) (𝔄l: syn_typel) (j: nat) 
   if u then default 0%nat (tstruct_goffs L 𝔄l !! j) else struct_off L 𝔄l j.
 ```
 
-**`struct_meta`** — the layout metadata of a struct *(prophecy/syn_type.v:983)*
+**`struct_meta`** — the layout metadata of a struct *(prophecy/syn_type.v:1012)*
 ```coq
 Definition struct_meta (L : struct_layout) (ms : list mty) (cs : list cell_region)
     (pbs : list pbytes) : layout_meta :=
@@ -6994,7 +7075,7 @@ Fixpoint subst_plv {𝔄l} (bl: plistc binder 𝔄l) (vl: plistc val 𝔄l) (e: 
   end.
 ```
 
-**`syn_cfbytes`** — The canonical fancy bytes of a value (`fv_fbytes` of its fancy value): the bytes that a typed store writes, with the canonical labels of its cells *(prophecy/syn_type.v:3828)*
+**`syn_cfbytes`** — The canonical fancy bytes of a value (`fv_fbytes` of its fancy value): the bytes that a typed store writes, with the canonical labels of its cells *(prophecy/syn_type.v:3857)*
 ```coq
 Definition syn_cfbytes {𝔄} (x: ~~𝔄) : list fbyte :=
   match syn_fval x with
@@ -7003,7 +7084,7 @@ Definition syn_cfbytes {𝔄} (x: ~~𝔄) : list fbyte :=
   end.
 ```
 
-**`syn_nocell`** — The syntactic types whose values embed no cells (`pcellₛ`): those with no `pcellₛ` in a product or sum component *(prophecy/syn_type.v:1268)*
+**`syn_nocell`** — The syntactic types whose values embed no cells (`pcellₛ`): those with no `pcellₛ` in a product or sum component *(prophecy/syn_type.v:1297)*
 ```coq
 Fixpoint syn_nocell (𝔄: syn_type) : bool :=
   match 𝔄 with
@@ -7060,7 +7141,7 @@ Definition tyl_outlives_E `{!typeG Σ} {𝔄l} (tyl: typel 𝔄l) (κ: lft) : el
 Definition typel_idx `{!typeG Σ} {𝔄l} (tyl: typel 𝔄l) : syn_typel := 𝔄l.
 ```
 
-**`ulm_pmeta`** — the pointer metadata of an unsized layout metadata *(prophecy/syn_type.v:64)*
+**`ulm_pmeta`** — the pointer metadata of an unsized layout metadata *(prophecy/syn_type.v:69)*
 ```coq
 Definition ulm_pmeta (k: meta_kind) : ulm_car k → ptr_meta :=
   match k with
@@ -7075,18 +7156,18 @@ Definition ulm_pmeta (k: meta_kind) : ulm_car k → ptr_meta :=
 Program Definition unil_ty (UL: union_layout) : type (unionₛ UL []) := …
 ```
 
-**`uninitₛ`** — Uninitialized memory of a layout metadata (`uninit_lmₛ lm`, `lm : wf_ulm`, see `uninit_meta` in `lang/minirust.v`); `uninitₛ n a` is `n` bytes aligned to `a` *(prophecy/syn_type.v:60)*
+**`uninitₛ`** — Uninitialized memory of a layout metadata (`uninit_lmₛ lm`, `lm : wf_ulm`, see `uninit_meta` in `lang/minirust.v`); `uninitₛ n a` is `n` bytes aligned to `a` *(prophecy/syn_type.v:65)*
 ```coq
 Notation uninitₛ n a := (uninit_lmₛ (ulm_sz n a)).
 ```
 
-**`union_chs`** — the chunks of a union of a given layout and field types *(prophecy/syn_type.v:1291)*
+**`union_chs`** — the chunks of a union of a given layout and field types *(prophecy/syn_type.v:1320)*
 ```coq
 Definition union_chs (UL: union_layout) (𝔄l: list syn_type) : list (nat * nat) :=
   (union_lay UL (syn_mty <$> 𝔄l)).(ul_chunks).
 ```
 
-**`union_fchunks`** — The chunks of a union are part of its prophetic value (`design_docs/unions.md`, §5.5); `fchunks` is in `lang/fvalue.v` *(prophecy/syn_type.v:1296)*
+**`union_fchunks`** — The chunks of a union are part of its prophetic value (`design_docs/unions.md`, §5.5); `fchunks` is in `lang/fvalue.v` *(prophecy/syn_type.v:1325)*
 ```coq
 Definition union_fchunks (UL: union_layout) (𝔄l: list syn_type) (fbs: list fbyte)
     : list (list fbyte) := fchunks (union_chs UL 𝔄l) fbs.
@@ -7101,7 +7182,7 @@ Definition union_merge_at (chs: list (nat * nat)) (rc: list (list fbyte)) (o: na
       else b) c) chs rc.
 ```
 
-**`union_size`** — The size of the effective layout *(prophecy/syn_type.v:3332)*
+**`union_size`** — The size of the effective layout *(prophecy/syn_type.v:3361)*
 ```coq
 Definition union_size (UL: union_layout) (𝔄l: syn_typel) : nat :=
   (union_lay UL (syn_mty <$> 𝔄l)).(ul_size).
@@ -7113,7 +7194,7 @@ Definition uniq_bor_fbytes {𝔄} (m: ~~ (uniq_borₛ 𝔄)) (π : proph_asn) : 
     (π (uniq_prvar (uniq_bor_current m) (uniq_bor_ξi m))).2.1.
 ```
 
-**`uniq_prvar`** — the prophecy variable of a unique borrow *(prophecy/syn_type.v:698)*
+**`uniq_prvar`** — the prophecy variable of a unique borrow *(prophecy/syn_type.v:726)*
 ```coq
 Definition uniq_prvar {𝔄} (x₀: ~~𝔄) (ξi: positive) : proph_var :=
   PrVar (uniq_cell_tyi x₀) ξi.
@@ -7124,7 +7205,7 @@ Definition uniq_prvar {𝔄} (x₀: ~~𝔄) (ξi: positive) : proph_var :=
 Definition val_own {𝔄} (ty: type 𝔄) (x: ~~𝔄) (tid: thread_id) (v: val) : iProp Σ := …
 ```
 
-**`zst_mty`** — the MiniRust type of zero-sized values *(prophecy/syn_type.v:830)*
+**`zst_mty`** — the MiniRust type of zero-sized values *(prophecy/syn_type.v:859)*
 ```coq
 Definition zst_mty : mty := MTuple [] 0 1.
 ```
@@ -7150,7 +7231,7 @@ Definition llft_ctx : iProp Σ.
 Class llft_logicGS Σ := …
 ```
 
-**`proph_ctx`** — The prophecy context is a Leaf guard, so that it can be combined with other guards *(prophecy/prophecy.v:754)*
+**`proph_ctx`** — The prophecy context is a Leaf guard, so that it can be combined with other guards *(prophecy/prophecy.v:755)*
 ```coq
 Definition proph_ctx: iProp Σ := …
 ```
@@ -7161,12 +7242,12 @@ Definition struct_off (L: struct_layout) (𝔄l: syn_typel) (j: nat) : nat :=
   default 0%nat (struct_offs L 𝔄l !! j).
 ```
 
-**`syn_typei`** — the inhabited syntactic types *(prophecy/syn_type.v:501)*
+**`syn_typei`** — the inhabited syntactic types *(prophecy/syn_type.v:515)*
 ```coq
 Definition syn_typei: Type := {𝔄 | inh_syn_type 𝔄}.
 ```
 
-**`tuple_cells`** — The regions of the fields of a tuple type, at their offsets *(prophecy/syn_type.v:859)*
+**`tuple_cells`** — The regions of the fields of a tuple type, at their offsets *(prophecy/syn_type.v:888)*
 ```coq
 Definition tuple_cells (m : mty) (rs : list cell_region) : cell_region :=
   match m with
@@ -7181,10 +7262,22 @@ Definition ty_vmty `{!typeG Σ} {𝔄} (ty: type 𝔄) (x: ~~𝔄) : mty :=
   lm_vmty ty.(ty_meta) (syn_pmeta x).
 ```
 
-**`uniq_cell_tyi`** — The type of the prophecy variable of a unique borrow of current value `x₀` *(prophecy/syn_type.v:696)*
+**`uniq_cell_tyi`** — The type of the prophecy variable of a unique borrow of current value `x₀` *(prophecy/syn_type.v:724)*
 ```coq
 Definition uniq_cell_tyi {𝔄} (x₀: ~~𝔄) : syn_typei :=
   uniq_cellₛ 𝔄 ↾ to_inh_syn_type (uniq_cell_dflt (@vπ 𝔄 x₀ inhabitant)).
+```
+
+**`proph_ghost_tyi`** — the type of the prophecy variable of a value of `proph_ghostₛ 𝔄`: `ghostₛ 𝔄`, inhabited by the witness `x₀` *(prophecy/syn_type.v:553)*
+```coq
+Definition proph_ghost_tyi {𝔄} (x₀: ~~𝔄) : syn_typei :=
+  ghostₛ 𝔄 ↾ to_inh_syn_type (𝔄:=ghostₛ 𝔄) x₀.
+```
+
+**`proph_ghost_prvar`** — the prophecy variable of a value `(x₀, ξi)` of `proph_ghostₛ 𝔄` *(prophecy/syn_type.v:555)*
+```coq
+Definition proph_ghost_prvar {𝔄} (x₀: ~~𝔄) (ξi: positive) : proph_var :=
+  PrVar (proph_ghost_tyi x₀) ξi.
 ```
 
 **`uniq_ctx`** — the invariant of the unique borrows *(typing/uniq_cmra.v:48)*
@@ -7197,7 +7290,7 @@ Definition uniq_ctx: iProp Σ := …
 Definition val_cells (m: mty) (fv: FValue) (w: Value) : iProp Σ := …
 ```
 
-**`variant_cells`** — The regions of the payloads of an enum type, at their offsets *(prophecy/syn_type.v:865)*
+**`variant_cells`** — The regions of the payloads of an enum type, at their offsets *(prophecy/syn_type.v:894)*
 ```coq
 Definition variant_cells (m : mty) (rs : list cell_region) : cell_region :=
   match m with
@@ -7206,7 +7299,7 @@ Definition variant_cells (m : mty) (rs : list cell_region) : cell_region :=
   end.
 ```
 
-**`inh_syn_type'`** — the inhabitedness of a syntactic type, decided (the auxiliary function of `inh_syn_type`) *(prophecy/syn_type.v:315)*
+**`inh_syn_type'`** — the inhabitedness of a syntactic type, decided (the auxiliary function of `inh_syn_type`) *(prophecy/syn_type.v:323)*
 ```coq
 Fixpoint inh_syn_type' 𝔄 : bool :=
   match 𝔄 with
@@ -7218,12 +7311,13 @@ Fixpoint inh_syn_type' 𝔄 : bool :=
   | xsumₛ 𝔄l | enumₛ _ 𝔄l => existsb inh_syn_type' 𝔄l
   | at_locₛ 𝔄₀ | uniq_dropₛ 𝔄₀ | uniq_borₛ 𝔄₀ | blockedₛ 𝔄₀ | exec_funₛ 𝔄₀ | ghostₛ 𝔄₀ | trackedₛ 𝔄₀
   | invₛ 𝔄₀ | local_invₛ 𝔄₀ | join_handleₛ 𝔄₀ | storableₛ 𝔄₀ | boxₛ 𝔄₀ | dynₛ 𝔄₀
+  | proph_ghostₛ 𝔄₀
     => inh_syn_type' 𝔄₀
   | _ => true
   end.
 ```
 
-**`inh_syn_type`** — the syntactic type is inhabited *(prophecy/syn_type.v:329)*
+**`inh_syn_type`** — the syntactic type is inhabited *(prophecy/syn_type.v:338)*
 ```coq
 Fixpoint inh_syn_type 𝔄 : bool :=
   match 𝔄 with
@@ -7234,17 +7328,18 @@ Fixpoint inh_syn_type 𝔄 : bool :=
   | xprodₛ 𝔄l | gstructₛ _ _ 𝔄l => forallb inh_syn_type 𝔄l
   | xsumₛ 𝔄l | enumₛ _ 𝔄l => existsb inh_syn_type 𝔄l
   | at_locₛ 𝔄₀ | uniq_dropₛ 𝔄₀ | uniq_borₛ 𝔄₀ | trackedₛ 𝔄₀ | boxₛ 𝔄₀ | dynₛ 𝔄₀ => inh_syn_type 𝔄₀
-  | exec_funₛ 𝔄₀ | ghostₛ 𝔄₀ | storableₛ 𝔄₀ | invₛ 𝔄₀ | local_invₛ 𝔄₀ | join_handleₛ 𝔄₀ => inh_syn_type' 𝔄₀
+  | exec_funₛ 𝔄₀ | ghostₛ 𝔄₀ | storableₛ 𝔄₀ | invₛ 𝔄₀ | local_invₛ 𝔄₀ | join_handleₛ 𝔄₀
+  | proph_ghostₛ 𝔄₀ => inh_syn_type' 𝔄₀
   | _ => true
   end.
 ```
 
-**`uniq_cell_dflt`** — the default value of the type of the prophecy variable of a unique borrow *(prophecy/syn_type.v:534)*
+**`uniq_cell_dflt`** — the default value of the type of the prophecy variable of a unique borrow *(prophecy/syn_type.v:548)*
 ```coq
 Definition uniq_cell_dflt {𝔄} (v: 𝔄) : uniq_cellₛ 𝔄 := (v, ([], (1%positive, (1%positive, 1%positive)))).
 ```
 
-**`uniq_cellₛ`** — The prophecy variable backing a unique borrow *(prophecy/syn_type.v:533)*
+**`uniq_cellₛ`** — The prophecy variable backing a unique borrow *(prophecy/syn_type.v:547)*
 ```coq
 Definition uniq_cellₛ (𝔄: syn_type) : syn_type := (𝔄 * (fbytesₛ * (positiveₛ * (positiveₛ * positiveₛ))))%ST.
 ```
@@ -7293,7 +7388,7 @@ Inductive TypeLftMorphism `{!typeG Σ} {𝔄 𝔅} (T: type 𝔄 → type 𝔅) 
     TypeLftMorphism T.
 ```
 
-**`fb_plain`** — the plain byte of a fancy byte, if it is not a byte-cell *(prophecy/syn_type.v:1104)*
+**`fb_plain`** — the plain byte of a fancy byte, if it is not a byte-cell *(prophecy/syn_type.v:1133)*
 ```coq
 Definition fb_plain (fb : fbyte) : option AbstractByte :=
   match fb with inl _ => None | inr b => Some b end.
@@ -7340,7 +7435,7 @@ Fixpoint plist_to_vec {X n} (xl: plist (replicate n X)) : vec (F X) n :=
   match n, xl with 0, _ => [#] | S _, x -:: xl' => x ::: plist_to_vec xl' end.
 ```
 
-**`proph_interp_of_syn_type`** — the prophetic values of a syntactic type *(prophecy/syn_type.v:187)*
+**`proph_interp_of_syn_type`** — the prophetic values of a syntactic type *(prophecy/syn_type.v:193)*
 ```coq
 Fixpoint proph_interp_of_syn_type (𝔄: syn_type) : Type :=
   match 𝔄 with
@@ -7381,6 +7476,7 @@ Fixpoint proph_interp_of_syn_type (𝔄: syn_type) : Type :=
   | fbytesₛ => list fbyte
   (* The metadata and the model. *)
   | dynₛ 𝔄₀ => (loc * mty) * proph_interp_of_syn_type 𝔄₀
+  | proph_ghostₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀
   end.
 ```
 
@@ -7396,23 +7492,23 @@ Definition rest_plain (o n: nat) (fbs: list fbyte) : Prop :=
   ∀ i fb, fbs !! i = Some fb → ¬ (o ≤ i < o + n)%nat → is_plain fb.
 ```
 
-**`struct_consₛ`** — the map of a struct with a first field, from the maps of the field and of the rest *(prophecy/syn_type.v:2480)*
+**`struct_consₛ`** — the map of a struct with a first field, from the maps of the field and of the rest *(prophecy/syn_type.v:2509)*
 ```coq
 Program Definition struct_consₛ {𝔄 𝔄l 𝔅 𝔅l} (L: struct_layout) (f: 𝔄 →ₛ 𝔅)
     (fl: structₛ L 𝔄l →ₛ structₛ L 𝔅l) : (structₛ L (𝔄 :: 𝔄l) →ₛ structₛ L (𝔅 :: 𝔅l)) := …
 ```
 
-**`struct_relayₛ`** — a struct seen at another layout parameter *(prophecy/syn_type.v:2503)*
+**`struct_relayₛ`** — a struct seen at another layout parameter *(prophecy/syn_type.v:2532)*
 ```coq
 Program Definition struct_relayₛ {𝔄l} (L L': struct_layout) : structₛ L 𝔄l →ₛ structₛ L' 𝔄l := …
 ```
 
-**`syn_bincl`** — the map preserves fancy byte representations *(prophecy/syn_type.v:3044)*
+**`syn_bincl`** — the map preserves fancy byte representations *(prophecy/syn_type.v:3073)*
 ```coq
 Definition syn_bincl {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) : Prop := …
 ```
 
-**`syn_bytes_pres`** — the map preserves plain byte representations *(prophecy/syn_type.v:3102)*
+**`syn_bytes_pres`** — the map preserves plain byte representations *(prophecy/syn_type.v:3131)*
 ```coq
 Definition syn_bytes_pres {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) : Prop := …
 ```
@@ -7440,19 +7536,19 @@ Fixpoint ulm_val (lm : layout_meta) (pm : ptr_meta) : Value :=
   end.
 ```
 
-**`union_fval`** — the fancy value of a union from its chunks *(prophecy/syn_type.v:1173)*
+**`union_fval`** — the fancy value of a union from its chunks *(prophecy/syn_type.v:1202)*
 ```coq
 Definition union_fval (UL : union_layout) (ms : list mty) (cs : list (list fbyte))
     (ovs : list (option (option FValue))) : option FValue := …
 ```
 
-**`union_offs`** — the offsets of the fields of the effective layout of a union *(prophecy/syn_type.v:1289)*
+**`union_offs`** — the offsets of the fields of the effective layout of a union *(prophecy/syn_type.v:1318)*
 ```coq
 Definition union_offs (UL: union_layout) (𝔄l: list syn_type) : list nat :=
   (union_lay UL (syn_mty <$> 𝔄l)).(ul_offs).
 ```
 
-**`ξl`** — the prophecy variables of a value *(prophecy/syn_type.v:629)*
+**`ξl`** — the prophecy variables of a value *(prophecy/syn_type.v:656)*
 ```coq
 Fixpoint ξl {𝔄} : ~~𝔄 → list proph_var :=
   match 𝔄 return ~~𝔄 → list proph_var with
@@ -7506,6 +7602,7 @@ Fixpoint ξl {𝔄} : ~~𝔄 → list proph_var :=
   | boxₛ 𝔄₀ => λ x, @ξl 𝔄₀ x.2
   | fbytesₛ => λ x, []
   | dynₛ 𝔄₀ => λ x, @ξl 𝔄₀ x.2
+  | proph_ghostₛ 𝔄₀ => λ x, [proph_ghost_prvar x.1 x.2]
   end.
 ```
 
@@ -7672,7 +7769,7 @@ Definition csigs_cctx {𝔇 n} (k: val) (S: list (csig 𝔇 n)) : cctx 𝔇 :=
 Definition Mask := coPset.
 ```
 
-**`proph_asn`** — prophecy assignments: a value for each prophecy variable *(prophecy/syn_type.v:516)*
+**`proph_asn`** — prophecy assignments: a value for each prophecy variable *(prophecy/syn_type.v:530)*
 ```coq
 Definition proph_asn := ∀ξ: proph_var, ξ.(pv_ty).
 ```
@@ -7743,15 +7840,16 @@ Inductive syn_type := intₛ (_: IntType) | boolₛ | unitₛ | Propₛ | positi
 | dynₛ (_: syn_type)
 | vt_ptrₛ
 | uniq_dropₛ (_: syn_type)
+| proph_ghostₛ (_: syn_type)
 .
 ```
 
-**`syn_typel`** — lists of syntactic types *(prophecy/syn_type.v:109)*
+**`syn_typel`** — lists of syntactic types *(prophecy/syn_type.v:114)*
 ```coq
 Notation syn_typel := (list syn_type).
 ```
 
-**`abstracted_syn_type`** — the abstract (prophetic) values of a syntactic type *(prophecy/syn_type.v:229)*
+**`abstracted_syn_type`** — the abstract (prophetic) values of a syntactic type *(prophecy/syn_type.v:236)*
 ```coq
 Fixpoint abstracted_syn_type (𝔄: syn_type) : Type :=
   match 𝔄 with
@@ -7787,10 +7885,11 @@ Fixpoint abstracted_syn_type (𝔄: syn_type) : Type :=
   | boxₛ 𝔄₀ => (loc * list fbyte) * abstracted_syn_type 𝔄₀
   | fbytesₛ => list fbyte
   | dynₛ 𝔄₀ => (loc * mty) * FValue * (nat * nat) * abstracted_syn_type 𝔄₀
+  | proph_ghostₛ 𝔄₀ => abstracted_syn_type 𝔄₀ * positive
   end.
 ```
 
-**`indep_interp_of_syn_type`** — the concrete values of a syntactic type (`~~𝔄`) *(prophecy/syn_type.v:147)*
+**`indep_interp_of_syn_type`** — the concrete values of a syntactic type (`~~𝔄`) *(prophecy/syn_type.v:152)*
 ```coq
 Fixpoint indep_interp_of_syn_type (𝔄: syn_type) : Type :=
   match 𝔄 with
@@ -7828,10 +7927,11 @@ Fixpoint indep_interp_of_syn_type (𝔄: syn_type) : Type :=
   (* The metadata, the fancy value of the concrete value, the depth of its ownership and the
      model ([typing/dyn.v]). *)
   | dynₛ 𝔄₀ => (loc * mty) * FValue * (nat * nat) * indep_interp_of_syn_type 𝔄₀
+  | proph_ghostₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀ * positive
   end.
 ```
 
-**`syn_abstract`** — the abstract value of a concrete value *(prophecy/syn_type.v:716)*
+**`syn_abstract`** — the abstract value of a concrete value *(prophecy/syn_type.v:744)*
 ```coq
 Fixpoint syn_abstract {𝔄} : ~~𝔄 → abstracted_syn_type 𝔄 :=
   match 𝔄 return ~~𝔄 → abstracted_syn_type 𝔄 with
@@ -7874,10 +7974,11 @@ Fixpoint syn_abstract {𝔄} : ~~𝔄 → abstracted_syn_type 𝔄 :=
   | boxₛ 𝔄₀ => λ x, (x.1, @syn_abstract 𝔄₀ x.2)
   | fbytesₛ => λ x, x
   | dynₛ 𝔄₀ => λ x, (x.1, @syn_abstract 𝔄₀ x.2)
+  | proph_ghostₛ 𝔄₀ => λ x, (@syn_abstract 𝔄₀ x.1, x.2)
   end.
 ```
 
-**`vπ`** — the prophetic value of a concrete value at a prophecy assignment *(prophecy/syn_type.v:536)*
+**`vπ`** — the prophetic value of a concrete value at a prophecy assignment *(prophecy/syn_type.v:562)*
 ```coq
 Fixpoint vπ {𝔄} : ~~𝔄 → proph_asn → 𝔄 :=
   match 𝔄 return ~~𝔄 → proph_asn → 𝔄 with
@@ -7925,15 +8026,16 @@ Fixpoint vπ {𝔄} : ~~𝔄 → proph_asn → 𝔄 :=
   | boxₛ 𝔄₀ => λ x π, (x.1, @vπ 𝔄₀ x.2 π)
   | fbytesₛ => λ x π, x
   | dynₛ 𝔄₀ => λ x π, (x.1.1.1, @vπ 𝔄₀ x.2 π)
+  | proph_ghostₛ 𝔄₀ => λ x π, π (proph_ghost_prvar x.1 x.2)
   end.
 ```
 
-**`structₛ`** — the syntactic type of a struct (without an unsized tail) *(prophecy/syn_type.v:95)*
+**`structₛ`** — the syntactic type of a struct (without an unsized tail) *(prophecy/syn_type.v:100)*
 ```coq
 Notation structₛ L 𝔄l := (gstructₛ L false 𝔄l).
 ```
 
-**`tstructₛ`** — the syntactic type of a struct with an unsized tail *(prophecy/syn_type.v:96)*
+**`tstructₛ`** — the syntactic type of a struct with an unsized tail *(prophecy/syn_type.v:101)*
 ```coq
 Notation tstructₛ L 𝔄l := (gstructₛ L true 𝔄l).
 ```
@@ -7943,27 +8045,27 @@ Notation tstructₛ L 𝔄l := (gstructₛ L true 𝔄l).
 Notation arrayₛ n 𝔄 := (structₛ (array_lay n 𝔄) (replicate n 𝔄%ST)).
 ```
 
-**`fbyte`** — fancy bytes: a byte-cell or a plain byte *(prophecy/syn_type.v:113)*
+**`fbyte`** — fancy bytes: a byte-cell or a plain byte *(prophecy/syn_type.v:118)*
 ```coq
 Notation fbyte := (positive + AbstractByte)%type.
 ```
 
-**`syn_bsize`** — the size in bytes of a syntactic type *(prophecy/syn_type.v:1277)*
+**`syn_bsize`** — the size in bytes of a syntactic type *(prophecy/syn_type.v:1306)*
 ```coq
 Definition syn_bsize (𝔄: syn_type) : nat := mty_size (syn_mty 𝔄).
 ```
 
-**`syn_align`** — the alignment of a syntactic type *(prophecy/syn_type.v:1278)*
+**`syn_align`** — the alignment of a syntactic type *(prophecy/syn_type.v:1307)*
 ```coq
 Definition syn_align (𝔄: syn_type) : nat := mty_align (syn_mty 𝔄).
 ```
 
-**`syn_layout`** — the size and alignment of a syntactic type *(prophecy/syn_type.v:1282)*
+**`syn_layout`** — the size and alignment of a syntactic type *(prophecy/syn_type.v:1311)*
 ```coq
 Definition syn_layout (𝔄: syn_type) : nat * nat := (syn_bsize 𝔄, syn_align 𝔄).
 ```
 
-**`syn_val`** — the MiniRust value of a concrete value, if any *(prophecy/syn_type.v:1178)*
+**`syn_val`** — the MiniRust value of a concrete value, if any *(prophecy/syn_type.v:1207)*
 ```coq
 Fixpoint syn_val {𝔄} : ~~𝔄 → option Value :=
   match 𝔄 return ~~𝔄 → option Value with
@@ -7992,7 +8094,7 @@ Fixpoint syn_val {𝔄} : ~~𝔄 → option Value :=
   end.
 ```
 
-**`syn_fval`** — the fancy value of a concrete value (a cell is its group) *(prophecy/syn_type.v:1211)*
+**`syn_fval`** — the fancy value of a concrete value (a cell is its group) *(prophecy/syn_type.v:1240)*
 ```coq
 Fixpoint syn_fval {𝔄} : ~~𝔄 → option FValue :=
   match 𝔄 return ~~𝔄 → option FValue with
@@ -8013,14 +8115,14 @@ Fixpoint syn_fval {𝔄} : ~~𝔄 → option FValue :=
   end.
 ```
 
-**`syn_fbytes`** — the fancy bytes represent the value, with the cells of the regions `R` *(prophecy/syn_type.v:2729)*
+**`syn_fbytes`** — the fancy bytes represent the value, with the cells of the regions `R` *(prophecy/syn_type.v:2758)*
 ```coq
 Definition syn_fbytes {𝔄} (R: gmap positive (mty * list positive)) (x: ~~𝔄)
     (fbs: list (positive + abyte)) : Prop :=
   length fbs = syn_bsize 𝔄 ∧ ∃ fv, syn_fval x = Some fv ∧ frepr R (syn_mty 𝔄) fbs fv.
 ```
 
-**`sem_pmeta`** — the pointer metadata of a prophetic value *(prophecy/syn_type.v:1535)*
+**`sem_pmeta`** — the pointer metadata of a prophetic value *(prophecy/syn_type.v:1564)*
 ```coq
 Fixpoint sem_pmeta {𝔄} : 𝔄 → ptr_meta :=
   match 𝔄 return 𝔄 → ptr_meta with
@@ -8099,7 +8201,7 @@ Fixpoint pbrel {𝔄} : 𝔄 → list fbyte → Prop :=
   end.
 ```
 
-**`union_off`** — the offset of field `i` of a union in its effective layout *(prophecy/syn_type.v:2837)*
+**`union_off`** — the offset of field `i` of a union in its effective layout *(prophecy/syn_type.v:2866)*
 ```coq
 Definition union_off (UL: union_layout) (𝔄l: syn_typel) (i: nat) : nat :=
   nth i (union_lay UL (syn_mty <$> 𝔄l)).(ul_offs) 0%nat.
@@ -8130,7 +8232,7 @@ Notation tstruct_lay L 𝔄l := (struct_hlay L (syn_mty <$> 𝔄l)).
 
 #### Maps between syntactic types
 
-**`Isoₛ`** — an isomorphism of syntactic types (preserving byte representations) *(prophecy/syn_type.v:3118)*
+**`Isoₛ`** — an isomorphism of syntactic types (preserving byte representations) *(prophecy/syn_type.v:3147)*
 ```coq
 Class Isoₛ {𝔄 𝔅 : syn_type} (f : 𝔄 →ₛ 𝔅) (g : 𝔅 →ₛ 𝔄) := {
     syn_iso : Iso (syn_type_morphism_fn f) (syn_type_morphism_fn g) ;
@@ -8147,17 +8249,17 @@ Class Isoₛ {𝔄 𝔅 : syn_type} (f : 𝔄 →ₛ 𝔅) (g : 𝔅 →ₛ 𝔄
 }.
 ```
 
-**`idₛ`** — the identity map of a syntactic type *(prophecy/syn_type.v:2404)*
+**`idₛ`** — the identity map of a syntactic type *(prophecy/syn_type.v:2433)*
 ```coq
 Program Definition idₛ {𝔄} : 𝔄 →ₛ 𝔄 := …
 ```
 
-**`at_loc_mapₛ`** — the map of a located value (shared references), from a map of its pointee *(prophecy/syn_type.v:2424)*
+**`at_loc_mapₛ`** — the map of a located value (shared references), from a map of its pointee *(prophecy/syn_type.v:2453)*
 ```coq
 Program Definition at_loc_mapₛ {𝔄 𝔄'} (f : 𝔄 →ₛ 𝔄') : ((at_locₛ 𝔄) →ₛ (at_locₛ 𝔄')) := …
 ```
 
-**`struct_mapₛ`** — the field-wise map of structs *(prophecy/syn_type.v:2493)*
+**`struct_mapₛ`** — the field-wise map of structs *(prophecy/syn_type.v:2522)*
 ```coq
 Fixpoint struct_mapₛ {𝔄l 𝔅l} (L: struct_layout) :
   (plist2 (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) 𝔄l 𝔅l) → (structₛ L 𝔄l →ₛ structₛ L 𝔅l) :=
@@ -8168,7 +8270,7 @@ Fixpoint struct_mapₛ {𝔄l 𝔅l} (L: struct_layout) :
   end.
 ```
 
-**`enum_mapₛ`** — the variant-wise map of enums *(prophecy/syn_type.v:2549)*
+**`enum_mapₛ`** — the variant-wise map of enums *(prophecy/syn_type.v:2578)*
 ```coq
 Program Definition enum_mapₛ {𝔄l 𝔅l} (EL: enum_layout) (fl : plist2 (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) 𝔄l 𝔅l)
     : enumₛ EL 𝔄l →ₛ enumₛ EL 𝔅l := …
@@ -8494,13 +8596,13 @@ Fixpoint pinj {Xl: list A} : ∀i, F (Xl !!ₗ i) → psum Xl :=
   end.
 ```
 
-**`pnone`** — the product list of options with `None` everywhere *(prophecy/syn_type.v:116)*
+**`pnone`** — the product list of options with `None` everywhere *(prophecy/syn_type.v:121)*
 ```coq
 Fixpoint pnone {A} {F : A → Type} (l : list A) : plist (λ a, option (F a)) l :=
   match l with [] => -[] | _ :: l => None -:: pnone l end.
 ```
 
-**`ponly`** — the product list of options with `o` at `i` and `None` elsewhere *(prophecy/syn_type.v:122)*
+**`ponly`** — the product list of options with `o` at `i` and `None` elsewhere *(prophecy/syn_type.v:127)*
 ```coq
 Fixpoint ponly {A} {F : A → Type} {Xl : list A} : ∀ i, option (F (Xl !!ₗ i)) → plist (λ a, option (F a)) Xl :=
   match Xl return ∀ i : fin (length Xl), option (F (Xl !!ₗ i)) → plist (λ a, option (F a)) Xl with
@@ -9761,7 +9863,7 @@ Fixpoint lty_sbl {𝔄} (lt: lty 𝔄) : lft :=
 Record sized_meta := SM { sm_mty : mty; sm_cells : cell_region; sm_pbytes : pbytes }.
 ```
 
-**`syn_meta`** — the layout metadata of a syntactic type (one fixpoint) *(prophecy/syn_type.v:1064)*
+**`syn_meta`** — the layout metadata of a syntactic type (one fixpoint) *(prophecy/syn_type.v:1093)*
 ```coq
 Fixpoint syn_meta (𝔄: syn_type) : layout_meta :=
   match 𝔄 with
@@ -9790,13 +9892,13 @@ Fixpoint syn_meta (𝔄: syn_type) : layout_meta :=
   end.
 ```
 
-**`syn_pointee`** — the pointee information of a safe pointer: the layout strategy of the pointee's metadata (`lm_pointee_ls`), its inhabitedness and whether it is `Freeze` *(prophecy/syn_type.v:1051)*
+**`syn_pointee`** — the pointee information of a safe pointer: the layout strategy of the pointee's metadata (`lm_pointee_ls`), its inhabitedness and whether it is `Freeze` *(prophecy/syn_type.v:1080)*
 ```coq
 Definition syn_pointee (lm: layout_meta) (inh frz: bool) : pointee_info :=
   PointeeInfo (lm_pointee_ls lm) inh frz.
 ```
 
-**`syn_inhabited`** — structural inhabitedness: a struct (or tuple, array) is inhabited if all its fields are, an enum if one of its variants is, every other syntactic type is *(prophecy/syn_type.v:1028)*
+**`syn_inhabited`** — structural inhabitedness: a struct (or tuple, array) is inhabited if all its fields are, an enum if one of its variants is, every other syntactic type is *(prophecy/syn_type.v:1057)*
 ```coq
 Fixpoint syn_inhabited (𝔄: syn_type) : bool :=
   match 𝔄 with
@@ -9806,7 +9908,7 @@ Fixpoint syn_inhabited (𝔄: syn_type) : bool :=
   end.
 ```
 
-**`syn_freeze`** — structural `Freeze`: false for a cell and a trait object, a struct, enum, union or slice is `Freeze` if all its fields (elements) are, every other syntactic type (pointers and boxes whatever their pointee) is *(prophecy/syn_type.v:1040)*
+**`syn_freeze`** — structural `Freeze`: false for a cell and a trait object, a struct, enum, union or slice is `Freeze` if all its fields (elements) are, every other syntactic type (pointers and boxes whatever their pointee) is *(prophecy/syn_type.v:1069)*
 ```coq
 Fixpoint syn_freeze (𝔄: syn_type) : bool :=
   match 𝔄 with
@@ -9817,7 +9919,7 @@ Fixpoint syn_freeze (𝔄: syn_type) : bool :=
   end.
 ```
 
-**`at_loc_pt`** — the pointer type of an `at_locₛ` value: a function pointer, a raw pointer for a join handle, a stand-alone vtable pointer, otherwise a shared reference *(prophecy/syn_type.v:1057)*
+**`at_loc_pt`** — the pointer type of an `at_locₛ` value: a function pointer, a raw pointer for a join handle, a stand-alone vtable pointer, otherwise a shared reference *(prophecy/syn_type.v:1086)*
 ```coq
 Definition at_loc_pt (𝔄: syn_type) (pi: pointee_info) : ptr_type :=
   match 𝔄 with
@@ -9827,18 +9929,18 @@ Definition at_loc_pt (𝔄: syn_type) (pi: pointee_info) : ptr_type :=
   end.
 ```
 
-**`syn_mty`** — its MiniRust type *(prophecy/syn_type.v:1090)*
+**`syn_mty`** — its MiniRust type *(prophecy/syn_type.v:1119)*
 ```coq
 Definition syn_mty (𝔄: syn_type) : mty := lm_mty (syn_meta 𝔄).
 ```
 
-**`syn_ptr_type`** — the pointer type of a syntactic type of pointers: the argument of `ConstructWideOp` in the unsizing rules *(prophecy/syn_type.v:1094)*
+**`syn_ptr_type`** — the pointer type of a syntactic type of pointers: the argument of `ConstructWideOp` in the unsizing rules *(prophecy/syn_type.v:1123)*
 ```coq
 Definition syn_ptr_type (𝔄: syn_type) : ptr_type :=
   match syn_mty 𝔄 with MPtr pt => pt | _ => PTRaw MKThin end.
 ```
 
-**`syn_pbytes`** — its possible bytes: a cell (`pcellₛ`) has any bytes *(prophecy/syn_type.v:1100)*
+**`syn_pbytes`** — its possible bytes: a cell (`pcellₛ`) has any bytes *(prophecy/syn_type.v:1129)*
 ```coq
 Definition syn_pbytes (𝔄: syn_type) : pbytes := lm_pbytes (syn_meta 𝔄).
 ```
@@ -15409,6 +15511,7 @@ Global Instance ghost_send {𝔄} (ty : type 𝔄) : Send (ghost_ty ty).
 Global Instance tracked_send {𝔄} (ty : type 𝔄) :
   Send ty →
   Send (tracked_ty ty).
+Global Instance proph_ghost_send {𝔄} : Send (@proph_ghost_ty 𝔄).
 Global Instance ra_send : Send ra_ty.
 Global Instance mod_ty_send {𝔄 𝔅} `{!@Isoₛ 𝔄 𝔅 f fⁱ} ty :
   Send ty →
@@ -15474,6 +15577,7 @@ Global Instance ghost_sync {𝔄} (ty : type 𝔄) : Sync (ghost_ty ty).
 Global Instance tracked_sync {𝔄} (ty : type 𝔄) :
   Sync ty →
   Sync (tracked_ty ty).
+Global Instance proph_ghost_sync {𝔄} : Sync (@proph_ghost_ty 𝔄).
 Global Instance ra_sync : Sync ra_ty.
 Global Instance mod_ty_sync {𝔄 𝔅} `{!@Isoₛ 𝔄 𝔅 f fⁱ} ty :
   Sync ty →
