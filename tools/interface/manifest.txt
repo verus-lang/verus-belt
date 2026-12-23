@@ -274,17 +274,18 @@
 !assumptions lrust.typing.examples.loops.last_count_type -- a loop head typed at two signatures: the local `last` uninitialized on entry and initialized on the back edge (`while i < n { last = i; i += 1 }`)
 !assumptions lrust.typing.examples.polonius.c2_type -- a Polonius-only program: the conditional return of a reborrow at a fresh `κ = α ⊓ Λ`; the returning path makes `κ` eternal (`type_eternalize`), coerces the reborrow to `α` and gives `x` up; the other path ends `κ`, writes `*x = 0` and returns `x`
 !assumptions lrust.typing.examples.polonius.get_default_type -- `get_default` through a call of `g: fn<β>(&uniq{β} i32) → Option<&uniq{β} i32>` at a fresh `κ`: the `Some` path makes `κ` eternal and returns the payload at `α`; the `None` path ends `κ`, writes `*x = 0` and returns `x`
-!assumptions lrust.typing.examples.sum_any_p3.move_join_drop_type -- the arms of a match that move different payload fields out join at a continuation with one signature per variant; the elaborated drop after the join (through an enum at any variant inside the body)
+!assumptions lrust.typing.examples.sum_any_p3.move_join_drop_type -- the arms of a match that move different payload fields out join at a continuation with one signature per variant; the elaborated drop after the join at the sum place of each signature (`edt_ok_enum_known`)
 !assumptions lrust.typing.examples.sum_any_p3.borrow_join_unblock_type -- the arms that borrow different payload fields join at one signature per variant; the field is unblocked at the known variant and the enum folded back
 !assumptions lrust.typing.examples.sum_any_p3.borrow_skip_join_type -- one arm borrows a payload field, the other does nothing: two signatures (the sum place at `Left` / the whole enum); no receipt payment at the join
-!assumptions lrust.typing.examples.niche_moved_p3.niche_move_drop_type -- `Option<Box<i32>>` at the null niche, the box moved out at `Some`: the arms join at one signature per variant, then the elaborated drop
+!assumptions lrust.typing.examples.niche_moved_p3.niche_move_drop_type -- `Option<Box<i32>>` at the null niche, the box moved out at `Some`: the arms join at one signature per variant, then the elaborated drop at the sum place of each signature (`edt_ok_enum_known`, the niche read in the payload)
 !assumptions lrust.typing.examples.sum_any_uniq_p3.join_uniq_multi_type -- reborrows of different payload fields of `*b` (below `&mut`) join at one signature per variant; the lifetime ends, the field is unblocked and `*b` folded at each
 !assumptions lrust.typing.examples.sum_any_uniq_p3.get_multi_type -- the MIR form of `get`: reborrows at the lifetime of `r` join at one signature per variant; `r` is given up at each
 !assumptions lrust.typing.examples.sum_any_uniq_p3.get_snd_multi_type -- reborrows of `Left.0` / `Right.0` join at two signatures; the second payload field is read at each
-!assumptions lrust.typing.examples.sum_any_uniq_p3.get_other_multi_type -- reborrows join at two signatures; the runtime case after the join goes through an enum at any variant
+!assumptions lrust.typing.examples.sum_any_uniq_p3.get_other_multi_type -- reborrows join at two signatures; the runtime case after the join is at the known variant of each signature (`type_case_vplace_sum_deep`)
 !assumptions lrust.typing.examples.sum_any_uniq_p3.own_other_multi_type -- the same for an owned enum; the return continuation has two signatures too
-!assumptions lrust.typing.examples.sum_any_uniq_p3.join_skip_uniq_multi_type -- a reborrow on one arm, nothing on the other: two signatures; the receipts are paid after the join
+!assumptions lrust.typing.examples.sum_any_uniq_p3.join_skip_uniq_multi_type -- a reborrow on one arm, nothing on the other: two signatures; after the join, a case at the known variant of each signature ends the lifetime
 !assumptions lrust.typing.examples.maybe_moved_p3.cond_drop_sigs_type -- `let x = Box::new(1); if c { drop(x) }`: the drop at the end of the scope is a continuation typed at two signatures (moved, flag false / initialized, flag true); the conditional drop types only the live branch (`type_if_dflag_known`)
+!assumptions lrust.typing.examples.maybe_moved_p3.match_drop_sigs_type -- `match e { Left(p) => { if c { drop(p.0) } }, Right(_) => {} }`: the end of the match is a continuation with a signature per variant (at `Left`, the box maybe-moved); the elaborated drop types only the branch of the variant of each signature (`edt_ok_enum_known`), at `Left` with the conditional drop (`edt_ok_cond`)
 !assumptions lrust.typing.examples.res_view_case.res_case_type -- a runtime case in the view of a resolved `r: &mut Either<i32, i32>` (`type_case_vplace_res_view`), reading the payload of each variant
 !assumptions lrust.typing.examples.res_view_case.res_shr_case_type -- the same for `r: &mut &Either<i32, i32>`, `match **r`, below the shared reference in the view
 !assumptions lrust.typing.examples.res_view_case.res_sumany_case_type -- the same with the referent an enum at any variant (`type_case_vplace_res_view_sumany`)
@@ -2017,6 +2018,9 @@ check type_fold_vplace_shr_union_instr -- the same below a root pointer
 > the enum into a sum place at a variant or back need components without exclusive bytes
 > (`PctxNoExclBlockedUnderUnion K Xs`: every list of `Xs` is empty; decided by computation, true on every path
 > without such a union step).
+> A join by a continuation with a signature per variant (`type_cont_norec_multi`) needs no enum at
+> any variant: the code after it sees a sum place at a known variant, whose discriminant is read by
+> `type_case_vplace_sum_deep` and which is dropped by `edt_ok_enum_known`.
 
 check tctx_oplace_sum_sumany -- (join) a sum place at variant `i` as an enum at any variant whose component `i` is its payload; the other components are any places of the folded types of the variants (the payloads of the other paths), with no more receipts; component `i` has no exclusive bytes (`PctxNoExclBlockedUnderUnion K [lty_excl (lts +!! i)]`)
 check type_sum_sumany_oplace_instr -- (join) the same as an instruction of `k` steps that pay up to `k` more receipts of the enum at any variant (`lty_num_receipts` at the place), e.g. a path that did not borrow joined with one that did
@@ -2121,6 +2125,7 @@ check type_vplace_slice_split_path_instr -- the same at a slice-typed hole that 
 
 check type_case_vplace_deep -- match on an enum place (`p ◁ₗ pctx_plug K _`, `PctxNoShr K`): owned (`K = POwn n K'`, the liveness premise `static` on an owned path) or behind `&uniq`/boxes
 check type_case_vplace_sumany_deep -- the same for an enum at any variant, owned or behind `&uniq`/boxes (`p ◁ₗ pctx_plug K _`, `PctxNoShr K`): strictly inside the referent of the innermost unique borrow, or that whole referent (the discriminant read while the body of the borrow is open); no `Skip`; the lifetimes to access the path alive (`pctx_lft`)
+check type_case_vplace_sum_deep -- the case on the discriminant of a sum place at a known variant `i` (the code after a join whose signatures fix the variant), owned or behind `&uniq`/boxes (`p ◁ₗ pctx_plug K _`, `PctxNoShr K`): only branch `i` is typed, at the same context; the discriminant is read from the rest of the bytes of the variant, or with the payload if it owns its bytes (`discr_rest` or `lty_forget`)
 print discr_rest -- no read of the discriminator overlaps the payload of variant `j` (tagged layouts, `discr_rest_tagged`)
 print sumany_discr -- the discriminant of an enum at any variant can be read: at each variant, `discr_rest` or the payload owns its bytes (`lty_forget`: moved-out leaves in the payload of an enum keep the bytes of the moved value; a blocked leaf owns none)
 check discr_rest_tagged -- tagged layouts read the tag only
@@ -2211,7 +2216,7 @@ check drop_box_glue_fn_live_type -- and has the implied bounds if `fT` has
 
 print edt -- drop trees: `EDead` (forgotten), `EStatic d f` (the drop glue `f`, dangling if `d`), `EOpenStruct` (the fields in order; also arrays), `EOpenEnum` (a switch on the variant), `EVariant i` (an enum of a known variant), `EOpenBox fb t` (the pointee along `t`, then the box freed by `fb`), `ECond f t` (rustc's conditional drop: along `t` if the drop flag `f` is set, otherwise nothing)
 check edt_unwinds -- a tree may unwind: it has a drop glue or a box
-print edt_okf -- the tree lines up with the place type, with the drop flags `Fs` (`edt_ok E L := edt_okf E L []`): dead parts own their bytes, drop glues of sized leaves have drop-glue types (dangling, or with the implied bounds and the lifetimes of the type alive), opened boxes are unfolded boxes of sized pointees freed by a function of `drop_box_fn_ty`, conditional drops are maybe-moved leaves whose flag is in `Fs`
+print edt_okf -- the tree lines up with the place type, with the drop flags `Fs` (`edt_ok E L := edt_okf E L []`): dead parts own their bytes, drop glues of sized leaves have drop-glue types (dangling, or with the implied bounds and the lifetimes of the type alive), opened boxes are unfolded boxes of sized pointees freed by a function of `drop_box_fn_ty`, conditional drops are maybe-moved leaves whose flag is in `Fs`; an opened enum at a sum place of a known variant uses only the subtree of that variant (`edt_ok_enum_known`)
 print elaborated_drop -- the program of the drop of an owned local `p` along `t` (`edrop`)
 print edrop -- the drop of a place expression along a tree, with a normal continuation and an unwind continuation (`None`: cleanup mode, an unwind aborts)
 print edrop_call -- the call of a drop function at a droppable borrow, at a new local lifetime that ends after the call on both paths

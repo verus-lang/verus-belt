@@ -21,13 +21,10 @@ back at each signature. [get_multi]: the reborrows at the lifetime of [r], [r] g
 sum place of each signature. [get_snd_multi]: the reborrows of [Left.0] and [Right.0], the
 second field of the payload read at each signature.
 
-A runtime case on the discriminant after the join is at a known variant at each signature, but
-there is no rule for a case on a sum place (only on an enum leaf, [type_case_vplace_deep], and
-on an enum at any variant, [type_case_vplace_sumany_deep]). In [get_other_multi],
-[own_other_multi] and [join_skip_uniq_multi] the sum place of each signature is therefore
-turned into an enum at any variant after the join ([type_sum_sumany_vplace_instr],
-[tctx_oplace_sum_sumany], [type_sum_sumany_vplace_skips_instr]) and the case is typed at both
-variants, once per signature (a lemma for the code after that conversion). In
+A runtime case on the discriminant after the join is at the known variant of each signature
+([type_case_vplace_sum_deep]): in [get_other_multi], [own_other_multi] and
+[join_skip_uniq_multi], the code after the join is a case of which only the branch of the
+variant of the signature is typed (a lemma per file part for the case, at each variant). In
 [own_other_multi] the return continuation also has a signature per variant of the enum. *)
 
 Section sum_any_uniq_p3.
@@ -360,29 +357,17 @@ Section sum_any_uniq_p3.
   Qed.
   (** * A runtime case on the variant after the join
 
-      There is no rule for a case on the discriminant of a sum place at a known variant below a
-      unique borrow (only for an enum leaf, [type_case_vplace_deep], and for an enum at any
-      variant, [type_case_vplace_sumany_deep]). After the join, the sum place of each signature
-      is turned into an enum at any variant ([type_sum_sumany_vplace_instr], two steps added to
-      the program before the case), and the case is typed at both variants. *)
+      The case on the discriminant after the join is at the known variant of each signature
+      ([type_case_vplace_sum_deep]): at signature [i], only branch [i] is typed. *)
 
   (** The referent: [Left.0] blocked at variant [Left], [Right.1] at [Right]. *)
   Local Definition ltsb κ : hlist lty El :=
     +[StructLty PL +[UniqBlocked i32t κ; OfTy i32t]; StructLty PL +[OfTy i32t; UniqBlocked i32t κ]].
 
-  Lemma ltsb_wf_to α κ (i: fin 2) :
-    lty_wf_to (pctx_pos (Kb α)) (SumLty EL tyl i (ltsb κ +!! i)) (SumAnyLty EL (ltsb κ)).
-  Proof.
-    apply lty_wf_to_sum_sumany_uk; [done|by right; right| |].
-    - intros j p. inv_fin j; [done|]. intros j. inv_fin j; [done|]. intros j. inv_fin j.
-    - intros j _. inv_fin j; [|intros j; inv_fin j; [|intros j; inv_fin j]];
-        simpl; split_and!; done.
-  Qed.
-
   (** The second field of the payload left by [ltsb]: [Left.1] and [Right.0]. *)
-  Local Notation Kl1 α := (PUniq α (PSum EL (sumany_tyl (ltsb α)) 0%fin w0
+  Local Notation Kl1 α := (PUniq α (PSum EL tyl 0%fin w0
     (PField PL +[UniqBlocked i32t α] PHole +[]))).
-  Local Notation Kr0 α := (PUniq α (PSum EL (sumany_tyl (ltsb α)) 1%fin w0
+  Local Notation Kr0 α := (PUniq α (PSum EL tyl 1%fin w0
     (PField PL +[] PHole +[UniqBlocked i32t α]))).
 
   (*
@@ -405,9 +390,7 @@ Section sum_any_uniq_p3.
 
   Definition get_other_multi (m: mty) (α: lft) (kr vb: val) : expr := (
     Skip;;                                          (* r as a place *)
-    letcont: "k" ["x"] :=
-      Seq Skip Skip;;                               (* *r at any variant *)
-      get_other_case m α kr vb "x" in
+    letcont: "k" ["x"] := get_other_case m α kr vb "x" in
     case: GetDiscr m (pe_addr (Pb vb)) of
       [ Seq Skip Skip;;                             (* unfold the payload *)
         let: "x" := &ᵘ (pe_ptr (Pf (Pb vb) 0 0)) in
@@ -416,42 +399,45 @@ Section sum_any_uniq_p3.
         let: "x" := &ᵘ (pe_ptr (Pf (Pb vb) 1 1)) in
         jump: "k" ["x"] ])%E.
 
-  (** The case after the join, at an enum at any variant (as in the original example). *)
-  Lemma get_other_case_type ϝ α (kr vb vr: val) :
+  (** The case after the join at the signature [i] of [k]: only branch [i] is typed. *)
+  Lemma get_other_case_type ϝ α (kr vb vr: val) (i: fin 2) :
     let I := InvCtx [] ϝ AtomicClosed in
     ⊢ typed_body [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I
         [kr ◁cont{[ϝ ⊑ₗ []], I, λ v: vec val 2, +[vhd v ◁ᵥ &uniq{α} i32t; vhd (vtl v) ◁ᵥ i32t] } ret_xy]
-        +[vb ◁ₗ pctx_plug (Kb α) (SumAnyLty EL (ltsb α)); vr ◁ᵥ &uniq{α} i32t]
+        +[vb ◁ₗ pctx_plug (Kb α) (SumLty EL tyl i (ltsb α +!! i)); vr ◁ᵥ &uniq{α} i32t]
         (get_other_case (syn_mty etₛ) α kr vb vr)
         (λ post _, λ mask π, ∀ x y, post -[x; y] mask π)%type.
   Proof.
     intros I. rewrite /get_other_case.
-    tyapply typed_body_impl; last first.
-    { iApply (type_case_vplace_sumany_deep _ _ _ _ vb (Kb α) (ltsb α) +[vr ◁ᵥ &uniq{α} i32t] _ _
-        -[_; _]); [apply sumany_discr_tagged|simpl; solve_typing|].
-      iSplitL; [|iSplitL; [|done]].
-      - (* Left: read Left.1, give up r *)
+    inv_fin i; [|intros i; inv_fin i; [|intros i; inv_fin i]].
+    - (* Left: read Left.1, give up r *)
+      tyapply typed_body_impl; last first.
+      { iApply (type_case_vplace_sum_deep _ _ _ _ vb (Kb α) tyl 0%fin _ +[vr ◁ᵥ &uniq{α} i32t]);
+          [left; apply discr_rest_tagged|simpl; solve_typing|]. cbn [plookup].
         tylet' (apply (type_read_place_instr _ _ _ vb (Kl1 α) (OfTy i32t) i32t static);
           [by constructor|apply _|solve_typing|solve_typing]).
         iIntros (vy). pe_simpl_subst.
         tyseq' (apply (type_giveup_vplace_uniq_instr _ _ _ vb α
-            (SumLty EL (sumany_tyl (ltsb α)) 0%fin (StructLty PL +[UniqBlocked i32t α; OfTy i32t])));
+            (SumLty EL tyl 0%fin (StructLty PL +[UniqBlocked i32t α; OfTy i32t])));
           [solve_typing|simpl; solve_typing|done]).
-        ty_jump_ret.
-      - (* Right: read Right.0, give up r *)
+        ty_jump_ret. }
+      intros post [? [? []]] mask π Hπ. rewrite /trans_tail /trans_upper /=. intros. apply Hπ.
+    - (* Right: read Right.0, give up r *)
+      tyapply typed_body_impl; last first.
+      { iApply (type_case_vplace_sum_deep _ _ _ _ vb (Kb α) tyl 1%fin _ +[vr ◁ᵥ &uniq{α} i32t]);
+          [left; apply discr_rest_tagged|simpl; solve_typing|]. cbn [plookup].
         tylet' (apply (type_read_place_instr _ _ _ vb (Kr0 α) (OfTy i32t) i32t static);
           [by constructor|apply _|solve_typing|solve_typing]).
         iIntros (vy). pe_simpl_subst.
         tyseq' (apply (type_giveup_vplace_uniq_instr _ _ _ vb α
-            (SumLty EL (sumany_tyl (ltsb α)) 1%fin (StructLty PL +[OfTy i32t; UniqBlocked i32t α])));
+            (SumLty EL tyl 1%fin (StructLty PL +[OfTy i32t; UniqBlocked i32t α])));
           [solve_typing|simpl; solve_typing|done]).
         ty_jump_ret. }
-    intros post [? [? []]] mask π Hπ. rewrite /trans_tail /trans_upper /=. case_match;
-      inv_fin i; [|intros i; inv_fin i; [|intros i; inv_fin i]]; simpl; intros; apply Hπ.
+      intros post [? [? []]] mask π Hπ. rewrite /trans_tail /trans_upper /=. intros. apply Hπ.
   Qed.
 
-  (** At each signature of [k], the sum place is turned into an enum at any variant and the
-      case is typed at both variants ([get_other_case_type]). *)
+  (** At each signature of [k], the case is typed at the variant of the signature
+      ([get_other_case_type]). *)
   Lemma get_other_multi_type ϝ α (kr vb: val) :
     let I := InvCtx [] ϝ AtomicClosed in
     ⊢ typed_body [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I
@@ -473,23 +459,15 @@ Section sum_any_uniq_p3.
            vhd v ◁ᵥ &uniq{α} i32t]) ret_any]).
     all: try (rewrite /get_other_case; closed_tac).
     2: { cbn [big_opL cs_L cs_I cs_T cs_tr length]. iSplit; [|iSplit; [|done]].
-      - (* Left: *r at any variant, then the case *)
+      - (* Left *)
         iIntros (k v). inv_vec v=> vr. rewrite Hm.
         tyapply typed_body_impl; last first. {
-        rewrite /get_other_case. pe_simpl_subst.
-        tyseq (apply (type_sum_sumany_vplace_instr _ _ _ vb (Kb α) tyl 0%fin (ltsb α));
-          [simpl; solve_typing|reflexivity|apply ltsb_wf_to|by fun_ext=> e; fun_ext=> mm; simpl; lia|
-           simpl; set_solver|done]).
-        iApply get_other_case_type. }
+        rewrite /get_other_case. pe_simpl_subst. iApply (get_other_case_type _ _ _ _ _ 0%fin). }
         intros post [? [? []]] mask π Hπ ??. apply Hπ.
-      - (* Right: the same *)
+      - (* Right *)
         iIntros (k v). inv_vec v=> vr. rewrite Hm.
         tyapply typed_body_impl; last first. {
-        rewrite /get_other_case. pe_simpl_subst.
-        tyseq (apply (type_sum_sumany_vplace_instr _ _ _ vb (Kb α) tyl 1%fin (ltsb α));
-          [simpl; solve_typing|reflexivity|apply ltsb_wf_to|by fun_ext=> e; fun_ext=> mm; simpl; lia|
-           simpl; set_solver|done]).
-        iApply get_other_case_type. }
+        rewrite /get_other_case. pe_simpl_subst. iApply (get_other_case_type _ _ _ _ _ 1%fin). }
         intros post [? [? []]] mask π Hπ ??. apply Hπ. }
     iIntros (k). pe_simpl_subst. rewrite Hm.
     iApply (type_case_vplace_deep _ _ _ _ vb (Kb α) tyl +[] _ _ -[_; _]); [simpl; solve_typing|].
@@ -515,25 +493,15 @@ Section sum_any_uniq_p3.
   (** * Owned: the same at an owned place
 
       [e: Either<(i32, i32), (i32, i32)>] owned ([vx ◁ₗown{n} …]), the arms reborrowing [Left.0]
-      or [Right.1] at a lifetime [α] of the caller. The sum place of each signature is turned
-      into an enum at any variant without a step ([tctx_oplace_sum_sumany]); the return
-      continuation [kn] has a signature per variant of [e]. *)
+      or [Right.1] at a lifetime [α] of the caller. The case after the join is at the known
+      variant of each signature ([type_case_vplace_sum_deep]); the return continuation [kn] has
+      a signature per variant of [e]. *)
   Local Notation Ko0 := (PSum EL tyl 0%fin w0 (PField PL +[] PHole +[OfTy i32t])).
   Local Notation Ko1 := (PSum EL tyl 1%fin w0 (PField PL +[OfTy i32t] PHole +[])).
-  Local Notation Kol1 n α := (PLocal n (PSum EL (sumany_tyl (ltsb α)) 0%fin w0
+  Local Notation Kol1 n α := (PLocal n (PSum EL tyl 0%fin w0
     (PField PL +[UniqBlocked i32t α] PHole +[]))).
-  Local Notation Kor0 n α := (PLocal n (PSum EL (sumany_tyl (ltsb α)) 1%fin w0
+  Local Notation Kor0 n α := (PLocal n (PSum EL tyl 1%fin w0
     (PField PL +[] PHole +[UniqBlocked i32t α]))).
-
-  Lemma ltsb_own_wf_to κ n (tyl': typel El) (i: fin 2) :
-    lty_wf_to (pctx_pos (POwn n (PHole (𝔅:=etₛ)))) (SumLty EL tyl' i (ltsb κ +!! i))
-      (SumAnyLty EL (ltsb κ)).
-  Proof.
-    apply lty_wf_to_sum_sumany; [done|done| |].
-    - intros j p. inv_fin j; [done|]. intros j. inv_fin j; [done|]. intros j. inv_fin j.
-    - intros j _. inv_fin j; [|intros j; inv_fin j; [|intros j; inv_fin j]];
-        simpl; split_and!; done.
-  Qed.
 
   (*
   ```
@@ -566,40 +534,44 @@ Section sum_any_uniq_p3.
   Local Definition kn_sigs ϝ α n (kn vx: val) : cctx (Π! [uniq_borₛ (intₛ i32); intₛ i32; oplaceₛ etₛ]) :=
     let I := InvCtx [] ϝ AtomicClosed in
     [kn ◁cont{[ϝ ⊑ₗ []], I, λ v: vec val 2, +[vhd v ◁ᵥ &uniq{α} i32t; vhd (vtl v) ◁ᵥ i32t;
-       vx ◁ₗown{n} SumLty EL (sumany_tyl (ltsb α)) 0%fin (ltsb α +!! 0%fin)] } ret_xye;
+       vx ◁ₗown{n} SumLty EL tyl 0%fin (ltsb α +!! 0%fin)] } ret_xye;
      kn ◁cont{[ϝ ⊑ₗ []], I, λ v: vec val 2, +[vhd v ◁ᵥ &uniq{α} i32t; vhd (vtl v) ◁ᵥ i32t;
-       vx ◁ₗown{n} SumLty EL (sumany_tyl (ltsb α)) 1%fin (ltsb α +!! 1%fin)] } ret_xye].
+       vx ◁ₗown{n} SumLty EL tyl 1%fin (ltsb α +!! 1%fin)] } ret_xye].
 
-  (** The case after the join, at an enum at any variant; each branch returns to the signature
-      of [kn] of its variant. *)
-  Lemma own_other_case_type ϝ α n (kn vx vr: val) :
+  (** The case after the join at the signature [i] of [k]: only branch [i] is typed; it
+      returns to the signature [i] of [kn]. *)
+  Lemma own_other_case_type ϝ α n (kn vx vr: val) (i: fin 2) :
     let I := InvCtx [] ϝ AtomicClosed in
     ⊢ typed_body [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I (kn_sigs ϝ α n kn vx)
-        +[vx ◁ₗown{n} SumAnyLty EL (ltsb α); vr ◁ᵥ &uniq{α} i32t]
+        +[vx ◁ₗown{n} SumLty EL tyl i (ltsb α +!! i); vr ◁ᵥ &uniq{α} i32t]
         (own_other_case (syn_mty etₛ) n α kn vx vr)
         (λ post _, λ mask π, ∀ x y z, post -[x; y; z] mask π)%type.
   Proof.
     intros I. rewrite /own_other_case /kn_sigs.
-    tyapply typed_body_impl; last first.
-    { iApply (type_case_vplace_sumany_deep _ _ _ _ vx (PLocal n PHole) (ltsb α) +[vr ◁ᵥ &uniq{α} i32t]
-        _ _ -[_; _]); [apply sumany_discr_tagged|simpl; solve_typing|].
-      iSplitL; [|iSplitL; [|done]].
-      - (* Left: read Left.1 *)
+    inv_fin i; [|intros i; inv_fin i; [|intros i; inv_fin i]].
+    - (* Left: read Left.1 *)
+      tyapply typed_body_impl; last first.
+      { iApply (type_case_vplace_sum_deep _ _ _ _ vx (PLocal n PHole) tyl 0%fin _
+          +[vr ◁ᵥ &uniq{α} i32t]); [left; apply discr_rest_tagged|simpl; solve_typing|].
+        cbn [plookup].
         tylet' (apply (type_read_place_instr _ _ _ vx (Kol1 n α) (OfTy i32t) i32t static);
           [by constructor|apply _|solve_typing|solve_typing]).
         iIntros (vy). pe_simpl_subst.
-        jump_sig 0%nat.
-      - (* Right: read Right.0 *)
+        jump_sig 0%nat. }
+      intros post [? [? []]] mask π Hπ. rewrite /trans_tail /trans_upper /=. intros. apply Hπ.
+    - (* Right: read Right.0 *)
+      tyapply typed_body_impl; last first.
+      { iApply (type_case_vplace_sum_deep _ _ _ _ vx (PLocal n PHole) tyl 1%fin _
+          +[vr ◁ᵥ &uniq{α} i32t]); [left; apply discr_rest_tagged|simpl; solve_typing|].
+        cbn [plookup].
         tylet' (apply (type_read_place_instr _ _ _ vx (Kor0 n α) (OfTy i32t) i32t static);
           [by constructor|apply _|solve_typing|solve_typing]).
         iIntros (vy). pe_simpl_subst.
         jump_sig 1%nat. }
-    intros post [? [? []]] mask π Hπ. rewrite /trans_tail /trans_upper /=. case_match;
-      inv_fin i; [|intros i; inv_fin i; [|intros i; inv_fin i]]; simpl; intros; apply Hπ.
+      intros post [? [? []]] mask π Hπ. rewrite /trans_tail /trans_upper /=. intros. apply Hπ.
   Qed.
 
-  (** At each signature of [k], the sum place of [e] is turned into an enum at any variant
-      ([tctx_oplace_sum_sumany]) and the case is typed at both variants
+  (** At each signature of [k], the case is typed at the variant of the signature
       ([own_other_case_type]). *)
   Lemma own_other_multi_type ϝ α n (kn vx: val) :
     let I := InvCtx [] ϝ AtomicClosed in
@@ -618,27 +590,15 @@ Section sum_any_uniq_p3.
          ret_any]).
     all: try (rewrite /own_other_case; closed_tac).
     2: { cbn [big_opL cs_L cs_I cs_T cs_tr length]. iSplit; [|iSplit; [|done]].
-      - (* Left: e at any variant, then the case *)
+      - (* Left *)
         iIntros (k v). inv_vec v=> vr. rewrite /own_other_case. pe_simpl_subst. rewrite Hm.
-        tyapply typed_body_impl; last first. {
-        tyapply typed_body_tctx_incl.
-        { eapply (tctx_incl_frame_r +[_] +[_]).
-          apply (tctx_oplace_sum_sumany _ _ vx n PHole tyl 0%fin (ltsb α)).
-          - reflexivity.
-          - apply ltsb_own_wf_to.
-          - intros j e mm. inv_fin j; [done|]. intros j. inv_fin j; [done|]. intros j. inv_fin j. }
-        iApply own_other_case_type. }
+        tyapply typed_body_impl; last first.
+        { iApply (own_other_case_type _ _ _ _ _ _ 0%fin). }
         intros post [? [? []]] mask π Hπ ???. apply Hπ.
-      - (* Right: the same *)
+      - (* Right *)
         iIntros (k v). inv_vec v=> vr. rewrite /own_other_case. pe_simpl_subst. rewrite Hm.
-        tyapply typed_body_impl; last first. {
-        tyapply typed_body_tctx_incl.
-        { eapply (tctx_incl_frame_r +[_] +[_]).
-          apply (tctx_oplace_sum_sumany _ _ vx n PHole tyl 1%fin (ltsb α)).
-          - reflexivity.
-          - apply ltsb_own_wf_to.
-          - intros j e mm. inv_fin j; [done|]. intros j. inv_fin j; [done|]. intros j. inv_fin j. }
-        iApply own_other_case_type. }
+        tyapply typed_body_impl; last first.
+        { iApply (own_other_case_type _ _ _ _ _ _ 1%fin). }
         intros post [? [? []]] mask π Hπ ???. apply Hπ. }
     iIntros (k). pe_simpl_subst. rewrite Hm.
     tyapply typed_body_impl; last first.
@@ -662,22 +622,12 @@ Section sum_any_uniq_p3.
   Qed.
   (** * A join of a reborrow with no borrow, below a unique borrow
 
-      Signature [Left] has [Left.0] blocked at [κ] (the receipts of the blocked leaf are held),
-      signature [Right] the payload of [Right] whole. At each signature of [k], the sum place is
-      turned into an enum at any variant with two steps that pay the receipts it may gain
-      ([type_sum_sumany_vplace_skips_instr]), and the case ends [κ] at both variants. *)
+      Signature [Left] has [Left.0] blocked at [κ], signature [Right] the payload of [Right]
+      whole. At each signature of [k], the case is at the known variant
+      ([type_case_vplace_sum_deep]) and ends [κ]. *)
 
   (** [Left.0] blocked at variant [Left], nothing at [Right]. *)
   Local Definition ltsa κ : hlist lty El := +[StructLty PL +[UniqBlocked i32t κ; OfTy i32t]; OfTy pt].
-
-  Lemma ltsa_wf_to α κ (i: fin 2) :
-    lty_wf_to (pctx_pos (Kb α)) (SumLty EL tyl i (ltsa κ +!! i)) (SumAnyLty EL (ltsa κ)).
-  Proof.
-    apply lty_wf_to_sum_sumany_uk; [done|by right; right| |].
-    - intros j p. inv_fin j; [done|]. intros j. inv_fin j; [done|]. intros j. inv_fin j.
-    - intros j _. inv_fin j; [|intros j; inv_fin j; [|intros j; inv_fin j]];
-        simpl; split_and!; done.
-  Qed.
 
   (*
   ```
@@ -701,9 +651,7 @@ Section sum_any_uniq_p3.
   Definition join_skip_uniq_multi (m: mty) (α: lft) (kr vb: val) : expr := (
     Skip;;                                          (* b as a place *)
     Newlft;;
-    letcont: "k" [] :=
-      skips 2 (Seq Skip Skip);;                     (* *b at any variant, paying the receipts *)
-      join_skip_case m α kr vb in
+    letcont: "k" [] := join_skip_case m α kr vb in
     case: GetDiscr m (pe_addr (Pb vb)) of
       [ Seq Skip Skip;;                             (* unfold the payload *)
         let: "x" := &ᵘ (pe_ptr (Pf (Pb vb) 0 0)) in
@@ -711,40 +659,44 @@ Section sum_any_uniq_p3.
         jump: "k" [];
         jump: "k" [] ])%E.
 
-  (** The case after the join, at an enum at any variant (as in the original example). *)
-  Lemma join_skip_case_type ϝ α κ (kr vb: val) :
+  (** The case after the join at the signature [i] of [k]: only branch [i] is typed. *)
+  Lemma join_skip_case_type ϝ α κ (kr vb: val) (i: fin 2) :
     let I := InvCtx [] ϝ AtomicClosed in
     ⊢ typed_body [ϝ ⊑ₑ α] (κ ⊑ₗ [ϝ] :: [ϝ ⊑ₗ []]) I
         [kr ◁cont{[ϝ ⊑ₗ []], I, λ v: vec val 1, +[vhd v ◁ᵥ &uniq{α} et] } ret_b]
-        +[vb ◁ₗ pctx_plug (Kb α) (SumAnyLty EL (ltsa κ))] (join_skip_case (syn_mty etₛ) α kr vb)
+        +[vb ◁ₗ pctx_plug (Kb α) (SumLty EL tyl i (ltsa κ +!! i))] (join_skip_case (syn_mty etₛ) α kr vb)
         (λ post _, λ mask π, ∀ m, post m mask π)%type.
   Proof.
     intros I. rewrite /join_skip_case.
-    tyapply typed_body_impl; last first.
-    { iApply (type_case_vplace_sumany_deep _ _ _ _ vb (Kb α) (ltsa κ) +[] _ _ -[_; _]);
-        [apply sumany_discr_tagged|simpl; solve_typing|].
-      iSplitL; [|iSplitL; [|done]].
-      - (* Left: end κ, Left.0 is unblocked *)
+    inv_fin i; [|intros i; inv_fin i; [|intros i; inv_fin i]].
+    - (* Left: end κ, Left.0 is unblocked *)
+      tyapply typed_body_impl; last first.
+      { iApply (type_case_vplace_sum_deep _ _ _ _ vb (Kb α) tyl 0%fin _ +[]);
+          [left; apply discr_rest_tagged|simpl; solve_typing|]. cbn [plookup].
         tyapply (type_endlft _ _ _ _ κ). { solve_typing. }
         { apply (unblock_tctx_vplace_deep vb κ
-            (PUniq α (PSum EL (sumany_tyl (ltsa κ)) 0%fin w0 (PField PL +[] PHole +[OfTy i32t]))) i32t);
+            (PUniq α (PSum EL tyl 0%fin w0 (PField PL +[] PHole +[OfTy i32t]))) i32t);
             [done|simpl; solve_typing|apply unblock_tctx_nil]. }
         tyseq' (apply (type_fold_vplace_struct_instr _ _ _ vb PL
-            (PUniq α (PSum EL (sumany_tyl (ltsa κ)) 0%fin w0 PHole)) +[i32t; i32t]); simpl;
+            (PUniq α (PSum EL tyl 0%fin w0 PHole)) +[i32t; i32t]); simpl;
           solve_typing).
         tyseq' (apply (type_fold_vplace_sum_deep_instr (EL:=EL) _ _ _ vb (Kb α) tyl 0%fin); simpl;
           solve_typing).
         tyapply typed_body_tctx_incl. { apply tctx_vplace_to_uniq. }
-        ty_jump_ret.
-      - (* Right: end κ, nothing is blocked *)
+        ty_jump_ret. }
+      intros post [? []] mask π Hπ. rewrite /trans_tail /trans_upper /=. intros;
+        first [apply Hπ|destruct xl' as [? []]; simpl; intros; apply Hπ].
+    - (* Right: end κ, nothing is blocked *)
+      tyapply typed_body_impl; last first.
+      { iApply (type_case_vplace_sum_deep _ _ _ _ vb (Kb α) tyl 1%fin _ +[]);
+          [left; apply discr_rest_tagged|simpl; solve_typing|]. cbn [plookup].
         tyapply (type_endlft _ _ _ _ κ). { solve_typing. } { apply unblock_tctx_just. }
         tyseq' (apply (type_fold_vplace_sum_deep_instr (EL:=EL) _ _ _ vb (Kb α) tyl 1%fin); simpl;
           solve_typing).
         tyapply typed_body_tctx_incl. { apply tctx_vplace_to_uniq. }
         ty_jump_ret. }
-    intros post [? []] mask π Hπ. rewrite /trans_tail /trans_upper /=. case_match;
-      inv_fin i; [|intros i; inv_fin i; [|intros i; inv_fin i]]; simpl; intros;
-      first [apply Hπ|destruct xl' as [? []]; simpl; intros; apply Hπ].
+      intros post [? []] mask π Hπ. rewrite /trans_tail /trans_upper /=. intros;
+        first [apply Hπ|destruct xl' as [? []]; simpl; intros; apply Hπ].
   Qed.
 
   (** [k] at two signatures: [Left.0] blocked at [κ], or the payload of [Right] whole; the
@@ -771,21 +723,15 @@ Section sum_any_uniq_p3.
          ret_any]).
     all: try (rewrite /join_skip_case; closed_tac).
     2: { cbn [big_opL cs_L cs_I cs_T cs_tr length]. iSplit; [|iSplit; [|done]].
-      - (* Left: the receipts are held *)
+      - (* Left *)
         iIntros (k v). inv_vec v. rewrite /join_skip_case. pe_simpl_subst. rewrite Hm.
-        tyapply typed_body_impl; last first. {
-        tyseq (apply (type_sum_sumany_vplace_skips_instr _ _ _ vb (Kb α) tyl 0%fin (ltsa κ) 2);
-          [simpl; solve_typing|reflexivity|apply ltsa_wf_to|simpl; lia|
-           apply lty_blk_ok_same; simpl; set_solver]).
-        iApply join_skip_case_type. }
+        tyapply typed_body_impl; last first.
+        { iApply (join_skip_case_type _ _ _ _ _ 0%fin). }
         intros post [] mask π Hπ ?. apply Hπ.
-      - (* Right: the steps pay the receipts, κ is admitted *)
+      - (* Right *)
         iIntros (k v). inv_vec v. rewrite /join_skip_case. pe_simpl_subst. rewrite Hm.
-        tyapply typed_body_impl; last first. {
-        tyseq (apply (type_sum_sumany_vplace_skips_instr _ _ _ vb (Kb α) tyl 1%fin (ltsa κ) 2);
-          [simpl; solve_typing|reflexivity|apply ltsa_wf_to|simpl; lia|
-           apply lty_blk_ok_incl; simpl; constructor; [solve_typing|constructor]]).
-        iApply join_skip_case_type. }
+        tyapply typed_body_impl; last first.
+        { iApply (join_skip_case_type _ _ _ _ _ 1%fin). }
         intros post [] mask π Hπ ?. apply Hπ. }
     iIntros (k). pe_simpl_subst. rewrite Hm.
     iApply (type_case_vplace_deep _ _ _ _ vb (Kb α) tyl +[] _ _ -[_; _]); [simpl; solve_typing|].

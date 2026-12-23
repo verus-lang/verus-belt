@@ -426,8 +426,10 @@ Section edt_ok.
       or with the implied bounds (then the lifetimes of [ty] are alive and [ty_E ty] holds);
       an opened struct is an unfolded struct of places of the fields; an opened enum is a leaf
       of an enum, each variant dropped by its subtree ([ws]: values of the payloads, the
-      defaults of the payload contexts [PSum]); an enum of a known variant is a sum place at
-      the variant ([w]: as [ws]); an opened box is an unfolded box with a sized pointee whose
+      defaults of the payload contexts [PSum]), or a sum place at a variant [i] whose
+      discriminant can be read, of which only the subtree [i] is used ([w]: as [ws]; the code
+      after a join whose signatures fix the variant); an enum of a known variant is a sum
+      place at the variant ([w]: as [ws]); an opened box is an unfolded box with a sized pointee whose
       block has the size of the pointee, freed by a function [fb] of [drop_box_fn_ty]. *)
   Inductive edt_okf (E: elctx) (L: llctx) (Fs: list (val * dflag_id)) :
       ∀ {𝔄}, edt 𝔄 → lty 𝔄 → Prop :=
@@ -447,6 +449,12 @@ Section edt_ok.
   | edt_ok_enum_any {EL 𝔄l} (ts: hlist edt 𝔄l) (lts: hlist lty 𝔄l) (ws: plist (~~) 𝔄l) :
       sumany_discr EL lts → (∀ i, edt_okf E L Fs (ts +!! i) (lts +!! i)) →
       edt_okf E L Fs (EOpenEnum (EL:=EL) ts) (SumAnyLty EL lts)
+  (* An opened enum at a known variant [i]: the switch takes branch [i]; the discriminant can be
+     read from the rest of the bytes of the variant, or with the payload if it owns its bytes. *)
+  | edt_ok_enum_known {EL 𝔄l} (ts: hlist edt 𝔄l) (tyl: typel 𝔄l) (i: fin (length 𝔄l))
+      (w: ~~ (𝔄l !!ₗ i)) (lt: lty (𝔄l !!ₗ i)) :
+      discr_rest EL 𝔄l i ∨ lty_forget lt → edt_okf E L Fs (ts +!! i) lt →
+      edt_okf E L Fs (EOpenEnum (EL:=EL) ts) (SumLty EL tyl i lt)
   | edt_ok_variant {EL 𝔄l} (tyl: typel 𝔄l) (i: fin (length 𝔄l)) (w: ~~ (𝔄l !!ₗ i))
       (t: edt (𝔄l !!ₗ i)) (lt: lty (𝔄l !!ₗ i)) :
       edt_okf E L Fs t lt → edt_okf E L Fs (EVariant (EL:=EL) i t) (SumLty EL tyl i lt)
@@ -901,6 +909,35 @@ Section edrop_typing.
     intros Hs Hun. apply Hπ; [done|]. move: Hun. by rewrite -(edt_unwinds_enum EL).
   Qed.
 
+  (** An opened enum at a known variant [i]: the switch on the variant takes branch [i]
+      ([type_case_vplace_sum_deep]), which drops the payload as an enum of a known variant
+      ([edrop_variant_stmt]). *)
+  Lemma edrop_enum_known_stmt E L {EL 𝔄l} (ts: hlist edt 𝔄l) (tyl: typel 𝔄l) i
+      (w: ~~ (𝔄l !!ₗ i)) (lt: lty (𝔄l !!ₗ i)) :
+    discr_rest EL 𝔄l i ∨ lty_forget lt → edt_okf E L Fs (ts +!! i) lt →
+    edrop_stmt E L (ts +!! i) lt →
+    edrop_stmt E L (EOpenEnum (EL:=EL) ts) (SumLty EL tyl i lt).
+  Proof.
+    intros Hd Hok IH 𝔄r 𝔄l' ℭ ? K ? Hxs n p T Il ϝ' C kn ku trn tru I T' Hp HL HI Hkn Hku HFs.
+    have ? : PctxUExcl K := pctx_xseen_uexcl K Hxs.
+    have ? : PctxMoveNoCell (PLocal n K) by rewrite /PctxMoveNoCell /= Hxs.
+    apply typed_body_oplace_pclosed=> HcK.
+    set r := pctx_place (PLocal n K) (PEVal p).
+    rewrite edrop_enum_eq.
+    tyapply typed_body_impl; last first.
+    { iApply (type_case_vplace_sum_deep E L I C p (PLocal n K) tyl i lt T _
+        (edrop_branches EL 𝔄l r (of_val kn) (of_val <$> ku) 0 ts));
+        [done|done|apply lctx_lft_alive_alft_owned, pctx_owned_path|].
+      rewrite edrop_branches_lookup /=.
+      iApply (edrop_variant_stmt E L tyl i w (ts +!! i) lt Hok IH
+        𝔄r 𝔄l' ℭ _ K _ ltac:(assumption) n p T Il ϝ' C kn ku trn tru); [done|done|done| |done].
+      intros u Hu Hun. apply Hku; [done|].
+      rewrite edt_unwinds_enum. by apply (edts_unwinds_lookup ts i). }
+    intros post [x xl] mask π Hπ. rewrite edt_unwinds_enum in Hπ. simpl in Hπ |- *.
+    intros y. split; [apply Hπ|].
+    intros Hs Hun. apply Hπ; [done|]. by apply (edts_unwinds_lookup ts i).
+  Qed.
+
   (** ** The fields of an opened struct *)
 
   Local Lemma typed_body_expr_eq {𝔄l 𝔅} E L I (C: cctx 𝔅) (T: tctx 𝔄l) e e' tr :
@@ -1140,6 +1177,7 @@ Section edrop_typing.
     - intros. by apply edrop_struct_stmt.
     - intros. by eapply edrop_enum_stmt.
     - intros. by eapply edrop_enum_any_stmt.
+    - intros. by eapply edrop_enum_known_stmt.
     - intros. by apply edrop_variant_stmt.
     - intros 𝔅 ? m fb t lt -> Hfb Hok IH. by apply edrop_box_stmt.
     - intros. by apply edrop_cond_stmt.

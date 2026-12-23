@@ -101,9 +101,7 @@ Section polonius.
         tyapply typed_body_tctx_incl.
         { eapply (tctx_incl_frame_r +[_] +[_]).
           apply (tctx_subtype_val (&uniq{κ} i32t) (&uniq{α} i32t) idₛ).
-          - apply uniq_ty_subtype. { etrans; [apply lctx_lft_incl_intersect;
-              [apply lctx_lft_incl_refl|apply lctx_lft_incl_static]|].
-            apply lctx_lft_incl_external. set_solver. } apply eqtype_refl.
+          - apply uniq_ty_subtype; [solve_typing|apply eqtype_refl].
           - done.
           - done. }
         ty_jump_ret.
@@ -244,10 +242,7 @@ Section polonius.
           tyapply typed_body_tctx_incl.
           { eapply tctx_incl_tail, (tctx_incl_frame_r +[_] +[_]).
             apply (tctx_subtype_val (&uniq{κ} i32t) (&uniq{α} i32t) idₛ).
-            - apply uniq_ty_subtype; [|apply eqtype_refl].
-              etrans; [apply lctx_lft_incl_intersect;
-                [apply lctx_lft_incl_refl|apply lctx_lft_incl_static]|].
-              apply lctx_lft_incl_external. set_solver.
+            - apply uniq_ty_subtype; [solve_typing|apply eqtype_refl].
             - done.
             - done. }
           ty_jump_ret. }
