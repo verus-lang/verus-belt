@@ -10,7 +10,7 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
 | B: the per-type pointer types (`PTRef`, `PTBox`, `PTFnPtr`, `PTVTablePtr`, `PTRaw`), `syn_inhabited`, the erasure in cells and uninitialized memory | done (clean `make -j16`, `vos`, `vok`; see "Checkpoint B", "… second session", "… third session") |
 | C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | done (decisions 7–15; see "Checkpoint C: ninth session" to "… thirteenth session") |
 | D: the checks at `TransmuteOp`, `MemCopy` and `ConstructWideOp pt` | done (see "Checkpoint D: fourteenth session") |
-| closing | not started |
+| closing | done: stage 4 complete (see "Part 4: closing" below) |
 
 ### User decisions (2026-12-21)
 
@@ -108,6 +108,64 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
 15. (2026-12-22, open decision 2 of "Checkpoint C: eleventh session") Option (P1).
    `type_pcell_load_sc_instr` and `type_pcell_mcas_instr` get the premise `lctx_lft_alive E
    L (ty_lft ty)` (printed, approved; they have no uses in the examples).
+
+### Part 4: closing (2026-12-23)
+
+Stage 4 complete. Checks at `242ba92f` plus the closing commit (which changes only the manifest
+and the generated reports): `make -j16 vos`, `make -j16 vok`: clean; every `.vo` rebuilt
+(one target per `make`): clean; no `Admitted`/`admit`; `MINIRUST_SRC=~/minirust make
+interface-axioms` (which also regenerates the reports): no warnings, axioms only
+`functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic` (293
+theorems); `tools/interface/closure_check.py`: 0 missing (after adding `dereferenceable` and
+`mty_nsafe` to the manifest); no private paths. Not merged into `main`.
+
+Printed-statement changes of the whole branch vs `origin/main` (`design_docs/interface.md`,
+compared item by item, locations ignored), each approved or a weakening:
+- Decided design item 1 (2026-12-20; `MPtr (pt : ptr_type)`, wide pointers as pointer
+  values): `Value` (`VWPtr`), `ptr_vmeta`, `mty`, `ptr_type`, `mutability`, `pointee_info`,
+  `pt_kind`, `ls_kind`, `mty_size`, `pt_size`, `mty_align`, `mty_wf`, `mty_wfb`, `val_wf`,
+  `encode_value`, `encode_pval`, `decode_value`, `decode_pval`, `null_niche_wf`, `value_le`,
+  `mty_used`, `mty_pbytes`, `pt_pbytes`, `FValue`, `fv_lift`, `fv_unlift`, `meta_cmp`,
+  `val_cmp`, `un_op_eval` (`ThinPtrOp`/`MetaOp` on `VWPtr`), `vmeta_val`, `val_vmeta`,
+  `ptr_mty`, `ptr_value`, removed `fat_mty`, `vt_fat_mty`; the programs that take the thin
+  pointer or the metadata of a wide pointer with `UnOp ThinPtrOp`/`UnOp MetaOp` instead of
+  `Proj 0`/`Proj 1`, or build wide pointers with `ConstructWideOp` (raw in place programs):
+  `pe_place_a`, `pe_place_p`, `ptr_addr`, `widen`, `sub_ptr`, `px_cnt`, `px_expr`,
+  `slice_elem`, `size_expr`, `align_expr`, `root_size_expr`, `root_align_expr`,
+  `type_slice_len_instr`, `type_slice_len_own_instr`, `type_slice_len_uniq_instr`,
+  `type_delete_own_slice_instr`, `type_rptr_len_instr`, `type_delete_own_tstruct_instr`,
+  `type_transmute_ptr_int_instr`, `type_transmute_int_ptr_instr` (`ptr_mty MKThin` for the
+  old `MPtr`).
+- Decided design item 2 and decisions 1, 10 (the per-type pointer types, `uniq_dropₛ`,
+  `vt_ptrₛ`): `syn_type`, `inh_syn_type`, `proph_interp_of_syn_type`,
+  `abstracted_syn_type`, `indep_interp_of_syn_type`, `ξl`, `syn_abstract`, `vπ`, `syn_val`,
+  `pbrel`, `syn_meta`, `syn_pointee`, `lm_pointee_ls`, `kind_ls`, `at_loc_pt`,
+  `uniq_drop_ty`, `vt_ptr_ty`, `drop_box_fn` (the box loaded at its `PTBox` type).
+- Decided design item 3: `syn_inhabited`. Decisions 6, 7, 8: `pointee_info` (`pi_freeze`),
+  `syn_freeze`, `dereferenceable`, `check_safe_ptr`, `check_ptr`.
+- Decided design item 5 (the checks): `head_step` (`LoadScS`, `LoadNa2S`, `MCasFailS`,
+  `MCasSucS`, `MCasStuckS`, `UnOpS`, `MemCopyNa2S` and their comments), `check_value`,
+  `un_op_check`, `bytes_check`; decision 2: `bin_op` (`ConstructWideOp (pt : ptr_type)`),
+  `bin_op_eval` (`BinOpWide` checks), `syn_ptr_type` and the programs of the unsizing rules
+  (`type_unsize_shr_gen_instr`, `type_unsize_own_gen_instr`, `type_unsize_uniq_gen_instr`,
+  `type_unsize_shr_instr`, `type_unsize_shr_path_instr`, `type_unsize_own_instr`,
+  `type_unsize_own_path_instr`, `type_unsize_uniq_instr`, `type_unsize_rptr_instr`,
+  `type_unsize_dyn_own_instr`, `type_unsize_dyn_shr_instr`, `type_unsize_pcell_own_instr`,
+  `type_unsize_pcell_shr_instr`).
+- Decided design item 6 and decision 5 (erasure in cells): `mty_erase`, `cell_sm`,
+  `cell_meta`, `lm_wfb`, `frepr`.
+- Decisions 9, 13, 14 (the law): `Isoₛ` (`syn_iso_check`, `syn_iso_nsafe`), `ghost_type`
+  (`gt_check`), `fv_agree`, `mty_nsafe`.
+- Decision 4: `drop_spec`, `drop_unwind_spec`, `drop_box_spec`. Decision 11: `gstruct_of`,
+  `gstruct_ty`. Decision 12: `type_load_own_ty_copy_instr`, `type_load_shr_ty_copy_instr`,
+  `type_udrop_move_instr`. Decision 15: `type_pcell_load_sc_instr`, `type_pcell_mcas_instr`.
+- Weakenings (new premises only): `type_transmute_instr` (the values of the target type pass
+  the check in every heap); `type_unsize_shr_gen_instr`, `type_unsize_shr_instr`,
+  `type_unsize_shr_path_instr` (the lifetimes of the result type alive, besides their
+  approved program change).
+
+Open items after stage 4: none on this branch. Queued separately: the split of the ownership
+of a byte into liveness and contents (it would remove the deviations of decisions 6–8).
 
 ### Checkpoint D: fourteenth session (2026-12-23): transmutes, byte copies, wide pointers
 
