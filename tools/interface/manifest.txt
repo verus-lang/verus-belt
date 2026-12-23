@@ -2,12 +2,22 @@
      Markdown-like syntax. The `!` directives (requires, axiom checks) are in setup.txt.
      Syntax: see the docstring of tools/interface/gen_interface.py. Regenerate: `make interface`. -->
 
-<!-- =========================================================================== 1. Language -->
 # Language: memory model and semantics
 
-The language is λRust extended with a MiniRust-style memory model: memory holds abstract
-bytes, typed accesses (`Load`/`Store`/`MemCopy`/`MCAS`) are indexed by a MiniRust type
-`mty` and encode/decode `Value`s, and enums are laid out by a `discr`iminator tree.
+The language λVerus is defined using standard Iris definition machinery.
+Semantics of primitive operations are defined by the `head_step` reduction,
+and more complex operations are written as programs over the core language.
+
+Our definition is based on RustBelt's λRust, which a number of enhancements:
+notably, we use memory based on "abstract bytes" in place of RustBelt's unbounded words, and
+we use encoding and decoding procedures to write and read from memory.
+
+We attempt to reflect the Rust semantics as defined by MiniRust, and many of the definitions
+below link to the relevant MiniRust definition that it's based off of.
+There are a number of deviations, some documented and some not.
+
+Our concurrency model includes two memory orderings: SC (sequentially consistent) and NA (non-atomic).
+We don't model Tree Borrows.
 
 ## Values, bytes and MiniRust types
 
@@ -21,7 +31,7 @@ bytes, typed accesses (`Load`/`Store`/`MemCopy`/`MCAS`) are indexed by a MiniRus
 @minirust mem/interface.md:23
 @print AbstractByte -- a byte in memory: uninitialized, or initialized with an optional provenance fragment
 @minirust mem/interface.md:28
-@print Value -- MiniRust values (the results of typed loads)
+@print Value -- MiniRust values (the results of typed loads). Also used to represent a MiniRust `Place` (via a tuple).
 @minirust lang/values.md:7
 @print ptr_vmeta -- the metadata of a wide pointer value (MiniRust's `PointerMeta`): a length or a thin vtable pointer
 @print IntType -- integer types (size and signedness)
