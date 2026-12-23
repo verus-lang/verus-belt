@@ -307,8 +307,8 @@
 = Language: memory model and semantics
 
 > The language is λRust extended with a MiniRust-style memory model: memory holds abstract
-> bytes, typed accesses (`Load`/`Store`/`MemCopy`/`MCAS`) are indexed by a MiniRust type
-> `mty` and encode/decode `Value`s, and enums are laid out by a `discr`iminator tree.
+> bytes, typed accesses (`Load`/`Store`/`MCAS`) are indexed by a MiniRust type `mty` and
+> encode/decode `Value`s, the untyped byte copy `MemCopy` copies `mty_size m` bytes, and enums are laid out by a `discr`iminator tree.
 
 == Values, bytes and MiniRust types
 
@@ -445,7 +445,7 @@ check read_move -- `!ᵐ{m} e`: move out of a place
 @minirust lang/step/expressions.md:147
 check write -- `e1 <-{m} e2`: write into a place (non-atomic typed `Store`)
 @minirust lang/step/statements.md:32
-check memcpy -- `e1 <-ᵇ{m} e2`: byte copy between places
+check memcpy -- `e1 <-ᵇ{m} e2`: untyped byte copy between places (MIR's `CopyNonOverlapping`; no check of the copied bytes)
 check share -- `&ˢ e`: create a shared reference (a no-op at runtime)
 @minirust lang/step/expressions.md:163
 print skips -- `k` steps before `e` (the steps of the share of a compound place, `lty_num_skips`)
@@ -579,12 +579,11 @@ print check_safe_ptr -- MiniRust's check of a reference or a box: non-null, alig
 @minirust lang/representation.md:505
 print check_ptr -- MiniRust's `check_ptr` at a pointer type (dereferenceability and the size bound only for boxes and shared references to `Freeze` pointees)
 @minirust lang/representation.md:505
-print check_value -- MiniRust's `check_value` of a value decoded at an `mty`, run by the typed loads, the compare-and-exchange, the transmutations (`un_op_check`), the byte copies (`bytes_check`) and the construction of wide pointers (`ConstructWideOp`)
+print check_value -- MiniRust's `check_value` of a value decoded at an `mty`, run by the typed loads, the compare-and-exchange, the transmutations (`un_op_check`) and the construction of wide pointers (`ConstructWideOp`)
 @minirust lang/representation.md:541
 print mty_nsafe -- the number of shared references to `Freeze` pointees in a value of an `mty` (outside indirection): the references whose check reads their referent
 print un_op_check -- the check of the result of a unary operator: a transmutation checks its result at the target type (MiniRust's `transmute`)
 @minirust lang/representation.md:790
-print bytes_check -- the check of the bytes copied by a `MemCopy`: their value, if they decode at the type of the copy
 print ls_inc
 print ls_dec
 print is_reading

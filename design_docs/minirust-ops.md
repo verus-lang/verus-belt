@@ -134,6 +134,24 @@ its specializations with simpler specifications.
 | `PointerWithExposedProvenance` | blocked (limitation, deferred: `design_docs/pointer-addresses.md`, D9): no exposed set in the state; MiniRust's angelic choice of an exposed provenance would need an annotation | — |
 | `GetUnwindPayload` | blocked: unwinding is a jump to the unwind continuation (`design_docs/unwinding.md`), without a payload | — |
 
+### MIR's `CopyNonOverlapping` (`MemCopy`)
+
+`MemCopy o m e1 e2` (`lang.v`, `MemCopyNa1S`, `MemCopyNa2S`; the place copies `memcpy`,
+`type_memcpy_copy_place_instr`, `type_memcpy_move_place_instr`) models MIR's statement
+`StatementKind::Intrinsic(NonDivergingIntrinsic::CopyNonOverlapping)` (Rust's
+`copy_nonoverlapping::<T>(src, dst, 1)`). MiniRust has no equivalent: its MIR translation,
+the minimize tool, rejects the statement
+([`tooling/minimize/src/bb.rs` L130-131 at commit 44fa04ec](https://github.com/minirust/minirust/blob/44fa04ec803065dded1d709fceb9d5a59de2b2ec/tooling/minimize/src/bb.rs#L130-L131): "NonDivergingIntrinsic not
+supported"). The semantics therefore follows the rustc MIR documentation of
+[`NonDivergingIntrinsic::CopyNonOverlapping`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_middle/mir/enum.NonDivergingIntrinsic.html#variant.CopyNonOverlapping): `count * size_of::<T>()` bytes are
+copied from the `src` place to the `dest` place; the documentation leaves open whether the
+copy is typed ("Needs clarification: Is this typed or not, ie is there a typed load and store
+involved?") and tentatively suggests it is not. `MemCopy` is an untyped copy of abstract
+bytes: the `mty_size m` bytes are copied verbatim, with no validity check (no `check_value`,
+no decoding); `m` only gives the size and the alignment. UB (stuck): a source or destination
+not aligned to `mty_align m`, bytes not allocated, a data race (the two-phase non-atomic
+access), and overlapping ranges (the second phase).
+
 ### Operators without a typing rule, and why
 
 Item 23 (branch `ops-typing`, 2026-11-11, see below) added the rules of the operators that
@@ -350,11 +368,11 @@ The fixes of `design_docs/minirust-audit.md` (status: `design_docs/minirust-fixe
   (`VWPtr`), and the typed loads (`LoadScS`, `LoadNa2S`) and the compare-and-exchange
   (`MCasFailS`, `MCasSucS`, `MCasStuckS`) run MiniRust's `check_value` on the loaded value
   in the current heap (`check_value`, `check_ptr`: stuck if the check fails); so do a
-  transmutation (`UnOpS`, `un_op_check`: the result at the target type), a byte copy
-  (`MemCopyNa2S`, `bytes_check`: the value of the copied bytes, if they decode at the type of
-  the copy) and the construction of a wide pointer (`BinOpWide`, at its pointer type); the
-  typing rules discharge it from the law `ty_check` of the loaded, copied or constructed
-  type (`type_transmute_instr` requires a target type whose values pass the check in every
+  transmutation (`UnOpS`, `un_op_check`: the result at the target type) and the
+  construction of a wide pointer (`BinOpWide`, at its pointer type); the byte copy
+  `MemCopy` is untyped and checks nothing (MIR's `CopyNonOverlapping`, see the section
+  above); the typing rules discharge the check from the law `ty_check` of the loaded or
+  constructed type (`type_transmute_instr` requires a target type whose values pass the check in every
   heap; the unsizings of shared references require the lifetimes of the result type to be
   alive). Deviations:
   - the pointer loads inside place programs (`ptr_load_expr`, at the raw pointer type) are
@@ -372,9 +390,5 @@ The fixes of `design_docs/minirust-audit.md` (status: `design_docs/minirust-fixe
     other checks (non-null, aligned, inhabited, vtable) apply. A split of the ownership of a
     byte into liveness and contents (a queued follow-up) would remove this deviation;
   - `lang/lib/spawn.v`: the join loads the result at the erased type (`mty_erase m`), so the
-    result of a thread is not checked at the join;
-  - a byte copy (`MemCopy`, the place copies `type_memcpy_copy_place_instr`,
-    `type_memcpy_move_place_instr`) copies the bytes verbatim and checks their value only if
-    they decode at the type of the copy (`bytes_check`); MiniRust's typed copy (a load and a
-    store) is also UB if they do not decode.
+    result of a thread is not checked at the join.
 - The wrapping of `OffsetOp` (B4) is a documented deviation (row `PtrOffset`).

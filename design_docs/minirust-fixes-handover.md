@@ -211,6 +211,9 @@ Done:
 - Choice (no decision needed, documented in `minirust-ops.md`): `bytes_check` checks the
   copied bytes only if they decode at the type of the copy; the copy stays a verbatim byte
   copy (no new UB for bytes that do not decode, unlike MiniRust's typed copy).
+  Superseded (user decision 2026-12-23, branch `memcpy-untyped`): `MemCopy` models MIR's
+  `CopyNonOverlapping` as an untyped copy of abstract bytes; `bytes_check`, its closures and
+  the `_chk` copy lemmas are removed (`minirust-ops.md`, section on `CopyNonOverlapping`).
 - Docs: `minirust-ops.md` (the `ConstructWidePointer` and `Transmute` rows, the B1 (a) text
   and the byte-copy deviation; the old trait-object deviation (4) is removed); the manifest
   (the "Value variables" note, `un_op_check`, `bytes_check`, `syn_ptr_type`, the comment of

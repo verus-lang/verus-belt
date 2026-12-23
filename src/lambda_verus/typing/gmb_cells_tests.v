@@ -235,8 +235,7 @@ Section gmb_cells_tests.
     iDestruct (gcont_pair_cells with "C0 C1") as "C".
     wp_bind (MemCopy _ _ _ _).
     iApply (wp_gcont_memcopy _ _ _ pair_mty with "[$GC $Lc $C $Hl']");
-      [set_solver|apply pair_mty_wf|done|done|done| |].
-    { intros σ v. rewrite -(_ : mty_erase pair_mty = pair_mty); [apply check_value_erase|done]. }
+      [set_solver|apply pair_mty_wf|done|done|done|].
     iIntros "!>" (bs) "(Hl & _ & C)". wp_seq.
     iDestruct (gcont_pair_cells_inv with "C") as "[C0 C1]".
     iMod (gcell_destroy _ _ (MInt i32) with "Hreg0 GI0 C0 B0") as "C0"; [done|].
@@ -396,7 +395,7 @@ Section gmb_cells_tests.
     iDestruct (gcont_cell _ (MInt i32) with "Hreg A Hw") as "C".
     wp_bind (MemCopy _ _ _ _).
     iApply (wp_gcont_memcopy _ _ _ (MInt i32) with "[$GC $Lc2 $C $Hl']");
-      [set_solver|apply MInt_wf|done|done|done|done|].
+      [set_solver|apply MInt_wf|done|done|done|].
     iIntros "!>" (bs1) "(Hl & _ & C)". wp_seq.
     iMod (gcell_destroy _ _ (MInt i32) with "Hreg GI C B") as "C"; [done|].
     iDestruct (gcont_lift_bytes _ _ (VInt 7) with "C") as (bs2) "[Hl' %Hd2]".

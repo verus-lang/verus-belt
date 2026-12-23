@@ -118,8 +118,7 @@ Section tests.
     remember (encode_value pair_mty (VTuple [VInt 7; VPtr l'])) as enc eqn:Henc.
     wp_bind (Store _ _ _ _). iApply (wp_store_na with "Hl1"); [done..|].
     iIntros "!> Hl1". rewrite -Henc. wp_seq.
-    wp_bind (MemCopy _ _ _ _). iApply (wp_memcopy with "[$Hl2 $Hl1]"); [done..| |].
-    { intros σ v Hv. rewrite Hdec in Hv. simplify_eq. simpl. repeat split. }
+    wp_bind (MemCopy _ _ _ _). iApply (wp_memcopy with "[$Hl2 $Hl1]"); [done..|].
     iIntros "!> [Hl2 Hl1]". wp_seq.
     iApply (wp_load_na with "Hl2"); [done|done|intros σ; simpl; repeat split|].
     iIntros "!> Hl2". iApply "HΦ". iFrame.
