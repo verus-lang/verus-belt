@@ -122,7 +122,7 @@ Section tstruct_own.
     wp_bind (UnOp MetaOp _).
     eapply (tac_wp_pure []); [apply pure_meta_len|done|tc_solve|].
     simpl. iApply wp_value. wp_bind (UnOp _ _).
-    eapply (tac_wp_pure []); [apply pure_un_op, (tstruct_size_of_eval H tyl ty)|done|tc_solve|].
+    eapply (tac_wp_pure []); [apply pure_un_op; [apply (tstruct_size_of_eval H tyl ty)|done]|done|tc_solve|].
     simpl. iApply wp_value.
     wp_bind p. iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->".
     wp_bind (UnOp ThinPtrOp _).

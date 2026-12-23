@@ -47,11 +47,12 @@ Open Scope loc_scope.
     - [AlignedOp]: whether the address of a pointer is a multiple of an integer, MiniRust's
       [Align::is_aligned] of the address, which [eval_place] of [Deref] uses internally for
       the [aligned] flag of a place; it is not a MiniRust operator;
-    - [ConstructWideOp]: [ConstructWidePointer], the wide pointer of a thin pointer and a
-      metadata value (a [usize] length or a vtable pointer, [val_vmeta]); the pointer type is
-      not an argument (the metadata kind is that of the value), and the result is not checked
-      ([check_value]): the typing rules establish its validity. The place programs use it
-      for the pointers of the places with metadata ([place_expr.v]). *)
+    - [ConstructWideOp pt]: [ConstructWidePointer(pt)], the wide pointer of the pointer type
+      [pt] of a thin pointer and a metadata value (a [usize] length or a vtable pointer,
+      [val_vmeta]; the metadata kind is that of the value); it reads the state: the result
+      must pass the check of [MPtr pt] ([check_value]). The place programs use it at raw
+      pointer types (not checked) for the pointers of the places with metadata
+      ([place_expr.v]). *)
 Inductive bin_op : Set :=
 | MultOp | LtOp | LeOp | GtOp | GeOp | EqOp | NeOp | CmpOp | OffsetOp
 | IntOp (op : int_bin_op) (it : IntType)
@@ -59,7 +60,7 @@ Inductive bin_op : Set :=
 | OffsetInbOp
 | OffsetFromOp (inb nonneg : bool)
 | AlignedOp
-| ConstructWideOp.
+| ConstructWideOp (pt : ptr_type).
 Inductive order : Set :=
 | ScOrd | Na1Ord | Na2Ord.
 
@@ -592,6 +593,17 @@ Proof.
     simpl in *. by rewrite Hf IHv.
 Qed.
 
+(** The check of the result [v] of a unary operator [op] in the state [σ]: a transmutation
+    to [m2] checks its result at [m2] (MiniRust's [transmute] runs [check_value]); the other
+    unary operators need no check. *)
+Definition un_op_check (σ : state) (op : un_op) (v : Value) : Prop :=
+  match op with TransmuteOp _ m2 => check_value σ m2 v | _ => True end.
+
+(** The check of the bytes [bs] copied at [m] by a [MemCopy] (MiniRust's typed copy): if they
+    decode at [m], their value passes [check_value]. *)
+Definition bytes_check (σ : state) (m : mty) (bs : list abyte) : Prop :=
+  ∀ v, decode_value m bs = Some v → check_value σ m v.
+
 (** The divisibility of integers is decidable ([AlignedOp]). *)
 Global Instance Z_divide_dec : RelDecision Z.divide := Znumtheory.Zdivide_dec.
 
@@ -623,9 +635,9 @@ Inductive bin_op_eval (σ : state) : bin_op → Value → Value → Value → Pr
     bin_op_eval σ (OffsetFromOp inb nonneg) (VPtr l1) (VPtr l2) (VInt (ptr_distance inb l1 l2))
 | BinOpAligned l a :
     bin_op_eval σ AlignedOp (VPtr l) (VInt a) (VBool (bool_decide (a | l.2)%Z))
-| BinOpWide l m vm :
-    val_vmeta m = Some vm →
-    bin_op_eval σ ConstructWideOp (VPtr l) m (VWPtr l vm).
+| BinOpWide pt l m vm :
+    val_vmeta m = Some vm → check_value σ (MPtr pt) (VWPtr l vm) →
+    bin_op_eval σ (ConstructWideOp pt) (VPtr l) m (VWPtr l vm).
 
 (** The unit value: the result of the instructions without a result. *)
 Notation unitV := (VTuple []) (only parsing).
@@ -788,7 +800,8 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
 (** [MemCopy Na1Ord m l1 l2] copies the [mty_size m] bytes at [l2] to [l1], verbatim
     (Rust's [copy_nonoverlapping::<T>(l2, l1, 1)]: both locations aligned to
     [mty_align m]). It is non-atomic: it reads [l2] and writes [l1] in two phases.
-    Overlapping ranges get stuck in the second phase. *)
+    Overlapping ranges get stuck in the second phase. The second phase checks the copied
+    bytes at [m] in the current heap ([bytes_check]); it is stuck if the check fails. *)
 | MemCopyNa1S l1 l2 m bs1 bs2 σ :
     loc_aligned l1 (mty_align m) → loc_aligned l2 (mty_align m) →
     mem_range (.= RSt 0) σ.(st_mem) l1 bs1 → length bs1 = mty_size m →
@@ -803,6 +816,7 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
     loc_aligned l1 (mty_align m) → loc_aligned l2 (mty_align m) →
     mem_range (.= WSt) σ.(st_mem) l1 bs1 → length bs1 = mty_size m →
     mem_range is_reading_S σ.(st_mem) l2 bs2 → length bs2 = mty_size m →
+    bytes_check σ m bs2 →
     head_step (MemCopy Na2Ord m (MLit $ VPtr l1) (MLit $ VPtr l2)) σ
               []
               (MLit unitV)
@@ -816,7 +830,7 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
     head_step (GetDiscr (MEnum vars d sz al) (MLit $ VPtr l)) σ [] (discr_expr d l) σ []
 (** MiniRust's unary operators ([un_op_eval] of [minirust_ops.v]) *)
 | UnOpS op v v' σ :
-    un_op_eval op v = Some v' →
+    un_op_eval op v = Some v' → un_op_check σ op v' →
     head_step (UnOp op (MLit v)) σ [] (MLit v') σ []
 (** MiniRust layer: values *)
 | MkTupleS el vs σ :
@@ -1292,27 +1306,6 @@ Lemma subst'_is_closed X b es e :
   is_closed X es → is_closed (b:b:X) e → is_closed X (subst' b es e).
 Proof. destruct b; first done. apply subst_is_closed. Qed.
 
-(* Operations on values *)
-Lemma bin_op_eval_state σ1 σ2 op l1 l2 l' :
-  (∀ l, σ1.(st_mem) !! l = None ↔ σ2.(st_mem) !! l = None) →
-  bin_op_eval σ1 op l1 l2 l' → bin_op_eval σ2 op l1 l2 l'.
-Proof.
-  intros Heq. have Ha : ∀ l, loc_alive σ1 l → loc_alive σ2 l.
-  { intros l. rewrite /loc_alive. destruct (σ1.(st_mem) !! l) eqn:H1, (σ2.(st_mem) !! l) eqn:H2; try done.
-    intros _. apply Heq in H2. congruence. }
-  destruct 1.
-  - by constructor.
-  - by constructor.
-  - by constructor.
-  - by econstructor.
-  - by constructor.
-  - constructor. by eapply signed_deref_impl.
-  - constructor; [|done]. intros Hi.
-    match goal with H : _ = true → _ ∧ _ |- _ => destruct (H Hi) as (?&?&?) end.
-    split_and!; eauto using signed_deref_impl.
-  - by constructor.
-  - by constructor.
-Qed.
 
 (* Misc *)
 Lemma stuck_not_head_step σ e' κ σ' ef :

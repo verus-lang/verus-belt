@@ -85,7 +85,7 @@ Section tstruct_example.
   (the pair is returned as two values)
   *)
   Definition get : expr := (
-    let: "s" := BinOp ConstructWideOp "a" (MLit (VInt 3)) in                (* a as &S *)
+    let: "s" := BinOp (ConstructWideOp (syn_ptr_type (at_locₛ Sₛ))) "a" (MLit (VInt 3)) in  (* a as &S *)
     let: "n" := !ᶜ{MInt usize} (pe_addr (len_pl "s")) in  (* s.len *)
     let: "v" := !ᶜ{MInt i32} (pe_addr (elem_pl "s" (ConstLength 1))) in  (* s.data[1] *)
     jump: "return" ["n"; "v"])%E.
@@ -104,7 +104,7 @@ Section tstruct_example.
     rewrite /get. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* a as &S *)
-      tylet (apply (type_unsize_shr_gen_instr α S3_ty S_ty 3 tstruct_of_inst)).
+      tylet (apply (type_unsize_shr_gen_instr α S3_ty S_ty 3 tstruct_of_inst); solve_typing).
       iIntros (vs). pe_simpl_subst.
       (* s as the view of a struct place *)
       tyapply typed_body_tctx_incl.
@@ -170,7 +170,7 @@ Section tstruct_example.
   (for [i < 3]; the box is returned)
   *)
   Definition bx : expr := (
-    let: "s" := BinOp ConstructWideOp "b" (MLit (VInt 3)) in                (* b as Box<S> *)
+    let: "s" := BinOp (ConstructWideOp (syn_ptr_type (boxₛ Sₛ))) "b" (MLit (VInt 3)) in  (* b as Box<S> *)
     let: "n" := !ᶜ{MInt usize} (pe_addr (len_pl "s")) in   (* s.len *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;             (* data split at i and 1 *)
     let: "seven" := MLit (VInt 7) in

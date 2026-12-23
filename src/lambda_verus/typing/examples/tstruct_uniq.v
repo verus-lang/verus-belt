@@ -82,7 +82,7 @@ Section tstruct_uniq_example.
   ```
   *)
   Definition len_elem : expr := (
-    let: "s" := BinOp ConstructWideOp "a" (MLit (VInt 3)) in                (* a as &mut S *)
+    let: "s" := BinOp (ConstructWideOp (syn_ptr_type (uniq_borₛ Sₛ))) "a" (MLit (VInt 3)) in  (* a as &mut S *)
     Skip;; Seq Skip Skip;; Seq Skip Skip;;                      (* s as a place *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;             (* data split at i and 1 *)
     let: "n" := !ᶜ{MInt usize} (pe_addr (len_pl "s")) in
@@ -217,7 +217,7 @@ Section tstruct_uniq_example.
   ```
   *)
   Definition set_give : expr := (
-    let: "s" := BinOp ConstructWideOp "a" (MLit (VInt 3)) in                (* a as &mut S *)
+    let: "s" := BinOp (ConstructWideOp (syn_ptr_type (uniq_borₛ Sₛ))) "a" (MLit (VInt 3)) in  (* a as &mut S *)
     Skip;; Seq Skip Skip;; Seq Skip Skip;;                      (* s as a place *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;             (* data split at i and 1 *)
     pe_addr (elem_pl "s" (VariableLength "i")) <-{MInt i32} "v";;
@@ -305,7 +305,7 @@ Section tstruct_uniq_example.
   ```
   *)
   Definition set_len_give : expr := (
-    let: "s" := BinOp ConstructWideOp "a" (MLit (VInt 3)) in                (* a as &mut S *)
+    let: "s" := BinOp (ConstructWideOp (syn_ptr_type (uniq_borₛ Sₛ))) "a" (MLit (VInt 3)) in  (* a as &mut S *)
     Skip;; Seq Skip Skip;;                                      (* s as a place, its fields *)
     pe_addr (len_pl "s") <-{MInt usize} "m";;
     (Skip;; #☠);;                                               (* s given up *)

@@ -72,7 +72,7 @@ Section rptr_rules.
       (in the range of [usize]). *)
   Lemma type_unsize_rptr_instr (n: nat) p E L I :
     int_in_range usize (Z.of_nat n) →
-    typed_instr E L I +[p ◁ᵥ ptr_ty] (BinOp ConstructWideOp p (MLit (VInt (Z.of_nat n))))
+    typed_instr E L I +[p ◁ᵥ ptr_ty] (BinOp (ConstructWideOp (PTRaw MKLen)) p (MLit (VInt (Z.of_nat n))))
       (λ v, +[v ◁ᵥ rptr_ty MKLen]) (λ post '-[l], post -[(l, PMLen n)]).
   Proof.
     intros Hn. iIntros (tid post mask iκs [l []]) "_ _ _ _ _ _ $ $ [p _] Obs".

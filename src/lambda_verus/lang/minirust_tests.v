@@ -118,7 +118,8 @@ Section tests.
     remember (encode_value pair_mty (VTuple [VInt 7; VPtr l'])) as enc eqn:Henc.
     wp_bind (Store _ _ _ _). iApply (wp_store_na with "Hl1"); [done..|].
     iIntros "!> Hl1". rewrite -Henc. wp_seq.
-    wp_bind (MemCopy _ _ _ _). iApply (wp_memcopy with "[$Hl2 $Hl1]"); [done..|].
+    wp_bind (MemCopy _ _ _ _). iApply (wp_memcopy with "[$Hl2 $Hl1]"); [done..| |].
+    { intros σ v Hv. rewrite Hdec in Hv. simplify_eq. simpl. repeat split. }
     iIntros "!> [Hl2 Hl1]". wp_seq.
     iApply (wp_load_na with "Hl2"); [done|done|intros σ; simpl; repeat split|].
     iIntros "!> Hl2". iApply "HΦ". iFrame.
@@ -516,7 +517,7 @@ Section no_prov_tests.
       { rewrite /int_modulus. rewrite -{1}(Z.pow_1_r 256). apply Z.pow_le_mono_r; [lia|].
         have := PTR_SIZE_pos. simpl. lia. }
       rewrite /int_in_range /=. lia. }
-    iStartProof. eapply (tac_wp_pure []); [apply pure_un_op; rewrite /= decide_True; [by rewrite /decode_pval /= Hd|split; [done|exact Hw]]|done|tc_solve|].
+    iStartProof. eapply (tac_wp_pure []); [apply pure_un_op; [rewrite /= decide_True; [by rewrite /decode_pval /= Hd|split; [done|exact Hw]]|done]|done|tc_solve|].
     simpl. iApply wp_value. done.
   Qed.
 End no_prov_tests.

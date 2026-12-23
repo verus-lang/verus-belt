@@ -192,8 +192,8 @@ Section dyn_examples.
       let: "fl" := len_area_f in
       let: "pl" := &ᶠ "fl" in
       let: "vl" := VtAlloc (ty_bsize u32t) (ty_align u32t) (MkTuple ["pl"]) in
-      let: "dx" := BinOp ConstructWideOp "x" "vs" in
-      let: "dy" := BinOp ConstructWideOp "y" "vl" in
+      let: "dx" := BinOp (ConstructWideOp (syn_ptr_type (at_locₛ (dynₛ u32ₛ)))) "x" "vs" in
+      let: "dy" := BinOp (ConstructWideOp (syn_ptr_type (at_locₛ (dynₛ u32ₛ)))) "y" "vl" in
       let: "t" := total_f in
       letcall: "r" := "t" ["dx"; "dy"] in
       return: ["r"].
@@ -262,7 +262,7 @@ Section dyn_examples.
       let: "fs" := sq_area_f in
       let: "ps" := &ᶠ "fs" in
       let: "vs" := VtAlloc (ty_bsize u32t) (ty_align u32t) (MkTuple ["ps"]) in
-      let: "d" := BinOp ConstructWideOp "b" "vs" in
+      let: "d" := BinOp (ConstructWideOp (syn_ptr_type (boxₛ (dynₛ u32ₛ)))) "b" "vs" in
       delete [UnOp (SizeOfOp LSDyn) (UnOp MetaOp "d"); UnOp (AlignOfOp LSDyn) (UnOp MetaOp "d");
         UnOp ThinPtrOp "d"];;
       let: "r" := MkTuple [] in
@@ -572,7 +572,7 @@ Section dyn_examples.
       let: "fs" := sq_scale_f in
       let: "ps" := &ᶠ "fs" in
       let: "vs" := VtAlloc (ty_bsize u32t) (ty_align u32t) (MkTuple ["ps"]) in
-      let: "d" := BinOp ConstructWideOp "b" "vs" in
+      let: "d" := BinOp (ConstructWideOp (syn_ptr_type (boxₛ (dynₛ pairₛ)))) "b" "vs" in
       Newlft;;
       let: "s" := &ᵘ (pe_ptr ((PEVal "d") .*{dynₛ pairₛ})) in
       let: "three" := MLit (VInt 3) in

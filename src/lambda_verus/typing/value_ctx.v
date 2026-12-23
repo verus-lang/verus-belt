@@ -157,6 +157,26 @@ Section value_plain.
     rewrite (Hl v0 eq_refl) /syn_cfbytes Hfv -ty_mty_eq fv_fbytes_lift fb_mix_plain //.
   Qed.
 
+  (** [ConstructWidePointer] of the value [VWPtr l vm] of [x] at a type [ty] of pointer type
+      [pt]: its check is given by the law of [ty] ([ty_check_upd_val]), from a guard of the
+      lifetimes of [ty] (if the check needs one), [£ (S g)] and the ownership, which it gives
+      back. *)
+  Lemma wp_construct_wide_ty {𝔄} (ty: type 𝔄) pt E x d g tid G l mv vm :
+    ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E → ty_mty ty = MPtr pt →
+    ty.(ty_val) x = Some (VWPtr l vm) → val_vmeta mv = Some vm →
+    llft_ctx -∗ (⌜mty_nsafe (ty_mty ty) ≠ 0⌝ → G &&{↑NllftG}&&> @[ty_lft ty]) -∗ G -∗
+    £ (S g) -∗ ty.(ty_gho_own) x d g tid -∗
+    WP BinOp (ConstructWideOp pt) (MLit (VPtr l)) (MLit mv) @ E
+      {{ v, ⌜v = MLitV (VWPtr l vm)⌝ ∗ G ∗ ty.(ty_gho_own) x d g tid }}.
+  Proof.
+    iIntros (HE Hpt Hv Hm) "#LFT Gκ G £ Own".
+    iDestruct (ty_check_upd_val ty E x d g tid G (VWPtr l vm) with "LFT Gκ G £ Own") as "Chk";
+      [done|done|].
+    iEval (rewrite Hpt) in "Chk".
+    iApply (wp_construct_wide_chk _ _ _ _ _ True%I with "[$Chk]"); [done|].
+    iIntros "!> [G Own]". by iFrame.
+  Qed.
+
 End value_plain.
 
 (** * Values with cells built from parts

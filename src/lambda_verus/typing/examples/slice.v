@@ -52,7 +52,7 @@ Section slice_example.
   (the pair is returned as two values)
   *)
   Definition second : expr := (
-    let: "s" := BinOp ConstructWideOp "a" (MLit (VInt 3)) in                (* a as &[i32] *)
+    let: "s" := BinOp (ConstructWideOp (syn_ptr_type (at_locₛ (sliceₛ (intₛ i32))))) "a" (MLit (VInt 3)) in  (* a as &[i32] *)
     let: "n" := UnOp MetaOp "s" in                                    (* s.len() *)
     let: "i" := MLit (VInt 1) in
     let: "e" := slice_elem "s" "i" (syn_bsize (intₛ i32)) in     (* &s[1] *)
@@ -74,7 +74,7 @@ Section slice_example.
     rewrite /second /slice_elem. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* a as &[i32] *)
-      tylet (apply (type_unsize_shr_instr α 3 i32t)).
+      tylet (apply (type_unsize_shr_instr α 3 i32t); solve_typing).
       iIntros (s). pe_simpl_subst.
       (* s.len() *)
       tylet (apply (type_slice_len_instr α i32t)).
@@ -122,7 +122,7 @@ Section slice_example.
   ```
   *)
   Definition second_box : expr := (
-    let: "s" := BinOp ConstructWideOp "b" (MLit (VInt 3)) in                (* b as Box<[i32]> *)
+    let: "s" := BinOp (ConstructWideOp (syn_ptr_type (boxₛ (sliceₛ (intₛ i32))))) "b" (MLit (VInt 3)) in  (* b as Box<[i32]> *)
     let: "n" := UnOp MetaOp "s" in                                    (* s.len() *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;              (* s as a place; s[1] *)
     let: "v" := !ᶜ{MInt i32} (pe_addr (elem1 "s")) in        (* s[1] *)
@@ -200,7 +200,7 @@ Section slice_example.
   ```
   *)
   Definition raw_len : expr := (
-    let: "s" := BinOp ConstructWideOp "b" (MLit (VInt 3)) in                (* b as Box<[i32]> *)
+    let: "s" := BinOp (ConstructWideOp (syn_ptr_type (boxₛ (sliceₛ (intₛ i32))))) "b" (MLit (VInt 3)) in  (* b as Box<[i32]> *)
     let: "perm" := GhostOp in                                    (* "s" is now the raw pointer *)
     let: "n" := UnOp MetaOp "s" in                                    (* p.len() *)
     let: "t" := PPtr2Own ["s"; "perm"] in                        (* back to a box *)
@@ -255,7 +255,7 @@ Section slice_example.
   ```
   *)
   Definition elem_mut : expr := (
-    let: "s" := BinOp ConstructWideOp "a" (MLit (VInt 3)) in                (* a as &mut [i32] *)
+    let: "s" := BinOp (ConstructWideOp (syn_ptr_type (uniq_borₛ (sliceₛ (intₛ i32))))) "a" (MLit (VInt 3)) in  (* a as &mut [i32] *)
     let: "n" := UnOp MetaOp "s" in                                    (* s.len() *)
     Skip;; Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;       (* s as a place; s[i] *)
     let: "e" := &ᵘ (pe_ptr (elem "s" "i")) in               (* &mut s[i] *)
@@ -475,7 +475,7 @@ Section slice_example.
   (a thin [PPtr] is a thin raw pointer [rptr_ty MKThin], and back)
   *)
   Definition thin_to_fat : expr := (
-    let: "q" := BinOp ConstructWideOp "p" (MLit (VInt 3)) in                (* p as *const [i32] *)
+    let: "q" := BinOp (ConstructWideOp (PTRaw MKLen)) "p" (MLit (VInt 3)) in         (* p as *const [i32] *)
     jump: "return" ["q"])%E.
 
   Definition ret_r : predl_trans' [rptrₛ MKLen] (Π! [rptrₛ MKLen]) := λ post '-[q], post -[q].

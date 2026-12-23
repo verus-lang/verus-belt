@@ -34,6 +34,7 @@ Global Opaque iris_invGS.
 
 Ltac inv_bin_op_eval :=
   repeat match goal with
+  | H : bin_op_eval _ (ConstructWideOp _) _ _ _ |- _ => inversion H; clear H; simplify_eq/=
   | H : bin_op_eval _ ?c _ _ _ |- _ => is_constructor c; inversion H; clear H; simplify_eq/=
   end.
 
@@ -415,12 +416,15 @@ Proof.
     done.
 Qed.
 
-(** MiniRust's unary operators ([UnOp]), when they are not UB. *)
+(** MiniRust's unary operators ([UnOp]), when they are not UB, and their result passes the
+    check in every state (e.g. any operator but a transmutation, or a transmutation to a type
+    without safe pointers). *)
 Lemma pure_un_op op v v' :
-  un_op_eval op v = Some v' → PureExec True 1 (UnOp op (MLit v)) (MLit v').
+  un_op_eval op v = Some v' → (∀ σ, un_op_check σ op v') →
+  PureExec True 1 (UnOp op (MLit v)) (MLit v').
 Proof.
-  intros Hv _. apply nsteps_once, pure_base_step_pure_step. constructor.
-  - intros σ. do 3 eexists. by econstructor.
+  intros Hv Hc _. apply nsteps_once, pure_base_step_pure_step. constructor.
+  - intros σ. do 3 eexists. econstructor; [done|apply Hc].
   - intros σ κ e' σ' efs Hstep. inv_head_step; [done|].
     match goal with H : vt_op_eval _ _ _ = Some _ |- _ => apply vt_op_eval_un_op in H end.
     by simplify_eq.
@@ -490,13 +494,24 @@ Proof.
   cbn [val_cmp meta_cmp]. rewrite addr_cmp_valid //=. by destruct (l1.2 ?= l2.2).
 Qed.
 
-Global Instance pure_wide_len l n :
-  PureExec True 1 (BinOp ConstructWideOp (MLit (VPtr l)) (MLit (VInt n))) (MLit (VWPtr l (VMLen n))).
-Proof. solve_pure_exec. Qed.
+(** The wide pointers at a raw pointer type (not checked). *)
+Global Instance pure_wide_len k l n :
+  PureExec True 1 (BinOp (ConstructWideOp (PTRaw k)) (MLit (VPtr l)) (MLit (VInt n)))
+    (MLit (VWPtr l (VMLen n))).
+Proof.
+  intros _. apply nsteps_once, pure_base_step_pure_step. constructor.
+  - intros σ. do 3 eexists. econstructor. by econstructor.
+  - solve_exec_puredet.
+Qed.
 
-Global Instance pure_wide_vt l vt :
-  PureExec True 1 (BinOp ConstructWideOp (MLit (VPtr l)) (MLit (VPtr vt))) (MLit (VWPtr l (VMVt vt))).
-Proof. solve_pure_exec. Qed.
+Global Instance pure_wide_vt k l vt :
+  PureExec True 1 (BinOp (ConstructWideOp (PTRaw k)) (MLit (VPtr l)) (MLit (VPtr vt)))
+    (MLit (VWPtr l (VMVt vt))).
+Proof.
+  intros _. apply nsteps_once, pure_base_step_pure_step. constructor.
+  - intros σ. do 3 eexists. econstructor. by econstructor.
+  - solve_exec_puredet.
+Qed.
 
 (** The address and the metadata of a pointer ([GetThinPointer], [GetMetadata]). *)
 Global Instance pure_thin_ptr l : PureExec True 1 (UnOp ThinPtrOp (MLit (VPtr l))) (MLit (VPtr l)).
@@ -981,6 +996,38 @@ Definition check_upd (E : coPset) (m : mty) (v : Value) (P Q : iProp Σ) : iProp
 Lemma check_upd_pure E m v P : (∀ σ, check_value σ m v) → ⊢ check_upd E m v P P.
 Proof. iIntros (Hc σ) "P σ !>". iSplit; [iPureIntro; apply Hc|]. iFrame. Qed.
 
+(** The same for the bytes [bs] copied at [m] by a [MemCopy] ([bytes_check]). *)
+Definition bytes_check_upd (E : coPset) (m : mty) (bs : list abyte) (P Q : iProp Σ) : iProp Σ :=
+  ∀ σ, P -∗ heap_ctx σ ={E}=∗ ⌜bytes_check σ m bs⌝ ∗ heap_ctx σ ∗ Q.
+
+Lemma bytes_check_upd_pure E m bs P : (∀ σ, bytes_check σ m bs) → ⊢ bytes_check_upd E m bs P P.
+Proof. iIntros (Hc σ) "P σ !>". iSplit; [iPureIntro; apply Hc|]. iFrame. Qed.
+
+(** The bytes of a value: the check of the value. *)
+Lemma bytes_check_upd_of E m bs v P Q :
+  decode_value m bs = Some v → check_upd E m v P Q -∗ bytes_check_upd E m bs P Q.
+Proof.
+  iIntros (Hd) "Chk". iIntros (σ) "P σ". iMod ("Chk" with "P σ") as "(%Hc & $ & $)".
+  iPureIntro. intros w Hw. by rewrite Hd in Hw; simplify_eq.
+Qed.
+
+(** [ConstructWidePointer(pt)]: the check of the wide pointer at [MPtr pt] is given by the
+    closure [check_upd]. *)
+Lemma wp_construct_wide_chk E pt l mv vm P Q :
+  val_vmeta mv = Some vm →
+  {{{ P ∗ check_upd E (MPtr pt) (VWPtr l vm) P Q }}}
+    BinOp (ConstructWideOp pt) (MLit (VPtr l)) (MLit mv) @ E
+  {{{ RET MLitV (VWPtr l vm); Q }}}.
+Proof.
+  iIntros (Hm Φ) "(P & Chk) HΦ". iApply wp_lift_atomic_base_step_no_fork; auto.
+  iIntros (σ1 stepcnt κ κs n') "[Hσ Ht]".
+  iMod ("Chk" with "P Hσ") as "(%Hc & Hσ & Q)". iModIntro. iSplit.
+  { iPureIntro. do 4 eexists. econstructor. by econstructor. }
+  iNext; iIntros (v2 σ2 efs Hstep); inv_head_step.
+  iMod (time_interp_step with "Ht") as "$". iFrame "Hσ". iIntros "credit".
+  inv_bin_op_eval. iModIntro. iSplit; [done|]. by iApply "HΦ".
+Qed.
+
 Lemma wp_load_sc_chk E l m bs v P Q :
   loc_aligned l (mty_align m) → decode_value m bs = Some v →
   {{{ ▷ l ↦b bs ∗ P ∗ check_upd E m v P Q }}} Load ScOrd m (MLit $ VPtr l) @ E
@@ -1120,14 +1167,16 @@ Proof.
 Qed.
 
 (** ** Byte-level copy *)
-Lemma wp_memcopy E l1 l2 bs1 bs2 (m : mty) :
+(** The check of the copied bytes is given by the closure [bytes_check_upd] (run in the heap of
+    the second step). *)
+Lemma wp_memcopy_chk E l1 l2 bs1 bs2 (m : mty) P Q :
   ↑naN ⊆ E → loc_aligned l1 (mty_align m) → loc_aligned l2 (mty_align m) →
   length bs1 = mty_size m → length bs2 = mty_size m →
-  {{{ ▷ l1 ↦b bs1 ∗ ▷ l2 ↦b bs2 }}}
+  {{{ ▷ l1 ↦b bs1 ∗ ▷ l2 ↦b bs2 ∗ P ∗ bytes_check_upd E m bs2 P Q }}}
     MemCopy Na1Ord m (MLit $ VPtr l1) (MLit $ VPtr l2) @ E
-  {{{ RET MLitV unitV; l1 ↦b bs2 ∗ l2 ↦b bs2 }}}.
+  {{{ RET MLitV unitV; l1 ↦b bs2 ∗ l2 ↦b bs2 ∗ Q }}}.
 Proof.
-  iIntros (? Hal1 Hal2 Hlen1 Hlen2 Φ) "[>Hbs1 >Hbs2] HΦ".
+  iIntros (? Hal1 Hal2 Hlen1 Hlen2 Φ) "(>Hbs1 & >Hbs2 & P & Chk) HΦ".
   iApply wp_lift_base_step; auto.
   iIntros (σ1 stepcnt κ κs n') "[Hσ Ht]". heap_split.
   iEval (rewrite heap_mapsto_bytes_stw) in "Hbs1".
@@ -1141,12 +1190,13 @@ Proof.
   { iPureIntro. eexists _, _, _, _. eapply MemCopyNa1S; eauto. }
   iNext; iIntros (e2 σ2 efs Hstep); inv_head_step. iMod "Hclose" as "_".
   iMod (time_interp_step with "Ht") as "$". iIntros "credit !>".
-  iSplitR "HΦ Hbs1 Hbs2".
+  iSplitR "HΦ Hbs1 Hbs2 P Chk".
   { iEval (rewrite ?Hlen1 ?Hlen2) in "HB". iExists hF. iFrame. iPureIntro.
     eapply heap_freeable_rel_dom; [|done]. intros ?. by rewrite !is_Some_mem_alter. }
   iSplit; last done.
   clear dependent σ1 hF. iApply wp_lift_atomic_base_step_no_fork; auto.
   iIntros (σ1 stepcnt' κ' κs' n'') "[Hσ Ht]".
+  iMod ("Chk" with "P Hσ") as "(%Hc & Hσ & Q)".
   iMod (time_interp_step with "Ht") as "$". heap_split.
   iMod (bytes_ctx_lookup_1 with "HB Hbs1") as "(%Hrange1 & HB & Hbs1)"; [done|].
   have Hrange1' := Hrange1.
@@ -1159,13 +1209,26 @@ Proof.
   iNext. iIntros (e2 σ2 efs Hstep) "credit2 !>"; inv_head_step.
   match goal with H : mem_range is_reading_S _ l2 ?bs' |- _ =>
     have Heq := mem_range_det _ _ _ _ _ _ Hrange2' H ltac:(lia) end. subst.
-  iSplit; [done|]. iSplitR "HΦ Hbs1 Hbs2".
+  iSplit; [done|]. iSplitR "HΦ Hbs1 Hbs2 Q".
   { iEval (rewrite ?Hlen1 ?Hlen2) in "HB". iExists hF. iFrame. iPureIntro.
     eapply heap_freeable_rel_dom; [|done]. intros ?.
     simpl. rewrite is_Some_mem_write'; [by rewrite !is_Some_mem_alter|].
     intros i Hi. rewrite is_Some_mem_alter.
     destruct (mem_range_lookup_1 _ _ _ _ i Hrange1') as (?&?&Hl&_); [lia|]. eexists. exact Hl. }
   iApply "HΦ". iFrame.
+Qed.
+
+Lemma wp_memcopy E l1 l2 bs1 bs2 (m : mty) :
+  ↑naN ⊆ E → loc_aligned l1 (mty_align m) → loc_aligned l2 (mty_align m) →
+  length bs1 = mty_size m → length bs2 = mty_size m → (∀ σ, bytes_check σ m bs2) →
+  {{{ ▷ l1 ↦b bs1 ∗ ▷ l2 ↦b bs2 }}}
+    MemCopy Na1Ord m (MLit $ VPtr l1) (MLit $ VPtr l2) @ E
+  {{{ RET MLitV unitV; l1 ↦b bs2 ∗ l2 ↦b bs2 }}}.
+Proof.
+  iIntros (? Hal1 Hal2 Hlen1 Hlen2 Hc Φ) "[Hbs1 Hbs2] HΦ".
+  iApply (wp_memcopy_chk _ _ _ _ _ _ True%I True%I with "[$Hbs1 $Hbs2]"); [done..| |].
+  { iSplit; [done|]. by iApply bytes_check_upd_pure. }
+  iIntros "!> (? & ? & _)". iApply "HΦ". iFrame.
 Qed.
 
 (** ** Guarded loads and copies
@@ -1370,15 +1433,19 @@ Proof.
   inv_bin_op_eval. iModIntro. iSplit; [done|]. by iApply "HΦ".
 Qed.
 
-Lemma wp_memcopy_guarded_gen E l1 l2 bs1 (m : mty) G P (Ψ : list abyte → Prop) d :
+(** A guarded copy: the guard [G] of [P] is opened in the first step (and closed at the
+    second), and [P] holds bytes [bs] with [Ψ bs]; the check of the copied bytes is given by
+    the closure [bytes_check_upd] (run in the heap of the second step). *)
+Lemma wp_memcopy_guarded_gen_chk E l1 l2 bs1 (m : mty) G P (Ψ : list abyte → Prop) d Q :
   ↑naN ⊆ E → loc_aligned l1 (mty_align m) → (∀ bs, Ψ bs → loc_aligned l2 (mty_align m)) →
   length bs1 = mty_size m → (∀ bs, Ψ bs → length bs = mty_size m) →
   {{{ ▷ l1 ↦b bs1 ∗ (G &&{↑naN; d}&&> P) ∗
-      □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ l2 ↦b bs ∗ (l2 ↦b bs -∗ P)) ∗ G ∗ £(2*d) }}}
+      □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ l2 ↦b bs ∗ (l2 ↦b bs -∗ P)) ∗ G ∗ £(2*d) ∗
+      (∀ bs, ⌜Ψ bs⌝ -∗ bytes_check_upd E m bs True Q) }}}
     MemCopy Na1Ord m (MLit $ VPtr l1) (MLit $ VPtr l2) @ E
-  {{{ bs2, RET MLitV unitV; ⌜Ψ bs2⌝ ∗ l1 ↦b bs2 ∗ G }}}.
+  {{{ bs2, RET MLitV unitV; ⌜Ψ bs2⌝ ∗ l1 ↦b bs2 ∗ G ∗ Q }}}.
 Proof.
-  iIntros (? Hal1 Hal2 Hlen1 HΨ Φ) "(>Hbs1 & #Guard & #HP & G & £) HΦ".
+  iIntros (? Hal1 Hal2 Hlen1 HΨ Φ) "(>Hbs1 & #Guard & #HP & G & £ & Chk) HΦ".
   iApply wp_lift_base_step; auto.
   iIntros (σ1 stepcnt κ κs n') "[Hσ Ht]". heap_split.
   iEval (rewrite heap_mapsto_bytes_stw) in "Hbs1".
@@ -1395,12 +1462,13 @@ Proof.
   { iPureIntro. eexists _, _, _, _. eapply MemCopyNa1S; eauto. }
   iNext; iIntros (e2 σ2 efs Hstep); inv_head_step. iMod "Hclose" as "_".
   iMod (time_interp_step with "Ht") as "$". iIntros "credit !>".
-  iSplitR "HΦ Hbs1 Tok credit".
+  iSplitR "HΦ Hbs1 Tok credit Chk".
   { iEval (rewrite ?Hlen1 ?Hlen2) in "HB". iExists hF. iFrame. iPureIntro.
     eapply heap_freeable_rel_dom; [|done]. intros ?. by rewrite !is_Some_mem_alter. }
   iSplit; last done.
   clear dependent σ1 hF. iApply wp_lift_atomic_base_step_no_fork; auto.
   iIntros (σ1 stepcnt' κ' κs' n'') "[Hσ Ht]".
+  iMod ("Chk" $! bs2 with "[//] [//] Hσ") as "(%Hc & Hσ & Q)".
   iMod (time_interp_step with "Ht") as "$". heap_split.
   iMod (bytes_ctx_lookup_1 with "HB Hbs1") as "(%Hrange1 & HB & Hbs1)"; [done|].
   have Hrange1' := Hrange1.
@@ -1414,7 +1482,7 @@ Proof.
   iNext. iIntros (e2 σ2 efs Hstep) "credit2 !>"; inv_head_step.
   match goal with H : mem_range is_reading_S _ l2 ?bs' |- _ =>
     have Heq := mem_range_det _ _ _ _ _ _ Hrange2' H ltac:(lia) end. subst.
-  iSplit; [done|]. iSplitR "HΦ Hbs1 G".
+  iSplit; [done|]. iSplitR "HΦ Hbs1 G Q".
   { iEval (rewrite ?Hlen' ?Hlen1) in "HB". iExists hF. iFrame. iPureIntro.
     eapply heap_freeable_rel_dom; [|done]. intros ?.
     simpl. rewrite is_Some_mem_write'; [by rewrite !is_Some_mem_alter|].
@@ -1423,16 +1491,32 @@ Proof.
   iApply "HΦ". by iFrame.
 Qed.
 
+Lemma wp_memcopy_guarded_gen E l1 l2 bs1 (m : mty) G P (Ψ : list abyte → Prop) d :
+  ↑naN ⊆ E → loc_aligned l1 (mty_align m) → (∀ bs, Ψ bs → loc_aligned l2 (mty_align m)) →
+  length bs1 = mty_size m → (∀ bs, Ψ bs → length bs = mty_size m) →
+  (∀ bs σ, Ψ bs → bytes_check σ m bs) →
+  {{{ ▷ l1 ↦b bs1 ∗ (G &&{↑naN; d}&&> P) ∗
+      □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ l2 ↦b bs ∗ (l2 ↦b bs -∗ P)) ∗ G ∗ £(2*d) }}}
+    MemCopy Na1Ord m (MLit $ VPtr l1) (MLit $ VPtr l2) @ E
+  {{{ bs2, RET MLitV unitV; ⌜Ψ bs2⌝ ∗ l1 ↦b bs2 ∗ G }}}.
+Proof.
+  iIntros (? Hal1 Hal2 Hlen1 HΨ Hc Φ) "(Hbs1 & Guard & HP & G & £) HΦ".
+  iApply (wp_memcopy_guarded_gen_chk _ _ _ _ _ _ _ _ _ True%I with "[$Hbs1 $Guard $HP $G $£]");
+    [done..| |].
+  { iIntros (bs Hb). iApply bytes_check_upd_pure. intros σ. by apply Hc. }
+  iIntros "!>" (bs2) "(? & ? & ? & _)". iApply "HΦ". iFrame.
+Qed.
+
 Lemma wp_memcopy_guarded E l1 l2 bs1 bs2 (m : mty) G d :
   ↑naN ⊆ E → loc_aligned l1 (mty_align m) → loc_aligned l2 (mty_align m) →
-  length bs1 = mty_size m → length bs2 = mty_size m →
+  length bs1 = mty_size m → length bs2 = mty_size m → (∀ σ, bytes_check σ m bs2) →
   {{{ ▷ l1 ↦b bs1 ∗ (G &&{↑naN; d}&&> l2 ↦b bs2) ∗ G ∗ £(2*d) }}}
     MemCopy Na1Ord m (MLit $ VPtr l1) (MLit $ VPtr l2) @ E
   {{{ RET MLitV unitV; l1 ↦b bs2 ∗ G }}}.
 Proof.
-  iIntros (? Hal1 Hal2 Hlen1 Hlen2 Φ) "(Hbs1 & #Guard & G & £) HΦ".
+  iIntros (? Hal1 Hal2 Hlen1 Hlen2 Hc Φ) "(Hbs1 & #Guard & G & £) HΦ".
   iApply (wp_memcopy_guarded_gen _ _ _ _ _ _ _ (.= bs2) with "[$Hbs1 $Guard $G $£]");
-    [done|done|by intros ? ->|done|by intros ? ->| |].
+    [done|done|by intros ? ->|done|by intros ? ->|by intros ?? ->| |].
   { iIntros "!> Pt". iExists bs2. iFrame. iSplit; [done|]. by iIntros "$". }
   iIntros "!>" (bs) "(-> & ? & ?)". iApply "HΦ". iFrame.
 Qed.

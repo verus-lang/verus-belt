@@ -72,7 +72,7 @@ Section uninit_box.
     have Hpow : is_pow2 (mty_align (ty_vmty (uninit lm) m)) by apply mty_align_pow2, ty_vmty_wf.
     iEval (rewrite (own_blk_box_ty (uninit lm)) own_al_vmty freeable_sz_full) in "Free".
     wp_bind (UnOp MetaOp _).
-    eapply (tac_wp_pure []); [apply pure_un_op, un_op_meta_ptr_value|done|tc_solve|].
+    eapply (tac_wp_pure []); [apply pure_un_op; [apply un_op_meta_ptr_value|done]|done|tc_solve|].
     simpl. iApply wp_value. wp_bind (UnOp (SizeOfOp _) _).
     (* The size and the alignment of the block: computed from the metadata, or read from the
        vtable. *)
@@ -95,18 +95,18 @@ Section uninit_box.
           * iApply (wp_vt_align with "Hvt"). iIntros "!> _". iPureIntro. by destruct u.
       - have Hsz := ls_size_align_lm no_vtables _ _ Hk Hnd Hv.
         destruct Hop as [[-> ->]|[-> ->]].
-        + eapply (tac_wp_pure []); [apply pure_un_op; by rewrite /un_op_eval Hsz|done|tc_solve|].
+        + eapply (tac_wp_pure []); [apply pure_un_op; [by rewrite /un_op_eval Hsz|done]|done|tc_solve|].
           simpl. by iApply wp_value.
-        + eapply (tac_wp_pure []); [apply pure_un_op; by rewrite /un_op_eval Hsz|done|tc_solve|].
+        + eapply (tac_wp_pure []); [apply pure_un_op; [by rewrite /un_op_eval Hsz|done]|done|tc_solve|].
           simpl. iApply wp_value. by rewrite lm_vmty_align. }
     iApply (wp_wand with "[]"); [iApply ("Wop" $! SizeOfOp fst); iPureIntro; by left|]. iIntros (v) "->". simpl.
     wp_bind (UnOp (AlignOfOp _) _). wp_bind (UnOp MetaOp _). wp_bind p.
     iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->".
-    eapply (tac_wp_pure []); [apply pure_un_op, un_op_meta_ptr_value|done|tc_solve|].
+    eapply (tac_wp_pure []); [apply pure_un_op; [apply un_op_meta_ptr_value|done]|done|tc_solve|].
     simpl. iApply wp_value.
     iApply (wp_wand with "[]"); [iApply ("Wop" $! AlignOfOp snd); iPureIntro; by right|]. iIntros (v) "->". simpl.
     wp_bind (UnOp ThinPtrOp _). wp_bind p. iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->".
-    eapply (tac_wp_pure []); [apply pure_un_op, un_op_thin_ptr_value|done|tc_solve|].
+    eapply (tac_wp_pure []); [apply pure_un_op; [apply un_op_thin_ptr_value|done]|done|tc_solve|].
     simpl. iApply wp_value.
     iApply (wp_delete_bytes bs with "[Hbs Free]"); [solve_ndisj|by rewrite Hlen|exact Hpow|..].
     { iFrame "Hbs". rewrite Hlen. iDestruct "Free" as "[$|%Hz]"; iRight; iPureIntro; done. }

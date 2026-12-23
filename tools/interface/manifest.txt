@@ -576,8 +576,11 @@ print check_safe_ptr -- MiniRust's check of a reference or a box: non-null, alig
 @minirust lang/representation.md:505
 print check_ptr -- MiniRust's `check_ptr` at a pointer type (dereferenceability and the size bound only for boxes and shared references to `Freeze` pointees)
 @minirust lang/representation.md:505
-print check_value -- MiniRust's `check_value` of a value decoded at an `mty`, run by the typed loads and the compare-and-exchange
+print check_value -- MiniRust's `check_value` of a value decoded at an `mty`, run by the typed loads, the compare-and-exchange, the transmutations (`un_op_check`), the byte copies (`bytes_check`) and the construction of wide pointers (`ConstructWideOp`)
 @minirust lang/representation.md:541
+print un_op_check -- the check of the result of a unary operator: a transmutation checks its result at the target type (MiniRust's `transmute`)
+@minirust lang/representation.md:790
+print bytes_check -- the check of the bytes copied by a `MemCopy`: their value, if they decode at the type of the copy
 print ls_inc
 print ls_dec
 print is_reading
@@ -611,9 +614,11 @@ print machine_step -- the machine: the steps of the thread pool, none from an ab
 >   no storage.
 > **Value variables.** A let-bound value (`let: x := e in …`) is a MiniRust local that is
 >   written once and read as an operand (`Operand::Copy`/`Move` of the local): each use of a
->   value variable stands for a typed load of the local at its MiniRust type (`check_value`).
->   VerusBelt does not reload: the substituted value is the stored one, and the typing
->   guarantees validity (see `design_docs/minirust-audit.md`, B1, for the validity of safe
+>   value variable stands for a typed load of the local at its MiniRust type, which runs
+>   `check_value` in the current heap. VerusBelt does not reload: the substituted value is the
+>   stored one, checked where it is produced (the typed loads, the transmutations, the byte
+>   copies and the constructions of wide pointers run `check_value`, `head_step`), not again
+>   at each use (see `design_docs/minirust-audit.md`, B1, for the validity of safe
 >   pointers).
 > **Operators.** `UnOp`, `BinOp` with the MiniRust operators (`un_op_eval`, `bin_op_eval`)
 >   are `ValueExpr::UnOp`/`BinOp` on operands; `MkTuple` is `ValueExpr::Tuple`, `MkVariant`
@@ -1242,7 +1247,7 @@ print dyn_mty -- the concrete MiniRust type in the metadata of a trait object
 print dyn_model -- the model of a trait object
 print dyn_of -- the value of the trait object of an impl at the vtable `vt` and a concrete value
 check type_vt_alloc_instr -- `VtAlloc`: a new vtable of an impl from the function pointers of its methods; it pins the impl
-check type_unsize_dyn_own_instr -- `Box<T> → Box<dyn Tr + 'α>` (`MkTuple [p; vt]`, MiniRust's `ConstructWidePointer`)
+check type_unsize_dyn_own_instr -- `Box<T> → Box<dyn Tr + 'α>` (`ConstructWideOp`, MiniRust's `ConstructWidePointer`)
 check type_unsize_dyn_shr_instr -- `&'κ T → &'κ (dyn Tr + 'α)` (at a live `κ`)
 check type_size_of_val_dyn_instr -- `size_of_val` of a trait object: the size in its vtable (`SizeOfOp LSDyn`)
 check type_align_of_val_dyn_instr -- `align_of_val` of a trait object: the alignment in its vtable (`AlignOfOp LSDyn`)
@@ -1747,6 +1752,7 @@ print syn_inhabited -- structural inhabitedness: a struct (or tuple, array) is i
 print syn_freeze -- structural `Freeze`: false for a cell and a trait object, a struct, enum, union or slice is `Freeze` if all its fields (elements) are, every other syntactic type (pointers and boxes whatever their pointee) is
 print at_loc_pt -- the pointer type of an `at_locₛ` value: a function pointer, a raw pointer for a join handle, a stand-alone vtable pointer, otherwise a shared reference
 print syn_mty -- its MiniRust type
+print syn_ptr_type -- the pointer type of a syntactic type of pointers: the argument of `ConstructWideOp` in the unsizing rules
 print syn_pbytes -- its possible bytes: a cell (`pcellₛ`) has any bytes
 check ty_meta -- a semantic type's metadata, `ty_meta_eq : syn_meta 𝔄 = ty_meta ty`
 

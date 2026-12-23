@@ -148,7 +148,7 @@ Section slice_index.
   ```
   *)
   Definition get_at : expr := (
-    let: "s" := BinOp ConstructWideOp "a" (MLit (VInt 3)) in                         (* a as &[i32] *)
+    let: "s" := BinOp (ConstructWideOp (syn_ptr_type (at_locₛ (sliceₛ (intₛ i32))))) "a" (MLit (VInt 3)) in  (* a as &[i32] *)
     let: "r" := !ᶜ{MInt i32} (pe_addr (shr_elem "s" "i")) in  (* s[i] *)
     jump: "return" ["r"])%E.
 
@@ -165,7 +165,7 @@ Section slice_index.
     rewrite /get_at. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* a as &[i32] *)
-      tylet (apply (type_unsize_shr_instr α 3 i32t)).
+      tylet (apply (type_unsize_shr_instr α 3 i32t); solve_typing).
       iIntros (vs). pe_simpl_subst.
       (* s as a view; its element i *)
       tyapply typed_body_tctx_incl.

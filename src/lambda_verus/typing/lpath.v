@@ -3453,7 +3453,7 @@ Section pctx.
     - eapply (tac_wp_pure []); [apply pure_meta_len|done|tc_solve|].
       simpl. iApply wp_value.
       have Hsz := ls_size_align_msize no_vtables 𝔄 (PMLen n) l' Hv Hk ltac:(by rewrite -Hk) Hr.
-      eapply (tac_wp_pure []); [apply pure_un_op; by rewrite /= Hsz|done|tc_solve|].
+      eapply (tac_wp_pure []); [apply pure_un_op; [by rewrite /= Hsz|done]|done|tc_solve|].
       simpl. iApply wp_value. by iFrame.
     - eapply (tac_wp_pure []); [apply pure_meta_vt|done|tc_solve|].
       simpl. iApply wp_value.
@@ -3489,7 +3489,7 @@ Section pctx.
       simpl. iApply wp_value.
       have Hsz := ls_size_align_lm_vt no_vtables (syn_meta 𝔄) (PMLen n)
         ltac:(by rewrite -syn_kind_meta) Hval ltac:(done).
-      eapply (tac_wp_pure []); [apply pure_un_op; by rewrite /= Hsz|done|tc_solve|].
+      eapply (tac_wp_pure []); [apply pure_un_op; [by rewrite /= Hsz|done]|done|tc_solve|].
       simpl. iApply wp_value. by iFrame.
     - eapply (tac_wp_pure []); [apply pure_meta_vt|done|tc_solve|].
       simpl. iApply wp_value.
@@ -3520,7 +3520,7 @@ Section pctx.
       rewrite /vt_op_eval ls_dyn_strategy Hd.
       rewrite (ls_size_align_lm_vt _ _ (PMVt vt m)) //.
       intros ?? [= <- <-]. split; [done|]. exists ps. by rewrite decide_True.
-    - eapply (tac_wp_pure []); [apply pure_un_op|done|tc_solve|].
+    - eapply (tac_wp_pure []); [apply pure_un_op; [|done]|done|tc_solve|].
       { rewrite /= (ls_size_align_lm_vt no_vtables lm pm) //. intros vt m ->. exfalso.
         by apply (lm_kind_vt_invalid lm); [rewrite Hk|..]. }
       simpl. by iApply wp_value.
@@ -3635,8 +3635,8 @@ Section pctx.
     Closed (BAnon :b: [BNamed "d"] +b+ [])
       (MkTuple [if b then "d" else ptr_addr k "d"; pe_aligned k ols "d"]).
   Proof. rewrite /Closed. apply (pe_deref_body_closed []). Qed.
-  Local Instance widen_then_closed (off: nat) :
-    Closed (BAnon :b: [BNamed "a"] +b+ []) (MkTuple [widen (Proj 0 "a") #off; Proj 1 "a"]).
+  Local Instance widen_then_closed k (off: nat) :
+    Closed (BAnon :b: [BNamed "a"] +b+ []) (MkTuple [widen k (Proj 0 "a") #off; Proj 1 "a"]).
   Proof. done. Qed.
   Local Lemma sub_ptr_then_closed px sz :
     px_closed px →
@@ -3648,11 +3648,11 @@ Section pctx.
   Local Lemma cnt_then_closed p :
     Closed [] p →
     Closed (BAnon :b: [BNamed "a"] +b+ [])
-      (MkTuple [BinOp ConstructWideOp (Proj 0 "a") (px_cnt (VariableLength p)); Proj 1 "a"]).
+      (MkTuple [BinOp (ConstructWideOp (PTRaw MKLen)) (Proj 0 "a") (px_cnt (VariableLength p)); Proj 1 "a"]).
   Proof. intros Hc. rewrite /Closed /= ?andb_True. split_and?; try done. by apply is_closed_weaken_nil. Qed.
   Local Instance cnt_then_closed_const n :
     Closed (BAnon :b: [BNamed "a"] +b+ [])
-      (MkTuple [BinOp ConstructWideOp (Proj 0 "a") (px_cnt (ConstLength n)); Proj 1 "a"]).
+      (MkTuple [BinOp (ConstructWideOp (PTRaw MKLen)) (Proj 0 "a") (px_cnt (ConstLength n)); Proj 1 "a"]).
   Proof. done. Qed.
   Local Lemma off_then_closed p sz :
     Closed [] p →
@@ -3666,7 +3666,7 @@ Section pctx.
 
   Local Instance cnt_then_closed_end k :
     Closed (BAnon :b: [BNamed "a"] +b+ [])
-      (MkTuple [let: "f" := Proj 0 "a" in BinOp ConstructWideOp (UnOp ThinPtrOp "f") (px_cnt (EndLength k)); Proj 1 "a"]).
+      (MkTuple [let: "f" := Proj 0 "a" in BinOp (ConstructWideOp (PTRaw MKLen)) (UnOp ThinPtrOp "f") (px_cnt (EndLength k)); Proj 1 "a"]).
   Proof. done. Qed.
   Local Instance off_then_closed_end k sz :
     Closed (BAnon :b: [BNamed "a"] +b+ [])
@@ -3678,18 +3678,18 @@ Section pctx.
     [pe_check_ctx; LoadCtx Na1Ord (ptr_mty k);
      LetCtx (BNamed "d") (MkTuple [if b then "d" else ptr_addr k "d"; pe_aligned k ols "d"])].
   Definition field_ctx (b: bool) (off: nat) (k: meta_kind) : ectx_item :=
-    if b then (if k is MKThin then pe_then_ctx (Proj 0 "a" +ₗ #off) else pe_then_ctx (widen (Proj 0 "a") #off))
+    if b then (if k is MKThin then pe_then_ctx (Proj 0 "a" +ₗ #off) else pe_then_ctx (widen k (Proj 0 "a") #off))
     else pe_then_ctx (Proj 0 "a" +ₗ #off).
   Definition concatl_ctx (px: plen) : ectx_item :=
     match px with
-    | ConstLength n => pe_then_ctx (BinOp ConstructWideOp (Proj 0 "a") (px_cnt (ConstLength n)))
+    | ConstLength n => pe_then_ctx (BinOp (ConstructWideOp (PTRaw MKLen)) (Proj 0 "a") (px_cnt (ConstLength n)))
     | VariableLength p =>
         match decide (Closed [] p) with
         | left Hc => AppRCtx (@RecV BAnon (BNamed "a" :: nil) _ (cnt_then_closed p Hc)) nil nil
-        | right _ => pe_then_ctx (BinOp ConstructWideOp (Proj 0 "a") #(0%nat))  (* junk: a path is closed ([pctx_ctx_eq]) *)
+        | right _ => pe_then_ctx (BinOp (ConstructWideOp (PTRaw MKLen)) (Proj 0 "a") #(0%nat))  (* junk: a path is closed ([pctx_ctx_eq]) *)
         end
     | EndLength k =>
-        pe_then_ctx (let: "f" := Proj 0 "a" in BinOp ConstructWideOp (UnOp ThinPtrOp "f") (px_cnt (EndLength k)))
+        pe_then_ctx (let: "f" := Proj 0 "a" in BinOp (ConstructWideOp (PTRaw MKLen)) (UnOp ThinPtrOp "f") (px_cnt (EndLength k)))
     end.
   Definition concatr_ctx (b: bool) (px: plen) (sz: nat) : ectx_item :=
     if b then
@@ -3718,7 +3718,7 @@ Section pctx.
     | POpened _ _ _ K | PElem _ K | PAsArray _ _ _ K => pctx_ctx K b
     | PConcatL K _ px => (if pctx_mflag K b then [concatl_ctx px] else []) ++ pctx_ctx K b
     | PAsSlice n _ K =>
-        (if pctx_mflag K b then [pe_then_ctx (BinOp ConstructWideOp (Proj 0 "a") #n)] else []) ++ pctx_ctx K b
+        (if pctx_mflag K b then [pe_then_ctx (BinOp (ConstructWideOp (PTRaw MKLen)) (Proj 0 "a") #n)] else []) ++ pctx_ctx K b
     | @GPOwn _ 𝔄' bl _ K =>
         deref_ctx (syn_kind 𝔄') (if bl then None else Some (lm_strategy (syn_meta 𝔄'))) (pctx_mflag K b)
           ++ pctx_ctx K b

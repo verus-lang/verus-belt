@@ -9,7 +9,7 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
 | A: `MPtr (pt : ptr_type)`, wide pointers as pointer values (no tuples), every pointer at a raw pointer type | done (clean `make -j16 vos`/`vok`) |
 | B: the per-type pointer types (`PTRef`, `PTBox`, `PTFnPtr`, `PTVTablePtr`, `PTRaw`), `syn_inhabited`, the erasure in cells and uninitialized memory | done (clean `make -j16`, `vos`, `vok`; see "Checkpoint B", "… second session", "… third session") |
 | C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | done (decisions 7–15; see "Checkpoint C: ninth session" to "… thirteenth session") |
-| D: the checks at `TransmuteOp` and `MemCopy` | not started |
+| D: the checks at `TransmuteOp`, `MemCopy` and `ConstructWideOp pt` | done (see "Checkpoint D: fourteenth session") |
 | closing | not started |
 
 ### User decisions (2026-12-21)
@@ -108,6 +108,55 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
 15. (2026-12-22, open decision 2 of "Checkpoint C: eleventh session") Option (P1).
    `type_pcell_load_sc_instr` and `type_pcell_mcas_instr` get the premise `lctx_lft_alive E
    L (ty_lft ty)` (printed, approved; they have no uses in the examples).
+
+### Checkpoint D: fourteenth session (2026-12-23): transmutes, byte copies, wide pointers
+
+Done:
+- `head_step` (`lang/lang.v`): `UnOpS` requires `un_op_check σ op v'` (a transmutation
+  checks its result at the target type, MiniRust's `transmute`; the other unary operators
+  need nothing); `MemCopyNa2S` requires `bytes_check σ m bs2` (the value of the copied
+  bytes, if they decode at `m`, passes `check_value`); the binary operator is
+  `ConstructWideOp (pt : ptr_type)` (decision 2) and `BinOpWide` requires `check_value σ
+  (MPtr pt) (VWPtr l vm)`. The unused `bin_op_eval_state` (state-independence of
+  `bin_op_eval`, no longer true) is deleted.
+- WP lemmas (`lang/lifting.v`): `pure_un_op` gets the premise `∀ σ, un_op_check σ op v'`
+  (solved by `done` for the operators other than transmutations); `pure_wide_len`,
+  `pure_wide_vt` at `ConstructWideOp (PTRaw k)`; the closures `bytes_check_upd`
+  (`bytes_check_upd_pure`, `bytes_check_upd_of`); `wp_construct_wide_chk`;
+  `wp_memcopy_chk`, `wp_memcopy_guarded_gen_chk` (closures), `wp_memcopy`,
+  `wp_memcopy_guarded_gen`, `wp_memcopy_guarded` (pure premises).
+- Place programs (`place_expr.v`, `lpath.v`): the wide pointers of places are raw
+  (`ConstructWideOp (PTRaw k)`; `widen` takes the metadata kind of the field).
+- Typing: `syn_ptr_type 𝔄` (`prophecy/syn_type.v`, printed) is the pointer type of a
+  syntactic type of pointers, the argument of `ConstructWideOp` in the unsizing rules (their
+  printed programs, decision 2) and in the examples' programs. `wp_construct_wide_ty`
+  (`value_ctx.v`) discharges the check from the law `ty_check` of the result type. The
+  unsizing rules (`unsize.v`, `unsize_uniq.v`, `dyn_rules.v`, `pcell_slice.v`, `rptr.v` at
+  `PTRaw MKLen`) build the ownership of the result before the step and check it; the shared
+  unsizings of a generic pointee (`type_unsize_shr_gen_instr`,
+  `type_unsize_shr_path_gen_instr`, and their slice instances `type_unsize_shr_instr`,
+  `type_unsize_shr_path_instr`) get the premises `lctx_lft_alive E L κ` and
+  `lctx_lft_alive E L (ty_lft ty')` (`ty_lft ty` for the slice instances): the check of a
+  shared reference to a `Freeze` pointee opens the guard of the referent (as decision 12 for
+  the copies; a printed weakening). The trait-object and cell unsizings need no premise
+  (their pointees are not `Freeze`: no guard), nor the boxes and unique borrows.
+- Transmutes (`typing/minirust_ops.v`): `type_un_op_instr` (local) gets the premise that the
+  values of the result type pass the check; `type_transmute_instr` gets the premise `∀ σ y
+  w, ty2.(ty_val) y = Some w → check_value σ (ty_mty ty2) w` (a printed weakening; its
+  instances discharge it: integers, Booleans, raw pointers).
+- Byte copies (`place_memcpy.v`): `gcont_c_open` also gives the agreement `fv_agree`;
+  `wp_gcont_c_memcopy`, `wp_bytes_frz_memcopy`, `wp_bkfrz_memcopy_nocell` take closures
+  for the check; `type_memcpy_copy_place_instr` and `type_memcpy_move_place_instr` discharge
+  it from the law with their existing premise `lctx_lft_alive E L (ty_lft ty)` (the credits
+  `£ (S g)` from the first step); `wp_gcont_memcopy` (`gmb_cells.v`, used by the tests)
+  takes a pure premise.
+- Choice (no decision needed, documented in `minirust-ops.md`): `bytes_check` checks the
+  copied bytes only if they decode at the type of the copy; the copy stays a verbatim byte
+  copy (no new UB for bytes that do not decode, unlike MiniRust's typed copy).
+- Docs: `minirust-ops.md` (the `ConstructWidePointer` and `Transmute` rows, the B1 (a) text
+  and the byte-copy deviation; the old trait-object deviation (4) is removed); the manifest
+  (the "Value variables" note, `un_op_check`, `bytes_check`, `syn_ptr_type`, the comment of
+  `check_value`).
 
 ### Checkpoint C: thirteenth session (2026-12-22): the checks at the typed loads done
 

@@ -1171,18 +1171,20 @@ Section gcells_wp.
     iIntros "!> C". iApply "HΦ". iFrame.
   Qed.
 
-  (** A verbatim move: [MemCopy]. The bytes at the new location are the old ones. *)
+  (** A verbatim move: [MemCopy], of a type whose values pass the check in every state. The
+      bytes at the new location are the old ones. *)
   Lemma wp_gcont_memcopy E l l' m fv bs0 :
     lazyE ∪ ↑gcellsN ∪ ↑naN ⊆ E → mty_wf m → loc_aligned l (mty_align m) →
-    loc_aligned l' (mty_align m) → length bs0 = mty_size m →
+    loc_aligned l' (mty_align m) → length bs0 = mty_size m → (∀ σ v, check_value σ m v) →
     {{{ gcells_ctx ∗ £ 1 ∗ gcont l m fv ∗ ▷ l' ↦b bs0 }}}
       MemCopy Na1Ord m (MLit $ VPtr l') (MLit $ VPtr l) @ E
     {{{ bs, RET #☠; l ↦b bs ∗ ⌜length bs = mty_size m⌝ ∗ gcont l' m fv }}}.
   Proof.
-    iIntros (HE Hwf Hal Hal' Hlen Φ) "(#GC & Lc & C & Hl') HΦ".
+    iIntros (HE Hwf Hal Hal' Hlen Hc Φ) "(#GC & Lc & C & Hl') HΦ".
     iMod (gcont_open with "GC Lc C") as (bs v) "(Hbs & %Hd & _ & Tr)"; [set_solver|done|].
     iApply wp_fupd.
-    iApply (wp_memcopy with "[$Hl' $Hbs]"); [set_solver|done|done|done|by eapply decode_value_length|].
+    iApply (wp_memcopy with "[$Hl' $Hbs]");
+      [set_solver|done|done|done|by eapply decode_value_length|intros σ w _; apply Hc|].
     iIntros "!> [Hl' Hbs]".
     iMod (gtransit_close with "Tr Hl'") as "C"; [set_solver|done|].
     iModIntro. iApply "HΦ". iFrame. iPureIntro. by eapply decode_value_length.

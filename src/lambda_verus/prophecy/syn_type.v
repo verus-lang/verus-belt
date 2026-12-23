@@ -1088,6 +1088,11 @@ Fixpoint syn_meta (𝔄: syn_type) : layout_meta :=
   end.
 
 Definition syn_mty (𝔄: syn_type) : mty := lm_mty (syn_meta 𝔄).
+
+(** The pointer type of a syntactic type [𝔄] of pointers (e.g. [at_locₛ 𝔅], [uniq_borₛ 𝔅],
+    [boxₛ 𝔅]): the argument of [ConstructWideOp] that builds their wide pointers. *)
+Definition syn_ptr_type (𝔄: syn_type) : ptr_type :=
+  match syn_mty 𝔄 with MPtr pt => pt | _ => PTRaw MKThin end.
 Arguments syn_mty !_ /.
 (** The possible bytes (refining the MiniRust type, [syn_pbytes_le_mty]); they describe the fancy
     bytes of the values, with the cells erased ([syn_pbytes_sound] in
