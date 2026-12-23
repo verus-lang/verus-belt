@@ -356,7 +356,7 @@ Section array.
   Proof.
     intros Kd Ks. apply (type_memcpy_copy_place_instr _ _ _ px py Kd (OfTy i32t) Kd (pctx_set Kd)
       (λ _ _, True) Ks (OfTy i32t) i32t static);
-      [by apply pctx_wty_same|apply resolve_just|solve_typing|by constructor|apply _|solve_typing|solve_typing].
+      [by apply pctx_wty_same|apply resolve_just|solve_typing|by constructor|apply _|solve_typing].
   Qed.
 
   (** Dropping a box of an unfolded [[Box<i32>; 2]]: the boxes of the elements are freed

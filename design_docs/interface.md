@@ -4,9 +4,9 @@
 
 ## Status
 
-- Generated: 2026-12-23; branch `prophecy-ghost`, HEAD `98affa03 ProphecyGhost: syntactic type proph_ghostₛ, proph_ghost_ty and its rules (new, resolve, resolve_dependent, _2, _3), example, manifest entries, design note (2026-12-23)`.
-- VerusBelt sources (`src/lambda_verus`): 301 files (114 examples), 181987 lines, 7357 lemmas/theorems, 0 `Admitted`.
-- This report: 1488 items in 5 sections.
+- Generated: 2026-12-23; branch `memcpy-untyped`, HEAD `e94b5da6 MemCopy is an untyped byte copy (MIR's CopyNonOverlapping): MemCopyNa2S loses its bytes_check premise; bytes_check, bytes_check_upd and the _chk copy lemmas removed; memcpy rules and gmb_cells copies without the check; minirust-ops section on CopyNonOverlapping, manifest, regenerated interface (axioms checked, closure check 0 missing) (2026-12-23)`.
+- VerusBelt sources (`src/lambda_verus`): 301 files (114 examples), 181889 lines, 7353 lemmas/theorems, 0 `Admitted`.
+- This report: 1487 items in 5 sections.
 - Axioms (`Print Assumptions` of the 294 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
 
 ## Contents
@@ -104,7 +104,7 @@
 
 ## Language: memory model and semantics
 
-The language is λRust extended with a MiniRust-style memory model: memory holds abstract bytes, typed accesses (`Load`/`Store`/`MemCopy`/`MCAS`) are indexed by a MiniRust type `mty` and encode/decode `Value`s, and enums are laid out by a `discr`iminator tree.
+The language is λRust extended with a MiniRust-style memory model: memory holds abstract bytes, typed accesses (`Load`/`Store`/`MCAS`) are indexed by a MiniRust type `mty` and encode/decode `Value`s, the untyped byte copy `MemCopy` copies `mty_size m` bytes, and enums are laid out by a `discr`iminator tree.
 
 ### Values, bytes and MiniRust types
 
@@ -762,24 +762,24 @@ Definition read_move (m : mty) (e : expr) : expr := Load Na1Ord m e.
 Definition write (m : mty) (e1 e2 : expr) : expr := Store Na1Ord m e1 e2.
 ```
 
-**`memcpy`** — `e1 <-ᵇ{m} e2`: byte copy between places *(lang/lang.v:1461)*
+**`memcpy`** — `e1 <-ᵇ{m} e2`: untyped byte copy between places (MIR's `CopyNonOverlapping`; no check of the copied bytes) *(lang/lang.v:1456)*
 ```coq
 Definition memcpy (m : mty) (e1 e2 : expr) : expr :=
   MemCopy Na1Ord m (place_addr e1) (place_addr e2).
 ```
 
-**`share`** — `&ˢ e`: create a shared reference (a no-op at runtime) *(lang/lang.v:1448)* [(MiniRust link, expressions.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/expressions.md#L163)
+**`share`** — `&ˢ e`: create a shared reference (a no-op at runtime) *(lang/lang.v:1443)* [(MiniRust link, expressions.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/expressions.md#L163)
 ```coq
 Definition share (e : expr) : expr := place_addr e.
 ```
 
-**`skips`** — `k` steps before `e` (the steps of the share of a compound place, `lty_num_skips`) *(lang/lang.v:1453)*
+**`skips`** — `k` steps before `e` (the steps of the share of a compound place, `lty_num_skips`) *(lang/lang.v:1448)*
 ```coq
 Fixpoint skips (k : nat) (e : expr) : expr :=
   match k with O => e | S k => Seq Skip (skips k e) end.
 ```
 
-**`borrow_uniq`** — `&ᵘ e`: create a unique borrow (a no-op at runtime) *(lang/lang.v:1468)* [(MiniRust link, expressions.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/expressions.md#L163)
+**`borrow_uniq`** — `&ᵘ e`: create a unique borrow (a no-op at runtime) *(lang/lang.v:1463)* [(MiniRust link, expressions.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/expressions.md#L163)
 ```coq
 Definition borrow_uniq (e : expr) : expr := Seq (Seq Skip Skip) e.
 ```
@@ -1006,7 +1006,7 @@ Definition px_expr (px: plen) (sz: nat) : expr :=
 
 `head_step` (`lang/lang.v`) is the per-thread head reduction. Non-atomic accesses go through two steps (`Na1Ord`, then `Na2Ord`) and take a read/write lock on the bytes, so a racing access gets stuck (data races are undefined behaviour). `Alloc n a` returns a fresh block, `Free n a l` requires the whole block; `MCAS m` compares the decoded values.
 
-**`head_step`** — head reduction: expression, state → observations (none), expression, state, forked threads *(lang/lang.v:699)*
+**`head_step`** — head reduction: expression, state → observations (none), expression, state, forked threads *(lang/lang.v:694)*
 ```coq
 Inductive head_step : expr → state → list Empty_set → expr → state → list expr → Prop :=
 | BinOpS op l1 l2 l' σ :
@@ -1112,8 +1112,9 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
 (** [MemCopy Na1Ord m l1 l2] copies the [mty_size m] bytes at [l2] to [l1], verbatim
     (Rust's [copy_nonoverlapping::<T>(l2, l1, 1)]: both locations aligned to
     [mty_align m]). It is non-atomic: it reads [l2] and writes [l1] in two phases.
-    Overlapping ranges get stuck in the second phase. The second phase checks the copied
-    bytes at [m] in the current heap ([bytes_check]); it is stuck if the check fails. *)
+    Overlapping ranges get stuck in the second phase. The copy is untyped (MIR's
+    [CopyNonOverlapping]): the bytes are not checked at [m], which only gives the size and
+    the alignment. *)
 | MemCopyNa1S l1 l2 m bs1 bs2 σ :
     loc_aligned l1 (mty_align m) → loc_aligned l2 (mty_align m) →
     mem_range (.= RSt 0) σ.(st_mem) l1 bs1 → length bs1 = mty_size m →
@@ -1128,7 +1129,6 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
     loc_aligned l1 (mty_align m) → loc_aligned l2 (mty_align m) →
     mem_range (.= WSt) σ.(st_mem) l1 bs1 → length bs1 = mty_size m →
     mem_range is_reading_S σ.(st_mem) l2 bs2 → length bs2 = mty_size m →
-    bytes_check σ m bs2 →
     head_step (MemCopy Na2Ord m (MLit $ VPtr l1) (MLit $ VPtr l2)) σ
               []
               (MLit unitV)
@@ -1467,7 +1467,7 @@ Fixpoint ls_dyn (ls : lay_strategy) : bool :=
   match ls with LSDyn => true | LSTail _ t => ls_dyn t | _ => false end.
 ```
 
-**`assume`** — MiniRust's `Assume` intrinsic: UB (stuck) if the condition is false *(lang/lang.v:1493)* [(MiniRust link, intrinsics.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/intrinsics.md#L123)
+**`assume`** — MiniRust's `Assume` intrinsic: UB (stuck) if the condition is false *(lang/lang.v:1488)* [(MiniRust link, intrinsics.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/intrinsics.md#L123)
 ```coq
 Definition assume (e : expr) : expr := If e (MLit unitV) stuck_term.
 ```
@@ -1561,7 +1561,7 @@ Definition vt_lookup (σ : state) (l : loc) : option vtable :=
   end.
 ```
 
-**`bin_op_eval`** *(lang/lang.v:610)* [(MiniRust link, operators.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/operators.md#L173)
+**`bin_op_eval`** *(lang/lang.v:605)* [(MiniRust link, operators.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/operators.md#L173)
 ```coq
 Inductive bin_op_eval (σ : state) : bin_op → Value → Value → Value → Prop :=
 | BinOpMult z1 z2 :
@@ -1623,7 +1623,7 @@ Definition check_ptr (σ : state) (pt : ptr_type) (l : loc) (meta : Value) : Pro
   end.
 ```
 
-**`check_value`** — MiniRust's `check_value` of a value decoded at an `mty`, run by the typed loads, the compare-and-exchange, the transmutations (`un_op_check`), the byte copies (`bytes_check`) and the construction of wide pointers (`ConstructWideOp`) *(lang/lang.v:468)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L541)
+**`check_value`** — MiniRust's `check_value` of a value decoded at an `mty`, run by the typed loads, the compare-and-exchange, the transmutations (`un_op_check`) and the construction of wide pointers (`ConstructWideOp`) *(lang/lang.v:468)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md#L541)
 ```coq
 Fixpoint check_value (σ : state) (m : mty) (v : Value) {struct m} : Prop :=
   match m, v with
@@ -1662,35 +1662,29 @@ Definition un_op_check (σ : state) (op : un_op) (v : Value) : Prop :=
   match op with TransmuteOp _ m2 => check_value σ m2 v | _ => True end.
 ```
 
-**`bytes_check`** — the check of the bytes copied by a `MemCopy`: their value, if they decode at the type of the copy *(lang/lang.v:604)*
-```coq
-Definition bytes_check (σ : state) (m : mty) (bs : list abyte) : Prop :=
-  ∀ v, decode_value m bs = Some v → check_value σ m v.
-```
-
-**`ls_inc`** *(lang/lang.v:648)*
+**`ls_inc`** *(lang/lang.v:643)*
 ```coq
 Definition ls_inc (ls : lock_state) : lock_state :=
   match ls with RSt n => RSt (S n) | WSt => WSt end.
 ```
 
-**`ls_dec`** *(lang/lang.v:650)*
+**`ls_dec`** *(lang/lang.v:645)*
 ```coq
 Definition ls_dec (ls : lock_state) : lock_state :=
   match ls with RSt n => RSt (pred n) | WSt => WSt end.
 ```
 
-**`is_reading`** *(lang/lang.v:652)*
+**`is_reading`** *(lang/lang.v:647)*
 ```coq
 Definition is_reading (ls : lock_state) : Prop := ∃ n, ls = RSt n.
 ```
 
-**`is_reading_S`** *(lang/lang.v:653)*
+**`is_reading_S`** *(lang/lang.v:648)*
 ```coq
 Definition is_reading_S (ls : lock_state) : Prop := ∃ n, ls = RSt (S n).
 ```
 
-**`mem_range`** — the bytes at `l..` are `bs`, with lock states satisfying `P` (MiniRust has no such predicate; the linked `load` reads such a range) *(lang/lang.v:656)* [(MiniRust link, basic.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/basic.md#L253)
+**`mem_range`** — the bytes at `l..` are `bs`, with lock states satisfying `P` (MiniRust has no such predicate; the linked `load` reads such a range) *(lang/lang.v:651)* [(MiniRust link, basic.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/basic.md#L253)
 ```coq
 Fixpoint mem_range (P : lock_state → Prop) (σ : state') (l : loc) (bs : list abyte) : Prop :=
   match bs with
@@ -1699,7 +1693,7 @@ Fixpoint mem_range (P : lock_state → Prop) (σ : state') (l : loc) (bs : list 
   end.
 ```
 
-**`mem_alter`** — change the lock states of a range *(lang/lang.v:663)*
+**`mem_alter`** — change the lock states of a range *(lang/lang.v:658)*
 ```coq
 Fixpoint mem_alter (f : lock_state → lock_state) (l : loc) (n : nat) (σ : state') : state' :=
   match n with
@@ -1708,7 +1702,7 @@ Fixpoint mem_alter (f : lock_state → lock_state) (l : loc) (n : nat) (σ : sta
   end.
 ```
 
-**`mem_write`** — write bytes to a range *(lang/lang.v:670)* [(MiniRust link, basic.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/basic.md#L227)
+**`mem_write`** — write bytes to a range *(lang/lang.v:665)* [(MiniRust link, basic.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/basic.md#L227)
 ```coq
 Fixpoint mem_write (l : loc) (bs : list abyte) (σ : state') : state' :=
   match bs with
@@ -1717,14 +1711,14 @@ Fixpoint mem_write (l : loc) (bs : list abyte) (σ : state') : state' :=
   end.
 ```
 
-**`discr_test`** *(lang/lang.v:682)*
+**`discr_test`** *(lang/lang.v:677)*
 ```coq
 Definition discr_test (lo hi : Z) : expr :=
   Case (BinOp LeOp (MLit (VInt lo)) (Var "z"))
     [MLit (VBool false); BinOp LeOp (Var "z") (MLit (VInt (hi - 1)))].
 ```
 
-**`discr_expr`** — the expression that `GetDiscr` unfolds to: reads along the discriminator tree, each at the in-bounds offset of its branch *(lang/lang.v:686)* [(MiniRust link, expressions.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/expressions.md#L106)
+**`discr_expr`** — the expression that `GetDiscr` unfolds to: reads along the discriminator tree, each at the in-bounds offset of its branch *(lang/lang.v:681)* [(MiniRust link, expressions.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/expressions.md#L106)
 ```coq
 Fixpoint discr_expr (d : discr) (l : loc) : expr :=
   match d with
@@ -1800,13 +1794,13 @@ Inductive FValue : Set :=
 | FVDyn (vt : loc) (m : mty) (fv : FValue).
 ```
 
-**`If`** — the conditional expression: a `Case` on a boolean *(lang/lang.v:1430)*
+**`If`** — the conditional expression: a `Case` on a boolean *(lang/lang.v:1425)*
 ```coq
 Notation If e0 e1 e2 := (Case e0 (@cons expr e2 (@cons expr e1 (@nil expr))))
   (only parsing).
 ```
 
-**`Let`** — `let x := e1 in e2`, as the application of a lambda *(lang/lang.v:1424)*
+**`Let`** — `let x := e1 in e2`, as the application of a lambda *(lang/lang.v:1419)*
 ```coq
 Notation Let x e1 e2 := (App (Lam [x] e2) [e1]) (only parsing).
 ```
@@ -2160,7 +2154,7 @@ Definition pb_size (p : pbytes) : nat :=
   end.
 ```
 
-**`place_addr`** — The address of a place as a pointer value: the value of the address `e`, after one step *(lang/lang.v:1442)*
+**`place_addr`** — The address of a place as a pointer value: the value of the address `e`, after one step *(lang/lang.v:1437)*
 ```coq
 Notation place_addr e := (Let (BNamed "_v") e (Var "_v")) (only parsing).
 ```
@@ -2251,7 +2245,7 @@ Definition struct_lay (L : struct_layout) (ms : list mty) : struct_layout :=
   if decide (sl_wf L ms) then L else c_layout ms.
 ```
 
-**`stuck_term`** — a stuck expression *(lang/lang.v:645)*
+**`stuck_term`** — a stuck expression *(lang/lang.v:640)*
 ```coq
 Notation stuck_term := (App (MLit (VInt 0)) []).
 ```
@@ -2308,7 +2302,7 @@ Definition ulm_sz (n a : nat) : wf_ulm :=
   mk_wf_ulm (LMSized (SM (MTuple [] n (uninit_align n a)) [] (PBAny n))) (ulm_sz_wfb n a).
 ```
 
-**`unitV`** — The unit value: the result of the instructions without a result *(lang/lang.v:643)* [(MiniRust link, intrinsics.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/intrinsics.md#L20)
+**`unitV`** — The unit value: the result of the instructions without a result *(lang/lang.v:638)* [(MiniRust link, intrinsics.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/intrinsics.md#L20)
 ```coq
 Notation unitV := (VTuple []) (only parsing).
 ```
@@ -2533,7 +2527,7 @@ Definition wfb_canon {b : bool} : b = true → b = true :=
   match b with true => λ _, eq_refl | false => λ H, H end.
 ```
 
-**`Lam`** — a lambda (a non-recursive function) *(lang/lang.v:1423)*
+**`Lam`** — a lambda (a non-recursive function) *(lang/lang.v:1418)*
 ```coq
 Notation Lam xl e := (Rec BAnon xl e) (only parsing).
 ```
@@ -3084,22 +3078,22 @@ Definition subst' (mx : binder) (es : expr) : expr → expr :=
   match mx with BNamed x => subst x es | BAnon => id end.
 ```
 
-**`Skip`** — a step that does nothing *(lang/lang.v:1429)*
+**`Skip`** — a step that does nothing *(lang/lang.v:1424)*
 ```coq
 Notation Skip := (Seq (MLit unitV) (MLit unitV)).
 ```
 
-**`Seq`** — sequencing *(lang/lang.v:1425)*
+**`Seq`** — sequencing *(lang/lang.v:1420)*
 ```coq
 Notation Seq e1 e2 := (Let BAnon e1 e2) (only parsing).
 ```
 
-**`Newlft`** — the program of a new local lifetime (no operation) *(lang/lang.v:1432)*
+**`Newlft`** — the program of a new local lifetime (no operation) *(lang/lang.v:1427)*
 ```coq
 Notation Newlft := (MLit unitV) (only parsing).
 ```
 
-**`Endlft`** — the program of the end of a local lifetime (three steps) *(lang/lang.v:1433)*
+**`Endlft`** — the program of the end of a local lifetime (three steps) *(lang/lang.v:1428)*
 ```coq
 Notation Endlft := (Seq Skip (Seq Skip Skip)) (only parsing).
 ```
@@ -4359,7 +4353,7 @@ Lemma array_resolve {𝔄} E L n `{!ArrayLen n} (ty: type 𝔄) Φ :
   resolve E L (array_ty n ty) (λ al π, pforall (λ _ '(Φ, a), Φ a π) (pzip (preplicate n Φ) al)).
 ```
 
-**`array_repeat`** — `[e; n]`: `e` evaluated once, then a tuple of `n` copies (a derived form) *(lang/lang.v:1477)*
+**`array_repeat`** — `[e; n]`: `e` evaluated once, then a tuple of `n` copies (a derived form) *(lang/lang.v:1472)*
 ```coq
 Definition array_repeat (n : nat) (e : expr) : expr :=
   Let (BNamed "_r") e (MkTuple (replicate n (Var "_r"))).
@@ -10251,7 +10245,7 @@ Lemma type_write_place_instr {𝔅 𝔄 𝔅' 𝔄'} E L I p pb (K: pctx 𝔅 �
       post -[(pctx_bset K' (f x.1 b) 0 fb, x.2)] mask π).
 ```
 
-**`type_memcpy_copy_place_instr`** — byte copy of a `Copy` value between places *(typing/place_memcpy.v:181)*
+**`type_memcpy_copy_place_instr`** — byte copy of a `Copy` value between places *(typing/place_memcpy.v:161)*
 ```coq
 Lemma type_memcpy_copy_place_instr {𝔅d 𝔄d 𝔅 𝔄 𝔄d'} E L I pd ps (Kd: pctx 𝔅d 𝔄d)
     `{!PctxNoShr Kd} `{!PctxVRoot Kd} (ltd: lty 𝔅d) (Kd': pctx 𝔅 𝔄d') fd Φ
@@ -10261,7 +10255,6 @@ Lemma type_memcpy_copy_place_instr {𝔅d 𝔄d 𝔅 𝔄 𝔄d'} E L I pd ps (K
   lctx_lft_alive E L (pctx_lft Kd) →
   pctx_rleaf Ks lt ty κs →
   Copy ty →
-  lctx_lft_alive E L (ty_lft ty) →
   lctx_lft_alive E L (pctx_lft Ks ⊓ κs) →
   typed_instr E L I
     +[pd ◁ₗ pctx_plug Kd ltd; ps ◁ₗ pctx_plug Ks lt]
@@ -10272,7 +10265,7 @@ Lemma type_memcpy_copy_place_instr {𝔅d 𝔄d 𝔅 𝔄 𝔄d'} E L I pd ps (K
       post -[(pctx_bset Kd' (fd xd.1 (pctx_get Ks xs.1)) 0 fb, xd.2); xs] mask π).
 ```
 
-**`type_memcpy_move_place_instr`** — byte move between places (the source at a movable position, as `type_move_place_instr`) *(typing/place_memcpy.v:300)*
+**`type_memcpy_move_place_instr`** — byte move between places (the source at a movable position, as `type_move_place_instr`) *(typing/place_memcpy.v:270)*
 ```coq
 Lemma type_memcpy_move_place_instr {𝔅d 𝔄d 𝔅 𝔄 𝔄d'} `{!Sized 𝔅} E L I pd ps (Kd: pctx 𝔅d 𝔄d)
     `{!PctxNoShr Kd} `{!PctxVRoot Kd} (ltd: lty 𝔅d) (Kd': pctx 𝔅 𝔄d') fd Φ
@@ -10280,7 +10273,6 @@ Lemma type_memcpy_move_place_instr {𝔅d 𝔄d 𝔅 𝔄 𝔄d'} `{!Sized 𝔅}
   pctx_wty Kd ltd ty Kd' fd →
   lty_wres E L ltd Φ →
   lctx_lft_alive E L (pctx_lft Kd) →
-  lctx_lft_alive E L (ty_lft ty) →
   typed_instr E L I
     +[pd ◁ₗ pctx_plug Kd ltd; ps ◁ₗ pctx_plug Ks (OfTy ty)]
     (pctx_vexpr Kd pd <-ᵇ{(ty_mty ty)} pctx_vexpr Ks ps)

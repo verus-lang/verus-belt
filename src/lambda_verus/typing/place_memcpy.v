@@ -3,10 +3,9 @@
   A byte copy [pctx_vexpr Kd pd <-ᵇ{n} pctx_vexpr Ks ps] ([memcpy], a [MemCopy] of [n]
   bytes) copies the bytes of the leaf at the hole of the source place
   [ps ◁ₗ pctx_plug Ks …] into the place [ltd] at the hole of the destination place
-  [pd ◁ₗ pctx_plug Kd ltd]. It is byte-preserving (no decode/encode; a round trip through a
-  value is a typed [Load] and a typed [Store]); the value of the copied bytes passes the
-  check of the type ([bytes_check], from the law [ty_check] of the type, whose lifetimes are
-  alive). Two rules, by the source:
+  [pd ◁ₗ pctx_plug Kd ltd]. It is byte-preserving and untyped (no decode/encode and no
+  check of the copied bytes; a round trip through a value is a typed [Load] and a typed
+  [Store]). Two rules, by the source:
 
   - [type_memcpy_copy_place_instr]: the source is any place readable as in
     [type_read_place_instr] ([place_read.v]: a [Copy] leaf, [pctx_rleaf], below any mix of
@@ -51,8 +50,7 @@ Section memcopy_frz.
   Lemma gcont_c_open E l m fv fbs :
     lazyE ∪ ↑gcellsN ⊆ E → mty_wf m →
     gcells_ctx -∗ £ 1 -∗ gcont_c m l fv fbs ={E}=∗
-      ∃ bs v, l ↦b bs ∗
-        ⌜decode_value m bs = Some v ∧ fbs = fb_mix (fv_fbytes m fv) bs ∧ fv_agree m fv v⌝ ∗
+      ∃ bs v, l ↦b bs ∗ ⌜decode_value m bs = Some v ∧ fbs = fb_mix (fv_fbytes m fv) bs⌝ ∗
         gtransit m fv v.
   Proof.
     iIntros (HE Hwf) "#GC Lc C".
@@ -61,7 +59,7 @@ Section memcopy_frz.
     { destruct (fv_nocells_lift _ _ _ _ Hrep Hnc) as [w0 ->].
       destruct (frepr_lift _ _ _ _ Hrep) as (bs & -> & Hd).
       rewrite gfbytes_bytes. iModIntro. iExists bs, w0. iFrame "Hfb". iSplit.
-      - iPureIntro. split_and!; [done| |apply fv_agree_refl]. rewrite fv_fbytes_lift fb_mix_plain //.
+      - iPureIntro. split; [done|]. rewrite fv_fbytes_lift fb_mix_plain //.
         by rewrite length_encode_value (decode_value_length _ _ _ Hd).
       - iApply gtransit_lift. by eapply decode_value_wf. }
     iDestruct "GC" as "[GCi _]".
@@ -75,8 +73,7 @@ Section memcopy_frz.
     iMod "Hclm" as "_". iMod ("Hcl" with "[Auth]") as "_".
     { iNext. iExists Reg. iFrame "Auth Ctx". }
     iModIntro. iExists bs, v. iFrame "Hbs". iSplit.
-    { iPureIntro. split_and!; [done| |by eapply frepr_fv_agree].
-      apply (frepr_canon R); [done|done|done| |done].
+    { iPureIntro. split; [done|]. apply (frepr_canon R); [done|done|done| |done].
       rewrite (decode_value_length _ _ _ Hd) (frepr_length _ _ _ _ HR Hrep) //. }
     iSplit.
     { iPureIntro. split; [by eapply decode_value_wf|]. intros w0 ->. by rewrite fv_cells_lift in Hc. }
@@ -88,47 +85,38 @@ Section memcopy_frz.
   Qed.
 
   (** A verbatim move of exact contents: the contents at the new location have the same
-      fancy bytes. The check of the copied value, which agrees with [fv] ([fv_agree]), is
-      given by [Chk]. *)
-  Lemma wp_gcont_c_memcopy E l l' m fv fbs bs0 Q :
+      fancy bytes. *)
+  Lemma wp_gcont_c_memcopy E l l' m fv fbs bs0 :
     lazyE ∪ ↑gcellsN ∪ ↑naN ⊆ E → mty_wf m → loc_aligned l (mty_align m) →
     loc_aligned l' (mty_align m) → length bs0 = mty_size m →
-    {{{ gcells_ctx ∗ £ 1 ∗ gcont_c m l fv fbs ∗ ▷ l' ↦b bs0 ∗
-        (∀ v, ⌜fv_agree m fv v⌝ -∗ check_upd E m v True Q) }}}
+    {{{ gcells_ctx ∗ £ 1 ∗ gcont_c m l fv fbs ∗ ▷ l' ↦b bs0 }}}
       MemCopy Na1Ord m (MLit $ VPtr l') (MLit $ VPtr l) @ E
-    {{{ bs v, RET #☠; l ↦b bs ∗ ⌜decode_value m bs = Some v⌝ ∗ gcont_c m l' fv fbs ∗ Q }}}.
+    {{{ bs v, RET #☠; l ↦b bs ∗ ⌜decode_value m bs = Some v⌝ ∗ gcont_c m l' fv fbs }}}.
   Proof.
-    iIntros (HE Hwf Hal Hal' Hlen Φ) "(#GC & Lc & C & Hl' & Chk) HΦ".
-    iMod (gcont_c_open with "GC Lc C") as (bs v) "(Hbs & (%Hd & -> & %Hag) & [_ [_ Tr]])";
-      [set_solver|done|].
+    iIntros (HE Hwf Hal Hal' Hlen Φ) "(#GC & Lc & C & Hl') HΦ".
+    iMod (gcont_c_open with "GC Lc C") as (bs v) "(Hbs & [%Hd ->] & [_ [_ Tr]])"; [set_solver|done|].
     iApply wp_fupd.
-    iApply (wp_memcopy_chk _ _ _ _ _ _ True%I Q with "[$Hl' $Hbs Chk]");
-      [set_solver|done|done|done|by eapply decode_value_length|..].
-    { iSplit; [done|]. iApply bytes_check_upd_of; [done|]. by iApply "Chk". }
-    iIntros "!> (Hl' & Hbs & Q)".
+    iApply (wp_memcopy with "[$Hl' $Hbs]"); [set_solver|done|done|done|by eapply decode_value_length|].
+    iIntros "!> [Hl' Hbs]".
     iMod (fupd_mask_mono with "(Tr [//] Hl')") as "C"; [set_solver|].
     iModIntro. iApply "HΦ". by iFrame.
   Qed.
 
   (** A verbatim move of frozen bytes: the bytes at the new location have the same fancy
-      bytes. The check of the copied value, which agrees with the fancy value of [x], is
-      given by [Chk]. *)
-  Lemma wp_bytes_frz_memcopy {𝔄} E (ty: type 𝔄) l l' x fbs bs0 Q :
+      bytes. *)
+  Lemma wp_bytes_frz_memcopy {𝔄} E (ty: type 𝔄) l l' x fbs bs0 :
     lazyE ∪ ↑gcellsN ∪ ↑naN ⊆ E → loc_aligned l' (ty_align ty) → length bs0 = ty_bsize ty →
-    {{{ gcells_ctx ∗ £ 1 ∗ bytes_frz ty l x fbs ∗ ▷ l' ↦b bs0 ∗
-        (∀ fv v, ⌜ty.(ty_fval) x = Some fv⌝ -∗ ⌜fv_agree (ty_mty ty) fv v⌝ -∗
-          check_upd E (ty_mty ty) v True Q) }}}
+    {{{ gcells_ctx ∗ £ 1 ∗ bytes_frz ty l x fbs ∗ ▷ l' ↦b bs0 }}}
       MemCopy Na1Ord (ty_mty ty) (MLit $ VPtr l') (MLit $ VPtr l) @ E
     {{{ bs, RET #☠; l ↦b bs ∗ ⌜length bs = ty_bsize ty⌝ ∗ ⌜pb_reads_ok (syn_pbytes 𝔄) bs⌝ ∗
-        bytes_frz ty l' x fbs ∗ Q }}}.
+        bytes_frz ty l' x fbs }}}.
   Proof.
-    iIntros (HE Hal' Hlen Φ) "(#GC & Lc & (%Hal & %R & %fv & Hfb & %Hf & Hc) & Hl' & Chk) HΦ".
+    iIntros (HE Hal' Hlen Φ) "(#GC & Lc & (%Hal & %R & %fv & Hfb & %Hf & Hc) & Hl') HΦ".
     destruct Hf as ([Hlf (fv' & Hfv' & Hrep)] & HR & Hfv). rewrite Hfv in Hfv'. injection Hfv' as <-.
-    iApply (wp_gcont_c_memcopy _ l l' _ fv fbs bs0 Q with "[$GC $Lc Hfb Hc $Hl' Chk]");
+    iApply (wp_gcont_c_memcopy _ l l' _ fv fbs bs0 with "[$GC $Lc Hfb Hc $Hl']");
       [done|apply ty_mty_wf|done|done|done| |].
-    { iSplitL "Hfb Hc"; [iExists R; by iFrame|]. iIntros (v Hag). by iApply "Chk". }
-    iIntros "!>" (bs v) "(Hbs & %Hd & (%R' & Hfb & [%Hrep' %HR'] & Hc) & Q)". iApply "HΦ".
-    iFrame "Hbs Q".
+    { iExists R. by iFrame. }
+    iIntros "!>" (bs v) "(Hbs & %Hd & (%R' & Hfb & [%Hrep' %HR'] & Hc))". iApply "HΦ". iFrame "Hbs".
     iSplit; [iPureIntro; by eapply decode_value_length|].
     iSplit; [iPureIntro; rewrite -ty_mty_eq in Hd; by eapply pb_reads_ok_decode|]. iSplit; [done|]. iExists R', fv. iFrame. iPureIntro. split_and!; [|done|done].
     split; [done|]. by exists fv.
@@ -137,18 +125,16 @@ Section memcopy_frz.
   (** A verbatim move of the frozen bytes of a value without cells at a backend, through the
       guard of the storages ([bkfbytes_guard]; no later, no credit): the plain bytes stay at
       the source. *)
-  Lemma wp_bkfrz_memcopy_nocell {𝔄} E bk (ty: type 𝔄) l l' x fbs bs0 Q :
+  Lemma wp_bkfrz_memcopy_nocell {𝔄} E bk (ty: type 𝔄) l l' x fbs bs0 :
     ↑naN ⊆ E → syn_nocell 𝔄 → loc_aligned l' (ty_align ty) → length bs0 = ty_bsize ty →
     bk_wf bk -∗ bkfrz bk ty l x fbs -∗ ▷ l' ↦b bs0 -∗
-    (∀ fv v, ⌜ty.(ty_fval) x = Some fv⌝ -∗ ⌜fv_agree (ty_mty ty) fv v⌝ -∗
-      check_upd E (ty_mty ty) v True Q) -∗
     WP MemCopy Na1Ord (ty_mty ty) (MLit $ VPtr l') (MLit $ VPtr l) @ E {{ _, ∃ bs,
       bkmt bk l bs ∗ ⌜length bs = ty_bsize ty⌝ ∗ ⌜pb_reads_ok (syn_pbytes 𝔄) bs⌝ ∗
-      bytes_frz ty l' x fbs ∗ Q }}.
+      bytes_frz ty l' x fbs }}.
   Proof.
-    iIntros (HE Hnc Hal' Hlen) "#W B Hl' Chk". rewrite bkfrz_g. iDestruct "B" as "[B G]".
-    iDestruct (bytes_frz_g_fval with "G") as %[fv Hfv]. have Hfv0 := Hfv.
-    rewrite ty_fval_nocell // in Hfv. apply fmap_Some in Hfv as (w0 & Hw0 & ->).
+    iIntros (HE Hnc Hal' Hlen) "#W B Hl'". rewrite bkfrz_g. iDestruct "B" as "[B G]".
+    iDestruct (bytes_frz_g_fval with "G") as %[fv Hfv].
+    rewrite ty_fval_nocell // in Hfv. apply fmap_Some in Hfv as (w0 & Hw0 & _).
     rewrite (bytes_frz_g_plain _ _ _ w0) //. iDestruct "G" as %(Hfbs & Hb & Hal).
     set bs := fb_erase <$> fbs. rewrite -/bs in Hfbs Hb.
     have Hd : decode_value (ty_mty ty) bs = Some w0 by eapply ty_bytes_decode.
@@ -159,14 +145,9 @@ Section memcopy_frz.
       rewrite gfbytes_bytes. iExact "G". }
     iEval (rewrite Hfbs -/(bkbytes bk l bs)) in "B".
     iMod lc_zero as "Lc0".
-    iApply (wp_memcopy_guarded_gen_chk E l' l bs0 (ty_mty ty) (bkbytes bk l bs) (l ↦b bs)
-      (.= bs) 0 Q with "[$Hl' $Gd $B $Lc0 Chk]");
-      [done|exact Hal'|intros ? ->; exact Hal|exact Hlen|intros ? ->; exact Hlb| |].
-    { iSplit; [iIntros "!> Pt"; iExists bs; iFrame; iSplit; [done|]; by iIntros "$"|].
-      iIntros (bs' ->). iApply bytes_check_upd_of; [exact Hd|].
-      iApply ("Chk" with "[//]"). iPureIntro. apply fv_agree_refl. }
-    iIntros "!>" (bs') "(-> & Hl' & B & Q)". iExists bs. rewrite bkmt_b. iFrame "B Q".
-    iSplit; [done|].
+    iApply (wp_memcopy_guarded E l' l bs0 bs (ty_mty ty) (bkbytes bk l bs) 0 with "[$Hl' $Gd $B $Lc0]");
+      [done|exact Hal'|exact Hal|exact Hlen|exact Hlb|].
+    iIntros "!> [Hl' B]". iExists bs. rewrite bkmt_b. iFrame "B". iSplit; [done|].
     iSplit; [iPureIntro; rewrite -ty_mty_eq in Hd; by eapply pb_reads_ok_decode|].
     rewrite bytes_frz_g_split Hfbs gfbytes_bytes. iFrame "Hl'".
     rewrite (bytes_frz_g_plain _ _ _ w0) // -Hfbs. done.
@@ -176,14 +157,13 @@ End memcopy_frz.
 Section memcpy.
   Context `{!typeG Σ}.
 
-  (** Copying the bytes of a readable [Copy] leaf into a writable place; the lifetimes of
-      its type are alive. *)
+  (** Copying the bytes of a readable [Copy] leaf into a writable place. *)
   Lemma type_memcpy_copy_place_instr {𝔅d 𝔄d 𝔅 𝔄 𝔄d'} E L I pd ps (Kd: pctx 𝔅d 𝔄d)
       `{!PctxNoShr Kd} `{!PctxVRoot Kd} (ltd: lty 𝔅d) (Kd': pctx 𝔅 𝔄d') fd Φ
       (Ks: pctx 𝔅 𝔄) `{!PctxVRoot Ks} (lt: lty 𝔅) (ty: type 𝔅) κs :
     pctx_wty Kd ltd ty Kd' fd → lty_wres E L ltd Φ →
     lctx_lft_alive E L (pctx_lft Kd) →
-    pctx_rleaf Ks lt ty κs → Copy ty → lctx_lft_alive E L (ty_lft ty) →
+    pctx_rleaf Ks lt ty κs → Copy ty →
     lctx_lft_alive E L (pctx_lft Ks ⊓ κs) →
     typed_instr E L I +[pd ◁ₗ pctx_plug Kd ltd; ps ◁ₗ pctx_plug Ks lt]
       (pctx_vexpr Kd pd <-ᵇ{(ty_mty ty)} pctx_vexpr Ks ps)
@@ -192,7 +172,7 @@ Section memcpy.
         ∀ fb, syn_vfbytes_ok (pctx_get Ks xs.1) fb →
         post -[(pctx_bset Kd' (fd xd.1 (pctx_get Ks xs.1)) 0 fb, xd.2); xs] mask π).
   Proof.
-    intros Hw Rslv Alvd Hl Hcopy0 Alvt Alvs. assert (NoCell 𝔅) by exact (copy_nocell ty).
+    intros Hw Rslv Alvd Hl Hcopy0 Alvs. assert (NoCell 𝔅) by exact (copy_nocell ty).
     iIntros (tid post mask iκs [xd [xs []]])
       "#LFT #LCNT #TIME #PROPH #UNIQ #E L I (Td & Ts & _) Obs".
     destruct xd as [xd₀ ζd]. destruct xs as [xs₀ ζs]. rewrite /memcpy.
@@ -202,7 +182,6 @@ Section memcpy.
     iDestruct "Ts" as (Hwfs Ds) "(#⧖s & ⧗s & Owns)".
     have ? : Sized 𝔅 by apply nocell_sized.
     iDestruct (Alvd with "LCNT L E") as "#Alvd". iDestruct (Alvs with "LCNT L E") as "#Alvs".
-    iDestruct (Alvt with "LCNT L E") as "#Alvt".
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
     iMod (fractional.frac_split_guard_in_half NllftG (fractional.half γh)
@@ -223,8 +202,8 @@ Section memcpy.
     iDestruct (cumulative_time_receipt_sep 1 (S M) with "⧗") as "[⧗c ⧗k]".
     iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗c ⧖m") as "[_ £]";
       [solve_ndisj|].
-    iDestruct (lc_weaken ((3 * Dd + 5) + (1 + (1 + Dd * (Dd + 1))) + 1 + S M) with "£")
-      as "[[[£a [£r £s]] £f] £c]"; [rewrite /advance_credits; nia|].
+    iDestruct (lc_weaken ((3 * Dd + 5) + (1 + (1 + Dd * (Dd + 1))) + 1) with "£")
+      as "[[£a [£r £s]] £f]"; [rewrite /advance_credits; nia|].
     iDestruct (invctx_interp_gcells with "I") as "[#GC I]".
     wp_bind (pctx_vexpr Kd pd).
     iApply (wp_vplace_wacc _ Kd ltd ty Kd' fd with "LFT PROPH UNIQ GAd A £a ⧖d ⧗d Ownd");
@@ -245,26 +224,18 @@ Section memcpy.
     rewrite /vplace_rcont.
     iIntros (ls G2 dd dhs ghs ([w Hw'] & ? & ?)) "#Guard G2 £dd #Ghos Cls".
     wp_pure _.
-    (* Copy the bytes; their check from the law of [ty]. *)
+    (* Copy the bytes. *)
     iApply wp_fupd.
     iDestruct (bytes_grd_view with "Guard") as (bsg) "#Guard'"; [done|].
-    iDestruct (lc_weaken (S ghs) with "£c") as "£c"; [lia|].
-    iAssert (∀ bs, ⌜ty_bytes ty (pctx_get Ks xs₀) bs ∧ loc_aligned ls (ty_align ty)⌝ -∗
-      bytes_check_upd ⊤ (ty_mty ty) bs True
-        (fractional.half γh ∗ ty.(ty_gho_own) (pctx_get Ks xs₀) dhs ghs tid))%I
-      with "[H2 £c]" as "Chk".
-    { iIntros (bs [Hb _]). iApply bytes_check_upd_of; [by eapply ty_bytes_decode|].
-      iApply (ty_check_upd_val with "LFT [] H2 £c Ghos"); [solve_ndisj|done|].
-      iIntros (_). iApply (guards_transitive with "Ghalf Alvt"). }
-    iApply (wp_memcopy_guarded_gen_chk _ ld ls bsd (ty_mty ty) G2
+    iApply (wp_memcopy_guarded_gen _ ld ls bsd (ty_mty ty) G2
       (ls ↦b bsg ∗ ⌜ty_bytes ty (pctx_get Ks xs₀) bsg ∧ loc_aligned ls (ty_align ty)⌝)
-      (λ bs, ty_bytes ty (pctx_get Ks xs₀) bs ∧ loc_aligned ls (ty_align ty)) dd _
-      with "[$Hbsd $G2 $£dd $Chk]");
+      (λ bs, ty_bytes ty (pctx_get Ks xs₀) bs ∧ loc_aligned ls (ty_align ty)) dd
+      with "[$Hbsd $G2 $£dd]");
       [solve_ndisj|done|by intros ? [_ ?]|by rewrite Hlend -(pctx_wty_bsize _ _ _ _ _ Hw)|
        intros ? [??]; by eapply ty_bytes_length|..].
     { iFrame "Guard'". iIntros "!> [Hbs %Hb]". iExists bsg. iFrame "Hbs". iSplit; [done|].
       by iIntros "$". }
-    iIntros "!>" (bs2) "([%Hbs2 _] & Hbsd & G2 & H2 & _)".
+    iIntros "!>" (bs2) "([%Hbs2 _] & Hbsd & G2)".
     iMod (fupd_mask_subseteq (⊤ ∖ ↑advN)) as "Hcl"; [solve_ndisj|].
     iMod ("Cls" with "G2") as "[Ts B]". iDestruct (vplace_at_own_intro with "Ts") as "Ts".
     (* Close the destination at the copied value. *)
@@ -295,13 +266,12 @@ Section memcpy.
       ([PctxMovable], as [type_move_place_instr]: an owned path, or the contents of an opened
       node below unique borrows) into a writable place; the source becomes moved-out
       ([Moved ty]). The destination gets the frozen bytes of the source, which the nearest box
-      above the source records ([pctx_bget]). The lifetimes of the type of the source are
-      alive. *)
+      above the source records ([pctx_bget]). *)
   Lemma type_memcpy_move_place_instr {𝔅d 𝔄d 𝔅 𝔄 𝔄d'} `{!Sized 𝔅} E L I pd ps (Kd: pctx 𝔅d 𝔄d)
       `{!PctxNoShr Kd} `{!PctxVRoot Kd} (ltd: lty 𝔅d) (Kd': pctx 𝔅 𝔄d') fd Φ
       (Ks: pctx 𝔅 𝔄) `{!PctxVRoot Ks} `{!PctxMovable Ks} `{!PctxMoveOk Ks} (ty: type 𝔅) :
     pctx_wty Kd ltd ty Kd' fd → lty_wres E L ltd Φ →
-    lctx_lft_alive E L (pctx_lft Kd) → lctx_lft_alive E L (ty_lft ty) →
+    lctx_lft_alive E L (pctx_lft Kd) →
     typed_instr E L I +[pd ◁ₗ pctx_plug Kd ltd; ps ◁ₗ pctx_plug Ks (OfTy ty)]
       (pctx_vexpr Kd pd <-ᵇ{(ty_mty ty)} pctx_vexpr Ks ps)
       (λ _, +[pd ◁ₗ pctx_plug Kd' (OfTy ty); ps ◁ₗ pctx_plug Ks (Moved ty)])
@@ -310,7 +280,7 @@ Section memcpy.
         (∀ fb'', pctx_bget Ks (syn_bsize 𝔅) xs.1 = Some fb'' → fb = fb'') →
         post -[(pctx_bset Kd' (fd xd.1 (pctx_get Ks xs.1)) 0 fb, xd.2); xs] mask π).
   Proof.
-    intros Hw Rslv Alvd Alvt. have [? Hto] := pctx_movable_wf_to Ks ty _.
+    intros Hw Rslv Alvd. have [? Hto] := pctx_movable_wf_to Ks ty _.
     iIntros (tid post mask iκs [xd [xs []]])
       "#LFT #LCNT #TIME #PROPH #UNIQ #E L I (Td & Ts & _) Obs".
     destruct xd as [xd₀ ζd]. destruct xs as [xs₀ ζs]. rewrite /memcpy.
@@ -319,7 +289,7 @@ Section memcpy.
     iDestruct "Ts" as (vs Hps) "Ts". iEval (rewrite vplace_own_open) in "Ts".
     iDestruct "Ts" as (Hwfs Ds) "(#⧖s & ⧗s & Owns)".
     have Hwfs' : lty_wf (pctx_plug Ks (Moved ty)) by apply (lty_wf_plug_to Ks (OfTy ty) (Moved ty)).
-    iDestruct (Alvd with "LCNT L E") as "#Alvd". iDestruct (Alvt with "LCNT L E") as "#Alvt".
+    iDestruct (Alvd with "LCNT L E") as "#Alvd".
     iMod (llctx_interp_make_guarded with "L") as (γh) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
     iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft Kd])%I as "#GAd".
@@ -350,7 +320,7 @@ Section memcpy.
     wp_bind (place_addr (pctx_vexpr Ks ps)).
     iApply (wp_persistent_time_receipt with "TIME ⧖s"); [solve_ndisj|].
     iIntros "£s _". wp_bind (pctx_vexpr Ks ps).
-    iDestruct (lc_weaken ((3 * Ds + 5) + 1 + S Ds) with "£s") as "[[£s £m] £c]";
+    iDestruct (lc_weaken ((3 * Ds + 5) + 1) with "£s") as "[£s £m]";
       [rewrite /advance_credits; nia|].
     have HE : lazyE ⊆ ⊤ ∖ ↑advN by solve_lazyE.
     iApply (wp_vplace_macc _ Ks ty xs₀ ζs Ds tid ps vs _ HE Hps Hwfs with "LFT PROPH UNIQ £s ⧖s Owns").
@@ -358,25 +328,16 @@ Section memcpy.
     iDestruct (bytes_frz_b_length with "[Pts]") as %HlB; [by rewrite bkfrz_b|].
     have Hlend' : length bsd = ty_bsize ty by rewrite Hlend -(pctx_wty_bsize _ _ _ _ _ Hw).
     (* Move the bytes: at the backend of the root with the cells; below an unfolded union a
-       value without cells, through the storages. Their check from the law of [ty]. *)
+       value without cells, through the storages. *)
     iApply wp_fupd.
-    iDestruct (lc_weaken (S ghs) with "£c") as "£c"; [lia|].
-    set Q := (fractional.half γh ∗ ty.(ty_gho_own) (pctx_get Ks xs₀) dhs ghs tid)%I.
-    iAssert (∀ fv v, ⌜ty.(ty_fval) (pctx_get Ks xs₀) = Some fv⌝ -∗
-      ⌜fv_agree (ty_mty ty) fv v⌝ -∗ check_upd ⊤ (ty_mty ty) v True Q)%I
-      with "[H2 £c Ghos]" as "Chk".
-    { iIntros (fv v Hfv Hfa). iApply (ty_check_upd with "LFT [] H2 £c Ghos");
-        [solve_ndisj|done|done|].
-      iIntros (_). iApply (guards_transitive with "Ghalf Alvt"). }
     iApply (wp_wand _ _ _ (λ _, ∃ bs, bkmt bkhs ls bs ∗ ⌜length bs = ty_bsize ty⌝ ∗
-      ⌜pb_reads_ok (syn_pbytes 𝔅) bs⌝ ∗ bytes_frz ty ld (pctx_get Ks xs₀) B ∗ Q)%I
-      with "[Pts Hbsd £m Chk]").
+      ⌜pb_reads_ok (syn_pbytes 𝔅) bs⌝ ∗ bytes_frz ty ld (pctx_get Ks xs₀) B)%I with "[Pts Hbsd £m]").
     { destruct bkhs as [|γ bk].
-      - iApply (wp_bytes_frz_memcopy with "[$GC $£m $Pts $Hbsd $Chk]"); [solve_ndisj|done|done|].
-        iIntros "!>" (bs) "(Hbs & ? & ? & ? & ?)". iExists bs. iFrame.
+      - iApply (wp_bytes_frz_memcopy with "[$GC $£m $Pts $Hbsd]"); [solve_ndisj|done|done|].
+        iIntros "!>" (bs) "(Hbs & ? & ? & ?)". iExists bs. iFrame.
       - have Hnc : syn_nocell 𝔅 by destruct (Hbkx ltac:(done)); apply (pctx_move_ok_nocell Ks).
-        iApply (wp_bkfrz_memcopy_nocell with "Wfs Pts Hbsd Chk"); [solve_ndisj|done..]. }
-    iIntros (?) "(%bs & Hbs & %Hlen & %Hrd & Cd & H2 & Ghos)".
+        iApply (wp_bkfrz_memcopy_nocell with "Wfs Pts Hbsd"); [solve_ndisj|done..]. }
+    iIntros (?) "(%bs & Hbs & %Hlen & %Hrd & Cd)".
     iMod (fupd_mask_subseteq (⊤ ∖ ↑advN)) as "Hcl"; [solve_ndisj|].
     (* Close the source, moved-out (its bytes are those of the moved value). *)
     iMod ("Cls" with "Hbs [//] [//]") as "Owns".

@@ -17,7 +17,7 @@ The values are the MiniRust values [MLit v] (with [v : Value], see
 value [VTuple []] is the result of the instructions without a result. Memory holds
 [AbstractByte]s; it is accessed by typed loads and stores [Load o m e] and
 [Store o m e1 e2] of any [m : mty] (which decode_value and encode_value bytes), a
-verbatim copy [MemCopy o m e1 e2] of the bytes of a value of [m], a typed
+verbatim, untyped copy [MemCopy o m e1 e2] of [mty_size m] bytes, a typed
 compare-and-exchange [MCAS m e0 e1 e2], [GetDiscr m e]
 (MiniRust's [GetDiscriminant]: it runs the discriminator of the enum type [m] on the bytes
 at [e], with a typed load per branch on the path, [discr_expr]), and the union value
@@ -599,11 +599,6 @@ Qed.
 Definition un_op_check (σ : state) (op : un_op) (v : Value) : Prop :=
   match op with TransmuteOp _ m2 => check_value σ m2 v | _ => True end.
 
-(** The check of the bytes [bs] copied at [m] by a [MemCopy] (MiniRust's typed copy): if they
-    decode at [m], their value passes [check_value]. *)
-Definition bytes_check (σ : state) (m : mty) (bs : list abyte) : Prop :=
-  ∀ v, decode_value m bs = Some v → check_value σ m v.
-
 (** The divisibility of integers is decidable ([AlignedOp]). *)
 Global Instance Z_divide_dec : RelDecision Z.divide := Znumtheory.Zdivide_dec.
 
@@ -800,8 +795,9 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
 (** [MemCopy Na1Ord m l1 l2] copies the [mty_size m] bytes at [l2] to [l1], verbatim
     (Rust's [copy_nonoverlapping::<T>(l2, l1, 1)]: both locations aligned to
     [mty_align m]). It is non-atomic: it reads [l2] and writes [l1] in two phases.
-    Overlapping ranges get stuck in the second phase. The second phase checks the copied
-    bytes at [m] in the current heap ([bytes_check]); it is stuck if the check fails. *)
+    Overlapping ranges get stuck in the second phase. The copy is untyped (MIR's
+    [CopyNonOverlapping]): the bytes are not checked at [m], which only gives the size and
+    the alignment. *)
 | MemCopyNa1S l1 l2 m bs1 bs2 σ :
     loc_aligned l1 (mty_align m) → loc_aligned l2 (mty_align m) →
     mem_range (.= RSt 0) σ.(st_mem) l1 bs1 → length bs1 = mty_size m →
@@ -816,7 +812,6 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
     loc_aligned l1 (mty_align m) → loc_aligned l2 (mty_align m) →
     mem_range (.= WSt) σ.(st_mem) l1 bs1 → length bs1 = mty_size m →
     mem_range is_reading_S σ.(st_mem) l2 bs2 → length bs2 = mty_size m →
-    bytes_check σ m bs2 →
     head_step (MemCopy Na2Ord m (MLit $ VPtr l1) (MLit $ VPtr l2)) σ
               []
               (MLit unitV)
@@ -1453,8 +1448,8 @@ Definition share (e : expr) : expr := place_addr e.
 Fixpoint skips (k : nat) (e : expr) : expr :=
   match k with O => e | S k => Seq Skip (skips k e) end.
 
-(** A byte copy of the bytes of a value of [m] from the place at the address [e2] to the
-    place at the address [e1]: a non-atomic [MemCopy] (byte-preserving), each address taken
+(** A byte copy of the [mty_size m] bytes of the place at the address [e2] to the place at
+    the address [e1]: a non-atomic, untyped [MemCopy] (byte-preserving), each address taken
     in one step ([place_addr]). It is the instruction of the unified place copies
     ([type_memcpy_copy_place_instr], [type_memcpy_move_place_instr] of
     [typing/place_memcpy.v]); notation [e1 <-ᵇ{m} e2]. *)
