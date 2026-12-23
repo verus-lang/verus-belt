@@ -85,8 +85,9 @@ The originals are untouched; the counterparts have the same programs and the sam
 | sum_any_uniq.join_skip_uniq_type | sum_any_uniq_p3.join_skip_uniq_multi_type | 88 → 76 | 5.4 → 4.25 s | after the join (the case) |
 | maybe_moved.cond_drop_type | maybe_moved_p3.cond_drop_sigs_type | 71 → 76 | 2.87 → 2.93 s | none (`type_if_dflag_known`) |
 
-Not done: `maybe_moved.match_drop_type` (3 signatures would be needed; blocked by the missing
-known-variant drop rules below). `res_view_case.v` has no join (its `SumAnyLty` places are
+The table is the state at the end of `joins-p3`; the rows whose merging type is left after the
+join or inside the drop body were redone with the known-variant rules, and
+`maybe_moved.match_drop_type` got a counterpart, in the follow-up (section "Follow-up" below). `res_view_case.v` has no join (its `SumAnyLty` places are
 preconditions, "as left by a join"), so it has no counterpart.
 
 Summary: where the code after the join only unblocks and folds, the counterparts are shorter
@@ -160,3 +161,119 @@ On `joins-p3` after the examples commit (`main` had not moved since `8205c2c2`):
 - Indexed signatures (design §2.7) for loop-carried lifetimes and borrows that escape a loop
   through `break` (gaps B3, B4, B5).
 - A `solve_typing` hint for the inclusions added by `type_eternalize` (finding 4).
+
+## Follow-up: known variants after a join (branch `p3-followup`)
+
+Branch `p3-followup` from `main` at `ba24d24d` (findings 1, 2, 4 above).
+
+| item | status |
+|---|---|
+| F1 `case` on a sum place at a known variant | done: `type_case_vplace_sum_deep` (`typing/place_sum_any_deep.v`) |
+| F1 drop of an opened enum at a known variant | done: `edt_ok_enum_known`, a new constructor of `edt_okf` (`typing/elaborated_drop.v`) |
+| F2 `ECond` at a known flag | **decision needed**, see below; not implemented |
+| F3 `lctx_lft_incl α κ` from `α ⊓ static ⊑ₑ κ` | done: hint `lctx_lft_incl_external_glb` (`typing/lft_contexts.v`, not printed) |
+| examples | done, see the table |
+
+### F1
+
+`type_case_vplace_sum_deep`: for `p ◁ₗ pctx_plug K (SumLty EL tyl i lt)` (`PctxNoShr K`,
+`PctxVRoot K`: owned, or below unique borrows and boxes, also the whole referent of the innermost
+borrow), the case `case: GetDiscr … (pctx_vexpr K p) of el` is typed by branch `i` alone, at the
+same context and with the transformer of that branch. Side conditions: the lifetimes of the path
+alive (`pctx_lft K`, as for the other case rules) and `discr_rest EL 𝔄l i ∨ lty_forget lt`, the
+condition of `sumany_discr` at the one variant (the discriminant is read from the rest of the
+bytes of the variant, or with the payload if it owns its bytes, as for niche layouts with a
+moved-out payload). No `PctxNoExclBlockedUnderUnion` premise: the place type does not change.
+The proof reads the hole without converting it (`wp_get_discr_hole_sum`, the
+`wp_get_discr_hole_sumany` of a hole that stays a sum place; at a value of another variant the
+node is `False`).
+
+`edt_ok_enum_known`: `discr_rest EL 𝔄l i ∨ lty_forget lt → edt_okf E L Fs (ts +!! i) lt →
+edt_okf E L Fs (EOpenEnum ts) (SumLty EL tyl i lt)` (with a default payload `w`, as
+`edt_ok_variant`). The tree must be `EOpenEnum` (not `EVariant i`) because the code after a
+join is one program for all signatures; each signature uses only its subtree. Proof:
+`edrop_enum_known_stmt` (`type_case_vplace_sum_deep`, then `edrop_variant_stmt`).
+
+Not added: the same case rule below shared references or in the view of a resolved borrow
+(`type_case_vplace_pshr*`, `type_case_*_res_view*`); no example needs them.
+
+### F2: a conditional drop at a known flag (decision needed)
+
+No new drop-tree node is needed: the code of `ECond f t` is `if: !f then (drop along t) else
+jump kn`, and `type_if_dflag_known` already types only the live branch when the flag element
+is `f ◁ᵇ{φ, lk} Some b`. What is missing is in the judgment: `edt_okf E L Fs` knows only the
+linked flags of unknown value (`Fs : list (val * dflag_id)`, in the context as `dflags Fs`, i.e.
+`f ◁ᵇ{φ, true} None`), and the semantic statement of a subtree (`edrop_stmt`) can only take
+those out of the context. Rules at a known flag would be
+
+- `ECond f t` at any `lt` with `edt_okf … t lt`, if `f` is known to be `true`;
+- `ECond f t` at `Moved ty` (sized), if `f` is known to be `false`;
+
+and they need the flag elements with their known values in the context of the drop. Options:
+
+- (a) Generalize `Fs` to entries `(f, φ, o)` with `o: option bool` (`None`: linked, unknown, as
+  today; `Some b`: unlinked, known), with `dflags` giving `f ◁ᵇ{φ, true} None` or `f ◁ᵇ{φ} b`.
+  Changes the printed `edt_okf`, `dflags`, `type_elaborated_drop_flags` (not weakenings), and the
+  old examples that pass `[(vf, φ)]` (`maybe_moved.v`) would need `[(vf, φ, None)]`.
+- (b) A second list `Fk : list (val * dflag_id * bool)` of known (unlinked) flags: the inductive
+  becomes `edt_okk E L Fs Fk`, with `edt_okf E L Fs := edt_okk E L Fs []` (so the old rules,
+  constructors and examples keep their form), two new constructors as above, and a new rule
+  `type_elaborated_drop_known` whose context is `p ◁ₗown{n} lt +:: dflags Fs h++ kflags Fk h++ T`.
+  Changes the printed `edt_okf` (from an inductive to its instance at `Fk = []`); the existing
+  rule statements are unchanged.
+- (c) Keep the merging type: a signature whose flag is known links it to a `MaybeMoved` leaf
+  (`tctx_maybe_moved_intro_init`/`_moved`, then weakens it to `None`), and the drop uses
+  `edt_ok_cond` as today. No interface change; the paths that differ only in the flag share a
+  signature. This is what `maybe_moved_p3.match_drop_sigs_type` does (2 signatures instead of 3).
+
+Recommendation: (b) if conditional drops at known flags inside elaborated drop trees are
+wanted (it keeps every existing rule and example as is); otherwise (c), which already covers
+the examples. A single `ECond` at the root of a drop (as in `cond_drop_sigs_type`) needs neither:
+`type_if_dflag_known` is used directly.
+
+### Examples
+
+The counterparts that converted to `SumAnyLty` after the join now use the known-variant rules;
+the original (non-P3) examples are unchanged. Proof lines between `Proof.` and `Qed.`, summed
+over the lemma and its helper lemmas (tree, body, case and well-formedness lemmas); Qed times
+summed over the same lemmas, measured with `coq-goals` on `/tmp` copies with `Time Qed.` (before
+and after on the same machine and library).
+
+| counterpart | helper lemmas | proof lines (before → after) | Qed (before → after) | merging type left |
+|---|---|---|---|---|
+| sum_any_p3.move_join_drop_type | `tree_ok`, `move_join_drop_body` | 61 → 53 | 1.83 → 1.74 s | none (`edt_ok_enum_known`) |
+| niche_moved_p3.niche_move_drop_type | `tree_ok`, `niche_move_drop_body` | 53 → 45 | 1.66 → 1.76 s | none (`edt_ok_enum_known`, the niche read in the moved-out payload) |
+| sum_any_uniq_p3.get_other_multi_type | `get_other_case_type` (`ltsb_wf_to` deleted) | 79 → 70 | 8.83 → 7.54 s | none (`type_case_vplace_sum_deep`) |
+| sum_any_uniq_p3.own_other_multi_type | `own_other_case_type` (`ltsb_own_wf_to` deleted) | 73 → 62 | 5.13 → 4.60 s | none |
+| sum_any_uniq_p3.join_skip_uniq_multi_type | `join_skip_case_type` (`ltsa_wf_to` deleted) | 80 → 74 | 7.35 → 6.28 s | none (no receipt payment) |
+| maybe_moved_p3.match_drop_sigs_type (new; original `maybe_moved.match_drop_type`) | `tree2_ok` (original also `lts_wf_to`, `lts_nrc`) | 118 (original) → 102 | 4.27 (original) → 4.42 s | `MaybeMoved` at `Left` (F2) |
+
+Spec shape: the outer specs are those of the originals (`post ()`, or `∀ x y, post -[x; y]`
+etc.); the case lemmas are now one per signature (a variant `i` as argument), with the
+transformer of the branch only. The programs lose the conversion steps after the join
+(`Seq Skip Skip` in `get_other_multi`, `skips 2 (Seq Skip Skip)` in `join_skip_uniq_multi`).
+`join_skip_uniq_multi` no longer pays receipts at the join: there is no enum at any variant
+whose receipts the paths must match. `match_drop_sigs_type` has two signatures (`Left` with the
+box maybe-moved and the flag linked, `Right` with the payload whole and the flag's half token
+dropped); its drop types only the branch of each signature, `ECond` at `Left`.
+
+Summary: with the known-variant rules, no P3 counterpart has an enum at any variant left. The
+proofs are 7–15 % shorter and the Qed times about the same (lower for the cases below `&mut`,
+which lose a conversion and the branch at the other variant; within 0.1 s for the drops).
+
+F3: `polonius.v` (`c2_type`, `get_default_type`) proves `lctx_lft_incl α κ` after
+`type_eternalize` by `solve_typing` (3 lines each before).
+
+### Interface (statement diff against `main` at `ba24d24d`)
+
+| entry | file | kind |
+|---|---|---|
+| `type_case_vplace_sum_deep` | typing/place_sum_any_deep.v | new rule |
+| `edt_okf` | typing/elaborated_drop.v | new constructor `edt_ok_enum_known` (new rule); the premise `edt_okf …` of `type_elaborated_drop(_flags)` accepts more trees (weakening) |
+| `edt_ok` | typing/elaborated_drop.v | the notation of `edt_okf … []`: the same new case |
+
+No other printed statement changed. `discr_rest` (printed) is used by the new statements.
+`lctx_lft_incl_external_glb` and `wp_get_discr_hole_sum`, `edrop_enum_known_stmt` are not
+printed (a `solve_typing` hint and proof lemmas). One new `!assumptions` line
+(`maybe_moved_p3.match_drop_sigs_type`).
+
