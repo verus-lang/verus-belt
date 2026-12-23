@@ -15,6 +15,7 @@ Section int_ty.
   Next Obligation. intros. done. Qed.
   Next Obligation. intros. done. Qed.
   Next Obligation. done. Qed.
+  Next Obligation. solve_pt_check_triv. Qed.
 
   Lemma int_ty_mty it : ty_mty (int_ty it) = MInt it.
   Proof. by rewrite -ty_mty_eq. Qed.

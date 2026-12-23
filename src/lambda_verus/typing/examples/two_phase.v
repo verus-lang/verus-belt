@@ -148,9 +148,9 @@ Section two_phase.
       tylet (apply (type_share_place_instr _ _ _ vs (PUniq κ PHole) α (OfTy i32t) i32t);
           [done|apply lty_sleaf_ofty; solve_typing|solve_typing|solve_typing]).
       iIntros (vq). pe_simpl_subst.
-      tylet (apply (type_load_shr_ty_copy_instr α i32t); [apply _|solve_typing]).
+      tylet (apply (type_load_shr_ty_copy_instr α i32t); [apply _|solve_typing|solve_typing]).
       iIntros (vc). pe_simpl_subst.
-      tylet (apply (type_load_shr_ty_copy_instr α i32t); [apply _|solve_typing]).
+      tylet (apply (type_load_shr_ty_copy_instr α i32t); [apply _|solve_typing|solve_typing]).
       iIntros (ve). pe_simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr vq (&shr{α} i32t)). apply resolve_just. }
       { solve_typing. } { reflexivity. }
@@ -307,7 +307,7 @@ Section two_phase.
       tylet (apply (type_reserve_place_instr _ _ _ vx (POwn 4 PHole) (ShrBlocked (OfTy i32t) β));
           [done|by intros []|solve_typing]).
       iIntros (vt). pe_simpl_subst.
-      tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing]).
+      tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing|solve_typing]).
       iIntros (vn). pe_simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr vr (&shr{β} i32t)). apply resolve_just. }
       { solve_typing. } { reflexivity. }
@@ -394,7 +394,7 @@ Section two_phase.
           (POwn 8 (PField PL +[ShrBlocked (OfTy i32t) β] PHole +[])) (OfTy i32t) i32t);
           [by apply pctx_wty_same|apply resolve_just|solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
-      tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing]).
+      tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing|solve_typing]).
       iIntros (vn). pe_simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr vr (&shr{β} i32t)). apply resolve_just. }
       { solve_typing. } { reflexivity. }
@@ -468,9 +468,9 @@ Section two_phase.
           [done|by intros []|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vt). pe_simpl_subst.
-      tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing]).
+      tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing|solve_typing]).
       iIntros (vn). pe_simpl_subst.
-      tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing]).
+      tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing|solve_typing]).
       iIntros (vc). pe_simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr vr (&shr{β} i32t)). apply resolve_just. }
       { solve_typing. } { reflexivity. }
@@ -728,7 +728,7 @@ Section two_phase.
     let: "t" := &ᵘ (pe_ptr ((PEVal "s") .*{Sₛ})) in                                        (* two-phase &mut *s: reservation *)
     Newlft;;                                                     (* α *)
     let: "q" := &ˢ (pe_ptr ((PEVal "s") .*{Sₛ})) in                                        (* &*s *)
-    let: "n" := Proj 1 "q" in                                    (* (&*s).len() *)
+    let: "n" := UnOp MetaOp "q" in                                    (* (&*s).len() *)
     Skip;;                                                       (* drop q *)
     Endlft;;                                                     (* end α *)
     Newlft;;                                                     (* β *)

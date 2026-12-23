@@ -695,8 +695,8 @@ End uniq_bor_val.
 
 (** The address of the referent of a pointer to a value of [𝔄] (a shared reference, a unique
     borrow or an owned pointer), from the value [e] of the pointer: [e] itself (a thin
-    pointer), or its address [Proj 0 e] (a fat pointer, [syn_kind]; MiniRust's
-    [thin_pointer], [ptr_addr]). *)
+    pointer), or its thin pointer (a wide pointer, [syn_kind]; MiniRust's [thin_pointer],
+    [ptr_addr]). *)
 Notation shr_root_expr 𝔄 e := (ptr_addr (syn_kind 𝔄) e).
 
 (** Closes the postcondition of a step of [pe_wp]: its pure conditions, and the frame
@@ -3428,33 +3428,13 @@ Section pctx.
     iIntros (Hk) "WP". rewrite -Hk.
     destruct pm as [|len|vt m]; simpl; [iApply (wp_wand with "WP"); by iIntros (?) "[-> $]"| |].
     - wp_bind e. iApply (wp_wand with "WP"). iIntros (?) "[-> P]". simpl.
-      eapply (tac_wp_pure []); [apply (pure_proj 0 [VPtr l; VInt (Z.of_nat len)] (VPtr l))
+      eapply (tac_wp_pure []); [apply pure_thin_wptr
         |done|tc_solve|].
       simpl. iApply wp_value. by iFrame.
     - wp_bind e. iApply (wp_wand with "WP"). iIntros (?) "[-> P]". simpl.
-      eapply (tac_wp_pure []); [apply (pure_proj 0 [VPtr l; VPtr vt] (VPtr l))
+      eapply (tac_wp_pure []); [apply pure_thin_wptr
         |done|tc_solve|].
       simpl. iApply wp_value. by iFrame.
-  Qed.
-
-  (** MiniRust's [ComputeSize] / [ComputeAlign] of a valid layout at a metadata whose
-      trait-object metadata have their vtables at [vtl]: the size and the alignment of the
-      value-dependent MiniRust type. *)
-  Lemma ls_size_align_lm_vt vtl lm pm :
-    lm_kind lm = pm_kind pm → lm_valid lm →
-    (∀ vt m, pm = PMVt vt m →
-      mty_wf m ∧ ∃ ps, vtl vt = Some (VTable (mty_size m) (mty_align m) ps)) →
-    ls_size_align vtl (lm_strategy lm) (pm_mval pm) =
-      Some (mty_size (lm_vmty lm pm), mty_align (lm_vmty lm pm)).
-  Proof.
-    intros Hk Hv Hvt. destruct (lm_hasdyn lm) eqn:Hd.
-    2:{ by rewrite ls_size_align_lm // lm_vmty_align. }
-    induction lm as [sm|em|H hms tm IH|k|u]; cbn [lm_hasdyn lm_kind] in *; try done.
-    - cbn [lm_strategy ls_size_align]. rewrite IH //.
-    - destruct pm as [| |vt m]; try done. destruct (Hvt vt m) as [Hwf [ps Hl]]; [done|].
-      cbn [lm_strategy ls_size_align pm_mval lm_vmty]. rewrite Hl /= /vt_mty.
-      have -> : mty_wfb m = true by apply Is_true_true, mty_wfb_correct.
-      by destruct u.
   Qed.
 
   (** MiniRust's [ComputeSize] of the layout of [𝔄] at the metadata of a fat pointer [e] to a
@@ -3464,19 +3444,18 @@ Section pctx.
     syn_vsized 𝔄 → pm_kind pm = syn_kind 𝔄 → syn_kind 𝔄 ≠ MKThin →
     ptr_valid_range l' (syn_msize 𝔄 pm) →
     WP e @ E {{ w, ⌜w = MLitV (ptr_value l pm)⌝ ∗ P ∗ ▷ pm_vt_own pm }} -∗
-    WP UnOp (SizeOfOp (lm_strategy (syn_meta 𝔄))) (Proj 1 e) @ E
+    WP UnOp (SizeOfOp (lm_strategy (syn_meta 𝔄))) (UnOp MetaOp e) @ E
       {{ w, ⌜w = #(syn_msize 𝔄 pm)⌝ ∗ P }}.
   Proof.
-    iIntros (Hv Hk Hnt Hr) "WP". wp_bind (Proj _ _). wp_bind e.
+    iIntros (Hv Hk Hnt Hr) "WP". wp_bind (UnOp MetaOp _). wp_bind e.
     iApply (wp_wand with "WP"). iIntros (?) "(-> & P & #Vt)".
     destruct pm as [|n|vt m]; [by rewrite -Hk in Hnt| |].
-    - eapply (tac_wp_pure []); [apply (pure_proj 1 [VPtr l; VInt (Z.of_nat n)] (VInt (Z.of_nat n)))
-        |done|tc_solve|].
+    - eapply (tac_wp_pure []); [apply pure_meta_len|done|tc_solve|].
       simpl. iApply wp_value.
       have Hsz := ls_size_align_msize no_vtables 𝔄 (PMLen n) l' Hv Hk ltac:(by rewrite -Hk) Hr.
-      eapply (tac_wp_pure []); [apply pure_un_op; by rewrite /= Hsz|done|tc_solve|].
+      eapply (tac_wp_pure []); [apply pure_un_op; [by rewrite /= Hsz|done]|done|tc_solve|].
       simpl. iApply wp_value. by iFrame.
-    - eapply (tac_wp_pure []); [apply (pure_proj 1 [VPtr l; VPtr vt] (VPtr vt))|done|tc_solve|].
+    - eapply (tac_wp_pure []); [apply pure_meta_vt|done|tc_solve|].
       simpl. iApply wp_value.
       rewrite /pm_vt_own /=. iDestruct "Vt" as "[[%Hwf [%ps Hvt]] _]".
       rewrite (syn_msize_vmty 𝔄) //.
@@ -3498,22 +3477,21 @@ Section pctx.
     syn_vsized 𝔄 → pm_kind pm = syn_kind 𝔄 → syn_kind 𝔄 ≠ MKThin →
     ptr_valid_range l' (syn_msize 𝔄 pm) →
     WP e @ E {{ w, ⌜w = MLitV (ptr_value l pm)⌝ ∗ P ∗ ▷ pm_vt_own pm }} -∗
-    WP UnOp (AlignOfOp (lm_strategy (syn_meta 𝔄))) (Proj 1 e) @ E
+    WP UnOp (AlignOfOp (lm_strategy (syn_meta 𝔄))) (UnOp MetaOp e) @ E
       {{ w, ⌜w = #(mty_align (lm_vmty (syn_meta 𝔄) pm))⌝ ∗ P }}.
   Proof.
-    iIntros (Hv Hk Hnt Hr) "WP". wp_bind (Proj _ _). wp_bind e.
+    iIntros (Hv Hk Hnt Hr) "WP". wp_bind (UnOp MetaOp _). wp_bind e.
     iApply (wp_wand with "WP"). iIntros (?) "(-> & P & #Vt)".
     have Hval : lm_valid (syn_meta 𝔄).
     { eapply (lm_vmty_invalid_size l'). by rewrite -syn_msize_vmty. }
     destruct pm as [|n|vt m]; [by rewrite -Hk in Hnt| |].
-    - eapply (tac_wp_pure []); [apply (pure_proj 1 [VPtr l; VInt (Z.of_nat n)] (VInt (Z.of_nat n)))
-        |done|tc_solve|].
+    - eapply (tac_wp_pure []); [apply pure_meta_len|done|tc_solve|].
       simpl. iApply wp_value.
       have Hsz := ls_size_align_lm_vt no_vtables (syn_meta 𝔄) (PMLen n)
         ltac:(by rewrite -syn_kind_meta) Hval ltac:(done).
-      eapply (tac_wp_pure []); [apply pure_un_op; by rewrite /= Hsz|done|tc_solve|].
+      eapply (tac_wp_pure []); [apply pure_un_op; [by rewrite /= Hsz|done]|done|tc_solve|].
       simpl. iApply wp_value. by iFrame.
-    - eapply (tac_wp_pure []); [apply (pure_proj 1 [VPtr l; VPtr vt] (VPtr vt))|done|tc_solve|].
+    - eapply (tac_wp_pure []); [apply pure_meta_vt|done|tc_solve|].
       simpl. iApply wp_value.
       rewrite /pm_vt_own /=. iDestruct "Vt" as "[[%Hwf [%ps Hvt]] _]".
       iApply (wp_vt_op with "Hvt"); [|by iIntros "!> _"; iFrame].
@@ -3542,7 +3520,7 @@ Section pctx.
       rewrite /vt_op_eval ls_dyn_strategy Hd.
       rewrite (ls_size_align_lm_vt _ _ (PMVt vt m)) //.
       intros ?? [= <- <-]. split; [done|]. exists ps. by rewrite decide_True.
-    - eapply (tac_wp_pure []); [apply pure_un_op|done|tc_solve|].
+    - eapply (tac_wp_pure []); [apply pure_un_op; [|done]|done|tc_solve|].
       { rewrite /= (ls_size_align_lm_vt no_vtables lm pm) //. intros vt m ->. exfalso.
         by apply (lm_kind_vt_invalid lm); [rewrite Hk|..]. }
       simpl. by iApply wp_value.
@@ -3624,7 +3602,7 @@ Section pctx.
     iIntros (Hk) "WP (%bs & Hbs & %Hbs & %Hal)".
     wp_bind e. iApply (wp_wand with "WP").
     iIntros (v) "(-> & P & Q)". rewrite /ptr_vbytes Hk in Hbs.
-    iApply (wp_load_na with "Hbs"); [by rewrite mty_align_ptr_mty|exact Hbs|].
+    iApply (wp_load_na with "Hbs"); [by rewrite mty_align_ptr_mty|exact Hbs|solve_check_value_triv|].
     iIntros "!> Hbs". iSplit; [done|]. iFrame "P Q". iExists bs. iFrame. iPureIntro.
     by rewrite /ptr_vbytes Hk.
   Qed.
@@ -3657,8 +3635,8 @@ Section pctx.
     Closed (BAnon :b: [BNamed "d"] +b+ [])
       (MkTuple [if b then "d" else ptr_addr k "d"; pe_aligned k ols "d"]).
   Proof. rewrite /Closed. apply (pe_deref_body_closed []). Qed.
-  Local Instance widen_then_closed (off: nat) :
-    Closed (BAnon :b: [BNamed "a"] +b+ []) (MkTuple [widen (Proj 0 "a") #off; Proj 1 "a"]).
+  Local Instance widen_then_closed k (off: nat) :
+    Closed (BAnon :b: [BNamed "a"] +b+ []) (MkTuple [widen k (Proj 0 "a") #off; Proj 1 "a"]).
   Proof. done. Qed.
   Local Lemma sub_ptr_then_closed px sz :
     px_closed px →
@@ -3670,11 +3648,11 @@ Section pctx.
   Local Lemma cnt_then_closed p :
     Closed [] p →
     Closed (BAnon :b: [BNamed "a"] +b+ [])
-      (MkTuple [MkTuple [Proj 0 "a"; px_cnt (VariableLength p)]; Proj 1 "a"]).
+      (MkTuple [BinOp (ConstructWideOp (PTRaw MKLen)) (Proj 0 "a") (px_cnt (VariableLength p)); Proj 1 "a"]).
   Proof. intros Hc. rewrite /Closed /= ?andb_True. split_and?; try done. by apply is_closed_weaken_nil. Qed.
   Local Instance cnt_then_closed_const n :
     Closed (BAnon :b: [BNamed "a"] +b+ [])
-      (MkTuple [MkTuple [Proj 0 "a"; px_cnt (ConstLength n)]; Proj 1 "a"]).
+      (MkTuple [BinOp (ConstructWideOp (PTRaw MKLen)) (Proj 0 "a") (px_cnt (ConstLength n)); Proj 1 "a"]).
   Proof. done. Qed.
   Local Lemma off_then_closed p sz :
     Closed [] p →
@@ -3688,11 +3666,11 @@ Section pctx.
 
   Local Instance cnt_then_closed_end k :
     Closed (BAnon :b: [BNamed "a"] +b+ [])
-      (MkTuple [let: "f" := Proj 0 "a" in MkTuple [Proj 0 "f"; px_cnt (EndLength k)]; Proj 1 "a"]).
+      (MkTuple [let: "f" := Proj 0 "a" in BinOp (ConstructWideOp (PTRaw MKLen)) (UnOp ThinPtrOp "f") (px_cnt (EndLength k)); Proj 1 "a"]).
   Proof. done. Qed.
   Local Instance off_then_closed_end k sz :
     Closed (BAnon :b: [BNamed "a"] +b+ [])
-      (MkTuple [let: "f" := Proj 0 "a" in Proj 0 "f" +ₗ px_expr (EndLength k) sz; Proj 1 "a"]).
+      (MkTuple [let: "f" := Proj 0 "a" in UnOp ThinPtrOp "f" +ₗ px_expr (EndLength k) sz; Proj 1 "a"]).
   Proof. done. Qed.
 
   (** The items of a pointer step, of a struct field and of the parts of a split slice. *)
@@ -3700,18 +3678,18 @@ Section pctx.
     [pe_check_ctx; LoadCtx Na1Ord (ptr_mty k);
      LetCtx (BNamed "d") (MkTuple [if b then "d" else ptr_addr k "d"; pe_aligned k ols "d"])].
   Definition field_ctx (b: bool) (off: nat) (k: meta_kind) : ectx_item :=
-    if b then (if k is MKThin then pe_then_ctx (Proj 0 "a" +ₗ #off) else pe_then_ctx (widen (Proj 0 "a") #off))
+    if b then (if k is MKThin then pe_then_ctx (Proj 0 "a" +ₗ #off) else pe_then_ctx (widen k (Proj 0 "a") #off))
     else pe_then_ctx (Proj 0 "a" +ₗ #off).
   Definition concatl_ctx (px: plen) : ectx_item :=
     match px with
-    | ConstLength n => pe_then_ctx (MkTuple [Proj 0 "a"; px_cnt (ConstLength n)])
+    | ConstLength n => pe_then_ctx (BinOp (ConstructWideOp (PTRaw MKLen)) (Proj 0 "a") (px_cnt (ConstLength n)))
     | VariableLength p =>
         match decide (Closed [] p) with
         | left Hc => AppRCtx (@RecV BAnon (BNamed "a" :: nil) _ (cnt_then_closed p Hc)) nil nil
-        | right _ => pe_then_ctx (MkTuple [Proj 0 "a"; #(0%nat)])  (* junk: a path is closed ([pctx_ctx_eq]) *)
+        | right _ => pe_then_ctx (BinOp (ConstructWideOp (PTRaw MKLen)) (Proj 0 "a") #(0%nat))  (* junk: a path is closed ([pctx_ctx_eq]) *)
         end
     | EndLength k =>
-        pe_then_ctx (let: "f" := Proj 0 "a" in MkTuple [Proj 0 "f"; px_cnt (EndLength k)])
+        pe_then_ctx (let: "f" := Proj 0 "a" in BinOp (ConstructWideOp (PTRaw MKLen)) (UnOp ThinPtrOp "f") (px_cnt (EndLength k)))
     end.
   Definition concatr_ctx (b: bool) (px: plen) (sz: nat) : ectx_item :=
     if b then
@@ -3726,7 +3704,7 @@ Section pctx.
         | left Hc => AppRCtx (@RecV BAnon (BNamed "a" :: nil) _ (off_then_closed p sz Hc)) nil nil
         | right _ => pe_then_ctx (Proj 0 "a")  (* junk: a path is closed ([pctx_ctx_eq]) *)
         end
-    | EndLength k => pe_then_ctx (let: "f" := Proj 0 "a" in Proj 0 "f" +ₗ px_expr (EndLength k) sz)
+    | EndLength k => pe_then_ctx (let: "f" := Proj 0 "a" in UnOp ThinPtrOp "f" +ₗ px_expr (EndLength k) sz)
     end.
 
   Fixpoint pctx_ctx {𝔅 𝔄} (K: pctx 𝔅 𝔄) (b: bool) : list ectx_item :=
@@ -3740,7 +3718,7 @@ Section pctx.
     | POpened _ _ _ K | PElem _ K | PAsArray _ _ _ K => pctx_ctx K b
     | PConcatL K _ px => (if pctx_mflag K b then [concatl_ctx px] else []) ++ pctx_ctx K b
     | PAsSlice n _ K =>
-        (if pctx_mflag K b then [pe_then_ctx (MkTuple [Proj 0 "a"; #n])] else []) ++ pctx_ctx K b
+        (if pctx_mflag K b then [pe_then_ctx (BinOp (ConstructWideOp (PTRaw MKLen)) (Proj 0 "a") #n)] else []) ++ pctx_ctx K b
     | @GPOwn _ 𝔄' bl _ K =>
         deref_ctx (syn_kind 𝔄') (if bl then None else Some (lm_strategy (syn_meta 𝔄'))) (pctx_mflag K b)
           ++ pctx_ctx K b
@@ -4354,7 +4332,10 @@ Section pctx.
     pctx_no_sum K → syn_layout 𝔅' = syn_layout 𝔅 → syn_kind 𝔅' = syn_kind 𝔅 → syn_layout (pctx_root K 𝔅') = syn_layout 𝔄.
   Proof.
     induction K; simpl; try destr_tail; intros ???; try done;
-      try (by rewrite /syn_layout /syn_bsize /syn_align /syn_mty /= (pctx_root_kind K)).
+      try (by rewrite /syn_layout /syn_bsize /syn_align /syn_mty /= (pctx_root_kind K));
+      try (by rewrite /syn_layout ?syn_bsize_at_loc ?syn_bsize_box ?syn_bsize_uniq_bor
+        ?syn_bsize_uniq_drop ?syn_align_at_loc ?syn_align_box ?syn_align_uniq_bor
+        ?syn_align_uniq_drop (pctx_root_kind K)).
     apply syn_layout_struct. rewrite !fmap_app /=. by rewrite IHK.
   Qed.
 
@@ -4377,7 +4358,9 @@ Section pctx.
     pctx_no_sum K → syn_layout 𝔅' = syn_layout 𝔅 → syn_kind 𝔅' = syn_kind 𝔅 → pctx_size (pctx_retype K 𝔅') n = pctx_size K n.
   Proof.
     destruct K; simpl; try destr_tail; intros Hn Hs Hk; try done;
-      try (by rewrite /syn_bsize /syn_mty /= pctx_root_kind).
+      try (by rewrite /syn_bsize /syn_mty /= pctx_root_kind);
+      try (by rewrite ?syn_bsize_at_loc ?syn_bsize_box ?syn_bsize_uniq_bor ?syn_bsize_uniq_drop
+        pctx_root_kind).
     apply struct_size_layout. by apply pctx_layout_fields.
   Qed.
 

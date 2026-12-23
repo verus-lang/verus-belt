@@ -1912,23 +1912,26 @@ Section read.
   (** Copying the value of a [Copy] leaf (of any size) out of the hole of [K], in any place
       rooted at a value: a typed [Load] ([!ᶜ{ty_mty ty}]) at the address of the hole, from
       the guarded bytes of the read access ([wp_load_na_guarded_gen]). The place does not
-      change. The lifetimes of [ty] are alive (the copied value is used). *)
-  (** The read at the depth [D] of the place, its credits from a package. *)
+      change. The lifetimes of [ty] are alive (the copied value is used, and its check reads
+      the referents of its shared references). *)
+  (** The read at the depth [D] of the place, its credits from two packages (the access, and
+      the check of the loaded value). *)
   Lemma wp_read_place {𝔅 𝔄} E L p (K: pctx 𝔅 𝔄) `{!PctxVRoot K} (lt: lty 𝔅) (ty: type 𝔅) κs
       tid x₀ ζm D v :
     pctx_rleaf K lt ty κs → Copy ty → lctx_lft_alive E L (pctx_lft K ⊓ κs) →
-    eval_path p = Some v →
+    lctx_lft_alive E L (ty_lft ty) → eval_path p = Some v →
     llft_ctx -∗ lcnt_ctx -∗ time_ctx -∗ proph_ctx -∗ uniq_ctx -∗ elctx_interp E -∗
     llctx_interp L -∗ ⧗(S (S D)) -∗ vplace_at (pctx_plug K lt) (x₀, ζm) D tid v -∗
     WP (!ᶜ{(ty_mty ty)} (pctx_vexpr K p))%E @ ⊤ ∖ ↑advN {{ λ w: val, llctx_interp L ∗
       tctx_elt_interp tid (w ◁ᵥ ty) (pctx_get K x₀) ∗ vplace_at (pctx_plug K lt) (x₀, ζm) D tid v }}.
   Proof.
-    intros Hl Hcopy0 Alv Hp. assert (NoCell 𝔅) by exact (copy_nocell ty).
+    intros Hl Hcopy0 Alv Alvty Hp. assert (NoCell 𝔅) by exact (copy_nocell ty).
     have ?: Sized 𝔅 by apply nocell_sized.
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L ⧗ Tp". rewrite /read_copy.
     iDestruct (vplace_at_plug with "Tp") as (Hwf) "(#⧖ & ⧗p & Own)".
     iDestruct (Alv with "LCNT L E") as "#Alv".
-    iApply fupd_wp. iMod (pkg_credits with "TIME ⧗ ⧖") as "[£ _]"; [solve_ndisj|].
+    iDestruct (Alvty with "LCNT L E") as "#Alvty".
+    iApply fupd_wp. iMod (pkg_credits2 with "TIME ⧗ ⧖") as "(£ & £c & _)"; [solve_ndisj|].
     iModIntro. iApply wp_fupd.
     iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
       "(H1 & H2 & #Ghalf & #Hg & #Halfback)"; [solve_ndisj|].
@@ -1938,13 +1941,18 @@ Section read.
     rewrite /vplace_rcont.
     iIntros (l G2 dd dh gh ([w Hw] & ? & ?)) "#Guard G2 £ #Gho Cl".
     iDestruct (bytes_grd_view with "Guard") as (bs) "#Guard'"; [done|].
-    iApply (wp_load_na_guarded_gen _ _ _ w G2
+    iDestruct (lc_weaken (S gh) with "£c") as "£c"; [rewrite /advance_credits; nia|].
+    iDestruct (ty_check_upd_val ty (⊤ ∖ ↑advN) (pctx_get K x₀) dh gh tid (fractional.half γh) w
+      with "LFT [] H2 £c Gho") as "Chk"; [solve_ndisj|done| |].
+    { iIntros (_). iApply (guards_transitive with "Ghalf Alvty"). }
+    iApply (wp_load_na_guarded_gen_chk _ _ _ w G2
       (l ↦b bs ∗ ⌜ty_bytes ty (pctx_get K x₀) bs ∧ loc_aligned l (ty_align ty)⌝)
-      (λ bs, ty_bytes ty (pctx_get K x₀) bs ∧ loc_aligned l (ty_align ty)) dd with "[$G2 $£]");
+      (λ bs, ty_bytes ty (pctx_get K x₀) bs ∧ loc_aligned l (ty_align ty)) dd _
+      with "[$G2 $£ $Chk]");
       [solve_ndisj|by intros ? [_ ?]|intros ? [??]; by eapply ty_bytes_decode| |].
     { iFrame "Guard'". iIntros "!> [Hbs %Hb]". iExists bs. iFrame "Hbs". iSplit; [done|].
       by iIntros "$". }
-    iIntros "!> G2". iMod (fupd_mask_mono with "(Cl G2)") as "[Tp H1]"; [solve_ndisj|].
+    iIntros "!> (G2 & H2 & _)". iMod (fupd_mask_mono with "(Cl G2)") as "[Tp H1]"; [solve_ndisj|].
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
     iModIntro. iFrame "L Tp".
     iExists _. iSplit; [by rewrite eval_path_of_val|].
@@ -1960,7 +1968,7 @@ Section read.
       (λ v, +[v ◁ᵥ ty; p ◁ₗ pctx_plug K lt])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
-    intros Hl Hcopy0 _ Alv.
+    intros Hl Hcopy0 Alvty Alv.
     iIntros (tid post mask iκs [[x₀ ζm] []]) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I (Tp & _) Obs".
     iDestruct (tctx_elt_vplace_at with "Tp") as (v D Hp) "Tp".
     iDestruct "Tp" as "(% & #⧖ & Tp)". rewrite /read_copy.
@@ -1978,13 +1986,14 @@ Section read.
   Lemma type_read_vplace_pshr_root_local_instr {ℭ 𝔅} E L I la pm κ (K2: pctx ℭ 𝔅) (lt: lty ℭ)
       (ty: type ℭ) κs (m: bool) :
     pctx_rleaf (PShr κ K2) lt ty κs → Copy ty → lctx_lft_alive E L (pctx_lft (PShr κ K2) ⊓ κs) →
+    lctx_lft_alive E L (ty_lft ty) →
     (pctx_mflag K2 false = true → m = true) → (m = true → pctx_mflag K2 false = false → pm = PMThin) →
     typed_instr E L I +[MLitV (ptr_value la pm) ◁ₗ pctx_plug (PShr κ K2) lt]
       (!ᶜ{(ty_mty ty)} (pe_addr (pctx_place K2 (PELocal (pe_tres true m la pm)))))
       (λ v, +[v ◁ᵥ ty; MLitV (ptr_value la pm) ◁ₗ pctx_plug (PShr κ K2) lt])
       (λ post '-[x], post -[pctx_get (PShr κ K2) x.1; x]).
   Proof.
-    intros Hl Hcopy0 Alv Hm1 Hm2. assert (NoCell ℭ) by exact (copy_nocell ty).
+    intros Hl Hcopy0 Alv Alvty Hm1 Hm2. assert (NoCell ℭ) by exact (copy_nocell ty).
     have HSz: Sized ℭ by apply nocell_sized.
     iIntros (tid post mask iκs [x []]) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I (Tp & _) Obs".
     destruct x as [x₀ ζm]. rewrite /read_copy.
@@ -1997,9 +2006,12 @@ Section read.
     { apply pe_addr_closed, pctx_place_closed.
       split; [exact (pctx_pclosed_of_wf (PShr κ K2) _ Hwf)|apply is_closed_of_val]. }
     iDestruct (Alv with "LCNT L E") as "#Alv".
-    (* The first step gives the credits. *)
-    iApply (wp_persistent_time_receipt with "TIME ⧖"); [solve_ndisj|].
-    iIntros "£ _". iApply wp_fupd.
+    iDestruct (Alvty with "LCNT L E") as "#Alvty".
+    (* The first step gives the credits (of the access and of the check of the loaded value). *)
+    iApply (wp_cumulative_time_receipt_linear with "TIME ⧖"); [solve_ndisj|].
+    iIntros "⧗". iApply fupd_wp. iMod (pkg_credits2 with "TIME ⧗ ⧖") as "(£ & £c & _)";
+      [solve_ndisj|].
+    iModIntro. iApply wp_fupd.
     iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
       "(H1 & H2 & #Ghalf & #Hg & #Halfback)"; [solve_ndisj|].
     wp_bind (pe_addr _).
@@ -2011,14 +2023,18 @@ Section read.
     rewrite /vplace_rcont.
     iIntros (l G2 dd dh gh ([w Hw] & ? & ?)) "#Guard G2 £ #Gho Cl".
     iDestruct (bytes_grd_view with "Guard") as (bs) "#Guard'"; [done|].
-    iApply (wp_load_na_guarded_gen _ _ _ w G2
+    iDestruct (lc_weaken (S gh) with "£c") as "£c"; [rewrite /advance_credits; nia|].
+    iDestruct (ty_check_upd_val ty (⊤ ∖ ↑advN) (pctx_get (PShr κ K2) x₀) dh gh tid
+      (fractional.half γh) w with "LFT [] H2 £c Gho") as "Chk"; [solve_ndisj|done| |].
+    { iIntros (_). iApply (guards_transitive with "Ghalf Alvty"). }
+    iApply (wp_load_na_guarded_gen_chk _ _ _ w G2
       (l ↦b bs ∗ ⌜ty_bytes ty (pctx_get (PShr κ K2) x₀) bs ∧ loc_aligned l (ty_align ty)⌝)
-      (λ bs, ty_bytes ty (pctx_get (PShr κ K2) x₀) bs ∧ loc_aligned l (ty_align ty)) dd
-      with "[$G2 $£]");
+      (λ bs, ty_bytes ty (pctx_get (PShr κ K2) x₀) bs ∧ loc_aligned l (ty_align ty)) dd _
+      with "[$G2 $£ $Chk]");
       [solve_ndisj|by intros ? [_ ?]|intros ? [??]; by eapply ty_bytes_decode| |].
     { iFrame "Guard'". iIntros "!> [Hbs %Hb]". iExists bs. iFrame "Hbs". iSplit; [done|].
       by iIntros "$". }
-    iIntros "!> G2". iMod (fupd_mask_mono with "(Cl G2)") as "[Tp H1]"; [solve_ndisj|].
+    iIntros "!> (G2 & H2 & _)". iMod (fupd_mask_mono with "(Cl G2)") as "[Tp H1]"; [solve_ndisj|].
     iDestruct (vplace_at_own_intro with "Tp") as "Tp".
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
     iModIntro. iExists -[pctx_get (PShr κ K2) x₀; (x₀, ζm)]. iFrame "L I Obs".

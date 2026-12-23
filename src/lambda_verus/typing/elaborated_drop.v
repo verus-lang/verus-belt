@@ -318,7 +318,7 @@ Section edrop_call.
 
   (** The parameters of a drop function of [ty] that may dangle ([d]: only [κ] is live) or not
       (the implied bounds). *)
-  Definition edrop_fp {𝔇} (d: bool) (ty: type 𝔇) (κ: lft) : fn_params [at_locₛ 𝔇] unitₛ :=
+  Definition edrop_fp {𝔇} (d: bool) (ty: type 𝔇) (κ: lft) : fn_params [uniq_dropₛ 𝔇] unitₛ :=
     FPg ∅ +[&uniq_droppable{κ} ty]%T ()%T AtomicClosed (if d then Some [κ] else None).
 
   (** The call of a drop function at a borrow of the place [lt0] at the hole of [K]: a
@@ -327,8 +327,8 @@ Section edrop_call.
       paths. *)
   Lemma edrop_call_type {𝔅 𝔄 𝔄l ℭ 𝔇} E L Il ϝ' (C: cctx ℭ) p n (K: pctx 𝔅 𝔄)
       `{!PctxOwnedPath K} `{!PctxUExcl K} (lt0: lty 𝔅) (tyb: type 𝔇) (tyd: type 𝔅) (d: bool) κl
-      (spec: fn_spec [at_locₛ 𝔇] unitₛ unitₛ) f (T: tctx 𝔄l) (kn: val) (ku: option val) trn tru
-      (trb: lft → predl_trans [oplaceₛ 𝔄] [at_locₛ 𝔇; oplaceₛ 𝔄]) :
+      (spec: fn_spec [uniq_dropₛ 𝔇] unitₛ unitₛ) f (T: tctx 𝔄l) (kn: val) (ku: option val) trn tru
+      (trb: lft → predl_trans [oplaceₛ 𝔄] [uniq_dropₛ 𝔇; oplaceₛ 𝔄]) :
     let I := InvCtx Il ϝ' AtomicClosed in
     let T' := λ _: vec val 0, p ◁ₗown{n} pctx_plug K (Moved tyd) +:: T in
     Closed [] (pctx_vptr (PLocal n K) p) →

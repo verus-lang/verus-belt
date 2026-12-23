@@ -66,6 +66,7 @@ Section atomic_invariants.
   Next Obligation. intros. iIntros "H". iExact "H". Qed.
   Next Obligation. by iIntros. Qed.
   Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_ty_check_triv. Qed.
   
   Definition atomic_closer γ N P : iProp Σ :=
       (∀ E, (▷ (P ∨ Active γ)) ∗ na_invariants_fork.na_own ATOMIC_POOL E ={⊤}=∗ na_invariants_fork.na_own ATOMIC_POOL (E ∪ ↑N)).
@@ -99,6 +100,7 @@ Section atomic_invariants.
   Next Obligation. intros. iIntros "H". iExact "H". Qed.
   Next Obligation. by iIntros. Qed.
   Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_ty_check_triv. Qed.
 
   Lemma atomic_inv_ty_resolve E L {𝔄 ℭ} (ty: type 𝔄) (pred: (abstracted_syn_type 𝔄) → ~~ℭ → proph_asn → Prop)
       : resolve E L (atomic_inv_ty ty pred) (const (const True)).

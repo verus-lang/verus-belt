@@ -43,13 +43,13 @@ Definition rlistₛ 𝔄 : syn_type := boxₛ (listₛ (𝔄 * (locₛ * fbytes�
 (** The layout of a node [Cons(T, Box<List<T>>)]: the element, then the pointer to the
     tail. It depends only on the size [n] of the element, so that the lists of types of the
     same size have the same node layout ([list_subtype]). *)
-Definition list_node_layout (n: nat) : struct_layout := SL [0; n] (n + mty_size MPtr) 1.
+Definition list_node_layout (n: nat) : struct_layout := SL [0; n] (n + mty_size (ptr_mty MKThin)) 1.
 Notation list_nodeₛ 𝔄 := (structₛ (list_node_layout (syn_bsize 𝔄)) [𝔄; rlistₛ 𝔄])%ST.
 
 (** The layout of [Option<Node<T>>] (a [Nil] or a node): the tagged layout ([tagged_layout]),
     which also depends only on the size of the element. *)
 Definition list_enum_layout (n: nat) : enum_layout :=
-  tagged_layout [zst_mty; MTuple [] (n + mty_size MPtr) 1].
+  tagged_layout [zst_mty; MTuple [] (n + mty_size (ptr_mty MKThin)) 1].
 Notation list_sumₛ 𝔄 := (enumₛ (list_enum_layout (syn_bsize 𝔄)) [unitₛ; list_nodeₛ 𝔄])%ST.
 
 Program Definition list_to_sumₛ {𝔄} : rlistₛ 𝔄 →ₛ boxₛ (list_sumₛ 𝔄) := {|
@@ -88,7 +88,10 @@ Qed.
 
 (** Both are pointers, to the same location: the bytes are the same. *)
 Lemma syn_bincl_sum_to_list {𝔄} : syn_bincl (sum_to_listₛ (𝔄:=𝔄)).
-Proof. apply syn_bincl_same; [done|by intros ??|]. by intros [l [[]|[[x [[loc xl] []]]|[]]]]. Qed.
+Proof.
+  apply syn_bincl_erase; [done|done|done|by intros ??|].
+  by intros [l [[]|[[x [[loc xl] []]]|[]]]].
+Qed.
 
 Local Instance sum_list_isoₛ {𝔄} : @Isoₛ
     (boxₛ (list_sumₛ 𝔄))
@@ -105,6 +108,19 @@ Proof.
       + fun_ext. intros [loc0 [|[a [c cb]] xl]]; trivial.
     - intros x bs. destruct x as [loc0 [[]|[[elem [[[loc lb] l] []]]|[]]]]; done.
     - apply syn_bincl_sum_to_list.
+    - done.
+    - (* Both are boxes at the same location; the check of the zero-sized pointee of
+         [rlistₛ 𝔄] needs only the non-null address. *)
+      intros σ [[l fbs] x] fv w.
+      have -> : syn_fval (sum_to_listₛ ~~$ₛ ((l, fbs), x)) =
+        syn_fval (((l, fbs), x) : ~~(boxₛ (list_sumₛ 𝔄))).
+      { by destruct x as [[]|[[elem [[[loc lb] xl] []]]|[]]]. }
+      intros Hfv Hag. exists fv, w. split; [done|]. split; [done|].
+      move: Hfv Hag. rewrite /= /ptr_val. case_decide; [|done].
+      intros [= <-] Hag. apply (fv_lift_inj (VPtr l) w) in Hag as <-.
+      intros (sz & al & _ & Hl & _). exists 0%nat, 1%nat.
+      split; [done|]. split; [done|]. split; [apply loc_aligned_1|]. split; [done|].
+      intros _. split; [apply int_in_range_isize_small; lia|]. intros i Hi. lia.
     - done.
 Qed.
 

@@ -137,6 +137,7 @@ Section gsp_sty.
       iDestruct "RA" as "[Reg α]". iRight. iExists i, α. by iFrame.
   Qed.
   Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_ty_check_triv. Qed.
 
   Lemma gsp_sty_gho γ p d g tid : ty_gho_own gsp_sty (γ, p) d g tid ⊣⊢ gsp_sgho γ p tid.
   Proof. done. Qed.
@@ -677,6 +678,7 @@ Section gsp_lent_ty.
   Next Obligation. by intros ??? [??] ??. Qed.
   Next Obligation. done. Qed.
   Next Obligation. done. Qed.
+  Next Obligation. solve_gt_check_triv. Qed.
 
   Lemma gsp_lent_ty_gho k upd κ γ ζi d g tid :
     ty_gho_own (gsp_lent_ty k upd κ) (γ, ζi) d g tid ⊣⊢ gsp_lent_own tyC γ k upd κ ζi tid.

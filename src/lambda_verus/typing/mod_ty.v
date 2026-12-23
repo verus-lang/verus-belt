@@ -38,6 +38,17 @@ Section mod_ty.
     by rewrite /syn_vt_own (syn_iso_vts_inv f fⁱ).
   Qed.
 
+  Next Obligation.
+    intros 𝔄 𝔅 f fⁱ ? ty E y d g tid G σ fv' w ? Hfv Hag. iIntros "LFT Gκ G σ Own".
+    have Hy : f ~~$ₛ (fⁱ ~~$ₛ y) = y by rewrite semi_iso'.
+    rewrite -Hy in Hfv.
+    destruct (syn_iso_check σ (fⁱ ~~$ₛ y) fv' w Hfv Hag) as (fv & v & Hfv0 & Hag0 & Hc).
+    iMod (ty_check with "LFT [Gκ] G σ Own") as "(Hcw & $ & $ & $)"; [done|done|done| |].
+    { iIntros (Hn). iApply "Gκ". iPureIntro.
+      have Hle : mty_nsafe (syn_mty 𝔄) ≤ mty_nsafe (syn_mty 𝔅) by eapply syn_iso_nsafe. lia. }
+    iModIntro. by iApply (laterN_except_0_pure_mono with "Hcw").
+  Qed.
+
   Global Instance mod_ty_ne {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) (fⁱ: 𝔅 →ₛ 𝔄) `{!Isoₛ f fⁱ} : NonExpansive (mod_ty f fⁱ).
   Proof. solve_ne_type. Qed.
 End mod_ty.

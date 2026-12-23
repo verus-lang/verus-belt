@@ -122,7 +122,9 @@ Section shr_view.
     iIntros (?) "(%bs & #Gp) G £ HΨ".
     iApply (wp_load_na_guarded_gen _ _ _ (ptr_value l' pm) G (ptr_vcell_at l l' pm bs)
       (λ bs, ptr_vbytes l' pm bs ∧ loc_aligned l PTR_ALIGN) k
-      with "[$G $£]"); [done|intros ? [_ ?]; by rewrite mty_align_ptr_mty|intros ? [Hb ?]; exact Hb|..].
+      with "[$G $£]");
+      [done|intros ? [_ ?]; by rewrite mty_align_ptr_mty|intros ? [Hb ?]; exact Hb|
+       solve_check_value_triv|..].
     { iSplit; [done|]. iIntros "!> (Hbs & %Hbs & %Hal)". iExists bs. iFrame "Hbs".
       iSplit; [done|]. iIntros "Hbs". by iFrame. }
     iIntros "!> G". by iApply "HΨ".
@@ -2010,11 +2012,11 @@ Section case.
       (el' -!! i) (trl -!! i)) -∗
     typed_body E L I C (p ◁ₗown{n} pctx_plug K (ShrLty (pctx_plug K2 (OfTy (enum_ty EL tyl))) κ) +:: T)
       (case: (GetDiscr (syn_mty (enumₛ EL 𝔄l))
-        (pctx_vexpr (PShr κ K2) (Load Na1Ord MPtr (pctx_expr K p)))) of el)
+        (pctx_vexpr (PShr κ K2) (Load Na1Ord (ptr_mty MKThin) (pctx_expr K p)))) of el)
       (λ post '(x -:: cl), let 'xinj i _ := to_xsum (pctx_get K2 (pctx_get K x.1.2).2) in
         (trl -!! i) post (x -:: cl))%type.
   Proof.
-    intros. rewrite (_: pctx_vexpr (PShr κ K2) (Load Na1Ord MPtr (pctx_expr K p)) =
+    intros. rewrite (_: pctx_vexpr (PShr κ K2) (Load Na1Ord (ptr_mty MKThin) (pctx_expr K p)) =
       pe_addr (pctx_place K2 (PEPtr 𝔅 (PEVal (Load Na1Ord (ptr_mty (syn_kind 𝔅)) (pctx_expr K p)))))); last first.
     { rewrite /pctx_vexpr. cbn [pctx_place]. have -> : syn_kind 𝔅 = MKThin by apply syn_kind_sized, sized. done. }
     apply (type_case_vplace_pshr_gen E L I C p (PLocal n K) κ K2 tyl T el el'); try apply _;

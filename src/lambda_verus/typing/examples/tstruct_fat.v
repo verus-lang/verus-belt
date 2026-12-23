@@ -212,7 +212,7 @@ Section tstruct_fat_example.
     Newlft;;                                                     (* β *)
     let: "s" := &ˢ (pe_ptr (dat_pl ((PEVal "b") .*{Sₛ}))) in  (* &b.data *)
     let: "n" := !ᶜ{MInt usize} (pe_addr (len_pl ((PEVal "b") .*{Sₛ}))) in  (* b.len *)
-    let: "k" := Proj 1 "s" in                                    (* s.len() *)
+    let: "k" := UnOp MetaOp "s" in                                    (* s.len() *)
     Skip;;                                                       (* drop s *)
     Endlft;;                                                     (* end β: unblock b.data *)
     jump: "return" ["b"; "n"; "k"])%E.
@@ -301,7 +301,7 @@ Section tstruct_fat_example.
   Definition tail_shr : expr := (
     let: "t" := &ˢ (pe_ptr (dat_pl ((PEVal "s") .*{Sₛ}))) in  (* &s.data *)
     let: "n" := !ᶜ{MInt usize} (pe_addr (len_pl ((PEVal "s") .*{Sₛ}))) in  (* s.len *)
-    let: "k" := Proj 1 "t" in                                    (* t.len() *)
+    let: "k" := UnOp MetaOp "t" in                                    (* t.len() *)
     Skip;;                                                       (* drop t *)
     jump: "return" ["n"; "k"])%E.
 

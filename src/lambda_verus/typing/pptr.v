@@ -33,6 +33,7 @@ Section ptr.
   Next Obligation. move=> *. trivial. Qed.
   Next Obligation. done. Qed.
   Next Obligation. done. Qed.
+  Next Obligation. intros. iIntros "_ _ !%". rewrite /syn_mty /= ?/ptr_mty. by destruct v. Qed.
 
   Global Instance ptr_copy: Copy ptr_ty.
   Proof.

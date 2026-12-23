@@ -20,7 +20,7 @@ Section place_res.
   Local Definition Pt := struct_ty PL +[i32t; i32t].
   (* [X]: a [repr(C)] struct of a box of an [i32] and a unique borrow of a [P]. *)
   Local Definition Xl : syn_typel := [boxₛ (intₛ i32); uniq_borₛ Pₛ].
-  Local Definition XL := c_layout [MPtr; MPtr].
+  Local Definition XL := c_layout [ptr_mty MKThin; ptr_mty MKThin].
   Local Definition Xt α := struct_ty XL +[own_ty 4 i32t; &uniq{α} Pt]%T.
 
   Definition ret_zz : predl_trans' [intₛ i32; intₛ i32] Pₛ :=
@@ -59,7 +59,7 @@ Section place_res.
     let: "b" := !ᶜ{MInt i32}
       (pe_addr ((PEAt "x") .[struct_off XL Xl 1] .*{Pₛ} .[struct_off PL Pl 0])) in
                                                        (* ( *x.1).0 *)
-    (((#☠;; delete [ #4; #4; (Load Na1Ord MPtr ("x" +ₗ #(struct_off XL Xl 0)))]);; (#☠;; #☠));;
+    (((#☠;; delete [ #4; #4; (Load Na1Ord (ptr_mty MKThin) ("x" +ₗ #(struct_off XL Xl 0)))]);; (#☠;; #☠));;
       delete [ #(Z.of_nat (struct_size XL Xl)); #(Z.of_nat (syn_align (structₛ XL Xl))); "x"]);;   (* drop x *)
     jump: "return" ["a"; "b"])%E.
 
@@ -109,6 +109,10 @@ Section place_res.
       tyseq (apply (type_change_oplace_shr_instr _ _ _ vx (struct_size XL Xl)
           (PField XL +[OwnPtrLty 4 (OfTy i32t)] PHole +[]) α PHole (OfTy Pt)
           (StructLty PL +[OfTy i32t; OfTy i32t])); [solve_typing|done|done|by intros|solve_lty_wf_to]).
+      (* the struct with the shared reference has the layout of [Xl] *)
+      have HXl : syn_layout <$> Xl = syn_layout <$> [boxₛ (intₛ i32); at_locₛ Pₛ].
+      { by rewrite /Xl /= syn_layout_at_loc_uniq_bor. }
+      rewrite !(struct_off_layout XL Xl _ _ HXl).
       tylet (apply (type_read_place_instr _ _ _ vx
           (PLocal (struct_size XL Xl) (PField XL +[OwnPtrLty 4 (OfTy i32t)] (PShr α (PField PL +[] PHole +[OfTy i32t])) +[]))
           (OfTy i32t) i32t static); [by split|apply _|solve_typing|solve_typing]).
@@ -117,7 +121,8 @@ Section place_res.
       tyseq (apply (type_drop_oplace_res_instr _ _ _ vx (struct_size XL Xl)
           (Z.of_nat (struct_size XL Xl))
           (StructLty XL +[OwnPtrLty 4 (OfTy i32t); ShrLty (StructLty PL +[OfTy i32t; OfTy i32t]) α]));
-          [done|done|done|done]).
+          [done|by rewrite /lty_size syn_bsize_struct -(struct_size_layout XL Xl _ HXl)|done|
+           by rewrite /lty_align !syn_align_struct -(struct_lay_layout XL Xl _ HXl)]).
       ty_jump_ret.
     }
     intros post [[lx [[lb z] [m []]]] []] mask π. simpl.
@@ -293,7 +298,7 @@ Section place_res.
   [OfTy i32].
   *)
   Local Definition Sl : syn_typel := [uniq_borₛ Pₛ; intₛ i32].
-  Local Definition SL := c_layout [MPtr; MInt i32].
+  Local Definition SL := c_layout [ptr_mty MKThin; MInt i32].
   Local Notation Kf := (POwn (struct_size SL Sl) (PField SL +[] PHole +[OfTy i32t])).
 
   Lemma res_field_type ϝ α I (vx: val) :

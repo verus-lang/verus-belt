@@ -25,7 +25,7 @@ Section place_pshr.
   Local Definition Pt := struct_ty PL +[i32t; i32t].
   (* [B]: a [repr(C)] struct of an [i32] and a box of an [i32]. *)
   Local Definition Bl : syn_typel := [intₛ i32; boxₛ (intₛ i32)].
-  Local Definition BL := c_layout [MInt i32; MPtr].
+  Local Definition BL := c_layout [MInt i32; ptr_mty MKThin].
   Local Definition Bt := struct_ty BL +[i32t; own_ty 4 i32t].
 
   Definition ret_z : predl_trans' [intₛ i32] (intₛ i32) := λ post '-[z], post z.
@@ -144,7 +144,7 @@ Section place_pshr.
   Definition get_or_zero_pb : expr := (
     ReBor;;                                                    (* unfold *b *)
     case: (GetDiscr (syn_mty opt_i32ₛ)
-      (pe_addr ((PEVal (Load Na1Ord MPtr (pe_addr (PEAt "b")))) .*{opt_i32ₛ}))) of
+      (pe_addr ((PEVal (Load Na1Ord (ptr_mty MKThin) (pe_addr (PEAt "b")))) .*{opt_i32ₛ}))) of
     [ (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "b"]);;       (* None: drop b *)
       let: "z" := MLit (VInt 0) in
       jump: "return" ["z"];

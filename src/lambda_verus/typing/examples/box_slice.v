@@ -242,7 +242,7 @@ Section box_slice.
     let: "r" := Load Na1Ord (MInt i32) "s" in                     (* *s *)
     Endlft;;                                                      (* end γ: unblock b[i] *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;                       (* fold the slice place *)
-    new_delete.delete [BinOp MultOp (Proj 1 "b") #(syn_bsize i32ₛ); #(ty_align i32t); Proj 0 "b"];;
+    new_delete.delete [BinOp MultOp (UnOp MetaOp "b") #(syn_bsize i32ₛ); #(ty_align i32t); UnOp ThinPtrOp "b"];;
     jump: "return" ["r"])%E.
 
   Definition ret_z : predl_trans' [i32ₛ] i32ₛ := λ post '-[z], post z.
@@ -276,7 +276,7 @@ Section box_slice.
       { solve_typing. } { reflexivity. }
       iIntros (vs). pe_simpl_subst.
       (* *s *)
-      tylet (apply (type_load_shr_ty_copy_instr γ i32t); [apply _|solve_typing]).
+      tylet (apply (type_load_shr_ty_copy_instr γ i32t); [apply _|solve_typing|solve_typing]).
       iIntros (vr). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { apply tctx_incl_resolve_head. }
       (* end γ: unblock b[i] *)

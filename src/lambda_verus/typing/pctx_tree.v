@@ -2382,7 +2382,7 @@ Section pctx_tree.
       trans (↑NllftG : coPset); [rewrite /bkN; solve_ndisj|done]. }
     iMod lc_zero as "Lc0".
     iApply (wp_load_na_guarded E l (ptr_mty k) bs _ (bkbytes bk l bs) 0 with "[$Gd $B $Lc0]");
-      [done|by rewrite mty_align_ptr_mty|exact Hpv|].
+      [done|by rewrite mty_align_ptr_mty|exact Hpv|solve_check_value_triv|].
     iIntros "!> B". iSplit; [done|]. rewrite ptr_vcell_atb_eq bkmt_b.
     iFrame. iPureIntro. split; [|done]. by rewrite /ptr_vbytes Hk.
   Qed.

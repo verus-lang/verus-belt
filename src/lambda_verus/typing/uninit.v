@@ -29,6 +29,12 @@ Section uninit.
   Next Obligation. intros. by iIntros "$". Qed.
   Next Obligation. intros. by iIntros "$". Qed.
   Next Obligation. intros. by iIntros "$". Qed.
+  Next Obligation.
+    intros lm E x d g tid G σ fv v ? Hfv Hag. iIntros "_ _ $ $ $ !>".
+    iApply laterN_except_0_pure_intro.
+    destruct lm as [[sm| | | |] ?]; simpl in *; try by destruct v.
+    simplify_eq. apply (fv_agree_check _ _ (VTuple []) _ Hag). apply check_value_triv. by right.
+  Qed.
 
   (** The ownership of uninitialized memory of a layout that is not the one of a trait object
       is trivial. *)
@@ -175,7 +181,11 @@ Section typing.
         case_decide as Hl; [|done]. rewrite /list_slice !length_take !length_drop.
         rewrite !decide_True; [done|lia|lia].
       - by apply syn_bincl_uninit_split_struct.
-      - intros []. reflexivity. }
+      - intros []. reflexivity.
+      - intros σ [] fv' w _ _. eexists _, _. split; [done|]. split; [apply fv_agree_refl|].
+        intros _. rewrite uninit_pair_mty //. destruct w; try done;
+          apply check_value_tuple; intros [|[|i]] o f w' Hf _; simplify_eq/=; by destruct w'.
+      - by rewrite uninit_pair_mty. }
     iIntros "_!>_". iSplit; [iApply lft_equiv_refl|].
     iSplit; first iModIntro=>/=.
     - iIntros (????). iSplit; iIntros "_"; rewrite /syn_vt_own /=; done.

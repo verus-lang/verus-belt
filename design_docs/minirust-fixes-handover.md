@@ -1,4 +1,971 @@
-# MiniRust-conformance fixes: handover (branches `minirust-fixes`, `minirust-fixes-2`, `minirust-fixes-3`)
+# MiniRust-conformance fixes: handover (branches `minirust-fixes`, `minirust-fixes-2`, `minirust-fixes-3`, `minirust-fixes-4`)
+
+## Part 4 (branch `minirust-fixes-4`, from `origin/main` at `71f7c31b`): stage 4 (B1 (a))
+
+The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
+
+| Checkpoint | Status |
+|---|---|
+| A: `MPtr (pt : ptr_type)`, wide pointers as pointer values (no tuples), every pointer at a raw pointer type | done (clean `make -j16 vos`/`vok`) |
+| B: the per-type pointer types (`PTRef`, `PTBox`, `PTFnPtr`, `PTVTablePtr`, `PTRaw`), `syn_inhabited`, the erasure in cells and uninitialized memory | done (clean `make -j16`, `vos`, `vok`; see "Checkpoint B", "… second session", "… third session") |
+| C: `check_value` at the typed loads (`LoadScS`, `LoadNa2S`, `MCAS`), the law as a field of `type` | done (decisions 7–15; see "Checkpoint C: ninth session" to "… thirteenth session") |
+| D: the checks at `TransmuteOp`, `MemCopy` and `ConstructWideOp pt` | done (see "Checkpoint D: fourteenth session") |
+| closing | done: stage 4 complete (see "Part 4: closing" below) |
+
+### User decisions (2026-12-21)
+
+1. `uniq_drop_ty` gets its own syntactic type, mapping to `PTRef Mutable`.
+2. `ConstructWideOp` mirrors MiniRust's `ConstructWidePointer(ptr_ty)`: it takes the target
+   `ptr_type` and runs the same validity check as the typed loads on its result
+   (state-reading for safe pointer types); the unsizing rules discharge it (referent
+   ownership, `vptr_ok`, vtable points-to, slice length). Their printed programs gain the
+   pointer-type argument (approved).
+3. Subtyping: `tctx_subtype_val` (internal) gets the premise
+   `mty_erase (ty_mty ty') = mty_erase (ty_mty ty)` instead of equality, with a new lemma
+   that `frepr` is invariant under `mty_erase` (`fvalue.v`).
+4. (confirmed later on 2026-12-21) The drop specifications (`drop_spec`, `drop_unwind_spec`,
+   `drop_box_spec`, `edrop_fp`, `elaborated_drop`, the example
+   `examples/elaborated_drop_cell.v`) take `uniq_dropₛ …` instead of `at_locₛ …` (an
+   approved printed change).
+5. (confirmed later on 2026-12-21) Plan (F) of "Checkpoint B: second session": the cell
+   registry stores erased types (`frepr_cell` requires `R !! g = Some (mty_erase m, cs)`; the
+   `FVCell` case of `gcells`/`gcell_at` uses `gcell_reg g γ (mty_erase m)`; `gcell_create`
+   registers at `mty_erase m`).
+6. (2026-12-21, the blocker of "Checkpoint C: open decision") Referents with cells: option
+   (1). `pointee_info` gets MiniRust's `PointeeInfo.freeze` as `pi_freeze`, computed
+   structurally from the pointee (false iff it contains a cell); `check_ptr` checks
+   `dereferenceable` only when `pi_freeze = true`; the other checks (non-null, aligned, size
+   at most `isize::MAX`, inhabited, vtable) always apply. The printed changes to
+   `pointee_info`, `syn_pointee` and `check_value` are approved; the deviation is documented
+   in `minirust-ops.md` (MiniRust requires dereferenceability also for references to
+   non-`Freeze` types, and uses `freeze` only for aliasing). Option (2) (split the ownership
+   of a byte into a liveness part and a contents part) is queued separately as a follow-up,
+   not part of this branch. Internal: the law takes the later credits
+   `£ (mty_nsafe (ty_mty ty) * S g)` as proposed; the load sites pay them from their
+   budgets.
+7. (2026-12-21, the open decision of "Checkpoint C: fifth session") The size bound
+   (`size ≤ isize::MAX`): option (a'). `check_ptr` checks it only when `pi_freeze = true`
+   (like `dereferenceable`), except for `PTBox`, which always gets the full check (the
+   freeable of a box shows that the whole block is live). The printed `check_ptr` treats
+   `PTBox` separately (approved). The deviation (dereferenceability and the size bound are
+   not checked for references to non-`Freeze` pointees) is documented in `minirust-ops.md`;
+   the queued follow-up (the split of the ownership of a byte) would remove it and is not
+   part of this branch.
+8. (2026-12-21, the open decision of "Checkpoint C: sixth session") Mutable references:
+   option (A). `check_ptr` checks dereferenceability and the size bound only for `PTBox`
+   (always) and for `PTRef Immutable` with `pi_freeze = true`, not for `PTRef Mutable` (any
+   pointee); the other checks (non-null, aligned, inhabited, vtable) always apply. The
+   printed change to `check_ptr` (it depends on the mutability) is approved; the deviation is
+   documented in `minirust-ops.md` ("mutable references, and references to non-`Freeze`
+   pointees, are not checked for dereferenceability or the size bound"). `mty_nsafe` counts
+   only the shared references whose check needs a guard opening; the `uniq_ty` /
+   `uniq_drop_ty` proofs need no borrow opening. The byte-ownership-split follow-up (queued
+   separately, not part of this branch) would remove these deviations.
+9. (2026-12-21, open decision 1 of "Checkpoint C: seventh session") `mod_ty`: option (a). A
+   new field of `Isoₛ` (printed, approved): the check at `syn_mty 𝔄` implies the check at
+   `syn_mty 𝔅` along the iso (`syn_iso_check`), and `mty_nsafe (syn_mty 𝔄) ≤ mty_nsafe
+   (syn_mty 𝔅)` (`syn_iso_nsafe`); proved for `isoₛ_id_id`, `isoₛ_compose`, `sum_list_isoₛ`.
+10. (2026-12-21, open decision 2 of "Checkpoint C: seventh session") Option (V1): `vt_ptr_ty`
+   gets its own syntactic type (as `uniq_dropₛ` in decision 1); `vtableₛ` and its
+   `at_loc_pt` case are deleted. The printed changes to `syn_type`, `at_loc_pt`, `syn_meta`
+   and the type of `vt_ptr_ty` are approved.
+11. (2026-12-21, the open decision of "Checkpoint C: eighth session") Option (G2):
+   `gstruct_of` takes the field types `tyl : typel 𝔄l` (with the predicates of
+   `fields_ty tyl`) instead of an arbitrary `type (Π! 𝔄l)`. The printed changes to the
+   header of `gstruct_of` and the body of `struct_ty` (`gstruct_of L u tyl`) are approved;
+   the instances of `typing/struct.v` are restated.
+
+12. (2026-12-22, the open decision of "Checkpoint C: ninth session") Option (L1).
+   `type_load_own_ty_copy_instr` and `type_load_shr_ty_copy_instr` get the premise
+   `lctx_lft_alive E L (ty_lft ty)` (printed, approved; their uses in the examples get one
+   more `solve_typing` goal). The law `ty_check` (and `st_check`) needs the guard of
+   `@[ty_lft ty]` only when `mty_nsafe (syn_mty 𝔄) ≠ 0` (the premise
+   `⌜mty_nsafe (syn_mty 𝔄) ≠ 0⌝ → G &&{↑NllftG}&&> @[…]`). `type_udrop_move_instr` gets the
+   premise `mty_nsafe (ty_mty ty) = 0 ∨ lctx_lft_alive E L (ty_lft ty)` (printed, approved);
+   `typing/drop_box.v` discharges the left disjunct by computation (`by left`). The printed
+   `gt_check` field of `ghost_type` is confirmed.
+
+13. (2026-12-22, the open decision of "Checkpoint C: tenth session") Option (K1). The law
+   `ty_check` (and `st_check`) takes no credits and gives `▷^(S g) ◇ ⌜check_value σ (syn_mty
+   𝔄) v⌝`, handing back `G`, `heap_ctx σ` and the ownership (`pt_check`, `gt_check` are
+   unchanged: they need no later). The shared reference to a `Freeze` referent opens the
+   guard of its bytes with `lguards_open_two_simultaneously` (closed at once, without laters,
+   as in `guards_and_pers_with_excl`); the persistent liveness fact is derived under the
+   laters without consuming the bytes or `heap_ctx σ`; the facts of the fields of a struct,
+   of a payload and along an iso combine under the same laters. Each load site pays `£ (S
+   g)` once. Internal only; it replaces the credit part of decision 6.
+
+14. (2026-12-22, open decision 1 of "Checkpoint C: eleventh session") Option (C1). The law
+   (`ty_check`, `st_check`, `pt_check`, and the printed `gt_check`) is stated over fancy
+   values: for `syn_fval x = Some fv` and any MiniRust value `v` with `fv_agree (syn_mty 𝔄)
+   fv v`, the check of `v` (instead of `syn_val x = Some v`). `fv_agree m fv v`
+   (`lang/fvalue.v`, printed) is structural: a cell agrees with any value, a tuple field by
+   field, a variant by its tag and payload, a union with any value, any other fancy value is
+   `fv_lift v` (`fv_agree_refl`: `fv_agree m (fv_lift v) v`). A new lemma `frepr_fv_agree`
+   proves it from `frepr` for the bytes of a typed move (`gcont_open` gives it, and so
+   `wp_gcont_load_move` / `wp_bytes_own_move`). The field `syn_iso_check` of `Isoₛ` changes
+   form accordingly (approved printed change).
+15. (2026-12-22, open decision 2 of "Checkpoint C: eleventh session") Option (P1).
+   `type_pcell_load_sc_instr` and `type_pcell_mcas_instr` get the premise `lctx_lft_alive E
+   L (ty_lft ty)` (printed, approved; they have no uses in the examples).
+
+### Part 4: closing (2026-12-23)
+
+Stage 4 complete. Checks at `242ba92f` plus the closing commit (which changes only the manifest
+and the generated reports): `make -j16 vos`, `make -j16 vok`: clean; every `.vo` rebuilt
+(one target per `make`): clean; no `Admitted`/`admit`; `MINIRUST_SRC=~/minirust make
+interface-axioms` (which also regenerates the reports): no warnings, axioms only
+`functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic` (293
+theorems); `tools/interface/closure_check.py`: 0 missing (after adding `dereferenceable` and
+`mty_nsafe` to the manifest); no private paths. Not merged into `main`.
+
+Printed-statement changes of the whole branch vs `origin/main` (`design_docs/interface.md`,
+compared item by item, locations ignored), each approved or a weakening:
+- Decided design item 1 (2026-12-20; `MPtr (pt : ptr_type)`, wide pointers as pointer
+  values): `Value` (`VWPtr`), `ptr_vmeta`, `mty`, `ptr_type`, `mutability`, `pointee_info`,
+  `pt_kind`, `ls_kind`, `mty_size`, `pt_size`, `mty_align`, `mty_wf`, `mty_wfb`, `val_wf`,
+  `encode_value`, `encode_pval`, `decode_value`, `decode_pval`, `null_niche_wf`, `value_le`,
+  `mty_used`, `mty_pbytes`, `pt_pbytes`, `FValue`, `fv_lift`, `fv_unlift`, `meta_cmp`,
+  `val_cmp`, `un_op_eval` (`ThinPtrOp`/`MetaOp` on `VWPtr`), `vmeta_val`, `val_vmeta`,
+  `ptr_mty`, `ptr_value`, removed `fat_mty`, `vt_fat_mty`; the programs that take the thin
+  pointer or the metadata of a wide pointer with `UnOp ThinPtrOp`/`UnOp MetaOp` instead of
+  `Proj 0`/`Proj 1`, or build wide pointers with `ConstructWideOp` (raw in place programs):
+  `pe_place_a`, `pe_place_p`, `ptr_addr`, `widen`, `sub_ptr`, `px_cnt`, `px_expr`,
+  `slice_elem`, `size_expr`, `align_expr`, `root_size_expr`, `root_align_expr`,
+  `type_slice_len_instr`, `type_slice_len_own_instr`, `type_slice_len_uniq_instr`,
+  `type_delete_own_slice_instr`, `type_rptr_len_instr`, `type_delete_own_tstruct_instr`,
+  `type_transmute_ptr_int_instr`, `type_transmute_int_ptr_instr` (`ptr_mty MKThin` for the
+  old `MPtr`).
+- Decided design item 2 and decisions 1, 10 (the per-type pointer types, `uniq_dropₛ`,
+  `vt_ptrₛ`): `syn_type`, `inh_syn_type`, `proph_interp_of_syn_type`,
+  `abstracted_syn_type`, `indep_interp_of_syn_type`, `ξl`, `syn_abstract`, `vπ`, `syn_val`,
+  `pbrel`, `syn_meta`, `syn_pointee`, `lm_pointee_ls`, `kind_ls`, `at_loc_pt`,
+  `uniq_drop_ty`, `vt_ptr_ty`, `drop_box_fn` (the box loaded at its `PTBox` type).
+- Decided design item 3: `syn_inhabited`. Decisions 6, 7, 8: `pointee_info` (`pi_freeze`),
+  `syn_freeze`, `dereferenceable`, `check_safe_ptr`, `check_ptr`.
+- Decided design item 5 (the checks): `head_step` (`LoadScS`, `LoadNa2S`, `MCasFailS`,
+  `MCasSucS`, `MCasStuckS`, `UnOpS`, `MemCopyNa2S` and their comments), `check_value`,
+  `un_op_check`, `bytes_check`; decision 2: `bin_op` (`ConstructWideOp (pt : ptr_type)`),
+  `bin_op_eval` (`BinOpWide` checks), `syn_ptr_type` and the programs of the unsizing rules
+  (`type_unsize_shr_gen_instr`, `type_unsize_own_gen_instr`, `type_unsize_uniq_gen_instr`,
+  `type_unsize_shr_instr`, `type_unsize_shr_path_instr`, `type_unsize_own_instr`,
+  `type_unsize_own_path_instr`, `type_unsize_uniq_instr`, `type_unsize_rptr_instr`,
+  `type_unsize_dyn_own_instr`, `type_unsize_dyn_shr_instr`, `type_unsize_pcell_own_instr`,
+  `type_unsize_pcell_shr_instr`).
+- Decided design item 6 and decision 5 (erasure in cells): `mty_erase`, `cell_sm`,
+  `cell_meta`, `lm_wfb`, `frepr`.
+- Decisions 9, 13, 14 (the law): `Isoₛ` (`syn_iso_check`, `syn_iso_nsafe`), `ghost_type`
+  (`gt_check`), `fv_agree`, `mty_nsafe`.
+- Decision 4: `drop_spec`, `drop_unwind_spec`, `drop_box_spec`. Decision 11: `gstruct_of`,
+  `gstruct_ty`. Decision 12: `type_load_own_ty_copy_instr`, `type_load_shr_ty_copy_instr`,
+  `type_udrop_move_instr`. Decision 15: `type_pcell_load_sc_instr`, `type_pcell_mcas_instr`.
+- Weakenings (new premises only): `type_transmute_instr` (the values of the target type pass
+  the check in every heap); `type_unsize_shr_gen_instr`, `type_unsize_shr_instr`,
+  `type_unsize_shr_path_instr` (the lifetimes of the result type alive, besides their
+  approved program change).
+
+Open items after stage 4: none on this branch. Queued separately: the split of the ownership
+of a byte into liveness and contents (it would remove the deviations of decisions 6–8).
+
+### Checkpoint D: fourteenth session (2026-12-23): transmutes, byte copies, wide pointers
+
+Done:
+- `head_step` (`lang/lang.v`): `UnOpS` requires `un_op_check σ op v'` (a transmutation
+  checks its result at the target type, MiniRust's `transmute`; the other unary operators
+  need nothing); `MemCopyNa2S` requires `bytes_check σ m bs2` (the value of the copied
+  bytes, if they decode at `m`, passes `check_value`); the binary operator is
+  `ConstructWideOp (pt : ptr_type)` (decision 2) and `BinOpWide` requires `check_value σ
+  (MPtr pt) (VWPtr l vm)`. The unused `bin_op_eval_state` (state-independence of
+  `bin_op_eval`, no longer true) is deleted.
+- WP lemmas (`lang/lifting.v`): `pure_un_op` gets the premise `∀ σ, un_op_check σ op v'`
+  (solved by `done` for the operators other than transmutations); `pure_wide_len`,
+  `pure_wide_vt` at `ConstructWideOp (PTRaw k)`; the closures `bytes_check_upd`
+  (`bytes_check_upd_pure`, `bytes_check_upd_of`); `wp_construct_wide_chk`;
+  `wp_memcopy_chk`, `wp_memcopy_guarded_gen_chk` (closures), `wp_memcopy`,
+  `wp_memcopy_guarded_gen`, `wp_memcopy_guarded` (pure premises).
+- Place programs (`place_expr.v`, `lpath.v`): the wide pointers of places are raw
+  (`ConstructWideOp (PTRaw k)`; `widen` takes the metadata kind of the field).
+- Typing: `syn_ptr_type 𝔄` (`prophecy/syn_type.v`, printed) is the pointer type of a
+  syntactic type of pointers, the argument of `ConstructWideOp` in the unsizing rules (their
+  printed programs, decision 2) and in the examples' programs. `wp_construct_wide_ty`
+  (`value_ctx.v`) discharges the check from the law `ty_check` of the result type. The
+  unsizing rules (`unsize.v`, `unsize_uniq.v`, `dyn_rules.v`, `pcell_slice.v`, `rptr.v` at
+  `PTRaw MKLen`) build the ownership of the result before the step and check it; the shared
+  unsizings of a generic pointee (`type_unsize_shr_gen_instr`,
+  `type_unsize_shr_path_gen_instr`, and their slice instances `type_unsize_shr_instr`,
+  `type_unsize_shr_path_instr`) get the premises `lctx_lft_alive E L κ` and
+  `lctx_lft_alive E L (ty_lft ty')` (`ty_lft ty` for the slice instances): the check of a
+  shared reference to a `Freeze` pointee opens the guard of the referent (as decision 12 for
+  the copies; a printed weakening). The trait-object and cell unsizings need no premise
+  (their pointees are not `Freeze`: no guard), nor the boxes and unique borrows.
+- Transmutes (`typing/minirust_ops.v`): `type_un_op_instr` (local) gets the premise that the
+  values of the result type pass the check; `type_transmute_instr` gets the premise `∀ σ y
+  w, ty2.(ty_val) y = Some w → check_value σ (ty_mty ty2) w` (a printed weakening; its
+  instances discharge it: integers, Booleans, raw pointers).
+- Byte copies (`place_memcpy.v`): `gcont_c_open` also gives the agreement `fv_agree`;
+  `wp_gcont_c_memcopy`, `wp_bytes_frz_memcopy`, `wp_bkfrz_memcopy_nocell` take closures
+  for the check; `type_memcpy_copy_place_instr` and `type_memcpy_move_place_instr` discharge
+  it from the law with their existing premise `lctx_lft_alive E L (ty_lft ty)` (the credits
+  `£ (S g)` from the first step); `wp_gcont_memcopy` (`gmb_cells.v`, used by the tests)
+  takes a pure premise.
+- Choice (no decision needed, documented in `minirust-ops.md`): `bytes_check` checks the
+  copied bytes only if they decode at the type of the copy; the copy stays a verbatim byte
+  copy (no new UB for bytes that do not decode, unlike MiniRust's typed copy).
+- Docs: `minirust-ops.md` (the `ConstructWidePointer` and `Transmute` rows, the B1 (a) text
+  and the byte-copy deviation; the old trait-object deviation (4) is removed); the manifest
+  (the "Value variables" note, `un_op_check`, `bytes_check`, `syn_ptr_type`, the comment of
+  `check_value`).
+
+### Checkpoint C: thirteenth session (2026-12-22): the checks at the typed loads done
+
+Done (committed after a clean `make -j16 vos`/`vok`):
+- `head_step`: `LoadScS`, `LoadNa2S`, `MCasFailS`, `MCasSucS`, `MCasStuckS` require
+  `check_value σ m v` of the loaded (current) value (`lang/lang.v`); `check_value_triv`
+  moved to `lang/lang.v`, with `check_value_raw`, `val_noptr`, `check_value_noptr` and the
+  tactic `solve_check_value_triv` (raw pointers, erased types, values without pointers).
+- WP lemmas (`lang/lifting.v`): the closure `check_upd E m v P Q` (run in the heap of the
+  checking step), `check_upd_pure`; `wp_load_sc_chk`, `wp_load_na_chk`, `wp_mcas_chk` (with
+  `P`), `wp_load_na_guarded_ex_chk`, `wp_load_na_guarded_gen_chk`, `wp_load_na_guarded_chk`
+  (closures with `P = True`, the guard handed back next to `Q`); the old lemmas take the
+  pure premise `∀ σ, check_value σ m v`. `typing/gmb_cells.v`: `wp_gcont_load_move` (a
+  closure for any value that agrees with the fancy value, `gcont_open` gives the agreement),
+  `wp_gcont_mcas_sub` and `wp_load_sc_guarded_gen_chk`, `wp_gcell_load_sc_shared_loc` take
+  closures; the other sub-value lemmas a pure premise. `place_ghost.v`: `pkg_credits2` (two
+  packages from one `⧗(S (S D))`). `type.v`: `ty_check_upd`, `ty_check_upd_val` (the closure
+  from the law, a guard of the lifetimes and `£ (S g)`).
+- The typed load sites: `type_load_own_ty_copy_instr` (`value_ctx.v`),
+  `wp_shr_ty_load`/`type_load_shr_ty_copy_instr` (`shr_bor.v`), `type_pcell_load_sc_instr`
+  and `type_pcell_mcas_instr` (`pcell.v`; the MCAS gets the credits of the contents from the
+  receipt `⧖(S di max gi)` of the borrowed contents and a third `⧗1` of
+  `wp_cumulative_time_receipt_linear`), `type_move_place_instr` and `wp_bkfrz_load_nocell`
+  (`place_own.v`), `type_udrop_move_instr` (`uniq_drop.v`; the guard only when `mty_nsafe ≠
+  0`), `wp_read_place` and the shared-root read `type_read_vplace_pshr_root_local_instr`
+  (`place_read.v`; both get the internal premise `lctx_lft_alive E L (ty_lft ty)`, passed
+  by the internal rules `read_proj_unf_instr`, `type_read_shr_root_ctx(_sized)_instr` of
+  `place_proj_rules.v` from the printed `type_read_proj_instr`, and by `drop_flag.v`); the
+  raw-pointer and integer loads (`lpath.v`, `place_resolve.v`, `pctx_tree.v`,
+  `place_pshr.v`, `bytes_layout.v`, `place_sum.v`, `place_sum_any.v`, `proofmode.v`) by
+  `solve_check_value_triv`. `wp_own_ty_load` (`own.v`, used by `examples/own.v`) and the
+  test lemma `wp_store_load` (`minirust_tests.v`) take the pure premise.
+- `lang/lib/spawn.v`: the join loads the result at `mty_erase m` (the library does not
+  track the validity of the result; documented in `minirust-ops.md`).
+- `minirust-ops.md`: the deviations of B1 (a); the manifest prints `check_value`,
+  `check_ptr`, `check_safe_ptr`, `fv_agree`.
+
+Next: checkpoint D (`TransmuteOp`, `MemCopy`, `ConstructWideOp (pt : ptr_type)`); the
+docs still open: the "Translation to MiniRust" note of the manifest (value variables and
+typed loads now run `check_value`), the `ConstructWidePointer` row of `minirust-ops.md`
+(after D); then the closing checks (`vos`/`vok`, `Print Assumptions`, the interface and its
+closure check, the classification of the printed changes).
+
+### Checkpoint C: twelfth session (2026-12-22): decisions 14 and 15 done
+
+Done (committed after a clean `make -j16 vos`/`vok`):
+- Decision 14: `fv_agree` (`lang/fvalue.v`) with `fv_agree_tuple`, `fv_agree_enum`,
+  `fv_agree_refl`, and `frepr_fv_agree` (bytes that keep the plain bytes of represented fancy
+  bytes decode to a value that agrees with the fancy value); `gcont_open` gives
+  `⌜fv_agree m fv v⌝` for the loaded value. The law fields `ty_check`, `st_check`,
+  `pt_check`, `gt_check` (`typing/type.v`) take `fv` and `v` with `syn_fval x = Some fv` and
+  `fv_agree (syn_mty 𝔄) fv v`. New internal lemmas `fv_agree_check` (a value that agrees with
+  `fv_lift w` passes the check if `w` does), `syn_fval_agree_nocell` (for a type without
+  cells, reduce to the MiniRust value); the tactic `solve_check_agree` (used by
+  `solve_ty_check_triv`, `solve_pt_check_triv`, `solve_gt_check_triv`). `syn_iso_check` of
+  `Isoₛ` is `syn_fval (f x) = Some fv' → fv_agree (syn_mty 𝔅) fv' w → ∃ fv v, syn_fval x =
+  Some fv ∧ fv_agree (syn_mty 𝔄) fv v ∧ (check_value σ (syn_mty 𝔄) v → check_value σ
+  (syn_mty 𝔅) w)` (one source value per target value, so that `mod_ty` runs the law of the
+  inner type once); proved for `isoₛ_id_id`, `isoₛ_compose`, `sum_list_isoₛ`, the iso of
+  `uninit_plus_struct`. Law proofs restated: `fields_ty_check` (`Forall3 fv_agree` over the
+  fields; new `Forall3_lookup_intro`, `fv_agree_struct_mty`), `gstruct_of`, `enum_ty` (new
+  `enum_mty_variant_agree`), `mod_ty`, `fix_ty`/`Tn'`, the pointer types (`own_ty`, `shr_ty`,
+  `uniq_ty`, `uniq_drop_ty`, `vt_ptr_ty` via `syn_fval_agree_nocell`), `uninit`, `slice_ty`.
+- `pcell_ty lm` (internal, the body is not printed): its ownership has the pure fact
+  `lm_erased (`lm)` (`mty_erase (lm_mty lm) = lm_mty lm`; `lm_erased_cell_meta`,
+  `lm_erased_syn_wlm`): the law of a cell holds for any value that agrees with `FVCell g`
+  only if the MiniRust type of the cell is erased, which holds for every cell of the
+  development (`syn_wlm 𝔄`) but not for `pcellₛ lm` with an arbitrary `lm`.
+- Decision 15: the premises on `type_pcell_load_sc_instr` and `type_pcell_mcas_instr` (not
+  used yet by the proofs).
+
+Next: the `head_step` premises, the WP lemmas and the load sites (the plan of the eleventh
+session; the helpers `ty_check_upd`/`ty_check_upd_val` build the closure from the law).
+
+### Checkpoint C: eleventh session (2026-12-22): decision 13 done; two open decisions (values with cells at typed moves; the cell load rules)
+
+Done (committed after a clean `make -j16 vos`/`vok`):
+- Decision 13: `ty_check`/`st_check` (`typing/type.v`) take no credits and give
+  `(▷^(S g) ◇ ⌜check_value σ (syn_mty 𝔄) v⌝) ∗ G ∗ heap_ctx σ ∗ …`. New internal lemmas
+  `laterN_except_0_pure_intro`, `laterN_except_0_pure_mono`, `laterN_except_0_pure_sep`
+  (`typing/type.v`, before `solve_ty_check_triv`). Proofs redone: `shr_ty` (`shr_bor.v`: the
+  guard of the bytes opened with `lguards_open_two_simultaneously` and closed at once; the
+  liveness under the laters by a persistent `iAssert`), `fields_ty_check`/`gstruct_of`
+  (`struct.v`), `enum_ty` (`sum.v`), `mod_ty`, `fix_ty` (`Tn'`), `own_ty`, `uniq_ty`,
+  `uniq_drop_ty`, `uninit`, `spawn.v`, the coercions of `type.v` and the tactic
+  `solve_ty_check_triv`.
+
+Not done: the `head_step` premises, the WP lemmas, the load sites (a draft of the
+`head_step` premises and of the WP lemmas with a check closure is described below; it is not
+committed). Planned shape (internal): `check_upd E m v P Q := ∀ σ, P -∗ heap_ctx σ ={E}=∗
+⌜check_value σ m v⌝ ∗ heap_ctx σ ∗ Q` (`lang/lifting.v`), run by the WP lemmas in the heap of
+the checking step (`LoadScS`, `LoadNa2S`); `_chk` variants of `wp_load_sc`, `wp_load_na`,
+`wp_load_na_guarded_ex`, `wp_load_na_guarded_gen` take the closure, and the existing lemmas
+take the pure premise `∀ σ, check_value σ m v` (raw pointers, erased types and
+`check_value_triv`: a new tactic `solve_check_value_triv`); a typed load site builds the
+closure from the law and `£ (S g)` (e.g. `wp_read_place` gets a second package of credits
+from the same `⧗(S (S D))`, by `cumulative_persistent_time_receipt_get_credits` on each
+`⧗1`).
+
+Open decision 1 (blocks the typed moves; printed impact in some options): values with cells
+at typed moves. The moves of a value of any type (with cells: `wp_bytes_own_move` of `value_ctx.v`, through
+`wp_gcont_load_move` of `gmb_cells.v`, used by `type_move_place_instr` (`place_own.v`) and
+`type_udrop_move_instr` (`uniq_drop.v`), both with the program `!ᵐ{ty_mty ty} …`) are typed loads at
+`ty_mty ty`, so `LoadNa2S` with its check needs `check_value σ (ty_mty ty) v` for the loaded
+value `v`. The law gives the check only for `syn_val x = Some v`, and `syn_val` is `None` on
+every value with a cell (`pcellₛ` has no MiniRust value; the structs, enums, unions with a cell
+field inherit `None`). So for a type with a cell and a safe pointer outside the cell, e.g. a
+struct `(&'a i32, PCell<u8>)`, the law says nothing, and the check of the pointer field cannot
+be proved at the move (the value in transit is only related to its fancy value by
+`gtransit`: `∀ w0, fv = fv_lift w0 → v = w0`). Options:
+- (C1) The law over fancy values: `ty_fval x = Some fv → fv_agree (syn_mty 𝔄) fv v → …
+  ▷^(S g) ◇ ⌜check_value σ (syn_mty 𝔄) v⌝`, with a structural `fv_agree m fv v` (the
+  MiniRust value `v` is `fv` outside its cells; any value at a cell, whose MiniRust type is
+  erased, so its check is trivial); `fv_agree m (fv_lift w) v ↔ v = w`. The moves prove
+  `fv_agree` from the representation (a new lemma: the bytes `fbs` with `frepr R m fbs fv`,
+  decoded after the cells are read, `decode_value m (fb_mix … bs) = Some v`, agree with `fv`;
+  by induction on `frepr`), carried by `gtransit`. All the law proofs are restated over
+  `syn_fval` (`gstruct_of`, `enum_ty`, unions, `pcell` (trivial), `slice`). Printed: decision
+  9's field `syn_iso_check` of `Isoₛ` becomes its `fv_agree` form (`syn_fval` along the
+  iso), and `fv_agree` is printed with it.
+- (C2) The MiniRust type of a type with cells erases all its safe pointers (as the cells
+  themselves, decision 6): `syn_meta` of a struct, enum or union with a cell field is erased
+  (a printed change to `syn_meta`/`syn_mty`). A documented deviation: MiniRust checks the
+  pointers outside the cells of such values at a typed copy or move.
+- (C3) The move rules of types with cells load at `mty_erase (ty_mty ty)` (printed programs of
+  `type_move_place_instr`, `type_udrop_move_instr` and the value moves; the same deviation as
+  (C2), only at moves).
+Recommendation: (C1) (faithful to MiniRust; one printed field changed in form, and the law
+stays internal), or (C2) if the smaller change is preferred.
+
+Open decision 2 (printed premises): the cell load rules have no liveness premise for the
+lifetimes of the loaded type, which the law needs when `mty_nsafe (ty_mty ty) ≠ 0` (the
+situation of decision 12): `type_pcell_load_sc_instr` (copy out of a cell through its
+permission, `Load ScOrd (ty_mty ty)`) and `type_pcell_mcas_instr` (the failing and the
+succeeding `MCAS` check the current contents, at `ty_mty ty`). Options:
+- (P1) the premise `lctx_lft_alive E L (ty_lft ty)` on both rules (printed; their uses in the
+  examples, e.g. `pcell_example.v`, get one more `solve_typing` goal), as (L1) of decision 12;
+- (P2) the premise `mty_nsafe (ty_mty ty) = 0 ∨ lctx_lft_alive E L (ty_lft ty)` (as
+  `type_udrop_move_instr`).
+Recommendation: (P1).
+
+### Checkpoint C: tenth session (2026-12-22): decision 12 done; open decision (the credits of the law)
+
+Done (clean `make -j16 vos`/`vok`, committed):
+- Decision 12: `ty_check`/`st_check` (`typing/type.v`) take
+  `⌜mty_nsafe (syn_mty 𝔄) ≠ 0⌝ → G &&{↑NllftG}&&> @[ty_lft]`; the proofs that use the guard
+  derive the premise (`shr_ty`: `mty_nsafe` is 1 for a `Freeze` referent; `fields_ty_check`
+  (its guard premise is conditional on the sum over the fields), `gstruct_of`, `enum_ty`,
+  `mod_ty` (`syn_iso_nsafe`), `fix_ty`/`Tn'`). The premises of the three printed rules and
+  their uses (`drop_box.v`, the examples `array.v`, `box_slice.v`, `get_snd.v`,
+  `pcell_compound.v`, `pcell_example.v`, `pcell_move.v`, `pcell_parts.v`, `pcell_tail.v`,
+  `slice.v`, `tstruct_place.v`, `two_phase.v`, `uniq_shr_blocked.v`). The new premises are
+  not used by the proofs yet (the load sites use them).
+
+Open decision (blocks the load sites; no printed impact): the credits of the law cannot be paid
+at the load sites. The law takes `£ (mty_nsafe (syn_mty 𝔄) * S g)` (decision 6, internal),
+and the load sites would pay them from their budgets. These budgets are fixed per step: a typed
+load is one step (`LoadScS`) or two (`Na1`/`Na2`), and the credits available at a load site
+come from the time receipts, `£ (advance_credits D)` with `advance_credits D = 10 D² + 10 D +
+10` (`pkg_credits`, `wp_persistent_time_receipt`), where `D` is the depth of the place or the
+value (`g ≤ D`). `mty_nsafe` is not bounded by the depth: a struct of `N` shared references to
+`i32` (a `Copy` type, depth 1 as a value) has `mty_nsafe = N`, and needs `2 N` credits, more
+than the `30` of `advance_credits 1` once `N > 15`. So the decided law cannot be used by the
+typed read and load rules for such types. Options:
+- (K1) The law gives the check under laters instead of taking credits:
+  `… -∗ G -∗ heap_ctx σ -∗ ty_gho_own x d g tid ={E}=∗ ▷^(S g) ◇ ⌜check_value σ (syn_mty 𝔄) v⌝
+  ∗ G ∗ heap_ctx σ ∗ ty_gho_own x d g tid` (no credits). For a shared reference to a `Freeze`
+  pointee, the guard of its bytes (`g+1` laters) is opened with the simultaneous opening of
+  the guarding library (`lguards_open_two_simultaneously`, whose closing needs no later, as in
+  `guards_and_pers_with_excl`); the persistent `▷^(g+1) ◇ ⌜live bytes⌝` is derived from the
+  opened bytes and `heap_ctx σ` without consuming them, and the guard is closed at once. The
+  facts of the fields of a struct, of a payload, along an iso, combine under the same laters.
+  The load site pays `£ (S g)` once (`lc_fupd_elim_laterN`), which every budget has
+  (`advance_credits D ≥ S D`). `mty_nsafe` then only decides whether the guard of the
+  lifetimes is needed (decision 12). Internal only (the law is not printed); it replaces the
+  internal credit part of decision 6.
+- (K2) Keep the credits; the typed read and load rules get a printed premise bounding
+  `mty_nsafe (ty_mty ty)` by the budget of their depth (restrictive, and the depth is not
+  known in the rules' statements).
+- (K3) Keep the credits; the programs of the read and load rules take extra steps (e.g. a
+  `Skip` per shared reference) to get more credits (printed programs change).
+Recommendation: (K1).
+
+### Checkpoint C: ninth session (2026-12-22): decision 11 and the law `ty_check` done; open decision (load rules without the liveness premise)
+
+Done:
+- Decision 11 (commit `8208d586`, clean `make -j16 vos`/`vok`): `gstruct_of L u (tyl: typel 𝔄l)`
+  has the predicates of `fields_ty tyl`; `gstruct_ty L u tyl := gstruct_of L u tyl`; the
+  notation `struct_of` and the `struct_of_*` instances are deleted; `struct_copy`,
+  `struct_send`, `struct_sync`, `struct_res_own`, `struct_resolve`, `struct_type_ne`,
+  `struct_type_contractive` are proved from the `fields_*` instances.
+- The law (clean `make -j16 vos`/`vok`): the field `ty_check` of `type` (last field): from
+  `llft_ctx`, `G &&{↑NllftG}&&> @[ty_lft ty]`, `G`, `£ (mty_nsafe (syn_mty 𝔄) * S g)`,
+  `heap_ctx σ` and `ty_gho_own x d g tid`, for `syn_val x = Some v`, an update at
+  `E ⊇ ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN` gives `⌜check_value σ (syn_mty 𝔄) v⌝` and gives
+  back `G`, `heap_ctx σ` and the ownership. `st_check` of `simple_type` (the same from the
+  persistent `st_gho`), `pt_check` of `plain_type` (an entailment `pt_gho x tid -∗ heap_ctx σ
+  -∗ ⌜check_value …⌝`), `gt_check` of `ghost_type` (pure; `ghost_type` is printed in full,
+  so this is a printed change, the decided form of "Checkpoint C: sixth session").
+  Tactics `solve_ty_check_triv`, `solve_pt_check_triv`, `solve_gt_check_triv` (with
+  `check_value_triv`: no pointer, tuple or enum in the MiniRust type, or a value that is
+  none of those). Proofs: `shr_ty` (a `Freeze` referent: the guard of `shr_ty_own` composed
+  with `G`, opened with `£ (S g)`, `vbytes_frz_alive`; then `check_safe_ptr_intro`; the
+  function-pointer and join-handle cases of `at_loc_pt` by `at_loc_pt_cases`), `own_ty`
+  (`freeable_sz_alive`, moved to `typing/freeable_util.v` with the bound inside), `uniq_ty`
+  and `uniq_drop_ty` (outside the borrow; `uniq_drop_ty`'s ownership and resolved
+  ownership get `vptr_ok x.1 x.2` next to `ty_vvalid`, internal, given by its two
+  constructors from the alignment of the bytes), `vt_ptr_ty` (`heap_vt_lookup`),
+  `gstruct_of` (`fields_ty_check`, `gstruct_mty_cases`, `check_value_struct_mty`,
+  `mty_nsafe_struct_mty`), `enum_ty` (`enum_mty_variant`), `mod_ty` (decision 9's fields),
+  `Tn'`/`fix_ty` (limit preservation); the other types by the tactics (`uninit`,
+  `ptr_ty`, `rptr_ty`, `fn_ptr_ty`, `join_handle` by a case on the value).
+  New internal lemmas: `heap_ctx_deref`, `heap_ctx_bytes_alive` (`lang/heap.v`),
+  `check_value_ptr_value`, `check_safe_ptr_intro` (`typing/type.v`).
+- Not yet: the premises of `head_step`, the WP lemmas and the load sites (and so
+  `check_value` and the new lemmas are still unused by the semantics).
+
+Open decision (blocks the load sites; printed impact): three printed load rules have no
+liveness premise for the lifetimes of the loaded type, which the law needs (the guard of
+`@[ty_lft ty]`, for the shared references to `Freeze` pointees in the loaded value):
+`type_load_own_ty_copy_instr` (copy out of a box), `type_load_shr_ty_copy_instr` (copy out
+of a shared reference: only `κ` is known alive, not the lifetimes of `ty`; the sharing
+predicate of `ty` at `κ` does not record `κ ⊑ ty_lft ty`), `type_udrop_move_instr` (move
+out of a droppable borrow). The read and move rules of places got the premise
+`lctx_lft_alive E L (ty_lft ty)` in stage 2 (B1 (b)); these three did not. For
+`type_udrop_move_instr` the premise cannot be discharged at its uses in `typing/drop_box.v`
+(the drop of a box of a type whose lifetimes may be dead, `may_dangle`: the moved value is a
+`box_ty ty`, whose check needs no token). Options:
+- (L1) the premise `lctx_lft_alive E L (ty_lft ty)` on the two copy rules (printed; their
+  uses in the examples, e.g. `get_snd.v`, `array.v`, `box_slice.v`, `pcell_compound.v`, get
+  one more `solve_typing` goal); and for `type_udrop_move_instr` the law in a weaker form,
+  where the guard of `@[ty_lft ty]` is needed only if `mty_nsafe (syn_mty 𝔄) ≠ 0` (the only
+  checks that open a guard are those of shared references to `Freeze` pointees, which
+  `mty_nsafe` counts), with the premise `mty_nsafe (ty_mty ty) = 0 ∨ lctx_lft_alive E L
+  (ty_lft ty)` on `type_udrop_move_instr` (printed; `drop_box.v` discharges the left
+  disjunct by computation for `box_ty`).
+- (L2) as (L1) for the copy rules; `type_udrop_move_instr` keeps no premise but is stated
+  only for `ty` with `mty_nsafe (ty_mty ty) = 0` (printed premise) and a separate rule with
+  the liveness premise for the other types.
+- (L3) the premise on all three rules, and `drop_box.v` moves the box out with a dedicated
+  rule for boxes (internal or printed).
+Recommendation: (L1).
+
+### Checkpoint C: eighth session (2026-12-21): decisions 9 and 10 done; open decision (structs of a generic product type)
+
+Done (clean `make -j16 vos` and `vok`, committed):
+- Decision 9: `Isoₛ` (`prophecy/syn_type.v`) has the fields `syn_iso_check σ x` (if every
+  MiniRust value of `x` passes `check_value σ (syn_mty 𝔄)`, every MiniRust value of
+  `f ~~$ₛ x` passes `check_value σ (syn_mty 𝔅)`) and `syn_iso_nsafe` (`mty_nsafe (syn_mty 𝔄)
+  ≤ mty_nsafe (syn_mty 𝔅)`); proved for `isoₛ_id_id`, `isoₛ_compose`, `sum_list_isoₛ`
+  (`examples/list.v`: both are boxes at the same location, the zero-sized pointee of
+  `rlistₛ 𝔄` needs only the non-null address of the box's check) and the inline iso of
+  `uninit_plus_struct` (`typing/uninit.v`: a struct of padding fields, nothing to check).
+- Decision 10: the constructor `vtableₛ` of `syn_type` is replaced by `vt_ptrₛ`, the
+  syntactic type of `vt_ptr_ty` (its refinement is that of `at_locₛ unitₛ`, `loc * ()`, so
+  the printed rules of `typing/dyn_rules.v`, with `(l, ())`, are unchanged):
+  `syn_meta vt_ptrₛ = plain_meta (MPtr PTVTablePtr)`, `syn_val` is `ptr_val x.1 PMThin`,
+  `pbrel` decodes at `MPtr PTVTablePtr` (the new cases of the printed fixpoints
+  `indep_interp_of_syn_type`, `proph_interp_of_syn_type`, `abstracted_syn_type`, `syn_val`
+  and `pbrel` are consequences of the new constructor); the `vtableₛ` case of
+  `at_loc_pt` is deleted (an `at_locₛ 𝔄` is a function pointer, a raw pointer of a join
+  handle or a shared reference). `vt_ptr_ty : type vt_ptrₛ` (`typing/dyn.v`). New lemma
+  `syn_val_vt_ptr` (`typing/bytes_layout.v`), used by `dyn_rules.v`.
+- `ls_size_align_lm_vt` moved from `typing/lpath.v` to `lang/minirust_ops.v` (after
+  `ls_size_align_lm`), so that the law of `type.v` can use it.
+
+Open decision (blocks the law field `ty_check`; printed impact): structs of a generic
+product type. `gstruct_of L u (ty : type (Π! 𝔄l)) : type (gstructₛ L u 𝔄l)` (printed)
+takes any type of the logical product `Π! 𝔄l`, whose MiniRust type is zero-sized
+(`zst_mty`), so the law of `ty` in the decided form (`check_value σ (ty_mty ty) v` for
+`ty_val x = Some v`, with `£ (mty_nsafe (ty_mty ty) * S g)`) says nothing about the
+components: a `type (Π! [at_locₛ unitₛ])` whose ownership is `True` satisfies it, and its
+`gstruct_of` is a struct with an unbacked shared reference, whose check (dereferenceability)
+does not hold. So the law of `gstruct_of` is unprovable in the decided form (all other type
+literals are fine: `enum_ty` and the unions take a list of types, `fields_cons_ty` is a
+product). Options:
+- (G1) The law states a structural check of the syntactic value instead: `syn_check σ x`
+  (internal definition by recursion on `𝔄`: for `Π! 𝔄l` and `gstructₛ L u 𝔄l` the
+  conjunction of the checks of the components, otherwise `∀ v, syn_val x = Some v →
+  check_value σ (syn_mty 𝔄) v`), with the credits `£ (syn_nsafe 𝔄 * S g)` (`syn_nsafe`: the
+  sum over the components of a product or a struct, otherwise `mty_nsafe (syn_mty 𝔄)`); a
+  lemma gives `check_value σ (syn_mty 𝔄) v` from `syn_check σ x` and `syn_val x = Some v`
+  (structs: the fields of `struct_mty` are the `syn_mty` of the components), so the load
+  sites are unchanged. `mod_ty` must then carry the component checks along an iso of
+  products (e.g. the swap `Π! [𝔄; 𝔅] ↔ Π! [𝔅; 𝔄]`, which satisfies the approved
+  `syn_iso_check` trivially: both are zero-sized). Printed: the fields of decision 9 become `syn_iso_check σ x :
+  syn_check σ x → syn_check σ (f ~~$ₛ x)` and `syn_iso_nsafe : syn_nsafe 𝔄 ≤ syn_nsafe 𝔅`
+  (for types that are not products or structs they are the approved statements), and
+  `syn_check`, `syn_nsafe` are printed with them. The law's credits differ from decision 6
+  (`mty_nsafe (ty_mty ty)`) for products and structs.
+- (G2) `gstruct_of` takes the list of the field types (`tyl : typel 𝔄l`) instead of a type of
+  `Π! 𝔄l`, with the ownership, persistent predicate and sharing of `fields_ty tyl` (printed:
+  the header of `gstruct_of` and the body of `struct_ty`, `gstruct_of L u (fields_ty tyl)` →
+  `gstruct_of L u tyl`; `gstruct_of` and `struct_of` are used only in `typing/struct.v`, whose
+  `struct_of` instances (`Copy`, `Send`, `Sync`, `ResOwn`, `resolve`, the non-expansiveness)
+  are restated for `tyl`). The law and decision 9 stay as decided: nothing then reads the
+  components of a product type, whose own law is the trivial check of a zero-sized type.
+Recommendation: (G2) (smaller, and it keeps the decided law, credits and decision 9).
+
+### Checkpoint B (in progress)
+
+- `lang/minirust.v`: `mty_erase` (every pointer type to `PTRaw` of its metadata kind) with
+  `fields_erase`, `vars_erase`, `mty_erase_tuple`/`_enum`/`_union`, `mty_size_erase`,
+  `mty_align_erase`, `mty_pbytes_erase`, `vars_pb_erase`, `fields_disjoint_erase`,
+  `mty_wf_erase`, `mty_erase_idem`, `mty_erase_sl`, `mty_erase_array`, `mty_erase_never`,
+  `tail_sized_layout_erase`, `zip_fmap_erase`, `sl_hwf_erase`, `encode_value_erase`,
+  `decode_value_erase`. Cells erase (decision 6): `cell_sm m := SM (mty_erase m) …`, the head
+  fields of `cell_meta (LMTail …)` are erased, `lm_wfb` of a tail requires erased head fields;
+  `lm_vmty_cell_meta` (now: `lm_hasdyn lm = false →` the erased type) and `lm_mty_cell_meta`
+  state the erasure. Uninitialized memory needs nothing: `uninit_meta` is padding
+  (`pad_mty`), without pointers.
+- `lang/minirust_ops.v`: `kind_ls`, `lm_pointee_ls` (MiniRust's `PointeeInfo.layout`:
+  `lm_strategy`, except that an invalid type gets the empty layout of its metadata kind, so
+  that the pointer kinds stay those of `syn_kind`), `ls_kind_pointee`, `lm_pointee_ls_valid`.
+- `prophecy/syn_type.v`: new syntactic type `vtableₛ` (the pointee of `vt_ptr_ty`, a unit
+  refinement); `syn_inhabited` (decision 3) and `syn_inhabited_of`; `syn_pointee`;
+  `at_loc_pt` (`exec_funₛ` → `PTFnPtr`, `join_handleₛ` → `PTRaw MKThin`, `vtableₛ` →
+  `PTVTablePtr`, otherwise `PTRef Immutable`); `syn_meta`: `at_locₛ 𝔄` → `MPtr (at_loc_pt …)`,
+  `uniq_borₛ 𝔄` → `PTRef Mutable`, `boxₛ 𝔄` → `PTBox` (the layout of `𝔄`); `pt_kind_pointee`,
+  `pt_kind_box_pointee`, `pt_kind_at_loc`, `decode_value_ptr`, `syn_decode_at_loc`,
+  `syn_decode_uniq_bor`, `syn_decode_box`; `ptr_val_wf` takes any pointer type of the kind.
+- `typing/dyn.v`: `vt_ptr_ty : type (at_locₛ vtableₛ)`. `typing/uniq_cmra.v`: one more
+  branch in two `destruct` patterns of `syn_type`.
+- Open decision: `uniq_drop_ty` (`type (at_locₛ 𝔄)`, the same syntactic type as `&shr`) gets
+  `PTRef Immutable`, not `PTRef Mutable` as decided (MiniRust's `check_ptr` does not depend on
+  the mutability, so the check is the same). `PTRef Mutable` needs a syntactic type of its own
+  for `uniq_drop_ty` (a new `syn_type` constructor with the refinement of `at_locₛ`).
+
+Build state of checkpoint B (work in progress, not committed: the worktree has the edits,
+and `~/vb-scratch/minirust-fixes-4-wip.patch` is `git diff` against the checkpoint A commit):
+`make -k -j16 vos` is clean; `make -k -j16 vok` fails in 17 files (first errors):
+`bytes_layout.v` 34 (`syn_mty_at_loc`: `syn_mty (at_locₛ 𝔄) = ptr_mty (syn_kind 𝔄)` is no
+longer true; restate it with `mty_erase`, and give `syn_pbytes`/`syn_bsize` lemmas for the
+three pointer types: they depend only on `syn_kind`), `pbrel_nodes.v` 310 and `pcell.v` 193,
+`pcell_slice.v` 40 (the cell metadata is erased: `lm_mty_cell_meta`/`lm_vmty_cell_meta` now
+give `mty_erase`), `lty_forget.v` 133, `place_sum_any.v` 674, `view_discr.v` 285,
+`pctx_xacc.v` 422, `bown_obs.v` 1505, `place_resolve.v` 469, `place_res.v` 209,
+`place_forget_gen.v` 82, `lpath.v` 4357 (`pctx_root_layout`), `slice_subtype.v` 189,
+`uniq_drop.v` 73 (all: sizes, possible bytes or decodings of pointer types that were
+`ptr_mty (syn_kind 𝔄)` by computation; the lemmas above fix them), `examples/niche.v` 34
+(`null_niche_mtys`: state the null niche with `null_niche_wf pt` and `el_wf_layouts`),
+`examples/list.v` 91. The examples whose programs load or store boxes and references at
+`ptr_mty MKThin` (`!ᵐ{ptr_mty MKThin}`, `<-{ptr_mty MKThin}`, `Load Na1Ord (ptr_mty MKThin)`
+of a value of the type; written by checkpoint A from `MPtr`) must use the MiniRust type of the
+type (`syn_mty (boxₛ 𝔄)` etc., the program of the rule); `vok` of 11 files ran into the
+45-minute `coqc-timeout` (slow unification failures, presumably all from this mismatch):
+`drop_box.v` and the examples `array.v`, `array_move_reassign.v`, `box_conv.v`,
+`box_free.v`, `fn_ptr.v`, `get_snd.v`, `place_moved.v`, `place_own.v`, `place_res.v`,
+`polonius.v`. Iterate on these with `coq-goals` first (not with `vok`).
+
+Finding (needs a choice, internal statements only): `tctx_subtype_val` (`subtype.v`, not
+printed) requires `ty_mty ty' = ty_mty ty`; with pointee-dependent pointer types, its uses
+`tctx_subtype_own_ty`/`tctx_subtype_shr_ty` (boxes and references of a subtype whose
+syntactic type differs) no longer have equal MiniRust types. Options: (i) weaken the premise
+to `mty_erase (ty_mty ty') = mty_erase (ty_mty ty)` (needs `frepr` invariant under
+`mty_erase`, a new lemma in `fvalue.v`); (ii) prove the equality from the subtyping for sized
+pointees (equal size and alignment from `subtype`, and `syn_inhabited_of` for both).
+
+Next steps: finish checkpoint B (the lemmas above; the subtyping finding; the examples'
+programs; `make -j16 vos && make -j16 vok`; commit, push), then checkpoint C: `check_value σ m
+v` (lang.v, `dereferenceable`, `check_ptr`: safe pointers only, size by `ls_size_align
+(vt_lookup σ)`, `int_in_range isize`, alignment, inhabited, `dereferenceable`; stand-alone
+vtable pointers: `vt_lookup`; raw pointers: nothing, the existing deviation for vtables),
+premises of `LoadScS`, `LoadNa2S`, `MCasFailS`, `MCasSucS`, `MCasStuckS`; the WP lemmas
+(`wp_load_sc`, `wp_load_na`, the guarded ones, `wp_mcas`) take the check as a premise (free
+for an `mty` without safe pointers, `mty_erase m = m`); the law field of `type` and its
+proofs; then D (`TransmuteOp` as a state-reading step, `MemCopy`'s check of `m`), docs and
+closing.
+
+### Checkpoint B: second session (2026-12-21)
+
+Done in the worktree (not committed; `git diff` saved as described in "Session state" below):
+- Decision 1: new syntactic type `uniq_dropₛ 𝔄` (last constructor of `syn_type`; the value of
+  `at_locₛ 𝔄`, `syn_meta` `PTRef Mutable`), in every fixpoint and proof over `syn_type`
+  (`syn_type.v`, `prophecy.v` `syn_indep`, `pbrel.v`, `uniq_cmra.v`); `uniq_drop_ty : type
+  (uniq_dropₛ 𝔄)`; the drop specifications take it: `drop_spec`, `drop_unwind_spec`,
+  `drop_box_spec : fn_spec [uniq_dropₛ …]` (`drop_box.v`), `edrop_fp`, `elaborated_drop`
+  (`elaborated_drop.v`), `examples/elaborated_drop_cell.v` (printed: the argument type of
+  these specifications, a consequence of decision 1). New lemmas `syn_decode_uniq_drop`,
+  `syn_val_uniq_drop_gen`, `syn_align_uniq_drop` (`syn_bytes_uniq_drop_gen` was deleted in the
+  third session: unused).
+- `bytes_layout.v`: `syn_mty_at_loc`/`_box` (and new `_uniq_bor`, `_uniq_drop`) state
+  `mty_erase (syn_mty …) = ptr_mty (syn_kind 𝔄)`; new `syn_bsize_*`, `syn_pbytes_*` of the
+  four pointer types; `syn_bytes_*_gen` go through `syn_decode_*`; new `syn_bincl_erase`
+  (types without cells whose MiniRust types are equal up to `mty_erase`), used by
+  `syn_bincl_at_loc_map`/`syn_bincl_box_map` (`syn_bincl_same` needs equal types).
+- Decision 3: `tctx_subtype_val` has the premise `mty_erase (ty_mty ty') = mty_erase (ty_mty
+  ty)`; its proof goes through the new `val_cells_bincl` (`subtype.v`), which needs only
+  `val_wf_erase` (new, `minirust.v`), `decode_value_erase` and `syn_bincl` (the bytes and the
+  cells of the value come from `syn_bincl f`, not from an `frepr` lemma); callers
+  `tctx_subtype_own_ty`/`_shr_ty`, `tctx_subtype_shr_slice`, `tctx_fn_ptr_subtype`.
+- `pbrel_nodes.v` (pointer cases through `syn_pbytes_*`, cell case), `bytes_layout.v`
+  `syn_pbytes_sound` (cell case).
+- Examples whose programs moved/wrote boxes, references and function pointers at
+  `ptr_mty MKThin` now use the type's MiniRust type (`syn_mty bxₛ`, `ty_mty boxt`, …):
+  `array.v`, `array_move_reassign.v`, `box_conv.v`, `box_free.v`, `place_moved.v`,
+  `place_own.v`, `polonius.v`, `fn_ptr.v`, `get_snd.v`. The pointer loads inside place
+  expressions (`Load Na1Ord (ptr_mty MKThin) (pe_addr (PEAt "b"))`) stay raw.
+
+Finding (blocks `pcell.v`; internal, no printed impact): with the erased cell metadata, a
+cell is no longer registered at the type of its contents. The registry of the cells
+(`gcell_reg g γ m`), the representation (`frepr_cell`: `R !! g = Some (m, cs)`) and the
+cells of contents (`gcells`) compare MiniRust types exactly, so the bytes of a new cell
+(`gcont l (cell type) (FVCell g)`, `type_pcell_new_instr`) and the contents of the cell (at
+the type of the contents) no longer fit (`pcell_vmty`: the cell type is `mty_erase` of the
+contents type, except for a trait object). Chosen fix (F): the registry stores erased types:
+`frepr_cell` requires `R !! g = Some (mty_erase m, cs)`, the `FVCell` case of `gcells` (and
+`gcell_at`) is `gcell_reg g γ (mty_erase m)`, `gcell_create` registers at `mty_erase m`. Then
+`frepr R (mty_erase m) fbs fv ↔ frepr R m fbs fv` (the `frepr` lemma of decision 3, in
+`fvalue.v`), and `gcells`, `gcont_c`, `gcont` are invariant under `mty_erase` without side
+conditions; `pcell.v` relates the cell and its contents by `mty_erase (cell type) = mty_erase
+(contents type)`. Rejected: (D) keep exact registry types and convert at the cell boundary
+under a side condition "the cells of `fv` are at erased types of `m`" (needs a lemma over
+every syntactic type, also at the value-dependent types of unsized values); (B) compare the
+types up to erasure in `frepr_cell`/`gcells` (breaks the agreement of `frepr`'s registry
+with the global registry, `greg`).
+
+Started (F): `lang/fvalue.v` has the new `frepr_cell` (`R !! g = Some (mty_erase m, cs)`),
+`mty_used_erase`, `in_field_erase`, `frepr_erase_1`, `frepr_erase_2`, `frepr_erase`
+(checked with `coq-goals` on the whole file, against the `.vo` files before the change;
+nothing above it is rebuilt yet).
+
+Session state (end of the second session): the worktree has all the edits above (26 files,
+not committed); `git diff` against `efb0816c` is `~/vb-scratch/minirust-fixes-4-wip-c.patch`.
+No make is running. The `.vo` files on disk were built before the `fvalue.v` change (a
+consistent set up to the failures below, usable with `coq-goals`); the last full
+`make -k -j16` (before `fvalue.v`) failed in `pcell.v` 193 (the finding above), `lpath.v`
+4357 (`pctx_root_layout`: the pointer cases of `syn_layout` no longer compute to
+`ptr_mty (syn_kind _)`; use `syn_bsize_at_loc`/`_box`/`_uniq_bor`, `syn_align_*` and
+`pctx_root_kind`) and `examples/list.v` 53 and 91 (the zero-sized list boxes: `syn_mty`
+of the box is no longer `ptr_mty MKThin` by computation); everything depending on `pcell.v`
+or `lpath.v` was not compiled.
+
+Next steps:
+1. (F) in `typing/gcont.v`: the `FVCell` case of `gcells` and `gcell_at` with
+   `gcell_reg g γ (mty_erase m)`; `gcells_erase` (via `gcells_mcells` and an `mcells`
+   lemma: `mcells (mty_erase m) fv` has the erased types of `mcells m fv`), `gcont_c_erase`,
+   `gcont_erase`; `gmb_cells.v`: `gcont_cell`, `gcont_cell_inv`, `gcell_create` (register at
+   `mty_erase m`); `pcell.v`: `gcell_pers g γ m` at `mty_erase m`, `pcell_vmty` restated as
+   `mty_erase (ty_vmty (pcell_ty (syn_wlm 𝔄)) g) = mty_erase (ty_vmty ty x)` (with
+   `pcell_vsize`, `pcell_align` for the sizes), the uses of `Hvm` through `gcont_erase`;
+   `pcell_mty` likewise; then `pcell_slice.v`, `pcell_borrow.v`; then every proof that
+   inverts `frepr_cell` or uses the `FVCell` case of `gcells` (the cell type is now
+   `mty_erase m`: `mty_size_erase`, `mty_erase_idem`).
+2. `lpath.v` 4357, `examples/list.v`, `examples/niche.v` (`null_niche_mtys`), then the other
+   files of the vok list of the first session (`lty_forget.v` 133, `place_sum_any.v` 674,
+   `view_discr.v` 285, `pctx_xacc.v` 422, `bown_obs.v` 1505, `place_resolve.v` 469,
+   `place_res.v` 209, `place_forget_gen.v` 82, `slice_subtype.v`, `uniq_drop.v` 73,
+   `pcell_slice.v` 40), and the timeouts (`drop_box.v` and the examples; the examples'
+   programs are fixed as listed above, `place_res.v` 62 still loads a box at
+   `ptr_mty MKThin` inside a drop: check the rule it uses).
+3. `make -k -j16` until clean, `make -j16 vos && make -j16 vok`, commit checkpoint B, push;
+   then checkpoints C and D (decision 2 for `ConstructWideOp`).
+
+### Checkpoint B: third session (2026-12-21)
+
+Plan (F) (user decision 5) is implemented:
+- `typing/gcont.v`: the `FVCell` case of `gcells` and `gcell_at` is
+  `gcell_reg g γ (mty_erase m) ∗ gcell_mr γ m l` (`m` the sub-type at the position of the
+  cell); new `mty_erase_never_inv`, `gcell_mr_erase`, `gcells_erase`, `gcont_c_erase`,
+  `gcont_erase` (`gcells`, `gcont_c`, `gcont` at `mty_erase m` are those at `m`).
+- `typing/gmb_cells.v`: `gcont_cell`, `gcont_cell_inv`, `gcell_destroy`, `gcell_acc` take or
+  give `gcell_reg g γ (mty_erase m)` and `gmb_inv (gcont_c (mty_erase m)) γ`;
+  `gcell_create` registers at `mty_erase m` (the instance invariant is at
+  `gcont_c (mty_erase m)`); the deep opening (`gopen_rec`) converts at the cell boundary; the
+  shared loads `wp_gcell_load_na_shared`, `wp_gcell_load_sc_shared`,
+  `wp_gcell_load_sc_shared_loc` take the instance at `gcont_c (mty_erase m)`. The other
+  instance lemmas (`gcell_share`, `gcell_freeze`, `gcell_share_frz`, the lends) stay generic
+  in the instance type (their callers pass `mty_erase m` and rewrite with `gcont_c_erase`
+  inside the guards).
+- `typing/pcell.v`: `gcell_pers g γ m := gcell_reg g γ (mty_erase m) ∗ gmb_inv (gcont_c
+  (mty_erase m)) γ ∗ …`, `gcell_pers_agree` gives `mty_erase m = mty_erase m'`; new
+  `gcell_pers_erase_eq`, `gcell_pers_erase`, `gcont_erase_eq`,
+  `lm_vmty_cell_meta_erase`, `pcell_valign`, `pcell_size`, `mty_nfields_erase`;
+  `pcell_vmty` states `mty_erase (ty_vmty (pcell_ty …) g) = mty_erase (ty_vmty ty x)`,
+  `pcell_mty` and `pcell_vmty_sized` give `mty_erase (ty_mty ty)`; `pcell_pmeta_sized` is
+  deleted (unused).
+- `typing/pcell_slice.v` (`syn_vmty_pcell_slice`/`_sized`/`_array` at the erased contents
+  type), `typing/pcell_borrow.v`, `typing/bytes_comb.v` (the registry witnesses of
+  `mfp_gcell_at`/`mfpk_gcells`), `typing/gmb_cells_tests.v` (the cell types are given
+  explicitly: `mty_erase ?m` does not unify with a computed type).
+- `typing/drop_box.v`: `drop_box_fn lm` loads the box at `ty_mty (box_ty (uninit lm))` (the
+  type of the rule it uses, `type_udrop_move_instr`), not at `ptr_mty (lm_kind lm)` (printed
+  program: the MiniRust type of a box is now `PTBox`, like the example programs of the
+  second session); this was the 45-minute timeout of `drop_box.v`.
+- `examples/place_res.v`: after the unique borrow is re-read as a shared reference, the
+  offsets, size and alignment of the struct `XL Xl` are no longer convertible with those of
+  the retyped struct (`at_locₛ` and `uniq_borₛ` have different MiniRust types, equal layouts);
+  the proof rewrites them with `struct_off_layout`/`struct_size_layout`/`struct_lay_layout`
+  (the program is unchanged; this was the timeout of the example). `typing/place_res.v`:
+  new `syn_layout_at_loc_uniq_bor`; `typing/place_resolve.v`: `ptr_vcell_mem_bytes_at_loc`
+  became `ptr_vcell_mem_bytes_box` (all its uses are boxes).
+- Sizes of pointer types (no longer `ptr_mty (syn_kind 𝔄)` by computation), through
+  `syn_bsize_at_loc`/`_box`/`_uniq_bor`/`_uniq_drop`, `syn_align_*`, `syn_pbytes_*`:
+  `prophecy/pbrel.v`, `typing/lpath.v` (`pctx_root_layout`, `pctx_size_retype`),
+  `lty_forget.v`, `place_sum_any.v`, `view_discr.v`, `place_resolve.v`,
+  `place_forget_gen.v`, `bown_obs.v`; `examples/list.v` (`syn_bincl_sum_to_list` through
+  `syn_bincl_erase`); `examples/niche.v` (`null_niche_mtys` replaced by `null_niche_el_wf`,
+  through `null_niche_wf pt`; the same for boxes).
+
+- Interface manifest (`tools/interface/manifest.txt`): the entries `fat_mty`, `vt_fat_mty`
+  (deleted in checkpoint A) are removed; new printed entries for the definitions that the
+  printed statements of checkpoints A and B use (`closure_check.py`): `ptr_vmeta`,
+  `ptr_type`, `mutability`, `pointee_info`, `pt_kind`, `ls_kind`, `pt_size`, `encode_pval`,
+  `decode_pval`, `vmeta_val`, `val_vmeta`, `pt_pbytes`, `mty_erase`, `lm_pointee_ls`,
+  `kind_ls`, `syn_pointee`, `syn_inhabited`, `at_loc_pt`; `ptr_mty`, `ptr_val` with new
+  descriptions.
+
+State at the end of the third session: checkpoint B is committed (clean `make -k -j16` of
+all `.vo` files, `vos`/`vok` up to date, no `Admitted`); `make interface` without warnings,
+`tools/unused_items.py` 0 items, `tools/interface/closure_check.py` 0 missing. The
+statement diff of `interface.md` against `origin/main` (checkpoints A and B) is in
+"Interface statement changes" at the closing. Next: checkpoint C (as in "Checkpoint B (in
+progress)", next steps), then D, the docs and the closing.
+
+### Checkpoint C: seventh session (2026-12-21): two open decisions (the law of `mod_ty`, referents of syntactic type `vtableₛ`)
+
+Done (clean `make -j16`, committed): decision 8 recorded; `lang/lang.v` has the draft of the
+sixth session with `check_ptr` per decision 8 (`PTRef Immutable pi`: `check_safe_ptr σ
+pi.(pi_freeze)`, `PTRef Mutable`: `check_safe_ptr σ false`) and `mty_nsafe` counting only
+`PTRef Immutable pi` with `pi_freeze = true`. Not yet used by `head_step` (so
+`tools/unused_items.py` will list them until the premises are added).
+
+Open decisions (block the law field `ty_check`; both have printed impact):
+1. `mod_ty` (`<{f; fⁱ}> ty : type 𝔅` from `ty : type 𝔄`). Its law needs the check of
+   `syn_val y` at `syn_mty 𝔅` from the check of `syn_val (fⁱ y)` at `syn_mty 𝔄` (the law of
+   `ty`), and the credits `mty_nsafe (syn_mty 𝔄) ≤ mty_nsafe (syn_mty 𝔅)`. `Isoₛ` (printed)
+   only relates bytes (`syn_iso_bytes`, `syn_bincl`), not pointer types: e.g. an iso between
+   `at_locₛ unitₛ` and `at_locₛ vtableₛ` satisfies all fields of `Isoₛ`, and `mod_ty` of a
+   shared reference along it would be a `type (at_locₛ vtableₛ)` whose check
+   (`vt_lookup σ l`) does not follow. The one non-trivial instance,
+   `sum_list_isoₛ` (`examples/list.v`, `boxₛ (list_sumₛ 𝔄)` vs `rlistₛ 𝔄 = boxₛ (listₛ …)`),
+   has different `PTBox` pointees (the `list_sumₛ` layout vs the zero-sized `listₛ`); the
+   check of the former implies that of the latter. Options: (a) a new field of `Isoₛ`
+   (printed): for every `σ` and `y` with `syn_val y = Some v`, the check of `syn_val (fⁱ y)`
+   at `syn_mty 𝔄` implies `check_value σ (syn_mty 𝔅) v`, and `mty_nsafe (syn_mty 𝔄) ≤
+   mty_nsafe (syn_mty 𝔅)` (instances: `isoₛ_id_id`, `isoₛ_compose`, `sum_list_isoₛ`);
+   (b) a separate class as a premise of `mod_ty` (printed: `mod_ty` and its rules get the
+   premise); (c) `Isoₛ` requires `syn_mty 𝔄 = syn_mty 𝔅` up to the pointees of boxes
+   (does not cover a general iso, stronger than needed). Recommendation: (a).
+2. Referents of syntactic type `vtableₛ`. `at_loc_pt vtableₛ = PTVTablePtr`, so `&shr ty` for
+   any `ty : type vtableₛ` has the MiniRust type of a stand-alone vtable pointer and its
+   check is `is_Some (vt_lookup σ l)`, which the ownership of `shr_ty` does not give (the
+   referent is zero-sized; `vt_ptr_ty` owns the vtable through `vt_impl`, `&shr` does not).
+   The law of `shr_ty` is generic in `ty`, so it is unprovable for such a `ty` (none is
+   defined today, but `type` does not exclude one; with `mod_ty` also not excludable by a
+   law of `type`). Options: (V1) `vt_ptr_ty` gets its own syntactic type (a new `syn_type`
+   constructor with the refinement of `at_locₛ vtableₛ`, as `uniq_dropₛ` in decision 1;
+   `vtableₛ` and the `vtableₛ` case of `at_loc_pt` are deleted; printed: `syn_type`,
+   `at_loc_pt`, `syn_meta`, `vt_ptr_ty`'s type); (V2) no check for `PTVTablePtr` (printed:
+   `check_ptr`; a further documented deviation). Recommendation: (V1). (`exec_funₛ` and
+   `join_handleₛ` referents are not affected: their checks are `True`.)
+
+Facts for the law (from this session's reading): all type records use `ty_meta := syn_meta
+_`, `ty_val := syn_val`, so the law is about `syn_mty 𝔄` and `syn_val x`; the record
+literals of `type` are in about 20 files (27 sites), plus the `simple_type`s (`shr_ty`,
+`ghost.v`, `pcell.v`), the `plain_type`s (`int.v`, `fn_ptr.v`, `vt_ptr_ty` in `dyn.v`) and the
+`ghost_type`s (`ghost.v`-like instances in `gsp_typing.v`, `gsp_uniq.v`, `protocol.v`, `ra.v`,
+the examples `gsp_arena.v`, `sp_mutex.v`). `vt_ptr_ty` is a `plain_type` whose check needs the
+heap (`vt_impl` owns `x.1 ↦ᵛᵗ …`, `heap_vt_lookup`), so the field of `plain_type` is an
+entailment `pt_gho x tid -∗ heap_ctx σ -∗ ⌜check_value σ (syn_mty 𝔄) v⌝` rather than a pure
+fact; the field of `ghost_type` can be pure. `shr_ty`: `ty_vvalid` (non-null) and
+`vptr_ok` (alignment, vtables of the metadata) are outside the guard, so a non-`Freeze`
+referent needs no credits; `ls_size_align_lm_vt` is in `typing/lpath.v`, downstream of
+`type.v`, and must move (or a variant be proved) before the law. The WP lemmas: the state
+interpretation is `heap_ctx σ ∗ time_interp`, available at the WP mask before each step
+(`LoadNa2S` is the second step of `wp_load_na`).
+
+### Checkpoint C: sixth session (2026-12-21): open decision (mutable references)
+
+Recorded decision 7 (the size bound, option (a')). Work in progress (not committed; the
+worktree is at `82c95f65` plus this handover; `~/vb-scratch/minirust-fixes-4-wip-h.patch` is
+the `git diff` of `lang/lang.v`, checked with `coq-goals` up to its last lemma):
+- `lang/lang.v`, after `loc_alive`: `dereferenceable σ l n` (`∀ i, 0 ≤ i < n → loc_alive σ
+  (l +ₗ i)`); `check_safe_ptr σ full pi l meta` (`ls_size_align (vt_lookup σ) pi_layout meta =
+  Some (sz, al)`, `l.2 ≠ 0`, `loc_aligned l al`, `pi_inhabited = true`, and with `full`:
+  `int_in_range isize sz` and `dereferenceable σ l sz`); `check_ptr σ pt l meta` (`PTBox`:
+  `full = true`; `PTRef _ pi`: `full = pi_freeze`; `PTVTablePtr`: `is_Some (vt_lookup σ l)`;
+  raw and function pointers: `True`); `check_value σ m v` (structural; nested `fix` over the
+  fields and over the variants, `check_value_tuple`, `check_value_enum`); `mty_nsafe`
+  (references outside indirection: sum over fields, maximum over variants; `mty_nsafe_tuple`,
+  `mty_nsafe_enum_le`); `check_value_erase` (`check_value σ (mty_erase m) v`),
+  `mty_nsafe_erase`. Not yet: the premises in `head_step`.
+
+Open decision (blocks the law for `uniq_ty`; printed impact): dereferenceability (and, by
+decision 7, the size bound) of the referent of `&uniq{κ} ty` is not provable from the
+ownership of the borrow when the root of the referent is blocked by a reborrow. The ownership
+of `uniq_ty` (`uniq_body`, `uniq_gbody`, `leaf_contents`, `leaf_root_b`, `typing/uniq_util.v`)
+allows any pattern `p` with `pat_ok κp p`, and for `p = PatUniqBlocked α` the root is
+`uniq_blocked_root`: the bytes of the referent are only available after `[†α]`
+(`[†α] ={lazyB}=∗ ∃ fv fbs, rfbytes_at …`), while they are owned by the reborrow at `α`. A
+value of `&uniq` in this state can be loaded (its ownership is that of the type, at any
+pattern), so the law cannot give `dereferenceable σ l sz` for it, also for a `Freeze` pointee.
+(The other checks hold: `ty_vvalid` gives non-null, `vptr_ok` alignment and the vtables, and
+`syn_inhabited_of` inhabitedness; they are outside the borrow, so `uniq_ty` would need neither
+a borrow opening nor credits.) `&shr` is not affected (its bytes are under a guard of `@[κ]`,
+for any state of the lender), boxes are not affected (the freeable), and `uniq_drop_ty` is
+not affected (a full borrow of `udrop_body`, whose disjuncts both own the bytes; but it has the
+same pointer type `PTRef Mutable` as `&uniq`). Options:
+- (A) `check_ptr` checks dereferenceability and the size bound for `PTBox`, and for
+  `PTRef Immutable pi` with `pi_freeze = true`, not for `PTRef Mutable` (printed: `check_ptr`
+  depends on the mutability, which MiniRust's `check_ptr` does not; the documented deviation
+  becomes "mutable references and references to non-`Freeze` pointees are not checked for
+  dereferenceability and the size bound"). `mty_nsafe` then counts only shared references.
+- (B) Keep the check for `&mut` of `Freeze` pointees and change the model so that a blocked
+  root keeps a liveness witness of its bytes: the split of the ownership of a byte into a
+  liveness part and a contents part (the queued follow-up, option (2) of decision 6), with
+  `uniq_blocked_root` keeping the liveness part. Not part of this branch; the `&uniq` part of
+  checkpoint C would wait for it.
+Recommendation: (A) now; the follow-up (B) would remove the deviation together with the one
+for non-`Freeze` pointees.
+
+Plan after the decision (unchanged otherwise): the law field `ty_check` of `type` (from
+`ty_gho_own x d g tid`, `llft_ctx`, `G &&{↑NllftG}&&> @[ty_lft ty]`, `G`, `£ (mty_nsafe (ty_mty
+ty) * S g)` and `heap_ctx σ`, for `ty_val x = Some v`, an update at `E ⊇ ↑Nllft ∪ ↑prophN ∪
+↑uniqN ∪ ↑gmbN` gives `⌜check_value σ (ty_mty ty) v⌝` and gives back the rest), of
+`simple_type` (persistent `st_gho`), pure fields of `plain_type` and `ghost_type`; first
+commit the field with its proofs (the definitions of `lang.v` unused by `head_step`), then the
+premises of `head_step`, the WP lemmas and the load sites. Ingredients found: `&shr`:
+compose `G` with the guard of `shr_ty_own` (`vbytes_grd (llft_alive κ) (↑NllftG) (g+1)`),
+open it with `£ (S g)`, `syn_freeze_cells` and `frepr_plain_of_nocells` (plain fancy bytes,
+`gfbytes_bytes`), `bytes_ctx_lookup` (live bytes), `heap_ctx_block_isize` (the bound),
+`ls_size_align_lm_vt` with `heap_vt_lookup` (size and alignment); boxes: `vbytes_frz` is
+owned outside the later, the freeable shows the block live; `uniq_drop_ty`: one opening of
+the full borrow (timeless bytes).
+
+### Checkpoint C: fifth session (2026-12-21): part 1 done, open decision
+
+Done (clean `make -j16 vos` and `vok`, committed):
+- Decision 6: `lang/minirust.v`: `pointee_info` has `pi_freeze` (MiniRust's
+  `PointeeInfo.freeze`). `prophecy/syn_type.v`: `syn_freeze 𝔄` (structural: `false` for
+  `pcellₛ` and `dynₛ`, a struct, an enum or a union is `Freeze` if all its fields are, a slice
+  if its element is, every other syntactic type is `Freeze`, pointers and boxes whatever their
+  pointee); `syn_pointee lm inh frz`, the pointer cases of `syn_meta` pass `syn_freeze 𝔄`;
+  `syn_freeze_cells` (the fancy value of a `Freeze` type embeds no cells, so its fancy bytes
+  are plain, `frepr_plain_of_nocells`). Manifest: `syn_freeze`, new descriptions of
+  `pointee_info`, `syn_pointee`.
+- `lang/heap.v` (internal): `mem_blocks_ok` has a third part, the live bytes of a block span at
+  most `isize::MAX` addresses (`int_in_range isize (j - i + 1)` for live `(b, i)`, `(b, j)`,
+  `i ≤ j`); it is kept by `AllocS` (`heap_alloc_bytes`, `heap_freeable_rel_init_mem` take
+  `int_in_range isize n`), `FreeS` and the steps that keep the domain;
+  `heap_ctx_block_isize`. With it, a dereferenceable referent (the `Freeze` case of the law)
+  has a size of at most `isize::MAX`.
+- `syn_freeze_cells` and `heap_ctx_block_isize` are not used yet (the law uses them).
+
+Open decision (blocks the definition of `check_ptr`, printed): the size bound
+`int_in_range isize sz` of `check_ptr` (decided to apply always) is not provable for a
+reference to a non-`Freeze` pointee (`&shr`, `&uniq`, `uniq_drop` of a type with cells).
+With `Freeze`, the referent's bytes are plain and live, and `heap_ctx_block_isize` bounds the
+size. With cells, the only witness of a cell byte in the referent's fancy bytes is
+`loc_in_alloc l` (the allocation exists and its base is at or before `l`;
+`gfbytes_cells l cs ⊣⊢ loc_in_alloc l`, `loc_in_alloc_shift` for any non-negative shift), and
+`ty_vvalid` (`ptr_valid_range l sz`: `l.2 + sz < 2^64`) gives only `sz < usize::MAX`. So a
+`&PCell<[u8; N]>` or `&[PCell<u8>]` value with a size above `isize::MAX` is not excluded by
+its ownership. Boxes are not affected (the freeable shows that the whole block is live, also
+with cells). Options:
+- (a) `check_ptr` checks the size bound, like `dereferenceable`, only when `pi_freeze = true`
+  (printed: the definition of `check_ptr`; the documented deviation becomes "references and
+  boxes to non-`Freeze` pointees are checked for non-null, alignment, inhabitedness and the
+  vtable, not for dereferenceability and the size bound"). (a') as (a), but boxes always get
+  the full check (the freeable proves it): printed, `check_ptr` distinguishes `PTBox`.
+- (b) keep the bound for every pointee: references carry `int_in_range isize (ty_vsize ty x)`
+  in their ownership (internal: a new conjunct of `shr_ty`, `uniq_ty`, `uniq_drop_ty`, or of
+  `ty_vvalid`); every rule that makes a reference must establish it (borrows of places, whose
+  bound must come from the allocation of the place's root through the place layer; reborrows,
+  unsizing, slice splitting, the conversions from raw pointers, `pcell_slice.v`): a large
+  internal change, without printed impact if it stays in the ownership.
+- (c) a memory-model change: the ghost allocation record gets the size of the allocation, and
+  the cell bytes' witness bounds the location from above; this breaks `loc_in_alloc_shift`
+  and `gfbytes_cells` and is part of the queued follow-up option (2) (the liveness part of a
+  byte), which would also give back dereferenceability.
+Recommendation: (a) now (or (a') for boxes), and the size bound for non-`Freeze` referents
+together with dereferenceability in the follow-up (2).
+
+### Checkpoint C: open decision (2026-12-21, fourth session; nothing implemented)
+
+Planned formulation (not started):
+- `lang.v`, after `vt_lookup`: `dereferenceable σ l n := ∀ i, 0 ≤ i < n → loc_alive σ (l +ₗ i)`
+  (MiniRust's `check_ptr` of `mem/basic.md`: nothing for `n = 0`; VerusBelt frees whole
+  blocks, so live bytes are in a live allocation); `check_ptr σ pt l meta` (safe pointee:
+  `ls_size_align (vt_lookup σ) pi_layout meta = Some (sz, al)`, `int_in_range isize sz`,
+  `l.2 ≠ 0`, `loc_aligned l al`, `pi_inhabited = true`, `dereferenceable σ l sz`;
+  `PTVTablePtr`: `is_Some (vt_lookup σ l)`; raw and function pointers: nothing);
+  `check_value σ m v` structural over `m` and `v` (pointers: `check_ptr` at the metadata value
+  `vmeta_val`; tuples: each field; enums: the variant's payload; unions, integers, Booleans:
+  nothing); `check_value σ (mty_erase m) v` holds for all `v`.
+- Premises of `LoadScS`, `LoadNa2S` (`check_value σ m v`), `MCasFailS` (`v`), `MCasSucS`,
+  `MCasStuckS` (`v1`); the WP lemmas take `P ∗ (∀ σ, heap_ctx σ -∗ P ={E}=∗ ⌜check_value σ m v⌝ ∗
+  heap_ctx σ ∗ P)` (used at the reading step) and give back `P`; the existing lemmas keep a pure
+  premise `∀ σ, check_value σ m v` (discharged by `mty_erase m = m`).
+- The law (a field of `type`, and of `simple_type`; a pure field of `plain_type` and
+  `ghost_type`): from `ty_gho_own x d g tid`, `G` with `G &&{↑NllftG}&&> @[ty_lft ty]`,
+  `£ (mty_nsafe (ty_mty ty) * S g)` and `heap_ctx σ`, an update at `E` gives
+  `⌜check_value σ (ty_mty ty) v⌝` and gives back everything else. The credits are needed:
+  the logic has later credits, so `BiFUpdPlainly` (`fupd_plain_keep_l`, `fupd_plain_mask`) is
+  not available, and a pure fact of guarded bytes (the `g+1` laters of `shr_ty_own`) needs
+  `£ (g+1)` per safe pointer; `mty_nsafe` (the number of safe pointers outside indirection:
+  sum over fields, maximum over variants, times the length of an array, 0 for unions)
+  bounds them. Boxes need no credits (`own_ty_gho_alive`: the freeable), unique borrows one
+  borrow opening (timeless bytes), vtables the persistent vtable points-to (`vptr_ok`).
+
+Blocker (needs a decision; printed impact for some options): `dereferenceable` of the
+referent of `&shr`/`&uniq` is not provable when the referent has cells. The bytes of a cell
+in the referent's fancy bytes (`gfb l (inl _) := loc_in_alloc l`, `typing/gcont.v`) own only
+the allocation witness: the byte itself is in the cell's GMB instance, and while the cell's
+contents are lent (`gcell_lend`: `&PCell` and a borrowed permission give `&mut` of the
+contents) they are inside a lifetime-logic borrow of another lifetime. `heap_ctx_offset_alive`
+(contiguity) covers a cell byte only if a plain byte of the same referent comes after it, so
+e.g. `&PCell<i32>` (all bytes cells) has no liveness witness at all. Options:
+1. MiniRust's `PointeeInfo.freeze` in `pointee_info` (`pi_freeze`, false when the pointee has
+   cells outside indirection), and VerusBelt's `check_ptr` checks `dereferenceable` only for
+   `pi_freeze = true` (the other checks stay): printed (`pointee_info`, `syn_pointee`,
+   `check_value`), a documented deviation (references to types with cells are not checked for
+   dereferenceability).
+2. A memory-model change without printed impact: split the ownership of a byte into a
+   liveness part (required by `FreeS`'s ghost update) and a contents part; the parent's cell
+   bytes keep the liveness part (`gfb l (inl _) := loc_in_alloc l ∗ l ↦alive`), the GMB
+   contents own the contents part. Faithful, but a large internal refactor of `heap.v`,
+   `gcont.v`, `gmb_cells.v` (cell creation, moves, `gtransit`, destruction).
+3. As 2 only for referents with at least one plain byte (the allocation size in the ghost
+   allocation map, so that one live byte proves the whole allocation live), with 1 for the
+   others: no simpler than 1.
+Dropping `dereferenceable` from the check would not fix B1 (the dangling-reference load).
+
+### Checkpoint A (done)
+
+- `lang/minirust.v`: `meta_kind`, `struct_layout`, `lay_strategy` (moved from
+  `minirust_ops.v`) are defined before `mty`; new `ls_kind`, `mutability`, `pointee_info`
+  (`pi_layout`, `pi_inhabited`), `ptr_type` (`PTRef`, `PTBox`, `PTRaw`, `PTFnPtr`,
+  `PTVTablePtr`), `pt_kind`, `pt_safe_pointee`, `pt_size`, `pt_pbytes`; `mty`'s constructor
+  `MPtr (pt : ptr_type)` (countable through `encode_nat`); the value `VWPtr l m` with
+  `ptr_vmeta = VMLen n | VMVt vt` (MiniRust's `PointerMeta`), `FVWPtr` in `fvalue.v`;
+  `encode_pval`/`decode_pval` (the thin pointer, then a `usize` or a thin vtable pointer);
+  `val_wf` has one case per metadata kind (`VPtr_wf`, `VWPtr_len_wf`, `VWPtr_vt_wf`);
+  `null_niche_wf pt` for any thin `pt`.
+- `lang/minirust_ops.v`: `ThinPtrOp`/`MetaOp` on `VWPtr`, `vmeta_val`/`val_vmeta`,
+  `meta_cmp` on `ptr_vmeta`; `lang/lang.v`: the binary operator `ConstructWideOp`
+  (`BinOpWide`: a thin pointer and a metadata value, unchecked); `lang/lifting.v`:
+  `pure_wide_len`, `pure_wide_vt`, `pure_thin_ptr`, `pure_thin_wptr`, `pure_meta_thin`,
+  `pure_meta_len`, `pure_meta_vt`.
+- `prophecy/syn_type.v`: `fat_mty`, `vt_fat_mty` deleted; `ptr_mty k := MPtr (PTRaw k)`;
+  `ptr_value` gives `VWPtr` for wide pointers.
+- Place programs (`place_expr.v`, `lpath.v`): the thin pointer of a wide pointer is
+  `UnOp ThinPtrOp`, its metadata `UnOp MetaOp`, and the wide pointers of places are built by
+  `ConstructWideOp` (`widen`, `sub_ptr`, `PESubL`, `PEUnsize`); the place pairs `(ptr,
+  aligned)` stay tuples. Typing rules: `Proj 1 p`/`Proj 0 p` of a wide pointer become
+  `UnOp MetaOp p`/`UnOp ThinPtrOp p` (`slice.v`, `slice_uniq.v`, `tstruct.v`, `rptr.v`,
+  `place_resolve.v`, `lpath.v`), `MkTuple [p; q]` of an unsizing becomes
+  `BinOp ConstructWideOp p q` (`rptr.v`, `unsize.v`, `unsize_uniq.v`, `pcell_slice.v`,
+  `dyn_rules.v`); the examples accordingly.
+
 
 ## Part 3 (branch `minirust-fixes-3`, from `origin/main` after part 2)
 

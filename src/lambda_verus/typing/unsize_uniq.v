@@ -84,7 +84,8 @@ Section unsize_uniq.
   Lemma type_unsize_uniq_gen_instr {𝔄 𝔄'} κ (ty: type 𝔄) (ty': type 𝔄') n f g fπ gπ
       `{!UnsizeUniq ty ty' n f g fπ gπ} p E L I :
     lctx_lft_alive E L κ → lctx_lft_incl E L (ty_lft ty) (ty_lft ty') →
-    typed_instr E L I +[p ◁ᵥ &uniq{κ} ty] (MkTuple [p; MLit (VInt (Z.of_nat n))])
+    typed_instr E L I +[p ◁ᵥ &uniq{κ} ty]
+      (BinOp (ConstructWideOp (syn_ptr_type (uniq_borₛ 𝔄'))) p (MLit (VInt (Z.of_nat n))))
       (λ v, +[v ◁ᵥ &uniq{κ} ty'])
       (λ post '-[a], λ mask π, ∀ b: ~~(uniq_borₛ 𝔄'),
         uniq_bor_current b = f (uniq_bor_current a) →
@@ -103,13 +104,12 @@ Section unsize_uniq.
     iApply wp_fupd.
     iApply (wp_cumulative_time_receipt2 with "TIME"); [done|]. iIntros "⧗".
     cbn [of_val].
-    eapply (tac_wp_pure []); [apply (pure_mk_tuple [VPtr l; VInt (Z.of_nat n)])|done|tc_solve|].
-    simpl. iApply wp_value.
     iMod (llctx_interp_make_guarded_lft with "Alv L") as (γ)
       "(H1 & H2 & #Ghalf & #Gκ & #Halfback)"; [solve_ndisj|].
     change 2 with (1 + 1). iDestruct "⧗" as "(⧗ & _)".
-    iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗ ⧖") as "(_ & £)"; [done|].
-    iDestruct (lc_weaken 1 with "£") as "£"; [rewrite /advance_credits; nia|].
+    iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗ ⧖") as "(_ & £)";
+      [solve_ndisj|].
+    iDestruct (lc_weaken (1 + S D) with "£") as "[£ £c]"; [rewrite /advance_credits; nia|].
     set fv := λ ys: ~~𝔄', g x₀ ys.
     set fp := λ ys: 𝔄', gπ (vπ x₀ inhabitant) ys.
     pose (RB := (λ w' w, ⌜w = w' ∧ ∀ y, ty'.(ty_fval) y = Some w' → syn_pmeta y = PMLen n⌝%I)
@@ -153,25 +153,34 @@ Section unsize_uniq.
           rewrite /= /fp unsize_setπ_back //. by rewrite sem_pmeta_vπ. }
         rewrite /fv -(unsize_gho_own (ty:=ty) (ty':=ty'))
           (unsize_set (ty:=ty) (ty':=ty') (fπ:=fπ) (gπ:=gπ)) //. }
-    iMod (fupd_mask_mono with "(Halfback H1 H2)") as "$"; [solve_ndisj|].
-    iModIntro. iExists -[(l, f x₀, ζi, d, g', ζidx)]. iSplitR "Obs"; last first.
+    iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
+    (* The check of the constructed pointer, from the law of [&uniq{κ} ty']. *)
+    have Hvs : ty_vvalid ty' l (f x₀).
+    { apply (unsize_vvalid ty ty' n f). by rewrite -(ty_vvalid_sized _ _ x₀). }
+    set y := (l, f x₀, ζi, d, g', ζidx).
+    have Hval : (uniq_ty κ ty').(ty_val) y = Some (VWPtr l (VMLen (Z.of_nat n))).
+    { rewrite -ty_val_eq. change (ptr_val l (syn_pmeta (f x₀)) = Some (VWPtr l (VMLen (Z.of_nat n)))).
+      have := ptr_val_vvalid ty' l (f x₀) Hvs. by rewrite unsize_pmeta. }
+    iAssert ((uniq_ty κ ty').(ty_gho_own) y D D tid)%I with "[Body]" as "Own'".
+    { iFrame "Body". iSplit; [|iSplit; [done|iSplit; [by rewrite (unsize_vptr_ok ty ty' n f)|iPureIntro; lia]]].
+      iApply (llftl_incl_trans with "Incl Hlt"). }
+    iApply (wp_wand with "[£c Own']").
+    { iApply (wp_construct_wide_ty (uniq_ty κ ty') _ _ y D D tid True%I
+        with "LFT [] [//] £c Own'"); [solve_ndisj|done|exact Hval|done|].
+      iIntros (H). exfalso. by apply H. }
+    iIntros (v) "(-> & _ & Own')". iFrame "L".
+    iModIntro. iExists -[y]. iSplitR "Obs"; last first.
     { iCombine "Obs Obs2 ObsL" as "Obs3". iApply (proph_obs_impl with "Obs3").
       intros π [Hpost [Ho Hl]]. apply Hpost; [done|]. rewrite /uniq_bor_future /= Ho /fp.
       apply unsize_setπ_back. by rewrite Hl unsize_pmeta. }
-    iSplit; [|done]. rewrite tctx_val_val. iExists D. iFrame "⧖".
-    have Hvs : ty_vvalid ty' l (f x₀).
-    { apply (unsize_vvalid ty ty' n f). by rewrite -(ty_vvalid_sized _ _ x₀). }
-    iSplit.
-    { iPureIntro. rewrite -ty_val_eq. change (ptr_val l (syn_pmeta (f x₀)) = Some (VTuple [VPtr l; VInt (Z.of_nat n)])).
-      have := ptr_val_vvalid ty' l (f x₀) Hvs. by rewrite unsize_pmeta. }
-    iFrame "Body". iSplit; [|iSplit; [done|iSplit; [by rewrite (unsize_vptr_ok ty ty' n f)|iPureIntro; lia]]].
-    iApply (llftl_incl_trans with "Incl Hlt").
+    iSplit; [|done]. rewrite tctx_val_val. iExists D. by iFrame "⧖ Own'".
   Qed.
 
   (** The slice rule: the [unsize_array_uniq] instance. *)
   Lemma type_unsize_uniq_instr {𝔄} `{!Sized 𝔄} κ n `{!ArrayLen n} (ty: type 𝔄) p E L I :
     lctx_lft_alive E L κ → lctx_lft_incl E L (ty_lft (array_ty n ty)) (ty_lft ty) →
-    typed_instr E L I +[p ◁ᵥ &uniq{κ} (array_ty n ty)] (MkTuple [p; MLit (VInt (Z.of_nat n))])
+    typed_instr E L I +[p ◁ᵥ &uniq{κ} (array_ty n ty)]
+      (BinOp (ConstructWideOp (syn_ptr_type (uniq_borₛ (sliceₛ 𝔄)))) p (MLit (VInt (Z.of_nat n))))
       (λ v, +[v ◁ᵥ &uniq{κ} (slice_ty ty)])
       (λ post '-[a], λ mask π, ∀ b: ~~(uniq_borₛ (sliceₛ 𝔄)),
         uniq_bor_current b = array_to_list (uniq_bor_current a) →

@@ -282,12 +282,12 @@ Section view_rd.
     - (* UniqLty *)
       rewrite /view_uniq. destruct r as [?|[[l' r'] ξi]]; [by iIntros "[]"|].
       iIntros "(_ & _ & Pv & _)". iApply (ptr_vgrd_rd (uniq_borₛ 𝔄) with "Pv").
-      + by rewrite /prfn_pmeta syn_kind_pmeta.
+      + by rewrite syn_bsize_uniq_bor /prfn_pmeta syn_kind_pmeta.
       + intros bs Hpv. by apply (pb_reads_ok_ptr l' (prfn_wit r')).
     - (* OwnPtrLty *)
       rewrite /view_own. destruct r as [?|[[l' bs] r']]; [by iIntros "[]"|].
       iIntros "(Pv & _)". iApply (ptr_vgrd_rd (boxₛ 𝔄) with "Pv").
-      + by rewrite /prfn_pmeta syn_kind_pmeta.
+      + by rewrite syn_bsize_box /prfn_pmeta syn_kind_pmeta.
       + intros bs' Hpv. by apply (pb_reads_ok_ptr l' (prfn_wit r')).
     - (* GStructLty *)
       apply lty_forget_struct in Hf as [-> Hf]. rewrite /view_struct.

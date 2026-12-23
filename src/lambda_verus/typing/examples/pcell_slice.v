@@ -42,12 +42,12 @@ Section pcell_slice_example.
   ```
   *)
   Definition roundtrip : expr := (
-    let: "s" := MkTuple ["b"; MLit (VInt 3)] in                (* b as Box<[i32]> *)
+    let: "s" := BinOp (ConstructWideOp (syn_ptr_type (boxₛ (sliceₛ (intₛ i32))))) "b" (MLit (VInt 3)) in  (* b as Box<[i32]> *)
     let: "perm" := PCellNew ["s"] in                             (* "s" is now the cell *)
     let: "t" := PCellIntoInner ["s"; "perm"] in
-    let: "n" := Proj 1 "t" in                                    (* t.len() *)
-    new_delete.delete [BinOp MultOp (Proj 1 "t") #(syn_bsize (intₛ i32));
-      #(syn_align (intₛ i32)); Proj 0 "t"];;                    (* drop(t) *)
+    let: "n" := UnOp MetaOp "t" in                                    (* t.len() *)
+    new_delete.delete [BinOp MultOp (UnOp MetaOp "t") #(syn_bsize (intₛ i32));
+      #(syn_align (intₛ i32)); UnOp ThinPtrOp "t"];;                    (* drop(t) *)
     jump: "return" ["n"])%E.
 
   Lemma roundtrip_type ϝ (k vb: val) :
@@ -93,11 +93,12 @@ Section pcell_slice_example.
   *)
   Definition unsize : expr := (
     let: "perm" := PCellNew ["b"] in
-    let: "c" := MkTuple ["b"; MLit (VInt 3)] in                (* c as Box<PCell<[i32]>> *)
+    let: "c" := BinOp (ConstructWideOp (syn_ptr_type (boxₛ (pcellₛ (syn_wlm (sliceₛ (intₛ i32)))))))
+      "b" (MLit (VInt 3)) in                                           (* c as Box<PCell<[i32]>> *)
     let: "t" := PCellIntoInner ["c"; "perm"] in
-    let: "n" := Proj 1 "t" in                                    (* t.len() *)
-    new_delete.delete [BinOp MultOp (Proj 1 "t") #(syn_bsize (intₛ i32));
-      #(syn_align (intₛ i32)); Proj 0 "t"];;                    (* drop(t) *)
+    let: "n" := UnOp MetaOp "t" in                                    (* t.len() *)
+    new_delete.delete [BinOp MultOp (UnOp MetaOp "t") #(syn_bsize (intₛ i32));
+      #(syn_align (intₛ i32)); UnOp ThinPtrOp "t"];;                    (* drop(t) *)
     jump: "return" ["n"])%E.
 
   Lemma unsize_type ϝ (k vb: val) :
@@ -142,9 +143,10 @@ Section pcell_slice_example.
   ```
   *)
   Definition len : expr := (
-    let: "c'" := MkTuple ["c"; MLit (VInt 3)] in               (* c as &PCell<[i32]> *)
+    let: "c'" := BinOp (ConstructWideOp (syn_ptr_type (at_locₛ (pcellₛ (syn_wlm (sliceₛ (intₛ i32)))))))
+      "c" (MLit (VInt 3)) in                                           (* c as &PCell<[i32]> *)
     let: "s" := PCellBorrow ["c'"; "perm"] in                   (* &[i32] *)
-    let: "n" := Proj 1 "s" in                                    (* s.len() *)
+    let: "n" := UnOp MetaOp "s" in                                    (* s.len() *)
     Skip;;                                                       (* drop s *)
     jump: "return" ["n"])%E.
 
@@ -228,7 +230,7 @@ Section pcell_slice_example.
   *)
   Definition len_mut : expr := (
     let: "s" := PCellBorrowMut ["c"; "perm"] in                 (* &mut [i32] *)
-    let: "n" := Proj 1 "s" in                                    (* s.len() *)
+    let: "n" := UnOp MetaOp "s" in                                    (* s.len() *)
     Skip;;                                                       (* drop s *)
     jump: "return" ["n"])%E.
 

@@ -32,10 +32,13 @@ Deviations from MiniRust (see [design_docs/minirust-memory-model.md]):
   positions, e.g. permuted bytes) the pointer has no provenance ([decode_ptr],
   [ptr_prov]), as in MiniRust. Decoding an integer or a Boolean ignores the provenance of
   the bytes (as in MiniRust, it strips the provenance).
-- A pointer value is well formed ([val_wf]) if its address is non-null and in the range of
-  [usize] ([ptr_valid]): [MPtr] is the type of references and boxes (MiniRust's
-  [PtrType::Ref] and [PtrType::Box]; their alignment requirement is not checked, since
-  [MPtr] does not record the pointee).
+- A pointer type [MPtr pt] records MiniRust's [PtrType] ([ptr_type]: references and boxes
+  with their pointee, raw pointers with their metadata kind, function pointers, vtable
+  pointers). A pointer value is thin ([VPtr l]) or wide ([VWPtr l m], with a length or a
+  vtable pointer, MiniRust's [PointerMeta]); its encoding is that of the thin pointer
+  followed by the metadata ([encode_pval]). A pointer value is well formed ([val_wf]) if its
+  address is non-null and in the range of [usize] ([ptr_valid]), and so is its metadata
+  (a [usize] length, a valid vtable pointer). The decoding does not depend on the pointee.
 - [PTR_SIZE] is abstract: it is sealed, and only [PTR_SIZE_pos] is exported.
 - Integers of [n] bytes are encoded as [n] little-endian [Init] bytes of the
   two's complement representation.
@@ -255,24 +258,37 @@ Definition bytes_le : list (AbstractByte) → list (AbstractByte) → Prop :=
   Forall2 byte_le.
 
 (** ** Values *)
+
+(** The metadata of a wide pointer value (MiniRust's [PointerMeta]): the number of elements of
+    a slice, or the vtable pointer of a trait object. *)
+Inductive ptr_vmeta : Set :=
+| VMLen (n : Z)
+| VMVt (vt : loc).
+
+Global Instance ptr_vmeta_eq_dec : EqDecision ptr_vmeta.
+Proof. solve_decision. Defined.
+
+(** A pointer value is [VPtr l] (a thin pointer, MiniRust's [Pointer] without metadata) or
+    [VWPtr l m] (a wide pointer, with the metadata [m]). *)
 Inductive Value : Set :=
 | VInt (z : Z)
 | VBool (b : bool)
 | VPtr (l : loc)
+| VWPtr (l : loc) (m : ptr_vmeta)
 | VTuple (vs : list Value)
 | VVariant (tag : Z) (data : Value)
 | VUnion (cs : list (list AbstractByte)).  (* MiniRust's [Union]: one byte list per chunk *)
 
 Lemma Value_ind' (P : Value → Prop) :
-  (∀ z, P (VInt z)) → (∀ b, P (VBool b)) → (∀ l, P (VPtr l)) →
+  (∀ z, P (VInt z)) → (∀ b, P (VBool b)) → (∀ l, P (VPtr l)) → (∀ l m, P (VWPtr l m)) →
   (∀ vs, Forall P vs → P (VTuple vs)) →
   (∀ t d, P d → P (VVariant t d)) →
   (∀ cs, P (VUnion cs)) →
   ∀ v, P v.
 Proof.
-  intros Hi Hb Hp Ht Hv Hu.
+  intros Hi Hb Hp Hw Ht Hv Hu.
   refine (fix FIX v := match v with
-    | VInt z => Hi z | VBool b => Hb b | VPtr l => Hp l
+    | VInt z => Hi z | VBool b => Hb b | VPtr l => Hp l | VWPtr l m => Hw l m
     | VTuple vs => Ht vs ((fix go vs := match vs return Forall P vs with
         | [] => @List.Forall_nil _ P | v :: vs => @List.Forall_cons _ P v vs (FIX v) (go vs) end) vs)
     | VVariant t d => Hv t d (FIX d)
@@ -285,6 +301,7 @@ Fixpoint Value_beq (v1 v2 : Value) : bool :=
   | VInt z1, VInt z2 => bool_decide (z1 = z2)
   | VBool b1, VBool b2 => bool_decide (b1 = b2)
   | VPtr l1, VPtr l2 => bool_decide (l1 = l2)
+  | VWPtr l1 m1, VWPtr l2 m2 => bool_decide (l1 = l2) && bool_decide (m1 = m2)
   | VTuple vs1, VTuple vs2 =>
       (fix go vs1 vs2 := match vs1, vs2 with
         | [], [] => true
@@ -297,8 +314,8 @@ Fixpoint Value_beq (v1 v2 : Value) : bool :=
 
 Lemma Value_beq_correct v1 v2 : Value_beq v1 v2 ↔ v1 = v2.
 Proof.
-  revert v2. induction v1 as [| | |vs1 IH|t1 d1 IH|cs1] using Value_ind';
-    intros [| | |vs2|t2 d2|cs2]; simpl;
+  revert v2. induction v1 as [| | | |vs1 IH|t1 d1 IH|cs1] using Value_ind';
+    intros [| | | |vs2|t2 d2|cs2]; simpl;
     rewrite ?andb_True ?bool_decide_spec; try naive_solver.
   revert vs2. induction IH as [|v1 vs1 Hv1 _ IH]; intros [|v2 vs2]; try naive_solver.
 Qed.
@@ -371,6 +388,85 @@ Defined.
     offset, type and value. *)
 Definition tagger : Set := list (nat * IntType * Z).
 
+(** *** Pointer types
+
+The kind of the metadata of a pointer (MiniRust's [PointerMetaKind]): none (a thin pointer),
+the length of a slice, or a vtable pointer (MiniRust's [VTablePointer(trait_name)] without
+the trait name: vtables record no trait, [design_docs/vtables.md]). *)
+Inductive meta_kind := MKThin | MKLen | MKVt.
+
+Global Instance meta_kind_eq_dec : EqDecision meta_kind.
+Proof. solve_decision. Defined.
+
+(** The layout of a struct (see [sl_mty] below): the offsets of its fields, its size and its
+    alignment. *)
+Record struct_layout := SL { sl_offs : list nat; sl_size : nat; sl_align : nat }.
+
+Global Instance struct_layout_eq_dec : EqDecision struct_layout.
+Proof. solve_decision. Defined.
+
+(** MiniRust's [LayoutStrategy] (the size and alignment of a type, as a function of the
+    pointer metadata): sized, a slice (element size and alignment), a trait object (its size
+    and alignment are those of its vtable), or a struct with an unsized tail (its head
+    [struct_layout]). Its evaluation is [ls_size_align] in [minirust_ops.v]. *)
+Inductive lay_strategy : Set :=
+| LSSized (sz al : nat)
+| LSSlice (esz al : nat)
+| LSDyn
+| LSTail (H : struct_layout) (t : lay_strategy).
+
+Global Instance lay_strategy_eq_dec : EqDecision lay_strategy.
+Proof. solve_decision. Defined.
+
+(** The metadata kind of the pointers to a type of layout [ls] (MiniRust's
+    [LayoutStrategy::meta_kind]). *)
+Fixpoint ls_kind (ls : lay_strategy) : meta_kind :=
+  match ls with
+  | LSSized _ _ => MKThin
+  | LSSlice _ _ => MKLen
+  | LSDyn => MKVt
+  | LSTail _ t => ls_kind t
+  end.
+
+(** MiniRust's [Mutability] of a reference. *)
+Inductive mutability := Immutable | Mutable.
+
+Global Instance mutability_eq_dec : EqDecision mutability.
+Proof. solve_decision. Defined.
+
+(** MiniRust's [PointeeInfo] (without [unsafe_cells] and [unpin], which only the aliasing
+    models use): the layout of the pointee, whether it is inhabited, and whether it is
+    [Freeze] (it has no cell outside indirection). *)
+Record pointee_info :=
+  PointeeInfo { pi_layout : lay_strategy; pi_inhabited : bool; pi_freeze : bool }.
+
+Global Instance pointee_info_eq_dec : EqDecision pointee_info.
+Proof. solve_decision. Defined.
+
+(** MiniRust's [PtrType]: references and boxes ("safe pointers", with their pointee), raw
+    pointers (with their metadata kind), function pointers and stand-alone vtable pointers
+    (without the trait name). *)
+Inductive ptr_type :=
+| PTRef (mutbl : mutability) (pointee : pointee_info)
+| PTBox (pointee : pointee_info)
+| PTRaw (k : meta_kind)
+| PTFnPtr
+| PTVTablePtr.
+
+Global Instance ptr_type_eq_dec : EqDecision ptr_type.
+Proof. solve_decision. Defined.
+
+(** MiniRust's [PtrType::meta_kind] and [PtrType::safe_pointee]. *)
+Definition pt_kind (pt : ptr_type) : meta_kind :=
+  match pt with
+  | PTRef _ pi | PTBox pi => ls_kind pi.(pi_layout)
+  | PTRaw k => k
+  | PTFnPtr | PTVTablePtr => MKThin
+  end.
+Arguments pt_kind !_ /.
+Definition pt_safe_pointee (pt : ptr_type) : option pointee_info :=
+  match pt with PTRef _ pi | PTBox pi => Some pi | _ => None end.
+
 (** A tuple lists its fields with their offsets, and has a size and an alignment; the bytes
     not covered by a field are padding. An enum lists its variants: the MiniRust type of the
     payload, the offset of the payload, and the tagger; its discriminator reads the
@@ -379,13 +475,13 @@ Definition tagger : Set := list (nat * IntType * Z).
 Inductive mty : Set :=
 | MInt (it : IntType)
 | MBool
-| MPtr
+| MPtr (pt : ptr_type)
 | MTuple (fields : list (nat * mty)) (size align : nat)
 | MEnum (variants : list (mty * nat * tagger)) (d : discr) (size align : nat)
 | MUnion (fields : list (nat * mty)) (chunks : list (nat * nat)) (size align : nat).
 
 Lemma mty_ind' (P : mty → Prop) :
-  (∀ it, P (MInt it)) → P MBool → P MPtr →
+  (∀ it, P (MInt it)) → P MBool → (∀ pt, P (MPtr pt)) →
   (∀ fs sz al, Forall (λ f, P f.2) fs → P (MTuple fs sz al)) →
   (∀ vars d sz al, Forall (λ v, P v.1.1) vars → P (MEnum vars d sz al)) →
   (∀ fs chs sz al, Forall (λ f, P f.2) fs → P (MUnion fs chs sz al)) →
@@ -393,7 +489,7 @@ Lemma mty_ind' (P : mty → Prop) :
 Proof.
   intros Hi Hb Hp Ht He Hu.
   refine (fix FIX m := match m with
-    | MInt it => Hi it | MBool => Hb | MPtr => Hp
+    | MInt it => Hi it | MBool => Hb | MPtr pt => Hp pt
     | MTuple fs sz al => Ht fs sz al ((fix go fs := match fs return Forall (λ f, P f.2) fs with
         | [] => @List.Forall_nil _ _
         | (o, fm) :: fs => @List.Forall_cons _ (λ f, P f.2) (o, fm) fs (FIX fm) (go fs) end) fs)
@@ -409,7 +505,8 @@ Qed.
 Fixpoint mty_beq (m1 m2 : mty) : bool :=
   match m1, m2 with
   | MInt it1, MInt it2 => bool_decide (it1 = it2)
-  | MBool, MBool | MPtr, MPtr => true
+  | MBool, MBool => true
+  | MPtr pt1, MPtr pt2 => bool_decide (pt1 = pt2)
   | MTuple fs1 sz1 al1, MTuple fs2 sz2 al2 =>
       bool_decide (sz1 = sz2) && bool_decide (al1 = al2) &&
       (fix go fs1 fs2 := match fs1, fs2 with
@@ -475,6 +572,64 @@ Proof.
   by intros [].
 Qed.
 
+Global Instance meta_kind_countable : Countable meta_kind.
+Proof.
+  refine (inj_countable' (λ k, match k with MKThin => 0 | MKLen => 1 | MKVt => 2 end)%nat
+    (λ n, match n with 0 => MKThin | 1 => MKLen | _ => MKVt end)%nat _).
+  by intros [].
+Qed.
+
+Global Instance struct_layout_countable : Countable struct_layout.
+Proof.
+  refine (inj_countable' (λ L, (L.(sl_offs), L.(sl_size), L.(sl_align)))
+    (λ p, SL p.1.1 p.1.2 p.2) _).
+  by intros [].
+Qed.
+
+Fixpoint ls_to_tree (ls : lay_strategy) : gen_tree (nat + struct_layout) :=
+  match ls with
+  | LSSized sz al => GenNode 0 [GenLeaf (inl sz); GenLeaf (inl al)]
+  | LSSlice esz al => GenNode 1 [GenLeaf (inl esz); GenLeaf (inl al)]
+  | LSDyn => GenNode 2 []
+  | LSTail H t => GenNode 3 [GenLeaf (inr H); ls_to_tree t]
+  end.
+
+Fixpoint tree_to_ls (t : gen_tree (nat + struct_layout)) : lay_strategy :=
+  match t with
+  | GenNode 0 [GenLeaf (inl sz); GenLeaf (inl al)] => LSSized sz al
+  | GenNode 1 [GenLeaf (inl esz); GenLeaf (inl al)] => LSSlice esz al
+  | GenNode 3 [GenLeaf (inr H); t] => LSTail H (tree_to_ls t)
+  | _ => LSDyn
+  end.
+
+Global Instance lay_strategy_countable : Countable lay_strategy.
+Proof.
+  refine (inj_countable' ls_to_tree tree_to_ls _).
+  induction x as [| | |H t IH]; simpl; by rewrite ?IH.
+Qed.
+
+Global Instance ptr_type_countable : Countable ptr_type.
+Proof.
+  refine (inj_countable'
+    (λ pt, match pt with
+      | PTRef m pi => inl (inl (inl (bool_decide (m = Mutable), pi.(pi_layout), pi.(pi_inhabited),
+          pi.(pi_freeze))))
+      | PTBox pi => inl (inl (inr (pi.(pi_layout), pi.(pi_inhabited), pi.(pi_freeze))))
+      | PTRaw k => inl (inr k)
+      | PTFnPtr => inr true
+      | PTVTablePtr => inr false
+      end)
+    (λ c, match c with
+      | inl (inl (inl (b, ls, inh, frz))) =>
+          PTRef (if b then Mutable else Immutable) (PointeeInfo ls inh frz)
+      | inl (inl (inr (ls, inh, frz))) => PTBox (PointeeInfo ls inh frz)
+      | inl (inr k) => PTRaw k
+      | inr true => PTFnPtr
+      | inr false => PTVTablePtr
+      end) _).
+  by intros [[] []|[]| | |].
+Qed.
+
 Fixpoint discr_to_tree (d : discr) : gen_tree (Z + nat + IntType) :=
   match d with
   | DKnown t => GenNode 0 [GenLeaf (inl (inl t))]
@@ -508,7 +663,7 @@ Fixpoint mty_to_tree (m : mty) : gen_tree mty_leaf :=
   match m with
   | MInt it => GenNode 0 [GenLeaf (inl (inl (inl (inr it))))]
   | MBool => GenNode 1 []
-  | MPtr => GenNode 2 []
+  | MPtr pt => GenNode 2 [GenLeaf (inl (inl (inl (inl (encode_nat pt)))))]
   | MTuple fs sz al => GenNode 3 (GenLeaf (inl (inl (inl (inl sz)))) :: GenLeaf (inl (inl (inl (inl al)))) ::
       (fix go fs := match fs with
         | [] => [] | (o, f) :: fs => GenNode 0 [GenLeaf (inl (inl (inl (inl o)))); mty_to_tree f] :: go fs
@@ -529,7 +684,8 @@ Fixpoint mty_to_tree (m : mty) : gen_tree mty_leaf :=
 Fixpoint tree_to_mty (t : gen_tree mty_leaf) : mty :=
   match t with
   | GenNode 0 [GenLeaf (inl (inl (inl (inr it))))] => MInt it
-  | GenNode 2 [] => MPtr
+  | GenNode 2 [GenLeaf (inl (inl (inl (inl n))))] =>
+      match decode_nat n with Some pt => MPtr pt | None => MBool end
   | GenNode 3 (GenLeaf (inl (inl (inl (inl sz)))) :: GenLeaf (inl (inl (inl (inl al)))) :: fs) =>
       MTuple ((fix go fs := match fs with
         | GenNode _ [GenLeaf (inl (inl (inl (inl o)))); f] :: fs => (o, tree_to_mty f) :: go fs
@@ -551,17 +707,22 @@ Fixpoint tree_to_mty (t : gen_tree mty_leaf) : mty :=
 Global Instance mty_countable : Countable mty.
 Proof.
   refine (inj_countable' mty_to_tree tree_to_mty _).
-  induction x as [| | |fs sz al IH|vs d sz al IH|fs chs sz al IH] using mty_ind'; try done; simpl; f_equal.
-  - induction IH as [|[o f] fs Hf _ IH]; [done|]. simpl in *. by rewrite Hf IH.
-  - induction IH as [|[[v o] tg] vs Hv _ IH]; [done|]. simpl in *. by rewrite Hv IH.
-  - induction IH as [|[o f] fs Hf _ IH]; [done|]. simpl in *. by rewrite Hf IH.
+  induction x as [| | |fs sz al IH|vs d sz al IH|fs chs sz al IH] using mty_ind'; try done; simpl.
+  - by rewrite decode_encode_nat.
+  - f_equal. induction IH as [|[o f] fs Hf _ IH]; [done|]. simpl in *. by rewrite Hf IH.
+  - f_equal. induction IH as [|[[v o] tg] vs Hv _ IH]; [done|]. simpl in *. by rewrite Hv IH.
+  - f_equal. induction IH as [|[o f] fs Hf _ IH]; [done|]. simpl in *. by rewrite Hf IH.
 Qed.
+
+(** The size of a pointer: one or (wide pointers) two machine words. *)
+Definition pt_size (pt : ptr_type) : nat := if pt_kind pt is MKThin then PTR_SIZE else 2 * PTR_SIZE.
+Arguments pt_size !_ /.
 
 Definition mty_size (m : mty) : nat :=
   match m with
   | MInt it => int_size it
   | MBool => 1
-  | MPtr => PTR_SIZE
+  | MPtr pt => pt_size pt
   | MTuple _ sz _ | MEnum _ _ sz _ | MUnion _ _ sz _ => sz
   end.
 
@@ -569,7 +730,7 @@ Definition mty_align (m : mty) : nat :=
   match m with
   | MInt it => int_align it
   | MBool => 1
-  | MPtr => PTR_ALIGN
+  | MPtr _ => PTR_ALIGN
   | MTuple _ _ al | MEnum _ _ _ al | MUnion _ _ _ al => al
   end.
 
@@ -809,12 +970,22 @@ Proof.
   rewrite Hs. case_decide; [apply Hr|apply IH].
 Qed.
 
+(** The description of a pointer: a valid address, and for a wide pointer the metadata at
+    the offset [PTR_SIZE] (a [usize] length or a valid vtable pointer). *)
+Definition pt_pbytes (pt : ptr_type) : pbytes :=
+  match pt_kind pt with
+  | MKThin => PBPtr
+  | MKLen => PBTuple [(0%nat, PBPtr); (PTR_SIZE, PBInt usize (int_lo usize) (int_hi usize))] (2 * PTR_SIZE)
+  | MKVt => PBTuple [(0%nat, PBPtr); (PTR_SIZE, PBPtr)] (2 * PTR_SIZE)
+  end.
+Arguments pt_pbytes !_ /.
+
 (** The description of a MiniRust type: the payloads of an enum at their offsets. *)
 Fixpoint mty_pbytes (m : mty) : pbytes :=
   match m with
   | MInt it => PBInt it (int_lo it) (int_hi it)
   | MBool => PBBool
-  | MPtr => PBPtr
+  | MPtr pt => pt_pbytes pt
   | MTuple fs sz _ =>
       PBTuple ((fix go fs := match fs with
         | [] => [] | (o, f) :: fs => (o, mty_pbytes f) :: go fs end) fs) sz
@@ -839,8 +1010,11 @@ Proof.
     [done..|]. simpl. f_equal. apply IH.
 Qed.
 
+Lemma pb_size_pt pt : pb_size (pt_pbytes pt) = pt_size pt.
+Proof. rewrite /pt_pbytes /pt_size. by destruct (pt_kind pt). Qed.
+
 Lemma pb_size_mty m : pb_size (mty_pbytes m) = mty_size m.
-Proof. by destruct m. Qed.
+Proof. destruct m; try done. apply pb_size_pt. Qed.
 
 (** The valid reads of a MiniRust type. *)
 Definition mty_vread (m : mty) (off : nat) (it : IntType) : option (Z * Z) :=
@@ -1154,7 +1328,7 @@ Proof. rewrite /union_layout_ok. apply _. Defined.
 Inductive mty_wf : mty → Prop :=
 | MInt_wf it : mty_wf (MInt it)
 | MBool_wf : mty_wf MBool
-| MPtr_wf : mty_wf MPtr
+| MPtr_wf pt : mty_wf (MPtr pt)
 | MTuple_wf fs sz al :
     fields_disjoint fs →
     Forall (λ f, f.1 + mty_size f.2 ≤ sz)%nat fs →
@@ -1175,7 +1349,7 @@ Inductive mty_wf : mty → Prop :=
 (** Well-formedness of MiniRust types is decidable ([mty_wfb_correct]). *)
 Fixpoint mty_wfb (m : mty) : bool :=
   match m with
-  | MInt _ | MBool | MPtr => true
+  | MInt _ | MBool | MPtr _ => true
   | MTuple fs sz al =>
       bool_decide (fields_disjoint fs) &&
       bool_decide (Forall (λ f, f.1 + mty_size f.2 ≤ sz)%nat fs) &&
@@ -1254,6 +1428,104 @@ Lemma mty_wf_tuple_inv fs sz al :
     tuple_align_ok fs sz al.
 Proof. by inversion 1. Qed.
 
+(** ** The erasure of the pointer types
+
+[mty_erase m]: [m] with every pointer type replaced by the raw pointer type of its metadata
+kind. It has the size, the alignment, the possible bytes and the representation of [m]
+([mty_size_erase], [mty_pbytes_erase], [encode_value_erase], [decode_value_erase]); it is the
+MiniRust type of the contents of a cell ([cell_sm]), whose loads check no pointer
+([check_value]). *)
+Fixpoint mty_erase (m : mty) : mty :=
+  match m with
+  | MPtr pt => MPtr (PTRaw (pt_kind pt))
+  | MTuple fs sz al =>
+      MTuple ((fix go fs := match fs with
+        | [] => [] | (o, f) :: fs => (o, mty_erase f) :: go fs end) fs) sz al
+  | MEnum vars d sz al =>
+      MEnum ((fix go vars := match vars with
+        | [] => [] | (vm, o, tg) :: vars => (mty_erase vm, o, tg) :: go vars end) vars) d sz al
+  | MUnion fs chs sz al =>
+      MUnion ((fix go fs := match fs with
+        | [] => [] | (o, f) :: fs => (o, mty_erase f) :: go fs end) fs) chs sz al
+  | m => m
+  end.
+
+Definition fields_erase (fs : list (nat * mty)) : list (nat * mty) := (λ f, (f.1, mty_erase f.2)) <$> fs.
+Definition vars_erase (vars : list (mty * nat * tagger)) : list (mty * nat * tagger) :=
+  (λ v, (mty_erase v.1.1, v.1.2, v.2)) <$> vars.
+
+Lemma mty_erase_tuple fs sz al : mty_erase (MTuple fs sz al) = MTuple (fields_erase fs) sz al.
+Proof. simpl. f_equal. induction fs as [|[o f] fs IH]; [done|]. by rewrite /= IH. Qed.
+Lemma mty_erase_enum vars d sz al : mty_erase (MEnum vars d sz al) = MEnum (vars_erase vars) d sz al.
+Proof. simpl. f_equal. induction vars as [|[[vm o] tg] vars IH]; [done|]. by rewrite /= IH. Qed.
+Lemma mty_erase_union fs chs sz al :
+  mty_erase (MUnion fs chs sz al) = MUnion (fields_erase fs) chs sz al.
+Proof. simpl. f_equal. induction fs as [|[o f] fs IH]; [done|]. by rewrite /= IH. Qed.
+
+Lemma pt_size_erase pt : pt_size (PTRaw (pt_kind pt)) = pt_size pt.
+Proof. done. Qed.
+Lemma mty_size_erase m : mty_size (mty_erase m) = mty_size m.
+Proof. by destruct m. Qed.
+Lemma mty_align_erase m : mty_align (mty_erase m) = mty_align m.
+Proof. by destruct m. Qed.
+
+Lemma mty_pbytes_erase m : mty_pbytes (mty_erase m) = mty_pbytes m.
+Proof.
+  induction m as [| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind'; try done.
+  - rewrite mty_erase_tuple !mty_pbytes_tuple /fields_erase -list_fmap_compose. f_equal.
+    apply list_fmap_ext=> k [o f] Hk /=. by rewrite (Forall_lookup_1 _ _ _ _ IH Hk).
+  - rewrite mty_erase_enum !mty_pbytes_enum /vars_erase -list_fmap_compose. f_equal.
+    apply list_fmap_ext=> k [[vm o] tg] Hk /=. by rewrite (Forall_lookup_1 _ _ _ _ IH Hk).
+Qed.
+
+Lemma vars_pb_erase vars : vars_pb (vars_erase vars) = vars_pb vars.
+Proof.
+  rewrite /vars_pb /vars_erase -list_fmap_compose. apply list_fmap_ext=> k v _ /=.
+  by rewrite mty_pbytes_erase.
+Qed.
+
+Lemma fields_disjoint_erase fs : fields_disjoint (fields_erase fs) ↔ fields_disjoint fs.
+Proof.
+  rewrite /fields_disjoint /fields_erase. split.
+  - intros H i j o1 m1 o2 m2 Hij Hi Hj. rewrite -(mty_size_erase m1) -(mty_size_erase m2).
+    apply (H i j); [done|by rewrite list_lookup_fmap Hi|by rewrite list_lookup_fmap Hj].
+  - intros H i j o1 m1 o2 m2 Hij. rewrite !list_lookup_fmap.
+    destruct (fs !! i) as [[o1' m1']|] eqn:Hi, (fs !! j) as [[o2' m2']|] eqn:Hj; try done.
+    intros [= <- <-] [= <- <-]. rewrite !mty_size_erase. by apply (H i j _ _ _ _ Hij Hi Hj).
+Qed.
+
+Lemma mty_wf_erase m : mty_wf m → mty_wf (mty_erase m).
+Proof.
+  induction m as [| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind'; intros Hwf;
+    try done; [constructor| | |].
+  - apply mty_wf_tuple_inv in Hwf as (Hd & Hin & Hfs & Hal & Hsz & Hfal).
+    rewrite mty_erase_tuple. constructor.
+    + by apply fields_disjoint_erase.
+    + unfold fields_erase, vars_erase, fields_aligned; apply Forall_fmap. eapply Forall_impl; [exact Hin|]. intros f. by rewrite /= mty_size_erase.
+    + unfold fields_erase, vars_erase, fields_aligned; apply Forall_fmap, Forall_lookup=> k f Hk /=.
+      exact (Forall_lookup_1 _ _ _ _ IH Hk (Forall_lookup_1 _ _ _ _ Hfs Hk)).
+    + split_and!; [done|done|]. unfold fields_erase, vars_erase, fields_aligned; apply Forall_fmap. eapply Forall_impl; [exact Hfal|].
+      intros f. by rewrite /= mty_align_erase.
+  - apply mty_wf_enum_inv in Hwf as ((Hvars & Hu & Hok) & Hws & (Hp & Hsz & Hva & Hr)).
+    rewrite mty_erase_enum. constructor.
+    + split_and!.
+      * unfold fields_erase, vars_erase, fields_aligned; apply Forall_fmap. eapply Forall_impl; [exact Hvars|]. intros v. by rewrite /= mty_size_erase.
+      * by rewrite /discr_uniform vars_pb_erase.
+      * by rewrite /discr_ok vars_pb_erase.
+    + unfold fields_erase, vars_erase, fields_aligned; apply Forall_fmap, Forall_lookup=> k v Hk /=.
+      exact (Forall_lookup_1 _ _ _ _ IH Hk (Forall_lookup_1 _ _ _ _ Hws Hk)).
+    + split_and!; [done|done| |done]. unfold fields_erase, vars_erase, fields_aligned; apply Forall_fmap. eapply Forall_impl; [exact Hva|].
+      intros v. by rewrite /= mty_align_erase.
+  - apply mty_wf_union_inv in Hwf as ((Hin & Hdc & Hc) & Hfs & (Hp & Hsz & Hfal)).
+    rewrite mty_erase_union. constructor.
+    + split_and!; [|done|done]. unfold fields_erase, vars_erase, fields_aligned; apply Forall_fmap. eapply Forall_impl; [exact Hin|].
+      intros f. by rewrite /= mty_size_erase.
+    + unfold fields_erase, vars_erase, fields_aligned; apply Forall_fmap, Forall_lookup=> k f Hk /=.
+      exact (Forall_lookup_1 _ _ _ _ IH Hk (Forall_lookup_1 _ _ _ _ Hfs Hk)).
+    + split_and!; [done|done|]. unfold fields_erase, vars_erase, fields_aligned; apply Forall_fmap. eapply Forall_impl; [exact Hfal|].
+      intros f. by rewrite /= mty_align_erase.
+Qed.
+
 (** A tuple without fields (padding) is well formed if its alignment is a power of two that
     divides its size. *)
 Lemma mty_wf_tuple_nil sz al : is_pow2 al → Nat.divide al sz → mty_wf (MTuple [] sz al).
@@ -1273,7 +1545,8 @@ Proof. intros. by apply is_pow2_pos, mty_align_pow2. Qed.
 Lemma mty_align_divide m : mty_wf m → Nat.divide (mty_align m) (mty_size m).
 Proof.
   destruct 1 as [it| | |fs sz al _ _ _ [_ [? _]]|vars d sz al _ _ [_ [? _]]|fs chs sz al _ _ [_ [? _]]];
-    simpl; [apply int_align_divide|apply Nat.divide_1_l|apply PTR_ALIGN_divide|done|done|done].
+    simpl; [apply int_align_divide|apply Nat.divide_1_l| |done|done|done].
+  rewrite /pt_size. destruct (pt_kind _); [|apply Nat.divide_mul_r..]; apply PTR_ALIGN_divide.
 Qed.
 
 (** ** Well-formed MiniRust types
@@ -1316,7 +1589,11 @@ Proof. apply sig_eq_pi, _. Qed.
 Inductive val_wf : mty → Value → Prop :=
 | VInt_wf it z : int_in_range it z → val_wf (MInt it) (VInt z)
 | VBool_wf b : val_wf MBool (VBool b)
-| VPtr_wf l : ptr_valid l → val_wf MPtr (VPtr l)
+| VPtr_wf pt l : pt_kind pt = MKThin → ptr_valid l → val_wf (MPtr pt) (VPtr l)
+| VWPtr_len_wf pt l n :
+    pt_kind pt = MKLen → ptr_valid l → int_in_range usize n → val_wf (MPtr pt) (VWPtr l (VMLen n))
+| VWPtr_vt_wf pt l vt :
+    pt_kind pt = MKVt → ptr_valid l → ptr_valid vt → val_wf (MPtr pt) (VWPtr l (VMVt vt))
 | VTuple_wf fs sz al vs :
     Forall2 (λ f v, val_wf f.2 v) fs vs → val_wf (MTuple fs sz al) (VTuple vs)
 | VVariant_wf vars d sz al t vm o tg v :
@@ -1325,12 +1602,32 @@ Inductive val_wf : mty → Value → Prop :=
 | VUnion_wf fs chs sz al cs :
     Forall2 (λ c ch, length c = ch.2) cs chs → val_wf (MUnion fs chs sz al) (VUnion cs).
 
+(** The well-formed values of a type and of its erasure ([mty_erase]) are the same. *)
+Lemma val_wf_erase m v : val_wf (mty_erase m) v ↔ val_wf m v.
+Proof.
+  revert v. induction m as [| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind';
+    intros v; try done.
+  - split; inversion 1; subst; by constructor.
+  - rewrite mty_erase_tuple. split; intros Hw; inversion Hw as [| | | | |? ? ? vs Hvs| |];
+      subst; constructor; clear Hw; revert vs Hvs;
+      (induction IH as [|[o f] fs Hf _ IH']; intros vs Hvs; inversion Hvs; subst; constructor;
+        [by apply Hf|by apply IH']).
+  - rewrite mty_erase_enum. split; inversion 1 as [| | | | | |? ? ? ? t vm o tg w Ht Hk Hw|]; subst.
+    + rewrite /vars_erase list_lookup_fmap in Hk.
+      destruct (vars !! Z.to_nat t) as [[[vm' o'] tg']|] eqn:Hk'; simplify_eq/=.
+      econstructor; [done|done|]. by apply (Forall_lookup_1 _ _ _ _ IH Hk').
+    + econstructor; [done|by rewrite /vars_erase list_lookup_fmap Hk|].
+      by apply (Forall_lookup_1 _ _ _ _ IH Hk).
+  - rewrite mty_erase_union. split; inversion 1; subst; by constructor.
+Qed.
+
 (** MiniRust's "less defined" order on values ([le_defined], [representation.md]): equality
     except on the chunks of unions, which are ordered by [bytes_le] pointwise. *)
 Inductive value_le : Value → Value → Prop :=
 | VInt_le z : value_le (VInt z) (VInt z)
 | VBool_le b : value_le (VBool b) (VBool b)
 | VPtr_le l : value_le (VPtr l) (VPtr l)
+| VWPtr_le l m : value_le (VWPtr l m) (VWPtr l m)
 | VTuple_le vs1 vs2 : Forall2 value_le vs1 vs2 → value_le (VTuple vs1) (VTuple vs2)
 | VVariant_le t v1 v2 : value_le v1 v2 → value_le (VVariant t v1) (VVariant t v2)
 | VUnion_le cs1 cs2 : Forall2 bytes_le cs1 cs2 → value_le (VUnion cs1) (VUnion cs2).
@@ -1340,7 +1637,7 @@ Proof. induction bs; constructor; [by right|done]. Qed.
 
 Lemma value_le_refl v : value_le v v.
 Proof.
-  induction v as [| | |vs IH| |cs] using Value_ind'; constructor; [|done|].
+  induction v as [| | | |vs IH| |cs] using Value_ind'; constructor; [|done|].
   - induction IH; by constructor.
   - induction cs; constructor; [apply bytes_le_refl|done].
 Qed.
@@ -1420,6 +1717,35 @@ Section repr.
       else Some (default no_prov (ptr_prov bs), le_value ds)
     else None.
 
+  (** A wide pointer is its thin pointer followed by its metadata, a [usize] length or a
+      thin vtable pointer (MiniRust's encoding of [Value::Ptr] with metadata,
+      [representation.md]). The pointer type only determines the metadata kind; its pointee
+      is checked by [check_value], not by the decoding. *)
+  Definition encode_pval (pt : ptr_type) (v : Value) : list (AbstractByte) :=
+    match pt_kind pt, v with
+    | MKThin, VPtr l => encode_ptr l
+    | MKLen, VWPtr l (VMLen n) => encode_ptr l ++ encode_int usize n
+    | MKVt, VWPtr l (VMVt vt) => encode_ptr l ++ encode_ptr vt
+    | _, _ => replicate (pt_size pt) Uninit
+    end.
+
+  Definition decode_pval (pt : ptr_type) bs : option Value :=
+    match pt_kind pt with
+    | MKThin => VPtr <$> decode_ptr bs
+    | MKLen =>
+        if decide (length bs = 2 * PTR_SIZE)%nat then
+          l ← decode_ptr (list_slice 0 PTR_SIZE bs);
+          n ← decode_int usize (list_slice PTR_SIZE PTR_SIZE bs);
+          Some (VWPtr l (VMLen n))
+        else None
+    | MKVt =>
+        if decide (length bs = 2 * PTR_SIZE)%nat then
+          l ← decode_ptr (list_slice 0 PTR_SIZE bs);
+          vt ← decode_ptr (list_slice PTR_SIZE PTR_SIZE bs);
+          Some (VWPtr l (VMVt vt))
+        else None
+    end.
+
   (** *** Encoding and decoding *)
 
   (** Write the field encodings [ins] (offset, bytes) over [base]. *)
@@ -1444,7 +1770,7 @@ Section repr.
     match m, v with
     | MInt it, VInt z => encode_int it z
     | MBool, VBool b => encode_bool b
-    | MPtr, VPtr l => encode_ptr l
+    | MPtr pt, v => encode_pval pt v
     | MTuple fs sz _, VTuple vs =>
         (fix go fs vs := match fs, vs with
           | (off, fm) :: fs, fv :: vs => list_inserts off (encode_value fm fv) (go fs vs)
@@ -1463,7 +1789,7 @@ Section repr.
     match m with
     | MInt it => VInt <$> decode_int it bs
     | MBool => VBool <$> decode_bool bs
-    | MPtr => VPtr <$> decode_ptr bs
+    | MPtr pt => decode_pval pt bs
     | MTuple fs sz _ =>
         if decide (length bs = sz) then
           VTuple <$> (fix go fs := match fs with
@@ -1548,9 +1874,17 @@ Section repr.
   Lemma length_encode_ptr l : length (encode_ptr l) = PTR_SIZE.
   Proof. rewrite /encode_ptr length_zip_with length_le_digits length_fmap length_seq. lia. Qed.
 
+  Lemma length_encode_pval pt v : length (encode_pval pt v) = pt_size pt.
+  Proof.
+    rewrite /encode_pval /pt_size.
+    destruct (pt_kind pt), v as [| | | l [n|vt]| | |]; rewrite ?length_app ?length_replicate
+      ?length_encode_ptr ?length_encode_int //=; lia.
+  Qed.
+
   Lemma length_encode_value m v : length (encode_value m v) = mty_size m.
   Proof.
-    destruct m as [it| | |fs sz al|vars d sz al|fs chs sz al], v as [z|b|l|vs|t w|cs];
+    destruct m as [it| |pt|fs sz al|vars d sz al|fs chs sz al]; [..|by apply length_encode_pval| | |];
+      destruct v as [z|b|l|l pm|vs|t w|cs];
       rewrite ?encode_value_tuple ?encode_value_enum /=;
       rewrite ?length_replicate ?length_encode_int ?length_encode_ptr ?length_fill_fields
         ?length_replicate //.
@@ -1834,18 +2168,6 @@ Section repr.
     have := le_value_range ds Hr. rewrite -Hlds Hlen /ptr_valid /ptr_valid_range /int_modulus /=. lia.
   Qed.
 
-  (** *** Decoding determines the length *)
-  Lemma decode_value_length m bs v : decode_value m bs = Some v → length bs = mty_size m.
-  Proof.
-    destruct m as [it| | |fs sz al|vars d sz al|fs chs sz al]; simpl; intros Hd.
-    - rewrite /decode_int in Hd. case_decide; [done|]. by simplify_eq/=.
-    - destruct bs as [|? [|]]; by simplify_eq/=.
-    - apply fmap_Some_1 in Hd as (l & Hl & _). by apply decode_ptr_Some in Hl as [? _].
-    - case_decide; [done|]. by simplify_eq/=.
-    - by case_decide.
-    - by case_decide.
-  Qed.
-
   (** *** Monotonicity *)
   Lemma bytes_le_defined bs1 bs2 :
     Forall (λ b, b ≠ Uninit) bs1 → bytes_le bs1 bs2 → bs2 = bs1.
@@ -1867,14 +2189,86 @@ Section repr.
     destruct (mapM byte_of bs) eqn:Hds; [|done]. intros _. by eapply mapM_byte_of_defined.
   Qed.
 
+  Lemma decode_int_in_range it bs z : decode_int it bs = Some z → int_in_range it z.
+  Proof.
+    rewrite /decode_int. case_decide; [|done]. destruct (mapM byte_of bs); simpl; [|done].
+    case_decide; [|done]. by intros [= <-].
+  Qed.
+
+  Lemma int_in_range_lo_hi it z : int_in_range it z ↔ int_lo it ≤ z < int_hi it.
+  Proof. rewrite /int_in_range /int_lo /int_hi. by destruct (int_signed it). Qed.
+
+  (** *** Pointer values *)
+  Lemma list_slice_app_l {A} (l k : list A) n : n = length l → list_slice 0 n (l ++ k) = l.
+  Proof. intros ->. by rewrite /list_slice drop_0 take_app_length. Qed.
+
+  Lemma list_slice_app_r {A} (l k : list A) o n :
+    o = length l → n = length k → list_slice o n (l ++ k) = k.
+  Proof. intros -> ->. rewrite /list_slice drop_app_length take_ge //. Qed.
+
+  Lemma decode_pval_Some pt bs v :
+    decode_pval pt bs = Some v →
+    length bs = pt_size pt ∧ Forall (λ b, b ≠ Uninit) bs ∧ val_wf (MPtr pt) v.
+  Proof.
+    rewrite /decode_pval /pt_size. destruct (pt_kind pt) eqn:Hk.
+    - intros (l & Hl & ->)%fmap_Some_1. apply decode_ptr_Some in Hl as (? & ? & ?).
+      split_and!; [done|done|]. by constructor.
+    - case_decide as Hlen; [|done].
+      destruct (decode_ptr _) as [l|] eqn:Hl; [|done]. simpl.
+      destruct (decode_int _ _) as [n|] eqn:Hn; [|done]. simpl. intros [= <-].
+      apply decode_ptr_Some in Hl as (Hl1 & Hd1 & Hv).
+      have Hd2 := decode_int_defined _ _ _ Hn. have Hr := decode_int_in_range _ _ _ Hn.
+      split_and!; [done| |by constructor].
+      rewrite -(take_drop PTR_SIZE bs). apply Forall_app. split.
+      + move: Hd1. by rewrite /list_slice drop_0.
+      + move: Hd2. rewrite /list_slice take_ge //. rewrite length_drop. lia.
+    - case_decide as Hlen; [|done].
+      destruct (decode_ptr (list_slice 0 _ _)) as [l|] eqn:Hl; [|done]. simpl.
+      destruct (decode_ptr (list_slice PTR_SIZE _ _)) as [vt|] eqn:Hvt; [|done]. simpl.
+      intros [= <-].
+      apply decode_ptr_Some in Hl as (Hl1 & Hd1 & Hv). apply decode_ptr_Some in Hvt as (_ & Hd2 & Hvt).
+      split_and!; [done| |by constructor].
+      rewrite -(take_drop PTR_SIZE bs). apply Forall_app. split.
+      + move: Hd1. by rewrite /list_slice drop_0.
+      + move: Hd2. rewrite /list_slice take_ge //. rewrite length_drop. lia.
+  Qed.
+
+  Lemma decode_encode_pval pt v : val_wf (MPtr pt) v → decode_pval pt (encode_pval pt v) = Some v.
+  Proof.
+    inversion 1 as [| |? ? Hk Hl|? ? n Hk Hl Hn|? ? vt Hk Hl Hvt| | |]; simplify_eq;
+      rewrite /decode_pval /encode_pval Hk.
+    - by rewrite decode_encode_ptr.
+    - rewrite length_app length_encode_ptr length_encode_int decide_True; [|simpl; lia].
+      rewrite list_slice_app_l ?length_encode_ptr // list_slice_app_r ?length_encode_ptr
+        ?length_encode_int //.
+      by rewrite decode_encode_ptr //= decode_encode_int.
+    - rewrite length_app !length_encode_ptr decide_True; [|lia].
+      rewrite list_slice_app_l ?length_encode_ptr // list_slice_app_r ?length_encode_ptr //.
+      by rewrite !decode_encode_ptr.
+  Qed.
+
+
+  (** *** Decoding determines the length *)
+  Lemma decode_value_length m bs v : decode_value m bs = Some v → length bs = mty_size m.
+  Proof.
+    destruct m as [it| |pt|fs sz al|vars d sz al|fs chs sz al]; simpl; intros Hd.
+    - rewrite /decode_int in Hd. case_decide; [done|]. by simplify_eq/=.
+    - destruct bs as [|? [|]]; by simplify_eq/=.
+    - by apply decode_pval_Some in Hd as [? _].
+    - case_decide; [done|]. by simplify_eq/=.
+    - by case_decide.
+    - by case_decide.
+  Qed.
+
   Lemma decode_defined_leaf m bs v :
-    (match m with MInt _ | MBool | MPtr => True | _ => False end) →
+    (match m with MInt _ | MBool | MPtr _ => True | _ => False end) →
     decode_value m bs = Some v → Forall (λ b, b ≠ Uninit) bs.
   Proof.
-    destruct m as [it| | | | |]; simpl; try done; intros _ (w&Hw&_)%fmap_Some_1.
-    - by eapply decode_int_defined.
-    - destruct bs as [|b [|]]; try done. constructor; [|done]. by destruct b.
-    - by apply decode_ptr_Some in Hw as (_ & ? & _).
+    destruct m as [it| |pt| | |]; simpl; try done; intros _ Hd.
+    - apply fmap_Some_1 in Hd as (w&Hw&_). by eapply decode_int_defined.
+    - apply fmap_Some_1 in Hd as (w&Hw&_).
+      destruct bs as [|b [|]]; try done. constructor; [|done]. by destruct b.
+    - by apply decode_pval_Some in Hd as (_ & ? & _).
   Qed.
 
   Lemma decode_int_mono it bs1 bs2 z :
@@ -1928,14 +2322,7 @@ Section repr.
   Qed.
 
   (** *** Valid reads *)
-  Lemma decode_int_in_range it bs z : decode_int it bs = Some z → int_in_range it z.
-  Proof.
-    rewrite /decode_int. case_decide; [|done]. destruct (mapM byte_of bs); simpl; [|done].
-    case_decide; [|done]. by intros [= <-].
-  Qed.
 
-  Lemma int_in_range_lo_hi it z : int_in_range it z ↔ int_lo it ≤ z < int_hi it.
-  Proof. rewrite /int_in_range /int_lo /int_hi. by destruct (int_signed it). Qed.
 
   Lemma mty_vread_tuple fs sz al off it r :
     mty_vread (MTuple fs sz al) off it = Some r →
@@ -1956,13 +2343,15 @@ Section repr.
   Proof.
     have Hm : ∀ it', (0 < int_size it')%nat → 256 ≤ int_modulus it'.
     { intros it' ?. rewrite /int_modulus -{1}(Z.pow_1_r 256). apply Z.pow_le_mono_r; lia. }
-    revert off. induction m as [it'| | |fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind'; intros off.
+    revert off. induction m as [it'| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind'; intros off.
     - rewrite /mty_vread /=. case_decide as H; [|done]. destruct H as (_ & -> & Hp). intros [= <- <-].
       have := Hm it Hp. rewrite /int_lo /int_hi. destruct (int_signed it).
       + have := Z.div_le_mono 256 (int_modulus it) 2. have : 256 `div` 2 = 128 by done. lia.
       + lia.
     - rewrite /mty_vread /=. case_decide; [|done]. intros [= <- <-]. lia.
-    - rewrite /mty_vread /=. case_decide; [|done]. intros [= <- <-]. have := Hm usize PTR_SIZE_pos. lia.
+    - have := Hm usize PTR_SIZE_pos. rewrite /mty_vread /= /pt_pbytes.
+      destruct (pt_kind pt); simpl; repeat case_decide; try done; intros ? [= <- <-];
+        rewrite /int_lo /int_hi /=; lia.
     - intros (k & o & f & Hk & Hin & Hr)%mty_vread_tuple.
       exact (Forall_lookup_1 _ _ _ _ IH Hk _ Hr).
     - done.
@@ -1973,10 +2362,12 @@ Section repr.
   Lemma mty_vread_bound m off it r :
     mty_wf m → mty_vread m off it = Some r → (off + int_size it ≤ mty_size m)%nat.
   Proof.
-    revert off. induction m as [it'| | |fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind'; intros off Hm.
+    revert off. induction m as [it'| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind'; intros off Hm.
     - rewrite /mty_vread /=. case_decide as H; [|done]. destruct H as [-> [-> _]]. simpl. lia.
     - rewrite /mty_vread /=. case_decide as H; [|done]. destruct H as [-> H]. simpl. lia.
-    - rewrite /mty_vread /=. case_decide as H; [|done]. destruct H as [-> ->]. simpl. lia.
+    - rewrite /mty_vread /= /pt_pbytes /pt_size.
+      destruct (pt_kind pt); simpl; repeat case_decide; try done; intros _; destruct_and?;
+        subst; simpl in *; lia.
     - intros (k & o & f & Hk & Hin & Hr)%mty_vread_tuple.
       apply mty_wf_tuple_inv in Hm as (_ & Hb & _). have := Forall_lookup_1 _ _ _ _ Hb Hk.
       simpl. lia.
@@ -2077,6 +2468,25 @@ Section repr.
     - done.
   Qed.
 
+  Lemma pt_pbytes_sound pt bs v : decode_pval pt bs = Some v → pb_sem (pt_pbytes pt) bs.
+  Proof.
+    rewrite /decode_pval /pt_pbytes. destruct (pt_kind pt).
+    - intros (l & Hl & _)%fmap_Some_1. exists l. split; [done|].
+      by apply decode_ptr_Some in Hl as (_ & _ & ?).
+    - case_decide as Hlen; [|done].
+      destruct (decode_ptr _) as [l|] eqn:Hl; [|done]. simpl.
+      destruct (decode_int _ _) as [n|] eqn:Hn; [|done]. intros _.
+      split; [done|]. split; [|split; [|done]].
+      + exists l. split; [done|]. by apply decode_ptr_Some in Hl as (_ & _ & ?).
+      + exists n. split; [done|]. apply int_in_range_lo_hi. by eapply decode_int_in_range.
+    - case_decide as Hlen; [|done].
+      destruct (decode_ptr (list_slice 0 _ _)) as [l|] eqn:Hl; [|done]. simpl.
+      destruct (decode_ptr (list_slice PTR_SIZE _ _)) as [vt|] eqn:Hvt; [|done]. intros _.
+      split; [done|]. split; [|split; [|done]].
+      + exists l. split; [done|]. by apply decode_ptr_Some in Hl as (_ & _ & ?).
+      + exists vt. split; [done|]. by apply decode_ptr_Some in Hvt as (_ & _ & ?).
+  Qed.
+
   (** The bytes of a value of a MiniRust type are possible for its description. *)
   Lemma mty_pbytes_sound m bs v : decode_value m bs = Some v → pb_sem (mty_pbytes m) bs.
   Proof.
@@ -2086,8 +2496,7 @@ Section repr.
     - apply fmap_Some_1 in Hd as (z & Hz & ->). exists z. split; [done|].
       apply int_in_range_lo_hi. by eapply decode_int_in_range.
     - apply fmap_Some_1 in Hd as (b & Hb & ->). by exists b.
-    - apply fmap_Some_1 in Hd as (l & Hl & ->). exists l. split; [done|].
-      by apply decode_ptr_Some in Hl as (_ & _ & ?).
+    - by eapply pt_pbytes_sound.
     - rewrite mty_pbytes_tuple pb_sem_tuple. rewrite decode_value_tuple in Hd.
       case_decide as Hlen; [|done]. split; [done|].
       apply fmap_Some_1 in Hd as (vs & Hvs & ->). apply mapM_Some in Hvs.
@@ -2233,10 +2642,12 @@ Section repr.
   (** *** The round-trip law *)
   Theorem decode_encode_value m v : mty_wf m → val_wf m v → decode_value m (encode_value m v) = Some v.
   Proof.
-    revert v. induction m as [it| | |fs sz al IH|vars d sz al IH|fs chs sz al _] using mty_ind';
-      intros v Hm Hv; inversion Hv as [? z Hz|b|l Hl|? ? ? vs Hvs|? ? ? ? t vm o tg w Ht Hvm Hw|? ? ? ? cs Hcs];
+    revert v. induction m as [it| |pt|fs sz al IH|vars d sz al IH|fs chs sz al _] using mty_ind';
+      intros v Hm Hv.
+    3: by apply decode_encode_pval.
+    all: inversion Hv as [? z Hz|b| | | |? ? ? vs Hvs|? ? ? ? t vm o tg w Ht Hvm Hw|? ? ? ? cs Hcs];
       simplify_eq.
-    6: { apply mty_wf_union_inv in Hm as ((_ & Hdisj & Hin) & _ & _).
+    5: { apply mty_wf_union_inv in Hm as ((_ & Hdisj & Hin) & _ & _).
       rewrite /= length_fill_fields length_replicate decide_True //. do 2 f_equal.
       have Hlen := Forall2_length _ _ _ Hcs.
       apply list_eq. intros k. rewrite /union_chunks list_lookup_fmap.
@@ -2253,7 +2664,6 @@ Section repr.
       - rewrite length_replicate. apply (Forall_lookup_1 _ _ _ _ Hin Hk). }
     - by rewrite /= decode_encode_int.
     - by destruct b.
-    - by rewrite /= decode_encode_ptr.
     - inversion Hm as [| | |? ? ? Hdisj Hin Hwf| |]; simplify_eq.
       rewrite -/(encode_value (MTuple fs sz al) (VTuple vs)) decode_value_tuple encode_value_tuple.
       rewrite length_fill_fields length_replicate decide_True //. apply fmap_Some_2.
@@ -2290,15 +2700,15 @@ Section repr.
   (** *** Decoded values are well-formed *)
   Theorem decode_value_wf m bs v : mty_wf m → decode_value m bs = Some v → val_wf m v.
   Proof.
-    revert bs v. induction m as [it| | |fs sz al IH|vars d sz al IH|fs chs sz al _] using mty_ind';
+    revert bs v. induction m as [it| |pt|fs sz al IH|vars d sz al IH|fs chs sz al _] using mty_ind';
       intros bs v Hm Hd.
-    6: { apply mty_wf_union_inv in Hm as ((_ & _ & Hin) & _ & _). simpl in Hd.
+    3: by apply decode_pval_Some in Hd as (_ & _ & ?).
+    5: { apply mty_wf_union_inv in Hm as ((_ & _ & Hin) & _ & _). simpl in Hd.
       case_decide; [|done]. simplify_eq. constructor.
       rewrite /union_chunks. apply Forall2_fmap_l, Forall_Forall2_diag, Forall_lookup. intros k [o n] Hk.
       have := Forall_lookup_1 _ _ _ _ Hin Hk. simpl. rewrite /list_slice length_take length_drop. lia. }
     - apply fmap_Some_1 in Hd as (z & Hz & ->). constructor. by eapply decode_int_in_range.
     - apply fmap_Some_1 in Hd as (b & _ & ->). constructor.
-    - apply fmap_Some_1 in Hd as (l & Hl & ->). constructor. by apply decode_ptr_Some in Hl as (_ & _ & ?).
     - inversion Hm as [| | |? ? ? _ _ Hwf| |]; simplify_eq.
       rewrite decode_value_tuple in Hd. case_decide; [|done].
       apply fmap_Some_1 in Hd as (vs & Hvs & ->). apply mapM_Some in Hvs.
@@ -2318,6 +2728,36 @@ Section repr.
       econstructor; [done|done|].
       by eapply (Forall_lookup_1 _ _ _ _ IH Hvm _ _ (Forall_lookup_1 _ _ _ _ Hwfs Hvm)).
   Qed.
+
+  (** *** The erasure of the pointer types keeps the representation *)
+  Lemma encode_value_erase m v : encode_value (mty_erase m) v = encode_value m v.
+  Proof.
+    revert v. induction m as [| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind';
+      intros v; try done.
+    - destruct v as [| | | |vs| |]; rewrite mty_erase_tuple; try done.
+      rewrite !encode_value_tuple. f_equal. revert vs.
+      induction IH as [|[o f] fs Hf _ IH']; intros [|v vs]; [done..|]. cbn. by rewrite Hf IH'.
+    - destruct v as [| | | | |t w|]; rewrite mty_erase_enum; try done.
+      rewrite !encode_value_enum /vars_erase list_lookup_fmap.
+      destruct (vars !! Z.to_nat t) as [[[vm o] tg]|] eqn:Hk; [|done]. simpl.
+      by rewrite (Forall_lookup_1 _ _ _ _ IH Hk).
+    all: by destruct v; rewrite ?mty_erase_union.
+  Qed.
+
+  Lemma decode_value_erase m bs : decode_value (mty_erase m) bs = decode_value m bs.
+  Proof.
+    revert bs. induction m as [| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind';
+      intros bs; try done.
+    - rewrite mty_erase_tuple !decode_value_tuple. case_decide; [|done]. f_equal.
+      rewrite /fields_erase. induction IH as [|[o f] fs Hf _ IH']; [done|].
+      cbn [fmap list_fmap mapM]. rewrite /= mty_size_erase Hf. by rewrite IH'.
+    - rewrite mty_erase_enum !decode_value_enum. case_decide; [|done].
+      destruct (decode_discr d bs) as [t|]; simpl; [|done]. case_decide; [|done].
+      rewrite /vars_erase list_lookup_fmap.
+      destruct (vars !! Z.to_nat t) as [[[vm o] tg]|] eqn:Hk; [|done]. simpl.
+      by rewrite mty_size_erase (Forall_lookup_1 _ _ _ _ IH Hk).
+    all: by rewrite ?mty_erase_union.
+  Qed.
 End repr.
 
 (** ** Struct layouts
@@ -2329,11 +2769,6 @@ struct with fields of types [ms] laid out by [L]. A layout is well formed for [m
 layouts are replaced by the [repr(C)] layout [c_layout ms] ([struct_lay]), so that
 [struct_mty L ms] is always well formed when the [ms] are ([struct_mty_wf]); the choice
 depends only on the sizes and the alignments of the fields ([struct_lay_layouts]). *)
-Record struct_layout := SL { sl_offs : list nat; sl_size : nat; sl_align : nat }.
-
-Global Instance struct_layout_eq_dec : EqDecision struct_layout.
-Proof. solve_decision. Defined.
-
 Definition sl_mty (L : struct_layout) (ms : list mty) : mty :=
   MTuple (zip L.(sl_offs) ms) L.(sl_size) L.(sl_align).
 Definition sl_wf (L : struct_layout) (ms : list mty) : Prop :=
@@ -3046,7 +3481,7 @@ Definition null_niche_layout : enum_layout :=
   EnumL [(0%nat, [(0%nat, usize, 0)]); (0%nat, [])]
     (DBranch 0 usize (DKnown 1) [((0, 1), DKnown 0)]) PTR_SIZE PTR_ALIGN.
 
-Lemma null_niche_wf : el_wf null_niche_layout [MTuple [] 0 1; MPtr].
+Local Lemma null_niche_wf_raw : el_wf null_niche_layout [MTuple [] 0 1; MPtr (PTRaw MKThin)].
 Proof.
   have Hs := PTR_SIZE_pos. have Ha := PTR_ALIGN_usize.
   have Hm : 1 < int_modulus usize.
@@ -3082,7 +3517,7 @@ Qed.
 
 (** The null niche is valid for the possible bytes of [()] and of a pointer. *)
 Lemma null_niche_valid : discr_valid null_niche_layout [PBTuple [] 0; PBPtr].
-Proof. exact (el_wf_discr_valid _ _ null_niche_wf). Qed.
+Proof. exact (el_wf_discr_valid _ _ null_niche_wf_raw). Qed.
 
 (** The structural conditions of [el_wf] depend only on the sizes and the alignments of the
     payloads, and its discriminator checks are those of [discr_valid]. *)
@@ -3116,6 +3551,18 @@ Proof.
   - rewrite /enum_align_ok. split_and!; [done|done| |done].
     apply Forall_lookup. intros k v Hv. destruct (Hsz k v Hv) as (v0 & Hv0 & Ho & Htg & _ & _ & Ha0).
     have := Forall_lookup_1 _ _ _ _ Hpa Hv0. by rewrite Ho Htg Ha0.
+Qed.
+
+(** The null niche is the layout of an option of any thin pointer. *)
+Lemma null_niche_wf pt : pt_kind pt = MKThin → el_wf null_niche_layout [MTuple [] 0 1; MPtr pt].
+Proof.
+  intros Hk. apply (el_wf_layouts _ [MTuple [] 0 1; MPtr (PTRaw MKThin)]).
+  - constructor; [by apply mty_wf_tuple_nil; [apply is_pow2_1|apply Nat.divide_0_r]|].
+    constructor; [constructor|done].
+  - by rewrite /= /pt_size Hk.
+  - done.
+  - rewrite /= /pt_pbytes Hk. apply null_niche_valid.
+  - apply null_niche_wf_raw.
 Qed.
 
 Lemma tagged_layout_layouts ms ms' :
@@ -3233,7 +3680,7 @@ Fixpoint mty_used (m : mty) : list (nat * nat) :=
   match m with
   | MInt it => [(0%nat, int_size it)]
   | MBool => [(0%nat, 1%nat)]
-  | MPtr => [(0%nat, PTR_SIZE)]
+  | MPtr pt => [(0%nat, pt_size pt)]
   | MTuple fs _ _ =>
       (fix go fs := match fs with
         | [] => [] | (o, f) :: fs => shift_ranges o (mty_used f) ++ go fs end) fs
@@ -3510,11 +3957,8 @@ vtable pointer [vt] of a trait object ([design_docs/vtables.md], §4), with the 
 pointer, [ptr_value] of [prophecy/syn_type.v]); and its kind (the kind of the pointers to a
 type, [syn_kind], and that of a raw pointer [rptrₛ k]). *)
 Inductive ptr_meta := PMThin | PMLen (n : nat) | PMVt (vt : loc) (m : mty).
-Inductive meta_kind := MKThin | MKLen | MKVt.
 
 Global Instance ptr_meta_eq_dec : EqDecision ptr_meta.
-Proof. solve_decision. Defined.
-Global Instance meta_kind_eq_dec : EqDecision meta_kind.
 Proof. solve_decision. Defined.
 Global Instance ptr_meta_inhabited : Inhabited ptr_meta := populate PMThin.
 Definition pm_kind (pm : ptr_meta) : meta_kind :=
@@ -3664,33 +4108,75 @@ Qed.
 (** ** The metadata of a cell
 
 A cell ([PCell<T>], MiniRust's [UnsafeCell<T>], [#[repr(transparent)]]) has the layout of its
-contents, but every byte of it is a cell: [cell_meta lm] keeps the MiniRust types and makes
-the cell region the whole value and the possible bytes any bytes. So two cells whose contents
-have the same MiniRust layout have the same metadata. The metadata of a trait object is its
+contents, but every byte of it is a cell: [cell_meta lm] keeps the MiniRust types with their
+pointer types erased ([mty_erase]: a load of a cell checks no pointer, unlike MiniRust's
+transparent [UnsafeCell], see [design_docs/minirust-ops.md]) and makes the cell region the
+whole value and the possible bytes any bytes. So two cells whose contents have the same
+MiniRust layout have the same metadata. The metadata of a trait object is its
 own cell metadata: its MiniRust type is that of the concrete value, its static cell region is
 empty and its possible bytes are any bytes; the cells of a trait object are in its fancy
 value. *)
-Definition cell_sm (m : mty) : sized_meta := SM m [(0%nat, mty_size m)] (PBAny (mty_size m)).
+Definition cell_sm (m : mty) : sized_meta :=
+  SM (mty_erase m) [(0%nat, mty_size m)] (PBAny (mty_size m)).
 
 Fixpoint cell_meta (lm : layout_meta) : layout_meta :=
   match lm with
   | LMSized sm => LMSized (cell_sm sm.(sm_mty))
   | LMSlice em => LMSlice (cell_sm em.(sm_mty))
-  | LMTail H hms tm => LMTail H hms (cell_meta tm)
+  | LMTail H hms tm => LMTail H (mty_erase <$> hms) (cell_meta tm)
   | LMInvalid k => LMInvalid k
   | LMDyn u => LMDyn u
   end.
 
-Lemma lm_vmty_cell_meta lm pm : lm_vmty (cell_meta lm) pm = lm_vmty lm pm.
-Proof. induction lm as [| | H hms tm IH| |]; simpl; [done|done|by rewrite IH|done|done]. Qed.
+Lemma mty_erase_idem m : mty_erase (mty_erase m) = mty_erase m.
+Proof.
+  induction m as [| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind'; try done.
+  - rewrite !mty_erase_tuple /fields_erase -list_fmap_compose. f_equal.
+    apply list_fmap_ext=> k [o f] Hk /=. by rewrite (Forall_lookup_1 _ _ _ _ IH Hk).
+  - rewrite !mty_erase_enum /vars_erase -list_fmap_compose. f_equal.
+    apply list_fmap_ext=> k [[vm o] tg] Hk /=. by rewrite (Forall_lookup_1 _ _ _ _ IH Hk).
+  - rewrite !mty_erase_union /fields_erase -list_fmap_compose. f_equal.
+    apply list_fmap_ext=> k [o f] Hk /=. by rewrite (Forall_lookup_1 _ _ _ _ IH Hk).
+Qed.
+
+Lemma zip_fmap_erase (offs : list nat) (ms : list mty) :
+  zip offs (mty_erase <$> ms) = fields_erase (zip offs ms).
+Proof.
+  revert ms. induction offs as [|o offs IH]; intros [|m ms]; [done..|].
+  by rewrite /fields_erase /= IH.
+Qed.
+
+Lemma mty_erase_sl L ms : mty_erase (sl_mty L ms) = sl_mty L (mty_erase <$> ms).
+Proof. by rewrite /sl_mty mty_erase_tuple zip_fmap_erase. Qed.
+Lemma mty_erase_array m n : mty_erase (array_mty m n) = array_mty (mty_erase m) n.
+Proof. by rewrite /array_mty mty_erase_sl fmap_replicate mty_size_erase mty_align_erase. Qed.
+Lemma mty_erase_never a : mty_erase (never_mty a) = never_mty a.
+Proof. done. Qed.
+Lemma tail_sized_layout_erase H m : tail_sized_layout H (mty_erase m) = tail_sized_layout H m.
+Proof. by rewrite /tail_sized_layout mty_size_erase mty_align_erase. Qed.
+
 Lemma lm_align_cell_meta lm : lm_align (cell_meta lm) = lm_align lm.
-Proof. induction lm as [| | H hms tm IH| |]; simpl; [done|done|by rewrite IH|done|done]. Qed.
-Lemma lm_mty_cell_meta lm : lm_mty (cell_meta lm) = lm_mty lm.
-Proof. destruct lm; simpl; rewrite ?lm_align_cell_meta; done. Qed.
+Proof.
+  induction lm as [| | H hms tm IH| |]; simpl; [apply mty_align_erase..|by rewrite IH|done|done].
+Qed.
+(** A cell has the erased MiniRust type of its contents (except for a trait object, whose
+    MiniRust type is that of its concrete value, given by its metadata). *)
+Lemma lm_vmty_cell_meta lm pm :
+  lm_hasdyn lm = false → lm_vmty (cell_meta lm) pm = mty_erase (lm_vmty lm pm).
+Proof.
+  induction lm as [| | H hms tm IH| |]; intros Hd; cbn [lm_vmty cell_meta lm_hasdyn] in *.
+  - done.
+  - destruct pm; [|by rewrite mty_erase_array|]; by rewrite /lm_mty /= mty_align_erase.
+  - by rewrite IH // mty_erase_sl fmap_app tail_sized_layout_erase.
+  - done.
+  - done.
+Qed.
+Lemma lm_mty_cell_meta lm : lm_mty (cell_meta lm) = mty_erase (lm_mty lm).
+Proof. destruct lm; simpl; rewrite ?lm_align_cell_meta ?mty_align_erase; done. Qed.
 Lemma lm_sized_cell_meta lm : lm_sized (cell_meta lm) = lm_sized lm.
 Proof. by destruct lm. Qed.
 Lemma lm_pbytes_size_cell lm : pb_size (lm_pbytes (cell_meta lm)) = mty_size (lm_mty (cell_meta lm)).
-Proof. by destruct lm. Qed.
+Proof. destruct lm; simpl; rewrite ?mty_size_erase; done. Qed.
 Lemma lm_kind_cell_meta lm : lm_kind (cell_meta lm) = lm_kind lm.
 Proof. induction lm as [| | H hms tm IH| |]; simpl; [done|done|by rewrite IH|done|done]. Qed.
 Lemma lm_hasdyn_cell_meta lm : lm_hasdyn (cell_meta lm) = lm_hasdyn lm.
@@ -3713,7 +4199,9 @@ Fixpoint lm_wf (lm : layout_meta) : Prop :=
 Fixpoint lm_wfb (lm : layout_meta) : bool :=
   match lm with
   | LMSized sm | LMSlice sm => mty_wfb sm.(sm_mty) && bool_decide (sm = cell_sm sm.(sm_mty))
-  | LMTail H hms tm => bool_decide (sl_hwf H hms) && negb (lm_sized tm || lm_hasdyn tm) && lm_wfb tm
+  | LMTail H hms tm =>
+      bool_decide (sl_hwf H hms) && bool_decide (mty_erase <$> hms = hms) &&
+      negb (lm_sized tm || lm_hasdyn tm) && lm_wfb tm
   | LMInvalid _ | LMDyn _ => true
   end.
 
@@ -3724,22 +4212,35 @@ Proof.
     split; intros [? Heq]; split; try done; [by rewrite -Heq|by injection Heq].
   - rewrite andb_True bool_decide_spec mty_wfb_correct.
     split; intros [? Heq]; split; try done; [by rewrite -Heq|by injection Heq].
-  - rewrite !andb_True bool_decide_spec IH. destruct (lm_sized tm || lm_hasdyn tm); simpl.
+  - rewrite !andb_True !bool_decide_spec IH. destruct (lm_sized tm || lm_hasdyn tm); simpl.
     + split; [by intros [[_ []] _]|by intros [(_ & [=] & _) _]].
     + split.
-      * intros [[? _] [? ->]]. done.
-      * intros [(? & _ & ?) Heq]. injection Heq as ->. done.
+      * intros [[[? Hh] _] [? ->]]. by rewrite Hh.
+      * intros [(? & _ & ?) Heq]. injection Heq as Hh ->. done.
   - naive_solver.
   - naive_solver.
+Qed.
+
+Lemma sl_hwf_erase H ms : sl_hwf H ms → sl_hwf H (mty_erase <$> ms).
+Proof.
+  intros (Hl & Hw & Hin). split_and!.
+  - by rewrite length_fmap.
+  - rewrite zip_fmap_erase -mty_erase_tuple. by apply mty_wf_erase.
+  - rewrite zip_fmap_erase /fields_erase. apply Forall_fmap. eapply Forall_impl; [exact Hin|].
+    intros f. by rewrite /= mty_size_erase.
 Qed.
 
 Lemma lm_wf_cell_meta lm : lm_wf lm → lm_wfb (cell_meta lm).
 Proof.
   intros Hw. apply lm_wfb_correct. split.
+  - induction lm as [| | H hms tm IH| |]; simpl in *; try done; [by apply mty_wf_erase..|].
+    destruct Hw as (? & ? & ?). rewrite lm_sized_cell_meta lm_hasdyn_cell_meta.
+    split_and!; [by apply sl_hwf_erase|done|naive_solver].
   - induction lm as [| | H hms tm IH| |]; simpl in *; try done.
-    destruct Hw as (? & ? & ?). rewrite lm_sized_cell_meta lm_hasdyn_cell_meta. naive_solver.
-  - induction lm as [| | H hms tm IH| |]; simpl in *; try done. destruct Hw as (_ & _ & ?).
-    by rewrite IH.
+    + by rewrite /cell_sm /= mty_erase_idem mty_size_erase.
+    + by rewrite /cell_sm /= mty_erase_idem mty_size_erase.
+    + destruct Hw as (_ & _ & ?). rewrite IH // -list_fmap_compose.
+      f_equal. apply list_fmap_ext=> ???. apply mty_erase_idem.
 Qed.
 
 Lemma lm_wf_align lm : lm_wf lm → is_pow2 (lm_align lm).

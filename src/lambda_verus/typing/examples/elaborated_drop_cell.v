@@ -22,7 +22,7 @@ Section elaborated_drop_cell_examples.
   Local Definition cellₛ := pcellₛ (syn_wlm (intₛ i32)).
   Local Definition cellt := pcell_ty (syn_wlm (intₛ i32)).
   Local Definition boxt := box_ty i32t.
-  Local Definition CL := c_layout [syn_mty cellₛ; MPtr].
+  Local Definition CL := c_layout [syn_mty cellₛ; ptr_mty MKThin].
   Local Definition Ct := struct_ty CL +[cellt; boxt].
 
   Local Definition ret_u {𝔄} : predl_trans' [𝔄] unitₛ := λ post '-[_], post ().
@@ -36,7 +36,7 @@ Section elaborated_drop_cell_examples.
   Lemma drop_cell_fn_type : typed_val drop_cell_fn (drop_fn_ty cellt) (drop_cell_fn, ()).
   Proof.
     unfold drop_cell_fn. unlock.
-    opose proof (@type_fn _ _ _ [at_locₛ cellₛ] unitₛ unitₛ false ()
+    opose proof (@type_fn _ _ _ [uniq_dropₛ cellₛ] unitₛ unitₛ false ()
       (λ κ, FPlive ∅ [κ] +[&uniq_droppable{κ} cellt]%T ()%T AtomicClosed)
       drop_spec _ [BNamed "b"] _ _ _) as H.
     unlock in H. apply H. clear H.

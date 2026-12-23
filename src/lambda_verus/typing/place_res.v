@@ -185,6 +185,11 @@ End res_conv.
 Section res_conv_uniq.
   Context `{!typeG Σ}.
 
+  (** A shared reference and a unique borrow of the same referent type have the same
+      layout. *)
+  Lemma syn_layout_at_loc_uniq_bor 𝔅 : syn_layout (at_locₛ 𝔅) = syn_layout (uniq_borₛ 𝔅).
+  Proof. by rewrite /syn_layout syn_bsize_uniq_bor syn_bsize_at_loc syn_align_uniq_bor syn_align_at_loc. Qed.
+
   (** A resolved unique borrow is re-read as a shared reference at its lifetime, whose
       referent is its current referent: [OfRes (&uniq{κ} ty)] becomes
       [ShrLty (OfTy ty) κ] (retyping the leaf, below no sum). This is an instruction (one
@@ -206,12 +211,12 @@ Section res_conv_uniq.
     have HwK : PctxSwf K by apply (pctx_swf_of_wf_ns (POwn n K) (OfRes _) (λ H, H) Hwf).
     have ? : Sized 𝔄 := pctx_root_sized K ltac:(done) (pctx_no_sum_sstep K Hns) (pctx_no_sum_ntail K Hns).
     have Hsz := lty_size_plug_retype K (OfRes (&uniq{κ} ty)) (ShrLty (OfTy ty) κ) Hns
-      ltac:(done) ltac:(done).
+      ltac:(by rewrite syn_layout_at_loc_uniq_bor) ltac:(done).
     rewrite /lty_size in Hsz.
     have Hvr0 := Hvr.
     rewrite oroot_val_sized in Hp. rewrite oroot_ok_sized -Hsz in Hvr.
     have [_ Hal] := proj1 (syn_layout_eq _ _)
-      (pctx_root_layout K (at_locₛ 𝔅) Hns ltac:(done) ltac:(done)).
+      (pctx_root_layout K (at_locₛ 𝔅) Hns (syn_layout_at_loc_uniq_bor 𝔅) ltac:(done)).
     iEval (rewrite oroot_fr_sized -Hsz -Hal) in "Fr".
     have ? := ptr_valid_range_Sized _ Hvr.
     rewrite !lty_rfn_plug.
@@ -244,11 +249,12 @@ Section res_conv_uniq.
     iSplit; [done|].
     have ? : PctxSwf (pctx_retype K (at_locₛ 𝔅)) := pctx_swf_c_retype K _ Hns.
     rewrite lty_rfn_plug pctx_get_reset.
-    rewrite (_: lty_size (OfRes (&uniq{κ} ty)) = lty_size (ShrLty (OfTy ty) κ)); [|done].
+    rewrite (_: lty_size (OfRes (&uniq{κ} ty)) = lty_size (ShrLty (OfTy ty) κ));
+      [|by rewrite /lty_size syn_bsize_uniq_bor syn_bsize_at_loc].
     iEval (rewrite -(ltype_obownb_unfat bkh _ (pctx_hfat K true)); [|exact Hbv]) in "H".
     iDestruct (vroot_bown_gplug_close_retype _ _ _ _ _ _ _ tπh tπh _ _ _ _ _ _ _ None with "H Rest")
-      as "H"; [done|done|done| |solve_lshape| | | | | |].
-    { by apply oroot_okm_retype_sized. }
+      as "H"; [done|apply syn_layout_at_loc_uniq_bor|done| |solve_lshape| | | | | |].
+    { by apply oroot_okm_retype_sized; [apply syn_layout_at_loc_uniq_bor|..]. }
     { by rewrite !prfn_pmeta_sized. }
     { by rewrite prfn_pmeta_sized // syn_pmeta_sized. }
     { exact Hvr0. }

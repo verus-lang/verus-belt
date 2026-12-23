@@ -47,7 +47,7 @@ Section box_slice_whole.
   Definition len_mut : expr := (
     Newlft;;                                                     (* β *)
     let: "s" := &ᵘ (pe_ptr ((PEVal "b") .*{Sₛ})) in             (* &mut *b, at β *)
-    let: "k" := Proj 1 "s" in                                    (* s.len() *)
+    let: "k" := UnOp MetaOp "s" in                                    (* s.len() *)
     Skip;;                                                       (* drop s *)
     Endlft;;                                                     (* end β: unblock *b *)
     jump: "return" ["b"; "k"])%E.

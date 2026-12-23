@@ -6,7 +6,7 @@ Set Default Proof Using "Type".
 
 (** A pair [(i32, *const T)] at its [repr(C)] layout (the offset of the pointer is symbolic:
     [PTR_ALIGN] is sealed). *)
-Definition pair_mty : mty := sl_mty (c_layout [MInt i32; MPtr]) [MInt i32; MPtr].
+Definition pair_mty : mty := sl_mty (c_layout [MInt i32; MPtr (PTRaw MKThin)]) [MInt i32; MPtr (PTRaw MKThin)].
 (** [Option<i32>], with a one-byte tag at offset 0 and the payload at offset 4. *)
 Definition opt_discr : discr := DBranch 0 u8 DInvalid [((0, 1), DKnown 0); ((1, 2), DKnown 1)].
 Definition opt_mty : mty :=
@@ -24,14 +24,15 @@ Section tests.
 
   Lemma wp_store_load E l m bs v :
     ↑naN ⊆ E → loc_aligned l (mty_align m) → mty_wf m → val_wf m v → length bs = mty_size m →
+    (∀ σ, check_value σ m v) →
     {{{ ▷ l ↦b bs }}}
       Store Na1Ord m (#l) (MLit v) ;; Load Na1Ord m (#l) @ E
     {{{ RET MLitV v; l ↦b encode_value m v }}}.
   Proof.
-    iIntros (? Hal Hm Hv Hlen Φ) "Hl HΦ".
+    iIntros (? Hal Hm Hv Hlen Hc Φ) "Hl HΦ".
     wp_bind (Store _ _ _ _). iApply (wp_store_na with "Hl"); [done..|].
     iIntros "!> Hl". wp_seq.
-    iApply (wp_load_na with "Hl"); [done|by apply decode_encode_value|].
+    iApply (wp_load_na with "Hl"); [done|by apply decode_encode_value|done|].
     iIntros "!> Hl". by iApply "HΦ".
   Qed.
 
@@ -41,16 +42,16 @@ Section tests.
       Store Na1Ord (MInt i32) (#l) (MLit (VInt (-5))) ;; Load Na1Ord (MInt i32) (#l) @ E
     {{{ RET MLitV (VInt (-5)); l ↦b encode_value (MInt i32) (VInt (-5)) }}}.
   Proof.
-    intros. apply wp_store_load; [done|done|constructor|constructor|done].
+    intros. apply wp_store_load; [done|done|constructor|constructor|done|solve_check_value_triv].
     apply (bool_decide_unpack _); by vm_compute.
   Qed.
 
   Lemma test_ptr E l bs l' :
     ↑naN ⊆ E → loc_aligned l PTR_ALIGN → length bs = PTR_SIZE → ptr_valid l' →
     {{{ ▷ l ↦b bs }}}
-      Store Na1Ord MPtr (#l) (MLit (VPtr l')) ;; Load Na1Ord MPtr (#l) @ E
-    {{{ RET MLitV (VPtr l'); l ↦b encode_value MPtr (VPtr l') }}}.
-  Proof. intros. apply wp_store_load; [done|done|constructor|by constructor|done]. Qed.
+      Store Na1Ord (MPtr (PTRaw MKThin)) (#l) (MLit (VPtr l')) ;; Load Na1Ord (MPtr (PTRaw MKThin)) (#l) @ E
+    {{{ RET MLitV (VPtr l'); l ↦b encode_value (MPtr (PTRaw MKThin)) (VPtr l') }}}.
+  Proof. intros. apply wp_store_load; [done|done|constructor|by constructor|done|solve_check_value_triv]. Qed.
 
   Lemma test_tuple E l bs l' :
     ↑naN ⊆ E → loc_aligned l (mty_align pair_mty) → length bs = mty_size pair_mty → ptr_valid l' →
@@ -60,7 +61,7 @@ Section tests.
     {{{ RET MLitV (VTuple [VInt 7; VPtr l']);
         l ↦b encode_value pair_mty (VTuple [VInt 7; VPtr l']) }}}.
   Proof.
-    intros. apply wp_store_load; [done|done|apply pair_mty_wf| |done].
+    intros. apply wp_store_load; [done|done|apply pair_mty_wf| |done|intros σ; simpl; repeat split].
     repeat constructor; [apply (bool_decide_unpack _); by vm_compute|..]; match goal with H : ptr_valid _ |- _ => destruct H; simpl in *; lia end.
   Qed.
 
@@ -72,7 +73,7 @@ Section tests.
     {{{ RET MLitV (VVariant 1 (VInt 42));
         l ↦b encode_value opt_mty (VVariant 1 (VInt 42)) }}}.
   Proof.
-    intros. apply wp_store_load; [done|done|apply opt_mty_wf| |done].
+    intros. apply wp_store_load; [done|done|apply opt_mty_wf| |done|solve_check_value_triv].
     econstructor; [lia|done|]. constructor. apply (bool_decide_unpack _); by vm_compute.
   Qed.
 
@@ -117,9 +118,10 @@ Section tests.
     remember (encode_value pair_mty (VTuple [VInt 7; VPtr l'])) as enc eqn:Henc.
     wp_bind (Store _ _ _ _). iApply (wp_store_na with "Hl1"); [done..|].
     iIntros "!> Hl1". rewrite -Henc. wp_seq.
-    wp_bind (MemCopy _ _ _ _). iApply (wp_memcopy with "[$Hl2 $Hl1]"); [done..|].
+    wp_bind (MemCopy _ _ _ _). iApply (wp_memcopy with "[$Hl2 $Hl1]"); [done..| |].
+    { intros σ v Hv. rewrite Hdec in Hv. simplify_eq. simpl. repeat split. }
     iIntros "!> [Hl2 Hl1]". wp_seq.
-    iApply (wp_load_na with "Hl2"); [done|done|].
+    iApply (wp_load_na with "Hl2"); [done|done|intros σ; simpl; repeat split|].
     iIntros "!> Hl2". iApply "HΦ". iFrame.
   Qed.
 End tests.
@@ -163,7 +165,7 @@ Lemma arr0_align : mty_align (array_mty (MInt i32) 0) = 4%nat.
 Proof. done. Qed.
 
 (** An array of pointers has a symbolic stride ([PTR_SIZE] is sealed). *)
-Lemma arrp_size : mty_size (array_mty MPtr 2) = (2 * PTR_SIZE)%nat.
+Lemma arrp_size : mty_size (array_mty (MPtr (PTRaw MKThin)) 2) = (2 * PTR_SIZE)%nat.
 Proof. done. Qed.
 
 (** The valid reads of an array are those of its elements: the byte of the second
@@ -238,10 +240,10 @@ Lemma optb_pb_sem : pb_sem (mty_pbytes optb_mty) [Init 2 None].
 Proof. apply pb_sem_enum. split; [done|]. exists 0%nat, 0%nat, (PBTuple [] 0). vm_compute. naive_solver. Qed.
 
 (** The null niche ([null_niche_layout]): [Option<&T>] at the size of a pointer. *)
-Definition optp_mty : mty := el_mty null_niche_layout [MTuple [] 0 1; MPtr].
+Definition optp_mty : mty := el_mty null_niche_layout [MTuple [] 0 1; MPtr (PTRaw MKThin)].
 
 Lemma optp_mty_wf : mty_wf optp_mty.
-Proof. apply null_niche_wf. Qed.
+Proof. by apply null_niche_wf. Qed.
 
 Lemma optp_size : mty_size optp_mty = PTR_SIZE.
 Proof. done. Qed.
@@ -469,8 +471,8 @@ Section ptr_cmp_tests.
   Proof. wp_pure _; [split; apply ptr_valid_small; lia|]. done. Qed.
 
   Lemma test_wptr_cmp E :
-    ⊢ WP BinOp CmpOp (MLit (VTuple [VPtr (2%positive, 8); VInt 3]))
-        (MLit (VTuple [VPtr (2%positive, 8); VInt 5])) @ E
+    ⊢ WP BinOp CmpOp (MLit (VWPtr (2%positive, 8) (VMLen 3)))
+        (MLit (VWPtr (2%positive, 8) (VMLen 5))) @ E
       {{ v, ⌜v = MLitV (VInt (-1))⌝ }}.
   Proof. wp_pure _; [split; apply ptr_valid_small; lia|]. done. Qed.
 End ptr_cmp_tests.
@@ -487,7 +489,7 @@ Section no_prov_tests.
         Load Na1Ord (MTuple [] 0 1) (#(addr_ptr 8)) @ E
       {{ v, ⌜v = MLitV (VTuple [])⌝ }}.
   Proof.
-    iIntros (?). iApply (wp_store_load _ _ _ [] with "[]"); [done|apply loc_aligned_1| | |done|..].
+    iIntros (?). iApply (wp_store_load _ _ _ [] with "[]"); [done|apply loc_aligned_1| | |done|solve_check_value_triv|..].
     - apply mty_wfb_correct. by vm_compute.
     - apply VTuple_wf. constructor.
     - by rewrite heap_mapsto_bytes_nil.
@@ -497,7 +499,7 @@ Section no_prov_tests.
   (** An integer of the size of a pointer transmuted to a pointer: the pointer without
       provenance at its address. *)
   Lemma test_int_to_ptr E :
-    ⊢ WP UnOp (TransmuteOp (MInt usize) MPtr) (MLit (VInt 16)) @ E
+    ⊢ WP UnOp (TransmuteOp (MInt usize) (MPtr (PTRaw MKThin))) (MLit (VInt 16)) @ E
       {{ v, ⌜v = MLitV (VPtr (addr_ptr 16))⌝ }}.
   Proof.
     have Hd : decode_ptr (encode_int usize 16) = Some (addr_ptr 16).
@@ -515,7 +517,7 @@ Section no_prov_tests.
       { rewrite /int_modulus. rewrite -{1}(Z.pow_1_r 256). apply Z.pow_le_mono_r; [lia|].
         have := PTR_SIZE_pos. simpl. lia. }
       rewrite /int_in_range /=. lia. }
-    iStartProof. eapply (tac_wp_pure []); [apply pure_un_op; rewrite /= decide_True; [by rewrite Hd|split; [done|exact Hw]]|done|tc_solve|].
+    iStartProof. eapply (tac_wp_pure []); [apply pure_un_op; [rewrite /= decide_True; [by rewrite /decode_pval /= Hd|split; [done|exact Hw]]|done]|done|tc_solve|].
     simpl. iApply wp_value. done.
   Qed.
 End no_prov_tests.

@@ -311,7 +311,7 @@ Section tstruct_place_example.
     Endlft;;                                                        (* end γ: unblock b.data[i] *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;                 (* fold the slice place *)
     new_delete.delete [UnOp (SizeOfOp (LSTail S_hlay
-      (LSSlice (ty_bsize i32t) (ty_align i32t)))) (Proj 1 "b"); #(ty_align S_ty); Proj 0 "b"];;
+      (LSSlice (ty_bsize i32t) (ty_align i32t)))) (UnOp MetaOp "b"); #(ty_align S_ty); UnOp ThinPtrOp "b"];;
     jump: "return" ["n"; "r"])%E.
 
   Lemma take_get_free_type ϝ (k vb vi vm: val) :
@@ -358,7 +358,7 @@ Section tstruct_place_example.
       { solve_typing. } { reflexivity. }
       iIntros (vs). pe_simpl_subst.
       (* *s *)
-      tylet (apply (type_load_shr_ty_copy_instr γ i32t); [apply _|solve_typing]).
+      tylet (apply (type_load_shr_ty_copy_instr γ i32t); [apply _|solve_typing|solve_typing]).
       iIntros (vr). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { apply tctx_incl_resolve_head. }
       (* end γ: unblock b.data[i] *)

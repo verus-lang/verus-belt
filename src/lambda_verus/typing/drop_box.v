@@ -72,7 +72,7 @@ Section uninit_box.
     have Hpow : is_pow2 (mty_align (ty_vmty (uninit lm) m)) by apply mty_align_pow2, ty_vmty_wf.
     iEval (rewrite (own_blk_box_ty (uninit lm)) own_al_vmty freeable_sz_full) in "Free".
     wp_bind (UnOp MetaOp _).
-    eapply (tac_wp_pure []); [apply pure_un_op, un_op_meta_ptr_value|done|tc_solve|].
+    eapply (tac_wp_pure []); [apply pure_un_op; [apply un_op_meta_ptr_value|done]|done|tc_solve|].
     simpl. iApply wp_value. wp_bind (UnOp (SizeOfOp _) _).
     (* The size and the alignment of the block: computed from the metadata, or read from the
        vtable. *)
@@ -95,18 +95,18 @@ Section uninit_box.
           * iApply (wp_vt_align with "Hvt"). iIntros "!> _". iPureIntro. by destruct u.
       - have Hsz := ls_size_align_lm no_vtables _ _ Hk Hnd Hv.
         destruct Hop as [[-> ->]|[-> ->]].
-        + eapply (tac_wp_pure []); [apply pure_un_op; by rewrite /un_op_eval Hsz|done|tc_solve|].
+        + eapply (tac_wp_pure []); [apply pure_un_op; [by rewrite /un_op_eval Hsz|done]|done|tc_solve|].
           simpl. by iApply wp_value.
-        + eapply (tac_wp_pure []); [apply pure_un_op; by rewrite /un_op_eval Hsz|done|tc_solve|].
+        + eapply (tac_wp_pure []); [apply pure_un_op; [by rewrite /un_op_eval Hsz|done]|done|tc_solve|].
           simpl. iApply wp_value. by rewrite lm_vmty_align. }
     iApply (wp_wand with "[]"); [iApply ("Wop" $! SizeOfOp fst); iPureIntro; by left|]. iIntros (v) "->". simpl.
     wp_bind (UnOp (AlignOfOp _) _). wp_bind (UnOp MetaOp _). wp_bind p.
     iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->".
-    eapply (tac_wp_pure []); [apply pure_un_op, un_op_meta_ptr_value|done|tc_solve|].
+    eapply (tac_wp_pure []); [apply pure_un_op; [apply un_op_meta_ptr_value|done]|done|tc_solve|].
     simpl. iApply wp_value.
     iApply (wp_wand with "[]"); [iApply ("Wop" $! AlignOfOp snd); iPureIntro; by right|]. iIntros (v) "->". simpl.
     wp_bind (UnOp ThinPtrOp _). wp_bind p. iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->".
-    eapply (tac_wp_pure []); [apply pure_un_op, un_op_thin_ptr_value|done|tc_solve|].
+    eapply (tac_wp_pure []); [apply pure_un_op; [apply un_op_thin_ptr_value|done]|done|tc_solve|].
     simpl. iApply wp_value.
     iApply (wp_delete_bytes bs with "[Hbs Free]"); [solve_ndisj|by rewrite Hlen|exact Hpow|..].
     { iFrame "Hbs". rewrite Hlen. iDestruct "Free" as "[$|%Hz]"; iRight; iPureIntro; done. }
@@ -126,7 +126,7 @@ function that does not unwind has them ([drop_fn_ty_glue], [drop_fn_live_ty_glue
 Section drop_fn_types.
   Context `{!typeG Σ}.
 
-  Definition drop_spec {𝔄} : fn_spec [at_locₛ 𝔄] unitₛ unitₛ :=
+  Definition drop_spec {𝔄} : fn_spec [uniq_dropₛ 𝔄] unitₛ unitₛ :=
     λ _ post _ '-[_], λ mask π, post () mask π.
 
   Definition drop_fn_ty {𝔄} (ty: type 𝔄) : type (exec_funₛ unitₛ) :=
@@ -149,7 +149,7 @@ Section drop_fn_types.
     subtype E L (fn_ptr_ty (drop_fn_ty ty)) (fn_ptr_ty (drop_fn_live_ty ty)) idₛ.
   Proof. apply fn_ptr_subtype_id, drop_fn_ty_live. Qed.
 
-  Definition drop_unwind_spec {𝔄} : fn_spec [at_locₛ 𝔄] unitₛ unitₛ :=
+  Definition drop_unwind_spec {𝔄} : fn_spec [uniq_dropₛ 𝔄] unitₛ unitₛ :=
     λ _ post post_u _, λ mask π, post () mask π ∧ post_u mask π.
 
   Definition drop_glue_fn_ty {𝔄} (ty: type 𝔄) : type (exec_funₛ unitₛ) :=
@@ -186,7 +186,7 @@ it; it does not unwind ([drop_box_fn_nounwind_type]), so it has [drop_box_fn_ty 
 Section drop_box_fn.
   Context `{!typeG Σ}.
 
-  Definition drop_box_spec (lm: wf_ulm) : fn_spec [at_locₛ (boxₛ (uninit_lmₛ lm))] unitₛ unitₛ :=
+  Definition drop_box_spec (lm: wf_ulm) : fn_spec [uniq_dropₛ (boxₛ (uninit_lmₛ lm))] unitₛ unitₛ :=
     λ _ post post_u '-[_], λ mask π, post () mask π ∧ post_u mask π.
 
   Definition drop_box_fn_ty (lm: wf_ulm) : type (exec_funₛ unitₛ) :=
@@ -194,7 +194,7 @@ Section drop_box_fn.
 
   Definition drop_box_fn (lm: wf_ulm) : val :=
     fn: ["b"] :=
-      let: "bx" := Load Na1Ord (ptr_mty (lm_kind (`lm))) "b" in
+      let: "bx" := Load Na1Ord (ty_mty (box_ty (uninit lm))) "b" in
       new_delete.delete [box_size_expr lm "bx"; box_align_expr lm "bx"; box_addr_expr "bx"];;
       let: "r" := MkTuple [] in
       return: ["r"].
@@ -203,14 +203,14 @@ Section drop_box_fn.
     typed_val (drop_box_fn lm) (drop_fn_live_ty (box_ty (uninit lm))) (drop_box_fn lm, ()).
   Proof.
     unfold drop_box_fn. unlock.
-    opose proof (@type_fn _ _ _ [at_locₛ (boxₛ (uninit_lmₛ lm))] unitₛ unitₛ false ()
+    opose proof (@type_fn _ _ _ [uniq_dropₛ (boxₛ (uninit_lmₛ lm))] unitₛ unitₛ false ()
       (λ κ, FP ∅ +[&uniq_droppable{κ} (box_ty (uninit lm))]%T ()%T AtomicClosed)
       drop_spec _ [BNamed "b"] _ _ _) as H.
     unlock in H. apply H. clear H.
     intros κ ϝ k ku wl. destruct wl as [vb []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let.
-      { apply (type_udrop_move_instr _ _ _ κ (box_ty (uninit lm)) vb); solve_typing. }
+      { apply (type_udrop_move_instr _ _ _ κ (box_ty (uninit lm)) vb); first [by left|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vbx). pe_simpl_subst.
       tyapply type_seq. { apply (type_delete_own_uninit_instr _ _ _ lm vbx). }
@@ -253,14 +253,14 @@ Section drop_fn.
     typed_val (drop_box_forget_fn ty) (drop_fn_ty (box_ty ty)) (drop_box_forget_fn ty, ()).
   Proof.
     unfold drop_box_forget_fn. unlock.
-    opose proof (@type_fn _ _ _ [at_locₛ (boxₛ 𝔄)] unitₛ unitₛ false ()
+    opose proof (@type_fn _ _ _ [uniq_dropₛ (boxₛ 𝔄)] unitₛ unitₛ false ()
       (λ κ, FPlive ∅ [κ] +[&uniq_droppable{κ} (box_ty ty)]%T ()%T AtomicClosed)
       drop_spec _ [BNamed "b"] _ _ _) as H.
     unlock in H. apply H. clear H.
     intros κ ϝ k ku wl. destruct wl as [vb []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let.
-      { apply (type_udrop_move_instr _ _ _ κ (box_ty ty) vb); solve_typing. }
+      { apply (type_udrop_move_instr _ _ _ κ (box_ty ty) vb); first [by left|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vbx). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { apply tctx_own_to_oplace. }
@@ -315,14 +315,14 @@ Section drop_box_glue.
     typed_val (drop_box_glue_fn ty fT) (drop_fn_ty (box_ty ty)) (drop_box_glue_fn ty fT, ()).
   Proof.
     intros HfT. unfold drop_box_glue_fn. unlock.
-    opose proof (@type_fn _ _ _ [at_locₛ (boxₛ 𝔄)] unitₛ unitₛ false ()
+    opose proof (@type_fn _ _ _ [uniq_dropₛ (boxₛ 𝔄)] unitₛ unitₛ false ()
       (λ κ, FPlive ∅ [κ] +[&uniq_droppable{κ} (box_ty ty)]%T ()%T AtomicClosed)
       drop_spec _ [BNamed "b"] _ _ _) as H.
     unlock in H. apply H. clear H.
     intros κ ϝ k ku wl. destruct wl as [vb []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let.
-      { apply (type_udrop_move_instr _ _ _ κ (box_ty ty) vb); solve_typing. }
+      { apply (type_udrop_move_instr _ _ _ κ (box_ty ty) vb); first [by left|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vbx). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { apply tctx_own_to_oplace. }
@@ -363,14 +363,14 @@ Section drop_box_glue.
     typed_val (drop_box_glue_fn ty fT) (drop_fn_live_ty (box_ty ty)) (drop_box_glue_fn ty fT, ()).
   Proof.
     intros HfT. unfold drop_box_glue_fn. unlock.
-    opose proof (@type_fn _ _ _ [at_locₛ (boxₛ 𝔄)] unitₛ unitₛ false ()
+    opose proof (@type_fn _ _ _ [uniq_dropₛ (boxₛ 𝔄)] unitₛ unitₛ false ()
       (λ κ, FP ∅ +[&uniq_droppable{κ} (box_ty ty)]%T ()%T AtomicClosed)
       drop_spec _ [BNamed "b"] _ _ _) as H.
     unlock in H. apply H. clear H.
     intros κ ϝ k ku wl. destruct wl as [vb []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply type_let.
-      { apply (type_udrop_move_instr _ _ _ κ (box_ty ty) vb); solve_typing. }
+      { apply (type_udrop_move_instr _ _ _ κ (box_ty ty) vb); first [by left|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (vbx). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { apply tctx_own_to_oplace. }

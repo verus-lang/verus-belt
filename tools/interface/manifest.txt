@@ -323,14 +323,22 @@ print AbstractByte -- a byte in memory: uninitialized, or initialized with an op
 @minirust mem/interface.md:28
 print Value -- MiniRust values (the results of typed loads)
 @minirust lang/values.md:7
+print ptr_vmeta -- the metadata of a wide pointer value (MiniRust's `PointerMeta`): a length or a thin vtable pointer
 print IntType -- integer types (size and signedness)
 @minirust lang/types.md:94
 print mty -- MiniRust types: the layouts of typed memory accesses
 @minirust lang/types.md:21
+print ptr_type -- MiniRust's `PtrType`: references, boxes (safe pointers, with the information of their pointee), raw pointers, function pointers, stand-alone vtable pointers
+@minirust lang/types.md:35
+print mutability -- the mutability of a reference
+print pointee_info -- MiniRust's `PointeeInfo` without `unsafe_cells`, `unpin`: the layout strategy of the pointee, whether it is inhabited and whether it is `Freeze`
+print pt_kind -- the metadata kind of a pointer type
+print ls_kind -- the metadata kind of a layout strategy
 print discr -- discriminator tree: how an enum's variant is read from its bytes
 @minirust lang/types.md:113
 check mty_size -- size in bytes
 @minirust lang/types.md:150
+print pt_size -- the size of a pointer of a pointer type (one or two pointer-sized words)
 check mty_align -- alignment in bytes
 @minirust lang/types.md:150
 print mty_wf -- well-formedness of an `mty` (disjoint, aligned fields; sound discriminator)
@@ -343,9 +351,11 @@ check loc_aligned -- the address of `l` is a multiple of `a` (MiniRust has no se
 == Encoding and decoding
 
 check encode_value -- bytes of a value
+print encode_pval -- the bytes of a pointer value: the thin pointer, then the metadata (a `usize` or a thin vtable pointer)
 @minirust lang/representation.md:46
 check decode_value -- value of a byte list (partial)
 @minirust lang/representation.md:40
+print decode_pval -- the pointer value of a byte list at a pointer type
 check decode_encode_value -- decoding inverts encoding
 @minirust lang/representation.md:759
 check length_encode_value -- encodings have the size of the `mty`
@@ -531,6 +541,8 @@ print ptr_distance -- the distance of `PtrOffsetFrom`
 @minirust lang/step/operators.md:420
 print un_op_eval -- the evaluation of a unary operator (`None` is UB)
 @minirust lang/step/operators.md:10
+print vmeta_val -- the metadata of a wide pointer as a value (`MetaOp`)
+print val_vmeta -- a value as the metadata of a wide pointer (`ConstructWideOp`)
 print vtable -- a vtable: the size and the alignment of the concrete type and the function pointers of its methods
 print vt_op_eval -- the evaluation of the unary operators that read a vtable (`SizeOfOp`, `AlignOfOp` of a layout with a trait object, `VtMethodOp i`), given the vtable lookup of the state
 print ls_size_align -- MiniRust's `compute_size_and_align`, with the vtable lookup
@@ -560,6 +572,18 @@ print block_unused -- a block used by neither heap (and not `no_prov`)
 print vt_lookup -- the vtable at a pointer (its block and its address)
 print bin_op_eval
 @minirust lang/step/operators.md:173
+print dereferenceable -- MiniRust's `dereferenceable`: the bytes of a range are live
+@minirust mem/basic.md:337
+print check_safe_ptr -- MiniRust's check of a reference or a box: non-null, aligned, the vtable of the metadata, inhabited pointee, and (with `full`) dereferenceable with a size at most `isize::MAX`
+@minirust lang/representation.md:505
+print check_ptr -- MiniRust's `check_ptr` at a pointer type (dereferenceability and the size bound only for boxes and shared references to `Freeze` pointees)
+@minirust lang/representation.md:505
+print check_value -- MiniRust's `check_value` of a value decoded at an `mty`, run by the typed loads, the compare-and-exchange, the transmutations (`un_op_check`), the byte copies (`bytes_check`) and the construction of wide pointers (`ConstructWideOp`)
+@minirust lang/representation.md:541
+print mty_nsafe -- the number of shared references to `Freeze` pointees in a value of an `mty` (outside indirection): the references whose check reads their referent
+print un_op_check -- the check of the result of a unary operator: a transmutation checks its result at the target type (MiniRust's `transmute`)
+@minirust lang/representation.md:790
+print bytes_check -- the check of the bytes copied by a `MemCopy`: their value, if they decode at the type of the copy
 print ls_inc
 print ls_dec
 print is_reading
@@ -593,9 +617,11 @@ print machine_step -- the machine: the steps of the thread pool, none from an ab
 >   no storage.
 > **Value variables.** A let-bound value (`let: x := e in …`) is a MiniRust local that is
 >   written once and read as an operand (`Operand::Copy`/`Move` of the local): each use of a
->   value variable stands for a typed load of the local at its MiniRust type (`check_value`).
->   VerusBelt does not reload: the substituted value is the stored one, and the typing
->   guarantees validity (see `design_docs/minirust-audit.md`, B1, for the validity of safe
+>   value variable stands for a typed load of the local at its MiniRust type, which runs
+>   `check_value` in the current heap. VerusBelt does not reload: the substituted value is the
+>   stored one, checked where it is produced (the typed loads, the transmutations, the byte
+>   copies and the constructions of wide pointers run `check_value`, `head_step`), not again
+>   at each use (see `design_docs/minirust-audit.md`, B1, for the validity of safe
 >   pointers).
 > **Operators.** `UnOp`, `BinOp` with the MiniRust operators (`un_op_eval`, `bin_op_eval`)
 >   are `ValueExpr::UnOp`/`BinOp` on operands; `MkTuple` is `ValueExpr::Tuple`, `MkVariant`
@@ -773,6 +799,7 @@ print Lam -- a lambda (a non-recursive function)
 print fb_mix -- Fancy bytes with new plain bytes  `fb_mix fbs bs'` keeps the byte-cells of `fbs` and takes its plain bytes from `bs'` (the bytes of a value with cells after …
 print fv_lift -- A value without cells
 print fv_unlift -- The MiniRust value of a fancy value without cells (the inverse of `fv_lift`)
+print fv_agree -- a MiniRust value agrees with a fancy value outside its cells (a cell and a union agree with any value)
 print fv_top -- The fancy value without the tag of a trait object (`FVDyn`): the pointers to a trait object relate their bytes to it
 print fv_tag -- The fancy value tagged with the metadata of a trait object (`FVDyn`), unchanged for other metadata
 print fwrite_tagger -- The writes of a tagger, as fancy bytes
@@ -861,7 +888,11 @@ print lay_strategy -- MiniRust's `LayoutStrategy`: sized, a slice, a trait objec
 @minirust mem/pointer.md:92
 print lm_strategy -- the layout strategy of a layout metadata (MiniRust's `ComputeSize`)
 @minirust lang/types.md:150
+print lm_pointee_ls -- the layout of the pointee of a safe pointer (MiniRust's `PointeeInfo.layout`): `lm_strategy`, except that an invalid type gets the empty layout of its metadata kind
+print kind_ls -- the empty layout strategy of a metadata kind
 print mty_pbytes -- the payloads of the enums of a MiniRust type, at their offsets
+print pt_pbytes -- the possible bytes of a pointer of a pointer type
+print mty_erase -- `m` with every pointer type replaced by the raw pointer type of its metadata kind (the MiniRust type of cells and the types of the cell registry)
 
 === Expressions and states
 
@@ -1099,10 +1130,8 @@ check tctx_subtype_shr_slice -- retyping a `&shr [T]` value along `shr_ty_slice_
 print ptr_meta -- the metadata of a pointer: thin, or the length of a slice
 check syn_kind -- the pointers to a slice, or to a struct with an unsized tail (inherited from the tail), are fat
 check syn_pmeta -- the metadata of a pointer to `x`, from the value `x`
-check fat_mty -- the MiniRust type of a fat pointer: address and length
-check vt_fat_mty -- the MiniRust type of a wide pointer to a trait object: address and vtable pointer
-check ptr_mty -- the MiniRust type of the pointers of a kind
-print ptr_val -- the MiniRust value of a pointer (thin `VPtr l`, fat `VTuple [VPtr l; VInt n]`)
+check ptr_mty -- the MiniRust type of the raw pointers of a kind (`MPtr (PTRaw k)`)
+print ptr_val -- the MiniRust value of a pointer (thin `VPtr l`, wide `VWPtr l (VMLen n)` or `VWPtr l (VMVt vt)`)
 check pm_valid -- the metadata of a fat pointer is in the range of `usize`
 check ty_vvalid -- the validity of a pointer to `x`: the range of its bytes and, for a slice, its metadata
 check ty_vvalid_vsized -- a type with a valid pointer is not a slice of unsized elements (`syn_vsized`; so the whole referent of a unique borrow can be reborrowed or shared whatever its type, `pctx_uniq_bor_ok`)
@@ -1221,7 +1250,7 @@ print dyn_mty -- the concrete MiniRust type in the metadata of a trait object
 print dyn_model -- the model of a trait object
 print dyn_of -- the value of the trait object of an impl at the vtable `vt` and a concrete value
 check type_vt_alloc_instr -- `VtAlloc`: a new vtable of an impl from the function pointers of its methods; it pins the impl
-check type_unsize_dyn_own_instr -- `Box<T> → Box<dyn Tr + 'α>` (`MkTuple [p; vt]`, MiniRust's `ConstructWidePointer`)
+check type_unsize_dyn_own_instr -- `Box<T> → Box<dyn Tr + 'α>` (`ConstructWideOp`, MiniRust's `ConstructWidePointer`)
 check type_unsize_dyn_shr_instr -- `&'κ T → &'κ (dyn Tr + 'α)` (at a live `κ`)
 check type_size_of_val_dyn_instr -- `size_of_val` of a trait object: the size in its vtable (`SizeOfOp LSDyn`)
 check type_align_of_val_dyn_instr -- `align_of_val` of a trait object: the alignment in its vtable (`AlignOfOp LSDyn`)
@@ -1721,7 +1750,12 @@ print lty_no_opened -- no opened node in the place (the only condition of the gi
 print lty_sbl -- the intersection of the lifetimes of the shared-blocked leaves
 print sized_meta -- the layout metadata of a sized type: MiniRust type, cell region, possible bytes
 print syn_meta -- the layout metadata of a syntactic type (one fixpoint)
+print syn_pointee -- the pointee information of a safe pointer: the layout strategy of the pointee's metadata (`lm_pointee_ls`), its inhabitedness and whether it is `Freeze`
+print syn_inhabited -- structural inhabitedness: a struct (or tuple, array) is inhabited if all its fields are, an enum if one of its variants is, every other syntactic type is
+print syn_freeze -- structural `Freeze`: false for a cell and a trait object, a struct, enum, union or slice is `Freeze` if all its fields (elements) are, every other syntactic type (pointers and boxes whatever their pointee) is
+print at_loc_pt -- the pointer type of an `at_locₛ` value: a function pointer, a raw pointer for a join handle, a stand-alone vtable pointer, otherwise a shared reference
 print syn_mty -- its MiniRust type
+print syn_ptr_type -- the pointer type of a syntactic type of pointers: the argument of `ConstructWideOp` in the unsizing rules
 print syn_pbytes -- its possible bytes: a cell (`pcellₛ`) has any bytes
 check ty_meta -- a semantic type's metadata, `ty_meta_eq : syn_meta 𝔄 = ty_meta ty`
 

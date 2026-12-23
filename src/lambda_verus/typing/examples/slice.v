@@ -52,8 +52,8 @@ Section slice_example.
   (the pair is returned as two values)
   *)
   Definition second : expr := (
-    let: "s" := MkTuple ["a"; MLit (VInt 3)] in                (* a as &[i32] *)
-    let: "n" := Proj 1 "s" in                                    (* s.len() *)
+    let: "s" := BinOp (ConstructWideOp (syn_ptr_type (at_locₛ (sliceₛ (intₛ i32))))) "a" (MLit (VInt 3)) in  (* a as &[i32] *)
+    let: "n" := UnOp MetaOp "s" in                                    (* s.len() *)
     let: "i" := MLit (VInt 1) in
     let: "e" := slice_elem "s" "i" (syn_bsize (intₛ i32)) in     (* &s[1] *)
     let: "v" := Load Na1Ord (MInt i32) "e" in                    (* s[1] *)
@@ -74,7 +74,7 @@ Section slice_example.
     rewrite /second /slice_elem. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       (* a as &[i32] *)
-      tylet (apply (type_unsize_shr_instr α 3 i32t)).
+      tylet (apply (type_unsize_shr_instr α 3 i32t); solve_typing).
       iIntros (s). pe_simpl_subst.
       (* s.len() *)
       tylet (apply (type_slice_len_instr α i32t)).
@@ -89,7 +89,7 @@ Section slice_example.
       tylet (apply (type_slice_borrow_instr α i32t)).
       iIntros (e). pe_simpl_subst.
       (* s[1] *)
-      tylet (apply (type_load_shr_ty_copy_instr α i32t); [apply _|solve_typing]).
+      tylet (apply (type_load_shr_ty_copy_instr α i32t); [apply _|solve_typing|solve_typing]).
       iIntros (vv). pe_simpl_subst.
       (* drop the references *)
       tyapply type_seq. { apply (type_resolve_val_instr s (&shr{α} (slice_ty i32t))).
@@ -122,13 +122,13 @@ Section slice_example.
   ```
   *)
   Definition second_box : expr := (
-    let: "s" := MkTuple ["b"; MLit (VInt 3)] in                (* b as Box<[i32]> *)
-    let: "n" := Proj 1 "s" in                                    (* s.len() *)
+    let: "s" := BinOp (ConstructWideOp (syn_ptr_type (boxₛ (sliceₛ (intₛ i32))))) "b" (MLit (VInt 3)) in  (* b as Box<[i32]> *)
+    let: "n" := UnOp MetaOp "s" in                                    (* s.len() *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;              (* s as a place; s[1] *)
     let: "v" := !ᶜ{MInt i32} (pe_addr (elem1 "s")) in        (* s[1] *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;              (* fold the slice place *)
-    new_delete.delete [BinOp MultOp (Proj 1 "s") #(syn_bsize (intₛ i32));
-      #(syn_align (intₛ i32)); Proj 0 "s"];;                    (* drop(s) *)
+    new_delete.delete [BinOp MultOp (UnOp MetaOp "s") #(syn_bsize (intₛ i32));
+      #(syn_align (intₛ i32)); UnOp ThinPtrOp "s"];;                    (* drop(s) *)
     jump: "return" ["n"; "v"])%E.
 
   Lemma second_box_type ϝ (k vb: val) :
@@ -200,12 +200,12 @@ Section slice_example.
   ```
   *)
   Definition raw_len : expr := (
-    let: "s" := MkTuple ["b"; MLit (VInt 3)] in                (* b as Box<[i32]> *)
+    let: "s" := BinOp (ConstructWideOp (syn_ptr_type (boxₛ (sliceₛ (intₛ i32))))) "b" (MLit (VInt 3)) in  (* b as Box<[i32]> *)
     let: "perm" := GhostOp in                                    (* "s" is now the raw pointer *)
-    let: "n" := Proj 1 "s" in                                    (* p.len() *)
+    let: "n" := UnOp MetaOp "s" in                                    (* p.len() *)
     let: "t" := PPtr2Own ["s"; "perm"] in                        (* back to a box *)
-    new_delete.delete [BinOp MultOp (Proj 1 "t") #(syn_bsize (intₛ i32));
-      #(syn_align (intₛ i32)); Proj 0 "t"];;                    (* drop(t) *)
+    new_delete.delete [BinOp MultOp (UnOp MetaOp "t") #(syn_bsize (intₛ i32));
+      #(syn_align (intₛ i32)); UnOp ThinPtrOp "t"];;                    (* drop(t) *)
     jump: "return" ["n"])%E.
 
   Definition ret_n : predl_trans' [intₛ usize] (Π! [intₛ usize]) := λ post '-[n], post -[n].
@@ -255,8 +255,8 @@ Section slice_example.
   ```
   *)
   Definition elem_mut : expr := (
-    let: "s" := MkTuple ["a"; MLit (VInt 3)] in                (* a as &mut [i32] *)
-    let: "n" := Proj 1 "s" in                                    (* s.len() *)
+    let: "s" := BinOp (ConstructWideOp (syn_ptr_type (uniq_borₛ (sliceₛ (intₛ i32))))) "a" (MLit (VInt 3)) in  (* a as &mut [i32] *)
+    let: "n" := UnOp MetaOp "s" in                                    (* s.len() *)
     Skip;; Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;       (* s as a place; s[i] *)
     let: "e" := &ᵘ (pe_ptr (elem "s" "i")) in               (* &mut s[i] *)
     jump: "return" ["n"; "e"])%E.
@@ -353,7 +353,7 @@ Section slice_example.
   ```
   *)
   Definition len_keep : expr := (
-    let: "n" := Proj 1 "s" in                                    (* s.len() *)
+    let: "n" := UnOp MetaOp "s" in                                    (* s.len() *)
     jump: "return" ["n"; "s"])%E.
 
   Definition ret_ns : predl_trans' [intₛ usize; uniq_borₛ (sliceₛ (intₛ i32))]
@@ -396,7 +396,7 @@ Section slice_example.
   *)
   Definition raw_borrow_len : expr := (
     let: "s" := PPtrBorrow ["p"; "r"] in                         (* p.borrow(perm) *)
-    let: "n" := Proj 1 "s" in                                    (* s.len() *)
+    let: "n" := UnOp MetaOp "s" in                                    (* s.len() *)
     Skip;;                                                       (* drop s *)
     jump: "return" ["n"])%E.
 
@@ -475,7 +475,7 @@ Section slice_example.
   (a thin [PPtr] is a thin raw pointer [rptr_ty MKThin], and back)
   *)
   Definition thin_to_fat : expr := (
-    let: "q" := MkTuple ["p"; MLit (VInt 3)] in                (* p as *const [i32] *)
+    let: "q" := BinOp (ConstructWideOp (PTRaw MKLen)) "p" (MLit (VInt 3)) in         (* p as *const [i32] *)
     jump: "return" ["q"])%E.
 
   Definition ret_r : predl_trans' [rptrₛ MKLen] (Π! [rptrₛ MKLen]) := λ post '-[q], post -[q].
@@ -525,7 +525,7 @@ Section slice_example.
   Definition box_len_ref : expr := (
     Newlft;;
     let: "s" := &ˢ (pe_ptr ((PEVal "b") .*{sliceₛ (intₛ i32)})) in  (* &*b *)
-    let: "k" := Proj 1 "s" in                                    (* s.len() *)
+    let: "k" := UnOp MetaOp "s" in                                    (* s.len() *)
     Skip;;                                                       (* drop s *)
     Endlft;;                                                     (* unblock b *)
     jump: "return" ["b"])%E.
@@ -582,7 +582,7 @@ Section slice_example.
   Definition shr_box_len : expr := (
     let: "s" := &ˢ (pe_ptr ((PEVal "b") .*{boxₛ (sliceₛ (intₛ i32))} .*{sliceₛ (intₛ i32)})) in
                                                                  (* &**b *)
-    let: "k" := Proj 1 "s" in                                    (* s.len() *)
+    let: "k" := UnOp MetaOp "s" in                                    (* s.len() *)
     jump: "return" ["k"])%E.
 
   Lemma shr_box_len_type ϝ κ (k vb: val) :

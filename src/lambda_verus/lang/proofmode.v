@@ -422,11 +422,12 @@ Section get_discr.
       opening for the offset step and the guarded load). *)
   Lemma wp_load_na_inb E l (off : nat) m bs v :
     loc_aligned (l +ₗ off) (mty_align m) → decode_value m bs = Some v → bs ≠ [] →
+    (∀ σ, check_value σ m v) →
     {{{ loc_in_alloc l ∗ (l +ₗ off) ↦b bs }}}
       Load Na1Ord m (BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt off))) @ E
     {{{ RET MLitV v; (l +ₗ off) ↦b bs }}}.
   Proof.
-    iIntros (Hal Hdec Hne Φ) "H HΦ". wp_bind (BinOp _ _ _).
+    iIntros (Hal Hdec Hne Hc Φ) "H HΦ". wp_bind (BinOp _ _ _).
     iApply (wp_offset_inb_bytes with "H"); [lia|done|]. iIntros "!> Hbs".
     by iApply (wp_load_na with "Hbs").
   Qed.
@@ -434,18 +435,19 @@ Section get_discr.
   Lemma wp_load_na_inb_guarded E l (off : nat) m v G P (Ψ : list abyte → Prop) d :
     ↑naN ⊆ E → (∀ bs, Ψ bs → loc_aligned (l +ₗ off) (mty_align m)) →
     (∀ bs, Ψ bs → decode_value m bs = Some v) → (∀ bs, Ψ bs → bs ≠ []) →
+    (∀ σ, check_value σ m v) →
     {{{ (G &&{↑naN; d}&&> P) ∗
         □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ loc_in_alloc l ∗ (l +ₗ off) ↦b bs ∗ ((l +ₗ off) ↦b bs -∗ P)) ∗
         G ∗ £(3 * d) }}}
       Load Na1Ord m (BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt off))) @ E
     {{{ RET MLitV v; G }}}.
   Proof.
-    iIntros (? Hal Hdec Hne Φ) "(#Guard & #HP & G & £) HΦ".
+    iIntros (? Hal Hdec Hne Hc Φ) "(#Guard & #HP & G & £) HΦ".
     rewrite (_ : (3 * d = d + 2 * d)%nat); [|lia]. iDestruct "£" as "[£o £]".
     wp_bind (BinOp _ _ _).
     iApply (wp_offset_inb_guarded _ _ _ G P Ψ d with "[$G $£o $Guard $HP]"); [done|lia|done|].
     iIntros "!> G".
-    iApply (wp_load_na_guarded_gen _ _ _ v G P Ψ d with "[$G $£ $Guard] HΦ"); [done|done|done|].
+    iApply (wp_load_na_guarded_gen _ _ _ v G P Ψ d with "[$G $£ $Guard] HΦ"); [done|done|done|done|].
     iIntros "!> HPx". iDestruct ("HP" with "HPx") as (bs Hbs) "(_ & Hbs & Cl)".
     iExists bs. by iFrame.
   Qed.
@@ -505,7 +507,7 @@ Section get_discr.
       by eapply discr_reads_pos_enum. }
     iIntros "!>" (off it z k [Hoff Hpos] Hz) "Hcs".
     iDestruct (chunks_reader_acc with "Hcs") as (bs) "(%Hbs & Hbs & Cl)"; [done|].
-    iApply (wp_load_na_inb with "[$Hw $Hbs]"); [done|done| |].
+    iApply (wp_load_na_inb with "[$Hw $Hbs]"); [done|done| |solve_check_value_triv|].
     { intros ->. apply decode_value_length in Hbs. simpl in Hbs. lia. }
     iIntros "!> Hbs". iSplit; [done|]. by iApply "Cl".
   Qed.
@@ -533,7 +535,7 @@ Section get_discr.
     iDestruct "£" as "[£ £']".
     iApply (wp_load_na_inb_guarded _ _ _ _ (VInt z) G P
       (λ bs, decode_value (MInt it) bs = Some (VInt z)) dg with "[$G $£ $Guard]");
-      [done|intros ??; exact Hoff|done| | |].
+      [done|intros ??; exact Hoff|done| |solve_check_value_triv| |].
     { intros bs Hbs ->. apply decode_value_length in Hbs. simpl in Hbs. lia. }
     { iIntros "!> HPx". iDestruct ("HP" with "HPx") as (cs Hcs) "[Hcs Cl]".
       iDestruct (chunks_reader_acc with "Hcs") as (bs) "(%Hbs & Hbs & Cl')"; [by eapply Hrd|].
@@ -585,6 +587,7 @@ Section get_discr.
           decode_value (MInt it) bs = Some (VInt z)) dg with "[$G $£ $Guard]"); [done| |..].
       { intros bs [Hφ _]. apply Hal; [done|]. apply elem_of_discr_reads_branch. by left. }
       { intros bs (_ & z & _ & ->). by eexists. }
+      { intros bs v σ _ _. apply check_value_triv. by left. }
       { iIntros "!> HPx". iDestruct ("HP" with "HPx") as (Hφ) "Acc".
         have Hev := Hd Hφ. rewrite discr_eval_branch in Hev.
         destruct (rd off it) as [z|] eqn:Hz; [|done].

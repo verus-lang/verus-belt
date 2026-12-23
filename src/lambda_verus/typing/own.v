@@ -854,6 +854,20 @@ Section vbytes.
       : iProp Σ :=
     ⌜ty_vvalid ty l x⌝ ∗ ∃ fbs, G &&{E; n}&&> vbytes_frz ty l x fbs.
 
+  (** The frozen bytes of a value of a [Freeze] type are plain, so live. *)
+  Lemma vbytes_frz_alive {𝔄} (ty: type 𝔄) σ l x fbs :
+    syn_freeze 𝔄 → heap_ctx σ -∗ vbytes_frz ty l x fbs -∗
+      ⌜∀ i : Z, (0 ≤ i < Z.of_nat (ty_vsize ty x))%Z → loc_alive σ (l +ₗ i)⌝.
+  Proof.
+    iIntros (Hf) "σ (_ & %R & %fv & Fb & %Hfb & _)".
+    destruct Hfb as ([Hlen (fv' & Hfv' & Hrep)] & _ & _).
+    rewrite -ty_fval_eq in Hfv'. have Hc := syn_freeze_cells x fv' Hf Hfv'.
+    have Hc' : fv_cells (fv_top fv') = [] by destruct fv'.
+    destruct (plain_inr fbs (frepr_plain_of_nocells _ _ _ _ Hrep Hc')) as [bs ->].
+    rewrite gfbytes_bytes. iDestruct (heap_ctx_bytes_alive with "σ Fb") as %Ha.
+    iPureIntro. intros i Hi. apply Ha. rewrite length_fmap in Hlen. lia.
+  Qed.
+
   Global Instance vbytes_own_timeless {𝔄} (ty: type 𝔄) l x : Timeless (vbytes_own ty l x).
   Proof. apply _. Qed.
   Global Instance vbytes_frz_timeless {𝔄} (ty: type 𝔄) l x fbs : Timeless (vbytes_frz ty l x fbs).
@@ -1230,6 +1244,18 @@ Section own_ty_def.
     iModIntro. iNext. by iFrame "∗#".
   Qed.
   Next Obligation. solve_vt_nil. Qed.
+  Next Obligation.
+    intros 𝔄 n ty E [[l fbs] x] [|d] g tid G σ fv v' ? Hfv Hag; iIntros "_ _ $ σ Own"; [done|].
+    destruct (syn_fval_agree_nocell _ _ _ Hfv Hag ltac:(done)) as (v & Hv & Hcv).
+    iAssert ⌜check_value σ (syn_mty (boxₛ 𝔄)) v⌝%I as %?;
+      [|iFrame; iApply laterN_except_0_pure_intro; by apply Hcv].
+    iDestruct "Own" as "(_ & (F & %Hvv & Vp) & _)".
+    apply syn_val_box_gen in Hv as (-> & _ & _).
+    change (syn_mty (boxₛ 𝔄)) with (MPtr (PTBox (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄)))).
+    rewrite check_value_ptr_value /=.
+    iDestruct (freeable_sz_alive with "σ F") as %Ha.
+    iDestruct (check_safe_ptr_intro ty σ true with "σ Vp") as %?; [done|by intros _|done].
+  Qed.
 
   Global Instance own_ty_ne {𝔄} n : NonExpansive (@own_ty 𝔄 n).
   Proof.
@@ -1289,16 +1315,16 @@ Section own_ty_rules.
 
   (** Reading the pointee: a typed [Load] of [ty_mty ty] returns the value of [x]. *)
   Lemma wp_own_ty_load {𝔄} n (ty: type 𝔄) l fbs x v d g tid E :
-    ty.(ty_val) x = Some v →
+    ty.(ty_val) x = Some v → (∀ σ, check_value σ (ty_mty ty) v) →
     {{{ (own_ty n ty).(ty_gho_own) ((l, fbs), x) d g tid }}}
       Load Na1Ord (ty_mty ty) #l @ E
     {{{ RET MLitV v; (own_ty n ty).(ty_gho_own) ((l, fbs), x) d g tid }}}.
   Proof.
-    iIntros (Hv Φ) "Own HΦ". destruct d as [|d]; [done|].
+    iIntros (Hv Hc Φ) "Own HΦ". destruct d as [|d]; [done|].
     have ? : Sized 𝔄 by apply (syn_val_sized x v); rewrite (ty_val_eq ty).
     iDestruct "Own" as "(Bytes & Free & Gho)". rewrite /= vbytes_frz_sized.
     iDestruct (bytes_frz_plain with "Bytes") as "(Hbs & %Hfbs & %Hbs & %Hal)"; [done|].
-    iApply (wp_load_na with "Hbs"); [done|by eapply ty_bytes_decode|].
+    iApply (wp_load_na with "Hbs"); [done|by eapply ty_bytes_decode|done|].
     iIntros "!> Hbs". iApply "HΦ". iFrame. iApply bytes_frz_plain; [done|]. by iFrame.
   Qed.
 

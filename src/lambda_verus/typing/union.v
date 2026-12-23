@@ -70,6 +70,7 @@ Section union.
     iModIntro. iFrame "G". iSplit; [done|]. by iIntros "_ !> !>".
   Qed.
   Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_ty_check_triv. Qed.
 
   Program Definition ucons_ty {𝔄 𝔄l} (UL: union_layout) (ty: type 𝔄) (ty': type (unionₛ UL 𝔄l))
       : type (unionₛ UL (𝔄 :: 𝔄l)) := {|
@@ -176,6 +177,7 @@ Section union.
       iModIntro. iNext. iFrame.
   Qed.
   Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_ty_check_triv. Qed.
 
   Global Instance ucons_ty_ne {𝔄 𝔄l} UL : NonExpansive2 (@ucons_ty 𝔄 𝔄l UL).
   Proof. solve_ne_type. Qed.

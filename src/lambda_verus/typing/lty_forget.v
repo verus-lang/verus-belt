@@ -130,7 +130,9 @@ Section lty_forget.
     pb_reads_ok (syn_pbytes (boxₛ 𝔄)) bs ∧ pb_reads_ok (syn_pbytes (uniq_borₛ 𝔄)) bs.
   Proof.
     rewrite /ptr_vbytes syn_kind_pmeta. intros Hd.
-    split; by eapply (pb_reads_ok_decode _ _ (ptr_value l' (syn_pmeta x))).
+    split; eapply (pb_reads_ok_decode _ _ (ptr_value l' (syn_pmeta x))).
+    - by rewrite -decode_value_erase syn_mty_box.
+    - by rewrite -decode_value_erase syn_mty_uniq_bor.
   Qed.
 
   Lemma cbytes_fg Reg iv {𝔄} (ty: type 𝔄) x l :
@@ -152,7 +154,7 @@ Section lty_forget.
   Proof.
     iIntros "(%bs & Hbs & %Hbs & %Hal)". iSplitL "Hbs".
     { iExists bs. iFrame. iPureIntro. rewrite (ptr_vbytes_length _ _ _ Hbs) syn_kind_pmeta.
-      split; [done|]. apply moved_rd_reads. by apply (pb_reads_ok_ptr l' x). }
+      split; [by rewrite syn_bsize_uniq_bor|]. apply moved_rd_reads. by apply (pb_reads_ok_ptr l' x). }
     iSplit; [by rewrite syn_align_uniq_bor|]. iPureIntro.
     exists (l', x, 1%positive, 0%nat, 0%nat, idx_dummy), (inr <$> bs). intros π.
     apply (pbrel_uniq_bor_ptr _ l'). simpl. by rewrite sem_pmeta_vπ.
@@ -163,7 +165,7 @@ Section lty_forget.
   Proof.
     iIntros "(%bs & Hbs & %Hbs & %Hal)". iSplitL "Hbs".
     { iExists bs. iFrame. iPureIntro. rewrite (ptr_vbytes_length _ _ _ Hbs) syn_kind_pmeta.
-      split; [done|]. apply moved_rd_reads. by apply (pb_reads_ok_ptr l' x). }
+      split; [by rewrite syn_bsize_box|]. apply moved_rd_reads. by apply (pb_reads_ok_ptr l' x). }
     iSplit; [by rewrite syn_align_box|]. iPureIntro.
     exists ((l', []), x), (inr <$> bs). intros π.
     apply pbrel_box_ptr. simpl. by rewrite sem_pmeta_vπ.
@@ -474,11 +476,11 @@ Section lty_forget.
     - (* UniqLty *)
       cbn [ltype_obownb]. destruct r as [?|[[l' r'] ξi]]; [done|].
       iDestruct "H" as (tπ') "(C & _)". iModIntro.
-      iApply (ptr_bcell_nb iv (uniq_borₛ 𝔄) with "C"); [by right|done|apply syn_align_uniq_bor].
+      iApply (ptr_bcell_nb iv (uniq_borₛ 𝔄) with "C"); [by right|apply syn_bsize_uniq_bor|apply syn_align_uniq_bor].
     - (* OwnPtrLty *)
       cbn [ltype_obownb]. destruct r as [?|[[l' bs] r']]; [done|].
       iDestruct "H" as (tπ') "(C & _)". iModIntro.
-      iApply (ptr_bcell_nb iv (boxₛ 𝔄) with "C"); [by left|done|apply syn_align_box].
+      iApply (ptr_bcell_nb iv (boxₛ 𝔄) with "C"); [by left|apply syn_bsize_box|apply syn_align_box].
     - (* GStructLty *)
       apply lty_forget_struct in Hf as [-> Hf]. cbn [ltype_obownb].
       destruct r as [?|rs]; [done|]. iDestruct "H" as (tπs bs Htπ) "[N Pad]".
@@ -521,7 +523,7 @@ Section lty_forget.
     - (* ResUniqLty *)
       cbn [ltype_obownb]. rewrite /res_bnodeb. destruct r as [?|[[l' r'] ξi]]; [done|].
       iDestruct "H" as "(C & _)". iModIntro.
-      iApply (ptr_bcell_nb iv (uniq_borₛ 𝔄) with "C"); [by right|done|apply syn_align_uniq_bor].
+      iApply (ptr_bcell_nb iv (uniq_borₛ 𝔄) with "C"); [by right|apply syn_bsize_uniq_bor|apply syn_align_uniq_bor].
     - (* Moved *)
       cbn [ltype_obownb]. destruct r as [lr|]; [|done].
       iDestruct "H" as (bs fbs) "(_ & _ & [Pt %Hl] & %Hal & _ & %Hrd)". rewrite bkmt_b.

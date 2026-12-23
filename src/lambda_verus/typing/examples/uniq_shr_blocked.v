@@ -93,7 +93,7 @@ Section uniq_shr_blocked.
           [by constructor|apply _|solve_typing|solve_typing]).
       iIntros (vb). pe_simpl_subst.
       (* *r2 *)
-      tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing]).
+      tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing|solve_typing]).
       iIntros (vc). pe_simpl_subst.
       (* drop r, r2 *)
       tyapply type_seq. { apply (type_resolve_val_instr vr (&shr{β} i32t)). apply resolve_just. }
@@ -150,7 +150,7 @@ Section uniq_shr_blocked.
     Skip;;                                                       (* s as a place *)
     Newlft;;                                                     (* β *)
     let: "r" := &ˢ (pe_ptr ((PEVal "s") .*{sliceₛ i32ₛ})) in      (* &*s: the fat pointer s *)
-    let: "n" := Proj 1 "r" in                                    (* r.len() *)
+    let: "n" := UnOp MetaOp "r" in                                    (* r.len() *)
     Skip;;                                                       (* drop r *)
     Endlft;;                                                     (* end β: unblock *s *)
     Skip;;                                                       (* s as a slice place *)

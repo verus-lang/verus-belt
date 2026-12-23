@@ -25,7 +25,7 @@ Section uniq_partial.
   Local Definition St := struct_ty SL +[i32t; i32t].
   (* [X]: a [repr(C)] struct of a unique borrow of an [i32] and an [i32]. *)
   Local Definition Xl : syn_typel := [uniq_borₛ (intₛ i32); intₛ i32].
-  Local Definition XL := c_layout [MPtr; MInt i32].
+  Local Definition XL := c_layout [ptr_mty MKThin; MInt i32].
   Local Definition Xₛ := structₛ XL Xl.
   Local Definition Xt α := struct_ty XL +[&uniq{α} i32t; i32t]%T.
 

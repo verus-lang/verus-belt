@@ -29,8 +29,8 @@ Section get_snd.
   ```
   *)
   Definition get_snd : expr := (
-    let: "x1" := Load Na1Ord MPtr "x" in             (* *x *)
-    let: "x2" := Load Na1Ord MPtr "x1" in            (* **x *)
+    let: "x1" := Load Na1Ord (syn_mty (at_locₛ (at_locₛ Pₛ))) "x" in             (* *x *)
+    let: "x2" := Load Na1Ord (syn_mty (at_locₛ Pₛ)) "x1" in            (* **x *)
     let: "x3" := ("x2" +ₗ #(struct_off PL Pl 1)) in   (* &( **x).1 *)
     let: "v" := Load Na1Ord (MInt i32) "x3" in       (* ( **x).1 *)
     Skip;; Skip;;                                            (* drop x1, x3 *)
@@ -50,21 +50,21 @@ Section get_snd.
     tyapply typed_body_impl; last first. {
       (* *x *)
       tyapply type_let.
-      { apply (type_load_own_ty_copy_instr PTR_SIZE (&shr{α} (&shr{β} Pt))).
-        apply shr_ty_copy. }
+      { apply (type_load_own_ty_copy_instr PTR_SIZE (&shr{α} (&shr{β} Pt)));
+          [apply shr_ty_copy|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (v1). simpl_subst.
       (* **x *)
       tyapply type_let.
-      { apply (type_load_shr_ty_copy_instr α (&shr{β} Pt)); [apply shr_ty_copy|].
-        solve_typing. }
+      { apply (type_load_shr_ty_copy_instr α (&shr{β} Pt));
+          [apply shr_ty_copy|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
       iIntros (v2). simpl_subst.
       (* &( **x).1 *)
       tylet (apply (type_shr_ty_field_instr β PL +[i32t] i32t +[])).
       iIntros (v3). simpl_subst.
       (* ( **x).1 *)
-      tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing]).
+      tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing|solve_typing]).
       iIntros (vv). simpl_subst.
       (* drop the shared references *)
       tyapply type_seq. { apply (type_resolve_val_instr v1 (&shr{α} (&shr{β} Pt))).

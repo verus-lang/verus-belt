@@ -79,7 +79,7 @@ Section forget_gen.
     - (* OwnPtrLty *)
       iDestruct "M" as (l' pm') "(Pt & %Hk' & _)".
       rewrite (_ : lty_msize (OwnPtrLty n lt) pm = syn_bsize (boxₛ 𝔄)); [|done].
-      by iApply (ptr_vcell_mem_bytes_at_loc with "Pt").
+      by iApply (ptr_vcell_mem_bytes_box with "Pt").
     - (* GStructLty *)
       apply andb_true_iff in Hf as [Hu Hf]. iDestruct "M" as "[M Pad]".
       iApply mem_bytes_gstruct. iFrame "Pad".

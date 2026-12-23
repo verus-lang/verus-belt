@@ -9,7 +9,7 @@ Set Default Proof Using "Type".
 (** * Slice borrows stored in places ([design_docs/layout-meta-and-slices.md], §14)
 
 A struct [S { f: &mut [i32], g: &[i32] }] in a box [s: Box<S>] (an owned place,
-[s ◁ₗown{32} …]). Its fields are fat pointers ([fat_mty]); in the place, the field [f] is a
+[s ◁ₗown{32} …]). Its fields are fat pointers ([ptr_mty MKLen]); in the place, the field [f] is a
 fat pointer node ([UniqLty (OfTy (slice_ty i32t)) α], [uniq_node]) and [g] the view of a shared
 reference ([ShrLty … β]).
 - [set_f]: [s.f[i] = v], at a runtime index [i]: the field is unfolded into the node
@@ -35,7 +35,7 @@ Section slice_field.
   Local Definition St := slice_ty i32t.
   Local Definition Sₛ := sliceₛ i32ₛ.
   Local Definition Sl : syn_typel := [uniq_borₛ Sₛ; at_locₛ Sₛ].
-  Local Definition SL := c_layout [fat_mty; fat_mty].
+  Local Definition SL := c_layout [ptr_mty MKLen; ptr_mty MKLen].
   Local Definition S (α β: lft) := struct_ty SL +[(&uniq{α} St)%T; (&shr{β} St)%T].
 
   (** The field [f] (below [s]), the element [i] of its referent. *)

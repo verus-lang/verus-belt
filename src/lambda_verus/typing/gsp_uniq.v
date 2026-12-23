@@ -258,6 +258,7 @@ Section gsp_ty_def.
   Qed.
   Next Obligation. done. Qed.
   Next Obligation. done. Qed.
+  Next Obligation. solve_gt_check_triv. Qed.
 
   Lemma gsp_ty_gho γ p d g tid : ty_gho_own gsp_ty (γ, p) d g tid ⊣⊢ gsp_gho tyC γ p tid.
   Proof. done. Qed.

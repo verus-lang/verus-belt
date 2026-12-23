@@ -32,7 +32,7 @@ Section box_fat_nodes.
   Notation usizet := (int_ty usize).
   Local Definition Sₛ := sliceₛ i32ₛ.
   Local Definition Sl : syn_typel := [i32ₛ; boxₛ Sₛ].
-  Local Definition SL := c_layout [MInt i32; fat_mty].
+  Local Definition SL := c_layout [MInt i32; ptr_mty MKLen].
   Local Definition S2 (nb: nat) := struct_ty SL +[i32t; own_ty nb (slice_ty i32t)].
 
   Notation Kb := (PField SL +[OfTy i32t] PHole +[]).

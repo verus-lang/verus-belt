@@ -16,7 +16,8 @@ the referent ([mem_cellv]: its bytes, which may embed cells, valid at the reads 
 not the ownership of [ty]: the
 borrower may move the referent out ([type_udrop_move_instr]), e.g. to free a box it contains.
 Its value is the address of the referent and the current value of the referent (as for a
-shared reference, [at_locₛ]); it has no final value.
+shared reference; its syntactic type is [uniq_dropₛ 𝔄], whose MiniRust type is that of a mutable
+reference); it has no final value.
 
 The borrow is a full borrow of the lifetime logic, of a one-shot body ([udrop_body]): the
 exact contents of the referent ([cbytes]), or, once the referent has been moved out, its
@@ -70,19 +71,26 @@ Section uniq_drop.
   (** Thin boxes of pointees of the same kind have the same memory. *)
   Lemma mem_cellv_box_kind {𝔅 𝔅'} l : syn_kind 𝔅' = syn_kind 𝔅 →
     mem_cellv (boxₛ 𝔅') l ⊢ mem_cellv (boxₛ 𝔅) l.
-  Proof. intros Hk. by rewrite /mem_cellv /syn_bsize /syn_mty /syn_pbytes /= Hk. Qed.
+  Proof.
+    intros Hk. rewrite /mem_cellv !syn_bsize_box !syn_pbytes_box Hk.
+    iIntros "[[%fv C]|B]"; [iLeft; iExists fv|by iRight].
+    rewrite -(gcont_erase l (syn_mty (boxₛ 𝔅)) fv) -(gcont_erase l (syn_mty (boxₛ 𝔅')) fv)
+      !syn_mty_box Hk. done.
+  Qed.
 
   (** The ownership of the borrow of the referent [x] at [l], outside the ownership of [x]. *)
   Definition udrop_own {𝔄} (κ: lft) (ty: type 𝔄) (l: loc) (x: ~~𝔄) : iProp Σ :=
     ∃ γ, udrop_tok γ ∗ &{κ} (udrop_body ty γ l x).
 
-  Program Definition uniq_drop_ty {𝔄} (κ: lft) (ty: type 𝔄) : type (at_locₛ 𝔄) := {|
+  Program Definition uniq_drop_ty {𝔄} (κ: lft) (ty: type 𝔄) : type (uniq_dropₛ 𝔄) := {|
     ty_lfts := κ :: ty.(ty_lfts);
     ty_E := ty.(ty_E) ++ ty_outlives_E ty κ;
     ty_gho_own x d g tid := [S(d') := d]
-      ⌜ty_vvalid ty x.1 x.2⌝ ∗ udrop_own κ ty x.1 x.2 ∗ ▷ ty.(ty_gho_own) x.2 d' g tid;
+      (⌜ty_vvalid ty x.1 x.2⌝ ∗ vptr_ok x.1 x.2) ∗ udrop_own κ ty x.1 x.2 ∗
+        ▷ ty.(ty_gho_own) x.2 d' g tid;
     ty_gho_res x d g tid := [S(d') := d]
-      ⌜ty_vvalid ty x.1 x.2⌝ ∗ udrop_own κ ty x.1 x.2 ∗ ▷ ty.(ty_gho_own) x.2 d' g tid;
+      (⌜ty_vvalid ty x.1 x.2⌝ ∗ vptr_ok x.1 x.2) ∗ udrop_own κ ty x.1 x.2 ∗
+        ▷ ty.(ty_gho_own) x.2 d' g tid;
     ty_gho_pers x d g tid := [S(d') := d]
       ⌜ty_vvalid ty x.1 x.2⌝ ∗ ▷ ty.(ty_gho_pers) x.2 d' g tid;
     ty_meta := syn_meta _; ty_val := syn_val; ty_meta_eq := eq_refl; ty_val_eq _ := eq_refl;
@@ -102,7 +110,7 @@ Section uniq_drop.
     iDestruct (ty.(ty_gho_pers_depth_mono) with "H") as "$" => //; first lia.
   Qed.
   Next Obligation.
-    intros 𝔄 κ ty x [|d] g tid; [by iIntros|]. iIntros "($ & _ & G)". iNext.
+    intros 𝔄 κ ty x [|d] g tid; [by iIntros|]. iIntros "([$ _] & _ & G)". iNext.
     by iApply ty_gho_pers_impl.
   Qed.
   Next Obligation.
@@ -144,12 +152,12 @@ Section uniq_drop.
   Qed.
   Next Obligation. by iIntros. Qed.
   Next Obligation.
-    intros 𝔄 κ ty x [|d] g tid; [by iIntros|]. iIntros "($ & _ & G)". iNext.
+    intros 𝔄 κ ty x [|d] g tid; [by iIntros|]. iIntros "([$ _] & _ & G)". iNext.
     by iApply ty_gho_pers_impl.
   Qed.
   Next Obligation.
     intros 𝔄 κ ty E κ0 x d g tid G ??. iIntros "#LFT #Incl #Gκ G R".
-    destruct d as [|d']; [done|]. simpl. iDestruct "R" as "(%Hvp & U & Own)".
+    destruct d as [|d']; [done|]. simpl. iDestruct "R" as "([%Hvp #Vp] & U & Own)".
     iAssert (κ0 ⊑ ty_lft ty)%I as "#Incl'".
     { iApply (llftl_incl_trans with "Incl"). iApply llftl_intersect_incl_r. }
     iModIntro. iModIntro. iNext.
@@ -158,9 +166,23 @@ Section uniq_drop.
     iMod (ty_share with "LFT Incl' Pers Gκ G Bor") as "Shr"; [done..|].
     iModIntro. iApply (step_fupdN_wand with "Shr"). iIntros ">[$ Shr] !>".
     iSplitL "Shr"; [iSplit; [done|]; by iNext|].
-    iIntros "#†". iMod ("Inh" with "†") as "Own". iModIntro. iNext. by iFrame.
+    iIntros "#†". iMod ("Inh" with "†") as "Own". iModIntro. iNext.
+    iSplitR; [by iSplit|]. by iFrame.
   Qed.
   Next Obligation. solve_vt_nil. Qed.
+  (* The check of a mutable reference does not read its referent ([check_ptr]). *)
+  Next Obligation.
+    intros 𝔄 κ ty E [l x] [|d] g tid G σ fv v' ? Hfv Hag; iIntros "_ _ $ σ Own";
+      [by iDestruct "Own" as "[]"|].
+    destruct (syn_fval_agree_nocell _ _ _ Hfv Hag ltac:(done)) as (v & Hv & Hcv).
+    iAssert ⌜check_value σ (syn_mty (uniq_dropₛ 𝔄)) v⌝%I as %?;
+      [|iFrame; iApply laterN_except_0_pure_intro; by apply Hcv].
+    iDestruct "Own" as "([%Hvv Vp] & _ & _)".
+    apply syn_val_uniq_drop_gen in Hv as (-> & _ & _). cbn [fst snd] in *.
+    change (syn_mty (uniq_dropₛ 𝔄)) with (MPtr (PTRef Mutable (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄)))).
+    rewrite check_value_ptr_value /=.
+    iDestruct (check_safe_ptr_intro ty σ false with "σ Vp") as %?; [done|by intros ?|done].
+  Qed.
 End uniq_drop.
 
 Notation "&uniq_droppable{ κ } ty" := (uniq_drop_ty κ ty)
@@ -177,16 +199,20 @@ Section uniq_drop_rules.
       value may contain cells, which are moved with it ([val_cells]); the borrow is consumed,
       its body is left with the memory of the referent (plain bytes). *)
   Lemma type_udrop_move_instr {𝔄} `{!Sized 𝔄} E L I κ (ty: type 𝔄) p :
-    lctx_lft_alive E L κ →
+    lctx_lft_alive E L κ → mty_nsafe (ty_mty ty) = 0 ∨ lctx_lft_alive E L (ty_lft ty) →
     typed_instr E L I +[p ◁ᵥ &uniq_droppable{κ} ty] (Load Na1Ord (ty_mty ty) p)
       (λ w, +[w ◁ᵥ ty]) (λ post '-[a], post -[a.2]).
   Proof.
-    iIntros (Alv tid post mask iκs [[l x] []]) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [p _] Obs".
+    iIntros (Alv Alvty tid post mask iκs [[l x] []]) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [p _] Obs".
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ Own".
-    rewrite -ty_val_eq in Hw. apply syn_val_at_loc_gen in Hw as (-> & Hl & Hpm).
+    rewrite -ty_val_eq in Hw. apply syn_val_uniq_drop_gen in Hw as (-> & Hl & Hpm).
     cbn [fst snd] in *. rewrite (syn_pmeta_sized x sized) /=.
-    destruct d as [|d]; [done|]. iDestruct "Own" as "(%Hv & (%γ & Tok & Bor) & Gho)".
+    destruct d as [|d]; [done|]. iDestruct "Own" as "([%Hv _] & (%γ & Tok & Bor) & Gho)".
     iDestruct (Alv with "LCNT L E") as "#Alv".
+    iAssert ((⌜mty_nsafe (ty_mty ty) ≠ 0⌝ → llctx_interp L &&{↑NllftG}&&> @[ty_lft ty]) ∗
+      llctx_interp L)%I with "[L]" as "[#AlvL L]".
+    { destruct Alvty as [Hns|Alvty]; [iFrame "L"; iIntros (?); lia|].
+      iDestruct (Alvty with "LCNT L E") as "#A". iFrame "L". by iIntros (_). }
     iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
       "(H1 & H2 & #Ghalf & #Gk & #Halfback)"; [solve_ndisj|].
     iMod (llftl_bor_acc_guarded with "LFT Bor Gk H1") as "[Body Close]"; [solve_ndisj|].
@@ -195,9 +221,15 @@ Section uniq_drop_rules.
     iDestruct (invctx_interp_gcells with "I") as "[#GC I]".
     iApply wp_fupd.
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [solve_ndisj|]. iIntros "£ _".
-    iDestruct (lc_weaken 1 with "£") as "£"; [rewrite /advance_credits; lia|].
-    iApply (wp_bytes_own_move with "[$GC $£ $B]"); [solve_ndisj|].
-    iIntros "!>" (vw fv bs) "(%Hfv & Hc & Hbs & %Hlen & %Hrd)".
+    iDestruct (lc_weaken (1 + S (S d) + 1) with "£") as "[[£ £c] £l]";
+      [rewrite /advance_credits; nia|].
+    iMod (lc_fupd_elim_later with "£l Gho") as "Gho".
+    iApply (wp_bytes_own_move _ ty _ _ (fractional.half γh ∗ ty.(ty_gho_own) x d (S d) tid)%I
+      with "[$GC $£ $B H2 Gho £c]"); [solve_ndisj| |].
+    { iIntros (fv' w' Hfv' Hag').
+      iApply (ty_check_upd with "LFT [] H2 £c Gho"); [solve_ndisj|done|done|].
+      iIntros (Hn). iDestruct ("AlvL" $! Hn) as "#A". iApply (guards_transitive with "Ghalf A"). }
+    iIntros "!>" (vw fv bs) "(%Hfv & Hc & Hbs & %Hlen & %Hrd & H2 & Gho)".
     iMod (fupd_mask_mono with "(Close [Tok Hbs])") as "[_ H1]"; [solve_ndisj| |].
     { iSplitR; [iIntros "!> H !>"; by iLeft|]. iNext. iFrame "Tok". iExists bs. by iFrame. }
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
@@ -320,11 +352,14 @@ Section uniq_drop_borrow.
     iFrame "L I". iSplitR "Obs"; last first.
     { iApply (proph_obs_impl with "Obs")=> π Hπ. by apply Hπ. }
     iSplitL "Tok Bor Gho1".
-    { have ? : NoCell (at_locₛ 𝔅) := Logic.I. rewrite tctx_val_val. iExists D. iFrame "⧖".
+    { have ? : NoCell (uniq_dropₛ 𝔅) := Logic.I. rewrite tctx_val_val. iExists D. iFrame "⧖".
       iSplit.
       { iPureIntro. rewrite -ty_val_eq /=. have := ptr_val_vvalid ty lK y HlK'.
         by rewrite (syn_pmeta_sized y). }
-      destruct D as [|D']; [lia|]. iSplit; [done|]. iSplitR "Gho1"; [|by iNext].
+      destruct D as [|D']; [lia|].
+      iSplit; [iSplit; [done|]; iEval (cbn [fst snd]; rewrite vptr_ok_Sized -(ty_align_eq ty));
+        by iPureIntro|].
+      iSplitR "Gho1"; [|by iNext].
       iExists γ. iFrame. }
     iSplit; [|done]. rewrite /tctx_elt_interp. iExists _. iSplit; [done|].
     iApply (vplace_own_close (GPOwn b n K) (DropBlocked ty α) with "⧖ [⧗p]"); [done| |done].
@@ -440,7 +475,7 @@ Section uniq_drop_borrow.
     have Hsz : ty_bsize (uninit lm) = syn_bsize 𝔅.
     { rewrite /ty_bsize -ty_mty_eq. apply (proj1 (proj1 (syn_layout_eq _ _) (syn_layout_ulm 𝔅))). }
     have Hb : syn_bsize (boxₛ 𝔅') = syn_bsize (boxₛ 𝔅).
-    { rewrite /syn_bsize /= lm_kind_uninit_meta. by rewrite syn_kind_meta. }
+    { by rewrite !syn_bsize_box !syn_kind_meta /= lm_kind_uninit_meta. }
     (* The drop-blocked leaf, at the tree of the pointer bytes. *)
     iMod ("Cl" $! (DropBlocked (own_ty (syn_bsize 𝔅) t) α)
       (lty_rfn (DropBlocked (own_ty (syn_bsize 𝔅) t) α) ((l', bsy), y2) ζm (pctx_vpath (GPOwn b n K)))
@@ -474,14 +509,18 @@ Section uniq_drop_borrow.
     iFrame "L I". iSplitR "Obs"; last first.
     { iApply (proph_obs_impl with "Obs")=> π Hπ. by apply Hπ. }
     iSplitL "Tok Bor Fr' Bu".
-    { have ? : NoCell (at_locₛ (boxₛ 𝔅')) := Logic.I. rewrite tctx_val_val. iExists (S D).
+    { have ? : NoCell (uniq_dropₛ (boxₛ 𝔅')) := Logic.I. rewrite tctx_val_val. iExists (S D).
       iFrame "⧖S".
       have HlK : ty_vvalid (box_ty (uninit lm)) lK yb.
       { rewrite ty_vvalid_sized ty_bsize_eq Hb. exact HlK0. }
       iSplit.
       { iPureIntro. rewrite -ty_val_eq /=. have := ptr_val_vvalid (box_ty (uninit lm)) lK yb HlK.
         by rewrite (syn_pmeta_sized yb). }
-      iSplit; [done|]. iSplitR "Fr' Bu"; [iExists γ; by iFrame|].
+      iSplit.
+      { iSplit; [done|]. iEval (cbn [fst snd]; rewrite vptr_ok_Sized). iPureIntro.
+        rewrite ty_align_box in Halb.
+        rewrite /syn_align /=. exact Halb. }
+      iSplitR "Fr' Bu"; [iExists γ; by iFrame|].
       iNext. destruct D as [|D']; [lia|]. simpl. iFrame "Bu".
       have Hu' : ty_vsize (uninit lm) u = syn_bsize 𝔅.
       { by rewrite (ty_vsize_uninit_of t) ty_vsize_sized ty_bsize_eq. }

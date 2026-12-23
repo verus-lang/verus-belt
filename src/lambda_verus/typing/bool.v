@@ -13,6 +13,7 @@ Section bool.
   Next Obligation. move=> *. trivial. Qed.
   Next Obligation. intros. done. Qed.
   Next Obligation. done. Qed.
+  Next Obligation. solve_pt_check_triv. Qed.
   
   Global Instance bool_copy: Copy bool_ty.
   Proof.

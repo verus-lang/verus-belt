@@ -147,7 +147,7 @@ Section place_sum.
     iIntros "!>" (off it z k [Hoff Hpos] Hz) "H". iMod lc_zero as "£0".
     iApply (wp_load_na_inb_guarded _ _ _ _ (VInt z) (bkfbytes bk l fbs) (gfbytes l fbs)
       (λ bs, decode_value (MInt it) bs = Some (VInt z)) 0 with "[$H $£0 $Gd]");
-      [done|intros ??; exact Hoff|done| | |].
+      [done|intros ??; exact Hoff|done| |solve_check_value_triv| |].
     { intros bs Hbs ->. apply decode_value_length in Hbs. simpl in Hbs. lia. }
     { iIntros "!> HP". iDestruct (gfbytes_read_wit with "HP") as "[HP #Hw]"; [done|done|].
       iDestruct (gfbytes_read_acc with "HP") as (bs) "(%Hbs & Hbs & Cl)"; [done|].

@@ -462,11 +462,11 @@ Section lty_mem.
 
   (** A pointer cell of metadata of the kind of [𝔄] (a fat pointer for a slice), at the static
       size of a box of [𝔄]. *)
-  Lemma ptr_vcell_mem_bytes_at_loc {𝔄} l l' pm :
-    pm_kind pm = syn_kind 𝔄 → ptr_vcell l l' pm -∗ mem_bytes l (syn_bsize (at_locₛ 𝔄)).
+  Lemma ptr_vcell_mem_bytes_box {𝔄} l l' pm :
+    pm_kind pm = syn_kind 𝔄 → ptr_vcell l l' pm -∗ mem_bytes l (syn_bsize (boxₛ 𝔄)).
   Proof.
     iIntros (Hk) "(%bs & Hbs & %Hbs & _)". iExists bs. iFrame. iPureIntro.
-    rewrite (ptr_vbytes_length _ _ _ Hbs) Hk. done.
+    rewrite (ptr_vbytes_length _ _ _ Hbs) Hk syn_bsize_box. done.
   Qed.
 
   (** A pointer cell of the metadata of a value of [𝔄] (a fat pointer for a slice), at the
@@ -477,7 +477,7 @@ Section lty_mem.
   Proof.
     iIntros "(%bs & Hbs & %Hbs & %Hal)". rewrite syn_align_uniq_bor. iSplit; [|done].
     iApply pad_cell_mem_cell. iExists bs. iFrame. iPureIntro.
-    rewrite (ptr_vbytes_length _ _ _ Hbs) syn_kind_pmeta. done.
+    rewrite (ptr_vbytes_length _ _ _ Hbs) syn_kind_pmeta syn_bsize_uniq_bor. done.
   Qed.
 
   (** A big separating conjunction indexed by the positions of a list only. *)
@@ -791,7 +791,7 @@ Section drop_boxes.
       ([ls_size_align_msize]), or from the vtable of a trait object ([wp_size_of_pm]). *)
   Definition size_expr (𝔄: syn_type) (e: expr) : expr :=
     if syn_sized 𝔄 then #(syn_bsize 𝔄)
-    else UnOp (SizeOfOp (lm_strategy (syn_meta 𝔄))) (Proj 1 (Load Na1Ord (ptr_mty (syn_kind 𝔄)) e)).
+    else UnOp (SizeOfOp (lm_strategy (syn_meta 𝔄))) (UnOp MetaOp (Load Na1Ord (ptr_mty (syn_kind 𝔄)) e)).
 
   Global Instance size_expr_closed 𝔄 e : Closed [] e → Closed [] (size_expr 𝔄 e).
   Proof. rewrite /size_expr. destruct (syn_sized 𝔄); apply _. Qed.
@@ -802,7 +802,7 @@ Section drop_boxes.
       vtable for a trait object ([wp_align_of_pm]). *)
   Definition align_expr (𝔄: syn_type) (e: expr) : expr :=
     if syn_sized 𝔄 then #(syn_align 𝔄)
-    else UnOp (AlignOfOp (lm_strategy (syn_meta 𝔄))) (Proj 1 (Load Na1Ord (ptr_mty (syn_kind 𝔄)) e)).
+    else UnOp (AlignOfOp (lm_strategy (syn_meta 𝔄))) (UnOp MetaOp (Load Na1Ord (ptr_mty (syn_kind 𝔄)) e)).
 
   Global Instance align_expr_closed 𝔄 e : Closed [] e → Closed [] (align_expr 𝔄 e).
   Proof. rewrite /align_expr. destruct (syn_sized 𝔄); apply _. Qed.
@@ -1183,7 +1183,7 @@ Section drop_boxes.
     iIntros (Hk) "WP (%bs & Hbs & %Hbs & %Hal)". rewrite /ptr_load_expr.
     iApply (wp_root_pm _ _ _ pm); [done|]. wp_bind e. iApply (wp_wand with "WP").
     iIntros (v) "[-> P]". rewrite /ptr_vbytes Hk in Hbs.
-    iApply (wp_load_na with "Hbs"); [by rewrite mty_align_ptr_mty|exact Hbs|].
+    iApply (wp_load_na with "Hbs"); [by rewrite mty_align_ptr_mty|exact Hbs|solve_check_value_triv|].
     iIntros "!> Hbs". iSplit; [done|]. iFrame "P". iExists bs. iFrame. iPureIntro.
     by rewrite /ptr_vbytes Hk.
   Qed.
@@ -1326,7 +1326,7 @@ Section drop_boxes.
       cbn [lty_omem_gen]. iDestruct "M" as (l' pm') "(Pt & %Hk' & M)".
       rewrite (_ : lty_msize (OwnPtrLty n lt) pm = syn_bsize (boxₛ 𝔄)); [|done].
       destruct (own_freeb n lt) eqn:Hfb; last first.
-      { iApply wp_value. iApply ("HΦ" with "R"). by iApply (ptr_vcell_mem_bytes_at_loc with "Pt"). }
+      { iApply wp_value. iApply ("HΦ" with "R"). by iApply (ptr_vcell_mem_bytes_box with "Pt"). }
       iDestruct "M" as (Hok) "[Fr M]". apply andb_true_iff in Hfb as [Hf' Hn].
       have Hev': ⊢ drop_ev E (ptr_load_expr 𝔄 e) (k + 1) l' (R ∗ ptr_vcell l l' pm').
       { iIntros (Ψ P) "[R Pt] P HΨ".
@@ -1357,7 +1357,7 @@ Section drop_boxes.
         iApply (wp_delete_bytes bs with "[Pt' Fr]");
           [done|by rewrite Hl -Hn|apply (lty_align_pow2 lt)|..].
         { iFrame "Pt'". rewrite Hl -Hn /lty_align. iDestruct "Fr" as "[$|%]"; by iRight. }
-        iIntros "!> _". iApply ("HΦ" with "R"). by iApply (ptr_vcell_mem_bytes_at_loc with "Pt").
+        iIntros "!> _". iApply ("HΦ" with "R"). by iApply (ptr_vcell_mem_bytes_box with "Pt").
       + (* an unsized pointee: the size from the metadata in the cell (and the vtable of a
            trait object, in the facts of the pointee) *)
         rewrite /lty_sized in Hs. destruct Hok as (Hr & [Hs'|(HK & Hpv & Hal' & Hv)] & _);
@@ -1401,7 +1401,7 @@ Section drop_boxes.
         iApply (wp_delete_bytes bs with "[Pt' Fr]");
           [done|by rewrite Hl|apply mty_align_pow2, lm_wf_vmty, syn_meta_wf|..].
         { iFrame "Pt'". rewrite Hl. iDestruct "Fr" as "[$|%]"; by iRight. }
-        iIntros "!> _". iApply ("HΦ" with "R"). by iApply (ptr_vcell_mem_bytes_at_loc with "Pt").
+        iIntros "!> _". iApply ("HΦ" with "R"). by iApply (ptr_vcell_mem_bytes_box with "Pt").
     - (* GStructLty *)
       apply andb_true_iff in Hf as [Hu Hf]. iDestruct "M" as "[M Pad]".
       have Hd := proj1 (lty_dclosed_struct Lay u lts) Hdc.
@@ -1490,12 +1490,12 @@ Section oplace.
   (** The size of the pointee of a fat pointer [e] (to a value of [𝔄]): MiniRust's [ComputeSize]
       of its layout at its metadata. *)
   Definition root_size_expr (𝔄: syn_type) (e: expr) : expr :=
-    UnOp (SizeOfOp (lm_strategy (syn_meta 𝔄))) (Proj 1 e).
+    UnOp (SizeOfOp (lm_strategy (syn_meta 𝔄))) (UnOp MetaOp e).
 
   (** The alignment of the pointee of a fat pointer [e] (to a value of [𝔄]): MiniRust's
       [ComputeAlign] of its layout at its metadata. *)
   Definition root_align_expr (𝔄: syn_type) (e: expr) : expr :=
-    UnOp (AlignOfOp (lm_strategy (syn_meta 𝔄))) (Proj 1 e).
+    UnOp (AlignOfOp (lm_strategy (syn_meta 𝔄))) (UnOp MetaOp e).
 
   (** Dropping an owned place of an unsized type (a slice place, a trait object, or a struct
       with an unsized tail), as [type_drop_oplace_instr]: the block of the root has the size and

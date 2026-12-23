@@ -23,7 +23,7 @@ Section place_forget.
   Local Definition Pt := struct_ty PL +[i32t; i32t].
   (* [B]: a [repr(C)] struct of a [Box<i32>] and an [i32]. *)
   Local Definition boxt := own_ty 4 i32t.
-  Local Definition BL := c_layout [MPtr; MInt i32].
+  Local Definition BL := c_layout [ptr_mty MKThin; MInt i32].
   Local Definition Bt := struct_ty BL +[boxt; i32t].
 
   Local Notation E := ([]: elctx).

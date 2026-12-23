@@ -162,7 +162,8 @@ Section drop_flag_rules.
     iApply (wp_cumulative_time_receipt_linear with "TIME ⧖"); [solve_ndisj|]. iIntros "⧗".
     iApply (wp_wand with "[L ⧗ Tp]").
     { iApply (wp_read_place E L f (PLocal 1 (PHole (𝔅:=boolₛ))) (OfTy bool_ty) bool_ty static
-        with "LFT LCNT TIME PROPH UNIQ E L ⧗ [Tp]"); [by constructor|solve_typing|done|].
+        with "LFT LCNT TIME PROPH UNIQ E L ⧗ [Tp]");
+        [by constructor|solve_typing|apply lctx_lft_alive_static|done|].
       by iFrame "∗#%". }
     iIntros (w) "(L & W & P)". iExists -[dflag_val (x₀, ζm); (x₀, ζm)]. iFrame "L I Obs W".
     iSplit; [|done]. rewrite tctx_elt_dflag. iFrame "Tok". iSplit; [|done].
@@ -219,7 +220,8 @@ Section drop_flag_rules.
     iApply (wp_cumulative_time_receipt_linear with "TIME ⧖"); [solve_ndisj|]. iIntros "⧗".
     iApply (wp_wand with "[L ⧗ Tp]").
     { iApply (wp_read_place E L f (PLocal 1 (PHole (𝔅:=boolₛ))) (OfTy bool_ty) bool_ty static
-        with "LFT LCNT TIME PROPH UNIQ E L ⧗ [Tp]"); [by constructor|solve_typing|done|].
+        with "LFT LCNT TIME PROPH UNIQ E L ⧗ [Tp]");
+        [by constructor|solve_typing|apply lctx_lft_alive_static|done|].
       by iFrame "∗#%". }
     iIntros (w) "(L & W & P)".
     iAssert (tctx_elt_interp tid (f ◁ₗown{1} OfTy bool_ty) (x₀, ζm)) with "[P]" as "Tp".

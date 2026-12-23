@@ -302,13 +302,14 @@ Proof.
   have Hlen' : length (fb_erase <$> fbs) = syn_bsize 𝔄 by rewrite length_fmap.
   destruct 𝔄;
     try (clear FIX; exact Hlen');
+    rewrite ?syn_pbytes_at_loc ?syn_pbytes_uniq_bor ?syn_pbytes_box ?syn_pbytes_uniq_drop;
     try (clear FIX; destruct Hr as (bs & -> & Hd); rewrite fb_erase_plain;
       exact (mty_pbytes_sound _ _ _ Hd));
     try (clear FIX; destruct Hr as (? & bs & -> & Hd); rewrite fb_erase_plain;
       exact (mty_pbytes_sound _ _ _ Hd));
     try (clear FIX; split; [exact Hlen'|done]).
-  - clear FIX. move: Hlen'. rewrite /syn_bsize /syn_pbytes /syn_mty /= -wf_lm_cell.
-    by destruct (proj1_sig _).
+  - clear FIX. move: Hlen'. rewrite /syn_bsize /syn_pbytes /syn_mty /= -(wf_lm_cell w).
+    destruct (proj1_sig _); simpl; rewrite ?mty_size_erase; try done.
   - clear FIX. move: Hlen'. rewrite /syn_bsize /syn_pbytes /syn_mty /= -wf_ulm_uninit.
     by destruct (proj1_sig _).
   - (* structs *)

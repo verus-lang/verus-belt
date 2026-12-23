@@ -235,11 +235,18 @@ Section traits.
       [Constant::VTablePointer]): a plain, [Copy] pointer value whose ownership is
       [vt_impl]. *)
   Program Definition vt_ptr_ty {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐)
-      : type (at_locₛ unitₛ) :=
-    {| pt_gho (x: ~~ (at_locₛ unitₛ)) tid := vt_impl Tr ty vw x.1 tid |}%I.
+      : type vt_ptrₛ :=
+    {| pt_gho (x: ~~ vt_ptrₛ) tid := vt_impl Tr ty vw x.1 tid |}%I.
   Next Obligation. done. Qed.
   Next Obligation. done. Qed.
   Next Obligation. done. Qed.
+  (* The vtable pointer points to the vtable it owns. *)
+  Next Obligation.
+    intros 𝔐 Tr ℭ ty vw [l []] tid σ fv v' Hfv Hag. iIntros "[(%ps & Hvt & _) _] σ".
+    destruct (syn_fval_agree_nocell _ _ _ Hfv Hag ltac:(done)) as (v & Hv & Hcv).
+    apply syn_val_vt_ptr in Hv as [-> _].
+    iDestruct (heap_vt_lookup with "σ Hvt") as %Hl. iPureIntro. apply Hcv. simpl. by rewrite Hl.
+  Qed.
 
   Global Instance vt_ptr_copy {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) vw : Copy (vt_ptr_ty Tr ty vw).
   Proof.
@@ -415,6 +422,7 @@ Section dyn_ty.
     destruct M as (_ & Hm & _). rewrite /dyn_mty in Hm.
     rewrite /syn_vt_own /= /vt_own /= Hm. iSplit; [|done]. iSplit; [iPureIntro; apply ty_mty_wf|by iExists ps].
   Qed.
+  Next Obligation. solve_ty_check_triv. Qed.
 
   Lemma dyn_wit_tid {𝔐} (Tr: trait_spec 𝔐) α mk x tid tid' P P' :
     (∀ ℭ (ty: type ℭ) xc, (mk_send mk → Send ty) → (mk_sync mk → Sync ty) →

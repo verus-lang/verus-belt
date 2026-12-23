@@ -132,6 +132,12 @@ Section S.
     iApply llftl_incl_trans; [done|]. iDestruct (Tn_ty_lft_const n 0) as "[_ $]".
   Qed.
   Next Obligation. move=> >. apply ty_gho_pers_vt. Qed.
+  Next Obligation.
+    move=> n E x d g tid G σ fv v ? Hfv Hag. iIntros "#LFT #Gκ G σ Own".
+    iApply (ty_check (Tn n) with "LFT [] G σ Own"); [done|done|done|].
+    iIntros (Hn). iApply (guards_transitive with "[]"); [by iApply "Gκ"|].
+    iDestruct (Tn_ty_lft_const n 0) as "[_ $]".
+  Qed.
 
   Program Definition fix_ty: type 𝔄 := {|
     ty_lfts := (Tn 0).(ty_lfts);  ty_E := (Tn 1).(ty_E);
@@ -200,6 +206,12 @@ Section S.
   Next Obligation.
     move=> *. apply @limit_preserving; [|move=> ?; by apply (ty_gho_pers_vt (Tn' _))].
     apply limit_preserving_entails; [done|]=> ??? Eq. f_equiv; apply Eq.
+  Qed.
+  Next Obligation.
+    move=> E x d g tid G σ fv v ???. apply @limit_preserving;
+      [|move=> ?; by apply (ty_check (Tn' _) E x d g tid G σ fv v)].
+    apply limit_preserving_entails; [done|]=> ??? Eq.
+    repeat (apply Eq || f_equiv).
   Qed.
 
   Lemma fix_ty_Tn'_dist n : fix_ty ≡{n}≡ Tn' (3 + n).

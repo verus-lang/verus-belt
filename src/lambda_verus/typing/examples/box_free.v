@@ -35,7 +35,7 @@ Section box_free.
 
   (** ** [s: Box<S2>] with [s.b] a slice place *)
   Local Definition Sl : syn_typel := [i32ₛ; boxₛ Sₛ].
-  Local Definition SL := c_layout [MInt i32; fat_mty].
+  Local Definition SL := c_layout [MInt i32; ptr_mty MKLen].
   Local Definition lt_s2 nb := StructLty SL +[OfTy i32t; OwnPtrLty nb (SliceLty i32t)].
 
   (** The resolution of the fields of [s]: the elements of [s.b]. *)
@@ -48,9 +48,9 @@ Section box_free.
   Lemma drop_s2_prog nb e :
     drop_boxes (lt_s2 nb) e =
       (#☠;; ((#☠;; delete [UnOp (SizeOfOp (LSSlice 4 4))
-                (Proj 1 (Load Na1Ord fat_mty (e +ₗ #(struct_off SL Sl 1))));
-              UnOp (AlignOfOp (LSSlice 4 4)) (Proj 1 (Load Na1Ord fat_mty (e +ₗ #(struct_off SL Sl 1))));
-              Proj 0 (Load Na1Ord fat_mty (e +ₗ #(struct_off SL Sl 1)))]);; #☠))%E.
+                (UnOp MetaOp (Load Na1Ord (ptr_mty MKLen) (e +ₗ #(struct_off SL Sl 1))));
+              UnOp (AlignOfOp (LSSlice 4 4)) (UnOp MetaOp (Load Na1Ord (ptr_mty MKLen) (e +ₗ #(struct_off SL Sl 1))));
+              UnOp ThinPtrOp (Load Na1Ord (ptr_mty MKLen) (e +ₗ #(struct_off SL Sl 1)))]);; #☠))%E.
   Proof. reflexivity. Qed.
 
   Lemma drop_s2 E L I p nb :
@@ -99,9 +99,9 @@ Section box_free.
      folded leaves), the block of [s.b] is freed at the size of its value, then [s]. *)
   Notation s5_drop s i :=
     ((#☠;; (((#☠;; ((#☠;; #☠);; #☠));;
-        delete [UnOp (SizeOfOp (LSSlice PTR_SIZE PTR_ALIGN)) (Proj 1 (Load Na1Ord fat_mty (s5_b s)));
-          UnOp (AlignOfOp (LSSlice PTR_SIZE PTR_ALIGN)) (Proj 1 (Load Na1Ord fat_mty (s5_b s)));
-          Proj 0 (Load Na1Ord fat_mty (s5_b s))]);; #☠));;
+        delete [UnOp (SizeOfOp (LSSlice PTR_SIZE PTR_ALIGN)) (UnOp MetaOp (Load Na1Ord (ptr_mty MKLen) (s5_b s)));
+          UnOp (AlignOfOp (LSSlice PTR_SIZE PTR_ALIGN)) (UnOp MetaOp (Load Na1Ord (ptr_mty MKLen) (s5_b s)));
+          UnOp ThinPtrOp (Load Na1Ord (ptr_mty MKLen) (s5_b s))]);; #☠));;
       delete [ #(Z.of_nat (syn_bsize (structₛ SL Sl5))); #(Z.of_nat (syn_align (structₛ SL Sl5))); s])%E.
 
   Lemma K5e_vexpr n0 nb nm (vs vi: val) :
@@ -124,7 +124,7 @@ Section box_free.
   *)
   Definition take_elem : expr := (
     (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* the element i of s.b *)
-    let: "t" := !ᵐ{MPtr} (pe_addr (s5_elem "s" "i")) in          (* move s.b[i] out *)
+    let: "t" := !ᵐ{syn_mty Biₛ} (pe_addr (s5_elem "s" "i")) in          (* move s.b[i] out *)
     s5_drop "s" "i";;                                            (* drop s *)
     jump: "return" ["t"])%E.
 
@@ -240,8 +240,8 @@ Section box_free.
     (drop_boxes (lt_mv nm) (shr_root_expr (sliceₛ Biₛ) e);;
       delete [root_size_expr (sliceₛ Biₛ) e; root_align_expr (sliceₛ Biₛ) e; shr_root_expr (sliceₛ Biₛ) e])%E =
     ((#☠;; ((#☠;; #☠);; #☠));;
-      delete [UnOp (SizeOfOp (LSSlice PTR_SIZE PTR_ALIGN)) (Proj 1 e);
-        UnOp (AlignOfOp (LSSlice PTR_SIZE PTR_ALIGN)) (Proj 1 e); Proj 0 e])%E.
+      delete [UnOp (SizeOfOp (LSSlice PTR_SIZE PTR_ALIGN)) (UnOp MetaOp e);
+        UnOp (AlignOfOp (LSSlice PTR_SIZE PTR_ALIGN)) (UnOp MetaOp e); UnOp ThinPtrOp e])%E.
   Proof. reflexivity. Qed.
 
   Lemma drop_moved_root E L I p n nm :

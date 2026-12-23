@@ -112,7 +112,7 @@ Section pcell_compound.
       { apply (type_pcell_borrow_instr α i32t vpc vpt). solve_typing. }
       { solve_typing. } { reflexivity. }
       iIntros (vi). pe_simpl_subst.
-      tylet (apply (type_load_shr_ty_copy_instr α i32t); [apply _|solve_typing]).
+      tylet (apply (type_load_shr_ty_copy_instr α i32t); [apply _|solve_typing|solve_typing]).
       iIntros (vx). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { apply tctx_incl_resolve_head. }
       (* end α: the pair is given back *)

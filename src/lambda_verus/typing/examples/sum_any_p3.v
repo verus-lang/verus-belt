@@ -34,8 +34,8 @@ Section sum_any_joins.
   Notation i32t := (int_ty i32).
   Local Definition boxt := box_ty i32t.
   (* [(i32, Box<i32>)] and [(Box<i32>, i32)]. *)
-  Local Definition TL := c_layout [MInt i32; MPtr].
-  Local Definition UL := c_layout [MPtr; MInt i32].
+  Local Definition TL := c_layout [MInt i32; ptr_mty MKThin].
+  Local Definition UL := c_layout [ptr_mty MKThin; MInt i32].
   Local Definition t0ₛ := (structₛ TL [intₛ i32; boxₛ (intₛ i32)])%ST.
   Local Definition t1ₛ := (structₛ UL [boxₛ (intₛ i32); intₛ i32])%ST.
   Local Definition t0 := struct_ty TL +[i32t; boxt].

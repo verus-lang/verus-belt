@@ -53,7 +53,7 @@ Section discr_frozen.
   Definition get_or_zero2_pb : expr := (
     ReBor;;                                                    (* unfold *b *)
     case: (GetDiscr (syn_mty opt2_i32ₛ)
-      (pe_addr ((PEVal (Load Na1Ord MPtr (pe_addr (PEAt "b")))) .*{opt2_i32ₛ}))) of
+      (pe_addr ((PEVal (Load Na1Ord (ptr_mty MKThin) (pe_addr (PEAt "b")))) .*{opt2_i32ₛ}))) of
     [ (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "b"]);;       (* None: drop b *)
       let: "z" := MLit (VInt 0) in
       jump: "return" ["z"];

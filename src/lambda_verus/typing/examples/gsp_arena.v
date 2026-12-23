@@ -126,11 +126,13 @@ Section gsp_arena.
   Next Obligation. done. Qed.
   Next Obligation. done. Qed.
   Next Obligation. done. Qed.
+  Next Obligation. solve_gt_check_triv. Qed.
 
   Program Definition gar : ghost_type ARₛ := {| gt_gho _ _ := True%I |}.
   Next Obligation. apply arena_const. Qed.
   Next Obligation. by intros [[]|[[[?|]|] [[?|]|]]]. Qed.
   Next Obligation. done. Qed.
+  Next Obligation. solve_gt_check_triv. Qed.
 
   Local Notation gst := (gsp_sty gint).
   Local Notation trk := (tracked_ty gint).

@@ -133,7 +133,7 @@ Section polonius.
       apply (uniq_prvar_app_irrel (𝔄:=i32ₛ) x 0%Z ξ π).
   Qed.
 
-  Local Definition RL := tagged_layout [zst_mty; MPtr].
+  Local Definition RL := tagged_layout [zst_mty; ptr_mty MKThin].
   Local Definition opt_ref α := (enum_ty RL +[(); &uniq{α} i32t])%T.
   Local Definition opt_refl : syn_typel := [unitₛ; uniq_borₛ i32ₛ].
   Local Definition opt_refₛ := (enumₛ RL opt_refl)%ST.
@@ -162,7 +162,7 @@ Section polonius.
       let: "zero" := MLit (VInt 0) in
       pe_addr ((PEVal "x") .*{i32ₛ}) <-{MInt i32} "zero";; (* *x = 0 *)
       jump: "return" ["x"];
-      let: "v" := !ᵐ{MPtr} (pe_addr ((PEAt "t") .as[1] .[enum_off RL opt_refl 1])) in (* Some(v) *)
+      let: "v" := !ᵐ{syn_mty (uniq_borₛ i32ₛ)} (pe_addr ((PEAt "t") .as[1] .[enum_off RL opt_refl 1])) in (* Some(v) *)
       Seq Skip Skip;;                               (* t forgotten *)
       jump: "return" ["v"]                          (* 'b eternal, x given up *)
     ])%E.

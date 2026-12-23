@@ -25,7 +25,7 @@ Section get_some_first.
   Local Definition OL := tagged_layout [zst_mty; syn_mty Sₛ].
   Local Definition opt_pair := (enum_ty OL +[(); St])%T.
   Local Definition opt_pairₛ := (enumₛ OL Ol)%ST.
-  Local Definition RL := tagged_layout [zst_mty; MPtr].
+  Local Definition RL := tagged_layout [zst_mty; ptr_mty MKThin].
   Local Definition opt_ref α := (enum_ty RL +[(); &uniq{α} i32t])%T.
   Local Definition opt_refₛ := (enumₛ RL [unitₛ; uniq_borₛ (intₛ i32)])%ST.
 

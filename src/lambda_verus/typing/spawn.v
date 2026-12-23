@@ -46,6 +46,8 @@ Section spawn.
   Next Obligation. intros. iIntros "H". iExact "H". Qed.
   Next Obligation. by iIntros. Qed.
   Next Obligation. solve_vt_nil. Qed.
+  Next Obligation.
+    intros. iIntros "_ _ $ $ $ !>". iApply laterN_except_0_pure_intro. rewrite /syn_mty /= ?/ptr_mty. by destruct v. Qed.
 
   Global Instance join_handle_ne {𝔄 ℭ} spec : NonExpansive (@join_handle 𝔄 ℭ spec).
   Proof. rewrite /join_handle /join_future. solve_ne_type. Qed.

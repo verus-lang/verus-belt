@@ -1502,11 +1502,11 @@ Section bown_pins.
     - (* UniqLty *)
       destruct r as [lr|[[l' r'] ξi]]; [by iDestruct "H" as "[]"|].
       iDestruct "H" as (tπ') "(B & _)". iDestruct (ptr_bcell_len with "B") as %Hl.
-      iPureIntro. intros π. split; [|done]. intros _. by rewrite Hl.
+      iPureIntro. intros π. split; [|done]. intros _. by rewrite Hl syn_bsize_uniq_bor.
     - (* OwnPtrLty: the pointer (the pointee has its own byte state) *)
       destruct r as [lr|[[l' bs0] r']]; [by iDestruct "H" as "[]"|].
       iDestruct "H" as (tπ') "(B & _)". iDestruct (ptr_bcell_len with "B") as %Hl.
-      iPureIntro. intros π. split; [intros _; by rewrite Hl|done].
+      iPureIntro. intros π. split; [intros _; by rewrite Hl syn_bsize_box|done].
     - (* GStructLty *)
       destruct r as [lr|rs]; [by iDestruct "H" as "[]"|].
       iDestruct "H" as (tπs bs Htπ) "[F P]".
@@ -1552,7 +1552,7 @@ Section bown_pins.
     - (* ResUniqLty *)
       destruct r as [lr|[[l' r'] ξi]]; [by iDestruct "H" as "[]"|].
       iDestruct "H" as "(B & _)". iDestruct (ptr_bcell_len with "B") as %Hl.
-      iPureIntro. intros π. split; [|done]. intros _. by rewrite Hl.
+      iPureIntro. intros π. split; [|done]. intros _. by rewrite Hl syn_bsize_uniq_bor.
     - (* Moved *)
       destruct Hr as [x ->]. iDestruct "H" as (bs fbs Hb Hw) "_".
       iPureIntro. intros π. rewrite Hb. split; [|apply prfn_bpins_t_in].
@@ -1789,11 +1789,11 @@ Section bown_len.
       destruct r as [lr|[[l' r'] ξi]]; [by destruct c; iDestruct "H" as "[]"|].
       iAssert (ptr_bcellb bk l l' (prfn_pmeta r') tπ)%I with "[H]" as "B".
       { destruct c; by iDestruct "H" as (tπ') "(B & _)". }
-      iDestruct (ptr_bcell_len with "B") as %Hl. iPureIntro. intros π. by rewrite Hl.
+      iDestruct (ptr_bcell_len with "B") as %Hl. iPureIntro. intros π. by rewrite Hl syn_vbsize_sized // syn_bsize_uniq_bor.
     - (* OwnPtrLty *)
       destruct r as [lr|[[l' bs0] r']]; [by iDestruct "H" as "[]"|].
       iDestruct "H" as (tπ') "(B & _)". iDestruct (ptr_bcell_len with "B") as %Hl.
-      iPureIntro. intros π. by rewrite Hl.
+      iPureIntro. intros π. by rewrite Hl syn_vbsize_sized // syn_bsize_box.
     - (* GStructLty: the padding has the size of the value *)
       destruct r as [lr|rs]; [by iDestruct "H" as "[]"|].
       iDestruct "H" as (tπs bs Htπ) "[_ P]". iDestruct (struct_vpad_atb_ok with "P") as %[Hbs _].
@@ -1831,7 +1831,7 @@ Section bown_len.
     - (* ResUniqLty *)
       destruct r as [lr|[[l' r'] ξi]]; [by iDestruct "H" as "[]"|].
       iDestruct "H" as "(B & _)". iDestruct (ptr_bcell_len with "B") as %Hl.
-      iPureIntro. intros π. by rewrite Hl.
+      iPureIntro. intros π. by rewrite Hl syn_vbsize_sized // syn_bsize_uniq_bor.
     - (* Moved *)
       destruct r as [lr|]; [|done]. iDestruct "H" as (bs fbs Hb Hw) "(_ & _ & %Hs & _)".
       iPureIntro. intros π. rewrite Hb /= prfn_wit_inl syn_vbsize_sized //.

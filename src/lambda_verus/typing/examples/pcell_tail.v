@@ -64,7 +64,7 @@ Section pcell_tail_example.
   ```
   *)
   Definition roundtrip : expr := (
-    let: "s" := MkTuple ["b"; MLit (VInt 3)] in                (* b as Box<S> *)
+    let: "s" := BinOp (ConstructWideOp (syn_ptr_type (boxₛ Sₛ))) "b" (MLit (VInt 3)) in  (* b as Box<S> *)
     let: "perm" := PCellNew ["s"] in                             (* "s" is now the cell *)
     let: "t" := PCellIntoInner ["s"; "perm"] in
     jump: "return" ["t"])%E.
@@ -139,7 +139,7 @@ Section pcell_tail_example.
       { solve_typing. } { reflexivity. }
       iIntros (ph). pe_simpl_subst.
       (* s.head *)
-      tylet (apply (type_load_shr_ty_copy_instr α i32t); [apply _|solve_typing]).
+      tylet (apply (type_load_shr_ty_copy_instr α i32t); [apply _|solve_typing|solve_typing]).
       iIntros (h). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _]). apply tctx_drop_vplace_shr. }

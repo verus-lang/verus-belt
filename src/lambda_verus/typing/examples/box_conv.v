@@ -297,7 +297,7 @@ Section box_conv.
 
       The box [s.b] is a field of the referent ([Owned] mode below the borrow). *)
   Local Definition Sl : syn_typel := [i32ₛ; boxₛ Sₛ].
-  Local Definition SL := c_layout [MInt i32; fat_mty].
+  Local Definition SL := c_layout [MInt i32; ptr_mty MKLen].
   Local Definition S2 (nb: nat) := struct_ty SL +[i32t; own_ty nb (slice_ty i32t)].
 
   Notation Kb κ := (PUniq κ (PField SL +[OfTy i32t] PHole +[])).
@@ -447,8 +447,8 @@ Section box_conv.
   *)
   Definition swap_elem : expr := (
     (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* the element i of s.b *)
-    let: "t" := !ᵐ{MPtr} (pe_addr (s5_elem "s" "i")) in          (* move s.b[i] out *)
-    pe_addr (s5_elem "s" "i") <-{MPtr} "w";;                     (* s.b[i] = w *)
+    let: "t" := !ᵐ{syn_mty Biₛ} (pe_addr (s5_elem "s" "i")) in          (* move s.b[i] out *)
+    pe_addr (s5_elem "s" "i") <-{syn_mty Biₛ} "w";;                     (* s.b[i] = w *)
     (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* fold the slice place *)
     jump: "return" ["s"; "t"])%E.
 

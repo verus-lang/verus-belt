@@ -671,12 +671,12 @@ Section peek.
     - (* UniqLty *)
       cbn [ltype_obownb]. destruct r as [?|[[l' r'] ξi]]; [done|].
       iDestruct "H" as (tπ') "(C & H)". iModIntro.
-      iApply (ptr_xrd iv (uniq_borₛ 𝔄)); [done|intros bs Hpv; by apply (pb_reads_ok_ptr l' (prfn_wit r'))|].
+      iApply (ptr_xrd iv (uniq_borₛ 𝔄)); [by rewrite syn_bsize_uniq_bor|intros bs Hpv; by apply (pb_reads_ok_ptr l' (prfn_wit r'))|].
       iFrame "C". iIntros (bk') "C". iExists tπ'. iFrame.
     - (* OwnPtrLty *)
       cbn [ltype_obownb]. destruct r as [?|[[l' bs] r']]; [done|].
       iDestruct "H" as (tπ') "(C & H)". iModIntro.
-      iApply (ptr_xrd iv (boxₛ 𝔄)); [done|intros bs' Hpv; by apply (pb_reads_ok_ptr l' (prfn_wit r'))|].
+      iApply (ptr_xrd iv (boxₛ 𝔄)); [by rewrite syn_bsize_box|intros bs' Hpv; by apply (pb_reads_ok_ptr l' (prfn_wit r'))|].
       iFrame "C". iIntros (bk') "C". iExists tπ'. iFrame.
     - (* GStructLty *)
       apply lty_forget_struct in Hf as [-> Hf]. cbn [ltype_obownb].
@@ -714,7 +714,7 @@ Section peek.
     - (* ResUniqLty *)
       cbn [ltype_obownb]. rewrite /res_bnodeb. destruct r as [?|[[l' r'] ξi]]; [done|].
       iDestruct "H" as "(C & H)". iModIntro.
-      iApply (ptr_xrd iv (uniq_borₛ 𝔄)); [done|intros bs Hpv; by apply (pb_reads_ok_ptr l' (prfn_wit r'))|].
+      iApply (ptr_xrd iv (uniq_borₛ 𝔄)); [by rewrite syn_bsize_uniq_bor|intros bs Hpv; by apply (pb_reads_ok_ptr l' (prfn_wit r'))|].
       iFrame "C". iIntros (bk') "C". iFrame.
     - (* Moved *)
       cbn [ltype_obownb]. iModIntro. by iApply moved_xrd.
@@ -818,7 +818,7 @@ Section discr.
     iDestruct (enum_wit_read with "Wt") as "#Hw"; [done|done|done|done|].
     iApply (wp_load_na_inb_guarded _ _ _ _ (VInt z) G (l ↦b b1 ∗ l2 ↦b b2)
       (λ bs, decode_value (MInt it) bs = Some (VInt z)) 0 with "[$G $£0 $Gd]");
-      [done|intros ??; exact Hao|done| | |].
+      [done|intros ??; exact Hao|done| |solve_check_value_triv| |].
     { intros bs Hbs ->. apply decode_value_length in Hbs. simpl in Hbs. lia. }
     { iIntros "!> [H1 H2]". destruct Hlg as [Hle|Hge].
       - iAssert (gfbytes l (inr <$> b1)) with "[H1]" as "H1"; [by rewrite gfbytes_bytes|].

@@ -118,11 +118,13 @@ Section sp_mutex.
   Next Obligation. done. Qed.
   Next Obligation. done. Qed.
   Next Obligation. done. Qed.
+  Next Obligation. solve_gt_check_triv. Qed.
 
   Program Definition gmx : ghost_type MXₛ := {| gt_gho _ _ := True%I |}.
   Next Obligation. apply mutex_const. Qed.
   Next Obligation. by intros [[]|[[[?|]|] [[?|]|]]]. Qed.
   Next Obligation. done. Qed.
+  Next Obligation. solve_gt_check_triv. Qed.
 
   Local Notation srt := (storage_resource_ty mutex_const gint).
   Local Notation trk := (tracked_ty gint).

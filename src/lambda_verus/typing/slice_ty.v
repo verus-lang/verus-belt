@@ -238,6 +238,10 @@ Section slice.
     by iApply (big_sepL_share_res with "LFT Incl Gκ G R").
   Qed.
   Next Obligation. solve_vt_nil. Qed.
+  Next Obligation.
+    intros. iIntros "_ _ $ $ $ !>". iApply laterN_except_0_pure_intro.
+    rewrite /syn_mty /=. destruct (syn_meta _); by destruct v.
+  Qed.
 
   Global Instance slice_ty_ne {𝔄} : NonExpansive (@slice_ty 𝔄).
   Proof. solve_ne_type. Qed.

@@ -71,6 +71,12 @@ Section shr_ty.
     iIntros (?) "G". by iApply (vbytes_grd_later_mono with "G").
   Qed.
 
+  (** The pointer type of [at_locₛ 𝔄] is a shared reference, or a pointer type that is not
+      checked. *)
+  Lemma at_loc_pt_cases 𝔄 pi :
+    at_loc_pt 𝔄 pi = PTRef Immutable pi ∨ ∀ σ l m, check_ptr σ (at_loc_pt 𝔄 pi) l m.
+  Proof. destruct 𝔄; first [by left|by right]. Qed.
+
   Program Definition shr_ty {𝔄} (κ: lft) (ty: type 𝔄) : type (at_locₛ 𝔄) :=
     @ty_of_st _ _ ((at_locₛ 𝔄)) ({|
     st_lfts := κ :: ty.(ty_lfts);
@@ -108,6 +114,48 @@ Section shr_ty.
     iNext. iIntros "#Rκ _". iApply proph_grd_mono; [|by iApply "GP"]. lia.
   Qed.
   Next Obligation. solve_vt_nil. Qed.
+  (* The check of the pointer: for a [Freeze] referent, the guard of its bytes is opened
+     twice simultaneously (closed at once, without laters), and its bytes are live under the
+     [g+1] laters of the guard. *)
+  Next Obligation.
+    intros 𝔄 κ ty E [l x] [|d] g tid G σ fv v' ? Hfv Hag; iIntros "#LFT #Gκ G σ #Own";
+      [by iDestruct "Own" as "[]"|].
+    destruct (syn_fval_agree_nocell _ _ _ Hfv Hag ltac:(done)) as (v & Hv & Hcv).
+    iApply (fupd_mono _ _ ((▷^(S g) ◇ ⌜check_value σ (syn_mty (at_locₛ 𝔄)) v⌝) ∗ G ∗ heap_ctx σ)%I).
+    { iIntros "(H & $ & $)". iApply (laterN_except_0_pure_mono with "H"). apply Hcv. }
+    iDestruct "Own" as "(%Hvv & Vp & Pt & _)".
+    apply syn_val_at_loc_gen in Hv as (-> & _ & _). cbn [fst snd] in *.
+    change (syn_mty (at_locₛ 𝔄)) with (MPtr (at_loc_pt 𝔄 (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄)))).
+    rewrite check_value_ptr_value.
+    destruct (at_loc_pt_cases 𝔄 (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄)))
+      as [Hpt|Htr]; [|iFrame; iApply laterN_except_0_pure_intro; apply Htr]. rewrite Hpt /=.
+    iAssert (|={E}=> (▷^(S g) ◇ ⌜syn_freeze 𝔄 = true →
+      ∀ i : Z, (0 ≤ i < Z.of_nat (ty_vsize ty x))%Z → loc_alive σ (l +ₗ i)⌝) ∗ G ∗ heap_ctx σ)%I
+      with "[G σ]" as ">(#Ha & G & σ)".
+    { destruct (syn_freeze 𝔄) eqn:Hf; [|iFrame; by iApply laterN_except_0_pure_intro].
+      iDestruct "Pt" as "[_ [%fbs Pt]]".
+      iDestruct ("Gκ" with "[%]") as "Gκ0"; [simpl; lia|].
+      iDestruct (guards_transitive with "Gκ0 []") as "Gκ'"; [iApply llftl_intersect_incl_l|].
+      iDestruct (guards_transitive_right with "Gκ' Pt") as "GP".
+      iMod (lguards_open_two_simultaneously with "GP GP G") as (T) "(T & Op & _ & Close)";
+        [solve_ndisj|].
+      iAssert (▷^(S g) ◇ ⌜true = true →
+        ∀ i : Z, (0 ≤ i < Z.of_nat (ty_vsize ty x))%Z → loc_alive σ (l +ₗ i)⌝)%I
+        with "[T Op σ]" as "#Ha".
+      { iDestruct ("Op" with "T") as "Op".
+        iNext. iNext. iMod "Op" as "[Frz _]".
+        iDestruct (vbytes_frz_alive with "σ Frz") as %Ha; [by rewrite Hf|].
+        iModIntro. by iIntros "!%". }
+      iMod ("Close" with "T") as "$". by iFrame "Ha σ". }
+    iAssert ⌜(syn_freeze 𝔄 = true →
+      ∀ i : Z, (0 ≤ i < Z.of_nat (ty_vsize ty x))%Z → loc_alive σ (l +ₗ i)) →
+      check_safe_ptr σ (syn_freeze 𝔄) (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄))
+        l (pm_mval (syn_pmeta x))⌝%I as %Himp.
+    { rewrite bi.pure_impl_forall. iIntros (Hl).
+      by iApply (check_safe_ptr_intro ty σ (syn_freeze 𝔄) with "σ Vp"). }
+    iModIntro. iFrame "G σ". iApply (laterN_except_0_pure_mono with "Ha").
+    intros Hl. by apply Himp.
+  Qed.
 
   Global Instance shr_ty_ne {𝔄} κ : NonExpansive (@shr_ty 𝔄 κ).
   Proof.
@@ -158,32 +206,33 @@ Section shr_ty_rules.
 
   (** Loading the referent, given a guard [G] of [@[κ]]: a typed [Load] of [ty_mty ty]
       returns the value of the referent. *)
-  Lemma wp_shr_ty_load {𝔄} κ (ty: type 𝔄) l x v d g tid G E :
+  Lemma wp_shr_ty_load {𝔄} κ (ty: type 𝔄) l x v d g tid G E Q :
     ↑naN ⊆ E → ty.(ty_val) x = Some v →
     {{{ (&shr{κ} ty).(ty_gho_own) (l, x) (S d) g tid ∗ (G &&{↑NllftG}&&> @[κ]) ∗ G ∗
-        £(2*(g+1)) }}}
+        £(2*(g+1)) ∗ check_upd E (ty_mty ty) v True Q }}}
       Load Na1Ord (ty_mty ty) #l @ E
-    {{{ RET MLitV v; G }}}.
+    {{{ RET MLitV v; G ∗ Q }}}.
   Proof.
-    iIntros (? Hv Φ) "(Own & #Gκ & G & £) HΦ". rewrite /= /by_succ.
+    iIntros (? Hv Φ) "(Own & #Gκ & G & £ & Chk) HΦ". rewrite /= /by_succ.
     have ? : Sized 𝔄 by apply (syn_val_sized x v); rewrite (ty_val_eq ty).
     iDestruct "Own" as "(_ & _ & #Pt & _)". rewrite shr_ty_own_sized.
     iDestruct (bytes_grd_view with "Pt") as (bs) "#Pt'"; [done|].
-    iApply (wp_load_na_guarded_gen _ _ _ v G (l ↦b bs ∗ ⌜ty_bytes ty x bs ∧ loc_aligned l (ty_align ty)⌝)
-      (λ bs, ty_bytes ty x bs ∧ loc_aligned l (ty_align ty)) (g+1)
-      with "[$G $£]"); [done|by intros ? [_ ?]|intros ? [??]; by eapply ty_bytes_decode| |done].
+    iApply (wp_load_na_guarded_gen_chk _ _ _ v G (l ↦b bs ∗ ⌜ty_bytes ty x bs ∧ loc_aligned l (ty_align ty)⌝)
+      (λ bs, ty_bytes ty x bs ∧ loc_aligned l (ty_align ty)) (g+1) Q
+      with "[$G $£ $Chk]"); [done|by intros ? [_ ?]|intros ? [??]; by eapply ty_bytes_decode| |done].
     iSplit; [iApply (guards_transitive_additive with "Gκ Pt'")|].
     iIntros "!> [Hbs %Hb]". iExists bs. iFrame "Hbs". iSplit; [done|]. by iIntros "$".
   Qed.
   (** Reading the referent of a [Copy] type through a shared reference: a guarded typed
       [Load]. *)
   Lemma type_load_shr_ty_copy_instr {𝔄} κ (ty: type 𝔄) p E L I :
-    Copy ty → lctx_lft_alive E L κ →
+    Copy ty → lctx_lft_alive E L κ → lctx_lft_alive E L (ty_lft ty) →
     typed_instr E L I +[p ◁ᵥ &shr{κ} ty] (Load Na1Ord (ty_mty ty) p)
       (λ v, +[p ◁ᵥ &shr{κ} ty; v ◁ᵥ ty]) (λ post '-[a], post -[a; a.2]).
   Proof.
     intros Hcopy0. assert (NoCell 𝔄) by exact (copy_nocell ty). revert Hcopy0.
-    iIntros (? Alv tid post mask iκs [[l x] []]) "#LFT #LCNT #TIME _ _ #E L $ [p _] Obs".
+    iIntros (? Alv Alvty tid post mask iκs [[l x] []]) "#LFT #LCNT #TIME _ _ #E L $ [p _] Obs".
+    iDestruct (Alvty with "LCNT L E") as "#Alvty".
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ #Own".
     inv_ptr_val Hw. cbn [of_val].
     destruct d as [|d]; [done|]. rewrite /= /by_succ.
@@ -193,8 +242,8 @@ Section shr_ty_rules.
     iMod (llctx_interp_make_guarded_lft with "Alv L") as (γ)
       "(H1 & H2 & #Gh & #Gκ & #Back)"; [solve_ndisj|].
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [done|]. iIntros "£ _".
-    iDestruct (lc_weaken ((S d + 1) + 2 * (S d + 1)) with "£") as "[£1 £2]";
-      [rewrite /advance_credits; lia|].
+    iDestruct (lc_weaken ((S d + 1) + 2 * (S d + 1) + S (S d)) with "£") as "[[£1 £2] £c]";
+      [rewrite /advance_credits; nia|].
     iDestruct (guards_transitive_right with "Gκ GOwn") as "GO".
     iAssert (|={⊤ ∖ ↑advN}=> fractional.half γ ∗ ty.(ty_gho_own) x d (S d) tid)%I
       with "[H1 £1]" as ">[H1 #Gho]".
@@ -210,10 +259,13 @@ Section shr_ty_rules.
       iMod (lc_fupd_elim_laterN with "£2 Open") as ">[Bytes _]".
       iDestruct (bytes_frz_own with "Bytes") as "Bytes".
       iDestruct (bytes_own_val with "Bytes") as %[? ?]. congruence. }
+    iDestruct (ty_check_upd_val ty (⊤ ∖ ↑advN) x d (S d) tid (fractional.half γ) v
+      with "LFT [] H2 £c Gho") as "Chk"; [solve_ndisj|done| |].
+    { iIntros (_). iApply (guards_transitive with "Gh Alvty"). }
     iApply wp_fupd. iApply (wp_shr_ty_load κ ty l x v d (S d) tid (fractional.half γ)
-      with "[$H1 $£2]"); [solve_ndisj|done| |].
+      with "[$H1 $£2 $Chk]"); [solve_ndisj|done| |].
     { iFrame "Gκ". rewrite /= /by_succ shr_ty_own_sized. iFrame "Vp Pt Shr". done. }
-    iIntros "!> H1". iMod (fupd_mask_mono with "(Back H1 H2)") as "$"; [solve_ndisj|].
+    iIntros "!> [H1 [H2 _]]". iMod (fupd_mask_mono with "(Back H1 H2)") as "$"; [solve_ndisj|].
     iModIntro. iExists -[(l, x); x]. iFrame "Obs".
     iDestruct (ty_gho_own_depth_mono _ d (S d) (S d) (S d) with "Gho") as "[#Gho' _]"; [lia..|].
     iSplitR; [|iSplit; [|done]].

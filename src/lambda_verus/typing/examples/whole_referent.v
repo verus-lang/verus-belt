@@ -210,7 +210,7 @@ Section whole_referent.
   Qed.
 
   (* A struct [(&mut i32, i32)]. *)
-  Local Definition FL := c_layout [MPtr; MInt i32].
+  Local Definition FL := c_layout [ptr_mty MKThin; MInt i32].
   Local Definition Fₛ := (structₛ FL [uniq_borₛ i32ₛ; i32ₛ])%ST.
   Local Definition Ft β := struct_ty FL +[(&uniq{β} i32t)%T; i32t].
   Local Notation KF α := (PUniq α (PField FL +[] (PHole (𝔅:=uniq_borₛ i32ₛ)) +[OfTy i32t])).

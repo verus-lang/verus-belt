@@ -23,8 +23,9 @@ Definition finish (m : mty) : val :=
 Definition join (m : mty) : val :=
   rec: "join" ["c"] :=
     if: Load ScOrd MBool "c" then
-      (* The thread finished, we can non-atomically load the result. *)
-      let: "v" := Load Na1Ord m ("c" +ₗ #(Z.of_nat (mty_align m))) in
+      (* The thread finished, we can non-atomically load the result (at the erased type:
+         its validity is that of the stored value, which this library does not track). *)
+      let: "v" := Load Na1Ord (mty_erase m) ("c" +ₗ #(Z.of_nat (mty_align m))) in
       Free #(Z.of_nat (mty_align m + mty_size m)) #(Z.of_nat (mty_align m)) "c";;
       "v"
     else
@@ -142,7 +143,8 @@ Proof using HN.
   { iExFalso. iCombine "Hj" "Hj'" as "Hj". iDestruct (own_valid with "Hj") as "%".
     auto. }
   iDestruct "Hinv" as (b) "[>Hc Ho]".
-  iApply (wp_load_sc with "Hc"); [apply loc_aligned_1|apply flag_bytes_decode|]. iIntros "!> Hc".
+  iApply (wp_load_sc with "Hc"); [apply loc_aligned_1|apply flag_bytes_decode|solve_check_value_triv|].
+  iIntros "!> Hc".
   destruct b; last first.
   { iMod ("Hclose" with "[Hc]").
     - iNext. iRight. iExists _. iFrame.
@@ -152,8 +154,9 @@ Proof using HN.
   { iNext. iLeft. iFrame. }
   iModIntro. wp_if. wp_op.
   wp_bind (Load _ _ _).
-  iApply (wp_load_na with "Hd"); [|by apply decode_encode_value|].
-  { apply loc_aligned_shift; [done|apply Z.divide_refl]. }
+  iApply (wp_load_na with "Hd");
+    [|by rewrite decode_value_erase; apply decode_encode_value|solve_check_value_triv|].
+  { rewrite mty_align_erase. apply loc_aligned_shift; [done|apply Z.divide_refl]. }
   iIntros "!> Hd". wp_let.
   have Ha := mty_align_pos m Hm.
   iAssert (c ↦b ((flag_bytes true ++ replicate (mty_align m - 1) Uninit) ++ encode_value m v))%I
