@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Generate the VerusBelt "public interface" report (design_docs/interface.md and .html).
 
-The report is a curated summary: the manifest (tools/interface/manifest.txt) lists the
-sections and the Coq names to show, each with an optional one-line description. For every
+The report is a curated summary built from two files, read together:
+tools/interface/setup.txt (the `!` directives: the Coq modules to load and the theorems whose
+axioms are checked) and tools/interface/manifest.txt (the sections and the Coq names to show,
+each with an optional one-line description). For every
 name, Coq (one `coqtop` batch against the already built .vo files) gives its location and,
 with --coq, its statement; by default statements are quoted from the sources (see Modes).
 
@@ -22,9 +24,11 @@ Usage (from the repository root, with the opam switch active):
 
 The .vo files must be up to date (`make -j8` first); the script does not build anything.
 
-Manifest syntax (one directive per line; blank lines are ignored):
+Syntax (Markdown-like). Comments are `<!-- ... -->` (they may span lines) in both files. The
+`!` directives go in setup.txt (--setup FILE), everything else in manifest.txt (-m FILE); a
+line in the wrong file is an error.
 
-    # comment
+  setup.txt:
     !require LOGICAL_DIR mod1 mod2 ...   From LOGICAL_DIR Require Import mod1 mod2 ...
     !require-all LOGICAL_DIR SRC_DIR     ... all .v files of SRC_DIR (non-recursive,
                                          without *_tests.v)
@@ -34,13 +38,17 @@ Manifest syntax (one directive per line; blank lines are ignored):
                                          on (`Print Assumptions`): the script fails if one is
                                          outside ACCEPTED_AXIOMS; the Status section
                                          summarizes them. Ignored without --axioms
-    = TITLE                              section (## in Markdown)
-    == TITLE                             subsection (###)
-    === TITLE                            sub-subsection (####)
-    > TEXT                               prose paragraph (consecutive lines are joined)
-    [MODE] NAME [-- DESC]                an item
-    group NAME1 NAME2 ... -- TITLE       several `check` items in one code block
-    sigs NAME1 NAME2 ... -- TITLE        several `sig` items in one code block, each with its
+  manifest.txt (one heading, item or `@minirust` per line; any other line is prose):
+    # TITLE                              section (## in the report, under its # title)
+    ## TITLE                             subsection (###)
+    ### TITLE                            sub-subsection (####)
+    TEXT                                 prose (inline Markdown); consecutive lines form one
+                                         paragraph, a blank line ends it
+    @MODE NAME [-- DESC]                 an item; MODE is check, print, decl or sig (see
+                                         "Item modes")
+    @notation "STR" [-- DESC]            a notation item (mode `notation "STR"` below)
+    @group NAME1 NAME2 ... -- TITLE      several `check` items in one code block
+    @sigs NAME1 NAME2 ... -- TITLE       several `sig` items in one code block, each with its
                                          location
     @minirust PATH:LINE[-LINE] ...       after an item (not a group): the MiniRust definitions
                                          it corresponds to, PATH relative to MiniRust's
@@ -66,15 +74,16 @@ Item modes:
                      `:=`, with the explicit section variables the definition uses inserted
                      after its name; notations in full); coq mode: as `check`. For names
                      the statements use, shown without their definitions.
-    check (default)  `Check NAME`; the statement is shown with section variables and
+    check            `Check NAME`; the statement is shown with section variables and
                      implicit arguments as free variables (Coq's `?x` evars printed as `x`).
     print            `Print NAME` without the `Arguments` lines (inductives, classes,
                      small definitions).
     notation "STR"   `Locate "STR"`, keeping the notation(s) whose string is exactly STR.
 
 Outputs. One pass over the manifest builds one document (see "rendering" below); the three
-formats only render it differently, so they have the same content: the title note, the Status
-section, the nested table of contents and every section.
+formats only render it differently, so they have the same content: the title, the nested
+table of contents, every section and, at the very bottom, the Status section (how the report
+was generated, the git state, the source statistics and, with --axioms, the axioms).
     md        (default, design_docs/interface.md) Markdown without links: statements in
               fenced ```coq blocks, names as plain code spans; only the table of contents
               (and the prose's own links) link to the headings (GitHub's anchors).
@@ -138,77 +147,115 @@ class Item:
         self.minirust = []   # MiniRust references (path under spec/, first line, last line)
 
 
-def parse_manifest(path):
-    reqs, raw_coq, assumptions, body = [], [], [], []
+def read_lines(path):
+    """The (lineno, stripped line) pairs of a file, with its `<!-- ... -->` comments (which
+    may span several lines, or end a line) removed; line numbers are kept."""
     with open(path, encoding="utf-8") as f:
-        for lineno, line in enumerate(f, 1):
-            line = line.rstrip("\n")
-            s = line.strip()
-            if not s or s.startswith("#"):
-                continue
-            if s.startswith("!"):
-                cmd, _, rest = s.partition(" ")
-                rest = rest.strip()
-                if cmd == "!require":
-                    d, *mods = rest.split()
-                    reqs.append(f"From {d} Require Import {' '.join(mods)}.")
-                elif cmd == "!require-all":
-                    d, src = rest.split()
-                    mods = sorted(fn[:-2] for fn in os.listdir(os.path.join(REPO, src))
-                                  if fn.endswith(".v") and not fn.endswith("_tests.v"))
-                    reqs.append(f"From {d} Require Import {' '.join(mods)}.")
-                elif cmd == "!require-only":
-                    reqs.append(f"Require {rest}.")
-                elif cmd == "!coq":
-                    raw_coq.append(rest)
-                elif cmd == "!assumptions":
-                    name, _, desc = rest.partition("--")
-                    assumptions.append(Item("assumptions", name.strip(), desc.strip(), lineno))
-                else:
-                    sys.exit(f"{path}:{lineno}: unknown directive {cmd}")
-            elif s.startswith("@minirust"):
-                if not body or body[-1][0] != "item" or body[-1][1].mode in ("group", "sigs"):
-                    sys.exit(f"{path}:{lineno}: @minirust must follow a single item")
-                for ref in s.split()[1:]:
-                    m = re.fullmatch(r"([\w./-]+\.md):(\d+)(?:-(\d+))?", ref)
-                    if not m or (m.group(3) and int(m.group(3)) <= int(m.group(2))):
-                        sys.exit(f"{path}:{lineno}: bad MiniRust reference {ref}")
-                    body[-1][1].minirust.append(
-                        (m.group(1), int(m.group(2)), int(m.group(3)) if m.group(3) else None))
-            elif s.startswith("=== "):
-                body.append(("h4", s[4:].strip()))
-            elif s.startswith("== "):
-                body.append(("h3", s[3:].strip()))
-            elif s.startswith("= "):
-                body.append(("h2", s[2:].strip()))
-            elif s.startswith(">"):
-                text = s[1:].strip()
-                if body and body[-1][0] == "prose":
-                    body[-1] = ("prose", body[-1][1] + " " + text)
-                else:
-                    body.append(("prose", text))
+        text = f.read()
+    m = re.search(r"<!--(?:(?!-->).)*\Z", text, re.S)
+    if m:
+        sys.exit(f"{path}:{text.count(chr(10), 0, m.start()) + 1}: unterminated `<!--` comment")
+    text = re.sub(r"<!--.*?-->", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
+    return [(i, line.strip()) for i, line in enumerate(text.split("\n"), 1)]
+
+
+def parse_setup(path):
+    """setup.txt: the `!` directives (Coq prelude and axiom checks) only."""
+    reqs, raw_coq, assumptions = [], [], []
+    for lineno, s in read_lines(path):
+        if not s:
+            continue
+        if not s.startswith("!"):
+            sys.exit(f"{path}:{lineno}: only `!` directives belong in the setup file "
+                     "(items, headings and prose go in the manifest)")
+        cmd, _, rest = s.partition(" ")
+        rest = rest.strip()
+        if cmd == "!require":
+            d, *mods = rest.split()
+            reqs.append(f"From {d} Require Import {' '.join(mods)}.")
+        elif cmd == "!require-all":
+            d, src = rest.split()
+            mods = sorted(fn[:-2] for fn in os.listdir(os.path.join(REPO, src))
+                          if fn.endswith(".v") and not fn.endswith("_tests.v"))
+            reqs.append(f"From {d} Require Import {' '.join(mods)}.")
+        elif cmd == "!require-only":
+            reqs.append(f"Require {rest}.")
+        elif cmd == "!coq":
+            raw_coq.append(rest)
+        elif cmd == "!assumptions":
+            name, _, desc = rest.partition("--")
+            assumptions.append(Item("assumptions", name.strip(), desc.strip(), lineno))
+        else:
+            sys.exit(f"{path}:{lineno}: unknown directive {cmd}")
+    return reqs, raw_coq, assumptions
+
+
+ITEM_MODES = ("check", "print", "decl", "sig")
+
+
+def parse_manifest(path):
+    """manifest.txt: the report's sections, prose and items (no `!` directives)."""
+    body, in_prose = [], False
+    for lineno, s in read_lines(path):
+        was_prose, in_prose = in_prose, False
+        if not s:                        # a blank line ends a paragraph
+            continue
+        if s.startswith("!"):
+            sys.exit(f"{path}:{lineno}: `!` directives belong in the setup file "
+                     "(tools/interface/setup.txt), not in the manifest")
+        elif s.startswith("@minirust"):
+            if not body or body[-1][0] != "item" or body[-1][1].mode in ("group", "sigs"):
+                sys.exit(f"{path}:{lineno}: @minirust must follow a single item")
+            for ref in s.split()[1:]:
+                m = re.fullmatch(r"([\w./-]+\.md):(\d+)(?:-(\d+))?", ref)
+                if not m or (m.group(3) and int(m.group(3)) <= int(m.group(2))):
+                    sys.exit(f"{path}:{lineno}: bad MiniRust reference {ref}")
+                body[-1][1].minirust.append(
+                    (m.group(1), int(m.group(2)), int(m.group(3)) if m.group(3) else None))
+        elif re.match(r"#{1,3} ", s):
+            level, _, title = s.partition(" ")
+            body.append((f"h{len(level) + 1}", title.strip()))
+        elif s.startswith("#"):
+            sys.exit(f"{path}:{lineno}: a heading is `# `, `## ` or `### ` "
+                     "(comments are `<!-- ... -->`)")
+        elif re.match(r"(=+|>)( |$)", s) or re.fullmatch(
+                r"(?:(?:check|print|decl|sig|group|sigs|notation) )?[\w.'\"]+(?: -- .*)?", s):
+            sys.exit(f"{path}:{lineno}: old manifest syntax? headings are `#`, prose has no "
+                     f"`>`, items start with `@` (`@check NAME`, `@print NAME`, ...): {s}")
+        elif not s.startswith("@"):     # prose; consecutive lines form one paragraph
+            in_prose = True
+            if was_prose:
+                body[-1] = ("prose", body[-1][1] + " " + s)
             else:
-                spec, _, desc = s.partition(" -- ")
-                spec = spec.strip()
-                m = re.match(r'notation\s+"(.*)"$', spec)
-                if m:
-                    item = Item("notation", m.group(1), desc.strip(), lineno)
+                body.append(("prose", s))
+        else:
+            spec, _, desc = s.partition(" -- ")
+            spec = spec.strip()[1:]
+            m = re.match(r'notation\s+"(.*)"$', spec)
+            if m:
+                item = Item("notation", m.group(1), desc.strip(), lineno)
+            else:
+                parts = spec.split()
+                if len(parts) >= 2 and parts[0] == "group":
+                    item = Item("group", " ".join(parts[1:]), desc.strip(), lineno)
+                    item.subs = [Item("check", n, "", lineno) for n in parts[1:]]
+                elif len(parts) >= 2 and parts[0] == "sigs":
+                    item = Item("sigs", " ".join(parts[1:]), desc.strip(), lineno)
+                    item.subs = [Item("sig", n, "", lineno) for n in parts[1:]]
+                elif len(parts) == 2 and parts[0] in ITEM_MODES:
+                    item = Item(parts[0], parts[1], desc.strip(), lineno)
                 else:
-                    parts = spec.split()
-                    if len(parts) >= 2 and parts[0] == "group":
-                        item = Item("group", " ".join(parts[1:]), desc.strip(), lineno)
-                        item.subs = [Item("check", n, "", lineno) for n in parts[1:]]
-                    elif len(parts) >= 2 and parts[0] == "sigs":
-                        item = Item("sigs", " ".join(parts[1:]), desc.strip(), lineno)
-                        item.subs = [Item("sig", n, "", lineno) for n in parts[1:]]
-                    elif len(parts) == 2 and parts[0] in ("check", "print", "decl", "sig"):
-                        item = Item(parts[0], parts[1], desc.strip(), lineno)
-                    elif len(parts) == 1:
-                        item = Item("check", parts[0], desc.strip(), lineno)
-                    else:
-                        sys.exit(f"{path}:{lineno}: cannot parse item: {s}")
-                body.append(("item", item))
-    return reqs, raw_coq, assumptions, body
+                    sys.exit(f"{path}:{lineno}: cannot parse item: {s} (an item is "
+                             "`@check|@print|@decl|@sig NAME`, `@notation \"STR\"`, "
+                             "`@group NAMES` or `@sigs NAMES`, then ` -- DESC`)")
+            body.append(("item", item))
+    return body
+
+
+def parse_inputs(setup_path, manifest_path):
+    """Combine the setup file and the manifest into one description of the report."""
+    reqs, raw_coq, assumptions = parse_setup(setup_path)
+    return reqs, raw_coq, assumptions, parse_manifest(manifest_path)
 
 
 # --------------------------------------------------------------------------- Coq batch
@@ -250,7 +297,10 @@ def _coq_batch(prelude, queries, first):
         tmp = tf.name
 
     def limit():
-        resource.setrlimit(resource.RLIMIT_AS, (MEM_LIMIT, MEM_LIMIT))
+        try:  # best effort: macOS does not support RLIMIT_AS
+            resource.setrlimit(resource.RLIMIT_AS, (MEM_LIMIT, MEM_LIMIT))
+        except (ValueError, OSError):
+            pass
 
     buf, last = [], {"mark": None, "time": time.time()}
     mark_re = re.compile(rf"No Ltac of basename {MARK}(\d+)")
@@ -334,7 +384,10 @@ def union_assumptions(prelude, names):
         tmp = tf.name
 
     def limit():
-        resource.setrlimit(resource.RLIMIT_AS, (UNION_MEM_LIMIT, UNION_MEM_LIMIT))
+        try:  # best effort: macOS does not support RLIMIT_AS
+            resource.setrlimit(resource.RLIMIT_AS, (UNION_MEM_LIMIT, UNION_MEM_LIMIT))
+        except (ValueError, OSError):
+            pass
     try:
         with open(tmp, encoding="utf-8") as stdin:
             p = subprocess.run(["coqtop", "-q"] + coq_args(), stdin=stdin, cwd=REPO,
@@ -1147,7 +1200,9 @@ def accepted_axiom(x):
 # main() builds one document, a list of blocks, from the manifest and Coq's output; the
 # three output formats are renderers of that list, so they show the same content:
 #   ("title", TEXT)                       the report title
-#   ("intro", Inline)                     the note under the title
+#   ("status", SLUG, [Inline])            the Status section; rendered last, after the
+#                                         "Ambiguous names" section (its first bullet gets
+#                                         the format's note on links appended)
 #   ("h", LEVEL, TEXT, SLUG)              heading (LEVEL 2-4), SLUG its (GitHub) anchor
 #   ("ul", [Inline])                      bullet list
 #   ("toc", [(LEVEL, TEXT, SLUG)])        table of contents
@@ -1174,7 +1229,7 @@ def minirust_links(refs):
     for p, a, b in refs:
         frag = f"#L{a}" + (f"-L{b}" if b else "")
         out.append((f"(MiniRust link, {os.path.basename(p)})",
-                    f"{MINIRUST_REPO}/blob/{MINIRUST_COMMIT}/spec/{p}{frag}"))
+                    f"{MINIRUST_REPO}/blob/{MINIRUST_COMMIT}/spec/{p}?plain=1{frag}"))
     return out
 
 
@@ -1311,16 +1366,13 @@ def render(doc, fmt, lk, globals_, amb_slug):
                  if linked else
                  " This version has no links; `design_docs/interface.html` is the same report "
                  "with the names linked to their entries.")
-    out, toc_at, toc = [], None, None
+    out, toc_at, toc, status = [], None, None, None
     for blk in doc:
         k = blk[0]
         if k == "title":
             out.append(f"<h1>{html_escape(blk[1])}</h1>" if html else f"# {blk[1]}\n")
-        elif k == "intro":
-            x = blk[1]
-            x = Inline(x.text + intro_end, x.link, x.ctx, x.self_anchors)
-            out.append(f"<blockquote><p>{inline(x)}</p></blockquote>" if html
-                       else "> " + inline(x) + "\n")
+        elif k == "status":
+            status = blk
         elif k == "h":
             _, lv, t, slug = blk
             out.append(f'<h{lv} id="{attr_escape(slug)}">{plain_inline(t)}</h{lv}>' if html
@@ -1400,6 +1452,16 @@ def render(doc, fmt, lk, globals_, amb_slug):
             out.append(note + "\n")
             out.append("\n".join(rows) + "\n")
         extra = [(2, AMB_TITLE, amb_slug)]
+    if status is not None:
+        _, slug, xs = status
+        xs = [Inline(xs[0].text + intro_end, xs[0].link, xs[0].ctx, xs[0].self_anchors)] + xs[1:]
+        if html:
+            out.append(f'<h2 id="{attr_escape(slug)}">Status</h2>\n<ul>\n'
+                       + "\n".join(f"<li>{inline(x)}</li>" for x in xs) + "\n</ul>")
+        else:
+            out.append("## Status\n")
+            out.append("\n".join(f"- {inline(x)}" for x in xs) + "\n")
+        extra = extra + [(2, "Status", slug)]
     if toc_at is not None:
         out[toc_at] = (_toc_html(toc + extra, plain_inline) if html
                        else _toc_md(toc, extra) + "\n")
@@ -1415,7 +1477,11 @@ def render(doc, fmt, lk, globals_, amb_slug):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("-m", "--manifest", default=os.path.join(REPO, "tools/interface/manifest.txt"))
+    ap.add_argument("-m", "--manifest", default=os.path.join(REPO, "tools/interface/manifest.txt"),
+                    help="the report's sections and items (default: tools/interface/manifest.txt)")
+    ap.add_argument("--setup", default=os.path.join(REPO, "tools/interface/setup.txt"),
+                    help="the `!require*`, `!coq` and `!assumptions` directives (default: "
+                         "tools/interface/setup.txt)")
     ap.add_argument("-o", "--md", metavar="FILE",
                     default=os.path.join(REPO, "design_docs/interface.md"),
                     help="Markdown without links (default: design_docs/interface.md)")
@@ -1445,7 +1511,7 @@ def main():
     if not (a.md or a.html or a.md_links):
         ap.error("no output selected")
 
-    reqs, raw_coq, assumptions, body = parse_manifest(a.manifest)
+    reqs, raw_coq, assumptions, body = parse_inputs(a.setup, a.manifest)
     if not a.axioms:
         assumptions = []              # the axiom checks are off by default (--axioms)
     items = [x for k, x in body if k == "item"]
@@ -1535,7 +1601,7 @@ def main():
             for it, out in zip(checked, outs1):
                 ex1 = [x for x in parse_assumptions(out) if not accepted_axiom(x)]
                 if ex1:
-                    bad_axioms.append(f"manifest line {it.lineno}: {it.name} uses "
+                    bad_axioms.append(f"setup.txt line {it.lineno}: {it.name} uses "
                                       + ", ".join(ex1))
             for p in bad_axioms or [", ".join(extra)]:
                 print("gen_interface: ERROR axiom outside the accepted set "
@@ -1613,10 +1679,10 @@ def main():
     nfiles, nex, nlines, nlem, nadm = stats(files)
     head = git("log", "-1", "--format=%h %s (%cd)", "--date=short")
     branch = git("rev-parse", "--abbrev-ref", "HEAD")
-    doc = [("title", "VerusBelt: public interface"),
-           ("intro", Inline(
+    doc = [("title", "VerusBelt: public interface")]
+    intro = (Inline(
                "Generated by `tools/interface/gen_interface.py` from "
-               "`tools/interface/manifest.txt`; regenerate with `make interface` after a full "
+               "`tools/interface/setup.txt` and `tools/interface/manifest.txt`; regenerate with `make interface` after a full "
                "build. Do not edit by hand. "
                + ("Statements are printed by Coq from the built `.vo` files (`--coq`); section "
                   "variables and implicit arguments (`Σ`, `typeG`, `𝔄`, …) appear as free "
@@ -1626,7 +1692,7 @@ def main():
                   "the enclosing section (`Σ`, `typeG Σ`, …) is not shown; locations come from "
                   "Coq's `Locate`"
                   + (", the axioms from `Print Assumptions`." if assumptions else "."))
-               + " Locations are relative to `src/lambda_verus/`."))]
+               + " Locations are relative to `src/lambda_verus/`."))
     status = [f"Generated: {datetime.date.today().isoformat()}; branch `{branch}`, "
               f"HEAD `{head}`.",
               f"VerusBelt sources (`src/lambda_verus`): {nfiles} files ({nex} examples), "
@@ -1640,8 +1706,6 @@ def main():
                       + (", ".join(ax[:-1]) + " and " + ax[-1] if len(ax) > 1
                          else ax[0] if ax else "none (closed)") + ".")
     seen = {"verusbelt-public-interface", "status", "contents"}
-    doc.append(("h", 2, "Status", "status"))
-    doc.append(("ul", [Inline(x, link=False) for x in status]))
     doc.append(("h", 2, "Contents", "contents"))
     toc = [(int(k[1]), x, gh_slug(x, seen)) for k, x in body if k in ("h2", "h3", "h4")]
     doc.append(("toc", toc))
@@ -1667,6 +1731,7 @@ def main():
                 "error": it.error,
                 "minirust": minirust_links(it.minirust),
                 "part": None if it.error else stmt_part(it)}))
+    doc.append(("status", "status", [intro] + [Inline(x, link=False) for x in status]))
     amb_slug = gh_slug(AMB_TITLE, seen)
 
     outputs = [(path, fmt) for path, fmt in ((a.md, "md"), (a.md_links, "md-links"),

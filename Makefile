@@ -24,7 +24,7 @@ clean: Makefile.coq
 # available with `python3 tools/interface/gen_interface.py --md-links [FILE]`.
 interface:
 	python3 tools/interface/gen_interface.py --md design_docs/interface.md --html design_docs/interface.html
-# The same, with the axiom checks (`Print Assumptions` of the manifest's `!assumptions`, slow):
+# The same, with the axiom checks (`Print Assumptions` of the `!assumptions` in tools/interface/setup.txt, slow):
 # fails on an axiom outside functional_extensionality_dep, eq_rect_eq, classic.
 interface-axioms:
 	python3 tools/interface/gen_interface.py --axioms --md design_docs/interface.md --html design_docs/interface.html
