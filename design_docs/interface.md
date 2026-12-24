@@ -178,7 +178,7 @@ Inductive ptr_type :=
 | PTVTablePtr.
 ```
 
-**`mutability`** — the mutability of a reference *(lang/minirust.v:432)*
+**`mutability`** — the mutability of a reference *(lang/minirust.v:432)* [(libspecr link, mutability.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/mutability.rs?plain=1#L7-L12)
 ```coq
 Inductive mutability := Immutable | Mutable.
 ```
@@ -288,7 +288,7 @@ Inductive val_wf : mty → Value → Prop :=
     Forall2 (λ c ch, length c = ch.2) cs chs → val_wf (MUnion fs chs sz al) (VUnion cs).
 ```
 
-**`thin_ptr_aligned`** — the address of `l` is a multiple of `a` (MiniRust has no separate predicate: the linked alignment check is part of `load`) *(lang/lang.v:348)* [(MiniRust link, basic.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/basic.md?plain=1#L260-L262)
+**`thin_ptr_aligned`** — the address of `l` is a multiple of `a` (MiniRust has no separate predicate: the linked alignment check is part of `load`) *(lang/lang.v:348)* [(MiniRust link, basic.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/basic.md?plain=1#L260-L262) [(libspecr link, align.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/align.rs?plain=1#L78-L81)
 ```coq
 Definition thin_ptr_aligned (l : thin_ptr) (a : nat) : Prop := (Z.of_nat a | l.2).
 ```
@@ -1268,7 +1268,7 @@ Inductive int_bin_op : Set :=
 | IBitAnd | IBitOr | IBitXor.
 ```
 
-**`int_wrap`** — MiniRust's `bring_in_bounds`: the two's complement wrapping into an integer type *(lang/minirust_ops.v:43)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md?plain=1#L307)
+**`int_wrap`** — MiniRust's `bring_in_bounds`: the two's complement wrapping into an integer type *(lang/minirust_ops.v:43)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md?plain=1#L307) [(libspecr link, func.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/int/func.rs?plain=1#L110-L137)
 ```coq
 Definition int_wrap (it : IntType) (z : Z) : Z :=
   let u := z `mod` int_modulus it in
@@ -1818,7 +1818,7 @@ Inductive TCHForall (Φ: ∀X, F X → Prop) : ∀{Xl}, hlist F Xl → Prop :=
     Φ _ x → TCHForall Φ xl → TCHForall Φ (x +:: xl).
 ```
 
-**`align_up`** — `n` rounded up to a multiple of `a` (if `a ≠ 0`) *(lang/minirust.v:2780)*
+**`align_up`** — `n` rounded up to a multiple of `a` (if `a ≠ 0`; libspecr's `Size::align_to`, by `Int::next_multiple_of`) *(lang/minirust.v:2780)* [(libspecr link, size.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/size.rs?plain=1#L72-L76) [(libspecr link, func.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/int/func.rs?plain=1#L41-L47)
 ```coq
 Definition align_up (n a : nat) : nat :=
   if decide (a = 0%nat) then n else (n + (a - n `mod` a) `mod` a)%nat.
@@ -1906,7 +1906,7 @@ Definition decode_bool bs : option bool :=
 Definition decode_discr (d : discr) bs : option Z := discr_eval (bytes_reader bs) d.
 ```
 
-**`decode_int`** — the decoding of an integer of type `it` from bytes *(lang/minirust.v:1664)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md?plain=1#L75)
+**`decode_int`** — the decoding of an integer of type `it` from bytes *(lang/minirust.v:1664)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md?plain=1#L75) [(libspecr link, endianness.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/endianness.rs?plain=1#L14-L31)
 ```coq
 Definition decode_int (it : IntType) bs : option Z :=
   if decide (length bs = int_size it) then
@@ -1960,7 +1960,7 @@ Definition el_vars_pb (EL : enum_layout) (pbs : list pbytes) : list (pbytes * na
 Definition encode_bool (b : bool) : list (AbstractByte) := [Init (if b then 1 else 0) None].
 ```
 
-**`encode_int`** — the encoding of an integer of type `it` as bytes (little endian) *(lang/minirust.v:1661)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md?plain=1#L81)
+**`encode_int`** — the encoding of an integer of type `it` as bytes (little endian) *(lang/minirust.v:1661)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md?plain=1#L81) [(libspecr link, endianness.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/endianness.rs?plain=1#L33-L74)
 ```coq
 Definition encode_int (it : IntType) (z : Z) : list (AbstractByte) :=
   (λ d, Init d None) <$> le_digits (int_size it) (z `mod` int_modulus it).
@@ -2035,13 +2035,13 @@ Definition int_modulus (it : IntType) : Z := 256 ^ (Z.of_nat (int_size it)).
 Inductive int_un_op : Set := INeg | IBitNot | ICountOnes.
 ```
 
-**`le_digits`** — Integers (MiniRust only fixes the endianness, `Target::ENDIANNESS`; the integer encoding itself is in libspecr) *(lang/minirust.v:1652)* [(MiniRust link, target.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/prelude/target.md?plain=1#L18-L19)
+**`le_digits`** — Integers (MiniRust only fixes the endianness, `Target::ENDIANNESS`; the encoding is libspecr's `Endianness::encode`) *(lang/minirust.v:1652)* [(MiniRust link, target.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/prelude/target.md?plain=1#L18-L19) [(libspecr link, endianness.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/endianness.rs?plain=1#L33-L74)
 ```coq
 Fixpoint le_digits (n : nat) (u : Z) : list Z :=
   match n with O => [] | S n => u `mod` 256 :: le_digits n (u `div` 256) end.
 ```
 
-**`le_value`** — the value of a list of little-endian digits (MiniRust only fixes the endianness, `Target::ENDIANNESS`; the integer encoding itself is in libspecr) *(lang/minirust.v:1654)* [(MiniRust link, target.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/prelude/target.md?plain=1#L18-L19)
+**`le_value`** — the value of a list of little-endian digits (MiniRust only fixes the endianness, `Target::ENDIANNESS`; the decoding is libspecr's `Endianness::decode`) *(lang/minirust.v:1654)* [(MiniRust link, target.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/prelude/target.md?plain=1#L18-L19) [(libspecr link, endianness.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/endianness.rs?plain=1#L14-L31)
 ```coq
 Fixpoint le_value (ds : list Z) : Z :=
   match ds with [] => 0 | d :: ds => d + 256 * le_value ds end.
@@ -2482,7 +2482,7 @@ Definition int_aligned (o : nat) (it : IntType) (al : nat) : Prop :=
   Nat.divide (int_align it) o ∧ Nat.divide (int_align it) al.
 ```
 
-**`is_pow2b`** — the boolean test of a power of two *(lang/minirust.v:90)*
+**`is_pow2b`** — the boolean test of a power of two *(lang/minirust.v:90)* [(libspecr link, func.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/int/func.rs?plain=1#L4-L10)
 ```coq
 Definition is_pow2b (n : nat) : bool := Nat.eqb (2 ^ Nat.log2 n) n.
 ```
@@ -2779,14 +2779,14 @@ Definition u32 : IntType := IntTy false 4.
 Definition PTR_SIZE : nat := PTR_SIZE_aux.(unseal).
 ```
 
-**`int_in_range`** — the integer is in the range of the integer type *(lang/minirust.v:200)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md?plain=1#L303)
+**`int_in_range`** — the integer is in the range of the integer type *(lang/minirust.v:200)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md?plain=1#L303) [(libspecr link, func.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/int/func.rs?plain=1#L139-L142)
 ```coq
 Definition int_in_range (it : IntType) (z : Z) : Prop :=
   if int_signed it then - (int_modulus it / 2) ≤ z < int_modulus it / 2
   else 0 ≤ z < int_modulus it.
 ```
 
-**`int_bits`** — the number of bits of an integer type *(lang/minirust_ops.v:39)*
+**`int_bits`** — the number of bits of an integer type *(lang/minirust_ops.v:39)* [(libspecr link, size.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/size.rs?plain=1#L64-L65)
 ```coq
 Definition int_bits (it : IntType) : Z := 8 * Z.of_nat (int_size it).
 ```
@@ -2803,12 +2803,12 @@ Definition bytes_le : list (AbstractByte) → list (AbstractByte) → Prop :=
   Forall2 byte_le.
 ```
 
-**`list_slice`** — the slice of `len` elements of a list starting at `off` *(lang/minirust.v:1646)*
+**`list_slice`** — the slice of `len` elements of a list starting at `off` *(lang/minirust.v:1646)* [(libspecr link, func.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/list/func.rs?plain=1#L102-L113)
 ```coq
 Definition list_slice {A} (off len : nat) (l : list A) : list A := take len (drop off l).
 ```
 
-**`is_pow2`** — the number is a power of two *(lang/minirust.v:89)*
+**`is_pow2`** — the number is a power of two *(lang/minirust.v:89)* [(libspecr link, func.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/int/func.rs?plain=1#L4-L10)
 ```coq
 Definition is_pow2 (n : nat) : Prop := ∃ k, n = (2 ^ k)%nat.
 ```
@@ -15752,7 +15752,7 @@ Notation tctx_interp tid :=
 ## Status
 
 - Generated by `tools/interface/gen_interface.py` from `tools/interface/setup.txt` and `tools/interface/manifest.txt`; regenerate with `make interface` after a full build. Do not edit by hand. Statements and definitions are quoted from the sources (lemmas without their proofs; type definitions by their header only), so the `Context` of the enclosing section (`Σ`, `typeG Σ`, …) is not shown; locations come from Coq's `Locate`, the axioms from `Print Assumptions`. Locations are relative to `src/lambda_verus/`. This version has no links; `design_docs/interface.html` is the same report with the names linked to their entries.
-- Generated: 2026-12-24; branch `renames`, HEAD `0a983c7a Rename loc to thin_ptr and the prov abbreviation to provenance (2026-12-24)`.
+- Generated: 2026-12-24; branch `libspecr-links`, HEAD `b61c1700 Merge branch 'renames': loc → thin_ptr and prov → provenance (all derived identifiers, docs); interface: record fields and constructors link to their record (int_size → IntType) (2026-12-24)`.
 - VerusBelt sources (`src/lambda_verus`): 301 files (114 examples), 182330 lines, 7363 lemmas/theorems, 0 `Admitted`.
 - This report: 1491 items in 5 sections.
 - Axioms (`Print Assumptions` of the 295 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.

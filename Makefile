@@ -22,6 +22,8 @@ clean: Makefile.coq
 # Generate the public-interface report (needs an up-to-date build): design_docs/interface.md
 # without links and design_docs/interface.html with links. The Markdown with links is
 # available with `python3 tools/interface/gen_interface.py --md-links [FILE]`.
+# With MINIRUST_SRC / LIBSPECR_SRC set to local clones of MiniRust / specr, the `@minirust` /
+# `@libspecr` references of the manifest are checked against them.
 interface:
 	python3 tools/interface/gen_interface.py --md design_docs/interface.md --html design_docs/interface.html
 # The same, with the axiom checks (`Print Assumptions` of the `!assumptions` in tools/interface/setup.txt, slow):

@@ -41,6 +41,7 @@ We don't model Tree Borrows.
 @print ptr_type -- MiniRust's `PtrType`: references, boxes (safe pointers, with the information of their pointee), raw pointers, function pointers, stand-alone vtable pointers
 @minirust lang/types.md:35
 @print mutability -- the mutability of a reference
+@libspecr mutability.rs:7-12
 @print pointee_info -- MiniRust's `PointeeInfo` without `unsafe_cells`, `unpin`: the layout strategy of the pointee, whether it is inhabited and whether it is `Freeze`
 @print pt_kind -- the metadata kind of a pointer type
 @print ls_kind -- the metadata kind of a layout strategy
@@ -57,6 +58,7 @@ We don't model Tree Borrows.
 @minirust lang/representation.md:541
 @check thin_ptr_aligned -- the address of `l` is a multiple of `a` (MiniRust has no separate predicate: the linked alignment check is part of `load`)
 @minirust mem/basic.md:260-262
+@libspecr align.rs:78-81
 
 ## Encoding and decoding
 
@@ -229,6 +231,7 @@ Helpers used directly by `head_step`:
 @minirust lang/syntax.md:136
 @check int_wrap -- MiniRust's `bring_in_bounds`: the two's complement wrapping into an integer type
 @minirust lang/types.md:307
+@libspecr int/func.rs:110-137
 @print int_bin_op_eval -- MiniRust's `eval_int_bin_op` (`None` is UB), before the wrapping
 @minirust lang/step/operators.md:187
 @print int_ovf_result -- MiniRust's `IntWithOverflow`: the wrapped result and the overflow flag
@@ -385,7 +388,8 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print PTR_ALIGN -- the alignment of pointers (sealed)
 @minirust prelude/target.md:12
 @print TCHForall -- a predicate holds at every element of a heterogeneous list (type class form)
-@print align_up -- `n` rounded up to a multiple of `a` (if `a ≠ 0`)
+@print align_up -- `n` rounded up to a multiple of `a` (if `a ≠ 0`; libspecr's `Size::align_to`, by `Int::next_multiple_of`)
+@libspecr size.rs:72-76 int/func.rs:41-47
 @print big_sepHL_1 -- the separating conjunction over two heterogeneous lists of the same index list
 @print big_sepL -- the separating conjunction over a list
 @print byte_of -- The integer of a byte, ignoring its provenance
@@ -404,6 +408,7 @@ Definitions that the statements above refer to, in full (the interface closure,
 @minirust lang/representation.md:361
 @print decode_int -- the decoding of an integer of type `it` from bytes
 @minirust lang/representation.md:75
+@libspecr endianness.rs:14-31
 @print discr_ok_pb -- The discriminator gives each variant from its tagger and its payload
 @print discr_reads -- The reads of all the branches of a discriminator (on any path)
 @print discr_uniform_pb -- every variant's possible bytes give the discriminant of the variant
@@ -414,6 +419,7 @@ Definitions that the statements above refer to, in full (the interface closure,
 @minirust lang/representation.md:62
 @print encode_int -- the encoding of an integer of type `it` as bytes (little endian)
 @minirust lang/representation.md:81
+@libspecr endianness.rs:33-74
 @print enum_align_ok -- the alignment conditions of an enum layout (MiniRust's `check_aligned` only checks that the size is a multiple of the alignment; it does not check the alignment of fields)
 @minirust lang/well-formed.md:62
 @print enum_layout_ok -- The layout conditions of an enum (not recursive)
@@ -431,10 +437,12 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print int_modulus -- `2 ^ (8 * int_size it)`
 @print int_un_op -- MiniRust's `IntUnOp`
 @minirust lang/syntax.md:97
-@print le_digits -- Integers (MiniRust only fixes the endianness, `Target::ENDIANNESS`; the integer encoding itself is in libspecr)
+@print le_digits -- Integers (MiniRust only fixes the endianness, `Target::ENDIANNESS`; the encoding is libspecr's `Endianness::encode`)
 @minirust prelude/target.md:18-19
-@print le_value -- the value of a list of little-endian digits (MiniRust only fixes the endianness, `Target::ENDIANNESS`; the integer encoding itself is in libspecr)
+@libspecr endianness.rs:33-74
+@print le_value -- the value of a list of little-endian digits (MiniRust only fixes the endianness, `Target::ENDIANNESS`; the decoding is libspecr's `Endianness::decode`)
 @minirust prelude/target.md:18-19
+@libspecr endianness.rs:14-31
 @print lm_align -- The alignment of a metadata; it does not depend on the value, also for an unsized type
 @print lm_cells -- the cell region of a layout metadata
 @print lm_mty -- the MiniRust type of a layout metadata
@@ -497,6 +505,7 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print hlist_to_plist -- the list of values of a heterogeneous list
 @print int_aligned -- The alignment conditions of an enum: as for a tuple, for the payloads, the tagger entries and the reads of the discriminator (each a typed integer access)
 @print is_pow2b -- the boolean test of a power of two
+@libspecr int/func.rs:4-10
 @print na_inv_pool_name -- the name of a pool of non-atomic invariants
 @print tagger_wf -- The tagger `tg` of a variant whose payload is at `[o, o + n)`, in an enum of size `sz`
 @minirust lang/well-formed.md:232-236
@@ -547,12 +556,16 @@ Definitions that the statements above refer to, in full (the interface closure,
 @minirust prelude/target.md:11
 @print int_in_range -- the integer is in the range of the integer type
 @minirust lang/types.md:303
+@libspecr int/func.rs:139-142
 @print int_bits -- the number of bits of an integer type
+@libspecr size.rs:64-65
 @print bytes_reader -- the integer that the bytes decode to at an integer type, read at an offset
 @print bytes_le -- bytes are less defined than others (byte-wise: `Uninit` below anything)
 @minirust lang/representation.md:705
 @print list_slice -- the slice of `len` elements of a list starting at `off`
+@libspecr list/func.rs:102-113
 @print is_pow2 -- the number is a power of two
+@libspecr int/func.rs:4-10
 @print abyte -- MiniRust's abstract bytes
 @minirust mem/interface.md:28
 @print fb_erase -- the plain byte of a fancy byte (a byte-cell as `Uninit`)
