@@ -1,6 +1,6 @@
 # Unfolded slice elements, expanded scope (D8): boxes, `&mut`, enums and unions inside elements
 
-Status: **design only, not implemented; nothing was built.** The decisions of §11 are open.
+Status: **design only, not implemented.** The decisions of §11 are decided: E1–E12 as recommended (E5 (a'), all others (a)).
 This is the companion of `slice-unfold-design.md` (cited as "M§n"). It was checked against
 `main` at `96577732`. Paths are relative to `src/lambda_verus/typing/`. Claims marked
 *(expected)* were not checked in Rocq. The Rust results in §9 were checked with rustc (edition
@@ -703,7 +703,9 @@ The order goes from the least to the most new semantics:
 
 ---
 
-## 11. New open decisions
+## 11. Decisions
+
+Decided: E1–E12 as recommended below (E5 (a'), all others (a)).
 
 1. **E1: opened nodes inside elements.**
    - (a) Allowed in the focused element `lt_x`, forbidden in the uniform `lt` (`lty_no_open`).
