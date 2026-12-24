@@ -19,7 +19,7 @@ trait objects). Removing the stage-2 "no dyn tails" restriction of `lm_wf` is a 
 | 0 re-check of the plan against `main` b61c1700 | done (this file); decisions T1–T5 taken (user, 2026-12-24) |
 | 1 language (`PETail`) | done: `PETail hend ls p`, `tail_off` (the `align_up` by `IntOp` on `usize`), `pe_tok`, the `pe_wp` case, closedness, substitution, `wp_tail_off`, `wp_pe_place` (`typing/place_expr.v`); `vos` + `vok` green |
 | 2 bytes layer, struct types, undo the restriction | 2a done: the metadata argument on `tstruct_goffs`, `struct_goffs`, `struct_goff` (last argument), `tail_align`, its laws; every use site passes `PMThin` (the restriction keeps every offset at its static value), `vos` + `vok` green. 2b (undo the restriction) moved to the end of stage 3, see "Stage 2: what it contains" |
-| 3 place layer | T6 decided (b): 3a together with the program side of 3b. 3a in progress on branch `dyn-tails-wip` (does not build), see "Stage 3a: state of the work". **Blocked on decision T7** (a trait-object tail at a position without metadata) |
+| 3 place layer | T6 decided (b): 3a together with the program side of 3b. 3a in progress on branch `dyn-tails-wip` (does not build), see "Stage 3a: state of the work". **Blocked on T7**: the user decided (a′) (2026-12-24); its pre-check found that (a′) needs more printed changes than stated, see "Decision T7" (options for the user) |
 | 4 rules and examples | not started |
 
 ## MiniRust semantics
@@ -414,7 +414,88 @@ The program side of 3b (T6 (b)), designed but not started:
   the tail layout for `wp_align_of_meta`.
 - `drop_boxes lt e em` (T3 (a)) and the 6 printed rules, then T4.
 
-## Decision T7 (open): a trait-object tail at a position without metadata
+## Decision T7: a trait-object tail at a position without metadata
+
+**Decided (user, 2026-12-24): option (a′)**, to be implemented only after two checks:
+put Rust's `Sized` rule into the printed `lty_wfg` (`typing/lty_wf.v`): the children of
+`SumLty` and `UnionLty`, the array elements (and the slice elements, if not already required),
+and the non-last fields of a struct are `syn_sized`; then prove that a well-formed
+`GStructLty` whose last field has `syn_kind` `MKVt` is at a position with `wp_meta s = true`,
+and derive the `GPField` conjuncts of `pctx_mokb` / `pctx_nend` with it. Checks:
+1. no existing printed rule or example builds an enum / union place with an unsized payload /
+   field, a slice / array place of unsized elements, or a struct place with an unsized
+   non-last field;
+2. every root position without metadata (`wp_meta = false`) already holds a sized type.
+
+**Result of the checks (2026-12-24): (a′) needs more than stated; stopped before any edit of
+`lty_wf.v`.**
+
+- Check 1, concrete types: holds. No example or rule has a concrete enum, union, array or
+  struct type with an unsized payload, field or element (every `slice_ty` / `dyn_ty` is a
+  struct tail or behind a pointer; `git grep` of `enum_ty|union_ty|array_ty|struct_ty|
+  tstruct_ty` with `slice_ty|dyn_ty|sliceₛ|dynₛ`). Slice, array, split and `AsArray` places
+  already require `Sized` of their elements.
+- Check 1, generic rules: fails. The rules that unfold a leaf of a generic enum, union or
+  struct type into a compound place build exactly these places for any payload / field types,
+  and `enum_ty`, `union_ty`, `gstruct_ty` put no `Sized` condition on their components. Under
+  (a′) the well-formedness of their output needs `syn_sized` of the payloads / fields, which
+  they cannot prove without a new premise. Through `lty_wfg_unfold_sum`,
+  `lty_wfg_unfold_union`, `lty_wfg_unfold_struct`, `lty_wfg_ofres_sum_unfold`,
+  `lty_wfg_tstruct_fplace` (the head fields of a struct with a slice tail):
+  printed: `type_case_vplace_deep`, `type_case_oplace_res`, `type_case_oplace_res_view`,
+  `type_case_vplace_res_view`, `type_shrblk_unfold_struct_instr`,
+  `tctx_unfold_vplace_shr_union`, `type_unfold_vplace_shr_union_instr`,
+  `type_unfold_vplace_union_instr`, `type_union_invalidate_cell_vplace_instr`,
+  `type_union_invalidate_vplace_instr`, `type_write_union_empty_instr`,
+  `tctx_unfold_oplace_tstruct`; and through internal lemmas (`type_case_vplace_pshr_gen`,
+  `ghost_unfold_vplace_struct`, `tctx_unfold_oplace_struct`, `ghost_unfold_oplace_tstruct`,
+  `ghost_unfold_vplace_tstruct`) the rules `type_case_oplace_pshr`, `type_case_vplace_pshr`,
+  `type_unfold_vplace_struct_instr`, `proj_field_unfold`, `type_unfold_vplace_tstruct_instr`,
+  `proj_hfield_{own,uniq}_unfold`, `proj_t(c)index_{own,uniq}_unfold`, `tctx_unfold_oplace_array`
+  and the examples that use `tctx_unfold_oplace_struct` directly (about 30). These would get a
+  premise `Forall Sized` / `HForall Sized` of the components (concrete uses discharge it by
+  `apply _`): a strengthening of about 20 printed rules, not in the approved list.
+- The rule as stated is also too narrow in two places, where a struct with a trait-object
+  tail can sit at a position without metadata:
+  - the last field of a struct without an unsized tail (`GStructLty L false`, position
+    `wpos_field s false true`, `wp_meta = false`): `gstructₛ L false 𝔄l` is `syn_sized` for any
+    fields (`struct_meta`), so all its fields (not only the non-last ones) must be sized;
+  - the payloads of an enum at any variant (`SumAnyLty`, `wpos_child`): enum payloads like
+    those of `SumLty`.
+- Check 2: fails. `lty_wf` starts at `wpos_top` (`wp_meta = false`) and does not require the
+  root type to be sized. The roots of places in practice: owned locations (`PLocal` /
+  `POwn`, the place type `OwnPtrLty`, a pointer) and values (`vplace_own0` of any other place
+  type, e.g. `tctx_ty_to_vplace` gives `p ◁ₗ OfTy ty` for every `ty`). A value root of a struct
+  type with a trait-object tail is excluded by nothing syntactic (only semantically: an unsized
+  type has `never_mty`). Under (a′), `pctx_mok_of_wf` (arbitrary `c` at the root) would need
+  either a root conjunct in `lty_wf` (`syn_sized` of the root, or of the root when it is a
+  compound node; one more printed strengthening, and `tctx_ty_to_vplace` and the other rules
+  that create value roots of generic types would need `Sized` unless the conjunct exempts
+  leaves) or an internal premise (the first step of the context is a pointer, `PctxVRoot`, or
+  the root is sized), to check at its ~35 calls.
+
+Options:
+- **(a) Recommended (the earlier recommendation).** The node condition in `lty_wknode`: a
+  `GStructLty _ true lts` whose last field has `syn_kind` `MKVt` only at a position with
+  `wp_meta s = true`. It is local to the struct node, so it covers the root, the last field
+  of a sized struct, `SumAnyLty` payloads and union fields at once, and it constrains no
+  leaf: the generic unfold rules above are unaffected (the structs with an unsized tail that
+  they build have a slice tail, kind `MKLen`, where the condition is vacuous by computation;
+  a rule that changes a hole into such a struct proves `lty_wf_to` at the hole's position as
+  today). One printed strengthening (`lty_wknode`, part of `lty_wfg` / `lty_wf`); only places
+  Rust rejects are excluded; the `pctx_mokb` / `pctx_nend` conjuncts follow by the existing
+  induction of `pctx_mok_of_wfg` / `pctx_nend_of_wfg`.
+- (a′) extended: the `Sized` rule of the decision plus all fields of `GStructLty L false`,
+  the `SumAnyLty` payloads and the root (a conjunct of `lty_wf` or an internal premise), and
+  `Sized` premises on the ~20 printed unfold / case rules listed above.
+- (a′) restricted to compound children: `syn_sized` only of the children that are not leaves
+  (`lty_ileafb lt = false`); the unfold rules (which build leaves) are then unaffected, but
+  every rule that unfolds a leaf at a child position into a compound node needs `syn_sized`
+  of it (for a struct with a slice tail below an enum payload or a union field, e.g.
+  `tctx_unfold_oplace_tstruct` in a context through `PSum`), and the root and the
+  `GStructLty L false` / `SumAnyLty` cases remain as in (a′) extended.
+
+## The options of T7 as first presented
 
 Found while repairing `pctx_xacc.v` (`pctx_hole_offset_hoff`) and checking the design of
 `pctx_bptrs_pe_wp` ("`c = true` at a dyn tail, to require in `pctx_mok`, from the
@@ -451,7 +532,8 @@ junk.
 
 ## Next steps (stage 3 onward)
 
-0. Decide T7. T6 (b) (decided): steps 1 and 3 below are one step (continue from branch
+0. T7: the user chooses between (a), (a′) extended and (a′) restricted ("Decision T7": the
+   checks of (a′) failed). T6 (b) (decided): steps 1 and 3 below are one step (continue from branch
    `dyn-tails-wip`, see "Stage 3a: state of the work"), then step 2.
 1. Stage 3a, the metadata at the place-layer sites (restriction still in place, every step
    built clean). Find the sites with `git grep -n "PMThin" -- src | grep goff`. Definitions:
