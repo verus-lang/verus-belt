@@ -19,7 +19,7 @@ trait objects). Removing the stage-2 "no dyn tails" restriction of `lm_wf` is a 
 | 0 re-check of the plan against `main` b61c1700 | done (this file); decisions T1–T5 taken (user, 2026-12-24) |
 | 1 language (`PETail`) | done: `PETail hend ls p`, `tail_off` (the `align_up` by `IntOp` on `usize`), `pe_tok`, the `pe_wp` case, closedness, substitution, `wp_tail_off`, `wp_pe_place` (`typing/place_expr.v`); `vos` + `vok` green |
 | 2 bytes layer, struct types, undo the restriction | 2a done: the metadata argument on `tstruct_goffs`, `struct_goffs`, `struct_goff` (last argument), `tail_align`, its laws; every use site passes `PMThin` (the restriction keeps every offset at its static value), `vos` + `vok` green. 2b (undo the restriction) moved to the end of stage 3, see "Stage 2: what it contains" |
-| 3 place layer | 3a trial (2026-12-24, not committed): stopped on decision T6 (the order of 3a and 3b), see "Stage 3a: trial and decision T6" |
+| 3 place layer | T6 decided (b): 3a together with the program side of 3b. 3a in progress (not committed): `~/vb-scratch/dyn-tails-3a-wip2.patch` (applies to HEAD), see "Stage 3a: state of the work" |
 | 4 rules and examples | not started |
 
 ## MiniRust semantics
@@ -320,7 +320,7 @@ What the trial did (reusable as is):
   no longer match by `apply` / `rewrite`: use `cbn [...]` on the definitions instead of
   `simpl` in the struct cases.
 
-**T6 (decision needed): the order of 3a and 3b.** The trial shows that three families of
+**T6 (decided by the orchestrator, 2026-12-24: (b); internal order only, no printed change): the order of 3a and 3b.** The trial shows that three families of
 offsets must agree in the place proofs: the offsets of the nodes (the refinement metadata,
 `prfn_pmeta`), the locations (the value metadata, `pctx_thin_ptr`, `pctx_ptrs`,
 `pctx_bptrs`, `pctx_hole_offset`), and the programs (`pctx_place` / `pctx_ctx`, whose
@@ -350,10 +350,71 @@ which these lemmas do not have at the root of a context.
 - (c) Do 2b first (undo the restriction) and then 3a + 3b together: the bridges of stage 2a
   (`tail_align_hasdyn` from the restriction) break at once in many files; not recommended.
 
+## Stage 3a: state of the work
+
+`~/vb-scratch/dyn-tails-3a-wip2.patch` (applies to HEAD; the branch itself is unchanged and
+green) is the trial patch plus:
+- `pctx_rfn_pmeta_get` moved from `pctx_acc.v` to `lpath.v` (after `pctx_rpmeta_get`), for
+  `bmask_plug.v`.
+- `pctx_tree.v` up to line ~1550: `ltype_obown_gplug_close` (sum and union cases: `have Hpmy :
+  prfn_pmeta r = syn_pmeta (pctx_get K y) by rewrite /= /psum_proj_or Hy in Hpmx`, resp.
+  `/union_get`); `gstruct_before_valid` at `syn_pmeta x`; the open lemma after it (offsets at
+  `syn_pmeta x`, `rewrite (pctx_rpmeta_get (GPField L u lb K la) x (prfn_pmeta r)) //` after
+  `pctx_rfn_rpmeta`, and again as `cbn [pctx_obgownb]. rewrite (pctx_rpmeta_get …) //` before
+  `iExists tπh, bkh`); `pctx_obgown_self`, `pctx_obgown_mself` get the premise
+  `⌜pm = syn_pmeta (pctx_get K x)⌝ -∗` (wand form; inner calls `(pctx_obgown_self K with "[//]
+  Fr")`, `(IH with "[//] Fr")`; the sum / union cases first derive `Hpm'` as above);
+  `prfn_bmask_noreg` (field case: the equality of `prfn_pmeta (pctx_rfn (GPField …) x ζm q r')`
+  and `… r` from `pctx_rfn_rpmeta` twice and `Hpm`, `cbn [pctx_rfn] in E`, `rewrite E` after
+  `cbn [pctx_rfn prfn_bmask]`); `pctx_obgown_agree` gets `prfn_pmeta r = syn_pmeta (pctx_get K
+  x)` (after `prfn_pmeta r = pm`), its calls of `pctx_obgown_self` are `(pctx_obgown_self K with
+  "[%] Fr") as %Hself; [rewrite -Hpm; first [exact Hpx|exact Hpy]|]`. Its caller
+  (`pctx_acc.v` line ~1912) must pass the new premise.
+- Not yet checked: `bmask_plug.v` (its only error in the trial was the missing
+  `pctx_rfn_pmeta_get`), `pctx_acc.v`, and everything downstream of `pctx_tree.v`.
+
+Remaining calls of `pctx_obgown_self` / `pctx_obgown_mself` without the new premise (each
+needs `"[%] Kf"` / `"[%] Fr"` and the fact `pm = syn_pmeta (pctx_get K x)` from its lemma, so
+the enclosing lemma may need it as a premise too): `pctx_tree.v` `pctx_obgown_ochange`
+(line ~1527: calls at ~1550, 1608, 1609, 1622, 1655, 1684, 1746; it also sets the hole,
+`pctx_xset K x ob`, so it needs `pctx_rpmeta K (pctx_xset K x ob) pm = pctx_rpmeta K x pm`, to
+prove like `pctx_rpmeta_bset`), `pctx_obgown_change_same` (~1895: calls at ~1914, 1945, 1946,
+1978, 1998, 2013), the lemma at ~2135; `pctx_acc.v` lines ~2192, 3304, 3305, 3356, 3357, 3741,
+3742; `pctx_retype.v` lines ~346, 412, 413.
+
+Proof patterns found:
+- Rewriting `pctx_rpmeta (GPField …) x pm` fails after `iExists` / `iIntros` have unfolded a
+  `pctx_obgownb` frame (the implicit arguments of the unfolded term differ); rewrite with
+  `pctx_rpmeta_get` right after `cbn [pctx_obgownb]`, before the frame is destructed.
+- When `/=` unfolds `syn_pmeta x` of a struct value and a later `rewrite` no longer matches, use
+  `with_strategy opaque [syn_pmeta] simpl` instead of `/=` (as in `pctx_obgown_mself`).
+- `iDestruct (lem with "H")` of a lemma `φ → P ⊢ Q` makes the goal of `φ` the first goal
+  (`; [done..|]`); in the wand form `⌜φ⌝ -∗ P -∗ Q` use `"[//] H"` or `"[%] H"` and give the
+  context explicitly when the pure premise would otherwise fix it by unification.
+- Goal inspection against the `.vos` files of a `make vos` build (no `.vo` needed):
+  `~/vb-scratch/cgk FILE LINE` (the `coq-goals` script with `coqc -vok`; on a /tmp copy).
+
+The program side of 3b (T6 (b)), designed but not started:
+- `pctx_place`, `GPField` case: `PETail (sl_size (struct_hlay L (syn_mty <$> 𝔄lb)))
+  (lm_strategy (syn_meta 𝔄)) r` when `u && hnilb la` and `syn_kind 𝔄 = MKVt` (the kind that
+  `tail_align` tests), the present `PEField` otherwise (`struct_goff_nodyn` gives its offset at
+  every metadata). `PETail` needs the flag `true` at its operand (`pe_wp true`), so
+  `pctx_mflag` of that case is `true`, and `pctx_ctx` gets the matching context item (the
+  `pe_then` of `tail_off`, `pctx_ctx_eq`).
+- `pctx_bptrs_pe_wp` (and `pctx_sguards_pe_wp`): at a dyn tail the struct is on a tail path
+  below a dereference (`c = true`, to require in `pctx_mok`, from the well-formedness), so
+  its metadata is `syn_pmeta x`; `pe_tok` from `wp_align_of_meta` with `pm_vt_own (syn_pmeta
+  x)`, threaded as a persistent premise `⌜c⌝ → pm_vt_own (syn_pmeta x)` (given by `vptr_ok`
+  of each pointer step, kept by the tail fields, `pctx_field_pm`); the pure side conditions of
+  the `PETail` case of `pe_wp`: `0 < a` (the alignment of a valid type) and `hend + a` in the
+  range of `usize` (from the size bound of the referent and of alignments), and `lm_valid` of
+  the tail layout for `wp_align_of_meta`.
+- `drop_boxes lt e em` (T3 (a)) and the 6 printed rules, then T4.
+
 ## Next steps (stage 3 onward)
 
-0. Decision T6 (above). With T6 (b), steps 1 and 3 below are one step (start from
-   `~/vb-scratch/dyn-tails-3a-wip.patch`), then step 2.
+0. T6 (b) (decided): steps 1 and 3 below are one step (start from
+   `~/vb-scratch/dyn-tails-3a-wip2.patch`, see "Stage 3a: state of the work"), then step 2.
 1. Stage 3a, the metadata at the place-layer sites (restriction still in place, every step
    built clean). Find the sites with `git grep -n "PMThin" -- src | grep goff`. Definitions:
    `prfn_bmask` (`lstate.v`: `syn_pmeta (prfn_wit r)`), `struct_node`, `struct_bnodeb`,
