@@ -42,7 +42,7 @@ Section spawn.
   Next Obligation. iIntros (????????????) "$". iIntros "$". Qed.
   Next Obligation. iIntros (????????????) "$". Qed.
   Next Obligation. iIntros (𝔄 ty x ) "**". done. Qed.
-  Solve All Obligations with solve_default_shr.
+  Solve All Obligations with try solve_default_shr.
   Next Obligation. intros. iIntros "H". iExact "H". Qed.
   Next Obligation. by iIntros. Qed.
   Next Obligation. solve_vt_nil. Qed.

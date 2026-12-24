@@ -25,7 +25,7 @@ Section uninit.
   Next Obligation. intros. iIntros "#$". by iIntros. Qed.
   Next Obligation. intros. by iIntros "$". Qed.
   Next Obligation. intros. by iIntros "$". Qed.
-  Solve All Obligations with solve_default_shr.
+  Solve All Obligations with try solve_default_shr.
   Next Obligation. intros. by iIntros "$". Qed.
   Next Obligation. intros. by iIntros "$". Qed.
   Next Obligation. intros. by iIntros "$". Qed.
