@@ -1,6 +1,6 @@
 From iris.proofmode Require Import proofmode.
 From lrust.typing Require Export type programs cont int unit uninit value_ctx own shr_bor bool
-  place_own place_sum place_sum_any drop_box elaborated_drop drop_flag maybe_moved.
+  place_own place_sum place_sum_any drop_box elaborated_drop drop_flag.
 From lrust.typing Require Import tyapply minirust_ops place_deep.
 From lrust.lang Require Import lang notation new_delete.
 Set Default Proof Using "Type".
@@ -18,11 +18,13 @@ Set Default Proof Using "Type".
 - [match_drop_sigs_type]: [e: Either<(Box<i32>, i32), i32>] (at a tagged layout),
   [match e { Left(p) => { if c { drop(p.0) } }, Right(_) => {} }], the program of
   [match_drop_type] ([examples/maybe_moved.v]). The end of the match is a continuation typed
-  at a signature per variant of [e]: at [Left], the two paths (the box moved out or not) join
-  with the box maybe-moved ([tctx_maybe_moved_intro_moved], [tctx_maybe_moved_intro_init]);
-  at [Right], the payload is whole and the flag gives up half of its token. The elaborated drop
-  of [e] switches on the variant; at each signature only the branch of its variant is typed
-  ([edt_ok_enum_known]), at [Left] with the test of the flag ([edt_ok_cond]). *)
+  at three signatures: [Left] with the box moved out and [f] known to be [false], [Left] with
+  the box initialized and [f] known to be [true], and [Right] (the payload whole, [f] known to
+  be [true]). The elaborated drop of [e] switches on the variant; at each signature only the
+  branch of its variant is typed ([edt_ok_enum_known]), at [Left] with the test of the known
+  flag ([edt_ok_cond_known_false], [edt_ok_cond_known_true]; [type_elaborated_drop_known]).
+  The flag stays unlinked; the continuations after the drop have a signature per value of
+  the flag. *)
 
 Section maybe_moved_p3.
   Context `{!typeG Σ}.
@@ -160,15 +162,6 @@ Section maybe_moved_p3.
   Qed.
   (** ** The same variant in different states *)
 
-  (** Forgetting the known value of a linked flag, in front of [T]. *)
-  Local Lemma tctx_dflag_link_tail {𝔄l} E L (f: path) φ b (T: tctx 𝔄l) :
-    tctx_incl E L (f ◁ᵇ{φ, true} Some b +:: T) (f ◁ᵇ{φ, true} None +:: T) (λ post xl, post xl).
-  Proof.
-    split; [by intros ????|]. iIntros (G tid [x xl] mask post ?) "_ _ _ _ _ _ $ [F T] Obs".
-    iModIntro. iExists (x -:: xl). iFrame "Obs T".
-    by iApply (tctx_elt_dflag_weaken with "F"); [right|left].
-  Qed.
-
   (** An inclusion of the head of a context. *)
   Local Lemma tctx_incl_head {𝔄 𝔅 𝔄l} E L (t: tctx_elt 𝔄) (t': tctx_elt 𝔅) (T: tctx 𝔄l) tr :
     tctx_incl E L +[t] +[t'] tr → tctx_incl E L (t +:: T) (t' +:: T) (trans_upper tr).
@@ -186,26 +179,33 @@ Section maybe_moved_p3.
   Local Definition w0 : ~~ t0ₛ := -[bw; 0%Z].
   Local Definition ws : plist (~~) El := -[w0; 0%Z].
 
-  (** The payloads at the signatures of the drop: at [Left], the box is maybe-moved. *)
-  Local Definition lts φ : hlist lty El :=
-    +[StructLty TL +[MaybeMoved φ boxt; OfTy i32t]; OfTy i32t].
+  (** The payload at [Left], the box initialized ([true]) or moved out ([false]). *)
+  Local Definition ltL (b: bool) : lty t0ₛ :=
+    StructLty TL +[if b then OfTy boxt else Moved boxt; OfTy i32t].
 
   (** The drop of [e]: at variant [Left], the box is dropped if its flag is set. *)
   Local Definition tree2 (vf: val) : edt (enumₛ EL El) :=
     EOpenEnum (EL:=EL) (𝔄l:=El)
       +[EOpenStruct (L:=TL) +[ECond vf (EStatic true (drop_box_forget_fn i32t)); EDead]; EDead].
 
-  Lemma tree2_ok E L vf φ (i: fin 2) :
-    edt_okf E L [(vf, φ)] (tree2 vf) (SumLty EL tyl i (lts φ +!! i)).
+  Lemma tree2_ok_left E L vf φ b :
+    edt_okk E L [] [(vf, φ, b)] (tree2 vf) (SumLty EL tyl 0%fin (ltL b)).
   Proof.
-    apply (edt_ok_enum_known _ _ _ _ _ _ (ws -!! i)); [left; apply discr_rest_tagged|].
-    inv_fin i; [|intros i; inv_fin i; [|intros i; inv_fin i]].
-    - apply edt_ok_struct. repeat apply edt_oks_cons; try apply edt_oks_nil.
-      + apply edt_ok_cond; [done|by apply elem_of_list_here|].
+    apply (edt_ok_enum_known _ _ _ (𝔄l:=El) _ _ 0%fin w0); [left; apply discr_rest_tagged|].
+    apply edt_ok_struct. repeat apply edt_oks_cons; try apply edt_oks_nil.
+    - destruct b.
+      + apply (edt_ok_cond_known_true _ _ _ vf φ); [by apply elem_of_list_here|].
         apply edt_ok_static_dangle;
           (apply typed_val_drop_glue_dangle, drop_box_forget_fn_type || apply _).
-      + by apply edt_ok_dead.
+      + apply (edt_ok_cond_known_false _ _ _ vf φ). by apply elem_of_list_here.
     - by apply edt_ok_dead.
+  Qed.
+
+  Lemma tree2_ok_right E L vf φ b :
+    edt_okk E L [] [(vf, φ, b)] (tree2 vf) (SumLty EL tyl 1%fin (OfTy i32t)).
+  Proof.
+    apply (edt_ok_enum_known _ _ _ (𝔄l:=El) _ _ 1%fin 0%Z); [left; apply discr_rest_tagged|].
+    by apply edt_ok_dead.
   Qed.
 
   (** The payload context of the box at variant [Left]. *)
@@ -216,10 +216,6 @@ Section maybe_moved_p3.
   Local Notation pl_L x := ((PEAt x) .as[0] .[enum_off EL El 0]
     .[struct_off TL [boxₛ (intₛ i32); intₛ i32] 0]).
 
-  Local Lemma wf_to_KL φ n (lt: lty (boxₛ (intₛ i32))) :
-    lty_wf_to (pctx_pos (POwn n KL)) lt (MaybeMoved φ boxt).
-  Proof. solve_lty_wf_to. Qed.
-
   Local Lemma kdrop2_closed (vx vf kn ku: val) :
     Closed [] (elaborated_drop (tree2 vf) vx (kj kn) (kj ku)).
   Proof.
@@ -228,6 +224,34 @@ Section maybe_moved_p3.
   Qed.
   Local Definition kdrop2 (vx vf kn ku: val) : val :=
     @RecV BAnon [] (elaborated_drop (tree2 vf) vx (kj kn) (kj ku)) (kdrop2_closed vx vf kn ku).
+
+  (** After the drop, at either value of the flag: the flag is abandoned before the jump to
+      [k]. *)
+  Local Lemma kj_body_type ϝ n (vx vf k: val) φ b (C: cctx unitₛ) :
+    let I := InvCtx [] ϝ AtomicClosed in
+    let T' := λ _: vec val 0, +[vx ◁ₗown{n} Moved et; vf ◁ₗown{1} OfTy bool_ty] in
+    k ◁cont{[ϝ ⊑ₗ []], I, T'} ret_u ∈ C →
+    ⊢ typed_body [] [ϝ ⊑ₗ []] I C +[vx ◁ₗown{n} Moved et; of_val vf ◁ᵇ{φ} b] (jump: k [])
+        ret_u.
+  Proof.
+    intros I T' Hk. tyapply typed_body_impl; last first.
+    { tyapply (typed_body_tctx_incl _ _ _ (T' [#])).
+      { apply tctx_incl_tail, tctx_dflag_abandon. }
+      by tyexact (type_jump_ctx T' k [] [#]). }
+    by intros post [? [? []]] mask π.
+  Qed.
+
+  (** The drop of [e] at a signature: [lt] at a known variant, the known flags [Fk]. *)
+  Local Ltac drop_sig Fk lt ok ikn iku :=
+    let vl := fresh "vl" in iIntros (vl); inv_vec vl; change (subst_v [] [#] ?e) with e;
+    tyapply typed_body_impl; last first;
+    [ tyexact (type_elaborated_drop_known _ _ [] _ _ _ _ [] Fk lt _ +[] _ _ ret_u ret_u);
+      [ solve_typing
+      | apply lctx_ictx_alive_nil; solve_typing
+      | apply ok
+      | apply (elem_of_list_lookup_2 _ ikn); reflexivity
+      | intros _; apply (elem_of_list_lookup_2 _ iku); reflexivity ]
+    | intros post [x [f []]] mask π Hπ y; by split ].
 
   (*
   ```
@@ -256,55 +280,35 @@ Section maybe_moved_p3.
   Proof.
     intros I T'. rewrite /match_drop_sigs.
     apply typed_body_dflag_new. intros φ.
-    set Tf := λ _: vec val 0, +[vx ◁ₗown{n} Moved et; of_val vf ◁ᵇ{φ, true} None].
-    (* The continuations after the drop: the flag is abandoned. *)
-    iApply (type_cont_val [] (jump: kn [])%E Tf ret_u [ϝ ⊑ₗ []] I (Closed0:=kj_closed kn));
-      last first.
-    { iIntros (vl). inv_vec vl. change (subst_v [] [#] ?e) with e.
-      tyapply typed_body_impl; last first.
-      { tyapply (typed_body_tctx_incl _ _ _ (T' [#])).
-        { apply tctx_incl_tail, tctx_dflag_abandon. }
-        tyexact (type_jump_ctx T' kn [] [#]). by apply elem_of_list_here. }
-      by intros post [? [? []]] mask π. }
-    iApply (type_cont_val [] (jump: ku [])%E Tf ret_u [ϝ ⊑ₗ []] I (Closed0:=kj_closed ku));
-      last first.
-    { iIntros (vl). inv_vec vl. change (subst_v [] [#] ?e) with e.
-      tyapply typed_body_impl; last first.
-      { tyapply (typed_body_tctx_incl _ _ _ (T' [#])).
-        { apply tctx_incl_tail, tctx_dflag_abandon. }
-        tyexact (type_jump_ctx T' ku [] [#]).
-        by apply elem_of_list_further, elem_of_list_further, elem_of_list_here. }
-      by intros post [? [? []]] mask π. }
-    (* The drop of [e], at a signature per variant. *)
+    set Tf := λ b (_: vec val 0), +[vx ◁ₗown{n} Moved et; of_val vf ◁ᵇ{φ} b].
+    (* The continuations after the drop, at the two values of the flag. *)
+    iApply (type_cont_val_multi [] (jump: kn [])%E
+      [CSig [ϝ ⊑ₗ []] I (Tf false) ret_u; CSig [ϝ ⊑ₗ []] I (Tf true) ret_u]
+      (Closed0:=kj_closed kn)); last first.
+    { simpl. iSplit; [|iSplit; [|done]]; iIntros (vl); inv_vec vl;
+        change (subst_v [] [#] ?e) with e; iApply kj_body_type; by apply elem_of_list_here. }
+    iApply (type_cont_val_multi [] (jump: ku [])%E
+      [CSig [ϝ ⊑ₗ []] I (Tf false) ret_u; CSig [ϝ ⊑ₗ []] I (Tf true) ret_u]
+      (Closed0:=kj_closed ku)); last first.
+    { simpl. iSplit; [|iSplit; [|done]]; iIntros (vl); inv_vec vl;
+        change (subst_v [] [#] ?e) with e; iApply kj_body_type;
+        apply (elem_of_list_lookup_2 _ 3); reflexivity. }
+    (* The drop of [e], at three signatures. *)
     iApply (type_cont_val_multi [] (elaborated_drop (tree2 vf) vx (kj kn) (kj ku))
       [CSig [ϝ ⊑ₗ []] I (λ _: vec val 0,
-         +[vx ◁ₗown{n} SumLty EL tyl 0%fin (lts φ +!! 0%fin); of_val vf ◁ᵇ{φ, true} None]) ret_u;
+         +[vx ◁ₗown{n} SumLty EL tyl 0%fin (ltL false); of_val vf ◁ᵇ{φ} false]) ret_u;
        CSig [ϝ ⊑ₗ []] I (λ _: vec val 0,
-         +[vx ◁ₗown{n} SumLty EL tyl 1%fin (lts φ +!! 1%fin); of_val vf ◁ᵇ{φ, true} None]) ret_u]
+         +[vx ◁ₗown{n} SumLty EL tyl 0%fin (ltL true); of_val vf ◁ᵇ{φ} true]) ret_u;
+       CSig [ϝ ⊑ₗ []] I (λ _: vec val 0,
+         +[vx ◁ₗown{n} SumLty EL tyl 1%fin (OfTy i32t); of_val vf ◁ᵇ{φ} true]) ret_u]
       (Closed0:=kdrop2_closed vx vf kn ku)); last first.
-    { simpl. iSplit; [|iSplit; [|done]].
-      - (* Left *)
-        iIntros (vl). inv_vec vl. change (subst_v [] [#] ?e) with e.
-        tyapply typed_body_impl; last first.
-        { tyexact (type_elaborated_drop_flags [] [ϝ ⊑ₗ []] [] ϝ _ vx n [(vf, φ)]
-            (SumLty EL tyl 0%fin (lts φ +!! 0%fin)) (tree2 vf) +[] (kj kn) (kj ku) ret_u ret_u).
-          - solve_typing.
-          - apply lctx_ictx_alive_nil. solve_typing.
-          - apply tree2_ok.
-          - by apply elem_of_list_further, elem_of_list_here.
-          - intros _. by apply elem_of_list_here. }
-        intros post [x [f []]] mask π Hπ y. by split.
+    { simpl. iSplit; [|iSplit; [|iSplit; [|done]]].
+      - (* Left, the box moved out *)
+        drop_sig ([(vf, φ, false)]) (SumLty EL tyl 0%fin (ltL false)) tree2_ok_left 2%nat 0%nat.
+      - (* Left, the box initialized *)
+        drop_sig ([(vf, φ, true)]) (SumLty EL tyl 0%fin (ltL true)) tree2_ok_left 3%nat 1%nat.
       - (* Right *)
-        iIntros (vl). inv_vec vl. change (subst_v [] [#] ?e) with e.
-        tyapply typed_body_impl; last first.
-        { tyexact (type_elaborated_drop_flags [] [ϝ ⊑ₗ []] [] ϝ _ vx n [(vf, φ)]
-            (SumLty EL tyl 1%fin (lts φ +!! 1%fin)) (tree2 vf) +[] (kj kn) (kj ku) ret_u ret_u).
-          - solve_typing.
-          - apply lctx_ictx_alive_nil. solve_typing.
-          - apply tree2_ok.
-          - by apply elem_of_list_further, elem_of_list_here.
-          - intros _. by apply elem_of_list_here. }
-        intros post [x [f []]] mask π Hπ y. by split. }
+        drop_sig ([(vf, φ, true)]) (SumLty EL tyl 1%fin (OfTy i32t)) tree2_ok_right 3%nat 1%nat. }
     tyapply typed_body_impl; last first.
     { tyapply type_seq.
       { apply (type_dflag_write_instr _ _ _ vf φ None true). }
@@ -324,28 +328,14 @@ Section maybe_moved_p3.
           { solve_typing. } { reflexivity. }
           tylet (apply (type_move_place_instr _ _ _ vx (PLocal n KL) boxt); solve_typing).
           iIntros (vy). rewrite /subst' is_closed_nil_subst; [|ex_closed].
-          tyapply (typed_body_tctx_incl _ _ _
-            +[vy ◁ᵥ boxt; vx ◁ₗown{n} SumLty EL tyl 0%fin (lts φ +!! 0%fin); vf ◁ᵇ{φ, true} None]).
-          { apply tctx_incl_tail. eapply tctx_incl_trans; [apply tctx_incl_swap|].
-            eapply tctx_incl_trans;
-              [apply (tctx_maybe_moved_intro_moved _ _ vf φ vx n KL boxt); apply wf_to_KL|].
-            eapply tctx_incl_trans; [apply tctx_dflag_link_tail|]. apply tctx_incl_swap. }
           jump_sig 0%nat with apply resolve_tctx_just.
         + (* not c: p.0 is kept *)
-          tyapply (typed_body_tctx_incl _ _ _
-            +[vx ◁ₗown{n} SumLty EL tyl 0%fin (lts φ +!! 0%fin); vf ◁ᵇ{φ, true} None]).
-          { eapply tctx_incl_trans; [apply tctx_incl_swap|].
-            eapply tctx_incl_trans;
-              [apply (tctx_maybe_moved_intro_init _ _ vf φ vx n KL boxt); apply wf_to_KL|].
-            eapply tctx_incl_trans; [apply tctx_dflag_link_tail|]. apply tctx_incl_swap. }
-          jump_sig 0%nat with apply resolve_tctx_just.
-      - (* Right(_): the flag gives up half of its token *)
+          jump_sig 1%nat.
+      - (* Right(_) *)
         tyapply (typed_body_tctx_incl _ _ _
-          +[vx ◁ₗown{n} SumLty EL tyl 1%fin (lts φ +!! 1%fin); vf ◁ᵇ{φ, true} None; vc ◁ᵥ bool_ty]).
-        { apply tctx_incl_tail.
-          exact (tctx_incl_head _ _ _ _ _ _ (tctx_dflag_weaken _ _ vf φ false true _ None
-            (or_introl eq_refl) (or_introl eq_refl))). }
-        jump_sig 1%nat with apply resolve_tctx_just. }
+          +[vx ◁ₗown{n} SumLty EL tyl 1%fin (OfTy i32t); vf ◁ᵇ{φ} true; vc ◁ᵥ bool_ty]).
+        { apply tctx_incl_refl. }
+        jump_sig 2%nat with apply resolve_tctx_just. }
     intros post [xf [[[[l bs] x0] ζm] [c []]]] mask π Hπ. rewrite /trans_upper /trans_tail /=.
     destruct x0 as [a|[a|[]]]; simpl; by destruct c.
   Qed.
