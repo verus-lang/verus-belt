@@ -564,10 +564,10 @@ Section view_acc.
       simpl; simpl in HK, Hsw, Htm; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end); try done; iIntros "V"; try by iDestruct "V" as "[]".
     - done.
     - destruct Htm as [Htp Htm].
-      have Ho : struct_goffs Lay u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin !! length 𝔄lb =
-          Some (struct_goff Lay u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin (length 𝔄lb)).
-      { apply struct_goff_lookup. rewrite length_app /=. lia. }
-      rewrite /view_struct hmap_app fields_node_field; [|by rewrite length_hcmap|done].
+      have Ho : ∀ pm, struct_goffs Lay u (𝔄lb ++ 𝔄f :: 𝔄la) pm !! length 𝔄lb =
+          Some (struct_goff Lay u (𝔄lb ++ 𝔄f :: 𝔄la) pm (length 𝔄lb)).
+      { intros. apply struct_goff_lookup. rewrite length_app /=. lia. }
+      rewrite /view_struct hmap_app fields_node_field; [|by rewrite length_hcmap|apply Ho].
       iDestruct "V" as "[(_ & V & _) _]". by iApply (IH with "V").
     - done.
     - rewrite /psum_proj_or. destruct (psum_proj i x) as [y|] eqn:Hy; last first.
@@ -1353,10 +1353,10 @@ Section view_acc.
       + iIntros (lt' p' r' dh' gh' dn gn fb ????? (?&?&?&?) ???) "_ _ V'".
         iApply (lty_view_depth_mono with "V'"); lia.
     - destruct Htm as [Htp Htm].
-      have Ho : struct_goffs Lay u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin !! length 𝔄lb =
-          Some (struct_goff Lay u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin (length 𝔄lb)).
-      { apply struct_goff_lookup. rewrite length_app /=. lia. }
-      rewrite /view_struct hmap_app fields_node_field; [|by rewrite length_hcmap|done].
+      have Ho : ∀ pm, struct_goffs Lay u (𝔄lb ++ 𝔄f :: 𝔄la) pm !! length 𝔄lb =
+          Some (struct_goff Lay u (𝔄lb ++ 𝔄f :: 𝔄la) pm (length 𝔄lb)).
+      { intros. apply struct_goff_lookup. rewrite length_app /=. lia. }
+      rewrite /view_struct hmap_app fields_node_field; [|by rewrite length_hcmap|apply Ho].
       iDestruct "V" as "[(Vb & V & Va) [%bs #Gpad]]".
       iDestruct (IH with "GR V") as (dh gh) "(% & Vh & Gs & Cl)"; [done..|].
       iExists dh, gh. iFrame "Vh". iSplit; [done|]. iFrame "Gs". iSplit.
@@ -2014,10 +2014,10 @@ Section view_acc.
       simpl; simpl in HK, Hsw, Htm; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end); try done; iIntros (Hl) "V"; try by iDestruct "V" as "[]".
     - iPureIntro. intros _. by rewrite syn_vbsize_sized in Hl.
     - destruct Htm as [Htp Htm].
-      have Ho : struct_goffs Lay u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin !! length 𝔄lb =
-          Some (struct_goff Lay u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin (length 𝔄lb)).
-      { apply struct_goff_lookup. rewrite length_app /=. lia. }
-      rewrite /view_struct hmap_app fields_node_field; [|by rewrite length_hcmap|done].
+      have Ho : ∀ pm, struct_goffs Lay u (𝔄lb ++ 𝔄f :: 𝔄la) pm !! length 𝔄lb =
+          Some (struct_goff Lay u (𝔄lb ++ 𝔄f :: 𝔄la) pm (length 𝔄lb)).
+      { intros. apply struct_goff_lookup. rewrite length_app /=. lia. }
+      rewrite /view_struct hmap_app fields_node_field; [|by rewrite length_hcmap|apply Ho].
       iDestruct "V" as "[(_ & V & _) _]".
       iApply (IH with "V"); [done..|]. by apply struct_field_vbound.
     - rewrite /view_own. iDestruct "V" as "(_ & _ & %Hok & _ & _ & V)".
@@ -3830,10 +3830,10 @@ Section unblock.
       simpl; simpl in HK, Hsw, Htm, Hpr; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end); try done; iIntros "V"; try by iDestruct "V" as "[]".
     - done.
     - destruct Htm as [Htp Htm].
-      have Ho : struct_goffs Lay u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin !! length 𝔄lb =
-          Some (struct_goff Lay u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin (length 𝔄lb)).
-      { apply struct_goff_lookup. rewrite length_app /=. lia. }
-      rewrite /view_struct hmap_app fields_node_field; [|by rewrite length_hcmap|done].
+      have Ho : ∀ pm, struct_goffs Lay u (𝔄lb ++ 𝔄f :: 𝔄la) pm !! length 𝔄lb =
+          Some (struct_goff Lay u (𝔄lb ++ 𝔄f :: 𝔄la) pm (length 𝔄lb)).
+      { intros. apply struct_goff_lookup. rewrite length_app /=. lia. }
+      rewrite /view_struct hmap_app fields_node_field; [|by rewrite length_hcmap|apply Ho].
       iDestruct "V" as "[(_ & V & _) _]". by iApply (IH with "V").
     - rewrite /view_own. iDestruct "V" as "(_ & _ & %Hok & _ & %Hbl & V)".
       have Hpm : prfn_pmeta (pctx_rfn K x.2 ζm (false :: q) r) = syn_pmeta x.2.

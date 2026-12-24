@@ -2141,7 +2141,7 @@ Section share_comp.
     iEval (cbn [ltype_obownb lty_pat pat_struct]) in "Own".
     iDestruct "Own" as (tπs bs Htπ) "[Fs Pd]".
     rewrite (hmap_lastb_const (λ _ lt, ltype_obown true false false iv lt m)) hmap_app hcmap_app fields_bnode_app_gen.
-    change (struct_goffs L true ?A PMThin) with (tstruct_goffs L A PMThin). rewrite tstruct_goffs_snoc ?tail_align_slice.
+    change (struct_goffs L true ?A ?pm) with (tstruct_goffs L A pm). rewrite tstruct_goffs_snoc ?tail_align_slice.
     rewrite !take_app_length' ?length_tstruct_offs ?length_hcmap //.
     rewrite !drop_app_length' ?length_tstruct_offs ?length_hcmap //.
     iDestruct "Fs" as "[Fh Ft]".
@@ -2198,7 +2198,7 @@ Section share_comp.
       cbn [ltype_obownb lty_pat pat_struct]. iExists tπs, bs. iSplit; [done|]. iFrame "Pd".
       rewrite (hmap_lastb_const (λ _ lt, ltype_obown true false false iv lt m)) hmap_app hcmap_app
         fields_bnode_app_gen.
-      change (struct_goffs L true ?A PMThin) with (tstruct_goffs L A PMThin). rewrite tstruct_goffs_snoc ?tail_align_slice.
+      change (struct_goffs L true ?A ?pm) with (tstruct_goffs L A pm). rewrite tstruct_goffs_snoc ?tail_align_slice.
       rewrite !take_app_length' ?length_tstruct_offs ?length_hcmap //.
       rewrite !drop_app_length' ?length_tstruct_offs ?length_hcmap //.
       rewrite Hdr. cbn [head default fields_rfn hmap phd psepr fields_bnode].

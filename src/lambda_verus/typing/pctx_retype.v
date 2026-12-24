@@ -70,7 +70,7 @@ Section pctx_retype.
           struct_off L (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb) + length mk ≤ o'.
       { intros j o' m'' Hj Hz. rewrite /mk length_prfn_bmask. apply (Hd j); [lia|].
         rewrite lookup_zip_with in Hz. rewrite lookup_zip_with -(length_pmap_bmask false _ π).
-        change (struct_goffs L false (𝔄lb ++ 𝔄f :: 𝔄la) PMThin) with (struct_offs L (𝔄lb ++ 𝔄f :: 𝔄la)).
+        change (struct_goffs L false (𝔄lb ++ 𝔄f :: 𝔄la) ?pm) with (struct_offs L (𝔄lb ++ 𝔄f :: 𝔄la)).
         destruct (struct_offs L (𝔄lb ++ 𝔄f :: 𝔄la) !! j); [|done]. simpl in Hz |- *.
         rewrite list_lookup_fmap -/ma. destruct (ma !! j); [|done]. simpl in Hz |- *.
         by injection Hz as -> ->. }
@@ -343,7 +343,7 @@ Section pctx_retype.
             (pctx_xset (pctx_retype K 𝔅') (pctx_reset K y0 y) ob -:: ptl (psepr x)).
       { destruct ob; simpl; [by rewrite papp_sepl papp_sepr /=|done]. }
       iIntros "(%tπsb & %tπk & %tπsa & %bs & %Htπ & %Hf & Fb & Kf & Fa & P)".
-      iDestruct (pctx_obgown_self with "Kf") as %Hself.
+      iDestruct (pctx_obgown_self K with "[//] Kf") as %Hself.
       iDestruct (fields_bnode_length with "Fb") as %Hnb.
       iDestruct (IH with "Kf") as (tπk') "(Kf & %Hkk & %Hkm)"; [done..|].
       have Hlk : ∀ π, length (bt_bytes (tπk' π)) = length (bt_bytes (tπk π)).
@@ -354,8 +354,8 @@ Section pctx_retype.
       iSplitL.
       { rewrite Ex. cbn [pctx_retype pctx_obgownb]. rewrite papp_sepl papp_sepr.
         iExists tπsb, tπk', tπsa, bs.
-        change (struct_goffs L false ?l PMThin) with (struct_offs L l).
-        change (struct_goff L false ?l PMThin ?j) with (struct_off L l j).
+        change (struct_goffs L false ?l ?pm) with (struct_offs L l).
+        change (struct_goff L false ?l ?pm ?j) with (struct_off L l j).
         rewrite Ho Ho1. cbn [phd ptl]. iFrame "Fb Fa Kf".
         iSplit; [done|]. iSplitR; last first.
         { cbn [struct_vpad_atb]. rewrite (struct_vpad_at_retype K 𝔅' L (pctx_rpmeta (PField L lb K la) x pm)) //. }
@@ -378,6 +378,7 @@ Section pctx_retype.
         rewrite Hrep HT (Hkm π).
         cbn [pctx_in_region pctx_hole_offset]. destruct (pctx_in_region K) eqn:Hreg.
         + destruct (Hself I π) as [Hs1 Hs2].
+          change (struct_goff L false _ _ (length 𝔄lb)) with (struct_goff L false (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x) (length 𝔄lb)) in Hf1.
           apply ins_change_step; [rewrite length_bt_marks HlT; lia|by rewrite -Hid|rewrite length_pctx_rmk !length_bt_marks Hl; lia].
         + by rewrite -Hid. }
       iPureIntro. intros π. destruct (Hf π) as [Hf1 Hd].
@@ -393,6 +394,7 @@ Section pctx_retype.
       rewrite Hrep HT (Hkk π).
       cbn [pctx_in_region pctx_hole_offset]. destruct (pctx_in_region K) eqn:Hreg.
       + destruct (Hself I π) as [Hs1 Hs2].
+        change (struct_goff L false _ _ (length 𝔄lb)) with (struct_goff L false (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x) (length 𝔄lb)) in Hf1.
         apply ins_change_step; [rewrite /T /struct_tree bt_bytes_fill length_fmap; lia|by rewrite -Hid|rewrite Hl; lia].
       + by rewrite -Hid.
     - (* an owned pointer *)
@@ -409,8 +411,8 @@ Section pctx_retype.
       rewrite Ex. cbn [pctx_retype pctx_obgownb fst snd].
       rewrite xset_rpmeta pctx_rpmeta_reset //.
       iIntros "(%tπ' & Pt & %Hok & #Vp & Fr & %Hd & %Hpin & %Hpin2 & %Hmp & Kf)".
-      iDestruct (pctx_obgown_self with "Kf") as %Hself.
-      iDestruct (pctx_obgown_mself with "Kf") as %Hmself.
+      iDestruct (pctx_obgown_self K with "[//] Kf") as %Hself.
+      iDestruct (pctx_obgown_mself K with "[//] Kf") as %Hmself.
       have Hlt' : ∀ π, length (bt_bytes (tπ' π)) = length bs by intros π; rewrite Hpin prfn_breg_length.
       iDestruct (pctx_obgown_slot with "Kf") as %Hsf; [done|done|done|done|done|done|exact Hlt'|].
       destruct (pctx_root_okm_retype K 𝔅' l' (pctx_rpmeta K y0 pm) Hn Hs Hk Hok' Hok) as (Hok2 & Hm2 & Hss & Hal2).
@@ -478,13 +480,6 @@ Section pctx_retype.
 
   Lemma pctx_no_sum_retype {𝔅 𝔄} (K: pctx 𝔅 𝔄) 𝔅' : pctx_no_sum K → pctx_no_sum (pctx_retype K 𝔅').
   Proof. induction K; simpl; try destr_tail; try destruct u; tauto. Qed.
-
-  Lemma syn_pmeta_bset_nosum {𝔅 𝔄} (K: pctx 𝔅 𝔄) x o fb :
-    pctx_no_sum K → syn_pmeta (pctx_bset K x o fb) = syn_pmeta x.
-  Proof.
-    intros Hn. destruct (pctx_holeb K) eqn:Hh; [by destruct K|].
-    rewrite !syn_pmeta_sized //; by apply (pctx_sized_nohole K).
-  Qed.
 
   (** The tree of a leaf of a type whose values are MiniRust values (tagged by the metadata of
       a trait object) has plain bytes. *)

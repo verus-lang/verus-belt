@@ -870,6 +870,18 @@ Proof.
   have := struct_goffs_nodyn L true 𝔄l pm pm' Hk. rewrite /struct_goffs. by intros ->.
 Qed.
 
+(** A slice tail has its static alignment at every metadata. *)
+Lemma struct_goffs_slice L u 𝔄l 𝔅 pm pm' :
+  struct_goffs L u (𝔄l ++ [sliceₛ 𝔅]) pm = struct_goffs L u (𝔄l ++ [sliceₛ 𝔅]) pm'.
+Proof. destruct u; [|done]. by rewrite /= !tstruct_goffs_snoc. Qed.
+
+Lemma struct_goff_slice L u 𝔄l 𝔅 pm pm' j :
+  struct_goff L u (𝔄l ++ [sliceₛ 𝔅]) pm j = struct_goff L u (𝔄l ++ [sliceₛ 𝔅]) pm' j.
+Proof.
+  destruct u; [|done]. rewrite /struct_goff.
+  have := struct_goffs_slice L true 𝔄l 𝔅 pm pm'. rewrite /struct_goffs. by intros ->.
+Qed.
+
 Lemma length_struct_goffs L u 𝔄l pm : length (struct_goffs L u 𝔄l pm) = length 𝔄l.
 Proof.
   destruct u; [|apply length_struct_offs]. simpl.

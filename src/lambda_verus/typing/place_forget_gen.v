@@ -426,7 +426,7 @@ Section forget_gen.
     { iApply (cumulative_time_receipt_mono with "⧗").
       rewrite !lty_num_receipts_plug pctx_nrc_retype //=. lia. }
     have Hpb : syn_pmeta (pctx_bset (pctx_retype K (ulmₛ 𝔅)) (pctx_reset K x₀ y') 0 (inr <$> fbs)) =
-      syn_pmeta (pctx_reset K x₀ y') by apply syn_pmeta_bset_nosum, pctx_no_sum_retype.
+      syn_pmeta (pctx_reset K x₀ y') by apply syn_pmeta_bset.
     iSplit; [iPureIntro; by rewrite Hpb syn_pmeta_reset_ulm|].
     iSplit; [iPureIntro; by rewrite oroot_ok_m Hpb -oroot_ok_m|].
     have Hulm : ∀ l0 pm0, oroot_okm 𝔅 l0 pm0 →
@@ -443,7 +443,7 @@ Section forget_gen.
       rewrite /vptr_ok Hpb syn_pmeta_reset_ulm //. by iApply (vptr_okm_malign_eq _ _ _ _ Halr with "Vp"). }
     iSplit; [done|].
     iSplitL "Fr".
-    { rewrite (oroot_fr_m n (pctx_bset _ _ _ _)) syn_pmeta_bset_nosum; [|by apply pctx_no_sum_retype].
+    { rewrite (oroot_fr_m n (pctx_bset _ _ _ _)) syn_pmeta_bset.
       by rewrite -oroot_fr_m Hfr'. }
     rewrite lty_rfn_plug pctx_get_bset pctx_get_reset.
     iEval (rewrite -Hsz -{1}Hpm) in "Rest".

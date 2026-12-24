@@ -297,6 +297,11 @@ Fixpoint prfn_wit {𝔄} : prfn 𝔄 → ~~𝔄 :=
   | _ => λ r, match r with inl lr => place_rfn_wit lr | inr e => match e with end end
   end.
 
+(** The pointer metadata of a refinement: that of its witness (for a slice, its length: the
+    number of the refinements of its elements, or the length of the value of a leaf; [PMThin]
+    for a sized type). *)
+Definition prfn_pmeta {𝔄} (r: prfn 𝔄) : ptr_meta := syn_pmeta (prfn_wit r).
+
 (** * Layouts of the nodes of a region
 
   The offsets of the payloads of an enum and of the fields of a struct ([typing/bytes_layout.v]
@@ -395,7 +400,7 @@ End off_folds.
   the chunks of the union, [prfn_den]). [prfn_bmask r n π]: for a region of [n] bytes of
   refinement [r], [Some b] at the positions of its prophetic leaves (whose bytes are fitted to
   their size, [fit]), [None] elsewhere. The children of a node are at the offsets of its layout
-  (the tail of a struct with an unsized tail at the size of its value, [fslot]); a pointer ends
+  at the metadata of its refinement (the tail of a struct with an unsized tail at the size of its value, [fslot]); a pointer ends
   the region. *)
 
 (** The size of the slot of a field [r] of a struct ([u]: the struct has an unsized tail). *)
@@ -436,7 +441,7 @@ Fixpoint prfn_bmask {𝔄} : prfn 𝔄 → nat → proph (list (option fbyte)) :
       end
   | gstructₛ L u 𝔅l => λ r n π, match r with
       | inl lr => place_rfn_bmask lr n π
-      | inr rs => fill_fields (zip (struct_goffs L u 𝔅l PMThin)
+      | inr rs => fill_fields (zip (struct_goffs L u 𝔅l (prfn_pmeta r))
           (plist_to_list (pmap (G:=λ _, list (option fbyte))
             (λ X r', prfn_bmask (𝔄:=X) r' (fslot u r') π) rs))) (replicate n None)
       end
@@ -585,11 +590,6 @@ Proof. by destruct 𝔄. Qed.
 
 Lemma prfn_wit_in {𝔄} (x: ~~𝔄) : prfn_wit (inl (PlaceIn x)) = x.
 Proof. by destruct 𝔄. Qed.
-
-(** The pointer metadata of a refinement: that of its witness (for a slice, its length: the
-    number of the refinements of its elements, or the length of the value of a leaf; [PMThin]
-    for a sized type). *)
-Definition prfn_pmeta {𝔄} (r: prfn 𝔄) : ptr_meta := syn_pmeta (prfn_wit r).
 
 Lemma prfn_pmeta_inl {𝔄} (lr: place_rfn 𝔄) : prfn_pmeta (inl lr) = syn_pmeta (place_rfn_wit lr).
 Proof. by rewrite /prfn_pmeta prfn_wit_inl. Qed.

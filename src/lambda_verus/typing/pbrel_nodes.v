@@ -436,7 +436,7 @@ Lemma pbrel_tstruct_fill L (𝔄l: syn_typel) 𝔗 (v: tstructₛ L (𝔄l ++ [�
   length bs = mty_size (lm_vmty (syn_meta (tstructₛ L (𝔄l ++ [𝔗]))) (sem_pmeta v)) →
   length fbst = mty_size (lm_vmty (syn_meta 𝔗) (sem_pmeta (plast v))) →
   pbrels v (fbss ++ [fbst]) →
-  pbrel v (fill_fields (zip (tstruct_goffs L (𝔄l ++ [𝔗]) PMThin) (fbss ++ [fbst])) (inr <$> bs)).
+  pbrel v (fill_fields (zip (tstruct_goffs L (𝔄l ++ [𝔗]) (sem_pmeta v)) (fbss ++ [fbst])) (inr <$> bs)).
 Proof.
   intros Hd Hs Hbs Hlt Hr. have [Hlh _] := pbrels_snoc v fbss fbst Hs Hr.
   set H := struct_hlay L (syn_mty <$> 𝔄l).
@@ -449,8 +449,7 @@ Proof.
   { by rewrite (sem_pmeta_tstruct v) lm_vmty_tstruct. }
   apply (pbrel_gstruct_fill _ _ _ _ _ _ _ _ _ _ Hm).
   - rewrite fst_zip; [|rewrite !length_app HlH /=; lia].
-    rewrite tstruct_goffs_snoc tail_align_hasdyn //. rewrite /mt lm_vmty_align // /syn_align /syn_mty lm_align_mty.
-    done.
+    by rewrite tstruct_goffs_snoc tail_align_lm (sem_pmeta_tstruct v).
   - by rewrite Hbs Hm.
   - apply (Forall2_zip_fst (λ m (fbs: list fbyte), length fbs = mty_size m)); [rewrite !length_app HlH /=; lia|]. apply Forall2_app.
     + clear -Hlh. induction Hlh; constructor; done.

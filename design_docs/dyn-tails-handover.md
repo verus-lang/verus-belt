@@ -19,7 +19,7 @@ trait objects). Removing the stage-2 "no dyn tails" restriction of `lm_wf` is a 
 | 0 re-check of the plan against `main` b61c1700 | done (this file); decisions T1–T5 taken (user, 2026-12-24) |
 | 1 language (`PETail`) | done: `PETail hend ls p`, `tail_off` (the `align_up` by `IntOp` on `usize`), `pe_tok`, the `pe_wp` case, closedness, substitution, `wp_tail_off`, `wp_pe_place` (`typing/place_expr.v`); `vos` + `vok` green |
 | 2 bytes layer, struct types, undo the restriction | 2a done: the metadata argument on `tstruct_goffs`, `struct_goffs`, `struct_goff` (last argument), `tail_align`, its laws; every use site passes `PMThin` (the restriction keeps every offset at its static value), `vos` + `vok` green. 2b (undo the restriction) moved to the end of stage 3, see "Stage 2: what it contains" |
-| 3 place layer | T6 decided (b): 3a together with the program side of 3b. 3a in progress (not committed): `~/vb-scratch/dyn-tails-3a-wip2.patch` (applies to HEAD), see "Stage 3a: state of the work" |
+| 3 place layer | T6 decided (b): 3a together with the program side of 3b. 3a in progress on branch `dyn-tails-wip` (does not build), see "Stage 3a: state of the work". **Blocked on decision T7** (a trait-object tail at a position without metadata) |
 | 4 rules and examples | not started |
 
 ## MiniRust semantics
@@ -352,35 +352,38 @@ which these lemmas do not have at the root of a context.
 
 ## Stage 3a: state of the work
 
-`~/vb-scratch/dyn-tails-3a-wip2.patch` (applies to HEAD; the branch itself is unchanged and
-green) is the trial patch plus:
+Branch `dyn-tails-wip` (on top of `dyn-tails`; does not build; `dyn-tails` itself is unchanged
+and green) holds the trial patch plus:
 - `pctx_rfn_pmeta_get` moved from `pctx_acc.v` to `lpath.v` (after `pctx_rpmeta_get`), for
   `bmask_plug.v`.
-- `pctx_tree.v` up to line ~1550: `ltype_obown_gplug_close` (sum and union cases: `have Hpmy :
-  prfn_pmeta r = syn_pmeta (pctx_get K y) by rewrite /= /psum_proj_or Hy in Hpmx`, resp.
-  `/union_get`); `gstruct_before_valid` at `syn_pmeta x`; the open lemma after it (offsets at
-  `syn_pmeta x`, `rewrite (pctx_rpmeta_get (GPField L u lb K la) x (prfn_pmeta r)) //` after
-  `pctx_rfn_rpmeta`, and again as `cbn [pctx_obgownb]. rewrite (pctx_rpmeta_get …) //` before
-  `iExists tπh, bkh`); `pctx_obgown_self`, `pctx_obgown_mself` get the premise
-  `⌜pm = syn_pmeta (pctx_get K x)⌝ -∗` (wand form; inner calls `(pctx_obgown_self K with "[//]
-  Fr")`, `(IH with "[//] Fr")`; the sum / union cases first derive `Hpm'` as above);
-  `prfn_bmask_noreg` (field case: the equality of `prfn_pmeta (pctx_rfn (GPField …) x ζm q r')`
-  and `… r` from `pctx_rfn_rpmeta` twice and `Hpm`, `cbn [pctx_rfn] in E`, `rewrite E` after
-  `cbn [pctx_rfn prfn_bmask]`); `pctx_obgown_agree` gets `prfn_pmeta r = syn_pmeta (pctx_get K
-  x)` (after `prfn_pmeta r = pm`), its calls of `pctx_obgown_self` are `(pctx_obgown_self K with
-  "[%] Fr") as %Hself; [rewrite -Hpm; first [exact Hpx|exact Hpy]|]`. Its caller
-  (`pctx_acc.v` line ~1912) must pass the new premise.
-- Not yet checked: `bmask_plug.v` (its only error in the trial was the missing
-  `pctx_rfn_pmeta_get`), `pctx_acc.v`, and everything downstream of `pctx_tree.v`.
+- `bmask_plug.v` (`vok` checked with `cgk`): `prfn_bmask_plug` (`with_strategy opaque
+  [syn_pmeta] simpl` in the hypotheses, `set s := (if u then mty_size _ else _)`, the premise
+  `Hpmx` passed to the slice cases, `Hpy` in the sum and union cases); new `syn_pmeta_bset`
+  (setting the recorded bytes keeps the metadata of a value, for every context), used by
+  `pctx_hole_offset_bset` and `place_forget_gen.v` instead of `syn_pmeta_bset_nosum`
+  (deleted from `pctx_retype.v`); `pctx_rfn_bset` (field case: the metadata of the node).
+- `pctx_tree.v` (`vok` checked with `cgk` up to `pctx_obgown_pe_wp_gen`, line ~2497, whose
+  program side needs `PETail` in `pctx_place` and T7):
+  `pctx_obgown_ochange`, `pctx_obgown_change_same`, `pctx_obgown_change` get the premise `pm =
+  syn_pmeta (pctx_get K x)` (after `prfn_pmeta r' = pm`), with the pattern of
+  `pctx_obgown_self` (`cbn [pctx_obgownb]. rewrite (pctx_rpmeta_get (GPField …) x pm) //`
+  before the field frame is destructed, offsets at `syn_pmeta x`, `Hpy` in the sum and union
+  cases, `(pctx_obgown_self K with "[//] Kf")`); `ltype_obownb_rfn_pmeta` (the offsets of the
+  goal by `match goal`); `ltype_obown_plug_hole` now gives the hole at some location (`∃ tπh
+  bkh lh`; its only caller, `ltype_own_gplug_pmeta`, does not use the location, which is
+  `pctx_thin_ptr` only at the metadata of the value).
+- `pctx_retype.v` (`vok` checked with `cgk`): the calls of `pctx_obgown_self` / `mself` with
+  `"[//] Kf"`, `change (struct_goff(s) L false ?l ?pm …)` for the sized offsets.
 
-Remaining calls of `pctx_obgown_self` / `pctx_obgown_mself` without the new premise (each
-needs `"[%] Kf"` / `"[%] Fr"` and the fact `pm = syn_pmeta (pctx_get K x)` from its lemma, so
-the enclosing lemma may need it as a premise too): `pctx_tree.v` `pctx_obgown_ochange`
-(line ~1527: calls at ~1550, 1608, 1609, 1622, 1655, 1684, 1746; it also sets the hole,
-`pctx_xset K x ob`, so it needs `pctx_rpmeta K (pctx_xset K x ob) pm = pctx_rpmeta K x pm`, to
-prove like `pctx_rpmeta_bset`), `pctx_obgown_change_same` (~1895: calls at ~1914, 1945, 1946,
-1978, 1998, 2013), the lemma at ~2135; `pctx_acc.v` lines ~2192, 3304, 3305, 3356, 3357, 3741,
-3742; `pctx_retype.v` lines ~346, 412, 413.
+Remaining: the callers of `pctx_obgown_change` (`pctx_acc.v` lines ~2078, 3306: pass `pm =
+syn_pmeta (pctx_get K x)`), `pctx_obgown_agree` (`pctx_acc.v` ~1912), the calls of
+`pctx_obgown_self` / `mself` in `pctx_acc.v` (~2192, 3304, 3305, 3356, 3357, 3741, 3742); the
+first errors of a `make -k vok` with this state (before the `bmask_plug.v` / `pctx_tree.v` /
+`pctx_retype.v` repairs): `pctx_xacc.v` 544 (`pctx_hole_offset_hoff`, blocked on T7),
+`pctx_acc.v` 1270, `place_pshr.v` 743, `place_res_ops.v` 647, `place_fat.v` 187
+(`vbytes_shr` at `struct_goff … PMThin`), `place_res_view.v` 2205, `place_proj_rules.v` 923,
+`place_share_comp.v` 2159, `place_write.v` 214 (`pctx_vrfn_set`), `place_resolve.v` 580
+(`fields_omem` at the offsets of `lty_omem`).
 
 Proof patterns found:
 - Rewriting `pctx_rpmeta (GPField …) x pm` fails after `iExists` / `iIntros` have unfolded a
@@ -411,10 +414,45 @@ The program side of 3b (T6 (b)), designed but not started:
   the tail layout for `wp_align_of_meta`.
 - `drop_boxes lt e em` (T3 (a)) and the 6 printed rules, then T4.
 
+## Decision T7 (open): a trait-object tail at a position without metadata
+
+Found while repairing `pctx_xacc.v` (`pctx_hole_offset_hoff`) and checking the design of
+`pctx_bptrs_pe_wp` ("`c = true` at a dyn tail, to require in `pctx_mok`, from the
+well-formedness"). Two places need that a field step into the tail of a struct whose tail has a
+trait object (`syn_kind 𝔄 = MKVt`, where `struct_goff` depends on the metadata) happens only
+where the program has the metadata of the struct (`wp_meta s = true`: on a tail path below a
+dereference):
+- the program: `PETail` computes `AlignOfOp ls` of the metadata of its operand (`pe_wp true`),
+  so `pctx_bptrs_pe_wp` needs `c = true` there (`pctx_mok`);
+- the regions of unfolded unions: the exclusive bytes (`pctx_excl`, the printed `lty_excl`, at
+  static offsets: `lty_excl_plug`) must be at the locations of the hole (`pctx_hole_offset`, at
+  the metadata of the value): `pctx_hole_offset_hoff` (`pctx_xacc.v`; used by the writes into
+  union fields, `pctx_xacc.v` ~929, ~1179, and `place_res_ops.v` ~422, ~1803, ~1870). Below a
+  union, `wp_meta = false` at every position down to the next pointer step.
+
+`lty_wfg` (printed) has no such condition: a `GStructLty` with a trait-object tail is
+well-formed at any position (a union field, an enum payload, an array element), so neither
+`pctx_mok_of_wfg` nor `pctx_nend_of_wfg` can give it. Rust rejects such types (union fields,
+enum payloads and array elements are sized); the value of a union field of such a type would be
+junk.
+- **(a) Recommended.** A node condition in `lty_wknode` like the one of the splits at
+  `EndLength` (`px_end px = true → wp_meta s = true`): a struct place type whose tail type has
+  kind `MKVt` only where the program has the metadata (`GStructLty _ u lts`: `u = true →
+  syn_kind (last field) = MKVt → wp_meta s = true`). A strengthening of the printed
+  `lty_wfg` / `lty_wf` that excludes only places Rust rejects; no existing rule or example is
+  affected (they have no trait-object tails). Then `pctx_mokb` gets `u && hnilb la &&
+  bool_decide (syn_kind 𝔄 = MKVt) → c = true` at `GPField` and `pctx_nend` the same with
+  `False` (both internal), from `pctx_mok_of_wfg` / `pctx_nend_of_wfg`.
+- (b) The same condition as a separate premise of the rules that use `PETail` or unions (many
+  printed rules change instead of one definition).
+- (c) No condition: `pctx_place` uses `PETail` only where the flag `c` holds and `PEField` at the
+  static offset elsewhere; the locations of a dyn tail without metadata would not be those of
+  the program, so `pctx_bptrs_pe_wp` and `pctx_hole_offset_hoff` fail (not an option).
+
 ## Next steps (stage 3 onward)
 
-0. T6 (b) (decided): steps 1 and 3 below are one step (start from
-   `~/vb-scratch/dyn-tails-3a-wip2.patch`, see "Stage 3a: state of the work"), then step 2.
+0. Decide T7. T6 (b) (decided): steps 1 and 3 below are one step (continue from branch
+   `dyn-tails-wip`, see "Stage 3a: state of the work"), then step 2.
 1. Stage 3a, the metadata at the place-layer sites (restriction still in place, every step
    built clean). Find the sites with `git grep -n "PMThin" -- src | grep goff`. Definitions:
    `prfn_bmask` (`lstate.v`: `syn_pmeta (prfn_wit r)`), `struct_node`, `struct_bnodeb`,

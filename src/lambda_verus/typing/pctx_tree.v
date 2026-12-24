@@ -429,21 +429,19 @@ Section pctx_tree.
       (PatStruct (hcmap (λ _ lt, lty_pat lt) lb ++ p :: hcmap (λ _ lt, lty_pat lt) la))
       (inr (papp (Yl:=𝔄 :: 𝔄la) rsb (r -:: rsa))) tπ d g tid l ⊣⊢
     ∃ tπsb tπk tπsa bs,
-      ⌜∀ π, tπ π = struct_tree (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin) (tπsb ++ tπk :: tπsa) bs π⌝ ∗
-      fields_obownb bk o iv m (take (length 𝔄lb) (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin)) lb rsb tπsb d g tid l ∗
+      ⌜∀ π, tπ π = struct_tree (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la) (prfn_pmeta (𝔄:=gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la)) (inr (papp (Yl:=𝔄 :: 𝔄la) rsb (r -:: rsa))))) (tπsb ++ tπk :: tπsa) bs π⌝ ∗
+      fields_obownb bk o iv m (take (length 𝔄lb) (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la) (prfn_pmeta (𝔄:=gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la)) (inr (papp (Yl:=𝔄 :: 𝔄la) rsb (r -:: rsa)))))) lb rsb tπsb d g tid l ∗
       ltype_obownb bk o false (v && u && hnilb la) iv lt m p r tπk d g tid
-        (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb)) ∗
-      fields_ogbownb bk o (v && u) iv m (drop (S (length 𝔄lb)) (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin)) la rsa
+        (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (prfn_pmeta (𝔄:=gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la)) (inr (papp (Yl:=𝔄 :: 𝔄la) rsb (r -:: rsa)))) (length 𝔄lb)) ∗
+      fields_ogbownb bk o (v && u) iv m (drop (S (length 𝔄lb)) (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la) (prfn_pmeta (𝔄:=gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la)) (inr (papp (Yl:=𝔄 :: 𝔄la) rsb (r -:: rsa)))))) la rsa
         tπsa d g tid l ∗
       struct_vpad_atb bk L u (𝔄lb ++ 𝔄 :: 𝔄la)
         (prfn_pmeta (𝔄:=gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la)) (inr (papp (Yl:=𝔄 :: 𝔄la) rsb (r -:: rsa)))) l bs.
   Proof.
-    have Ho : struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin !! length 𝔄lb =
-        Some (struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb)).
-    { apply struct_goff_lookup. rewrite length_app /=. lia. }
-    have Hd : drop (length 𝔄lb) (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin) =
-        struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb) :: drop (S (length 𝔄lb)) (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin)
-      by apply drop_S.
+    have Hd : ∀ pm, drop (length 𝔄lb) (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la) pm) =
+        struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) pm (length 𝔄lb) :: drop (S (length 𝔄lb)) (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la) pm).
+    { intros. apply drop_S, struct_goff_lookup. rewrite length_app /=. lia. }
+    specialize (Hd (prfn_pmeta (𝔄:=gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la)) (inr (papp (Yl:=𝔄 :: 𝔄la) rsb (r -:: rsa))))).
     have Hps : take (length 𝔄lb) (hcmap (λ _ lt, lty_pat lt) lb ++ p :: hcmap (λ _ lt, lty_pat lt) la) =
         hcmap (λ _ lt, lty_pat lt) lb by rewrite take_app_length' // length_hcmap_pat.
     have Hps' : drop (length 𝔄lb) (hcmap (λ _ lt, lty_pat lt) lb ++ p :: hcmap (λ _ lt, lty_pat lt) la) =
@@ -588,7 +586,7 @@ Section pctx_tree.
   (** Closing a plugged place at byte trees: the hole and the rest give the place. *)
   Lemma ltype_obown_gplug_close {iv: bool} {o 𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoRef K} `{!PctxSwf K} bk v
       (lt: lty 𝔅) m p r x ζm q tπh bkh tπ d g tid l :
-    prfn_lshape lt r →
+    prfn_lshape lt r → prfn_pmeta r = syn_pmeta (pctx_get K x) →
     ltype_obownb bkh o false (pctx_hfat K v) (pctx_hinv K iv) lt (pctx_mode K m) p r tπh (pctx_depth K d) g tid
       (pctx_thin_ptr K (lty_size lt) x l) ∗
     pctx_obgownb bk o v iv K (lty_size lt) (prfn_pmeta r) m x ζm q r tπh (lty_excl lt) bkh tπ d g tid l ⊢
@@ -599,13 +597,14 @@ Section pctx_tree.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in bk, iv, HK, Hsw, Htm, v, lt, p, r, tπh, m, x, q, d, l, tπ |- *;
-      intros Hlsh; simpl in HK, Hsw, Htm; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end).
+      intros Hlsh Hpmx; simpl in HK, Hsw, Htm; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end).
     - iIntros "[H [-> ->]]". done.
     - (* a field *)
       destruct Htm as [Htp Htm].
       cbn [pctx_plug pctx_pat pctx_rfn].
       rewrite (ltype_obown_gstruct_field bk).
       rewrite (pctx_rfn_rpmeta (GPField L u lb K la) x ζm q r); [|done|simpl; by split].
+      cbn [pctx_obgownb]. rewrite (pctx_rpmeta_get (GPField L u lb K la) x (prfn_pmeta r)) //.
       iIntros "[H (%tπsb & %tπk & %tπsa & %bs & %Htπ & _ & Fb & Fr & Fa & P)]".
       iExists tπsb, tπk, tπsa, bs. iFrame "Fb Fa P". iSplit; [done|].
       iApply (IH with "[H Fr]"); [done..|]. cbn [pctx_hfat pctx_mode pctx_depth pctx_thin_ptr].
@@ -624,6 +623,7 @@ Section pctx_tree.
       rewrite /psum_proj_or. destruct (psum_proj i x) as [y|] eqn:Hy; [|by iIntros "[_ []]"].
       cbn [ltype_obownb]. rewrite sum_bnodeb_sum. iIntros "[H (%b1 & %b2 & %tπ' & %Htπ & Rest & Fr)]".
       iExists b1, b2, tπ'. iFrame "Rest". iSplit; [done|].
+      have Hpmy : prfn_pmeta r = syn_pmeta (pctx_get K y) by rewrite /= /psum_proj_or Hy in Hpmx.
       iApply (IH with "[H Fr]"); [done..|]. iFrame.
     - by iIntros "[_ []]".
     - by iIntros "[_ []]".
@@ -672,6 +672,7 @@ Section pctx_tree.
       iSplit; [done|]. iExists γ, fbs, tπs. rewrite lty_excl_plug.
       destruct Hpure as (H1 & H2 & H3 & H4 & H5 & H6 & H7 & _ & H9). iFrame "Sto Sl Sibs".
       iSplit; [done|]. iSplit; [done|].
+      have Hpmy : prfn_pmeta r = syn_pmeta (pctx_get K y) by rewrite /= /union_get Hy in Hpmx.
       iApply (IH with "[H Fr]"); [done..|]. rewrite /union_get Hy. iFrame.
     - (* an opened node *)
       cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr pctx_obgownb].
@@ -687,7 +688,7 @@ Section pctx_tree.
   (** The fields before a field of a struct at a valid range are at valid ranges. *)
   Lemma gstruct_before_valid L u 𝔄lb 𝔄 𝔄la (x: ~~(gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))) l :
     ptr_valid_range l (syn_vbsize x) →
-    ∀ j (o': nat) X, struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin !! j = Some o' → 𝔄lb !! j = Some X →
+    ∀ j (o': nat) X, struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la) (syn_pmeta x) !! j = Some o' → 𝔄lb !! j = Some X →
       ptr_valid_range (l +ₗ o') (syn_bsize X).
   Proof.
     intros Hl j o' X Ho HX. destruct u; last first.
@@ -701,9 +702,9 @@ Section pctx_tree.
       have := Forall_lookup_1 _ _ _ _ Hb Hj. done. }
     destruct 𝔄la as [|𝔅 𝔄la'].
     - have Hb := tstruct_fields_vbound L 𝔄lb 𝔄 x (tstruct_valid_nodyn x _ Hl).
-      have Hz : zip (tstruct_goffs L (𝔄lb ++ [𝔄]) PMThin) ((syn_mty <$> 𝔄lb) ++ [syn_vmty (plast x)]) !! j =
+      have Hz : zip (tstruct_goffs L (𝔄lb ++ [𝔄]) (syn_pmeta x)) ((syn_mty <$> 𝔄lb) ++ [syn_vmty (plast x)]) !! j =
           Some (o', syn_mty X).
-      { rewrite lookup_zip_with. change (struct_goffs L true (𝔄lb ++ [𝔄]) PMThin) with (tstruct_goffs L (𝔄lb ++ [𝔄]) PMThin) in Ho.
+      { rewrite lookup_zip_with. change (struct_goffs L true (𝔄lb ++ [𝔄]) (syn_pmeta x)) with (tstruct_goffs L (𝔄lb ++ [𝔄]) (syn_pmeta x)) in Ho.
         rewrite Ho /= lookup_app_l; [|rewrite length_fmap; by eapply lookup_lt_Some].
         by rewrite list_lookup_fmap HX. }
       eapply ptr_valid_range_shift; [exact Hl|]. have := Forall_lookup_1 _ _ _ _ Hb Hz. done.
@@ -712,10 +713,10 @@ Section pctx_tree.
       have E : 𝔄lb ++ 𝔄 :: 𝔅 :: 𝔄la' = (𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗] by rewrite Heq -app_assoc.
       revert x Hl Ho. rewrite E. intros x Hl Ho.
       have Hb := tstruct_fields_vbound L (𝔄lb ++ 𝔄 :: 𝔄m) 𝔗 x (tstruct_valid_nodyn x _ Hl).
-      have Hz : zip (tstruct_goffs L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]) PMThin)
+      have Hz : zip (tstruct_goffs L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]) (syn_pmeta x))
           ((syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m) ++ [syn_vmty (plast x)]) !! j = Some (o', syn_mty X).
       { rewrite lookup_zip_with.
-        change (struct_goffs L true ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]) PMThin) with (tstruct_goffs L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]) PMThin) in Ho.
+        change (struct_goffs L true ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]) (syn_pmeta x)) with (tstruct_goffs L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]) (syn_pmeta x)) in Ho.
         rewrite Ho /= lookup_app_l; [|rewrite length_fmap length_app /=; apply lookup_lt_Some in HX; lia].
         rewrite list_lookup_fmap lookup_app_l ?HX //. by eapply lookup_lt_Some. }
       eapply ptr_valid_range_shift; [exact Hl|]. have := Forall_lookup_1 _ _ _ _ Hb Hz. done.
@@ -782,6 +783,7 @@ Section pctx_tree.
       iRevert "H". cbn [pctx_plug pctx_pat pctx_rfn].
       rewrite (ltype_obown_gstruct_field bk).
       rewrite (pctx_rfn_rpmeta (GPField L u lb K la) x ζm q r); [|done|simpl; by split].
+      rewrite (pctx_rpmeta_get (GPField L u lb K la) x (prfn_pmeta r)) //.
       iIntros "(%tπsb & %tπk & %tπsa & %bs & %Htπ & Fb & Kid & Fa & P)".
       have Hly := struct_field_vbound L u 𝔄lb 𝔄f 𝔄la x l Hl. fold y in Hly.
       iDestruct (ltype_bown_len with "Kid") as %Hlk; [by rewrite pctx_rfn_vbsize|].
@@ -793,13 +795,14 @@ Section pctx_tree.
       destruct (gstruct_hole_disj L u 𝔄lb 𝔄f 𝔄la x l Hl) as (Hsz & Hbd & Hd). fold y in Hbd. fold y in Hd.
       have Hsl : (if u then mty_size (syn_vmty y) else syn_bsize 𝔄f) = syn_vbsize y.
       { destruct u.
-        - apply (vmty_valid_size _ (l +ₗ struct_goff L true (𝔄lb ++ 𝔄f :: 𝔄la) PMThin (length 𝔄lb))).
+        - apply (vmty_valid_size _ (l +ₗ struct_goff L true (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x) (length 𝔄lb))).
           eapply ptr_valid_range_shift; [exact Hl|]. exact Hbd.
         - rewrite syn_vbsize_sized //. eapply ptr_valid_range_sized, ptr_valid_range_shift; [exact Hl|].
           exact Hbd. }
       have Hbs : length bs = syn_vbsize x.
       { rewrite -(Hlt inhabitant) Htπ /struct_tree /= length_fill_fields length_fmap //. }
       iDestruct (IH with "Kid") as (tπh bkh) "(H & Fr & %Hlh)"; [done..|].
+      cbn [pctx_obgownb]. rewrite (pctx_rpmeta_get (GPField L u lb K la) x (prfn_pmeta r)) //.
       iExists tπh, bkh. cbn [pctx_hfat pctx_mode pctx_depth pctx_thin_ptr pctx_get]. rewrite (andb_fat_comm u (hnilb la) v).
       iFrame "H". iSplit; [|done]. iExists tπsb, tπk, tπsa, bs. iFrame. iPureIntro.
       split; [done|]. intros π. split.
@@ -808,7 +811,7 @@ Section pctx_tree.
       have [X HX] : is_Some (𝔄lb !! j).
       { apply lookup_lt_is_Some. rewrite length_fmap in Hj. lia. }
       have Hlt' := Hlb π j t X Ht HX.
-      have Hz : zip (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin) (syn_bsize <$> 𝔄lb) !! j = Some (o', syn_bsize X).
+      have Hz : zip (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x)) (syn_bsize <$> 𝔄lb) !! j = Some (o', syn_bsize X).
       { by rewrite lookup_zip_with Ho /= list_lookup_fmap HX. }
       have := Hd j o' (syn_bsize X) ltac:(by eapply lookup_lt_Some) Hz.
       rewrite Hlt' Hlk -Hsl. done.
@@ -997,31 +1000,34 @@ Section pctx_tree.
   (** In a region, the bytes of the root contain the bytes of the hole at its offset. *)
   Lemma pctx_obgown_self {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) bk n pm m x ζm q r tπh Xh bkh tπ
       d g tid l :
-    pctx_obgownb bk o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l ⊢
+    ⌜pm = syn_pmeta (pctx_get K x)⌝ -∗
+    pctx_obgownb bk o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l -∗
     ⌜pctx_in_region K → ∀ π, pctx_hole_offset K x + length (bt_bytes (tπh π)) ≤ length (bt_bytes (tπ π)) ∧
       list_inserts (pctx_hole_offset K x) (bt_bytes (tπh π)) (bt_bytes (tπ π)) = bt_bytes (tπ π)⌝.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in bk, iv, v, m, x, q, r, tπh, d, l, tπ |- *;
-      cbn [pctx_obgownb pctx_in_region pctx_hole_offset pctx_rmk].
+      iIntros (Hpm); cbn [pctx_obgownb pctx_in_region pctx_hole_offset pctx_rmk] in Hpm |- *.
     - iIntros ([-> ->]). iPureIntro. intros _ π. split; [lia|]. by rewrite list_inserts_full.
-    - iIntros "(%tπsb & %tπk & %tπsa & %bs & %Htπ & %Hf & Fb & Fr & _)".
+    - rewrite (pctx_rpmeta_get (GPField L u lb K la) x pm) //.
+      iIntros "(%tπsb & %tπk & %tπsa & %bs & %Htπ & %Hf & Fb & Fr & _)".
       iDestruct (fields_bnode_length with "Fb") as %Hnb.
-      iDestruct (IH with "Fr") as %IH'. iPureIntro. intros Hreg π.
+      iDestruct (IH with "[//] Fr") as %IH'. iPureIntro. intros Hreg π.
       destruct (IH' Hreg π) as [Hk1 Hk2]. destruct (Hf π) as [Hf1 Hd].
-      have Ho : struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin !! length ((λ tπ, tπ π) <$> tπsb) =
-          Some (struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin (length 𝔄lb)).
+      have Ho : struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x) !! length ((λ tπ, tπ π) <$> tπsb) =
+          Some (struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x) (length 𝔄lb)).
       { rewrite length_fmap Hnb. apply struct_goff_lookup. rewrite length_app /=. lia. }
-      have Hself := bt_fill_replace (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin) ((λ tπ, tπ π) <$> tπsb)
+      have Hself := bt_fill_replace (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x)) ((λ tπ, tπ π) <$> tπsb)
         ((λ tπ, tπ π) <$> tπsa) (tπk π) (tπk π) _ (inr <$> bs) Ho eq_refl Hd.
       rewrite Htπ /struct_tree fmap_app /=.
       apply (ins_self_step _ _ (bt_bytes (tπk π))); [by rewrite bt_bytes_fill length_fmap|by rewrite -Hself|lia|done].
     - iIntros "_". by iPureIntro.
     - destruct (psum_proj i x) as [y|] eqn:Hy; [|by iIntros "[]"].
+      have Hpm' : pm = syn_pmeta (pctx_get K y) by rewrite /= /psum_proj_or Hy in Hpm.
       iIntros "(%b1 & %b2 & %tπ' & %Htπ & Rest & Fr)".
       iDestruct (enum_rest_atb_ok with "Rest") as %Hok. destruct Hok as (Hb1 & _).
-      iDestruct (IH with "Fr") as %IH'. iPureIntro. intros Hreg π.
+      iDestruct (IH with "[//] Fr") as %IH'. iPureIntro. intros Hreg π.
       destruct (IH' Hreg π) as [Hk1 Hk2]. rewrite /psum_proj_or Hy Htπ -Hb1.
       have Eb : length (inr <$> b1 : list fbyte) = length b1 by apply length_fmap. rewrite -Eb.
       apply (ins_self_step _ _ (bt_bytes (tπ' π))); [rewrite /bt_mid /= !length_app; lia|by rewrite -bt_mid_replace|done|done].
@@ -1029,62 +1035,66 @@ Section pctx_tree.
     - by iIntros "[]".
     - by iIntros "[]".
     - iIntros "(_ & %tπ1 & %tπ2 & %Htπ & Fr & _)".
-      iDestruct (IH with "Fr") as %IH'. iPureIntro. intros Hreg π.
+      iDestruct (IH with "[//] Fr") as %IH'. iPureIntro. intros Hreg π.
       destruct (IH' Hreg π) as [Hk1 Hk2]. rewrite Htπ -(Nat.add_0_l (pctx_hole_offset K _)).
       apply (ins_self_step _ _ (bt_bytes (tπ1 π))); [rewrite /bt_app /= !length_app; lia|by rewrite -bt_app_replace_l|done|done].
     - iIntros "(_ & %tπ1 & %tπ2 & %Htπ & %Hl1 & _ & Fr)".
-      iDestruct (IH with "Fr") as %IH'. iPureIntro. intros Hreg π.
+      iDestruct (IH with "[//] Fr") as %IH'. iPureIntro. intros Hreg π.
       destruct (IH' Hreg π) as [Hk1 Hk2]. rewrite Htπ -(Hl1 π).
       apply (ins_self_step _ _ (bt_bytes (tπ2 π))); [rewrite /bt_app /= !length_app; lia|by rewrite -bt_app_replace_r|done|done].
     - iIntros "(%Hl & %tπ1 & %Htπ & Fr)".
-      iDestruct (IH with "Fr") as %IH'. iPureIntro. intros Hreg π.
+      iDestruct (IH with "[//] Fr") as %IH'. iPureIntro. intros Hreg π.
       destruct (IH' Hreg π) as [Hk1 Hk2]. rewrite Htπ /elems_tree /= app_nil_r. done.
-    - iIntros "(_ & Fr & _)". by iApply IH.
+    - iIntros "(_ & Fr & _)". by iApply (IH with "[//]").
     - destruct (x.2 -!! i) as [y|] eqn:Hy; [|by iIntros "[]"].
+      have Hpm' : pm = syn_pmeta (pctx_get K y) by rewrite /= /union_get Hy in Hpm.
       iIntros "(_ & _ & %γ & %fbs & %tπs & %Hpure & _ & _ & _ & _ & Fr)".
       destruct Hpure as (Hlen & _ & Htp & _).
-      iDestruct (IH with "Fr") as %IH'. iPureIntro. intros Hreg π.
+      iDestruct (IH with "[//] Fr") as %IH'. iPureIntro. intros Hreg π.
       destruct (IH' Hreg π) as [Hk1 Hk2]. rewrite /union_get Hy. cbn [default].
       have Hvi := uf_pat_self os i.
       destruct (union_tpin_field _ _ _ _ _ _ π i Htp Hlen Hvi) as (Hli & Hins & _).
       have Hb := union_off_bound UL 𝔄l i. destruct (Htp π) as [Hl0 _].
       apply (ins_self_step _ _ (bt_bytes (tπs i π))); [lia|done|done|done].
-    - iIntros "(_ & Fr)". by iApply IH.
-    - iIntros "(_ & Fr)". by iApply IH.
+    - iIntros "(_ & Fr)". by iApply (IH with "[//]").
+    - iIntros "(_ & Fr)". by iApply (IH with "[//]").
   Qed.
 
   (** In a region, the marks of the root contain the marks of the hole at its offset. *)
   Lemma pctx_obgown_mself {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) bk n pm m x ζm q r tπh Xh bkh tπ
       d g tid l :
-    pctx_obgownb bk o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l ⊢
+    ⌜pm = syn_pmeta (pctx_get K x)⌝ -∗
+    pctx_obgownb bk o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l -∗
     ⌜pctx_in_region K → ∀ π,
       list_inserts (pctx_hole_offset K x) (pctx_rmk K (bt_marks (tπh π))) (bt_marks (tπ π)) = bt_marks (tπ π)⌝.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in bk, iv, v, m, x, q, r, tπh, d, l, tπ |- *;
-      cbn [pctx_obgownb pctx_in_region pctx_hole_offset pctx_rmk].
+      iIntros (Hpm); cbn [pctx_obgownb pctx_in_region pctx_hole_offset pctx_rmk] in Hpm |- *.
     - iIntros "H". iDestruct "H" as %[-> ->]. iPureIntro. intros _ π. by rewrite list_inserts_full.
-    - iIntros "H".
+    - rewrite (pctx_rpmeta_get (GPField L u lb K la) x pm) //.
+      iIntros "H".
       iDestruct "H" as "(%tπsb & %tπk & %tπsa & %bs & %Htπ & %Hf & Fb & Fr & _)".
       iDestruct (fields_bnode_length with "Fb") as %Hnb.
-      iDestruct (pctx_obgown_self with "Fr") as %Hs. iDestruct (IH with "Fr") as %IH'.
+      iDestruct (pctx_obgown_self K with "[//] Fr") as %Hs. iDestruct (IH with "[//] Fr") as %IH'.
       iPureIntro. intros Hreg π.
       destruct (Hs Hreg π) as [Hk1 _]. destruct (Hf π) as [Hf1 Hd].
-      have Ho : struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin !! length ((λ tπ, tπ π) <$> tπsb) =
-          Some (struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin (length 𝔄lb)).
+      have Ho : struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x) !! length ((λ tπ, tπ π) <$> tπsb) =
+          Some (struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x) (length 𝔄lb)).
       { rewrite length_fmap Hnb. apply struct_goff_lookup. rewrite length_app /=. lia. }
-      have Hself := bt_fill_mreplace (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin) ((λ tπ, tπ π) <$> tπsb)
+      have Hself := bt_fill_mreplace (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x)) ((λ tπ, tπ π) <$> tπsb)
         ((λ tπ, tπ π) <$> tπsa) (tπk π) (tπk π) _ (inr <$> bs) Ho eq_refl Hd.
-      rewrite Htπ /struct_tree fmap_app /=.
+      rewrite Htπ /struct_tree fmap_app. with_strategy opaque [syn_pmeta] simpl.
       apply (ins_self_step _ _ (bt_marks (tπk π)));
         [rewrite !length_bt_marks bt_bytes_fill length_fmap; lia|by rewrite -Hself
         |rewrite length_pctx_rmk !length_bt_marks; exact Hk1|by apply IH'].
     - iIntros "_". by iPureIntro.
     - destruct (psum_proj i x) as [y|] eqn:Hy; [|by iIntros "[]"].
+      have Hpm' : pm = syn_pmeta (pctx_get K y) by rewrite /= /psum_proj_or Hy in Hpm.
       iIntros "(%b1 & %b2 & %tπ' & %Htπ & Rest & Fr)".
       iDestruct (enum_rest_atb_ok with "Rest") as %Hok. destruct Hok as (Hb1 & _).
-      iDestruct (pctx_obgown_self with "Fr") as %Hs. iDestruct (IH with "Fr") as %IH'.
+      iDestruct (pctx_obgown_self K with "[//] Fr") as %Hs. iDestruct (IH with "[//] Fr") as %IH'.
       iPureIntro. intros Hreg π.
       destruct (Hs Hreg π) as [Hk1 _]. rewrite /psum_proj_or Hy Htπ -Hb1.
       have Eb : length (inr <$> b1 : list fbyte) = length b1 by apply length_fmap. rewrite -Eb.
@@ -1095,29 +1105,30 @@ Section pctx_tree.
     - by iIntros "[]".
     - by iIntros "[]".
     - iIntros "(_ & %tπ1 & %tπ2 & %Htπ & Fr & _)".
-      iDestruct (pctx_obgown_self with "Fr") as %Hs. iDestruct (IH with "Fr") as %IH'.
+      iDestruct (pctx_obgown_self K with "[//] Fr") as %Hs. iDestruct (IH with "[//] Fr") as %IH'.
       iPureIntro. intros Hreg π.
       destruct (Hs Hreg π) as [Hk1 _]. rewrite Htπ -(Nat.add_0_l (pctx_hole_offset K _)).
       apply (ins_self_step _ _ (bt_marks (tπ1 π)));
         [rewrite /bt_app !length_bt_marks /= !length_app; lia|by rewrite -bt_app_mreplace_l
         |rewrite length_pctx_rmk !length_bt_marks; exact Hk1|by apply IH'].
     - iIntros "(_ & %tπ1 & %tπ2 & %Htπ & %Hl1 & _ & Fr)".
-      iDestruct (pctx_obgown_self with "Fr") as %Hs. iDestruct (IH with "Fr") as %IH'.
+      iDestruct (pctx_obgown_self K with "[//] Fr") as %Hs. iDestruct (IH with "[//] Fr") as %IH'.
       iPureIntro. intros Hreg π.
       destruct (Hs Hreg π) as [Hk1 _]. rewrite Htπ -(Hl1 π).
       apply (ins_self_step _ _ (bt_marks (tπ2 π)));
         [rewrite /bt_app !length_bt_marks /= !length_app; lia|by rewrite -bt_app_mreplace_r
         |rewrite length_pctx_rmk !length_bt_marks; exact Hk1|by apply IH'].
     - iIntros "(%Hl & %tπ1 & %Htπ & Fr)".
-      iDestruct (IH with "Fr") as %IH'. iPureIntro. intros Hreg π.
+      iDestruct (IH with "[//] Fr") as %IH'. iPureIntro. intros Hreg π.
       rewrite Htπ /elems_tree bt_marks_concat /= app_nil_r. by apply IH'.
-    - iIntros "(_ & Fr & _)". by iApply IH.
+    - iIntros "(_ & Fr & _)". by iApply (IH with "[//]").
     - destruct (x.2 -!! i) as [y|] eqn:Hy; [|by iIntros "[]"].
+      have Hpm' : pm = syn_pmeta (pctx_get K y) by rewrite /= /union_get Hy in Hpm.
       iIntros "(_ & _ & %γ & %fbs & %tπs & %Hpure & _ & _ & _ & _ & Fr)".
       destruct Hpure as (_ & _ & _ & _ & [_ Hnm] & _).
       iPureIntro. intros Hreg π. rewrite (Hnm π) length_bt_marks. apply list_inserts_none_nones.
-    - iIntros "(_ & Fr)". by iApply IH.
-    - iIntros "(_ & Fr)". by iApply IH.
+    - iIntros "(_ & Fr)". by iApply (IH with "[//]").
+    - iIntros "(_ & Fr)". by iApply (IH with "[//]").
   Qed.
 
   (** ** Helpers for the change of the hole *)
@@ -1145,7 +1156,12 @@ Section pctx_tree.
       try (match type of Htp with pctx_nend _ ∧ _ => destruct Htp as [_ Htp] end); try done.
     - (* a field *)
       destruct Htp as [Htl Htp].
-      cbn [pctx_rfn prfn_bmask]. rewrite !pmap_app /= !plist_to_list_app_cons.
+      have E : prfn_pmeta (pctx_rfn (GPField L u lb K la) x ζm q r') =
+          prfn_pmeta (pctx_rfn (GPField L u lb K la) x ζm q r).
+      { rewrite (pctx_rfn_rpmeta (GPField L u lb K la) x ζm q r'); [|done|simpl; by split].
+        rewrite (pctx_rfn_rpmeta (GPField L u lb K la) x ζm q r); [|done|simpl; by split]. by rewrite Hpm. }
+      cbn [pctx_rfn] in E. cbn [pctx_rfn prfn_bmask]. rewrite E.
+      rewrite !pmap_app /= !plist_to_list_app_cons.
       rewrite (fslot_rpmeta u K _ ζm _ r') // (fslot_rpmeta u K _ ζm _ r) // Hpm.
       by rewrite (IH _ _ _ r r').
     - (* a sum *)
@@ -1291,16 +1307,16 @@ Section pctx_tree.
 
   Lemma pctx_obgown_agree {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) bk n pm m x ζm q r tπh Xh bkh tπ
       d g tid l B :
-    prfn_pmeta r = pm → (∀ k π, prfn_bmask r k π = replicate k None) → (∀ π, bt_bytes (tπh π) = B) →
+    prfn_pmeta r = pm → prfn_pmeta r = syn_pmeta (pctx_get K x) → (∀ k π, prfn_bmask r k π = replicate k None) → (∀ π, bt_bytes (tπh π) = B) →
     pctx_obgownb bk o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l ⊢
     ⌜pctx_bset K x 0 B = x ∧ (∀ o' fb, o' + length fb ≤ length B →
       pctx_bset K x o' fb = pctx_bset K x 0 (list_inserts o' fb B)) ∧
       ∀ fb'', pctx_bget K (length B) x = Some fb'' → fb'' = B⌝.
   Proof.
-    intros Hpm Hnm HB.
+    intros Hpm Hpx Hnm HB.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in bk, iv, v, m, x, q, r, tπh, d, l, tπ, Hpm, Hnm, HB |- *;
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in bk, iv, v, m, x, q, r, tπh, d, l, tπ, Hpm, Hpx, Hnm, HB |- *;
       cbn [pctx_obgownb pctx_bset pctx_bget].
     - by iIntros "_".
     - iIntros "(%tπsb & %tπk & %tπsa & %bs & _ & _ & _ & Fr & _)".
@@ -1311,7 +1327,7 @@ Section pctx_tree.
       + done.
     - destruct x as [[l' bs] x']. cbn [fst snd].
       iIntros "(%tπ' & _ & _ & _ & _ & _ & %Hpin & _ & %Hmp & Fr)".
-      iDestruct (pctx_obgown_self with "Fr") as %Hself.
+      iDestruct (pctx_obgown_self K with "[%] Fr") as %Hself; [rewrite -Hpm; first [exact Hpx|exact Hpy]|].
       iDestruct (IH with "Fr") as %(Hag & Hins & Hget); [done..|]. iPureIntro.
       have Hbs : pctx_in_region K → list_inserts (pctx_hole_offset K x') B bs = bs.
       { intros Hreg. set π := @inhabitant _ proph_asn_inhabited.
@@ -1334,6 +1350,7 @@ Section pctx_tree.
         set π := @inhabitant _ proph_asn_inhabited. destruct (Hself I π) as [Hs1 _].
         rewrite HB Hpin prfn_breg_length in Hs1. done.
     - destruct (psum_proj i x) as [y|] eqn:Hy; [|by iIntros "[]"].
+      have Hpy : prfn_pmeta r = syn_pmeta (pctx_get K y) by rewrite /= /psum_proj_or Hy in Hpx.
       iIntros "(%b1 & %b2 & %tπ' & _ & _ & Fr)".
       iDestruct (IH with "Fr") as %(Hag & Hins & Hget); [done..|]. iPureIntro. split_and!.
       + rewrite Hag. by rewrite (psum_proj_Some _ _ _ Hy).
@@ -1364,9 +1381,10 @@ Section pctx_tree.
       + intros o' fb Hb. by rewrite Hins.
       + done.
     - destruct (x.2 -!! i) as [y|] eqn:Hy; [|by iIntros "[]"].
+      have Hpy : prfn_pmeta r = syn_pmeta (pctx_get K y) by rewrite /= /union_get Hy in Hpx.
       iIntros "(_ & _ & %γ & %fbs & %tπs & %Hpure & _ & _ & _ & _ & Fr)".
       destruct Hpure as (Hlen & _ & Htp & _ & [Hcp _] & _ & Hms & Hmp & _).
-      iDestruct (pctx_obgown_self with "Fr") as %Hself.
+      iDestruct (pctx_obgown_self K with "[%] Fr") as %Hself; [rewrite -Hpm; first [exact Hpx|exact Hpy]|].
       iDestruct (IH with "Fr") as %(Hag & Hins & Hget); [done..|]. iPureIntro.
       destruct x as [rc s]. cbn [fst snd] in *.
       set π := @inhabitant _ proph_asn_inhabited.
@@ -1509,7 +1527,8 @@ Section pctx_tree.
   Lemma pctx_obgown_ochange {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxSwf K} bk n pm m x ζm q
       (r r': prfn 𝔅) tπh tπh' Xh bkh tπ d g tid l ob :
     PctxUExcl K →
-    prfn_pmeta r = pm → prfn_pmeta r' = pm → hole_ocond ob r r' tπh tπh' → hole_rpin ob r tπh tπh' →
+    prfn_pmeta r = pm → prfn_pmeta r' = pm → pm = syn_pmeta (pctx_get K x) →
+    hole_ocond ob r r' tπh tπh' → hole_rpin ob r tπh tπh' →
     pctx_obgownb bk o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l ⊢
     ∃ tπ', pctx_obgownb bk o v iv K n pm m (pctx_xset K x ob) ζm q r' tπh' Xh bkh tπ' d g tid l ∗
       ⌜∀ π, bt_bytes (tπ' π) = if pctx_in_region K then
@@ -1520,7 +1539,7 @@ Section pctx_tree.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in bk, iv, Hsw, Htm, v, m, x, q, r, r', tπh, tπh', d, l, tπ |- *;
-      intros Hux Hpr Hpr' Hc Hrp; have Hl := hole_ocond_len _ _ _ _ _ Hc; rewrite /PctxUExcl /= in Hux; simpl in Hsw, Htm; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end).
+      intros Hux Hpr Hpr' Hpx Hc Hrp; have Hl := hole_ocond_len _ _ _ _ _ Hc; rewrite /PctxUExcl /= in Hux; simpl in Hsw, Htm; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end).
     - iIntros ([-> ->]). iExists tπh'. iSplit; [done|]. iSplit; iPureIntro; intros π; simpl;
         rewrite list_inserts_full //. by rewrite !length_bt_marks Hl.
     - (* a field *)
@@ -1528,16 +1547,18 @@ Section pctx_tree.
       have Ex : pctx_xset (GPField L u lb K la) x ob = papp (Xl:=𝔄lb) (Yl:=𝔄f :: 𝔄la) (psepl x) (pctx_xset K y ob -:: ptl (psepr x)).
       { destruct ob; [done|]. simpl. rewrite /y. destruct (psepr x) as [y0 xa] eqn:E.
         by rewrite -E psep_app. }
+      cbn [pctx_obgownb]. rewrite (pctx_rpmeta_get (GPField L u lb K la) x pm) //.
       iIntros "(%tπsb & %tπk & %tπsa & %bs & %Htπ & %Hf & Fb & Kf & Fa & P)".
-      iDestruct (pctx_obgown_self with "Kf") as %Hself.
+      iDestruct (pctx_obgown_self K with "[//] Kf") as %Hself.
       iDestruct (fields_bnode_length with "Fb") as %Hnb.
       iDestruct (IH with "Kf") as (tπk') "(Kf & %Hk & %Hkm)"; [done..|].
       have Hlk : ∀ π, length (bt_bytes (tπk' π)) = length (bt_bytes (tπk π)).
       { intros π. rewrite Hk. destruct (pctx_in_region K); [by rewrite length_inserts|done]. }
-      iExists (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin) (tπsb ++ tπk' :: tπsa) bs).
-      cbn [pctx_obgownb]. rewrite (xset_rpmeta (GPField L u lb K la)) Ex papp_sepl papp_sepr /=.
-      have Ho : ∀ π, struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin !! length ((λ tπ, tπ π) <$> tπsb) =
-          Some (struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin (length 𝔄lb)).
+      iExists (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x)) (tπsb ++ tπk' :: tπsa) bs).
+      cbn [pctx_obgownb]. rewrite (xset_rpmeta (GPField L u lb K la)) (pctx_rpmeta_get (GPField L u lb K la) x pm) //.
+      rewrite Ex papp_sepl papp_sepr. with_strategy opaque [syn_pmeta] simpl.
+      have Ho : ∀ π, struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x) !! length ((λ tπ, tπ π) <$> tπsb) =
+          Some (struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x) (length 𝔄lb)).
       { intros π. rewrite length_fmap Hnb. apply struct_goff_lookup. rewrite length_app /=. lia. }
       iSplitL.
       { iExists tπsb, tπk', tπsa, bs. iFrame. iPureIntro. split; [done|]. intros π.
@@ -1545,35 +1566,35 @@ Section pctx_tree.
         intros j o' t Hj Hoj Ht. rewrite Hlk. by apply (Hd j o' t). }
       iSplit; last first.
       { iPureIntro. intros π. destruct (Hf π) as [Hf1 Hd].
-        set T := bt_marks (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin) (tπsb ++ tπk :: tπsa) bs π).
-        have Hrep : bt_marks (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin) (tπsb ++ tπk' :: tπsa) bs π) =
-            list_inserts (struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin (length 𝔄lb)) (bt_marks (tπk' π)) T.
+        set T := bt_marks (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x)) (tπsb ++ tπk :: tπsa) bs π).
+        have Hrep : bt_marks (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x)) (tπsb ++ tπk' :: tπsa) bs π) =
+            list_inserts (struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x) (length 𝔄lb)) (bt_marks (tπk' π)) T.
         { rewrite /T /struct_tree !fmap_app !fmap_cons. by apply bt_fill_mreplace. }
-        have Hid : T = list_inserts (struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin (length 𝔄lb)) (bt_marks (tπk π)) T.
+        have Hid : T = list_inserts (struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x) (length 𝔄lb)) (bt_marks (tπk π)) T.
         { rewrite /T /struct_tree !fmap_app !fmap_cons. by apply bt_fill_mreplace. }
         have HT : bt_marks (tπ π) = T by rewrite Htπ.
         have HlT : length T = length bs by rewrite /T length_bt_marks /struct_tree bt_bytes_fill length_fmap.
         match goal with |- _ = ?R =>
-          change (bt_marks (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin) (tπsb ++ tπk' :: tπsa) bs π) = R) end.
+          change (bt_marks (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x)) (tπsb ++ tπk' :: tπsa) bs π) = R) end.
         rewrite HT Hrep (Hkm π).
         cbn [pctx_in_region pctx_hole_offset]. destruct (pctx_in_region K) eqn:Hreg.
         + destruct (Hself I π) as [Hs1 Hs2]. fold y.
           apply ins_change_step; [rewrite length_bt_marks HlT; lia|by rewrite -Hid|rewrite length_pctx_rmk !length_bt_marks Hl /y; lia].
         + by rewrite -Hid. }
       iPureIntro. intros π. destruct (Hf π) as [Hf1 Hd].
-      set T := bt_bytes (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin) (tπsb ++ tπk :: tπsa) bs π).
-      have Hrep : bt_bytes (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin) (tπsb ++ tπk' :: tπsa) bs π) =
-          list_inserts (struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin (length 𝔄lb)) (bt_bytes (tπk' π)) T.
+      set T := bt_bytes (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x)) (tπsb ++ tπk :: tπsa) bs π).
+      have Hrep : bt_bytes (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x)) (tπsb ++ tπk' :: tπsa) bs π) =
+          list_inserts (struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x) (length 𝔄lb)) (bt_bytes (tπk' π)) T.
       { rewrite /T /struct_tree !fmap_app !fmap_cons. by apply bt_fill_replace. }
-      have Hid : T = list_inserts (struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin (length 𝔄lb)) (bt_bytes (tπk π)) T.
+      have Hid : T = list_inserts (struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x) (length 𝔄lb)) (bt_bytes (tπk π)) T.
       { rewrite /T /struct_tree !fmap_app !fmap_cons. by apply bt_fill_replace. }
       have HT : bt_bytes (tπ π) = T by rewrite Htπ.
       match goal with |- _ = ?R =>
-        change (bt_bytes (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin) (tπsb ++ tπk' :: tπsa) bs π) = R) end.
+        change (bt_bytes (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x)) (tπsb ++ tπk' :: tπsa) bs π) = R) end.
       rewrite HT Hrep (Hk π).
       cbn [pctx_in_region pctx_hole_offset]. destruct (pctx_in_region K) eqn:Hreg.
       + destruct (Hself I π) as [Hs1 Hs2]. fold y.
-        apply ins_change_step; [rewrite /T /struct_tree /= length_fill_fields length_fmap; lia|by rewrite -Hid|rewrite Hl /y; lia].
+        apply ins_change_step; [rewrite /T /struct_tree length_fill_fields length_fmap; exact Hf1|by rewrite -Hid|rewrite Hl /y; lia].
       + by rewrite -Hid.
     - (* an owned pointer *)
       destruct x as [[l' bs] y].
@@ -1587,8 +1608,8 @@ Section pctx_tree.
       { rewrite Ex3. destruct (pctx_in_region K), ob; rewrite ?length_inserts //. }
       cbn [pctx_obgownb]. rewrite Ex1 Ex2 -/bs' xset_rpmeta. cbn [fst snd].
       iIntros "(%tπ' & Pt & %Hok & #Vp & Fr & %Hd & %Hpin & %Hpin2 & %Hmp & Kf)".
-      iDestruct (pctx_obgown_self with "Kf") as %Hself.
-      iDestruct (pctx_obgown_mself with "Kf") as %Hmself.
+      iDestruct (pctx_obgown_self K with "[//] Kf") as %Hself.
+      iDestruct (pctx_obgown_mself K with "[//] Kf") as %Hmself.
       iDestruct (IH with "Kf") as (tπ'') "(Kf & %Hk & %Hkm)"; [done..|].
       iExists tπ. iSplitL; [|iSplit; iPureIntro; intros π; done].
       iExists tπ''. iFrame "Pt Fr Kf Vp". iPureIntro. split; [done|]. split; [done|].
@@ -1599,9 +1620,10 @@ Section pctx_tree.
       { intros y Hy. destruct ob; simpl; [by rewrite Hy psum_proj_pinj|done]. }
       cbn [pctx_obgownb pctx_in_region pctx_hole_offset pctx_rmk]. rewrite /psum_proj_or.
       destruct (psum_proj i x) as [y|] eqn:Hy; [|by iIntros "[]"]. rewrite (Ex y eq_refl).
+      have Hpy : pm = syn_pmeta (pctx_get K y) by rewrite /= /psum_proj_or Hy in Hpx.
       iIntros "(%b1 & %b2 & %tπ' & %Htπ & Rest & Kf)".
       iDestruct (enum_rest_atb_ok with "Rest") as %Hok. have Hb1 := proj1 Hok.
-      iDestruct (pctx_obgown_self with "Kf") as %Hself.
+      iDestruct (pctx_obgown_self K with "[//] Kf") as %Hself.
       iDestruct (IH with "Kf") as (tπ'') "(Kf & %Hk & %Hkm)"; [done..|].
       have Hlk : ∀ π, length (bt_bytes (tπ'' π)) = length (bt_bytes (tπ' π)).
       { intros π. rewrite Hk. destruct (pctx_in_region K); [by rewrite length_inserts|done]. }
@@ -1634,7 +1656,7 @@ Section pctx_tree.
       { destruct ob; [|done]. simpl. by rewrite length_app pctx_bset_length -length_app take_drop. }
       cbn [pctx_obgownb pctx_in_region pctx_hole_offset pctx_rmk]. rewrite Ex3 Ex1 Ex2.
       iIntros "[%Hp (%tπ1 & %tπ2 & %Htπ & Kf & R)]".
-      iDestruct (pctx_obgown_self with "Kf") as %Hself.
+      iDestruct (pctx_obgown_self K with "[//] Kf") as %Hself.
       iDestruct (IH with "Kf") as (tπ1') "(Kf & %Hk & %Hkm)"; [done..|].
       have Hlk : ∀ π, length (bt_bytes (tπ1' π)) = length (bt_bytes (tπ1 π)).
       { intros π. rewrite Hk. destruct (pctx_in_region K); [by rewrite length_inserts|done]. }
@@ -1663,7 +1685,7 @@ Section pctx_tree.
       { destruct ob; [|done]. simpl. by rewrite length_app pctx_bset_length -length_app take_drop. }
       cbn [pctx_obgownb pctx_in_region pctx_hole_offset pctx_rmk]. rewrite Ex3 Ex1 Ex2.
       iIntros "[%Hp (%tπ1 & %tπ2 & %Htπ & %Hl1 & L & Kf)]".
-      iDestruct (pctx_obgown_self with "Kf") as %Hself.
+      iDestruct (pctx_obgown_self K with "[//] Kf") as %Hself.
       iDestruct (IH with "Kf") as (tπ2') "(Kf & %Hk & %Hkm)"; [done..|].
       have Hlk : ∀ π, length (bt_bytes (tπ2' π)) = length (bt_bytes (tπ2 π)).
       { intros π. rewrite Hk. destruct (pctx_in_region K); [by rewrite length_inserts|done]. }
@@ -1719,13 +1741,14 @@ Section pctx_tree.
       { intros y Hy a. destruct ob; simpl; [rewrite Hy /=; apply uentries_rfn_pset|done]. }
       cbn [pctx_obgownb pctx_in_region pctx_hole_offset pctx_rmk]. rewrite /union_get.
       destruct (x.2 -!! i) as [y|] eqn:Hy; [|by iIntros "[]"]. rewrite (Ex y eq_refl) (Ers y eq_refl).
+      have Hpy : pm = syn_pmeta (pctx_get K y) by rewrite /= /union_get Hy in Hpx.
       iIntros "(%Hp & %Hap & %γ & %fbs & %tπs & %Hpure & %Hγ & Sto & Sl & Sibs & Kf)".
       destruct Hpure as (Hlen & Hal & Htp & Hfr & [Hcp Hnm] & Htd & Hms & Hmp & Hxn).
       have Hp' : upat_p (pctx_xset (PUnionF UL tyl os i w K) x ob).2 = uf_pat os i.
       { rewrite -Hp. apply upat_p_ext=> j. destruct (decide (j = i)) as [->|Hj].
         - rewrite (Ex y eq_refl) Hy. split; by eexists.
         - by rewrite (Ex2 y eq_refl j Hj). }
-      iDestruct (pctx_obgown_self with "Kf") as %Hself.
+      iDestruct (pctx_obgown_self K with "[//] Kf") as %Hself.
       iDestruct (IH with "Kf") as (tπi') "(Kf & %Hk & %Hkm)"; [done..|].
       set vm := uf_pat os i.
       have Hvi : vm !! fin_to_nat i = Some true := uf_pat_self os i.
@@ -1876,7 +1899,8 @@ Section pctx_tree.
   (** The change of the hole to a hole at the same bytes and with the same masks. *)
   Lemma pctx_obgown_change_same {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxSwf K} bk n pm m x ζm q
       (r r': prfn 𝔅) tπh tπh' Xh bkh tπ d g tid l :
-    prfn_pmeta r = pm → prfn_pmeta r' = pm → (∀ π, bt_bytes (tπh' π) = bt_bytes (tπh π)) →
+    prfn_pmeta r = pm → prfn_pmeta r' = pm → pm = syn_pmeta (pctx_get K x) →
+    (∀ π, bt_bytes (tπh' π) = bt_bytes (tπh π)) →
     (∀ π, prfn_bmask r' (length (bt_bytes (tπh π))) π = prfn_bmask r (length (bt_bytes (tπh π))) π) →
     hole_rpin None r tπh tπh' →
     pctx_obgownb bk o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l ⊢
@@ -1887,18 +1911,19 @@ Section pctx_tree.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in bk, iv, Hsw, Htm, v, m, x, q, r, r', tπh, tπh', d, l, tπ |- *;
-      intros Hpr Hpr' Hb Hm Hrp; simpl in Hsw, Htm; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end).
+      intros Hpr Hpr' Hpx Hb Hm Hrp; simpl in Hsw, Htm; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end).
     - iIntros ([-> ->]). iExists tπh'. iSplit; [done|]. iSplit; iPureIntro; [done|]. intros π. simpl.
       rewrite list_inserts_full //. by rewrite !length_bt_marks Hb.
     - (* a field *)
       destruct Htm as [Htp Htm].
+      cbn [pctx_obgownb]. rewrite (pctx_rpmeta_get (GPField L u lb K la) x pm) //.
       iIntros "(%tπsb & %tπk & %tπsa & %bs & %Htπ & %Hf & Fb & Kf & Fa & P)".
-      iDestruct (pctx_obgown_self with "Kf") as %Hself.
+      iDestruct (pctx_obgown_self K with "[//] Kf") as %Hself.
       iDestruct (fields_bnode_length with "Fb") as %Hnb.
       iDestruct (IH with "Kf") as (tπk') "(Kf & %Hk & %Hkm)"; [done..|].
-      iExists (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin) (tπsb ++ tπk' :: tπsa) bs).
-      have Ho : ∀ π, struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin !! length ((λ tπ, tπ π) <$> tπsb) =
-          Some (struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin (length 𝔄lb)).
+      iExists (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x)) (tπsb ++ tπk' :: tπsa) bs).
+      have Ho : ∀ π, struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x) !! length ((λ tπ, tπ π) <$> tπsb) =
+          Some (struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x) (length 𝔄lb)).
       { intros π. rewrite length_fmap Hnb. apply struct_goff_lookup. rewrite length_app /=. lia. }
       iSplitL.
       { iExists tπsb, tπk', tπsa, bs. iFrame. iPureIntro. split; [done|]. intros π.
@@ -1906,16 +1931,16 @@ Section pctx_tree.
         intros j o' t Hj Hoj Ht. rewrite Hk. by apply (Hd j o' t). }
       iSplit; last first.
       { iPureIntro. intros π. destruct (Hf π) as [Hf1 Hd].
-        set T := bt_marks (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin) (tπsb ++ tπk :: tπsa) bs π).
-        have Hrep : bt_marks (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin) (tπsb ++ tπk' :: tπsa) bs π) =
-            list_inserts (struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin (length 𝔄lb)) (bt_marks (tπk' π)) T.
+        set T := bt_marks (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x)) (tπsb ++ tπk :: tπsa) bs π).
+        have Hrep : bt_marks (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x)) (tπsb ++ tπk' :: tπsa) bs π) =
+            list_inserts (struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x) (length 𝔄lb)) (bt_marks (tπk' π)) T.
         { rewrite /T /struct_tree !fmap_app !fmap_cons. apply bt_fill_mreplace; [done|by rewrite Hk|done]. }
-        have Hid : T = list_inserts (struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin (length 𝔄lb)) (bt_marks (tπk π)) T.
+        have Hid : T = list_inserts (struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x) (length 𝔄lb)) (bt_marks (tπk π)) T.
         { rewrite /T /struct_tree !fmap_app !fmap_cons. by apply bt_fill_mreplace. }
         have HT : bt_marks (tπ π) = T by rewrite Htπ.
         have HlT : length T = length bs by rewrite /T length_bt_marks /struct_tree bt_bytes_fill length_fmap.
         match goal with |- _ = ?R =>
-          change (bt_marks (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin) (tπsb ++ tπk' :: tπsa) bs π) = R) end.
+          change (bt_marks (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) (syn_pmeta x)) (tπsb ++ tπk' :: tπsa) bs π) = R) end.
         rewrite HT Hrep (Hkm π).
         cbn [pctx_in_region pctx_hole_offset]. destruct (pctx_in_region K) eqn:Hreg.
         + destruct (Hself I π) as [Hs1 Hs2].
@@ -1924,8 +1949,8 @@ Section pctx_tree.
       iPureIntro. intros π. rewrite Htπ /struct_tree /bt_fill /= !fmap_app !fmap_cons /= Hk. done.
     - (* an owned pointer *)
       iIntros "(%tπ' & Pt & %Hok & #Vp & Fr & %Hd & %Hpin & %Hpin2 & %Hmp & Kf)".
-      iDestruct (pctx_obgown_self with "Kf") as %Hself.
-      iDestruct (pctx_obgown_mself with "Kf") as %Hmself.
+      iDestruct (pctx_obgown_self K with "[//] Kf") as %Hself.
+      iDestruct (pctx_obgown_mself K with "[//] Kf") as %Hmself.
       iDestruct (IH with "Kf") as (tπ'') "(Kf & %Hk & %Hkm)"; [done..|].
       iExists tπ. iSplitL; [|iSplit; iPureIntro; intros π; done].
       iExists tπ''. iFrame "Pt Fr Kf Vp".
@@ -1955,9 +1980,10 @@ Section pctx_tree.
       intros π. rewrite /prfn_breg (pctx_mplug_same K _ _ _ r r' pm _ tπh) // (Hk π). apply Hpin.
     - (* a sum *)
       cbn [pctx_obgownb]. destruct (psum_proj i x) as [y|] eqn:Hy; [|by iIntros "[]"].
+      have Hpy : pm = syn_pmeta (pctx_get K y) by rewrite /= /psum_proj_or Hy in Hpx.
       iIntros "(%b1 & %b2 & %tπ' & %Htπ & Rest & Kf)".
       iDestruct (enum_rest_atb_ok with "Rest") as %[Hb1 _].
-      iDestruct (pctx_obgown_self with "Kf") as %Hself.
+      iDestruct (pctx_obgown_self K with "[//] Kf") as %Hself.
       iDestruct (IH with "Kf") as (tπ'') "(Kf & %Hk & %Hkm)"; [done..|].
       iExists (λ π, bt_mid (inr <$> b1) (tπ'' π) (inr <$> b2)). iSplitL.
       { iExists b1, b2, tπ''. iFrame. iPureIntro. done. }
@@ -1977,7 +2003,7 @@ Section pctx_tree.
     - (* the left part of a slice *)
       destruct Hsw as (Hs & Hsh & Hsw'). cbn [pctx_obgownb pctx_in_region pctx_hole_offset pctx_rmk].
       iIntros "[%Hp (%tπ1 & %tπ2 & %Htπ & Kf & R)]".
-      iDestruct (pctx_obgown_self with "Kf") as %Hself.
+      iDestruct (pctx_obgown_self K with "[//] Kf") as %Hself.
       iDestruct (IH with "Kf") as (tπ1') "(Kf & %Hk & %Hkm)"; [done..|].
       iExists (λ π, bt_app (tπ1' π) (tπ2 π)). iSplitL.
       { iSplit; [done|]. iExists tπ1', tπ2. by iFrame. }
@@ -1992,7 +2018,7 @@ Section pctx_tree.
     - (* the right part of a slice *)
       destruct Hsw as (Hsh & Hs & Hsw'). cbn [pctx_obgownb pctx_in_region pctx_hole_offset pctx_rmk].
       iIntros "[%Hp (%tπ1 & %tπ2 & %Htπ & %Hl1 & L & Kf)]".
-      iDestruct (pctx_obgown_self with "Kf") as %Hself.
+      iDestruct (pctx_obgown_self K with "[//] Kf") as %Hself.
       iDestruct (IH with "Kf") as (tπ2') "(Kf & %Hk & %Hkm)"; [done..|].
       iExists (λ π, bt_app (tπ1 π) (tπ2' π)). iSplitL.
       { iSplit; [done|]. iExists tπ1, tπ2'. by iFrame. }
@@ -2018,6 +2044,7 @@ Section pctx_tree.
     - (* a union *)
       cbn [pctx_obgownb pctx_rmk pctx_in_region pctx_hole_offset].
       destruct (x.2 -!! i) as [y|] eqn:Hy; [|by iIntros "[]"].
+      have Hpy : pm = syn_pmeta (pctx_get K y) by rewrite /= /union_get Hy in Hpx.
       iIntros "(%Hp & %Hap & %γ & %fbs & %tπs & %Hpure & %Hγ & Sto & Sl & Sibs & Kf)".
       destruct Hpure as (Hlen & Hal & Htp & Hfr & [Hcp Hnm] & Htd & Hms & Hmp & Hxn).
       iDestruct (IH with "Kf") as (tπi') "(Kf & %Hk & %Hkm)"; [done..|].
@@ -2098,14 +2125,15 @@ Section pctx_tree.
 
   Lemma pctx_obgown_change {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxSwf K} bk n pm m x ζm q
       (r r': prfn 𝔅) tπh tπh' Xh bkh tπ d g tid l ob :
-    prfn_pmeta r = pm → prfn_pmeta r' = pm → hole_cond ob r r' tπh tπh' → hole_ucond K ob r r' tπh tπh' →
+    prfn_pmeta r = pm → prfn_pmeta r' = pm → pm = syn_pmeta (pctx_get K x) →
+    hole_cond ob r r' tπh tπh' → hole_ucond K ob r r' tπh tπh' →
     pctx_obgownb bk o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l ⊢
     ∃ tπ', pctx_obgownb bk o v iv K n pm m (pctx_xset K x ob) ζm q r' tπh' Xh bkh tπ' d g tid l ∗
       ⌜∀ π, bt_bytes (tπ' π) = if pctx_in_region K then
           list_inserts (pctx_hole_offset K x) (bt_bytes (tπh' π)) (bt_bytes (tπ π))
         else bt_bytes (tπ π)⌝ ∗ ⌜pctx_rmarks K x tπh' tπ tπ'⌝.
   Proof.
-    intros Hpr Hpr' [Hc Hrp] Hux.
+    intros Hpr Hpr' Hpx [Hc Hrp] Hux.
     cut (ob = None → hole_same r r' tπh tπh' →
       pctx_obgownb bk o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l ⊢
       ∃ tπ', pctx_obgownb bk o v iv K n pm m (pctx_xset K x ob) ζm q r' tπh' Xh bkh tπ' d g tid l ∗
@@ -2114,7 +2142,7 @@ Section pctx_tree.
           else bt_bytes (tπ π)⌝ ∗ ⌜pctx_rmarks K x tπh' tπ tπ'⌝).
     { intros Hsame. destruct Hux as [Hux|[Hob Hs]]; [|by apply Hsame].
       destruct Hc as [Hc|[Hob Hs]]; [by apply pctx_obgown_ochange|by apply Hsame]. }
-    intros -> [Hb Hm]. iIntros "Fr". iDestruct (pctx_obgown_self with "Fr") as %Hself.
+    intros -> [Hb Hm]. iIntros "Fr". iDestruct (pctx_obgown_self K with "[//] Fr") as %Hself.
     iDestruct (pctx_obgown_change_same with "Fr") as (tπ') "(Fr & %Hb' & %Hm')"; [done..|].
     iExists tπ'. iFrame "Fr". iSplit; [|done]. iPureIntro. intros π. rewrite Hb'.
     destruct (pctx_in_region K) eqn:Hreg; [|done].
@@ -2169,8 +2197,9 @@ Section pctx_tree.
     - destruct u; [|iPureIntro; by rewrite lty_rfn_struct prfn_pmeta_gstruct].
       rewrite lty_rfn_struct prfn_pmeta_gstruct /=. iDestruct "H" as (tπs bs) "(_ & H & _)".
       change (syn_pmeta x) with (default PMThin (last (fields_pmeta x))).
-      iStopProof. generalize (tstruct_goffs L 𝔄l PMThin) (pat_struct p) 0%nat tπs.
-      induction IH as [|𝔅 𝔅l lt lts Hlt _ IH']; intros offs ps j tπs'; [by destruct v; iIntros|].
+      iStopProof. match goal with |- context [tstruct_goffs L 𝔄l ?pm] =>
+        generalize (tstruct_goffs L 𝔄l pm) end. generalize (pat_struct p) 0%nat tπs.
+      induction IH as [|𝔅 𝔅l lt lts Hlt _ IH']; intros ps j tπs' offs; [by destruct v; iIntros|].
       destruct x as [y x]. destruct offs as [|o' offs]; [by destruct v; iIntros "[]"|].
       destruct tπs' as [|tπ1 tπs']; [by destruct v; iIntros "[]"|].
       destruct lts as [|lt' lts'].
@@ -2187,13 +2216,13 @@ Section pctx_tree.
     - simpl. rewrite /opened_bnode. destruct p; try done. iDestruct "H" as "[_ H]". by iApply IHo.
   Qed.
 
-  (** The hole of a plugged place at byte trees. *)
+  (** The hole of a plugged place at byte trees (at some location). *)
   Lemma ltype_obown_plug_hole {iv: bool} {o 𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoRef K} `{!PctxSwf K} bk v
       (lt: lty 𝔅) m p r x ζm q tπ d g tid l :
     prfn_lshape lt r →
     ltype_obownb bk o false v iv (pctx_plug K lt) m (pctx_pat K p) (pctx_rfn K x ζm q r) tπ d g tid l ⊢
-    ∃ tπh bkh, ltype_obownb bkh o false (pctx_hfat K v) (pctx_hinv K iv) lt (pctx_mode K m) p r tπh
-      (pctx_depth K d) g tid (pctx_thin_ptr K (lty_size lt) x l).
+    ∃ tπh bkh lh, ltype_obownb bkh o false (pctx_hfat K v) (pctx_hinv K iv) lt (pctx_mode K m) p r tπh
+      (pctx_depth K d) g tid lh.
   Proof.
     rename select (PctxNoRef K) into HK. rewrite /PctxNoRef in HK.
     rename select (PctxSwf K) into HW. destruct HW as [Hsw Htm].
@@ -2201,22 +2230,22 @@ Section pctx_tree.
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in bk, iv, HK, Hsw, Htm, v, lt, p, r, m, x, q, d, l, tπ |- *;
       intros Hlsh; simpl in HK, Hsw, Htm; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end).
-    - iIntros "H". iExists tπ, bk. by iFrame.
+    - iIntros "H". iExists tπ, bk, l. by iFrame.
     - destruct Htm as [Htp Htm]. cbn [pctx_plug pctx_pat pctx_rfn].
       rewrite (ltype_obown_gstruct_field bk).
       iIntros "(%tπsb & %tπk & %tπsa & %bs & _ & _ & Kid & _)".
-      iDestruct (IH with "Kid") as (tπh bkh) "H"; [done..|].
-      iExists tπh, bkh. cbn [pctx_hfat pctx_mode pctx_depth pctx_thin_ptr].
+      iDestruct (IH with "Kid") as (tπh bkh lh) "H"; [done..|].
+      iExists tπh, bkh, lh. cbn [pctx_hfat pctx_mode pctx_depth].
       rewrite (andb_fat_comm u (hnilb la) v). by iFrame.
     - destruct x as [[l' bs] y]. cbn [pctx_plug pctx_pat pctx_rfn ltype_obownb]. rewrite /own_bnodeb.
       iIntros "(%tπ' & _ & _ & _ & _ & _ & _ & _ & Kid)".
-      iDestruct (IH with "Kid") as (tπh bkh) "H"; [done..|]. iExists tπh, bkh. by iFrame.
+      iDestruct (IH with "Kid") as (tπh bkh lh) "H"; [done..|]. iExists tπh, bkh, lh. by iFrame.
     - cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr].
       rewrite /psum_proj_or. destruct (psum_proj i x) as [y|] eqn:Hy; last first.
       { iIntros "H". cbn [ltype_obownb]. rewrite /sum_bnodeb /prfn_dummy. by iDestruct "H" as "[]". }
       cbn [ltype_obownb]. rewrite sum_bnodeb_sum.
       iIntros "(%b1 & %b2 & %tπ' & _ & _ & Kid)".
-      iDestruct (IH with "Kid") as (tπh bkh) "H"; [done..|]. iExists tπh, bkh. by iFrame.
+      iDestruct (IH with "Kid") as (tπh bkh lh) "H"; [done..|]. iExists tπh, bkh, lh. by iFrame.
     - done.
     - done.
     - done.
@@ -2230,7 +2259,7 @@ Section pctx_tree.
       rewrite slice_join_pctx_rfn //.
       rewrite (ltype_bown_nonleaf false (pctx_plug K lt)); [|by apply pctx_sstep_fatb].
       iIntros "[_ (%tπ1 & %tπ2 & _ & Kid & _)]".
-      iDestruct (IH with "Kid") as (tπh bkh) "H"; [done..|]. iExists tπh, bkh. by iFrame.
+      iDestruct (IH with "Kid") as (tπh bkh lh) "H"; [done..|]. iExists tπh, bkh, lh. by iFrame.
     - destruct Hsw as (Hsh & Hs & Hsw').
       cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr].
       cbn [ltype_obownb]. rewrite /concat_bnode length_app (length_pctx_rfn K) // length_lty_rfn_pshape //
@@ -2241,7 +2270,7 @@ Section pctx_tree.
       rewrite slice_join_pctx_rfn //.
       rewrite (ltype_bown_nonleaf false (pctx_plug K lt)); [|by apply pctx_sstep_fatb].
       iIntros "[_ (%tπ1 & %tπ2 & _ & _ & Kid)]".
-      iDestruct (IH with "Kid") as (tπh bkh) "H"; [done..|]. iExists tπh, bkh. by iFrame.
+      iDestruct (IH with "Kid") as (tπh bkh lh) "H"; [done..|]. iExists tπh, bkh, lh. by iFrame.
     - cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr].
       destruct x as [|x0 [|x1 xs]]; cbn [ltype_obownb]; rewrite /array_bnode /=;
         [by iIntros "[% _]"| |by iIntros "[% _]"].
@@ -2249,22 +2278,22 @@ Section pctx_tree.
       iDestruct (big_sepL2_length with "Els") as %Hn.
       destruct tπs as [|tπ1 [|]]; [done| |done].
       rewrite big_sepL2_singleton /pat_nth /= ?Nat.mul_0_l shift_thin_ptr_0_nat.
-      iDestruct (IH with "Els") as (tπh bkh) "H"; [done..|]. iExists tπh, bkh. by iFrame.
+      iDestruct (IH with "Els") as (tπh bkh lh) "H"; [done..|]. iExists tπh, bkh, lh. by iFrame.
     - destruct Hsw as (Hs & Hsw').
       cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr].
       cbn [ltype_obownb]. rewrite /asslice_bnode parray_to_list_set; [|by rewrite (length_pctx_rfn K) // length_array_to_list].
       rewrite -(pctx_rfn_sstep K) //.
-      iIntros "[Kid _]". iDestruct (IH with "Kid") as (tπh bkh) "H"; [done..|]. iExists tπh, bkh. by iFrame.
+      iIntros "[Kid _]". iDestruct (IH with "Kid") as (tπh bkh lh) "H"; [done..|]. iExists tπh, bkh, lh. by iFrame.
     - cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr pctx_hinv].
       case_decide as Hp; last first.
       { iIntros "H". cbn [ltype_obownb]. rewrite /union_cnode /prfn_dummy. by iDestruct "H" as "[]". }
       have [y Hy] := uf_pat_lookup _ _ _ Hp.
       rewrite /union_get Hy. cbn [default]. rewrite ltype_obown_union_field //.
       iIntros "(_ & %γ & %fbs & %tπs & _ & _ & _ & _ & _ & Kid)".
-      iDestruct (IH with "Kid") as (tπh bkh) "H"; [done..|]. iExists tπh, bkh. by iFrame.
+      iDestruct (IH with "Kid") as (tπh bkh lh) "H"; [done..|]. iExists tπh, bkh, lh. by iFrame.
     - cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr].
       rewrite /= /opened_bnode. iIntros "[_ H]".
-      iDestruct (IH with "H") as (tπh bkh) "H"; [done..|]. iExists tπh, bkh. by iFrame.
+      iDestruct (IH with "H") as (tπh bkh lh) "H"; [done..|]. iExists tπh, bkh, lh. by iFrame.
     - cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr].
       cbn [ltype_obownb]. rewrite /asarray_bnode. iIntros "[%Hes Kid]".
       have Hlen : length x = ka.
@@ -2272,7 +2301,7 @@ Section pctx_tree.
         apply length_arr_split. }
       iRevert "Kid". rewrite arr_rfn_len // arr_join_split;
         [|apply lty_rshape_array|by apply pctx_rfn_lshape]. iIntros "Kid".
-      iDestruct (IH with "Kid") as (tπh bkh) "H"; [done..|]. iExists tπh, bkh. by iFrame.
+      iDestruct (IH with "Kid") as (tπh bkh lh) "H"; [done..|]. iExists tπh, bkh, lh. by iFrame.
   Qed.
 
   (** ** Opening and closing at the root of a place, in [Owned] mode *)
@@ -2291,7 +2320,7 @@ Section pctx_tree.
     ⌜prfn_pmeta (lty_rfn lt (pctx_get K x) ζm q') = syn_pmeta (pctx_get K x)⌝.
   Proof.
     rewrite ltype_own_bown. iIntros "[%tπ H]".
-    iDestruct (ltype_obown_plug_hole with "H") as (tπh bkh) "H"; [apply lty_rfn_lshape|].
+    iDestruct (ltype_obown_plug_hole with "H") as (tπh bkh lh) "H"; [apply lty_rfn_lshape|].
     by iApply (ltype_obownb_rfn_pmeta with "H").
   Qed.
 

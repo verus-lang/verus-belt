@@ -1812,7 +1812,7 @@ Section ltype_own.
       (ps: list lpat) (r: prfn (gstructₛ L u 𝔅l)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
-    | inr rs => fields_node (struct_goffs L u 𝔅l PMThin) cs ps rs d g tid l ∗
+    | inr rs => fields_node (struct_goffs L u 𝔅l (prfn_pmeta r)) cs ps rs d g tid l ∗
         struct_vpad L u 𝔅l (prfn_pmeta r) l
     end%I.
 
@@ -2042,8 +2042,8 @@ Section ltype_own.
       (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
-    | inr rs => ∃ tπs bs, ⌜∀ π, tπ π = struct_tree (struct_goffs L u 𝔅l PMThin) tπs bs π⌝ ∗
-        fields_bnode (struct_goffs L u 𝔅l PMThin) cs ps rs tπs d g tid l ∗
+    | inr rs => ∃ tπs bs, ⌜∀ π, tπ π = struct_tree (struct_goffs L u 𝔅l (prfn_pmeta r)) tπs bs π⌝ ∗
+        fields_bnode (struct_goffs L u 𝔅l (prfn_pmeta r)) cs ps rs tπs d g tid l ∗
         struct_vpad_atb bk L u 𝔅l (prfn_pmeta r) l bs
     end%I.
   Notation struct_bnode := (struct_bnodeb []).
@@ -2669,7 +2669,7 @@ Section ltype_own.
       (ps: list lpat) (r: prfn (gstructₛ L u 𝔅l)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
-    | inr rs => fields_node (struct_goffs L u 𝔅l PMThin) cs ps rs d g tid l ∗
+    | inr rs => fields_node (struct_goffs L u 𝔅l (prfn_pmeta r)) cs ps rs d g tid l ∗
         ∃ bs, @[κ] &&{↑NllftG; g+1}&&> struct_vpad_at L u 𝔅l (prfn_pmeta r) l bs
     end%I.
 
@@ -3862,7 +3862,7 @@ Section ltype_bytes.
     intros Hall. destruct r as [|rs]; [iSplit; [done|by iIntros "[% []]"]|].
     rewrite /struct_node /struct_bnodeb (fields_node_bown f bf) // struct_vpad_ex. iSplit.
     - iIntros "[[%bπs F] [%bs P]]".
-      iExists (struct_tree (struct_goffs L u 𝔅l PMThin) bπs bs), bπs, bs. by iFrame.
+      iExists (struct_tree (struct_goffs L u 𝔅l (prfn_pmeta (inr rs))) bπs bs), bπs, bs. by iFrame.
     - iIntros "(%bπ & %bπs & %bs & _ & F & P)". iSplitL "F"; [by iExists bπs|by iExists bs].
   Qed.
 
@@ -6830,7 +6830,7 @@ Section cpd.
     { by iDestruct "Pad" as "[[% _] _]". }
     destruct (papp_ex (Xl:=𝔄lb) (Yl:=[sliceₛ 𝔅]) rs) as (rh & [e []] & ->).
     rewrite hmap_lastb_app_last fields_bnode_app_gen.
-    change (struct_goffs L true (𝔄lb ++ [sliceₛ 𝔅]) PMThin) with (tstruct_goffs L (𝔄lb ++ [sliceₛ 𝔅]) PMThin).
+    change (struct_goffs L true (𝔄lb ++ [sliceₛ 𝔅]) ?pm) with (tstruct_goffs L (𝔄lb ++ [sliceₛ 𝔅]) pm).
     rewrite tstruct_goffs_snoc ?tail_align_slice take_app_length' ?length_tstruct_offs // drop_app_length' ?length_tstruct_offs //.
     iDestruct "N" as "[NH NT]".
     destruct (drop (length 𝔄lb) bπs) as [|bπt [|]] eqn:Hdr;
@@ -6902,7 +6902,7 @@ Section cpd.
       intros π [= Hu1 Hu2] [= Hb1 Hb2].
       have Hbπ' : bπ π = bt_fill (tstruct_goffs L (𝔄lb ++ [sliceₛ 𝔅]) PMThin)
           (((λ tπ, tπ π) <$> take (length 𝔄lb) bπs) ++ [bπt π]) (inr <$> bs).
-      { by rewrite Hbπ /struct_tree {1}Hbπs fmap_app. }
+      { by rewrite Hbπ /struct_tree {1}Hbπs fmap_app (struct_goffs_slice L true _ _ _ PMThin). }
       split; [|by rewrite Hbπ' /fbs -Hb1 -Hb2 /= fmap_app -list_fmap_compose].
       cbn [prfn_den]. rewrite pmap_psnoc.
       etrans; [|symmetry; exact (pmap_psnoc _ ys yt)]. f_equal; [exact Hu1|exact Hu2]. }

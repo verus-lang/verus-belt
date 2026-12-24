@@ -436,7 +436,7 @@ Section pctx_fun.
     match K in pctx 𝔅 𝔄 return ~~𝔄 → thin_ptr → iProp Σ with
     | PHole => λ _ _, True
     | @GPField _ _ _ 𝔄lb 𝔄 𝔄la L u _ K _ => λ x l,
-        pctx_ptrs K n (phd (psepr x)) (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb))
+        pctx_ptrs K n (phd (psepr x)) (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (syn_pmeta x) (length 𝔄lb))
     (* The cell of an owned pointer, a unique borrow, a shared reference or a resolved unique
        borrow is a pointer of the metadata of its referent ([own_node], [uniq_node]), whose
        addresses are valid at the size of the value of the referent; the referent has the
@@ -915,9 +915,9 @@ Section wp_pctx.
 
   (** The tail of a struct with an unsized tail is aligned if the struct is: it is at a multiple
       of its alignment, which divides that of the struct. *)
-  Lemma thin_ptr_aligned_tstruct_tail L 𝔄lb 𝔄 l :
+  Lemma thin_ptr_aligned_tstruct_tail L 𝔄lb 𝔄 l pm :
     thin_ptr_aligned l (syn_align (tstructₛ L (𝔄lb ++ [𝔄]))) →
-    thin_ptr_aligned (l +ₗ struct_goff L true (𝔄lb ++ [𝔄]) PMThin (length 𝔄lb)) (syn_align 𝔄).
+    thin_ptr_aligned (l +ₗ struct_goff L true (𝔄lb ++ [𝔄]) pm (length 𝔄lb)) (syn_align 𝔄).
   Proof.
     destruct (lm_hasdyn (syn_meta 𝔄)) eqn:Hd.
     { (* a trait-object tail: its static alignment is 1 *)
@@ -932,10 +932,10 @@ Section wp_pctx.
 
   (** A field of an aligned struct of a valid layout is aligned: it is at a multiple of its
       alignment, which divides that of the struct. *)
-  Lemma thin_ptr_aligned_gfield L u 𝔄lb 𝔄 𝔄la l :
+  Lemma thin_ptr_aligned_gfield L u 𝔄lb 𝔄 𝔄la l pm :
     lm_valid (syn_meta (gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))) →
     thin_ptr_aligned l (syn_align (gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))) →
-    thin_ptr_aligned (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb)) (syn_align 𝔄).
+    thin_ptr_aligned (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) pm (length 𝔄lb)) (syn_align 𝔄).
   Proof.
     intros Hv Hal. destruct u.
     2: { rewrite /struct_goff. apply (thin_ptr_aligned_struct_field _ _ _ 𝔄); [|done].
@@ -956,7 +956,7 @@ Section wp_pctx.
     have Hf : zip (tstruct_lay L hs).(sl_offs) (syn_mty <$> hs) !! length 𝔄lb = Some (o, syn_mty 𝔄).
     { rewrite lookup_zip_with Ho /= list_lookup_fmap /hs lookup_app_r // Nat.sub_diag //. }
     destruct (Forall_lookup_1 _ _ _ _ Hfa Hf) as [Ho' Ha'].
-    have -> : struct_goff L true (hs ++ [𝔄']) PMThin (length 𝔄lb) = o.
+    have -> : struct_goff L true (hs ++ [𝔄']) pm (length 𝔄lb) = o.
     { rewrite /struct_goff tstruct_goffs_snoc lookup_app_l // Ho //. }
     apply (thin_ptr_aligned_field _ _ _ _ Hal); [done|].
     rewrite /hl_full_align. etrans; [exact Ha'|apply Nat.divide_lcm_l].
@@ -1162,11 +1162,6 @@ End cpd_gen.
 Section pctx_acc.
   Context `{!typeG Σ}.
 
-  Lemma pctx_rfn_pmeta_get {𝔅 𝔄} (K: pctx 𝔅 𝔄) x ζm q r :
-    pctx_swf K → pctx_tpmok K → prfn_pmeta r = syn_pmeta (pctx_get K x) →
-    prfn_pmeta (pctx_rfn K x ζm q r) = syn_pmeta x.
-  Proof. intros. rewrite pctx_rfn_rpmeta //. by apply pctx_rpmeta_get. Qed.
-
   (** Below a context of a sized hole, the refinement has the metadata of the value. *)
   Lemma pctx_rfn_pmeta_sized {𝔅 𝔄} (K: pctx 𝔅 𝔄) x ζm q r :
     pctx_swf K → pctx_tpmok K → syn_sized 𝔅 → prfn_pmeta (pctx_rfn K x ζm q r) = syn_pmeta x.
@@ -1187,7 +1182,7 @@ Section pctx_acc.
     match K in pctx 𝔅 𝔄 return ~~𝔄 → thin_ptr → list (bkend * list abyte) → iProp Σ with
     | PHole => λ _ _ _, True
     | @GPField _ _ _ 𝔄lb 𝔄 𝔄la L u _ K _ => λ x l,
-        pctx_bptrs K n (phd (psepr x)) (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb))
+        pctx_bptrs K n (phd (psepr x)) (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (syn_pmeta x) (length 𝔄lb))
     | GPOwn _ _ K => λ x l bss,
         match bss with
         | (bkp, bs) :: bss' => bk_wf bkp ∗ ptr_vcell_atb bkp l x.1.1 (syn_pmeta x.2) bs ∗

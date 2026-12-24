@@ -50,23 +50,27 @@ Section pctx_bset_set.
   Qed.
 
   Lemma pctx_hole_offset_set {𝔅 𝔄} (K: pctx 𝔅 𝔄) x y :
-    pctx_in K x → pctx_hole_offset K (pctx_set K x y) = pctx_hole_offset K x.
+    pctx_in K x → syn_pmeta y = syn_pmeta (pctx_get K x) →
+    pctx_hole_offset K (pctx_set K x y) = pctx_hole_offset K x.
   Proof.
-    induction K in x, y |- *; simpl; try done.
-    - intros. by rewrite papp_sepr /= IHK.
-    - intros Hin. rewrite /psum_proj_or psum_proj_pinj /=. destruct (psum_proj i x); [|done].
-      by rewrite IHK.
-    - intros (_ & Hk & Hs & _ & Hin). rewrite length_set_take_drop // take_app_length' ?IHK //.
+    induction K in x, y |- *; intros Hin Hy;
+      [|cbn [pctx_hole_offset]; rewrite (pctx_set_pmeta _ x y Hin Hy)|..];
+      simpl in Hin, Hy |- *; try done.
+    - by rewrite papp_sepr /= IHK.
+    - rewrite /psum_proj_or psum_proj_pinj /=. rewrite /psum_proj_or in Hin Hy.
+      destruct (psum_proj i x); [|done]. by rewrite IHK.
+    - destruct Hin as (_ & Hk & Hs & _ & Hin). rewrite length_set_take_drop // take_app_length' ?IHK //.
       rewrite pctx_set_length // length_take. lia.
-    - intros (_ & Hk & _ & Hs & Hin). rewrite length_take_set_drop // drop_app_length' ?IHK //.
+    - destruct Hin as (_ & Hk & _ & Hs & Hin). rewrite length_take_set_drop // drop_app_length' ?IHK //.
       rewrite length_take. lia.
-    - intros [_ Hin]. by rewrite IHK.
-    - intros [Hs Hin]. rewrite array_to_list_parray parray_to_list_set ?IHK //.
+    - destruct Hin as [_ Hin]. by rewrite IHK.
+    - destruct Hin as [Hs Hin]. rewrite array_to_list_parray parray_to_list_set ?IHK //.
       by rewrite pctx_set_length // length_array_to_list.
-    - intros (_ & Hin). rewrite union_get_put. rewrite /union_get. destruct (x.2 -!! i); [|done].
-      by rewrite IHK.
+    - destruct Hin as (_ & Hin). rewrite union_get_put. rewrite /union_get in Hin Hy |- *.
+      destruct (x.2 -!! i); [|done]. by rewrite IHK.
     - by apply IHK.
-    - intros [Hl Hin]. by rewrite take_pad_eq ?length_array_to_list // parray_set_array_to_list IHK.
+    - destruct Hin as [Hl Hin].
+      by rewrite take_pad_eq ?length_array_to_list // parray_set_array_to_list IHK.
   Qed.
 
   Lemma pctx_in_bset {𝔅 𝔄} (K: pctx 𝔅 𝔄) x o fb :
@@ -97,37 +101,38 @@ Section pctx_bset_set.
 
   (** Writing bytes above the hole commutes with setting the hole. *)
   Lemma pctx_bset_set {𝔅 𝔄} (K: pctx 𝔅 𝔄) x y o fb :
-    pctx_in K x → pctx_bset K (pctx_set K x y) o fb = pctx_set K (pctx_bset K x o fb) y.
+    pctx_in K x → syn_pmeta y = syn_pmeta (pctx_get K x) →
+    pctx_bset K (pctx_set K x y) o fb = pctx_set K (pctx_bset K x o fb) y.
   Proof.
     induction K in x, y |- *; simpl; try done.
     - intros. by rewrite !papp_sepl !papp_sepr /= IHK.
     - intros. by rewrite pctx_hole_offset_set // IHK.
-    - rewrite /psum_proj_or. destruct (psum_proj i x) as [z|] eqn:Hz; [|done]. intros Hin.
+    - rewrite /psum_proj_or. destruct (psum_proj i x) as [z|] eqn:Hz; [|done]. intros Hin Hy.
       by rewrite !psum_proj_pinj IHK.
     - intros. by rewrite !uniq_bor_current_set IHK // /uniq_bor_set_current; destruct x as [[[[[??]?]?]?]?].
     - intros. by rewrite !uniq_bor_current_set IHK // /uniq_bor_set_current; destruct x as [[[[[??]?]?]?]?].
-    - intros (_ & Hk & Hs & _ & Hin). px_len_fix.
+    - intros (_ & Hk & Hs & _ & Hin) Hy. px_len_fix.
       have Hl1 : length (pctx_set K (take (px_len px (length x)) x) y) = px_len px (length x).
       { rewrite pctx_set_length // length_take. lia. }
       have Hl2 : length (pctx_bset K (take (px_len px (length x)) x) o fb) = px_len px (length x).
       { rewrite pctx_bset_length length_take. lia. }
       rewrite take_app_length' // drop_app_length' // take_app_length' // drop_app_length' //.
       by rewrite IHK.
-    - intros (_ & Hk & _ & Hs & Hin). px_len_fix.
+    - intros (_ & Hk & _ & Hs & Hin) Hy. px_len_fix.
       have Hl1 : length (take (px_len px (length x)) x) = px_len px (length x) by rewrite length_take; lia.
       rewrite take_app_length' // drop_app_length' // take_app_length' // drop_app_length' //.
       by rewrite IHK.
-    - destruct x as [|z zs]; [by intros [? _]|]. intros [_ Hin]. by rewrite /= IHK.
-    - intros [Hs Hin].
+    - destruct x as [|z zs]; [by intros [? _]|]. intros [_ Hin] Hy. by rewrite /= IHK.
+    - intros [Hs Hin] Hy.
       have Hl : length (array_to_list x) = n by rewrite length_array_to_list.
       rewrite !array_to_list_parray !parray_to_list_set ?pctx_set_length ?pctx_bset_length //.
       rewrite IHK //. apply parray_set_indep. by rewrite pctx_set_length ?pctx_bset_length; [|done|by apply pctx_in_bset].
-    - intros (_ & Hin). rewrite /union_get /union_put.
+    - intros (_ & Hin) Hy. rewrite /union_get /union_put in Hin Hy |- *.
       destruct (x.2 -!! i) as [z|] eqn:Hz; [|done].
       rewrite /= !(pset_lookup (F:=λ 𝔄, option (~~𝔄))) /= pctx_hole_offset_set // IHK //.
       f_equal. by rewrite !pset_pset.
     - intros. by apply IHK.
-    - intros [Hl Hin]. rewrite (take_pad_eq x) ?length_array_to_list //.
+    - intros [Hl Hin] Hy. rewrite (take_pad_eq x) ?length_array_to_list //.
       rewrite (decide_True _ _ Hl).
       rewrite decide_True ?length_array_to_list // parray_set_array_to_list.
       by rewrite take_ge ?length_array_to_list // drop_ge ?length_array_to_list // app_nil_r IHK // parray_set_array_to_list.
@@ -577,7 +582,7 @@ Section typing.
     pforall (λ _ r, ∀ n π, prfn_bmask r n π = replicate n None) rs →
     prfn_bmask (𝔄:=gstructₛ L u 𝔄l) (inr rs) n π = replicate n None.
   Proof.
-    intros H. cbn [prfn_bmask]. apply fill_fields_none. generalize (struct_goffs L u 𝔄l PMThin) as offs.
+    intros H. cbn [prfn_bmask]. apply fill_fields_none. generalize (struct_goffs L u 𝔄l (prfn_pmeta (𝔄:=gstructₛ L u 𝔄l) (inr rs))) as offs.
     induction 𝔄l as [|𝔅 𝔄l IH]; intros offs; [by destruct offs; constructor|].
     destruct rs as [r rs], H as [Hr H].
     destruct offs as [|o offs]; [constructor|]. simpl. constructor; [simpl; by rewrite Hr length_replicate|].

@@ -2207,15 +2207,15 @@ Section lty_share_view2.
     move: Hb. rewrite zip_with_app; [|by rewrite length_fmap]. rewrite Forall_app. by intros [? _].
   Qed.
 
-  Lemma tstruct_tail_goffs {𝔄lb 𝔅} Lay :
-    drop (length 𝔄lb) (struct_goffs Lay true (𝔄lb ++ [sliceₛ 𝔅]) PMThin) =
-      [struct_goff Lay true (𝔄lb ++ [sliceₛ 𝔅]) PMThin (length 𝔄lb)].
+  Lemma tstruct_tail_goffs {𝔄lb 𝔅} Lay pm :
+    drop (length 𝔄lb) (struct_goffs Lay true (𝔄lb ++ [sliceₛ 𝔅]) pm) =
+      [struct_goff Lay true (𝔄lb ++ [sliceₛ 𝔅]) pm (length 𝔄lb)].
   Proof.
     have Hlen : length (struct_hlay Lay (syn_mty <$> 𝔄lb)).(sl_offs) = length 𝔄lb.
     { destruct (struct_hlay_wf Lay (syn_mty <$> 𝔄lb) (syn_mty_wf_list _)) as [Hl' _].
       by rewrite Hl' length_fmap. }
     rewrite /struct_goff.
-    change (struct_goffs Lay true (𝔄lb ++ [sliceₛ 𝔅]) PMThin) with (tstruct_goffs Lay (𝔄lb ++ [sliceₛ 𝔅]) PMThin).
+    change (struct_goffs Lay true (𝔄lb ++ [sliceₛ 𝔅]) pm) with (tstruct_goffs Lay (𝔄lb ++ [sliceₛ 𝔅]) pm).
     rewrite tstruct_goffs_snoc ?tail_align_slice drop_app_length' // lookup_app_r Hlen ?Nat.sub_diag //.
   Qed.
 
