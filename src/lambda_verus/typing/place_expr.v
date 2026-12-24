@@ -56,7 +56,12 @@ Inductive place_expr : Type :=
 (** An array of [n] elements as a slice. *)
 | PEUnsize (n: nat) (p: place_expr)
 (** A part of [k] elements of a slice as an array of [k] elements (the same address). *)
-| PEAsArray (p: place_expr).
+| PEAsArray (p: place_expr)
+(** [Field] of the unsized tail of a struct whose tail has a trait object: at the end [hend]
+    of the head rounded up to the alignment of the tail, of layout [ls], at the metadata of [p]
+    (MiniRust's [sized_head_layout.tail_offset(compute_align(tail, root.ptr.metadata))], which
+    reads the vtable); it keeps the metadata, of kind [MKVt]. *)
+| PETail (hend: nat) (ls: lay_strategy) (p: place_expr).
 
 (** The place at the address [e]: the referent of the thin pointer [e], aligned (MiniRust's
     [Local]). *)
@@ -71,6 +76,7 @@ Definition pe_kind (p: place_expr) : meta_kind :=
   match p with
   | PEDeref k _ _ | PEField _ k _ => k
   | PESubL _ _ | PESubR _ _ _ | PEUnsize _ _ => MKLen
+  | PETail _ _ _ => MKVt
   | PELocal _ | PEVal _ | PEDowncast _ _ | PEElem _ | PEAsArray _ => MKThin
   end.
 
@@ -129,6 +135,16 @@ Definition pe_align (ls: lay_strategy) (d: expr) : expr :=
   | LSDyn | LSTail _ _ => UnOp (AlignOfOp ls) (UnOp MetaOp d)
   end.
 
+(** MiniRust's [tail_offset] of a head of end [hend] for a tail of layout [ls], from the pointer
+    [d] to the struct: [hend] rounded up to [compute_align] of the tail ([pe_align]), as
+    [align_up], by integer operations on [usize]. *)
+Definition tail_off (hend: nat) (ls: lay_strategy) (d: expr) : expr :=
+  (let: "t" := pe_align ls d in
+   BinOp (IntOp IAdd usize) #hend
+     (BinOp (IntOp IRem usize)
+        (BinOp (IntOp ISub usize) "t" (BinOp (IntOp IRem usize) #hend "t")) "t"))%E.
+Global Arguments tail_off : simpl never.
+
 (** MiniRust's flag [aligned] of the place of the referent of the pointer [d] of kind [k]
     ([eval_place] of [Deref]): whether the address is aligned to the alignment of the referent,
     of layout [ls] ([Some ls]); [true] at the root of a place at an address ([None], [PEAt],
@@ -173,6 +189,8 @@ Fixpoint pe_place_a (p: place_expr) : expr :=
       if px_end px then
         pe_then (pe_place_p q) (let: "f" := Proj 0 "a" in UnOp ThinPtrOp "f" +ₗ px_expr px sz)
       else pe_then (pe_place_a q) (Proj 0 "a" +ₗ px_expr px sz)
+  | PETail hend ls q =>
+      pe_then (pe_place_p q) (let: "f" := Proj 0 "a" in UnOp ThinPtrOp "f" +ₗ tail_off hend ls "f")
   end
 with pe_place_p (p: place_expr) : expr :=
   match p with
@@ -189,6 +207,7 @@ with pe_place_p (p: place_expr) : expr :=
       else pe_then (pe_place_a q) (BinOp (ConstructWideOp (PTRaw MKLen)) (Proj 0 "a") (px_cnt px))
   | PESubR px sz q => pe_then (pe_place_p q) (sub_ptr (Proj 0 "a") px sz)
   | PEUnsize n q => pe_then (pe_place_a q) (BinOp (ConstructWideOp (PTRaw MKLen)) (Proj 0 "a") #n)
+  | PETail hend ls q => pe_then (pe_place_p q) (widen MKVt (Proj 0 "a") (tail_off hend ls "f"))
   end.
 
 (** The address of a place for an access (MiniRust's [place.ptr.thin_pointer] after the check
@@ -203,7 +222,7 @@ Definition pe_prog (b: bool) (p: place_expr) : expr := if b then pe_ptr p else p
 
 (** A thin place has the same evaluation for its address and its pointer. *)
 Lemma pe_place_thin p : pe_kind p = MKThin → pe_place_p p = pe_place_a p.
-Proof. destruct p as [| |[] ??|? [] ?| | | | | |]; done. Qed.
+Proof. destruct p as [| |[] ??|? [] ?| | | | | | |]; done. Qed.
 
 (** A place that is not a value root: a [PEDeref] of it loads the pointer. *)
 Definition pe_nonval (p: place_expr) : Prop := match p with PEVal _ => False | _ => True end.
@@ -219,7 +238,8 @@ Fixpoint pe_closed (X: list string) (p: place_expr) : Prop :=
   match p with
   | PELocal e | PEVal e => is_closed X e
   | PESubL px q | PESubR px _ q => px_closed px ∧ pe_closed X q
-  | PEDeref _ _ q | PEField _ _ q | PEDowncast _ q | PEElem q | PEUnsize _ q | PEAsArray q =>
+  | PEDeref _ _ q | PEField _ _ q | PEDowncast _ q | PEElem q | PEUnsize _ q | PEAsArray q
+  | PETail _ _ q =>
       pe_closed X q
   end.
 
@@ -228,7 +248,8 @@ Fixpoint pe_pclosed (p: place_expr) : Prop :=
   match p with
   | PELocal _ | PEVal _ => True
   | PESubL px q | PESubR px _ q => px_closed px ∧ pe_pclosed q
-  | PEDeref _ _ q | PEField _ _ q | PEDowncast _ q | PEElem q | PEUnsize _ q | PEAsArray q =>
+  | PEDeref _ _ q | PEField _ _ q | PEDowncast _ q | PEElem q | PEUnsize _ q | PEAsArray q
+  | PETail _ _ q =>
       pe_pclosed q
   end.
 
@@ -269,6 +290,12 @@ Proof.
   split; [by apply ptr_addr_closed|]. by destruct ls.
 Qed.
 
+Lemma pe_align_closed X ls d : is_closed X d → is_closed X (pe_align ls d).
+Proof. by destruct ls. Qed.
+
+Lemma tail_off_closed X hend ls d : is_closed X d → is_closed X (tail_off hend ls d).
+Proof. intros Hd. rewrite /tail_off /= !andb_True. split; [|done]. by apply pe_align_closed. Qed.
+
 Lemma pe_deref_body_closed X k ols (b: bool) :
   is_closed ("d" :: X) (MkTuple [if b then "d" else ptr_addr k "d"; pe_aligned k ols "d"]).
 Proof.
@@ -304,7 +331,7 @@ Lemma pe_places_closed X p :
   pe_closed X p → is_closed X (pe_place_a p) ∧ is_closed X (pe_place_p p).
 Proof.
   have Ha : is_closed ("a" :: X) (Proj 0 "a") by simpl; set_solver.
-  induction p as [e|e|k ols q IH|off k q IH|i q IH|px q IH|px sz q IH|q IH|n q IH|q IH];
+  induction p as [e|e|k ols q IH|off k q IH|i q IH|px q IH|px sz q IH|q IH|n q IH|q IH|hend ls q IH];
     cbn [pe_closed pe_place_a pe_place_p];
     intros Hc; [done|rewrite /= !andb_True; done|..];
     try (destruct Hc as [Hpx Hc]; have Hf := λ sz, px_closed_f ("a" :: X) px sz Hpx);
@@ -315,7 +342,8 @@ Proof.
     try done; apply pe_then_closed; try done; rewrite /widen /sub_ptr /= ?andb_True; split_and?; try done;
     try (by apply (proj1 (Hf _))); try (by apply (proj2 (Hf 0)));
     try (by apply is_closed_weaken_nil, px_cnt_closed);
-    try (by apply is_closed_weaken_nil, px_expr_closed); set_solver.
+    try (by apply is_closed_weaken_nil, px_expr_closed);
+    try (by apply pe_align_closed; set_solver); set_solver.
 Qed.
 
 Lemma pe_addr_closed X p : pe_closed X p → is_closed X (pe_addr p).
@@ -346,6 +374,7 @@ Fixpoint pe_subst (x: string) (es: expr) (p: place_expr) : place_expr :=
   | PEElem q => PEElem (pe_subst x es q)
   | PEUnsize n q => PEUnsize n (pe_subst x es q)
   | PEAsArray q => PEAsArray (pe_subst x es q)
+  | PETail hend ls q => PETail hend ls (pe_subst x es q)
   end.
 
 Local Lemma subst_let_closed x es (y: string) e1 e2 :
@@ -414,7 +443,7 @@ Lemma pe_place_subst x es p :
   subst x es (pe_place_p p) = pe_place_p (pe_subst x es p).
 Proof.
   rewrite /pe_subst_ok.
-  induction p as [e|e|k ols q IH|off k q IH|i q IH|px q IH|px sz q IH|q IH|n q IH|q IH];
+  induction p as [e|e|k ols q IH|off k q IH|i q IH|px q IH|px sz q IH|q IH|n q IH|q IH|hend ls q IH];
     cbn [pe_subst pe_place_a pe_place_p pe_pclosed]; intros Hx; [done|done|..];
     (destruct IH as [IHa IHp]; [naive_solver|]).
   - have Hl : subst x es (pe_load k (pe_check (pe_place_a q)) q) =
@@ -441,6 +470,9 @@ Proof.
   - have Hf := λ sz, px_closed_f ["a"] (ConstLength 0) sz I.
     split; [done|]. rewrite subst_pe_then ?IHa //; pe_cl Hf.
   - by split.
+  - have Hf := λ sz, px_closed_f ["a"] (ConstLength 0) sz I.
+    split; rewrite subst_pe_then ?IHp //; pe_cl Hf; rewrite /widen /= ?andb_True;
+      split_and?; try done; try set_solver; apply pe_align_closed; set_solver.
 Qed.
 
 Lemma pe_addr_subst x es p :
@@ -488,6 +520,11 @@ Section pe_wp.
   Definition pe_dokm (E: coPset) (k: meta_kind) (ols: option lay_strategy) (l: thin_ptr) (pm: ptr_meta) : iProp Σ :=
     match ols with None => True | Some ls => pe_dok E k ls l pm end.
 
+  (** The obligation of the tail step [PETail _ ls] of a struct at [l] with the metadata [pm]:
+      the alignment [a] of the tail is computed ([pe_align]; the vtable of a trait object). *)
+  Definition pe_tok (E: coPset) (ls: lay_strategy) (l: thin_ptr) (pm: ptr_meta) (a: nat) : iProp Σ :=
+    WP pe_align ls (MLit (ptr_value l pm)) @ E {{ v, ⌜v = #a⌝ }}%I.
+
   Lemma pe_dokm_intro E k ols l pm (P: iProp Σ) :
     pe_dokm E k ols l pm -∗ P -∗ match ols with None => P | Some ls => pe_dok E k ls l pm ∗ P end.
   Proof. destruct ols; [iIntros "$ $"|by iIntros "_ $"]. Qed.
@@ -524,12 +561,16 @@ Section pe_wp.
           ⌜m || px_end px → ∃ n', pm = PMLen n' ∧ px_len px n' ≤ n' ∧ int_in_range usize n'⌝ ∗
           Φ (l +ₗ (px_len px n * sz)%nat) (PMLen (n - px_len px n)))
     | PEUnsize n q => pe_wp false E q (λ l _, Φ l (PMLen n))
+    | PETail hend ls q =>
+        pe_wp true E q (λ l pm, ⌜pm_kind pm = MKVt⌝ ∗ ∃ a: nat,
+          ⌜(0 < a)%nat ∧ int_in_range usize (hend + a)%nat⌝ ∗ pe_tok E ls l pm a ∗
+          Φ (l +ₗ align_up hend a) pm)
     end%I.
 
   Lemma pe_wp_mono m E p Φ Ψ :
     (∀ l pm, Φ l pm -∗ Ψ l pm) -∗ pe_wp m E p Φ -∗ pe_wp m E p Ψ.
   Proof.
-    iIntros "HΦ". iInduction p as [e|e|k ols q|off k q|i q|px q|px sz q|q|n q|q] "IH" forall (m Φ Ψ);
+    iIntros "HΦ". iInduction p as [e|e|k ols q|off k q|i q|px q|px sz q|q|n q|q|hend ls q] "IH" forall (m Φ Ψ);
       simpl.
     - iIntros "WP". iApply (wp_wand with "WP"). iIntros (v) "(%l & %pm & -> & H)".
       iExists l, pm. iSplit; [done|]. by iApply "HΦ".
@@ -551,13 +592,15 @@ Section pe_wp.
     - iApply "IH". iIntros (l pm) "H". by iApply "HΦ".
     - iApply "IH". iIntros (l pm) "H". by iApply "HΦ".
     - iApply "IH". iIntros (l pm) "H". by iApply "HΦ".
+    - iApply "IH". iIntros (l pm) "($ & %a & % & T & H)". iExists a. iFrame "T". iSplit; [done|].
+      by iApply "HΦ".
   Qed.
 
   (** The postcondition of [pe_wp] is under the WP of the root or of a load: it may update. *)
   Lemma pe_wp_fupd m E p Φ :
     pe_wp m E p (λ l pm, |={E}=> Φ l pm) -∗ pe_wp m E p Φ.
   Proof.
-    iInduction p as [e|e|k ols q|off k q|i q|px q|px sz q|q|n q|q] "IH" forall (m Φ); simpl.
+    iInduction p as [e|e|k ols q|off k q|i q|px q|px sz q|q|n q|q|hend ls q] "IH" forall (m Φ); simpl.
     - iIntros "WP". iApply wp_fupd. iApply (wp_wand with "WP").
       iIntros (v) "(%l & %pm & -> & >H) !>". iExists l, pm. by iFrame.
     - iIntros "WP". iApply wp_fupd. iApply (wp_wand with "WP").
@@ -577,6 +620,8 @@ Section pe_wp.
     - iIntros "H". iApply "IH". iApply (pe_wp_mono with "[] H"). by iIntros (l pm) "H".
     - iIntros "H". iApply "IH". iApply (pe_wp_mono with "[] H"). by iIntros (l pm) "H".
     - iIntros "H". iApply "IH". iApply (pe_wp_mono with "[] H"). by iIntros (l pm) "H".
+    - iIntros "H". iApply "IH". iApply (pe_wp_mono with "[] H").
+      iIntros (l pm) "(% & %a & % & T & >H) !>". iSplit; [done|]. iExists a. by iFrame.
   Qed.
 
   (** The flag of [pe_wp] at equal booleans. *)
@@ -589,7 +634,7 @@ Section pe_wp.
     pe_kind p = MKThin → (∀ e, p ≠ PELocal e) →
     pe_wp m1 E p Φ -∗ pe_wp m2 E p (λ l pm, ⌜pm = PMThin⌝ ∗ Φ l pm).
   Proof.
-    destruct p as [e|e|k ols q|off k q|i q|px q|px sz q|q|n q|q]; cbn [pe_kind pe_wp];
+    destruct p as [e|e|k ols q|off k q|i q|px q|px sz q|q|n q|q|hend ls q]; cbn [pe_kind pe_wp];
       intros Hk Hl; try done; try (exfalso; by apply (Hl e)); iIntros "H".
     - iApply (wp_wand with "H"). iIntros (v) "(%l & -> & H)". iExists l. by iFrame.
     - subst k. iAssert (∀ v, (∃ l pm, ⌜v = MLitV (ptr_value l pm) ∧ pm_kind pm = MKThin⌝ ∗
@@ -674,6 +719,48 @@ Section pe_wp.
     - destruct Hok as (z & Hev & Hz).
       iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->". rewrite /= Hev.
       rewrite /int_in_range /= in Hz. rewrite Z2Nat.id; [done|lia].
+  Qed.
+
+  Lemma wp_usize_op E op (z1 z2 r: Z) (Φ: val → iProp Σ) :
+    int_bin_op_eval op usize z1 z2 = Some r → int_in_range usize r →
+    Φ #r -∗ WP BinOp (IntOp op usize) #z1 #z2 @ E {{ Φ }}.
+  Proof.
+    iIntros (Hr Hin) "H". eapply (tac_wp_pure []); [apply (pure_int_op op usize z1 z2 r Hr)|done|tc_solve|].
+    simpl. rewrite int_wrap_id //. by iApply wp_value.
+  Qed.
+
+  (** The tail offset ([tail_off]) at an alignment [a] computed by [pe_align]: [align_up]. *)
+  Lemma wp_tail_off E hend ls (v: Value) (a: nat) (Φ: val → iProp Σ) :
+    (0 < a)%nat → int_in_range usize (hend + a)%nat →
+    WP pe_align ls (MLit v) @ E {{ w, ⌜w = #a⌝ }} -∗ Φ #(align_up hend a) -∗
+    WP tail_off hend ls (MLit v) @ E {{ Φ }}.
+  Proof.
+    iIntros (Ha Hr) "WPa H". rewrite /tail_off.
+    wp_bind (pe_align ls (MLit v)). iApply (wp_wand with "WPa"). iIntros (?) "->".
+    iApply wp_let_val; try done. simpl_subst.
+    rewrite /int_in_range /= in Hr.
+    have Hm := Nat.mod_upper_bound hend a ltac:(lia).
+    have Hq : (hend / a ≤ hend)%nat by apply Nat.Div0.div_le_upper_bound; nia.
+    wp_bind (BinOp (IntOp IRem usize) (MLit _) _).
+    iApply (wp_usize_op _ IRem _ _ (hend `mod` a)%nat).
+    { rewrite /= decide_True; [f_equal; rewrite Nat2Z.inj_mod Z.rem_mod_nonneg; lia|].
+      rewrite Z.quot_div_nonneg; [|lia|lia]. rewrite -Nat2Z.inj_div /int_in_range /=. lia. }
+    { rewrite /int_in_range /=. lia. }
+    wp_bind (BinOp (IntOp ISub usize) _ _).
+    iApply (wp_usize_op _ ISub _ _ (a - hend `mod` a)%nat).
+    { rewrite /= Nat2Z.inj_sub //. lia. }
+    { rewrite /int_in_range /=. lia. }
+    have Hq' : ((a - hend `mod` a) / a ≤ 1)%nat by apply Nat.Div0.div_le_upper_bound; lia.
+    wp_bind (BinOp (IntOp IRem usize) _ _).
+    iApply (wp_usize_op _ IRem _ _ ((a - hend `mod` a) `mod` a)%nat).
+    { rewrite /= decide_True; [f_equal; rewrite Nat2Z.inj_mod Z.rem_mod_nonneg; lia|].
+      rewrite Z.quot_div_nonneg; [|lia|lia]. rewrite -Nat2Z.inj_div /int_in_range /=. lia. }
+    { have := Nat.mod_upper_bound (a - hend `mod` a) a ltac:(lia). rewrite /int_in_range /=. lia. }
+    iApply (wp_usize_op _ IAdd _ _ (align_up hend a)).
+    { rewrite /align_up decide_False; [|lia]. by rewrite /= Nat2Z.inj_add. }
+    { have := Nat.mod_upper_bound (a - hend `mod` a) a ltac:(lia).
+      rewrite /align_up decide_False; [|lia]. rewrite /int_in_range /=. lia. }
+    done.
   Qed.
 
   Lemma wp_pe_check E e (Φ: val → iProp Σ) :
@@ -761,7 +848,7 @@ Section pe_wp.
     (∀ Φ, pe_wp false E p (λ l _, Φ (pe_tupv (VPtr l))) -∗ WP pe_place_a p @ E {{ Φ }}) ∧
     (∀ Φ, pe_wp true E p (λ l pm, Φ (pe_tupv (ptr_value l pm))) -∗ WP pe_place_p p @ E {{ Φ }}).
   Proof.
-    induction p as [e|e|k ols q IH|off k q IH|i q IH|px q IH|px sz q IH|q IH|n q IH|q IH];
+    induction p as [e|e|k ols q IH|off k q IH|i q IH|px q IH|px sz q IH|q IH|n q IH|q IH|hend ls q IH];
       [| |destruct IH as [IHa IHp]..]; split; iIntros (Φ) "H";
       [cbn [pe_wp pe_place_a]|cbn [pe_wp pe_place_p]|cbn [pe_wp pe_place_a]|cbn [pe_wp pe_place_p]
       |destruct (pe_val_dec q) as [[e ->]|Hq]|destruct (pe_val_dec q) as [[e ->]|Hq]
@@ -923,6 +1010,47 @@ Section pe_wp.
       rewrite ?bool_decide_true //. iExists (VWPtr l (VMLen (Z.of_nat n))). by iFrame.
     - iApply IHa. iApply (pe_wp_mono with "[] H"). by iIntros (l pm) "H".
     - iApply IHa. iApply (pe_wp_mono with "[] H"). by iIntros (l pm) "H".
+    - iApply wp_pe_then; [rewrite /Closed /= ?andb_True; split_and?; try done; try set_solver;
+        first [apply tail_off_closed|apply pe_align_closed]; set_solver|].
+      iApply IHp. iApply (pe_wp_mono with "[] H").
+      iIntros (l pm) "(%Hk & %a & [%Ha %Hr] & Tok & H)".
+      destruct pm as [| |vt mv]; [done|done|]. iExists _. iSplit; [done|].
+      rewrite (_: subst "a" _ _ = (let: "f" := Proj 0 (MLit (VTuple [VWPtr l (VMVt vt); VBool true])) in
+        UnOp ThinPtrOp "f" +ₗ tail_off hend ls "f")%E); [|by destruct ls].
+      have Hc : Closed (BAnon :b: [BNamed "f"] +b+ []) (UnOp ThinPtrOp "f" +ₗ tail_off hend ls "f")%E
+        by rewrite /Closed /= ?andb_True; split_and?; try done; try set_solver;
+        first [apply tail_off_closed|apply pe_align_closed]; set_solver.
+      iApply (wp_bind (fill [LetCtx (BNamed "f") (UnOp ThinPtrOp "f" +ₗ tail_off hend ls "f")%E])).
+      iApply (wp_proj_val _ 0 [_; VBool true]); [done|]. simpl.
+      iApply wp_let_val.
+      rewrite (_: subst' "f" _ _ = (UnOp ThinPtrOp (MLit (VWPtr l (VMVt vt))) +ₗ
+        tail_off hend ls (MLit (VWPtr l (VMVt vt))))%E); [|by destruct ls].
+      wp_pure (UnOp ThinPtrOp _). wp_bind (tail_off _ _ _).
+      iApply (wp_tail_off with "Tok"); [done|done|]. wp_op.
+      rewrite ?bool_decide_true //. iExists (VPtr (l +ₗ align_up hend a)). by iFrame.
+    - iApply wp_pe_then; [rewrite /Closed /widen /= ?andb_True; split_and?; try done; try set_solver;
+        first [apply tail_off_closed|apply pe_align_closed]; set_solver|].
+      iApply IHp. iApply (pe_wp_mono with "[] H").
+      iIntros (l pm) "(%Hk & %a & [%Ha %Hr] & Tok & H)".
+      destruct pm as [| |vt mv]; [done|done|]. iExists _. iSplit; [done|].
+      rewrite (_: subst "a" _ _ = widen MKVt (Proj 0 (MLit (VTuple [VWPtr l (VMVt vt); VBool true])))
+        (tail_off hend ls "f")); [|by destruct ls].
+      rewrite /widen.
+      have Hc : Closed (BAnon :b: [BNamed "f"] +b+ []) (BinOp (ConstructWideOp (PTRaw MKVt))
+        (UnOp ThinPtrOp "f" +ₗ tail_off hend ls "f") (UnOp MetaOp "f"))%E
+        by rewrite /Closed /= ?andb_True; split_and?; try done; try set_solver;
+        first [apply tail_off_closed|apply pe_align_closed]; set_solver.
+      iApply (wp_bind (fill [LetCtx (BNamed "f") (BinOp (ConstructWideOp (PTRaw MKVt))
+        (UnOp ThinPtrOp "f" +ₗ tail_off hend ls "f") (UnOp MetaOp "f"))%E])).
+      iApply (wp_proj_val _ 0 [_; VBool true]); [done|]. simpl.
+      iApply wp_let_val.
+      rewrite (_: subst' "f" _ _ = (BinOp (ConstructWideOp (PTRaw MKVt))
+        (UnOp ThinPtrOp (MLit (VWPtr l (VMVt vt))) +ₗ tail_off hend ls (MLit (VWPtr l (VMVt vt))))
+        (UnOp MetaOp (MLit (VWPtr l (VMVt vt)))))%E); [|by destruct ls].
+      wp_pure (UnOp ThinPtrOp _). wp_bind (tail_off _ _ _).
+      iApply (wp_tail_off with "Tok"); [done|done|]. wp_op. wp_pure (UnOp MetaOp _).
+      wp_pure (BinOp (ConstructWideOp _) _ _).
+      rewrite ?bool_decide_true //. iExists (VWPtr (l +ₗ align_up hend a) (VMVt vt)). by iFrame.
   Qed.
 
   Lemma wp_pe_addr E p Φ : pe_wp false E p (λ l _, Φ #l) -∗ WP pe_addr p @ E {{ Φ }}.

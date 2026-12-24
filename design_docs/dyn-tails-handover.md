@@ -16,8 +16,8 @@ trait objects). Removing the stage-2 "no dyn tails" restriction of `lm_wf` is a 
 
 | stage | status |
 |---|---|
-| 0 re-check of the plan against `main` b61c1700 | done (this file); **stopped for the decisions T1, T3, T4 below** |
-| 1 language (`PETail`) | not started |
+| 0 re-check of the plan against `main` b61c1700 | done (this file); decisions T1–T5 taken (user, 2026-12-24) |
+| 1 language (`PETail`) | done: `PETail hend ls p`, `tail_off` (the `align_up` by `IntOp` on `usize`), `pe_tok`, the `pe_wp` case, closedness, substitution, `wp_tail_off`, `wp_pe_place` (`typing/place_expr.v`); `vos` + `vok` green |
 | 2 bytes layer, struct types, undo the restriction | not started |
 | 3 place layer | not started |
 | 4 rules and examples | not started |
@@ -126,7 +126,16 @@ Estimate: about 4 weeks of agent work (stage 3 is most of it), as in the 2026-12
 little less for the vtable facts (none needed) and a little more for `bmask_plug.v` and
 `pctx_retype.v`.
 
-## Decisions needed (stage 0 stopped here)
+## Decisions
+
+Decided (user, 2026-12-24): T1 (a) with (i) (a new constructor `PETail`, the `align_up` through
+the existing `IntOp` operators on `usize`); T2 as recorded; T3 (a) (a metadata expression
+argument `em` on `drop_boxes`; the 6 printed drop and storage-dead rules get the extra
+argument); T4 accepted as consequences of the approved change (classified "approved"); T5 (a)
+(a new class and new rules). A tail that is directly `dyn Tr` is an opaque leaf that
+`drop_boxes` never enters; `em` matters for nested struct tails that end in a trait object.
+
+The options as presented:
 
 **T1. The place step of a dyn tail** (printed: `place_expr`, `pe_kind`, `pe_place_a`,
 `pe_place_p`, `pctx_place` get a new case; not in the approved list). A place expression with
@@ -202,11 +211,11 @@ of the struct place rules (stated through `pctx_plug` / `pctx_vexpr`).
 |---|---|---|
 | `struct_goff`, `struct_goffs`, `tstruct_goffs` | metadata argument | approved |
 | `pctx_hole_offset` | body passes the metadata of `x` (no new argument needed) | approved |
-| `drop_boxes` and the 6 rules that use it | metadata expression argument (T3 (a)) | approved, form to confirm |
+| `drop_boxes` and the 6 rules that use it | metadata expression argument (T3 (a)) | approved (T3 (a), 2026-12-24) |
 | `lm_wf`, `lm_wfb`, `lm_wfb_nc`, `gtail_meta`, `wf_lm`, `mk_wf_lm` | dyn tails allowed | pure weakening (the restriction removed) |
-| `place_expr`, `pe_kind`, `pe_place_a`, `pe_place_p` | new constructor (T1 (a)) | needs approval |
-| `pctx_place` | new case for a dyn tail (T1 (a)) | needs approval |
-| `pctx_thin_ptr`, `lty_excl`, `edrop` | body passes a metadata (T4) | needs approval (recommended as approved) |
+| `place_expr`, `pe_kind`, `pe_place_a`, `pe_place_p` | new constructor (T1 (a)) | approved (T1 (a), 2026-12-24) |
+| `pctx_place` | new case for a dyn tail (T1 (a)) | approved (T1 (a), 2026-12-24) |
+| `pctx_thin_ptr`, `lty_excl`, `edrop` | body passes a metadata (T4) | approved (T4, 2026-12-24) |
 | unsizing to `S<dyn Tr>` | new class and rules (T5 (a)) | new items |
 | examples, `size_of_val` of a dyn-tail struct | new | new items |
 
