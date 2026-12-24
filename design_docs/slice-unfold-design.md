@@ -1,7 +1,11 @@
 # Unfolded slice elements: borrowing different fields of slice elements at the same time
 
-Status: **design only, not implemented; all decisions in §6 are open** (under review). Written
-2026-12-13 against `main` at `77c97ef0`; nothing was built.
+Status: **design only, not implemented.** Written against `main` at `77c97ef0`; nothing was
+built. The decisions of §6 are recorded (user, 2026-12-24): D1–D7, D9 and D10 as recommended,
+and D8 with an expanded scope (boxes, `&mut`, enums and unions inside elements), designed in
+`slice-unfold-d8-design.md`, whose decisions E1–E12 are open. That document also lists (its
+§1) the points of this one that the code has since made stale, among them `RsvBlocked`, which
+no longer exists (two-phase borrows are a reservation plus a unique borrow).
 
 The user's request: "We need to be able to unfold slice types (e.g., `SliceLty (OfTy u64, OfTy
 u64)`) because we need to able to borrow from different fields (i.e., in Rust, you can borrow
@@ -412,7 +416,8 @@ Alternatives considered (decision D5):
   `ConcatLty` views are enough. `shr_pctx_view` gets a `PSliceAt` case only for uniformity.
 - **Two-phase borrows** (`RsvBlocked`) are a column form of the same kind (absorb with
   `RsvBlocked`). They are left for later.
-- **Out of the first stages** (decision D8): `OwnPtrLty` and `UniqLty` inside elements (their
+- **Out of the first stages** (decision D8; the expanded scope that the user chose is designed
+  in `slice-unfold-d8-design.md`): `OwnPtrLty` and `UniqLty` inside elements (their
   unfolds have receipts and change the value: `Box`/`&mut` elements), and enums inside elements.
   - A payload borrow in a `SumLty` at one variant is not uniform: the siblings may be at other
     variants. `SumAnyLty` is the uniform form (the variant per element), but it has no `Uniq`
@@ -444,7 +449,13 @@ Alternatives considered (decision D5):
 
 ---
 
-## 6. Decisions for the user (open)
+## 6. Decisions
+
+Recorded (user, 2026-12-24): D1–D7, D9 and D10 are accepted as recommended (D1 (a), D2 (A), D3 (a),
+D4 filter, D5 (a), D6 decided in Stage 0 with (a) as the default, D7 (a), D9 later, D10 keep). D8
+is accepted with an expanded scope: inside an element, also boxes (`OwnPtrLty`), unique
+borrows (`UniqLty`), enums (`SumLty`, `SumAnyLty`) and unions (`UnionLty`). Its design, stages
+and open decisions (E1–E12) are in `slice-unfold-d8-design.md`.
 
 Review notes: D3 (a) is the only option that changes an existing statement (it strengthens the
 unblock conclusions, vacuously: only at paths with no blocking-map entry); D1 (a) restates about
@@ -507,6 +518,9 @@ transient one-element focus, to be weighed against the split-based alternatives.
    - General split and join only without `UniqBlocked` or `RsvBlocked` leaves.
 
    **Recommendation: accept.** Revisit `SumAnyLty` elements and box elements later.
+
+   **Decision (user):** expanded. Boxes, `&mut`, enums and unions are included inside elements
+   (`slice-unfold-d8-design.md`).
 9. **D9: single convenience rules** such as "borrow `a[i].f` in a uniform slice", made of
    focus, generic borrow and absorb. **Recommendation:** later, after the examples show which
    compositions recur.
@@ -529,7 +543,8 @@ The sizes are by analogy with §8 of `layout-meta-and-slices.md` (four construct
 | 3 | `SliceAtLty` and `PSliceAt` (every fixpoint, `pctx_*`, `ltype_own_plug`, `pctx_acc`, the induction cases in `place_*.v`, `vplace.v`); focus and unfocus. Example: `a[k].1 += 1` at a run-time `k`, in `Box<[T]>` and in `&mut [T]` | 2000–3000 | 2 days |
 | 4 | Phantom blocking: D3 and D4, the column unblock (rule 6, `UniqBlocked`, both modes), the receipt fact (D6), absorb (rule 3). Examples: the running example (1)–(6), including `swap`, the final value `<[i := …]>`, and nested `a[i].0.x` with `a[j].0.y` | 1500–2500 | 2 days |
 | 5 | Shared columns: share-absorb (rule 4, parallel share), reads of `a[k].0` while shared, `scunblk_slice`. Examples: `&a[i].0` with `&a[j].0`, and `&a[i].0` with `&mut a[j].1` | 800–1500 | 1 day |
-| 6 (later) | `slty_excl n` and unions; `RsvBlocked` columns; `SumAnyLty` and box elements; convenience rules (D9) | — | — |
+| 6–9 | The expanded D8 scope: boxes, enums, `&mut`, unions inside elements (stages and sizes in `slice-unfold-d8-design.md` §10) | 5200–9200 | 7–9 days |
+| later | Convenience rules (D9); the deferred items of `slice-unfold-d8-design.md` §10 | — | — |
 
 Total: about 6600–10700 lines, about 7–8 agent-days. The risks are in Stage 3 (one more pctx
 step through every generic lemma; `ltype_own_plug` for a step whose siblings form a big
