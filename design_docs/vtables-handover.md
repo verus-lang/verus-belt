@@ -15,7 +15,7 @@ and the next steps, so that the work can be continued from a clean commit.
 | 4 `&shr` / `Box` rules | done: parts 1-5 (part 5: the fat roots, "Fat roots (stage 4, part 5)"; full `make -j16` green) |
 | 6 examples, docs | in part: `typing/examples/dyn.v` (with `boxed_area`, the method call through a `Box<dyn>`, and `boxed_mut`, `&mut *b` for `b: Box<dyn>`; `sum2` in the branch `vtables-followups`), manifest entries, `minirust-ops.md` rows (see "Stage 6 (part 1)") |
 | 5 `&mut dyn` calls | done in the branch `vtables-followups` (decision (A), user 2026-12-15, `vtables.md` §11; "Stage 5: what it contains") |
-| dyn tails | not in this branch (user, 2026-12-15, `vtables.md` §11): the stage-2 restriction stays; a follow-up branch with value-dependent tail offsets (option (a) below) |
+| dyn tails | not in this branch (user, 2026-12-15, `vtables.md` §11): the stage-2 restriction stays; branch `dyn-tails` with value-dependent tail offsets (option (a) below), state and updated plan in `dyn-tails-handover.md` |
 | D8 `&mut T → &mut dyn` | postponed (user, 2026-12-15, `vtables.md` §11); the pins exist (stage 4 part 2); `dyn_subtype` done (part 3) |
 
 ## Stage 1: what it contains
@@ -470,6 +470,9 @@ whose ownership needs two more steps; both are handled by `uniq_body_transform_g
   `type_share_proj_instr`) are unchanged as text and weaker through it.
 
 ## Dyn tails, option (a): plan and estimate (2026-12-15, not implemented)
+
+Re-checked against `main` b61c1700 on 2026-12-24: `dyn-tails-handover.md` (updated plan,
+decisions T1–T5).
 
 Goal: structs whose unsized tail is a trait object (`struct S { x: u32, y: dyn Tr }`), with
 the tail offset computed from the metadata as MiniRust's `eval_place` of `Field`
