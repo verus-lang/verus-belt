@@ -235,11 +235,11 @@ Definition PlaceGhost {𝔄} (x₀: ~~𝔄) (ζi: positive) : place_rfn 𝔄 :=
 (** Structured refinements of compound places. *)
 Fixpoint prfn_struct (𝔄: syn_type) : Type :=
   match 𝔄 with
-  | uniq_borₛ 𝔅 => loc * (place_rfn 𝔅 + prfn_struct 𝔅) * positive
+  | uniq_borₛ 𝔅 => thin_ptr * (place_rfn 𝔅 + prfn_struct 𝔅) * positive
   (* A box: the location and the fancy bytes of the pointee when the box was unfolded (they are
      not updated by the writes below the box, [design_docs/box-bytes.md], §4.1), and the
      refinement of the pointee. *)
-  | boxₛ 𝔅 => loc * list fbyte * (place_rfn 𝔅 + prfn_struct 𝔅)
+  | boxₛ 𝔅 => thin_ptr * list fbyte * (place_rfn 𝔅 + prfn_struct 𝔅)
   (* A sum at a fixed variant: the refinement of the payload. *)
   | enumₛ _ 𝔅l => psum (λ 𝔅, place_rfn 𝔅 + prfn_struct 𝔅) 𝔅l
   (* An unfolded union ([design_docs/union-places.md], §2.2): its chunks, and one optional

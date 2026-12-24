@@ -65,14 +65,14 @@ raw bytes. The borrower keeps the controller in step with the bytes it leaves. T
 the controller at `[†κ]` and resolves the variable itself (`proph_ctrl_eqz`, as for `&uniq`), so
 the borrower never has to resolve anything. Leaking the droppable borrow is sound.
 
-### 1.2 Model type: reuse `at_locₛ 𝔄`
+### 1.2 Model type: reuse `at_thin_ptrₛ 𝔄`
 
 ```coq
-Program Definition uniq_drop_ty {𝔄} (κ: lft) (ty: type 𝔄) : type (at_locₛ 𝔄) := {| … |}.
+Program Definition uniq_drop_ty {𝔄} (κ: lft) (ty: type 𝔄) : type (at_thin_ptrₛ 𝔄) := {| … |}.
 Notation "&uniq_droppable{ κ } ty" := (uniq_drop_ty κ ty) : lrust_type_scope.
 ```
 
-The value is `(l, x)`: the address of the referent and its *current* value. Reusing `at_locₛ`
+The value is `(l, x)`: the address of the referent and its *current* value. Reusing `at_thin_ptrₛ`
 (as `shr_ty` and `fn_ptr_ty` do) adds no constructor to `syn_type`. The MiniRust value
 (`ptr_val l (syn_pmeta x)`, thin or fat), `pbrel`, `syn_meta` and `vπ (l, x) π = (l, vπ x π)` all
 come for free. The internal names (`ξi`, `idx`, depths, ghost names) are existentially
@@ -92,7 +92,7 @@ which implies `uniq_gbody`, so that the *lender* side stays the lender of an ord
 
 ```coq
 (* lm := syn_ulm 𝔄 (§2.1), m := uninit_of x : ~~(uninitₛ lm) (§2.2), pm := syn_pmeta x *)
-Definition udrop_body {𝔄} (lm: wf_ulm) (γb: gname) (pm: ptr_meta) (tid: thread_id) (l: loc)
+Definition udrop_body {𝔄} (lm: wf_ulm) (γb: gname) (pm: ptr_meta) (tid: thread_id) (l: thin_ptr)
     (c: ~~ (uniq_cellₛ (uninitₛ lm))) (wπ: proph (uniq_cellₛ (uninitₛ lm))) : iProp Σ :=
   ∃ fbs fv, ⌜∀ π, (wπ π).1 = c.1 ∧ (wπ π).2.1 = fbs⌝ ∗     (* controller pinned to the bytes *)
     ghost_var γb (1/2) fbs ∗                               (* the link, other half: borrower *)
@@ -263,7 +263,7 @@ Fact to prove for unsized layouts, next to `subtype.v`'s `uninit_bytes`:
 ```coq
 Lemma vbytes_own_uninit lm l m :
   vbytes_own (uninit lm) l m ⊣⊢
-  ∃ bs, l ↦b bs ∗ ⌜length bs = mty_size (lm_vmty (`lm) (syn_pmeta m))⌝ ∗ ⌜loc_aligned l (lm_align (`lm))⌝.
+  ∃ bs, l ↦b bs ∗ ⌜length bs = mty_size (lm_vmty (`lm) (syn_pmeta m))⌝ ∗ ⌜thin_ptr_aligned l (lm_align (`lm))⌝.
 ```
 
 ### 2.4 Every current use of `uninit`, and what changes
@@ -311,7 +311,7 @@ Lemma type_forget_oplace_uninit_gen_instr {𝔅 𝔄} E L I p n (K: pctx 𝔅 �
   whether the place is at a fat position. `lty_fgv` only allows the unsized cases where
   `lty_wf` puts them, i.e. at fat positions.
 - New conversion `ltype_own_fgv_open` (the fat analogue of `ltype_own_fg_open`), with output
-  `fg_vout 𝔅 pm l := mem_bytes l (syn_msize 𝔅 pm) ∗ ⌜loc_aligned l (syn_align 𝔅)⌝`. Leaves at fat
+  `fg_vout 𝔅 pm l := mem_bytes l (syn_msize 𝔅 pm) ∗ ⌜thin_ptr_aligned l (syn_align 𝔅)⌝`. Leaves at fat
   positions hold `rbytes` (`vbytes_own`). Their cells are dropped by `bytes_own_forget`, as the
   slice delete rule does.
 - Retyping at an unsized hole: `pctx_retype` through `POwn` and through the tail `GPField … u=true`
@@ -331,7 +331,7 @@ Lemma type_forget_oplace_uninit_gen_instr {𝔅 𝔄} E L I p n (K: pctx 𝔅 �
 ```coq
 Notation box_ty ty := (own_ty (ty_bsize ty) ty).     (* new; own_blk ignores n when unsized *)
 
-Definition drop_box_spec : fn_spec [at_locₛ (boxₛ (uninit_lmₛ lm))] unitₛ unitₛ :=
+Definition drop_box_spec : fn_spec [at_thin_ptrₛ (boxₛ (uninit_lmₛ lm))] unitₛ unitₛ :=
   λ _ post _ '-[_], λ mask π, post () mask π.
 Definition drop_box_fn_ty (lm: wf_ulm) : type (exec_funₛ unitₛ) :=
   (fn<κ>(∅; &uniq_droppable{κ} (box_ty (uninit lm))) → ())%T drop_box_spec.
@@ -416,7 +416,7 @@ Lemma type_borrow_droppable_place_instr {𝔅 𝔄} E L I p n (K: pctx 𝔅 𝔄
     (λ w, +[w ◁ᵥ &uniq_droppable{α} ty;
             p ◁ₗown{n} pctx_plug (pctx_retype K (uninit_lmₛ (syn_ulm 𝔅)))
                                  (Blocked (uninit (syn_ulm 𝔅)) α)])
-    (λ post '-[x], λ mask π, ∀ (m1: ~~ (at_locₛ 𝔅)) ξi, m1.2 = pctx_get K x.1.2 →
+    (λ post '-[x], λ mask π, ∀ (m1: ~~ (at_thin_ptrₛ 𝔅)) ξi, m1.2 = pctx_get K x.1.2 →
        post -[m1; ((x.1.1, pctx_reset K x.1.2 (uninit_of m1.2)), (pctx_path K [], ξi) :: x.2)]
          mask π).
 ```

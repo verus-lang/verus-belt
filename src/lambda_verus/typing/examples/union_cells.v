@@ -236,7 +236,7 @@ Section union_cells.
     jump: "return" ["b"])%E.
 
   Local Definition permt := cell_points_to_ty (int_ty i32).
-  Definition ret_shr : predl_trans' [at_locₛ (intₛ i32)] (at_locₛ (intₛ i32)) := λ post '-[b], post b.
+  Definition ret_shr : predl_trans' [at_thin_ptrₛ (intₛ i32)] (at_thin_ptrₛ (intₛ i32)) := λ post '-[b], post b.
 
   Lemma shr_cell_type ϝ α (k vr vq: val) :
     ⊢ typed_body [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)

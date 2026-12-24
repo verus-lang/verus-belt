@@ -109,7 +109,7 @@ Section union_exact_share.
       tyapply (type_newlft [α]). iIntros (β).
       (* &*v at β: the unfolded union as a whole, exactly *)
       tyapply type_let.
-      { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [at_locₛ Vₛ; oplaceₛ Vₛ])
+      { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [at_thin_ptrₛ Vₛ; oplaceₛ Vₛ])
           '(-[x]: plist (~~) [oplaceₛ Vₛ]), post -[(pctx_vloc (POwn 4 (PHole (𝔅:=Vₛ)))
           (lty_size (OfTy Vt)) x.1, pctx_get (POwn 4 (PHole (𝔅:=Vₛ))) x.1); x])); last first.
         { apply (type_share_place_instr _ _ _ vv (POwn 4 PHole) β (NVα α) (lty_fold (NVα α))
@@ -222,7 +222,7 @@ Section union_exact_share.
       tyapply (type_newlft [α]). iIntros (β).
       (* &u.a at β: the inner unfolded union as a whole, exactly, below the outer node *)
       tyapply type_let.
-      { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [at_locₛ Vₛ; oplaceₛ Uₛ])
+      { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [at_thin_ptrₛ Vₛ; oplaceₛ Uₛ])
           '(-[x]: plist (~~) [oplaceₛ Uₛ]), post -[(pctx_vloc (POwn 4 (Fa None PHole))
           (lty_size (OfTy Vt)) x.1, pctx_get (POwn 4 (Fa None PHole)) x.1); x])); last first.
         { apply (type_share_place_instr _ _ _ vu (POwn 4 (Fa (Some (OfTy u32t)) PHole)) β (NVα α)
@@ -245,7 +245,7 @@ Section union_exact_share.
       tyapply (type_newlft [α]). iIntros (δ).
       (* &*u at δ: the outer unfolded union, containing the unfolded inner one, exactly *)
       tyapply type_let.
-      { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [at_locₛ Uₛ; oplaceₛ Uₛ])
+      { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [at_thin_ptrₛ Uₛ; oplaceₛ Uₛ])
           '(-[x]: plist (~~) [oplaceₛ Uₛ]), post -[(pctx_vloc (POwn 4 (PHole (𝔅:=Uₛ)))
           (lty_size (OfTy Ut)) x.1, pctx_get (POwn 4 (PHole (𝔅:=Uₛ))) x.1); x])); last first.
         { apply (type_share_place_instr _ _ _ vu (POwn 4 PHole) δ (NU (Some (NVα α)) (Some (OfTy u32t)))

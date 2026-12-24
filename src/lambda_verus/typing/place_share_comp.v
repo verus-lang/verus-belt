@@ -96,8 +96,8 @@ Section shrin_share.
   (** A guard of the frozen bytes [fbs] of the value [y] of a node, with one later (that of a
       borrow turned into a guard): for a slice node, of each element, at the bytes of the
       element ([fbs] is their concatenation). *)
-  Definition node_xgrd {𝔄} (κ: lft) : type 𝔄 → ~~𝔄 → loc → list fbyte → iProp Σ :=
-    match 𝔄 as 𝔄' return type 𝔄' → ~~𝔄' → loc → list fbyte → iProp Σ with
+  Definition node_xgrd {𝔄} (κ: lft) : type 𝔄 → ~~𝔄 → thin_ptr → list fbyte → iProp Σ :=
+    match 𝔄 as 𝔄' return type 𝔄' → ~~𝔄' → thin_ptr → list fbyte → iProp Σ with
     | sliceₛ 𝔄e => λ T ys l fbs, (∃ fbss, ⌜fbs = concat fbss ∧
         Forall (λ fb, length fb = syn_bsize 𝔄e) fbss⌝ ∗ □ ∀ ty, ⌜T = slice_ty ty⌝ → ⌜syn_sized 𝔄e⌝ →
         [∗ list] j ↦ y; fb ∈ ys; fbss,
@@ -119,7 +119,7 @@ Section shrin_share.
   (** The shared view of a node at a byte tree [tπ] and the guard of its frozen bytes, which are
       the bytes of the tree, at a value of its refinement as it is in memory. *)
   Definition node_xsview {𝔄} (κ: lft) (T: type 𝔄) (r: prfn 𝔄) (tπ: proph btree) (d g: nat)
-      (tid: thread_id) (l: loc) : iProp Σ :=
+      (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ y fbs, ⌜prfn_sval r y⌝ ∗ ⌜∀ π, bt_bytes (tπ π) = fbs⌝ ∗ node_view κ T y d g tid l ∗
       node_xgrd κ T y l fbs.
 
@@ -1173,12 +1173,12 @@ Section shrin_share.
         have ? : Sized 𝔄 := Hzr; rewrite syn_vbsize_sized // in Hv.
       + iIntros "#LFT #PROPH #UNIQ #W [#Hf _] _ Own". destruct y as [[[[[l' x0] ξi] dy] gy] idy].
         destruct lt; simpl in Hl; try done; try (by destruct (lty_ofty _));
-          cbn [ltype_obownb lty_rfn lty_fold lty_ruleaf lty_pat uniq_bor_loc uniq_bor_current uniq_bor_ξi].
+          cbn [ltype_obownb lty_rfn lty_fold lty_ruleaf lty_pat uniq_bor_thin_ptr uniq_bor_current uniq_bor_ξi].
         * by iApply (res_bnode_share with "LFT W Hf Own").
         * by iApply (res_bnode_share with "LFT W Hf Own").
       + iIntros "#LFT #PROPH #UNIQ #W [#Hf #Hr] _ Own". destruct y as [[[[[l' x0] ξi] dy] gy] idy].
         iEval (rewrite (lty_ruleaf_cpd lt Hc)) in "Hr".
-        cbn [ltype_obownb lty_rfn lty_fold lty_pat uniq_bor_loc uniq_bor_current uniq_bor_ξi pat_uniq].
+        cbn [ltype_obownb lty_rfn lty_fold lty_pat uniq_bor_thin_ptr uniq_bor_current uniq_bor_ξi pat_uniq].
         rewrite (lty_ruleaf_cpd lt Hc).
         by iApply (res_bnode_cpd_share with "LFT W Hf Hr Own").
     - (* A slice of folded elements: each is shared, in parallel; one credit pays for the
@@ -1331,14 +1331,14 @@ Section shrin_share.
         iIntros "!>" (ty Hty Hsz). iEval (rewrite -(take_drop (px_len px (length y)) y)).
         iApply (big_sepL2_app with "[] []"); [by iApply "Z1"|].
         iApply (big_sepL2_impl with "[]"); [iApply "Z2"; [|done]; by rewrite Hlr|].
-        iIntros "!>" (k x fb _ _) "G". rewrite length_take Nat.min_l //. by rewrite shift_loc_stride.
+        iIntros "!>" (k x fb _ _) "G". rewrite length_take Nat.min_l //. by rewrite shift_thin_ptr_stride.
     - (* The slice place of an array: the shared views of its elements give its shared
          view. *)
       destruct Hs as (Hnz & Hfold & Hsh & Hs). destruct Hz as [Hz|[]]. have ? : Sized _ := Hz.
       have ? : Sized 𝔄 by done.
       iIntros "#LFT #PROPH #UNIQ #W #Hf £ Own". iDestruct (lc_split 1 with "£") as "[_ £]".
       iEval (rewrite ltype_bown_asslice_sshape //) in "Own". iDestruct "Own" as "[Own Pd]".
-      iAssert ⌜loc_aligned l (syn_align 𝔄)⌝%I as %Hal.
+      iAssert ⌜thin_ptr_aligned l (syn_align 𝔄)⌝%I as %Hal.
       { iDestruct "Pd" as "[_ %Hal]". by rewrite syn_align_array in Hal. }
       rewrite syn_vbsize_sized // syn_bsize_array in Hv.
       have He' : ∀ ℭ, sliceₛ 𝔄 = sliceₛ ℭ → syn_sized ℭ by intros ? [= <-].
@@ -1497,7 +1497,7 @@ Section shrin_share.
           { rewrite -(Hsl j Hlj) lookup_list_slice decide_True; [|lia].
             by rewrite (_: (union_off UL 𝔄l j + (k - union_off UL 𝔄l j) = k)%nat); [|lia]. }
           iDestruct (big_sepL_lookup_acc with "Bs") as "[B Bs]"; [exact Hk'|].
-          rewrite shift_loc_assoc_nat (_: (union_off UL 𝔄l j + (k - union_off UL 𝔄l j) = k)%nat); [|lia].
+          rewrite shift_thin_ptr_assoc_nat (_: (union_off UL 𝔄l j + (k - union_off UL 𝔄l j) = k)%nat); [|lia].
           iFrame "B". iIntros "B". iFrame "Bg". by iApply "Bs".
         - have Hk1 : (k + 1 ≤ length fbs)%nat.
           { apply lookup_lt_Some in Hk. rewrite HlFB -Hlen in Hk. lia. }
@@ -1507,11 +1507,11 @@ Section shrin_share.
           destruct (Htp inhabitant) as (_ & _ & Hfk).
           have Hfb : fbs !! k = Some fb by rewrite -(Hfk k (ufirst_None _ _ _ _ Ej)).
           rewrite /list_slice (drop_S _ _ _ Hfb) /= take_0 /gfbytes big_sepL_singleton
-            ?shift_loc_0 ?Nat.add_0_r.
+            ?shift_thin_ptr_0 ?Nat.add_0_r.
           iApply (lguards_weaken_later with "G1"). lia. }
       iDestruct (guards_big_sepL_mfp _ _ _ (λ k fb, gfb (l +ₗ k) fb) (λ k _ k', k' = l +ₗ k)
         with "GB") as "GB'"; [intros; apply mfp_gfb|..].
-      { intros i j _ _ k Hij _ _ -> Heq. apply shift_loc_inj in Heq. lia. }
+      { intros i j _ _ k Hij _ _ -> Heq. apply shift_thin_ptr_inj in Heq. lia. }
       (* The guard of the move rights of the cells of the fields. *)
       pose (Ψg := (λ j: fin (length 𝔄l), match ys' -!! j with
         | Some y => bytes_frz_g (Tl +!! j) (l +ₗ union_off UL 𝔄l j) y (bt_bytes (tπs j inhabitant))
@@ -1624,7 +1624,7 @@ Section share_comp.
   (** The hole of a place below no shared reference is aligned to the static alignment of its
       type ([pctx_vptrs_aligned]). *)
   Lemma pctx_vbptrs_aligned {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} `{!PctxNoShr K} n x bss :
-    pctx_sized K → pctx_vbptrs K n x bss -∗ ⌜loc_aligned (pctx_vloc K n x) (syn_align 𝔅)⌝.
+    pctx_sized K → pctx_vbptrs K n x bss -∗ ⌜thin_ptr_aligned (pctx_vloc K n x) (syn_align 𝔅)⌝.
   Proof. iIntros (?) "P". iApply pctx_vptrs_aligned; [done|]. by iApply pctx_vbptrs_vptrs. Qed.
 
   (** Sharing a compound place below no shared reference and no resolved unique borrow as a
@@ -1734,7 +1734,7 @@ Section share_comp.
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
     iModIntro. iSplit; [done|]. iFrame "L". iSplitR.
     { iExists y'. iSplit; [done|]. iExists _. iSplit; [by rewrite eval_path_of_val|].
-      rewrite -(val_own_intro_sep _ _ _ _ _ D); [|done|by eapply syn_val_at_loc_valid].
+      rewrite -(val_own_intro_sep _ _ _ _ _ D); [|done|by eapply syn_val_at_thin_ptr_valid].
       iFrame "⧖".
       destruct D as [|D']; [lia|].
       iEval (rewrite node_view_sized shr_view_sized) in "V". iDestruct "V" as "(GPt & Shr)".
@@ -1769,20 +1769,20 @@ Section share_comp.
 
   (** Along a tail path, the hole is aligned if the root is. *)
   Lemma pctx_fat_aligned {𝔅 𝔄} (K: pctx 𝔅 𝔄) b n x l :
-    pctx_fat K b = true → loc_aligned l (syn_align 𝔄) →
-    loc_aligned (pctx_loc K n x l) (syn_align 𝔅).
+    pctx_fat K b = true → thin_ptr_aligned l (syn_align 𝔄) →
+    thin_ptr_aligned (pctx_thin_ptr K n x l) (syn_align 𝔅).
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | |? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]
       in x, l |- *; simpl; try done; [|by apply IH].
     destruct u; [|done]. destruct la; [|by rewrite andb_false_r]. simpl. intros Hf Hal.
-    apply IH; [done|]. by apply loc_aligned_tstruct_tail.
+    apply IH; [done|]. by apply thin_ptr_aligned_tstruct_tail.
   Qed.
 
   (** An unsized hole on a tail path below the last pointer step ([pctx_ltail]) is aligned:
       the referent of that pointer is ([vptr_ok]). *)
   Lemma pctx_ptrs_ltail_aligned {𝔅 𝔄} (K: pctx 𝔅 𝔄) n x l :
     pctx_ltail K = true → syn_sized 𝔅 = false →
-    pctx_ptrs K n x l -∗ ⌜loc_aligned (pctx_loc K n x l) (syn_align 𝔅)⌝.
+    pctx_ptrs K n x l -∗ ⌜thin_ptr_aligned (pctx_thin_ptr K n x l) (syn_align 𝔅)⌝.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH
       |𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' K IH r' px|𝔅 𝔄' l' K IH px|𝔅 𝔄' w K IH
@@ -1798,7 +1798,7 @@ Section share_comp.
 
   Lemma pctx_vptrs_ltail_aligned {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} n x :
     pctx_ltail K = true → syn_sized 𝔅 = false →
-    pctx_vptrs K n x -∗ ⌜loc_aligned (pctx_vloc K n x) (syn_align 𝔅)⌝.
+    pctx_vptrs K n x -∗ ⌜thin_ptr_aligned (pctx_vloc K n x) (syn_align 𝔅)⌝.
   Proof.
     rename select (PctxVRoot K) into HR. intros Ht Hs.
     destruct K as [| |𝔅 𝔄' ? n' K| |𝔅 𝔄' κ K|𝔅 𝔄' κ K|𝔅 𝔄' κ K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka];
@@ -1918,7 +1918,7 @@ Section share_comp.
 
   Lemma pctx_vbptrs_ltail_aligned {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} n x bss :
     pctx_ltail K = true → syn_sized 𝔅 = false →
-    pctx_vbptrs K n x bss -∗ ⌜loc_aligned (pctx_vloc K n x) (syn_align 𝔅)⌝.
+    pctx_vbptrs K n x bss -∗ ⌜thin_ptr_aligned (pctx_vloc K n x) (syn_align 𝔅)⌝.
   Proof. iIntros (??) "P". iApply pctx_vptrs_ltail_aligned; [done..|]. by iApply pctx_vbptrs_vptrs. Qed.
 
   (** A struct with a tail of trait objects has an invalid layout. *)
@@ -1937,11 +1937,11 @@ Section share_comp.
       invalid). *)
   Lemma vptr_ok_fat {𝔅 𝔄} (K: pctx 𝔅 𝔄) b n x l :
     pctx_fat K b = true → ptr_valid_range l (syn_vbsize x) →
-    vptr_ok l x -∗ vptr_ok (pctx_loc K n x l) (pctx_get K x).
+    vptr_ok l x -∗ vptr_ok (pctx_thin_ptr K n x l) (pctx_get K x).
   Proof.
     intros Hf Hl. destruct (decide (syn_kind 𝔅 = MKVt)) as [Hk|Hk].
     2: { iIntros "#Vp". iDestruct (vptr_ok_salign with "Vp") as %Ha.
-      rewrite (vptr_ok_nodyn (pctx_loc K n x l) (pctx_get K x)) //.
+      rewrite (vptr_ok_nodyn (pctx_thin_ptr K n x l) (pctx_get K x)) //.
       iPureIntro. by apply (pctx_fat_aligned K b). }
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | |? ? tyo κo κlo K IH|]
       in x, l, Hf, Hl, Hk |- *; simpl in Hf |- *; try done.
@@ -1955,7 +1955,7 @@ Section share_comp.
   (** An unsized hole on a tail path below the last pointer step has the alignment fact of its
       value. *)
   Lemma pctx_ptrs_ltail_vptr {𝔅 𝔄} (K: pctx 𝔅 𝔄) n x l :
-    pctx_ltail K = true → pctx_ptrs K n x l -∗ vptr_ok (pctx_loc K n x l) (pctx_get K x).
+    pctx_ltail K = true → pctx_ptrs K n x l -∗ vptr_ok (pctx_thin_ptr K n x l) (pctx_get K x).
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH
       |𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' K IH r' px|𝔅 𝔄' l' K IH px|𝔅 𝔄' w K IH
@@ -2153,10 +2153,10 @@ Section share_comp.
     have Hush := lty_ushapeb_tstruct L lb lt Hsh.
     have Hpmr := lty_rfn_pmeta (GStructLty L true (lb h++ +[lt])) y ζm q (lty_ushapeb_pmok _ Hush).
     rewrite lty_rfn_struct fields_rfn_app in Hpmr.
-    iAssert ⌜loc_aligned l (syn_align (tstructₛ L (𝔄lb ++ [sliceₛ 𝔅])))⌝%I as %Hal.
+    iAssert ⌜thin_ptr_aligned l (syn_align (tstructₛ L (𝔄lb ++ [sliceₛ 𝔅])))⌝%I as %Hal.
     { by iDestruct "Pd" as "[_ $]". }
-    have Halt : loc_aligned (l +ₗ lt0) (syn_align 𝔅).
-    { have := loc_aligned_tstruct_tail L 𝔄lb (sliceₛ 𝔅) l Hal.
+    have Halt : thin_ptr_aligned (l +ₗ lt0) (syn_align 𝔅).
+    { have := thin_ptr_aligned_tstruct_tail L 𝔄lb (sliceₛ 𝔅) l Hal.
       rewrite /struct_goff tstruct_goffs_snoc lookup_app_r; [|by rewrite Hlh].
       by rewrite Hlh Nat.sub_diag /= syn_align_slice. }
     set n0 := length (plast y).
@@ -2292,7 +2292,7 @@ Section share_comp.
     set mh := pctx_cmode K x₀.
     set lK := pctx_vloc K (lty_size lt) x₀.
     (* The hole is aligned, its metadata is valid, and its addresses are valid. *)
-    iAssert ⌜loc_aligned lK (syn_align 𝔅) ∧ pm_valid (syn_pmeta y)⌝%I as %[HalK Hpv].
+    iAssert ⌜thin_ptr_aligned lK (syn_align 𝔅) ∧ pm_valid (syn_pmeta y)⌝%I as %[HalK Hpv].
     { destruct (pctx_uend K) as [κ|] eqn:Hu.
       - destruct Hal1 as [[=]|[Ha Hv]]. rewrite -Hpmr. iPureIntro. split; [|done].
         by rewrite -(syn_align_slice 𝔅).
@@ -2699,7 +2699,7 @@ Section share_comp.
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
     iModIntro. iSplit; [done|]. iFrame "L". iSplitR.
     { iExists y'. iSplit; [done|]. iExists _. iSplit; [by rewrite eval_path_of_val|].
-      rewrite -(val_own_intro_sep _ _ _ _ _ D); [|done|by eapply syn_val_at_loc_valid].
+      rewrite -(val_own_intro_sep _ _ _ _ _ D); [|done|by eapply syn_val_at_thin_ptr_valid].
       iFrame "⧖". destruct D as [|D']; [lia|].
       iAssert (shr_view α (lty_fold lt) y' dh gh tid lK) as "#V0".
       { by iApply (shr_view_lft_mono with "Inclα V'"). }

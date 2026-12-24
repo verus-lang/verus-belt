@@ -11,7 +11,7 @@ Set Default Proof Using "Type".
 
 [rptr_ty k : type (rptrₛ k)] is a raw pointer of metadata kind [k] (see
 [design_docs/layout-meta-and-slices.md], §4.6): its model is the address and the metadata
-([loc * ptr_meta]), its MiniRust value is [ptr_value l pm] (the address, and the length for a
+([thin_ptr * ptr_meta]), its MiniRust value is [ptr_value l pm] (the address, and the length for a
 fat pointer, [MKLen]), and it owns nothing (as [ptr_ty], which stays the thin raw pointer).
 A fat raw pointer comes from a thin one by unsizing ([type_unsize_rptr_instr]), or from a box
 of a slice ([typed_pptr_from_own_slice]); with the permission of a slice
@@ -199,7 +199,7 @@ Section rptr_rules.
     iExists -[(l, xs)]. iSplitL.
     - iSplit; [|done]. rewrite tctx_val_val. iExists (S (S (S d''))).
       iSplit.
-      { iPureIntro. rewrite -ty_val_eq. apply syn_val_at_loc_gen. done. }
+      { iPureIntro. rewrite -ty_val_eq. apply syn_val_at_thin_ptr_gen. done. }
       iFrame "Hd''". simpl. iSplit; [done|]. iFrame "Vp". iSplit.
       + rewrite /shr_ty_own. iApply (vbytes_grd_later_mono with "Hpt"). lia.
       + iApply (ty_shr_depth_mono (slice_ty ty) with "Hshr"); lia.
@@ -216,7 +216,7 @@ Section rptr_rules.
       (PPtrMutBorrow [ptr; perm_ref]) (λ v, +[v ◁ᵥ &uniq{κ} (slice_ty ty)])
       (λ post '-[(l, pm); bor], λ mask π, let '(cl, ((l', _), xs), ξi, d, g, idx) := bor in
         l = l' ∧ pm = PMLen (length xs) ∧ ty_vvalid (slice_ty ty) l xs ∧
-        ∀ bor': ~~(uniq_borₛ (sliceₛ 𝔄)), uniq_bor_current bor' = xs → uniq_bor_loc bor' = l →
+        ∀ bor': ~~(uniq_borₛ (sliceₛ 𝔄)), uniq_bor_current bor' = xs → uniq_bor_thin_ptr bor' = l →
         uniq_bor_future bor π = ((l, uniq_bor_fbytes bor' π), uniq_bor_future bor' π) →
         post -[bor'] mask π).
   Proof.
@@ -274,7 +274,7 @@ Section rptr_rules.
       rewrite (rfbytes_at_vbytes_frz (slice_ty ty) _ l x2 fw' fbs2 Hx2). iDestruct "B" as "[%Hpm B]".
       rewrite /= (own_blk_pmeta _ (slice_ty ty) x2 x) // (own_al_pmeta (slice_ty ty) x2 x) // (ty_vsize_pmeta (slice_ty ty) x2 x) // (ty_vvalid_pmeta (slice_ty ty) _ x2 x) // (vptr_ok_pmeta (𝔄:=sliceₛ 𝔄) l x2 x) //.
       by iFrame "free gho B Vp". }
-    { iApply (uniq_body_loc with "UniqBody"). intros ??. by apply vbytes_frz_zst_loc. }
+    { iApply (uniq_body_thin_ptr with "UniqBody"). intros ??. by apply vbytes_frz_zst_thin_ptr. }
     iDestruct ("Halfback" with "H1 H2") as "X".
     iMod (fupd_mask_mono with "X") as "L". { set_solver. }
     iModIntro.

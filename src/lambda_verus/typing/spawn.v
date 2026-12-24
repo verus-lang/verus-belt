@@ -25,19 +25,19 @@ Section spawn.
     ∗ ⧖d ∗ |={ ⊤ }=> ty.(ty_gho_own) x' d g tid.
 
   (* Rust's thread::JoinHandle<T> *)
-  Program Definition join_handle {𝔄 ℭ} (spec: (~~ℭ) → pred' (~~𝔄)) (ty: type 𝔄) : type (at_locₛ (join_handleₛ ℭ))%ST := 
+  Program Definition join_handle {𝔄 ℭ} (spec: (~~ℭ) → pred' (~~𝔄)) (ty: type 𝔄) : type (at_thin_ptrₛ (join_handleₛ ℭ))%ST := 
     {| ty_lfts := ty.(ty_lfts);
       ty_E := ty.(ty_E);
-      ty_gho_own (x : ~~ (at_locₛ ℭ)) d g tid :=
+      ty_gho_own (x : ~~ (at_thin_ptrₛ ℭ)) d g tid :=
         join_handle spawnN (syn_mty 𝔄) x.1 (join_future ty (spec x.2));
-      ty_gho_res (x : ~~ (at_locₛ ℭ)) d g tid :=
+      ty_gho_res (x : ~~ (at_thin_ptrₛ ℭ)) d g tid :=
         join_handle spawnN (syn_mty 𝔄) x.1 (join_future ty (spec x.2));
-      ty_gho_pers (x : ~~ (at_locₛ ℭ)) d g tid :=
+      ty_gho_pers (x : ~~ (at_thin_ptrₛ ℭ)) d g tid :=
         True;
       ty_meta := syn_meta _; ty_val := syn_val; ty_meta_eq := eq_refl; ty_val_eq _ := eq_refl;
       ty_fval := syn_fval; ty_fval_eq _ := eq_refl;
-      ty_shr := default_shr (𝔄 := at_locₛ (join_handleₛ ℭ))
-        (λ (x : ~~ (at_locₛ ℭ)) d g tid, join_handle spawnN (syn_mty 𝔄) x.1 (join_future ty (spec x.2)));
+      ty_shr := default_shr (𝔄 := at_thin_ptrₛ (join_handleₛ ℭ))
+        (λ (x : ~~ (at_thin_ptrₛ ℭ)) d g tid, join_handle spawnN (syn_mty 𝔄) x.1 (join_future ty (spec x.2)));
   |}%I.
   Next Obligation. iIntros (????????????) "$". iIntros "$". Qed.
   Next Obligation. iIntros (????????????) "$". Qed.
@@ -119,7 +119,7 @@ Section spawn.
     move=> Hsz Tcall_once E.
     unfold spawn.
     unlock.
-    opose proof (@type_fn _ _ _ [𝔄] (at_locₛ (join_handleₛ ℭ)) ℭ false c (λ y: (), FP E +[fty] (join_handle Φ retty) AtomicClosed) (λ c, (λ post _ '-[a], λ Mask π, ∀ a', syn_abstract a = syn_abstract a' → call_once_tr c (λ b mask' π', Φ c b mask' π') (λ _ _, False%type) -[a'] ⊤ π ∧ ∀ li : loc, post (li, c) Mask π)) (let: "call_once" := call_once in let: "j" := (lib.spawn.spawn (syn_mty 𝔅) [λ: ["c"], letcall: "r" := "call_once" ["f"] in finish (syn_mty 𝔅) ["c"; "r"]]) in return: ["j"])%E [BNamed "f"] _ _ _ ).
+    opose proof (@type_fn _ _ _ [𝔄] (at_thin_ptrₛ (join_handleₛ ℭ)) ℭ false c (λ y: (), FP E +[fty] (join_handle Φ retty) AtomicClosed) (λ c, (λ post _ '-[a], λ Mask π, ∀ a', syn_abstract a = syn_abstract a' → call_once_tr c (λ b mask' π', Φ c b mask' π') (λ _ _, False%type) -[a'] ⊤ π ∧ ∀ li : thin_ptr, post (li, c) Mask π)) (let: "call_once" := call_once in let: "j" := (lib.spawn.spawn (syn_mty 𝔅) [λ: ["c"], letcall: "r" := "call_once" ["f"] in finish (syn_mty 𝔅) ["c"; "r"]]) in return: ["j"])%E [BNamed "f"] _ _ _ ).
     unlock in H.
     apply H.
     move => _.
@@ -131,14 +131,14 @@ Section spawn.
     destruct wl as [vx []].
     simpl_subst.
 
-    iApply (@type_let _ _ [] [exec_funₛ ℭ] [𝔄] [𝔄] (optionₛ (at_locₛ (join_handleₛ ℭ))) _ _ _ (λ post '((call_once_val, c) -:: -[x] ) mask π, ∀ x', syn_abstract x = syn_abstract x' → call_once_tr c (λ b mask' π', Φ c b mask' π') (λ _ _, False%type) -[x'] ⊤ π ∧ ∀ li : loc, post (Some (li, c)) mask π)).
+    iApply (@type_let _ _ [] [exec_funₛ ℭ] [𝔄] [𝔄] (optionₛ (at_thin_ptrₛ (join_handleₛ ℭ))) _ _ _ (λ post '((call_once_val, c) -:: -[x] ) mask π, ∀ x', syn_abstract x = syn_abstract x' → call_once_tr c (λ b mask' π', Φ c b mask' π') (λ _ _, False%type) -[x'] ⊤ π ∧ ∀ li : thin_ptr, post (Some (li, c)) mask π)).
     1: apply Tcall_once.
     1: apply tctx_extract_ctx_nil.
     1: done.
     intro_subst_as (call_once').
     fold indep_interp_of_syn_type in *.
 
-    iApply (@type_let _ _ [(exec_funₛ ℭ) ; 𝔄] [at_locₛ (join_handleₛ ℭ)] [(exec_funₛ ℭ) ; 𝔄] [] (optionₛ (at_locₛ (join_handleₛ ℭ))) _ (λ c, +[c ◁ᵥ join_handle Φ retty]) (λ post '((_, c) -:: -[a]) mask π, ∀ a', syn_abstract a = syn_abstract a' → call_once_tr c (λ b mask' π', Φ c b mask' π') (λ _ _, False%type) -[a'] ⊤ π ∧ ∀ li, post -[(li, c)] mask π) (λ post '(lc -:: _) mask π, post (Some lc) mask π) ).
+    iApply (@type_let _ _ [(exec_funₛ ℭ) ; 𝔄] [at_thin_ptrₛ (join_handleₛ ℭ)] [(exec_funₛ ℭ) ; 𝔄] [] (optionₛ (at_thin_ptrₛ (join_handleₛ ℭ))) _ (λ c, +[c ◁ᵥ join_handle Φ retty]) (λ post '((_, c) -:: -[a]) mask π, ∀ a', syn_abstract a = syn_abstract a' → call_once_tr c (λ b mask' π', Φ c b mask' π') (λ _ _, False%type) -[a'] ⊤ π ∧ ∀ li, post -[(li, c)] mask π) (λ post '(lc -:: _) mask π, post (Some lc) mask π) ).
     2: {
       eapply tctx_extract_ctx_elt.
       2: eapply tctx_extract_ctx_elt.
@@ -189,7 +189,7 @@ Section spawn.
         iSplit => //.
         rewrite tctx_val_val. iExists _.
         iDestruct (join_handle_valid with "join") as %?.
-        iFrame "Hsd". iSplit; [iPureIntro; by eapply syn_val_at_loc_valid|].
+        iFrame "Hsd". iSplit; [iPureIntro; by eapply syn_val_at_thin_ptr_valid|].
         unfold ty_gho_own => /=.
         iFrame "join". }
 
@@ -262,7 +262,7 @@ Section spawn.
     - iIntros (v).
       Disable Notation "k ◁cont{ L , I , T } tr" .
       simpl_subst.
-      iApply (@cont.type_jump _ _ [at_locₛ (join_handleₛ ℭ)] [at_locₛ (join_handleₛ ℭ)] [] (optionₛ (at_locₛ (join_handleₛ ℭ))) _ _ _ _ _ _ (λ post '(l -:: _) mask π, post -[l] mask π) _ _ _ _ _ +[]).
+      iApply (@cont.type_jump _ _ [at_thin_ptrₛ (join_handleₛ ℭ)] [at_thin_ptrₛ (join_handleₛ ℭ)] [] (optionₛ (at_thin_ptrₛ (join_handleₛ ℭ))) _ _ _ _ _ _ (λ post '(l -:: _) mask π, post -[l] mask π) _ _ _ _ _ +[]).
       * apply fn_cctx_ret.
       * eapply tctx_extract_ctx_eq.
         { eapply tctx_extract_ctx_elt.

@@ -390,7 +390,7 @@ Section proj_whole.
       iApply (pctx_bptrs_pe_wp _ K' n _ _ bss _ false true G with "[G] P");
         [done|by intros []|done|done|..].
       + rewrite andb_true_r.
-        iApply (pe_wp_local_tup _ (pctx_mflag K' true) _ l pm (uniq_bor_loc x)
+        iApply (pe_wp_local_tup _ (pctx_mflag K' true) _ l pm (uniq_bor_thin_ptr x)
           (syn_pmeta (uniq_bor_current x)) with "[G]"); [by f_equal|by apply pctx_mflag_mono|..].
         { intros Hm Hm'. apply pm_kind_thin. rewrite Hpm. apply (pctx_mflag_thin K' Hm Hm'), syn_kind_sized, sized. }
         iFrame "G". iPureIntro. split; [done|]. intros _. split; [done|]. intros _. by destruct Hv as (_ & _ & ?).
@@ -402,7 +402,7 @@ Section proj_whole.
       iApply (pctx_bptrs_pe_wp _ K' n _ _ bss _ true true G with "[G] P");
         [done|intros _; exact Ht|done|done|..].
       + rewrite andb_true_r.
-        iApply (pe_wp_local_tup _ (pctx_mflag K' true) _ l pm (uniq_bor_loc x)
+        iApply (pe_wp_local_tup _ (pctx_mflag K' true) _ l pm (uniq_bor_thin_ptr x)
           (syn_pmeta (uniq_bor_current x)) with "[G]"); [by f_equal|done|intros ??; congruence|].
         iFrame "G". iPureIntro. split; [done|]. intros _. split; [done|]. intros _. by destruct Hv as (_ & _ & ?).
       + iIntros (pm' Hpm') "G P". rewrite (Hpm' I). iSplit; [done|]. by iFrame "∗#%".
@@ -908,7 +908,7 @@ Section proj_whole.
     | GPField _ _ _ K _ => λ y x, pctx_agree K (phd (psepr y)) (phd (psepr x))
     | GPOwn _ _ K => λ y x, y.1.1 = x.1.1 ∧ pctx_agree K y.2 x.2
     | PShr _ K => λ y x, y.1 = x.1 ∧ pctx_agree K y.2 x.2
-    | PUniq _ K | PResUniq _ K => λ y x, uniq_bor_loc y = uniq_bor_loc x ∧
+    | PUniq _ K | PResUniq _ K => λ y x, uniq_bor_thin_ptr y = uniq_bor_thin_ptr x ∧
         pctx_agree K (uniq_bor_current y) (uniq_bor_current x)
     | _ => λ y x, y = x
     end.
@@ -916,8 +916,8 @@ Section proj_whole.
   Lemma pctx_agree_refl {𝔅 𝔄} (K: pctx 𝔅 𝔄) x : pctx_agree K x x.
   Proof. induction K; simpl; auto. Qed.
 
-  Lemma pctx_agree_loc {𝔅 𝔄} (K: pctx 𝔅 𝔄) n y x l :
-    pctx_agree K y x → pctx_loc K n y l = pctx_loc K n x l.
+  Lemma pctx_agree_thin_ptr {𝔅 𝔄} (K: pctx 𝔅 𝔄) n y x l :
+    pctx_agree K y x → pctx_thin_ptr K n y l = pctx_thin_ptr K n x l.
   Proof.
     revert l. induction K; simpl; try (intros ? ->; done).
     - intros l H. by apply IHK.
@@ -1002,7 +1002,7 @@ Section proj_whole.
     { by eapply (type_share_proj_ushrblk_instr E L I p K lt β α pjs K' ty g s o e). }
     intros post [x zs] mask π [Ho Hp] y Hy. have Hag := Ha _ _ _ _ Hy.
     destruct (proj_ctx_agree _ _ _ _ _ _ _ Hc _ _ Hag (idx_vals zs)) as [-> Hoe].
-    rewrite /pctx_vloc /= (pctx_agree_loc _ _ _ _ _ Hag). by rewrite Hoe.
+    rewrite /pctx_vloc /= (pctx_agree_thin_ptr _ _ _ _ _ Hag). by rewrite Hoe.
   Qed.
 
 End proj_whole.

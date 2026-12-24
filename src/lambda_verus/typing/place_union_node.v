@@ -112,7 +112,7 @@ Section union_split.
   Lemma bytes_frz_g_union_split_all {UL 𝔄l} (ty: type (unionₛ UL 𝔄l)) (tyl: typel 𝔄l) x l fbs :
     bytes_frz_g ty l x fbs ⊢
       ⌜x.1 = union_fchunks UL 𝔄l fbs ∧ length fbs = union_size UL 𝔄l ∧
-        loc_aligned l (syn_align (unionₛ UL 𝔄l)) ∧
+        thin_ptr_aligned l (syn_align (unionₛ UL 𝔄l)) ∧
         ∀ k fb, fbs !! k = Some fb →
           (∀ j: fin (length 𝔄l), is_Some (x.2 -!! j) →
             ¬ (union_off UL 𝔄l j ≤ k < union_off UL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat) →
@@ -153,7 +153,7 @@ Section union_split.
     { case_decide as Hc0.
       - destruct (fv_nocells_lift _ _ _ _ Hry Hc0) as [v ->]. iApply gcells_lift.
       - simpl. by rewrite union_fields_lookup. }
-    iSplit; [iPureIntro; rewrite ty_align_eq; by apply loc_aligned_union_field|].
+    iSplit; [iPureIntro; rewrite ty_align_eq; by apply thin_ptr_aligned_union_field|].
     iExists R, fvy. rewrite -ty_mty_eq -ty_fval_eq. iFrame "C". iPureIntro.
     split_and!; [|done|done]. split.
     - rewrite ty_bsize_eq /fslice /list_slice length_take length_drop.
@@ -360,7 +360,7 @@ Section union_node.
     iMod (fupd_mask_subseteq {[γ]}) as "Cl"; [apply singleton_subseteq_l; by apply HE|].
     iMod (bkslots_deposit γ bk l fbs (λ _, None) 0 (length fbs) with "Sto [$Em Bs]") as "Sl";
       [lia|done| |].
-    { by rewrite shift_loc_0 /list_slice drop_0 take_ge. }
+    { by rewrite shift_thin_ptr_0 /list_slice drop_0 take_ge. }
     iMod "Cl" as "_".
     rewrite (bkslots_ext γ l fbs _ (λ _, Some 0%nat)); last first.
     { intros i Hi. rewrite /bytes_backend.in_range bool_decide_true //. lia. }
@@ -517,7 +517,7 @@ Section union_node.
     { intros j Hj HPj. by apply Hrange. }
     iMod (fupd_mask_subseteq {[γ]}) as "Cl"; [apply singleton_subseteq_l; by apply HE|].
     iMod (bkslots_withdraw γ bk l fbs _ 0 (length fbs) with "Sto Sl") as "[_ Bs]"; [lia|done|].
-    iMod "Cl" as "_". rewrite shift_loc_0 /list_slice drop_0 take_ge //.
+    iMod "Cl" as "_". rewrite shift_thin_ptr_0 /list_slice drop_0 take_ge //.
     (* The bytes of the tree. *)
     have Hbt : ∀ π, bt_bytes (tπ π) = fbs.
     { intros π. destruct (Htp π) as (Hlt & Hsl & Hfr'). apply list_eq=> k.

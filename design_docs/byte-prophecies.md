@@ -198,8 +198,8 @@ definition there covers the listed cases and stubs the rest.
 |---|---|
 | `intₛ it` | `∃ bs', bs = inr <$> bs' ∧ decode_int it bs' = Some v` (provenance free) |
 | `boolₛ` | same with `decode_bool` |
-| `locₛ`, `rptrₛ k` | `bs = inr <$> encode_value (ptr_mty k) (ptr_value l pm)` for the value's `l, pm` (exact) |
-| `at_locₛ 𝔅` (`Box`, and `&shr`: `shr_ty : type (at_locₛ 𝔄)`, typing/shr_bor.v:72) | exact pointer bytes of `ptr_value v.1 (sem_pmeta v.2)` (the location **is** in the prophetic value, syn_type.v:134) |
+| `thin_ptrₛ`, `rptrₛ k` | `bs = inr <$> encode_value (ptr_mty k) (ptr_value l pm)` for the value's `l, pm` (exact) |
+| `at_thin_ptrₛ 𝔅` (`Box`, and `&shr`: `shr_ty : type (at_thin_ptrₛ 𝔄)`, typing/shr_bor.v:72) | exact pointer bytes of `ptr_value v.1 (sem_pmeta v.2)` (the location **is** in the prophetic value, syn_type.v:134) |
 | `uniq_borₛ 𝔅` | `∃ l, bs = inr <$> encode_value (ptr_mty (syn_kind 𝔅)) (ptr_value l (sem_pmeta v.1))`: the address is existential (no location in the prophecy), the metadata is fixed (a fat pointer for `&uniq [T]`) |
 | `gstructₛ L u 𝔄l` | each field at its offset in `lm_mty (syn_meta _)` (for `u = true`, at `syn_vmty`, the tail at its offset); padding free |
 | `enumₛ EL 𝔄l` | `decode_discr d (fb_erase <$> bs) = Some i` (as `frepr_enum`) and the payload at `enum_off`; the rest free |
@@ -614,7 +614,7 @@ Changed statements:
 - No rule statement changed. `uniq_bor_future`, `vπ`, `PlaceGhost`, `pc_cstr` are unchanged.
 
 Deviations from §4.1:
-- The pointer cases of `pbrel` (`locₛ`, `at_locₛ`, `uniq_borₛ`, `rptrₛ`) are stated by decoding
+- The pointer cases of `pbrel` (`thin_ptrₛ`, `at_thin_ptrₛ`, `uniq_borₛ`, `rptrₛ`) are stated by decoding
   (`fbs_decode m fbs (ptr_value …)`: plain bytes that decode to the pointer), not as the
   exact bytes `inr <$> encode_value …`. This avoids the canonicity lemma
   `decode_ptr bs = Some l → bs = encode_ptr l` (still not proved; it is *expected* to hold:
@@ -748,7 +748,7 @@ Not done in P1′ (left to P2′, see §10.4 for what they need): `ltype_bown_ob
      from `enum_rest_ok` and a related payload (`enum_rest_discr` needs `enum_reads_def`), the
      plainness of related union fields, and arrays (`AsSliceLty`: the tuple of an array
      against `j * size`).
-   - Pointer nodes: `pbrel` of `uniq_borₛ`/`at_locₛ` needs
+   - Pointer nodes: `pbrel` of `uniq_borₛ`/`at_thin_ptrₛ` needs
      `sem_pmeta (prfn_den r' π) = prfn_pmeta r'` for the pointee's refinement. For a sized
      pointee it is trivial; for an unsized one (a nested `&mut [T]` or a box of a slice) it is
      the metadata obligation of D-CP1, which the place layer threads as a premise
@@ -818,7 +818,7 @@ beyond `functional_extensionality_dep` and `eq_rect_eq`** (`classic` is gone, it
      (moved here from `typing/ltype_bytes.v`, with `ofty_gho_b`), `blocked_owned := ∃ bπ,
      blocked_owned_b …` (the first of the four leaves of §10.4 item 1), `blocked_owned_b_intro`,
      `fbytes_at_rfbytes_at`, `rfbytes_at_fbytes_at`, `vbytes_frz_fval`, `rfbytes_at_vbytes_frz`,
-     `rfbytes_at_pure`, `rfbytes_at_same/_loc`, `fbytes_at_same`, `ofty_gho_b_ne/_iff`,
+     `rfbytes_at_pure`, `rfbytes_at_same/_thin_ptr`, `fbytes_at_same`, `ofty_gho_b_ne/_iff`,
      `uniq_payload_at` (exact payload) with `_ex`, `_ex_later`, `_at_payload`, `_at_intro_later`,
      `_at_run`, `_at_force`; `uniq_cellπ x fbs d g γ` (the controller prophecy of a trivial
      state) with `uniq_cellπ_dep`, `pc_cstr_cellπ`, `uniq_pc_upd_cellπ`; `uniq_ctrl_eqz` (joint
@@ -835,7 +835,7 @@ beyond `functional_extensionality_dep` and `eq_rect_eq`** (`classic` is gone, it
      `leaf_contents_*` (byte state; `_unblock(_at)` give exact bytes and `ofty_gho_b`),
      `leaf_contents_intro` (`∃ bπ`), `cpd_contents_payload` (exact payload, byte state `λ _, fbs`),
      `leaf_contents_triv`, `uniq_gbody_triv_open'/close'/close/iff` (exact bytes),
-     `uniq_body_acc_keep` (exact bytes out and back), `uniq_gbody_loc`/`uniq_body_loc`
+     `uniq_body_acc_keep` (exact bytes out and back), `uniq_gbody_thin_ptr`/`uniq_body_thin_ptr`
      (hypothesis on `vbytes_frz`), `uniq_pc_upd` (an observation of the metadata and `pbrel` of
      the new controller), `uniq_pc_upd_rfn` (with the new byte state), `uniq_lender_unblock`
      (exact bytes, `place_rfn_brel (PlaceGhost x₀ ξi) (PlaceGhostB x₀ ξi) x fbs`),
@@ -891,7 +891,7 @@ beyond `functional_extensionality_dep` and `eq_rect_eq`** (`classic` is gone, it
      shared-blocked leaves at the exact frozen bytes, §10.4 item 2);
    - `ltype_bown` is defined **mutually** with `ltype_own_gcp` (`Fixpoint … with …`): the
      node of `cpd_own`/`cpd_gbody` has type `lpat → prfn 𝔄 → proph (list fbyte) → nat → nat →
-     thread_id → loc → iProp Σ`, and in `Uniq` mode the node of a compound place is
+     thread_id → thin_ptr → iProp Σ`, and in `Uniq` mode the node of a compound place is
      `ltype_bown false true lt 0` **by conversion** (`ltype_own_uniq_cpd`, re-proved): the
      `Uniq` cases of `ltype_own_gcp` use the `*_bnode`s with `ltype_bown` children (a struct's
      children through `hmap_lastb`, also for a sized struct). The `Owned` cases are unchanged;
@@ -926,10 +926,10 @@ beyond `functional_extensionality_dep` and `eq_rect_eq`** (`classic` is gone, it
    `gcont_c_tuple`, `fields_bytes_frz`, `bytes_frz_struct`, `vbytes_frz_tstruct_slice`,
    `bytes_frz_sum_exact`, `bytes_frz_union_split_exact(')`, `bytes_frz_union_fold_exact`,
    `vbytes_frz_slice_elems`, `bytes_frz_array_elems/_fields`, `bytes_frz_uniq_bor_gen`,
-   `bytes_frz_at_loc_gen`, `bytes_frz_fval`, `bytes_frz_length` (§10.4 item 6).
+   `bytes_frz_at_thin_ptr_gen`, `bytes_frz_fval`, `bytes_frz_length` (§10.4 item 6).
 10. New `typing/pbrel_nodes.v` (pure): `pbrel` of composed bytes — `pbrel_length`,
    `pbrel_struct_fill`, `pbrel_gstruct_fill`, `pbrel_tstruct_slice_fill`, `pbrel_slice_concat`,
-   `pbrel_array_concat`, `pbrel_enum_fill(_pb)`, `pbrel_union_plain/_fill`, `pbrel_at_loc_ptr`,
+   `pbrel_array_concat`, `pbrel_enum_fill(_pb)`, `pbrel_union_plain/_fill`, `pbrel_at_thin_ptr_ptr`,
    `pbrel_uniq_bor_ptr` (the ingredients of `ltype_bown_obs`, §10.4 item 4).
 11. ltype.v, the exact machinery (§10.4 items 3–4 minus `ltype_bown_obs`):
    - `prfn_beqz r bπ x fbs := (λ π, (prfn_den r π, bπ π)) :== (λ π, (vπ x π, fbs))` (the joint
@@ -1269,7 +1269,7 @@ Done:
    new loans from the referent's bytes, `uniq_cellπ` controllers, the `&uniq` unfold/fold at exact
    bytes, `uniq_body_reborrow` with the guard `Hα`), gmb_uniq.v, place_deep.v (byte-level sum
    conversions), place_pshr.v, place_res.v, place_slice.v, slice_uniq.v, pptr.v/rptr.v (`fb := λ _,
-   []`, `vbytes_frz_zst_loc`), unsize_uniq.v, place_slice_uniq.v (`ofty_array_asslice_bown`,
+   []`, `vbytes_frz_zst_thin_ptr`), unsize_uniq.v, place_slice_uniq.v (`ofty_array_asslice_bown`,
    `asslice_bown_ofty_array`). The closers' callers give the new `⌜lty_rok …⌝` premise
    (`lty_rok_in`/`lty_rok_rfn`; script-inserted in place_fat, place_read, place_share too, not yet
    compiled there).

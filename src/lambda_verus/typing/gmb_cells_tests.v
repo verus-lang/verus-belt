@@ -14,7 +14,7 @@ compare-and-exchange. *)
 
 Section gmb_cells_tests.
   Context `{!typeG Σ, !ghost_varG Σ FValue}.
-  Notation gca γ l := (gmb_a (S:=loc) (T:=FValue) γ l).
+  Notation gca γ l := (gmb_a (S:=thin_ptr) (T:=FValue) γ l).
 
   Lemma int5_wf : val_wf (MInt i32) (VInt 5).
   Proof. constructor. apply (bool_decide_unpack _); by vm_compute. Qed.
@@ -26,11 +26,11 @@ Section gmb_cells_tests.
   Lemma dec7 : decode_value (MInt i32) (encode_value (MInt i32) (VInt 7)) = Some (VInt 7).
   Proof. apply decode_encode_value; [constructor|apply int7_wf]. Qed.
 
-  Lemma loc_0 l : (MLit (VPtr l)) = (MLit (VPtr (l +ₗ 0%nat))).
-  Proof. by rewrite shift_loc_0_nat. Qed.
+  Lemma thin_ptr_0 l : (MLit (VPtr l)) = (MLit (VPtr (l +ₗ 0%nat))).
+  Proof. by rewrite shift_thin_ptr_0_nat. Qed.
 
-  Lemma aligned_4 l : loc_aligned l 4 → loc_aligned (l +ₗ 4) (mty_align (MInt i32)).
-  Proof. intros. apply loc_aligned_shift; [done|by exists 1]. Qed.
+  Lemma aligned_4 l : thin_ptr_aligned l 4 → thin_ptr_aligned (l +ₗ 4) (mty_align (MInt i32)).
+  Proof. intros. apply thin_ptr_aligned_shift; [done|by exists 1]. Qed.
 
   (** A plain [i32] at [l], made into a cell. *)
   Lemma gcell_new_i32 E l v bs :
@@ -46,7 +46,7 @@ Section gmb_cells_tests.
   (** Create a cell, read through it (as the owner of the cell and of its permission),
       destroy it, and read the plain bytes. *)
   Lemma test_gcell_create_read_destroy E l bs :
-    ↑naN ∪ ↑gcellsN ∪ ↑Nllft ⊆ E → loc_aligned l 4 → length bs = 4%nat →
+    ↑naN ∪ ↑gcellsN ∪ ↑Nllft ⊆ E → thin_ptr_aligned l 4 → length bs = 4%nat →
     {{{ gcells_ctx ∗ ▷ l ↦b bs }}}
       Store Na1Ord (MInt i32) (#l) (MLit (VInt 5)) ;;
       Load Na1Ord (MInt i32) (#l) ;; Load Na1Ord (MInt i32) (#l) @ E
@@ -59,8 +59,8 @@ Section gmb_cells_tests.
       [set_solver|apply dec5|].
     iMod (gcell_acc _ _ (MInt i32) with "Hreg GI C B") as "[C Cl]".
     { assert (↑NllftUsr ∪ ↑NllftUsr2 ⊆@{coPset} ↑Nllft) by solve_ndisj. set_solver. }
-    wp_bind (Load _ _ _). rewrite {1}loc_0.
-    iApply (wp_gcont_load_na_sub _ _ _ _ _ _ (VInt 5) with "C"); [apply MInt_wf|by rewrite shift_loc_0_nat|apply fv_sub_here|solve_check_value_triv|].
+    wp_bind (Load _ _ _). rewrite {1}thin_ptr_0.
+    iApply (wp_gcont_load_na_sub _ _ _ _ _ _ (VInt 5) with "C"); [apply MInt_wf|by rewrite shift_thin_ptr_0_nat|apply fv_sub_here|solve_check_value_triv|].
     iIntros "!> C". iMod ("Cl" with "C") as "[C B]". wp_seq.
     iMod (gcell_destroy _ _ (MInt i32) with "Hreg GI C B") as "C"; [set_solver|].
     iDestruct (gcont_lift_bytes _ _ (VInt 5) with "C") as (bs') "[Hl %Hd]".
@@ -97,7 +97,7 @@ Section gmb_cells_tests.
   Lemma gcells_pair l fv0 fv1 :
     gcells l pair_mty (FVTuple [fv0; fv1]) ⊣⊢
     gcells l (MInt i32) fv0 ∗ gcells (l +ₗ 4) (MInt i32) fv1.
-  Proof. rewrite /pair_mty gcells_tuple /= shift_loc_0_nat right_id. done. Qed.
+  Proof. rewrite /pair_mty gcells_tuple /= shift_thin_ptr_0_nat right_id. done. Qed.
 
   (** The contents of the outer cell: a plain [i32] and the inner cell (or any contents). *)
   Lemma gcont_pair_intro l v bs fv1 :
@@ -140,7 +140,7 @@ Section gmb_cells_tests.
     rewrite gcells_pair /=.
     iDestruct "Hc" as "[_ [%γ1 [Hreg Ha]]]". rewrite gcell_wit_nz //.
     iApply (gcont_cell _ (MInt i32) with "Hreg Ha"). rewrite gcell_wit_nz //.
-    iApply (loc_in_alloc_shift with "Hw"); lia.
+    iApply (thin_ptr_in_alloc_shift with "Hw"); lia.
   Qed.
 
   Lemma gcont_pair_cell1 l g0 fv1 :
@@ -162,7 +162,7 @@ Section gmb_cells_tests.
     rewrite gcell_wit_nz //.
     iSplitL "Hreg0 Ha0"; [iApply (gcont_cell _ (MInt i32) with "Hreg0 Ha0"); by rewrite gcell_wit_nz|].
     iApply (gcont_cell _ (MInt i32) with "Hreg1 Ha1"). rewrite gcell_wit_nz //.
-    iApply (loc_in_alloc_shift with "Hw"); lia.
+    iApply (thin_ptr_in_alloc_shift with "Hw"); lia.
   Qed.
 
   (** Write the first field of a [PCell<(i32, PCell<i32>)>] (as the owner of the cell and of
@@ -170,7 +170,7 @@ Section gmb_cells_tests.
       re-encoding the bytes), destroy the outer cell, read the first field, destroy the inner
       cell, and read it. *)
   Lemma test_gcell_nested_move E l l' bs1 bs2 bs' :
-    ↑naN ∪ ↑gcellsN ∪ lazyE ⊆ E → loc_aligned l 4 → loc_aligned l' 4 →
+    ↑naN ∪ ↑gcellsN ∪ lazyE ⊆ E → thin_ptr_aligned l 4 → thin_ptr_aligned l' 4 →
     decode_value (MInt i32) bs1 = Some (VInt 5) → decode_value (MInt i32) bs2 = Some (VInt 9) →
     length bs' = 8%nat →
     {{{ gcells_ctx ∗ £ 1 ∗ l ↦b bs1 ∗ (l +ₗ 4) ↦b bs2 ∗ ▷ l' ↦b bs' }}}
@@ -190,9 +190,9 @@ Section gmb_cells_tests.
     iMod (gcell_create _ _ _ _ inhabitant with "GC C0") as (g0 γ0) "(_ & #Hreg0 & #GI0 & B0 & C0)"; [set_solver|done|].
     (* write the first field *)
     iMod (gcell_acc _ _ pair_mty with "Hreg0 GI0 C0 B0") as "[C Cl]"; [set_solver|].
-    wp_bind (Store _ _ _ _). rewrite {1}loc_0.
+    wp_bind (Store _ _ _ _). rewrite {1}thin_ptr_0.
     iApply (wp_gcont_store_na_sub _ _ _ _ _ _ (VInt 5) (VInt 7) (FVTuple [FVInt 7; FVCell g1])
-      with "C"); [set_solver|apply pair_mty_wf|by rewrite shift_loc_0_nat|apply int7_wf| |].
+      with "C"); [set_solver|apply pair_mty_wf|by rewrite shift_thin_ptr_0_nat|apply int7_wf| |].
     { apply (fv_repl_field [(0%nat, MInt i32); (4%nat, MInt i32)] 8 4 [FVInt 5; FVCell g1] 0 0
         (MInt i32) (FVInt 5) 0 (MInt i32) (FVInt 5) (FVInt 7) (FVInt 7)); [done|done|constructor]. }
     iIntros "!> C". iMod ("Cl" with "C") as "[C0 B0]". wp_seq.
@@ -203,8 +203,8 @@ Section gmb_cells_tests.
     iIntros "!>" (bs) "[Hl C0]". wp_seq.
     (* destroy it at its new location, and read the first field *)
     iMod (gcell_destroy _ _ pair_mty with "Hreg0 GI0 C0 B0") as "C"; [done|].
-    wp_bind (Load _ _ _). rewrite {1}loc_0.
-    iApply (wp_gcont_load_na_sub _ _ _ _ _ (MInt i32) (VInt 7) with "C"); [apply pair_mty_wf|by rewrite shift_loc_0_nat| |solve_check_value_triv|].
+    wp_bind (Load _ _ _). rewrite {1}thin_ptr_0.
+    iApply (wp_gcont_load_na_sub _ _ _ _ _ (MInt i32) (VInt 7) with "C"); [apply pair_mty_wf|by rewrite shift_thin_ptr_0_nat| |solve_check_value_triv|].
     { apply (fv_sub_field [(0%nat, MInt i32); (4%nat, MInt i32)] 8 4 [FVInt 7; FVCell g1] 0 0
         (MInt i32) (FVInt 7) 0 (MInt i32) (FVInt 7)); [done|done|constructor]. }
     iIntros "!> C". wp_seq.
@@ -217,7 +217,7 @@ Section gmb_cells_tests.
 
   (** Two sibling cells [(PCell<i32>, PCell<i32>)], moved together by a verbatim copy. *)
   Lemma test_gcell_siblings_memcopy E l l' bs1 bs2 bs' :
-    ↑naN ∪ ↑gcellsN ∪ lazyE ⊆ E → loc_aligned l 4 → loc_aligned l' 4 →
+    ↑naN ∪ ↑gcellsN ∪ lazyE ⊆ E → thin_ptr_aligned l 4 → thin_ptr_aligned l' 4 →
     decode_value (MInt i32) bs1 = Some (VInt 5) → decode_value (MInt i32) bs2 = Some (VInt 9) →
     length bs' = 8%nat →
     {{{ gcells_ctx ∗ £ 1 ∗ l ↦b bs1 ∗ (l +ₗ 4) ↦b bs2 ∗ ▷ l' ↦b bs' }}}
@@ -248,7 +248,7 @@ Section gmb_cells_tests.
   (** Shared reads (non-atomic and atomic) through guards of the move right and of the
       permission ((L2)); here both are owned, and guarded by themselves. *)
   Lemma test_gcell_shared_read E l bs :
-    ↑naN ∪ ↑gcellsN ∪ ↑Nllft ⊆ E → loc_aligned l 4 → length bs = 4%nat →
+    ↑naN ∪ ↑gcellsN ∪ ↑Nllft ⊆ E → thin_ptr_aligned l 4 → length bs = 4%nat →
     {{{ gcells_ctx ∗ ▷ l ↦b bs }}}
       Store Na1Ord (MInt i32) (#l) (MLit (VInt 5)) ;;
       Load Na1Ord (MInt i32) (#l) ;; Load ScOrd (MInt i32) (#l) @ E
@@ -267,14 +267,14 @@ Section gmb_cells_tests.
     iAssert ((gca γ l ∗ gmb_b γ (FVInt 5)) &&{↑naN; 0}&&> gmb_b γ (FVInt 5))%I as "#Gb".
     { iApply guards_weaken_sep_r. }
     iMod lc_zero as "Lc".
-    wp_bind (Load _ _ _). rewrite {1}loc_0.
+    wp_bind (Load _ _ _). rewrite {1}thin_ptr_0.
     iApply (wp_gcell_load_na_shared _ γ l (MInt i32) (FVInt 5) 0 (MInt i32) (VInt 5) _ 0
       with "[$GI $Ga $Gb $A $B $Lc]");
-      [set_solver|apply MInt_wf|by rewrite shift_loc_0_nat|apply fv_sub_here|solve_check_value_triv|].
-    iIntros "!> [A B]". wp_seq. iMod lc_zero as "Lc". rewrite loc_0.
+      [set_solver|apply MInt_wf|by rewrite shift_thin_ptr_0_nat|apply fv_sub_here|solve_check_value_triv|].
+    iIntros "!> [A B]". wp_seq. iMod lc_zero as "Lc". rewrite thin_ptr_0.
     iApply (wp_gcell_load_sc_shared _ γ l (MInt i32) (FVInt 5) 0 (MInt i32) (VInt 5) _ 0
       with "[$GI $Ga $Gb $A $B $Lc]");
-      [set_solver|apply MInt_wf|by rewrite shift_loc_0_nat|apply fv_sub_here|solve_check_value_triv|].
+      [set_solver|apply MInt_wf|by rewrite shift_thin_ptr_0_nat|apply fv_sub_here|solve_check_value_triv|].
     iIntros "!> [A B]". iApply "HΦ". iExists g, γ. iSplitR; [done|].
     iSplitL "A"; [by iApply (gcont_cell _ (MInt i32) with "Hreg A Hw")|done].
   Qed.
@@ -285,7 +285,7 @@ Section gmb_cells_tests.
   (** A compare-and-exchange of the contents of a cell (by the owner of the cell and of its
       permission), a failing one, then an atomic shared read. *)
   Lemma test_gcell_mcas E l bs :
-    ↑naN ∪ ↑gcellsN ∪ ↑Nllft ⊆ E → loc_aligned l 4 → length bs = 4%nat →
+    ↑naN ∪ ↑gcellsN ∪ ↑Nllft ⊆ E → thin_ptr_aligned l 4 → length bs = 4%nat →
     {{{ gcells_ctx ∗ ▷ l ↦b bs }}}
       Store Na1Ord (MInt i32) (#l) (MLit (VInt 5)) ;;
       MCAS (MInt i32) (#l) (MLit (VInt 5)) (MLit (VInt 7)) ;;
@@ -302,16 +302,16 @@ Section gmb_cells_tests.
     iMod (gcell_new_i32 _ _ (VInt 5) with "GC Hl") as (g γ) "(#Hreg & #GI & B & C)";
       [set_solver|apply dec5|].
     iMod (gcell_acc _ _ (MInt i32) with "Hreg GI C B") as "[C Cl]"; [set_solver|].
-    wp_bind (MCAS _ _ _ _). rewrite {1}loc_0.
+    wp_bind (MCAS _ _ _ _). rewrite {1}thin_ptr_0.
     iApply (wp_gcont_mcas_sub _ _ _ _ _ _ (VInt 5) (VInt 5) (VInt 7) (FVInt 7) True%I True%I
-      with "[$C]"); [set_solver|apply MInt_wf|by rewrite shift_loc_0_nat|apply int7_wf|constructor| |].
+      with "[$C]"); [set_solver|apply MInt_wf|by rewrite shift_thin_ptr_0_nat|apply int7_wf|constructor| |].
     { iSplit; [done|]. iApply check_upd_pure. solve_check_value_triv. }
     iIntros "!>" (b) "[[[[-> _] C]|[[_ %Hne] _]] _]"; [|done].
     iMod ("Cl" with "C") as "[C B]". wp_seq.
     iMod (gcell_acc _ _ (MInt i32) with "Hreg GI C B") as "[C Cl]"; [set_solver|].
-    wp_bind (MCAS _ _ _ _). rewrite {1}loc_0.
+    wp_bind (MCAS _ _ _ _). rewrite {1}thin_ptr_0.
     iApply (wp_gcont_mcas_sub _ _ _ _ _ _ (VInt 7) (VInt 5) (VInt 9) (FVInt 9) True%I True%I
-      with "[$C]"); [set_solver|apply MInt_wf|by rewrite shift_loc_0_nat|apply int9_wf|constructor| |].
+      with "[$C]"); [set_solver|apply MInt_wf|by rewrite shift_thin_ptr_0_nat|apply int9_wf|constructor| |].
     { iSplit; [done|]. iApply check_upd_pure. solve_check_value_triv. }
     iIntros "!>" (b) "[[[[_ %Heq] _]|[[-> _] C]] _]"; [done|].
     iMod ("Cl" with "C") as "[C B]". wp_seq.
@@ -321,10 +321,10 @@ Section gmb_cells_tests.
     { iApply guards_weaken_sep_l. }
     iAssert ((gca γ l ∗ gmb_b γ (FVInt 7)) &&{↑naN; 0}&&> gmb_b γ (FVInt 7))%I as "#Gb".
     { iApply guards_weaken_sep_r. }
-    iMod lc_zero as "Lc". rewrite loc_0.
+    iMod lc_zero as "Lc". rewrite thin_ptr_0.
     iApply (wp_gcell_load_sc_shared _ γ l (MInt i32) (FVInt 7) 0 (MInt i32) (VInt 7) _ 0
       with "[$GI $Ga $Gb $A $B $Lc]");
-      [set_solver|apply MInt_wf|by rewrite shift_loc_0_nat|apply fv_sub_here|solve_check_value_triv|].
+      [set_solver|apply MInt_wf|by rewrite shift_thin_ptr_0_nat|apply fv_sub_here|solve_check_value_triv|].
     iIntros "!> [A B]". iApply "HΦ". iExists g, γ. iSplitR; [done|].
     iSplitL "A"; [by iApply (gcont_cell _ (MInt i32) with "Hreg A Hw")|done].
   Qed.
@@ -341,7 +341,7 @@ Section gmb_cells_tests.
       final value, the owner the move right, and the cell is moved by a verbatim copy and
       destroyed. *)
   Lemma test_gcell_lend_write_end_move E l l' bs bs' :
-    ↑naN ∪ ↑gcellsN ∪ lazyE ⊆ E → loc_aligned l 4 → loc_aligned l' 4 →
+    ↑naN ∪ ↑gcellsN ∪ lazyE ⊆ E → thin_ptr_aligned l 4 → thin_ptr_aligned l' 4 →
     length bs = 4%nat → length bs' = 4%nat →
     {{{ llft_ctx ∗ gcells_ctx ∗ £ 2 ∗ ▷ l ↦b bs ∗ ▷ l' ↦b bs' }}}
       Store Na1Ord (MInt i32) (#l) (MLit (VInt 5)) ;;
@@ -374,9 +374,9 @@ Section gmb_cells_tests.
     iMod (llftl_bor_acc with "LFT Bor Alive") as "[Cb Close]"; [done|].
     iMod (bi.later_exist_except_0 with "Cb") as (fv) "[>C [>%Hfv >V1]]".
     iDestruct (ghost_var_agree with "V1 V2") as %->.
-    wp_bind (Store _ _ _ _). rewrite {1}loc_0.
+    wp_bind (Store _ _ _ _). rewrite {1}thin_ptr_0.
     iApply (wp_gcont_store_na_sub _ _ _ _ _ _ (VInt 5) (VInt 7) (FVInt 7) with "C");
-      [set_solver|apply MInt_wf|by rewrite shift_loc_0_nat|apply int7_wf|constructor|].
+      [set_solver|apply MInt_wf|by rewrite shift_thin_ptr_0_nat|apply int7_wf|constructor|].
     iIntros "!> C".
     iMod (ghost_var_update_halves (FVInt 7) with "V1 V2") as "[V1 V2]".
     iDestruct ("Close" $! (∃ fv, gcont l (MInt i32) fv ∗ Ψ fv)%I with "[C V1]") as "X".

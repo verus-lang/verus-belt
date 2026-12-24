@@ -218,7 +218,7 @@ Section gsp_typing.
     tctx_elt_interp tid (MLitV (VPtr l) ◁ᵥ &shr{κ} gsty) (l, (γ, p)).
   Proof.
     iIntros (Hl) "⧖ #Shr". rewrite tctx_val_val. iExists (S d). iFrame "⧖".
-    iSplit; [iPureIntro; by eapply syn_val_at_loc_valid|]. rewrite /= /by_succ.
+    iSplit; [iPureIntro; by eapply syn_val_at_thin_ptr_valid|]. rewrite /= /by_succ.
     iSplit; [iPureIntro; by rewrite ty_vvalid_sized /ty_bsize -ty_mty_eq|].
     iSplit; [iApply (vptr_ok_zst gsty); [by rewrite /ty_align -ty_mty_eq|done]|].
     iSplit.
@@ -561,7 +561,7 @@ Section gsp_typing.
         vsp_lends ps pm k s (λ _, pm') π ∧
         ∀ bor' : ~~ (uniq_borₛ (trackedₛ ℭ)), uniq_bor_current bor' = s →
           uniq_bor_future bor π = (γ, pm') →
-          uniq_bor_loc bor' = uniq_bor_loc bor → post -[bor'] mask π).
+          uniq_bor_thin_ptr bor' = uniq_bor_thin_ptr bor → post -[bor'] mask π).
   Proof using All.
     iIntros (Alv tid post mask iκs
       [[l' [γ' ps]] [[[[[[l [γ pm]] ξi] d] g] ξidx] [pm' [s []]]]])
@@ -596,7 +596,7 @@ Section gsp_typing.
       by apply (proj2 (syn_val_uniq_bor (𝔄:=trackedₛ ℭ) l s ζi d g ζidx _)). }
     iFrame "Incl Body". iEval (rewrite vptr_ok_Sized).
     iSplit; [iPureIntro; by rewrite !ty_vvalid_sized_syn in Hvv |- *|].
-    iSplit; [iPureIntro; rewrite /syn_align /=; apply loc_aligned_1|iPureIntro; lia].
+    iSplit; [iPureIntro; rewrite /syn_align /=; apply thin_ptr_aligned_1|iPureIntro; lia].
   Qed.
 
   Notation "GSP_BorrowMut: p1 p2 p3" := (GhostRet [p1])%E
@@ -613,7 +613,7 @@ Section gsp_typing.
         vsp_lends vsp_unit pm k s (λ _, pm') π ∧
         ∀ bor' : ~~ (uniq_borₛ (trackedₛ ℭ)), uniq_bor_current bor' = s →
           uniq_bor_future bor π = (γ, pm') →
-          uniq_bor_loc bor' = uniq_bor_loc bor → post -[bor'] mask π).
+          uniq_bor_thin_ptr bor' = uniq_bor_thin_ptr bor → post -[bor'] mask π).
   Proof using All.
     iIntros (Alv tid post mask iκs [[[[[[l [γ pm]] ξi] d] g] ξidx] [pm' [s []]]])
       "#LFT #LCNT #TIME #PROPH #UNIQ #E L $ (p1 & _ & _) #Obs".
@@ -642,7 +642,7 @@ Section gsp_typing.
       by apply (proj2 (syn_val_uniq_bor (𝔄:=trackedₛ ℭ) l s ζi d g ζidx _)). }
     iFrame "Incl Body". iEval (rewrite vptr_ok_Sized).
     iSplit; [iPureIntro; by rewrite !ty_vvalid_sized_syn in Hvv |- *|].
-    iSplit; [iPureIntro; rewrite /syn_align /=; apply loc_aligned_1|iPureIntro; lia].
+    iSplit; [iPureIntro; rewrite /syn_align /=; apply thin_ptr_aligned_1|iPureIntro; lia].
   Qed.
 End gsp_typing.
 
@@ -650,7 +650,7 @@ End gsp_typing.
 
 (** The location of the unique borrows lent from owned elements without a shared element:
     the component is zero-sized, so any valid location serves. *)
-Definition gsp_dangling : loc := (1%positive, 1%Z).
+Definition gsp_dangling : thin_ptr := (1%positive, 1%Z).
 
 Lemma gsp_dangling_valid : ptr_valid_range gsp_dangling 0.
 Proof.
@@ -705,7 +705,7 @@ Section gsp_lent_typing.
       by apply (proj2 (syn_val_uniq_bor (𝔄:=trackedₛ ℭ) l s ζi _ _ ζidx _)). }
     iSplit; [iApply lft_incl_static|]. iFrame "Body". iEval (rewrite vptr_ok_Sized).
     iSplit; [iPureIntro; by rewrite ty_vvalid_sized_syn|].
-    iSplit; [iPureIntro; rewrite /syn_align /=; apply loc_aligned_1|iPureIntro; lia].
+    iSplit; [iPureIntro; rewrite /syn_align /=; apply thin_ptr_aligned_1|iPureIntro; lia].
   Qed.
 
   Local Lemma lend_time_credits (d : nat) :
@@ -730,7 +730,7 @@ Section gsp_lent_typing.
       (λ post '-[(l, (γ', ps)); (γ, pm); s], λ mask π,
         γ = γ' ∧ vsp_lends ps pm k s upd π ∧
         ∀ bor' : ~~ (uniq_borₛ (trackedₛ ℭ)), uniq_bor_current bor' = s →
-          uniq_bor_loc bor' = l → post -[bor'; (γ, uniq_bor_ξi bor')] mask π).
+          uniq_bor_thin_ptr bor' = l → post -[bor'; (γ, uniq_bor_ξi bor')] mask π).
   Proof using All.
     iIntros (Alv tid post mask iκs [[l [γ' ps]] [[γ pm] [s []]]])
       "#LFT #LCNT #TIME #PROPH #UNIQ #E L $ (p0 & p1 & _ & _) #Obs".
@@ -815,7 +815,7 @@ Section gsp_lent_typing.
         split; [done|apply gsp_dangling_valid]. }
       iSplit; [iApply lft_incl_static|]. iFrame "Body". iEval (rewrite vptr_ok_Sized).
       iSplit; [iPureIntro; rewrite ty_vvalid_sized_syn; apply gsp_dangling_valid|].
-      iSplit; [iPureIntro; rewrite /syn_align /=; apply loc_aligned_1|iPureIntro; lia]. }
+      iSplit; [iPureIntro; rewrite /syn_align /=; apply thin_ptr_aligned_1|iPureIntro; lia]. }
     iSplit; [|done].
     iApply (val_path_intro _ _ (gsp_lent_ty tyC k upd κ) with "⧖1 [Lent]"); [done|done|].
     by rewrite gsp_lent_ty_gho.

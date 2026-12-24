@@ -309,7 +309,7 @@ Section slice_nested.
         (subst "return" k (subst "x" vx (subst "i" vi (subst "j" vj get_at2))))
         (λ post '-[((l, _), a); i; j], λ mask π, ((i < 2)%Z ∧ (j < 3)%Z ∧
           let ai := array_to_list a !!! Z.to_nat i in ∀ fbi fb,
-          post -[((l, fb), parray_set 2 a (<[Z.to_nat i := ((bx_loc ai, fbi), bx_val ai)]>
+          post -[((l, fb), parray_set 2 a (<[Z.to_nat i := ((bx_thin_ptr ai, fbi), bx_val ai)]>
               (array_to_list a))); b2l a !!! Z.to_nat i !!! Z.to_nat j] mask π)%type).
   Proof.
     rewrite /get_at2. pe_simpl_subst.

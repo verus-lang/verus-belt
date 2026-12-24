@@ -93,7 +93,7 @@ Section res_view_case.
     ⊢ typed_body [] [κ ⊑ₗ []; κ' ⊑ₗ []] I
         [kr ◁cont{[κ ⊑ₗ []; κ' ⊑ₗ []], I, λ v: vec val 1, +[vhd v ◁ᵥ i32t] } ret_z]
         +[vr ◁ₗ pctx_plug (PResUniq κ (PShr κ' PHole)) (OfTy et)]
-        (res_case (syn_mty etₛ) ((PEVal vr) .*{at_locₛ etₛ} .*{etₛ}) kr)
+        (res_case (syn_mty etₛ) ((PEVal vr) .*{at_thin_ptrₛ etₛ} .*{etₛ}) kr)
         (λ post '-[_], λ mask π, ∀ y, post y mask π)%type.
   Proof.
     rewrite /res_case.

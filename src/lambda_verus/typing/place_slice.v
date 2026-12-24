@@ -51,14 +51,14 @@ Section concats.
 
   (** ** Conversions of sub-slices *)
 
-  Lemma big_sepL_take_drop_stride {A} (Φ: A → loc → iProp Σ) (xs: list A) k sz l :
+  Lemma big_sepL_take_drop_stride {A} (Φ: A → thin_ptr → iProp Σ) (xs: list A) k sz l :
     k ≤ length xs →
     ([∗ list] j ↦ x ∈ xs, Φ x (l +ₗ (j * sz)%nat)) ⊣⊢
     ([∗ list] j ↦ x ∈ take k xs, Φ x (l +ₗ (j * sz)%nat)) ∗
     ([∗ list] j ↦ x ∈ drop k xs, Φ x ((l +ₗ (k * sz)%nat) +ₗ (j * sz)%nat)).
   Proof.
     intros Hk. rewrite -{1}(take_drop k xs) big_sepL_app length_take_le //.
-    by setoid_rewrite shift_loc_stride.
+    by setoid_rewrite shift_thin_ptr_stride.
   Qed.
 
   Lemma lty_sshape_fatb {𝔄} (lt: lty 𝔄) : lty_sshape lt → lty_fatb lt = false.
@@ -132,7 +132,7 @@ Section concats.
         (l +ₗ (j * syn_bsize 𝔄)%nat).
   Proof. rewrite /= /slice_bnode /elems_bnode. by setoid_rewrite big_sepL2_fmap_l. Qed.
 
-  Lemma big_sepL2_take_drop_stride {A B} (Φ: A → B → loc → iProp Σ) (xs: list A) (ys: list B)
+  Lemma big_sepL2_take_drop_stride {A B} (Φ: A → B → thin_ptr → iProp Σ) (xs: list A) (ys: list B)
       k sz l :
     k ≤ length xs → length xs = length ys →
     ([∗ list] j ↦ x; y ∈ xs; ys, Φ x y (l +ₗ (j * sz)%nat)) ⊣⊢
@@ -141,7 +141,7 @@ Section concats.
   Proof.
     intros Hk Hl. rewrite -{1}(take_drop k xs) -{1}(take_drop k ys).
     rewrite big_sepL2_app_same_length; [|left; rewrite !length_take; lia].
-    rewrite length_take_le //. by setoid_rewrite shift_loc_stride.
+    rewrite length_take_le //. by setoid_rewrite shift_thin_ptr_stride.
   Qed.
 
   Lemma slice_split_bconv {iv: bool} {bk 𝔄} (ty: type 𝔄) px m E ζm ys q tπ d g tid l :
@@ -262,10 +262,10 @@ Section concats.
   Proof.
     intros [Hk Hl]. cbn [lty_pat]. rewrite (ltype_obownb_asarray bk false false) ltype_obown_asslice_sshape //.
     rewrite array_to_list_parray parray_to_list_set //.
-    iIntros "H". iAssert ⌜loc_aligned l (syn_align 𝔄)⌝%I as %Hal.
+    iIntros "H". iAssert ⌜thin_ptr_aligned l (syn_align 𝔄)⌝%I as %Hal.
     { rewrite ltype_obown_slice. iDestruct "H" as (tπs Ht) "B".
       destruct ys as [|y ys]; [simpl in Hl; lia|]. destruct tπs as [|tπ0 tπs]; [done|].
-      rewrite big_sepL2_cons. iDestruct "B" as "[B _]". rewrite /= ?Nat.mul_0_l shift_loc_0_nat.
+      rewrite big_sepL2_cons. iDestruct "B" as "[B _]". rewrite /= ?Nat.mul_0_l shift_thin_ptr_0_nat.
       iDestruct "B" as (bπ _) "B". iDestruct "B" as (x fbs _ _) "[Pt _]".
       iDestruct (bkfrz_aligned with "Pt") as %Ha. by rewrite ty_align_eq in Ha. }
     iModIntro. iSplit; [done|]. iSplit; [done|]. iFrame "H". by iApply struct_pad_array.

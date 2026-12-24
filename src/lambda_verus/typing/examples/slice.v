@@ -52,7 +52,7 @@ Section slice_example.
   (the pair is returned as two values)
   *)
   Definition second : expr := (
-    let: "s" := BinOp (ConstructWideOp (syn_ptr_type (at_locₛ (sliceₛ (intₛ i32))))) "a" (MLit (VInt 3)) in  (* a as &[i32] *)
+    let: "s" := BinOp (ConstructWideOp (syn_ptr_type (at_thin_ptrₛ (sliceₛ (intₛ i32))))) "a" (MLit (VInt 3)) in  (* a as &[i32] *)
     let: "n" := UnOp MetaOp "s" in                                    (* s.len() *)
     let: "i" := MLit (VInt 1) in
     let: "e" := slice_elem "s" "i" (syn_bsize (intₛ i32)) in     (* &s[1] *)
@@ -448,10 +448,10 @@ Section slice_example.
         +[vp ◁ᵥ rptr_ty MKLen; vr ◁ᵥ &uniq{α} (points_to_ty (slice_ty i32t))]
         (subst "return" k (subst "p" vp (subst "r" vr raw_borrow_mut)))
         (λ post '-[(l, pm); r], λ mask π,
-          (l = bx_loc (uniq_bor_current r) ∧ pm = PMLen (length (bx_val (uniq_bor_current r))) ∧
+          (l = bx_thin_ptr (uniq_bor_current r) ∧ pm = PMLen (length (bx_val (uniq_bor_current r))) ∧
           ty_vvalid (slice_ty i32t) l (bx_val (uniq_bor_current r)) ∧
           ∀ s: ~~(uniq_borₛ (sliceₛ (intₛ i32))),
-            uniq_bor_current s = bx_val (uniq_bor_current r) → uniq_bor_loc s = l →
+            uniq_bor_current s = bx_val (uniq_bor_current r) → uniq_bor_thin_ptr s = l →
             uniq_bor_future r π = ((l, uniq_bor_fbytes s π), uniq_bor_future s π) →
             post -[s] mask π)%type).
   Proof.

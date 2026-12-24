@@ -218,7 +218,7 @@ The unfold of the box itself below a borrow also takes `Sized 𝔅`:
 `_fold_uniq` (place_proj_cases.v:600, 620) take it. The conversions those instances use do not
 need it: `ownptr_ofty_unfold_bown` (place_proj_cases.v:574) takes `syn_sized 𝔄 ∨ syn_kind 𝔄 =
 MKLen`, and `ownptr_ofty_fold_bown` takes nothing. `Sized 𝔅` is used in two places: in
-`vplace_conv_sized`, which needs the *hole* `at_locₛ 𝔅` to be sized, and that holds by
+`vplace_conv_sized`, which needs the *hole* `at_thin_ptrₛ 𝔅` to be sized, and that holds by
 computation (cf. place_fat.v:900); and in `by left`. To check in stage C1:
 `vbytes_frz_sized`, which is used at the hole type.
 
@@ -226,7 +226,7 @@ computation (cf. place_fat.v:900); and in `by left`. To check in stage C1:
 
 | Option | What | Cost |
 |---|---|---|
-| **(a)** node-level conversions | A pointee conversion is stated at the **box node** `OwnPtrLty n (pctx_plug K2 lt) ⇝ OwnPtrLty n (pctx_plug K2 lt')`. `K2` is a fat path in the pointee (`pctx_fat K2 true`: empty, or tail steps and opened steps). The hole of the generic rule is the box node, of the sized type `at_locₛ ℭ`. In `Owned` mode the conversion is `vplace_conv_sized` plus an `own_node` lemma that has `oroot_ok` at hand. In `Uniq` mode (U-u) it is `cpd_rebody`, as in `vplace_conv_tstruct_tail_gen`, with the same lemma on `own_bnode`. | 600–1000 lines; no change to the access layer or to `vplace_conv` |
+| **(a)** node-level conversions | A pointee conversion is stated at the **box node** `OwnPtrLty n (pctx_plug K2 lt) ⇝ OwnPtrLty n (pctx_plug K2 lt')`. `K2` is a fat path in the pointee (`pctx_fat K2 true`: empty, or tail steps and opened steps). The hole of the generic rule is the box node, of the sized type `at_thin_ptrₛ ℭ`. In `Owned` mode the conversion is `vplace_conv_sized` plus an `own_node` lemma that has `oroot_ok` at hand. In `Uniq` mode (U-u) it is `cpd_rebody`, as in `vplace_conv_tstruct_tail_gen`, with the same lemma on `own_bnode`. | 600–1000 lines; no change to the access layer or to `vplace_conv` |
 | (b) fat facts at the hole | Add the alignment to `pctx_ptrs (POwn …)` and `(PUniq …)` (e.g. `⌜oroot_ok x.1 x.2⌝` instead of `ptr_valid_range`). Define a `vplace_fconv` whose conversion gets `pctx_vfat K = true → pm_valid ∧ aligned` at the hole, and a rule `type_change_vplace_fat_instr`. Then every owned fhole lemma becomes a value-rooted conversion at the pointee, and U-u needs nothing special: the pointee hole `K ++ POwn n K2` is in `Owned` mode, and the generic closer updates the enclosing compound body. | 900–1500 lines: pctx_acc.v (57 uses of `pctx_ptrs`/`pctx_vptrs`), the producers in `pctx_acc_own`/`pctx_acc_uniq`, the view and `PUniq` cases (alignment of a nested borrow's referent from `cpd_meta`), and the intro patterns in place_*.v. More conversions come for free later |
 | (c) a dedicated rule per shape | `type_unfold_vplace_own_slice_uniq_instr`, `…_tstruct_…`, each with its own proof | about the same total as (a), more statements |
 
@@ -263,8 +263,8 @@ both directions.
 ```coq
 (* The facts of the pointee at the hole of the fat path K2 (below the node of a box at l'):
    the metadata is valid; at an empty K2, the alignment of the whole pointee. *)
-Definition fhole_ok {ℭ 𝔅} (K2: pctx ℭ 𝔅) (y: ~~ℭ) (lh: loc) : Prop :=
-  pm_valid (syn_pmeta y) ∧ (pctx_holeb K2 = true → loc_aligned lh (syn_align ℭ)).
+Definition fhole_ok {ℭ 𝔅} (K2: pctx ℭ 𝔅) (y: ~~ℭ) (lh: thin_ptr) : Prop :=
+  pm_valid (syn_pmeta y) ∧ (pctx_holeb K2 = true → thin_ptr_aligned lh (syn_align ℭ)).
 
 Definition fhole_conv {ℭ 𝔅} (K2: pctx ℭ 𝔅) (lt lt': lty ℭ) : Prop :=
   ∀ m y ζm q d g tid lh, fhole_ok K2 y lh →
@@ -302,7 +302,7 @@ The byte form is the same with `own_bnode`, whose cell does not change.
 **The conversion and the rule:**
 
 ```coq
-Lemma vplace_conv_own_fat {𝔄' ℭ 𝔄} (K: pctx (at_locₛ ℭ) 𝔄') n (K2: pctx ℭ 𝔄) lt lt' :
+Lemma vplace_conv_own_fat {𝔄' ℭ 𝔄} (K: pctx (at_thin_ptrₛ ℭ) 𝔄') n (K2: pctx ℭ 𝔄) lt lt' :
   pctx_fat K2 true = true → PctxOwnedPath K2 → fhole_conv K2 lt lt' →
   lty_uok URoot (pctx_plug K2 lt') →          (* only used when pctx_uend K = Some κ *)
   pat_blk_lfts (lty_pat (pctx_plug K2 lt')) = [] →
@@ -310,7 +310,7 @@ Lemma vplace_conv_own_fat {𝔄' ℭ 𝔄} (K: pctx (at_locₛ ℭ) 𝔄') n (K2
 ```
 
 - If `pctx_uend K = None` (U-o, and O for `p ◁ₗown{n'} …` with unique borrows in `K`), use
-  `vplace_conv_sized` (the hole `at_locₛ ℭ` is sized) and `ownptr_fat_conv`.
+  `vplace_conv_sized` (the hole `at_thin_ptrₛ ℭ` is sized) and `ownptr_fat_conv`.
 - If `pctx_uend K = Some κ` (U-u), copy `vplace_conv_tstruct_tail_gen`. Switch the node of the
   compound body with `cpd_rebody`, convert the body with the byte form of `ownptr_fat_conv`,
   re-establish the byte observation (`ltype_bown_obs_keep` at `URoot`), and close with
@@ -318,7 +318,7 @@ Lemma vplace_conv_own_fat {𝔄' ℭ 𝔄} (K: pctx (at_locₛ ℭ) 𝔄') n (K2
   metadata give `cpd_meta_change`.
 
 ```coq
-Lemma type_change_vplace_own_fat_instr … E L I p (K: pctx (at_locₛ ℭ) 𝔄') `{!PctxNoShr K}
+Lemma type_change_vplace_own_fat_instr … E L I p (K: pctx (at_thin_ptrₛ ℭ) 𝔄') `{!PctxNoShr K}
     `{!PctxVRoot K} n (K2: pctx ℭ 𝔄) lt lt' :
   lctx_lft_alive E L (pctx_ulft K (OwnPtrLty n (pctx_plug K2 lt)) ⊓ ty_lft (own_ty n (lty_fold (pctx_plug K2 lt)))) →
   pctx_fat K2 true = true → PctxOwnedPath K2 → fhole_conv K2 lt lt' →
@@ -523,7 +523,7 @@ rules.
   handles it. An opened node inside a pointee to be freed makes it non-freeable (unchanged).
 - **`RsvBlocked`.** It makes the pointee non-freeable (unchanged). It also blocks node-level
   conversions (pattern premise, §3.2), as `Blocked` does.
-- **Sums and arrays.** An enum payload `Box<[T]>` is a sized payload (`at_locₛ (sliceₛ 𝔄)`). The
+- **Sums and arrays.** An enum payload `Box<[T]>` is a sized payload (`at_thin_ptrₛ (sliceₛ 𝔄)`). The
   payload position is static (`pctx_hfat (PSum …) = false`), and the box's pointee is fat
   (`own_node`). Nothing changes. `drop_boxes` already descends into `SumLty`.
 - **Shared views.** These are unchanged. `view_own` is already fat ("Outcome: fat box nodes",
@@ -581,11 +581,11 @@ User decisions: N1 (a), N2 (a), N6 (b). Implemented as §3, with the deviations 
 **C1** (place_proj_cases.v). `vplace_conv_own_unfold_uniq` and `type_unfold_vplace_own_any_instr`
 take `syn_sized 𝔅 ∨ syn_kind 𝔅 = MKLen` instead of `Sized 𝔅`; `vplace_conv_own_fold_uniq` and
 `type_fold_vplace_own_any_instr` take nothing. `vbytes_frz_sized` is used at the box type
-`own_ty n ty` (of the sized type `at_locₛ 𝔅`), so it needed nothing. The projection wrappers
+`own_ty n ty` (of the sized type `at_thin_ptrₛ 𝔅`), so it needed nothing. The projection wrappers
 `proj_own_unfold`/`_fold` keep `Sized` (N6 (b)).
 
 **C2** (slice_own_place.v, place_fat.v).
-- `fhole_ok al y l := pm_valid (syn_pmeta y) ∧ (al = true → syn_sized 𝔅 = false → loc_aligned l
+- `fhole_ok al y l := pm_valid (syn_pmeta y) ∧ (al = true → syn_sized 𝔅 = false → thin_ptr_aligned l
   (syn_align 𝔅))`. *Deviation:* a flag `al` instead of the path `K2`; the rules instantiate it
   with `pctx_holeb K2`. The alignment is only there for an unsized hole (the node's `oroot_ok`
   has no alignment for a sized pointee; a sized hole gets it from its bytes).

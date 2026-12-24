@@ -38,7 +38,7 @@ Our more general version thus allows more types to pass this check.)
 
 (** A list is a box: its value is the location and the bytes of the first node, and the
     list of the elements, each with the location and the bytes of the next node. *)
-Definition rlistₛ 𝔄 : syn_type := boxₛ (listₛ (𝔄 * (locₛ * fbytesₛ))).
+Definition rlistₛ 𝔄 : syn_type := boxₛ (listₛ (𝔄 * (thin_ptrₛ * fbytesₛ))).
 
 (** The layout of a node [Cons(T, Box<List<T>>)]: the element, then the pointer to the
     tail. It depends only on the size [n] of the element, so that the lists of types of the
@@ -54,34 +54,34 @@ Notation list_sumₛ 𝔄 := (enumₛ (list_enum_layout (syn_bsize 𝔄)) [unit�
 
 Program Definition list_to_sumₛ {𝔄} : rlistₛ 𝔄 →ₛ boxₛ (list_sumₛ 𝔄) := {|
   syn_type_morphism_fn := λ l, match l with
-      | (loc0, []) => (loc0, inl ())
-      | (loc0, (x, loc) :: xl) => (loc0, inr (inl -[x; (loc, xl)]))
+      | (thin_ptr0, []) => (thin_ptr0, inl ())
+      | (thin_ptr0, (x, thin_ptr) :: xl) => (thin_ptr0, inr (inl -[x; (thin_ptr, xl)]))
   end;
   syn_type_morphism_proph_fn := λ l, match l with
-      | (loc0, []) => (loc0, inl ())
-      | (loc0, (x, loc) :: xl) => (loc0, inr (inl -[x; (loc, xl)]))
+      | (thin_ptr0, []) => (thin_ptr0, inl ())
+      | (thin_ptr0, (x, thin_ptr) :: xl) => (thin_ptr0, inr (inl -[x; (thin_ptr, xl)]))
   end;
 |}.
-Next Obligation. intros 𝔄 [loc0 l] π. destruct l as [|[a [c cb]] xl]; done. Qed.
-Next Obligation. intros 𝔄 [loc0 l]. destruct l as [|[a [c cb]] xl]; first done.
+Next Obligation. intros 𝔄 [thin_ptr0 l] π. destruct l as [|[a [c cb]] xl]; done. Qed.
+Next Obligation. intros 𝔄 [thin_ptr0 l]. destruct l as [|[a [c cb]] xl]; first done.
   fold indep_interp_of_syn_type. fold proph_interp_of_syn_type. simpl.
   by rewrite !List.app_nil_r.
 Qed.
 
 Program Definition sum_to_listₛ {𝔄} : boxₛ (list_sumₛ 𝔄) →ₛ rlistₛ 𝔄  := {|
   syn_type_morphism_fn := λ s, match s with
-      | (loc0, inl ()) => (loc0, [])
-      | (loc0, inr (inl -[x; (loc, xl)])) => (loc0, (x, loc) :: xl)
-      | (loc0, inr (inr a)) => absurd a
+      | (thin_ptr0, inl ()) => (thin_ptr0, [])
+      | (thin_ptr0, inr (inl -[x; (thin_ptr, xl)])) => (thin_ptr0, (x, thin_ptr) :: xl)
+      | (thin_ptr0, inr (inr a)) => absurd a
   end;
   syn_type_morphism_proph_fn := λ s, match s with
-      | (loc0, inl ()) => (loc0, [])
-      | (loc0, inr (inl -[x; (loc, xl)])) => (loc0, (x, loc) :: xl)
-      | (loc0, inr (inr a)) => absurd a
+      | (thin_ptr0, inl ()) => (thin_ptr0, [])
+      | (thin_ptr0, inr (inl -[x; (thin_ptr, xl)])) => (thin_ptr0, (x, thin_ptr) :: xl)
+      | (thin_ptr0, inr (inr a)) => absurd a
   end;
 |}.
-Next Obligation. intros 𝔄 [loc0 [[]|[[elem [[[loc lb] l] []]]|[]]]] π; done. Qed.
-Next Obligation. intros 𝔄 [loc0 [[]|[[elem [[[loc lb] l] []]]|[]]]]; first done.
+Next Obligation. intros 𝔄 [thin_ptr0 [[]|[[elem [[[thin_ptr lb] l] []]]|[]]]] π; done. Qed.
+Next Obligation. intros 𝔄 [thin_ptr0 [[]|[[elem [[[thin_ptr lb] l] []]]|[]]]]; first done.
   fold indep_interp_of_syn_type. fold proph_interp_of_syn_type. simpl.
   by rewrite !List.app_nil_r.
 Qed.
@@ -90,7 +90,7 @@ Qed.
 Lemma syn_bincl_sum_to_list {𝔄} : syn_bincl (sum_to_listₛ (𝔄:=𝔄)).
 Proof.
   apply syn_bincl_erase; [done|done|done|by intros ??|].
-  by intros [l [[]|[[x [[loc xl] []]]|[]]]].
+  by intros [l [[]|[[x [[thin_ptr xl] []]]|[]]]].
 Qed.
 
 Local Instance sum_list_isoₛ {𝔄} : @Isoₛ
@@ -101,12 +101,12 @@ Local Instance sum_list_isoₛ {𝔄} : @Isoₛ
 Proof.
   split.
     - split.
-      + fun_ext. intros [loc0 [[]|[[elem [[[loc lb] l] []]]|[]]]]; trivial.
-      + fun_ext. intros [loc0 [|[a [c cb]] xl]]; trivial.
+      + fun_ext. intros [thin_ptr0 [[]|[[elem [[[thin_ptr lb] l] []]]|[]]]]; trivial.
+      + fun_ext. intros [thin_ptr0 [|[a [c cb]] xl]]; trivial.
     - split.
-      + fun_ext. intros [loc0 [[]|[[elem [[[loc lb] l] []]]|[]]]]; trivial.
-      + fun_ext. intros [loc0 [|[a [c cb]] xl]]; trivial.
-    - intros x bs. destruct x as [loc0 [[]|[[elem [[[loc lb] l] []]]|[]]]]; done.
+      + fun_ext. intros [thin_ptr0 [[]|[[elem [[[thin_ptr lb] l] []]]|[]]]]; trivial.
+      + fun_ext. intros [thin_ptr0 [|[a [c cb]] xl]]; trivial.
+    - intros x bs. destruct x as [thin_ptr0 [[]|[[elem [[[thin_ptr lb] l] []]]|[]]]]; done.
     - apply syn_bincl_sum_to_list.
     - done.
     - (* Both are boxes at the same location; the check of the zero-sized pointee of
@@ -114,37 +114,37 @@ Proof.
       intros σ [[l fbs] x] fv w.
       have -> : syn_fval (sum_to_listₛ ~~$ₛ ((l, fbs), x)) =
         syn_fval (((l, fbs), x) : ~~(boxₛ (list_sumₛ 𝔄))).
-      { by destruct x as [[]|[[elem [[[loc lb] xl] []]]|[]]]. }
+      { by destruct x as [[]|[[elem [[[thin_ptr lb] xl] []]]|[]]]. }
       intros Hfv Hag. exists fv, w. split; [done|]. split; [done|].
       move: Hfv Hag. rewrite /= /ptr_val. case_decide; [|done].
       intros [= <-] Hag. apply (fv_lift_inj (VPtr l) w) in Hag as <-.
       intros (sz & al & _ & Hl & _). exists 0%nat, 1%nat.
-      split; [done|]. split; [done|]. split; [apply loc_aligned_1|]. split; [done|].
+      split; [done|]. split; [done|]. split; [apply thin_ptr_aligned_1|]. split; [done|].
       intros _. split; [apply int_in_range_isize_small; lia|]. intros i Hi. lia.
     - done.
 Qed.
 
 Definition list_map1 {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) :
-    (list (~~(𝔄 * (locₛ * fbytesₛ)))) → (list (~~(𝔅 * (locₛ * fbytesₛ)))) :=
+    (list (~~(𝔄 * (thin_ptrₛ * fbytesₛ)))) → (list (~~(𝔅 * (thin_ptrₛ * fbytesₛ)))) :=
     λ l, map (λ '(a, c), (f ~~$ₛ a, c)) l.
 Definition list_map2 {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) :
-    (list ((𝔄 * (locₛ * fbytesₛ)))) → (list ((𝔅 * (locₛ * fbytesₛ)))) :=
+    (list ((𝔄 * (thin_ptrₛ * fbytesₛ)))) → (list ((𝔅 * (thin_ptrₛ * fbytesₛ)))) :=
     λ l, map (λ '(a, c), (f $ₛ a, c)) l.
 Program Definition list_mapₛ {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) : (rlistₛ 𝔄 →ₛ rlistₛ 𝔅) := {|
-  syn_type_morphism_fn := (λ (t: ~~(rlistₛ 𝔄)), match t with (loc0, l) =>
-    (loc0, list_map1 f l) end);
-  syn_type_morphism_proph_fn := (λ (t: (rlistₛ 𝔄)), match t with (loc0, l) =>
-    (loc0, list_map2 f l) end);
+  syn_type_morphism_fn := (λ (t: ~~(rlistₛ 𝔄)), match t with (thin_ptr0, l) =>
+    (thin_ptr0, list_map1 f l) end);
+  syn_type_morphism_proph_fn := (λ (t: (rlistₛ 𝔄)), match t with (thin_ptr0, l) =>
+    (thin_ptr0, list_map2 f l) end);
 |}.
 Next Obligation. fold indep_interp_of_syn_type. fold proph_interp_of_syn_type. intros.
-  destruct x as [loc l]. simpl. f_equal.
+  destruct x as [thin_ptr l]. simpl. f_equal.
   induction l as [|[a [c cb]] xl]; trivial.
   simpl. f_equal. f_equal.
    - rewrite syn_type_morphism_commutes. trivial.
    - apply IHxl.
 Qed.
 Next Obligation. fold indep_interp_of_syn_type. fold proph_interp_of_syn_type. intros.
-  destruct x as [loc l]. simpl. f_equal.
+  destruct x as [thin_ptr l]. simpl. f_equal.
   induction l as [|[a [c cb]] xl]; trivial.
   simpl. f_equal. f_equal.
    - rewrite <- syn_type_morphism_ξl. trivial.
@@ -201,8 +201,8 @@ Section typing.
         (λ '(_, l) π, lforall (λ '(x,_), Φ x π) l).
   Proof.
     move=> ?. apply fix_resolve=> ??. eapply resolve_impl; [solve_typing|].
-    intros [loc l]. generalize loc. clear loc.
-    induction l as [|[x1 [loc lb]]]; trivial. by intros ?? [? [? _]].
+    intros [thin_ptr l]. generalize thin_ptr. clear thin_ptr.
+    induction l as [|[x1 [thin_ptr lb]]]; trivial. by intros ?? [? [? _]].
   Qed.
 
   Lemma list_resolve_just {𝔄} E L (ty: type 𝔄) :
@@ -251,7 +251,7 @@ Section typing.
         eapply (subtype_trans _ (struct_ty (list_node_layout (syn_bsize 𝔄)) +[ty'; ty0']));
           [apply struct_subtype; solve_typing|].
         apply (proj1 (struct_relay_eqtype _ _ _ _ _ HL)). }
-      apply extensₛ; fun_ext; intros [loc0 [|[x [loc lb]] xl]]; done.
+      apply extensₛ; fun_ext; intros [thin_ptr0 [|[x [thin_ptr lb]] xl]]; done.
   Qed.
 
   Lemma list_eqtype {𝔄 𝔅} E L (f: 𝔄 →ₛ 𝔅) (g: 𝔅 →ₛ 𝔄) ty ty' :

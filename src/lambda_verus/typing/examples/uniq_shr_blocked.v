@@ -79,7 +79,7 @@ Section uniq_shr_blocked.
       (* &*s again: a re-share of the shared-blocked referent *)
       tyapply type_let.
       { eapply (typed_instr_tr_impl _ _ _ _ _ _ _
-          (λ (post: predl [at_locₛ i32ₛ; vplaceₛ (uniq_borₛ i32ₛ)])
+          (λ (post: predl [at_thin_ptrₛ i32ₛ; vplaceₛ (uniq_borₛ i32ₛ)])
             (xl: plist (~~) [vplaceₛ (uniq_borₛ i32ₛ)]), let '-[x] := xl in
             post -[(pctx_vloc (PUniq κ (PHole (𝔅:=i32ₛ))) (lty_size (OfTy i32t)) x.1,
               pctx_get (PUniq κ (PHole (𝔅:=i32ₛ))) x.1); x])); last first.
@@ -182,7 +182,7 @@ Section uniq_shr_blocked.
       (* &*s: the whole slice shared at β (the fat pointer s) *)
       tyapply type_let.
       { eapply (typed_instr_tr_impl _ _ _ _ _ _ _
-          (λ (post: predl [at_locₛ (sliceₛ i32ₛ); vplaceₛ (uniq_borₛ (sliceₛ i32ₛ))])
+          (λ (post: predl [at_thin_ptrₛ (sliceₛ i32ₛ); vplaceₛ (uniq_borₛ (sliceₛ i32ₛ))])
             (xl: plist (~~) [vplaceₛ (uniq_borₛ (sliceₛ i32ₛ))]), let '-[x] := xl in
             post -[(pctx_vloc (PUniq κ (PHole (𝔅:=sliceₛ i32ₛ))) (lty_size (OfTy (slice_ty i32t))) x.1,
               pctx_get (PUniq κ (PHole (𝔅:=sliceₛ i32ₛ))) x.1); x])); last first.

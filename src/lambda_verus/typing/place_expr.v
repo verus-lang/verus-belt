@@ -480,12 +480,12 @@ Section pe_wp.
   (** The obligation of a dereference of a pointer of kind [k] to a referent of layout [ls] at
       [l] with the metadata [pm]: the flag [aligned] evaluates to [true] ([pe_aligned]; the
       alignment of the referent, and the vtable of a trait object). *)
-  Definition pe_dok (E: coPset) (k: meta_kind) (ls: lay_strategy) (l: loc) (pm: ptr_meta) : iProp Σ :=
+  Definition pe_dok (E: coPset) (k: meta_kind) (ls: lay_strategy) (l: thin_ptr) (pm: ptr_meta) : iProp Σ :=
     WP pe_aligned k (Some ls) (MLit (ptr_value l pm)) @ E {{ v, ⌜v = #true⌝ }}%I.
 
   (** The obligation of a dereference of kind [k] and layout [ols] ([True] at the root of a
       place at an address). *)
-  Definition pe_dokm (E: coPset) (k: meta_kind) (ols: option lay_strategy) (l: loc) (pm: ptr_meta) : iProp Σ :=
+  Definition pe_dokm (E: coPset) (k: meta_kind) (ols: option lay_strategy) (l: thin_ptr) (pm: ptr_meta) : iProp Σ :=
     match ols with None => True | Some ls => pe_dok E k ls l pm end.
 
   Lemma pe_dokm_intro E k ols l pm (P: iProp Σ) :
@@ -499,10 +499,10 @@ Section pe_wp.
       [pe_ptr]; an evaluated root ([PELocal]) evaluates to the pointer for [m], to the address
       otherwise. An [EndLength] split needs the metadata of the split slice, for the address of
       its right part and for the pointer of its left part. *)
-  Fixpoint pe_wp (m: bool) (E: coPset) (p: place_expr) (Φ: loc → ptr_meta → iProp Σ) : iProp Σ :=
+  Fixpoint pe_wp (m: bool) (E: coPset) (p: place_expr) (Φ: thin_ptr → ptr_meta → iProp Σ) : iProp Σ :=
     match p with
     | PELocal e => WP e @ E {{ v, ∃ l pm, ⌜v = pe_tupv (if m then ptr_value l pm else VPtr l)⌝ ∗ Φ l pm }}
-    | PEVal e => WP e @ E {{ v, ∃ l: loc, ⌜v = #l⌝ ∗ Φ l PMThin }}
+    | PEVal e => WP e @ E {{ v, ∃ l: thin_ptr, ⌜v = #l⌝ ∗ Φ l PMThin }}
     | PEDeref k ols q =>
         let Ψ := (λ v, ∃ l pm, ⌜v = MLitV (ptr_value l pm) ∧ pm_kind pm = k⌝ ∗
           match ols with None => Φ l pm | Some ls => pe_dok E k ls l pm ∗ Φ l pm end)%I in
@@ -655,7 +655,7 @@ Section pe_wp.
       destruct pm as [| |vt m]; [done|done|]. eapply (tac_wp_pure []); [apply pure_thin_wptr|done|tc_solve|]. simpl. by iApply wp_value.
   Qed.
 
-  Lemma wp_px_expr E px n sz (Φ: val → iProp Σ) (l: loc) :
+  Lemma wp_px_expr E px n sz (Φ: val → iProp Σ) (l: thin_ptr) :
     px_end px = false → px_ok px → Φ #(l +ₗ (px_len px n * sz)%nat) -∗ WP #l +ₗ px_expr px sz @ E {{ Φ }}.
   Proof.
     iIntros (He Hok) "H". destruct px as [k|p|k]; simpl; [| |done].
@@ -946,7 +946,7 @@ Section pe_wp.
   Definition pe_eval (t b: bool) (p: place_expr) : expr :=
     if t then (if b then pe_place_p p else pe_place_a p) else pe_prog b p.
 
-  Definition pe_tres (t b: bool) (l: loc) (pm: ptr_meta) : val :=
+  Definition pe_tres (t b: bool) (l: thin_ptr) (pm: ptr_meta) : val :=
     if t then pe_tupv (if b then ptr_value l pm else VPtr l)
     else if b then MLitV (ptr_value l pm) else #l.
 

@@ -80,7 +80,7 @@ not done. The projection rules needed no change. Branch
   (uniq_bor.v:24–31).
 - `ty_lfts := κ :: ty_lfts ty` and `ty_E := ty_E ty ++ ty_outlives_E ty κ` (uniq_bor.v:21–22).
 - The MiniRust value is `ptr_val l (syn_pmeta x0)` (syn_type.v:896), the same as for
-  `at_locₛ` (`&shr`, syn_type.v:895).
+  `at_thin_ptrₛ` (`&shr`, syn_type.v:895).
 
 **The type record** (type.v:398).
 - `ty_share` runs from a full borrow of the ownership (type.v:460).
@@ -198,7 +198,7 @@ would appear in no spec (§7, D1).
 
 ```coq
 (* The shared view of a reservation: b2 shared at κ', and the token of ξ guarded at κ'. *)
-Definition rsv_view {𝔄} (κ': lft) (ty: type 𝔄) (l: loc) (x0: ~~𝔄) (ξi: positive)
+Definition rsv_view {𝔄} (κ': lft) (ty: type 𝔄) (l: thin_ptr) (x0: ~~𝔄) (ξi: positive)
     (d g: nat) (tid: thread_id) : iProp Σ :=
   vbytes_shr κ' (g+1) ty l x0 ∗ ty.(ty_shr) κ' x0 d g tid ∗ ty.(ty_gho_pers) x0 d g tid ∗
   (@[κ'] &&{↑NllftG; 1}&&> 1:[uniq_prvar x0 ξi]).
@@ -436,7 +436,7 @@ the number of steps never matters)*.
 ```coq
 Lemma tctx_reserved_uniq_shr {𝔄} E L κ κ' (ty: type 𝔄) p :
   tctx_incl E L +[p ◁ᵥ &rsv{κ, κ'} ty] +[p ◁ᵥ &rsv{κ, κ'} ty; p ◁ᵥ &shr{κ'} ty]
-    (λ post '-[a], post -[a; (uniq_bor_loc a, uniq_bor_current a)]).
+    (λ post '-[a], post -[a; (uniq_bor_thin_ptr a, uniq_bor_current a)]).
 ```
 
 - The two types have the same MiniRust value (syn_type.v:895–896), and `&shr`'s ownership is

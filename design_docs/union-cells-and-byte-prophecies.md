@@ -442,7 +442,7 @@ syn_fval (x : ~~(unionₛ UL 𝔄l)) :=
      `j * size`.
    - At an unfolded union it reads `union_fchunks UL 𝔅l (slice)`; with B6 (§6) it reads
      `union_merge rc i (field slice)`.
-   - At a pointer node (`uniq_borₛ`/`at_locₛ` `inr`) it uses `prfn_den` of the pointee, which is
+   - At a pointer node (`uniq_borₛ`/`at_thin_ptrₛ` `inr`) it uses `prfn_den` of the pointee, which is
      another region.
    - It keeps the branch's laws `prfn_den_b_nounion`/`_inl`/`_ext`, plus a node law per
      constructor. These are the laws the closers and the fold-backs use instead of the branch's

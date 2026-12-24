@@ -38,7 +38,7 @@ Section dyn_val.
   Context {𝔐: syn_type}.
   Implicit Type x: ~~(dynₛ 𝔐).
 
-  Definition dyn_vt x : loc := x.1.1.1.1.
+  Definition dyn_vt x : thin_ptr := x.1.1.1.1.
   Definition dyn_mty x : mty := x.1.1.1.2.
   Definition dyn_fv x : FValue := x.1.1.2.
   Definition dyn_depth x : nat * nat := x.1.2.
@@ -57,7 +57,7 @@ Inductive recv := RShr | RUniq.
 
 (** The syntactic type of the receiver of a method of [Self = ℭ]. *)
 Definition recv_synty (r: recv) ℭ : syn_type :=
-  match r with RShr => at_locₛ ℭ | RUniq => uniq_borₛ ℭ end.
+  match r with RShr => at_thin_ptrₛ ℭ | RUniq => uniq_borₛ ℭ end.
 
 (** The receiver, as seen by the specification of a method: the current model for [&self];
     the current model and the final model (a prophecy) for [&mut self]. *)
@@ -167,7 +167,7 @@ Section traits.
   (** The pin of the vtable [vt] to the impl [ty], [vw]: the entry of the registry
       ([vtpin_name]) at the block of [vt], with the syntactic type, the model and the view,
       and the saved predicate of [ty_preds ty]. *)
-  Definition vt_pin {𝔐 ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐) (vt: loc) : iProp Σ :=
+  Definition vt_pin {𝔐 ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐) (vt: thin_ptr) : iProp Σ :=
     ∃ γ, vt.1 ↪[vtpin_name]□ (existT (P:=λ p: syn_type * syn_type, p.1 →ₛ p.2) (ℭ, 𝔐) vw, γ) ∗
       saved_pred_own γ DfracDiscarded (ty_preds ty).
 
@@ -207,7 +207,7 @@ Section traits.
   (** The vtable [vt] is an impl of [Tr] at [ty] and [vw]: a vtable of the size and the
       alignment of [ty], whose methods are function pointers to functions of the types
       [impl_fn], and that pins [ty] and [vw]. It is persistent. *)
-  Definition vt_impl {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐) (vt: loc)
+  Definition vt_impl {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐) (vt: thin_ptr)
       (tid: thread_id) : iProp Σ :=
     (∃ ps, vt ↦ᵛᵗ VTable (ty_bsize ty) (ty_align ty) ps ∗
       [∗ list] p; ms ∈ ps; Tr.(tr_methods),
@@ -266,7 +266,7 @@ Section traits.
 
   (** The function pointers of the methods [msl] at the impl [ty], [vw]. *)
   Fixpoint impl_fn_ptrs {𝔐} (msl: list (method_sig 𝔐)) {ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐)
-      : typel (replicate (length msl) (at_locₛ (exec_funₛ unitₛ))) :=
+      : typel (replicate (length msl) (at_thin_ptrₛ (exec_funₛ unitₛ))) :=
     match msl with
     | [] => +[]
     | ms :: msl' => fn_ptr_ty (impl_fn ms ty vw) +:: impl_fn_ptrs msl' ty vw
@@ -293,7 +293,7 @@ Section dyn_ty.
       method, a prophecy-injective view ([view_proph_inj]: the end of a unique borrow of the
       concrete value gives back the trait object). It is persistent. *)
   Definition dyn_impl {𝔐} (Tr: trait_spec 𝔐) (α: lft) (mk: markers) {ℭ} (ty: type ℭ)
-      (vw: ℭ →ₛ 𝔐) (vt: loc) (tid: thread_id) : iProp Σ :=
+      (vw: ℭ →ₛ 𝔐) (vt: thin_ptr) (tid: thread_id) : iProp Σ :=
     vt_impl Tr ty vw vt tid ∗ α ⊑ ty_lft ty ∗ elctx_interp ty.(ty_E) ∗
     ⌜mk_send mk → Send ty⌝ ∗ ⌜mk_sync mk → Sync ty⌝ ∗ ⌜tr_uniq Tr → view_proph_inj vw⌝.
 

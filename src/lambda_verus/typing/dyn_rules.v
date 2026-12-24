@@ -37,7 +37,7 @@ Section dyn_of.
 
   (** The value of the trait object of the impl [ty], [vw] at the vtable [vt], whose concrete
       value is [xc], owned at the depth [dd]. *)
-  Definition dyn_of {𝔐 ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐) (vt: loc) (dd: nat * nat) (xc: ~~ℭ)
+  Definition dyn_of {𝔐 ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐) (vt: thin_ptr) (dd: nat * nat) (xc: ~~ℭ)
       : ~~(dynₛ 𝔐) :=
     ((vt, ty_mty ty), default (FVTuple []) (ty.(ty_fval) xc), dd, vw ~~$ₛ xc).
 
@@ -84,7 +84,7 @@ Section dyn_of.
   (** A trait object at a location aligned for its concrete value, with the vtable of its
       impl, has the alignment fact of its metadata. *)
   Lemma vt_impl_vptr_ok {𝔐} (Tr: trait_spec 𝔐) (α: lft) (mk: markers) {ℭ} (ty: type ℭ) vw x xc tid l :
-    dyn_match ty vw x xc → loc_aligned l (ty_align ty) →
+    dyn_match ty vw x xc → thin_ptr_aligned l (ty_align ty) →
     vt_impl Tr ty vw (dyn_vt x) tid -∗ vptr_ok l x.
   Proof.
     iIntros (HM Hal) "[(%ps & Hvt & _) _]". have HM' := HM. destruct HM' as (_ & Hm & _).
@@ -191,7 +191,7 @@ Section dyn_rules.
   Context `{!typeG Σ}.
 
   Local Lemma wp_impl_fn_ptrs {𝔐} (msl: list (method_sig 𝔐)) {ℭ} (ty: type ℭ) vw
-      (pl: plistc path (replicate (length msl) (at_locₛ (exec_funₛ unitₛ)))) ws al tid E Φ :
+      (pl: plistc path (replicate (length msl) (at_thin_ptrₛ (exec_funₛ unitₛ)))) ws al tid E Φ :
     tctx_interp tid (hzip_with (λ _ ty q, q ◁ᵥ ty) (impl_fn_ptrs msl ty vw) pl) al -∗
     (∀ ps, ([∗ list] p; ms ∈ ps; msl, ∃ f, p ↦ᶠ f ∗ □ fun_own (impl_fn ms ty vw) (f, ()) tid f) -∗
       WP MkTuple (MLit <$> (ws ++ (VPtr <$> ps))) @ E {{ Φ }}) -∗
@@ -255,7 +255,7 @@ Section dyn_rules.
   Proof.
     iIntros (tid post mask iκs [[l x] []]) "_ _ _ _ _ _ $ $ [p _] Obs".
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ #Own".
-    have Hw0 := Hw. rewrite -ty_val_eq in Hw. apply syn_val_at_loc_gen in Hw as (-> & Hl & Hn).
+    have Hw0 := Hw. rewrite -ty_val_eq in Hw. apply syn_val_at_thin_ptr_gen in Hw as (-> & Hl & Hn).
     destruct d as [|d']; [done|].
     iPoseProof "Own" as "Own'". iDestruct "Own'" as "(%Hvv & _ & _ & Shr)".
     iDestruct "Shr" as (ℭ ty vw xc) "((((%ps & Hvt & _) & _) & _) & %M & _)".
@@ -288,7 +288,7 @@ Section dyn_rules.
     iIntros (tid post mask iκs [[l x] []]) "_ _ _ #PROPH _ _ $ $ [p _] #Obs".
     iMod (proph_obs_sat with "PROPH Obs") as %(π0 & Hr & _); [done|].
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ #Own".
-    have Hw0 := Hw. rewrite -ty_val_eq in Hw. apply syn_val_at_loc_gen in Hw as (-> & Hl & Hn).
+    have Hw0 := Hw. rewrite -ty_val_eq in Hw. apply syn_val_at_thin_ptr_gen in Hw as (-> & Hl & Hn).
     destruct d as [|d']; [done|].
     iPoseProof "Own" as "Own'". iDestruct "Own'" as "(_ & _ & _ & Shr)".
     iDestruct "Shr" as (ℭ ty vw xc) "(I & %M & _)".
@@ -388,7 +388,7 @@ Section dyn_rules.
     lctx_lft_alive E L κ → lctx_lft_incl E L α (ty_lft ty) → elctx_sat E L ty.(ty_E) →
     (mk_send mk → Send ty) → (mk_sync mk → Sync ty) → (tr_uniq Tr → view_proph_inj vw) →
     typed_instr E L I +[p ◁ᵥ &shr{κ} ty; q ◁ᵥ vt_ptr_ty Tr ty vw]
-      (BinOp (ConstructWideOp (syn_ptr_type (at_locₛ (dynₛ 𝔐)))) p q)
+      (BinOp (ConstructWideOp (syn_ptr_type (at_thin_ptrₛ (dynₛ 𝔐)))) p q)
       (λ v, +[v ◁ᵥ &shr{κ} (dyn_ty Tr α mk)])
       (λ post '-[a; v], post -[(a.1, dyn_of ty vw v.1 (0, 0) a.2)]).
   Proof.
@@ -399,7 +399,7 @@ Section dyn_rules.
     iDestruct ("Hα" with "E") as "#Hα'". iDestruct ("HE" with "E") as "#HE'".
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ #Own".
     have [-> Hl] : w = VPtr l ∧ ptr_valid l.
-    { rewrite -ty_val_eq in Hw. by apply syn_val_at_loc in Hw. }
+    { rewrite -ty_val_eq in Hw. by apply syn_val_at_thin_ptr in Hw. }
     wp_bind q. iApply (wp_val with "q"). iIntros (wq dq Hq Hwq) "_ #Vt".
     have [-> Hvt] : wq = VPtr vt ∧ ptr_valid vt.
     { rewrite -ty_val_eq in Hwq. by apply syn_val_vt_ptr in Hwq. }
@@ -416,7 +416,7 @@ Section dyn_rules.
     have Hvs : ty_vsize (dyn_ty Tr α mk) xd = ty_bsize ty.
     { by rewrite /ty_vsize (dyn_vmty Tr α mk ty vw xd xc HM). }
     have Hval : (shr_ty κ (dyn_ty Tr α mk)).(ty_val) (l, xd) = Some (VWPtr l (VMVt vt)).
-    { rewrite -ty_val_eq. apply syn_val_at_loc_gen. split_and!; [done|done|done]. }
+    { rewrite -ty_val_eq. apply syn_val_at_thin_ptr_gen. split_and!; [done|done|done]. }
     iAssert ((shr_ty κ (dyn_ty Tr α mk)).(ty_gho_own) (l, xd) (S d) (S d) tid)%I as "#Own'".
     { rewrite /= /by_succ. iSplit.
       { iPureIntro. rewrite ty_vvalid_unsized; [|intros H; exact H]. rewrite Hvs.
@@ -516,7 +516,7 @@ Section dyn_rules.
     move: (papp_ex adl) => [al [dl ->]]. iDestruct "T" as "[Targs T']".
     have ? := letcalldyn_closed b i ql e _ _.
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ #Own".
-    rewrite -ty_val_eq in Hw. apply syn_val_at_loc_gen in Hw as (-> & Hl & Hn).
+    rewrite -ty_val_eq in Hw. apply syn_val_at_thin_ptr_gen in Hw as (-> & Hl & Hn).
     destruct d as [|d']; [done|].
     iDestruct "Own" as "(%Hvv & #Vpd & #Bytes & Shr)".
     iDestruct "Shr" as (ℭ ty vw xc) "(#Im & %M & %d0 & %g0 & %Hle & #Shr)".
@@ -544,7 +544,7 @@ Section dyn_rules.
     set fp := (λ κ', FP (λ ϝ, [ϝ ⊑ₑ κ']) (shr_ty κ' ty +:: ityl κ') (oty κ') AtomicClosed).
     set fp' := (λ κ', FPg (λ ϝ, fp_E (FP (λ ϝ, [ϝ ⊑ₑ κ']) (shr_ty κ' (dyn_ty Tr α mk) +:: ityl κ')
       (oty κ') AtomicClosed) ϝ) (shr_ty κ' ty +:: ityl κ') (oty κ') AtomicClosed (Some [])).
-    set spec' := (λ (_: ~~unitₛ) post pu (al: plist (~~) (at_locₛ ℭ :: 𝔄l)),
+    set spec' := (λ (_: ~~unitₛ) post pu (al: plist (~~) (at_thin_ptrₛ ℭ :: 𝔄l)),
       let '(r -:: al') := al in spec post pu (vw ~~$ₛ r.2) al').
     iAssert (□ ∀ κ' ϝ, elctx_interp (fp_E (fp' κ') ϝ) -∗ elctx_interp (fp_E (fp κ') ϝ))%I as "#Weak".
     { iIntros "!>" (κ' ϝ) "H". rewrite /fp_E. cbn [fp_E_ex fp_live fp_ityl fp_oty].
@@ -571,7 +571,7 @@ Section dyn_rules.
     { intros ϝ. rewrite /fp_E /= app_nil_r. apply Hϝ. }
     iAssert (tctx_elt_interp tid (MLitV (VPtr l) ◁ᵥ &shr{κ} ty) (l, xc)) as "Pl".
     { rewrite tctx_val_val. iExists (S d'). iFrame "⧖". iSplit.
-      { iPureIntro. rewrite -ty_val_eq. by apply syn_val_at_loc. }
+      { iPureIntro. rewrite -ty_val_eq. by apply syn_val_at_thin_ptr. }
       have Hvs : ty_vsize (dyn_ty Tr α mk) x = ty_bsize ty.
       { by rewrite /ty_vsize (dyn_vmty Tr α mk ty vw x xc M). }
       have Hv : ty_vvalid ty l xc.

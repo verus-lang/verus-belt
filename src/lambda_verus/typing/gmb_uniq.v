@@ -44,13 +44,13 @@ for the moves, see [gmb_lend_start]). *)
 Section gmb_uniq.
   Context `{!typeG Σ}.
   Context {W : Type}.
-  Context `{!gmbG Σ loc FValue W}.
-  Context (ce : loc → FValue → W → iProp Σ).
+  Context `{!gmbG Σ thin_ptr FValue W}.
+  Context (ce : thin_ptr → FValue → W → iProp Σ).
   Context `{ce_timeless : !∀ l fv w, Timeless (ce l fv w)}.
   Local Notation c := (gmb_c ce).
 
   Lemma gmb_lend_uniq {𝔄p 𝔄} `{!Sized 𝔄p} (pty: type 𝔄p) (ty: type 𝔄) (fv: ~~𝔄 → ~~𝔄p) (fp: 𝔄 → 𝔄p)
-      (fvp: FValue) γ (l lp: loc) (y: ~~𝔄) ξi d g idx κ tid E G n :
+      (fvp: FValue) γ (l lp: thin_ptr) (y: ~~𝔄) ξi d g idx κ tid E G n :
     Timeless G → (∃ fpi: 𝔄p → 𝔄, ∀ v, fpi (fp v) = v) → (∀ y π, vπ (fv y) π = fp (vπ y π)) →
     lazyE ⊆ E → gmb_bmask γ = lazyB →
     (∀ fv0, ty.(ty_fval) y = Some fv0 → c l (fv_top fv0) ⊢ rbytes ty y l) →

@@ -84,7 +84,7 @@ Section own_ty.
   (** ** The contents of tuples, for any layout *)
 
   (** The bytes of a tuple outside its fields (with any contents). *)
-  Definition pad_own (l : loc) (fs : list (nat * mty)) (sz : nat) : iProp Σ :=
+  Definition pad_own (l : thin_ptr) (fs : list (nat * mty)) (sz : nat) : iProp Σ :=
     ∃ bs : list abyte, ⌜length bs = sz⌝ ∗
       [∗ list] i ↦ b ∈ bs, if decide (in_field fs i) then emp else (l +ₗ i) ↦b [b].
 
@@ -92,7 +92,7 @@ Section own_ty.
   Proof. apply bi.exist_timeless=> bs. apply _. Qed.
 
   (** The bytes [bs] of a tuple outside its fields. *)
-  Definition pad_own_at (l: loc) (fs: list (nat * mty)) (sz: nat) (bs: list abyte) : iProp Σ :=
+  Definition pad_own_at (l: thin_ptr) (fs: list (nat * mty)) (sz: nat) (bs: list abyte) : iProp Σ :=
     ⌜length bs = sz⌝ ∗
       [∗ list] i ↦ b ∈ bs, if decide (in_field fs i) then emp else (l +ₗ i) ↦b [b].
 
@@ -133,7 +133,7 @@ Section own_ty.
     iSplitL "Fs".
     - iApply (big_sepL2_to_sepL_l with "Fs"). intros j f bsj Hf Hb.
       rewrite (Hslice j f bsj Hf Hb) heap_mapsto_bytes_pos.
-      apply big_sepL_mono=> ?? _. by rewrite shift_loc_assoc_nat.
+      apply big_sepL_mono=> ?? _. by rewrite shift_thin_ptr_assoc_nat.
     - iApply (big_sepL_same_length with "Hp"); [by rewrite Hlbs|].
       intros i b b' Hb Hb'. case_decide as Hi; [done|].
       rewrite Hpadbs // Hb' in Hb. by injection Hb as <-.
@@ -225,7 +225,7 @@ Section own_ty.
         iApply (big_sepL_impl with "H"). iIntros "!>" (k p Hk) "[F C]".
         destruct (Hzip _ _ Hk) as [Hf Hfv].
         iExists R. iSplitL "F".
-        { iApply (big_sepL_impl with "F"). iIntros "!>" (j x _) "H". by rewrite shift_loc_assoc_nat. }
+        { iApply (big_sepL_impl with "F"). iIntros "!>" (j x _) "H". by rewrite shift_thin_ptr_assoc_nat. }
         iFrame "C". iPureIntro. split; [by apply (Hfs k p.1 p.2)|done].
       + rewrite length_fmap. iSplit; [done|].
         rewrite big_sepL_fmap. iApply (big_sepL_impl with "Hp"). iIntros "!>" (i fb Hi) "H".
@@ -267,7 +267,7 @@ Section own_ty.
         * rewrite -(big_sepL_zip_fst (λ _ f, [∗ list] j ↦ x ∈ list_slice f.1 (mty_size f.2) fbs,
             gfb (l +ₗ (f.1 + j)%nat) x)%I fs fvs); [|lia].
           iApply (big_sepL2_to_sepL_l with "Fs"). intros j p fbsj Hp Hf.
-          rewrite (Hslice j p fbsj Hp Hf). apply big_sepL_mono=> ?? _. by rewrite shift_loc_assoc_nat.
+          rewrite (Hslice j p fbsj Hp Hf). apply big_sepL_mono=> ?? _. by rewrite shift_thin_ptr_assoc_nat.
         * iApply (big_sepL_same_length with "Hp"); [by rewrite Hlfbs|].
           intros i b fb Hb Hfb. case_decide as Hi; [done|].
           rewrite Hpadfbs // Hfb in Hb. by injection Hb as <-.
@@ -300,12 +300,12 @@ Section own_ty.
 
   (** The fancy bytes at [l] represent [x]: they are the contents ([gcont], [typing/gcont.v])
       of the fancy value of [x] at the MiniRust type of [ty], and [l] is aligned to the
-      alignment of [ty] (a typed access at [l] is not UB, [loc_aligned]). It is sealed:
+      alignment of [ty] (a typed access at [l] is not UB, [thin_ptr_aligned]). It is sealed:
       unifying it with other predicates would unfold the contents and the representation.
       The lemmas that build it from its parts take the alignment as a hypothesis, which
       [bytes_own_aligned] gives. *)
-  Definition bytes_own_def {𝔄} (ty: type 𝔄) (l: loc) (x: ~~𝔄) : iProp Σ :=
-    ∃ fv, ⌜ty.(ty_fval) x = Some fv⌝ ∗ ⌜loc_aligned l (ty_align ty)⌝ ∗ gcont l (ty_mty ty) fv.
+  Definition bytes_own_def {𝔄} (ty: type 𝔄) (l: thin_ptr) (x: ~~𝔄) : iProp Σ :=
+    ∃ fv, ⌜ty.(ty_fval) x = Some fv⌝ ∗ ⌜thin_ptr_aligned l (ty_align ty)⌝ ∗ gcont l (ty_mty ty) fv.
   Local Definition bytes_own_aux : seal (@bytes_own_def). Proof. by eexists. Qed.
   Definition bytes_own := bytes_own_aux.(unseal).
   Definition bytes_own_unseal : @bytes_own = @bytes_own_def := bytes_own_aux.(seal_eq).
@@ -316,12 +316,12 @@ Section own_ty.
 
   (** The location of owned bytes is aligned. *)
   Lemma bytes_own_aligned {𝔄} (ty: type 𝔄) l x :
-    bytes_own ty l x -∗ ⌜loc_aligned l (ty_align ty)⌝.
+    bytes_own ty l x -∗ ⌜thin_ptr_aligned l (ty_align ty)⌝.
   Proof. rewrite bytes_own_unseal. by iIntros "(%fv & _ & $ & _)". Qed.
 
   (** The contents of a value. *)
   Lemma bytes_own_gcont {𝔄} (ty: type 𝔄) l x fv :
-    loc_aligned l (ty_align ty) → ty.(ty_fval) x = Some fv →
+    thin_ptr_aligned l (ty_align ty) → ty.(ty_fval) x = Some fv →
     bytes_own ty l x ⊣⊢ gcont l (ty_mty ty) fv.
   Proof.
     intros Hal Hfv. rewrite bytes_own_unseal /bytes_own_def. iSplit.
@@ -344,7 +344,7 @@ Section own_ty.
 
   (** The fancy bytes of the contents represent the value. *)
   Lemma bytes_own_fbytes {𝔄} (ty: type 𝔄) l x :
-    loc_aligned l (ty_align ty) →
+    thin_ptr_aligned l (ty_align ty) →
     bytes_own ty l x ⊣⊢ ∃ R fbs fv, gfbytes l fbs ∗
       ⌜ty_fbytes R ty x fbs ∧ reg_wf R ∧ ty.(ty_fval) x = Some fv⌝ ∗ gcells l (ty_mty ty) fv.
   Proof.
@@ -361,7 +361,7 @@ Section own_ty.
 
   (** Plain bytes, at an aligned location. *)
   Lemma bytes_own_of_bytes {𝔄} (ty: type 𝔄) l x bs :
-    loc_aligned l (ty_align ty) → ty_bytes ty x bs → l ↦b bs -∗ bytes_own ty l x.
+    thin_ptr_aligned l (ty_align ty) → ty_bytes ty x bs → l ↦b bs -∗ bytes_own ty l x.
   Proof.
     iIntros (Hal (v & Hv & Hd)) "Hbs".
     rewrite (bytes_own_gcont _ _ _ (fv_lift v)) //; [|by apply ty_fval_val'].
@@ -388,7 +388,7 @@ Section own_ty.
   Qed.
 
   Lemma bytes_own_nocell {𝔄} `{!NoCell 𝔄} (ty: type 𝔄) l x :
-    loc_aligned l (ty_align ty) → bytes_own ty l x ⊣⊢ ∃ bs, l ↦b bs ∗ ⌜ty_bytes ty x bs⌝.
+    thin_ptr_aligned l (ty_align ty) → bytes_own ty l x ⊣⊢ ∃ bs, l ↦b bs ∗ ⌜ty_bytes ty x bs⌝.
   Proof.
     intros Hal. iSplit; [iApply bytes_own_nocell_bytes|].
     iIntros "(%bs & Hbs & %Hbs)". by iApply bytes_own_of_bytes.
@@ -413,7 +413,7 @@ Section own_ty.
   Qed.
 
   (** The bytes of the fields of a struct, at the offsets [offs]. *)
-  Fixpoint fields_bytes_own {𝔄l} (l: loc) (offs: list nat) (tyl: typel 𝔄l) {struct tyl} :
+  Fixpoint fields_bytes_own {𝔄l} (l: thin_ptr) (offs: list nat) (tyl: typel 𝔄l) {struct tyl} :
       plist (~~) 𝔄l → iProp Σ :=
     match tyl in hlist _ 𝔄l return plist (~~) 𝔄l → iProp Σ with
     | +[] => λ _, True
@@ -428,7 +428,7 @@ Section own_ty.
     length offs = length 𝔄l →
     fields_bytes_own l offs tyl xs ⊣⊢
       ∃ fvs, ⌜mapM id (plist_to_list (pmap (λ _ x, syn_fval x) xs)) = Some fvs⌝ ∗
-        ⌜Forall (λ p, loc_aligned (l +ₗ Z.of_nat p.1) (mty_align p.2))
+        ⌜Forall (λ p, thin_ptr_aligned (l +ₗ Z.of_nat p.1) (mty_align p.2))
           (zip offs (syn_mty <$> 𝔄l))⌝ ∗
         [∗ list] p ∈ zip (zip offs (syn_mty <$> 𝔄l)) fvs, gcont (l +ₗ Z.of_nat p.1.1) p.1.2 p.2.
   Proof.
@@ -451,7 +451,7 @@ Section own_ty.
   (** The bytes of a struct: those of its fields, at their offsets, and the bytes outside the
       fields (at an aligned location: the fields are then aligned). *)
   Lemma bytes_own_struct {𝔄l} L (ty: type (structₛ L 𝔄l)) (tyl: typel 𝔄l) l xs :
-    loc_aligned l (syn_align (structₛ L 𝔄l)) →
+    thin_ptr_aligned l (syn_align (structₛ L 𝔄l)) →
     bytes_own ty l xs ⊣⊢
       fields_bytes_own l (struct_offs L 𝔄l) tyl xs ∗
       pad_own l (struct_fields L 𝔄l) (struct_size L 𝔄l).
@@ -461,9 +461,9 @@ Section own_ty.
     change (syn_fval (𝔄:=structₛ L 𝔄l) xs) with
       (FVTuple <$> mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) xs))).
     have Hwf := syn_mty_wf (structₛ L 𝔄l). rewrite syn_mty_struct in Hwf.
-    have Hfal : Forall (λ p, loc_aligned (l +ₗ Z.of_nat p.1) (mty_align p.2)) (struct_fields L 𝔄l).
+    have Hfal : Forall (λ p, thin_ptr_aligned (l +ₗ Z.of_nat p.1) (mty_align p.2)) (struct_fields L 𝔄l).
     { apply mty_wf_tuple_inv in Hwf as (_ & _ & _ & _ & _ & Hfa).
-      eapply Forall_impl; [exact Hfa|]. intros f [Ho Ha]. by eapply loc_aligned_field. }
+      eapply Forall_impl; [exact Hfa|]. intros f [Ho Ha]. by eapply thin_ptr_aligned_field. }
     have Hlf : length (struct_fields L 𝔄l) = length 𝔄l.
     { rewrite /struct_fields length_zip_with length_fmap length_struct_offs. lia. }
     iSplit.
@@ -478,9 +478,9 @@ Section own_ty.
 
   (** The rest of the bytes of a struct outside its fields: the padding, and the alignment
       of its location (which gives that of its fields). *)
-  Definition struct_pad (L: struct_layout) (𝔄l: syn_typel) (l: loc) : iProp Σ :=
+  Definition struct_pad (L: struct_layout) (𝔄l: syn_typel) (l: thin_ptr) : iProp Σ :=
     pad_own l (struct_fields L 𝔄l) (struct_size L 𝔄l) ∗
-    ⌜loc_aligned l (syn_align (structₛ L 𝔄l))⌝.
+    ⌜thin_ptr_aligned l (syn_align (structₛ L 𝔄l))⌝.
 
   Global Instance struct_pad_timeless L 𝔄l l : Timeless (struct_pad L 𝔄l l).
   Proof. apply _. Qed.
@@ -490,12 +490,12 @@ Section own_ty.
       trailing padding depends on the metadata of the tail), and the alignment
       ([design_docs/layout-meta-and-slices.md], §13.2). *)
   Definition mty_tfields (m: mty) : list (nat * mty) := if m is MTuple fs _ _ then fs else [].
-  Definition struct_vpad (L: struct_layout) (u: bool) (𝔄l: syn_typel) (pm: ptr_meta) (l: loc)
+  Definition struct_vpad (L: struct_layout) (u: bool) (𝔄l: syn_typel) (pm: ptr_meta) (l: thin_ptr)
       : iProp Σ :=
     (if u then
       pad_own l (mty_tfields (lm_vmty (syn_meta (gstructₛ L true 𝔄l)) pm))
         (mty_size (lm_vmty (syn_meta (gstructₛ L true 𝔄l)) pm)) ∗
-      ⌜loc_aligned l (syn_align (gstructₛ L true 𝔄l))⌝
+      ⌜thin_ptr_aligned l (syn_align (gstructₛ L true 𝔄l))⌝
     else struct_pad L 𝔄l l)%I.
 
   Global Instance struct_vpad_timeless L u 𝔄l pm l : Timeless (struct_vpad L u 𝔄l pm l).
@@ -516,7 +516,7 @@ Section own_ty.
     ty_bsize ty = 0 → ty_align ty = 1 → is_Some (ty.(ty_val) x) → ⊢ bytes_own ty l x.
   Proof.
     intros Hz Ha [v Hv]. iApply (bytes_own_of_bytes _ _ _ []).
-    - rewrite Ha. apply loc_aligned_1.
+    - rewrite Ha. apply thin_ptr_aligned_1.
     - exists v. split; [done|].
       have Hwf := ty_val_wf _ _ _ Hv.
       have Hdec := decode_encode_value _ _ (ty_mty_wf ty) Hwf.
@@ -548,9 +548,9 @@ freezes [fbs] in the borrow) or owned bytes ([bytes_grd_refl]). *)
 Section bytes_frz.
   Context `{!typeG Σ}.
 
-  Definition bytes_frz {𝔄} (ty: type 𝔄) (l: loc) (x: ~~𝔄) (fbs: list (positive + abyte))
+  Definition bytes_frz {𝔄} (ty: type 𝔄) (l: thin_ptr) (x: ~~𝔄) (fbs: list (positive + abyte))
       : iProp Σ :=
-    ⌜loc_aligned l (ty_align ty)⌝ ∗
+    ⌜thin_ptr_aligned l (ty_align ty)⌝ ∗
     ∃ R fv, gfbytes l fbs ∗ ⌜ty_fbytes R ty x fbs ∧ reg_wf R ∧ ty.(ty_fval) x = Some fv⌝ ∗
       gcells l (ty_mty ty) fv.
 
@@ -576,7 +576,7 @@ Section bytes_frz.
   Proof. rewrite bytes_own_frz. iIntros "H". by iExists fbs. Qed.
 
   Lemma bytes_frz_aligned {𝔄} (ty: type 𝔄) l x fbs :
-    bytes_frz ty l x fbs -∗ ⌜loc_aligned l (ty_align ty)⌝.
+    bytes_frz ty l x fbs -∗ ⌜thin_ptr_aligned l (ty_align ty)⌝.
   Proof. by iIntros "[$ _]". Qed.
 
   (** The frozen bytes at a type with the same alignment and the same fancy bytes. *)
@@ -611,7 +611,7 @@ Section bytes_frz.
     ty.(ty_val) x = Some v →
     bytes_frz ty l x fbs ⊣⊢ l ↦b (fb_erase <$> fbs) ∗
       ⌜fbs = inr <$> (fb_erase <$> fbs) ∧ ty_bytes ty x (fb_erase <$> fbs) ∧
-        loc_aligned l (ty_align ty)⌝.
+        thin_ptr_aligned l (ty_align ty)⌝.
   Proof.
     intros Hv. have Hfv := ty_fval_val' _ _ _ Hv. rewrite /bytes_frz. iSplit.
     - iIntros "[%Hal (%R & %fv & Hfb & ((_ & %fv' & %Hfv' & %Hrep) & %HR & _) & _)]".
@@ -628,7 +628,7 @@ Section bytes_frz.
 
   (** The frozen bytes are the exact contents of a cell instance at the same fancy bytes. *)
   Lemma bytes_frz_gcont_c {𝔄} (ty: type 𝔄) l x fv fbs :
-    loc_aligned l (ty_align ty) → ty.(ty_fval) x = Some fv →
+    thin_ptr_aligned l (ty_align ty) → ty.(ty_fval) x = Some fv →
     bytes_frz ty l x fbs ⊣⊢ gcont_c (ty_mty ty) l fv fbs.
   Proof.
     intros Hal Hfv. rewrite /bytes_frz /gcont_c. iSplit.
@@ -661,7 +661,7 @@ Section bytes_frz.
     iDestruct "Hfb" as "(F1 & Fs & F2)".
     iDestruct (gcells_sub with "C") as "[Cs Cl]"; [done|].
     iSplitL "Fs Cs".
-    - iSplit; [iPureIntro; by eapply loc_aligned_field|].
+    - iSplit; [iPureIntro; by eapply thin_ptr_aligned_field|].
       iExists R, fv'. iFrame. iPureIntro. split_and!; [|done|done]. split.
       + rewrite /ty_bsize /list_slice length_take length_drop. lia.
       + exists fv'. split; [done|]. by eapply frepr_sub; [|done|done|apply ty_mty_wf].
@@ -676,7 +676,7 @@ Section bytes_frz.
       known once the guard is opened, e.g. by a guarded read, [wp_load_na_guarded_gen]),
       at a valid range of addresses ([ptr_valid_range], outside the guard: the pointers to
       shared values and their parts are valid). *)
-  Definition bytes_grd {𝔄} (G: iProp Σ) (E: coPset) (n: nat) (ty: type 𝔄) (l: loc) (x: ~~𝔄)
+  Definition bytes_grd {𝔄} (G: iProp Σ) (E: coPset) (n: nat) (ty: type 𝔄) (l: thin_ptr) (x: ~~𝔄)
       : iProp Σ :=
     ⌜ptr_valid_range l (ty_bsize ty)⌝ ∗ ∃ fbs, G &&{E; n}&&> bytes_frz ty l x fbs.
 
@@ -691,10 +691,10 @@ Section bytes_frz.
   (** The alignment of guarded bytes, by opening the guard. *)
   Lemma bytes_grd_aligned {𝔄} G E F n (ty: type 𝔄) l x :
     E ⊆ F →
-    bytes_grd G E n ty l x -∗ G -∗ £n ={F}=∗ G ∗ ⌜loc_aligned l (ty_align ty)⌝.
+    bytes_grd G E n ty l x -∗ G -∗ £n ={F}=∗ G ∗ ⌜thin_ptr_aligned l (ty_align ty)⌝.
   Proof.
     iIntros (?) "(_ & %fbs & #Gd) G £".
-    iMod (guards_extract_persistent_later G _ ⌜loc_aligned l (ty_align ty)⌝%I with "Gd G []")
+    iMod (guards_extract_persistent_later G _ ⌜thin_ptr_aligned l (ty_align ty)⌝%I with "Gd G []")
       as "Upd"; [done|by iIntros "[$ _]"|].
     iMod (lc_fupd_elim_laterN with "£ Upd") as "Upd". by iMod "Upd".
   Qed.
@@ -719,7 +719,7 @@ Section bytes_frz.
   Qed.
 
   (** A guard of the frozen bytes [fbs] (at given fancy bytes), at a valid range of addresses. *)
-  Definition bytes_xgrd {𝔄} (G: iProp Σ) (E: coPset) (n: nat) (ty: type 𝔄) (l: loc) (x: ~~𝔄)
+  Definition bytes_xgrd {𝔄} (G: iProp Σ) (E: coPset) (n: nat) (ty: type 𝔄) (l: thin_ptr) (x: ~~𝔄)
       (fbs: list fbyte) : iProp Σ :=
     ⌜ptr_valid_range l (ty_bsize ty)⌝ ∗ (G &&{E; n}&&> bytes_frz ty l x fbs).
 
@@ -763,7 +763,7 @@ Section bytes_frz.
   Lemma bytes_grd_view {𝔄} G E n (ty: type 𝔄) l x v :
     ty.(ty_val) x = Some v →
     bytes_grd G E n ty l x -∗
-      ∃ bs, G &&{E; n}&&> (l ↦b bs ∗ ⌜ty_bytes ty x bs ∧ loc_aligned l (ty_align ty)⌝).
+      ∃ bs, G &&{E; n}&&> (l ↦b bs ∗ ⌜ty_bytes ty x bs ∧ thin_ptr_aligned l (ty_align ty)⌝).
   Proof.
     iIntros (Hv) "(_ & %fbs & #G)". iExists (fb_erase <$> fbs).
     iApply (guards_weaken_rhs_wand with "G"). iIntros "!> Fz".
@@ -840,24 +840,24 @@ Section vbytes.
     length fbs = ty_vsize ty x ∧
     ∃ fv, ty.(ty_fval) x = Some fv ∧ frepr R (ty_vmty ty x) fbs (fv_top fv).
 
-  Definition vbytes_own {𝔄} (ty: type 𝔄) (l: loc) (x: ~~𝔄) : iProp Σ :=
-    ∃ fv, ⌜ty.(ty_fval) x = Some fv⌝ ∗ ⌜loc_aligned l (mty_align (ty_vmty ty x))⌝ ∗
+  Definition vbytes_own {𝔄} (ty: type 𝔄) (l: thin_ptr) (x: ~~𝔄) : iProp Σ :=
+    ∃ fv, ⌜ty.(ty_fval) x = Some fv⌝ ∗ ⌜thin_ptr_aligned l (mty_align (ty_vmty ty x))⌝ ∗
       gcont l (ty_vmty ty x) (fv_top fv).
 
-  Definition vbytes_frz {𝔄} (ty: type 𝔄) (l: loc) (x: ~~𝔄) (fbs: list (positive + abyte))
+  Definition vbytes_frz {𝔄} (ty: type 𝔄) (l: thin_ptr) (x: ~~𝔄) (fbs: list (positive + abyte))
       : iProp Σ :=
-    ⌜loc_aligned l (mty_align (ty_vmty ty x))⌝ ∗
+    ⌜thin_ptr_aligned l (mty_align (ty_vmty ty x))⌝ ∗
     ∃ R fv, gfbytes l fbs ∗ ⌜ty_vfbytes R ty x fbs ∧ reg_wf R ∧ ty.(ty_fval) x = Some fv⌝ ∗
       gcells l (ty_vmty ty x) (fv_top fv).
 
-  Definition vbytes_grd {𝔄} (G: iProp Σ) (E: coPset) (n: nat) (ty: type 𝔄) (l: loc) (x: ~~𝔄)
+  Definition vbytes_grd {𝔄} (G: iProp Σ) (E: coPset) (n: nat) (ty: type 𝔄) (l: thin_ptr) (x: ~~𝔄)
       : iProp Σ :=
     ⌜ty_vvalid ty l x⌝ ∗ ∃ fbs, G &&{E; n}&&> vbytes_frz ty l x fbs.
 
   (** The frozen bytes of a value of a [Freeze] type are plain, so live. *)
   Lemma vbytes_frz_alive {𝔄} (ty: type 𝔄) σ l x fbs :
     syn_freeze 𝔄 → heap_ctx σ -∗ vbytes_frz ty l x fbs -∗
-      ⌜∀ i : Z, (0 ≤ i < Z.of_nat (ty_vsize ty x))%Z → loc_alive σ (l +ₗ i)⌝.
+      ⌜∀ i : Z, (0 ≤ i < Z.of_nat (ty_vsize ty x))%Z → thin_ptr_alive σ (l +ₗ i)⌝.
   Proof.
     iIntros (Hf) "σ (_ & %R & %fv & Fb & %Hfb & _)".
     destruct Hfb as ([Hlen (fv' & Hfv' & Hrep)] & _ & _).
@@ -898,7 +898,7 @@ Section vbytes.
 
   Lemma vbytes_frz_nodyn {𝔄} (ty: type 𝔄) l x fbs :
     syn_kind 𝔄 ≠ MKVt →
-    vbytes_frz ty l x fbs ⊣⊢ ⌜loc_aligned l (mty_align (ty_vmty ty x))⌝ ∗
+    vbytes_frz ty l x fbs ⊣⊢ ⌜thin_ptr_aligned l (mty_align (ty_vmty ty x))⌝ ∗
       ∃ R fv, gfbytes l fbs ∗ ⌜ty_vfbytes R ty x fbs ∧ reg_wf R ∧ ty.(ty_fval) x = Some fv⌝ ∗
         gcells l (ty_vmty ty x) fv.
   Proof.
@@ -935,7 +935,7 @@ Section vbytes.
   Proof. rewrite /vbytes_grd /bytes_grd ty_vvalid_sized. by setoid_rewrite vbytes_frz_sized. Qed.
 
   Lemma vbytes_own_aligned {𝔄} (ty: type 𝔄) l x :
-    vbytes_own ty l x -∗ ⌜loc_aligned l (mty_align (ty_vmty ty x))⌝.
+    vbytes_own ty l x -∗ ⌜thin_ptr_aligned l (mty_align (ty_vmty ty x))⌝.
   Proof. by iIntros "(%fv & _ & $ & _)". Qed.
 
   Lemma vbytes_own_frz {𝔄} (ty: type 𝔄) l x : vbytes_own ty l x ⊣⊢ ∃ fbs, vbytes_frz ty l x fbs.
@@ -955,7 +955,7 @@ Section vbytes.
   (** The frozen bytes are the exact contents ([gcont_c]) of the fancy value, at the
       value-dependent MiniRust type. *)
   Lemma vbytes_frz_gcont_c {𝔄} (ty: type 𝔄) l x fv fbs :
-    loc_aligned l (mty_align (ty_vmty ty x)) → ty.(ty_fval) x = Some fv →
+    thin_ptr_aligned l (mty_align (ty_vmty ty x)) → ty.(ty_fval) x = Some fv →
     vbytes_frz ty l x fbs ⊣⊢ gcont_c (ty_vmty ty x) l (fv_top fv) fbs.
   Proof.
     intros Hal Hfv. rewrite /vbytes_frz /gcont_c. iSplit.
@@ -1001,10 +1001,10 @@ Section vbytes.
 
   Lemma vbytes_grd_aligned {𝔄} G E F n (ty: type 𝔄) l x :
     E ⊆ F →
-    vbytes_grd G E n ty l x -∗ G -∗ £n ={F}=∗ G ∗ ⌜loc_aligned l (mty_align (ty_vmty ty x))⌝.
+    vbytes_grd G E n ty l x -∗ G -∗ £n ={F}=∗ G ∗ ⌜thin_ptr_aligned l (mty_align (ty_vmty ty x))⌝.
   Proof.
     iIntros (?) "(_ & %fbs & #Gd) G £".
-    iMod (guards_extract_persistent_later G _ ⌜loc_aligned l (mty_align (ty_vmty ty x))⌝%I
+    iMod (guards_extract_persistent_later G _ ⌜thin_ptr_aligned l (mty_align (ty_vmty ty x))⌝%I
       with "Gd G []")
       as "Upd"; [done|by iIntros "[$ _]"|].
     iMod (lc_fupd_elim_laterN with "£ Upd") as "Upd". by iMod "Upd".
@@ -1033,7 +1033,7 @@ Section vbytes.
   Qed.
 
   (** A guard of the frozen bytes [fbs] at the value-dependent MiniRust type. *)
-  Definition vbytes_xgrd {𝔄} (G: iProp Σ) (E: coPset) (n: nat) (ty: type 𝔄) (l: loc) (x: ~~𝔄)
+  Definition vbytes_xgrd {𝔄} (G: iProp Σ) (E: coPset) (n: nat) (ty: type 𝔄) (l: thin_ptr) (x: ~~𝔄)
       (fbs: list fbyte) : iProp Σ :=
     ⌜ty_vvalid ty l x⌝ ∗ (G &&{E; n}&&> vbytes_frz ty l x fbs).
 
@@ -1310,7 +1310,7 @@ Section own_ty_rules.
     (own_ty n ty).(ty_gho_own) x d g tid -∗ ⌜(own_ty n ty).(ty_val) x = Some (VPtr x.1.1)⌝.
   Proof.
     iIntros "O". iDestruct (own_ty_gho_valid with "O") as %?.
-    iPureIntro. by eapply (syn_val_at_loc_valid (bx_lv x)).
+    iPureIntro. by eapply (syn_val_at_thin_ptr_valid (bx_lv x)).
   Qed.
 
   (** Reading the pointee: a typed [Load] of [ty_mty ty] returns the value of [x]. *)

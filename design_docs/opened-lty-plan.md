@@ -743,8 +743,8 @@ The node in its parent at `Owned m` mirrors `uniq_node` (ltype.v:748) and `own_n
 
 ```coq
 Definition opened_node {𝔅} (m: nat) (κ: lft) (ty: type 𝔅) (κl: list lkey)
-    (child: prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)
-    (r: prfn (uniq_borₛ 𝔅)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+    (child: prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)
+    (r: prfn (uniq_borₛ 𝔅)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
   match r with
   | inl _ => False
   | inr (l', r', ξi) =>
@@ -1218,7 +1218,7 @@ owned compound `lt'` with blocked leaves back into `cpd_gbody`, with `pat_ok` co
 - **O5. Index of the opened node.**
   - (a) same index, combined node `OpenedLty lt ty κ κl : lty (uniq_borₛ 𝔄)`;
   - (b) heterogeneous, with a new syn type `opened_uniqₛ 𝔄c 𝔄`;
-  - (c) a box-like node `lty (at_locₛ 𝔄)` plus a ghost closer value (Verus style, with a
+  - (c) a box-like node `lty (at_thin_ptrₛ 𝔄)` plus a ghost closer value (Verus style, with a
     location-equality obligation in the spec).
 
   **Recommended: (a) now, (b) as stage E if index-changing writes below `&uniq` are

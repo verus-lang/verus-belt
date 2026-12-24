@@ -44,7 +44,7 @@ Section joins_lft.
       the goal [(π (uniq_prvar x0 ξi)).1 = z] follows from the resolution of the borrow
       (its prophecy of the current value). *)
   Local Ltac fin_prvar :=
-    match goal with p: (loc * Z * positive * nat * nat)%type |- _ =>
+    match goal with p: (thin_ptr * Z * positive * nat * nat)%type |- _ =>
       let x0 := fresh "x0" in let ξi := fresh "ξi" in destruct p as [[[[? x0] ξi] ?] ?] end;
     rewrite /oplace_blk_fin; simpl in *;
     match goal with Hres: (?π (PrVar (_ ↾ to_inh_syn_type (uniq_cell_dflt ?v)) ?ξ)).1 = _ |- _ =>

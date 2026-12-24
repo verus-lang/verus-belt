@@ -107,7 +107,7 @@ Section union_counting.
       tyapply (type_newlft [ϝ]). iIntros (β).
       (* &u.b at β *)
       tyapply type_let.
-      { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [at_locₛ (intₛ u32); oplaceₛ Uₛ])
+      { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [at_thin_ptrₛ (intₛ u32); oplaceₛ Uₛ])
           '(-[x]: plist (~~) [oplaceₛ Uₛ]), post -[(pctx_vloc (POwn 4 (Fb None))
           (lty_size (OfTy u32t)) x.1, pctx_get (POwn 4 (Fb None)) x.1); x])); last first.
         { apply (type_share_place_instr _ _ _ vu (POwn 4 (Fb (Some (Pa (ShrBlocked (OfTy u32t) α) (OfTy u32t))))) β
@@ -234,7 +234,7 @@ Section union_counting.
       tyapply (type_newlft [ϝ]). iIntros (β).
       (* &u.b at β *)
       tyapply type_let.
-      { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [at_locₛ (intₛ u32); oplaceₛ Uₛ])
+      { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [at_thin_ptrₛ (intₛ u32); oplaceₛ Uₛ])
           '(-[x]: plist (~~) [oplaceₛ Uₛ]), post -[(pctx_vloc (POwn 4 (Fb None))
           (lty_size (OfTy u32t)) x.1, pctx_get (POwn 4 (Fb None)) x.1); x])); last first.
         { apply (type_share_place_instr _ _ _ vu (POwn 4 (Fb (Some (Pa (ShrBlocked (OfTy u32t) α) (OfTy u32t))))) β

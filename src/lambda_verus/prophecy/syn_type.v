@@ -15,7 +15,7 @@ Inductive syn_type := intₛ (_: IntType) | boolₛ | unitₛ | Propₛ | positi
 | optionₛ (_: syn_type) | listₛ (_: syn_type) | vecₛ (_: syn_type) (_: nat)
 | prodₛ (_ _: syn_type) | sumₛ (_ _: syn_type)
 | xprodₛ (_: list syn_type) | xsumₛ (_: list syn_type)
-| at_locₛ (_: syn_type)
+| at_thin_ptrₛ (_: syn_type)
 | uniq_borₛ (_: syn_type)
 | blockedₛ (_: syn_type)
 | ghostₛ (_: syn_type)
@@ -26,7 +26,7 @@ Inductive syn_type := intₛ (_: IntType) | boolₛ | unitₛ | Propₛ | positi
 | pcellₛ (_: wf_lm)
 | namespaceₛ
 | uninit_lmₛ (_: wf_ulm)
-| locₛ
+| thin_ptrₛ
 | funₛ (_: syn_type) (_: syn_type)
 | exec_funₛ (_: syn_type)
 | join_handleₛ (_: syn_type)
@@ -45,10 +45,10 @@ Inductive syn_type := intₛ (_: IntType) | boolₛ | unitₛ | Propₛ | positi
 .
 
 (** [uniq_dropₛ 𝔄] is the syntactic type of a droppable unique borrow ([typing/uniq_drop.v]):
-    its value is that of a shared reference ([at_locₛ 𝔄]: the address and the current value
+    its value is that of a shared reference ([at_thin_ptrₛ 𝔄]: the address and the current value
     of the referent), its MiniRust type is that of a mutable reference. [vt_ptrₛ] is the
     syntactic type of a stand-alone vtable pointer ([vt_ptr_ty], [typing/dyn.v]): its value
-    is that of [at_locₛ unitₛ] (the address and a unit), its MiniRust type is
+    is that of [at_thin_ptrₛ unitₛ] (the address and a unit), its MiniRust type is
     [MPtr PTVTablePtr]. [proph_ghostₛ 𝔄] is the syntactic type of a prophecy variable of a
     ghost value of [𝔄] ([proph_ghost_ty], [typing/proph_ghost.v]; vstd's [ProphecyGhost]): its
     indep value is a witness of the inhabitation of [~~𝔄] and the id of the variable
@@ -65,7 +65,7 @@ Inductive syn_type := intₛ (_: IntType) | boolₛ | unitₛ | Propₛ | positi
 Notation uninitₛ n a := (uninit_lmₛ (ulm_sz n a)).
 
 Definition ulm_car (k: meta_kind) : Type :=
-  match k with MKThin => unit | MKLen => nat | MKVt => loc * mty end.
+  match k with MKThin => unit | MKLen => nat | MKVt => thin_ptr * mty end.
 Definition ulm_pmeta (k: meta_kind) : ulm_car k → ptr_meta :=
   match k with
   | MKLen => λ n, PMLen n
@@ -104,8 +104,8 @@ Notation tstructₛ L 𝔄l := (gstructₛ L true 𝔄l).
     [l] of the pointee, the fancy bytes [bs] of the pointee and the value [v] of the
     pointee. The bytes are the [syn_vbsize v] bytes at the value-dependent MiniRust type of
     [v] (padding included); they are current state, not prophecies ([vπ] keeps them). As a
-    MiniRust value a box is the pointer to [l] with the metadata of [v], as [at_locₛ 𝔄]. The
-    projections are [bx_loc], [bx_fbs] and [bx_val], the constructor [bx_of]. *)
+    MiniRust value a box is the pointer to [l] with the metadata of [v], as [at_thin_ptrₛ 𝔄]. The
+    projections are [bx_thin_ptr], [bx_fbs] and [bx_val], the constructor [bx_of]. *)
 
 (** The syntactic type of the integers of an [IntType]. [Zₛ] is the one of [isize]
     (the type of the integer type [int], see [typing/int.v]). *)
@@ -158,8 +158,8 @@ Fixpoint indep_interp_of_syn_type (𝔄: syn_type) : Type :=
   | sumₛ 𝔄₀ 𝔄₁ => indep_interp_of_syn_type 𝔄₀ + indep_interp_of_syn_type 𝔄₁
   | xprodₛ 𝔄l => plist indep_interp_of_syn_type 𝔄l
   | xsumₛ 𝔄l => psum indep_interp_of_syn_type 𝔄l
-  | at_locₛ 𝔄₀ | uniq_dropₛ 𝔄₀ => loc * indep_interp_of_syn_type 𝔄₀
-  | uniq_borₛ 𝔄₀  => loc * indep_interp_of_syn_type 𝔄₀ * positive * nat * nat * Idx
+  | at_thin_ptrₛ 𝔄₀ | uniq_dropₛ 𝔄₀ => thin_ptr * indep_interp_of_syn_type 𝔄₀
+  | uniq_borₛ 𝔄₀  => thin_ptr * indep_interp_of_syn_type 𝔄₀ * positive * nat * nat * Idx
   | blockedₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀ * positive * positive  (* first elem is only to show inhabitness *)
   | ghostₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀
   | trackedₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀
@@ -169,22 +169,22 @@ Fixpoint indep_interp_of_syn_type (𝔄: syn_type) : Type :=
   | namespaceₛ => namespace
   | uninit_lmₛ lm => ulm_car (lm_kind (`lm))
   | pcellₛ _ => positive
-  | locₛ => loc
+  | thin_ptrₛ => thin_ptr
   | funₛ 𝔄₀ 𝔄₁ => (indep_interp_of_syn_type 𝔄₀ → indep_interp_of_syn_type 𝔄₁)
   | exec_funₛ 𝔄₀ => val * indep_interp_of_syn_type 𝔄₀
   | join_handleₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀
   | maskₛ => Mask
-  | vt_ptrₛ => loc * ()
+  | vt_ptrₛ => thin_ptr * ()
   | gstructₛ _ _ 𝔄l => plist indep_interp_of_syn_type 𝔄l
   | enumₛ _ 𝔄l => psum indep_interp_of_syn_type 𝔄l
   | sliceₛ 𝔄₀ => list (indep_interp_of_syn_type 𝔄₀)
-  | rptrₛ _ => loc * ptr_meta
+  | rptrₛ _ => thin_ptr * ptr_meta
   | unionₛ _ 𝔄l => list (list fbyte) * plist (λ 𝔄, option (indep_interp_of_syn_type 𝔄)) 𝔄l
-  | boxₛ 𝔄₀ => (loc * list fbyte) * indep_interp_of_syn_type 𝔄₀
+  | boxₛ 𝔄₀ => (thin_ptr * list fbyte) * indep_interp_of_syn_type 𝔄₀
   | fbytesₛ => list fbyte
   (* The metadata, the fancy value of the concrete value, the depth of its ownership and the
      model ([typing/dyn.v]). *)
-  | dynₛ 𝔄₀ => (loc * mty) * FValue * (nat * nat) * indep_interp_of_syn_type 𝔄₀
+  | dynₛ 𝔄₀ => (thin_ptr * mty) * FValue * (nat * nat) * indep_interp_of_syn_type 𝔄₀
   | proph_ghostₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀ * positive
   end.
 
@@ -199,7 +199,7 @@ Fixpoint proph_interp_of_syn_type (𝔄: syn_type) : Type :=
   | sumₛ 𝔄₀ 𝔄₁ => proph_interp_of_syn_type 𝔄₀ + proph_interp_of_syn_type 𝔄₁
   | xprodₛ 𝔄l => plist proph_interp_of_syn_type 𝔄l
   | xsumₛ 𝔄l => psum proph_interp_of_syn_type 𝔄l
-  | at_locₛ 𝔄 | uniq_dropₛ 𝔄 => loc * proph_interp_of_syn_type 𝔄
+  | at_thin_ptrₛ 𝔄 | uniq_dropₛ 𝔄 => thin_ptr * proph_interp_of_syn_type 𝔄
   | uniq_borₛ 𝔄 => proph_interp_of_syn_type 𝔄 * proph_interp_of_syn_type 𝔄
   | blockedₛ 𝔄₀  => ()
   | ghostₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀
@@ -207,7 +207,7 @@ Fixpoint proph_interp_of_syn_type (𝔄: syn_type) : Type :=
   | storableₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀ * (nat * nat) * lft
   | uninit_lmₛ lm => ulm_car (lm_kind (`lm))
   | pcellₛ _ => positive
-  | locₛ => loc
+  | thin_ptrₛ => thin_ptr
   | invₛ 𝔄₀ => namespace * gname * indep_interp_of_syn_type 𝔄₀
   | local_invₛ 𝔄₀ => namespace * indep_interp_of_syn_type 𝔄₀
   | namespaceₛ => namespace
@@ -215,20 +215,20 @@ Fixpoint proph_interp_of_syn_type (𝔄: syn_type) : Type :=
   | exec_funₛ 𝔄₀ => val * indep_interp_of_syn_type 𝔄₀
   | join_handleₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀
   | maskₛ => Mask
-  | vt_ptrₛ => loc * ()
+  | vt_ptrₛ => thin_ptr * ()
   | gstructₛ _ _ 𝔄l => plist proph_interp_of_syn_type 𝔄l
   | enumₛ _ 𝔄l => psum proph_interp_of_syn_type 𝔄l
   | sliceₛ 𝔄₀ => list (proph_interp_of_syn_type 𝔄₀)
-  | rptrₛ _ => loc * ptr_meta
+  | rptrₛ _ => thin_ptr * ptr_meta
   (* The chunks of the bytes, and the entries ([design_docs/unions.md], §5.5,
      [design_docs/byte-prophecies.md], §7.1): the final value of a [&mut U] determines the
      final chunks of its bytes. *)
   | unionₛ _ 𝔄l => list (list fbyte) * plist (λ 𝔄, option (proph_interp_of_syn_type 𝔄)) 𝔄l
   (* The location and the fancy bytes of the pointee are current state, not prophecies. *)
-  | boxₛ 𝔄₀ => (loc * list fbyte) * proph_interp_of_syn_type 𝔄₀
+  | boxₛ 𝔄₀ => (thin_ptr * list fbyte) * proph_interp_of_syn_type 𝔄₀
   | fbytesₛ => list fbyte
   (* The metadata and the model. *)
-  | dynₛ 𝔄₀ => (loc * mty) * proph_interp_of_syn_type 𝔄₀
+  | dynₛ 𝔄₀ => (thin_ptr * mty) * proph_interp_of_syn_type 𝔄₀
   | proph_ghostₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀
   end.
 Coercion proph_interp_of_syn_type: syn_type >-> Sortclass.
@@ -242,8 +242,8 @@ Fixpoint abstracted_syn_type (𝔄: syn_type) : Type :=
   | sumₛ 𝔄₀ 𝔄₁ => abstracted_syn_type 𝔄₀ + abstracted_syn_type 𝔄₁
   | xprodₛ 𝔄l => plist abstracted_syn_type 𝔄l
   | xsumₛ 𝔄l => psum abstracted_syn_type 𝔄l
-  | at_locₛ 𝔄₀ | uniq_dropₛ 𝔄₀ => loc * abstracted_syn_type 𝔄₀
-  | uniq_borₛ 𝔄₀  => loc * abstracted_syn_type 𝔄₀ * positive
+  | at_thin_ptrₛ 𝔄₀ | uniq_dropₛ 𝔄₀ => thin_ptr * abstracted_syn_type 𝔄₀
+  | uniq_borₛ 𝔄₀  => thin_ptr * abstracted_syn_type 𝔄₀ * positive
   | blockedₛ 𝔄₀ => ()
   | ghostₛ 𝔄₀ => abstracted_syn_type 𝔄₀
   | trackedₛ 𝔄₀ => abstracted_syn_type 𝔄₀
@@ -253,20 +253,20 @@ Fixpoint abstracted_syn_type (𝔄: syn_type) : Type :=
   | namespaceₛ => namespace
   | uninit_lmₛ lm => ulm_car (lm_kind (`lm))
   | pcellₛ _ => positive
-  | locₛ => loc
+  | thin_ptrₛ => thin_ptr
   | funₛ 𝔄₀ 𝔄₁ => (indep_interp_of_syn_type 𝔄₀ → indep_interp_of_syn_type 𝔄₁)
   | exec_funₛ 𝔄₀ => val * abstracted_syn_type 𝔄₀
   | join_handleₛ 𝔄₀ => abstracted_syn_type 𝔄₀
   | maskₛ => Mask
-  | vt_ptrₛ => loc * ()
+  | vt_ptrₛ => thin_ptr * ()
   | gstructₛ _ _ 𝔄l => plist abstracted_syn_type 𝔄l
   | enumₛ _ 𝔄l => psum abstracted_syn_type 𝔄l
   | sliceₛ 𝔄₀ => list (abstracted_syn_type 𝔄₀)
-  | rptrₛ _ => loc * ptr_meta
+  | rptrₛ _ => thin_ptr * ptr_meta
   | unionₛ _ 𝔄l => list (list fbyte) * plist (λ 𝔄, option (abstracted_syn_type 𝔄)) 𝔄l
-  | boxₛ 𝔄₀ => (loc * list fbyte) * abstracted_syn_type 𝔄₀
+  | boxₛ 𝔄₀ => (thin_ptr * list fbyte) * abstracted_syn_type 𝔄₀
   | fbytesₛ => list fbyte
-  | dynₛ 𝔄₀ => (loc * mty) * FValue * (nat * nat) * abstracted_syn_type 𝔄₀
+  | dynₛ 𝔄₀ => (thin_ptr * mty) * FValue * (nat * nat) * abstracted_syn_type 𝔄₀
   | proph_ghostₛ 𝔄₀ => abstracted_syn_type 𝔄₀ * positive
   end.
   
@@ -275,13 +275,13 @@ Fixpoint abstracted_syn_type (𝔄: syn_type) : Type :=
 Fixpoint syn_type_beq 𝔄 𝔅 : bool :=
   match 𝔄, 𝔅 with
   | boolₛ, boolₛ | (), () | Propₛ, Propₛ | positiveₛ, positiveₛ
-  | locₛ, locₛ | namespaceₛ, namespaceₛ | maskₛ, maskₛ | fbytesₛ, fbytesₛ | vt_ptrₛ, vt_ptrₛ
+  | thin_ptrₛ, thin_ptrₛ | namespaceₛ, namespaceₛ | maskₛ, maskₛ | fbytesₛ, fbytesₛ | vt_ptrₛ, vt_ptrₛ
     => true
   | intₛ it, intₛ it' => bool_decide (it = it')
   | uninit_lmₛ lm, uninit_lmₛ lm' => bool_decide (lm = lm')
   | pcellₛ m, pcellₛ m' => bool_decide (m = m')
   | rptrₛ k, rptrₛ k' => bool_decide (k = k')
-  | optionₛ 𝔄₀, optionₛ 𝔅₀ | listₛ 𝔄₀, listₛ 𝔅₀ | at_locₛ 𝔄₀, at_locₛ 𝔅₀ | uniq_dropₛ 𝔄₀, uniq_dropₛ 𝔅₀
+  | optionₛ 𝔄₀, optionₛ 𝔅₀ | listₛ 𝔄₀, listₛ 𝔅₀ | at_thin_ptrₛ 𝔄₀, at_thin_ptrₛ 𝔅₀ | uniq_dropₛ 𝔄₀, uniq_dropₛ 𝔅₀
   | uniq_borₛ 𝔄₀, uniq_borₛ 𝔅₀
   | blockedₛ 𝔄₀, blockedₛ 𝔅₀ | ghostₛ 𝔄₀, ghostₛ 𝔅₀ | invₛ 𝔄₀, invₛ 𝔅₀
   | local_invₛ 𝔄₀, local_invₛ 𝔅₀ | trackedₛ 𝔄₀, trackedₛ 𝔅₀
@@ -328,7 +328,7 @@ Fixpoint inh_syn_type' 𝔄 : bool :=
   | funₛ 𝔄₀ 𝔄₁ => negb (inh_syn_type' 𝔄₀) || inh_syn_type' 𝔄₁
   | xprodₛ 𝔄l | gstructₛ _ _ 𝔄l => forallb inh_syn_type' 𝔄l
   | xsumₛ 𝔄l | enumₛ _ 𝔄l => existsb inh_syn_type' 𝔄l
-  | at_locₛ 𝔄₀ | uniq_dropₛ 𝔄₀ | uniq_borₛ 𝔄₀ | blockedₛ 𝔄₀ | exec_funₛ 𝔄₀ | ghostₛ 𝔄₀ | trackedₛ 𝔄₀
+  | at_thin_ptrₛ 𝔄₀ | uniq_dropₛ 𝔄₀ | uniq_borₛ 𝔄₀ | blockedₛ 𝔄₀ | exec_funₛ 𝔄₀ | ghostₛ 𝔄₀ | trackedₛ 𝔄₀
   | invₛ 𝔄₀ | local_invₛ 𝔄₀ | join_handleₛ 𝔄₀ | storableₛ 𝔄₀ | boxₛ 𝔄₀ | dynₛ 𝔄₀
   | proph_ghostₛ 𝔄₀
     => inh_syn_type' 𝔄₀
@@ -343,7 +343,7 @@ Fixpoint inh_syn_type 𝔄 : bool :=
   | funₛ 𝔄₀ 𝔄₁ => negb (inh_syn_type' 𝔄₀) || inh_syn_type' 𝔄₁
   | xprodₛ 𝔄l | gstructₛ _ _ 𝔄l => forallb inh_syn_type 𝔄l
   | xsumₛ 𝔄l | enumₛ _ 𝔄l => existsb inh_syn_type 𝔄l
-  | at_locₛ 𝔄₀ | uniq_dropₛ 𝔄₀ | uniq_borₛ 𝔄₀ | trackedₛ 𝔄₀ | boxₛ 𝔄₀ | dynₛ 𝔄₀ => inh_syn_type 𝔄₀
+  | at_thin_ptrₛ 𝔄₀ | uniq_dropₛ 𝔄₀ | uniq_borₛ 𝔄₀ | trackedₛ 𝔄₀ | boxₛ 𝔄₀ | dynₛ 𝔄₀ => inh_syn_type 𝔄₀
   | exec_funₛ 𝔄₀ | ghostₛ 𝔄₀ | storableₛ 𝔄₀ | invₛ 𝔄₀ | local_invₛ 𝔄₀ | join_handleₛ 𝔄₀
   | proph_ghostₛ 𝔄₀ => inh_syn_type' 𝔄₀
   | _ => true
@@ -566,7 +566,7 @@ Fixpoint vπ {𝔄} : ~~𝔄 → proph_asn → 𝔄 :=
   | unitₛ => λ x π , x
   | Propₛ => λ x π , x
   | positiveₛ => λ x π , x
-  | locₛ => λ x π , x
+  | thin_ptrₛ => λ x π , x
   | optionₛ 𝔄₀ => λ x π , (match x with Some x0 => Some (@vπ 𝔄₀ x0 π) | None => None end)
   | listₛ 𝔄₀ => λ x π , fmap (λ x0 , @vπ 𝔄₀ x0 π) x
   | vecₛ 𝔄₀ n => λ x π , vmap (λ x0 , @vπ 𝔄₀ x0 π) x
@@ -574,7 +574,7 @@ Fixpoint vπ {𝔄} : ~~𝔄 → proph_asn → 𝔄 :=
   | sumₛ 𝔄₀ 𝔄₁ => λ x π , match x with inl x0 => inl (@vπ 𝔄₀ x0 π) | inr x1 => inr (@vπ 𝔄₁ x1 π) end
   | xprodₛ 𝔄l => λ x π , pmap (λ _ x0 , vπ x0 π) x
   | xsumₛ 𝔄l => λ x π , psum_map1 (λ _ x0, vπ x0 π) x
-  | at_locₛ 𝔄₀ | uniq_dropₛ 𝔄₀ => λ x π , (fst x, @vπ 𝔄₀ (snd x) π)
+  | at_thin_ptrₛ 𝔄₀ | uniq_dropₛ 𝔄₀ => λ x π , (fst x, @vπ 𝔄₀ (snd x) π)
   | invₛ 𝔄₀  => λ x π , (fst (fst x), snd (fst x), snd x)
   | local_invₛ 𝔄₀  => λ x π , (fst x, snd x)
   | uniq_borₛ 𝔄₀  => λ x π ,
@@ -660,7 +660,7 @@ Fixpoint ξl {𝔄} : ~~𝔄 → list proph_var :=
   | unitₛ => λ x , []
   | Propₛ => λ x , []
   | positiveₛ => λ x , []
-  | locₛ => λ x , []
+  | thin_ptrₛ => λ x , []
   | optionₛ 𝔄₀ => λ x , (match x with Some x0 => (@ξl 𝔄₀ x0) | None => [] end)
   | listₛ 𝔄₀ => λ x , List.concat (fmap (λ x0 , @ξl 𝔄₀ x0) x)
   | vecₛ 𝔄₀ n => λ x , List.concat (fmap (λ x0 , @ξl 𝔄₀ x0) (vec_to_list x))
@@ -671,7 +671,7 @@ Fixpoint ξl {𝔄} : ~~𝔄 → list proph_var :=
       match to_xsum (psum_map1 (λ _ x0, ξl x0) x) return (list proph_var) with
           xinj _ l => l
       end
-  | at_locₛ 𝔄₀ | uniq_dropₛ 𝔄₀ => λ x , (@ξl 𝔄₀ (snd x))
+  | at_thin_ptrₛ 𝔄₀ | uniq_dropₛ 𝔄₀ => λ x , (@ξl 𝔄₀ (snd x))
   | invₛ 𝔄₀  => λ x , []
   | local_invₛ 𝔄₀  => λ x , []
   | uniq_borₛ 𝔄₀  => λ x ,
@@ -748,7 +748,7 @@ Fixpoint syn_abstract {𝔄} : ~~𝔄 → abstracted_syn_type 𝔄 :=
   | unitₛ => λ x , x
   | Propₛ => λ x , x
   | positiveₛ => λ x , x
-  | locₛ => λ x , x
+  | thin_ptrₛ => λ x , x
   | optionₛ 𝔄₀ => λ x , (match x with Some x0 => Some (@syn_abstract 𝔄₀ x0) | None => None end)
   | listₛ 𝔄₀ => λ x , fmap (λ x0 , @syn_abstract 𝔄₀ x0) x
   | vecₛ 𝔄₀ n => λ x , vmap (λ x0 , @syn_abstract 𝔄₀ x0) x
@@ -756,7 +756,7 @@ Fixpoint syn_abstract {𝔄} : ~~𝔄 → abstracted_syn_type 𝔄 :=
   | sumₛ 𝔄₀ 𝔄₁ => λ x , match x with inl x0 => inl (@syn_abstract 𝔄₀ x0) | inr x1 => inr (@syn_abstract 𝔄₁ x1) end
   | xprodₛ 𝔄l => λ x , pmap (λ _ x0 , syn_abstract x0) x
   | xsumₛ 𝔄l => λ x , psum_map1 (λ _ x0, syn_abstract x0) x
-  | at_locₛ 𝔄₀ | uniq_dropₛ 𝔄₀ => λ x , (fst x, @syn_abstract 𝔄₀ (snd x))
+  | at_thin_ptrₛ 𝔄₀ | uniq_dropₛ 𝔄₀ => λ x , (fst x, @syn_abstract 𝔄₀ (snd x))
   | invₛ 𝔄₀  => λ x , (fst (fst x), snd (fst x), @syn_abstract 𝔄₀ (snd x))
   | local_invₛ 𝔄₀  => λ x , (fst x, @syn_abstract 𝔄₀ (snd x))
   | uniq_borₛ 𝔄₀  => λ x ,
@@ -788,15 +788,15 @@ Fixpoint syn_abstract {𝔄} : ~~𝔄 → abstracted_syn_type 𝔄 :=
 (** ** Boxes
 
 The projections of a box value [((l, bs), v)] ([boxₛ 𝔄]), for its value ([~~(boxₛ 𝔄)]) and
-for its prophetic value ([boxₛ 𝔄]): the location [bx_loc], the fancy bytes of the pointee
+for its prophetic value ([boxₛ 𝔄]): the location [bx_thin_ptr], the fancy bytes of the pointee
 [bx_fbs] and the pointee [bx_val]; [bx_lv] is the location and the pointee (a value of
-[at_locₛ 𝔄]), and [bx_of l bs v] is the box value [((l, bs), v)]. *)
-Definition bx_loc {A} (x: (loc * list fbyte) * A) : loc := x.1.1.
-Definition bx_fbs {A} (x: (loc * list fbyte) * A) : list fbyte := x.1.2.
-Definition bx_val {A} (x: (loc * list fbyte) * A) : A := x.2.
-Definition bx_lv {A} (x: (loc * list fbyte) * A) : loc * A := (x.1.1, x.2).
-Definition bx_of {A} (l: loc) (bs: list fbyte) (v: A) : (loc * list fbyte) * A := ((l, bs), v).
-Global Arguments bx_loc {_} _ /.
+[at_thin_ptrₛ 𝔄]), and [bx_of l bs v] is the box value [((l, bs), v)]. *)
+Definition bx_thin_ptr {A} (x: (thin_ptr * list fbyte) * A) : thin_ptr := x.1.1.
+Definition bx_fbs {A} (x: (thin_ptr * list fbyte) * A) : list fbyte := x.1.2.
+Definition bx_val {A} (x: (thin_ptr * list fbyte) * A) : A := x.2.
+Definition bx_lv {A} (x: (thin_ptr * list fbyte) * A) : thin_ptr * A := (x.1.1, x.2).
+Definition bx_of {A} (l: thin_ptr) (bs: list fbyte) (v: A) : (thin_ptr * list fbyte) * A := ((l, bs), v).
+Global Arguments bx_thin_ptr {_} _ /.
 Global Arguments bx_fbs {_} _ /.
 Global Arguments bx_val {_} _ /.
 Global Arguments bx_lv {_} _ /.
@@ -819,14 +819,14 @@ The MiniRust type [syn_mty 𝔄] (see [lang/minirust.v]) of a syntactic type, an
 MiniRust value [syn_val x] (if any) of [x : ~~𝔄]. They
 are determined by the syntactic type: every semantic type [ty : type 𝔄] has
 [ty_mty ty = syn_mty 𝔄] and [ty_val ty = syn_val] (see [typing/type.v]). A pointer is
-[MPtr] of its pointer type (MiniRust's [PtrType]): a shared reference ([at_locₛ 𝔄],
-[at_loc_pt]), a mutable reference ([uniq_borₛ 𝔄], [uniq_dropₛ 𝔄]) and a box ([boxₛ 𝔄]) have
+[MPtr] of its pointer type (MiniRust's [PtrType]): a shared reference ([at_thin_ptrₛ 𝔄],
+[at_thin_ptr_pt]), a mutable reference ([uniq_borₛ 𝔄], [uniq_dropₛ 𝔄]) and a box ([boxₛ 𝔄]) have
 the pointee information of [𝔄] ([syn_pointee]); the value and the representation of a
 pointer depend only on the metadata kind of its type ([decode_value_ptr]).
 
 Layouts (sizes are abstract):
-- [intₛ it] is [MInt it], [boolₛ] is [MBool], and the pointer-like types ([locₛ],
-  [at_locₛ], [uniq_dropₛ], [boxₛ], [uniq_borₛ], [exec_funₛ], [rptrₛ], [vt_ptrₛ]) are [MPtr];
+- [intₛ it] is [MInt it], [boolₛ] is [MBool], and the pointer-like types ([thin_ptrₛ],
+  [at_thin_ptrₛ], [uniq_dropₛ], [boxₛ], [uniq_borₛ], [exec_funₛ], [rptrₛ], [vt_ptrₛ]) are [MPtr];
 - a struct [structₛ L 𝔄l] is laid out by its explicit layout [L] ([struct_mty]);
 - an enum [enumₛ EL 𝔄l] is laid out by its explicit layout [EL] ([enum_mty]): the payload
   of each variant at its offset, its tagger, and the discriminator of [EL] (or of
@@ -920,15 +920,15 @@ Fixpoint syn_kind (𝔄 : syn_type) : meta_kind :=
     its contents ([pcell_key_fresh], [cell_key]): a sized cell an id whose length is the number
     of fields of its MiniRust type ([pcell_ty]), so that the id of a cell of an array [[T; n]]
     is that of a cell of a slice of length [n]. *)
-Definition pcell_key (g : positive) : nat * (loc * mty) :=
-  match decode (A:=positive * (nat * (loc * mty))) g with
+Definition pcell_key (g : positive) : nat * (thin_ptr * mty) :=
+  match decode (A:=positive * (nat * (thin_ptr * mty))) g with
   | Some (_, k) => k | None => (0%nat, ((1%positive, 0%Z), MBool)) end.
 Definition pcell_slice_len (g : positive) : nat := (pcell_key g).1.
-Definition pcell_vt (g : positive) : loc * mty := (pcell_key g).2.
+Definition pcell_vt (g : positive) : thin_ptr * mty := (pcell_key g).2.
 
 Lemma pcell_key_fresh (X : gset positive) k : ∃ g, g ∉ X ∧ pcell_key g = k.
 Proof.
-  set D : gset positive := set_map (λ g, match decode (A:=positive * (nat * (loc * mty))) g with
+  set D : gset positive := set_map (λ g, match decode (A:=positive * (nat * (thin_ptr * mty))) g with
     Some (a, _) => a | None => 1%positive end) X.
   exists (encode (fresh D, k)). split; [|by rewrite /pcell_key decode_encode].
   intros Hin. apply (is_fresh D), elem_of_map. eexists. split; [|exact Hin].
@@ -966,10 +966,10 @@ Fixpoint syn_pmeta {𝔄} : ~~𝔄 → ptr_meta :=
     ([design_docs/vtables.md], §11): the metadata of a trait object, of uninitialized memory
     or of a cell of the layout of a trait object, and those of the fields of a struct. The
     ownership of a value owns their vtables ([ty_gho_pers_vt], [typing/type.v]). *)
-Definition pm_vts (pm : ptr_meta) : list (loc * mty) := if pm is PMVt vt m then [(vt, m)] else [].
+Definition pm_vts (pm : ptr_meta) : list (thin_ptr * mty) := if pm is PMVt vt m then [(vt, m)] else [].
 
-Fixpoint syn_vts {𝔄} : ~~𝔄 → list (loc * mty) :=
-  match 𝔄 return ~~𝔄 → list (loc * mty) with
+Fixpoint syn_vts {𝔄} : ~~𝔄 → list (thin_ptr * mty) :=
+  match 𝔄 return ~~𝔄 → list (thin_ptr * mty) with
   | pcellₛ lm => λ g, pm_vts (pcell_pmeta (lm_kind (`lm)) g)
   | uninit_lmₛ lm => λ x, pm_vts (ulm_pmeta (lm_kind (`lm)) x)
   | dynₛ _ => λ x, [(x.1.1.1.1, x.1.1.1.2)]
@@ -984,7 +984,7 @@ Definition ptr_mty (k : meta_kind) : mty := MPtr (PTRaw k).
 
 (** The MiniRust value of a pointer (the MiniRust type of the concrete value of a trait object
     is not part of it). *)
-Definition ptr_value (l : loc) (pm : ptr_meta) : Value :=
+Definition ptr_value (l : thin_ptr) (pm : ptr_meta) : Value :=
   match pm with
   | PMThin => VPtr l
   | PMLen n => VWPtr l (VMLen (Z.of_nat n))
@@ -993,7 +993,7 @@ Definition ptr_value (l : loc) (pm : ptr_meta) : Value :=
 
 (** The MiniRust value of a pointer: its address is valid, and so is its length or its vtable
     pointer. *)
-Definition ptr_val (l : loc) (pm : ptr_meta) : option Value :=
+Definition ptr_val (l : thin_ptr) (pm : ptr_meta) : option Value :=
   if decide (ptr_valid l) then
     match pm with
     | PMThin => Some (VPtr l)
@@ -1080,10 +1080,10 @@ Fixpoint syn_freeze (𝔄: syn_type) : bool :=
 Definition syn_pointee (lm: layout_meta) (inh frz: bool) : pointee_info :=
   PointeeInfo (lm_pointee_ls lm) inh frz.
 
-(** The pointer type of [at_locₛ 𝔄] (MiniRust's [PtrType]): a function pointer
+(** The pointer type of [at_thin_ptrₛ 𝔄] (MiniRust's [PtrType]): a function pointer
     ([fn_ptr_ty], [typing/fn_ptr.v]), a raw pointer for a join handle ([typing/spawn.v]), and
     otherwise a shared reference with the pointee information [pi]. *)
-Definition at_loc_pt (𝔄: syn_type) (pi: pointee_info) : ptr_type :=
+Definition at_thin_ptr_pt (𝔄: syn_type) (pi: pointee_info) : ptr_type :=
   match 𝔄 with
   | exec_funₛ _ => PTFnPtr
   | join_handleₛ _ => PTRaw MKThin
@@ -1094,9 +1094,9 @@ Fixpoint syn_meta (𝔄: syn_type) : layout_meta :=
   match 𝔄 with
   | intₛ it => plain_meta (MInt it)
   | boolₛ => plain_meta MBool
-  | locₛ | exec_funₛ _ => plain_meta (ptr_mty MKThin)
-  | at_locₛ 𝔄 =>
-      plain_meta (MPtr (at_loc_pt 𝔄 (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄))))
+  | thin_ptrₛ | exec_funₛ _ => plain_meta (ptr_mty MKThin)
+  | at_thin_ptrₛ 𝔄 =>
+      plain_meta (MPtr (at_thin_ptr_pt 𝔄 (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄))))
   | uniq_borₛ 𝔄 | uniq_dropₛ 𝔄 =>
       plain_meta (MPtr (PTRef Mutable (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄))))
   | boxₛ 𝔄 => plain_meta (MPtr (PTBox (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄))))
@@ -1118,7 +1118,7 @@ Fixpoint syn_meta (𝔄: syn_type) : layout_meta :=
 
 Definition syn_mty (𝔄: syn_type) : mty := lm_mty (syn_meta 𝔄).
 
-(** The pointer type of a syntactic type [𝔄] of pointers (e.g. [at_locₛ 𝔅], [uniq_borₛ 𝔅],
+(** The pointer type of a syntactic type [𝔄] of pointers (e.g. [at_thin_ptrₛ 𝔅], [uniq_borₛ 𝔅],
     [boxₛ 𝔅]): the argument of [ConstructWideOp] that builds their wide pointers. *)
 Definition syn_ptr_type (𝔄: syn_type) : ptr_type :=
   match syn_mty 𝔄 with MPtr pt => pt | _ => PTRaw MKThin end.
@@ -1208,8 +1208,8 @@ Fixpoint syn_val {𝔄} : ~~𝔄 → option Value :=
   match 𝔄 return ~~𝔄 → option Value with
   | intₛ it => λ z, if decide (int_in_range it z) then Some (VInt z) else None
   | boolₛ => λ b, Some (VBool b)
-  | locₛ => λ l, if decide (ptr_valid l) then Some (VPtr l) else None
-  | at_locₛ _ | uniq_dropₛ _ => λ x, ptr_val x.1 (syn_pmeta x.2)
+  | thin_ptrₛ => λ l, if decide (ptr_valid l) then Some (VPtr l) else None
+  | at_thin_ptrₛ _ | uniq_dropₛ _ => λ x, ptr_val x.1 (syn_pmeta x.2)
   | vt_ptrₛ => λ x, ptr_val x.1 PMThin
   | boxₛ _ => λ x, ptr_val x.1.1 (syn_pmeta x.2)
   | uniq_borₛ _ => λ x, match x with (l, x0, _, _, _, _) => ptr_val l (syn_pmeta x0) end
@@ -1484,18 +1484,18 @@ Lemma pt_kind_pointee 𝔄 m b c : pt_kind (PTRef m (syn_pointee (syn_meta 𝔄)
 Proof. by rewrite /= ls_kind_pointee -syn_kind_meta. Qed.
 Lemma pt_kind_box_pointee 𝔄 b c : pt_kind (PTBox (syn_pointee (syn_meta 𝔄) b c)) = syn_kind 𝔄.
 Proof. by rewrite /= ls_kind_pointee -syn_kind_meta. Qed.
-Lemma pt_kind_at_loc 𝔄 b c : pt_kind (at_loc_pt 𝔄 (syn_pointee (syn_meta 𝔄) b c)) = syn_kind 𝔄.
+Lemma pt_kind_at_thin_ptr 𝔄 b c : pt_kind (at_thin_ptr_pt 𝔄 (syn_pointee (syn_meta 𝔄) b c)) = syn_kind 𝔄.
 Proof. destruct 𝔄; try done; apply pt_kind_pointee. Qed.
 
 (** The decoding of a pointer depends only on the metadata kind of its type. *)
 Lemma decode_value_ptr pt bs : decode_value (MPtr pt) bs = decode_value (ptr_mty (pt_kind pt)) bs.
 Proof. done. Qed.
-Lemma syn_decode_at_loc 𝔄 bs :
-  decode_value (syn_mty (at_locₛ 𝔄)) bs = decode_value (ptr_mty (syn_kind 𝔄)) bs.
+Lemma syn_decode_at_thin_ptr 𝔄 bs :
+  decode_value (syn_mty (at_thin_ptrₛ 𝔄)) bs = decode_value (ptr_mty (syn_kind 𝔄)) bs.
 Proof.
-  change (syn_mty (at_locₛ 𝔄))
-    with (MPtr (at_loc_pt 𝔄 (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄)))).
-  by rewrite decode_value_ptr pt_kind_at_loc.
+  change (syn_mty (at_thin_ptrₛ 𝔄))
+    with (MPtr (at_thin_ptr_pt 𝔄 (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄)))).
+  by rewrite decode_value_ptr pt_kind_at_thin_ptr.
 Qed.
 Lemma syn_decode_uniq_drop 𝔄 bs :
   decode_value (syn_mty (uniq_dropₛ 𝔄)) bs = decode_value (ptr_mty (syn_kind 𝔄)) bs.
@@ -1946,7 +1946,7 @@ Proof.
     try (clear FIX; intros; simplify_eq; by repeat constructor);
     try (clear FIX; case_decide; intros; simplify_eq; by constructor);
     try (clear FIX; apply ptr_val_wf;
-      first [apply pt_kind_at_loc|apply pt_kind_pointee|apply pt_kind_box_pointee]);
+      first [apply pt_kind_at_thin_ptr|apply pt_kind_pointee|apply pt_kind_box_pointee]);
     try (clear FIX; apply (ptr_val_wf (𝔄:=unitₛ) _ ()); done);
     try (clear FIX; rename select wf_ulm into lm; rewrite -(wf_ulm_uninit lm);
       destruct (proj1_sig lm); simpl; intros; simplify_eq; by repeat constructor).
@@ -2450,9 +2450,9 @@ Next Obligation.
   intros. simpl. rewrite (syn_type_morphism_ξl _ _ f). by rewrite (syn_type_morphism_ξl _ _ g).
 Qed.
 
-Program Definition at_loc_mapₛ {𝔄 𝔄'} (f : 𝔄 →ₛ 𝔄') : ((at_locₛ 𝔄) →ₛ (at_locₛ 𝔄')) := {|
-  syn_type_morphism_fn :=       λ (x : ~~ (at_locₛ 𝔄)), match x with (l, v) => (l, (~~!ₛ f) v) : (~~ (at_locₛ 𝔄')) end ;
-  syn_type_morphism_proph_fn := λ (x : (at_locₛ 𝔄)), match x with (l, v) => (l, (!ₛ f) v) : ((at_locₛ 𝔄')) end ;
+Program Definition at_thin_ptr_mapₛ {𝔄 𝔄'} (f : 𝔄 →ₛ 𝔄') : ((at_thin_ptrₛ 𝔄) →ₛ (at_thin_ptrₛ 𝔄')) := {|
+  syn_type_morphism_fn :=       λ (x : ~~ (at_thin_ptrₛ 𝔄)), match x with (l, v) => (l, (~~!ₛ f) v) : (~~ (at_thin_ptrₛ 𝔄')) end ;
+  syn_type_morphism_proph_fn := λ (x : (at_thin_ptrₛ 𝔄)), match x with (l, v) => (l, (!ₛ f) v) : ((at_thin_ptrₛ 𝔄')) end ;
 |}.
 Next Obligation.
   intros 𝔄 𝔄' f x π. simpl.
@@ -2477,7 +2477,7 @@ Program Definition tracked_mapₛ {𝔄 𝔄'} (f: 𝔄 →ₛ 𝔄') : (tracked
 Next Obligation. intros. simpl. by rewrite syn_type_morphism_commutes. Qed.
 Next Obligation. intros. simpl. by rewrite <- syn_type_morphism_ξl. Qed.
 
-Program Definition pair_with_locₛ {𝔄} (l: loc) : 𝔄 →ₛ (at_locₛ 𝔄) := {|
+Program Definition pair_with_thin_ptrₛ {𝔄} (l: thin_ptr) : 𝔄 →ₛ (at_thin_ptrₛ 𝔄) := {|
   syn_type_morphism_fn := (λ x, (l, x)) ;
   syn_type_morphism_proph_fn := (λ x, (l, x)) ;
 |}.
@@ -3385,10 +3385,10 @@ Proof.
   exact (Forall_lookup_1 _ _ _ _ Hfa (union_fields_lookup UL 𝔄l i)).
 Qed.
 
-Lemma loc_aligned_union_field UL 𝔄l (i: fin (length 𝔄l)) l :
-  loc_aligned l (syn_align (unionₛ UL 𝔄l)) →
-  loc_aligned (l +ₗ union_off UL 𝔄l i) (syn_align (𝔄l !!ₗ i)).
-Proof. intros. destruct (union_off_aligned UL 𝔄l i). by eapply loc_aligned_field. Qed.
+Lemma thin_ptr_aligned_union_field UL 𝔄l (i: fin (length 𝔄l)) l :
+  thin_ptr_aligned l (syn_align (unionₛ UL 𝔄l)) →
+  thin_ptr_aligned (l +ₗ union_off UL 𝔄l i) (syn_align (𝔄l !!ₗ i)).
+Proof. intros. destruct (union_off_aligned UL 𝔄l i). by eapply thin_ptr_aligned_field. Qed.
 
 Lemma decode_value_union UL 𝔄l bs :
   decode_value (syn_mty (unionₛ UL 𝔄l)) bs =

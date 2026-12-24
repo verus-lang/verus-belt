@@ -213,7 +213,7 @@ Section Ra.
   Next Obligation. done. Qed.
   Next Obligation. solve_gt_check_triv. Qed.
 
-  (* Definition ra_ty  : type (at_locₛ (positiveₛ* 𝔄)) := own_ptr 0 (ra_inner). *)
+  (* Definition ra_ty  : type (at_thin_ptrₛ (positiveₛ* 𝔄)) := own_ptr 0 (ra_inner). *)
 
   Global Instance ra_send : Send ra_ty.
   Proof. done. Qed.
@@ -448,7 +448,7 @@ Section RA_bytes.
     tctx_elt_interp tid (MLitV (VPtr l) ◁ᵥ &shr{κ} raty) (l, (γ, x)).
   Proof.
     iIntros (?) "⧖ #G". rewrite tctx_val_val. iExists (S d). iFrame "⧖".
-    iSplit; [iPureIntro; by eapply syn_val_at_loc_valid|].
+    iSplit; [iPureIntro; by eapply syn_val_at_thin_ptr_valid|].
     rewrite /= /by_succ. iSplit; [iPureIntro; done|].
     iSplit; [iApply (vptr_ok_zst raty); [by rewrite /ty_align -ty_mty_eq|done]|].
     iSplit; [iApply shr_ty_own_zst; [by eapply ptr_valid_range_valid|by rewrite /ty_bsize -ty_mty_eq|by rewrite /ty_align -ty_mty_eq|done]|].

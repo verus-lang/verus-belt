@@ -44,19 +44,19 @@ Context `{!lrustGS Σ, !spawnG Σ} (N : namespace) (m : mty).
 
 Definition flag_bytes (b : bool) : list abyte := encode_value MBool (VBool b).
 
-Definition spawn_inv (γf γj : gname) (c : loc) (Ψ : val → iProp Σ) : iProp Σ :=
+Definition spawn_inv (γf γj : gname) (c : thin_ptr) (Ψ : val → iProp Σ) : iProp Σ :=
   (own γf (Excl ()) ∗ own γj (Excl ()) ∨
    ∃ b, c ↦b flag_bytes b ∗
         if b then ∃ v, ⌜val_wf m v⌝ ∗ (c +ₗ mty_align m) ↦b encode_value m v ∗ Ψ (MLitV v) ∗
           own γf (Excl ()) else True)%I.
 
-Definition finish_handle (c : loc) (Ψ : val → iProp Σ) : iProp Σ :=
+Definition finish_handle (c : thin_ptr) (Ψ : val → iProp Σ) : iProp Σ :=
   (∃ γf γj bs, own γf (Excl ()) ∗ (c +ₗ mty_align m) ↦b bs ∗ ⌜length bs = mty_size m⌝ ∗
-    ⌜loc_aligned c (mty_align m)⌝ ∗ inv N (spawn_inv γf γj c Ψ))%I.
+    ⌜thin_ptr_aligned c (mty_align m)⌝ ∗ inv N (spawn_inv γf γj c Ψ))%I.
 
-Definition join_handle (c : loc) (Ψ : val → iProp Σ) : iProp Σ :=
+Definition join_handle (c : thin_ptr) (Ψ : val → iProp Σ) : iProp Σ :=
   (∃ γf γj Ψ', own γj (Excl ()) ∗ † c … (mty_align m + mty_size m) ∗ alloc_align c (mty_align m) ∗
-   (c +ₗ 1) ↦b replicate (mty_align m - 1) Uninit ∗ ⌜loc_aligned c (mty_align m)⌝ ∗
+   (c +ₗ 1) ↦b replicate (mty_align m - 1) Uninit ∗ ⌜thin_ptr_aligned c (mty_align m)⌝ ∗
    ⌜ptr_valid c⌝ ∗ inv N (spawn_inv γf γj c Ψ') ∗ □ (∀ v, Ψ' v -∗ Ψ v))%I.
 
 Lemma join_handle_valid c Ψ : join_handle c Ψ -∗ ⌜ptr_valid c⌝.
@@ -100,7 +100,7 @@ Proof.
   rewrite heap_mapsto_bytes_app length_replicate.
   iDestruct "Hl" as "[[Hc Hp] Hd]".
   wp_bind (Store _ _ _ _).
-  iApply (wp_store_na with "Hc"); [done|apply loc_aligned_1|constructor|done|].
+  iApply (wp_store_na with "Hc"); [done|apply thin_ptr_aligned_1|constructor|done|].
   iNext. iIntros "Hc". wp_seq.
   iMod (inv_alloc N _ (spawn_inv γf γj l Ψ) with "[Hc]") as "#?".
   { iNext. iRight. iExists false. auto. }
@@ -120,13 +120,13 @@ Proof using HN.
   wp_lam. wp_op.
   wp_bind (Store _ _ _ _).
   iApply (wp_store_na with "Hd"); [set_solver| |done|done|].
-  { apply loc_aligned_shift; [done|apply Z.divide_refl]. }
+  { apply thin_ptr_aligned_shift; [done|apply Z.divide_refl]. }
   iNext. iIntros "Hd". wp_seq.
   wp_bind (Store _ _ _ _). iInv N as "[[>Hf' _]|Hinv]" "Hclose".
   { iExFalso. iCombine "Hf" "Hf'" as "Hf". iDestruct (own_valid with "Hf") as "%".
     auto. }
   iDestruct "Hinv" as (b) "[>Hc _]".
-  iApply (wp_store_sc with "Hc"); [set_solver|apply loc_aligned_1|constructor|by rewrite flag_bytes_length|].
+  iApply (wp_store_sc with "Hc"); [set_solver|apply thin_ptr_aligned_1|constructor|by rewrite flag_bytes_length|].
   iNext. iIntros "Hc".
   iMod ("Hclose" with "[-HΦ]").
   - iNext. iRight. iExists true. by iFrame.
@@ -143,7 +143,7 @@ Proof using HN.
   { iExFalso. iCombine "Hj" "Hj'" as "Hj". iDestruct (own_valid with "Hj") as "%".
     auto. }
   iDestruct "Hinv" as (b) "[>Hc Ho]".
-  iApply (wp_load_sc with "Hc"); [apply loc_aligned_1|apply flag_bytes_decode|solve_check_value_triv|].
+  iApply (wp_load_sc with "Hc"); [apply thin_ptr_aligned_1|apply flag_bytes_decode|solve_check_value_triv|].
   iIntros "!> Hc".
   destruct b; last first.
   { iMod ("Hclose" with "[Hc]").
@@ -156,7 +156,7 @@ Proof using HN.
   wp_bind (Load _ _ _).
   iApply (wp_load_na with "Hd");
     [|by rewrite decode_value_erase; apply decode_encode_value|solve_check_value_triv|].
-  { rewrite mty_align_erase. apply loc_aligned_shift; [done|apply Z.divide_refl]. }
+  { rewrite mty_align_erase. apply thin_ptr_aligned_shift; [done|apply Z.divide_refl]. }
   iIntros "!> Hd". wp_let.
   have Ha := mty_align_pos m Hm.
   iAssert (c ↦b ((flag_bytes true ++ replicate (mty_align m - 1) Uninit) ++ encode_value m v))%I

@@ -53,7 +53,7 @@ Section place_root.
   (** * Sharing the whole pointee *)
 
   (** The ownership of [&shr{α} ty] at a pointee of any type. *)
-  Lemma shr_bor_own_vintro {𝔄} α (ty: type 𝔄) (l: loc) x d g D tid :
+  Lemma shr_bor_own_vintro {𝔄} α (ty: type 𝔄) (l: thin_ptr) x d g D tid :
     d ≤ D → g ≤ S D → ty_vvalid ty l x → vptr_ok l x -∗
     vbytes_shr α (S D + 1) ty l x -∗
     ty.(ty_shr) α x d g tid -∗ (&shr{α} ty).(ty_gho_own) (l, x) (S D) (S D) tid.

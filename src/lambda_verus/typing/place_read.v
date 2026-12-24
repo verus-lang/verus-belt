@@ -186,7 +186,7 @@ Section pctx_read.
   Lemma pctx_read_split {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
     pctx_read K →
     (pctx_no_shr K ∧ pctx_swf K ∧ pctx_tpmok K) ∨
-    (∃ 𝔅' κ (K1: pctx (at_locₛ 𝔅') 𝔄) (K2: pctx 𝔅 𝔅'),
+    (∃ 𝔅' κ (K1: pctx (at_thin_ptrₛ 𝔅') 𝔄) (K2: pctx 𝔅 𝔅'),
       K = pctx_app K1 (PShr κ K2) ∧ pctx_no_shr K1 ∧ pctx_swf K1 ∧ pctx_tpmok K1) ∨
     (∃ 𝔅' κ (K1: pctx (uniq_borₛ 𝔅') 𝔄) (K2: pctx 𝔅 𝔅'),
       K = pctx_app K1 (PResUniq κ K2) ∧ pctx_owned K1 ∧ pctx_swf K1 ∧ pctx_tpmok K1 ∧
@@ -266,7 +266,7 @@ Section pctx_read.
     pctx_rleaf K2 lt ty κs ∨ (ty = lty_fold lt ∧ κs = static).
   Proof. induction K1 in K2 |- *; simpl; naive_solver. Qed.
 
-  Lemma pctx_rleaf_app_shr {ℭ 𝔅 𝔄} (K1: pctx (at_locₛ 𝔅) 𝔄) κ (K2: pctx ℭ 𝔅) lt ty κs :
+  Lemma pctx_rleaf_app_shr {ℭ 𝔅 𝔄} (K1: pctx (at_thin_ptrₛ 𝔅) 𝔄) κ (K2: pctx ℭ 𝔅) lt ty κs :
     pctx_rleaf (pctx_app K1 (PShr κ K2)) lt ty κs → ty = lty_fold lt ∧ κs = static.
   Proof. by intros [[? ?]|?]%pctx_rleaf_app. Qed.
 
@@ -276,7 +276,7 @@ Section pctx_read.
 
   (** The lifetimes of a path through a shared reference: those above it, and those of the
       view ([pctx_lft' K2 κ], with no opened node in the view, [pctx_no_opened_shr_of_wf]). *)
-  Lemma pctx_lft_app_shr {ℭ 𝔅 𝔄} (K1: pctx (at_locₛ 𝔅) 𝔄) κ (K2: pctx ℭ 𝔅) :
+  Lemma pctx_lft_app_shr {ℭ 𝔅 𝔄} (K1: pctx (at_thin_ptrₛ 𝔅) 𝔄) κ (K2: pctx ℭ 𝔅) :
     pctx_no_opened K2 →
     ⊢ pctx_lft (pctx_app K1 (PShr κ K2)) ⊑ pctx_lft K1 ⊓ pctx_lft' K2 κ.
   Proof.
@@ -313,7 +313,7 @@ Section pctx_read.
     destruct K1; try done; simpl; by rewrite ?pctx_rfn_app ?H.
   Qed.
 
-  Lemma pctx_vrfn_app_shr {ℭ 𝔅 𝔄} (K1: pctx (at_locₛ 𝔅) 𝔄) `{!PctxVRoot K1} κ (K2: pctx ℭ 𝔅)
+  Lemma pctx_vrfn_app_shr {ℭ 𝔅 𝔄} (K1: pctx (at_thin_ptrₛ 𝔅) 𝔄) `{!PctxVRoot K1} κ (K2: pctx ℭ 𝔅)
       x ζm r :
     pctx_vrfn (pctx_app K1 (PShr κ K2)) x ζm r =
       pctx_vrfn K1 x ζm (inl (PlaceIn (pctx_get K1 x))).
@@ -396,8 +396,8 @@ Section crleaf.
       element type [ty] of which its folded type is the slice, the guards of the bytes of the
       elements (the bytes of [tπ], element by element) and a guard of their ghost ownership. *)
   Definition slice_rgrd {𝔄} (G: iProp Σ) (k k': nat)
-      : type 𝔄 → ~~𝔄 → proph btree → nat → nat → thread_id → loc → iProp Σ :=
-    match 𝔄 as 𝔄' return type 𝔄' → ~~𝔄' → proph btree → nat → nat → thread_id → loc → iProp Σ with
+      : type 𝔄 → ~~𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ :=
+    match 𝔄 as 𝔄' return type 𝔄' → ~~𝔄' → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ with
     | sliceₛ 𝔅 => λ T ys tπ d g tid l, (∀ ty: type 𝔅, ⌜T = slice_ty ty⌝ -∗ ⌜Copy ty⌝ -∗
         (∃ fbss, ⌜bt_bytes (tπ inhabitant) = concat fbss ∧
             Forall (λ fb, length fb = syn_bsize 𝔅) fbss⌝ ∗
@@ -737,7 +737,7 @@ Section crleaf.
           { rewrite -(Hsl j Hlj) lookup_list_slice decide_True; [|lia].
             by rewrite (_: (union_off UL 𝔄l j + (k - union_off UL 𝔄l j) = k)%nat); [|lia]. }
           iDestruct (big_sepL_lookup_acc with "Bs") as "[B Bs]"; [exact Hk'|].
-          rewrite shift_loc_assoc_nat (_: (union_off UL 𝔄l j + (k - union_off UL 𝔄l j) = k)%nat); [|lia].
+          rewrite shift_thin_ptr_assoc_nat (_: (union_off UL 𝔄l j + (k - union_off UL 𝔄l j) = k)%nat); [|lia].
           iFrame "B". iIntros "B". iFrame "Bg". by iApply "Bs".
         - have Hk1 : (k + 1 ≤ length fbs)%nat.
           { apply lookup_lt_Some in Hk. rewrite HlFB -Hlen in Hk. lia. }
@@ -747,11 +747,11 @@ Section crleaf.
           destruct (Htp inhabitant) as (_ & _ & Hfk).
           have Hfb : fbs !! k = Some fb by rewrite -(Hfk k (ufirst_None _ _ _ _ Ej)).
           rewrite /list_slice (drop_S _ _ _ Hfb) /= take_0 /gfbytes big_sepL_singleton
-            ?shift_loc_0 ?Nat.add_0_r.
+            ?shift_thin_ptr_0 ?Nat.add_0_r.
           iApply (lguards_weaken_later with "G1"). lia. }
       iDestruct (guards_big_sepL_mfp _ _ _ (λ k fb, gfb (l +ₗ k) fb) (λ k _ k', k' = l +ₗ k)
         with "GB") as "GB'"; [intros; apply mfp_gfb|..].
-      { intros i j _ _ k Hij _ _ -> Heq. apply shift_loc_inj in Heq. lia. }
+      { intros i j _ _ k Hij _ _ -> Heq. apply shift_thin_ptr_inj in Heq. lia. }
       (* The guard of the move rights of the cells of the fields. *)
       pose (Ψg := (λ j: fin (length 𝔄l), match ys -!! j with
         | Some z => bytes_frz_g (Tl +!! j) (l +ₗ union_off UL 𝔄l j) z (bt_bytes (tπs j inhabitant))
@@ -936,11 +936,11 @@ Section crleaf.
         iAssert ([∗ list] k ↦ x; fb ∈ drop (px_len px (length ys)) ys; fbss2, bytes_xgrd G2 (↑NllftG) (g+1) ty
           (l +ₗ ((length (take (px_len px (length ys)) ys) + k) * syn_bsize 𝔄)%nat) x fb)%I as "B2'".
         { iApply (big_sepL2_impl with "B2"). iIntros "!>" (k x fb _ _) "B".
-          rewrite Ht shift_loc_assoc_nat Nat.mul_add_distr_r. done. }
+          rewrite Ht shift_thin_ptr_assoc_nat Nat.mul_add_distr_r. done. }
         iDestruct (big_sepL2_app with "B1 B2'") as "B". iEval (rewrite take_drop) in "B". iExact "B".
       + iApply (guards_and_point with "H1 H2"); [apply point_prop_of_pers; apply _|].
         iIntros "H". iDestruct "H" as "[#A #B]". rewrite /=.
-        iApply (big_sepL_take_drop_stride (λ x (_: loc), ty_gho_own ty x d g tid) ys (px_len px (length ys)) 0 l);
+        iApply (big_sepL_take_drop_stride (λ x (_: thin_ptr), ty_gho_own ty x d g tid) ys (px_len px (length ys)) 0 l);
           [done|]. iFrame "A B".
     - (* No union fields. *)
       constructor.
@@ -1046,7 +1046,7 @@ Section cpd_acc.
       ⌜v = MLitV (ptr_value (pctx_vrloc K (lty_size lt) x) (pctx_vrmeta K x))⌝ ∗
       ⌜dh + pctx_dlev K ≤ D ∧ gh ≤ D ∧ pctx_in K x⌝ ∗
       ⌜pctx_uend K = None ∨
-        loc_aligned (pctx_vloc K (lty_size lt) x) (syn_align 𝔅) ∧ pm_valid (prfn_pmeta r)⌝ ∗
+        thin_ptr_aligned (pctx_vloc K (lty_size lt) x) (syn_align 𝔅) ∧ pm_valid (prfn_pmeta r)⌝ ∗
       hole_bk false (pctx_cfat K) bkh ∗
       ltype_obownb bkh false false (pctx_cfat K) (pctx_hinv K false) lt (pctx_cmode K x) (lty_pat lt) r tπh dh gh tid
         (pctx_vloc K (lty_size lt) x) ∗
@@ -1178,7 +1178,7 @@ Section read_acc.
   Definition vplace_rcont {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt: lty 𝔅) (ty: type 𝔅) (x: ~~𝔄)
       (ζm: blk_map) (D: nat) (tid: thread_id) (v: val) (E: coPset) (G: iProp Σ)
       (Φ: val → iProp Σ) : iProp Σ :=
-    ∀ (l: loc) (G2: iProp Σ) dd dh gh,
+    ∀ (l: thin_ptr) (G2: iProp Σ) dd dh gh,
       ⌜is_Some (ty.(ty_val) (pctx_get K x)) ∧ dh ≤ D ∧ gh ≤ D⌝ -∗
       bytes_grd G2 (↑naN) dd ty l (pctx_get K x) -∗ G2 -∗ £(2 * dd) -∗
       ty.(ty_gho_own) (pctx_get K x) dh gh tid -∗
@@ -1387,7 +1387,7 @@ Section read_acc.
   (** Below a shared reference at the hole of [K1] (below a root owned pointer or unique
       borrow): phase 1 accesses the shared reference ([wp_pshr_open]), phase 2 pushes the
       shared view of its referent through [K2]; the leaf is shared. *)
-  Lemma wp_vplace_racc_pshr {ℭ 𝔅 𝔄} E (K1: pctx (at_locₛ 𝔅) 𝔄) `{!PctxNoShr K1}
+  Lemma wp_vplace_racc_pshr {ℭ 𝔅 𝔄} E (K1: pctx (at_thin_ptrₛ 𝔅) 𝔄) `{!PctxNoShr K1}
       `{!PctxVRoot K1} κ (K2: pctx ℭ 𝔅) (lt: lty ℭ) (ty: type ℭ) κs
       `{!Copy ty} x ζm D tid p v (G: iProp Σ) Φ :
     let K := pctx_app K1 (PShr κ K2) in
@@ -1451,14 +1451,14 @@ Section read_acc.
   Definition view_cred (M: nat) : nat := 6 * M * M + 14 * M + 6.
 
   Lemma wp_view_racc {ℭ 𝔅} E (K: pctx ℭ 𝔅) `{!pctx_read K} `{!PctxSized K} κ (lt: lty ℭ) (ty: type ℭ) κs
-      `{!Copy ty} m z ζm q d g tid (l: loc) M (G R: iProp Σ) (r: place_expr) (Φ: val → iProp Σ) :
+      `{!Copy ty} m z ζm q d g tid (l: thin_ptr) M (G R: iProp Σ) (r: place_expr) (Φ: val → iProp Σ) :
     ↑NllftG ⊆ E → pe_nonval r → pctx_mok K false → Timeless G → pctx_rleaf K lt ty κs → d ≤ M → g ≤ M →
     ptr_valid_range l (syn_vbsize z) →
     let V := lty_view (pctx_plug K lt) κ m (pctx_pat K (lty_pat lt))
       (pctx_rfn K z ζm q (lty_rfn lt (pctx_get K z) ζm (pctx_path K q))) d g tid l in
     (G &&{↑NllftG}&&> @[pctx_lft' K κ ⊓ κs]) -∗ G -∗ £(view_cred M) -∗ V -∗
     pe_wp false E r (λ l0 _, ⌜l0 = l⌝ ∗ R) -∗
-    (∀ (l': loc) dd dh gh, ⌜is_Some (ty.(ty_val) (pctx_get K z)) ∧ dh ≤ M ∧ gh ≤ M⌝ -∗
+    (∀ (l': thin_ptr) dd dh gh, ⌜is_Some (ty.(ty_val) (pctx_get K z)) ∧ dh ≤ M ∧ gh ≤ M⌝ -∗
       bytes_grd G (↑naN) dd ty l' (pctx_get K z) -∗ £(2 * dd) -∗
       ty.(ty_gho_own) (pctx_get K z) dh gh tid -∗ R -∗ G -∗ V -∗ Φ #l') -∗
     WP pe_addr (pctx_place K r) @ E {{ Φ }}.
@@ -1481,8 +1481,8 @@ Section read_acc.
         as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|apply prfn_pmeta_syn_sized, sized|..].
       set rh := lty_rfn lt (pctx_get K z) ζm (pctx_path K q).
       iAssert (lty_view lt (pctx_slft K κ) (pctx_hmode K m) (lty_pat lt) rh dh gh tid
-          (pctx_loc K (lty_size lt) z l) ∗
-        □ shr_view (pctx_slft K κ ⊓ κs) ty (pctx_get K z) dh gh tid (pctx_loc K (lty_size lt) z l))%I
+          (pctx_thin_ptr K (lty_size lt) z l) ∗
+        □ shr_view (pctx_slft K κ ⊓ κs) ty (pctx_get K z) dh gh tid (pctx_thin_ptr K (lty_size lt) z l))%I
         with "[Vh]" as "[Vh #Vs]".
       { destruct (lty_compb lt) eqn:Hc.
         - destruct (lty_rleaf_comp_inv _ _ _ Hl' _ Hc) as (-> & -> & Hcr).
@@ -1520,7 +1520,7 @@ Section read_acc.
       { iApply (guards_transitive with "Gs1"). rewrite (pctx_lft'_slft_noshr K1) //.
         iApply llftl_incl_trans; [by iApply pctx_lft'_incl|]. iApply llftl_intersect_incl_l. }
       set y := pctx_get K1 z. set κh := pctx_slft K1 κ.
-      set lh := pctx_loc K1 (lty_size (ShrLty (pctx_plug K2 lt) κ')) z l.
+      set lh := pctx_thin_ptr K1 (lty_size (ShrLty (pctx_plug K2 lt) κ')) z l.
       iDestruct "Vh" as "[Vl %Hvin]". iEval (rewrite /= /view_leaf) in "Vl".
       iDestruct "Vl" as (? ->) "#(Gb & Shr)".
       simpl in Hvin. have Hvin0 := Hvin. apply lty_vin_plug in Hvin as (Hvin2 & _ & Hfe).
@@ -1618,7 +1618,7 @@ Section read_acc.
       as "[Rest [_ #Wf]]".
     set y := pctx_get K1 x₀.
     set q0 := pctx_path K1 [].
-    set lK := pctx_loc K1 (lty_size lt1) x₀ l.
+    set lK := pctx_thin_ptr K1 (lty_size lt1) x₀ l.
     destruct y as [[[[[ly z] ξi] d0] g0] idx0] eqn:Hy.
     rewrite /= /res_bnodeb /=. iDestruct "H" as "(Pt & %Hvn & #Vpn & N)".
     iEval (rewrite prfn_pmeta_sized; [|exact sized]) in "Pt".
@@ -1946,8 +1946,8 @@ Section read.
       with "LFT [] H2 £c Gho") as "Chk"; [solve_ndisj|done| |].
     { iIntros (_). iApply (guards_transitive with "Ghalf Alvty"). }
     iApply (wp_load_na_guarded_gen_chk _ _ _ w G2
-      (l ↦b bs ∗ ⌜ty_bytes ty (pctx_get K x₀) bs ∧ loc_aligned l (ty_align ty)⌝)
-      (λ bs, ty_bytes ty (pctx_get K x₀) bs ∧ loc_aligned l (ty_align ty)) dd _
+      (l ↦b bs ∗ ⌜ty_bytes ty (pctx_get K x₀) bs ∧ thin_ptr_aligned l (ty_align ty)⌝)
+      (λ bs, ty_bytes ty (pctx_get K x₀) bs ∧ thin_ptr_aligned l (ty_align ty)) dd _
       with "[$G2 $£ $Chk]");
       [solve_ndisj|by intros ? [_ ?]|intros ? [??]; by eapply ty_bytes_decode| |].
     { iFrame "Guard'". iIntros "!> [Hbs %Hb]". iExists bs. iFrame "Hbs". iSplit; [done|].
@@ -2028,8 +2028,8 @@ Section read.
       (fractional.half γh) w with "LFT [] H2 £c Gho") as "Chk"; [solve_ndisj|done| |].
     { iIntros (_). iApply (guards_transitive with "Ghalf Alvty"). }
     iApply (wp_load_na_guarded_gen_chk _ _ _ w G2
-      (l ↦b bs ∗ ⌜ty_bytes ty (pctx_get (PShr κ K2) x₀) bs ∧ loc_aligned l (ty_align ty)⌝)
-      (λ bs, ty_bytes ty (pctx_get (PShr κ K2) x₀) bs ∧ loc_aligned l (ty_align ty)) dd _
+      (l ↦b bs ∗ ⌜ty_bytes ty (pctx_get (PShr κ K2) x₀) bs ∧ thin_ptr_aligned l (ty_align ty)⌝)
+      (λ bs, ty_bytes ty (pctx_get (PShr κ K2) x₀) bs ∧ thin_ptr_aligned l (ty_align ty)) dd _
       with "[$G2 $£ $Chk]");
       [solve_ndisj|by intros ? [_ ?]|intros ? [??]; by eapply ty_bytes_decode| |].
     { iFrame "Guard'". iIntros "!> [Hbs %Hb]". iExists bs. iFrame "Hbs". iSplit; [done|].

@@ -723,11 +723,11 @@ Section union_subtype_example.
   Context `{!typeG Σ}.
 
   Notation u32t := (int_ty u32).
-  Local Definition Rl : syn_typel := [at_locₛ (intₛ u32); intₛ u32].
+  Local Definition Rl : syn_typel := [at_thin_ptrₛ (intₛ u32); intₛ u32].
   Local Definition RL := c_union_layout (syn_mty <$> Rl).
   Local Definition Rt κ := union_ty RL +[&shr{κ} u32t; u32t]%T.
   (** The field maps: the reference field is mapped as a pointer, the integer is unchanged. *)
-  Local Definition Rf : plist2 (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) Rl Rl := at_loc_mapₛ idₛ -:: idₛ -:: -[].
+  Local Definition Rf : plist2 (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) Rl Rl := at_thin_ptr_mapₛ idₛ -:: idₛ -:: -[].
 
   (** [R<'α> <: R<'β>]: the reference field by [shr_ty_subtype], the integer field by
       reflexivity; the MiniRust types of the fields agree by computation. *)
@@ -752,10 +752,10 @@ Section union_subtype_example.
   (** With a cell field: [union CR<'a> { c: PCell<i32>, r: &'a u8 }], [CR<'α> <: CR<'β>]. The
       cell field is mapped by the identity. *)
   Local Definition cellₛ := pcellₛ (syn_wlm (intₛ i32)).
-  Local Definition CRl : syn_typel := [cellₛ; at_locₛ (intₛ u8)].
+  Local Definition CRl : syn_typel := [cellₛ; at_thin_ptrₛ (intₛ u8)].
   Local Definition CRL := c_union_layout (syn_mty <$> CRl).
   Local Definition CRt κ := union_ty CRL +[pcell_ty (syn_wlm (intₛ i32)); &shr{κ} (int_ty u8)]%T.
-  Local Definition CRf : plist2 (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) CRl CRl := idₛ -:: at_loc_mapₛ idₛ -:: -[].
+  Local Definition CRf : plist2 (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) CRl CRl := idₛ -:: at_thin_ptr_mapₛ idₛ -:: -[].
 
   Lemma union_cell_shr_subtype E L α β :
     lctx_lft_incl E L β α →

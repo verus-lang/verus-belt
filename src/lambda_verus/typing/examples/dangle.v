@@ -90,7 +90,7 @@ Section dangle_examples.
       pointer to a drop function with the implied bounds ([tctx_fn_ptr_subtype] at
       [drop_fn_ty_live]). *)
   Definition ret_fn_ptr
-    : predl_trans' [at_locₛ (exec_funₛ unitₛ)] (at_locₛ (exec_funₛ unitₛ)) :=
+    : predl_trans' [at_thin_ptrₛ (exec_funₛ unitₛ)] (at_thin_ptrₛ (exec_funₛ unitₛ)) :=
     λ post '-[r], post r.
 
   Definition drop_box_ref_ptr (α: lft) : expr := (

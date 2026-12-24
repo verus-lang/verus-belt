@@ -228,12 +228,12 @@ Section tstruct_split.
   Proof. induction tyl as [|??? tyl IH]; [done|]. by rewrite /tyl_lfts /= -app_assoc -/(tyl_lfts _) IH. Qed.
 
   Lemma tstruct_tail_aligned L 𝔄l 𝔅 n l :
-    loc_aligned l (syn_align (structₛ (tail_sized_layout (tstruct_lay L 𝔄l) (syn_mty (arrayₛ n 𝔅)))
+    thin_ptr_aligned l (syn_align (structₛ (tail_sized_layout (tstruct_lay L 𝔄l) (syn_mty (arrayₛ n 𝔅)))
       (𝔄l ++ [arrayₛ n 𝔅]))) →
-    loc_aligned (l +ₗ tstruct_toff L 𝔄l (syn_align 𝔅)) (syn_align 𝔅).
+    thin_ptr_aligned (l +ₗ tstruct_toff L 𝔄l (syn_align 𝔅)) (syn_align 𝔅).
   Proof.
     intros Hal.
-    have := loc_aligned_struct_field _ (𝔄l ++ [arrayₛ n 𝔅]) (length 𝔄l) (arrayₛ n 𝔅) l
+    have := thin_ptr_aligned_struct_field _ (𝔄l ++ [arrayₛ n 𝔅]) (length 𝔄l) (arrayₛ n 𝔅) l
       ltac:(by rewrite list_lookup_middle) Hal.
     rewrite /struct_off struct_offs_tail_sized lookup_app_r length_tstruct_offs ?Nat.sub_diag //=.
     by rewrite syn_align_array.

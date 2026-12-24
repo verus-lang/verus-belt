@@ -20,14 +20,14 @@ Class typePreG Σ := PreTypeG {
   #[global] type_preG_agree_pairΣ :: inG Σ (dfrac_agreeR (leibnizO nat));
   #[global] type_preG_lstate_ghost_varG :: ghost_varG Σ ltype_state;
   #[global] type_preG_gcellsGpreS :: gcellsGpreS Σ;
-  #[global] type_preG_vcounting_logicG :: vcounting_logicG loc fbyte Σ
+  #[global] type_preG_vcounting_logicG :: vcounting_logicG thin_ptr fbyte Σ
 }.
 
 Definition typeΣ : gFunctors :=
   #[lrustΣ; llft_logicΣ; lcntΣ; cancellable_na_invariants.na_invΣ;
     GFunctor (constRF fracR); uniqΣ; prophΣ; frac_logicΣ; ecInv_logicΣ;
     GFunctor ((dfrac_agreeR (leibnizO (nat)))); ghost_varΣ ltype_state; gcellsΣ;
-    vcounting_logicΣ loc fbyte].
+    vcounting_logicΣ thin_ptr fbyte].
 Global Instance subG_typePreG {Σ} : subG typeΣ Σ → typePreG Σ.
 Proof. solve_inG. Qed.
 

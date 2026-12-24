@@ -22,7 +22,7 @@ or with a raw pointer and its permission), sizes and alignments, and transmutes.
 ones ([design_docs/pointer-addresses.md]) use pointers without provenance and the comparisons
 of pointers by address: [int_ptr] transmutes an integer to a pointer without provenance
 ([type_transmute_int_ptr_instr]), compares it with a literal pointer without provenance
-([type_ptr_without_prov_instr], [type_ptr_eq_instr]) and gets its address back
+([type_ptr_without_provenance_instr], [type_ptr_eq_instr]) and gets its address back
 ([type_expose_instr]); [wptr_eq] compares two wide raw pointers ([type_wptr_eq_instr]). *)
 
 Section minirust_ops_examples.
@@ -429,7 +429,7 @@ Section minirust_ops_examples.
       iIntros (d). simpl_subst.
       ty_jump_ret with (apply resolve_tctx_just).
     }
-    intros post [[[l bs] x] []] mask π. rewrite /trans_upper /trans_tail /ret1 /loc_in_range /=.
+    intros post [[[l bs] x] []] mask π. rewrite /trans_upper /trans_tail /ret1 /thin_ptr_in_range /=.
     intros Hpost. split; [lia|]. split; [lia|].
     replace (l.2 + 4 - (l.2 + 0)) with 4 by lia.
     split_and!; [done|lia|lia|done|lia|lia| |intros; lia|done].
@@ -474,7 +474,7 @@ Section minirust_ops_examples.
       iIntros (d). simpl_subst.
       ty_jump_ret with (apply resolve_tctx_just).
     }
-    intros post [[[l bs] x] []] mask π. rewrite /trans_upper /trans_tail /ret1 /loc_in_range /=.
+    intros post [[[l bs] x] []] mask π. rewrite /trans_upper /trans_tail /ret1 /thin_ptr_in_range /=.
     intros Hpost. replace (l.2 + 4 - l.2) with 4 by lia.
     split_and!; [done|lia|lia|done|lia|lia|done|lia|lia|done|lia|lia| |done|done].
     apply int_in_range_small; [apply PTR_SIZE_pos|lia].
@@ -614,7 +614,7 @@ Section minirust_ops_examples.
       iIntros (p). simpl_subst.
       tyapply typed_body_tctx_incl. { apply (copy_val_tctx_incl ptr_ty). }
       tyapply type_let.
-      { apply (type_ptr_without_prov_instr 8).
+      { apply (type_ptr_without_provenance_instr 8).
         have := int_in_range_small usize 8 PTR_SIZE_pos ltac:(lia).
         rewrite /ptr_valid /ptr_valid_range /int_in_range /=. lia. }
       { solve_typing. } { reflexivity. }

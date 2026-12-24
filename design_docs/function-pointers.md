@@ -31,9 +31,9 @@ Paths below are relative to `src/lambda_verus/`; MiniRust paths are relative to
     `st_fns !! l.1 = Some (l.2, f)`, so the block and the address must both match, as in
     MiniRust's `fn_from_ptr`. Otherwise it is stuck (UB).
   - **Ghost state.** A ghost map with persistent fragments `l ↦ᶠ f`.
-  - **The type.** `fn_ptr_ty fty : type (at_locₛ (exec_funₛ ℭ))` is a plain type (persistent,
+  - **The type.** `fn_ptr_ty fty : type (at_thin_ptrₛ (exec_funₛ ℭ))` is a plain type (persistent,
     `Copy`) whose ownership of `(l, fx)` is `l ↦ᶠ fx.1 ∗ □ fun_own fty fx`.
-  - **Why `at_locₛ`.** Reusing `at_locₛ` gives `MPtr`, `syn_val = Some (VPtr l)`, exact
+  - **Why `at_thin_ptrₛ`.** Reusing `at_thin_ptrₛ` gives `MPtr`, `syn_val = Some (VPtr l)`, exact
     pointer bytes in `pbrel`, `NoCell` and the null niche, with **no change to `syn_type`**.
 - **Typing rules:**
   - `type_fn_alloc_instr`: from `p ◁ᶠ fty` to `v ◁ᵥ fn_ptr_ty fty`;
@@ -60,14 +60,14 @@ Paths below are relative to `src/lambda_verus/`; MiniRust paths are relative to
   since `Value : Set` is defined before `expr`, and `expr` contains `MLit (v : Value)`.
 - `BetaS` (`lang/lang.v:440-444`) applies a closure. With a non-closure in function position,
   `App` is stuck (`stuck_term := App (MLit (VInt 0)) []`, `lang/lang.v:382`).
-- The state is `state := gmap loc (lock_state * abyte) * bool` (`lang/lang.v:159-160`): the
+- The state is `state := gmap thin_ptr (lock_state * abyte) * bool` (`lang/lang.v:159-160`): the
   byte heap and the global lock. `σ_map` / `$σ` (`lang/lang.v:162-165`) maps the heap.
   `σ.1` / `σ.2` / `$σ` are used only in `lang/lang.v`, `lang/heap.v` and `lang/races.v`. The
   initial state `(∅, false)` appears in `lang/adequacy.v:35` and `typing/soundness.v:47, 52,
   99`.
 - Allocation (`AllocS`, `lang/lang.v:445-450`; `AllocOomS`, `lang/lang.v:453-458`) requires
   `alloc_ok σ.1 n a l` (`lang/lang.v:325-327`). It has five conjuncts:
-  - `l.1 ≠ no_prov`;
+  - `l.1 ≠ no_provenance`;
   - the block is empty;
   - the address is aligned;
   - the range is valid (`ptr_valid_range`, `lang/minirust.v:214-216`);
@@ -78,7 +78,7 @@ Paths below are relative to `src/lambda_verus/`; MiniRust paths are relative to
   (`lang/lang.v:843`).
 - Pointer comparisons are by address, deterministic and state-independent (`BinOpOrd`,
   `lang/lang.v:360-362`, `val_cmp`). The pointer without provenance is `addr_ptr a`, in the
-  reserved block `no_prov` (`lang/minirust.v:78-82`).
+  reserved block `no_provenance` (`lang/minirust.v:78-82`).
 
 ### 1.2 Heap and logic
 
@@ -122,8 +122,8 @@ Paths below are relative to `src/lambda_verus/`; MiniRust paths are relative to
     (`lang/notation.v:118-129`).
   The only example is `typing/examples/function.v` (`call_get_snd_type`, `:160-182`).
 - Related value types:
-  - `ptr_ty : type locₛ` (`typing/pptr.v:27-31`), a raw thin pointer;
-  - `&shr{κ} ty : type (at_locₛ 𝔄)` (`typing/shr_bor.v:72`);
+  - `ptr_ty : type thin_ptrₛ` (`typing/pptr.v:27-31`), a raw thin pointer;
+  - `&shr{κ} ty : type (at_thin_ptrₛ 𝔄)` (`typing/shr_bor.v:72`);
   - `val_own` (`typing/value_ctx.v:37-39`) and `copy_val_tctx_incl`
     (`typing/value_ctx.v:409-411`).
 
@@ -188,7 +188,7 @@ Paths below are relative to `src/lambda_verus/`; MiniRust paths are relative to
 
     Definition fns_ok (σ : state) : Prop :=
       ∀ b a f, σ.(st_fns) !! b = Some (a, f) →
-        b ≠ no_prov ∧ ptr_valid (b, a) ∧
+        b ≠ no_provenance ∧ ptr_valid (b, a) ∧
         (∀ i, σ.(st_mem) !! (b, i) = None) ∧                (* no bytes in a function block *)
         (∀ b' i, is_Some (σ.(st_mem) !! (b', i)) → i ≠ a) ∧  (* not inside a data allocation *)
         (∀ b' a' f', σ.(st_fns) !! b' = Some (a', f') → a = a' → b = b').  (* distinct *)
@@ -211,13 +211,13 @@ Paths below are relative to `src/lambda_verus/`; MiniRust paths are relative to
 
     (** The address [a] is available for a function allocation. *)
     Definition fn_addr_ok (σ : state) (a : Z) : Prop :=
-      ptr_valid (no_prov, a) ∧                                  (* 0 < a < 2^ptr bits *)
+      ptr_valid (no_provenance, a) ∧                                  (* 0 < a < 2^ptr bits *)
       (∀ b i, is_Some (σ.(st_mem) !! (b, i)) → i ≠ a) ∧
       (∀ b a' f, σ.(st_fns) !! b = Some (a', f) → a' ≠ a).
 
-    (** A block not used by the byte heap, the function heap, or [no_prov]. *)
+    (** A block not used by the byte heap, the function heap, or [no_provenance]. *)
     Definition block_unused (σ : state) (b : block) : Prop :=
-      b ≠ no_prov ∧ (∀ i, σ.(st_mem) !! (b, i) = None) ∧ σ.(st_fns) !! b = None.
+      b ≠ no_provenance ∧ (∀ i, σ.(st_mem) !! (b, i) = None) ∧ σ.(st_fns) !! b = None.
 
     | FnAllocS f xl e b a σ :
         Closed (f :b: xl +b+ []) e → block_unused σ b → fn_addr_ok σ a →
@@ -256,7 +256,7 @@ Paths below are relative to `src/lambda_verus/`; MiniRust paths are relative to
   of non-zero size through a function pointer is stuck:
   - `Load` and `Store`: the `mem_range` check fails;
   - `Free`: `FreeS` needs `0 < n` and the bytes;
-  - `OffsetInbOp` by `z ≠ 0`: `signed_deref (loc_alive σ)` fails.
+  - `OffsetInbOp` by `z ≠ 0`: `signed_deref (thin_ptr_alive σ)` fails.
 
   This matches MiniRust: the allocation has size 0. Accesses of size 0 succeed, as everywhere.
 - **No ABI check.** `BetaS` substitutes untyped values. An arity mismatch is stuck
@@ -268,7 +268,7 @@ Paths below are relative to `src/lambda_verus/`; MiniRust paths are relative to
 - `heapGS` gets `heap_fns_inG :: ghost_mapG Σ block (Z * val)` and `heap_fns_name`.
 - `heap_ctx σ` gets `ghost_map_auth heap_fns_name 1 σ.(st_fns) ∗ ⌜fns_ok σ⌝`.
 
-      Definition fn_mapsto (l : loc) (f : val) : iProp Σ := l.1 ↪[heap_fns_name]□ (l.2, f).
+      Definition fn_mapsto (l : thin_ptr) (f : val) : iProp Σ := l.1 ↪[heap_fns_name]□ (l.2, f).
       Notation "l ↦ᶠ f" := (fn_mapsto l f).
 
 - `l ↦ᶠ f` is persistent and timeless (the ghost map's discarded fraction).
@@ -301,10 +301,10 @@ Paths below are relative to `src/lambda_verus/`; MiniRust paths are relative to
 
 - The lemma for comparing two function pointers needs nothing new: `pure_ptr_eq` compares by
   address.
-- The *typed* comparison uses `heap_fn_addr_ne`. It follows the pattern of `wp_eq_loc`
+- The *typed* comparison uses `heap_fn_addr_ne`. It follows the pattern of `wp_eq_thin_ptr`
   (`lang/lifting.v:622-626`):
 
-      Lemma wp_fn_eq_loc E l1 l2 f1 f2 Φ :
+      Lemma wp_fn_eq_thin_ptr E l1 l2 f1 f2 Φ :
         l1 ↦ᶠ f1 -∗ l2 ↦ᶠ f2 -∗ ▷ Φ (MLitV (VBool (bool_decide (l1 = l2)))) -∗
         WP BinOp EqOp #l1 #l2 @ E {{ Φ }}.
 
@@ -313,10 +313,10 @@ Paths below are relative to `src/lambda_verus/`; MiniRust paths are relative to
 
 ### 3.6 The value and its bytes (D6)
 
-- **The type.** `fn_ptr_ty fty : type (at_locₛ (exec_funₛ ℭ))`, for any
+- **The type.** `fn_ptr_ty fty : type (at_thin_ptrₛ (exec_funₛ ℭ))`, for any
   `fty : type (exec_funₛ ℭ)`. Its value is `x = (l, fx)`, with `fx = (closure, c)`.
-- **What reusing `at_locₛ` gives, with no change to `prophecy/`:**
-  - `syn_meta (at_locₛ (exec_funₛ ℭ)) = plain_meta (ptr_mty (syn_kind (exec_funₛ ℭ)))`
+- **What reusing `at_thin_ptrₛ` gives, with no change to `prophecy/`:**
+  - `syn_meta (at_thin_ptrₛ (exec_funₛ ℭ)) = plain_meta (ptr_mty (syn_kind (exec_funₛ ℭ)))`
     (`prophecy/syn_type.v:846`). This is `MPtr`, since `syn_kind (exec_funₛ _) = MKThin`
     (`prophecy/syn_type.v:734-739`).
   - `syn_val (l, fx) = ptr_val l PMThin` (`prophecy/syn_type.v:896`, `791-795`), which is
@@ -327,7 +327,7 @@ Paths below are relative to `src/lambda_verus/`; MiniRust paths are relative to
     (`encode_ptr`, `pointer-addresses.md` stage 3). A round trip through memory gives back
     `VPtr (b, a)`, with its provenance. Permuted bytes, or an integer transmuted to a
     pointer, decode to `addr_ptr a`. `FnLoad` of that pointer is stuck, as in MiniRust.
-  - **`pbrel`** is that of `at_locₛ` (`prophecy/pbrel.v:80`): the bytes are exactly
+  - **`pbrel`** is that of `at_thin_ptrₛ` (`prophecy/pbrel.v:80`): the bytes are exactly
     `encode_value MPtr (VPtr l)`, since the location is part of the value. So a
     `&mut fn(..)` pins the bytes of the pointer exactly. The placeholder for `exec_funₛ`
     (`prophecy/pbrel.v:79`, "decodable fn-ptr bytes", `byte-prophecies.md:1004`) stays
@@ -341,7 +341,7 @@ Paths below are relative to `src/lambda_verus/`; MiniRust paths are relative to
   - `syn_nocell = true` (`prophecy/syn_type.v:955-960`).
 - **Ownership.**
 
-      Program Definition fn_ptr_ty {ℭ} (fty: type (exec_funₛ ℭ)) : type (at_locₛ (exec_funₛ ℭ)) :=
+      Program Definition fn_ptr_ty {ℭ} (fty: type (exec_funₛ ℭ)) : type (at_thin_ptrₛ (exec_funₛ ℭ)) :=
         {| pt_gho x tid := (x.1 ↦ᶠ x.2.1 ∗ □ fun_own fty x.2 tid x.2.1)%I |}.
 
   It is a `plain_type` (`typing/type.v:955-960`):
@@ -404,7 +404,7 @@ Paths below are relative to `src/lambda_verus/`; MiniRust paths are relative to
     comparison of the addresses;
   - `type_transmute_ptr_int_instr` (`:1155-1167`): `f as usize`;
   - `type_transmute_instr` (`:1048-1054`), to any type whose ownership is trivial.
-- **Typed equality.** It uses `wp_fn_eq_loc`:
+- **Typed equality.** It uses `wp_fn_eq_thin_ptr`:
 
       Lemma type_fn_ptr_eq_instr {ℭ} (fty: type (exec_funₛ ℭ)) p1 p2 E L I :
         typed_instr E L I +[p1 ◁ᵥ fn_ptr_ty fty; p2 ◁ᵥ fn_ptr_ty fty] (p1 = p2)
@@ -454,10 +454,10 @@ Paths below are relative to `src/lambda_verus/`; MiniRust paths are relative to
 - **Unions.** A union field of type `fn_ptr_ty fty` is a `Some` entry owned at its type
   (`typing/union.v`). Writing the field and reading it back keeps the `↦ᶠ`. Reading another
   field's bytes *as* a function pointer gives no `Some` entry for it, as for `&shr`.
-- **Byte prophecies.** `pbrel` at `at_locₛ` pins the exact pointer bytes (§3.6). The gaps G1/G2
+- **Byte prophecies.** `pbrel` at `at_thin_ptrₛ` pins the exact pointer bytes (§3.6). The gaps G1/G2
   of `byte-prophecies.md` (`:955-975`) concern `exec_funₛ` bytes, which never exist. Function
   pointers inside a borrowed enum or union are ordinary plain bytes (`pbrel_nocell_plain`
-  applies, since `at_locₛ` is `syn_nocell`).
+  applies, since `at_thin_ptrₛ` is `syn_nocell`).
 - **Threads.** The function heap is global and immutable, so a `↦ᶠ` is valid in every thread.
   `fn_ptr_ty (fn …)` is `Send` and `Sync`. `typing/spawn.v` keeps taking closures; MiniRust's
   `Spawn` with a function pointer would be `spawn (*ᶠ p)`.
@@ -530,13 +530,13 @@ Paths below are relative to `src/lambda_verus/`; MiniRust paths are relative to
 - (b) `auth (gmap block (agree …))`: the same, by hand.
 
 **D6. The syntactic type of `fn_ptr_ty`.**
-- (a) *Recommended.* `at_locₛ (exec_funₛ ℭ)`: no change in `prophecy/`. It gets `MPtr`,
+- (a) *Recommended.* `at_thin_ptrₛ (exec_funₛ ℭ)`: no change in `prophecy/`. It gets `MPtr`,
   `syn_val`, `pbrel`, the niche and `NoCell` for free, and the value contains the location, the
   closure and the function value.
 - (b) A new syntactic type `fn_ptrₛ ℭ`: a clearer name, but a case in every fixpoint of
   `prophecy/syn_type.v` (about 15) and `prophecy/pbrel.v`, `lang/fvalue.v` lemmas, and every
   `destruct 𝔄` proof. About 200+ lines more.
-- (c) `locₛ` with the function type in the ownership only. It loses the function value `c` from
+- (c) `thin_ptrₛ` with the function type in the ownership only. It loses the function value `c` from
   the refinement, so the caller's specification cannot mention it.
 
 **D7. The read.**
@@ -585,7 +585,7 @@ The pointee type is "a function from `i32` to `i32` whose behaviour is the funct
     Definition apply_f : val := fn: ["f"; "x"] :=
       let: "g" :=ᶠ *"f" in
       letcall: "r" := "g" ["x"] in return: ["r"].
-    Definition apply_spec : fn_spec [at_locₛ (exec_funₛ (funₛ (intₛ i32) (intₛ i32))); intₛ i32]
+    Definition apply_spec : fn_spec [at_thin_ptrₛ (exec_funₛ (funₛ (intₛ i32) (intₛ i32))); intₛ i32]
         (intₛ i32) () :=
       λ _ post _ '-[x; z], λ mask π, post (x.2.2 z) mask π.
     Lemma apply_type :
@@ -626,7 +626,7 @@ at the root).
   preservation by byte allocation and free, `heap_fn_alloc`, `heap_fn_lookup`,
   `heap_fn_addr_ne`, `heap_fn_data_ne`, `heap_fn_valid`, and the 14 renamings.
 - `lang/races.v`: 12 renamings (about 15).
-- `lang/lifting.v` (about 70): `wp_fn_alloc` (Löb), `wp_fn_load`, `wp_fn_eq_loc`, and the
+- `lang/lifting.v` (about 70): `wp_fn_alloc` (Löb), `wp_fn_load`, `wp_fn_eq_thin_ptr`, and the
   adapted `wp_alloc_bytes` / `wp_free_bytes`.
 - `lang/adequacy.v` (about 15) and `typing/soundness.v` (3 sites): the ghost map and the
   initial state `State ∅ false ∅`.
@@ -676,7 +676,7 @@ User decisions: D1–D10 all (a). Stage 4 (static table, `exec_funₛ` cleanup) 
   (`fn_mapsto`, persistent, timeless); `heap_fn_alloc`, `heap_fn_lookup`, `heap_fn_valid`,
   `heap_fn_addr_ne`, `heap_fn_data_ne` as in §3.4. The unused `heap_freeable_rel_stable` and
   `lookup_init_mem_prev` were deleted.
-- `lang/lifting.v`: `wp_fn_alloc`, `wp_fn_load`, `wp_fn_eq_loc` (§3.5), and
+- `lang/lifting.v`: `wp_fn_alloc`, `wp_fn_load`, `wp_fn_eq_thin_ptr` (§3.5), and
   `wp_fn_alloc_ne` (new: given `l0 ↦ᶠ f0`, the new allocation has a different address; used
   by the test `&ᶠ f == &ᶠ f = false`).
 - `lang/tactics.v` (reification; `FnLoad` of a value is atomic, `FnAlloc` is not),
@@ -686,7 +686,7 @@ User decisions: D1–D10 all (a). Stage 4 (static table, `exec_funₛ` cleanup) 
 - `lang/notation.v`: `&ᶠ e`, `*ᶠ e`, `let: x :=ᶠ * p in e`, `callptr: p args → k`,
   `letcallptr: x := p args in e`.
 - `lang/minirust_tests.v`: `test_fn_alloc_load`, `test_fn_alloc_ne` (two `&ᶠ` of the same
-  closure differ), `test_fn_load_no_prov`, `test_fn_load_offset`, `test_fn_load_bytes`.
+  closure differ), `test_fn_load_no_provenance`, `test_fn_load_offset`, `test_fn_load_bytes`.
 
 **Stage 2 (`typing/fn_ptr.v`).** `fn_ptr_ty` (§3.6), `fn_ptr_ty_ne`, `fn_ptr_copy`,
 `fn_ptr_send` (if `Send fty`), `fn_ptr_sync` (if `Send fty`), `fn_ptr_resolve`,

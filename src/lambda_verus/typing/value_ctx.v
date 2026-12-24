@@ -144,7 +144,7 @@ Section value_plain.
   (** The store at the frozen bytes [fb] of the stored value; for a value without cells, they are
       its canonical bytes. *)
   Lemma wp_val_cells_store_frz {𝔄} E (ty: type 𝔄) l bs0 e w y fv :
-    lazyE ∪ ↑naN ⊆ E → loc_aligned l (ty_align ty) → IntoVal e (MLitV w) →
+    lazyE ∪ ↑naN ⊆ E → thin_ptr_aligned l (ty_align ty) → IntoVal e (MLitV w) →
     ty.(ty_fval) y = Some fv → length bs0 = ty_bsize ty →
     {{{ ▷ l ↦b bs0 ∗ val_cells (ty_mty ty) fv w }}} Store Na1Ord (ty_mty ty) #l e @ E
     {{{ fb, RET #☠; bytes_frz ty l y fb ∗ ⌜fv_cells fv = [] → fb = syn_cfbytes y⌝ }}}.
@@ -293,7 +293,7 @@ Section value_parts.
     { have Hwf' := Hwf. apply mty_wf_enum_inv in Hwf' as [_ [Hwfs _]].
       exact (Forall_lookup_1 _ _ _ _ Hwfs Hvm). }
     iExists R.
-    rewrite !gfbytes_app !gfbytes_bytes length_fmap Hl1 Hlf shift_loc_assoc_nat. iFrame.
+    rewrite !gfbytes_app !gfbytes_bytes length_fmap Hl1 Hlf shift_thin_ptr_assoc_nat. iFrame.
     iSplit.
     - iPureIntro. split; [|done]. eapply (frepr_enum _ _ _ _ _ _ t vm o tg fv); try done.
       + rewrite !length_app !length_fmap. lia.
@@ -361,7 +361,7 @@ Section value_parts.
       + rewrite !length_drop. lia.
       + exact Hd.
       + by rewrite !take_drop.
-      + by rewrite shift_loc_assoc_nat.
+      + by rewrite shift_thin_ptr_assoc_nat.
       + iApply (gcont_c_canon with "C"); [done| |].
         * rewrite !length_app !length_fmap fb_mix_length; rewrite ?length_fv_fbytes; rewrite !length_take !length_drop; lia.
         * intros i b Hi.
@@ -382,7 +382,7 @@ Section value_parts.
   Proof.
     iIntros (Hi Hcov Hc Hl1 Hsz) "H1 (%R & Hfb & [%Hrep %HR] & C) H2".
     have Hlf := frepr_length _ _ _ _ HR Hrep.
-    iExists R. rewrite !gfbytes_app !gfbytes_bytes length_fmap Hl1 Hlf shift_loc_assoc_nat.
+    iExists R. rewrite !gfbytes_app !gfbytes_bytes length_fmap Hl1 Hlf shift_thin_ptr_assoc_nat.
     iFrame "H1 Hfb H2". iSplit.
     - iPureIntro. split; [|done]. apply (frepr_union _ _ _ _ _ _ _ [(o, fm)]).
       + rewrite !length_app !length_fmap. lia.
@@ -440,7 +440,7 @@ Section value_parts.
     rewrite !heap_mapsto_bytes_app.
     iDestruct "Hbs" as "(H1 & Hp & H2)".
     have Hlt : length (take o bs') = o by rewrite length_take; lia.
-    rewrite Hlt Hlp shift_loc_assoc_nat.
+    rewrite Hlt Hlp shift_thin_ptr_assoc_nat.
     iMod ("Cl" $! (l' +ₗ o) p with "[//] Hp") as "(%R & Hfb & [%Hrep %HR] & Hcc)".
     iAssert (gcont_c fm (l' +ₗ o) fv (fb_mix (fv_fbytes fm fv) p)) with "[Hfb Hcc]" as "C".
     { iExists R. by iFrame. }

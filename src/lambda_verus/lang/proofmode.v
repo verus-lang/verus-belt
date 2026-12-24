@@ -40,7 +40,7 @@ Tactic Notation "wp_pure" open_constr(efoc) :=
   | _ => fail "wp_pure: not a 'wp'"
   end.
 
-Lemma tac_wp_eq_loc `{!lrustGS Σ} K Δ Δ' E i1 i2 l1 l2 b1 b2 Φ :
+Lemma tac_wp_eq_thin_ptr `{!lrustGS Σ} K Δ Δ' E i1 i2 l1 l2 b1 b2 Φ :
   MaybeIntoLaterNEnvs 1 Δ Δ' →
   envs_lookup i1 Δ' = Some (false, l1 ↦b [b1])%I →
   envs_lookup i2 Δ' = Some (false, l2 ↦b [b2])%I →
@@ -50,14 +50,14 @@ Proof.
   rewrite envs_entails_unseal=> ? /envs_lookup_sound /=. rewrite sep_elim_l=> ?.
   move /envs_lookup_sound; rewrite sep_elim_l=> ? HΔ. rewrite -wp_bind.
   rewrite into_laterN_env_sound /=. 
-  iApply wp_eq_loc; trivial; by apply entails_wand, later_mono.
+  iApply wp_eq_thin_ptr; trivial; by apply entails_wand, later_mono.
 Qed.
 
-Tactic Notation "wp_eq_loc" :=
+Tactic Notation "wp_eq_thin_ptr" :=
   iStartProof;
   lazymatch goal with
   | |- envs_entails _ (wp ?s ?E ?e ?Q) =>
-     reshape_expr e ltac:(fun K e' => eapply (tac_wp_eq_loc K));
+     reshape_expr e ltac:(fun K e' => eapply (tac_wp_eq_thin_ptr K));
        [tc_solve|iAssumptionCore|iAssumptionCore|simpl; try wp_value_head]
   | _ => fail "wp_pure: not a 'wp'"
   end.
@@ -66,7 +66,7 @@ Tactic Notation "wp_rec" := wp_pure (App _ _).
 Tactic Notation "wp_lam" := wp_rec.
 Tactic Notation "wp_let" := wp_lam.
 Tactic Notation "wp_seq" := wp_let.
-Tactic Notation "wp_op" := wp_pure (BinOp _ _ _) || wp_eq_loc.
+Tactic Notation "wp_op" := wp_pure (BinOp _ _ _) || wp_eq_thin_ptr.
 Tactic Notation "wp_if" := wp_pure (If _ _ _).
 Tactic Notation "wp_case" := wp_pure (Case _ _); try wp_value_head.
 
@@ -145,20 +145,20 @@ the rule for owned bytes, in chunks, and [wp_get_discr_guarded] for guarded ones
 location must be aligned to the enum (the step of [GetDiscr] checks it, [GetDiscrS]), and so
 must the loads of the discriminator, which they are at a location aligned to a well-formed
 enum ([discr_aligned_enum]). The in-bounds offsets need the allocation witness of [l]
-([loc_in_alloc]) and the bytes read, which are not empty: the reads of a well-formed enum
+([thin_ptr_in_alloc]) and the bytes read, which are not empty: the reads of a well-formed enum
 have a positive size ([discr_reads_pos_enum]). *)
 Section get_discr.
   Context `{!lrustGS Σ}.
 
   (** The reads of the discriminator [d] at [l] are aligned. *)
-  Definition discr_aligned (d : discr) (l : loc) : Prop :=
-    ∀ off it, (off, it) ∈ discr_reads d → loc_aligned (l +ₗ Z.of_nat off) (mty_align (MInt it)).
+  Definition discr_aligned (d : discr) (l : thin_ptr) : Prop :=
+    ∀ off it, (off, it) ∈ discr_reads d → thin_ptr_aligned (l +ₗ Z.of_nat off) (mty_align (MInt it)).
 
   Lemma discr_aligned_enum vars d sz al l :
-    mty_wf (MEnum vars d sz al) → loc_aligned l al → discr_aligned d l.
+    mty_wf (MEnum vars d sz al) → thin_ptr_aligned l al → discr_aligned d l.
   Proof.
     intros (_ & _ & _ & _ & _ & Hrd)%mty_wf_enum_inv Hl off it Hin.
-    destruct (proj1 (Forall_forall _ _) Hrd _ Hin) as [Ho Ha]. by eapply loc_aligned_field.
+    destruct (proj1 (Forall_forall _ _) Hrd _ Hin) as [Ho Ha]. by eapply thin_ptr_aligned_field.
   Qed.
 
   Lemma discr_aligned_fb off it fb ch l :
@@ -205,7 +205,7 @@ Section get_discr.
   Definition discr_test_at (z lo hi : Z) : expr :=
     Case (BinOp LeOp (MLit (VInt lo)) (MLit (VInt z)))
       [MLit (VBool false); BinOp LeOp (MLit (VInt z)) (MLit (VInt (hi - 1)))].
-  Fixpoint discr_sel (z : Z) (ch : list ((Z * Z) * discr)) (fb : discr) (l : loc) : expr :=
+  Fixpoint discr_sel (z : Z) (ch : list ((Z * Z) * discr)) (fb : discr) (l : thin_ptr) : expr :=
     match ch with
     | [] => discr_expr fb l
     | ((lo, hi), c) :: ch => Case (discr_test_at z lo hi) [discr_sel z ch fb l; discr_expr c l]
@@ -298,7 +298,7 @@ Section get_discr.
 
   Lemma wp_get_discr_gen E vars d sz al l (rd : nat → IntType → option Z)
       (rdok : nat → IntType → Prop) (R : nat → iProp Σ) t n Φ :
-    loc_aligned l al → discr_eval rd d = Some t → (discr_depth d ≤ n)%nat →
+    thin_ptr_aligned l al → discr_eval rd d = Some t → (discr_depth d ≤ n)%nat →
     (∀ off it, (off, it) ∈ discr_reads d → rdok off it) →
     □ (∀ off it z k, ⌜rdok off it⌝ -∗ ⌜rd off it = Some z⌝ -∗ R (S k) -∗
         WP Load Na1Ord (MInt it) (BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt off))) @ E {{ v, ⌜v = MLitV (VInt z)⌝ ∗ R k }}) -∗
@@ -382,7 +382,7 @@ Section get_discr.
 
   Lemma wp_get_discr_rel E vars d sz al l (rdok : nat → IntType → Prop)
       (ok : nat → IntType → Z → Prop) (R : nat → iProp Σ) t n Φ :
-    loc_aligned l al → discr_eval_all ok d t → (discr_depth d ≤ n)%nat →
+    thin_ptr_aligned l al → discr_eval_all ok d t → (discr_depth d ≤ n)%nat →
     (∀ off it, (off, it) ∈ discr_reads d → rdok off it) →
     □ (∀ off it k, ⌜rdok off it⌝ -∗ R (S k) -∗
         WP Load Na1Ord (MInt it) (BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt off))) @ E
@@ -421,9 +421,9 @@ Section get_discr.
       allocation witness of [l] and the non-empty bytes read; owned, or through a guard (an
       opening for the offset step and the guarded load). *)
   Lemma wp_load_na_inb E l (off : nat) m bs v :
-    loc_aligned (l +ₗ off) (mty_align m) → decode_value m bs = Some v → bs ≠ [] →
+    thin_ptr_aligned (l +ₗ off) (mty_align m) → decode_value m bs = Some v → bs ≠ [] →
     (∀ σ, check_value σ m v) →
-    {{{ loc_in_alloc l ∗ (l +ₗ off) ↦b bs }}}
+    {{{ thin_ptr_in_alloc l ∗ (l +ₗ off) ↦b bs }}}
       Load Na1Ord m (BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt off))) @ E
     {{{ RET MLitV v; (l +ₗ off) ↦b bs }}}.
   Proof.
@@ -433,11 +433,11 @@ Section get_discr.
   Qed.
 
   Lemma wp_load_na_inb_guarded E l (off : nat) m v G P (Ψ : list abyte → Prop) d :
-    ↑naN ⊆ E → (∀ bs, Ψ bs → loc_aligned (l +ₗ off) (mty_align m)) →
+    ↑naN ⊆ E → (∀ bs, Ψ bs → thin_ptr_aligned (l +ₗ off) (mty_align m)) →
     (∀ bs, Ψ bs → decode_value m bs = Some v) → (∀ bs, Ψ bs → bs ≠ []) →
     (∀ σ, check_value σ m v) →
     {{{ (G &&{↑naN; d}&&> P) ∗
-        □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ loc_in_alloc l ∗ (l +ₗ off) ↦b bs ∗ ((l +ₗ off) ↦b bs -∗ P)) ∗
+        □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ thin_ptr_in_alloc l ∗ (l +ₗ off) ↦b bs ∗ ((l +ₗ off) ↦b bs -∗ P)) ∗
         G ∗ £(3 * d) }}}
       Load Na1Ord m (BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt off))) @ E
     {{{ RET MLitV v; G }}}.
@@ -462,7 +462,7 @@ Section get_discr.
         else chunks_reader cs off it
     end.
 
-  Definition chunks_own (l : loc) (cs : list (nat * list abyte)) : iProp Σ :=
+  Definition chunks_own (l : thin_ptr) (cs : list (nat * list abyte)) : iProp Σ :=
     [∗ list] c ∈ cs, (l +ₗ (c.1 : nat)) ↦b c.2.
 
   Lemma heap_mapsto_bytes_split l bs k n :
@@ -471,7 +471,7 @@ Section get_discr.
   Proof.
     intros Hk. transitivity (l ↦b (take k bs ++ list_slice k n bs ++ drop (k + n) bs))%I.
     { by rewrite /list_slice -{1}(take_drop k bs) -{1}(take_drop n (drop k bs)) drop_drop. }
-    rewrite !heap_mapsto_bytes_app shift_loc_assoc_nat /list_slice !length_take length_drop.
+    rewrite !heap_mapsto_bytes_app shift_thin_ptr_assoc_nat /list_slice !length_take length_drop.
     do 3 f_equiv; [f_equal; lia|]. do 2 f_equal. lia.
   Qed.
 
@@ -486,7 +486,7 @@ Section get_discr.
       iExists bs'. iFrame. iIntros "H". iFrame. by iApply "Cl". }
     iIntros (Hz) "[Hc $]".
     have Hsp := heap_mapsto_bytes_split (l +ₗ o) bs (off - o) (int_size it) ltac:(lia).
-    rewrite shift_loc_assoc_nat (_ : (o + (off - o) = off)%nat) in Hsp; [|lia].
+    rewrite shift_thin_ptr_assoc_nat (_ : (o + (off - o) = off)%nat) in Hsp; [|lia].
     iDestruct (Hsp with "Hc") as "(Ht & Hs & Hd)".
     iExists (list_slice (off - o) (int_size it) bs). iSplit; [by rewrite /= Hz|].
     iFrame "Hs". iIntros "Hs". iApply Hsp. iFrame.
@@ -494,14 +494,14 @@ Section get_discr.
 
   (** Owned chunks. *)
   Lemma wp_get_discr E vars d sz al l cs t Φ :
-    mty_wf (MEnum vars d sz al) → loc_aligned l al →
+    mty_wf (MEnum vars d sz al) → thin_ptr_aligned l al →
     discr_eval (chunks_reader cs) d = Some t →
-    loc_in_alloc l -∗ chunks_own l cs -∗ (chunks_own l cs -∗ Φ (MLitV (VInt t))) -∗
+    thin_ptr_in_alloc l -∗ chunks_own l cs -∗ (chunks_own l cs -∗ Φ (MLitV (VInt t))) -∗
     WP GetDiscr (MEnum vars d sz al) (MLit (VPtr l)) @ E {{ Φ }}.
   Proof.
     iIntros (Hwf Hal Hd) "#Hw Hcs HΦ".
     iApply (wp_get_discr_gen _ _ _ _ _ _ _
-      (λ off it, loc_aligned (l +ₗ off) (mty_align (MInt it)) ∧ (0 < int_size it)%nat)
+      (λ off it, thin_ptr_aligned (l +ₗ off) (mty_align (MInt it)) ∧ (0 < int_size it)%nat)
       (λ _, chunks_own l cs) _ (discr_depth d) with "[] Hcs [HΦ]"); [done|done|done| | |by iIntros (k)].
     { intros off it Hr. split; [by eapply (discr_aligned_enum vars d sz al)|].
       by eapply discr_reads_pos_enum. }
@@ -515,17 +515,17 @@ Section get_discr.
   (** Guarded chunks: [P] holds chunks of bytes ([Ψ cs]) from which [rd] reads. *)
   Lemma wp_get_discr_guarded E vars d sz al l G P (Ψ : list (nat * list abyte) → Prop) rd
       dg n t Φ :
-    ↑naN ⊆ E → mty_wf (MEnum vars d sz al) → loc_aligned l al →
+    ↑naN ⊆ E → mty_wf (MEnum vars d sz al) → thin_ptr_aligned l al →
     discr_eval rd d = Some t → (discr_depth d ≤ n)%nat →
     (∀ cs off it z, Ψ cs → rd off it = Some z → chunks_reader cs off it = Some z) →
-    loc_in_alloc l -∗ (G &&{↑naN; dg}&&> P) -∗
+    thin_ptr_in_alloc l -∗ (G &&{↑naN; dg}&&> P) -∗
     □ (P -∗ ∃ cs, ⌜Ψ cs⌝ ∗ chunks_own l cs ∗ (chunks_own l cs -∗ P)) -∗
     G -∗ £(3 * dg * n) -∗ (G -∗ Φ (MLitV (VInt t))) -∗
     WP GetDiscr (MEnum vars d sz al) (MLit (VPtr l)) @ E {{ Φ }}.
   Proof.
     iIntros (? Hwf Hal Hd Hn Hrd) "#Hw #Guard #HP G £ HΦ".
     iApply (wp_get_discr_gen _ _ _ _ _ _ rd
-      (λ off it, loc_aligned (l +ₗ off) (mty_align (MInt it)) ∧ (0 < int_size it)%nat)
+      (λ off it, thin_ptr_aligned (l +ₗ off) (mty_align (MInt it)) ∧ (0 < int_size it)%nat)
       (λ k, G ∗ £(3 * dg * k))%I _ n with "[] [$G $£] [HΦ]");
       [done|done|done| | |by iIntros (k) "[G _]"; iApply "HΦ"].
     { intros off it Hr. split; [by eapply (discr_aligned_enum vars d sz al)|].
@@ -553,7 +553,7 @@ Section get_discr.
     (φ → discr_aligned d l) → discr_reads_pos d →
     (∃ rd0, discr_eval rd0 d = Some t) → (φ → discr_eval rd d = Some t) →
     time_ctx -∗ ⧖n -∗ (G &&{↑naN; dg}&&> P) -∗
-    □ (P -∗ ⌜φ⌝ ∗ ∀ off it z, ⌜(0 < int_size it)%nat⌝ -∗ ⌜rd off it = Some z⌝ -∗ loc_in_alloc l ∗
+    □ (P -∗ ⌜φ⌝ ∗ ∀ off it z, ⌜(0 < int_size it)%nat⌝ -∗ ⌜rd off it = Some z⌝ -∗ thin_ptr_in_alloc l ∗
         ∃ bs, ⌜decode_value (MInt it) bs = Some (VInt z)⌝ ∗ (l +ₗ off) ↦b bs ∗
           ((l +ₗ off) ↦b bs -∗ P)) -∗
     G -∗ (G -∗ Φ (MLitV (VInt t))) -∗
@@ -620,9 +620,9 @@ Section get_discr.
 
   Lemma wp_get_discr_frozen E vars d sz al l G P cs (φ : Prop) dg n t Φ :
     ↑advN ∪ ↑timeN ⊆ E → ↑naN ⊆ E ∖ ↑advN → (2 * dg ≤ advance_credits n)%nat →
-    mty_wf (MEnum vars d sz al) → loc_aligned l al →
+    mty_wf (MEnum vars d sz al) → thin_ptr_aligned l al →
     (∃ rd0, discr_eval rd0 d = Some t) → (φ → discr_eval (chunks_reader cs) d = Some t) →
-    loc_in_alloc l -∗ time_ctx -∗ ⧖n -∗ (G &&{↑naN; dg}&&> P) -∗
+    thin_ptr_in_alloc l -∗ time_ctx -∗ ⧖n -∗ (G &&{↑naN; dg}&&> P) -∗
     □ (P -∗ ⌜φ⌝ ∗ chunks_own l cs ∗ (chunks_own l cs -∗ P)) -∗
     G -∗ (G -∗ Φ (MLitV (VInt t))) -∗
     WP GetDiscr (MEnum vars d sz al) (MLit (VPtr l)) @ E {{ Φ }}.

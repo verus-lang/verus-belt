@@ -511,7 +511,7 @@ Section peek.
 
   (** The bytes [fbs] of a place of type [𝔄] at [bk], valid at the reads of [𝔄], and [P] back
       from them at any backend. *)
-  Definition bk_xrd (iv: bool) (𝔄: syn_type) (E: coPset) (P: bkend → iProp Σ) (l: loc) (bk: bkend)
+  Definition bk_xrd (iv: bool) (𝔄: syn_type) (E: coPset) (P: bkend → iProp Σ) (l: thin_ptr) (bk: bkend)
       : iProp Σ :=
     ∃ fbs, ⌜length fbs = syn_bsize 𝔄 ∧ moved_rd iv 𝔄 (fb_erase <$> fbs)⌝ ∗ bkfbytes bk l fbs ∗
       ∀ bk', bk_wf bk' -∗ bkfbytes bk' l fbs ={E}=∗ P bk'.
@@ -796,7 +796,7 @@ Section discr.
       allocation witness of the enum. *)
   Lemma wp_get_discr_rest E EL 𝔄l (j: fin (length 𝔄l)) l b1 b2 (G: iProp Σ) Φ :
     ↑naN ⊆ E → discr_rest EL 𝔄l j → enum_rest_ok EL 𝔄l j b1 b2 →
-    loc_aligned l (syn_align (enumₛ EL 𝔄l)) → enum_wit EL 𝔄l l -∗
+    thin_ptr_aligned l (syn_align (enumₛ EL 𝔄l)) → enum_wit EL 𝔄l l -∗
     (G &&{↑naN}&&> l ↦b b1 ∗ (l +ₗ (enum_off EL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat) ↦b b2) -∗
     G -∗ (G -∗ Φ (MLitV (VInt (Z.of_nat (fin_to_nat j))))) -∗
     WP GetDiscr (syn_mty (enumₛ EL 𝔄l)) (MLit (VPtr l)) @ E {{ Φ }}.
@@ -807,7 +807,7 @@ Section discr.
     have Hal' := Hal. rewrite syn_align_enum in Hal'.
     set l2 := l +ₗ (enum_off EL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat.
     iApply (wp_get_discr_gen _ _ _ _ _ _ (bytes_reader (b1 ++ pb ++ b2))
-      (λ off it, loc_aligned (l +ₗ off) (mty_align (MInt it)) ∧ (0 < int_size it)%nat ∧
+      (λ off it, thin_ptr_aligned (l +ₗ off) (mty_align (MInt it)) ∧ (0 < int_size it)%nat ∧
         ((off + int_size it ≤ length b1)%nat ∨ (length b1 + syn_bsize (𝔄l !!ₗ j) ≤ off)%nat))
       (λ _, G) _ (discr_depth _) with "[] G [HΦ]");
       [done|exact Hd|done| | |by iIntros (k) "G"; iApply "HΦ"].
@@ -832,7 +832,7 @@ Section discr.
         { rewrite fb_erase_inr -Hz /bytes_reader list_slice_app_ge; [|lia].
           rewrite list_slice_app_ge; [|lia]. rewrite /off' Hlp. do 2 f_equal. lia. }
         have Hl : l2 +ₗ off' = l +ₗ off.
-        { rewrite /l2 /off' shift_loc_assoc_nat. f_equal. f_equal. lia. }
+        { rewrite /l2 /off' shift_thin_ptr_assoc_nat. f_equal. f_equal. lia. }
         rewrite Hl. iExists bs. iFrame "Hbs Hw". iSplit; [done|]. iIntros "Hbs". iFrame "H1".
         rewrite -Hl. iDestruct ("Cl" with "Hbs") as "H2". by rewrite gfbytes_bytes. }
     iIntros "!> G". iSplit; [done|]. iFrame.
@@ -840,7 +840,7 @@ Section discr.
 
   Lemma enum_rest_atb_pure bk EL 𝔄l (j: fin (length 𝔄l)) l b1 b2 :
     enum_rest_atb bk EL 𝔄l j l b1 b2 ⊢
-      ⌜enum_rest_ok EL 𝔄l j b1 b2 ∧ loc_aligned l (syn_align (enumₛ EL 𝔄l))⌝.
+      ⌜enum_rest_ok EL 𝔄l j b1 b2 ∧ thin_ptr_aligned l (syn_align (enumₛ EL 𝔄l))⌝.
   Proof. rewrite enum_rest_atb_eq. iIntros "(_ & _ & % & % & _)". done. Qed.
 
   Lemma enum_rest_atb_wit bk EL 𝔄l (j: fin (length 𝔄l)) l b1 b2 :

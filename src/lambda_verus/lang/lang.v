@@ -8,7 +8,7 @@ Open Scope Z_scope.
 
 (** Expressions and vals.
 
-[block], [loc], the MiniRust values [Value], the MiniRust types [mty] and the
+[block], [thin_ptr], the MiniRust values [Value], the MiniRust types [mty] and the
 abstract bytes [AbstractByte] are defined in [minirust.v].
 
 The values are the MiniRust values [MLit v] (with [v : Value], see
@@ -23,9 +23,9 @@ compare-and-exchange [MCAS m e0 e1 e2], [GetDiscr m e]
 at [e], with a typed load per branch on the path, [discr_expr]), and the union value
 [MkUnion m i e] of field [i] (MiniRust's [ValueExpr::Union]). Every access at the
 MiniRust type [m] is UB (stuck) on a location that is not aligned to [mty_align m]
-([loc_aligned]); [Alloc e1 e2] allocates [e1] bytes aligned to [e2] (a power of two), and
+([thin_ptr_aligned]); [Alloc e1 e2] allocates [e1] bytes aligned to [e2] (a power of two), and
 [Free e1 e2 e3] frees the [e1] bytes at [e3], which must be aligned to [e2]. *)
-Open Scope loc_scope.
+Open Scope thin_ptr_scope.
 
 (** The binary operations (MiniRust's [BinOp], see [minirust_ops.v] and
     [design_docs/minirust-ops.md]):
@@ -178,7 +178,7 @@ Notation abyte := AbstractByte.
 
 Inductive lock_state :=
 | WSt | RSt (n : nat).
-Definition state' : Type := gmap loc (lock_state * abyte).
+Definition state' : Type := gmap thin_ptr (lock_state * abyte).
 
 (** An entry of the function heap: a function (its closure) or a vtable. *)
 Inductive fn_entry := FEFn (f : val) | FEVt (vt : vtable).
@@ -329,10 +329,10 @@ Qed.
 Definition Z_of_bool (b : bool) : Z :=
   if b then 1 else 0.
 
-Definition shift_loc (l : loc) (z : Z) : loc := (l.1, l.2 + z).
+Definition shift_thin_ptr (l : thin_ptr) (z : Z) : thin_ptr := (l.1, l.2 + z).
 
-Notation "l +ₗ z" := (shift_loc l%L z%Z)
-  (at level 50, left associativity) : loc_scope.
+Notation "l +ₗ z" := (shift_thin_ptr l%L z%Z)
+  (at level 50, left associativity) : thin_ptr_scope.
 
 (** ** Alignment
 
@@ -345,26 +345,26 @@ the addresses must not overlap those of any live allocation ([addr_free], MiniRu
 [overlaps] check), so the live address ranges of different blocks are disjoint. If there
 is no such range ([AllocOomS]), the allocation does not return (MiniRust stops the
 machine when it runs out of memory). *)
-Definition loc_aligned (l : loc) (a : nat) : Prop := (Z.of_nat a | l.2).
+Definition thin_ptr_aligned (l : thin_ptr) (a : nat) : Prop := (Z.of_nat a | l.2).
 
-Lemma loc_aligned_1 l : loc_aligned l 1.
+Lemma thin_ptr_aligned_1 l : thin_ptr_aligned l 1.
 Proof. apply Z.divide_1_l. Qed.
 
-Lemma loc_aligned_divide l a b : Nat.divide b a → loc_aligned l a → loc_aligned l b.
+Lemma thin_ptr_aligned_divide l a b : Nat.divide b a → thin_ptr_aligned l a → thin_ptr_aligned l b.
 Proof. intros Hba Ho. eapply Z.divide_trans; [|exact Ho]. by apply Nat2Z.divide. Qed.
 
-Lemma loc_aligned_shift l a z : loc_aligned l a → (Z.of_nat a | z) → loc_aligned (l +ₗ z) a.
-Proof. intros Ho Hz. rewrite /loc_aligned /=. by apply Z.divide_add_r. Qed.
+Lemma thin_ptr_aligned_shift l a z : thin_ptr_aligned l a → (Z.of_nat a | z) → thin_ptr_aligned (l +ₗ z) a.
+Proof. intros Ho Hz. rewrite /thin_ptr_aligned /=. by apply Z.divide_add_r. Qed.
 
-Lemma loc_aligned_shift_nat l a (n : nat) :
-  loc_aligned l a → Nat.divide a n → loc_aligned (l +ₗ n) a.
-Proof. intros ? Hn. apply loc_aligned_shift; [done|]. by apply Nat2Z.divide. Qed.
+Lemma thin_ptr_aligned_shift_nat l a (n : nat) :
+  thin_ptr_aligned l a → Nat.divide a n → thin_ptr_aligned (l +ₗ n) a.
+Proof. intros ? Hn. apply thin_ptr_aligned_shift; [done|]. by apply Nat2Z.divide. Qed.
 
 (** The location of a field at the offset [o] (a multiple of the alignment [a] of the
     field) in a value aligned to [al] (a multiple of [a]). *)
-Lemma loc_aligned_field l al a (o : nat) :
-  loc_aligned l al → Nat.divide a o → Nat.divide a al → loc_aligned (l +ₗ o) a.
-Proof. intros ? Ho Ha. apply loc_aligned_shift_nat; [|done]. by eapply loc_aligned_divide. Qed.
+Lemma thin_ptr_aligned_field l al a (o : nat) :
+  thin_ptr_aligned l al → Nat.divide a o → Nat.divide a al → thin_ptr_aligned (l +ₗ o) a.
+Proof. intros ? Ho Ha. apply thin_ptr_aligned_shift_nat; [|done]. by eapply thin_ptr_aligned_divide. Qed.
 
 (** The [n] addresses from [a] are not used by any block (MiniRust's
     [!any(|a| a.live && a.overlaps(addr, size))]; for [0 < n], the case of equal base
@@ -378,12 +378,12 @@ Definition fn_addrs_free (σ : state) (a : Z) (n : nat) : Prop :=
   ∀ b a' f, σ.(st_fns) !! b = Some (a', f) → ¬ (a ≤ a' < a + n).
 
 (** [l] is a possible result of an allocation of [n] bytes aligned to [al]: its block is
-    not the reserved block of the pointers without provenance ([no_prov]), is empty and is
+    not the reserved block of the pointers without provenance ([no_provenance]), is empty and is
     not a function block, it is aligned, its range of addresses is valid and free (of bytes
     and of function addresses), and it has never been allocated (it has no alignment). *)
-Definition alloc_ok (σ : state) (n al : Z) (l : loc) : Prop :=
-  l.1 ≠ no_prov ∧ (∀ m, σ.(st_mem) !! (l +ₗ m) = None) ∧ σ.(st_fns) !! l.1 = None ∧
-  loc_aligned l (Z.to_nat al) ∧ ptr_valid_range l (Z.to_nat n) ∧
+Definition alloc_ok (σ : state) (n al : Z) (l : thin_ptr) : Prop :=
+  l.1 ≠ no_provenance ∧ (∀ m, σ.(st_mem) !! (l +ₗ m) = None) ∧ σ.(st_fns) !! l.1 = None ∧
+  thin_ptr_aligned l (Z.to_nat al) ∧ ptr_valid_range l (Z.to_nat n) ∧
   addr_free σ.(st_mem) l.2 (Z.to_nat n) ∧ fn_addrs_free σ l.2 (Z.to_nat n) ∧
   σ.(st_align) !! l.1 = None.
 
@@ -391,28 +391,28 @@ Definition alloc_ok (σ : state) (n al : Z) (l : loc) : Prop :=
     zero-sized allocation of [AllocationKind::Function], with alignment 1): it is valid,
     it is not the address of an allocated byte, nor that of another function. *)
 Definition fn_addr_ok (σ : state) (a : Z) : Prop :=
-  ptr_valid (no_prov, a) ∧
+  ptr_valid (no_provenance, a) ∧
   (∀ b i, is_Some (σ.(st_mem) !! (b, i)) → i ≠ a) ∧
   (∀ b a' f, σ.(st_fns) !! b = Some (a', f) → a' ≠ a).
 
 (** The vtable at the location [l] (its block and its address). *)
-Definition vt_lookup (σ : state) (l : loc) : option vtable :=
+Definition vt_lookup (σ : state) (l : thin_ptr) : option vtable :=
   match σ.(st_fns) !! l.1 with
   | Some (a, FEVt vt) => if decide (a = l.2) then Some vt else None
   | _ => None
   end.
 
-(** A block not used by the byte heap, the function heap, or [no_prov]. *)
+(** A block not used by the byte heap, the function heap, or [no_provenance]. *)
 Definition block_unused (σ : state) (b : block) : Prop :=
-  b ≠ no_prov ∧ (∀ i, σ.(st_mem) !! (b, i) = None) ∧ σ.(st_fns) !! b = None.
+  b ≠ no_provenance ∧ (∀ i, σ.(st_mem) !! (b, i) = None) ∧ σ.(st_fns) !! b = None.
 
-Fixpoint init_mem (l:loc) (n:nat) (σ:state') : state' :=
+Fixpoint init_mem (l:thin_ptr) (n:nat) (σ:state') : state' :=
   match n with
   | O => σ
   | S n => <[l:=(RSt 0, Uninit)]>(init_mem (l +ₗ 1) n σ)
   end.
 
-Fixpoint free_mem (l:loc) (n:nat) (σ:state') : state' :=
+Fixpoint free_mem (l:thin_ptr) (n:nat) (σ:state') : state' :=
   match n with
   | O => σ
   | S n => delete l (free_mem (l +ₗ 1) n σ)
@@ -427,23 +427,23 @@ Definition bin_op_ord (op : bin_op) : option ord_op :=
   end.
 
 (** The byte at [l] is allocated (in a live allocation). *)
-Definition loc_alive (σ : state) (l : loc) : Prop := is_Some (σ.(st_mem) !! l).
+Definition thin_ptr_alive (σ : state) (l : thin_ptr) : Prop := is_Some (σ.(st_mem) !! l).
 
 (** MiniRust's [dereferenceable] ([mem/basic.md], [check_ptr] of the memory): the [n] bytes
     at [l] are live (nothing for [n = 0]). VerusBelt frees whole blocks, so live bytes are in a
     live allocation. *)
-Definition dereferenceable (σ : state) (l : loc) (n : nat) : Prop :=
-  ∀ i : Z, 0 ≤ i < n → loc_alive σ (l +ₗ i).
+Definition dereferenceable (σ : state) (l : thin_ptr) (n : nat) : Prop :=
+  ∀ i : Z, 0 ≤ i < n → thin_ptr_alive σ (l +ₗ i).
 
 (** The checks of MiniRust's [check_ptr] ([lang/representation.md]) for a safe pointer [l] to
     the pointee [pi], at the metadata value [meta]: the size and the alignment of the pointee
     ([ComputeSize], [ComputeAlign], which read the vtable of a trait object) exist, the
     pointer is non-null and aligned, and the pointee is inhabited; with [full], also the size
     is at most [isize::MAX] and the [size] bytes at [l] are dereferenceable. *)
-Definition check_safe_ptr (σ : state) (full : bool) (pi : pointee_info) (l : loc)
+Definition check_safe_ptr (σ : state) (full : bool) (pi : pointee_info) (l : thin_ptr)
     (meta : Value) : Prop :=
   ∃ sz al, ls_size_align (vt_lookup σ) pi.(pi_layout) meta = Some (sz, al) ∧
-    l.2 ≠ 0 ∧ loc_aligned l al ∧ pi.(pi_inhabited) = true ∧
+    l.2 ≠ 0 ∧ thin_ptr_aligned l al ∧ pi.(pi_inhabited) = true ∧
     (full = true → int_in_range isize (Z.of_nat sz) ∧ dereferenceable σ l sz).
 
 (** MiniRust's [check_ptr] of a pointer [l] with the metadata value [meta] at the pointer type
@@ -452,7 +452,7 @@ Definition check_safe_ptr (σ : state) (full : bool) (pi : pointee_info) (l : lo
     never (MiniRust checks them for every reference); a stand-alone vtable pointer must point
     to a vtable; raw pointers and function pointers are not checked (MiniRust also checks the
     vtable in the metadata of a raw pointer). *)
-Definition check_ptr (σ : state) (pt : ptr_type) (l : loc) (meta : Value) : Prop :=
+Definition check_ptr (σ : state) (pt : ptr_type) (l : thin_ptr) (meta : Value) : Prop :=
   match pt with
   | PTBox pi => check_safe_ptr σ true pi l meta
   | PTRef Immutable pi => check_safe_ptr σ pi.(pi_freeze) pi l meta
@@ -616,7 +616,7 @@ Inductive bin_op_eval (σ : state) : bin_op → Value → Value → Value → Pr
 | BinOpOffset l z :
     bin_op_eval σ OffsetOp (VPtr l) (VInt z) (VPtr $ l +ₗ z)
 | BinOpOffsetInb l z :
-    signed_deref (loc_alive σ) l z →
+    signed_deref (thin_ptr_alive σ) l z →
     bin_op_eval σ OffsetInbOp (VPtr l) (VInt z) (VPtr $ l +ₗ z)
 (* [PtrOffsetFrom]: with [inbounds], the range between the pointers is in the allocation of
    both (so they are in the same block, unless the distance is 0, since allocations are
@@ -624,8 +624,8 @@ Inductive bin_op_eval (σ : state) : bin_op → Value → Value → Value → Pr
    [isize::MAX]). *)
 | BinOpOffsetFrom (inb nonneg : bool) l1 l2 :
     (inb = true → int_in_range isize (ptr_distance inb l1 l2) ∧
-      signed_deref (loc_alive σ) l1 (- ptr_distance inb l1 l2) ∧
-      signed_deref (loc_alive σ) l2 (ptr_distance inb l1 l2)) →
+      signed_deref (thin_ptr_alive σ) l1 (- ptr_distance inb l1 l2) ∧
+      signed_deref (thin_ptr_alive σ) l2 (ptr_distance inb l1 l2)) →
     (nonneg = true → 0 ≤ ptr_distance inb l1 l2) →
     bin_op_eval σ (OffsetFromOp inb nonneg) (VPtr l1) (VPtr l2) (VInt (ptr_distance inb l1 l2))
 | BinOpAligned l a :
@@ -648,21 +648,21 @@ Definition is_reading (ls : lock_state) : Prop := ∃ n, ls = RSt n.
 Definition is_reading_S (ls : lock_state) : Prop := ∃ n, ls = RSt (S n).
 
 (** The bytes at [l], [l +ₗ 1], ... are [bs], and their lock states satisfy [P]. *)
-Fixpoint mem_range (P : lock_state → Prop) (σ : state') (l : loc) (bs : list abyte) : Prop :=
+Fixpoint mem_range (P : lock_state → Prop) (σ : state') (l : thin_ptr) (bs : list abyte) : Prop :=
   match bs with
   | [] => True
   | b :: bs => (∃ ls, σ !! l = Some (ls, b) ∧ P ls) ∧ mem_range P σ (l +ₗ 1) bs
   end.
 
 (** Change the lock states of the [n] bytes at [l] with [f]. *)
-Fixpoint mem_alter (f : lock_state → lock_state) (l : loc) (n : nat) (σ : state') : state' :=
+Fixpoint mem_alter (f : lock_state → lock_state) (l : thin_ptr) (n : nat) (σ : state') : state' :=
   match n with
   | O => σ
   | S n => alter (λ p, (f p.1, p.2)) l (mem_alter f (l +ₗ 1) n σ)
   end.
 
 (** Write the bytes [bs] at [l], with lock state [RSt 0]. *)
-Fixpoint mem_write (l : loc) (bs : list abyte) (σ : state') : state' :=
+Fixpoint mem_write (l : thin_ptr) (bs : list abyte) (σ : state') : state' :=
   match bs with
   | [] => σ
   | b :: bs => <[l:=(RSt 0, b)]>(mem_write (l +ₗ 1) bs σ)
@@ -678,7 +678,7 @@ Definition discr_test (lo hi : Z) : expr :=
   Case (BinOp LeOp (MLit (VInt lo)) (Var "z"))
     [MLit (VBool false); BinOp LeOp (Var "z") (MLit (VInt (hi - 1)))].
 
-Fixpoint discr_expr (d : discr) (l : loc) : expr :=
+Fixpoint discr_expr (d : discr) (l : thin_ptr) : expr :=
   match d with
   | DKnown t => MLit (VInt t)
   | DInvalid => Case (MLit (VInt (-1))) []
@@ -752,19 +752,19 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
     lambda-Rust), over the whole byte range, at aligned locations. A typed load checks the
     loaded value in the current heap ([check_value]); it is stuck if the check fails. *)
 | LoadScS l m bs v σ :
-    loc_aligned l (mty_align m) →
+    thin_ptr_aligned l (mty_align m) →
     mem_range is_reading σ.(st_mem) l bs → length bs = mty_size m → decode_value m bs = Some v →
     check_value σ m v →
     head_step (Load ScOrd m (MLit $ VPtr l)) σ [] (MLit v) σ []
 | LoadNa1S l m bs σ :
-    loc_aligned l (mty_align m) →
+    thin_ptr_aligned l (mty_align m) →
     mem_range is_reading σ.(st_mem) l bs → length bs = mty_size m →
     head_step (Load Na1Ord m (MLit $ VPtr l)) σ
               []
               (Load Na2Ord m (MLit $ VPtr l)) (State (mem_alter ls_inc l (mty_size m) σ.(st_mem)) σ.(st_lock) σ.(st_fns) σ.(st_align))
               []
 | LoadNa2S l m bs v σ :
-    loc_aligned l (mty_align m) →
+    thin_ptr_aligned l (mty_align m) →
     mem_range is_reading_S σ.(st_mem) l bs → length bs = mty_size m → decode_value m bs = Some v →
     check_value σ m v →
     head_step (Load Na2Ord m (MLit $ VPtr l)) σ
@@ -772,21 +772,21 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
               (MLit v) (State (mem_alter ls_dec l (mty_size m) σ.(st_mem)) σ.(st_lock) σ.(st_fns) σ.(st_align))
               []
 | StoreScS l m e v bs σ :
-    loc_aligned l (mty_align m) → to_val e = Some (MLitV v) → val_wf m v →
+    thin_ptr_aligned l (mty_align m) → to_val e = Some (MLitV v) → val_wf m v →
     mem_range (.= RSt 0) σ.(st_mem) l bs → length bs = mty_size m →
     head_step (Store ScOrd m (MLit $ VPtr l) e) σ
               []
               (MLit unitV) (State (mem_write l (encode_value m v) σ.(st_mem)) σ.(st_lock) σ.(st_fns) σ.(st_align))
               []
 | StoreNa1S l m e v bs σ :
-    loc_aligned l (mty_align m) → to_val e = Some (MLitV v) → val_wf m v →
+    thin_ptr_aligned l (mty_align m) → to_val e = Some (MLitV v) → val_wf m v →
     mem_range (.= RSt 0) σ.(st_mem) l bs → length bs = mty_size m →
     head_step (Store Na1Ord m (MLit $ VPtr l) e) σ
               []
               (Store Na2Ord m (MLit $ VPtr l) e) (State (mem_alter (λ _, WSt) l (mty_size m) σ.(st_mem)) σ.(st_lock) σ.(st_fns) σ.(st_align))
               []
 | StoreNa2S l m e v bs σ :
-    loc_aligned l (mty_align m) → to_val e = Some (MLitV v) → val_wf m v →
+    thin_ptr_aligned l (mty_align m) → to_val e = Some (MLitV v) → val_wf m v →
     mem_range (.= WSt) σ.(st_mem) l bs → length bs = mty_size m →
     head_step (Store Na2Ord m (MLit $ VPtr l) e) σ
               []
@@ -799,7 +799,7 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
     [CopyNonOverlapping]): the bytes are not checked at [m], which only gives the size and
     the alignment. *)
 | MemCopyNa1S l1 l2 m bs1 bs2 σ :
-    loc_aligned l1 (mty_align m) → loc_aligned l2 (mty_align m) →
+    thin_ptr_aligned l1 (mty_align m) → thin_ptr_aligned l2 (mty_align m) →
     mem_range (.= RSt 0) σ.(st_mem) l1 bs1 → length bs1 = mty_size m →
     mem_range is_reading σ.(st_mem) l2 bs2 → length bs2 = mty_size m →
     head_step (MemCopy Na1Ord m (MLit $ VPtr l1) (MLit $ VPtr l2)) σ
@@ -809,7 +809,7 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
                  σ.(st_lock) σ.(st_fns) σ.(st_align))
               []
 | MemCopyNa2S l1 l2 m bs1 bs2 σ :
-    loc_aligned l1 (mty_align m) → loc_aligned l2 (mty_align m) →
+    thin_ptr_aligned l1 (mty_align m) → thin_ptr_aligned l2 (mty_align m) →
     mem_range (.= WSt) σ.(st_mem) l1 bs1 → length bs1 = mty_size m →
     mem_range is_reading_S σ.(st_mem) l2 bs2 → length bs2 = mty_size m →
     head_step (MemCopy Na2Ord m (MLit $ VPtr l1) (MLit $ VPtr l2)) σ
@@ -821,7 +821,7 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
     aligned to the enum (as MiniRust's [GetDiscriminant], also for a discriminator without
     reads). *)
 | GetDiscrS vars d sz al l σ :
-    loc_aligned l al →
+    thin_ptr_aligned l al →
     head_step (GetDiscr (MEnum vars d sz al) (MLit $ VPtr l)) σ [] (discr_expr d l) σ []
 (** MiniRust's unary operators ([un_op_eval] of [minirust_ops.v]) *)
 | UnOpS op v v' σ :
@@ -855,12 +855,12 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
     failing [MCAS] are not mutually exclusive, so the racy case has to reduce explicitly
     to a stuck term). *)
 | MCasFailS l m e1 v1 e2 v2 bs v σ :
-    loc_aligned l (mty_align m) → to_val e1 = Some (MLitV v1) → to_val e2 = Some (MLitV v2) →
+    thin_ptr_aligned l (mty_align m) → to_val e1 = Some (MLitV v1) → to_val e2 = Some (MLitV v2) →
     mem_range is_reading σ.(st_mem) l bs → length bs = mty_size m → decode_value m bs = Some v →
     check_value σ m v → v ≠ v1 →
     head_step (MCAS m (MLit $ VPtr l) e1 e2) σ [] (MLit (VBool false)) σ []
 | MCasSucS l m e1 v1 e2 v2 bs σ :
-    loc_aligned l (mty_align m) → to_val e1 = Some (MLitV v1) → to_val e2 = Some (MLitV v2) → val_wf m v2 →
+    thin_ptr_aligned l (mty_align m) → to_val e1 = Some (MLitV v1) → to_val e2 = Some (MLitV v2) → val_wf m v2 →
     mem_range (.= RSt 0) σ.(st_mem) l bs → length bs = mty_size m → decode_value m bs = Some v1 →
     check_value σ m v1 →
     head_step (MCAS m (MLit $ VPtr l) e1 e2) σ
@@ -868,7 +868,7 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
               (MLit (VBool true)) (State (mem_write l (encode_value m v2) σ.(st_mem)) σ.(st_lock) σ.(st_fns) σ.(st_align))
               []
 | MCasStuckS l m e1 v1 e2 v2 bs σ :
-    loc_aligned l (mty_align m) → to_val e1 = Some (MLitV v1) → to_val e2 = Some (MLitV v2) → val_wf m v2 →
+    thin_ptr_aligned l (mty_align m) → to_val e1 = Some (MLitV v1) → to_val e2 = Some (MLitV v2) → val_wf m v2 →
     mem_range is_reading σ.(st_mem) l bs → length bs = mty_size m → decode_value m bs = Some v1 →
     check_value σ m v1 → ¬ mem_range (.= RSt 0) σ.(st_mem) l bs →
     head_step (MCAS m (MLit $ VPtr l) e1 e2) σ [] stuck_term σ []
@@ -970,23 +970,23 @@ Proof.
   all: destruct (list_expr_val_eq_inv wl1 wl2 e1 e2 el1 el2); auto; congruence.
 Qed.
 
-Lemma shift_loc_assoc l n n' : l +ₗ n +ₗ n' = l +ₗ (n + n').
-Proof. rewrite /shift_loc /=. f_equal. lia. Qed.
-Lemma shift_loc_0 l : l +ₗ 0 = l.
-Proof. destruct l as [b o]. rewrite /shift_loc /=. f_equal. lia. Qed.
+Lemma shift_thin_ptr_assoc l n n' : l +ₗ n +ₗ n' = l +ₗ (n + n').
+Proof. rewrite /shift_thin_ptr /=. f_equal. lia. Qed.
+Lemma shift_thin_ptr_0 l : l +ₗ 0 = l.
+Proof. destruct l as [b o]. rewrite /shift_thin_ptr /=. f_equal. lia. Qed.
 
-Lemma shift_loc_assoc_nat l (n n' : nat) : l +ₗ n +ₗ n' = l +ₗ (n + n')%nat.
-Proof. rewrite /shift_loc /=. f_equal. lia. Qed.
-Lemma shift_loc_0_nat l : l +ₗ 0%nat = l.
-Proof. destruct l as [b o]. rewrite /shift_loc /=. f_equal. lia. Qed.
+Lemma shift_thin_ptr_assoc_nat l (n n' : nat) : l +ₗ n +ₗ n' = l +ₗ (n + n')%nat.
+Proof. rewrite /shift_thin_ptr /=. f_equal. lia. Qed.
+Lemma shift_thin_ptr_0_nat l : l +ₗ 0%nat = l.
+Proof. destruct l as [b o]. rewrite /shift_thin_ptr /=. f_equal. lia. Qed.
 
-Global Instance shift_loc_inj l : Inj (=) (=) (shift_loc l).
+Global Instance shift_thin_ptr_inj l : Inj (=) (=) (shift_thin_ptr l).
 Proof. destruct l as [b o]; intros n n' [= ?]; lia. Qed.
 
-Lemma shift_loc_block l n : (l +ₗ n).1 = l.1.
+Lemma shift_thin_ptr_block l n : (l +ₗ n).1 = l.1.
 Proof. done. Qed.
 
-Lemma lookup_init_mem σ (l l' : loc) (n : nat) :
+Lemma lookup_init_mem σ (l l' : thin_ptr) (n : nat) :
   l.1 = l'.1 → l.2 ≤ l'.2 < l.2 + n →
   init_mem l n σ !! l' = Some (RSt 0, Uninit).
 Proof.
@@ -995,10 +995,10 @@ Proof.
   assert (l' = l.2 ∨ l.2 + 1 ≤ l') as [->|?] by lia.
   { by rewrite -surjective_pairing lookup_insert. }
   rewrite lookup_insert_ne; last by destruct l; intros ?; simplify_eq/=; lia.
-  rewrite -(shift_loc_block l 1) IH /=; last lia. done.
+  rewrite -(shift_thin_ptr_block l 1) IH /=; last lia. done.
 Qed.
 
-Lemma lookup_init_mem_ne σ (l l' : loc) (n : nat) :
+Lemma lookup_init_mem_ne σ (l l' : thin_ptr) (n : nat) :
   l.1 ≠ l'.1 ∨ l'.2 < l.2 ∨ l.2 + n ≤ l'.2 →
   init_mem l n σ !! l' = σ !! l'.
 Proof.
@@ -1008,18 +1008,18 @@ Proof.
 Qed.
 
 (** Memory ranges *)
-Lemma shift_loc_S l (i : nat) : l +ₗ S i = l +ₗ 1 +ₗ i.
-Proof. rewrite shift_loc_assoc. f_equal. lia. Qed.
+Lemma shift_thin_ptr_S l (i : nat) : l +ₗ S i = l +ₗ 1 +ₗ i.
+Proof. rewrite shift_thin_ptr_assoc. f_equal. lia. Qed.
 
-Lemma shift_loc_ne_S l (i : nat) : l ≠ l +ₗ 1 +ₗ i.
-Proof. rewrite shift_loc_assoc. destruct l as [b o]. intros [=]. lia. Qed.
+Lemma shift_thin_ptr_ne_S l (i : nat) : l ≠ l +ₗ 1 +ₗ i.
+Proof. rewrite shift_thin_ptr_assoc. destruct l as [b o]. intros [=]. lia. Qed.
 
-Lemma loc_range_dec (l : loc) (n : nat) (l' : loc) :
+Lemma thin_ptr_range_dec (l : thin_ptr) (n : nat) (l' : thin_ptr) :
   {i : nat | (i < n)%nat ∧ l' = l +ₗ i} + (∀ i : nat, (i < n)%nat → l' ≠ l +ₗ i).
 Proof.
   destruct l as [b o], l' as [b' o'].
   destruct (decide (b' = b ∧ o ≤ o' < o + n)) as [[-> Ho]|Hn].
-  - left. exists (Z.to_nat (o' - o)). split; [lia|]. rewrite /shift_loc /=. f_equal. lia.
+  - left. exists (Z.to_nat (o' - o)). split; [lia|]. rewrite /shift_thin_ptr /=. f_equal. lia.
   - right. intros i Hi [= -> ->]. apply Hn. split; [done|lia].
 Qed.
 
@@ -1036,8 +1036,8 @@ Lemma lookup_mem_alter_out f l n σ l' :
 Proof.
   revert l. induction n as [|n IH]; intros l Hl'; simpl; [done|].
   rewrite lookup_alter_ne; last first.
-  { intros ->. apply (Hl' 0%nat); [lia|]. by rewrite shift_loc_0. }
-  apply IH. intros i ?. rewrite -shift_loc_S. apply Hl'. lia.
+  { intros ->. apply (Hl' 0%nat); [lia|]. by rewrite shift_thin_ptr_0. }
+  apply IH. intros i ?. rewrite -shift_thin_ptr_S. apply Hl'. lia.
 Qed.
 
 Lemma lookup_mem_alter_in f l n σ (i : nat) :
@@ -1045,9 +1045,9 @@ Lemma lookup_mem_alter_in f l n σ (i : nat) :
 Proof.
   revert l i. induction n as [|n IH]; intros l i Hi; simpl; [lia|].
   destruct i as [|i].
-  - rewrite shift_loc_0 lookup_alter lookup_mem_alter_out //.
-    intros j _. apply shift_loc_ne_S.
-  - rewrite shift_loc_S lookup_alter_ne; [|apply shift_loc_ne_S]. apply IH. lia.
+  - rewrite shift_thin_ptr_0 lookup_alter lookup_mem_alter_out //.
+    intros j _. apply shift_thin_ptr_ne_S.
+  - rewrite shift_thin_ptr_S lookup_alter_ne; [|apply shift_thin_ptr_ne_S]. apply IH. lia.
 Qed.
 
 Lemma lookup_mem_write_out l bs σ l' :
@@ -1055,8 +1055,8 @@ Lemma lookup_mem_write_out l bs σ l' :
 Proof.
   revert l. induction bs as [|b bs IH]; intros l Hl'; simpl; [done|].
   rewrite lookup_insert_ne; last first.
-  { intros ->. apply (Hl' 0%nat); [simpl; lia|]. by rewrite shift_loc_0. }
-  apply IH. intros i ?. rewrite -shift_loc_S. apply Hl'. simpl. lia.
+  { intros ->. apply (Hl' 0%nat); [simpl; lia|]. by rewrite shift_thin_ptr_0. }
+  apply IH. intros i ?. rewrite -shift_thin_ptr_S. apply Hl'. simpl. lia.
 Qed.
 
 Lemma lookup_mem_write_in l bs σ (i : nat) b :
@@ -1064,8 +1064,8 @@ Lemma lookup_mem_write_in l bs σ (i : nat) b :
 Proof.
   revert l i. induction bs as [|b' bs IH]; intros l i Hi; simpl; [done|].
   destruct i as [|i]; simplify_eq/=.
-  - by rewrite shift_loc_0 lookup_insert.
-  - rewrite shift_loc_S lookup_insert_ne; [|apply shift_loc_ne_S]. by apply IH.
+  - by rewrite shift_thin_ptr_0 lookup_insert.
+  - rewrite shift_thin_ptr_S lookup_insert_ne; [|apply shift_thin_ptr_ne_S]. by apply IH.
 Qed.
 
 Lemma mem_range_lookup P σ l bs :
@@ -1075,11 +1075,11 @@ Proof.
   revert l. induction bs as [|b bs IH]; intros l; simpl; [naive_solver|].
   rewrite IH. split.
   - intros [Hb Hbs] [|i] b'; simpl.
-    + intros [= <-]. by rewrite shift_loc_0.
-    + intros Hi. rewrite shift_loc_S. by apply Hbs.
+    + intros [= <-]. by rewrite shift_thin_ptr_0.
+    + intros Hi. rewrite shift_thin_ptr_S. by apply Hbs.
   - intros H. split.
-    + rewrite -(shift_loc_0_nat l). by apply (H 0%nat).
-    + intros i b' Hi. rewrite -shift_loc_S. by apply (H (S i)).
+    + rewrite -(shift_thin_ptr_0_nat l). by apply (H 0%nat).
+    + intros i b' Hi. rewrite -shift_thin_ptr_S. by apply (H (S i)).
 Qed.
 
 Lemma mem_range_lookup_1 P σ l bs (i : nat) :
@@ -1106,18 +1106,18 @@ Qed.
 
 (** A block that is used neither by the byte heap nor by the function heap. *)
 Definition fresh_block (σ : state) : block :=
-  let loclst : list loc := elements (dom σ.(st_mem) : gset loc) in
+  let loclst : list thin_ptr := elements (dom σ.(st_mem) : gset thin_ptr) in
   let blockset : gset block := foldr (λ l, ({[l.1]} ∪.)) ∅ loclst in
-  fresh ({[no_prov]} ∪ blockset ∪ dom σ.(st_fns) ∪ dom σ.(st_align)).
+  fresh ({[no_provenance]} ∪ blockset ∪ dom σ.(st_fns) ∪ dom σ.(st_align)).
 
 Lemma is_fresh_block σ i : σ.(st_mem) !! (fresh_block σ,i) = None.
 Proof.
-  assert (∀ (l : loc) ls (X : gset block),
+  assert (∀ (l : thin_ptr) ls (X : gset block),
     l ∈ ls → l.1 ∈ foldr (λ l, ({[l.1]} ∪.)) X ls) as help.
   { induction 1; set_solver. }
-  rewrite /fresh_block /shift_loc /= -(not_elem_of_dom (D := gset loc)) -elem_of_elements.
+  rewrite /fresh_block /shift_thin_ptr /= -(not_elem_of_dom (D := gset thin_ptr)) -elem_of_elements.
   set Y := foldr _ _ _. move=> /(help _ _ ∅) /= Hin.
-  apply (is_fresh ({[no_prov]} ∪ Y ∪ dom σ.(st_fns) ∪ dom σ.(st_align))). set_solver.
+  apply (is_fresh ({[no_provenance]} ∪ Y ∪ dom σ.(st_fns) ∪ dom σ.(st_align))). set_solver.
 Qed.
 
 Lemma fresh_block_fns σ : σ.(st_fns) !! fresh_block σ = None.
@@ -1132,9 +1132,9 @@ Proof.
   intros Hin. apply (is_fresh X). set_solver.
 Qed.
 
-Lemma fresh_block_ne σ : fresh_block σ ≠ no_prov.
+Lemma fresh_block_ne σ : fresh_block σ ≠ no_provenance.
 Proof.
-  rewrite /fresh_block. set X := ({[no_prov]} ∪ _ ∪ _ ∪ _ : gset block). intros Heq.
+  rewrite /fresh_block. set X := ({[no_provenance]} ∪ _ ∪ _ ∪ _ : gset block). intros Heq.
   apply (is_fresh X). rewrite Heq. set_solver.
 Qed.
 
@@ -1152,18 +1152,18 @@ Qed.
 (** Whether an allocation is possible is decidable: it is a bounded existential over the
     valid addresses. *)
 Lemma addr_free_alt σ a n :
-  addr_free σ a n ↔ Forall (λ k : loc, ¬ (a ≤ k.2 < a + Z.of_nat n)) (elements (dom σ : gset loc)).
+  addr_free σ a n ↔ Forall (λ k : thin_ptr, ¬ (a ≤ k.2 < a + Z.of_nat n)) (elements (dom σ : gset thin_ptr)).
 Proof.
   rewrite Forall_forall. split.
   - intros Hf [b i] Hk Hi. rewrite elem_of_elements elem_of_dom Hf // in Hk. by destruct Hk.
-  - intros H b i Hi. rewrite -(not_elem_of_dom (D := gset loc)) -elem_of_elements.
+  - intros H b i Hi. rewrite -(not_elem_of_dom (D := gset thin_ptr)) -elem_of_elements.
     intros Hk. by apply (H _ Hk).
 Qed.
 
 Global Instance addr_free_dec σ a n : Decision (addr_free σ a n).
 Proof.
-  destruct (decide (Forall (λ k : loc, ¬ (a ≤ k.2 < a + Z.of_nat n))
-    (elements (dom σ : gset loc)))) as [H|H]; [left|right]; by rewrite addr_free_alt.
+  destruct (decide (Forall (λ k : thin_ptr, ¬ (a ≤ k.2 < a + Z.of_nat n))
+    (elements (dom σ : gset thin_ptr)))) as [H|H]; [left|right]; by rewrite addr_free_alt.
 Defined.
 
 Lemma fn_addrs_free_alt σ a n :
@@ -1182,7 +1182,7 @@ Defined.
 
 Global Instance alloc_ok_dec σ n al : Decision (∃ l, alloc_ok σ n al l).
 Proof.
-  set P := λ a, loc_aligned (fresh_block σ, a) (Z.to_nat al) ∧
+  set P := λ a, thin_ptr_aligned (fresh_block σ, a) (Z.to_nat al) ∧
     ptr_valid_range (fresh_block σ, a) (Z.to_nat n) ∧ addr_free σ.(st_mem) a (Z.to_nat n) ∧
     fn_addrs_free σ a (Z.to_nat n).
   have HP : (∃ l, alloc_ok σ n al l) ↔ ∃ a, a ∈ seqZ 1 (int_modulus usize - 1) ∧ P a.
@@ -1193,7 +1193,7 @@ Proof.
       split_and!; [apply fresh_block_ne| |apply fresh_block_fns|done..|apply fresh_block_align].
       intros m. apply is_fresh_block. }
   have ? : ∀ a, Decision (P a).
-  { intros a. rewrite /P /loc_aligned. apply and_dec; [apply Znumtheory.Zdivide_dec|apply _]. }
+  { intros a. rewrite /P /thin_ptr_aligned. apply and_dec; [apply Znumtheory.Zdivide_dec|apply _]. }
   destruct (decide (Exists P (seqZ 1 (int_modulus usize - 1)))) as [H|H];
     [left|right]; rewrite HP -Exists_exists //.
 Defined.
@@ -1203,7 +1203,7 @@ Defined.
 Global Instance fn_addr_ok_dec σ : Decision (∃ a, fn_addr_ok σ a).
 Proof.
   have Halt : ∀ a, fn_addr_ok σ a ↔
-    ptr_valid (no_prov, a) ∧ addr_free σ.(st_mem) a 1 ∧ fn_addrs_free σ a 1.
+    ptr_valid (no_provenance, a) ∧ addr_free σ.(st_mem) a 1 ∧ fn_addrs_free σ a 1.
   { intros a. rewrite /fn_addr_ok /addr_free /fn_addrs_free. split.
     - intros (? & Hm & Hf). split_and!; [done| |].
       + intros b i Hi. apply eq_None_not_Some. intros Hs. apply (Hm b i Hs). lia.
@@ -1211,7 +1211,7 @@ Proof.
     - intros (? & Hm & Hf). split_and!; [done| |].
       + intros b i Hs Heq. rewrite Hm in Hs; [by destruct Hs|lia].
       + intros b a' f Hb Heq. apply (Hf b a' f Hb). lia. }
-  set P := λ a, ptr_valid (no_prov, a) ∧ addr_free σ.(st_mem) a 1 ∧ fn_addrs_free σ a 1.
+  set P := λ a, ptr_valid (no_provenance, a) ∧ addr_free σ.(st_mem) a 1 ∧ fn_addrs_free σ a 1.
   have HP : (∃ a, fn_addr_ok σ a) ↔ ∃ a, a ∈ seqZ 1 (int_modulus usize - 1) ∧ P a.
   { split.
     - intros [a Ha]. exists a. split; [|by apply Halt]. apply elem_of_seqZ.
@@ -1226,7 +1226,7 @@ Lemma lookup_free_mem_ne σ l l' n : l.1 ≠ l'.1 → free_mem l n σ !! l' = σ
 Proof.
   revert l. induction n as [|n IH]=> l ? //=.
   rewrite lookup_delete_ne; last congruence.
-  apply IH. by rewrite shift_loc_block.
+  apply IH. by rewrite shift_thin_ptr_block.
 Qed.
 
 Lemma lookup_free_mem σ l l' (n : nat) :

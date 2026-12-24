@@ -175,7 +175,7 @@ Definition bool_to_Z (b : bool) : Z := if b then 1 else 0.
 (** The comparison of the addresses of two pointers. A MiniRust address is a [usize]; the
     offset operations of VerusBelt do not wrap ([BinOpOffset] of [lang.v]), so an address
     out of the range of [usize] has no MiniRust counterpart, and its comparison is stuck. *)
-Definition addr_cmp (l1 l2 : loc) : option comparison :=
+Definition addr_cmp (l1 l2 : thin_ptr) : option comparison :=
   if decide (int_in_range usize l1.2 ∧ int_in_range usize l2.2)
   then Some (Z.compare l1.2 l2.2) else None.
 
@@ -238,19 +238,19 @@ Proof. rewrite /=. f_equal. apply bool_decide_ext. rewrite Z.compare_eq_iff. don
     or before [l] (for [n < 0]) are in the live allocation of [l] (its block): they are all
     [alive] (allocations are whole blocks, so a range of live bytes of a block is in one
     allocation). *)
-Definition signed_deref (alive : loc → Prop) (l : loc) (n : Z) : Prop :=
+Definition signed_deref (alive : thin_ptr → Prop) (l : thin_ptr) (n : Z) : Prop :=
   ∀ i, 0 ≤ i < Z.abs n → alive (l.1, l.2 + Z.min n 0 + i).
 
 Lemma signed_deref_0 alive l : signed_deref alive l 0.
 Proof. intros i ?. lia. Qed.
 
-Lemma signed_deref_impl (alive alive' : loc → Prop) l n :
+Lemma signed_deref_impl (alive alive' : thin_ptr → Prop) l n :
   (∀ l', alive l' → alive' l') → signed_deref alive l n → signed_deref alive' l n.
 Proof. intros Ha H i ?. apply Ha, H. done. Qed.
 
 (** The distance [l1 - l2] in bytes of [PtrOffsetFrom { inbounds, nonneg }]; without
     [inbounds], it is wrapped into [isize]. *)
-Definition ptr_distance (inb : bool) (l1 l2 : loc) : Z :=
+Definition ptr_distance (inb : bool) (l1 l2 : thin_ptr) : Z :=
   if inb then l1.2 - l2.2 else int_wrap isize (l1.2 - l2.2).
 
 (** ** Unary operators *)
@@ -269,7 +269,7 @@ Definition count_ones (it : IntType) (z : Z) : Z :=
 
 (** A vtable (MiniRust's [VTable], [design_docs/vtables.md], §3.1): the size and the alignment
     of the concrete type, and the function pointers of the methods, by position. *)
-Record vtable := VTable { vt_size : nat; vt_align : nat; vt_methods : list loc }.
+Record vtable := VTable { vt_size : nat; vt_align : nat; vt_methods : list thin_ptr }.
 
 Global Instance vtable_eq_dec : EqDecision vtable.
 Proof. solve_decision. Defined.
@@ -278,7 +278,7 @@ Proof. solve_decision. Defined.
     type, the [usize] length of a slice, the vtable pointer of a trait object; MiniRust's
     [PointerMetaKind::decode_value]), with the lookup [vtl] of the vtables of the state
     ([vt_lookup] of [lang.v]). *)
-Fixpoint ls_size_align (vtl : loc → option vtable) (ls : lay_strategy) (meta : Value)
+Fixpoint ls_size_align (vtl : thin_ptr → option vtable) (ls : lay_strategy) (meta : Value)
     : option (nat * nat) :=
   match ls with
   | LSSized sz al => if meta is VTuple [] then Some (sz, al) else None
@@ -296,7 +296,7 @@ Fixpoint ls_size_align (vtl : loc → option vtable) (ls : lay_strategy) (meta :
 
 (** The lookup without vtables: [ComputeSize] of a layout without trait objects does not
     read the state. *)
-Definition no_vtables : loc → option vtable := λ _, None.
+Definition no_vtables : thin_ptr → option vtable := λ _, None.
 
 (** A layout strategy with a trait object (at the top or in a tail). *)
 Fixpoint ls_dyn (ls : lay_strategy) : bool :=
@@ -386,7 +386,7 @@ Proof. intros ???. rewrite /= decide_True //. split; [done|]. by apply decode_en
 
 (** The evaluation of the unary operators that read a vtable, given the lookup [vtl] of the
     vtables of the state ([vt_lookup] of [lang.v]). *)
-Definition vt_op_eval (vtl : loc → option vtable) (op : un_op) (v : Value) : option Value :=
+Definition vt_op_eval (vtl : thin_ptr → option vtable) (op : un_op) (v : Value) : option Value :=
   match op, v with
   | SizeOfOp ls, m =>
       if ls_dyn ls then (λ p, VInt (Z.of_nat p.1)) <$> ls_size_align vtl ls m else None

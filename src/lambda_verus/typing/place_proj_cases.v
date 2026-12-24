@@ -1053,7 +1053,7 @@ Section proj_cases.
 
   (** ** Changing a nested view, consuming and producing context elements *)
 
-  Lemma vplace_conv_gen_shr_ctx {ℭ 𝔄 𝔇l} (K: pctx (at_locₛ ℭ) 𝔄) κ (lt lt': lty ℭ)
+  Lemma vplace_conv_gen_shr_ctx {ℭ 𝔄 𝔇l} (K: pctx (at_thin_ptrₛ ℭ) 𝔄) κ (lt lt': lty ℭ)
       (Q: plist (~~) 𝔇l → Prop) (P: ~~ℭ → plist (~~) 𝔇l → Prop) (R: Prop) :
     lty_fold lt' = lty_fold lt → (∀ xl y, Q xl → P y xl → lty_vin lt y → R ∧ lty_vin lt' y) →
     vplace_conv_gen K (ShrLty lt κ) (ShrLty lt' κ) Q (λ y xl, P y.2 xl) R.
@@ -1073,7 +1073,7 @@ Section proj_cases.
     destruct (pctx_kind K (Owned 0) x); rewrite /=; iDestruct "H" as "[H _]"; rewrite Hf; by iFrame "H".
   Qed.
 
-  Lemma ghost_change_vplace_shr_ctx {ℭ 𝔅 𝔄 𝔇l 𝔇l'} E L p (K: pctx (at_locₛ 𝔅) 𝔄)
+  Lemma ghost_change_vplace_shr_ctx {ℭ 𝔅 𝔄 𝔇l 𝔇l'} E L p (K: pctx (at_thin_ptrₛ 𝔅) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} κ (K2: pctx ℭ 𝔅) (lt lt': lty ℭ) (T: tctx 𝔇l)
       (T': tctx 𝔇l') (f: plist (~~) 𝔇l') (Q: plist (~~) 𝔇l → Prop)
       (P: ~~ℭ → plist (~~) 𝔇l → Prop) (R: Prop) :
@@ -1107,7 +1107,7 @@ Section proj_cases.
     - done.
   Qed.
 
-  Lemma type_change_vplace_shr_ctx_instr {ℭ 𝔅 𝔄 𝔇l 𝔇l'} E L I p (K: pctx (at_locₛ 𝔅) 𝔄)
+  Lemma type_change_vplace_shr_ctx_instr {ℭ 𝔅 𝔄 𝔇l 𝔇l'} E L I p (K: pctx (at_thin_ptrₛ 𝔅) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} κ (K2: pctx ℭ 𝔅) (lt lt': lty ℭ) (T: tctx 𝔇l)
       (T': tctx 𝔇l') (f: plist (~~) 𝔇l') (Q: plist (~~) 𝔇l → Prop)
       (P: ~~ℭ → plist (~~) 𝔇l → Prop) (R: Prop) :

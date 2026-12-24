@@ -91,7 +91,7 @@ Section union_pool_example.
       tyapply (type_newlft [ϝ]). iIntros (β).
       (* &u.y at β *)
       tyapply type_let.
-      { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [at_locₛ (intₛ u32); oplaceₛ Uₛ]) '(-[x]: plist (~~) [oplaceₛ Uₛ]),
+      { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [at_thin_ptrₛ (intₛ u32); oplaceₛ Uₛ]) '(-[x]: plist (~~) [oplaceₛ Uₛ]),
           post -[(pctx_vloc (Ky None)
           (lty_size (OfTy u32t)) x.1, pctx_get (Ky None) x.1); x])); last first.
         { apply (type_share_place_instr _ _ _ vu (Ky (Some (ShrBlocked (OfTy u32t) α))) β
@@ -175,7 +175,7 @@ Section union_pool_example.
       iIntros (va). pe_simpl_subst.
       (* &u.y at β *)
       tyapply type_let.
-      { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [at_locₛ (intₛ u32); oplaceₛ Uₛ]) '(-[x]: plist (~~) [oplaceₛ Uₛ]),
+      { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [at_thin_ptrₛ (intₛ u32); oplaceₛ Uₛ]) '(-[x]: plist (~~) [oplaceₛ Uₛ]),
           post -[(pctx_vloc (Ky None)
           (lty_size (OfTy u32t)) x.1, pctx_get (Ky None) x.1); x])); last first.
         { apply (type_share_place_instr _ _ _ vu (Ky (Some (ShrBlocked (OfTy u32t) α))) β

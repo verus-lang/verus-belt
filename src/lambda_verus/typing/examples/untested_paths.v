@@ -76,7 +76,7 @@ Section untested_paths.
     rewrite /trans_upper /trans_tail /ret_z /=. intros Hp _. exact Hp.
   Qed.
 
-  Definition ret_shr : predl_trans' [at_locₛ Pₛ] (at_locₛ Pₛ) := λ post '-[r], post r.
+  Definition ret_shr : predl_trans' [at_thin_ptrₛ Pₛ] (at_thin_ptrₛ Pₛ) := λ post '-[r], post r.
 
   (*
   ```
@@ -95,8 +95,8 @@ Section untested_paths.
     let: "r" := &ˢ (pe_ptr ((PEVal "b") .*{uniq_borₛ Pₛ} .*{Pₛ})) in   (* &**b *)
     jump: "return" ["r"])%E.
 
-  Definition share_res_box_spec : predl_trans' [boxₛ (uniq_borₛ Pₛ)] (at_locₛ Pₛ) :=
-    λ post '-[(_, m)], λ mask π, ∀ r: ~~ (at_locₛ Pₛ),
+  Definition share_res_box_spec : predl_trans' [boxₛ (uniq_borₛ Pₛ)] (at_thin_ptrₛ Pₛ) :=
+    λ post '-[(_, m)], λ mask π, ∀ r: ~~ (at_thin_ptrₛ Pₛ),
       r.2 = uniq_bor_current (𝔄:=Pₛ) m →
       uniq_bor_future (𝔄:=Pₛ) m π = vπ (uniq_bor_current (𝔄:=Pₛ) m) π →
       post r mask π.
@@ -133,7 +133,7 @@ Section untested_paths.
   Qed.
 
 
-  Definition ret_shr_z : predl_trans' [at_locₛ (intₛ i32)] (at_locₛ (intₛ i32)) :=
+  Definition ret_shr_z : predl_trans' [at_thin_ptrₛ (intₛ i32)] (at_thin_ptrₛ (intₛ i32)) :=
     λ post '-[r], post r.
 
   (*
@@ -163,8 +163,8 @@ Section untested_paths.
     jump: "return" ["s"])%E.
 
   Definition share_res_box_partial_spec :
-      predl_trans' [boxₛ (uniq_borₛ Pₛ)] (at_locₛ (intₛ i32)) :=
-    λ post '-[(_, m)], λ mask π, ∀ s: ~~ (at_locₛ (intₛ i32)),
+      predl_trans' [boxₛ (uniq_borₛ Pₛ)] (at_thin_ptrₛ (intₛ i32)) :=
+    λ post '-[(_, m)], λ mask π, ∀ s: ~~ (at_thin_ptrₛ (intₛ i32)),
       s.2 = phd (ptl (uniq_bor_current (𝔄:=Pₛ) m)) → post s mask π.
 
   Lemma share_res_box_partial_type ϝ α (k vb: val) :
@@ -246,15 +246,15 @@ Section untested_paths.
     ReBor;; ReBor;; ReBor;;                   (* unfold *x, **x, ***x *)
     (Skip;; Skip;; #☠);;                                                (* resolve *x *)
     let: "a" := !ᶜ{MInt i32}
-      (pe_addr ((PEVal "x") .*{uniq_borₛ (at_locₛ Pₛ)} .*{at_locₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 0])) in
+      (pe_addr ((PEVal "x") .*{uniq_borₛ (at_thin_ptrₛ Pₛ)} .*{at_thin_ptrₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 0])) in
                                                                        (* ( ***x).0 *)
     jump: "return" ["a"])%E.
 
   Definition read_res_shr_spec :
-      predl_trans' [boxₛ (uniq_borₛ (at_locₛ Pₛ))] (intₛ i32) :=
+      predl_trans' [boxₛ (uniq_borₛ (at_thin_ptrₛ Pₛ))] (intₛ i32) :=
     λ post '-[(_, m)], λ mask π,
-      let c := uniq_bor_current (𝔄:=at_locₛ Pₛ) m in
-      uniq_bor_future (𝔄:=at_locₛ Pₛ) m π = vπ c π →
+      let c := uniq_bor_current (𝔄:=at_thin_ptrₛ Pₛ) m in
+      uniq_bor_future (𝔄:=at_thin_ptrₛ Pₛ) m π = vπ c π →
       post (phd c.2) mask π.
 
   Lemma read_res_shr_type ϝ α β (k vx: val) :
@@ -317,14 +317,14 @@ Section untested_paths.
     ReBor;; ReBor;;                          (* unfold *p, **p *)
     (Skip;; #☠);;                            (* resolve p *)
     let: "a" := !ᶜ{MInt i32}
-      (pe_addr ((PEVal "p") .*{at_locₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 0])) in  (* ( **p).0 *)
+      (pe_addr ((PEVal "p") .*{at_thin_ptrₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 0])) in  (* ( **p).0 *)
     jump: "return" ["a"])%E.
 
   Definition read_res_uniq_shr_spec :
-      predl_trans' [uniq_borₛ (at_locₛ Pₛ)] (intₛ i32) :=
+      predl_trans' [uniq_borₛ (at_thin_ptrₛ Pₛ)] (intₛ i32) :=
     λ post '-[m], λ mask π,
-      let c := uniq_bor_current (𝔄:=at_locₛ Pₛ) m in
-      uniq_bor_future (𝔄:=at_locₛ Pₛ) m π = vπ c π →
+      let c := uniq_bor_current (𝔄:=at_thin_ptrₛ Pₛ) m in
+      uniq_bor_future (𝔄:=at_thin_ptrₛ Pₛ) m π = vπ c π →
       post (phd c.2) mask π.
 
   Lemma read_res_uniq_shr_type ϝ α β (k vp: val) :

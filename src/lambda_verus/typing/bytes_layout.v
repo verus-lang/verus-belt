@@ -25,44 +25,44 @@ Proof. by rewrite /ty_bytes /syn_bytes -ty_mty_eq -ty_val_eq. Qed.
 A pointer has a MiniRust value if its address is valid ([ptr_valid]), and so is its
 metadata ([pm_valid] of [typing/type.v]: the length of a slice is in the range of [usize]).
 The semantic types of pointers record both ([ty_vvalid]), which gives it
-([syn_val_at_loc_valid] takes any valid range). A
-pointer to a sized type is thin: its value is [VPtr l] ([syn_val_at_loc]). *)
+([syn_val_at_thin_ptr_valid] takes any valid range). A
+pointer to a sized type is thin: its value is [VPtr l] ([syn_val_at_thin_ptr]). *)
 Lemma ptr_val_Some l pm v : ptr_val l pm = Some v ↔ v = ptr_value l pm ∧ ptr_valid l ∧ pm_valid pm.
 Proof. rewrite /ptr_val. destruct pm; repeat case_decide; naive_solver. Qed.
 
 (** The MiniRust type of a pointer to [𝔄] is a pointer type of the metadata kind of [𝔄]
-    ([at_loc_pt], [syn_pointee]); its size, alignment, possible bytes and decoding are those
+    ([at_thin_ptr_pt], [syn_pointee]); its size, alignment, possible bytes and decoding are those
     of [ptr_mty (syn_kind 𝔄)] ([mty_size_erase], [mty_pbytes_erase], [decode_value_erase]). *)
-Lemma syn_mty_at_loc 𝔄 : mty_erase (syn_mty (at_locₛ 𝔄)) = ptr_mty (syn_kind 𝔄).
-Proof. by rewrite /= pt_kind_at_loc. Qed.
+Lemma syn_mty_at_thin_ptr 𝔄 : mty_erase (syn_mty (at_thin_ptrₛ 𝔄)) = ptr_mty (syn_kind 𝔄).
+Proof. by rewrite /= pt_kind_at_thin_ptr. Qed.
 Lemma syn_mty_uniq_drop 𝔄 : mty_erase (syn_mty (uniq_dropₛ 𝔄)) = ptr_mty (syn_kind 𝔄).
 Proof. by rewrite /= ls_kind_pointee -syn_kind_meta. Qed.
 Lemma syn_mty_uniq_bor 𝔄 : mty_erase (syn_mty (uniq_borₛ 𝔄)) = ptr_mty (syn_kind 𝔄).
 Proof. by rewrite /= ls_kind_pointee -syn_kind_meta. Qed.
-Lemma syn_mty_at_loc_sized 𝔄 `{!Sized 𝔄} : mty_erase (syn_mty (at_locₛ 𝔄)) = ptr_mty MKThin.
-Proof. by rewrite syn_mty_at_loc syn_kind_sized. Qed.
+Lemma syn_mty_at_thin_ptr_sized 𝔄 `{!Sized 𝔄} : mty_erase (syn_mty (at_thin_ptrₛ 𝔄)) = ptr_mty MKThin.
+Proof. by rewrite syn_mty_at_thin_ptr syn_kind_sized. Qed.
 
-Lemma syn_bsize_at_loc 𝔄 : syn_bsize (at_locₛ 𝔄) = mty_size (ptr_mty (syn_kind 𝔄)).
-Proof. by rewrite -syn_mty_at_loc mty_size_erase. Qed.
+Lemma syn_bsize_at_thin_ptr 𝔄 : syn_bsize (at_thin_ptrₛ 𝔄) = mty_size (ptr_mty (syn_kind 𝔄)).
+Proof. by rewrite -syn_mty_at_thin_ptr mty_size_erase. Qed.
 Lemma syn_bsize_uniq_drop 𝔄 : syn_bsize (uniq_dropₛ 𝔄) = mty_size (ptr_mty (syn_kind 𝔄)).
 Proof. by rewrite -syn_mty_uniq_drop mty_size_erase. Qed.
 Lemma syn_bsize_uniq_bor 𝔄 : syn_bsize (uniq_borₛ 𝔄) = mty_size (ptr_mty (syn_kind 𝔄)).
 Proof. by rewrite -syn_mty_uniq_bor mty_size_erase. Qed.
-Lemma syn_pbytes_at_loc 𝔄 : syn_pbytes (at_locₛ 𝔄) = mty_pbytes (ptr_mty (syn_kind 𝔄)).
-Proof. by rewrite -syn_mty_at_loc mty_pbytes_erase. Qed.
+Lemma syn_pbytes_at_thin_ptr 𝔄 : syn_pbytes (at_thin_ptrₛ 𝔄) = mty_pbytes (ptr_mty (syn_kind 𝔄)).
+Proof. by rewrite -syn_mty_at_thin_ptr mty_pbytes_erase. Qed.
 Lemma syn_pbytes_uniq_drop 𝔄 : syn_pbytes (uniq_dropₛ 𝔄) = mty_pbytes (ptr_mty (syn_kind 𝔄)).
 Proof. by rewrite -syn_mty_uniq_drop mty_pbytes_erase. Qed.
 Lemma syn_pbytes_uniq_bor 𝔄 : syn_pbytes (uniq_borₛ 𝔄) = mty_pbytes (ptr_mty (syn_kind 𝔄)).
 Proof. by rewrite -syn_mty_uniq_bor mty_pbytes_erase. Qed.
 
-Lemma syn_align_at_loc 𝔄 : syn_align (at_locₛ 𝔄) = PTR_ALIGN.
-Proof. rewrite /syn_align -mty_align_erase syn_mty_at_loc. by destruct (syn_kind 𝔄). Qed.
+Lemma syn_align_at_thin_ptr 𝔄 : syn_align (at_thin_ptrₛ 𝔄) = PTR_ALIGN.
+Proof. rewrite /syn_align -mty_align_erase syn_mty_at_thin_ptr. by destruct (syn_kind 𝔄). Qed.
 Lemma syn_align_uniq_bor 𝔄 : syn_align (uniq_borₛ 𝔄) = PTR_ALIGN.
 Proof. rewrite /syn_align -mty_align_erase syn_mty_uniq_bor. by destruct (syn_kind 𝔄). Qed.
 Lemma syn_align_uniq_drop 𝔄 : syn_align (uniq_dropₛ 𝔄) = PTR_ALIGN.
 Proof. rewrite /syn_align -mty_align_erase syn_mty_uniq_drop. by destruct (syn_kind 𝔄). Qed.
 
-Lemma syn_val_at_loc_gen {𝔄} (x: ~~ (at_locₛ 𝔄)) v :
+Lemma syn_val_at_thin_ptr_gen {𝔄} (x: ~~ (at_thin_ptrₛ 𝔄)) v :
   syn_val x = Some v ↔ v = ptr_value x.1 (syn_pmeta x.2) ∧ ptr_valid x.1 ∧ pm_valid (syn_pmeta x.2).
 Proof. apply ptr_val_Some. Qed.
 
@@ -70,60 +70,60 @@ Lemma syn_val_uniq_drop_gen {𝔄} (x: ~~ (uniq_dropₛ 𝔄)) v :
   syn_val x = Some v ↔ v = ptr_value x.1 (syn_pmeta x.2) ∧ ptr_valid x.1 ∧ pm_valid (syn_pmeta x.2).
 Proof. apply ptr_val_Some. Qed.
 
-Lemma syn_val_at_loc {𝔄} `{!Sized 𝔄} (x: ~~ (at_locₛ 𝔄)) v :
+Lemma syn_val_at_thin_ptr {𝔄} `{!Sized 𝔄} (x: ~~ (at_thin_ptrₛ 𝔄)) v :
   syn_val x = Some v ↔ v = VPtr x.1 ∧ ptr_valid x.1.
-Proof. rewrite syn_val_at_loc_gen syn_pmeta_sized //=. naive_solver. Qed.
+Proof. rewrite syn_val_at_thin_ptr_gen syn_pmeta_sized //=. naive_solver. Qed.
 
 Lemma syn_val_vt_ptr (x: ~~ vt_ptrₛ) v : syn_val x = Some v ↔ v = VPtr x.1 ∧ ptr_valid x.1.
 Proof. rewrite /= /ptr_val. case_decide; naive_solver. Qed.
 
-Lemma syn_val_at_loc_valid {𝔄} `{!Sized 𝔄} (x: ~~ (at_locₛ 𝔄)) n :
+Lemma syn_val_at_thin_ptr_valid {𝔄} `{!Sized 𝔄} (x: ~~ (at_thin_ptrₛ 𝔄)) n :
   ptr_valid_range x.1 n → syn_val x = Some (VPtr x.1).
-Proof. intros. apply syn_val_at_loc. split; [done|]. by eapply ptr_valid_range_valid. Qed.
+Proof. intros. apply syn_val_at_thin_ptr. split; [done|]. by eapply ptr_valid_range_valid. Qed.
 
 (** A box has the MiniRust value of the pointer to its pointee (the bytes of the pointee do
     not matter). *)
-Lemma syn_val_box_loc {𝔄} `{!Sized 𝔄} (x: ~~ (boxₛ 𝔄)) v :
+Lemma syn_val_box_thin_ptr {𝔄} `{!Sized 𝔄} (x: ~~ (boxₛ 𝔄)) v :
   syn_val x = Some v ↔ v = VPtr x.1.1 ∧ ptr_valid x.1.1.
-Proof. apply (syn_val_at_loc (bx_lv x)). Qed.
+Proof. apply (syn_val_at_thin_ptr (bx_lv x)). Qed.
 
 Lemma syn_val_box_gen {𝔄} (x: ~~ (boxₛ 𝔄)) v :
   syn_val x = Some v ↔ v = ptr_value x.1.1 (syn_pmeta x.2) ∧ ptr_valid x.1.1 ∧ pm_valid (syn_pmeta x.2).
-Proof. apply (syn_val_at_loc_gen (bx_lv x)). Qed.
+Proof. apply (syn_val_at_thin_ptr_gen (bx_lv x)). Qed.
 
 Lemma syn_val_box_valid {𝔄} `{!Sized 𝔄} (x: ~~ (boxₛ 𝔄)) n :
   ptr_valid_range x.1.1 n → syn_val x = Some (VPtr x.1.1).
-Proof. apply (syn_val_at_loc_valid (bx_lv x)). Qed.
+Proof. apply (syn_val_at_thin_ptr_valid (bx_lv x)). Qed.
 
-Lemma syn_val_uniq_bor_gen {𝔄} (l: loc) x ξi d g idx v :
+Lemma syn_val_uniq_bor_gen {𝔄} (l: thin_ptr) x ξi d g idx v :
   syn_val (𝔄:=uniq_borₛ 𝔄) (l, x, ξi, d, g, idx) = Some v ↔
     v = ptr_value l (syn_pmeta x) ∧ ptr_valid l ∧ pm_valid (syn_pmeta x).
 Proof. apply ptr_val_Some. Qed.
 
-Lemma syn_val_uniq_bor {𝔄} `{!Sized 𝔄} (l: loc) x ξi d g idx v :
+Lemma syn_val_uniq_bor {𝔄} `{!Sized 𝔄} (l: thin_ptr) x ξi d g idx v :
   syn_val (𝔄:=uniq_borₛ 𝔄) (l, x, ξi, d, g, idx) = Some v ↔ v = VPtr l ∧ ptr_valid l.
 Proof. rewrite syn_val_uniq_bor_gen syn_pmeta_sized //=. naive_solver. Qed.
 
-Lemma syn_val_uniq_bor_valid {𝔄} `{!Sized 𝔄} (l: loc) x ξi d g idx n :
+Lemma syn_val_uniq_bor_valid {𝔄} `{!Sized 𝔄} (l: thin_ptr) x ξi d g idx n :
   ptr_valid_range l n → syn_val (𝔄:=uniq_borₛ 𝔄) (l, x, ξi, d, g, idx) = Some (VPtr l).
 Proof. intros. apply syn_val_uniq_bor. split; [done|]. by eapply ptr_valid_range_valid. Qed.
 
-Lemma syn_val_loc (l: loc) v :
-  syn_val (𝔄:=locₛ) l = Some v ↔ v = VPtr l ∧ ptr_valid l.
+Lemma syn_val_thin_ptr (l: thin_ptr) v :
+  syn_val (𝔄:=thin_ptrₛ) l = Some v ↔ v = VPtr l ∧ ptr_valid l.
 Proof. rewrite /=. case_decide; split; naive_solver. Qed.
 
-Lemma syn_val_loc_valid (l: loc) n : ptr_valid_range l n → syn_val (𝔄:=locₛ) l = Some (VPtr l).
-Proof. intros. apply syn_val_loc. split; [done|]. by eapply ptr_valid_range_valid. Qed.
+Lemma syn_val_thin_ptr_valid (l: thin_ptr) n : ptr_valid_range l n → syn_val (𝔄:=thin_ptrₛ) l = Some (VPtr l).
+Proof. intros. apply syn_val_thin_ptr. split; [done|]. by eapply ptr_valid_range_valid. Qed.
 
-(** Inverting [H: ty_val x = Some w] for a pointer [x] (of a type of [at_locₛ 𝔄],
-    [uniq_borₛ 𝔄] or [locₛ]): [w = VPtr x.1], with the validity of the pointer as [Hvr].
+(** Inverting [H: ty_val x = Some w] for a pointer [x] (of a type of [at_thin_ptrₛ 𝔄],
+    [uniq_borₛ 𝔄] or [thin_ptrₛ]): [w = VPtr x.1], with the validity of the pointer as [Hvr].
     Otherwise [simpl in H; simplify_eq]. *)
 Ltac inv_ptr_val H :=
   let Hp := fresh "Hvr" in
-  first [ apply syn_val_at_loc in H as [H Hp]; simpl in H, Hp
-        | apply syn_val_box_loc in H as [H Hp]; simpl in H, Hp
+  first [ apply syn_val_at_thin_ptr in H as [H Hp]; simpl in H, Hp
+        | apply syn_val_box_thin_ptr in H as [H Hp]; simpl in H, Hp
         | apply syn_val_uniq_bor in H as [H Hp]
-        | apply syn_val_loc in H as [H Hp]
+        | apply syn_val_thin_ptr in H as [H Hp]
         | simpl in H ]; simplify_eq.
 
 (** A sub-range of a valid range is valid. *)
@@ -134,13 +134,13 @@ Proof. apply ptr_valid_range_sub. Qed.
 (** ** Integers *)
 
 (** The bytes of a pointer. *)
-Definition ptr_bytes (l: loc) (bs: list abyte) : Prop := decode_value (ptr_mty MKThin) bs = Some (VPtr l).
+Definition ptr_bytes (l: thin_ptr) (bs: list abyte) : Prop := decode_value (ptr_mty MKThin) bs = Some (VPtr l).
 
 (** The bytes of a pointer to [l] with the metadata [pm]: a thin pointer ([ptr_bytes]) or a
     wide pointer (MiniRust's wide pointer of a slice: the address and the length; of a trait
     object: the address and the vtable pointer). They are those of a pointer to a value of metadata [pm] ([syn_bytes_uniq_bor_gen],
-    [syn_bytes_at_loc_gen]). *)
-Definition ptr_vbytes (l: loc) (pm: ptr_meta) (bs: list abyte) : Prop :=
+    [syn_bytes_at_thin_ptr_gen]). *)
+Definition ptr_vbytes (l: thin_ptr) (pm: ptr_meta) (bs: list abyte) : Prop :=
   decode_value (ptr_mty (pm_kind pm)) bs = Some (ptr_value l pm).
 
 Lemma ptr_vbytes_length l pm bs : ptr_vbytes l pm bs → length bs = mty_size (ptr_mty (pm_kind pm)).
@@ -152,7 +152,7 @@ Proof.
   destruct pm as [|n|vt m]; simpl in H; inversion H; subst; done.
 Qed.
 
-Lemma syn_bytes_uniq_bor_gen {𝔄} (l: loc) x ξi d g idx bs :
+Lemma syn_bytes_uniq_bor_gen {𝔄} (l: thin_ptr) x ξi d g idx bs :
   syn_bytes (𝔄:=uniq_borₛ 𝔄) (l, x, ξi, d, g, idx) bs ↔ ptr_vbytes l (syn_pmeta x) bs.
 Proof.
   rewrite /syn_bytes syn_decode_uniq_bor. split.
@@ -162,14 +162,14 @@ Proof.
     split; [by apply syn_val_uniq_bor_gen|]. move: Hb. by rewrite /ptr_vbytes syn_kind_pmeta.
 Qed.
 
-Lemma syn_bytes_at_loc_gen {𝔄} (x: ~~ (at_locₛ 𝔄)) bs :
+Lemma syn_bytes_at_thin_ptr_gen {𝔄} (x: ~~ (at_thin_ptrₛ 𝔄)) bs :
   syn_bytes x bs ↔ ptr_vbytes x.1 (syn_pmeta x.2) bs.
 Proof.
-  rewrite /syn_bytes syn_decode_at_loc. split.
-  - intros (v & Hv & Hd). apply syn_val_at_loc_gen in Hv as (-> & _ & _).
+  rewrite /syn_bytes syn_decode_at_thin_ptr. split.
+  - intros (v & Hv & Hd). apply syn_val_at_thin_ptr_gen in Hv as (-> & _ & _).
     by rewrite /ptr_vbytes syn_kind_pmeta.
   - intros Hb. have [??] := ptr_vbytes_valid _ _ _ Hb. exists (ptr_value x.1 (syn_pmeta x.2)).
-    split; [by apply syn_val_at_loc_gen|]. move: Hb. by rewrite /ptr_vbytes syn_kind_pmeta.
+    split; [by apply syn_val_at_thin_ptr_gen|]. move: Hb. by rewrite /ptr_vbytes syn_kind_pmeta.
 Qed.
 
 Lemma syn_mty_box 𝔄 : mty_erase (syn_mty (boxₛ 𝔄)) = ptr_mty (syn_kind 𝔄).
@@ -183,10 +183,10 @@ Proof. by rewrite -syn_mty_box mty_pbytes_erase. Qed.
 Lemma syn_align_box 𝔄 : syn_align (boxₛ 𝔄) = PTR_ALIGN.
 Proof. done. Qed.
 Lemma syn_bytes_box_gen {𝔄} (x: ~~ (boxₛ 𝔄)) bs :
-  syn_bytes x bs ↔ ptr_vbytes (bx_loc x) (syn_pmeta (bx_val x)) bs.
+  syn_bytes x bs ↔ ptr_vbytes (bx_thin_ptr x) (syn_pmeta (bx_val x)) bs.
 Proof.
-  move: (syn_bytes_at_loc_gen (bx_lv x) bs).
-  rewrite /syn_bytes syn_decode_box syn_decode_at_loc. move=> H; exact H.
+  move: (syn_bytes_at_thin_ptr_gen (bx_lv x) bs).
+  rewrite /syn_bytes syn_decode_box syn_decode_at_thin_ptr. move=> H; exact H.
 Qed.
 
 (** ** Enums: the payload of the variant at its offset, and the rest of the bytes (the
@@ -261,10 +261,10 @@ Proof.
   by destruct (Forall_lookup_1 _ _ _ _ Hp Hv) as (? & ? & _).
 Qed.
 
-Lemma loc_aligned_enum_payload EL 𝔄l (i: fin (length 𝔄l)) l :
-  loc_aligned l (syn_align (enumₛ EL 𝔄l)) →
-  loc_aligned (l +ₗ enum_off EL 𝔄l i) (syn_align (𝔄l !!ₗ i)).
-Proof. intros. destruct (enum_off_aligned EL 𝔄l i). by eapply loc_aligned_field. Qed.
+Lemma thin_ptr_aligned_enum_payload EL 𝔄l (i: fin (length 𝔄l)) l :
+  thin_ptr_aligned l (syn_align (enumₛ EL 𝔄l)) →
+  thin_ptr_aligned (l +ₗ enum_off EL 𝔄l i) (syn_align (𝔄l !!ₗ i)).
+Proof. intros. destruct (enum_off_aligned EL 𝔄l i). by eapply thin_ptr_aligned_field. Qed.
 
 Lemma enum_off_bound EL 𝔄l (i: fin (length 𝔄l)) :
   (enum_off EL 𝔄l i + syn_bsize (𝔄l !!ₗ i) ≤ enum_size EL 𝔄l)%nat.
@@ -444,7 +444,7 @@ Section get_discr_enum.
   (** A read of positive size: the bytes are not empty, so they give the allocation witness. *)
   Lemma gfbytes_read_wit l fbs off it z :
     (0 < int_size it)%nat → bytes_reader (fb_erase <$> fbs) off it = Some z →
-    gfbytes l fbs ⊢ gfbytes l fbs ∗ loc_in_alloc l.
+    gfbytes l fbs ⊢ gfbytes l fbs ∗ thin_ptr_in_alloc l.
   Proof.
     intros Hp Hz. apply gfbytes_in_alloc. intros ->.
     destruct (bytes_reader_erase_plain _ _ _ _ Hz off) as [b Hb]; [lia|].
@@ -453,7 +453,7 @@ Section get_discr_enum.
 
   (** Owned fancy bytes of an enum. *)
   Lemma wp_get_discr_fbytes E EL 𝔄l l fbs t Φ :
-    loc_aligned l (syn_align (enumₛ EL 𝔄l)) →
+    thin_ptr_aligned l (syn_align (enumₛ EL 𝔄l)) →
     decode_discr (enum_discr EL 𝔄l) (fb_erase <$> fbs) = Some t →
     gfbytes l fbs -∗ (gfbytes l fbs -∗ Φ (MLitV (VInt t))) -∗
     WP GetDiscr (syn_mty (enumₛ EL 𝔄l)) (MLit (VPtr l)) @ E {{ Φ }}.
@@ -461,7 +461,7 @@ Section get_discr_enum.
     iIntros (Hal Hd) "H HΦ". have Hwf := syn_mty_wf (enumₛ EL 𝔄l). rewrite syn_mty_enum in Hwf |- *.
     rewrite syn_align_enum in Hal.
     iApply (wp_get_discr_gen _ _ _ _ _ _ (bytes_reader (fb_erase <$> fbs))
-      (λ off it, loc_aligned (l +ₗ off) (mty_align (MInt it)) ∧ (0 < int_size it)%nat)
+      (λ off it, thin_ptr_aligned (l +ₗ off) (mty_align (MInt it)) ∧ (0 < int_size it)%nat)
       (λ _, gfbytes l fbs) _ (discr_depth _) with "[] H [HΦ]");
       [done|exact Hd|done| | |by iIntros (k)].
     { intros off it Hr. split; [by apply (discr_aligned_enum _ _ _ _ _ Hwf Hal)|].
@@ -480,7 +480,7 @@ Section get_discr_enum.
       [fbs]. After the step of [GetDiscr]. *)
   Lemma wp_discr_expr_fbytes_frozen E EL 𝔄l (i: fin (length 𝔄l)) l G P fbs (φ: Prop) dg n Φ :
     ↑advN ∪ ↑timeN ⊆ E → ↑naN ⊆ E ∖ ↑advN → (2 * dg ≤ advance_credits n)%nat →
-    (φ → loc_aligned l (syn_align (enumₛ EL 𝔄l))) →
+    (φ → thin_ptr_aligned l (syn_align (enumₛ EL 𝔄l))) →
     (φ → decode_discr (enum_discr EL 𝔄l) (fb_erase <$> fbs) = Some (Z.of_nat (fin_to_nat i))) →
     time_ctx -∗ ⧖n -∗ (G &&{↑naN; dg}&&> P) -∗
     □ (P -∗ ⌜φ⌝ ∗ gfbytes l fbs ∗ (gfbytes l fbs -∗ P)) -∗
@@ -676,10 +676,10 @@ Proof.
     by rewrite !mcells_lift.
 Qed.
 
-Lemma syn_bincl_at_loc_map {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) : syn_pmeta_pres f → syn_bincl (at_loc_mapₛ f).
+Lemma syn_bincl_at_thin_ptr_map {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) : syn_pmeta_pres f → syn_bincl (at_thin_ptr_mapₛ f).
 Proof.
-  intros [Hk Hp]. apply syn_bincl_erase; [done|done|by rewrite !syn_mty_at_loc Hk|
-    by rewrite !syn_pbytes_at_loc Hk; intros ??|].
+  intros [Hk Hp]. apply syn_bincl_erase; [done|done|by rewrite !syn_mty_at_thin_ptr Hk|
+    by rewrite !syn_pbytes_at_thin_ptr Hk; intros ??|].
   intros [??]. by rewrite /= Hp.
 Qed.
 
@@ -767,10 +767,10 @@ Proof.
   exact (Forall_lookup_1 _ _ _ _ Hfa Hf).
 Qed.
 
-Lemma loc_aligned_struct_field L 𝔄l j 𝔄 l :
-  𝔄l !! j = Some 𝔄 → loc_aligned l (syn_align (structₛ L 𝔄l)) →
-  loc_aligned (l +ₗ struct_off L 𝔄l j) (syn_align 𝔄).
-Proof. intros Hj ?. destruct (struct_off_aligned L 𝔄l j 𝔄 Hj). by eapply loc_aligned_field. Qed.
+Lemma thin_ptr_aligned_struct_field L 𝔄l j 𝔄 l :
+  𝔄l !! j = Some 𝔄 → thin_ptr_aligned l (syn_align (structₛ L 𝔄l)) →
+  thin_ptr_aligned (l +ₗ struct_off L 𝔄l j) (syn_align 𝔄).
+Proof. intros Hj ?. destruct (struct_off_aligned L 𝔄l j 𝔄 Hj). by eapply thin_ptr_aligned_field. Qed.
 
 (** Maps preserving the layouts (sizes and alignments) of the fields preserve the layout. *)
 Lemma struct_lay_layout L 𝔄l 𝔅l :

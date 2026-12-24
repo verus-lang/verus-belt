@@ -111,7 +111,7 @@ Section forget.
        cells) from the references of the storages. *)
     iAssert (|={⊤ ∖ ↑advN}=> ∃ bs, bkmt bkh (pctx_vloc K (lty_size lt) x₀) bs ∗
       ⌜length bs = syn_bsize 𝔅 ∧ moved_rd (pctx_hinv K false) 𝔅 bs ∧
-        loc_aligned (pctx_vloc K (lty_size lt) x₀) (syn_align 𝔅)⌝)%I with "[H £1]"
+        thin_ptr_aligned (pctx_vloc K (lty_size lt) x₀) (syn_align 𝔅)⌝)%I with "[H £1]"
       as ">(%bs & Hbs & %Hl & %Hrd & %Hal)".
     { destruct bkh as [|γ bk].
       - iDestruct (ltype_bown_own with "H") as "H".
@@ -215,13 +215,13 @@ Section forget.
     (* The new leaf, at the memory of the old one. *)
     iAssert (ltype_own_ogcp false false (pctx_hfat K true) (pctx_hinv K false) (OfTy (↯{syn_align 𝔅} (syn_bsize 𝔅)))
       (Owned (pctx_mode K 1)) PatLeaf (inl (PlaceIn (() : ~~ 𝔅'))) (pctx_depth K d) g tid
-      (pctx_loc K (lty_size (OfTy (↯{syn_align 𝔅} (syn_bsize 𝔅)))) x₀ l))%I with "[H]" as "H".
+      (pctx_thin_ptr K (lty_size (OfTy (↯{syn_align 𝔅} (syn_bsize 𝔅)))) x₀ l))%I with "[H]" as "H".
     { rewrite Hsz1 (ltype_own_gcp_sized (𝔄:=𝔅')). cbn [ltype_own_ogcp lty_pat lty_rfn].
       rewrite /moved_leaf /leaf_own /leaf_owned_s /leaf_owned /ofty_owned.
       iDestruct "H" as "((%bs & Pt & %Hlen & _) & %Hal & _)". iExists (). iSplit; [done|].
       iSplitL; [|iApply bi.laterN_intro; by rewrite /= /syn_vt_own /=].
       iApply (bytes_own_of_bytes with "Pt").
-      { rewrite /ty_align /= /uninit_align. destruct (_ && _); [|apply loc_aligned_1].
+      { rewrite /ty_align /= /uninit_align. destruct (_ && _); [|apply thin_ptr_aligned_1].
         by rewrite -(ty_align_eq ty). }
       exists (VTuple []). split; [done|].
       rewrite decode_value_tuple decide_True //. rewrite Hlen. apply ty_bsize_eq. }

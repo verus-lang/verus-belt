@@ -69,7 +69,7 @@ Section slice_uniq_place.
   Qed.
 
   Lemma slice_ofty_bown_r {iv: bool} {o 𝔄} `{!Sized 𝔄} (ty: type 𝔄) xs ζm q bπ d g tid l :
-    ArrayLen (length xs) → loc_aligned l (syn_align 𝔄) →
+    ArrayLen (length xs) → thin_ptr_aligned l (syn_align 𝔄) →
     ltype_obown o false false iv (SliceLty ty) 0 (lty_pat (SliceLty ty))
       (lty_rfn (SliceLty ty) xs ζm q) bπ d g tid l ⊢
     ∃ fbs, ty_gho_own (slice_ty ty) xs d g tid ∗ vbytes_frz (slice_ty ty) l xs fbs.
@@ -422,7 +422,7 @@ Section slice_uniq_place.
       [P] on the value of the hole of [K2] (e.g. a constant split [k ≤ length], see
       [design_docs/layout-meta-and-slices.md] §14.4): the precondition is on the (unchanging)
       referent of the shared reference, which is part of the refinement of the place. *)
-  Lemma vplace_conv_gen_shr {ℭ 𝔄} (K: pctx (at_locₛ ℭ) 𝔄) κ (lt lt': lty ℭ) (P: ~~ℭ → Prop) :
+  Lemma vplace_conv_gen_shr {ℭ 𝔄} (K: pctx (at_thin_ptrₛ ℭ) 𝔄) κ (lt lt': lty ℭ) (P: ~~ℭ → Prop) :
     lty_fold lt' = lty_fold lt → (∀ y, lty_vin lt y → P y → lty_vin lt' y) →
     vplace_conv_gen (ℭl:=[]) K (ShrLty lt κ) (ShrLty lt' κ) (λ _, True) (λ y _, P y.2) True.
   Proof.
@@ -437,7 +437,7 @@ Section slice_uniq_place.
       rewrite Hf; iFrame "H"; iPureIntro; move: Hin; rewrite /prfn_vin /=; intros ?; by apply Hv.
   Qed.
 
-  Lemma type_change_vplace_shr_gen_instr {ℭ 𝔅 𝔄} E L I p (K: pctx (at_locₛ 𝔅) 𝔄) `{!PctxNoShr K}
+  Lemma type_change_vplace_shr_gen_instr {ℭ 𝔅 𝔄} E L I p (K: pctx (at_thin_ptrₛ 𝔅) 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} κ (K2: pctx ℭ 𝔅) (lt lt': lty ℭ) (P: ~~ℭ → Prop) :
     lctx_lft_alive E L (pctx_lft K) →
     lty_fold lt' = lty_fold lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) → lty_wf_to (pctx_pos (PShr κ K2)) lt lt' →

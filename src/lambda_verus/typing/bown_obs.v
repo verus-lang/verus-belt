@@ -1418,7 +1418,7 @@ Section bown_pins.
       split; [by apply prfn_blen_inl|by rewrite prfn_bpins_t_inl].
   Qed.
 
-  Lemma ptr_bcell_len {𝔅} {bk} (l l': loc) (r': prfn 𝔅) tπ :
+  Lemma ptr_bcell_len {𝔅} {bk} (l l': thin_ptr) (r': prfn 𝔅) tπ :
     ptr_bcellb bk l l' (prfn_pmeta r') tπ ⊢
     ⌜∀ π, length (bt_bytes (tπ π)) = mty_size (ptr_mty (syn_kind 𝔅))⌝.
   Proof.

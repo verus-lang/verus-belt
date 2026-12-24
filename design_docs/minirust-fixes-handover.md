@@ -25,7 +25,7 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
    that `frepr` is invariant under `mty_erase` (`fvalue.v`).
 4. (confirmed later on 2026-12-21) The drop specifications (`drop_spec`, `drop_unwind_spec`,
    `drop_box_spec`, `edrop_fp`, `elaborated_drop`, the example
-   `examples/elaborated_drop_cell.v`) take `uniq_dropₛ …` instead of `at_locₛ …` (an
+   `examples/elaborated_drop_cell.v`) take `uniq_dropₛ …` instead of `at_thin_ptrₛ …` (an
    approved printed change).
 5. (confirmed later on 2026-12-21) Plan (F) of "Checkpoint B: second session": the cell
    registry stores erased types (`frepr_cell` requires `R !! g = Some (mty_erase m, cs)`; the
@@ -67,7 +67,7 @@ The decided design is "Stage 4: decided design" of part 3 below. Checkpoints:
    (syn_mty 𝔅)` (`syn_iso_nsafe`); proved for `isoₛ_id_id`, `isoₛ_compose`, `sum_list_isoₛ`.
 10. (2026-12-21, open decision 2 of "Checkpoint C: seventh session") Option (V1): `vt_ptr_ty`
    gets its own syntactic type (as `uniq_dropₛ` in decision 1); `vtableₛ` and its
-   `at_loc_pt` case are deleted. The printed changes to `syn_type`, `at_loc_pt`, `syn_meta`
+   `at_thin_ptr_pt` case are deleted. The printed changes to `syn_type`, `at_thin_ptr_pt`, `syn_meta`
    and the type of `vt_ptr_ty` are approved.
 11. (2026-12-21, the open decision of "Checkpoint C: eighth session") Option (G2):
    `gstruct_of` takes the field types `tyl : typel 𝔄l` (with the predicates of
@@ -139,7 +139,7 @@ compared item by item, locations ignored), each approved or a weakening:
 - Decided design item 2 and decisions 1, 10 (the per-type pointer types, `uniq_dropₛ`,
   `vt_ptrₛ`): `syn_type`, `inh_syn_type`, `proph_interp_of_syn_type`,
   `abstracted_syn_type`, `indep_interp_of_syn_type`, `ξl`, `syn_abstract`, `vπ`, `syn_val`,
-  `pbrel`, `syn_meta`, `syn_pointee`, `lm_pointee_ls`, `kind_ls`, `at_loc_pt`,
+  `pbrel`, `syn_meta`, `syn_pointee`, `lm_pointee_ls`, `kind_ls`, `at_thin_ptr_pt`,
   `uniq_drop_ty`, `vt_ptr_ty`, `drop_box_fn` (the box loaded at its `PTBox` type).
 - Decided design item 3: `syn_inhabited`. Decisions 6, 7, 8: `pointee_info` (`pi_freeze`),
   `syn_freeze`, `dereferenceable`, `check_safe_ptr`, `check_ptr`.
@@ -233,7 +233,7 @@ Done (committed after a clean `make -j16 vos`/`vok`):
   (closures with `P = True`, the guard handed back next to `Q`); the old lemmas take the
   pure premise `∀ σ, check_value σ m v`. `typing/gmb_cells.v`: `wp_gcont_load_move` (a
   closure for any value that agrees with the fancy value, `gcont_open` gives the agreement),
-  `wp_gcont_mcas_sub` and `wp_load_sc_guarded_gen_chk`, `wp_gcell_load_sc_shared_loc` take
+  `wp_gcont_mcas_sub` and `wp_load_sc_guarded_gen_chk`, `wp_gcell_load_sc_shared_thin_ptr` take
   closures; the other sub-value lemmas a pure premise. `place_ghost.v`: `pkg_credits2` (two
   packages from one `⧗(S (S D))`). `type.v`: `ty_check_upd`, `ty_check_upd_val` (the closure
   from the law, a guard of the lifetimes and `£ (S g)`).
@@ -422,7 +422,7 @@ Done:
   `check_value_triv`: no pointer, tuple or enum in the MiniRust type, or a value that is
   none of those). Proofs: `shr_ty` (a `Freeze` referent: the guard of `shr_ty_own` composed
   with `G`, opened with `£ (S g)`, `vbytes_frz_alive`; then `check_safe_ptr_intro`; the
-  function-pointer and join-handle cases of `at_loc_pt` by `at_loc_pt_cases`), `own_ty`
+  function-pointer and join-handle cases of `at_thin_ptr_pt` by `at_thin_ptr_pt_cases`), `own_ty`
   (`freeable_sz_alive`, moved to `typing/freeable_util.v` with the bound inside), `uniq_ty`
   and `uniq_drop_ty` (outside the borrow; `uniq_drop_ty`'s ownership and resolved
   ownership get `vptr_ok x.1 x.2` next to `ty_vvalid`, internal, given by its two
@@ -473,13 +473,13 @@ Done (clean `make -j16 vos` and `vok`, committed):
   `rlistₛ 𝔄` needs only the non-null address of the box's check) and the inline iso of
   `uninit_plus_struct` (`typing/uninit.v`: a struct of padding fields, nothing to check).
 - Decision 10: the constructor `vtableₛ` of `syn_type` is replaced by `vt_ptrₛ`, the
-  syntactic type of `vt_ptr_ty` (its refinement is that of `at_locₛ unitₛ`, `loc * ()`, so
+  syntactic type of `vt_ptr_ty` (its refinement is that of `at_thin_ptrₛ unitₛ`, `thin_ptr * ()`, so
   the printed rules of `typing/dyn_rules.v`, with `(l, ())`, are unchanged):
   `syn_meta vt_ptrₛ = plain_meta (MPtr PTVTablePtr)`, `syn_val` is `ptr_val x.1 PMThin`,
   `pbrel` decodes at `MPtr PTVTablePtr` (the new cases of the printed fixpoints
   `indep_interp_of_syn_type`, `proph_interp_of_syn_type`, `abstracted_syn_type`, `syn_val`
   and `pbrel` are consequences of the new constructor); the `vtableₛ` case of
-  `at_loc_pt` is deleted (an `at_locₛ 𝔄` is a function pointer, a raw pointer of a join
+  `at_thin_ptr_pt` is deleted (an `at_thin_ptrₛ 𝔄` is a function pointer, a raw pointer of a join
   handle or a shared reference). `vt_ptr_ty : type vt_ptrₛ` (`typing/dyn.v`). New lemma
   `syn_val_vt_ptr` (`typing/bytes_layout.v`), used by `dyn_rules.v`.
 - `ls_size_align_lm_vt` moved from `typing/lpath.v` to `lang/minirust_ops.v` (after
@@ -490,7 +490,7 @@ product type. `gstruct_of L u (ty : type (Π! 𝔄l)) : type (gstructₛ L u �
 takes any type of the logical product `Π! 𝔄l`, whose MiniRust type is zero-sized
 (`zst_mty`), so the law of `ty` in the decided form (`check_value σ (ty_mty ty) v` for
 `ty_val x = Some v`, with `£ (mty_nsafe (ty_mty ty) * S g)`) says nothing about the
-components: a `type (Π! [at_locₛ unitₛ])` whose ownership is `True` satisfies it, and its
+components: a `type (Π! [at_thin_ptrₛ unitₛ])` whose ownership is `True` satisfies it, and its
 `gstruct_of` is a struct with an unbacked shared reference, whose check (dereferenceability)
 does not hold. So the law of `gstruct_of` is unprovable in the decided form (all other type
 literals are fine: `enum_ty` and the unions take a list of types, `fields_cons_ty` is a
@@ -535,22 +535,22 @@ Recommendation: (G2) (smaller, and it keeps the decided law, credits and decisio
   that the pointer kinds stay those of `syn_kind`), `ls_kind_pointee`, `lm_pointee_ls_valid`.
 - `prophecy/syn_type.v`: new syntactic type `vtableₛ` (the pointee of `vt_ptr_ty`, a unit
   refinement); `syn_inhabited` (decision 3) and `syn_inhabited_of`; `syn_pointee`;
-  `at_loc_pt` (`exec_funₛ` → `PTFnPtr`, `join_handleₛ` → `PTRaw MKThin`, `vtableₛ` →
-  `PTVTablePtr`, otherwise `PTRef Immutable`); `syn_meta`: `at_locₛ 𝔄` → `MPtr (at_loc_pt …)`,
+  `at_thin_ptr_pt` (`exec_funₛ` → `PTFnPtr`, `join_handleₛ` → `PTRaw MKThin`, `vtableₛ` →
+  `PTVTablePtr`, otherwise `PTRef Immutable`); `syn_meta`: `at_thin_ptrₛ 𝔄` → `MPtr (at_thin_ptr_pt …)`,
   `uniq_borₛ 𝔄` → `PTRef Mutable`, `boxₛ 𝔄` → `PTBox` (the layout of `𝔄`); `pt_kind_pointee`,
-  `pt_kind_box_pointee`, `pt_kind_at_loc`, `decode_value_ptr`, `syn_decode_at_loc`,
+  `pt_kind_box_pointee`, `pt_kind_at_thin_ptr`, `decode_value_ptr`, `syn_decode_at_thin_ptr`,
   `syn_decode_uniq_bor`, `syn_decode_box`; `ptr_val_wf` takes any pointer type of the kind.
-- `typing/dyn.v`: `vt_ptr_ty : type (at_locₛ vtableₛ)`. `typing/uniq_cmra.v`: one more
+- `typing/dyn.v`: `vt_ptr_ty : type (at_thin_ptrₛ vtableₛ)`. `typing/uniq_cmra.v`: one more
   branch in two `destruct` patterns of `syn_type`.
-- Open decision: `uniq_drop_ty` (`type (at_locₛ 𝔄)`, the same syntactic type as `&shr`) gets
+- Open decision: `uniq_drop_ty` (`type (at_thin_ptrₛ 𝔄)`, the same syntactic type as `&shr`) gets
   `PTRef Immutable`, not `PTRef Mutable` as decided (MiniRust's `check_ptr` does not depend on
   the mutability, so the check is the same). `PTRef Mutable` needs a syntactic type of its own
-  for `uniq_drop_ty` (a new `syn_type` constructor with the refinement of `at_locₛ`).
+  for `uniq_drop_ty` (a new `syn_type` constructor with the refinement of `at_thin_ptrₛ`).
 
 Build state of checkpoint B (work in progress, not committed: the worktree has the edits,
 and `~/vb-scratch/minirust-fixes-4-wip.patch` is `git diff` against the checkpoint A commit):
 `make -k -j16 vos` is clean; `make -k -j16 vok` fails in 17 files (first errors):
-`bytes_layout.v` 34 (`syn_mty_at_loc`: `syn_mty (at_locₛ 𝔄) = ptr_mty (syn_kind 𝔄)` is no
+`bytes_layout.v` 34 (`syn_mty_at_thin_ptr`: `syn_mty (at_thin_ptrₛ 𝔄) = ptr_mty (syn_kind 𝔄)` is no
 longer true; restate it with `mty_erase`, and give `syn_pbytes`/`syn_bsize` lemmas for the
 three pointer types: they depend only on `syn_kind`), `pbrel_nodes.v` 310 and `pcell.v` 193,
 `pcell_slice.v` 40 (the cell metadata is erased: `lm_mty_cell_meta`/`lm_vmty_cell_meta` now
@@ -592,7 +592,7 @@ closing.
 
 Done in the worktree (not committed; `git diff` saved as described in "Session state" below):
 - Decision 1: new syntactic type `uniq_dropₛ 𝔄` (last constructor of `syn_type`; the value of
-  `at_locₛ 𝔄`, `syn_meta` `PTRef Mutable`), in every fixpoint and proof over `syn_type`
+  `at_thin_ptrₛ 𝔄`, `syn_meta` `PTRef Mutable`), in every fixpoint and proof over `syn_type`
   (`syn_type.v`, `prophecy.v` `syn_indep`, `pbrel.v`, `uniq_cmra.v`); `uniq_drop_ty : type
   (uniq_dropₛ 𝔄)`; the drop specifications take it: `drop_spec`, `drop_unwind_spec`,
   `drop_box_spec : fn_spec [uniq_dropₛ …]` (`drop_box.v`), `edrop_fp`, `elaborated_drop`
@@ -600,11 +600,11 @@ Done in the worktree (not committed; `git diff` saved as described in "Session s
   these specifications, a consequence of decision 1). New lemmas `syn_decode_uniq_drop`,
   `syn_val_uniq_drop_gen`, `syn_align_uniq_drop` (`syn_bytes_uniq_drop_gen` was deleted in the
   third session: unused).
-- `bytes_layout.v`: `syn_mty_at_loc`/`_box` (and new `_uniq_bor`, `_uniq_drop`) state
+- `bytes_layout.v`: `syn_mty_at_thin_ptr`/`_box` (and new `_uniq_bor`, `_uniq_drop`) state
   `mty_erase (syn_mty …) = ptr_mty (syn_kind 𝔄)`; new `syn_bsize_*`, `syn_pbytes_*` of the
   four pointer types; `syn_bytes_*_gen` go through `syn_decode_*`; new `syn_bincl_erase`
   (types without cells whose MiniRust types are equal up to `mty_erase`), used by
-  `syn_bincl_at_loc_map`/`syn_bincl_box_map` (`syn_bincl_same` needs equal types).
+  `syn_bincl_at_thin_ptr_map`/`syn_bincl_box_map` (`syn_bincl_same` needs equal types).
 - Decision 3: `tctx_subtype_val` has the premise `mty_erase (ty_mty ty') = mty_erase (ty_mty
   ty)`; its proof goes through the new `val_cells_bincl` (`subtype.v`), which needs only
   `val_wf_erase` (new, `minirust.v`), `decode_value_erase` and `syn_bincl` (the bytes and the
@@ -647,7 +647,7 @@ No make is running. The `.vo` files on disk were built before the `fvalue.v` cha
 consistent set up to the failures below, usable with `coq-goals`); the last full
 `make -k -j16` (before `fvalue.v`) failed in `pcell.v` 193 (the finding above), `lpath.v`
 4357 (`pctx_root_layout`: the pointer cases of `syn_layout` no longer compute to
-`ptr_mty (syn_kind _)`; use `syn_bsize_at_loc`/`_box`/`_uniq_bor`, `syn_align_*` and
+`ptr_mty (syn_kind _)`; use `syn_bsize_at_thin_ptr`/`_box`/`_uniq_bor`, `syn_align_*` and
 `pctx_root_kind`) and `examples/list.v` 53 and 91 (the zero-sized list boxes: `syn_mty`
 of the box is no longer `ptr_mty MKThin` by computation); everything depending on `pcell.v`
 or `lpath.v` was not compiled.
@@ -685,7 +685,7 @@ Plan (F) (user decision 5) is implemented:
   `gcell_create` registers at `mty_erase m` (the instance invariant is at
   `gcont_c (mty_erase m)`); the deep opening (`gopen_rec`) converts at the cell boundary; the
   shared loads `wp_gcell_load_na_shared`, `wp_gcell_load_sc_shared`,
-  `wp_gcell_load_sc_shared_loc` take the instance at `gcont_c (mty_erase m)`. The other
+  `wp_gcell_load_sc_shared_thin_ptr` take the instance at `gcont_c (mty_erase m)`. The other
   instance lemmas (`gcell_share`, `gcell_freeze`, `gcell_share_frz`, the lends) stay generic
   in the instance type (their callers pass `mty_erase m` and rewrite with `gcont_c_erase`
   inside the guards).
@@ -706,13 +706,13 @@ Plan (F) (user decision 5) is implemented:
   second session); this was the 45-minute timeout of `drop_box.v`.
 - `examples/place_res.v`: after the unique borrow is re-read as a shared reference, the
   offsets, size and alignment of the struct `XL Xl` are no longer convertible with those of
-  the retyped struct (`at_locₛ` and `uniq_borₛ` have different MiniRust types, equal layouts);
+  the retyped struct (`at_thin_ptrₛ` and `uniq_borₛ` have different MiniRust types, equal layouts);
   the proof rewrites them with `struct_off_layout`/`struct_size_layout`/`struct_lay_layout`
   (the program is unchanged; this was the timeout of the example). `typing/place_res.v`:
-  new `syn_layout_at_loc_uniq_bor`; `typing/place_resolve.v`: `ptr_vcell_mem_bytes_at_loc`
+  new `syn_layout_at_thin_ptr_uniq_bor`; `typing/place_resolve.v`: `ptr_vcell_mem_bytes_at_thin_ptr`
   became `ptr_vcell_mem_bytes_box` (all its uses are boxes).
 - Sizes of pointer types (no longer `ptr_mty (syn_kind 𝔄)` by computation), through
-  `syn_bsize_at_loc`/`_box`/`_uniq_bor`/`_uniq_drop`, `syn_align_*`, `syn_pbytes_*`:
+  `syn_bsize_at_thin_ptr`/`_box`/`_uniq_bor`/`_uniq_drop`, `syn_align_*`, `syn_pbytes_*`:
   `prophecy/pbrel.v`, `typing/lpath.v` (`pctx_root_layout`, `pctx_size_retype`),
   `lty_forget.v`, `place_sum_any.v`, `view_discr.v`, `place_resolve.v`,
   `place_forget_gen.v`, `bown_obs.v`; `examples/list.v` (`syn_bincl_sum_to_list` through
@@ -724,7 +724,7 @@ Plan (F) (user decision 5) is implemented:
   printed statements of checkpoints A and B use (`closure_check.py`): `ptr_vmeta`,
   `ptr_type`, `mutability`, `pointee_info`, `pt_kind`, `ls_kind`, `pt_size`, `encode_pval`,
   `decode_pval`, `vmeta_val`, `val_vmeta`, `pt_pbytes`, `mty_erase`, `lm_pointee_ls`,
-  `kind_ls`, `syn_pointee`, `syn_inhabited`, `at_loc_pt`; `ptr_mty`, `ptr_val` with new
+  `kind_ls`, `syn_pointee`, `syn_inhabited`, `at_thin_ptr_pt`; `ptr_mty`, `ptr_val` with new
   descriptions.
 
 State at the end of the third session: checkpoint B is committed (clean `make -k -j16` of
@@ -747,8 +747,8 @@ Open decisions (block the law field `ty_check`; both have printed impact):
    `syn_val y` at `syn_mty 𝔅` from the check of `syn_val (fⁱ y)` at `syn_mty 𝔄` (the law of
    `ty`), and the credits `mty_nsafe (syn_mty 𝔄) ≤ mty_nsafe (syn_mty 𝔅)`. `Isoₛ` (printed)
    only relates bytes (`syn_iso_bytes`, `syn_bincl`), not pointer types: e.g. an iso between
-   `at_locₛ unitₛ` and `at_locₛ vtableₛ` satisfies all fields of `Isoₛ`, and `mod_ty` of a
-   shared reference along it would be a `type (at_locₛ vtableₛ)` whose check
+   `at_thin_ptrₛ unitₛ` and `at_thin_ptrₛ vtableₛ` satisfies all fields of `Isoₛ`, and `mod_ty` of a
+   shared reference along it would be a `type (at_thin_ptrₛ vtableₛ)` whose check
    (`vt_lookup σ l`) does not follow. The one non-trivial instance,
    `sum_list_isoₛ` (`examples/list.v`, `boxₛ (list_sumₛ 𝔄)` vs `rlistₛ 𝔄 = boxₛ (listₛ …)`),
    has different `PTBox` pointees (the `list_sumₛ` layout vs the zero-sized `listₛ`); the
@@ -759,16 +759,16 @@ Open decisions (block the law field `ty_check`; both have printed impact):
    (b) a separate class as a premise of `mod_ty` (printed: `mod_ty` and its rules get the
    premise); (c) `Isoₛ` requires `syn_mty 𝔄 = syn_mty 𝔅` up to the pointees of boxes
    (does not cover a general iso, stronger than needed). Recommendation: (a).
-2. Referents of syntactic type `vtableₛ`. `at_loc_pt vtableₛ = PTVTablePtr`, so `&shr ty` for
+2. Referents of syntactic type `vtableₛ`. `at_thin_ptr_pt vtableₛ = PTVTablePtr`, so `&shr ty` for
    any `ty : type vtableₛ` has the MiniRust type of a stand-alone vtable pointer and its
    check is `is_Some (vt_lookup σ l)`, which the ownership of `shr_ty` does not give (the
    referent is zero-sized; `vt_ptr_ty` owns the vtable through `vt_impl`, `&shr` does not).
    The law of `shr_ty` is generic in `ty`, so it is unprovable for such a `ty` (none is
    defined today, but `type` does not exclude one; with `mod_ty` also not excludable by a
    law of `type`). Options: (V1) `vt_ptr_ty` gets its own syntactic type (a new `syn_type`
-   constructor with the refinement of `at_locₛ vtableₛ`, as `uniq_dropₛ` in decision 1;
-   `vtableₛ` and the `vtableₛ` case of `at_loc_pt` are deleted; printed: `syn_type`,
-   `at_loc_pt`, `syn_meta`, `vt_ptr_ty`'s type); (V2) no check for `PTVTablePtr` (printed:
+   constructor with the refinement of `at_thin_ptrₛ vtableₛ`, as `uniq_dropₛ` in decision 1;
+   `vtableₛ` and the `vtableₛ` case of `at_thin_ptr_pt` are deleted; printed: `syn_type`,
+   `at_thin_ptr_pt`, `syn_meta`, `vt_ptr_ty`'s type); (V2) no check for `PTVTablePtr` (printed:
    `check_ptr`; a further documented deviation). Recommendation: (V1). (`exec_funₛ` and
    `join_handleₛ` referents are not affected: their checks are `True`.)
 
@@ -792,9 +792,9 @@ interpretation is `heap_ctx σ ∗ time_interp`, available at the WP mask before
 Recorded decision 7 (the size bound, option (a')). Work in progress (not committed; the
 worktree is at `82c95f65` plus this handover; `~/vb-scratch/minirust-fixes-4-wip-h.patch` is
 the `git diff` of `lang/lang.v`, checked with `coq-goals` up to its last lemma):
-- `lang/lang.v`, after `loc_alive`: `dereferenceable σ l n` (`∀ i, 0 ≤ i < n → loc_alive σ
+- `lang/lang.v`, after `thin_ptr_alive`: `dereferenceable σ l n` (`∀ i, 0 ≤ i < n → thin_ptr_alive σ
   (l +ₗ i)`); `check_safe_ptr σ full pi l meta` (`ls_size_align (vt_lookup σ) pi_layout meta =
-  Some (sz, al)`, `l.2 ≠ 0`, `loc_aligned l al`, `pi_inhabited = true`, and with `full`:
+  Some (sz, al)`, `l.2 ≠ 0`, `thin_ptr_aligned l al`, `pi_inhabited = true`, and with `full`:
   `int_in_range isize sz` and `dereferenceable σ l sz`); `check_ptr σ pt l meta` (`PTBox`:
   `full = true`; `PTRef _ pi`: `full = pi_freeze`; `PTVTablePtr`: `is_Some (vt_lookup σ l)`;
   raw and function pointers: `True`); `check_value σ m v` (structural; nested `fix` over the
@@ -869,8 +869,8 @@ Open decision (blocks the definition of `check_ptr`, printed): the size bound
 reference to a non-`Freeze` pointee (`&shr`, `&uniq`, `uniq_drop` of a type with cells).
 With `Freeze`, the referent's bytes are plain and live, and `heap_ctx_block_isize` bounds the
 size. With cells, the only witness of a cell byte in the referent's fancy bytes is
-`loc_in_alloc l` (the allocation exists and its base is at or before `l`;
-`gfbytes_cells l cs ⊣⊢ loc_in_alloc l`, `loc_in_alloc_shift` for any non-negative shift), and
+`thin_ptr_in_alloc l` (the allocation exists and its base is at or before `l`;
+`gfbytes_cells l cs ⊣⊢ thin_ptr_in_alloc l`, `thin_ptr_in_alloc_shift` for any non-negative shift), and
 `ty_vvalid` (`ptr_valid_range l sz`: `l.2 + sz < 2^64`) gives only `sz < usize::MAX`. So a
 `&PCell<[u8; N]>` or `&[PCell<u8>]` value with a size above `isize::MAX` is not excluded by
 its ownership. Boxes are not affected (the freeable shows that the whole block is live, also
@@ -887,7 +887,7 @@ with cells). Options:
   unsizing, slice splitting, the conversions from raw pointers, `pcell_slice.v`): a large
   internal change, without printed impact if it stays in the ownership.
 - (c) a memory-model change: the ghost allocation record gets the size of the allocation, and
-  the cell bytes' witness bounds the location from above; this breaks `loc_in_alloc_shift`
+  the cell bytes' witness bounds the location from above; this breaks `thin_ptr_in_alloc_shift`
   and `gfbytes_cells` and is part of the queued follow-up option (2) (the liveness part of a
   byte), which would also give back dereferenceability.
 Recommendation: (a) now (or (a') for boxes), and the size bound for non-`Freeze` referents
@@ -896,11 +896,11 @@ together with dereferenceability in the follow-up (2).
 ### Checkpoint C: open decision (2026-12-21, fourth session; nothing implemented)
 
 Planned formulation (not started):
-- `lang.v`, after `vt_lookup`: `dereferenceable σ l n := ∀ i, 0 ≤ i < n → loc_alive σ (l +ₗ i)`
+- `lang.v`, after `vt_lookup`: `dereferenceable σ l n := ∀ i, 0 ≤ i < n → thin_ptr_alive σ (l +ₗ i)`
   (MiniRust's `check_ptr` of `mem/basic.md`: nothing for `n = 0`; VerusBelt frees whole
   blocks, so live bytes are in a live allocation); `check_ptr σ pt l meta` (safe pointee:
   `ls_size_align (vt_lookup σ) pi_layout meta = Some (sz, al)`, `int_in_range isize sz`,
-  `l.2 ≠ 0`, `loc_aligned l al`, `pi_inhabited = true`, `dereferenceable σ l sz`;
+  `l.2 ≠ 0`, `thin_ptr_aligned l al`, `pi_inhabited = true`, `dereferenceable σ l sz`;
   `PTVTablePtr`: `is_Some (vt_lookup σ l)`; raw and function pointers: nothing);
   `check_value σ m v` structural over `m` and `v` (pointers: `check_ptr` at the metadata value
   `vmeta_val`; tuples: each field; enums: the variant's payload; unions, integers, Booleans:
@@ -922,7 +922,7 @@ Planned formulation (not started):
 
 Blocker (needs a decision; printed impact for some options): `dereferenceable` of the
 referent of `&shr`/`&uniq` is not provable when the referent has cells. The bytes of a cell
-in the referent's fancy bytes (`gfb l (inl _) := loc_in_alloc l`, `typing/gcont.v`) own only
+in the referent's fancy bytes (`gfb l (inl _) := thin_ptr_in_alloc l`, `typing/gcont.v`) own only
 the allocation witness: the byte itself is in the cell's GMB instance, and while the cell's
 contents are lent (`gcell_lend`: `&PCell` and a borrowed permission give `&mut` of the
 contents) they are inside a lifetime-logic borrow of another lifetime. `heap_ctx_offset_alive`
@@ -935,7 +935,7 @@ e.g. `&PCell<i32>` (all bytes cells) has no liveness witness at all. Options:
    dereferenceability).
 2. A memory-model change without printed impact: split the ownership of a byte into a
    liveness part (required by `FreeS`'s ghost update) and a contents part; the parent's cell
-   bytes keep the liveness part (`gfb l (inl _) := loc_in_alloc l ∗ l ↦alive`), the GMB
+   bytes keep the liveness part (`gfb l (inl _) := thin_ptr_in_alloc l ∗ l ↦alive`), the GMB
    contents own the contents part. Faithful, but a large internal refactor of `heap.v`,
    `gcont.v`, `gmb_cells.v` (cell creation, moves, `gtransit`, destruction).
 3. As 2 only for referents with at least one plain byte (the allocation size in the ghost
@@ -1178,7 +1178,7 @@ Scope (measured): `pe_addr` 97 uses in 17 files, `pe_ptr` 71/10, `pe_wp` 65/6,
   ignores it. To decide when starting: the check as a program wrapper (no `head_step`
   change; the access steps keep their own alignment check) or as new head steps of
   `Load`/`Store`/`GetDiscr` on a place value.
-- Proofs: `pe_wp` gets the obligation at each `PEDeref` with `Some ls`: `loc_aligned l al`
+- Proofs: `pe_wp` gets the obligation at each `PEDeref` with `Some ls`: `thin_ptr_aligned l al`
   of the referent and, for a trait-object pointee, the vtable points-to of the metadata
   (`AlignOfOp LSDyn` reads it, `wp_vt_align`); both come from `vptr_ok` (stage 1: in the
   four `pctx_*ptrs` invariants, the guards `ptr_sgrd` and the nodes). Raw-pointer
@@ -1866,11 +1866,11 @@ The approved design ("B1: the derivation", option (a)) leaves choices with print
 measured for them:
 - `mty` (`lang/minirust.v`) is defined before `lay_strategy` (`lang/minirust_ops.v`) and
   `struct_layout`; the MiniRust type of a reference or a box is
-  `syn_meta (at_locₛ 𝔄 | uniq_borₛ 𝔄 | boxₛ 𝔄) = plain_meta (ptr_mty (syn_kind 𝔄))`
+  `syn_meta (at_thin_ptrₛ 𝔄 | uniq_borₛ 𝔄 | boxₛ 𝔄) = plain_meta (ptr_mty (syn_kind 𝔄))`
   (`prophecy/syn_type.v`), 62 uses of `ptr_mty` in 18 files; every other use goes through
   `syn_mty`/`ty_mty` generically.
-- `at_locₛ` is also the syntactic type of `fn_ptr_ty` (a function pointer, MiniRust's `FnPtr`,
-  not a safe pointer), `vt_ptr_ty` (a stand-alone vtable pointer, `at_locₛ unitₛ`),
+- `at_thin_ptrₛ` is also the syntactic type of `fn_ptr_ty` (a function pointer, MiniRust's `FnPtr`,
+  not a safe pointer), `vt_ptr_ty` (a stand-alone vtable pointer, `at_thin_ptrₛ unitₛ`),
   `join_handle` and `uniq_drop_ty`, besides `shr_ty`.
 - The pointee of a box is not always laid out as its syntactic type: `own_ty n ty` has its
   block size `n` as a parameter, and the list encoding of `typing/examples/list.v` boxes
@@ -1980,7 +1980,7 @@ choices" as follows.
 
 ### Stage 1 (done: the internal alignment and vtable fact)
 
-The fact: `vptr_okm 𝔄 l pm := ⌜loc_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm))⌝ ∗
+The fact: `vptr_okm 𝔄 l pm := ⌜thin_ptr_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm))⌝ ∗
 pm_vt_own pm` and `vptr_ok l x := vptr_okm 𝔄 l (syn_pmeta x)` (`typing/type.v`, next to
 `ty_vvalid`; persistent, timeless; `vptr_ok_sized`, `vptr_ok_Sized`, `vptr_ok_sized_eq`,
 `vptr_ok_pmeta`, `vptr_ok_aligned`, `vptr_ok_vt`, `vptr_ok_intro`). It is a separate conjunct
@@ -2005,7 +2005,7 @@ Done since (second session):
 - `pctx_acc.v`: the four invariants `pctx_ptrs`, `pctx_bptrs`, `pctx_vptrs`, `pctx_vbptrs`
   carry `vptr_ok` of the referent at every pointer step (`POwn`, `PUniq`, `PShr`,
   `PResUniq`), as a separate conjunct after the pure facts; the partial alignment facts
-  (`syn_sized 𝔄' ∨ loc_aligned …` at `POwn`, `pctx_holeb K = false → loc_aligned …` at
+  (`syn_sized 𝔄' ∨ thin_ptr_aligned …` at `POwn`, `pctx_holeb K = false → thin_ptr_aligned …` at
   `PUniq`) and the alignment conjunct of `pctx_uacc_res` are deleted (`oroot_ok_falign`
   deleted); new `vptr_ok_salign` (static alignment from `vptr_ok`) and `vptr_ok_pmeta_wand`;
   the root `vroot_own` of an owned pointer carries `vptr_ok` (`vroot_own_own_eq`,
@@ -2014,7 +2014,7 @@ Done since (second session):
   `syn_malign`, kept by the retyping);
 - `vplace.v`: `oplace_own` carries `vptr_ok l x₀`; `place_ghost.v`: `vplace_at_own` too;
 - `place_pshr.v`: `ptr_sgrd` carries `vptr_okm 𝔄' l' pm` at the metadata of the guard;
-- `place_shr.v`: `shr_bor_own_intro` takes `loc_aligned l (ty_align ty)`;
+- `place_shr.v`: `shr_bor_own_intro` takes `thin_ptr_aligned l (ty_align ty)`;
 - `place_puniq.v`: `uniq_ofty_unfold_bown` takes `vptr_ok l' x`; new `pctx_ptrs_uend_vptr`,
   `pctx_vbptrs_uend_vptr` (the whole referent of the last unique borrow); the mutable borrow
   of a leaf takes the alignment from the frozen bytes (`bytes_frz_aligned`), that of a tail
@@ -2040,7 +2040,7 @@ leaf case (`place_share.v`, `type_share_vplace_*`) takes it from the frozen byte
 `shr_bor_own_intro` near lines 1731 and 2603: a compound hole shared as a whole) and the nine
 calls of `shr_bor_gho_of_view` in `place_fat.v` (a shared reference to a subplace of a shared
 place, from its shared view) and one in `place_share.v` have no alignment at hand yet. Candidates: (a) an alignment lemma along the path
-(`pctx_vbptrs K n x bss -∗ ⌜loc_aligned (pctx_vloc K n x) (syn_align 𝔅)⌝` for a sized hole,
+(`pctx_vbptrs K n x bss -∗ ⌜thin_ptr_aligned (pctx_vloc K n x) (syn_align 𝔅)⌝` for a sized hole,
 from `vptr_ok` at the pointer steps and the alignment of fields, payloads, union fields and
 slice elements; the fields of a struct with a trait-object tail need the value-dependent
 alignment); (b) an alignment lemma of the nodes (compound nodes record their alignment:
@@ -2054,10 +2054,10 @@ Third session (2026-12-18): the alignment of shared places.
   `pcell_slice.v`, `unsize.v` (`unsize_vptr_ok`), `slice_subtype.v`, `rptr.v`, `unsize_uniq.v`,
   `slice_own_place.v` (the `POwn` frame).
 - New (`slice_ty.v`): `vptr_ok_slice`. New (`pctx_acc.v`): `vptr_ok_nodyn`,
-  `ty_vvalid_lm_valid`, `gstruct_vbsize_lm_valid`, `loc_aligned_tstruct_tail` (moved from
-  `place_share_comp.v`), `loc_aligned_gfield` (a field of an aligned struct of a valid layout:
+  `ty_vvalid_lm_valid`, `gstruct_vbsize_lm_valid`, `thin_ptr_aligned_tstruct_tail` (moved from
+  `place_share_comp.v`), `thin_ptr_aligned_gfield` (a field of an aligned struct of a valid layout:
   the head fields of a struct with a trait-object tail need the validity of the layout, which
-  the valid range of the struct gives), `syn_align_slice_or`, `loc_aligned_slice_shift`,
+  the valid range of the struct gives), `syn_align_slice_or`, `thin_ptr_aligned_slice_shift`,
   `pctx_ptrs_aligned` (path alignment of an owned path from an aligned root at a valid range),
   `pctx_vptrs_aligned`.
 - `place_pshr.v`: `ptr_sgrd` also records the valid range of the referent
@@ -2091,7 +2091,7 @@ the `view_own`/`view_uniq` steps) and `place_forget.v` line 245 (not looked at).
 
 Open problem (`view_pctx_acc`): `ptr_sgrd` now records `ptr_valid_range l' (syn_vbsize z)` of
 the value `z` of the referent (needed by `pctx_sguards_aligned` for the validity of the
-layouts of the structs below the pointer, `loc_aligned_gfield`). `shr_pctx_view` has it (the
+layouts of the structs below the pointer, `thin_ptr_aligned_gfield`). `shr_pctx_view` has it (the
 `ty_vvalid` of the sharing of the pointer), but the view nodes of `view_pctx_acc` record the
 range of the refinement of the referent (`oroot_ok`/`ty_vvalid` at
 `prfn_wit (pctx_rfn K x.2 …)`), which is that of `x.2` only with
@@ -2181,7 +2181,7 @@ Further user decisions (2026-12-16, third round):
   `align_expr 𝔄 e` (`#(syn_align 𝔄)` for a sized pointee, otherwise `AlignOfOp` of the loaded
   metadata), a `root_align_expr`, and `wp_align_of_pm`.
 - GetDiscr → option (i'): the heap points-to `↦b` and the cell bytes carry a persistent
-  witness `loc_in_alloc l` (the location is in its allocation), so that every discriminant
+  witness `thin_ptr_in_alloc l` (the location is in its allocation), so that every discriminant
   reader (owned, frozen, rest) can prove the in-bounds offset step; no printed statement
   change expected.
 - B5 confirmed: `PEDeref` carries a layout strategy and checks the root alignment with
@@ -2241,13 +2241,13 @@ Programs (B5), the natural form:
   the inner places that are loaded), and `pe_wp` the same flag for the obligation.
 
 Proofs (B5): `pe_wp` at `PEDeref k (Some ls) q` (with the flag) must show
-`loc_aligned l al` for the referent `l` and, for `ls_dyn ls`, own the vtable points-to
+`thin_ptr_aligned l al` for the referent `l` and, for `ls_dyn ls`, own the vtable points-to
 (`AlignOfOp LSDyn` reads the vtable, `wp_vt_align`). The invariants of the place pointer
 steps (`pctx_ptrs`, `pctx_bptrs`, `pctx_vbptrs`, the guards of `place_pshr.v`) give today:
 - `POwn`: the alignment only for an unsized pointee (`oroot_ok`); the vtable only inside
   `▷^m oroot_fr` (not in `pctx_ptrs`);
 - `PUniq`: the alignment only if the referent is not the hole (`pctx_holeb K = false →
-  loc_aligned …`, from the compound facts `cpd_meta`); no vtable;
+  thin_ptr_aligned …`, from the compound facts `cpd_meta`); no vtable;
 - `PShr`, `PResUniq`: neither.
 The alignment of the referent of `&shr`, `&uniq` is only in its guarded bytes
 (`vbytes_grd`, `vbytes_shr`, inside `uniq_body`), and the vtables of a `&dyn`/`&mut dyn`
@@ -2292,7 +2292,7 @@ the internal fact, option (ii)).
 - `lang/lang.v`: `state` gets `st_align : gmap block nat` (never shrunk); `alloc_ok` requires
   `st_align !! l.1 = None` (a block is allocated once), `fresh_block` avoids `dom st_align`
   (`fresh_block_align`); `AllocS` records `<[l.1 := Z.to_nat a]>`; `FreeS` checks
-  `st_align !! l.1 = Some (Z.to_nat a)` (replacing `loc_aligned l a`).
+  `st_align !! l.1 = Some (Z.to_nat a)` (replacing `thin_ptr_aligned l a`).
 - `lang/heap.v`: ghost map `heap_align_name` in `heap_ctx`, persistent token
   `alloc_align l a`, `heap_align_lookup`; `heap_alloc_bytes` returns the token.
   `lang/lifting.v`: `wp_alloc_bytes` returns `alloc_align l (Z.to_nat a)`, `wp_free_bytes`
@@ -2322,23 +2322,23 @@ the internal fact, option (ii)).
   changed.
 - `discr_expr` (`lang/lang.v`, printed) loads each branch at
   `BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt off))`.
-- `lang/lifting.v`: `heap_ctx_offset_inb` (from `loc_in_alloc l` and non-empty bytes at
+- `lang/lifting.v`: `heap_ctx_offset_inb` (from `thin_ptr_in_alloc l` and non-empty bytes at
   `l +ₗ off`), `wp_offset_inb_bytes`, `wp_offset_inb_guarded` (one opening of the guard).
 - `lang/proofmode.v`: the generic readers take the loads at the in-bounds offset;
   `discr_reads_pos` (`discr_reads_pos_enum` from `mty_wf`); `wp_load_na_inb`,
   `wp_load_na_inb_guarded` (`£(3 * d)`: the offset step and the guarded load);
-  `wp_get_discr` gets the premise `loc_in_alloc l`, `wp_get_discr_guarded` the premise
-  `loc_in_alloc l` and `£(3 * dg * n)`, `wp_get_discr_frozen` `loc_in_alloc l`;
-  `wp_discr_expr_frozen` takes `discr_reads_pos d` and its accessor gives `loc_in_alloc l`
+  `wp_get_discr` gets the premise `thin_ptr_in_alloc l`, `wp_get_discr_guarded` the premise
+  `thin_ptr_in_alloc l` and `£(3 * dg * n)`, `wp_get_discr_frozen` `thin_ptr_in_alloc l`;
+  `wp_discr_expr_frozen` takes `discr_reads_pos d` and its accessor gives `thin_ptr_in_alloc l`
   for a read of positive size; it pays the offset step with a second
   `wp_persistent_time_receipt`. `lang/minirust_tests.v`: the witness from the points-to.
 - Backends (`typing/bytes_backend.v`): a byte at a backend `γ :: bk` and a stored slot
-  (`bkslot … (Some n)`) carry `loc_in_alloc` of their location, so that every byte gives the
+  (`bkslot … (Some n)`) carry `thin_ptr_in_alloc` of their location, so that every byte gives the
   witness at every backend (`bkb_in_alloc`, `bkfbytes_in_alloc`); this is needed because the
   rest of an enum at a backend is made from the bytes of the whole enum by an equivalence
   (`bkfrz_sum`, `ofty_sum_bown`), without a step.
 - The rest of an enum (`enum_rest_at`, `enum_rest_atb`, `enum_rest`) carries
-  `enum_wit EL 𝔅l l := ⌜enum_size EL 𝔅l ≠ 0⌝ → loc_in_alloc l` (`typing/bytes_exact.v`:
+  `enum_wit EL 𝔅l l := ⌜enum_size EL 𝔅l ≠ 0⌝ → thin_ptr_in_alloc l` (`typing/bytes_exact.v`:
   `enum_wit_bkfbytes`, `enum_wit_gfbytes`, `enum_wit_read`, `enum_rest_at_wit`;
   `typing/place_sum_any.v`: `enum_rest_atb_wit`); `wp_get_discr_rest` gets the premise
   `enum_wit EL 𝔄l l`. The readers of fancy bytes take the witness from the bytes read
@@ -2353,23 +2353,23 @@ now maps a block to `(alignment, base address)`; the existential of `heap_ctx` i
 `lang/lifting.v` are unchanged), with `heap_allocs_ok σ hF.2` in `heap_freeable_rel`
 (`(λ p, p.1) <$> hF.2 = st_align`; a live byte of a block is at or after its base, and the base
 byte of a block with a live byte is live). `alloc_align l a := ∃ z, l.1 ↪□ (a, z)`;
-`loc_in_alloc l := ∃ a z, l.1 ↪□ (a, z) ∗ ⌜z ≤ l.2⌝` (persistent, `loc_in_alloc_shift`);
-`heap_ctx_offset_alive` (from `loc_in_alloc l` and a byte at `l +ₗ n`, `0 ≤ n`, the bytes of
+`thin_ptr_in_alloc l := ∃ a z, l.1 ↪□ (a, z) ∗ ⌜z ≤ l.2⌝` (persistent, `thin_ptr_in_alloc_shift`);
+`heap_ctx_offset_alive` (from `thin_ptr_in_alloc l` and a byte at `l +ₗ n`, `0 ≤ n`, the bytes of
 `[l, l + n]` are live: the premise of the step of `OffsetInbOp`). `heap_alloc_bytes` makes the
 entry `(al, l.2)`.
 
 Step 2 done (commit "GetDiscr step 2"): `l ↦b bs := heap_mapsto_stw (RSt 0) l bs`, where
 `heap_mapsto_stw st l bs := heap_mapsto_st_vec st l bs ∗ heap_wit l bs` and `heap_wit l bs` is
-`loc_in_alloc l` for `bs ≠ []` (`heap_wit_app`, `heap_wit_length`, `heap_wit_shift`); the
+`thin_ptr_in_alloc l` for `bs ≠ []` (`heap_wit_app`, `heap_wit_length`, `heap_wit_shift`); the
 read/write protocols of `bytes_ctx` (`bytes_ctx_read_begin`/`_end`, `_write_begin`/`_end`,
 `_lookup_1`) work on `heap_mapsto_stw`, so the intermediate states keep the witness;
 `heap_mapsto_bytes_stw` (renamed from `heap_mapsto_bytes_st_vec`),
 `heap_mapsto_bytes_in_alloc`; `heap_alloc_bytes` makes the witness from the new entry of the
-allocation map. Cells: `gfb l (inl _) := loc_in_alloc l` (`typing/gcont.v`;
-`gfbytes_cells` now needs `cs ≠ []` and gives `loc_in_alloc l`, `gfbytes_in_alloc`,
+allocation map. Cells: `gfb l (inl _) := thin_ptr_in_alloc l` (`typing/gcont.v`;
+`gfbytes_cells` now needs `cs ≠ []` and gives `thin_ptr_in_alloc l`, `gfbytes_in_alloc`,
 `gfb_in_alloc`); `gcell_wit m l` (the witness for a cell of nonzero size) is an argument of
 `gcont_cell` and a result of `gcont_cell_inv`, `gcont_wit` (`typing/gmb_cells.v`);
-`vbytes_own_pcell_gca` is `vbytes_own ∗-∗ gmb_a γ l ∗ loc_in_alloc l` (`typing/pcell.v`). No
+`vbytes_own_pcell_gca` is `vbytes_own ∗-∗ gmb_a γ l ∗ thin_ptr_in_alloc l` (`typing/pcell.v`). No
 printed statement changed.
 
 ### Zero-sized reads (decided 2026-12-17: option (a))
@@ -2382,7 +2382,7 @@ such reads: `IntType::check_wf` requires a power-of-two size (at least one byte,
 `BinOp OffsetInbOp #l #off` needs `[l, l + off)` live, but the reader may own no live byte at
 or after `l + off - 1`: e.g. an enum whose bytes before `off` are all cell bytes (only a
 witness, no liveness) or a blocked payload (the rest readers). With a read of positive size
-the read byte at `l + off` is a plain byte held by the reader, so `loc_in_alloc l` and
+the read byte at `l + off` is a plain byte held by the reader, so `thin_ptr_in_alloc l` and
 `heap_ctx_offset_alive` give the liveness, for every reader. Options:
 - (a) language fix: `0 < int_size it` for every read of a discriminator in
   `discr_uniform_pbb` (MiniRust's `IntType` well-formedness; printed definition change, no
@@ -2392,7 +2392,7 @@ the read byte at `l + off` is a plain byte held by the reader, so `loc_in_alloc 
   in-bounds check (a deviation only for integer types MiniRust rejects).
 Then the remaining steps (plan below) are mechanical: `discr_expr` at `OffsetInbOp`,
 `wp_offset_inb` with `heap_ctx_offset_alive`, the generic readers of `lang/proofmode.v` with
-the loads at `OffsetInbOp` and a premise `loc_in_alloc l` (for a non-empty enum) on
+the loads at `OffsetInbOp` and a premise `thin_ptr_in_alloc l` (for a non-empty enum) on
 `wp_get_discr`/`wp_get_discr_guarded` (the frozen readers can pay the extra step with a second
 use of the time receipt, `wp_persistent_time_receipt`), and `enum_rest_at`/`enum_rest_atb`
 carrying the witness.
@@ -2403,21 +2403,21 @@ carrying the witness.
   rebuilds of `heap_ctx` in `lang/lifting.v` are unchanged), with the pure invariant: every
   live byte of a block is at or after its base, and if a block has a live byte its base byte
   is live (with the contiguity `mem_blocks_ok`, a live byte at `l + off` then makes
-  `[base, l + off]` live). `loc_in_alloc l := ∃ z, l.1 ↪□ z ∗ ⌜z ≤ l.2⌝` (persistent, and
-  monotone: `loc_in_alloc l → 0 ≤ i → loc_in_alloc (l +ₗ i)`). `l ↦b bs` becomes the bytes
-  plus `loc_in_alloc l` when `bs ≠ []` (the split/combine laws keep it by monotonicity);
+  `[base, l + off]` live). `thin_ptr_in_alloc l := ∃ z, l.1 ↪□ z ∗ ⌜z ≤ l.2⌝` (persistent, and
+  monotone: `thin_ptr_in_alloc l → 0 ≤ i → thin_ptr_in_alloc (l +ₗ i)`). `l ↦b bs` becomes the bytes
+  plus `thin_ptr_in_alloc l` when `bs ≠ []` (the split/combine laws keep it by monotonicity);
   `heap_alloc_bytes` makes the base entry.
 - `lang/lang.v`: `discr_expr` loads each branch at `BinOp OffsetInbOp #l #off`
   (language fix, approved in the first round).
-- `lang/lifting.v`: `wp_offset_inb` (the step of `OffsetInbOp` from `loc_in_alloc l` and a
+- `lang/lifting.v`: `wp_offset_inb` (the step of `OffsetInbOp` from `thin_ptr_in_alloc l` and a
   byte at `l + off`), owned and guarded variants of the load at an in-bounds offset.
 - `lang/proofmode.v`: the generic readers (`wp_discr_expr_gen`, `_rel`, `_frozen`, …) take
-  the loads at `OffsetInbOp`; `wp_get_discr`, `wp_get_discr_guarded` get `loc_in_alloc l`
+  the loads at `OffsetInbOp`; `wp_get_discr`, `wp_get_discr_guarded` get `thin_ptr_in_alloc l`
   (and the guarded one one more opening per read). Callers: `typing/bytes_layout.v`,
   `place_sum.v`, `place_sum_any.v`, `place_res_case.v`, `view_discr.v`,
   `lang/minirust_tests.v`.
-- Fancy bytes: `gfb l (inl _) := loc_in_alloc l` (`typing/gcont.v`), so that the bytes of
-  an enum give `loc_in_alloc l` whatever its first byte; `enum_rest_at`/`enum_rest_atb`
+- Fancy bytes: `gfb l (inl _) := thin_ptr_in_alloc l` (`typing/gcont.v`), so that the bytes of
+  an enum give `thin_ptr_in_alloc l` whatever its first byte; `enum_rest_at`/`enum_rest_atb`
   carry it for the rest readers.
 
 ### GetDiscr (history: option (i) did not cover the readers of fancy bytes)
@@ -2433,15 +2433,15 @@ fancy bytes. For an enum whose bytes before a read offset are all cell bytes (a 
 offset 0 that contains a cell, read after it, e.g. a tag after a `PCell` payload), no owned
 plain byte is at or before `l`, so neither the contiguity (`mem_blocks_ok`) nor a witness
 built from the bytes of the enum shows that `[l, l + off)` is live; the persistent witness
-`loc_in_alloc l` would have to come from elsewhere for these readers too. Also, a witness can
+`thin_ptr_in_alloc l` would have to come from elsewhere for these readers too. Also, a witness can
 only be read from `heap_ctx` (the state interpretation), i.e. inside a step, while
 `enum_rest_at` is made by ghost updates (place unfolding), so (i) needs the witness to be
 carried by the points-to itself or by the resources it is made from.
 
 Possible ways forward (design decision needed):
-- (i') carry the witness in the heap points-to: `l ↦b [b]` also gives `loc_in_alloc l`
+- (i') carry the witness in the heap points-to: `l ↦b [b]` also gives `thin_ptr_in_alloc l`
   (made at `Alloc`, kept by the split/combine laws of `lang/heap.v`), and give the fancy byte
-  of a cell a witness too (`gfb l (inl _) := loc_in_alloc l`, made where a cell is created
+  of a cell a witness too (`gfb l (inl _) := thin_ptr_in_alloc l`, made where a cell is created
   from plain bytes, `PCellFromOwn`, and kept by the fancy-bytes laws); then every reader of a
   non-empty enum has the witness for `l`, and `enum_rest_at` carries it. Larger than (i):
   `lang/heap.v` and the fancy-bytes layer (`gcont.v`, `bytes_*`), no printed statement change
@@ -2464,7 +2464,7 @@ the offset step cannot be proved (it is live, but the bytes are with the lender)
 - (i) a persistent allocation witness: extend the record of B2 to the range of each allocation
   (`st_align` becomes `(base, size, align)`), with the invariant that a block is live on
   exactly its range or not at all; from any live byte at `l` one gets a persistent
-  `loc_in_alloc l` (`l` is at or after the base of its allocation), which `enum_rest_at` /
+  `thin_ptr_in_alloc l` (`l` is at or after the base of its allocation), which `enum_rest_at` /
   `enum_rest_atb` carry (they are made from the bytes of a whole enum, where the byte at `l`
   is owned when the enum is not zero-sized). Then a read of `b2` plus the witness gives the
   liveness of `[l, l + off)`. No printed statement changes; the work is in the 13 files that
@@ -2480,7 +2480,7 @@ the offset step cannot be proved (it is live, but the bytes are with the lender)
 the addresses of wide pointers, `meta_cmp` for vtable pointers; `un_op_eval ExposeOp` is
 `None` on an address out of range. `lang/heap.v`: `heap_freeable_rel` gets `mem_blocks_ok`
 (every allocated byte is at a valid address, and the bytes of a block are contiguous; the
-second half is the contiguity invariant for GetDiscr), `heap_ctx_ptr_valid`; `wp_eq_loc` gets
+second half is the contiguity invariant for GetDiscr), `heap_ctx_ptr_valid`; `wp_eq_thin_ptr` gets
 the validity of its pointers from their bytes. The pure steps of pointer comparisons
 (`pure_ptr_ord`, `pure_ptr_eq`, `pure_ptr_ne`, `pure_wptr_ord`) need valid pointers
 (`ptr_valid`, which `ptr_ty`/`rptr_ty` values are); the typing rules are unchanged.
@@ -2548,7 +2548,7 @@ at `&i32` runs `check_ptr`, and the allocation is dead: UB.
 MiniRust reads each discriminator branch through `ptr_offset_inbounds(place.ptr, offset)`
 (`spec/lang/step/expressions.md`, `GetDiscriminant`). The faithful fix is to load at
 `BinOp OffsetInbOp #l #off` in `discr_expr`, so that only the branches on the path are checked.
-The step of `OffsetInbOp` needs `signed_deref (loc_alive σ) l off`, i.e. the bytes `[l, l+off)`
+The step of `OffsetInbOp` needs `signed_deref (thin_ptr_alive σ) l off`, i.e. the bytes `[l, l+off)`
 live at that step. Every reader of a discriminant must then show it: `wp_get_discr`,
 `wp_get_discr_guarded`, `wp_discr_expr_frozen` (`lang/proofmode.v`), the readers of
 `typing/bytes_layout.v`, `place_sum.v`, `place_sum_any.v`, `ltype.v`, `place_pshr.v` (shared
@@ -2637,7 +2637,7 @@ Part 2 (branch `minirust-fixes-2`, regenerated at the closing; final statement d
 `design_docs/interface.md` vs `origin/main`, locations and line links ignored):
 - `head_step`, `AllocS`: the new state records the alignment of the block,
   `<[l.1 := Z.to_nat a]> σ.(st_align)` — language fix (approved, B2).
-- `head_step`, `FreeS`: `loc_aligned l (Z.to_nat a)` replaced by
+- `head_step`, `FreeS`: `thin_ptr_aligned l (Z.to_nat a)` replaced by
   `σ.(st_align) !! l.1 = Some (Z.to_nat a)`, and its comment — language fix (approved, B2).
 - `head_step`, the other steps that build a `State` (lock, unlock, the `Load`/`Store`/memcpy
   steps, CAS, `FnAlloc`, `VtAlloc`): the new field `σ.(st_align)` passed through — language
@@ -2712,7 +2712,7 @@ ignored; 86 changed entries, 16 new entries, no removed entries):
   `pctx_owned`, `pctx_xseen` (also its description), `pctx_vsleaf`, `pctx_sleaf`, `pctx_hfat`,
   `pctx_hinv`, `pctx_ltail`, `pctx_gmovable`, `pctx_feq`, `pctx_meq`, `pctx_agree`,
   `pctx_dlev`, `pctx_root`, `pctx_swf`, `pctx_uexcl`, `pctx_ulfts`, `pctx_vlft`, `pctx_hasptr`,
-  `pctx_gpos`, `pctx_loc`, `pctx_path`, `pctx_set`, `pctx_app`, `pctx_vpath`, `pctx_in`,
+  `pctx_gpos`, `pctx_thin_ptr`, `pctx_path`, `pctx_set`, `pctx_app`, `pctx_vpath`, `pctx_in`,
   `pctx_mode`, `pctx_uend`, `pctx_gopen`, `pctx_gukpos`, `pctx_reset`, `pctx_retype` —
   approved definition change (the constructor of the local step).
 - `pctx_vexpr`, `pctx_vptr`, `proj_place`: rooted at `PEVal e` instead of `PELocal e` —

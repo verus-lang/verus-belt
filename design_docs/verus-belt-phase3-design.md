@@ -116,7 +116,7 @@ reborrowing a field of an already-blocked place; automation hints for the new ru
   the pointee of an `own_ptr n`). `pctx_plug K lt` plugs a place type. The hole has a value
   (`pctx_get`/`pctx_set` on the root value), a path (`pctx_path`, a list of field
   selectors, innermost first), an offset (`pctx_off`, below no owned pointer), a location
-  (`pctx_loc`; below an owned pointer it depends on the root value), a mode (`pctx_mode`:
+  (`pctx_thin_ptr`; below an owned pointer it depends on the root value), a mode (`pctx_mode`:
   one later per owned pointer above) and a depth (`pctx_depth`: one less per owned pointer).
 - Refinements: `lty_rfn lt x ζm q` (root value `x`, path `q`) with a *blocking map*
   `ζm : list (list bool * positive)` from paths of blocked leaves to the prophecy ids of
@@ -127,7 +127,7 @@ reborrowing a field of an already-blocked place; automation hints for the new ru
   Stale entries (after unblocking or folding) are harmless.
 - Ownership: `ltype_own_plug` splits the `Owned m` interpretation of `pctx_plug K lt` at
   `(pctx_pat K p, pctx_rfn K x ζm q r)` into the hole at
-  `(Owned (pctx_mode K m), pctx_depth K d, pctx_loc K (lty_size lt) x l)` and the rest
+  `(Owned (pctx_mode K m), pctx_depth K d, pctx_thin_ptr K (lty_size lt) x l)` and the rest
   `pctx_own K …`, which does not depend on the hole's value (`pctx_own_set`) or on new
   blocking-map entries at the hole (`pctx_own_blk_cons`). In `Uniq` mode a plugged place
   with a nonempty context is a compound place whose node is the `Owned 0` interpretation
@@ -247,7 +247,7 @@ owned pointer for reborrowing/unblocking.
 - Paths: the inner place's leaves get paths `pctx_path K2 (false :: pctx_path K1 [])`
   (`UniqLty` behaves like `OwnPtrLty` for paths); the blocking map stays a single map stored in
   the outer place element. Refinement: `lty_rfn (UniqLty lt κ') m ζm q =
-  inr (loc m, lty_rfn lt (cur m) ζm (false :: q), ξi m)`; its denotation is
+  inr (thin_ptr m, lty_rfn lt (cur m) ζm (false :: q), ξi m)`; its denotation is
   `(cur of the inner place, fin of ξ')`, as RustHorn's value of a `&mut` in a place.
   `lty_nblk`/`lty_blk_all` look through `UniqLty`.
 - The values of a nested borrow inside the place value keep stale depths and index; they are
@@ -345,7 +345,7 @@ borrowed, unblocked, read, written, moved out and re-initialized.
 
 ### The owned place element (`typing/place_own.v`)
 
-- `p ◁ₗown{n} lt := TCtx_sem p (oplace_own n lt)`, value `((l, x₀), ζm) : at_locₛ 𝔄 * blk_mapₛ`
+- `p ◁ₗown{n} lt := TCtx_sem p (oplace_own n lt)`, value `((l, x₀), ζm) : at_thin_ptrₛ 𝔄 * blk_mapₛ`
   (the value of the owned pointer and a blocking map, as for `p ◁ₗ{κ} lt`), interpreted as
   `∃ D d g, ⧖D ∗ ⧗(lty_nblk lt) ∗ ⌜v = #l⌝ ∗ ⌜S d ≤ D ∧ g ≤ D⌝ ∗ freeable_sz n (lty_size lt) l ∗
    ltype_own (Owned 1) lt (lty_rfn lt x₀ ζm []) d g tid (l, repeat [] (lty_size lt))`.
@@ -370,7 +370,7 @@ borrowed, unblocked, read, written, moved out and re-initialized.
   would need an instruction — not done. Folding back works at any depth.
 - **Leaf rules** (all values of size 1, at any path; the address is `pctx_expr K p`, one load
   per owned pointer, evaluated with `wp_pctx_expr` and a trivial guard, since owned locations
-  have no ghost cells, `pctx_loc_empty`):
+  have no ghost cells, `pctx_thin_ptr_empty`):
   `type_borrow_oplace_instr` (`(Skip;;Skip);; pctx_expr K p`, needs
   `elctx_sat E L (ty_outlives_E ty α)`, gives `w ◁ &uniq{α} ty` and blocks the leaf at `α`),
   `unblock_tctx_oplace`, `type_read_oplace_instr` (`Copy`), `type_move_oplace_instr`
@@ -386,7 +386,7 @@ borrowed, unblocked, read, written, moved out and re-initialized.
 - Moving out and writing change the type of the leaf, hence the syntactic type of the root:
   `pctx_retype K 𝔅' : pctx 𝔅' (pctx_root K 𝔅')` (same siblings and pointers) with
   `pctx_reset K x y` for the value (`lpath.v`). All the context operations commute with it
-  (`pctx_own_reset`, `pctx_loc_reset`, `pctx_get_reset`, …). In examples the retyped context
+  (`pctx_own_reset`, `pctx_thin_ptr_reset`, `pctx_get_reset`, …). In examples the retyped context
   reduces by `simpl` to the expected place type.
 - `type_write_oplace_instr` writes `ty'` over `ty` (same size 1), resolving the old value
   (`resolve E L ty Φ`; for `↯ 1` this is `uninit_resolve`), so it covers both re-initializing a
@@ -451,7 +451,7 @@ places below shared references.
 - `type_share_place_instr` (`Share;; pctx_expr K p`, `K` nonempty, any path, also below
   owned pointers): `p ◁ₗ{κ} K[OfTy ty]` ⇒ `w ◁ &shr{κ ⊓ α} ty; p ◁ₗ{κ} K[ShrBlocked ty (κ ⊓ α)]`,
   needs `lctx_lft_alive E L (κ ⊓ α)`; the value of the place is unchanged, the reference
-  is `(pctx_loc K …, pctx_get K x)`.
+  is `(pctx_thin_ptr K …, pctx_get K x)`.
 - `type_read_place_shr_instr` (noderef, size 1, `Copy`): copy out of a shared-blocked
   leaf while `β` is alive (opens the outer borrow for the persistent sharing information,
   closes it at the same state; the gho of the value from `copy_shr`).
@@ -517,7 +517,7 @@ general rules, and assignment of a new variant.
   `ltype_owned_unblock_fold`/`ltype_owned_leaf_node`/`uniq_node_unblock_fold`,
   `sum_ofty_unfold_own` (`OfTy (Σ! tyl)` at `(pinj i y, pad)` ⊣⊢ `SumLty tyl i (OfTy …)`).
 - Context step `PSum tyl i w K` (`lpath.v`): offset 1, no later, path selector `false`.
-  `w : ~~(𝔄l !!ₗ i)` is a default payload value, used only by `pctx_get`/`pctx_loc` for
+  `w : ~~(𝔄l !!ₗ i)` is a default payload value, used only by `pctx_get`/`pctx_thin_ptr` for
   values of other variants (`~~𝔄` need not be inhabited). Laws that hold only for values of
   the variants of `K` take `pctx_in K x` (`pctx_rfn_set`, `pctx_own_set`, `pctx_set_get`),
   which follows from the ownership of the rest of the place (`pctx_own_in`).
@@ -688,7 +688,7 @@ as `type_memcpy_instr` (`typed_read` for the source, `typed_write` for the desti
 - owned places: `type_memcpy_oplace_instr` (copy into a leaf from a readable path,
   resolving the old value; the leaf's type becomes the new type, `pctx_nosum K`,
   `pctx_retype`), `type_memcpy_oplace_same_instr` (same type, any `K`, also through
-  sums; `pctx_set`, new lemma `pctx_loc_set`), `type_memcpy_from_oplace_instr` (move out
+  sums; `pctx_set`, new lemma `pctx_thin_ptr_set`), `type_memcpy_from_oplace_instr` (move out
   into a writable path; the leaf becomes `OfTy (↯ n)`, `pctx_nosum K`; the ghost cells of
   the contents go to the destination by the source's "retether"),
   `type_memcpy_copy_from_oplace_instr` (copy of a `Copy` value, any `K`);
@@ -958,7 +958,7 @@ Found by the timing of the full build (not in the list above):
   rewrites the whole `envs_entails Δ P`, and matching the pattern against the
   `ltype_own_cp …` hypotheses in `Δ` is expensive. `iEval (rewrite …)` (conclusion only):
   0.02 s; the `Qed` is unchanged (1.4 s).
-- `uniq_util.v`, `uniq_gbody_ne`/`_proper`/`_loc`: `destruct p; try (f_equiv=>?; f_equiv;
+- `uniq_util.v`, `uniq_gbody_ne`/`_proper`/`_thin_ptr`: `destruct p; try (f_equiv=>?; f_equiv;
   apply Hofty)` took 26 s and 66 s: in the `PatBlocked` case, `f_equiv=>?` takes about 25 s
   to fail. That case is now handled first (`destruct p; [|…|..]`): ~0 s.
 Commit `5fb911e`.
@@ -1018,13 +1018,13 @@ referent of a unique borrow at `κ` whose referent has the place type `pctx_plug
   location, prophecy id, depths and index of the borrow value are kept;
 - `pctx_path (PUniq κ K) q = pctx_path K (false :: q)` (as `UniqLty` in `lty_rfn`, so the
   blocking map is one map for the whole place, as in `place_nested.v`);
-- `pctx_rfn (PUniq κ K) x ζm q r = inr (uniq_bor_loc x, pctx_rfn K (uniq_bor_current x) ζm
+- `pctx_rfn (PUniq κ K) x ζm q r = inr (uniq_bor_thin_ptr x, pctx_rfn K (uniq_bor_current x) ζm
   (false :: q) r, uniq_bor_ξi x)`, so `lty_rfn_plug` holds for all contexts;
 - `pctx_pat (PUniq κ K) p = PatUniq (pctx_pat K p)`, `pctx_size = 1`, `pctx_core`,
   `pctx_nblk`, `pctx_retype`/`pctx_root`/`pctx_reset` pointwise;
 - `pctx_off (PUniq κ K) = 0` and `pctx_noderef (PUniq κ K) = False` (as `POwn`: the
-  location of the referent comes from the value); `pctx_loc (PUniq κ K) n x _ =
-  pctx_loc K n (uniq_bor_current x) (uniq_bor_loc x)` (the referent's location is a `cloc`,
+  location of the referent comes from the value); `pctx_thin_ptr (PUniq κ K) n x _ =
+  pctx_thin_ptr K n (uniq_bor_current x) (uniq_bor_thin_ptr x)` (the referent's location is a `cloc`,
   possibly with ghost cells, unlike the pointee of an owned pointer);
 - `pctx_expr (PUniq κ K) e = pctx_expr K (!e)` (one load, as `POwn`);
 - `pctx_simple (PUniq κ K) = pctx_simple K`, `pctx_fields (PUniq κ K) = False`.
@@ -1039,7 +1039,7 @@ leaf, `uniq_body`). So the ownership of a plugged place does not split as a sepa
 conjunction across `PUniq` (`ltype_own_plug` cannot hold): reaching the hole means opening
 borrows. Hence:
 
-- **Legacy split, restricted.** `ltype_own_plug`, `pctx_loc_guard`, `pctx_loc_empty` keep
+- **Legacy split, restricted.** `ltype_own_plug`, `pctx_thin_ptr_guard`, `pctx_thin_ptr_empty` keep
   their statements under a type-class premise `PctxOwnedPath K` (no `PUniq` step; instances for
   all other constructors and for `pctx_retype`/`pctx_core`), so the existing rules (which
   take it as an instance-implicit argument) and their uses in examples are unchanged. All
@@ -1061,7 +1061,7 @@ borrows. Hence:
   `cpd_own` body), it opens the enclosing borrows one after the other (`cpd_rebody_ext`
   for compound referents; for each level a fresh half of the token, `frac_split_guard_in_half`),
   runs their lazy contents, and gives
-  - the hole, `ltype_own_cp false lt (pctx_kind K (Owned m) x) p r dh gh tid (pctx_loc K n x l)`
+  - the hole, `ltype_own_cp false lt (pctx_kind K (Owned m) x) p r dh gh tid (pctx_thin_ptr K n x l)`
     at some depth with `dh + pctx_dlev K ≤ d`, `gh ≤ g`, where `pctx_dlev` counts boxes and
     borrows on the path;
   - the pointer cells of the path (`pctx_ptrs`, the points-to of each `POwn`/`PUniq` cell
@@ -1102,8 +1102,8 @@ the same access.
 ### What this subsumes
 
 The nested position `(K1, K2)` of `place_nested.v` is the context `K1 ∘ PUniq κ' K2`; deeper
-nestings are further `PUniq` steps, so `nest_get/nest_set/nest_path/nest_loc` are
-`pctx_get/pctx_set/pctx_path/pctx_loc` of the composed context and the double `cpd_acc` is the
+nestings are further `PUniq` steps, so `nest_get/nest_set/nest_path/nest_thin_ptr` are
+`pctx_get/pctx_set/pctx_path/pctx_thin_ptr` of the composed context and the double `cpd_acc` is the
 access lemma at depth 2. A `&uniq`-rooted place `p ◁ₗ{κ} lt` corresponds to the owned place
 `own (UniqLty lt κ)` with the context prefix `PUniq κ`; the uniq-rooted rules become
 instances of the own-rooted rules once the root conversion (a `&uniq` value stored in an owned
@@ -1122,7 +1122,7 @@ referent of the innermost borrow) are written through the `&uniq` itself
 
 Implemented as designed, with these refinements:
 
-- **Legacy split.** `ltype_own_plug`, `pctx_loc_guard`, `pctx_loc_empty` take an
+- **Legacy split.** `ltype_own_plug`, `pctx_thin_ptr_guard`, `pctx_thin_ptr_empty` take an
   instance-implicit `PctxOwnedPath K`; the existing rules that use them got the binder (added
   mechanically); examples are unchanged (the instance is solved when `K` is given). Proofs
   that `apply` such a rule without giving `K` now pass `K` explicitly (`apply` makes a
@@ -1236,7 +1236,7 @@ reference nothing changes, so the places below `PShr` are a read-only *view*.
   `pctx_get = pctx_get K x.2`, `pctx_set` pointwise on `x.2` (only for the laws; no rule
   writes below `PShr`); `pctx_path K (false :: q)`; `pctx_size = 1`; `pctx_off = 0`,
   `pctx_noderef = False`, `pctx_fields = False`, `pctx_owned = False` (so every legacy rule,
-  `PctxOwnedPath K`, excludes it); `pctx_loc (PShr κ K) n x _ = pctx_loc K n x.2 x.1`;
+  `PctxOwnedPath K`, excludes it); `pctx_thin_ptr (PShr κ K) n x _ = pctx_thin_ptr K n x.2 x.1`;
   `pctx_expr (PShr κ K) e = pctx_expr K (!e)` (one load); `pctx_in = pctx_in K x.2`;
   `pctx_rfn (PShr κ K) x _ _ _ = inl (PlaceIn x)` (so `lty_rfn_plug` holds for all
   contexts, but `pctx_rfn_set` needs no `PShr` step, `PctxNoShr K`); `pctx_nblk`/`pctx_nrc`
@@ -1326,7 +1326,7 @@ Rules (`typing/place_pshr.v`), for `K: pctx (at_clocₛ 𝔅) 𝔄` with `PctxNo
 - (b) `type_read_oplace_pshr_instr`: `Skip;; !(pctx_expr K2 (!(pctx_expr K p)))` gives
   `v ◁ lty_fold lt` (size 1, `Copy`), value `pctx_get K2 (pctx_get K x).2`;
 - (c) `type_share_oplace_pshr_instr`: `Skip;; pctx_expr K2 (!(pctx_expr K p))` gives
-  `v ◁ &shr{pctx_slft K2 κ} (lty_fold lt)` (value `(pctx_loc K2 … , pctx_get K2 …)`);
+  `v ◁ &shr{pctx_slft K2 κ} (lty_fold lt)` (value `(pctx_thin_ptr K2 … , pctx_get K2 …)`);
 - (d) `type_case_oplace_pshr`: `case: (Skip;; !(pctx_expr K2 (!(pctx_expr K p)))) of el`,
   branch `i` with the view `K2[SumLty tyl i (OfTy (tyl +!! i))]` (no `eq_rect_eq`);
 - (e) `lty_rslv_shr` (`lty_resolve_just`): with `type_drop_oplace_deep_instr` and
@@ -1382,7 +1382,7 @@ is the whole referent of the innermost borrow (`pctx_uend K = Some κ`, `Uniq` m
 body of that borrow is opened (`uniq_body_acc`, `uniq_payload_run`); in `Owned` mode the
 laters of the hole are stripped. In both modes it gives
 - a timeless token `G'` guarding the enclosing lifetime and the cells of the leaf
-  (`G' &&{↑NllftG; g+1}&&> lK #↦∗_`, `lK = pctx_loc K …`; the cells may be ghost cells,
+  (`G' &&{↑NllftG; g+1}&&> lK #↦∗_`, `lK = pctx_thin_ptr K …`; the cells may be ghost cells,
   so every write and every retether goes through this guard, as in the uniq-rooted
   memcpy rules);
 - the points-to `lK #↦!∗ ty_phys ty y` and the ownership `ty_gho_own ty y dh gh` (no

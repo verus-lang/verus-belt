@@ -151,13 +151,13 @@ Section slice_subtype.
 
   Lemma shr_ty_slice_type_incl {𝔄 𝔅} `{!Sized 𝔄, !Sized 𝔅} κ κ' (f: 𝔄 →ₛ 𝔅) ty ty' :
     κ' ⊑ κ -∗ type_incl ty ty' f -∗
-    type_incl (&shr{κ} (slice_ty ty)) (&shr{κ'} (slice_ty ty')) (at_loc_mapₛ (slice_mapₛ f)).
+    type_incl (&shr{κ} (slice_ty ty)) (&shr{κ'} (slice_ty ty')) (at_thin_ptr_mapₛ (slice_mapₛ f)).
   Proof.
     iIntros "#Incl #Sub". iDestruct (slice_type_incl with "Sub") as "#SSub".
     iDestruct "Sub" as "(%Hb & _)".
     iDestruct "SSub" as "(_ & #Incl2 & _ & #SubPers & #SubShr)".
     iApply (type_incl_simple_type _ _ _
-      (syn_bincl_at_loc_map (slice_mapₛ f) (syn_pmeta_pres_slice_map f))).
+      (syn_bincl_at_thin_ptr_map (slice_mapₛ f) (syn_pmeta_pres_slice_map f))).
     - unfold ty_lfts, ty_of_st, st_lfts. by iApply lft_intersect_mono.
     - iModIntro. iIntros ([l xs] d g tid) "A".
       destruct d as [|d]; [done|].
@@ -172,7 +172,7 @@ Section slice_subtype.
 
   Lemma shr_ty_slice_subtype {𝔄 𝔅} `{!Sized 𝔄, !Sized 𝔅} E L κ κ' (f: 𝔄 →ₛ 𝔅) ty ty' :
     lctx_lft_incl E L κ' κ → subtype E L ty ty' f →
-    subtype E L (&shr{κ} (slice_ty ty)) (&shr{κ'} (slice_ty ty')) (at_loc_mapₛ (slice_mapₛ f)).
+    subtype E L (&shr{κ} (slice_ty ty)) (&shr{κ'} (slice_ty ty')) (at_thin_ptr_mapₛ (slice_mapₛ f)).
   Proof.
     move=> In Sub. iIntros "L". iDestruct (In with "L") as "#In".
     iDestruct (Sub with "L") as "#Sub". iIntros "!> #E".
@@ -186,7 +186,7 @@ Section slice_subtype.
     tctx_incl E L (p ◁ᵥ (&shr{κ} (slice_ty ty))%T +:: T) (p ◁ᵥ (&shr{κ'} (slice_ty ty'))%T +:: T)
       (λ post '(a -:: al), post ((a.1, (~~!ₛ f) <$> a.2) -:: al)).
   Proof.
-    intros. eapply tctx_incl_ext; [apply tctx_subtype_val; [by apply shr_ty_slice_subtype|by rewrite -!ty_mty_eq !syn_mty_at_loc|]|].
+    intros. eapply tctx_incl_ext; [apply tctx_subtype_val; [by apply shr_ty_slice_subtype|by rewrite -!ty_mty_eq !syn_mty_at_thin_ptr|]|].
     - intros _ [??]. rewrite -!ty_fval_eq /= length_fmap //.
     - by intros ? [[??]?].
   Qed.

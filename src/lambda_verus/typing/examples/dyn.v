@@ -68,7 +68,7 @@ Section dyn_examples.
   Lemma sq_area_type : typed_val sq_area_f (impl_fn area_sig u32t sq_vw) (sq_area_f, ()).
   Proof.
     unfold sq_area_f. unlock.
-    opose proof (@type_fn _ _ _ [at_locₛ u32ₛ] u32ₛ unitₛ false ()
+    opose proof (@type_fn _ _ _ [at_thin_ptrₛ u32ₛ] u32ₛ unitₛ false ()
       (λ κ, FP (λ ϝ, [ϝ ⊑ₑ κ]) +[&shr{κ} u32t]%T u32t%T AtomicClosed) _ _ [BNamed "s"] _ _ _) as H.
     unlock in H. apply H. clear H.
     intros κ ϝ k ku wl. destruct wl as [vs []]. pe_simpl_subst.
@@ -101,7 +101,7 @@ Section dyn_examples.
   Lemma len_area_type : typed_val len_area_f (impl_fn area_sig u32t idₛ) (len_area_f, ()).
   Proof.
     unfold len_area_f. unlock.
-    opose proof (@type_fn _ _ _ [at_locₛ u32ₛ] u32ₛ unitₛ false ()
+    opose proof (@type_fn _ _ _ [at_thin_ptrₛ u32ₛ] u32ₛ unitₛ false ()
       (λ κ, FP (λ ϝ, [ϝ ⊑ₑ κ]) +[&shr{κ} u32t]%T u32t%T AtomicClosed) _ _ [BNamed "s"] _ _ _) as H.
     unlock in H. apply H. clear H.
     intros κ ϝ k ku wl. destruct wl as [vs []]. pe_simpl_subst.
@@ -134,7 +134,7 @@ Section dyn_examples.
       let: "r" := BinOp (IntOp IAddUnchecked u32) "ra" "rb" in
       return: ["r"].
 
-  Definition total_spec : fn_spec [at_locₛ (dynₛ u32ₛ); at_locₛ (dynₛ u32ₛ)] u32ₛ () :=
+  Definition total_spec : fn_spec [at_thin_ptrₛ (dynₛ u32ₛ); at_thin_ptrₛ (dynₛ u32ₛ)] u32ₛ () :=
     λ _ post _ '-[a; b], λ mask π,
       int_in_range u32 (dyn_model (𝔐:=u32ₛ) a.2) ∧ int_in_range u32 (dyn_model (𝔐:=u32ₛ) b.2) ∧
       int_in_range u32 (dyn_model (𝔐:=u32ₛ) a.2 + dyn_model (𝔐:=u32ₛ) b.2) ∧
@@ -145,7 +145,7 @@ Section dyn_examples.
       (total_f, ()).
   Proof.
     unfold total_f. unlock.
-    opose proof (@type_fn _ _ _ [at_locₛ (dynₛ u32ₛ); at_locₛ (dynₛ u32ₛ)] u32ₛ () false ()
+    opose proof (@type_fn _ _ _ [at_thin_ptrₛ (dynₛ u32ₛ); at_thin_ptrₛ (dynₛ u32ₛ)] u32ₛ () false ()
       (λ κ, FP ∅ +[&shr{κ} shape_ty; &shr{κ} shape_ty]%T u32t%T AtomicClosed) total_spec _
       [BNamed "a"; BNamed "b"] _ _ _) as H.
     unlock in H. apply H. clear H.
@@ -192,13 +192,13 @@ Section dyn_examples.
       let: "fl" := len_area_f in
       let: "pl" := &ᶠ "fl" in
       let: "vl" := VtAlloc (ty_bsize u32t) (ty_align u32t) (MkTuple ["pl"]) in
-      let: "dx" := BinOp (ConstructWideOp (syn_ptr_type (at_locₛ (dynₛ u32ₛ)))) "x" "vs" in
-      let: "dy" := BinOp (ConstructWideOp (syn_ptr_type (at_locₛ (dynₛ u32ₛ)))) "y" "vl" in
+      let: "dx" := BinOp (ConstructWideOp (syn_ptr_type (at_thin_ptrₛ (dynₛ u32ₛ)))) "x" "vs" in
+      let: "dy" := BinOp (ConstructWideOp (syn_ptr_type (at_thin_ptrₛ (dynₛ u32ₛ)))) "y" "vl" in
       let: "t" := total_f in
       letcall: "r" := "t" ["dx"; "dy"] in
       return: ["r"].
 
-  Definition two_spec : fn_spec [at_locₛ u32ₛ; at_locₛ u32ₛ] u32ₛ () :=
+  Definition two_spec : fn_spec [at_thin_ptrₛ u32ₛ; at_thin_ptrₛ u32ₛ] u32ₛ () :=
     λ _ post _ '-[x; y], λ mask π,
       int_in_range u32 (x.2 * x.2) ∧ int_in_range u32 y.2 ∧ int_in_range u32 (x.2 * x.2 + y.2) ∧
       post (x.2 * x.2 + y.2) mask π.
@@ -207,7 +207,7 @@ Section dyn_examples.
     typed_val two_f ((fn<κ>(∅; &shr{κ} u32t, &shr{κ} u32t) → u32t) two_spec) (two_f, ()).
   Proof.
     unfold two_f. unlock.
-    opose proof (@type_fn _ _ _ [at_locₛ u32ₛ; at_locₛ u32ₛ] u32ₛ () false ()
+    opose proof (@type_fn _ _ _ [at_thin_ptrₛ u32ₛ; at_thin_ptrₛ u32ₛ] u32ₛ () false ()
       (λ κ, FP ∅ +[&shr{κ} u32t; &shr{κ} u32t]%T u32t%T AtomicClosed) two_spec _
       [BNamed "x"; BNamed "y"] _ _ _) as H.
     unlock in H. apply H. clear H.
@@ -676,7 +676,7 @@ Section dyn_examples.
       let: "r" := BinOp (IntOp IAddUnchecked u32) "r0" "r1" in
       return: ["r"].
 
-  Definition sum2_spec : fn_spec [at_locₛ (arrayₛ 2 (boxₛ (dynₛ u32ₛ)))] u32ₛ () :=
+  Definition sum2_spec : fn_spec [at_thin_ptrₛ (arrayₛ 2 (boxₛ (dynₛ u32ₛ)))] u32ₛ () :=
     λ _ post _ '-[xs], λ mask π,
       let m0 := dyn_model (𝔐:=u32ₛ) (array_to_list xs.2 !!! 0%nat).2 in
       let m1 := dyn_model (𝔐:=u32ₛ) (array_to_list xs.2 !!! 1%nat).2 in
@@ -688,7 +688,7 @@ Section dyn_examples.
       (sum2_f, ()).
   Proof.
     unfold sum2_f. unlock.
-    opose proof (@type_fn _ _ _ [at_locₛ (arrayₛ 2 (boxₛ (dynₛ u32ₛ)))] u32ₛ () false ()
+    opose proof (@type_fn _ _ _ [at_thin_ptrₛ (arrayₛ 2 (boxₛ (dynₛ u32ₛ)))] u32ₛ () false ()
       (λ κ, FP ∅ +[&shr{κ} (array_ty 2 box_shape)]%T u32t%T AtomicClosed) sum2_spec _
       [BNamed "xs"] _ _ _) as H.
     unlock in H. apply H. clear H.

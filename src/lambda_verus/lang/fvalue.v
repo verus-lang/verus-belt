@@ -23,8 +23,8 @@ Set Default Proof Using "Type".
 Inductive FValue : Set :=
 | FVInt (z : Z)
 | FVBool (b : bool)
-| FVPtr (l : loc)
-| FVWPtr (l : loc) (m : ptr_vmeta)
+| FVPtr (l : thin_ptr)
+| FVWPtr (l : thin_ptr) (m : ptr_vmeta)
 | FVTuple (fvs : list FValue)
 | FVVariant (tag : Z) (data : FValue)
 | FVCell (g : positive)
@@ -37,7 +37,7 @@ Inductive FValue : Set :=
     of the concrete value), so that the fancy value of a trait object determines its metadata.
     It has no representation as such ([frepr]): the bytes of a trait object are those of [fv],
     and the pointers to it relate their bytes to [fv] ([fv_top]). *)
-| FVDyn (vt : loc) (m : mty) (fv : FValue).
+| FVDyn (vt : thin_ptr) (m : mty) (fv : FValue).
 
 Lemma FValue_ind' (P : FValue → Prop) :
   (∀ z, P (FVInt z)) → (∀ b, P (FVBool b)) → (∀ l, P (FVPtr l)) → (∀ l m, P (FVWPtr l m)) →

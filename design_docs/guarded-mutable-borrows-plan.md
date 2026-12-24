@@ -216,7 +216,7 @@ special_open κ &&{↑NllftG ∪ ↑NllftO}&&> @[κ]      (persistent law)
    - The unified place rules then apply below them: field reads and writes, reborrows,
      loads through the unique borrow.
    - `val_own` in transit uses the (L1) closers instead of `unt_fbytes`.
-   - Deleted: `cell_shr_ty`, `cell_uniq_ty`, `pinned_ty`, `cell_loc`, and the two bespoke
+   - Deleted: `cell_shr_ty`, `cell_uniq_ty`, `pinned_ty`, `cell_thin_ptr`, and the two bespoke
      access rules.
    - Examples: through `borrow_mut`, write one field of a pair inside a cell and read it
      back through `borrow`; a reborrow below a cell borrow; moving the cell after the
@@ -676,7 +676,7 @@ Classes: **(a)** pure or eager, no change beyond restating; **(b)** needs restru
 | `blocked_owned` (346) and `leaf_owned`/`leaf_node` (351, 389) | The inheritance becomes `[†α] ={lazyB}=∗ ∃ x, cbytes ty x l ∗ guarded_upd lazyE @[ty_lft ty] (rel ∗ ⧖ ∗ ▷^m gho)`. Producers: (1) `place_puniq.v:681–697`: `Back1 †α` (at `↑Nllft`), the stored `£c`, and `uniq_lender_settle`, which now fires the lender body's bytes layer with `pat_ok α` and `[†α]`, no guard; (2) `uniq_gbody_map`, blocked case; (3) the leaf views of structured refinements (Conv, below). | b |
 | `shr_blocked_owned` (ltype.v:313), created by `ofty_owned_share` (place_shr.v:48) | Today the bytes and the ghost are borrowed together at `α`. Instead, borrow them separately (two `llftl_borrow`), so that there are two inheritances: `[†α] ={lazyB}=∗ cbytes`, which is timeless and needs no credit, and the ghost one. `PatShrBlocked α` is in `pat_blk_lfts` (lstate.v:355), so `pat_ok` covers it. | b, small |
 | `blocked_uniq` (ltype.v:286) | Not part of any `cpd` body: the children of a `cpd` node are always `Owned 0` (ltype.v:623–676). A Uniq-mode blocked leaf is a whole borrow, not top-level bytes. | a |
-| Conv in back-maps: `prod_node_leaf` (ltype.v:1479), `ltype_owned_leaf_node` (1983), `_uniq` (2097); used by the closing view shifts of `prod_ofty_unfold_uniq` (1559), `cpd_rebody` (1650), `cpd_rebody_ext` (1697), `cpd_rebody_gen` (pctx_acc.v:496) and `cpd_unfold_uniq` (2036) | At a structured refinement the leaf is blocked at `κp` (`norm_pat`). Today it is applied inside `guarded_upd_mono`. Under option 3 it packages the children's bytes parts into the `[†κp] ={lazyB}=∗` layer. This happens at the closing mask (`↑NllftUsr ∪ ↑NllftUsr2`), with no forcing. When it fires: unblock the children's bytes through `pat_ok_dead`, then combine them with pure layout lemmas (`cbytes_pair`, `cbytes_sum`, `cbytes_at_loc`, `cbytes_uniq_bor`). | b |
+| Conv in back-maps: `prod_node_leaf` (ltype.v:1479), `ltype_owned_leaf_node` (1983), `_uniq` (2097); used by the closing view shifts of `prod_ofty_unfold_uniq` (1559), `cpd_rebody` (1650), `cpd_rebody_ext` (1697), `cpd_rebody_gen` (pctx_acc.v:496) and `cpd_unfold_uniq` (2036) | At a structured refinement the leaf is blocked at `κp` (`norm_pat`). Today it is applied inside `guarded_upd_mono`. Under option 3 it packages the children's bytes parts into the `[†κp] ={lazyB}=∗` layer. This happens at the closing mask (`↑NllftUsr ∪ ↑NllftUsr2`), with no forcing. When it fires: unblock the children's bytes through `pat_ok_dead`, then combine them with pure layout lemmas (`cbytes_pair`, `cbytes_sum`, `cbytes_at_thin_ptr`, `cbytes_uniq_bor`). | b |
 | `ltype_owned_unblock_fold` (ltype.v:1876), `cpd_own_unblock_fold` (1806), `ltype_uniq_unblock_fold` (1855), `leaf_owned(_s)_unblock` (uniq_util.v:367, ltype.v:1461) | Split each into a bytes unblock (`lazyB` and dead tokens, no guard) and a ghost fold (`lazyE` and the guard). In the `UniqLty` case, the cumulative receipts and credits open the nested borrow. That is ghost: the top-level bytes are only `ptr_cell l l'`. In the `OwnPtrLty` case the pointee, bytes included, stays in the ghost part, because only the top-level bytes leave the guard. | b, largest proof |
 | `cpd_unfold_uniq` / `cpd_fold_uniq` (2002, 2045), `prod_ofty_unfold/fold_uniq` (1522, 1568) | Today the hypothesis `Hconv` (`gho ∗ cbytes ⊢ |={lazyE}=> node`, and the converse) is applied under the guard. Under option 3 it splits into a bytes part and a lazy ghost part. The bytes part is pure in every instance (the layout lemmas above), and for pointer nodes `l'` comes from the `PlaceIn` value. | b |
 | `cpd_acc`, `cpd_rebody`, `_ext` (ltype.v:1417, 1617, 1664) and `cpd_rebody_gen` (pctx_acc.v:463) | These statements expose `guarded_upd(⧖ ∗ node …)`. They are restated with the split node. Their callers (pctx_acc.v:662, 889) force at a program step and close eagerly (`guarded_upd_intro`). They now need the split lemma for an eager `Owned 0` interpretation. | b |
@@ -989,11 +989,11 @@ Deviations:
 
 ### Step 4: (L3p) for `&uniq` bodies (merge 24cd44b)
 
-`typing/gmb_uniq.v` (abstract `c : loc → FValue → iProp`, abstract permission and contents
+`typing/gmb_uniq.v` (abstract `c : thin_ptr → FValue → iProp`, abstract permission and contents
 types):
 ```
 Lemma gmb_lend_uniq {𝔄p 𝔄} (pty: type 𝔄p) (ty: type 𝔄) (fv: ~~𝔄 → ~~𝔄p) (fp: 𝔄 → 𝔄p)
-    (fvp: FValue) γ (l lp: loc) (y: ~~𝔄) ξi d g idx κ tid E G :
+    (fvp: FValue) γ (l lp: thin_ptr) (y: ~~𝔄) ξi d g idx κ tid E G :
   Timeless G → Inj eq eq fp → (∀ y π, vπ (fv y) π = fp (vπ y π)) →
   lazyE ⊆ E → gmb_bmask γ = lazyB →
   (∀ x fv0, ty.(ty_fval) x = Some fv0 → c l fv0 ⊢ cbytes ty x l) →
@@ -1063,7 +1063,7 @@ Definition gcells_ctx := inv gcellsN gcells_inv.              (* gcellsN := nroo
   irrelevant: `gcont_cell` uses `replicate (mty_size m) g`). Cell identity and position come
   from `gcells`, which follows the structure of `m` (not `fv_cells`/`fv_sub`), so zero-size
   cells are owned too.
-- **The registry is global** (class `gcellsGS Σ` with `gmbG Σ loc FValue`, a ghost map
+- **The registry is global** (class `gcellsGS Σ` with `gmbG Σ thin_ptr FValue`, a ghost map
   `positive → gmb_name * mty`, and a ghost name; `gcellsGpreS`, `gcellsΣ`,
   `gcells_ctx_alloc : ⊢ |={E}=> ∃ _ : gcellsGS Σ, gcells_ctx`). It is needed because:
   1. moving nested cells needs their instance invariants, and `gcont` cannot mention
@@ -1253,7 +1253,7 @@ hypotheses on the ownership of the permission type are persistent iProp hypothes
 they may use persistent facts, e.g. the registry entry of the cell):
 ```
 Lemma gmb_lend_uniq {𝔄p 𝔄} (pty: type 𝔄p) (ty: type 𝔄) (fv: ~~𝔄 → ~~𝔄p) (fp: 𝔄 → 𝔄p)
-    (fvp: FValue) γ (l lp: loc) (y: ~~𝔄) ξi d g idx κ tid E G n :
+    (fvp: FValue) γ (l lp: thin_ptr) (y: ~~𝔄) ξi d g idx κ tid E G n :
   Timeless G → Inj eq eq fp → (∀ y π, vπ (fv y) π = fp (vπ y π)) →
   lazyE ⊆ E → gmb_bmask γ = lazyB →
   (∀ x fv0, ty.(ty_fval) x = Some fv0 → c l fv0 ⊢ cbytes ty x l) →
@@ -1297,7 +1297,7 @@ drops, `PCell::new`) are `typed_instr`s, which have `I`.
 
 **Bytes.** `bytes_own` (`typing/own.v`) is the contents:
 ```
-Definition bytes_own_def {𝔄} (ty: type 𝔄) (l: loc) (x: ~~𝔄) : iProp Σ :=
+Definition bytes_own_def {𝔄} (ty: type 𝔄) (l: thin_ptr) (x: ~~𝔄) : iProp Σ :=
   ∃ fv, ⌜ty.(ty_fval) x = Some fv⌝ ∗ gcont l ty.(ty_mty) fv.
 Lemma bytes_own_gcont ty l x fv : ty.(ty_fval) x = Some fv → bytes_own ty l x ⊣⊢ gcont l ty.(ty_mty) fv.
 Lemma bytes_own_iff {𝔄 𝔅} (ty: type 𝔄) (ty': type 𝔅) l x x' :
@@ -1310,7 +1310,7 @@ Lemma bytes_own_forget ty l x E : lazyE ∪ ↑gcellsN ⊆ E →
 ```
 The reduction lemmas (`bytes_own_of_bytes`, `bytes_own_to_bytes`, `bytes_own_nocell`,
 `bytes_own_view(_nocell)`, `bytes_own_pair`, `bytes_own_zst_*`) keep their statements, except
-`bytes_own_zst_loc` (needs a MiniRust value) and `wp_bytes_own_forget` (registry and credit);
+`bytes_own_zst_thin_ptr` (needs a MiniRust value) and `wp_bytes_own_forget` (registry and credit);
 `bytes_own_brepr`, `bytes_own_length`, `bytes_own_pcell` and `greg_map` are gone.
 `wp_own_bytes_store`/`wp_own_bytes_delete` need `NoCell` (they overwrite or free the old
 value without the registry). `syn_bincl f` (type inclusion) also requires
@@ -1387,7 +1387,7 @@ Lemma type_pcell_borrow_mut_instr {𝔄} κ (ty: type 𝔄) p q E L I :
       ∀ bor', uniq_bor_current bor' = x →
         uniq_bor_future bor' π = (uniq_bor_future bor π).2 →
         (uniq_bor_future bor π).1 = g →
-        uniq_bor_loc bor' = l →
+        uniq_bor_thin_ptr bor' = l →
         post -[bor'] mask π).
 Lemma type_pcell_load_sc_instr {𝔄} κ (ty: type 𝔄) p q E L I :   (* unchanged statement *)
   Copy ty → lctx_lft_alive E L κ → typed_instr E L I
@@ -1408,8 +1408,8 @@ Lemma type_pcell_load_sc_instr {𝔄} κ (ty: type 𝔄) p q E L I :   (* unchan
   the permission is then `(g, _)` of the written value.
 - Moves of values containing cells go through the generic move/memcpy rules.
 
-**Deleted:** `cell_shr_ty`, `cell_uniq_ty`, `pinned_ty`, `PinPred`, `cell_loc`,
-`cell_uniq_loc`, `type_cell_shr_load_instr`, `type_cell_uniq_store_instr`, `uniq_cell_open`,
+**Deleted:** `cell_shr_ty`, `cell_uniq_ty`, `pinned_ty`, `PinPred`, `cell_thin_ptr`,
+`cell_uniq_thin_ptr`, `type_cell_shr_load_instr`, `type_cell_uniq_store_instr`, `uniq_cell_open`,
 `guard_cell_*`, `wp_brepr_length`, `bytes_own_brepr`, `bytes_own_pcell`, `greg_map`,
 `wp_delete_fbytes`, `unt_fbytes_plain*`.
 
@@ -1478,14 +1478,14 @@ Deleted files (5 771 lines):
   `typing/gmb_cells_tests.v` since phase 3).
 
 `lang/heap.v` (1 362 → 1 060 lines):
-- The byte region is a plain ghost map `loc ↦ (lock_state * abyte)` (`ghost_mapG Σ loc bval`):
+- The byte region is a plain ghost map `thin_ptr ↦ (lock_state * abyte)` (`ghost_mapG Σ thin_ptr bval`):
   `heap_mapsto_st st l b := l ↪[heap_bytes_name] (st, b)`, `bheap σA` its authority. The
   byte points-to `l ↦b bs` and all `bytes_ctx_*` lemmas keep their statements (except
   `bytes_ctx_empty`, which lost the registries).
 - The bank of guarded reads is unchanged, except that an entry's witness is a list of
   points-to's (`bbank_entry`) instead of edges with a cell witness (`cells_wit`).
 - Deleted: the cell registries and their ghost names (`greg`, `gdyn`, `gnocell`, `gnest`,
-  `gpath`, the bank of cell writes `cwbank_auth`/`cwrite_tok`/`cwentry`), `loc_side`,
+  `gpath`, the bank of cell writes `cwbank_auth`/`cwrite_tok`/`cwentry`), `thin_ptr_side`,
   `untethered`, `unt_fb(ytes)`, `heap_mapsto_fbytes`, `brepr`, D3 (`gcontents`,
   `gc_pure`, `cells_wf`, `cells_live`, `cells_ctx`), `rows_cells_eq`, `fb_strip`/`fb_rst`,
   `nest_path`, `row_has`, `cw_ls`, and the export of `util/cellmap.v`. `heapGS` has five
@@ -1572,7 +1572,7 @@ discriminator bytes" of `minirust-layout.md`). For the contents of a cell borrow
   affected: a freeze needs `gmb_b` (eager), and pending or lent-out states have no freezes.
 - **Cells** (`typing/gcont.v`, `typing/gmb_cells.v`): `gcont_c m l fv fbs` is the exact
   contents (`gcont_c_ex : gcont l m fv ⊣⊢ gmb_c (gcont_c m) l fv`), and `gcellsGS` uses
-  `gmbG Σ loc FValue (list (positive + abyte))`. New: `gcell_freeze`, `gcell_share_frz`,
+  `gmbG Σ thin_ptr FValue (list (positive + abyte))`. New: `gcell_freeze`, `gcell_share_frz`,
   `gcont_c_sub_view`. `gcell_share` gives the pinned guard.
 - **Clients**: `guarded_bor_proph.v` and `gmb_uniq.v` are parametric in `ce`. The tests
   use `W := unit`.

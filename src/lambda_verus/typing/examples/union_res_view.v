@@ -248,7 +248,7 @@ Section union_res_view.
       iIntros (vx). pe_simpl_subst.
       tyapply (type_newlft [α]). iIntros (δ).
       tyapply type_let.
-      { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [at_locₛ (intₛ u16); vplaceₛ (uniq_borₛ Wₛ)])
+      { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [at_thin_ptrₛ (intₛ u16); vplaceₛ (uniq_borₛ Wₛ)])
           '(-[x]: plist (~~) [vplaceₛ (uniq_borₛ Wₛ)]), post -[(pctx_vloc (PUniq α (Wb None (B0 (OfTy u16t))))
           (lty_size (OfTy u16t)) x.1, pctx_get (PUniq α (Wb None (B0 (OfTy u16t)))) x.1); x])); last first.
         { apply (type_share_place_instr _ _ _ vw

@@ -241,7 +241,7 @@ design adds the reverse of `AsSliceLty`:
 | `ltype_own_cp` (`Owned m`) | `⌜length es = k⌝ ∗ ⌜lty_fold lt = array_ty k ty⌝ ∗ ltype_own_cp c lt (Owned m) (pat_0 p) (struct refinement of es) … ℓ`. An array has no padding (`struct_vpad_at_array`) |
 | `pctx_get`/`pctx_set` | `get K (list_to_array' k xs)` / `array_to_list (set K (list_to_array' k xs) y)` |
 | `pctx_in` | `length xs = k ∧ in K (list_to_array' k xs)` |
-| `pctx_loc`, `pctx_path` | `+0`, `fcode 0 ++ q` |
+| `pctx_thin_ptr`, `pctx_path` | `+0`, `fcode 0 ++ q` |
 | `pctx_place` | `PEAsArray q`, a new thin step: `pe_addr = pe_addr q`, kind `MKThin`, `pe_wp`: `pe_wp false E q (λ l _, Φ l PMThin)` |
 | `lty_sshape` | `True` (its refinement is a list of length `k`) |
 | `lty_pat` | `PatStruct [lty_pat lt]` |

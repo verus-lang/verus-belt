@@ -10,7 +10,7 @@ Set Default Proof Using "Type".
 a value whose prophetic value is [v : 𝔄]. It is defined by structural recursion on the
 syntactic type, along the value-dependent MiniRust type of [v] ([lm_vmty (syn_meta 𝔄)
 (sem_pmeta v)]):
-- an integer, a boolean, a location, a raw pointer, a shared reference ([at_locₛ]), a
+- an integer, a boolean, a location, a raw pointer, a shared reference ([at_thin_ptrₛ]), a
   droppable unique borrow ([uniq_dropₛ]), a stand-alone vtable pointer ([vt_ptrₛ]) or a box
   ([boxₛ]): plain bytes that decode to the MiniRust value of [v] (the pointer bytes of a
   box or a shared reference are determined by [v], since its location is part of it; the
@@ -126,9 +126,9 @@ Fixpoint pbrel {𝔄} : 𝔄 → list fbyte → Prop :=
   match 𝔄 return 𝔄 → list fbyte → Prop with
   | intₛ it => λ z fbs, fbs_decode (MInt it) fbs (VInt z)
   | boolₛ => λ b fbs, fbs_decode MBool fbs (VBool b)
-  | locₛ => λ l fbs, fbs_decode (ptr_mty MKThin) fbs (VPtr l)
+  | thin_ptrₛ => λ l fbs, fbs_decode (ptr_mty MKThin) fbs (VPtr l)
   | exec_funₛ _ => λ _ fbs, ∃ w, fbs_decode (ptr_mty MKThin) fbs w
-  | at_locₛ 𝔅 | uniq_dropₛ 𝔅 => λ v fbs, fbs_decode (ptr_mty (syn_kind 𝔅)) fbs (ptr_value v.1 (sem_pmeta v.2))
+  | at_thin_ptrₛ 𝔅 | uniq_dropₛ 𝔅 => λ v fbs, fbs_decode (ptr_mty (syn_kind 𝔅)) fbs (ptr_value v.1 (sem_pmeta v.2))
   | boxₛ 𝔅 => λ v fbs, fbs_decode (ptr_mty (syn_kind 𝔅)) fbs (ptr_value v.1.1 (sem_pmeta v.2))
   | uniq_borₛ 𝔅 => λ v fbs, ∃ l, fbs_decode (ptr_mty (syn_kind 𝔅)) fbs (ptr_value l (sem_pmeta v.1))
   | rptrₛ k => λ v fbs, fbs_decode (ptr_mty k) fbs (ptr_value v.1 v.2)
@@ -455,12 +455,12 @@ Proof.
   all: [> (* int *) revert Hw; case_decide; intros [= <-]; by exists bs
     | (* bool *) injection Hw as <-; by exists bs
     | pbrel_zst Hw Hd bs | pbrel_zst Hw Hd bs | pbrel_zst Hw Hd bs | pbrel_zst Hw Hd bs | pbrel_zst Hw Hd bs | pbrel_zst Hw Hd bs | pbrel_zst Hw Hd bs | pbrel_zst Hw Hd bs | pbrel_zst Hw Hd bs | pbrel_zst Hw Hd bs
-    | (* at_loc *) apply ptr_val_Some in Hw as ->; exists bs; split; [done|];
-        by rewrite -syn_decode_at_loc /= sem_pmeta_vπ
+    | (* at_thin_ptr *) apply ptr_val_Some in Hw as ->; exists bs; split; [done|];
+        by rewrite -syn_decode_at_thin_ptr /= sem_pmeta_vπ
     | (* uniq_bor *) destruct x as [[[[[l x0] ξi] d] g] idx]; apply ptr_val_Some in Hw as ->;
         exists l, bs; split; [done|]; by rewrite -syn_decode_uniq_bor /= sem_pmeta_vπ
     | pbrel_zst Hw Hd bs | pbrel_zst Hw Hd bs | pbrel_zst Hw Hd bs | pbrel_zst Hw Hd bs | pbrel_zst Hw Hd bs | pbrel_zst Hw Hd bs | pbrel_zst Hw Hd bs
-    | (* loc *) revert Hw; case_decide; intros [= <-]; by exists bs
+    | (* thin_ptr *) revert Hw; case_decide; intros [= <-]; by exists bs
     | pbrel_zst Hw Hd bs
     | (* exec_fun *) done
     | pbrel_zst Hw Hd bs | pbrel_zst Hw Hd bs
@@ -558,7 +558,7 @@ Proof.
     try (by intros (? & bs & -> & ?%decode_value_length); rewrite length_fmap);
     try (by intros (bs & -> & Hl%decode_value_length);
       rewrite length_fmap Hl /=; try rewrite /pt_size;
-      rewrite ?pt_kind_at_loc ?minirust_ops.ls_kind_pointee -?syn_kind_meta);
+      rewrite ?pt_kind_at_thin_ptr ?minirust_ops.ls_kind_pointee -?syn_kind_meta);
     try (by intros (? & bs & -> & Hl%decode_value_length);
       rewrite length_fmap Hl /=; try rewrite /pt_size;
       rewrite ?minirust_ops.ls_kind_pointee -?syn_kind_meta).

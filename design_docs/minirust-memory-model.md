@@ -62,7 +62,7 @@ We need to:
 # Fleshed-out plan (decisions 2026-10-29)
 
 ## Decisions
-1. **Pointer bytes are abstract fragments.** Our `loc`s are abstract (block, offset), so a
+1. **Pointer bytes are abstract fragments.** Our `thin_ptr`s are abstract (block, offset), so a
    pointer occupies `PTR_SIZE` bytes `PtrFrag(l, i)` (`i < PTR_SIZE`), instead of integer
    addresses with provenance. Sizes are abstract for now. (Superseded 2026-11-05: bytes are now
    `Init (b : Z) (provenance : option block)` and pointers integer addresses with
@@ -90,7 +90,7 @@ typed memcpy.
 
 ## Stages (each ends with a clean build and a commit)
 1. **Semantics.** Define:
-   - `AbstractByte`: `Uninit`, `Init u8`, `PtrFrag loc i`, and a legacy `Word val` for
+   - `AbstractByte`: `Uninit`, `Init u8`, `PtrFrag thin_ptr i`, and a legacy `Word val` for
      compatibility;
    - `Value`;
    - the MiniRust type fragment: `Int(IntType)`, `Bool`, `Ptr`, `Tuple` with field offsets, and
@@ -161,7 +161,7 @@ Stages 3a–3c are done. Stage 3d (deleting `ty_phys`) is not; see below.
   syntactic type with `~~(intₛ it) = Z`.
 - `syn_mty : syn_type → mty` maps each syntactic type to its shallow MiniRust type:
   - `intₛ it` to `MInt it`, `boolₛ` to `MBool`;
-  - `locₛ`, `at_locₛ`, `at_clocₛ`, `uniq_borₛ` and `exec_funₛ` to `MPtr`;
+  - `thin_ptrₛ`, `at_thin_ptrₛ`, `at_clocₛ`, `uniq_borₛ` and `exec_funₛ` to `MPtr`;
   - products (`prodₛ`, `Π!`) to `seq_tuple`: an `MTuple` whose fields come one after
     the other, with no padding (sizes are abstract and there is no alignment);
   - `Σ! 𝔄l` to `seq_enum`: an `MEnum` with the tag `enum_tag n` at offset 0 and the
@@ -218,7 +218,7 @@ Stages 3a–3c are done. Stage 3d (deleting `ty_phys`) is not; see below.
 - `minirust.v` defines `i8 … i64` and `u8 … u64`.
 
 **Parents own bytes** (`typing/own_bytes.v`):
-- `own_bytes n ty : type (at_locₛ 𝔄)` is the target form of `own_ptr`. Its ownership is
+- `own_bytes n ty : type (at_thin_ptrₛ 𝔄)` is the target form of `own_ptr`. Its ownership is
   `bytes_own ty l x := ∃ bs, l ↦b bs ∗ ⌜ty_bytes ty x bs⌝`, plus
   `freeable_sz n (ty_bsize ty) l`, plus `▷ ty_gho_own`. Its sharing predicate is
   structural, like that of `own_ptr`.
@@ -464,7 +464,7 @@ Notes on the examples:
   - `ty_phys`, `syn_phys`, the sum padding, `↦!∗` cells;
   - the legacy place files and the core rules listed in decision 6 of the plan.
   Then rename the `b`-files and redefine `ty_size` as the byte size. That turns
-  `cloc` into `loc`, because the cells are always empty for bytes.
+  `cloc` into `thin_ptr`, because the cells are always empty for bytes.
 - Move function types (`fn`, `type_fn`, `type_call`) to `◁ᵥ` arguments and results.
 - Add a byte `new` rule.
 - Add subtyping for `own_bytes`, `&uniqb` and `&shrb`. This needs a `ty_bytes` law in
@@ -656,7 +656,7 @@ gives `v ◁ᵥ own_bytes n (↯ n)`. The uninitialized bytes represent any valu
 retyped only if the bytes of its referent also represent the value at the new type.
 - `subtype_bsubtype_id`: every `subtype … idₛ` between types of the same syntactic type is
   a byte subtyping (`ty_bytes_same`). This covers all lifetime subtyping.
-- `own_bytes_bsubtype`: covariant, with `at_loc_mapₛ f`.
+- `own_bytes_bsubtype`: covariant, with `at_thin_ptr_mapₛ f`.
 - `shr_bytes_bsubtype`: the lifetime may shorten, covariant, with `at_cloc_mapₛ f`.
 - `uniq_bytes_subtype` and `uniq_bytes_bsubtype`: the lifetime may shorten, and the
   referent is invariant (`eqtype … idₛ idₛ`), as `uniq_subtype`.
@@ -859,7 +859,7 @@ Ghost values are MiniRust values (`◁ᵥ`, the empty tuple), as in `ra`/`protoc
   (`list_node_size 𝔄 := syn_bsize (Σ! [(); 𝔄 * rlistₛ 𝔄])`); `list_unfold_fold`,
   `list_resolve`, `list_resolve_just`. **Not ported:** `list_subtype`/`list_eqtype` (they use
   the legacy `subtype` of boxes; a byte version needs a `bsubtype` for `fix_ty`).
-- The accessors `uniq_bor_loc/current/future/ξi` moved to `uniq_util.v`.
+- The accessors `uniq_bor_thin_ptr/current/future/ξi` moved to `uniq_util.v`.
 
 ### Deleted
 
@@ -924,13 +924,13 @@ added (from `27ddfad`).
 
 - The guards `@[κ] &&{…}&&> l #↦∗_` are gone from `&uniq` (`uniq_bor.v`, `uniq_util.v`),
   the place types (`ltype.v`: `uniq_node`, `uniq_nval`, `view_leaf`), the paths
-  (`lpath.v`: `wp_pctx_expr` has neither the guard nor its credits; `pctx_loc_guard`
+  (`lpath.v`: `wp_pctx_expr` has neither the guard nor its credits; `pctx_thin_ptr_guard`
   deleted), the accessors (`pctx_acc.v`: `pctx_pguards`, `pctx_vpguards`, `pctx_hlft`
   deleted) and all `place_*` files.
-- `cloc` is `loc` everywhere: `at_clocₛ` was merged into `at_locₛ` (`at_cloc_mapₛ`
-  deleted), `~~(uniq_borₛ 𝔄)` holds a `loc`, `cloc_take l n`/`cloc_skip l n` became
-  `l`/`l +ₗ n`, `loc_dummy` replaces `cloc_dummy`. Deleted: `cbytes_at_cloc`,
-  `syn_bytes_at_cloc`, `pctx_loc_empty`, `oplace_loc_empty`, `guards_empty_cell`, the
+- `cloc` is `thin_ptr` everywhere: `at_clocₛ` was merged into `at_thin_ptrₛ` (`at_cloc_mapₛ`
+  deleted), `~~(uniq_borₛ 𝔄)` holds a `thin_ptr`, `cloc_take l n`/`cloc_skip l n` became
+  `l`/`l +ₗ n`, `thin_ptr_dummy` replaces `cloc_dummy`. Deleted: `cbytes_at_cloc`,
+  `syn_bytes_at_cloc`, `pctx_thin_ptr_empty`, `oplace_thin_ptr_empty`, `guards_empty_cell`, the
   `take`/`drop` of `repeat` lemmas.
 - **Kept:** the later-credit budgets of the callers (`pshr_cred`, `pctx_vacc_cred`) still
   count the credits the deleted guards consumed; they are now larger than needed. Shrinking
@@ -948,7 +948,7 @@ added (from `27ddfad`).
   (`notation.v`) and their tactics (`tactics.v`, `proofmode.v`).
 - `heap.v` (3 161 → about 1 350 lines): the word points-to `↦`/`↦∗`/`↦!∗`, `phys_rel`, the
   word heap and its cell map are deleted; `heap_maps_ctx σ` is `bytes_ctx σ`; `naN` moved
-  here. `lifting.v`: the word WP rules are deleted (`wp_eq_loc` is on `l ↦b [b]`);
+  here. `lifting.v`: the word WP rules are deleted (`wp_eq_thin_ptr` is on `l ↦b [b]`);
   `new_delete.v`: `wp_new`, `wp_delete` are on bytes; `races.v`, `adequacy.v` lost their
   word cases. `AbstractByte` lost the `Word` constructor and its parameter.
 - Deleted files: `util/non_atomic_cell_map.v`. `util/cellmap.v` keeps `fcmap` (used by
@@ -974,7 +974,7 @@ lemmas `tctx_fun_val`, `wp_fun`) instead of a value-based `◁ᵥ`. `typed_val`,
   `ghost_type` (`st_concrete`, `pt_concrete`, `gt_size0`, `gt_phys0`, …). `type_equiv'`,
   `type_dist'`, `TypeNonExpansive`, `TypeContractive` lost their size/phys components;
   `Copy` lost `copy_concrete`, `Send` lost `send_change_tid_phys`, `Sync` is
-  ownership ∧ persistence ∧ sharing. `JustLoc`, `StackOkay`, `by_just_loc` deleted.
+  ownership ∧ persistence ∧ sharing. `JustLoc`, `StackOkay`, `by_just_thin_ptr` deleted.
 - `syn_type.v`: `size_of`, `syn_phys`, `pad`, `syn_phys_size_eq`,
   `syn_abstract_phys_eq` deleted; `Isoₛ` lost `syn_iso_size_eq` and `syn_iso_phys_eq`.
 - `heap.v`: `fancy_val`/`FVal`/`FCell`/`all_concrete` deleted.
@@ -993,7 +993,7 @@ lemmas `tctx_fun_val`, `wp_fun`) instead of a value-based `◁ᵥ`. `typed_val`,
   `tctx_subtype_*`, `bytes_own_btype_incl` → `bytes_own_bincl`.
 - `syn_bincl` lemmas: `syn_bincl_compose`, `syn_bincl_iso` (`type.v`); `syn_bincl_same`
   (same MiniRust type and fancy value: pointers, zero-sized types),
-  `syn_bincl_at_loc_map`, `syn_bincl_prod_map`, `syn_bincl_to_cons_prod`,
+  `syn_bincl_at_thin_ptr_map`, `syn_bincl_prod_map`, `syn_bincl_to_cons_prod`,
   `syn_bincl_of_cons_prod` (`bytes_layout.v`, with the new `syn_fbytes_zst`,
   `syn_fbytes_uninit`, `syn_fbytes_xprod_nil/cons`, `syn_bsize_prod`,
   `syn_bsize_xprod_cons`); `syn_bincl_prod_assoc/left_id/right_id` (`product.v`),
@@ -1014,7 +1014,7 @@ lemmas `tctx_fun_val`, `wp_fun`) instead of a value-based `◁ᵥ`. `typed_val`,
   transformer no longer quantifies over a padding) and all users were adapted. The bytes
   of the padding of an enum are of course still there (`pad_cell` in `ltype.v`).
 - The syntactic type `paddingₛ` is deleted; the list example uses
-  `rlistₛ 𝔄 := at_locₛ (listₛ (𝔄 * locₛ))`.
+  `rlistₛ 𝔄 := at_thin_ptrₛ (listₛ (𝔄 * thin_ptrₛ))`.
 - `~~(uninitₛ n)` is `()` (was `vec val n`); the "junk" values of moved-out leaves are
   `()`.
 
@@ -1091,7 +1091,7 @@ Inductive val :=
   (`VInt`, `VBool`, `VPtr`, `VTuple`, `VVariant`). The expression constructor `Lit`,
   `base_lit`, `LitV`, `ToLit`, `OfLit`, `value_to_lit`, `lit_to_value` and the coercion
   `lit_of_bool` are deleted. The notation `#v` is `MLitV v` (in `expr_scope`: `MLit v`),
-  with the coercions `VInt : Z >-> Value`, `VPtr : loc >-> Value` and
+  with the coercions `VInt : Z >-> Value`, `VPtr : thin_ptr >-> Value` and
   `VBool : bool >-> Value` (`notation.v`), so `#4`, `#l`, `#true` keep their syntax and
   mean `VInt 4`, `VPtr l`, `VBool true`.
 - **Closures stay non-MiniRust values** (decision 3 of the plan, and C1 of stage 6): `RecV`
@@ -1188,7 +1188,7 @@ Branch `proto/lang-values`, merged into `memory-model` after a clean full build.
   `OfLit` (with their evaluation contexts and head steps), `value_to_lit`,
   `lit_to_value`, `lit_of_bool` (and its coercion), `lit_eq`/`lit_neq` (now
   `val_eq`/`val_neq` on `Value`s, with booleans; the comparisons of a pointer with the
-  integer `0` are deleted), `pure_eq_loc_0_l/r`, `pure_to_lit`, `pure_of_lit`. New:
+  integer `0` are deleted), `pure_eq_thin_ptr_0_l/r`, `pure_to_lit`, `pure_of_lit`. New:
   `IfS` (`Case` on a `VBool`), `pure_eq_bool`, the notation `unitV` (`VTuple []`, the result
   of `Store`, `MemCopy`, `Free`, `Fork`, `GlobalUnlock`), and `place_addr` (see above).
   `GlobalLock` returns a `VBool`.

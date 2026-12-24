@@ -69,7 +69,7 @@ by premises on internal lemmas, as planned in `vtables.md` §5, §13.
   `pm_vt_invalid`. When `dynₛ` exists, `syn_pmeta_uninit_of` (used by the printed rule
   `type_forget_oplace_uninit_gen_instr`) fails for a trait object; it is not reached before
   trait objects are owned places (stage 4), which then needs either an uninitialized layout of
-  a trait object with the metadata as value (`ulm_car MKVt = loc * mty`, and a tagged fancy
+  a trait object with the metadata as value (`ulm_car MKVt = thin_ptr * mty`, and a tagged fancy
   value), or the exclusion of trait objects from that rule (an extra premise of a printed rule:
   to be approved).
 
@@ -102,9 +102,9 @@ objects.
   `mty` (through `gen_tree`).
 - `lang/fvalue.v`: `fv_tag`, `fv_top` lemmas, `fv_nodyn`.
 - `prophecy/syn_type.v`: `dynₛ 𝔐` everywhere; the value is
-  `(loc * mty) * FValue * (nat * nat) * ~~𝔐` (metadata, concrete fancy value, depth of the
-  concrete ownership, model; `vtables.md` §11 findings); `ulm_car MKVt = loc * mty`;
-  `pcell_key g : nat * (loc * mty)` (decoded from the id), `pcell_slice_len`, `pcell_vt`,
+  `(thin_ptr * mty) * FValue * (nat * nat) * ~~𝔐` (metadata, concrete fancy value, depth of the
+  concrete ownership, model; `vtables.md` §11 findings); `ulm_car MKVt = thin_ptr * mty`;
+  `pcell_key g : nat * (thin_ptr * mty)` (decoded from the id), `pcell_slice_len`, `pcell_vt`,
   `pcell_key_fresh`, `pcell_pmeta MKVt` from `pcell_vt`; `syn_kind_nodyn`, `syn_sized_nodyn`,
   `lm_kind_vt_invalid`, `syn_fval_top_valid`, `syn_meta_hasdyn`, `tstruct_valid_nodyn`,
   `ulm_fval_lift`; `syn_meta_tstruct`, `syn_vmty_tstruct`, `syn_vmty_align` with
@@ -359,7 +359,7 @@ keeps the stage-2 restriction.
 The offset of the unsized tail of a struct is static everywhere below the language:
 `tstruct_goffs L 𝔄l` ends with `hl_tail_off (struct_hlay L …) (syn_align 𝔗)` (`bytes_layout.v`),
 used by the ownership of `gstructₛ` values with a tail (`tstruct_ty.v`, `tstruct_fields.v`), by
-`struct_goff` / `struct_goffs` of the place layer (`GPField` frames, `pctx_loc`, `pctx_vexpr`,
+`struct_goff` / `struct_goffs` of the place layer (`GPField` frames, `pctx_thin_ptr`, `pctx_vexpr`,
 `lty_omem`, the struct unfold/fold rules) and by the place programs. For a slice tail this is
 MiniRust's offset (the alignment of a slice is static). For a trait-object tail, MiniRust's
 `PlaceExpr::Field` (`spec/lang/step/expressions.md`, `eval_place` of `Field`) computes the tail
@@ -500,7 +500,7 @@ object tail (`syn_align (dynₛ 𝔐) = 1`), which the stage-2 restriction exclu
    `bytes_exact.v`, `pbrel_nodes.v`, `tstruct_ty.v`, `tstruct_fields.v`). Undo the stage-2
    restriction (`lm_wf`, `lm_wfb`, `gtail_meta`), then `syn_meta_tstruct`, `syn_vmty_tstruct`,
    `tstruct_valid_nodyn`, `ls_size_align_lm` (the `LMTail` recursion into `LSDyn` exists, D4 (b)).
-3. Place layer: `pctx_hole_offset`, `pctx_loc`, `pctx_vexpr`, `pctx_place` (a dyn tail field
+3. Place layer: `pctx_hole_offset`, `pctx_thin_ptr`, `pctx_vexpr`, `pctx_place` (a dyn tail field
    becomes `PETailField`), `GPField` frames (`pctx_rpmeta` already carries the metadata),
    `lty_omem`, the struct unfold/fold rules and their programs: `lpath.v`, `ltype.v`,
    `lstate.v`, `pctx_acc.v`, `pctx_tree.v`, `pctx_xacc.v`, `pctx_retype.v`, `bown_obs.v`,

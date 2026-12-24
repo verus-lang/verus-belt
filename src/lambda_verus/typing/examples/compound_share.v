@@ -233,13 +233,13 @@ Section compound_share.
   Qed.
 
   (* [S { r: &'κ i32, x: i32 }], laid out by [repr(C)]. *)
-  Local Definition RL := c_layout [syn_mty (at_locₛ (intₛ i32)); MInt i32].
+  Local Definition RL := c_layout [syn_mty (at_thin_ptrₛ (intₛ i32)); MInt i32].
 
   (** [&*x] for [x: Box<S>], [S { r: &'κ i32, x: i32 }], whose field [x.r] is viewed as a
       shared reference place ([ShrLty (OfTy i32) κ], after a projection below it): the struct is
       shared as a whole at [α ⊑ κ]. *)
   Lemma share_whole_shr_field α κ I p :
-    let K := POwn 16 (PHole (𝔅:=structₛ RL [at_locₛ (intₛ i32); intₛ i32])) in
+    let K := POwn 16 (PHole (𝔅:=structₛ RL [at_thin_ptrₛ (intₛ i32); intₛ i32])) in
     let lt := StructLty RL +[ShrLty (OfTy i32t) κ; OfTy i32t] in
     typed_instr E [α ⊑ₗ [κ]; κ ⊑ₗ []] I +[p ◁ₗ pctx_plug K lt]
       (skips (lty_num_skips lt) (&ˢ (pctx_vptr K p))%E)

@@ -52,7 +52,7 @@ Section res_leaf.
     ltype_obownb bk false false false iv (OfRes (&uniq{κ} ty)) m (lty_pat (OfRes (&uniq{κ} ty)))
       (inl (PlaceIn y)) tπ d g tid l ={⊤}=∗
     G ∗ ltype_obownb bk false false false iv (ShrLty (OfTy ty) κ) m (lty_pat (ShrLty (OfTy ty) κ))
-      (inl (PlaceIn (𝔄:=at_locₛ 𝔄) (uniq_bor_loc y, uniq_bor_current y))) tπ d g tid l.
+      (inl (PlaceIn (𝔄:=at_thin_ptrₛ 𝔄) (uniq_bor_thin_ptr y, uniq_bor_current y))) tπ d g tid l.
   Proof.
     iIntros (? Alv Hm Hd Hg) "#LFT #LCNT #PROPH #UNIQ #TIME #E #GL G #⧖ £".
     rewrite /= /res_bleafb.
@@ -71,7 +71,7 @@ Section res_leaf.
     iModIntro. iFrame "G".
     iSplit; [|done]. iExists (λ _, fbs). iSplit; [done|]. iExists (l0, x0), fbs.
     iSplit; [done|]. iSplit; [done|]. rewrite /ofty_owned_atb.
-    rewrite bkfrz_uniq_bor_gen bkfrz_at_loc_gen /=. iFrame "Pt".
+    rewrite bkfrz_uniq_bor_gen bkfrz_at_thin_ptr_gen /=. iFrame "Pt".
     iApply bi.laterN_intro. destruct d as [|d]; [lia|]. simpl.
     rewrite ty_vvalid_sized shr_ty_own_sized. iSplit; [done|]. iSplit; [done|]. iSplit.
     - iApply (bytes_grd_later_mono with "Gp"). lia.
@@ -146,7 +146,7 @@ Section res_conv.
   Lemma lty_wf_plug_retype_shr {𝔅 𝔄 𝔅'} `{!Sized 𝔅'} (K: pctx 𝔅 𝔄) `{!PctxOwnedPath K} (lt: lty 𝔅)
       (ty: type 𝔅') κ :
     pctx_no_sum K → lty_wf (pctx_plug K lt) →
-    lty_wf (pctx_plug (pctx_retype K (at_locₛ 𝔅')) (ShrLty (OfTy ty) κ)).
+    lty_wf (pctx_plug (pctx_retype K (at_thin_ptrₛ 𝔅')) (ShrLty (OfTy ty) κ)).
   Proof.
     intros ? H. eapply lty_wfg_plug_retype_gen; [done|done|done|done|done|exact I| |exact H].
     intros s' Hk Hr Hp. split_and!; [by rewrite Hp|by rewrite Hr|by rewrite /= Hk|done].
@@ -187,8 +187,8 @@ Section res_conv_uniq.
 
   (** A shared reference and a unique borrow of the same referent type have the same
       layout. *)
-  Lemma syn_layout_at_loc_uniq_bor 𝔅 : syn_layout (at_locₛ 𝔅) = syn_layout (uniq_borₛ 𝔅).
-  Proof. by rewrite /syn_layout syn_bsize_uniq_bor syn_bsize_at_loc syn_align_uniq_bor syn_align_at_loc. Qed.
+  Lemma syn_layout_at_thin_ptr_uniq_bor 𝔅 : syn_layout (at_thin_ptrₛ 𝔅) = syn_layout (uniq_borₛ 𝔅).
+  Proof. by rewrite /syn_layout syn_bsize_uniq_bor syn_bsize_at_thin_ptr syn_align_uniq_bor syn_align_at_thin_ptr. Qed.
 
   (** A resolved unique borrow is re-read as a shared reference at its lifetime, whose
       referent is its current referent: [OfRes (&uniq{κ} ty)] becomes
@@ -199,10 +199,10 @@ Section res_conv_uniq.
       `{!PctxOwnedPath K} κ (ty: type 𝔅) :
     pctx_no_sum K → lctx_lft_alive E L κ →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (OfRes (&uniq{κ} ty))] (place_resolve.skipn 1)
-      (const +[p ◁ₗown{n} pctx_plug (pctx_retype K (at_locₛ 𝔅)) (ShrLty (OfTy ty) κ)])
+      (const +[p ◁ₗown{n} pctx_plug (pctx_retype K (at_thin_ptrₛ 𝔅)) (ShrLty (OfTy ty) κ)])
       (λ post '-[x], post -[((x.1.1, pctx_reset K x.1.2
-        ((uniq_bor_loc (pctx_get K x.1.2), uniq_bor_current (pctx_get K x.1.2))
-          : ~~ (at_locₛ 𝔅))), x.2)]).
+        ((uniq_bor_thin_ptr (pctx_get K x.1.2), uniq_bor_current (pctx_get K x.1.2))
+          : ~~ (at_thin_ptrₛ 𝔅))), x.2)]).
   Proof.
     iIntros (Hns Alv tid post mask iκs [x []])
       "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [(%v & %Hp & Own) _] Obs".
@@ -211,12 +211,12 @@ Section res_conv_uniq.
     have HwK : PctxSwf K by apply (pctx_swf_of_wf_ns (POwn n K) (OfRes _) (λ H, H) Hwf).
     have ? : Sized 𝔄 := pctx_root_sized K ltac:(done) (pctx_no_sum_sstep K Hns) (pctx_no_sum_ntail K Hns).
     have Hsz := lty_size_plug_retype K (OfRes (&uniq{κ} ty)) (ShrLty (OfTy ty) κ) Hns
-      ltac:(by rewrite syn_layout_at_loc_uniq_bor) ltac:(done).
+      ltac:(by rewrite syn_layout_at_thin_ptr_uniq_bor) ltac:(done).
     rewrite /lty_size in Hsz.
     have Hvr0 := Hvr.
     rewrite oroot_val_sized in Hp. rewrite oroot_ok_sized -Hsz in Hvr.
     have [_ Hal] := proj1 (syn_layout_eq _ _)
-      (pctx_root_layout K (at_locₛ 𝔅) Hns (syn_layout_at_loc_uniq_bor 𝔅) ltac:(done)).
+      (pctx_root_layout K (at_thin_ptrₛ 𝔅) Hns (syn_layout_at_thin_ptr_uniq_bor 𝔅) ltac:(done)).
     iEval (rewrite oroot_fr_sized -Hsz -Hal) in "Fr".
     have ? := ptr_valid_range_Sized _ Hvr.
     rewrite !lty_rfn_plug.
@@ -230,7 +230,7 @@ Section res_conv_uniq.
     iMod (llctx_interp_make_guarded with "L") as (γ) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
     set y := pctx_get K x₀.
-    set y' := ((uniq_bor_loc y, uniq_bor_current y) : ~~ (at_locₛ 𝔅)).
+    set y' := ((uniq_bor_thin_ptr y, uniq_bor_current y) : ~~ (at_thin_ptrₛ 𝔅)).
     iApply (wp_skipn_ctask 1 (advance_credits D) D with "TIME ⧖ [H H1 H2]"); [done| |].
     { iIntros "!> £".
       iMod (res_bleaf_uniq_to_shr with "LFT LCNT PROPH UNIQ TIME E Ghalf H1 ⧖ £ H") as "[H1 H]";
@@ -247,14 +247,14 @@ Section res_conv_uniq.
     iFrame "⧖ ⧗ Fr". iSplit; [done|]. iSplit; [done|].
     iSplit. { iEval (rewrite vptr_ok_Sized -Hal) in "Vp". rewrite vptr_ok_Sized. iExact "Vp". }
     iSplit; [done|].
-    have ? : PctxSwf (pctx_retype K (at_locₛ 𝔅)) := pctx_swf_c_retype K _ Hns.
+    have ? : PctxSwf (pctx_retype K (at_thin_ptrₛ 𝔅)) := pctx_swf_c_retype K _ Hns.
     rewrite lty_rfn_plug pctx_get_reset.
     rewrite (_: lty_size (OfRes (&uniq{κ} ty)) = lty_size (ShrLty (OfTy ty) κ));
-      [|by rewrite /lty_size syn_bsize_uniq_bor syn_bsize_at_loc].
+      [|by rewrite /lty_size syn_bsize_uniq_bor syn_bsize_at_thin_ptr].
     iEval (rewrite -(ltype_obownb_unfat bkh _ (pctx_hfat K true)); [|exact Hbv]) in "H".
     iDestruct (vroot_bown_gplug_close_retype _ _ _ _ _ _ _ tπh tπh _ _ _ _ _ _ _ None with "H Rest")
-      as "H"; [done|apply syn_layout_at_loc_uniq_bor|done| |solve_lshape| | | | | |].
-    { by apply oroot_okm_retype_sized; [apply syn_layout_at_loc_uniq_bor|..]. }
+      as "H"; [done|apply syn_layout_at_thin_ptr_uniq_bor|done| |solve_lshape| | | | | |].
+    { by apply oroot_okm_retype_sized; [apply syn_layout_at_thin_ptr_uniq_bor|..]. }
     { by rewrite !prfn_pmeta_sized. }
     { by rewrite prfn_pmeta_sized // syn_pmeta_sized. }
     { exact Hvr0. }
@@ -329,7 +329,7 @@ Section res_sum.
     { by rewrite -(semi_iso' to_xsum of_xsum (pctx_get K x₀)) Hj. }
     try rewrite -Hy.
     set lr := l.
-    set lK := pctx_loc K (lty_size (OfRes (enum_ty EL tyl))) x₀ lr.
+    set lK := pctx_thin_ptr K (lty_size (OfRes (enum_ty EL tyl))) x₀ lr.
     (* The address of the hole. *)
     wp_bind (pctx_expr K p).
     iApply (wp_wand with "[Rest]").

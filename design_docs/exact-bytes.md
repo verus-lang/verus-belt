@@ -84,7 +84,7 @@ failed; §6, the chunks in the refinement), `union-followups.md` (§2, the byte 
 value is `(cs, os)` with chunks `cs` (syn_type.v:147, 186).
 
 **Refinements** (lstate.v):
-- `prfn_struct (boxₛ 𝔅) = loc * list fbyte * prfn 𝔅`, "the bytes of the pointee when the box
+- `prfn_struct (boxₛ 𝔅) = thin_ptr * list fbyte * prfn 𝔅`, "the bytes of the pointee when the box
   was unfolded (they are not updated by the writes below the box)" (lstate.v:178–181);
   `prfn_struct (unionₛ _ 𝔅l) = list (list fbyte) * psum …`, "its chunks when it was unfolded"
   (lstate.v:184–187).
@@ -178,7 +178,7 @@ value cannot know these bytes; the prophecy can.
   them. `prfn_den` and `prfn_den_bt` read the leaf's byte prophecy (`PlaceGhostB x₀ ζi`,
   lstate.v:163, normalized to the size of a sized type). The unblock writes the final bytes
   into `x` (§3.2.8). No borrow rule changes.
-- (b) Partial bytes in the value: `~~(boxₛ 𝔄) = (loc * list (option fbyte)) * ~~𝔄`. Every
+- (b) Partial bytes in the value: `~~(boxₛ 𝔄) = (thin_ptr * list (option fbyte)) * ~~𝔄`. Every
   folded box (`OfTy (own_ty …)`, all of them exact) would carry `Some <$> fb`; every box spec
   in every example changes. The `None`s would be set by every borrow rule (a new post). No
   gain over (a): nothing can be stated about the `None` positions either.
@@ -282,8 +282,8 @@ so memory then holds the cells' contents where the fancy bytes had labels.
 
 ```coq
 Definition own_node {𝔅} (m n: nat)
-    (child: prfn 𝔅 → proph btree → nat → nat → thread_id → loc → iProp Σ)
-    (r: prfn (boxₛ 𝔅)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+    (child: prfn 𝔅 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+    (r: prfn (boxₛ 𝔅)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
   match r with
   | inl _ => False
   | inr (l', bs, r') =>
@@ -323,7 +323,7 @@ Fixpoint pctx_in_region {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
   end.
 
 (** The offset of the hole in the region of the root of [K] (for [pctx_in_region K]). *)
-Fixpoint pctx_hole_offset {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → nat := (* as [pctx_loc], lpath.v:806 *) …
+Fixpoint pctx_hole_offset {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → nat := (* as [pctx_thin_ptr], lpath.v:806 *) …
 
 (** [pctx_bset K x o fb]: the bytes [fb] at offset [o] of the hole written into the box and
     the unions above the hole, up to the nearest pointer above it; the values are unchanged. *)
@@ -370,7 +370,7 @@ Some fb → pctx_bset K x 0 fb = x`), `pctx_bset_noreg` (identity for a `K` with
 the region of the hole, e.g. `PUniq κ PHole`: by computation), `pctx_in_bset`,
 `pctx_vrfn_bset`/`lty_rfn_bset` (the refinement of `pctx_bset K x o fb` is `pctx_rfn K
 (pctx_bset K x o fb)` of the old hole refinement: `lty_rfn_plug`, lpath.v:1368, is unchanged).
-`lty_wf`, `pctx_ptrs`, `pctx_loc`, `pctx_kind` do not read bytes, so they are invariant.
+`lty_wf`, `pctx_ptrs`, `pctx_thin_ptr`, `pctx_kind` do not read bytes, so they are invariant.
 
 ### 3.2 The rules, one by one
 
@@ -571,11 +571,11 @@ Definition pctx_hole_at {𝔅 𝔄} (K: pctx 𝔅 𝔄) o v lt m p r (x: ~~𝔄)
 
 Definition pctx_gcloser {𝔅 𝔄} (K: pctx 𝔅 𝔄) (o v: bool) (lt: lty 𝔅) (m: nat) (p: lpat)
     (r: prfn 𝔅) (x: ~~𝔄) (ζm: blk_map) (q: lpath) (tπ0: proph btree) (d g: nat)
-    (tid: thread_id) (l: loc) (E: coPset) (G G': iProp Σ) : iProp Σ :=
+    (tid: thread_id) (l: thin_ptr) (E: coPset) (G G': iProp Σ) : iProp Σ :=
   ∀ (lt': lty 𝔅) p' r' (fb: list fbyte) dh' gh' dn gn ζl' (qq: Qp) (R: iProp Σ),
     (* the premises of today, pctx_acc.v:933–938 *) … -∗
     (qq:+[ζl'] ={E}=∗ pctx_hole_at K o v lt' m p' r' x fb dh' gh' tid
-        (pctx_loc K (lty_size lt) x l) ∗ R) ={E}=∗
+        (pctx_thin_ptr K (lty_size lt) x l) ∗ R) ={E}=∗
     ∃ tπ0', ltype_obown o false v (pctx_plug K lt') m (pctx_pat K p')
         (pctx_rfn K (pctx_bset K x 0 fb) ζm q r') tπ0' dn gn tid l ∗
       ⌜∀ π, bt_bytes (tπ0' π) = if pctx_in_region K
@@ -1182,7 +1182,7 @@ are unchanged at `47da7d8` unless listed here.
   `pctx_root_okm_retype`, `pctx_obgown_slot`), `pctx_obgown_retype` is its sized keep corollary;
   `ltype_obown_gplug_close_retype` (close at a new hole at its tree), `ltype_obown_ofty_plain`
   (the tree of a leaf of a type whose values are MiniRust values has plain bytes),
-  `syn_pmeta_bset_nosum`, `pctx_loc_bset`, `pctx_nosum_retype`, `oroot_okm_retype_sized`.
+  `syn_pmeta_bset_nosum`, `pctx_thin_ptr_bset`, `pctx_nosum_retype`, `oroot_okm_retype_sized`.
   `pctx_sized_nohole`/`pctx_root_sized_nohole` moved there from place_forget_gen.v.
 - `ltype_own_gplug` (lpath.v, with its two admits) is deleted: no caller is left.
 - The root box (`vroot_own`) still has no pin, so the root bytes written by the forget posts are
@@ -1209,7 +1209,7 @@ are unchanged at `47da7d8` unless listed here.
   bytes are kept and the pins follow from `prfn_bmask_noreg` and `xset_masks`. Unique borrows:
   `pctx_acc_ubody` (its body is accessed at its tree, the validity of the referent from
   `ty_vvalid`), `pctx_acc_uniq_hole`, `pctx_acc_uniq_cpd`. New facts: `pctx_rfn_rsv_bset`,
-  `pctx_rfn_sem_bset`, `pctx_rfn_xset_facts`, `pctx_loc_xset`, `syn_pmeta_xset`, `xset_*`.
+  `pctx_rfn_sem_bset`, `pctx_rfn_xset_facts`, `pctx_thin_ptr_xset`, `syn_pmeta_xset`, `xset_*`.
 - `PctxNoRef` (`pctx_tree.v`): the frame lemmas `ltype_obown_gplug_open/close`,
   `ltype_obown_plug_hole` hold below opened nodes too (owned paths are an instance).
 - **Places rooted at a value**: `vroot_bacc_own`, `vroot_bacc_uniq(_hole/_cpd)`,
@@ -1253,12 +1253,12 @@ are unchanged at `47da7d8` unless listed here.
   (`vplace_leaf_acc`, `wp_vplace_wacc`, place_write.v/place_memcpy.v/place_union.v: write mode,
   S5 posts); the unblocks of Blocked leaves in Owned mode (place_puniq.v ~1036/1909,
   place_own.v:402: S5 `vplace_blk_finb`); place_pshr.v:875 and place_forget.v:295 (mechanical:
-  the cell of a shared reference at `bytes_frz` ↔ `ptr_vcell_at`, `bytes_frz_at_loc`).
+  the cell of a shared reference at `bytes_frz` ↔ `ptr_vcell_at`, `bytes_frz_at_thin_ptr`).
 
 ### 8.11 S3/S4 (in progress): compound accesses, compound unblocks, forget into a moved-out leaf
 
 - **Ported to byte trees** (no admits): place_pshr.v `wp_pshr_open_val` (the cell of the shared
-  reference at its bytes, `bytes_frz_at_loc_gen`), place_forget.v `type_forget_place_instr`,
+  reference at its bytes, `bytes_frz_at_thin_ptr_gen`), place_forget.v `type_forget_place_instr`,
   place_puniq.v (the Uniq-mode unblock of a Blocked leaf, the shared-blocked unblock in both modes:
   `unblock_shr_blocked_bkind`, `hole_ok_same`), place_read.v and place_share_comp.v (all compound
   accesses).
@@ -1688,9 +1688,9 @@ are unchanged at `47da7d8` unless listed here.
 - **Spec change, examples/box_bytes.v `keep_type`** (the write post records the written bytes in
   the box at offset 0, `list_inserts 0 fb bs`, whose length is not known from the spec):
   - old: `∀ fb, syn_vfbytes_ok (5%Z: ~~ u32ₛ) fb → ∀ d g idx, post (uniq_bor_set_meta
-    (uniq_bor_set_current b (bx_of (bx_loc (uniq_bor_current b)) fb 5%Z)) d g idx) mask π`
+    (uniq_bor_set_current b (bx_of (bx_thin_ptr (uniq_bor_current b)) fb 5%Z)) d g idx) mask π`
   - new: `∀ fb, syn_vfbytes_ok (5%Z: ~~ u32ₛ) fb → ∀ d g idx, post (uniq_bor_set_meta
-    (uniq_bor_set_current b (bx_of (bx_loc (uniq_bor_current b)) (list_inserts 0 fb
+    (uniq_bor_set_current b (bx_of (bx_thin_ptr (uniq_bor_current b)) (list_inserts 0 fb
     (bx_fbs (uniq_bor_current b))) 5%Z)) d g idx) mask π`
 - **Spec changes, union examples** (the exact R3 and box folds give no `is_Some (syn_fval …)` or
   `syn_vfbytes_ok … fbu` of the folded union, and nothing pure supplies them for the unknown chunks
@@ -1706,8 +1706,8 @@ are unchanged at `47da7d8` unless listed here.
   - examples/union_nested.v `store3_type`: in the future equation the box bytes `fb` become
     `list_inserts 0 fb (bx_fbs (uniq_bor_current (uniq_bor_current m)))` (as box_bytes.v).
 - **Spec change, examples/tail_box.v `write_uniq_tail_box`** (same reason as box_bytes.v):
-  old `<[2%nat := ((bx_loc (plast (uniq_bor_current (𝔄:=Bₛ) x.1) !!! 2%nat), fb), v)]>`; new
-  `<[2%nat := ((bx_loc (plast (uniq_bor_current (𝔄:=Bₛ) x.1) !!! 2%nat), list_inserts 0 fb
+  old `<[2%nat := ((bx_thin_ptr (plast (uniq_bor_current (𝔄:=Bₛ) x.1) !!! 2%nat), fb), v)]>`; new
+  `<[2%nat := ((bx_thin_ptr (plast (uniq_bor_current (𝔄:=Bₛ) x.1) !!! 2%nat), list_inserts 0 fb
   (bx_fbs (plast (uniq_bor_current (𝔄:=Bₛ) x.1) !!! 2%nat))), v)]>` (the `∀ fb, syn_vfbytes_ok v fb →`
   binder unchanged).
 - **Spec changes, examples/tstruct_proj.v** (three box writes stated the box bytes unchanged,
@@ -2047,7 +2047,7 @@ instead of merged by `union_merge`). The two specs differ only in the final chun
   branch; none is a manifest item), deleted with `--delete` (a second run finds none), and the
   comments that referred to them reworded:
   - bmask_plug.v (8): `ff_at_app`, `uover_some`, `bt_ptr_replace`, `ltype_own_at`, `own_node_at`, `ltype_own_at_own`, `ltype_own_at_len`, `ltype_obown_at`
-  - bytes_layout.v (6): `syn_mty_uniq_bor`, `syn_mty_uniq_bor_sized`, `syn_bytes_at_loc`, `syn_bytes_uniq_bor`, `bt_marks_norm`, `prfn_den_bt_bfree`
+  - bytes_layout.v (6): `syn_mty_uniq_bor`, `syn_mty_uniq_bor_sized`, `syn_bytes_at_thin_ptr`, `syn_bytes_uniq_bor`, `bt_marks_norm`, `prfn_den_bt_bfree`
   - lpath.v (18): `parray_set_forall`, `fields_own_depth_mono`, `fields_gown_depth_mono`, `ltype_own_struct_field`, `pctx_gown_ntail`, `ltype_own_gstruct_field`, `ltype_own_concat_l`, `ltype_own_concat_r`, `ltype_own_elem`, `ltype_own_asslice`, `pctx_own_depth_mono`, `wp_ptr_load_expr`, `pctx_gown_pe_wp`, `wp_pctx_expr_mask`, `wp_pctx_expr`, `struct_pad_retype`, `pctx_own_reset0`, `pctx_own_reset`
   - lstate.v (7): `psum_all_pinj`, `length_bfit`, `bfit_length`, `prfn_breg_proph`, `bover_inserts`, `bover_fill_fields`, `prfn_den_box`
   - ltype.v (44): `shrblk_bnode_false_b`, `shrblk_node_false_b`, `shrblk_node_depth_mono`, `struct_node_hmap_mono`, `sum_node_mono`, `asslice_node_mono`, `sum_node_sum`, `union_node_mono`, `ltype_own_cp_union_owned`, `union_node_union`, `leaf_owned_depth_mono`, `rleaf_owned_depth_mono`, `fields_node_hmap_lastb_mono`, `ltype_own_gcp_owned_depth_mono`, `ltype_own_cp_owned_depth_mono`, `rblk_owned_fire`, `leaf_owned_s_rleaf`, `ltype_own_gcp_intro`, `ltype_vown_intro_nshr`, `gofty_owned`, `gofty_owned_split`, `gleaf_ofty_eq`, `uniq_node_otoks`, `uniq_node_split`, `fields_node_split`, `unblock_shr_blocked_vown`, `fields_ofty_own`, `struct_ofty_unfold_own`, `urest_ok_ubytes`, `ofty_owned_enum`, `union_bytes_split`, `union_bytes_join`, `cbytes_union_unfold`, `cbytes_union_fold`, `cbytes_union_moved_unfold`, `cbytes_union_moved_fold`, `sum_ofty_unfold_own`, `oroot_own_ty_inv`, `uniq_ofty_unfold_own`, `uniq_ofty_fold_own`, `fields_array_bytes`, `rbytes_slice_elems_array`, `rbytes_slice_elems`, `ltype_own_gcp_leafb`
@@ -2068,7 +2068,7 @@ instead of merged by `union_merge`). The two specs differ only in the final chun
   - place_union.v (1): `pctx_uend_owned`
   - slice_own_place.v (3): `slice_own_elems_gen`, `slice_own_elems`, `ownptr_fat_conv_own`
   - tstruct_ty.v (5): `bytes_own_meta_eq`, `bytes_own_tstruct_sized`, `tstruct_head_own`, `vbytes_own_tstruct_split`, `struct_vpad_tstruct_slice`
-  - uniq_util.v (16): `cbytes_aligned`, `cbytes_at_loc`, `cbytes_uniq_bor`, `cbytes_uniq_bor_gen`, `cbytes_box_gen`, `cbytes_fval`, `cbytes_fval_some`, `cbytes_fbytes`, `fbytes_cbytes`, `rfbytes_pmeta`, `rfbytes_rbytes_pmeta`, `fbytes_ex`, `rfbytes_ex`, `fbytes_at_fbytes`, `rfbytes_at_rfbytes`, `blocked_owned_fire`
+  - uniq_util.v (16): `cbytes_aligned`, `cbytes_at_thin_ptr`, `cbytes_uniq_bor`, `cbytes_uniq_bor_gen`, `cbytes_box_gen`, `cbytes_fval`, `cbytes_fval_some`, `cbytes_fbytes`, `fbytes_cbytes`, `rfbytes_pmeta`, `rfbytes_rbytes_pmeta`, `fbytes_ex`, `rfbytes_ex`, `fbytes_at_fbytes`, `rfbytes_at_rfbytes`, `blocked_owned_fire`
   - value_ctx.v (1): `wp_val_cells_store`
 - Build: `make clean && make -j8` from scratch at the final state: exit 0, 2818 s (47 min), no
   `Admitted`/`admit`. The interface report is regenerated with `make interface-axioms` after it.
@@ -2424,7 +2424,7 @@ contain) such a node sees only the locations of the pointers on the way and the 
 hole, which `prfn_sval` fixes: boxes have the location and bytes of the refinement (P1), unique
 borrows the location and the current value. So the corollaries are stated per projection:
 - `pctx_agree K y x` (place_proj_rules.v): `y` and `x` agree along `K` (the locations of the
-  pointers, the value at the hole; equality below the other steps); `pctx_agree_loc`: the
+  pointers, the value at the hole; equality below the other steps); `pctx_agree_thin_ptr`: the
   location of the hole is the same; `proj_ctx_agree`: `g ks y = g ks x` and `o ks y ↔ o ks x`
   for the functions of `proj_ctx`.
 - `lty_sagree lt K' := ∀ x ζm q y, prfn_sval (lty_rfn lt x ζm q) y → pctx_agree K' y x`;

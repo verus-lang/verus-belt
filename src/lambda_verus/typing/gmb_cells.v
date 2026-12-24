@@ -159,8 +159,8 @@ Proof. by rewrite /fb_mix /list_slice -zip_with_take -zip_with_drop. Qed.
 (** ** Moving all the cells of a value: the deep opening *)
 Section gcells_open.
   Context `{!typeG Σ}.
-  Implicit Types (l : loc) (m : mty) (fv : FValue) (fbs : list (positive + abyte)).
-  Notation gca γ l := (gmb_a (S:=loc) (T:=FValue) γ l).
+  Implicit Types (l : thin_ptr) (m : mty) (fv : FValue) (fbs : list (positive + abyte)).
+  Notation gca γ l := (gmb_a (S:=thin_ptr) (T:=FValue) γ l).
 
   Lemma big_sepL2_to_sepL_l {A B} (Φ : nat → A → B → iProp Σ) (Ψ : nat → A → iProp Σ)
       (xs : list A) (ys : list B) :
@@ -195,7 +195,7 @@ Section gcells_open.
 
   (** The tokens of the cells that are being moved (the ancestors of the current one). *)
   Definition gtoks (A : list (gmb_name * FValue)) : iProp Σ :=
-    [∗ list] a ∈ A, gmb_moving (S:=loc) a.1 a.2.
+    [∗ list] a ∈ A, gmb_moving (S:=thin_ptr) a.1 a.2.
 
   Lemma gtoks_excl A γ l : gtoks A -∗ gca γ l -∗ ⌜γ ∉ A.*1⌝.
   Proof.
@@ -376,7 +376,7 @@ Section gcells_open.
         * rewrite -(big_sepL_zip_fst (λ _ f, [∗ list] j ↦ x ∈ list_slice f.1 (mty_size f.2)
             (fb_mix fbs bs'), gfb (l' +ₗ (f.1 + j)%nat) x)%I fs fvs); [|lia].
           iApply (big_sepL2_to_sepL_l with "Hfb"). intros j p y Hp Hy.
-          rewrite fb_mix_slice. apply big_sepL_mono=> ???. by rewrite shift_loc_assoc_nat.
+          rewrite fb_mix_slice. apply big_sepL_mono=> ???. by rewrite shift_thin_ptr_assoc_nat.
         * iApply (big_sepL_same_length with "Hp'"); [by rewrite fb_mix_length|].
           intros i fb b Hfb Hb. case_decide as Hi; [done|].
           destruct (lookup_lt_is_Some_2 fbs i) as [fb0 Hfb0].
@@ -389,7 +389,7 @@ Section gcells_open.
         destruct (lookup_lt_is_Some_2 ys j) as [y Hy]; [rewrite Hlys; by eapply lookup_lt_Some|].
         rewrite fb_mix_slice. exact (Hrep j _ y Hp Hy).
   Qed.
-  Lemma gtoks_cons a A : gtoks (a :: A) ⊣⊢ gmb_moving (S:=loc) a.1 a.2 ∗ gtoks A.
+  Lemma gtoks_cons a A : gtoks (a :: A) ⊣⊢ gmb_moving (S:=thin_ptr) a.1 a.2 ∗ gtoks A.
   Proof. by rewrite /gtoks big_sepL_cons. Qed.
 
   Lemma fb_mix_take n fbs bs : take n (fb_mix fbs bs) = fb_mix (take n fbs) (take n bs).
@@ -645,8 +645,8 @@ Qed.
 
 Section gcells_api.
   Context `{!typeG Σ}.
-  Implicit Types (l : loc) (m : mty) (fv : FValue) (fbs : list (positive + abyte)).
-  Notation gca γ l := (gmb_a (S:=loc) (T:=FValue) γ l).
+  Implicit Types (l : thin_ptr) (m : mty) (fv : FValue) (fbs : list (positive + abyte)).
+  Notation gca γ l := (gmb_a (S:=thin_ptr) (T:=FValue) γ l).
 
   (** *** Cells in transit
 
@@ -839,7 +839,7 @@ Section gcells_api.
       bytes mask [lazyB], registered as [g]. The location then holds the cell
       itself ([gcont l m (FVCell g)], i.e. the move right if the cell is not zero-sized), and
       the permission [gcell_perm] is returned. A zero-sized instance is placed at
-      [gcell_zloc] (its contents are moved there, [gcont_zst_loc]). *)
+      [gcell_zloc] (its contents are moved there, [gcont_zst_thin_ptr]). *)
   Lemma gcell_create E l m fv k :
     ↑gcellsN ⊆ E → (mty_size m = 0 → ∃ v, decode_value m [] = Some v) →
     gcells_ctx -∗ gcont l m fv ={E}=∗ ∃ g γ, ⌜gmb_bmask γ = lazyB ∧ pcell_key g = k⌝ ∗
@@ -850,7 +850,7 @@ Section gcells_api.
     iDestruct (gcont_wit with "C") as "[C #Hw]".
     set s := if decide (mty_size m = 0) then gcell_zloc else l.
     iAssert (gmb_c (gcont_c (mty_erase m)) s fv) with "[C]" as "C".
-    { rewrite -gcont_c_ex gcont_erase /s. case_decide; [by iApply gcont_zst_loc|done]. }
+    { rewrite -gcont_c_ex gcont_erase /s. case_decide; [by iApply gcont_zst_thin_ptr|done]. }
     iDestruct "GC" as "[GCi _]".
     iInv "GCi" as (Reg) "[>Auth Ctx]" "Hcl".
     (* the key of the [a] side of the instance is a fresh id that encodes [k] *)
@@ -887,7 +887,7 @@ Section gcells_api.
     - iDestruct "P" as "[Ha' Hb]".
       iMod (gmb_destroy (gcont_c (mty_erase m)) with "GI Ha' Hb") as "C"; [done|].
       rewrite -(gcont_c_ex gcell_zloc (mty_erase m) fv) gcont_erase.
-      by iApply (gcont_zst_loc with "C").
+      by iApply (gcont_zst_thin_ptr with "C").
     - rewrite -(gcont_erase l m fv) gcont_c_ex.
       by iMod (gmb_destroy (gcont_c (mty_erase m)) with "GI Ha P") as "C".
   Qed.
@@ -905,8 +905,8 @@ Section gcells_api.
     - iDestruct "P" as "[Ha' Hb]".
       iMod (gmb_acc (gcont_c (mty_erase m)) with "GI Ha' Hb") as "[C Cl]"; [done|].
       rewrite -(gcont_c_ex gcell_zloc (mty_erase m) fv) gcont_erase.
-      iDestruct (gcont_zst_loc _ _ l with "C") as "$"; [done|].
-      iIntros "!>" (fv') "C". iDestruct (gcont_zst_loc _ _ gcell_zloc with "C") as "C"; [done|].
+      iDestruct (gcont_zst_thin_ptr _ _ l with "C") as "$"; [done|].
+      iIntros "!>" (fv') "C". iDestruct (gcont_zst_thin_ptr _ _ gcell_zloc with "C") as "C"; [done|].
       rewrite -(gcont_erase gcell_zloc m fv') gcont_c_ex.
       iMod ("Cl" $! gcell_zloc fv' with "C") as "[Ha' $]". iFrame "Ha'".
       iModIntro. iApply (gcont_cell with "Hreg [] Hw"). by iApply gcell_mr_zst_intro.
@@ -946,21 +946,21 @@ Section gcells_api.
   (** The placement of the instance of a cell of type [m] at [l]: [l], or [gcell_zloc] for a
       zero-sized cell. The guards of the move right in the bytes ([gcell_mr]) and of the
       permission ([gcell_perm]) give the guards of both sides of the instance there. *)
-  Definition gcell_loc m l : loc := if decide (mty_size m = 0) then gcell_zloc else l.
+  Definition gcell_thin_ptr m l : thin_ptr := if decide (mty_size m = 0) then gcell_zloc else l.
 
   Lemma gcell_perm_guards G F n γ m l fv :
     (G &&{F; n}&&> gcell_mr γ m l) -∗ (G &&{F; n}&&> gcell_perm γ m fv) -∗
-    (G &&{F; n}&&> gca γ (gcell_loc m l)) ∗ (G &&{F; n}&&> gmb_b γ fv).
+    (G &&{F; n}&&> gca γ (gcell_thin_ptr m l)) ∗ (G &&{F; n}&&> gmb_b γ fv).
   Proof.
-    rewrite /gcell_loc /gcell_mr /gcell_perm. case_decide; iIntros "#Ga #Gp".
+    rewrite /gcell_thin_ptr /gcell_mr /gcell_perm. case_decide; iIntros "#Ga #Gp".
     - iSplit; [iApply (guards_weaken_rhs_sep_l with "Gp")|iApply (guards_weaken_rhs_sep_r with "Gp")].
     - by iSplit.
   Qed.
 
-  Lemma gcont_c_loc m l fv fbs : gcont_c m (gcell_loc m l) fv fbs ⊣⊢ gcont_c m l fv fbs.
+  Lemma gcont_c_thin_ptr m l fv fbs : gcont_c m (gcell_thin_ptr m l) fv fbs ⊣⊢ gcont_c m l fv fbs.
   Proof.
-    rewrite /gcell_loc. case_decide; [|done].
-    iSplit; iIntros "C"; by iApply (gcont_c_zst_loc with "C").
+    rewrite /gcell_thin_ptr. case_decide; [|done].
+    iSplit; iIntros "C"; by iApply (gcont_c_zst_thin_ptr with "C").
   Qed.
 
   (** (L3) Mutable access: a lend of the contents, with a share guard at step-index [0]
@@ -1014,7 +1014,7 @@ End gcells_api.
 (** ** Access to plain sub-values of owned contents (for borrows and owners) *)
 Section gcells_sub.
   Context `{!typeG Σ}.
-  Implicit Types (l : loc) (m : mty) (fv : FValue) (fbs : list (positive + abyte)).
+  Implicit Types (l : thin_ptr) (m : mty) (fv : FValue) (fbs : list (positive + abyte)).
 
   (** Replacing a plain sub-value by a plain one does not change the cells. *)
   Lemma gcells_repl l m fv o m' vo vn fvn :
@@ -1101,8 +1101,8 @@ End gcells_sub.
 (** ** Program steps *)
 Section gcells_wp.
   Context `{!typeG Σ}.
-  Implicit Types (l : loc) (m : mty) (fv : FValue).
-  Notation gca γ l := (gmb_a (S:=loc) (T:=FValue) γ l).
+  Implicit Types (l : thin_ptr) (m : mty) (fv : FValue).
+  Notation gca γ l := (gmb_a (S:=thin_ptr) (T:=FValue) γ l).
 
   (** *** Moves: typed [Load]/[Store] and verbatim [MemCopy] of a value with cells *)
 
@@ -1111,7 +1111,7 @@ Section gcells_wp.
       agrees with [fv] outside its cells ([fv_agree]); its check ([check_value]) is given by
       [Chk]. *)
   Lemma wp_gcont_load_move E l m fv P Q :
-    lazyE ∪ ↑gcellsN ⊆ E → mty_wf m → loc_aligned l (mty_align m) →
+    lazyE ∪ ↑gcellsN ⊆ E → mty_wf m → thin_ptr_aligned l (mty_align m) →
     {{{ gcells_ctx ∗ £ 1 ∗ gcont l m fv ∗ P ∗
         (∀ v, ⌜fv_agree m fv v⌝ -∗ check_upd E m v P (Q v)) }}}
       Load Na1Ord m (MLit $ VPtr l) @ E
@@ -1127,7 +1127,7 @@ Section gcells_wp.
   (** A typed [Store] of a value whose cells are in transit puts them at the new location:
       the bytes there are [encode_value m v], which decode to [v] (re-encoding). *)
   Lemma wp_gtransit_store E l' m fv v bs0 :
-    lazyE ∪ ↑naN ⊆ E → mty_wf m → loc_aligned l' (mty_align m) → length bs0 = mty_size m →
+    lazyE ∪ ↑naN ⊆ E → mty_wf m → thin_ptr_aligned l' (mty_align m) → length bs0 = mty_size m →
     {{{ ▷ l' ↦b bs0 ∗ gtransit m fv v }}} Store Na1Ord m (MLit $ VPtr l') (MLit v) @ E
     {{{ RET #☠; gcont l' m fv }}}.
   Proof.
@@ -1141,7 +1141,7 @@ Section gcells_wp.
   (** The same at the exact contents: the canonical fancy bytes of [fv] with the stored bytes;
       for a value without cells, [v] is its MiniRust value. *)
   Lemma wp_gtransit_store_c E l' m fv v bs0 :
-    lazyE ∪ ↑naN ⊆ E → mty_wf m → loc_aligned l' (mty_align m) → length bs0 = mty_size m →
+    lazyE ∪ ↑naN ⊆ E → mty_wf m → thin_ptr_aligned l' (mty_align m) → length bs0 = mty_size m →
     {{{ ▷ l' ↦b bs0 ∗ gtransit m fv v }}} Store Na1Ord m (MLit $ VPtr l') (MLit v) @ E
     {{{ RET #☠; gcont_c m l' fv (fb_mix (fv_fbytes m fv) (encode_value m v)) ∗
       ⌜∀ w0, fv = fv_lift w0 → v = w0⌝ }}}.
@@ -1155,8 +1155,8 @@ Section gcells_wp.
 
   (** A typed move: [Store m (Load m)]. *)
   Lemma wp_gcont_move E l l' m fv bs0 :
-    lazyE ∪ ↑gcellsN ∪ ↑naN ⊆ E → mty_wf m → loc_aligned l (mty_align m) →
-    loc_aligned l' (mty_align m) → length bs0 = mty_size m → (∀ σ v, check_value σ m v) →
+    lazyE ∪ ↑gcellsN ∪ ↑naN ⊆ E → mty_wf m → thin_ptr_aligned l (mty_align m) →
+    thin_ptr_aligned l' (mty_align m) → length bs0 = mty_size m → (∀ σ v, check_value σ m v) →
     {{{ gcells_ctx ∗ £ 1 ∗ gcont l m fv ∗ ▷ l' ↦b bs0 }}}
       Store Na1Ord m (MLit $ VPtr l') (Load Na1Ord m (MLit $ VPtr l)) @ E
     {{{ bs, RET #☠; l ↦b bs ∗ gcont l' m fv }}}.
@@ -1173,8 +1173,8 @@ Section gcells_wp.
 
   (** A verbatim move: [MemCopy]. The bytes at the new location are the old ones. *)
   Lemma wp_gcont_memcopy E l l' m fv bs0 :
-    lazyE ∪ ↑gcellsN ∪ ↑naN ⊆ E → mty_wf m → loc_aligned l (mty_align m) →
-    loc_aligned l' (mty_align m) → length bs0 = mty_size m →
+    lazyE ∪ ↑gcellsN ∪ ↑naN ⊆ E → mty_wf m → thin_ptr_aligned l (mty_align m) →
+    thin_ptr_aligned l' (mty_align m) → length bs0 = mty_size m →
     {{{ gcells_ctx ∗ £ 1 ∗ gcont l m fv ∗ ▷ l' ↦b bs0 }}}
       MemCopy Na1Ord m (MLit $ VPtr l') (MLit $ VPtr l) @ E
     {{{ bs, RET #☠; l ↦b bs ∗ ⌜length bs = mty_size m⌝ ∗ gcont l' m fv }}}.
@@ -1191,7 +1191,7 @@ Section gcells_wp.
 
   (** *** Accesses to plain sub-values of owned contents (e.g. through a lend) *)
   Lemma wp_gcont_load_na_sub E l m fv o m' vo :
-    mty_wf m → loc_aligned (l +ₗ Z.of_nat o) (mty_align m') → fv_sub m fv o m' (fv_lift vo) →
+    mty_wf m → thin_ptr_aligned (l +ₗ Z.of_nat o) (mty_align m') → fv_sub m fv o m' (fv_lift vo) →
     (∀ σ, check_value σ m' vo) →
     {{{ gcont l m fv }}} Load Na1Ord m' (MLit $ VPtr (l +ₗ o)) @ E
     {{{ RET MLitV vo; gcont l m fv }}}.
@@ -1201,7 +1201,7 @@ Section gcells_wp.
   Qed.
 
   Lemma wp_gcont_load_sc_sub E l m fv o m' vo :
-    mty_wf m → loc_aligned (l +ₗ Z.of_nat o) (mty_align m') → fv_sub m fv o m' (fv_lift vo) →
+    mty_wf m → thin_ptr_aligned (l +ₗ Z.of_nat o) (mty_align m') → fv_sub m fv o m' (fv_lift vo) →
     (∀ σ, check_value σ m' vo) →
     {{{ gcont l m fv }}} Load ScOrd m' (MLit $ VPtr (l +ₗ o)) @ E
     {{{ RET MLitV vo; gcont l m fv }}}.
@@ -1211,7 +1211,7 @@ Section gcells_wp.
   Qed.
 
   Lemma wp_gcont_store_na_sub E l m fv o m' vo vn fvn :
-    ↑naN ⊆ E → mty_wf m → loc_aligned (l +ₗ Z.of_nat o) (mty_align m') → val_wf m' vn →
+    ↑naN ⊆ E → mty_wf m → thin_ptr_aligned (l +ₗ Z.of_nat o) (mty_align m') → val_wf m' vn →
     fv_repl m fv o m' (fv_lift vo) (fv_lift vn) fvn →
     {{{ gcont l m fv }}} Store Na1Ord m' (MLit $ VPtr (l +ₗ o)) (MLit vn) @ E
     {{{ RET #☠; gcont l m fvn }}}.
@@ -1224,7 +1224,7 @@ Section gcells_wp.
   Qed.
 
   Lemma wp_gcont_store_sc_sub E l m fv o m' vo vn fvn :
-    ↑naN ⊆ E → mty_wf m → loc_aligned (l +ₗ Z.of_nat o) (mty_align m') → val_wf m' vn →
+    ↑naN ⊆ E → mty_wf m → thin_ptr_aligned (l +ₗ Z.of_nat o) (mty_align m') → val_wf m' vn →
     fv_repl m fv o m' (fv_lift vo) (fv_lift vn) fvn →
     {{{ gcont l m fv }}} Store ScOrd m' (MLit $ VPtr (l +ₗ o)) (MLit vn) @ E
     {{{ RET #☠; gcont l m fvn }}}.
@@ -1239,7 +1239,7 @@ Section gcells_wp.
   (** Compare-and-exchange of a plain sub-value; the check of the current sub-value is given by
       [Chk]. *)
   Lemma wp_gcont_mcas_sub E l m fv o m' vo v1 v2 fvn P Q :
-    ↑naN ⊆ E → mty_wf m → loc_aligned (l +ₗ Z.of_nat o) (mty_align m') → val_wf m' v2 →
+    ↑naN ⊆ E → mty_wf m → thin_ptr_aligned (l +ₗ Z.of_nat o) (mty_align m') → val_wf m' v2 →
     fv_repl m fv o m' (fv_lift vo) (fv_lift v2) fvn →
     {{{ gcont l m fv ∗ P ∗ check_upd E m' vo P Q }}}
       MCAS m' (MLit $ VPtr (l +ₗ o)) (MLit v1) (MLit v2) @ E
@@ -1257,7 +1257,7 @@ Section gcells_wp.
 
   (** *** Guarded loads of plain sub-values (shared access, through (L2)) *)
   Lemma wp_gcont_load_na_guarded E l m fv o m' vo G d :
-    ↑naN ⊆ E → mty_wf m → loc_aligned (l +ₗ Z.of_nat o) (mty_align m') → fv_sub m fv o m' (fv_lift vo) →
+    ↑naN ⊆ E → mty_wf m → thin_ptr_aligned (l +ₗ Z.of_nat o) (mty_align m') → fv_sub m fv o m' (fv_lift vo) →
     (∀ σ, check_value σ m' vo) →
     {{{ (G &&{↑naN; d}&&> gcont l m fv) ∗ G ∗ £ (2*d) }}}
       Load Na1Ord m' (MLit $ VPtr (l +ₗ o)) @ E
@@ -1274,7 +1274,7 @@ Section gcells_wp.
       [wp_load_na_guarded_gen]; the guard is opened around the single step); the check of the
       loaded value is given by [Chk]. *)
   Lemma wp_load_sc_guarded_gen_chk E l m v G P (Ψ : list abyte → Prop) d Q :
-    ↑naN ⊆ E → (∀ bs, Ψ bs → loc_aligned l (mty_align m)) →
+    ↑naN ⊆ E → (∀ bs, Ψ bs → thin_ptr_aligned l (mty_align m)) →
     (∀ bs, Ψ bs → decode_value m bs = Some v) →
     {{{ (G &&{↑naN; d}&&> P) ∗ □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ l ↦b bs ∗ (l ↦b bs -∗ P)) ∗ G ∗ £ d ∗
         check_upd E m v True Q }}}
@@ -1304,7 +1304,7 @@ Section gcells_wp.
   Qed.
 
   Lemma wp_load_sc_guarded_gen E l m v G P (Ψ : list abyte → Prop) d :
-    ↑naN ⊆ E → (∀ bs, Ψ bs → loc_aligned l (mty_align m)) →
+    ↑naN ⊆ E → (∀ bs, Ψ bs → thin_ptr_aligned l (mty_align m)) →
     (∀ bs, Ψ bs → decode_value m bs = Some v) → (∀ σ, check_value σ m v) →
     {{{ (G &&{↑naN; d}&&> P) ∗ □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ l ↦b bs ∗ (l ↦b bs -∗ P)) ∗ G ∗ £ d }}}
       Load ScOrd m (MLit $ VPtr l) @ E
@@ -1318,7 +1318,7 @@ Section gcells_wp.
   Qed.
 
   Lemma wp_gcont_load_sc_guarded E l m fv o m' vo G d :
-    ↑naN ⊆ E → mty_wf m → loc_aligned (l +ₗ Z.of_nat o) (mty_align m') → fv_sub m fv o m' (fv_lift vo) →
+    ↑naN ⊆ E → mty_wf m → thin_ptr_aligned (l +ₗ Z.of_nat o) (mty_align m') → fv_sub m fv o m' (fv_lift vo) →
     (∀ σ, check_value σ m' vo) →
     {{{ (G &&{↑naN; d}&&> gcont l m fv) ∗ G ∗ £ d }}}
       Load ScOrd m' (MLit $ VPtr (l +ₗ o)) @ E
@@ -1334,7 +1334,7 @@ Section gcells_wp.
   (** Shared reads through a cell: guards of its move right and of its permission ((L2)); the
       instance is at the erased type of the contents. *)
   Lemma wp_gcell_load_na_shared E γ l m fv o m' vo G d :
-    ↑naN ⊆ E → mty_wf m → loc_aligned (l +ₗ Z.of_nat o) (mty_align m') → fv_sub m fv o m' (fv_lift vo) →
+    ↑naN ⊆ E → mty_wf m → thin_ptr_aligned (l +ₗ Z.of_nat o) (mty_align m') → fv_sub m fv o m' (fv_lift vo) →
     (∀ σ, check_value σ m' vo) →
     {{{ gmb_inv (gcont_c (mty_erase m)) γ ∗ (G &&{↑naN; d}&&> gca γ l) ∗ (G &&{↑naN; d}&&> gmb_b γ fv) ∗
         G ∗ £ (2*d) }}}
@@ -1354,7 +1354,7 @@ Section gcells_wp.
   Qed.
 
   Lemma wp_gcell_load_sc_shared E γ l m fv o m' vo G d :
-    ↑naN ⊆ E → mty_wf m → loc_aligned (l +ₗ Z.of_nat o) (mty_align m') → fv_sub m fv o m' (fv_lift vo) →
+    ↑naN ⊆ E → mty_wf m → thin_ptr_aligned (l +ₗ Z.of_nat o) (mty_align m') → fv_sub m fv o m' (fv_lift vo) →
     (∀ σ, check_value σ m' vo) →
     {{{ gmb_inv (gcont_c (mty_erase m)) γ ∗ (G &&{↑naN; d}&&> gca γ l) ∗ (G &&{↑naN; d}&&> gmb_b γ fv) ∗
         G ∗ £ d }}}
@@ -1372,12 +1372,12 @@ Section gcells_wp.
     iExists bs. iFrame "Hbs". iSplit; [done|]. iIntros "Hbs". iExists fbs. iFrame "Pin".
     by iApply "Cl".
   Qed.
-  (** The same, at the placement [gcell_loc m l] of the instance (for a zero-sized cell,
+  (** The same, at the placement [gcell_thin_ptr m l] of the instance (for a zero-sized cell,
       [gcell_zloc]): the contents are read at the location [l] of the cell. *)
-  Lemma wp_gcell_load_sc_shared_loc E γ l m fv o m' vo G d Q :
-    ↑naN ⊆ E → mty_wf m → loc_aligned (l +ₗ Z.of_nat o) (mty_align m') →
+  Lemma wp_gcell_load_sc_shared_thin_ptr E γ l m fv o m' vo G d Q :
+    ↑naN ⊆ E → mty_wf m → thin_ptr_aligned (l +ₗ Z.of_nat o) (mty_align m') →
     fv_sub m fv o m' (fv_lift vo) →
-    {{{ gmb_inv (gcont_c (mty_erase m)) γ ∗ (G &&{↑naN; d}&&> gca γ (gcell_loc m l)) ∗
+    {{{ gmb_inv (gcont_c (mty_erase m)) γ ∗ (G &&{↑naN; d}&&> gca γ (gcell_thin_ptr m l)) ∗
         (G &&{↑naN; d}&&> gmb_b γ fv) ∗ G ∗ £ d ∗ check_upd E m' vo True Q }}}
       Load ScOrd m' (MLit $ VPtr (l +ₗ o)) @ E
     {{{ RET MLitV vo; G ∗ Q }}}.
@@ -1386,12 +1386,12 @@ Section gcells_wp.
     iDestruct (gcell_share with "GI Ga Gb") as "Gc".
     { rewrite /naN /NllftUsr2. solve_ndisj. }
     iEval (setoid_rewrite gcont_c_erase) in "Gc".
-    iApply (wp_load_sc_guarded_gen_chk _ _ _ _ _ (∃ fbs, gcont_c m (gcell_loc m l) fv fbs ∗ gmb_pin γ fbs)
+    iApply (wp_load_sc_guarded_gen_chk _ _ _ _ _ (∃ fbs, gcont_c m (gcell_thin_ptr m l) fv fbs ∗ gmb_pin γ fbs)
       (λ bs, decode_value m' bs = Some vo) with "[$Gc $G $£ $Chk]"); [done|intros ??; exact Hal|by intros ? ->| |done].
-    iIntros "!> (%fbs & C & Pin)". rewrite gcont_c_loc.
+    iIntros "!> (%fbs & C & Pin)". rewrite gcont_c_thin_ptr.
     iDestruct (gcont_c_sub_view with "C") as (bs Hd) "[Hbs Cl]"; [done..|].
     iExists bs. iFrame "Hbs". iSplit; [done|]. iIntros "Hbs". iExists fbs. iFrame "Pin".
-    rewrite gcont_c_loc. by iApply "Cl".
+    rewrite gcont_c_thin_ptr. by iApply "Cl".
   Qed.
 End gcells_wp.
 

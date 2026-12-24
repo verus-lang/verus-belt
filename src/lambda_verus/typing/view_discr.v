@@ -60,7 +60,7 @@ Section view_rd.
 
   (** The bytes of each valid read of [p] in the bytes [pb] at [l], from [P] (and [P] back);
       [pb] is valid at the reads of [p]. *)
-  Definition prd_acc (p: pbytes) (l: loc) (pb: list abyte) (P: iProp Σ) : iProp Σ :=
+  Definition prd_acc (p: pbytes) (l: thin_ptr) (pb: list abyte) (P: iProp Σ) : iProp Σ :=
     □ (P -∗ ⌜pb_reads_ok p pb⌝ ∗ P) ∗
     □ (∀ off it lo hi z, ⌜pb_read p off it = Some (lo, hi)⌝ -∗ ⌜bytes_reader pb off it = Some z⌝ -∗
         P -∗ ∃ bs, ⌜decode_value (MInt it) bs = Some (VInt z)⌝ ∗ (l +ₗ off) ↦b bs ∗
@@ -68,12 +68,12 @@ Section view_rd.
 
   (** A guard (at [G], with [n] laters) of [P] at locations in [Dm], with the bytes [pb] of
       size [sz] of the valid reads of [p] at [l]. *)
-  Definition view_rdd (G: iProp Σ) (n: nat) (p: pbytes) (sz: nat) (l: loc) (Dm: loc → Prop)
+  Definition view_rdd (G: iProp Σ) (n: nat) (p: pbytes) (sz: nat) (l: thin_ptr) (Dm: thin_ptr → Prop)
       : iProp Σ :=
     ∃ pb P D, ⌜length pb = sz ∧ mfp P D ∧ ∀ k, D k → Dm k⌝ ∗ (G &&{↑NllftG; n}&&> P) ∗
       prd_acc p l pb P.
 
-  Definition view_rd (G: iProp Σ) (n: nat) (p: pbytes) (sz: nat) (l: loc) : iProp Σ :=
+  Definition view_rd (G: iProp Σ) (n: nat) (p: pbytes) (sz: nat) (l: thin_ptr) : iProp Σ :=
     view_rdd G n p sz l (lrange l sz).
 
   Global Instance prd_acc_persistent p l pb P : Persistent (prd_acc p l pb P).
@@ -168,7 +168,7 @@ Section view_rd.
     - iIntros "!>" (off it lo hi z). rewrite pb_read_tuple_cons. case_decide as Hin.
       + iIntros (Hr Hz) "[HPf HPs]". rewrite Hsl_in // in Hz.
         iDestruct ("Af" with "[//] [//] HPf") as (bs) "(% & Hbs & Cl)".
-        rewrite shift_loc_assoc_nat (_ : (o + (off - o) = off)%nat); [|lia].
+        rewrite shift_thin_ptr_assoc_nat (_ : (o + (off - o) = off)%nat); [|lia].
         iExists bs. iFrame "Hbs". iSplit; [done|]. iIntros "Hbs". iFrame "HPs".
         by iApply "Cl".
       + iIntros (Hr Hz) "[HPf HPs]". rewrite (Hsl_out _ _ _ Hr) in Hz.
@@ -179,7 +179,7 @@ Section view_rd.
   Lemma lrange_sub l (o n sz: nat) k :
     (o + n ≤ sz)%nat → lrange (l +ₗ o) n k → lrange l sz k.
   Proof.
-    intros ? (i & ? & ->). exists (o + i)%nat. split; [lia|]. by rewrite shift_loc_assoc_nat.
+    intros ? (i & ? & ->). exists (o + i)%nat. split; [lia|]. by rewrite shift_thin_ptr_assoc_nat.
   Qed.
 
   (** *** Leaves and pointers *)
@@ -223,7 +223,7 @@ Section view_rd.
     iSplit.
     { iPureIntro. split_and!; [by rewrite length_resize| |done].
       eapply mfp_mono; last first.
-      - eapply (mfp_proper (gfbytes l (inr <$> bs) ∗ ⌜ptr_vbytes l' pm bs⌝ ∗ ⌜loc_aligned l PTR_ALIGN⌝)%I);
+      - eapply (mfp_proper (gfbytes l (inr <$> bs) ∗ ⌜ptr_vbytes l' pm bs⌝ ∗ ⌜thin_ptr_aligned l PTR_ALIGN⌝)%I);
           [by rewrite gfbytes_bytes|].
         apply mfp_sep; [apply mfp_gfbytes|apply (mfp_pers _ (λ _, False)); apply _].
       - iIntros "(_ & %Hpv & _) !%". intros k [Hk|[]].
@@ -355,9 +355,9 @@ Section view_rd.
       rest of its bytes and the guard of the bytes of the valid reads of its payload
       ([view_rd]): the guards combine into a guard of frozen bytes ([guards_mfp_sep]), and
       each read opens it anew, with the credits of the time receipt [⧖n]. *)
-  Lemma wp_discr_expr_rest_view E EL 𝔄l (j: fin (length 𝔄l)) (l: loc) (G: iProp Σ) k n b1 b2 Φ :
+  Lemma wp_discr_expr_rest_view E EL 𝔄l (j: fin (length 𝔄l)) (l: thin_ptr) (G: iProp Σ) k n b1 b2 Φ :
     ↑advN ∪ ↑timeN ⊆ E → ↑NllftG ⊆ E ∖ ↑advN → (2 * k ≤ advance_credits n)%nat →
-    enum_rest_ok EL 𝔄l j b1 b2 → loc_aligned l (syn_align (enumₛ EL 𝔄l)) →
+    enum_rest_ok EL 𝔄l j b1 b2 → thin_ptr_aligned l (syn_align (enumₛ EL 𝔄l)) →
     time_ctx -∗ ⧖n -∗ (G &&{↑NllftG; k}&&> enum_rest_at EL 𝔄l j l b1 b2) -∗
     view_rd G k (syn_pbytes (𝔄l !!ₗ j)) (syn_bsize (𝔄l !!ₗ j)) (l +ₗ enum_off EL 𝔄l j) -∗ G -∗
     (G -∗ Φ (MLitV (VInt (Z.of_nat (fin_to_nat j))))) -∗
@@ -377,7 +377,7 @@ Section view_rd.
     iAssert (G &&{↑NllftG; k}&&> enum_rest_at EL 𝔄l j l b1 b2 ∗ P)%I as "#Guard".
     { iApply (guards_mfp_sep with "Gr GP"); [apply mfp_enum_rest_at|done|].
       intros x Hx1 Hx2. apply HD in Hx2. destruct Hx1 as [Hx1|Hx1].
-      - exact (lrange_disj l 0 (length b1) o sz ltac:(lia) x ltac:(by rewrite shift_loc_0_nat) Hx2).
+      - exact (lrange_disj l 0 (length b1) o sz ltac:(lia) x ltac:(by rewrite shift_thin_ptr_0_nat) Hx2).
       - exact (lrange_disj l (o + sz) (length b2) o sz ltac:(lia) x Hx1 Hx2). }
     iApply (wp_discr_expr_frozen _ _ l G (enum_rest_at EL 𝔄l j l b1 b2 ∗ P) rd
       (pb_reads_ok (syn_pbytes (𝔄l !!ₗ j)) pb) k n with "TIME ⧖ Guard [] G HΦ");
@@ -409,7 +409,7 @@ Section view_rd.
         { rewrite fb_erase_inr -Hz /bytes_reader /bs list_slice_app_ge; [|lia].
           rewrite list_slice_app_ge; [|lia]. rewrite /off' Hlp. do 2 f_equal. lia. }
         have Hl : l2 +ₗ off' = l +ₗ off.
-        { rewrite /l2 /off' shift_loc_assoc_nat. f_equal. f_equal. lia. }
+        { rewrite /l2 /off' shift_thin_ptr_assoc_nat. f_equal. f_equal. lia. }
         rewrite Hl. iExists bs'. iFrame "Hbs". iSplit; [done|]. iIntros "Hbs". iFrame "H1 HP".
         rewrite -Hl. iDestruct ("Cl" with "Hbs") as "H2". rewrite gfbytes_bytes. by iFrame "∗ #".
     - case_decide as Hpl; [|done]. destruct Hpl as [Hge [[lo hi] Hr]].
@@ -418,7 +418,7 @@ Section view_rd.
       rewrite /bs bytes_reader_payload in Hz; [|lia|lia]. rewrite Hz in Hz'. injection Hz' as <-.
       iDestruct ("Pa" with "[//] [//] HP") as (bs') "(% & Hbs & Cl)".
       have Hl : l +ₗ o +ₗ (off - length b1)%nat = l +ₗ off.
-      { rewrite shift_loc_assoc_nat. f_equal. f_equal. rewrite /o. lia. }
+      { rewrite shift_thin_ptr_assoc_nat. f_equal. f_equal. rewrite /o. lia. }
       rewrite Hl. iExists bs'. iFrame "Hbs". iSplit; [done|]. iIntros "Hbs". iFrame "R".
       by iApply "Cl".
   Qed.

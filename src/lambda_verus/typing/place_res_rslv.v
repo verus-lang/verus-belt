@@ -327,12 +327,12 @@ Section lty_res_uniq.
     ⊢ llft_ctx -∗ lcnt_ctx -∗ proph_ctx -∗ uniq_ctx -∗ time_ctx -∗ elctx_interp E -∗
       (G &&{↑NllftG}&&> llctx_interp L) -∗ G -∗ ⧖D -∗
       uniq_nval m κ ty T (λ ξi r' _ d' g' tid l', ltype_own (Uniq κ ξi) (OfTy ty) r' d' g' tid l')
-        (inr (uniq_bor_loc x, inl (PlaceIn (uniq_bor_current x)), uniq_bor_ξi x)) d g tid -∗
+        (inr (uniq_bor_thin_ptr x, inl (PlaceIn (uniq_bor_current x)), uniq_bor_ξi x)) d g tid -∗
       ctask (advance_credits D) 1
         (⟨π, (π (uniq_prvar (uniq_bor_current x) (uniq_bor_ξi x))).1 =
           vπ (uniq_bor_current x) π⟩ ∗ G ∗
          res_nval m κ ty (lty_ruleaf (OfTy ty)) (lty_view (OfTy ty) κ 0 (lty_pat (OfTy ty)))
-           (inr (uniq_bor_loc x, inl (PlaceIn (uniq_bor_current x)), uniq_bor_ξi x)) d g tid).
+           (inr (uniq_bor_thin_ptr x, inl (PlaceIn (uniq_bor_current x)), uniq_bor_ξi x)) d g tid).
   Proof.
     iIntros (Alv ? Hd Hg) "#LFT #LCNT #PROPH #UNIQ #TIME #E #GL G #⧖ N".
     destruct x as [[[[[l' x0] ξi] d0] g0] idx0].
@@ -353,12 +353,12 @@ Section lty_res_uniq.
       (G &&{↑NllftG}&&> llctx_interp L) -∗ G -∗ ⧖D -∗
       uniq_nval m κ (shr_ty κ' (lty_fold lt)) T
         (λ ξi r' _ d' g' tid l', ltype_own (Uniq κ ξi) (ShrLty lt κ') r' d' g' tid l')
-        (inr (uniq_bor_loc x, inl (PlaceIn (uniq_bor_current x)), uniq_bor_ξi x)) d g tid -∗
+        (inr (uniq_bor_thin_ptr x, inl (PlaceIn (uniq_bor_current x)), uniq_bor_ξi x)) d g tid -∗
       ctask (advance_credits D) 1
         (⟨π, (π (uniq_prvar (uniq_bor_current x) (uniq_bor_ξi x))).1 =
           vπ (uniq_bor_current x) π⟩ ∗ G ∗
          res_nval m κ (shr_ty κ' (lty_fold lt)) (lty_ruleaf (ShrLty lt κ')) (lty_view (ShrLty lt κ') κ 0 PatLeaf)
-           (inr (uniq_bor_loc x, inl (PlaceIn (uniq_bor_current x)), uniq_bor_ξi x)) d g tid).
+           (inr (uniq_bor_thin_ptr x, inl (PlaceIn (uniq_bor_current x)), uniq_bor_ξi x)) d g tid).
   Proof.
     iIntros (Alv ? Hd Hg) "#LFT #LCNT #PROPH #UNIQ #TIME #E #GL G #⧖ N".
     destruct x as [[[[[l' x0] ξi] d0] g0] idx0].
@@ -366,7 +366,7 @@ Section lty_res_uniq.
     rewrite /= in Hv0.
     iAssert (▷^m (κ ⊑ ty_lft (shr_ty κ' (lty_fold lt)) ∗ ∃ d' g', ⌜S d' ≤ d ∧ g' ≤ g⌝ ∗
         leaf_uniq false κ ξi (shr_ty κ' (lty_fold lt)) PatLeaf (inl (PlaceIn x0)) d' g' tid l') ∗
-      ▷^m ⌜prfn_vin (λ x: ~~ (at_locₛ _), lty_vin lt x.2) (inl (PlaceIn x0))⌝)%I
+      ▷^m ⌜prfn_vin (λ x: ~~ (at_thin_ptrₛ _), lty_vin lt x.2) (inl (PlaceIn x0))⌝)%I
       with "[N]" as "[N Vin]".
     { rewrite -bi.laterN_sep. iNext. rewrite /ltype_own /=.
       iDestruct "N" as "($ & %d' & %g' & % & L & $)". iExists d', g'. by iFrame. }
@@ -596,12 +596,12 @@ Section lty_res_uniq.
       (G &&{↑NllftG}&&> llctx_interp L) -∗ G -∗ ⧖D -∗
       uniq_nval m κ (lty_fold lt) T
         (λ ξi r' _ d' g' tid l', ltype_own_ogcp o false false false lt (Uniq κ ξi) (lty_pat lt) r' d' g' tid l')
-        (inr (uniq_bor_loc x, lty_rfn lt (uniq_bor_current x) ζm q, uniq_bor_ξi x)) d g tid -∗
+        (inr (uniq_bor_thin_ptr x, lty_rfn lt (uniq_bor_current x) ζm q, uniq_bor_ξi x)) d g tid -∗
       ctask (advance_credits D) 1
         (⟨π, (π (uniq_prvar (uniq_bor_current x) (uniq_bor_ξi x))).1 =
           prfn_den (lty_rfn lt (uniq_bor_current x) ζm q) π⟩ ∗ G ∗
          res_nval m κ (lty_fold lt) (lty_ruleaf lt) (lty_view lt κ 0 (lty_pat lt))
-           (inr (uniq_bor_loc x, lty_rfn lt (uniq_bor_current x) ζm q, uniq_bor_ξi x)) d g tid).
+           (inr (uniq_bor_thin_ptr x, lty_rfn lt (uniq_bor_current x) ζm q, uniq_bor_ξi x)) d g tid).
   Proof.
     iIntros (Alv Alvs Hc Hw Hn ? Hd Hg) "#LFT #LCNT #PROPH #UNIQ #TIME #E #GL G #⧖ N".
     destruct x as [[[[[l' x0] ξi] d0] g0] idx0].

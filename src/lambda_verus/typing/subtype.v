@@ -35,10 +35,10 @@ Section bnew.
     rewrite -(ty_mty_eq (↯{a} n)) /= decide_True //.
   Qed.
 
-  Lemma uninit_aligned n a l : loc_aligned l a → loc_aligned l (ty_align (↯{a} n)).
+  Lemma uninit_aligned n a l : thin_ptr_aligned l a → thin_ptr_aligned l (ty_align (↯{a} n)).
   Proof.
     intros Hal. rewrite ty_align_eq /syn_align /=.
-    destruct (uninit_align_cases n a) as [->| ->]; [done|apply loc_aligned_1].
+    destruct (uninit_align_cases n a) as [->| ->]; [done|apply thin_ptr_aligned_1].
   Qed.
 
   (** [n] bytes aligned to [a]; the alignment must divide the size, so that it is the
@@ -150,10 +150,10 @@ Section subtype.
   (** ** Shared references to bytes *)
 
   Lemma shr_ty_type_incl {𝔄 𝔅} `{!Sized 𝔄, !Sized 𝔅} κ κ' (f: 𝔄 →ₛ 𝔅) ty ty' :
-    κ' ⊑ κ -∗ type_incl ty ty' f -∗ type_incl (&shr{κ} ty) (&shr{κ'} ty') (at_loc_mapₛ f).
+    κ' ⊑ κ -∗ type_incl ty ty' f -∗ type_incl (&shr{κ} ty) (&shr{κ'} ty') (at_thin_ptr_mapₛ f).
   Proof.
     iIntros "#Incl (%Hb & #Incl2 & #Sub & #SubPers & #SubShr)".
-    iApply (type_incl_simple_type _ _ _ (syn_bincl_at_loc_map f (syn_pmeta_pres_sized f))).
+    iApply (type_incl_simple_type _ _ _ (syn_bincl_at_thin_ptr_map f (syn_pmeta_pres_sized f))).
     - unfold ty_lfts, ty_of_st, st_lfts. by iApply lft_intersect_mono.
     - iModIntro. iIntros (x d g tid) "A". destruct x as [l x].
       destruct d as [|d]; [done|].
@@ -170,7 +170,7 @@ Section subtype.
 
   Lemma shr_ty_subtype {𝔄 𝔅} `{!Sized 𝔄, !Sized 𝔅} E L κ κ' (f: 𝔄 →ₛ 𝔅) ty ty' :
     lctx_lft_incl E L κ' κ → subtype E L ty ty' f →
-    subtype E L (&shr{κ} ty) (&shr{κ'} ty') (at_loc_mapₛ f).
+    subtype E L (&shr{κ} ty) (&shr{κ'} ty') (at_thin_ptr_mapₛ f).
   Proof.
     move=> In Sub. iIntros "L". iDestruct (In with "L") as "#In".
     iDestruct (Sub with "L") as "#Sub". iIntros "!> #E".
@@ -298,9 +298,9 @@ Section subtype.
       (T: tctx 𝔄l) p E L :
     lctx_lft_incl E L κ' κ → subtype E L ty ty' f →
     tctx_incl E L (p ◁ᵥ &shr{κ} ty +:: T) (p ◁ᵥ &shr{κ'} ty' +:: T)
-      (λ post '(a -:: al), post (at_loc_mapₛ f ~~$ₛ a -:: al)).
+      (λ post '(a -:: al), post (at_thin_ptr_mapₛ f ~~$ₛ a -:: al)).
   Proof.
-    intros. apply tctx_subtype_val; [by apply shr_ty_subtype|by rewrite -!ty_mty_eq !syn_mty_at_loc_sized|].
+    intros. apply tctx_subtype_val; [by apply shr_ty_subtype|by rewrite -!ty_mty_eq !syn_mty_at_thin_ptr_sized|].
     intros _ [??]. rewrite -!ty_fval_eq /= !syn_pmeta_sized //.
   Qed.
 

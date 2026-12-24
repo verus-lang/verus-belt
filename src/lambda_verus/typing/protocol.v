@@ -148,7 +148,7 @@ Section ghost_vals.
     tctx_elt_interp tid (MLitV (VPtr l) ◁ᵥ &shr{κ} ty) (l, x).
   Proof.
     iIntros (Hl Hz Ha Hv Hdef) "⧖ #G". rewrite tctx_val_val. iExists (S d). iFrame "⧖".
-    iSplit; [iPureIntro; by eapply syn_val_at_loc_valid|]. rewrite /= /by_succ.
+    iSplit; [iPureIntro; by eapply syn_val_at_thin_ptr_valid|]. rewrite /= /by_succ.
     iSplit; [iPureIntro; by rewrite ty_vvalid_sized Hz|].
     iSplit; [by iApply (vptr_ok_zst ty)|].
     iSplit; [by iApply shr_ty_own_zst|].
@@ -275,7 +275,7 @@ Section storable_borrow.
     iApply (wp_cumulative_time_receipt_linear with "TIME ⧖2"); [done|]. iIntros "⧗".
     iMod (cumulative_persistent_time_receipt with "TIME ⧗ ⧖") as "#⧖S"; [solve_ndisj|].
     wp_seq. iModIntro. iExists -[(l, x0)]. iFrame "Obs". iSplit; [|done].
-    rewrite tctx_val_val. iExists _. iFrame "⧖S". iSplit; [iPureIntro; by eapply syn_val_at_loc_valid|].
+    rewrite tctx_val_val. iExists _. iFrame "⧖S". iSplit; [iPureIntro; by eapply syn_val_at_thin_ptr_valid|].
     replace (S (S (S d0 `max` g0)) + S d) with (S (S (S d0 `max` g0) + S d)) by lia.
     rewrite /= /by_succ. iSplit; [iPureIntro; done|].
     iSplit; [iApply (vptr_ok_zst (tracked_ty ty)); [by rewrite /ty_align -ty_mty_eq|done]|].

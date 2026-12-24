@@ -16,21 +16,21 @@ This file defines, following MiniRust
   of decoded values ([decode_value_wf]).
 
 Deviations from MiniRust (see [design_docs/minirust-memory-model.md]):
-- A location [l : loc] is a pair of a block [l.1] (the provenance of a pointer, MiniRust's
+- A location [l : thin_ptr] is a pair of a block [l.1] (the provenance of a pointer, MiniRust's
   [Provenance]) and an integer address [l.2]. A byte is [Uninit] or [Init b p], with
-  [b] in [[0, 256)] and an optional provenance fragment [p : option prov_frag] (MiniRust's
+  [b] in [[0, 256)] and an optional provenance fragment [p : option provenance_frag] (MiniRust's
   [AbstractByte] and [ProvenanceFrag]: the block of a pointer and the position of the byte
   in it). A
   pointer [l] is encoded as the [PTR_SIZE] little-endian bytes of its address, the byte at
   position [i] with the provenance fragment [(l.1, i)] ([encode_ptr], [ptr_frag]; MiniRust's
   [ProvenanceFrag { provenance, position }]). A pointer without provenance (MiniRust's
   [provenance: None], e.g. an address cast from an integer) is a location [addr_ptr a] in
-  the reserved block [no_prov], which is never allocated, so that every access of non-zero
+  the reserved block [no_provenance], which is never allocated, so that every access of non-zero
   size through it is UB; its bytes have no provenance. Decoding a pointer needs a non-null
   address; its provenance is that of the bytes if they all have the same one, each at its
   position, otherwise (no provenance, mixed provenances, or fragments at the wrong
   positions, e.g. permuted bytes) the pointer has no provenance ([decode_ptr],
-  [ptr_prov]), as in MiniRust. Decoding an integer or a Boolean ignores the provenance of
+  [ptr_provenance]), as in MiniRust. Decoding an integer or a Boolean ignores the provenance of
   the bytes (as in MiniRust, it strips the provenance).
 - A pointer type [MPtr pt] records MiniRust's [PtrType] ([ptr_type]: references and boxes
   with their pointee, raw pointers with their metadata kind, function pointers, vtable
@@ -56,7 +56,7 @@ Deviations from MiniRust (see [design_docs/minirust-memory-model.md]):
   ([is_pow2]); a well-formed type has its fields, payloads, taggers and discriminator
   reads at offsets that are multiples of their alignments, which divide its alignment,
   which divides its size ([tuple_align_ok], [enum_align_ok]). Misaligned accesses are UB
-  ([loc_aligned] in [lang.v]). The alignment of an integer type is its size if that is a
+  ([thin_ptr_aligned] in [lang.v]). The alignment of an integer type is its size if that is a
   power of two, else 1 ([int_align]: MiniRust only has integers of size 1 to 16). *)
 
 From stdpp Require Export strings gmap list.
@@ -67,23 +67,23 @@ Local Open Scope Z_scope.
 
 (** ** Locations *)
 Definition block : Set := positive.
-Definition loc : Set := block * Z.
+Definition thin_ptr : Set := block * Z.
 
-Declare Scope loc_scope.
-Bind Scope loc_scope with loc.
-Delimit Scope loc_scope with L.
+Declare Scope thin_ptr_scope.
+Bind Scope thin_ptr_scope with thin_ptr.
+Delimit Scope thin_ptr_scope with L.
 
 (** A pointer without provenance (MiniRust's [ThinPointer { addr, provenance: None }]) is a
-    location in the reserved block [no_prov], which is never allocated ([AllocS] in
+    location in the reserved block [no_provenance], which is never allocated ([AllocS] in
     [lang.v]): every access of non-zero size through it is UB. *)
-Definition no_prov : block := 1%positive.
-Notation addr_ptr a := ((no_prov, a%Z) : loc).
+Definition no_provenance : block := 1%positive.
+Notation addr_ptr a := ((no_provenance, a%Z) : thin_ptr).
 
 (** The provenance of a pointer: none for a pointer without provenance. *)
-Definition prov_of (l : loc) : option block := if decide (l.1 = no_prov) then None else Some l.1.
+Definition provenance_of (l : thin_ptr) : option block := if decide (l.1 = no_provenance) then None else Some l.1.
 
-Lemma prov_of_default l : default no_prov (prov_of l) = l.1.
-Proof. rewrite /prov_of. by case_decide. Qed.
+Lemma provenance_of_default l : default no_provenance (provenance_of l) = l.1.
+Proof. rewrite /provenance_of. by case_decide. Qed.
 
 (** ** Powers of two *)
 Definition is_pow2 (n : nat) : Prop := ∃ k, n = (2 ^ k)%nat.
@@ -220,9 +220,9 @@ A pointer is _valid_ if its address is non-null and in the range of [usize]
 ([ptr_valid]); the [n] bytes at [l] are at valid addresses, and so is the address right
 after them, if [ptr_valid_range l n]. Allocations are at valid ranges ([AllocS] in
 [lang.v]), so every pointer into an allocation (or right after it) is valid. *)
-Definition ptr_valid_range (l : loc) (n : nat) : Prop :=
+Definition ptr_valid_range (l : thin_ptr) (n : nat) : Prop :=
   0 < l.2 ∧ l.2 + Z.of_nat n < int_modulus usize.
-Definition ptr_valid (l : loc) : Prop := ptr_valid_range l 0.
+Definition ptr_valid (l : thin_ptr) : Prop := ptr_valid_range l 0.
 
 Global Instance ptr_valid_range_dec l n : Decision (ptr_valid_range l n).
 Proof. rewrite /ptr_valid_range. apply _. Defined.
@@ -242,11 +242,11 @@ Proof. intros. by eapply ptr_valid_range_le; [|lia]. Qed.
 
 (** A fragment of the provenance of a pointer (MiniRust's [ProvenanceFrag]): the block of
     the pointer and the position of the byte in the pointer. *)
-Definition prov_frag : Set := block * nat.
+Definition provenance_frag : Set := block * nat.
 
 Inductive AbstractByte :=
 | Uninit
-| Init (b : Z) (p : option prov_frag).  (* a byte, in [0, 256), with an optional provenance fragment *)
+| Init (b : Z) (p : option provenance_frag).  (* a byte, in [0, 256), with an optional provenance fragment *)
 
 Global Instance AbstractByte_eq_dec : EqDecision AbstractByte.
 Proof. solve_decision. Defined.
@@ -263,7 +263,7 @@ Definition bytes_le : list (AbstractByte) → list (AbstractByte) → Prop :=
     a slice, or the vtable pointer of a trait object. *)
 Inductive ptr_vmeta : Set :=
 | VMLen (n : Z)
-| VMVt (vt : loc).
+| VMVt (vt : thin_ptr).
 
 Global Instance ptr_vmeta_eq_dec : EqDecision ptr_vmeta.
 Proof. solve_decision. Defined.
@@ -273,8 +273,8 @@ Proof. solve_decision. Defined.
 Inductive Value : Set :=
 | VInt (z : Z)
 | VBool (b : bool)
-| VPtr (l : loc)
-| VWPtr (l : loc) (m : ptr_vmeta)
+| VPtr (l : thin_ptr)
+| VWPtr (l : thin_ptr) (m : ptr_vmeta)
 | VTuple (vs : list Value)
 | VVariant (tag : Z) (data : Value)
 | VUnion (cs : list (list AbstractByte)).  (* MiniRust's [Union]: one byte list per chunk *)
@@ -1684,37 +1684,37 @@ Section repr.
 
   (** The provenance fragment of the byte at position [i] of a pointer [l]: none for a
       pointer without provenance. *)
-  Definition ptr_frag (l : loc) (i : nat) : option prov_frag := (λ b, (b, i)) <$> prov_of l.
+  Definition ptr_frag (l : thin_ptr) (i : nat) : option provenance_frag := (λ b, (b, i)) <$> provenance_of l.
 
   (** A pointer is the little-endian bytes of its address, the byte at position [i] with
       the provenance fragment [ptr_frag l i] (MiniRust's [encode_ptr]). *)
-  Definition encode_ptr (l : loc) : list (AbstractByte) :=
+  Definition encode_ptr (l : thin_ptr) : list (AbstractByte) :=
     zip_with Init (le_digits PTR_SIZE l.2) (ptr_frag l <$> seq 0 PTR_SIZE).
 
   (** The provenance fragment of a byte. *)
-  Definition byte_prov (ab : AbstractByte) : option prov_frag :=
+  Definition byte_provenance (ab : AbstractByte) : option provenance_frag :=
     match ab with Init _ p => p | Uninit => None end.
 
   (** The provenance of the bytes of a pointer (MiniRust's [decode_ptr]): the block [b] of
       the first byte if every byte [i] has the fragment [(b, i)] (the same provenance, at
       the right position), else none. *)
-  Definition ptr_prov bs : option block :=
+  Definition ptr_provenance bs : option block :=
     match bs with
     | Init _ (Some (b, _)) :: _ =>
-        if decide (byte_prov <$> bs = (λ i, Some (b, i)) <$> seq 0 (length bs)) then Some b
+        if decide (byte_provenance <$> bs = (λ i, Some (b, i)) <$> seq 0 (length bs)) then Some b
         else None
     | _ => None
     end.
 
   (** Decoding a pointer: [PTR_SIZE] initialized bytes, at a non-null address (MiniRust's
-      [PtrType::addr_valid] for references and boxes); its provenance is [ptr_prov]: bytes
+      [PtrType::addr_valid] for references and boxes); its provenance is [ptr_provenance]: bytes
       without provenance, with mixed provenances or with fragments at the wrong positions
       give a pointer without provenance, as in MiniRust. *)
-  Definition decode_ptr bs : option loc :=
+  Definition decode_ptr bs : option thin_ptr :=
     if decide (length bs = PTR_SIZE) then
       ds ← mapM byte_of bs;
       if decide (le_value ds = 0) then None
-      else Some (default no_prov (ptr_prov bs), le_value ds)
+      else Some (default no_provenance (ptr_provenance bs), le_value ds)
     else None.
 
   (** A wide pointer is its thin pointer followed by its metadata, a [usize] length or a
@@ -1952,7 +1952,7 @@ Section repr.
     rewrite bool_decide_true //. rewrite IH //. lia.
   Qed.
 
-  Lemma byte_prov_zip ds ps : length ds = length ps → byte_prov <$> zip_with Init ds ps = ps.
+  Lemma byte_provenance_zip ds ps : length ds = length ps → byte_provenance <$> zip_with Init ds ps = ps.
   Proof.
     revert ps. induction ds as [|d ds IH]; intros [|p ps] Hlen; simpl in *; try done.
     f_equal. apply IH. lia.
@@ -1966,17 +1966,17 @@ Section repr.
     apply mapM_byte_of_zip; [by rewrite length_le_digits length_ptr_frags|apply le_digits_range].
   Qed.
 
-  Lemma byte_prov_encode_ptr l : byte_prov <$> encode_ptr l = ptr_frag l <$> seq 0 PTR_SIZE.
-  Proof. apply byte_prov_zip. by rewrite length_le_digits length_ptr_frags. Qed.
+  Lemma byte_provenance_encode_ptr l : byte_provenance <$> encode_ptr l = ptr_frag l <$> seq 0 PTR_SIZE.
+  Proof. apply byte_provenance_zip. by rewrite length_le_digits length_ptr_frags. Qed.
 
-  Lemma ptr_prov_encode l : ptr_prov (encode_ptr l) = prov_of l.
+  Lemma ptr_provenance_encode l : ptr_provenance (encode_ptr l) = provenance_of l.
   Proof.
-    have Hb := byte_prov_encode_ptr l. have Hlen := length_encode_ptr l.
+    have Hb := byte_provenance_encode_ptr l. have Hlen := length_encode_ptr l.
     have [n Hn] : ∃ n, PTR_SIZE = S n by exists (pred PTR_SIZE); have := PTR_SIZE_pos; lia.
     destruct (encode_ptr l) as [|ab bs]; [rewrite Hn in Hlen; done|].
     rewrite Hn /= in Hb. injection Hb as Hab Hbs. rewrite /ptr_frag in Hab Hbs.
-    destruct (prov_of l) as [b|]; destruct ab as [|z [[b' i]|]]; simpl in Hab; try done.
-    injection Hab as Hb1 Hi. subst. cbn [ptr_prov]. rewrite decide_True //.
+    destruct (provenance_of l) as [b|]; destruct ab as [|z [[b' i]|]]; simpl in Hab; try done.
+    injection Hab as Hb1 Hi. subst. cbn [ptr_provenance]. rewrite decide_True //.
     rewrite Hlen Hn fmap_cons /=. f_equal. etrans; [apply Hbs|done].
   Qed.
 
@@ -1986,7 +1986,7 @@ Section repr.
     have Hv := le_value_digits PTR_SIZE a ltac:(lia).
     rewrite /decode_ptr length_encode_ptr decide_True // mapM_byte_of_encode_ptr.
     cbn [mbind option_bind]. rewrite Hv decide_False; [|lia].
-    by rewrite ptr_prov_encode prov_of_default.
+    by rewrite ptr_provenance_encode provenance_of_default.
   Qed.
 
   (** *** Fields *)
@@ -2124,14 +2124,14 @@ Section repr.
 
   (** The bytes of a pointer with provenance [b]: the byte at position [i] has the fragment
       [(b, i)]. *)
-  Lemma ptr_prov_Some bs b :
-    ptr_prov bs = Some b → byte_prov <$> bs = (λ i, Some (b, i)) <$> seq 0 (length bs).
+  Lemma ptr_provenance_Some bs b :
+    ptr_provenance bs = Some b → byte_provenance <$> bs = (λ i, Some (b, i)) <$> seq 0 (length bs).
   Proof.
-    rewrite /ptr_prov. destruct bs as [|[|z [[b' i]|]] bs']; try done.
+    rewrite /ptr_provenance. destruct bs as [|[|z [[b' i]|]] bs']; try done.
     case_decide; [|done]. by intros [= <-].
   Qed.
 
-  Lemma mapM_byte_of_inv bs ds : mapM byte_of bs = Some ds → bs = zip_with Init ds (byte_prov <$> bs).
+  Lemma mapM_byte_of_inv bs ds : mapM byte_of bs = Some ds → bs = zip_with Init ds (byte_provenance <$> bs).
   Proof.
     intros Hds%mapM_Some. induction Hds as [|ab d abs ds Hab _ IH]; [done|].
     destruct ab as [|z p']; [done|]. simpl in Hab. case_bool_decide; [|done].
@@ -2143,16 +2143,16 @@ Section repr.
       (This is not so for a pointer without provenance, which bytes without provenance and
       bytes with mixed provenances both decode to, nor for the bytes of a fat pointer: the
       provenance of the bytes of its metadata, an integer, is free.) *)
-  Lemma decode_ptr_canon bs l : l.1 ≠ no_prov → decode_ptr bs = Some l → bs = encode_ptr l.
+  Lemma decode_ptr_canon bs l : l.1 ≠ no_provenance → decode_ptr bs = Some l → bs = encode_ptr l.
   Proof.
     destruct l as [b a]. simpl. intros Hb. rewrite /decode_ptr. case_decide as Hlen; [|done].
     destruct (mapM byte_of bs) as [ds|] eqn:Hds; simpl; [|done].
     case_decide as H0; [done|]. intros [= Hp <-].
-    destruct (ptr_prov bs) as [b'|] eqn:Hpp; simpl in Hp; [|by subst].
-    subst b'. apply ptr_prov_Some in Hpp.
+    destruct (ptr_provenance bs) as [b'|] eqn:Hpp; simpl in Hp; [|by subst].
+    subst b'. apply ptr_provenance_Some in Hpp.
     have [Hlds [Hr _]] := mapM_byte_of_Some _ _ Hds.
     rewrite {1}(mapM_byte_of_inv _ _ Hds) Hpp /encode_ptr -Hlen Hlds le_digits_value //.
-    f_equal. apply list_fmap_ext. intros k i _. by rewrite /ptr_frag /prov_of /= decide_False.
+    f_equal. apply list_fmap_ext. intros k i _. by rewrite /ptr_frag /provenance_of /= decide_False.
   Qed.
 
   (** A decoded pointer: [PTR_SIZE] defined bytes, at a valid address. *)
@@ -3956,7 +3956,7 @@ vtable pointer [vt] of a trait object ([design_docs/vtables.md], §4), with the 
 [m] of its concrete value (a ghost component: it is not part of the MiniRust value of the
 pointer, [ptr_value] of [prophecy/syn_type.v]); and its kind (the kind of the pointers to a
 type, [syn_kind], and that of a raw pointer [rptrₛ k]). *)
-Inductive ptr_meta := PMThin | PMLen (n : nat) | PMVt (vt : loc) (m : mty).
+Inductive ptr_meta := PMThin | PMLen (n : nat) | PMVt (vt : thin_ptr) (m : mty).
 
 Global Instance ptr_meta_eq_dec : EqDecision ptr_meta.
 Proof. solve_decision. Defined.

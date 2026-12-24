@@ -178,7 +178,7 @@ Section place_fat.
   Lemma shr_view_fat {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ (lt: lty 𝔅) y d g tid l n :
     pctx_sfat K = true →
     shr_view κ (lty_fold (pctx_plug K lt)) y d g tid l -∗
-    shr_view κ (lty_fold lt) (pctx_get K y) d g tid (pctx_loc K n y l).
+    shr_view κ (lty_fold lt) (pctx_get K y) d g tid (pctx_thin_ptr K n y l).
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | |? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in y, l, lt |- *; simpl; try done.
     - by iIntros (_) "$".
@@ -200,12 +200,12 @@ Section place_fat.
       from the evaluation of the place [r] of its referent (or, for [t], the pair of either and
       its flag [aligned]): the referent itself, or the address of the hole with its metadata
       ([widen]). *)
-  Lemma wp_shr_vb_fat_gen {𝔅 𝔄'} E (K2: pctx 𝔅 𝔄') n (l: loc) (x: ~~𝔄') (r: place_expr)
+  Lemma wp_shr_vb_fat_gen {𝔅 𝔄'} E (K2: pctx 𝔅 𝔄') n (l: thin_ptr) (x: ~~𝔄') (r: place_expr)
       (P: iProp Σ) (t b: bool) :
     ↑naN ⊆ E → pctx_fat K2 true = true → pe_nonval r →
     pe_wp (pctx_mflag K2 b) E r (λ l0 pm0, ⌜l0 = l ∧ pm0 = syn_pmeta x⌝ ∗ P) -∗
     WP pe_eval t b (pctx_place K2 r) @ E
-      {{ w, ⌜w = pe_tres t b (pctx_loc K2 n x l) (syn_pmeta (pctx_get K2 x))⌝ ∗ P }}.
+      {{ w, ⌜w = pe_tres t b (pctx_thin_ptr K2 n x l) (syn_pmeta (pctx_get K2 x))⌝ ∗ P }}.
   Proof.
     iIntros (HE Hf Hr) "WP". iApply wp_pe_eval.
     iApply (pctx_ptrs_pe_wp _ K2 n x l r b true P with "[WP] []");
@@ -218,13 +218,13 @@ Section place_fat.
 
   (** The same below the shared reference [e] (the root one, or one loaded from its cell), with
       the obligation [pe_dok] of its dereference. *)
-  Lemma wp_shr_vb_fat {𝔅 𝔄'} E κ (K2: pctx 𝔅 𝔄') n (l: loc) (x: ~~𝔄') (e: expr) (P: iProp Σ)
+  Lemma wp_shr_vb_fat {𝔅 𝔄'} E κ (K2: pctx 𝔅 𝔄') n (l: thin_ptr) (x: ~~𝔄') (e: expr) (P: iProp Σ)
       (t b: bool) :
     ↑naN ⊆ E → pctx_fat K2 true = true →
     WP e @ E {{ w, ⌜w = MLitV (ptr_value l (syn_pmeta x))⌝ ∗
       pe_dok E (syn_kind 𝔄') (lm_strategy (syn_meta 𝔄')) l (syn_pmeta x) ∗ P }} -∗
     WP pe_eval t b (pctx_place (PShr κ K2) (PEVal e)) @ E
-      {{ w, ⌜w = pe_tres t b (pctx_loc K2 n x l) (syn_pmeta (pctx_get K2 x))⌝ ∗ P }}.
+      {{ w, ⌜w = pe_tres t b (pctx_thin_ptr K2 n x l) (syn_pmeta (pctx_get K2 x))⌝ ∗ P }}.
   Proof.
     iIntros (HE Hf) "WP".
     iApply (wp_shr_vb_fat_gen E K2 n l x (PEPtr 𝔄' (PEVal e)) P t b with "[WP]"); [done..|].
@@ -232,14 +232,14 @@ Section place_fat.
     iSplit; [iPureIntro; split; [done|apply syn_kind_pmeta]|]. by iFrame.
   Qed.
 
-  Lemma vroot_own_shr_val {𝔄} κ (lt: lty 𝔄) (x: ~~(at_locₛ 𝔄)) D tid v :
+  Lemma vroot_own_shr_val {𝔄} κ (lt: lty 𝔄) (x: ~~(at_thin_ptrₛ 𝔄)) D tid v :
     vroot_own (ShrLty lt κ) (inl (PlaceIn x)) D tid v -∗
       ⌜v = MLitV (ptr_value x.1 (syn_pmeta x.2))⌝ ∗ vroot_own (ShrLty lt κ) (inl (PlaceIn x)) D tid v.
   Proof.
     iIntros "Own". iDestruct "Own" as (d g Hle) "[Leaf %Hvin]".
     iDestruct "Leaf" as (x' Hx') "[%Hrep #Gho]". subst x'.
     destruct Hrep as (w & Hvw & Hw). have Hw0 := Hw.
-    rewrite -ty_val_eq in Hw. apply syn_val_at_loc_gen in Hw as (Hw & _ & _).
+    rewrite -ty_val_eq in Hw. apply syn_val_at_thin_ptr_gen in Hw as (Hw & _ & _).
     iSplit; [iPureIntro; by subst|]. iExists d, g. iSplit; [done|]. iSplit; [|done].
     iExists x. iSplit; [done|]. iSplit; [|done]. iPureIntro. by exists w.
   Qed.
@@ -272,7 +272,7 @@ Section place_fat.
     rewrite (pctx_fat_slft K2 true κ Hf) in Inclα.
     iDestruct (Inclα with "L E") as "#Inclα".
     set z := pctx_get K2 x.2.
-    set lh := pctx_loc K2 (lty_size lt) x.2 x.1.
+    set lh := pctx_thin_ptr K2 (lty_size lt) x.2 x.1.
     have Hpmz : syn_pmeta z = syn_pmeta x.2 by apply (pctx_fat_pmeta K2 true).
     (* The shared view of the referent, and of the hole. *)
     iDestruct "Own" as (d g Hle) "[Leaf %Hvin]".
@@ -299,7 +299,7 @@ Section place_fat.
       iDestruct (shr_view_fat K2 κ lt _ _ _ _ _ (lty_size lt) with "V") as "#Vh'"; [done|].
       iDestruct (shr_view_depth_mono _ _ _ _ _ D' (S D') with "Vh'") as "#V'"; [lia|lia|].
       iApply (shr_bor_gho_of_view with "[]"); [|by iApply (shr_view_lft_mono with "Inclα V'")].
-      iDestruct (vptr_ok_salign with "Vp") as %Ha. rewrite (vptr_ok_nodyn (pctx_loc _ _ _ _)); [|by rewrite Hk].
+      iDestruct (vptr_ok_salign with "Vp") as %Ha. rewrite (vptr_ok_nodyn (pctx_thin_ptr _ _ _ _)); [|by rewrite Hk].
       iPureIntro. by apply (pctx_fat_aligned K2 true). }
     iFrame "⧗p". iExists d, g. iSplit; [done|]. iSplit; [|done].
     iExists x. iSplit; [done|]. by iFrame "Gho".
@@ -346,7 +346,7 @@ Section place_fat.
     by iPureIntro.
   Qed.
 
-  Local Lemma type_share_vplace_shr_tail_vroot {𝔄 𝔅 𝔄'} E L p (K1: pctx (at_locₛ 𝔄') 𝔄)
+  Local Lemma type_share_vplace_shr_tail_vroot {𝔄 𝔅 𝔄'} E L p (K1: pctx (at_thin_ptrₛ 𝔄') 𝔄)
       `{!PctxNoShr K1} `{!PctxVRoot K1} κ (K2: pctx 𝔅 𝔄') (lt: lty 𝔅) α :
     let K := pctx_app K1 (PShr κ K2) in
     pctx_sfat K2 = true → syn_kind 𝔅 = MKLen →
@@ -360,7 +360,7 @@ Section place_fat.
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L #⧖ ⧗ _ _ ⧗p Own".
     have ?: Closed [] p by eapply eval_path_closed.
     set y := pctx_get K1 x₀. set z := pctx_get K2 y.2.
-    set lh := pctx_loc K2 (lty_size lt) y.2 y.1.
+    set lh := pctx_thin_ptr K2 (lty_size lt) y.2 y.1.
     rewrite (pctx_fat_slft K2 true κ Hf) in Inclα.
     iDestruct (Inclα with "L E") as "#Inclα".
     iDestruct (Alv with "LCNT L E") as "#Alv".
@@ -400,7 +400,7 @@ Section place_fat.
       iDestruct (shr_view_fat K2 κ lt _ _ _ _ _ (lty_size lt) with "V") as "#Vh'"; [done|].
       iDestruct (shr_view_depth_mono _ _ _ _ _ D' (S D') with "Vh'") as "#V'"; [lia|lia|].
       iApply (shr_bor_gho_of_view with "[]"); [|by iApply (shr_view_lft_mono with "Inclα V'")].
-      iDestruct (vptr_ok_salign with "Vp") as %Ha. rewrite (vptr_ok_nodyn (pctx_loc _ _ _ _)); [|by rewrite Hk].
+      iDestruct (vptr_ok_salign with "Vp") as %Ha. rewrite (vptr_ok_nodyn (pctx_thin_ptr _ _ _ _)); [|by rewrite Hk].
       iPureIntro. by apply (pctx_fat_aligned K2 true). }
     iExists _. iSplit; [done|]. by iApply (vplace_own_close with "⧖ ⧗p").
   Qed.
@@ -416,7 +416,7 @@ Section place_fat.
 
   (** The rule, for the root shared reference ([K1 = PHole]) or one stored at the hole of [K1]
       ([K1]'s borrows need only be alive during the instruction). *)
-  Lemma type_share_vplace_shr_tail {𝔄 𝔅 𝔄'} E L p (K1: pctx (at_locₛ 𝔄') 𝔄)
+  Lemma type_share_vplace_shr_tail {𝔄 𝔅 𝔄'} E L p (K1: pctx (at_thin_ptrₛ 𝔄') 𝔄)
       `{!PctxNoShr K1} κ (K2: pctx 𝔅 𝔄') (lt: lty 𝔅) α
       `{!PctxVRoot (pctx_app K1 (PShr κ K2))} :
     let K := pctx_app K1 (PShr κ K2) in
@@ -454,7 +454,7 @@ Section place_fat.
 
   (** Along a tail path of a slice, the hole has the alignment fact of the root. *)
   Lemma vptr_ok_rtail {𝔅 𝔄} (K: pctx 𝔅 𝔄) n x l :
-    pctx_rtail K = true → vptr_ok l x -∗ vptr_ok (pctx_loc K n x l) (pctx_get K x).
+    pctx_rtail K = true → vptr_ok l x -∗ vptr_ok (pctx_thin_ptr K n x l) (pctx_get K x).
   Proof.
     induction K as [| | | | | | |𝔅 𝔄' K IH r px|𝔅 𝔄' l' K IH px| | | | |] in x, l |- *;
       simpl; intros Hr; try done.
@@ -465,7 +465,7 @@ Section place_fat.
     - apply andb_prop in Hr as [[Hs _]%andb_prop Hr]. have ? : Sized 𝔄' by apply Is_true_true_2.
       iIntros "Vp". iApply (IH _ _ Hr). iEval (rewrite vptr_ok_slice) in "Vp".
       rewrite vptr_ok_slice. iDestruct "Vp" as %Ha. iPureIntro.
-      apply loc_aligned_shift_nat; [done|]. apply Nat.divide_mul_r.
+      apply thin_ptr_aligned_shift_nat; [done|]. apply Nat.divide_mul_r.
       rewrite /syn_bsize /syn_align. apply mty_align_divide, syn_mty_wf.
   Qed.
 
@@ -496,22 +496,22 @@ Section place_fat.
         iDestruct (big_sepL2_lookup with "Es") as "E"; [done|done|]. by iApply bytes_frz_length. }
       iPureIntro. split; [by apply Forall_lookup|done]. }
     destruct (concat_drop_uniform fbss (syn_bsize 𝔄) k Hf) as [Hd Ht].
-    iAssert ⌜loc_aligned l (syn_align 𝔄)⌝%I as %Hal.
+    iAssert ⌜thin_ptr_aligned l (syn_align 𝔄)⌝%I as %Hal.
     { iDestruct "Pad" as "[_ %Hal]". iPureIntro. move: Hal. by rewrite syn_align_array. }
-    have Hal' : loc_aligned (l +ₗ (k * syn_bsize 𝔄)%nat) (syn_align 𝔄).
-    { apply loc_aligned_shift_nat; [done|]. apply Nat.divide_mul_r.
+    have Hal' : thin_ptr_aligned (l +ₗ (k * syn_bsize 𝔄)%nat) (syn_align 𝔄).
+    { apply thin_ptr_aligned_shift_nat; [done|]. apply Nat.divide_mul_r.
       rewrite /syn_bsize /syn_align. apply mty_align_divide, syn_mty_wf. }
     rewrite -{1}(take_drop k xs) -{1}(take_drop k fbss).
     iDestruct (big_sepL2_app_inv with "Es") as "[Es1 Es2]"; [left; rewrite !length_take; lia|].
     iSplitL "Es2".
     - iExists (drop k fbss). iSplit; [by rewrite Hd|]. iSplitL; [|by iApply struct_pad_array].
       iApply (big_sepL2_mono with "Es2"). intros j x fb _ _. rewrite length_take Nat.min_l //.
-      by rewrite shift_loc_stride.
+      by rewrite shift_thin_ptr_stride.
     - iIntros "(%fbss' & %Hd' & Es2' & _)". iExists (take k fbss ++ fbss').
       iSplit; [iPureIntro; by rewrite concat_app -Ht -Hd' take_drop|]. iFrame "Pad".
       rewrite -{3}(take_drop k xs). iApply (big_sepL2_app with "Es1").
       iApply (big_sepL2_mono with "Es2'"). intros j x fb _ _. rewrite length_take Nat.min_l //.
-      by rewrite shift_loc_stride.
+      by rewrite shift_thin_ptr_stride.
   Qed.
 
   (** The frozen bytes of a slice: those of its first [k] elements, and back. *)
@@ -531,7 +531,7 @@ Section place_fat.
         iDestruct (big_sepL2_lookup with "Es") as "E"; [done|done|]. by iApply bytes_frz_length. }
       iPureIntro. split; [by apply Forall_lookup|done]. }
     destruct (concat_drop_uniform fbss (syn_bsize 𝔄) k Hf) as [Hd Ht].
-    iAssert ⌜loc_aligned l (syn_align 𝔄)⌝%I as %Hal.
+    iAssert ⌜thin_ptr_aligned l (syn_align 𝔄)⌝%I as %Hal.
     { iDestruct "Pad" as "[_ %Hal]". iPureIntro. move: Hal. by rewrite syn_align_array. }
     rewrite -{1}(take_drop k xs) -{1}(take_drop k fbss).
     iDestruct (big_sepL2_app_inv with "Es") as "[Es1 Es2]"; [left; rewrite !length_take; lia|].
@@ -582,7 +582,7 @@ Section place_fat.
   Lemma shr_view_rtail {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ (lt: lty 𝔅) y d g tid l n :
     pctx_rtail K = true → lty_vin (pctx_plug K lt) y →
     shr_view κ (lty_fold (pctx_plug K lt)) y d g tid l -∗
-    shr_view κ (lty_fold lt) (pctx_get K y) d g tid (pctx_loc K n y l).
+    shr_view κ (lty_fold lt) (pctx_get K y) d g tid (pctx_thin_ptr K n y l).
   Proof.
     induction K as [| | | | | | |𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px| | | | |] in y, l, lt |- *; simpl; try done.
     - by iIntros (_ _) "$".
@@ -600,11 +600,11 @@ Section place_fat.
   (** The address and the pointer (at [b]) of a hole on the parts of split slices below the
       place expression [r] of the root: [PESubR] and [PESubL] compute them from the metadata of
       the root, a valid length ([pm_valid]). *)
-  Lemma pe_wp_rtail {𝔅 𝔄} E (K: pctx 𝔅 𝔄) (lt: lty 𝔅) n x (l: loc) r (b: bool) (R: iProp Σ) :
+  Lemma pe_wp_rtail {𝔅 𝔄} E (K: pctx 𝔅 𝔄) (lt: lty 𝔅) n x (l: thin_ptr) r (b: bool) (R: iProp Σ) :
     pctx_rtail K = true → pctx_pclosed K →
     pe_wp (pctx_mflag K b) E r (λ l0 pm0, ⌜l0 = l ∧ pm0 = syn_pmeta x ∧ lty_vin (pctx_plug K lt) x ∧
       pm_valid (syn_pmeta x)⌝ ∗ R) -∗
-    pe_wp b E (pctx_place K r) (λ l0 pm0, ⌜l0 = pctx_loc K n x l ∧
+    pe_wp b E (pctx_place K r) (λ l0 pm0, ⌜l0 = pctx_thin_ptr K n x l ∧
       (b → pm0 = syn_pmeta (pctx_get K x))⌝ ∗ R).
   Proof.
     induction K as [| | | | | | |𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px| | | | |] in x, l, r, lt |- *; simpl; try done.
@@ -626,13 +626,13 @@ Section place_fat.
   (** The pointer ([b]) or the address of a hole on the parts of split slices below a shared
       reference, from the evaluation of the place [r] of its referent (or, for [t], the pair of
       either and its flag [aligned]). *)
-  Lemma wp_shr_vb_rtail_gen {𝔅 𝔄'} E (K2: pctx 𝔅 𝔄') (lt: lty 𝔅) n (l: loc) (x: ~~𝔄')
+  Lemma wp_shr_vb_rtail_gen {𝔅 𝔄'} E (K2: pctx 𝔅 𝔄') (lt: lty 𝔅) n (l: thin_ptr) (x: ~~𝔄')
       (r: place_expr) (P: iProp Σ) (t b: bool) :
     pctx_rtail K2 = true → pctx_pclosed K2 →
     pe_wp (pctx_mflag K2 b) E r (λ l0 pm0, ⌜l0 = l ∧ pm0 = syn_pmeta x ∧ lty_vin (pctx_plug K2 lt) x ∧
       pm_valid (syn_pmeta x)⌝ ∗ P) -∗
     WP pe_eval t b (pctx_place K2 r) @ E
-      {{ w, ⌜w = pe_tres t b (pctx_loc K2 n x l) (syn_pmeta (pctx_get K2 x))⌝ ∗ P }}.
+      {{ w, ⌜w = pe_tres t b (pctx_thin_ptr K2 n x l) (syn_pmeta (pctx_get K2 x))⌝ ∗ P }}.
   Proof.
     iIntros (Hr Hc) "H". iDestruct (pe_wp_rtail _ K2 lt n x l _ b P Hr Hc with "H") as "H".
     iApply wp_pe_eval. iApply (pe_wp_mono with "[] H"). iIntros (l1 pm1) "[%Hw $]".
@@ -640,14 +640,14 @@ Section place_fat.
   Qed.
 
   (** The same below the shared reference [e]. *)
-  Lemma wp_shr_vb_rtail {𝔅 𝔄'} E κ (K2: pctx 𝔅 𝔄') (lt: lty 𝔅) n (l: loc) (x: ~~𝔄') (e: expr)
+  Lemma wp_shr_vb_rtail {𝔅 𝔄'} E κ (K2: pctx 𝔅 𝔄') (lt: lty 𝔅) n (l: thin_ptr) (x: ~~𝔄') (e: expr)
       (P: iProp Σ) (t b: bool) :
     pctx_rtail K2 = true → pctx_pclosed K2 →
     WP e @ E {{ w, ⌜w = MLitV (ptr_value l (syn_pmeta x)) ∧ lty_vin (pctx_plug K2 lt) x ∧
       pm_valid (syn_pmeta x)⌝ ∗ pe_dok E (syn_kind 𝔄') (lm_strategy (syn_meta 𝔄')) l (syn_pmeta x) ∗
       P }} -∗
     WP pe_eval t b (pctx_place (PShr κ K2) (PEVal e)) @ E
-      {{ w, ⌜w = pe_tres t b (pctx_loc K2 n x l) (syn_pmeta (pctx_get K2 x))⌝ ∗ P }}.
+      {{ w, ⌜w = pe_tres t b (pctx_thin_ptr K2 n x l) (syn_pmeta (pctx_get K2 x))⌝ ∗ P }}.
   Proof.
     iIntros (Hr Hc) "WP".
     iAssert (pe_wp (pctx_mflag K2 b) E (PEPtr 𝔄' (PEVal e)) (λ l0 pm0, ⌜l0 = l ∧
@@ -685,7 +685,7 @@ Section place_fat.
     rewrite (pctx_rtail_slft K2 κ Hf) in Inclα.
     iDestruct (Inclα with "L E") as "#Inclα".
     set z := pctx_get K2 x.2.
-    set lh := pctx_loc K2 (lty_size lt) x.2 x.1.
+    set lh := pctx_thin_ptr K2 (lty_size lt) x.2 x.1.
     (* The shared view of the referent, and of the hole. *)
     iDestruct "Own" as (d g Hle) "[Leaf %Hvin]".
     iDestruct "Leaf" as (x' Hx') "[%Hrep #Gho]". subst x'.
@@ -760,7 +760,7 @@ Section place_fat.
     by iPureIntro.
   Qed.
 
-  Local Lemma type_share_vplace_shr_rtail_vroot {𝔄 𝔅 𝔄'} E L p (K1: pctx (at_locₛ 𝔄') 𝔄)
+  Local Lemma type_share_vplace_shr_rtail_vroot {𝔄 𝔅 𝔄'} E L p (K1: pctx (at_thin_ptrₛ 𝔄') 𝔄)
       `{!PctxNoShr K1} `{!PctxVRoot K1} κ (K2: pctx 𝔅 𝔄') (lt: lty 𝔅) α :
     let K := pctx_app K1 (PShr κ K2) in
     pctx_rtail K2 = true →
@@ -775,7 +775,7 @@ Section place_fat.
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L #⧖ ⧗ _ _ ⧗p Own".
     have ?: Closed [] p by eapply eval_path_closed.
     set y := pctx_get K1 x₀. set z := pctx_get K2 y.2.
-    set lh := pctx_loc K2 (lty_size lt) y.2 y.1.
+    set lh := pctx_thin_ptr K2 (lty_size lt) y.2 y.1.
     rewrite (pctx_rtail_slft K2 κ Hf) in Inclα.
     iDestruct (Inclα with "L E") as "#Inclα".
     iDestruct (Alv with "LCNT L E") as "#Alv".
@@ -822,7 +822,7 @@ Section place_fat.
     iExists _. iSplit; [done|]. by iApply (vplace_own_close with "⧖ ⧗p").
   Qed.
 
-  Lemma type_share_vplace_shr_rtail {𝔄 𝔅 𝔄'} E L p (K1: pctx (at_locₛ 𝔄') 𝔄)
+  Lemma type_share_vplace_shr_rtail {𝔄 𝔅 𝔄'} E L p (K1: pctx (at_thin_ptrₛ 𝔄') 𝔄)
       `{!PctxNoShr K1} κ (K2: pctx 𝔅 𝔄') (lt: lty 𝔅) α
       `{!PctxVRoot (pctx_app K1 (PShr κ K2))} :
     let K := pctx_app K1 (PShr κ K2) in
@@ -894,7 +894,7 @@ Section place_fat.
 
   Lemma pctx_sbox_split {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
     pctx_sbox K = true →
-    ∃ 𝔄' κ (K1: pctx (at_locₛ 𝔄') 𝔄) ob n (K2: pctx (boxₛ 𝔅) 𝔄'),
+    ∃ 𝔄' κ (K1: pctx (at_thin_ptrₛ 𝔄') 𝔄) ob n (K2: pctx (boxₛ 𝔅) 𝔄'),
       K = pctx_app K1 (PShr κ (pctx_app K2 (GPOwn ob n PHole))) ∧ pctx_no_shr K1.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la Lay u lb K IH la|𝔅 𝔄' bo n K IH|𝔅 𝔄l EL tyl i w K IH|
@@ -969,8 +969,8 @@ Section place_fat.
     have ? : PctxSized K2 by apply (pctx_sized_shr_of_wf PHole κ K2 ltb Hwf').
     have HNo := pctx_no_opened_shr_of_wf PHole κ K2 ltb Hwf'.
     rewrite /K pctx_lft_shr pctx_lft'_app in Alv. cbn [pctx_lft'] in Alv.
-    rewrite /K /pctx_vloc. cbn [pctx_loc pctx_get pctx_plug].
-    rewrite pctx_loc_app pctx_get_app pctx_plug_app. cbn [pctx_loc pctx_get pctx_plug].
+    rewrite /K /pctx_vloc. cbn [pctx_thin_ptr pctx_get pctx_plug].
+    rewrite pctx_thin_ptr_app pctx_get_app pctx_plug_app. cbn [pctx_thin_ptr pctx_get pctx_plug].
     iIntros "WPa #LFT #LCNT #TIME #E L #⧖ ⧗ ⧗p Own".
     iDestruct (Inclα with "L E") as "#Inclα".
     iDestruct (Alv with "LCNT L E") as "#Alv".
@@ -984,7 +984,7 @@ Section place_fat.
     iDestruct (lc_weaken (pshr_cred D + (2 * (D + 1) + 1)) with "£") as "[£a £b]";
       [have := pshr_cred_step D; lia|].
     iApply (wp_shr_box_vb _ t b (pctx_slft K2 κ) ob n (lty_fold lt) (pctx_get K2 x.2) D tid
-      (pctx_loc K2 (lty_size ltb) x.2 x.1) _ (fractional.half γh) with "Hb"); [solve_ndisj|].
+      (pctx_thin_ptr K2 (lty_size ltb) x.2 x.1) _ (fractional.half γh) with "Hb"); [solve_ndisj|].
     iApply (wp_pshr_open_root_gen _ κ K2 ltb (pctx_plug K2 ltb) x D tid v r c (fractional.half γh)
       false false with "Hs H1 £a WPa Own"); [by intros []|done|solve_ndisj|done|done|done|done|].
     iIntros (dh Hdh _) "H1 Own #V".
@@ -1066,7 +1066,7 @@ Section place_fat.
     iPureIntro. split; [done|by intros _].
   Qed.
 
-  Local Lemma type_share_vplace_shr_box_vroot {𝔄 𝔅 𝔄'} E L p (K1: pctx (at_locₛ 𝔄') 𝔄)
+  Local Lemma type_share_vplace_shr_box_vroot {𝔄 𝔅 𝔄'} E L p (K1: pctx (at_thin_ptrₛ 𝔄') 𝔄)
       `{!PctxNoShr K1} `{!PctxVRoot K1} κ (K2: pctx (boxₛ 𝔅) 𝔄') (ob: bool) n (lt: lty 𝔅) α :
     let K := pctx_app K1 (PShr κ (pctx_app K2 (GPOwn ob n PHole))) in
     lctx_lft_incl E L α (pctx_slft K2 κ) → lctx_lft_alive E L (pctx_lft K) →
@@ -1082,7 +1082,7 @@ Section place_fat.
     { rewrite HK pctx_vb_box; last first.
       { rewrite pctx_place_app. apply pctx_place_nonval. by apply pctx_vroot_nonval. }
       by rewrite pctx_vexpr_app. }
-    rewrite /K pctx_vloc_app_shr pctx_loc_app. cbn [pctx_loc].
+    rewrite /K pctx_vloc_app_shr pctx_thin_ptr_app. cbn [pctx_thin_ptr].
     rewrite ?pctx_get_app. cbn [pctx_get]. rewrite ?pctx_get_app. cbn [pctx_get].
     rewrite pctx_plug_app. cbn [pctx_plug]. rewrite pctx_plug_app. cbn [pctx_plug].
     rewrite pctx_vrfn_app_shr.
@@ -1113,7 +1113,7 @@ Section place_fat.
       [have := pshr_cred_step D; lia|].
     set y := pctx_get K1 x₀.
     iApply (wp_shr_box_vb _ t b (pctx_slft K2 κ) ob n (lty_fold lt) (pctx_get K2 y.2) D tid
-      (pctx_loc K2 (lty_size ltb) y.2 y.1) _ (fractional.half γh) with "Hb"); [solve_ndisj|].
+      (pctx_thin_ptr K2 (lty_size ltb) y.2 y.1) _ (fractional.half γh) with "Hb"); [solve_ndisj|].
     iApply (wp_pshr_open _ K1 κ K2 ltb (pctx_plug K2 ltb) x₀ ζm D tid _ p (fractional.half γh) false false
       with "LFT PROPH UNIQ Hu Hs H1 £a ⧖ [] Own"); [solve_ndisj|done|done|done|..].
     { iApply wp_wand; [by iApply wp_eval_path|]. by iIntros (?) "->". }
@@ -1135,7 +1135,7 @@ Section place_fat.
 
   (** The rule, for the root shared reference ([K1 = PHole]) or one stored at the hole of [K1]
       ([K1]'s borrows need only be alive during the instruction). *)
-  Lemma type_share_vplace_shr_box {𝔄 𝔅 𝔄'} E L p (K1: pctx (at_locₛ 𝔄') 𝔄)
+  Lemma type_share_vplace_shr_box {𝔄 𝔅 𝔄'} E L p (K1: pctx (at_thin_ptrₛ 𝔄') 𝔄)
       `{!PctxNoShr K1} κ (K2: pctx (boxₛ 𝔅) 𝔄') (ob: bool) n (lt: lty 𝔅) α
       `{!PctxVRoot (pctx_app K1 (PShr κ (pctx_app K2 (GPOwn ob n PHole))))} :
     let K := pctx_app K1 (PShr κ (pctx_app K2 (GPOwn ob n PHole))) in
@@ -1170,7 +1170,7 @@ Section place_fat.
 
   Lemma pctx_stail_split {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
     pctx_stail K = true →
-    ∃ 𝔄' κ (K1: pctx (at_locₛ 𝔄') 𝔄) (K2: pctx 𝔅 𝔄'),
+    ∃ 𝔄' κ (K1: pctx (at_thin_ptrₛ 𝔄') 𝔄) (K2: pctx 𝔅 𝔄'),
       K = pctx_app K1 (PShr κ K2) ∧ pctx_no_shr K1 ∧ (pctx_sfat K2 || pctx_rtail K2) = true.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la Lay u lb K IH la|𝔅 𝔄' bo n K IH|𝔅 𝔄l EL tyl i w K IH|
@@ -1276,7 +1276,7 @@ Section place_fat.
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
     iModIntro. iSplit; [by destruct t, b|]. iFrame "L". iSplitR.
     { iExists _. iSplit; [by rewrite eval_path_of_val|].
-      rewrite -(val_own_intro_sep _ _ _ _ _ D); [|done|by eapply syn_val_at_loc_valid].
+      rewrite -(val_own_intro_sep _ _ _ _ _ D); [|done|by eapply syn_val_at_thin_ptr_valid].
       iFrame "⧖". destruct D as [|D']; [lia|].
       iApply (shr_bor_gho_of_view with "[]"); [iEval (rewrite vptr_ok_Sized); by iPureIntro|].
       iApply (shr_view_depth_mono _ _ _ dh gh); [lia|lia|].
@@ -1527,7 +1527,7 @@ Section place_fat.
       have {}Hk : syn_kind 𝔅 = MKLen by destruct (syn_kind 𝔅).
       destruct (pctx_stail_split K (Is_true_true_1 _ Ht)) as (𝔄' & κ & K1 & K2 & -> & HN1 & Hf).
       rewrite pctx_plug_app in Hwf.
-      have ? : PctxNoShr K1 := HN1. have ? : Sized (at_locₛ 𝔄') by done.
+      have ? : PctxNoShr K1 := HN1. have ? : Sized (at_thin_ptrₛ 𝔄') by done.
       have [-> ->] := pctx_sleaf_app _ _ K1 (PShr κ K2) _ _ _ _ pctx_no_shr_holds Hl.
       rewrite (pctx_blft_app_view K1 (PShr κ K2) (pctx_slft K2 κ)) // in Incl.
       apply share_wp_skips. apply orb_true_iff in Hf as [Hf|Hf].

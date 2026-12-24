@@ -27,8 +27,8 @@ values ([◁ᵥ]):
 Section ptr.
   Context `{!typeG Σ}.
 
-  Program Definition ptr_ty : type locₛ := {|
-    pt_gho (l: ~~locₛ) _ := True%I ;
+  Program Definition ptr_ty : type thin_ptrₛ := {|
+    pt_gho (l: ~~thin_ptrₛ) _ := True%I ;
   |}%I.
   Next Obligation. move=> *. trivial. Qed.
   Next Obligation. done. Qed.
@@ -55,7 +55,7 @@ Section points_to.
 
   (** The exact bytes of a zero-sized value of alignment 1 (a permission) do not depend on the
       location. *)
-  Lemma vbytes_frz_zst_loc {𝔄} `{!Sized 𝔄} (ty: type 𝔄) l l' x fbs :
+  Lemma vbytes_frz_zst_thin_ptr {𝔄} `{!Sized 𝔄} (ty: type 𝔄) l l' x fbs :
     ty_bsize ty = 0 → ty_align ty = 1 → is_Some (ty.(ty_val) x) →
     vbytes_frz ty l x fbs ⊣⊢ vbytes_frz ty l' x fbs.
   Proof.
@@ -65,7 +65,7 @@ Section points_to.
       iDestruct "B" as "(_ & %R & %fv & _ & %HR & _)";
       destruct HR as (? & ? & Hfv'); rewrite Hfv in Hfv'; injection Hfv' as <-;
       (iSplit; [iPureIntro; rewrite ty_vmty_sized; change (mty_align (ty_mty ty)) with (ty_align ty);
-        rewrite Ha; apply loc_aligned_1|]);
+        rewrite Ha; apply thin_ptr_aligned_1|]);
       iExists R, (fv_lift v); rewrite /gfbytes /=; (iSplit; [done|]); (iSplit; [done|]);
       by rewrite fv_top_lift gcells_lift_iff.
   Qed.
@@ -124,7 +124,7 @@ Section typing.
     - iSplitR; [|iSplitL; [|done]].
       + iExists _. iSplit; [done|].
         rewrite -(val_own_intro_sep _ _ _ _ (VPtr l) d);
-          [|done|by eapply syn_val_loc_valid].
+          [|done|by eapply syn_val_thin_ptr_valid].
         by iFrame "Hd".
       + rewrite tctx_val_val. iExists d. by iFrame "Hd Hown".
     - iApply (proph_obs_impl with "Obs"). intros π' Hpost. apply Hpost.
@@ -157,7 +157,7 @@ Section typing.
     wp_rec. iModIntro.
     iExists -[(l, x)]. iSplitL.
     - iSplit; [|done]. rewrite tctx_val_val. iExists (S (S (S d''))).
-      iSplit; [iPureIntro; by eapply syn_val_at_loc_valid|].
+      iSplit; [iPureIntro; by eapply syn_val_at_thin_ptr_valid|].
       iFrame "Hd'' Vp". simpl. iSplit; [by rewrite ty_vvalid_sized|]. iSplit.
       + rewrite /shr_ty_own. iApply (vbytes_grd_later_mono with "Hpt"). lia.
       + iApply (ty_shr_depth_mono with "Hshr"); lia.
@@ -172,7 +172,7 @@ Section typing.
       (PPtrMutBorrow [ptr; perm_ref]) (λ v, +[v ◁ᵥ &uniq{κ} ty])
       (λ post '-[l; bor], λ mask π, let '(cl, ((l', _), x), ξi, d, g, idx) := bor in l = l' ∧
         ptr_valid_range l (syn_bsize 𝔄) ∧
-        ∀ bor', uniq_bor_current bor' = x → uniq_bor_loc bor' = l →
+        ∀ bor', uniq_bor_current bor' = x → uniq_bor_thin_ptr bor' = l →
         uniq_bor_future bor π = ((l, uniq_bor_fbytes bor' π), uniq_bor_future bor' π) →
         post -[bor'] mask π).
   Proof.
@@ -229,7 +229,7 @@ Section typing.
       rewrite (rfbytes_at_vbytes_frz ty _ l x2 fw' fbs2 Hx2). iDestruct "B" as "[_ B]".
       rewrite /= ?own_blk_sized ?own_al_sized !ty_vsize_sized !ty_vvalid_sized (vptr_ok_sized_eq l x2 x).
       iFrame "free gho B Vp". iPureIntro. by rewrite ty_vvalid_sized in Hfv. }
-    { iApply (uniq_body_loc with "UniqBody"). intros ??. by apply vbytes_frz_zst_loc. }
+    { iApply (uniq_body_thin_ptr with "UniqBody"). intros ??. by apply vbytes_frz_zst_thin_ptr. }
     iDestruct ("Halfback" with "H1 H2") as "X".
     iMod (fupd_mask_mono with "X") as "L". { set_solver. }
     iModIntro.

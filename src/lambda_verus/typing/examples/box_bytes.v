@@ -47,7 +47,7 @@ Section box_bytes.
         (λ post '-[b], λ mask π,
           ∀ fb, syn_vfbytes_ok (5%Z: ~~ u32ₛ) fb → ∀ d g idx,
             post (uniq_bor_set_meta (uniq_bor_set_current b
-              (bx_of (bx_loc (uniq_bor_current b)) (list_inserts 0 fb (bx_fbs (uniq_bor_current b)))
+              (bx_of (bx_thin_ptr (uniq_bor_current b)) (list_inserts 0 fb (bx_fbs (uniq_bor_current b)))
                 5%Z)) d g idx) mask π)%type.
   Proof.
     rewrite /keep. pe_simpl_subst.
@@ -96,7 +96,7 @@ Section box_bytes.
         +[vb ◁ᵥ own_ty 4 u32t]
         (subst "return" k (subst "b" vb store5))
         (λ post '-[b], λ mask π,
-          post (bx_of (bx_loc b) (default [] (syn_venc (5%Z: ~~ u32ₛ))) 5%Z) mask π).
+          post (bx_of (bx_thin_ptr b) (default [] (syn_venc (5%Z: ~~ u32ₛ))) 5%Z) mask π).
   Proof.
     rewrite /store5. pe_simpl_subst.
     tyapply typed_body_impl; last first. {

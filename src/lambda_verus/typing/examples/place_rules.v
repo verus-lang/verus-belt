@@ -48,7 +48,7 @@ Section place_rules.
   Lemma read_res_shr α β κ I p :
     let K := POwn PTR_SIZE (PResUniq α (PShr β (PHole (𝔅:=intₛ i32)))) in
     typed_instr E (L α β κ) I +[p ◁ₗ pctx_plug K (OfTy i32t)]
-      (!ᶜ{MInt i32} (pe_addr ((PEVal p) .*{uniq_borₛ (at_locₛ (intₛ i32))} .*{at_locₛ (intₛ i32)} .*{(intₛ i32)})))
+      (!ᶜ{MInt i32} (pe_addr ((PEVal p) .*{uniq_borₛ (at_thin_ptrₛ (intₛ i32))} .*{at_thin_ptrₛ (intₛ i32)} .*{(intₛ i32)})))
       (λ v, +[v ◁ᵥ i32t; p ◁ₗ pctx_plug K (OfTy i32t)])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.

@@ -59,7 +59,7 @@ For a typed move we need three things:
 
 **`lang/heap.v` instantiates it with `V = val`** (the legacy region):
 - `fancy_val := FVal val | FCell cell_id`;
-- `l ↦[^ cells]! fv` and `cloc = loc * list (list cell_id)` (one chain per word);
+- `l ↦[^ cells]! fv` and `cloc = thin_ptr * list (list cell_id)` (one chain per word);
 - `c ^↦! fv`, and the untether lemmas `mapsto_vec_untether(1|')`.
 
 The byte region (`l ↦b bs`) has **no cells**.
@@ -96,7 +96,7 @@ conceptually, but it means re-proving `cellmap.v`.
 
 ### D2. Fancy MiniRust values
 
-    FValue := FVInt Z | FVBool bool | FVPtr loc | FVTuple (list FValue)
+    FValue := FVInt Z | FVBool bool | FVPtr thin_ptr | FVTuple (list FValue)
             | FVVariant Z FValue | FVCell (g: group_id)
 
 - **Erasure.** `⌊fv⌋_ρ : Value` replaces each `FVCell g` with `ρ g`, the group's current
@@ -718,7 +718,7 @@ its leaves, instead of `pad_cell`.
   fancy (`syn_fbytes_sum`).
 - **Supporting lemmas.** `frepr_tuple_iff`, `frepr_enum_iff`, `frepr_seq_tuple(_nil)`,
   `layout_fields_shift`, `in_field_layout`, `plain_fbytes`.
-- **Pointers.** The pointer lemmas (`cbytes_at_loc`, `cbytes_at_cloc`, `cbytes_uniq_bor`) are
+- **Pointers.** The pointer lemmas (`cbytes_at_thin_ptr`, `cbytes_at_cloc`, `cbytes_uniq_bor`) are
   the reduction lemma for pointer types.
 
 ### Subtyping
@@ -731,7 +731,7 @@ by `ty_fbytes_same`; for boxes and references it holds by the reduction lemma.
 ### Sanity lemma for step 5
 
     Lemma bytes_own_pcellb {m} (ty: type (pcellbₛ m)) l (g: ~~(pcellbₛ m)) :
-      mty_wf m → bytes_own ty l g ⊣⊢ ∃ cs, loc_side l g m cs ∗ ⌜length cs = mty_size m⌝.
+      mty_wf m → bytes_own ty l g ⊣⊢ ∃ cs, thin_ptr_side l g m cs ∗ ⌜length cs = mty_size m⌝.
 
 For any type of syntactic type `pcellbₛ m`, the byte ownership of the group `g` at `l` is
 exactly the location side of `g` (`frepr_cell_inv`). The length is the one that
@@ -805,7 +805,7 @@ unchanged.
 
 - **`pcellb_ty m`**: value the group `g`; trivial ownership; zero legacy size. Its
   location side is owned by the parent, as its fancy bytes:
-  `bytes_own_pcellb_ty : mty_wf m → bytes_own (pcellb_ty m) l g ⊣⊢ ∃ cs, loc_side l g m cs ∗ ⌜length cs = mty_size m⌝`.
+  `bytes_own_pcellb_ty : mty_wf m → bytes_own (pcellb_ty m) l g ⊣⊢ ∃ cs, thin_ptr_side l g m cs ∗ ⌜length cs = mty_size m⌝`.
   A cell has no MiniRust value, so it lives only in memory (boxes, references, fields).
 - **`bcell_points_to_ty ty`**: a ghost value `(g, x)` (its MiniRust value is `VTuple []`),
   owning `bcell_own ty g x := ∃ fv cs, ⌜ty_fval x = Some fv⌝ ∗ greg g (ty_mty ty) cs ∗ gdyn g fv`
@@ -842,12 +842,12 @@ result of `borrow`/`borrow_mut`. A borrow of the contents is a borrow **of the p
 pinned to the location of the cell:
 
     pinned_ty ty Φ          (* ownership, persistent and sharing predicates ∗ Φ x g *)
-    bcell_loc κ m l g n := ∃ cs, greg g m cs ∗ (@[κ] &&{↑NllftG; n+1}&&> loc_side l g m cs)
-    bcell_shr_ty κ ty  := pinned_ty (&shrb{κ} (bcell_points_to_ty ty)) (λ x n, bcell_loc κ _ x.1.1 x.2.1 n)
-    bcell_uniq_ty κ ty := pinned_ty (&uniqb{κ} (bcell_points_to_ty ty)) (bcell_uniq_loc κ _)
+    bcell_thin_ptr κ m l g n := ∃ cs, greg g m cs ∗ (@[κ] &&{↑NllftG; n+1}&&> thin_ptr_side l g m cs)
+    bcell_shr_ty κ ty  := pinned_ty (&shrb{κ} (bcell_points_to_ty ty)) (λ x n, bcell_thin_ptr κ _ x.1.1 x.2.1 n)
+    bcell_uniq_ty κ ty := pinned_ty (&uniqb{κ} (bcell_points_to_ty ty)) (bcell_uniq_thin_ptr κ _)
 
 The pointer of the reference is the location of the cell (the permission is zero-sized, so
-its bytes are at any location, `bytes_own_zst_loc`). The values are those of the borrows of
+its bytes are at any location, `bytes_own_zst_thin_ptr`). The values are those of the borrows of
 the permission, `(l, (g, x))` and `(l, (g, x), ξ, d, g', idx)`: the prophecy of a
 `bcell_uniq_ty` is that of the borrowed permission (resolution: `bcell_uniq_resolve`).
 
@@ -861,14 +861,14 @@ the permission, `(l, (g, x))` and `(l, (g, x), ξ, d, g', idx)`: the prophecy of
   the cell (`wp_pcell_store_na_guarded`, i.e. the sub-position machinery at offset 0); the
   borrow stays, with the new contents.
 
-**Combining guards.** A guarded access needs one guard of `loc_side ∗ gdyn`, but the two
+**Combining guards.** A guarded access needs one guard of `thin_ptr_side ∗ gdyn`, but the two
 shared references give two guards (by `@[κ]`). Two guards by the same token give a guard of
 the conjunction (`guards_and_point`, the target must be a point prop); the conjunction of
-`loc_side` (edges of the byte region) and `gdyn` is their separating conjunction because
+`thin_ptr_side` (edges of the byte region) and `gdyn` is their separating conjunction because
 they live in different ghost cells. For this, `heapGS` has a new field
 `heap_bytes_gdyn_ne : heap_bytes_name ≠ heap_gdyn_name` (allocated fresh in `adequacy.v`),
 and `lang/heap_cells.v` has `own_and_ne` (`own γ1 a ∧ own γ2 b ⊢ own γ1 a ∗ own γ2 b` for
-`γ1 ≠ γ2`, proved in the model), `loc_side_and_gdyn` and the point-prop lemmas.
+`γ1 ≠ γ2`, proved in the model), `thin_ptr_side_and_gdyn` and the point-prop lemmas.
 
 ### Example (`typing/examples/pcell_example_bytes.v`)
 
@@ -898,7 +898,7 @@ update_with_shr_non_det.
 - `typing/type.v`: `NoCellL` (lists) with instances for `[]`, `::`, and `NoCell` instances for
   `Π!` and `Σ!` (the §14 left-over).
 - `typing/own_bytes.v`: zero-sized bytes (`bytes_own_zst_emp`, `bytes_own_zst_true`,
-  `bytes_own_zst_loc`); `typing/shr_bytes.v`: `shr_bytes_own_zst`;
+  `bytes_own_zst_thin_ptr`); `typing/shr_bytes.v`: `shr_bytes_own_zst`;
   `typing/value_ctx.v`: `copy_val_tctx_incl`.
 
 ### Limits
@@ -1117,8 +1117,8 @@ the layout of the type), or no heap-level D3 at all (see route V below).
 
 An access through a fragment of `γ` needs `γ` to be the current tethering (otherwise the
 bytes may have been re-encoded by a move: padding becomes `Uninit`, §19). The borrow only
-has `@[κ] &&> bytes_own (pcell_ty m) l g`, i.e. a guard of `∃ cs, loc_side l g m cs`
-(`bytes_own_pcell_ty`). If `loc_side` recorded `γ`, it would be existential in the guard's
+has `@[κ] &&> bytes_own (pcell_ty m) l g`, i.e. a guard of `∃ cs, thin_ptr_side l g m cs`
+(`bytes_own_pcell_ty`). If `thin_ptr_side` recorded `γ`, it would be existential in the guard's
 target, and a guard of an existential does not pin the witness across openings. A
 byte-context check "no retether since the claim" would need the byte context to own a token
 guarding `@[κ]` for the whole of `κ` (the bank of cell writes, `cwentry`, does this only for
@@ -1133,7 +1133,7 @@ upward closed (cf. `decode_value_mono`). This removes tethering ids altogether.
 
 A leaf of the contents at address `a` (byte `i` of `g`, nested in a root `g0` whose location
 side is at `l0`) may only be accessed while `a`'s row goes through the byte-cell of `g`,
-i.e. with a guard of `loc_side l0 g0 …` at a live lifetime. `bytes_own`/`cbytes` (the leaves
+i.e. with a guard of `thin_ptr_side l0 g0 …` at a live lifetime. `bytes_own`/`cbytes` (the leaves
 of the place machinery and the bodies of `&shr`/`&uniq`) have no lifetime. Putting the guard
 into the leaves breaks reborrows: the final contents of a reborrow at `κ'` (with `κ'`-guards)
 go back into the body of the original borrow at `κ`. The pin has to be a *parameter of the

@@ -58,7 +58,7 @@ The largest in the place-typing files:
 | `uniq_body_acc_static_tid` | uniq_util.v:2301 | 26 |
 | `uniq_body_mono_upd` | uniq_util.v:1886 | 25 |
 | `pctx_rfn_den` | lpath.v:3302 | 25 |
-| `pctx_own_set`, `pctx_loc_set`, `pctx_in_set`, `pctx_own_blk_cons(_below)` | lpath.v:2468-2538, 1579 | 90 |
+| `pctx_own_set`, `pctx_thin_ptr_set`, `pctx_in_set`, `pctx_own_blk_cons(_below)` | lpath.v:2468-2538, 1579 | 90 |
 | `frepr_seq_tuple(_cons)` | bytes_layout.v:612-660 | 39 |
 | `uniq_body_acc_drop` | uniq_util.v:1819 | 21 |
 | `resolve_tctx_cons_val` | value_ctx.v:595 | 20 |

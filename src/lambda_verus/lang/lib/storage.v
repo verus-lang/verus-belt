@@ -24,7 +24,7 @@ Section storage.
   Lemma wp_storage_live E (n a : nat) :
     (0 < n)%nat → int_in_range isize n → is_pow2 a →
     {{{ True }}} storage_live n a @ E
-    {{{ l, RET #l; ⌜loc_aligned l a⌝ ∗ ⌜ptr_valid_range l n⌝ ∗ †l…n ∗ alloc_align l a ∗
+    {{{ l, RET #l; ⌜thin_ptr_aligned l a⌝ ∗ ⌜ptr_valid_range l n⌝ ∗ †l…n ∗ alloc_align l a ∗
         l ↦b replicate n Uninit }}}.
   Proof.
     iIntros (? Hn Ha Φ) "_ HΦ". have ? := is_pow2_pos a Ha.

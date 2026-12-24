@@ -13,7 +13,7 @@ Implicit Type 𝔄 𝔅: syn_type.
 function allocation ([FnAlloc], notation [&ᶠ]) of the function heap, whose closure has the
 function type [fty]. Its value is [(l, fx)]: the location [l] of the allocation and the value
 [fx] of the function (its closure [fx.1] and its function value [fx.2]). It is a plain,
-[Copy] value type ([at_locₛ (exec_funₛ ℭ)]: the MiniRust value [VPtr l], with the null niche),
+[Copy] value type ([at_thin_ptrₛ (exec_funₛ ℭ)]: the MiniRust value [VPtr l], with the null niche),
 whose ownership is the persistent points-to [l ↦ᶠ fx.1] of the function heap and the
 (persistent) ownership of the function.
 - [type_fn_alloc_instr]: [&ᶠ p] turns a function [p ◁ᶠ fn ..] into a new function pointer;
@@ -28,8 +28,8 @@ whose ownership is the persistent points-to [l ↦ᶠ fx.1] of the function heap
 Section fn_ptr.
   Context `{!typeG Σ}.
 
-  Program Definition fn_ptr_ty {ℭ} (fty: type (exec_funₛ ℭ)) : type (at_locₛ (exec_funₛ ℭ)) :=
-    {| pt_gho (x: ~~ (at_locₛ (exec_funₛ ℭ))) tid :=
+  Program Definition fn_ptr_ty {ℭ} (fty: type (exec_funₛ ℭ)) : type (at_thin_ptrₛ (exec_funₛ ℭ)) :=
+    {| pt_gho (x: ~~ (at_thin_ptrₛ (exec_funₛ ℭ))) tid :=
          (x.1 ↦ᶠ x.2.1 ∗ □ fun_own fty x.2 tid x.2.1)%I ;
     |}%I.
   Next Obligation. done. Qed.
@@ -68,11 +68,11 @@ Section fn_ptr.
   (** The MiniRust value of a function pointer: its location. *)
   Lemma fn_ptr_ty_val {ℭ} (fty: type (exec_funₛ ℭ)) x :
     ptr_valid x.1 → (fn_ptr_ty fty).(ty_val) x = Some (VPtr x.1).
-  Proof. intros. rewrite -ty_val_eq. by apply syn_val_at_loc. Qed.
+  Proof. intros. rewrite -ty_val_eq. by apply syn_val_at_thin_ptr. Qed.
 
   Lemma fn_ptr_ty_val_inv {ℭ} (fty: type (exec_funₛ ℭ)) x w :
     (fn_ptr_ty fty).(ty_val) x = Some w → w = VPtr x.1 ∧ ptr_valid x.1.
-  Proof. rewrite -ty_val_eq. intros Hw. by apply syn_val_at_loc in Hw. Qed.
+  Proof. rewrite -ty_val_eq. intros Hw. by apply syn_val_at_thin_ptr in Hw. Qed.
 End fn_ptr.
 
 Global Hint Resolve fn_ptr_resolve : lrust_typing.
@@ -159,7 +159,7 @@ Section typing.
     wp_bind p2. iApply (wp_val with "p2"). iIntros (w2 d2 _ Hw2) "_ [Hf2 _]".
     have [-> _] := fn_ptr_ty_val_inv _ _ _ Hw2.
     iMod persistent_time_receipt_0 as "⧖".
-    iApply (wp_fn_eq_loc with "Hf1 Hf2"). iIntros "!>".
+    iApply (wp_fn_eq_thin_ptr with "Hf1 Hf2"). iIntros "!>".
     iExists -[bool_decide (x1.1 = x2.1)]. iFrame "Obs". iSplit; [|done].
     rewrite tctx_val_val. iExists 0%nat. iFrame "⧖". iPureIntro. apply bool_ty_val.
   Qed.
@@ -215,14 +215,14 @@ End typing.
 
 A function pointer of [fty] is a function pointer of [fty'] if [fty] is a subtype of [fty'] by
 a map [f] that keeps the closure ([(f ~~$ₛ x).1 = x.1]): the function heap stores the closure,
-which stays, and the function value is mapped by [f] ([at_loc_mapₛ f]). For example, with
+which stays, and the function value is mapped by [f] ([at_thin_ptr_mapₛ f]). For example, with
 [fn_subtype_E] (a weaker callee context, at the same specification), [drop_fn_ptr_live] in
 [typing/drop_box.v]. *)
 Section fn_ptr_subtype.
   Context `{!typeG Σ}.
 
   Local Lemma fn_ptr_subtype_gen {ℭ ℭ'} (fty: type (exec_funₛ ℭ)) (fty': type (exec_funₛ ℭ'))
-      (f: exec_funₛ ℭ →ₛ exec_funₛ ℭ') (g: at_locₛ (exec_funₛ ℭ) →ₛ at_locₛ (exec_funₛ ℭ'))
+      (f: exec_funₛ ℭ →ₛ exec_funₛ ℭ') (g: at_thin_ptrₛ (exec_funₛ ℭ) →ₛ at_thin_ptrₛ (exec_funₛ ℭ'))
       E L :
     (∀x, g ~~$ₛ x = (x.1, f ~~$ₛ x.2)) → (∀x, (f ~~$ₛ x).1 = x.1) →
     subtype E L fty fty' f → subtype E L (fn_ptr_ty fty) (fn_ptr_ty fty') g.
@@ -241,14 +241,14 @@ Section fn_ptr_subtype.
   Lemma fn_ptr_subtype {ℭ ℭ'} (fty: type (exec_funₛ ℭ)) (fty': type (exec_funₛ ℭ'))
       (f: exec_funₛ ℭ →ₛ exec_funₛ ℭ') E L :
     (∀x, (f ~~$ₛ x).1 = x.1) →
-    subtype E L fty fty' f → subtype E L (fn_ptr_ty fty) (fn_ptr_ty fty') (at_loc_mapₛ f).
+    subtype E L fty fty' f → subtype E L (fn_ptr_ty fty) (fn_ptr_ty fty') (at_thin_ptr_mapₛ f).
   Proof. apply fn_ptr_subtype_gen. by intros [??]. Qed.
 
   Lemma fn_ptr_eqtype {ℭ ℭ'} (fty: type (exec_funₛ ℭ)) (fty': type (exec_funₛ ℭ'))
       (f: exec_funₛ ℭ →ₛ exec_funₛ ℭ') (g: exec_funₛ ℭ' →ₛ exec_funₛ ℭ) E L :
     (∀x, (f ~~$ₛ x).1 = x.1) → (∀x, (g ~~$ₛ x).1 = x.1) →
     eqtype E L fty fty' f g →
-    eqtype E L (fn_ptr_ty fty) (fn_ptr_ty fty') (at_loc_mapₛ f) (at_loc_mapₛ g).
+    eqtype E L (fn_ptr_ty fty) (fn_ptr_ty fty') (at_thin_ptr_mapₛ f) (at_thin_ptr_mapₛ g).
   Proof. move=> ?? [??]. split; by apply fn_ptr_subtype. Qed.
 
   Lemma fn_ptr_subtype_id {ℭ} (fty fty': type (exec_funₛ ℭ)) E L :
@@ -264,7 +264,7 @@ Section fn_ptr_subtype.
       (f: exec_funₛ ℭ →ₛ exec_funₛ ℭ') (T: tctx 𝔄l) p E L :
     (∀x, (f ~~$ₛ x).1 = x.1) → subtype E L fty fty' f →
     tctx_incl E L (p ◁ᵥ fn_ptr_ty fty +:: T) (p ◁ᵥ fn_ptr_ty fty' +:: T)
-      (λ post '(a -:: al), post (at_loc_mapₛ f ~~$ₛ a -:: al)).
+      (λ post '(a -:: al), post (at_thin_ptr_mapₛ f ~~$ₛ a -:: al)).
   Proof.
     move=> ??. apply tctx_subtype_val; [by apply fn_ptr_subtype|by rewrite -!ty_mty_eq|].
     intros _ [??]. by rewrite -!ty_fval_eq.

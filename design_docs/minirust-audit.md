@@ -19,7 +19,7 @@ Status: audit; the fixes are queued (user, 2026-12-16): B1–B5; GetDiscr in-bou
 | # | Item | VerusBelt | MiniRust | Class | Sev. | Note |
 |---|---|---|---|---|---|---|
 | 1 | Safe-pointer validity (`check_ptr` for `Ref`/`Box`) on loads, transmutes, `AddrOf`, `Deref`, `Validate` | `decode_ptr` `lang/minirust.v:1395`, `val_wf` `:1295`; `LoadNa2S` `lang/lang.v:562` (decode only); `pe_load` `typing/place_expr.v:91` | `lang/representation.md:505-537`, `:609-619`, `:790-803`; `lang/step/expressions.md:163-178`, `:246-264` | **B** | high | VB checks only non-null. "The typing establishes it" (`design_docs/vtables.md:894-895`) does not hold for references with an ended lifetime. |
-| 2 | `Deallocate` alignment | `FreeS` `lang/lang.v:522` checks only `loc_aligned l a` | `mem/basic.md:171-173` (`align != allocation.align` is UB) | **B** | medium | Concrete typed counterexample: `↯{4} 3` with `type_delete_own_uninit_instr`. |
+| 2 | `Deallocate` alignment | `FreeS` `lang/lang.v:522` checks only `thin_ptr_aligned l a` | `mem/basic.md:171-173` (`align != allocation.align` is UB) | **B** | medium | Concrete typed counterexample: `↯{4} 3` with `type_delete_own_uninit_instr`. |
 | 3 | `Allocate` size limit (`valid_size`, `≤ isize::MAX`) | `AllocS` `lang/lang.v:505`, `alloc_ok` `:365`: no bound; `type_new_bytes_instr` `typing/subtype.v:44`: any `n > 0` | `mem/basic.md:100-103`; `prelude/target.md` (`valid_size`) | **B** | low–med | A verified `Alloc #n #a` with `n > isize::MAX` is UB in MiniRust. |
 | 4 | Results on out-of-range addresses (no wrapping) | `BinOpOffset` `lang/lang.v:423`; `val_cmp` `lang/minirust_ops.v:185`; `ExposeOp` in `un_op_eval` `:345` | `mem/pointer.md:55-59`; `lang/step/operators.md:342-352`; `lang/step/intrinsics.md:52-53` | **B** | low | `OffsetOp` is documented, but comparisons and `Expose` then give results that differ from MiniRust's. |
 | 5 | Place alignment (`Place.aligned`, decided at `Deref`) | Each access checks `mty_align` of the accessed type (`LoadNa1S` `lang/lang.v:555`, etc.); `pe_addr` `typing/place_expr.v:107` | `lang/values.md:35-38`; `lang/step/expressions.md:139-145`, `:257-262`; `statements.md:23-30` | **B**/D-new | low | VB allows a field access through a root pointer that is misaligned for the root type. VB is stricter for packed types. |
@@ -34,13 +34,13 @@ Status: audit; the fixes are queued (user, 2026-12-16): B1–B5; GetDiscr in-bou
 | 14 | Zero-sized allocations | `0 < n` in `AllocS`/`FreeS` | allowed (`intrinsics.md:221`, StorageLive of ZST locals) | D-doc | — | `minirust-ops.md` (Allocate row). |
 | 15 | OOM | `AllocOomS` loops | "no behaviour" (`mem/basic.md:104-107`) | D-doc | — | |
 | 16 | Deallocation kind (`Stack/Heap/…`) | no kinds | `mem/basic.md:165-167` | M | — | Moot today: VB has no stack allocations, and function and vtable blocks have no bytes. |
-| 17 | `check_ptr` / dereferenceable (non-zero size), dead allocation, out of bounds, no provenance | `mem_range`, `loc_alive`; `no_prov` never allocated | `mem/basic.md:197-225` | S | — | Per-block allocations are contiguous (`init_mem`). |
+| 17 | `check_ptr` / dereferenceable (non-zero size), dead allocation, out of bounds, no provenance | `mem_range`, `thin_ptr_alive`; `no_provenance` never allocated | `mem/basic.md:197-225` | S | — | Per-block allocations are contiguous (`init_mem`). |
 | 18 | Zero-sized accesses (any pointer, but aligned) | `mem_range _ _ _ [] = True`; alignment still checked | `mem/basic.md:198-203`, `:234`, `:260` | S | — | |
 | 19 | Typed load/store, alignment | `LoadNa2S`, `StoreNa2S` (`val_wf` premise) | `representation.md:600-620`; `mem/basic.md:227-274` | S (except #1, #5) | — | |
 | 20 | `AbstractByte`, provenance fragments | `minirust.v:234-238` | `mem/interface.md:23-33` | S | — | `Init b p` needs `0 ≤ b < 256` at decode (`byte_of`). |
 | 21 | Integer encode/decode, little-endian | `encode_int`/`decode_int` `minirust.v:1343-1355` | `representation.md:75-87` | S | — | Endianness is fixed (doc header). |
 | 22 | Bool encode/decode | `minirust.v:1358-1365` | `representation.md:54-65` | S | — | Provenance ignored. |
-| 23 | Thin pointer decode/encode, provenance | `ptr_prov`, `decode_ptr`, `encode_ptr` `minirust.v:1369-1401` | `representation.md:112-142` | S except null | — | Null is rejected for all pointers: D-doc ("`0 as *const T` is UB", `minirust-ops.md`). |
+| 23 | Thin pointer decode/encode, provenance | `ptr_provenance`, `decode_ptr`, `encode_ptr` `minirust.v:1369-1401` | `representation.md:112-142` | S except null | — | Null is rejected for all pointers: D-doc ("`0 as *const T` is UB", `minirust-ops.md`). |
 | 24 | Wide pointers (`as_wide_pair`) | `VTuple [VPtr l; meta]` at `MTuple [(0,MPtr);(PTR_SIZE, MInt usize / MPtr)]` | `representation.md:157-238` | S / D-doc | — | Vtable not checked at decode (`vtables.md` §12). Null thin part is UB (D-doc). |
 | 25 | Tuples (padding) | `encode_value`/`decode_value` MTuple `minirust.v:1426-1449` | `representation.md:249-276` | S | — | |
 | 26 | Arrays | `array_mty`, `array_layout` `minirust.v:2547-2550` | `representation.md:287-310`; `types.md:208-211` | S | — | Same stride, size and alignment. |
@@ -135,7 +135,7 @@ to MiniRust would not follow: VB verifies a program that MiniRust says is UB. Al
 Allocations record their alignment (`:33-34`).
 
 **VerusBelt.** Allocations do not record their alignment. `FreeS` (`lang/lang.v:522-528`) only
-requires `loc_aligned l a`. The comment there documents this choice, but not that it differs from
+requires `thin_ptr_aligned l a`. The comment there documents this choice, but not that it differs from
 MiniRust.
 
 **Concrete typed counterexample.**
@@ -206,7 +206,7 @@ pointee) (`lang/step/expressions.md:257-262`). `Field`/`Index`/`Downcast` keep t
 the place, or of any projection of it, is UB if `!aligned`, and the access itself is done at
 `Align::ONE` (`expressions.md:139-145`, `statements.md:23-30`).
 
-**VerusBelt.** Each `Load`/`Store`/`MemCopy` checks `loc_aligned l (mty_align m)` of the accessed
+**VerusBelt.** Each `Load`/`Store`/`MemCopy` checks `thin_ptr_aligned l (mty_align m)` of the accessed
 `mty` only (`lang/lang.v:551-612`). `pe_addr` (`typing/place_expr.v:107`) has no flag. So
 `(*p).f` with `p : *const (u8, u32)` at an odd address, reading the `u8`, is defined in VB and UB in
 MiniRust. Conversely, a packed root allows misaligned field reads in MiniRust that are stuck in VB

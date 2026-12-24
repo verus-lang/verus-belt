@@ -21,13 +21,13 @@ We don't model Tree Borrows.
 
 ## Values, bytes and MiniRust types
 
-@print loc -- a location is a block and an address
+@print thin_ptr -- a location is a block and an address
 @minirust mem/pointer.md:31-34
-@print no_prov -- the reserved block of the pointers without provenance (`addr_ptr a := (no_prov, a)`), never allocated
+@print no_provenance -- the reserved block of the pointers without provenance (`addr_ptr a := (no_provenance, a)`), never allocated
 @minirust mem/pointer.md:33
-@print prov_of -- the provenance of a pointer: none in `no_prov`
+@print provenance_of -- the provenance of a pointer: none in `no_provenance`
 @minirust mem/pointer.md:33
-@print prov_frag -- a provenance fragment: the block of a pointer and the position of the byte in it
+@print provenance_frag -- a provenance fragment: the block of a pointer and the position of the byte in it
 @minirust mem/interface.md:23
 @print AbstractByte -- a byte in memory: uninitialized, or initialized with an optional provenance fragment
 @minirust mem/interface.md:28
@@ -55,7 +55,7 @@ We don't model Tree Borrows.
 @minirust lang/well-formed.md:139
 @print val_wf -- a value fits an `mty`
 @minirust lang/representation.md:541
-@check loc_aligned -- the address of `l` is a multiple of `a` (MiniRust has no separate predicate: the linked alignment check is part of `load`)
+@check thin_ptr_aligned -- the address of `l` is a multiple of `a` (MiniRust has no separate predicate: the linked alignment check is part of `load`)
 @minirust mem/basic.md:260-262
 
 ## Encoding and decoding
@@ -80,9 +80,9 @@ We don't model Tree Borrows.
 @minirust lang/representation.md:137-140
 @print encode_ptr -- the bytes of a pointer: its address, each byte with its provenance fragment
 @minirust lang/representation.md:135
-@print ptr_prov -- the provenance of the bytes of a pointer: `b` if byte `i` has the fragment `(b, i)` for every `i`, else none
+@print ptr_provenance -- the provenance of the bytes of a pointer: `b` if byte `i` has the fragment `(b, i)` for every `i`, else none
 @minirust lang/representation.md:117-131
-@print decode_ptr -- a pointer from its bytes: a non-null address and `ptr_prov` (no provenance for mixed provenances, as MiniRust)
+@print decode_ptr -- a pointer from its bytes: a non-null address and `ptr_provenance` (no provenance for mixed provenances, as MiniRust)
 @minirust lang/representation.md:112
 
 ## Layouts
@@ -244,7 +244,7 @@ Helpers used directly by `head_step`:
 @minirust lang/step/operators.md:322
 @print bin_op_ord
 @minirust lang/syntax.md:219
-@print loc_alive
+@print thin_ptr_alive
 @print signed_deref -- MiniRust's `signed_dereferenceable`: the range is in the live allocation
 @minirust mem/interface.md:116
 @print ptr_distance -- the distance of `PtrOffsetFrom`
@@ -274,11 +274,11 @@ Helpers used directly by `head_step`:
 @minirust mem/basic.md:121
 @print fn_addrs_free -- no function allocation has an address in `[a, a + n)`
 @minirust mem/basic.md:71
-@print alloc_ok -- a possible result of an allocation: an empty block other than `no_prov` and not a function block, aligned, at a valid range free of bytes and of function addresses
+@print alloc_ok -- a possible result of an allocation: an empty block other than `no_provenance` and not a function block, aligned, at a valid range free of bytes and of function addresses
 @minirust mem/basic.md:113-124
 @print fn_addr_ok -- an address for a function allocation: valid, not that of an allocated byte nor of another function (MiniRust's `overlaps` for zero-sized allocations)
 @minirust mem/basic.md:113-124
-@print block_unused -- a block used by neither heap (and not `no_prov`)
+@print block_unused -- a block used by neither heap (and not `no_provenance`)
 @print vt_lookup -- the vtable at a pointer (its block and its address)
 @print bin_op_eval
 @minirust lang/step/operators.md:173
@@ -390,7 +390,7 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print big_sepL -- the separating conjunction over a list
 @print byte_of -- The integer of a byte, ignoring its provenance
 @minirust mem/interface.md:36
-@print byte_prov -- The provenance fragment of a byte
+@print byte_provenance -- The provenance fragment of a byte
 @minirust mem/interface.md:43
 @print c_align -- the `repr(C)` alignment: the least common multiple of the field alignments
 @print c_end -- the `repr(C)` size of the fields from offset `o` (before the final rounding)
@@ -699,7 +699,7 @@ specification; the wrapping operations give `int_wrap`.
 @check type_wptr_eq_instr -- the equality of wide raw pointers: the same address and length; also `type_wptr_ne_instr`
 @check type_ptr_offset_instr -- `p +ₗ z` on a raw pointer: the result must be a valid pointer
 @check type_ptr_offset_from_instr -- `PtrOffsetFrom` without `inbounds`: the distance wrapped into `isize`
-@check loc_in_range -- a location in the range of the bytes at `l0` (or just past it)
+@check thin_ptr_in_range -- a location in the range of the bytes at `l0` (or just past it)
 @check type_offset_inb_own_instr -- `PtrOffset { inbounds: true }` on a box (kept): an offset in `[0, size]`
 @check type_offset_inb_perm_instr -- `PtrOffset { inbounds: true }` on a raw pointer with a permission: the pointer and the result in the range of its bytes
 @check type_offset_from_inb_perm_instr -- `PtrOffsetFrom { inbounds: true }` of raw pointers into the bytes of a permission; also `type_offset_from_inb_own_instr` (a box)
@@ -717,7 +717,7 @@ specification; the wrapping operations give `int_wrap`.
 @check type_transmute_int_instr -- transmutes between integer types of the same size; also `type_transmute_bool_int_instr`, `type_transmute_int_bool_instr` (precondition `0` or `1`)
 @check type_transmute_ptr_int_instr -- a pointer to an integer of pointer size: its address, wrapped
 @check type_transmute_int_ptr_instr -- an integer of pointer size to a pointer without provenance at its wrapped address (non-null)
-@check type_ptr_without_prov_instr -- MiniRust's `PointerWithoutProvenance(addr)`: the literal `addr_ptr a`
+@check type_ptr_without_provenance_instr -- MiniRust's `PointerWithoutProvenance(addr)`: the literal `addr_ptr a`
 @check type_assume_instr -- `Assume`: the condition must hold
 @check type_abort -- `Abort`: any specification
 
@@ -920,13 +920,13 @@ folded back for the lender at the root of its referent (`lty_uok`, at `URoot`/`U
 
 ## Function pointers
 
-@check fn_ptr_ty -- `fn_ptr_ty fty`: a pointer to a function allocation whose closure has the function type `fty` (`at_locₛ (exec_funₛ ℭ)`: the location, the closure and the function value); owns `l ↦ᶠ fx.1` and the function
+@check fn_ptr_ty -- `fn_ptr_ty fty`: a pointer to a function allocation whose closure has the function type `fty` (`at_thin_ptrₛ (exec_funₛ ℭ)`: the location, the closure and the function value); owns `l ↦ᶠ fx.1` and the function
 @check type_fn_alloc_instr -- `&ᶠ p`: a function `p ◁ᶠ fn ..` becomes a new function pointer (at a demonic location); the function stays
 @check type_fn_load_instr -- `f :=ᶠ *p`: from `p ◁ᵥ fn_ptr_ty fty` to `f ◁ᶠ fty` (the pointer stays)
 @check type_letcall_ptr -- a call through a function pointer (`letcallptr:`), with the specification of the pointee at its function value
 @check type_fn_ptr_eq_instr -- two function pointers are equal iff they are the same allocation
 @check tctx_fn_ptr_to_ptr -- a function pointer is a raw pointer `ptr_ty` (for comparisons of addresses and transmutes)
-@check fn_ptr_subtype -- covariance: a subtyping of function types by a map that keeps the closure is a subtyping of function pointers (`at_loc_mapₛ f`)
+@check fn_ptr_subtype -- covariance: a subtyping of function types by a map that keeps the closure is a subtyping of function pointers (`at_thin_ptr_mapₛ f`)
 @check fn_ptr_eqtype -- the same for type equality
 @check fn_ptr_subtype_id -- covariance at `idₛ` (e.g. with `fn_subtype_E`)
 @check fn_ptr_eqtype_id -- the same for type equality at `idₛ`
@@ -1301,7 +1301,7 @@ Definitions that the statements above refer to, in full (the interface closure,
 
 @print Isoₛ -- an isomorphism of syntactic types (preserving byte representations)
 @print idₛ -- the identity map of a syntactic type
-@print at_loc_mapₛ -- the map of a located value (shared references), from a map of its pointee
+@print at_thin_ptr_mapₛ -- the map of a located value (shared references), from a map of its pointee
 @print struct_mapₛ -- the field-wise map of structs
 @print enum_mapₛ -- the variant-wise map of enums
 @print slice_mapₛ -- the element-wise map of slices
@@ -1328,7 +1328,7 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print int.int -- the integer type `isize`
 @print ghost_type -- ghost types: ownership without bytes
 @print pcell_pair_ty -- the pair of a `PCell` and its permission
-@print uniq_bor_loc -- the location of the referent of a unique borrow
+@print uniq_bor_thin_ptr -- the location of the referent of a unique borrow
 @print uniq_bor_current -- the current value of the referent of a unique borrow
 @print uniq_bor_future -- the prophesied final value of the referent of a unique borrow
 @print uniq_bor_ξi -- the prophecy variable of a unique borrow
@@ -1480,7 +1480,7 @@ Definitions of the side conditions of the place rules below.
 @print syn_pointee -- the pointee information of a safe pointer: the layout strategy of the pointee's metadata (`lm_pointee_ls`), its inhabitedness and whether it is `Freeze`
 @print syn_inhabited -- structural inhabitedness: a struct (or tuple, array) is inhabited if all its fields are, an enum if one of its variants is, every other syntactic type is
 @print syn_freeze -- structural `Freeze`: false for a cell and a trait object, a struct, enum, union or slice is `Freeze` if all its fields (elements) are, every other syntactic type (pointers and boxes whatever their pointee) is
-@print at_loc_pt -- the pointer type of an `at_locₛ` value: a function pointer, a raw pointer for a join handle, a stand-alone vtable pointer, otherwise a shared reference
+@print at_thin_ptr_pt -- the pointer type of an `at_thin_ptrₛ` value: a function pointer, a raw pointer for a join handle, a stand-alone vtable pointer, otherwise a shared reference
 @print syn_mty -- its MiniRust type
 @print syn_ptr_type -- the pointer type of a syntactic type of pointers: the argument of `ConstructWideOp` in the unsizing rules
 @print syn_pbytes -- its possible bytes: a cell (`pcellₛ`) has any bytes
@@ -1888,7 +1888,7 @@ Derivations: `solve_proj_rd` (the read), `solve_proj_unf`, `solve_proj_ctx`.
 
 A drop function receives a droppable borrow of the value it drops (`&uniq_droppable{κ} ty`): it may move the value out and dispose of its parts, and the lender gets back only the memory of the value: the place is drop-blocked (`DropBlocked ty κ`) and becomes moved-out (`Moved ty`) when `κ` ends, at the same type, so that the borrow works at any owned position (also below enums). A box of uninitialized memory of any layout is freed by `type_delete_own_uninit_instr`; `drop_box_fn lm` does this through a droppable borrow. A drop function whose type has a live list (`drop_fn_ty`) may be called after the lifetimes of the dropped type have ended: the call needs only the lifetime of the borrow. The rules that drop whole places are in "Basic drops".
 
-@check uniq_drop_ty -- `&uniq_droppable{κ} ty`: a unique borrow whose lender gets back only the memory of the referent (which may embed cells); its value (`at_locₛ 𝔄`) is the address and the current value of the referent, whose ownership is outside the borrow and is never given back; no final value, no prophecy variable (a one-shot full borrow of the exact contents)
+@check uniq_drop_ty -- `&uniq_droppable{κ} ty`: a unique borrow whose lender gets back only the memory of the referent (which may embed cells); its value (`at_thin_ptrₛ 𝔄`) is the address and the current value of the referent, whose ownership is outside the borrow and is never given back; no final value, no prophecy variable (a one-shot full borrow of the exact contents)
 @check uniq_drop_resolve -- a droppable borrow is resolved with nothing
 @check type_borrow_droppable_place_instr -- a droppable borrow of a sized leaf at any owned position (sums allowed, cells and zero-sized types allowed), at any lifetime `α`: the hole becomes `DropBlocked ty α`, at the same value; the unions of the path have no valid sibling of the hole's field (`PctxUExcl K`, as `unblock_tctx_oplace_drop`)
 @check type_borrow_droppable_box_instr -- the same for a box whose pointee has been dropped (`OwnPtrLty m (Moved t)`): the borrower gets a box of uninitialized memory of the layout of the pointee (to free it); the hole becomes `DropBlocked (own_ty m t) α` (also with `PctxUExcl K`)
@@ -2048,11 +2048,11 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print arr_split -- the element refinements of an array refinement
 @print fb_chunk -- the bytes of element `j` of an array of elements of size `sz`
 @print blk_lookup -- the prophecy index of the blocked place at a path
-@print loc_dummy -- a dummy location
+@print thin_ptr_dummy -- a dummy location
 @print mty_tfields -- the fields of a MiniRust tuple type, with their offsets
 @print pad_own_at -- the bytes of a tuple outside its fields
 @print pctx_gpos -- the position of the hole of a context, below a place at a position
-@print pctx_loc -- the location of the hole (of size `n`) in a place at a location with a value
+@print pctx_thin_ptr -- the location of the hole (of size `n`) in a place at a location with a value
 @print pctx_movable -- the hole is a position a sized leaf can be moved out of
 @print pctx_path -- the path of the hole, from a place at a path
 @print prfn_dummy -- a refinement with a constant denotation

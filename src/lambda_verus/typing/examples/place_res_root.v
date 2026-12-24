@@ -33,12 +33,12 @@ Section place_res_root.
     let: "r" := &ˢ (pe_ptr ((PEVal "x") .*{Pₛ})) in            (* &*x *)
     jump: "return" ["r"])%E.
 
-  Definition ret_pair : predl_trans' [at_locₛ Pₛ] (at_locₛ Pₛ) :=
+  Definition ret_pair : predl_trans' [at_thin_ptrₛ Pₛ] (at_thin_ptrₛ Pₛ) :=
     λ post '-[r], post r.
 
   Definition downgrade_spec :
-      predl_trans' [uniq_borₛ Pₛ] (at_locₛ Pₛ) :=
-    λ post '-[m], λ mask π, ∀ r: ~~ (at_locₛ Pₛ),
+      predl_trans' [uniq_borₛ Pₛ] (at_thin_ptrₛ Pₛ) :=
+    λ post '-[m], λ mask π, ∀ r: ~~ (at_thin_ptrₛ Pₛ),
       r.2 = uniq_bor_current (𝔄:=Pₛ) m →
       uniq_bor_future (𝔄:=Pₛ) m π =
         vπ (uniq_bor_current (𝔄:=Pₛ) m) π →

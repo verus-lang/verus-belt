@@ -11,7 +11,7 @@ on top of HEAD `d84a38e7`. It is meant to be D17's stage R0, before the union wo
   `pctx_rleaf` (place_read.v:69), the premise of `type_read_place_instr`. The same `pctx_no_ptr K`
   is the first conjunct of `pctx_vcsleaf` (place_share.v:243), the compound share in a view.
 - **What the proof gets from `pctx_no_ptr`.** It does not get a bytes guard from the referent.
-  It gets one pure fact: `ptr_valid_range (pctx_loc K (syn_bsize 𝔅) x l) (syn_bsize 𝔅)`, the
+  It gets one pure fact: `ptr_valid_range (pctx_thin_ptr K (syn_bsize 𝔅) x l) (syn_bsize 𝔅)`, the
   validity of the node's address range. `pctx_no_ptr_valid` derives it from the validity of
   the referent. The guard of the node's frozen bytes is already built from the children's view
   guards, by `vcleaf_view_gen` (place_res_ops.v), and that lemma works at any location. It needs
@@ -42,7 +42,7 @@ on top of HEAD `d84a38e7`. It is meant to be D17's stage R0, before the union wo
 
 | Site | Use |
 |---|---|
-| place_res_ops.v:519–568 | `pctx_no_ptr` (`PHole`, `GPField`, `PSum`, `PUnionF`, `PConcatL/R`, `PElem`, `PAsSlice`; `False` for `POwn`, `PUniq`, `PShr`, `PResUniq`, `POpened`, `PAsArray`), `pctx_no_ptr_no_shr`, `pctx_no_ptr_app`, `pctx_no_ptr_valid` (`pctx_in K x → syn_sized 𝔅 → ptr_valid_range l (syn_vbsize x) → ptr_valid_range (pctx_loc K (syn_bsize 𝔅) x l) (syn_bsize 𝔅)`) |
+| place_res_ops.v:519–568 | `pctx_no_ptr` (`PHole`, `GPField`, `PSum`, `PUnionF`, `PConcatL/R`, `PElem`, `PAsSlice`; `False` for `POwn`, `PUniq`, `PShr`, `PResUniq`, `POpened`, `PAsArray`), `pctx_no_ptr_no_shr`, `pctx_no_ptr_app`, `pctx_no_ptr_valid` (`pctx_in K x → syn_sized 𝔅 → ptr_valid_range l (syn_vbsize x) → ptr_valid_range (pctx_thin_ptr K (syn_bsize 𝔅) x l) (syn_bsize 𝔅)`) |
 | place_res_ops.v:665 | `lty_vrleaf` |
 | place_read.v:69 | `pctx_rleaf`, `PResUniq _ K => pctx_rleaf K lt ty κs ∧ lty_vrleaf K lt` |
 | place_read.v:1198–1239 `wp_view_racc` | premise `lty_vrleaf K lt`. Only used in branch 1, "below no shared reference" (`pctx_read_split`). If `lty_compb lt`: `Hnp : pctx_no_ptr K`, then `vcleaf_view_shared … (pctx_no_ptr_valid …)`, which gives `□ shr_view (pctx_slft K κ ⊓ lty_rlft lt) (lty_fold lt) …` at the hole's location. Otherwise: `lty_no_reserved lt` for `lty_rleaf_rfn`/`lty_rleaf_shared`. Branch 2 (below `PShr`) does not use it: `pctx_rleaf` at `PShr` accepts any place at its folded type. Branch 3 (a nested `PResUniq`) is vacuous: the view of `ResUniqLty` is `False`. |
@@ -119,7 +119,7 @@ Lemma view_pctx_valid {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf
   syn_sized 𝔅 → prfn_lshape lt r → ptr_valid_range l (syn_vbsize x) →
   lty_view (pctx_plug K lt) κ m (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l ⊢
   lty_view (pctx_plug K lt) κ m (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l ∗
-  ⌜pctx_in K x → ptr_valid_range (pctx_loc K (syn_bsize 𝔅) x l) (syn_bsize 𝔅)⌝.
+  ⌜pctx_in K x → ptr_valid_range (pctx_thin_ptr K (syn_bsize 𝔅) x l) (syn_bsize 𝔅)⌝.
 ```
 
 The proof is by induction on `K`, as in `view_pctx_acc` but keeping the view. The view is not

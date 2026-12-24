@@ -48,7 +48,7 @@ Section uniq_drop.
   (** The body: the exact contents of the referent [x] at [l], or, once the referent has been
       moved out, its memory with the token [γ] of the borrower: the bytes left by the move, valid
       at the reads of [ty] ([pb_reads_ok]). *)
-  Definition udrop_body {𝔄} (ty: type 𝔄) (γ: gname) (l: loc) (x: ~~𝔄) : iProp Σ :=
+  Definition udrop_body {𝔄} (ty: type 𝔄) (γ: gname) (l: thin_ptr) (x: ~~𝔄) : iProp Σ :=
     (udrop_tok γ ∗ ∃ bs, l ↦b bs ∗ ⌜length bs = ty_bsize ty ∧ pb_reads_ok (syn_pbytes 𝔄) bs⌝) ∨
     cbytes ty x l.
 
@@ -79,7 +79,7 @@ Section uniq_drop.
   Qed.
 
   (** The ownership of the borrow of the referent [x] at [l], outside the ownership of [x]. *)
-  Definition udrop_own {𝔄} (κ: lft) (ty: type 𝔄) (l: loc) (x: ~~𝔄) : iProp Σ :=
+  Definition udrop_own {𝔄} (κ: lft) (ty: type 𝔄) (l: thin_ptr) (x: ~~𝔄) : iProp Σ :=
     ∃ γ, udrop_tok γ ∗ &{κ} (udrop_body ty γ l x).
 
   Program Definition uniq_drop_ty {𝔄} (κ: lft) (ty: type 𝔄) : type (uniq_dropₛ 𝔄) := {|
@@ -461,7 +461,7 @@ Section uniq_drop_borrow.
     have Hwit : moved_wit (PlaceIn (𝔄:=boxₛ 𝔅) ((l', bsy), y2)) (inr <$> bp).
     { intros π. apply pbrel_box_ptr. simpl. rewrite sem_pmeta_vπ.
       by rewrite /prfn_pmeta prfn_wit_inl in Hpv. }
-    have Halb : loc_aligned lK (ty_align (own_ty (syn_bsize 𝔅) t)) by rewrite ty_align_box.
+    have Halb : thin_ptr_aligned lK (ty_align (own_ty (syn_bsize 𝔅) t)) by rewrite ty_align_box.
     (* The pointer bytes are the exact contents of the box. *)
     iAssert (cbytes (box_ty (uninit lm)) yb lK) with "[Pt]" as "Pt".
     { rewrite /cbytes bytes_own_frz. iExists (inr <$> bp). rewrite bytes_frz_box_gen.

@@ -378,12 +378,12 @@ The coordinator's five points:
 borrows without an opened node.
 
 ```coq
-Definition drop_blocked_bleaf {𝔄} (ty: type 𝔄) (α: lft) (r: prfn 𝔄) (tπ: proph btree) (l: loc)
+Definition drop_blocked_bleaf {𝔄} (ty: type 𝔄) (α: lft) (r: prfn 𝔄) (tπ: proph btree) (l: thin_ptr)
   : iProp Σ :=
   match r with
   | inr _ => False
   | inl lr => ∃ fbs, ⌜∀ π, tπ π = bt_leaf fbs⌝ ∗ ⌜moved_wit lr fbs⌝ ∗
-      ⌜loc_aligned l (ty_align ty)⌝ ∗ ⌜syn_sized 𝔄⌝ ∗
+      ⌜thin_ptr_aligned l (ty_align ty)⌝ ∗ ⌜syn_sized 𝔄⌝ ∗
       gcells_ctx ∗ £ 1 ∗                                 (* to forget cells at unblock, §3.2 *)
       ([†α] ={↑Nllft}=∗ ▷ mem_cell l (ty_bsize ty))      (* the lender: the bytes, possibly cells *)
   end%I.
@@ -457,7 +457,7 @@ borrow becomes a plain lifetime-logic full borrow (`&{κ} P`, lifetime_full.v), 
 body:
 
 ```coq
-Definition udrop_body2 {𝔄} (ty: type 𝔄) (γ: gname) (x: ~~𝔄) (l: loc) : iProp Σ :=
+Definition udrop_body2 {𝔄} (ty: type 𝔄) (γ: gname) (x: ~~𝔄) (l: thin_ptr) : iProp Σ :=
   (own γ (Excl ()) ∗ mem_cell l (ty_bsize ty))           (* after the move out *)
   ∨ (∃ fv, ⌜ty_fval ty x = Some fv⌝ ∗ gcont l (ty_mty ty) fv).   (* exact contents of x, cells incl. *)
 Definition udrop_own κ ty l x := ∃ γ, own γ (Excl ()) ∗ &{κ} (udrop_body2 ty γ x l).
@@ -503,14 +503,14 @@ Definition udrop_own κ ty l x := ∃ γ, own γ (Excl ()) ∗ &{κ} (udrop_body
 
 ```coq
 (* drop_box.v *)
-Definition drop_unwind_spec {𝔄} : fn_spec [at_locₛ 𝔄] unitₛ unitₛ :=
+Definition drop_unwind_spec {𝔄} : fn_spec [at_thin_ptrₛ 𝔄] unitₛ unitₛ :=
   λ _ post post_u _, λ mask π, post () mask π ∧ post_u mask π.
 Definition drop_glue_fn_ty {𝔄} (ty: type 𝔄) := (fn↯<κ>(∅; &uniq_droppable{κ} ty) → ())%T drop_unwind_spec.
 Definition drop_glue_dangle_fn_ty {𝔄} (ty: type 𝔄) :=
   (fn↯<κ>(live [κ]; ∅; &uniq_droppable{κ} ty) → ())%T drop_unwind_spec.
 
 (* changed: the box function may unwind *)
-Definition drop_box_spec (lm: wf_ulm) : fn_spec [at_locₛ (boxₛ (uninit_lmₛ lm))] unitₛ unitₛ :=
+Definition drop_box_spec (lm: wf_ulm) : fn_spec [at_thin_ptrₛ (boxₛ (uninit_lmₛ lm))] unitₛ unitₛ :=
   λ _ post post_u '-[_], λ mask π, post () mask π ∧ post_u mask π.
 Definition drop_box_fn_ty (lm: wf_ulm) : type (exec_funₛ unitₛ) :=
   (fn↯<κ>(∅; &uniq_droppable{κ} (box_ty (uninit lm))) → ())%T (drop_box_spec lm).

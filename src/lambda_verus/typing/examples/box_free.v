@@ -75,7 +75,7 @@ Section box_free.
   Local Definition S5ₛ := sliceₛ Biₛ.
   Local Definition Sl5 : syn_typel := [i32ₛ; boxₛ S5ₛ].
   Local Definition S5 (nb nm: nat) := struct_ty SL +[i32t; own_ty nb (slice_ty (Bi nm))].
-  Notation wB := (((loc_dummy, []), 0%Z) : ~~ Biₛ).
+  Notation wB := (((thin_ptr_dummy, []), 0%Z) : ~~ Biₛ).
 
   Notation K5 := (PField SL +[OfTy i32t] PHole +[]).
   Notation K5s n0 nb := (POwn n0 (PField SL +[OfTy i32t] (POwn nb (PHole (𝔅:=S5ₛ))) +[])).

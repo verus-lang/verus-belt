@@ -137,7 +137,7 @@ Section puniq.
   Lemma pctx_ptrs_hvalid {𝔅 𝔄} (K: pctx 𝔅 𝔄) n x l :
     pctx_ptrs K n x l -∗
     ⌜ptr_valid_range l (syn_vbsize x) →
-      ptr_valid_range (pctx_loc K n x l) (syn_vbsize (pctx_get K x))⌝.
+      ptr_valid_range (pctx_thin_ptr K n x l) (syn_vbsize (pctx_get K x))⌝.
   Proof.
     induction K in x, l |- *; simpl.
     - iIntros "_". iPureIntro. done.
@@ -194,7 +194,7 @@ Section puniq.
       alignment and the vtables of the hole ([vptr_ok]). *)
   Lemma pctx_ptrs_uend_vptr {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ n x l :
     pctx_uend K = Some κ →
-    pctx_ptrs K n x l -∗ vptr_ok (pctx_loc K n x l) (pctx_get K x).
+    pctx_ptrs K n x l -∗ vptr_ok (pctx_thin_ptr K n x l) (pctx_get K x).
   Proof.
     induction K in x, l |- *; simpl; try done; intros Hu;
       try (iIntros "Ptrs"; by iApply IHK); try (iIntros "(_ & Ptrs)"; by iApply IHK);
@@ -785,7 +785,7 @@ Section puniq.
     iDestruct (lc_weaken 1 with "£") as "£"; [lia|].
     iMod (lc_fupd_elim_later with "£ Pl") as "Pl".
     iMod (uniq_payload_at_run with "Hty H2 Pl") as "(H2 & #⧖' & Gho & Pt)"; [set_solver|].
-    iAssert ⌜loc_aligned lh (ty_align (&uniq{κ'} ty))⌝%I as %Hal; [by iDestruct "Pt" as "[$ _]"|].
+    iAssert ⌜thin_ptr_aligned lh (ty_align (&uniq{κ'} ty))⌝%I as %Hal; [by iDestruct "Pt" as "[$ _]"|].
     iDestruct (vbytes_frz_pbrel with "Pt") as %Hpb.
     iEval (rewrite vbytes_frz_sized /v bytes_frz_uniq_bor_gen) in "Pt".
     iDestruct "Pt" as (bs ->) "Pt".
@@ -1739,7 +1739,7 @@ Section puniq.
 
   Lemma pctx_fat_valid {𝔅 𝔄} (K: pctx 𝔅 𝔄) b n x l :
     pctx_fat K b = true → ptr_valid_range l (syn_vbsize x) →
-    ptr_valid_range (pctx_loc K n x l) (syn_vbsize (pctx_get K x)).
+    ptr_valid_range (pctx_thin_ptr K n x l) (syn_vbsize (pctx_get K x)).
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | |? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in x, l |- *; simpl; try done;
       [|by apply IH].
@@ -1817,7 +1817,7 @@ Section puniq.
       (the cell of the last pointer, [ptr_bkcell_valid]). *)
   Lemma pctx_ptrs_ltail_valid {𝔅 𝔄} (K: pctx 𝔅 𝔄) n x l :
     pctx_ltail K = true →
-    pctx_ptrs K n x l -∗ ⌜ptr_valid_range (pctx_loc K n x l) (syn_vbsize (pctx_get K x)) ∧
+    pctx_ptrs K n x l -∗ ⌜ptr_valid_range (pctx_thin_ptr K n x l) (syn_vbsize (pctx_get K x)) ∧
       pm_valid (syn_pmeta (pctx_get K x))⌝.
   Proof.
     induction K in x, l |- *; simpl; intros Ht; try done;
@@ -1926,7 +1926,7 @@ Section puniq.
     iEval (simpl) in "H". iDestruct "H" as (bπ Htπ ? fbs -> ? Hb) "[Pt1 Gho1]".
     iDestruct (vbytes_frz_vsize with "Pt1") as %Hsz.
     iDestruct (vbytes_frz_length with "Pt1") as %Hfl.
-    iAssert ⌜loc_aligned lK (mty_align (ty_vmty ty y))⌝%I as %Hal1; [by iDestruct "Pt1" as "[$ _]"|].
+    iAssert ⌜thin_ptr_aligned lK (mty_align (ty_vmty ty y))⌝%I as %Hal1; [by iDestruct "Pt1" as "[$ _]"|].
     have Hv: ty_vvalid ty lK y by apply fat_vvalid.
     (* The program: the fat pointer to the hole, or its address. *)
     iApply wp_fupd.

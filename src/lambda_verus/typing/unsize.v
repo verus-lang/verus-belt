@@ -82,10 +82,10 @@ Section unsize.
 
     Lemma unsize_ptr_val l x :
       ty_vvalid ty' l (f x) →
-      syn_val (𝔄:=at_locₛ 𝔄') (l, f x) = Some (VWPtr l (VMLen (Z.of_nat n))).
+      syn_val (𝔄:=at_thin_ptrₛ 𝔄') (l, f x) = Some (VWPtr l (VMLen (Z.of_nat n))).
     Proof.
       intros Hv. have := ptr_val_vvalid ty' l (f x) Hv. rewrite unsize_pmeta.
-      change (syn_val (𝔄:=at_locₛ 𝔄') (l, f x)) with (ptr_val l (syn_pmeta (f x))).
+      change (syn_val (𝔄:=at_thin_ptrₛ 𝔄') (l, f x)) with (ptr_val l (syn_pmeta (f x))).
       by rewrite unsize_pmeta.
     Qed.
   End laws.
@@ -141,7 +141,7 @@ Section unsize.
     val_vmeta mv = Some (VMLen (Z.of_nat n)) →
     llft_ctx -∗ lcnt_ctx -∗ time_ctx -∗ elctx_interp E -∗ llctx_interp L -∗ ⧖(S d) -∗
     (shr_ty κ ty).(ty_gho_own) (l, xs) (S d) (S d) tid -∗
-    WP BinOp (ConstructWideOp (syn_ptr_type (at_locₛ 𝔄'))) (MLit (VPtr l)) (MLit mv) {{ λ v: val,
+    WP BinOp (ConstructWideOp (syn_ptr_type (at_thin_ptrₛ 𝔄'))) (MLit (VPtr l)) (MLit mv) {{ λ v: val,
       llctx_interp L ∗ tctx_elt_interp tid (v ◁ᵥ &shr{κ} ty') (l, f xs) }}.
   Proof.
     have ? : Sized 𝔄 by eapply unsize_sized; apply _.
@@ -173,7 +173,7 @@ Section unsize.
       p E L I :
     lctx_lft_alive E L κ → lctx_lft_alive E L (ty_lft ty') →
     typed_instr E L I +[p ◁ᵥ &shr{κ} ty]
-      (BinOp (ConstructWideOp (syn_ptr_type (at_locₛ 𝔄'))) p (MLit (VInt (Z.of_nat n))))
+      (BinOp (ConstructWideOp (syn_ptr_type (at_thin_ptrₛ 𝔄'))) p (MLit (VInt (Z.of_nat n))))
       (λ v, +[v ◁ᵥ &shr{κ} ty']) (λ post '-[a], post -[(a.1, f a.2)]).
   Proof.
     have ? : Sized 𝔄 by eapply unsize_sized; apply _.
@@ -191,7 +191,7 @@ Section unsize.
       `{!Unsize ty ty' n f} p q E L I :
     lctx_lft_alive E L κ → lctx_lft_alive E L (ty_lft ty') →
     typed_instr E L I +[p ◁ᵥ &shr{κ} ty; q ◁ᵥ int_ty usize]
-      (BinOp (ConstructWideOp (syn_ptr_type (at_locₛ 𝔄'))) p q)
+      (BinOp (ConstructWideOp (syn_ptr_type (at_thin_ptrₛ 𝔄'))) p q)
       (λ v, +[v ◁ᵥ &shr{κ} ty'])
       (λ post '-[a; i], λ mask π, i = Z.of_nat n ∧ post -[(a.1, f a.2)] mask π).
   Proof.
@@ -292,7 +292,7 @@ Section unsize.
   Lemma type_unsize_shr_instr {𝔄} `{!Sized 𝔄} κ n `{!ArrayLen n} (ty: type 𝔄) p E L I :
     lctx_lft_alive E L κ → lctx_lft_alive E L (ty_lft ty) →
     typed_instr E L I +[p ◁ᵥ &shr{κ} (array_ty n ty)]
-      (BinOp (ConstructWideOp (syn_ptr_type (at_locₛ (sliceₛ 𝔄)))) p (MLit (VInt (Z.of_nat n))))
+      (BinOp (ConstructWideOp (syn_ptr_type (at_thin_ptrₛ (sliceₛ 𝔄)))) p (MLit (VInt (Z.of_nat n))))
       (λ v, +[v ◁ᵥ &shr{κ} (slice_ty ty)])
       (λ post '-[a], post -[(a.1, array_to_list a.2)]).
   Proof.
@@ -303,7 +303,7 @@ Section unsize.
   Lemma type_unsize_shr_path_instr {𝔄} `{!Sized 𝔄} κ n `{!ArrayLen n} (ty: type 𝔄) p q E L I :
     lctx_lft_alive E L κ → lctx_lft_alive E L (ty_lft ty) →
     typed_instr E L I +[p ◁ᵥ &shr{κ} (array_ty n ty); q ◁ᵥ int_ty usize]
-      (BinOp (ConstructWideOp (syn_ptr_type (at_locₛ (sliceₛ 𝔄)))) p q)
+      (BinOp (ConstructWideOp (syn_ptr_type (at_thin_ptrₛ (sliceₛ 𝔄)))) p q)
       (λ v, +[v ◁ᵥ &shr{κ} (slice_ty ty)])
       (λ post '-[a; i], λ mask π, i = Z.of_nat n ∧ post -[(a.1, array_to_list a.2)] mask π).
   Proof.

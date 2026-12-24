@@ -36,7 +36,7 @@ Section vbytes_sub.
     iDestruct "Hfb" as "(F1 & Fs & F2)".
     iDestruct (gcells_sub with "C") as "[Cs Cl]"; [done|].
     iSplitL "Fs Cs".
-    - iSplit; [iPureIntro; by eapply loc_aligned_field|].
+    - iSplit; [iPureIntro; by eapply thin_ptr_aligned_field|].
       iExists R, fv'. iFrame. iPureIntro. split_and!; [|done|done]. split.
       + rewrite /ty_vsize /list_slice length_take length_drop. lia.
       + exists fv'. split; [done|]. by eapply frepr_sub; [|done|done|apply ty_vmty_wf].

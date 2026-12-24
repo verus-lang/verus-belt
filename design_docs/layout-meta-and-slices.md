@@ -62,9 +62,9 @@ proposal from its alternatives and says which one is recommended.
   `pctx_vloc K (lty_size lt)`, and `pctx_wty_strong` needs equal `ty_bsize`/`ty_align`.
   `bytes_own ty l x` is `gcont l ty.(ty_mty) fv`. `val_own` is `val_cells ty.(ty_mty) fv
   w`.
-- **Pointer models.** `at_locₛ 𝔄` (box, `&shr`) has model `loc * ~~𝔄`. `uniq_borₛ 𝔄` has
-  model `loc * ~~𝔄 * positive * nat * nat * Idx`. Both have `syn_mty = MPtr`, and
-  `syn_val` is `VPtr l` for a valid `l`. `ptr_ty : type locₛ` is an untyped thin pointer.
+- **Pointer models.** `at_thin_ptrₛ 𝔄` (box, `&shr`) has model `thin_ptr * ~~𝔄`. `uniq_borₛ 𝔄` has
+  model `thin_ptr * ~~𝔄 * positive * nat * nat * Idx`. Both have `syn_mty = MPtr`, and
+  `syn_val` is `VPtr l` for a valid `l`. `ptr_ty : type thin_ptrₛ` is an untyped thin pointer.
   `points_to_ty ty := tracked_ty (own_bytes (ty_bsize ty) ty)`. `pcellₛ (m: wf_mty)` has
   model `positive` (the cell id).
 
@@ -177,8 +177,8 @@ The clauses of `syn_pbytes`:
 |---|---|
 | `intₛ it` | `PBInt it (int_lo it) (int_hi it)` |
 | `boolₛ` | `PBBool` |
-| `locₛ`, `exec_funₛ _`, thin `at_locₛ 𝔄`, thin `uniq_borₛ 𝔄` | `PBPtr` |
-| fat `at_locₛ`/`uniq_borₛ` (§4) | `PBTuple [(0, PBPtr); (PTR_SIZE, PBInt usize 0 (int_modulus usize))] (2*PTR_SIZE)` |
+| `thin_ptrₛ`, `exec_funₛ _`, thin `at_thin_ptrₛ 𝔄`, thin `uniq_borₛ 𝔄` | `PBPtr` |
+| fat `at_thin_ptrₛ`/`uniq_borₛ` (§4) | `PBTuple [(0, PBPtr); (PTR_SIZE, PBInt usize 0 (int_modulus usize))] (2*PTR_SIZE)` |
 | `uninitₛ n a` | `PBAny n` |
 | `pcellₛ m` | `PBAny (mty_size m)`: **cells hide niches** |
 | `structₛ L 𝔄l` | `PBTuple (zip (struct_offs L 𝔄l) (syn_pbytes <$> 𝔄l)) (struct_size L 𝔄l)` |
@@ -345,8 +345,8 @@ Fixpoint syn_meta (𝔄: syn_type) : layout_meta :=
   match 𝔄 with
   | intₛ it => LMSized (SM (MInt it) [] (PBInt it (int_lo it) (int_hi it)))
   | boolₛ => LMSized (SM MBool [] PBBool)
-  | locₛ | exec_funₛ _ => LMSized ptr_sm
-  | at_locₛ 𝔄 | uniq_borₛ 𝔄 => LMSized (pointer_sm (syn_meta 𝔄))   (* thin or fat, §4 *)
+  | thin_ptrₛ | exec_funₛ _ => LMSized ptr_sm
+  | at_thin_ptrₛ 𝔄 | uniq_borₛ 𝔄 => LMSized (pointer_sm (syn_meta 𝔄))   (* thin or fat, §4 *)
   | structₛ L 𝔄l => struct_meta L (syn_meta <$> 𝔄l)
   | enumₛ EL 𝔄l => enum_meta EL (syn_meta <$> 𝔄l)    (* the decision of §1.4 (ii) *)
   | uninitₛ n a => LMSized (SM (MTuple [] n (uninit_align n a)) [] (PBAny n))
@@ -558,20 +558,20 @@ Definition syn_pmeta {𝔄} : ~~𝔄 → ptr_meta :=
 ```
 
 The metadata is a **function of the pointee's model**: `syn_pmeta x.2`. So the models of
-`at_locₛ 𝔄` (`loc * ~~𝔄`) and `uniq_borₛ 𝔄` are unchanged. The pointer value is
+`at_thin_ptrₛ 𝔄` (`thin_ptr * ~~𝔄`) and `uniq_borₛ 𝔄` are unchanged. The pointer value is
 "`(thin pointer, metadata)`" without storing the metadata twice, and `x.1`/`x.2` keep
 working everywhere. The one type whose model does not determine its length is a cell
 (`pcellₛ`, whose model is an id). Its model is extended in §4.7.
 
 The alternative, the user's "unit or nat", is a dependent `pmeta_ty (syn_meta 𝔄) : Type`
-stored in the pointer models (`loc * pmeta_ty … * ~~𝔄`). It changes the model of every box
+stored in the pointer models (`thin_ptr * pmeta_ty … * ~~𝔄`). It changes the model of every box
 and reference, and it needs casts along `syn_meta 𝔄`. Not recommended. The non-dependent
 `ptr_meta` plus `syn_pmeta` gives the same information.
 
 The runtime value and the `mty` (decision D8):
 
 ```coq
-Definition ptr_value (l : loc) (pm : ptr_meta) : Value :=
+Definition ptr_value (l : thin_ptr) (pm : ptr_meta) : Value :=
   match pm with PMThin => VPtr l | PMLen n => VTuple [VPtr l; VInt (Z.of_nat n)] end.
 Definition fat_mty : mty := MTuple [(0, MPtr); (PTR_SIZE, MInt usize)] (2 * PTR_SIZE) PTR_ALIGN.
 Definition ptr_mty (k : meta_kind) : mty := if k is MKLen then fat_mty else MPtr.
@@ -591,7 +591,7 @@ Definition ptr_mty (k : meta_kind) : mty := if k is MKLen then fat_mty else MPtr
   `fv_sub`/`fv_upd`, `mcells`/`gcells`, `mty_vread`, `val_eq`, and every `VPtr` pattern in
   the typing layer, for behaviour the tuple already has. Not now.
 
-Validity: `syn_val (at_locₛ 𝔄) x := if decide (ptr_valid x.1 ∧ pm_in_range (syn_pmeta
+Validity: `syn_val (at_thin_ptrₛ 𝔄) x := if decide (ptr_valid x.1 ∧ pm_in_range (syn_pmeta
 x.2)) then Some (ptr_value x.1 (syn_pmeta x.2)) else None`, where `pm_in_range (PMLen n) :=
 n < int_modulus usize`. `uniq_borₛ` is the same with the current value. The meta of a
 pointer is `pointer_sm (syn_meta 𝔄) := SM (ptr_mty (lm_kind lm)) [] (ptr_pbytes (lm_kind
@@ -616,8 +616,8 @@ Definition ty_vsize {𝔄} (ty: type 𝔄) x := mty_size (ty_vmty ty x).
 from `ty_mty` to `ty_vmty ty x`, and from `ty_bsize` to `ty_vsize ty x`:
 
 ```coq
-Definition bytes_own_def {𝔄} (ty: type 𝔄) (l: loc) (x: ~~𝔄) : iProp Σ :=
-  ∃ fv, ⌜ty.(ty_fval) x = Some fv⌝ ∗ ⌜loc_aligned l (ty_align ty)⌝ ∗ gcont l (ty_vmty ty x) fv.
+Definition bytes_own_def {𝔄} (ty: type 𝔄) (l: thin_ptr) (x: ~~𝔄) : iProp Σ :=
+  ∃ fv, ⌜ty.(ty_fval) x = Some fv⌝ ∗ ⌜thin_ptr_aligned l (ty_align ty)⌝ ∗ gcont l (ty_vmty ty x) fv.
 ```
 
 For `Sized 𝔄` (or any concrete type) `ty_vmty ty x = ty_mty ty` (`ty_vmty_sized`), so the
@@ -660,7 +660,7 @@ There are two ways (decision D10):
   at the bytes level once (`lm_vmty (LMSlice em) (PMLen n) = array_mty …`), and per
   pointer type by its validity facts and rules.
 
-Box and `&shr` share the syntactic type `at_locₛ`, so the value change (`ptr_value`) comes
+Box and `&shr` share the syntactic type `at_thin_ptrₛ`, so the value change (`ptr_value`) comes
 for both at once. "One by one" is about their rules and proofs. **Recommended order:**
 
 1. **`&shr [T]`**: the simplest. It needs the unsizing coercion `&shr{κ} [T; n] → &shr{κ}
@@ -694,7 +694,7 @@ Lemma type_unsize_uniq_instr {𝔄} `{!Sized 𝔄} κ n (ty: type 𝔄) p E L I 
     (λ post '-[bor], λ mask π, ∀ bor',
        uniq_bor_current bor' = plist_to_list (uniq_bor_current bor) →
        uniq_bor_future bor π = plist_of_list_n n (uniq_bor_future bor' π) →
-       uniq_bor_loc bor' = uniq_bor_loc bor → post -[bor'] mask π).
+       uniq_bor_thin_ptr bor' = uniq_bor_thin_ptr bor → post -[bor'] mask π).
 ```
 
 **Alternative (RustHornBelt).** Model `&uniq [T]` as a list of element borrows
@@ -705,10 +705,10 @@ recommended as the primary design; it is a useful second type for `iter_mut` lat
 
 ### 4.6 Raw pointers
 
-`ptr_ty : type locₛ` stays as the thin raw pointer. Add a syntactic type `rptrₛ (k :
-meta_kind)` with model `loc * ptr_meta`, `syn_mty = ptr_mty k`, and `syn_val` valid only
+`ptr_ty : type thin_ptrₛ` stays as the thin raw pointer. Add a syntactic type `rptrₛ (k :
+meta_kind)` with model `thin_ptr * ptr_meta`, `syn_mty = ptr_mty k`, and `syn_val` valid only
 when the metadata has kind `k`. Add `rptr_ty k : type (rptrₛ k)` (Copy, Send, Sync, no
-ownership). `rptrₛ MKThin` is isomorphic to `locₛ`. A later unification is possible but
+ownership). `rptrₛ MKThin` is isomorphic to `thin_ptrₛ`. A later unification is possible but
 not needed. The `PPtr` rules for slices:
 
 ```coq
@@ -778,7 +778,7 @@ Lemma type_slice_borrow_mut_instr {𝔄} `{!Sized 𝔄} κ (ty: type 𝔄) p q E
        ∀ bor', uniq_bor_current bor' = x →
          uniq_bor_future bor π = <[Z.to_nat i := uniq_bor_future bor' π]>
                                    (vπ (uniq_bor_current bor) π) →
-         uniq_bor_loc bor' = uniq_bor_loc bor +ₗ i * syn_bsize 𝔄 →
+         uniq_bor_thin_ptr bor' = uniq_bor_thin_ptr bor +ₗ i * syn_bsize 𝔄 →
          post -[bor'] mask π).
 
 Lemma type_slice_len_instr {𝔄} `{!Sized 𝔄} κ (ty: type 𝔄) p E L I :
@@ -818,7 +818,7 @@ Each stage is one merge into `memory-model` with a clean `make -j8` (no `Admitte
 | **M2** `layout_meta` | `sized_meta`, `layout_meta` (two variants, plus `LMInvalid` if D6 b), `Fixpoint syn_meta`; `syn_mty`, `syn_cells`, `syn_pbytes` derived; `type`: `ty_meta`/`ty_meta_eq` replace the `mty`/cells fields (42 definitions, `sed`); `ty_mty`, `ty_cells`, `ty_pbytes` derived with the old `_eq` lemmas; fixpoint lemmas restated. Behaviour unchanged. | ~800, mostly mechanical | medium (simplification behaviour, `Qed` times of the examples) |
 | **M3** decision against possible bytes | `enum_meta` decides `el_wf ∧ discr_valid` with the tagged fallback (D3 ii); **delete `DiscrValid`/`DiscrNoCells`** from `enum_ty`, `SumLty`, `PSum` and the lemmas (78 uses); `discr_no_cells_payload` users switch to `syn_pbytes_read_nocell`; niche examples prove `discr_valid` by computation. | ~600 (mostly deletions) | low–medium |
 | **S1** `Sized`, `sliceₛ`, `slice_ty` | `sliceₛ` with its interpretations; `LMSlice`; `syn_sized`, `Sized`, `ListSized`, hints; `never_mty`; `slice_ty` and its instances; `ty_vmty`/`ty_vsize` (equal to the static ones for `Sized`); pointer types uninhabited at slices (D10 b) or with a `Sized` argument (D10 a); `Sized` hypotheses on the lemmas that need static sizes; aggregates (D6). | ~1200 | medium (finding every static-size use; `lty_size`) |
-| **S2** fat pointer infrastructure | `ptr_meta`, `meta_kind`, `syn_pmeta`, `ptr_value`, `fat_mty`, `ptr_mty`; `syn_val`/`syn_meta` of `at_locₛ`/`uniq_borₛ` thin or fat; `bytes_own`/`bytes_frz`/`bytes_grd`/`syn_fbytes`/`cbytes` over `ty_vmty`; `bytes_own_slice`, `bytes_own_slice_array`; `syn_val_at_loc(_valid)` for fat pointers. | ~1000 | medium–high (the `bytes_*` lemmas of `own.v` and `uniq_util.v` all touch the size) |
+| **S2** fat pointer infrastructure | `ptr_meta`, `meta_kind`, `syn_pmeta`, `ptr_value`, `fat_mty`, `ptr_mty`; `syn_val`/`syn_meta` of `at_thin_ptrₛ`/`uniq_borₛ` thin or fat; `bytes_own`/`bytes_frz`/`bytes_grd`/`syn_fbytes`/`cbytes` over `ty_vmty`; `bytes_own_slice`, `bytes_own_slice_array`; `syn_val_at_thin_ptr(_valid)` for fat pointers. | ~1000 | medium–high (the `bytes_*` lemmas of `own.v` and `uniq_util.v` all touch the size) |
 | **S3** `&shr [T]` | `shr_bytes` over `ty_vsize`; `type_unsize_shr_instr`; `type_slice_borrow_instr`, `type_slice_len_instr`; `slice_subtype`/`resolve`; example `typing/examples/slice.v` (sum a `&[i32]` by index). | ~600 | low–medium |
 | **S4** `&uniq [T]` | the fixed-metadata conjunct in `uniq_body`; `uniq_bytes` over `ty_vsize`; `type_unsize_uniq_instr`; `type_slice_borrow_mut_instr`; example (`s[i] = v` through `borrow_mut`). | ~1000 | **high** (the prophecy and the `uniq_util` body with a dynamic split) |
 | **S5** `Box<[T]>` | `own_blk`, `own_bytes` over `ty_vsize`; `type_unsize_own_instr`; `delete` of a slice box (with the elements resolved); example. | ~600 | medium |
@@ -937,7 +937,7 @@ K px) lt = ConcatLty l (pctx_plug K lt) px`, `pctx_plug (PElem K) lt = ArrayLty 
 - **`plen`**: `px_len (ConstLength n) = n`; `px_len (VariableLength p) = Z.to_nat z` if
   `eval_path p = Some #(VInt z)`, else `0`. It is a pure function of the place type, because
   a path is a closed expression whose value never changes (`eval_path`, as in
-  `tctx_elt_interp`). So `pctx_get`, `pctx_loc` and the other model-level functions of §8.4
+  `tctx_elt_interp`). So `pctx_get`, `pctx_thin_ptr` and the other model-level functions of §8.4
   compute with it. `px_ok px` (a `Prop`) is `True` for a constant and `∃ z, eval_path p =
   Some #(VInt z) ∧ int_in_range usize z` for a path: the meaning of `p ◁ᵥ int_ty usize`.
 
@@ -1054,7 +1054,7 @@ array conversions):
 | `pctx_get` | `get K (take k xs)` | `get K (drop k xs)` | `get K (xs !!! 0)` | `get K (array_to_list xs)` |
 | `pctx_set` | `set` on `take k xs`, `++ drop k xs` | `take k xs ++` `set` on `drop k xs` | `[set K (xs !!! 0) y]` | `list_to_plist (set …)` |
 | `pctx_in` | `px_ok px ∧ k ≤ length xs ∧ in K (take k xs)` | `px_ok px ∧ k ≤ length xs ∧ in K (drop k xs)` | `length xs = 1 ∧ …` | `in K (array_to_list xs)` |
-| `pctx_loc`/`pctx_off` | `+0` | `+ k * sz` | `+0` | `+0` |
+| `pctx_thin_ptr`/`pctx_off` | `+0` | `+ k * sz` | `+0` | `+0` |
 | `pctx_expr K e` | `e` | `e +ₗ (p * #sz)` (`#(n*sz)` for a constant) | `e` | `e` |
 | `pctx_path` | `fcode 0 ++ q` | `fcode 1 ++ q` | `fcode 0 ++ q` | `fcode 0 ++ q` |
 | `pctx_own` | `r` at `drop k`, at `ℓ + k*sz`, and the pure conjuncts | `l` at `take k`, at `ℓ` | `⌜length = 1⌝` | the fold equation |
@@ -1213,7 +1213,7 @@ ty_vsize ty x `max` length`, i.e. its length is bounded by the address space
 ```coq
 Definition pm_valid (pm: ptr_meta) : Prop :=   (* moved from bytes_layout.v *)
   match pm with PMThin => True | PMLen n => int_in_range usize (Z.of_nat n) end.
-Definition ty_vvalid {𝔄} (ty: type 𝔄) (l: loc) (x: ~~𝔄) : Prop :=
+Definition ty_vvalid {𝔄} (ty: type 𝔄) (l: thin_ptr) (x: ~~𝔄) : Prop :=
   if syn_sized 𝔄 then ptr_valid_range l (ty_vsize ty x)
   else ptr_valid_range l (ty_vsize ty x) ∧ pm_valid (syn_pmeta x).
 Lemma ty_vvalid_sized `{!Sized 𝔄} ty l x : ty_vvalid ty l x = ptr_valid_range l (ty_bsize ty).
@@ -1268,7 +1268,7 @@ slice referent the value is the fat pointer `ptr_value l' (PMLen n)` and the sta
 `syn_pmeta x₀` of its witness (V5b). Folding a slice node back into root bytes
 (`cpd_contents_eager`) needs the node to have `length x₀` elements, and the bytes of an array
 need its alignment (`struct_pad`, also for `n = 0`). Both are recorded in `cpd_own` as the pure
-facts `prfn_pmeta r = syn_pmeta x₀` and `loc_aligned l (ty_align ty)` (true of every sized
+facts `prfn_pmeta r = syn_pmeta x₀` and `thin_ptr_aligned l (ty_align ty)` (true of every sized
 compound place: `PMThin`, and the alignment of its bytes). The rebody lemmas (`cpd_rebody`,
 `cpd_rebody_ext`, `cpd_rebody_gen`) give them to the opener and keep them, given
 `prfn_pmeta r' = prfn_pmeta r` (by `pctx_rfn_pmeta` in `pctx_acc_uniq_cpd`/`vroot_acc_uniq_cpd`).
@@ -1658,7 +1658,7 @@ which the generic accesses open it) records, for a pointee at `l` of value `x`
 ⌜v = MLitV (ptr_value l (syn_pmeta x))⌝ ∗          (* thin for a sized pointee, fat for a slice *)
 ⌜oroot_ok l x⌝ ∗                                   (* ptr_valid_range l (syn_vbsize x) ∧
                                                       (syn_sized 𝔄 ∨ pm_valid (syn_pmeta x) ∧
-                                                       loc_aligned l (syn_align 𝔄)) *)
+                                                       thin_ptr_aligned l (syn_align 𝔄)) *)
 oroot_fr n x l                                     (* freeable_sz (oroot_blk n x) (syn_vbsize x) l,
                                                       oroot_blk n x := if syn_sized 𝔄 then n
                                                                        else syn_vbsize x *)
@@ -1846,8 +1846,8 @@ Definition struct_offs (L: struct_layout) (u: bool) (𝔄l: syn_typel) : list na
   else (struct_lay L (syn_mty <$> 𝔄l)).(sl_offs).
 (* static: the alignment of a tail is static (lm_align); MiniRust computes it from the metadata
    (compute_align), which only matters for dyn tails (T5). *)
-Definition struct_vpad (L: struct_layout) (u: bool) (𝔄l: syn_typel) (pm: ptr_meta) (l: loc) :=
-  if u then pad_own l (zip (struct_offs L true 𝔄l) (vmtys pm)) (vsize pm) ∗ ⌜loc_aligned l (…)⌝
+Definition struct_vpad (L: struct_layout) (u: bool) (𝔄l: syn_typel) (pm: ptr_meta) (l: thin_ptr) :=
+  if u then pad_own l (zip (struct_offs L true 𝔄l) (vmtys pm)) (vsize pm) ∗ ⌜thin_ptr_aligned l (…)⌝
   else struct_pad L 𝔄l l.
 ```
 
@@ -2566,7 +2566,7 @@ types and examples unchanged (for sized pointees).
   for a slice, syntactically), `syn_pmeta x` (the length of a slice value, D7), `fat_mty`
   (`MTuple [(0, MPtr); (PTR_SIZE, MInt usize)] (2 * PTR_SIZE) PTR_ALIGN`, `fat_mty_wf`),
   `ptr_mty k`, `ptr_value l pm` (`VTuple [VPtr l; VInt n]` for a fat pointer, D8) and
-  `ptr_val l pm` (the value if the address and the length are valid). `syn_meta (at_locₛ
+  `ptr_val l pm` (the value if the address and the length are valid). `syn_meta (at_thin_ptrₛ
   𝔄)` and `syn_meta (uniq_borₛ 𝔄)` are `plain_meta (ptr_mty (syn_kind 𝔄))`, and their
   `syn_val` is `ptr_val`. `lm_vmty`, `syn_vmty x` (the array of the elements for a slice;
   `syn_vmty_sized`, `syn_vmty_slice`, `syn_vmty_wf`, `syn_vmty_align`), `syn_kind_sized`,
@@ -2589,11 +2589,11 @@ types and examples unchanged (for sized pointees).
   `ptr_valid_range x.1 (ty_vrange ty x.2)` (so the box rules are unchanged for `Sized`).
 - `typing/slice.v`: `array_to_list`, `vbytes_own_slice_array`, `vbytes_frz_slice_array`,
   `vbytes_grd_slice_array` (the bytes of a slice are those of the array of its elements).
-- `typing/bytes_layout.v`: `syn_val_at_loc_gen`/`syn_val_uniq_bor_gen` (any pointee);
-  `syn_val_at_loc`, `syn_val_at_loc_valid`, `syn_bytes_at_loc` (and for `uniq_borₛ`) take
-  `Sized 𝔄`; `syn_mty_at_loc(_sized)`, `syn_bsize_at_loc_sized`, `syn_align_at_loc`;
+- `typing/bytes_layout.v`: `syn_val_at_thin_ptr_gen`/`syn_val_uniq_bor_gen` (any pointee);
+  `syn_val_at_thin_ptr`, `syn_val_at_thin_ptr_valid`, `syn_bytes_at_thin_ptr` (and for `uniq_borₛ`) take
+  `Sized 𝔄`; `syn_mty_at_thin_ptr(_sized)`, `syn_bsize_at_thin_ptr_sized`, `syn_align_at_thin_ptr`;
   `syn_pmeta_pres f` (maps that keep the kind and the metadata, `syn_pmeta_pres_sized`),
-  hypothesis of `syn_bincl_at_loc_map`.
+  hypothesis of `syn_bincl_at_thin_ptr_map`.
 - `typing/lpath.v`: `pctx_size` of a pointer step is `syn_bsize` of the pointer;
   **`PctxSized K`** (the pointees of the pointer steps of `K` are sized; instances by
   structure, solved by computation for concrete contexts; `pctx_sized_app`,
@@ -2601,7 +2601,7 @@ types and examples unchanged (for sized pointees).
   (`pctx_wty_strong`, `pctx_wty_moved_strong`, `wp_vplace_wacc_own`) take the equality of
   the kinds `syn_kind 𝔅' = syn_kind 𝔅` (by computation for concrete types).
 - `Sized` (or `PctxSized`) hypotheses on the lemmas that convert between pointer values and
-  thin place nodes (§3.5): `cbytes_at_loc`, `cbytes_uniq_bor`, `bytes_grd_at_loc`, the
+  thin place nodes (§3.5): `cbytes_at_thin_ptr`, `cbytes_uniq_bor`, `bytes_grd_at_thin_ptr`, the
   value/place conversions (`tctx_own_to_oplace`, `tctx_vplace_unfold_own`,
   `type_uniq_to_vplace_instr`, …), the deep unfold rules, `type_borrow_place_instr`,
   `type_read_place_instr` and `type_share_place_instr` (`PctxSized K`), the box and
@@ -2683,7 +2683,7 @@ Implemented on branch `s6-raw-slice-ptr`, merged into `memory-model`.
 
 - `prophecy/syn_type.v`: `ptr_meta` and `meta_kind` moved before `syn_type`;
   `pm_kind pm` (the kind of a metadata); the constructor **`rptrₛ (k: meta_kind)`** with
-  model `loc * ptr_meta` (all three interpretations, `vπ`/`syn_abstract` the identity, no
+  model `thin_ptr * ptr_meta` (all three interpretations, `vπ`/`syn_abstract` the identity, no
   prophecy variables), `syn_meta (rptrₛ k) = plain_meta (ptr_mty k)`, and `syn_val x := if
   pm_kind x.2 = k then ptr_val x.1 x.2 else None` (a valid address, and a length in the range
   of `usize`); `syn_mty_wf`, `syn_val_wf` extended.
@@ -2705,7 +2705,7 @@ Deviations:
 - `points_to_ty` is unchanged (`tracked_ty (own_ty (ty_bsize ty) ty)`): with `own_blk` (S5) the
   block parameter is irrelevant for a slice, so `points_to_ty (slice_ty ty)` already owns the
   whole block; no `own_ty 0` variant was needed.
-- `ptr_ty : type locₛ` stays the thin raw pointer; `rptr_ty MKThin` is isomorphic to it, but
+- `ptr_ty : type thin_ptrₛ` stays the thin raw pointer; `rptr_ty MKThin` is isomorphic to it, but
   no conversion rule was added (no use yet).
 - Only `from_own`/`to_own`: the `PPtr` borrow rules for slices (`borrow` to `&shr [T]`,
   `borrow_mut` to `&uniq [T]`) are not added; `borrow_mut` needs S4, and `borrow` follows
@@ -3086,7 +3086,7 @@ unchanged).
     `own.v`, `bytes_own_vbytes`).
   - Also `rbytes_same`, `rbytes_aligned`, `rbytes_fval`, `rbytes_fval_some`.
 - `rfbytes` (as `fbytes`): `rbytes_rfbytes`, `rfbytes_rbytes`, `rfbytes_same`,
-  `rfbytes_loc`, `fbytes_rfbytes` (free), `rfbytes_sized`.
+  `rfbytes_thin_ptr`, `fbytes_rfbytes` (free), `rfbytes_sized`.
 - `rblocked_owned` (as `blocked_owned` at `m = 0`, giving back `rfbytes`) and
   `leaf_root_b` (as `leaf_owned_b 0`): `rblocked_owned_intro`, `blocked_owned_rblocked`,
   `rblocked_owned_sized`, `rblocked_owned_iff`, `leaf_owned_root_b` (free),
@@ -3108,8 +3108,8 @@ Two conversions cover all the uses:
 
 **Changed statements (`cbytes`/`fbytes` → `rbytes`/`rfbytes`, root lemmas of
 `uniq_util.v`).** `uniq_payload_cell`, `uniq_payload_intro(_later)`, `uniq_payload_run`,
-`uniq_payload_force`, `uniq_payload_map`, `leaf_contents_unblock(_at)`, `uniq_gbody_loc`,
-`uniq_body_loc`, `uniq_body_acc`, `uniq_body_acc_keep`, `uniq_lender_unblock`,
+`uniq_payload_force`, `uniq_payload_map`, `leaf_contents_unblock(_at)`, `uniq_gbody_thin_ptr`,
+`uniq_body_thin_ptr`, `uniq_body_acc`, `uniq_body_acc_keep`, `uniq_lender_unblock`,
 `uniq_lender_settle`, `alloc_uniq_body`, `uniq_gbody_map`, `uniq_body_transform_gen`,
 `uniq_body_transform`, `uniq_body_transform_lazy` (the `BackB` maps of the transforms are
 on `rfbytes`). `gmb_lend_uniq` (`gmb_uniq.v`): its interface `Hc`, `Hb`, `Hpz` is on
@@ -3349,7 +3349,7 @@ being removed. Options:
   `bytes_grd_bincl` at `array_mapₛ n f`, for `n` the length, from the validity). Also
   `slice_ty_vvalid_map`.
 - `shr_ty_slice_type_incl`, `shr_ty_slice_subtype`: `&shr{κ} [T] <: &shr{κ'} [T']` for `κ' ⊑ κ` and
-  `T <: T'` (along `at_loc_mapₛ (slice_mapₛ f)`). `tctx_subtype_shr_slice` retypes a value.
+  `T <: T'` (along `at_thin_ptr_mapₛ (slice_mapₛ f)`). `tctx_subtype_shr_slice` retypes a value.
 - Example `shorten_slice_incl`: a shared slice at a shorter lifetime.
 - Deviation: the elements must be sized (`Sized 𝔄`, `Sized 𝔅`). A slice of slices has the meta
   `LMInvalid` and is uninhabited behind pointers anyway.
@@ -3403,7 +3403,7 @@ stage. New file `typing/slice_uniq_place.v`, example file `typing/examples/slice
 
 **The fixed length (§10.1).** `cpd_own` records `cpd_meta ty r x₀ l`: `prfn_pmeta r = syn_pmeta x₀`,
 `pm_valid (syn_pmeta x₀)` (the length is in range, so that the array of the elements exists) and
-`loc_aligned l (ty_align ty)`. `cpd_rebody`/`cpd_rebody_gen` give it to the opener and take
+`thin_ptr_aligned l (ty_align ty)`. `cpd_rebody`/`cpd_rebody_gen` give it to the opener and take
 `prfn_pmeta r' = prfn_pmeta r` in the closer; `cpd_unfold_uniq` takes the metadata and the
 `pm_valid` of the value (the alignment comes from the payload, `uniq_payload_aligned_later`).
 `cpd_contents_eager(_leaf)` take `lty_simple lt ∨ (lty_eroot lt ∧ cpd_meta …)`, where
@@ -3691,7 +3691,7 @@ Lemma type_pcell_slice_borrow_mut_instr {𝔄} `{!Sized 𝔄} κ (ty: type 𝔄)
       let '(_, (g', xs), _, _, _, _) := bor in g = g' ∧
       ∀ bor' : ~~(uniq_borₛ (sliceₛ 𝔄)), uniq_bor_current bor' = xs →
         uniq_bor_future bor' π = (uniq_bor_future bor π).2 →
-        (uniq_bor_future bor π).1 = g → uniq_bor_loc bor' = l → post -[bor'] mask π).
+        (uniq_bor_future bor π).1 = g → uniq_bor_thin_ptr bor' = l → post -[bor'] mask π).
 ```
 
   The lend is `pcell_slice_lend_uniq` (as `pcell_lend_uniq`, with the registry entry at the
@@ -4177,9 +4177,9 @@ decisions F1 (a), F2 (a), F3 (b) of 2026-11-09.
   `ptr_mty (pm_kind pm)` to `ptr_value l pm`: MiniRust's wide pointer for `PMLen`),
   `ptr_vcell l l' pm`, `ptr_vcell_at`, `ptr_vgrd G n l l' pm`; at `PMThin` they are
   *convertible* to `ptr_bytes`, `ptr_cell`, `ptr_cell_at`, `ptr_grd` (`ptr_vcell_thin`), so owned
-  pointers (thin, U8 (a)) keep their definitions. `cbytes_uniq_bor_gen`, `cbytes_at_loc_gen` (the
+  pointers (thin, U8 (a)) keep their definitions. `cbytes_uniq_bor_gen`, `cbytes_at_thin_ptr_gen` (the
   bytes of `&uniq`/`&shr`/`Box` values of any pointee are a `ptr_vcell`, no premise),
-  `bytes_grd_at_loc_gen`, `bytes_grd_uniq_bor_gen`, `ty_vvalid_pm_valid`, `pm_ok_sized`.
+  `bytes_grd_at_thin_ptr_gen`, `bytes_grd_uniq_bor_gen`, `ty_vvalid_pm_valid`, `pm_ok_sized`.
 - Nodes (`ltype.v`): `uniq_node` and `res_node` hold `ptr_vcell l l' (prfn_pmeta r')` and
   `⌜ty_vvalid ty l' (prfn_wit r')⌝` (as `uniq_rnval` at the root), `uniq_nval`/`res_nval` the
   validity; `view_uniq` a guard `∃ pm, ⌜pm_kind pm = syn_kind 𝔅⌝ ∗ ptr_vgrd … pm`. For a sized
@@ -4253,7 +4253,7 @@ in a `Box<S>` (`c_layout [fat_mty; fat_mty]`):
 
 **Deleted** as superseded: `pctx_ptrs_set` (unused), `ty_fval_uniq_bor` (by
 `ty_fval_uniq_bor_gen`), `bytes_grd_uniq_bor` (by `bytes_grd_uniq_bor_gen`),
-`ptr_cell_mem_cell_uniq`, `ptr_cell_mem_cell_at_loc` (by `ptr_vcell_mem_cell_uniq`).
+`ptr_cell_mem_cell_uniq`, `ptr_cell_mem_cell_at_thin_ptr` (by `ptr_vcell_mem_cell_uniq`).
 
 **Deviations.**
 1. **`ofty_uniq` records the metadata of its value**: `∃ x idx, place_rfn_rel lr x ∗

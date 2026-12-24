@@ -58,11 +58,11 @@ Section discr_frozen.
       let: "z" := MLit (VInt 0) in
       jump: "return" ["z"];
       let: "v" := !ᶜ{MInt i32}
-        (pe_addr ((PEVal "b") .*{at_locₛ opt2_i32ₛ} .*{opt2_i32ₛ} .as[1] .[enum_off OL2 Ol 1])) in
+        (pe_addr ((PEVal "b") .*{at_thin_ptrₛ opt2_i32ₛ} .*{opt2_i32ₛ} .as[1] .[enum_off OL2 Ol 1])) in
       (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "b"]);;       (* Some(v): drop b *)
       jump: "return" ["v"]])%E.
 
-  Definition get_or_zero2_pb_spec : predl_trans' [boxₛ (at_locₛ opt2_i32ₛ)] (intₛ i32) :=
+  Definition get_or_zero2_pb_spec : predl_trans' [boxₛ (at_thin_ptrₛ opt2_i32ₛ)] (intₛ i32) :=
     λ post '-[(_, m)], λ mask π,
       (m.2 = pinj (Xl:=[unitₛ; intₛ i32]) 0%fin () → post 0%Z mask π) ∧
       (∀ v, m.2 = pinj (Xl:=[unitₛ; intₛ i32]) 1%fin v → post v mask π).
@@ -134,8 +134,8 @@ Section discr_frozen.
       jump: "return" ["v"]])%E.
 
   Definition pcell_goz2_spec : predl_trans'
-      [at_locₛ (pcellₛ (syn_wlm opt2_i32ₛ));
-       at_locₛ (trackedₛ (pcellₛ (syn_wlm opt2_i32ₛ) * opt2_i32ₛ))] (intₛ i32) :=
+      [at_thin_ptrₛ (pcellₛ (syn_wlm opt2_i32ₛ));
+       at_thin_ptrₛ (trackedₛ (pcellₛ (syn_wlm opt2_i32ₛ) * opt2_i32ₛ))] (intₛ i32) :=
     λ post '-[(_, g); (_, (g', m))], λ mask π, g = g' ∧
       (m = pinj (Xl:=[unitₛ; intₛ i32]) 0%fin () → post 0%Z mask π) ∧
       (∀ v, m = pinj (Xl:=[unitₛ; intₛ i32]) 1%fin v → post v mask π).

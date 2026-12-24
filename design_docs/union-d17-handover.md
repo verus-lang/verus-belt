@@ -123,7 +123,7 @@ Plan: `design_docs/vrleaf-removal.md` (V1–V5), as approved.
   frame it (`done`); `view_pctx_acc`'s closer re-proves it with `ty_vvalid_pmeta` and
   `pctx_rfn_pmeta_change`; `lty_view_depth_mono` and `lty_view_pgrd` carry it.
 - V2, place_res_ops.v (section `view_acc`): `view_pctx_valid_pure` (the view entails
-  `⌜pctx_in K x → ptr_valid_range (pctx_loc K (syn_bsize 𝔅) x l) (syn_bsize 𝔅)⌝`, by induction
+  `⌜pctx_in K x → ptr_valid_range (pctx_thin_ptr K (syn_bsize 𝔅) x l) (syn_bsize 𝔅)⌝`, by induction
   on `K`: `POwn` from `oroot_ok` and `pctx_rpmeta_get`, `PUniq` from the new conjunct, `PAsArray`
   from `pctx_in`, the union case from the view of the field in both forms of `view_union`)
   and `view_pctx_valid` (the same, keeping the view, `bi.persistent_entails_r`). The section
@@ -232,7 +232,7 @@ U0 (no `.v` change needed):
   non-aggregate syntactic type (boxes included, lstate.v:439); `lty_rfn (ShrBlocked lt _) =
   lty_rfn lt`; unions merge the field masks. So vcleaf places (no `UniqBlocked` leaf) have
   `None` masks; the lemma is by induction as planned.
-- Heap agreement holds: the byte component of `memUR` is `gmap_view loc (agree bval)` with
+- Heap agreement holds: the byte component of `memUR` is `gmap_view thin_ptr (agree bval)` with
   `DfracOwn 1` fragments (bytes_comb.v:120). Done in bytes_comb.v (commit below):
   `mel_byte_included_agree` (two `MByte k _` included in a valid element agree),
   `mapsto1_and_agree : l ↦b [b] ∧ l ↦b [b'] ⊢ ⌜b = b'⌝` (`and_own_discrete_ucmra` +
@@ -337,7 +337,7 @@ compound cases only shift indices and never combine guards (only the union combi
 into `ubytes_out`, by `guards_big_sepL_mfp` + `mfp_gfb`, place_share_comp.v:1018/1035 — move
 them to place_res_view.v or a shared file):
 ```coq
-Definition sv_bytes (κ: lft) (X: list nat) (nc: Prop) (tπ: proph btree) (n g: nat) (l: loc) : iProp Σ :=
+Definition sv_bytes (κ: lft) (X: list nat) (nc: Prop) (tπ: proph btree) (n g: nat) (l: thin_ptr) : iProp Σ :=
   ∃ fbs, ⌜length fbs = n ∧ (∀ π, length (bt_bytes (tπ π)) = n) ∧
            (∀ π k, k ∉ X → bt_bytes (tπ π) !! k = fbs !! k) ∧
            (nc → ∀ k fb, k ∉ X → fbs !! k = Some fb → is_plain fb)⌝ ∗

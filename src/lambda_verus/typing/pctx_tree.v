@@ -413,7 +413,7 @@ Section pctx_tree.
   Proof. induction K; simpl; try done; auto. Qed.
 
   Lemma fields_bnode_length {𝔅l} offs
-      (cs: hlist (λ 𝔅, lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → loc → iProp Σ) 𝔅l)
+      (cs: hlist (λ 𝔅, lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ) 𝔅l)
       ps rs tπs d g tid l :
     fields_bnode offs cs ps rs tπs d g tid l ⊢ ⌜length tπs = length 𝔅l⌝.
   Proof.
@@ -546,7 +546,7 @@ Section pctx_tree.
       (inr (x.1, pset (uentries_rfn os ζm q x.2) i (Some rC))) tπ d g tid l ⊣⊢
     ⌜uapart UL 𝔄l (uf_pat os i)⌝ ∗
     ∃ γ fbs (tπs: fin (length 𝔄l) → proph btree),
-      ⌜length fbs = union_size UL 𝔄l ∧ loc_aligned l (syn_align (unionₛ UL 𝔄l)) ∧
+      ⌜length fbs = union_size UL 𝔄l ∧ thin_ptr_aligned l (syn_align (unionₛ UL 𝔄l)) ∧
         union_tpin UL 𝔄l fbs (uf_pat os i) tπs tπ ∧ union_frest UL 𝔄l x.1 (uf_pat os i) fbs ∧
         union_cpins UL x.1 (pset (uentries_rfn os ζm q x.2) i (Some rC)) tπ ∧
         union_tdep 𝔄l (uf_pat os i) tπs tπ ∧
@@ -590,7 +590,7 @@ Section pctx_tree.
       (lt: lty 𝔅) m p r x ζm q tπh bkh tπ d g tid l :
     prfn_lshape lt r →
     ltype_obownb bkh o false (pctx_hfat K v) (pctx_hinv K iv) lt (pctx_mode K m) p r tπh (pctx_depth K d) g tid
-      (pctx_loc K (lty_size lt) x l) ∗
+      (pctx_thin_ptr K (lty_size lt) x l) ∗
     pctx_obgownb bk o v iv K (lty_size lt) (prfn_pmeta r) m x ζm q r tπh (lty_excl lt) bkh tπ d g tid l ⊢
     ltype_obownb bk o false v iv (pctx_plug K lt) m (pctx_pat K p) (pctx_rfn K x ζm q r) tπ d g tid l.
   Proof.
@@ -608,10 +608,10 @@ Section pctx_tree.
       rewrite (pctx_rfn_rpmeta (GPField L u lb K la) x ζm q r); [|done|simpl; by split].
       iIntros "[H (%tπsb & %tπk & %tπsa & %bs & %Htπ & _ & Fb & Fr & Fa & P)]".
       iExists tπsb, tπk, tπsa, bs. iFrame "Fb Fa P". iSplit; [done|].
-      iApply (IH with "[H Fr]"); [done..|]. cbn [pctx_hfat pctx_mode pctx_depth pctx_loc].
+      iApply (IH with "[H Fr]"); [done..|]. cbn [pctx_hfat pctx_mode pctx_depth pctx_thin_ptr].
       rewrite andb_fat_comm. iFrame.
     - (* an owned pointer *)
-      destruct x as [[l' bs] y]. cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_loc].
+      destruct x as [[l' bs] y]. cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr].
       iIntros "[H (%tπ' & Pt & %Hok & #Vp & Fr & %Hd & %Hpin & %Hpin2 & _ & Rest)]".
       have Hpm : prfn_pmeta (pctx_rfn K y ζm (false :: q) r) = pctx_rpmeta K y (prfn_pmeta r).
       { by apply pctx_rfn_rpmeta. }
@@ -620,7 +620,7 @@ Section pctx_tree.
       iFrame "Pt Fr Vp". iSplit; [done|]. iSplit; [done|]. iSplit; [done|]. iSplit; [done|].
       iApply (IH with "[H Rest]"); [done..|]. iFrame.
     - (* a sum *)
-      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_loc pctx_obgownb].
+      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr pctx_obgownb].
       rewrite /psum_proj_or. destruct (psum_proj i x) as [y|] eqn:Hy; [|by iIntros "[_ []]"].
       cbn [ltype_obownb]. rewrite sum_bnodeb_sum. iIntros "[H (%b1 & %b2 & %tπ' & %Htπ & Rest & Fr)]".
       iExists b1, b2, tπ'. iFrame "Rest". iSplit; [done|].
@@ -630,7 +630,7 @@ Section pctx_tree.
     - by iIntros "[_ []]".
     - (* the left part of a slice *)
       destruct Hsw as (Hs & Hsh & Hsw').
-      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_loc pctx_obgownb].
+      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr pctx_obgownb].
       iIntros "[H [%Hp (%tπ1 & %tπ2 & %Htπ & Fr & R)]]".
       rewrite /= /concat_bnode length_app (length_pctx_rfn K) // length_lty_rfn_pshape //
         -length_app take_drop.
@@ -641,7 +641,7 @@ Section pctx_tree.
       iApply (IH with "[H Fr]"); [done..|]. iFrame.
     - (* the right part of a slice *)
       destruct Hsw as (Hsh & Hs & Hsw').
-      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_loc pctx_obgownb].
+      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr pctx_obgownb].
       iIntros "[H [%Hp (%tπ1 & %tπ2 & %Htπ & _ & L & Fr)]]".
       rewrite /= /concat_bnode length_app (length_pctx_rfn K) // length_lty_rfn_pshape //
         -length_app take_drop.
@@ -651,21 +651,21 @@ Section pctx_tree.
       iSplit; [iPureIntro; naive_solver|]. iExists tπ1, tπ2. iSplit; [done|]. iFrame "L".
       iApply (IH with "[H Fr]"); [done..|]. iFrame.
     - (* the element of a slice of one element *)
-      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_loc pctx_obgownb].
+      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr pctx_obgownb].
       iIntros "[H [%Hl (%tπ1 & %Htπ & Fr)]]".
       destruct x as [|x0 [|x1 xs]]; [done| |done]. simpl.
       iSplit; [done|]. iExists [tπ1]. iSplit; [done|].
-      rewrite /elems_bnode big_sepL2_singleton /pat_nth /= ?Nat.mul_0_l shift_loc_0_nat.
+      rewrite /elems_bnode big_sepL2_singleton /pat_nth /= ?Nat.mul_0_l shift_thin_ptr_0_nat.
       iApply (IH with "[H Fr]"); [done..|]. iFrame.
     - (* the slice place of an array *)
       destruct Hsw as (Hs & Hsw').
-      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_loc pctx_obgownb].
+      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr pctx_obgownb].
       iIntros "[H (%Hp & Fr & P)]".
       rewrite /= /asslice_bnode parray_to_list_set; [|by rewrite (length_pctx_rfn K) // length_array_to_list].
       rewrite -(pctx_rfn_sstep K) //. iFrame "P".
       iApply (IH with "[H Fr]"); [done..|]. iFrame.
     - (* a union *)
-      cbn [pctx_plug pctx_pat pctx_hfat pctx_mode pctx_depth pctx_loc pctx_obgownb].
+      cbn [pctx_plug pctx_pat pctx_hfat pctx_mode pctx_depth pctx_thin_ptr pctx_obgownb].
       iIntros "[H Fr]". destruct (x.2 -!! i) as [y|] eqn:Hy; [|by iDestruct "Fr" as "[]"].
       iDestruct "Fr" as (Hp Hap γ fbs tπs Hpure Hγ) "(Sto & Sl & Sibs & Fr)".
       rewrite (pctx_rfn_union tyl os i w K x y) //. iApply ltype_obown_union_field; [done|].
@@ -674,11 +674,11 @@ Section pctx_tree.
       iSplit; [done|]. iSplit; [done|].
       iApply (IH with "[H Fr]"); [done..|]. rewrite /union_get Hy. iFrame.
     - (* an opened node *)
-      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_loc pctx_obgownb].
+      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr pctx_obgownb].
       iIntros "[H [Tok Fr]]". rewrite /= /opened_bnode. iFrame "Tok".
       iApply (IH with "[H Fr]"); [done..|]. iFrame.
     - (* a part seen as an array *)
-      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_loc pctx_obgownb].
+      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr pctx_obgownb].
       iIntros "[H [%Hl Fr]]". rewrite /= /asarray_bnode arr_rfn_len //.
       rewrite arr_join_split; [|apply lty_rshape_array|by apply pctx_rfn_lshape].
       iSplit; [done|]. iApply (IH with "[H Fr]"); [done..|]. iFrame.
@@ -759,7 +759,7 @@ Section pctx_tree.
     prfn_lshape lt r → prfn_pmeta r = syn_pmeta (pctx_get K x) → ptr_valid_range l (syn_vbsize x) →
     ltype_obownb bk o false v iv (pctx_plug K lt) m (pctx_pat K p) (pctx_rfn K x ζm q r) tπ d g tid l ⊢
     ∃ tπh bkh, ltype_obownb bkh o false (pctx_hfat K v) (pctx_hinv K iv) lt (pctx_mode K m) p r tπh
-      (pctx_depth K d) g tid (pctx_loc K (lty_size lt) x l) ∗
+      (pctx_depth K d) g tid (pctx_thin_ptr K (lty_size lt) x l) ∗
     pctx_obgownb bk o v iv K (lty_size lt) (prfn_pmeta r) m x ζm q r tπh (lty_excl lt) bkh tπ d g tid l ∗
     ⌜∀ π, length (bt_bytes (tπh π)) = syn_vbsize (pctx_get K x)⌝.
   Proof.
@@ -800,7 +800,7 @@ Section pctx_tree.
       have Hbs : length bs = syn_vbsize x.
       { rewrite -(Hlt inhabitant) Htπ /struct_tree /= length_fill_fields length_fmap //. }
       iDestruct (IH with "Kid") as (tπh bkh) "(H & Fr & %Hlh)"; [done..|].
-      iExists tπh, bkh. cbn [pctx_hfat pctx_mode pctx_depth pctx_loc pctx_get]. rewrite (andb_fat_comm u (hnilb la) v).
+      iExists tπh, bkh. cbn [pctx_hfat pctx_mode pctx_depth pctx_thin_ptr pctx_get]. rewrite (andb_fat_comm u (hnilb la) v).
       iFrame "H". iSplit; [|done]. iExists tπsb, tπk, tπsa, bs. iFrame. iPureIntro.
       split; [done|]. intros π. split.
       { rewrite Hlk Hbs -Hsl. lia. }
@@ -827,7 +827,7 @@ Section pctx_tree.
       iDestruct (IH with "Kid") as (tπh bkh) "(H & Fr' & %Hlh)"; [done..|].
       iDestruct (pctx_obgownb_in with "Fr'") as %Hin.
       iDestruct (pctx_obgownb_umsep with "Fr'") as %Hms.
-      iExists tπh, bkh. cbn [pctx_hfat pctx_mode pctx_depth pctx_loc pctx_get]. iFrame "H". iSplit; [|done].
+      iExists tπh, bkh. cbn [pctx_hfat pctx_mode pctx_depth pctx_thin_ptr pctx_get]. iFrame "H". iSplit; [|done].
       rewrite oroot_ok_m in Hok. change (syn_pmeta (prfn_wit ?r)) with (prfn_pmeta r) in Hok.
       rewrite Hpmr in Hok.
       iEval (rewrite oroot_fr_m; change (syn_pmeta (prfn_wit ?r)) with (prfn_pmeta r); rewrite Hpmr) in "Fr".
@@ -838,7 +838,7 @@ Section pctx_tree.
       rewrite -Hpm in Hf Hs. rewrite (prfn_bmask_plug K y ζm (false :: q) r r'') //.
       by rewrite Hlh Hbs Hs.
     - (* a sum *)
-      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_loc pctx_obgownb pctx_get] in Hpm |- *.
+      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr pctx_obgownb pctx_get] in Hpm |- *.
       rewrite /psum_proj_or in Hpm |- *. destruct (psum_proj i x) as [y|] eqn:Hy; last first.
       { iIntros "H". cbn [ltype_obownb]. rewrite /sum_bnodeb /prfn_dummy. by iDestruct "H" as "[]". }
       cbn [ltype_obownb]. rewrite sum_bnodeb_sum.
@@ -854,7 +854,7 @@ Section pctx_tree.
     - done.
     - (* the left part of a slice *)
       destruct Hsw as (Hs & Hsh & Hsw').
-      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_loc pctx_obgownb pctx_get] in Hpm |- *.
+      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr pctx_obgownb pctx_get] in Hpm |- *.
       cbn [ltype_obownb]. rewrite /concat_bnode length_app (length_pctx_rfn K) // length_lty_rfn_pshape //
         -length_app take_drop.
       destruct (decide (px_len px (length x) ≤ length x)) as [Hk|Hk]; last first.
@@ -871,7 +871,7 @@ Section pctx_tree.
       iExists tπh, bkh. iFrame "H". iSplit; [|done]. iSplit; [iPureIntro; naive_solver|]. iExists tπ1, tπ2. by iFrame.
     - (* the right part of a slice *)
       destruct Hsw as (Hsh & Hs & Hsw').
-      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_loc pctx_obgownb pctx_get] in Hpm |- *.
+      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr pctx_obgownb pctx_get] in Hpm |- *.
       cbn [ltype_obownb]. rewrite /concat_bnode length_app (length_pctx_rfn K) // length_lty_rfn_pshape //
         -length_app take_drop.
       destruct (decide (px_len px (length x) ≤ length x)) as [Hk|Hk]; last first.
@@ -896,13 +896,13 @@ Section pctx_tree.
       iExists tπh, bkh. iFrame "H". iSplit; [|done]. iSplit; [iPureIntro; naive_solver|]. iExists tπ1, tπ2. iFrame.
       iPureIntro. split; [done|]. intros π. by rewrite Hl1 Hv1.
     - (* the element of a slice of one element *)
-      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_loc pctx_obgownb pctx_get] in Hpm |- *.
+      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr pctx_obgownb pctx_get] in Hpm |- *.
       destruct x as [|x0 [|x1 xs]]; cbn [ltype_obownb]; rewrite /array_bnode /=;
         [by iIntros "[% _]"| |by iIntros "[% _]"].
       iIntros "[_ (%tπs & %Htπ & Els)]". rewrite /elems_bnode.
       iDestruct (big_sepL2_length with "Els") as %Hn.
       destruct tπs as [|tπ1 [|]]; [done| |done].
-      rewrite big_sepL2_singleton /pat_nth /= ?Nat.mul_0_l shift_loc_0_nat.
+      rewrite big_sepL2_singleton /pat_nth /= ?Nat.mul_0_l shift_thin_ptr_0_nat.
       have Hly : ptr_valid_range l (syn_bsize 𝔄s) by rewrite /syn_vbsize /= Nat.add_0_r in Hl.
       have Hs0 : syn_sized 𝔄s by eapply ptr_valid_range_sized.
       have Hly' : ptr_valid_range l (syn_vbsize x0) by rewrite syn_vbsize_sized.
@@ -910,7 +910,7 @@ Section pctx_tree.
       iExists tπh, bkh. iFrame "H". iSplit; [|done]. iSplit; [done|]. iExists tπ1. by iFrame.
     - (* the slice place of an array *)
       destruct Hsw as (Hs & Hsw').
-      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_loc pctx_obgownb pctx_get] in Hpm |- *.
+      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr pctx_obgownb pctx_get] in Hpm |- *.
       cbn [ltype_obownb]. rewrite /asslice_bnode parray_to_list_set; [|by rewrite (length_pctx_rfn K) // length_array_to_list].
       rewrite -(pctx_rfn_sstep K) //.
       iIntros "[Kid P]".
@@ -921,7 +921,7 @@ Section pctx_tree.
       iDestruct (IH with "Kid") as (tπh bkh) "(H & Fr & %Hlh)"; [done..|].
       iExists tπh, bkh. iFrame "H". iSplit; [|done]. by iFrame.
     - (* a union *)
-      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_loc pctx_obgownb pctx_get] in Hpm |- *.
+      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr pctx_obgownb pctx_get] in Hpm |- *.
       case_decide as Hp; last first.
       { iIntros "H". cbn [ltype_obownb]. rewrite /union_cnode /prfn_dummy. by iDestruct "H" as "[]". }
       have [y Hy] := uf_pat_lookup _ _ _ Hp.
@@ -943,12 +943,12 @@ Section pctx_tree.
       rewrite -Hpm in Hf Hs. rewrite (syn_vbsize_sized y) // in Hs.
       rewrite (prfn_bmask_plug K y ζm (fcode i ++ q) r r'') //. by rewrite Hlh Hs.
     - (* an opened node *)
-      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_loc pctx_obgownb].
+      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr pctx_obgownb].
       rewrite /= /opened_bnode. iIntros "[Tok H]".
       iDestruct (IH with "H") as (tπh bkh) "(H & Fr & %Hlh)"; [done..|].
       iExists tπh, bkh. by iFrame.
     - (* a part seen as an array *)
-      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_loc pctx_obgownb pctx_get] in Hpm |- *.
+      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr pctx_obgownb pctx_get] in Hpm |- *.
       cbn [ltype_obownb]. rewrite /asarray_bnode. iIntros "[%Hes Kid]".
       have Hlen : length x = ka.
       { rewrite -(length_arr_rfn ka x (pctx_rfn K (parray_set ka wa x) ζm (fcode 0 ++ q) r)) -Hes.
@@ -2193,7 +2193,7 @@ Section pctx_tree.
     prfn_lshape lt r →
     ltype_obownb bk o false v iv (pctx_plug K lt) m (pctx_pat K p) (pctx_rfn K x ζm q r) tπ d g tid l ⊢
     ∃ tπh bkh, ltype_obownb bkh o false (pctx_hfat K v) (pctx_hinv K iv) lt (pctx_mode K m) p r tπh
-      (pctx_depth K d) g tid (pctx_loc K (lty_size lt) x l).
+      (pctx_depth K d) g tid (pctx_thin_ptr K (lty_size lt) x l).
   Proof.
     rename select (PctxNoRef K) into HK. rewrite /PctxNoRef in HK.
     rename select (PctxSwf K) into HW. destruct HW as [Hsw Htm].
@@ -2206,12 +2206,12 @@ Section pctx_tree.
       rewrite (ltype_obown_gstruct_field bk).
       iIntros "(%tπsb & %tπk & %tπsa & %bs & _ & _ & Kid & _)".
       iDestruct (IH with "Kid") as (tπh bkh) "H"; [done..|].
-      iExists tπh, bkh. cbn [pctx_hfat pctx_mode pctx_depth pctx_loc].
+      iExists tπh, bkh. cbn [pctx_hfat pctx_mode pctx_depth pctx_thin_ptr].
       rewrite (andb_fat_comm u (hnilb la) v). by iFrame.
     - destruct x as [[l' bs] y]. cbn [pctx_plug pctx_pat pctx_rfn ltype_obownb]. rewrite /own_bnodeb.
       iIntros "(%tπ' & _ & _ & _ & _ & _ & _ & _ & Kid)".
       iDestruct (IH with "Kid") as (tπh bkh) "H"; [done..|]. iExists tπh, bkh. by iFrame.
-    - cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_loc].
+    - cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr].
       rewrite /psum_proj_or. destruct (psum_proj i x) as [y|] eqn:Hy; last first.
       { iIntros "H". cbn [ltype_obownb]. rewrite /sum_bnodeb /prfn_dummy. by iDestruct "H" as "[]". }
       cbn [ltype_obownb]. rewrite sum_bnodeb_sum.
@@ -2221,7 +2221,7 @@ Section pctx_tree.
     - done.
     - done.
     - destruct Hsw as (Hs & Hsh & Hsw').
-      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_loc].
+      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr].
       cbn [ltype_obownb]. rewrite /concat_bnode length_app (length_pctx_rfn K) // length_lty_rfn_pshape //
         -length_app take_drop.
       destruct (decide (px_len px (length x) ≤ length x)) as [Hk|Hk]; last first.
@@ -2232,7 +2232,7 @@ Section pctx_tree.
       iIntros "[_ (%tπ1 & %tπ2 & _ & Kid & _)]".
       iDestruct (IH with "Kid") as (tπh bkh) "H"; [done..|]. iExists tπh, bkh. by iFrame.
     - destruct Hsw as (Hsh & Hs & Hsw').
-      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_loc].
+      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr].
       cbn [ltype_obownb]. rewrite /concat_bnode length_app (length_pctx_rfn K) // length_lty_rfn_pshape //
         -length_app take_drop.
       destruct (decide (px_len px (length x) ≤ length x)) as [Hk|Hk]; last first.
@@ -2242,30 +2242,30 @@ Section pctx_tree.
       rewrite (ltype_bown_nonleaf false (pctx_plug K lt)); [|by apply pctx_sstep_fatb].
       iIntros "[_ (%tπ1 & %tπ2 & _ & _ & Kid)]".
       iDestruct (IH with "Kid") as (tπh bkh) "H"; [done..|]. iExists tπh, bkh. by iFrame.
-    - cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_loc].
+    - cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr].
       destruct x as [|x0 [|x1 xs]]; cbn [ltype_obownb]; rewrite /array_bnode /=;
         [by iIntros "[% _]"| |by iIntros "[% _]"].
       iIntros "[_ (%tπs & _ & Els)]". rewrite /elems_bnode.
       iDestruct (big_sepL2_length with "Els") as %Hn.
       destruct tπs as [|tπ1 [|]]; [done| |done].
-      rewrite big_sepL2_singleton /pat_nth /= ?Nat.mul_0_l shift_loc_0_nat.
+      rewrite big_sepL2_singleton /pat_nth /= ?Nat.mul_0_l shift_thin_ptr_0_nat.
       iDestruct (IH with "Els") as (tπh bkh) "H"; [done..|]. iExists tπh, bkh. by iFrame.
     - destruct Hsw as (Hs & Hsw').
-      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_loc].
+      cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr].
       cbn [ltype_obownb]. rewrite /asslice_bnode parray_to_list_set; [|by rewrite (length_pctx_rfn K) // length_array_to_list].
       rewrite -(pctx_rfn_sstep K) //.
       iIntros "[Kid _]". iDestruct (IH with "Kid") as (tπh bkh) "H"; [done..|]. iExists tπh, bkh. by iFrame.
-    - cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_loc pctx_hinv].
+    - cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr pctx_hinv].
       case_decide as Hp; last first.
       { iIntros "H". cbn [ltype_obownb]. rewrite /union_cnode /prfn_dummy. by iDestruct "H" as "[]". }
       have [y Hy] := uf_pat_lookup _ _ _ Hp.
       rewrite /union_get Hy. cbn [default]. rewrite ltype_obown_union_field //.
       iIntros "(_ & %γ & %fbs & %tπs & _ & _ & _ & _ & _ & Kid)".
       iDestruct (IH with "Kid") as (tπh bkh) "H"; [done..|]. iExists tπh, bkh. by iFrame.
-    - cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_loc].
+    - cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr].
       rewrite /= /opened_bnode. iIntros "[_ H]".
       iDestruct (IH with "H") as (tπh bkh) "H"; [done..|]. iExists tπh, bkh. by iFrame.
-    - cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_loc].
+    - cbn [pctx_plug pctx_pat pctx_rfn pctx_hfat pctx_mode pctx_depth pctx_thin_ptr].
       cbn [ltype_obownb]. rewrite /asarray_bnode. iIntros "[%Hes Kid]".
       have Hlen : length x = ka.
       { rewrite -(length_arr_rfn ka x (pctx_rfn K (parray_set ka wa x) ζm (fcode 0 ++ q) r)) -Hes.
@@ -2280,7 +2280,7 @@ Section pctx_tree.
   (** The rest of a place at any tree of the root. *)
   Definition pctx_obgownx (o v iv: bool) {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) (pm: ptr_meta) (m: nat)
       (x: ~~𝔄) (ζm: blk_map) (q: lpath) (r: prfn 𝔅) (tπh: proph btree) (Xh: list nat) (bkh: bkend)
-      (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ tπ, pctx_obgown o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l.
 
   (** The value of the hole of a place has the metadata of its refinement. *)
@@ -2370,7 +2370,7 @@ Section pctx_tree.
 
   (** The load of a pointer from its cell at a backend, through the guard of the storages
       ([bkfbytes_guard]; no later). *)
-  Lemma wp_ptr_vcell_atb_load E bk k (l l': loc) pm bs :
+  Lemma wp_ptr_vcell_atb_load E bk k (l l': thin_ptr) pm bs :
     ↑naN ⊆ E → pm_kind pm = k →
     bk_wf bk -∗ ptr_vcell_atb bk l l' pm bs -∗
     WP Load Na1Ord (ptr_mty k) #l @ E {{ w, ⌜w = MLitV (ptr_value l' pm)⌝ ∗ ptr_vcell_atb bk l l' pm bs }}.
@@ -2387,7 +2387,7 @@ Section pctx_tree.
     iFrame. iPureIntro. split; [|done]. by rewrite /ptr_vbytes Hk.
   Qed.
 
-  Lemma wp_ptr_bcellb_load E bk k (l l': loc) pm tπ :
+  Lemma wp_ptr_bcellb_load E bk k (l l': thin_ptr) pm tπ :
     ↑naN ⊆ E → pm_kind pm = k →
     bk_wf bk -∗ ptr_bcellb bk l l' pm tπ -∗
     WP Load Na1Ord (ptr_mty k) #l @ E {{ w, ⌜w = MLitV (ptr_value l' pm)⌝ ∗ ptr_bcellb bk l l' pm tπ }}.
@@ -2433,21 +2433,21 @@ Section pctx_tree.
       metadata of the split slice ([pctx_mok K c]; [c]: the root has the metadata of its value
       [x], if the hole is not on a tail path of the root). *)
   Lemma pctx_obgown_pe_wp_gen {iv: bool} {o fv: bool} {𝔅 𝔄} E (K: pctx 𝔅 𝔄) bk n pm m x ζm q r0
-      tπh Xh bkh tπ d g tid (l: loc) r (c: bool) (R: iProp Σ) (Φ: loc → ptr_meta → iProp Σ) :
+      tπh Xh bkh tπ d g tid (l: thin_ptr) r (c: bool) (R: iProp Σ) (Φ: thin_ptr → ptr_meta → iProp Σ) :
     pe_nonval r → ↑naN ⊆ E → pctx_mok K c →
     bk_wf bk -∗
     pe_wp (pctx_mflag K false && c) E r (λ l0 pm0, ⌜l0 = l ∧
       (c → pctx_fat K true = false → pm0 = syn_pmeta x ∧ pm_valid pm0)⌝ ∗ R) -∗
     pctx_obgownb bk o fv iv K n pm m x ζm q r0 tπh Xh bkh tπ d g tid l -∗
     (∀ pm', R -∗ pctx_obgownb bk o fv iv K n pm m x ζm q r0 tπh Xh bkh tπ d g tid l -∗
-      Φ (pctx_loc K n x l) pm') -∗
+      Φ (pctx_thin_ptr K n x l) pm') -∗
     pe_wp false E (pctx_place K r) Φ.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH
       |𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' K IH r' px|𝔅 𝔄' l' K IH px|𝔅 𝔄' w K IH
       |𝔅 𝔄' n' ? ty K IH|𝔅 𝔄l UL tyl os i w K IH|𝔅 𝔄' ty κo κl K IH|Ba Aa ka Hka tya wa K IH]
       in bk, iv, fv, m, x, q, r0, tπh, d, l, tπ, r, c, R |- *; intros Hr HE Hmok; iIntros "#BK";
-      cbn [pctx_obgownb pctx_place pctx_loc pctx_mflag pctx_mokb pctx_fat] in *.
+      cbn [pctx_obgownb pctx_place pctx_thin_ptr pctx_mflag pctx_mokb pctx_fat] in *.
     - iIntros "H Own C". iApply (pe_wp_flag_eq (false && c)); [done|].
       iApply (pe_wp_mono with "[Own C] H"). iIntros (lr pmr) "[[-> _] R]".
       iApply ("C" with "R Own").
@@ -2569,13 +2569,13 @@ Section pctx_tree.
   Qed.
 
   Lemma pctx_obgown_pe_wp {iv: bool} {o fv: bool} {𝔅 𝔄} E (K: pctx 𝔅 𝔄) bk n pm m x ζm q r0 tπh Xh bkh tπ
-      d g tid (l: loc) r (R: iProp Σ) (Φ: loc → ptr_meta → iProp Σ) :
+      d g tid (l: thin_ptr) r (R: iProp Σ) (Φ: thin_ptr → ptr_meta → iProp Σ) :
     pe_nonval r → ↑naN ⊆ E → pctx_mok K false →
     bk_wf bk -∗
     pe_wp false E r (λ l0 _, ⌜l0 = l⌝ ∗ R) -∗
     pctx_obgownb bk o fv iv K n pm m x ζm q r0 tπh Xh bkh tπ d g tid l -∗
     (∀ pm', R -∗ pctx_obgownb bk o fv iv K n pm m x ζm q r0 tπh Xh bkh tπ d g tid l -∗
-      Φ (pctx_loc K n x l) pm') -∗
+      Φ (pctx_thin_ptr K n x l) pm') -∗
     pe_wp false E (pctx_place K r) Φ.
   Proof.
     iIntros (Hr HE Hmok) "BK H". iApply (pctx_obgown_pe_wp_gen with "BK [H]"); [done..|].
