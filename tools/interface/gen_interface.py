@@ -794,7 +794,8 @@ def parse_assumptions(out):
 #    several entries remain, the name links to a disambiguation note. In prose (no file
 #    context) a short name links to its entry if exactly one entry has it.
 #  - notations link at their first symbol token (e.g. `◁ₗown{`), longest match first;
-#  - the constructors of an inductive shown in full link to the inductive's entry.
+#  - the constructors of an inductive shown in full, and the constructor and fields of a
+#    record shown in full, link to its entry (unless they have their own entry).
 
 COQ_KEYWORDS = set("""forall fun match with end let in if then else return as fix cofix
 Type Prop Set SProp exists Definition Lemma Theorem Fixpoint Inductive Record Class Instance
@@ -1638,16 +1639,24 @@ def main():
             anc = f"{base}-{k}"
         used.add(anc)
         e.anchor = anc
-    # the constructors of the inductives shown in full link to their inductive
+    # the constructors of the inductives shown in full, and the constructor and fields of
+    # the records (`Record R := C { f1 : T1; f2 : T2 }`), link to their entry
     have = {e.name for e in entries}
     for e in list(entries):
         txt = e.item.out or ""
-        if e.item.mode == "sig" or not re.match(r"\s*(?:Inductive|Variant)\s", txt):
+        kind = re.match(r"\s*(Inductive|Variant|Record|Structure)\s", txt)
+        if e.item.mode == "sig" or not kind:
             continue
         cbody = re.sub(r"\(\*.*?\*\)", " ", txt, flags=re.S).partition(":=")[2]
         first = re.match(r"\s*([^\W\d][\w']*)", cbody)
-        for c in (([first.group(1)] if first else [])
-                  + re.findall(r"\|\s*([^\W\d][\w']*)", cbody)):
+        if kind.group(1) in ("Record", "Structure"):
+            fields = [re.match(r"\s*([^\W\d][\w']*)", f)
+                      for f in cbody.partition("{")[2].rpartition("}")[0].split(";")]
+            cs = [m.group(1) for m in [first] + fields if m]
+        else:
+            cs = (([first.group(1)] if first else [])
+                  + re.findall(r"\|\s*([^\W\d][\w']*)", cbody))
+        for c in cs:
             if c not in have and e.qualid:
                 have.add(c)
                 ce = Entry(c, e.qualid.rsplit(".", 1)[0] + "." + c, e.file, e.item)
