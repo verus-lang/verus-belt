@@ -18,7 +18,7 @@ trait objects). Removing the stage-2 "no dyn tails" restriction of `lm_wf` is a 
 |---|---|
 | 0 re-check of the plan against `main` b61c1700 | done (this file); decisions T1–T5 taken (user, 2026-12-24) |
 | 1 language (`PETail`) | done: `PETail hend ls p`, `tail_off` (the `align_up` by `IntOp` on `usize`), `pe_tok`, the `pe_wp` case, closedness, substitution, `wp_tail_off`, `wp_pe_place` (`typing/place_expr.v`); `vos` + `vok` green |
-| 2 bytes layer, struct types, undo the restriction | not started |
+| 2 bytes layer, struct types, undo the restriction | not started (recipe in "Next steps") |
 | 3 place layer | not started |
 | 4 rules and examples | not started |
 
@@ -219,8 +219,45 @@ of the struct place rules (stated through `pctx_plug` / `pctx_vexpr`).
 | unsizing to `S<dyn Tr>` | new class and rules (T5 (a)) | new items |
 | examples, `size_of_val` of a dyn-tail struct | new | new items |
 
-## Next steps
+## Stage 1: what it contains
 
-After the decisions: stage 1 (T1), then stage 2, stage 3 (owned roots first), stage 4, each
-built clean (`make -j16 vos && make -j16 vok`) and committed; closing checks as in
-`vtables-handover.md`.
+`typing/place_expr.v`: the constructor `PETail hend ls p` (kind `MKVt`); `tail_off hend ls d`,
+the program `hend + (a - hend mod a) mod a` (`IntOp IAdd/ISub/IRem` on `usize`) for the
+alignment `a` computed by `pe_align ls d` (bound to `"t"`), which is `align_up hend a`; the
+programs of `pe_place_a` (the pointer of `p` is evaluated, the address is its thin pointer
+offset by `tail_off`) and `pe_place_p` (`widen MKVt` with the offset `tail_off`); the `pe_wp`
+case (`pe_wp true` of `p`: the metadata has kind `MKVt`, and some `a` with `0 < a`,
+`hend + a` in the range of `usize` and `pe_tok E ls l pm a`, the WP of `pe_align` evaluating to
+`#a`; the place is at `l +ₗ align_up hend a` with the metadata `pm`); `pe_closed`,
+`pe_pclosed`, `pe_subst`, `pe_place_subst`, `pe_wp_mono`, `pe_wp_fupd`, `wp_tail_off`,
+`wp_pe_place`. `pe_tok` is discharged from `pm_vt_own pm` by `wp_align_of_meta` (`lpath.v`);
+that lemma belongs to stage 3, with the use of `PETail` in `pctx_place`.
+
+## Next steps (stage 2 onward)
+
+Stage 2, recipe:
+1. `typing/lstate.v`: `tail_align 𝔗 pm := if syn_kind 𝔗 is MKVt then mty_align (lm_vmty
+   (syn_meta 𝔗) pm) else syn_align 𝔗` (T2, with `syn_kind` in place of `lm_hasdyn`: the same
+   value by `syn_kind_nodyn` / `lm_hasdyn_kind`, and `syn_kind` computes for `sliceₛ` and for
+   concrete field lists, so slice tails reduce by `simpl`); `tstruct_goffs L 𝔄l pm`,
+   `struct_goffs L u 𝔄l pm` (the metadata last); `typing/bytes_layout.v`: `struct_goff L u
+   𝔄l pm j`; `tstruct_toff` likewise; `tstruct_goffs_snoc` with `tail_align 𝔗 pm` and a
+   companion `tail_align_nodyn : syn_kind 𝔗 ≠ MKVt → tail_align 𝔗 pm = syn_align 𝔗`.
+2. The argument at the about 210 term uses in 25 files: a mechanical insertion after the
+   third argument of `struct_goff` / `struct_goffs` and the second of `tstruct_goffs` (a
+   small parser of balanced arguments; skips `rewrite /…` and comments; a dry run found only
+   4 sites it cannot parse, all in comments or tactic lists). Sites with a struct value `x` in
+   scope get `(syn_pmeta x)` (`pctx_thin_ptr`, `pctx_hole_offset`, `lty_omem`, the bytes of
+   `gstructₛ` values, `GPField` frames); sites without one that are only about sized structs
+   or unions get `PMThin` (`lty_excl`, `edrop`, `struct_off` of `u = false`). Expect breakage
+   at `rewrite tstruct_goffs_snoc` followed by facts about `syn_align` (add
+   `tail_align_nodyn` or `simpl` for a slice) and at `change (struct_goffs …)` patterns.
+   Alternative with clean checkpoints at every file: add the new functions under temporary
+   names, migrate file by file, then delete the old ones and rename.
+3. Undo the restriction (`lm_wf`, `lm_wfb`, `lm_wfb_nc`, `gtail_meta`), then repair
+   `syn_meta_tstruct`, `syn_vmty_tstruct`, `tstruct_valid_nodyn`, `ls_size_align_lm`,
+   `gstruct_mty_cases` (`struct.v`), `pbrel_tstruct_tail` (`pbrel_nodes.v`, its
+   `lm_vmty_align` premise becomes the metadata of the value).
+
+Then stage 3 (owned roots first), stage 4, each built clean (`make -j16 vos && make -j16
+vok`) and committed; closing checks as in `vtables-handover.md`.
