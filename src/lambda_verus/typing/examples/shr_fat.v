@@ -152,7 +152,7 @@ Section shr_fat.
 
   (** The tail [( *q).data] of the referent of the shared reference in the box [q], and its
       element at [px]. *)
-  Notation dat_q q := ((PEVal q) .*{at_locₛ Sₛ} .*{Sₛ} .[S_data_off; MKLen]).
+  Notation dat_q q := ((PEVal q) .*{at_thin_ptrₛ Sₛ} .*{Sₛ} .[S_data_off; MKLen]).
   Notation elem_q q px := (elem_at (dat_q q) px).
 
   Lemma box_shr_tail_expr α (vq: val) : pctx_vptr (Kqd α) vq = pe_ptr (dat_q vq).
@@ -218,7 +218,7 @@ Section shr_fat.
   (** [&**q] for [q: Box<&[i32]>]: the stored fat pointer, loaded, is the new shared reference. *)
   Lemma box_shr_whole ϝ α I (vq: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vq ◁ₗown{16} OfTy (&shr{α} (slice_ty i32t))]
-      (Seq Skip Skip;; &ˢ (pe_ptr ((PEVal vq) .*{at_locₛ (sliceₛ i32ₛ)} .*{sliceₛ i32ₛ})))
+      (Seq Skip Skip;; &ˢ (pe_ptr ((PEVal vq) .*{at_thin_ptrₛ (sliceₛ i32ₛ)} .*{sliceₛ i32ₛ})))
       (λ v, +[v ◁ᵥ &shr{α} (slice_ty i32t);
         vq ◁ₗown{16} ShrLty (OfTy (slice_ty i32t)) α])
       (λ post '-[x], post -[(x.1.2.1, x.1.2.2); x]).

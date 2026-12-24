@@ -359,7 +359,7 @@ fine, because activation borrows the new value at the same address. A write to a
 ### 4.5 Costs specific to P
 
 - **The equation crosses joins and loops in phase 1** (t38; loops inside arguments are rare).
-  The translator puts `w = loc(x)` into the transformer of the continuation (P3 signatures),
+  The translator puts `w = thin_ptr(x)` into the transformer of the continuation (P3 signatures),
   as for any relational fact. For local roots and box/`&mut` derefs the equation relates two
   components of the arguments, which nothing between changes, so SMT discharges it.
 - **An extra `Skip`-only activation instruction** `&ᵘ w` before the call (the number of steps

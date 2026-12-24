@@ -38,7 +38,7 @@ Class typeG Σ := TypeG {
   (** The registry of the cells (see [gcont.v]). *)
   #[global] type_gcellsGS :: gcellsGS Σ;
   (** The counting instances of the byte backends (see [bytes_backend.v]). *)
-  #[global] type_vcounting_logicG :: vcounting_logicG loc fbyte Σ
+  #[global] type_vcounting_logicG :: vcounting_logicG thin_ptr fbyte Σ
 }.
 
 Definition lrustN := nroot .@ "lrust".
@@ -598,7 +598,7 @@ Ltac solve_default_shr :=
     points-to of a vtable at [vt] of the size and the alignment of [m]. [syn_vt_own x] owns
     the vtables of the trait-object metadata of [x] ([syn_vts]), [pm_vt_own pm] those of the
     metadata [pm]. *)
-Definition vt_own `{!typeG Σ} (vm: loc * mty) : iProp Σ :=
+Definition vt_own `{!typeG Σ} (vm: thin_ptr * mty) : iProp Σ :=
   ⌜mty_wf vm.2⌝ ∗ ∃ ps, vm.1 ↦ᵛᵗ VTable (mty_size vm.2) (mty_align vm.2) ps.
 Definition syn_vt_own `{!typeG Σ} {𝔄} (x: ~~𝔄) : iProp Σ := [∗ list] vm ∈ syn_vts x, vt_own vm.
 Definition pm_vt_own `{!typeG Σ} (pm: ptr_meta) : iProp Σ := [∗ list] vm ∈ pm_vts pm, vt_own vm.
@@ -975,11 +975,11 @@ Proof. intros Hd. by rewrite -ty_vmty_eq syn_vmty_align // /ty_align -ty_mty_eq.
 (** A pointee aligned to its value-dependent alignment is aligned to the static alignment (the
     static alignment of a trait object is 1). *)
 Lemma ty_align_vmty_aligned `{!typeG Σ} {𝔄} (ty: type 𝔄) l x :
-  loc_aligned l (mty_align (ty_vmty ty x)) → loc_aligned l (ty_align ty).
+  thin_ptr_aligned l (mty_align (ty_vmty ty x)) → thin_ptr_aligned l (ty_align ty).
 Proof.
   destruct (lm_hasdyn (syn_meta 𝔄)) eqn:Hd; [|by rewrite ty_vmty_align].
   intros _. destruct (syn_meta_hasdyn 𝔄 Hd) as [u Hu].
-  rewrite /ty_align -ty_mty_eq /syn_mty Hu. apply loc_aligned_1.
+  rewrite /ty_align -ty_mty_eq /syn_mty Hu. apply thin_ptr_aligned_1.
 Qed.
 
 Lemma ty_vmty_same `{!typeG Σ} {𝔄} (ty ty': type 𝔄) x : ty_vmty ty x = ty_vmty ty' x.
@@ -999,7 +999,7 @@ Definition pm_valid (pm: ptr_meta) : Prop :=
     ([ptr_valid_range] at the value-dependent size) and, for an unsized [x] (a slice), its
     metadata is valid, so that the fat pointer has a MiniRust value ([ptr_val_vvalid]). For a
     sized type it is the validity at the static size ([ty_vvalid_sized], an equality). *)
-Definition ty_vvalid `{!typeG Σ} {𝔄} (ty: type 𝔄) (l: loc) (x: ~~𝔄) : Prop :=
+Definition ty_vvalid `{!typeG Σ} {𝔄} (ty: type 𝔄) (l: thin_ptr) (x: ~~𝔄) : Prop :=
   if syn_sized 𝔄 then ptr_valid_range l (ty_vsize ty x)
   else ptr_valid_range l (ty_vsize ty x) ∧ pm_valid (syn_pmeta x).
 Global Instance: Params (@ty_vvalid) 3 := {}.
@@ -1102,9 +1102,9 @@ Proof. intros H. by rewrite /ty_vvalid (ty_vsize_pmeta ty x x') // H. Qed.
     [vptr_ok l x] is that of a pointer to [x]. References, boxes and the pointer steps of
     places keep it next to [ty_vvalid]: a dereference computes the alignment of its referent
     from the metadata. For a sized type it is the static alignment ([vptr_ok_sized]). *)
-Definition vptr_okm `{!typeG Σ} (𝔄: syn_type) (l: loc) (pm: ptr_meta) : iProp Σ :=
-  ⌜loc_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm))⌝ ∗ pm_vt_own pm.
-Definition vptr_ok `{!typeG Σ} {𝔄} (l: loc) (x: ~~𝔄) : iProp Σ := vptr_okm 𝔄 l (syn_pmeta x).
+Definition vptr_okm `{!typeG Σ} (𝔄: syn_type) (l: thin_ptr) (pm: ptr_meta) : iProp Σ :=
+  ⌜thin_ptr_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm))⌝ ∗ pm_vt_own pm.
+Definition vptr_ok `{!typeG Σ} {𝔄} (l: thin_ptr) (x: ~~𝔄) : iProp Σ := vptr_okm 𝔄 l (syn_pmeta x).
 Global Instance: Params (@vptr_okm) 4 := {}.
 Global Instance: Params (@vptr_ok) 4 := {}.
 
@@ -1125,18 +1125,18 @@ Lemma vptr_ok_sized_eq `{!typeG Σ} {𝔄} `{!Sized 𝔄} l (x x': ~~𝔄) : vpt
 Proof. apply vptr_ok_pmeta. rewrite !syn_pmeta_sized //; apply sized. Qed.
 
 Lemma vptr_ok_aligned `{!typeG Σ} {𝔄} (ty: type 𝔄) l x :
-  vptr_ok l x -∗ ⌜loc_aligned l (mty_align (ty_vmty ty x))⌝.
+  vptr_ok l x -∗ ⌜thin_ptr_aligned l (mty_align (ty_vmty ty x))⌝.
 Proof. rewrite -ty_vmty_eq. by iIntros "[$ _]". Qed.
 
 Lemma vptr_ok_vt `{!typeG Σ} {𝔄} l (x: ~~𝔄) : vptr_ok l x -∗ pm_vt_own (syn_pmeta x).
 Proof. by iIntros "[_ $]". Qed.
 
 Lemma vptr_ok_intro `{!typeG Σ} {𝔄} (ty: type 𝔄) l x :
-  loc_aligned l (mty_align (ty_vmty ty x)) → pm_vt_own (syn_pmeta x) -∗ vptr_ok l x.
+  thin_ptr_aligned l (mty_align (ty_vmty ty x)) → pm_vt_own (syn_pmeta x) -∗ vptr_ok l x.
 Proof. rewrite -ty_vmty_eq. by iIntros (?) "$". Qed.
 
 Lemma vptr_ok_sized `{!typeG Σ} {𝔄} l (x: ~~𝔄) :
-  syn_sized 𝔄 → vptr_ok l x ⊣⊢ ⌜loc_aligned l (syn_align 𝔄)⌝.
+  syn_sized 𝔄 → vptr_ok l x ⊣⊢ ⌜thin_ptr_aligned l (syn_align 𝔄)⌝.
 Proof.
   intros Hs. rewrite /vptr_ok /vptr_okm syn_pmeta_sized // /pm_vt_own /=.
   rewrite bi.sep_emp. have H := syn_vmty_sized x Hs. rewrite /syn_vmty syn_pmeta_sized // in H.
@@ -1144,7 +1144,7 @@ Proof.
 Qed.
 
 Lemma vptr_ok_Sized `{!typeG Σ} {𝔄} `{!Sized 𝔄} l (x: ~~𝔄) :
-  vptr_ok l x ⊣⊢ ⌜loc_aligned l (syn_align 𝔄)⌝.
+  vptr_ok l x ⊣⊢ ⌜thin_ptr_aligned l (syn_align 𝔄)⌝.
 Proof. apply vptr_ok_sized, sized. Qed.
 
 (** The MiniRust value [ptr_value l pm] of a pointer passes the check of [l] at the metadata
@@ -1159,7 +1159,7 @@ Proof. by destruct pm. Qed.
     vtables are in the heap [σ]); with [full], given that the bytes of the referent are live. *)
 Lemma check_safe_ptr_intro `{!typeG Σ} {𝔄} (ty: type 𝔄) σ (full: bool) l x :
   ty_vvalid ty l x →
-  (full = true → ∀ i : Z, (0 ≤ i < Z.of_nat (ty_vsize ty x))%Z → loc_alive σ (l +ₗ i)) →
+  (full = true → ∀ i : Z, (0 ≤ i < Z.of_nat (ty_vsize ty x))%Z → thin_ptr_alive σ (l +ₗ i)) →
   heap_ctx σ -∗ vptr_ok l x -∗
   ⌜check_safe_ptr σ full (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄)) l
     (pm_mval (syn_pmeta x))⌝.
@@ -2110,7 +2110,7 @@ End type_contractive.
 
 (** * Traits *)
 
-Fixpoint shr_locsE (l: loc) (n: nat) : coPset :=
+Fixpoint shr_locsE (l: thin_ptr) (n: nat) : coPset :=
   match n with O => ∅ | S n => ↑shrN.@l ∪ shr_locsE (l +ₗ 1) n end.
 
 Class Copy `{!typeG Σ} {𝔄} (ty: type 𝔄) := {

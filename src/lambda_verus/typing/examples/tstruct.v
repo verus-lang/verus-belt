@@ -85,7 +85,7 @@ Section tstruct_example.
   (the pair is returned as two values)
   *)
   Definition get : expr := (
-    let: "s" := BinOp (ConstructWideOp (syn_ptr_type (at_locₛ Sₛ))) "a" (MLit (VInt 3)) in  (* a as &S *)
+    let: "s" := BinOp (ConstructWideOp (syn_ptr_type (at_thin_ptrₛ Sₛ))) "a" (MLit (VInt 3)) in  (* a as &S *)
     let: "n" := !ᶜ{MInt usize} (pe_addr (len_pl "s")) in  (* s.len *)
     let: "v" := !ᶜ{MInt i32} (pe_addr (elem_pl "s" (ConstLength 1))) in  (* s.data[1] *)
     jump: "return" ["n"; "v"])%E.

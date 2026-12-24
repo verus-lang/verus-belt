@@ -152,7 +152,7 @@ Every instance satisfies the new fields by computation:
 - `OfTy ty ↦ OfRes ty`: `lty_fold` is `ty` for both, `lty_rfn` is `inl (PlaceIn x)` for both,
   `lty_pat` is `PatLeaf` for both (`typing/lpath.v:119`, `typing/ltype.v:233`, `:359`).
 - `UniqLty lt κ ↦ ResUniqLty lt κ`: both fold to `uniq_ty κ (lty_fold lt)`, have the same
-  `lty_rfn` expression (`inr (uniq_bor_loc x, lty_rfn lt … (false :: q), uniq_bor_ξi x)`), and
+  `lty_rfn` expression (`inr (uniq_bor_thin_ptr x, lty_rfn lt … (false :: q), uniq_bor_ξi x)`), and
   have the pattern `PatUniq (lty_pat lt)`.
 - `lty_res_struct`: fieldwise from `fields_res`.
 

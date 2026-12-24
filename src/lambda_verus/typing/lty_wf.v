@@ -1038,7 +1038,7 @@ Section lty_wf_conv.
       destruct (wp_view s), (wp_uk s); naive_solver.
   Qed.
 
-  Lemma lty_wfg_unfold_shr s {𝔄} (T: type (at_locₛ 𝔄)) (lt: lty 𝔄) κ :
+  Lemma lty_wfg_unfold_shr s {𝔄} (T: type (at_thin_ptrₛ 𝔄)) (lt: lty 𝔄) κ :
     lty_ileafb lt = true → lty_wfg s (OfTy T) → lty_wfg s (ShrLty lt κ).
   Proof.
     intros Hl (Hp & Hr & Hu & _). split_and!; [by destruct (wp_part s)| |by unfold_wk; destruct (wp_uk s)|].
@@ -1130,7 +1130,7 @@ Section lty_wf_more.
     eapply lty_wfg_plug_change; [done|exact H|]. apply Ht. exact (lty_wfg_plug K2 _ _ H).
   Qed.
 
-  Lemma lty_wf_plug_shr_change {𝔅 𝔄 ℭ} (K: pctx (at_locₛ 𝔅) 𝔄) κ (K2: pctx ℭ 𝔅) (lt lt': lty ℭ) :
+  Lemma lty_wf_plug_shr_change {𝔅 𝔄 ℭ} (K: pctx (at_thin_ptrₛ 𝔅) 𝔄) κ (K2: pctx ℭ 𝔅) (lt lt': lty ℭ) :
     lty_wf_to (pctx_pos (PShr κ K2)) lt lt' → lty_fold lt' = lty_fold lt →
     lty_wf (pctx_plug K (ShrLty (pctx_plug K2 lt) κ)) →
     lty_wf (pctx_plug K (ShrLty (pctx_plug K2 lt') κ)).
@@ -1139,11 +1139,11 @@ Section lty_wf_more.
     eapply lty_wfg_shr_change; [done|done|]. by apply lty_wf_plug.
   Qed.
 
-  Lemma lty_wf_shr_inner {𝔅 𝔄 ℭ} (K: pctx (at_locₛ 𝔅) 𝔄) κ (K2: pctx ℭ 𝔅) (lt: lty ℭ) :
+  Lemma lty_wf_shr_inner {𝔅 𝔄 ℭ} (K: pctx (at_thin_ptrₛ 𝔅) 𝔄) κ (K2: pctx ℭ 𝔅) (lt: lty ℭ) :
     lty_wf (pctx_plug K (ShrLty (pctx_plug K2 lt) κ)) → lty_wfg wpos_shr (pctx_plug K2 lt).
   Proof. intros H. apply lty_wf_plug in H. by destruct H as (_ & _ & _ & H). Qed.
 
-  Lemma pctx_sized_shr_of_wf {𝔅 𝔄 ℭ} `{!Sized ℭ} (K: pctx (at_locₛ 𝔅) 𝔄) κ (K2: pctx ℭ 𝔅)
+  Lemma pctx_sized_shr_of_wf {𝔅 𝔄 ℭ} `{!Sized ℭ} (K: pctx (at_thin_ptrₛ 𝔅) 𝔄) κ (K2: pctx ℭ 𝔅)
       (lt: lty ℭ) :
     lty_wf (pctx_plug K (ShrLty (pctx_plug K2 lt) κ)) → PctxSized K2.
   Proof.

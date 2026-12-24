@@ -99,7 +99,7 @@ Section union_leaves.
     have L2 : length (take k (drop o BS)) = k by rewrite length_take length_drop; lia.
     have HBS : BS = take o BS ++ take k (drop o BS) ++ drop (o + k) BS.
     { by rewrite -drop_drop !take_drop. }
-    rewrite {1}HBS !heap_mapsto_bytes_app L1 L2 shift_loc_assoc_nat.
+    rewrite {1}HBS !heap_mapsto_bytes_app L1 L2 shift_thin_ptr_assoc_nat.
     iDestruct "Hfb" as "(B1 & Bi & B2)".
     iExists (take o BS), (take k (drop o BS)), (drop (o + k) BS). rewrite -HBS.
     iFrame "Bi". iSplit; [done|]. iSplit; [done|]. iSplit; [done|].
@@ -1806,7 +1806,7 @@ Section union_write.
     { iDestruct "Rest" as "(_ & _ & [%H1 _] & _)". done. }
     iApply wp_fupd.
     iApply (wp_val_cells_store_frz with "[$Hbs $Hcb]");
-      [solve_lazyE|rewrite ty_align_eq; by apply loc_aligned_union_field|done|
+      [solve_lazyE|rewrite ty_align_eq; by apply thin_ptr_aligned_union_field|done|
        by rewrite Hlen ty_bsize_eq|].
     iIntros "!> %fb [Hbs _]".
     iDestruct (bytes_frz_syn_fbytes_ok with "Hbs") as %Hfb.
@@ -2026,7 +2026,7 @@ Section union_write.
     { iDestruct "Rest" as "(_ & _ & [%H1 _] & _)". done. }
     iApply wp_fupd.
     iApply (wp_val_cells_store_frz with "[$Hbs $Hcb]");
-      [solve_lazyE|rewrite ty_align_eq; by apply loc_aligned_union_field|done|
+      [solve_lazyE|rewrite ty_align_eq; by apply thin_ptr_aligned_union_field|done|
        by rewrite Hlen ty_bsize_eq|].
     iIntros "!> %fb [Hbs _]".
     iDestruct (bytes_frz_syn_fbytes_ok with "Hbs") as %Hfb.
@@ -2243,7 +2243,7 @@ Section union_shr.
   Qed.
 
   (** Below a root pointer, at the hole of [K]. *)
-  Lemma type_unfold_vplace_shr_union_instr {UL 𝔄l 𝔅 𝔄} E L I p (K: pctx (at_locₛ 𝔅) 𝔄)
+  Lemma type_unfold_vplace_shr_union_instr {UL 𝔄l 𝔅 𝔄} E L I p (K: pctx (at_thin_ptrₛ 𝔅) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} κ (K2: pctx (unionₛ UL 𝔄l) 𝔅) (tyl: typel 𝔄l) (vm: list bool) :
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (ShrLty (pctx_plug K2 (OfTy (union_ty UL tyl))) κ)]
@@ -2277,7 +2277,7 @@ Section union_shr.
     - intros post post' Hpost [x []] mask π. simpl. by rewrite Hpost.
   Qed.
 
-  Lemma type_fold_vplace_shr_union_instr {UL 𝔄l 𝔅 𝔄} E L I p (K: pctx (at_locₛ 𝔅) 𝔄)
+  Lemma type_fold_vplace_shr_union_instr {UL 𝔄l 𝔅 𝔄} E L I p (K: pctx (at_thin_ptrₛ 𝔅) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} κ (K2: pctx (unionₛ UL 𝔄l) 𝔅) (tyl: typel 𝔄l)
       (os: hlist (λ 𝔄, option (type 𝔄)) 𝔄l) :
     lctx_lft_alive E L (pctx_lft K) →

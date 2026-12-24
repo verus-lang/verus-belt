@@ -105,13 +105,13 @@ Section lty_forget.
 
   (** Plain bytes of the size of [𝔄] at [l], valid at the reads of [𝔄] at a position whose
       bytes are valid ([iv = true], [moved_rd]). *)
-  Definition mem_rd (iv: bool) (𝔄: syn_type) (l: loc) : iProp Σ :=
+  Definition mem_rd (iv: bool) (𝔄: syn_type) (l: thin_ptr) : iProp Σ :=
     ∃ bs, l ↦b bs ∗ ⌜length bs = syn_bsize 𝔄 ∧ moved_rd iv 𝔄 bs⌝.
 
   (** Plain bytes of the size of [𝔄] at [l] ([mem_rd]), aligned to [𝔄], and a value of [𝔄]
       with a byte witness (constant fancy bytes related to it, as [moved_wit]). *)
-  Definition fg_out (iv: bool) (𝔄: syn_type) (l: loc) : iProp Σ :=
-    mem_rd iv 𝔄 l ∗ ⌜loc_aligned l (syn_align 𝔄)⌝ ∗
+  Definition fg_out (iv: bool) (𝔄: syn_type) (l: thin_ptr) : iProp Σ :=
+    mem_rd iv 𝔄 l ∗ ⌜thin_ptr_aligned l (syn_align 𝔄)⌝ ∗
     ⌜∃ (y: ~~𝔄) fbs, ∀ π, pbrel (vπ y π) fbs⌝.
 
   (** Enums and unions have no valid reads. *)
@@ -293,14 +293,14 @@ Section lty_forget.
   Definition nb_stmt {𝔄} (lt: lty 𝔄) : Prop :=
     ∀ E bk o iv m p r tπ d g tid l, ↑bkN ⊆ E → lty_forget lt → syn_nocell 𝔄 → pat_tok p →
       bk_wf bk -∗ ltype_obownb bk o false false iv lt m p r tπ d g tid l ={E}=∗
-      ∃ bs, ⌜length bs = syn_bsize 𝔄 ∧ moved_rd iv 𝔄 bs ∧ loc_aligned l (syn_align 𝔄)⌝ ∗ bkbytes bk l bs.
+      ∃ bs, ⌜length bs = syn_bsize 𝔄 ∧ moved_rd iv 𝔄 bs ∧ thin_ptr_aligned l (syn_align 𝔄)⌝ ∗ bkbytes bk l bs.
 
   Local Lemma fb_erase_inr_nb (bs: list abyte) : fb_erase <$> ((inr <$> bs): list fbyte) = bs.
   Proof. induction bs as [|b bs IH]; [done|]. rewrite !fmap_cons IH. done. Qed.
 
   Lemma bkfrz_nb iv {𝔄} bk (ty: type 𝔄) l x fbs : syn_nocell 𝔄 →
     bkfrz bk ty l x fbs ⊢
-    ∃ bs, ⌜length bs = syn_bsize 𝔄 ∧ moved_rd iv 𝔄 bs ∧ loc_aligned l (syn_align 𝔄)⌝ ∗ bkbytes bk l bs.
+    ∃ bs, ⌜length bs = syn_bsize 𝔄 ∧ moved_rd iv 𝔄 bs ∧ thin_ptr_aligned l (syn_align 𝔄)⌝ ∗ bkbytes bk l bs.
   Proof.
     iIntros (Hn) "Fz". iDestruct (bkfrz_pbrel with "Fz") as %Hy.
     iDestruct (bkfrz_aligned with "Fz") as %Hal.
@@ -317,7 +317,7 @@ Section lty_forget.
     syn_pbytes 𝔄 = syn_pbytes (boxₛ 𝔅) ∨ syn_pbytes 𝔄 = syn_pbytes (uniq_borₛ 𝔅) →
     syn_bsize 𝔄 = mty_size (ptr_mty (syn_kind 𝔅)) → syn_align 𝔄 = PTR_ALIGN →
     ptr_bcellb bk l l' (prfn_pmeta r') tπ ⊢
-      ∃ bs, ⌜length bs = syn_bsize 𝔄 ∧ moved_rd iv 𝔄 bs ∧ loc_aligned l (syn_align 𝔄)⌝ ∗ bkbytes bk l bs.
+      ∃ bs, ⌜length bs = syn_bsize 𝔄 ∧ moved_rd iv 𝔄 bs ∧ thin_ptr_aligned l (syn_align 𝔄)⌝ ∗ bkbytes bk l bs.
   Proof.
     iIntros (Hpb Hsz Hal) "(%bs & %Ht & C)". rewrite ptr_vcell_atb_eq bkmt_b.
     iDestruct "C" as "(B & %Hpv & %Ha)". iExists bs. iFrame "B".
@@ -511,7 +511,7 @@ Section lty_forget.
         [done|done|by apply (nocelll_lookup 𝔄l i)|by apply pat_tok_sum|].
       rewrite enum_rest_atb_eq !bkmt_b. iDestruct "R" as "(B1 & B2 & %Hok & %Hal & _)".
       have Hok' := Hok. destruct Hok' as (H1 & H2 & _).
-      iModIntro. iExists (b1 ++ bp ++ b2). rewrite !bkbytes_app H1 Hbp shift_loc_assoc_nat. iFrame.
+      iModIntro. iExists (b1 ++ bp ++ b2). rewrite !bkbytes_app H1 Hbp shift_thin_ptr_assoc_nat. iFrame.
       iPureIntro. rewrite !length_app syn_bsize_enum. split_and!; [lia|apply moved_rd_reads, pb_reads_ok_enum|done].
     - (* ShrLty *)
       cbn [ltype_obownb]. iDestruct "H" as "[H _]". iDestruct "H" as (bπ Hb) "H".
@@ -554,7 +554,7 @@ Section lty_forget.
       iMod (fupd_mask_subseteq {[γ]}) as "Cl"; [set_solver|].
       iMod (bkslots_withdraw γ bk l fbs _ 0 (length fbs) with "Sto Sl") as "[_ B]";
         [lia|intros i _; cbv beta; by rewrite Hc0|].
-      iMod "Cl" as "_". rewrite shift_loc_0 list_slice_all.
+      iMod "Cl" as "_". rewrite shift_thin_ptr_0 list_slice_all.
       have Hpl' : ∀ fb, fb ∈ fbs → is_plain fb.
       { intros fb (k & Hk)%elem_of_list_lookup_1.
         destruct (decide (Exists (λ j: fin (length 𝔄l), is_Some (ults +!! j) ∧
@@ -579,7 +579,7 @@ Section lty_forget.
         [done|done|by apply (nocelll_lookup 𝔄s j)|by apply pat_tok_nth, pat_tok_sum|].
       rewrite enum_rest_atb_eq !bkmt_b. iDestruct "R" as "(B1 & B2 & %Hok & %Hal & _)".
       have Hok' := Hok. destruct Hok' as (H1 & H2 & _).
-      iModIntro. iExists (b1 ++ bp ++ b2). rewrite !bkbytes_app H1 Hbp shift_loc_assoc_nat. iFrame.
+      iModIntro. iExists (b1 ++ bp ++ b2). rewrite !bkbytes_app H1 Hbp shift_thin_ptr_assoc_nat. iFrame.
       iPureIntro. rewrite !length_app syn_bsize_enum. split_and!; [lia|apply moved_rd_reads, pb_reads_ok_enum|done].
     - (* MaybeMoved *)
       cbn [ltype_obownb]. iDestruct "H" as (b) "[_ H]". destruct b.
@@ -758,7 +758,7 @@ Section lty_forget.
       iDestruct "Rest" as (b1 b2) "(B1 & B2 & %Hr & %Hal & _)".
       have Hr' := Hr. destruct Hr' as (H1 & H2 & _).
       iModIntro. iSplitL; [|iSplit; [done|]].
-      + iExists (b1 ++ bp ++ b2). rewrite !heap_mapsto_bytes_app H1 Hbp shift_loc_assoc_nat.
+      + iExists (b1 ++ bp ++ b2). rewrite !heap_mapsto_bytes_app H1 Hbp shift_thin_ptr_assoc_nat.
         iFrame. iPureIntro. rewrite !length_app syn_bsize_enum. split; [lia|].
         apply moved_rd_reads, pb_reads_ok_enum.
       + iPureIntro. destruct Hw as (y & fp & Hy).
@@ -895,7 +895,7 @@ Section lty_forget.
       iDestruct "Rest" as (b1 b2) "(B1 & B2 & %Hr & %Hal & _)".
       have Hr' := Hr. destruct Hr' as (H1 & H2 & _).
       iModIntro. iSplitL; [|iSplit; [done|]].
-      + iExists (b1 ++ bp ++ b2). rewrite !heap_mapsto_bytes_app H1 Hbp shift_loc_assoc_nat.
+      + iExists (b1 ++ bp ++ b2). rewrite !heap_mapsto_bytes_app H1 Hbp shift_thin_ptr_assoc_nat.
         iFrame. iPureIntro. rewrite !length_app syn_bsize_enum. split; [lia|].
         apply moved_rd_reads, pb_reads_ok_enum.
       + iPureIntro. destruct Hw as (y & fp & Hy).

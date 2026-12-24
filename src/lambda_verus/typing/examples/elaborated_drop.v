@@ -107,7 +107,7 @@ Section elaborated_drop_examples.
     let T' := λ _: vec val 0, +[vx ◁ₗown{n} Moved (box_ty (&shr{α} i32t))] in
     ⊢ typed_body [] [ϝ ⊑ₗ []] I [kn ◁cont{[ϝ ⊑ₗ []], I, T'} ret_u; ku ◁cont{[ϝ ⊑ₗ []], I, T'} ret_u]
         +[vx ◁ₗown{n} OfTy (box_ty (&shr{α} i32t))]
-        (elaborated_drop (EStatic (𝔄:=boxₛ (at_locₛ (intₛ i32))) true
+        (elaborated_drop (EStatic (𝔄:=boxₛ (at_thin_ptrₛ (intₛ i32))) true
           (drop_box_forget_fn (&shr{α} i32t))) vx kn ku)
         (λ post '-[_], λ mask π, post () mask π).
   Proof.

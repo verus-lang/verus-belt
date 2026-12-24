@@ -622,7 +622,7 @@ Section steps.
 
   (** *** The referent of a shared reference: a view, changed at once along the rest *)
 
-  Lemma proj_shr_unfold {𝔄 ℭ 𝔅} E L p (K: pctx (at_locₛ 𝔄) ℭ) `{!PctxNoShr K} `{!PctxVRoot K}
+  Lemma proj_shr_unfold {𝔄 ℭ 𝔅} E L p (K: pctx (at_thin_ptrₛ 𝔄) ℭ) `{!PctxNoShr K} `{!PctxVRoot K}
       κ (ty: type 𝔄) pjs (K': pctx 𝔅 𝔄) tyh g s o :
     proj_ctx pjs ty K' tyh g s o →
     lctx_lft_alive E L (pctx_lft K) →
@@ -653,7 +653,7 @@ Section steps.
     intros [??]. by apply Hpost.
   Qed.
 
-  Lemma proj_shr_fold {𝔄 ℭ 𝔅} E L p (K: pctx (at_locₛ 𝔄) ℭ) `{!PctxNoShr K} `{!PctxVRoot K}
+  Lemma proj_shr_fold {𝔄 ℭ 𝔅} E L p (K: pctx (at_thin_ptrₛ 𝔄) ℭ) `{!PctxNoShr K} `{!PctxVRoot K}
       κ (ty: type 𝔄) pjs (K': pctx 𝔅 𝔄) tyh g s o :
     proj_ctx pjs ty K' tyh g s o →
     lctx_lft_alive E L (pctx_lft K) →
@@ -1445,7 +1445,7 @@ Section proj_unf.
         (λ ks x y, uniq_bor_set_current x (s ks (uniq_bor_current x) y))
         (λ ks x, o ks (uniq_bor_current x))
         (2 + c)
-  | pu_shr {𝔄 ℭ 𝔅} (K: pctx (at_locₛ ℭ) 𝔄) κ (ty: type ℭ) pjs (K': pctx 𝔅 ℭ) tyh g s o :
+  | pu_shr {𝔄 ℭ 𝔅} (K: pctx (at_thin_ptrₛ ℭ) 𝔄) κ (ty: type ℭ) pjs (K': pctx 𝔅 ℭ) tyh g s o :
       PctxNoShr K →
       lctx_lft_alive E L (pctx_lft K) →
       proj_ctx pjs ty K' tyh g s o →

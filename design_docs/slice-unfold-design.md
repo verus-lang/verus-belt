@@ -308,7 +308,7 @@ The new forms:
   from-the-end slice patterns `[.., last]` keep today's `ConcatLty` route (decision D5).
 - `pctx_get` returns `get K (xs !!! k)`, with `w` as the default value as for `PElem`.
   `pctx_set` returns `<[k := set K …]> xs`. `pctx_in` holds when `px_ok px`, `k < length xs`
-  and `in K` hold. `pctx_loc` is `+ k·sz`. `pctx_expr` is `e +ₗ p * #sz`, the same address as
+  and `in K` hold. `pctx_thin_ptr` is `+ k·sz`. `pctx_expr` is `e +ₗ p * #sz`, the same address as
   `PConcatR` computes today. `pctx_own` is the siblings: `[∗ list] j ≠ k`, element `j` at `lt`.
 
 The rules, each in `Owned` form and at the whole referent of a unique borrow (`Uniq` mode,

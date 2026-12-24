@@ -158,7 +158,7 @@ Background: `function-pointers.md` (the function heap, `fn_ptr_ty`, `type_letcal
     The unique borrows rely on it (`ty_vmty_fval`, `typing/own.v:912`).
   - Morphisms `𝔄 →ₛ 𝔅` commute with `vπ` and preserve `ξl` (`syn_type_morphism_commutes`,
     `syn_type_morphism_ξl`, `:2120-2122`).
-  - `rptrₛ k` (raw pointers of every kind) has the carrier `loc * ptr_meta` (`:146`), whatever
+  - `rptrₛ k` (raw pointers of every kind) has the carrier `thin_ptr * ptr_meta` (`:146`), whatever
     the kind.
 - **Byte prophecies** (`prophecy/pbrel.v`): `pbrel` (`:124`) by structural recursion on the
   syntactic type, `pbrel_repr` (`:323`); `cbrel_inh` (`typing/uniq_cmra.v:83`) and
@@ -221,7 +221,7 @@ What is missing:
 - **Fancy values.** `FVDyn` needs explicit pass-through cases in every function on fancy
   values that ends in a wildcard (`fv_cells`, `gcells`, `mcells`, the cell lemmas of
   `typing/gcont.v` and `typing/bytes_*.v`), not only in `frepr`.
-- **Raw pointers.** `rptrₛ MKVt` exists as soon as `MKVt` does (the carrier `loc * ptr_meta` is
+- **Raw pointers.** `rptrₛ MKVt` exists as soon as `MKVt` does (the carrier `thin_ptr * ptr_meta` is
   kind-independent). It gets no typing rules (raw dyn pointers stay out of scope, D5), but the
   generic lemmas of `typing/rptr.v` must hold for it.
 - **Uninitialized layouts and cells** (superseded in stage 2 by the decisions of §11: the
@@ -246,7 +246,7 @@ What is missing:
 
 ### 3.1 Vtables in the function heap (D3)
 
-    Record vtable := VTable { vt_size : nat; vt_align : nat; vt_methods : list loc }.
+    Record vtable := VTable { vt_size : nat; vt_align : nat; vt_methods : list thin_ptr }.
     Inductive fn_entry := FEFn (f : val) | FEVt (vt : vtable).
     (* st_fns : gmap block (Z * fn_entry) *)
 
@@ -270,12 +270,12 @@ What is missing:
         is_pow2 al → (al | sz) → (¬ ∃ a, fn_addr_ok σ a) →
         head_step (VtAlloc sz al (MLit (VTuple (VPtr <$> ms)))) σ [] (VtAlloc …) σ []
 
-    Definition vt_lookup (σ : state) (l : loc) : option vtable :=
+    Definition vt_lookup (σ : state) (l : thin_ptr) : option vtable :=
       match σ.(st_fns) !! l.1 with Some (a, FEVt vt) => if decide (a = l.2) then Some vt else None
                                   | _ => None end.
 
     (* un_op gets VtSizeOp | VtAlignOp | VtMethodOp (i : nat); un_op_eval is None on them *)
-    Definition vt_op_eval (vtl : loc → option vtable) (op : un_op) (v : Value) : option Value :=
+    Definition vt_op_eval (vtl : thin_ptr → option vtable) (op : un_op) (v : Value) : option Value :=
       match op, v with
       | VtSizeOp, VPtr l => (λ vt, VInt (vt_size vt)) <$> vtl l
       | VtAlignOp, VPtr l => (λ vt, VInt (vt_align vt)) <$> vtl l
@@ -325,7 +325,7 @@ trait objects keeps its pure step (`ls_size_align_nodyn`). `VtMethodOp i` stays.
 
 ## 4. Layer 2: values, bytes, metadata
 
-    Inductive ptr_meta := PMThin | PMLen (n : nat) | PMVt (vt : loc) (m : mty).
+    Inductive ptr_meta := PMThin | PMLen (n : nat) | PMVt (vt : thin_ptr) (m : mty).
     Inductive meta_kind := MKThin | MKLen | MKVt.
     Definition vt_fat_mty : mty := MTuple [(0, MPtr); (PTR_SIZE, MPtr)] (2 * PTR_SIZE) PTR_ALIGN.
     ptr_mty MKVt = vt_fat_mty
@@ -342,7 +342,7 @@ trait objects keeps its pure step (`ls_size_align_nodyn`). `VtMethodOp i` stays.
   the null niche at offset 0.
 - **Raw pointers.** `*const dyn Tr` (`rptrₛ MKVt`) is out of scope. Its value would need an
   `m` that bytes cannot determine.
-- **The fancy value of a trait object (D6).** `FValue` gets `FVDyn (vt : loc) (m : mty)
+- **The fancy value of a trait object (D6).** `FValue` gets `FVDyn (vt : thin_ptr) (m : mty)
   (fv : FValue)`, with `fv_cells` passing through and `fv_unlift (FVDyn …) = None`. The tag
   is *not* represented by bytes: `frepr` has no case for it, so the byte-level lemmas of
   `lang/fvalue.v` (which are by induction on `frepr`) are unchanged. Instead the pointee-level
@@ -374,7 +374,7 @@ trait objects keeps its pure step (`ls_size_align_nodyn`). `VtMethodOp i` stays.
   `lm_kind lm ≠ MKVt → …` (which also excludes `LMTail` with a trait-object tail), and `syn_vmty_align` (`prophecy/syn_type.v:1374`) gets
   `syn_kind 𝔄 ≠ MKVt`.
   - The alignment conjunct of `vbytes_own` / `vbytes_frz` (`typing/own.v:842-849`) becomes
-    `loc_aligned l (mty_align (ty_vmty ty x))`. For every existing type it is `ty_align ty`
+    `thin_ptr_aligned l (mty_align (ty_vmty ty x))`. For every existing type it is `ty_align ty`
     (lemma); for dyn it is the concrete alignment.
   - Likewise in `oroot_ok` / `oroot_okm` (`typing/ltype.v:1633,5219`).
   - Uses (with the definitions): `ty_vmty_align` 2, `lm_vmty_align` 6, `syn_vmty_align` 5,
@@ -391,8 +391,8 @@ trait objects keeps its pure step (`ls_size_align_nodyn`). `VtMethodOp i` stays.
 ### 6.1 `dynₛ 𝔐` (D1 (b))
 
     | dynₛ (𝔐 : syn_type)
-    ~~(dynₛ 𝔐)        = (loc * mty) * FValue * (nat * nat) * ~~𝔐   (* metadata, concrete fval, depth, model (§11) *)
-    proph (dynₛ 𝔐)    = (loc * mty) * 𝔐
+    ~~(dynₛ 𝔐)        = (thin_ptr * mty) * FValue * (nat * nat) * ~~𝔐   (* metadata, concrete fval, depth, model (§11) *)
+    proph (dynₛ 𝔐)    = (thin_ptr * mty) * 𝔐
     vπ (dm, fv, xm) π = (dm, vπ xm π);   ξl (_, xm) = ξl xm
     syn_kind = MKVt;  syn_pmeta ((vt, m), _, _) = PMVt vt m;  sem_pmeta ((vt, m), _) = PMVt vt m
     syn_meta = LMDyn;  syn_val = None;  syn_fval ((vt, m), fv, _) = Some (FVDyn vt m fv)
@@ -494,7 +494,7 @@ Laws (*expected*):
 
 ### 7.1 Vtables
 
-    vt_ptr_ty Tr ty vw : type locₛ   (plain: pt_gho l tid := vt_impl Tr ty vw l tid; Copy, Send, Sync)
+    vt_ptr_ty Tr ty vw : type thin_ptrₛ   (plain: pt_gho l tid := vt_impl Tr ty vw l tid; Copy, Send, Sync)
 
     Lemma type_vt_alloc_instr Tr {ℭ} `{!Sized ℭ} (ty: type ℭ) vw ql E L I :
       typed_instr E L I (hzip_with (λ ms q, q ◁ᵥ fn_ptr_ty (impl_fn ms ty vw)) Tr.(tr_methods) ql)
@@ -520,7 +520,7 @@ Laws (*expected*):
     Lemma type_unsize_dyn_own_instr … n : n = ty_bsize ty →
       typed_instr E L I +[p ◁ᵥ own_ty n ty; q ◁ᵥ vt_ptr_ty Tr ty vw] (MkTuple [p; q])
         (λ v, +[v ◁ᵥ own_ty 0 (dyn_ty Tr α mk)])
-        (λ post '-[a; vt], post -[((bx_loc a, bx_fbs a), dyn_of vt ty vw (bx_val a))]).
+        (λ post '-[a; vt], post -[((bx_thin_ptr a, bx_fbs a), dyn_of vt ty vw (bx_val a))]).
 
 - The pointee bytes are unchanged. `vbytes_frz (dyn_ty …) l (dyn_of …) fbs ⊣⊢ bytes_frz ty l x fbs`
   holds by `frepr_dyn`, `mcells`, `lm_vmty LMDyn` and the new alignment conjunct. This is the
@@ -759,14 +759,14 @@ methods (`&self`, `&mut self`; `self: Box<Self>` can be added). Recommended as l
   settled when D8 is implemented.
 - The implementation is queued at the end of the queue.
 - Forget of a `Box<dyn>` place: (a). Uninitialized trait-object memory keeps its metadata as a
-  value: `ulm_car MKVt = loc * mty`, `ulm_pmeta MKVt (vt, m) = PMVt vt m`, and `uninit_of` of
+  value: `ulm_car MKVt = thin_ptr * mty`, `ulm_pmeta MKVt (vt, m) = PMVt vt m`, and `uninit_of` of
   a trait object is `(vt, m)`, so that `syn_pmeta_uninit_of` holds for every type and
   `type_forget_oplace_uninit_gen_instr` is unchanged (the size of the uninitialized memory is
   `mty_size m`). `uninit_meta` of a trait object is then a valid layout of kind `MKVt` (§5).
 - PCell<dyn>: supported (B) (user, 2026-12-14), as Rust's `UnsafeCell<dyn Tr>`. The metadata
   of a trait object is its own cell metadata (`cell_meta (LMDyn u) = LMDyn u`, `lm_wfb` true):
   its MiniRust type is that of the concrete value, its static cell region is empty and its
-  cells are in its fancy value. The id of a cell encodes a key `pcell_key g : nat * (loc * mty)`
+  cells are in its fancy value. The id of a cell encodes a key `pcell_key g : nat * (thin_ptr * mty)`
   (the length of a slice and the metadata of a trait object; `Countable mty`), so that
   `pcell_pmeta MKVt g = PMVt` of the encoded metadata; a new cell gets a fresh id of the key of
   its contents (`cell_key`, `cell_id`). The cell is registered at `ty_vmty ty x = vt_mty m`.
@@ -873,7 +873,7 @@ Findings of stage 2 (implementation):
   not own its vtable, so the box is leaked (sound; a `Box<dyn>` is freed with its vtable by
   `type_delete_own_dyn_instr`, §7.4).
 - The value of a trait object also records the depth `(d, g)` of the ownership of the concrete
-  value (`~~(dynₛ 𝔐) = (loc * mty) * FValue * (nat * nat) * ~~𝔐`, `dyn_depth`), as the value
+  value (`~~(dynₛ 𝔐) = (thin_ptr * mty) * FValue * (nat * nat) * ~~𝔐`, `dyn_depth`), as the value
   of a unique borrow does: the depth monotonicity law of `ty_gho_own` gives back the
   ownership at the smaller depth through a wand that must work for whatever witness the
   existential has, which holds when the ownership at `(d, g)` is `⌜S d₀ ≤ d ∧ g₀ ≤ g⌝ ∗` the

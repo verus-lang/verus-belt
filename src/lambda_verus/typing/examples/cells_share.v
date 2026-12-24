@@ -181,7 +181,7 @@ Section cells_share.
         let '(_, (g', x), _, _, _, _) := bor in g = g' ∧
         ∀ bor': ~~(uniq_borₛ unitₛ), uniq_bor_current bor' = x →
           uniq_bor_future bor' π = (uniq_bor_future bor π).2 →
-          (uniq_bor_future bor π).1 = g → uniq_bor_loc bor' = l → post -[bor'] mask π).
+          (uniq_bor_future bor π).1 = g → uniq_bor_thin_ptr bor' = l → post -[bor'] mask π).
   Proof. exact (type_pcell_borrow_mut_instr κ unit_ty p q E [κ ⊑ₗ []] I ltac:(solve_typing)). Qed.
 
   (** The contents of a [PCell<()>] replaced through its permission. *)

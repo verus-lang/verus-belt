@@ -120,7 +120,7 @@ Section StorageProtocol_borrow.
         vsp_withdraws p lent {[k := s]} π ∧ (∀ s', vsp_deposits lent {[k := s']} (upd s') π) ∧
         ∀ bor' : ~~ (uniq_borₛ (trackedₛ ℭ)), uniq_bor_current bor' = s →
           uniq_bor_future bor π = (γ, updπ (uniq_bor_future bor' π)) →
-          uniq_bor_loc bor' = uniq_bor_loc bor → post -[bor'] mask π).
+          uniq_bor_thin_ptr bor' = uniq_bor_thin_ptr bor → post -[bor'] mask π).
   Proof.
     iIntros (Hupd Alv tid post mask iκs [[[[[[l [γ p]] ξi] d] g] ξidx] [lent [s []]]])
       "#LFT #LCNT #TIME #PROPH #UNIQ #E L $ (p1 & _ & _) #Obs".
@@ -152,7 +152,7 @@ Section StorageProtocol_borrow.
     iSplit. { iPureIntro. rewrite -ty_val_eq. by apply (proj2 (syn_val_uniq_bor (𝔄:=trackedₛ ℭ) l s ζi d g ζidx _)). }
     iFrame "Incl Body". iEval (rewrite vptr_ok_Sized).
     iSplit; [iPureIntro; by rewrite !ty_vvalid_sized_syn in Hvv |- *|].
-    iSplit; [iPureIntro; rewrite /syn_align /=; apply loc_aligned_1|iPureIntro; lia].
+    iSplit; [iPureIntro; rewrite /syn_align /=; apply thin_ptr_aligned_1|iPureIntro; lia].
   Qed.
 
   Notation "SP_BorrowMutWithShr: p1 p2 p3 p4" := (GhostRet [p1])%E
@@ -170,7 +170,7 @@ Section StorageProtocol_borrow.
         (∀ s', vsp_deposits lent {[k := s']} (upd s') π) ∧
         ∀ bor' : ~~ (uniq_borₛ (trackedₛ ℭ)), uniq_bor_current bor' = s →
           uniq_bor_future bor π = (γ, updπ (uniq_bor_future bor' π)) →
-          uniq_bor_loc bor' = uniq_bor_loc bor → post -[bor'] mask π).
+          uniq_bor_thin_ptr bor' = uniq_bor_thin_ptr bor → post -[bor'] mask π).
   Proof.
     iIntros (Hupd Alv tid post mask iκs
       [[[[[[l [γ p]] ξi] d] g] ξidx] [[l' [γ' p']] [lent [s []]]]])
@@ -215,6 +215,6 @@ Section StorageProtocol_borrow.
       by apply (proj2 (syn_val_uniq_bor (𝔄:=trackedₛ ℭ) l s ζi d g ζidx _)). }
     iFrame "Incl Body". iEval (rewrite vptr_ok_Sized).
     iSplit; [iPureIntro; by rewrite !ty_vvalid_sized_syn in Hvv |- *|].
-    iSplit; [iPureIntro; rewrite /syn_align /=; apply loc_aligned_1|iPureIntro; lia].
+    iSplit; [iPureIntro; rewrite /syn_align /=; apply thin_ptr_aligned_1|iPureIntro; lia].
   Qed.
 End StorageProtocol_borrow.

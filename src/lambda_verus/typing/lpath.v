@@ -25,7 +25,7 @@
   - The hole has a value ([pctx_get], [pctx_set] on values of the root), a
     _path_ from the root ([pctx_path], a list of field selectors, innermost
     first) and a
-    location ([pctx_loc]), which depends on the size of the hole and (below an owned
+    location ([pctx_thin_ptr]), which depends on the size of the hole and (below an owned
     pointer) on the value of the root.
   - The refinement of a place is computed from the current value of the root and
     a _blocking map_ [ζm] from the paths of blocked leaves to the prophecy ids of
@@ -200,7 +200,7 @@ Section lty_rfn.
     (* A nested unique borrow: the referent location, the refinement of the
        referent (below the path [false :: q]) and the prophecy variable id. *)
     | UniqLty lt _ => λ x ζm q,
-        inr (uniq_bor_loc x, lty_rfn lt (uniq_bor_current x) ζm (false :: q), uniq_bor_ξi x)
+        inr (uniq_bor_thin_ptr x, lty_rfn lt (uniq_bor_current x) ζm (false :: q), uniq_bor_ξi x)
     (* A box: its location and bytes, and the refinement of the pointee (below the path
        [false :: q]). *)
     | OwnPtrLty _ lt => λ x ζm q, inr (x.1.1, x.1.2, lty_rfn lt x.2 ζm (false :: q))
@@ -236,7 +236,7 @@ Section lty_rfn.
        unique borrow. *)
     | OfRes _ => λ x _ _, inl (PlaceIn x)
     | ResUniqLty lt _ => λ x ζm q,
-        inr (uniq_bor_loc x, lty_rfn lt (uniq_bor_current x) ζm (false :: q), uniq_bor_ξi x)
+        inr (uniq_bor_thin_ptr x, lty_rfn lt (uniq_bor_current x) ζm (false :: q), uniq_bor_ξi x)
     (* A moved-out leaf keeps its (irrelevant) value. *)
     | Moved _ => λ x _ _, inl (PlaceIn x)
     (* A drop-blocked leaf keeps its value. *)
@@ -674,8 +674,8 @@ Section uniq_bor_val.
   Lemma uniq_bor_current_set {𝔄} (m: ~~ (uniq_borₛ 𝔄)) y :
     uniq_bor_current (uniq_bor_set_current m y) = y.
   Proof. by destruct m as [[[[[??]?]?]?]?]. Qed.
-  Lemma uniq_bor_loc_set {𝔄} (m: ~~ (uniq_borₛ 𝔄)) y :
-    uniq_bor_loc (uniq_bor_set_current m y) = uniq_bor_loc m.
+  Lemma uniq_bor_thin_ptr_set {𝔄} (m: ~~ (uniq_borₛ 𝔄)) y :
+    uniq_bor_thin_ptr (uniq_bor_set_current m y) = uniq_bor_thin_ptr m.
   Proof. by destruct m as [[[[[??]?]?]?]?]. Qed.
   Lemma uniq_bor_ξi_set {𝔄} (m: ~~ (uniq_borₛ 𝔄)) y :
     uniq_bor_ξi (uniq_bor_set_current m y) = uniq_bor_ξi m.
@@ -686,8 +686,8 @@ Section uniq_bor_val.
   Lemma uniq_bor_current_retype {𝔄 𝔅} (m: ~~ (uniq_borₛ 𝔄)) (y: ~~𝔅) :
     uniq_bor_current (uniq_bor_retype m y) = y.
   Proof. by destruct m as [[[[[??]?]?]?]?]. Qed.
-  Lemma uniq_bor_loc_retype {𝔄 𝔅} (m: ~~ (uniq_borₛ 𝔄)) (y: ~~𝔅) :
-    uniq_bor_loc (uniq_bor_retype m y) = uniq_bor_loc m.
+  Lemma uniq_bor_thin_ptr_retype {𝔄 𝔅} (m: ~~ (uniq_borₛ 𝔄)) (y: ~~𝔅) :
+    uniq_bor_thin_ptr (uniq_bor_retype m y) = uniq_bor_thin_ptr m.
   Proof. by destruct m as [[[[[??]?]?]?]?]. Qed.
 End uniq_bor_val.
 
@@ -907,7 +907,7 @@ Section pctx.
   (* The referent of a unique borrow at [κ] (a nested place, see [UniqLty]). *)
   | PUniq {𝔅 𝔄'} (κ: lft) (K: pctx 𝔅 𝔄') : pctx 𝔅 (uniq_borₛ 𝔄')
   (* The referent of a shared reference at [κ] (a read-only view, see [ShrLty]). *)
-  | PShr {𝔅 𝔄'} (κ: lft) (K: pctx 𝔅 𝔄') : pctx 𝔅 (at_locₛ 𝔄')
+  | PShr {𝔅 𝔄'} (κ: lft) (K: pctx 𝔅 𝔄') : pctx 𝔅 (at_thin_ptrₛ 𝔄')
   (* The referent of a resolved unique borrow at [κ] (a read-only view, see
      [ResUniqLty]). *)
   | PResUniq {𝔅 𝔄'} (κ: lft) (K: pctx 𝔅 𝔄') : pctx 𝔅 (uniq_borₛ 𝔄')
@@ -1022,7 +1022,7 @@ Section pctx.
     | PHole => n
     | @GPField _ 𝔄lb 𝔄 𝔄la L u _ _ _ => syn_bsize (gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))
     | @GPOwn _ 𝔄' _ _ _ => syn_bsize (boxₛ 𝔄')
-    | @PShr _ 𝔄' _ _ => syn_bsize (at_locₛ 𝔄')
+    | @PShr _ 𝔄' _ _ => syn_bsize (at_thin_ptrₛ 𝔄')
     | @PSum _ 𝔄l EL _ _ _ _ => enum_size EL 𝔄l
     | @PUnionF _ 𝔄l UL _ _ _ _ _ => union_size UL 𝔄l
     | @PUniq _ 𝔄' _ _ | @PResUniq _ 𝔄' _ _ => syn_bsize (uniq_borₛ 𝔄')
@@ -1255,26 +1255,26 @@ Section pctx.
     end.
 
   (** The location of the hole (of size [n]), in a place at [l] with value [x]. *)
-  Fixpoint pctx_loc {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) : ~~𝔄 → loc → loc :=
-    match K in pctx 𝔅 𝔄 return ~~𝔄 → loc → loc with
+  Fixpoint pctx_thin_ptr {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) : ~~𝔄 → thin_ptr → thin_ptr :=
+    match K in pctx 𝔅 𝔄 return ~~𝔄 → thin_ptr → thin_ptr with
     | PHole => λ _ l, l
     | @GPField _ 𝔄lb 𝔄 𝔄la L u _ K _ => λ x l,
-        pctx_loc K n (phd (psepr x)) (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
-    | GPOwn _ _ K => λ x _, pctx_loc K n x.2 x.1.1
+        pctx_thin_ptr K n (phd (psepr x)) (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
+    | GPOwn _ _ K => λ x _, pctx_thin_ptr K n x.2 x.1.1
     | @PSum _ 𝔄l EL _ i w K => λ x l,
-        pctx_loc K n (psum_proj_or i x w) (l +ₗ enum_off EL 𝔄l i)
+        pctx_thin_ptr K n (psum_proj_or i x w) (l +ₗ enum_off EL 𝔄l i)
     | @PUnionF _ 𝔄l UL _ _ i w K => λ x l,
-        pctx_loc K n (union_get i x w) (l +ₗ union_off UL 𝔄l i)
-    | POpened _ _ _ K => pctx_loc K n
-    | PUniq _ K => λ x _, pctx_loc K n (uniq_bor_current x) (uniq_bor_loc x)
-    | PShr _ K => λ x _, pctx_loc K n x.2 x.1
-    | PResUniq _ K => λ x _, pctx_loc K n (uniq_bor_current x) (uniq_bor_loc x)
-    | PConcatL K _ px => λ xs l, pctx_loc K n (take (px_len px (length xs)) xs) l
+        pctx_thin_ptr K n (union_get i x w) (l +ₗ union_off UL 𝔄l i)
+    | POpened _ _ _ K => pctx_thin_ptr K n
+    | PUniq _ K => λ x _, pctx_thin_ptr K n (uniq_bor_current x) (uniq_bor_thin_ptr x)
+    | PShr _ K => λ x _, pctx_thin_ptr K n x.2 x.1
+    | PResUniq _ K => λ x _, pctx_thin_ptr K n (uniq_bor_current x) (uniq_bor_thin_ptr x)
+    | PConcatL K _ px => λ xs l, pctx_thin_ptr K n (take (px_len px (length xs)) xs) l
     | @PConcatR _ 𝔄' _ K px => λ xs l,
-        pctx_loc K n (drop (px_len px (length xs)) xs) (l +ₗ (px_len px (length xs) * syn_bsize 𝔄')%nat)
-    | PElem w K => λ xs l, pctx_loc K n (hd w xs) l
-    | PAsSlice _ _ K => λ xs l, pctx_loc K n (array_to_list xs) l
-    | PAsArray k _ w K => λ xs l, pctx_loc K n (parray_set k w xs) l
+        pctx_thin_ptr K n (drop (px_len px (length xs)) xs) (l +ₗ (px_len px (length xs) * syn_bsize 𝔄')%nat)
+    | PElem w K => λ xs l, pctx_thin_ptr K n (hd w xs) l
+    | PAsSlice _ _ K => λ xs l, pctx_thin_ptr K n (array_to_list xs) l
+    | PAsArray k _ w K => λ xs l, pctx_thin_ptr K n (parray_set k w xs) l
     end.
 
   (** The number of laters of the hole, in a place with [m] laters. (Only meaningful
@@ -1337,10 +1337,10 @@ Section pctx.
         else prfn_dummy x
     | POpened _ _ _ K => pctx_rfn K
     | PUniq _ K => λ x ζm q r,
-        inr (uniq_bor_loc x, pctx_rfn K (uniq_bor_current x) ζm (false :: q) r, uniq_bor_ξi x)
+        inr (uniq_bor_thin_ptr x, pctx_rfn K (uniq_bor_current x) ζm (false :: q) r, uniq_bor_ξi x)
     | PShr _ _ => λ x _ _ _, inl (PlaceIn x)
     | PResUniq _ K => λ x ζm q r,
-        inr (uniq_bor_loc x, pctx_rfn K (uniq_bor_current x) ζm (false :: q) r, uniq_bor_ξi x)
+        inr (uniq_bor_thin_ptr x, pctx_rfn K (uniq_bor_current x) ζm (false :: q) r, uniq_bor_ξi x)
     | PConcatL K lt2 px => λ xs ζm q r,
         inr (prfn_list (pctx_rfn K (take (px_len px (length xs)) xs) ζm (fcode 0 ++ q) r) ++
           prfn_list (lty_rfn lt2 (drop (px_len px (length xs)) xs) ζm (fcode 1 ++ q)))
@@ -2115,7 +2115,7 @@ Section pctx.
       try (intros; by rewrite ?papp_sepl ?papp_sepr /= ?IHK).
     - rewrite psum_proj_pinj /psum_proj_or. destruct (psum_proj i x); [|done].
       intros. by rewrite IHK.
-    - intros. by rewrite uniq_bor_loc_set uniq_bor_current_set uniq_bor_ξi_set IHK.
+    - intros. by rewrite uniq_bor_thin_ptr_set uniq_bor_current_set uniq_bor_ξi_set IHK.
     - intros (? & Hk & Hs & ? & Hin). rewrite length_set_take_drop //.
       rewrite take_app_length' ?drop_app_length' ?IHK //;
         rewrite pctx_set_length // length_take_le //.
@@ -2455,7 +2455,7 @@ Section pctx.
       rewrite !(prfn_rsv_sum' (EL:=EL) _ _). intros H H'. by eapply IHK.
     - intros H [H1 H2]. split; [by eapply IHK|].
       eapply uniq_prvar_dep_irrel, proph_dep_weaken; [|exact H2]. done.
-    - intros _ _. exact (prfn_rsv_in (𝔄:=at_locₛ 𝔄') x ζl').
+    - intros _ _. exact (prfn_rsv_in (𝔄:=at_thin_ptrₛ 𝔄') x ζl').
     - intros H [H1 H2]. split; [by eapply IHK|].
       eapply uniq_prvar_dep_irrel, proph_dep_weaken; [|exact H2]. done.
     - destruct HK as (Hs & _ & HK). intros H H1. apply Forall_app in H1 as [H1 H2].
@@ -2642,14 +2642,14 @@ Section pctx.
   (** The ownership of fields [lts] (at the offsets [offs], with refinements [rs]) in [Owned m]
       mode, at the flag [o] of [ltype_own_ogcp]. *)
   Definition fields_oown (o iv: bool) (m: nat) {𝔄l} (offs: list nat) (lts: hlist lty 𝔄l)
-      (rs: plist (λ 𝔅, prfn 𝔅) 𝔄l) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (rs: plist (λ 𝔅, prfn 𝔅) 𝔄l) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     fields_node offs (hmap (λ _ lt, ltype_own_ogcp o false false iv lt (Owned m)) lts)
       (hcmap (λ _ lt, lty_pat lt) lts) rs d g tid l.
 
   (** The fields [lts] of a struct with an unsized tail at a fat position ([b]): the last one
       is at a fat position ([hmap_lastb]). *)
   Definition fields_ogown (o b iv: bool) (m: nat) {𝔄l} (offs: list nat) (lts: hlist lty 𝔄l)
-      (rs: plist (λ 𝔅, prfn 𝔅) 𝔄l) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (rs: plist (λ 𝔅, prfn 𝔅) 𝔄l) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     if b then fields_node offs (hmap_lastb (λ _ b lt, ltype_own_ogcp o false b iv lt (Owned m)) true lts)
       (hcmap (λ _ lt, lty_pat lt) lts) rs d g tid l
     else fields_oown o iv m offs lts rs d g tid l.
@@ -2671,7 +2671,7 @@ Section pctx.
   (** The fields [lts] at byte trees, in [Owned m] mode, at the backend [bk]. *)
   Definition fields_obownb (bk: bkend) (o iv: bool) (m: nat) {𝔄l} (offs: list nat) (lts: hlist lty 𝔄l)
       (rs: plist (λ 𝔅, prfn 𝔅) 𝔄l) (tπs: list (proph btree)) (d g: nat) (tid: thread_id)
-      (l: loc) : iProp Σ :=
+      (l: thin_ptr) : iProp Σ :=
     fields_bnode offs (hmap (λ _ lt, ltype_obownb bk o false false iv lt m) lts)
       (hcmap (λ _ lt, lty_pat lt) lts) rs tπs d g tid l.
 
@@ -2679,7 +2679,7 @@ Section pctx.
       is at a fat position. *)
   Definition fields_ogbownb (bk: bkend) (o b iv: bool) (m: nat) {𝔄l} (offs: list nat) (lts: hlist lty 𝔄l)
       (rs: plist (λ 𝔅, prfn 𝔅) 𝔄l) (tπs: list (proph btree)) (d g: nat) (tid: thread_id)
-      (l: loc) : iProp Σ :=
+      (l: thin_ptr) : iProp Σ :=
     if b then fields_bnode offs (hmap_lastb (λ _ b lt, ltype_obownb bk o false b iv lt m) true lts)
       (hcmap (λ _ lt, lty_pat lt) lts) rs tπs d g tid l
     else fields_obownb bk o iv m offs lts rs tπs d g tid l.
@@ -2735,10 +2735,10 @@ Section pctx.
 
   Fixpoint pctx_obgownb (bk: bkend) (o v iv: bool) {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) (pm: ptr_meta)
       (m: nat) : ~~𝔄 → blk_map → lpath → prfn 𝔅 → proph btree → list nat → bkend → proph btree →
-      nat → nat → thread_id → loc → iProp Σ :=
+      nat → nat → thread_id → thin_ptr → iProp Σ :=
     match K in pctx 𝔅 𝔄 return
       ~~𝔄 → blk_map → lpath → prfn 𝔅 → proph btree → list nat → bkend → proph btree → nat →
-      nat → thread_id → loc → iProp Σ with
+      nat → thread_id → thin_ptr → iProp Σ with
     | PHole => λ _ _ _ _ tπh _ bkh tπ _ _ _ _, ⌜tπ = tπh ∧ bkh = bk⌝
     | @GPField _ 𝔄lb 𝔄 𝔄la L u lb K la => λ x ζm q r tπh Xh bkh tπ d g tid l,
         ∃ tπsb tπk tπsa bs,
@@ -2781,7 +2781,7 @@ Section pctx.
         | Some y =>
             ⌜upat_p x.2 = uf_pat os i⌝ ∗ ⌜uapart UL 𝔄l (uf_pat os i)⌝ ∗
             ∃ γ fbs (tπs: fin (length 𝔄l) → proph btree),
-              ⌜length fbs = union_size UL 𝔄l ∧ loc_aligned l (syn_align (unionₛ UL 𝔄l)) ∧
+              ⌜length fbs = union_size UL 𝔄l ∧ thin_ptr_aligned l (syn_align (unionₛ UL 𝔄l)) ∧
                 union_tpin UL 𝔄l fbs (uf_pat os i) tπs tπ ∧ union_frest UL 𝔄l x.1 (uf_pat os i) fbs ∧
                 union_cpins UL x.1 (pset (uentries_rfn os ζm q x.2) i
                   (Some (pctx_rfn K y ζm (fcode i ++ q) r))) tπ ∧
@@ -2839,7 +2839,7 @@ Section pctx.
       blocking map [ζm]), for a hole of size [n], at the flag [o] of [ltype_own_ogcp]: the
       rest at byte trees, at any refinement, tree, exclusive bytes and backend of the hole. *)
   Definition pctx_ogown (o v iv: bool) {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) (pm: ptr_meta) (m: nat)
-      (x: ~~𝔄) (ζm: blk_map) (q: lpath) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (x: ~~𝔄) (ζm: blk_map) (q: lpath) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ r tπh Xh bkh tπ, pctx_obgownb [] o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l.
 
   Notation pctx_gown := (pctx_ogown false).
@@ -3420,7 +3420,7 @@ Section pctx.
   (** The context is the empty one. *)
   Definition pctx_holeb {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool := match K with PHole => true | _ => false end.
 
-  Lemma wp_root_pm {𝔄} E (e: expr) (l: loc) (pm: ptr_meta) (P: iProp Σ) :
+  Lemma wp_root_pm {𝔄} E (e: expr) (l: thin_ptr) (pm: ptr_meta) (P: iProp Σ) :
     pm_kind pm = syn_kind 𝔄 →
     WP e @ E {{ w, ⌜w = MLitV (ptr_value l pm)⌝ ∗ P }} -∗
     WP shr_root_expr 𝔄 e @ E {{ w, ⌜w = #l⌝ ∗ P }}.
@@ -3440,7 +3440,7 @@ Section pctx.
   (** MiniRust's [ComputeSize] of the layout of [𝔄] at the metadata of a fat pointer [e] to a
       valid pointee: from the length of a slice, or from the vtable of a trait object (owned
       by [pm_vt_own], given with the pointer under a later). *)
-  Lemma wp_size_of_pm {𝔄} E (e: expr) (l l': loc) (pm: ptr_meta) (P: iProp Σ) :
+  Lemma wp_size_of_pm {𝔄} E (e: expr) (l l': thin_ptr) (pm: ptr_meta) (P: iProp Σ) :
     syn_vsized 𝔄 → pm_kind pm = syn_kind 𝔄 → syn_kind 𝔄 ≠ MKThin →
     ptr_valid_range l' (syn_msize 𝔄 pm) →
     WP e @ E {{ w, ⌜w = MLitV (ptr_value l pm)⌝ ∗ P ∗ ▷ pm_vt_own pm }} -∗
@@ -3473,7 +3473,7 @@ Section pctx.
   (** MiniRust's [ComputeAlign] of the layout of [𝔄] at the metadata of a fat pointer [e] to a
       valid pointee: the static alignment for a slice, the alignment in the vtable for a trait
       object (as [wp_size_of_pm]). *)
-  Lemma wp_align_of_pm {𝔄} E (e: expr) (l l': loc) (pm: ptr_meta) (P: iProp Σ) :
+  Lemma wp_align_of_pm {𝔄} E (e: expr) (l l': thin_ptr) (pm: ptr_meta) (P: iProp Σ) :
     syn_vsized 𝔄 → pm_kind pm = syn_kind 𝔄 → syn_kind 𝔄 ≠ MKThin →
     ptr_valid_range l' (syn_msize 𝔄 pm) →
     WP e @ E {{ w, ⌜w = MLitV (ptr_value l pm)⌝ ∗ P ∗ ▷ pm_vt_own pm }} -∗
@@ -3506,7 +3506,7 @@ Section pctx.
   (** MiniRust's [ComputeAlign] of a valid layout [lm] at the metadata of the pointer value
       [ptr_value l pm] (its [GetMetadata]), the vtable of a trait object read from
       [pm_vt_own pm]: the alignment of the value-dependent MiniRust type. *)
-  Lemma wp_align_of_meta E lm (l: loc) pm :
+  Lemma wp_align_of_meta E lm (l: thin_ptr) pm :
     lm_kind lm = pm_kind pm → lm_valid lm → pm_vt_own pm -∗
     WP UnOp (AlignOfOp (lm_strategy lm)) (UnOp MetaOp (MLit (ptr_value l pm))) @ E
       {{ v, ⌜v = #(mty_align (lm_vmty lm pm))⌝ }}.
@@ -3534,7 +3534,7 @@ Section pctx.
   Lemma lm_valid_tvalid lm : lm_valid lm → lm_tvalid lm.
   Proof. by destruct lm. Qed.
 
-  Lemma syn_msize_tvalid 𝔄 (l: loc) pm :
+  Lemma syn_msize_tvalid 𝔄 (l: thin_ptr) pm :
     ptr_valid_range l (syn_msize 𝔄 pm) → lm_tvalid (syn_meta 𝔄).
   Proof.
     intros Hr. destruct (syn_meta 𝔄) as [| |H hms tm| |] eqn:Hm; try done. cbn [lm_tvalid].
@@ -3544,16 +3544,16 @@ Section pctx.
     - rewrite /slice_meta in Hm. by destruct (syn_meta _).
   Qed.
 
-  Lemma syn_vbsize_tvalid {𝔄} (l: loc) (x: ~~𝔄) :
+  Lemma syn_vbsize_tvalid {𝔄} (l: thin_ptr) (x: ~~𝔄) :
     ptr_valid_range l (syn_vbsize x) → lm_tvalid (syn_meta 𝔄).
   Proof. rewrite syn_vbsize_msize. apply syn_msize_tvalid. Qed.
 
   (** The alignment of the flag [aligned] of a dereference ([pe_align]): that of the
       value-dependent MiniRust type (an invalid layout has the alignment [1]). *)
-  Lemma wp_pe_align_meta E lm (l: loc) pm :
+  Lemma wp_pe_align_meta E lm (l: thin_ptr) pm :
     lm_kind lm = pm_kind pm → lm_tvalid lm → pm_vt_own pm -∗
     WP pe_align (lm_strategy lm) (MLit (ptr_value l pm)) @ E
-      {{ v, ∃ a: nat, ⌜v = #a ∧ (loc_aligned l (mty_align (lm_vmty lm pm)) → loc_aligned l a)⌝ }}.
+      {{ v, ∃ a: nat, ⌜v = #a ∧ (thin_ptr_aligned l (mty_align (lm_vmty lm pm)) → thin_ptr_aligned l a)⌝ }}.
   Proof.
     iIntros (Hk Hv) "#Vt". destruct lm as [sm|em|H hms tm|k'|u]; cbn [pe_align lm_strategy].
     - iApply wp_value. by iExists _.
@@ -3567,7 +3567,7 @@ Section pctx.
 
   (** The obligation of a dereference ([pe_dok]) of a pointer of metadata [pm] to a referent at
       [l], from its alignment and its vtables ([vptr_okm]). *)
-  Lemma vptr_okm_dok {𝔄} E (l: loc) pm :
+  Lemma vptr_okm_dok {𝔄} E (l: thin_ptr) pm :
     pm_kind pm = syn_kind 𝔄 → lm_tvalid (syn_meta 𝔄) →
     vptr_okm 𝔄 l pm -∗ pe_dok E (syn_kind 𝔄) (lm_strategy (syn_meta 𝔄)) l pm.
   Proof.
@@ -3579,7 +3579,7 @@ Section pctx.
     simpl. iApply wp_value. rewrite bool_decide_true //. by apply Ha.
   Qed.
 
-  Lemma vptr_ok_dok {𝔄} E (l: loc) (x: ~~𝔄) :
+  Lemma vptr_ok_dok {𝔄} E (l: thin_ptr) (x: ~~𝔄) :
     lm_tvalid (syn_meta 𝔄) →
     vptr_ok l x -∗ pe_dok E (syn_kind 𝔄) (lm_strategy (syn_meta 𝔄)) l (syn_pmeta x).
   Proof. intros. apply vptr_okm_dok; [apply syn_kind_pmeta|done]. Qed.
@@ -3593,7 +3593,7 @@ Section pctx.
   (** The load of a pointer of metadata [pm] from its cell, at the MiniRust type of its
       referent (a fat pointer for a slice or a trait object); a later of [Q] is stripped at the
       load. *)
-  Lemma wp_ptr_vload_pm {𝔄} E (e: expr) (l l': loc) (pm: ptr_meta) (P Q: iProp Σ) :
+  Lemma wp_ptr_vload_pm {𝔄} E (e: expr) (l l': thin_ptr) (pm: ptr_meta) (P Q: iProp Σ) :
     pm_kind pm = syn_kind 𝔄 →
     WP e @ E {{ w, ⌜w = #l⌝ ∗ P ∗ ▷ Q }} -∗ ptr_vcell l l' pm -∗
     WP Load Na1Ord (ptr_mty (syn_kind 𝔄)) e @ E
@@ -3608,7 +3608,7 @@ Section pctx.
   Qed.
 
   (** The load of a pointer of metadata [syn_pmeta x] from its cell. *)
-  Lemma wp_ptr_vload {𝔄} E (e: expr) (l l': loc) (x: ~~𝔄) (P: iProp Σ) :
+  Lemma wp_ptr_vload {𝔄} E (e: expr) (l l': thin_ptr) (x: ~~𝔄) (P: iProp Σ) :
     WP e @ E {{ w, ⌜w = #l⌝ ∗ P }} -∗ ptr_vcell l l' (syn_pmeta x) -∗
     WP Load Na1Ord (ptr_mty (syn_kind 𝔄)) e @ E
       {{ w, ⌜w = MLitV (ptr_value l' (syn_pmeta x))⌝ ∗ P ∗ ptr_vcell l l' (syn_pmeta x) }}.
@@ -4270,7 +4270,7 @@ Section pctx.
     | POpened _ _ _ K | PAsArray _ _ _ K =>
         pctx_root K 𝔅'
     | PUniq _ K => uniq_borₛ (pctx_root K 𝔅')
-    | PShr _ K => at_locₛ (pctx_root K 𝔅')
+    | PShr _ K => at_thin_ptrₛ (pctx_root K 𝔅')
     | PResUniq _ K => uniq_borₛ (pctx_root K 𝔅')
     end.
 
@@ -4333,8 +4333,8 @@ Section pctx.
   Proof.
     induction K; simpl; try destr_tail; intros ???; try done;
       try (by rewrite /syn_layout /syn_bsize /syn_align /syn_mty /= (pctx_root_kind K));
-      try (by rewrite /syn_layout ?syn_bsize_at_loc ?syn_bsize_box ?syn_bsize_uniq_bor
-        ?syn_bsize_uniq_drop ?syn_align_at_loc ?syn_align_box ?syn_align_uniq_bor
+      try (by rewrite /syn_layout ?syn_bsize_at_thin_ptr ?syn_bsize_box ?syn_bsize_uniq_bor
+        ?syn_bsize_uniq_drop ?syn_align_at_thin_ptr ?syn_align_box ?syn_align_uniq_bor
         ?syn_align_uniq_drop (pctx_root_kind K)).
     apply syn_layout_struct. rewrite !fmap_app /=. by rewrite IHK.
   Qed.
@@ -4359,7 +4359,7 @@ Section pctx.
   Proof.
     destruct K; simpl; try destr_tail; intros Hn Hs Hk; try done;
       try (by rewrite /syn_bsize /syn_mty /= pctx_root_kind);
-      try (by rewrite ?syn_bsize_at_loc ?syn_bsize_box ?syn_bsize_uniq_bor ?syn_bsize_uniq_drop
+      try (by rewrite ?syn_bsize_at_thin_ptr ?syn_bsize_box ?syn_bsize_uniq_bor ?syn_bsize_uniq_drop
         pctx_root_kind).
     apply struct_size_layout. by apply pctx_layout_fields.
   Qed.
@@ -4370,12 +4370,12 @@ Section pctx.
   Lemma pctx_depth_retype {𝔅 𝔄} (K: pctx 𝔅 𝔄) 𝔅' d : pctx_depth (pctx_retype K 𝔅') d = pctx_depth K d.
   Proof. induction K in d |- *; simpl; try destr_tail; by rewrite ?IHK. Qed.
 
-  Lemma pctx_loc_reset {𝔅 𝔄 𝔅'} (K: pctx 𝔅 𝔄) n x (y: ~~𝔅') l :
+  Lemma pctx_thin_ptr_reset {𝔅 𝔄 𝔅'} (K: pctx 𝔅 𝔄) n x (y: ~~𝔅') l :
     pctx_no_sum K → syn_layout 𝔅' = syn_layout 𝔅 → syn_kind 𝔅' = syn_kind 𝔅 →
-    pctx_loc (pctx_retype K 𝔅') n (pctx_reset K x y) l = pctx_loc K n x l.
+    pctx_thin_ptr (pctx_retype K 𝔅') n (pctx_reset K x y) l = pctx_thin_ptr K n x l.
   Proof.
     induction K in x, l |- *; simpl; try destr_tail; intros Hn Hs Hk; try done;
-      try by rewrite ?pctx_size_retype ?uniq_bor_current_retype ?uniq_bor_loc_retype ?IHK.
+      try by rewrite ?pctx_size_retype ?uniq_bor_current_retype ?uniq_bor_thin_ptr_retype ?IHK.
     by rewrite papp_sepr /= IHK // struct_off_retype.
   Qed.
 
@@ -4450,9 +4450,9 @@ Section pctx.
     match lt in lty 𝔄 return ~~𝔄 → blk_map → prfn 𝔄 with
     | OwnPtrLty _ lt' => λ x ζm, inr (x.1.1, x.1.2, lty_rfn lt' x.2 ζm [])
     | UniqLty lt' _ => λ x ζm,
-        inr (uniq_bor_loc x, lty_rfn lt' (uniq_bor_current x) ζm [], uniq_bor_ξi x)
+        inr (uniq_bor_thin_ptr x, lty_rfn lt' (uniq_bor_current x) ζm [], uniq_bor_ξi x)
     | ResUniqLty lt' _ => λ x ζm,
-        inr (uniq_bor_loc x, lty_rfn lt' (uniq_bor_current x) ζm [], uniq_bor_ξi x)
+        inr (uniq_bor_thin_ptr x, lty_rfn lt' (uniq_bor_current x) ζm [], uniq_bor_ξi x)
     | lt' => λ x ζm, lty_rfn lt' x ζm []
     end.
 
@@ -4469,7 +4469,7 @@ Section pctx.
     match K in pctx 𝔅 𝔄 return ~~𝔄 → blk_map → prfn 𝔅 → prfn 𝔄 with
     | GPOwn _ _ K' => λ x ζm r, inr (x.1.1, x.1.2, pctx_rfn K' x.2 ζm [] r)
     | PUniq _ K' | PResUniq _ K' => λ x ζm r,
-        inr (uniq_bor_loc x, pctx_rfn K' (uniq_bor_current x) ζm [] r, uniq_bor_ξi x)
+        inr (uniq_bor_thin_ptr x, pctx_rfn K' (uniq_bor_current x) ζm [] r, uniq_bor_ξi x)
     | K' => λ x ζm r, pctx_rfn K' x ζm [] r
     end.
 
@@ -4487,7 +4487,7 @@ Section pctx.
     destruct K; try done; simpl in *; have ? : PctxNoShr K := HK.
     - intros. rewrite pctx_rfn_set //.
     - intros.
-      by rewrite uniq_bor_loc_set uniq_bor_current_set uniq_bor_ξi_set pctx_rfn_set.
+      by rewrite uniq_bor_thin_ptr_set uniq_bor_current_set uniq_bor_ξi_set pctx_rfn_set.
   Qed.
 
   Lemma pctx_vrfn_blk_cons {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} x ζm ζi r :
@@ -4595,19 +4595,19 @@ Section pctx.
     end.
 
   (** The location of the referent of the root pointer, and of the hole. *)
-  Definition loc_dummy : loc := (1%positive, 0%Z).
+  Definition thin_ptr_dummy : thin_ptr := (1%positive, 0%Z).
 
-  Definition pctx_vrloc {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) : ~~𝔄 → loc :=
-    match K in pctx 𝔅 𝔄 return ~~𝔄 → loc with
+  Definition pctx_vrloc {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) : ~~𝔄 → thin_ptr :=
+    match K in pctx 𝔅 𝔄 return ~~𝔄 → thin_ptr with
     | GPOwn _ _ K' => λ x, x.1.1
-    | PUniq _ K' => λ x, uniq_bor_loc x
+    | PUniq _ K' => λ x, uniq_bor_thin_ptr x
     | PShr _ K' => λ x, x.1
-    | PResUniq _ K' => λ x, uniq_bor_loc x
-    | _ => λ _, loc_dummy
+    | PResUniq _ K' => λ x, uniq_bor_thin_ptr x
+    | _ => λ _, thin_ptr_dummy
     end.
 
-  Definition pctx_vloc {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) (x: ~~𝔄) : loc :=
-    pctx_loc K n x loc_dummy.
+  Definition pctx_vloc {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) (x: ~~𝔄) : thin_ptr :=
+    pctx_thin_ptr K n x thin_ptr_dummy.
 
   (** ** Composition of contexts
 
@@ -4706,8 +4706,8 @@ Section pctx.
     pctx_path (pctx_app K1 K2) q = pctx_path K2 (pctx_path K1 q).
   Proof. induction K1 in K2, q |- *; simpl; by rewrite ?IHK1. Qed.
 
-  Lemma pctx_loc_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) n x l :
-    pctx_loc (pctx_app K1 K2) n x l = pctx_loc K2 n (pctx_get K1 x) (pctx_loc K1 n x l).
+  Lemma pctx_thin_ptr_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) n x l :
+    pctx_thin_ptr (pctx_app K1 K2) n x l = pctx_thin_ptr K2 n (pctx_get K1 x) (pctx_thin_ptr K1 n x l).
   Proof. induction K1 in K2, x, l |- *; simpl; by rewrite ?IHK1. Qed.
 
   Lemma pctx_rfn_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) x ζm q r :

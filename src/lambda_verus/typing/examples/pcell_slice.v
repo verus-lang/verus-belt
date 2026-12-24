@@ -143,7 +143,7 @@ Section pcell_slice_example.
   ```
   *)
   Definition len : expr := (
-    let: "c'" := BinOp (ConstructWideOp (syn_ptr_type (at_locₛ (pcellₛ (syn_wlm (sliceₛ (intₛ i32)))))))
+    let: "c'" := BinOp (ConstructWideOp (syn_ptr_type (at_thin_ptrₛ (pcellₛ (syn_wlm (sliceₛ (intₛ i32)))))))
       "c" (MLit (VInt 3)) in                                           (* c as &PCell<[i32]> *)
     let: "s" := PCellBorrow ["c'"; "perm"] in                   (* &[i32] *)
     let: "n" := UnOp MetaOp "s" in                                    (* s.len() *)

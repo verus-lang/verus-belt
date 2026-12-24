@@ -141,7 +141,7 @@ Section pcell.
 
   (** The bytes of a cell are its contents at [FVCell g]: the move right of the instance. *)
   Lemma vbytes_own_pcell_ty lm l g :
-    loc_aligned l (mty_align (ty_vmty (pcell_ty lm) g)) →
+    thin_ptr_aligned l (mty_align (ty_vmty (pcell_ty lm) g)) →
     vbytes_own (pcell_ty lm) l g ⊣⊢ gcont l (ty_vmty (pcell_ty lm) g) (FVCell g).
   Proof.
     intros Hal. rewrite /vbytes_own. iSplit.
@@ -150,9 +150,9 @@ Section pcell.
   Qed.
 
   Lemma vbytes_own_pcell_gca lm l g γ :
-    loc_aligned l (mty_align (ty_vmty (pcell_ty lm) g)) → mty_size (ty_vmty (pcell_ty lm) g) ≠ 0 →
+    thin_ptr_aligned l (mty_align (ty_vmty (pcell_ty lm) g)) → mty_size (ty_vmty (pcell_ty lm) g) ≠ 0 →
     gcell_pers g γ (ty_vmty (pcell_ty lm) g) -∗
-      vbytes_own (pcell_ty lm) l g ∗-∗ gmb_a γ l ∗ loc_in_alloc l.
+      vbytes_own (pcell_ty lm) l g ∗-∗ gmb_a γ l ∗ thin_ptr_in_alloc l.
   Proof.
     iIntros (? Hnz) "#[Hreg _]". rewrite vbytes_own_pcell_ty //. iSplit.
     - iIntros "C". iDestruct (gcont_cell_inv with "C") as (γ') "(Hreg' & Ha & Hw)".
@@ -277,7 +277,7 @@ Section pcell_contents.
   (** The value of a pointer to the cell is that of a pointer to its contents. *)
   Lemma pcell_val {𝔄} l (g: ~~(pcellₛ (syn_wlm 𝔄))) (x: ~~𝔄) :
     syn_pmeta g = syn_pmeta x →
-    syn_val (𝔄:=at_locₛ (pcellₛ (syn_wlm 𝔄))) (l, g) = syn_val (𝔄:=at_locₛ 𝔄) (l, x).
+    syn_val (𝔄:=at_thin_ptrₛ (pcellₛ (syn_wlm 𝔄))) (l, g) = syn_val (𝔄:=at_thin_ptrₛ 𝔄) (l, x).
   Proof. intros H. exact (f_equal (ptr_val l) H). Qed.
 
   Lemma pcell_box_val {𝔄} l fbs fbs' (g: ~~(pcellₛ (syn_wlm 𝔄))) (x: ~~𝔄) :
@@ -295,7 +295,7 @@ Section pcell_contents.
     ∀ vt m, syn_pmeta x = PMVt vt m → pcell_vt g = (vt, m).
 
   (** The key of a new cell of contents of metadata [lm] and [pm]. *)
-  Definition cell_key (lm : layout_meta) (pm : ptr_meta) : nat * (loc * mty) :=
+  Definition cell_key (lm : layout_meta) (pm : ptr_meta) : nat * (thin_ptr * mty) :=
     (lm_cell_len lm pm, if pm is PMVt vt m then (vt, m) else ((1%positive, 0%Z), MBool)).
 
   Lemma cell_id_key {𝔄} g (x: ~~𝔄) :
@@ -655,7 +655,7 @@ Section pcell_rules.
     bytes_own (pcell_pair_ty ty) l -[g; y] ⊣⊢ bytes_own (pcell_ty (syn_wlm 𝔄)) l g.
   Proof.
     rewrite (bytes_own_struct_pad _ _ +[pcell_ty (syn_wlm 𝔄); cell_points_to_ty ty])
-      /struct_offs /struct_fields /struct_size pcell_pair_lay /= shift_loc_0_nat.
+      /struct_offs /struct_fields /struct_size pcell_pair_lay /= shift_thin_ptr_0_nat.
     rewrite (bytes_own_zst_true (cell_points_to_ty ty)); [|apply cell_points_to_bsize|by rewrite ty_align_eq|done].
     iSplit; [by iIntros "[[$ _] _]"|]. iIntros "B".
     iDestruct (bytes_own_aligned with "B") as %Hal. iFrame "B". iSplit; [done|].
@@ -829,7 +829,7 @@ Section pcell_lend.
         iIntros (y1 fbs1 d1 g1 w' w Hy1 Hm1) "[-> #C1] Gho".
         iMod (gmb_acc (gcont_c (mty_erase (ty_vmty ty x))) with "GI Ha Hb") as "[_ Cl]"; [done|].
         iMod ("Cl" $! gcell_zloc (fv_top w') with "[]") as "[Ha Hb]".
-        { iExists fbs1. rewrite gcont_c_erase. by iApply (gcont_c_zst_loc with "C1"). }
+        { iExists fbs1. rewrite gcont_c_erase. by iApply (gcont_c_zst_thin_ptr with "C1"). }
         iModIntro. iSplit; [done|]. iFrame "Gho". iExists γ, w'. iSplit; [done|].
         iSplit; [iPureIntro; eapply cell_id_pmeta_eq; [|exact Hid]; by rewrite Hm1|].
         have Hvm1 : ty_vmty ty y1 = ty_vmty ty x by rewrite /ty_vmty Hm1.
@@ -949,14 +949,14 @@ Section pcell_atomics.
     iDestruct (gcell_perm_guards with "GaD GbD") as "[GaD' GbD']".
     rewrite ty_fval_nocell // in Hfv. apply fmap_Some in Hfv as (v & Hv & ->).
     iDestruct "Hp" as "(_ & #GI & _)".
-    have -> : (MLit $ VPtr l) = (MLit $ VPtr (l +ₗ 0%nat)) by rewrite shift_loc_0_nat.
+    have -> : (MLit $ VPtr l) = (MLit $ VPtr (l +ₗ 0%nat)) by rewrite shift_thin_ptr_0_nat.
     iDestruct (ty_check_upd_val ty (⊤ ∖ ↑advN) x dq0 (S dq0) tid (fractional.half γh) v
       with "LFT [] H2 £c Gho") as "Chk"; [solve_ndisj|done| |].
     { iIntros (_). iApply (guards_transitive with "Gh Alvty"). }
     iApply wp_fupd.
-    iApply (wp_gcell_load_sc_shared_loc _ γ l (ty_mty ty) (fv_lift v) 0 (ty_mty ty) v
+    iApply (wp_gcell_load_sc_shared_thin_ptr _ γ l (ty_mty ty) (fv_lift v) 0 (ty_mty ty) v
       (fractional.half γh) (D + 1) _ with "[H1 £2 Chk]");
-      [solve_ndisj|done|by rewrite shift_loc_0_nat|apply fv_sub_here|..].
+      [solve_ndisj|done|by rewrite shift_thin_ptr_0_nat|apply fv_sub_here|..].
     { rewrite naN_NllftG. iFrame "GI GaD' GbD' H1 £2 Chk". }
     iIntros "!> (H1 & H2 & _)".
     iMod (fupd_mask_mono with "(Back H1 H2)") as "$"; [solve_ndisj|].
@@ -1037,9 +1037,9 @@ Section pcell_atomics.
     iDestruct (bytes_own_val with "Bytes") as %[vx Hvx].
     iDestruct (bytes_own_aligned with "Bytes") as %Hal.
     rewrite /cbytes (bytes_own_gcont _ _ _ (fv_lift vx)); [|done|by rewrite ty_fval_nocell // Hvx].
-    have -> : (MLit $ VPtr l) = (MLit $ VPtr (l +ₗ 0%nat)) by rewrite shift_loc_0_nat.
+    have -> : (MLit $ VPtr l) = (MLit $ VPtr (l +ₗ 0%nat)) by rewrite shift_thin_ptr_0_nat.
     iApply (wp_gcont_store_sc_sub _ l _ _ 0 _ vx v (fv_lift v) with "Bytes");
-      [solve_ndisj|done|by rewrite shift_loc_0_nat|by eapply ty_val_wf|apply fv_repl_here|].
+      [solve_ndisj|done|by rewrite shift_thin_ptr_0_nat|by eapply ty_val_wf|apply fv_repl_here|].
     iIntros "!> Bytes".
     iMod (fupd_mask_subseteq (↑Nllft)) as "Hback"; [solve_ndisj|].
     iMod ("Close" $! y D D with "[Gy Bytes] ⧗s") as "[UB H1]".
@@ -1105,7 +1105,7 @@ Section pcell_atomics.
     iDestruct (bytes_own_val with "Bytes") as %[vx Hvx].
     iDestruct (bytes_own_aligned with "Bytes") as %Hal.
     rewrite /cbytes (bytes_own_gcont _ _ _ (fv_lift vx)); [|done|by rewrite ty_fval_nocell // Hvx].
-    have -> : (MLit $ VPtr l) = (MLit $ VPtr (l +ₗ 0%nat)) by rewrite shift_loc_0_nat.
+    have -> : (MLit $ VPtr l) = (MLit $ VPtr (l +ₗ 0%nat)) by rewrite shift_thin_ptr_0_nat.
     iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗c ⧖x") as "[_ £c]";
       [solve_ndisj|].
     iDestruct (lc_weaken (S gi) with "£c") as "£c"; [rewrite /advance_credits; nia|].
@@ -1113,7 +1113,7 @@ Section pcell_atomics.
       with "LFT [] H2 £c Gx") as "Chk"; [solve_ndisj|done| |].
     { iIntros (_). iApply (guards_transitive with "Gh Alvty"). }
     iApply (wp_gcont_mcas_sub _ l _ _ 0 _ vx v1 v2 (fv_lift v2) True%I with "[$Bytes $Chk]");
-      [solve_ndisj|done|by rewrite shift_loc_0_nat|by eapply ty_val_wf|apply fv_repl_here|].
+      [solve_ndisj|done|by rewrite shift_thin_ptr_0_nat|by eapply ty_val_wf|apply fv_repl_here|].
     iIntros "!>" (b) "[[[[-> %Heq] Bytes]|[[-> %Hne] Bytes]] [H2 Gx]]".
     - subst v1.
       iMod (fupd_mask_subseteq (↑Nllft)) as "Hback"; [solve_ndisj|].

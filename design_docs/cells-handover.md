@@ -174,18 +174,18 @@ type `m`, which is semantic, so it works for a generic `T` at `()`):
 - `gcells_disj` no longer holds (two contents may share a zero-sized id); replaced by
   agreement (`gcells_agree`, `gcells_agree_list`, `gcells_agree_merge`: a cell in both has the
   same registry entry). Its 3 users only fed `frepr_union_l`, which takes the agreement.
-- creation (`gcell_create`): `gmb_create_key` at the placement `gcell_loc m l` (= `gcell_zloc`
+- creation (`gcell_create`): `gmb_create_key` at the placement `gcell_thin_ptr m l` (= `gcell_zloc`
   at size 0); it returns the bytes `gcont l m (FVCell g)` and the permission `gcell_perm`.
 - `gcell_destroy`, `gcell_acc`: through `gcell_perm` (both halves at size 0).
 - `type_pcell_borrow_instr`: the guards of both halves come from the guard of the permission
-  (`gcell_perm_guards`), freeze and share at `gcell_loc m l`, then the location rewrite
-  (`gcont_c_loc`).
+  (`gcell_perm_guards`), freeze and share at `gcell_thin_ptr m l`, then the location rewrite
+  (`gcont_c_thin_ptr`).
 - `pcell_lend_uniq` (borrow_mut, store_sc, mcas): no lend at size 0; the size-0 branch uses
   `uniq_body_transform_bytes` with `fv y _ := (g, y)`, `fp v _ := (g, v)`, `fb := λ _, []`; the
   forward map runs `gmb_acc` and closes at once (persistent contents), the ghost back-map owns
   both halves and closes `gmb_acc` at the new contents; the statement of `pcell_lend_uniq` is
   unchanged.
-- `type_pcell_load_sc_instr`: `wp_gcell_load_sc_shared_loc` at `gcell_loc m l`.
+- `type_pcell_load_sc_instr`: `wp_gcell_load_sc_shared_thin_ptr` at `gcell_thin_ptr m l`.
 - `pcell_slice.v`, drops/forgets, the union layer: unchanged.
 - `mown`/`mfp` (bytes_comb.v): the size-0 case of `mfp_gcell_at`/`mfpk_gcells` is persistent
   (no element); `mfp_bytes_frz` holds without hypothesis, so `syn_nozcell_mcells`,
@@ -367,14 +367,14 @@ Done (commit after `make -j16 vos && make -j16 vok`):
   and `gcell_at` use `gcell_mr`; `gcells_cell_in` gives the registry entry;
   `gcells_disj`/`gcells_disj_list` are replaced by `gcells_agree`/`gcells_agree_list` (common
   cells have the same entry), and `frepr_union_l` takes that agreement; new
-  `gcells_zst_pers`, `gcont_c_zst_pers`, `gcont_c_zst_loc`, `gcont_zst_loc`;
+  `gcells_zst_pers`, `gcont_c_zst_pers`, `gcont_c_zst_thin_ptr`, `gcont_zst_thin_ptr`;
   `frepr_mcells_bound` (and `Forall_concat_imap`, `Forall_concat_fmap`, `Forall_mshift`) moved
   here from bytes_comb.v.
 - gmb_cells.v: `gopen_rec` does not open a zero-sized cell; `gcont_cell(_inv)` with
   `gcell_mr`; `gcont_zst_decode` (the decode fact, by a deep opening closed at once; needs
   `£ 1`); `gcell_create` (premise: the decode fact; returns `gcell_perm`; places a zero-sized
-  instance at `gcell_zloc`), `gcell_destroy`, `gcell_acc` through `gcell_perm`; `gcell_loc`,
-  `gcell_perm_guards`, `gcont_c_loc`, `wp_gcell_load_sc_shared_loc`.
+  instance at `gcell_zloc`), `gcell_destroy`, `gcell_acc` through `gcell_perm`; `gcell_thin_ptr`,
+  `gcell_perm_guards`, `gcont_c_thin_ptr`, `wp_gcell_load_sc_shared_thin_ptr`.
 - own.v (`gconts_c_union`), bytes_exact.v (`gcells_agree_merge`, `gcont_g_merge`, the tuple
   merge): agreement instead of disjointness.
 - uniq_util.v: the ghost back-map of `uniq_gbody_map_dep`, `uniq_body_transform_bdep`,
@@ -385,8 +385,8 @@ Done (commit after `make -j16 vos && make -j16 vok`):
   `mty_size (ty_vmty (pcell_ty lm) g) ≠ 0`; new `guard_pcell_mr`; `type_pcell_new_instr`,
   `type_pcell_from_own_instr` run `gcont_zst_decode` (one credit of the step);
   `pcell_lend_uniq` has a size-0 branch (no lend: `uniq_body_transform_bytes`, see §3.2);
-  `type_pcell_load_sc_instr` reads at `gcell_loc`. pcell_borrow.v: `type_pcell_borrow_instr`
-  freezes at `gcell_loc`. No typing-rule statement changed.
+  `type_pcell_load_sc_instr` reads at `gcell_thin_ptr`. pcell_borrow.v: `type_pcell_borrow_instr`
+  freezes at `gcell_thin_ptr`. No typing-rule statement changed.
 - bytes_comb.v: `mfp_gcell_at`/`mfp_gcells` have the footprint of the cells of nonzero size;
   `mfp_bytes_frz` and `mfp_bytes_frz_syn` hold without hypothesis; `mfpk_gcells` at size 0.
 - place_read.v: `mfp_bytes_frz_g_syn` no longer uses `syn_nozcell_mcells` (its `syn_nozcell`

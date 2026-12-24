@@ -204,7 +204,7 @@ Options:
     - integers → `FVInt`, `positiveₛ` → `FVInt (Zpos _)`, `boolₛ` → `FVBool`;
     - `unitₛ` and products, `xprodₛ`, `gstructₛ`, `listₛ`, `vecₛ` → `FVTuple`;
     - `sumₛ`, `optionₛ`, `xsumₛ`, `enumₛ` → `FVVariant`;
-    - `locₛ` → `FVPtr`;
+    - `thin_ptrₛ` → `FVPtr`;
     - `ghostₛ`, `trackedₛ`, `vghostₛ` → the encoding of their argument;
     - all others (`Propₛ`, `funₛ`, `maskₛ`, `uniq_borₛ`, …) → `None`.
 
@@ -460,7 +460,7 @@ Lemma typed_gspv_borrow_mut_with_shr (k : K) (upd : ~~ℭ → ~~𝔄) κ (p0 p1 
       let '(_, (γ, pm), _, _, _, _) := bor in γ = γ' ∧ vsp_lends ps pm k s upd π ∧
       ∀ bor' : ~~ (uniq_borₛ (vghostₛ ℭ)), uniq_bor_current bor' = s →
         uniq_bor_future bor π = (γ, upd (uniq_bor_future bor' π)) →
-        uniq_bor_loc bor' = uniq_bor_loc bor → post -[bor'] mask π).
+        uniq_bor_thin_ptr bor' = uniq_bor_thin_ptr bor → post -[bor'] mask π).
 (* typed_gspv_borrow_mut: without p0, ps := vsp_unit. *)
 ```
 

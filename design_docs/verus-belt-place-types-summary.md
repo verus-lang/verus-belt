@@ -694,7 +694,7 @@ Lemma type_read_place_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxVRoot
   condition), and `pctx_salv K2 κ` at the first `PShr κ K2` or `PResUniq κ K2` (the old
   shared/view condition).
 - **Proof.** `pctx_read_split` splits `K` at its first `PShr` or `PResUniq` with the new
-  context composition `pctx_app` (`lpath.v`, with `pctx_plug/get/expr/vexpr/pat/path/loc/rfn_app`).
+  context composition `pctx_app` (`lpath.v`, with `pctx_plug/get/expr/vexpr/pat/path/thin_ptr/rfn_app`).
   Above it, `type_read_vplace_noshr` (the old deep read, generalised to shared-blocked
   leaves, in both modes) and `type_read_vplace_ores` (a resolved leaf, through
   `ltype_own_plug`); below a `PShr`, `type_read_vplace_pshr(_root)` (the old `place_pshr`

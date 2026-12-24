@@ -155,7 +155,7 @@ Section opened.
     iMod (ghost_var_update_halves (lstate_t (PatOpened κo κl PatLeaf) (inl (PlaceIn x)) (λ _, bt_leaf fbs))
       with "Gh Gh'") as "[Gh Gh']".
     iDestruct "Pl" as "[>Pt U]".
-    iAssert ⌜loc_aligned l (ty_align ty)⌝%I as %Hal;
+    iAssert ⌜thin_ptr_aligned l (ty_align ty)⌝%I as %Hal;
       [iDestruct "Pt" as "[%Hal _]"; iPureIntro; by eapply ty_align_vmty_aligned|].
     iDestruct (vbytes_frz_pbrel with "Pt") as %Hpb.
     iAssert (pat_ok κp (PatOpened κo κl PatLeaf))%I as "#Ok".

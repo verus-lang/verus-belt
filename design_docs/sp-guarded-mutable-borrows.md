@@ -259,7 +259,7 @@ Lemma typed_sp_borrow_mut (k : K) (upd : ~~ℭ → ~~𝔄) (updπ : ℭ → 𝔄
        vsp_withdraws p lent {[k := s]} π ∧ (∀ s', vsp_deposits lent {[k := s']} (upd s') π) ∧
        ∀ bor', uniq_bor_current bor' = s →
          uniq_bor_future bor π = (γ, upd (uniq_bor_future bor' π)) →
-         uniq_bor_loc bor' = l → post -[bor'] mask π).
+         uniq_bor_thin_ptr bor' = l → post -[bor'] mask π).
 ```
 
 **Proof plan.** It is one call to `uniq_body_transform_dep` (`uniq_util.v:2409`).
@@ -488,7 +488,7 @@ Here `gsp_sto γ g` is the persistent knowledge of the invariant.
          γ = γ' ∧ vsp_lends ps pm k s upd π ∧
          ∀ bor', uniq_bor_current bor' = s →
            uniq_bor_future bor π = (γ, upd (uniq_bor_future bor' π)) →
-           uniq_bor_loc bor' = l → post -[bor'] mask π).
+           uniq_bor_thin_ptr bor' = l → post -[bor'] mask π).
   (* typed_gsp_borrow_mut: the same without p0 (p_s := vsp_unit). *)
   ```
   The proof follows `type_pcell_borrow_mut_instr`:
@@ -594,7 +594,7 @@ The invariant states `⟨π, vsp_rel (total σ) (virt σ) π⟩`. For each lend 
 
 ### 11.5 PCell as an instance (protocol level)
 
-- **Protocol.** `K = unit`, `V = loc * FValue`. The owner side is `Here | Moving fv`; the
+- **Protocol.** `K = unit`, `V = thin_ptr * FValue`. The owner side is `Here | Moving fv`; the
   permission is `Perm fv`. The relation requires exactly one owner item and one `Perm fv`, and
   then:
   - `Here` gives `t = {[() := (l, fv)]}` for some `l`;

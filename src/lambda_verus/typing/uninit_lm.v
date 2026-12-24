@@ -117,7 +117,7 @@ Section uninit_bytes.
   Lemma vbytes_own_uninit_bytes lm l m :
     vbytes_own (uninit lm) l m -∗
     ∃ bs, l ↦b bs ∗ ⌜length bs = mty_size (lm_vmty (`lm) (syn_pmeta m))⌝ ∗
-      ⌜loc_aligned l (mty_align (lm_vmty (`lm) (syn_pmeta m)))⌝.
+      ⌜thin_ptr_aligned l (mty_align (lm_vmty (`lm) (syn_pmeta m)))⌝.
   Proof.
     iIntros "(%fv & %Hfv & %Hal & G)". simpl in Hfv. injection Hfv as <-.
     rewrite /ulm_fval fv_top_tag_lift.
@@ -127,7 +127,7 @@ Section uninit_bytes.
 
   Lemma vbytes_own_uninit_intro lm l m bs :
     lm_valid (`lm) → length bs = mty_size (lm_vmty (`lm) (syn_pmeta m)) →
-    loc_aligned l (mty_align (lm_vmty (`lm) (syn_pmeta m))) → l ↦b bs -∗ vbytes_own (uninit lm) l m.
+    thin_ptr_aligned l (mty_align (lm_vmty (`lm) (syn_pmeta m))) → l ↦b bs -∗ vbytes_own (uninit lm) l m.
   Proof.
     iIntros (Hv Hl Hal) "Hbs". iExists _. iSplit; [done|]. iSplit; [done|].
     rewrite /ulm_fval fv_top_tag_lift. iApply (gcont_of_bytes with "Hbs"). rewrite ty_vmty_uninit. apply ulm_vmty_decode; [|done|done].

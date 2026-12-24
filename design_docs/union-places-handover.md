@@ -171,7 +171,7 @@ design doc.
       `lty_pgho m (OfTy u)`, `rs -!! j = Some (inl (PlaceIn y))` ↔ `x.2 -!! j = Some y` under
       `lty_rfn`). `uf_swf` is in the frame for `pctx_own_in`; the split law's direction
       node → frame needs it from `PctxSwf`.
-    - `pctx_bset`/`pctx_get`/`pctx_set`/`pctx_hole_offset`/`pctx_loc`/`pctx_place`/… unchanged;
+    - `pctx_bset`/`pctx_get`/`pctx_set`/`pctx_hole_offset`/`pctx_thin_ptr`/`pctx_place`/… unchanged;
       `pctx_hinv` already `false`; `pctx_nrc` passes through; `lty_num_receipts (UnionLty …)`
       = `hsum` over the `Some` children (`uofty_receipts`); `lty_blk_plain (UnionLty …)` = all
       `Some` children.

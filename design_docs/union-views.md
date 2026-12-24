@@ -59,7 +59,7 @@ on top of HEAD `e43e1aeb`. It replaces decision V-a/V-b of `design_docs/union-d1
 ```coq
 (* ltype.v; replaces uvrole/uvchild/view_union. [Xs] are the exclusive bytes of the
    fields ([ults_excl lts]), passed by [lty_view] as [union_cnode] gets them. *)
-Definition uvchild {𝔅} (oc: option (lpat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ))
+Definition uvchild {𝔅} (oc: option (lpat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ))
     (p: lpat) (or: option (prfn 𝔅)) d g tid l : iProp Σ :=
   match oc, or with Some f, Some r' => f p r' d g tid l | _, _ => True end.
 
@@ -75,13 +75,13 @@ Definition ubytes_out l (X: list nat) fbs : iProp Σ :=
   [∗ list] k ↦ fb ∈ fbs, if decide (k ∈ X) then True else gfb (l +ₗ k) fb.
 
 Definition view_union (κ: lft) (UL: union_layout) {𝔅l} (Xs: list (list nat))
-    (cs: hlist (λ 𝔅, option (lpat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)) 𝔅l)
-    (p: lpat) (r: prfn (unionₛ UL 𝔅l)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+    (cs: hlist (λ 𝔅, option (lpat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)) 𝔅l)
+    (p: lpat) (r: prfn (unionₛ UL 𝔅l)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
   match r with
   | inl _ => False
   | inr (rc, rs) =>
       ⌜upat_p rs = hcmap (λ _ oc, bool_decide (is_Some oc)) cs⌝ ∗
-      ∃ fbs, ⌜length fbs = union_size UL 𝔅l ∧ loc_aligned l (syn_align (unionₛ UL 𝔅l)) ∧
+      ∃ fbs, ⌜length fbs = union_size UL 𝔅l ∧ thin_ptr_aligned l (syn_align (unionₛ UL 𝔅l)) ∧
                union_vpin UL rc rs (union_excl UL 𝔅l Xs) fbs ∧
                uplain_out UL 𝔅l (upat_p rs) (union_excl UL 𝔅l Xs) fbs⌝ ∗
         (@[κ] &&{↑NllftG; g+1}&&> ubytes_out l (union_excl UL 𝔅l Xs) fbs) ∗

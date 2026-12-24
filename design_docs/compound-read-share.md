@@ -346,7 +346,7 @@ guarded_bor.v). The only combinator, `guards_and_point` (via `lfguards_and`), ne
    (`heap_bytes_name`) at disjoint keys. `andsep_to_sepand_ucmra` applies, with a
    disjointness condition like `auth_frag_disjointness` (guarding/internal/auth_frag_util.v).
 2. **Heap bytes against cell move rights: not provable.** The two come from different
-   `inG` instances: `ghost_mapG Σ loc bval` and the RA of `gmb_a`. `own γ a ∧ own γ' b ⊢
+   `inG` instances: `ghost_mapG Σ thin_ptr bval` and the RA of `gmb_a`. `own γ a ∧ own γ' b ⊢
    own γ a ∗ own γ' b` holds only if the two resources occupy different slots of
    `iResUR Σ`, that is, different `inG_id`s or different ghost names. With an abstract `Σ`
    and the `inG` instances as hypotheses, Coq cannot exclude that the ids coincide. That
@@ -410,8 +410,8 @@ camera, so that case 2 becomes a disjointness argument inside one ghost name.
 
 **The camera.** `heap_bytes_name` (lang/heap.v) gets the camera
 
-    memR := prodR (gmap_viewR loc (agreeR bvalO))
-                  (gmapUR positive (excl_authR (leibnizO (gmb_sstate loc FValue))))
+    memR := prodR (gmap_viewR thin_ptr (agreeR bvalO))
+                  (gmapUR positive (excl_authR (leibnizO (gmb_sstate thin_ptr FValue))))
 
 - The first component is the current byte map; its `ghost_map` uses are replaced by the same
   operations on `own heap_bytes_name (_, ε)`. That means `bheap` and `heap_mapsto_st`, and

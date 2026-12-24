@@ -35,10 +35,10 @@ Section place_sum.
   Lemma bytes_frz_g_sum_split {EL 𝔄l} (ty: type (enumₛ EL 𝔄l)) i (tyi: type (𝔄l !!ₗ i)) y l fbs :
     bytes_frz_g ty l (pinj i y) fbs ⊢
     ∃ b1 b2 fp, ⌜fbs = (inr <$> b1) ++ fp ++ (inr <$> b2) ∧ enum_rest_ok EL 𝔄l i b1 b2 ∧
-      loc_aligned l (syn_align (enumₛ EL 𝔄l))⌝ ∗ bytes_frz_g tyi (l +ₗ enum_off EL 𝔄l i) y fp.
+      thin_ptr_aligned l (syn_align (enumₛ EL 𝔄l))⌝ ∗ bytes_frz_g tyi (l +ₗ enum_off EL 𝔄l i) y fp.
   Proof.
     iIntros "[%Hal (%R & %fv & (%Hfb & %HR & %Hfv) & C)]".
-    rewrite ty_align_eq in Hal. have Hal' := loc_aligned_enum_payload EL 𝔄l i l Hal.
+    rewrite ty_align_eq in Hal. have Hal' := thin_ptr_aligned_enum_payload EL 𝔄l i l Hal.
     have Hfb' := Hfb. rewrite ty_fbytes_syn syn_fbytes_enum in Hfb'.
     destruct Hfb' as (b1 & fp & b2 & -> & Hr & Hp).
     have [fv' [Hfv' Hc]] : ∃ fv', tyi.(ty_fval) y = Some fv' ∧
@@ -65,13 +65,13 @@ Section place_sum.
       iDestruct (enum_wit_bkfbytes EL 𝔄l with "B") as "[B #W]".
       { rewrite !length_app !length_fmap Hfp. destruct Hr as (_ & ? & _). lia. }
       have Hb1 : length b1 = enum_off EL 𝔄l i by destruct Hr as (? & _).
-      rewrite !bkfbytes_app !length_fmap Hb1 Hfp shift_loc_assoc_nat.
+      rewrite !bkfbytes_app !length_fmap Hb1 Hfp shift_thin_ptr_assoc_nat.
       iDestruct "B" as "(B1 & Bp & B2)". iExists b1, b2, fp. iSplit; [done|].
       rewrite !bkmt_b. by iFrame "∗ #".
     - iIntros "(%b1 & %b2 & %fp & -> & (B1 & B2 & %Hr & %Hal & _) & Bp & G)".
       iDestruct (bytes_frz_g_length with "G") as %Hfp.
       have Hb1 : length b1 = enum_off EL 𝔄l i by destruct Hr as (? & _).
-      rewrite !bkfbytes_app !length_fmap Hb1 Hfp shift_loc_assoc_nat !bkmt_b. iFrame "B1 Bp B2".
+      rewrite !bkfbytes_app !length_fmap Hb1 Hfp shift_thin_ptr_assoc_nat !bkmt_b. iFrame "B1 Bp B2".
       by iApply (bytes_frz_g_sum _ i tyi with "G").
   Qed.
 
@@ -129,7 +129,7 @@ Section place_sum.
   (** Reading the discriminant of an enum from its bytes at a backend [bk], through the guard of
       the storages ([bkfbytes_guard]; no later, no credit). *)
   Lemma wp_get_discr_bkfbytes E EL 𝔄l bk l fbs t Φ :
-    ↑naN ⊆ E → loc_aligned l (syn_align (enumₛ EL 𝔄l)) →
+    ↑naN ⊆ E → thin_ptr_aligned l (syn_align (enumₛ EL 𝔄l)) →
     decode_discr (enum_discr EL 𝔄l) (fb_erase <$> fbs) = Some t →
     bk_wf bk -∗ bkfbytes bk l fbs -∗ (bkfbytes bk l fbs -∗ Φ (MLitV (VInt t))) -∗
     WP GetDiscr (syn_mty (enumₛ EL 𝔄l)) (MLit (VPtr l)) @ E {{ Φ }}.
@@ -139,7 +139,7 @@ Section place_sum.
     iAssert (bkfbytes bk l fbs &&{↑naN}&&> gfbytes l fbs)%I as "#Gd".
     { iApply bkfbytes_guard; [|done]. trans (↑NllftG : coPset); [rewrite /bkN; solve_ndisj|done]. }
     iApply (wp_get_discr_gen _ _ _ _ _ _ (bytes_reader (fb_erase <$> fbs))
-      (λ off it, loc_aligned (l +ₗ off) (mty_align (MInt it)) ∧ (0 < int_size it)%nat)
+      (λ off it, thin_ptr_aligned (l +ₗ off) (mty_align (MInt it)) ∧ (0 < int_size it)%nat)
       (λ _, bkfbytes bk l fbs) _ (discr_depth _) with "[] H [HΦ]");
       [done|exact Hd|done| | |by iIntros (k)].
     { intros off it Hr. split; [by apply (discr_aligned_enum _ _ _ _ _ Hwf Hal)|].
@@ -164,7 +164,7 @@ Section place_sum.
   Proof.
     iIntros (HE) "#W B HΦ". rewrite bkfrz_g. iDestruct "B" as "[Hfbs G]".
     iDestruct "G" as "(%Hal0 & %R & %fv & %H & C)".
-    have Hal : loc_aligned l (syn_align (enumₛ EL 𝔄l)) by rewrite -(ty_align_eq ty).
+    have Hal : thin_ptr_aligned l (syn_align (enumₛ EL 𝔄l)) by rewrite -(ty_align_eq ty).
     destruct H as (Hfb & HR & Hfv).
     iApply (wp_get_discr_bkfbytes with "W Hfbs"); [done|done|by eapply ty_fbytes_discr|].
     iIntros "Hfbs". iApply "HΦ". iFrame "Hfbs". iSplit; [done|]. iExists R, fv. iFrame. by iPureIntro.

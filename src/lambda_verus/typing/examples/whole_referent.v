@@ -173,7 +173,7 @@ Section whole_referent.
     apply Hspec. rewrite Hfin -Hc1. exact Hres.
   Qed.
 
-  Definition ret_shr_s : predl_trans' [at_locₛ Sₛ] (at_locₛ Sₛ) := λ post '-[r], post r.
+  Definition ret_shr_s : predl_trans' [at_thin_ptrₛ Sₛ] (at_thin_ptrₛ Sₛ) := λ post '-[r], post r.
 
   Definition share_give : expr := (
     Skip;;                                          (* s as a place *)
@@ -187,7 +187,7 @@ Section whole_referent.
           λ v: vec val 1, +[vhd v ◁ᵥ &shr{κ} St] } ret_shr_s]
         +[vs ◁ᵥ &uniq{κ} St]
         (subst "return" k (subst "s" vs share_give))
-        (λ post '-[s], λ mask π, (∀ r: ~~ (at_locₛ Sₛ),
+        (λ post '-[s], λ mask π, (∀ r: ~~ (at_thin_ptrₛ Sₛ),
           r.2 = uniq_bor_current (𝔄:=Sₛ) s →
           uniq_bor_future (𝔄:=Sₛ) s π = uniq_bor_current (𝔄:=Sₛ) s → post r mask π) : Prop).
   Proof.

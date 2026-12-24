@@ -295,7 +295,7 @@ make -j16` before it).
      &&{E}&&> gfbytes l fbs`; the node-level `bkcnt`, `bkcnts`, `bkempties`, `bk_alloc`,
      `bkfbytes_exchange` (counters at 1 + references ⇒ empties + bytes below) and
      `bkfbytes_return` (back, at any bytes).
-   - `vcounting_logicG loc abyte Σ` is a section assumption of `bytes_backend.v`; it is not yet
+   - `vcounting_logicG thin_ptr abyte Σ` is a section assumption of `bytes_backend.v`; it is not yet
      part of `typeG` (C1 adds it there and to the adequacy Σ).
    - No guard `bytes_frz_b bk … &&> bytes_frz …` (it would frame the `gcells` part, which
      Leaf guards do not allow); C1's shared leaves combine `bkfbytes_guard` with their cells.
@@ -306,10 +306,10 @@ make -j16` before it).
    the deposit from an empty counter) is accepted.
 
 10. **C1 step 1 (upstream of ltype.v).**
-   - `typeG` (type.v) has `type_vcounting_logicG :: vcounting_logicG loc AbstractByte Σ`; the
+   - `typeG` (type.v) has `type_vcounting_logicG :: vcounting_logicG thin_ptr AbstractByte Σ`; the
      instance `AbstractByte_countable` moved from `bytes_backend.v` to type.v (it is needed by
      the class); type.v exports `guarding.lib.vcounting`. Adequacy (soundness.v): `typePreG`
-     has `type_preG_vcounting_logicG`, `typeΣ` has `vcounting_logicΣ loc AbstractByte`.
+     has `type_preG_vcounting_logicG`, `typeΣ` has `vcounting_logicΣ thin_ptr AbstractByte`.
      `bytes_backend.v`'s section no longer assumes `vcounting_logicG`.
    - `bytes_backend.v`: `bytes_frz_b_plain`, `bytes_frz_b_sub` (as `bytes_frz_plain`/
      `bytes_frz_sub`, plain bytes as `bkfbytes bk l (inr <$> …)`); `bkbytes bk l bs`
@@ -567,7 +567,7 @@ make -j16` before it).
      `hlist_set_some_is_Some`, `ults_nsome_ext`, new) and `lty_uok_feq`; no statement changed.
      lty_wf.v: `lty_wfg_gok`'s union case gives `ults_jok` from the wf disjunct
      (`nocelll_lookup`, new); lty_wf.v builds again.
-   - **Node changes (internal, ltype.v).** `union_cnode` records `loc_aligned l (syn_align
+   - **Node changes (internal, ltype.v).** `union_cnode` records `thin_ptr_aligned l (syn_align
      (unionₛ UL 𝔅l))` (in the pure conjunct, after the length; the folded union's frozen bytes
      need it, and no field gives it). `union_frest UL 𝔅l rc vm fbs` (no `rs` argument): the
      bytes of `fbs` covered by no valid field are plain, and **`∃ B, length B = length fbs ∧ rc
@@ -998,7 +998,7 @@ make -j16` before it).
    shared-blocked sibling over the byte has lent its token, so `vc_empty_ref` cannot be applied.
    Options for the first point:
    (A) **recommended: labels have tokens.** The counting instance stores fancy bytes:
-     `vcounting_logicG loc fbyte` in `typeG`/adequacy (`fbyte = positive + abyte`, countable);
+     `vcounting_logicG thin_ptr fbyte` in `typeG`/adequacy (`fbyte = positive + abyte`, countable);
      `bkb bk l (fb: fbyte) := match bk with [] => gfb l fb | γ :: _ => vc_ref γ l fb end`,
      `bkfb := bkb`, `bkcnt γ l fb n := vc_counter γ l fb n` (no label case); at `[]` nothing
      changes (`gfb (inl _) = True`, so `bkfbytes_nil`, the guard `bkfbytes_guard` and every `[]`
@@ -1031,7 +1031,7 @@ make -j16` before it).
 
 34. **Orchestrator decision (2026-12-06) on decision 33: (A) and (X1); (A) as implemented.**
    Labels get tokens; the "already exclusive" variant keeps `PctxUExcl K` (as union-places).
-   - type.v/soundness.v: `vcounting_logicG loc fbyte` (`fbyte = positive + abyte`; countable from
+   - type.v/soundness.v: `vcounting_logicG thin_ptr fbyte` (`fbyte = positive + abyte`; countable from
      `AbstractByte_countable`).
    - bytes_backend.v: `bkb bk l (fb: fbyte)` is `gfb l fb` at `[]` and `vc_ref γ l fb` at `γ :: bk`;
      `Notation bkfb := bkb`; `fbs_kvs` lists every byte (labels too); `bkcnt γ l fb n :=
@@ -1073,7 +1073,7 @@ make -j16` before it).
      notes: any references `fbs'` of a range whose slots are `Some 1` or `None`; it returns that
      they are the stored slice and that every slot of the range was `Some 1`).
    - **Frame exchange and return.** `pctx_hoff K` (the static offset of the hole;
-     `pctx_hole_offset_hoff`, `pctx_loc_hoff` in a region); `pctx_xfree K n` (at each union step of
+     `pctx_hole_offset_hoff`, `pctx_thin_ptr_hoff` in a region); `pctx_xfree K n` (at each union step of
      the region: the hole's `n` bytes fit in the field and are not exclusive bytes of the context
      of the field, `pctx_excl K' []`), `pctx_ufit` (the fits); `elem_of_pctx_excl` (`k ∈ pctx_excl K
      X ↔ k ∈ pctx_excl K [] ∨ ∃ j ∈ X, k = pctx_hoff K + j`, given the fits). `pctx_obgownb_xexch`:
@@ -1431,7 +1431,7 @@ make -j16` before it).
      backend too (no `hole_xok`); `vplace_conv_sized` and `vplace_conv_same` take `hole_xok K lt
      lt'` as a new first premise; `hole_bown_unfat` (a sized hole at `bk` with `v → bk = []`).
      All library instances in place_puniq.v, place_deep.v, place_pshr.v are at any backend
-     (`bkfrz_uniq_bor_gen`, `bkfrz_box_gen`, `bkfrz_at_loc_gen`, `bkfrz_sum`; the trees of
+     (`bkfrz_uniq_bor_gen`, `bkfrz_box_gen`, `bkfrz_at_thin_ptr_gen`, `bkfrz_sum`; the trees of
      box/uniq nodes are those of their pointer cells, btree removal).
    - **Borrows and unblocks of leaves (place_puniq.v, place_deep.v):** `borrow_wp_owned`,
      `unblock_tctx_vplace_deep`, `vplace_leaf_acc` use the exclusive access (`vroot_xbacc(_gen)`;
@@ -2258,7 +2258,7 @@ make -j16` before it).
   `popt_fold_inserts_out`, `popt_fold_inserts_in`; pbrel_nodes.v `pbrel_union_fill` (and its
   now empty section header); pctx_acc.v `syn_pmeta_xset`, `pctx_gacc`, `vroot_bacc_olft`;
   pctx_tree.v `wp_ptr_bcell_load`, `wp_ptr_load_bexpr`; pctx_xacc.v `pctx_xgacc`;
-  place_pshr.v `bytes_frz_at_loc_gen`; place_res_ops.v `bytes_xgrd_union_r`;
+  place_pshr.v `bytes_frz_at_thin_ptr_gen`; place_res_ops.v `bytes_xgrd_union_r`;
   place_share_comp.v `ultys_scnt_lookup`; place_shr.v `ofty_owned_share_at`; union.v
   `pmap_ponly`; uniq_util.v `ptr_vcell_valid`. Rebuild of the affected files (`make -j16`,
   215 files): green, 2762 s; `make interface-axioms` rerun (statements unchanged, locations

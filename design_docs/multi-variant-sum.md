@@ -149,7 +149,7 @@ One generic node, the n-ary form of `sum_node` (ltype.v:1662):
 
 ```coq
 Definition sum_any_node (EL: enum_layout) {𝔅l}
-    (cs: hlist (λ 𝔅, prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ) 𝔅l)
+    (cs: hlist (λ 𝔅, prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ) 𝔅l)
     (r: prfn (enumₛ EL 𝔅l)) d g tid l : iProp Σ :=
   match r with
   | inl _ => False

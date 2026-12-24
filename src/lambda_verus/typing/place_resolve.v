@@ -365,17 +365,17 @@ Section lty_mem.
       with an unsized tail is at the metadata of the struct, the parts of a slice place at their
       lengths. A leaf is aligned to its type, so that a sized place is aligned to its type when
       it has no blocked leaf ([lty_omem_aligned]): [Free] checks it. *)
-  Fixpoint lty_omem_gen (M: loc → nat → iProp Σ) {𝔄} (m: nat) (lt: lty 𝔄) {struct lt} :
-      ptr_meta → loc → iProp Σ :=
-    match lt in lty 𝔄 return ptr_meta → loc → iProp Σ with
+  Fixpoint lty_omem_gen (M: thin_ptr → nat → iProp Σ) {𝔄} (m: nat) (lt: lty 𝔄) {struct lt} :
+      ptr_meta → thin_ptr → iProp Σ :=
+    match lt in lty 𝔄 return ptr_meta → thin_ptr → iProp Σ with
     (* A maybe-moved leaf, as the leaf of its type (it is sized, [lty_wfg]). *)
     | @OfTy _ _ 𝔄' _ | @MaybeMoved _ _ 𝔄' _ _ => λ pm l,
-        if syn_vsized 𝔄' then M l (syn_msize 𝔄' pm) ∗ ⌜loc_aligned l (syn_align 𝔄')⌝ else True
+        if syn_vsized 𝔄' then M l (syn_msize 𝔄' pm) ∗ ⌜thin_ptr_aligned l (syn_align 𝔄')⌝ else True
     | OfRes _ | UniqLty _ _ | ShrLty _ _ | ResUniqLty _ _ | Moved _ =>
-        λ pm l, M l (lty_msize lt pm) ∗ ⌜loc_aligned l (lty_align lt)⌝
+        λ pm l, M l (lty_msize lt pm) ∗ ⌜thin_ptr_aligned l (lty_align lt)⌝
     (* The cell of a pointer of the metadata of the pointee (a fat pointer for a slice,
        [own_node]), the facts and the block of a freed pointee at that metadata. *)
-    | @OwnPtrLty _ _ 𝔄' n lt' => λ _ l, ∃ (l': loc) (pm': ptr_meta), ptr_vcell l l' pm' ∗
+    | @OwnPtrLty _ _ 𝔄' n lt' => λ _ l, ∃ (l': thin_ptr) (pm': ptr_meta), ptr_vcell l l' pm' ∗
         ⌜pm_kind pm' = syn_kind 𝔄'⌝ ∗
         if own_freeb n lt' then
           ⌜oroot_okm 𝔄' l' pm'⌝ ∗ ▷^m oroot_frm 𝔄' n pm' l' ∗ lty_omem_gen M (m + 1) lt' pm' l'
@@ -414,7 +414,7 @@ Section lty_mem.
 
   (** The memory of the fields [lts] of a struct (at [l], at the offsets [offs]; the tail at
       [pm] if [u]). *)
-  Definition fields_omem (M: loc → nat → iProp Σ) (m: nat) (l: loc) (u: bool) (pm: ptr_meta) :
+  Definition fields_omem (M: thin_ptr → nat → iProp Σ) (m: nat) (l: thin_ptr) (u: bool) (pm: ptr_meta) :
       ∀ {𝔅l}, list nat → hlist lty 𝔅l → iProp Σ :=
     fix go {𝔅l} (offs: list nat) (lts: hlist lty 𝔅l) {struct lts} : iProp Σ :=
       match lts with
@@ -439,7 +439,7 @@ Section lty_mem.
   Local Notation lty_omemb := (lty_omem_gen mem_bytes).
 
   Lemma cbytes_mem_cell {𝔄} (ty: type 𝔄) x l :
-    cbytes ty x l -∗ mem_cell l (syn_bsize 𝔄) ∗ ⌜loc_aligned l (syn_align 𝔄)⌝.
+    cbytes ty x l -∗ mem_cell l (syn_bsize 𝔄) ∗ ⌜thin_ptr_aligned l (syn_align 𝔄)⌝.
   Proof.
     iIntros "Bytes". iDestruct (bytes_own_fval with "Bytes") as %[fv Hfv].
     iDestruct (bytes_own_aligned with "Bytes") as %Hal.
@@ -451,7 +451,7 @@ Section lty_mem.
   (** The root bytes of a value of a type with valid pointers, at the size of its metadata. *)
   Lemma rbytes_mem_cell {𝔄} (ty: type 𝔄) x l :
     syn_vsized 𝔄 →
-    rbytes ty x l -∗ mem_cell l (syn_msize 𝔄 (syn_pmeta x)) ∗ ⌜loc_aligned l (syn_align 𝔄)⌝.
+    rbytes ty x l -∗ mem_cell l (syn_msize 𝔄 (syn_pmeta x)) ∗ ⌜thin_ptr_aligned l (syn_align 𝔄)⌝.
   Proof.
     iIntros (Hv) "(%fv & %Hfv & %Hal & C)".
     iSplit; [|iPureIntro; rewrite -(ty_align_eq ty); by eapply ty_align_vmty_aligned].
@@ -473,7 +473,7 @@ Section lty_mem.
       static size of a unique borrow of [𝔄]. *)
   Lemma ptr_vcell_mem_cell_uniq {𝔄} l l' (x: ~~𝔄) :
     ptr_vcell l l' (syn_pmeta x) -∗
-      mem_cell l (syn_bsize (uniq_borₛ 𝔄)) ∗ ⌜loc_aligned l (syn_align (uniq_borₛ 𝔄))⌝.
+      mem_cell l (syn_bsize (uniq_borₛ 𝔄)) ∗ ⌜thin_ptr_aligned l (syn_align (uniq_borₛ 𝔄))⌝.
   Proof.
     iIntros "(%bs & Hbs & %Hbs & %Hal)". rewrite syn_align_uniq_bor. iSplit; [|done].
     iApply pad_cell_mem_cell. iExists bs. iFrame. iPureIntro.
@@ -743,19 +743,19 @@ Section lty_resolve.
     - iIntros "_ _ _ _ _ _ _ G _ !>". iSplit; [done|]. iApply step_fupdN_full_intro.
       iFrame "G". iApply proph_obs_true=> π. constructor.
     - iIntros "#LFT #LCNT #PROPH #UNIQ #TIME #E #L G Own". rewrite !big_sepL_cons.
-      iDestruct "Own" as "[Own1 Own2]". rewrite Nat.mul_0_l shift_loc_0_nat.
+      iDestruct "Own" as "[Own1 Own2]". rewrite Nat.mul_0_l shift_thin_ptr_0_nat.
       iMod (fractional.frac_split_guard_in_half with "G L") as (γ) "[H1 [H2 [#Gh #Back]]]";
         [solve_ndisj|].
       iMod (proj1 (lty_resolve_ofty E L ty Φ Rslv) with "LFT LCNT PROPH UNIQ TIME E Gh H1 Own1")
         as "[M1 Upd1]"; [done..|].
       iMod (IH _ (l +ₗ syn_bsize 𝔅) with "LFT LCNT PROPH UNIQ TIME E Gh H2 [Own2]") as "[M2 Upd2]";
         [done..| |].
-      { iApply (big_sepL_mono with "Own2"). intros j y _. by rewrite shift_loc_assoc_nat. }
+      { iApply (big_sepL_mono with "Own2"). intros j y _. by rewrite shift_thin_ptr_assoc_nat. }
       iSplitL "M1 M2".
       { iModIntro. iSplitL "M1".
         - rewrite /= prfn_pmeta_inl /= syn_vsized_sized' // syn_msize_sized //.
           iDestruct "M1" as "[$ _]".
-        - iApply (big_sepL_mono with "M2"). intros j y _. by rewrite shift_loc_assoc_nat. }
+        - iApply (big_sepL_mono with "M2"). intros j y _. by rewrite shift_thin_ptr_assoc_nat. }
       iCombine "Upd1 Upd2" as "Upd". iModIntro.
       iApply (step_fupdN_wand with "Upd"). iIntros "[>[Obs1 H1] >[Obs2 H2]]".
       iMod (fupd_mask_mono with "(Back H1 H2)") as "$"; [solve_ndisj|].
@@ -990,21 +990,21 @@ Section drop_boxes.
   Proof. apply mty_align_pow2, syn_mty_wf. Qed.
 
   Lemma lty_omem_aligned M {𝔄} m (lt: lty 𝔄) pm l :
-    lty_freeb lt = true → lty_omem_gen M m lt pm l ⊢ ⌜loc_aligned l (lty_align lt)⌝.
+    lty_freeb lt = true → lty_omem_gen M m lt pm l ⊢ ⌜thin_ptr_aligned l (lty_align lt)⌝.
   Proof.
     intros Hf. have Hs := lty_freeb_sized lt Hf. have Hm := lty_freeb_mfreeb lt Hf.
     destruct lt; cbn [lty_omem_gen lty_mfreeb] in Hm |- *; try done;
       first [by iIntros "[_ $]"
             |by apply syn_sized_slice in Hs
             |(rewrite syn_vsized_sized' //; by iIntros "[_ $]")
-            |(iIntros "(%l' & %pm' & Pt & _)"; rewrite /lty_align ?syn_align_at_loc ?syn_align_box;
+            |(iIntros "(%l' & %pm' & Pt & _)"; rewrite /lty_align ?syn_align_at_thin_ptr ?syn_align_box;
               by iApply ptr_vcell_aligned)
             |(rewrite /struct_vpad; destruct u; by iIntros "[_ [_ $]]")
             |by iIntros "[(%b1 & %b2 & _ & _ & _ & $ & _) _]"
             |by iIntros "[_ [_ $]]"].
   Qed.
 
-  Lemma mem_bytes_app (l: loc) n1 n2 :
+  Lemma mem_bytes_app (l: thin_ptr) n1 n2 :
     mem_bytes l n1 ∗ mem_bytes (l +ₗ n1) n2 ⊢ mem_bytes l (n1 + n2).
   Proof.
     iIntros "[(%bs1 & B1 & %H1) (%bs2 & B2 & %H2)]". iExists (bs1 ++ bs2).
@@ -1012,16 +1012,16 @@ Section drop_boxes.
   Qed.
 
   (** The memory of [n] elements of size [sz] at the stride [sz]. *)
-  Lemma mem_bytes_elems (l: loc) n sz :
+  Lemma mem_bytes_elems (l: thin_ptr) n sz :
     ([∗ list] j ↦ _ ∈ seq 0 n, mem_bytes (l +ₗ (j * sz)%nat) sz) ⊢ mem_bytes l (n * sz).
   Proof.
     induction n as [|n IH] in l |- *.
     - iIntros "_". iExists []. rewrite heap_mapsto_bytes_nil. by iSplit.
-    - cbn [seq]. rewrite big_sepL_cons. iIntros "[B Bs]". rewrite Nat.mul_0_l shift_loc_0_nat.
+    - cbn [seq]. rewrite big_sepL_cons. iIntros "[B Bs]". rewrite Nat.mul_0_l shift_thin_ptr_0_nat.
       rewrite (big_sepL_pos_irrel (seq 1 n) (seq 0 n)); [|by rewrite !length_seq].
       rewrite (_: (S n * sz) = sz + n * sz)%nat; [|lia].
       iApply (mem_bytes_app with "[$B Bs]"). iApply IH.
-      iApply (big_sepL_mono with "Bs"). intros j _ _. by rewrite shift_loc_assoc_nat.
+      iApply (big_sepL_mono with "Bs"). intros j _ _. by rewrite shift_thin_ptr_assoc_nat.
   Qed.
 
 
@@ -1175,7 +1175,7 @@ Section drop_boxes.
   Qed.
 
   (** The load of a pointer of metadata [pm] from its cell, and its address, stripping a later. *)
-  Lemma wp_ptr_load_pm_later {𝔄} E (e: expr) (l l': loc) (pm: ptr_meta) (P: iProp Σ) :
+  Lemma wp_ptr_load_pm_later {𝔄} E (e: expr) (l l': thin_ptr) (pm: ptr_meta) (P: iProp Σ) :
     pm_kind pm = syn_kind 𝔄 →
     WP e @ E {{ w, ⌜w = #l⌝ ∗ ▷ P }} -∗ ptr_vcell l l' pm -∗
     WP ptr_load_expr 𝔄 e @ E {{ w, ⌜w = #l'⌝ ∗ P ∗ ptr_vcell l l' pm }}.
@@ -1194,7 +1194,7 @@ Section drop_boxes.
       using some resource [R], in at least [k] steps; the rights to free the pointees are under
       [m] laters, with [m ≤ k + 1]: the pointee of an owned pointer is freed after its address
       has been computed again, i.e. after [k + 1] steps. *)
-  Definition drop_ev E (e: expr) (k: nat) (l: loc) (R: iProp Σ) : iProp Σ :=
+  Definition drop_ev E (e: expr) (k: nat) (l: thin_ptr) (R: iProp Σ) : iProp Σ :=
     ∀ Ψ (P: iProp Σ), R -∗ ▷^k P -∗ (R -∗ P -∗ Ψ #l) -∗ WP e @ E {{ Ψ }}.
 
   Local Lemma drop_ev_offset E e k l R (o: nat) :
@@ -1221,10 +1221,10 @@ Section drop_boxes.
       f_equal. rewrite Nat2Z.inj_mul Z2Nat.id; [done|lia].
   Qed.
 
-  Local Lemma wp_fields_drop E {𝔅l} (lts: hlist lty 𝔅l) m k (l: loc) (e: expr) (R: iProp Σ) Ψ
+  Local Lemma wp_fields_drop E {𝔅l} (lts: hlist lty 𝔅l) m k (l: thin_ptr) (e: expr) (R: iProp Σ) Ψ
       Lay u 𝔄l j pm :
     ↑naN ⊆ E → j + length 𝔅l ≤ length 𝔄l →
-    HForall (λ 𝔄 lt, ∀ m k pm (l: loc) (e: expr) (R: iProp Σ) Φ,
+    HForall (λ 𝔄 lt, ∀ m k pm (l: thin_ptr) (e: expr) (R: iProp Σ) Φ,
       lty_dclosed lt → lty_mfreeb lt = true → pm_kind pm = syn_kind 𝔄 → Closed [] e → m ≤ k + 1 →
       (⊢ drop_ev E e k l R) →
       R -∗ lty_omemb m lt pm l -∗
@@ -1278,9 +1278,9 @@ Section drop_boxes.
       iIntros "R Bs". iApply ("HΨ" with "R"). simpl. iFrame.
   Qed.
 
-  Local Lemma wp_elems_drop E {𝔅} (lt: lty 𝔅) m k (l: loc) (e: expr) (R: iProp Σ) Ψ j n :
+  Local Lemma wp_elems_drop E {𝔅} (lt: lty 𝔅) m k (l: thin_ptr) (e: expr) (R: iProp Σ) Ψ j n :
     ↑naN ⊆ E →
-    (∀ m k (l: loc) (e: expr) (R: iProp Σ) Φ, Closed [] e → m ≤ k + 1 → (⊢ drop_ev E e k l R) →
+    (∀ m k (l: thin_ptr) (e: expr) (R: iProp Σ) Φ, Closed [] e → m ≤ k + 1 → (⊢ drop_ev E e k l R) →
       R -∗ lty_omemb m lt PMThin l -∗
       (R -∗ mem_bytes l (syn_bsize 𝔅) -∗ Φ #☠) -∗
       WP drop_boxes lt e @ E {{ Φ }}) →
@@ -1306,7 +1306,7 @@ Section drop_boxes.
       iApply (big_sepL_mono with "Bs"). intros i _ _. by rewrite Nat.add_succ_r.
   Qed.
 
-  Lemma wp_drop_boxes {𝔄} (lt: lty 𝔄) m k pm (l: loc) (e: expr) (R: iProp Σ) E Φ :
+  Lemma wp_drop_boxes {𝔄} (lt: lty 𝔄) m k pm (l: thin_ptr) (e: expr) (R: iProp Σ) E Φ :
     ↑naN ⊆ E → lty_dclosed lt → lty_mfreeb lt = true → pm_kind pm = syn_kind 𝔄 → Closed [] e → m ≤ k + 1 →
     (⊢ drop_ev E e k l R) →
     R -∗ lty_omemb m lt pm l -∗
@@ -1425,7 +1425,7 @@ Section drop_boxes.
       iIntros "R Pt". iApply ("HΦ" with "R [-]"). rewrite /lty_msize (syn_msize_sized _ _ Hs0).
       iDestruct "Rest" as (b1 b2) "(B1 & B2 & %Hr & _)". destruct Hr as (H1 & H2 & _).
       iApply mem_bytes_app. iSplitL "B1"; [iExists b1; by iFrame|].
-      iApply mem_bytes_app. iFrame "Pt". iExists b2. rewrite shift_loc_assoc_nat. iFrame.
+      iApply mem_bytes_app. iFrame "Pt". iExists b2. rewrite shift_thin_ptr_assoc_nat. iFrame.
       iPureIntro. rewrite /lty_size. lia.
     - (* ShrLty *) iApply wp_value. iDestruct "M" as "[M _]". by iApply ("HΦ" with "R M").
     - (* OfRes *) iApply wp_value. iDestruct "M" as "[M _]". by iApply ("HΦ" with "R M").
@@ -1438,7 +1438,7 @@ Section drop_boxes.
       apply andb_true_iff in Hf as [Hs Hf]. cbn [lty_omem_gen]. iDestruct "M" as (->) "M".
       rewrite Hs.
       have Hs0 := lty_sized_sized _ Hs.
-      have Hlt : ∀ m' k' (l'': loc) e' (R': iProp Σ) Φ', Closed [] e' → m' ≤ k' + 1 →
+      have Hlt : ∀ m' k' (l'': thin_ptr) e' (R': iProp Σ) Φ', Closed [] e' → m' ≤ k' + 1 →
         (⊢ drop_ev E e' k' l'' R') → R' -∗ lty_omemb m' lt PMThin l'' -∗
         (R' -∗ mem_bytes l'' (syn_bsize 𝔄) -∗ Φ' #☠) -∗ WP drop_boxes lt e' @ E {{ Φ' }}.
       { intros m' k' l'' e' R' Φ' ?? Hev''. iIntros "R M HΦ".
@@ -1645,7 +1645,7 @@ Section oplace.
       rewrite /leaf_own /leaf_owned_s /leaf_owned /ofty_owned.
       iExists (). iSplit; [done|]. iSplitL; [|iNext; by rewrite /= /syn_vt_own /=].
       iApply (bytes_own_of_bytes with "Pt").
-      { rewrite /ty_align /= /uninit_align. destruct (_ && _); [done|apply loc_aligned_1]. }
+      { rewrite /ty_align /= /uninit_align. destruct (_ && _); [done|apply thin_ptr_aligned_1]. }
       exists (VTuple []). split; [done|].
       rewrite decode_value_tuple decide_True //. }
     rewrite ltype_own_bown. iDestruct "H" as (tπ) "H".

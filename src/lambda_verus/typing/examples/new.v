@@ -145,7 +145,7 @@ Section new_examples.
   *)
   Definition shorten : expr := (jump: "return" ["x"])%E.
 
-  Definition ret_ref : predl_trans' [at_locₛ Pₛ] (at_locₛ Pₛ) :=
+  Definition ret_ref : predl_trans' [at_thin_ptrₛ Pₛ] (at_thin_ptrₛ Pₛ) :=
     λ post '-[r], post r.
 
   Lemma shorten_type ϝ α β (k vx: val) :

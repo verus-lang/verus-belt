@@ -103,14 +103,14 @@ Section pctx_wty.
 
   (** The old contents of a place that is overwritten and owns its bytes ([lty_forget]): its
       interpretation in [Owned] mode, at an unblocked refinement. *)
-  Definition lty_wold_fg {𝔅} (lt: lty 𝔅) (dh gh: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+  Definition lty_wold_fg {𝔅} (lt: lty 𝔅) (dh gh: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ o iv m r, ⌜lty_forget lt ∧ lty_rok lt (lty_pat lt) r⌝ ∗
       ltype_own_ogcp o false false iv lt (Owned m) (lty_pat lt) r dh gh tid l.
 
   (** The old contents of a written place: the bytes and the ownership of the value of a leaf
       [OfTy ty], without laters; [lty_wold_fg] for any other place. *)
-  Definition lty_wold {𝔅} (lt: lty 𝔅) : ~~𝔅 → nat → nat → thread_id → loc → iProp Σ :=
-    match lt in lty 𝔅 return ~~𝔅 → nat → nat → thread_id → loc → iProp Σ with
+  Definition lty_wold {𝔅} (lt: lty 𝔅) : ~~𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ :=
+    match lt in lty 𝔅 return ~~𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ with
     | OfTy ty => λ y dh gh tid l, cbytes ty y l ∗ ty_gho_own ty y dh gh tid
     | lt => λ _ dh gh tid l, lty_wold_fg lt dh gh tid l
     end%I.
@@ -145,7 +145,7 @@ Section pctx_wty.
     llft_ctx -∗ lcnt_ctx -∗ proph_ctx -∗ uniq_ctx -∗ time_ctx -∗ elctx_interp E -∗
     (G &&{↑NllftG}&&> llctx_interp L) -∗ G -∗ gcells_ctx -∗
     £(1 + (1 + D * (D + 1)) + 1) -∗ lty_wold lt y dh gh tid l ={F}=∗
-      ⟨π, Φ y π⟩ ∗ G ∗ ∃ bs, l ↦b bs ∗ ⌜length bs = lty_size lt⌝ ∗ ⌜loc_aligned l (syn_align 𝔅)⌝.
+      ⟨π, Φ y π⟩ ∗ G ∗ ∃ bs, l ↦b bs ∗ ⌜length bs = lty_size lt⌝ ∗ ⌜thin_ptr_aligned l (syn_align 𝔅)⌝.
   Proof.
     iIntros (Rslv ? Hdh Hgh HF) "#LFT #LCNT #PROPH #UNIQ #TIME #E #L G #GC [[£r £s] £f] Old".
     destruct (lty_ofty_case lt) as [[ty ->]|Hn].
@@ -176,7 +176,7 @@ Section write_acc.
       records above the hole ([pctx_bset]). *)
   Definition vplace_wcloser {𝔅 𝔄 𝔅' 𝔄'} (K: pctx 𝔅 𝔄) (ty': type 𝔅') (K': pctx 𝔅' 𝔄')
       (f: ~~𝔄 → ~~𝔅' → ~~𝔄') (x₀: ~~𝔄) (ζm: blk_map) (D: nat) (tid: thread_id) (v: val)
-      (l: loc) (E: coPset) (G: iProp Σ) : iProp Σ :=
+      (l: thin_ptr) (E: coPset) (G: iProp Σ) : iProp Σ :=
     ∀ y' fb dh' gh' D', ⌜D ≤ D' ∧ dh' + pctx_dlev K ≤ D' ∧ gh' ≤ D'⌝ -∗ ⧖D' -∗
       bytes_frz ty' l y' fb -∗ ty_gho_own ty' y' dh' gh' tid ={E}=∗
       vplace_at (pctx_plug K' (OfTy ty')) (pctx_bset K' (f x₀ y') 0 fb, ζm) D' tid v ∗ G.
@@ -190,7 +190,7 @@ Section write_acc.
     £(3 * D + 5) -∗ ⧖D -∗ ⧗(lty_vnrc (pctx_plug K (OfTy ty))) -∗
     vroot_own (pctx_plug K (OfTy ty)) (pctx_vrfn K x₀ ζm (inl (PlaceIn (pctx_get K x₀)))) D
       tid v -∗
-    (∀ (l: loc) dh gh, ⌜dh + pctx_dlev K ≤ D ∧ gh ≤ D⌝ -∗
+    (∀ (l: thin_ptr) dh gh, ⌜dh + pctx_dlev K ≤ D ∧ gh ≤ D⌝ -∗
       (∃ B, ⌜pctx_in K x₀ ∧ pctx_bagree K x₀ B⌝ ∗ bytes_frz ty l (pctx_get K x₀) B) -∗
       ty_gho_own ty (pctx_get K x₀) dh gh tid -∗
       vplace_wcloser K ty K (pctx_set K) x₀ ζm D tid v l E G -∗ Φ #l) -∗
@@ -233,7 +233,7 @@ Section write_acc.
     £(3 * D + 5) -∗ ⧖D -∗ ⧗(lty_vnrc (pctx_plug K lt)) -∗
     vroot_own (pctx_plug K lt)
       (pctx_vrfn K x₀ ζm (lty_rfn lt (pctx_get K x₀) ζm (pctx_vpath K))) D tid v -∗
-    (∀ (l: loc) dh gh, ⌜dh + pctx_dlev K ≤ D ∧ gh ≤ D⌝ -∗
+    (∀ (l: thin_ptr) dh gh, ⌜dh + pctx_dlev K ≤ D ∧ gh ≤ D⌝ -∗
       lty_wold_fg lt dh gh tid l -∗
       vplace_wcloser K (lty_fold lt) K (pctx_set K) x₀ ζm D tid v l E G -∗ Φ #l) -∗
     WP pctx_vexpr K p @ E {{ Φ }}.
@@ -306,7 +306,7 @@ Section write_acc.
     £(3 * D + 5) -∗ ⧖D -∗ ⧗(lty_vnrc (pctx_plug K lt)) -∗
     vroot_own (pctx_plug K lt)
       (pctx_vrfn K x₀ ζm (lty_rfn lt (pctx_get K x₀) ζm (pctx_vpath K))) D tid v -∗
-    (∀ (l: loc) dh gh, ⌜dh + pctx_dlev K ≤ D ∧ gh ≤ D⌝ -∗
+    (∀ (l: thin_ptr) dh gh, ⌜dh + pctx_dlev K ≤ D ∧ gh ≤ D⌝ -∗
       lty_wold_fg lt dh gh tid l -∗
       vplace_wcloser K (lty_fold lt) K (pctx_set K) x₀ ζm D tid v l E G -∗ Φ #l) -∗
     WP pctx_vexpr K p @ E {{ Φ }}.
@@ -459,7 +459,7 @@ Section write_acc.
     vroot_own (pctx_plug (GPOwn b n K) lt)
       (pctx_vrfn (GPOwn b n K) x₀ ζm (lty_rfn lt (pctx_get (GPOwn b n K) x₀) ζm (pctx_vpath (GPOwn b n K))))
       D tid v -∗
-    (∀ (l: loc) dh gh, ⌜dh + pctx_dlev (GPOwn b n K) ≤ D ∧ gh ≤ D⌝ -∗
+    (∀ (l: thin_ptr) dh gh, ⌜dh + pctx_dlev (GPOwn b n K) ≤ D ∧ gh ≤ D⌝ -∗
       ltype_own (Owned (pctx_mode K 1)) lt
         (lty_rfn lt (pctx_get (GPOwn b n K) x₀) ζm (pctx_vpath (GPOwn b n K))) dh gh tid l -∗
       vplace_wcloser (GPOwn b n K) ty' (pctx_retype (GPOwn b n K) 𝔅') (pctx_reset (GPOwn b n K)) x₀ ζm D
@@ -526,7 +526,7 @@ Section write_acc.
     { intros π. rewrite Hlh Hlfb syn_vbsize_sized //. }
     iAssert (ltype_obown false false (pctx_hfat K true) (pctx_hinv K false) (OfTy ty') (pctx_mode K 1)
       (lty_pat (OfTy ty')) (inl (PlaceIn y')) (λ _, bt_leaf fb) (pctx_depth K (pred D')) D' tid
-      (pctx_loc K (lty_size (OfTy ty')) x₀ l)) with "[Pt Gho]" as "H".
+      (pctx_thin_ptr K (lty_size (OfTy ty')) x₀ l)) with "[Pt Gho]" as "H".
     { rewrite Hsz' ltype_obown_sized /=. iExists (λ _, fb). iSplit; [done|]. iExists y', fb.
       iSplit; [done|]. iSplit; [done|]. iFrame "Pt". by iApply Hgho. }
     iDestruct (vroot_bframe_depth_mono _ _ _ _ _ _ _ _ _ _ _ _ (pred D') D' with "Rest") as "Rest"; [lia|lia|].
@@ -583,7 +583,7 @@ Section write_acc.
     £(3 * D + 5) -∗ ⧖D -∗ ⧗(lty_vnrc (pctx_plug K lt)) -∗
     vroot_own (pctx_plug K lt)
       (pctx_vrfn K x₀ ζm (lty_rfn lt (pctx_get K x₀) ζm (pctx_vpath K))) D tid v -∗
-    (∀ (l: loc) dh gh, ⌜dh + pctx_dlev K ≤ D ∧ gh ≤ D⌝ -∗
+    (∀ (l: thin_ptr) dh gh, ⌜dh + pctx_dlev K ≤ D ∧ gh ≤ D⌝ -∗
       lty_wold lt (pctx_get K x₀) dh gh tid l -∗
       vplace_wcloser K ty' K' f x₀ ζm D tid v l E G -∗ Φ #l) -∗
     WP pctx_vexpr K p @ E {{ Φ }}.

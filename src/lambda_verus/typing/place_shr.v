@@ -43,8 +43,8 @@ Section place_shr.
   (** The sharing predicate of [&shr{α} ty] at depth [S d'], from the alignment of [l], the
       guard of the points-to and the sharing predicate of [ty] at [d' g'], with
       [d' ≤ d'' ≤ D] and [g' ≤ D]. *)
-  Lemma shr_bor_own_intro {𝔄} α (ty: type 𝔄) (l: loc) x d g D tid :
-    d ≤ D → g ≤ S D → ptr_valid_range l (ty_bsize ty) → loc_aligned l (ty_align ty) →
+  Lemma shr_bor_own_intro {𝔄} α (ty: type 𝔄) (l: thin_ptr) x d g D tid :
+    d ≤ D → g ≤ S D → ptr_valid_range l (ty_bsize ty) → thin_ptr_aligned l (ty_align ty) →
     bytes_shr α (S D + 1) ty l x -∗
     ty.(ty_shr) α x d g tid -∗ (&shr{α} ty).(ty_gho_own) (l, x) (S D) (S D) tid.
   Proof.
@@ -86,11 +86,11 @@ Section shr_ty_fields.
     have Hvo : ptr_valid_range (l +ₗ o) (ty_bsize ty).
     { eapply ptr_valid_range_shift; [done|]. rewrite !ty_bsize_eq. apply struct_off_bound. }
     have ? : Sized 𝔄 by apply (ptr_valid_range_Sized (l +ₗ o)); rewrite -(ty_bsize_eq ty).
-    rewrite tctx_val_val. iExists (S d). iFrame "⧖". iSplit; [iPureIntro; by eapply syn_val_at_loc_valid|].
+    rewrite tctx_val_val. iExists (S d). iFrame "⧖". iSplit; [iPureIntro; by eapply syn_val_at_thin_ptr_valid|].
     rewrite /= /by_succ ty_vvalid_sized shr_ty_own_sized. iSplit; [done|].
     iSplit.
     { rewrite vptr_ok_Sized. iPureIntro.
-      apply loc_aligned_struct_field; [|done]. by rewrite lookup_app_r // Nat.sub_diag. }
+      apply thin_ptr_aligned_struct_field; [|done]. by rewrite lookup_app_r // Nat.sub_diag. }
     iEval (rewrite fields_ty_shr_app) in "Shr".
     iDestruct "Shr" as "[_ [$ _]]".
     by iApply (bytes_grd_struct_field with "Pt").

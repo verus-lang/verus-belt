@@ -8,7 +8,7 @@ Set Default Proof Using "Type".
 A byte backend says who owns the fancy bytes of a byte region: the backend [[]] owns the
 points-to [l ↦b [b]] of a plain byte ([gfb]; a label is owned by nobody); the backend
 [γ :: bk] owns the reference [vc_ref γ l fb] of the counting instance [γ], with the
-allocation witness [loc_in_alloc l] ([bkb_in_alloc]: at every backend, a byte gives it),
+allocation witness [thin_ptr_in_alloc l] ([bkb_in_alloc]: at every backend, a byte gives it),
 ([guarding/lib/vcounting.v]) of any fancy byte, label or plain, whose counters store the fancy
 bytes at the backend [bk] ([bkb bk]). An unfolded union node is such an instance: it holds the counters
 of the bytes of the union, and its fields own the references
@@ -39,7 +39,7 @@ Definition bkend := list gname.
 Definition bkN : namespace := NllftG .@ "bkend".
 
 (** Fancy bytes, as a list of locations and bytes. *)
-Fixpoint fbs_kvs (l: loc) (fbs: list fbyte) : list (loc * fbyte) :=
+Fixpoint fbs_kvs (l: thin_ptr) (fbs: list fbyte) : list (thin_ptr * fbyte) :=
   match fbs with
   | [] => []
   | fb :: fbs => (l, fb) :: fbs_kvs (l +ₗ 1) fbs
@@ -51,23 +51,23 @@ Proof.
   revert l. induction fbs as [|fb fbs IH]=> l /=.
   - by intros ?%elem_of_nil.
   - intros [->|(i & -> & ?)%IH]%elem_of_cons.
-    + exists 0. split; [by rewrite shift_loc_0|lia].
-    + exists (S i). split; [by rewrite shift_loc_S|lia].
+    + exists 0. split; [by rewrite shift_thin_ptr_0|lia].
+    + exists (S i). split; [by rewrite shift_thin_ptr_S|lia].
 Qed.
 
 Lemma fbs_kvs_nodup l fbs : NoDup (fbs_kvs l fbs).*1.
 Proof.
   revert l. induction fbs as [|fb fbs IH]=> l /=; [constructor|].
   constructor; [|done]. intros (i & Heq & _)%fbs_kvs_keys.
-  rewrite -shift_loc_S -{1}(shift_loc_0 l) in Heq. apply shift_loc_inj in Heq. lia.
+  rewrite -shift_thin_ptr_S -{1}(shift_thin_ptr_0 l) in Heq. apply shift_thin_ptr_inj in Heq. lia.
 Qed.
 
 Section bytes_backend.
   Context `{!typeG Σ}.
-  Implicit Types (bk: bkend) (l: loc) (fbs: list fbyte).
+  Implicit Types (bk: bkend) (l: thin_ptr) (fbs: list fbyte).
 
   Definition bkb bk l (fb: fbyte) : iProp Σ :=
-    match bk with [] => gfb l fb | γ :: _ => vc_ref γ l fb ∗ loc_in_alloc l end.
+    match bk with [] => gfb l fb | γ :: _ => vc_ref γ l fb ∗ thin_ptr_in_alloc l end.
   Fixpoint bk_wf bk : iProp Σ :=
     match bk with
     | [] => True
@@ -81,7 +81,7 @@ Section bytes_backend.
 
   (** The frozen bytes at a backend. *)
   Definition bytes_frz_b {𝔄} bk (ty: type 𝔄) l (x: ~~𝔄) fbs : iProp Σ :=
-    ⌜loc_aligned l (ty_align ty)⌝ ∗
+    ⌜thin_ptr_aligned l (ty_align ty)⌝ ∗
     ∃ R fv, bkfbytes bk l fbs ∗ ⌜ty_fbytes R ty x fbs ∧ reg_wf R ∧ ty.(ty_fval) x = Some fv⌝ ∗
       gcells l (ty_mty ty) fv.
 
@@ -114,15 +114,15 @@ Section bytes_backend.
   Lemma bkfbytes_cons bk l fb fbs :
     bkfbytes bk l (fb :: fbs) ⊣⊢ bkfb bk l fb ∗ bkfbytes bk (l +ₗ 1) fbs.
   Proof.
-    rewrite /bkfbytes big_sepL_cons shift_loc_0. f_equiv.
-    apply big_sepL_proper=> i ? _. by rewrite shift_loc_S.
+    rewrite /bkfbytes big_sepL_cons shift_thin_ptr_0. f_equiv.
+    apply big_sepL_proper=> i ? _. by rewrite shift_thin_ptr_S.
   Qed.
 
   Lemma bkfbytes_app bk l fbs1 fbs2 :
     bkfbytes bk l (fbs1 ++ fbs2) ⊣⊢ bkfbytes bk l fbs1 ∗ bkfbytes bk (l +ₗ length fbs1) fbs2.
   Proof.
     rewrite /bkfbytes big_sepL_app. f_equiv. apply big_sepL_proper=> j fb _.
-    by rewrite shift_loc_assoc_nat.
+    by rewrite shift_thin_ptr_assoc_nat.
   Qed.
 
   Lemma bkbytes_app bk l bs1 bs2 :
@@ -137,11 +137,11 @@ Section bytes_backend.
     - rewrite bkfbytes_cons IH. cbn [fbs_kvs]. by rewrite big_sepL_cons.
   Qed.
 
-  Lemma bkb_in_alloc bk l fb : bkb bk l fb ⊢ bkb bk l fb ∗ loc_in_alloc l.
+  Lemma bkb_in_alloc bk l fb : bkb bk l fb ⊢ bkb bk l fb ∗ thin_ptr_in_alloc l.
   Proof. destruct bk; simpl; [apply gfb_in_alloc|]. iIntros "[R #W]". iFrame "R W". Qed.
 
   Lemma bkfbytes_in_alloc bk l fbs :
-    fbs ≠ [] → bkfbytes bk l fbs ⊢ bkfbytes bk l fbs ∗ loc_in_alloc l.
+    fbs ≠ [] → bkfbytes bk l fbs ⊢ bkfbytes bk l fbs ∗ thin_ptr_in_alloc l.
   Proof.
     destruct fbs as [|fb fbs]; [done|]. intros _. rewrite bkfbytes_cons.
     iIntros "[B $]". by iApply bkb_in_alloc.
@@ -152,7 +152,7 @@ Section bytes_backend.
   Proof. iIntros "[_ (%R & %fv & _ & ([%Hl _] & _) & _)]". by rewrite -(ty_bsize_eq ty). Qed.
 
   Lemma bytes_frz_b_aligned {𝔄} bk (ty: type 𝔄) l x fbs :
-    bytes_frz_b bk ty l x fbs -∗ ⌜loc_aligned l (ty_align ty)⌝.
+    bytes_frz_b bk ty l x fbs -∗ ⌜thin_ptr_aligned l (ty_align ty)⌝.
   Proof. by iIntros "[$ _]". Qed.
 
   (** ** Frozen bytes without their plain bytes
@@ -161,7 +161,7 @@ Section bytes_backend.
       bytes: the value facts and the move rights of the cells. The plain bytes are owned apart,
       at any backend ([bytes_frz_b_g]), or byte by byte at two backends ([bkfbytes_x]). *)
   Definition bytes_frz_g {𝔄} (ty: type 𝔄) l (x: ~~𝔄) fbs : iProp Σ :=
-    ⌜loc_aligned l (ty_align ty)⌝ ∗
+    ⌜thin_ptr_aligned l (ty_align ty)⌝ ∗
     ∃ R fv, ⌜ty_fbytes R ty x fbs ∧ reg_wf R ∧ ty.(ty_fval) x = Some fv⌝ ∗
       gcells l (ty_mty ty) fv.
 
@@ -192,7 +192,7 @@ Section bytes_backend.
   Proof. iIntros "[_ (%R & %fv & ([%Hl _] & _) & _)]". by rewrite -(ty_bsize_eq ty). Qed.
 
   Lemma bytes_frz_g_aligned {𝔄} (ty: type 𝔄) l x fbs :
-    bytes_frz_g ty l x fbs -∗ ⌜loc_aligned l (ty_align ty)⌝.
+    bytes_frz_g ty l x fbs -∗ ⌜thin_ptr_aligned l (ty_align ty)⌝.
   Proof. by iIntros "[$ _]". Qed.
 
   Lemma bytes_frz_g_fval {𝔄} (ty: type 𝔄) l x fbs :
@@ -211,7 +211,7 @@ Section bytes_backend.
     ty.(ty_val) x = Some v →
     bytes_frz_g ty l x fbs ⊣⊢
       ⌜fbs = inr <$> (fb_erase <$> fbs) ∧ ty_bytes ty x (fb_erase <$> fbs) ∧
-        loc_aligned l (ty_align ty)⌝.
+        thin_ptr_aligned l (ty_align ty)⌝.
   Proof.
     intros Hv. have Hfv := ty_fval_val' _ _ _ Hv. rewrite /bytes_frz_g. iSplit.
     - iIntros "[%Hal (%R & %fv & ((_ & %fv' & %Hfv' & %Hrep) & %HR & _) & _)]".
@@ -272,7 +272,7 @@ Section bytes_backend.
       bkfbytes_x bk (l +ₗ length fbs1) fbs2.
   Proof.
     rewrite /bkfbytes_x big_sepL_app. f_equiv. apply big_sepL_proper=> j fb _.
-    by rewrite shift_loc_assoc_nat.
+    by rewrite shift_thin_ptr_assoc_nat.
   Qed.
 
   Lemma bkfbytes_x_concat bk l (sz: nat) (fbss: list (list fbyte)) :
@@ -282,8 +282,8 @@ Section bytes_backend.
   Proof.
     revert l. induction fbss as [|fbs fbss IH]=> l Hf; [done|].
     apply Forall_cons in Hf as [Hl Hf]. rewrite (concat_cons fbs fbss) bkfbytes_x_app IH //.
-    rewrite big_sepL_cons Nat.mul_0_l shift_loc_0 Hl. f_equiv. apply big_sepL_proper=> j fb _.
-    by rewrite shift_loc_assoc_nat Nat.mul_succ_l (Nat.add_comm (j * sz)).
+    rewrite big_sepL_cons Nat.mul_0_l shift_thin_ptr_0 Hl. f_equiv. apply big_sepL_proper=> j fb _.
+    by rewrite shift_thin_ptr_assoc_nat Nat.mul_succ_l (Nat.add_comm (j * sz)).
   Qed.
 
   Local Lemma big_sepL_point {A} (l: list A) o (P: iProp Σ) :
@@ -307,10 +307,10 @@ Section bytes_backend.
     induction fb as [|c fb IH] in o |- *; intros Hl.
     - rewrite /bkfbytes_x /=. rewrite (big_sepL_proper _ (λ _ _, emp%I)); [by rewrite big_sepL_emp|].
       intros k _ _. by case_decide.
-    - simpl in Hl. rewrite /bkfbytes_x big_sepL_cons shift_loc_0.
+    - simpl in Hl. rewrite /bkfbytes_x big_sepL_cons shift_thin_ptr_0.
       have -> : ([∗ list] i ↦ c' ∈ fb, bkfbx bk ((l +ₗ o) +ₗ S i) c') ⊣⊢ bkfbytes_x bk (l +ₗ S o) fb.
       { rewrite /bkfbytes_x. apply big_sepL_proper=> i c' _.
-        rewrite !shift_loc_assoc_nat. by rewrite Nat.add_succ_r. }
+        rewrite !shift_thin_ptr_assoc_nat. by rewrite Nat.add_succ_r. }
       rewrite IH; [|lia]. rewrite -(big_sepL_point fbs o (bkfbx bk (l +ₗ o) c)); [|lia].
       rewrite -big_sepL_sep. apply big_sepL_proper=> k _ _.
       repeat case_decide; try lia; subst; rewrite ?Nat.sub_diag /= ?left_id ?right_id //.
@@ -367,7 +367,7 @@ Section bytes_backend.
   Proof.
     iMod (vc_alloc (bkb bk) E bkN ((λ i : nat, l +ₗ i) <$> seq 0 n)) as (γ) "(% & S & O)".
     { apply NoDup_fmap_2_strong; [|apply NoDup_seq]. intros i j _ _ Heq.
-      apply shift_loc_inj in Heq. lia. }
+      apply shift_thin_ptr_inj in Heq. lia. }
     iModIntro. iExists γ. iFrame "S". iSplit; [done|]. by rewrite big_sepL_fmap.
   Qed.
 
@@ -377,7 +377,7 @@ Section bytes_backend.
       exclusive byte: the empty counter), [Some n] for a byte stored in the instance, whose
       counter has [n] references out, with the allocation witness of the byte. *)
   Definition bkslot γ l (fb: fbyte) (on: option nat) : iProp Σ :=
-    match on with None => vc_empty γ l | Some n => bkcnt γ l fb n ∗ loc_in_alloc l end.
+    match on with None => vc_empty γ l | Some n => bkcnt γ l fb n ∗ thin_ptr_in_alloc l end.
   Definition bkslots γ l fbs (f: nat → option nat) : iProp Σ :=
     [∗ list] i ↦ fb ∈ fbs, bkslot γ (l +ₗ i) fb (f i).
 
@@ -404,7 +404,7 @@ Section bytes_backend.
     rewrite /bkslots !big_sepL_cons. f_equiv.
     - destruct (decide (fb = fb')) as [->|Hne]; [reflexivity|].
       rewrite /bkslot (Hd 0); [reflexivity|]. intros [= ?]. by apply Hne.
-    - setoid_rewrite shift_loc_S. rewrite /bkslots in IH.
+    - setoid_rewrite shift_thin_ptr_S. rewrite /bkslots in IH.
       apply (IH (l +ₗ 1) (λ i, f (S i))); [lia|]. intros i. apply (Hd (S i)).
   Qed.
 
@@ -429,7 +429,7 @@ Section bytes_backend.
     { intros i fb _. rewrite /in_range bool_decide_false; [|lia]. iSplit; by iIntros. }
     rewrite !big_sepL_emp left_id right_id /bkfbytes. apply big_sepL_proper=> i fb Hi.
     have Hi' := lookup_lt_Some _ _ _ Hi. rewrite Hn in Hi'.
-    rewrite /in_range bool_decide_true; [|lia]. by rewrite shift_loc_assoc_nat.
+    rewrite /in_range bool_decide_true; [|lia]. by rewrite shift_thin_ptr_assoc_nat.
   Qed.
 
   (** Issue (and retire) the references of a range whose bytes are stored. *)
@@ -528,7 +528,7 @@ Section bytes_backend.
     iIntros (Hle) "C B". iIntros (j fb' Hj). have ? := lookup_lt_Some _ _ _ Hj.
     destruct (lookup_lt_is_Some_2 fbs (o + j)) as [fb Hfb]; [lia|].
     rewrite /bkslots (big_sepL_lookup _ _ (o + j) fb) //.
-    rewrite /bkfbytes (big_sepL_lookup _ _ j fb') //= shift_loc_assoc_nat.
+    rewrite /bkfbytes (big_sepL_lookup _ _ j fb') //= shift_thin_ptr_assoc_nat.
     iDestruct "B" as "[B _]".
     destruct (f (o + j)%nat) as [k|]; simpl; [|iDestruct (vc_empty_ref with "C B") as "[]"].
     iDestruct "C" as "[C _]". iDestruct (vc_agree with "C B") as %->. iDestruct (vc_ref_pos with "C B") as %?.
@@ -554,7 +554,7 @@ Section bytes_backend.
       - iApply (guards_weaken_mask {[γ]}); [done|]. iApply guards_remove_later_rhs.
         iApply (vc_counter_guard with "S").
       - iDestruct (bkfbytes_guard E bk l (inr <$> [b]) HE with "BK") as "G".
-        rewrite gfbytes_bytes /bkfbytes big_sepL_singleton shift_loc_0. iApply "G". }
+        rewrite gfbytes_bytes /bkfbytes big_sepL_singleton shift_thin_ptr_0. iApply "G". }
     iMod (guards_open with "G C") as "[Pt' _]"; [done|].
     iDestruct (heap_mapsto_byte_excl with "Pt Pt'") as "[]".
   Qed.

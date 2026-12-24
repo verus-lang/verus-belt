@@ -222,7 +222,7 @@ body sites outside `proph_bor.v`.
   premise.
 - Size: about 400 lines. Risk: low.
 - Tests: the file builds; `make vos` shows the users. The only users are `uniq_cmra.v` and
-  `uniq_util.v:1487–1490` (the `at_locₛ` variable `ζ` of `alloc_uniq_body`, unconstrained).
+  `uniq_util.v:1487–1490` (the `at_thin_ptrₛ` variable `ζ` of `alloc_uniq_body`, unconstrained).
 
 ### Stage 2: the uniq camera (`typing/uniq_cmra.v`)
 - `uniq_intro` takes a constraint `C` (inhabited by the current value) and returns

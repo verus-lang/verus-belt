@@ -71,7 +71,7 @@ Section cell_borrow.
       [solve_ndisj|].
     iDestruct (lguards_weaken_later _ _ _ _ (S D + 1) with "Gs") as "GsD"; [lia|].
     iDestruct (gcell_share_frz with "GI GaD GbD GsD") as "#Gc"; [solve_ndisj|].
-    iEval (rewrite gcont_c_erase gcont_c_loc) in "Gc".
+    iEval (rewrite gcont_c_erase gcont_c_thin_ptr) in "Gc".
     iMod (fupd_mask_mono with "(Back H1 H2)") as "L"; [solve_ndisj|].
     wp_rec. iFrame "L". iExists -[(l, x)]. iSplitR "Obs"; last first.
     { iApply (proph_obs_impl with "Obs"). by intros π [_ ?]. }
@@ -98,7 +98,7 @@ Section cell_borrow.
         ∀ bor', uniq_bor_current bor' = x →
           uniq_bor_future bor' π = (uniq_bor_future bor π).2 →
           (uniq_bor_future bor π).1 = g →
-          uniq_bor_loc bor' = l →
+          uniq_bor_thin_ptr bor' = l →
           post -[bor'] mask π).
   Proof.
     iIntros (Alv tid post mask iκs [[l g] [[[[[[l' [g' x]] ξi] di] gi] ξidx] []]])

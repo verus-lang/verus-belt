@@ -20,7 +20,7 @@ Section slice_shr.
   Proof.
     iIntros (tid post mask iκs [[l xs] []]) "_ _ _ _ _ _ $ $ [p _] Obs".
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ #Own".
-    have Hw0 := Hw. rewrite -ty_val_eq in Hw. apply syn_val_at_loc_gen in Hw as (-> & Hl & Hn).
+    have Hw0 := Hw. rewrite -ty_val_eq in Hw. apply syn_val_at_thin_ptr_gen in Hw as (-> & Hl & Hn).
     simpl in Hn |- *.
     eapply (tac_wp_pure []); [apply pure_meta_len|done|tc_solve|].
     simpl. iApply wp_value.
@@ -45,7 +45,7 @@ Section slice_shr.
     iIntros (tid post mask iκs [[l xs] [i []]]) "_ _ _ #PROPH _ _ $ $ (p & q & _) #Obs".
     iMod (proph_obs_sat with "PROPH Obs") as %(π & x & Hx & _); [done|].
     rewrite /slice_elem. wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ #Own".
-    have Hw0 := Hw. rewrite -ty_val_eq in Hw. apply syn_val_at_loc_gen in Hw as (-> & Hl & Hn).
+    have Hw0 := Hw. rewrite -ty_val_eq in Hw. apply syn_val_at_thin_ptr_gen in Hw as (-> & Hl & Hn).
     simpl in Hn |- *.
     wp_bind (UnOp ThinPtrOp _).
     eapply (tac_wp_pure []); [apply pure_thin_wptr|done|tc_solve|].
@@ -75,11 +75,11 @@ Section slice_shr.
         { rewrite /o. trans ((Z.to_nat i + 1) * syn_bsize 𝔄)%nat; [rewrite Nat.mul_add_distr_r; lia|apply Nat.mul_le_mono_r; rewrite Nat.add_1_r; exact Hlt]. }
         move: Hs. rewrite /ptr_valid_range /=. intros [??] ?. split; lia. }
       rewrite Ho tctx_val_val. iExists (S d). iFrame "⧖". iSplit.
-      { iPureIntro. rewrite -ty_val_eq. apply (syn_val_at_loc_valid (l +ₗ o, x) (ty_bsize ty)).
+      { iPureIntro. rewrite -ty_val_eq. apply (syn_val_at_thin_ptr_valid (l +ₗ o, x) (ty_bsize ty)).
         move: Hvo. by rewrite ty_vvalid_sized. }
       rewrite /= /by_succ. iSplit; [done|]. iSplit.
       { iDestruct (vptr_ok_salign with "Vp") as %Hal. rewrite syn_align_slice in Hal.
-        rewrite vptr_ok_Sized. iPureIntro. apply loc_aligned_shift_nat; [done|].
+        rewrite vptr_ok_Sized. iPureIntro. apply thin_ptr_aligned_shift_nat; [done|].
         rewrite /o. apply Nat.divide_mul_r. rewrite /syn_bsize /syn_align.
         apply mty_align_divide, syn_mty_wf. }
       iSplit.
@@ -132,7 +132,7 @@ Section slice_own.
   Proof.
     iIntros (tid post mask iκs [[[l bs0] xs] []]) "_ _ _ _ _ _ $ $ [p _] Obs".
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ Own".
-    have Hw0 := Hw. rewrite -ty_val_eq in Hw. apply (syn_val_at_loc_gen (𝔄:=sliceₛ 𝔄) (l, xs)) in Hw as (-> & Hl & Hn).
+    have Hw0 := Hw. rewrite -ty_val_eq in Hw. apply (syn_val_at_thin_ptr_gen (𝔄:=sliceₛ 𝔄) (l, xs)) in Hw as (-> & Hl & Hn).
     simpl in Hn |- *.
     eapply (tac_wp_pure []); [apply pure_meta_len|done|tc_solve|].
     simpl. iApply wp_value.
@@ -157,7 +157,7 @@ Section slice_own_rules.
     iIntros (tid post mask iκs [[[l bs0] xs] []]) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [p _] Obs".
     iDestruct (invctx_interp_gcells with "I") as "[#GC I]".
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ Own".
-    have Hw0 := Hw. rewrite -ty_val_eq in Hw. apply (syn_val_at_loc_gen (𝔄:=sliceₛ 𝔄) (l, xs)) in Hw as (-> & Hl & Hn).
+    have Hw0 := Hw. rewrite -ty_val_eq in Hw. apply (syn_val_at_thin_ptr_gen (𝔄:=sliceₛ 𝔄) (l, xs)) in Hw as (-> & Hl & Hn).
     simpl in Hn |- *.
     destruct d as [|d]; [done|]. iEval (rewrite /=) in "Own".
     iDestruct "Own" as "(Bytes & [Free _] & Gho)".

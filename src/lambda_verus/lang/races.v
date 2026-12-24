@@ -9,7 +9,7 @@ Inductive access_kind : Type := ReadAcc | WriteAcc | FreeAcc.
    the results proven here are worthless. [GetDiscr] has no case: its head step
    ([GetDiscrS]) is pure, and the reads of the discriminator are the typed [Load]s of
    [discr_expr]. *)
-Inductive next_access_head : expr → state → access_kind * order → loc → Prop :=
+Inductive next_access_head : expr → state → access_kind * order → thin_ptr → Prop :=
 | Access_free n a l σ i :
     0 ≤ i < n →
     next_access_head (Free (MLit $ VInt n) (MLit $ VInt a) (MLit $ VPtr l))
@@ -72,11 +72,11 @@ Proof.
 Qed.
 
 Definition next_access_thread (e: expr) (σ : state)
-           (a : access_kind * order) (l : loc) : Prop :=
+           (a : access_kind * order) (l : thin_ptr) : Prop :=
   ∃ K e', next_access_head e' σ a l ∧ e = fill K e'.
 
 Definition next_accesses_threadpool (el: list expr) (σ : state)
-           (a1 a2 : access_kind * order) (l : loc): Prop :=
+           (a1 a2 : access_kind * order) (l : thin_ptr): Prop :=
   ∃ t1 e1 t2 e2 t3, el = t1 ++ e1 :: t2 ++ e2 :: t3 ∧
                     next_access_thread e1 σ a1 l ∧ next_access_thread e2 σ a2 l.
 
@@ -241,9 +241,9 @@ Proof.
     replace n with (Z.of_nat (Z.to_nat n)) in Hi by (apply Z2Nat.id; lia).
     revert l i Hi. induction (Z.to_nat n) as [|? IH]=>/=l i Hi. lia.
     destruct (decide (i = 0)).
-    - subst. by rewrite /shift_loc Z.add_0_r -surjective_pairing lookup_delete.
+    - subst. by rewrite /shift_thin_ptr Z.add_0_r -surjective_pairing lookup_delete.
     - replace i with (1+(i-1)) by lia.
-      rewrite lookup_delete_ne -shift_loc_assoc ?IH //. lia.
+      rewrite lookup_delete_ne -shift_thin_ptr_assoc ?IH //. lia.
       destruct l; intros [= ?]. lia. }
   assert (FREE' : σ'.(st_mem) !! l = None).
   { inversion Ha1; clear Ha1; inv_head_step. auto. }

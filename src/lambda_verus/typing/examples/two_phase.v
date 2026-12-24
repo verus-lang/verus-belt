@@ -548,7 +548,7 @@ Section two_phase.
          pointer *)
       tyapply type_let.
       { eapply (typed_instr_tr_eq _ _ _ _ _ _ _
-          (λ (post: predl (at_locₛ i32ₛ :: oplaceₛ (structₛ PL Pl) :: replicate 0 (intₛ usize)))
+          (λ (post: predl (at_thin_ptrₛ i32ₛ :: oplaceₛ (structₛ PL Pl) :: replicate 0 (intₛ usize)))
              (xl: plist (~~) (oplaceₛ (structₛ PL Pl) :: replicate 0 (intₛ usize))),
              let '(x -:: zs) := xl in λ mask π,
              post ((x.1.1.1 +ₗ struct_goff PL false Pl 0, phd x.1.2) -:: x -:: zs) mask π)).
@@ -651,7 +651,7 @@ Section two_phase.
          pointer *)
       tyapply type_let.
       { eapply (typed_instr_tr_eq _ _ _ _ _ _ _
-          (λ (post: predl (at_locₛ i32ₛ :: oplaceₛ (uniq_borₛ i32ₛ) :: replicate 0 (intₛ usize)))
+          (λ (post: predl (at_thin_ptrₛ i32ₛ :: oplaceₛ (uniq_borₛ i32ₛ) :: replicate 0 (intₛ usize)))
              (xl: plist (~~) (oplaceₛ (uniq_borₛ i32ₛ) :: replicate 0 (intₛ usize))),
              let '(x -:: zs) := xl in λ mask π,
              post ((pctx_vloc (PUniq κ (PHole (𝔅:=i32ₛ))) 4 (x.1.2: ~~ (uniq_borₛ i32ₛ)),

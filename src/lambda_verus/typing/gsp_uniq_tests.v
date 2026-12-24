@@ -80,7 +80,7 @@ Section gsp_lend_owned_tests.
       lifetime of the lend ends (here without a write through the new borrow, so the lend
       is settled by the lender), the claim object gives back the lender's element at
       [upd v'], where [v'] is the final value of the new borrow. *)
-  Lemma test_gsp_lend_owned γ pm (upd : ~~ℭ → ~~𝔄) k (s : ~~ (trackedₛ ℭ)) d g (l : loc) :
+  Lemma test_gsp_lend_owned γ pm (upd : ~~ℭ → ~~𝔄) k (s : ~~ (trackedₛ ℭ)) d g (l : thin_ptr) :
     llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ gsp_sto γ (gsp_tyg tyC tid) lazyE gspNL -∗
     ⟨π, vsp_lends vsp_unit pm k s upd π⟩ -∗ ⧖(S d `max` g) -∗ ⧗1 -∗ £ 8 -∗ gsp_own γ pm
     ={⊤ ∖ ↑advN}=∗ ∃ (v' : ~~ℭ) ζi, gsp_own γ (upd v') ∗

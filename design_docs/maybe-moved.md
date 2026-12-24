@@ -25,7 +25,7 @@ The user clarified that **true means initialized**, as for rustc's drop flags:
   the refinements of two elements except the predicate transformer.
 - **Stack variables** are owned places rooted at a location: `p ◁ₗown{n} lt` is
   `TCtx_sem p (vplace_own (OwnPtrLty n lt))` (vplace.v:130). Its refinement is
-  `oplaceₛ 𝔄 = ((loc * bytes) * 𝔄) * blk_map` (vplace.v:37-40). Its interpretation is
+  `oplaceₛ 𝔄 = ((thin_ptr * bytes) * 𝔄) * blk_map` (vplace.v:37-40). Its interpretation is
   `oplace_own` (vplace.v:51-58). In the examples a local is a value `vx ◁ₗown{n} OfTy ty`
   (examples/niche_moved.v:73-78).
 - **Booleans.** `bool_ty : type boolₛ` is `Copy` (bool.v:9-20), and its refinement is the
@@ -110,7 +110,7 @@ by a ghost rule like `type_newlft`.
   `ECond f` node.
 
 **(R3) Location-keyed global ghost map.** `MaybeMoved f t` with the path `f` (a location
-`#l`) and a global `ghost_map loc bool`.
+`#l`) and a global `ghost_map thin_ptr bool`.
 - Inserting a key needs `m !! l = None`. Nothing ties the key to the exclusive points-to of
   `l`: a stale key can outlive a leaked or abandoned flag.
 - Making this sound needs either lang-level `meta` tokens created at `Alloc` (the heap has

@@ -37,14 +37,14 @@ Section view_laws.
     simpl. f_equiv. apply (IH (λ n, f (S n)) (λ n, Φ (S n))).
   Qed.
 
-  Lemma slice_node_rfn {𝔄} (ty: type 𝔄) (C: prfn 𝔄 → nat → nat → thread_id → loc → iProp Σ)
+  Lemma slice_node_rfn {𝔄} (ty: type 𝔄) (C: prfn 𝔄 → nat → nat → thread_id → thin_ptr → iProp Σ)
       xs ζm q d g tid l :
     slice_node (λ _, C) (lty_rfn (SliceLty ty) xs ζm q) d g tid l ⊣⊢
     [∗ list] j ↦ x ∈ xs, C (inl (PlaceIn x)) d g tid (l +ₗ (j * syn_bsize 𝔄)%nat).
   Proof. by rewrite /= /slice_node /elems_node big_sepL_fmap. Qed.
 
   Lemma array_node_rfn {𝔄} n (lt: lty 𝔄)
-      (C: lpat → prfn 𝔄 → nat → nat → thread_id → loc → iProp Σ) xs ζm q d g tid l :
+      (C: lpat → prfn 𝔄 → nat → nat → thread_id → thin_ptr → iProp Σ) xs ζm q d g tid l :
     array_node n (λ j, C (pat_nth (lty_pat (ArrayLty n lt)) j)) (lty_rfn (ArrayLty n lt) xs ζm q)
       d g tid l ⊣⊢
     ⌜length xs = n⌝ ∗
@@ -60,7 +60,7 @@ Section view_laws.
   Qed.
 
   Lemma concat_node_rfn {𝔄} (lt1 lt2: lty (sliceₛ 𝔄)) px
-      (C1 C2: prfn (sliceₛ 𝔄) → nat → nat → thread_id → loc → iProp Σ) xs ζm q d g tid l :
+      (C1 C2: prfn (sliceₛ 𝔄) → nat → nat → thread_id → thin_ptr → iProp Σ) xs ζm q d g tid l :
     lty_sshape lt1 → lty_sshape lt2 →
     concat_node px (lty_rshape lt1) (lty_rshape lt2) C1 C2 (lty_rfn (ConcatLty lt1 lt2 px) xs ζm q) d g tid l ⊣⊢
     ⌜px_ok px ∧ px_len px (length xs) ≤ length xs⌝ ∗
@@ -87,14 +87,14 @@ Section view_laws.
   Qed.
 
   Lemma slice_bnode_rfn {𝔄} (ty: type 𝔄)
-      (C: prfn 𝔄 → proph btree → nat → nat → thread_id → loc → iProp Σ) xs ζm q bπ d g tid l :
+      (C: prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ) xs ζm q bπ d g tid l :
     slice_bnode (λ _, C) (lty_rfn (SliceLty ty) xs ζm q) bπ d g tid l ⊣⊢
     ∃ bπs, ⌜∀ π, bπ π = elems_tree bπs π⌝ ∗
       [∗ list] j ↦ x; bπ' ∈ xs; bπs, C (inl (PlaceIn x)) bπ' d g tid (l +ₗ (j * syn_bsize 𝔄)%nat).
   Proof. rewrite /= /slice_bnode /elems_bnode. by setoid_rewrite big_sepL2_fmap_l. Qed.
 
   Lemma array_bnode_rfn {𝔄} n (lt: lty 𝔄)
-      (C: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → loc → iProp Σ)
+      (C: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
       xs ζm q bπ d g tid l :
     array_bnode n (λ j, C (pat_nth (lty_pat (ArrayLty n lt)) j)) (lty_rfn (ArrayLty n lt) xs ζm q)
       bπ d g tid l ⊣⊢
@@ -112,7 +112,7 @@ Section view_laws.
   Qed.
 
   Lemma concat_bnode_rfn {𝔄} (lt1 lt2: lty (sliceₛ 𝔄)) px
-      (C1 C2: prfn (sliceₛ 𝔄) → proph btree → nat → nat → thread_id → loc → iProp Σ)
+      (C1 C2: prfn (sliceₛ 𝔄) → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
       xs ζm q bπ d g tid l :
     lty_sshape lt1 → lty_sshape lt2 →
     concat_bnode px (lty_rshape lt1) (lty_rshape lt2) C1 C2 (lty_rfn (ConcatLty lt1 lt2 px) xs ζm q) bπ d g tid l ⊣⊢
@@ -131,7 +131,7 @@ Section view_laws.
   Qed.
 
   Lemma view_asslice_rfn {𝔄} κ n `{!ArrayLen n} (ty: type 𝔄) (lt: lty (sliceₛ 𝔄))
-      (C: prfn (sliceₛ 𝔄) → nat → nat → thread_id → loc → iProp Σ) y ζm q d g tid l :
+      (C: prfn (sliceₛ 𝔄) → nat → nat → thread_id → thin_ptr → iProp Σ) y ζm q d g tid l :
     lty_sshape lt →
     view_asslice κ n C (lty_rfn (AsSliceLty n ty lt) y ζm q) d g tid l ⊣⊢
     C (lty_rfn lt (array_to_list y) ζm (fcode 0 ++ q)) d g tid l ∗
@@ -889,7 +889,7 @@ Section share_view.
 
   (** The guard of a pointer cell at a backend, from a borrow of the pointer cell of a node
       ([ptr_bcellb]). *)
-  Lemma ptr_bcell_view E κ bk (l: loc) (l': loc) pm tπ :
+  Lemma ptr_bcell_view E κ bk (l: thin_ptr) (l': thin_ptr) pm tπ :
     ↑Nllft ⊆ E →
     llft_ctx -∗ &{κ} (ptr_bcellb bk l l' pm tπ) ={E}=∗
       ∃ bs, @[κ] &&{↑NllftG; 1}&&> ptr_vcell_atb bk l l' pm bs.
@@ -1002,7 +1002,7 @@ Section share_view.
   Qed.
 
   (** Guards of elements at pairwise disjoint locations combine. *)
-  Lemma guards_big_sepL_mfp {A} G F n (Φ: nat → A → iProp Σ) (D: nat → A → loc → Prop)
+  Lemma guards_big_sepL_mfp {A} G F n (Φ: nat → A → iProp Σ) (D: nat → A → thin_ptr → Prop)
       (xs: list A) :
     (∀ i x, xs !! i = Some x → mfp (Φ i x) (D i x)) →
     (∀ i j x y k, i ≠ j → xs !! i = Some x → xs !! j = Some y → D i x k → D j y k → False) →
@@ -1076,7 +1076,7 @@ Section share_view.
     - eapply mfp_mono; [|apply (mfp_big_sepL _ (λ i _ k, k = l +ₗ (S s + i)%nat))].
       + iIntros "_ !%". intros k (i & b' & Hi & ->). by exists i.
       + intros i b' _. rewrite /padb. case_decide; [apply mfp_pers; apply _|apply mfp_mapsto1].
-    - intros k -> [i Heq]. apply shift_loc_inj in Heq. lia.
+    - intros k -> [i Heq]. apply shift_thin_ptr_inj in Heq. lia.
     - rewrite /padb. case_decide; [iApply guards_true|]. by iApply (bkmt_grd with "W G0").
   Qed.
 
@@ -1136,7 +1136,7 @@ Section share_view.
     iIntros (HF Hb1) "#W #G". destruct bk as [|γ bk']; [done|].
     rewrite /enum_rest_atb /enum_rest_at. iApply (bkbytes2_grd with "W G"); [done|].
     intros k H1 H2. apply (lrange_disj l 0 (length b1) (enum_off EL 𝔅l i + syn_bsize (𝔅l !!ₗ i))
-      (length b2) ltac:(lia) k); [by rewrite shift_loc_0|done].
+      (length b2) ltac:(lia) k); [by rewrite shift_thin_ptr_0|done].
   Qed.
 
   (** A guard of the rest of a union at a backend, from the slots of its storage. *)
@@ -1206,7 +1206,7 @@ Section unnest.
       state and the token of the owner of the compound place; the contents are at a byte
       tree whose bytes are those of the controller prophecy. *)
   Lemma cpd_gbody_pin {𝔄} κp γ γf (ty: type 𝔄) pm
-      (node: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → loc → iProp Σ)
+      (node: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
       p r tπ x₀ d g tid l :
     ⊢ □ (∀ wπ, ((ghost_var γ (1/2) (lstate_t p r tπ) ∗ cpd_tok γf) ∗
         cpd_gbody κp γf ty pm node tid l (uniq_cell x₀ d g γ) wπ) ↔
@@ -1346,7 +1346,7 @@ Section lty_share_view.
       if [nu] ([lty_vknown]). The view of an unfolded union gets the bytes of its fields
       from them ([share_view_bstmt]). *)
   Definition sv_bytes_at (κ: lft) (X: list nat) (nc: bool) (bπ: proph (list fbyte)) (n g: nat)
-      (l: loc) : iProp Σ :=
+      (l: thin_ptr) : iProp Σ :=
     ⌜(∀ π k, k < n → k ∉ X → bπ π !! k = bπ inhabitant !! k) ∧
       (nc → ∀ k fb, k < n → k ∉ X → bπ inhabitant !! k = Some fb → is_plain fb)⌝ ∗
     □ ∀ k fb, ⌜k < n⌝ -∗ ⌜k ∉ X⌝ -∗ ⌜bπ inhabitant !! k = Some fb⌝ -∗
@@ -1357,7 +1357,7 @@ Section lty_share_view.
   Proof. apply _. Qed.
 
   Definition sv_bytes (κ: lft) (Xe: list nat) (nu nc: bool) (bπ: proph (list fbyte)) (n g: nat)
-      (l: loc) : iProp Σ :=
+      (l: thin_ptr) : iProp Σ :=
     ∃ X, ⌜nu → ∀ k, k ∈ X → k < n → k ∈ Xe⌝ ∗ sv_bytes_at κ X nc bπ n g l.
 
   Global Instance sv_bytes_persistent κ Xe nu nc bπ n g l :
@@ -1460,7 +1460,7 @@ Section lty_share_view.
     - iIntros "!>" (k fb Hk Hx). destruct (decide (o ≤ k < o + m)%nat) as [Hr|Hr].
       + rewrite Hin //. iIntros (Hfb).
         iDestruct ("Gf" $! (k - o)%nat fb with "[%] [%] [//]") as "G"; [lia|by apply HX|].
-        rewrite shift_loc_assoc_nat (_: (o + (k - o))%nat = k); [|lia].
+        rewrite shift_thin_ptr_assoc_nat (_: (o + (k - o))%nat = k); [|lia].
         iApply (guards_transitive_right with "If G").
       + rewrite Hout //. iIntros (Hfb). iApply (guards_transitive_right with "Ia").
         iApply ("Ga" with "[//] [%] [//]"). by apply HXa.
@@ -1469,7 +1469,7 @@ Section lty_share_view.
   (** The bytes of a place [lt] at the value [x] and the byte tree [bπ] in its view (plain where
       they are known if the values of the place embed no cells, [syn_nocellv]), and the length
       of its byte state (for a sized or known place). *)
-  Definition lty_sv {𝔅} (κ: lft) (g: nat) (lt: lty 𝔅) (x: ~~𝔅) (bπ: proph btree) (l: loc)
+  Definition lty_sv {𝔅} (κ: lft) (g: nat) (lt: lty 𝔅) (x: ~~𝔅) (bπ: proph btree) (l: thin_ptr)
       : iProp Σ :=
     sv_bytes (κ ⊓ lty_blft lt) (lty_excl lt) (lty_vknown lt) (syn_nocellv 𝔅)
       (λ π, bt_bytes (bπ π)) (lty_vsize lt x) g l ∗
@@ -1894,8 +1894,8 @@ Section lty_share_view2.
   (** The bytes of the fields [lts] of a struct at the offsets [offs] ([sv_bytes] and the
       length of the byte state of each field). *)
   Fixpoint fields_sv {𝔄l} (κ: lft) (g: nat) (offs: list nat) (lts: hlist lty 𝔄l) {struct lts} :
-      plist (~~) 𝔄l → list (proph btree) → loc → iProp Σ :=
-    match lts in hlist _ 𝔄l return plist (~~) 𝔄l → list (proph btree) → loc → iProp Σ with
+      plist (~~) 𝔄l → list (proph btree) → thin_ptr → iProp Σ :=
+    match lts in hlist _ 𝔄l return plist (~~) 𝔄l → list (proph btree) → thin_ptr → iProp Σ with
     | +[] => λ _ bπs _, ⌜bπs = []⌝
     | lt +:: lts' => λ xs bπs l,
         match offs, bπs with
@@ -2026,7 +2026,7 @@ Section lty_share_view2.
   Qed.
 
   (** The fields at the offsets [offs] are at valid locations. *)
-  Fixpoint fields_valid {𝔄l} (offs: list nat) (lts: hlist lty 𝔄l) (l: loc) {struct lts} : Prop :=
+  Fixpoint fields_valid {𝔄l} (offs: list nat) (lts: hlist lty 𝔄l) (l: thin_ptr) {struct lts} : Prop :=
     match lts with
     | +[] => True
     | lt +:: lts' =>
@@ -2053,8 +2053,8 @@ Section lty_share_view2.
   (** The fields at the offsets [offs] are at valid locations for their sizes at their values
       ([lty_vsize]: the tail of a struct with an unsized tail at its length). *)
   Fixpoint fields_vvalid {𝔄l} (offs: list nat) (lts: hlist lty 𝔄l) {struct lts} :
-      plist (~~) 𝔄l → loc → Prop :=
-    match lts in hlist _ 𝔄l return plist (~~) 𝔄l → loc → Prop with
+      plist (~~) 𝔄l → thin_ptr → Prop :=
+    match lts in hlist _ 𝔄l return plist (~~) 𝔄l → thin_ptr → Prop with
     | +[] => λ _ _, True
     | lt +:: lts' => λ xs l,
         match offs with
@@ -2610,7 +2610,7 @@ Section lty_share_view2.
       rewrite /FB (Hsl j k _ Hj Hr) in Hfb.
       iDestruct ("Gj" $! (k - union_off UL 𝔄l j)%nat fb with "[%] [//] [//]") as "Gk";
         [rewrite Hm; lia|].
-      rewrite shift_loc_assoc_nat (_: (union_off UL 𝔄l j + (k - union_off UL 𝔄l j) = k)%nat); [|lia].
+      rewrite shift_thin_ptr_assoc_nat (_: (union_off UL 𝔄l j + (k - union_off UL 𝔄l j) = k)%nat); [|lia].
       iApply (guards_transitive_right with "[] Gk"). by iApply ults_blft_incl. }
     (* The bytes that no valid field covers: the bytes of the slots. *)
     have Hfree_eq : ∀ k π, ufree UL 𝔄l vm k → bt_bytes (bπ π) !! k = FB !! k.
@@ -2631,7 +2631,7 @@ Section lty_share_view2.
         apply (Hk j'); [|lia]. apply Hvm, Hsome. by rewrite Hj'. }
       destruct (Htp inhabitant) as (_ & _ & Hfk).
       have Hfb' : fbs !! k = Some fb by rewrite -(Hfk k Hk).
-      rewrite /list_slice (drop_S _ _ _ Hfb') /= take_0 /gfbytes big_sepL_singleton ?Nat.add_0_r ?shift_loc_0.
+      rewrite /list_slice (drop_S _ _ _ Hfb') /= take_0 /gfbytes big_sepL_singleton ?Nat.add_0_r ?shift_thin_ptr_0.
       iApply (lguards_weaken_later _ _ _ 1); [lia|].
       iApply (guards_transitive_right with "[] G1"). iApply llftl_intersect_incl_l. }
     iAssert (□ ∀ (k: nat) fb, ⌜k ∉ X⌝ -∗ ⌜FB !! k = Some fb⌝ -∗
@@ -2690,7 +2690,7 @@ Section lty_share_view2.
         iApply llftl_incl_trans; [by iApply ults_blft_incl|iApply llftl_intersect_incl_r]. }
       rewrite /ubytes_out. iApply (guards_big_sepL_mfp _ _ _ _ (λ k _ k', k' = l +ₗ k)).
       { intros k fb _. case_decide; [apply mfp_pers; apply _|apply mfp_gfb]. }
-      { intros i j ?? k' Hij _ _ -> Heq. apply shift_loc_inj in Heq. lia. }
+      { intros i j ?? k' Hij _ _ -> Heq. apply shift_thin_ptr_inj in Heq. lia. }
       iApply big_sepL_intro. iIntros "!>" (k fb Hfb). case_decide as Hk; [iApply guards_true|].
       by iApply "GB".
     - iExists X. iSplit; [iPureIntro; intros Hv k Hk _; by apply HXe|]. iSplit.
@@ -2777,7 +2777,7 @@ Section lty_share_view3.
     by rewrite (uniq_pers_component_retarget _ x0 x0 _ d1 g' d1 g1).
   Qed.
   Lemma uniq_bnode_sep_pure {𝔅} bk m κ' (ty: type 𝔅) (T: iProp Σ)
-      (C: positive → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ) (P: prfn 𝔅 → Prop)
+      (C: positive → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ) (P: prfn 𝔅 → Prop)
       (Q: proph btree → Prop) l' r' ξi bπ d g tid l :
     uniq_bnodeb bk m κ' ty T (λ ξi r' tπ' d' g' tid l', (C ξi r' d' g' tid l' ∗ ⌜P r'⌝) ∗ ⌜Q tπ'⌝)%I
       (inr (l', r', ξi)) bπ d g tid l ⊣⊢
@@ -3124,7 +3124,7 @@ Section lty_share_view4.
         iApply (guards_transitive_right with "I1"). iApply ("G1" with "[//] [%] [//]"). by apply HX1.
       + rewrite lookup_app_r ?Hl1; [|lia]. iIntros (Hfb).
         iDestruct ("G2" $! (k - n1)%nat fb with "[%] [%] [//]") as "G"; [lia|apply HX2; [lia|done]|].
-        rewrite shift_loc_assoc_nat (_: (n1 + (k - n1))%nat = k); [|lia].
+        rewrite shift_thin_ptr_assoc_nat (_: (n1 + (k - n1))%nat = k); [|lia].
         iApply (guards_transitive_right with "I2 G").
   Qed.
 
@@ -3192,8 +3192,8 @@ Section lty_share_view4.
       iDestruct ("IH" $! (l +ₗ sz) with "[%] [Ss]") as "Sr".
       { intros j bπ' Hj. by apply (Hlen (S j)). }
       { iApply (big_sepL_impl with "Ss"). iIntros "!>" (j bπ' _) "S".
-        rewrite shift_loc_assoc_nat (_: (sz + j * sz = S j * sz)%nat); [done|lia]. }
-      rewrite Nat.mul_0_l shift_loc_0_nat.
+        rewrite shift_thin_ptr_assoc_nat (_: (sz + j * sz = S j * sz)%nat); [done|lia]. }
+      rewrite Nat.mul_0_l shift_thin_ptr_0_nat.
       iDestruct (sv_bytes_app _ κe κ with "I [] S0 Sr") as "S"; [by apply (Hlen 0)|iApply lft_incl_refl|].
       iApply (sv_bytes_nc_mono _ _ _ (nc && nc)); [by intros ?; apply andb_True|].
       iApply (sv_bytes_proph with "[S]"); [|iApply (sv_bytes_excl_mono with "S")].

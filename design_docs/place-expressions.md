@@ -158,7 +158,7 @@ split. It is the program of `type_borrow_place_instr`, `type_share_place_instr`,
 
 ### 1.7 Related non-program functions (unchanged by this design)
 
-- `pctx_loc` (lpath.v:913): the location of the hole.
+- `pctx_thin_ptr` (lpath.v:913): the location of the hole.
 - `pctx_rpmeta` (`:1191`): the metadata of the refinement along tails.
 - `pctx_fat` (`:2175`): the hole is on a tail path.
 - `pctx_hfat` (`:2201`).
@@ -513,7 +513,7 @@ They no longer have anything to do with the program, which is total and correct 
 (** The weakest precondition of evaluating the place [p] to a location and a metadata,
     in terms of the WPs of its root and of its loads. [m]: the metadata of [p] is needed
     (it is for [pe_ptr], not for [pe_addr]). *)
-Fixpoint pe_wp (m: bool) (E: coPset) (p: place_expr) (Φ: loc → ptr_meta → iProp Σ) : iProp Σ :=
+Fixpoint pe_wp (m: bool) (E: coPset) (p: place_expr) (Φ: thin_ptr → ptr_meta → iProp Σ) : iProp Σ :=
   match p with
   | PELocal e => WP e @ E {{ v, ∃ l, ⌜v = #l⌝ ∗ Φ l PMThin }}
   | PEDeref k q =>
@@ -570,7 +570,7 @@ the owned case:
 Lemma pctx_gown_pe_wp {fv 𝔅 𝔄} E (K: pctx 𝔅 𝔄) n pm m x ζm q d g tid l r b Φ :
   pe_wp (b && pctx_fat K true) E r (λ l0 pm0, ⌜l0 = l⌝ ∗ …) -∗
   pctx_gown fv K n pm m x ζm q d g tid l -∗
-  (pctx_gown fv K n pm m x ζm q d g tid l -∗ Φ (pctx_loc K n x l) (pctx_hmeta K x pm0)) -∗
+  (pctx_gown fv K n pm m x ζm q d g tid l -∗ Φ (pctx_thin_ptr K n x l) (pctx_hmeta K x pm0)) -∗
   pe_wp b E (pctx_place K r) Φ.
 ```
 

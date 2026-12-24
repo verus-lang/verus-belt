@@ -23,7 +23,7 @@ Section tests.
   Context `{!lrustGS Σ}.
 
   Lemma wp_store_load E l m bs v :
-    ↑naN ⊆ E → loc_aligned l (mty_align m) → mty_wf m → val_wf m v → length bs = mty_size m →
+    ↑naN ⊆ E → thin_ptr_aligned l (mty_align m) → mty_wf m → val_wf m v → length bs = mty_size m →
     (∀ σ, check_value σ m v) →
     {{{ ▷ l ↦b bs }}}
       Store Na1Ord m (#l) (MLit v) ;; Load Na1Ord m (#l) @ E
@@ -37,7 +37,7 @@ Section tests.
   Qed.
 
   Lemma test_int E l bs :
-    ↑naN ⊆ E → loc_aligned l 4 → length bs = 4%nat →
+    ↑naN ⊆ E → thin_ptr_aligned l 4 → length bs = 4%nat →
     {{{ ▷ l ↦b bs }}}
       Store Na1Ord (MInt i32) (#l) (MLit (VInt (-5))) ;; Load Na1Ord (MInt i32) (#l) @ E
     {{{ RET MLitV (VInt (-5)); l ↦b encode_value (MInt i32) (VInt (-5)) }}}.
@@ -47,14 +47,14 @@ Section tests.
   Qed.
 
   Lemma test_ptr E l bs l' :
-    ↑naN ⊆ E → loc_aligned l PTR_ALIGN → length bs = PTR_SIZE → ptr_valid l' →
+    ↑naN ⊆ E → thin_ptr_aligned l PTR_ALIGN → length bs = PTR_SIZE → ptr_valid l' →
     {{{ ▷ l ↦b bs }}}
       Store Na1Ord (MPtr (PTRaw MKThin)) (#l) (MLit (VPtr l')) ;; Load Na1Ord (MPtr (PTRaw MKThin)) (#l) @ E
     {{{ RET MLitV (VPtr l'); l ↦b encode_value (MPtr (PTRaw MKThin)) (VPtr l') }}}.
   Proof. intros. apply wp_store_load; [done|done|constructor|by constructor|done|solve_check_value_triv]. Qed.
 
   Lemma test_tuple E l bs l' :
-    ↑naN ⊆ E → loc_aligned l (mty_align pair_mty) → length bs = mty_size pair_mty → ptr_valid l' →
+    ↑naN ⊆ E → thin_ptr_aligned l (mty_align pair_mty) → length bs = mty_size pair_mty → ptr_valid l' →
     {{{ ▷ l ↦b bs }}}
       Store Na1Ord pair_mty (#l) (MLit (VTuple [VInt 7; VPtr l'])) ;;
       Load Na1Ord pair_mty (#l) @ E
@@ -66,7 +66,7 @@ Section tests.
   Qed.
 
   Lemma test_enum E l bs :
-    ↑naN ⊆ E → loc_aligned l 4 → length bs = 8%nat →
+    ↑naN ⊆ E → thin_ptr_aligned l 4 → length bs = 8%nat →
     {{{ ▷ l ↦b bs }}}
       Store Na1Ord opt_mty (#l) (MLit (VVariant 1 (VInt 42))) ;;
       Load Na1Ord opt_mty (#l) @ E
@@ -79,7 +79,7 @@ Section tests.
 
   (** Store a variant, and read its discriminant ([GetDiscr] reads only the tag byte). *)
   Lemma test_get_discr E l bs :
-    ↑naN ⊆ E → loc_aligned l 4 → length bs = 8%nat →
+    ↑naN ⊆ E → thin_ptr_aligned l 4 → length bs = 8%nat →
     {{{ ▷ l ↦b bs }}}
       Store Na1Ord opt_mty (#l) (MLit (VVariant 1 (VInt 42))) ;;
       GetDiscr opt_mty (#l) @ E
@@ -94,13 +94,13 @@ Section tests.
     { intros Heq. apply (f_equal length) in Heq. vm_compute in Heq. lia. }
     iApply (wp_get_discr _ _ _ _ _ _ [(0%nat, encode_value opt_mty (VVariant 1 (VInt 42)))]
       with "Hw [Hl]"); [apply opt_mty_wf|done|by vm_compute| |].
-    - by rewrite /chunks_own /= shift_loc_0 right_id.
-    - iIntros "Hl". iApply "HΦ". by rewrite /chunks_own /= shift_loc_0 right_id.
+    - by rewrite /chunks_own /= shift_thin_ptr_0 right_id.
+    - iIntros "Hl". iApply "HΦ". by rewrite /chunks_own /= shift_thin_ptr_0 right_id.
   Qed.
 
   (** Store a tuple at [l1], copy its bytes to [l2], and load it from [l2]. *)
   Lemma test_memcopy E l1 l2 bs1 bs2 l' :
-    ↑naN ⊆ E → loc_aligned l1 (mty_align pair_mty) → loc_aligned l2 (mty_align pair_mty) →
+    ↑naN ⊆ E → thin_ptr_aligned l1 (mty_align pair_mty) → thin_ptr_aligned l2 (mty_align pair_mty) →
     length bs1 = mty_size pair_mty → length bs2 = mty_size pair_mty → ptr_valid l' →
     {{{ ▷ l1 ↦b bs1 ∗ ▷ l2 ↦b bs2 }}}
       Store Na1Ord pair_mty (#l1) (MLit (VTuple [VInt 7; VPtr l'])) ;;
@@ -284,7 +284,7 @@ Section niche_tests.
     {{{ RET MLitV (VInt 1); l ↦b encode_value optb_mty (VVariant 1 (VBool true)) }}}.
   Proof.
     iIntros (? Hlen Φ) "Hl HΦ".
-    have Hal : loc_aligned l 1 by apply Z.divide_1_l.
+    have Hal : thin_ptr_aligned l 1 by apply Z.divide_1_l.
     have Hwf : val_wf optb_mty (VVariant 1 (VBool true)).
     { econstructor; [lia|done|]. constructor. }
     wp_bind (Store _ _ _ _). iApply (wp_store_na with "Hl"); [done..|].
@@ -293,14 +293,14 @@ Section niche_tests.
     { intros Heq. apply (f_equal length) in Heq. vm_compute in Heq. lia. }
     iApply (wp_get_discr _ _ _ _ _ _ [(0%nat, encode_value optb_mty (VVariant 1 (VBool true)))]
       with "Hw [Hl]"); [apply optb_wf|done|by vm_compute| |].
-    - by rewrite /chunks_own /= shift_loc_0 right_id.
-    - iIntros "Hl". iApply "HΦ". by rewrite /chunks_own /= shift_loc_0 right_id.
+    - by rewrite /chunks_own /= shift_thin_ptr_0 right_id.
+    - iIntros "Hl". iApply "HΦ". by rewrite /chunks_own /= shift_thin_ptr_0 right_id.
   Qed.
 
   (** Store [Some l'] at [Option<&T>], and read its discriminant: [GetDiscr] reads the
       address of the pointer at [usize], which is not null. *)
   Lemma test_get_discr_null E l bs l' :
-    ↑naN ⊆ E → loc_aligned l PTR_ALIGN → length bs = PTR_SIZE → ptr_valid l' →
+    ↑naN ⊆ E → thin_ptr_aligned l PTR_ALIGN → length bs = PTR_SIZE → ptr_valid l' →
     {{{ ▷ l ↦b bs }}}
       Store Na1Ord optp_mty (#l) (MLit (VVariant 1 (VPtr l'))) ;;
       GetDiscr optp_mty (#l) @ E
@@ -324,8 +324,8 @@ Section niche_tests.
     - rewrite -Hd. apply discr_eval_agree. intros off it Hr. simpl in Hr.
       apply elem_of_list_singleton in Hr as [= -> ->]. rewrite /= decide_True; [|simpl; lia].
       done.
-    - by rewrite /chunks_own /= shift_loc_0 right_id.
-    - iIntros "Hl". iApply "HΦ". by rewrite /chunks_own /= shift_loc_0 right_id.
+    - by rewrite /chunks_own /= shift_thin_ptr_0 right_id.
+    - iIntros "Hl". iApply "HΦ". by rewrite /chunks_own /= shift_thin_ptr_0 right_id.
   Qed.
 End niche_tests.
 
@@ -477,18 +477,18 @@ Section ptr_cmp_tests.
 End ptr_cmp_tests.
 
 (** Pointers without provenance ([addr_ptr], MiniRust's [PointerWithoutProvenance]). *)
-Section no_prov_tests.
+Section no_provenance_tests.
   Context `{!lrustGS Σ}.
 
   (** A zero-sized access through a pointer without provenance succeeds: no byte is read or
       written (MiniRust's [check_ptr] for size 0). *)
-  Lemma test_zst_no_prov E :
+  Lemma test_zst_no_provenance E :
     ↑naN ⊆ E →
     ⊢ WP Store Na1Ord (MTuple [] 0 1) (#(addr_ptr 8)) (MLit (VTuple [])) ;;
         Load Na1Ord (MTuple [] 0 1) (#(addr_ptr 8)) @ E
       {{ v, ⌜v = MLitV (VTuple [])⌝ }}.
   Proof.
-    iIntros (?). iApply (wp_store_load _ _ _ [] with "[]"); [done|apply loc_aligned_1| | |done|solve_check_value_triv|..].
+    iIntros (?). iApply (wp_store_load _ _ _ [] with "[]"); [done|apply thin_ptr_aligned_1| | |done|solve_check_value_triv|..].
     - apply mty_wfb_correct. by vm_compute.
     - apply VTuple_wf. constructor.
     - by rewrite heap_mapsto_bytes_nil.
@@ -519,19 +519,19 @@ Section no_prov_tests.
     iStartProof. eapply (tac_wp_pure []); [apply pure_un_op; [rewrite /= decide_True; [by rewrite /decode_pval /= Hd|split; [done|exact Hw]]|done]|done|tc_solve|].
     simpl. iApply wp_value. done.
   Qed.
-End no_prov_tests.
+End no_provenance_tests.
 
 (** Provenance fragments carry their position (MiniRust's [ProvenanceFrag]): bytes of a
     pointer whose fragments are not at their positions (e.g. two bytes of a pointer
     swapped) decode to a pointer without provenance. *)
-Lemma test_ptr_prov_position z b i bs : i ≠ 0%nat → ptr_prov (Init z (Some (b, i)) :: bs) = None.
-Proof. intros Hi. rewrite /ptr_prov. case_decide as H; [|done]. simpl in H. by injection H. Qed.
+Lemma test_ptr_provenance_position z b i bs : i ≠ 0%nat → ptr_provenance (Init z (Some (b, i)) :: bs) = None.
+Proof. intros Hi. rewrite /ptr_provenance. case_decide as H; [|done]. simpl in H. by injection H. Qed.
 
-Lemma test_encode_ptr_position l i : (i < PTR_SIZE)%nat → l.1 ≠ no_prov →
-  byte_prov <$> encode_ptr l !! i = Some (Some (l.1, i)).
+Lemma test_encode_ptr_position l i : (i < PTR_SIZE)%nat → l.1 ≠ no_provenance →
+  byte_provenance <$> encode_ptr l !! i = Some (Some (l.1, i)).
 Proof.
-  intros Hi Hl. rewrite -list_lookup_fmap byte_prov_encode_ptr list_lookup_fmap lookup_seq_lt //=.
-  by rewrite /ptr_frag /prov_of decide_False.
+  intros Hi Hl. rewrite -list_lookup_fmap byte_provenance_encode_ptr list_lookup_fmap lookup_seq_lt //=.
+  by rewrite /ptr_frag /provenance_of decide_False.
 Qed.
 
 (** Function pointers ([design_docs/function-pointers.md]): the function heap. *)
@@ -557,14 +557,14 @@ Section fn_ptr_tests.
     rewrite /id_closure /=. wp_bind (FnAlloc _). iApply wp_fn_alloc; [done|].
     iIntros "!>" (l1) "[_ #Hf1]". wp_let. wp_bind (FnAlloc _).
     iApply (wp_fn_alloc_ne with "Hf1"). iIntros "!>" (l2) "[[_ %Hne] #Hf2]". wp_let.
-    iApply (wp_fn_eq_loc with "Hf1 Hf2"). iIntros "!>". iPureIntro.
+    iApply (wp_fn_eq_thin_ptr with "Hf1 Hf2"). iIntros "!>". iPureIntro.
     rewrite bool_decide_false //. intros ->. done.
     Unshelve. all: apply _.
   Qed.
 End fn_ptr_tests.
 
 (** [FnLoad] needs the exact pointer of a function allocation (MiniRust's [fn_from_ptr]). *)
-Lemma test_fn_load_no_prov σ a e' σ' efs :
+Lemma test_fn_load_no_provenance σ a e' σ' efs :
   fns_ok σ → ¬ head_step (FnLoad (MLit (VPtr (addr_ptr a)))) σ [] e' σ' efs.
 Proof.
   intros Hok. inversion 1. subst.
@@ -664,7 +664,7 @@ Section vt_tests.
 End vt_tests.
 
 (** A vtable lookup needs the exact pointer of a vtable (MiniRust's [vtable_from_ptr]). *)
-Lemma test_vt_op_no_prov σ a e' σ' efs :
+Lemma test_vt_op_no_provenance σ a e' σ' efs :
   fns_ok σ → ¬ head_step (UnOp (SizeOfOp LSDyn) (MLit (VPtr (addr_ptr a)))) σ [] e' σ' efs.
 Proof.
   intros Hok. inversion 1; subst; [done|].

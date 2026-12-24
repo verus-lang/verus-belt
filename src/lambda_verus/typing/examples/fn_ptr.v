@@ -72,14 +72,14 @@ Section fn_ptr_examples.
       letcallptr: "r" := "f" ["x"] in
       return: ["r"].
 
-  Definition apply_spec : fn_spec [at_locₛ (exec_funₛ fzₛ); i32ₛ] i32ₛ () :=
+  Definition apply_spec : fn_spec [at_thin_ptrₛ (exec_funₛ fzₛ); i32ₛ] i32ₛ () :=
     λ _ post _ '-[p; z], λ mask π, post (p.2.2 z) mask π.
 
   Lemma apply_type :
     typed_val apply_f ((fn(∅; fn_ptr_ty fz, i32t) → i32t) apply_spec) (apply_f, ()).
   Proof.
     unfold apply_f. unlock.
-    opose proof (@type_fn _ _ _ [at_locₛ (exec_funₛ fzₛ); i32ₛ] i32ₛ () false ()
+    opose proof (@type_fn _ _ _ [at_thin_ptrₛ (exec_funₛ fzₛ); i32ₛ] i32ₛ () false ()
       (λ _: (), FP ∅ +[fn_ptr_ty fz; i32t] i32t AtomicClosed) apply_spec _
       [BNamed "f"; BNamed "x"] _ _ _) as H.
     unlock in H. apply H. clear H.
@@ -157,14 +157,14 @@ Section fn_ptr_examples.
       let: "b" := "p" = "p" in
       return: ["b"].
 
-  Definition same_ptr_spec : fn_spec [at_locₛ (exec_funₛ fzₛ)] boolₛ () :=
+  Definition same_ptr_spec : fn_spec [at_thin_ptrₛ (exec_funₛ fzₛ)] boolₛ () :=
     λ _ post _ '-[p], λ mask π, post true mask π.
 
   Lemma same_ptr_type :
     typed_val same_ptr_f ((fn(∅; fn_ptr_ty fz) → bool_ty) same_ptr_spec) (same_ptr_f, ()).
   Proof.
     unfold same_ptr_f. unlock.
-    opose proof (@type_fn _ _ _ [at_locₛ (exec_funₛ fzₛ)] boolₛ () false ()
+    opose proof (@type_fn _ _ _ [at_thin_ptrₛ (exec_funₛ fzₛ)] boolₛ () false ()
       (λ _: (), FP ∅ +[fn_ptr_ty fz] bool_ty AtomicClosed) same_ptr_spec _
       [BNamed "p"] _ _ _) as H.
     unlock in H. apply H. clear H.
@@ -194,13 +194,13 @@ Section fn_ptr_examples.
   *)
   Definition call_boxed_f : val :=
     fn: ["b"; "x"] :=
-      let: "f" := !ᶜ{syn_mty (at_locₛ (exec_funₛ fzₛ))} (pe_addr ((PEVal "b") .*{at_locₛ (exec_funₛ fzₛ)})) in
+      let: "f" := !ᶜ{syn_mty (at_thin_ptrₛ (exec_funₛ fzₛ))} (pe_addr ((PEVal "b") .*{at_thin_ptrₛ (exec_funₛ fzₛ)})) in
       (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "b"]);;
       letcallptr: "r" := "f" ["x"] in
       return: ["r"].
 
   Definition call_boxed_spec :
-      fn_spec [boxₛ (at_locₛ (exec_funₛ fzₛ)); i32ₛ] i32ₛ () :=
+      fn_spec [boxₛ (at_thin_ptrₛ (exec_funₛ fzₛ)); i32ₛ] i32ₛ () :=
     λ _ post _ '-[b; z], λ mask π, post (b.2.2.2 z) mask π.
 
   Lemma call_boxed_type :
@@ -208,7 +208,7 @@ Section fn_ptr_examples.
       ((fn(∅; own_ty PTR_SIZE (fn_ptr_ty fz), i32t) → i32t) call_boxed_spec) (call_boxed_f, ()).
   Proof.
     unfold call_boxed_f. unlock.
-    opose proof (@type_fn _ _ _ [boxₛ (at_locₛ (exec_funₛ fzₛ)); i32ₛ] i32ₛ () false ()
+    opose proof (@type_fn _ _ _ [boxₛ (at_thin_ptrₛ (exec_funₛ fzₛ)); i32ₛ] i32ₛ () false ()
       (λ _: (), FP ∅ +[own_ty PTR_SIZE (fn_ptr_ty fz); i32t] i32t AtomicClosed) call_boxed_spec _
       [BNamed "b"; BNamed "x"] _ _ _) as H.
     unlock in H. apply H. clear H.
@@ -244,7 +244,7 @@ Section fn_ptr_examples.
   [Option<fn(i32) -> i32>] has the null niche ([null_niche_layout]): [None] is the null
   address. The function pointer is read out of the payload of [Some], and called.
   *)
-  Local Definition Ofz : syn_typel := [unitₛ; at_locₛ (exec_funₛ fzₛ)].
+  Local Definition Ofz : syn_typel := [unitₛ; at_thin_ptrₛ (exec_funₛ fzₛ)].
   Local Definition optf := (enum_ty null_niche_layout +[(); fn_ptr_ty fz])%T.
   Local Definition optfₛ := (enumₛ null_niche_layout Ofz).
 
@@ -253,7 +253,7 @@ Section fn_ptr_examples.
     [ (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "o"]);;
       let: "z" := MLit (VInt 0) in
       jump: "return" ["z"];
-      let: "f" := !ᶜ{syn_mty (at_locₛ (exec_funₛ fzₛ))} (pe_addr ((PEVal "o") .*{optfₛ} .as[1] .[enum_off null_niche_layout Ofz 1])) in
+      let: "f" := !ᶜ{syn_mty (at_thin_ptrₛ (exec_funₛ fzₛ))} (pe_addr ((PEVal "o") .*{optfₛ} .as[1] .[enum_off null_niche_layout Ofz 1])) in
       (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "o"]);;
       letcallptr: "r" := "f" ["x"] in
       jump: "return" ["r"]])%E.
@@ -266,7 +266,7 @@ Section fn_ptr_examples.
       (∀ p, m = pinj (Xl:=Ofz) 1%fin p → post (p.2.2 z) mask π).
 
   (** A default value of a function pointer, for the projection on [Some]. *)
-  Local Definition fz_dflt : ~~ (at_locₛ (exec_funₛ fzₛ)) := (addr_ptr 0, (MLitV (VTuple []), id)).
+  Local Definition fz_dflt : ~~ (at_thin_ptrₛ (exec_funₛ fzₛ)) := (addr_ptr 0, (MLitV (VTuple []), id)).
 
   Lemma call_opt_type ϝ (k vo vx: val) :
     ⊢ typed_body [] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)

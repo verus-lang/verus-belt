@@ -40,7 +40,7 @@ depend on the details.
   - decoding: `decode_prod_cons`, `decode_assoc_l/r`, `decode_prod_unit_l/r`,
     `decode_pad_pair`;
   - sizes: `lty_size_prod` (`size (A*B) = size A + size B`);
-  - place contexts: `pctx_off`, `pctx_loc` and `pctx_expr` use `PSnd ↦ +ₗ lty_size lt1`
+  - place contexts: `pctx_off`, `pctx_thin_ptr` and `pctx_expr` use `PSnd ↦ +ₗ lty_size lt1`
     and `PSum ↦ +ₗ tag_size 𝔄l`; `prod_node` puts the second child at `l +ₗ sz1`;
     `sum_node`/`view_sum` have the tag at `l`, the payload at `l +ₗ tag_size`, and the
     padding after it;
@@ -103,7 +103,7 @@ depend on the details.
 | unions (`MaybeUninit`) | `uninitₛ n` is all padding | byte-preserving typed copies, `MaybeUninit<T>` |
 | arrays with stride | none (`vecₛ` is zero-sized); since 2026-11-05 `arrayₛ n 𝔄` with constant indices ("Arrays" below) | arrays and slices |
 
-Our own deviation that stays: pointers are `PtrFrag l i` bytes with an abstract `loc`. They
+Our own deviation that stays: pointers are `PtrFrag l i` bytes with an abstract `thin_ptr`. They
 have no integer address, so a discriminator cannot read a pointer as an integer (see D7).
 (Superseded 2026-11-05 by N1: pointers are now integer addresses with provenance, see the
 outcome "pointers as addresses with provenance".)
@@ -292,7 +292,7 @@ not the field types. That is how rustc works: the layout of a generic struct is 
 of its field layouts. It also tells exactly what a byte-preserving map must preserve:
 `syn_bincl f` gets one more conjunct, `mty_layout (syn_mty 𝔄) = mty_layout (syn_mty 𝔅)`
 (its size component is the size conjunct it already has). With it, `prod_map`,
-`psum_map`, `xprod` maps and `at_loc_map` stay byte-preserving.
+`psum_map`, `xprod` maps and `at_thin_ptr_map` stay byte-preserving.
 
 **The concrete definition.**
 - Stage L2: rustc's algorithm without niches: sort fields by decreasing alignment, then
@@ -367,12 +367,12 @@ oracle-sealed values:
 `lty_size_prod` (an additive size) is replaced by the bounds lemmas `prod_off1 + size 𝔄 ≤
 size (𝔄*𝔅)`, the same for `off2`, and the disjointness of the two fields.
 
-**`pctx_off`, `pctx_loc`, `pctx_expr`** (`lpath.v`):
+**`pctx_off`, `pctx_thin_ptr`, `pctx_expr`** (`lpath.v`):
 - `PFst` becomes `+ₗ prod_off1` (it is 0 today, and the code relies on that);
 - `PSnd` becomes `+ₗ prod_off2` (today `lty_size lt1`);
 - `PSum tyl i` becomes `+ₗ sum_off 𝔄l i`, which now depends on `i` (today `tag_size`).
 
-The proofs about `pctx_loc` (`pctx_loc_plug`, `pctx_off` vs `pctx_loc`, `wp_pctx_expr`)
+The proofs about `pctx_thin_ptr` (`pctx_thin_ptr_plug`, `pctx_off` vs `pctx_thin_ptr`, `wp_pctx_expr`)
 change only in the arithmetic.
 
 ### 4.2 Splitting lemmas: one generic lemma per constructor
@@ -444,7 +444,7 @@ Consequences:
     stops being `n + m`.
   - `empty_prod_to_unitₛ` and `uninit0_to_unitₛ` survive (both sides are zero-sized, by
     the `struct_layout []` law).
-  - `at_loc_mapₛ` and `psum_map`/`prod_map` of byte-preserving maps survive, with the
+  - `at_thin_ptr_mapₛ` and `psum_map`/`prod_map` of byte-preserving maps survive, with the
     `mty_layout` conjunct of §3.1.
 
 ### 4.4 Sums
@@ -501,7 +501,7 @@ The changes are syntactic, and the proofs should not change, apart from
   - `Alloc n a` gives offset 0, which is aligned to everything: abstract blocks are
     maximally aligned, a sound abstraction of `allocate(size, align)`.
 - **Typing.** `bytes_own ty l x` gets `⌜aligned l (ty_align ty)⌝`. Field offsets are
-  multiples of field alignments (an oracle law), so `pctx_loc` of an aligned root is
+  multiples of field alignments (an oracle law), so `pctx_thin_ptr` of an aligned root is
   aligned (one lemma). The leaf rules thread the fact through.
 - **Benefit.** Fidelity for raw pointers, and for pcell/unsafe code later. Well-typed safe
   code never misaligns, so this is a pure cost for the current examples. Defer.
@@ -633,7 +633,7 @@ sequential).**
     `seq_tuple` with align 1), `struct_mty`;
   - `prod_off1/2`, `xprod_off`, `pads`, and the bounds lemmas.
 - *Users switched to the laws:*
-  - `pctx_off/loc/expr`, `prod_node`, the views, `bytes_own_pair`/`cbytes_pair`,
+  - `pctx_off/thin_ptr/expr`, `prod_node`, the views, `bytes_own_pair`/`cbytes_pair`,
     `lty_size_prod` users, `syn_bincl` (+ `mty_layout`);
   - the examples, to symbolic offsets and sizes.
 - *Removed:* the assoc/unit/cons `Isoₛ` instances and the `decode_assoc`/`decode_prod_*`
@@ -683,7 +683,7 @@ sequential).**
 **L5 (optional) — Alignment UB.**
 - *Size:* about 15 files, mostly threading one pure fact. *Risk:* medium.
 - *Work:* the stuck conditions on misaligned accesses, `Alloc` with an alignment,
-  `aligned` in `bytes_own`, and the lemma that `pctx_loc` preserves alignment.
+  `aligned` in `bytes_own`, and the lemma that `pctx_thin_ptr` preserves alignment.
 
 **L6 (later, as needed).**
 - `repr(C)`/`repr(uN)` as transparent layouts, with concrete-number examples;
@@ -1006,7 +1006,7 @@ Definition enum_mty EL ms := if decide (el_wf EL ms) then el_mty EL ms else el_m
 - `prodₛ` (`*`) and `xprodₛ` (`Π!`) are **logical**: their cases in `syn_mty`, `syn_val`,
   `syn_fval` and `syn_nocell` are deleted, so they are zero-sized with `syn_val = VTuple []`
   and no cells (their `NoCell` instances are gone; `exact I` solves them). They remain for
-  prophecy and ghost contents (`predlₛ`, `listₛ (𝔄 * locₛ)`) and as the logical type of the
+  prophecy and ghost contents (`predlₛ`, `listₛ (𝔄 * thin_ptrₛ)`) and as the logical type of the
   fields of a struct (`fields_ty tyl : type (Π! 𝔄l)` in `struct.v`). `struct_of_copy` now
   takes the `NoCellL` of the fields (the `NoCell` of `Π!` is trivial and says nothing).
 - **Deleted**: `typing/product.v` (`prod_ty`, `xprod_ty`, `unit0`, the mod-type `unit_ty`,
@@ -1135,7 +1135,7 @@ times: each read opens the guard anew and reads the same bytes. The
     `pcell_lend_uniq`.
   Pointer cells below shared references: `ptr_cell_at l l' bs` and
   `ptr_grd G n l l' := ∃ bs, G &&{↑NllftG; n}&&> ptr_cell_at l l' bs` (`uniq_util.v`, with
-  `bytes_grd_at_loc`, `bytes_grd_uniq_bor`), used by `pctx_sguards` and `wp_load_ptr_guarded`.
+  `bytes_grd_at_thin_ptr`, `bytes_grd_uniq_bor`), used by `pctx_sguards` and `wp_load_ptr_guarded`.
 - **Enums**: `enum_rest_at EL 𝔅l i l b1 b2` is the rest at the bytes `b1 b2`, and
   `enum_rest_grd G n EL 𝔅l i l := ∃ b1 b2, G &&{↑NllftG; n}&&> enum_rest_at … b1 b2`.
   `view_sum` holds `enum_rest_grd (@[κ]) (g+1) …` (`enum_rest_grd_bor` in `share_view_sum`).
@@ -1214,14 +1214,14 @@ User decision (2026-11-04): stage L5, with the fallback tagged layout aligning i
   of uninitialized bytes into a struct is `↯{a} (m + n) ≅ struct (SL [0; m] (m + n) a)
   [↯{a} m; ↯{a} n]` for `a` a power of two dividing `m` and `n` (`uninit_plus_struct`).
 - **Semantics** (`lang/lang.v`):
-  - `loc_aligned l a := a ∣ block_align l.1 ∧ a ∣ l.2`: a block plays the role of the base
+  - `thin_ptr_aligned l a := a ∣ block_align l.1 ∧ a ∣ l.2`: a block plays the role of the base
     address of its allocation, and `block_align b = 2 ^ (number of trailing zeros of b)`;
   - `Alloc e1 e2` (size, alignment): `AllocS` needs `0 < n`, a power of two `a`, and picks a
-    fresh block `l` with `loc_aligned l a` (nondeterministically, as MiniRust's
+    fresh block `l` with `thin_ptr_aligned l a` (nondeterministically, as MiniRust's
     `allocate(size, align)`); `alloc_fresh` uses `fresh_block_aligned` (`2 ^ k` for a large
     `k`);
   - typed `Load`/`Store` (all orders and both phases), `MCAS` (all three cases) at `m` are
-    stuck unless `loc_aligned l (mty_align m)`;
+    stuck unless `thin_ptr_aligned l (mty_align m)`;
   - `MemCopy o m e1 e2` copies `mty_size m` bytes verbatim and needs both locations aligned
     to `mty_align m` (Rust's `copy_nonoverlapping::<T>`; MiniRust has no byte copy: its typed
     copies check the alignment of the type); `memcpy m` and `e1 <-ᵇ{m} e2` take the `mty`;
@@ -1233,13 +1233,13 @@ User decision (2026-11-04): stage L5, with the fallback tagged layout aligning i
   - WP rules (`lifting.v`, `proofmode.v`, `gmb_cells.v`) take the alignment as a hypothesis;
     the guarded ones (`wp_load_na_guarded_gen/_ex`, `wp_memcopy_guarded_gen`,
     `wp_load_sc_guarded_gen`) take it from the predicate `Ψ` of the bytes seen when the guard
-    is opened (`∀ bs, Ψ bs → loc_aligned …`); `wp_discr_expr_frozen` from the frozen `φ`.
+    is opened (`∀ bs, Ψ bs → thin_ptr_aligned …`); `wp_discr_expr_frozen` from the frozen `φ`.
   - `races.v`, `adequacy.v` unchanged but for `MemCopy`'s `mty`; `lib/new_delete.v`:
     `new [n; a]` (a zero-sized allocation allocates one byte, to be aligned);
     `lib/spawn.v`: the result is at offset `mty_align m` of a block aligned to `m`
     (`spawn_spec` needs `mty_wf m`).
 - **Where the alignment facts live** (typing): with the bytes, not with the pointers.
-  - `bytes_own ty l x` (sealed) contains `⌜loc_aligned l (ty_align ty)⌝`
+  - `bytes_own ty l x` (sealed) contains `⌜thin_ptr_aligned l (ty_align ty)⌝`
     (`bytes_own_aligned`); the lemmas that build it from parts take it as a hypothesis
     (`bytes_own_gcont`, `bytes_own_fbytes`, `bytes_own_of_bytes`, `bytes_own_nocell`,
     `bytes_own_iff` (equal alignments)); `bytes_own_struct_pad`: the bytes of a struct are
@@ -1248,14 +1248,14 @@ User decision (2026-11-04): stage L5, with the fallback tagged layout aligning i
     shared bytes are made from borrows, whose contents are unknown once the lifetime is dead,
     so the alignment is only known when the guard is opened (`bytes_grd_view` gives it with the
     bytes; `bytes_grd_aligned` opens the guard with credits, used by the `PCell` rules).
-  - pointer cells: `ptr_cell l l'` and `ptr_cell_at` contain `⌜loc_aligned l PTR_ALIGN⌝` (the
+  - pointer cells: `ptr_cell l l'` and `ptr_cell_at` contain `⌜thin_ptr_aligned l PTR_ALIGN⌝` (the
     loads of `pctx_expr`); enum rests (`enum_rest`, `enum_rest_at`) the alignment of the enum
     (for `GetDiscr`); struct nodes `struct_node`, `view_struct`, `pctx_own` (`PField`),
     `lty_omem` use `struct_pad`; a moved-out leaf (`moved_leaf`, `lty_wold`) keeps the
     alignment of its type, so that it can be re-initialized.
   - The alignments of fields and payloads are derived from the wf conditions
-    (`struct_off_aligned`, `loc_aligned_struct_mid`, `enum_off_aligned`,
-    `loc_aligned_enum_payload`). Pointer arithmetic outside layouts gives no fact.
+    (`struct_off_aligned`, `thin_ptr_aligned_struct_mid`, `enum_off_aligned`,
+    `thin_ptr_aligned_enum_payload`). Pointer arithmetic outside layouts gives no fact.
 - **Rules**: `type_new_bytes(_instr) n a`: `Alloc #n #a` gives `own_bytes n (↯{a} n)`;
   `wp_own_bytes_new` allocates at `ty_align ty`; strong writes keep the alignment; the place
   copies are `MemCopy` at `ty_mty ty`; `pcell_lend_uniq` takes `n` more credits (to open the
@@ -1274,9 +1274,9 @@ User decision (2026-11-04): stage L5, with the fallback tagged layout aligning i
 The two fidelity gaps of L5 are closed, and `type_uninit_oplace_instr` keeps the alignment.
 
 - **`GetDiscr` checks the alignment of the enum** (`lang/lang.v`): `GetDiscrS` needs
-  `loc_aligned l al` for `MEnum vars d sz al`, also when the discriminator reads nothing
+  `thin_ptr_aligned l al` for `MEnum vars d sz al`, also when the discriminator reads nothing
   (MiniRust's `GetDiscriminant` requires an aligned place). The step stays pure
-  (`pure_get_discr : PureExec (loc_aligned l al) 1 …`), so races and adequacy are unchanged.
+  (`pure_get_discr : PureExec (thin_ptr_aligned l al) 1 …`), so races and adequacy are unchanged.
   - `wp_get_discr_gen`, `wp_get_discr_rel` take the alignment; `wp_get_discr_frozen` takes it
     outright (not under the frozen `φ`), and so does `wp_get_discr_enum_frozen`.
   - Below a shared reference the alignment is only known by opening the guard of the rest
@@ -1289,14 +1289,14 @@ The two fidelity gaps of L5 are closed, and `type_uninit_oplace_instr` keeps the
     to an update at `E∖↑advN` that proves the premise of a pure step (here: opening the root
     view and the guard), with the continuation at the full mask.
 - **`Free` takes and checks an alignment**: `Free e1 e2 e3` (size, alignment, location),
-  `FreeS` needs a power of two `a` and `loc_aligned l a` (MiniRust's
+  `FreeS` needs a power of two `a` and `thin_ptr_aligned l a` (MiniRust's
   `deallocate(ptr, size, align)` requires the alignment of the allocation; allocations do not
   record it here, so the check is the alignment of `l`). Contexts `FreeLCtx`/`FreeMCtx`/
   `FreeRCtx`; `races.v`, `tactics.v` adapted; `wp_free_bytes` takes the alignment facts.
   - `delete [n; a; l]` (`lib/new_delete.v`, `wp_delete`), `spawn`'s `join` frees at
     `mty_align m`, `wp_own_bytes_delete` frees at `ty_align ty`.
   - Typing: the leaves of the memory of a place are aligned to their types
-    (`lty_omem_gen`: `M l (lty_size lt) ∗ ⌜loc_aligned l (lty_align lt)⌝`, with
+    (`lty_omem_gen`: `M l (lty_size lt) ∗ ⌜thin_ptr_aligned l (lty_align lt)⌝`, with
     `lty_align lt := syn_align 𝔄`), so a place without blocked leaves is aligned to its type
     (`lty_omem_aligned`; `cbytes_mem_cell`, `ptr_cell_mem_cell` give the alignment).
     `drop_boxes` frees a box at `#(lty_align lt')`; `type_drop_oplace_instr`,
@@ -1470,7 +1470,7 @@ typing layer knows that the bytes of a value outside its cell region are plain
 
 `null_niche_layout := EnumL [(0, [(0, usize, 0)]); (0, [])]
 (DBranch 0 usize (DKnown 1) [((0, 1), DKnown 0)]) PTR_SIZE PTR_ALIGN` with the lemma `null_niche_wf : el_wf null_niche_layout [zst_mty; MPtr]`
-(symbolic in `PTR_SIZE`), so `syn_bsize (enumₛ null_niche_layout [unitₛ; at_locₛ 𝔄]) =
+(symbolic in `PTR_SIZE`), so `syn_bsize (enumₛ null_niche_layout [unitₛ; at_thin_ptrₛ 𝔄]) =
 PTR_SIZE` and `None` is all zeros: Rust's guarantee for `Option<&T>`, `Option<Box<T>>`
 (and `Option<NonNull<T>>`). `Option<bool>`'s layout is checked by computation.
 
@@ -1492,8 +1492,8 @@ PTR_SIZE` and `None` is all zeros: Rust's guarantee for `Option<&T>`, `Option<Bo
 **N1. Pointers are addresses with provenance.** Bytes are `Uninit | Init (b : Z)
 (provenance : option block)` (MiniRust's `AbstractByte`). A pointer decodes from
 `PTR_SIZE` bytes with the same non-`None` provenance, read as a little-endian address, to
-`loc = block * Z`; integers decode as in MiniRust (ignoring the provenance). Null is the
-address 0, allocations never contain it, `loc_aligned` is the alignment of the address, `+ₗ`
+`thin_ptr = block * Z`; integers decode as in MiniRust (ignoring the provenance). Null is the
+address 0, allocations never contain it, `thin_ptr_aligned` is the alignment of the address, `+ₗ`
 adds to the address. The null niche is an integer read at `usize` (§L4.4). (The
 alternatives `MRaw`, a one-step `GetDiscr`, and integer loads of pointers giving pointers,
 are not needed.) Implemented first, before the niches (outcome below).
@@ -1507,10 +1507,10 @@ are not needed.) Implemented first, before the niches (outcome below).
 User decision N1 (2026-11-05): "Switch to something closer to the actual MiniRust definition
 of AbstractByte: `Uninit | Init (b: Z) (provenance: option block)`. To decode a pointer,
 check if the `provenance` is non-None and the same for each abstract byte, and if so,
-interpret the bytes as little-endian and return a `loc (block * Z)`."
+interpret the bytes as little-endian and return a `thin_ptr (block * Z)`."
 
 - **Bytes and pointers** (`lang/minirust.v`): `AbstractByte := Uninit | Init (b : Z) (p :
-  option block)`; `PtrFrag` is gone. A location `l : loc = block * Z` is a provenance `l.1`
+  option block)`; `PtrFrag` is gone. A location `l : thin_ptr = block * Z` is a provenance `l.1`
   and an integer address `l.2`. `encode_ptr l` is the `PTR_SIZE` little-endian bytes of
   `l.2`, each `Init d (Some l.1)`; `decode_ptr bs` needs `PTR_SIZE` bytes `Init _ (Some b)`
   with the same `b` and a non-null address (`le_value`), and gives `(b, address)`.
@@ -1526,7 +1526,7 @@ interpret the bytes as little-endian and return a `loc (block * Z)`."
   (MiniRust's `check_wf` of pointers, and its `addr_valid` of references/boxes without the
   alignment, which `MPtr` does not know); `decode_encode_ptr` needs it. `PTR_SIZE` stays a
   sealed parameter (`0 < PTR_SIZE`), `int_modulus usize = 256 ^ PTR_SIZE`.
-- **Semantics** (`lang/lang.v`): `loc_aligned l a := (a | l.2)` (the address; `block_align`,
+- **Semantics** (`lang/lang.v`): `thin_ptr_aligned l a := (a | l.2)` (the address; `block_align`,
   `pos_tz`, `fresh_block_aligned` are deleted). `AllocS` picks a fresh block and an aligned
   valid range (`ptr_valid_range l n`); `alloc_fresh` uses the address `a` (the alignment).
   New `AllocOomS`: an allocation that does not fit in the address space (`a + n ≥
@@ -1538,10 +1538,10 @@ interpret the bytes as little-endian and return a `loc (block * Z)`."
   Allocations are now disjoint in the address space, `addr_free`, and pointers are compared
   by address, as in MiniRust.) `+ₗ` adds to the address (no wrap-around: out of
   range addresses are not storable values).
-- **Pointer values of the syntactic types** (`prophecy/syn_type.v`): `syn_val` of `locₛ`,
-  `at_locₛ 𝔄`, `uniq_borₛ 𝔄` is `Some (VPtr l)` only for a valid `l` (`ptr_valid`), so
-  `syn_val_wf` holds. `bytes_layout.v`: `syn_val_at_loc(_valid)`, `syn_val_uniq_bor(_valid)`,
-  `syn_val_loc(_valid)` (the `_valid` lemmas take any valid range), tactic `inv_ptr_val H`,
+- **Pointer values of the syntactic types** (`prophecy/syn_type.v`): `syn_val` of `thin_ptrₛ`,
+  `at_thin_ptrₛ 𝔄`, `uniq_borₛ 𝔄` is `Some (VPtr l)` only for a valid `l` (`ptr_valid`), so
+  `syn_val_wf` holds. `bytes_layout.v`: `syn_val_at_thin_ptr(_valid)`, `syn_val_uniq_bor(_valid)`,
+  `syn_val_thin_ptr(_valid)` (the `_valid` lemmas take any valid range), tactic `inv_ptr_val H`,
   `ptr_bytes_valid`, `ptr_valid_range_shift`, `struct_off_bound`.
 - **The typing layer records the valid ranges of the referents** of pointers (needed for the
   pointers to fields and payloads, whose validity does not follow from that of the base

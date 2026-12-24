@@ -195,8 +195,8 @@ interpretation takes `α` from the pattern (`PatShrBlocked α p'`), not from the
 Definition prfn_sval {𝔄} (r: prfn 𝔄) (y: ~~𝔄) : Prop := prfn_wit r ≈ₛ y.  (* ≈ₛ: §2.4 *)
 
 Definition shrblk_own {𝔄} (α: lft) (ty: type 𝔄)
-    (F: prfn 𝔄 → nat → nat → thread_id → loc → iProp Σ)
-    (r: prfn 𝔄) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+    (F: prfn 𝔄 → nat → nat → thread_id → thin_ptr → iProp Σ)
+    (r: prfn 𝔄) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
   ∃ y, ⌜prfn_sval r y⌝ ∗ shr_view α ty y d g tid l ∗
     ([†α] ={lazyB}=∗ F r d g tid l).
 
@@ -222,8 +222,8 @@ until `[†α]`.
 
 ```coq
 Definition shrblk_bown {𝔄} (α: lft) (ty: type 𝔄)
-    (F: prfn 𝔄 → proph btree → nat → nat → thread_id → loc → iProp Σ)
-    (r: prfn 𝔄) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+    (F: prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+    (r: prfn 𝔄) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
   ∃ y fbs, ⌜prfn_sval r y⌝ ∗ ⌜∀ π, pbrel (vπ y π) fbs⌝ ∗
     (* the byte observation of [F] ([ltype_bown_obs]), kept outside the inheritance *)
     ⟨π, pbrel (prfn_den_b r tπ π) (bt_bytes (tπ π))⟩ ∗
@@ -274,8 +274,8 @@ no new capability.
 
 ```coq
 Definition view_shrblk {𝔄} (κ α: lft) (ty: type 𝔄)
-    (Fb: prfn 𝔄 → proph btree → nat → nat → thread_id → loc → iProp Σ)
-    (r: prfn 𝔄) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+    (Fb: prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+    (r: prfn 𝔄) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
   ∃ y, ⌜prfn_sval r y⌝ ∗ shr_view (κ ⊓ α) ty y d g tid l ∗
     ∃ d' g' tπ, ⌜d' ≤ d ∧ g' ≤ g⌝ ∗ &{κ} ([†α] ={lazyB}=∗ Fb r tπ d' g' tid l).
 lty_view (ShrBlocked lt _) κ m p :=
@@ -1059,7 +1059,7 @@ proph_bor.v:233, at `ζl = []`).
 - **The relational rule.** `type_share_place_ucomp_instr` (place_share_comp.v): a sized
   compound place below no shared reference (`PctxNoShr`), shareable with `lty_ushrin` and
   `lty_sok`, becomes `ShrBlocked lt α`; the post is
-  `∀ y, prfn_sval (lty_rfn lt (pctx_get K x.1) x.2 (pctx_vpath K)) y → post ((loc, y), x)`.
+  `∀ y, prfn_sval (lty_rfn lt (pctx_get K x.1) x.2 (pctx_vpath K)) y → post ((thin_ptr, y), x)`.
   It is proved by `type_share_vplace_noshr_ucomp` (the former proof, with a related value,
   `share_wp_u`); `type_share_vplace_noshr_comp` (exact, used by `type_share_place_instr`) is its
   corollary. Not done: the relational share *again* of a shared-blocked place with unique
@@ -1812,11 +1812,11 @@ at `α ⊑ β` (relational, `type_share_place_ucomp_instr`).
 
 - **Approach (instead of gaps D3 (a)).** The slice nodes still hold no alignment. The accessors
   expose it instead, through the pointer facts they already return: `pctx_ptrs` and
-  `pctx_vptrs` (pctx_acc.v) keep, at an owned-pointer step, `syn_sized 𝔄' ∨ loc_aligned l'
+  `pctx_vptrs` (pctx_acc.v) keep, at an owned-pointer step, `syn_sized 𝔄' ∨ thin_ptr_aligned l'
   (syn_align 𝔄')` of the pointee (from `oroot_ok`, `oroot_ok_falign`), and at a unique-borrow
   step whose referent is not the hole, the alignment of the referent (from `cpd_meta` of its
   body; `pctx_uacc_res` returns it). Along a tail path the alignment goes from the struct to
-  its tail (`loc_aligned_tstruct_tail`, `pctx_fat_aligned`), so an unsized hole on a tail path
+  its tail (`thin_ptr_aligned_tstruct_tail`, `pctx_fat_aligned`), so an unsized hole on a tail path
   below the last pointer step is aligned (`pctx_ptrs_ltail_aligned`,
   `pctx_vptrs_ltail_aligned`). The change is local to the accessors (pctx_acc.v and the two
   `ltail_valid` lemmas of place_puniq.v): the callers pass `pctx_ptrs`/`pctx_vptrs` through
@@ -1858,7 +1858,7 @@ at `α ⊑ β` (relational, `type_share_place_ucomp_instr`).
   unchanged: it needs the validity of the metadata, which the rule has from the root or the
   body of the borrow): the head fields (`fields_shrin_share`) and the tail (`shrin_share`) in
   parallel, the padding lent to `α`; the shared view of the struct is built from those of the
-  heads, the slice view of the tail (aligned by the padding, `loc_aligned_tstruct_tail`) and the
+  heads, the slice view of the tail (aligned by the padding, `thin_ptr_aligned_tstruct_tail`) and the
   guard of the padding (`shr_view_tstruct_r`, `vbytes_grd_tstruct_r`: the guard of the frozen
   bytes at the sized instance of the struct, `bytes_grd_struct_r`).
 - **The rule.** `type_share_place_tcomp_instr` (new; `type_share_vplace_noshr_tcomp`), as

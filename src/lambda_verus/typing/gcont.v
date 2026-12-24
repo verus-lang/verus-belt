@@ -38,7 +38,7 @@ the byte-preserving maps of subtyping preserve ([syn_bincl]), is in [prophecy/sy
 Definition gcellsN : namespace := nroot .@ "gcells".
 
 (** The placement of the instances of the zero-sized cells ([gcell_perm]). *)
-Definition gcell_zloc : loc := inhabitant.
+Definition gcell_zloc : thin_ptr := inhabitant.
 
 (** The registry of the pins of the vtables ([vtpin_ctx]): a ghost map from the block of a
     vtable to the syntactic type, the model and the view of its impl ([vtpin_key]), and the
@@ -51,7 +51,7 @@ Definition vtpinN : namespace := nroot .@ "vtpin".
 Class gcellsGS Σ := GCellsGS {
   (* The [b] side, tokens, witnesses and freezes of the cell instances (their [a] sides are
      in the camera of the byte region, [gcells_gmbG]). *)
-  gcells_bgmbG : gmbG Σ loc FValue (list (positive + abyte));
+  gcells_bgmbG : gmbG Σ thin_ptr FValue (list (positive + abyte));
   #[global] gcells_regG :: ghost_mapG Σ positive (gmb_name * mty);
   gcells_name : gname;
   #[global] gcells_vtpinG :: ghost_mapG Σ minirust.block (vtpin_key * gname);
@@ -60,13 +60,13 @@ Class gcellsGS Σ := GCellsGS {
 }.
 
 Class gcellsGpreS Σ := GCellsGpreS {
-  #[global] gcells_pre_gmbG :: gmbG Σ loc FValue (list (positive + abyte));
+  #[global] gcells_pre_gmbG :: gmbG Σ thin_ptr FValue (list (positive + abyte));
   #[global] gcells_pre_regG :: ghost_mapG Σ positive (gmb_name * mty);
   #[global] gcells_pre_vtpinG :: ghost_mapG Σ minirust.block (vtpin_key * gname);
   #[global] gcells_pre_vtpredG :: savedPredG Σ vtpin_arg
 }.
 
-Definition gcellsΣ : gFunctors := #[gmbΣ loc FValue (list (positive + abyte)); ghost_mapΣ positive (gmb_name * mty);
+Definition gcellsΣ : gFunctors := #[gmbΣ thin_ptr FValue (list (positive + abyte)); ghost_mapΣ positive (gmb_name * mty);
   ghost_mapΣ minirust.block (vtpin_key * gname); savedPredΣ vtpin_arg].
 
 Global Instance subG_gcellsGpreS {Σ} : subG gcellsΣ Σ → gcellsGpreS Σ.
@@ -74,7 +74,7 @@ Proof. solve_inG. Qed.
 
 (** The cell instances keep their [a] sides (the move rights [gca]) in the camera of the byte
     region ([heap_cell_astore], [lang/heap.v]), at the key of the cell id ([gcell_reg]). *)
-Global Instance gcells_gmbG `{!heapGS Σ, !gcellsGS Σ} : gmbG Σ loc FValue (list (positive + abyte)) := {|
+Global Instance gcells_gmbG `{!heapGS Σ, !gcellsGS Σ} : gmbG Σ thin_ptr FValue (list (positive + abyte)) := {|
   gmb_aG := heap_cell_astore;
   gmb_bG := @gmb_bG _ _ _ _ gcells_bgmbG;
   gmb_tokG := @gmb_tokG _ _ _ _ gcells_bgmbG;
@@ -187,10 +187,10 @@ Qed.
 
 Section gcells_defs.
   Context `{!lrustGS Σ, !llft_logicGS Σ, !gcellsGS Σ}.
-  Implicit Types (l : loc) (m : mty) (fv : FValue) (fbs : list (positive + abyte)).
+  Implicit Types (l : thin_ptr) (m : mty) (fv : FValue) (fbs : list (positive + abyte)).
 
   (** The move right of a cell (the placement is a location, the contents a fancy value). *)
-  Notation gca γ l := (gmb_a (S:=loc) (T:=FValue) γ l).
+  Notation gca γ l := (gmb_a (S:=thin_ptr) (T:=FValue) γ l).
 
   (** The registry: the cell [g] is the instance [γ], with contents of MiniRust type [m].
       The key of the [a] side of [γ] is [g] ([gmb_a_name γ = g], [gcell_create]). One fact
@@ -206,25 +206,25 @@ Section gcells_defs.
   (** The move right of a cell of type [m] at [l], as owned by its bytes: the move right
       [gca γ l] for a cell of nonzero size; nothing for a zero-sized cell, whose contents
       have no bytes (its move right is held by its permission, [gcell_perm]). *)
-  Definition gcell_mr (γ : gmb_name) (m : mty) (l : loc) : iProp Σ :=
+  Definition gcell_mr (γ : gmb_name) (m : mty) (l : thin_ptr) : iProp Σ :=
     (if decide (mty_size m = 0) then True else gca γ l)%I.
 
   (** The allocation witness of the bytes of a cell of type [m] at [l] (nothing for a
       zero-sized cell). *)
-  Definition gcell_wit (m : mty) (l : loc) : iProp Σ :=
-    (if decide (mty_size m = 0) then True else loc_in_alloc l)%I.
+  Definition gcell_wit (m : mty) (l : thin_ptr) : iProp Σ :=
+    (if decide (mty_size m = 0) then True else thin_ptr_in_alloc l)%I.
 
   (** The permission of a cell of type [m] at the contents [fv]: the [b] side of its
       instance; for a zero-sized cell also its move right, at the fixed placement
       [gcell_zloc] (the contents of a zero-sized cell do not depend on their location,
-      [gcont_c_zst_loc]). *)
+      [gcont_c_zst_thin_ptr]). *)
   Definition gcell_perm (γ : gmb_name) (m : mty) (fv : FValue) : iProp Σ :=
-    (if decide (mty_size m = 0) then gca γ gcell_zloc ∗ gmb_b (S:=loc) γ fv else gmb_b (S:=loc) γ fv)%I.
+    (if decide (mty_size m = 0) then gca γ gcell_zloc ∗ gmb_b (S:=thin_ptr) γ fv else gmb_b (S:=thin_ptr) γ fv)%I.
 
   (** Plain bytes of fancy bytes, at their locations; a byte of a cell owns only the
       allocation witness of its location (its byte is with the cell). *)
   Definition gfb l (fb : positive + abyte) : iProp Σ :=
-    match fb with inl _ => loc_in_alloc l | inr b => l ↦b [b] end.
+    match fb with inl _ => thin_ptr_in_alloc l | inr b => l ↦b [b] end.
   Definition gfbytes l fbs : iProp Σ := [∗ list] i ↦ fb ∈ fbs, gfb (l +ₗ i) fb.
 
   (** The move rights of the cells of nonzero size nested in [fv], at their locations
@@ -272,7 +272,7 @@ Section gcells_defs.
   (** The contents at the fancy bytes [fbs] (the _exact contents_ of a cell instance: the
       instance records [fbs] with the value [fv], so that a freeze can fix them,
       [gmb_freeze]). *)
-  Definition gcont_c m : loc → FValue → list (positive + abyte) → iProp Σ := λ l fv fbs,
+  Definition gcont_c m : thin_ptr → FValue → list (positive + abyte) → iProp Σ := λ l fv fbs,
     (∃ (R : gmap positive (mty * list positive)),
       gfbytes l fbs ∗ ⌜frepr R m fbs fv ∧ reg_wf R⌝ ∗ gcells l m fv)%I.
 
@@ -332,12 +332,12 @@ Section gcells_defs.
   Proof. intros. rewrite /gcell_mr decide_True //. Qed.
   Lemma gcell_mr_nz γ m l : mty_size m ≠ 0 → gcell_mr γ m l ⊣⊢ gca γ l.
   Proof. intros. rewrite /gcell_mr decide_False //. Qed.
-  Lemma gcell_wit_nz m l : mty_size m ≠ 0 → gcell_wit m l ⊣⊢ loc_in_alloc l.
+  Lemma gcell_wit_nz m l : mty_size m ≠ 0 → gcell_wit m l ⊣⊢ thin_ptr_in_alloc l.
   Proof. intros. rewrite /gcell_wit decide_False //. Qed.
   Lemma gcell_perm_zst γ m fv :
-    mty_size m = 0 → gcell_perm γ m fv ⊣⊢ gca γ gcell_zloc ∗ gmb_b (S:=loc) γ fv.
+    mty_size m = 0 → gcell_perm γ m fv ⊣⊢ gca γ gcell_zloc ∗ gmb_b (S:=thin_ptr) γ fv.
   Proof. intros. rewrite /gcell_perm decide_True //. Qed.
-  Lemma gcell_perm_nz γ m fv : mty_size m ≠ 0 → gcell_perm γ m fv ⊣⊢ gmb_b (S:=loc) γ fv.
+  Lemma gcell_perm_nz γ m fv : mty_size m ≠ 0 → gcell_perm γ m fv ⊣⊢ gmb_b (S:=thin_ptr) γ fv.
   Proof. intros. rewrite /gcell_perm decide_False //. Qed.
   Global Instance gfb_timeless l fb : Timeless (gfb l fb).
   Proof. destruct fb; apply _. Qed.
@@ -412,7 +412,7 @@ Section gcells_defs.
     ∃ γ, gcell_reg c.1.2 γ (mty_erase c.2) ∗ gcell_mr γ c.2 (l +ₗ Z.of_nat c.1.1).
 
   Lemma gcell_at_shift l o c : gcell_at (l +ₗ Z.of_nat o) c ⊣⊢ gcell_at l ((o + c.1.1)%nat, c.1.2, c.2).
-  Proof. rewrite /gcell_at /= shift_loc_assoc_nat. done. Qed.
+  Proof. rewrite /gcell_at /= shift_thin_ptr_assoc_nat. done. Qed.
 
   Lemma big_sepL_concat_imap {A B} (h : nat → A → list B) (P : B → iProp Σ) (xs : list A) :
     ([∗ list] c ∈ concat (imap h xs), P c) ⊣⊢ [∗ list] k ↦ x ∈ xs, [∗ list] c ∈ h k x, P c.
@@ -434,7 +434,7 @@ Section gcells_defs.
       rewrite gcells_enum mcells_enum.
       destruct (vars !! Z.to_nat t) as [[[vm o] tg]|]; [|simpl; rewrite ?big_sepL_nil; iSplit; by iIntros].
       rewrite IH /mshift big_sepL_fmap. apply big_sepL_proper=> j c _. by rewrite gcell_at_shift.
-    - rewrite /= /gcell_at /= shift_loc_0 right_id. done.
+    - rewrite /= /gcell_at /= shift_thin_ptr_0 right_id. done.
     - destruct m as [| | | | |fs chs sz al]; try (simpl; rewrite ?big_sepL_nil; iSplit; by iIntros).
       rewrite gcells_union mcells_union. induction IH as [|e ces He _ IH']; [done|].
       rewrite /= big_sepL_app IH'. f_equiv.
@@ -479,30 +479,30 @@ Section gcells_defs.
   Proof.
     revert l. induction bs as [|b bs IH]; intros l.
     - by rewrite heap_mapsto_bytes_nil.
-    - rewrite heap_mapsto_bytes_cons big_sepL_cons shift_loc_0_nat IH. f_equiv.
-      apply big_sepL_proper=> i b' _. by rewrite shift_loc_S.
+    - rewrite heap_mapsto_bytes_cons big_sepL_cons shift_thin_ptr_0_nat IH. f_equiv.
+      apply big_sepL_proper=> i b' _. by rewrite shift_thin_ptr_S.
   Qed.
 
   Lemma gfbytes_bytes l bs : gfbytes l (inr <$> bs) ⊣⊢ l ↦b bs.
   Proof. by rewrite /gfbytes big_sepL_fmap heap_mapsto_bytes_pos. Qed.
 
-  Lemma gfbytes_cells l cs : cs ≠ [] → gfbytes l (inl <$> cs) ⊣⊢ loc_in_alloc l.
+  Lemma gfbytes_cells l cs : cs ≠ [] → gfbytes l (inl <$> cs) ⊣⊢ thin_ptr_in_alloc l.
   Proof.
     intros Hcs. rewrite /gfbytes big_sepL_fmap /=. iSplit.
-    - destruct cs; [done|]. rewrite big_sepL_cons ?shift_loc_0_nat ?shift_loc_0.
+    - destruct cs; [done|]. rewrite big_sepL_cons ?shift_thin_ptr_0_nat ?shift_thin_ptr_0.
       by iIntros "[$ _]".
     - iIntros "#H". iApply big_sepL_intro. iIntros "!>" (i c _).
-      iApply (loc_in_alloc_shift with "H"). lia.
+      iApply (thin_ptr_in_alloc_shift with "H"). lia.
   Qed.
 
   (** Non-empty fancy bytes give the allocation witness of their location. *)
-  Lemma gfb_in_alloc l fb : gfb l fb ⊢ gfb l fb ∗ loc_in_alloc l.
+  Lemma gfb_in_alloc l fb : gfb l fb ⊢ gfb l fb ∗ thin_ptr_in_alloc l.
   Proof. destruct fb; simpl; [by iIntros "#$"|]. by apply heap_mapsto_bytes_in_alloc. Qed.
 
-  Lemma gfbytes_in_alloc l fbs : fbs ≠ [] → gfbytes l fbs ⊢ gfbytes l fbs ∗ loc_in_alloc l.
+  Lemma gfbytes_in_alloc l fbs : fbs ≠ [] → gfbytes l fbs ⊢ gfbytes l fbs ∗ thin_ptr_in_alloc l.
   Proof.
     destruct fbs as [|fb fbs]; [done|]. intros _.
-    rewrite /gfbytes !big_sepL_cons ?shift_loc_0_nat ?shift_loc_0.
+    rewrite /gfbytes !big_sepL_cons ?shift_thin_ptr_0_nat ?shift_thin_ptr_0.
     iIntros "[H $]". by iApply gfb_in_alloc.
   Qed.
 
@@ -510,16 +510,16 @@ Section gcells_defs.
     gfbytes l (fbs1 ++ fbs2) ⊣⊢ gfbytes l fbs1 ∗ gfbytes (l +ₗ length fbs1) fbs2.
   Proof.
     rewrite /gfbytes big_sepL_app. f_equiv. apply big_sepL_proper=> j fb _.
-    by rewrite shift_loc_assoc_nat.
+    by rewrite shift_thin_ptr_assoc_nat.
   Qed.
 
   Lemma heap_mapsto_bytes_pos_shift l (o : nat) bs :
     (l +ₗ o) ↦b bs ⊣⊢ [∗ list] j ↦ b ∈ bs, (l +ₗ (o + j)%nat) ↦b [b].
-  Proof. rewrite heap_mapsto_bytes_pos. apply big_sepL_proper=> j b _. by rewrite shift_loc_assoc_nat. Qed.
+  Proof. rewrite heap_mapsto_bytes_pos. apply big_sepL_proper=> j b _. by rewrite shift_thin_ptr_assoc_nat. Qed.
 
   Lemma gfbytes_shift l (o : nat) fbs :
     gfbytes (l +ₗ o) fbs ⊣⊢ [∗ list] j ↦ fb ∈ fbs, gfb (l +ₗ (o + j)%nat) fb.
-  Proof. apply big_sepL_proper=> j b _. by rewrite shift_loc_assoc_nat. Qed.
+  Proof. apply big_sepL_proper=> j b _. by rewrite shift_thin_ptr_assoc_nat. Qed.
 
   (** The fancy bytes before, at and after the slice [list_slice o n fbs]. *)
   Lemma gfbytes_slice l fbs (o n : nat) :
@@ -531,7 +531,7 @@ Section gcells_defs.
     rewrite !gfbytes_app /list_slice length_take length_take length_drop.
     rewrite (_ : (o `min` length fbs) = o)%nat; [|lia].
     rewrite (_ : (n `min` (length fbs - o)) = n)%nat; [|lia].
-    by rewrite shift_loc_assoc_nat.
+    by rewrite shift_thin_ptr_assoc_nat.
   Qed.
 
   (** The cells of a sub-value ([fv_sub]: a field or a payload, at the offset [o]). *)
@@ -542,14 +542,14 @@ Section gcells_defs.
     intros Hsub. revert l.
     induction Hsub as [m fv|fs sz al fvs k off fm fvk o m' fv' Hk Hfvk Hsub IH
       |vars d sz al t w vm off tg o m' fv' Hvm Hsub IH]; intros l.
-    - rewrite shift_loc_0_nat. iIntros "$". by iIntros "$".
+    - rewrite shift_thin_ptr_0_nat. iIntros "$". by iIntros "$".
     - rewrite gcells_tuple. iIntros "H".
       iDestruct (big_sepL_lookup_acc with "H") as "[Hk Cl]"; [done|].
       iEval (rewrite Hk) in "Hk". iEval (rewrite Hk) in "Cl".
-      iDestruct (IH with "Hk") as "[H' Cl']". rewrite shift_loc_assoc_nat. iFrame "H'".
+      iDestruct (IH with "Hk") as "[H' Cl']". rewrite shift_thin_ptr_assoc_nat. iFrame "H'".
       iIntros "H'". iApply "Cl". by iApply "Cl'".
     - rewrite gcells_enum Hvm. iIntros "H". iDestruct (IH with "H") as "[H' Cl]".
-      rewrite shift_loc_assoc_nat. iFrame "H'". iIntros "H'". iApply "Cl".
+      rewrite shift_thin_ptr_assoc_nat. iFrame "H'". iIntros "H'". iApply "Cl".
       done.
   Qed.
 
@@ -737,15 +737,15 @@ Section gcells_defs.
     iApply "Cp".
   Qed.
 
-  Lemma gcont_c_zst_loc m l l' fv fbs :
+  Lemma gcont_c_zst_thin_ptr m l l' fv fbs :
     mty_size m = 0 → gcont_c m l fv fbs -∗ gcont_c m l' fv fbs.
   Proof. iIntros (Hz) "C". by iDestruct (gcont_c_zst_pers _ _ l' with "C") as "#$". Qed.
 
-  Lemma gcont_zst_loc m l l' fv :
+  Lemma gcont_zst_thin_ptr m l l' fv :
     mty_size m = 0 → gcont l m fv -∗ gcont l' m fv.
   Proof.
     rewrite !gcont_c_ex. iIntros (Hz) "[%fbs C]". iExists fbs.
-    by iApply (gcont_c_zst_loc with "C").
+    by iApply (gcont_c_zst_thin_ptr with "C").
   Qed.
 
 End gcells_defs.

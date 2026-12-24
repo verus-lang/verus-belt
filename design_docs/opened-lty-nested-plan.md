@@ -532,8 +532,8 @@ Structural functions, one case each:
 The interpretation:
 
 ```coq
-Definition opened_node {𝔄} (child: lpat → prfn 𝔄 → nat → nat → thread_id → loc → iProp Σ)
-    (p: lpat) (r: prfn 𝔄) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+Definition opened_node {𝔄} (child: lpat → prfn 𝔄 → nat → nat → thread_id → thin_ptr → iProp Σ)
+    (p: lpat) (r: prfn 𝔄) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
   match p with
   | PatOpened κo κl p' => lft_open κo κl ∗ child p' r d g tid l   (* tokens of the PATTERN *)
   | _ => False
@@ -728,7 +728,7 @@ out and it is strictly worse:
 | `pctx_plug` | `OpenedLty (pctx_plug K lt) ty κo κl` |
 | `pctx_get`/`pctx_set` | through (identity on the value) |
 | `pctx_path` | `q` (transparent, so open and close do not move `blk_map` entries) |
-| `pctx_off`/`pctx_loc`/`pctx_mode`/`pctx_vexpr`/`pctx_ptrs`/`pctx_dlev` | through (no pointer, offset 0) |
+| `pctx_off`/`pctx_thin_ptr`/`pctx_mode`/`pctx_vexpr`/`pctx_ptrs`/`pctx_dlev` | through (no pointer, offset 0) |
 | `pctx_kind` (pctx_acc.v:53) | `pctx_kind K (Owned (kind_laters k)) x`, as `GPField`; at a `Uniq` node (whole referent) the child is `Owned 0` |
 | `pctx_gukpos` (lpath.v:694) | `UNone`: the contents are never folded by a lender |
 | `pctx_ulft`, `pctx_ulfts`, `pctx_alv`, `pctx_blft`, `pctx_slft`, `pctx_salv`, `pctx_vlft` | through |

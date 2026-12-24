@@ -88,7 +88,7 @@ Section pcell_slice.
 
   Lemma pcell_slice_val_array {𝔄} n `{!ArrayLen n} l (g: ~~(pcellₛ (syn_wlm (sliceₛ 𝔄)))) :
     pcell_slice_len g = n → ptr_valid l →
-    syn_val (𝔄:=at_locₛ (pcellₛ (syn_wlm (sliceₛ 𝔄)))) (l, g) =
+    syn_val (𝔄:=at_thin_ptrₛ (pcellₛ (syn_wlm (sliceₛ 𝔄)))) (l, g) =
       Some (VWPtr l (VMLen (Z.of_nat n))).
   Proof.
     intros Hl ?. change (ptr_val l (syn_pmeta g) = Some (VWPtr l (VMLen (Z.of_nat n)))).
@@ -166,7 +166,7 @@ Section pcell_slice.
   (** [&PCell<[T; n]>] to [&PCell<[T]>]. *)
   Lemma type_unsize_pcell_shr_instr {𝔄} `{!Sized 𝔄} κ n `{!ArrayLen n} (ty: type 𝔄) p E L I :
     typed_instr E L I +[p ◁ᵥ &shr{κ} (pcell_ty (syn_wlm (arrayₛ n 𝔄)))]
-      (BinOp (ConstructWideOp (syn_ptr_type (at_locₛ (pcellₛ (syn_wlm (sliceₛ 𝔄)))))) p
+      (BinOp (ConstructWideOp (syn_ptr_type (at_thin_ptrₛ (pcellₛ (syn_wlm (sliceₛ 𝔄)))))) p
         (MLit (VInt (Z.of_nat n))))
       (λ v, +[v ◁ᵥ &shr{κ} (pcell_ty (syn_wlm (sliceₛ 𝔄)))]) (λ post '-[a], post -[a]).
   Proof.

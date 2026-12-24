@@ -5,7 +5,7 @@ Set Default Proof Using "Type".
     [#l] are [VInt 4], [VBool true] and [VPtr l]. *)
 Coercion VInt : Z >-> Value.
 Coercion VBool : bool >-> Value.
-Coercion VPtr : loc >-> Value.
+Coercion VPtr : thin_ptr >-> Value.
 
 Coercion App : expr >-> Funclass.
 Coercion of_val : val >-> expr.

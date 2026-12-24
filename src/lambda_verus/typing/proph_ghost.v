@@ -120,7 +120,7 @@ Section proph_ghost.
   (** A shared reference to a prophecy variable of a ghost value at an alive lifetime gives
       a guard of its token by the lifetime context, with [S d] laters for the depth [d] of
       the reference. *)
-  Local Lemma proph_ghost_shr_guard {𝔄} E L κ tid p (y: ~~(at_locₛ (proph_ghostₛ 𝔄))) :
+  Local Lemma proph_ghost_shr_guard {𝔄} E L κ tid p (y: ~~(at_thin_ptrₛ (proph_ghostₛ 𝔄))) :
     lctx_lft_alive E L κ →
     lcnt_ctx -∗ elctx_interp E -∗ llctx_interp L -∗
     tctx_elt_interp tid (p ◁ᵥ &shr{κ} proph_ghost_ty) y -∗

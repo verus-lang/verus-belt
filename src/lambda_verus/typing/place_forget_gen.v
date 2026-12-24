@@ -28,9 +28,9 @@ Section forget_gen.
 
   (** * The plain bytes of the memory of a place *)
 
-  Local Lemma fields_omemb_bytes {𝔅l} (lts: hlist lty 𝔅l) m (l: loc) Lay u 𝔄l j pm :
+  Local Lemma fields_omemb_bytes {𝔅l} (lts: hlist lty 𝔅l) m (l: thin_ptr) Lay u 𝔄l j pm :
     j + length 𝔅l ≤ length 𝔄l →
-    HForall (λ 𝔄 lt, ∀ m pm (l: loc), lty_mfreeb lt = true → pm_kind pm = syn_kind 𝔄 →
+    HForall (λ 𝔄 lt, ∀ m pm (l: thin_ptr), lty_mfreeb lt = true → pm_kind pm = syn_kind 𝔄 →
       lty_omemb m lt pm l ⊢ mem_bytes l (lty_msize lt pm)) lts →
     fields_mfreeb u lts = true →
     (u = true → match last 𝔅l with Some 𝔗 => syn_vsized 𝔗 ∧ pm_kind pm = syn_kind 𝔗 | None => True end) →
@@ -99,7 +99,7 @@ Section forget_gen.
       rewrite /lty_msize (syn_msize_sized _ _ Hs0).
       iDestruct "Rest" as (b1 b2) "(B1 & B2 & %Hr & _)". destruct Hr as (H1 & H2 & _).
       iApply mem_bytes_app. iSplitL "B1"; [iExists b1; by iFrame|].
-      iApply mem_bytes_app. iFrame "Pt". iExists b2. rewrite shift_loc_assoc_nat. iFrame.
+      iApply mem_bytes_app. iFrame "Pt". iExists b2. rewrite shift_thin_ptr_assoc_nat. iFrame.
       iPureIntro. rewrite /lty_size. lia.
     - (* ShrLty *) by iDestruct "M" as "[M _]".
     - (* OfRes *) by iDestruct "M" as "[M _]".
@@ -198,7 +198,7 @@ Section forget_gen.
       tπ d g tid l :
     pctx_no_sum K →
     pctx_obgownb bk o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l -∗
-    ⌜pctx_fat K v = false → pctx_hfat K v = true → oroot_okm 𝔅 (pctx_loc K n x l) pm⌝.
+    ⌜pctx_fat K v = false → pctx_hfat K v = true → oroot_okm 𝔅 (pctx_thin_ptr K n x l) pm⌝.
   Proof.
     induction K in bk, iv, v, m, x, q, r, tπh, tπ, d, l |- *; simpl; intros Hn; try done; try (by iIntros "[]").
     - iIntros "_". iPureIntro. by intros -> ?.
@@ -247,7 +247,7 @@ Section forget_gen.
   Lemma pctx_own_hfat_okm_root {iv: bool} {o} {𝔅 𝔄} (K: pctx 𝔅 𝔄) bk n pm m (x: ~~𝔄) ζm q r tπh Xh bkh
       tπ d g tid l :
     pctx_no_sum K → pctx_hfat K true = true → pm = syn_pmeta (pctx_get K x) → oroot_ok l x →
-    pctx_obgownb bk o true iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l -∗ ⌜oroot_okm 𝔅 (pctx_loc K n x l) pm⌝.
+    pctx_obgownb bk o true iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l -∗ ⌜oroot_okm 𝔅 (pctx_thin_ptr K n x l) pm⌝.
   Proof.
     iIntros (Hn Hh -> Hok) "R". iDestruct (pctx_own_hfat_okm with "R") as %Hr; [done|].
     iPureIntro. destruct (pctx_fat K true) eqn:Hf; [|by apply Hr].
@@ -257,7 +257,7 @@ Section forget_gen.
 
   Lemma vroot_bframe_hfat_okm_root {𝔅 𝔄} (K: pctx 𝔅 𝔄) n pm (x: ~~𝔄) ζm r tπh Xh bkh bs d g tid l :
     pctx_no_sum K → pctx_hfat K true = true → pm = syn_pmeta (pctx_get K x) → oroot_ok l x →
-    vroot_bframe K n pm x ζm r tπh Xh bkh bs d g tid l ⊢ ⌜oroot_okm 𝔅 (pctx_loc K n x l) pm⌝.
+    vroot_bframe K n pm x ζm r tπh Xh bkh bs d g tid l ⊢ ⌜oroot_okm 𝔅 (pctx_thin_ptr K n x l) pm⌝.
   Proof.
     iIntros (????) "F". iDestruct (vroot_bframe_x with "F") as (tπ) "F".
     by iApply pctx_own_hfat_okm_root.
@@ -345,13 +345,13 @@ Section forget_gen.
     { iDestruct "Rest" as (?) "(_ & _ & _ & Fr0)".
       by iDestruct (pctx_obgownb_nosum_bk with "Fr0") as %[-> | ->]. }
     iDestruct (ltype_bown_own with "H") as "H".
-    set y := pctx_get K x₀. set lK := pctx_loc K (lty_size lt) x₀ l.
+    set y := pctx_get K x₀. set lK := pctx_thin_ptr K (lty_size lt) x₀ l.
     set lm := syn_ulm 𝔅. set y' := uninit_of y.
     iDestruct (ltype_own_gcp_omem with "H") as "M". rewrite Hpm.
     (* The facts of the new leaf: a valid metadata, the size and the (value-dependent)
        alignment of its bytes, and the vtable of a trait object. *)
     iAssert (⌜lm_valid (`lm) ∧ syn_vsized 𝔅 ∧
-      loc_aligned lK (mty_align (lm_vmty (syn_meta 𝔅) (syn_pmeta y))) ∧
+      thin_ptr_aligned lK (mty_align (lm_vmty (syn_meta 𝔅) (syn_pmeta y))) ∧
       (syn_sized 𝔅 ∨ pctx_hfat K true = true)⌝)%I
       as %(Hval & Hv & Hal & Hpos').
     { destruct (decide (syn_sized 𝔅)) as [Hs|Hs].

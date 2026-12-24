@@ -23,7 +23,7 @@ Section shr_ty.
 
   (** The bytes at [l] represent [x], under a guard of [@[κ]] with [n] laters (with their
       fancy bytes fixed, [vbytes_shr]: at the value-dependent MiniRust type, for a slice). *)
-  Definition shr_ty_own {𝔄} (κ: lft) (n: nat) (ty: type 𝔄) (l: loc) (x: ~~𝔄) : iProp Σ :=
+  Definition shr_ty_own {𝔄} (κ: lft) (n: nat) (ty: type 𝔄) (l: thin_ptr) (x: ~~𝔄) : iProp Σ :=
     vbytes_shr κ n ty l x.
 
   Lemma shr_ty_own_sized {𝔄} `{!Sized 𝔄} κ n (ty: type 𝔄) l x :
@@ -49,7 +49,7 @@ Section shr_ty.
     iApply (guards_weaken_rhs_wand with "[]"); [iApply guards_true|].
     iIntros "!> _". rewrite (bytes_frz_plain _ _ _ _ _ Hv) /=. iSplitL; [|by iIntros].
     rewrite heap_mapsto_bytes_nil. iSplit; [done|].
-    iPureIntro. split; [done|]. split; [|rewrite /ty_align in Ha; rewrite Ha; apply loc_aligned_1]. exists v. split; [done|].
+    iPureIntro. split; [done|]. split; [|rewrite /ty_align in Ha; rewrite Ha; apply thin_ptr_aligned_1]. exists v. split; [done|].
     have Hwf := ty_val_wf _ _ _ Hv.
     have Hdec := decode_encode_value _ _ (ty_mty_wf ty) Hwf.
     have Hlen := length_encode_value ((ty_mty ty)) v.
@@ -62,7 +62,7 @@ Section shr_ty.
     ty_align ty = 1 → is_Some (ty.(ty_val) x) → ⊢ vptr_ok l x.
   Proof.
     intros Ha [v Hv]. have Hs : Sized 𝔄 by apply (syn_val_sized x v); rewrite (ty_val_eq ty).
-    rewrite vptr_ok_sized // -(ty_align_eq ty) Ha. iPureIntro. apply loc_aligned_1.
+    rewrite vptr_ok_sized // -(ty_align_eq ty) Ha. iPureIntro. apply thin_ptr_aligned_1.
   Qed.
 
   Lemma shr_ty_own_mono {𝔄} κ n n' (ty: type 𝔄) l x :
@@ -71,20 +71,20 @@ Section shr_ty.
     iIntros (?) "G". by iApply (vbytes_grd_later_mono with "G").
   Qed.
 
-  (** The pointer type of [at_locₛ 𝔄] is a shared reference, or a pointer type that is not
+  (** The pointer type of [at_thin_ptrₛ 𝔄] is a shared reference, or a pointer type that is not
       checked. *)
-  Lemma at_loc_pt_cases 𝔄 pi :
-    at_loc_pt 𝔄 pi = PTRef Immutable pi ∨ ∀ σ l m, check_ptr σ (at_loc_pt 𝔄 pi) l m.
+  Lemma at_thin_ptr_pt_cases 𝔄 pi :
+    at_thin_ptr_pt 𝔄 pi = PTRef Immutable pi ∨ ∀ σ l m, check_ptr σ (at_thin_ptr_pt 𝔄 pi) l m.
   Proof. destruct 𝔄; first [by left|by right]. Qed.
 
-  Program Definition shr_ty {𝔄} (κ: lft) (ty: type 𝔄) : type (at_locₛ 𝔄) :=
-    @ty_of_st _ _ ((at_locₛ 𝔄)) ({|
+  Program Definition shr_ty {𝔄} (κ: lft) (ty: type 𝔄) : type (at_thin_ptrₛ 𝔄) :=
+    @ty_of_st _ _ ((at_thin_ptrₛ 𝔄)) ({|
     st_lfts := κ :: ty.(ty_lfts);
     st_E := ty.(ty_E) ++ ty_outlives_E ty κ;
     st_gho x d g tid := [S(d') := d]
       ⌜ty_vvalid ty x.1 x.2⌝ ∗ vptr_ok x.1 x.2 ∗ shr_ty_own κ (g+1) ty x.1 x.2 ∗
       ty.(ty_shr) κ (snd x) d' g tid;
-  |}%I : simple_type (at_locₛ 𝔄)).
+  |}%I : simple_type (at_thin_ptrₛ 𝔄)).
   Next Obligation.
     intros. iIntros "#A". destruct d. { done. } unfold by_succ.
     destruct d'. { lia. }
@@ -121,16 +121,16 @@ Section shr_ty.
     intros 𝔄 κ ty E [l x] [|d] g tid G σ fv v' ? Hfv Hag; iIntros "#LFT #Gκ G σ #Own";
       [by iDestruct "Own" as "[]"|].
     destruct (syn_fval_agree_nocell _ _ _ Hfv Hag ltac:(done)) as (v & Hv & Hcv).
-    iApply (fupd_mono _ _ ((▷^(S g) ◇ ⌜check_value σ (syn_mty (at_locₛ 𝔄)) v⌝) ∗ G ∗ heap_ctx σ)%I).
+    iApply (fupd_mono _ _ ((▷^(S g) ◇ ⌜check_value σ (syn_mty (at_thin_ptrₛ 𝔄)) v⌝) ∗ G ∗ heap_ctx σ)%I).
     { iIntros "(H & $ & $)". iApply (laterN_except_0_pure_mono with "H"). apply Hcv. }
     iDestruct "Own" as "(%Hvv & Vp & Pt & _)".
-    apply syn_val_at_loc_gen in Hv as (-> & _ & _). cbn [fst snd] in *.
-    change (syn_mty (at_locₛ 𝔄)) with (MPtr (at_loc_pt 𝔄 (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄)))).
+    apply syn_val_at_thin_ptr_gen in Hv as (-> & _ & _). cbn [fst snd] in *.
+    change (syn_mty (at_thin_ptrₛ 𝔄)) with (MPtr (at_thin_ptr_pt 𝔄 (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄)))).
     rewrite check_value_ptr_value.
-    destruct (at_loc_pt_cases 𝔄 (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄)))
+    destruct (at_thin_ptr_pt_cases 𝔄 (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄)))
       as [Hpt|Htr]; [|iFrame; iApply laterN_except_0_pure_intro; apply Htr]. rewrite Hpt /=.
     iAssert (|={E}=> (▷^(S g) ◇ ⌜syn_freeze 𝔄 = true →
-      ∀ i : Z, (0 ≤ i < Z.of_nat (ty_vsize ty x))%Z → loc_alive σ (l +ₗ i)⌝) ∗ G ∗ heap_ctx σ)%I
+      ∀ i : Z, (0 ≤ i < Z.of_nat (ty_vsize ty x))%Z → thin_ptr_alive σ (l +ₗ i)⌝) ∗ G ∗ heap_ctx σ)%I
       with "[G σ]" as ">(#Ha & G & σ)".
     { destruct (syn_freeze 𝔄) eqn:Hf; [|iFrame; by iApply laterN_except_0_pure_intro].
       iDestruct "Pt" as "[_ [%fbs Pt]]".
@@ -140,7 +140,7 @@ Section shr_ty.
       iMod (lguards_open_two_simultaneously with "GP GP G") as (T) "(T & Op & _ & Close)";
         [solve_ndisj|].
       iAssert (▷^(S g) ◇ ⌜true = true →
-        ∀ i : Z, (0 ≤ i < Z.of_nat (ty_vsize ty x))%Z → loc_alive σ (l +ₗ i)⌝)%I
+        ∀ i : Z, (0 ≤ i < Z.of_nat (ty_vsize ty x))%Z → thin_ptr_alive σ (l +ₗ i)⌝)%I
         with "[T Op σ]" as "#Ha".
       { iDestruct ("Op" with "T") as "Op".
         iNext. iNext. iMod "Op" as "[Frz _]".
@@ -148,7 +148,7 @@ Section shr_ty.
         iModIntro. by iIntros "!%". }
       iMod ("Close" with "T") as "$". by iFrame "Ha σ". }
     iAssert ⌜(syn_freeze 𝔄 = true →
-      ∀ i : Z, (0 ≤ i < Z.of_nat (ty_vsize ty x))%Z → loc_alive σ (l +ₗ i)) →
+      ∀ i : Z, (0 ≤ i < Z.of_nat (ty_vsize ty x))%Z → thin_ptr_alive σ (l +ₗ i)) →
       check_safe_ptr σ (syn_freeze 𝔄) (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄))
         l (pm_mval (syn_pmeta x))⌝%I as %Himp.
     { rewrite bi.pure_impl_forall. iIntros (Hl).
@@ -217,8 +217,8 @@ Section shr_ty_rules.
     have ? : Sized 𝔄 by apply (syn_val_sized x v); rewrite (ty_val_eq ty).
     iDestruct "Own" as "(_ & _ & #Pt & _)". rewrite shr_ty_own_sized.
     iDestruct (bytes_grd_view with "Pt") as (bs) "#Pt'"; [done|].
-    iApply (wp_load_na_guarded_gen_chk _ _ _ v G (l ↦b bs ∗ ⌜ty_bytes ty x bs ∧ loc_aligned l (ty_align ty)⌝)
-      (λ bs, ty_bytes ty x bs ∧ loc_aligned l (ty_align ty)) (g+1) Q
+    iApply (wp_load_na_guarded_gen_chk _ _ _ v G (l ↦b bs ∗ ⌜ty_bytes ty x bs ∧ thin_ptr_aligned l (ty_align ty)⌝)
+      (λ bs, ty_bytes ty x bs ∧ thin_ptr_aligned l (ty_align ty)) (g+1) Q
       with "[$G $£ $Chk]"); [done|by intros ? [_ ?]|intros ? [??]; by eapply ty_bytes_decode| |done].
     iSplit; [iApply (guards_transitive_additive with "Gκ Pt'")|].
     iIntros "!> [Hbs %Hb]". iExists bs. iFrame "Hbs". iSplit; [done|]. by iIntros "$".
@@ -269,7 +269,7 @@ Section shr_ty_rules.
     iModIntro. iExists -[(l, x); x]. iFrame "Obs".
     iDestruct (ty_gho_own_depth_mono _ d (S d) (S d) (S d) with "Gho") as "[#Gho' _]"; [lia..|].
     iSplitR; [|iSplit; [|done]].
-    - iExists _. iSplit; [done|]. rewrite -(val_own_intro_sep _ _ _ _ (VPtr l) (S d)); [|done|by eapply syn_val_at_loc_valid]. iFrame "⧖".
+    - iExists _. iSplit; [done|]. rewrite -(val_own_intro_sep _ _ _ _ (VPtr l) (S d)); [|done|by eapply syn_val_at_thin_ptr_valid]. iFrame "⧖".
       rewrite /= /by_succ shr_ty_own_sized. iFrame "Vp Pt Shr". done.
     - iExists _. iSplit; [done|]. rewrite -(val_own_intro_sep _ _ _ _ v (S d)); [|done|done]. by iFrame "⧖ Gho'".
   Qed.

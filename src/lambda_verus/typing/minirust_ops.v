@@ -562,7 +562,7 @@ Section minirust_ops.
 
   (** The comparisons of wide raw pointers with a length (MiniRust's [compare_ptr]):
       lexicographically by the address and the length. *)
-  Definition wptr_cmp (x1 x2 : loc * ptr_meta) : comparison :=
+  Definition wptr_cmp (x1 x2 : thin_ptr * ptr_meta) : comparison :=
     match Z.compare x1.1.2 x2.1.2 with
     | Eq => Z.compare (Z.of_nat (pm_len x1.2)) (Z.of_nat (pm_len x2.2))
     | c => c
@@ -765,18 +765,18 @@ Section minirust_ops.
       [PtrOffset { inbounds: true }] and [PtrOffsetFrom { inbounds: true }] are UB unless the
       bytes between the pointers are live. A box ([own_ty]) or a permission ([points_to_ty])
       owns the freeable permission of the bytes of its pointee, which shows that they are
-      live. [loc_in_range l0 n l]: [l] is in the range of the [n] bytes at [l0], or just past
+      live. [thin_ptr_in_range l0 n l]: [l] is in the range of the [n] bytes at [l0], or just past
       its end. *)
-  Definition loc_in_range (l0: loc) (n: nat) (l: loc) : Prop :=
+  Definition thin_ptr_in_range (l0: thin_ptr) (n: nat) (l: thin_ptr) : Prop :=
     l.1 = l0.1 ∧ l0.2 ≤ l.2 ≤ l0.2 + n.
 
-  Local Lemma signed_deref_in_range (alive: loc → Prop) l0 (n: nat) l z :
-    (∀ i, 0 ≤ i < n → alive (l0 +ₗ i)) → loc_in_range l0 n l → loc_in_range l0 n (l +ₗ z) →
+  Local Lemma signed_deref_in_range (alive: thin_ptr → Prop) l0 (n: nat) l z :
+    (∀ i, 0 ≤ i < n → alive (l0 +ₗ i)) → thin_ptr_in_range l0 n l → thin_ptr_in_range l0 n (l +ₗ z) →
     signed_deref alive l z.
   Proof.
     intros Ha [Hb Hl] [_ Hl'] i Hi. simpl in Hl'.
     have Hx := Ha (l.2 + Z.min z 0 + i - l0.2) ltac:(lia).
-    destruct l0 as [b0 a0], l as [b a]. rewrite /shift_loc /= in Hx |- *. simpl in *. subst.
+    destruct l0 as [b0 a0], l as [b a]. rewrite /shift_thin_ptr /= in Hx |- *. simpl in *. subst.
     by replace (a + Z.min z 0 + i) with (a0 + (a + Z.min z 0 + i - a0)) by lia.
   Qed.
 
@@ -784,7 +784,7 @@ Section minirust_ops.
   (** The bytes of a box are live and at valid addresses. *)
   Lemma own_ty_gho_alive {𝔄} `{!Sized 𝔄} n (ty: type 𝔄) x d g tid σ :
     heap_ctx σ -∗ (own_ty n ty).(ty_gho_own) x d g tid -∗
-      ⌜∀ i, 0 ≤ i < ty_bsize ty → loc_alive σ (x.1.1 +ₗ i)⌝.
+      ⌜∀ i, 0 ≤ i < ty_bsize ty → thin_ptr_alive σ (x.1.1 +ₗ i)⌝.
   Proof.
     iIntros "σ Own". destruct d as [|d]; [done|].
     iDestruct "Own" as "(_ & (F & _) & _)". rewrite own_blk_sized ?own_al_sized ty_vsize_sized.
@@ -792,15 +792,15 @@ Section minirust_ops.
   Qed.
 
   (** The rules for a value [po ◁ᵥ tyo] that owns the [sz] bytes at [lo y]. *)
-  Local Lemma type_offset_inb_gen_instr {𝔅} `{!NoCell 𝔅} (tyo: type 𝔅) (lo: ~~𝔅 → loc) (sz: nat)
+  Local Lemma type_offset_inb_gen_instr {𝔅} `{!NoCell 𝔅} (tyo: type 𝔅) (lo: ~~𝔅 → thin_ptr) (sz: nat)
       p1 p2 po E L I :
     (∀ y d tid σ, heap_ctx σ -∗ tyo.(ty_gho_own) y d d tid -∗
-      ⌜∀ i, 0 ≤ i < sz → loc_alive σ (lo y +ₗ i)⌝) →
+      ⌜∀ i, 0 ≤ i < sz → thin_ptr_alive σ (lo y +ₗ i)⌝) →
     (∀ y d tid, tyo.(ty_gho_own) y d d tid -∗ ⌜ptr_valid_range (lo y) sz⌝) →
     typed_instr E L I +[p1 ◁ᵥ ptr_ty; p2 ◁ᵥ int_ty isize; po ◁ᵥ tyo]
       (BinOp OffsetInbOp p1 p2) (λ v, +[v ◁ᵥ ptr_ty; po ◁ᵥ tyo])
-      (λ post '-[l; z; y], λ mask π, loc_in_range (lo y) sz l ∧
-        loc_in_range (lo y) sz (l +ₗ z) ∧ post -[l +ₗ z; y] mask π).
+      (λ post '-[l; z; y], λ mask π, thin_ptr_in_range (lo y) sz l ∧
+        thin_ptr_in_range (lo y) sz (l +ₗ z) ∧ post -[l +ₗ z; y] mask π).
   Proof.
     iIntros (Halive Hvalid tid post mask iκs [l [z [y []]]])
       "_ _ _ #PROPH _ _ $$ (p1 & p2 & po & _) #Obs".
@@ -816,19 +816,19 @@ Section minirust_ops.
     iIntros "!> Own". iExists -[l +ₗ z; y]. iSplit.
     - iSplitL "⧖"; [|iSplitL; [|done]].
       + rewrite tctx_val_val. iExists 0%nat. iFrame "⧖". iPureIntro.
-        apply ptr_ty_val. move: Hr2 Hvr. rewrite /loc_in_range /ptr_valid /ptr_valid_range /=. lia.
+        apply ptr_ty_val. move: Hr2 Hvr. rewrite /thin_ptr_in_range /ptr_valid /ptr_valid_range /=. lia.
       + by iApply (tctx_val_intro with "⧖o Own").
     - iApply proph_obs_impl; [|done]=> π [_ [_ ?]]. done.
   Qed.
 
-  Local Lemma type_offset_from_inb_gen_instr {𝔅} `{!NoCell 𝔅} (tyo: type 𝔅) (lo: ~~𝔅 → loc)
+  Local Lemma type_offset_from_inb_gen_instr {𝔅} `{!NoCell 𝔅} (tyo: type 𝔅) (lo: ~~𝔅 → thin_ptr)
       (sz: nat) nonneg p1 p2 po E L I :
     (∀ y d tid σ, heap_ctx σ -∗ tyo.(ty_gho_own) y d d tid -∗
-      ⌜∀ i, 0 ≤ i < sz → loc_alive σ (lo y +ₗ i)⌝) →
+      ⌜∀ i, 0 ≤ i < sz → thin_ptr_alive σ (lo y +ₗ i)⌝) →
     typed_instr E L I +[p1 ◁ᵥ ptr_ty; p2 ◁ᵥ ptr_ty; po ◁ᵥ tyo]
       (BinOp (OffsetFromOp true nonneg) p1 p2) (λ v, +[v ◁ᵥ int_ty isize; po ◁ᵥ tyo])
-      (λ post '-[l1; l2; y], λ mask π, loc_in_range (lo y) sz l1 ∧
-        loc_in_range (lo y) sz l2 ∧ int_in_range isize (l1.2 - l2.2) ∧
+      (λ post '-[l1; l2; y], λ mask π, thin_ptr_in_range (lo y) sz l1 ∧
+        thin_ptr_in_range (lo y) sz l2 ∧ int_in_range isize (l1.2 - l2.2) ∧
         (nonneg = true → l2.2 ≤ l1.2) ∧ post -[l1.2 - l2.2; y] mask π).
   Proof.
     iIntros (Halive tid post mask iκs [l1 [l2 [y []]]])
@@ -844,7 +844,7 @@ Section minirust_ops.
     - iIntros (σ) "σ Own". iDestruct (Halive with "σ Own") as %Ha. iPureIntro.
       rewrite /ptr_distance. destruct Hr1 as [Hb1 ?], Hr2 as [Hb2 ?].
       split; (eapply signed_deref_in_range; [done|split; [done|lia]|]);
-        rewrite /loc_in_range /=; split; [done|lia|done|lia].
+        rewrite /thin_ptr_in_range /=; split; [done|lia|done|lia].
     - iIntros "!> Own". iExists -[l1.2 - l2.2; y]. iSplit.
       + iSplitL "⧖"; [|iSplitL; [|done]].
         * rewrite tctx_val_val. iExists 0%nat. iFrame "⧖". iPureIntro.
@@ -858,10 +858,10 @@ Section minirust_ops.
   Lemma type_offset_inb_perm_instr {𝔄} `{!Sized 𝔄} (ty: type 𝔄) p1 p2 perm E L I :
     typed_instr E L I +[p1 ◁ᵥ ptr_ty; p2 ◁ᵥ int_ty isize; perm ◁ᵥ points_to_ty ty]
       (BinOp OffsetInbOp p1 p2) (λ v, +[v ◁ᵥ ptr_ty; perm ◁ᵥ points_to_ty ty])
-      (λ post '-[l; z; ((l0, bs), x)], λ mask π, loc_in_range l0 (ty_bsize ty) l ∧
-        loc_in_range l0 (ty_bsize ty) (l +ₗ z) ∧ post -[l +ₗ z; ((l0, bs), x)] mask π).
+      (λ post '-[l; z; ((l0, bs), x)], λ mask π, thin_ptr_in_range l0 (ty_bsize ty) l ∧
+        thin_ptr_in_range l0 (ty_bsize ty) (l +ₗ z) ∧ post -[l +ₗ z; ((l0, bs), x)] mask π).
   Proof.
-    eapply typed_instr_wkn; [|eapply (type_offset_inb_gen_instr (points_to_ty ty) bx_loc (ty_bsize ty))].
+    eapply typed_instr_wkn; [|eapply (type_offset_inb_gen_instr (points_to_ty ty) bx_thin_ptr (ty_bsize ty))].
     - by intros post [l [z [[[l0 bs] x] []]]] mask π.
     - intros. iApply (own_ty_gho_alive (ty_bsize ty) ty).
     - intros. iApply (own_ty_gho_valid (ty_bsize ty) ty).
@@ -872,11 +872,11 @@ Section minirust_ops.
   Lemma type_offset_from_inb_perm_instr {𝔄} `{!Sized 𝔄} (ty: type 𝔄) nonneg p1 p2 perm E L I :
     typed_instr E L I +[p1 ◁ᵥ ptr_ty; p2 ◁ᵥ ptr_ty; perm ◁ᵥ points_to_ty ty]
       (BinOp (OffsetFromOp true nonneg) p1 p2) (λ v, +[v ◁ᵥ int_ty isize; perm ◁ᵥ points_to_ty ty])
-      (λ post '-[l1; l2; ((l0, bs), x)], λ mask π, loc_in_range l0 (ty_bsize ty) l1 ∧
-        loc_in_range l0 (ty_bsize ty) l2 ∧ int_in_range isize (l1.2 - l2.2) ∧
+      (λ post '-[l1; l2; ((l0, bs), x)], λ mask π, thin_ptr_in_range l0 (ty_bsize ty) l1 ∧
+        thin_ptr_in_range l0 (ty_bsize ty) l2 ∧ int_in_range isize (l1.2 - l2.2) ∧
         (nonneg = true → l2.2 ≤ l1.2) ∧ post -[l1.2 - l2.2; ((l0, bs), x)] mask π).
   Proof.
-    eapply typed_instr_wkn; [|eapply (type_offset_from_inb_gen_instr (points_to_ty ty) bx_loc (ty_bsize ty))].
+    eapply typed_instr_wkn; [|eapply (type_offset_from_inb_gen_instr (points_to_ty ty) bx_thin_ptr (ty_bsize ty))].
     - by intros post [l1 [l2 [[[l0 bs] x] []]]] mask π.
     - intros. iApply (own_ty_gho_alive (ty_bsize ty) ty).
   Qed.
@@ -885,11 +885,11 @@ Section minirust_ops.
   Lemma type_offset_from_inb_own_instr {𝔄} `{!Sized 𝔄} n (ty: type 𝔄) nonneg p1 p2 pb E L I :
     typed_instr E L I +[p1 ◁ᵥ ptr_ty; p2 ◁ᵥ ptr_ty; pb ◁ᵥ own_ty n ty]
       (BinOp (OffsetFromOp true nonneg) p1 p2) (λ v, +[v ◁ᵥ int_ty isize; pb ◁ᵥ own_ty n ty])
-      (λ post '-[l1; l2; ((l0, bs), x)], λ mask π, loc_in_range l0 (ty_bsize ty) l1 ∧
-        loc_in_range l0 (ty_bsize ty) l2 ∧ int_in_range isize (l1.2 - l2.2) ∧
+      (λ post '-[l1; l2; ((l0, bs), x)], λ mask π, thin_ptr_in_range l0 (ty_bsize ty) l1 ∧
+        thin_ptr_in_range l0 (ty_bsize ty) l2 ∧ int_in_range isize (l1.2 - l2.2) ∧
         (nonneg = true → l2.2 ≤ l1.2) ∧ post -[l1.2 - l2.2; ((l0, bs), x)] mask π).
   Proof.
-    eapply typed_instr_wkn; [|eapply (type_offset_from_inb_gen_instr (own_ty n ty) bx_loc (ty_bsize ty))].
+    eapply typed_instr_wkn; [|eapply (type_offset_from_inb_gen_instr (own_ty n ty) bx_thin_ptr (ty_bsize ty))].
     - by intros post [l1 [l2 [[[l0 bs] x] []]]] mask π.
     - intros. iApply own_ty_gho_alive.
   Qed.
@@ -912,7 +912,7 @@ Section minirust_ops.
     iApply (wp_offset_inb _ ((own_ty n ty).(ty_gho_own) ((l, bs), x) d1 d1 tid) with "Own").
     { iIntros (σ) "σ Own". iDestruct (own_ty_gho_alive with "σ Own") as %Ha.
       iPureIntro. eapply (signed_deref_in_range _ l); [done|..];
-        rewrite /loc_in_range /shift_loc; cbn [fst snd]; (split; [done|lia]). }
+        rewrite /thin_ptr_in_range /shift_thin_ptr; cbn [fst snd]; (split; [done|lia]). }
     iIntros "!> Own". iExists -[((l, bs), x); l +ₗ z]. iSplit.
     - iSplitL "Own"; [|iSplitL; [|done]].
       + by iApply (tctx_val_intro with "⧖1 Own").
@@ -1133,7 +1133,7 @@ Section minirust_ops.
 
   (** A pointer without provenance (MiniRust's [Constant::PointerWithoutProvenance]) at a
       valid (non-null) address. *)
-  Lemma type_ptr_without_prov_instr a E L I :
+  Lemma type_ptr_without_provenance_instr a E L I :
     ptr_valid (addr_ptr a) →
     typed_instr E L I +[] (MLit (VPtr (addr_ptr a))) (λ v, +[v ◁ᵥ ptr_ty])
       (λ post _, post -[addr_ptr a]).

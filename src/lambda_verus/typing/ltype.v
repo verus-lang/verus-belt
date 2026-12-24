@@ -416,7 +416,7 @@ Section lty.
   | SumLty {𝔄l} (EL: enum_layout) (tyl: typel 𝔄l) (i: fin (length 𝔄l))
       (lt: lty (𝔄l !!ₗ i))
       : lty (enumₛ EL 𝔄l)
-  | ShrLty {𝔄} (lt: lty 𝔄) (κ: lft) : lty (at_locₛ 𝔄)
+  | ShrLty {𝔄} (lt: lty 𝔄) (κ: lft) : lty (at_thin_ptrₛ 𝔄)
   | OfRes {𝔄} (ty: type 𝔄) : lty 𝔄
   | ResUniqLty {𝔄} (lt: lty 𝔄) (κ: lft) : lty (uniq_borₛ 𝔄)
   | Moved {𝔄} (ty: type 𝔄) : lty 𝔄
@@ -1116,7 +1116,7 @@ Section ltype_own.
       length; as [cpd_meta] for a compound place), so that the pointer to it has the metadata of the
       refinement ([uniq_node]). *)
   Definition ofty_uniq {𝔄} (κ: lft) (ξi: positive) (ty: type 𝔄) (lr: place_rfn 𝔄)
-      (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ x idx, place_rfn_rel lr x ∗ ⌜syn_pmeta x = syn_pmeta (place_rfn_wit lr) ∧ pm_valid (syn_pmeta x)⌝ ∗
       uniq_body ty x ξi d g idx κ tid l.
 
@@ -1124,7 +1124,7 @@ Section ltype_own.
       refinement) shared at [κ'] (a guard of its bytes and its sharing predicate), the view of
       [shr_blocked_uniq]. It is persistent. *)
   Definition shr_lview {𝔄} (κ': lft) (ty: type 𝔄) (lr: place_rfn 𝔄) (d g: nat)
-      (tid: thread_id) (l: loc) : iProp Σ :=
+      (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     vbytes_shr κ' (g+1) ty l (place_rfn_wit lr) ∗ ty.(ty_shr) κ' (place_rfn_wit lr) d g tid.
 
   Global Instance shr_lview_persistent {𝔄} κ' (ty: type 𝔄) lr d g tid l :
@@ -1138,9 +1138,9 @@ Section ltype_own.
       tokens of the counting storage [γ] of an unfolded union, which stores its bytes at [bk].
       The byte owners use [bkfrz] (frozen bytes) and [bkmt] (plain bytes), which are the
       memory predicates [bytes_frz] and [↦b] at [[]]. *)
-  Definition bkfrz {𝔄} (bk: bkend) (ty: type 𝔄) (l: loc) (x: ~~𝔄) (fbs: list fbyte) : iProp Σ :=
+  Definition bkfrz {𝔄} (bk: bkend) (ty: type 𝔄) (l: thin_ptr) (x: ~~𝔄) (fbs: list fbyte) : iProp Σ :=
     match bk with [] => bytes_frz ty l x fbs | _ :: _ => bytes_frz_b bk ty l x fbs end.
-  Definition bkmt (bk: bkend) (l: loc) (bs: list abyte) : iProp Σ :=
+  Definition bkmt (bk: bkend) (l: thin_ptr) (bs: list abyte) : iProp Σ :=
     match bk with [] => l ↦b bs | _ :: _ => bkbytes bk l bs end.
 
   Lemma bkfrz_b {𝔄} bk (ty: type 𝔄) l x fbs : bkfrz bk ty l x fbs ⊣⊢ bytes_frz_b bk ty l x fbs.
@@ -1156,20 +1156,20 @@ Section ltype_own.
       for an unblocked leaf, a byte state related to the refinement for a blocked leaf,
       the frozen bytes for a shared-blocked leaf. *)
   Definition ofty_owned_atb {𝔄} (bk: bkend) (m: nat) (ty: type 𝔄) (x: ~~𝔄) fbs (d g: nat)
-      (tid: thread_id) (l: loc) : iProp Σ :=
+      (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     bkfrz bk ty l x fbs ∗ ▷^m ty.(ty_gho_own) x d g tid.
   Notation ofty_owned_at := (ofty_owned_atb []).
   Definition rofty_owned_at {𝔄} (m: nat) (ty: type 𝔄) (x: ~~𝔄) fbs (d g: nat) (tid: thread_id)
-      (l: loc) : iProp Σ :=
+      (l: thin_ptr) : iProp Σ :=
     vbytes_frz ty l x fbs ∗ ▷^m ty.(ty_gho_own) x d g tid.
 
   (** An unblocked leaf: exact bytes. *)
   Definition ofty_rel_bb {𝔄} (bk: bkend) (m: nat) (ty: type 𝔄) (lr: place_rfn 𝔄) bπ (d g: nat)
-      (tid: thread_id) (l: loc) : iProp Σ :=
+      (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ x fbs, place_rfn_rel lr x ∗ ⌜∀ π, bπ π = fbs⌝ ∗ ofty_owned_atb bk m ty x fbs d g tid l.
   Notation ofty_rel_b := (ofty_rel_bb []).
   Definition rofty_rel_b {𝔄} (m: nat) (ty: type 𝔄) (lr: place_rfn 𝔄) bπ (d g: nat)
-      (tid: thread_id) (l: loc) : iProp Σ :=
+      (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ x fbs, place_rfn_rel lr x ∗ ⌜syn_pmeta x = syn_pmeta (place_rfn_wit lr)⌝ ∗
       ⌜∀ π, bπ π = fbs⌝ ∗ rofty_owned_at m ty x fbs d g tid l.
 
@@ -1178,14 +1178,14 @@ Section ltype_own.
       a guard of these bytes in memory ([bytes_xgrd]; at a backend [bk ≠ []] the guard of the
       backend's bytes, [bkfbytes_guard], gives it). *)
   Definition shr_blocked_owned_bb {𝔄} (bk: bkend) (m: nat) (ty: type 𝔄) (α: lft)
-      (lr: place_rfn 𝔄) bπ (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (lr: place_rfn 𝔄) bπ (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ x fbs, place_rfn_rel lr x ∗ ⌜∀ π, bπ π = fbs⌝ ∗
       (⌜syn_sized 𝔄 ∧ length fbs = syn_bsize 𝔄⌝ ∗ ⟨π, pbrel (vπ x π) fbs⟩) ∗
       bytes_xgrd (llft_alive α) (↑NllftG) 1 ty l x fbs ∗ ty.(ty_shr) α x d g tid ∗
       ([†α] ={lazyB}=∗ ofty_owned_atb bk m ty x fbs d g tid l).
   Notation shr_blocked_owned_b := (shr_blocked_owned_bb []).
   Definition rshr_blocked_owned_b {𝔄} (m: nat) (ty: type 𝔄) (α: lft) (lr: place_rfn 𝔄) bπ
-      (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ x fbs, place_rfn_rel lr x ∗ ⌜syn_pmeta x = syn_pmeta (place_rfn_wit lr)⌝ ∗
       ⌜∀ π, bπ π = fbs⌝ ∗ (⌜length fbs = syn_vbsize x⌝ ∗ ⟨π, pbrel (vπ x π) fbs⟩) ∗
       vbytes_xgrd (llft_alive α) (↑NllftG) 1 ty l x fbs ∗ ty.(ty_shr) α x d g tid ∗
@@ -1194,7 +1194,7 @@ Section ltype_own.
   (** A blocked leaf at a fat position: as [uniq_blocked_owned_b], with root bytes of the
       metadata of the refinement. *)
   Definition uniq_blocked_fat_owned_b {𝔄} (m: nat) (ty: type 𝔄) (α: lft) (lr: place_rfn 𝔄)
-      (bπ: proph (list fbyte)) (tid: thread_id) (l: loc) : iProp Σ :=
+      (bπ: proph (list fbyte)) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ⟨π, pbrel (place_rfn_den lr π) (bπ π)⟩ ∗ ⌜place_rfn_bdep lr bπ⌝ ∗
     ⌜∀ π, length (bπ π) = syn_vbsize (place_rfn_wit lr)⌝ ∗ ⌜place_rfn_bpin lr bπ⌝ ∗
     place_rfn_mobs lr ∗
@@ -1212,7 +1212,7 @@ Section ltype_own.
       ([ty_shr_guard_proph]) when the place is resolved while the leaf is shared. The sharing
       information is persistent, so the leaf can still be read while [α] is alive. As in RefinedRust's [ShrBlockedLtype]. *)
   Definition shr_blocked_owned {𝔄} (m: nat) (ty: type 𝔄) (α: lft) (lr: place_rfn 𝔄)
-      (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ bπ, shr_blocked_owned_b m ty α lr bπ d g tid l.
 
   (** ** Shared-blocked compound places
@@ -1222,7 +1222,7 @@ Section ltype_own.
       value-dependent MiniRust type ([vbytes_shr]: the array of the elements, for a slice);
       for a sized type they are [bytes_shr] ([shr_view_sized] of [typing/place_pshr.v]). *)
   Definition shr_view {𝔄} (κ: lft) (ty: type 𝔄) (y: ~~𝔄) (d g: nat) (tid: thread_id)
-      (l: loc) : iProp Σ :=
+      (l: thin_ptr) : iProp Σ :=
     vbytes_shr κ (g+1) ty l y ∗ ty.(ty_shr) κ y d g tid.
 
   Global Instance shr_view_persistent {𝔄} κ (ty: type 𝔄) y d g tid l :
@@ -1232,7 +1232,7 @@ Section ltype_own.
       value of [r] as it is in memory ([prfn_sval]: the witness of [r], up to the depths and
       indices of its nested unique borrows). *)
   Definition shr_sview {𝔄} (κ: lft) (ty: type 𝔄) (r: prfn 𝔄) (d g: nat) (tid: thread_id)
-      (l: loc) : iProp Σ :=
+      (l: thin_ptr) : iProp Σ :=
     ∃ y, ⌜prfn_sval r y⌝ ∗ shr_view κ ty y d g tid l.
 
   Global Instance shr_sview_persistent {𝔄} κ (ty: type 𝔄) r d g tid l :
@@ -1242,7 +1242,7 @@ Section ltype_own.
       value that needs one later; for a sized place, [fbs] are the bytes of the tree (from which
       the share of an enclosing union gets the chunks of its field). *)
   Definition shr_zsview {𝔄} (κ: lft) (ty: type 𝔄) (r: prfn 𝔄) (tπ: proph btree) (d g: nat)
-      (tid: thread_id) (l: loc) : iProp Σ :=
+      (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ y fbs, ⌜prfn_sval r y⌝ ∗ ⌜syn_sized 𝔄 → ∀ π, bt_bytes (tπ π) = fbs⌝ ∗
       shr_view κ ty y d g tid l ∗ vbytes_xgrd (llft_alive κ) (↑NllftG) 1 ty l y fbs.
 
@@ -1303,23 +1303,23 @@ Section ltype_own.
       (at some smaller depths) once [α] has ended. The value of the place does not change while
       it is shared. *)
   Definition shrblk_bown {𝔄} (b: bool) (α: lft) (ty: type 𝔄)
-      (F: prfn 𝔄 → proph btree → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn 𝔄) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (F: prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn 𝔄) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     shrblk_facts b r tπ ∗ shr_zsview α ty r tπ d g tid l ∗
     ([†α] ={lazyB}=∗ ∃ d' g', ⌜d' ≤ d ∧ g' ≤ g⌝ ∗ F r tπ d' g' tid l).
 
   (** The node of a shared-blocked compound place at its pattern [PatShrBlocked α p], with
       the interpretation [child] of its contents. *)
   Definition shrblk_bnode {𝔄} (b: bool) (ty: type 𝔄)
-      (child: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → loc → iProp Σ)
-      (p: lpat) (r: prfn 𝔄) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (p: lpat) (r: prfn 𝔄) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match p with
     | PatShrBlocked α p' => shrblk_bown b α ty (child p') r tπ d g tid l
     | _ => False
     end%I.
   Definition shrblk_node {𝔄} (b: bool) (ty: type 𝔄)
-      (child: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → loc → iProp Σ)
-      (p: lpat) (r: prfn 𝔄) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (p: lpat) (r: prfn 𝔄) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ tπ, shrblk_bnode b ty child p r tπ d g tid l.
 
   Lemma shrblk_bnode_inl {𝔄} b (ty: type 𝔄) child p lr tπ d g tid l :
@@ -1357,7 +1357,7 @@ Section ltype_own.
       leaves: a shared-blocked leaf is only part of compound places; a shared whole referent of a
       unique borrow is the [Uniq]-mode leaf [shr_blocked_uniq].) *)
   Definition leaf_owned_s {𝔄} (c: bool) (m: nat) (ty: type 𝔄) (p: lpat) (r: prfn 𝔄)
-      (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inr _ => False
     | inl lr =>
@@ -1383,26 +1383,26 @@ Section ltype_own.
       The flag only matters in [Owned] mode: in [Uniq] mode a leaf is the body of a unique
       borrow, which is value-dependent already. *)
   Definition rofty_owned {𝔄} (m: nat) (ty: type 𝔄) (x: ~~𝔄) (d g: nat)
-      (tid: thread_id) (l: loc) : iProp Σ :=
+      (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     rbytes ty x l ∗ ▷^m ty.(ty_gho_own) x d g tid.
 
   Definition uniq_blocked_fat_owned {𝔄} (m: nat) (ty: type 𝔄) (α: lft) (lr: place_rfn 𝔄)
-      (tid: thread_id) (l: loc) : iProp Σ :=
+      (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ bπ, uniq_blocked_fat_owned_b m ty α lr bπ tid l.
 
   Definition rshr_blocked_owned {𝔄} (m: nat) (ty: type 𝔄) (α: lft) (lr: place_rfn 𝔄)
-      (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ bπ, rshr_blocked_owned_b m ty α lr bπ d g tid l.
 
   (** An unblocked leaf at a fat position: its value has the metadata of the refinement (as
       [ofty_uniq]; for a sized type this is trivial). *)
   Definition rofty_rel {𝔄} (m: nat) (ty: type 𝔄) (lr: place_rfn 𝔄) (d g: nat) (tid: thread_id)
-      (l: loc) : iProp Σ :=
+      (l: thin_ptr) : iProp Σ :=
     ∃ x, place_rfn_rel lr x ∗ ⌜syn_pmeta x = syn_pmeta (place_rfn_wit lr)⌝ ∗
       rofty_owned m ty x d g tid l.
 
   Definition rleaf_owned_s {𝔄} (c: bool) (m: nat) (ty: type 𝔄) (p: lpat) (r: prfn 𝔄)
-      (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inr _ => False
     | inl lr =>
@@ -1417,7 +1417,7 @@ Section ltype_own.
       [bk]. A blocked leaf is exclusive ([lty_excl]): it owns bytes in memory,
       also in the core interpretation. *)
   Definition leaf_bownb {𝔄} (bk: bkend) (c: bool) (m: nat) (ty: type 𝔄) (p: lpat) (r: prfn 𝔄) bπ
-      (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inr _ => False
     | inl lr =>
@@ -1431,7 +1431,7 @@ Section ltype_own.
     end%I.
   Notation leaf_bown := (leaf_bownb []).
   Definition rleaf_bown {𝔄} (c: bool) (m: nat) (ty: type 𝔄) (p: lpat) (r: prfn 𝔄) bπ
-      (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inr _ => False
     | inl lr =>
@@ -1444,13 +1444,13 @@ Section ltype_own.
     end%I.
 
   (** The byte state of a leaf: its bytes, without marks. *)
-  Definition bleaf {𝔄} (F: prfn 𝔄 → proph (list fbyte) → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn 𝔄) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+  Definition bleaf {𝔄} (F: prfn 𝔄 → proph (list fbyte) → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn 𝔄) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ bπ, ⌜∀ π, tπ π = bt_leaf (bπ π)⌝ ∗ F r bπ d g tid l.
 
   (** A resolved leaf and a moved-out leaf: exact bytes. *)
   Definition res_bleafb {𝔄} (bk: bkend) (m: nat) (ty: type 𝔄) (r: prfn 𝔄) (tπ: proph btree)
-      (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inr _ => False
     | inl lr => ∃ x fbs, place_rfn_rel lr x ∗ ⌜∀ π, tπ π = bt_leaf fbs⌝ ∗ bkfrz bk ty l x fbs ∗
@@ -1469,11 +1469,11 @@ Section ltype_own.
   Definition moved_rd (iv: bool) (𝔄: syn_type) (bs: list abyte) : Prop :=
     if iv then pb_reads_ok (syn_pbytes 𝔄) bs else True.
   Definition moved_bleafb {𝔄} (bk: bkend) (iv: bool) (ty: type 𝔄) (r: prfn 𝔄) (tπ: proph btree)
-      (l: loc) : iProp Σ :=
+      (l: thin_ptr) : iProp Σ :=
     match r with
     | inr _ => False
     | inl lr => ∃ bs fbs, ⌜∀ π, tπ π = bt_leaf fbs⌝ ∗ ⌜moved_wit lr fbs⌝ ∗
-        (bkmt bk l bs ∗ ⌜length bs = ty_bsize ty⌝) ∗ ⌜loc_aligned l (ty_align ty)⌝ ∗ ⌜syn_sized 𝔄⌝ ∗
+        (bkmt bk l bs ∗ ⌜length bs = ty_bsize ty⌝) ∗ ⌜thin_ptr_aligned l (ty_align ty)⌝ ∗ ⌜syn_sized 𝔄⌝ ∗
         ⌜moved_rd iv 𝔄 bs⌝
     end%I.
   Notation moved_bleaf := (moved_bleafb []).
@@ -1481,17 +1481,17 @@ Section ltype_own.
   (** [n] bytes of memory at [l], which may embed cells (the memory of a leaf whose value
       embeds cells: the contents ([gcont]) of a value of size [n]); before the memory is
       freed, the cells are dropped ([mem_cell_forget]). *)
-  Definition mem_cell (l: loc) (n: nat) : iProp Σ :=
+  Definition mem_cell (l: thin_ptr) (n: nat) : iProp Σ :=
     ∃ m fv, ⌜mty_wf m ∧ mty_size m = n⌝ ∗ gcont l m fv.
   (** Plain bytes of memory (without cells; the cells of the memory of a place are dropped
       before it is freed, [lty_omem_forget] of [typing/place_resolve.v]). *)
-  Definition mem_bytes (l: loc) (n: nat) : iProp Σ := ∃ bs, l ↦b bs ∗ ⌜length bs = n⌝.
+  Definition mem_bytes (l: thin_ptr) (n: nat) : iProp Σ := ∃ bs, l ↦b bs ∗ ⌜length bs = n⌝.
 
   (** Memory of a value of [𝔄] whose plain bytes are valid at the reads of [𝔄]: contents at the
       MiniRust type of [𝔄] (which may embed cells; their bytes decode once the cells are
       dropped, [mem_cellv_forget]), or plain bytes valid at the reads ([pb_reads_ok]; e.g.
       the bytes left by a move). *)
-  Definition mem_cellv (𝔄: syn_type) (l: loc) : iProp Σ :=
+  Definition mem_cellv (𝔄: syn_type) (l: thin_ptr) : iProp Σ :=
     (∃ fv, gcont l (syn_mty 𝔄) fv) ∨
     (∃ bs, l ↦b bs ∗ ⌜length bs = syn_bsize 𝔄 ∧ pb_reads_ok (syn_pbytes 𝔄) bs⌝).
 
@@ -1508,17 +1508,17 @@ Section ltype_own.
       ended, the memory of the leaf, which may still embed cells and whose bytes are valid at
       the reads of [𝔄] ([mem_cellv]); the registry of the cells and a later credit, to drop
       them ([unblock_tctx_oplace_drop]). *)
-  Definition drop_lender (α: lft) (𝔄: syn_type) (l: loc) : iProp Σ :=
+  Definition drop_lender (α: lft) (𝔄: syn_type) (l: thin_ptr) : iProp Σ :=
     gcells_ctx ∗ £ 1 ∗ ([†α] ={↑Nllft}=∗ ▷ mem_cellv 𝔄 l).
 
   (** A drop-blocked leaf: the byte state and the facts of a moved-out leaf
       ([moved_bleaf]), its memory lent ([drop_lender]). *)
   Definition drop_blocked_bleaf {𝔄} (ty: type 𝔄) (α: lft) (r: prfn 𝔄) (tπ: proph btree)
-      (l: loc) : iProp Σ :=
+      (l: thin_ptr) : iProp Σ :=
     match r with
     | inr _ => False
     | inl lr => ∃ fbs, ⌜∀ π, tπ π = bt_leaf fbs⌝ ∗ ⌜moved_wit lr fbs⌝ ∗
-        drop_lender α 𝔄 l ∗ ⌜loc_aligned l (ty_align ty)⌝ ∗ ⌜syn_sized 𝔄⌝
+        drop_lender α 𝔄 l ∗ ⌜thin_ptr_aligned l (ty_align ty)⌝ ∗ ⌜syn_sized 𝔄⌝
     end%I.
 
   (** ** Byte cells of nodes *)
@@ -1526,20 +1526,20 @@ Section ltype_own.
   (** The rest of the bytes of an enum at variant [i] (its taggers and its padding: the
       bytes before and after the payload, from which, with any valid payload, the
       discriminator reads [i], [enum_rest_ok]), and padding bytes. *)
-  Definition enum_rest (EL: enum_layout) (𝔅l: syn_typel) (i: fin (length 𝔅l)) (l: loc)
+  Definition enum_rest (EL: enum_layout) (𝔅l: syn_typel) (i: fin (length 𝔅l)) (l: thin_ptr)
       : iProp Σ :=
     ∃ b1 b2, l ↦b b1 ∗ (l +ₗ (enum_off EL 𝔅l i + syn_bsize (𝔅l !!ₗ i))%nat) ↦b b2 ∗
-      ⌜enum_rest_ok EL 𝔅l i b1 b2⌝ ∗ ⌜loc_aligned l (syn_align (enumₛ EL 𝔅l))⌝ ∗
+      ⌜enum_rest_ok EL 𝔅l i b1 b2⌝ ∗ ⌜thin_ptr_aligned l (syn_align (enumₛ EL 𝔅l))⌝ ∗
       enum_wit EL 𝔅l l.
   (** A guard of the rest, with its bytes fixed outside the guard (below a shared
       reference, the rest cannot change: it is never in a cell). *)
   Definition enum_rest_grd (G: iProp Σ) (n: nat) (EL: enum_layout) (𝔅l: syn_typel)
-      (i: fin (length 𝔅l)) (l: loc) : iProp Σ :=
+      (i: fin (length 𝔅l)) (l: thin_ptr) : iProp Σ :=
     ∃ b1 b2, G &&{↑NllftG; n}&&> enum_rest_at EL 𝔅l i l b1 b2.
   Global Instance enum_rest_grd_persistent G n EL 𝔅l i l :
     Persistent (enum_rest_grd G n EL 𝔅l i l).
   Proof. apply _. Qed.
-  Definition pad_cell (l: loc) (n: nat) : iProp Σ := ∃ bs, l ↦b bs ∗ ⌜length bs = n⌝.
+  Definition pad_cell (l: thin_ptr) (n: nat) : iProp Σ := ∃ bs, l ↦b bs ∗ ⌜length bs = n⌝.
 
 
   (** A MiniRust value of a value of [ty]. *)
@@ -1623,12 +1623,12 @@ Section ltype_own.
   Lemma syn_malign_sized 𝔄 pm : syn_sized 𝔄 → syn_malign 𝔄 pm = syn_align 𝔄.
   Proof. rewrite /syn_malign. destruct (syn_sized 𝔄); [done|intros []]. Qed.
 
-  Definition oroot_ok {𝔄} (l: loc) (x: ~~𝔄) : Prop :=
+  Definition oroot_ok {𝔄} (l: thin_ptr) (x: ~~𝔄) : Prop :=
     ptr_valid_range l (syn_vbsize x) ∧
     (syn_sized 𝔄 ∨ syn_kind 𝔄 ≠ MKThin ∧ pm_valid (syn_pmeta x) ∧
-      loc_aligned l (mty_align (syn_vmty x)) ∧ syn_vsized 𝔄).
+      thin_ptr_aligned l (mty_align (syn_vmty x)) ∧ syn_vsized 𝔄).
   Definition oroot_blk {𝔄} (n: nat) (x: ~~𝔄) : nat := if syn_sized 𝔄 then n else syn_vbsize x.
-  Definition oroot_fr {𝔄} (n: nat) (x: ~~𝔄) (l: loc) : iProp Σ :=
+  Definition oroot_fr {𝔄} (n: nat) (x: ~~𝔄) (l: thin_ptr) : iProp Σ :=
     freeable_sz (oroot_blk n x) (syn_vbsize x) (syn_malign 𝔄 (syn_pmeta x)) l ∗ ▷ pm_vt_own (syn_pmeta x).
   (* Opaque to the proof mode, so that the later of the vtable stays when laters are stripped
      from a context. *)
@@ -1636,18 +1636,18 @@ Section ltype_own.
 
   (** The value-dependent alignment gives the static one (1 for a trait object). *)
   Lemma lm_vmty_aligned 𝔄 l pm :
-    loc_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm)) → loc_aligned l (syn_align 𝔄).
+    thin_ptr_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm)) → thin_ptr_aligned l (syn_align 𝔄).
   Proof.
     destruct (lm_hasdyn (syn_meta 𝔄)) eqn:Hd.
     - intros _. destruct (syn_meta_hasdyn 𝔄 Hd) as [u Hu].
-      rewrite /syn_align /syn_mty Hu /=. apply loc_aligned_1.
+      rewrite /syn_align /syn_mty Hu /=. apply thin_ptr_aligned_1.
     - by rewrite lm_vmty_align // /syn_align /syn_mty lm_align_mty.
   Qed.
 
   (** Without a trait object, the value-dependent alignment is the static one. *)
   Lemma lm_vmty_aligned_nodyn 𝔄 l pm :
     syn_kind 𝔄 ≠ MKVt →
-    loc_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm)) ↔ loc_aligned l (syn_align 𝔄).
+    thin_ptr_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm)) ↔ thin_ptr_aligned l (syn_align 𝔄).
   Proof.
     intros Hk. by rewrite lm_vmty_align ?syn_kind_nodyn // /syn_align /syn_mty lm_align_mty.
   Qed.
@@ -1751,8 +1751,8 @@ Section ltype_own.
       laters, holds the inclusions and the outer tokens of the opened nodes of the
       referent ([oincl], [utok]). *)
   Definition uniq_node {𝔅} (m: nat) (κ': lft) (ty: type 𝔅) (T: iProp Σ)
-      (child: positive → prfn 𝔅 → proph btree → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn (uniq_borₛ 𝔅)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: positive → prfn 𝔅 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn (uniq_borₛ 𝔅)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr (l', r', ξi) => ptr_vcell l l' (prfn_pmeta r') ∗ ∃ tπ',
@@ -1770,8 +1770,8 @@ Section ltype_own.
       ([bt_marks], [bmark_ok]). For a sized pointee, [ptr_cell],
       [ptr_valid_range l' (syn_bsize 𝔅)] and [freeable_sz n (syn_bsize 𝔅) (syn_align 𝔅) l']. *)
   Definition own_node {𝔅} (m: nat) (n: nat)
-      (child: prfn 𝔅 → proph btree → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn (boxₛ 𝔅)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: prfn 𝔅 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn (boxₛ 𝔅)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr (l', bs, r') =>
@@ -1785,9 +1785,9 @@ Section ltype_own.
       the field places (with the patterns [ps], [PatLeaf] when missing) at their
       refinements [rs]. *)
   Fixpoint fields_node {𝔅l} (offs: list nat)
-      (cs: hlist (λ 𝔅, lpat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ) 𝔅l)
-      (ps: list lpat) {struct cs} : plist (λ 𝔅, prfn 𝔅) 𝔅l → nat → nat → thread_id → loc → iProp Σ :=
-    match cs in hlist _ 𝔅l return plist (λ 𝔅, prfn 𝔅) 𝔅l → nat → nat → thread_id → loc → iProp Σ with
+      (cs: hlist (λ 𝔅, lpat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ) 𝔅l)
+      (ps: list lpat) {struct cs} : plist (λ 𝔅, prfn 𝔅) 𝔅l → nat → nat → thread_id → thin_ptr → iProp Σ :=
+    match cs in hlist _ 𝔅l return plist (λ 𝔅, prfn 𝔅) 𝔅l → nat → nat → thread_id → thin_ptr → iProp Σ with
     | +[] => λ _ _ _ _ _, True
     | c +:: cs' => λ rs d g tid l,
         match offs with
@@ -1800,16 +1800,16 @@ Section ltype_own.
   (** The pure part of the padding [bs] of a struct ([struct_vpad_at]): its length and the
       alignment of the location. *)
   Definition struct_vpad_ok (L: struct_layout) (u: bool) (𝔅l: syn_typel) (pm: ptr_meta)
-      (l: loc) (bs: list abyte) : Prop :=
+      (l: thin_ptr) (bs: list abyte) : Prop :=
     length bs = (if u then mty_size (lm_vmty (syn_meta (gstructₛ L true 𝔅l)) pm)
       else struct_size L 𝔅l) ∧
-    loc_aligned l (syn_align (gstructₛ L u 𝔅l)).
+    thin_ptr_aligned l (syn_align (gstructₛ L u 𝔅l)).
 
   (** The node of a struct: its fields, at the offsets of its layout, and its padding. The
       padding has no ghost ownership, so the node does not depend on the mode. *)
   Definition struct_node {𝔅l} (L: struct_layout) (u: bool)
-      (cs: hlist (λ 𝔅, lpat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ) 𝔅l)
-      (ps: list lpat) (r: prfn (gstructₛ L u 𝔅l)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (cs: hlist (λ 𝔅, lpat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ) 𝔅l)
+      (ps: list lpat) (r: prfn (gstructₛ L u 𝔅l)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr rs => fields_node (struct_goffs L u 𝔅l) cs ps rs d g tid l ∗
@@ -1820,8 +1820,8 @@ Section ltype_own.
       payload at its offset. The rest has no ghost ownership, so the node does not depend
       on the mode. *)
   Definition sum_node (EL: enum_layout) {𝔅l} (tyl: typel 𝔅l) (i: fin (length 𝔅l))
-      (child: prfn (𝔅l !!ₗ i) → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn (enumₛ EL 𝔅l)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: prfn (𝔅l !!ₗ i) → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn (enumₛ EL 𝔅l)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr s =>
@@ -1835,8 +1835,8 @@ Section ltype_own.
       ([cs +!! j], at the pattern [pat_nth p j]): the rest of the bytes of variant [j] and the
       payload, as [sum_node] at [j]. *)
   Definition sum_any_node (EL: enum_layout) {𝔅l}
-      (cs: hlist (λ 𝔅, lpat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ) 𝔅l)
-      (p: lpat) (r: prfn (enumₛ EL 𝔅l)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (cs: hlist (λ 𝔅, lpat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ) 𝔅l)
+      (p: lpat) (r: prfn (enumₛ EL 𝔅l)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr s => let 'xinj j r' := to_xsum s in
@@ -1848,13 +1848,13 @@ Section ltype_own.
       is at the offset [j * syn_bsize 𝔅] (the stride of an array, [array_off_eq]), with the
       interpretation [child j]. The nodes are [False] at an unstructured refinement. They
       have no ghost ownership of their own, so they do not depend on the mode. *)
-  Definition elems_node {𝔅} (child: nat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)
-      (es: list (prfn 𝔅)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+  Definition elems_node {𝔅} (child: nat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (es: list (prfn 𝔅)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     [∗ list] j ↦ e ∈ es, child j e d g tid (l +ₗ (j * syn_bsize 𝔅)%nat).
 
   (** Elements of any number. *)
-  Definition slice_node {𝔅} (child: nat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn (sliceₛ 𝔅)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+  Definition slice_node {𝔅} (child: nat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn (sliceₛ 𝔅)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr es => elems_node child es d g tid l
@@ -1862,8 +1862,8 @@ Section ltype_own.
 
   (** Exactly [n] elements. *)
   Definition array_node {𝔅} (n: nat)
-      (child: nat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn (sliceₛ 𝔅)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: nat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn (sliceₛ 𝔅)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr es => ⌜length es = n⌝ ∗ elems_node child es d g tid l
@@ -1877,8 +1877,8 @@ Section ltype_own.
       the type of a hole in a part, see [pctx_own]; it is a condition of simplicity,
       [lty_uok].) *)
   Definition concat_node {𝔅} (px: plen) (sl sr: rshape)
-      (cl cr: prfn (sliceₛ 𝔅) → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn (sliceₛ 𝔅)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (cl cr: prfn (sliceₛ 𝔅) → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn (sliceₛ 𝔅)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr es => ⌜px_ok px ∧ px_len px (length es) ≤ length es⌝ ∗
@@ -1891,8 +1891,8 @@ Section ltype_own.
       array). (That [child] folds to the slice of the element type is a condition of
       simplicity, [lty_uok].) *)
   Definition asslice_node {𝔅} (n: nat)
-      (child: prfn (sliceₛ 𝔅) → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn (arrayₛ n 𝔅)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: prfn (sliceₛ 𝔅) → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn (arrayₛ n 𝔅)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr rs => child (inr (parray_to_list rs)) d g tid l ∗
@@ -1903,8 +1903,8 @@ Section ltype_own.
       refinement of the shape [sh] of the refinements of [child] ([arr_join]); [w] is a default
       array value. *)
   Definition asarray_node {𝔅} (k: nat) (sh: rshape) (w: ~~(arrayₛ k 𝔅))
-      (child: prfn (arrayₛ k 𝔅) → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn (sliceₛ 𝔅)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: prfn (arrayₛ k 𝔅) → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn (sliceₛ 𝔅)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr es => ⌜arr_split (arr_join k sh w es) = es⌝ ∗ child (arr_join k sh w es) d g tid l
@@ -1917,17 +1917,17 @@ Section ltype_own.
   (** ** Pointer nodes: the bytes of the pointer *)
 
   (** The cell [ptr_vcell_at] of a pointer at the backend [bk]. *)
-  Definition ptr_vcell_atb (bk: bkend) (l: loc) (l': loc) (pm: ptr_meta) (bs: list abyte) : iProp Σ :=
+  Definition ptr_vcell_atb (bk: bkend) (l: thin_ptr) (l': thin_ptr) (pm: ptr_meta) (bs: list abyte) : iProp Σ :=
     match bk with
     | [] => ptr_vcell_at l l' pm bs
-    | _ :: _ => bkbytes bk l bs ∗ ⌜ptr_vbytes l' pm bs⌝ ∗ ⌜loc_aligned l PTR_ALIGN⌝
+    | _ :: _ => bkbytes bk l bs ∗ ⌜ptr_vbytes l' pm bs⌝ ∗ ⌜thin_ptr_aligned l PTR_ALIGN⌝
     end.
   Lemma ptr_vcell_atb_eq bk l l' pm bs :
-    ptr_vcell_atb bk l l' pm bs ⊣⊢ bkmt bk l bs ∗ ⌜ptr_vbytes l' pm bs⌝ ∗ ⌜loc_aligned l PTR_ALIGN⌝.
+    ptr_vcell_atb bk l l' pm bs ⊣⊢ bkmt bk l bs ∗ ⌜ptr_vbytes l' pm bs⌝ ∗ ⌜thin_ptr_aligned l PTR_ALIGN⌝.
   Proof. by destruct bk. Qed.
 
   (** The bytes of a pointer (the region ends there). *)
-  Definition ptr_bcellb (bk: bkend) (l: loc) (l': loc) (pm: ptr_meta) (tπ: proph btree)
+  Definition ptr_bcellb (bk: bkend) (l: thin_ptr) (l': thin_ptr) (pm: ptr_meta) (tπ: proph btree)
       : iProp Σ :=
     ∃ bs, ⌜∀ π, tπ π = bt_leaf (inr <$> bs)⌝ ∗ ptr_vcell_atb bk l l' pm bs.
   Notation ptr_bcell := (ptr_bcellb []).
@@ -1935,8 +1935,8 @@ Section ltype_own.
   (** The referent of a nested unique borrow is the region of another body, at the byte state
       [tπ'] pinned in the state of that body. [T] is as for [uniq_node]. *)
   Definition uniq_bnodeb {𝔅} (bk: bkend) (m: nat) (κ': lft) (ty: type 𝔅) (T: iProp Σ)
-      (child: positive → prfn 𝔅 → proph btree → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn (uniq_borₛ 𝔅)) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: positive → prfn 𝔅 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn (uniq_borₛ 𝔅)) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr (l', r', ξi) => ∃ tπ', ptr_bcellb bk l l' (prfn_pmeta r') tπ ∗ ⌜ty_vvalid ty l' (prfn_wit r')⌝ ∗ vptr_ok l' (prfn_wit r') ∗ ⧗(2 + m) ∗
@@ -1948,8 +1948,8 @@ Section ltype_own.
       those recorded in the refinement, overlaid with the byte prophecies of its prophetic
       leaves ([prfn_breg]), and its marks keep the current bytes of its reserved leaves. *)
   Definition own_bnodeb {𝔅} (bk: bkend) (m: nat) (n: nat)
-      (child: prfn 𝔅 → proph btree → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn (boxₛ 𝔅)) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: prfn 𝔅 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn (boxₛ 𝔅)) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr (l', bs, r') => ∃ tπ',
@@ -1964,7 +1964,7 @@ Section ltype_own.
       component of the body, at the depths and index of the body; for a compound referent,
       the observation of the resolution at the denotation of [r']. *)
   Definition res_upers {𝔅} (k: option bool) (κ': lft) (ty: type 𝔅) (r': prfn 𝔅) (ξi: positive)
-      (d g: nat) (tid: thread_id) (l': loc) : iProp Σ :=
+      (d g: nat) (tid: thread_id) (l': thin_ptr) : iProp Σ :=
     match k with
     | None => False
     | Some false => ⟨π, (π (uniq_prvar (prfn_wit r') ξi)).1 = prfn_den r' π⟩
@@ -1986,8 +1986,8 @@ Section ltype_own.
   Qed.
 
   Definition res_bnodeb {𝔅} (bk: bkend) (m: nat) (κ': lft) (ty: type 𝔅) (k: option bool)
-      (child: prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn (uniq_borₛ 𝔅)) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn (uniq_borₛ 𝔅)) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr (l', r', ξi) =>
@@ -2004,11 +2004,11 @@ Section ltype_own.
     λ π, bt_fill offs ((λ tπ, tπ π) <$> tπs) (inr <$> bs).
 
   Fixpoint fields_bnode {𝔅l} (offs: list nat)
-      (cs: hlist (λ 𝔅, lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → loc → iProp Σ) 𝔅l)
+      (cs: hlist (λ 𝔅, lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ) 𝔅l)
       (ps: list lpat) {struct cs} :
-      plist (λ 𝔅, prfn 𝔅) 𝔅l → list (proph btree) → nat → nat → thread_id → loc → iProp Σ :=
+      plist (λ 𝔅, prfn 𝔅) 𝔅l → list (proph btree) → nat → nat → thread_id → thin_ptr → iProp Σ :=
     match cs in hlist _ 𝔅l return
-      plist (λ 𝔅, prfn 𝔅) 𝔅l → list (proph btree) → nat → nat → thread_id → loc → iProp Σ with
+      plist (λ 𝔅, prfn 𝔅) 𝔅l → list (proph btree) → nat → nat → thread_id → thin_ptr → iProp Σ with
     | +[] => λ _ bπs _ _ _ _, ⌜bπs = []⌝
     | c +:: cs' => λ rs bπs d g tid l,
         match offs, bπs with
@@ -2019,27 +2019,27 @@ Section ltype_own.
     end%I.
 
   (** The padding [struct_vpad_at] at the backend [bk]. *)
-  Definition pad_own_atb (bk: bkend) (l: loc) (fs: list (nat * mty)) (sz: nat) (bs: list abyte)
+  Definition pad_own_atb (bk: bkend) (l: thin_ptr) (fs: list (nat * mty)) (sz: nat) (bs: list abyte)
       : iProp Σ :=
     ⌜length bs = sz⌝ ∗
       [∗ list] i ↦ b ∈ bs, if decide (in_field fs i) then emp else bkmt bk (l +ₗ i) [b].
   Definition struct_vpad_atb (bk: bkend) (L: struct_layout) (u: bool) (𝔄l: syn_typel)
-      (pm: ptr_meta) (l: loc) (bs: list abyte) : iProp Σ :=
+      (pm: ptr_meta) (l: thin_ptr) (bs: list abyte) : iProp Σ :=
     match bk with
     | [] => struct_vpad_at L u 𝔄l pm l bs
     | _ :: _ =>
       (if u then
         pad_own_atb bk l (mty_tfields (lm_vmty (syn_meta (gstructₛ L true 𝔄l)) pm))
           (mty_size (lm_vmty (syn_meta (gstructₛ L true 𝔄l)) pm)) bs ∗
-        ⌜loc_aligned l (syn_align (gstructₛ L true 𝔄l))⌝
+        ⌜thin_ptr_aligned l (syn_align (gstructₛ L true 𝔄l))⌝
       else pad_own_atb bk l (struct_fields L 𝔄l) (struct_size L 𝔄l) bs ∗
-        ⌜loc_aligned l (syn_align (structₛ L 𝔄l))⌝)%I
+        ⌜thin_ptr_aligned l (syn_align (structₛ L 𝔄l))⌝)%I
     end.
 
   Definition struct_bnodeb {𝔅l} (bk: bkend) (L: struct_layout) (u: bool)
-      (cs: hlist (λ 𝔅, lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → loc → iProp Σ) 𝔅l)
+      (cs: hlist (λ 𝔅, lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ) 𝔅l)
       (ps: list lpat) (r: prfn (gstructₛ L u 𝔅l)) (tπ: proph btree) (d g: nat) (tid: thread_id)
-      (l: loc) : iProp Σ :=
+      (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr rs => ∃ tπs bs, ⌜∀ π, tπ π = struct_tree (struct_goffs L u 𝔅l) tπs bs π⌝ ∗
@@ -2052,17 +2052,17 @@ Section ltype_own.
 
   (** The rest [enum_rest_at] at the backend [bk]. *)
   Definition enum_rest_atb (bk: bkend) (EL: enum_layout) (𝔅l: syn_typel) (i: fin (length 𝔅l))
-      (l: loc) (b1 b2: list abyte) : iProp Σ :=
+      (l: thin_ptr) (b1 b2: list abyte) : iProp Σ :=
     match bk with
     | [] => enum_rest_at EL 𝔅l i l b1 b2
     | _ :: _ => bkbytes bk l b1 ∗ bkbytes bk (l +ₗ (enum_off EL 𝔅l i + syn_bsize (𝔅l !!ₗ i))%nat) b2 ∗
-        ⌜enum_rest_ok EL 𝔅l i b1 b2⌝ ∗ ⌜loc_aligned l (syn_align (enumₛ EL 𝔅l))⌝ ∗
+        ⌜enum_rest_ok EL 𝔅l i b1 b2⌝ ∗ ⌜thin_ptr_aligned l (syn_align (enumₛ EL 𝔅l))⌝ ∗
         enum_wit EL 𝔅l l
     end%I.
 
   Definition sum_bnodeb (bk: bkend) (EL: enum_layout) {𝔅l} (tyl: typel 𝔅l) (i: fin (length 𝔅l))
-      (child: prfn (𝔅l !!ₗ i) → proph btree → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn (enumₛ EL 𝔅l)) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: prfn (𝔅l !!ₗ i) → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn (enumₛ EL 𝔅l)) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr s =>
@@ -2075,8 +2075,8 @@ Section ltype_own.
   Notation sum_bnode := (sum_bnodeb []).
   (** As [sum_bnode] at the variant [j] of the refinement, with the child [cs +!! j]. *)
   Definition sum_any_bnodeb (bk: bkend) (EL: enum_layout) {𝔅l}
-      (cs: hlist (λ 𝔅, lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → loc → iProp Σ) 𝔅l)
-      (p: lpat) (r: prfn (enumₛ EL 𝔅l)) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: loc)
+      (cs: hlist (λ 𝔅, lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ) 𝔅l)
+      (p: lpat) (r: prfn (enumₛ EL 𝔅l)) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: thin_ptr)
       : iProp Σ :=
     match r with
     | inl _ => False
@@ -2243,11 +2243,11 @@ Section ltype_own.
 
   (** The byte-indexed interpretation of a field at a backend. *)
   Definition ucfun (𝔅: syn_type) : Type :=
-    bkend → lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → loc → iProp Σ.
+    bkend → lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ.
 
   (** A field: valid ([Some]) at a refinement, or invalid. *)
   Definition uchild {𝔅} (oc: option (ucfun 𝔅)) (bk: bkend) (p: lpat) (or: option (prfn 𝔅))
-      (tπ: proph btree) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (tπ: proph btree) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match oc, or with
     | Some c, Some r' => c bk p r' tπ d g tid l
     | None, None => True
@@ -2259,14 +2259,14 @@ Section ltype_own.
       fields. *)
   Definition union_cnode (UL: union_layout) {𝔅l} (bk: bkend) (cs: hlist (λ 𝔅, option (ucfun 𝔅)) 𝔅l)
       (Xs: list (list nat)) (p: lpat) (r: prfn (unionₛ UL 𝔅l)) (tπ: proph btree) (d g: nat)
-      (tid: thread_id) (l: loc) : iProp Σ :=
+      (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr (rc, rs) =>
         ⌜upat_p rs = hcmap (λ _ oc, bool_decide (is_Some oc)) cs⌝ ∗
         ⌜uapart UL 𝔅l (hcmap (λ _ oc, bool_decide (is_Some oc)) cs)⌝ ∗
         ∃ γ fbs (tπs: fin (length 𝔅l) → proph btree),
-          ⌜length fbs = union_size UL 𝔅l ∧ loc_aligned l (syn_align (unionₛ UL 𝔅l)) ∧
+          ⌜length fbs = union_size UL 𝔅l ∧ thin_ptr_aligned l (syn_align (unionₛ UL 𝔅l)) ∧
             union_tpin UL 𝔅l fbs (hcmap (λ _ oc, bool_decide (is_Some oc)) cs) tπs tπ ∧
             union_frest UL 𝔅l rc (hcmap (λ _ oc, bool_decide (is_Some oc)) cs) fbs ∧
             union_cpins UL rc rs tπ ∧
@@ -2280,7 +2280,7 @@ Section ltype_own.
 
   (** The node in [Owned] mode. *)
   Definition union_onode (UL: union_layout) {𝔅l} (bk: bkend) (cs: hlist (λ 𝔅, option (ucfun 𝔅)) 𝔅l)
-      (Xs: list (list nat)) (p: lpat) (r: prfn (unionₛ UL 𝔅l)) (d g: nat) (tid: thread_id) (l: loc)
+      (Xs: list (list nat)) (p: lpat) (r: prfn (unionₛ UL 𝔅l)) (d g: nat) (tid: thread_id) (l: thin_ptr)
       : iProp Σ :=
     ∃ tπ, union_cnode UL bk cs Xs p r tπ d g tid l.
 
@@ -2290,29 +2290,29 @@ Section ltype_own.
     λ π, bt_concat ((λ tπ, tπ π) <$> tπs).
 
   Definition elems_bnode {𝔅}
-      (child: nat → prfn 𝔅 → proph btree → nat → nat → thread_id → loc → iProp Σ)
-      (es: list (prfn 𝔅)) (tπs: list (proph btree)) (d g: nat) (tid: thread_id) (l: loc)
+      (child: nat → prfn 𝔅 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (es: list (prfn 𝔅)) (tπs: list (proph btree)) (d g: nat) (tid: thread_id) (l: thin_ptr)
       : iProp Σ :=
     [∗ list] j ↦ e; tπ ∈ es; tπs, child j e tπ d g tid (l +ₗ (j * syn_bsize 𝔅)%nat).
 
   Definition slice_bnode {𝔅}
-      (child: nat → prfn 𝔅 → proph btree → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn (sliceₛ 𝔅)) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: nat → prfn 𝔅 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn (sliceₛ 𝔅)) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr es => ∃ tπs, ⌜∀ π, tπ π = elems_tree tπs π⌝ ∗ elems_bnode child es tπs d g tid l
     end%I.
   Definition array_bnode {𝔅} (n: nat)
-      (child: nat → prfn 𝔅 → proph btree → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn (sliceₛ 𝔅)) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: nat → prfn 𝔅 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn (sliceₛ 𝔅)) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr es => ⌜length es = n⌝ ∗
         ∃ tπs, ⌜∀ π, tπ π = elems_tree tπs π⌝ ∗ elems_bnode child es tπs d g tid l
     end%I.
   Definition concat_bnode {𝔅} (px: plen) (sl sr: rshape)
-      (cl cr: prfn (sliceₛ 𝔅) → proph btree → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn (sliceₛ 𝔅)) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (cl cr: prfn (sliceₛ 𝔅) → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn (sliceₛ 𝔅)) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr es => ⌜px_ok px ∧ px_len px (length es) ≤ length es⌝ ∗
@@ -2322,8 +2322,8 @@ Section ltype_own.
     end%I.
   (** The padding of an array owns no bytes: the bytes are those of the slice place. *)
   Definition asslice_bnode {𝔅} (n: nat)
-      (child: prfn (sliceₛ 𝔅) → proph btree → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn (arrayₛ n 𝔅)) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: prfn (sliceₛ 𝔅) → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn (arrayₛ n 𝔅)) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr rs => child (inr (parray_to_list rs)) tπ d g tid l ∗
@@ -2331,8 +2331,8 @@ Section ltype_own.
     end%I.
 
   Definition asarray_bnode {𝔅} (k: nat) (sh: rshape) (w: ~~(arrayₛ k 𝔅))
-      (child: prfn (arrayₛ k 𝔅) → proph btree → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn (sliceₛ 𝔅)) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: prfn (arrayₛ k 𝔅) → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn (sliceₛ 𝔅)) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr es => ⌜arr_split (arr_join k sh w es) = es⌝ ∗ child (arr_join k sh w es) tπ d g tid l
@@ -2353,8 +2353,8 @@ Section ltype_own.
       [node] of the core, or (once folded, without the token) the body of [&uniq]
       at the folded type [ty]. *)
   Definition cpd_gbody {𝔄} (κp: lft) (γf: gname) (ty: type 𝔄) (pm: ptr_meta)
-      (node: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → loc → iProp Σ)
-      (tid: thread_id) (l: loc) (c: ~~ (uniq_cellₛ 𝔄)) (wπ: proph (uniq_cellₛ 𝔄)) : iProp Σ :=
+      (node: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (tid: thread_id) (l: thin_ptr) (c: ~~ (uniq_cellₛ 𝔄)) (wπ: proph (uniq_cellₛ 𝔄)) : iProp Σ :=
     cpd_body κp ty pm node tid l c wπ ∨ (cpd_tok γf ∗ uniq_gbody κp ty pm tid l c wπ).
 
   (** As [uniq_body], with the state [lstate p r] instead of the trivial state. The
@@ -2364,15 +2364,15 @@ Section ltype_own.
       metadata of the body ([syn_pmeta x₀]: for a slice, the fixed length of the borrow, a
       valid length), and the referent is aligned ([cpd_meta]): the node of a slice place gives
       back the root bytes of the slice ([cpd_contents_eager]). *)
-  Definition cpd_meta {𝔄} (ty: type 𝔄) (r: prfn 𝔄) (x₀: ~~𝔄) (l: loc) : Prop :=
-    prfn_pmeta r = syn_pmeta x₀ ∧ pm_valid (syn_pmeta x₀) ∧ loc_aligned l (ty_align ty).
+  Definition cpd_meta {𝔄} (ty: type 𝔄) (r: prfn 𝔄) (x₀: ~~𝔄) (l: thin_ptr) : Prop :=
+    prfn_pmeta r = syn_pmeta x₀ ∧ pm_valid (syn_pmeta x₀) ∧ thin_ptr_aligned l (ty_align ty).
 
   (** The facts at a fat position that the fold of its node needs: the metadata of the
       refinement, its validity, and (for an unsized node) the alignment (as [cpd_meta]; the root
       facts of a box, [oroot_ok], give the alignment only for an unsized pointee). *)
-  Definition fat_meta {𝔄} (ty: type 𝔄) (r: prfn 𝔄) (x₀: ~~𝔄) (l: loc) : Prop :=
+  Definition fat_meta {𝔄} (ty: type 𝔄) (r: prfn 𝔄) (x₀: ~~𝔄) (l: thin_ptr) : Prop :=
     prfn_pmeta r = syn_pmeta x₀ ∧ pm_valid (syn_pmeta x₀) ∧
-    (syn_sized 𝔄 ∨ loc_aligned l (ty_align ty)).
+    (syn_sized 𝔄 ∨ thin_ptr_aligned l (ty_align ty)).
 
   Lemma cpd_fat_meta {𝔄} (ty: type 𝔄) r x₀ l : cpd_meta ty r x₀ l → fat_meta ty r x₀ l.
   Proof. intros (? & ? & ?). split_and!; [done|done|by right]. Qed.
@@ -2424,8 +2424,8 @@ Section ltype_own.
 
   (** The owner of a compound body, at the tree [tπ] pinned in its state. *)
   Definition cpd_own_t {𝔄} (κ: lft) (ξi: positive) (ty: type 𝔄) (p: lpat)
-      (node: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn 𝔄) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (node: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn 𝔄) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ (x₀: ~~𝔄) (κp: lft) (γ γf: gname) (idx: Idx) (ζl: list proph_var),
       uniq_pat_lft κ κp ∗ ⌜prfn_rsv r ζl⌝ ∗ ⌜cpd_meta ty r x₀ l⌝ ∗ prfn_mobs r ∗
       cpd_rtok (uniq_prvar x₀ ξi) (uniq_cell x₀ d g γ) idx ζl ∗
@@ -2434,8 +2434,8 @@ Section ltype_own.
 
   (** The owner of a compound body, at some tree ([cpd_own_ex]). *)
   Definition cpd_own {𝔄} (κ: lft) (ξi: positive) (ty: type 𝔄) (p: lpat)
-      (node: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn 𝔄) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (node: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn 𝔄) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ (x₀: ~~𝔄) (κp: lft) (γ γf: gname) (idx: Idx) (ζl: list proph_var),
       uniq_pat_lft κ κp ∗ ⌜prfn_rsv r ζl⌝ ∗ ⌜cpd_meta ty r x₀ l⌝ ∗ prfn_mobs r ∗
       cpd_rtok (uniq_prvar x₀ ξi) (uniq_cell x₀ d g γ) idx ζl ∗
@@ -2474,7 +2474,7 @@ Section ltype_own.
       position in [Owned 0] mode (the node [ltype_obown] of [OfTy ty] and of
       [UniqBlocked ty α]). *)
   Definition leaf_cnode {𝔄} (ty: type 𝔄) :
-      lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → loc → iProp Σ :=
+      lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ :=
     λ p, bleaf (rleaf_bown false 0 ty p).
 
   (** A blocked leaf in [Uniq] mode (the whole referent of a unique borrow, reborrowed at
@@ -2485,7 +2485,7 @@ Section ltype_own.
       given up while the reborrow lives ([design_docs/blocked-referent-resolve.md]). The
       refinement is prophetic. *)
   Definition uniq_blocked_uniq {𝔄} (κ: lft) (ξi: positive) (ty: type 𝔄) (α: lft)
-      (lr: place_rfn 𝔄) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (lr: place_rfn 𝔄) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match lr with
     | PlaceIn _ => False
     | PlaceProph _ _ _ => cpd_own κ ξi ty (PatUniqBlocked α) (leaf_cnode ty) (inl lr) d g tid l
@@ -2500,7 +2500,7 @@ Section ltype_own.
       the borrow is unreserved or reserved on any variables, and the share of a place containing
       the borrow takes its token ([typing/place_share_comp.v]). *)
   Definition shr_blocked_uniq {𝔄} (κ: lft) (ξi: positive) (ty: type 𝔄) (α: lft)
-      (lr: place_rfn 𝔄) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (lr: place_rfn 𝔄) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match lr with
     | PlaceIn _ => shr_lview α ty lr d g tid l ∗
         cpd_own κ ξi ty (PatShrBlocked α PatLeaf) (leaf_cnode ty) (inl lr) d g tid l
@@ -2510,7 +2510,7 @@ Section ltype_own.
   (** A leaf in [Uniq] mode, at its pattern: unblocked ([ofty_uniq]), blocked
       ([uniq_blocked_uniq]) or shared-blocked ([shr_blocked_uniq]). *)
   Definition leaf_uniq {𝔄} (c: bool) (κ: lft) (ξi: positive) (ty: type 𝔄) (p: lpat)
-      (r: prfn 𝔄) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (r: prfn 𝔄) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inr _ => False
     | inl lr =>
@@ -2526,7 +2526,7 @@ Section ltype_own.
   (** ** Leaves, in both modes ([c] selects the core interpretation) *)
 
   Definition leaf_own {𝔄} (c: bool) (k: bor_kind) (ty: type 𝔄) :
-      lpat → prfn 𝔄 → nat → nat → thread_id → loc → iProp Σ :=
+      lpat → prfn 𝔄 → nat → nat → thread_id → thin_ptr → iProp Σ :=
     match k with
     | Owned m => leaf_owned_s c m ty
     | Uniq κ ξi => leaf_uniq c κ ξi ty
@@ -2534,7 +2534,7 @@ Section ltype_own.
 
   (** The leaves at a fat position ([v = true]) or not. *)
   Definition gleaf_own {𝔄} (c v: bool) (k: bor_kind) (ty: type 𝔄) :
-      lpat → prfn 𝔄 → nat → nat → thread_id → loc → iProp Σ :=
+      lpat → prfn 𝔄 → nat → nat → thread_id → thin_ptr → iProp Σ :=
     if v then
       match k with
       | Owned m => rleaf_owned_s c m ty
@@ -2547,10 +2547,10 @@ Section ltype_own.
       node [bnode], the [Owned 0] interpretation of [lt]); for a leaf (the interpretation
       [leaf]), the constant leaf tree (the denotation of a leaf refinement does not read it). *)
   Definition uown_t {𝔄} (lt: lty 𝔄)
-      (bnode: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → loc → iProp Σ)
-      (leaf: lpat → prfn 𝔄 → nat → nat → thread_id → loc → iProp Σ)
+      (bnode: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (leaf: lpat → prfn 𝔄 → nat → nat → thread_id → thin_ptr → iProp Σ)
       (κ: lft) (ξi: positive) (p: lpat) (r: prfn 𝔄) (tπ: proph btree) (d g: nat)
-      (tid: thread_id) (l: loc) : iProp Σ :=
+      (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     if lty_cpdb lt then (⌜lty_ufeq lt⌝ ∗ cpd_own_t κ ξi (lty_fold lt) p bnode r tπ d g tid l)%I
     else (leaf p r d g tid l ∗ ⌜∀ π, tπ π = bt_leaf []⌝)%I.
 
@@ -2566,7 +2566,7 @@ Section ltype_own.
   (** A resolved leaf ([OfRes ty]): the cells and the resolved ownership of the value
       ([ty_gho_res], see [resolve_keep]), at some smaller depths. *)
   Definition res_leaf {𝔄} (m: nat) (ty: type 𝔄) (r: prfn 𝔄) (d g: nat) (tid: thread_id)
-      (l: loc) : iProp Σ :=
+      (l: thin_ptr) : iProp Σ :=
     match r with
     | inr _ => False
     | inl lr => ∃ x, place_rfn_rel lr x ∗ cbytes ty x l ∗
@@ -2590,7 +2590,7 @@ Section ltype_own.
       the byte-indexed interpretation of the referent of a unique borrow ([ltype_obown]), whose
       bytes the lender reads. *)
   Definition view_leaf {𝔄} (κ: lft) (m: nat) (ty: type 𝔄) (p: lpat) (r: prfn 𝔄)
-      (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inr _ => False
     | inl lr =>
@@ -2611,7 +2611,7 @@ Section ltype_own.
       What is below it is seen only through its folded type. (Unlike [view_leaf], it keeps no
       inheritance: nothing unblocks a view.) *)
   Definition view_shrblk {𝔄} (κ: lft) (ty: type 𝔄) (p: lpat) (r: prfn 𝔄) (d g: nat)
-      (tid: thread_id) (l: loc) : iProp Σ :=
+      (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match p with
     | PatShrBlocked α _ => shr_sview (κ ⊓ α) ty r d g tid l
     | _ => False
@@ -2633,8 +2633,8 @@ Section ltype_own.
       of [&uniq{κ'} ty] ([typing/place_res_ops.v]). (A compound
       body has a reserved prophecy variable, whose token is not available.) *)
   Definition view_uniq {𝔅} (κ κ': lft) (ty: type 𝔅) (b: bool)
-      (child: prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn (uniq_borₛ 𝔅)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn (uniq_borₛ 𝔅)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr (l', r', ξi) =>
@@ -2653,8 +2653,8 @@ Section ltype_own.
       pointee's location ([oroot_ok]: a valid range, as in the ownership of the box), the size
       of the bytes recorded in the box, and the view of its pointee. *)
   Definition view_own {𝔅} (κ: lft)
-      (child: prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn (boxₛ 𝔅)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn (boxₛ 𝔅)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr (l', bs, r') =>
@@ -2665,8 +2665,8 @@ Section ltype_own.
 
   (** The view of a struct: the views of its fields, and a guard of its padding. *)
   Definition view_struct {𝔅l} (κ: lft) (L: struct_layout) (u: bool)
-      (cs: hlist (λ 𝔅, lpat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ) 𝔅l)
-      (ps: list lpat) (r: prfn (gstructₛ L u 𝔅l)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (cs: hlist (λ 𝔅, lpat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ) 𝔅l)
+      (ps: list lpat) (r: prfn (gstructₛ L u 𝔅l)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr rs => fields_node (struct_goffs L u 𝔅l) cs ps rs d g tid l ∗
@@ -2676,8 +2676,8 @@ Section ltype_own.
   (** The view of an enum at variant [i]: a guard of the rest of its bytes, and the view
       of its payload. *)
   Definition view_sum (κ: lft) (EL: enum_layout) {𝔅l} (tyl: typel 𝔅l) (i: fin (length 𝔅l))
-      (child: prfn (𝔅l !!ₗ i) → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn (enumₛ EL 𝔅l)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: prfn (𝔅l !!ₗ i) → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn (enumₛ EL 𝔅l)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr s =>
@@ -2692,8 +2692,8 @@ Section ltype_own.
   (** The view of an enum at the variant [j] of its refinement, with a child for every variant
       ([cs +!! j], at the pattern [pat_nth p j]), as [view_sum] at [j]. *)
   Definition view_sum_any (κ: lft) (EL: enum_layout) {𝔅l}
-      (cs: hlist (λ 𝔅, lpat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ) 𝔅l)
-      (p: lpat) (r: prfn (enumₛ EL 𝔅l)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (cs: hlist (λ 𝔅, lpat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ) 𝔅l)
+      (p: lpat) (r: prfn (enumₛ EL 𝔅l)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr s => let 'xinj j r' := to_xsum s in
@@ -2702,8 +2702,8 @@ Section ltype_own.
     end%I.
 
   (** The view of an unfolded union: a field is viewed if it is valid. *)
-  Definition uvchild {𝔅} (oc: option (lpat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ))
-      (p: lpat) (or: option (prfn 𝔅)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+  Definition uvchild {𝔅} (oc: option (lpat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ))
+      (p: lpat) (or: option (prfn 𝔅)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match oc, or with Some f, Some r' => f p r' d g tid l | _, _ => True end%I.
 
   (** The chunks [rc] of a union, overlaid with the masks of its fields [rs], are the chunks
@@ -2724,7 +2724,7 @@ Section ltype_own.
       is_plain fb.
 
   (** The plain bytes of [fbs] at [l] outside [X]. *)
-  Definition ubytes_out (l: loc) (X: list nat) (fbs: list fbyte) : iProp Σ :=
+  Definition ubytes_out (l: thin_ptr) (X: list nat) (fbs: list fbyte) : iProp Σ :=
     [∗ list] k ↦ fb ∈ fbs, if decide (k ∈ X) then True else gfb (l +ₗ k) fb.
 
   (** The registry facts of the cells of [fv], at their entries in [R]. *)
@@ -2912,13 +2912,13 @@ Section ltype_own.
       fields are known ([nu], [lty_vknown]). *)
   Definition view_union (κ β: lft) (UL: union_layout) {𝔅l} (Xs: list (list nat)) (nu: bool)
       (bfs: hlist (λ 𝔅, option (prfn 𝔅 → list fbyte → iProp Σ)) 𝔅l)
-      (cs: hlist (λ 𝔅, option (lpat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)) 𝔅l)
-      (p: lpat) (r: prfn (unionₛ UL 𝔅l)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (cs: hlist (λ 𝔅, option (lpat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)) 𝔅l)
+      (p: lpat) (r: prfn (unionₛ UL 𝔅l)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr (rc, rs) => ⌜upat_p rs = hcmap (λ _ oc, bool_decide (is_Some oc)) cs⌝ ∗
         ∃ X fbs, ⌜(nu → ∀ k, k ∈ X → k ∈ union_excl UL 𝔅l Xs) ∧
-            length fbs = union_size UL 𝔅l ∧ loc_aligned l (syn_align (unionₛ UL 𝔅l)) ∧
+            length fbs = union_size UL 𝔅l ∧ thin_ptr_aligned l (syn_align (unionₛ UL 𝔅l)) ∧
             union_vpin UL rc rs X fbs ∧ uplain_out UL 𝔅l (upat_p rs) X fbs ∧ union_msep UL rs ∧
             uapart UL 𝔅l (upat_p rs)⌝ ∗
           (@[κ ⊓ β] &&{↑NllftG; g+1}&&> ubytes_out l X fbs) ∗
@@ -2930,8 +2930,8 @@ Section ltype_own.
   (** The view of the slice place of an array: the view of the slice place, and a guard of the
       padding of the array (none, but it holds the alignment of the array), as [view_struct]. *)
   Definition view_asslice {𝔅} (κ: lft) (n: nat)
-      (child: prfn (sliceₛ 𝔅) → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn (arrayₛ n 𝔅)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: prfn (sliceₛ 𝔅) → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn (arrayₛ n 𝔅)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr rs => child (inr (parray_to_list rs)) d g tid l ∗
@@ -2943,8 +2943,8 @@ Section ltype_own.
       borrows above), with [m] owned pointers above (for the inheritances of the blocked
       leaves). Persistent but for the borrows of the blocked leaves. *)
   Fixpoint lty_view {𝔄} (lt: lty 𝔄) (κ: lft) {struct lt} :
-      nat → lpat → prfn 𝔄 → nat → nat → thread_id → loc → iProp Σ :=
-    match lt in lty 𝔄 return nat → lpat → prfn 𝔄 → nat → nat → thread_id → loc → iProp Σ with
+      nat → lpat → prfn 𝔄 → nat → nat → thread_id → thin_ptr → iProp Σ :=
+    match lt in lty 𝔄 return nat → lpat → prfn 𝔄 → nat → nat → thread_id → thin_ptr → iProp Σ with
     | OfTy ty | UniqBlocked ty _ => λ m, view_leaf κ m ty
     (* A shared-blocked leaf, and a shared-blocked compound place. *)
     | ShrBlocked lt' _ => λ m,
@@ -2964,7 +2964,7 @@ Section ltype_own.
           (pat_sum p)
     | ShrLty lt' κ' => λ m p r d g tid l,
         (view_leaf κ m (shr_ty κ' (lty_fold lt')) p r d g tid l ∗
-          ⌜prfn_vin (λ x: ~~ (at_locₛ _), lty_vin lt' x.2) r⌝)%I
+          ⌜prfn_vin (λ x: ~~ (at_thin_ptrₛ _), lty_vin lt' x.2) r⌝)%I
     (* Slice places: the views of their elements, at the nodes of the slice places (which have
        no resources of their own but the padding of an array, guarded as for a struct). *)
     | SliceLty ty => λ m p, slice_node (λ _, view_leaf κ m ty PatLeaf)
@@ -2985,8 +2985,8 @@ Section ltype_own.
       body ([res_upers], at [lty_ruleaf lt]), and the view of its referent at [κ'] (the
       referent itself goes back to the lender at the end of [κ']). *)
   Definition res_node {𝔅} (m: nat) (κ': lft) (ty: type 𝔅) (k: option bool)
-      (child: prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)
-      (r: prfn (uniq_borₛ 𝔅)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (r: prfn (uniq_borₛ 𝔅)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr (l', r', ξi) =>
@@ -3006,7 +3006,7 @@ Section ltype_own.
       borrow is as for [uniq_node]. *)
 
   Definition uniq_nval {𝔅} (m: nat) (κ': lft) (ty: type 𝔅) (T: iProp Σ)
-      (child: positive → prfn 𝔅 → proph btree → nat → nat → thread_id → loc → iProp Σ)
+      (child: positive → prfn 𝔅 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
       (r: prfn (uniq_borₛ 𝔅)) (d g: nat) (tid: thread_id) : iProp Σ :=
     match r with
     | inl _ => False
@@ -3021,7 +3021,7 @@ Section ltype_own.
       length is that of the refinement of the referent, [prfn_pmeta]), and the validity of the
       addresses of the referent is that of its value ([ty_vvalid], at the size of the slice). *)
   Definition uniq_rnval {𝔅} (κ': lft) (ty: type 𝔅) (T: iProp Σ)
-      (child: positive → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)
+      (child: positive → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)
       (r: prfn (uniq_borₛ 𝔅)) (d g: nat) (tid: thread_id) (v: val) : iProp Σ :=
     match r with
     | inl _ => False
@@ -3032,7 +3032,7 @@ Section ltype_own.
     end%I.
 
   Definition own_nval {𝔅} (m: nat) (n: nat)
-      (child: prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)
+      (child: prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)
       (r: prfn (boxₛ 𝔅)) (d g: nat) (tid: thread_id) : iProp Σ :=
     match r with
     | inl _ => False
@@ -3042,7 +3042,7 @@ Section ltype_own.
     end%I.
 
   Definition res_nval {𝔅} (m: nat) (κ': lft) (ty: type 𝔅) (k: option bool)
-      (child: prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)
+      (child: prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)
       (r: prfn (uniq_borₛ 𝔅)) (d g: nat) (tid: thread_id) : iProp Σ :=
     match r with
     | inl _ => False
@@ -3062,12 +3062,12 @@ Section ltype_own.
       e.g. the bytes it had when it was moved out; its value is otherwise irrelevant). It is
       only part of the owned part of a place (it is not folded back, [lty_uok]); in [Uniq]
       mode its interpretation is [False]. *)
-  Definition moved_cell (iv: bool) (𝔄: syn_type) (l: loc) (n: nat) : iProp Σ :=
+  Definition moved_cell (iv: bool) (𝔄: syn_type) (l: thin_ptr) (n: nat) : iProp Σ :=
     ∃ bs, l ↦b bs ∗ ⌜length bs = n⌝ ∗ ⌜moved_rd iv 𝔄 bs⌝.
-  Definition moved_leaf {𝔄} (iv: bool) (ty: type 𝔄) (r: prfn 𝔄) (l: loc) : iProp Σ :=
+  Definition moved_leaf {𝔄} (iv: bool) (ty: type 𝔄) (r: prfn 𝔄) (l: thin_ptr) : iProp Σ :=
     match r with
     | inr _ => False
-    | inl lr => moved_cell iv 𝔄 l (ty_bsize ty) ∗ ⌜loc_aligned l (ty_align ty)⌝ ∗ ⌜syn_sized 𝔄⌝ ∗
+    | inl lr => moved_cell iv 𝔄 l (ty_bsize ty) ∗ ⌜thin_ptr_aligned l (ty_align ty)⌝ ∗ ⌜syn_sized 𝔄⌝ ∗
         ⌜∃ fbs, moved_wit lr fbs⌝
     end%I.
 
@@ -3081,10 +3081,10 @@ Section ltype_own.
 
   (** A drop-blocked leaf ([DropBlocked ty α]): the facts of a moved-out leaf, its memory
       lent to a droppable borrow at [α] ([drop_lender]). Only in [Owned] mode. *)
-  Definition drop_blocked_leaf {𝔄} (ty: type 𝔄) (α: lft) (r: prfn 𝔄) (l: loc) : iProp Σ :=
+  Definition drop_blocked_leaf {𝔄} (ty: type 𝔄) (α: lft) (r: prfn 𝔄) (l: thin_ptr) : iProp Σ :=
     match r with
     | inr _ => False
-    | inl lr => drop_lender α 𝔄 l ∗ ⌜loc_aligned l (ty_align ty)⌝ ∗ ⌜syn_sized 𝔄⌝ ∗
+    | inl lr => drop_lender α 𝔄 l ∗ ⌜thin_ptr_aligned l (ty_align ty)⌝ ∗ ⌜syn_sized 𝔄⌝ ∗
         ⌜∃ fbs, moved_wit lr fbs⌝
     end%I.
 
@@ -3095,15 +3095,15 @@ Section ltype_own.
       its contents at [p'] (transparent: the same refinement, location and byte state). At any
       other pattern it is [False]. *)
   Definition opened_node {𝔄} (o: bool)
-      (child: lpat → prfn 𝔄 → nat → nat → thread_id → loc → iProp Σ)
-      (p: lpat) (r: prfn 𝔄) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: lpat → prfn 𝔄 → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (p: lpat) (r: prfn 𝔄) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match p with
     | PatOpened κo κl p' => lft_open_m o κo κl ∗ child p' r d g tid l
     | _ => False
     end%I.
   Definition opened_bnode {𝔄} (o: bool)
-      (child: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → loc → iProp Σ)
-      (p: lpat) (r: prfn 𝔄) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (p: lpat) (r: prfn 𝔄) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match p with
     | PatOpened κo κl p' => lft_open_m o κo κl ∗ child p' r tπ d g tid l
     | _ => False
@@ -3111,12 +3111,12 @@ Section ltype_own.
   (** The core interpretation ([ltype_own_ogcp _ true]) does not depend on the pattern: the
       tokens are those of the place type. *)
   Definition opened_cnode {𝔄} (o: bool) (κo: lft) (κl: list (lft * list lft))
-      (child: lpat → prfn 𝔄 → nat → nat → thread_id → loc → iProp Σ)
-      (p: lpat) (r: prfn 𝔄) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: lpat → prfn 𝔄 → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (p: lpat) (r: prfn 𝔄) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     lft_open_m o κo κl ∗ child (pat_opened p) r d g tid l.
   Definition opened_cbnode {𝔄} (o: bool) (κo: lft) (κl: list (lft * list lft))
-      (child: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → loc → iProp Σ)
-      (p: lpat) (r: prfn 𝔄) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (child: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (p: lpat) (r: prfn 𝔄) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     lft_open_m o κo κl ∗ child (pat_opened p) r tπ d g tid l.
 
   (** A leaf at a value with a MiniRust value (below [ShrLty]), and a resolved
@@ -3217,8 +3217,8 @@ Section ltype_own.
       borrow node in [Owned] mode and a compound place in [Uniq] mode hold the outer tokens of
       their opened nodes ([utok]), and an opened node holds two sets of tokens. *)
   Fixpoint ltype_own_ogcp (o c v iv: bool) {𝔄} (lt: lty 𝔄) {struct lt} :
-      bor_kind → lpat → prfn 𝔄 → nat → nat → thread_id → loc → iProp Σ :=
-    match lt in lty 𝔄 return bor_kind → lpat → prfn 𝔄 → nat → nat → thread_id → loc → iProp Σ with
+      bor_kind → lpat → prfn 𝔄 → nat → nat → thread_id → thin_ptr → iProp Σ :=
+    match lt in lty 𝔄 return bor_kind → lpat → prfn 𝔄 → nat → nat → thread_id → thin_ptr → iProp Σ with
     | OfTy ty => λ k, if v then gleaf_own c true k ty else leaf_own c k ty
     | UniqBlocked ty _ => λ k, if v then gleaf_own c true k ty else leaf_own c k ty
     (* A shared-blocked leaf, at its pattern. A shared-blocked compound place: in [Owned]
@@ -3323,7 +3323,7 @@ Section ltype_own.
        and the variants of the referent (which does not change). *)
     | ShrLty lt' κ' => λ k p r d g tid l,
         (leaf_own c k (shr_ty κ' (lty_fold lt')) p r d g tid l ∗
-          ⌜prfn_vin (λ x: ~~ (at_locₛ _), lty_vin lt' x.2) r⌝)%I
+          ⌜prfn_vin (λ x: ~~ (at_thin_ptrₛ _), lty_vin lt' x.2) r⌝)%I
     (* Resolved places, only in [Owned] mode. *)
     | OfRes ty => λ k p r d g tid l,
         match k with
@@ -3449,9 +3449,9 @@ Section ltype_own.
       ([UniqBlocked], [DropBlocked], [lty_excl]) and the leaves at a fat position
       ([v = true], never below a union field). The interpretation [ltype_own_ogcp] is at [[]]. *)
   with ltype_obownb (bk: bkend) (o c v iv: bool) {𝔄} (lt: lty 𝔄) {struct lt} :
-      nat → lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → loc → iProp Σ :=
+      nat → lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ :=
     match lt in lty 𝔄 return
-      nat → lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → loc → iProp Σ with
+      nat → lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ with
     | OfTy ty => λ m p, bleaf ((if v then rleaf_bown c m ty else leaf_bownb bk c m ty) p)
     | UniqBlocked ty _ => λ m p, bleaf ((if v then rleaf_bown c m ty else leaf_bownb bk c m ty) p)
     | ShrBlocked lt' _ => λ m p,
@@ -3481,7 +3481,7 @@ Section ltype_own.
           (ults_excl lts) (pat_sum p)
     | ShrLty lt' κ' => λ m p r tπ d g tid l,
         (bleaf (leaf_bownb bk c m (shr_ty κ' (lty_fold lt')) p) r tπ d g tid l ∗
-          ⌜prfn_vin (λ x: ~~ (at_locₛ _), lty_vin lt' x.2) r⌝)%I
+          ⌜prfn_vin (λ x: ~~ (at_thin_ptrₛ _), lty_vin lt' x.2) r⌝)%I
     | OfRes ty => λ m p, res_bleafb bk m ty
     | ResUniqLty lt' κ' => λ m p, res_bnodeb bk m κ' (lty_fold lt') (lty_ruleaf lt') (λ r' d' g' tid l',
         if c then (∃ p', lty_view lt' κ' 0 p' r' d' g' tid l')%I
@@ -3507,12 +3507,12 @@ Section ltype_own.
   Notation ltype_obown := (ltype_obownb []).
 
   Definition ltype_own (k: bor_kind) {𝔄} (lt: lty 𝔄) (r: prfn 𝔄) (d g: nat)
-      (tid: thread_id) (l: loc) : iProp Σ :=
+      (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ltype_own_ogcp false false false false lt k (lty_pat lt) r d g tid l.
 
   (** The core interpretation. *)
   Definition ltype_own_core (k: bor_kind) {𝔄} (lt: lty 𝔄) (r: prfn 𝔄) (d g: nat)
-      (tid: thread_id) (l: loc) : iProp Σ :=
+      (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match k with
     | Owned _ => ltype_own_ogcp false true false false lt k (lty_pat lt) r d g tid l
     | Uniq _ _ => ∃ p, ltype_own_ogcp false false false false lt k p r d g tid l
@@ -3520,7 +3520,7 @@ Section ltype_own.
 
   (** The interpretation at a fat position ([v = true], [ltype_own_ogcp]) or not. *)
   Definition ltype_vown (v: bool) (k: bor_kind) {𝔄} (lt: lty 𝔄) (r: prfn 𝔄) (d g: nat)
-      (tid: thread_id) (l: loc) : iProp Σ :=
+      (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ltype_own_ogcp false false v false lt k (lty_pat lt) r d g tid l.
 
   (** ** The interpretation at a value
@@ -3541,7 +3541,7 @@ Section ltype_own.
          own_nval 0 n (ltype_vown true (Owned 1) lt') r d g tid)%I
     | ShrLty lt' κ' => λ r d g tid v,
         (vleaf (shr_ty κ' (lty_fold lt')) r d g tid v ∗
-          ⌜prfn_vin (λ x: ~~ (at_locₛ _), lty_vin lt' x.2) r⌝)%I
+          ⌜prfn_vin (λ x: ~~ (at_thin_ptrₛ _), lty_vin lt' x.2) r⌝)%I
     | OfRes ty => vres_leaf ty
     | ResUniqLty lt' κ' => λ r d g tid v,
         ((match r with inr (l', _, _) => ⌜v = MLitV (VPtr l')⌝ | inl _ => False end) ∗
@@ -3738,7 +3738,7 @@ Section ltype_bytes.
       first [apply rofty_rel_bown|done|by rewrite /uniq_blocked_fat_owned bi.sep_exist_r].
   Qed.
 
-  Lemma bleaf_ex {𝔄} (F: prfn 𝔄 → proph (list fbyte) → nat → nat → thread_id → loc → iProp Σ)
+  Lemma bleaf_ex {𝔄} (F: prfn 𝔄 → proph (list fbyte) → nat → nat → thread_id → thin_ptr → iProp Σ)
       r d g tid l :
     (∃ bπ, F r bπ d g tid l) ⊣⊢ ∃ tπ, bleaf F r tπ d g tid l.
   Proof.
@@ -3834,8 +3834,8 @@ Section ltype_bytes.
   Qed.
 
   Lemma fields_node_bown {𝔅l}
-      (f: ∀ 𝔅, bool → lty 𝔅 → lpat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)
-      (bf: ∀ 𝔅, bool → lty 𝔅 → lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → loc → iProp Σ)
+      (f: ∀ 𝔅, bool → lty 𝔅 → lpat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (bf: ∀ 𝔅, bool → lty 𝔅 → lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
       b (lts: hlist lty 𝔅l) offs ps rs d g tid l :
     HForall (λ 𝔅 lt, ∀ b p r tid' l', f 𝔅 b lt p r d g tid' l' ⊣⊢ ∃ bπ, bf 𝔅 b lt p r bπ d g tid' l') lts →
     fields_node offs (hmap_lastb f b lts) ps rs d g tid l ⊣⊢
@@ -3852,8 +3852,8 @@ Section ltype_bytes.
   Qed.
 
   Lemma struct_node_bown {𝔅l} L u
-      (f: ∀ 𝔅, bool → lty 𝔅 → lpat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)
-      (bf: ∀ 𝔅, bool → lty 𝔅 → lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → loc → iProp Σ)
+      (f: ∀ 𝔅, bool → lty 𝔅 → lpat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (bf: ∀ 𝔅, bool → lty 𝔅 → lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
       b (lts: hlist lty 𝔅l) ps r d g tid l :
     HForall (λ 𝔅 lt, ∀ b p r tid' l', f 𝔅 b lt p r d g tid' l' ⊣⊢ ∃ bπ, bf 𝔅 b lt p r bπ d g tid' l') lts →
     struct_node L u (hmap_lastb f b lts) ps r d g tid l ⊣⊢
@@ -3879,21 +3879,21 @@ Section ltype_bytes.
     - iIntros "(%bπ & %b1 & %b2 & %bπ' & _ & R & C)". iSplitL "R"; [by iExists b1, b2|by iExists bπ'].
   Qed.
   Lemma sum_any_node_pinj EL {𝔅l}
-      (cs: hlist (λ 𝔅, lpat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ) 𝔅l) p j (r': prfn (𝔅l !!ₗ j)) d g tid l :
+      (cs: hlist (λ 𝔅, lpat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ) 𝔅l) p j (r': prfn (𝔅l !!ₗ j)) d g tid l :
     sum_any_node EL cs p (prfn_sum (EL:=EL) j r') d g tid l ⊣⊢
       enum_rest EL 𝔅l j l ∗ (cs +!! j) (pat_nth p j) r' d g tid (l +ₗ enum_off EL 𝔅l j).
   Proof. by rewrite /sum_any_node /prfn_sum to_xsum_pinj. Qed.
 
   Lemma sum_any_bnode_pinj {bk} EL {𝔅l}
-      (cs: hlist (λ 𝔅, lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → loc → iProp Σ) 𝔅l) p j (r': prfn (𝔅l !!ₗ j)) tπ d g tid l :
+      (cs: hlist (λ 𝔅, lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ) 𝔅l) p j (r': prfn (𝔅l !!ₗ j)) tπ d g tid l :
     sum_any_bnodeb bk EL cs p (prfn_sum (EL:=EL) j r') tπ d g tid l ⊣⊢
       ∃ b1 b2 tπ', ⌜∀ π, tπ π = bt_mid (inr <$> b1) (tπ' π) (inr <$> b2)⌝ ∗
         enum_rest_atb bk EL 𝔅l j l b1 b2 ∗ (cs +!! j) (pat_nth p j) r' tπ' d g tid (l +ₗ enum_off EL 𝔅l j).
   Proof. by rewrite /sum_any_bnodeb /prfn_sum to_xsum_pinj. Qed.
 
   Lemma sum_any_node_bown EL {𝔅l}
-      (cs: hlist (λ 𝔅, lpat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ) 𝔅l)
-      (bcs: hlist (λ 𝔅, lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → loc → iProp Σ) 𝔅l)
+      (cs: hlist (λ 𝔅, lpat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ) 𝔅l)
+      (bcs: hlist (λ 𝔅, lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ) 𝔅l)
       p r d g tid l :
     (∀ j p' r' tid' l', (cs +!! j) p' r' d g tid' l' ⊣⊢ ∃ bπ, (bcs +!! j) p' r' bπ d g tid' l') →
     sum_any_node EL (𝔅l:=𝔅l) cs p r d g tid l ⊣⊢ ∃ bπ, sum_any_bnode EL bcs p r bπ d g tid l.
@@ -3921,13 +3921,13 @@ Section ltype_bytes.
       iSplitL "A"; [by iExists bπ|by iExists bπs].
   Qed.
 
-  Lemma elems_node_bown {𝔅} (child: nat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)
+  Lemma elems_node_bown {𝔅} (child: nat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)
       bchild es d g tid l :
     (∀ j e tid' l', child j e d g tid' l' ⊣⊢ ∃ bπ, bchild j e bπ d g tid' l') →
     elems_node child es d g tid l ⊣⊢ ∃ bπs, elems_bnode bchild es bπs d g tid l.
   Proof. intros Hc. by apply big_sepL_bown. Qed.
 
-  Lemma slice_node_bown {𝔅} (child: nat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)
+  Lemma slice_node_bown {𝔅} (child: nat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)
       bchild r d g tid l :
     (∀ j e tid' l', child j e d g tid' l' ⊣⊢ ∃ bπ, bchild j e bπ d g tid' l') →
     slice_node child r d g tid l ⊣⊢ ∃ bπ, slice_bnode bchild r bπ d g tid l.
@@ -3937,7 +3937,7 @@ Section ltype_bytes.
     - iIntros "[%bπs E]". iExists (elems_tree bπs), bπs. by iFrame.
     - iIntros "(%bπ & %bπs & _ & E)". by iExists bπs.
   Qed.
-  Lemma array_node_bown {𝔅} n (child: nat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)
+  Lemma array_node_bown {𝔅} n (child: nat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)
       bchild r d g tid l :
     (∀ j e tid' l', child j e d g tid' l' ⊣⊢ ∃ bπ, bchild j e bπ d g tid' l') →
     array_node n child r d g tid l ⊣⊢ ∃ bπ, array_bnode n bchild r bπ d g tid l.
@@ -3947,7 +3947,7 @@ Section ltype_bytes.
     - iIntros "[% [%bπs E]]". iExists (elems_tree bπs). iSplit; [done|]. iExists bπs. by iFrame.
     - iIntros "(%bπ & % & %bπs & _ & E)". iSplit; [done|]. by iExists bπs.
   Qed.
-  Lemma concat_node_bown {𝔅} px sl sr (cl cr: prfn (sliceₛ 𝔅) → nat → nat → thread_id → loc → iProp Σ)
+  Lemma concat_node_bown {𝔅} px sl sr (cl cr: prfn (sliceₛ 𝔅) → nat → nat → thread_id → thin_ptr → iProp Σ)
       bcl bcr r d g tid l :
     (∀ r' tid' l', cl r' d g tid' l' ⊣⊢ ∃ bπ, bcl r' bπ d g tid' l') →
     (∀ r' tid' l', cr r' d g tid' l' ⊣⊢ ∃ bπ, bcr r' bπ d g tid' l') →
@@ -3960,7 +3960,7 @@ Section ltype_bytes.
     - iIntros "(%bπ & % & %bπ1 & %bπ2 & _ & A & B)". iSplit; [done|].
       iSplitL "A"; [by iExists bπ1|by iExists bπ2].
   Qed.
-  Lemma asslice_node_bown {𝔅} n (child: prfn (sliceₛ 𝔅) → nat → nat → thread_id → loc → iProp Σ)
+  Lemma asslice_node_bown {𝔅} n (child: prfn (sliceₛ 𝔅) → nat → nat → thread_id → thin_ptr → iProp Σ)
       bchild r d g tid l :
     (∀ r' tid' l', child r' d g tid' l' ⊣⊢ ∃ bπ, bchild r' bπ d g tid' l') →
     asslice_node n child r d g tid l ⊣⊢ ∃ bπ, asslice_bnode n bchild r bπ d g tid l.
@@ -3971,7 +3971,7 @@ Section ltype_bytes.
     - iIntros "(%bπ & C & P)". by iFrame.
   Qed.
   Lemma asarray_node_bown {𝔅} k sh w
-      (child: prfn (arrayₛ k 𝔅) → nat → nat → thread_id → loc → iProp Σ) bchild r d g tid l :
+      (child: prfn (arrayₛ k 𝔅) → nat → nat → thread_id → thin_ptr → iProp Σ) bchild r d g tid l :
     (∀ r' tid' l', child r' d g tid' l' ⊣⊢ ∃ bπ, bchild r' bπ d g tid' l') →
     asarray_node k sh w child r d g tid l ⊣⊢ ∃ bπ, asarray_bnode k sh w bchild r bπ d g tid l.
   Proof.
@@ -4124,7 +4124,7 @@ Section ltype_bytes.
       location) whose box value has the bytes [bs]: at a byte tree pinned to [bs], as the
       child of [own_bnode], in [Owned 1] mode at a fat position. *)
   Definition vroot_bown {𝔄} (lt: lty 𝔄) (r: prfn 𝔄) (bs: list fbyte) (d g: nat)
-      (tid: thread_id) (l: loc) : iProp Σ :=
+      (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ tπ, ⌜∀ π, bt_bytes (tπ π) = prfn_breg r bs π⌝ ∗ ⌜∀ π, bmark_ok (bt_marks (tπ π)) bs⌝ ∗
       ltype_obown false false true false lt 1 (lty_pat lt) r tπ d g tid l.
 
@@ -4152,7 +4152,7 @@ Section ltype_lemmas.
   (** ** Pointer nodes are their cells and their [nval]s *)
 
   Lemma fields_node_hmap_mono {𝔅l} offs (lts: hlist lty 𝔅l)
-      (f f': ∀ 𝔅, lty 𝔅 → lpat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)
+      (f f': ∀ 𝔅, lty 𝔅 → lpat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)
       ps rs d g d' g' tid l :
     HForall (λ 𝔅 lt, ∀ p r tid' l', f 𝔅 lt p r d g tid' l' ⊢ f' 𝔅 lt p r d' g' tid' l') lts →
     fields_node offs (hmap f lts) ps rs d g tid l ⊢ fields_node offs (hmap f' lts) ps rs d' g' tid l.
@@ -4164,8 +4164,8 @@ Section ltype_lemmas.
   Qed.
 
   Lemma fields_node_app {𝔅l ℭl} offs
-      (cs1: hlist (λ 𝔅, lpat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ) 𝔅l)
-      (cs2: hlist (λ 𝔅, lpat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ) ℭl)
+      (cs1: hlist (λ 𝔅, lpat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ) 𝔅l)
+      (cs2: hlist (λ 𝔅, lpat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ) ℭl)
       ps1 ps2 rs1 rs2 d g tid l :
     length ps1 = length 𝔅l →
     fields_node offs (cs1 h++ cs2) (ps1 ++ ps2) (papp rs1 rs2) d g tid l ⊣⊢
@@ -4181,9 +4181,9 @@ Section ltype_lemmas.
 
   (** A distinguished field [c] (after the fields [cb], at the offset [o]). *)
   Lemma fields_node_field {𝔅lb 𝔅 𝔅la} offs (o: nat)
-      (cb: hlist (λ 𝔅, lpat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ) 𝔅lb)
-      (c: lpat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)
-      (ca: hlist (λ 𝔅, lpat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ) 𝔅la)
+      (cb: hlist (λ 𝔅, lpat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ) 𝔅lb)
+      (c: lpat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (ca: hlist (λ 𝔅, lpat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ) 𝔅la)
       psb p psa rsb r rsa d g tid l :
     length psb = length 𝔅lb → offs !! length 𝔅lb = Some o →
     fields_node offs (cb h++ c +:: ca) (psb ++ p :: psa) (papp (Yl:=𝔅 :: 𝔅la) rsb (r -:: rsa))
@@ -4199,19 +4199,19 @@ Section ltype_lemmas.
     struct_vpad_at L u 𝔅l pm l bs ⊢ ⌜struct_vpad_ok L u 𝔅l pm l bs⌝.
   Proof. rewrite /struct_vpad_at /pad_own_at. by destruct u; iIntros "[[% _] %]". Qed.
 
-  Lemma elems_node_mono {𝔅} (c1 c2: nat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)
+  Lemma elems_node_mono {𝔅} (c1 c2: nat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)
       es d g d' g' tid l :
     (∀ j e tid' l', c1 j e d g tid' l' ⊢ c2 j e d' g' tid' l') →
     elems_node c1 es d g tid l ⊢ elems_node c2 es d' g' tid l.
   Proof. intros Hc. apply big_sepL_mono=> ???. apply Hc. Qed.
 
-  Lemma slice_node_mono {𝔅} (c1 c2: nat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)
+  Lemma slice_node_mono {𝔅} (c1 c2: nat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)
       r d g d' g' tid l :
     (∀ j e tid' l', c1 j e d g tid' l' ⊢ c2 j e d' g' tid' l') →
     slice_node c1 r d g tid l ⊢ slice_node c2 r d' g' tid l.
   Proof. intros Hc. destruct r as [|es]; [done|]. by apply elems_node_mono. Qed.
 
-  Lemma array_node_mono {𝔅} n (c1 c2: nat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)
+  Lemma array_node_mono {𝔅} n (c1 c2: nat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)
       r d g d' g' tid l :
     (∀ j e tid' l', c1 j e d g tid' l' ⊢ c2 j e d' g' tid' l') →
     array_node n c1 r d g tid l ⊢ array_node n c2 r d' g' tid l.
@@ -4220,7 +4220,7 @@ Section ltype_lemmas.
   Qed.
 
   Lemma concat_node_mono {𝔅} px sl sr
-      (cl1 cl2 cr1 cr2: prfn (sliceₛ 𝔅) → nat → nat → thread_id → loc → iProp Σ)
+      (cl1 cl2 cr1 cr2: prfn (sliceₛ 𝔅) → nat → nat → thread_id → thin_ptr → iProp Σ)
       r d g d' g' tid l :
     (∀ r' tid' l', cl1 r' d g tid' l' ⊢ cl2 r' d' g' tid' l') →
     (∀ r' tid' l', cr1 r' d g tid' l' ⊢ cr2 r' d' g' tid' l') →
@@ -4232,14 +4232,14 @@ Section ltype_lemmas.
   Qed.
 
   Lemma sum_bnodeb_sum bk EL {𝔅l} (tyl: typel 𝔅l) i
-      (c: prfn (𝔅l !!ₗ i) → proph btree → nat → nat → thread_id → loc → iProp Σ) r bπ d g tid l :
+      (c: prfn (𝔅l !!ₗ i) → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ) r bπ d g tid l :
     sum_bnodeb bk EL tyl i c (prfn_sum (EL:=EL) i r) bπ d g tid l ⊣⊢
       ∃ b1 b2 bπ', ⌜∀ π, bπ π = bt_mid (inr <$> b1) (bπ' π) (inr <$> b2)⌝ ∗
         enum_rest_atb bk EL 𝔅l i l b1 b2 ∗ c r bπ' d g tid (l +ₗ enum_off EL 𝔅l i).
   Proof. rewrite /sum_bnodeb /prfn_sum. by rewrite psum_proj_pinj. Qed.
 
   Lemma sum_bnodeb_inv bk EL {𝔅l} (tyl: typel 𝔅l) i
-      (c: prfn (𝔅l !!ₗ i) → proph btree → nat → nat → thread_id → loc → iProp Σ) r bπ d g tid l :
+      (c: prfn (𝔅l !!ₗ i) → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ) r bπ d g tid l :
     sum_bnodeb bk EL tyl i c r bπ d g tid l -∗ ∃ r', ⌜r = prfn_sum (EL:=EL) i r'⌝.
   Proof.
     destruct r as [?|s]; [by iIntros "[]"|]. rewrite /sum_bnodeb.
@@ -4251,7 +4251,7 @@ Section ltype_lemmas.
   Lemma enum_rest_atb_eq bk EL 𝔅l i l b1 b2 :
     enum_rest_atb bk EL 𝔅l i l b1 b2 ⊣⊢
       bkmt bk l b1 ∗ bkmt bk (l +ₗ (enum_off EL 𝔅l i + syn_bsize (𝔅l !!ₗ i))%nat) b2 ∗
-        ⌜enum_rest_ok EL 𝔅l i b1 b2⌝ ∗ ⌜loc_aligned l (syn_align (enumₛ EL 𝔅l))⌝ ∗
+        ⌜enum_rest_ok EL 𝔅l i b1 b2⌝ ∗ ⌜thin_ptr_aligned l (syn_align (enumₛ EL 𝔅l))⌝ ∗
         enum_wit EL 𝔅l l.
   Proof. by destruct bk. Qed.
 
@@ -4367,7 +4367,7 @@ Section ltype_lemmas.
   Qed.
 
   Lemma fields_bnode_hmap_lastb_mono {𝔅l}
-      (f f': ∀ 𝔅, bool → lty 𝔅 → lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → loc → iProp Σ)
+      (f f': ∀ 𝔅, bool → lty 𝔅 → lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
       b (lts: hlist lty 𝔅l) offs ps rs tπs d g d' g' tid l :
     HForall (λ 𝔅 lt, ∀ b p r tπ tid' l', f 𝔅 b lt p r tπ d g tid' l' ⊢ f' 𝔅 b lt p r tπ d' g' tid' l') lts →
     fields_bnode offs (hmap_lastb f b lts) ps rs tπs d g tid l ⊢
@@ -4704,7 +4704,7 @@ Section ltype_lemmas.
 
   (** The fields of a struct at a fat position, when the flag does not matter for the last. *)
   Lemma fields_node_hmap_lastb {𝔅l}
-      (f: ∀ 𝔅, bool → lty 𝔅 → lpat → prfn 𝔅 → nat → nat → thread_id → loc → iProp Σ)
+      (f: ∀ 𝔅, bool → lty 𝔅 → lpat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)
       (lts: hlist lty 𝔅l) offs ps rs d g tid l :
     hlast_prop (λ 𝔅 lt, ∀ p r d g tid l, f 𝔅 true lt p r d g tid l ⊣⊢ f 𝔅 false lt p r d g tid l) lts →
     fields_node offs (hmap_lastb f true lts) ps rs d g tid l ⊣⊢
@@ -5012,9 +5012,9 @@ Section unfold.
       rewrite syn_mty_enum gcells_enum Nat2Z.id Hv. done. }
     rewrite /cbytes /enum_rest. iSplit.
     - iIntros "B". iDestruct (bytes_own_aligned with "B") as %Hal. rewrite ty_align_eq in Hal.
-      have Hal' : loc_aligned (l +ₗ enum_off EL 𝔄l i) (ty_align tyi).
-      { rewrite ty_align_eq. by apply loc_aligned_enum_payload. }
-      have Hal0 : loc_aligned l (ty_align ty) by rewrite ty_align_eq.
+      have Hal' : thin_ptr_aligned (l +ₗ enum_off EL 𝔄l i) (ty_align tyi).
+      { rewrite ty_align_eq. by apply thin_ptr_aligned_enum_payload. }
+      have Hal0 : thin_ptr_aligned l (ty_align ty) by rewrite ty_align_eq.
       rewrite (bytes_own_fbytes ty l _ Hal0) (bytes_own_fbytes tyi _ y Hal'). setoid_rewrite ty_fbytes_syn.
       iDestruct "B" as "(%R & %fbs & %fv & Hfbs & (%Hfb & %HR & %Hfv) & C)". apply syn_fbytes_enum in Hfb.
       destruct Hfb as (b1 & fp & b2 & -> & Hr & Hp).
@@ -5024,13 +5024,13 @@ Section unfold.
       { rewrite !length_app !length_fmap Hlp. lia. }
       rewrite !gfbytes_app !gfbytes_bytes !length_fmap.
       iDestruct "Hfbs" as "(B1 & Bp & B2)".
-      rewrite H1 Hlp shift_loc_assoc_nat.
+      rewrite H1 Hlp shift_thin_ptr_assoc_nat.
       iSplitL "B1 B2"; [iExists b1, b2; iFrame "B1 B2 W"; by iPureIntro|].
       iExists R, fp, fv'. iFrame "Bp C". by iPureIntro.
     - iIntros "((%b1 & %b2 & B1 & B2 & %Hr & %Hal & _) & B)".
-      have Hal' : loc_aligned (l +ₗ enum_off EL 𝔄l i) (ty_align tyi).
-      { rewrite ty_align_eq. by apply loc_aligned_enum_payload. }
-      have Hal0 : loc_aligned l (ty_align ty) by rewrite ty_align_eq.
+      have Hal' : thin_ptr_aligned (l +ₗ enum_off EL 𝔄l i) (ty_align tyi).
+      { rewrite ty_align_eq. by apply thin_ptr_aligned_enum_payload. }
+      have Hal0 : thin_ptr_aligned l (ty_align ty) by rewrite ty_align_eq.
       rewrite (bytes_own_fbytes ty l _ Hal0).
       iDestruct (bytes_own_fbytes tyi _ y Hal' with "B") as "(%R & %fp & %fv' & Bp & (%Hp & %HR & %Hfv') & C)".
       rewrite ty_fbytes_syn in Hp. setoid_rewrite ty_fbytes_syn.
@@ -5039,7 +5039,7 @@ Section unfold.
       { rewrite -!ty_fval_eq syn_fval_pinj. rewrite -!ty_fval_eq in Hfv'. rewrite Hfv'. by eexists. }
       destruct (Hcells fv Hfv) as (fv'' & Hfv'' & Hc). rewrite Hfv' in Hfv''. injection Hfv'' as <-.
       iExists R, ((inr <$> b1) ++ fp ++ (inr <$> b2)), fv.
-      rewrite !gfbytes_app !gfbytes_bytes !length_fmap H1 Hlp shift_loc_assoc_nat Hc.
+      rewrite !gfbytes_app !gfbytes_bytes !length_fmap H1 Hlp shift_thin_ptr_assoc_nat Hc.
       iFrame "B1 Bp B2 C". iPureIntro. split_and!; [|done|done]. apply syn_fbytes_enum.
       by exists b1, fp, b2.
   Qed.
@@ -5054,7 +5054,7 @@ Section unfold.
     WP GetDiscr (syn_mty (enumₛ EL 𝔄l)) (MLit (VPtr l)) @ E {{ Φ }}.
   Proof.
     rewrite /cbytes. iIntros "B HΦ". iDestruct (bytes_own_aligned with "B") as %Hal0.
-    have Hal : loc_aligned l (syn_align (enumₛ EL 𝔄l)) by rewrite -(ty_align_eq ty).
+    have Hal : thin_ptr_aligned l (syn_align (enumₛ EL 𝔄l)) by rewrite -(ty_align_eq ty).
     rewrite (bytes_own_fbytes ty l _ Hal0).
     iDestruct "B" as "(%R & %fbs & %fv & Hfbs & (%Hfb & %HR & %Hfv) & C)".
     iApply (wp_get_discr_fbytes with "Hfbs"); [done|by eapply ty_fbytes_discr|].
@@ -5081,7 +5081,7 @@ Section unfold.
       intros l0. destruct (enum_vars_lookup EL 𝔄l i) as [tg Hv].
       rewrite syn_mty_enum gcells_enum Nat2Z.id Hv. done. }
     rewrite /bytes_frz. iIntros "[%Hal (%R & %fv & Hfbs & (%Hfb & %HR & %Hfv) & C)]".
-    rewrite ty_align_eq in Hal. have Hal' := loc_aligned_enum_payload EL 𝔄l i l Hal.
+    rewrite ty_align_eq in Hal. have Hal' := thin_ptr_aligned_enum_payload EL 𝔄l i l Hal.
     have Hfb' := Hfb. rewrite ty_fbytes_syn syn_fbytes_enum in Hfb'.
     destruct Hfb' as (b1 & fp & b2 & -> & Hr & Hp).
     destruct (Hcells fv Hfv) as (fv' & Hfv' & Hc).
@@ -5098,7 +5098,7 @@ Section unfold.
     { rewrite /list_slice drop_app_length'; [|by rewrite length_fmap].
       rewrite take_app_length' //. }
     rewrite Ht Hdr Hs !fb_erase_plain.
-    iEval (rewrite !gfbytes_app !gfbytes_bytes !length_fmap H1 Hlp shift_loc_assoc_nat) in "Hfbs".
+    iEval (rewrite !gfbytes_app !gfbytes_bytes !length_fmap H1 Hlp shift_thin_ptr_assoc_nat) in "Hfbs".
     iDestruct "Hfbs" as "(B1 & Bp & B2)". iEval (rewrite Hc) in "C".
     iSplitL "B1 B2 Bp C".
     - iSplitL "B1 B2"; [iFrame "B1 B2 W"; by iPureIntro|].
@@ -5108,7 +5108,7 @@ Section unfold.
     - iIntros "[(B1 & B2 & _) [_ (%R' & %fv'' & Bp & (_ & _ & %Hfv'') & C)]]".
       rewrite Hfv' in Hfv''. injection Hfv'' as <-. iSplit; [by rewrite ty_align_eq|].
       iExists R, fv. iEval (rewrite Hc). iFrame "C".
-      iEval (rewrite !gfbytes_app !gfbytes_bytes !length_fmap H1 Hlp shift_loc_assoc_nat).
+      iEval (rewrite !gfbytes_app !gfbytes_bytes !length_fmap H1 Hlp shift_thin_ptr_assoc_nat).
       by iFrame.
   Qed.
 
@@ -5196,12 +5196,12 @@ Section unfold.
     by rewrite /syn_align /syn_mty lm_align_mty.
   Qed.
 
-  Definition oroot_okm (𝔄: syn_type) (l: loc) (pm: ptr_meta) : Prop :=
+  Definition oroot_okm (𝔄: syn_type) (l: thin_ptr) (pm: ptr_meta) : Prop :=
     ptr_valid_range l (syn_msize 𝔄 pm) ∧
     (syn_sized 𝔄 ∨ syn_kind 𝔄 ≠ MKThin ∧ pm_valid pm ∧
-      loc_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm)) ∧ syn_vsized 𝔄) ∧
+      thin_ptr_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm)) ∧ syn_vsized 𝔄) ∧
     pm_kind pm = syn_kind 𝔄.
-  Definition oroot_frm (𝔄: syn_type) (n: nat) (pm: ptr_meta) (l: loc) : iProp Σ :=
+  Definition oroot_frm (𝔄: syn_type) (n: nat) (pm: ptr_meta) (l: thin_ptr) : iProp Σ :=
     freeable_sz (if syn_sized 𝔄 then n else syn_msize 𝔄 pm) (syn_msize 𝔄 pm) (syn_malign 𝔄 pm) l ∗
       ▷ pm_vt_own pm.
   Global Typeclasses Opaque oroot_frm.
@@ -5227,7 +5227,7 @@ Section unfold.
   Lemma oroot_ok_vvalid {𝔄} (ty: type 𝔄) l (x: ~~𝔄) :
     ty_vsize ty x = syn_vbsize x →
     oroot_ok l x ↔ ty_vvalid ty l x ∧
-      (syn_sized 𝔄 ∨ syn_kind 𝔄 ≠ MKThin ∧ loc_aligned l (mty_align (ty_vmty ty x))).
+      (syn_sized 𝔄 ∨ syn_kind 𝔄 ≠ MKThin ∧ thin_ptr_aligned l (mty_align (ty_vmty ty x))).
   Proof.
     intros Hsz. split.
     - intros Hok. split; [by apply oroot_ok_ty_vvalid|].
@@ -5287,7 +5287,7 @@ Section unfold.
     ▷ pm_vt_own (syn_pmeta x) -∗ vbytes_frz ty l x fbs ∗ ⌜oroot_ok l x⌝ ∗ oroot_fr n x l.
   Proof.
     iIntros (Hk) "B Fr % Vt". iDestruct (vbytes_frz_vsize with "B") as %Hsz.
-    iAssert ⌜loc_aligned l (mty_align (ty_vmty ty x))⌝%I as %Hal.
+    iAssert ⌜thin_ptr_aligned l (mty_align (ty_vmty ty x))⌝%I as %Hal.
     { by iDestruct "B" as "[%Hal _]". }
     rewrite (oroot_ok_vvalid ty) // (oroot_fr_own_blk n ty) //.
     iFrame. iPureIntro. split; [done|naive_solver].
@@ -5432,7 +5432,7 @@ Section cpd.
       (cpd_gbody κp γf ty (syn_pmeta (𝔄:=structₛ L 𝔄l) xs) node tid l) with "LFT UNIQ Gk Tok Bor G") as (wπ) "[Body Close]";
       [solve_ndisj|].
     iMod (uniq_gbody_triv_open_at with "Gh Body") as "(%Hw & %fbs & %Hb & Gh & Gh' & [>Pt U])".
-    iAssert ⌜loc_aligned l (ty_align ty)⌝%I as %Hal; [by iDestruct "Pt" as "[$ _]"|].
+    iAssert ⌜thin_ptr_aligned l (ty_align ty)⌝%I as %Hal; [by iDestruct "Pt" as "[$ _]"|].
     iAssert (▷ uniq_payload_at ty tid l xs fbs d g)%I with "[$Pt $U]" as "Pl".
     set r : prfn (structₛ L 𝔄l) := prfn_fields_in L xs.
     iMod (ghost_var_update_halves (lstate_t p r (λ _, bt_leaf fbs)) with "Gh Gh'") as "[Gh Gh']".
@@ -5570,7 +5570,7 @@ Section cpd.
       of every state of the new body are also the contents of the leaf ([cpd_contents]);
       the token of the old body is given up for this. *)
   Lemma cpd_rebody {𝔄} κ ξi (ty: type 𝔄) p
-      (node node': lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → loc → iProp Σ)
+      (node node': lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
       (r: prfn 𝔄) d g tid l E G :
     Timeless G → ↑Nllft ∪ ↑prophN ⊆ E →
     llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[κ]) -∗ G -∗
@@ -5967,7 +5967,7 @@ Section cpd.
   (** The interpretation in [Uniq] mode at the tree pinned in the state of the body (the
       child of the node of a nested unique borrow, [uniq_bnode], in the body: [o = true]). *)
   Definition ltype_uown_t {𝔄} (lt: lty 𝔄) (κ: lft) (ξi: positive) : lpat → prfn 𝔄 →
-      proph btree → nat → nat → thread_id → loc → iProp Σ :=
+      proph btree → nat → nat → thread_id → thin_ptr → iProp Σ :=
     uown_t lt (ltype_obown true false true false lt 0) (ltype_own_ogcp true false false false lt (Uniq κ ξi)) κ ξi.
 
   Lemma ltype_uown_t_ex {𝔄} (lt: lty 𝔄) κ ξi p r d g tid l :
@@ -6020,7 +6020,7 @@ Section cpd.
       the depth of the (unblocked) nested contents. *)
 
   Lemma cpd_own_unblock_fold_gen {𝔄} (ty: type 𝔄)
-      (node: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → loc → iProp Σ)
+      (node: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
       (Φ: proph btree → ~~𝔄 → nat → nat → iProp Σ) κ κ' ξi p r tπ d g tid l G :
     (∀ tπ' x₀ G, Timeless G → cpd_meta ty r x₀ l →
       ⊢ llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗
@@ -6185,7 +6185,7 @@ Section cpd.
   (** The contents of the conclusion of the exact unblocking of a node, at the type [ty], the
       refinement [r] and the byte state [bπ]. *)
   Definition elem_bytes_unblock {𝔄} (bk: bkend) (m: nat) (ty: type 𝔄) (r: prfn 𝔄)
-      (bπ: proph btree) (tid: thread_id) (l: loc) : iProp Σ :=
+      (bπ: proph btree) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ fv fbs, bkfbytes_x bk l fbs ∗ fbytes_g_at ty l fv fbs ∗ guarded_upd lazyE @[ty_lft ty]
       (∃ x d' g', ⌜ty.(ty_fval) x = Some fv⌝ ∗ ▷ prfn_beqz r bπ x fbs ∗
         ⧖((m + S d') `max` g') ∗ ▷^m ty.(ty_gho_own) x d' g' tid).
@@ -6240,7 +6240,7 @@ Section cpd.
   (** The padding of a struct at the backend [bk]: its bytes in memory or at [bk]. *)
   Lemma struct_vpad_atb_pad bk L 𝔄l pm l bs :
     struct_vpad_atb bk L false 𝔄l pm l bs ⊢
-      ⌜length bs = struct_size L 𝔄l⌝ ∗ ⌜loc_aligned l (syn_align (structₛ L 𝔄l))⌝ ∗
+      ⌜length bs = struct_size L 𝔄l⌝ ∗ ⌜thin_ptr_aligned l (syn_align (structₛ L 𝔄l))⌝ ∗
       [∗ list] i ↦ b ∈ bs, if decide (in_field (struct_fields L 𝔄l) i) then emp
         else bkfbx bk (l +ₗ i) (inr b).
   Proof.
@@ -6249,7 +6249,7 @@ Section cpd.
       iIntros (i b _) "H". case_decide; [done|]. by iLeft.
     - rewrite /pad_own_atb. iIntros "[[$ P] $]". iApply (big_sepL_mono with "P").
       iIntros (i b _) "H". case_decide; [done|]. iRight.
-      rewrite /bkmt /bkbytes /bkfbytes /= shift_loc_0. by iDestruct "H" as "[$ _]".
+      rewrite /bkmt /bkbytes /bkfbytes /= shift_thin_ptr_0. by iDestruct "H" as "[$ _]".
   Qed.
 
   Local Lemma big_sepL_zip_fst_sepL2 {A B C} (Φ: A → C → iProp Σ) (fs: list (A * B)) (cs: list C) :
@@ -6380,7 +6380,7 @@ Section cpd.
       array viewed as a slice place ([AsSliceLty]) is then folded as the struct of its
       elements, and a part seen as an array ([AsArrayLty]) is unblocked as the array. *)
   Definition slice_elems_unblock {𝔅} (bk: bkend) (m: nat) (ty: type 𝔅) (es: list (prfn 𝔅))
-      (bπ: proph btree) (tid: thread_id) (l: loc) : iProp Σ :=
+      (bπ: proph btree) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ fvs fbss, bkfbytes_x bk l (concat fbss) ∗
       (∃ xs, ⌜length xs = length es ∧ mapM (ty_fval ty) xs = Some fvs⌝ ∗
         [∗ list] j ↦ x; fb ∈ xs; fbss, bytes_frz_g ty (l +ₗ (j * syn_bsize 𝔅)%nat) x fb) ∗
@@ -6425,9 +6425,9 @@ Section cpd.
     by iApply (big_sepL_lookup with "Ok").
   Qed.
 
-  Lemma shift_loc_stride (l: loc) (k j sz: nat) :
+  Lemma shift_thin_ptr_stride (l: thin_ptr) (k j sz: nat) :
     (l +ₗ (k * sz)%nat) +ₗ (j * sz)%nat = l +ₗ ((k + j) * sz)%nat.
-  Proof. rewrite shift_loc_assoc. f_equal. lia. Qed.
+  Proof. rewrite shift_thin_ptr_assoc. f_equal. lia. Qed.
 
   (** The bytes of a place at a fat position in [Owned m] mode (the referent of a unique
       borrow, or the tail of a struct with a slice tail there), at the metadata and the
@@ -6465,7 +6465,7 @@ Section cpd.
   Qed.
 
   Lemma struct_pad_array n 𝔄 l :
-    loc_aligned l (syn_align 𝔄) → ⊢ struct_pad (array_lay n 𝔄) (replicate n 𝔄) l.
+    thin_ptr_aligned l (syn_align 𝔄) → ⊢ struct_pad (array_lay n 𝔄) (replicate n 𝔄) l.
   Proof.
     intros Hal. rewrite /struct_pad. iSplit; [|by rewrite syn_align_array].
     have Hsz : struct_size (array_lay n 𝔄) (replicate n 𝔄) = (n * syn_bsize 𝔄)%nat.
@@ -6640,7 +6640,7 @@ Section cpd.
     { iExists (xs1 ++ xs2). iSplit.
       { iPureIntro. split; [rewrite !length_app; lia|by apply mapM_app_Some]. }
       iApply (big_sepL2_app with "B1"). iApply (big_sepL2_mono with "B2").
-      intros j x fb _ _. by rewrite shift_loc_stride Hl1. }
+      intros j x fb _ _. by rewrite shift_thin_ptr_stride Hl1. }
     iDestruct (guarded_upd_weaken _ _ @[tyl_lft (hreplicate (length (es1 ++ es2)) ty)]
       with "[] U1") as "U1".
     { rewrite length_app /tyl_lft tyl_lfts_hreplicate_add lft_intersect_list_app.
@@ -6796,8 +6796,8 @@ Section cpd.
 
   (** The byte-indexed fields node of an appended list of fields. *)
   Lemma fields_bnode_app_gen {𝔅l ℭl} offs
-      (cs1: hlist (λ 𝔅, lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → loc → iProp Σ) 𝔅l)
-      (cs2: hlist (λ 𝔅, lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → loc → iProp Σ) ℭl)
+      (cs1: hlist (λ 𝔅, lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ) 𝔅l)
+      (cs2: hlist (λ 𝔅, lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ) ℭl)
       ps rs1 rs2 bπs d g tid l :
     fields_bnode offs (cs1 h++ cs2) ps (papp rs1 rs2) bπs d g tid l ⊣⊢
       fields_bnode (take (length 𝔅l) offs) cs1 (take (length 𝔅l) ps) rs1 (take (length 𝔅l) bπs) d g tid l ∗
@@ -6849,7 +6849,7 @@ Section cpd.
       by rewrite /= plast_pmap /psnoc /plast papp_sepr /=. }
     rewrite Hlen in Hpv. have ? : ArrayLen len by apply array_len_of_range.
     iEval (cbn [struct_vpad_atb]; rewrite Hpm (struct_vpad_at_tstruct_slice L x₀ (syn_pmeta x₀))) in "Pad".
-    iAssert ⌜loc_aligned l (syn_align (structₛ (tail_sized_layout (tstruct_lay L 𝔄lb)
+    iAssert ⌜thin_ptr_aligned l (syn_align (structₛ (tail_sized_layout (tstruct_lay L 𝔄lb)
       (syn_mty (arrayₛ len 𝔅))) (𝔄lb ++ [arrayₛ len 𝔅])))⌝%I as %Hal'.
     { by iDestruct "Pad" as "[_ $]". }
     iEval (rewrite Hf).
@@ -7613,7 +7613,7 @@ Section cpd.
       have Hb1 : length b1 = enum_off EL 𝔄l i by destruct Hr as (? & _).
       iModIntro. iExists (FVVariant (Z.of_nat (fin_to_nat i)) fv), ((inr <$> b1) ++ fp ++ (inr <$> b2)).
       iSplitL "R1 Bs R2".
-      { rewrite !bkfbytes_x_app !length_fmap Hb1 Hfp shift_loc_assoc_nat !bkmt_b.
+      { rewrite !bkfbytes_x_app !length_fmap Hb1 Hfp shift_thin_ptr_assoc_nat !bkmt_b.
         iSplitL "R1"; [by iApply bkfbytes_x_b|]. iFrame "Bs". by iApply bkfbytes_x_b. }
       iSplitL "B".
       { iDestruct "B" as (y Hy) "B". iExists (pinj i y).
@@ -7724,7 +7724,7 @@ Section cpd.
       iDestruct (pat_ok_own with "Ok") as "Ok'".
       iModIntro. iExists (fv_lift (ptr_value l' (prfn_pmeta r'))), (inr <$> bs).
       iSplitL "Pt"; [rewrite bkmt_b; by iApply bkfbytes_x_b|]. iSplitR.
-      { iExists ((l', bs0), prfn_wit r'). iSplit; [iPureIntro; rewrite -ty_fval_eq; apply syn_fval_val, (syn_val_at_loc_gen (l', prfn_wit r')); done|].
+      { iExists ((l', bs0), prfn_wit r'). iSplit; [iPureIntro; rewrite -ty_fval_eq; apply syn_fval_val, (syn_val_at_thin_ptr_gen (l', prfn_wit r')); done|].
         by iApply bytes_frz_g_box_gen. }
       iIntros (G ?) "#Gty G".
       iAssert (⧖((m + 1 + S (pred d)) `max` g))%I as "#⧖'".
@@ -7733,7 +7733,7 @@ Section cpd.
         as "($ & %x & %fbs & %d' & %g' & Eqz & %Hpmx & #⧖1 & Pt' & Gho)";
         [apply IHC; by left|by apply oroot_fat_meta|].
       iModIntro. iExists ((l', fbs), x), (S d'), g'.
-      iSplit; [iPureIntro; rewrite -ty_fval_eq; apply syn_fval_val, (syn_val_at_loc_gen (l', x)); rewrite /= /prfn_pmeta -Hpmx; split_and!; [done|done|by rewrite Hpmx]|].
+      iSplit; [iPureIntro; rewrite -ty_fval_eq; apply syn_fval_val, (syn_val_at_thin_ptr_gen (l', x)); rewrite /= /prfn_pmeta -Hpmx; split_and!; [done|done|by rewrite Hpmx]|].
       iSplitL "Eqz". { iNext.
         iAssert (prfn_den (𝔄:=boxₛ 𝔄) (inr (l', bs0, r')) :== vπ (𝔄:=boxₛ 𝔄) ((l', fbs), x))%I
           with "[Eqz]" as "Eqz".
@@ -8172,7 +8172,7 @@ Section cpd.
       with "LFT UNIQ Gk Tok Bor G") as (wπ) "[Body Close]"; [solve_ndisj|].
     iMod (uniq_gbody_triv_open_at with "Gh Body") as "(%Hw & %fbs & %Hb & Gh & Gh' & Pl)".
     iDestruct "Pl" as "[>Pt U]".
-    iAssert ⌜loc_aligned l (ty_align ty)⌝%I as %Hal.
+    iAssert ⌜thin_ptr_aligned l (ty_align ty)⌝%I as %Hal.
     { iDestruct "Pt" as "[%Hal _]". iPureIntro. by eapply ty_align_vmty_aligned. }
     iDestruct (vbytes_frz_pbrel with "Pt") as %Hpb.
     iMod (ghost_var_update_halves (lstate_t PatLeaf (inl (PlaceIn x)) (λ _, bt_leaf fbs))
@@ -8235,7 +8235,7 @@ Section cpd.
     iMod (uniq_gbody_triv_open_at with "Gh Body") as "(_ & %fbs & %Hb & Gh & Gh' & Pl)".
     iDestruct (bi.later_mono _ _ (Hpay _ _ _) with "Pl") as "Pl".
     iMod (bi.later_exist_except_0 with "Pl") as (x'') "[>%Hx'' [>Pt U]]".
-    iAssert ⌜loc_aligned l (ty_align ty)⌝%I as %Hal.
+    iAssert ⌜thin_ptr_aligned l (ty_align ty)⌝%I as %Hal.
     { iDestruct "Pt" as "[%Hal _]". iPureIntro. by eapply ty_align_vmty_aligned. }
     iDestruct (vbytes_frz_pbrel with "Pt") as %Hpb.
     iAssert (▷ uniq_payload_at ty tid l x'' fbs d g)%I with "[$Pt $U]" as "Pl".

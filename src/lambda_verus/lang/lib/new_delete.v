@@ -12,9 +12,9 @@ Definition new : val :=
 
 (** [delete [n; a; l]] frees the [n] bytes at [l], allocated by [new [n; a]]. *)
 Definition delete : val :=
-  λ: ["n"; "a"; "loc"],
+  λ: ["n"; "a"; "thin_ptr"],
     if: "n" ≤ #0 then #☠
-    else Free "n" "a" "loc".
+    else Free "n" "a" "thin_ptr".
 
 Section specs.
   Context `{!lrustGS Σ}.
@@ -23,7 +23,7 @@ Section specs.
     0 ≤ n → int_in_range isize n → is_pow2 a →
     {{{ True }}} new [ #n; #a ] @ E
     {{{ l, RET #l;
-        ⌜loc_aligned l a⌝ ∗ ⌜ptr_valid_range l (Z.to_nat n)⌝ ∗
+        ⌜thin_ptr_aligned l a⌝ ∗ ⌜ptr_valid_range l (Z.to_nat n)⌝ ∗
         (†l…(Z.to_nat n) ∗ alloc_align l a ∨ ⌜n = 0⌝) ∗
         l ↦b replicate (Z.to_nat n) Uninit }}}.
   Proof.

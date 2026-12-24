@@ -162,7 +162,7 @@ Section bkfrz.
   Qed.
 
   (** The frozen bytes [fbss] of the fields of a struct at the offsets [offs], at [bk]. *)
-  Fixpoint fields_bkfrz {𝔄l} (bk: bkend) (l: loc) (offs: list nat) (tyl: typel 𝔄l) {struct tyl} :
+  Fixpoint fields_bkfrz {𝔄l} (bk: bkend) (l: thin_ptr) (offs: list nat) (tyl: typel 𝔄l) {struct tyl} :
       plist (~~) 𝔄l → list (list fbyte) → iProp Σ :=
     match tyl in hlist _ 𝔄l return plist (~~) 𝔄l → list (list fbyte) → iProp Σ with
     | +[] => λ _ fbss, ⌜fbss = []⌝
@@ -245,7 +245,7 @@ Section bkfrz.
       fun_ext=> π. by rewrite Ht Hb.
   Qed.
 
-  Lemma bkfrz_aligned {𝔄} bk (ty: type 𝔄) l x fbs : bkfrz bk ty l x fbs -∗ ⌜loc_aligned l (ty_align ty)⌝.
+  Lemma bkfrz_aligned {𝔄} bk (ty: type 𝔄) l x fbs : bkfrz bk ty l x fbs -∗ ⌜thin_ptr_aligned l (ty_align ty)⌝.
   Proof. rewrite bkfrz_b. apply bytes_frz_b_aligned. Qed.
 
   (** A typed load of a value without cells from its frozen bytes at a backend, through the
@@ -1006,7 +1006,7 @@ Section typing.
     lazyE ⊆ E → eval_path p = Some v → lty_wf (pctx_plug K (OfTy ty)) →
     llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ £(3 * D + 5) -∗ ⧖D -∗
     vroot_own (pctx_plug K (OfTy ty)) (pctx_vrfn K x₀ ζm (inl (PlaceIn (pctx_get K x₀)))) D tid v -∗
-    (∀ (l: loc) dh gh bkh, ⌜dh + pctx_dlev K ≤ D ∧ gh ≤ D⌝ -∗
+    (∀ (l: thin_ptr) dh gh bkh, ⌜dh + pctx_dlev K ≤ D ∧ gh ≤ D⌝ -∗
       ⌜bkh ≠ [] → pctx_xseen K ∧ ¬ pctx_uexcl K⌝ -∗
       bk_wf bkh -∗
       (∃ B, ⌜pctx_bagree K x₀ B⌝ ∗ bkfrz bkh ty l (pctx_get K x₀) B) -∗

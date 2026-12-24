@@ -139,7 +139,7 @@ Section pctx_retype.
       the facts of the new hole follow from those of the old one. *)
   (** The alignment of [vptr_okm] is that of the block of an owned pointee ([syn_malign]). *)
   Lemma vptr_okm_malign 𝔄 l pm :
-    vptr_okm 𝔄 l pm ⊣⊢ ⌜loc_aligned l (syn_malign 𝔄 pm)⌝ ∗ pm_vt_own pm.
+    vptr_okm 𝔄 l pm ⊣⊢ ⌜thin_ptr_aligned l (syn_malign 𝔄 pm)⌝ ∗ pm_vt_own pm.
   Proof.
     rewrite /vptr_okm /syn_malign. destruct (syn_sized 𝔄) eqn:Hs; [|done].
     have Hk : syn_kind 𝔄 ≠ MKVt. { rewrite syn_kind_sized; [done|by rewrite Hs]. }
@@ -468,8 +468,8 @@ Section pctx_retype.
     pctx_no_sum K → pctx_hinv (pctx_retype K 𝔅') iv = pctx_hinv K iv.
   Proof. induction K in iv |- *; simpl; try done; try destruct u; intros; try done; by apply IHK. Qed.
 
-  Lemma pctx_loc_bset {𝔅 𝔄} (K: pctx 𝔅 𝔄) n x o fb l :
-    pctx_owned K → pctx_no_sum K → pctx_loc K n (pctx_bset K x o fb) l = pctx_loc K n x l.
+  Lemma pctx_thin_ptr_bset {𝔅 𝔄} (K: pctx 𝔅 𝔄) n x o fb l :
+    pctx_owned K → pctx_no_sum K → pctx_thin_ptr K n (pctx_bset K x o fb) l = pctx_thin_ptr K n x l.
   Proof.
     induction K in x, l |- *; simpl; intros Ho Hn; try done.
     - destruct u; [done|]. rewrite papp_sepr /=. by apply IHK.

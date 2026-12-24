@@ -267,7 +267,7 @@ Lemma tctx_fn_weaken_E … : tctx_incl E L +[p ◁ᶠ fn u fp spec] +[p ◁ᶠ f
 
 ```coq
 (* typing/drop_box.v, "Drops" section *)
-Definition drop_spec {𝔄} : fn_spec [at_locₛ 𝔄] unitₛ unitₛ :=
+Definition drop_spec {𝔄} : fn_spec [at_thin_ptrₛ 𝔄] unitₛ unitₛ :=
   λ _ post _ '-[_], λ mask π, post () mask π.
 
 (* a drop function of [ty] that does not need the lifetimes of [ty]: [#[may_dangle]] *)
@@ -556,7 +556,7 @@ function values that keeps the closure (`typing/fn_ptr.v`, "Covariance"):
 Lemma fn_ptr_subtype {ℭ ℭ'} (fty: type (exec_funₛ ℭ)) (fty': type (exec_funₛ ℭ'))
     (f: exec_funₛ ℭ →ₛ exec_funₛ ℭ') E L :
   (∀x, (f ~~$ₛ x).1 = x.1) →
-  subtype E L fty fty' f → subtype E L (fn_ptr_ty fty) (fn_ptr_ty fty') (at_loc_mapₛ f).
+  subtype E L fty fty' f → subtype E L (fn_ptr_ty fty) (fn_ptr_ty fty') (at_thin_ptr_mapₛ f).
 ```
 
 - `fn_ptr_eqtype` (both maps keep the closure), `fn_ptr_subtype_id`/`fn_ptr_eqtype_id` (at

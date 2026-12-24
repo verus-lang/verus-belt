@@ -14,7 +14,7 @@ Class lrustGpreS Σ := HeapGpreS {
   #[global] lrustGpreS_heap :: inG Σ memR;
   #[global] lrustGpreS_heap_freeable :: inG Σ (authR heap_freeableUR);
   #[global] lrustGpreS_heap_bbank :: inG Σ (gmap_viewR nat (agreeR (prodO
-    (leibnizO (loc * list abyte)) (laterO (iPropO Σ)))));
+    (leibnizO (thin_ptr * list abyte)) (laterO (iPropO Σ)))));
   #[global] lrustGpreS_heap_na_inv :: na_invG Σ;
   #[global] lrustGpreS_atomic_lock_ctr :: alc_logicG Σ;
   #[global] lrustGpreS_time :: timePreG Σ;
@@ -26,7 +26,7 @@ Definition lrustΣ : gFunctors :=
   #[invΣ; timeΣ;
     GFunctor memR;
     GFunctor (constRF (authR heap_freeableUR));
-    GFunctor (gmap_viewRF nat (agreeRF (prodOF (leibnizO (loc * list abyte)) (laterOF idOF))));
+    GFunctor (gmap_viewRF nat (agreeRF (prodOF (leibnizO (thin_ptr * list abyte)) (laterOF idOF))));
     alc_logicΣ;
     na_invΣ;
     ghost_mapΣ minirust.block (Z * fn_entry); ghost_mapΣ minirust.block (nat * Z)
@@ -47,7 +47,7 @@ Proof.
   iMod (ghost_map_alloc_empty (K:=minirust.block) (V:=nat * Z)) as (aγ) "Haγ".
   iMod (own_alloc (● (∅ : heap_freeableUR))) as (fγ) "Hfγ";
     first by apply auth_auth_valid.
-  iMod (own_alloc (gmap_view_auth (V:=agreeR (prodO (leibnizO (loc * list abyte))
+  iMod (own_alloc (gmap_view_auth (V:=agreeR (prodO (leibnizO (thin_ptr * list abyte))
     (laterO (iPropO Σ)))) (DfracOwn 1) ∅)) as (kγ) "Hkγ";
     first by apply gmap_view_auth_valid.
   iIntros "H£". iDestruct "H£" as "[H£1 H£2]".

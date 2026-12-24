@@ -34,7 +34,7 @@ Section slice_field.
   Notation i32ₛ := (intₛ i32).
   Local Definition St := slice_ty i32t.
   Local Definition Sₛ := sliceₛ i32ₛ.
-  Local Definition Sl : syn_typel := [uniq_borₛ Sₛ; at_locₛ Sₛ].
+  Local Definition Sl : syn_typel := [uniq_borₛ Sₛ; at_thin_ptrₛ Sₛ].
   Local Definition SL := c_layout [ptr_mty MKLen; ptr_mty MKLen].
   Local Definition S (α β: lft) := struct_ty SL +[(&uniq{α} St)%T; (&shr{β} St)%T].
 

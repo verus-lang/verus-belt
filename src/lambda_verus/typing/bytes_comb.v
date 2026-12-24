@@ -36,9 +36,9 @@ Qed.
 (** ** Elements of the camera of the byte region *)
 
 (** A plain byte at a location, or the move right of the cell [g] at a location. *)
-Inductive mel := MByte (k: loc) (v: bval) | MCell (g: positive) (k: loc).
+Inductive mel := MByte (k: thin_ptr) (v: bval) | MCell (g: positive) (k: thin_ptr).
 
-Definition mel_loc (x: mel) : loc := match x with MByte k _ | MCell _ k => k end.
+Definition mel_thin_ptr (x: mel) : thin_ptr := match x with MByte k _ | MCell _ k => k end.
 
 (** The component of the camera of an element: the byte map ([true]) or the cells
     ([false]). *)
@@ -46,12 +46,12 @@ Definition mel_isb (x: mel) : bool := match x with MByte _ _ => true | MCell _ _
 
 (** The camera of the byte region, as a unital camera. *)
 Definition memUR : ucmra :=
-  prodUR (gmap_viewUR loc (agreeR (leibnizO bval))) (gmapUR positive cell_aR).
+  prodUR (gmap_viewUR thin_ptr (agreeR (leibnizO bval))) (gmapUR positive cell_aR).
 
 Definition mel_elem (x: mel) : memUR :=
   match x with
   | MByte k v => (gmap_view_frag (V:=agreeR (leibnizO bval)) k (DfracOwn 1) (to_agree v), ε)
-  | MCell g k => (ε, {[g := ◯ (Excl' (GmbHere k : leibnizO (gmb_sstate loc FValue)))]})
+  | MCell g k => (ε, {[g := ◯ (Excl' (GmbHere k : leibnizO (gmb_sstate thin_ptr FValue)))]})
   end.
 
 Definition mel_op (xs: list mel) : memUR := [^op list] x ∈ xs, mel_elem x.
@@ -59,7 +59,7 @@ Definition mel_op (xs: list mel) : memUR := [^op list] x ∈ xs, mel_elem x.
 Section mel_incl.
   Implicit Types (xs ys: list mel).
 
-  Local Definition mel_bfrag (x: mel) : gmap loc (prodR dfracR (agreeR (leibnizO bval))) :=
+  Local Definition mel_bfrag (x: mel) : gmap thin_ptr (prodR dfracR (agreeR (leibnizO bval))) :=
     match x with MByte k v => {[k := (DfracOwn 1, to_agree v)]} | MCell _ _ => ε end.
 
   Local Lemma mel_op_1 xs : (mel_op xs).1 ≡ ◯V ([^op list] x ∈ xs, mel_bfrag x).
@@ -68,7 +68,7 @@ Section mel_incl.
     rewrite IH view_frag_op. f_equiv. by destruct x.
   Qed.
 
-  Local Definition mel_bkeys xs : list loc :=
+  Local Definition mel_bkeys xs : list thin_ptr :=
     omap (λ x, match x with MByte k _ => Some k | MCell _ _ => None end) xs.
   Local Definition mel_ckeys xs : list positive :=
     omap (λ x, match x with MByte _ _ => None | MCell g _ => Some g end) xs.
@@ -135,8 +135,8 @@ Section mel_incl.
       split; simpl; [by rewrite left_id|done].
   Qed.
 
-  Local Lemma excl_auth_frag_included_agree (a b: gmb_sstate loc FValue)
-      (e: excl_authR (leibnizO (gmb_sstate loc FValue))) :
+  Local Lemma excl_auth_frag_included_agree (a b: gmb_sstate thin_ptr FValue)
+      (e: excl_authR (leibnizO (gmb_sstate thin_ptr FValue))) :
     ✓ e → ◯ (Excl' (a : leibnizO _)) ≼ e → ◯ (Excl' (b : leibnizO _)) ≼ e → a = b.
   Proof.
     intros He Ha Hb. destruct e as [ea ef].
@@ -156,7 +156,7 @@ Section mel_incl.
   (** Two compositions of elements at disjoint locations (only elements of the same component
       need to be apart), both included in a valid element: so is their composition. *)
   Lemma mel_op_incl xs ys (z: memUR) :
-    (∀ x y, x ∈ xs → y ∈ ys → mel_isb x = mel_isb y → mel_loc x ≠ mel_loc y) →
+    (∀ x y, x ∈ xs → y ∈ ys → mel_isb x = mel_isb y → mel_thin_ptr x ≠ mel_thin_ptr y) →
     ✓ z → mel_op xs ≼ z → mel_op ys ≼ z → mel_op xs ⋅ mel_op ys ≼ z.
   Proof.
     intros Hd Hz Hx Hy. apply prod_included in Hx as [Hx1 Hx2], Hy as [Hy1 Hy2].
@@ -200,7 +200,7 @@ Section mel_incl.
     rewrite /gmap_view_frag in Hx, Hy.
     apply (view_frag_included_any _ _ (View za zf)) in Hx, Hy. simpl in Hx, Hy.
     have Hf : ✓ zf.
-    { have Hi : ◯V zf ≼ View (rel:=gmap_view.gmap_view_rel loc (agreeR (leibnizO bval))) za zf
+    { have Hi : ◯V zf ≼ View (rel:=gmap_view.gmap_view_rel thin_ptr (agreeR (leibnizO bval))) za zf
         by apply view_frag_included_any.
       have Hv := cmra_valid_included _ _ Hz Hi.
       apply cmra_valid_validN=> n. apply view_frag_valid in Hv. destruct (Hv n) as [a Ha].
@@ -219,7 +219,7 @@ End mel_incl.
 
 Section mown.
   Context `{!typeG Σ}.
-  Implicit Types (xs ys: list mel) (P Q: iProp Σ) (D: loc → Prop).
+  Implicit Types (xs ys: list mel) (P Q: iProp Σ) (D: thin_ptr → Prop).
 
   Definition mown xs : iProp Σ := [∗ list] x ∈ xs, own heap_bytes_name (mel_elem x).
 
@@ -235,7 +235,7 @@ Section mown.
   (** The conjunction of elements at disjoint locations (only elements of the same component
       need to be apart) is their separating conjunction. *)
   Lemma mown_and xs ys :
-    (∀ x y, x ∈ xs → y ∈ ys → mel_isb x = mel_isb y → mel_loc x ≠ mel_loc y) →
+    (∀ x y, x ∈ xs → y ∈ ys → mel_isb x = mel_isb y → mel_thin_ptr x ≠ mel_thin_ptr y) →
     mown xs ∧ mown ys ⊢ mown xs ∗ mown ys.
   Proof.
     intros Hd. destruct xs as [|x xs].
@@ -252,7 +252,7 @@ Section mown.
 
   (** [P] is an element at the locations [D] ([mown]), with persistent facts. *)
   Definition mfp P D : Prop :=
-    ∃ xs Q, Persistent Q ∧ (P ⊣⊢ mown xs ∗ Q) ∧ (P ⊢ ⌜∀ x, x ∈ xs → D (mel_loc x)⌝).
+    ∃ xs Q, Persistent Q ∧ (P ⊣⊢ mown xs ∗ Q) ∧ (P ⊢ ⌜∀ x, x ∈ xs → D (mel_thin_ptr x)⌝).
 
   Lemma mfp_proper P P' D : (P ⊣⊢ P') → mfp P D → mfp P' D.
   Proof.
@@ -295,9 +295,9 @@ Section mown.
   Proof.
     intros (xs & Q & ? & HQ & HD) (ys & Q' & ? & HQ' & HD') Hdisj.
     iIntros "H".
-    iAssert (⌜∀ x, x ∈ xs → D (mel_loc x)⌝)%I as %H1.
+    iAssert (⌜∀ x, x ∈ xs → D (mel_thin_ptr x)⌝)%I as %H1.
     { iDestruct "H" as "[P _]". by iApply HD. }
-    iAssert (⌜∀ x, x ∈ ys → D' (mel_loc x)⌝)%I as %H2.
+    iAssert (⌜∀ x, x ∈ ys → D' (mel_thin_ptr x)⌝)%I as %H2.
     { iDestruct "H" as "[_ P']". by iApply HD'. }
     rewrite HQ HQ'.
     iAssert Q as "#Q". { by iDestruct "H" as "[[_ Q] _]". }
@@ -305,7 +305,7 @@ Section mown.
     iAssert (mown xs ∧ mown ys)%I with "[H]" as "H".
     { iSplit; [by iDestruct "H" as "[[$ _] _]"|by iDestruct "H" as "[_ [$ _]]"]. }
     iDestruct (mown_and with "H") as "[$ $]"; [|by iFrame "Q Q'"].
-    intros x y Hx Hy _ Heq. apply (Hdisj (mel_loc x)); [by apply H1|]. rewrite Heq. by apply H2.
+    intros x y Hx Hy _ Heq. apply (Hdisj (mel_thin_ptr x)); [by apply H1|]. rewrite Heq. by apply H2.
   Qed.
 
   (** Guards of such propositions at disjoint locations combine. *)
@@ -317,7 +317,7 @@ Section mown.
     by apply (mfp_and _ _ D D').
   Qed.
 
-  Lemma mfp_big_sepL {A} (Φ: nat → A → iProp Σ) (D: nat → A → loc → Prop) (l: list A) :
+  Lemma mfp_big_sepL {A} (Φ: nat → A → iProp Σ) (D: nat → A → thin_ptr → Prop) (l: list A) :
     (∀ i x, l !! i = Some x → mfp (Φ i x) (D i x)) →
     mfp ([∗ list] i ↦ x ∈ l, Φ i x) (λ k, ∃ i x, l !! i = Some x ∧ D i x k).
   Proof.
@@ -333,24 +333,24 @@ End mown.
 
 Section footprints.
   Context `{!typeG Σ}.
-  Implicit Types (l: loc) (D: loc → Prop).
+  Implicit Types (l: thin_ptr) (D: thin_ptr → Prop).
 
   (** The locations [l], ..., [l +ₗ (n - 1)]. *)
-  Definition lrange l (n: nat) (k: loc) : Prop := ∃ i, (i < n)%nat ∧ k = l +ₗ i.
+  Definition lrange l (n: nat) (k: thin_ptr) : Prop := ∃ i, (i < n)%nat ∧ k = l +ₗ i.
 
   Lemma lrange_disj l (o1 n1 o2 n2: nat) :
     (o1 + n1 ≤ o2 ∨ o2 + n2 ≤ o1)%nat →
     ∀ k, lrange (l +ₗ o1) n1 k → lrange (l +ₗ o2) n2 k → False.
   Proof.
-    intros Ho k (i & Hi & ->) (j & Hj & Heq). rewrite !shift_loc_assoc_nat in Heq.
-    destruct l as [b z]. rewrite /shift_loc /= in Heq. injection Heq. lia.
+    intros Ho k (i & Hi & ->) (j & Hj & Heq). rewrite !shift_thin_ptr_assoc_nat in Heq.
+    destruct l as [b z]. rewrite /shift_thin_ptr /= in Heq. injection Heq. lia.
   Qed.
 
   Lemma mfp_mapsto1 l b : mfp (l ↦b [b]) (λ k, k = l).
   Proof.
-    exists [MByte l (RSt 0, b)], (loc_in_alloc l). split; [apply _|]. split.
+    exists [MByte l (RSt 0, b)], (thin_ptr_in_alloc l). split; [apply _|]. split.
     - rewrite /mown big_sepL_singleton heap_mapsto_bytes_stw /heap_mapsto_stw /heap_mapsto_st_vec
-        big_sepL_singleton shift_loc_0 /heap_mapsto_st. done.
+        big_sepL_singleton shift_thin_ptr_0 /heap_mapsto_st. done.
     - iIntros "_ %x %Hx". by apply elem_of_list_singleton in Hx as ->.
   Qed.
 
@@ -362,8 +362,8 @@ Section footprints.
     - intros i [g|b] _; [by apply mfp_pers; apply _|]. apply mfp_mapsto1.
   Qed.
 
-  Lemma gmb_a_cell_own γ (k: loc) :
-    gmb_a (S:=loc) (T:=FValue) γ k ⊣⊢ own heap_bytes_name (mel_elem (MCell (gmb_a_name γ) k)).
+  Lemma gmb_a_cell_own γ (k: thin_ptr) :
+    gmb_a (S:=thin_ptr) (T:=FValue) γ k ⊣⊢ own heap_bytes_name (mel_elem (MCell (gmb_a_name γ) k)).
   Proof. rewrite /gmb_a /guarded_bor.xa_frag. done. Qed.
 
   (** The move right held by the bytes of a cell ([gcell_mr]) is the element at the key of
@@ -405,7 +405,7 @@ Section footprints.
       by rewrite Hfv in Hf. }
     eapply mfp_proper.
     { symmetry. trans ((gfbytes l fbs ∗ gcells l (ty_mty ty) fv) ∗
-        ⌜loc_aligned l (ty_align ty) ∧ ∃ R, ty_fbytes R ty x fbs ∧ reg_wf R⌝)%I; [|done].
+        ⌜thin_ptr_aligned l (ty_align ty) ∧ ∃ R, ty_fbytes R ty x fbs ∧ reg_wf R⌝)%I; [|done].
       rewrite /bytes_frz. iSplit.
       - iIntros "[%Hal (%R & %fv' & F & (%Hfb & %HR & %Hfv') & C)]". rewrite Hfv in Hfv'.
         injection Hfv' as <-. iFrame. iPureIntro. split; [done|]. by exists R.
@@ -493,10 +493,10 @@ Section footprints.
   Lemma mfpk_gfbytes l fbs : mfpk (gfbytes l fbs) true.
   Proof.
     apply mfpk_big_sepL. intros i [g|b] _; [by apply mfpk_pers; apply _|].
-    exists [MByte (l +ₗ i) (RSt 0, b)], (loc_in_alloc (l +ₗ i)). split; [apply _|].
+    exists [MByte (l +ₗ i) (RSt 0, b)], (thin_ptr_in_alloc (l +ₗ i)). split; [apply _|].
     split; [|by repeat constructor].
     rewrite /gfb /mown big_sepL_singleton heap_mapsto_bytes_stw /heap_mapsto_stw /heap_mapsto_st_vec
-      big_sepL_singleton shift_loc_0 /heap_mapsto_st. done.
+      big_sepL_singleton shift_thin_ptr_0 /heap_mapsto_st. done.
   Qed.
 
   (** Two points-to of a byte at the same location, in a conjunction, agree. *)
@@ -506,7 +506,7 @@ Section footprints.
     iAssert (heap_mapsto_st (RSt 0) l b ∧ heap_mapsto_st (RSt 0) l b')%I with "[H]" as "H".
     { iSplit; [iDestruct "H" as "[H _]"|iDestruct "H" as "[_ H]"];
         rewrite heap_mapsto_bytes_stw /heap_mapsto_stw /heap_mapsto_st_vec big_sepL_singleton
-          shift_loc_0; by iDestruct "H" as "[$ _]". }
+          shift_thin_ptr_0; by iDestruct "H" as "[$ _]". }
     rewrite /heap_mapsto_st. iDestruct (and_own_discrete_ucmra with "H") as (z) "[Z [%Ha %Hb]]".
     iDestruct (own_valid with "Z") as %Hz. iPureIntro.
     have [=] := mel_byte_included_agree l (RSt 0, b) (RSt 0, b') z Hz Ha Hb. done.
@@ -520,7 +520,7 @@ Section footprints.
     iIntros "H" (k b b' H1 H2). iApply (mapsto1_and_agree (l +ₗ (o + k)%nat)). iSplit.
     - iDestruct "H" as "[H _]". by iDestruct (big_sepL_lookup with "H") as "H"; [exact H1|].
     - iDestruct "H" as "[_ H]". iDestruct (big_sepL_lookup with "H") as "H"; [exact H2|].
-      by rewrite shift_loc_assoc_nat.
+      by rewrite shift_thin_ptr_assoc_nat.
   Qed.
 
   Lemma mfpk_gcells l m fv : mfpk (gcells l m fv) false.
@@ -545,7 +545,7 @@ Section footprints.
       rewrite /bytes_frz_g. iSplit; [by iIntros "[]"|]. iIntros "[_ (%R & %fv & (_ & _ & %Hf) & _)]".
       by rewrite Hfv in Hf. }
     eapply mfpk_proper; [|apply mfpk_sep; [apply (mfpk_gcells l (ty_mty ty) fv)|
-      apply (mfpk_pers (⌜loc_aligned l (ty_align ty) ∧ ∃ R, ty_fbytes R ty x fbs ∧ reg_wf R⌝)%I);
+      apply (mfpk_pers (⌜thin_ptr_aligned l (ty_align ty) ∧ ∃ R, ty_fbytes R ty x fbs ∧ reg_wf R⌝)%I);
       apply _]].
     rewrite /bytes_frz_g. iSplit.
     - iIntros "[C [%Hal (%R & %Hfb & %HR)]]". iSplit; [done|]. iExists R, fv. by iFrame.
@@ -608,7 +608,7 @@ Section struct_grd.
   Context `{!typeG Σ}.
 
   (** Guards of the frozen bytes of the fields of a struct, at the offsets [offs]. *)
-  Fixpoint fields_frz_grd (G: iProp Σ) (F: coPset) (n: nat) {𝔄l} (l: loc) (offs: list nat)
+  Fixpoint fields_frz_grd (G: iProp Σ) (F: coPset) (n: nat) {𝔄l} (l: thin_ptr) (offs: list nat)
       (tyl: typel 𝔄l) {struct tyl} : plist (~~) 𝔄l → iProp Σ :=
     match tyl in hlist _ 𝔄l return plist (~~) 𝔄l → iProp Σ with
     | +[] => λ _, True
@@ -625,7 +625,7 @@ Section struct_grd.
   Proof. revert offs xs. induction tyl; intros [|??] ?; apply _. Qed.
 
   (** Guards of the frozen bytes [fbss] of the fields (at given fancy bytes). *)
-  Fixpoint fields_frz_xgrd (G: iProp Σ) (F: coPset) (n: nat) {𝔄l} (l: loc) (offs: list nat)
+  Fixpoint fields_frz_xgrd (G: iProp Σ) (F: coPset) (n: nat) {𝔄l} (l: thin_ptr) (offs: list nat)
       (tyl: typel 𝔄l) {struct tyl} : plist (~~) 𝔄l → list (list fbyte) → iProp Σ :=
     match tyl in hlist _ 𝔄l return plist (~~) 𝔄l → list (list fbyte) → iProp Σ with
     | +[] => λ _ fbss, ⌜fbss = []⌝
@@ -674,7 +674,7 @@ Section struct_grd.
     have Hz : zip offs (syn_mty <$> 𝔄l) !! j = Some (o', syn_mty 𝔅).
     { by rewrite lookup_zip_with Hj list_lookup_fmap H𝔅. }
     have Ho := Forall_lookup_1 _ _ _ _ Hd0 Hz. simpl in Ho.
-    rewrite -(shift_loc_0 l) in Hk Hk'. rewrite !shift_loc_assoc in Hk Hk'.
+    rewrite -(shift_thin_ptr_0 l) in Hk Hk'. rewrite !shift_thin_ptr_assoc in Hk Hk'.
     eapply (lrange_disj l o (syn_bsize 𝔄) o' (syn_bsize 𝔅)); [rewrite /syn_bsize; lia| |].
     - move: Hk. by rewrite Z.add_0_l.
     - move: Hk'. by rewrite Z.add_0_l.
@@ -834,8 +834,8 @@ Section struct_grd.
       apply Hn. exists (o, syn_mty 𝔅). split.
       - apply elem_of_list_lookup_2 with j.
         by rewrite /struct_fields lookup_zip_with Ho list_lookup_fmap H𝔅.
-      - rewrite shift_loc_assoc_nat in Heq. destruct l as [b z].
-        rewrite /shift_loc /= in Heq. injection Heq as Heq. rewrite /syn_bsize in Hi.
+      - rewrite shift_thin_ptr_assoc_nat in Heq. destruct l as [b z].
+        rewrite /shift_thin_ptr /= in Heq. injection Heq as Heq. rewrite /syn_bsize in Hi.
         simpl. lia. }
     rewrite /bytes_xgrd. iSplit; [by rewrite ty_bsize_eq syn_bsize_struct|].
     iApply (guards_weaken_rhs_wand with "G2"). iIntros "!> [Fs Pd]".

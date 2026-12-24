@@ -399,7 +399,7 @@ No design decision was needed.
   - It is a fixpoint over the syntactic type that slices the region's bytes at the children's
     offsets (`fslice`, 1293).
   - An unfolded union is `union_merge_at … s.1 os.1 (field slice)` (1501–1504).
-  - Every other type, including `uniq_borₛ` and `at_locₛ`, is `prfn_den r` (1514).
+  - Every other type, including `uniq_borₛ` and `at_thin_ptrₛ`, is `prfn_den r` (1514).
   - `prfn_den` of a pointer node is `(prfn_den r' π, final)` or `(l', prfn_den r' π)`
     (typing/lstate.v:273–282). Its union case is `(s.1, …)`, the chunks at unfold time (292).
 - **The pins** (`prfn_bpins`, bytes_layout.v:1531): pointer nodes have none (`inr _ => True`,
@@ -478,7 +478,7 @@ Definition bt_kid (t: btree) : btree := default (bt_leaf []) (snd <$> head (filt
   union reads `bt_bytes` of its slice.
 - **New pointer cases**:
   ```coq
-  | at_locₛ 𝔅 => λ r t, match r with inl lr => place_rfn_den lr
+  | at_thin_ptrₛ 𝔅 => λ r t, match r with inl lr => place_rfn_den lr
       | inr (l', r') => λ π, (l', prfn_den_bt r' (bt_kid t) π) end
   | uniq_borₛ 𝔅 => λ r t, match r with inl lr => place_rfn_den lr
       | inr (l', r', ξi) => λ π, (prfn_den_bt r' (bt_kid t) π, (π (uniq_prvar (prfn_wit r') ξi)).1) end
@@ -486,7 +486,7 @@ Definition bt_kid (t: btree) : btree := default (bt_leaf []) (snd <$> head (filt
 - **The tail of a struct with an unsized tail** is read at `bt_slice o (length bytes - o)` (the
   rest), in both `prfn_den_bt` and `prfn_bpins_t`. This lifts §12.4.
 - `prfn_den_b r tπ := λ π, prfn_den_bt r (tπ π) π`.
-- `prfn_bpins_t` is the same as `prfn_bpins`, plus the box pointee: `at_locₛ inr (l', r') =>
+- `prfn_bpins_t` is the same as `prfn_bpins`, plus the box pointee: `at_thin_ptrₛ inr (l', r') =>
   prfn_bpins_t r' (bt_kid t) π`. Nested borrows have no pins (`True`). Their kid is pinned by
   the inner body, not by the outer owner.
 - `prfn_bok_t r tπ := prfn_bdep_t r tπ ∧ ∀ π, prfn_bpins_t r (tπ π) π`. `prfn_bdep_t` is the
@@ -648,7 +648,7 @@ For `U { a: u32, b: [u8; 4] }`:
     the spec.
   - Add a leaf rule for reading a `Copy` field of an `OfTy` union leaf (+150), so that a read
     needs no unfold.
-- (d) A flat map from locations to bytes (`loc → list fbyte`) instead of a tree. There is no
+- (d) A flat map from locations to bytes (`thin_ptr → list fbyte`) instead of a tree. There is no
   nesting, but two pointees at the same address must be shown to agree. Zero-sized pointees
   may share an address with a real region, so every node combination needs a disjointness
   argument drawn from the points-to facts. Rejected.

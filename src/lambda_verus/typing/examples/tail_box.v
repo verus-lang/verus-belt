@@ -54,7 +54,7 @@ Section tail_box.
         ∀ fb, syn_vfbytes_ok v fb →
         post -[(uniq_bor_set_current (𝔄:=Bₛ) x.1
           -[phd (uniq_bor_current (𝔄:=Bₛ) x.1);
-            <[2%nat := ((bx_loc (plast (uniq_bor_current (𝔄:=Bₛ) x.1) !!! 2%nat),
+            <[2%nat := ((bx_thin_ptr (plast (uniq_bor_current (𝔄:=Bₛ) x.1) !!! 2%nat),
               list_inserts 0 fb (bx_fbs (plast (uniq_bor_current (𝔄:=Bₛ) x.1) !!! 2%nat))), v)]>
               (plast (uniq_bor_current (𝔄:=Bₛ) x.1))], x.2)] mask π).
   Proof.

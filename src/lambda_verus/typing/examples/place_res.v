@@ -110,8 +110,8 @@ Section place_res.
           (PField XL +[OwnPtrLty 4 (OfTy i32t)] PHole +[]) α PHole (OfTy Pt)
           (StructLty PL +[OfTy i32t; OfTy i32t])); [solve_typing|done|done|by intros|solve_lty_wf_to]).
       (* the struct with the shared reference has the layout of [Xl] *)
-      have HXl : syn_layout <$> Xl = syn_layout <$> [boxₛ (intₛ i32); at_locₛ Pₛ].
-      { by rewrite /Xl /= syn_layout_at_loc_uniq_bor. }
+      have HXl : syn_layout <$> Xl = syn_layout <$> [boxₛ (intₛ i32); at_thin_ptrₛ Pₛ].
+      { by rewrite /Xl /= syn_layout_at_thin_ptr_uniq_bor. }
       rewrite !(struct_off_layout XL Xl _ _ HXl).
       tylet (apply (type_read_place_instr _ _ _ vx
           (PLocal (struct_size XL Xl) (PField XL +[OwnPtrLty 4 (OfTy i32t)] (PShr α (PField PL +[] PHole +[OfTy i32t])) +[]))

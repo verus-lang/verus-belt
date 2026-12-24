@@ -78,7 +78,7 @@ Section box_conv.
           let xs := (uniq_bor_current x).2 in
           (Z.to_nat i < length xs ∧ ∀ fb d g idx,
             post -[uniq_bor_set_meta (uniq_bor_set_current x
-              ((bx_loc (uniq_bor_current x), fb), xs)) d g idx; xs !!! Z.to_nat i] mask π)%type).
+              ((bx_thin_ptr (uniq_bor_current x), fb), xs)) d g idx; xs !!! Z.to_nat i] mask π)%type).
   Proof.
     rewrite /get_bx. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
@@ -145,7 +145,7 @@ Section box_conv.
   Local Definition Tₛ := tstructₛ S_head ([intₛ usize] ++ [sliceₛ i32ₛ]).
   Local Definition Bs (nb: nat) := own_ty nb S_ty.
   Local Definition BTₛ := boxₛ Tₛ.
-  Notation wT := (((loc_dummy, []), -[0%Z; []]) : ~~ BTₛ).
+  Notation wT := (((thin_ptr_dummy, []), -[0%Z; []]) : ~~ BTₛ).
   Notation Kv1 nb vk := (PConcatR (SliceLty (Bs nb)) PHole (VariableLength (of_val vk))).
   Notation Kv2 nb vk := (PConcatR (SliceLty (Bs nb))
     (PConcatL PHole (SliceLty (Bs nb)) (ConstLength 1)) (VariableLength (of_val vk))).
@@ -200,7 +200,7 @@ Section box_conv.
           (∃ (s: ~~ BTₛ) (y: Z), (uniq_bor_current v) !! Z.to_nat kk = Some s ∧
             phd (ptl s.2) !! Z.to_nat i = Some y ∧
             ∀ fb d g idx, post -[uniq_bor_set_meta (𝔄:=sliceₛ BTₛ) (uniq_bor_set_current v
-              (<[Z.to_nat kk := ((bx_loc s, fb), s.2)]> (uniq_bor_current v))) d g idx; y] mask π)%type).
+              (<[Z.to_nat kk := ((bx_thin_ptr s, fb), s.2)]> (uniq_bor_current v))) d g idx; y] mask π)%type).
   Proof.
     rewrite /get_vkdata. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
@@ -340,7 +340,7 @@ Section box_conv.
           let x := uniq_bor_current s in
           (Z.to_nat i < length (phd (ptl x)).2 ∧ ∀ fb d g idx,
             post (uniq_bor_set_meta (uniq_bor_set_current s
-              -[phd x; ((bx_loc (phd (ptl x)), fb), <[Z.to_nat i := v]> (phd (ptl x)).2)]) d g idx)
+              -[phd x; ((bx_thin_ptr (phd (ptl x)), fb), <[Z.to_nat i := v]> (phd (ptl x)).2)]) d g idx)
               mask π)%type).
   Proof.
     rewrite /set_sb. pe_simpl_subst.
@@ -416,7 +416,7 @@ Section box_conv.
   Local Definition S5ₛ := sliceₛ Biₛ.
   Local Definition Sl5 : syn_typel := [i32ₛ; boxₛ S5ₛ].
   Local Definition S5 (nb nm: nat) := struct_ty SL +[i32t; own_ty nb (slice_ty (Bi nm))].
-  Notation wB := (((loc_dummy, []), 0%Z) : ~~ Biₛ).
+  Notation wB := (((thin_ptr_dummy, []), 0%Z) : ~~ Biₛ).
 
   Notation K5 := (PField SL +[OfTy i32t] PHole +[]).
   Notation K5s n0 nb := (POwn n0 (PField SL +[OfTy i32t] (POwn nb (PHole (𝔅:=S5ₛ))) +[])).

@@ -87,8 +87,8 @@ Section memcopy_frz.
   (** A verbatim move of exact contents: the contents at the new location have the same
       fancy bytes. *)
   Lemma wp_gcont_c_memcopy E l l' m fv fbs bs0 :
-    lazyE ∪ ↑gcellsN ∪ ↑naN ⊆ E → mty_wf m → loc_aligned l (mty_align m) →
-    loc_aligned l' (mty_align m) → length bs0 = mty_size m →
+    lazyE ∪ ↑gcellsN ∪ ↑naN ⊆ E → mty_wf m → thin_ptr_aligned l (mty_align m) →
+    thin_ptr_aligned l' (mty_align m) → length bs0 = mty_size m →
     {{{ gcells_ctx ∗ £ 1 ∗ gcont_c m l fv fbs ∗ ▷ l' ↦b bs0 }}}
       MemCopy Na1Ord m (MLit $ VPtr l') (MLit $ VPtr l) @ E
     {{{ bs v, RET #☠; l ↦b bs ∗ ⌜decode_value m bs = Some v⌝ ∗ gcont_c m l' fv fbs }}}.
@@ -105,7 +105,7 @@ Section memcopy_frz.
   (** A verbatim move of frozen bytes: the bytes at the new location have the same fancy
       bytes. *)
   Lemma wp_bytes_frz_memcopy {𝔄} E (ty: type 𝔄) l l' x fbs bs0 :
-    lazyE ∪ ↑gcellsN ∪ ↑naN ⊆ E → loc_aligned l' (ty_align ty) → length bs0 = ty_bsize ty →
+    lazyE ∪ ↑gcellsN ∪ ↑naN ⊆ E → thin_ptr_aligned l' (ty_align ty) → length bs0 = ty_bsize ty →
     {{{ gcells_ctx ∗ £ 1 ∗ bytes_frz ty l x fbs ∗ ▷ l' ↦b bs0 }}}
       MemCopy Na1Ord (ty_mty ty) (MLit $ VPtr l') (MLit $ VPtr l) @ E
     {{{ bs, RET #☠; l ↦b bs ∗ ⌜length bs = ty_bsize ty⌝ ∗ ⌜pb_reads_ok (syn_pbytes 𝔄) bs⌝ ∗
@@ -126,7 +126,7 @@ Section memcopy_frz.
       guard of the storages ([bkfbytes_guard]; no later, no credit): the plain bytes stay at
       the source. *)
   Lemma wp_bkfrz_memcopy_nocell {𝔄} E bk (ty: type 𝔄) l l' x fbs bs0 :
-    ↑naN ⊆ E → syn_nocell 𝔄 → loc_aligned l' (ty_align ty) → length bs0 = ty_bsize ty →
+    ↑naN ⊆ E → syn_nocell 𝔄 → thin_ptr_aligned l' (ty_align ty) → length bs0 = ty_bsize ty →
     bk_wf bk -∗ bkfrz bk ty l x fbs -∗ ▷ l' ↦b bs0 -∗
     WP MemCopy Na1Ord (ty_mty ty) (MLit $ VPtr l') (MLit $ VPtr l) @ E {{ _, ∃ bs,
       bkmt bk l bs ∗ ⌜length bs = ty_bsize ty⌝ ∗ ⌜pb_reads_ok (syn_pbytes 𝔄) bs⌝ ∗
@@ -214,7 +214,7 @@ Section memcpy.
     iDestruct (lc_weaken (1 + (1 + Dd * (Dd + 1)) + 1) with "£r") as "£r"; [lia|].
     iMod (lty_wold_resolve E L ltd Φ _ dh gh Dd with "LFT LCNT PROPH UNIQ TIME E Ghalf H2 GC £r Oldd")
       as "(Obs' & H2 & %bsd & Hbsd & %Hlend & %Hald)"; [done|lia|lia|solve_lazyE|].
-    have Hald' : loc_aligned ld (ty_align ty) by rewrite (pctx_wty_align _ _ _ _ _ Hw).
+    have Hald' : thin_ptr_aligned ld (ty_align ty) by rewrite (pctx_wty_align _ _ _ _ _ Hw).
     (* The first step of the address of the source: credits for its access. *)
     wp_bind (place_addr (pctx_vexpr Ks ps)).
     iApply (wp_persistent_time_receipt with "TIME ⧖s"); [solve_ndisj|].
@@ -228,8 +228,8 @@ Section memcpy.
     iApply wp_fupd.
     iDestruct (bytes_grd_view with "Guard") as (bsg) "#Guard'"; [done|].
     iApply (wp_memcopy_guarded_gen _ ld ls bsd (ty_mty ty) G2
-      (ls ↦b bsg ∗ ⌜ty_bytes ty (pctx_get Ks xs₀) bsg ∧ loc_aligned ls (ty_align ty)⌝)
-      (λ bs, ty_bytes ty (pctx_get Ks xs₀) bs ∧ loc_aligned ls (ty_align ty)) dd
+      (ls ↦b bsg ∗ ⌜ty_bytes ty (pctx_get Ks xs₀) bsg ∧ thin_ptr_aligned ls (ty_align ty)⌝)
+      (λ bs, ty_bytes ty (pctx_get Ks xs₀) bs ∧ thin_ptr_aligned ls (ty_align ty)) dd
       with "[$Hbsd $G2 $£dd]");
       [solve_ndisj|done|by intros ? [_ ?]|by rewrite Hlend -(pctx_wty_bsize _ _ _ _ _ Hw)|
        intros ? [??]; by eapply ty_bytes_length|..].
@@ -315,7 +315,7 @@ Section memcpy.
     (* Resolve the old value of the destination; its bytes. *)
     iMod (lty_wold_resolve E L ltd Φ _ dh gh Dd with "LFT LCNT PROPH UNIQ TIME E Ghalf H2 GC £r Oldd")
       as "(Obs' & H2 & %bsd & Hbsd & %Hlend & %Hald)"; [done|lia|lia|solve_lazyE|].
-    have Hald' : loc_aligned ld (ty_align ty) by rewrite (pctx_wty_align _ _ _ _ _ Hw).
+    have Hald' : thin_ptr_aligned ld (ty_align ty) by rewrite (pctx_wty_align _ _ _ _ _ Hw).
     (* The first step of the address of the source: credits for its access. *)
     wp_bind (place_addr (pctx_vexpr Ks ps)).
     iApply (wp_persistent_time_receipt with "TIME ⧖s"); [solve_ndisj|].

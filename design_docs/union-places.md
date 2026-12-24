@@ -223,7 +223,7 @@ pctx_plug (PUnionF UL tyl os i w K) lt :=
     `SumAnyLty` (ltype.v:437).
   - `pctx_path` at `PUnionF i`: the field-index path of a struct field, so that the children
     have distinct prophecy paths (D11).
-  - `pctx_off`, `pctx_hole_offset`, `pctx_expr`, `pctx_loc`: as `PUnion`, with `union_off i`.
+  - `pctx_off`, `pctx_hole_offset`, `pctx_expr`, `pctx_thin_ptr`: as `PUnion`, with `union_off i`.
   - `pctx_hinv`: `false` (D10).
   - `pctx_in_region`, `pctx_no_sum` (`False`), `pctx_owned`, `pctx_sized`, …: as `PUnion`.
 
@@ -371,7 +371,7 @@ union_pnode UL tyl lts (rc, rs) tπ d g tid l :=
     [∗ j | lts +!! j = Some (OfTy u_j)] upassive j rc u_j (rs -!! j) d g tid ∗
     [∗ j | lts +!! j = Some (ShrBlocked (OfTy u_j) α_j)] upooled γ (qs j) α_j j rc u_j (rs -!! j) d g tid l
 
-Pu UL l fbs := ⌜loc_aligned …⌝ ∗ gfbytes l fbs ∗ gcells l (union_mty …) (union cells of fbs)
+Pu UL l fbs := ⌜thin_ptr_aligned …⌝ ∗ gfbytes l fbs ∗ gcells l (union_mty …) (union cells of fbs)
                (* the frozen bytes of the union, value-independent: the value-dependent facts
                   are the pure uent_ok of the children *)
 

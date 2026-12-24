@@ -203,7 +203,7 @@ a resource (D7).
 ```coq
 Definition bkend := list gname.          (* [] : real bytes; γ :: bk : tokens of γ, stored at bk *)
 
-Fixpoint bkb (bk: bkend) (ℓ: loc) (b: abyte) : iProp Σ :=
+Fixpoint bkb (bk: bkend) (ℓ: thin_ptr) (b: abyte) : iProp Σ :=
   match bk with [] => ℓ ↦b [b] | γ :: _ => vc_ref γ ℓ b end.
 Fixpoint bk_wf (bk: bkend) : iProp Σ :=           (* persistent: the storages of the stack *)
   match bk with [] => True | γ :: bk' => vc_sto γ (bkb bk') ∗ bk_wf bk' end.

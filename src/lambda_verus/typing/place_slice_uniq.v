@@ -171,8 +171,8 @@ Section uniq_slice.
     bkfbytes bk l (concat fbss) ⊣⊢ [∗ list] j ↦ fb ∈ fbss, bkfbytes bk (l +ₗ (j * sz)%nat) fb.
   Proof.
     revert l. induction fbss as [|fb fbss IH]=> l Hf; [done|].
-    apply Forall_cons in Hf as [Hl Hf]. rewrite /= bkfbytes_app IH // shift_loc_0 Hl.
-    f_equiv. apply big_sepL_proper=> j fb' _. rewrite shift_loc_assoc_nat. by do 2 f_equiv.
+    apply Forall_cons in Hf as [Hl Hf]. rewrite /= bkfbytes_app IH // shift_thin_ptr_0 Hl.
+    f_equiv. apply big_sepL_proper=> j fb' _. rewrite shift_thin_ptr_assoc_nat. by do 2 f_equiv.
   Qed.
 
   (** The frozen bytes of an array at [bk]: those of its elements (the padding of an array

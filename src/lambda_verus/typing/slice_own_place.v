@@ -38,7 +38,7 @@ Section slice_own_place.
 
   (** The facts of the root of a box of a slice are those of [own_ty]. *)
   Lemma oroot_ok_slice {𝔄} `{!Sized 𝔄} (ty: type 𝔄) l (xs: ~~(sliceₛ 𝔄)) :
-    oroot_ok l xs ↔ ty_vvalid (slice_ty ty) l xs ∧ loc_aligned l (syn_align 𝔄).
+    oroot_ok l xs ↔ ty_vvalid (slice_ty ty) l xs ∧ thin_ptr_aligned l (syn_align 𝔄).
   Proof.
     rewrite (oroot_ok_vvalid (slice_ty ty)); [|apply slice_ty_vsize_vbsize].
     rewrite ty_vmty_align; [|by apply syn_kind_nodyn].
@@ -65,8 +65,8 @@ Section slice_own_place.
       ([ownptr_fat_conv]). The owned rules (here and in [place_fat.v]) and the value-rooted
       conversion of the node ([vplace_conv_own_fat], [place_fat.v]) use the same instances. *)
 
-  Definition fhole_ok {𝔅} (al: bool) (y: ~~𝔅) (l: loc) : Prop :=
-    pm_valid (syn_pmeta y) ∧ (al = true → syn_sized 𝔅 = false → loc_aligned l (syn_align 𝔅)).
+  Definition fhole_ok {𝔅} (al: bool) (y: ~~𝔅) (l: thin_ptr) : Prop :=
+    pm_valid (syn_pmeta y) ∧ (al = true → syn_sized 𝔅 = false → thin_ptr_aligned l (syn_align 𝔅)).
 
   (** A conversion of a hole at a fat position in [Owned] mode, at its byte tree and at the same
       value, that keeps the recorded bytes and masks ([hole_keep]); the new refinement depends on what
@@ -98,18 +98,18 @@ Section slice_own_place.
     destruct u, la; simpl; rewrite ?andb_false_r; try done. intros H. by destruct (IHK H).
   Qed.
 
-  Lemma pctx_holeb_loc {𝔅 𝔄} (K: pctx 𝔅 𝔄) n x l :
-    pctx_holeb K = true → pctx_loc K n x l = l ∧ syn_align 𝔅 = syn_align 𝔄.
+  Lemma pctx_holeb_thin_ptr {𝔅 𝔄} (K: pctx 𝔅 𝔄) n x l :
+    pctx_holeb K = true → pctx_thin_ptr K n x l = l ∧ syn_align 𝔅 = syn_align 𝔄.
   Proof. by destruct K. Qed.
 
   (** The facts of the node of a box give the facts of a hole on a tail path of its pointee. *)
   Lemma oroot_okm_fhole_ok {𝔅 𝔄} (K: pctx 𝔅 𝔄) n x l :
     pctx_fat K true = true → oroot_okm 𝔄 l (syn_pmeta x) →
-    fhole_ok (pctx_holeb K) (pctx_get K x) (pctx_loc K n x l).
+    fhole_ok (pctx_holeb K) (pctx_get K x) (pctx_thin_ptr K n x l).
   Proof.
     intros Hf Hok. rewrite -oroot_ok_m in Hok. split.
     - rewrite (pctx_fat_pmeta K true) //. by eapply oroot_ok_pm_valid.
-    - intros Hb Hs. destruct (pctx_holeb_loc K n x l Hb) as [-> ->].
+    - intros Hb Hs. destruct (pctx_holeb_thin_ptr K n x l Hb) as [-> ->].
       destruct (pctx_fat_true K true Hf) as [_ Hs']. rewrite Hs' in Hs.
       destruct Hok as [_ [Hs''|(_ & _ & ? & _)]]; [by rewrite Hs in Hs''|by eapply lm_vmty_aligned].
   Qed.
@@ -182,7 +182,7 @@ Section slice_own_place.
       [solve_lshape|by rewrite Hpm' Hpm|done|exact (hole_keep_cond _ _ _ _ Hcd)|
        exact (hole_keep_ucond _ _ _ _ _ Hcd)| |done|done|done|done| |].
     { intros Hx. exfalso. have := pctx_xseen_hfat_gen K2 true Hx. by rewrite (pctx_fat_hfat K2 true Hf). }
-    { cbn [pctx_hfat pctx_mode pctx_depth pctx_loc fst snd]. rewrite ?(pctx_fat_hfat K2 true Hf). iExact "H". }
+    { cbn [pctx_hfat pctx_mode pctx_depth pctx_thin_ptr fst snd]. rewrite ?(pctx_fat_hfat K2 true Hf). iExact "H". }
     iExists tπ''. iSplit; [iPureIntro; by apply (pctx_rbytes_noreg (POwn n K2) (l', bs, x) tπh' tπ tπ'' eq_refl)|].
     iEval (cbn [pctx_plug pctx_pat pctx_rfn ltype_obownb pctx_xset fst snd]) in "Own".
     iExact "Own".
@@ -280,7 +280,7 @@ Section slice_own_place.
 
 
   Lemma slice_bown_ofty_gen {iv: bool} {o 𝔄} `{!Sized 𝔄} m (ty: type 𝔄) xs ζm q tπ d g tid l :
-    ArrayLen (length xs) → loc_aligned l (syn_align 𝔄) →
+    ArrayLen (length xs) → thin_ptr_aligned l (syn_align 𝔄) →
     ltype_obown o false false iv (SliceLty ty) m (lty_pat (SliceLty ty))
       (lty_rfn (SliceLty ty) xs ζm q) tπ d g tid l ⊢
     ∃ fbs, ⌜∀ π, bt_bytes (tπ π) = fbs⌝ ∗
@@ -393,7 +393,7 @@ Section slice_own_place.
     split; [intros; apply prfn_rsv_in|].
     iIntros (iv m xs ζm q tπ d g tid l [Hpv Hal]) "H".
     have ? : ArrayLen (length xs) by apply array_len_of_range.
-    have Hal' : loc_aligned l (syn_align 𝔄).
+    have Hal' : thin_ptr_aligned l (syn_align 𝔄).
     { rewrite -syn_align_slice. apply Hal; [done|].
       destruct (syn_sized (sliceₛ 𝔄)) eqn:E; [|done]. exfalso. apply (syn_sized_slice 𝔄). by rewrite E. }
     rewrite (ltype_bown_nonleaf false (SliceLty ty)) //.

@@ -155,7 +155,7 @@ Inductive Value := … | VUnion (cs : list (list AbstractByte)).
   - `is_pow2 al`, `al | sz`, and for every field, `mty_align f.2 | f.1` and `mty_align f.2 | al`.
 
   The alignment conditions are not in MiniRust. They are VerusBelt's condition for field loads
-  (`loc_aligned` in `lang.v`). Packed unions stay out of scope, as packed structs are.
+  (`thin_ptr_aligned` in `lang.v`). Packed unions stay out of scope, as packed structs are.
 - `val_wf (MUnion _ chs _ _) (VUnion cs)`: `Forall2 (λ c ch, length c = ch.2) cs chs`
   (MiniRust's `check_value`).
 - `encode_value (MUnion _ chs sz _) (VUnion cs) = fill_fields (zip chs.*1 cs) (replicate sz
@@ -470,7 +470,7 @@ definition:
   `match r with inr s => match psum_proj i s with Some r' => union_rest UL 𝔄l i l ∗ child r' d g
   tid (l +ₗ union_off UL 𝔄l i) | None => False end | inl _ => False end`.
   - `union_rest UL 𝔄l i l := ∃ b1 b2, l ↦b b1 ∗ (l +ₗ (o_i + s_i)) ↦b b2 ∗ ⌜length b1 = o_i ∧
-    length b2 = size − o_i − s_i⌝ ∗ ⌜loc_aligned l (syn_align (unionₛ UL 𝔄l))⌝`.
+    length b2 = size − o_i − s_i⌝ ∗ ⌜thin_ptr_aligned l (syn_align (unionₛ UL 𝔄l))⌝`.
   - These are any bytes: a union has no validity, so the rest has no ghost part and does not
     depend on the mode (unlike `enum_rest`, which must keep the tag).
 - `ltype_own_gcp`:
@@ -921,7 +921,7 @@ Implemented as in §3.3, §5.2 and §5.5, with the deviations below.
   (which imports `programs`/`value_ctx`); `union.v` imports only `lft_contexts` and
   `bytes_layout`, and `ltype.v` exports it.
 - **Bytes** (`union.v`): `union_size`, `ubytes` (the chunks of memory bytes, as fancy
-  bytes), `union_off_bound`, `union_off_aligned`, `loc_aligned_union_field`,
+  bytes), `union_off_bound`, `union_off_aligned`, `thin_ptr_aligned_union_field`,
   `decode_value_union`, `union_bytes_field` (a valid union with entry `i` = `Some y`: the
   bytes of field `i` represent `y`, by coverage), `union_bytes_ponly`, `union_bytes_pnone`
   (the converse: bytes whose field `i` represents `y` / any bytes give a valid union with

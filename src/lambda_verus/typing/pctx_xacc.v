@@ -31,7 +31,7 @@ Section xconv.
 
   (** The bytes [fbs] (of length [n]) at [l] at the backend [bk], and the rebuild of [P] at any
       backend from these bytes there. *)
-  Definition bk_xr (E: coPset) (P: bkend → iProp Σ) (l: loc) (n: nat) (bk: bkend) : iProp Σ :=
+  Definition bk_xr (E: coPset) (P: bkend → iProp Σ) (l: thin_ptr) (n: nat) (bk: bkend) : iProp Σ :=
     ∃ fbs, ⌜length fbs = n⌝ ∗ bkfbytes bk l fbs ∗
       ∀ bk', bk_wf bk' -∗ bkfbytes bk' l fbs ={E}=∗ P bk'.
 
@@ -101,7 +101,7 @@ Section xconv.
       bkmt bk l b1 ∗ bkfbytes bk (l +ₗ o) fp ∗ bkmt bk (l +ₗ (o + length fp)%nat) b2.
   Proof.
     intros <-. rewrite !bkfbytes_app !bkmt_b /bkbytes length_fmap. f_equiv. f_equiv.
-    by rewrite shift_loc_assoc_nat.
+    by rewrite shift_thin_ptr_assoc_nat.
   Qed.
 
   (** The bytes of an enum at a variant: the rest around the payload. *)
@@ -167,7 +167,7 @@ Section xconv.
     f_equiv.
     - rewrite Hfbss big_sepL2_fmap_r big_sepL2_alt zip_diag big_sepL_fmap /=.
       rewrite bi.pure_True // bi.True_and. apply big_sepL_proper=> k f _.
-      rewrite /bkfbytes. apply big_sepL_proper=> j x _. by rewrite shift_loc_assoc_nat.
+      rewrite /bkfbytes. apply big_sepL_proper=> j x _. by rewrite shift_thin_ptr_assoc_nat.
     - apply big_sepL_same_length; [by rewrite Hlfbs|]. intros i fb b Hfb Hb.
       case_decide as Hi; [done|]. rewrite Hpadfbs // Hb in Hfb. by injection Hfb as <-.
   Qed.
@@ -177,11 +177,11 @@ Section xconv.
     struct_vpad_atb bk L false 𝔄l pm l bs ⊣⊢
       (⌜length bs = struct_size L 𝔄l⌝ ∗ [∗ list] i ↦ b ∈ bs,
          if decide (in_field (struct_fields L 𝔄l) i) then emp else bkb bk (l +ₗ i) (inr b)) ∗
-      ⌜loc_aligned l (syn_align (structₛ L 𝔄l))⌝.
+      ⌜thin_ptr_aligned l (syn_align (structₛ L 𝔄l))⌝.
   Proof.
     destruct bk as [|γ bk]; simpl; [done|]. rewrite /pad_own_atb. do 3 f_equiv.
     intros i b. case_decide; [done|].
-    rewrite bkmt_b /bkbytes /bkfbytes /= shift_loc_0. by rewrite right_id.
+    rewrite bkmt_b /bkbytes /bkfbytes /= shift_thin_ptr_0. by rewrite right_id.
   Qed.
 
   (** The statement of the conversion of a place that owns its bytes. *)
@@ -371,14 +371,14 @@ Section xconv.
       with "[$BK $Sto //] Sl Cs") as "[Sl Ws]"; [done|done|done|by apply pat_tok_sum|].
     iMod (fupd_mask_subseteq {[γ]}) as "Cl"; [set_solver|].
     iMod (bkslots_withdraw γ bk l fbs _ 0 (length fbs) with "Sto Sl") as "[_ B]"; [lia|done|].
-    iMod "Cl" as "_". rewrite shift_loc_0 list_slice_all.
+    iMod "Cl" as "_". rewrite shift_thin_ptr_0 list_slice_all.
     iModIntro. iExists fbs. iFrame "B". iSplit; [iPureIntro; by rewrite syn_bsize_union|].
     iIntros (bk') "#BK' B".
     iMod (bk_alloc E bk' l (length fbs)) as (γ' Hγ') "[#Sto' Em]".
     rewrite -bkslots_none.
     iMod (fupd_mask_subseteq {[γ']}) as "Cl"; [set_solver|].
     iMod (bkslots_deposit γ' bk' l fbs _ 0 (length fbs) with "Sto' [$Em B]") as "Sl"; [lia|done|..].
-    { by rewrite shift_loc_0 list_slice_all. }
+    { by rewrite shift_thin_ptr_0 list_slice_all. }
     iMod "Cl" as "_".
     iAssert (bkslots γ' l fbs (λ k, Some (0%nat)))%I with "[Sl]" as "Sl".
     { iApply (bkslots_ext with "Sl"). intros k Hk. rewrite /bytes_backend.in_range bool_decide_true //. lia. }
@@ -832,12 +832,12 @@ Section xframe.
     - apply (Hu j ks Hj). by rewrite list_lookup_insert_ne.
   Qed.
 
-  Lemma pctx_loc_hoff {𝔅 𝔄} (K: pctx 𝔅 𝔄) n x l :
-    pctx_in_region K → pctx_nend K → pctx_loc K n x l = l +ₗ pctx_hoff K.
+  Lemma pctx_thin_ptr_hoff {𝔅 𝔄} (K: pctx 𝔅 𝔄) n x l :
+    pctx_in_region K → pctx_nend K → pctx_thin_ptr K n x l = l +ₗ pctx_hoff K.
   Proof.
     induction K in x, l |- *; simpl; intros Hr HK; try done;
       try (destruct HK as [He HK]; rewrite ?(px_len_nend px _ 0 He));
-      rewrite ?IHK //; by rewrite ?shift_loc_assoc_nat ?shift_loc_0_nat.
+      rewrite ?IHK //; by rewrite ?shift_thin_ptr_assoc_nat ?shift_thin_ptr_0_nat.
   Qed.
 
   Local Lemma filter_empty_all {A} (P: A → Prop) `{∀ x, Decision (P x)} (l: list A) :
@@ -879,10 +879,10 @@ Section xframe.
     (∀ π, length (bt_bytes (tπh π)) = length fbs) →
     bk_wf bk -∗
     pctx_obgownb bk o v iv K n pm m x ζm q r tπh [] bkh tπ d g tid l -∗
-    bkfbytes bkh (pctx_loc K n0 x l) fbs ={E}=∗
+    bkfbytes bkh (pctx_thin_ptr K n0 x l) fbs ={E}=∗
     ⌜pctx_xfree K (length fbs)⌝ ∗
     pctx_obgownb bk o v iv K n pm m x ζm q r tπh (seq 0 (length fbs)) bkh tπ d g tid l ∗
-    bkfbytes bk (pctx_loc K n0 x l) fbs.
+    bkfbytes bk (pctx_thin_ptr K n0 x l) fbs.
   Proof.
     intros HE. induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
@@ -895,7 +895,7 @@ Section xframe.
     - iDestruct "Fr" as (tπsb tπk tπsa bs) "(H1 & H2 & Fb & Fr & Fa & Pad)".
       iMod (IH with "BK Fr B") as "($ & Fr & $)"; [done..|]. iModIntro.
       iExists tπsb, tπk, tπsa, bs. iFrame.
-    - cbn [pctx_obgownb pctx_loc] in *. rewrite /psum_proj_or.
+    - cbn [pctx_obgownb pctx_thin_ptr] in *. rewrite /psum_proj_or.
       destruct (psum_proj i x) as [y|]; [|done].
       iDestruct "Fr" as (b1 b2 tπ') "(H & R & Fr)".
       iMod (IH with "BK Fr B") as "($ & Fr & $)"; [done..|]. iModIntro.
@@ -917,7 +917,7 @@ Section xframe.
       { have Hhp : pctx_hasptr K = false.
         { rewrite pctx_in_region_hasptr in Hreg. by destruct (pctx_hasptr K). }
         move: HK. rewrite /PctxUExcl /= Hhp /=. by intros [? _]%andb_True. }
-      cbn [pctx_obgownb pctx_loc pctx_xfree pctx_hoff] in *. rewrite /union_get.
+      cbn [pctx_obgownb pctx_thin_ptr pctx_xfree pctx_hoff] in *. rewrite /union_get.
       destruct (x.2 -!! i) as [y|] eqn:Hy; [|done]. simpl.
       iDestruct "Fr" as (Hpat Hap γ fbsU tπs Hpure) "(%Hγ & #Sto & Sl & Sibs & Fr)".
       have Hpure' := Hpure. destruct Hpure' as (HlU & _ & Htpin & _).
@@ -930,7 +930,7 @@ Section xframe.
         lia. }
       iAssert (bk_wf (γ :: bk)) as "#BKγ"; [by iFrame "Sto BK"|].
       iMod (IH with "BKγ Fr B") as "(%Hxf & Fr & B)"; [done..|].
-      rewrite !pctx_loc_hoff // !shift_loc_assoc_nat.
+      rewrite !pctx_thin_ptr_hoff // !shift_thin_ptr_assoc_nat.
       have Hb := union_off_bound UL 𝔄l i.
       iMod (fupd_mask_subseteq {[γ]}) as "Cl"; [set_solver|].
       iMod (bkslots_xexch γ bk l fbsU _ (union_off UL 𝔄l i + pctx_hoff K) fbs with "Sto [$Sl $B]")
@@ -949,7 +949,7 @@ Section xframe.
         apply (elem_of_union_excl_insert UL 𝔄l (ults_excl os) i [] (pctx_excl K [])
           (λ e, e ∈ pctx_excl K [])); [done|set_solver|].
         right. exists (pctx_hoff K + j)%nat. split; [done|]. split; [rewrite Hsz; lia|lia]. }
-      have Hpure' : length fbsU = union_size UL 𝔄l ∧ loc_aligned l (syn_align (unionₛ UL 𝔄l)) ∧
+      have Hpure' : length fbsU = union_size UL 𝔄l ∧ thin_ptr_aligned l (syn_align (unionₛ UL 𝔄l)) ∧
           union_tpin UL 𝔄l fbsU (uf_pat os i) tπs tπ ∧ union_frest UL 𝔄l x.1 (uf_pat os i) fbsU ∧
           union_cpins UL x.1 (pset (uentries_rfn os ζm q x.2) i (Some (pctx_rfn K y ζm (fcode i ++ q) r))) tπ ∧
           union_tdep 𝔄l (uf_pat os i) tπs tπ ∧
@@ -1040,9 +1040,9 @@ Section xframe.
     ↑bkN ⊆ E → pctx_in_region K → PctxUExcl K → pctx_tpmok K → pctx_xfree K (length fbs) →
     bk_wf bk -∗
     pctx_obgownb bk o v iv K n pm m x ζm q r tπh (seq 0 (length fbs)) bkh tπ d g tid l -∗
-    bkfbytes bk (pctx_loc K n0 x l) fbs ={E}=∗
+    bkfbytes bk (pctx_thin_ptr K n0 x l) fbs ={E}=∗
     pctx_obgownb bk o v iv K n pm m x ζm q r tπh [] bkh tπ d g tid l ∗
-    bkfbytes bkh (pctx_loc K n0 x l) fbs.
+    bkfbytes bkh (pctx_thin_ptr K n0 x l) fbs.
   Proof.
     intros HE. induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
@@ -1056,7 +1056,7 @@ Section xframe.
     - iDestruct "Fr" as (tπsb tπk tπsa bs) "(H1 & H2 & Fb & Fr & Fa & Pad)".
       iMod (IH with "BK Fr B") as "(Fr & $)"; [done..|]. iModIntro.
       iExists tπsb, tπk, tπsa, bs. iFrame.
-    - cbn [pctx_obgownb pctx_loc] in *. rewrite /psum_proj_or.
+    - cbn [pctx_obgownb pctx_thin_ptr] in *. rewrite /psum_proj_or.
       destruct (psum_proj i x) as [y|]; [|done].
       iDestruct "Fr" as (b1 b2 tπ') "(H & R & Fr)".
       iMod (IH with "BK Fr B") as "(Fr & $)"; [done..|]. iModIntro.
@@ -1076,7 +1076,7 @@ Section xframe.
       { have Hhp : pctx_hasptr K = false.
         { rewrite pctx_in_region_hasptr in Hreg. by destruct (pctx_hasptr K). }
         move: HK. rewrite /PctxUExcl /= Hhp /=. by intros [? _]%andb_True. }
-      cbn [pctx_obgownb pctx_loc pctx_hoff] in *. rewrite /union_get.
+      cbn [pctx_obgownb pctx_thin_ptr pctx_hoff] in *. rewrite /union_get.
       destruct (x.2 -!! i) as [y|] eqn:Hy; [|done]. simpl.
       iDestruct "Fr" as (Hpat Hap γ fbsU tπs Hpure) "(%Hγ & #Sto & Sl & Sibs & Fr)".
       destruct Hpure as (HlU & Hal & Htpin & Hfrest & Hcp & Htd & Hms & Hmp & Hxn).
@@ -1099,7 +1099,7 @@ Section xframe.
         (λ e, e ∈ pctx_excl K []) k Hlt ltac:(set_solver).
       rewrite Hsz in HX' HX.
       set o0 := (union_off UL 𝔄l i + pctx_hoff K)%nat.
-      rewrite !pctx_loc_hoff // !shift_loc_assoc_nat.
+      rewrite !pctx_thin_ptr_hoff // !shift_thin_ptr_assoc_nat.
       iMod (fupd_mask_subseteq {[γ]}) as "Cl"; [set_solver|].
       iMod (bkslots_return γ bk l fbsU fbs _ o0 with "Sto [$Sl $B]") as "[Sl B]".
       { rewrite HlU /o0. lia. }
@@ -1109,8 +1109,8 @@ Section xframe.
       iMod "Cl" as "_".
       iAssert (bk_wf (γ :: bk)) as "#BKγ"; [by iFrame "Sto BK"|].
       iMod (IH with "BKγ Fr [B]") as "(Fr & B)"; [done..| |].
-      { by rewrite pctx_loc_hoff // shift_loc_assoc_nat. }
-      rewrite pctx_loc_hoff // shift_loc_assoc_nat. iFrame "B".
+      { by rewrite pctx_thin_ptr_hoff // shift_thin_ptr_assoc_nat. }
+      rewrite pctx_thin_ptr_hoff // shift_thin_ptr_assoc_nat. iFrame "B".
       have Hnf : ∀ k, ufree UL 𝔄l (uf_pat os i) k → ¬ (o0 ≤ k < o0 + length fbs)%nat.
       { intros k Hk Hr. apply (Hk i Hvi). rewrite /o0 in Hr. lia. }
       have Hsp : ∀ k, ufree UL 𝔄l (uf_pat os i) k →
@@ -1231,7 +1231,7 @@ Section xacc.
     iAssert (|={E}=> ⌜pctx_xfree K (syn_bsize 𝔅)⌝ ∗
       pctx_obgown o v iv K (lty_size lt) (prfn_pmeta r) m x ζm q r tπh (seq 0 (syn_bsize 𝔅)) bkh tπ d g tid l ∗
       ltype_obownb [] o false false (pctx_hinv K iv) lt (pctx_mode K m) p r tπh dh gh tid
-        (pctx_loc K (lty_size lt) x l))%I with "[Fr H]" as ">(%Hxf & Fr & H)".
+        (pctx_thin_ptr K (lty_size lt) x l))%I with "[Fr H]" as ">(%Hxf & Fr & H)".
     { destruct Hfp as [(_ & Hf & Hp)|Hxl].
       - rewrite (lty_excl_forget _ Hf).
         iMod (ltype_obownb_xr lt E bkh with "BKh H") as (fbs Hlf) "[B Wr]"; [done..|].

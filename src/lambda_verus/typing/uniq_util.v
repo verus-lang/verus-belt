@@ -167,7 +167,7 @@ Global Typeclasses Opaque uniq_pat_lft.
 
 (** The components of the value of a unique borrow. *)
 Section uniq_bor_val_parts.
-  Definition uniq_bor_loc {𝔄} (m: ~~ (uniq_borₛ 𝔄)) : loc :=
+  Definition uniq_bor_thin_ptr {𝔄} (m: ~~ (uniq_borₛ 𝔄)) : thin_ptr :=
       match m with (l, x0, ξi, d', g', idx) => l end.
   
   Definition uniq_bor_current {𝔄} (m: ~~ (uniq_borₛ 𝔄)) : ~~ 𝔄 :=
@@ -196,7 +196,7 @@ Section uniq_util_bytes.
   Context `{!typeG Σ}.
 
   (** The bytes at the location [l] represent [x]. *)
-  Definition cbytes {𝔄} (ty: type 𝔄) (x: ~~𝔄) (l: loc) : iProp Σ := bytes_own ty l x.
+  Definition cbytes {𝔄} (ty: type 𝔄) (x: ~~𝔄) (l: thin_ptr) : iProp Σ := bytes_own ty l x.
 
   Global Instance cbytes_timeless {𝔄} (ty: type 𝔄) x l : Timeless (cbytes ty x l).
   Proof. apply _. Qed.
@@ -215,7 +215,7 @@ Section uniq_util_bytes.
       [cbytes]. For a sized type the two coincide ([rbytes_sized]), and the bytes of a place
       are always root bytes (no bytes represent a value of an unsized type at its static
       MiniRust type). *)
-  Definition rbytes {𝔄} (ty: type 𝔄) (x: ~~𝔄) (l: loc) : iProp Σ := vbytes_own ty l x.
+  Definition rbytes {𝔄} (ty: type 𝔄) (x: ~~𝔄) (l: thin_ptr) : iProp Σ := vbytes_own ty l x.
 
   Global Instance rbytes_timeless {𝔄} (ty: type 𝔄) x l : Timeless (rbytes ty x l).
   Proof. apply _. Qed.
@@ -224,13 +224,13 @@ Section uniq_util_bytes.
   Proof. apply vbytes_own_sized. Qed.
 
   (** The bytes of a pointer, at a location aligned to pointers. *)
-  Definition ptr_cell (l: loc) (l': loc) : iProp Σ :=
-    ∃ bs, l ↦b bs ∗ ⌜ptr_bytes l' bs⌝ ∗ ⌜loc_aligned l PTR_ALIGN⌝.
+  Definition ptr_cell (l: thin_ptr) (l': thin_ptr) : iProp Σ :=
+    ∃ bs, l ↦b bs ∗ ⌜ptr_bytes l' bs⌝ ∗ ⌜thin_ptr_aligned l PTR_ALIGN⌝.
 
   Global Instance ptr_cell_timeless l l' : Timeless (ptr_cell l l').
   Proof. apply _. Qed.
 
-  Lemma ty_align_ptr {𝔄} (ty: type (at_locₛ 𝔄)) : ty_align ty = PTR_ALIGN.
+  Lemma ty_align_ptr {𝔄} (ty: type (at_thin_ptrₛ 𝔄)) : ty_align ty = PTR_ALIGN.
   Proof. rewrite ty_align_eq /syn_align /=. by destruct (syn_kind 𝔄). Qed.
   Lemma ty_align_uniq_bor {𝔄} (ty: type (uniq_borₛ 𝔄)) : ty_align ty = PTR_ALIGN.
   Proof. rewrite ty_align_eq /syn_align /=. by destruct (syn_kind 𝔄). Qed.
@@ -238,13 +238,13 @@ Section uniq_util_bytes.
   (** The bytes of a pointer to [l'] of metadata [pm] ([ptr_vbytes]: a fat pointer for a
       slice), at a location aligned to pointers: the cell of a pointer node to a referent of
       metadata [pm] ([uniq_node]). For [PMThin] it is [ptr_cell]. *)
-  Definition ptr_vcell (l: loc) (l': loc) (pm: ptr_meta) : iProp Σ :=
-    ∃ bs, l ↦b bs ∗ ⌜ptr_vbytes l' pm bs⌝ ∗ ⌜loc_aligned l PTR_ALIGN⌝.
+  Definition ptr_vcell (l: thin_ptr) (l': thin_ptr) (pm: ptr_meta) : iProp Σ :=
+    ∃ bs, l ↦b bs ∗ ⌜ptr_vbytes l' pm bs⌝ ∗ ⌜thin_ptr_aligned l PTR_ALIGN⌝.
 
   Global Instance ptr_vcell_timeless l l' pm : Timeless (ptr_vcell l l' pm).
   Proof. apply _. Qed.
 
-  Lemma ptr_vcell_aligned l l' pm : ptr_vcell l l' pm -∗ ⌜loc_aligned l PTR_ALIGN⌝.
+  Lemma ptr_vcell_aligned l l' pm : ptr_vcell l l' pm -∗ ⌜thin_ptr_aligned l PTR_ALIGN⌝.
   Proof. by iIntros "(%bs & _ & _ & $)". Qed.
 
   Lemma ty_vvalid_pm_valid {𝔄} (ty: type 𝔄) l x : ty_vvalid ty l x → pm_valid (syn_pmeta x).
@@ -259,15 +259,15 @@ Section uniq_util_bytes.
   Lemma mty_align_ptr_mty k : mty_align (ptr_mty k) = PTR_ALIGN.
   Proof. by destruct k. Qed.
 
-  Lemma cbytes_at_loc_gen {𝔄} (ty: type (at_locₛ 𝔄)) x l :
+  Lemma cbytes_at_thin_ptr_gen {𝔄} (ty: type (at_thin_ptrₛ 𝔄)) x l :
     cbytes ty x l ⊣⊢ ptr_vcell l x.1 (syn_pmeta x.2).
   Proof.
     rewrite /cbytes /ptr_vcell. iSplit.
     - iIntros "B". iDestruct (bytes_own_aligned with "B") as %Hal.
       rewrite ty_align_ptr in Hal. rewrite bytes_own_nocell; [|by rewrite ty_align_ptr]. iDestruct "B" as (bs) "[Hbs %Hb]".
-      rewrite ty_bytes_syn syn_bytes_at_loc_gen in Hb. iExists bs. by iFrame.
+      rewrite ty_bytes_syn syn_bytes_at_thin_ptr_gen in Hb. iExists bs. by iFrame.
     - iIntros "(%bs & Hbs & %Hb & %Hal)". rewrite bytes_own_nocell; [|by rewrite ty_align_ptr].
-      iExists bs. iFrame. by rewrite ty_bytes_syn syn_bytes_at_loc_gen.
+      iExists bs. iFrame. by rewrite ty_bytes_syn syn_bytes_at_thin_ptr_gen.
   Qed.
 
   (** The same for a box (whose bytes are those of the pointer to its pointee). *)
@@ -275,10 +275,10 @@ Section uniq_util_bytes.
   Proof. rewrite ty_align_eq /syn_align /=. by destruct (syn_kind 𝔄). Qed.
 
   (** A pointer cell of metadata [pm] with the bytes [bs], and a guard of it. *)
-  Definition ptr_vcell_at (l: loc) (l': loc) (pm: ptr_meta) (bs: list abyte) : iProp Σ :=
-    l ↦b bs ∗ ⌜ptr_vbytes l' pm bs⌝ ∗ ⌜loc_aligned l PTR_ALIGN⌝.
+  Definition ptr_vcell_at (l: thin_ptr) (l': thin_ptr) (pm: ptr_meta) (bs: list abyte) : iProp Σ :=
+    l ↦b bs ∗ ⌜ptr_vbytes l' pm bs⌝ ∗ ⌜thin_ptr_aligned l PTR_ALIGN⌝.
 
-  Definition ptr_vgrd (G: iProp Σ) (n: nat) (l: loc) (l': loc) (pm: ptr_meta) : iProp Σ :=
+  Definition ptr_vgrd (G: iProp Σ) (n: nat) (l: thin_ptr) (l': thin_ptr) (pm: ptr_meta) : iProp Σ :=
     ∃ bs, G &&{↑NllftG; n}&&> ptr_vcell_at l l' pm bs.
 
   Global Instance ptr_vgrd_persistent G n l l' pm : Persistent (ptr_vgrd G n l l' pm).
@@ -296,11 +296,11 @@ Section uniq_util_bytes.
   Qed.
 
   (** A pointer cell with the bytes [bs] (fixed, below a shared reference). *)
-  Definition ptr_cell_at (l: loc) (l': loc) (bs: list abyte) : iProp Σ :=
-    l ↦b bs ∗ ⌜ptr_bytes l' bs⌝ ∗ ⌜loc_aligned l PTR_ALIGN⌝.
+  Definition ptr_cell_at (l: thin_ptr) (l': thin_ptr) (bs: list abyte) : iProp Σ :=
+    l ↦b bs ∗ ⌜ptr_bytes l' bs⌝ ∗ ⌜thin_ptr_aligned l PTR_ALIGN⌝.
 
   (** A guard of a pointer cell, with its bytes fixed outside the guard. *)
-  Definition ptr_grd (G: iProp Σ) (n: nat) (l: loc) (l': loc) : iProp Σ :=
+  Definition ptr_grd (G: iProp Σ) (n: nat) (l: thin_ptr) (l': thin_ptr) : iProp Σ :=
     ∃ bs, G &&{↑NllftG; n}&&> ptr_cell_at l l' bs.
 
   Global Instance ptr_grd_persistent G n l l' : Persistent (ptr_grd G n l l').
@@ -312,15 +312,15 @@ Section uniq_util_bytes.
   Qed.
 
   (** The guards of the bytes of pointers of any metadata. *)
-  Lemma bytes_grd_at_loc_gen {𝔄} G n (ty: type (at_locₛ 𝔄)) x l :
+  Lemma bytes_grd_at_thin_ptr_gen {𝔄} G n (ty: type (at_thin_ptrₛ 𝔄)) x l :
     ptr_valid x.1 → pm_valid (syn_pmeta x.2) →
     bytes_grd G (↑NllftG) n ty l x -∗ ptr_vgrd G n l x.1 (syn_pmeta x.2).
   Proof.
     iIntros (??) "Pt".
     iDestruct (bytes_grd_view _ _ _ _ _ _ (ptr_value x.1 (syn_pmeta x.2)) with "Pt") as (bs) "#G".
-    { rewrite -ty_val_eq. by apply syn_val_at_loc_gen. }
+    { rewrite -ty_val_eq. by apply syn_val_at_thin_ptr_gen. }
     iExists bs. iApply (guards_weaken_rhs_wand with "G"). iIntros "!> [Hbs [%Hb %Hal]]".
-    have Hb' := Hb. rewrite ty_bytes_syn syn_bytes_at_loc_gen in Hb'. rewrite ty_align_ptr in Hal.
+    have Hb' := Hb. rewrite ty_bytes_syn syn_bytes_at_thin_ptr_gen in Hb'. rewrite ty_align_ptr in Hal.
     iFrame "Hbs". iSplit; [done|]. iIntros "(Hbs & _ & _)". iFrame. by rewrite ty_align_ptr.
   Qed.
 
@@ -330,7 +330,7 @@ Section uniq_util_bytes.
   Proof.
     iIntros (??) "Pt".
     iDestruct (bytes_grd_view _ _ _ _ _ _ (ptr_value x.1.1 (syn_pmeta x.2)) with "Pt") as (bs) "#G".
-    { rewrite -ty_val_eq. by apply (syn_val_at_loc_gen (bx_lv x)). }
+    { rewrite -ty_val_eq. by apply (syn_val_at_thin_ptr_gen (bx_lv x)). }
     iExists bs. iApply (guards_weaken_rhs_wand with "G"). iIntros "!> [Hbs [%Hb %Hal]]".
     have Hb' := Hb. rewrite ty_bytes_syn syn_bytes_box_gen in Hb'. rewrite ty_align_box in Hal.
     iFrame "Hbs". iSplit; [done|]. iIntros "(Hbs & _ & _)". iFrame. by rewrite ty_align_box.
@@ -359,7 +359,7 @@ Section uniq_util_bytes.
     parts can be put back together. The bytes can be forced with the mask
     [lazyB] and dead tokens, without a guard for the lifetime of the type
     ([leaf_contents_unblock]). *)
-  Definition fbytes {𝔄} (ty: type 𝔄) (l: loc) (fv: FValue) : iProp Σ :=
+  Definition fbytes {𝔄} (ty: type 𝔄) (l: thin_ptr) (fv: FValue) : iProp Σ :=
     ∃ x, ⌜ty.(ty_fval) x = Some fv⌝ ∗ cbytes ty x l.
 
   Global Instance fbytes_timeless {𝔄} (ty: type 𝔄) l fv : Timeless (fbytes ty l fv).
@@ -371,7 +371,7 @@ Section uniq_util_bytes.
     match lr with PlaceIn x => ty.(ty_fval) x = Some fv | PlaceProph _ _ _ => True end.
 
   (** The root bytes at a fancy value, as [fbytes]. *)
-  Definition rfbytes {𝔄} (ty: type 𝔄) (pm: ptr_meta) (l: loc) (fv: FValue) : iProp Σ :=
+  Definition rfbytes {𝔄} (ty: type 𝔄) (pm: ptr_meta) (l: thin_ptr) (fv: FValue) : iProp Σ :=
     ∃ x, ⌜ty.(ty_fval) x = Some fv⌝ ∗ ⌜syn_pmeta x = pm⌝ ∗ rbytes ty x l.
 
   Global Instance rfbytes_timeless {𝔄} (ty: type 𝔄) pm l fv : Timeless (rfbytes ty pm l fv).
@@ -392,9 +392,9 @@ Section uniq_util_bytes.
       [fbytes_at ty l fv fbs] and [rfbytes_at ty pm l fv fbs] are [fbytes] and [rfbytes] at
       the fancy bytes [fbs] ([bytes_frz], [vbytes_frz]). The fancy bytes of the bytes of a
       value are related to its prophetic value. *)
-  Definition fbytes_at {𝔄} (ty: type 𝔄) (l: loc) (fv: FValue) (fbs: list fbyte) : iProp Σ :=
+  Definition fbytes_at {𝔄} (ty: type 𝔄) (l: thin_ptr) (fv: FValue) (fbs: list fbyte) : iProp Σ :=
     ∃ x, ⌜ty.(ty_fval) x = Some fv⌝ ∗ bytes_frz ty l x fbs.
-  Definition rfbytes_at {𝔄} (ty: type 𝔄) (pm: ptr_meta) (l: loc) (fv: FValue) (fbs: list fbyte)
+  Definition rfbytes_at {𝔄} (ty: type 𝔄) (pm: ptr_meta) (l: thin_ptr) (fv: FValue) (fbs: list fbyte)
       : iProp Σ :=
     ∃ x, ⌜ty.(ty_fval) x = Some fv⌝ ∗ ⌜syn_pmeta x = pm⌝ ∗ vbytes_frz ty l x fbs.
 
@@ -439,7 +439,7 @@ Section uniq_util_bytes.
     above it can be folded back at depths increased by one per pointer. For [m = 0], this is the usual
     receipt [⧖(S d' `max` g')]. *)
   Definition ofty_owned {𝔄} (m: nat) (ty: type 𝔄) (x: ~~𝔄) (d g: nat)
-      (tid: thread_id) (l: loc) : iProp Σ :=
+      (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     cbytes ty x l ∗ ▷^m ty.(ty_gho_own) x d g tid.
 
   (** The ghost part of a leaf of fancy value [fv]. *)
@@ -534,7 +534,7 @@ Section uniq_util_bytes.
   Qed.
 
   Definition uniq_blocked_owned_b {𝔄} (m: nat) (ty: type 𝔄) (α: lft) (lr: place_rfn 𝔄)
-      (bπ: proph (list fbyte)) (tid: thread_id) (l: loc) : iProp Σ :=
+      (bπ: proph (list fbyte)) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ⟨π, pbrel (place_rfn_den lr π) (bπ π)⟩ ∗ ⌜place_rfn_bdep lr bπ ∧ syn_sized 𝔄⌝ ∗
     ⌜∀ π, length (bπ π) = syn_bsize 𝔄⌝ ∗ ⌜place_rfn_bpin lr bπ⌝ ∗
     ([†α] ={lazyB}=∗ ∃ fv fbs, fbytes_at ty l fv fbs ∗ guarded_upd lazyE @[ty_lft ty]
@@ -543,12 +543,12 @@ Section uniq_util_bytes.
   (** A blocked leaf of a place type ([typing/ltype.v]): a blocked leaf at some byte
       state. *)
   Definition uniq_blocked_owned {𝔄} (m: nat) (ty: type 𝔄) (α: lft) (lr: place_rfn 𝔄)
-      (tid: thread_id) (l: loc) : iProp Σ :=
+      (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ bπ, uniq_blocked_owned_b m ty α lr bπ tid l.
 
   (** [c] selects the core interpretation, in which blocked leaves are unblocked. *)
   Definition leaf_owned {𝔄} (c: bool) (m: nat) (ty: type 𝔄) (p: lpat) (r: prfn 𝔄)
-      (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inr _ => False
     | inl lr =>
@@ -567,13 +567,13 @@ Section uniq_util_bytes.
       refinement the leaf is the view of a compound place, whose body records them,
       [cpd_body].) *)
   Definition uniq_blocked_root {𝔄} (ty: type 𝔄) (pm: ptr_meta) (α: lft) (lr: place_rfn 𝔄)
-      (bπ: proph (list fbyte)) (tid: thread_id) (l: loc) : iProp Σ :=
+      (bπ: proph (list fbyte)) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ⟨π, pbrel (place_rfn_den lr π) (bπ π)⟩ ∗
     ([†α] ={lazyB}=∗ ∃ fv fbs, rfbytes_at ty pm l fv fbs ∗ guarded_upd lazyE @[ty_lft ty]
       (∃ d' g', ⧖(S d' `max` g') ∗ ofty_gho_b 0 ty lr bπ fv fbs d' g' tid)).
 
   Definition leaf_root_b {𝔄} (ty: type 𝔄) (pm: ptr_meta) (p: lpat) (lr: place_rfn 𝔄) (fv: FValue)
-      (bπ: proph (list fbyte)) (tid: thread_id) (l: loc) : iProp Σ :=
+      (bπ: proph (list fbyte)) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match p with
     | PatUniqBlocked α => uniq_blocked_root ty pm α lr bπ tid l
     | _ => (∃ fbs, ⌜∀ π, bπ π = fbs⌝ ∗ rfbytes_at ty pm l fv fbs) ∗ ⌜lr_fval ty lr fv⌝
@@ -628,7 +628,7 @@ Section uniq_util_bytes.
     end%I.
 
   Definition leaf_contents {𝔄} (κp: lft) (ty: type 𝔄) (pm: ptr_meta) (p: lpat) (r: prfn 𝔄)
-      (vπ: proph 𝔄) (bπ: proph (list fbyte)) (d g: nat) (tid: thread_id) (l: loc) : iProp Σ :=
+      (vπ: proph 𝔄) (bπ: proph (list fbyte)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ fv, leaf_root_b ty pm (norm_pat κp p r) (prfn_place_v r vπ) fv bπ tid l ∗
       leaf_owned_lz ty (norm_pat κp p r) (prfn_place_v r vπ) fv d g tid.
 
@@ -676,10 +676,10 @@ Section uniq_util_bytes.
     The bytes of the contents, and their ownership predicate with the time receipt in a
     lazy update ([guarded_upd], with the mask [lazyE], for the lifetime [ty_lft ty] of
     the referent type). [uniq_payload_at] has exact bytes ([vbytes_frz]). *)
-  Definition uniq_payload {𝔄} (ty: type 𝔄) (tid: thread_id) (l: loc)
+  Definition uniq_payload {𝔄} (ty: type 𝔄) (tid: thread_id) (l: thin_ptr)
       (x: ~~𝔄) (d g: nat) : iProp Σ :=
     rbytes ty x l ∗ guarded_upd lazyE @[ty_lft ty] (⧖(S d `max` g) ∗ ty.(ty_gho_own) x d g tid).
-  Definition uniq_payload_at {𝔄} (ty: type 𝔄) (tid: thread_id) (l: loc)
+  Definition uniq_payload_at {𝔄} (ty: type 𝔄) (tid: thread_id) (l: thin_ptr)
       (x: ~~𝔄) (fbs: list fbyte) (d g: nat) : iProp Σ :=
     vbytes_frz ty l x fbs ∗
       guarded_upd lazyE @[ty_lft ty] (⧖(S d `max` g) ∗ ty.(ty_gho_own) x d g tid).
@@ -768,7 +768,7 @@ Section uniq_util_bytes.
     the ghost variable [cell_γ c], at some byte state: the byte state of a state is read only
     by the owner of a compound body, [cpd_body]), and the contents of the leaf at that state,
     whose byte state is the bytes component of the controller. *)
-  Definition uniq_gbody {𝔄} (κp: lft) (ty: type 𝔄) (pm: ptr_meta) (tid: thread_id) (l: loc)
+  Definition uniq_gbody {𝔄} (κp: lft) (ty: type 𝔄) (pm: ptr_meta) (tid: thread_id) (l: thin_ptr)
       (c: ~~ (uniq_cellₛ 𝔄)) (wπ: proph (uniq_cellₛ 𝔄)) : iProp Σ :=
     ∃ (p: lpat) (r: prfn 𝔄), pat_ok κp p ∗
       ⌜prfn_den_ok r (λ π, (wπ π).1)⌝ ∗
@@ -790,8 +790,8 @@ Section uniq_util_bytes.
       borrow, which goes back to the body of [&uniq], uses ([cpd_body_leaf]): it needs no
       update. *)
   Definition cpd_contents {𝔄} (κp: lft) (ty: type 𝔄) (pm: ptr_meta)
-      (node: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → loc → iProp Σ)
-      (p: lpat) (r: prfn 𝔄) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: loc)
+      (node: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (p: lpat) (r: prfn 𝔄) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: thin_ptr)
       : iProp Σ :=
     guarded_upd lazyE @[ty_lft ty]
       (⧖(S d `max` g) ∗ ∃ tπ', ⌜bt_agree tπ tπ'⌝ ∗ node p r tπ' d g tid l) ∧
@@ -801,8 +801,8 @@ Section uniq_util_bytes.
       is the denotation of the refinement; it is pinned in the state ([lstate_t]). The node
       of the contents is at a byte state [tπ'] with the same bytes ([bt_agree]). *)
   Definition cpd_body {𝔄} (κp: lft) (ty: type 𝔄) (pm: ptr_meta)
-      (node: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → loc → iProp Σ)
-      (tid: thread_id) (l: loc)
+      (node: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (tid: thread_id) (l: thin_ptr)
       (c: ~~ (uniq_cellₛ 𝔄)) (wπ: proph (uniq_cellₛ 𝔄)) : iProp Σ :=
     ∃ (p: lpat) (r: prfn 𝔄) (tπ: proph btree), pat_ok κp p ∗
       ⌜∀ π, bt_bytes (tπ π) = (wπ π).2.1⌝ ∗ ⌜∀ π, (wπ π).1 = prfn_den r π⌝ ∗
@@ -810,7 +810,7 @@ Section uniq_util_bytes.
       cpd_contents κp ty pm node p r tπ (cell_d c) (cell_g c) tid l.
 
   Lemma cpd_body_cell {𝔄} κp (ty: type 𝔄) pm
-      (node: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → loc → iProp Σ)
+      (node: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
       tid l (x: ~~𝔄) d g γ wπ :
     cpd_body κp ty pm node tid l (uniq_cell x d g γ) wπ ⊣⊢
     ∃ p r tπ, pat_ok κp p ∗ ⌜∀ π, bt_bytes (tπ π) = (wπ π).2.1⌝ ∗
@@ -872,19 +872,19 @@ Section uniq_util_bytes.
 
   (** The persistent part of a unique borrow. *)
   Definition uniq_persγ {𝔄} (ty: type 𝔄) (x: ~~ 𝔄) (ξi: positive) (idx: Idx)
-      (κ κp: lft) (tid: thread_id) (l: loc) : iProp Σ :=
+      (κ κp: lft) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     proph_idx_bor_gen κ (uniq_prvar x ξi) idx (uniq_gbody κp ty (syn_pmeta x) tid l).
 
   Definition uniq_bodyγ {𝔄} (ty: type 𝔄) (x: ~~ 𝔄) (ξi: positive) (d g: nat) (idx: Idx)
-      (κ κp: lft) (γ: gname) (tid: thread_id) (l: loc) : iProp Σ :=
+      (κ κp: lft) (γ: gname) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     uniq_tokγ x ξi d g idx γ ∗ ⧗1 ∗ uniq_persγ ty x ξi idx κ κp tid l.
 
   Definition uniq_body {𝔄} (ty: type 𝔄) (x: ~~ 𝔄) (ξi: positive) (d: nat) (g: nat) (idx: Idx)
-      (κ: lft) (tid: thread_id) (l: loc) : iProp Σ :=
+      (κ: lft) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ κp γ, uniq_pat_lft κ κp ∗ uniq_bodyγ ty x ξi d g idx κ κp γ tid l.
 
   Definition uniq_body_pers_component {𝔄} (ty: type 𝔄) (x: ~~ 𝔄) (ξi: positive) (d: nat) (g: nat) (idx: Idx)
-      (κ: lft) (tid: thread_id) (l: loc) : iProp Σ :=
+      (κ: lft) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ κp, uniq_pat_lft κ κp ∗ uniq_persγ ty x ξi idx κ κp tid l.
 
   Global Instance uniq_persγ_persistent {𝔄} (ty: type 𝔄) x ξi idx κ κp tid l :
@@ -908,7 +908,7 @@ Section uniq_util_bytes.
     uniq_body ty x ξi d g idx κ tid l.
   Proof. iIntros "? ? ? ?". iExists κp, γ. iFrame. Qed.
 
-  Lemma uniq_body_pers_component_impl {𝔄} (ty: type 𝔄) (x: ~~ 𝔄) (ξi: positive) (d: nat) (g: nat) (idx: Idx) (κ: lft) (tid: thread_id) (l: loc)
+  Lemma uniq_body_pers_component_impl {𝔄} (ty: type 𝔄) (x: ~~ 𝔄) (ξi: positive) (d: nat) (g: nat) (idx: Idx) (κ: lft) (tid: thread_id) (l: thin_ptr)
     : uniq_body ty x ξi d g idx κ tid l -∗ uniq_body_pers_component ty x ξi d g idx κ tid l.
   Proof. iIntros "(%κp & %γ & ? & _ & _ & ?)". iExists κp. iFrame. Qed.
 
@@ -1064,7 +1064,7 @@ Section uniq_util_bytes.
     by setoid_rewrite (vbytes_frz_same ty ty').
   Qed.
 
-  Lemma rfbytes_at_loc {𝔄} (ty: type 𝔄) pm l l' fv fbs :
+  Lemma rfbytes_at_thin_ptr {𝔄} (ty: type 𝔄) pm l l' fv fbs :
     (∀ x fbs, vbytes_frz ty l x fbs ⊣⊢ vbytes_frz ty l' x fbs) →
     rfbytes_at ty pm l fv fbs ⊣⊢ rfbytes_at ty pm l' fv fbs.
   Proof. intros Hl. rewrite /rfbytes_at. by setoid_rewrite Hl. Qed.
@@ -1109,24 +1109,24 @@ Section uniq_util_bytes.
     do 3 f_equiv. apply leaf_contents_ne; [done|]=> x d g. by rewrite Hg.
   Qed.
 
-  Lemma uniq_gbody_loc {𝔄} κp (ty: type 𝔄) pm tid l l' c wπ :
+  Lemma uniq_gbody_thin_ptr {𝔄} κp (ty: type 𝔄) pm tid l l' c wπ :
     (∀ x fbs, vbytes_frz ty l x fbs ⊣⊢ vbytes_frz ty l' x fbs) →
     uniq_gbody κp ty pm tid l c wπ ⊣⊢ uniq_gbody κp ty pm tid l' c wπ.
   Proof.
     intros Hl. rewrite /uniq_gbody /leaf_contents. f_equiv=> p. f_equiv=> r.
     do 3 f_equiv. f_equiv=> fv. f_equiv.
     rewrite /leaf_root_b. generalize (norm_pat κp p r) (prfn_place_v r (λ π, (wπ π).1))=> {}p lr.
-    destruct p as [|α| | | | | | ]; try by setoid_rewrite (rfbytes_at_loc ty _ l l').
+    destruct p as [|α| | | | | | ]; try by setoid_rewrite (rfbytes_at_thin_ptr ty _ l l').
     rewrite /uniq_blocked_root. do 3 f_equiv. f_equiv=> fv'. f_equiv=> fbs.
-    by rewrite (rfbytes_at_loc ty _ l l').
+    by rewrite (rfbytes_at_thin_ptr ty _ l l').
   Qed.
 
-  Lemma uniq_body_loc {𝔄} (ty: type 𝔄) x ξi d g idx κ tid l l' :
+  Lemma uniq_body_thin_ptr {𝔄} (ty: type 𝔄) x ξi d g idx κ tid l l' :
     (∀ x fbs, vbytes_frz ty l x fbs ⊣⊢ vbytes_frz ty l' x fbs) →
     uniq_body ty x ξi d g idx κ tid l ⊣⊢ uniq_body ty x ξi d g idx κ tid l'.
   Proof.
     intros Hl. rewrite /uniq_body /uniq_bodyγ /uniq_persγ. do 2 (f_equiv=>?).
-    do 3 f_equiv. apply proph_idx_bor_gen_proper=> c wπ. by apply uniq_gbody_loc.
+    do 3 f_equiv. apply proph_idx_bor_gen_proper=> c wπ. by apply uniq_gbody_thin_ptr.
   Qed.
 
   Lemma uniq_body_ne {𝔄} n (ty ty': type 𝔄) x ξi d g idx κ tid l :
@@ -1432,7 +1432,7 @@ Section uniq_util_bytes.
   (** What the lender of a unique borrow gets back: the controller and the body, at
       some state. *)
   Definition uniq_lender {𝔄} (κp: lft) (ty: type 𝔄) (x₀: ~~𝔄) (ξi: positive)
-      (tid: thread_id) (l: loc) : iProp Σ :=
+      (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ c wπ, ⌜syn_pmeta c.1 = syn_pmeta x₀⌝ ∗ .PC[uniq_prvar x₀ ξi] c wπ ∗
       uniq_gbody κp ty (syn_pmeta x₀) tid l c wπ.
 
@@ -1499,7 +1499,7 @@ Section uniq_util_bytes.
 
   Lemma alloc_uniq_body
       {𝔄} (ty: type 𝔄) (x: ~~ 𝔄) (d: nat) (g: nat)
-      (κ: lft) (tid: thread_id) (l: loc) E
+      (κ: lft) (tid: thread_id) (l: thin_ptr) E
    :
     (↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E) →
     ⊢ llft_ctx -∗
@@ -1511,7 +1511,7 @@ Section uniq_util_bytes.
       ={E}=∗
       ∃ ξi ζi idx,
         let ξ := uniq_prvar x ξi in
-        let ζ := PrVar (at_locₛ 𝔄 ↾ prval_to_inh (@vπ (at_locₛ 𝔄) (l, x))) ζi in
+        let ζ := PrVar (at_thin_ptrₛ 𝔄 ↾ prval_to_inh (@vπ (at_thin_ptrₛ 𝔄) (l, x))) ζi in
         uniq_body ty x ξi d g idx κ tid l ∗
         ⟨π, π ζ = (l, (π ξ).1)⟩ ∗
         ([†κ] ={↑Nllft}=∗ ▷ uniq_lender κ ty x ξi tid l).
@@ -1524,7 +1524,7 @@ Section uniq_util_bytes.
       as (ξi) "Loan"; [apply pc_cstr_uniq_inh, (cbrel_inh_pbrel x fbs Hb)|set_solver|].
     iDestruct (proph_loan_constr with "Loan") as "[Loan #Cξ]".
     set ξ := uniq_prvar x ξi.
-    set ζ𝔄i := (at_locₛ 𝔄 ↾ prval_to_inh (@vπ (at_locₛ 𝔄) (l, x))).
+    set ζ𝔄i := (at_thin_ptrₛ 𝔄 ↾ prval_to_inh (@vπ (at_thin_ptrₛ 𝔄) (l, x))).
     iMod (proph_intro ζ𝔄i ∅ with "PROPH") as (ζi) "(_ & ζtok & #ζC)"; [set_solver|].
     set ζ := PrVar ζ𝔄i ζi.
     iDestruct (proph_loan_tok with "Loan") as "[ξtok ToLoan]".

@@ -48,7 +48,7 @@ Section union_nested_example.
         (λ post '-[m], λ mask π,
           ∀ fb, syn_vfbytes_ok (5%Z: ~~ (intₛ u32)) fb →
           uniq_bor_future m π =
-            (((bx_loc (uniq_bor_current (uniq_bor_current m)),
+            (((bx_thin_ptr (uniq_bor_current (uniq_bor_current m)),
                list_inserts 0 fb (bx_fbs (uniq_bor_current (uniq_bor_current m)))), 5%Z),
              uniq_bor_future (uniq_bor_current m) π) →
           post tt mask π)%type.

@@ -17,18 +17,18 @@ Background: `byte-prophecies.md` (fancy bytes, `fbytesₛ`, `uniq_cellₛ`, `pbr
 
 ## 0. Summary
 
-- **The model.** A new syntactic type `boxₛ 𝔄` with `~~(boxₛ 𝔄) = (loc * ~~𝔄) * list fbyte`
-  and `proph_interp (boxₛ 𝔄) = (loc * 𝔄) * list fbyte`. So `x.1` is the old `(l, v)` pair and
+- **The model.** A new syntactic type `boxₛ 𝔄` with `~~(boxₛ 𝔄) = (thin_ptr * ~~𝔄) * list fbyte`
+  and `proph_interp (boxₛ 𝔄) = (thin_ptr * 𝔄) * list fbyte`. So `x.1` is the old `(l, v)` pair and
   `x.2` is the pointee's fancy bytes: `syn_vbsize v` bytes at the value-dependent MiniRust type
   (padding and enum bytes included; a slice pointee is its array; the block's slack beyond the
   value is not included). Byte-cell labels are kept, as decided by B8 (a). The bytes are not
   prophetic (`vπ ((l, v), bs) π = ((l, vπ v π), bs)`). `own_ty n ty : type (boxₛ 𝔄)` owns the
   pointee at exactly these bytes (`vbytes_frz ty l v bs`, own.v:874, instead of the existential
-  `vbytes_own`, own.v:871). `&shr` keeps `at_locₛ`.
+  `vbytes_own`, own.v:871). `&shr` keeps `at_thin_ptrₛ`.
 - **Relation.** A new pure predicate `syn_vfbytes_ok v bs` (the value-dependent analogue of
   `syn_fbytes_ok`, bytes_layout.v:1447) holds for every owned box. It is stored in the
   persistent predicate of `own_ty`. `pbrel` at `boxₛ` stays *shallow* by default: it covers
-  only the pointer bytes, as `at_locₛ` does today (pbrel.v:128). A *deep* `pbrel` (the box case
+  only the pointer bytes, as `at_thin_ptrₛ` does today (pbrel.v:128). A *deep* `pbrel` (the box case
   also requires `pbrel v bs` of the pointee) needs a new field in the `type` record (decision
   X-3).
 - **The place layer: stale bytes in the refinement, real bytes in the byte tree.**
@@ -63,7 +63,7 @@ Background: `byte-prophecies.md` (fancy bytes, `fbytesₛ`, `uniq_cellₛ`, `pbr
   - Every spec that destructures a box changes: `'(l, v)` becomes `'((l, v), fbs)`.
   - Every fold of a box adds a `∀ fb` binder.
   - Equalities between values that contain boxes become equalities up to box bytes: a relation
-    `≈ᵦ` and the projections `bx_loc`, `bx_val`, `bx_fbs`, `bx_pair`.
+    `≈ᵦ` and the projections `bx_thin_ptr`, `bx_val`, `bx_fbs`, `bx_pair`.
   - The partial resolution rules with a `prfn_den` conclusion need "no unfolded box" next to
     `lty_nounion`, or an `≈ᵦ` conclusion.
   - Recursive types with boxes (the list example) carry the bytes of every node in their model.
@@ -77,18 +77,18 @@ Background: `byte-prophecies.md` (fancy bytes, `fbytesₛ`, `uniq_cellₛ`, `pbr
 ## 1. What exists
 
 **The syntactic type of a box.**
-- `own_ty n ty : type (at_locₛ 𝔄)` (typing/own.v:1075). `~~(at_locₛ 𝔄) = loc * ~~𝔄` and
-  `proph_interp (at_locₛ 𝔄) = loc * 𝔄` (prophecy/syn_type.v:102, 137). Further:
+- `own_ty n ty : type (at_thin_ptrₛ 𝔄)` (typing/own.v:1075). `~~(at_thin_ptrₛ 𝔄) = thin_ptr * ~~𝔄` and
+  `proph_interp (at_thin_ptrₛ 𝔄) = thin_ptr * 𝔄` (prophecy/syn_type.v:102, 137). Further:
   - `vπ (l, v) π = (l, vπ v π)` (syn_type.v:471);
   - `syn_meta = plain_meta (ptr_mty (syn_kind 𝔄))` (876);
   - `syn_val x = ptr_val x.1 (syn_pmeta x.2)` (979);
   - `syn_fval` is the lift of `syn_val` (the default case, ~1019).
-- `at_locₛ` is shared with:
-  - `&shr` (`shr_ty : type (at_locₛ 𝔄)`, shr_bor.v:72), with `ShrLty`/`PShr`;
+- `at_thin_ptrₛ` is shared with:
+  - `&shr` (`shr_ty : type (at_thin_ptrₛ 𝔄)`, shr_bor.v:72), with `ShrLty`/`PShr`;
   - join handles (spawn.v:28);
   - the ghost points-to `points_to_ty ty := tracked_ty (own_ty (ty_bsize ty) ty)` (pptr.v:49),
     which *is* a box value.
-- `pbrel` at `at_locₛ`: plain bytes that decode to the pointer (prophecy/pbrel.v:128).
+- `pbrel` at `at_thin_ptrₛ`: plain bytes that decode to the pointer (prophecy/pbrel.v:128).
 
 **The semantic box** (own.v:1075–1146).
 - `ty_gho_own (l, v) (S d) := vbytes_own ty l v ∗ freeable_sz (own_blk n ty v) (ty_vsize ty v) l ∗ ⌜ty_vvalid⌝ ∗ ▷ ty_gho_own v d`.
@@ -100,13 +100,13 @@ Background: `byte-prophecies.md` (fancy bytes, `fbytesₛ`, `uniq_cellₛ`, `pbr
   memory (own.v:1215–1257). So typed stores produce *canonical* bytes.
 
 **The place layer.**
-- `OwnPtrLty n lt : lty (at_locₛ 𝔄)` (ltype.v:173). `POwn n K : pctx 𝔅 (at_locₛ 𝔄')`
+- `OwnPtrLty n lt : lty (at_thin_ptrₛ 𝔄)` (ltype.v:173). `POwn n K : pctx 𝔅 (at_thin_ptrₛ 𝔄')`
   (lpath.v:553).
 - Refinements:
   - `lty_rfn (OwnPtrLty _ lt) x = inr (x.1, lty_rfn lt x.2 …)` (lpath.v:138);
   - `pctx_get`/`pctx_set` at `POwn` (lpath.v:611, 629);
   - `pctx_rfn` (lpath.v:988);
-  - `prfn_struct (at_locₛ 𝔅) = loc * prfn 𝔅` (lstate.v:193);
+  - `prfn_struct (at_thin_ptrₛ 𝔅) = thin_ptr * prfn 𝔅` (lstate.v:193);
   - `prfn_den (inr (l', r')) = λ π, (l', prfn_den r' π)` (lstate.v:278).
 - Nodes:
   - `own_node` (ltype.v:990) in `Owned` mode;
@@ -161,29 +161,29 @@ These are exactly the bytes that `vbytes_frz ty l v fbs` (own.v:874) pins.
 
 The options:
 - **(a) (rec)** A new constructor `boxₛ 𝔄`, the last but one in `syn_type`, with
-  `~~(boxₛ 𝔄) := (loc * ~~𝔄) * list fbyte`.
+  `~~(boxₛ 𝔄) := (thin_ptr * ~~𝔄) * list fbyte`.
   - Every fixpoint of syn_type.v gets a case, as for `fbytesₛ` (`byte-prophecies.md` §10.1):
     `proph_interp`, `abstracted_syn_type`, `vπ`, `ξl`, `syn_abstract`, the inhabitants,
     `syn_kind`/`syn_pmeta` (default `MKThin`/`PMThin`), and `syn_meta := plain_meta (ptr_mty
-    (syn_kind 𝔄))` (as `at_locₛ`). Also `syn_val ((l, v), _) := ptr_val l (syn_pmeta v)`,
+    (syn_kind 𝔄))` (as `at_thin_ptrₛ`). Also `syn_val ((l, v), _) := ptr_val l (syn_pmeta v)`,
     `syn_fval` (the default lift), `syn_nocell` (`true`), `sem_pmeta`, and the equality
     deciders. The new map is `box_mapₛ f : boxₛ 𝔄 →ₛ boxₛ 𝔅`, with
     `((l, v), bs) ↦ ((l, f v), bs)`.
   - `OwnPtrLty : lty (boxₛ 𝔄)` and `POwn : pctx 𝔅 (boxₛ 𝔄')`. `ShrLty`/`PShr` keep
-    `at_locₛ`.
-- (b) Change `at_locₛ` itself, so that every `at_locₛ` value has bytes. `&shr` would then carry
+    `at_thin_ptrₛ`.
+- (b) Change `at_thin_ptrₛ` itself, so that every `at_thin_ptrₛ` value has bytes. `&shr` would then carry
   the frozen bytes too. Every `&shr` spec (~25 example files) and every shared-borrow rule would
   need a `∀ fb` for the frozen bytes, since the place's owner does not know them. Join handles
   would carry meaningless bytes. This is more churn for nothing the user asked for.
-- (c) A wrapper without a constructor, such as `own_ty : type (prodₛ (at_locₛ 𝔄) fbytesₛ)`.
+- (c) A wrapper without a constructor, such as `own_ty : type (prodₛ (at_thin_ptrₛ 𝔄) fbytesₛ)`.
   This does not work: `syn_meta (prodₛ _ _)` is the default ZST (syn_type.v:888, the default case), so the
   pointer's layout and its fat metadata are lost. And `OwnPtrLty`'s pointee is typed by the
-  argument of `at_locₛ`, not by a product.
+  argument of `at_thin_ptrₛ`, not by a product.
 
-**Order of the components.** Use `(loc * ~~𝔄) * list fbyte`, rather than `loc * (~~𝔄 * …)`. Then
+**Order of the components.** Use `(thin_ptr * ~~𝔄) * list fbyte`, rather than `thin_ptr * (~~𝔄 * …)`. Then
 `x.1` is literally the old box value, and an old spec `post -[x]` becomes `post -[(x, fb)]`.
 Projections:
-- `bx_pair x := x.1`, `bx_loc x := x.1.1`, `bx_val x := x.1.2`, `bx_fbs x := x.2`;
+- `bx_pair x := x.1`, `bx_thin_ptr x := x.1.1`, `bx_val x := x.1.2`, `bx_fbs x := x.2`;
 - the notation `((l, v), bs)`;
 - `bx_of l v bs` as a constructor.
 
@@ -196,7 +196,7 @@ Projections:
   Then `syn_vfbytes_ok v bs → pbrel (vπ v π) bs` follows from `pbrel_fbytes`.
 - **`pbrel` at `boxₛ`**, two options:
   - **(a) shallow (rec)**: `fbs_decode (ptr_mty (syn_kind 𝔅)) fbs (ptr_value v.1.1 (sem_pmeta
-    v.1.2))`. This is the `at_locₛ` case. `pbrel_repr` (pbrel.v) is unchanged in shape, because
+    v.1.2))`. This is the `at_thin_ptrₛ` case. `pbrel_repr` (pbrel.v) is unchanged in shape, because
     `syn_fval` of a box only sees the pointer. Sound, and it costs nothing.
   - (b) deep: the same, plus `pbrel v.1.2 v.2`. `pbrel_repr` then no longer follows from
     `syn_fval`: a `~~` box value `((l, v), junk)` has a fancy value, but its bytes are unrelated
@@ -264,7 +264,7 @@ Program Definition own_ty {𝔄} (n: nat) (ty: type 𝔄) : type (boxₛ 𝔄) :
 
 ### 4.1 Refinements and contexts: stale bytes (decision X-2)
 
-- `prfn_struct (boxₛ 𝔅) := loc * list fbyte * (place_rfn 𝔅 + prfn_struct 𝔅)`: the location,
+- `prfn_struct (boxₛ 𝔅) := thin_ptr * list fbyte * (place_rfn 𝔅 + prfn_struct 𝔅)`: the location,
   the bytes from when the box was unfolded, and the pointee.
   - `lty_rfn (OwnPtrLty _ lt) x := inr (x.1.1, x.2, lty_rfn lt x.1.2 …)`;
   - `pctx_rfn (POwn _ K) x … r := inr (x.1.1, x.2, pctx_rfn K x.1.2 … r)`;
@@ -274,7 +274,7 @@ Program Definition own_ty {𝔄} (n: nat) (ty: type 𝔄) : type (boxₛ 𝔄) :
   - `prfn_wit (inr (l', bs, r')) := ((l', prfn_wit r'), bs)` and
     `prfn_den (inr (l', bs, r')) := λ π, ((l', prfn_den r' π), bs)`;
   - `prfn_rsv`, `prfn_bpins`, `prfn_bdep`, `prfn_nounion` and `prfn_mobs` get the box case of
-    the old `at_locₛ` one.
+    the old `at_thin_ptrₛ` one.
 - **Why the stale bytes are carried rather than dropped.** Without them, the box case of
   `prfn_den` would need dummy bytes. Then the identity `prfn_den (lty_rfn lt x ζm q) = vπ x`,
   for places whose leaves are unblocked (lpath.v, e.g. the `prfn_den_in` uses after
@@ -284,7 +284,7 @@ Program Definition own_ty {𝔄} (n: nat) (ty: type 𝔄) : type (boxₛ 𝔄) :
   the old `x`, and `pctx_set` keeps them. So `lty_rfn (pctx_plug K lt) (pctx_set K x y) =
   pctx_rfn K x (lty_rfn lt y)` (`lty_rfn_plug`, lpath.v:1548) is unchanged.
 - **The owned-place root carries no bytes.** `p ◁ₗown{n} lt` keeps a spec value of type
-  `~~(at_locₛ 𝔄) * blk_map`. Its pointee is the place `lt`, whose bytes are existential in
+  `~~(at_thin_ptrₛ 𝔄) * blk_map`. Its pointee is the place `lt`, whose bytes are existential in
   `ltype_vown`. So the many `◁ₗown` rules keep their statements, and only the conversions at
   the root change (§5.2).
 
@@ -389,7 +389,7 @@ function of the actual byte state?
   `K`, and `pctx_set` at `POwn` keeps the bytes.
 - The unfolds of a box (`type_unfold_oplace_own_instr`, `tctx_unfold_oplace_own`,
   `type_unfold_vplace_own_any_instr`, place_own.v:159, 181; place_proj_cases.v:643). Their
-  statements are `post -[x]`, and only the index type `at_locₛ 𝔅` of `K` becomes `boxₛ 𝔅`. The
+  statements are `post -[x]`, and only the index type `at_thin_ptrₛ 𝔅` of `K` becomes `boxₛ 𝔅`. The
   slice and tail conversions at a box node change the same way (place_fat.v,
   slice_own_place.v).
 - Every `◁ₗown` rule (the root carries no bytes, §4.1).
@@ -445,7 +445,7 @@ boxes (`grep -c` on interface.md); most of them are index types and patterns.
 
 ### 5.3 Helpers to keep specs readable
 
-- Projections `bx_pair`, `bx_loc`, `bx_val`, `bx_fbs`, and `bx_of` (§2.2).
+- Projections `bx_pair`, `bx_thin_ptr`, `bx_val`, `bx_fbs`, and `bx_of` (§2.2).
 - **Equality up to box bytes**: `beq {𝔄} : 𝔄 → 𝔄 → Prop`, notation `≈ᵦ`, and its `~~` twin.
   It is a fixpoint on the syntactic type that ignores the bytes component at every `boxₛ` and is
   structural elsewhere (products, sums, structs, enums, lists, slices, union entries), with
@@ -460,7 +460,7 @@ boxes (`grep -c` on interface.md); most of them are index types and patterns.
 - A spec combinator for the folds: `box_fold_post y Φ := ∀ fb, syn_vfbytes_ok y fb → Φ fb`, with
   the notation `∀ᵦ fb ∈ y, Φ`.
 - For recursive types: the list example's model becomes
-  `rlistₛ 𝔄 := boxₛ (listₛ (𝔄 * (locₛ * fbytesₛ)))`. Each element carries the location *and the
+  `rlistₛ 𝔄 := boxₛ (listₛ (𝔄 * (thin_ptrₛ * fbytesₛ)))`. Each element carries the location *and the
   bytes* of the next node. `list_to_sumₛ`/`sum_to_listₛ` move the bytes along
   (examples/list.v:41–60), and `list_resolve` matches `'(x, _)` as before *(expected)*.
 
@@ -583,8 +583,8 @@ So the restriction X-5 (b) costs no example. It does lose a feature that exists 
 The default is marked **(rec)**: it is what "use your recommendations" selects.
 
 **X-1. The syntactic type of a box.**
-- **(a) (rec)** A new constructor `boxₛ 𝔄`, with `~~ = (loc * ~~𝔄) * list fbyte`.
-- (b) Change `at_locₛ` for every user (`&shr` gets frozen bytes, with `∀ fb` in every
+- **(a) (rec)** A new constructor `boxₛ 𝔄`, with `~~ = (thin_ptr * ~~𝔄) * list fbyte`.
+- (b) Change `at_thin_ptrₛ` for every user (`&shr` gets frozen bytes, with `∀ fb` in every
   shared-borrow rule).
 - (c) A product with `fbytesₛ`: rejected (it loses the layout).
 
@@ -682,7 +682,7 @@ Decisions taken in the code (internal, not in the interface):
   `bt_slice_concat_uniform`), as the byte laws did. Nodes of leaves are leaves
   (`bt_fill_leaves`, …).
 - `prfn_den_bs`/`prfn_bpins` became `prfn_den_bt`/`prfn_bpins_t` on trees; the box case
-  (`at_locₛ`, `inr`) reads the pointee at `bt_kid`; `prfn_nounion` is deep at boxes;
+  (`at_thin_ptrₛ`, `inr`) reads the pointee at `bt_kid`; `prfn_nounion` is deep at boxes;
   `prfn_bdep` is generic in the byte-state type. The node laws of pbrel_nodes.v are restated on
   trees (`prfn_den_bt_struct_fill`, `_sum_fill`, `_union_fill`, `_slice_concat`, `_slice_app`,
   `_tstruct_fill`, `_asslice`, `_array_concat`, and the `prfn_bpins_t_*` laws).
@@ -854,14 +854,14 @@ mechanically (§13.1 of the WIP status: `boxₛ` in the syntactic types, box pat
 for box-free referents). Specs worth noting:
 - **Folds below a borrow or in a collection state a rebuilt value.** A box folded inside a
   unique borrow or inside a slice or struct of boxes gets new bytes `fb`, so the spec states
-  the rebuilt value (`uniq_bor_set_current x ((bx_loc …, fb), …)`,
-  `<[k := ((bx_loc s, fb), bx_val s)]> ss`) instead of the unchanged value (box_conv.v,
+  the rebuilt value (`uniq_bor_set_current x ((bx_thin_ptr …, fb), …)`,
+  `<[k := ((bx_thin_ptr s, fb), bx_val s)]> ss`) instead of the unchanged value (box_conv.v,
   box_fat_nodes.v, slice_nested.v `get_at2_type`).
-- **Lists.** `rlistₛ 𝔄 := boxₛ (listₛ (𝔄 * (locₛ * fbytesₛ)))` (list.v): every element carries
+- **Lists.** `rlistₛ 𝔄 := boxₛ (listₛ (𝔄 * (thin_ptrₛ * fbytesₛ)))` (list.v): every element carries
   the location and the bytes of the box of the next node (§0: recursive types with boxes carry
   the bytes of every node).
 - **Niches.** niche.v has `_box` variants of the null-niche lemmas for a `boxₛ` payload
-  (`Option<Box<T>>`); the `at_locₛ` ones stay for `Option<&T>`.
+  (`Option<Box<T>>`); the `at_thin_ptrₛ` ones stay for `Option<&T>`.
 - `examples/box_bytes.v`: `keep` and `store5` (§6.2.2–3); `examples/union_box.v` (§6.2.1).
 
 ## 14. S4 (= T2) status (branch `box-bytes-s4`)
@@ -939,7 +939,7 @@ S5 (T3) is not done (§14.3).
   Box<u32>`): the nested borrow unfolded (`type_unfold_vplace_uniq_instr` at `PUniq α PHole`),
   the box unfolded below it (`type_unfold_vplace_own_any_instr` at `PUniq α (PUniq β PHole)`,
   refused before S4 by `PctxNestOk`), the write, the box and the nested borrow folded back, and
-  `x` resolved. Spec: for the bytes `fb` of `5`, `future(x) = (((bx_loc (cur (cur x)), fb),
+  `x` resolved. Spec: for the bytes `fb` of `5`, `future(x) = (((bx_thin_ptr (cur (cur x)), fb),
   5), future(cur x))`.
 - **Not done**: examples `h` and `k` of union-followups.md §2.5 (R2 below a nested borrow; the
   same mechanism as `store3`). For `h`, the `_b` resolution form does not pin the bytes of the
@@ -1016,7 +1016,7 @@ needed anywhere.
   PjConstIndex 2; PjDeref]`: `pu_tcindex_uniq` (the tail element below the borrow), then
   `pu_own` (the box unfolded in the tail, refused before S5 by `PctxNestOk`). Spec: `2 <
   length data` and, for the bytes `fb` of `v`, the current value of `s` becomes `-[len;
-  <[2 := ((bx_loc (data !!! 2), fb), v)]> data]`. The index is a constant: with a runtime index
+  <[2 := ((bx_thin_ptr (data !!! 2), fb), v)]> data]`. The index is a constant: with a runtime index
   (`PjIndex vi`) the fold of the box states the bytes of the element at `eval_path vi`, which
   the spec cannot relate to the integer value of `vi`.
 - The example of union-followups.md §2.5 item 5 (a union in a head field) is

@@ -28,25 +28,25 @@ D8 (a), D9 (a), D10: do stage 3, D11: drop the premise).
   `type_wptr_eq_instr`, `type_wptr_ne_instr`, `type_wptr_cmp_instr` (with `wptr_cmp`).
   The optional `type_ptr_eq_own_instr` is not done.
 - **Stage 2: done** (pointers without provenance, D1 (a), D2 (a)). As designed (§4.3),
-  with these details: the decoder's provenance is a separate function `ptr_prov` (the
+  with these details: the decoder's provenance is a separate function `ptr_provenance` (the
   common provenance of the bytes, else none), and `decode_ptr` is
-  `Some (default no_prov (ptr_prov bs), a)` for a non-null address `a` of initialized bytes;
-  `no_prov` is excluded in `alloc_ok` (so in `AllocS`), and `fresh_block` avoids it
-  (`fresh_block_ne`); `byte_prov_of` and its lemmas are deleted (the integer decoding
+  `Some (default no_provenance (ptr_provenance bs), a)` for a non-null address `a` of initialized bytes;
+  `no_provenance` is excluded in `alloc_ok` (so in `AllocS`), and `fresh_block` avoids it
+  (`fresh_block_ne`); `byte_provenance_of` and its lemmas are deleted (the integer decoding
   `byte_of` is used directly). New rules `type_transmute_int_ptr_instr` and
-  `type_ptr_without_prov_instr` (`typing/minirust_ops.v`); examples `int_ptr_type`
+  `type_ptr_without_provenance_instr` (`typing/minirust_ops.v`); examples `int_ptr_type`
   (int → pointer without provenance → comparison with a literal → expose) and
   `wptr_eq_type` (a wide raw-pointer comparison) in `typing/examples/minirust_ops.v`; the
   ZST access through `addr_ptr` and the int → pointer step are tests in
-  `lang/minirust_tests.v` (`test_zst_no_prov`, `test_int_to_ptr`).
+  `lang/minirust_tests.v` (`test_zst_no_provenance`, `test_int_to_ptr`).
 - **Stage 3: done** (provenance fragment positions, D10, §6: the soundness fix). As
-  designed: `prov_frag := block * nat` and `Init (b : Z) (p : option prov_frag)`;
+  designed: `provenance_frag := block * nat` and `Init (b : Z) (p : option provenance_frag)`;
   `encode_ptr l` is `zip_with Init (le_digits PTR_SIZE l.2) (ptr_frag l <$> seq 0 PTR_SIZE)`
-  with `ptr_frag l i := (λ b, (b, i)) <$> prov_of l`; `ptr_prov` gives the block `b` only if
+  with `ptr_frag l i := (λ b, (b, i)) <$> provenance_of l`; `ptr_provenance` gives the block `b` only if
   the fragments of the bytes are exactly `(b, 0), (b, 1), …` (a list equality, decidable).
   So permuted pointer bytes decode to a pointer without provenance, as in MiniRust. New
-  lemmas: `mapM_byte_of_zip`, `byte_prov_zip`, `mapM_byte_of_encode_ptr`,
-  `byte_prov_encode_ptr`, `mapM_byte_of_inv`; `ptr_prov_Some` now states the positions.
+  lemmas: `mapM_byte_of_zip`, `byte_provenance_zip`, `mapM_byte_of_encode_ptr`,
+  `byte_provenance_encode_ptr`, `mapM_byte_of_inv`; `ptr_provenance_Some` now states the positions.
   The change stayed in `lang/minirust.v` (and one proof of `typing/minirust_ops.v`):
   `lang/fvalue.v` and the typing layer never look at the provenance of a byte.
 
@@ -57,7 +57,7 @@ D8 (a), D9 (a), D10: do stage 3, D11: drop the premise).
 
 ## 0. Summary
 
-- A `loc = block * Z` **already has an address**: `l.2` is the absolute integer address,
+- A `thin_ptr = block * Z` **already has an address**: `l.2` is the absolute integer address,
   not an offset (`lang/minirust.v:18-28, 62-63`). The heap is keyed by `(block, address)`
   (`lang/lang.v:160-161`). What we lack is (a) a rule that the live address ranges of
   different blocks are **disjoint**: `AllocS` only requires the chosen block to be empty
@@ -76,10 +76,10 @@ D8 (a), D9 (a), D10: do stage 3, D11: drop the premise).
     and without the state. `EqOp` and `NeOp` become two more cases of `val_cmp`, and
     `val_eq`, `val_neq` and `BinOpOrdNd` are deleted. The disjointness invariant is put
     into `heap_freeable_rel`, so that ownership can prove `&a != &b`.
-  - **Item 1:** reserve one block id, `no_prov`, that is never allocated. A pointer
-    without provenance is the location `(no_prov, a)`. It is encoded with
+  - **Item 1:** reserve one block id, `no_provenance`, that is never allocated. A pointer
+    without provenance is the location `(no_provenance, a)`. It is encoded with
     `Init d None` bytes; decoding gives it for bytes with no provenance or mixed provenance
-    (as MiniRust does). `loc`, `Value`, the heap and every typing statement are
+    (as MiniRust does). `thin_ptr`, `Value`, the heap and every typing statement are
     unchanged. All accesses of non-zero size through such a pointer are stuck, which is
     MiniRust's "dereferencing pointer without provenance".
 - For safe code, **no existing typing rule changes**. The raw-pointer comparison rules get
@@ -188,24 +188,24 @@ D8 (a), D9 (a), D10: do stage 3, D11: drop the premise).
 
 ### 2.1 Values, bytes, decoding
 
-- `block := positive`, `loc := block * Z`. `l.1` is the provenance (MiniRust's `AllocId`)
+- `block := positive`, `thin_ptr := block * Z`. `l.1` is the provenance (MiniRust's `AllocId`)
   and `l.2` the absolute address (`lang/minirust.v:62-63`). Header comment:
   `lang/minirust.v:18-32`.
 - `AbstractByte := Uninit | Init (b : Z) (p : option block)` (`lang/minirust.v:215-217`).
   There is **no position** in the provenance fragment.
-- `Value` has `VPtr (l : loc)` (`lang/minirust.v:229-235`). A wide pointer is
+- `Value` has `VPtr (l : thin_ptr)` (`lang/minirust.v:229-235`). A wide pointer is
   `VTuple [VPtr l; VInt n]` (`ptr_value`, `prophecy/syn_type.v:787-788`), at
   `fat_mty = MTuple [(0, MPtr); (PTR_SIZE, MInt usize)]` (`prophecy/syn_type.v:784-785`).
 - `encode_ptr l` gives the bytes `Init d (Some l.1)` (`lang/minirust.v:1256-1257`).
 - `decode_ptr` (`lang/minirust.v:1268-1277`) succeeds only if:
   - byte 0 is `Init _ (Some b)`, and
-  - **every** byte has provenance `Some b` (`byte_prov_of`, `lang/minirust.v:1260-1264`), and
+  - **every** byte has provenance `Some b` (`byte_provenance_of`, `lang/minirust.v:1260-1264`), and
   - the address is **non-null**.
   It fails otherwise, so no provenance, or mixed provenance, is UB.
 - Integer decoding ignores provenance (`byte_of`, `lang/minirust.v:1227-1228`), so a
   pointer read as an integer gives its address.
 - There is a single pointer `mty`, `MPtr`, for references, boxes **and raw pointers**
-  (`syn_mty locₛ = MPtr`, `prophecy/syn_type.v:845`).
+  (`syn_mty thin_ptrₛ = MPtr`, `prophecy/syn_type.v:845`).
   - `val_wf MPtr (VPtr l) := ptr_valid l`, that is `0 < l.2 < 2^(8·PTR_SIZE)`
     (`lang/minirust.v:196-198, 1185`).
   - So **raw pointers cannot be null** either.
@@ -215,14 +215,14 @@ D8 (a), D9 (a), D10: do stage 3, D11: drop the premise).
   - `decode_ptr_canon` (`:1616`, in the interface manifest at `tools/interface/manifest.txt:254`;
     it has no users);
   - `decode_ptr_Some` (`:1632`, used at `:1659, 1693, 1889, 1917, 2128`);
-  - `mapM_byte_prov_of(_byte_of)` (`:1467, 1812`).
+  - `mapM_byte_provenance_of(_byte_of)` (`:1467, 1812`).
 - The byte order `byte_le` only has `Uninit ≤ _` (`lang/minirust.v:224-226`). This is
   coarser than MiniRust's order, and enough for the monotonicity lemmas (`:1666-1701`).
 
 ### 2.2 Semantics (`lang/lang.v`)
 
-- The state is `gmap loc (lock_state * abyte) * bool` (`:160-161`).
-- `shift_loc` (`+ₗ`) adds to the address and keeps the block (`:282`). `loc_aligned` uses
+- The state is `gmap thin_ptr (lock_state * abyte) * bool` (`:160-161`).
+- `shift_thin_ptr` (`+ₗ`) adds to the address and keeps the block (`:282`). `thin_ptr_aligned` uses
   the address (`:295`).
 - `AllocS` (`:471-477`) needs:
   - `0 < n`, `a` a power of two;
@@ -262,7 +262,7 @@ D8 (a), D9 (a), D10: do stage 3, D11: drop the premise).
 - The weak pointer specifications (`lang/lifting.v`):
   - `wp_ptr_eq`, `wp_ptr_ne` (`:563-589`) give only `l1 = l2 → b = true/false`;
   - `wp_ptr_ord` (`:593-611`) gives the address order only for `l1.1 = l2.1`.
-- `wp_eq_loc` (`:648-680`, used by the proofmode tactic `wp_op`, `lang/proofmode.v:53-69`)
+- `wp_eq_thin_ptr` (`:648-680`, used by the proofmode tactic `wp_op`, `lang/proofmode.v:53-69`)
   gives the exact `bool_decide (l1 = l2)` from two points-to: allocated bytes rule out
   `LocUnalloc*`.
 - `wp_alloc_bytes` (`:805-824`): progress by `decide (a + n < int_modulus usize)`, and Löb
@@ -273,9 +273,9 @@ D8 (a), D9 (a), D10: do stage 3, D11: drop the premise).
 
 ### 2.4 Typing (`typing/`)
 
-- `ptr_ty : type locₛ` (raw thin pointer, owns nothing, `typing/pptr.v:27-31`).
-  `syn_val locₛ l = Some (VPtr l)` iff `ptr_valid l` (`prophecy/syn_type.v:895`).
-- `rptr_ty k : type (rptrₛ k)` has the model `loc * ptr_meta` and the value `ptr_value`
+- `ptr_ty : type thin_ptrₛ` (raw thin pointer, owns nothing, `typing/pptr.v:27-31`).
+  `syn_val thin_ptrₛ l = Some (VPtr l)` iff `ptr_valid l` (`prophecy/syn_type.v:895`).
+- `rptr_ty k : type (rptrₛ k)` has the model `thin_ptr * ptr_meta` and the value `ptr_value`
   (`typing/rptr.v:29-33, 56-58`).
 - The raw-pointer comparison rules (`typing/minirust_ops.v`):
   - `type_ptr_rel_instr` (`:465-479`);
@@ -287,9 +287,9 @@ D8 (a), D9 (a), D10: do stage 3, D11: drop the premise).
 - `type_expose_instr` (`:545-552`, the address `l.2`).
 - `type_transmute_instr` (`:970`, generic) and `type_transmute_ptr_int_instr`
   (`:1029-1040`, the address, wrapped). No int→pointer rule exists.
-- The `loc` users are many, for example in `typing/`: 386 occurrences of `loc`, 521 of
+- The `thin_ptr` users are many, for example in `typing/`: 386 occurrences of `thin_ptr`, 521 of
   `+ₗ`, 98 of `VPtr`. In `lang/`: 75, 99 and 105. This is why the representation of
-  "no provenance" must not change `loc`.
+  "no provenance" must not change `thin_ptr`.
 
 ## 3. The core problem
 
@@ -299,7 +299,7 @@ D8 (a), D9 (a), D10: do stage 3, D11: drop the premise).
      MiniRust never produces (two live, distinct pointers equal);
    - it would also lose the current fact "distinct live pointers are `!=`".
    So item 2 needs MiniRust's allocator constraint first.
-2. **No provenance.** `loc` always has a block, and decoding requires one. We need a
+2. **No provenance.** `thin_ptr` always has a block, and decoding requires one. We need a
    pointer value whose accesses of non-zero size are UB, but which is still a pointer for
    offsets, comparisons, ZST accesses, expose and `+ₗ`.
 3. **Null raw pointers** (related to item 1: `0 as *const T`, `ptr::null()`). `MPtr` is
@@ -323,8 +323,8 @@ matter (§4.1).
 (* lang/lang.v *)
 Definition addr_free (σ : state') (a : Z) (n : nat) : Prop :=
   ∀ b i, a ≤ i < a + n → σ !! (b, i) = None.
-Definition alloc_ok (σ : state') (n al : Z) (l : loc) : Prop :=
-  (∀ m, σ !! (l +ₗ m) = None) ∧ loc_aligned l (Z.to_nat al) ∧
+Definition alloc_ok (σ : state') (n al : Z) (l : thin_ptr) : Prop :=
+  (∀ m, σ !! (l +ₗ m) = None) ∧ thin_ptr_aligned l (Z.to_nat al) ∧
   ptr_valid_range l (Z.to_nat n) ∧ addr_free σ l.2 (Z.to_nat n).
 
 | AllocS n a l σ : 0 < n → is_pow2 (Z.to_nat a) → 0 < a → alloc_ok σ.1 n a l → …
@@ -359,7 +359,7 @@ Definition alloc_ok (σ : state') (n al : Z) (l : loc) : Prop :=
     446`).
   - New lemma `heap_ctx_addr_ne`:
     `heap_ctx σ -∗ l1 ↦b [b1] -∗ l2 ↦b [b2] -∗ ⌜l1.2 = l2.2 → l1 = l2⌝`, through
-    `bytes_ctx_lookup`. It is what `wp_eq_loc` needs, and it lets a typing rule prove
+    `bytes_ctx_lookup`. It is what `wp_eq_thin_ptr` needs, and it lets a typing rule prove
     `&a as *const _ != &b as *const _` from ownership.
 - `BinOpOffsetFrom`: the premise `l1.1 = l2.1 ∨ distance = 0` follows from the two
   `signed_deref`s plus `addr_disjoint`. It may be dropped to match MiniRust exactly, which
@@ -403,7 +403,7 @@ Definition val_cmp (v1 v2 : Value) : option comparison :=
   - `wp_ptr_eq`, `wp_ptr_ne` and `wp_ptr_ord` become `PureExec` instances `pure_ptr_ord`
     (exact result `ord_result o (Z.compare l1.2 l2.2)`) and `pure_wptr_ord` (wide). The
     old names can be kept as derived lemmas;
-  - `wp_eq_loc` keeps its statement (`bool_decide (l1 = l2)`) and is proved with
+  - `wp_eq_thin_ptr` keeps its statement (`bool_decide (l1 = l2)`) and is proved with
     `heap_ctx_addr_ne`.
 - `typing/minirust_ops.v`: `type_ptr_eq_instr` etc. get exact specifications, for example
   `post -[bool_decide (l1.2 = l2.2)]` and `post -[cmp_int l1.2 l2.2]` (D8a). New rules:
@@ -418,68 +418,68 @@ The recommended option is D1a, a **reserved block**:
 
 ```coq
 (* lang/minirust.v *)
-Definition no_prov : block := 1%positive.    (* never allocated *)
-Definition prov_of (l : loc) : option block := if decide (l.1 = no_prov) then None else Some l.1.
-Notation addr_ptr a := ((no_prov, a) : loc).  (* MiniRust's ThinPointer { addr, provenance: None } *)
+Definition no_provenance : block := 1%positive.    (* never allocated *)
+Definition provenance_of (l : thin_ptr) : option block := if decide (l.1 = no_provenance) then None else Some l.1.
+Notation addr_ptr a := ((no_provenance, a) : thin_ptr).  (* MiniRust's ThinPointer { addr, provenance: None } *)
 
-Definition encode_ptr (l : loc) := (λ d, Init d (prov_of l)) <$> le_digits PTR_SIZE l.2.
+Definition encode_ptr (l : thin_ptr) := (λ d, Init d (provenance_of l)) <$> le_digits PTR_SIZE l.2.
 (* decode: PTR_SIZE initialized bytes (byte_of), non-null address a;
-   the block is b if every byte is Init _ (Some b), else no_prov (none, or mixed). *)
-Definition decode_ptr bs : option loc :=
+   the block is b if every byte is Init _ (Some b), else no_provenance (none, or mixed). *)
+Definition decode_ptr bs : option thin_ptr :=
   if decide (length bs = PTR_SIZE) then
     ds ← mapM byte_of bs;
     if decide (le_value ds = 0) then None else
     Some (match bs with
-          | Init _ (Some b) :: _ => if mapM (byte_prov_of b) bs is Some _ then (b, le_value ds)
+          | Init _ (Some b) :: _ => if mapM (byte_provenance_of b) bs is Some _ then (b, le_value ds)
                                     else addr_ptr (le_value ds)
           | _ => addr_ptr (le_value ds) end)
   else None.
 ```
 
 - `lang/lang.v`:
-  - `AllocS` additionally needs `l.1 ≠ no_prov`;
-  - `fresh_block` picks `fresh ({[no_prov]} ∪ blockset)`, and `is_fresh_block` /
-    `alloc_fresh` add `≠ no_prov`.
-  - No other step changes. The heap never has keys in `no_prov`, so every non-ZST
+  - `AllocS` additionally needs `l.1 ≠ no_provenance`;
+  - `fresh_block` picks `fresh ({[no_provenance]} ∪ blockset)`, and `is_fresh_block` /
+    `alloc_fresh` add `≠ no_provenance`.
+  - No other step changes. The heap never has keys in `no_provenance`, so every non-ZST
     `Load`, `Store`, `MemCopy`, `Free`, `OffsetInbOp` with `|n| > 0`, or inbounds
     `OffsetFrom` with distance ≠ 0 through `addr_ptr a` is stuck. That is exactly
     MiniRust's `check_ptr`. ZST accesses succeed (`mem_range _ _ _ [] = True`), as in
     MiniRust (`mem/basic.md:198-203`).
-  - `+ₗ` keeps `no_prov`, like MiniRust's `wrapping_offset` (`..self`).
+  - `+ₗ` keeps `no_provenance`, like MiniRust's `wrapping_offset` (`..self`).
   - `ExposeOp` gives `a`.
   - Comparisons compare `a` (§4.2).
-  - A heap invariant "no key in `no_prov`" is **not** needed by any proof in this design.
+  - A heap invariant "no key in `no_provenance`" is **not** needed by any proof in this design.
     It could be added to `heap_freeable_rel` if a rule ever needs it.
 - **Transmutes.** `TransmuteOp (MInt it) MPtr` with `int_size it = PTR_SIZE` now gives
   `VPtr (addr_ptr (int_wrap usize z))` for a non-null address. The step does not change:
   `un_op_eval` is already `decode ∘ encode`.
   - Null is still UB at `MPtr`, because `MPtr` is also the reference/box type
     (non-null, the niche).
-  - Bytes with mixed provenance now decode (to `no_prov`) instead of being UB, as in
+  - Bytes with mixed provenance now decode (to `no_provenance`) instead of being UB, as in
     MiniRust.
 - **`PointerWithoutProvenance(addr)`**: no new syntax. It is the literal
   `MLit (VPtr (addr_ptr a))`, well formed at `MPtr` for `0 < a < 2^(8·PTR_SIZE)`.
 - **Lemmas** (`lang/minirust.v`):
   - `decode_encode_ptr` keeps its statement;
   - `decode_ptr_Some` keeps its statement;
-  - `decode_ptr_canon` gets the hypothesis `l.1 ≠ no_prov`, since bytes with mixed
-    provenance decode to `no_prov` without being its encoding. Update the manifest line.
+  - `decode_ptr_canon` gets the hypothesis `l.1 ≠ no_provenance`, since bytes with mixed
+    provenance decode to `no_provenance` without being its encoding. Update the manifest line.
     The lemma has no users;
-  - `mapM_byte_prov_of_byte_of` and the integer read of pointer bytes
+  - `mapM_byte_provenance_of_byte_of` and the integer read of pointer bytes
     (`decode_int_encode_ptr`, `typing/minirust_ops.v:1016`) are re-proved with
-    `prov_of`;
+    `provenance_of`;
   - monotonicity (`bytes_le`) is unaffected.
 - **`mty_wf`, `val_wf`, `pbytes`, niches: unchanged.** `addr_ptr a` is just a valid
-  `loc`.
+  `thin_ptr`.
 - **Typing**:
   - `ptr_ty` can now hold `addr_ptr a`, through its existing `syn_val`;
   - new `type_transmute_int_ptr_instr`: `p ◁ᵥ int_ty it` with `int_size it = PTR_SIZE`,
     to `ptr_ty`, with specification `int_wrap usize z ≠ 0 ∧ post -[addr_ptr (int_wrap usize z)]`;
-  - new `type_ptr_without_prov_instr` for the literal.
+  - new `type_ptr_without_provenance_instr` for the literal.
   - A `points_to_ty` at `addr_ptr a` can never be created, since there are no bytes. So
     the `PPtr` rules (`typing/pptr.v`) are unchanged and remain sound.
-  - The ZST rules that only need `l ↦b []` (`vbytes_frz_zst_loc`, `typing/pptr.v:53`)
-    work for `addr_ptr a` as for any `loc`, which matches MiniRust's ZST references
+  - The ZST rules that only need `l ↦b []` (`vbytes_frz_zst_thin_ptr`, `typing/pptr.v:53`)
+    work for `addr_ptr a` as for any `thin_ptr`, which matches MiniRust's ZST references
     without provenance. This enables `NonNull::dangling()` and an empty `Vec`.
 
 ### 4.4 Null raw pointers (optional, D2)
@@ -492,7 +492,7 @@ D2b adds `MRawPtr` (MiniRust's `PtrType::Raw`):
 - its decoding accepts the address 0;
 - `val_wf` requires only the `usize` range;
 - `mty_vread`/`PBRawPtr` give `VRInt 0 modulus`, so raw pointers have no niche;
-- `syn_mty locₛ` and `rptrₛ` change to `MRawPtr` (and `fat_mty` gets a raw variant);
+- `syn_mty thin_ptrₛ` and `rptrₛ` change to `MRawPtr` (and `fat_mty` gets a raw variant);
 - `ptr_ty`'s `syn_val` keeps or drops `ptr_valid`.
 
 D2b touches every match on `mty` (`mty_size`, `mty_align`, `mty_wf(b)`, `mty_beq`,
@@ -509,7 +509,7 @@ that the `PPtr` rules take from `ptr_ty_val_inv`. Estimate: 400–700 lines.
   `None`" would make every deref of the result UB in some execution, so it would be
   useless.
 - Sound encoding: an **annotation**. `WithExposedOp (b : block) e` steps to
-  `VPtr (b, z)` if `b ∈ exposed ∨ b = no_prov`, and is stuck otherwise. Since MiniRust
+  `VPtr (b, z)` if `b ∈ exposed ∨ b = no_provenance`, and is stuck otherwise. Since MiniRust
   picks the provenance angelically, any annotation that makes the annotated program safe
   is a valid choice, so the verification is sound.
 - Typing: a persistent ghost token `exposed b` (an auth `gset`) from `type_expose_instr`,
@@ -531,7 +531,7 @@ that the `PPtr` rules take from `ptr_ty_val_inv`. Estimate: 400–700 lines.
   - `wp_alloc_bytes` (progress);
   - `heap_alloc_bytes` (`lang/heap.v:1003`, the new `addr_disjoint` conjunct);
   - the lemmas about `heap_freeable_rel` (`lang/heap.v:245-300, 446`);
-  - `wp_eq_loc`, `wp_ptr_*`, `pure_eq/ne_*`;
+  - `wp_eq_thin_ptr`, `wp_ptr_*`, `pure_eq/ne_*`;
   - `bin_op_eval_state`;
   - the `inv_bin_op_eval` call sites (fewer constructors);
   - the decode/encode pointer lemmas in `lang/minirust.v`.
@@ -552,7 +552,7 @@ that the `PPtr` rules take from `ptr_ty_val_inv`. Estimate: 400–700 lines.
     - drop `val_eq` and `val_neq` (lines 193–194; otherwise `gen_interface.py` exits 1);
     - update the comments of `val_cmp` (178), `decode_ptr_canon` (254) and the pointer
       rules (317–319);
-    - add `addr_free`/`alloc_ok`, `no_prov`/`addr_ptr` and the new rules.
+    - add `addr_free`/`alloc_ok`, `no_provenance`/`addr_ptr` and the new rules.
   - Then regenerate `design_docs/interface.md`.
 
 ## 6. Related gap found: provenance fragments have no position
@@ -582,15 +582,15 @@ MiniRust's provenance fragment records the byte position, and decoding needs
 
 | # | Decision | Options | Recommendation |
 |---|---|---|---|
-| D1 | Representation of a pointer without provenance | **(a)** reserved block `no_prov`: no change to `loc`, `Value`, heap or typing; about 150–250 lines; but "no provenance" is a pseudo-block (a `loc` whose block is never allocated). (b) `VPtr (p : option block) (a : Z)` with a separate heap key type: the honest type, but churn over about 860 `loc` uses, 620 `+ₗ` and 200 `VPtr`; thousands of lines. (c) a new `Value` constructor `VAddr a`: every `match` on `Value`/`FValue` gets a case; `+ₗ`, comparisons, expose and ZST accesses need new cases (ZST loads through `VAddr` would stay UB, conservative); 500–900 lines. | **(a)** |
+| D1 | Representation of a pointer without provenance | **(a)** reserved block `no_provenance`: no change to `thin_ptr`, `Value`, heap or typing; about 150–250 lines; but "no provenance" is a pseudo-block (a `thin_ptr` whose block is never allocated). (b) `VPtr (p : option block) (a : Z)` with a separate heap key type: the honest type, but churn over about 860 `thin_ptr` uses, 620 `+ₗ` and 200 `VPtr`; thousands of lines. (c) a new `Value` constructor `VAddr a`: every `match` on `Value`/`FValue` gets a case; `+ₗ`, comparisons, expose and ZST accesses need new cases (ZST loads through `VAddr` would stay UB, conservative); 500–900 lines. | **(a)** |
 | D2 | Null raw pointers | **(a)** keep `MPtr` non-null for raw pointers too (`0 as *const T` stays UB). (b) new `MRawPtr` (`PtrType::Raw`), nullable, no niche; 400–700 lines. | **(a)** now; (b) as a later stage if `ptr::null()` is needed |
 | D3 | Pointer comparison | **(a)** disjoint allocator + address-only, deterministic comparison (MiniRust exactly). (b) address-only without disjointness: smaller, but loses "distinct live pointers are `!=`" and adds behaviours MiniRust lacks. (c) keep the current nondeterminism. | **(a)** |
-| D4 | Where the disjointness invariant lives | **(a)** a conjunct of `heap_freeable_rel` (no destruct-pattern churn, preserved by its existing lemmas). (b) a new conjunct of `heap_ctx` (touches all 17 + 23 destructs). (c) only the `AllocS` premise, not in the logic (cannot prove `&a != &b`; `wp_eq_loc` has to be weakened). | **(a)** |
+| D4 | Where the disjointness invariant lives | **(a)** a conjunct of `heap_freeable_rel` (no destruct-pattern churn, preserved by its existing lemmas). (b) a new conjunct of `heap_ctx` (touches all 17 + 23 destructs). (c) only the `AllocS` premise, not in the logic (cannot prove `&a != &b`; `wp_eq_thin_ptr` has to be weakened). | **(a)** |
 | D5 | Out of memory | **(a)** `AllocOomS` iff no free aligned range (precise; needs a constructive "bounded `∃` is decidable" lemma, about 30 lines). (b) `AllocOomS` always allowed (simplest; any allocation may loop, which keeps safety and loses nothing the adequacy theorem states, but is further from MiniRust's "no behaviour"). | **(a)** |
 | D6 | `EqOp`/`NeOp` | **(a)** merge into `val_cmp`/`ord_op` (`OrdEq`, `OrdNe`), delete `val_eq`/`val_neq` (MiniRust's `eval_rel_op`). (b) keep the separate constructors, with address equality. | **(a)** |
 | D7 | Wide-pointer comparison | **(a)** untyped `val_cmp` case on `VTuple [VPtr l; m]` (ill-formed comparisons of look-alike structs get a result, harmless). (b) a typed comparison operator carrying the pointer kind. | **(a)** |
 | D8 | Existing raw-pointer comparison rules | **(a)** strengthen them in place to exact results (no example uses them; the old statements follow). (b) keep them and add `_exact` variants. | **(a)** |
-| D9 | `PointerWithExposedProvenance` | **(a)** defer (stays blocked). (b) `exposed` set in the state, plus an annotation-chosen provenance (sound encoding of the angelic choice); 300–450 lines. (c) always `no_prov` (sound, but every deref is UB). | **(a)** |
+| D9 | `PointerWithExposedProvenance` | **(a)** defer (stays blocked). (b) `exposed` set in the state, plus an annotation-chosen provenance (sound encoding of the angelic choice); 300–450 lines. (c) always `no_provenance` (sound, but every deref is UB). | **(a)** |
 | D10 | Provenance fragment positions (§6) | **(a)** a separate item after stage 2. (b) fold into stage 2. (c) accept and document as a deviation. | **(a)** (it is a fidelity gap in the unsound direction, so do it) |
 | D11 | `OffsetFrom inbounds` premise `l1.1 = l2.1 ∨ d = 0` | (a) drop it in stage 1 (MiniRust exactly; implied by disjointness). (b) keep it (more UB, conservative, no work). | **(a)** if cheap, else (b) |
 
@@ -608,18 +608,18 @@ docs updated, and a commit pushed to `share`.
    - `lang/heap.v`: `addr_disjoint` in `heap_freeable_rel`, the preservation lemmas,
      `heap_ctx_addr_ne`.
    - `lang/lifting.v`: progress of `wp_alloc_bytes`, the pure comparison instances,
-     `wp_eq_loc`.
+     `wp_eq_thin_ptr`.
    - `typing/minirust_ops.v`: exact rules, the wide rules, optionally
      `type_ptr_eq_own_instr`.
    - `lang/minirust_tests.v` tests.
    - Estimate: 350–450 changed lines. Risk: `inv_head_step` / `inv_bin_op_eval` proofs
      in `lifting.v`.
 2. **Stage 2: pointers without provenance** (D1a, D2a).
-   - `lang/minirust.v`: `no_prov`, `prov_of`, `addr_ptr`, `encode_ptr`, `decode_ptr`, and
+   - `lang/minirust.v`: `no_provenance`, `provenance_of`, `addr_ptr`, `encode_ptr`, `decode_ptr`, and
      the pointer lemmas.
    - `lang/lang.v`: `AllocS`, `fresh_block`.
    - `typing/minirust_ops.v`: `type_transmute_int_ptr_instr`,
-     `type_ptr_without_prov_instr`, and an example in `typing/examples/minirust_ops.v`
+     `type_ptr_without_provenance_instr`, and an example in `typing/examples/minirust_ops.v`
      (`int → ptr → expose` round trip; a ZST access through `addr_ptr`).
    - `minirust-ops.md`: the rows become "implemented".
    - Estimate: 150–250 lines. Stage 2 is independent of stage 1 and can go first if

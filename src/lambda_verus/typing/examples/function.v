@@ -28,11 +28,11 @@ Section bfn_examples.
   *)
   Definition get_snd_f : val :=
     fn: ["x"] :=
-      let: "v" := !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{at_locₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 1])) in
+      let: "v" := !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{at_thin_ptrₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 1])) in
       return: ["v"].
 
   Definition get_snd_f_spec :
-      fn_spec [at_locₛ (at_locₛ Pₛ)] (intₛ i32) () :=
+      fn_spec [at_thin_ptrₛ (at_thin_ptrₛ Pₛ)] (intₛ i32) () :=
     λ _ post _ '-[(_, (_, z))], λ mask π, post (phd (ptl z)) mask π.
 
   Lemma get_snd_f_type :
@@ -41,7 +41,7 @@ Section bfn_examples.
       (get_snd_f, ()).
   Proof.
     unfold get_snd_f. unlock.
-    opose proof (@type_fn _ _ _ [at_locₛ (at_locₛ Pₛ)] (intₛ i32) () false ()
+    opose proof (@type_fn _ _ _ [at_thin_ptrₛ (at_thin_ptrₛ Pₛ)] (intₛ i32) () false ()
       (λ '(α, β), FP ∅ +[&shr{α} (&shr{β} Pt)]%T i32t%T AtomicClosed)
       get_snd_f_spec _ [BNamed "x"] _ _ _) as H.
     unlock in H. apply H. clear H.
@@ -77,17 +77,17 @@ Section bfn_examples.
       Skip;;                                                     (* x as a place *)
       ReBor;;                                                    (* unfold **x *)
       ReBor;;                                                    (* view ***x as a pair *)
-      let: "r" := &ˢ (pe_ptr ((PEVal "x") .*{at_locₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 0])) in (* &( **x).0 *)
+      let: "r" := &ˢ (pe_ptr ((PEVal "x") .*{at_thin_ptrₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 0])) in (* &( **x).0 *)
       ReBor;; ReBor;;                                            (* fold back *)
       Skip;;                                                     (* resolve x *)
       return: ["r"].
 
   Definition first_ref_f_spec :
-      fn_spec [uniq_borₛ (at_locₛ Pₛ)] (at_locₛ (intₛ i32)) () :=
-    λ _ post _ '-[m], λ mask π, ∀ r: ~~ (at_locₛ (intₛ i32)),
-      r.2 = phd (uniq_bor_current (𝔄:=at_locₛ Pₛ) m).2 →
-      uniq_bor_future (𝔄:=at_locₛ Pₛ) m π =
-        vπ (uniq_bor_current (𝔄:=at_locₛ Pₛ) m) π →
+      fn_spec [uniq_borₛ (at_thin_ptrₛ Pₛ)] (at_thin_ptrₛ (intₛ i32)) () :=
+    λ _ post _ '-[m], λ mask π, ∀ r: ~~ (at_thin_ptrₛ (intₛ i32)),
+      r.2 = phd (uniq_bor_current (𝔄:=at_thin_ptrₛ Pₛ) m).2 →
+      uniq_bor_future (𝔄:=at_thin_ptrₛ Pₛ) m π =
+        vπ (uniq_bor_current (𝔄:=at_thin_ptrₛ Pₛ) m) π →
       post r mask π.
 
   Lemma first_ref_f_type :
@@ -96,8 +96,8 @@ Section bfn_examples.
       (first_ref_f, ()).
   Proof.
     unfold first_ref_f. unlock.
-    opose proof (@type_fn _ _ _ [uniq_borₛ (at_locₛ Pₛ)]
-      (at_locₛ (intₛ i32)) () false ()
+    opose proof (@type_fn _ _ _ [uniq_borₛ (at_thin_ptrₛ Pₛ)]
+      (at_thin_ptrₛ (intₛ i32)) () false ()
       (λ '(α, β), FP ∅ +[&uniq{α} (&shr{β} Pt)]%T (&shr{β} i32t)%T AtomicClosed)
       first_ref_f_spec _ [BNamed "x"] _ _ _) as H.
     unlock in H. apply H. clear H.

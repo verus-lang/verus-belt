@@ -133,7 +133,7 @@ Section box_fat_nodes.
   (** [x: Box<[Box<[i32]>]>]. *)
   Local Definition Bt (nb: nat) := own_ty nb (slice_ty i32t).
   Local Definition Bₛ := boxₛ Sₛ.
-  Notation wB := (((loc_dummy, []), []) : ~~ Bₛ).
+  Notation wB := (((thin_ptr_dummy, []), []) : ~~ Bₛ).
   Notation Ko1 nb vi := (PConcatR (SliceLty (Bt nb)) PHole (VariableLength (of_val vi))).
   Notation Ko2 nb vi := (PConcatR (SliceLty (Bt nb))
     (PConcatL PHole (SliceLty (Bt nb)) (ConstLength 1)) (VariableLength (of_val vi))).
@@ -181,7 +181,7 @@ Section box_fat_nodes.
         (subst "return" k (subst "x" vx (subst "i" vi (subst "j" vj get_ij))))
         (λ post '-[((l, _), xss); i; j], λ mask π,
           (Z.to_nat i < length xss ∧ Z.to_nat j < length (xss !!! Z.to_nat i).2 ∧ ∀ fbi fb,
-          post -[((l, fb), <[Z.to_nat i := ((bx_loc (xss !!! Z.to_nat i), fbi),
+          post -[((l, fb), <[Z.to_nat i := ((bx_thin_ptr (xss !!! Z.to_nat i), fbi),
               (xss !!! Z.to_nat i).2)]> xss); (xss !!! Z.to_nat i).2 !!! Z.to_nat j] mask π)%type).
   Proof.
     rewrite /get_ij. pe_simpl_subst.
@@ -257,7 +257,7 @@ Section box_fat_nodes.
   Local Definition Tₛ := tstructₛ S_head ([intₛ usize] ++ [sliceₛ i32ₛ]).
   Local Definition Bs (nb: nat) := own_ty nb S_ty.
   Local Definition BTₛ := boxₛ Tₛ.
-  Notation wT := (((loc_dummy, []), -[0%Z; []]) : ~~ BTₛ).
+  Notation wT := (((thin_ptr_dummy, []), -[0%Z; []]) : ~~ BTₛ).
   Notation Kv1 nb vk := (PConcatR (SliceLty (Bs nb)) PHole (VariableLength (of_val vk))).
   Notation Kv2 nb vk := (PConcatR (SliceLty (Bs nb))
     (PConcatL PHole (SliceLty (Bs nb)) (ConstLength 1)) (VariableLength (of_val vk))).
@@ -311,7 +311,7 @@ Section box_fat_nodes.
         (subst "return" k (subst "v" vv (subst "k" vk (subst "i" vi get_kdata))))
         (λ post '-[((l, _), ss); kk; i], λ mask π,
           (∃ (s: ~~ BTₛ) (y: Z), ss !! Z.to_nat kk = Some s ∧ phd (ptl s.2) !! Z.to_nat i = Some y ∧
-            ∀ fbs fb, post -[((l, fb), <[Z.to_nat kk := ((bx_loc s, fbs), s.2)]> ss); y] mask π)%type).
+            ∀ fbs fb, post -[((l, fb), <[Z.to_nat kk := ((bx_thin_ptr s, fbs), s.2)]> ss); y] mask π)%type).
   Proof.
     rewrite /get_kdata. pe_simpl_subst.
     tyapply typed_body_impl; last first. {

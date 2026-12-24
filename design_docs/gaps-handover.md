@@ -279,7 +279,7 @@ below shared references; (5) examples, manifest, interface.
 **Step (1), `px_len` with the length: done** (whole tree builds, `make -k -j16`; `make clean` + full build and `vos`/`vok` still to run at closing).
 - `px_len (px: plen) (n: nat) : nat` (ltype.v); every use passes the length of the split list:
   `take (px_len px (length xs)) xs`, `px_len px (length xs) ≤ length xs` in `pctx_get`,
-  `pctx_set`, `pctx_in`, `pctx_loc`, `pctx_rfn`, `pctx_hole_offset`, `pctx_bset`, `pctx_bget`,
+  `pctx_set`, `pctx_in`, `pctx_thin_ptr`, `pctx_rfn`, `pctx_hole_offset`, `pctx_bset`, `pctx_bget`,
   `pctx_reset`, `pctx_obgownb`, `lty_rfn`, `lty_vin`, `concat_node`/`concat_bnode`,
   `lty_omem_gen` (`px_len px (pm_slen pm)`); `pe_wp` (place_expr.v) passes the parent's metadata
   (`PESubL`: `px_len px (pm length)`; `PESubR`: `n := pm length`). The static uses (`lty_excl`,
@@ -377,7 +377,7 @@ lpath.v and everything after it do not yet.
   known bytes at an `EndLength` split; `uvcleafs_some` then excludes such union fields).
 - `lty_excl`/`pctx_excl`/`pctx_hoff` with the static length (§G4-3 (d)): only four static
   sites (`px_len px 0`: ltype.v `lty_excl`, lpath.v `pctx_excl` ×2, pctx_xacc.v `pctx_hoff`);
-  `pctx_hole_offset_hoff` and `pctx_loc … = l +ₗ pctx_hoff K` (pctx_xacc.v 832) are proved by
+  `pctx_hole_offset_hoff` and `pctx_thin_ptr … = l +ₗ pctx_hoff K` (pctx_xacc.v 832) are proved by
   conversion today and get the premise that the static lengths are those of the values.
 
 **G4-5 (decision needed): `EndLength` splits at positions without metadata.** A slice place can
@@ -553,7 +553,7 @@ pctx_hoff K`, by conversion), which is false at an `EndLength` split (`pctx_hoff
 `px_len px 0`); every place file after it waits on pctx_xacc.v.
 
 **Next (findings):**
-- pctx_xacc.v: `pctx_hole_offset_hoff`, `pctx_loc_hoff` (l. 831) and the other `pctx_hoff`
+- pctx_xacc.v: `pctx_hole_offset_hoff`, `pctx_thin_ptr_hoff` (l. 831) and the other `pctx_hoff`
   users (40 in pctx_xacc.v, 4 elsewhere) need the premise that `K` has no `EndLength` split
   above its first pointer step (a new boolean fixpoint, e.g. `pctx_nend K`: `px_end px =
   false` at the slice steps, `true` at the pointer steps). Note that `pctx_mok K false` does
@@ -584,7 +584,7 @@ need those); the first failures are **place_pshr.v l. 661** (`wp_pctx_sexpr`, se
   `pctx_in`.)
 - lty_wf.v: `pctx_nend_of_wfg` (`lty_wfg s (pctx_plug K lt) → wp_meta s = false → pctx_nend K`;
   a union field is at `wpos_child`, `wp_meta = false`); `pctx_swf_of_wfg` gives the new conjunct.
-- pctx_xacc.v: `pctx_hole_offset_hoff`, `pctx_loc_hoff` take `pctx_nend K`;
+- pctx_xacc.v: `pctx_hole_offset_hoff`, `pctx_thin_ptr_hoff` take `pctx_nend K`;
   `pctx_obgownb_xexch`, `pctx_obgownb_xret`, `pctx_obgownb_xfree` take `pctx_tpmok K`
   (`hole_xhook_excl` gets it from `PctxSwf K`). place_res_ops.v: `pctx_hfits_ufit` takes
   `pctx_tpmok K`; `view_pctx_acc`'s union case uses the `pctx_nend` of its `PctxSwf`.
@@ -985,7 +985,7 @@ owned slice below a box: `pu_cindex_uslice[_end]` need the whole referent of a u
 consumed only in the region of a union field (§G4-3 (d)); there every position has
 `wp_meta = false`, and `lty_wfg` puts `EndLength` splits only at positions with `wp_meta`
 (G4-5), so no `EndLength` shift occurs where offsets are read; the lemmas that equate the static
-offsets with the dynamic ones (`pctx_hole_offset_hoff`, `pctx_loc_hoff`, pctx_xacc.v) take
+offsets with the dynamic ones (`pctx_hole_offset_hoff`, `pctx_thin_ptr_hoff`, pctx_xacc.v) take
 `pctx_nend K`. The new examples put `EndLength` splits only at the referent of `&`, `&mut` and
 the pointee of a box (`wp_meta = true`), outside union regions. The from-end `&mut` borrow
 (`borrow_uniq_last`) checks `pctx_uniq_bor_ok (PUniq α Kidx … (EndLength 1) …)`, whose

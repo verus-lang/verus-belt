@@ -567,7 +567,7 @@ Qed.
 (** [PtrOffset { inbounds: true }]: the resource [P] shows that the range between [l] and
     [l +ₗ z] is live ([signed_deref]). *)
 Lemma wp_offset_inb E P l z :
-  (∀ σ, heap_ctx σ -∗ P -∗ ⌜signed_deref (loc_alive σ) l z⌝) →
+  (∀ σ, heap_ctx σ -∗ P -∗ ⌜signed_deref (thin_ptr_alive σ) l z⌝) →
   {{{ P }}} BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt z)) @ E
   {{{ RET MLitV (VPtr (l +ₗ z)); P }}}.
 Proof.
@@ -585,8 +585,8 @@ Qed.
 Lemma wp_offset_from_inb E P nonneg l1 l2 :
   int_in_range isize (ptr_distance true l1 l2) →
   (nonneg = true → 0 ≤ ptr_distance true l1 l2) →
-  (∀ σ, heap_ctx σ -∗ P -∗ ⌜signed_deref (loc_alive σ) l1 (- ptr_distance true l1 l2) ∧
-    signed_deref (loc_alive σ) l2 (ptr_distance true l1 l2)⌝) →
+  (∀ σ, heap_ctx σ -∗ P -∗ ⌜signed_deref (thin_ptr_alive σ) l1 (- ptr_distance true l1 l2) ∧
+    signed_deref (thin_ptr_alive σ) l2 (ptr_distance true l1 l2)⌝) →
   {{{ P }}} BinOp (OffsetFromOp true nonneg) (MLit (VPtr l1)) (MLit (VPtr l2)) @ E
   {{{ RET MLitV (VInt (ptr_distance true l1 l2)); P }}}.
 Proof.
@@ -602,7 +602,7 @@ Qed.
 
 (** The equality of two pointers to allocated bytes is that of the locations: the blocks
     are disjoint ([heap_ctx_addr_ne]). *)
-Lemma wp_eq_loc E (l1 : loc) (l2: loc) b1 b2 P Φ :
+Lemma wp_eq_thin_ptr E (l1 : thin_ptr) (l2: thin_ptr) b1 b2 P Φ :
   (P -∗ ▷ l1 ↦b [b1]) →
   (P -∗ ▷ l2 ↦b [b2]) →
   (P -∗ ▷ Φ (MLitV (VBool (bool_decide (l1 = l2))))) →
@@ -752,7 +752,7 @@ Qed.
 (** [GetDiscr] at a location aligned to the enum unfolds into the expression of the
     discriminator ([discr_expr]); its WP rules are in [lang/proofmode.v]. *)
 Global Instance pure_get_discr vars d sz al l :
-  PureExec (loc_aligned l al) 1 (GetDiscr (MEnum vars d sz al) (MLit (VPtr l))) (discr_expr d l).
+  PureExec (thin_ptr_aligned l al) 1 (GetDiscr (MEnum vars d sz al) (MLit (VPtr l))) (discr_expr d l).
 Proof. solve_pure_exec'. Qed.
 
 Global Instance pure_variant_tag t v :
@@ -770,7 +770,7 @@ Proof. solve_pure_exec'. Qed.
 Lemma wp_alloc_bytes E (n a : Z) :
   0 < n → int_in_range isize n → is_pow2 (Z.to_nat a) → 0 < a →
   {{{ True }}} Alloc (MLit $ VInt n) (MLit $ VInt a) @ E
-  {{{ l (sz: nat), RET MLitV (VPtr l); ⌜n = sz⌝ ∗ ⌜loc_aligned l (Z.to_nat a)⌝ ∗
+  {{{ l (sz: nat), RET MLitV (VPtr l); ⌜n = sz⌝ ∗ ⌜thin_ptr_aligned l (Z.to_nat a)⌝ ∗
       ⌜ptr_valid_range l sz⌝ ∗ †l…sz ∗ alloc_align l (Z.to_nat a) ∗ l ↦b replicate sz Uninit }}}.
 Proof.
   iIntros (???? Φ) "_ HΦ". iLöb as "IH". iApply wp_lift_base_step; [done|].
@@ -870,7 +870,7 @@ Qed.
 
 (** The equality of two function pointers is that of the allocations: different functions
     have different addresses ([heap_fn_addr_ne]). *)
-Lemma wp_fn_eq_loc E l1 l2 f1 f2 Φ :
+Lemma wp_fn_eq_thin_ptr E l1 l2 f1 f2 Φ :
   l1 ↦ᶠ f1 -∗ l2 ↦ᶠ f2 -∗ ▷ Φ (MLitV (VBool (bool_decide (l1 = l2)))) -∗
   WP BinOp EqOp (MLit (VPtr l1)) (MLit (VPtr l2)) @ E {{ Φ }}.
 Proof.
@@ -921,7 +921,7 @@ Qed.
     holds a set [X] of such blocks (each with a persistent points-to of the function heap) and
     [R X]; at the step of the allocation the new block is not in [X], and the persistent
     update adds it to the registry, giving [Q l]. *)
-Lemma wp_vt_alloc_inv E N (R : gset minirust.block → iProp Σ) (Q : loc → iProp Σ) sz al ms :
+Lemma wp_vt_alloc_inv E N (R : gset minirust.block → iProp Σ) (Q : thin_ptr → iProp Σ) sz al ms :
   ↑N ⊆ E → is_pow2 al → Nat.divide al sz →
   {{{ inv N (∃ X, R X ∗ [∗ set] b ∈ X, ∃ e : Z * fn_entry, b ↪[heap_fns_name]□ e) ∗
       □ (∀ X l, R X -∗ ⌜l.1 ∉ X⌝ -∗ l ↦ᵛᵗ VTable sz al ms ==∗ R ({[l.1]} ∪ X) ∗ Q l) }}}
@@ -1014,7 +1014,7 @@ Proof.
 Qed.
 
 Lemma wp_load_sc_chk E l m bs v P Q :
-  loc_aligned l (mty_align m) → decode_value m bs = Some v →
+  thin_ptr_aligned l (mty_align m) → decode_value m bs = Some v →
   {{{ ▷ l ↦b bs ∗ P ∗ check_upd E m v P Q }}} Load ScOrd m (MLit $ VPtr l) @ E
   {{{ RET MLitV v; l ↦b bs ∗ Q }}}.
 Proof.
@@ -1034,7 +1034,7 @@ Proof.
 Qed.
 
 Lemma wp_load_sc E l m bs v :
-  loc_aligned l (mty_align m) → decode_value m bs = Some v → (∀ σ, check_value σ m v) →
+  thin_ptr_aligned l (mty_align m) → decode_value m bs = Some v → (∀ σ, check_value σ m v) →
   {{{ ▷ l ↦b bs }}} Load ScOrd m (MLit $ VPtr l) @ E
   {{{ RET MLitV v; l ↦b bs }}}.
 Proof.
@@ -1045,7 +1045,7 @@ Proof.
 Qed.
 
 Lemma wp_load_na_chk E l m bs v P Q :
-  loc_aligned l (mty_align m) → decode_value m bs = Some v →
+  thin_ptr_aligned l (mty_align m) → decode_value m bs = Some v →
   {{{ ▷ l ↦b bs ∗ P ∗ check_upd E m v P Q }}} Load Na1Ord m (MLit $ VPtr l) @ E
   {{{ RET MLitV v; l ↦b bs ∗ Q }}}.
 Proof.
@@ -1081,7 +1081,7 @@ Proof.
 Qed.
 
 Lemma wp_load_na E l m bs v :
-  loc_aligned l (mty_align m) → decode_value m bs = Some v → (∀ σ, check_value σ m v) →
+  thin_ptr_aligned l (mty_align m) → decode_value m bs = Some v → (∀ σ, check_value σ m v) →
   {{{ ▷ l ↦b bs }}} Load Na1Ord m (MLit $ VPtr l) @ E
   {{{ RET MLitV v; l ↦b bs }}}.
 Proof.
@@ -1093,7 +1093,7 @@ Qed.
 
 (** ** Typed stores *)
 Lemma wp_store_sc E l m bs e v :
-  ↑naN ⊆ E → loc_aligned l (mty_align m) → IntoVal e (MLitV v) → val_wf m v →
+  ↑naN ⊆ E → thin_ptr_aligned l (mty_align m) → IntoVal e (MLitV v) → val_wf m v →
   length bs = mty_size m →
   {{{ ▷ l ↦b bs }}} Store ScOrd m (MLit $ VPtr l) e @ E
   {{{ RET MLitV unitV; l ↦b encode_value m v }}}.
@@ -1115,7 +1115,7 @@ Proof.
 Qed.
 
 Lemma wp_store_na E l m bs e v :
-  ↑naN ⊆ E → loc_aligned l (mty_align m) → IntoVal e (MLitV v) → val_wf m v →
+  ↑naN ⊆ E → thin_ptr_aligned l (mty_align m) → IntoVal e (MLitV v) → val_wf m v →
   length bs = mty_size m →
   {{{ ▷ l ↦b bs }}} Store Na1Ord m (MLit $ VPtr l) e @ E
   {{{ RET MLitV unitV; l ↦b encode_value m v }}}.
@@ -1154,7 +1154,7 @@ Qed.
 (** ** Byte-level copy *)
 (** An untyped copy: the copied bytes are not checked. *)
 Lemma wp_memcopy E l1 l2 bs1 bs2 (m : mty) :
-  ↑naN ⊆ E → loc_aligned l1 (mty_align m) → loc_aligned l2 (mty_align m) →
+  ↑naN ⊆ E → thin_ptr_aligned l1 (mty_align m) → thin_ptr_aligned l2 (mty_align m) →
   length bs1 = mty_size m → length bs2 = mty_size m →
   {{{ ▷ l1 ↦b bs1 ∗ ▷ l2 ↦b bs2 }}}
     MemCopy Na1Ord m (MLit $ VPtr l1) (MLit $ VPtr l2) @ E
@@ -1209,7 +1209,7 @@ non-atomic load (or copy) deposits [G] in the bank of guarded reads of the byte 
 for the duration of the read ([bytes_ctx_read_begin_guarded]); this costs [£d] to look
 at the bytes and [£d] that stay with [G] in the bank. *)
 Lemma wp_load_sc_guarded E l m bs v G d :
-  ↑naN ⊆ E → loc_aligned l (mty_align m) → decode_value m bs = Some v →
+  ↑naN ⊆ E → thin_ptr_aligned l (mty_align m) → decode_value m bs = Some v →
   (∀ σ, check_value σ m v) →
   {{{ (G &&{↑naN; d}&&> l ↦b bs) ∗ G ∗ £d }}} Load ScOrd m (MLit $ VPtr l) @ E
   {{{ RET MLitV v; G }}}.
@@ -1239,7 +1239,7 @@ Qed.
     second), and [P] holds bytes [bs] with [Ψ bs]; the check of the loaded value is given by
     the closure [check_upd] (run in the heap of the second step). *)
 Lemma wp_load_na_guarded_ex_chk E l m G P (Ψ : list abyte → Prop) d (Q : Value → iProp Σ) :
-  ↑naN ⊆ E → (∀ bs, Ψ bs → loc_aligned l (mty_align m)) →
+  ↑naN ⊆ E → (∀ bs, Ψ bs → thin_ptr_aligned l (mty_align m)) →
   (∀ bs, Ψ bs → is_Some (decode_value m bs)) →
   {{{ (G &&{↑naN; d}&&> P) ∗ □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ l ↦b bs ∗ (l ↦b bs -∗ P)) ∗
       G ∗ £(2*d) ∗
@@ -1282,7 +1282,7 @@ Proof.
   iApply "HΦ". iFrame "G Q". iPureIntro. eauto.
 Qed.
 Lemma wp_load_na_guarded_ex E l m G P (Ψ : list abyte → Prop) d :
-  ↑naN ⊆ E → (∀ bs, Ψ bs → loc_aligned l (mty_align m)) →
+  ↑naN ⊆ E → (∀ bs, Ψ bs → thin_ptr_aligned l (mty_align m)) →
   (∀ bs, Ψ bs → is_Some (decode_value m bs)) →
   (∀ bs v σ, Ψ bs → decode_value m bs = Some v → check_value σ m v) →
   {{{ (G &&{↑naN; d}&&> P) ∗ □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ l ↦b bs ∗ (l ↦b bs -∗ P)) ∗
@@ -1299,7 +1299,7 @@ Proof.
 Qed.
 (** The same, when the bytes all decode to [v]. *)
 Lemma wp_load_na_guarded_gen_chk E l m v G P (Ψ : list abyte → Prop) d Q :
-  ↑naN ⊆ E → (∀ bs, Ψ bs → loc_aligned l (mty_align m)) →
+  ↑naN ⊆ E → (∀ bs, Ψ bs → thin_ptr_aligned l (mty_align m)) →
   (∀ bs, Ψ bs → decode_value m bs = Some v) →
   {{{ (G &&{↑naN; d}&&> P) ∗ □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ l ↦b bs ∗ (l ↦b bs -∗ P)) ∗
       G ∗ £(2*d) ∗ check_upd E m v True Q }}}
@@ -1315,7 +1315,7 @@ Proof.
   by iApply "HΦ".
 Qed.
 Lemma wp_load_na_guarded_gen E l m v G P (Ψ : list abyte → Prop) d :
-  ↑naN ⊆ E → (∀ bs, Ψ bs → loc_aligned l (mty_align m)) →
+  ↑naN ⊆ E → (∀ bs, Ψ bs → thin_ptr_aligned l (mty_align m)) →
   (∀ bs, Ψ bs → decode_value m bs = Some v) → (∀ σ, check_value σ m v) →
   {{{ (G &&{↑naN; d}&&> P) ∗ □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ l ↦b bs ∗ (l ↦b bs -∗ P)) ∗
       G ∗ £(2*d) }}}
@@ -1330,7 +1330,7 @@ Proof.
 Qed.
 
 Lemma wp_load_na_guarded_chk E l m bs v G d Q :
-  ↑naN ⊆ E → loc_aligned l (mty_align m) → decode_value m bs = Some v →
+  ↑naN ⊆ E → thin_ptr_aligned l (mty_align m) → decode_value m bs = Some v →
   {{{ (G &&{↑naN; d}&&> l ↦b bs) ∗ G ∗ £(2*d) ∗ check_upd E m v True Q }}}
     Load Na1Ord m (MLit $ VPtr l) @ E
   {{{ RET MLitV v; G ∗ Q }}}.
@@ -1342,7 +1342,7 @@ Proof.
 Qed.
 
 Lemma wp_load_na_guarded E l m bs v G d :
-  ↑naN ⊆ E → loc_aligned l (mty_align m) → decode_value m bs = Some v →
+  ↑naN ⊆ E → thin_ptr_aligned l (mty_align m) → decode_value m bs = Some v →
   (∀ σ, check_value σ m v) →
   {{{ (G &&{↑naN; d}&&> l ↦b bs) ∗ G ∗ £(2*d) }}} Load Na1Ord m (MLit $ VPtr l) @ E
   {{{ RET MLitV v; G }}}.
@@ -1357,23 +1357,23 @@ Qed.
     of [l] and the non-empty bytes at [l +ₗ off] show that the range is live. *)
 Lemma heap_ctx_offset_inb σ l (off : Z) bs :
   0 ≤ off → bs ≠ [] →
-  heap_ctx σ -∗ loc_in_alloc l -∗ (l +ₗ off) ↦b bs -∗ ⌜signed_deref (loc_alive σ) l off⌝.
+  heap_ctx σ -∗ thin_ptr_in_alloc l -∗ (l +ₗ off) ↦b bs -∗ ⌜signed_deref (thin_ptr_alive σ) l off⌝.
 Proof.
   iIntros (? Hne) "Hσ #Hw Hbs". destruct bs as [|b bs]; [done|].
   rewrite heap_mapsto_bytes_cons. iDestruct "Hbs" as "[Hb _]".
   iDestruct (heap_ctx_offset_alive with "Hσ Hw Hb") as %Hal; [done|].
-  iPureIntro. intros i Hi. rewrite /loc_alive.
+  iPureIntro. intros i Hi. rewrite /thin_ptr_alive.
   rewrite (_ : (l.1, l.2 + Z.min off 0 + i) = l +ₗ i); [apply Hal; lia|].
-  rewrite /shift_loc /=. f_equal. lia.
+  rewrite /shift_thin_ptr /=. f_equal. lia.
 Qed.
 
 Lemma wp_offset_inb_bytes E l (off : Z) bs :
   0 ≤ off → bs ≠ [] →
-  {{{ loc_in_alloc l ∗ (l +ₗ off) ↦b bs }}} BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt off)) @ E
+  {{{ thin_ptr_in_alloc l ∗ (l +ₗ off) ↦b bs }}} BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt off)) @ E
   {{{ RET MLitV (VPtr (l +ₗ off)); (l +ₗ off) ↦b bs }}}.
 Proof.
   iIntros (?? Φ) "H HΦ".
-  iApply (wp_offset_inb _ (loc_in_alloc l ∗ (l +ₗ off) ↦b bs)%I with "H").
+  iApply (wp_offset_inb _ (thin_ptr_in_alloc l ∗ (l +ₗ off) ↦b bs)%I with "H").
   { iIntros (σ) "Hσ [Hw Hbs]". by iApply (heap_ctx_offset_inb with "Hσ Hw Hbs"). }
   iIntros "!> [_ Hbs]". by iApply "HΦ".
 Qed.
@@ -1383,7 +1383,7 @@ Qed.
 Lemma wp_offset_inb_guarded E l (off : Z) G P (Ψ : list abyte → Prop) d :
   ↑naN ⊆ E → 0 ≤ off → (∀ bs, Ψ bs → bs ≠ []) →
   {{{ (G &&{↑naN; d}&&> P) ∗
-      □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ loc_in_alloc l ∗ (l +ₗ off) ↦b bs ∗ ((l +ₗ off) ↦b bs -∗ P)) ∗
+      □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ thin_ptr_in_alloc l ∗ (l +ₗ off) ↦b bs ∗ ((l +ₗ off) ↦b bs -∗ P)) ∗
       G ∗ £d }}}
     BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt off)) @ E
   {{{ RET MLitV (VPtr (l +ₗ off)); G }}}.
@@ -1406,7 +1406,7 @@ Qed.
 (** A guarded copy: the guard [G] of [P] is opened in the first step (and closed at the
     second), and [P] holds bytes [bs] with [Ψ bs]. *)
 Lemma wp_memcopy_guarded_gen E l1 l2 bs1 (m : mty) G P (Ψ : list abyte → Prop) d :
-  ↑naN ⊆ E → loc_aligned l1 (mty_align m) → (∀ bs, Ψ bs → loc_aligned l2 (mty_align m)) →
+  ↑naN ⊆ E → thin_ptr_aligned l1 (mty_align m) → (∀ bs, Ψ bs → thin_ptr_aligned l2 (mty_align m)) →
   length bs1 = mty_size m → (∀ bs, Ψ bs → length bs = mty_size m) →
   {{{ ▷ l1 ↦b bs1 ∗ (G &&{↑naN; d}&&> P) ∗
       □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ l2 ↦b bs ∗ (l2 ↦b bs -∗ P)) ∗ G ∗ £(2*d) }}}
@@ -1459,7 +1459,7 @@ Proof.
 Qed.
 
 Lemma wp_memcopy_guarded E l1 l2 bs1 bs2 (m : mty) G d :
-  ↑naN ⊆ E → loc_aligned l1 (mty_align m) → loc_aligned l2 (mty_align m) →
+  ↑naN ⊆ E → thin_ptr_aligned l1 (mty_align m) → thin_ptr_aligned l2 (mty_align m) →
   length bs1 = mty_size m → length bs2 = mty_size m →
   {{{ ▷ l1 ↦b bs1 ∗ (G &&{↑naN; d}&&> l2 ↦b bs2) ∗ G ∗ £(2*d) }}}
     MemCopy Na1Ord m (MLit $ VPtr l1) (MLit $ VPtr l2) @ E
@@ -1478,7 +1478,7 @@ Qed.
 equality of [Value]s (so padding is not compared), and if they are equal writes the
 encoding of [e2]. It is atomic. *)
 Lemma wp_mcas_chk E l m bs v e1 v1 e2 v2 P Q :
-  ↑naN ⊆ E → loc_aligned l (mty_align m) → IntoVal e1 (MLitV v1) → IntoVal e2 (MLitV v2) →
+  ↑naN ⊆ E → thin_ptr_aligned l (mty_align m) → IntoVal e1 (MLitV v1) → IntoVal e2 (MLitV v2) →
   val_wf m v2 →
   decode_value m bs = Some v →
   {{{ ▷ l ↦b bs ∗ P ∗ check_upd E m v P Q }}} MCAS m (MLit $ VPtr l) e1 e2 @ E
@@ -1525,7 +1525,7 @@ Proof.
 Qed.
 
 Lemma wp_mcas E l m bs v e1 v1 e2 v2 :
-  ↑naN ⊆ E → loc_aligned l (mty_align m) → IntoVal e1 (MLitV v1) → IntoVal e2 (MLitV v2) →
+  ↑naN ⊆ E → thin_ptr_aligned l (mty_align m) → IntoVal e1 (MLitV v1) → IntoVal e2 (MLitV v2) →
   val_wf m v2 →
   decode_value m bs = Some v → (∀ σ, check_value σ m v) →
   {{{ ▷ l ↦b bs }}} MCAS m (MLit $ VPtr l) e1 e2 @ E
