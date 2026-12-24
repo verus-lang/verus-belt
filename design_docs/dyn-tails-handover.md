@@ -19,7 +19,7 @@ trait objects). Removing the stage-2 "no dyn tails" restriction of `lm_wf` is a 
 | 0 re-check of the plan against `main` b61c1700 | done (this file); decisions T1–T5 taken (user, 2026-12-24) |
 | 1 language (`PETail`) | done: `PETail hend ls p`, `tail_off` (the `align_up` by `IntOp` on `usize`), `pe_tok`, the `pe_wp` case, closedness, substitution, `wp_tail_off`, `wp_pe_place` (`typing/place_expr.v`); `vos` + `vok` green |
 | 2 bytes layer, struct types, undo the restriction | 2a done: the metadata argument on `tstruct_goffs`, `struct_goffs`, `struct_goff` (last argument), `tail_align`, its laws; every use site passes `PMThin` (the restriction keeps every offset at its static value), `vos` + `vok` green. 2b (undo the restriction) moved to the end of stage 3, see "Stage 2: what it contains" |
-| 3 place layer | not started |
+| 3 place layer | 3a trial (2026-12-24, not committed): stopped on decision T6 (the order of 3a and 3b), see "Stage 3a: trial and decision T6" |
 | 4 rules and examples | not started |
 
 ## MiniRust semantics
@@ -279,8 +279,81 @@ is removed (2b: `lm_wf`, `lm_wfb`, `lm_wfb_nc` to `lm_sized tm = false`, `gtail_
 delete `tstruct_valid_nodyn` and generalize `syn_meta_hasdyn`, `tstruct_vt_invalid`). This is
 a change of order only; the printed changes are the approved ones.
 
+## Stage 3a: trial and decision T6
+
+A trial of stage 3a (2026-12-24) replaced `PMThin` at the definition sites and repaired the
+proofs up to `lpath.v`, `ltype.v`, `pbrel_nodes.v`, `bown_obs.v`, `place_own.v` (all `vok`
+green in the trial); it stopped in `pctx_tree.v`, `pctx_acc.v`, `bmask_plug.v`. The diff is
+saved outside the repository as `~/vb-scratch/dyn-tails-3a-wip.patch` (applies to 4eb6ad29);
+the branch is unchanged.
+
+What the trial did (reusable as is):
+- `prfn_bmask` (`lstate.v`, `prfn_pmeta` moved above it) and `struct_node`, `struct_bnodeb`,
+  `view_struct` (`ltype.v`) at `prfn_pmeta r`; `pctx_thin_ptr`, `pctx_hole_offset`
+  (`lpath.v`), `pctx_ptrs`, `pctx_bptrs` (`pctx_acc.v`), `pctx_sguards` (`place_pshr.v`) at
+  `syn_pmeta x`; `pctx_obgownb` at `pctx_rpmeta (GPField L u lb K la) x pm` (the metadata of
+  its own `struct_vpad_atb`, so that it is the node of the plugged refinement,
+  `pctx_rfn_rpmeta`); `pctx_hfits` (`bmask_plug.v`) at `syn_pmeta x`.
+- Value lemmas at the value metadata, with `tail_align_vmty` / `tail_align_lm` instead of
+  `tail_align_hasdyn` (lasting proofs): `pbrel_tstruct_fill` (`sem_pmeta v`),
+  `pbrel_gstruct_fill_sized` (`sem_pmeta v`), `pbrel_tstruct_fill_den` (a metadata `pm` with
+  `sem_pmeta (prfn_den (inr rs) π) = pm`), `tstruct_fields_vbound`, `tstruct_tail_vbound`,
+  `tstruct_head_vbound`, `struct_field_vbound` (`lpath.v`), `tstruct_fields_disj`,
+  `gstruct_hole_disj` (`bmask_plug.v`); `thin_ptr_aligned_tstruct_tail`,
+  `thin_ptr_aligned_gfield` (`pctx_acc.v`) for every metadata; `tstruct_tail_goffs`
+  (`place_res_view.v`) for every metadata; new `struct_goffs_slice`, `struct_goff_slice`
+  (`bytes_layout.v`: a slice tail is at the same offset at every metadata).
+- The lasting metadata facts, as premises of internal lemmas: `ltype_obown_gplug_close`
+  gets `prfn_pmeta r = syn_pmeta (pctx_get K x)` (the open lemma already has it); in the field
+  case `pctx_rpmeta_get (GPField …)` turns the offsets of the node into those of the value
+  (`cbn [pctx_obgownb]` first, so that the rewrite reaches the frame). The same premise is
+  needed by `pctx_obgown_self` (for `pm`) and `prfn_bmask_plug` (its callers have it as
+  `Hpm`); `pctx_rfn_pmeta_get` must move from `pctx_acc.v` to `lpath.v` (after
+  `pctx_rpmeta_get`) for `bmask_plug.v`. `pctx_hole_offset_set` and `pctx_bset_set`
+  (`place_own.v`) get `syn_pmeta y = syn_pmeta (pctx_get K x)` (setting the hole keeps the
+  metadata; `pctx_set_pmeta`); their callers write sized holes (`syn_pmeta_sized`).
+- Proof hygiene: local `have Ho/Hd` about `struct_goffs … PMThin` become `∀ pm, …` (or are
+  specialized to the metadata of the goal when `u` is destructed later); `change (struct_goffs
+  L true ?A PMThin) with …` becomes `?pm`; `generalize (struct_goffs … PMThin)` becomes a
+  `match goal` on the offsets of the goal. `simpl` unfolds `syn_pmeta x` of a struct value into
+  `if u then default PMThin (last …) else PMThin`, after which lemmas stated at `syn_pmeta x`
+  no longer match by `apply` / `rewrite`: use `cbn [...]` on the definitions instead of
+  `simpl` in the struct cases.
+
+**T6 (decision needed): the order of 3a and 3b.** The trial shows that three families of
+offsets must agree in the place proofs: the offsets of the nodes (the refinement metadata,
+`prfn_pmeta`), the locations (the value metadata, `pctx_thin_ptr`, `pctx_ptrs`,
+`pctx_bptrs`, `pctx_hole_offset`), and the programs (`pctx_place` / `pctx_ctx`, whose
+`PEField` offsets are static, and `drop_boxes`, whose field offsets are static). Nodes and
+locations agree by the lasting premise above. Locations and programs agree only after 3b
+(`PETail` in `pctx_place`, `em` in `drop_boxes`). With 3a alone (restriction still in place),
+`pctx_bptrs_pe_wp` (`pctx_acc.v`: the program of `pctx_place K r` evaluates to
+`pctx_thin_ptr K n x l`) and `wp_drop_boxes` / `wp_fields_drop` (`place_resolve.v`:
+`lty_omem` at the metadata of its position against the static offsets of `fields_drop`) need
+`struct_goff … PMThin = struct_goff … (syn_pmeta x)` at every struct on a tail path, which
+holds only through the restriction and the validity of the referent (`tstruct_valid_nodyn`),
+which these lemmas do not have at the root of a context.
+- (a) Keep the order 3a → 2b → 3b: give `pctx_bptrs_pe_wp`, `pctx_sguards_pe_wp`,
+  `wp_drop_boxes` (and their callers) an interim validity premise (`syn_sized 𝔄 ∨
+  ptr_valid_range l (syn_msize 𝔄 pm)`, from `oroot_okm` at each pointer step) that gives the
+  static offsets through `tstruct_valid_nodyn`; deleted again in 3b. About 1–2 days of work
+  that does not last.
+- (b) **Recommended.** Do 3a and the program side of 3b in one step: the node / location
+  changes of the trial, together with `PETail` in `pctx_place` / `pctx_ctx` for a tail with a
+  trait object (T1 (a)), `pe_tok` from the `pm_vt_own` of the nearest dereference
+  (`pctx_ptrs` / `pctx_bptrs` already hold `vptr_ok` of each referent; `wp_align_of_meta`),
+  and `drop_boxes lt e em` (T3 (a), `pm_vt_own` from `oroot_frm` of the box); then 2b. No
+  interim work; the printed changes are the approved ones (T1, T3, T4). The step is large
+  (most of stage 3), so it is built and checked file by file before one commit, or committed
+  per file group with the restriction still giving the static offsets where a group is not
+  yet converted.
+- (c) Do 2b first (undo the restriction) and then 3a + 3b together: the bridges of stage 2a
+  (`tail_align_hasdyn` from the restriction) break at once in many files; not recommended.
+
 ## Next steps (stage 3 onward)
 
+0. Decision T6 (above). With T6 (b), steps 1 and 3 below are one step (start from
+   `~/vb-scratch/dyn-tails-3a-wip.patch`), then step 2.
 1. Stage 3a, the metadata at the place-layer sites (restriction still in place, every step
    built clean). Find the sites with `git grep -n "PMThin" -- src | grep goff`. Definitions:
    `prfn_bmask` (`lstate.v`: `syn_pmeta (prfn_wit r)`), `struct_node`, `struct_bnodeb`,
