@@ -1,0 +1,302 @@
+<!-- Setup of the VerusBelt public-interface report: the `!` directives (Coq prelude and axiom checks). Items, headings and prose are in manifest.txt. -->
+!require lrust.lang minirust minirust_ops lang notation lifting proofmode adequacy heap
+!require lrust.lang.lib new_delete storage
+!require guarding guard
+!require lrust.prophecy pbrel
+!require-all lrust.typing src/lambda_verus/typing
+!require-only lrust.typing.examples.fn_ptr lrust.typing.examples.uniq_fbytes lrust.typing.examples.array lrust.typing.examples.array_repeat lrust.typing.examples.array_move_reassign lrust.typing.examples.minirust_ops lrust.typing.examples.slice lrust.typing.examples.slice_index lrust.typing.examples.list lrust.typing.examples.own lrust.typing.examples.niche lrust.typing.examples.pcell_example lrust.typing.examples.pcell_borrows lrust.typing.examples.pcell_parts lrust.typing.examples.pcell_slice lrust.typing.examples.pcell_tail lrust.typing.examples.function lrust.typing.examples.unwind lrust.typing.examples.get_some_first lrust.typing.examples.discr_frozen lrust.typing.examples.place_res lrust.typing.examples.slice_borrow lrust.typing.examples.box_slice lrust.typing.examples.box_slice_whole lrust.typing.examples.slice_field lrust.typing.examples.tstruct lrust.typing.examples.tstruct_place lrust.typing.examples.tstruct_uniq lrust.typing.examples.place_proj lrust.typing.examples.subslice lrust.typing.examples.slice_patterns lrust.typing.examples.uniq_slice_whole lrust.typing.examples.tstruct_fat lrust.typing.examples.tstruct_uniq_fat lrust.typing.examples.uniq_shr_blocked lrust.typing.examples.union lrust.typing.examples.union_cells lrust.typing.examples.union_box lrust.typing.examples.union_pool lrust.typing.examples.union_counting lrust.typing.examples.union_counting_nested lrust.typing.examples.union_counting_cells lrust.typing.examples.union_generic lrust.typing.examples.cells_share lrust.typing.examples.union_exact_share lrust.typing.examples.union_copy_read lrust.typing.examples.union_res_view lrust.typing.examples.res_view_case lrust.typing.examples.tail_box lrust.typing.examples.two_phase lrust.typing.examples.box_free lrust.typing.examples.compound_share lrust.typing.examples.compound_box_union lrust.typing.examples.compound_fat lrust.typing.examples.shrblk_conv lrust.typing.examples.shrblk_relational lrust.typing.examples.pcell_compound lrust.typing.examples.compound_slice lrust.typing.examples.compound_view lrust.typing.examples.compound_uniq lrust.typing.examples.resolve_opened lrust.typing.examples.write_compound lrust.typing.examples.place_forget lrust.typing.examples.gsp_arena lrust.typing.examples.drop_box lrust.typing.examples.dangle lrust.typing.examples.elaborated_drop lrust.typing.examples.elaborated_drop_cell lrust.typing.examples.sum_any lrust.typing.examples.sum_any_uniq lrust.typing.examples.niche_moved lrust.typing.examples.maybe_moved lrust.typing.examples.whole_referent lrust.typing.examples.dyn lrust.typing.examples.joins lrust.typing.examples.joins_lft lrust.typing.examples.joins_struct lrust.typing.examples.joins_moved lrust.typing.examples.loops lrust.typing.examples.polonius lrust.typing.examples.sum_any_p3 lrust.typing.examples.sum_any_uniq_p3 lrust.typing.examples.niche_moved_p3 lrust.typing.examples.maybe_moved_p3 lrust.typing.examples.storage lrust.typing.examples.call_conv lrust.typing.examples.proph_ghost
+!assumptions type_soundness -- main theorem
+!assumptions type_soundness_closed -- closed form
+!assumptions type_soundness_machine -- the machine stopping at `Abort`
+!assumptions lrust.typing.examples.own.test_box_pair_swap -- boxes
+!assumptions lrust.typing.examples.list.list_unfold_fold -- recursive list type
+!assumptions lrust.typing.examples.niche.optbox_is_some_shr_type -- niche enum
+!assumptions lrust.typing.examples.union.mk_type -- unions: a union value of one field (`MkUnion`)
+!assumptions lrust.typing.examples.union.transmute_type -- unions: `u.a = x; u.b` in a box, a read of a field other than the one written ((V) at `b`, (U), the generic read, (F))
+!assumptions lrust.typing.examples.union.set_a_mut_type -- unions: a field write below `&mut` ((IL), (U), the generic write, (F) at the whole referent)
+!assumptions lrust.typing.examples.union.set_su_a_mut_type -- unions: a field write of a union inside the referent of `&mut` ((IL), (U), (F) inside the region)
+!assumptions lrust.typing.examples.union.get_a_mut_type -- unions: `&mut u.a` returned from `u: &mut U` (the final chunks of `u` are its chunks with the final bytes of the reborrow overlaid at the field, `uover`)
+!assumptions lrust.typing.examples.union.get_su_a_mut_type -- unions: `&mut s.u.a` returned from `s: &mut S` (the same inside the region: the final bytes of the reborrow overlaid at the offset of `u.a` in the chunks of `u`)
+!assumptions lrust.typing.examples.union_cells.cell_union_type -- cells in unions: a union value with a cell built by `MkUnion` and stored over a union, the union moved (typed move with a cell entry), the cell moved out ((U), the generic move, the union forgotten)
+!assumptions lrust.typing.examples.union_cells.shr_cell_type -- cells in unions: `PCell::borrow(&r.a, perm)` for `r: &CU` (the shared view of a union unfolded at a cell field)
+!assumptions lrust.typing.examples.union_cells.maybe_uninit_type -- cells in unions: a `MaybeUninit<PCell<i32>>`-like union written and read back
+!assumptions lrust.typing.examples.union_cells.mk_cell_union_type -- cells in unions: `CU { a: *c }` built by `MkUnion` with the cell in transit, stored, and the cell moved out ((U), the generic move, the union forgotten)
+!assumptions lrust.typing.examples.union.union_cell_shr_subtype -- union subtyping with a cell field: `union CR<'a> { c: PCell<i32>, r: &'a u8 }`, `CR<'α> <: CR<'β>`
+!assumptions lrust.typing.examples.union_box.f_type -- unions below a box in a region: `let r = &mut (**s).a; *r = 5` for `s: &mut Box<U>` ((IL), (U) at `PUniq α (POwn n PHole)`, a reborrow of the field, (F))
+!assumptions lrust.typing.examples.union_box.g_type -- unions below a box in a region: `(*s.bx).a = 5` for `s: &mut S`, `S { n: u32, bx: Box<U> }` ((IL), (U), (F) below the box inside the borrowed struct)
+!assumptions lrust.typing.examples.union_pool.share_xy_type -- unions with several valid fields: `&u.x` and `&u.y` (overlapping fields) at independent lifetimes by the generic share at the union field, `&u.y` ending first, and the union folded
+!assumptions lrust.typing.examples.union_pool.share_yx_type -- the same with `&u.x` ending first
+!assumptions lrust.typing.examples.union_pool.read_y_shared_x_type -- unions with several valid fields: `u.y` read (the generic read at the union field) while `u.x` is shared
+!assumptions lrust.typing.examples.union_pool.reset_x_type -- unions: a write into an all-invalid unfolded union ((IL) twice, (U) with no valid field, (W0), (F))
+!assumptions lrust.typing.examples.union_pool.share_whole_xy -- `&*u` for `u: Box<U>` unfolded at both valid fields: the union shared as a whole at the exact value of the place
+!assumptions lrust.typing.examples.union_counting.ex_xz_type -- unions with several valid fields (`U { a: (u32, u32), b: u32 }`): `x = &u.a.0; y = &u.b; end y; z = &mut u.a.1; end x; end z` (two shares at independent lifetimes, (I) at the node of `u` while `a.0` is shared, the borrow of `a.1` below the union, the fold back)
+!assumptions lrust.typing.examples.union_counting.ex_zx_type -- the same with `z` ending before `x`
+!assumptions lrust.typing.examples.union_counting_nested.nest_type -- nested unions (`U { a: V, b: u32 }`, `V { x: (u16, u16), y: u32 }`): `x0 = &u.a.x.0; y = &u.b; w = &u.a.y; end y; end w; z = &mut u.a.x.1; end x0; end z` ((U) at both levels, shares at independent lifetimes at both levels, (I) at the outer and at the inner node, the borrow below both unions, the folds back)
+!assumptions lrust.typing.examples.union_counting_nested.write_inner_type -- nested unions: `u.a.y = v` ((U) of `u`, (I) of `u.b`, a field write of the inner union leaf through the outer field, (F))
+!assumptions lrust.typing.examples.union_counting_cells.cell_next_type -- a cell field shared next to a valid field (`CK { c: PCell<i32>, k: u32 }` with `c` and `k` apart): `x = &u.c`, the read `u.k` next to it, the end of `x`, (F)
+!assumptions lrust.typing.examples.union_counting_cells.cell_nested_type -- a cell nested in a union field (`SB { s: S, b: u32 }`, `S { c: PCell<i32>, k: u32 }`): `x = &u.s.c; y = &u.b; end y; z = &mut u.s.k; end x; end z` ((I) of `b` at the node while the cell is shared, the borrow of the plain part of the cell-carrying field)
+!assumptions lrust.typing.examples.union_generic.gen_write_type -- a union with a field of a generic type `T` (`U<T> { a: ManuallyDrop<T>, b: u32 }`): `u.a = t; u.b = 5` ((IL-c) of `a` before the write of `b`)
+!assumptions lrust.typing.examples.union_generic.gen_borrow_type -- the same union: `u.a = t; u.b = 5; z = &mut u.b; end z` ((U) of `a`, (I-c) of `a`, (W0) of `b`, the borrow of `b` with no valid sibling, (F))
+!assumptions lrust.typing.examples.cells_share.share_generic -- `struct S<T> { a: T, b: u32 }` for a sized generic `T` in a box shared as a whole while `a` is shared
+!assumptions lrust.typing.examples.cells_share.share_view_union_generic -- `union U<T> { a: ManuallyDrop<T>, b: u32 }` (generic `T`) as the referent of a resolved `&mut U<T>`, shared as a whole in the view while `a` is shared (`let r = &x.a; let s = &*x;`)
+!assumptions lrust.typing.examples.cells_share.share_view_union_struct_generic -- `union V<T> { a: ManuallyDrop<(T, u32)>, b: u32 }` (generic `T`) as the referent of a resolved `&mut V<T>`, shared as a whole in the view while `a.0` is shared (`let r = &x.a.0; let s = &*x;`)
+!assumptions lrust.typing.examples.cells_share.unfold_generic -- the shared-blocked leaf of `S<T>` (generic `T`) unfolded into its fields (`&s.a` after `&s`)
+!assumptions lrust.typing.examples.cells_share.share_zst_cells -- `(PCell<()>, PCell<()>)` in a box shared as a whole while its first cell is shared (zero-sized cells in the combined guard)
+!assumptions lrust.typing.examples.cells_share.zst_borrow -- `PCell::borrow` of a `PCell<()>`
+!assumptions lrust.typing.examples.cells_share.zst_borrow_mut -- `PCell::borrow_mut` of a `PCell<()>`
+!assumptions lrust.typing.examples.cells_share.zst_replace -- the contents of a `PCell<()>` replaced through its permission (`Store ScOrd`)
+!assumptions lrust.typing.examples.union_exact_share.share_v_type -- an unfolded union shared exactly as a whole while an inner field is shared (`V { x: (u16, u16), y: u32 }`): `x0 = &v.x.0; r = &*v; end r; end x0` (the reference at the value of the place, `lty_shrin` at the union)
+!assumptions lrust.typing.examples.union_exact_share.share_u_type -- the same two levels deep (`U { a: V, b: u32 }`): `x0 = &u.a.x.0; r = &u.a; end r; r2 = &*u; end r2; end x0` (the inner union shared exactly below the outer node, then the outer union containing it)
+!assumptions lrust.typing.examples.union_copy_read.read_ua_own -- an unfolded union read as a whole (`crleaf_union`) while an inner field is shared: `let c = u.a` for `u: Box<U>`, `U { a: V, b: u32 }`, `V { x: (u16, u16), y: u32 }`, with `u.a.x.0` shared
+!assumptions lrust.typing.examples.union_copy_read.read_u_own -- the same two levels deep: `let c = *u` (the outer union containing the unfolded inner one)
+!assumptions lrust.typing.examples.union_copy_read.read_ua_uniq -- the same below a unique borrow: `let c = (*p).a` for `p: &mut U`
+!assumptions lrust.typing.examples.union_copy_read.read_ua_uniq_box -- the same behind a box below a unique borrow: `let c = (**p).a` for `p: &mut Box<U>`
+!assumptions lrust.typing.examples.union_copy_read.read_u_uniq_box -- the same two levels deep: `let c = **p` for `p: &mut Box<U>`
+!assumptions lrust.typing.examples.union_copy_read.share_u_view -- the referent of a resolved `p: &mut U` shared as a whole in its view while `(*p).a.x.0` is shared (`vcleaf_union`)
+!assumptions lrust.typing.examples.union_copy_read.read_u_view -- the same read as a whole: `*p`
+!assumptions lrust.typing.examples.union_copy_read.share_ua_view -- the inner union shared as a whole in the view: `&(*p).a`
+!assumptions lrust.typing.examples.union_copy_read.read_ua_view -- the inner union read as a whole in the view: `(*p).a`
+!assumptions lrust.typing.examples.union_res_view.unblock_read_type -- a leaf below a union unblocked in the view of a resolved `&mut U` (`unblock_tctx_oplace_res` at the union field), then the union read as a whole in the view: `r = &mut (*x).a.0; resolve x; *r = 5; end r; let c = *x` (`c.a = (5, (*x).a.1)`)
+!assumptions lrust.typing.examples.union_res_view.giveup_two_type -- the give-up of `w: &mut W` whose referent is an unfolded union with two valid fields that are not leaves (`&(*w).a.0` and `&(*w).b.0` alive; `lty_no_opened`)
+!assumptions lrust.typing.examples.union_counting_cells.unfold_cu -- a cell in a union below `&mut`: (U) at the cell field inside the opened referent
+!assumptions lrust.typing.examples.union_counting_cells.move_cu -- the cell moved out of the union field below `&mut` (`PctxMoveOk` by `PctxUExcl`)
+!assumptions lrust.typing.examples.union_counting_cells.reinit_cu -- the cell written back into the union field below `&mut`
+!assumptions lrust.typing.examples.union_counting_cells.fold_cu -- the union folded back (F) inside the opened referent
+!assumptions lrust.typing.examples.tail_box.write_uniq_tail_box -- a box unfolded in the unsized tail of a struct below `&mut`: `*s.data[2] = v` for `s: &mut B`, `B { len: usize, data: [Box<i32>] }` (`pu_tcindex_uniq`, then `pu_own` in the tail)
+!assumptions lrust.typing.examples.uniq_fbytes.keep_fbytes_type -- byte prophecies: the final bytes of a `&mut u32` are related to its final value
+!assumptions lrust.typing.examples.array.arr_ops_type -- arrays
+!assumptions lrust.typing.examples.array_repeat.rep1_type -- array repeat of a non-`Copy` element
+!assumptions lrust.typing.examples.array_move_reassign.g5_type -- `let [a, _] = arr; arr = [a, String::new()]` for `arr: [String; 2]`: element 0 moved out, element 1 dropped, the whole array overwritten through its struct view (`pctx_wty_keep`)
+!assumptions lrust.typing.examples.array_move_reassign.g5_leak_type -- the same without the drop: the old element 1 is forgotten by the overwrite
+!assumptions lrust.typing.examples.array_move_reassign.g5e_type -- `let [a, rest @ ..] = arr; drop(rest); arr = [..]` for `arr: [String; 3]`, translated element by element
+!assumptions lrust.typing.examples.minirust_ops.abs_type -- integer comparison and arithmetic with an in-range precondition
+!assumptions lrust.typing.examples.minirust_ops.checked_add_type -- MiniRust's overflowing arithmetic and the `Abort` intrinsic
+!assumptions lrust.typing.examples.pcell_example.pcell_example_type -- PCell
+!assumptions lrust.typing.examples.pcell_borrows.pcell_borrows_type -- PCell borrows
+!assumptions lrust.typing.examples.pcell_parts.pcell_variant_type -- PCell parts
+!assumptions lrust.typing.examples.pcell_slice.len_mut_type -- `PCell<[T]>`: `borrow_mut` of a cell of a slice
+!assumptions lrust.typing.examples.pcell_tail.roundtrip_type -- `PCell<S>` of a struct with an unsized tail: `new`, `into_inner`
+!assumptions lrust.typing.examples.function.call_get_snd_type -- function call
+!assumptions lrust.typing.examples.fn_ptr.main_f_type -- function pointers: `&ᶠ`, a call through a pointer (`apply(inc, 41)`)
+!assumptions lrust.typing.examples.dyn.two_type -- trait objects: vtables, `&T → &dyn`, method calls through `&dyn` (`total(x, y)`)
+!assumptions lrust.typing.examples.dyn.boxed_type -- trait objects: `Box<T> → Box<dyn>`, the free of a `Box<dyn>`
+!assumptions lrust.typing.examples.dyn.boxed_area_type -- trait objects: a `Box<dyn>` as an owned place, `&*b` and a method call through it, the free of the box
+!assumptions lrust.typing.examples.dyn.boxed_mut_type -- trait objects: `&mut *b` for `b: Box<dyn>` (a unique borrow of the trait object at the fat root), dropped, the box unblocked and freed
+!assumptions lrust.typing.examples.dyn.grow_type -- trait objects: a method call through `&mut dyn` (`b.scale(2)`): the final model of the trait object
+!assumptions lrust.typing.examples.dyn.boxed_scale_type -- trait objects: `Box<T> → Box<dyn Scale>` at a prophecy-injective view, `&mut *d` and a method call through it, the free of the box
+!assumptions lrust.typing.examples.dyn.sum2_type -- trait objects: `xs[0].area() + xs[1].area()` for `xs: &[Box<dyn Shape>; 2]` (`&**xs[i]`: the whole pointee of a box shared below a shared reference)
+!assumptions lrust.typing.examples.unwind.catch_type -- catching unwinding, resolving a borrow on the unwind path
+!assumptions lrust.typing.examples.get_some_first.get_some_first_type -- `&uniq` into an enum
+!assumptions lrust.typing.examples.discr_frozen.get_or_zero2_pb_type -- frozen discriminant
+!assumptions lrust.typing.examples.place_res.res_nested_type -- resolved places
+!assumptions lrust.typing.examples.place_res.res_field_type -- a single-field resolve on an owned path: `s.0` of `s: Box<(&mut P, i32)>` resolved (`fin = cur`), `s.1` kept as `OfTy i32`
+!assumptions lrust.typing.examples.slice.second_type -- shared slices
+!assumptions lrust.typing.examples.slice.second_box_type -- boxes of slices
+!assumptions lrust.typing.examples.box_slice.set_mut_type -- boxes of slices as places: `&mut b[i]`
+!assumptions lrust.typing.examples.slice.raw_len_type -- raw slice pointers
+!assumptions lrust.typing.examples.tstruct.get_type -- a struct with a slice tail behind `&S`
+!assumptions lrust.typing.examples.tstruct.bx_type -- a struct with a slice tail in a `Box<S>`
+!assumptions lrust.typing.examples.tstruct_place.set_mut_type -- a `Box<S>` place: a head field borrowed, an element of the tail written meanwhile
+!assumptions lrust.typing.examples.tstruct_place.take_get_free_type -- a `Box<S>` place: a head field moved out and rewritten, an element shared, the box freed
+!assumptions lrust.typing.examples.box_free.take_elem_type -- a nested `Box<[T]>` freed with an element moved out
+!assumptions lrust.typing.examples.tstruct_uniq.len_elem_type -- `&mut S` as a place: the head field read and written, an element of the tail borrowed at a runtime index, and the head field borrowed as its sibling
+!assumptions lrust.typing.examples.tstruct_uniq.set_give_type -- `&mut S` as a place: an element of the tail and the head field written, the place given up with its leaves unblocked (resolution)
+!assumptions lrust.typing.examples.slice_index.replace_at_type -- owned indexing by a runtime index
+!assumptions lrust.typing.examples.slice_index.get_at_type -- shared indexing by a runtime index
+!assumptions lrust.typing.examples.slice_index.replace_at_mut_type -- indexing below a unique borrow
+!assumptions lrust.typing.examples.slice.elem_mut_type -- unique borrows of slices
+!assumptions lrust.typing.examples.slice.raw_borrow_len_type -- a shared slice from a raw pointer and a borrowed permission
+!assumptions lrust.typing.examples.slice.raw_borrow_mut_type -- a unique slice borrow from a raw pointer and a borrowed permission
+!assumptions lrust.typing.examples.slice.shorten_slice_incl -- subtyping of shared slices
+!assumptions lrust.typing.examples.slice.box_len_ref_type -- a shared reborrow of the whole slice of a box (`&*b`, at the root of the owned place)
+!assumptions lrust.typing.examples.slice.shr_box_len_type -- `(&**b).len()` for `b: &Box<[i32]>` (the whole slice pointee of a box shared below a shared reference)
+!assumptions lrust.typing.examples.box_slice_whole.set_whole_type -- a write through a whole-slice mutable reborrow of a box (`&mut *b`, at the root of the owned place)
+!assumptions lrust.typing.examples.slice_field.set_f_type -- a write through a `&mut [i32]` field of a struct in a box, at a runtime index (a fat pointer node in the place)
+!assumptions lrust.typing.examples.slice_field.local_rw_type -- a read and a write through a `Box<&mut [i32]>` (the place `b ◁ₗown{16} UniqLty (OfTy (slice_ty i32t)) α`)
+!assumptions lrust.typing.examples.compound_uniq.giveup_whole_uniq -- `x: &mut (i32, i32)` given up while `&*x` (a shared-blocked compound whole referent) is live
+!assumptions lrust.typing.examples.whole_referent.reborrow_type -- `x: &mut i32` given up right after `&mut *x`: its final value is that of the reborrow
+!assumptions lrust.typing.examples.whole_referent.reborrow_nested_type -- `w: &mut &mut [i32]` given up while `&mut **w` (the unsized whole referent of the nested borrow) lives
+!assumptions lrust.typing.examples.whole_referent.rsv_give_type -- `s: &mut i32` given up while the activated two-phase borrow of `*s` lives
+!assumptions lrust.typing.examples.whole_referent.reborrow_field_type -- `x: &mut (&mut i32, i32)` given up in a step while `&mut *x.0` (the whole referent of a nested borrow) lives
+!assumptions lrust.typing.examples.whole_referent.share_give_type -- `s: &mut [i32]` given up while `&*s` (its unsized whole referent, shared) lives: its final value is its current value
+!assumptions lrust.typing.examples.slice_borrow.elem_mut_m_type -- giving up a slice borrow of prophetic elements with an element borrowed
+!assumptions lrust.typing.examples.uniq_slice_whole.set_whole_type -- a write through a whole-slice reborrow of a unique borrow (`&mut *s`, `s: &mut [i32]`)
+!assumptions lrust.typing.examples.uniq_shr_blocked.read_while_shared_type -- the whole referent of a unique borrow shared while kept (`&*s`), re-shared and read while shared
+!assumptions lrust.typing.examples.uniq_shr_blocked.share_slice_whole_index -- `&(*p)[i]` for a local `p: &mut [i32]` blocking the whole slice shared (the user's slice example, shared form)
+!assumptions lrust.typing.examples.uniq_shr_blocked.len_then_write_type -- `(&*s).len()` for `s: &mut [i32]`, then a write through `s` after the share (the share blocks the whole referent until it ends)
+!assumptions lrust.typing.examples.tstruct_fat.set_tail_type -- a write through a whole-tail reborrow of a box of a struct with a slice tail (`&mut b.data`), the head read meanwhile
+!assumptions lrust.typing.examples.tstruct_uniq_fat.set_tail_uniq_type -- a write through a whole-tail reborrow of `&mut S` (`&mut s.data`, by the unified mutable borrow rule), the head read meanwhile
+!assumptions lrust.typing.examples.place_forget.reset_type -- a box of a struct with a moved-out field forgotten (`Moved`), then re-initialized
+!assumptions lrust.typing.examples.gsp_arena.gsp_arena_type -- a one-slot arena (`gsp`): the slot lent from the shared owner and the owned permission with the value-recording map `Slot`, `7` written; after the lifetime the permission is `Slot 7` and the owner takes out `7`
+!assumptions lrust.typing.examples.two_phase.rsv_read_type -- `v.push(v.len())` for `v: &mut i32`: the reservation of the whole referent, a read in the first phase, the activation
+!assumptions lrust.typing.examples.two_phase.rsv_share_write_type -- a two-phase borrow of the whole referent of `&mut i32`: the reserved place shared and read in the first phase, a write after the activation
+!assumptions lrust.typing.examples.two_phase.rsv_set_snd_type -- a two-phase borrow of a field of a box (`Owned` mode): a read while reserved, a write after the activation
+!assumptions lrust.typing.examples.two_phase.d2_box_type -- `let r = &*v; v.push(r.len())` for `v: Box<i32>`: the reservation while the place is shared, the activation after the shared borrow ends
+!assumptions lrust.typing.examples.two_phase.d2_uniq_type -- `let r = &*s; s.push(r.len())` for `s: &mut i32`: the reservation of the shared whole referent of a unique borrow
+!assumptions lrust.typing.examples.two_phase.rsv_struct_type -- `let r = &x.0; x.set({ x.1 = 3; r.len() })`: a struct reserved while a field is shared, a sibling written in the first phase
+!assumptions lrust.typing.examples.two_phase.rsv_in_shared_type -- `let r = &*x; x.0.push(r.1)`: a field reserved inside a shared struct (a shared reborrow of the field cast to a raw pointer), activated after the shared borrow ends
+!assumptions lrust.typing.examples.two_phase.rsv_shr_uniq_type -- `let r = &m; m.push(r.len())` for `m: &mut i32`: the referent of a shared unique borrow reserved (a shared reborrow through the shared leaf cast to a raw pointer), activated after the shared borrow ends
+!assumptions lrust.typing.examples.two_phase.rsv_slice_type -- `s.swap(0, s.len() - 1)` for `s: &mut [i32]`: the fat pointer to the unsized whole referent reserved, its length read through a shared borrow
+!assumptions lrust.typing.examples.compound_share.share_whole_padded -- a `repr(C)` `(u8, u32)` in a box shared as a whole while its second field is shared: the place becomes `ShrBlocked lt α`
+!assumptions lrust.typing.examples.compound_share.share_whole_unpadded -- an `(i32, i32)` in a box shared as a whole while its first field is shared
+!assumptions lrust.typing.examples.compound_share.share_whole_pcell_pair -- the pair `(PCell<i32>, PointsTo<i32>)` of `PCell::new` in a box shared as a whole while its permission field is shared (a cell in the combined guard)
+!assumptions lrust.typing.examples.compound_share.share_whole_below_uniq -- a struct `(i32, i32)` inside the referent of `&mut ((i32, i32), u8)` shared as a whole while a field is shared (one step for each unblocked leaf and struct node)
+!assumptions lrust.typing.examples.compound_share.read_whole_box -- a `(i32, i32)` in a box read as a whole while its first field is shared
+!assumptions lrust.typing.examples.compound_share.read_whole_below_uniq -- a struct `(i32, i32)` inside the referent of `&mut ((i32, i32), u8)` read as a whole while a field is shared
+!assumptions lrust.typing.examples.compound_share.share_whole_nested -- a `((i32, i32), i32)` in a box shared as a whole while its first field (a struct) is shared as a whole (`ShrBlocked` of a struct inside the place)
+!assumptions lrust.typing.examples.compound_share.unblock_whole_box -- after `α`: the box pointee shared as a whole at `α` given back (`unblock_tctx_vplace_shr_deep`), its field still shared at `β`
+!assumptions lrust.typing.examples.compound_share.read_shared_whole_box -- the box pointee shared as a whole read from its shared view (`lty_rleaf_shrblk`)
+!assumptions lrust.typing.examples.compound_share.share_again_whole_box -- the box pointee shared as a whole shared again at a shorter lifetime from its shared view (`lty_sleaf_shrblk`)
+!assumptions lrust.typing.examples.compound_share.share_whole_enum -- a `Box<Option<i32>>` matched at `Some` (`SumLty`) shared as a whole while its payload is shared
+!assumptions lrust.typing.examples.compound_share.share_whole_shr_field -- a struct `{ r: &i32, x: i32 }` in a box, with `r` viewed as a shared reference place (`ShrLty`), shared as a whole
+!assumptions lrust.typing.examples.compound_share.share_whole_uniq_field -- a struct `{ m: &mut i32, x: i32 }` in a box, with `m` unfolded (`UniqLty`), shared as a whole (`type_share_place_comp_instr`)
+!assumptions lrust.typing.examples.compound_share.share_whole_uniq_field_shared -- the same while `*m` is shared (`UniqLty (ShrBlocked (OfTy i32) β) κ`, the token guard of `shr_blocked_uniq`)
+!assumptions lrust.typing.examples.compound_share.share_whole_uniq_cpd_field -- `{ m: &mut (i32, i32), x: i32 }` in a box shared as a whole while `*m` (unfolded) is shared as a whole in the body of `m`: the token of `m` is unreserved and lent
+!assumptions lrust.typing.examples.compound_share.share_whole_uniq_cpd_box_field -- `{ m: &mut R, x: i32 }`, `R { b: Box<(i32, i32)>, n: i32 }`, in a box shared as a whole while `*m` (unfolded, with its box `b` unfolded) is shared as a whole in the body of `m`: a box inside the shared-blocked compound referent of a live unique borrow (`lty_ucpd`)
+!assumptions lrust.typing.examples.compound_share.share_whole_res_field -- the same struct with `m` resolved (`OfRes (&uniq{κ} i32)`), shared as a whole (`ty_share_res`)
+!assumptions lrust.typing.examples.compound_share.share_whole_resuniq_field -- the same struct with `m` unfolded and resolved (`ResUniqLty (OfTy i32) κ`), shared as a whole (`res_upers`)
+!assumptions lrust.typing.examples.compound_share.share_whole_resuniq_cpd_field -- `{ m: &mut (i32, i32), x: i32 }` in a box with `*m` unfolded, a field of it shared and `m` resolved (`ResUniqLty (StructLty …) κ`), shared as a whole: the view of the referent and the observation of the resolution kept in the node
+!assumptions lrust.typing.examples.compound_share.share_whole_resuniq_cpd_box -- `{ m: &mut S3, x: i32 }`, `S3 { b: Box<(i32, i32)>, n: i32 }`, in a box with `*(*m).b` unfolded, a field of it shared and `m` resolved: a box in the resolved compound referent (`lty_vcl`), shared as a whole through the view of the box
+!assumptions lrust.typing.examples.compound_box_union.share_whole_box -- `&*x` for `x: Box<Box<(i32, i32)>>` with `*x` unfolded (`OwnPtrLty`) and `(**x).0` shared: the reference is at the value of the box (`prfn_sval` is exact at boxes)
+!assumptions lrust.typing.examples.compound_box_union.share_whole_box_field_exact -- a struct `{ b: Box<(i32, i32)>, n: i32 }` in a box, with `b` unfolded and `(*b).0` shared, shared as a whole by the exact rule (`lty_sleaf_comp`, `lty_shrin` admits boxes): the reference is at the value of the place
+!assumptions lrust.typing.examples.compound_box_union.share_whole_box_field -- a struct `{ b: Box<(i32, i32)>, n: i32 }` in a box, with `b` unfolded, shared as a whole (`type_share_place_comp_instr`)
+!assumptions lrust.typing.examples.compound_box_union.read_shared_box_field -- `(**x).0` read through `*x: Box<(i32, i32)>` unfolded and shared as a whole (`type_read_proj_ushrblk_instr`)
+!assumptions lrust.typing.examples.compound_box_union.share_whole_union -- `&*x` for `x: Box<U>` unfolded at a field shared earlier: the reference is at the chunks of the place and the value of the field (`prfn_sval` is exact at unions)
+!assumptions lrust.typing.examples.compound_box_union.share_whole_union_field -- `&*x` for `x: Box<S>`, `S { u: U, n: i32 }`, `x.u` unfolded at a field shared earlier: the reference is at the chunks of `x.u` and the values of the fields (`prfn_sval` is exact at unions)
+!assumptions lrust.typing.examples.compound_box_union.share_whole_uniq_cpd_union_field -- `{ m: &mut S, x: i32 }`, `S { u: U, n: i32 }`, in a box shared as a whole while `*m` (unfolded, with `u` unfolded at a field) is shared as a whole in the body of `m`: a union inside the shared-blocked compound referent of a live unique borrow (`lty_ucpd`)
+!assumptions lrust.typing.examples.compound_fat.share_whole_box_slice -- `&*b` for `b: Box<[i32]>` split after its first element, which is shared, the rest a slice of folded elements: the pointee becomes `ShrBlocked lt α` at a fat position (`type_share_place_comp_instr`)
+!assumptions lrust.typing.examples.compound_fat.unblock_whole_box_slice -- after `α`: the shared-blocked slice pointee given back (`unblock_tctx_vplace_shr_deep`)
+!assumptions lrust.typing.examples.compound_fat.share_whole_uniq_slice -- `&*x` for `x: &mut [i32]` split in the same way: the referent shared as a whole in the body of the borrow
+!assumptions lrust.typing.examples.compound_fat.unblock_whole_uniq_slice -- after `α`: the shared-blocked slice referent given back
+!assumptions lrust.typing.examples.compound_fat.share_box_tail_slice -- `&b.data` for `b: Box<S>`, `struct S { len: usize, data: [i32] }`, with the slice tail split in the same way: aligned by the facts of the box (`pctx_vptrs_ltail_aligned`)
+!assumptions lrust.typing.examples.compound_fat.unblock_box_tail_slice -- after `α`: the shared-blocked tail given back
+!assumptions lrust.typing.examples.compound_fat.share_box_box_slice -- `&**b` for `b: Box<Box<[i32]>>`: the pointee of the nested box, aligned by the facts of that box
+!assumptions lrust.typing.examples.compound_fat.unblock_box_box_slice -- after `α`: the shared-blocked pointee given back
+!assumptions lrust.typing.examples.compound_fat.share_uniq_tail_slice -- `&x.data` for `x: &mut S`: the slice tail in the body of the borrow, aligned by the facts of the body (`cpd_meta`)
+!assumptions lrust.typing.examples.compound_fat.share_whole_box_tstruct -- `&*b` for `b: Box<S>` with `S` unfolded and its slice tail split, first element shared: the struct with an unsized tail becomes `ShrBlocked (GStructLty S_head true …) α` (`type_share_place_comp_instr`)
+!assumptions lrust.typing.examples.compound_fat.unblock_whole_box_tstruct -- after `α`: the shared-blocked struct given back
+!assumptions lrust.typing.examples.compound_fat.share_whole_uniq_tstruct -- `&*x` for `x: &mut S`: the referent shared as a whole in the body of the borrow
+!assumptions lrust.typing.examples.compound_fat.unblock_whole_uniq_tstruct -- after `α`: the shared-blocked referent given back
+!assumptions lrust.typing.examples.compound_fat.share_whole_box_field_slice -- `&*x` for `x: Box<T>`, `struct T { v: Box<[i32]>, n: i32 }`, with `x.v` unfolded and its slice pointee split, first element shared: the struct shared as a whole by the exact rule (`lty_sleaf_comp`; `lty_shrin` admits boxes with slice-place pointees)
+!assumptions lrust.typing.examples.compound_fat.unblock_whole_box_field_slice -- after `α`: the shared-blocked struct given back
+!assumptions lrust.typing.examples.shrblk_conv.shrblk_struct_fold -- `*x` for `x: Box<(i32, i32)>` shared as a whole (`ShrBlocked (StructLty …) α`) folded into the shared-blocked leaf of `(i32, i32)`
+!assumptions lrust.typing.examples.shrblk_conv.shrblk_struct_fold_below_uniq -- the same for the field `(*x).0` of `x: &mut ((i32, i32), u8)`, below the unique borrow
+!assumptions lrust.typing.examples.shrblk_conv.shrblk_struct_unfold -- and unfolded again
+!assumptions lrust.typing.examples.shrblk_conv.shrblk_array_fold -- the same for `x: Box<[i32; 2]>`, the slice place of its elements
+!assumptions lrust.typing.examples.shrblk_conv.shrblk_array_unfold -- and unfolded again
+!assumptions lrust.typing.examples.shrblk_conv.read_payload_shr_view -- `r: &Option<i32>` at `Some` viewed as `ShrLty (SumLty …) β`; the payload read through the view, without a case analysis
+!assumptions lrust.typing.examples.shrblk_relational.reshare_whole_uniq_field -- `x: Box<S>`, `S { m: &mut i32, n: i32 }` with `x.m` unfolded, shared as a whole and shared again through its shared view (`type_share_proj_ushrblk_instr`)
+!assumptions lrust.typing.examples.shrblk_relational.read_shared_uniq_field -- `(*x).n` read through the same shared place
+!assumptions lrust.typing.examples.shrblk_relational.share_shared_box_field -- `&(**x).0` through `*x: Box<(i32, i32)>` unfolded and shared as a whole: the reference is at the field of the pointee of the value, at its location (`type_share_proj_ushrblk_exact_instr`)
+!assumptions lrust.typing.examples.shrblk_relational.unblock_box_field -- after `α`, a field shared at `α` in the pointee of an unfolded box is unblocked through the box node (`lty_cunblk`, `cunblk_own`)
+!assumptions lrust.typing.examples.shrblk_relational.share_shared_uniq_field -- `&(*x).n` through the shared place of `reshare_whole_uniq_field` (`x.m` an unfolded `&mut`): the reference is at the field of the value (`type_share_proj_ushrblk_exact_instr`)
+!assumptions lrust.typing.examples.shrblk_relational.read_shared_uniq_deref -- `*(*x).m` read through the same shared place, through the unfolded unique borrow: the value read is its current value (`type_read_proj_ushrblk_exact_instr`)
+!assumptions lrust.typing.examples.pcell_compound.pcell_compound_type -- `PCell::new`'s pair: its permission shared, the pair shared as a whole, `PCell::borrow` through the fields of the result, both lifetimes ended (`unblock_tctx_vplace_comp`), the pair dropped; returns 17
+!assumptions lrust.typing.examples.compound_slice.share_array_whole -- the pointee of `Box<[i32; 4]>` split into array parts, one element shared, shared as a whole (the slice place of an array): the place becomes `ShrBlocked lt α`
+!assumptions lrust.typing.examples.compound_slice.share_array_whole_path -- the same with the split point at the value of a path (`VariableLength`)
+!assumptions lrust.typing.examples.compound_slice.read_array_whole -- the split pointee of `Box<[i32; 4]>` read as a whole while an element is shared (`crleaf_asslice`)
+!assumptions lrust.typing.examples.compound_view.read_view_whole -- the referent of a resolved `&mut (i32, i32)` (its view) read as a whole
+!assumptions lrust.typing.examples.compound_view.share_view_whole -- the same shared as a whole while its first field is shared
+!assumptions lrust.typing.examples.compound_view.share_view_whole_box -- the referent of a resolved `&mut S`, `S { b: Box<(i32, i32)>, n: i32 }`, with `b` unfolded and a field of its pointee shared, shared as a whole in the view (`vcleaf_box`)
+!assumptions lrust.typing.examples.compound_view.share_view_whole_sbox -- the same for `S { b: Box<[i32]>, n: i32 }` with the slice pointee unfolded into two parts and an element shared (`vcleaf_sbox`)
+!assumptions lrust.typing.examples.compound_view.read_view_box -- the same, its pointee `*(*p).b` read as a whole (a compound hole behind a box in a view)
+!assumptions lrust.typing.examples.compound_view.share_view_box -- the same, `&*(*p).b` shared as a whole while a field of it is shared
+!assumptions lrust.typing.examples.compound_view.read_view_uniq -- `**p` read as a whole for a resolved `p: &mut &mut (i32, i32)` whose first field is shared (a compound hole behind a nested unique borrow)
+!assumptions lrust.typing.examples.compound_view.read_view_shr -- `**p` read for a resolved `p: &mut &(i32, i32)` with the shared referent unfolded (below a shared reference in a view)
+!assumptions lrust.typing.examples.compound_uniq.share_whole_uniq -- the whole referent of `x: &mut (i32, i32)` shared as a whole (`&*x`) while `(*x).0` is shared (two steps)
+!assumptions lrust.typing.examples.compound_uniq.read_whole_uniq -- the same referent, `ShrBlocked lt α` in the body of the borrow, read as a whole (`*x`, `lty_rleaf_shrblk`)
+!assumptions lrust.typing.examples.compound_uniq.unblock_whole_uniq -- after `α`: `ShrBlocked lt α` becomes `lt` (`unblock_tctx_vplace_shr_deep`, in the body of the borrow)
+!assumptions lrust.typing.examples.compound_uniq.share_whole_uniq_padded -- the whole referent of `x: &mut (u8, u32)` shared as a whole while `(*x).1` is shared
+!assumptions lrust.typing.examples.compound_uniq.read_whole_uniq_padded -- the same referent read as a whole
+!assumptions lrust.typing.examples.compound_uniq.unblock_whole_uniq_padded -- after `α`: the referent given back
+!assumptions lrust.typing.examples.place_proj.replace_at_type -- a read and a write at a projection (`x[i]`), one rule each
+!assumptions lrust.typing.examples.subslice.read_rest -- a sub-array read at a projection: `rest = copy (*x)[1..4]` for `x: Box<[i32; 4]>` (`PjSubslice`, `pu_subslice_uarr`)
+!assumptions lrust.typing.examples.subslice.borrow_mid -- a mutable borrow of a sub-array: `mid = &mut (*p)[1..3]` for a local `p: &mut [i32; 4]`
+!assumptions lrust.typing.examples.subslice.share_mid -- a shared borrow of a sub-array below a shared reference: `mid = &(*s)[1..3]` for `s: &[i32; 4]` (`pj_subslice_array`)
+!assumptions lrust.typing.examples.subslice.view_rest -- the rest of `let [_, rest @ ..] = s` for `s: &[i32]` in the view: split after the first element, the rest a leaf part `OfTy (slice_ty i32)` (`tctx_vplace_shr_slice_to_ofty`)
+!assumptions lrust.typing.examples.subslice.share_rest -- a shared borrow of the rest of a slice: `rest = &(*s)[1:]` for `fn tail(s: &[i32]) -> &[i32]` (`PjSubslice 1 0 true`, `pj_subslice_slice`; the right part below the shared reference, `pctx_rtail`)
+!assumptions lrust.typing.examples.subslice.share_box_rest -- the rest of a boxed slice shared: `rest = &(*b)[1:]` for `b: Box<[i32]>` (the pointee shared and blocked as a whole, `pj_subslice_slice` below the new reference)
+!assumptions lrust.typing.examples.subslice.share_uniq_rest -- the same at the referent of a local `p: &mut [i32]`
+!assumptions lrust.typing.examples.slice_patterns.read_shr_first -- `let &[first, .., last] = s` for `s: &[i32]`: `first = copy (*s)[0 of 2]` (`PjConstIndex 0`, `pj_cindex_slice`)
+!assumptions lrust.typing.examples.slice_patterns.read_shr_last -- … and `last = copy (*s)[-1 of 2]` (`PjConstIndex 1` from the end, `pj_cindex_slice_end`: the slice split at `EndLength 1`)
+!assumptions lrust.typing.examples.slice_patterns.share_shr_last -- `let [.., last] = s` for `s: &[i32]`: `last = &(*s)[-1 of 1]`, a shared borrow of the last element
+!assumptions lrust.typing.examples.slice_patterns.share_shr_rest -- `let [_, rest @ .., _] = s` for `s: &[i32]`: `rest = &(*s)[1:-1]` (`PjSubslice 1 1 true`, `pj_subslice_slice_end`; the left part of a split at `EndLength` below the shared reference, `pctx_rtail`)
+!assumptions lrust.typing.examples.slice_patterns.share_box_last -- `&(*b)[-1]` for `b: Box<[i32]>` (the pointee shared and blocked as a whole)
+!assumptions lrust.typing.examples.slice_patterns.share_box_rest -- `&(*b)[1:-1]` for `b: Box<[i32]>`
+!assumptions lrust.typing.examples.slice_patterns.read_uniq_last -- `last = copy (*s)[-1 of 1]` for a root `s: &mut [i32]` (`pu_cindex_uslice_end`)
+!assumptions lrust.typing.examples.slice_patterns.borrow_uniq_last -- `last = &mut (*p)[-1 of 1]` for a local `p: &mut [i32]`: a mutable borrow of the last element (`pu_cindex_uslice_end`)
+!assumptions lrust.typing.examples.slice_patterns.share_uniq_rest -- `rest = &(*p)[1:-1]` for a local `p: &mut [i32]` (the referent shared and blocked as a whole)
+!assumptions lrust.typing.examples.slice_patterns.read_res_last -- `last = copy (*p)[-1 of 1]` for a resolved `p: &mut [i32; 3]` whose referent is split at `EndLength 1` (a split at `EndLength` in the top region of a resolved referent, `wpos_res`)
+!assumptions lrust.typing.examples.slice_patterns.read_res_whole -- `x = copy *p` for a resolved `p: &mut [i32; 3]` whose referent is split into two arrays at `EndLength 1`: a split slice read as a whole at an offset that is not static (`scrleaf_concat`)
+!assumptions lrust.typing.examples.slice_patterns.share_shr_left -- `&(*s)[..2]` for `s: &[i32]` whose view is split at `ConstLength 2`: the left part shared below the shared reference (`pctx_rtail` at a left part of constant length)
+!assumptions lrust.typing.examples.slice_patterns.read_box_index -- `x = copy (*b)[i]` for `b: Box<[i32]>`: a copy of an element of the slice pointee of a box by a projection (`pu_index_oslice`)
+!assumptions lrust.typing.examples.resolve_opened.resolve_whole -- the contents of an opened `&mut i32` resolved (a movable position below a `&uniq`); then overwritten (`write_whole`) and closed
+!assumptions lrust.typing.examples.write_compound.overwrite_box_pair -- an unfolded pair whose box field has a pointee lent to a reborrow, overwritten as a whole (`pctx_wty_keep`; the box is leaked)
+!assumptions lrust.typing.examples.write_compound.overwrite_uniq_pair -- the whole referent of `x: &mut (i32, i32)`, unfolded as a pair, overwritten as a whole (its body switched to the leaf body at the new value)
+!assumptions drop_box_fn_type -- the drop function of a box of uninitialized memory of any layout has the type `drop_box_fn_ty lm`
+!assumptions lrust.typing.examples.drop_box.drop_box_i32_type -- dropping a local `Box<i32>` through its drop function: the pointee forgotten into uninitialized memory, a droppable borrow of the slot, the call, the slot unblocked and freed
+!assumptions lrust.typing.examples.drop_box.drop_box_slice_type -- the same for a `Box<[i32]>`: the slice forgotten at its length, the drop function of the layout of a slice
+!assumptions drop_box_forget_fn_type -- the drop function of `Box<T>` that forgets the pointee has the dangling type `drop_fn_ty (box_ty ty)`
+!assumptions drop_box_glue_fn_type -- the drop glue of `Box<T>` from a dangling drop function of `T` is dangling
+!assumptions drop_box_glue_fn_live_type -- the same with the implied bounds
+!assumptions lrust.typing.examples.dangle.drop_box_ref_after_type -- dropping a local `Box<&'a i32>` with nothing known about `α`: the call of the dangling drop function needs only the lifetime of the droppable borrow
+!assumptions lrust.typing.examples.dangle.drop_box_box_ref_type -- the drop glue of `Box<Box<&'a i32>>` composed from the drop of `Box<&'a i32>`, with `α` dangling
+!assumptions lrust.typing.examples.dangle.drop_box_ref_ptr_type -- a function pointer to the dangling drop of `Box<&'a i32>` used as a pointer to a drop function with the implied bounds
+!assumptions type_elaborated_drop -- the typing rule of elaborated drops
+!assumptions lrust.typing.examples.elaborated_drop.drop_P_type -- the elaborated drop of a local struct with a box field (pointee dead, box freed), an `Option<Box<i32>>` field (switch; the box dropped in place below the sum by its drop glue) and a dead field, with the drop ladder
+!assumptions lrust.typing.examples.elaborated_drop.drop_pair_type -- the ladder of two parts dropped by a drop glue with the implied bounds
+!assumptions lrust.typing.examples.elaborated_drop.drop_box_ref_type -- a local `Box<&'a i32>` dropped by a dangling drop glue, with nothing known about `α`
+!assumptions lrust.typing.examples.elaborated_drop.drop_some_box_type -- `Some(b)` of a known variant: the box freed in place in the payload of the sum place
+!assumptions lrust.typing.examples.elaborated_drop_cell.drop_C_type -- the elaborated drop of a local `struct C { c: PCell<i32>, b: Box<i32> }`: the cell dropped by a drop glue that does nothing (the unblock forgets the cell), the box freed
+!assumptions lrust.typing.examples.sum_any.move_join_drop_type -- enums at any variant: two match arms move different payload fields out and join; the elaborated drop of the rest switches on the tag
+!assumptions lrust.typing.examples.sum_any.borrow_join_unblock_type -- enums at any variant: two match arms borrow different payload fields and join with the reference; the borrowed field of the variant is unblocked at the end of the lifetime, and the enum folded back
+!assumptions lrust.typing.examples.sum_any.borrow_skip_join_type -- enums at any variant: one match arm borrows a payload field, the other does nothing; the join on the second path pays the receipt of the blocked leaf with a step (`type_sum_sumany_oplace_instr`)
+!assumptions lrust.typing.examples.sum_any_uniq.join_uniq_type -- enums at any variant below a unique borrow: two match arms reborrow different payload fields of `*b` and join; after a case on the variant, the reborrowed field is unblocked at the end of the lifetime and `*b` folded back
+!assumptions lrust.typing.examples.sum_any_uniq.get_type -- the MIR form of `get`: the arms reborrow `Left.0` / `Right.1` of `*r` at the lifetime of `r` and join; `r` is given up with the joined referent (an enum at any variant) and `x` returned
+!assumptions lrust.typing.examples.sum_any_uniq.get_snd_type -- after a join of reborrows of `Left.0` / `Right.0` below `&mut`, a case on the variant and a read of the unblocked second payload field at each variant, then the give-up of `r`
+!assumptions lrust.typing.examples.sum_any_uniq.get_other_type -- after a join of reborrows of `Left.0` / `Right.1` below `&mut`, a runtime case on the discriminant of the joined referent (`type_case_vplace_sumany_deep`): `Left.1` read at one variant, `Right.0` at the other, then the give-up of `r`
+!assumptions lrust.typing.examples.sum_any_uniq.own_other_type -- the same for an owned enum (`type_case_vplace_sumany_deep` at `POwn n PHole`): reborrows of `Left.0` / `Right.1` join, then `Left.1` / `Right.0` read after a case on the discriminant, and the paths join again
+!assumptions lrust.typing.examples.sum_any_uniq.join_skip_uniq_type -- enums at any variant below a unique borrow: one arm reborrows `Left.0` of `*b`, the other does nothing; the join on the second path pays the receipt with a step and admits the lifetime of the reborrow (`type_sum_sumany_vplace_skips_instr`); a case on the discriminant ends the lifetime and folds `*b` back
+!assumptions lrust.typing.examples.joins.mut_or_shr_type -- a join by a continuation typed at two signatures: `if c { x = &mut a; *x = 5 } else { y = &a }`, `a` unique-blocked on one path and shared-blocked on the other; after the join the lifetime ends (`unblock_tctx_oplace` / `unblock_tctx_oplace_shr`), with a path-sensitive spec
+!assumptions lrust.typing.examples.joins_lft.mut_or_none_type -- a borrow on one path only (`if c { x = &mut a; *x = 5 }`): the second signature ends the lifetime blocking nothing (`unblock_tctx_just`)
+!assumptions lrust.typing.examples.joins_lft.mut_a_or_b_type -- `let r = if c { &mut a } else { &mut b }; *r += 1`: two signatures (`r` borrows `a` / `b`), `*r += 1` typed once per signature
+!assumptions lrust.typing.examples.joins_lft.mut_two_lfts_type -- the same place borrowed at two lifetimes on the two paths (both created before the join); each signature ends both, one of them blocking nothing
+!assumptions lrust.typing.examples.joins_lft.non_lifo_type -- lifetimes ended in non-LIFO order (`let a = &mut x; let b = &mut y; *a += 1; x += 1; *b += 1; y += 1`), by `typed_body_llctx_permut`
+!assumptions lrust.typing.examples.joins_lft.non_lifo_if_type -- the two paths of an `if` end two lifetimes in opposite orders and join
+!assumptions lrust.typing.examples.joins_struct.mut_or_shr_fields_type -- `if c { x = &mut a.0; *x = 5 } else { y = &a.1 }`: the two signatures have different struct trees (`Struct[UniqBlocked; OfTy]` / `Struct[OfTy; ShrBlocked]`); each unblocks its field and folds `a`
+!assumptions lrust.typing.examples.joins_struct.mut_whole_or_shr_field_type -- `if c { x = &mut a; (*x).0 = 5 } else { y = &a.0 }`: different tree shapes at the two signatures (a blocked leaf / a struct with a shared-blocked field)
+!assumptions lrust.typing.examples.joins_moved.moved_or_borrowed_type -- `let a = Box::new(1); if c { drop(a) } else { let x = &mut a; **x = 5 }`: the join continuation has two signatures (moved, flag false / borrowed, flag true); after the borrow ends, `a` joins as `MaybeMoved` with its linked flag, and its elaborated drop tests the flag
+!assumptions lrust.typing.examples.loops.count_up_type -- a loop (a recursive continuation, `type_cont_multi`): `while i < n { i += 1 }` on values, the head transformer as the loop invariant
+!assumptions lrust.typing.examples.loops.bump_to_type -- a loop through a unique borrow: `while *r < n { *r += 1 }`; the final value of `*r` is the maximum of its current value and `n`
+!assumptions lrust.typing.examples.loops.last_count_type -- a loop head typed at two signatures: the local `last` uninitialized on entry and initialized on the back edge (`while i < n { last = i; i += 1 }`)
+!assumptions lrust.typing.examples.polonius.c2_type -- a Polonius-only program: the conditional return of a reborrow at a fresh `κ = α ⊓ Λ`; the returning path makes `κ` eternal (`type_eternalize`), coerces the reborrow to `α` and gives `x` up; the other path ends `κ`, writes `*x = 0` and returns `x`
+!assumptions lrust.typing.examples.polonius.get_default_type -- `get_default` through a call of `g: fn<β>(&uniq{β} i32) → Option<&uniq{β} i32>` at a fresh `κ`: the `Some` path makes `κ` eternal and returns the payload at `α`; the `None` path ends `κ`, writes `*x = 0` and returns `x`
+!assumptions lrust.typing.examples.sum_any_p3.move_join_drop_type -- the arms of a match that move different payload fields out join at a continuation with one signature per variant; the elaborated drop after the join at the sum place of each signature (`edt_ok_enum_known`)
+!assumptions lrust.typing.examples.sum_any_p3.borrow_join_unblock_type -- the arms that borrow different payload fields join at one signature per variant; the field is unblocked at the known variant and the enum folded back
+!assumptions lrust.typing.examples.sum_any_p3.borrow_skip_join_type -- one arm borrows a payload field, the other does nothing: two signatures (the sum place at `Left` / the whole enum); no receipt payment at the join
+!assumptions lrust.typing.examples.niche_moved_p3.niche_move_drop_type -- `Option<Box<i32>>` at the null niche, the box moved out at `Some`: the arms join at one signature per variant, then the elaborated drop at the sum place of each signature (`edt_ok_enum_known`, the niche read in the payload)
+!assumptions lrust.typing.examples.sum_any_uniq_p3.join_uniq_multi_type -- reborrows of different payload fields of `*b` (below `&mut`) join at one signature per variant; the lifetime ends, the field is unblocked and `*b` folded at each
+!assumptions lrust.typing.examples.sum_any_uniq_p3.get_multi_type -- the MIR form of `get`: reborrows at the lifetime of `r` join at one signature per variant; `r` is given up at each
+!assumptions lrust.typing.examples.sum_any_uniq_p3.get_snd_multi_type -- reborrows of `Left.0` / `Right.0` join at two signatures; the second payload field is read at each
+!assumptions lrust.typing.examples.sum_any_uniq_p3.get_other_multi_type -- reborrows join at two signatures; the runtime case after the join is at the known variant of each signature (`type_case_vplace_sum_deep`)
+!assumptions lrust.typing.examples.sum_any_uniq_p3.own_other_multi_type -- the same for an owned enum; the return continuation has two signatures too
+!assumptions lrust.typing.examples.sum_any_uniq_p3.join_skip_uniq_multi_type -- a reborrow on one arm, nothing on the other: two signatures; after the join, a case at the known variant of each signature ends the lifetime
+!assumptions lrust.typing.examples.maybe_moved_p3.cond_drop_sigs_type -- `let x = Box::new(1); if c { drop(x) }`: the drop at the end of the scope is a continuation typed at two signatures (moved, flag false / initialized, flag true); the conditional drop types only the live branch (`type_if_dflag_known`)
+!assumptions lrust.typing.examples.maybe_moved_p3.match_drop_sigs_type -- `match e { Left(p) => { if c { drop(p.0) } }, Right(_) => {} }`: the end of the match is a continuation with a signature per variant (at `Left`, the box maybe-moved); the elaborated drop types only the branch of the variant of each signature (`edt_ok_enum_known`), at `Left` with the conditional drop (`edt_ok_cond`)
+!assumptions lrust.typing.examples.res_view_case.res_case_type -- a runtime case in the view of a resolved `r: &mut Either<i32, i32>` (`type_case_vplace_res_view`), reading the payload of each variant
+!assumptions lrust.typing.examples.res_view_case.res_shr_case_type -- the same for `r: &mut &Either<i32, i32>`, `match **r`, below the shared reference in the view
+!assumptions lrust.typing.examples.res_view_case.res_sumany_case_type -- the same with the referent an enum at any variant (`type_case_vplace_res_view_sumany`)
+!assumptions lrust.typing.examples.res_view_case.res_own_case_type -- the same for a local `r` (an owned root, `type_case_oplace_res_view`)
+!assumptions lrust.typing.examples.res_view_case.res_uniq_case_type -- the same for `r: &mut &mut Either<i32, i32>`, `match **r`, at the whole referent of the nested `&mut` in the view
+!assumptions lrust.typing.examples.res_view_case.res_union_case_type -- the same for `r: &mut U`, `union U { a: Either<i32, i32>, b: i32 }`, `match (*r).a`, below the unfolded union in the view
+!assumptions lrust.typing.examples.res_view_case.res_niche_case_type -- `match *r { None => false, Some(b) => b }` for a resolved `r: &mut Option<bool>` at a niche layout (`optb_layout`), the referent an enum at any variant (`type_case_vplace_res_view_sumany` with `sumany_discr`): the discriminator reads the byte of the payload of `Some` through its guard in the view
+!assumptions lrust.typing.examples.niche_moved.niche_move_drop_type -- a niche enum (`Option<Box<i32>>`) whose box is moved out on one path: the paths join, and the elaborated drop reads the discriminant through the bytes left by the move
+!assumptions type_elaborated_drop_flags -- the typing rule of elaborated drops with drop flags
+!assumptions lrust.typing.examples.maybe_moved.cond_drop_type -- a conditional move (`if c { drop(x) }`): the paths join with `x` maybe-moved and its drop flag linked; the elaborated drop tests the flag
+!assumptions lrust.typing.examples.maybe_moved.match_drop_type -- the same variant of an enum in different states (a payload field moved out or not) joined with a maybe-moved field, then with the other variant as an enum at any variant; the drop switches on the variant and tests the flag
+!assumptions lrust.typing.examples.place_forget.forget_slice_uninit -- a box of a slice (a leaf at a fat position) forgotten into uninitialized memory at its length
+!assumptions lrust.typing.examples.place_forget.forget_slice_place_uninit -- the same for a slice place
+!assumptions lrust.typing.examples.storage.local_int_type -- a local in memory: `StorageLive`, a write, a read, `StorageDead`
+!assumptions lrust.typing.examples.call_conv.id_f_type -- MiniRust's calling convention, callee side: the return local and the argument local allocated, the argument stored into its local (`type_arg_local`), the return local loaded and the locals freed at the return
+!assumptions lrust.typing.examples.call_conv.call_id_type -- MiniRust's calling convention, caller side: the argument read from a local, the call, the result written into a local (`type_letcall_place`)
+!assumptions lrust.typing.examples.proph_ghost.ex_type -- `ProphecyGhost`: three variables resolved through shared ones (`resolve_dependent`, `_2`, `_3`), a fresh one resolved to a ghost constant
