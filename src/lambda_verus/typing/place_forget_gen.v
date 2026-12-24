@@ -34,15 +34,15 @@ Section forget_gen.
       lty_omemb m lt pm l ⊢ mem_bytes l (lty_msize lt pm)) lts →
     fields_mfreeb u lts = true →
     (u = true → match last 𝔅l with Some 𝔗 => syn_vsized 𝔗 ∧ pm_kind pm = syn_kind 𝔗 | None => True end) →
-    fields_omem mem_bytes m l u pm (drop j (struct_goffs Lay u 𝔄l)) lts ⊢
-    [∗ list] f ∈ zip (drop j (struct_goffs Lay u 𝔄l)) (fmtys u pm 𝔅l),
+    fields_omem mem_bytes m l u pm (drop j (struct_goffs Lay u 𝔄l PMThin)) lts ⊢
+    [∗ list] f ∈ zip (drop j (struct_goffs Lay u 𝔄l PMThin)) (fmtys u pm 𝔅l),
       mem_bytes (l +ₗ Z.of_nat f.1) (mty_size f.2).
   Proof.
     intros Hj Hall. induction Hall as [|𝔄 𝔅l lt lts Hlt _ IH] in j, Hj |- *; intros Hf Hu.
-    - iIntros "_". by destruct (drop j (struct_goffs Lay u 𝔄l)).
-    - rewrite (drop_S _ (struct_goff Lay u 𝔄l j)); last first.
+    - iIntros "_". by destruct (drop j (struct_goffs Lay u 𝔄l PMThin)).
+    - rewrite (drop_S _ (struct_goff Lay u 𝔄l PMThin j)); last first.
       { apply struct_goff_lookup. simpl in Hj. lia. }
-      set o := struct_goff Lay u 𝔄l j. cbn [fields_mfreeb] in Hf.
+      set o := struct_goff Lay u 𝔄l PMThin j. cbn [fields_mfreeb] in Hf.
       apply andb_true_iff in Hf as [Hf1 Hf2]. iIntros "[M1 M2]". simpl.
       iSplitL "M1".
       + rewrite hnilb_nil in Hf1 |- *. destruct u, 𝔅l; simpl in Hf1 |- *.

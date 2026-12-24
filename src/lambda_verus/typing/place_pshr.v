@@ -596,7 +596,7 @@ Section pctx_shr.
     match K in pctx 𝔅 𝔄 return ~~𝔄 → thin_ptr → iProp Σ with
     | PHole => λ _ _, True
     | @GPField _ _ _ 𝔄lb 𝔄 𝔄la Lay u _ K _ => λ y l,
-        pctx_sguards K n k G (phd (psepr y)) (l +ₗ struct_goff Lay u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
+        pctx_sguards K n k G (phd (psepr y)) (l +ₗ struct_goff Lay u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb))
     (* An owned pointer, a unique borrow, a shared reference or a resolved unique borrow: a
        pointer of the metadata of its pointee or referent (an owned pointer below a shared
        reference is fat for a slice pointee, [own_ty]). *)

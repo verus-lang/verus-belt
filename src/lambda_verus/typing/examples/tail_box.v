@@ -27,7 +27,7 @@ Section tail_box.
   Local Definition B_ty : type Bₛ := tstruct_ty S_head (+[usizet] h++ +[slice_ty bi32t]).
   Local Definition B_data_off : nat := tstruct_toff S_head [intₛ usize] (syn_align (boxₛ i32ₛ)).
 
-  Lemma B_goffs_data : tstruct_goffs S_head [intₛ usize; sliceₛ (boxₛ i32ₛ)] !! 1%nat = Some B_data_off.
+  Lemma B_goffs_data : tstruct_goffs S_head [intₛ usize; sliceₛ (boxₛ i32ₛ)] PMThin !! 1%nat = Some B_data_off.
   Proof.
     change [intₛ usize; sliceₛ (boxₛ i32ₛ)] with ([intₛ usize] ++ [sliceₛ (boxₛ i32ₛ)]).
     rewrite tstruct_goffs_snoc lookup_app_r length_tstruct_offs //.

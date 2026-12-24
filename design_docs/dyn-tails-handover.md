@@ -18,7 +18,7 @@ trait objects). Removing the stage-2 "no dyn tails" restriction of `lm_wf` is a 
 |---|---|
 | 0 re-check of the plan against `main` b61c1700 | done (this file); decisions T1–T5 taken (user, 2026-12-24) |
 | 1 language (`PETail`) | done: `PETail hend ls p`, `tail_off` (the `align_up` by `IntOp` on `usize`), `pe_tok`, the `pe_wp` case, closedness, substitution, `wp_tail_off`, `wp_pe_place` (`typing/place_expr.v`); `vos` + `vok` green |
-| 2 bytes layer, struct types, undo the restriction | not started (recipe in "Next steps") |
+| 2 bytes layer, struct types, undo the restriction | 2a done: the metadata argument on `tstruct_goffs`, `struct_goffs`, `struct_goff` (last argument), `tail_align`, its laws; every use site passes `PMThin` (the restriction keeps every offset at its static value), `vos` + `vok` green. 2b (undo the restriction) moved to the end of stage 3, see "Stage 2: what it contains" |
 | 3 place layer | not started |
 | 4 rules and examples | not started |
 
@@ -210,6 +210,7 @@ of the struct place rules (stated through `pctx_plug` / `pctx_vexpr`).
 | item | change | class |
 |---|---|---|
 | `struct_goff`, `struct_goffs`, `tstruct_goffs` | metadata argument | approved |
+| `tail_align` | new definition (printed by the closure of `tstruct_goffs`; T2) | new item |
 | `pctx_hole_offset` | body passes the metadata of `x` (no new argument needed) | approved |
 | `drop_boxes` and the 6 rules that use it | metadata expression argument (T3 (a)) | approved (T3 (a), 2026-12-24) |
 | `lm_wf`, `lm_wfb`, `lm_wfb_nc`, `gtail_meta`, `wf_lm`, `mk_wf_lm` | dyn tails allowed | pure weakening (the restriction removed) |
@@ -233,31 +234,79 @@ case (`pe_wp true` of `p`: the metadata has kind `MKVt`, and some `a` with `0 < 
 `wp_pe_place`. `pe_tok` is discharged from `pm_vt_own pm` by `wp_align_of_meta` (`lpath.v`);
 that lemma belongs to stage 3, with the use of `PETail` in `pctx_place`.
 
-## Next steps (stage 2 onward)
+## Stage 2: what it contains
 
-Stage 2, recipe:
-1. `typing/lstate.v`: `tail_align 𝔗 pm := if syn_kind 𝔗 is MKVt then mty_align (lm_vmty
-   (syn_meta 𝔗) pm) else syn_align 𝔗` (T2, with `syn_kind` in place of `lm_hasdyn`: the same
-   value by `syn_kind_nodyn` / `lm_hasdyn_kind`, and `syn_kind` computes for `sliceₛ` and for
-   concrete field lists, so slice tails reduce by `simpl`); `tstruct_goffs L 𝔄l pm`,
-   `struct_goffs L u 𝔄l pm` (the metadata last); `typing/bytes_layout.v`: `struct_goff L u
-   𝔄l pm j`; `tstruct_toff` likewise; `tstruct_goffs_snoc` with `tail_align 𝔗 pm` and a
-   companion `tail_align_nodyn : syn_kind 𝔗 ≠ MKVt → tail_align 𝔗 pm = syn_align 𝔗`.
-2. The argument at the about 210 term uses in 25 files: a mechanical insertion after the
-   third argument of `struct_goff` / `struct_goffs` and the second of `tstruct_goffs` (a
-   small parser of balanced arguments; skips `rewrite /…` and comments; a dry run found only
-   4 sites it cannot parse, all in comments or tactic lists). Sites with a struct value `x` in
-   scope get `(syn_pmeta x)` (`pctx_thin_ptr`, `pctx_hole_offset`, `lty_omem`, the bytes of
-   `gstructₛ` values, `GPField` frames); sites without one that are only about sized structs
-   or unions get `PMThin` (`lty_excl`, `edrop`, `struct_off` of `u = false`). Expect breakage
-   at `rewrite tstruct_goffs_snoc` followed by facts about `syn_align` (add
-   `tail_align_nodyn` or `simpl` for a slice) and at `change (struct_goffs …)` patterns.
-   Alternative with clean checkpoints at every file: add the new functions under temporary
-   names, migrate file by file, then delete the old ones and rename.
-3. Undo the restriction (`lm_wf`, `lm_wfb`, `lm_wfb_nc`, `gtail_meta`), then repair
-   `syn_meta_tstruct`, `syn_vmty_tstruct`, `tstruct_valid_nodyn`, `ls_size_align_lm`,
-   `gstruct_mty_cases` (`struct.v`), `pbrel_tstruct_tail` (`pbrel_nodes.v`, its
-   `lm_vmty_align` premise becomes the metadata of the value).
+`typing/lstate.v`: `tail_align 𝔗 pm := if syn_kind 𝔗 is MKVt then mty_align (lm_vmty (syn_meta
+𝔗) pm) else syn_align 𝔗` (T2 with `syn_kind`); `tstruct_goffs L 𝔄l pm`, `struct_goffs L u 𝔄l
+pm`. `typing/bytes_layout.v`: `struct_goff L u 𝔄l pm j`; `tail_align_nodyn` (`syn_kind 𝔗 ≠
+MKVt`), `tail_align_hasdyn` (`lm_hasdyn (syn_meta 𝔗) = false`), `tail_align_slice`,
+`tail_align_lm` (`tail_align 𝔗 pm = mty_align (lm_vmty (syn_meta 𝔗) pm)` for every `pm`),
+`tail_align_vmty` (at `syn_pmeta y` it is `mty_align (syn_vmty y)`), `tstruct_goffs_snoc`
+(with `tail_align 𝔗 pm`), `struct_goffs_sized` / `struct_goff_sized` (`u = false`: any
+metadata), `tstruct_goffs_nodyn`, `struct_goffs_nodyn`, `struct_goff_nodyn` (a tail without a
+vtable: any metadata), `length_struct_goffs`, `struct_goff_lookup` (with `pm`).
+`tstruct_toff L 𝔄l a` already takes the alignment and is unchanged. Manifest: `@print
+tail_align` (closure of `tstruct_goffs`).
 
-Then stage 3 (owned roots first), stage 4, each built clean (`make -j16 vos && make -j16
-vok`) and committed; closing checks as in `vtables-handover.md`.
+Every use site (about 210, 29 files) passes `PMThin` for now: with the restriction of `lm_wf`
+every struct tail has no vtable, so these are the static offsets (`tail_align_hasdyn` /
+`tail_align_slice` where a proof needs `syn_align`). The proof repairs were local
+(`tail_align_hasdyn //` from the `lm_hasdyn` premise or `tstruct_valid_nodyn`,
+`?tail_align_slice` after `tstruct_goffs_snoc` for slice tails, `PMThin` in
+`length_struct_goffs` uses). `lm_vmty_tstruct` (`place_resolve.v`) and `mem_bytes_gstruct`
+state the offsets at `PMThin` (they are used with `lty_omem`, whose offsets are `PMThin`).
+
+Why 2b (undo the restriction) is not in this checkpoint: a trial with the value metadata at
+the definition sites (`prfn_bmask` at `syn_pmeta (prfn_wit r)`, `struct_node` /
+`struct_bnodeb` / `view_struct` at `prfn_pmeta r`, `pctx_thin_ptr`, `pctx_hole_offset`,
+`pctx_ptrs`, `pctx_bptrs`, `pctx_obgownb`, `pctx_sguards` at `syn_pmeta x`, `lty_omem` at its
+`pm`) broke proofs that relate the offsets of a refinement to those of a value
+(`bmask_plug.v`, `pctx_tree.v`, `pctx_retype.v`, `pctx_xacc.v` `pctx_hole_offset_hoff`,
+`place_own.v` `pctx_hole_offset_set`, `place_resolve.v`): these need the metadata facts of
+stage 3 (the refinement metadata is that of the value, `pctx_rpmeta` / `lty_rfn_pmeta`; setting
+the hole keeps the metadata). Once the restriction is removed, the users of
+`tstruct_valid_nodyn` (`tstruct_fields.v`, `lpath.v` `tstruct_*_vbound`, `pctx_tree.v`,
+`bmask_plug.v`, `place_res_view.v`), of `syn_meta_hasdyn` (`ltype.v` `lm_vmty_aligned`,
+`pctx_acc.v` `thin_ptr_aligned_tstruct_tail`, `place_share_comp.v`, `type.v`
+`ty_align_vmty_aligned`: replace "a trait object has static alignment 1" by "the static
+alignment divides the value-dependent one", a new lemma on `lm_align` / `lm_vmty`) and
+`tstruct_vt_invalid` (`place_share_comp.v` `vptr_ok_fat`: a trait-object hole can be the tail
+of a struct) only hold with the value metadata at those place-layer sites. So the order is:
+stage 3 first replaces `PMThin` at the place-layer sites by the metadata of the value / the
+refinement (with the bridging lemmas, valid while the restriction holds), then the restriction
+is removed (2b: `lm_wf`, `lm_wfb`, `lm_wfb_nc` to `lm_sized tm = false`, `gtail_meta` to
+`LMTail` for every unsized tail, drop the premise of `syn_meta_tstruct` / `syn_vmty_tstruct`,
+delete `tstruct_valid_nodyn` and generalize `syn_meta_hasdyn`, `tstruct_vt_invalid`). This is
+a change of order only; the printed changes are the approved ones.
+
+## Next steps (stage 3 onward)
+
+1. Stage 3a, the metadata at the place-layer sites (restriction still in place, every step
+   built clean). Find the sites with `git grep -n "PMThin" -- src | grep goff`. Definitions:
+   `prfn_bmask` (`lstate.v`: `syn_pmeta (prfn_wit r)`), `struct_node`, `struct_bnodeb`,
+   `view_struct` (`ltype.v`: `prfn_pmeta r`; `struct_vpad` already uses it), `lty_omem_gen`
+   (`place_resolve.v`: its `pm`, with `lm_vmty_tstruct` and `mem_bytes_gstruct` at `pm`),
+   `pctx_thin_ptr`, `pctx_hole_offset`, `pctx_obgownb` (`lpath.v`), `pctx_ptrs`, `pctx_bptrs`
+   (`pctx_acc.v`), `pctx_sguards` (`place_pshr.v`): `syn_pmeta x`; `pctx_hfits`
+   (`bmask_plug.v`): `syn_pmeta x` (or `pctx_rpmeta`, to decide with the proofs); `pctx_hoff`
+   (`pctx_xacc.v`) has no value: keep it for `pctx_nend` contexts without a trait-object tail
+   or give it the value. Value-level lemmas (`tstruct_fields.v`, `lpath.v` `tstruct_*_vbound`,
+   `bmask_plug.v` `tstruct_fields_disj`, `gstruct_hole_disj`, `pctx_tree.v`
+   `gstruct_before_valid`): `syn_pmeta x` (`tail_align_vmty`, `syn_pmeta_tstruct`). Keep
+   `PMThin` where `u = false` (`edrop`, `lty_excl`, `pctx_excl`, the sized `struct_goff`s of
+   `pctx_retype.v`, `bown_frepr.v`) and in the slice examples. The bridge while the
+   restriction holds: `struct_goffs_nodyn` / `struct_goff_nodyn` (premise `syn_kind
+   (gstructₛ L u 𝔄l) ≠ MKVt`) and `tail_align_hasdyn`; the lasting facts: the refinement
+   metadata equals the value's (`pctx_rfn_rpmeta`, `lty_rfn_pmeta`), and `pctx_set` keeps the
+   metadata of the root when the hole keeps its own.
+2. Stage 2b, undo the restriction (list in "Stage 2: what it contains"), repair.
+3. Stage 3b: `pctx_place` / `pctx_ctx` use `PETail` for a dyn tail; `wp_align_of_meta` for
+   `pe_tok`; `POwn` first, then `PUniq`, `PShr`, `PResUniq`; `drop_boxes` with `em` (T3 (a))
+   and the 6 printed rules; T4.
+4. Stage 4 as in "Updated plan" and the task list (T5 (a) unsizing, `size_of_val` /
+   `align_of_val`, the method call on the tail, free of `Box<S<dyn Tr>>`,
+   `typing/examples/dyn_tail.v` with `S { x: u32, y: dyn Shape }` and `T { b: Box<i32>, z: dyn
+   Tr }`, `minirust-ops.md` rows, manifest entries).
+
+Each step built clean (`make -j16 vos && make -j16 vok`) and committed; closing checks as in
+`vtables-handover.md`.

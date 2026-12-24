@@ -281,7 +281,7 @@ Section bown_bfacts.
     (∀ k 𝔅 tπk, 𝔄l !! k = Some 𝔅 → tπs !! k = Some tπk → length (bt_bytes (tπk π)) = syn_bsize 𝔅) →
     length tπs = length 𝔄l →
     struct_offs L 𝔄l !! k = Some o → 𝔄l !! k = Some 𝔅 → tπs !! k = Some tπk →
-    list_slice o (syn_bsize 𝔅) (bt_bytes (struct_tree (struct_goffs L false 𝔄l) tπs bs π)) =
+    list_slice o (syn_bsize 𝔅) (bt_bytes (struct_tree (struct_goffs L false 𝔄l PMThin) tπs bs π)) =
       bt_bytes (tπk π).
   Proof.
     intros Hbs Hlen Hl Ho H𝔅 Ht. rewrite /struct_tree.
@@ -309,7 +309,7 @@ Section bown_bfacts.
   Lemma struct_tree_pad L 𝔄l tπs bs π :
     (∀ k 𝔅 tπk, 𝔄l !! k = Some 𝔅 → tπs !! k = Some tπk → length (bt_bytes (tπk π)) = syn_bsize 𝔅) →
     length tπs = length 𝔄l →
-    ∀ k fb, bt_bytes (struct_tree (struct_goffs L false 𝔄l) tπs bs π) !! k = Some fb →
+    ∀ k fb, bt_bytes (struct_tree (struct_goffs L false 𝔄l PMThin) tπs bs π) !! k = Some fb →
       ¬ in_field (struct_fields L 𝔄l) k → is_plain fb.
   Proof.
     intros Hlen Hl. rewrite /struct_tree.
@@ -462,14 +462,14 @@ Section bown_bfacts.
       cbn [ltype_obownb lty_pat pat_struct]. iIntros "(%tπs & %bs & %Htπ & F & P)".
       iDestruct (struct_vpad_atb_ok with "P") as %[Hbs _].
       have Hlo := length_struct_offs L 𝔄l.
-      have Hvf : ∀ k (o': nat) 𝔅, struct_goffs L false 𝔄l !! k = Some o' → 𝔄l !! k = Some 𝔅 →
+      have Hvf : ∀ k (o': nat) 𝔅, struct_goffs L false 𝔄l PMThin !! k = Some o' → 𝔄l !! k = Some 𝔅 →
           ptr_valid_range (l +ₗ o') (syn_bsize 𝔅).
       { intros k o' 𝔅 Ho H𝔅. apply (ptr_valid_range_shift _ _ _ _ Hl).
         have Hf : struct_fields L 𝔄l !! k = Some (o', syn_mty 𝔅).
         { by rewrite /struct_fields lookup_zip_with Ho list_lookup_fmap H𝔅. }
         rewrite syn_vbsize_sized //. exact (Forall_lookup_1 _ _ _ _ (struct_fields_bounds L 𝔄l) Hf). }
       have Hsz' : forallb syn_sized 𝔄l by rewrite Hsz.
-      have Hlo' : length (struct_goffs L false 𝔄l) = length 𝔄l by rewrite /struct_goffs Hlo.
+      have Hlo' : length (struct_goffs L false 𝔄l PMThin) = length 𝔄l by rewrite /struct_goffs Hlo.
       iDestruct (fields_bown_blen with "F") as "[F [%Hlt %Hlen]]"; [done|done|done|].
       iDestruct (fields_bown_bfacts _ _ _ _ _ _ _ _ _ _ _ _ (bt_bytes (tπ inhabitant)) with "F") as "#G"; [done|done|done| |].
       { intros k o' 𝔅 tπk Ho H𝔅 Ht. split; [|by apply (Hvf k o' 𝔅)].

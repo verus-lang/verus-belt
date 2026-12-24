@@ -146,7 +146,7 @@ Fixpoint edrop {𝔄} (t: edt 𝔄) (r: place_expr) (kn: expr) (ku: option expr)
         match ts with
         | +[] => enorm (ejump kn)
         | @hcons _ _ 𝔅 𝔄la' t' ts' =>
-            edrop t' (PEField (struct_goff L false (𝔄lb ++ 𝔅 :: 𝔄la') (length 𝔄lb)) MKThin r)
+            edrop t' (PEField (struct_goff L false (𝔄lb ++ 𝔅 :: 𝔄la') PMThin (length 𝔄lb)) MKThin r)
               (ekont (go (lsnoc 𝔄lb 𝔅) ts' kn ku))
               ((λ u, ekont (go (lsnoc 𝔄lb 𝔅) ts' u None)) <$> ku)
         end) [] _ ts kn ku
@@ -178,7 +178,7 @@ Fixpoint edrop_fields (L: struct_layout) (r: place_expr) (𝔄lb: syn_typel) {�
   match ts with
   | +[] => enorm (ejump kn)
   | @hcons _ _ 𝔅 𝔄la' t' ts' =>
-      edrop t' (PEField (struct_goff L false (𝔄lb ++ 𝔅 :: 𝔄la') (length 𝔄lb)) MKThin r)
+      edrop t' (PEField (struct_goff L false (𝔄lb ++ 𝔅 :: 𝔄la') PMThin (length 𝔄lb)) MKThin r)
         (ekont (edrop_fields L r (lsnoc 𝔄lb 𝔅) ts' kn ku))
         ((λ u, ekont (edrop_fields L r (lsnoc 𝔄lb 𝔅) ts' u None)) <$> ku)
   end.
@@ -1137,7 +1137,7 @@ Section edrop_typing.
       - intros u Hu Hun. rewrite -E2. apply Hku; [done|]. by apply edts_unwinds_cons_r.
       - done. }
     cbn [edrop_fields].
-    rewrite (_: PEField (struct_goff Lay false (𝔄lb ++ 𝔅 :: 𝔄la) (length 𝔄lb)) MKThin r =
+    rewrite (_: PEField (struct_goff Lay false (𝔄lb ++ 𝔅 :: 𝔄la) PMThin (length 𝔄lb)) MKThin r =
       pctx_place (PLocal n Kf) (PEVal p)); [|by rewrite /r /Kf -/(pctx_app (PLocal n K) _) pctx_place_app].
     rewrite (_: pctx_plug K (StructLty Lay (hmap (λ _ ty, Moved ty) tyb h++ lt +:: lts)) =
       pctx_plug Kf lt); [|by rewrite /Kf pctx_plug_app].

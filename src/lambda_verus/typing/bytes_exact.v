@@ -608,7 +608,7 @@ Section bytes_exact.
     ArrayLen (length (plast x)) →
     vbytes_frz (tstruct_ty L (tyl h++ +[ty])) l x fbs ⊣⊢
       ∃ fbss fbt bs,
-        ⌜fbs = fill_fields (zip (tstruct_goffs L (𝔄l ++ [sliceₛ 𝔅])) (fbss ++ [fbt]))
+        ⌜fbs = fill_fields (zip (tstruct_goffs L (𝔄l ++ [sliceₛ 𝔅]) PMThin) (fbss ++ [fbt]))
           (inr <$> bs)⌝ ∗
         fields_bytes_frz l (tstruct_lay L 𝔄l).(sl_offs) tyl (psepl x) fbss ∗
         vbytes_frz ty (l +ₗ tstruct_toff L 𝔄l (syn_align 𝔅)) (plast x) fbt ∗
@@ -624,9 +624,9 @@ Section bytes_exact.
       (tstruct_lay L 𝔄l).(sl_offs) by rewrite -Hl take_app_length.
     have Hd : drop (length 𝔄l) ((tstruct_lay L 𝔄l).(sl_offs) ++ [tstruct_toff L 𝔄l (syn_align 𝔅)]) =
       [tstruct_toff L 𝔄l (syn_align 𝔅)] by rewrite -Hl drop_app_length.
-    have Hg : tstruct_goffs L (𝔄l ++ [sliceₛ 𝔅]) =
+    have Hg : tstruct_goffs L (𝔄l ++ [sliceₛ 𝔅]) PMThin =
       (tstruct_lay L 𝔄l).(sl_offs) ++ [tstruct_toff L 𝔄l (syn_align 𝔅)].
-    { by rewrite tstruct_goffs_snoc syn_align_slice. }
+    { by rewrite tstruct_goffs_snoc tail_align_nodyn // syn_align_slice. }
     have Ha : ∀ fbt, bytes_frz (array_ty n base) (l +ₗ tstruct_toff L 𝔄l (syn_align 𝔅))
         (list_to_array (plast x)) fbt ⊣⊢
       vbytes_frz ty (l +ₗ tstruct_toff L 𝔄l (syn_align 𝔅)) (plast x) fbt.

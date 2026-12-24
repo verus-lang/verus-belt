@@ -61,7 +61,7 @@ Lemma pbrel_gstruct_fill_sized L u 𝔄l (v: gstructₛ L u 𝔄l) fbss bs :
   length bs = (if u then mty_size (lm_vmty (syn_meta (gstructₛ L u 𝔄l)) (sem_pmeta v))
     else struct_size L 𝔄l) →
   pbrels v fbss →
-  pbrel v (fill_fields (zip (struct_goffs L u 𝔄l) fbss) (inr <$> bs)).
+  pbrel v (fill_fields (zip (struct_goffs L u 𝔄l PMThin) fbss) (inr <$> bs)).
 Proof.
   destruct u; last first.
   { intros Hs _ Hbs Hr. by apply pbrel_struct_fill. }
@@ -88,7 +88,7 @@ Lemma pbrel_tstruct_fill_den L 𝔄l (rs: plist (λ 𝔅, prfn 𝔅) 𝔄l) (ts:
     (sem_pmeta (prfn_den (𝔄:=tstructₛ L 𝔄l) (inr rs) π))) →
   pbrels (pmap (G:=proph_interp_of_syn_type) (λ X r, prfn_den (𝔄:=X) r π) rs) (bt_bytes <$> ts) →
   pbrel (prfn_den (𝔄:=tstructₛ L 𝔄l) (inr rs) π)
-    (fill_fields (zip (tstruct_goffs L 𝔄l) (bt_bytes <$> ts)) (inr <$> bs)).
+    (fill_fields (zip (tstruct_goffs L 𝔄l PMThin) (bt_bytes <$> ts)) (inr <$> bs)).
 Proof.
   intros Hs Ht Hbs Hr. apply (pbrel_gstruct_fill_sized L true); [done|done|exact Hbs|exact Hr].
 Qed.
@@ -813,7 +813,7 @@ Section bown_obs.
       by iApply (IHo with "H"). }
     destruct u; [|iModIntro; by iApply prfn_mobs_sized].
     destruct r as [lr|rs]; [by iDestruct "H" as "[]"|].
-    iAssert (fields_node (struct_goffs L true 𝔄l)
+    iAssert (fields_node (struct_goffs L true 𝔄l PMThin)
       (hmap_lastb (λ _ b lt, ltype_own_ogcp o false b iv lt (Owned m)) true lts) (pat_struct p) rs
       d g tid l) with "[H]" as "H"; [by iDestruct "H" as "[$ _]"|].
     apply (lty_rok_struct _ _) in Hr.
@@ -1212,9 +1212,9 @@ Section bown_dep.
       destruct r as [lr|rs]; [by iDestruct "H" as "[]"|].
       iDestruct "H" as (tπs bs Htπ) "[F _]".
       iDestruct (fields_bown_dep with "F") as %HF; [done|]. iPureIntro. intros ζl Hr.
-      apply prfn_rsv_struct in Hr. apply (proph_dep_eq_ext (struct_tree (struct_goffs L u 𝔄l) tπs bs));
+      apply prfn_rsv_struct in Hr. apply (proph_dep_eq_ext (struct_tree (struct_goffs L u 𝔄l PMThin) tπs bs));
         [|by intros π; rewrite Htπ].
-      apply (proph_dep_constr (λ tl, bt_fill (struct_goffs L u 𝔄l) tl (inr <$> bs))
+      apply (proph_dep_constr (λ tl, bt_fill (struct_goffs L u 𝔄l PMThin) tl (inr <$> bs))
         (λ π, (λ tπ, tπ π) <$> tπs)), proph_dep_fmap_list. by apply HF.
     - (* SumLty *)
       destruct r as [lr|s]; [by iDestruct "H" as "[]"|].

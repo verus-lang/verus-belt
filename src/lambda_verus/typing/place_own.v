@@ -577,7 +577,7 @@ Section typing.
     pforall (λ _ r, ∀ n π, prfn_bmask r n π = replicate n None) rs →
     prfn_bmask (𝔄:=gstructₛ L u 𝔄l) (inr rs) n π = replicate n None.
   Proof.
-    intros H. cbn [prfn_bmask]. apply fill_fields_none. generalize (struct_goffs L u 𝔄l) as offs.
+    intros H. cbn [prfn_bmask]. apply fill_fields_none. generalize (struct_goffs L u 𝔄l PMThin) as offs.
     induction 𝔄l as [|𝔅 𝔄l IH]; intros offs; [by destruct offs; constructor|].
     destruct rs as [r rs], H as [Hr H].
     destruct offs as [|o offs]; [constructor|]. simpl. constructor; [simpl; by rewrite Hr length_replicate|].
@@ -595,7 +595,7 @@ Section typing.
   Lemma lty_excl_struct_ofty {𝔄l} L u (tyl: typel 𝔄l) :
     lty_excl (GStructLty L u (hmap (λ _ ty, OfTy ty) tyl)) = [].
   Proof.
-    cbn [lty_excl]. generalize (struct_goffs L u 𝔄l).
+    cbn [lty_excl]. generalize (struct_goffs L u 𝔄l PMThin).
     induction tyl as [|𝔄 𝔄l ty tyl IH]; intros [|o offs]; simpl; try done.
   Qed.
 

@@ -37,7 +37,7 @@ Section union_tail_example.
   Local Definition T_ty : type Tₛ := tstruct_ty T_head (+[Ut] h++ +[slice_ty u32t]).
   Local Definition T_u_off : nat := tstruct_off T_head [Uₛ] 0.
 
-  Local Lemma T_goffs_u : tstruct_goffs T_head [Uₛ; sliceₛ u32ₛ] !! 0%nat = Some T_u_off.
+  Local Lemma T_goffs_u : tstruct_goffs T_head [Uₛ; sliceₛ u32ₛ] PMThin !! 0%nat = Some T_u_off.
   Proof.
     change [Uₛ; sliceₛ u32ₛ] with ([Uₛ] ++ [sliceₛ u32ₛ]).
     rewrite tstruct_goffs_snoc lookup_app_l; [|rewrite length_tstruct_offs /=; lia].
@@ -59,8 +59,8 @@ Section union_tail_example.
   Local Lemma Kua_vexpr α (vs: val) : pctx_vexpr (Kua α) vs = pe_addr (ua vs).
   Proof.
     rewrite /pctx_vexpr. cbn [pctx_place]. rewrite /struct_goff.
-    change (tstruct_goffs T_head ([] ++ [unionₛ UL [u32ₛ; u32ₛ]; sliceₛ u32ₛ]))
-      with (tstruct_goffs T_head [Uₛ; sliceₛ u32ₛ]).
+    change (tstruct_goffs T_head ([] ++ [unionₛ UL [u32ₛ; u32ₛ]; sliceₛ u32ₛ]) PMThin)
+      with (tstruct_goffs T_head [Uₛ; sliceₛ u32ₛ] PMThin).
     by rewrite T_goffs_u.
   Qed.
 

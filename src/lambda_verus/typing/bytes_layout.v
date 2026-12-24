@@ -805,16 +805,72 @@ Qed.
 
 The offsets of the fields of [gstructₛ L u 𝔄l] are [struct_goffs] ([typing/lstate.v]). *)
 (** The offset of field [j] ([struct_off] for [u = false]). *)
-Definition struct_goff (L: struct_layout) (u: bool) (𝔄l: syn_typel) (j: nat) : nat :=
-  if u then default 0%nat (tstruct_goffs L 𝔄l !! j) else struct_off L 𝔄l j.
+Definition struct_goff (L: struct_layout) (u: bool) (𝔄l: syn_typel) (pm: ptr_meta) (j: nat) : nat :=
+  if u then default 0%nat (tstruct_goffs L 𝔄l pm !! j) else struct_off L 𝔄l j.
 
-Lemma tstruct_goffs_snoc L 𝔄l 𝔗 :
-  tstruct_goffs L (𝔄l ++ [𝔗]) =
+(** A tail whose pointers carry no vtable has its static alignment. *)
+Lemma tail_align_nodyn 𝔗 pm : syn_kind 𝔗 ≠ MKVt → tail_align 𝔗 pm = syn_align 𝔗.
+Proof. rewrite /tail_align. by destruct (syn_kind 𝔗). Qed.
+
+(** The alignment of a tail at the metadata of its value is that of its value-dependent
+    MiniRust type. *)
+Lemma tail_align_vmty {𝔗} (y: ~~𝔗) : tail_align 𝔗 (syn_pmeta y) = mty_align (syn_vmty y).
+Proof.
+  rewrite /tail_align. destruct (syn_kind 𝔗) eqn:Hk; [| |done];
+    (rewrite syn_vmty_align; [done|apply syn_kind_nodyn; by rewrite Hk]).
+Qed.
+
+(** The alignment of a tail is that of its value-dependent MiniRust type. *)
+Lemma tail_align_lm 𝔗 pm : tail_align 𝔗 pm = mty_align (lm_vmty (syn_meta 𝔗) pm).
+Proof.
+  rewrite /tail_align. destruct (syn_kind 𝔗) eqn:Hk; [| |done];
+    (rewrite lm_vmty_align; [by rewrite /syn_align /syn_mty lm_align_mty|];
+     apply syn_kind_nodyn; by rewrite Hk).
+Qed.
+
+Lemma tail_align_hasdyn 𝔗 pm : lm_hasdyn (syn_meta 𝔗) = false → tail_align 𝔗 pm = syn_align 𝔗.
+Proof.
+  intros Hd. by rewrite tail_align_lm lm_vmty_align // /syn_align /syn_mty lm_align_mty.
+Qed.
+
+Lemma tail_align_slice 𝔅 pm : tail_align (sliceₛ 𝔅) pm = syn_align (sliceₛ 𝔅).
+Proof. done. Qed.
+
+Lemma tstruct_goffs_snoc L 𝔄l 𝔗 pm :
+  tstruct_goffs L (𝔄l ++ [𝔗]) pm =
     (struct_hlay L (syn_mty <$> 𝔄l)).(sl_offs) ++
-      [hl_tail_off (struct_hlay L (syn_mty <$> 𝔄l)) (syn_align 𝔗)].
+      [hl_tail_off (struct_hlay L (syn_mty <$> 𝔄l)) (tail_align 𝔗 pm)].
 Proof. by rewrite /tstruct_goffs last_snoc removelast_last. Qed.
 
-Lemma length_struct_goffs L u 𝔄l : length (struct_goffs L u 𝔄l) = length 𝔄l.
+(** The offsets of the fields of a sized struct, and of a struct whose tail has no vtable, do
+    not depend on the metadata. *)
+Lemma struct_goffs_sized L 𝔄l pm pm' : struct_goffs L false 𝔄l pm = struct_goffs L false 𝔄l pm'.
+Proof. done. Qed.
+Lemma struct_goff_sized L 𝔄l pm pm' j : struct_goff L false 𝔄l pm j = struct_goff L false 𝔄l pm' j.
+Proof. done. Qed.
+
+Lemma tstruct_goffs_nodyn L 𝔄l pm pm' :
+  default MKThin (syn_kind <$> last 𝔄l) ≠ MKVt → tstruct_goffs L 𝔄l pm = tstruct_goffs L 𝔄l pm'.
+Proof.
+  rewrite /tstruct_goffs. destruct (last 𝔄l) as [𝔗|]; [|done]. simpl. intros Hk.
+  by rewrite !tail_align_nodyn.
+Qed.
+
+Lemma struct_goffs_nodyn L u 𝔄l pm pm' :
+  syn_kind (gstructₛ L u 𝔄l) ≠ MKVt → struct_goffs L u 𝔄l pm = struct_goffs L u 𝔄l pm'.
+Proof.
+  destruct u; [|done]. intros Hk. apply tstruct_goffs_nodyn. move: Hk. cbn [syn_kind].
+  by rewrite -fmap_last.
+Qed.
+
+Lemma struct_goff_nodyn L u 𝔄l pm pm' j :
+  syn_kind (gstructₛ L u 𝔄l) ≠ MKVt → struct_goff L u 𝔄l pm j = struct_goff L u 𝔄l pm' j.
+Proof.
+  intros Hk. destruct u; [|done]. rewrite /struct_goff.
+  have := struct_goffs_nodyn L true 𝔄l pm pm' Hk. rewrite /struct_goffs. by intros ->.
+Qed.
+
+Lemma length_struct_goffs L u 𝔄l pm : length (struct_goffs L u 𝔄l pm) = length 𝔄l.
 Proof.
   destruct u; [|apply length_struct_offs]. simpl.
   destruct (last 𝔄l) as [𝔗|] eqn:E; last first.
@@ -824,12 +880,12 @@ Proof.
   by rewrite Hl length_fmap.
 Qed.
 
-Lemma struct_goff_lookup L u 𝔄l j :
-  (j < length 𝔄l)%nat → struct_goffs L u 𝔄l !! j = Some (struct_goff L u 𝔄l j).
+Lemma struct_goff_lookup L u 𝔄l pm j :
+  (j < length 𝔄l)%nat → struct_goffs L u 𝔄l pm !! j = Some (struct_goff L u 𝔄l pm j).
 Proof.
   destruct u; [|apply struct_off_lookup]. intros Hj. rewrite /struct_goff /=.
-  destruct (tstruct_goffs L 𝔄l !! j) eqn:Hl; [done|].
-  apply lookup_ge_None in Hl. have := length_struct_goffs L true 𝔄l. simpl. lia.
+  destruct (tstruct_goffs L 𝔄l pm !! j) eqn:Hl; [done|].
+  apply lookup_ge_None in Hl. have := length_struct_goffs L true 𝔄l pm. simpl. lia.
 Qed.
 
 (** * Arrays (constant indices)
@@ -1560,7 +1616,7 @@ Fixpoint prfn_bpins_t {𝔄} : prfn 𝔄 → btree → proph_asn → Prop :=
   | gstructₛ L u 𝔅l => λ r t π, match r with
       | inl lr => place_rfn_bpin_at lr (bt_bytes t) π
       | inr rs => if u then True else
-          pall_off (λ X o r', prfn_bpins_t (𝔄:=X) r' (tslice o X t) π) (struct_goffs L u 𝔅l) rs
+          pall_off (λ X o r', prfn_bpins_t (𝔄:=X) r' (tslice o X t) π) (struct_goffs L u 𝔅l PMThin) rs
       end
   | sliceₛ 𝔅 => λ r t π, match r with
       | inl lr => place_rfn_bpin_at lr (bt_bytes t) π
@@ -1807,8 +1863,9 @@ Proof.
   move: 𝔄 r y n. fix FIX 1. move=> 𝔄 r y n.
   destruct r as [lr|r]; [rewrite prfn_sval_inl; intros ->; by destruct 𝔄|].
   destruct 𝔄; simpl; try (destruct r; fail); try done.
-  - intros Hs. apply fill_fields_none. revert r y Hs. rewrite /struct_goffs.
-    generalize (if b then tstruct_goffs s l else struct_offs s l) as offs.
+  - intros Hs. apply fill_fields_none.
+    match goal with |- context [struct_goffs ?L ?u ?l ?pm] => generalize (struct_goffs L u l pm) as offs end.
+    intros offs. revert offs r y Hs.
     elim: l=> [|𝔅 𝔅l IH] offs rs ys /=; [by destruct rs; rewrite zip_with_nil_r|].
     destruct rs as [r' rs], ys as [y ys]. intros [Hs Hss]. destruct offs as [|o offs]; [constructor|].
     simpl. constructor; [|by eapply IH]. simpl. erewrite FIX; [|done]. by rewrite length_replicate.

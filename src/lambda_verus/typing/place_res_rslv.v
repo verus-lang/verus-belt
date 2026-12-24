@@ -275,7 +275,7 @@ Section lty_res.
     iDestruct "Own" as (tπs bs Htπ) "[Own Pad]".
     iDestruct (fields_res_upd with "LFT LCNT PROPH UNIQ TIME E L G ⧖ Own") as "T"; [done..|].
     iApply (ctask_mono with "[Pad] T"). iIntros "($ & $ & %tπs' & %Hb & %Hm & Own) !>".
-    iExists (struct_tree (struct_goffs Lay false 𝔄l) tπs' bs).
+    iExists (struct_tree (struct_goffs Lay false 𝔄l PMThin) tπs' bs).
     iSplit; [iPureIntro; intros π; rewrite Htπ /struct_tree /bt_fill; cbn [bt_bytes]; by rewrite Hb|].
     iSplit; [iPureIntro; intros π; by rewrite Htπ /struct_tree !bt_marks_fill Hm|].
     iExists tπs', bs. iFrame "Own Pad". done.

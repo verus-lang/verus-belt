@@ -2029,7 +2029,8 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print psum_all -- A property of the payload of a sum
 @print px_end -- The split point is computed from the metadata of the split slice
 @print struct_goffs -- the offsets of the fields of a struct (generalized: `u` for a fat tail)
-@print tstruct_goffs -- The offsets of the fields of `gstructₛ L u 𝔄l`: for `u = false` those of `struct_offs`; for `u = true` the head fields at the head layout `struct_hlay L` …
+@print tstruct_goffs -- The offsets of the fields of `gstructₛ L u 𝔄l` for the metadata `pm` of the struct: for `u = false` those of `struct_offs`; for `u = true` the head fields at the head layout `struct_hlay L` …
+@print tail_align -- the alignment of a tail at the metadata `pm` (MiniRust's `compute_align` of the tail): that of its value-dependent MiniRust type for a tail with a vtable, its static alignment otherwise
 @print uk_uniq -- The referent of a unique borrow is at the root of a referent (`URoot`), unless it is in a view
 @print unosibs -- No sibling of `os` but `i` is valid (decided by computation)
 @print vplaceₛ -- The value of a place element rooted at a value

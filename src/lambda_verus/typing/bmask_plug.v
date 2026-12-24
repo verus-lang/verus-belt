@@ -594,11 +594,11 @@ Section bmask_plug.
          (if u then mty_size (lm_vmty (syn_meta 𝔄) (pctx_rpmeta K (phd (psepr x)) pm))
           else syn_bsize 𝔄))%nat ∧
         (∀ j o' s', j < length 𝔄lb →
-          zip (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la))
+          zip (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin)
             (plist_to_list (pmap (G:=λ _, nat) (λ X r, fslot u r) (fields_rfn ζm q lb 0 (psepl x))))
             !! j = Some (o', s') →
-          o' + s' ≤ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) ∨
-          struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) +
+          o' + s' ≤ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb) ∨
+          struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb) +
             (if u then mty_size (lm_vmty (syn_meta 𝔄) (pctx_rpmeta K (phd (psepr x)) pm))
              else syn_bsize 𝔄) ≤ o')%nat ∧
         pctx_hfits K (phd (psepr x)) ζm (fcode (length 𝔄lb) ++ q) pm
@@ -698,16 +698,16 @@ Section bmask_plug.
       set s := (if u then _ else _).
       set ma := plist_to_list (pmap _ (fields_rfn ζm q lb 0 (psepl x))).
       have Hma : length ma = length 𝔄lb by rewrite /ma length_plist_to_list.
-      have Ho : struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) !! length ma =
-          Some (struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb)).
+      have Ho : struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin !! length ma =
+          Some (struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin (length 𝔄lb)).
       { rewrite Hma. apply struct_goff_lookup. rewrite length_app /=. lia. }
-      have Hdm : ∀ j o' m'', j < length ma → zip (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la)) ma !! j = Some (o', m'') →
-          o' + length m'' ≤ struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb) ∨
-          struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb) +
+      have Hdm : ∀ j o' m'', j < length ma → zip (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin) ma !! j = Some (o', m'') →
+          o' + length m'' ≤ struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin (length 𝔄lb) ∨
+          struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin (length 𝔄lb) +
             length (prfn_bmask (pctx_rfn K (phd (psepr x)) ζm (fcode (length 𝔄lb) ++ q) r) s π) ≤ o'.
       { intros j o' m'' Hj Hz. rewrite length_prfn_bmask. apply (Hd j); [lia|].
         rewrite lookup_zip_with in Hz. rewrite lookup_zip_with -(length_pmap_bmask u _ π).
-        destruct (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) !! j); [|done]. simpl in Hz |- *.
+        destruct (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin !! j); [|done]. simpl in Hz |- *.
         rewrite list_lookup_fmap -/ma. destruct (ma !! j); [|done]. simpl in Hz |- *.
         by injection Hz as -> ->. }
       rewrite (fill_fields_replace_mid _ ma _
@@ -1168,10 +1168,10 @@ Qed.
 
 Lemma tstruct_fields_disj L 𝔄l 𝔗 (x: ~~(gstructₛ L true (𝔄l ++ [𝔗]))) :
   lm_hasdyn (syn_meta 𝔗) = false →
-  fields_disjoint (zip (tstruct_goffs L (𝔄l ++ [𝔗])) ((syn_mty <$> 𝔄l) ++ [syn_vmty (plast x)])).
+  fields_disjoint (zip (tstruct_goffs L (𝔄l ++ [𝔗]) PMThin) ((syn_mty <$> 𝔄l) ++ [syn_vmty (plast x)])).
 Proof.
   intros Hd. have Hwf := syn_vmty_wf x. rewrite syn_vmty_tstruct // in Hwf.
-  rewrite tstruct_goffs_snoc -(syn_vmty_align (plast x)) //.
+  rewrite tstruct_goffs_snoc tail_align_hasdyn // -(syn_vmty_align (plast x)) //.
   by apply mty_wf_tuple_inv in Hwf as (? & _ & _).
 Qed.
 
@@ -1205,11 +1205,11 @@ Section hfits_valid.
   Lemma gstruct_hole_disj L u 𝔄lb 𝔄 𝔄la (x: ~~(gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))) l :
     ptr_valid_range l (syn_vbsize x) →
     Forall (λ X, syn_sized X) 𝔄lb ∧
-    struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) +
+    struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb) +
       (if u then mty_size (syn_vmty (phd (psepr x))) else syn_bsize 𝔄) ≤ syn_vbsize x ∧
-    ∀ j o' s', j < length 𝔄lb → zip (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la)) (syn_bsize <$> 𝔄lb) !! j = Some (o', s') →
-      o' + s' ≤ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) ∨
-      struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) +
+    ∀ j o' s', j < length 𝔄lb → zip (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin) (syn_bsize <$> 𝔄lb) !! j = Some (o', s') →
+      o' + s' ≤ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb) ∨
+      struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb) +
         (if u then mty_size (syn_vmty (phd (psepr x))) else syn_bsize 𝔄) ≤ o'.
   Proof.
     intros Hl. destruct u; last first.
@@ -1239,18 +1239,18 @@ Section hfits_valid.
     - (* the tail *)
       have Hnd := tstruct_valid_nodyn x l Hl.
       have Hb := tstruct_fields_vbound L 𝔄lb 𝔄 x Hnd. have Hd := tstruct_fields_disj L 𝔄lb 𝔄 x Hnd.
-      have Hlen : length (tstruct_goffs L (𝔄lb ++ [𝔄])) = S (length 𝔄lb).
-      { have := length_struct_goffs L true (𝔄lb ++ [𝔄]). rewrite length_app /=. lia. }
-      have Hj : ∀ j X, 𝔄lb !! j = Some X → ∃ o, tstruct_goffs L (𝔄lb ++ [𝔄]) !! j = Some o ∧
-          zip (tstruct_goffs L (𝔄lb ++ [𝔄])) ((syn_mty <$> 𝔄lb) ++ [syn_vmty (plast x)]) !! j =
+      have Hlen : length (tstruct_goffs L (𝔄lb ++ [𝔄]) PMThin) = S (length 𝔄lb).
+      { have := length_struct_goffs L true (𝔄lb ++ [𝔄]) PMThin. rewrite length_app /=. lia. }
+      have Hj : ∀ j X, 𝔄lb !! j = Some X → ∃ o, tstruct_goffs L (𝔄lb ++ [𝔄]) PMThin !! j = Some o ∧
+          zip (tstruct_goffs L (𝔄lb ++ [𝔄]) PMThin) ((syn_mty <$> 𝔄lb) ++ [syn_vmty (plast x)]) !! j =
             Some (o, syn_mty X).
-      { intros j X HX. have [o Ho] : is_Some (tstruct_goffs L (𝔄lb ++ [𝔄]) !! j).
+      { intros j X HX. have [o Ho] : is_Some (tstruct_goffs L (𝔄lb ++ [𝔄]) PMThin !! j).
         { apply lookup_lt_is_Some. apply lookup_lt_Some in HX. lia. }
         exists o. split; [done|]. rewrite lookup_zip_with Ho /= lookup_app_l;
           [|rewrite length_fmap; by eapply lookup_lt_Some]. by rewrite list_lookup_fmap HX. }
-      have [ok Hok] : is_Some (tstruct_goffs L (𝔄lb ++ [𝔄]) !! length 𝔄lb).
+      have [ok Hok] : is_Some (tstruct_goffs L (𝔄lb ++ [𝔄]) PMThin !! length 𝔄lb).
       { apply lookup_lt_is_Some. lia. }
-      have Hk : zip (tstruct_goffs L (𝔄lb ++ [𝔄])) ((syn_mty <$> 𝔄lb) ++ [syn_vmty (plast x)]) !!
+      have Hk : zip (tstruct_goffs L (𝔄lb ++ [𝔄]) PMThin) ((syn_mty <$> 𝔄lb) ++ [syn_vmty (plast x)]) !!
           length 𝔄lb = Some (ok, syn_vmty (plast x)).
       { rewrite lookup_zip_with Hok /= lookup_app_r; [|by rewrite length_fmap].
         by rewrite length_fmap Nat.sub_diag. }
@@ -1276,13 +1276,13 @@ Section hfits_valid.
       have Hnd := tstruct_valid_nodyn x l Hl.
       have Hb := tstruct_fields_vbound L (𝔄lb ++ 𝔄 :: 𝔄m) 𝔗 x Hnd.
       have Hd := tstruct_fields_disj L (𝔄lb ++ 𝔄 :: 𝔄m) 𝔗 x Hnd.
-      have Hlen : length (tstruct_goffs L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗])) = S (length (𝔄lb ++ 𝔄 :: 𝔄m)).
-      { have := length_struct_goffs L true ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]). rewrite !length_app /=. lia. }
+      have Hlen : length (tstruct_goffs L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]) PMThin) = S (length (𝔄lb ++ 𝔄 :: 𝔄m)).
+      { have := length_struct_goffs L true ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]) PMThin. rewrite !length_app /=. lia. }
       have Hj : ∀ j X, (𝔄lb ++ 𝔄 :: 𝔄m) !! j = Some X →
-          ∃ o, tstruct_goffs L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]) !! j = Some o ∧
-          zip (tstruct_goffs L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]))
+          ∃ o, tstruct_goffs L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]) PMThin !! j = Some o ∧
+          zip (tstruct_goffs L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]) PMThin)
             ((syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m) ++ [syn_vmty (plast x)]) !! j = Some (o, syn_mty X).
-      { intros j X HX. have [o Ho] : is_Some (tstruct_goffs L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]) !! j).
+      { intros j X HX. have [o Ho] : is_Some (tstruct_goffs L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]) PMThin !! j).
         { apply lookup_lt_is_Some. apply lookup_lt_Some in HX. rewrite Hlen. lia. }
         exists o. split; [done|]. rewrite lookup_zip_with Ho /= lookup_app_l;
           [|rewrite length_fmap; by eapply lookup_lt_Some]. by rewrite list_lookup_fmap HX. }
@@ -1322,7 +1322,7 @@ Section hfits_valid.
       have Hsl : (if u then mty_size (lm_vmty (syn_meta 𝔄f) (pctx_rpmeta K y (syn_pmeta (pctx_get K y))))
           else syn_bsize 𝔄f) = syn_vbsize y.
       { rewrite Hrp. destruct u.
-        - apply (vmty_valid_size _ (l +ₗ struct_goff L true (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb))).
+        - apply (vmty_valid_size _ (l +ₗ struct_goff L true (𝔄lb ++ 𝔄f :: 𝔄la) PMThin (length 𝔄lb))).
           eapply ptr_valid_range_shift; [exact Hl|]. exact Hbd.
         - rewrite syn_vbsize_sized //. eapply ptr_valid_range_sized, ptr_valid_range_shift; [exact Hl|].
           exact Hbd. }

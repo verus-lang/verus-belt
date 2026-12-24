@@ -2195,28 +2195,28 @@ Section lty_share_view2.
   Lemma tstruct_head_vvalid {𝔄lb 𝔅} Lay (lb: hlist lty 𝔄lb)
       (x: ~~(gstructₛ Lay true (𝔄lb ++ [sliceₛ 𝔅]))) l :
     ptr_valid_range l (syn_vbsize x) →
-    fields_vvalid (take (length 𝔄lb) (struct_goffs Lay true (𝔄lb ++ [sliceₛ 𝔅]))) lb (psepl x) l.
+    fields_vvalid (take (length 𝔄lb) (struct_goffs Lay true (𝔄lb ++ [sliceₛ 𝔅]) PMThin)) lb (psepl x) l.
   Proof.
     intros Hl. have Hb := tstruct_fields_vbound Lay 𝔄lb (sliceₛ 𝔅) x (tstruct_valid_nodyn x _ Hl).
     have Hlen : length (struct_hlay Lay (syn_mty <$> 𝔄lb)).(sl_offs) = length 𝔄lb.
     { destruct (struct_hlay_wf Lay (syn_mty <$> 𝔄lb) (syn_mty_wf_list _)) as [Hl' _].
       by rewrite Hl' length_fmap. }
-    change (struct_goffs Lay true (𝔄lb ++ [sliceₛ 𝔅])) with (tstruct_goffs Lay (𝔄lb ++ [sliceₛ 𝔅])).
-    rewrite tstruct_goffs_snoc in Hb |- *. rewrite take_app_length' //. apply fields_valid_vvalid.
+    change (struct_goffs Lay true (𝔄lb ++ [sliceₛ 𝔅]) PMThin) with (tstruct_goffs Lay (𝔄lb ++ [sliceₛ 𝔅]) PMThin).
+    rewrite tstruct_goffs_snoc ?tail_align_slice in Hb |- *. rewrite take_app_length' //. apply fields_valid_vvalid.
     eapply fields_valid_bounds; [exact Hl|].
     move: Hb. rewrite zip_with_app; [|by rewrite length_fmap]. rewrite Forall_app. by intros [? _].
   Qed.
 
   Lemma tstruct_tail_goffs {𝔄lb 𝔅} Lay :
-    drop (length 𝔄lb) (struct_goffs Lay true (𝔄lb ++ [sliceₛ 𝔅])) =
-      [struct_goff Lay true (𝔄lb ++ [sliceₛ 𝔅]) (length 𝔄lb)].
+    drop (length 𝔄lb) (struct_goffs Lay true (𝔄lb ++ [sliceₛ 𝔅]) PMThin) =
+      [struct_goff Lay true (𝔄lb ++ [sliceₛ 𝔅]) PMThin (length 𝔄lb)].
   Proof.
     have Hlen : length (struct_hlay Lay (syn_mty <$> 𝔄lb)).(sl_offs) = length 𝔄lb.
     { destruct (struct_hlay_wf Lay (syn_mty <$> 𝔄lb) (syn_mty_wf_list _)) as [Hl' _].
       by rewrite Hl' length_fmap. }
     rewrite /struct_goff.
-    change (struct_goffs Lay true (𝔄lb ++ [sliceₛ 𝔅])) with (tstruct_goffs Lay (𝔄lb ++ [sliceₛ 𝔅])).
-    rewrite tstruct_goffs_snoc drop_app_length' // lookup_app_r Hlen ?Nat.sub_diag //.
+    change (struct_goffs Lay true (𝔄lb ++ [sliceₛ 𝔅]) PMThin) with (tstruct_goffs Lay (𝔄lb ++ [sliceₛ 𝔅]) PMThin).
+    rewrite tstruct_goffs_snoc ?tail_align_slice drop_app_length' // lookup_app_r Hlen ?Nat.sub_diag //.
   Qed.
 
   (** A struct with a slice tail at a fat position: the head fields as for a struct,
@@ -2230,7 +2230,7 @@ Section lty_share_view2.
     have ?: ↑Nllft ⊆ E by (trans lazyE; [rewrite /lazyE; solve_ndisj|done]).
     have Hlen : length (hcmap (λ _ lt, lty_pat lt) lb) = length 𝔄lb by rewrite length_hcmap.
     have Hl := ty_vvalid_vbsize _ _ _ Hv.
-    have Hvt : ty_vvalid (lty_fold lt) (l +ₗ struct_goff Lay true (𝔄lb ++ [sliceₛ 𝔅]) (length 𝔄lb))
+    have Hvt : ty_vvalid (lty_fold lt) (l +ₗ struct_goff Lay true (𝔄lb ++ [sliceₛ 𝔅]) PMThin (length 𝔄lb))
       (plast x).
     { apply ty_vvalid_intro_vbsize; [done|by apply tstruct_tail_vbound|].
       rewrite -(syn_pmeta_tstruct x). by eapply ty_vvalid_pm_valid. }

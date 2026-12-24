@@ -117,7 +117,7 @@ Section lty_forget.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind'; intros Hf; try done.
     - apply lty_forget_struct in Hf as [-> Hf]. cbn [lty_excl].
-      apply concat_nil_Forall. revert Hf. generalize (struct_goffs L false 𝔄l).
+      apply concat_nil_Forall. revert Hf. generalize (struct_goffs L false 𝔄l PMThin).
       induction IH as [|𝔅 𝔅l lt lts IHh IHt IH']; intros offs Hf; [by destruct offs|].
       destruct Hf as (_ & Hl & Hf). destruct offs as [|o offs]; [constructor|]. cbn [zip_with hcmap]. constructor.
       + by rewrite IHh.
@@ -436,7 +436,7 @@ Section pctx_fun.
     match K in pctx 𝔅 𝔄 return ~~𝔄 → thin_ptr → iProp Σ with
     | PHole => λ _ _, True
     | @GPField _ _ _ 𝔄lb 𝔄 𝔄la L u _ K _ => λ x l,
-        pctx_ptrs K n (phd (psepr x)) (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
+        pctx_ptrs K n (phd (psepr x)) (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb))
     (* The cell of an owned pointer, a unique borrow, a shared reference or a resolved unique
        borrow is a pointer of the metadata of its referent ([own_node], [uniq_node]), whose
        addresses are valid at the size of the value of the referent; the referent has the
@@ -917,14 +917,14 @@ Section wp_pctx.
       of its alignment, which divides that of the struct. *)
   Lemma thin_ptr_aligned_tstruct_tail L 𝔄lb 𝔄 l :
     thin_ptr_aligned l (syn_align (tstructₛ L (𝔄lb ++ [𝔄]))) →
-    thin_ptr_aligned (l +ₗ struct_goff L true (𝔄lb ++ [𝔄]) (length 𝔄lb)) (syn_align 𝔄).
+    thin_ptr_aligned (l +ₗ struct_goff L true (𝔄lb ++ [𝔄]) PMThin (length 𝔄lb)) (syn_align 𝔄).
   Proof.
     destruct (lm_hasdyn (syn_meta 𝔄)) eqn:Hd.
     { (* a trait-object tail: its static alignment is 1 *)
       intros _. destruct (syn_meta_hasdyn 𝔄 Hd) as [u Hu].
       rewrite /syn_align /syn_mty Hu. apply thin_ptr_aligned_1. }
     rewrite syn_align_tstruct // /struct_goff tstruct_goffs_snoc lookup_app_r;
-      [|by rewrite length_tstruct_offs]. rewrite length_tstruct_offs Nat.sub_diag /=.
+      [|by rewrite length_tstruct_offs]. rewrite length_tstruct_offs Nat.sub_diag /= tail_align_hasdyn //.
     have Ha : 0 < syn_align 𝔄 by apply mty_align_pos, syn_mty_wf.
     intros Hal. apply (thin_ptr_aligned_field _ _ _ _ Hal); [by apply align_up_divide|].
     apply Nat.divide_lcm_r.
@@ -935,7 +935,7 @@ Section wp_pctx.
   Lemma thin_ptr_aligned_gfield L u 𝔄lb 𝔄 𝔄la l :
     lm_valid (syn_meta (gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))) →
     thin_ptr_aligned l (syn_align (gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))) →
-    thin_ptr_aligned (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)) (syn_align 𝔄).
+    thin_ptr_aligned (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb)) (syn_align 𝔄).
   Proof.
     intros Hv Hal. destruct u.
     2: { rewrite /struct_goff. apply (thin_ptr_aligned_struct_field _ _ _ 𝔄); [|done].
@@ -956,7 +956,7 @@ Section wp_pctx.
     have Hf : zip (tstruct_lay L hs).(sl_offs) (syn_mty <$> hs) !! length 𝔄lb = Some (o, syn_mty 𝔄).
     { rewrite lookup_zip_with Ho /= list_lookup_fmap /hs lookup_app_r // Nat.sub_diag //. }
     destruct (Forall_lookup_1 _ _ _ _ Hfa Hf) as [Ho' Ha'].
-    have -> : struct_goff L true (hs ++ [𝔄']) (length 𝔄lb) = o.
+    have -> : struct_goff L true (hs ++ [𝔄']) PMThin (length 𝔄lb) = o.
     { rewrite /struct_goff tstruct_goffs_snoc lookup_app_l // Ho //. }
     apply (thin_ptr_aligned_field _ _ _ _ Hal); [done|].
     rewrite /hl_full_align. etrans; [exact Ha'|apply Nat.divide_lcm_l].
@@ -1187,7 +1187,7 @@ Section pctx_acc.
     match K in pctx 𝔅 𝔄 return ~~𝔄 → thin_ptr → list (bkend * list abyte) → iProp Σ with
     | PHole => λ _ _ _, True
     | @GPField _ _ _ 𝔄lb 𝔄 𝔄la L u _ K _ => λ x l,
-        pctx_bptrs K n (phd (psepr x)) (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
+        pctx_bptrs K n (phd (psepr x)) (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb))
     | GPOwn _ _ K => λ x l bss,
         match bss with
         | (bkp, bs) :: bss' => bk_wf bkp ∗ ptr_vcell_atb bkp l x.1.1 (syn_pmeta x.2) bs ∗
@@ -2644,7 +2644,7 @@ Section pctx_acc.
       as (tπk') "(%Hb & Own & $ & $)"; [by eapply lty_hok_field|done|].
     rewrite (pctx_rbytes_noreg _ _ _ _ _ Hreg) in Hb. destruct Hb as [Hb Hbm].
     iModIntro.
-    iExists (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la)) (tπsb ++ tπk' :: tπsa) bs). iSplit.
+    iExists (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin) (tπsb ++ tπk' :: tπsa) bs). iSplit.
     { iPureIntro. rewrite /pctx_rbytes /pctx_rmarks /= Hreg. split; intros π.
       - rewrite Htπ /struct_tree /bt_fill /= !fmap_app !fmap_cons /= Hb. done.
       - rewrite Htπ /struct_tree !bt_marks_fill !fmap_app !fmap_cons /= Hbm. done. }

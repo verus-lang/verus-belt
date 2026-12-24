@@ -1259,7 +1259,7 @@ Section pctx.
     match K in pctx 𝔅 𝔄 return ~~𝔄 → thin_ptr → thin_ptr with
     | PHole => λ _ l, l
     | @GPField _ 𝔄lb 𝔄 𝔄la L u _ K _ => λ x l,
-        pctx_thin_ptr K n (phd (psepr x)) (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
+        pctx_thin_ptr K n (phd (psepr x)) (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb))
     | GPOwn _ _ K => λ x _, pctx_thin_ptr K n x.2 x.1.1
     | @PSum _ 𝔄l EL _ i w K => λ x l,
         pctx_thin_ptr K n (psum_proj_or i x w) (l +ₗ enum_off EL 𝔄l i)
@@ -1384,7 +1384,7 @@ Section pctx.
     match K in pctx 𝔅 𝔄 return ~~𝔄 → nat with
     | PHole => λ _, 0%nat
     | @GPField _ 𝔄lb 𝔄 𝔄la L u _ K _ => λ x,
-        (struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) + pctx_hole_offset K (phd (psepr x)))%nat
+        (struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb) + pctx_hole_offset K (phd (psepr x)))%nat
     | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => λ _, 0%nat
     | @PSum _ 𝔄l EL _ i w K => λ x, (enum_off EL 𝔄l i + pctx_hole_offset K (psum_proj_or i x w))%nat
     | @PUnionF _ 𝔄l UL _ _ i w K => λ x, (union_off UL 𝔄l i + pctx_hole_offset K (union_get i x w))%nat
@@ -1573,7 +1573,7 @@ Section pctx.
     - destruct u; [|iPureIntro; by rewrite lty_rfn_struct prfn_pmeta_gstruct].
       rewrite lty_rfn_struct prfn_pmeta_gstruct /=. iDestruct "H" as "[H _]".
       change (syn_pmeta x) with (default PMThin (last (fields_pmeta x))).
-      iStopProof. generalize (tstruct_goffs L 𝔄l) (pat_struct p) 0%nat.
+      iStopProof. generalize (tstruct_goffs L 𝔄l PMThin) (pat_struct p) 0%nat.
       induction IH as [|𝔅 𝔅l lt lts Hlt _ IH']; intros offs ps j; [by destruct v; iIntros|].
       destruct x as [y x]. destruct offs as [|o offs]; [by destruct v; iIntros "[]"|].
       destruct lts as [|lt' lts'].
@@ -2705,7 +2705,7 @@ Section pctx.
     match K with
     | PHole => Xh
     | @GPField _ 𝔄lb 𝔄 𝔄la L u lb K la =>
-        concat (zip_with (λ o ks, (λ k, o + k)%nat <$> ks) (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la))
+        concat (zip_with (λ o ks, (λ k, o + k)%nat <$> ks) (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin)
           (hcmap (λ _ lt, lty_excl lt) lb ++ pctx_excl K Xh :: hcmap (λ _ lt, lty_excl lt) la))
     | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => []
     | @PSum _ 𝔄l EL _ i _ K => (λ k, enum_off EL 𝔄l i + k)%nat <$> pctx_excl K Xh
@@ -2742,15 +2742,15 @@ Section pctx.
     | PHole => λ _ _ _ _ tπh _ bkh tπ _ _ _ _, ⌜tπ = tπh ∧ bkh = bk⌝
     | @GPField _ 𝔄lb 𝔄 𝔄la L u lb K la => λ x ζm q r tπh Xh bkh tπ d g tid l,
         ∃ tπsb tπk tπsa bs,
-          ⌜∀ π, tπ π = struct_tree (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la)) (tπsb ++ tπk :: tπsa) bs π⌝ ∗
-          ⌜∀ π, struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) + length (bt_bytes (tπk π)) ≤ length bs ∧
-            bt_before_disj (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la)) ((λ tπ, tπ π) <$> tπsb)
-              (struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)) (tπk π)⌝ ∗
-          fields_obownb bk o iv m (take (length 𝔄lb) (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la))) lb
+          ⌜∀ π, tπ π = struct_tree (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin) (tπsb ++ tπk :: tπsa) bs π⌝ ∗
+          ⌜∀ π, struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb) + length (bt_bytes (tπk π)) ≤ length bs ∧
+            bt_before_disj (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin) ((λ tπ, tπ π) <$> tπsb)
+              (struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb)) (tπk π)⌝ ∗
+          fields_obownb bk o iv m (take (length 𝔄lb) (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin)) lb
             (fields_rfn ζm q lb 0 (psepl x)) tπsb d g tid l ∗
           pctx_obgownb bk o (v && u && hnilb la) iv K n pm m (phd (psepr x)) ζm (fcode (length 𝔄lb) ++ q)
-            r tπh Xh bkh tπk d g tid (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)) ∗
-          fields_ogbownb bk o (v && u) iv m (drop (S (length 𝔄lb)) (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la))) la
+            r tπh Xh bkh tπk d g tid (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb)) ∗
+          fields_ogbownb bk o (v && u) iv m (drop (S (length 𝔄lb)) (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin)) la
             (fields_rfn ζm q la (S (length 𝔄lb)) (ptl (psepr x))) tπsa d g tid l ∗
           struct_vpad_atb bk L u (𝔄lb ++ 𝔄 :: 𝔄la) (pctx_rpmeta (GPField L u lb K la) x pm) l bs
     (* The node of an owned pointer ([own_bnodeb]) at the metadata of its pointee (that of the
@@ -2957,16 +2957,16 @@ Section pctx.
   Lemma tstruct_fields_vbound L 𝔄l 𝔗 (x: ~~(gstructₛ L true (𝔄l ++ [𝔗]))) :
     lm_hasdyn (syn_meta 𝔗) = false →
     Forall (λ f, f.1 + mty_size f.2 ≤ syn_vbsize x)%nat
-      (zip (tstruct_goffs L (𝔄l ++ [𝔗])) ((syn_mty <$> 𝔄l) ++ [syn_vmty (plast x)])).
+      (zip (tstruct_goffs L (𝔄l ++ [𝔗]) PMThin) ((syn_mty <$> 𝔄l) ++ [syn_vmty (plast x)])).
   Proof.
     intros Hd. have Hwf := syn_vmty_wf x. rewrite syn_vmty_tstruct // in Hwf.
-    rewrite /syn_vbsize syn_vmty_tstruct // tstruct_goffs_snoc -(syn_vmty_align (plast x)) //.
+    rewrite /syn_vbsize syn_vmty_tstruct // tstruct_goffs_snoc tail_align_hasdyn // -(syn_vmty_align (plast x)) //.
     by apply mty_wf_tuple_inv in Hwf as (_ & ? & _).
   Qed.
 
   Lemma tstruct_tail_vbound L 𝔄l 𝔗 (x: ~~(gstructₛ L true (𝔄l ++ [𝔗]))) l :
     ptr_valid_range l (syn_vbsize x) →
-    ptr_valid_range (l +ₗ struct_goff L true (𝔄l ++ [𝔗]) (length 𝔄l)) (syn_vbsize (plast x)).
+    ptr_valid_range (l +ₗ struct_goff L true (𝔄l ++ [𝔗]) PMThin (length 𝔄l)) (syn_vbsize (plast x)).
   Proof.
     intros Hl. apply vmty_valid_vbsize. eapply ptr_valid_range_shift; [done|].
     have Hb := tstruct_fields_vbound L 𝔄l 𝔗 x (tstruct_valid_nodyn x l Hl).
@@ -2980,7 +2980,7 @@ Section pctx.
 
   Lemma tstruct_head_vbound L 𝔄lb 𝔄 𝔄la (x: ~~(gstructₛ L true (𝔄lb ++ 𝔄 :: 𝔄la))) l :
     𝔄la ≠ [] → ptr_valid_range l (syn_vbsize x) →
-    ptr_valid_range (l +ₗ struct_goff L true (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)) (syn_bsize 𝔄).
+    ptr_valid_range (l +ₗ struct_goff L true (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb)) (syn_bsize 𝔄).
   Proof.
     intros Hne Hl. destruct (exists_last Hne) as (𝔄m & 𝔗 & Heq).
     have E : 𝔄lb ++ 𝔄 :: 𝔄la = (𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗] by rewrite Heq -app_assoc.
@@ -2995,7 +2995,7 @@ Section pctx.
     { apply lookup_lt_is_Some. rewrite Hlen length_app /=. lia. }
     rewrite /struct_goff tstruct_goffs_snoc lookup_app_l; [|rewrite Hlen length_app /=; lia].
     rewrite Ho /=.
-    have Hf : zip (tstruct_goffs L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]))
+    have Hf : zip (tstruct_goffs L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]) PMThin)
         ((syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m) ++ [syn_vmty (plast x)]) !! length 𝔄lb =
       Some (o, syn_mty 𝔄).
     { rewrite tstruct_goffs_snoc lookup_zip_with !lookup_app_l;
@@ -3007,7 +3007,7 @@ Section pctx.
   (** A field of a value at a valid range lies at a valid range. *)
   Lemma struct_field_vbound L u 𝔄lb 𝔄 𝔄la (x: ~~(gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))) l :
     ptr_valid_range l (syn_vbsize x) →
-    ptr_valid_range (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
+    ptr_valid_range (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb))
       (syn_vbsize (phd (psepr x))).
   Proof.
     destruct u.
@@ -3130,7 +3130,7 @@ Section pctx.
     match K with
     | PHole => r
     | @GPField _ 𝔄lb 𝔄 𝔄la L u _ K la =>
-        pctx_place K (PEField (struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
+        pctx_place K (PEField (struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb))
           (if u && hnilb la then syn_kind 𝔄 else MKThin) r)
     | @PSum _ 𝔄l EL _ i _ K => pctx_place K (PEField (enum_off EL 𝔄l i) MKThin (PEDowncast i r))
     | @PUnionF _ 𝔄l UL _ _ i _ K => pctx_place K (PEField (union_off UL 𝔄l i) MKThin r)
@@ -3711,7 +3711,7 @@ Section pctx.
     match K with
     | PHole => []
     | @GPField _ 𝔄lb 𝔄 𝔄la L u _ K la =>
-        field_ctx (pctx_mflag K b) (struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
+        field_ctx (pctx_mflag K b) (struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb))
           (if u && hnilb la then syn_kind 𝔄 else MKThin) :: pctx_ctx K b
     | @PSum _ 𝔄l EL _ i _ K => pe_then_ctx (Proj 0 "a" +ₗ #(enum_off EL 𝔄l i)) :: pctx_ctx K b
     | @PUnionF _ 𝔄l UL _ _ i _ K => pe_then_ctx (Proj 0 "a" +ₗ #(union_off UL 𝔄l i)) :: pctx_ctx K b

@@ -1609,7 +1609,7 @@ Section place_fat.
     { iPureIntro. intros π.
       by rewrite /struct_tree -list_fmap_compose (list_fmap_ext _ bt_leaf) // bt_fill_leaves. }
     rewrite fields_rfn_app fields_rfn_ofty hmap_lastb_app_last hcmap_app fields_bnode_app_gen.
-    change (struct_goffs L true ?A) with (tstruct_goffs L A). rewrite tstruct_goffs_snoc fmap_app.
+    change (struct_goffs L true ?A PMThin) with (tstruct_goffs L A PMThin). rewrite tstruct_goffs_snoc ?tail_align_slice fmap_app.
     rewrite !take_app_length' ?length_tstruct_offs ?length_hcmap ?length_fmap //.
     rewrite !drop_app_length' ?length_tstruct_offs ?length_hcmap ?length_fmap //.
     rewrite fields_ofty_bown. iEval (rewrite /= fields_ty_gho_own_app /= !bi.laterN_sep) in "Gho".
@@ -1633,7 +1633,7 @@ Section place_fat.
     cbn [ltype_bown lty_pat pat_struct]. rewrite {1}lty_rfn_struct /struct_bnodeb -(lty_rfn_struct _ _) Hpm.
     iIntros "(%bπs & %bs & %Htπ & F & Pad)".
     rewrite fields_rfn_app fields_rfn_ofty hmap_lastb_app_last hcmap_app fields_bnode_app_gen.
-    change (struct_goffs L true ?A) with (tstruct_goffs L A). rewrite tstruct_goffs_snoc.
+    change (struct_goffs L true ?A PMThin) with (tstruct_goffs L A PMThin). rewrite tstruct_goffs_snoc ?tail_align_slice.
     rewrite !take_app_length' ?length_tstruct_offs ?length_hcmap //.
     rewrite !drop_app_length' ?length_tstruct_offs ?length_hcmap //.
     iDestruct "F" as "[Fh Ft]".
@@ -1641,7 +1641,7 @@ Section place_fat.
     rewrite fields_ofty_bown. iDestruct "Fh" as "[Fs Gs]".
     destruct (drop (length 𝔄l) bπs) as [|bπt rest] eqn:Hdr; [by iDestruct "Ft" as "[]"|].
     iDestruct "Ft" as "[(%bπl & %Ht & %x' & %fbt & -> & _ & %Hbt & T & Gt) %Hrest]".
-    iExists (fill_fields (zip (tstruct_goffs L (𝔄l ++ [sliceₛ 𝔅])) (fbss ++ [fbt])) (inr <$> bs)).
+    iExists (fill_fields (zip (tstruct_goffs L (𝔄l ++ [sliceₛ 𝔅]) PMThin) (fbss ++ [fbt])) (inr <$> bs)).
     iSplit.
     { iPureIntro. intros π. rewrite Htπ.
       have -> : bπs = ((λ fb, λ _: proph_asn, bt_leaf fb) <$> fbss) ++ [bπt].
@@ -2253,7 +2253,7 @@ Section place_fat.
     rewrite {1}lty_rfn_struct /struct_bnodeb -(lty_rfn_struct _ _) Hpm1.
     rewrite Hpm2 lty_rfn_struct. cbv beta iota.
     rewrite !fields_rfn_app !hmap_lastb_app_last !hcmap_app.
-    change (struct_goffs L true ?A) with (tstruct_goffs L A). rewrite tstruct_goffs_snoc.
+    change (struct_goffs L true ?A PMThin) with (tstruct_goffs L A PMThin). rewrite tstruct_goffs_snoc ?tail_align_slice.
     iIntros "(%tπs & %bs & %Htπ & F & Pad)".
     iEval (rewrite fields_bnode_app_gen) in "F".
     rewrite !take_app_length' ?length_tstruct_offs ?length_hcmap //.
@@ -2303,7 +2303,7 @@ Section place_fat.
     rewrite {1}lty_rfn_struct /struct_bnodeb -(lty_rfn_struct _ _) Hpm2.
     rewrite Hpm1 lty_rfn_struct. cbv beta iota.
     rewrite !fields_rfn_app !hmap_lastb_app_last !hcmap_app.
-    change (struct_goffs L true ?A) with (tstruct_goffs L A). rewrite tstruct_goffs_snoc.
+    change (struct_goffs L true ?A PMThin) with (tstruct_goffs L A PMThin). rewrite tstruct_goffs_snoc ?tail_align_slice.
     iIntros "(%tπs & %bs & %Htπ & F & Pad)".
     iEval (rewrite fields_bnode_app_gen) in "F".
     rewrite !take_app_length' ?length_tstruct_offs ?length_hcmap //.

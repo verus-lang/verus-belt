@@ -2141,7 +2141,7 @@ Section share_comp.
     iEval (cbn [ltype_obownb lty_pat pat_struct]) in "Own".
     iDestruct "Own" as (tπs bs Htπ) "[Fs Pd]".
     rewrite (hmap_lastb_const (λ _ lt, ltype_obown true false false iv lt m)) hmap_app hcmap_app fields_bnode_app_gen.
-    change (struct_goffs L true ?A) with (tstruct_goffs L A). rewrite tstruct_goffs_snoc.
+    change (struct_goffs L true ?A PMThin) with (tstruct_goffs L A PMThin). rewrite tstruct_goffs_snoc ?tail_align_slice.
     rewrite !take_app_length' ?length_tstruct_offs ?length_hcmap //.
     rewrite !drop_app_length' ?length_tstruct_offs ?length_hcmap //.
     iDestruct "Fs" as "[Fh Ft]".
@@ -2158,7 +2158,7 @@ Section share_comp.
     have Halt : thin_ptr_aligned (l +ₗ lt0) (syn_align 𝔅).
     { have := thin_ptr_aligned_tstruct_tail L 𝔄lb (sliceₛ 𝔅) l Hal.
       rewrite /struct_goff tstruct_goffs_snoc lookup_app_r; [|by rewrite Hlh].
-      by rewrite Hlh Nat.sub_diag /= syn_align_slice. }
+      by rewrite Hlh Nat.sub_diag /= tail_align_slice syn_align_slice. }
     set n0 := length (plast y).
     have ? : ArrayLen n0.
     { apply array_len_of_range. move: Hpv. by rewrite syn_pmeta_tstruct_slice /pm_valid. }
@@ -2198,7 +2198,7 @@ Section share_comp.
       cbn [ltype_obownb lty_pat pat_struct]. iExists tπs, bs. iSplit; [done|]. iFrame "Pd".
       rewrite (hmap_lastb_const (λ _ lt, ltype_obown true false false iv lt m)) hmap_app hcmap_app
         fields_bnode_app_gen.
-      change (struct_goffs L true ?A) with (tstruct_goffs L A). rewrite tstruct_goffs_snoc.
+      change (struct_goffs L true ?A PMThin) with (tstruct_goffs L A PMThin). rewrite tstruct_goffs_snoc ?tail_align_slice.
       rewrite !take_app_length' ?length_tstruct_offs ?length_hcmap //.
       rewrite !drop_app_length' ?length_tstruct_offs ?length_hcmap //.
       rewrite Hdr. cbn [head default fields_rfn hmap phd psepr fields_bnode].

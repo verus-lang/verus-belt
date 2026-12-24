@@ -551,7 +551,7 @@ Section two_phase.
           (λ (post: predl (at_thin_ptrₛ i32ₛ :: oplaceₛ (structₛ PL Pl) :: replicate 0 (intₛ usize)))
              (xl: plist (~~) (oplaceₛ (structₛ PL Pl) :: replicate 0 (intₛ usize))),
              let '(x -:: zs) := xl in λ mask π,
-             post ((x.1.1.1 +ₗ struct_goff PL false Pl 0, phd x.1.2) -:: x -:: zs) mask π)).
+             post ((x.1.1.1 +ₗ struct_goff PL false Pl PMThin 0, phd x.1.2) -:: x -:: zs) mask π)).
         { eapply (type_share_proj_instr _ _ _ vx (POwn 8 PHole) β (ShrBlocked (OfTy Pt) β)
             (ShrBlocked (OfTy Pt) β) [PjField 0] Pt).
           { rewrite /Pt. solve_proj_ctx. } all: try done.

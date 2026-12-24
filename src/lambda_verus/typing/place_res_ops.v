@@ -564,8 +564,8 @@ Section view_acc.
       simpl; simpl in HK, Hsw, Htm; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end); try done; iIntros "V"; try by iDestruct "V" as "[]".
     - done.
     - destruct Htm as [Htp Htm].
-      have Ho : struct_goffs Lay u (𝔄lb ++ 𝔄f :: 𝔄la) !! length 𝔄lb =
-          Some (struct_goff Lay u (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb)).
+      have Ho : struct_goffs Lay u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin !! length 𝔄lb =
+          Some (struct_goff Lay u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin (length 𝔄lb)).
       { apply struct_goff_lookup. rewrite length_app /=. lia. }
       rewrite /view_struct hmap_app fields_node_field; [|by rewrite length_hcmap|done].
       iDestruct "V" as "[(_ & V & _) _]". by iApply (IH with "V").
@@ -1046,7 +1046,7 @@ Section view_acc.
       have Hff : struct_fields L 𝔄s !! n0 = Some (o, syn_mty 𝔄f).
       { by rewrite /struct_fields lookup_zip_with Ho list_lookup_fmap Hs𝔄. }
       have Hbf := Forall_lookup_1 _ _ _ _ (struct_fields_bounds L 𝔄s) Hff. simpl in Hbf.
-      have Hgo : struct_goff L false 𝔄s n0 = o by rewrite /struct_goff /struct_off Ho.
+      have Hgo : struct_goff L false 𝔄s PMThin n0 = o by rewrite /struct_goff /struct_off Ho.
       have Hvx : syn_vbsize x = struct_size L 𝔄s by rewrite syn_vbsize_struct.
       have Hvy : syn_vbsize y = syn_bsize 𝔄f by rewrite syn_vbsize_sized.
       have Hly : ptr_valid_range (l +ₗ o) (syn_vbsize y).
@@ -1054,7 +1054,7 @@ Section view_acc.
       destruct (pctx_hfits_valid K y ζm (fcode n0 ++ q) (l +ₗ o) Hreg Hin Hsw Htm Hly) as (_ & Hbd & _).
       rewrite Hvy in Hbd. set ho := pctx_hole_offset K y in Hbd |- *.
       rewrite Hgo !hmap_app /= !fields_bfacts_app /= !papp_sepl !papp_sepr.
-      have Hhd : default 0%nat (head (drop n0 (struct_goffs L false 𝔄s))) = o.
+      have Hhd : default 0%nat (head (drop n0 (struct_goffs L false 𝔄s PMThin))) = o.
       { rewrite /struct_goffs head_lookup lookup_drop Nat.add_0_r Ho. done. }
       rewrite Hhd. rewrite (list_slice_inserts_in o (syn_bsize 𝔄f) ho); [|rewrite HF Hvx; exact Hbf|rewrite Hfb; lia].
       have Hout : ∀ k o' 𝔅1, k ≠ n0 → struct_offs L 𝔄s !! k = Some o' → 𝔄s !! k = Some 𝔅1 →
@@ -1353,8 +1353,8 @@ Section view_acc.
       + iIntros (lt' p' r' dh' gh' dn gn fb ????? (?&?&?&?) ???) "_ _ V'".
         iApply (lty_view_depth_mono with "V'"); lia.
     - destruct Htm as [Htp Htm].
-      have Ho : struct_goffs Lay u (𝔄lb ++ 𝔄f :: 𝔄la) !! length 𝔄lb =
-          Some (struct_goff Lay u (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb)).
+      have Ho : struct_goffs Lay u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin !! length 𝔄lb =
+          Some (struct_goff Lay u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin (length 𝔄lb)).
       { apply struct_goff_lookup. rewrite length_app /=. lia. }
       rewrite /view_struct hmap_app fields_node_field; [|by rewrite length_hcmap|done].
       iDestruct "V" as "[(Vb & V & Va) [%bs #Gpad]]".
@@ -2014,8 +2014,8 @@ Section view_acc.
       simpl; simpl in HK, Hsw, Htm; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end); try done; iIntros (Hl) "V"; try by iDestruct "V" as "[]".
     - iPureIntro. intros _. by rewrite syn_vbsize_sized in Hl.
     - destruct Htm as [Htp Htm].
-      have Ho : struct_goffs Lay u (𝔄lb ++ 𝔄f :: 𝔄la) !! length 𝔄lb =
-          Some (struct_goff Lay u (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb)).
+      have Ho : struct_goffs Lay u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin !! length 𝔄lb =
+          Some (struct_goff Lay u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin (length 𝔄lb)).
       { apply struct_goff_lookup. rewrite length_app /=. lia. }
       rewrite /view_struct hmap_app fields_node_field; [|by rewrite length_hcmap|done].
       iDestruct "V" as "[(_ & V & _) _]".
@@ -2599,7 +2599,7 @@ Section vcleaf.
       intros u Hs; simpl in Hs; try done.
     - (* A struct. *)
       destruct Hs as [_ Hs]. rewrite ltys_shrin_fix in Hs. cbn [lty_excl].
-      generalize (struct_goffs L u' 𝔄l) as offs.
+      generalize (struct_goffs L u' 𝔄l PMThin) as offs.
       induction IH as [|𝔅 𝔅l lt lts Hlt _ IH']; intros offs; [by destruct offs|].
       destruct Hs as [Hs1 Hs2]. destruct offs as [|o offs]; [done|]. simpl.
       rewrite (Hlt u Hs1) /=. by apply IH'.
@@ -2626,7 +2626,7 @@ Section vcleaf.
     - done.
     - intros 𝔄 lt β _ Hs. exact (lty_shrinb_excl lt false Hs).
     - intros 𝔄l Ly lts _ Hk. cbn [lty_excl]. revert Hk.
-      generalize (hcmap (λ _ lt, lty_excl lt) lts) (struct_goffs Ly false 𝔄l).
+      generalize (hcmap (λ _ lt, lty_excl lt) lts) (struct_goffs Ly false 𝔄l PMThin).
       intros kss offs Hk. induction Hk as [|ks kss0 -> _ IH] in offs |- *; [by destruct offs|].
       destruct offs as [|o offs]; [done|]. exact (IH offs).
     - by intros 𝔄 n ? ty lt _ _ _ Hk.
@@ -3830,8 +3830,8 @@ Section unblock.
       simpl; simpl in HK, Hsw, Htm, Hpr; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end); try done; iIntros "V"; try by iDestruct "V" as "[]".
     - done.
     - destruct Htm as [Htp Htm].
-      have Ho : struct_goffs Lay u (𝔄lb ++ 𝔄f :: 𝔄la) !! length 𝔄lb =
-          Some (struct_goff Lay u (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb)).
+      have Ho : struct_goffs Lay u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin !! length 𝔄lb =
+          Some (struct_goff Lay u (𝔄lb ++ 𝔄f :: 𝔄la) PMThin (length 𝔄lb)).
       { apply struct_goff_lookup. rewrite length_app /=. lia. }
       rewrite /view_struct hmap_app fields_node_field; [|by rewrite length_hcmap|done].
       iDestruct "V" as "[(_ & V & _) _]". by iApply (IH with "V").

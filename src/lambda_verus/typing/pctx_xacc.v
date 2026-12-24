@@ -529,7 +529,7 @@ Section xframe.
   Fixpoint pctx_hoff {𝔅 𝔄} (K: pctx 𝔅 𝔄) : nat :=
     match K with
     | PHole => 0
-    | @GPField _ _ _ 𝔄lb 𝔄 𝔄la L u _ K _ => struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) + pctx_hoff K
+    | @GPField _ _ _ 𝔄lb 𝔄 𝔄la L u _ K _ => struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb) + pctx_hoff K
     | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => 0
     | @PSum _ _ _ 𝔄l EL _ i _ K => enum_off EL 𝔄l i + pctx_hoff K
     | @PUnionF _ _ _ 𝔄l UL _ _ i _ K => union_off UL 𝔄l i + pctx_hoff K
@@ -660,11 +660,11 @@ Section xframe.
   Proof. induction xl as [|x xl IH]; inv_fin j; [done|]. intros j. apply IH. Qed.
 
   Local Lemma struct_goffs_lookup L u (𝔄l: syn_typel) j :
-    j < length 𝔄l → struct_goffs L u 𝔄l !! j = Some (struct_goff L u 𝔄l j).
+    j < length 𝔄l → struct_goffs L u 𝔄l PMThin !! j = Some (struct_goff L u 𝔄l PMThin j).
   Proof.
-    intros Hj. rewrite (_ : struct_goff L u 𝔄l j = default 0%nat (struct_goffs L u 𝔄l !! j));
+    intros Hj. rewrite (_ : struct_goff L u 𝔄l PMThin j = default 0%nat (struct_goffs L u 𝔄l PMThin !! j));
       [|rewrite /struct_goff /struct_goffs /struct_off; by destruct u].
-    destruct (struct_goffs L u 𝔄l !! j) eqn:E; [done|].
+    destruct (struct_goffs L u 𝔄l PMThin !! j) eqn:E; [done|].
     apply lookup_ge_None in E. rewrite length_struct_goffs in E. lia.
   Qed.
 

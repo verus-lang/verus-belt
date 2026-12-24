@@ -44,7 +44,7 @@ Section tstruct_example.
   Definition S_len_off : nat := tstruct_off S_head [intₛ usize] 0.
   Definition S_data_off : nat := tstruct_toff S_head [intₛ usize] (syn_align (intₛ i32)).
 
-  Lemma S_goffs_len : tstruct_goffs S_head [intₛ usize; sliceₛ (intₛ i32)] !! 0%nat = Some S_len_off.
+  Lemma S_goffs_len : tstruct_goffs S_head [intₛ usize; sliceₛ (intₛ i32)] PMThin !! 0%nat = Some S_len_off.
   Proof.
     change [intₛ usize; sliceₛ (intₛ i32)] with ([intₛ usize] ++ [sliceₛ (intₛ i32)]).
     rewrite tstruct_goffs_snoc lookup_app_l; [|rewrite length_tstruct_offs /=; lia].
@@ -52,7 +52,7 @@ Section tstruct_example.
       [rewrite length_tstruct_offs /=; lia|].
     by rewrite /S_len_off /tstruct_off Ho.
   Qed.
-  Lemma S_goffs_data : tstruct_goffs S_head [intₛ usize; sliceₛ (intₛ i32)] !! 1%nat = Some S_data_off.
+  Lemma S_goffs_data : tstruct_goffs S_head [intₛ usize; sliceₛ (intₛ i32)] PMThin !! 1%nat = Some S_data_off.
   Proof.
     change [intₛ usize; sliceₛ (intₛ i32)] with ([intₛ usize] ++ [sliceₛ (intₛ i32)]).
     rewrite tstruct_goffs_snoc lookup_app_r length_tstruct_offs //.
