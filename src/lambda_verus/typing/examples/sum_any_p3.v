@@ -16,10 +16,9 @@ place at variant [i] ([SumLty]), whose payload is the state left by the arm; the
 typed once per signature, at a known variant.
 - [move_join_drop_type]: [match e { Left((x, _)) => …, Right((_, y)) => … }] moves [x] out on
   one path and [y] on the other; the body of [k] is the elaborated drop of [e], which reads the
-  tag. There is no rule for the drop of an opened enum at a sum place of a known variant, so in
-  each signature the sum place is first made an enum at any variant inside the body
-  ([tctx_oplace_sum_sumany]) and dropped by [edt_ok_enum_any] ([move_join_drop_body], one lemma
-  for both signatures).
+  tag: in each signature, the opened enum is dropped at the sum place of the signature
+  ([edt_ok_enum_known]: only the subtree of the variant is used; [move_join_drop_body], one
+  lemma for both signatures).
 - [borrow_join_unblock_type]: [match e { Left((ref mut x, _)) => …, Right((_, ref mut x)) => … }]
   at a lifetime [κ]: [Left.0] or [Right.1] is blocked; when [κ] ends, the blocked field is
   unblocked ([unblock_tctx_oplace] at the field of the variant of the signature), and [e] is
@@ -81,10 +80,10 @@ Section sum_any_joins.
       +[EOpenStruct (L:=TL) +[EDead; EStatic true (drop_box_forget_fn i32t)];
         EOpenStruct (L:=UL) +[EStatic true (drop_box_forget_fn i32t); EDead]].
 
-  Lemma tree_ok E L : edt_ok E L tree (SumAnyLty EL lts).
+  Lemma tree_ok E L (i: fin 2) : edt_ok E L tree (SumLty EL tyl i (lts +!! i)).
   Proof.
-    apply (edt_ok_enum_any _ _ _ _ _ ws); [apply sumany_discr_tagged|].
-    intros j. inv_fin j; [|intros j; inv_fin j; [|intros j; inv_fin j]];
+    apply (edt_ok_enum_known _ _ _ _ _ _ (ws -!! i)); [left; apply discr_rest_tagged|].
+    inv_fin i; [|intros i; inv_fin i; [|intros i; inv_fin i]];
       apply edt_ok_struct; repeat apply edt_oks_cons; try apply edt_oks_nil;
       first [by apply edt_ok_dead
             |apply edt_ok_static_dangle;
@@ -92,9 +91,7 @@ Section sum_any_joins.
   Qed.
 
   (** The body of the continuation at the signature of variant [i]: the drop of [e] at the
-      variant [i]. The drop tree reads the discriminant, and there is no rule for the drop of
-      an opened enum at a sum place of a known variant: the sum place is first made an enum at
-      any variant ([tctx_oplace_sum_sumany], inside the body), dropped by [edt_ok_enum_any]. *)
+      variant [i]. *)
   Lemma move_join_drop_body ϝ n (kn ku vx: val) (i: fin 2) :
     let I := InvCtx [] ϝ AtomicClosed in
     let T' := λ _: vec val 0, +[vx ◁ₗown{n} Moved et] in
@@ -103,24 +100,16 @@ Section sum_any_joins.
         (λ (post: pred' (~~ unitₛ)) _, λ mask π, post tt mask π).
   Proof.
     intros I T'.
+    have Hf : lty_fold (SumLty EL tyl i (lts +!! i)) = et.
+    { by inv_fin i; [|intros i; inv_fin i; [|intros i; inv_fin i]]. }
     tyapply typed_body_impl; last first.
-    { tyapply typed_body_tctx_incl.
-    { apply (tctx_oplace_sum_sumany _ _ vx n PHole tyl i lts).
-      - by inv_fin i; [|intros i; inv_fin i; [|intros i; inv_fin i]].
-      - apply lty_wf_to_sum_sumany; [done|done| |].
-        + intros j p. inv_fin j; [done|]. intros j. inv_fin j; [done|]. intros j. inv_fin j.
-        + intros j _. inv_fin j; [|intros j; inv_fin j; [|intros j; inv_fin j]];
-            simpl; split_and!; done.
-      - intros j e mm. inv_fin j; [inv_fin i; [done|intros i; inv_fin i; [done|intros i; inv_fin i]]|].
-        intros j. inv_fin j; [inv_fin i; [done|intros i; inv_fin i; [done|intros i; inv_fin i]]|].
-        intros j. inv_fin j. }
-    tyexact (type_elaborated_drop [] [ϝ ⊑ₗ []] [] ϝ _ vx n (SumAnyLty EL lts) tree +[]
+    { tyexact (type_elaborated_drop [] [ϝ ⊑ₗ []] [] ϝ _ vx n (SumLty EL tyl i (lts +!! i)) tree +[]
       kn ku ret_u ret_u).
     - solve_typing.
     - apply lctx_ictx_alive_nil. solve_typing.
     - apply tree_ok.
-    - by apply elem_of_list_here.
-    - intros _. by apply elem_of_list_further, elem_of_list_here. }
+    - rewrite Hf. by apply elem_of_list_here.
+    - intros _. rewrite Hf. by apply elem_of_list_further, elem_of_list_here. }
     intros post [x []] mask π Hπ y. by split.
   Qed.
 

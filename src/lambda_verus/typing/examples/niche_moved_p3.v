@@ -14,10 +14,9 @@ The program of [examples/niche_moved.v]: [e: Option<Box<i32>>] at the null niche
 one path; both paths jump to a continuation [k] typed at one signature per variant
 ([type_cont_norec_multi]): [e] is the sum place at [None] with its payload whole, or at [Some]
 with the payload moved out. The body of [k] (the elaborated drop of [e], which reads the
-discriminant again, through the bytes left by the move) is typed once per signature; there is
-no rule for the drop of an opened enum at a sum place of a known variant, so in each signature
-the sum place is first made an enum at any variant ([tctx_oplace_sum_sumany], inside the body)
-and dropped by [edt_ok_enum_any]. *)
+discriminant again, through the bytes left by the move) is typed once per signature, at the
+sum place of the signature ([edt_ok_enum_known]: the niche is read in the payload, which owns
+its bytes). *)
 
 Section niche_moved_joins.
   Context `{!typeG Σ}.
@@ -43,11 +42,11 @@ Section niche_moved_joins.
       in the moved-out payload of [Some]). *)
   Local Definition tree : edt (enumₛ NL El) := EOpenEnum (EL:=NL) (𝔄l:=El) +[EDead; EDead].
 
-  Lemma tree_ok E L : edt_ok E L tree (SumAnyLty NL lts).
+  Lemma tree_ok E L (i: fin 2) : edt_ok E L tree (SumLty NL tyl i (lts +!! i)).
   Proof.
-    apply (edt_ok_enum_any _ _ _ _ _ ws).
-    - intros j. right. inv_fin j; [done|]. intros j. inv_fin j; [done|]. intros j. inv_fin j.
-    - intros j. inv_fin j; [|intros j; inv_fin j; [|intros j; inv_fin j]]; by apply edt_ok_dead.
+    apply (edt_ok_enum_known _ _ _ _ _ _ (ws -!! i)).
+    - right. inv_fin i; [done|]. intros i. inv_fin i; [done|]. intros i. inv_fin i.
+    - inv_fin i; [|intros i; inv_fin i; [|intros i; inv_fin i]]; by apply edt_ok_dead.
   Qed.
 
   (** The body of the continuation at the signature of variant [i]. *)
@@ -59,24 +58,16 @@ Section niche_moved_joins.
         (λ (post: pred' (~~ unitₛ)) _, λ mask π, post tt mask π).
   Proof.
     intros I T'.
+    have Hf : lty_fold (SumLty NL tyl i (lts +!! i)) = et.
+    { by inv_fin i; [|intros i; inv_fin i; [|intros i; inv_fin i]]. }
     tyapply typed_body_impl; last first.
-    { tyapply typed_body_tctx_incl.
-    { apply (tctx_oplace_sum_sumany _ _ vx n PHole tyl i lts).
-      - by inv_fin i; [|intros i; inv_fin i; [|intros i; inv_fin i]].
-      - apply lty_wf_to_sum_sumany; [done|done| |].
-        + intros j p. inv_fin j; [done|]. intros j. inv_fin j; [done|]. intros j. inv_fin j.
-        + intros j _. inv_fin j; [|intros j; inv_fin j; [|intros j; inv_fin j]];
-            simpl; split_and!; done.
-      - intros j e mm. inv_fin j; [inv_fin i; [done|intros i; inv_fin i; [done|intros i; inv_fin i]]|].
-        intros j. inv_fin j; [inv_fin i; [done|intros i; inv_fin i; [done|intros i; inv_fin i]]|].
-        intros j. inv_fin j. }
-    tyexact (type_elaborated_drop [] [ϝ ⊑ₗ []] [] ϝ _ vx n (SumAnyLty NL lts) tree +[]
+    { tyexact (type_elaborated_drop [] [ϝ ⊑ₗ []] [] ϝ _ vx n (SumLty NL tyl i (lts +!! i)) tree +[]
       kn ku ret_u ret_u).
     - solve_typing.
     - apply lctx_ictx_alive_nil. solve_typing.
     - apply tree_ok.
-    - by apply elem_of_list_here.
-    - intros _. by apply elem_of_list_further, elem_of_list_here. }
+    - rewrite Hf. by apply elem_of_list_here.
+    - intros _. rewrite Hf. by apply elem_of_list_further, elem_of_list_here. }
     intros post [x []] mask π Hπ y. by split.
   Qed.
 

@@ -1726,6 +1726,9 @@ unfolded union field whose exclusive bytes the frame sees (`pctx_xseen K`), the 
 the enum into a sum place at a variant or back need components without exclusive bytes
 (`PctxNoExclBlockedUnderUnion K Xs`: every list of `Xs` is empty; decided by computation, true on every path
 without such a union step).
+A join by a continuation with a signature per variant (`type_cont_norec_multi`) needs no enum at
+any variant: the code after it sees a sum place at a known variant, whose discriminant is read by
+`type_case_vplace_sum_deep` and which is dropped by `edt_ok_enum_known`.
 
 @check tctx_oplace_sum_sumany -- (join) a sum place at variant `i` as an enum at any variant whose component `i` is its payload; the other components are any places of the folded types of the variants (the payloads of the other paths), with no more receipts; component `i` has no exclusive bytes (`PctxNoExclBlockedUnderUnion K [lty_excl (lts +!! i)]`)
 @check type_sum_sumany_oplace_instr -- (join) the same as an instruction of `k` steps that pay up to `k` more receipts of the enum at any variant (`lty_num_receipts` at the place), e.g. a path that did not borrow joined with one that did
@@ -1830,6 +1833,7 @@ records those of its node (`lty_ufeq`).
 
 @check type_case_vplace_deep -- match on an enum place (`p ◁ₗ pctx_plug K _`, `PctxNoShr K`): owned (`K = POwn n K'`, the liveness premise `static` on an owned path) or behind `&uniq`/boxes
 @check type_case_vplace_sumany_deep -- the same for an enum at any variant, owned or behind `&uniq`/boxes (`p ◁ₗ pctx_plug K _`, `PctxNoShr K`): strictly inside the referent of the innermost unique borrow, or that whole referent (the discriminant read while the body of the borrow is open); no `Skip`; the lifetimes to access the path alive (`pctx_lft`)
+@check type_case_vplace_sum_deep -- the case on the discriminant of a sum place at a known variant `i` (the code after a join whose signatures fix the variant), owned or behind `&uniq`/boxes (`p ◁ₗ pctx_plug K _`, `PctxNoShr K`): only branch `i` is typed, at the same context; the discriminant is read from the rest of the bytes of the variant, or with the payload if it owns its bytes (`discr_rest` or `lty_forget`)
 @print discr_rest -- no read of the discriminator overlaps the payload of variant `j` (tagged layouts, `discr_rest_tagged`)
 @print sumany_discr -- the discriminant of an enum at any variant can be read: at each variant, `discr_rest` or the payload owns its bytes (`lty_forget`: moved-out leaves in the payload of an enum keep the bytes of the moved value; a blocked leaf owns none)
 @check discr_rest_tagged -- tagged layouts read the tag only
@@ -1920,13 +1924,16 @@ Elaborated drops ([design_docs/elaborated-drop.md]): a drop tree (rustc's drop s
 
 @print edt -- drop trees: `EDead` (forgotten), `EStatic d f` (the drop glue `f`, dangling if `d`), `EOpenStruct` (the fields in order; also arrays), `EOpenEnum` (a switch on the variant), `EVariant i` (an enum of a known variant), `EOpenBox fb t` (the pointee along `t`, then the box freed by `fb`), `ECond f t` (rustc's conditional drop: along `t` if the drop flag `f` is set, otherwise nothing)
 @check edt_unwinds -- a tree may unwind: it has a drop glue or a box
-@print edt_okf -- the tree lines up with the place type, with the drop flags `Fs` (`edt_ok E L := edt_okf E L []`): dead parts own their bytes, drop glues of sized leaves have drop-glue types (dangling, or with the implied bounds and the lifetimes of the type alive), opened boxes are unfolded boxes of sized pointees freed by a function of `drop_box_fn_ty`, conditional drops are maybe-moved leaves whose flag is in `Fs`
+@print edt_okk -- the tree lines up with the place type, with the linked drop flags `Fs` and the unlinked flags `Fk` of known values: dead parts own their bytes, drop glues of sized leaves have drop-glue types (dangling, or with the implied bounds and the lifetimes of the type alive), opened boxes are unfolded boxes of sized pointees freed by a function of `drop_box_fn_ty`, conditional drops are maybe-moved leaves whose flag is in `Fs`, or at a flag known to be `true` in `Fk` (any place, dropped along the subtree) or `false` (a moved-out leaf); an opened enum at a sum place of a known variant uses only the subtree of that variant (`edt_ok_enum_known`)
+@print edt_okf -- the instance without known flags (`Fk = []`; `edt_ok E L := edt_okf E L []`)
 @print elaborated_drop -- the program of the drop of an owned local `p` along `t` (`edrop`)
 @print edrop -- the drop of a place expression along a tree, with a normal continuation and an unwind continuation (`None`: cleanup mode, an unwind aborts)
 @print edrop_call -- the call of a drop function at a droppable borrow, at a new local lifetime that ends after the call on both paths
 @check type_elaborated_drop -- the elaborated drop of `p ◁ₗown{n} lt` along a tree that lines up with `lt` ends with `p ◁ₗown{n} Moved (lty_fold lt)`, then `kn`, or (if the tree may unwind) `ku`; proved from typing rules only
 @print dflags -- the linked drop flags `Fs`, of unknown values
 @check type_elaborated_drop_flags -- the same with the linked flags `Fs` of the conditional drops in the context; the flags stay linked (`type_elaborated_drop` is the instance `Fs = []`)
+@print kflags -- the unlinked drop flags `Fk`, of known values (`f ◁ᵇ{φ} b`)
+@check type_elaborated_drop_known -- the same with the unlinked flags `Fk` of known values in the context, after the linked ones; the flags stay as they are (`type_elaborated_drop_flags` is the instance `Fk = []`)
 
 ## Definitions used by the statements
 

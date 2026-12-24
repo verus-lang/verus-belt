@@ -2314,7 +2314,7 @@ nav ul { margin: 0.1em 0; }
       (T' vl)
       (jump: k el)
       tr.</code></pre>
-<p class="item" id="def-typed_body_path_closed"><strong><code>typed_body_path_closed</code></strong> — the paths of the context are closed <span class="loc">typing/elaborated_drop.v:1151</span></p>
+<p class="item" id="def-typed_body_path_closed"><strong><code>typed_body_path_closed</code></strong> — the paths of the context are closed <span class="loc">typing/elaborated_drop.v:1295</span></p>
 <pre><code>Lemma typed_body_path_closed {𝔄 𝔄l 𝔅} E L I (C: <a href="#def-cctx">cctx</a> 𝔅) p (Φ: ~~𝔄 → <a href="#amb-thread_id">thread_id</a> → <a href="#def-val">val</a> → iProp Σ)
     (T: <a href="#def-tctx">tctx</a> 𝔄l) e tr :
   (<a href="#def-Closed">Closed</a> [] p → ⊢ <a href="#def-typed_body">typed_body</a> E L I C (<a href="#def-tctx_elt">TCtx_sem</a> 𝔄 p Φ +:: T) e tr) →
@@ -5161,15 +5161,15 @@ nav ul { margin: 0.1em 0; }
 <p class="item" id="def-lctx_lft_incl"><strong><code>lctx_lft_incl</code></strong> — the lifetime contexts give the inclusion <code>κ ⊑ κ'</code> <span class="loc">typing/lft_contexts.v:117</span></p>
 <pre><code>Definition lctx_lft_incl κ κ' : Prop :=
   <a href="#def-llctx_interp">llctx_interp</a> L -∗ □ (<a href="#def-elctx_interp">elctx_interp</a> E -∗ κ ⊑ κ').</code></pre>
-<p class="item" id="def-lctx_lft_alive"><strong><code>lctx_lft_alive</code></strong> — the lifetime contexts guard the aliveness of <code>κ</code> <span class="loc">typing/lft_contexts.v:212</span></p>
+<p class="item" id="def-lctx_lft_alive"><strong><code>lctx_lft_alive</code></strong> — the lifetime contexts guard the aliveness of <code>κ</code> <span class="loc">typing/lft_contexts.v:222</span></p>
 <pre><code>Definition lctx_lft_alive (κ : <a href="#def-lft">lft</a>) : Prop :=
   ⊢ <a href="#def-lcnt_ctx">lcnt_ctx</a> -∗ <a href="#def-llctx_interp">llctx_interp</a> L -∗ <a href="#def-elctx_interp">elctx_interp</a> E -∗ (<a href="#def-llctx_interp">llctx_interp</a> L &amp;&amp;{↑NllftG}&amp;&amp;&gt; @[κ]).</code></pre>
-<p class="item" id="def-elctx_sat"><strong><code>elctx_sat</code></strong> — the lifetime contexts satisfy the external lifetime context <code>E'</code> <span class="loc">typing/lft_contexts.v:273</span></p>
+<p class="item" id="def-elctx_sat"><strong><code>elctx_sat</code></strong> — the lifetime contexts satisfy the external lifetime context <code>E'</code> <span class="loc">typing/lft_contexts.v:283</span></p>
 <pre><code>Definition elctx_sat E' : Prop :=
   <a href="#def-llctx_interp">llctx_interp</a> L -∗ □ (<a href="#def-elctx_interp">elctx_interp</a> E -∗ <a href="#def-elctx_interp">elctx_interp</a> E').</code></pre>
 <p class="item" id="def-lkey"><strong><code>lkey</code></strong> — the key of a local lifetime: the lifetime and its parents <span class="loc">typing/lft_count.v:22</span></p>
 <pre><code>Definition lkey : Type := <a href="#def-lft">lft</a> * list <a href="#def-lft">lft</a>.</code></pre>
-<p class="item" id="def-lctx_lft_alive_count"><strong><code>lctx_lft_alive_count</code></strong> — opening tokens <code>κl</code> that keep <code>κ</code> alive changes the local lifetime context from <code>L</code> to <code>L'</code> (counts increased) <span class="loc">typing/lft_contexts.v:381</span></p>
+<p class="item" id="def-lctx_lft_alive_count"><strong><code>lctx_lft_alive_count</code></strong> — opening tokens <code>κl</code> that keep <code>κ</code> alive changes the local lifetime context from <code>L</code> to <code>L'</code> (counts increased) <span class="loc">typing/lft_contexts.v:391</span></p>
 <pre><code>Definition lctx_lft_alive_count (E: <a href="#def-elctx">elctx</a>) (L: <a href="#def-llctx">llctx</a>) (κ: <a href="#def-lft">lft</a>) (κl: list <a href="#def-lkey">lkey</a>) (L': <a href="#def-llctx">llctx</a>)
   : Prop :=
   ⊢ <a href="#def-lcnt_ctx">lcnt_ctx</a> -∗ <a href="#def-elctx_interp">elctx_interp</a> E -∗ <a href="#def-llctx_interp">llctx_interp</a> L -∗
@@ -7203,47 +7203,47 @@ with ultys_vcleaf : ∀ 𝔄l, <a href="#def-hlist">hlist</a> (λ 𝔅, option (
     I
     (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K lt])
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-lctx_lft_alive_count_static"><strong><code>lctx_lft_alive_count_static</code></strong> — side condition of the open rules (<code><a href="#def-lctx_lft_alive_count">lctx_lft_alive_count</a> E L κ κl L'</code>: issue open tokens <code>κl</code> keeping <code>κ</code> alive, <code>L ⇝ L'</code>): <code><a href="#def-static">static</a></code> needs no tokens <span class="loc">typing/lft_contexts.v:418</span></p>
+<p class="item" id="def-lctx_lft_alive_count_static"><strong><code>lctx_lft_alive_count_static</code></strong> — side condition of the open rules (<code><a href="#def-lctx_lft_alive_count">lctx_lft_alive_count</a> E L κ κl L'</code>: issue open tokens <code>κl</code> keeping <code>κ</code> alive, <code>L ⇝ L'</code>): <code><a href="#def-static">static</a></code> needs no tokens <span class="loc">typing/lft_contexts.v:428</span></p>
 <pre><code>Lemma lctx_lft_alive_count_static E L : <a href="#def-lctx_lft_alive_count">lctx_lft_alive_count</a> E L <a href="#def-static">static</a> [] L.</code></pre>
-<p class="item" id="def-lctx_lft_alive_count_nil"><strong><code>lctx_lft_alive_count_nil</code></strong> — the empty intersection needs no tokens <span class="loc">typing/lft_contexts.v:489</span></p>
+<p class="item" id="def-lctx_lft_alive_count_nil"><strong><code>lctx_lft_alive_count_nil</code></strong> — the empty intersection needs no tokens <span class="loc">typing/lft_contexts.v:499</span></p>
 <pre><code>Lemma lctx_lft_alive_count_nil E L : <a href="#def-lctx_lft_alive_count">lctx_lft_alive_count</a> E L (<a href="#def-lft_intersect_list">lft_intersect_list</a> []) [] L.</code></pre>
-<p class="item" id="def-lctx_lft_alive_count_intersect"><strong><code>lctx_lft_alive_count_intersect</code></strong> — an intersection: the tokens of both parts, issued in turn <span class="loc">typing/lft_contexts.v:421</span></p>
+<p class="item" id="def-lctx_lft_alive_count_intersect"><strong><code>lctx_lft_alive_count_intersect</code></strong> — an intersection: the tokens of both parts, issued in turn <span class="loc">typing/lft_contexts.v:431</span></p>
 <pre><code>Lemma lctx_lft_alive_count_intersect E L L1 L2 κ1 κ2 κl1 κl2 :
   <a href="#def-lctx_lft_alive_count">lctx_lft_alive_count</a> E L κ1 κl1 L1 →
   <a href="#def-lctx_lft_alive_count">lctx_lft_alive_count</a> E L1 κ2 κl2 L2 →
   <a href="#def-lctx_lft_alive_count">lctx_lft_alive_count</a> E L (κ1 ⊓ κ2) (κl1 ++ κl2) L2.</code></pre>
-<p class="item" id="def-lctx_lft_alive_count_cons"><strong><code>lctx_lft_alive_count_cons</code></strong> — a cons of an intersection list: the tokens of the head and of the rest <span class="loc">typing/lft_contexts.v:492</span></p>
+<p class="item" id="def-lctx_lft_alive_count_cons"><strong><code>lctx_lft_alive_count_cons</code></strong> — a cons of an intersection list: the tokens of the head and of the rest <span class="loc">typing/lft_contexts.v:502</span></p>
 <pre><code>Lemma lctx_lft_alive_count_cons E L L1 L2 κ κs κl1 κl2 :
   <a href="#def-lctx_lft_alive_count">lctx_lft_alive_count</a> E L κ κl1 L1 →
   <a href="#def-lctx_lft_alive_count">lctx_lft_alive_count</a> E L1 (<a href="#def-lft_intersect_list">lft_intersect_list</a> κs) κl2 L2 →
   <a href="#def-lctx_lft_alive_count">lctx_lft_alive_count</a> E L (<a href="#def-lft_intersect_list">lft_intersect_list</a> (κ :: κs)) (κl1 ++ κl2) L2.</code></pre>
-<p class="item" id="def-lctx_lft_alive_count_local"><strong><code>lctx_lft_alive_count_local</code></strong> — a local lifetime <code>κ ⊑ₗ{m} κs</code> of <code>L</code>: the tokens of its parents, then its count goes up by one <span class="loc">typing/lft_contexts.v:430</span></p>
+<p class="item" id="def-lctx_lft_alive_count_local"><strong><code>lctx_lft_alive_count_local</code></strong> — a local lifetime <code>κ ⊑ₗ{m} κs</code> of <code>L</code>: the tokens of its parents, then its count goes up by one <span class="loc">typing/lft_contexts.v:440</span></p>
 <pre><code>Lemma lctx_lft_alive_count_local E L L1 L' i κ κs m κl :
   <a href="#def-lctx_lft_alive_count">lctx_lft_alive_count</a> E L (<a href="#def-lft_intersect_list">lft_intersect_list</a> κs) κl L1 →
   L1 !! i = Some (κ ⊑ₗ{m} κs) →
   L' = &lt;[i := κ ⊑ₗ{S m} κs]&gt; L1 →
   <a href="#def-lctx_lft_alive_count">lctx_lft_alive_count</a> E L κ ((κ, κs) :: κl) L'.</code></pre>
-<p class="item" id="def-lctx_lft_alive_count_local-u27"><strong><code>lctx_lft_alive_count_local'</code></strong> — as <code><a href="#def-lctx_lft_alive_count_local">lctx_lft_alive_count_local</a></code>, with a lookup of <code>κ</code> in <code>L</code> first (for proof search, <code>solve_lctx_lft_alive_count</code>) <span class="loc">typing/lft_contexts.v:498</span></p>
+<p class="item" id="def-lctx_lft_alive_count_local-u27"><strong><code>lctx_lft_alive_count_local'</code></strong> — as <code><a href="#def-lctx_lft_alive_count_local">lctx_lft_alive_count_local</a></code>, with a lookup of <code>κ</code> in <code>L</code> first (for proof search, <code>solve_lctx_lft_alive_count</code>) <span class="loc">typing/lft_contexts.v:508</span></p>
 <pre><code>Lemma lctx_lft_alive_count_local' E L L1 L' i j κ κs m n κl :
   L !! j = Some (κ ⊑ₗ{n} κs) →
   <a href="#def-lctx_lft_alive_count">lctx_lft_alive_count</a> E L (<a href="#def-lft_intersect_list">lft_intersect_list</a> κs) κl L1 →
   L1 !! i = Some (κ ⊑ₗ{m} κs) →
   L' = &lt;[i := κ ⊑ₗ{S m} κs]&gt; L1 →
   <a href="#def-lctx_lft_alive_count">lctx_lft_alive_count</a> E L κ ((κ, κs) :: κl) L'.</code></pre>
-<p class="item" id="def-lctx_lft_alive_count_incl"><strong><code>lctx_lft_alive_count_incl</code></strong> — a lifetime included (<code><a href="#def-lctx_lft_incl">lctx_lft_incl</a></code>) in one kept alive by the tokens <span class="loc">typing/lft_contexts.v:445</span></p>
+<p class="item" id="def-lctx_lft_alive_count_incl"><strong><code>lctx_lft_alive_count_incl</code></strong> — a lifetime included (<code><a href="#def-lctx_lft_incl">lctx_lft_incl</a></code>) in one kept alive by the tokens <span class="loc">typing/lft_contexts.v:455</span></p>
 <pre><code>Lemma lctx_lft_alive_count_incl E L κ κ' κl L' :
   <a href="#def-lctx_lft_incl">lctx_lft_incl</a> E L κ κ' →
   <a href="#def-lctx_lft_alive_count">lctx_lft_alive_count</a> E L κ κl L' →
   <a href="#def-lctx_lft_alive_count">lctx_lft_alive_count</a> E L κ' κl L'.</code></pre>
-<p class="item" id="def-llctx_release"><strong><code>llctx_release</code></strong> — side condition of the close rules: return the tokens <code>κl</code> (each count goes down by one) <span class="loc">typing/lft_contexts.v:368</span></p>
+<p class="item" id="def-llctx_release"><strong><code>llctx_release</code></strong> — side condition of the close rules: return the tokens <code>κl</code> (each count goes down by one) <span class="loc">typing/lft_contexts.v:378</span></p>
 <pre><code>Inductive llctx_release : <a href="#def-llctx">llctx</a> → list <a href="#def-lkey">lkey</a> → <a href="#def-llctx">llctx</a> → Prop :=
 | llctx_release_nil L : llctx_release L [] L
 | llctx_release_cons L L' i κ κs n κl :
     L !! i = Some (κ ⊑ₗ{S n} κs) → llctx_release (&lt;[i := κ ⊑ₗ{n} κs]&gt; L) κl L' →
     llctx_release L ((κ, κs) :: κl) L'.</code></pre>
-<p class="item" id="def-llctx_lookup_here"><strong><code>llctx_lookup_here</code></strong> — lookups in <code>L</code> for the side conditions above <span class="loc">typing/lft_contexts.v:506</span></p>
+<p class="item" id="def-llctx_lookup_here"><strong><code>llctx_lookup_here</code></strong> — lookups in <code>L</code> for the side conditions above <span class="loc">typing/lft_contexts.v:516</span></p>
 <pre><code>Lemma llctx_lookup_here (x: <a href="#def-llctx_elt">llctx_elt</a>) L : (x :: L) !! 0 = Some x.</code></pre>
-<p class="item" id="def-llctx_lookup_there"><strong><code>llctx_lookup_there</code></strong> <span class="loc">typing/lft_contexts.v:508</span></p>
+<p class="item" id="def-llctx_lookup_there"><strong><code>llctx_lookup_there</code></strong> <span class="loc">typing/lft_contexts.v:518</span></p>
 <pre><code>Lemma llctx_lookup_there (x y: <a href="#def-llctx_elt">llctx_elt</a>) L i :
   L !! i = Some y →
   (x :: L) !! S i = Some y.</code></pre>
@@ -8273,7 +8273,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (<a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a>)
     (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">ShrLty</a> (<a href="#def-pctx_plug">pctx_plug</a> K2 (<a href="#def-lty">OfTy</a> (<a href="#def-union_ty">union_ty</a> UL (<a href="#def-uftys">uftys</a> tyl os)))) κ)])
     (λ post '-[x], post -[x]).</code></pre>
-<p>Enums at any variant (<code>typing/place_sum_any.v</code>): the join of paths that opened different variants of an owned enum (below unique borrows: <code>typing/place_sum_any_deep.v</code>, below). A component is accessed after a case (<code><a href="#def-type_case_vplace_sumany_deep">type_case_vplace_sumany_deep</a></code>) or at the variant known to the specification; the whole node is joined, eliminated, resolved (<code><a href="#def-lty_resolve_sumany">lty_resolve_sumany</a></code>), forgotten (<code><a href="#def-lty_forget">lty_forget</a></code>) or dropped (<code><a href="#def-edt_okf">edt_ok_enum_any</a></code>). Below an unfolded union field whose exclusive bytes the frame sees (<code><a href="#amb-pctx_xseen">pctx_xseen</a> K</code>), the rules that turn the enum into a sum place at a variant or back need components without exclusive bytes (<code><a href="#def-PctxNoExclBlockedUnderUnion">PctxNoExclBlockedUnderUnion</a> K Xs</code>: every list of <code>Xs</code> is empty; decided by computation, true on every path without such a union step).</p>
+<p>Enums at any variant (<code>typing/place_sum_any.v</code>): the join of paths that opened different variants of an owned enum (below unique borrows: <code>typing/place_sum_any_deep.v</code>, below). A component is accessed after a case (<code><a href="#def-type_case_vplace_sumany_deep">type_case_vplace_sumany_deep</a></code>) or at the variant known to the specification; the whole node is joined, eliminated, resolved (<code><a href="#def-lty_resolve_sumany">lty_resolve_sumany</a></code>), forgotten (<code><a href="#def-lty_forget">lty_forget</a></code>) or dropped (<code><a href="#def-edt_okk">edt_ok_enum_any</a></code>). Below an unfolded union field whose exclusive bytes the frame sees (<code><a href="#amb-pctx_xseen">pctx_xseen</a> K</code>), the rules that turn the enum into a sum place at a variant or back need components without exclusive bytes (<code><a href="#def-PctxNoExclBlockedUnderUnion">PctxNoExclBlockedUnderUnion</a> K Xs</code>: every list of <code>Xs</code> is empty; decided by computation, true on every path without such a union step). A join by a continuation with a signature per variant (<code><a href="#def-type_cont_norec_multi">type_cont_norec_multi</a></code>) needs no enum at any variant: the code after it sees a sum place at a known variant, whose discriminant is read by <code><a href="#def-type_case_vplace_sum_deep">type_case_vplace_sum_deep</a></code> and which is dropped by <code><a href="#def-edt_okk">edt_ok_enum_known</a></code>.</p>
 <p class="item" id="def-tctx_oplace_sum_sumany"><strong><code>tctx_oplace_sum_sumany</code></strong> — (join) a sum place at variant <code>i</code> as an enum at any variant whose component <code>i</code> is its payload; the other components are any places of the folded types of the variants (the payloads of the other paths), with no more receipts; component <code>i</code> has no exclusive bytes (<code><a href="#def-PctxNoExclBlockedUnderUnion">PctxNoExclBlockedUnderUnion</a> K [<a href="#def-lty_excl">lty_excl</a> (lts +!! i)]</code>) <span class="loc">typing/place_sum_any.v:301</span></p>
 <pre><code>Lemma tctx_oplace_sum_sumany {EL 𝔄l 𝔄} E L p n (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">enumₛ</a> EL 𝔄l) 𝔄) `{!<a href="#def-PctxOwnedPath">PctxOwnedPath</a> K}
     (tyl: <a href="#def-typel">typel</a> 𝔄l) i (lts: <a href="#def-hlist">hlist</a> <a href="#def-lty">lty</a> 𝔄l) `{!<a href="#def-PctxNoExclBlockedUnderUnion">PctxNoExclBlockedUnderUnion</a> K ([<a href="#def-lty_excl">lty_excl</a> (lts +!! i)])}
@@ -8363,7 +8363,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
   (∀ j, j ≠ i → <a href="#def-lty_wfg">lty_wfg</a> (<a href="#def-wpos_child">wpos_child</a> s (<a href="#def-uk_in">uk_in</a> (wp_uk s))) (lts +!! j)) →
   <a href="#def-lty_wf_to">lty_wf_to</a> s (<a href="#def-lty">SumLty</a> EL tyl i (lts +!! i)) (<a href="#def-lty">SumAnyLty</a> EL lts).</code></pre>
 <p>Below unique borrows (<code>typing/place_sum_any_deep.v</code>): the same for places rooted at a value (<code>p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K _</code>, <code><a href="#def-PctxNoShr">PctxNoShr</a> K</code>), the enum strictly inside the referent of the innermost unique borrow (<code><a href="#def-bor_kind">Owned</a></code> mode) or that whole referent (<code><a href="#def-bor_kind">Uniq</a></code> mode, a switch of the body of the borrow); each rule is a ghost step of two program steps (<code><a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a></code>). The leaves of the components are unblocked after the case (<code><a href="#def-type_sumany_vplace_elim">type_sumany_vplace_elim</a></code>), at the sum place. The case on the discriminant is <code><a href="#def-type_case_vplace_sumany_deep">type_case_vplace_sumany_deep</a></code> (with the case rules, below).</p>
-<p class="item" id="def-type_sum_sumany_vplace_instr"><strong><code>type_sum_sumany_vplace_instr</code></strong> — (join) a sum place at variant <code>i</code> as an enum at any variant whose component <code>i</code> is its payload; the other components block only lifetimes (and have only opened keys) that the payload has; same receipts as the payload; component <code>i</code> has no exclusive bytes (<code><a href="#def-PctxNoExclBlockedUnderUnion">PctxNoExclBlockedUnderUnion</a> K [<a href="#def-lty_excl">lty_excl</a> (lts +!! i)]</code>) <span class="loc">typing/place_sum_any_deep.v:353</span></p>
+<p class="item" id="def-type_sum_sumany_vplace_instr"><strong><code>type_sum_sumany_vplace_instr</code></strong> — (join) a sum place at variant <code>i</code> as an enum at any variant whose component <code>i</code> is its payload; the other components block only lifetimes (and have only opened keys) that the payload has; same receipts as the payload; component <code>i</code> has no exclusive bytes (<code><a href="#def-PctxNoExclBlockedUnderUnion">PctxNoExclBlockedUnderUnion</a> K [<a href="#def-lty_excl">lty_excl</a> (lts +!! i)]</code>) <span class="loc">typing/place_sum_any_deep.v:356</span></p>
 <pre><code>Lemma type_sum_sumany_vplace_instr {EL 𝔄l 𝔄} E L I p (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">enumₛ</a> EL 𝔄l) 𝔄) `{!<a href="#def-PctxNoShr">PctxNoShr</a> K}
     `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} (tyl: <a href="#def-typel">typel</a> 𝔄l) i (lts: <a href="#def-hlist">hlist</a> <a href="#def-lty">lty</a> 𝔄l)
     `{!<a href="#def-PctxNoExclBlockedUnderUnion">PctxNoExclBlockedUnderUnion</a> K ([<a href="#def-lty_excl">lty_excl</a> (lts +!! i)])} :
@@ -8378,7 +8378,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (<a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a>)
     (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">SumAnyLty</a> EL lts)])
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-type_sum_sumany_vplace_skips_instr"><strong><code>type_sum_sumany_vplace_skips_instr</code></strong> — (join) the same as an instruction of <code>k</code> more steps that pay up to <code>k</code> more receipts of the place (<code><a href="#def-lty_vnrc">lty_vnrc</a></code>); the other components may block lifetimes that the payload does not, included in <code><a href="#def-pctx_blft">pctx_blft</a> K</code> (<code><a href="#def-lty_blk_ok">lty_blk_ok</a></code>), e.g. a path that did not reborrow joined with one that did <span class="loc">typing/place_sum_any_deep.v:330</span></p>
+<p class="item" id="def-type_sum_sumany_vplace_skips_instr"><strong><code>type_sum_sumany_vplace_skips_instr</code></strong> — (join) the same as an instruction of <code>k</code> more steps that pay up to <code>k</code> more receipts of the place (<code><a href="#def-lty_vnrc">lty_vnrc</a></code>); the other components may block lifetimes that the payload does not, included in <code><a href="#def-pctx_blft">pctx_blft</a> K</code> (<code><a href="#def-lty_blk_ok">lty_blk_ok</a></code>), e.g. a path that did not reborrow joined with one that did <span class="loc">typing/place_sum_any_deep.v:333</span></p>
 <pre><code>Lemma type_sum_sumany_vplace_skips_instr {EL 𝔄l 𝔄} E L I p (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">enumₛ</a> EL 𝔄l) 𝔄)
     `{!<a href="#def-PctxNoShr">PctxNoShr</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} (tyl: <a href="#def-typel">typel</a> 𝔄l) i (lts: <a href="#def-hlist">hlist</a> <a href="#def-lty">lty</a> 𝔄l) k
     `{!<a href="#def-PctxNoExclBlockedUnderUnion">PctxNoExclBlockedUnderUnion</a> K ([<a href="#def-lty_excl">lty_excl</a> (lts +!! i)])} :
@@ -8396,7 +8396,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
 <p class="item" id="def-lty_vnrc"><strong><code>lty_vnrc</code></strong> — the receipts of a place rooted at a value (the root pointer is not a level) <span class="loc">typing/lpath.v:4501</span></p>
 <pre><code>Definition lty_vnrc {𝔄} (lt: <a href="#def-lty">lty</a> 𝔄) : nat :=
   match lt with <a href="#def-lty">OwnPtrLty</a> _ lt' =&gt; <a href="#def-lty_num_receipts">lty_num_receipts</a> lt' 0 0 | lt' =&gt; <a href="#def-lty_num_receipts">lty_num_receipts</a> lt' 0 0 end.</code></pre>
-<p class="item" id="def-type_sumany_sum_vplace_instr"><strong><code>type_sumany_sum_vplace_instr</code></strong> — the sum place at the variant known to the specification (no discriminant read); its component has no exclusive bytes (<code><a href="#def-PctxNoExclBlockedUnderUnion">PctxNoExclBlockedUnderUnion</a></code>) <span class="loc">typing/place_sum_any_deep.v:372</span></p>
+<p class="item" id="def-type_sumany_sum_vplace_instr"><strong><code>type_sumany_sum_vplace_instr</code></strong> — the sum place at the variant known to the specification (no discriminant read); its component has no exclusive bytes (<code><a href="#def-PctxNoExclBlockedUnderUnion">PctxNoExclBlockedUnderUnion</a></code>) <span class="loc">typing/place_sum_any_deep.v:375</span></p>
 <pre><code>Lemma type_sumany_sum_vplace_instr {EL 𝔄l 𝔄} E L I p (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">enumₛ</a> EL 𝔄l) 𝔄) `{!<a href="#def-PctxNoShr">PctxNoShr</a> K}
     `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} (lts: <a href="#def-hlist">hlist</a> <a href="#def-lty">lty</a> 𝔄l) j `{!<a href="#def-PctxNoExclBlockedUnderUnion">PctxNoExclBlockedUnderUnion</a> K ([<a href="#def-lty_excl">lty_excl</a> (lts +!! j)])}
     :
@@ -8406,7 +8406,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (<a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a>)
     (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">SumLty</a> EL (<a href="#def-sumany_tyl">sumany_tyl</a> lts) j (lts +!! j))])
     (λ post '-[x], λ mask π, (∃ a, <a href="#def-pctx_get">pctx_get</a> K x.1 = <a href="#def-pinj">pinj</a> j a) ∧ post -[x] mask π).</code></pre>
-<p class="item" id="def-type_sumany_vplace_elim"><strong><code>type_sumany_vplace_elim</code></strong> — the case on the variant of the value (a ghost step): the continuation typed at the sum place at every variant; no component has exclusive bytes (<code><a href="#def-PctxNoExclBlockedUnderUnion">PctxNoExclBlockedUnderUnion</a></code>) <span class="loc">typing/place_sum_any_deep.v:391</span></p>
+<p class="item" id="def-type_sumany_vplace_elim"><strong><code>type_sumany_vplace_elim</code></strong> — the case on the variant of the value (a ghost step): the continuation typed at the sum place at every variant; no component has exclusive bytes (<code><a href="#def-PctxNoExclBlockedUnderUnion">PctxNoExclBlockedUnderUnion</a></code>) <span class="loc">typing/place_sum_any_deep.v:394</span></p>
 <pre><code>Lemma type_sumany_vplace_elim {EL 𝔄l 𝔄 𝔄l' ℭ} E L I (C: <a href="#def-cctx">cctx</a> ℭ) p (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">enumₛ</a> EL 𝔄l) 𝔄)
     `{!<a href="#def-PctxNoShr">PctxNoShr</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} (lts: <a href="#def-hlist">hlist</a> <a href="#def-lty">lty</a> 𝔄l)
     `{!<a href="#def-PctxNoExclBlockedUnderUnion">PctxNoExclBlockedUnderUnion</a> K (<a href="#def-hcmap">hcmap</a> (λ _ lt, <a href="#def-lty_excl">lty_excl</a> lt) lts)} (T: <a href="#def-tctx">tctx</a> 𝔄l') e trs :
@@ -8418,7 +8418,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">SumAnyLty</a> EL lts) +:: T)
     (<a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a>;; e)
     (λ post '(x -:: xl), let '<a href="#def-xsum">xinj</a> j _ := <a href="#def-to_xsum">to_xsum</a> (<a href="#def-pctx_get">pctx_get</a> K x.1) in trs j post (x -:: xl)).</code></pre>
-<p class="item" id="def-type_fold_vplace_sumany_instr"><strong><code>type_fold_vplace_sumany_instr</code></strong> — fold an enum at any variant of leaves into the leaf <span class="loc">typing/place_sum_any_deep.v:418</span></p>
+<p class="item" id="def-type_fold_vplace_sumany_instr"><strong><code>type_fold_vplace_sumany_instr</code></strong> — fold an enum at any variant of leaves into the leaf <span class="loc">typing/place_sum_any_deep.v:421</span></p>
 <pre><code>Lemma type_fold_vplace_sumany_instr {EL 𝔄l 𝔄} E L I p (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">enumₛ</a> EL 𝔄l) 𝔄) `{!<a href="#def-PctxNoShr">PctxNoShr</a> K}
     `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} (tyl: <a href="#def-typel">typel</a> 𝔄l) :
   <a href="#def-lctx_lft_alive">lctx_lft_alive</a> E L (<a href="#def-pctx_lft">pctx_lft</a> K) →
@@ -8775,7 +8775,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (case: (<a href="#def-expr">GetDiscr</a> (<a href="#def-syn_mty">syn_mty</a> (<a href="#def-syn_type">enumₛ</a> EL 𝔄l)) (<a href="#def-pctx_vexpr">pctx_vexpr</a> K p)) of el)
     (λ post '(x -:: cl), let '<a href="#def-xsum">xinj</a> i _ := <a href="#def-to_xsum">to_xsum</a> (<a href="#def-pctx_get">pctx_get</a> K x.1) in
       (trl -!! i) post (x -:: cl))%<a href="#def-type">type</a>.</code></pre>
-<p class="item" id="def-type_case_vplace_sumany_deep"><strong><code>type_case_vplace_sumany_deep</code></strong> — the same for an enum at any variant, owned or behind <code>&amp;uniq</code>/boxes (<code>p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K _</code>, <code><a href="#def-PctxNoShr">PctxNoShr</a> K</code>): strictly inside the referent of the innermost unique borrow, or that whole referent (the discriminant read while the body of the borrow is open); no <code><a href="#def-Skip">Skip</a></code>; the lifetimes to access the path alive (<code><a href="#def-pctx_lft">pctx_lft</a></code>) <span class="loc">typing/place_sum_any_deep.v:443</span></p>
+<p class="item" id="def-type_case_vplace_sumany_deep"><strong><code>type_case_vplace_sumany_deep</code></strong> — the same for an enum at any variant, owned or behind <code>&amp;uniq</code>/boxes (<code>p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K _</code>, <code><a href="#def-PctxNoShr">PctxNoShr</a> K</code>): strictly inside the referent of the innermost unique borrow, or that whole referent (the discriminant read while the body of the borrow is open); no <code><a href="#def-Skip">Skip</a></code>; the lifetimes to access the path alive (<code><a href="#def-pctx_lft">pctx_lft</a></code>) <span class="loc">typing/place_sum_any_deep.v:446</span></p>
 <pre><code>Lemma type_case_vplace_sumany_deep {EL 𝔄l 𝔄 𝔅l 𝔇} E L I (C: <a href="#def-cctx">cctx</a> 𝔇) p (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">enumₛ</a> EL 𝔄l) 𝔄)
     `{!<a href="#def-PctxNoShr">PctxNoShr</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} (lts: <a href="#def-hlist">hlist</a> <a href="#def-lty">lty</a> 𝔄l)
     `{!<a href="#def-PctxNoExclBlockedUnderUnion">PctxNoExclBlockedUnderUnion</a> K (<a href="#def-hcmap">hcmap</a> (λ _ lt, <a href="#def-lty_excl">lty_excl</a> lt) lts)} (T: <a href="#def-tctx">tctx</a> 𝔅l) el el' trl :
@@ -8789,6 +8789,18 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (case: (<a href="#def-expr">GetDiscr</a> (<a href="#def-syn_mty">syn_mty</a> (<a href="#def-syn_type">enumₛ</a> EL 𝔄l)) (<a href="#def-pctx_vexpr">pctx_vexpr</a> K p)) of el)
     (λ post '(x -:: cl), let '<a href="#def-xsum">xinj</a> i _ := <a href="#def-to_xsum">to_xsum</a> (<a href="#def-pctx_get">pctx_get</a> K x.1) in
       (trl -!! i) post (x -:: cl))%<a href="#def-type">type</a>.</code></pre>
+<p class="item" id="def-type_case_vplace_sum_deep"><strong><code>type_case_vplace_sum_deep</code></strong> — the case on the discriminant of a sum place at a known variant <code>i</code> (the code after a join whose signatures fix the variant), owned or behind <code>&amp;uniq</code>/boxes (<code>p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K _</code>, <code><a href="#def-PctxNoShr">PctxNoShr</a> K</code>): only branch <code>i</code> is typed, at the same context; the discriminant is read from the rest of the bytes of the variant, or with the payload if it owns its bytes (<code><a href="#def-discr_rest">discr_rest</a></code> or <code><a href="#def-lty_forget">lty_forget</a></code>) <span class="loc">typing/place_sum_any_deep.v:621</span></p>
+<pre><code>Lemma type_case_vplace_sum_deep {EL 𝔄l 𝔄 𝔅l 𝔇} E L I (C: <a href="#def-cctx">cctx</a> 𝔇) p (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">enumₛ</a> EL 𝔄l) 𝔄)
+    `{!<a href="#def-PctxNoShr">PctxNoShr</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} (tyl: <a href="#def-typel">typel</a> 𝔄l) (i: fin (length 𝔄l)) (lt: <a href="#def-lty">lty</a> (𝔄l !!ₗ i))
+    (T: <a href="#def-tctx">tctx</a> 𝔅l) el el' tr :
+  <a href="#def-IntoPlistc">IntoPlistc</a> el el' →
+  <a href="#def-discr_rest">discr_rest</a> EL 𝔄l i ∨ <a href="#def-lty_forget">lty_forget</a> lt →
+  <a href="#def-lctx_lft_alive">lctx_lft_alive</a> E L (<a href="#def-pctx_lft">pctx_lft</a> K) →
+  <a href="#def-typed_body">typed_body</a> E L I C (p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">SumLty</a> EL tyl i lt) +:: T) (el' -!! i) tr -∗
+  <a href="#def-typed_body">typed_body</a> E L I C
+    (p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">SumLty</a> EL tyl i lt) +:: T)
+    (case: (<a href="#def-expr">GetDiscr</a> (<a href="#def-syn_mty">syn_mty</a> (<a href="#def-syn_type">enumₛ</a> EL 𝔄l)) (<a href="#def-pctx_vexpr">pctx_vexpr</a> K p)) of el)
+    tr.</code></pre>
 <p class="item" id="def-discr_rest"><strong><code>discr_rest</code></strong> — no read of the discriminator overlaps the payload of variant <code>j</code> (tagged layouts, <code><a href="#def-discr_rest_tagged">discr_rest_tagged</a></code>) <span class="loc">typing/place_sum_any.v:756</span></p>
 <pre><code>Definition discr_rest (EL: <a href="#def-enum_layout">enum_layout</a>) (𝔄l: <a href="#def-syn_typel">syn_typel</a>) (j: fin (length 𝔄l)) : Prop :=
   ∀ off it, (off, it) ∈ <a href="#def-discr_reads">discr_reads</a> (<a href="#def-enum_discr">enum_discr</a> EL 𝔄l) →
@@ -9641,7 +9653,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
   <a href="#def-typed_val">typed_val</a> fT (<a href="#def-drop_fn_live_ty">drop_fn_live_ty</a> ty) (fT, tr) →
   <a href="#def-typed_val">typed_val</a> (<a href="#def-drop_box_glue_fn">drop_box_glue_fn</a> ty fT) (<a href="#def-drop_fn_live_ty">drop_fn_live_ty</a> (<a href="#def-box_ty">box_ty</a> ty)) (<a href="#def-drop_box_glue_fn">drop_box_glue_fn</a> ty fT, ()).</code></pre>
 <p>Elaborated drops ([design_docs/elaborated-drop.md]): a drop tree (rustc's drop styles) says how each part of an owned place is dropped; every part is dropped in place and ends moved-out, so the place ends as <code><a href="#def-lty">Moved</a></code> of its folded type. When a drop unwinds, the remaining parts are dropped in cleanup mode (a second unwind aborts) and the unwind continuation runs.</p>
-<p class="item" id="def-edt"><strong><code>edt</code></strong> — drop trees: <code>EDead</code> (forgotten), <code>EStatic d f</code> (the drop glue <code>f</code>, dangling if <code>d</code>), <code>EOpenStruct</code> (the fields in order; also arrays), <code>EOpenEnum</code> (a switch on the variant), <code>EVariant i</code> (an enum of a known variant), <code>EOpenBox fb t</code> (the pointee along <code>t</code>, then the box freed by <code>fb</code>), <code>ECond f t</code> (rustc's conditional drop: along <code>t</code> if the drop flag <code>f</code> is set, otherwise nothing) <span class="loc">typing/elaborated_drop.v:34</span></p>
+<p class="item" id="def-edt"><strong><code>edt</code></strong> — drop trees: <code>EDead</code> (forgotten), <code>EStatic d f</code> (the drop glue <code>f</code>, dangling if <code>d</code>), <code>EOpenStruct</code> (the fields in order; also arrays), <code>EOpenEnum</code> (a switch on the variant), <code>EVariant i</code> (an enum of a known variant), <code>EOpenBox fb t</code> (the pointee along <code>t</code>, then the box freed by <code>fb</code>), <code>ECond f t</code> (rustc's conditional drop: along <code>t</code> if the drop flag <code>f</code> is set, otherwise nothing) <span class="loc">typing/elaborated_drop.v:36</span></p>
 <pre><code>Inductive edt : <a href="#def-syn_type">syn_type</a> → Type :=
 | EDead {𝔄} : edt 𝔄
 | EStatic {𝔄} (dangle: bool) (f: <a href="#def-val">val</a>) : edt 𝔄
@@ -9652,7 +9664,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
 (* A conditional drop (rustc's [DropStyle::Conditional]): if the drop flag [f] is set, the
    (initialized) leaf is dropped along [t]; otherwise nothing is done. *)
 | ECond {𝔄} (f: <a href="#def-val">val</a>) (t: edt 𝔄) : edt 𝔄.</code></pre>
-<p class="item" id="def-edt_unwinds"><strong><code>edt_unwinds</code></strong> — a tree may unwind: it has a drop glue or a box <span class="loc">typing/elaborated_drop.v:73</span></p>
+<p class="item" id="def-edt_unwinds"><strong><code>edt_unwinds</code></strong> — a tree may unwind: it has a drop glue or a box <span class="loc">typing/elaborated_drop.v:75</span></p>
 <pre><code>Fixpoint edt_unwinds {𝔄} (t: <a href="#def-edt">edt</a> 𝔄) : bool :=
   match t with
   | <a href="#def-edt">EDead</a> =&gt; false
@@ -9665,44 +9677,60 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
   | <a href="#def-edt">EOpenBox</a> _ _ =&gt; true
   | <a href="#def-edt">ECond</a> _ t' =&gt; edt_unwinds t'
   end.</code></pre>
-<p class="item" id="def-edt_okf"><strong><code>edt_okf</code></strong> — the tree lines up with the place type, with the drop flags <code>Fs</code> (<code><a href="#def-edt_ok">edt_ok</a> E L := edt_okf E L []</code>): dead parts own their bytes, drop glues of sized leaves have drop-glue types (dangling, or with the implied bounds and the lifetimes of the type alive), opened boxes are unfolded boxes of sized pointees freed by a function of <code><a href="#def-drop_box_fn_ty">drop_box_fn_ty</a></code>, conditional drops are maybe-moved leaves whose flag is in <code>Fs</code> <span class="loc">typing/elaborated_drop.v:432</span></p>
-<pre><code>Inductive edt_okf (E: <a href="#def-elctx">elctx</a>) (L: <a href="#def-llctx">llctx</a>) (Fs: list (<a href="#def-val">val</a> * <a href="#def-dflag_id">dflag_id</a>)) :
+<p class="item" id="def-edt_okk"><strong><code>edt_okk</code></strong> — the tree lines up with the place type, with the linked drop flags <code>Fs</code> and the unlinked flags <code>Fk</code> of known values: dead parts own their bytes, drop glues of sized leaves have drop-glue types (dangling, or with the implied bounds and the lifetimes of the type alive), opened boxes are unfolded boxes of sized pointees freed by a function of <code><a href="#def-drop_box_fn_ty">drop_box_fn_ty</a></code>, conditional drops are maybe-moved leaves whose flag is in <code>Fs</code>, or at a flag known to be <code>true</code> in <code>Fk</code> (any place, dropped along the subtree) or <code>false</code> (a moved-out leaf); an opened enum at a sum place of a known variant uses only the subtree of that variant (<code>edt_ok_enum_known</code>) <span class="loc">typing/elaborated_drop.v:439</span></p>
+<pre><code>Inductive edt_okk (E: <a href="#def-elctx">elctx</a>) (L: <a href="#def-llctx">llctx</a>) (Fs: list (<a href="#def-val">val</a> * <a href="#def-dflag_id">dflag_id</a>))
+    (Fk: list (<a href="#def-val">val</a> * <a href="#def-dflag_id">dflag_id</a> * bool)) :
     ∀ {𝔄}, <a href="#def-edt">edt</a> 𝔄 → <a href="#def-lty">lty</a> 𝔄 → Prop :=
-| edt_ok_dead {𝔄} `{!<a href="#def-Sized">Sized</a> 𝔄} (lt: <a href="#def-lty">lty</a> 𝔄) : <a href="#def-lty_forget">lty_forget</a> lt → edt_okf E L Fs <a href="#def-edt">EDead</a> lt
+| edt_ok_dead {𝔄} `{!<a href="#def-Sized">Sized</a> 𝔄} (lt: <a href="#def-lty">lty</a> 𝔄) : <a href="#def-lty_forget">lty_forget</a> lt → edt_okk E L Fs Fk <a href="#def-edt">EDead</a> lt
 | edt_ok_static_dangle {𝔄} `{!<a href="#def-Sized">Sized</a> 𝔄} (ty: <a href="#def-type">type</a> 𝔄) f :
-    <a href="#def-typed_val">typed_val</a> f (<a href="#def-drop_glue_dangle_fn_ty">drop_glue_dangle_fn_ty</a> ty) (f, ()) → edt_okf E L Fs (<a href="#def-edt">EStatic</a> true f) (<a href="#def-lty">OfTy</a> ty)
+    <a href="#def-typed_val">typed_val</a> f (<a href="#def-drop_glue_dangle_fn_ty">drop_glue_dangle_fn_ty</a> ty) (f, ()) → edt_okk E L Fs Fk (<a href="#def-edt">EStatic</a> true f) (<a href="#def-lty">OfTy</a> ty)
 | edt_ok_static_live {𝔄} `{!<a href="#def-Sized">Sized</a> 𝔄} (ty: <a href="#def-type">type</a> 𝔄) f :
     <a href="#def-typed_val">typed_val</a> f (<a href="#def-drop_glue_fn_ty">drop_glue_fn_ty</a> ty) (f, ()) → <a href="#def-elctx_sat">elctx_sat</a> E L (ty_E ty) →
-    <a href="#def-lctx_lft_alive">lctx_lft_alive</a> E L (<a href="#def-ty_lft">ty_lft</a> ty) → edt_okf E L Fs (<a href="#def-edt">EStatic</a> false f) (<a href="#def-lty">OfTy</a> ty)
+    <a href="#def-lctx_lft_alive">lctx_lft_alive</a> E L (<a href="#def-ty_lft">ty_lft</a> ty) → edt_okk E L Fs Fk (<a href="#def-edt">EStatic</a> false f) (<a href="#def-lty">OfTy</a> ty)
 | edt_ok_struct {Lay 𝔄l} (ts: <a href="#def-hlist">hlist</a> <a href="#def-edt">edt</a> 𝔄l) (lts: <a href="#def-hlist">hlist</a> <a href="#def-lty">lty</a> 𝔄l) :
-    edt_oksf E L Fs ts lts → edt_okf E L Fs (<a href="#def-edt">EOpenStruct</a> (L:=Lay) ts) (<a href="#def-StructLty">StructLty</a> Lay lts)
+    edt_oksk E L Fs Fk ts lts → edt_okk E L Fs Fk (<a href="#def-edt">EOpenStruct</a> (L:=Lay) ts) (<a href="#def-StructLty">StructLty</a> Lay lts)
 | edt_ok_enum {EL 𝔄l} (ts: <a href="#def-hlist">hlist</a> <a href="#def-edt">edt</a> 𝔄l) (tyl: <a href="#def-typel">typel</a> 𝔄l) (ws: <a href="#def-plist">plist</a> (~~) 𝔄l) :
-    (∀ i, edt_okf E L Fs (ts +!! i) (<a href="#def-lty">OfTy</a> (tyl +!! i))) →
-    edt_okf E L Fs (<a href="#def-edt">EOpenEnum</a> (EL:=EL) ts) (<a href="#def-lty">OfTy</a> (<a href="#def-enum_ty">enum_ty</a> EL tyl))
+    (∀ i, edt_okk E L Fs Fk (ts +!! i) (<a href="#def-lty">OfTy</a> (tyl +!! i))) →
+    edt_okk E L Fs Fk (<a href="#def-edt">EOpenEnum</a> (EL:=EL) ts) (<a href="#def-lty">OfTy</a> (<a href="#def-enum_ty">enum_ty</a> EL tyl))
 (* An enum at any variant ([design_docs/multi-variant-sum.md], §3.6): its discriminant can be
    read ([<a href="#def-sumany_discr">sumany_discr</a>]). *)
 | edt_ok_enum_any {EL 𝔄l} (ts: <a href="#def-hlist">hlist</a> <a href="#def-edt">edt</a> 𝔄l) (lts: <a href="#def-hlist">hlist</a> <a href="#def-lty">lty</a> 𝔄l) (ws: <a href="#def-plist">plist</a> (~~) 𝔄l) :
-    <a href="#def-sumany_discr">sumany_discr</a> EL lts → (∀ i, edt_okf E L Fs (ts +!! i) (lts +!! i)) →
-    edt_okf E L Fs (<a href="#def-edt">EOpenEnum</a> (EL:=EL) ts) (<a href="#def-lty">SumAnyLty</a> EL lts)
+    <a href="#def-sumany_discr">sumany_discr</a> EL lts → (∀ i, edt_okk E L Fs Fk (ts +!! i) (lts +!! i)) →
+    edt_okk E L Fs Fk (<a href="#def-edt">EOpenEnum</a> (EL:=EL) ts) (<a href="#def-lty">SumAnyLty</a> EL lts)
+(* An opened enum at a known variant [i]: the switch takes branch [i]; the discriminant can be
+   read from the rest of the bytes of the variant, or with the payload if it owns its bytes. *)
+| edt_ok_enum_known {EL 𝔄l} (ts: <a href="#def-hlist">hlist</a> <a href="#def-edt">edt</a> 𝔄l) (tyl: <a href="#def-typel">typel</a> 𝔄l) (i: fin (length 𝔄l))
+    (w: ~~ (𝔄l !!ₗ i)) (lt: <a href="#def-lty">lty</a> (𝔄l !!ₗ i)) :
+    <a href="#def-discr_rest">discr_rest</a> EL 𝔄l i ∨ <a href="#def-lty_forget">lty_forget</a> lt → edt_okk E L Fs Fk (ts +!! i) lt →
+    edt_okk E L Fs Fk (<a href="#def-edt">EOpenEnum</a> (EL:=EL) ts) (<a href="#def-lty">SumLty</a> EL tyl i lt)
 | edt_ok_variant {EL 𝔄l} (tyl: <a href="#def-typel">typel</a> 𝔄l) (i: fin (length 𝔄l)) (w: ~~ (𝔄l !!ₗ i))
     (t: <a href="#def-edt">edt</a> (𝔄l !!ₗ i)) (lt: <a href="#def-lty">lty</a> (𝔄l !!ₗ i)) :
-    edt_okf E L Fs t lt → edt_okf E L Fs (<a href="#def-edt">EVariant</a> (EL:=EL) i t) (<a href="#def-lty">SumLty</a> EL tyl i lt)
+    edt_okk E L Fs Fk t lt → edt_okk E L Fs Fk (<a href="#def-edt">EVariant</a> (EL:=EL) i t) (<a href="#def-lty">SumLty</a> EL tyl i lt)
 | edt_ok_box {𝔅} `{!<a href="#def-Sized">Sized</a> 𝔅} m (fb: <a href="#def-val">val</a>) (t: <a href="#def-edt">edt</a> 𝔅) (lt: <a href="#def-lty">lty</a> 𝔅) :
-    m = <a href="#def-syn_bsize">syn_bsize</a> 𝔅 → <a href="#def-typed_val">typed_val</a> fb (<a href="#def-drop_box_fn_ty">drop_box_fn_ty</a> (<a href="#def-syn_ulm">syn_ulm</a> 𝔅)) (fb, ()) → edt_okf E L Fs t lt →
-    edt_okf E L Fs (<a href="#def-edt">EOpenBox</a> fb t) (<a href="#def-lty">OwnPtrLty</a> m lt)
+    m = <a href="#def-syn_bsize">syn_bsize</a> 𝔅 → <a href="#def-typed_val">typed_val</a> fb (<a href="#def-drop_box_fn_ty">drop_box_fn_ty</a> (<a href="#def-syn_ulm">syn_ulm</a> 𝔅)) (fb, ()) → edt_okk E L Fs Fk t lt →
+    edt_okk E L Fs Fk (<a href="#def-edt">EOpenBox</a> fb t) (<a href="#def-lty">OwnPtrLty</a> m lt)
 (* A maybe-moved leaf whose flag [f] (named [φ]) is in [Fs] ([design_docs/maybe-moved.md],
    §4.8): the initialized leaf is dropped along [t]. *)
 | edt_ok_cond {𝔄} `{!<a href="#def-Sized">Sized</a> 𝔄} (f: <a href="#def-val">val</a>) φ (t: <a href="#def-edt">edt</a> 𝔄) (ty: <a href="#def-type">type</a> 𝔄) :
-    (f, φ) ∈ Fs → edt_okf E L Fs t (<a href="#def-lty">OfTy</a> ty) → edt_okf E L Fs (<a href="#def-edt">ECond</a> f t) (<a href="#def-lty">MaybeMoved</a> φ ty)
-with edt_oksf (E: <a href="#def-elctx">elctx</a>) (L: <a href="#def-llctx">llctx</a>) (Fs: list (<a href="#def-val">val</a> * <a href="#def-dflag_id">dflag_id</a>)) :
+    (f, φ) ∈ Fs → edt_okk E L Fs Fk t (<a href="#def-lty">OfTy</a> ty) → edt_okk E L Fs Fk (<a href="#def-edt">ECond</a> f t) (<a href="#def-lty">MaybeMoved</a> φ ty)
+(* A conditional drop at a flag [f] known to be [true] (in [Fk]): the place is dropped along [t]. *)
+| edt_ok_cond_known_true {𝔄} `{!<a href="#def-Sized">Sized</a> 𝔄} (f: <a href="#def-val">val</a>) φ (t: <a href="#def-edt">edt</a> 𝔄) (lt: <a href="#def-lty">lty</a> 𝔄) :
+    (f, φ, true) ∈ Fk → edt_okk E L Fs Fk t lt → edt_okk E L Fs Fk (<a href="#def-edt">ECond</a> f t) lt
+(* A conditional drop at a flag [f] known to be [false] (in [Fk]): the place is moved-out. *)
+| edt_ok_cond_known_false {𝔄} `{!<a href="#def-Sized">Sized</a> 𝔄} (f: <a href="#def-val">val</a>) φ (t: <a href="#def-edt">edt</a> 𝔄) (ty: <a href="#def-type">type</a> 𝔄) :
+    (f, φ, false) ∈ Fk → edt_okk E L Fs Fk (<a href="#def-edt">ECond</a> f t) (<a href="#def-lty">Moved</a> ty)
+with edt_oksk (E: <a href="#def-elctx">elctx</a>) (L: <a href="#def-llctx">llctx</a>) (Fs: list (<a href="#def-val">val</a> * <a href="#def-dflag_id">dflag_id</a>))
+    (Fk: list (<a href="#def-val">val</a> * <a href="#def-dflag_id">dflag_id</a> * bool)) :
     ∀ {𝔄l}, <a href="#def-hlist">hlist</a> <a href="#def-edt">edt</a> 𝔄l → <a href="#def-hlist">hlist</a> <a href="#def-lty">lty</a> 𝔄l → Prop :=
-| edt_oks_nil : edt_oksf E L Fs +[] +[]
+| edt_oks_nil : edt_oksk E L Fs Fk +[] +[]
 | edt_oks_cons {𝔄 𝔄l} (t: <a href="#def-edt">edt</a> 𝔄) (ts: <a href="#def-hlist">hlist</a> <a href="#def-edt">edt</a> 𝔄l) (lt: <a href="#def-lty">lty</a> 𝔄) (lts: <a href="#def-hlist">hlist</a> <a href="#def-lty">lty</a> 𝔄l) :
-    edt_okf E L Fs t lt → edt_oksf E L Fs ts lts → edt_oksf E L Fs (t +:: ts) (lt +:: lts).</code></pre>
-<p class="item" id="def-elaborated_drop"><strong><code>elaborated_drop</code></strong> — the program of the drop of an owned local <code>p</code> along <code>t</code> (<code><a href="#def-edrop">edrop</a></code>) <span class="loc">typing/elaborated_drop.v:1167</span></p>
+    edt_okk E L Fs Fk t lt → edt_oksk E L Fs Fk ts lts → edt_oksk E L Fs Fk (t +:: ts) (lt +:: lts).</code></pre>
+<p class="item" id="def-edt_okf"><strong><code>edt_okf</code></strong> — the instance without known flags (<code>Fk = []</code>; <code><a href="#def-edt_ok">edt_ok</a> E L := edt_okf E L []</code>) <span class="loc">typing/elaborated_drop.v:511</span></p>
+<pre><code>Notation edt_okf E L Fs := (<a href="#def-edt_okk">edt_okk</a> E L Fs []).</code></pre>
+<p class="item" id="def-elaborated_drop"><strong><code>elaborated_drop</code></strong> — the program of the drop of an owned local <code>p</code> along <code>t</code> (<code><a href="#def-edrop">edrop</a></code>) <span class="loc">typing/elaborated_drop.v:1311</span></p>
 <pre><code>Definition elaborated_drop {𝔄} (t: <a href="#def-edt">edt</a> 𝔄) (p: <a href="#def-path">path</a>) (kn ku: <a href="#def-val">val</a>) : <a href="#def-expr">expr</a> :=
   <a href="#def-edrop">edrop</a> t (<a href="#def-place_expr">PEDeref</a> (<a href="#def-syn_kind">syn_kind</a> 𝔄) None (<a href="#def-place_expr">PEVal</a> p)) kn (Some (<a href="#def-of_val">of_val</a> ku)).</code></pre>
-<p class="item" id="def-edrop"><strong><code>edrop</code></strong> — the drop of a place expression along a tree, with a normal continuation and an unwind continuation (<code>None</code>: cleanup mode, an unwind aborts) <span class="loc">typing/elaborated_drop.v:138</span></p>
+<p class="item" id="def-edrop"><strong><code>edrop</code></strong> — the drop of a place expression along a tree, with a normal continuation and an unwind continuation (<code>None</code>: cleanup mode, an unwind aborts) <span class="loc">typing/elaborated_drop.v:140</span></p>
 <pre><code>Fixpoint edrop {𝔄} (t: <a href="#def-edt">edt</a> 𝔄) (r: <a href="#def-place_expr">place_expr</a>) (kn: <a href="#def-expr">expr</a>) (ku: option <a href="#def-expr">expr</a>) {struct t} : <a href="#def-expr">expr</a> :=
   match t with
   | <a href="#def-edt">EDead</a> =&gt; <a href="#def-enorm">enorm</a> (<a href="#def-ejump">ejump</a> kn)
@@ -9737,14 +9765,14 @@ with edt_oksf (E: <a href="#def-elctx">elctx</a>) (L: <a href="#def-llctx">llctx
       (if: <a href="#notation-u21-u1d9c-u7b">!ᶜ{</a><a href="#def-syn_mty">syn_mty</a> <a href="#def-syn_type">boolₛ</a>} (<a href="#def-pe_addr">pe_addr</a> (<a href="#def-PEAt">PEAt</a> f))
        then edrop t' r kn ku else <a href="#def-ejump">ejump</a> kn)%E
   end.</code></pre>
-<p class="item" id="def-edrop_call"><strong><code>edrop_call</code></strong> — the call of a drop function at a droppable borrow, at a new local lifetime that ends after the call on both paths <span class="loc">typing/elaborated_drop.v:126</span></p>
+<p class="item" id="def-edrop_call"><strong><code>edrop_call</code></strong> — the call of a drop function at a droppable borrow, at a new local lifetime that ends after the call on both paths <span class="loc">typing/elaborated_drop.v:128</span></p>
 <pre><code>Definition edrop_call (f: <a href="#def-val">val</a>) (r: <a href="#def-place_expr">place_expr</a>) (kn: <a href="#def-expr">expr</a>) (ku: option <a href="#def-expr">expr</a>) : <a href="#def-expr">expr</a> :=
   (<a href="#def-Newlft">Newlft</a>;;
    let: "_eb" := <a href="#notation-u26-u1d58">&amp;ᵘ</a> (<a href="#def-pe_ptr">pe_ptr</a> r) in
    let: "_ef" := f in
    call: "_ef" ["_eb"] → (<a href="#def-ekont_ret">ekont_ret</a> (<a href="#def-Endlft">Endlft</a>;; <a href="#def-ejump">ejump</a> kn))
      ⇝ (<a href="#def-ekont">ekont</a> (match ku with Some u =&gt; <a href="#def-Endlft">Endlft</a>;; <a href="#def-ejump">ejump</a> u | None =&gt; <a href="#def-expr">Abort</a> end)))%E.</code></pre>
-<p class="item" id="def-type_elaborated_drop"><strong><code>type_elaborated_drop</code></strong> — the elaborated drop of <code>p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n} lt</code> along a tree that lines up with <code>lt</code> ends with <code>p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n} <a href="#def-lty">Moved</a> (<a href="#def-lty_fold">lty_fold</a> lt)</code>, then <code>kn</code>, or (if the tree may unwind) <code>ku</code>; proved from typing rules only <span class="loc">typing/elaborated_drop.v:1198</span></p>
+<p class="item" id="def-type_elaborated_drop"><strong><code>type_elaborated_drop</code></strong> — the elaborated drop of <code>p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n} lt</code> along a tree that lines up with <code>lt</code> ends with <code>p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n} <a href="#def-lty">Moved</a> (<a href="#def-lty_fold">lty_fold</a> lt)</code>, then <code>kn</code>, or (if the tree may unwind) <code>ku</code>; proved from typing rules only <span class="loc">typing/elaborated_drop.v:1361</span></p>
 <pre><code>Lemma type_elaborated_drop {𝔄 𝔄l ℭ} `{!<a href="#def-Sized">Sized</a> 𝔄} E L Il ϝ' (C: <a href="#def-cctx">cctx</a> ℭ) p n
     (lt: <a href="#def-lty">lty</a> 𝔄) (t: <a href="#def-edt">edt</a> 𝔄) (T: <a href="#def-tctx">tctx</a> 𝔄l) (kn ku: <a href="#def-val">val</a>) trn tru :
   let I := <a href="#def-invctx">InvCtx</a> Il ϝ' AtomicClosed in
@@ -9759,13 +9787,13 @@ with edt_oksf (E: <a href="#def-elctx">elctx</a>) (L: <a href="#def-llctx">llctx
       (<a href="#def-elaborated_drop">elaborated_drop</a> t p kn ku)
       (λ post '(_ -:: xl), λ mask π, ∀ y,
          trn post (y -:: xl) mask π ∧ (<a href="#def-edt_unwinds">edt_unwinds</a> t → tru post (y -:: xl) mask π))%<a href="#def-type">type</a>.</code></pre>
-<p class="item" id="def-dflags"><strong><code>dflags</code></strong> — the linked drop flags <code>Fs</code>, of unknown values <span class="loc">typing/elaborated_drop.v:483</span></p>
+<p class="item" id="def-dflags"><strong><code>dflags</code></strong> — the linked drop flags <code>Fs</code>, of unknown values <span class="loc">typing/elaborated_drop.v:524</span></p>
 <pre><code>Fixpoint dflags (Fs: list (<a href="#def-val">val</a> * <a href="#def-dflag_id">dflag_id</a>)) : <a href="#def-tctx">tctx</a> (replicate (length Fs) <a href="#def-dflag-u209b">dflagₛ</a>) :=
   match Fs return <a href="#def-tctx">tctx</a> (replicate (length Fs) <a href="#def-dflag-u209b">dflagₛ</a>) with
   | [] =&gt; +[]
   | (f, φ) :: Fs' =&gt; <a href="#def-of_val">of_val</a> f <a href="#notation-u25c1-u1d47-u7b">◁ᵇ{</a>φ, true} None +:: dflags Fs'
   end.</code></pre>
-<p class="item" id="def-type_elaborated_drop_flags"><strong><code>type_elaborated_drop_flags</code></strong> — the same with the linked flags <code>Fs</code> of the conditional drops in the context; the flags stay linked (<code><a href="#def-type_elaborated_drop">type_elaborated_drop</a></code> is the instance <code>Fs = []</code>) <span class="loc">typing/elaborated_drop.v:1177</span></p>
+<p class="item" id="def-type_elaborated_drop_flags"><strong><code>type_elaborated_drop_flags</code></strong> — the same with the linked flags <code>Fs</code> of the conditional drops in the context; the flags stay linked (<code><a href="#def-type_elaborated_drop">type_elaborated_drop</a></code> is the instance <code>Fs = []</code>) <span class="loc">typing/elaborated_drop.v:1348</span></p>
 <pre><code>Lemma type_elaborated_drop_flags {𝔄 𝔄l ℭ} `{!<a href="#def-Sized">Sized</a> 𝔄} E L Il ϝ' (C: <a href="#def-cctx">cctx</a> ℭ) p n Fs
     (lt: <a href="#def-lty">lty</a> 𝔄) (t: <a href="#def-edt">edt</a> 𝔄) (T: <a href="#def-tctx">tctx</a> 𝔄l) (kn ku: <a href="#def-val">val</a>) trn tru :
   let I := <a href="#def-invctx">InvCtx</a> Il ϝ' AtomicClosed in
@@ -9777,6 +9805,27 @@ with edt_oksf (E: <a href="#def-elctx">elctx</a>) (L: <a href="#def-llctx">llctx
   (<a href="#def-edt_unwinds">edt_unwinds</a> t → ku ◁cont{L, I, T'} tru ∈ C) →
   ⊢ <a href="#def-typed_body">typed_body</a> E L I C
       (p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n} lt +:: <a href="#def-dflags">dflags</a> Fs h++ T)
+      (<a href="#def-elaborated_drop">elaborated_drop</a> t p kn ku)
+      (λ post '(_ -:: xl), λ mask π, ∀ y,
+         trn post (y -:: xl) mask π ∧ (<a href="#def-edt_unwinds">edt_unwinds</a> t → tru post (y -:: xl) mask π))%<a href="#def-type">type</a>.</code></pre>
+<p class="item" id="def-kflags"><strong><code>kflags</code></strong> — the unlinked drop flags <code>Fk</code>, of known values (<code>f <a href="#notation-u25c1-u1d47-u7b">◁ᵇ{</a>φ} b</code>) <span class="loc">typing/elaborated_drop.v:553</span></p>
+<pre><code>Fixpoint kflags (Fk: list (<a href="#def-val">val</a> * <a href="#def-dflag_id">dflag_id</a> * bool)) : <a href="#def-tctx">tctx</a> (replicate (length Fk) <a href="#def-dflag-u209b">dflagₛ</a>) :=
+  match Fk return <a href="#def-tctx">tctx</a> (replicate (length Fk) <a href="#def-dflag-u209b">dflagₛ</a>) with
+  | [] =&gt; +[]
+  | (f, φ, b) :: Fk' =&gt; <a href="#def-of_val">of_val</a> f <a href="#notation-u25c1-u1d47-u7b">◁ᵇ{</a>φ} b +:: kflags Fk'
+  end.</code></pre>
+<p class="item" id="def-type_elaborated_drop_known"><strong><code>type_elaborated_drop_known</code></strong> — the same with the unlinked flags <code>Fk</code> of known values in the context, after the linked ones; the flags stay as they are (<code><a href="#def-type_elaborated_drop_flags">type_elaborated_drop_flags</a></code> is the instance <code>Fk = []</code>) <span class="loc">typing/elaborated_drop.v:1322</span></p>
+<pre><code>Lemma type_elaborated_drop_known {𝔄 𝔄l ℭ} `{!<a href="#def-Sized">Sized</a> 𝔄} E L Il ϝ' (C: <a href="#def-cctx">cctx</a> ℭ) p n Fs Fk
+    (lt: <a href="#def-lty">lty</a> 𝔄) (t: <a href="#def-edt">edt</a> 𝔄) (T: <a href="#def-tctx">tctx</a> 𝔄l) (kn ku: <a href="#def-val">val</a>) trn tru :
+  let I := <a href="#def-invctx">InvCtx</a> Il ϝ' AtomicClosed in
+  let T' := λ _: vec <a href="#def-val">val</a> 0, p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n} <a href="#def-lty">Moved</a> (<a href="#def-lty_fold">lty_fold</a> lt) +:: <a href="#def-dflags">dflags</a> Fs h++ <a href="#def-kflags">kflags</a> Fk h++ T in
+  Forall (<a href="#def-lctx_lft_alive">lctx_lft_alive</a> E L) L.*1.*1 →
+  <a href="#def-lctx_ictx_alive">lctx_ictx_alive</a> E L I →
+  <a href="#def-edt_okk">edt_okk</a> E L Fs Fk t lt →
+  kn ◁cont{L, I, T'} trn ∈ C →
+  (<a href="#def-edt_unwinds">edt_unwinds</a> t → ku ◁cont{L, I, T'} tru ∈ C) →
+  ⊢ <a href="#def-typed_body">typed_body</a> E L I C
+      (p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n} lt +:: <a href="#def-dflags">dflags</a> Fs h++ <a href="#def-kflags">kflags</a> Fk h++ T)
       (<a href="#def-elaborated_drop">elaborated_drop</a> t p kn ku)
       (λ post '(_ -:: xl), λ mask π, ∀ y,
          trn post (y -:: xl) mask π ∧ (<a href="#def-edt_unwinds">edt_unwinds</a> t → tru post (y -:: xl) mask π))%<a href="#def-type">type</a>.</code></pre>
@@ -9824,15 +9873,15 @@ with edt_oksf (E: <a href="#def-elctx">elctx</a>) (L: <a href="#def-llctx">llctx
 <pre><code>Definition dflag_val (x: ~~ <a href="#def-dflag-u209b">dflagₛ</a>) : bool := x.1.2.</code></pre>
 <p class="item" id="def-dflag-u209b"><strong><code>dflagₛ</code></strong> — The refinement of a flag element: that of the bool local <span class="loc">typing/drop_flag.v:25</span></p>
 <pre><code>Notation dflagₛ := (<a href="#def-oplace-u209b">oplaceₛ</a> <a href="#def-syn_type">boolₛ</a>).</code></pre>
-<p class="item" id="def-edt_ok"><strong><code>edt_ok</code></strong> — Without drop flags <span class="loc">typing/elaborated_drop.v:474</span></p>
+<p class="item" id="def-edt_ok"><strong><code>edt_ok</code></strong> — Without drop flags <span class="loc">typing/elaborated_drop.v:515</span></p>
 <pre><code>Notation edt_ok E L := (<a href="#def-edt_okf">edt_okf</a> E L []).</code></pre>
-<p class="item" id="def-ejump"><strong><code>ejump</code></strong> — A jump without arguments <span class="loc">typing/elaborated_drop.v:119</span></p>
+<p class="item" id="def-ejump"><strong><code>ejump</code></strong> — A jump without arguments <span class="loc">typing/elaborated_drop.v:121</span></p>
 <pre><code>Definition ejump (k: <a href="#def-expr">expr</a>) : <a href="#def-expr">expr</a> := (jump: k [])%E.</code></pre>
-<p class="item" id="def-ekont"><strong><code>ekont</code></strong> — A continuation without arguments, and a return continuation (its argument is ignored): the closures of closed bodies <span class="loc">typing/elaborated_drop.v:116</span></p>
+<p class="item" id="def-ekont"><strong><code>ekont</code></strong> — A continuation without arguments, and a return continuation (its argument is ignored): the closures of closed bodies <span class="loc">typing/elaborated_drop.v:118</span></p>
 <pre><code>Definition ekont (e: <a href="#def-expr">expr</a>) : <a href="#def-expr">expr</a> := <a href="#def-expr">Rec</a> BAnon [] e.</code></pre>
-<p class="item" id="def-ekont_ret"><strong><code>ekont_ret</code></strong> — the return continuation of a drop elaboration <span class="loc">typing/elaborated_drop.v:117</span></p>
+<p class="item" id="def-ekont_ret"><strong><code>ekont_ret</code></strong> — the return continuation of a drop elaboration <span class="loc">typing/elaborated_drop.v:119</span></p>
 <pre><code>Definition ekont_ret (e: <a href="#def-expr">expr</a>) : <a href="#def-expr">expr</a> := <a href="#def-expr">Rec</a> BAnon [BAnon] e.</code></pre>
-<p class="item" id="def-enorm"><strong><code>enorm</code></strong> — Forgetting a node whose parts are moved-out (<code><a href="#def-type_forget_place_instr">type_forget_place_instr</a></code>), then <code>e</code> <span class="loc">typing/elaborated_drop.v:121</span></p>
+<p class="item" id="def-enorm"><strong><code>enorm</code></strong> — Forgetting a node whose parts are moved-out (<code><a href="#def-type_forget_place_instr">type_forget_place_instr</a></code>), then <code>e</code> <span class="loc">typing/elaborated_drop.v:123</span></p>
 <pre><code>Definition enorm (e: <a href="#def-expr">expr</a>) : <a href="#def-expr">expr</a> := ((<a href="#def-Skip">Skip</a>;; <a href="#def-Skip">Skip</a>);; e)%E.</code></pre>
 <p class="item" id="def-fcode"><strong><code>fcode</code></strong> — The selector of field <code>j</code> of a struct: <code>false :: replicate j true</code> <span class="loc">typing/lpath.v:82</span></p>
 <pre><code>Definition fcode (j: nat) : <a href="#def-lpath">lpath</a> := false :: replicate j true.</code></pre>
@@ -9857,7 +9906,7 @@ with edt_oksf (E: <a href="#def-elctx">elctx</a>) (L: <a href="#def-llctx">llctx
    [design_docs/opened-<a href="#def-lty">lty</a>-nested-plan.md]): the open tokens of the keys [κl] (of
    [typing/lft_count.v]) keep [κo] alive; [p] is the pattern of the contents. *)
 | PatOpened (κo: <a href="#def-lft">lft</a>) (κl: list (<a href="#def-lft">lft</a> * list <a href="#def-lft">lft</a>)) (p: lpat).</code></pre>
-<p class="item" id="def-lsnoc"><strong><code>lsnoc</code></strong> — The list <code>𝔄l</code> with <code>𝔄</code> at its end (the fields before the next one) <span class="loc">typing/elaborated_drop.v:134</span></p>
+<p class="item" id="def-lsnoc"><strong><code>lsnoc</code></strong> — The list <code>𝔄l</code> with <code>𝔄</code> at its end (the fields before the next one) <span class="loc">typing/elaborated_drop.v:136</span></p>
 <pre><code>Definition lsnoc (𝔄l: <a href="#def-syn_typel">syn_typel</a>) (𝔄: <a href="#def-syn_type">syn_type</a>) : <a href="#def-syn_typel">syn_typel</a> := 𝔄l ++ [𝔄].</code></pre>
 <p class="item" id="def-lty_bknode"><strong><code>lty_bknode</code></strong> — The places whose byte state is observable (<code>ltype_bown_obs</code>: related to the denotation of their refinement by <code><a href="#def-pbrel">pbrel</a></code>) at a position of kind <code>k</code>: the … <span class="loc">typing/ltype.v:5765</span></p>
 <pre><code>Definition lty_bknode (k: <a href="#def-ukind">ukind</a>) {𝔄} (lt: <a href="#def-lty">lty</a> 𝔄) : Prop :=
@@ -11154,10 +11203,10 @@ Notation ListSync := (<a href="#def-TCHForall">TCHForall</a> (λ 𝔄, @<a href=
 <h2 id="status">Status</h2>
 <ul>
 <li>Generated by <code>tools/interface/gen_interface.py</code> from <code>tools/interface/setup.txt</code> and <code>tools/interface/manifest.txt</code>; regenerate with <code>make interface</code> after a full build. Do not edit by hand. Statements and definitions are quoted from the sources (lemmas without their proofs; type definitions by their header only), so the <code>Context</code> of the enclosing section (<code>Σ</code>, <code><a href="#def-typeG">typeG</a> Σ</code>, …) is not shown; locations come from Coq's <code>Locate</code>, the axioms from <code>Print Assumptions</code>. Locations are relative to <code>src/lambda_verus/</code>. Names in statements and code spans link to their entries in this report.</li>
-<li>Generated: 2026-12-23; branch <code>main</code>, HEAD <code>ba24d24d Merge branch 'memcpy-untyped': MemCopy is an untyped byte copy (MIR CopyNonOverlapping), no validity check; bytes_check deleted; memcpy rules without the liveness premise (2026-12-23)</code>.</li>
-<li>VerusBelt sources (<code>src/lambda_verus</code>): 301 files (114 examples), 181889 lines, 7353 lemmas/theorems, 0 <code>Admitted</code>.</li>
-<li>This report: 1487 items in 5 sections.</li>
-<li>Axioms (<code>Print Assumptions</code> of the 294 checked theorems together): <code>functional_extensionality_dep</code>, <code>Eqdep.Eq_rect_eq.eq_rect_eq</code> and <code>Classical_Prop.classic</code>.</li>
+<li>Generated: 2026-12-24; branch <code>p3-followup</code>, HEAD <code>6ae3540d Merge origin/main (interface generator: setup.txt, @ manifest syntax) into p3-followup (2026-12-24)</code>.</li>
+<li>VerusBelt sources (<code>src/lambda_verus</code>): 301 files (114 examples), 182330 lines, 7363 lemmas/theorems, 0 <code>Admitted</code>.</li>
+<li>This report: 1491 items in 5 sections.</li>
+<li>Axioms (<code>Print Assumptions</code> of the 295 checked theorems together): <code>functional_extensionality_dep</code>, <code>Eqdep.Eq_rect_eq.eq_rect_eq</code> and <code>Classical_Prop.classic</code>.</li>
 </ul>
 </body>
 </html>

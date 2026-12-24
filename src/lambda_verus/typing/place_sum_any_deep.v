@@ -20,7 +20,10 @@
     ([GetDiscr], also for owned places, at [POwn n K]): different code at every
     variant. It needs no [Skip]: the credits come from the first step of the address, the
     discriminant is read while the borrows on the path (and, in [Uniq] mode, the body of the
-    innermost one) are open ([wp_get_discr_hole_sumany]).
+    innermost one) are open ([wp_get_discr_hole_sumany]);
+  - [type_case_vplace_sum_deep]: the case on the discriminant of a sum place at a known variant
+    [i] (as left by a join whose signatures fix the variant): only branch [i] is typed, at the
+    same place ([wp_get_discr_hole_sum]).
   The unblocking of leaves in the components is that of the sum places after the case
   ([type_sumany_vplace_elim], then [unblock_tctx_vplace_deep] at the payload). *)
 
@@ -529,5 +532,160 @@ Section sum_any_deep.
     iApply (vplace_own_close with "⧖ [⧗p]"); [done| |iExact "Own"].
     iApply (cumulative_time_receipt_mono with "⧗p"). rewrite !lty_vnrc_plug.
     have := lty_num_receipts_sumany_ge (EL:=EL) lts j (pctx_vne K) (pctx_vnmm K). simpl. lia.
+  Qed.
+
+  (** * Sum places at a known variant *)
+
+  (** Reading the discriminant of a sum place at variant [j] at the hole of [K]: the hole does
+      not change. In [Owned] mode the node at the backend of the hole is read
+      ([wp_get_discr_bown_sum]); in [Uniq] mode (the whole referent of the innermost borrow)
+      the body of the borrow is opened around the read and closed at the same node. *)
+  Lemma wp_get_discr_hole_sum {EL 𝔄l 𝔄} (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxNoShr K} κx
+      (tyl: typel 𝔄l) j (lt: lty (𝔄l !!ₗ j)) x ζm dh gh tid lh tπh bkh (G: iProp Σ) E Φ :
+    discr_rest EL 𝔄l j ∨ lty_forget lt →
+    lty_wf_at (pctx_pos K) (SumLty EL tyl j lt) →
+    Timeless G → lazyE ∪ ↑naN ⊆ E →
+    llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ bk_wf bkh -∗
+    (G &&{↑NllftG}&&> @[pctx_ulft K (SumLty EL tyl j lt) ⊓ κx]) -∗
+    G -∗ £1 -∗
+    hole_bown bkh false false (pctx_hinv K false) (SumLty EL tyl j lt) (pctx_kind K (Owned 0) x)
+      (lty_pat (SumLty EL tyl j lt)) (lty_rfn (SumLty EL tyl j lt) (pctx_get K x) ζm (pctx_vpath K))
+      tπh dh gh tid lh -∗
+    (hole_bown bkh false false (pctx_hinv K false) (SumLty EL tyl j lt) (pctx_kind K (Owned 0) x)
+      (lty_pat (SumLty EL tyl j lt)) (lty_rfn (SumLty EL tyl j lt) (pctx_get K x) ζm (pctx_vpath K))
+      tπh dh gh tid lh -∗ G -∗ Φ (MLitV (VInt (Z.of_nat (fin_to_nat j))))) -∗
+    WP GetDiscr (syn_mty (enumₛ EL 𝔄l)) (MLit (VPtr lh)) @ E {{ Φ }}.
+  Proof.
+    intros Hd Hwf ? HE. iIntros "#LFT #PROPH #UNIQ #BK #Gk G £ Hl HΦ".
+    have ?: ↑naN ⊆ E by set_solver.
+    destruct (pctx_uend K) as [κ|] eqn:Hu.
+    - (* [Uniq] mode: the whole referent of the innermost borrow. *)
+      have ?: ↑NllftG ⊆ E. { trans lazyE; [apply lazyE_NllftG|set_solver]. }
+      have ?: ↑Nllft ∪ ↑prophN ⊆ E. { trans lazyE; [rewrite /lazyE; solve_ndisj|set_solver]. }
+      have Hr' : lty_uok URoot (SumLty EL tyl j lt)
+        by exact (lty_hok_uend K κ _ Hu (lty_hok_hole_of_wf K _ Hwf)).
+      rewrite (pctx_kind_uniq K κ) // (pctx_uend_hinv K κ false Hu). cbn [hole_bown].
+      rewrite (ltype_own_uniq_cpd (SumLty EL tyl j lt)) //. iDestruct "Hl" as "[[%Hfeq C] U]".
+      iMod (fractional.frac_split_guard_in_half NllftG G G with "G []")
+        as (γh) "[H1 [H2 [#Gh #Back]]]"; [done|iApply guards_refl|].
+      iAssert (fractional.half γh &&{↑NllftG}&&> @[κ])%I as "#Hκ".
+      { iApply (guards_transitive with "Gh"). iApply (guards_transitive with "Gk").
+        iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|].
+        by iApply pctx_ulft_uend. }
+      iAssert (fractional.half γh &&{↑NllftG}&&> @[ty_lft (lty_fold (SumLty EL tyl j lt))])%I as "#Hty".
+      { iApply (guards_transitive with "Gh"). iApply (guards_transitive with "Gk").
+        by iApply pctx_ulft_uend_fold_l. }
+      iMod (cpd_rebody κ _ (lty_fold (SumLty EL tyl j lt)) (lty_pat (SumLty EL tyl j lt)) _
+        (ltype_obown true false true false (SumLty EL tyl j lt) 0)
+        with "LFT PROPH UNIQ Hκ H1 C") as (κp x₀p bπ) "(%Hcm & #Mo & #Inclp & #Ok & Upd & Close)";
+        [done|].
+      iMod (lc_fupd_elim_later with "£ Upd") as "Upd".
+      iMod (guarded_upd_run with "Hty H2 Upd") as "(H2 & #⧖' & %tπ0 & _ & N)"; [set_solver|].
+      rewrite utok_false. iCombine "N U" as "N". iEval (rewrite -ltype_obown_split) in "N".
+      iEval (rewrite ltype_obownb_unfat; [|by intros]) in "N".
+      (* The node is at the variant [j]. *)
+      destruct (psum_proj j (pctx_get K x)) as [a|] eqn:Hj; last first.
+      { iEval (rewrite lty_rfn_sum Hj /prfn_dummy /=) in "N". by iDestruct "N" as "[]". }
+      apply psum_proj_Some in Hj. iEval (rewrite Hj lty_rfn_sum_in) in "N".
+      iApply wp_fupd.
+      iApply (wp_get_discr_bown_sum with "[] N"); [done|done|by iApply bk_wf_nil|].
+      iIntros "N".
+      iEval (rewrite -(ltype_obownb_unfat [] _ true); [|by intros]) in "N".
+      iEval (rewrite -(lty_rfn_sum_in tyl) -Hj) in "N".
+      iDestruct (ltype_obown_split with "N") as "[N U]".
+      iMod (ltype_bown_obs_keep (SumLty EL tyl j lt) URoot true with "Mo N") as "(#Ob & %Hbd & N)";
+        [done|by apply lty_uok_bok|apply lty_rok_rfn|].
+      iMod ("Close" $! (lty_pat (SumLty EL tyl j lt)) (lty_rfn (SumLty EL tyl j lt) (pctx_get K x) ζm (pctx_vpath K)) tπ0 dh gh
+        with "[%] [%] [] Ob [//] Ok [N]") as "[C' H1]".
+      { done. }
+      { done. }
+      { by iApply proph_obs_true. }
+      { iNext. iApply (cpd_contents_eager_fat with "LFT PROPH UNIQ Ok ⧖' Ob N"); [done|].
+        right. by split. }
+      iMod (fupd_mask_mono with "(Back H1 H2)") as "G"; [done|].
+      iModIntro. iApply ("HΦ" with "[C' U] G"). by iFrame.
+    - (* [Owned] mode: the node at the backend of the hole. *)
+      rewrite (pctx_kind_owned K) //. cbn [hole_bown].
+      destruct (psum_proj j (pctx_get K x)) as [a|] eqn:Hj; last first.
+      { iEval (rewrite lty_rfn_sum Hj /prfn_dummy /=) in "Hl". by iDestruct "Hl" as "[]". }
+      apply psum_proj_Some in Hj. rewrite Hj lty_rfn_sum_in.
+      iApply (wp_get_discr_bown_sum with "BK Hl"); [done|done|].
+      iIntros "Hl". iApply ("HΦ" with "Hl G").
+  Qed.
+
+  (** The case on the discriminant of a sum place at a known variant [i] (below any number of
+      unique borrows, in both modes of the hole): only branch [i] is typed, at the same
+      context. The discriminant is read from the rest of the bytes of the variant, or with the
+      bytes of the payload if it owns them (as [sumany_discr] at [i]); the first step (the
+      address) gives the credits. *)
+  Lemma type_case_vplace_sum_deep {EL 𝔄l 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) p (K: pctx (enumₛ EL 𝔄l) 𝔄)
+      `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) (i: fin (length 𝔄l)) (lt: lty (𝔄l !!ₗ i))
+      (T: tctx 𝔅l) el el' tr :
+    IntoPlistc el el' → discr_rest EL 𝔄l i ∨ lty_forget lt →
+    lctx_lft_alive E L (pctx_lft K) →
+    typed_body E L I C (p ◁ₗ pctx_plug K (SumLty EL tyl i lt) +:: T) (el' -!! i) tr -∗
+    typed_body E L I C (p ◁ₗ pctx_plug K (SumLty EL tyl i lt) +:: T)
+      (case: (GetDiscr (syn_mty (enumₛ EL 𝔄l)) (pctx_vexpr K p)) of el) tr.
+  Proof.
+    move=> -> Hd Alv. iIntros "e".
+    iIntros (tid [x xl] mask post iκs) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I C /=[Tp T] #Obs".
+    destruct x as [x₀ ζm].
+    rewrite /tctx_elt_interp.
+    iDestruct "Tp" as (v Hp) "Tp". iEval (rewrite vplace_own_open) in "Tp".
+    iDestruct "Tp" as (Hwf D) "(#⧖ & ⧗p & Own)". have Hdl := pctx_vroot_dlev K.
+    have ?: Closed [] (pctx_vexpr K p).
+    { apply pctx_vexpr_closed; [exact (pctx_pclosed_of_wf _ _ Hwf)|by eapply eval_path_closed]. }
+    have Hwfa := lty_wf_plug K _ Hwf.
+    have Hpm0 : prfn_pmeta (lty_rfn (SumLty EL tyl i lt) (pctx_get K x₀) ζm (pctx_vpath K)) =
+      syn_pmeta (pctx_get K x₀) by apply lty_rfn_pmeta, (lty_pmok_of_wf K _ Hwf).
+    have Hlsh0 := lty_rfn_lshape (SumLty EL tyl i lt) (pctx_get K x₀) ζm (pctx_vpath K).
+    iDestruct (lctx_lft_alive_static_r _ _ _ Alv with "LCNT L E") as "#Alv".
+    wp_bind (GetDiscr _ (pctx_vexpr K p))%E.
+    iApply (wp_persistent_time_receipt with "TIME ⧖"); [solve_ndisj|].
+    iIntros "£ #⧖S". iApply wp_fupd.
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Ghalf & #Hα0 & #Halfback)"; [solve_ndisj|].
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
+    { iApply (guards_transitive with "Hα0"). iApply llftl_intersect_incl_l. }
+    iDestruct (lc_weaken (pctx_vacc_cred K D + 1) with "£") as "[£a £1]";
+      [have := pctx_vacc_cred_le K D; rewrite /advance_credits; nia|].
+    iMod (vroot_bacc K (SumLty EL tyl i lt) with "LFT PROPH UNIQ Hu H1 £a Own")
+      as (G' dh gh tπh bkh bss) "(% & G' & #G'G & -> & %Hdh & %Hagr & #(%Hvf & _ & #BK) & H & P & #UI & Cl)";
+      [done|solve_ndisj|exact Hpm0|exact Hlsh0|].
+    destruct Hdh as (Hdh & Hgh & Hin).
+    iDestruct (guards_ulft_uincl with "UI Hα0") as "#Hα".
+    (* The address of the hole. *)
+    wp_bind (pctx_vexpr K p).
+    iApply (wp_wand with "[P G']").
+    { iApply (wp_pctx_vbptrs _ K (lty_size (SumLty EL tyl i lt)) G' x₀ bss p True%I with "[G'] P");
+        [solve_ndisj|by eapply pctx_mok_of_wf|].
+      iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->". by iFrame. }
+    iIntros (w) "(-> & _ & G' & P)".
+    iApply (wp_get_discr_hole_sum K static tyl i lt x₀ ζm dh gh tid _ tπh bkh (fractional.half γh)
+      with "LFT PROPH UNIQ BK Hα H2 £1 H"); [done|done|solve_ndisj|].
+    iIntros "H H2".
+    iMod ("Cl" $! (SumLty EL tyl i lt)
+      (lty_rfn (SumLty EL tyl i lt) (pctx_get K x₀) ζm (pctx_vpath K))
+      dh gh D [] 1%Qp (fractional.half γh) None tπh
+      with "[%] [%] [%] [%] [%] [%] [%] [%] [%] [%] [] [] ⧖ G' P [] [H H2]") as "(Own & H1 & H2)".
+    { by apply lty_hok_hole_of_wf. }
+    { done. }
+    { done. }
+    { intros ζl. by rewrite app_nil_r. }
+    { done. }
+    { apply lty_rok_rfn. }
+    { apply lty_rfn_lshape. }
+    { lia. }
+    { apply hole_ok_same. }
+    { done. }
+    { by iApply proph_obs_true. }
+    { iLeft. iPureIntro. by split. }
+    { done. }
+    { iIntros "_ !>". iFrame. }
+    iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|]. iModIntro.
+    wp_case. { split; [lia|]. by rewrite Nat2Z.id -vlookup_lookup plistc_to_vec_lookup. }
+    iApply ("e" $! _ ((x₀, ζm) -:: xl) with "LFT LCNT TIME PROPH UNIQ E L I C [-] Obs").
+    iFrame "T". iExists _. iSplit; [done|].
+    by iApply (vplace_own_close with "⧖ ⧗p").
   Qed.
 End sum_any_deep.

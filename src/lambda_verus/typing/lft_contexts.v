@@ -205,6 +205,16 @@ Section lft_contexts.
       by iApply llftl_intersect_incl_r. by iApply "Hκ'".
   Qed.
 
+  (** An external inclusion whose left side is an intersection (e.g. [lft_intersect_list κl ⊑ₑ κ],
+      added by [type_eternalize]): a lifetime included in both sides is included in its right
+      side. *)
+  Lemma lctx_lft_incl_external_glb κ κ1 κ2 κ' κ'' :
+    κ1 ⊓ κ2 ⊑ₑ κ' ∈ E → lctx_lft_incl κ κ1 → lctx_lft_incl κ κ2 → lctx_lft_incl κ' κ'' →
+    lctx_lft_incl κ κ''.
+  Proof.
+    intros. etrans; [|by eapply lctx_lft_incl_external']. by apply lctx_lft_incl_intersect.
+  Qed.
+
   (* Lifetime aliveness *)
 
   (** The context guards the aliveness of [κ]. The guard needs the persistent part
@@ -467,7 +477,7 @@ End lft_count_ctx.
 
 Global Hint Resolve
      lctx_lft_incl_refl lctx_lft_incl_static lctx_lft_alive_intersect lctx_lft_incl_local'
-     lctx_lft_incl_external' lctx_lft_incl_intersect
+     lctx_lft_incl_external' lctx_lft_incl_external_glb lctx_lft_incl_intersect
      lctx_lft_incl_intersect_l lctx_lft_incl_intersect_r
      lctx_lft_alive_static lctx_lft_alive_external lctx_lft_alive_local
      elctx_sat_nil elctx_sat_lft_incl elctx_sat_app elctx_sat_refl

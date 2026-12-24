@@ -17,7 +17,9 @@ function is dangling, [drop_glue_dangle_fn_ty]); an opened struct ([EOpenStruct]
 arrays, structs of their elements) drops its fields in order; an opened enum ([EOpenEnum])
 switches on its variant; an enum of a known variant ([EVariant i]) drops its payload; an
 opened box ([EOpenBox fb t]) drops its pointee, then frees the box by the function [fb]
-([drop_box_fn_ty]). Every part is dropped in place, and ends moved-out ([Moved]), so the
+([drop_box_fn_ty]); a conditional drop ([ECond f t]) tests the drop flag [f] and drops along
+[t] if it is set (a maybe-moved leaf with its linked flag, or a flag of known value). Every
+part is dropped in place, and ends moved-out ([Moved]), so the
 place ends as [Moved] of its folded type.
 
 The drop ladder: when the drop of a part unwinds, the remaining parts are dropped in cleanup
@@ -420,55 +422,94 @@ End edrop_call.
 Section edt_ok.
   Context `{!typeG Σ}.
 
-  (** [edt_okf E L Fs t lt]: the tree [t] lines up with the place type [lt]: a dead part is a
+  (** [edt_okk E L Fs Fk t lt]: the tree [t] lines up with the place type [lt]: a dead part is a
       place that owns its bytes ([lty_forget]); a part dropped by its drop glue [f] is a sized
       leaf [OfTy ty], [f] has the type of a drop function of [ty] that may unwind, dangling
       or with the implied bounds (then the lifetimes of [ty] are alive and [ty_E ty] holds);
       an opened struct is an unfolded struct of places of the fields; an opened enum is a leaf
       of an enum, each variant dropped by its subtree ([ws]: values of the payloads, the
-      defaults of the payload contexts [PSum]); an enum of a known variant is a sum place at
-      the variant ([w]: as [ws]); an opened box is an unfolded box with a sized pointee whose
-      block has the size of the pointee, freed by a function [fb] of [drop_box_fn_ty]. *)
-  Inductive edt_okf (E: elctx) (L: llctx) (Fs: list (val * dflag_id)) :
+      defaults of the payload contexts [PSum]), or a sum place at a variant [i] whose
+      discriminant can be read, of which only the subtree [i] is used ([w]: as [ws]; the code
+      after a join whose signatures fix the variant); an enum of a known variant is a sum
+      place at the variant ([w]: as [ws]); an opened box is an unfolded box with a sized pointee whose
+      block has the size of the pointee, freed by a function [fb] of [drop_box_fn_ty]; a
+      conditional drop is a maybe-moved leaf whose linked flag is in [Fs], or is at a flag of
+      known value in [Fk] (the unlinked flags [kflags Fk]): along [t] if it is [true], at a
+      moved-out leaf if it is [false]. *)
+  Inductive edt_okk (E: elctx) (L: llctx) (Fs: list (val * dflag_id))
+      (Fk: list (val * dflag_id * bool)) :
       ∀ {𝔄}, edt 𝔄 → lty 𝔄 → Prop :=
-  | edt_ok_dead {𝔄} `{!Sized 𝔄} (lt: lty 𝔄) : lty_forget lt → edt_okf E L Fs EDead lt
+  | edt_ok_dead {𝔄} `{!Sized 𝔄} (lt: lty 𝔄) : lty_forget lt → edt_okk E L Fs Fk EDead lt
   | edt_ok_static_dangle {𝔄} `{!Sized 𝔄} (ty: type 𝔄) f :
-      typed_val f (drop_glue_dangle_fn_ty ty) (f, ()) → edt_okf E L Fs (EStatic true f) (OfTy ty)
+      typed_val f (drop_glue_dangle_fn_ty ty) (f, ()) → edt_okk E L Fs Fk (EStatic true f) (OfTy ty)
   | edt_ok_static_live {𝔄} `{!Sized 𝔄} (ty: type 𝔄) f :
       typed_val f (drop_glue_fn_ty ty) (f, ()) → elctx_sat E L (ty_E ty) →
-      lctx_lft_alive E L (ty_lft ty) → edt_okf E L Fs (EStatic false f) (OfTy ty)
+      lctx_lft_alive E L (ty_lft ty) → edt_okk E L Fs Fk (EStatic false f) (OfTy ty)
   | edt_ok_struct {Lay 𝔄l} (ts: hlist edt 𝔄l) (lts: hlist lty 𝔄l) :
-      edt_oksf E L Fs ts lts → edt_okf E L Fs (EOpenStruct (L:=Lay) ts) (StructLty Lay lts)
+      edt_oksk E L Fs Fk ts lts → edt_okk E L Fs Fk (EOpenStruct (L:=Lay) ts) (StructLty Lay lts)
   | edt_ok_enum {EL 𝔄l} (ts: hlist edt 𝔄l) (tyl: typel 𝔄l) (ws: plist (~~) 𝔄l) :
-      (∀ i, edt_okf E L Fs (ts +!! i) (OfTy (tyl +!! i))) →
-      edt_okf E L Fs (EOpenEnum (EL:=EL) ts) (OfTy (enum_ty EL tyl))
+      (∀ i, edt_okk E L Fs Fk (ts +!! i) (OfTy (tyl +!! i))) →
+      edt_okk E L Fs Fk (EOpenEnum (EL:=EL) ts) (OfTy (enum_ty EL tyl))
   (* An enum at any variant ([design_docs/multi-variant-sum.md], §3.6): its discriminant can be
      read ([sumany_discr]). *)
   | edt_ok_enum_any {EL 𝔄l} (ts: hlist edt 𝔄l) (lts: hlist lty 𝔄l) (ws: plist (~~) 𝔄l) :
-      sumany_discr EL lts → (∀ i, edt_okf E L Fs (ts +!! i) (lts +!! i)) →
-      edt_okf E L Fs (EOpenEnum (EL:=EL) ts) (SumAnyLty EL lts)
+      sumany_discr EL lts → (∀ i, edt_okk E L Fs Fk (ts +!! i) (lts +!! i)) →
+      edt_okk E L Fs Fk (EOpenEnum (EL:=EL) ts) (SumAnyLty EL lts)
+  (* An opened enum at a known variant [i]: the switch takes branch [i]; the discriminant can be
+     read from the rest of the bytes of the variant, or with the payload if it owns its bytes. *)
+  | edt_ok_enum_known {EL 𝔄l} (ts: hlist edt 𝔄l) (tyl: typel 𝔄l) (i: fin (length 𝔄l))
+      (w: ~~ (𝔄l !!ₗ i)) (lt: lty (𝔄l !!ₗ i)) :
+      discr_rest EL 𝔄l i ∨ lty_forget lt → edt_okk E L Fs Fk (ts +!! i) lt →
+      edt_okk E L Fs Fk (EOpenEnum (EL:=EL) ts) (SumLty EL tyl i lt)
   | edt_ok_variant {EL 𝔄l} (tyl: typel 𝔄l) (i: fin (length 𝔄l)) (w: ~~ (𝔄l !!ₗ i))
       (t: edt (𝔄l !!ₗ i)) (lt: lty (𝔄l !!ₗ i)) :
-      edt_okf E L Fs t lt → edt_okf E L Fs (EVariant (EL:=EL) i t) (SumLty EL tyl i lt)
+      edt_okk E L Fs Fk t lt → edt_okk E L Fs Fk (EVariant (EL:=EL) i t) (SumLty EL tyl i lt)
   | edt_ok_box {𝔅} `{!Sized 𝔅} m (fb: val) (t: edt 𝔅) (lt: lty 𝔅) :
-      m = syn_bsize 𝔅 → typed_val fb (drop_box_fn_ty (syn_ulm 𝔅)) (fb, ()) → edt_okf E L Fs t lt →
-      edt_okf E L Fs (EOpenBox fb t) (OwnPtrLty m lt)
+      m = syn_bsize 𝔅 → typed_val fb (drop_box_fn_ty (syn_ulm 𝔅)) (fb, ()) → edt_okk E L Fs Fk t lt →
+      edt_okk E L Fs Fk (EOpenBox fb t) (OwnPtrLty m lt)
   (* A maybe-moved leaf whose flag [f] (named [φ]) is in [Fs] ([design_docs/maybe-moved.md],
      §4.8): the initialized leaf is dropped along [t]. *)
   | edt_ok_cond {𝔄} `{!Sized 𝔄} (f: val) φ (t: edt 𝔄) (ty: type 𝔄) :
-      (f, φ) ∈ Fs → edt_okf E L Fs t (OfTy ty) → edt_okf E L Fs (ECond f t) (MaybeMoved φ ty)
-  with edt_oksf (E: elctx) (L: llctx) (Fs: list (val * dflag_id)) :
+      (f, φ) ∈ Fs → edt_okk E L Fs Fk t (OfTy ty) → edt_okk E L Fs Fk (ECond f t) (MaybeMoved φ ty)
+  (* A conditional drop at a flag [f] known to be [true] (in [Fk]): the place is dropped along [t]. *)
+  | edt_ok_cond_known_true {𝔄} `{!Sized 𝔄} (f: val) φ (t: edt 𝔄) (lt: lty 𝔄) :
+      (f, φ, true) ∈ Fk → edt_okk E L Fs Fk t lt → edt_okk E L Fs Fk (ECond f t) lt
+  (* A conditional drop at a flag [f] known to be [false] (in [Fk]): the place is moved-out. *)
+  | edt_ok_cond_known_false {𝔄} `{!Sized 𝔄} (f: val) φ (t: edt 𝔄) (ty: type 𝔄) :
+      (f, φ, false) ∈ Fk → edt_okk E L Fs Fk (ECond f t) (Moved ty)
+  with edt_oksk (E: elctx) (L: llctx) (Fs: list (val * dflag_id))
+      (Fk: list (val * dflag_id * bool)) :
       ∀ {𝔄l}, hlist edt 𝔄l → hlist lty 𝔄l → Prop :=
-  | edt_oks_nil : edt_oksf E L Fs +[] +[]
+  | edt_oks_nil : edt_oksk E L Fs Fk +[] +[]
   | edt_oks_cons {𝔄 𝔄l} (t: edt 𝔄) (ts: hlist edt 𝔄l) (lt: lty 𝔄) (lts: hlist lty 𝔄l) :
-      edt_okf E L Fs t lt → edt_oksf E L Fs ts lts → edt_oksf E L Fs (t +:: ts) (lt +:: lts).
+      edt_okk E L Fs Fk t lt → edt_oksk E L Fs Fk ts lts → edt_oksk E L Fs Fk (t +:: ts) (lt +:: lts).
 
-  Scheme edt_ok_mut := Induction for edt_okf Sort Prop
-  with edt_oks_mut := Induction for edt_oksf Sort Prop.
+  (* [Fk] is implicit in the constructors. *)
+  Global Arguments edt_ok_dead _ _ _ {_ _ _}.
+  Global Arguments edt_ok_static_dangle _ _ _ {_ _ _}.
+  Global Arguments edt_ok_static_live _ _ _ {_ _ _}.
+  Global Arguments edt_ok_struct _ _ _ {_ _ _}.
+  Global Arguments edt_ok_enum _ _ _ {_ _ _}.
+  Global Arguments edt_ok_enum_any _ _ _ {_ _ _}.
+  Global Arguments edt_ok_enum_known _ _ _ {_ _ _}.
+  Global Arguments edt_ok_variant _ _ _ {_ _ _}.
+  Global Arguments edt_ok_box _ _ _ {_ _ _}.
+  Global Arguments edt_ok_cond _ _ _ {_ _ _}.
+  Global Arguments edt_ok_cond_known_true _ _ _ {_ _ _}.
+  Global Arguments edt_ok_cond_known_false _ _ _ {_ _ _}.
+  Global Arguments edt_oks_nil _ _ _ {_}.
+  Global Arguments edt_oks_cons _ _ _ {_ _ _}.
 
-  Lemma edt_ok_sized E L Fs {𝔄} (t: edt 𝔄) lt : edt_okf E L Fs t lt → Sized 𝔄.
+  Scheme edt_ok_mut := Induction for edt_okk Sort Prop
+  with edt_oks_mut := Induction for edt_oksk Sort Prop.
+
+  Lemma edt_ok_sized E L Fs Fk {𝔄} (t: edt 𝔄) lt : edt_okk E L Fs Fk t lt → Sized 𝔄.
   Proof. by destruct 1. Qed.
 End edt_ok.
+
+(** Without known flags. *)
+Notation edt_okf E L Fs := (edt_okk E L Fs []).
+Notation edt_oksf E L Fs := (edt_oksk E L Fs []).
 
 (** Without drop flags. *)
 Notation edt_ok E L := (edt_okf E L []).
@@ -507,14 +548,47 @@ Section dflags.
     - intros tid [x xl]. iIntros "[F T]". iExists x. iFrame "F". iIntros "F". iFrame.
     - by apply dflags_in_cons_ctx.
   Qed.
+
+  (** The unlinked flags of [Fk], of known values. *)
+  Fixpoint kflags (Fk: list (val * dflag_id * bool)) : tctx (replicate (length Fk) dflagₛ) :=
+    match Fk return tctx (replicate (length Fk) dflagₛ) with
+    | [] => +[]
+    | (f, φ, b) :: Fk' => of_val f ◁ᵇ{φ} b +:: kflags Fk'
+    end.
+
+  (** The context [T] holds the unlinked flags of [Fk] at their known values: each can be
+      taken out and put back at the same value. *)
+  Definition kflags_in (Fk: list (val * dflag_id * bool)) {𝔄l} (T: tctx 𝔄l) : Prop :=
+    Forall (λ fφb: val * dflag_id * bool, ∀ tid xl, tctx_interp tid T xl ⊢
+      ∃ x, tctx_elt_interp tid (of_val fφb.1.1 ◁ᵇ{fφb.1.2} fφb.2) x ∗
+        (tctx_elt_interp tid (of_val fφb.1.1 ◁ᵇ{fφb.1.2} fφb.2) x -∗ tctx_interp tid T xl)) Fk.
+
+  Lemma kflags_in_cons_ctx Fk {𝔄 𝔄l} (t: tctx_elt 𝔄) (T: tctx 𝔄l) :
+    kflags_in Fk T → kflags_in Fk (t +:: T).
+  Proof.
+    intros HT. eapply Forall_impl; [exact HT|]. intros fφb H tid [x xl]. iIntros "[A T]".
+    iDestruct (H with "T") as (y) "[F W]". iExists y. iFrame "F". iIntros "F".
+    iFrame "A". by iApply "W".
+  Qed.
+
+  Lemma kflags_in_app_ctx Fk {𝔄l 𝔅l} (T0: tctx 𝔄l) (T: tctx 𝔅l) :
+    kflags_in Fk T → kflags_in Fk (T0 h++ T).
+  Proof. intros HT. induction T0; [done|]. by apply kflags_in_cons_ctx. Qed.
+
+  Lemma kflags_in_kflags Fk {𝔄l} (T: tctx 𝔄l) : kflags_in Fk (kflags Fk h++ T).
+  Proof.
+    induction Fk as [|[[f φ] b] Fk IH]; [constructor|]. constructor.
+    - intros tid [x xl]. iIntros "[F T]". iExists x. iFrame "F". iIntros "F". iFrame.
+    - by apply kflags_in_cons_ctx.
+  Qed.
 End dflags.
 
 (** ** The typing of the drop of a subtree *)
 
 Section edrop_typing.
   Context `{!typeG Σ}.
-  (** The drop flags of the conditional drops ([ECond]). *)
-  Context (Fs: list (val * dflag_id)).
+  (** The drop flags of the conditional drops ([ECond]): linked, and known. *)
+  Context (Fs: list (val * dflag_id)) (Fk: list (val * dflag_id * bool)).
 
   (** The paths of the drop of a subtree have no union field step that sees the hole
       ([pctx_xseen K = false]): their unions are above a pointer step ([PctxUExcl K]), and a
@@ -551,7 +625,7 @@ Section edrop_typing.
     let T' := λ _: vec val 0, p ◁ₗown{n} pctx_plug K (Moved (lty_fold lt)) +:: T in
     Closed [] p → Forall (lctx_lft_alive E L) L.*1.*1 → lctx_ictx_alive E L I →
     kn ◁cont{L, I, T'} trn ∈ C → (∀ u, ku = Some u → edt_unwinds t → u ◁cont{L, I, T'} tru ∈ C) →
-    dflags_in Fs T →
+    dflags_in Fs T ∧ kflags_in Fk T →
     ⊢ typed_body E L I C (p ◁ₗown{n} pctx_plug K lt +:: T)
         (edrop t (pctx_place (PLocal n K) (PEVal p)) kn (of_val <$> ku))
         (λ post '(_ -:: xl), λ mask π, ∀ y, trn post (y -:: xl) mask π ∧
@@ -569,7 +643,7 @@ Section edrop_typing.
     Forall (λ 𝔅, Sized 𝔅) 𝔄lb →
     Closed [] p → Forall (lctx_lft_alive E L) L.*1.*1 → lctx_ictx_alive E L I →
     kn ◁cont{L, I, T'} trn ∈ C → (∀ u, ku = Some u → edts_unwinds ts → u ◁cont{L, I, T'} tru ∈ C) →
-    dflags_in Fs T →
+    dflags_in Fs T ∧ kflags_in Fk T →
     ⊢ typed_body E L I C
         (p ◁ₗown{n} pctx_plug K (StructLty Lay (hmap (λ _ ty, Moved ty) tyb h++ lts)) +:: T)
         (edrop_fields Lay (pctx_place (PLocal n K) (PEVal p)) 𝔄lb ts kn (of_val <$> ku))
@@ -770,14 +844,14 @@ Section edrop_typing.
 
   (** An enum of a known variant: its payload, then the sum node is forgotten. *)
   Lemma edrop_variant_stmt E L {EL 𝔄l} (tyl: typel 𝔄l) i (w: ~~ (𝔄l !!ₗ i)) t lt :
-    edt_okf E L Fs t lt → edrop_stmt E L t lt →
+    edt_okk E L Fs Fk t lt → edrop_stmt E L t lt →
     edrop_stmt E L (EVariant (EL:=EL) i t) (SumLty EL tyl i lt).
   Proof.
     intros Hok IH 𝔄r 𝔄l' ℭ ? K ? Hxs n p T Il ϝ' C kn ku trn tru I T' Hp HL HI Hkn Hku HFs.
     have ? : PctxUExcl K := pctx_xseen_uexcl K Hxs.
     have ? : PctxMoveNoCell (PLocal n K) by rewrite /PctxMoveNoCell /= Hxs.
     apply typed_body_oplace_pclosed=> HcK.
-    have ? := edt_ok_sized _ _ _ _ _ Hok.
+    have ? := edt_ok_sized _ _ _ _ _ _ Hok.
     set r := pctx_place (PLocal n K) (PEVal p).
     set K' := pctx_app K (PSum EL tyl i w PHole).
     have ? : PctxOwnedPath K' by apply pctx_owned_app.
@@ -833,7 +907,7 @@ Section edrop_typing.
   (** An opened enum: a switch on the variant; each branch drops the payload of its variant,
       as an enum of a known variant ([edrop_variant_stmt]). *)
   Lemma edrop_enum_stmt E L {EL 𝔄l} (ts: hlist edt 𝔄l) (tyl: typel 𝔄l) (ws: plist (~~) 𝔄l) :
-    (∀ i, edt_okf E L Fs (ts +!! i) (OfTy (tyl +!! i))) →
+    (∀ i, edt_okk E L Fs Fk (ts +!! i) (OfTy (tyl +!! i))) →
     (∀ i, edrop_stmt E L (ts +!! i) (OfTy (tyl +!! i))) →
     edrop_stmt E L (EOpenEnum (EL:=EL) ts) (OfTy (enum_ty EL tyl)).
   Proof.
@@ -869,7 +943,7 @@ Section edrop_typing.
       a known variant. *)
   Lemma edrop_enum_any_stmt E L {EL 𝔄l} (ts: hlist edt 𝔄l) (lts: hlist lty 𝔄l)
       (ws: plist (~~) 𝔄l) :
-    sumany_discr EL lts → (∀ i, edt_okf E L Fs (ts +!! i) (lts +!! i)) →
+    sumany_discr EL lts → (∀ i, edt_okk E L Fs Fk (ts +!! i) (lts +!! i)) →
     (∀ i, edrop_stmt E L (ts +!! i) (lts +!! i)) →
     edrop_stmt E L (EOpenEnum (EL:=EL) ts) (SumAnyLty EL lts).
   Proof.
@@ -899,6 +973,35 @@ Section edrop_typing.
     intros post [x xl] mask π Hπ. simpl in Hπ |- *.
     destruct (to_xsum _) as [i a]. rewrite pbyidx_plookup /tr /=. intros y. split; [apply Hπ|].
     intros Hs Hun. apply Hπ; [done|]. move: Hun. by rewrite -(edt_unwinds_enum EL).
+  Qed.
+
+  (** An opened enum at a known variant [i]: the switch on the variant takes branch [i]
+      ([type_case_vplace_sum_deep]), which drops the payload as an enum of a known variant
+      ([edrop_variant_stmt]). *)
+  Lemma edrop_enum_known_stmt E L {EL 𝔄l} (ts: hlist edt 𝔄l) (tyl: typel 𝔄l) i
+      (w: ~~ (𝔄l !!ₗ i)) (lt: lty (𝔄l !!ₗ i)) :
+    discr_rest EL 𝔄l i ∨ lty_forget lt → edt_okk E L Fs Fk (ts +!! i) lt →
+    edrop_stmt E L (ts +!! i) lt →
+    edrop_stmt E L (EOpenEnum (EL:=EL) ts) (SumLty EL tyl i lt).
+  Proof.
+    intros Hd Hok IH 𝔄r 𝔄l' ℭ ? K ? Hxs n p T Il ϝ' C kn ku trn tru I T' Hp HL HI Hkn Hku HFs.
+    have ? : PctxUExcl K := pctx_xseen_uexcl K Hxs.
+    have ? : PctxMoveNoCell (PLocal n K) by rewrite /PctxMoveNoCell /= Hxs.
+    apply typed_body_oplace_pclosed=> HcK.
+    set r := pctx_place (PLocal n K) (PEVal p).
+    rewrite edrop_enum_eq.
+    tyapply typed_body_impl; last first.
+    { iApply (type_case_vplace_sum_deep E L I C p (PLocal n K) tyl i lt T _
+        (edrop_branches EL 𝔄l r (of_val kn) (of_val <$> ku) 0 ts));
+        [done|done|apply lctx_lft_alive_alft_owned, pctx_owned_path|].
+      rewrite edrop_branches_lookup /=.
+      iApply (edrop_variant_stmt E L tyl i w (ts +!! i) lt Hok IH
+        𝔄r 𝔄l' ℭ _ K _ ltac:(assumption) n p T Il ϝ' C kn ku trn tru); [done|done|done| |done].
+      intros u Hu Hun. apply Hku; [done|].
+      rewrite edt_unwinds_enum. by apply (edts_unwinds_lookup ts i). }
+    intros post [x xl] mask π Hπ. rewrite edt_unwinds_enum in Hπ. simpl in Hπ |- *.
+    intros y. split; [apply Hπ|].
+    intros Hs Hun. apply Hπ; [done|]. by apply (edts_unwinds_lookup ts i).
   Qed.
 
   (** ** The fields of an opened struct *)
@@ -986,14 +1089,14 @@ Section edrop_typing.
   (** A field: its subtree, then the next fields; when its drop unwinds, the next fields in
       cleanup mode. *)
   Lemma edrop_fields_cons_stmt E L {𝔅 𝔄la} (t: edt 𝔅) (ts: hlist edt 𝔄la) lt lts :
-    edt_okf E L Fs t lt → edrop_stmt E L t lt → edrop_fields_stmt E L ts lts →
+    edt_okk E L Fs Fk t lt → edrop_stmt E L t lt → edrop_fields_stmt E L ts lts →
     edrop_fields_stmt E L (t +:: ts) (lt +:: lts).
   Proof.
     intros Hok IHt IHts Lay 𝔄lb tyb 𝔄r 𝔄l ℭ ? K ? Hxs n p T Il ϝ' C kn ku trn tru I T' Hs Hp HL HI Hkn Hku HFs.
     have ? : PctxUExcl K := pctx_xseen_uexcl K Hxs.
     have ? : PctxMoveNoCell (PLocal n K) by rewrite /PctxMoveNoCell /= Hxs.
     apply typed_body_oplace_pclosed=> HcK.
-    have ? := edt_ok_sized _ _ _ _ _ Hok.
+    have ? := edt_ok_sized _ _ _ _ _ _ Hok.
     set r := pctx_place (PLocal n K) (PEVal p).
     set Kf := pctx_app K (GPField Lay false (hmap (λ _ ty, Moved ty) tyb) PHole lts).
     have ? : PctxOwnedPath Kf by apply pctx_owned_app.
@@ -1112,7 +1215,7 @@ Section edrop_typing.
     have ? : PctxUExcl K := pctx_xseen_uexcl K Hxs.
     have ? : PctxMoveNoCell (PLocal n K) by rewrite /PctxMoveNoCell /= Hxs.
     apply typed_body_oplace_pclosed=> HcK.
-    cbn [edrop]. have HF := proj1 (Forall_forall _ _) HFs _ Hin. simpl in HF.
+    cbn [edrop]. have HF := proj1 (Forall_forall _ _) (proj1 HFs) _ Hin. simpl in HF.
     iIntros (tid [x xl] mask post iκs) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I C [P T] Obs".
     iDestruct (HF with "T") as (xf) "[F W]".
     iApply (wp_if_dflag with "LFT LCNT TIME PROPH UNIQ E L F"). iIntros "L F".
@@ -1128,11 +1231,49 @@ Section edrop_typing.
       + iApply (proph_obs_impl with "Obs"). intros π Hπ. apply (Hπ x).
   Qed.
 
-  (** The drop of a subtree that lines up with its place ([edt_okf]). *)
-  Lemma edrop_type_gen E L {𝔄} (t: edt 𝔄) lt : edt_okf E L Fs t lt → edrop_stmt E L t lt.
+  (** A conditional drop at a flag known to be [true]: the branch on the flag drops the place
+      along [t]. The flag stays known. *)
+  Lemma edrop_cond_known_true_stmt E L {𝔄} (f: val) φ (t: edt 𝔄) (lt: lty 𝔄) :
+    (f, φ, true) ∈ Fk → edrop_stmt E L t lt → edrop_stmt E L (ECond f t) lt.
+  Proof.
+    intros Hin IH 𝔄r 𝔄l ℭ ? K ? Hxs n p T Il ϝ' C kn ku trn tru I T' Hp HL HI Hkn Hku HFs.
+    cbn [edrop]. have HF := proj1 (Forall_forall _ _) (proj2 HFs) _ Hin. simpl in HF.
+    iIntros (tid [x xl] mask post iκs) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I C [P T] Obs".
+    iDestruct (HF with "T") as (xf) "[F W]".
+    iDestruct (tctx_elt_dflag with "F") as "(Fo & Tok & %Hx)".
+    iAssert (tctx_elt_interp tid (of_val f ◁ᵇ{φ} true) xf) with "[Fo Tok]" as "F".
+    { rewrite tctx_elt_dflag. by iFrame. }
+    iApply (wp_if_dflag with "LFT LCNT TIME PROPH UNIQ E L F"). rewrite Hx. iIntros "L F".
+    iDestruct ("W" with "F") as "T".
+    iApply (IH 𝔄r 𝔄l ℭ _ K _ ltac:(assumption) n p T Il ϝ' C kn ku trn tru $! tid (x -:: xl)
+      with "LFT LCNT TIME PROPH UNIQ E L I C [$P $T] Obs"); done.
+  Qed.
+
+  (** A conditional drop at a flag known to be [false]: the branch on the flag jumps to [kn];
+      the place is moved-out. The flag stays known. *)
+  Lemma edrop_cond_known_false_stmt E L {𝔄} (f: val) φ (t: edt 𝔄) (ty: type 𝔄) :
+    (f, φ, false) ∈ Fk → edrop_stmt E L (ECond f t) (Moved ty).
+  Proof.
+    intros Hin 𝔄r 𝔄l ℭ ? K ? Hxs n p T Il ϝ' C kn ku trn tru I T' Hp HL HI Hkn Hku HFs.
+    cbn [edrop]. have HF := proj1 (Forall_forall _ _) (proj2 HFs) _ Hin. simpl in HF.
+    iIntros (tid [x xl] mask post iκs) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I C [P T] Obs".
+    iDestruct (HF with "T") as (xf) "[F W]".
+    iDestruct (tctx_elt_dflag with "F") as "(Fo & Tok & %Hx)".
+    iAssert (tctx_elt_interp tid (of_val f ◁ᵇ{φ} false) xf) with "[Fo Tok]" as "F".
+    { rewrite tctx_elt_dflag. by iFrame. }
+    iApply (wp_if_dflag with "LFT LCNT TIME PROPH UNIQ E L F"). rewrite Hx. iIntros "L F".
+    iDestruct ("W" with "F") as "T".
+    iApply (type_jump_ctx T' kn [] [#] $! tid (x -:: xl) with "LFT LCNT TIME PROPH UNIQ E L I C [P T]");
+      [done| |].
+    - unfold T'. iSplitL "P"; [iExact "P"|iExact "T"].
+    - iApply (proph_obs_impl with "Obs"). intros π Hπ. apply (Hπ x).
+  Qed.
+
+  (** The drop of a subtree that lines up with its place ([edt_okk]). *)
+  Lemma edrop_type_gen E L {𝔄} (t: edt 𝔄) lt : edt_okk E L Fs Fk t lt → edrop_stmt E L t lt.
   Proof.
     intros Hok.
-    apply (edt_ok_mut E L Fs (λ 𝔄 t lt _, edrop_stmt E L t lt)
+    apply (edt_ok_mut E L Fs Fk (λ 𝔄 t lt _, edrop_stmt E L t lt)
       (λ 𝔄l ts lts _, edrop_fields_stmt E L ts lts)); try done; clear 𝔄 t lt Hok.
     - intros. by apply edrop_dead_stmt.
     - intros. by apply edrop_static_stmt.
@@ -1140,9 +1281,12 @@ Section edrop_typing.
     - intros. by apply edrop_struct_stmt.
     - intros. by eapply edrop_enum_stmt.
     - intros. by eapply edrop_enum_any_stmt.
+    - intros. by eapply edrop_enum_known_stmt.
     - intros. by apply edrop_variant_stmt.
     - intros 𝔅 ? m fb t lt -> Hfb Hok IH. by apply edrop_box_stmt.
     - intros. by apply edrop_cond_stmt.
+    - intros. by eapply edrop_cond_known_true_stmt.
+    - intros. by eapply edrop_cond_known_false_stmt.
     - apply edrop_fields_nil_stmt.
     - intros. by apply edrop_fields_cons_stmt.
   Qed.
@@ -1171,6 +1315,33 @@ Section elaborated_drop.
   Context `{!typeG Σ}.
 
   (** The elaborated drop of the owned place [p ◁ₗown{n} lt] along a tree that lines up with
+      [lt], with the linked drop flags [Fs] and the unlinked flags [Fk] of known values of its
+      conditional drops in the context ([dflags], [kflags]): the place ends moved-out at its
+      folded type, then [kn]; or (if [t] may unwind) the drop unwinds: the place is moved-out
+      as well, then [ku]. The flags stay as they are. *)
+  Lemma type_elaborated_drop_known {𝔄 𝔄l ℭ} `{!Sized 𝔄} E L Il ϝ' (C: cctx ℭ) p n Fs Fk
+      (lt: lty 𝔄) (t: edt 𝔄) (T: tctx 𝔄l) (kn ku: val) trn tru :
+    let I := InvCtx Il ϝ' AtomicClosed in
+    let T' := λ _: vec val 0, p ◁ₗown{n} Moved (lty_fold lt) +:: dflags Fs h++ kflags Fk h++ T in
+    Forall (lctx_lft_alive E L) L.*1.*1 → lctx_ictx_alive E L I →
+    edt_okk E L Fs Fk t lt →
+    kn ◁cont{L, I, T'} trn ∈ C → (edt_unwinds t → ku ◁cont{L, I, T'} tru ∈ C) →
+    ⊢ typed_body E L I C (p ◁ₗown{n} lt +:: dflags Fs h++ kflags Fk h++ T)
+        (elaborated_drop t p kn ku)
+        (λ post '(_ -:: xl), λ mask π, ∀ y,
+           trn post (y -:: xl) mask π ∧ (edt_unwinds t → tru post (y -:: xl) mask π))%type.
+  Proof.
+    intros I T' HL HI Hok Hkn Hku. apply typed_body_path_closed=> Hp.
+    tyapply typed_body_impl; last first.
+    { iApply (edrop_type_gen Fs Fk E L t lt Hok 𝔄 _ ℭ _ PHole _ eq_refl n p
+        (dflags Fs h++ kflags Fk h++ T) Il ϝ' C kn (Some ku) trn tru); [done|done|done| |].
+      - intros u [= <-]. exact Hku.
+      - split; [apply dflags_in_dflags|apply kflags_in_app_ctx, kflags_in_kflags]. }
+    intros post [x xl] mask π Hπ. simpl in Hπ |- *. intros y. split; [apply Hπ|].
+    intros _. by apply Hπ.
+  Qed.
+
+  (** The elaborated drop of the owned place [p ◁ₗown{n} lt] along a tree that lines up with
       [lt], with the linked drop flags [Fs] of its conditional drops in the context ([dflags]):
       the place ends moved-out at its folded type, then [kn]; or (if [t] may unwind) the drop
       unwinds: the place is moved-out as well, then [ku]. The flags stay linked. *)
@@ -1184,15 +1355,7 @@ Section elaborated_drop.
     ⊢ typed_body E L I C (p ◁ₗown{n} lt +:: dflags Fs h++ T) (elaborated_drop t p kn ku)
         (λ post '(_ -:: xl), λ mask π, ∀ y,
            trn post (y -:: xl) mask π ∧ (edt_unwinds t → tru post (y -:: xl) mask π))%type.
-  Proof.
-    intros I T' HL HI Hok Hkn Hku. apply typed_body_path_closed=> Hp.
-    tyapply typed_body_impl; last first.
-    { iApply (edrop_type_gen Fs E L t lt Hok 𝔄 _ ℭ _ PHole _ eq_refl n p (dflags Fs h++ T) Il ϝ' C kn
-        (Some ku) trn tru); [done|done|done| |apply dflags_in_dflags].
-      intros u [= <-]. exact Hku. }
-    intros post [x xl] mask π Hπ. simpl in Hπ |- *. intros y. split; [apply Hπ|].
-    intros _. by apply Hπ.
-  Qed.
+  Proof. apply (type_elaborated_drop_known E L Il ϝ' C p n Fs []). Qed.
 
   (** Without drop flags. *)
   Lemma type_elaborated_drop {𝔄 𝔄l ℭ} `{!Sized 𝔄} E L Il ϝ' (C: cctx ℭ) p n

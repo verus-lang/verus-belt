@@ -3358,7 +3358,7 @@ Lemma type_jump_ctx {𝔄l 𝔇 n} (T': vec val n → tctx 𝔄l) k el (vl: vec 
       tr.
 ```
 
-**`typed_body_path_closed`** — the paths of the context are closed *(typing/elaborated_drop.v:1151)*
+**`typed_body_path_closed`** — the paths of the context are closed *(typing/elaborated_drop.v:1295)*
 ```coq
 Lemma typed_body_path_closed {𝔄 𝔄l 𝔅} E L I (C: cctx 𝔅) p (Φ: ~~𝔄 → thread_id → val → iProp Σ)
     (T: tctx 𝔄l) e tr :
@@ -7628,13 +7628,13 @@ Definition lctx_lft_incl κ κ' : Prop :=
   llctx_interp L -∗ □ (elctx_interp E -∗ κ ⊑ κ').
 ```
 
-**`lctx_lft_alive`** — the lifetime contexts guard the aliveness of `κ` *(typing/lft_contexts.v:212)*
+**`lctx_lft_alive`** — the lifetime contexts guard the aliveness of `κ` *(typing/lft_contexts.v:222)*
 ```coq
 Definition lctx_lft_alive (κ : lft) : Prop :=
   ⊢ lcnt_ctx -∗ llctx_interp L -∗ elctx_interp E -∗ (llctx_interp L &&{↑NllftG}&&> @[κ]).
 ```
 
-**`elctx_sat`** — the lifetime contexts satisfy the external lifetime context `E'` *(typing/lft_contexts.v:273)*
+**`elctx_sat`** — the lifetime contexts satisfy the external lifetime context `E'` *(typing/lft_contexts.v:283)*
 ```coq
 Definition elctx_sat E' : Prop :=
   llctx_interp L -∗ □ (elctx_interp E -∗ elctx_interp E').
@@ -7645,7 +7645,7 @@ Definition elctx_sat E' : Prop :=
 Definition lkey : Type := lft * list lft.
 ```
 
-**`lctx_lft_alive_count`** — opening tokens `κl` that keep `κ` alive changes the local lifetime context from `L` to `L'` (counts increased) *(typing/lft_contexts.v:381)*
+**`lctx_lft_alive_count`** — opening tokens `κl` that keep `κ` alive changes the local lifetime context from `L` to `L'` (counts increased) *(typing/lft_contexts.v:391)*
 ```coq
 Definition lctx_lft_alive_count (E: elctx) (L: llctx) (κ: lft) (κl: list lkey) (L': llctx)
   : Prop :=
@@ -10373,17 +10373,17 @@ Lemma type_close_vplace_instr {𝔅 𝔄} E L L' I p (K: pctx 𝔅 𝔄) `{!Pctx
     (λ post '-[x], post -[x]).
 ```
 
-**`lctx_lft_alive_count_static`** — side condition of the open rules (`lctx_lft_alive_count E L κ κl L'`: issue open tokens `κl` keeping `κ` alive, `L ⇝ L'`): `static` needs no tokens *(typing/lft_contexts.v:418)*
+**`lctx_lft_alive_count_static`** — side condition of the open rules (`lctx_lft_alive_count E L κ κl L'`: issue open tokens `κl` keeping `κ` alive, `L ⇝ L'`): `static` needs no tokens *(typing/lft_contexts.v:428)*
 ```coq
 Lemma lctx_lft_alive_count_static E L : lctx_lft_alive_count E L static [] L.
 ```
 
-**`lctx_lft_alive_count_nil`** — the empty intersection needs no tokens *(typing/lft_contexts.v:489)*
+**`lctx_lft_alive_count_nil`** — the empty intersection needs no tokens *(typing/lft_contexts.v:499)*
 ```coq
 Lemma lctx_lft_alive_count_nil E L : lctx_lft_alive_count E L (lft_intersect_list []) [] L.
 ```
 
-**`lctx_lft_alive_count_intersect`** — an intersection: the tokens of both parts, issued in turn *(typing/lft_contexts.v:421)*
+**`lctx_lft_alive_count_intersect`** — an intersection: the tokens of both parts, issued in turn *(typing/lft_contexts.v:431)*
 ```coq
 Lemma lctx_lft_alive_count_intersect E L L1 L2 κ1 κ2 κl1 κl2 :
   lctx_lft_alive_count E L κ1 κl1 L1 →
@@ -10391,7 +10391,7 @@ Lemma lctx_lft_alive_count_intersect E L L1 L2 κ1 κ2 κl1 κl2 :
   lctx_lft_alive_count E L (κ1 ⊓ κ2) (κl1 ++ κl2) L2.
 ```
 
-**`lctx_lft_alive_count_cons`** — a cons of an intersection list: the tokens of the head and of the rest *(typing/lft_contexts.v:492)*
+**`lctx_lft_alive_count_cons`** — a cons of an intersection list: the tokens of the head and of the rest *(typing/lft_contexts.v:502)*
 ```coq
 Lemma lctx_lft_alive_count_cons E L L1 L2 κ κs κl1 κl2 :
   lctx_lft_alive_count E L κ κl1 L1 →
@@ -10399,7 +10399,7 @@ Lemma lctx_lft_alive_count_cons E L L1 L2 κ κs κl1 κl2 :
   lctx_lft_alive_count E L (lft_intersect_list (κ :: κs)) (κl1 ++ κl2) L2.
 ```
 
-**`lctx_lft_alive_count_local`** — a local lifetime `κ ⊑ₗ{m} κs` of `L`: the tokens of its parents, then its count goes up by one *(typing/lft_contexts.v:430)*
+**`lctx_lft_alive_count_local`** — a local lifetime `κ ⊑ₗ{m} κs` of `L`: the tokens of its parents, then its count goes up by one *(typing/lft_contexts.v:440)*
 ```coq
 Lemma lctx_lft_alive_count_local E L L1 L' i κ κs m κl :
   lctx_lft_alive_count E L (lft_intersect_list κs) κl L1 →
@@ -10408,7 +10408,7 @@ Lemma lctx_lft_alive_count_local E L L1 L' i κ κs m κl :
   lctx_lft_alive_count E L κ ((κ, κs) :: κl) L'.
 ```
 
-**`lctx_lft_alive_count_local'`** — as `lctx_lft_alive_count_local`, with a lookup of `κ` in `L` first (for proof search, `solve_lctx_lft_alive_count`) *(typing/lft_contexts.v:498)*
+**`lctx_lft_alive_count_local'`** — as `lctx_lft_alive_count_local`, with a lookup of `κ` in `L` first (for proof search, `solve_lctx_lft_alive_count`) *(typing/lft_contexts.v:508)*
 ```coq
 Lemma lctx_lft_alive_count_local' E L L1 L' i j κ κs m n κl :
   L !! j = Some (κ ⊑ₗ{n} κs) →
@@ -10418,7 +10418,7 @@ Lemma lctx_lft_alive_count_local' E L L1 L' i j κ κs m n κl :
   lctx_lft_alive_count E L κ ((κ, κs) :: κl) L'.
 ```
 
-**`lctx_lft_alive_count_incl`** — a lifetime included (`lctx_lft_incl`) in one kept alive by the tokens *(typing/lft_contexts.v:445)*
+**`lctx_lft_alive_count_incl`** — a lifetime included (`lctx_lft_incl`) in one kept alive by the tokens *(typing/lft_contexts.v:455)*
 ```coq
 Lemma lctx_lft_alive_count_incl E L κ κ' κl L' :
   lctx_lft_incl E L κ κ' →
@@ -10426,7 +10426,7 @@ Lemma lctx_lft_alive_count_incl E L κ κ' κl L' :
   lctx_lft_alive_count E L κ' κl L'.
 ```
 
-**`llctx_release`** — side condition of the close rules: return the tokens `κl` (each count goes down by one) *(typing/lft_contexts.v:368)*
+**`llctx_release`** — side condition of the close rules: return the tokens `κl` (each count goes down by one) *(typing/lft_contexts.v:378)*
 ```coq
 Inductive llctx_release : llctx → list lkey → llctx → Prop :=
 | llctx_release_nil L : llctx_release L [] L
@@ -10435,12 +10435,12 @@ Inductive llctx_release : llctx → list lkey → llctx → Prop :=
     llctx_release L ((κ, κs) :: κl) L'.
 ```
 
-**`llctx_lookup_here`** — lookups in `L` for the side conditions above *(typing/lft_contexts.v:506)*
+**`llctx_lookup_here`** — lookups in `L` for the side conditions above *(typing/lft_contexts.v:516)*
 ```coq
 Lemma llctx_lookup_here (x: llctx_elt) L : (x :: L) !! 0 = Some x.
 ```
 
-**`llctx_lookup_there`** *(typing/lft_contexts.v:508)*
+**`llctx_lookup_there`** *(typing/lft_contexts.v:518)*
 ```coq
 Lemma llctx_lookup_there (x y: llctx_elt) L i :
   L !! i = Some y →
@@ -11814,7 +11814,7 @@ Lemma type_fold_vplace_shr_union_instr {UL 𝔄l 𝔅 𝔄} E L I p (K: pctx (at
     (λ post '-[x], post -[x]).
 ```
 
-Enums at any variant (`typing/place_sum_any.v`): the join of paths that opened different variants of an owned enum (below unique borrows: `typing/place_sum_any_deep.v`, below). A component is accessed after a case (`type_case_vplace_sumany_deep`) or at the variant known to the specification; the whole node is joined, eliminated, resolved (`lty_resolve_sumany`), forgotten (`lty_forget`) or dropped (`edt_ok_enum_any`). Below an unfolded union field whose exclusive bytes the frame sees (`pctx_xseen K`), the rules that turn the enum into a sum place at a variant or back need components without exclusive bytes (`PctxNoExclBlockedUnderUnion K Xs`: every list of `Xs` is empty; decided by computation, true on every path without such a union step).
+Enums at any variant (`typing/place_sum_any.v`): the join of paths that opened different variants of an owned enum (below unique borrows: `typing/place_sum_any_deep.v`, below). A component is accessed after a case (`type_case_vplace_sumany_deep`) or at the variant known to the specification; the whole node is joined, eliminated, resolved (`lty_resolve_sumany`), forgotten (`lty_forget`) or dropped (`edt_ok_enum_any`). Below an unfolded union field whose exclusive bytes the frame sees (`pctx_xseen K`), the rules that turn the enum into a sum place at a variant or back need components without exclusive bytes (`PctxNoExclBlockedUnderUnion K Xs`: every list of `Xs` is empty; decided by computation, true on every path without such a union step). A join by a continuation with a signature per variant (`type_cont_norec_multi`) needs no enum at any variant: the code after it sees a sum place at a known variant, whose discriminant is read by `type_case_vplace_sum_deep` and which is dropped by `edt_ok_enum_known`.
 
 **`tctx_oplace_sum_sumany`** — (join) a sum place at variant `i` as an enum at any variant whose component `i` is its payload; the other components are any places of the folded types of the variants (the payloads of the other paths), with no more receipts; component `i` has no exclusive bytes (`PctxNoExclBlockedUnderUnion K [lty_excl (lts +!! i)]`) *(typing/place_sum_any.v:301)*
 ```coq
@@ -11936,7 +11936,7 @@ Lemma lty_wf_to_sum_sumany_uk s {EL 𝔄l} (lts: hlist lty 𝔄l) (tyl: typel �
 
 Below unique borrows (`typing/place_sum_any_deep.v`): the same for places rooted at a value (`p ◁ₗ pctx_plug K _`, `PctxNoShr K`), the enum strictly inside the referent of the innermost unique borrow (`Owned` mode) or that whole referent (`Uniq` mode, a switch of the body of the borrow); each rule is a ghost step of two program steps (`Seq Skip Skip`). The leaves of the components are unblocked after the case (`type_sumany_vplace_elim`), at the sum place. The case on the discriminant is `type_case_vplace_sumany_deep` (with the case rules, below).
 
-**`type_sum_sumany_vplace_instr`** — (join) a sum place at variant `i` as an enum at any variant whose component `i` is its payload; the other components block only lifetimes (and have only opened keys) that the payload has; same receipts as the payload; component `i` has no exclusive bytes (`PctxNoExclBlockedUnderUnion K [lty_excl (lts +!! i)]`) *(typing/place_sum_any_deep.v:353)*
+**`type_sum_sumany_vplace_instr`** — (join) a sum place at variant `i` as an enum at any variant whose component `i` is its payload; the other components block only lifetimes (and have only opened keys) that the payload has; same receipts as the payload; component `i` has no exclusive bytes (`PctxNoExclBlockedUnderUnion K [lty_excl (lts +!! i)]`) *(typing/place_sum_any_deep.v:356)*
 ```coq
 Lemma type_sum_sumany_vplace_instr {EL 𝔄l 𝔄} E L I p (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxNoShr K}
     `{!PctxVRoot K} (tyl: typel 𝔄l) i (lts: hlist lty 𝔄l)
@@ -11954,7 +11954,7 @@ Lemma type_sum_sumany_vplace_instr {EL 𝔄l 𝔄} E L I p (K: pctx (enumₛ EL 
     (λ post '-[x], post -[x]).
 ```
 
-**`type_sum_sumany_vplace_skips_instr`** — (join) the same as an instruction of `k` more steps that pay up to `k` more receipts of the place (`lty_vnrc`); the other components may block lifetimes that the payload does not, included in `pctx_blft K` (`lty_blk_ok`), e.g. a path that did not reborrow joined with one that did *(typing/place_sum_any_deep.v:330)*
+**`type_sum_sumany_vplace_skips_instr`** — (join) the same as an instruction of `k` more steps that pay up to `k` more receipts of the place (`lty_vnrc`); the other components may block lifetimes that the payload does not, included in `pctx_blft K` (`lty_blk_ok`), e.g. a path that did not reborrow joined with one that did *(typing/place_sum_any_deep.v:333)*
 ```coq
 Lemma type_sum_sumany_vplace_skips_instr {EL 𝔄l 𝔄} E L I p (K: pctx (enumₛ EL 𝔄l) 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) i (lts: hlist lty 𝔄l) k
@@ -11978,7 +11978,7 @@ Definition lty_vnrc {𝔄} (lt: lty 𝔄) : nat :=
   match lt with OwnPtrLty _ lt' => lty_num_receipts lt' 0 0 | lt' => lty_num_receipts lt' 0 0 end.
 ```
 
-**`type_sumany_sum_vplace_instr`** — the sum place at the variant known to the specification (no discriminant read); its component has no exclusive bytes (`PctxNoExclBlockedUnderUnion`) *(typing/place_sum_any_deep.v:372)*
+**`type_sumany_sum_vplace_instr`** — the sum place at the variant known to the specification (no discriminant read); its component has no exclusive bytes (`PctxNoExclBlockedUnderUnion`) *(typing/place_sum_any_deep.v:375)*
 ```coq
 Lemma type_sumany_sum_vplace_instr {EL 𝔄l 𝔄} E L I p (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxNoShr K}
     `{!PctxVRoot K} (lts: hlist lty 𝔄l) j `{!PctxNoExclBlockedUnderUnion K ([lty_excl (lts +!! j)])}
@@ -11991,7 +11991,7 @@ Lemma type_sumany_sum_vplace_instr {EL 𝔄l 𝔄} E L I p (K: pctx (enumₛ EL 
     (λ post '-[x], λ mask π, (∃ a, pctx_get K x.1 = pinj j a) ∧ post -[x] mask π).
 ```
 
-**`type_sumany_vplace_elim`** — the case on the variant of the value (a ghost step): the continuation typed at the sum place at every variant; no component has exclusive bytes (`PctxNoExclBlockedUnderUnion`) *(typing/place_sum_any_deep.v:391)*
+**`type_sumany_vplace_elim`** — the case on the variant of the value (a ghost step): the continuation typed at the sum place at every variant; no component has exclusive bytes (`PctxNoExclBlockedUnderUnion`) *(typing/place_sum_any_deep.v:394)*
 ```coq
 Lemma type_sumany_vplace_elim {EL 𝔄l 𝔄 𝔄l' ℭ} E L I (C: cctx ℭ) p (K: pctx (enumₛ EL 𝔄l) 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} (lts: hlist lty 𝔄l)
@@ -12006,7 +12006,7 @@ Lemma type_sumany_vplace_elim {EL 𝔄l 𝔄 𝔄l' ℭ} E L I (C: cctx ℭ) p (
     (λ post '(x -:: xl), let 'xinj j _ := to_xsum (pctx_get K x.1) in trs j post (x -:: xl)).
 ```
 
-**`type_fold_vplace_sumany_instr`** — fold an enum at any variant of leaves into the leaf *(typing/place_sum_any_deep.v:418)*
+**`type_fold_vplace_sumany_instr`** — fold an enum at any variant of leaves into the leaf *(typing/place_sum_any_deep.v:421)*
 ```coq
 Lemma type_fold_vplace_sumany_instr {EL 𝔄l 𝔄} E L I p (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxNoShr K}
     `{!PctxVRoot K} (tyl: typel 𝔄l) :
@@ -12485,7 +12485,7 @@ Lemma type_case_vplace_deep {EL 𝔄l 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) p (K
       (trl -!! i) post (x -:: cl))%type.
 ```
 
-**`type_case_vplace_sumany_deep`** — the same for an enum at any variant, owned or behind `&uniq`/boxes (`p ◁ₗ pctx_plug K _`, `PctxNoShr K`): strictly inside the referent of the innermost unique borrow, or that whole referent (the discriminant read while the body of the borrow is open); no `Skip`; the lifetimes to access the path alive (`pctx_lft`) *(typing/place_sum_any_deep.v:443)*
+**`type_case_vplace_sumany_deep`** — the same for an enum at any variant, owned or behind `&uniq`/boxes (`p ◁ₗ pctx_plug K _`, `PctxNoShr K`): strictly inside the referent of the innermost unique borrow, or that whole referent (the discriminant read while the body of the borrow is open); no `Skip`; the lifetimes to access the path alive (`pctx_lft`) *(typing/place_sum_any_deep.v:446)*
 ```coq
 Lemma type_case_vplace_sumany_deep {EL 𝔄l 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) p (K: pctx (enumₛ EL 𝔄l) 𝔄)
     `{!PctxNoShr K} `{!PctxVRoot K} (lts: hlist lty 𝔄l)
@@ -12500,6 +12500,21 @@ Lemma type_case_vplace_sumany_deep {EL 𝔄l 𝔄 𝔅l 𝔇} E L I (C: cctx �
     (case: (GetDiscr (syn_mty (enumₛ EL 𝔄l)) (pctx_vexpr K p)) of el)
     (λ post '(x -:: cl), let 'xinj i _ := to_xsum (pctx_get K x.1) in
       (trl -!! i) post (x -:: cl))%type.
+```
+
+**`type_case_vplace_sum_deep`** — the case on the discriminant of a sum place at a known variant `i` (the code after a join whose signatures fix the variant), owned or behind `&uniq`/boxes (`p ◁ₗ pctx_plug K _`, `PctxNoShr K`): only branch `i` is typed, at the same context; the discriminant is read from the rest of the bytes of the variant, or with the payload if it owns its bytes (`discr_rest` or `lty_forget`) *(typing/place_sum_any_deep.v:621)*
+```coq
+Lemma type_case_vplace_sum_deep {EL 𝔄l 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) p (K: pctx (enumₛ EL 𝔄l) 𝔄)
+    `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) (i: fin (length 𝔄l)) (lt: lty (𝔄l !!ₗ i))
+    (T: tctx 𝔅l) el el' tr :
+  IntoPlistc el el' →
+  discr_rest EL 𝔄l i ∨ lty_forget lt →
+  lctx_lft_alive E L (pctx_lft K) →
+  typed_body E L I C (p ◁ₗ pctx_plug K (SumLty EL tyl i lt) +:: T) (el' -!! i) tr -∗
+  typed_body E L I C
+    (p ◁ₗ pctx_plug K (SumLty EL tyl i lt) +:: T)
+    (case: (GetDiscr (syn_mty (enumₛ EL 𝔄l)) (pctx_vexpr K p)) of el)
+    tr.
 ```
 
 **`discr_rest`** — no read of the discriminator overlaps the payload of variant `j` (tagged layouts, `discr_rest_tagged`) *(typing/place_sum_any.v:756)*
@@ -13549,7 +13564,7 @@ Lemma drop_box_glue_fn_live_type {𝔄} `{!Sized 𝔄} (ty: type 𝔄) fT tr :
 
 Elaborated drops ([design_docs/elaborated-drop.md]): a drop tree (rustc's drop styles) says how each part of an owned place is dropped; every part is dropped in place and ends moved-out, so the place ends as `Moved` of its folded type. When a drop unwinds, the remaining parts are dropped in cleanup mode (a second unwind aborts) and the unwind continuation runs.
 
-**`edt`** — drop trees: `EDead` (forgotten), `EStatic d f` (the drop glue `f`, dangling if `d`), `EOpenStruct` (the fields in order; also arrays), `EOpenEnum` (a switch on the variant), `EVariant i` (an enum of a known variant), `EOpenBox fb t` (the pointee along `t`, then the box freed by `fb`), `ECond f t` (rustc's conditional drop: along `t` if the drop flag `f` is set, otherwise nothing) *(typing/elaborated_drop.v:34)*
+**`edt`** — drop trees: `EDead` (forgotten), `EStatic d f` (the drop glue `f`, dangling if `d`), `EOpenStruct` (the fields in order; also arrays), `EOpenEnum` (a switch on the variant), `EVariant i` (an enum of a known variant), `EOpenBox fb t` (the pointee along `t`, then the box freed by `fb`), `ECond f t` (rustc's conditional drop: along `t` if the drop flag `f` is set, otherwise nothing) *(typing/elaborated_drop.v:36)*
 ```coq
 Inductive edt : syn_type → Type :=
 | EDead {𝔄} : edt 𝔄
@@ -13563,7 +13578,7 @@ Inductive edt : syn_type → Type :=
 | ECond {𝔄} (f: val) (t: edt 𝔄) : edt 𝔄.
 ```
 
-**`edt_unwinds`** — a tree may unwind: it has a drop glue or a box *(typing/elaborated_drop.v:73)*
+**`edt_unwinds`** — a tree may unwind: it has a drop glue or a box *(typing/elaborated_drop.v:75)*
 ```coq
 Fixpoint edt_unwinds {𝔄} (t: edt 𝔄) : bool :=
   match t with
@@ -13579,50 +13594,69 @@ Fixpoint edt_unwinds {𝔄} (t: edt 𝔄) : bool :=
   end.
 ```
 
-**`edt_okf`** — the tree lines up with the place type, with the drop flags `Fs` (`edt_ok E L := edt_okf E L []`): dead parts own their bytes, drop glues of sized leaves have drop-glue types (dangling, or with the implied bounds and the lifetimes of the type alive), opened boxes are unfolded boxes of sized pointees freed by a function of `drop_box_fn_ty`, conditional drops are maybe-moved leaves whose flag is in `Fs` *(typing/elaborated_drop.v:432)*
+**`edt_okk`** — the tree lines up with the place type, with the linked drop flags `Fs` and the unlinked flags `Fk` of known values: dead parts own their bytes, drop glues of sized leaves have drop-glue types (dangling, or with the implied bounds and the lifetimes of the type alive), opened boxes are unfolded boxes of sized pointees freed by a function of `drop_box_fn_ty`, conditional drops are maybe-moved leaves whose flag is in `Fs`, or at a flag known to be `true` in `Fk` (any place, dropped along the subtree) or `false` (a moved-out leaf); an opened enum at a sum place of a known variant uses only the subtree of that variant (`edt_ok_enum_known`) *(typing/elaborated_drop.v:439)*
 ```coq
-Inductive edt_okf (E: elctx) (L: llctx) (Fs: list (val * dflag_id)) :
+Inductive edt_okk (E: elctx) (L: llctx) (Fs: list (val * dflag_id))
+    (Fk: list (val * dflag_id * bool)) :
     ∀ {𝔄}, edt 𝔄 → lty 𝔄 → Prop :=
-| edt_ok_dead {𝔄} `{!Sized 𝔄} (lt: lty 𝔄) : lty_forget lt → edt_okf E L Fs EDead lt
+| edt_ok_dead {𝔄} `{!Sized 𝔄} (lt: lty 𝔄) : lty_forget lt → edt_okk E L Fs Fk EDead lt
 | edt_ok_static_dangle {𝔄} `{!Sized 𝔄} (ty: type 𝔄) f :
-    typed_val f (drop_glue_dangle_fn_ty ty) (f, ()) → edt_okf E L Fs (EStatic true f) (OfTy ty)
+    typed_val f (drop_glue_dangle_fn_ty ty) (f, ()) → edt_okk E L Fs Fk (EStatic true f) (OfTy ty)
 | edt_ok_static_live {𝔄} `{!Sized 𝔄} (ty: type 𝔄) f :
     typed_val f (drop_glue_fn_ty ty) (f, ()) → elctx_sat E L (ty_E ty) →
-    lctx_lft_alive E L (ty_lft ty) → edt_okf E L Fs (EStatic false f) (OfTy ty)
+    lctx_lft_alive E L (ty_lft ty) → edt_okk E L Fs Fk (EStatic false f) (OfTy ty)
 | edt_ok_struct {Lay 𝔄l} (ts: hlist edt 𝔄l) (lts: hlist lty 𝔄l) :
-    edt_oksf E L Fs ts lts → edt_okf E L Fs (EOpenStruct (L:=Lay) ts) (StructLty Lay lts)
+    edt_oksk E L Fs Fk ts lts → edt_okk E L Fs Fk (EOpenStruct (L:=Lay) ts) (StructLty Lay lts)
 | edt_ok_enum {EL 𝔄l} (ts: hlist edt 𝔄l) (tyl: typel 𝔄l) (ws: plist (~~) 𝔄l) :
-    (∀ i, edt_okf E L Fs (ts +!! i) (OfTy (tyl +!! i))) →
-    edt_okf E L Fs (EOpenEnum (EL:=EL) ts) (OfTy (enum_ty EL tyl))
+    (∀ i, edt_okk E L Fs Fk (ts +!! i) (OfTy (tyl +!! i))) →
+    edt_okk E L Fs Fk (EOpenEnum (EL:=EL) ts) (OfTy (enum_ty EL tyl))
 (* An enum at any variant ([design_docs/multi-variant-sum.md], §3.6): its discriminant can be
    read ([sumany_discr]). *)
 | edt_ok_enum_any {EL 𝔄l} (ts: hlist edt 𝔄l) (lts: hlist lty 𝔄l) (ws: plist (~~) 𝔄l) :
-    sumany_discr EL lts → (∀ i, edt_okf E L Fs (ts +!! i) (lts +!! i)) →
-    edt_okf E L Fs (EOpenEnum (EL:=EL) ts) (SumAnyLty EL lts)
+    sumany_discr EL lts → (∀ i, edt_okk E L Fs Fk (ts +!! i) (lts +!! i)) →
+    edt_okk E L Fs Fk (EOpenEnum (EL:=EL) ts) (SumAnyLty EL lts)
+(* An opened enum at a known variant [i]: the switch takes branch [i]; the discriminant can be
+   read from the rest of the bytes of the variant, or with the payload if it owns its bytes. *)
+| edt_ok_enum_known {EL 𝔄l} (ts: hlist edt 𝔄l) (tyl: typel 𝔄l) (i: fin (length 𝔄l))
+    (w: ~~ (𝔄l !!ₗ i)) (lt: lty (𝔄l !!ₗ i)) :
+    discr_rest EL 𝔄l i ∨ lty_forget lt → edt_okk E L Fs Fk (ts +!! i) lt →
+    edt_okk E L Fs Fk (EOpenEnum (EL:=EL) ts) (SumLty EL tyl i lt)
 | edt_ok_variant {EL 𝔄l} (tyl: typel 𝔄l) (i: fin (length 𝔄l)) (w: ~~ (𝔄l !!ₗ i))
     (t: edt (𝔄l !!ₗ i)) (lt: lty (𝔄l !!ₗ i)) :
-    edt_okf E L Fs t lt → edt_okf E L Fs (EVariant (EL:=EL) i t) (SumLty EL tyl i lt)
+    edt_okk E L Fs Fk t lt → edt_okk E L Fs Fk (EVariant (EL:=EL) i t) (SumLty EL tyl i lt)
 | edt_ok_box {𝔅} `{!Sized 𝔅} m (fb: val) (t: edt 𝔅) (lt: lty 𝔅) :
-    m = syn_bsize 𝔅 → typed_val fb (drop_box_fn_ty (syn_ulm 𝔅)) (fb, ()) → edt_okf E L Fs t lt →
-    edt_okf E L Fs (EOpenBox fb t) (OwnPtrLty m lt)
+    m = syn_bsize 𝔅 → typed_val fb (drop_box_fn_ty (syn_ulm 𝔅)) (fb, ()) → edt_okk E L Fs Fk t lt →
+    edt_okk E L Fs Fk (EOpenBox fb t) (OwnPtrLty m lt)
 (* A maybe-moved leaf whose flag [f] (named [φ]) is in [Fs] ([design_docs/maybe-moved.md],
    §4.8): the initialized leaf is dropped along [t]. *)
 | edt_ok_cond {𝔄} `{!Sized 𝔄} (f: val) φ (t: edt 𝔄) (ty: type 𝔄) :
-    (f, φ) ∈ Fs → edt_okf E L Fs t (OfTy ty) → edt_okf E L Fs (ECond f t) (MaybeMoved φ ty)
-with edt_oksf (E: elctx) (L: llctx) (Fs: list (val * dflag_id)) :
+    (f, φ) ∈ Fs → edt_okk E L Fs Fk t (OfTy ty) → edt_okk E L Fs Fk (ECond f t) (MaybeMoved φ ty)
+(* A conditional drop at a flag [f] known to be [true] (in [Fk]): the place is dropped along [t]. *)
+| edt_ok_cond_known_true {𝔄} `{!Sized 𝔄} (f: val) φ (t: edt 𝔄) (lt: lty 𝔄) :
+    (f, φ, true) ∈ Fk → edt_okk E L Fs Fk t lt → edt_okk E L Fs Fk (ECond f t) lt
+(* A conditional drop at a flag [f] known to be [false] (in [Fk]): the place is moved-out. *)
+| edt_ok_cond_known_false {𝔄} `{!Sized 𝔄} (f: val) φ (t: edt 𝔄) (ty: type 𝔄) :
+    (f, φ, false) ∈ Fk → edt_okk E L Fs Fk (ECond f t) (Moved ty)
+with edt_oksk (E: elctx) (L: llctx) (Fs: list (val * dflag_id))
+    (Fk: list (val * dflag_id * bool)) :
     ∀ {𝔄l}, hlist edt 𝔄l → hlist lty 𝔄l → Prop :=
-| edt_oks_nil : edt_oksf E L Fs +[] +[]
+| edt_oks_nil : edt_oksk E L Fs Fk +[] +[]
 | edt_oks_cons {𝔄 𝔄l} (t: edt 𝔄) (ts: hlist edt 𝔄l) (lt: lty 𝔄) (lts: hlist lty 𝔄l) :
-    edt_okf E L Fs t lt → edt_oksf E L Fs ts lts → edt_oksf E L Fs (t +:: ts) (lt +:: lts).
+    edt_okk E L Fs Fk t lt → edt_oksk E L Fs Fk ts lts → edt_oksk E L Fs Fk (t +:: ts) (lt +:: lts).
 ```
 
-**`elaborated_drop`** — the program of the drop of an owned local `p` along `t` (`edrop`) *(typing/elaborated_drop.v:1167)*
+**`edt_okf`** — the instance without known flags (`Fk = []`; `edt_ok E L := edt_okf E L []`) *(typing/elaborated_drop.v:511)*
+```coq
+Notation edt_okf E L Fs := (edt_okk E L Fs []).
+```
+
+**`elaborated_drop`** — the program of the drop of an owned local `p` along `t` (`edrop`) *(typing/elaborated_drop.v:1311)*
 ```coq
 Definition elaborated_drop {𝔄} (t: edt 𝔄) (p: path) (kn ku: val) : expr :=
   edrop t (PEDeref (syn_kind 𝔄) None (PEVal p)) kn (Some (of_val ku)).
 ```
 
-**`edrop`** — the drop of a place expression along a tree, with a normal continuation and an unwind continuation (`None`: cleanup mode, an unwind aborts) *(typing/elaborated_drop.v:138)*
+**`edrop`** — the drop of a place expression along a tree, with a normal continuation and an unwind continuation (`None`: cleanup mode, an unwind aborts) *(typing/elaborated_drop.v:140)*
 ```coq
 Fixpoint edrop {𝔄} (t: edt 𝔄) (r: place_expr) (kn: expr) (ku: option expr) {struct t} : expr :=
   match t with
@@ -13660,7 +13694,7 @@ Fixpoint edrop {𝔄} (t: edt 𝔄) (r: place_expr) (kn: expr) (ku: option expr)
   end.
 ```
 
-**`edrop_call`** — the call of a drop function at a droppable borrow, at a new local lifetime that ends after the call on both paths *(typing/elaborated_drop.v:126)*
+**`edrop_call`** — the call of a drop function at a droppable borrow, at a new local lifetime that ends after the call on both paths *(typing/elaborated_drop.v:128)*
 ```coq
 Definition edrop_call (f: val) (r: place_expr) (kn: expr) (ku: option expr) : expr :=
   (Newlft;;
@@ -13670,7 +13704,7 @@ Definition edrop_call (f: val) (r: place_expr) (kn: expr) (ku: option expr) : ex
      ⇝ (ekont (match ku with Some u => Endlft;; ejump u | None => Abort end)))%E.
 ```
 
-**`type_elaborated_drop`** — the elaborated drop of `p ◁ₗown{n} lt` along a tree that lines up with `lt` ends with `p ◁ₗown{n} Moved (lty_fold lt)`, then `kn`, or (if the tree may unwind) `ku`; proved from typing rules only *(typing/elaborated_drop.v:1198)*
+**`type_elaborated_drop`** — the elaborated drop of `p ◁ₗown{n} lt` along a tree that lines up with `lt` ends with `p ◁ₗown{n} Moved (lty_fold lt)`, then `kn`, or (if the tree may unwind) `ku`; proved from typing rules only *(typing/elaborated_drop.v:1361)*
 ```coq
 Lemma type_elaborated_drop {𝔄 𝔄l ℭ} `{!Sized 𝔄} E L Il ϝ' (C: cctx ℭ) p n
     (lt: lty 𝔄) (t: edt 𝔄) (T: tctx 𝔄l) (kn ku: val) trn tru :
@@ -13688,7 +13722,7 @@ Lemma type_elaborated_drop {𝔄 𝔄l ℭ} `{!Sized 𝔄} E L Il ϝ' (C: cctx �
          trn post (y -:: xl) mask π ∧ (edt_unwinds t → tru post (y -:: xl) mask π))%type.
 ```
 
-**`dflags`** — the linked drop flags `Fs`, of unknown values *(typing/elaborated_drop.v:483)*
+**`dflags`** — the linked drop flags `Fs`, of unknown values *(typing/elaborated_drop.v:524)*
 ```coq
 Fixpoint dflags (Fs: list (val * dflag_id)) : tctx (replicate (length Fs) dflagₛ) :=
   match Fs return tctx (replicate (length Fs) dflagₛ) with
@@ -13697,7 +13731,7 @@ Fixpoint dflags (Fs: list (val * dflag_id)) : tctx (replicate (length Fs) dflag�
   end.
 ```
 
-**`type_elaborated_drop_flags`** — the same with the linked flags `Fs` of the conditional drops in the context; the flags stay linked (`type_elaborated_drop` is the instance `Fs = []`) *(typing/elaborated_drop.v:1177)*
+**`type_elaborated_drop_flags`** — the same with the linked flags `Fs` of the conditional drops in the context; the flags stay linked (`type_elaborated_drop` is the instance `Fs = []`) *(typing/elaborated_drop.v:1348)*
 ```coq
 Lemma type_elaborated_drop_flags {𝔄 𝔄l ℭ} `{!Sized 𝔄} E L Il ϝ' (C: cctx ℭ) p n Fs
     (lt: lty 𝔄) (t: edt 𝔄) (T: tctx 𝔄l) (kn ku: val) trn tru :
@@ -13710,6 +13744,33 @@ Lemma type_elaborated_drop_flags {𝔄 𝔄l ℭ} `{!Sized 𝔄} E L Il ϝ' (C: 
   (edt_unwinds t → ku ◁cont{L, I, T'} tru ∈ C) →
   ⊢ typed_body E L I C
       (p ◁ₗown{n} lt +:: dflags Fs h++ T)
+      (elaborated_drop t p kn ku)
+      (λ post '(_ -:: xl), λ mask π, ∀ y,
+         trn post (y -:: xl) mask π ∧ (edt_unwinds t → tru post (y -:: xl) mask π))%type.
+```
+
+**`kflags`** — the unlinked drop flags `Fk`, of known values (`f ◁ᵇ{φ} b`) *(typing/elaborated_drop.v:553)*
+```coq
+Fixpoint kflags (Fk: list (val * dflag_id * bool)) : tctx (replicate (length Fk) dflagₛ) :=
+  match Fk return tctx (replicate (length Fk) dflagₛ) with
+  | [] => +[]
+  | (f, φ, b) :: Fk' => of_val f ◁ᵇ{φ} b +:: kflags Fk'
+  end.
+```
+
+**`type_elaborated_drop_known`** — the same with the unlinked flags `Fk` of known values in the context, after the linked ones; the flags stay as they are (`type_elaborated_drop_flags` is the instance `Fk = []`) *(typing/elaborated_drop.v:1322)*
+```coq
+Lemma type_elaborated_drop_known {𝔄 𝔄l ℭ} `{!Sized 𝔄} E L Il ϝ' (C: cctx ℭ) p n Fs Fk
+    (lt: lty 𝔄) (t: edt 𝔄) (T: tctx 𝔄l) (kn ku: val) trn tru :
+  let I := InvCtx Il ϝ' AtomicClosed in
+  let T' := λ _: vec val 0, p ◁ₗown{n} Moved (lty_fold lt) +:: dflags Fs h++ kflags Fk h++ T in
+  Forall (lctx_lft_alive E L) L.*1.*1 →
+  lctx_ictx_alive E L I →
+  edt_okk E L Fs Fk t lt →
+  kn ◁cont{L, I, T'} trn ∈ C →
+  (edt_unwinds t → ku ◁cont{L, I, T'} tru ∈ C) →
+  ⊢ typed_body E L I C
+      (p ◁ₗown{n} lt +:: dflags Fs h++ kflags Fk h++ T)
       (elaborated_drop t p kn ku)
       (λ post '(_ -:: xl), λ mask π, ∀ y,
          trn post (y -:: xl) mask π ∧ (edt_unwinds t → tru post (y -:: xl) mask π))%type.
@@ -13809,27 +13870,27 @@ Definition dflag_val (x: ~~ dflagₛ) : bool := x.1.2.
 Notation dflagₛ := (oplaceₛ boolₛ).
 ```
 
-**`edt_ok`** — Without drop flags *(typing/elaborated_drop.v:474)*
+**`edt_ok`** — Without drop flags *(typing/elaborated_drop.v:515)*
 ```coq
 Notation edt_ok E L := (edt_okf E L []).
 ```
 
-**`ejump`** — A jump without arguments *(typing/elaborated_drop.v:119)*
+**`ejump`** — A jump without arguments *(typing/elaborated_drop.v:121)*
 ```coq
 Definition ejump (k: expr) : expr := (jump: k [])%E.
 ```
 
-**`ekont`** — A continuation without arguments, and a return continuation (its argument is ignored): the closures of closed bodies *(typing/elaborated_drop.v:116)*
+**`ekont`** — A continuation without arguments, and a return continuation (its argument is ignored): the closures of closed bodies *(typing/elaborated_drop.v:118)*
 ```coq
 Definition ekont (e: expr) : expr := Rec BAnon [] e.
 ```
 
-**`ekont_ret`** — the return continuation of a drop elaboration *(typing/elaborated_drop.v:117)*
+**`ekont_ret`** — the return continuation of a drop elaboration *(typing/elaborated_drop.v:119)*
 ```coq
 Definition ekont_ret (e: expr) : expr := Rec BAnon [BAnon] e.
 ```
 
-**`enorm`** — Forgetting a node whose parts are moved-out (`type_forget_place_instr`), then `e` *(typing/elaborated_drop.v:121)*
+**`enorm`** — Forgetting a node whose parts are moved-out (`type_forget_place_instr`), then `e` *(typing/elaborated_drop.v:123)*
 ```coq
 Definition enorm (e: expr) : expr := ((Skip;; Skip);; e)%E.
 ```
@@ -13866,7 +13927,7 @@ Inductive lpat :=
 | PatOpened (κo: lft) (κl: list (lft * list lft)) (p: lpat).
 ```
 
-**`lsnoc`** — The list `𝔄l` with `𝔄` at its end (the fields before the next one) *(typing/elaborated_drop.v:134)*
+**`lsnoc`** — The list `𝔄l` with `𝔄` at its end (the fields before the next one) *(typing/elaborated_drop.v:136)*
 ```coq
 Definition lsnoc (𝔄l: syn_typel) (𝔄: syn_type) : syn_typel := 𝔄l ++ [𝔄].
 ```
@@ -15690,7 +15751,7 @@ Notation tctx_interp tid :=
 ## Status
 
 - Generated by `tools/interface/gen_interface.py` from `tools/interface/setup.txt` and `tools/interface/manifest.txt`; regenerate with `make interface` after a full build. Do not edit by hand. Statements and definitions are quoted from the sources (lemmas without their proofs; type definitions by their header only), so the `Context` of the enclosing section (`Σ`, `typeG Σ`, …) is not shown; locations come from Coq's `Locate`, the axioms from `Print Assumptions`. Locations are relative to `src/lambda_verus/`. This version has no links; `design_docs/interface.html` is the same report with the names linked to their entries.
-- Generated: 2026-12-23; branch `main`, HEAD `ba24d24d Merge branch 'memcpy-untyped': MemCopy is an untyped byte copy (MIR CopyNonOverlapping), no validity check; bytes_check deleted; memcpy rules without the liveness premise (2026-12-23)`.
-- VerusBelt sources (`src/lambda_verus`): 301 files (114 examples), 181889 lines, 7353 lemmas/theorems, 0 `Admitted`.
-- This report: 1487 items in 5 sections.
-- Axioms (`Print Assumptions` of the 294 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
+- Generated: 2026-12-24; branch `p3-followup`, HEAD `6ae3540d Merge origin/main (interface generator: setup.txt, @ manifest syntax) into p3-followup (2026-12-24)`.
+- VerusBelt sources (`src/lambda_verus`): 301 files (114 examples), 182330 lines, 7363 lemmas/theorems, 0 `Admitted`.
+- This report: 1491 items in 5 sections.
+- Axioms (`Print Assumptions` of the 295 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
