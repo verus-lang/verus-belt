@@ -2197,7 +2197,7 @@ Section lty_share_view2.
     ptr_valid_range l (syn_vbsize x) →
     fields_vvalid (take (length 𝔄lb) (struct_goffs Lay true (𝔄lb ++ [sliceₛ 𝔅]) PMThin)) lb (psepl x) l.
   Proof.
-    intros Hl. have Hb := tstruct_fields_vbound Lay 𝔄lb (sliceₛ 𝔅) x (tstruct_valid_nodyn x _ Hl).
+    intros Hl. have Hb := tstruct_fields_vbound Lay 𝔄lb (sliceₛ 𝔅) x.
     have Hlen : length (struct_hlay Lay (syn_mty <$> 𝔄lb)).(sl_offs) = length 𝔄lb.
     { destruct (struct_hlay_wf Lay (syn_mty <$> 𝔄lb) (syn_mty_wf_list _)) as [Hl' _].
       by rewrite Hl' length_fmap. }

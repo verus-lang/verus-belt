@@ -828,6 +828,15 @@ Proof.
      apply syn_kind_nodyn; by rewrite Hk).
 Qed.
 
+(** The static alignment of a tail divides its alignment at every metadata. *)
+Lemma tail_align_divide 𝔗 pm : Nat.divide (syn_align 𝔗) (tail_align 𝔗 pm).
+Proof.
+  rewrite tail_align_lm /syn_align /syn_mty -lm_align_mty. apply lm_align_divide_vmty.
+Qed.
+
+Lemma tail_align_pos 𝔗 pm : (0 < tail_align 𝔗 pm)%nat.
+Proof. rewrite tail_align_lm. apply mty_align_pos, lm_wf_vmty, syn_meta_wf. Qed.
+
 Lemma tail_align_hasdyn 𝔗 pm : lm_hasdyn (syn_meta 𝔗) = false → tail_align 𝔗 pm = syn_align 𝔗.
 Proof.
   intros Hd. by rewrite tail_align_lm lm_vmty_align // /syn_align /syn_mty lm_align_mty.

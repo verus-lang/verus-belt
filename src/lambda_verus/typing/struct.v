@@ -225,7 +225,7 @@ Section struct.
   Qed.
 
   (** The MiniRust type of a struct is a struct of the MiniRust types of its fields, or (with
-      a trait-object or an unsized tail) a type without values. *)
+      an unsized tail) a type without values. *)
   Lemma gstruct_mty_cases L u 𝔄l :
     (∃ L', syn_mty (gstructₛ L u 𝔄l) = struct_mty L' (syn_mty <$> 𝔄l)) ∨
     ∃ a, syn_mty (gstructₛ L u 𝔄l) = never_mty a.

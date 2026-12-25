@@ -920,15 +920,10 @@ Section wp_pctx.
     thin_ptr_aligned l (syn_align (tstructₛ L (𝔄lb ++ [𝔄]))) →
     thin_ptr_aligned (l +ₗ struct_goff L true (𝔄lb ++ [𝔄]) pm (length 𝔄lb)) (syn_align 𝔄).
   Proof.
-    destruct (lm_hasdyn (syn_meta 𝔄)) eqn:Hd.
-    { (* a trait-object tail: its static alignment is 1 *)
-      intros _. destruct (syn_meta_hasdyn 𝔄 Hd) as [u Hu].
-      rewrite /syn_align /syn_mty Hu. apply thin_ptr_aligned_1. }
-    rewrite syn_align_tstruct // /struct_goff tstruct_goffs_snoc lookup_app_r;
-      [|by rewrite length_tstruct_offs]. rewrite length_tstruct_offs Nat.sub_diag /= tail_align_hasdyn //.
-    have Ha : 0 < syn_align 𝔄 by apply mty_align_pos, syn_mty_wf.
-    intros Hal. apply (thin_ptr_aligned_field _ _ _ _ Hal); [by apply align_up_divide|].
-    apply Nat.divide_lcm_r.
+    rewrite syn_align_tstruct /struct_goff tstruct_goffs_snoc lookup_app_r;
+      [|by rewrite length_tstruct_offs]. rewrite length_tstruct_offs Nat.sub_diag /=.
+    intros Hal. apply (thin_ptr_aligned_field _ _ _ _ Hal); [|apply Nat.divide_lcm_r].
+    etrans; [apply tail_align_divide|apply align_up_divide, tail_align_pos].
   Qed.
 
   (** A field of an aligned struct of a valid layout is aligned: it is at a multiple of its
@@ -945,10 +940,7 @@ Section wp_pctx.
     { by apply thin_ptr_aligned_tstruct_tail. }
     rewrite app_comm_cons app_assoc in Hv Hal |- *.
     set hs := 𝔄lb ++ 𝔄 :: 𝔄la.
-    destruct (lm_hasdyn (syn_meta 𝔄')) eqn:Hd.
-    { exfalso. move: Hv. rewrite /= /gtail_meta fmap_app /= last_snoc.
-      destruct (syn_meta 𝔄'); simpl in Hd |- *; rewrite ?Hd; done. }
-    rewrite syn_align_tstruct // in Hal.
+    rewrite syn_align_tstruct in Hal.
     have [_ [Hwf _]] := tstruct_lay_wf L hs.
     apply mty_wf_tuple_inv in Hwf as (_ & _ & _ & _ & _ & Hfa).
     have Hj : (length 𝔄lb < length (tstruct_lay L hs).(sl_offs))%nat.

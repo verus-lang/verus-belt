@@ -973,13 +973,12 @@ Lemma ty_vmty_align `{!typeG Σ} {𝔄} (ty: type 𝔄) x :
 Proof. intros Hd. by rewrite -ty_vmty_eq syn_vmty_align // /ty_align -ty_mty_eq. Qed.
 
 (** A pointee aligned to its value-dependent alignment is aligned to the static alignment (the
-    static alignment of a trait object is 1). *)
+    static alignment divides the value-dependent one, [lm_align_divide_vmty]). *)
 Lemma ty_align_vmty_aligned `{!typeG Σ} {𝔄} (ty: type 𝔄) l x :
   thin_ptr_aligned l (mty_align (ty_vmty ty x)) → thin_ptr_aligned l (ty_align ty).
 Proof.
-  destruct (lm_hasdyn (syn_meta 𝔄)) eqn:Hd; [|by rewrite ty_vmty_align].
-  intros _. destruct (syn_meta_hasdyn 𝔄 Hd) as [u Hu].
-  rewrite /ty_align -ty_mty_eq /syn_mty Hu. apply thin_ptr_aligned_1.
+  apply thin_ptr_aligned_divide. rewrite /ty_align -ty_mty_eq -ty_vmty_eq /syn_mty /syn_vmty.
+  rewrite -lm_align_mty. apply lm_align_divide_vmty.
 Qed.
 
 Lemma ty_vmty_same `{!typeG Σ} {𝔄} (ty ty': type 𝔄) x : ty_vmty ty x = ty_vmty ty' x.

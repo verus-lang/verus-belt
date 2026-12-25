@@ -73,8 +73,8 @@ Proof.
   - rewrite removelast_last in Hs.
     have Hlen := pbrels_length v fbss Hr. rewrite length_app /= in Hlen.
     destruct (exists_last (l:=fbss)) as (fbss' & fbst & ->); [by intros ->; simpl in Hlen; lia|].
-    have [Hd Hl] := Ht I 𝔗 (last_snoc _ _).
-    apply (pbrel_tstruct_fill L 𝔄l 𝔗 v fbss' fbst bs); [done|done|done| |done].
+    have Hl := Ht I 𝔗 (last_snoc _ _).
+    apply (pbrel_tstruct_fill L 𝔄l 𝔗 v fbss' fbst bs); [done|done| |done].
     have [_ Hpt] := pbrels_snoc v fbss' fbst Hs Hr. by apply Hl.
 Qed.
 

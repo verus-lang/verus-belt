@@ -70,8 +70,8 @@ Section tstruct_fields.
   Lemma tstruct_valid_tail {L 𝔄l 𝔗} (x: ~~(tstructₛ L (𝔄l ++ [𝔗]))) l :
     ptr_valid_range l (mty_size (syn_vmty x)) → lm_valid (syn_meta 𝔗).
   Proof.
-    intros Hv. have Hd := tstruct_valid_nodyn x l Hv. apply lm_vmty_invalid_size in Hv.
-    move: Hv. rewrite syn_meta_tstruct //. destruct (syn_sized 𝔗) eqn:Hs; [|done].
+    intros Hv. apply lm_vmty_invalid_size in Hv.
+    move: Hv. rewrite syn_meta_tstruct. destruct (syn_sized 𝔗) eqn:Hs; [|done].
     intros _. rewrite /syn_sized in Hs. by destruct (syn_meta 𝔗).
   Qed.
 
@@ -83,7 +83,7 @@ Section tstruct_fields.
   Proof.
     intros Hne Hv. destruct (exists_last Hne) as (𝔄m & 𝔗 & Heq).
     have E : 𝔄lb ++ 𝔄 :: 𝔄la = (𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗] by rewrite Heq -app_assoc.
-    revert x Hv. rewrite E. intros x Hv. rewrite syn_vmty_tstruct; [|by eapply tstruct_valid_nodyn].
+    revert x Hv. rewrite E. intros x Hv. rewrite syn_vmty_tstruct.
     eexists _, _, _. split; [done|].
     have Hlen : length (struct_hlay L (syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m)).(sl_offs) = length (𝔄lb ++ 𝔄 :: 𝔄m).
     { destruct (struct_hlay_wf L (syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m) (syn_mty_wf_list _)) as [Hl _].
@@ -99,8 +99,7 @@ Section tstruct_fields.
     ptr_valid_range l (mty_size (syn_vmty x)) → ∃ fs sz al, syn_vmty x = MTuple fs sz al ∧
       fs !! length 𝔄lb = Some (struct_goff L true (𝔄lb ++ [𝔄]) (syn_pmeta x) (length 𝔄lb), syn_vmty (plast x)).
   Proof.
-    intros Hv. have Hd := tstruct_valid_nodyn x l Hv.
-    rewrite syn_vmty_tstruct //. eexists _, _, _. split; [done|].
+    intros Hv. rewrite syn_vmty_tstruct. eexists _, _, _. split; [done|].
     have Hlen : length (struct_hlay L (syn_mty <$> 𝔄lb)).(sl_offs) = length 𝔄lb.
     { destruct (struct_hlay_wf L (syn_mty <$> 𝔄lb) (syn_mty_wf_list _)) as [Hl _].
       by rewrite Hl length_fmap. }

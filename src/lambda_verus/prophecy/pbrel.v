@@ -284,20 +284,16 @@ Proof.
 Qed.
 
 (** The value-dependent MiniRust type of a struct: a tuple of the value-dependent types of its
-    fields, unless its tail is a trait object (an invalid type, [never_mty]). *)
+    fields (or [never_mty] for an unsized field). *)
 Lemma gstruct_vmty L u 𝔄l (x: ~~(gstructₛ L u 𝔄l)) :
-  (∃ a, syn_vmty x = never_mty a) ∨
   ∃ offs ms sz al, syn_vmty x = MTuple (zip offs ms) sz al ∧ fields_vmty_ok ms x.
 Proof.
   destruct u.
   - revert x. induction 𝔄l as [|𝔗 𝔄l _] using rev_ind; intros x.
-    + right. do 4 eexists. split; [|done]. rewrite /syn_vmty /= /struct_mty /sl_mty. done.
-    + destruct (lm_hasdyn (syn_meta 𝔗)) eqn:Hd.
-      * left. exists 1%nat. rewrite /syn_vmty /= /gtail_meta fmap_app /= last_snoc.
-        destruct (syn_meta 𝔗); simpl in Hd |- *; try done; by rewrite Hd.
-      * right. rewrite syn_vmty_tstruct // /sl_mty. do 4 eexists. split; [done|].
-        apply fields_vmty_ok_snoc.
-  - right. rewrite /syn_vmty /= /struct_mty /sl_mty. do 4 eexists. split; [done|].
+    + do 4 eexists. split; [|done]. rewrite /syn_vmty /= /struct_mty /sl_mty. done.
+    + rewrite syn_vmty_tstruct /sl_mty. do 4 eexists. split; [done|].
+      apply fields_vmty_ok_snoc.
+  - rewrite /syn_vmty /= /struct_mty /sl_mty. do 4 eexists. split; [done|].
     apply fields_vmty_ok_syn.
 Qed.
 
@@ -400,8 +396,7 @@ Proof.
     cbn [syn_fval] in Hx. apply fmap_Some in Hx as (fvs & Hfvs & ->). cbn [fv_top] in Hr.
     apply pbrel_gstruct. rewrite sem_pmeta_vπ.
     change (lm_vmty (syn_meta (gstructₛ s b l)) (syn_pmeta x)) with (syn_vmty x).
-    destruct (gstruct_vmty _ _ _ x) as [[a Hm]|(offs & ms & sz & al & Hm & Hok)].
-    { exfalso. rewrite Hm in Hr. by eapply frepr_never_false. }
+    destruct (gstruct_vmty _ _ _ x) as (offs & ms & sz & al & Hm & Hok).
     rewrite Hm. rewrite Hm in Hr.
     destruct (frepr_tuple_inv _ _ _ _ _ _ Hr) as (Hlen & Hlf & Hpad). split; [done|]. split; [done|].
     have Hf := frepr_field _ _ _ _ _ _ _ _ _ Hr. clear Hm Hr Hlen Hpad. cbn [vπ].

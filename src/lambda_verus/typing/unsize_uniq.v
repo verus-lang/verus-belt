@@ -68,11 +68,8 @@ Section unsize_uniq.
       by rewrite /plast_map psepl_psnoc plast_psnoc unsize_setπ_back // psnoc_sep.
     - intros x d y bs Hp Hb. rewrite sem_pmeta_tstruct in Hp. rewrite -(psnoc_sep y) in Hb.
       have Hs := unsize_sized (unsize_uniq_base (UnsizeUniq:=Hu)).
-      have Hk' : syn_kind 𝔄' = MKLen.
-      { by rewrite -(syn_kind_pmeta (f (plast x))) (unsize_pmeta (Unsize:=unsize_uniq_base (UnsizeUniq:=Hu))). }
       apply (pbrel_tstruct_tail _ _ _ _ _ _ (plast y));
-        [first [by apply syn_sized_nodyn|by apply syn_kind_nodyn; rewrite Hk']..| |
-         intros b Hb'; by apply (unsize_pbrel (plast x))|done].
+        [|intros b Hb'; by apply (unsize_pbrel (plast x))|done].
       have Hv := unsize_vmty (Unsize:=unsize_uniq_base (UnsizeUniq:=Hu)) (plast x).
       rewrite /syn_vmty unsize_pmeta in Hv. rewrite Hp Hv lm_vmty_sized //.
   Qed.

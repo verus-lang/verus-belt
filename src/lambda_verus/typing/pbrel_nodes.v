@@ -400,12 +400,11 @@ Qed.
 
 (** The value-dependent MiniRust type of a struct with a tail, at a semantic value. *)
 Lemma lm_vmty_tstruct L (𝔄l: syn_typel) 𝔗 pm :
-  lm_hasdyn (syn_meta 𝔗) = false →
   lm_vmty (syn_meta (tstructₛ L (𝔄l ++ [𝔗]))) pm =
     sl_mty (tail_sized_layout (struct_hlay L (syn_mty <$> 𝔄l)) (lm_vmty (syn_meta 𝔗) pm))
       ((syn_mty <$> 𝔄l) ++ [lm_vmty (syn_meta 𝔗) pm]).
 Proof.
-  intros Hd. rewrite syn_meta_tstruct //. destruct (syn_sized 𝔗) eqn:Hs; [|done].
+  rewrite syn_meta_tstruct. destruct (syn_sized 𝔗) eqn:Hs; [|done].
   rewrite (lm_vmty_sized (syn_meta 𝔗)); [|by rewrite /syn_sized in Hs; rewrite Hs].
   rewrite /= /struct_mty. rewrite fmap_app.
   apply (f_equal (λ L', sl_mty L' _)), struct_lay_tail; [apply struct_hlay_wf|].
@@ -432,13 +431,13 @@ Qed.
     [tstruct_goffs], over the padding [bs] (of the size of the value-dependent MiniRust type
     of the struct); the bytes of the tail have the size of its value-dependent MiniRust type. *)
 Lemma pbrel_tstruct_fill L (𝔄l: syn_typel) 𝔗 (v: tstructₛ L (𝔄l ++ [𝔗])) fbss fbst bs :
-  lm_hasdyn (syn_meta 𝔗) = false → Forall (λ 𝔄, Sized 𝔄) 𝔄l →
+  Forall (λ 𝔄, Sized 𝔄) 𝔄l →
   length bs = mty_size (lm_vmty (syn_meta (tstructₛ L (𝔄l ++ [𝔗]))) (sem_pmeta v)) →
   length fbst = mty_size (lm_vmty (syn_meta 𝔗) (sem_pmeta (plast v))) →
   pbrels v (fbss ++ [fbst]) →
   pbrel v (fill_fields (zip (tstruct_goffs L (𝔄l ++ [𝔗]) (sem_pmeta v)) (fbss ++ [fbst])) (inr <$> bs)).
 Proof.
-  intros Hd Hs Hbs Hlt Hr. have [Hlh _] := pbrels_snoc v fbss fbst Hs Hr.
+  intros Hs Hbs Hlt Hr. have [Hlh _] := pbrels_snoc v fbss fbst Hs Hr.
   set H := struct_hlay L (syn_mty <$> 𝔄l).
   set mt := lm_vmty (syn_meta 𝔗) (sem_pmeta (plast v)).
   have HlH : length H.(sl_offs) = length (syn_mty <$> 𝔄l).
@@ -474,12 +473,11 @@ Qed.
     [typing/unsize_uniq.v]). *)
 Lemma pbrel_tstruct_tail L (𝔄l: syn_typel) (𝔗 𝔗': syn_type) (h: plist proph_interp_of_syn_type 𝔄l)
     (t: 𝔗) (t': 𝔗') fbs :
-  lm_hasdyn (syn_meta 𝔗) = false → lm_hasdyn (syn_meta 𝔗') = false →
   lm_vmty (syn_meta 𝔗') (sem_pmeta t') = lm_vmty (syn_meta 𝔗) (sem_pmeta t) →
   (∀ b, pbrel t' b → pbrel t b) →
   pbrel (psnoc h t' : tstructₛ L (𝔄l ++ [𝔗'])) fbs → pbrel (psnoc h t : tstructₛ L (𝔄l ++ [𝔗])) fbs.
 Proof.
-  intros Hd Hd' Hm Ht. rewrite !pbrel_gstruct !sem_pmeta_tstruct !plast_psnoc !lm_vmty_tstruct // Hm.
+  intros Hm Ht. rewrite !pbrel_gstruct !sem_pmeta_tstruct !plast_psnoc !lm_vmty_tstruct Hm.
   destruct (sl_mty _ _); try done. intros (? & ? & ?). split_and!; [done|done|].
   by eapply pfields_snoc_tail.
 Qed.
@@ -525,16 +523,14 @@ Proof.
   - by rewrite /struct_fields lookup_zip_with Ho list_lookup_fmap H𝔅.
 Qed.
 
-(** The bytes of a value related by [pbrel] have the size of its value-dependent MiniRust type,
-    and the type is not a trait object (shown for the tails of structs: sized types and
-    slices of sized elements). *)
+(** The bytes of a value related by [pbrel] have the size of its value-dependent MiniRust type
+    (shown for the tails of structs: sized types and slices of sized elements). *)
 Definition pbrel_vlen_ok (𝔄: syn_type) : Prop :=
-  lm_hasdyn (syn_meta 𝔄) = false ∧
   ∀ (v: 𝔄) fbs, pbrel v fbs → length fbs = mty_size (lm_vmty (syn_meta 𝔄) (sem_pmeta v)).
 
 Lemma pbrel_vlen_ok_slice 𝔅 : syn_sized 𝔅 → pbrel_vlen_ok (sliceₛ 𝔅).
 Proof.
-  intros Hs. split; [by apply syn_kind_nodyn|]. intros v fbs [Hl _]. rewrite Hl. move: Hs.
+  intros Hs v fbs [Hl _]. rewrite Hl. move: Hs.
   rewrite /syn_bsize /syn_mty /syn_sized /=.
   destruct (syn_meta 𝔅); try done; intros _; by rewrite mty_size_array.
 Qed.

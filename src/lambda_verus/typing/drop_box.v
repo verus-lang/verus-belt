@@ -82,17 +82,13 @@ Section uninit_box.
       {{ v, ⌜v = MLitV (VInt (Z.of_nat (f (mty_size (lm_vmty (`lm) (syn_pmeta m)),
         mty_align (lm_vmty (`lm) (syn_pmeta m))))))⌝ }})%I as "#Wop".
     { iIntros "!>" (op f Hop). destruct (lm_hasdyn (`lm)) eqn:Hnd.
-      - have Hwf := wf_ulm_wf lm. destruct lm as [lm0 Hwf0]. cbn [proj1_sig] in *.
-        destruct lm0 as [| | |k|u]; try done.
-        + (* a struct with a tail: its tail is not a trait object *)
-          exfalso. cbn [lm_wf lm_hasdyn] in Hwf, Hnd. destruct Hwf as (_ & Hf & _).
-          by rewrite Hnd orb_true_r in Hf.
-        + destruct m as [vt mt]. cbn [lm_strategy].
-          rewrite /syn_vt_own /= /vt_own /=. iDestruct "Vt" as "[(%Hwfm & %ps & Hvt) _]".
-          rewrite /= /vt_mty (_ : mty_wfb mt = true); [|by apply Is_true_true_1, mty_wfb_correct].
-          destruct Hop as [[-> ->]|[-> ->]].
-          * iApply (wp_vt_size with "Hvt"). iIntros "!> _". iPureIntro. by destruct u.
-          * iApply (wp_vt_align with "Hvt"). iIntros "!> _". iPureIntro. by destruct u.
+      - have Hvk := lm_hasdyn_kind _ Hnd. iDestruct (syn_vt_own_pmeta with "Vt") as "Vtm".
+        destruct (syn_pmeta m) as [| |vt mt] eqn:Hpm; [by rewrite Hvk in Hk..|].
+        rewrite /pm_vt_own /=. iDestruct "Vtm" as "[(%Hwfm & %ps & Hvt) _]".
+        iApply (wp_vt_op with "Hvt"); [|by iIntros "!> _"].
+        destruct Hop as [[-> ->]|[-> ->]]; rewrite /vt_op_eval ls_dyn_strategy Hnd;
+          (rewrite (ls_size_align_lm_vt _ _ (PMVt vt mt)) //;
+           [intros ?? [= <- <-]; split; [done|]; exists ps; by rewrite decide_True]).
       - have Hsz := ls_size_align_lm no_vtables _ _ Hk Hnd Hv.
         destruct Hop as [[-> ->]|[-> ->]].
         + eapply (tac_wp_pure []); [apply pure_un_op; [by rewrite /un_op_eval Hsz|done]|done|tc_solve|].

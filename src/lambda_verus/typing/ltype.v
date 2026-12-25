@@ -1634,14 +1634,12 @@ Section ltype_own.
      from a context. *)
   Global Typeclasses Opaque oroot_fr.
 
-  (** The value-dependent alignment gives the static one (1 for a trait object). *)
+  (** The value-dependent alignment gives the static one, which divides it. *)
   Lemma lm_vmty_aligned 𝔄 l pm :
     thin_ptr_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm)) → thin_ptr_aligned l (syn_align 𝔄).
   Proof.
-    destruct (lm_hasdyn (syn_meta 𝔄)) eqn:Hd.
-    - intros _. destruct (syn_meta_hasdyn 𝔄 Hd) as [u Hu].
-      rewrite /syn_align /syn_mty Hu /=. apply thin_ptr_aligned_1.
-    - by rewrite lm_vmty_align // /syn_align /syn_mty lm_align_mty.
+    apply thin_ptr_aligned_divide. rewrite /syn_align /syn_mty -lm_align_mty.
+    apply lm_align_divide_vmty.
   Qed.
 
   (** Without a trait object, the value-dependent alignment is the static one. *)

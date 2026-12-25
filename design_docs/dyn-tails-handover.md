@@ -19,6 +19,7 @@ trait objects). Removing the stage-2 "no dyn tails" restriction of `lm_wf` is a 
 | 0 re-check of the plan against `main` b61c1700 | done (this file); decisions T1–T5 taken (user, 2026-12-24) |
 | 1 language (`PETail`) | done: `PETail hend ls p`, `tail_off` (the `align_up` by `IntOp` on `usize`), `pe_tok`, the `pe_wp` case, closedness, substitution, `wp_tail_off`, `wp_pe_place` (`typing/place_expr.v`); `vos` + `vok` green |
 | 2 bytes layer, struct types, undo the restriction | 2a done: the metadata argument on `tstruct_goffs`, `struct_goffs`, `struct_goff` (last argument), `tail_align`, its laws; every use site passes `PMThin` (the restriction keeps every offset at its static value), `vos` + `vok` green. 2b (undo the restriction) moved to the end of stage 3, see "Stage 2: what it contains" |
+| 2b undo the restriction | in progress on `dyn-tails-wip` (2026-12-25, night): the restriction is removed and the facts that held by contradiction are reproved; **stopped at decision T8** (the fancy value of a struct with a trait-object tail), see "Decision T8" |
 | 3 place layer | done for the owned roots and the program side (`PETail` in `pctx_place`, T3 (a) `drop_boxes lt e em`, `lty_omem` at its metadata, T7 (a′) extended), `vos` + `vok` green with the restriction of `lm_wf` (facts at trait-object tails by contradiction: `tail_step_tok`, `tail_vfacts_field`, `tail_mstep`); see "State on 2026-12-25, evening". Next: 2b, then the other roots |
 | 4 rules and examples | not started |
 
@@ -547,6 +548,64 @@ Next: 2b (undo the restriction; reprove `tail_step_tok`, `tail_vfacts_field`, `t
 and `lm_vmty_tstruct` / `mem_bytes_gstruct` of `place_resolve.v`, which still go through
 `tail_align_hasdyn`), then the other roots, stage 4, the rename, the merge of `origin/main`,
 the closing (see "Next steps").
+
+## Stage 2b: state of the work (2026-12-25, night)
+
+Branch `dyn-tails-wip` (on top of `dyn-tails` 78380792; see the commit for the build state).
+Done:
+- `lm_wf`, `lm_wfb`, `lm_wfb_nc` (`lang/minirust.v`): the tail of an `LMTail` is unsized
+  (`lm_sized tm = false`), trait objects allowed; `gtail_meta` (`prophecy/syn_type.v`): `LMTail`
+  for every unsized tail. The comments of `layout_meta` and `gtail_meta` say so.
+- New: `lm_align_divide_vmty` (the static alignment divides the value-dependent one, every
+  metadata), `tail_align_divide`, `tail_align_pos` (`bytes_layout.v`), `syn_msize_vt`,
+  `tail_mstep_core` (`lpath.v`: the facts of the tail of a struct with a trait-object tail at a
+  metadata at which the struct is at a valid range and aligned: valid tail layout, `0 < a`,
+  `hend + a` in `usize`, the offset, the range and the alignment of the tail).
+- Reproved (no longer by contradiction): `tail_mstep`, `tail_step_tok` (`pe_tok` by
+  `wp_align_of_meta` on the `LMTail` / `LMDyn` cases), `tail_vfacts_field`, `vptr_ok_fat`
+  (`place_share_comp.v`, the tail step by `tail_vfacts_field`), `lm_vmty_tstruct` /
+  `mem_bytes_gstruct` (`place_resolve.v`, offsets by `tail_align_lm`), the free of a box of
+  uninitialized memory (`drop_box.v`, `LMTail` with a trait-object tail through
+  `ls_size_align_lm_vt` and the vtable), `thin_ptr_aligned_tstruct_tail` / `_gfield`
+  (`pctx_acc.v`), `lm_vmty_aligned` (`ltype.v`), `ty_align_vmty_aligned` (`type.v`).
+- Premises `lm_hasdyn … = false` dropped (internal lemmas): `syn_meta_tstruct`,
+  `syn_vmty_tstruct`, `syn_align_tstruct`, `lm_vmty_tstruct` (`pbrel_nodes.v`),
+  `pbrel_tstruct_fill`, `pbrel_tstruct_tail`, `tstruct_fields_vbound`, `tstruct_fields_disj`;
+  the conjunct of `pbrel_vlen_ok`; `gstruct_vmty` (`pbrel.v`) without the `never_mty` case.
+- Deleted (false now): `tstruct_valid_nodyn`, `syn_meta_hasdyn`, `tstruct_vt_invalid`.
+
+Build state of the commit: `make -j16 vos` green; `make -k -j16 vok` has exactly one error,
+`vbytes_grd_tstruct_tfield` (`tstruct_fields.v` line 180, the tail at a trait-object kind:
+decision T8); every other file checks. No printed statement changed beyond the approved
+weakening (`lm_wf`, `lm_wfb`, `lm_wfb_nc`, `gtail_meta`).
+
+## Decision T8: the fancy value of a struct with a trait-object tail
+
+Found in 2b at `vbytes_grd_tstruct_tfield` (`tstruct_fields.v`; used by `shr_view_fat` and
+`shr_pctx_view`, i.e. `&S<dyn Tr>` then `&s.y`). `syn_fval` (printed) of a struct is
+`FVTuple` of the fancy values of its fields, and that of a trait object is tagged, `FVDyn vt m
+fv`; `frepr` (printed) has no case for `FVDyn` ("the bytes of a trait object are those of
+`fv`, and the pointers to it relate their bytes to `fv_top fv`"). So a struct whose tail is a
+trait object (or a nested struct with one) has a fancy value `FVTuple [...; FVDyn vt m fv]`
+that no bytes represent: with the restriction removed, the values of `S<dyn Tr>` exist but
+cannot be owned, shared or borrowed (every bytes predicate is false), so stage 4 (unsizing to
+`S<dyn Tr>`, the example) cannot be proved, and the tail lemma above cannot relate the struct's
+`fv_top` to the tail's (`fv_sub_field` would need the tail's tagged value). Rust and MiniRust
+have such values (their bytes are those of the head and of the concrete tail).
+
+Options (each changes a printed definition beyond T1–T7; values without trait objects
+unchanged):
+- **(a) Recommended.** `syn_fval` of `gstructₛ`: the fields untagged and the struct tagged with
+  its metadata, `fv_tag (syn_pmeta x) (FVTuple (fv_top <$> fvs))`. A struct with a trait-object
+  tail then behaves as a trait object (its fancy value determines its metadata,
+  `syn_fval_pmeta`; `fv_top` gives the tuple of the represented field values), a nested tail is
+  untagged inside. For every other struct `fv_tag` and `fv_top` are the identity (the fields
+  are not of kind `MKVt` except a trait-object tail, `syn_fval_top`). Printed change: the
+  `gstructₛ` case of `syn_fval`.
+- (b) `frepr` gets a case for `FVDyn` (its bytes are those of the contents): `syn_fval`
+  unchanged, but `frepr_top` (a represented value is untagged) becomes false, and the tag is
+  then also inside the struct's fancy value; printed change: `frepr`.
+- (c) Keep both, and allow no values of `S<dyn Tr>` (stage 4 dropped): excludes Rust programs.
 
 ## Decision T7: a trait-object tail at a position without metadata
 

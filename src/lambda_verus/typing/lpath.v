@@ -2958,12 +2958,11 @@ Section pctx.
   (** The fields of a value of a struct with an unsized tail lie within its value-dependent
       bytes ([syn_vmty_tstruct]). *)
   Lemma tstruct_fields_vbound L 𝔄l 𝔗 (x: ~~(gstructₛ L true (𝔄l ++ [𝔗]))) :
-    lm_hasdyn (syn_meta 𝔗) = false →
     Forall (λ f, f.1 + mty_size f.2 ≤ syn_vbsize x)%nat
       (zip (tstruct_goffs L (𝔄l ++ [𝔗]) (syn_pmeta x)) ((syn_mty <$> 𝔄l) ++ [syn_vmty (plast x)])).
   Proof.
-    intros Hd. have Hwf := syn_vmty_wf x. rewrite syn_vmty_tstruct // in Hwf.
-    rewrite /syn_vbsize syn_vmty_tstruct // tstruct_goffs_snoc (syn_pmeta_tstruct x) tail_align_vmty.
+    have Hwf := syn_vmty_wf x. rewrite syn_vmty_tstruct in Hwf.
+    rewrite /syn_vbsize syn_vmty_tstruct tstruct_goffs_snoc (syn_pmeta_tstruct x) tail_align_vmty.
     by apply mty_wf_tuple_inv in Hwf as (_ & ? & _).
   Qed.
 
@@ -2972,7 +2971,7 @@ Section pctx.
     ptr_valid_range (l +ₗ struct_goff L true (𝔄l ++ [𝔗]) (syn_pmeta x) (length 𝔄l)) (syn_vbsize (plast x)).
   Proof.
     intros Hl. apply vmty_valid_vbsize. eapply ptr_valid_range_shift; [done|].
-    have Hb := tstruct_fields_vbound L 𝔄l 𝔗 x (tstruct_valid_nodyn x l Hl).
+    have Hb := tstruct_fields_vbound L 𝔄l 𝔗 x.
     have Hlen : length (struct_hlay L (syn_mty <$> 𝔄l)).(sl_offs) = length 𝔄l.
     { destruct (struct_hlay_wf L (syn_mty <$> 𝔄l) (syn_mty_wf_list _)) as [Hl' _].
       by rewrite Hl' length_fmap. }
@@ -2989,7 +2988,7 @@ Section pctx.
     have E : 𝔄lb ++ 𝔄 :: 𝔄la = (𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗] by rewrite Heq -app_assoc.
     revert x Hl. rewrite E. intros x Hl.
     eapply ptr_valid_range_shift; [done|].
-    have Hb := tstruct_fields_vbound L (𝔄lb ++ 𝔄 :: 𝔄m) 𝔗 x (tstruct_valid_nodyn x l Hl).
+    have Hb := tstruct_fields_vbound L (𝔄lb ++ 𝔄 :: 𝔄m) 𝔗 x.
     have Hlen : length (struct_hlay L (syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m)).(sl_offs) =
       length (𝔄lb ++ 𝔄 :: 𝔄m).
     { destruct (struct_hlay_wf L (syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m) (syn_mty_wf_list _)) as [Hl' _].
@@ -3641,17 +3640,6 @@ Section pctx.
     vptr_ok l x -∗ pe_dok E (syn_kind 𝔄) (lm_strategy (syn_meta 𝔄)) l (syn_pmeta x).
   Proof. intros. apply vptr_okm_dok; [apply syn_kind_pmeta|done]. Qed.
 
-  (** A struct with a tail of trait objects has an invalid layout. *)
-  Lemma tstruct_vt_invalid L 𝔄lb 𝔄 :
-    syn_kind 𝔄 = MKVt → ¬ lm_valid (syn_meta (tstructₛ L (𝔄lb ++ [𝔄]))).
-  Proof.
-    rewrite syn_kind_meta /= /gtail_meta fmap_app /= last_snoc. intros Hk.
-    destruct (lm_hasdyn (syn_meta 𝔄)) eqn:Hd.
-    { destruct (syn_meta_hasdyn 𝔄 Hd) as [u ->]. simpl. by intros []. }
-    destruct (syn_meta 𝔄) eqn:E; simpl in Hk, Hd |- *; try done; try (by intros []);
-      rewrite ?Hd; by apply lm_kind_vt_invalid.
-  Qed.
-
   (** The facts of a place of type [𝔄] at [l] of a trait-object kind, at the metadata [pm]:
       its valid range, a valid metadata, and its alignment at that metadata (those of the
       pointee of an owned pointer, [oroot_okm]). *)
@@ -3661,6 +3649,62 @@ Section pctx.
 
   Lemma tail_mfacts_nvt 𝔄 l pm : syn_kind 𝔄 ≠ MKVt → tail_mfacts 𝔄 l pm.
   Proof. by intros ??. Qed.
+
+  (** The size of a type of a trait-object kind at a metadata is that of its value-dependent
+      MiniRust type. *)
+  Lemma syn_msize_vt 𝔄 pm :
+    syn_kind 𝔄 = MKVt → syn_msize 𝔄 pm = mty_size (lm_vmty (syn_meta 𝔄) pm).
+  Proof.
+    intros Hk. destruct (decide (syn_sized 𝔄)) as [Hs|Hs].
+    { by rewrite syn_kind_sized in Hk. }
+    destruct 𝔄; try done; try (exfalso; by apply Hs).
+    match goal with b: bool |- _ => destruct b end; [done|]. exfalso. by apply Hs.
+  Qed.
+
+  (** The tail of a struct at [l] with a tail of a trait-object kind, at a metadata [pm] at
+      which the struct is at a valid range and aligned: the tail has a valid layout, its
+      alignment [a] at [pm] is positive, the end of the head plus [a] is in the range of
+      [usize], the tail is at its offset [struct_goff] (the end of the head rounded up to [a]),
+      at a valid range of its size and aligned to [a]. *)
+  Lemma tail_mstep_core L 𝔄lb 𝔄 (l: thin_ptr) pm :
+    syn_kind 𝔄 = MKVt →
+    ptr_valid_range l (syn_msize (gstructₛ L true (𝔄lb ++ [𝔄])) pm) →
+    thin_ptr_aligned l (mty_align (lm_vmty (syn_meta (gstructₛ L true (𝔄lb ++ [𝔄]))) pm)) →
+    lm_valid (syn_meta 𝔄) ∧ ∃ a: nat, mty_align (lm_vmty (syn_meta 𝔄) pm) = a ∧ (0 < a)%nat ∧
+      int_in_range usize (sl_size (struct_hlay L (syn_mty <$> 𝔄lb)) + a)%nat ∧
+      align_up (sl_size (struct_hlay L (syn_mty <$> 𝔄lb))) a =
+        struct_goff L true (𝔄lb ++ [𝔄]) pm (length 𝔄lb) ∧
+      ptr_valid_range (l +ₗ align_up (sl_size (struct_hlay L (syn_mty <$> 𝔄lb))) a)
+        (syn_msize 𝔄 pm) ∧
+      thin_ptr_aligned (l +ₗ align_up (sl_size (struct_hlay L (syn_mty <$> 𝔄lb))) a) a.
+  Proof.
+    intros Hk Hr Hal.
+    have Hs : syn_sized 𝔄 = false.
+    { destruct (syn_sized 𝔄) eqn:Hsz; [|done]. rewrite syn_kind_sized in Hk; [done|by rewrite Hsz]. }
+    cbn [syn_msize] in Hr.
+    have Hv := lm_vmty_invalid_size l _ pm Hr.
+    rewrite (syn_meta_tstruct L 𝔄lb 𝔄) Hs in Hv Hr Hal.
+    cbn [lm_valid lm_vmty] in Hv, Hr, Hal.
+    set H := struct_hlay L (syn_mty <$> 𝔄lb) in Hr Hal *.
+    set mt := lm_vmty (syn_meta 𝔄) pm in Hr Hal *.
+    have Hpos : (0 < mty_align mt)%nat by apply mty_align_pos, lm_wf_vmty, syn_meta_wf.
+    rewrite mty_align_tail_sized in Hal.
+    have Hdl : Nat.divide (mty_align mt) (hl_full_align H (mty_align mt)) by apply Nat.divide_lcm_r.
+    have Hal' : thin_ptr_aligned l (mty_align mt) by eapply thin_ptr_aligned_divide.
+    have Hsz : (align_up (sl_size H) (mty_align mt) + mty_size mt ≤
+      mty_size (sl_mty (tail_sized_layout H mt) ((syn_mty <$> 𝔄lb) ++ [mt])))%nat.
+    { rewrite /sl_mty /tail_sized_layout /=. apply align_up_ge. }
+    have Hge := align_up_ge (sl_size H) (mty_align mt).
+    split; [exact Hv|]. exists (mty_align mt). split_and!; [done|done| | | |].
+    - destruct Hr as [Hl0 Hlt].
+      have Hle : (Z.of_nat (mty_align mt) ≤ l.2)%Z.
+      { apply Z.divide_pos_le; [lia|exact Hal']. }
+      rewrite /int_in_range /=. lia.
+    - rewrite /struct_goff tstruct_goffs_snoc lookup_app_r; [|by rewrite length_tstruct_offs].
+      rewrite length_tstruct_offs Nat.sub_diag /= tail_align_lm. done.
+    - rewrite syn_msize_vt //. eapply ptr_valid_range_shift; [exact Hr|exact Hsz].
+    - apply (thin_ptr_aligned_field _ _ _ _ Hal); [by apply align_up_divide|done].
+  Qed.
 
   (** The tail of a struct at [l] with a tail of a trait-object kind, at a metadata [pm] with
       [tail_mfacts]: the alignment [a] of the tail at [pm] (of a valid layout), the tail at
@@ -3673,11 +3717,12 @@ Section pctx.
         struct_goff L true (𝔄lb ++ [𝔄]) pm (length 𝔄lb) ∧
       tail_mfacts 𝔄 (l +ₗ align_up (sl_size (struct_hlay L (syn_mty <$> 𝔄lb))) a) pm.
   Proof.
-    intros Hk Hf. exfalso.
+    intros Hk Hf.
     have Hks : syn_kind (gstructₛ L true (𝔄lb ++ [𝔄])) = MKVt.
     { cbn [syn_kind]. by rewrite fmap_app /= last_snoc. }
-    destruct (Hf Hks) as (Hr & _ & _).
-    apply (tstruct_vt_invalid L 𝔄lb 𝔄 Hk). by apply (lm_vmty_invalid_size l _ pm).
+    destruct (Hf Hks) as (Hr & Hpv & Hal).
+    destruct (tail_mstep_core L 𝔄lb 𝔄 l pm Hk Hr Hal) as (Hv & a & Ha & Hpos & Hin & Hoff & Hr' & Hal').
+    split; [done|]. exists a. split_and!; [done..|]. intros _. rewrite Ha. done.
   Qed.
 
   (** The obligations of the tail step ([PETail], the [pe_wp] case) of a struct at [l] with a
@@ -3691,14 +3736,17 @@ Section pctx.
           struct_goff L true (𝔄lb ++ [𝔄]) (syn_pmeta x) (length 𝔄lb)⌝ ∗
       pe_tok E (lm_strategy (syn_meta 𝔄)) l (syn_pmeta x) a.
   Proof.
-    intros Hk Hv. have Hd := tstruct_valid_nodyn x l Hv.
-    have Hlm : lm_valid (syn_meta (gstructₛ L true (𝔄lb ++ [𝔄]))).
-    { by apply (lm_vmty_invalid_size l _ (syn_pmeta x)). }
-    rewrite syn_meta_tstruct // in Hlm.
-    have Hs : syn_sized 𝔄 = false.
-    { destruct (syn_sized 𝔄) eqn:Hsz; [|done]. rewrite syn_kind_sized in Hk; [done|by rewrite Hsz]. }
-    rewrite Hs in Hlm. cbn [lm_valid] in Hlm.
-    exfalso. eapply lm_kind_vt_invalid; [|exact Hd|exact Hlm]. by rewrite -syn_kind_meta.
+    iIntros (Hk Hvr) "[%Hal #Vt]". rewrite syn_vbsize_msize in Hvr.
+    destruct (tail_mstep_core L 𝔄lb 𝔄 l (syn_pmeta x) Hk Hvr Hal)
+      as (Hv & a & Ha & Hpos & Hin & Hoff & _ & _).
+    have Hpk : pm_kind (syn_pmeta x) = MKVt.
+    { rewrite syn_kind_pmeta. cbn [syn_kind]. by rewrite fmap_app /= last_snoc. }
+    have Hkm : lm_kind (syn_meta 𝔄) = pm_kind (syn_pmeta x) by rewrite Hpk -syn_kind_meta.
+    iSplit; [done|]. iExists a. iSplit; [done|]. rewrite /pe_tok -Ha.
+    destruct (syn_meta 𝔄) as [| |H hms tm| |u] eqn:Em; cbn [lm_kind lm_valid] in Hkm, Hv;
+      [by rewrite Hpk in Hkm|by rewrite Hpk in Hkm| |done|].
+    - cbn [pe_align lm_strategy]. by iApply (wp_align_of_meta _ (LMTail H hms tm)).
+    - cbn [pe_align lm_strategy]. by iApply (wp_align_of_meta _ (LMDyn u)).
   Qed.
 
   (** The facts of the root [x] at [l] of the rest of a place that the tail steps of a
@@ -3737,15 +3785,11 @@ Section pctx.
     destruct (bool_decide (syn_kind 𝔄 = MKVt)) eqn:Hk; [|by iIntros].
     apply bool_decide_eq_true in Hk.
     rewrite bool_decide_true; [|cbn [syn_kind]; by rewrite fmap_app /= last_snoc].
-    iIntros "[_ %Hv]". exfalso.
-    have Hd := tstruct_valid_nodyn x l Hv.
-    have Hlm : lm_valid (syn_meta (gstructₛ L true (𝔄lb ++ [𝔄]))).
-    { by apply (lm_vmty_invalid_size l _ (syn_pmeta x)). }
-    rewrite syn_meta_tstruct // in Hlm.
-    have Hs : syn_sized 𝔄 = false.
-    { destruct (syn_sized 𝔄) eqn:Hsz; [|done]. rewrite syn_kind_sized in Hk; [done|by rewrite Hsz]. }
-    rewrite Hs in Hlm. cbn [lm_valid] in Hlm.
-    eapply lm_kind_vt_invalid; [|exact Hd|exact Hlm]. by rewrite -syn_kind_meta.
+    iIntros "[[%Hal #Vt] %Hv]". rewrite syn_vbsize_msize in Hv.
+    destruct (tail_mstep_core L 𝔄lb 𝔄 l (syn_pmeta x) Hk Hv Hal)
+      as (Hlv & a & Ha & Hpos & _ & Hoff & Hr' & Hal').
+    rewrite -Hoff psepr_last. cbn [phd]. rewrite /vptr_ok /vptr_okm syn_vbsize_msize -syn_pmeta_tstruct Ha.
+    by iFrame "Vt".
   Qed.
 
   (** The obligation of the dereference of the step [GPOwn b]: none for a local ([b = true]). *)

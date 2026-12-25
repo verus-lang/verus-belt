@@ -1922,8 +1922,8 @@ Section share_comp.
   Proof. iIntros (??) "P". iApply pctx_vptrs_ltail_aligned; [done..|]. by iApply pctx_vbptrs_vptrs. Qed.
 
   (** On a tail path from an aligned root at a valid range, the hole has the alignment fact of
-      the root (a trait-object hole is the root: a struct with a trait-object tail is
-      invalid). *)
+      the root (for a trait-object hole, the tail of a struct is aligned at its offset at the
+      metadata of the struct, [tail_vfacts_field]). *)
   Lemma vptr_ok_fat {𝔅 𝔄} (K: pctx 𝔅 𝔄) b n x l :
     pctx_fat K b = true → ptr_valid_range l (syn_vbsize x) →
     vptr_ok l x -∗ vptr_ok (pctx_thin_ptr K n x l) (pctx_get K x).
@@ -1935,9 +1935,13 @@ Section share_comp.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | |? ? tyo κo κlo K IH|]
       in x, l, Hf, Hl, Hk |- *; simpl in Hf |- *; try done.
     - by iIntros "$".
-    - exfalso. destruct u; [|done]. destruct la; [|by rewrite andb_false_r in Hf].
+    - destruct u; [|done]. destruct la; [|by rewrite andb_false_r in Hf].
       simpl in Hf. destruct (pctx_fat_true K b Hf) as [Hk' _]. rewrite Hk in Hk'.
-      apply (tstruct_vt_invalid L 𝔄lb 𝔄f); [done|]. by eapply gstruct_vbsize_lm_valid.
+      iIntros "#Vp".
+      iDestruct (tail_vfacts_field L true 𝔄lb 𝔄f [] +[] x true l with "[]") as "#T".
+      { by iApply tail_vfacts_intro. }
+      iDestruct (tail_vfacts_vt with "T") as "[Vp' %Hl']"; [done|].
+      by iApply IH.
     - by apply IH.
   Qed.
 

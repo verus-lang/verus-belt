@@ -3973,8 +3973,7 @@ MiniRust type, except that a cell has any bytes). [LMSlice em] is the metadata o
 elements of metadata [em] (§3); [LMTail H hms tm] is that of a struct with an unsized tail
 (§11): its effective head layout, the MiniRust types of its head fields and the metadata of
 its tail; [LMInvalid k] is that of a type that is not a valid pointee: a slice
-of unsized elements ([k = MKLen]), a struct with a sized "tail" ([k = MKThin]), a struct with
-a trait-object tail ([k = MKVt]); [k] is the kind of the pointers
+of unsized elements ([k = MKLen]); [k] is the kind of the pointers
 to it, so that the metadata determines the kind of every type ([lm_kind], [syn_kind_meta]).
 [LMDyn u] is the metadata of a trait object ([design_docs/vtables.md], §5): its MiniRust type
 is that of its concrete value, given by the metadata of its pointers ([lm_vmty]); if [u] is
@@ -4105,6 +4104,19 @@ Proof.
     [done|by destruct pm|by rewrite IH|done|done].
 Qed.
 
+(** The static alignment divides the alignment of the value-dependent MiniRust type (for a
+    trait object, the static alignment is 1). *)
+Lemma lm_align_divide_vmty lm pm : Nat.divide (lm_align lm) (mty_align (lm_vmty lm pm)).
+Proof.
+  induction lm as [| | H hms tm IH| |]; simpl.
+  - done.
+  - destruct pm; [done|by rewrite mty_align_array|done].
+  - rewrite /hl_full_align. apply Nat.lcm_divide_iff. split;
+      [apply Nat.divide_lcm_l|]. etrans; [exact IH|apply Nat.divide_lcm_r].
+  - apply Nat.divide_1_l.
+  - apply Nat.divide_1_l.
+Qed.
+
 (** ** The metadata of a cell
 
 A cell ([PCell<T>], MiniRust's [UnsafeCell<T>], [#[repr(transparent)]]) has the layout of its
@@ -4185,14 +4197,14 @@ Proof. by induction lm. Qed.
 (** ** Well-formed metadata
 
 [lm_wf lm]: the MiniRust types of [lm] are well formed, the head layout of a struct with an
-unsized tail is well formed for its head fields, and its tail is unsized and not a trait object (as built by
+unsized tail is well formed for its head fields, and its tail is unsized (as built by
 [syn_meta]). Then the MiniRust types [lm_mty lm] and [lm_vmty lm pm] are well formed
 ([lm_wf_mty], [lm_wf_vmty]). [lm_wfb lm] decides that [lm] is well formed and a cell
 metadata ([cell_meta lm = lm]). *)
 Fixpoint lm_wf (lm : layout_meta) : Prop :=
   match lm with
   | LMSized sm | LMSlice sm => mty_wf sm.(sm_mty)
-  | LMTail H hms tm => sl_hwf H hms ∧ lm_sized tm || lm_hasdyn tm = false ∧ lm_wf tm
+  | LMTail H hms tm => sl_hwf H hms ∧ lm_sized tm = false ∧ lm_wf tm
   | LMInvalid _ | LMDyn _ => True
   end.
 
@@ -4201,7 +4213,7 @@ Fixpoint lm_wfb (lm : layout_meta) : bool :=
   | LMSized sm | LMSlice sm => mty_wfb sm.(sm_mty) && bool_decide (sm = cell_sm sm.(sm_mty))
   | LMTail H hms tm =>
       bool_decide (sl_hwf H hms) && bool_decide (mty_erase <$> hms = hms) &&
-      negb (lm_sized tm || lm_hasdyn tm) && lm_wfb tm
+      negb (lm_sized tm) && lm_wfb tm
   | LMInvalid _ | LMDyn _ => true
   end.
 
@@ -4212,7 +4224,7 @@ Proof.
     split; intros [? Heq]; split; try done; [by rewrite -Heq|by injection Heq].
   - rewrite andb_True bool_decide_spec mty_wfb_correct.
     split; intros [? Heq]; split; try done; [by rewrite -Heq|by injection Heq].
-  - rewrite !andb_True !bool_decide_spec IH. destruct (lm_sized tm || lm_hasdyn tm); simpl.
+  - rewrite !andb_True !bool_decide_spec IH. destruct (lm_sized tm); simpl.
     + split; [by intros [[_ []] _]|by intros [(_ & [=] & _) _]].
     + split.
       * intros [[[? Hh] _] [? ->]]. by rewrite Hh.
@@ -4234,7 +4246,7 @@ Lemma lm_wf_cell_meta lm : lm_wf lm → lm_wfb (cell_meta lm).
 Proof.
   intros Hw. apply lm_wfb_correct. split.
   - induction lm as [| | H hms tm IH| |]; simpl in *; try done; [by apply mty_wf_erase..|].
-    destruct Hw as (? & ? & ?). rewrite lm_sized_cell_meta lm_hasdyn_cell_meta.
+    destruct Hw as (? & ? & ?). rewrite lm_sized_cell_meta.
     split_and!; [by apply sl_hwf_erase|done|naive_solver].
   - induction lm as [| | H hms tm IH| |]; simpl in *; try done.
     + by rewrite /cell_sm /= mty_erase_idem mty_size_erase.
@@ -4385,21 +4397,21 @@ Lemma lm_wf_uninit_meta lm : lm_wf lm → lm_wf (uninit_meta lm).
 Proof.
   induction lm as [sm|sm|H hms tm IH|k|]; simpl; [apply pad_mty_wf|apply pad_mty_wf| |done|done].
   intros (Hh & Hs & Ht).
-  split_and!; [by apply sl_hwf_pad|by rewrite lm_sized_uninit_meta lm_hasdyn_uninit_meta|by apply IH].
+  split_and!; [by apply sl_hwf_pad|by rewrite lm_sized_uninit_meta|by apply IH].
 Qed.
 
 (** [lm_wfb_nc lm] decides [lm_wf lm] (without the cell condition of [lm_wfb]). *)
 Fixpoint lm_wfb_nc (lm : layout_meta) : bool :=
   match lm with
   | LMSized sm | LMSlice sm => mty_wfb sm.(sm_mty)
-  | LMTail H hms tm => bool_decide (sl_hwf H hms) && negb (lm_sized tm || lm_hasdyn tm) && lm_wfb_nc tm
+  | LMTail H hms tm => bool_decide (sl_hwf H hms) && negb (lm_sized tm) && lm_wfb_nc tm
   | LMInvalid _ | LMDyn _ => true
   end.
 
 Lemma lm_wfb_nc_correct lm : lm_wfb_nc lm ↔ lm_wf lm.
 Proof.
   induction lm as [sm|sm|H hms tm IH|k|]; simpl; [apply mty_wfb_correct..| |done|done].
-  rewrite !andb_True bool_decide_spec IH. destruct (lm_sized tm || lm_hasdyn tm); naive_solver.
+  rewrite !andb_True bool_decide_spec IH. destruct (lm_sized tm); naive_solver.
 Qed.
 
 (** A well-formed metadata of uninitialized memory ([uninit_meta lm = lm]), packed as

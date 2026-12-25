@@ -1187,10 +1187,9 @@ Qed.
 (** * The fits of the hole, from the validity of the range of the region *)
 
 Lemma tstruct_fields_disj L 𝔄l 𝔗 (x: ~~(gstructₛ L true (𝔄l ++ [𝔗]))) :
-  lm_hasdyn (syn_meta 𝔗) = false →
   fields_disjoint (zip (tstruct_goffs L (𝔄l ++ [𝔗]) (syn_pmeta x)) ((syn_mty <$> 𝔄l) ++ [syn_vmty (plast x)])).
 Proof.
-  intros Hd. have Hwf := syn_vmty_wf x. rewrite syn_vmty_tstruct // in Hwf.
+  have Hwf := syn_vmty_wf x. rewrite syn_vmty_tstruct in Hwf.
   rewrite tstruct_goffs_snoc (syn_pmeta_tstruct x) tail_align_vmty.
   by apply mty_wf_tuple_inv in Hwf as (? & _ & _).
 Qed.
@@ -1257,8 +1256,7 @@ Section hfits_valid.
         rewrite /struct_goff. done. }
     destruct 𝔄la as [|𝔅 𝔄la'].
     - (* the tail *)
-      have Hnd := tstruct_valid_nodyn x l Hl.
-      have Hb := tstruct_fields_vbound L 𝔄lb 𝔄 x Hnd. have Hd := tstruct_fields_disj L 𝔄lb 𝔄 x Hnd.
+      have Hb := tstruct_fields_vbound L 𝔄lb 𝔄 x. have Hd := tstruct_fields_disj L 𝔄lb 𝔄 x.
       have Hlen : length (tstruct_goffs L (𝔄lb ++ [𝔄]) (syn_pmeta x)) = S (length 𝔄lb).
       { have := length_struct_goffs L true (𝔄lb ++ [𝔄]) (syn_pmeta x). rewrite length_app /=. lia. }
       have Hj : ∀ j X, 𝔄lb !! j = Some X → ∃ o, tstruct_goffs L (𝔄lb ++ [𝔄]) (syn_pmeta x) !! j = Some o ∧
@@ -1293,9 +1291,8 @@ Section hfits_valid.
       destruct (exists_last Hne) as (𝔄m & 𝔗 & Heq).
       have E : 𝔄lb ++ 𝔄 :: 𝔅 :: 𝔄la' = (𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗] by rewrite Heq -app_assoc.
       clear Hs. revert x Hl. rewrite E. intros x Hl.
-      have Hnd := tstruct_valid_nodyn x l Hl.
-      have Hb := tstruct_fields_vbound L (𝔄lb ++ 𝔄 :: 𝔄m) 𝔗 x Hnd.
-      have Hd := tstruct_fields_disj L (𝔄lb ++ 𝔄 :: 𝔄m) 𝔗 x Hnd.
+      have Hb := tstruct_fields_vbound L (𝔄lb ++ 𝔄 :: 𝔄m) 𝔗 x.
+      have Hd := tstruct_fields_disj L (𝔄lb ++ 𝔄 :: 𝔄m) 𝔗 x.
       have Hlen : length (tstruct_goffs L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]) (syn_pmeta x)) = S (length (𝔄lb ++ 𝔄 :: 𝔄m)).
       { have := length_struct_goffs L true ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]) (syn_pmeta x). rewrite !length_app /=. lia. }
       have Hj : ∀ j X, (𝔄lb ++ 𝔄 :: 𝔄m) !! j = Some X →

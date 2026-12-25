@@ -1176,26 +1176,23 @@ Section drop_boxes.
   (** The value-dependent MiniRust type of a struct with a tail is the tuple of its fields at
       [fmtys]. *)
   Lemma lm_vmty_tstruct L 𝔄l pm :
-    (∃ a, lm_vmty (syn_meta (tstructₛ L 𝔄l)) pm = never_mty a) ∨
     ∃ sz al, lm_vmty (syn_meta (tstructₛ L 𝔄l)) pm =
       MTuple (zip (tstruct_goffs L 𝔄l pm) (fmtys true pm 𝔄l)) sz al.
   Proof.
     destruct (last 𝔄l) as [𝔗|] eqn:E; last first.
-    { right. apply last_None in E as ->. rewrite /tstruct_goffs /=. eexists _, _.
+    { apply last_None in E as ->. rewrite /tstruct_goffs /=. eexists _, _.
       rewrite /struct_mty /sl_mty /=. by rewrite zip_with_nil_r. }
     apply last_Some in E as [𝔄l' ->].
-    destruct (lm_hasdyn (syn_meta 𝔗)) eqn:Hd.
-    { left. exists 1%nat. rewrite /= /gtail_meta fmap_app /= last_snoc.
-      destruct (syn_meta 𝔗); simpl in Hd |- *; try done; by rewrite Hd. }
-    right. rewrite syn_meta_tstruct // tstruct_goffs_snoc tail_align_hasdyn // fmtys_snoc.
+    rewrite syn_meta_tstruct tstruct_goffs_snoc fmtys_snoc.
     destruct (syn_sized 𝔗) eqn:Hs.
     - have Hs' : syn_sized 𝔗 by rewrite Hs.
+      rewrite tail_align_nodyn; [|by rewrite syn_kind_sized].
       have Hs'' : syn_sized (structₛ (tail_sized_layout (tstruct_lay L 𝔄l') (syn_mty 𝔗)) (𝔄l' ++ [𝔗])).
       { done. }
       rewrite (lm_vmty_sized 𝔗) // lm_vmty_sized //.
       rewrite syn_mty_struct /struct_fields struct_offs_tail_sized fmap_app /=. by eexists _, _.
     - cbn [lm_vmty]. eexists _, _. rewrite /sl_mty /tail_sized_layout /=.
-      by rewrite lm_vmty_align // /syn_align /syn_mty lm_align_mty.
+      by rewrite tail_align_lm.
   Qed.
 
   Lemma mem_bytes_gstruct l L u 𝔄l pm :
@@ -1204,10 +1201,7 @@ Section drop_boxes.
     mem_bytes l (syn_msize (gstructₛ L u 𝔄l) pm).
   Proof.
     destruct u.
-    - destruct (lm_vmty_tstruct L 𝔄l pm) as [[a Hm]|(sz & al & Hm)].
-      { rewrite /struct_vpad /= Hm /=. iIntros "[_ [Pad _]]".
-        iApply (bytes_fields_pad l [] [] with "[$Pad]"); [|done|done|done].
-        intros ??????. by rewrite lookup_nil. }
+    - destruct (lm_vmty_tstruct L 𝔄l pm) as (sz & al & Hm).
       have Hwf := lm_wf_vmty _ pm (syn_meta_wf (tstructₛ L 𝔄l)). rewrite Hm in Hwf.
       apply mty_wf_tuple_inv in Hwf as (Hd & Hb & _).
       rewrite /struct_vpad /= Hm /=. iIntros "[Fs [Pad _]]".

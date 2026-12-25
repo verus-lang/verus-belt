@@ -1018,11 +1018,9 @@ Definition struct_meta (L : struct_layout) (ms : list mty) (cs : list cell_regio
 (** The metadata of a struct with a tail ([tstructₛ L 𝔄l], §11, §13) whose fields have the
     metadata [lms]: the tail is the last field, the others are the head, laid out by the
     head layout [L] (or the [repr(C)] head, [struct_hlay]). An unsized tail (a slice, a
-    nested struct with an unsized tail, or an invalid type [LMInvalid _], which gives a
-    struct without values) gives [LMTail] of the effective head layout, the MiniRust types
-    of the head fields and the metadata of the tail; a tail whose values are trait objects or
-    have a trait-object tail ([lm_hasdyn]) gives an invalid struct ([LMInvalid MKVt]: there
-    are no trait-object tails, [design_docs/vtables.md]). A sized tail gives the sized struct
+    trait object, a nested struct with an unsized tail, or an invalid type [LMInvalid _],
+    which gives a struct without values) gives [LMTail] of the effective head layout, the MiniRust types of the head fields and
+    the metadata of the tail. A sized tail gives the sized struct
     whose last field is at the tail offset ([tail_sized_layout]; this is Rust's
     layout of a [?Sized] generic struct at a sized instance, e.g. [S<[T; n]>] for the
     struct [S<[T]>]). Without fields the struct is the empty sized struct. *)
@@ -1032,7 +1030,7 @@ Definition gtail_meta (L : struct_layout) (lms : list layout_meta) : layout_meta
   | Some (LMSized sm) =>
       struct_meta (tail_sized_layout (struct_hlay L hms) sm.(sm_mty)) (lm_mty <$> lms)
         (lm_cells <$> lms) (lm_pbytes <$> lms)
-  | Some tm => if lm_hasdyn tm then LMInvalid MKVt else LMTail (struct_hlay L hms) hms tm
+  | Some tm => LMTail (struct_hlay L hms) hms tm
   | None => struct_meta L [] [] []
   end.
 
@@ -1358,23 +1356,21 @@ Proof. induction lm; simpl; done. Qed.
 
 Lemma gtail_meta_kind L lms : lm_kind (gtail_meta L lms) = default MKThin (lm_kind <$> last lms).
 Proof.
-  rewrite /gtail_meta. destruct (last lms) as [[|?|H hms tm| |]|]; simpl; try done.
-  destruct (lm_hasdyn tm) eqn:E; [|done]. by rewrite /= lm_hasdyn_kind.
+  rewrite /gtail_meta. by destruct (last lms) as [[|?|H hms tm| |]|].
 Qed.
 
-(** The metadata of a struct with the tail [𝔗] (not a trait object): that of the sized
-    struct with [𝔗] at the tail offset if [𝔗] is sized, else [LMTail] of the head and the
-    tail. *)
+(** The metadata of a struct with the tail [𝔗]: that of the sized struct with [𝔗] at the
+    tail offset if [𝔗] is sized, else [LMTail] of the head and the tail. *)
 Lemma syn_meta_tstruct L 𝔄l 𝔗 :
-  lm_hasdyn (syn_meta 𝔗) = false →
   syn_meta (tstructₛ L (𝔄l ++ [𝔗])) =
     if syn_sized 𝔗 then
       syn_meta (structₛ (tail_sized_layout (struct_hlay L (syn_mty <$> 𝔄l)) (syn_mty 𝔗)) (𝔄l ++ [𝔗]))
     else LMTail (struct_hlay L (syn_mty <$> 𝔄l)) (syn_mty <$> 𝔄l) (syn_meta 𝔗).
 Proof.
-  intros Hd. rewrite /= /gtail_meta fmap_app /= last_snoc removelast_last Hd.
+  rewrite /= /gtail_meta fmap_app /= last_snoc removelast_last.
   rewrite /syn_sized /syn_mty. destruct (syn_meta 𝔗) as [sm| | | |] eqn:E; simpl; try done.
   - rewrite !fmap_app -!list_fmap_compose /= E. done.
+  - rewrite -!list_fmap_compose. done.
   - rewrite -!list_fmap_compose. done.
   - rewrite -!list_fmap_compose. done.
   - rewrite -!list_fmap_compose. done.
@@ -1753,7 +1749,7 @@ Proof.
   apply last_Some in E as [l' ->]. rewrite removelast_last.
   apply Forall_app in Hl as [Hh Ht]. apply Forall_cons_1 in Ht as [Ht _].
   have Hh' : Forall mty_wf (lm_mty <$> l') by apply Forall_fmap.
-  destruct tm; simpl; try (case_match; [apply never_mty_wf, is_pow2_1|]); simpl.
+  destruct tm; simpl.
   - apply struct_mty_wf. rewrite fmap_app. apply Forall_app. split; [done|by constructor].
   - apply never_mty_wf. apply (hl_full_align_pow2 _ (lm_mty <$> l')); [by apply struct_hlay_wf|].
     exact (mty_align_pow2 _ Ht).
@@ -1761,7 +1757,8 @@ Proof.
     exact (mty_align_pow2 _ Ht).
   - apply never_mty_wf. apply (hl_full_align_pow2 _ (lm_mty <$> l')); [by apply struct_hlay_wf|].
     exact (mty_align_pow2 _ Ht).
-  - apply never_mty_wf, is_pow2_1.
+  - apply never_mty_wf. apply (hl_full_align_pow2 _ (lm_mty <$> l')); [by apply struct_hlay_wf|].
+    exact (mty_align_pow2 _ Ht).
 Qed.
 
 Lemma syn_mty_wf 𝔄 : mty_wf (syn_mty 𝔄).
@@ -1814,24 +1811,6 @@ Proof.
   - clear FIX. have Hw := syn_mty_wf 𝔄; move: Hw; rewrite /syn_mty /=; by destruct (syn_meta 𝔄).
 Qed.
 
-(** A struct with a tail at a valid range has no trait-object tail. *)
-Lemma tstruct_valid_nodyn {L 𝔄l 𝔗} (x: ~~(tstructₛ L (𝔄l ++ [𝔗]))) l :
-  ptr_valid_range l (mty_size (syn_vmty x)) → lm_hasdyn (syn_meta 𝔗) = false.
-Proof.
-  intros Hv. destruct (lm_hasdyn (syn_meta 𝔗)) eqn:Hd; [|done]. exfalso.
-  apply (never_size_invalid l 1); [lia|]. move: Hv.
-  rewrite /syn_vmty /= /gtail_meta fmap_app /= last_snoc.
-  destruct (syn_meta 𝔗); simpl in Hd |- *; try done; by rewrite Hd.
-Qed.
-
-(** The only metadata with a trait object is that of a trait object (no struct has a
-    trait-object tail, [lm_wf]). *)
-Lemma syn_meta_hasdyn 𝔄 : lm_hasdyn (syn_meta 𝔄) = true → ∃ u, syn_meta 𝔄 = LMDyn u.
-Proof.
-  have Hw := syn_meta_wf 𝔄. destruct (syn_meta 𝔄) as [| |H hms tm| |u]; simpl; try done; [|eauto].
-  destruct Hw as (_ & Hd & _). apply orb_false_iff in Hd as [_ ->]. done.
-Qed.
-
 (** No pointer to an unsized type is at a valid range of its static size. *)
 Lemma ptr_valid_range_sized l 𝔄 : ptr_valid_range l (syn_bsize 𝔄) → syn_sized 𝔄.
 Proof.
@@ -1848,11 +1827,10 @@ Proof. apply lm_wf_vmty, syn_meta_wf. Qed.
     MiniRust type of its tail, at the tail offset (MiniRust's [compute_size_and_align] of
     [LayoutStrategy::Tuple]; for a sized tail, the layout of the sized struct). *)
 Lemma syn_vmty_tstruct {L 𝔄l 𝔗} (x: ~~(tstructₛ L (𝔄l ++ [𝔗]))) :
-  lm_hasdyn (syn_meta 𝔗) = false →
   syn_vmty x = sl_mty (tail_sized_layout (struct_hlay L (syn_mty <$> 𝔄l)) (syn_vmty (plast x)))
     ((syn_mty <$> 𝔄l) ++ [syn_vmty (plast x)]).
 Proof.
-  intros Hd. rewrite {1}/syn_vmty syn_pmeta_tstruct syn_meta_tstruct //.
+  rewrite {1}/syn_vmty syn_pmeta_tstruct syn_meta_tstruct.
   destruct (syn_sized 𝔗) eqn:Hs; [|done].
   rewrite /= /struct_mty syn_vmty_sized; [|by rewrite Hs]. rewrite fmap_app.
   apply (f_equal (λ L', sl_mty L' _)), struct_lay_tail; [apply struct_hlay_wf|].
