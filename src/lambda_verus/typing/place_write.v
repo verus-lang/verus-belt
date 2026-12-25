@@ -432,7 +432,8 @@ Section write_acc.
     iModIntro. iFrame "G". iApply (vplace_at_close K _ _ _ D' with "⧖' [⧗p]"); [done| |].
     - iApply (cumulative_time_receipt_mono with "⧗p"). rewrite !lty_vnrc_plug /=. lia.
     - have Hin' := pctx_in_bset K x₀ 0 fb Hin.
-      rewrite pctx_get_bset pctx_get_set // pctx_bset_set // pctx_vrfn_set //.
+      rewrite pctx_get_bset pctx_get_set //. rewrite pctx_bset_set //; [|by rewrite !syn_pmeta_sized].
+      rewrite pctx_vrfn_set //.
   Qed.
 
   (** A frame without sums or union fields keeps the backend of its region or starts one at

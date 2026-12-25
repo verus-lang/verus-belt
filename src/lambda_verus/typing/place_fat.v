@@ -1645,6 +1645,7 @@ Section place_fat.
     iExists (fill_fields (zip (tstruct_goffs L (𝔄l ++ [sliceₛ 𝔅]) PMThin) (fbss ++ [fbt])) (inr <$> bs)).
     iSplit.
     { iPureIntro. intros π. rewrite Htπ.
+      rewrite (struct_goffs_slice L true 𝔄l 𝔅 _ PMThin).
       have -> : bπs = ((λ fb, λ _: proph_asn, bt_leaf fb) <$> fbss) ++ [bπt].
       { by rewrite -(take_drop (length 𝔄l) bπs) Hfbss Hdr Hrest. }
       rewrite /struct_tree /bt_fill /= !fmap_app /= Ht Hbt -!list_fmap_compose.
