@@ -19,7 +19,7 @@ trait objects). Removing the stage-2 "no dyn tails" restriction of `lm_wf` is a 
 | 0 re-check of the plan against `main` b61c1700 | done (this file); decisions T1–T5 taken (user, 2026-12-24) |
 | 1 language (`PETail`) | done: `PETail hend ls p`, `tail_off` (the `align_up` by `IntOp` on `usize`), `pe_tok`, the `pe_wp` case, closedness, substitution, `wp_tail_off`, `wp_pe_place` (`typing/place_expr.v`); `vos` + `vok` green |
 | 2 bytes layer, struct types, undo the restriction | 2a done: the metadata argument on `tstruct_goffs`, `struct_goffs`, `struct_goff` (last argument), `tail_align`, its laws; every use site passes `PMThin` (the restriction keeps every offset at its static value), `vos` + `vok` green. 2b (undo the restriction) moved to the end of stage 3, see "Stage 2: what it contains" |
-| 3 place layer | T6 decided (b): 3a together with the program side of 3b. 3a in progress on branch `dyn-tails-wip` (does not build), see "Stage 3a: state of the work". T7 decided (user, 2026-12-25): (a′) extended. Its implementation (branch `dyn-tails-wip`, commit "T7 (a′) extended …") **stopped on a stop condition of the decision**: printed items outside the approved list need the `Sized` premise (`tctx_oplace_ofty_sumany`, `lty_wf_to_sum_sumany`, `lty_wf_to_sum_sumany_uk`, the constructors of `proj_ctx` / `proj_unf`), see "Decision T7: implementation and stop" |
+| 3 place layer | T6 decided (b): 3a together with the program side of 3b. 3a in progress on branch `dyn-tails-wip` (does not build), see "Stage 3a: state of the work". T7 decided (user, 2026-12-25): (a′) extended. Its implementation (branch `dyn-tails-wip`, commit "T7 (a′) extended …") option (i) approved (2026-12-25); the repairs are done on branch `t7-wip` (green), **stopped again**: `type_unfold_vplace_array_instr` and the constructor `pu_field` need the `Sized` premise too, see "Decision T7 (i): implementation and second stop" |
 | 4 rules and examples | not started |
 
 ## MiniRust semantics
@@ -591,6 +591,64 @@ weaker present condition. Also reported and not objected to: the root condition 
 struct at the root, and `wpos_blk` / `wpos_open` keeping `wp_root`. Any further printed item
 that needs the premise is a stop condition.
 
+## Decision T7 (i): implementation and second stop (2026-12-25)
+
+Branch `t7-wip` (from `dyn-tails` 06e3b47a, without the stage-3a changes; merged into
+`dyn-tails-wip`): the T7 change of commit d9432fd7 applied to `dyn-tails`, plus the repairs. With
+it, `make -j16 vos && make -j16 vok` is green (see the commit). It is **not** on `dyn-tails`,
+because the repairs need the `Sized` premise on printed items outside the approved list (below).
+
+Printed changes (all strengthenings by `Sized` premises; approved by T7 (a′) extended / (i)
+unless marked):
+- `lty_wfg` / `lty_wf`: the `Sized` conjuncts of "Decision T7: implementation and stop"; `wpos_blk`,
+  `wpos_open` keep `wp_root`.
+- `TCForall Sized 𝔄l` (the payloads / fields): `type_case_vplace_deep`, `type_case_oplace_res`,
+  `type_case_oplace_res_view`, `type_case_vplace_res_view`, `type_case_vplace_pshr`,
+  `tctx_oplace_ofty_sumany` (item 1), `type_unfold_vplace_union_instr`,
+  `type_union_invalidate_vplace_instr`, `type_union_invalidate_cell_vplace_instr`,
+  `type_write_union_empty_instr`, `tctx_unfold_vplace_shr_union`,
+  `type_unfold_vplace_shr_union_instr`, `type_unfold_vplace_struct_instr`,
+  `tctx_unfold_oplace_tstruct`, `type_unfold_vplace_tstruct_instr` (the head fields);
+  `type_shrblk_unfold_struct_instr` keeps its `forallb syn_sized 𝔄l` (unchanged statement).
+- `lty_wf_to_sum_sumany`, `lty_wf_to_sum_sumany_uk`: `∀ j, Sized (𝔄l !!ₗ j)` (item 2).
+- `proj_ctx`: `pj_field` has `Forall Sized (if u then removelast (𝔄lb ++ 𝔄 :: 𝔄la) else 𝔄lb ++ 𝔄
+  :: 𝔄la)` instead of `syn_sized 𝔄 = true ∨ (u = true ∧ 𝔄la = [])` (item 3; the old condition
+  follows, `struct_field_sized_or_tail`); `proj_unf`: `pu_tindex_own`, `pu_tindex_uniq`,
+  `pu_tcindex_own`, `pu_tcindex_uniq` get `TCForall Sized 𝔄l`, `pu_hfield_own`, `pu_hfield_uniq`
+  get `TCForall Sized (𝔄lb ++ 𝔄h :: 𝔄la)` (item 3). `solve_field_sized` solves the new premise of
+  `pj_field` for concrete fields.
+- **Not approved (stop):** `type_unfold_vplace_array_instr` (printed, `@check`) gets `Sized 𝔄`
+  (the elements of the array; it is `type_unfold_vplace_struct_instr` at the array layout, whose
+  fields are `replicate n 𝔄`).
+- **Not approved (stop):** the constructor `pu_field` of the printed `proj_unf` gets `TCForall
+  Sized (𝔄lb ++ ℭ :: 𝔄la)` (the fields of the sized struct it unfolds, through
+  `proj_field_unfold`); not in the parenthesized list of item 3.
+- **Example (to confirm):** `examples/union_generic.v` (`union U<T> { a: T, b: u32 }` for a generic
+  `T`) now assumes `Sized 𝔄` in its section (Rust's implicit bound `T: Sized`), for
+  `type_write_union_empty_instr`. The other examples only needed concrete `Sized` facts
+  (`sum_any.v`, `sum_any_uniq.v`, `niche_moved.v`, `maybe_moved.v`, `box_conv.v`: proof scripts).
+
+Internal lemmas changed: `lty_wfg_unfold_struct` / `_sum` / `_union`, `lty_wfg_ofres_sum_unfold`,
+`lty_wfg_tstruct_fplace` (also `wp_root s = false`), `lty_wf_to_unone` (its premise gets `wp_root s
+= false`), `lty_wfg_proj_view(_gen)` (`wp_root s0 = false`), `tctx_unfold_oplace_struct`,
+`tctx_unfold_oplace_array`, `ghost_unfold_vplace_struct`, `ghost_unfold_vplace_tstruct`,
+`ghost_unfold_oplace_tstruct`, `type_case_vplace_pshr_gen`, `type_case_vplace_pshr_root`,
+`type_case_oplace_pshr`, `type_unfold_oplace_struct_instr`, `type_unfold_oplace_union_instr`,
+`type_union_invalidate_oplace_instr`, `type_union_invalidate_cell_oplace_instr`, the
+`proj_*_unfold` lemmas of `place_proj.v`. New: `Forall_llookup(_2)`, `sized_llookup`,
+`sized_replicate`, `Forall_sized_forallb`, `pctx_gpos_root`, `pctx_gpos_uend_root`,
+`pctx_root_retype_sized` (renamed from the clashing `pctx_root_sized` of `lty_wf.v`),
+`pctx_root_sized_retype` (`place_forget_gen.v`), `struct_field_sized_or_tail`,
+`edt_okk_ofty_sized` (`elaborated_drop.v`: a tree at a leaf is at a sized type, so the printed
+`edt_okk` needs no premise).
+
+Options for the user:
+- (i) Approve `type_unfold_vplace_array_instr` (`Sized 𝔄`) and `pu_field` (`TCForall Sized …`),
+  and the `Sized 𝔄` assumption of `union_generic.v`; then the `t7-wip` state goes onto
+  `dyn-tails`, and the work continues with the `pctx_mokb` / `pctx_nend` conjuncts and 3a / 3b.
+- (ii) Avoid the premise of `type_unfold_vplace_array_instr` by requiring `Sized 𝔄` in `array_ty`
+  (or `ArrayLen`): a different printed change (of a type), not recommended.
+
 ## The options of T7 as first presented
 
 Found while repairing `pctx_xacc.v` (`pctx_hole_offset_hoff`) and checking the design of
@@ -628,8 +686,8 @@ junk.
 
 ## Next steps (stage 3 onward)
 
-0. T7: decided (a′) extended with option (i) of "Decision T7: implementation and stop"
-   (2026-12-25): finish the repairs listed there. T6 (b) (decided): steps 1 and 3 below are one step (continue from branch
+0. T7: decided (a′) extended with option (i) (2026-12-25); repairs done on `t7-wip` (green),
+   stopped on two further printed items, see "Decision T7 (i): implementation and second stop". T6 (b) (decided): steps 1 and 3 below are one step (continue from branch
    `dyn-tails-wip`, see "Stage 3a: state of the work"), then step 2.
 1. Stage 3a, the metadata at the place-layer sites (restriction still in place, every step
    built clean). Find the sites with `git grep -n "PMThin" -- src | grep goff`. Definitions:
@@ -657,6 +715,13 @@ junk.
    `align_of_val`, the method call on the tail, free of `Box<S<dyn Tr>>`,
    `typing/examples/dyn_tail.v` with `S { x: u32, y: dyn Shape }` and `T { b: Box<i32>, z: dyn
    Tr }`, `minirust-ops.md` rows, manifest entries).
+
+Merge of `origin/main` (at the end): `main` has the abbreviation rename (`off`→`offset`,
+`ovf`→`overflow`, `vt`→`vtable`, `MKVt`→`MKVtable`, `PMVt`→`PMVtable`, …; merged c0da28d1 /
+47da6efc). First run `python3 ~/vb-scratch/rename-abbrevs.py REPO_ROOT --dry-run --check-clashes`
+on this branch (check clashes with the new names `tail_off`, `PETail`, `tail_align`, …), then
+without `--dry-run`, build, commit, then merge; `~/vb-scratch/interface-diff.sh REPO` checks that
+the interface changes are renames only.
 
 Each step built clean (`make -j16 vos && make -j16 vok`) and committed; closing checks as in
 `vtables-handover.md`.

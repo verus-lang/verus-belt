@@ -85,8 +85,23 @@ Section lty_wf.
     by apply IH.
   Qed.
 
+  Lemma Forall_llookup_2 {A} (P: A → Prop) (xl: list A) : (∀ i, P (xl !!ₗ i)) → Forall P xl.
+  Proof.
+    induction xl as [|x xl IH]; intros H; constructor; [apply (H 0%fin)|].
+    apply IH. intros i. apply (H (FS i)).
+  Qed.
+
   Global Instance sized_llookup 𝔄l `{!TCForall Sized 𝔄l} i : Sized (𝔄l !!ₗ i).
   Proof. apply Forall_llookup. by apply TCForall_Forall. Qed.
+
+  Global Instance sized_replicate n 𝔄 `{!Sized 𝔄} : TCForall Sized (replicate n 𝔄).
+  Proof. induction n; by constructor. Qed.
+
+  Lemma Forall_sized_forallb (𝔄l: syn_typel) : forallb syn_sized 𝔄l → Forall Sized 𝔄l.
+  Proof.
+    induction 𝔄l as [|𝔄 𝔄l IH]; [by constructor|]. cbn [forallb]. intros [? ?]%andb_True.
+    constructor; [done|by apply IH].
+  Qed.
 
   (** The nodes of slice place types. *)
   Definition lty_snode {𝔄} (lt: lty 𝔄) : Prop :=
@@ -816,6 +831,10 @@ Section lty_wf_change.
     wp_uk (pctx_gpos K s) = UNone ∧ wp_res (pctx_gpos K s) = false.
   Proof. induction K in s |- *; simpl; try done; intros ? Hk ?; apply IHK; rewrite /= ?Hk //. Qed.
 
+  Lemma pctx_gpos_root {𝔅 𝔄} (K: pctx 𝔅 𝔄) s :
+    wp_root s = false → wp_root (pctx_gpos K s) = false.
+  Proof. induction K in s |- *; simpl; try done; intros Hr; apply IHK; by rewrite /= ?Hr. Qed.
+
 End lty_wf_change.
 
 Global Existing Instance pctx_owned_noshr.
@@ -1274,7 +1293,7 @@ Section lty_wf_owned.
     lty_wf (pctx_plug K lt) → lty_wf_at (pctx_pos K) lt' → lty_wf (pctx_plug K lt').
   Proof. intros ??. by eapply lty_wfg_plug_change_unone. Qed.
 
-  Lemma pctx_root_sized {𝔅 𝔄} (K: pctx 𝔅 𝔄) 𝔅' :
+  Lemma pctx_root_retype_sized {𝔅 𝔄} (K: pctx 𝔅 𝔄) 𝔅' :
     pctx_no_sum K → pctx_owned K → syn_sized 𝔅' → Sized (pctx_root K 𝔅').
   Proof. destruct K; simpl; try done. by destruct u. Qed.
 
@@ -1289,7 +1308,7 @@ Section lty_wf_owned.
     - destruct u; [done|]. intros Hns Hnu Hk Hr Hp Hs. rewrite !lty_wfg_struct !ltys_wfg_app.
       intros (? & _ & _ & Hz & _ & Hb & H & ?). split_and!; [done|by rewrite Hr|by rewrite /= Hk| |intros _; exact I|done| |done].
       + revert Hz. rewrite /= !Forall_app !Forall_cons. intros (? & _ & ?). split_and!; [done| |done].
-        by apply pctx_root_sized.
+        by apply pctx_root_retype_sized.
       + eapply IHK; [done..| | | |done|exact H]; by rewrite /= ?Hk.
     - intros Hns Hnu Hk Hr Hp Hs (? & _ & _ & H). split_and!; [done|by rewrite Hr|by rewrite /= Hk|].
       eapply IHK; [done..| | | |done|exact H]; by rewrite /= ?Hk.

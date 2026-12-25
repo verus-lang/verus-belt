@@ -609,7 +609,7 @@ Section puniq.
       iExists (λ _, fbs). iSplit; [done|]. iExists (pctx_get K x), fbs. by iFrame.
   Qed.
 
-  Lemma ghost_unfold_vplace_struct {𝔅l 𝔄} E L p Lay (K: pctx (structₛ Lay 𝔅l) 𝔄)
+  Lemma ghost_unfold_vplace_struct {𝔅l 𝔄} `{!TCForall Sized 𝔅l} E L p Lay (K: pctx (structₛ Lay 𝔅l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔅l) :
     lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (OfTy (struct_ty Lay tyl))) +[] (pctx_plug K (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl))) +[] 2
@@ -619,13 +619,13 @@ Section puniq.
       [|apply (vplace_ghost_change _ _ _ K static _ _ (=)); [by apply lctx_lft_alive_static_r|by rewrite /= lty_fold_ofty_fields|
         done|by rewrite lty_num_receipts_struct_ofty|apply lty_blk_ok_nil, pat_blk_lfts_ofty_fields|
         by apply pctx_hnsl_nslice|
-        apply lty_wf_to_all=> s; apply lty_wfg_unfold_struct, lty_ileafb_hmap_ofty|
+        apply lty_wf_to_all=> s; apply lty_wfg_unfold_struct; [by apply TCForall_Forall|apply lty_ileafb_hmap_ofty]|
         by intros ?? ->|apply vplace_conv_struct_unfold]].
     intros post [[x₀ ζm] []] mask π Hπ [x₀' ζm'] Hζ Hin (y' & <- & Hx).
     simpl in *. subst. by rewrite pctx_set_get.
   Qed.
 
-  Lemma type_unfold_vplace_struct_instr {𝔅l 𝔄} E L I p Lay (K: pctx (structₛ Lay 𝔅l) 𝔄)
+  Lemma type_unfold_vplace_struct_instr {𝔅l 𝔄} `{!TCForall Sized 𝔅l} E L I p Lay (K: pctx (structₛ Lay 𝔅l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔅l) :
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (struct_ty Lay tyl))] (Seq Skip Skip)
@@ -633,7 +633,7 @@ Section puniq.
       (λ post '-[x], post -[x]).
   Proof. intros. apply typed_instr_of_ghost2. by eapply ghost_unfold_vplace_struct. Qed.
 
-  Lemma type_unfold_oplace_struct_instr {𝔅l 𝔄} E L I p n Lay (K: pctx (structₛ Lay 𝔅l) 𝔄)
+  Lemma type_unfold_oplace_struct_instr {𝔅l 𝔄} `{!TCForall Sized 𝔅l} E L I p n Lay (K: pctx (structₛ Lay 𝔅l) 𝔄)
       `{!PctxNoShr K} (tyl: typel 𝔅l) :
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (OfTy (struct_ty Lay tyl))] (Seq Skip Skip)

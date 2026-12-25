@@ -354,10 +354,10 @@ Section sum_any.
   Lemma hmap_ofty_fold {𝔄l} (tyl: typel 𝔄l) : sumany_tyl (hmap (λ _ ty, OfTy ty) tyl) = tyl.
   Proof. induction tyl as [|??? tyl IH]; [done|]. by rewrite /= IH. Qed.
 
-  (** A leaf of an enum is an enum at any variant whose components are the leaves of the
-      variants. *)
-  Lemma tctx_oplace_ofty_sumany {EL 𝔄l 𝔄} E L p n (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxOwnedPath K}
-      (tyl: typel 𝔄l) :
+  (** A leaf of an enum with sized payloads is an enum at any variant whose components are the
+      leaves of the variants. *)
+  Lemma tctx_oplace_ofty_sumany {EL 𝔄l 𝔄} `{!TCForall Sized 𝔄l} E L p n (K: pctx (enumₛ EL 𝔄l) 𝔄)
+      `{!PctxOwnedPath K} (tyl: typel 𝔄l) :
     tctx_incl E L +[p ◁ₗown{n} pctx_plug K (OfTy (enum_ty EL tyl))]
       +[p ◁ₗown{n} pctx_plug K (SumAnyLty EL (hmap (λ _ ty, OfTy ty) tyl))] (λ post '-[x], post -[x]).
   Proof.
@@ -387,7 +387,7 @@ Section sum_any.
       rewrite /lty_wf_to /lty_wf_at. intros (Hp & _). cbn [lty_wfg].
       rewrite foldr_and_hcmap HForall_hlookup_iff /lty_wknode Hk Hr Hv.
       split_and!; [by destruct (wp_part (pctx_pos (POwn n K)))|done..|].
-      intros j'. rewrite hmap_hlookup. split; [|by intros ?]. done.
+      intros j'. rewrite hmap_hlookup. split_and!; [apply _|done|by intros ?].
     - by intros [].
   Qed.
 

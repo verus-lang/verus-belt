@@ -787,7 +787,7 @@ Section public.
       [i] of the value gets the sum place [SumLty EL tyl i (OfTy (tyl +!! i))] at the hole. The
       discriminant is read through the guards of the view; the first step (the address) gives
       the credits. *)
-  Lemma type_case_vplace_res_view {EL 𝔄l 𝔅 𝔅l 𝔇} E L I (C: cctx 𝔇) p κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
+  Lemma type_case_vplace_res_view {EL 𝔄l 𝔅 𝔅l 𝔇} `{!TCForall Sized 𝔄l} E L I (C: cctx 𝔇) p κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
       (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
     IntoPlistc el el' →
     lctx_lft_alive E L (pctx_lft (PResUniq κ K2)) →
@@ -834,7 +834,7 @@ Section public.
 
   (** [type_case_vplace_res_view] at an owned root: the resolved unique borrow at the hole of
       the owned path [K1]. *)
-  Lemma type_case_oplace_res_view {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) p n
+  Lemma type_case_oplace_res_view {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} `{!TCForall Sized 𝔄l} E L I (C: cctx 𝔇) p n
       (K1: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxOwnedPath K1} κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
       (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
     IntoPlistc el el' →

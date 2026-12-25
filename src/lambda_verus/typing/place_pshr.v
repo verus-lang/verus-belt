@@ -1843,7 +1843,7 @@ Section case.
       [SumLty EL tyl i (OfTy (tyl +!! i))] at the hole. The address of the hole is computed
       with the credits of a time receipt; each read of the discriminator is paid with the
       credits of another one. *)
-  Lemma type_case_vplace_pshr_root {EL 𝔄l 𝔅 𝔅l 𝔇} `{!Sized 𝔅} E L I (C: cctx 𝔇) p κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
+  Lemma type_case_vplace_pshr_root {EL 𝔄l 𝔅 𝔅l 𝔇} `{!TCForall Sized 𝔄l} `{!Sized 𝔅} E L I (C: cctx 𝔇) p κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
       (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
     IntoPlistc el el' →
     lctx_lft_alive E L (pctx_lft' K2 κ) →
@@ -1906,7 +1906,7 @@ Section case.
   (** The case on the sum at the hole of [K2], below the shared reference stored at the hole
       of [K], whose cell is at the address evaluated by [ea] ([pctx_vbspec]); the dereference
       of the reference has the layout [ols] of its referent, or none ([wp_pshr_open_gen]). *)
-  Lemma type_case_vplace_pshr_gen {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} `{!Sized 𝔅} E L I (C: cctx 𝔇) p (K: pctx (at_thin_ptrₛ 𝔅) 𝔄)
+  Lemma type_case_vplace_pshr_gen {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} `{!TCForall Sized 𝔄l} `{!Sized 𝔅} E L I (C: cctx 𝔇) p (K: pctx (at_thin_ptrₛ 𝔅) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} κ (K2: pctx (enumₛ EL 𝔄l) 𝔅) (tyl: typel 𝔄l)
       (T: tctx 𝔅l) el el' trl ea ols :
     pctx_vbspec K p ea → ols = None ∨ ols = Some (lm_strategy (syn_meta 𝔅)) →
@@ -1979,7 +1979,7 @@ Section case.
       variant [i] gets the place with the view [SumLty EL tyl i (OfTy (tyl +!! i))] at the
       hole (the referent does not change, so the variant is recorded in the place type,
       [lty_vin]). *)
-  Lemma type_case_vplace_pshr {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} `{!Sized 𝔅} E L I (C: cctx 𝔇) p (K: pctx (at_thin_ptrₛ 𝔅) 𝔄)
+  Lemma type_case_vplace_pshr {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} `{!TCForall Sized 𝔄l} `{!Sized 𝔅} E L I (C: cctx 𝔇) p (K: pctx (at_thin_ptrₛ 𝔅) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} κ (K2: pctx (enumₛ EL 𝔄l) 𝔅) (tyl: typel 𝔄l)
       (T: tctx 𝔅l) el el' trl :
     IntoPlistc el el' →
@@ -2001,7 +2001,7 @@ Section case.
   (** The same below a box at the root of an oplace: the shared reference is loaded from the
       address of the hole of [K] in the box, and dereferenced without the flag [aligned]
       (MiniRust's [Local]: the oplace program [pctx_expr]). *)
-  Lemma type_case_oplace_pshr {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} `{!Sized 𝔅, !Sized 𝔄} E L I (C: cctx 𝔇) p n (K: pctx (at_thin_ptrₛ 𝔅) 𝔄)
+  Lemma type_case_oplace_pshr {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} `{!TCForall Sized 𝔄l} `{!Sized 𝔅, !Sized 𝔄} E L I (C: cctx 𝔇) p n (K: pctx (at_thin_ptrₛ 𝔅) 𝔄)
       `{!PctxNoShr K} κ (K2: pctx (enumₛ EL 𝔄l) 𝔅) (tyl: typel 𝔄l)
       (T: tctx 𝔅l) el el' trl :
     IntoPlistc el el' →

@@ -139,7 +139,7 @@ Section res_conv.
     - destruct u; [done|]. rewrite !lty_wfg_struct !ltys_wfg_app.
       intros (? & _ & _ & Hz & _ & Hb & H & ?). split_and!; [done|by rewrite Hr|by rewrite /= Hk| |intros _; exact I|done| |done].
       + revert Hz. rewrite /= !Forall_app !Forall_cons. intros (? & _ & ?). split_and!; [done| |done].
-        by apply pctx_root_sized.
+        by apply (pctx_root_retype_sized K).
       + eapply IHK; [| | |done|done|exact H]; by rewrite /= ?Hk.
     - intros (? & _ & _ & H). split_and!; [done|by rewrite Hr|by rewrite /= Hk|].
       eapply IHK; [| | |done|done|exact H]; by rewrite /= ?Hk.

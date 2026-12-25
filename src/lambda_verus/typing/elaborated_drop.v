@@ -904,6 +904,11 @@ Section edrop_typing.
     iApply IH. intros i. iApply H.
   Qed.
 
+  (** A tree that lines up with a leaf is at a sized type. *)
+  Lemma edt_okk_ofty_sized E L {𝔄} (t: edt 𝔄) (lt: lty 𝔄) :
+    edt_okk E L Fs Fk t lt → (if lt is OfTy _ then True else False) → Sized 𝔄.
+  Proof. destruct 1; done. Qed.
+
   (** An opened enum: a switch on the variant; each branch drops the payload of its variant,
       as an enum of a known variant ([edrop_variant_stmt]). *)
   Lemma edrop_enum_stmt E L {EL 𝔄l} (ts: hlist edt 𝔄l) (tyl: typel 𝔄l) (ws: plist (~~) 𝔄l) :
@@ -914,6 +919,8 @@ Section edrop_typing.
     intros Hok IH 𝔄r 𝔄l' ℭ ? K ? Hxs n p T Il ϝ' C kn ku trn tru I T' Hp HL HI Hkn Hku HFs.
     have ? : PctxUExcl K := pctx_xseen_uexcl K Hxs.
     have ? : PctxMoveNoCell (PLocal n K) by rewrite /PctxMoveNoCell /= Hxs.
+    have ? : TCForall Sized 𝔄l.
+    { apply TCForall_Forall, Forall_llookup_2=> i. by apply (edt_okk_ofty_sized E L _ _ (Hok i)). }
     apply typed_body_oplace_pclosed=> HcK.
     set r := pctx_place (PLocal n K) (PEVal p).
     rewrite edrop_enum_eq.

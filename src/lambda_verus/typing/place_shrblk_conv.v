@@ -255,7 +255,8 @@ Section shrblk_conv.
     - apply lty_wf_to_all=> s Hs. apply lty_wfg_shrblk_intro; [|done|done|done|].
       + cbn [lty_shrinb]. rewrite ltys_shrin_fix. split; [done|].
         clear. induction tyl; [done|by split].
-      + apply (lty_wfg_unfold_struct s Lay (struct_ty Lay tyl)); [apply lty_ileafb_hmap_ofty|].
+      + apply (lty_wfg_unfold_struct s Lay (struct_ty Lay tyl));
+          [by apply Forall_sized_forallb|apply lty_ileafb_hmap_ofty|].
         by eapply lty_wfg_shrblk_ofty.
     - by intros ?? ->.
     - rewrite -{1}Hf. apply vplace_conv_shrblk_unfold; [done|done|apply lty_excl_struct_ofty| |].

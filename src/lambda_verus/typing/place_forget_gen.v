@@ -263,16 +263,25 @@ Section forget_gen.
     by iApply pctx_own_hfat_okm_root.
   Qed.
 
+  Lemma pctx_root_sized_retype {𝔅 𝔄} (K: pctx 𝔅 𝔄) 𝔅' :
+    pctx_no_sum K → pctx_owned K → (syn_sized 𝔅 → syn_sized 𝔅') → Sized 𝔄 →
+    Sized (pctx_root K 𝔅').
+  Proof. destruct K; simpl; try done; first [intros _ _ H; exact H | by destruct u]. Qed.
+
   Local Lemma lty_wfg_plug_retype_any {𝔅 𝔄 𝔅'} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) (ty': type 𝔅') :
-    pctx_no_sum K → pctx_owned K → wp_uk s = UNone → wp_res s = false → wp_part s = false →
+    pctx_no_sum K → pctx_owned K → (syn_sized 𝔅 → syn_sized 𝔅') → wp_uk s = UNone →
+    wp_res s = false → wp_part s = false →
     lty_wfg s (pctx_plug K lt) → lty_wfg s (pctx_plug (pctx_retype K 𝔅') (OfTy ty')).
   Proof.
     induction K in s, lt |- *; cbn [pctx_plug pctx_retype pctx_no_sum pctx_owned]; try done.
-    - intros _ _ Hk Hr Hp _. split_and!; [by rewrite Hp|by rewrite Hr|by rewrite /= Hk|done].
-    - destruct u; [done|]. intros Hns Hnu Hk Hr Hp. rewrite !lty_wfg_struct !ltys_wfg_app.
-      intros (? & _ & _ & Hb & H & ?). split_and!; [done|by rewrite Hr|by rewrite /= Hk|done| |done].
-      eapply IHK; [done..| | | |exact H]; by rewrite /= ?Hk.
-    - intros Hns Hnu Hk Hr Hp (? & _ & _ & H). split_and!; [done|by rewrite Hr|by rewrite /= Hk|].
+    - intros _ _ _ Hk Hr Hp _. split_and!; [by rewrite Hp|by rewrite Hr|by rewrite /= Hk|done].
+    - destruct u; [done|]. intros Hns Hnu Hs Hk Hr Hp. rewrite !lty_wfg_struct !ltys_wfg_app.
+      intros (? & _ & _ & Hz & _ & Hb & H & ?).
+      split_and!; [done|by rewrite Hr|by rewrite /= Hk| |intros _; exact I|done| |done].
+      + revert Hz. rewrite /= !Forall_app !Forall_cons. intros (? & ? & ?). split_and!; [done| |done].
+        by apply (pctx_root_sized_retype K).
+      + eapply IHK; [done..| | | |exact H]; by rewrite /= ?Hk.
+    - intros Hns Hnu Hs Hk Hr Hp (? & _ & _ & H). split_and!; [done|by rewrite Hr|by rewrite /= Hk|].
       eapply IHK; [done..| | | |exact H]; by rewrite /= ?Hk.
   Qed.
 
@@ -307,7 +316,7 @@ Section forget_gen.
     lty_wf (pctx_plug (POwn n (pctx_retype K (ulmₛ 𝔅))) (OfTy (uninit (syn_ulm 𝔅)))).
   Proof.
     rename select (PctxOwnedPath K) into HK. intros Hn H.
-    by eapply (lty_wfg_plug_retype_any (POwn n K)).
+    eapply (lty_wfg_plug_retype_any (POwn n K)); [done|done| |done..]. by rewrite syn_sized_ulm.
   Qed.
 
   (** * The rule *)

@@ -1089,8 +1089,8 @@ Ltac proj_hsplit i tyl k :=
     end
   end.
 
-(** The premise of [pj_field]: the field is sized or the unsized tail. *)
-Ltac solve_field_sized := first [left; first [done | apply _] | right; done].
+(** The premise of [pj_field]: the fields are sized but the unsized tail. *)
+Ltac solve_field_sized := first [done | simpl; apply TCForall_Forall; apply _].
 
 Ltac solve_proj_side :=
   first [done | apply _ | solve_typing].

@@ -88,10 +88,10 @@ Section sum_any_uniq.
   Lemma ltsb_wf_to α κ (i: fin 2) :
     lty_wf_to (pctx_pos (Kb α)) (SumLty EL tyl i (ltsb κ +!! i)) (SumAnyLty EL (ltsb κ)).
   Proof.
-    apply lty_wf_to_sum_sumany_uk; [done|by right; right| |].
+    apply lty_wf_to_sum_sumany_uk; [done|by right; right|intros j; apply _| |].
     - intros j p. inv_fin j; [done|]. intros j. inv_fin j; [done|]. intros j. inv_fin j.
     - intros j _. inv_fin j; [|intros j; inv_fin j; [|intros j; inv_fin j]];
-        simpl; split_and!; done.
+        simpl; split_and!; try done; first [apply _|apply TCForall_Forall; apply _].
   Qed.
 
   Local Definition ret_b : predl_trans' [uniq_borₛ etₛ] (uniq_borₛ etₛ) := λ post '-[m], post m.
@@ -318,10 +318,10 @@ Section sum_any_uniq.
   Lemma ltsc_wf_to α κ (i: fin 2) :
     lty_wf_to (pctx_pos (Kb α)) (SumLty EL tyl i (ltsc κ +!! i)) (SumAnyLty EL (ltsc κ)).
   Proof.
-    apply lty_wf_to_sum_sumany_uk; [done|by right; right| |].
+    apply lty_wf_to_sum_sumany_uk; [done|by right; right|intros j; apply _| |].
     - intros j p. inv_fin j; [done|]. intros j. inv_fin j; [done|]. intros j. inv_fin j.
     - intros j _. inv_fin j; [|intros j; inv_fin j; [|intros j; inv_fin j]];
-        simpl; split_and!; done.
+        simpl; split_and!; try done; first [apply _|apply TCForall_Forall; apply _].
   Qed.
 
   (** The address of a field of a payload does not depend on the variant of the downcast. *)
@@ -621,10 +621,10 @@ Section sum_any_uniq.
     lty_wf_to (pctx_pos (POwn n (PHole (𝔅:=etₛ)))) (SumLty EL tyl' i (ltsb κ +!! i))
       (SumAnyLty EL (ltsb κ)).
   Proof.
-    apply lty_wf_to_sum_sumany; [done|done| |].
+    apply lty_wf_to_sum_sumany; [done|done|intros j; apply _| |].
     - intros j p. inv_fin j; [done|]. intros j. inv_fin j; [done|]. intros j. inv_fin j.
     - intros j _. inv_fin j; [|intros j; inv_fin j; [|intros j; inv_fin j]];
-        simpl; split_and!; done.
+        simpl; split_and!; try done; first [apply _|apply TCForall_Forall; apply _].
   Qed.
 
   (*
@@ -761,10 +761,10 @@ Section sum_any_uniq.
   Lemma ltsa_wf_to α κ (i: fin 2) :
     lty_wf_to (pctx_pos (Kb α)) (SumLty EL tyl i (ltsa κ +!! i)) (SumAnyLty EL (ltsa κ)).
   Proof.
-    apply lty_wf_to_sum_sumany_uk; [done|by right; right| |].
+    apply lty_wf_to_sum_sumany_uk; [done|by right; right|intros j; apply _| |].
     - intros j p. inv_fin j; [done|]. intros j. inv_fin j; [done|]. intros j. inv_fin j.
     - intros j _. inv_fin j; [|intros j; inv_fin j; [|intros j; inv_fin j]];
-        simpl; split_and!; done.
+        simpl; split_and!; try done; first [apply _|apply TCForall_Forall; apply _].
   Qed.
 
   (*
