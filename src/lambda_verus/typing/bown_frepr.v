@@ -42,13 +42,14 @@ Proof.
   destruct 𝔄; simpl; try (destruct r; fail); try done.
   - destruct r as [[l' r'] ξi]. destruct y as [[[[[l y0] ξ] d'] g'] idx].
     intros (-> & Hs & ->). simpl. by rewrite (prfn_sval_pmeta r' y0 Hs).
-  - revert r y. elim: l=> [|𝔅 𝔅l IH] rs ys /=; [done|].
-    destruct rs as [r' rs], ys as [y ys]. intros [Hs Hss]. simpl.
-    rewrite (FIX _ r' y Hs). specialize (IH rs ys Hss).
-    destruct (syn_fval (prfn_wit r')); [|done]. simpl.
-    destruct (mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) ys))) eqn:E1;
-      destruct (mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) (pmap (λ _ r', prfn_wit r') rs)))) eqn:E2;
-      simpl in IH |- *; try done; by injection IH as ->.
+  - intros Hs. have Hpm := prfn_sval_pmeta (𝔄:=gstructₛ _ _ l) (inr r) y Hs.
+    rewrite /prfn_pmeta in Hpm. simpl in Hpm.
+    assert (mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) y)) =
+      mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) (pmap (λ _ r', prfn_wit r') r)))) as Heq.
+    { clear Hpm. revert r y Hs. elim: l=> [|𝔅 𝔅l IH] rs ys /=; [done|].
+      destruct rs as [r' rs], ys as [y ys]. intros [Hs Hss]. simpl.
+      by rewrite (FIX _ r' y Hs) (IH rs ys Hss). }
+    clear FIX. by rewrite Heq Hpm.
   - revert r y. elim: l=> [|𝔅 𝔅l IH] s y /=; [by destruct s|].
     destruct s as [r'|s], y as [y'|y']; try done; intros Hs; simpl.
     + by rewrite (FIX _ r' y' Hs).
@@ -688,10 +689,17 @@ Section bfacts_frepr.
     { rewrite /struct_fields length_zip_with length_fmap. lia. }
     have Hlv : length fvs = length 𝔄l.
     { apply mapM_Some in Hfvs. rewrite -(Forall2_length _ _ _ Hfvs) length_plist_to_list. done. }
+    have Htop : fv_top <$> fvs = fvs.
+    { apply list_eq. intros k. rewrite list_lookup_fmap. destruct (fvs !! k) as [fv|] eqn:Hk; [|done].
+      simpl. f_equal. have Hk' := lookup_lt_Some _ _ _ Hk.
+      destruct (lookup_lt_is_Some_2 (struct_offs L 𝔄l) k) as [o Ho]; [lia|].
+      destruct (lookup_lt_is_Some_2 (syn_mty <$> 𝔄l) k) as [m Hm']; [rewrite length_fmap; lia|].
+      have Hnd := frepr_nodyn _ _ _ _ (Hrep k o m fv Ho Hm' Hk). by destruct fv. }
     split_and!; [done| | |by intros n π; apply struct_bmask_none].
     - change (syn_fval (𝔄:=structₛ L 𝔄l) (prfn_wit (𝔄:=structₛ L 𝔄l) (inr rs))) with
-        (FVTuple <$> mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) (pmap (λ _ r', prfn_wit r') rs)))).
-      by rewrite plist_pmap_fval_wit Hfvs.
+        ((λ fvs, FVTuple (fv_top <$> fvs)) <$>
+          mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) (pmap (λ _ r', prfn_wit r') rs)))).
+      by rewrite plist_pmap_fval_wit Hfvs /= Htop.
     - rewrite syn_vmty_sized // syn_mty_struct. apply frepr_tuple_iff. split_and!.
       + done.
       + by rewrite Hlv Hlf.
@@ -897,7 +905,7 @@ Section bfacts_frepr.
     have Hlv : length fvs = n.
     { apply mapM_Some in Hfvs. by rewrite -(Forall2_length _ _ _ Hfvs) length_parray_to_list. }
     split_and!; [done| | |].
-    - rewrite -syn_fval_array_to_list.
+    - have ? : Sized 𝔅 := Hs. rewrite -syn_fval_array_to_list.
       change (prfn_wit (𝔄:=arrayₛ n 𝔅) (inr ?rs)) with (pmap (λ _ r', prfn_wit r') rs).
       rewrite array_to_list_parray parray_to_list_pmap /=.
       rewrite (_: mapM syn_fval (prfn_wit <$> parray_to_list rs) =

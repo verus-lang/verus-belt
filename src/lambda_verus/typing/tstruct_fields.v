@@ -109,15 +109,14 @@ Section tstruct_fields.
   Qed.
 
   Lemma gstruct_fval_field {𝔄lb 𝔄 𝔄la} L u (x: ~~(gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))) fv :
-    syn_fval x = Some fv → ∃ fvs fv', fv = FVTuple fvs ∧ fvs !! length 𝔄lb = Some fv' ∧
-      syn_fval (phd (psepr x)) = Some fv'.
+    syn_fval x = Some fv → ∃ fvs fv', fv_top fv = FVTuple fvs ∧
+      fvs !! length 𝔄lb = Some (fv_top fv') ∧ syn_fval (phd (psepr x)) = Some fv'.
   Proof.
-    change (syn_fval (𝔄:=gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la)) x) with
-      (FVTuple <$> mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) x))).
-    intros (fvs & Hfvs & ->)%fmap_Some. apply mapM_Some in Hfvs.
+    cbn [syn_fval]. intros (fvs & Hfvs & ->)%fmap_Some. cbv beta. rewrite fv_top_tag_tuple.
+    apply mapM_Some in Hfvs.
     have Hk := plist_to_list_pmap_mid (λ _ x0, syn_fval x0) x.
     destruct (Forall2_lookup_l _ _ _ _ _ Hfvs Hk) as (fv' & Hfv' & Hx). simpl in Hx.
-    by exists fvs, fv'.
+    exists (fv_top <$> fvs), fv'. split_and!; [done| |done]. by rewrite list_lookup_fmap Hfv'.
   Qed.
 
   (** A head field of a struct with an unsized tail is sized when the struct has a valid
@@ -149,11 +148,10 @@ Section tstruct_fields.
       have Hwf := syn_vmty_wf x. rewrite Hm in Hwf. apply mty_wf_tuple_inv in Hwf as (_ & Hb & _).
       have := Forall_lookup_1 _ _ _ _ Hb Hf. rewrite /ty_vsize -ty_vmty_eq Hm ty_bsize_eq /=. intros Hle; exact Hle.
     - intros fv Hfv. rewrite -ty_fval_eq in Hfv.
-      destruct (gstruct_fval_field L true x fv Hfv) as (fvs & fv' & -> & Hfvs & Hfv').
-      exists fv'. rewrite -!ty_fval_eq -!ty_vmty_eq Hm syn_vmty_sized //. split; [done|].
-      rewrite (syn_fval_top _ fv' _ Hfv'); [|by rewrite syn_kind_sized].
+      destruct (gstruct_fval_field L true x fv Hfv) as (fvs & fv' & Htop & Hfvs & Hfv').
+      exists fv'. rewrite -!ty_fval_eq -!ty_vmty_eq Hm syn_vmty_sized // Htop. split; [done|].
       rewrite -(Nat.add_0_r (struct_goff _ _ _ _ _)).
-      by apply (fv_sub_field _ _ _ _ (length 𝔄lb) _ (syn_mty 𝔄) fv'); [| |constructor].
+      by apply (fv_sub_field _ _ _ _ (length 𝔄lb) _ (syn_mty 𝔄) (fv_top fv')); [| |constructor].
   Qed.
 
   Lemma vbytes_grd_tstruct_tfield {𝔄lb 𝔄} G E n L
@@ -175,10 +173,9 @@ Section tstruct_fields.
       destruct (syn_sized 𝔄); [done|]. split; [done|]. destruct Hv as [_ Hp].
       by rewrite syn_pmeta_tstruct in Hp.
     - intros fv Hfv. rewrite -ty_fval_eq in Hfv.
-      destruct (gstruct_fval_field L true x fv Hfv) as (fvs & fv' & -> & Hfvs & Hfv').
-      exists fv'. rewrite -!ty_fval_eq -!ty_vmty_eq Hm. split; [done|].
-      rewrite (syn_fval_top_valid _ fv' (tstruct_valid_nodyn x l Hv0) (tstruct_valid_tail x l Hv0) Hfv').
+      destruct (gstruct_fval_field L true x fv Hfv) as (fvs & fv' & Htop & Hfvs & Hfv').
+      exists fv'. rewrite -!ty_fval_eq -!ty_vmty_eq Hm Htop. split; [done|].
       rewrite -(Nat.add_0_r (struct_goff _ _ _ _ _)).
-      by apply (fv_sub_field _ _ _ _ (length 𝔄lb) _ (syn_vmty (plast x)) fv'); [| |constructor].
+      by apply (fv_sub_field _ _ _ _ (length 𝔄lb) _ (syn_vmty (plast x)) (fv_top fv')); [| |constructor].
   Qed.
 End tstruct_fields.

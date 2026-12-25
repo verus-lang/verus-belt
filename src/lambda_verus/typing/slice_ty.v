@@ -105,13 +105,16 @@ Section array.
   Definition array_mapₛ {𝔄 𝔅} n (f: 𝔄 →ₛ 𝔅) : arrayₛ n 𝔄 →ₛ arrayₛ n 𝔅 :=
     struct_relayₛ (array_lay n 𝔄) (array_lay n 𝔅) ∘ₛ struct_mapₛ (array_lay n 𝔄) (p2replicate n f).
 
-  Lemma array_subtype {𝔄 𝔅} E L n `{!ArrayLen n} (ty: type 𝔄) (ty': type 𝔅) f :
+  Lemma array_subtype {𝔄 𝔅} `{!Sized 𝔄, !Sized 𝔅} E L n `{!ArrayLen n} (ty: type 𝔄) (ty': type 𝔅) f :
     syn_layout 𝔄 = syn_layout 𝔅 → subtype E L ty ty' f →
     subtype E L (array_ty n ty) (array_ty n ty') (array_mapₛ n f).
   Proof.
     intros [Hs Ha]%syn_layout_eq Sub. eapply subtype_trans.
-    - apply (struct_subtype E L (array_lay n 𝔄) (hreplicate n ty) (hreplicate n ty')).
-      rewrite /subtypel. repeat match goal with H : ArrayLen _ |- _ => clear H end. induction n; constructor; done.
+    - have ? : TCForall Sized (replicate n 𝔄) by apply TCForall_Forall, Forall_replicate.
+      have ? : TCForall Sized (replicate n 𝔅) by apply TCForall_Forall, Forall_replicate.
+      apply (struct_subtype E L (array_lay n 𝔄) (hreplicate n ty) (hreplicate n ty')).
+      rewrite /subtypel. repeat match goal with H : ArrayLen _ |- _ => clear H end.
+      repeat match goal with H : TCForall _ _ |- _ => clear H end. induction n; constructor; done.
     - apply (struct_relay_eqtype E L (array_lay n 𝔄) (array_lay n 𝔅) (hreplicate n ty')).
       by rewrite Hs Ha.
   Qed.
@@ -301,11 +304,14 @@ Definition array_to_list {𝔄 n} (xs: ~~(arrayₛ n 𝔄)) : list (~~𝔄) := v
 Lemma length_array_to_list {𝔄 n} (xs: ~~(arrayₛ n 𝔄)) : length (array_to_list xs) = n.
 Proof. apply length_vec_to_list. Qed.
 
-Lemma syn_fval_array_to_list {𝔄 n} (xs: ~~(arrayₛ n 𝔄)) :
+Lemma syn_fval_array_to_list {𝔄 n} `{!Sized 𝔄} (xs: ~~(arrayₛ n 𝔄)) :
   syn_fval (𝔄:=sliceₛ 𝔄) (array_to_list xs) = syn_fval (𝔄:=arrayₛ n 𝔄) xs.
 Proof.
-  rewrite /= /array_to_list. f_equal. induction n as [|n IH]; [by destruct xs|].
-  destruct xs as [x xs]. simpl. rewrite IH. done.
+  transitivity (FVTuple <$> mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) xs))).
+  - rewrite /= /array_to_list. f_equal. induction n as [|n IH]; [by destruct xs|].
+    destruct xs as [x xs]. simpl. rewrite IH. done.
+  - cbn [syn_fval]. destruct (mapM id _) as [fvs|] eqn:Hm; [|done]. simpl.
+    rewrite (fields_fval_top xs fvs) //. apply Forall_replicate. done.
 Qed.
 
 Lemma syn_align_slice 𝔄 `{!Sized 𝔄} : syn_align (sliceₛ 𝔄) = syn_align 𝔄.

@@ -77,7 +77,7 @@ Section memcopy_frz.
       rewrite (decode_value_length _ _ _ Hd) (frepr_length _ _ _ _ HR Hrep) //. }
     iSplit.
     { iPureIntro. split; [by eapply decode_value_wf|]. intros w0 ->. by rewrite fv_cells_lift in Hc. }
-    iSplit; [iPureIntro; by eapply frepr_nodyn|].
+    iSplit; [iPureIntro; split; [by eapply frepr_nodyn|done]|].
     iIntros (l' bs' Hd') "Hbs'". iMod ("Cl" with "[//] Hbs'") as "(Hfb & Hc & %Hrep')".
     iModIntro. iApply (gcont_c_canon _ _ _ (fb_mix fbs bs')); [done| |by apply fb_mix_lookup_inr|].
     { rewrite fb_mix_length // (decode_value_length _ _ _ Hd') (frepr_length _ _ _ _ HR Hrep) //. }

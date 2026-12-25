@@ -19,7 +19,7 @@ trait objects). Removing the stage-2 "no dyn tails" restriction of `lm_wf` is a 
 | 0 re-check of the plan against `main` b61c1700 | done (this file); decisions T1–T5 taken (user, 2026-12-24) |
 | 1 language (`PETail`) | done: `PETail hend ls p`, `tail_off` (the `align_up` by `IntOp` on `usize`), `pe_tok`, the `pe_wp` case, closedness, substitution, `wp_tail_off`, `wp_pe_place` (`typing/place_expr.v`); `vos` + `vok` green |
 | 2 bytes layer, struct types, undo the restriction | 2a done: the metadata argument on `tstruct_goffs`, `struct_goffs`, `struct_goff` (last argument), `tail_align`, its laws; every use site passes `PMThin` (the restriction keeps every offset at its static value), `vos` + `vok` green. 2b (undo the restriction) moved to the end of stage 3, see "Stage 2: what it contains" |
-| 2b undo the restriction | in progress on `dyn-tails-wip` (2026-12-25, night): the restriction is removed and the facts that held by contradiction are reproved; **stopped at decision T8** (the fancy value of a struct with a trait-object tail), see "Decision T8" |
+| 2b undo the restriction | on `dyn-tails-wip`: the restriction is removed and the facts that held by contradiction are reproved; decision T8 (user, 2026-12-26: option (a)) implemented and repaired, `make -j16 vos && make -j16 vok` green (2026-12-26), see "Decision T8 (a): state of the repair" |
 | 3 place layer | done for the owned roots and the program side (`PETail` in `pctx_place`, T3 (a) `drop_boxes lt e em`, `lty_omem` at its metadata, T7 (a′) extended), `vos` + `vok` green with the restriction of `lm_wf` (facts at trait-object tails by contradiction: `tail_step_tok`, `tail_vfacts_field`, `tail_mstep`); see "State on 2026-12-25, evening". Next: 2b, then the other roots |
 | 4 rules and examples | not started |
 
@@ -221,6 +221,11 @@ of the struct place rules (stated through `pctx_plug` / `pctx_vexpr`).
 | `pctx_thin_ptr`, `lty_excl`, `edrop` | body passes a metadata (T4) | approved (T4, 2026-12-24) |
 | unsizing to `S<dyn Tr>` | new class and rules (T5 (a)) | new items |
 | examples, `size_of_val` of a dyn-tail struct | new | new items |
+| `syn_fval` (`gstructₛ` case) | untagged fields, the struct tagged with its metadata | approved (T8 (a), 2026-12-26) |
+| `struct_subtype`, `struct_eqtype` | `TCForall Sized` of both field lists | approved (Sized auto-approval) |
+| `array_subtype` | `Sized 𝔄`, `Sized 𝔅` | approved (Sized auto-approval) |
+| `examples/list.v` `list_subtype`, `list_eqtype` | `Sized 𝔄`, `Sized 𝔅` | approved (Sized auto-approval) |
+| `val_cells` (`@decl`; body `gtransit`) | one more conjunct (no printed text) | internal |
 
 ## Stage 1: what it contains
 
@@ -606,6 +611,72 @@ unchanged):
   unchanged, but `frepr_top` (a represented value is untagged) becomes false, and the tag is
   then also inside the struct's fancy value; printed change: `frepr`.
 - (c) Keep both, and allow no values of `S<dyn Tr>` (stage 4 dropped): excludes Rust programs.
+
+**Decided (user, 2026-12-26): option (a).** In the `gstructₛ` case of the printed `syn_fval`, the
+fields are untagged and the struct is tagged with its metadata, `fv_tag (syn_pmeta x) (FVTuple
+(fv_top <$> fvs))`; values without trait objects are unchanged. This is the approved printed change
+of that one case; everything that depends on it is repaired. Any further printed change it needs
+(other than new items, pure weakenings or Sized auto-approvals) is a stop condition.
+
+## Decision T8 (a): state of the repair (2026-12-26)
+
+Done on `dyn-tails-wip` (see the commit for the build state):
+- `syn_fval` (`prophecy/syn_type.v`), `gstructₛ` case: `fv_tag (syn_pmeta x) (FVTuple (fv_top <$>
+  fvs))`. New: `fv_top_tag_tuple`, `fv_tag_nvt`, `fv_cells_tag`, `fv_cells_top`, `fv_top_map_lift`,
+  `Forall2_last_default`, `syn_fval_top_or` (a fancy value is untagged or the metadata is that of a
+  trait object), `syn_fval_pmeta_top` (untagged fancy values agree → same metadata, or both of
+  trait-object kind), `syn_nocell_kind`, `syn_val_kind`, `cells_plain_top`, `cells_plain_tag`;
+  `pm_kind_pcell_pmeta`, `pm_kind_ulm_pmeta`, `syn_kind_pmeta` moved above `syn_fval_top` (whose
+  proof is now `syn_fval_top_or`). Deleted `syn_fval_nocells_lift` (false for a sized struct with
+  an unsized non-tail field: `fv_top` exposes the arbitrary contents of a trait object); its two
+  users take the new fact of values in transit instead.
+- `gtransit` (`typing/gmb_cells.v`, the body of the `@decl` `val_cells`): the conjunct
+  `fv_nodyn fv` is now `fv_nodyn fv ∧ (fv_cells fv = [] → ∃ w0, fv = fv_lift w0)` (a value in
+  transit without cells is a MiniRust value); `gtransit_nocells`, `val_cells_nocells`; producers
+  repaired (`gtransit_lift`, `gcont_open`, `val_cells_tuple`, `val_cells_enum`, `val_cells_union`,
+  `place_memcpy.v`). New `gcont_syn_top`.
+- `typing/bytes_layout.v`: `syn_tfbytes` (the fancy bytes of the untagged value of a field) is
+  the per-field relation of `fields_fbytes` (so `syn_fbytes_struct` stays an iff for any
+  registry), with `syn_tfbytes_of`, `syn_tfbytes_iff` (`reg_wf R ∨ syn_sized 𝔄`),
+  `frepr_syn_top`, `syn_fval_top_sized`, `fields_fval_top`, `fields_fval_top_or`,
+  `frepr_struct_top` (a represented struct value has untagged fields), `fv_top_nodyn_list`;
+  `fields_frepr_iff` at `fv_top`; `syn_pbytes_sound` (an unsized field: `PBAny`);
+  `fields_fbytes_map`, `fields_mcells_map`, `syn_bincl_struct_map` take `Forall syn_sized` of both
+  field lists (internal; for an unsized field the bytes of the untagged contents are not related
+  by `syn_bincl` of the field).
+- Printed premises (Sized auto-approval: fields of a struct without an unsized tail, array
+  elements, implicitly-sized generic parameters): `struct_subtype` and `struct_eqtype`
+  (`TCForall Sized 𝔄l`, `TCForall Sized 𝔅l`), `array_subtype` (`Sized 𝔄`, `Sized 𝔅`),
+  `examples/list.v` `list_subtype` / `list_eqtype` (`Sized 𝔄`, `Sized 𝔅`).
+- Internal: `syn_bincl_array_map` (`syn_sized` of both), `syn_fval_array_to_list` (`Sized 𝔄`),
+  `syn_fval_tstruct_eq` (the tagged form), `syn_fval_tstruct_of_inst` (`Sized 𝔅`),
+  `gstruct_fval_field` (`fv_top fv = FVTuple fvs`, field at `fv_top`), `vbytes_grd_tstruct_tfield`
+  and `_hfield` (no validity lemma needed any more), `syn_fval_struct_field` (field at `fv_top`),
+  `bytes_frz_struct_unsized_field` (new), `bytes_grd_struct_field` (unsized field: no bytes),
+  `fields_ty_check` (untagged fields; an unsized field passes the check at `never_mty`,
+  `check_value_never`), `gstruct_mty_sized` (new), `fields_bytes_own_gcont` (at `fv_top`),
+  `bytes_own_struct`, `val_own_struct`, `bytes_frz_struct`, `bytes_frz_g_struct(_split)`,
+  `bytes_frz_tstruct_sized` (`bytes_exact.v`: `gcont_c_top`, `gcont_c_struct_top`,
+  `gcont_g_top`, `gcont_g_struct_top`, `fields_bytes_frz_g_top`, `big_sepL2_zip_fmap_r`),
+  `prfn_sval_fval`, `ffrepr_at` → struct, `sfrepr_array` (`bown_frepr.v`), `ty_fval_struct`
+  (`ltype.v`: premise `fv_top <$> fvs = fvs`).
+
+Also: `uninit.v` (`syn_tfbytes_iff` of the sized halves), `unsize.v` (`unsize_tail`: the metadata
+of the tail, `syn_pmeta_sized`), `place_res_ops.v` (`vcleaf_rfn_fval_gen`: struct form, `Sized` of
+the array elements), `place_memcpy.v` (the new `gtransit` conjunct), `ltype.v` (the struct case of
+the unblocking of owned bytes and the struct with a slice tail: `fields_bytes_frz_g_top`,
+`fields_bytes_frz_top`).
+
+Next (as the task list): the other roots (check that nothing below `PUniq` / `PShr` / `PResUniq`
+still assumes a static tail offset), stage 4 (T5 (a) unsizing class and rules to `S<dyn Tr>`, whose
+fancy value is `FVDyn vt m (syn_fval x)` of the sized struct, `size_of_val` / `align_of_val`, the
+method call on the tail, the free of `Box<S<dyn Tr>>`, `examples/dyn_tail.v`, `minirust-ops.md`
+rows, manifest entries), the rename, the merge of `origin/main`, the closing.
+
+Pattern for the remaining sites: a struct value's fancy value is `FVTuple (fv_top <$> fvs)` (no
+tag for a sized struct: `syn_pmeta_sized`); the fields are untagged whenever something represents
+them (`frepr_nodyn`, `gcont_c_top`, `frepr_struct_top`, `fields_bytes_frz_g_top`), or when they
+are sized (`fields_fval_top`).
 
 ## Decision T7: a trait-object tail at a position without metadata
 

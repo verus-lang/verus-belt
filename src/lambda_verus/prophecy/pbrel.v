@@ -393,8 +393,8 @@ Proof.
       apply (IH x' (S k) i'); [done|by rewrite Nat.add_succ_comm|by rewrite Nat.add_succ_comm|by rewrite Nat.add_succ_comm|by rewrite Nat.add_succ_comm|].
       intros j m o2 tg2 Hj. apply (Hms (S j) m o2 tg2). by rewrite Nat.add_succ_r. }
   29: { (* structs *)
-    cbn [syn_fval] in Hx. apply fmap_Some in Hx as (fvs & Hfvs & ->). cbn [fv_top] in Hr.
-    apply pbrel_gstruct. rewrite sem_pmeta_vπ.
+    cbn [syn_fval] in Hx. apply fmap_Some in Hx as (fvs & Hfvs & ->). cbv beta in Hr.
+    rewrite fv_top_tag_tuple in Hr. apply pbrel_gstruct. rewrite sem_pmeta_vπ.
     change (lm_vmty (syn_meta (gstructₛ s b l)) (syn_pmeta x)) with (syn_vmty x).
     destruct (gstruct_vmty _ _ _ x) as (offs & ms & sz & al & Hm & Hok).
     rewrite Hm. rewrite Hm in Hr.
@@ -407,10 +407,10 @@ Proof.
       simpl in Hfvs. destruct (syn_fval y) as [fv0|] eqn:Hy; [|done]. simpl in Hfvs.
       destruct (mapM id _) as [fvs'|] eqn:Hfvs'; [|done]. simpl in Hfvs. injection Hfvs as <-.
       destruct offs as [|o offs]; [done|]. simpl. split.
-      + have Hr := Hf 0%nat (o, m) fv0 eq_refl eq_refl. simpl in Hr.
-        destruct Hm as [->|[a ->]]; [apply (FIX _ y fv0); [done|by apply frepr_top_intro]|].
+      + have Hr := Hf 0%nat (o, m) (fv_top fv0) eq_refl eq_refl. simpl in Hr.
+        destruct Hm as [->|[a ->]]; [apply (FIX _ y fv0); [done|exact Hr]|].
         exfalso. by eapply frepr_never_false.
-      + apply (IH x offs ms fvs'); [done|done|simpl in Hlf; lia|].
+      + apply (IH x offs ms fvs'); [done|done|rewrite /= ?length_fmap in Hlf |- *; lia|].
         intros k f fv Hk Hfk. by apply (Hf (S k)). }
   30: { (* unions, with cells: [union_frepr_chunks], [union_frepr_plain],
           [union_frepr_field] *)

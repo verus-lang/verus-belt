@@ -215,7 +215,7 @@ Section typing.
       elements ([subtype_bincl_elim]). The nodes are then structs of the same layout
       ([struct_relay_eqtype], [enum_relay_eqtype]). The fixpoint map [list_mapₛ f] preserves the bytes for any
       [f] ([syn_bincl_list_map]). *)
-  Lemma list_subtype {𝔄 𝔅} E L (f: 𝔄 →ₛ 𝔅) ty ty' :
+  Lemma list_subtype {𝔄 𝔅} `{!Sized 𝔄, !Sized 𝔅} E L (f: 𝔄 →ₛ 𝔅) ty ty' :
     subtype E L ty ty' f → subtype E L (list_ty ty) (list_ty ty') (list_mapₛ f).
   Proof.
     move=> Sub. apply (subtype_bincl_elim _ _ _ _ _ _ _ _ Sub)=> Hb.
@@ -234,7 +234,8 @@ Section typing.
     { apply syn_bincl_compose; [|by apply syn_bincl_enum_relay].
       apply syn_bincl_enum_map. intros i. inv_fin i; [done|]. intros i. inv_fin i.
       - apply syn_bincl_compose; [|by apply syn_bincl_struct_relay].
-        apply syn_bincl_struct_map. intros i. inv_fin i; [done|]. intros i. inv_fin i.
+        apply syn_bincl_struct_map; [repeat constructor; done..|].
+        intros i. inv_fin i; [done|]. intros i. inv_fin i.
         + apply syn_bincl_list_map.
         + intros i. inv_fin i.
       - intros i. inv_fin i. }
@@ -254,7 +255,7 @@ Section typing.
       apply extensₛ; fun_ext; intros [thin_ptr0 [|[x [thin_ptr lb]] xl]]; done.
   Qed.
 
-  Lemma list_eqtype {𝔄 𝔅} E L (f: 𝔄 →ₛ 𝔅) (g: 𝔅 →ₛ 𝔄) ty ty' :
+  Lemma list_eqtype {𝔄 𝔅} `{!Sized 𝔄, !Sized 𝔅} E L (f: 𝔄 →ₛ 𝔅) (g: 𝔅 →ₛ 𝔄) ty ty' :
     eqtype E L ty ty' f g → eqtype E L (list_ty ty) (list_ty ty') (list_mapₛ f) (list_mapₛ g).
   Proof. move=> [??]. by split; apply list_subtype. Qed.
 End typing.

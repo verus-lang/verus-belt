@@ -67,6 +67,9 @@ Section value_plain.
   Lemma val_cells_nodyn m fv w : val_cells m fv w -∗ ⌜fv_nodyn fv⌝.
   Proof. apply gtransit_nodyn. Qed.
 
+  Lemma val_cells_nocells m fv w : val_cells m fv w -∗ ⌜fv_cells fv = [] → ∃ w0, fv = fv_lift w0⌝.
+  Proof. apply gtransit_nocells. Qed.
+
   Lemma ty_fval_val {𝔄} (ty: type 𝔄) x w : ty.(ty_val) x = Some w → ty.(ty_fval) x = Some (fv_lift w).
   Proof. rewrite -ty_val_eq -ty_fval_eq. apply syn_fval_val. Qed.
 
@@ -149,11 +152,11 @@ Section value_plain.
     {{{ ▷ l ↦b bs0 ∗ val_cells (ty_mty ty) fv w }}} Store Na1Ord (ty_mty ty) #l e @ E
     {{{ fb, RET #☠; bytes_frz ty l y fb ∗ ⌜fv_cells fv = [] → fb = syn_cfbytes y⌝ }}}.
   Proof.
-    iIntros (? Hal <- Hfv Hlen Φ) "[Hbs Hc] HΦ". iDestruct (val_cells_nodyn with "Hc") as %Hnd.
+    iIntros (? Hal <- Hfv Hlen Φ) "[Hbs Hc] HΦ". iDestruct (val_cells_nocells with "Hc") as %Hlc.
     iApply (wp_gtransit_store_c with "[$Hbs $Hc]"); [done|apply ty_mty_wf|done|done|].
     iIntros "!> [C %Hl]". iApply "HΦ". rewrite (bytes_frz_gcont_c _ _ _ fv) //. iFrame "C".
     iPureIntro. intros Hnc. rewrite -ty_fval_eq in Hfv.
-    destruct (syn_fval_nocells_lift y fv Hfv Hnc Hnd) as [v0 ->].
+    destruct (Hlc Hnc) as [v0 ->].
     rewrite (Hl v0 eq_refl) /syn_cfbytes Hfv -ty_mty_eq fv_fbytes_lift fb_mix_plain //.
   Qed.
 
@@ -223,10 +226,16 @@ Section value_parts.
         { apply lookup_ge_None in Hv. rewrite length_map in Hlf. apply lookup_lt_Some in Hf. lia. }
         have Hfv : map fv_lift vs !! k = Some (fv_lift v) by rewrite list_lookup_map Hv.
         destruct (Hpure k _ (Hzip k f _ w Hf Hfv Hw)) as [_ Heq]. rewrite Hw. f_equal. by apply Heq.
-    - iPureIntro. apply forallb_True, Forall_lookup. intros k fv Hfv.
-      destruct (lookup_lt_is_Some_2 fs k) as [f Hf]; [rewrite -Hlf; by eapply lookup_lt_Some|].
-      destruct (lookup_lt_is_Some_2 ws k) as [w Hw]; [rewrite Hlw -Hlf; by eapply lookup_lt_Some|].
-      exact (Hnd k _ (Hzip k f fv w Hf Hfv Hw)).
+    - iPureIntro.
+      have Hk : ∀ k fv, fvs !! k = Some fv →
+        fv_nodyn fv ∧ (fv_cells fv = [] → ∃ w0, fv = fv_lift w0).
+      { intros k fv Hfv.
+        destruct (lookup_lt_is_Some_2 fs k) as [f Hf]; [rewrite -Hlf; by eapply lookup_lt_Some|].
+        destruct (lookup_lt_is_Some_2 ws k) as [w Hw]; [rewrite Hlw -Hlf; by eapply lookup_lt_Some|].
+        exact (Hnd k _ (Hzip k f fv w Hf Hfv Hw)). }
+      split.
+      + apply forallb_True, Forall_lookup. intros k fv Hfv. exact (proj1 (Hk k fv Hfv)).
+      + apply fv_lift_tuple_of, Forall_lookup. intros k fv Hfv. exact (proj2 (Hk k fv Hfv)).
     - iIntros (l' bs' Hd) "Hbs". move: Hd. rewrite decode_value_tuple. case_decide as Hlen; [|done].
       intros (ws' & Hws' & [= <-])%fmap_Some_1. apply mapM_Some in Hws'.
       rewrite heap_mapsto_bytes_pos (big_sepL_fields _ bs' fs) //; last first.
@@ -339,8 +348,10 @@ Section value_parts.
     payload_plain dc o vm fv →
     val_cells vm fv w -∗ val_cells (MEnum vars dc sz al) (FVVariant t fv) (VVariant t w).
   Proof.
-    rewrite /val_cells /gtransit. iIntros (Hwf Ht0 Hvm Hpp) "[[%Hw %Hl] [%Hnd Cl]]".
-    iSplit; [|iSplit; [done|]].
+    rewrite /val_cells /gtransit. iIntros (Hwf Ht0 Hvm Hpp) "[[%Hw %Hl] [[%Hnd %Hlc] Cl]]".
+    iSplit; [|iSplit].
+    2:{ iPureIntro. split; [done|]. intros Hc. destruct (Hlc Hc) as [w0 ->].
+        by exists (VVariant t w0). }
     - iPureIntro. split; [by econstructor|].
       intros w0 Hw0. destruct (fv_lift_variant_inv _ _ _ (eq_sym Hw0)) as (dv & -> & ->).
       by rewrite (Hl dv).
@@ -428,7 +439,9 @@ Section value_parts.
     rewrite /ucell_of decide_False //.
     rewrite /val_cells /gtransit. iDestruct "Hc" as "[[%Hw %Hl] [%Hnd Cl]]". iSplit.
     { iPureIntro. split; [done|]. intros w0 Hw0. by destruct w0. }
-    iSplit. { iPureIntro. simpl. by destruct (fv_nodyn fv). }
+    iSplit.
+    { iPureIntro. destruct Hnd as [Hnd _]. split; [simpl; by destruct (fv_nodyn fv)|].
+      intros Hc. exfalso. apply Hcs. simpl in Hc. by rewrite app_nil_r in Hc. }
     iIntros (l' bs' Hd) "Hbs". move: Hd. rewrite /=. case_decide as Hlb; [|done]. intros [= Hch].
     set p := list_slice o (mty_size fm) bs'.
     have Hlp : length p = mty_size fm by rewrite /p /list_slice length_take length_drop; lia.
@@ -513,17 +526,19 @@ Section value_parts.
   Proof.
     iIntros "Hs". iMod (fields_val_own_parts L _ _ _ _ (struct_offs L 𝔄l) with "Hs")
       as (fvs d) "([%Hfvs [%Hlf %Hlw]] & Hcs & ⧖ & Gho)"; [apply length_struct_offs|].
+    iAssert (val_cells (syn_mty (structₛ L 𝔄l)) (FVTuple fvs) (VTuple ws)) with "[Hcs]" as "Hc".
+    { rewrite syn_mty_struct. have Hlo := length_struct_offs L 𝔄l.
+      iApply (val_cells_tuple with "Hcs").
+      - have := syn_mty_wf (structₛ L 𝔄l). by rewrite syn_mty_struct.
+      - rewrite length_zip_with length_fmap. lia.
+      - rewrite length_zip_with length_fmap. lia. }
+    iDestruct (val_cells_nodyn with "Hc") as %Hnd.
     iModIntro. iExists _, d, (FVTuple fvs). iSplit.
     { iPureIntro. split; [done|]. rewrite -ty_fval_eq.
       change (syn_fval (𝔄:=structₛ L 𝔄l) xs) with
-        (FVTuple <$> mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) xs))).
-      by rewrite Hfvs. }
-    iFrame "⧖ Gho". rewrite -ty_mty_eq syn_mty_struct.
-    have Hlo := length_struct_offs L 𝔄l.
-    iApply (val_cells_tuple with "Hcs").
-    - have := syn_mty_wf (structₛ L 𝔄l). by rewrite syn_mty_struct.
-    - rewrite length_zip_with length_fmap. lia.
-    - rewrite length_zip_with length_fmap. lia.
+        ((λ fvs, FVTuple (fv_top <$> fvs)) <$> mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) xs))).
+      rewrite Hfvs /= fv_top_nodyn_list //. }
+    iFrame "⧖ Gho". by rewrite -ty_mty_eq.
   Qed.
 End value_parts.
 

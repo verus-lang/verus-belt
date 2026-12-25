@@ -119,7 +119,8 @@ Section unsize.
       destruct (syn_meta 𝔄'); simpl in *; done.
     - intros x. rewrite syn_vmty_tstruct.
       rewrite /plast_map plast_psnoc unsize_vmty. by rewrite syn_mty_tstruct_sized.
-    - intros x. rewrite !syn_fval_tstruct_eq /plast_map psepl_psnoc plast_psnoc unsize_fval //.
+    - intros x. rewrite !syn_fval_tstruct_eq /plast_map psepl_psnoc plast_psnoc unsize_fval
+        (unsize_pmeta (Unsize:=Hu)) syn_pmeta_sized; [done|apply (unsize_sized Hu)].
     - rewrite !syn_align_tstruct unsize_align //.
     - intros. rewrite /= !fields_ty_gho_own_app /plast_map psepl_psnoc /psnoc papp_sepr !psepr_last /=.
       by rewrite unsize_gho_own.

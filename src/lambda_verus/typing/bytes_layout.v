@@ -943,6 +943,99 @@ Proof. by rewrite /struct_offs struct_lay_array_syn. Qed.
 Lemma array_off_eq n 𝔄 i : (i < n)%nat → array_off n 𝔄 i = (i * syn_bsize 𝔄)%nat.
 Proof. intros. by rewrite /array_off /struct_off struct_offs_array lookup_array_offs. Qed.
 
+(** The fancy bytes of a field of a struct: those of its untagged fancy value ([fv_top]: the
+    fancy value of a struct has the untagged values of its fields, [syn_fval]). For a field
+    of a sized type, or in a well-formed registry, these are its fancy bytes
+    ([syn_tfbytes_iff]). *)
+Definition syn_tfbytes {𝔄} R (x: ~~𝔄) (fbs: list (positive + abyte)) : Prop :=
+  length fbs = syn_bsize 𝔄 ∧ ∃ fv, syn_fval x = Some fv ∧ frepr R (syn_mty 𝔄) fbs (fv_top fv).
+
+Lemma syn_fval_top_sized {𝔄} (x: ~~𝔄) fv : syn_sized 𝔄 → syn_fval x = Some fv → fv_top fv = fv.
+Proof. intros Hs. apply syn_fval_top. by rewrite syn_kind_sized. Qed.
+
+(** The untagged fancy values of fields of sized types are their fancy values. *)
+Lemma fields_fval_top {𝔄l} (xs: plist (λ 𝔄, ~~𝔄) 𝔄l) (fvs: list FValue) :
+  Forall (λ 𝔄, syn_sized 𝔄) 𝔄l → mapM id (plist_to_list (pmap (λ _ x, syn_fval x) xs)) = Some fvs →
+  fv_top <$> fvs = fvs.
+Proof.
+  revert xs fvs. induction 𝔄l as [|𝔄 𝔄l IH]; intros xs fvs Hs Hm; apply mapM_Some in Hm.
+  - by inversion Hm.
+  - destruct xs as [x xs]. simpl in Hm. apply Forall2_cons_inv_l in Hm as (fv & fvs' & Hx & Hm & ->).
+    apply Forall_cons in Hs as [Hs0 Hs]. rewrite fmap_cons (syn_fval_top_sized x fv) //. f_equal.
+    apply (IH xs); [done|]. by apply mapM_Some.
+Qed.
+
+(** The fancy value of a field of a struct is untagged, or the field has an unsized type. *)
+Lemma fields_fval_top_or {𝔄l} (xs: plist (λ 𝔄, ~~𝔄) 𝔄l) (fvs: list FValue) :
+  mapM id (plist_to_list (pmap (λ _ x, syn_fval x) xs)) = Some fvs →
+  Forall2 (λ 𝔄 fv, fv_top fv = fv ∨ ¬ syn_sized 𝔄) 𝔄l fvs.
+Proof.
+  revert xs fvs. induction 𝔄l as [|𝔄 𝔄l IH]; intros xs fvs Hm; apply mapM_Some in Hm.
+  - inversion Hm. constructor.
+  - destruct xs as [x xs]. simpl in Hm. apply Forall2_cons_inv_l in Hm as (fv & fvs' & Hx & Hm & ->).
+    constructor; [|apply (IH xs); by apply mapM_Some].
+    destruct (syn_fval_top_or x fv Hx) as [|Hk]; [by left|right].
+    rewrite syn_kind_pmeta in Hk. intros Hs. by rewrite syn_kind_sized in Hk.
+Qed.
+
+(** A represented fancy value of a struct has untagged fields (in a well-formed registry: a
+    field of an unsized type has a MiniRust type without values). *)
+Lemma frepr_struct_top R L 𝔄l (xs: ~~(structₛ L 𝔄l)) fvs fbs :
+  reg_wf R → mapM id (plist_to_list (pmap (λ _ x, syn_fval x) xs)) = Some fvs →
+  frepr R (syn_mty (structₛ L 𝔄l)) fbs (FVTuple (fv_top <$> fvs)) → fv_top <$> fvs = fvs.
+Proof.
+  intros HR Hm Hr. rewrite syn_mty_struct in Hr.
+  apply frepr_tuple_iff in Hr as (_ & Hlf & Hfs & _).
+  have Hor := fields_fval_top_or xs fvs Hm.
+  apply list_eq. intros k. rewrite list_lookup_fmap.
+  destruct (fvs !! k) as [fv|] eqn:Hk; [|done]. simpl. f_equal.
+  destruct (Forall2_lookup_r _ _ _ _ _ Hor Hk) as (𝔄 & H𝔄 & [?|Hs]); [done|].
+  exfalso. destruct (syn_mty_unsized 𝔄 Hs) as [a Ha].
+  have Hf : struct_fields L 𝔄l !! k = Some (struct_off L 𝔄l k, syn_mty 𝔄).
+  { rewrite /struct_fields lookup_zip_with list_lookup_fmap H𝔄 /=.
+    destruct (struct_offs L 𝔄l !! k) eqn:Ho; simpl.
+    - rewrite /struct_off Ho. done.
+    - exfalso. apply lookup_ge_None in Ho. apply lookup_lt_Some in H𝔄.
+      rewrite length_struct_offs in Ho. lia. }
+  have := Hfs k _ (fv_top fv) Hf. rewrite list_lookup_fmap Hk /= Ha. intros Hr.
+  by eapply frepr_never_false, Hr.
+Qed.
+
+(** Fancy values without trait-object tags are untagged. *)
+Lemma fv_top_nodyn_list fvs : forallb fv_nodyn fvs → fv_top <$> fvs = fvs.
+Proof.
+  induction fvs as [|fv fvs IH]; [done|]. simpl. intros [Hfv Hfvs]%andb_True.
+  f_equal; [by destruct fv|by apply IH].
+Qed.
+
+Lemma syn_tfbytes_of {𝔄} R (x: ~~𝔄) fbs : syn_fbytes R x fbs → syn_tfbytes R x fbs.
+Proof.
+  intros (Hl & fv & Hfv & Hr). split; [done|]. exists fv. split; [done|].
+  have Hnd := frepr_nodyn _ _ _ _ Hr. by destruct fv.
+Qed.
+
+(** The untagged fancy value of a value is represented iff its fancy value is, in a
+    well-formed registry or at a sized type: a value tagged as a trait object has an unsized
+    type, whose MiniRust type has no values. *)
+Lemma frepr_syn_top {𝔄} R (x: ~~𝔄) fv fbs :
+  reg_wf R ∨ syn_sized 𝔄 → syn_fval x = Some fv →
+  frepr R (syn_mty 𝔄) fbs (fv_top fv) ↔ frepr R (syn_mty 𝔄) fbs fv.
+Proof.
+  intros HRs Hx. destruct (syn_fval_top_or x fv Hx) as [->|Hk]; [done|].
+  rewrite syn_kind_pmeta in Hk.
+  have Hs : ¬ syn_sized 𝔄 by intros Hs; rewrite syn_kind_sized in Hk.
+  destruct HRs as [HR|]; [|done]. destruct (syn_mty_unsized 𝔄 Hs) as [a ->].
+  split; intros Hr; exfalso; by eapply frepr_never_false.
+Qed.
+
+Lemma syn_tfbytes_iff {𝔄} R (x: ~~𝔄) fbs :
+  reg_wf R ∨ syn_sized 𝔄 → syn_tfbytes R x fbs ↔ syn_fbytes R x fbs.
+Proof.
+  intros HRs. split; [|apply syn_tfbytes_of].
+  intros (Hl & fv & Hfv & Hr). split; [done|]. exists fv. split; [done|].
+  by apply (frepr_syn_top R x fv fbs HRs Hfv).
+Qed.
+
 (** The fancy bytes of the fields of a struct at the offsets [offs]. *)
 Fixpoint fields_fbytes (R: gmap positive (mty * list positive)) (𝔄l: syn_typel) :
     list nat → plist (~~) 𝔄l → list (positive + abyte) → Prop :=
@@ -951,7 +1044,7 @@ Fixpoint fields_fbytes (R: gmap positive (mty * list positive)) (𝔄l: syn_type
   | 𝔄 :: 𝔄l' => λ offs xs fbs,
       match offs with
       | [] => False
-      | o :: offs' => syn_fbytes R (phd xs) (list_slice o (syn_bsize 𝔄) fbs) ∧
+      | o :: offs' => syn_tfbytes R (phd xs) (list_slice o (syn_bsize 𝔄) fbs) ∧
           fields_fbytes R 𝔄l' offs' (ptl xs) fbs
       end
   end.
@@ -961,7 +1054,7 @@ Lemma fields_frepr_iff R 𝔄l offs (xs : plist (~~) 𝔄l) fbs :
   Forall (λ f, f.1 + mty_size f.2 ≤ length fbs)%nat (zip offs (syn_mty <$> 𝔄l)) →
   (∃ fvs, mapM id (plist_to_list (pmap (λ _ x, syn_fval x) xs)) = Some fvs ∧
      ∀ k f fv, zip offs (syn_mty <$> 𝔄l) !! k = Some f → fvs !! k = Some fv →
-       frepr R f.2 (list_slice f.1 (mty_size f.2) fbs) fv) ↔
+       frepr R f.2 (list_slice f.1 (mty_size f.2) fbs) (fv_top fv)) ↔
   fields_fbytes R 𝔄l offs xs fbs.
 Proof.
   revert offs. induction 𝔄l as [|𝔄 𝔄l IH]; intros [|o offs] Hlen Hb; simpl in *; try lia.
@@ -990,21 +1083,24 @@ Lemma syn_fbytes_struct R L 𝔄l (xs : ~~(structₛ L 𝔄l)) fbs :
 Proof.
   rewrite /syn_fbytes syn_bsize_struct syn_mty_struct.
   change (syn_fval (𝔄:=structₛ L 𝔄l) xs) with
-    (FVTuple <$> mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) xs))).
+    ((λ fvs, FVTuple (fv_top <$> fvs)) <$> mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) xs))).
   have Hlo := length_struct_offs L 𝔄l. have Hb := struct_fields_bounds L 𝔄l.
   have Hlf : length (struct_fields L 𝔄l) = length 𝔄l.
   { rewrite /struct_fields length_zip_with length_fmap. lia. }
   split.
   - intros (Hlen & fv & Hfv & Hrep). apply fmap_Some in Hfv as (fvs & Hfvs & ->).
     apply frepr_tuple_iff in Hrep as (_ & _ & Hfs & Hpad).
-    split_and!; [done|done|]. apply fields_frepr_iff; [done| |by exists fvs].
-    eapply Forall_impl; [exact Hb|]. simpl. lia.
+    split_and!; [done|done|]. apply fields_frepr_iff; [done| |].
+    { eapply Forall_impl; [exact Hb|]. simpl. lia. }
+    exists fvs. split; [done|]. intros k f fv Hk Hfv. apply (Hfs k f (fv_top fv)); [done|].
+    by rewrite list_lookup_fmap Hfv.
   - intros (Hlen & Hpad & Hfs). apply fields_frepr_iff in Hfs as (fvs & Hfvs & Hfs); [|done|];
       last by (eapply Forall_impl; [exact Hb|]; simpl; lia).
-    split; [done|]. exists (FVTuple fvs). rewrite Hfvs. split; [done|].
-    apply frepr_tuple_iff. split_and!; [done| |done|done].
-    apply mapM_Some in Hfvs. apply Forall2_length in Hfvs.
-    by rewrite -Hfvs length_plist_to_list.
+    split; [done|]. exists (FVTuple (fv_top <$> fvs)). rewrite Hfvs. split; [done|].
+    apply frepr_tuple_iff. split_and!; [done| | |done].
+    + rewrite length_fmap. apply mapM_Some in Hfvs. apply Forall2_length in Hfvs.
+      by rewrite -Hfvs length_plist_to_list.
+    + intros k f fv' Hk Hl. apply list_lookup_fmap_Some in Hl as (fv & Hfv & ->). by apply (Hfs k f fv).
 Qed.
 
 Lemma in_field_ranges fs fs' i :
@@ -1044,13 +1140,17 @@ Proof.
 Qed.
 
 Lemma fields_fbytes_map R L {𝔄l 𝔅l} (fl: plist2 (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) 𝔄l 𝔅l) offs xs fbs :
+  Forall (λ 𝔄, syn_sized 𝔄) 𝔄l → Forall (λ 𝔅, syn_sized 𝔅) 𝔅l →
   (∀ i, syn_bincl (fl -2!! i)) →
   fields_fbytes R 𝔄l offs xs fbs ↔ fields_fbytes R 𝔅l offs (struct_mapₛ L fl ~~$ₛ xs) fbs.
 Proof.
-  revert 𝔅l fl offs. induction 𝔄l as [|𝔄 𝔄l IH]; intros [|𝔅 𝔅l] fl offs Hb; [done|done|done|].
+  revert 𝔅l fl offs. induction 𝔄l as [|𝔄 𝔄l IH]; intros [|𝔅 𝔅l] fl offs HsA HsB Hb;
+    [done|done|done|].
+  apply Forall_cons in HsA as [HsA0 HsA]. apply Forall_cons in HsB as [HsB0 HsB].
   destruct fl as [f fl], xs as [x xs], offs as [|o offs]; [done|]. simpl.
-  have Hb0 : syn_bincl f := Hb 0%fin. destruct Hb0 as [Hs [Hf _]]. rewrite -Hs (Hf x).
-  f_equiv. apply IH. intros i. apply (Hb (FS i)).
+  have Hb0 : syn_bincl f := Hb 0%fin. destruct Hb0 as [Hs [Hf _]].
+  rewrite -Hs !syn_tfbytes_iff; [|by right..]. rewrite (Hf x).
+  f_equiv. apply IH; [done|done|]. intros i. apply (Hb (FS i)).
 Qed.
 
 Lemma mcells_tuple_cons o m offs ms sz al fv fvs :
@@ -1059,6 +1159,7 @@ Lemma mcells_tuple_cons o m offs ms sz al fv fvs :
 Proof. by rewrite !mcells_tuple imap_cons. Qed.
 
 Lemma fields_mcells_map R L {𝔄l 𝔅l} (fl: plist2 (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) 𝔄l 𝔅l) offs xs fbs fvs fvs' sz al :
+  Forall (λ 𝔄, syn_sized 𝔄) 𝔄l →
   (∀ i, syn_bincl (fl -2!! i)) → fields_fbytes R 𝔄l offs xs fbs →
   mapM id (plist_to_list (pmap (λ _ x, syn_fval x) xs)) = Some fvs →
   mapM id (plist_to_list (pmap (λ _ x, syn_fval x) (struct_mapₛ L fl ~~$ₛ xs))) = Some fvs' →
@@ -1066,24 +1167,26 @@ Lemma fields_mcells_map R L {𝔄l 𝔅l} (fl: plist2 (λ 𝔄 𝔅, 𝔄 →ₛ
   mcells (MTuple (zip offs (syn_mty <$> 𝔅l)) sz al) (FVTuple fvs').
 Proof.
   revert 𝔅l fl offs fvs fvs'. induction 𝔄l as [|𝔄 𝔄l IH];
-    intros [|𝔅 𝔅l] fl offs fvs fvs' Hb Hfb Hfvs Hfvs'; [|done|done|].
+    intros [|𝔅 𝔅l] fl offs fvs fvs' HsA Hb Hfb Hfvs Hfvs'; [|done|done|].
   { simpl in Hfvs, Hfvs'. injection Hfvs as <-. injection Hfvs' as <-.
     by rewrite !mcells_tuple. }
   destruct fl as [f fl], xs as [x xs], offs as [|o offs]; [done|]. simpl in Hfb, Hfvs, Hfvs'.
-  destruct Hfb as [Hfb0 Hfb].
+  destruct Hfb as [Hfb0 Hfb]. apply Forall_cons in HsA as [HsA0 HsA].
+  apply syn_tfbytes_iff in Hfb0; [|by right].
   destruct (syn_fval x) as [fv|] eqn:Hfv; [|done]. simpl in Hfvs.
   destruct (mapM id _) as [fvt|] eqn:Hfvt; [|done]. injection Hfvs as <-.
   destruct (syn_fval (f ~~$ₛ x)) as [fv'|] eqn:Hfv'; [|done]. simpl in Hfvs'.
   destruct (mapM id (plist_to_list (pmap _ (struct_mapₛ L fl ~~$ₛ xs)))) as [fvt'|] eqn:Hfvt';
     [|done]. injection Hfvs' as <-.
   rewrite !fmap_cons !mcells_tuple_cons. have Hb0 : syn_bincl f := Hb 0%fin. destruct Hb0 as (_ & _ & Hc & _).
-  rewrite (Hc x R _ fv fv' Hfb0) //. f_equal. eapply IH; [|done..]. intros i. apply (Hb (FS i)).
+  rewrite (Hc x R _ fv fv' Hfb0) //. f_equal. eapply IH; [done| |done..]. intros i. apply (Hb (FS i)).
 Qed.
 
 Lemma syn_bincl_struct_map L {𝔄l 𝔅l} (fl: plist2 (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) 𝔄l 𝔅l) :
+  Forall (λ 𝔄, syn_sized 𝔄) 𝔄l → Forall (λ 𝔅, syn_sized 𝔅) 𝔅l →
   (∀ i, syn_bincl (fl -2!! i)) → syn_bincl (struct_mapₛ L fl).
 Proof.
-  intros Hb. have Hlay := struct_lay_layout L _ _ (layout_plist2_bincl fl Hb).
+  intros HsA HsB Hb. have Hlay := struct_lay_layout L _ _ (layout_plist2_bincl fl Hb).
   have Hoffs : struct_offs L 𝔄l = struct_offs L 𝔅l by rewrite /struct_offs Hlay.
   have Hsz : struct_size L 𝔄l = struct_size L 𝔅l by rewrite /struct_size Hlay.
   have Hrng : field_ranges (struct_fields L 𝔄l) = field_ranges (struct_fields L 𝔅l).
@@ -1095,11 +1198,13 @@ Proof.
     setoid_rewrite (in_field_ranges _ _ _ Hrng). done.
   - intros xs R fbs fv fv' Hfb Hx Hx'. apply syn_fbytes_struct in Hfb as (_ & _ & Hfb).
     change (syn_fval (𝔄:=structₛ L 𝔄l) xs) with
-      (FVTuple <$> mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) xs))) in Hx.
+      ((λ fvs, FVTuple (fv_top <$> fvs)) <$> mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) xs))) in Hx.
     change (syn_fval (𝔄:=structₛ L 𝔅l) (struct_mapₛ L fl ~~$ₛ xs)) with
-      (FVTuple <$> mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) (struct_mapₛ L fl ~~$ₛ xs))))
+      ((λ fvs, FVTuple (fv_top <$> fvs)) <$>
+        mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) (struct_mapₛ L fl ~~$ₛ xs))))
       in Hx'.
     apply fmap_Some in Hx as (fvs & Hfvs & ->). apply fmap_Some in Hx' as (fvs' & Hfvs' & ->).
+    rewrite (fields_fval_top xs fvs) // (fields_fval_top (struct_mapₛ L fl ~~$ₛ xs) fvs') //.
     rewrite !syn_mty_struct /struct_fields -Hoffs -Hsz -Hlay.
     by eapply fields_mcells_map.
   - change (pb_read_eq (PBTuple (zip (struct_offs L 𝔄l) (syn_pbytes <$> 𝔄l)) (struct_size L 𝔄l))
@@ -1139,12 +1244,22 @@ Proof.
         simpl in *; try done; try by constructor.
       destruct Hfs as [H0 Hfs]. constructor; [|by apply (IH offs (ptl x))].
       change (pb_sem (syn_pbytes 𝔄) (list_slice o (pb_size (syn_pbytes 𝔄)) (fb_erase <$> fbs))).
-      rewrite syn_pbytes_size /list_slice -fmap_drop -fmap_take. by apply (FIX _ (phd x)). }
+      rewrite syn_pbytes_size /list_slice -fmap_drop -fmap_take.
+      destruct (decide (syn_sized 𝔄)) as [Hs|Hs].
+      { apply (FIX _ (phd x)). by apply syn_tfbytes_iff; [right|]. }
+      (* an unsized field: any bytes of its size *)
+      clear FIX. destruct H0 as [Hl0 _].
+      have [n Hn] : ∃ n, syn_pbytes 𝔄 = PBAny n.
+      { move: Hs. rewrite /syn_pbytes /syn_sized. destruct (syn_meta 𝔄); [done|..]; eauto. }
+      have Hsz := syn_pbytes_size 𝔄. rewrite Hn /= in Hsz. rewrite Hn /= length_fmap Hsz.
+      exact Hl0. }
     clear FIX. destruct b; [|by apply Hst].
     destruct (decide (syn_sized (tstructₛ s l))) as [Hs|Hs];
       [|exfalso; by eapply (syn_fbytes_unsized R x fbs Hs); [right|]].
     destruct (syn_meta_tstruct_sized _ _ Hs) as [L' HL].
-    rewrite /syn_pbytes HL. apply Hst. by apply (syn_fbytes_meta_eq R (𝔄:=tstructₛ s l) (𝔅:=structₛ L' l) x x fbs HL).
+    rewrite /syn_pbytes HL. apply Hst.
+    apply (syn_fbytes_meta_eq R (𝔄:=tstructₛ s l) (𝔅:=structₛ L' l) x x fbs HL); [|done].
+    cbn [syn_fval]. by rewrite (syn_pmeta_sized x Hs).
   - assert (∀ (i: fin (length l)) (y: ~~(l !!ₗ i)) fbs,
       syn_fbytes R y fbs → pb_sem (syn_pbytes (l !!ₗ i)) (fb_erase <$> fbs)) as Hall.
     { clear x fbs Hfb Hlen. induction l as [|𝔄0 l IH]; intros i; [inv_fin i|].

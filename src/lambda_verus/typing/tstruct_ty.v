@@ -125,25 +125,27 @@ Proof.
   destruct o' as [v'|]; simpl; [|done]. by destruct (mapM id os), o.
 Qed.
 
-(** The fancy value of a struct with a tail: those of the head fields and of the tail. *)
+(** The fancy value of a struct with a tail: the untagged values of the head fields and of
+    the tail, tagged with the metadata of the tail. *)
 Lemma syn_fval_tstruct_eq {L 𝔄l 𝔗} (x: ~~(tstructₛ L (𝔄l ++ [𝔗]))) :
   syn_fval x =
     match mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) (psepl x))), syn_fval (plast x) with
-    | Some fvs, Some fv => Some (FVTuple (fvs ++ [fv]))
+    | Some fvs, Some fv => Some (fv_tag (syn_pmeta (plast x)) (FVTuple ((fv_top <$> fvs) ++ [fv_top fv])))
     | _, _ => None
     end.
 Proof.
-  change (syn_fval x) with (FVTuple <$> mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) x))).
-  rewrite plist_to_list_pmap_app.
+  cbn [syn_fval]. rewrite (syn_pmeta_tstruct x) plist_to_list_pmap_app.
   have -> : psepr (Yl:=[𝔗]) x = (plast x -:: -[]) by rewrite /plast; destruct (psepr x) as [? []].
-  cbn [pmap plist_to_list]. rewrite mapM_id_snoc. by destruct (mapM _ _), (syn_fval (plast x)).
+  cbn [pmap plist_to_list]. rewrite mapM_id_snoc.
+  destruct (mapM _ _), (syn_fval (plast x)); simpl; [by rewrite fmap_app|done..].
 Qed.
 
-Lemma syn_fval_tstruct_of_inst {L 𝔄l 𝔅 n} (xs: ~~(tstructₛ L (𝔄l ++ [arrayₛ n 𝔅]))) :
+Lemma syn_fval_tstruct_of_inst {L 𝔄l 𝔅 n} `{!Sized 𝔅} (xs: ~~(tstructₛ L (𝔄l ++ [arrayₛ n 𝔅]))) :
   syn_fval (𝔄:=tstructₛ L (𝔄l ++ [sliceₛ 𝔅])) (tstruct_of_inst xs) = syn_fval xs.
 Proof.
   rewrite !syn_fval_tstruct_eq psepl_tstruct_of_inst plast_tstruct_of_inst.
-  by rewrite (syn_fval_array_to_list (plast xs)).
+  rewrite (syn_fval_array_to_list (plast xs)).
+  destruct (mapM _ _); [|done]. by destruct (syn_fval (𝔄:=arrayₛ n 𝔅) (plast xs)).
 Qed.
 
 Lemma syn_pmeta_tstruct_slice {L 𝔄l 𝔅} (x: ~~(tstructₛ L (𝔄l ++ [sliceₛ 𝔅]))) :

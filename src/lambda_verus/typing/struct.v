@@ -191,12 +191,17 @@ Section struct.
     destruct x as [x0 x]. by rewrite /= IH assoc.
   Qed.
 
-  (** The MiniRust values [vs] that agree with the fancy values of the fields of [x] pass the
-      checks at the MiniRust types of the fields ([ty_check] of each field). *)
+  (** Every value passes the check at a type without values. *)
+  Lemma check_value_never σ a v : check_value σ (never_mty a) v.
+  Proof. rewrite /never_mty. by destruct v. Qed.
+
+  (** The MiniRust values [vs] that agree with the untagged fancy values of the fields of [x]
+      pass the checks at the MiniRust types of the fields ([ty_check] of each sized field;
+      an unsized field has a MiniRust type without values). *)
   Lemma fields_ty_check {𝔄l} (tyl: typel 𝔄l) E x d g tid G σ fvs vs :
     ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E →
     mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) x)) = Some fvs →
-    Forall3 fv_agree (syn_mty <$> 𝔄l) fvs vs →
+    Forall3 fv_agree (syn_mty <$> 𝔄l) (fv_top <$> fvs) vs →
     llft_ctx -∗
     (⌜sum_list ((λ 𝔄, mty_nsafe (syn_mty 𝔄)) <$> 𝔄l) ≠ 0⌝ →
       G &&{↑NllftG}&&> @[ty_lft (fields_ty tyl)]) -∗ G -∗
@@ -211,11 +216,20 @@ Section struct.
     destruct x as [x0 x]. simpl in Hfvs.
     destruct (syn_fval x0) as [fv0|] eqn:H0; [|done]. simpl in Hfvs.
     destruct (mapM id _) as [fvs'|] eqn:Hr; [|done]. simplify_eq/=.
-    inversion Hag as [|? ? v0 ? ? vs' Hag0 Hag']; subst. injection Hfvs as <- <-.
+    injection Hfvs as <-. rewrite fmap_cons in Hag.
+    inversion Hag as [|? ? v0 ? ? vs' Hag0 Hag']; subst.
     iDestruct "Own" as "[O0 O]". rewrite lft_intersect_list_app.
-    iMod (ty_check with "LFT [] G σ O0") as "(Hc0 & G & σ & O0)"; [done|done|done|..].
-    { iIntros (Hn). iApply (guards_transitive with "[]"); [iApply "Gκ"; iPureIntro; simpl; lia|].
-      iApply llftl_intersect_incl_l. }
+    iAssert (|={E}=> (▷^(S g) ◇ ⌜check_value σ (syn_mty 𝔄) v0⌝) ∗ G ∗ heap_ctx σ ∗
+      ty.(ty_gho_own) x0 d g tid)%I with "[G σ O0]" as ">(Hc0 & G & σ & O0)".
+    { destruct (syn_fval_top_or x0 fv0 H0) as [Htop|Hk].
+      - rewrite Htop in Hag0.
+        iApply (ty_check with "LFT [] G σ O0"); [done|done|done|].
+        iIntros (Hn). iApply (guards_transitive with "[]"); [iApply "Gκ"; iPureIntro; simpl; lia|].
+        iApply llftl_intersect_incl_l.
+      - (* a field of a trait-object kind is unsized: its MiniRust type has no values *)
+        rewrite syn_kind_pmeta in Hk. destruct (syn_mty_unsized 𝔄) as [a Ha].
+        { intros Hs. by rewrite syn_kind_sized in Hk. }
+        iFrame. iModIntro. iApply laterN_except_0_pure_intro. rewrite Ha. apply check_value_never. }
     iMod ("IH" with "[//] [//] LFT [] G σ O") as "(Hc & $ & $ & O)".
     { iIntros (Hn). iApply (guards_transitive with "[]"); [iApply "Gκ"; iPureIntro; simpl in *; lia|].
       iApply llftl_intersect_incl_r. }
@@ -235,6 +249,15 @@ Section struct.
     - destruct tm; simpl; try destruct (lm_hasdyn _); try (right; by eexists).
       left. eexists. by rewrite -list_fmap_compose.
     - apply last_None, fmap_nil_inv in Hl as ->. left. by exists L.
+  Qed.
+
+  (** A struct whose MiniRust type is a struct type is sized. *)
+  Lemma gstruct_mty_sized L u 𝔄l L' ms :
+    syn_mty (gstructₛ L u 𝔄l) = struct_mty L' ms → syn_sized (gstructₛ L u 𝔄l).
+  Proof.
+    intros Hm. destruct (decide (syn_sized (gstructₛ L u 𝔄l))) as [|Hs]; [done|].
+    destruct (syn_mty_unsized _ Hs) as [a Ha]. rewrite Ha /never_mty /struct_mty /sl_mty in Hm.
+    discriminate.
   Qed.
 
   Lemma check_value_struct_mty σ L ms vs :
@@ -310,15 +333,17 @@ Section struct.
   Next Obligation. intros. iIntros "P". iApply (ty_gho_pers_vt with "P"). Qed.
   Next Obligation.
     intros 𝔄l L u tyl E x d g tid G σ fv v ? Hfv Hag. iIntros "LFT Gκ G σ Own".
-    simpl in Hfv. destruct (mapM id _) as [fvs|] eqn:Hfvs; [|done]. simpl in Hfv.
+    cbn [syn_fval] in Hfv. destruct (mapM id _) as [fvs|] eqn:Hfvs; [|done]. simpl in Hfv.
     inversion Hfv; subst.
     have Hwf : Forall mty_wf (syn_mty <$> 𝔄l).
     { apply Forall_fmap, Forall_forall. intros. apply syn_mty_wf. }
     destruct (gstruct_mty_cases L u 𝔄l) as [[L' Hm]|[a Hm]]; rewrite Hm; rewrite Hm in Hag;
       last first.
     { iFrame. iApply laterN_except_0_pure_intro. by destruct v. }
-    have Hlf : length fvs = length (syn_mty <$> 𝔄l).
-    { rewrite length_fmap. apply mapM_Some in Hfvs. apply Forall2_length in Hfvs.
+    have Hpm := syn_pmeta_sized x (gstruct_mty_sized _ _ _ _ _ Hm). simpl in Hpm.
+    rewrite Hpm in Hag. cbn [fv_tag] in Hag.
+    have Hlf : length (fv_top <$> fvs) = length (syn_mty <$> 𝔄l).
+    { rewrite !length_fmap. apply mapM_Some in Hfvs. apply Forall2_length in Hfvs.
       by rewrite -Hfvs length_plist_to_list. }
     destruct (fv_agree_struct_mty _ _ _ _ Hwf Hlf Hag) as (vs & -> & Hag3).
     have Hn : mty_nsafe (struct_mty L' (syn_mty <$> 𝔄l)) =
@@ -597,7 +622,8 @@ Section typing.
         iSplitL "A"; [by iApply "InShr"|by iApply "InShr'"].
   Qed.
 
-  Lemma struct_subtype {𝔄l 𝔅l} E L' L (tyl: typel 𝔄l) (tyl': typel 𝔅l) fl :
+  Lemma struct_subtype {𝔄l 𝔅l} `{!TCForall Sized 𝔄l, !TCForall Sized 𝔅l} E L' L
+      (tyl: typel 𝔄l) (tyl': typel 𝔅l) fl :
     subtypel E L' tyl tyl' fl → subtype E L' (struct_ty L tyl) (struct_ty L tyl') (struct_mapₛ L fl).
   Proof.
     move=> Subs. iIntros "L".
@@ -607,12 +633,13 @@ Section typing.
     iAssert ⌜∀ i, syn_bincl (fl -2!! i)⌝%I as %Hb.
     { iSpecialize ("InTyl" with "E"). rewrite bi.pure_forall. iIntros (i).
       by iDestruct ("InTyl" $! i) as "[$ _]". }
-    iSplit; [iPureIntro; by apply syn_bincl_struct_map|].
+    iSplit; [iPureIntro; apply syn_bincl_struct_map; [by apply TCForall_Forall..|done]|].
     iDestruct ("Gho" with "E") as "(Lft & #Own & #Pers & #Shr)". rewrite /gstruct_ty /=.
     iFrame "Lft". setoid_rewrite struct_mapₛ_fn. by iFrame "#".
   Qed.
 
-  Lemma struct_eqtype {𝔄l 𝔅l} E L' L (tyl: typel 𝔄l) (tyl': typel 𝔅l) fl gl :
+  Lemma struct_eqtype {𝔄l 𝔅l} `{!TCForall Sized 𝔄l, !TCForall Sized 𝔅l} E L' L
+      (tyl: typel 𝔄l) (tyl': typel 𝔅l) fl gl :
     eqtypel E L' tyl tyl' fl gl →
     eqtype E L' (struct_ty L tyl) (struct_ty L tyl') (struct_mapₛ L fl) (struct_mapₛ L gl).
   Proof. move=> /eqtypel_subtypel[??]. by split; apply struct_subtype. Qed.

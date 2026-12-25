@@ -2888,12 +2888,14 @@ Section vcleaf.
     - intros 𝔄l Ly lts Hs _ IH y ζm q _ Hk. move: Hk; cbn [lty_vknown]; move=> /andb_True [_ Hk].
       rewrite lty_rfn_struct.
       change (syn_fval (𝔄:=structₛ Ly 𝔄l) (prfn_wit (𝔄:=structₛ Ly 𝔄l) (inr ?rs))) with
-        (FVTuple <$> mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) (pmap (λ _ r', prfn_wit r') rs)))).
+        ((λ fvs, FVTuple (fv_top <$> fvs)) <$>
+          mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) (pmap (λ _ r', prfn_wit r') rs)))).
       rewrite plist_pmap_fval_wit IH //.
     - intros 𝔄 n ? ty lt Hs _ Hsl IH y ζm q _ Hk. cbn [lty_rfn lty_vknown] in Hk |- *.
       have Hsh := slty_vcleaf_sshape _ Hsl.
       have Hlen : length (prfn_list (lty_rfn lt (array_to_list y) ζm (fcode 0 ++ q))) = n.
       { by rewrite length_lty_rfn_sshape // length_array_to_list. }
+      have ? : Sized 𝔄 by rewrite /Sized.
       rewrite -!syn_fval_array_to_list.
       change (prfn_wit (𝔄:=arrayₛ n 𝔄) (inr ?rs)) with (pmap (λ _ r', prfn_wit r') rs).
       rewrite array_to_list_parray parray_to_list_pmap parray_to_list_set //.
