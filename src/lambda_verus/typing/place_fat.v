@@ -149,10 +149,11 @@ Section place_fat.
 
   (** ** Sharing a hole on a tail path below a shared reference
 
-      [&*r], [&( *r)[..]] for [r: &[T]], [&s.data] for [s: &S]: the hole is on a tail path [K2]
-      ([pctx_fat], possibly empty) of the referent of a shared reference, the root one or one
-      stored at the hole of a path [K1] below the root pointer and no other shared reference,
-      and of a type with a length ([pctx_stail]). The new shared reference is the fat pointer to
+      [&*r], [&( *r)[..]] for [r: &[T]], [&s.data] for [s: &S], [&s.y] for [s: &S<dyn Tr>]:
+      the hole is on a tail path [K2] ([pctx_fat], possibly empty) of the referent of a shared
+      reference, the root one or one stored at the hole of a path [K1] below the root pointer
+      and no other shared reference, and unsized ([pctx_stail]); a trait-object hole has the
+      vtable of the metadata of the root ([vptr_ok_fat]). The new shared reference is the fat pointer to
       the hole ([pctx_vptr], as for the borrows below an owned pointer or a unique borrow): the
       root reference itself, or the stored one loaded ([Load]), or the address of the hole and
       the metadata of the root or of the loaded reference ([widen]). The
@@ -246,7 +247,7 @@ Section place_fat.
 
   Local Lemma share_vplace_shr_tail_root_at {𝔅 𝔄'} E L κ (K2: pctx 𝔅 𝔄') (lt: lty 𝔅) α tid x ζm D v
       (r: place_expr) (t b: bool) :
-    pe_nonval r → pctx_sfat K2 = true → syn_kind 𝔅 = MKLen →
+    pe_nonval r → pctx_sfat K2 = true →
     lctx_lft_incl E L α (pctx_slft K2 κ) →
     (⌜v = MLitV (ptr_value x.1 (syn_pmeta x.2))⌝ -∗ ⌜lm_tvalid (syn_meta 𝔄')⌝ -∗ vptr_ok x.1 x.2 -∗
       pe_wp (pctx_mflag K2 b) (⊤ ∖ ↑advN) r (λ l0 pm0, ⌜l0 = x.1 ∧ pm0 = syn_pmeta x.2⌝)) -∗
@@ -267,7 +268,7 @@ Section place_fat.
         D tid v }}.
   Proof.
     intros Hr Hsf. have Hf := pctx_sfat_fat K2 Hsf. revert Hf.
-    iIntros (Hf Hk Inclα) "WPa #LFT #TIME #E L #⧖ ⧗ ⧗p Own". simpl.
+    iIntros (Hf Inclα) "WPa #LFT #TIME #E L #⧖ ⧗ ⧗p Own". simpl.
     iDestruct (vroot_own_shr_val with "Own") as (Hv) "Own".
     rewrite (pctx_fat_slft K2 true κ Hf) in Inclα.
     iDestruct (Inclα with "L E") as "#Inclα".
@@ -300,23 +301,22 @@ Section place_fat.
       iDestruct (shr_view_fat K2 κ lt _ _ _ _ _ (lty_size lt) with "V") as "#Vh'"; [done|].
       iDestruct (shr_view_depth_mono _ _ _ _ _ D' (S D') with "Vh'") as "#V'"; [lia|lia|].
       iApply (shr_bor_gho_of_view with "[]"); [|by iApply (shr_view_lft_mono with "Inclα V'")].
-      iDestruct (vptr_ok_salign with "Vp") as %Ha. rewrite (vptr_ok_nodyn (pctx_thin_ptr _ _ _ _)); [|by rewrite Hk].
-      iPureIntro. by apply (pctx_fat_aligned K2 true). }
+      iApply (vptr_ok_fat K2 true with "Vp"); [done|by eapply ty_vvalid_vbsize]. }
     iFrame "⧗p". iExists d, g. iSplit; [done|]. iSplit; [|done].
     iExists x. iSplit; [done|]. by iFrame "Gho".
   Qed.
 
   Local Lemma type_share_vplace_shr_tail_root {𝔅 𝔄'} E L p κ (K2: pctx 𝔅 𝔄') (lt: lty 𝔅) α :
-    pctx_sfat K2 = true → syn_kind 𝔅 = MKLen →
+    pctx_sfat K2 = true →
     lctx_lft_incl E L α (pctx_slft K2 κ) →
     lctx_lft_alive E L (pctx_lft (PShr κ K2)) →
     share_wp E L p (PShr κ K2) α lt (lty_fold lt) lt 0.
   Proof.
-    iIntros (Hsf Hk Inclα Alv t b tid x ζm D v Hp Hwf) "#LFT #LCNT #TIME #PROPH #UNIQ #E L #⧖ ⧗ _ _ ⧗p Own".
+    iIntros (Hsf Inclα Alv t b tid x ζm D v Hp Hwf) "#LFT #LCNT #TIME #PROPH #UNIQ #E L #⧖ ⧗ _ _ ⧗p Own".
     have ?: Closed [] p by eapply eval_path_closed.
     iApply (wp_wand with "[-]").
     { iApply (share_vplace_shr_tail_root_at E L κ K2 lt α tid x ζm D v (PEPtr 𝔄' (PEVal p)) t b
-        with "[] LFT TIME E L ⧖ ⧗ ⧗p Own"); [done|done|done|done|].
+        with "[] LFT TIME E L ⧖ ⧗ ⧗p Own"); [done|done|done|].
       iIntros (-> Htv) "#Vp". cbn [pe_wp]. iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->".
       iExists x.1, (syn_pmeta x.2). iSplit; [iPureIntro; split; [done|apply syn_kind_pmeta]|].
       iSplit; [by iApply (vptr_ok_dok with "Vp")|done]. }
@@ -328,7 +328,7 @@ Section place_fat.
       ([PELocal]: the pair of the pointer and the flag [aligned]): the program of the second part
       of the projection rules ([type_share_proj_instr]). *)
   Lemma type_share_vplace_shr_tail_root_local_instr {𝔅 𝔄'} E L I l pm κ (K2: pctx 𝔅 𝔄') (lt: lty 𝔅) α :
-    pctx_sfat K2 = true → syn_kind 𝔅 = MKLen →
+    pctx_sfat K2 = true →
     lctx_lft_incl E L α (pctx_slft K2 κ) →
     typed_instr E L I +[MLitV (ptr_value l pm) ◁ₗ pctx_plug (PShr κ K2) lt]
       (&ˢ (pe_ptr (pctx_place K2 (PELocal (pe_tres true (pctx_mflag K2 true) l pm)))))
@@ -336,12 +336,12 @@ Section place_fat.
       (λ post '-[x], post -[(pctx_vloc (PShr κ K2) (lty_size lt) x.1,
         pctx_get (PShr κ K2) x.1); x]).
   Proof.
-    intros Hsf Hk Inclα. apply type_share_root_local_instr.
+    intros Hsf Inclα. apply type_share_root_local_instr.
     { intros Hwf. apply pe_ptr_closed, pctx_place_closed.
       split; [exact (pctx_pclosed_of_wf (PShr κ K2) _ Hwf)|apply is_closed_of_val]. }
     iIntros (tid x ζm D Hwf) "#LFT #LCNT #TIME #E L #⧖ ⧗ ⧗p Own".
     iApply (share_vplace_shr_tail_root_at E L κ K2 lt α tid x ζm D _ _ false true
-      with "[] LFT TIME E L ⧖ ⧗ ⧗p Own"); [done|done|done|done|].
+      with "[] LFT TIME E L ⧖ ⧗ ⧗p Own"); [done|done|done|].
     iIntros (Hv _) "_".
     iApply (pe_wp_local_tup _ (pctx_mflag K2 true) _ l pm x.1 (syn_pmeta x.2)); [done|done|intros ??; congruence|].
     by iPureIntro.
@@ -350,12 +350,12 @@ Section place_fat.
   Local Lemma type_share_vplace_shr_tail_vroot {𝔄 𝔅 𝔄'} E L p (K1: pctx (at_thin_ptrₛ 𝔄') 𝔄)
       `{!PctxNoShr K1} `{!PctxVRoot K1} κ (K2: pctx 𝔅 𝔄') (lt: lty 𝔅) α :
     let K := pctx_app K1 (PShr κ K2) in
-    pctx_sfat K2 = true → syn_kind 𝔅 = MKLen →
+    pctx_sfat K2 = true →
     lctx_lft_incl E L α (pctx_slft K2 κ) →
     lctx_lft_alive E L (pctx_lft K) →
     share_wp E L p K α lt (lty_fold lt) lt 0.
   Proof.
-    intros K Hsf Hk Inclα Alv t b tid x₀ ζm D v Hp Hwf. have Hf := pctx_sfat_fat K2 Hsf.
+    intros K Hsf Inclα Alv t b tid x₀ ζm D v Hp Hwf. have Hf := pctx_sfat_fat K2 Hsf.
     rewrite /K pctx_plug_app pctx_vrfn_app_shr pctx_vprog_app //.
     rewrite /K pctx_plug_app in Hwf. rewrite pctx_vloc_app_shr pctx_get_app /=.
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L #⧖ ⧗ _ _ ⧗p Own".
@@ -402,8 +402,8 @@ Section place_fat.
       iDestruct (shr_view_fat K2 κ lt _ _ _ _ _ (lty_size lt) with "V") as "#Vh'"; [done|].
       iDestruct (shr_view_depth_mono _ _ _ _ _ D' (S D') with "Vh'") as "#V'"; [lia|lia|].
       iApply (shr_bor_gho_of_view with "[]"); [|by iApply (shr_view_lft_mono with "Inclα V'")].
-      iDestruct (vptr_ok_salign with "Vp") as %Ha. rewrite (vptr_ok_nodyn (pctx_thin_ptr _ _ _ _)); [|by rewrite Hk].
-      iPureIntro. by apply (pctx_fat_aligned K2 true). }
+      iPoseProof "V" as "[VPt0 _]". iDestruct (vbytes_grd_valid with "VPt0") as %Hvt0.
+      iApply (vptr_ok_fat K2 true with "Vp"); [done|by eapply ty_vvalid_vbsize]. }
     iExists _. iSplit; [done|]. by iApply (vplace_own_close with "⧖ ⧗p").
   Qed.
 
@@ -422,7 +422,7 @@ Section place_fat.
       `{!PctxNoShr K1} κ (K2: pctx 𝔅 𝔄') (lt: lty 𝔅) α
       `{!PctxVRoot (pctx_app K1 (PShr κ K2))} :
     let K := pctx_app K1 (PShr κ K2) in
-    pctx_sfat K2 = true → syn_kind 𝔅 = MKLen →
+    pctx_sfat K2 = true →
     lctx_lft_incl E L α (pctx_slft K2 κ) → lctx_lft_alive E L (pctx_lft K) →
     share_wp E L p K α lt (lty_fold lt) lt 0.
   Proof.
@@ -1202,13 +1202,13 @@ Section place_fat.
 
   (** The holes of a shared borrow below no shared reference: those of [pctx_uniq_bor_ok]
       without its exclusivity condition [pctx_uexcl] (a shared borrow freezes the bytes, so the
-      valid siblings of a union field stay valid); below the first shared reference: a leaf of a
-      type with a length on a tail path or on right parts of split slices ([pctx_stail]), or the
+      valid siblings of a union field stay valid); below the first shared reference: an unsized
+      leaf on a tail path or on right parts of split slices ([pctx_stail]), or the
       whole pointee of a box of any kind ([pctx_sbox]). *)
   Definition pctx_shr_bor_ok {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
     syn_sized 𝔅 || pctx_no_shr K && ((if pctx_uend K is Some _ then true else false) ||
       (if syn_kind 𝔅 is MKThin then false else true) && pctx_ltail K) ||
-    (if syn_kind 𝔅 is MKLen then true else false) && pctx_stail K ||
+    (if syn_kind 𝔅 is MKThin then false else true) && pctx_stail K ||
     (if syn_kind 𝔅 is MKThin then false else true) && pctx_sbox K.
 
   (** ** Sharing a blocked leaf again
@@ -1524,8 +1524,7 @@ Section place_fat.
       apply share_wp_skips. by apply type_share_vplace_shr_box. }
     apply orb_True in Hok as [Hok|Hok]; last first.
     { (* Below the first shared reference. *)
-      apply andb_True in Hok as [Hk Ht].
-      have {}Hk : syn_kind 𝔅 = MKLen by destruct (syn_kind 𝔅).
+      apply andb_True in Hok as [_ Ht].
       destruct (pctx_stail_split K (Is_true_true_1 _ Ht)) as (𝔄' & κ & K1 & K2 & -> & HN1 & Hf).
       rewrite pctx_plug_app in Hwf.
       have ? : PctxNoShr K1 := HN1. have ? : Sized (at_thin_ptrₛ 𝔄') by done.
@@ -1566,7 +1565,7 @@ Section place_fat.
       the bound [pctx_blft K] (the enclosing unique borrow lifetimes, or the lifetime of the
       view below a shared reference or a resolved unique borrow), and in the lifetime of a
       shared-blocked leaf ([pctx_sleaf]); the lifetimes to access the hole are alive
-      ([pctx_lft]). The leaf is sized, or of a type with a length on a tail path below the last
+      ([pctx_lft]). The leaf is sized, or unsized on a tail path below the last
       pointer step or the first shared reference, or the whole pointee of a box below the first
       shared reference ([pctx_shr_bor_ok]). The program is the pointer to
       the hole ([pctx_vptr]: its address for a sized leaf, a fat pointer otherwise), after

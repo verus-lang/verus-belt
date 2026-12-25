@@ -574,8 +574,8 @@ Section proj_whole.
   (** The second share of [type_share_proj_instr]: the place below the new shared reference
       [ptr_value l pm], rooted at the evaluation of the place of the hole of the first part
       ([PELocal]: the pair of its pointer, if [K'] keeps the metadata of its root, or of its
-      address [l], and its flag [aligned]): sized, the whole pointee of a box, or a hole with a
-      length on a tail path ([pctx_shr_bor_ok (PShr α K')]). *)
+      address [l], and its flag [aligned]): sized, the whole pointee of a box, or an unsized hole
+      on a tail path ([pctx_shr_bor_ok (PShr α K')]). *)
   Lemma type_share_shr_root_ctx_instr {ℭ 𝔅} E L I α (K': pctx 𝔅 ℭ) (ty: type 𝔅) l pm :
     pm_kind pm = syn_kind ℭ → pctx_shr_bor_ok (PShr α K') →
     lctx_lft_incl E L α (pctx_blft (PShr α K')) →
@@ -598,12 +598,14 @@ Section proj_whole.
       apply (type_share_vplace_pshr_root_local_instr E L I l pm α K' (OfTy ty) α _ Incl Alv).
       - apply pctx_mflag_mono.
       - intros Hm Hm'. apply pm_kind_thin. rewrite Hpm. apply (pctx_mflag_thin K' Hm Hm'), syn_kind_sized, sized. }
-    (* Below a fat referent: a hole with a length on a tail path. *)
+    (* Below a fat referent: an unsized hole on a tail path. *)
     move: HS. rewrite /pctx_shr_bor_ok /= Hlo Hs !andb_false_r !orb_false_r.
-    destruct (syn_kind 𝔅) eqn:Hk𝔅; [done| |done]. simpl. intros Hf.
-    apply Is_true_true_1, orb_true_iff in Hf as [Hf|Hf].
-    - exact (type_share_vplace_shr_tail_root_local_instr E L I l pm α K' (OfTy ty) α Hf Hk𝔅 Incl).
-    - exact (type_share_vplace_shr_rtail_root_local_instr E L I l pm α K' (OfTy ty) α Hf Incl).
+    destruct (syn_kind 𝔅) eqn:Hk𝔅; [done|..]; simpl; intros Hf;
+      apply Is_true_true_1, orb_true_iff in Hf as [Hf|Hf];
+      [exact (type_share_vplace_shr_tail_root_local_instr E L I l pm α K' (OfTy ty) α Hf Incl)|
+       exact (type_share_vplace_shr_rtail_root_local_instr E L I l pm α K' (OfTy ty) α Hf Incl)|
+       exact (type_share_vplace_shr_tail_root_local_instr E L I l pm α K' (OfTy ty) α Hf Incl)|
+       exact (type_share_vplace_shr_rtail_root_local_instr E L I l pm α K' (OfTy ty) α Hf Incl)].
   Qed.
 
   (** The read of [read_proj_shr_instr] below the new shared reference [ptr_value l pm], rooted
@@ -640,8 +642,8 @@ Section proj_whole.
       unsized at the whole referent of a unique borrow or at a fat tail, [pctx_shr_bor_ok]), the new
       reference is viewed ([ShrLty (OfTy T) α]), the view is changed along [pjs] at once
       (consuming and giving back the index elements, [tctx_vplace_shr_change_gen]), the place
-      reached is shared at the root of the view ([type_share_shr_root_ctx_instr]: sized, of a
-      type with a length on a tail path of the view, or the whole pointee of a box,
+      reached is shared at the root of the view ([type_share_shr_root_ctx_instr]: sized,
+      unsized on a tail path of the view, or the whole pointee of a box,
       [pctx_shr_bor_ok (PShr α K')]), and the view is dropped. *)
   Lemma type_share_proj_instr {𝔄 ℭ 𝔅} E L I p (K: pctx ℭ 𝔄) `{!PctxVRoot K} α (lt lt': lty ℭ)
       pjs (T: type ℭ) (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :

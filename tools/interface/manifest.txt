@@ -968,6 +968,17 @@ folded back for the lender at the root of its referent (`lty_uok`, at `URoot`/`U
 @check type_letcall_dyn_uniq -- a method call through `&mut dyn Tr`: the borrow of the trait object becomes one of the concrete value; the specification of the method at the current model and at the final model of the trait object
 @check dyn_subtype -- `dyn Tr + 'α ≤ dyn Tr + 'β` for `β ⊑ α`, dropping markers
 @check dyn_resolve -- resolving a trait object (nothing to resolve)
+@print UnsizeDyn -- `UnsizeDyn Tr α mk tyc vw ty ty' f`: a value `x` of the sized `ty` is laid out as the value `f vt dd x` of `ty'`, whose pointers have the metadata of the trait object of the impl `tyc`, `vw` at the vtable `vt` (`PMVt vt (ty_mty tyc)`); its fancy value is that of `x` tagged with the metadata
+@check unsize_dyn_base -- `T` unsizes to `dyn Tr + 'α` (`dyn_of`)
+@check unsize_dyn_tail -- `S<T>` unsizes to `S<U>` if the last field `T` unsizes to `U` with a trait-object tail (`plast_map`)
+@check type_unsize_dyn_gen_shr_instr -- `&'κ T → &'κ U` along `UnsizeDyn` (e.g. `&S<T> → &S<dyn Tr>`, at a live `κ`)
+@minirust lang/step/operators.md:458-474
+@check type_unsize_dyn_gen_own_instr -- `Box<T> → Box<U>` along `UnsizeDyn` (e.g. `Box<S<T>> → Box<S<dyn Tr>>`)
+@minirust lang/step/operators.md:458-474
+@check type_size_of_val_shr_instr -- `size_of_val` of the unsized referent of a shared reference (MiniRust's `ComputeSize` at its metadata: a slice, a trait object, a struct with an unsized tail)
+@minirust lang/machine.md:383-387 lang/types.md:255-277
+@check type_align_of_val_shr_instr -- `align_of_val` of the unsized referent of a shared reference (MiniRust's `ComputeAlign` at its metadata)
+@minirust lang/machine.md:389-393 lang/types.md:255-277
 
 ## PCell and its permissions
 
