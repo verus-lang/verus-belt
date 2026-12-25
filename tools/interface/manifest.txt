@@ -1607,7 +1607,10 @@ Giving back a shared-blocked or drop-blocked place after its lifetime.
 @print own_freeb -- the pointee of a box node is freed with the place: its memory is owned and, for a sized pointee, the block has its size
 @print size_expr -- the size of the pointee of a pointer in memory: static, or `SizeOfOp` (`lm_strategy`) of the loaded metadata (the length of a slice, or the vtable of a trait object)
 @print align_expr -- the alignment of the pointee of a pointer in memory: static, or `AlignOfOp` (`lm_strategy`) of the loaded metadata (the vtable of a trait object)
-@print drop_boxes -- the program freeing the pointees of the box nodes of a place
+@print meta_expr -- the metadata of a pointer in memory (`MetaOp` of the loaded pointer)
+@print tail_offa -- MiniRust's `tail_offset`: the end of the head rounded up to an alignment computed at run time, by integer operations on `usize`
+@print field_addr_expr -- the address of a field of a struct in `drop_boxes`: its static offset, but a tail of a trait-object kind at the tail offset at the metadata of the struct (`tail_offa`, as `PETail`)
+@print drop_boxes -- the program freeing the pointees of the box nodes of a place, at the address computed by `e`, with the metadata computed by `em` (used only at the tails of a trait-object kind)
 @check ls_size_align_msize -- MiniRust's `ComputeSize` of the layout of a type at the metadata of a valid pointee is its size `syn_msize`
 @check tctx_drop_vplace_shr -- drop a shared-reference place
 

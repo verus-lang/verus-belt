@@ -19,7 +19,7 @@ trait objects). Removing the stage-2 "no dyn tails" restriction of `lm_wf` is a 
 | 0 re-check of the plan against `main` b61c1700 | done (this file); decisions T1–T5 taken (user, 2026-12-24) |
 | 1 language (`PETail`) | done: `PETail hend ls p`, `tail_off` (the `align_up` by `IntOp` on `usize`), `pe_tok`, the `pe_wp` case, closedness, substitution, `wp_tail_off`, `wp_pe_place` (`typing/place_expr.v`); `vos` + `vok` green |
 | 2 bytes layer, struct types, undo the restriction | 2a done: the metadata argument on `tstruct_goffs`, `struct_goffs`, `struct_goff` (last argument), `tail_align`, its laws; every use site passes `PMThin` (the restriction keeps every offset at its static value), `vos` + `vok` green. 2b (undo the restriction) moved to the end of stage 3, see "Stage 2: what it contains" |
-| 3 place layer | 2026-12-25 (later): the `PETail` cases of the place WP lemmas done, the open point at `pctx_sguards_pe_wp` resolved (option (A), internal); remaining: see "Remaining work, found on 2026-12-25". T6 decided (b): 3a together with the program side of 3b. 3a in progress on branch `dyn-tails-wip` (does not build), see "Stage 3a: state of the work". T7 decided (user, 2026-12-25): (a′) extended. Its implementation (branch `dyn-tails-wip`, commit "T7 (a′) extended …") option (i) approved (2026-12-25); the repairs are done on branch `t7-wip` (green); the two further `Sized` premises (`type_unfold_vplace_array_instr`, `pu_field`) and `union_generic.v` approved (user, 2026-12-25), so the T7 state is on `dyn-tails`; on `dyn-tails-wip` (does not build): the `pctx_mokb` / `pctx_nend` conjuncts and `PETail` in `pctx_place` / `pctx_ctx` done; next `pctx_bptrs_pe_wp`, and an open design point at `pctx_sguards_pe_wp` (shared steps over a dyn tail), see "Stage 3a: state of the work", "State on 2026-12-25" |
+| 3 place layer | done for the owned roots and the program side (`PETail` in `pctx_place`, T3 (a) `drop_boxes lt e em`, `lty_omem` at its metadata, T7 (a′) extended), `vos` + `vok` green with the restriction of `lm_wf` (facts at trait-object tails by contradiction: `tail_step_tok`, `tail_vfacts_field`, `tail_mstep`); see "State on 2026-12-25, evening". Next: 2b, then the other roots |
 | 4 rules and examples | not started |
 
 ## MiniRust semantics
@@ -213,6 +213,7 @@ of the struct place rules (stated through `pctx_plug` / `pctx_vexpr`).
 | `tail_align` | new definition (printed by the closure of `tstruct_goffs`; T2) | new item |
 | `pctx_hole_offset` | body passes the metadata of `x` (no new argument needed) | approved |
 | `drop_boxes` and the 6 rules that use it | metadata expression argument (T3 (a)) | approved (T3 (a), 2026-12-24) |
+| `meta_expr`, `field_addr_expr`, `tail_offa` | new definitions (printed by the closure of `drop_boxes`; `tail_off` is `tail_offa` of `pe_align`, same program) | new items |
 | `lm_wf`, `lm_wfb`, `lm_wfb_nc`, `gtail_meta`, `wf_lm`, `mk_wf_lm` | dyn tails allowed | pure weakening (the restriction removed) |
 | `place_expr`, `pe_kind`, `pe_place_a`, `pe_place_p` | new constructor (T1 (a)) | approved (T1 (a), 2026-12-24) |
 | `pctx_place` | new case for a dyn tail (T1 (a)) | approved (T1 (a), 2026-12-24) |
@@ -489,70 +490,63 @@ root). `pctx_gacc_field` takes `ltys_tpmok u la`. Deleted (false with `PETail`):
 proofs ending before line `CUT` admitted on the /tmp copy: fast), `~/vb-scratch/dt/batch.sh
 FILE:CUT …` (four at a time, results in `/tmp/dt/res-FILE.txt`).
 
-**Remaining work, found on 2026-12-25 (in this order).**
-1. `place_resolve.v` (`ltype_own_gcp_omem`, line ~580): the struct node is at the offsets of its
-   refinement metadata, `lty_omem_gen` at `struct_goffs … PMThin`. Planned: `lty_omem_gen` at its
-   `pm` (`struct_goffs Lay u 𝔄l pm`, `lty_omem_struct`, `fields_omem` callers), and then T3 (a),
-   `drop_boxes lt e em` (below), since `wp_fields_drop` / `wp_drop_boxes` then relate the offsets at
-   `pm` to the program's. Design of T3 (a) as worked out:
-   - `drop_boxes lt e em`: `OwnPtrLty`: the pointee with `em := UnOp MetaOp (ptr_load_expr 𝔄' e)`;
-     `GStructLty Lay u lts`: field `j` at `e +ₗ #(struct_goff Lay u 𝔄l PMThin j)` with `#☠` (sized
-     fields) or `em` (the tail), except the tail of a trait-object kind (`u`, last, `syn_kind =
-     MKVt`), at `e +ₗ tail_offa hend (UnOp (AlignOfOp ls) em)` with `em`; `SumLty`, `ArrayLty`:
-     `#☠`; `ConcatLty`, `AsSliceLty`: `em`.
-   - `tail_off hend ls d` (stage 1, not on `main`) becomes `tail_offa hend (pe_align ls d)` with
-     `tail_offa hend ea := let: "t" := ea in …` (same program), and `wp_tail_off` the instance
-     of `wp_tail_offa`; `wp_align_of_meta` is split into the `MetaOp` step and a new
-     `wp_align_of_mval` (`AlignOfOp` on `MLit (pm_mval pm)`).
-   - `wp_drop_boxes` gets an evaluation spec for `em` like `drop_ev` for `e` (re-evaluated, to
-     `pm_mval pm`) and, at a type of kind `MKVt`, the facts `pm_vt_own pm` and the valid range
-     (at a box: `oroot_okm` / `oroot_frm` of the pointee; the roots of the 6 printed rules are
-     sized, T7). With the restriction of `lm_wf` the tail case is by contradiction, as
-     `tail_step_tok`.
-   - The 6 printed rules (`type_storage_dead_instr`, `type_drop_oplace_instr`,
-     `type_uninit_oplace_instr`, `type_drop_oplace_res_instr`: `#☠`;
-     `type_drop_oplace_fat_instr`, `type_drop_oplace_fat_deep_instr`: `UnOp MetaOp p`), the
-     closedness lemmas, `storage.v`, `place_res_ops.v` ~4217, the examples `array.v`,
-     `box_free.v`, `place_moved.v` (the computed programs get `#☠` / `UnOp MetaOp`).
-2. **Design point (no printed change needed, to implement):** `pctx_agree_thin_ptr`
-   (`place_proj_rules.v` ~921) is false with trait-object tails: two values that agree along `K`
-   (printed `pctx_agree`) can have different metadata at a struct step whose tail has a
-   trait-object kind (the tail offset depends on it) when the path goes into a head field of that
-   tail. Its use (`type_share_proj_ushrblk_exact_instr`, ~1007, through `lty_sagree`) has the
-   shared value `y` with `prfn_sval (lty_rfn lt x ζm q) y`, and `prfn_sval_pmeta`
-   (`bown_frepr.v`: the shared values of a refinement have its metadata) with `lty_rfn_pmeta`
-   give the metadata of `y` along `K'` equal to that of `x`. Recommended: an internal premise of
-   `pctx_agree_thin_ptr` (the metadata agree at each struct step of `K'`, or only at the tails of
-   a trait-object kind), proved in the rule from `prfn_sval` along `K'`; the printed `pctx_agree`
-   / `lty_sagree` stay unchanged. Alternative (printed, needs approval): a conjunct `syn_pmeta y =
-   syn_pmeta x` in the `GPField` case of `pctx_agree` (vacuous without trait-object tails for
-   `lty_sagree_shrin`, `y = x`).
-3. The other first errors (`make -j16 vos` green; `make -k -j16 vok` after commit f720d690, log
-   copy `~/vb-scratch/dt/vok-2.log`, then repaired: `lpath.v` `tail_vfacts_vt`, `place_write.v`
-   435): `place_fat.v` 2363 (`Hw` no longer matches; 1651 repaired by `struct_goffs_slice`, as
-   1611), `place_proj_rules.v` 925 (item 2), `place_res_ops.v` 651 (the field case of a
-   `prfn_bmask` lemma: the node offsets at the refinement metadata, as `pctx_rfn_pmeta_change`),
-   `place_res_view.v` 2264 (an `IH` at the tail of a slice struct: likely `struct_goff_slice`),
-   `place_resolve.v` 580 (item 1). Every other file, examples included, passes `vok` against the
-   `.vos` files. Then 2b, the other roots, stage 4, the rename, the merge of `origin/main`, the
-   closing.
+**State on 2026-12-25, evening: stage 3 (the program side, T3 (a), the place layer) done,
+`make -j16 vos && make -j16 vok` green with the restriction of `lm_wf` still in place.**
+- `place_expr.v`: `tail_off hend ls d := tail_offa hend (pe_align ls d)` (same program);
+  `tail_offa hend ea` takes the alignment as an expression; `wp_tail_offa` (with a frame `Q`
+  for the resources of the evaluation of `ea`), `wp_tail_off` its instance.
+- `lpath.v`: `wp_align_of_mval` (`AlignOfOp` on `MLit (pm_mval pm)`), `wp_align_of_meta` is
+  the `MetaOp` step and it; `tstruct_vt_invalid` moved here from `place_share_comp.v`;
+  `tail_mfacts 𝔄 l pm` (at kind `MKVt`: the valid range at `syn_msize 𝔄 pm`, `pm_valid pm`, the
+  alignment at the value-dependent type; those of `oroot_okm`), `tail_mfacts_nvt`, and
+  **`tail_mstep` (by contradiction with the restriction; 2b must reprove it)**: for a struct
+  `gstructₛ L true (𝔄lb ++ [𝔄])` with `syn_kind 𝔄 = MKVt` and `tail_mfacts` at `pm`:
+  `lm_valid (syn_meta 𝔄)`, the alignment `a` of the tail at `pm` with `0 < a`, `hend + a` in
+  the range of `usize`, `align_up hend a = struct_goff L true (𝔄lb ++ [𝔄]) pm (length 𝔄lb)`,
+  and `tail_mfacts 𝔄` of the tail at its offset. The proof in 2b is that of `tail_step_tok`
+  (same facts, at a metadata instead of a value).
+- `place_resolve.v`: `lty_omem_gen` at its own metadata (`struct_goffs Lay u 𝔄l pm`),
+  `lm_vmty_tstruct` and `mem_bytes_gstruct` at `pm`. T3 (a): `drop_boxes lt e em`;
+  `meta_expr 𝔄 e` (the metadata of the pointer at `e`, for the pointee of a box);
+  `field_addr_expr e em Lay u 𝔄l j 𝔅 b` (the address of field `j` of type `𝔅`, the last
+  one if `b`: `e +ₗ tail_offa (sl_size (struct_hlay Lay (syn_mty <$> take j 𝔄l)))
+  (UnOp (AlignOfOp (lm_strategy (syn_meta 𝔅))) em)` at a tail of a trait-object kind,
+  `e +ₗ #(struct_goff Lay u 𝔄l PMThin j)` otherwise); every field gets `em`, the children of
+  sums, arrays and slices `#☠`. `wp_drop_boxes lt m k km pm l e em R` gets `Closed [] em`,
+  `syn_kind 𝔄 = MKVt → ⊢ drop_mev E em km pm R` (`em` evaluates to `pm_mval pm` with
+  `pm_vt_own pm`, in at least `km` steps) and `tail_mfacts 𝔄 l pm`; at a box the resource is
+  `R ∗ ptr_vcell l l' pm' ∗ ▷^(k + 2) pm_vt_own pm'` (`drop_mev_meta`, the vtables of the
+  pointee from `oroot_frm`), the facts from `oroot_okm` (`tail_mfacts_okm`); the tail case of
+  `wp_fields_drop` uses `tail_mstep_drop` and `drop_ev_tail` (the run-time offset by
+  `wp_align_of_mval`), the static cases `struct_goff_drop` (from
+  `struct_goff_field_static`). The printed rules: `type_storage_dead_instr`,
+  `type_drop_oplace_instr`, `type_uninit_oplace_instr`, `type_drop_oplace_res_instr`,
+  `type_drop_oplace_deep_instr` with `drop_boxes lt p #☠`; `type_drop_oplace_fat_instr`,
+  `type_drop_oplace_fat_deep_instr` (through `type_drop_oplace_fat_gen`, whose root may be a
+  struct with a trait-object tail) with `drop_boxes lt (shr_root_expr 𝔄 p) (UnOp MetaOp p)`
+  (the resource of the evaluations: `▷ pm_vt_own pm` of the root). Examples `array.v`,
+  `box_free.v`, `place_moved.v` repaired. Manifest: `@print meta_expr`, `tail_offa`,
+  `field_addr_expr` (closure of `drop_boxes`).
+- `pctx_agree_thin_ptr` (`place_proj_rules.v`), as decided (internal premise; the printed
+  `pctx_agree` / `lty_sagree` unchanged): a premise `vmagree y x` (the values have the same
+  metadata at their structs, through the fields, the slice elements and the referents of
+  pointers; type-directed, `vmagree_refl`, `vmagree_trans`). In
+  `type_share_proj_ushrblk_exact_instr` it is proved from `prfn_sval_vmagree` (a shared value
+  of a refinement agrees with its witness, any refinement) and `lty_rfn_wit_vmagree` (the
+  witness of the refinement of a place that is well-formed outside views agrees with its
+  value: `lty_wfg_pmok` at every node, `lty_wfg_sshape` for the parts of split slices); the
+  rule now starts with `typed_instr_vplace_closed` to have the well-formedness of the
+  contents of the shared-blocked node.
+- Repairs: `place_forget_gen.v` (`fields_omemb_bytes` at `pm`), `place_fat.v`
+  (`tstruct_tail_bmask`: `struct_goffs_slice`), `place_res_ops.v` (`pctx_rfn_ext`: the node
+  offsets of the two refinements, `view_pctx_acc_gen` field case and the `ptr_sgrd`
+  producers by `pctx_rfn_pmeta_get`, `view_pctx_valid_pure`, a call of `prfn_bmask_plug`),
+  `place_res_view.v` (the slice-tail case: `struct_goffs_slice` / `struct_goff_slice`).
 
-The program side of 3b (T6 (b)), designed but not started:
-- `pctx_place`, `GPField` case: `PETail (sl_size (struct_hlay L (syn_mty <$> 𝔄lb)))
-  (lm_strategy (syn_meta 𝔄)) r` when `u && hnilb la` and `syn_kind 𝔄 = MKVt` (the kind that
-  `tail_align` tests), the present `PEField` otherwise (`struct_goff_nodyn` gives its offset at
-  every metadata). `PETail` needs the flag `true` at its operand (`pe_wp true`), so
-  `pctx_mflag` of that case is `true`, and `pctx_ctx` gets the matching context item (the
-  `pe_then` of `tail_off`, `pctx_ctx_eq`).
-- `pctx_bptrs_pe_wp` (and `pctx_sguards_pe_wp`): at a dyn tail the struct is on a tail path
-  below a dereference (`c = true`, to require in `pctx_mok`, from the well-formedness), so
-  its metadata is `syn_pmeta x`; `pe_tok` from `wp_align_of_meta` with `pm_vt_own (syn_pmeta
-  x)`, threaded as a persistent premise `⌜c⌝ → pm_vt_own (syn_pmeta x)` (given by `vptr_ok`
-  of each pointer step, kept by the tail fields, `pctx_field_pm`); the pure side conditions of
-  the `PETail` case of `pe_wp`: `0 < a` (the alignment of a valid type) and `hend + a` in the
-  range of `usize` (from the size bound of the referent and of alignments), and `lm_valid` of
-  the tail layout for `wp_align_of_meta`.
-- `drop_boxes lt e em` (T3 (a)) and the 6 printed rules, then T4.
+Next: 2b (undo the restriction; reprove `tail_step_tok`, `tail_vfacts_field`, `tail_mstep`,
+and `lm_vmty_tstruct` / `mem_bytes_gstruct` of `place_resolve.v`, which still go through
+`tail_align_hasdyn`), then the other roots, stage 4, the rename, the merge of `origin/main`,
+the closing (see "Next steps").
 
 ## Decision T7: a trait-object tail at a position without metadata
 
