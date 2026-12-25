@@ -660,7 +660,7 @@ Section view_laws.
       iApply view_pgrd_dep. intros ζl. apply prfn_bmask_dep.
     - simpl. rewrite /view_struct. iDestruct "V" as "[F #Gp]".
       iEval (rewrite fields_ty_lfts) in "Incl".
-      rewrite lty_wfg_struct in Hv. destruct Hv as (_ & _ & _ & Hv).
+      rewrite lty_wfg_struct in Hv. destruct Hv as (_ & _ & _ & _ & _ & Hv).
       iDestruct (fields_view_guard_proph with "LFT Incl F") as "[F #T]";
         [done|exact Hs|exact Hv|].
       iFrame "F Gp". iApply (view_pgrd_map _ _ _ id with "T"); [|done].
@@ -684,7 +684,7 @@ Section view_laws.
       iDestruct "V" as "(#G1 & V)".
       iAssert (κ ⊑ ty_lft (lty_fold lt))%I as "#Incl'".
       { iApply (llftl_incl_trans with "Incl"). iApply lty_lft_sum. }
-      destruct Hv as (_ & _ & _ & Hv).
+      destruct Hv as (_ & _ & _ & _ & Hv).
       iDestruct (IH with "LFT Incl' V") as "[V #T]"; [by apply wpos_in_in|exact Hv|].
       iSplitL "V". { rewrite /view_sum /prfn_sum psum_proj_pinj. by iFrame "G1 V". }
       iApply (view_pgrd_map _ _ (prfn_rsv (prfn_sum (EL:=EL) i (lty_rfn lt y ζm (false :: q))))
@@ -802,7 +802,7 @@ Section view_laws.
         have Hpj : pat_nth (pat_sum (lty_pat (UnionLty UL tyl lts))) j = lty_pat lt.
         { by rewrite /pat_nth /= hcmap_lookup Hj. }
         rewrite Hpj. have IHj := HForall_hlookup _ _ j IH lt Hj.
-        have Hvj := Hv j. rewrite Hj in Hvj.
+        have Hvj := Hv j. rewrite Hj in Hvj. destruct Hvj as [_ Hvj].
         iAssert (κ ⊑ ty_lft (lty_fold lt))%I as "#Inclj".
         { iApply (llftl_incl_trans with "Incl"). by iApply lty_lft_union. }
         iDestruct (IHj with "LFT Inclj V") as "[$ #T]"; [by apply wpos_in_in|exact Hvj|].
@@ -848,7 +848,7 @@ Section view_laws.
           hmap (λ _ lt, lty_fold lt) ltss by rewrite -hmap_hlookup hlist_set_hlookup.
         iEval (rewrite Hs') in "H". iApply "H". }
       destruct Hv as (_ & _ & _ & _ & Hv). rewrite foldr_and_hcmap HForall_hlookup_iff in Hv.
-      destruct (Hv j) as [Hvj _].
+      destruct (Hv j) as (_ & Hvj & _).
       iDestruct (HForall_hlookup _ _ j IHs with "LFT Incl' V") as "[V #T]";
         [by apply wpos_in_in|exact Hvj|].
       iFrame "G1 V".
@@ -2195,28 +2195,29 @@ Section lty_share_view2.
   Lemma tstruct_head_vvalid {𝔄lb 𝔅} Lay (lb: hlist lty 𝔄lb)
       (x: ~~(gstructₛ Lay true (𝔄lb ++ [sliceₛ 𝔅]))) l :
     ptr_valid_range l (syn_vbsize x) →
-    fields_vvalid (take (length 𝔄lb) (struct_goffsets Lay true (𝔄lb ++ [sliceₛ 𝔅]))) lb (psepl x) l.
+    fields_vvalid (take (length 𝔄lb) (struct_goffsets Lay true (𝔄lb ++ [sliceₛ 𝔅]) PMThin)) lb (psepl x) l.
   Proof.
-    intros Hl. have Hb := tstruct_fields_vbound Lay 𝔄lb (sliceₛ 𝔅) x (tstruct_valid_nodyn x _ Hl).
+    intros Hl. have Hb := tstruct_fields_vbound Lay 𝔄lb (sliceₛ 𝔅) x.
     have Hlen : length (struct_hlay Lay (syn_mty <$> 𝔄lb)).(sl_offsets) = length 𝔄lb.
     { destruct (struct_hlay_wf Lay (syn_mty <$> 𝔄lb) (syn_mty_wf_list _)) as [Hl' _].
       by rewrite Hl' length_fmap. }
-    change (struct_goffsets Lay true (𝔄lb ++ [sliceₛ 𝔅])) with (tstruct_goffsets Lay (𝔄lb ++ [sliceₛ 𝔅])).
-    rewrite tstruct_goffsets_snoc in Hb |- *. rewrite take_app_length' //. apply fields_valid_vvalid.
+    change (struct_goffsets Lay true (𝔄lb ++ [sliceₛ 𝔅]) PMThin) with (tstruct_goffsets Lay (𝔄lb ++ [sliceₛ 𝔅]) PMThin).
+    rewrite tstruct_goffsets_snoc ?tail_align_slice in Hb. rewrite tstruct_goffsets_snoc ?tail_align_slice.
+    rewrite take_app_length' //. apply fields_valid_vvalid.
     eapply fields_valid_bounds; [exact Hl|].
     move: Hb. rewrite zip_with_app; [|by rewrite length_fmap]. rewrite Forall_app. by intros [? _].
   Qed.
 
-  Lemma tstruct_tail_goffsets {𝔄lb 𝔅} Lay :
-    drop (length 𝔄lb) (struct_goffsets Lay true (𝔄lb ++ [sliceₛ 𝔅])) =
-      [struct_goffset Lay true (𝔄lb ++ [sliceₛ 𝔅]) (length 𝔄lb)].
+  Lemma tstruct_tail_goffsets {𝔄lb 𝔅} Lay pm :
+    drop (length 𝔄lb) (struct_goffsets Lay true (𝔄lb ++ [sliceₛ 𝔅]) pm) =
+      [struct_goffset Lay true (𝔄lb ++ [sliceₛ 𝔅]) pm (length 𝔄lb)].
   Proof.
     have Hlen : length (struct_hlay Lay (syn_mty <$> 𝔄lb)).(sl_offsets) = length 𝔄lb.
     { destruct (struct_hlay_wf Lay (syn_mty <$> 𝔄lb) (syn_mty_wf_list _)) as [Hl' _].
       by rewrite Hl' length_fmap. }
     rewrite /struct_goffset.
-    change (struct_goffsets Lay true (𝔄lb ++ [sliceₛ 𝔅])) with (tstruct_goffsets Lay (𝔄lb ++ [sliceₛ 𝔅])).
-    rewrite tstruct_goffsets_snoc drop_app_length' // lookup_app_r Hlen ?Nat.sub_diag //.
+    change (struct_goffsets Lay true (𝔄lb ++ [sliceₛ 𝔅]) pm) with (tstruct_goffsets Lay (𝔄lb ++ [sliceₛ 𝔅]) pm).
+    rewrite tstruct_goffsets_snoc ?tail_align_slice drop_app_length' // lookup_app_r Hlen ?Nat.sub_diag //.
   Qed.
 
   (** A struct with a slice tail at a fat position: the head fields as for a struct,
@@ -2230,9 +2231,10 @@ Section lty_share_view2.
     have ?: ↑Nllft ⊆ E by (trans lazyE; [rewrite /lazyE; solve_ndisj|done]).
     have Hlen : length (hcmap (λ _ lt, lty_pat lt) lb) = length 𝔄lb by rewrite length_hcmap.
     have Hl := ty_vvalid_vbsize _ _ _ Hv.
-    have Hvtable : ty_vvalid (lty_fold lt) (l +ₗ struct_goffset Lay true (𝔄lb ++ [sliceₛ 𝔅]) (length 𝔄lb))
+    have Hvtable : ty_vvalid (lty_fold lt) (l +ₗ struct_goffset Lay true (𝔄lb ++ [sliceₛ 𝔅]) PMThin (length 𝔄lb))
       (plast x).
-    { apply ty_vvalid_intro_vbsize; [done|by apply tstruct_tail_vbound|].
+    { apply ty_vvalid_intro_vbsize;
+        [done|rewrite (struct_goffset_slice _ _ _ _ PMThin (syn_pmeta x)); by apply tstruct_tail_vbound|].
       rewrite -(syn_pmeta_tstruct x). by eapply ty_vvalid_pm_valid. }
     rewrite lty_rfn_struct /= /struct_bnodeb.
     iMod (llftl_bor_freeze with "LFT Bor") as (bπs) "Bor"; [done|].
@@ -2259,8 +2261,10 @@ Section lty_share_view2.
       [trans lazyE; [apply lazyE_NllftG|done]|..].
     { iIntros (Hh ?) "#Hκ Hh".
       iApply (fields_share_view [] with "LFT PROPH UNIQ [] Hκ Incl1 Hh B1"); [done..| |by iNext].
-      by apply tstruct_head_vvalid. }
-    { iIntros (Hh ?) "#Hκ Hh". iApply (IH with "LFT PROPH UNIQ Hκ Incl2 Hh B2"); done. }
+      change (tstruct_goffsets Lay (𝔄lb ++ [sliceₛ 𝔅]) ?pm) with (struct_goffsets Lay true (𝔄lb ++ [sliceₛ 𝔅]) pm).
+      rewrite (struct_goffsets_slice _ _ _ _ _ PMThin). by apply tstruct_head_vvalid. }
+    { iIntros (Hh ?) "#Hκ Hh". iApply (IH with "LFT PROPH UNIQ Hκ Incl2 Hh B2"); [done..|].
+      by rewrite (struct_goffset_slice _ _ _ _ _ PMThin). }
     iModIntro. iApply (step_fupdN_wand with "Upd"). iIntros ">[$ [V1 V2]] !>".
     rewrite /= /view_struct.
     iSplitL; [|iExists bs; iApply (lguards_weaken_later with "Pad"); lia].
@@ -3569,7 +3573,7 @@ Section lty_share_view4.
     lty_no_opened (GStructLty Lay true lts) = true →
     share_view_fstmt (GStructLty Lay true lts).
   Proof.
-    intros Hall Hw Hn. rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & Hu & Hf).
+    intros Hall Hw Hn. rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & Hu & _ & _ & Hf).
     cbn in Hu. apply no_opened_fields in Hn.
     destruct (hlist_snoc_inv lts Hu) as (𝔄lb & 𝔗 & lb & lt & Heq).
     have E := f_equal (@projT1 _ _) Heq. simpl in E. subst.
@@ -3666,7 +3670,7 @@ Section lty_share_view4.
       destruct u; last first.
       { have Hst : ∀ s, wpos_in s → lty_wfg s (StructLty Lay lts) →
           lty_no_opened (StructLty Lay lts) = true → share_view_bstmt (StructLty Lay lts).
-        { intros s Hs Hw Hn. rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & _ & Hw).
+        { intros s Hs Hw Hn. rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & _ & _ & _ & Hw).
           apply no_opened_fields in Hn. apply share_view_struct. clear Lay.
           induction IH as [|𝔅 𝔅l lt lts Hlt _ IH']; [constructor|].
           destruct Hw as [Hw1 Hw2]. apply HForall_cons_inv in Hn as [Hn1 Hn2].
@@ -3688,7 +3692,7 @@ Section lty_share_view4.
     - (* A sum. *)
       have Hst : ∀ s, wpos_in s → lty_wfg s (SumLty EL tyl i lt) →
         lty_no_opened (SumLty EL tyl i lt) = true → share_view_stmt (SumLty EL tyl i lt).
-      { intros s Hs (_ & _ & _ & Hw) Hn. destruct (wpos_in_in_nroot s Hs).
+      { intros s Hs (_ & _ & _ & _ & Hw) Hn. destruct (wpos_in_in_nroot s Hs).
         apply share_view_sum, share_view_bstmt_stmt, (proj1 IH (wpos_child s (uk_in (wp_uk s)))); done. }
       split; [intros s Hs _ ? ?; apply share_view_stmt_bstmt; [by left|by apply (Hst s)]|].
       intros Hc Hw Hn. apply share_view_fstmt_nonleaf; [done|done|]. by apply (Hst wpos_uref).
@@ -3734,7 +3738,7 @@ Section lty_share_view4.
         cbn [lty_no_opened] in Hn.
         apply share_view_union. rewrite foldr_and_hcmap HForall_hlookup_iff in Hw.
         apply HForall_hlookup_iff=> j lt Hj.
-        move: (Hw j) (proj1 (foldr_andb_hcmap_true _ _) Hn j). rewrite Hj=> Hwj Hnj.
+        move: (Hw j) (proj1 (foldr_andb_hcmap_true _ _) Hn j). rewrite Hj. intros [_ Hwj] Hnj.
         by apply (proj1 (HForall_hlookup _ _ j IH lt Hj) (wpos_child s (uk_in (wp_uk s)))). }
       split; [intros s Hs _; by apply Hst|].
       intros Hc Hw Hn. apply share_view_fstmt_nonleaf; [done|done|].
@@ -3754,7 +3758,7 @@ Section lty_share_view4.
         lty_no_opened (SumAnyLty ELs ltss) = true → share_view_stmt (SumAnyLty ELs ltss).
       { intros s Hs (_ & _ & _ & _ & Hw) Hn. destruct (wpos_in_in_nroot s Hs).
         apply share_view_sumany=> j.
-        rewrite foldr_and_hcmap HForall_hlookup_iff in Hw. destruct (Hw j) as [Hwj _].
+        rewrite foldr_and_hcmap HForall_hlookup_iff in Hw. destruct (Hw j) as (_ & Hwj & _).
         have Hnj : lty_no_opened (ltss +!! j) = true.
         { revert Hn. cbn [lty_no_opened]. rewrite foldr_andb_hcmap_true. intros Hn. apply Hn. }
         apply share_view_bstmt_stmt, (proj1 (HForall_hlookup _ _ j IHs) (wpos_child s (uk_in (wp_uk s)))); done. }

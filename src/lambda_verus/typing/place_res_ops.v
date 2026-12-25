@@ -145,7 +145,9 @@ Section view_acc.
     lty_vknown (pctx_plug K lt') = lty_vknown (pctx_plug K lt).
   Proof.
     intros Hn H. induction K; cbn [pctx_nend] in Hn; simpl;
-      try (match type of Hn with _ = false ∧ _ => destruct Hn as [He Hn]; rewrite He /= end);
+      try (match type of Hn with
+           | _ = false ∧ _ => destruct Hn as [He Hn]; rewrite He /=
+           | ¬ _ ∧ _ => destruct Hn as [_ Hn] end);
       rewrite ?hcmap_app ?hcmap_hlist_set /= ?(IHK lt lt' Hn H) //.
   Qed.
 
@@ -180,7 +182,9 @@ Section view_acc.
     lty_vknown (pctx_plug K lt') → lty_vknown (pctx_plug K lt).
   Proof.
     intros Hn H. induction K; cbn [pctx_nend] in Hn; simpl;
-      try (match type of Hn with _ = false ∧ _ => destruct Hn as [He Hn]; rewrite He /= end);
+      try (match type of Hn with
+           | _ = false ∧ _ => destruct Hn as [He Hn]; rewrite He /=
+           | ¬ _ ∧ _ => destruct Hn as [_ Hn] end);
       rewrite ?hcmap_app ?hcmap_hlist_set /=; try done.
     all: try (by apply foldr_andb_insert_imp, (IHK lt lt' Hn H)).
     all: try (by apply (IHK lt lt' Hn H)).
@@ -564,10 +568,10 @@ Section view_acc.
       simpl; simpl in HK, Hsw, Htm; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end); try done; iIntros "V"; try by iDestruct "V" as "[]".
     - done.
     - destruct Htm as [Htp Htm].
-      have Ho : struct_goffsets Lay u (𝔄lb ++ 𝔄f :: 𝔄la) !! length 𝔄lb =
-          Some (struct_goffset Lay u (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb)).
-      { apply struct_goffset_lookup. rewrite length_app /=. lia. }
-      rewrite /view_struct hmap_app fields_node_field; [|by rewrite length_hcmap|done].
+      have Ho : ∀ pm, struct_goffsets Lay u (𝔄lb ++ 𝔄f :: 𝔄la) pm !! length 𝔄lb =
+          Some (struct_goffset Lay u (𝔄lb ++ 𝔄f :: 𝔄la) pm (length 𝔄lb)).
+      { intros. apply struct_goffset_lookup. rewrite length_app /=. lia. }
+      rewrite /view_struct hmap_app fields_node_field; [|by rewrite length_hcmap|apply Ho].
       iDestruct "V" as "[(_ & V & _) _]". by iApply (IH with "V").
     - done.
     - rewrite /psum_proj_or. destruct (psum_proj i x) as [y|] eqn:Hy; last first.
@@ -643,7 +647,13 @@ Section view_acc.
         fslot u (pctx_rfn K (phd (psepr x)) ζm (fcode (length 𝔄lb) ++ q) r).
       { rewrite /fslot. destruct u; [|done]. rewrite /syn_vmty. f_equal. f_equal. exact IHc. }
       split_and!.
-      + intros n π. cbn [prfn_bmask]. rewrite !pmap_app /= !plist_to_list_app_cons.
+      + intros n π. cbn [prfn_bmask].
+        (* The offsets of the nodes, at the metadata of the refinements: the same. *)
+        match goal with |- fill_fields (zip (struct_goffsets _ _ _ (prfn_pmeta ?r1)) _) _ =
+            fill_fields (zip (struct_goffsets _ _ _ (prfn_pmeta ?r2)) _) _ =>
+          have -> : prfn_pmeta r1 = prfn_pmeta r2
+            by rewrite !prfn_pmeta_gstruct !prfns_pmeta_app !prfns_pmeta_cons IHc end.
+        rewrite !pmap_app /= !plist_to_list_app_cons.
         rewrite Hs IHa. done.
       + intros π. cbn [prfn_den]. by rewrite !pmap_app /= IHb.
       + rewrite !prfn_pmeta_gstruct !prfns_pmeta_app !prfns_pmeta_cons. by rewrite IHc.
@@ -1046,7 +1056,7 @@ Section view_acc.
       have Hff : struct_fields L 𝔄s !! n0 = Some (o, syn_mty 𝔄f).
       { by rewrite /struct_fields lookup_zip_with Ho list_lookup_fmap Hs𝔄. }
       have Hbf := Forall_lookup_1 _ _ _ _ (struct_fields_bounds L 𝔄s) Hff. simpl in Hbf.
-      have Hgo : struct_goffset L false 𝔄s n0 = o by rewrite /struct_goffset /struct_offset Ho.
+      have Hgo : struct_goffset L false 𝔄s PMThin n0 = o by rewrite /struct_goffset /struct_offset Ho.
       have Hvx : syn_vbsize x = struct_size L 𝔄s by rewrite syn_vbsize_struct.
       have Hvy : syn_vbsize y = syn_bsize 𝔄f by rewrite syn_vbsize_sized.
       have Hly : ptr_valid_range (l +ₗ o) (syn_vbsize y).
@@ -1054,7 +1064,7 @@ Section view_acc.
       destruct (pctx_hfits_valid K y ζm (fcode n0 ++ q) (l +ₗ o) Hreg Hin Hsw Htm Hly) as (_ & Hbd & _).
       rewrite Hvy in Hbd. set ho := pctx_hole_offset K y in Hbd |- *.
       rewrite Hgo !hmap_app /= !fields_bfacts_app /= !papp_sepl !papp_sepr.
-      have Hhd : default 0%nat (head (drop n0 (struct_goffsets L false 𝔄s))) = o.
+      have Hhd : default 0%nat (head (drop n0 (struct_goffsets L false 𝔄s PMThin))) = o.
       { rewrite /struct_goffsets head_lookup lookup_drop Nat.add_0_r Ho. done. }
       rewrite Hhd. rewrite (list_slice_inserts_in o (syn_bsize 𝔄f) ho); [|rewrite HF Hvx; exact Hbf|rewrite Hfb; lia].
       have Hout : ∀ k o' 𝔅1, k ≠ n0 → struct_offsets L 𝔄s !! k = Some o' → 𝔄s !! k = Some 𝔅1 →
@@ -1353,18 +1363,21 @@ Section view_acc.
       + iIntros (lt' p' r' dh' gh' dn gn fb ????? (?&?&?&?) ???) "_ _ V'".
         iApply (lty_view_depth_mono with "V'"); lia.
     - destruct Htm as [Htp Htm].
-      have Ho : struct_goffsets Lay u (𝔄lb ++ 𝔄f :: 𝔄la) !! length 𝔄lb =
-          Some (struct_goffset Lay u (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb)).
-      { apply struct_goffset_lookup. rewrite length_app /=. lia. }
-      rewrite /view_struct hmap_app fields_node_field; [|by rewrite length_hcmap|done].
+      have Ho : ∀ pm, struct_goffsets Lay u (𝔄lb ++ 𝔄f :: 𝔄la) pm !! length 𝔄lb =
+          Some (struct_goffset Lay u (𝔄lb ++ 𝔄f :: 𝔄la) pm (length 𝔄lb)).
+      { intros. apply struct_goffset_lookup. rewrite length_app /=. lia. }
+      rewrite /view_struct hmap_app fields_node_field; [|by rewrite length_hcmap|apply Ho].
       iDestruct "V" as "[(Vb & V & Va) [%bs #Gpad]]".
       iDestruct (IH with "GR V") as (dh gh) "(% & Vh & Gs & Cl)"; [done..|].
+      (* The offset of the hole: at the metadata of the refinement, that of the value. *)
+      have Hpmg := pctx_rfn_pmeta_get (GPField Lay u lb K la) x ζm q r Hsw (conj Htp Htm) Hpmx.
+      simpl in Hpmg. rewrite Hpmg.
       iExists dh, gh. iFrame "Vh". iSplit; [done|]. iFrame "Gs". iSplit.
       + iDestruct "Cl" as "[Cl _]".
         iIntros (lt' p' r' dh' gh' dn gn Hsz Hf Hb Hpm Hlsh' Hle Heq) "V'".
         have Hpm' := pctx_rfn_pmeta_change (GPField Lay u lb K la) x ζm q r r'
           Hsw (conj Htp Htm) Hpm.
-        simpl in Hpm'. rewrite Hpm'.
+        simpl in Hpm'. rewrite Hpm' Hpmg.
         rewrite /view_struct hmap_app fields_node_field; [|by rewrite length_hcmap|done].
         iSplitR "Gpad"; [iSplitL "Vb"; [|iSplitL "Cl V'"]|].
         * iApply (fields_node_hmap_mono with "Vb"). apply HForall_forall=> ??????.
@@ -1378,7 +1391,7 @@ Section view_acc.
         have Hpm' := pctx_rfn_pmeta_change (GPField Lay u lb K la) x ζm q r r'
           Hsw (conj Htp Htm) Hpm.
         have Hpb := proj2 (pctx_rfn_bset (GPField Lay u lb K la) x 0 fb ζm q r' Hsw).
-        simpl in Hpm', Hpb. rewrite papp_sepl papp_sepr /= in Hpb |- *. rewrite Hpb Hpm'.
+        simpl in Hpm', Hpb. rewrite papp_sepl papp_sepr /= in Hpb |- *. rewrite Hpb Hpm' Hpmg.
         rewrite /view_struct hmap_app fields_node_field; [|by rewrite length_hcmap|done].
         iSplitR "Gpad"; [iSplitL "Vb"; [|iSplitL "Cl V'"]|].
         * iApply (fields_node_hmap_mono with "Vb"). apply HForall_forall=> ??????.
@@ -1393,8 +1406,8 @@ Section view_acc.
       iExists dh, gh. iFrame "Vh". iSplit; [iPureIntro; destruct_and!; split_and!; try lia; done|].
       iFrame "Gs". iSplit.
       { rewrite /ptr_sgrd. iExists (prfn_pmeta (pctx_rfn K x.2 ζm (false :: q) r)). iSplit.
-        { iPureIntro. split; [rewrite /prfn_pmeta; apply syn_kind_pmeta|]. intros Hf.
-          split; [rewrite pctx_rfn_rpmeta // pctx_rpmeta_nfat //|by eapply oroot_ok_pm_valid]. }
+        { iPureIntro. split; [rewrite /prfn_pmeta; apply syn_kind_pmeta|].
+          split; [by apply pctx_rfn_pmeta_get|by eapply oroot_ok_pm_valid]. }
         iSplit; [iPureIntro; rewrite -(pctx_rfn_vbsize K x.2 ζm (false :: q) r) //; exact (proj1 Hok)|].
         iSplit; [iExact "Vp"|].
         iApply (ptr_vgrd_trans_r with "[] Gp").
@@ -1468,8 +1481,8 @@ Section view_acc.
       iSplit.
       { iSplit.
         - rewrite /ptr_sgrd. iExists (prfn_pmeta (pctx_rfn K (uniq_bor_current x) ζm _ r)). iSplit.
-          { iPureIntro. split; [rewrite /prfn_pmeta; apply syn_kind_pmeta|]. intros Hf.
-            split; [rewrite pctx_rfn_rpmeta // pctx_rpmeta_nfat //|by eapply ty_vvalid_pm_valid]. }
+          { iPureIntro. split; [rewrite /prfn_pmeta; apply syn_kind_pmeta|].
+            split; [by apply pctx_rfn_pmeta_get|by eapply ty_vvalid_pm_valid]. }
           iSplit; [iPureIntro; by rewrite (pctx_rfn_vbsize K (uniq_bor_current x) ζm _ r) in Hvv'|].
           iSplit; [iExact "Vp"|].
           iApply (ptr_vgrd_trans_r with "[] Gp").
@@ -2014,11 +2027,14 @@ Section view_acc.
       simpl; simpl in HK, Hsw, Htm; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end); try done; iIntros (Hl) "V"; try by iDestruct "V" as "[]".
     - iPureIntro. intros _. by rewrite syn_vbsize_sized in Hl.
     - destruct Htm as [Htp Htm].
-      have Ho : struct_goffsets Lay u (𝔄lb ++ 𝔄f :: 𝔄la) !! length 𝔄lb =
-          Some (struct_goffset Lay u (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb)).
-      { apply struct_goffset_lookup. rewrite length_app /=. lia. }
-      rewrite /view_struct hmap_app fields_node_field; [|by rewrite length_hcmap|done].
+      have Ho : ∀ pm, struct_goffsets Lay u (𝔄lb ++ 𝔄f :: 𝔄la) pm !! length 𝔄lb =
+          Some (struct_goffset Lay u (𝔄lb ++ 𝔄f :: 𝔄la) pm (length 𝔄lb)).
+      { intros. apply struct_goffset_lookup. rewrite length_app /=. lia. }
+      rewrite /view_struct hmap_app fields_node_field; [|by rewrite length_hcmap|apply Ho].
       iDestruct "V" as "[(_ & V & _) _]".
+      have Hpmg : prfn_pmeta (pctx_rfn (GPField Lay u lb K la) x ζm q r) = syn_pmeta x.
+      { apply pctx_rfn_pmeta_get; [done|by split|]. by rewrite prfn_pmeta_sized // syn_pmeta_sized. }
+      simpl in Hpmg. rewrite Hpmg.
       iApply (IH with "V"); [done..|]. by apply struct_field_vbound.
     - rewrite /view_own. iDestruct "V" as "(_ & _ & %Hok & _ & _ & V)".
       have Hpm : prfn_pmeta (pctx_rfn K x.2 ζm (false :: q) r) = syn_pmeta x.2.
@@ -2599,7 +2615,7 @@ Section vcleaf.
       intros u Hs; simpl in Hs; try done.
     - (* A struct. *)
       destruct Hs as [_ Hs]. rewrite ltys_shrin_fix in Hs. cbn [lty_excl].
-      generalize (struct_goffsets L u' 𝔄l) as offsets.
+      generalize (struct_goffsets L u' 𝔄l PMThin) as offsets.
       induction IH as [|𝔅 𝔅l lt lts Hlt _ IH']; intros offsets; [by destruct offsets|].
       destruct Hs as [Hs1 Hs2]. destruct offsets as [|o offsets]; [done|]. simpl.
       rewrite (Hlt u Hs1) /=. by apply IH'.
@@ -2626,7 +2642,7 @@ Section vcleaf.
     - done.
     - intros 𝔄 lt β _ Hs. exact (lty_shrinb_excl lt false Hs).
     - intros 𝔄l Ly lts _ Hk. cbn [lty_excl]. revert Hk.
-      generalize (hcmap (λ _ lt, lty_excl lt) lts) (struct_goffsets Ly false 𝔄l).
+      generalize (hcmap (λ _ lt, lty_excl lt) lts) (struct_goffsets Ly false 𝔄l PMThin).
       intros kss offsets Hk. induction Hk as [|ks kss0 -> _ IH] in offsets |- *; [by destruct offsets|].
       destruct offsets as [|o offsets]; [done|]. exact (IH offsets).
     - by intros 𝔄 n ? ty lt _ _ _ Hk.
@@ -2872,12 +2888,14 @@ Section vcleaf.
     - intros 𝔄l Ly lts Hs _ IH y ζm q _ Hk. move: Hk; cbn [lty_vknown]; move=> /andb_True [_ Hk].
       rewrite lty_rfn_struct.
       change (syn_fval (𝔄:=structₛ Ly 𝔄l) (prfn_wit (𝔄:=structₛ Ly 𝔄l) (inr ?rs))) with
-        (FVTuple <$> mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) (pmap (λ _ r', prfn_wit r') rs)))).
+        ((λ fvs, FVTuple (fv_top <$> fvs)) <$>
+          mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) (pmap (λ _ r', prfn_wit r') rs)))).
       rewrite plist_pmap_fval_wit IH //.
     - intros 𝔄 n ? ty lt Hs _ Hsl IH y ζm q _ Hk. cbn [lty_rfn lty_vknown] in Hk |- *.
       have Hsh := slty_vcleaf_sshape _ Hsl.
       have Hlen : length (prfn_list (lty_rfn lt (array_to_list y) ζm (fcode 0 ++ q))) = n.
       { by rewrite length_lty_rfn_sshape // length_array_to_list. }
+      have ? : Sized 𝔄 by rewrite /Sized.
       rewrite -!syn_fval_array_to_list.
       change (prfn_wit (𝔄:=arrayₛ n 𝔄) (inr ?rs)) with (pmap (λ _ r', prfn_wit r') rs).
       rewrite array_to_list_parray parray_to_list_pmap parray_to_list_set //.
@@ -3668,7 +3686,7 @@ Section den.
         [|by rewrite Hpg|by rewrite !prfn_pmeta_inl].
       by rewrite Hpg Hs prfn_bmask_inl /= Hlf.
     - have E := prfn_bmask_plug K x ζm q (inl (PlaceGhost w ζi)) (inl (PlaceGhost w ζi)) n π
-        Hreg Hin Hsw Htp ltac:(by rewrite Hpg) eq_refl Hms.
+        Hreg Hin Hsw Htp ltac:(by rewrite Hpg) eq_refl Hpg Hms.
       rewrite Hpg Hs prfn_bmask_inl /= fit_length in E; [|done].
       by rewrite -E.
   Qed.
@@ -3830,10 +3848,10 @@ Section unblock.
       simpl; simpl in HK, Hsw, Htm, Hpr; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end); try done; iIntros "V"; try by iDestruct "V" as "[]".
     - done.
     - destruct Htm as [Htp Htm].
-      have Ho : struct_goffsets Lay u (𝔄lb ++ 𝔄f :: 𝔄la) !! length 𝔄lb =
-          Some (struct_goffset Lay u (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb)).
-      { apply struct_goffset_lookup. rewrite length_app /=. lia. }
-      rewrite /view_struct hmap_app fields_node_field; [|by rewrite length_hcmap|done].
+      have Ho : ∀ pm, struct_goffsets Lay u (𝔄lb ++ 𝔄f :: 𝔄la) pm !! length 𝔄lb =
+          Some (struct_goffset Lay u (𝔄lb ++ 𝔄f :: 𝔄la) pm (length 𝔄lb)).
+      { intros. apply struct_goffset_lookup. rewrite length_app /=. lia. }
+      rewrite /view_struct hmap_app fields_node_field; [|by rewrite length_hcmap|apply Ho].
       iDestruct "V" as "[(_ & V & _) _]". by iApply (IH with "V").
     - rewrite /view_own. iDestruct "V" as "(_ & _ & %Hok & _ & %Hbl & V)".
       have Hpm : prfn_pmeta (pctx_rfn K x.2 ζm (false :: q) r) = syn_pmeta x.2.
@@ -4214,7 +4232,7 @@ Section drop.
       their lenders), then the memory of the place is freed. *)
   Lemma type_drop_oplace_res_instr {𝔄} E L I p n (nz: Z) {az: Z} (lt: lty 𝔄) :
     lty_freeb lt = true → n = lty_size lt → nz = Z.of_nat n → az = Z.of_nat (lty_align lt) →
-    typed_instr E L I +[p ◁ₗown{n} lt] (drop_boxes lt p;; new_delete.delete [ #nz; #az; p])%E
+    typed_instr E L I +[p ◁ₗown{n} lt] (drop_boxes lt p #☠;; new_delete.delete [ #nz; #az; p])%E
       (λ _, +[]) (λ post '-[x], post -[]).
   Proof.
     intros Hf Hn Hnz Haz. eapply typed_instr_tr_impl;

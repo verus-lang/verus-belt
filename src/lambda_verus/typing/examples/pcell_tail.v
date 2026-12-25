@@ -37,7 +37,7 @@ Section pcell_tail_example.
   Notation Sp := (GStructLty S_head true +[OfTy i32t; SliceLty i32t]).
   Notation Khead α := (PShr α (GPField S_head true +[] (PHole (𝔅:=intₛ i32)) +[SliceLty i32t])).
 
-  Lemma S_goffsets_head : tstruct_goffsets S_head [intₛ i32; sliceₛ (intₛ i32)] !! 0%nat = Some S_head_offset.
+  Lemma S_goffsets_head : tstruct_goffsets S_head [intₛ i32; sliceₛ (intₛ i32)] PMThin !! 0%nat = Some S_head_offset.
   Proof.
     change [intₛ i32; sliceₛ (intₛ i32)] with ([intₛ i32] ++ [sliceₛ (intₛ i32)]).
     rewrite tstruct_goffsets_snoc lookup_app_l; [|rewrite length_tstruct_offsets /=; lia].

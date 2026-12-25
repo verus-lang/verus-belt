@@ -117,7 +117,7 @@ Section lty_forget.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind'; intros Hf; try done.
     - apply lty_forget_struct in Hf as [-> Hf]. cbn [lty_excl].
-      apply concat_nil_Forall. revert Hf. generalize (struct_goffsets L false 𝔄l).
+      apply concat_nil_Forall. revert Hf. generalize (struct_goffsets L false 𝔄l PMThin).
       induction IH as [|𝔅 𝔅l lt lts IHh IHt IH']; intros offsets Hf; [by destruct offsets|].
       destruct Hf as (_ & Hl & Hf). destruct offsets as [|o offsets]; [constructor|]. cbn [zip_with hcmap]. constructor.
       + by rewrite IHh.
@@ -436,7 +436,7 @@ Section pctx_fun.
     match K in pctx 𝔅 𝔄 return ~~𝔄 → thin_ptr → iProp Σ with
     | PHole => λ _ _, True
     | @GPField _ _ _ 𝔄lb 𝔄 𝔄la L u _ K _ => λ x l,
-        pctx_ptrs K n (phd (psepr x)) (l +ₗ struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
+        pctx_ptrs K n (phd (psepr x)) (l +ₗ struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (syn_pmeta x) (length 𝔄lb))
     (* The cell of an owned pointer, a unique borrow, a shared reference or a resolved unique
        borrow is a pointer of the metadata of its referent ([own_node], [uniq_node]), whose
        addresses are valid at the size of the value of the referent; the referent has the
@@ -652,14 +652,14 @@ Section pctx_fun.
     wp_view s = true → lty_wfg s (pctx_plug K lt) → pctx_no_opened K.
   Proof.
     induction K in s, lt |- *; cbn [pctx_plug pctx_no_opened]; intros Hv; [done|..];
-      first [rewrite lty_wfg_struct ltys_wfg_app; intros (_ & _ & _ & _ & H & _); by eapply IHK; [|exact H]
+      first [rewrite lty_wfg_struct ltys_wfg_app; intros (_ & _ & _ & _ & _ & _ & H & _); by eapply IHK; [|exact H]
             |intros (_ & _ & _ & _ & Hv' & _); by rewrite Hv in Hv'
             |intros (_ & _ & _ & H); by eapply IHK; [|exact H]
             |intros (_ & _ & _ & _ & H); by eapply IHK; [|exact H]
             |intros (_ & _ & _ & _ & H & _); by eapply IHK; [|exact H]
             |intros (_ & _ & _ & _ & _ & H); by eapply IHK; [|exact H]
             |intros (_ & _ & _ & _ & _ & _ & H); by eapply IHK; [|exact H]
-            |intros (_ & _ & _ & H); apply foldr_and_hlist_set_at in H; by eapply IHK; [|exact H]].
+            |intros (_ & _ & _ & H); apply foldr_and_hlist_set_at in H; destruct H as [_ H]; by eapply IHK; [|exact H]].
   Qed.
 
   (** No opened node below a shared reference of a well-formed place. *)
@@ -815,11 +815,12 @@ Section wp_pctx.
     destruct K; try done; by apply IHK.
   Qed.
 
-  (** A tail path has no split ([pctx_mok]). *)
-  Lemma pctx_fat_mok {𝔅 𝔄} (K: pctx 𝔅 𝔄) c b : pctx_fat K true = true → pctx_mokb K c b.
+  (** A tail path has no split, and its tails of a trait-object kind have the metadata of the
+      root ([pctx_mok]). *)
+  Lemma pctx_fat_mok {𝔅 𝔄} (K: pctx 𝔅 𝔄) b : pctx_fat K true = true → pctx_mokb K true b.
   Proof.
-    induction K in c |- *; simpl; try done; [|by apply IHK].
-    intros [_ ?]%andb_prop. by apply IHK.
+    induction K; simpl; try done; try by apply IHK.
+    intros [Hu ?]%andb_prop. split; [done|]. rewrite Hu. by apply IHK.
   Qed.
 
   (** The referent of the last pointer step is at a valid range of the size of its value. *)
@@ -915,27 +916,22 @@ Section wp_pctx.
 
   (** The tail of a struct with an unsized tail is aligned if the struct is: it is at a multiple
       of its alignment, which divides that of the struct. *)
-  Lemma thin_ptr_aligned_tstruct_tail L 𝔄lb 𝔄 l :
+  Lemma thin_ptr_aligned_tstruct_tail L 𝔄lb 𝔄 l pm :
     thin_ptr_aligned l (syn_align (tstructₛ L (𝔄lb ++ [𝔄]))) →
-    thin_ptr_aligned (l +ₗ struct_goffset L true (𝔄lb ++ [𝔄]) (length 𝔄lb)) (syn_align 𝔄).
+    thin_ptr_aligned (l +ₗ struct_goffset L true (𝔄lb ++ [𝔄]) pm (length 𝔄lb)) (syn_align 𝔄).
   Proof.
-    destruct (lm_hasdyn (syn_meta 𝔄)) eqn:Hd.
-    { (* a trait-object tail: its static alignment is 1 *)
-      intros _. destruct (syn_meta_hasdyn 𝔄 Hd) as [u Hu].
-      rewrite /syn_align /syn_mty Hu. apply thin_ptr_aligned_1. }
-    rewrite syn_align_tstruct // /struct_goffset tstruct_goffsets_snoc lookup_app_r;
+    rewrite syn_align_tstruct /struct_goffset tstruct_goffsets_snoc lookup_app_r;
       [|by rewrite length_tstruct_offsets]. rewrite length_tstruct_offsets Nat.sub_diag /=.
-    have Ha : 0 < syn_align 𝔄 by apply mty_align_pos, syn_mty_wf.
-    intros Hal. apply (thin_ptr_aligned_field _ _ _ _ Hal); [by apply align_up_divide|].
-    apply Nat.divide_lcm_r.
+    intros Hal. apply (thin_ptr_aligned_field _ _ _ _ Hal); [|apply Nat.divide_lcm_r].
+    etrans; [apply tail_align_divide|apply align_up_divide, tail_align_pos].
   Qed.
 
   (** A field of an aligned struct of a valid layout is aligned: it is at a multiple of its
       alignment, which divides that of the struct. *)
-  Lemma thin_ptr_aligned_gfield L u 𝔄lb 𝔄 𝔄la l :
+  Lemma thin_ptr_aligned_gfield L u 𝔄lb 𝔄 𝔄la l pm :
     lm_valid (syn_meta (gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))) →
     thin_ptr_aligned l (syn_align (gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))) →
-    thin_ptr_aligned (l +ₗ struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)) (syn_align 𝔄).
+    thin_ptr_aligned (l +ₗ struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) pm (length 𝔄lb)) (syn_align 𝔄).
   Proof.
     intros Hv Hal. destruct u.
     2: { rewrite /struct_goffset. apply (thin_ptr_aligned_struct_field _ _ _ 𝔄); [|done].
@@ -944,10 +940,7 @@ Section wp_pctx.
     { by apply thin_ptr_aligned_tstruct_tail. }
     rewrite app_comm_cons app_assoc in Hv Hal |- *.
     set hs := 𝔄lb ++ 𝔄 :: 𝔄la.
-    destruct (lm_hasdyn (syn_meta 𝔄')) eqn:Hd.
-    { exfalso. move: Hv. rewrite /= /gtail_meta fmap_app /= last_snoc.
-      destruct (syn_meta 𝔄'); simpl in Hd |- *; rewrite ?Hd; done. }
-    rewrite syn_align_tstruct // in Hal.
+    rewrite syn_align_tstruct in Hal.
     have [_ [Hwf _]] := tstruct_lay_wf L hs.
     apply mty_wf_tuple_inv in Hwf as (_ & _ & _ & _ & _ & Hfa).
     have Hj : (length 𝔄lb < length (tstruct_lay L hs).(sl_offsets))%nat.
@@ -956,7 +949,7 @@ Section wp_pctx.
     have Hf : zip (tstruct_lay L hs).(sl_offsets) (syn_mty <$> hs) !! length 𝔄lb = Some (o, syn_mty 𝔄).
     { rewrite lookup_zip_with Ho /= list_lookup_fmap /hs lookup_app_r // Nat.sub_diag //. }
     destruct (Forall_lookup_1 _ _ _ _ Hfa Hf) as [Ho' Ha'].
-    have -> : struct_goffset L true (hs ++ [𝔄']) (length 𝔄lb) = o.
+    have -> : struct_goffset L true (hs ++ [𝔄']) pm (length 𝔄lb) = o.
     { rewrite /struct_goffset tstruct_goffsets_snoc lookup_app_l // Ho //. }
     apply (thin_ptr_aligned_field _ _ _ _ Hal); [done|].
     rewrite /hl_full_align. etrans; [exact Ha'|apply Nat.divide_lcm_l].
@@ -1162,11 +1155,6 @@ End cpd_gen.
 Section pctx_acc.
   Context `{!typeG Σ}.
 
-  Lemma pctx_rfn_pmeta_get {𝔅 𝔄} (K: pctx 𝔅 𝔄) x ζm q r :
-    pctx_swf K → pctx_tpmok K → prfn_pmeta r = syn_pmeta (pctx_get K x) →
-    prfn_pmeta (pctx_rfn K x ζm q r) = syn_pmeta x.
-  Proof. intros. rewrite pctx_rfn_rpmeta //. by apply pctx_rpmeta_get. Qed.
-
   (** Below a context of a sized hole, the refinement has the metadata of the value. *)
   Lemma pctx_rfn_pmeta_sized {𝔅 𝔄} (K: pctx 𝔅 𝔄) x ζm q r :
     pctx_swf K → pctx_tpmok K → syn_sized 𝔅 → prfn_pmeta (pctx_rfn K x ζm q r) = syn_pmeta x.
@@ -1187,7 +1175,7 @@ Section pctx_acc.
     match K in pctx 𝔅 𝔄 return ~~𝔄 → thin_ptr → list (bkend * list abyte) → iProp Σ with
     | PHole => λ _ _ _, True
     | @GPField _ _ _ 𝔄lb 𝔄 𝔄la L u _ K _ => λ x l,
-        pctx_bptrs K n (phd (psepr x)) (l +ₗ struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
+        pctx_bptrs K n (phd (psepr x)) (l +ₗ struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (syn_pmeta x) (length 𝔄lb))
     | GPOwn _ _ K => λ x l bss,
         match bss with
         | (bkp, bs) :: bss' => bk_wf bkp ∗ ptr_vcell_atb bkp l x.1.1 (syn_pmeta x.2) bs ∗
@@ -1248,7 +1236,8 @@ Section pctx_acc.
   Lemma pctx_bptrs_pe_wp {𝔅 𝔄} E (K: pctx 𝔅 𝔄) n x (l: thin_ptr) bss r (b c: bool) (R: iProp Σ)
       (Φ: thin_ptr → ptr_meta → iProp Σ) :
     ↑naN ⊆ E → (b → pctx_ptail K c) → pe_nonval r → pctx_mok K c →
-    pe_wp (pctx_mflag K b && c) E r (λ l0 pm0, ⌜l0 = l ∧ (c → pm0 = syn_pmeta x ∧ (pctx_fat K true = false → pm_valid pm0))⌝ ∗ R) -∗
+    pe_wp (pctx_mflag K b && c) E r (λ l0 pm0, ⌜l0 = l ∧ (c → pm0 = syn_pmeta x ∧ (pctx_fat K true = false → pm_valid pm0))⌝ ∗
+      tail_vfacts c x l ∗ R) -∗
     pctx_bptrs K n x l bss -∗
     (∀ pm, ⌜b → pm = syn_pmeta (pctx_get K x)⌝ -∗ R -∗ pctx_bptrs K n x l bss -∗
       Φ (pctx_thin_ptr K n x l) pm) -∗
@@ -1260,39 +1249,62 @@ Section pctx_acc.
       intros HE Hb Hr Hmok; cbn [pctx_bptrs pctx_place pctx_thin_ptr pctx_get pctx_mflag pctx_ptail pctx_mokb pctx_fat andb] in *.
     - (* PHole *)
       iIntros "H Ptrs C". iApply (pe_wp_flag_eq (b && c)); [revert Hb; destruct b, c; naive_solver|].
-      iApply (pe_wp_mono with "[Ptrs C] H"). iIntros (lr pmr) "[[-> %Hc] R]".
+      iApply (pe_wp_mono with "[Ptrs C] H"). iIntros (lr pmr) "[[-> %Hc] [_ R]]".
       iApply ("C" with "[%] R Ptrs"). intros Hb'. by destruct (Hc (Hb Hb')).
     - (* GPField *)
-      iIntros "H Ptrs C". iApply (IH _ _ _ _ _ R with "[H] Ptrs C"); [done|done|done|done|].
-      cbn [pe_wp].
-      iDestruct (pe_wp_flag_eq _ ((pctx_mflag K b && (u && hnilb la && c)) &&
-        bool_decide ((if u && hnilb la then syn_kind 𝔄f else MKThin) ≠ MKThin)) with "H") as "H".
-      { clear IH. destruct (pctx_mflag K b), c, (u && hnilb la); simpl;
-          rewrite ?andb_true_r ?andb_false_r; try done; by rewrite bool_decide_false. }
-      iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> %Hc] R]". iFrame "R".
-      destruct (pctx_field_pm L u la x c pmr (λ h, proj1 (Hc h))) as [H1 H2]. iPureIntro. split.
-      { intros Hm. apply H1. revert Hm. destruct (pctx_mflag K b); simpl; tauto. }
-      split; [done|]. intros Hc'. split; [by apply H2|].
-      intros Hf. destruct (if u && hnilb la then syn_kind 𝔄f else MKThin); [exact I| |];
-        (refine (proj2 (Hc _) _); [revert Hc'; clear IH; destruct u, (hnilb la), c; naive_solver|];
-         by rewrite Hf andb_false_r).
+      destruct Hmok as [Hdc Hmok]. iIntros "H Ptrs C".
+      iApply (IH _ _ _ _ _ R with "[H] Ptrs C"); [done|done|by case_match|done|].
+      destruct (u && hnilb la && bool_decide (syn_kind 𝔄f = MKVtable)) eqn:Ht.
+      + (* The tail of a trait-object kind, at the offset computed from the metadata. *)
+        have ? := Hdc I. subst c.
+        destruct (pctx_field_pm L u la x true (syn_pmeta x) (λ _, eq_refl)) as [_ H2].
+        destruct u; [|done]. destruct la as [|? ? ? ?]; [|done].
+        apply andb_prop in Ht as [_ Hk%bool_decide_eq_true].
+        have Hks : syn_kind (gstructₛ L true (𝔄lb ++ [𝔄f])) = MKVtable.
+        { cbn [syn_kind]. by rewrite fmap_app /= last_snoc. }
+        cbn [pe_wp].
+        iDestruct (pe_wp_flag_eq _ true with "H") as "H"; [by rewrite ?andb_true_r|].
+        iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> %Hc] [#T R]]".
+        destruct (Hc I) as [-> Hpv].
+        iDestruct (tail_vfacts_field L true 𝔄lb 𝔄f [] +[] x true l with "T") as "Tf".
+        iDestruct (tail_vfacts_vtable with "T") as "[#Vx %Hv]"; [done|].
+        iDestruct (tail_step_tok E L 𝔄lb 𝔄f x l Hk Hv with "Vx") as "[$ (%a & %Ha & Tok)]".
+        destruct Ha as (Ha0 & Har & Hoffset). iExists a. iSplit; [done|]. rewrite Hoffset. iFrame "Tok Tf R".
+        iPureIntro. split; [done|]. intros _. cbn [andb] in H2.
+        rewrite Hk in H2. split; [by apply H2|]. done.
+      + (* A field at a static offset. *)
+        cbn [pe_wp].
+        iDestruct (pe_wp_flag_eq _ ((pctx_mflag K b && (u && hnilb la && c)) &&
+          bool_decide ((if u && hnilb la then syn_kind 𝔄f else MKThin) ≠ MKThin)) with "H") as "H".
+        { clear IH. destruct (pctx_mflag K b), c, (u && hnilb la); simpl;
+            rewrite ?andb_true_r ?andb_false_r; try done; by rewrite bool_decide_false. }
+        iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> %Hc] [#T R]]". iFrame "R".
+        iDestruct (tail_vfacts_field L u 𝔄lb 𝔄f 𝔄la la x c l with "T") as "$".
+        destruct (pctx_field_pm L u la x c pmr (λ h, proj1 (Hc h))) as [H1 H2]. iPureIntro. split.
+        { intros Hm. apply H1. revert Hm. destruct (pctx_mflag K b); simpl; tauto. }
+        split; [by rewrite (struct_goffset_field_static L u 𝔄lb 𝔄f 𝔄la la PMThin (syn_pmeta x))|].
+        intros Hc'. split; [by apply H2|].
+        intros Hf. destruct (if u && hnilb la then syn_kind 𝔄f else MKThin); [exact I| |];
+          (refine (proj2 (Hc _) _); [revert Hc'; clear IH; destruct u, (hnilb la), c; naive_solver|];
+           by rewrite Hf andb_false_r).
     - (* POwn *)
       destruct bss as [|[bkp bs] bss]; [by iIntros "_ []"|].
       iIntros "H (#W & Pt & %Hv & #Vp & Ptrs) C".
       iDestruct (ptr_vcell_atb_valid with "Pt") as %[_ Hpv].
       iApply (IH x.2 x.1.1 bss _ true (R ∗ ptr_vcell_atb bkp l x.1.1 (syn_pmeta x.2) bs)%I with "[H Pt] Ptrs [C]");
         [done|done|done|done|..].
-      + rewrite pe_wp_deref_nl //. iApply (pe_wp_mono with "[Pt] H"). iIntros (lr pmr) "[[-> _] R]".
+      + rewrite pe_wp_deref_nl //. iApply (pe_wp_mono with "[Pt] H"). iIntros (lr pmr) "[[-> _] [_ R]]".
         iApply (wp_wand with "[Pt]"); [iApply (wp_ptr_vcell_atb_load with "W Pt"); [done|apply syn_kind_pmeta]|].
         iIntros (v) "[-> Pt]". iExists x.1.1, (syn_pmeta x.2).
         iSplit; [iPureIntro; split; [done|apply syn_kind_pmeta]|].
         iApply (pe_dokm_intro with "[]"); [iApply pe_dokm_own; iApply (vptr_ok_dok with "Vp"); first [by eapply syn_vbsize_tvalid, Hv|by eapply syn_vbsize_tvalid, (proj1 Hv)]|].
-        iSplitR; [iPureIntro; split; [done|intros _; split; [done|intros _; exact Hpv]]|by iFrame].
+        iSplitR; [iPureIntro; split; [done|intros _; split; [done|intros _; exact Hpv]]|].
+        iSplitR; [iApply (tail_vfacts_intro with "Vp"); first [exact Hv|exact (proj1 Hv)]|by iFrame].
       + iIntros (pm Hpm) "[R Pt] Ptrs". iApply ("C" with "[//] R"). by iFrame "W Pt Ptrs Vp %".
     - (* PSum *)
       iIntros "H Ptrs C". iApply (IH with "[H] Ptrs C"); [done|done|done|done|].
       iApply (pe_wp_flag_eq false); [by destruct (pctx_mflag K b)|]. cbn [pe_wp andb].
-      iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> _] R]". pe_fin.
+      iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> _] [_ R]]". pe_fin.
     - (* PUniq *)
       destruct bss as [|[bkp bs] bss]; [by iIntros "_ []"|].
       iIntros "H (#W & Pt & %Hv & #Vp & Ptrs) C".
@@ -1300,12 +1312,13 @@ Section pctx_acc.
       iApply (IH (uniq_bor_current x) (uniq_bor_thin_ptr x) bss _ true
         (R ∗ ptr_vcell_atb bkp l (uniq_bor_thin_ptr x) (syn_pmeta (uniq_bor_current x)) bs)%I
         with "[H Pt] Ptrs [C]"); [done|done|done|done|..].
-      + rewrite pe_wp_deref_nl //. iApply (pe_wp_mono with "[Pt] H"). iIntros (lr pmr) "[[-> _] R]".
+      + rewrite pe_wp_deref_nl //. iApply (pe_wp_mono with "[Pt] H"). iIntros (lr pmr) "[[-> _] [_ R]]".
         iApply (wp_wand with "[Pt]"); [iApply (wp_ptr_vcell_atb_load with "W Pt"); [done|apply syn_kind_pmeta]|].
         iIntros (v) "[-> Pt]". iExists (uniq_bor_thin_ptr x), (syn_pmeta (uniq_bor_current x)).
         iSplit; [iPureIntro; split; [done|apply syn_kind_pmeta]|].
         iSplitR; [iApply (vptr_ok_dok with "Vp"); first [by eapply syn_vbsize_tvalid, Hv|by eapply syn_vbsize_tvalid, (proj1 Hv)]|].
-        iSplitR; [iPureIntro; split; [done|intros _; split; [done|intros _; exact Hpv]]|by iFrame].
+        iSplitR; [iPureIntro; split; [done|intros _; split; [done|intros _; exact Hpv]]|].
+        iSplitR; [iApply (tail_vfacts_intro with "Vp"); first [exact Hv|exact (proj1 Hv)]|by iFrame].
       + iIntros (pm Hpm) "[R Pt] Ptrs". iApply ("C" with "[//] R"). by iFrame "W Pt Ptrs Vp %".
     - (* PShr *)
       destruct bss as [|[bkp bs] bss]; [by iIntros "_ []"|].
@@ -1313,12 +1326,13 @@ Section pctx_acc.
       iDestruct (ptr_vcell_atb_valid with "Pt") as %[_ Hpv].
       iApply (IH x.2 x.1 bss _ true (R ∗ ptr_vcell_atb bkp l x.1 (syn_pmeta x.2) bs)%I with "[H Pt] Ptrs [C]");
         [done|done|done|done|..].
-      + rewrite pe_wp_deref_nl //. iApply (pe_wp_mono with "[Pt] H"). iIntros (lr pmr) "[[-> _] R]".
+      + rewrite pe_wp_deref_nl //. iApply (pe_wp_mono with "[Pt] H"). iIntros (lr pmr) "[[-> _] [_ R]]".
         iApply (wp_wand with "[Pt]"); [iApply (wp_ptr_vcell_atb_load with "W Pt"); [done|apply syn_kind_pmeta]|].
         iIntros (v) "[-> Pt]". iExists x.1, (syn_pmeta x.2).
         iSplit; [iPureIntro; split; [done|apply syn_kind_pmeta]|].
         iSplitR; [iApply (vptr_ok_dok with "Vp"); first [by eapply syn_vbsize_tvalid, Hv|by eapply syn_vbsize_tvalid, (proj1 Hv)]|].
-        iSplitR; [iPureIntro; split; [done|intros _; split; [done|intros _; exact Hpv]]|by iFrame].
+        iSplitR; [iPureIntro; split; [done|intros _; split; [done|intros _; exact Hpv]]|].
+        iSplitR; [iApply (tail_vfacts_intro with "Vp"); first [exact Hv|exact (proj1 Hv)]|by iFrame].
       + iIntros (pm Hpm) "[R Pt] Ptrs". iApply ("C" with "[//] R"). by iFrame "W Pt Ptrs Vp %".
     - (* PResUniq *)
       destruct bss as [|[bkp bs] bss]; [by iIntros "_ []"|].
@@ -1327,12 +1341,13 @@ Section pctx_acc.
       iApply (IH (uniq_bor_current x) (uniq_bor_thin_ptr x) bss _ true
         (R ∗ ptr_vcell_atb bkp l (uniq_bor_thin_ptr x) (syn_pmeta (uniq_bor_current x)) bs)%I
         with "[H Pt] Ptrs [C]"); [done|done|done|done|..].
-      + rewrite pe_wp_deref_nl //. iApply (pe_wp_mono with "[Pt] H"). iIntros (lr pmr) "[[-> _] R]".
+      + rewrite pe_wp_deref_nl //. iApply (pe_wp_mono with "[Pt] H"). iIntros (lr pmr) "[[-> _] [_ R]]".
         iApply (wp_wand with "[Pt]"); [iApply (wp_ptr_vcell_atb_load with "W Pt"); [done|apply syn_kind_pmeta]|].
         iIntros (v) "[-> Pt]". iExists (uniq_bor_thin_ptr x), (syn_pmeta (uniq_bor_current x)).
         iSplit; [iPureIntro; split; [done|apply syn_kind_pmeta]|].
         iSplitR; [iApply (vptr_ok_dok with "Vp"); first [by eapply syn_vbsize_tvalid, Hv|by eapply syn_vbsize_tvalid, (proj1 Hv)]|].
-        iSplitR; [iPureIntro; split; [done|intros _; split; [done|intros _; exact Hpv]]|by iFrame].
+        iSplitR; [iPureIntro; split; [done|intros _; split; [done|intros _; exact Hpv]]|].
+        iSplitR; [iApply (tail_vfacts_intro with "Vp"); first [exact Hv|exact (proj1 Hv)]|by iFrame].
       + iIntros (pm Hpm) "[R Pt] Ptrs". iApply ("C" with "[//] R"). by iFrame "W Pt Ptrs Vp %".
     - (* PConcatL *)
       destruct Hmok as [He [Hpx Hmok]].
@@ -1340,7 +1355,8 @@ Section pctx_acc.
         [done|intros Hb'; apply (pctx_ptail_mono K false c); [done|by apply Hb]|done|done|..].
       + cbn [pe_wp]. iSplitR; [by iPureIntro|]. iApply (pe_wp_flag_eq (pctx_mflag K b && px_end px && c));
           [clear IH; destruct (pctx_mflag K b), (px_end px), c; naive_solver|].
-        iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> %Hc] R]". iFrame "R".
+        iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> %Hc] [_ R]]".
+        rewrite /tail_vfacts bool_decide_false // andb_false_r. iFrame "R".
         destruct Hp as [Hok Hle]. iPureIntro. split; [done|].
         destruct c.
         * destruct (Hc I) as [-> Hv]. specialize (Hv eq_refl).
@@ -1360,14 +1376,16 @@ Section pctx_acc.
         destruct c.
         * iApply (pe_wp_flag_eq ((pctx_mflag K b || px_end px) && true));
             [by destruct (pctx_mflag K b), (px_end px)|].
-          iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> %Hc] R]". iFrame "R".
+          iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> %Hc] [_ R]]".
+        rewrite /tail_vfacts bool_decide_false // andb_false_r. iFrame "R".
           destruct (Hc I) as [-> Hv]. specialize (Hv eq_refl). iPureIntro. simpl.
           split; [done|]. split; [intros _; by exists (length x)|]. split; [done|].
           intros _. rewrite length_drop. split; [done|]. intros _.
           apply (pm_valid_len_le (length x)); [lia|exact Hv].
         * destruct (px_end px) eqn:Hend; [by have := He eq_refl|].
           iApply (pe_wp_flag_eq ((pctx_mflag K b || false) && false)); [by destruct (pctx_mflag K b)|].
-          iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> _] R]". iFrame "R".
+          iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> _] [_ R]]".
+        rewrite /tail_vfacts bool_decide_false // andb_false_r. iFrame "R".
           iPureIntro. split; [done|]. split; [by destruct (pctx_mflag K b)|].
           split; [|by intros []].
           destruct pmr as [|nn|]; simpl;
@@ -1377,25 +1395,26 @@ Section pctx_acc.
     - (* PElem *)
       iIntros "H (%Hp & Ptrs) C". iApply (IH with "[H] Ptrs [C]"); [done|done|done|done|..].
       + cbn [pe_wp]. iDestruct (pe_wp_flag_eq _ false with "H") as "H"; [done|].
-        iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> _] R]". pe_fin.
+        iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> _] [_ R]]". pe_fin.
       + iIntros (pm Hpm) "R Ptrs". iApply ("C" with "[//] R"). by iFrame.
     - (* PAsSlice *)
       iIntros "H Ptrs C". iApply (IH _ _ _ _ true R with "[H] Ptrs C");
         [done|intros Hb'; apply (pctx_ptail_mono K false true); [done|by apply Hb]|done|done|].
       cbn [pe_wp]. iDestruct (pe_wp_flag_eq _ false with "H") as "H"; [done|].
-      iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> _] R]". iFrame "R".
+      iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> _] [_ R]]".
+        rewrite /tail_vfacts bool_decide_false // andb_false_r. iFrame "R".
       iPureIntro. split; [done|]. intros _. rewrite /= length_array_to_list. split; [done|].
       intros _. by apply pm_valid_array_len.
     - (* PUnionF *)
       iIntros "H Ptrs C". iApply (IH with "[H] Ptrs C"); [done|done|done|done|].
       iApply (pe_wp_flag_eq false); [by destruct (pctx_mflag K b)|]. cbn [pe_wp andb].
-      iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> _] R]". pe_fin.
+      iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> _] [_ R]]". pe_fin.
     - (* POpened *)
       iIntros "H Ptrs C". by iApply (IH with "H Ptrs C").
     - (* PAsArray *)
       iIntros "H (%Hp & Ptrs) C". iApply (IH with "[H] Ptrs [C]"); [done|done|done|done|..].
       + cbn [pe_wp]. iDestruct (pe_wp_flag_eq _ false with "H") as "H"; [done|].
-        iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> _] R]". pe_fin.
+        iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> _] [_ R]]". pe_fin.
       + iIntros (pm Hpm) "R Ptrs". iApply ("C" with "[//] R"). by iFrame.
   Qed.
 
@@ -1413,7 +1432,8 @@ Section pctx_acc.
   Lemma pctx_ptrs_pe_wp {𝔅 𝔄} E (K: pctx 𝔅 𝔄) n x (l: thin_ptr) r (b c: bool) (R: iProp Σ)
       (Φ: thin_ptr → ptr_meta → iProp Σ) :
     ↑naN ⊆ E → (b → pctx_ptail K c) → pe_nonval r → pctx_mok K c →
-    pe_wp (pctx_mflag K b && c) E r (λ l0 pm0, ⌜l0 = l ∧ (c → pm0 = syn_pmeta x ∧ (pctx_fat K true = false → pm_valid pm0))⌝ ∗ R) -∗
+    pe_wp (pctx_mflag K b && c) E r (λ l0 pm0, ⌜l0 = l ∧ (c → pm0 = syn_pmeta x ∧ (pctx_fat K true = false → pm_valid pm0))⌝ ∗
+      tail_vfacts c x l ∗ R) -∗
     pctx_ptrs K n x l -∗
     (∀ pm, ⌜b → pm = syn_pmeta (pctx_get K x)⌝ -∗ R -∗ pctx_ptrs K n x l -∗
       Φ (pctx_thin_ptr K n x l) pm) -∗
@@ -1424,29 +1444,29 @@ Section pctx_acc.
     iIntros (pm) "Hpm R Ptrs". iApply ("C" with "Hpm R"). by iApply pctx_bptrs_ptrs.
   Qed.
 
-  (** In a region, the pointer cells of the rest of a place are only pure facts. *)
+  (** In a region, the pointer cells of the rest of a place are only pure facts, at any location. *)
   Lemma pctx_obgown_bptrs {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) bk n0 n pm m x ζm q r tπh Xh bkh tπ
       d g tid l :
     pctx_obgownb bk o v iv K n0 pm m x ζm q r tπh Xh bkh tπ d g tid l ⊢
-    ⌜pctx_in_region K → ⊢ pctx_bptrs K n x l []⌝.
+    ⌜pctx_in_region K → ∀ l', ⊢ pctx_bptrs K n x l' []⌝.
   Proof.
     induction K in bk, iv, v, m, x, q, r, tπh, d, l, tπ |- *; simpl; try (iIntros; iPureIntro; done).
-    - iIntros "(%a & %b & %c & %e & _ & _ & _ & Kf & _)". iDestruct (IHK with "Kf") as %H. by iPureIntro.
+    - iIntros "(%a & %b & %c & %e & _ & _ & _ & Kf & _)". iDestruct (IHK with "Kf") as %H. iPureIntro. intros Hr l'. by iApply H.
     - rewrite /psum_proj_or. destruct (psum_proj _ x); [|by iIntros "[]"].
-      iIntros "(%a & %b & %c & _ & _ & Kf)". iDestruct (IHK with "Kf") as %H. by iPureIntro.
+      iIntros "(%a & %b & %c & _ & _ & Kf)". iDestruct (IHK with "Kf") as %H. iPureIntro. intros Hr l'. by iApply H.
     - iIntros "[%Hp (%a & %b & _ & Kf & _)]". iDestruct (IHK with "Kf") as %H.
-      iPureIntro. intros Hr. iSplit; [iPureIntro; naive_solver|]. by iApply H.
+      iPureIntro. intros Hr l'. iSplit; [iPureIntro; naive_solver|]. by iApply H.
     - iIntros "[%Hp (%a & %b & _ & _ & _ & Kf)]". iDestruct (IHK with "Kf") as %H.
-      iPureIntro. intros Hr. iSplit; [iPureIntro; naive_solver|]. by iApply H.
+      iPureIntro. intros Hr l'. iSplit; [iPureIntro; naive_solver|]. by iApply H.
     - iIntros "[%Hl (%a & _ & Kf)]". iDestruct (IHK with "Kf") as %H.
-      iPureIntro. intros Hr. iSplit; [done|]. by iApply H.
-    - iIntros "(_ & Kf & _)". iDestruct (IHK with "Kf") as %H. by iPureIntro.
+      iPureIntro. intros Hr l'. iSplit; [done|]. by iApply H.
+    - iIntros "(_ & Kf & _)". iDestruct (IHK with "Kf") as %H. iPureIntro. intros Hr l'. by iApply H.
     - rewrite /union_get. destruct (x.2 -!! _); [|by iIntros "[]"].
       iIntros "(_ & _ & %γ & %fbs & %tπs & _ & _ & _ & _ & _ & Kf)".
-      iDestruct (IHK with "Kf") as %H. by iPureIntro.
-    - iIntros "[_ Kf]". iDestruct (IHK with "Kf") as %H. by iPureIntro.
+      iDestruct (IHK with "Kf") as %H. iPureIntro. intros Hr l'. by iApply H.
+    - iIntros "[_ Kf]". iDestruct (IHK with "Kf") as %H. iPureIntro. intros Hr l'. by iApply H.
     - iIntros "[%Hl Kf]". iDestruct (IHK with "Kf") as %H.
-      iPureIntro. intros Hr. iSplit; [done|]. by iApply H.
+      iPureIntro. intros Hr l'. iSplit; [done|]. by iApply H.
   Qed.
 
   (** ** Facts on regions and on the values at which an access closes *)
@@ -1467,7 +1487,9 @@ Section pctx_acc.
     pctx_thin_ptr K n (pctx_xset K x ob) l = pctx_thin_ptr K n x l.
   Proof.
     destruct ob as [fb|]; [|done]. rewrite /pctx_xset. generalize 0%nat as o.
-    induction K in x, l |- *; intros o; simpl; try done;
+    induction K in x, l |- *; intros o;
+      [done|cbn [pctx_thin_ptr]; rewrite syn_pmeta_bset; cbn [pctx_bset]; rewrite papp_sepr /=; apply IHK|..];
+      simpl; try done;
       first [apply IHK
         |(rewrite papp_sepr /=; apply IHK)
         |(rewrite /psum_proj_or; destruct (psum_proj _ x) eqn:Hy;
@@ -1482,6 +1504,9 @@ Section pctx_acc.
           [rewrite (pset_lookup (F:=λ 𝔄, option (~~𝔄))); apply IHK|by rewrite Hy])
         |(case_decide; [rewrite parray_set_array_to_list; apply IHK|done])].
   Qed.
+
+  Lemma pctx_get_xset {𝔅 𝔄} (K: pctx 𝔅 𝔄) x ob : pctx_get K (pctx_xset K x ob) = pctx_get K x.
+  Proof. destruct ob; [apply pctx_get_bset|done]. Qed.
 
   Lemma xset_own_noreg {𝔅 𝔄'} bo n (K: pctx 𝔅 𝔄') (x: ~~(boxₛ 𝔄')) ob :
     pctx_in_region K = false → pctx_xset (GPOwn bo n K) x ob = ((x.1.1, x.1.2), pctx_xset K x.2 ob).
@@ -1910,10 +1935,11 @@ Section pctx_acc.
 
   Lemma pctx_obgown_hole_agree {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) bk n pm m x ζm q r tπh Xh bkh tπ
       d g tid l :
-    prfn_pmeta r = pm → pctx_obgownb bk o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l ⊢
+    prfn_pmeta r = pm → prfn_pmeta r = syn_pmeta (pctx_get K x) →
+    pctx_obgownb bk o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l ⊢
     ⌜hole_agree K x r tπh⌝.
   Proof.
-    iIntros (Hpm) "Fr". rewrite /hole_agree /pctx_bagree. iIntros (Hnm B HB).
+    iIntros (Hpm Hpx) "Fr". rewrite /hole_agree /pctx_bagree. iIntros (Hnm B HB).
     by iApply (pctx_obgown_agree with "Fr").
   Qed.
 
@@ -2069,7 +2095,8 @@ Section pctx_acc.
       those of the new hole if the frame sees them. *)
   Lemma pctx_gclose_frame {iv: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoRef K} `{!PctxSwf K} bk o v (lt lt': lty 𝔅) m p'
       (r r': prfn 𝔅) x ζm q tπh tπh' Xh bkh tπ d g dh' gh' dn gn tid l ob :
-    prfn_lshape lt' r' → prfn_pmeta r' = prfn_pmeta r → lty_size lt' = lty_size lt →
+    prfn_lshape lt' r' → prfn_pmeta r' = prfn_pmeta r → prfn_pmeta r = syn_pmeta (pctx_get K x) →
+    lty_size lt' = lty_size lt →
     hole_cond ob r r' tπh tπh' → hole_ucond K ob r r' tπh tπh' → (pctx_xseen K → lty_excl lt' = Xh) →
     d ≤ dn → g ≤ gn → dh' ≤ pctx_depth K dn → gh' ≤ gn →
     pctx_obgownb bk o v iv K (lty_size lt) (prfn_pmeta r) m x ζm q r tπh Xh bkh tπ d g tid l -∗
@@ -2079,12 +2106,13 @@ Section pctx_acc.
       ltype_obownb bk o false v iv (pctx_plug K lt') m (pctx_pat K p') (pctx_rfn K (pctx_xset K x ob) ζm q r')
         tπ' dn gn tid l.
   Proof.
-    iIntros (Hlsh Hpm Hsz Hc Hu Hx ????) "Fr H".
-    iDestruct (pctx_obgown_change with "Fr") as (tπ') "(Fr & %Hb & %Hbm)"; [done|done|exact Hc|exact Hu|].
+    iIntros (Hlsh Hpm Hpx Hsz Hc Hu Hx ????) "Fr H".
+    iDestruct (pctx_obgown_change with "Fr") as (tπ') "(Fr & %Hb & %Hbm)"; [done|done|exact Hpx|exact Hc|exact Hu|].
     iDestruct (pctx_obgown_depth_mono _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ dn gn with "Fr") as "Fr"; [done|done|].
     iDestruct (ltype_bown_owned_depth_mono _ _ _ _ _ _ _ _ _ (pctx_depth K dn) gn with "H") as "H";
       [done|done|].
-    iExists tπ'. iSplit; [iPureIntro; by split|]. iApply ltype_obown_gplug_close; [done|].
+    iExists tπ'. iSplit; [iPureIntro; by split|]. iApply ltype_obown_gplug_close; [done| |].
+    { rewrite Hpm Hpx. destruct ob; [by rewrite /pctx_xset pctx_get_bset|done]. }
     rewrite pctx_thin_ptr_xset Hsz Hpm. iFrame "H".
     destruct (pctx_xseen K) eqn:Hxs; [by rewrite -(Hx I)|by rewrite pctx_obgownb_xh].
   Qed.
@@ -2099,6 +2127,7 @@ Section pctx_acc.
     ∀ (iv o v: bool) 𝔅 𝔄 (K: pctx 𝔅 𝔄) E (lt: lty 𝔅) m p r x ζm q tπh bkh tπ d g dh gh tid l,
       lazyE ⊆ E → pctx_in_region K → PctxSwf K → hole_xpre xb K lt p →
       (∀ π, length (bt_bytes (tπh π)) = syn_vbsize (pctx_get K x)) →
+      prfn_pmeta r = syn_pmeta (pctx_get K x) →
       pctx_obgown o v iv K (lty_size lt) (prfn_pmeta r) m x ζm q r tπh (lty_excl lt) bkh tπ d g tid l -∗
       ltype_obownb bkh o false (pctx_hfat K v) (pctx_hinv K iv) lt (pctx_mode K m) p r tπh dh gh tid
         (pctx_thin_ptr K (lty_size lt) x l) ={E}=∗
@@ -2119,7 +2148,7 @@ Section pctx_acc.
   (** In a shared access, nothing is exchanged. *)
   Lemma hole_xhook_shared : hole_xhook false.
   Proof.
-    iIntros (iv o v 𝔅 𝔄 K E lt m p r x ζm q tπh bkh tπ d g dh gh tid l _ _ _ _ _) "Fr H".
+    iIntros (iv o v 𝔅 𝔄 K E lt m p r x ζm q tπh bkh tπ d g dh gh tid l _ _ _ _ _ _) "Fr H".
     iModIntro. iExists (lty_excl lt), bkh. iSplit; [iPureIntro; split; [done|by right]|]. iFrame.
     iIntros (lt' p' r' tπh' dh' gh' Hx _ _) "Fr H !>". iExists (lty_excl lt). by iFrame.
   Qed.
@@ -2134,7 +2163,7 @@ Section pctx_acc.
     iDestruct (ltype_obown_gplug_open with "Own") as (tπh bkh) "(H & Fr & %Hlh)"; [done|done|by apply Hv|].
     iDestruct (pctx_obgownb_in with "Fr") as %Hin.
     iDestruct (pctx_obgown_bptrs _ _ _ (lty_size lt) with "Fr") as %Hptrs.
-    iDestruct (pctx_obgown_hole_agree with "Fr") as %Hag; [done|].
+    iDestruct (pctx_obgown_hole_agree with "Fr") as %Hag; [done|done|].
     iDestruct (pctx_obgownb_bkwf with "Fr") as "#Wf".
     iDestruct (pctx_obgownb_hfat with "Fr") as %Hfk.
     iEval (rewrite pctx_in_region_depth //) in "H".
@@ -2194,8 +2223,8 @@ Section pctx_acc.
     change (syn_pmeta (prfn_wit ?r)) with (prfn_pmeta r) in Hokm. rewrite Hpmr in Hokm.
     iEval (rewrite oroot_fr_m; change (syn_pmeta (prfn_wit ?r)) with (prfn_pmeta r); rewrite Hpmr) in "Fr0".
     iEval (rewrite pctx_in_region_depth //) in "H".
-    iDestruct (pctx_obgown_self with "Fr") as %Hself.
-    iDestruct (pctx_obgown_hole_agree with "Fr") as %Hag; [done|].
+    iDestruct (pctx_obgown_self with "[//] Fr") as %Hself.
+    iDestruct (pctx_obgown_hole_agree with "Fr") as %Hag; [done|done|].
     have Hag' : hole_agree (GPOwn bo n K) (l', bs, y) r tπh.
     { by apply (hole_agree_own_reg bo n K l' bs y ζm (false :: q) r tπh tπ'). }
     iMod (Hk with "Fr H") as (Xh bkh' [Hxb Hbk']) "(Fr & H & Xcl)"; [done..|].
@@ -2624,11 +2653,14 @@ Section pctx_acc.
   (** A field step at a root at a fat position or not: the tail is at a fat position. *)
   Lemma pctx_gacc_field (xb: bool) {𝔅 𝔄lb 𝔄 𝔄la} L u (lb: hlist lty 𝔄lb) (K: pctx 𝔅 𝔄) (la: hlist lty 𝔄la)
       (lt: lty 𝔅) o v :
-    pctx_swf K → pctx_tpmok K → pctx_in_region K = false →
+    pctx_swf K → ltys_tpmok u la → pctx_tpmok K → pctx_in_region K = false →
     pctx_gacc_stmt xb K o (u && hnilb la && v) lt → pctx_gacc_stmt xb (GPField L u lb K la) o v lt.
   Proof.
-    iIntros (HKw HKt Hreg IH bk iv m p r x ζm q tπ d g tid l E G Hbk ?? Hpm _ Hlsh Hxp) "#LFT #PROPH #UNIQ #Wbk #Gk G £ Own".
-    cbn [pctx_plug pctx_pat pctx_rfn]. rewrite ltype_obown_gstruct_field.
+    iIntros (HKw Hla HKt Hreg IH bk iv m p r x ζm q tπ d g tid l E G Hbk ?? Hpm _ Hlsh Hxp) "#LFT #PROPH #UNIQ #Wbk #Gk G £ Own".
+    have Hpx := pctx_rfn_pmeta_get (GPField L u lb K la) x ζm q r HKw (conj Hla HKt) Hpm.
+    cbn [pctx_plug pctx_pat pctx_rfn] in Hpx |- *.
+    have Hpx0 := Hpx. rewrite !prfn_pmeta_gstruct !prfns_pmeta_app !prfns_pmeta_cons !(pctx_rfn_rpmeta K) // in Hpx0.
+    rewrite ltype_obown_gstruct_field Hpx.
     iDestruct "Own" as (tπsb tπk tπsa bs) "(%Htπ & A & Own & B & Pad)".
     rewrite -(andb_fat_comm u (hnilb la) v).
     iMod (IH with "LFT PROPH UNIQ Wbk Gk G £ Own") as (G' dh gh tπh bkh bss) "(% & G' & #G'G & % & %Hag & #Wf & H & P & #UI & Cl)";
@@ -2644,14 +2676,14 @@ Section pctx_acc.
       as (tπk') "(%Hb & Own & $ & $)"; [by eapply lty_hok_field|done|].
     rewrite (pctx_rbytes_noreg _ _ _ _ _ Hreg) in Hb. destruct Hb as [Hb Hbm].
     iModIntro.
-    iExists (struct_tree (struct_goffsets L u (𝔄lb ++ 𝔄 :: 𝔄la)) (tπsb ++ tπk' :: tπsa) bs). iSplit.
+    iExists (struct_tree (struct_goffsets L u (𝔄lb ++ 𝔄 :: 𝔄la) (syn_pmeta x)) (tπsb ++ tπk' :: tπsa) bs). iSplit.
     { iPureIntro. rewrite /pctx_rbytes /pctx_rmarks /= Hreg. split; intros π.
       - rewrite Htπ /struct_tree /bt_fill /= !fmap_app !fmap_cons /= Hb. done.
       - rewrite Htπ /struct_tree !bt_marks_fill !fmap_app !fmap_cons /= Hbm. done. }
     cbn [pctx_plug pctx_pat pctx_rfn]. rewrite ltype_obown_gstruct_field xset_field papp_sepl papp_sepr.
     cbn [phd ptl].
+    rewrite !prfn_pmeta_gstruct !prfns_pmeta_app !prfns_pmeta_cons !(pctx_rfn_rpmeta K) // xset_rpmeta Hpm' Hpx0.
     iExists tπsb, tπk', tπsa, bs. iSplit; [done|].
-    rewrite !prfn_pmeta_gstruct !prfns_pmeta_app !prfns_pmeta_cons !(pctx_rfn_rpmeta K) // xset_rpmeta Hpm'.
     rewrite -(andb_fat_comm u (hnilb la) v). iFrame "Own".
     iSplitL "A"; [iApply (fields_obown_depth_mono with "A"); lia|].
     iSplitL "B"; [iApply (fields_ogbown_depth_mono with "B"); lia|].
@@ -3090,7 +3122,7 @@ Section pctx_acc.
       (lazymatch goal with |- pctx_gacc_stmt _ ?K' _ _ _ =>
         destruct (pctx_in_region K') eqn:Hro; [apply pctx_gacc_reg'; [done|done|done|by rewrite Hro]|] end);
       cbn [pctx_no_shr pctx_swf pctx_tpmok pctx_in_region] in HK, Hw, Ht, Hro; try done.
-    - destruct Ht as [_ Ht]. apply pctx_gacc_field; [done|done|done|by apply IH].
+    - destruct Ht as [Hla Ht]. apply pctx_gacc_field; [done|done|done|done|by apply IH].
     - apply pctx_gacc_nonfat; [by intros|done|].
       destruct (pctx_in_region K) eqn:Hr.
       + have ? : PctxSwf K by split. exact (pctx_gacc_own_reg xb bo n K lt o Hk (Is_true_eq_left _ Hr)).
@@ -3235,7 +3267,8 @@ Section vroot.
 
       The pointee of the root owned pointer ([vroot_bown]) opened at the hole of an owned path
       [K]: the hole at its tree and the rest ([vroot_bframe]: the frame of [K] at a root tree
-      pinned to the bytes [bs] of the box value, with the mask plug law of the region). A
+      pinned to the bytes [bs] of the box value, with the mask plug law of the region and the
+      metadata [pm] of the hole, that of its value). A
       change of the hole writes the bytes of [ob = Some fb] into [bs] in the region
       ([vroot_xbytes]). *)
   Definition vroot_bframe {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) (pm: ptr_meta) (x: ~~𝔄) (ζm: blk_map)
@@ -3243,6 +3276,7 @@ Section vroot.
       (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ tπ, ⌜∀ π, bt_bytes (tπ π) = prfn_breg (pctx_rfn K x ζm [] r) bs π⌝ ∗
       ⌜∀ π, bmark_ok (bt_marks (tπ π)) bs⌝ ∗ ⌜pctx_mplug K x ζm [] r pm (length bs) tπh⌝ ∗
+      ⌜pm = syn_pmeta (pctx_get K x)⌝ ∗
       pctx_obgown false true false K n pm 1 x ζm [] r tπh Xh bkh tπ d g tid l.
 
   Definition vroot_xbytes {𝔅 𝔄} (K: pctx 𝔅 𝔄) (x: ~~𝔄) (ob: option (list fbyte))
@@ -3252,7 +3286,7 @@ Section vroot.
 
   Lemma vroot_bframe_x {𝔅 𝔄} (K: pctx 𝔅 𝔄) n pm x ζm r tπh Xh bkh bs d g tid l :
     vroot_bframe K n pm x ζm r tπh Xh bkh bs d g tid l ⊢ pctx_obgownx false true false K n pm 1 x ζm [] r tπh Xh bkh d g tid l.
-  Proof. iIntros "(%tπ & _ & _ & _ & F)". by iExists tπ. Qed.
+  Proof. iIntros "(%tπ & _ & _ & _ & _ & F)". by iExists tπ. Qed.
 
   Lemma vroot_bframe_in {𝔅 𝔄} (K: pctx 𝔅 𝔄) n pm x ζm r tπh Xh bkh bs d g tid l :
     vroot_bframe K n pm x ζm r tπh Xh bkh bs d g tid l -∗ ⌜pctx_in K x⌝.
@@ -3268,7 +3302,7 @@ Section vroot.
     d ≤ d' → g ≤ g' →
     vroot_bframe K n pm x ζm r tπh Xh bkh bs d g tid l ⊢ vroot_bframe K n pm x ζm r tπh Xh bkh bs d' g' tid l.
   Proof.
-    iIntros (??) "(%tπ & %H1 & %H2 & %H3 & F)". iExists tπ. do 3 (iSplit; [done|]).
+    iIntros (??) "(%tπ & %H1 & %H2 & %H3 & %H4 & F)". iExists tπ. do 4 (iSplit; [done|]).
     by iApply pctx_obgown_depth_mono.
   Qed.
 
@@ -3292,7 +3326,7 @@ Section vroot.
     iDestruct (pctx_obgownb_in with "Fr") as %Hin.
     iDestruct (pctx_obgownb_umsep with "Fr") as %Hums.
     iExists tπh, bkh. iFrame "H". iSplit; [|done]. iExists tπ. iFrame "Fr". iPureIntro.
-    split; [done|]. split; [done|].
+    split; [done|]. split; [done|]. split; [|done].
     intros Hreg' π r'' Hr''. destruct (pctx_hfits_valid K x ζm [] l Hreg' Hin Hw Ht Hv) as (Hf & Hb & Hs).
     rewrite -Hpm in Hf Hs. rewrite (prfn_bmask_plug K x ζm [] r r'') //. by rewrite Hlh Hbs Hs.
   Qed.
@@ -3303,15 +3337,15 @@ Section vroot.
     vroot_bframe K n pm x ζm r tπh Xh bkh bs d g tid l ⊢
     vroot_bframe K n pm (pctx_xset K x ob) ζm r' tπh' Xh bkh (vroot_xbytes K x ob bs) d g tid l.
   Proof.
-    iIntros (Hpr Hpr' Hc Hu) "(%tπ & %Hpin & %Hpin2 & %Hmp & Fr)".
+    iIntros (Hpr Hpr' Hc Hu) "(%tπ & %Hpin & %Hpin2 & %Hmp & %Hpg & Fr)".
     have Hw : pctx_swf K by apply pctx_swf_c.
     have Ht : pctx_tpmok K by apply pctx_tpmok_c.
-    iDestruct (pctx_obgown_self with "Fr") as %Hself.
-    iDestruct (pctx_obgown_mself with "Fr") as %Hmself.
-    iDestruct (pctx_obgown_change with "Fr") as (tπ') "(Fr & %Hb & %Hbm)"; [done|done|exact Hc|exact Hu|].
+    iDestruct (pctx_obgown_self with "[//] Fr") as %Hself.
+    iDestruct (pctx_obgown_mself with "[//] Fr") as %Hmself.
+    iDestruct (pctx_obgown_change with "Fr") as (tπ') "(Fr & %Hb & %Hbm)"; [done|done|done|exact Hc|exact Hu|].
     destruct (bpins_hole_cond K x ζm [] pm bs (vroot_xbytes K x ob bs) ob r r' tπh tπh' tπ tπ')
       as (Hp1 & Hp2 & Hp3); [done..|by split|done|].
-    iExists tπ'. iFrame "Fr". iPureIntro. by split_and!.
+    iExists tπ'. iFrame "Fr". iPureIntro. rewrite pctx_get_xset. by split_and!.
   Qed.
 
   Lemma vroot_bown_gplug_close {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxOwnedPath K} `{!PctxSwf K} (lt: lty 𝔅)
@@ -3323,8 +3357,8 @@ Section vroot.
     vroot_bown (pctx_plug K lt) (pctx_rfn K x ζm [] r) bs d g tid l.
   Proof.
     have ? : PctxNoRef K by apply pctx_owned_noref.
-    iIntros (Hlsh) "H (%tπ & %Hpin & %Hpin2 & _ & Fr)". iExists tπ. rewrite lty_pat_plug.
-    do 2 (iSplit; [done|]). iApply ltype_obown_gplug_close; [done|]. iFrame.
+    iIntros (Hlsh) "H (%tπ & %Hpin & %Hpin2 & _ & %Hpg & Fr)". iExists tπ. rewrite lty_pat_plug.
+    do 2 (iSplit; [done|]). iApply ltype_obown_gplug_close; [done|done|]. iFrame.
   Qed.
 
   Lemma vroot_xbytes_none {𝔅 𝔄} (K: pctx 𝔅 𝔄) x bs : vroot_xbytes K x None bs = bs.
@@ -3344,7 +3378,7 @@ Section vroot.
       oroot_okm 𝔅' l pm ∧ syn_msize 𝔅' pm = syn_msize 𝔅 pm ∧ syn_sized 𝔅' = syn_sized 𝔅 ∧
         syn_malign 𝔅' pm = syn_malign 𝔅 pm) →
     prfn_lshape lt' r' → prfn_pmeta r' = prfn_pmeta r → prfn_pmeta r = syn_pmeta (pctx_get K x) →
-    oroot_ok l x →
+    prfn_pmeta r' = syn_pmeta y → oroot_ok l x →
     (∀ π, length (bt_bytes (tπh π)) = syn_vbsize (pctx_get K x)) →
     hole_rcond ob r r' tπh tπh' →
     ltype_obownb bkh false false (pctx_hfat K true) (pctx_hinv K false) lt' (pctx_mode K 1) (lty_pat lt') r' tπh'
@@ -3354,12 +3388,12 @@ Section vroot.
       (pctx_rfn (pctx_retype K 𝔅') (pctx_xset (pctx_retype K 𝔅') (pctx_reset K x y) ob) ζm [] r')
       (vroot_xbytes K x ob bs) d g tid l.
   Proof.
-    iIntros (Hn Hs Hk Hok' Hlsh Hpm Hpg Hv Hhl Hc) "H (%tπ & %Hpin & %Hpin2 & %Hmp & Fr)".
+    iIntros (Hn Hs Hk Hok' Hlsh Hpm Hpg Hpy Hv Hhl Hc) "H (%tπ & %Hpin & %Hpin2 & %Hmp & _ & Fr)".
     have ? : PctxSwf (pctx_retype K 𝔅') := pctx_swf_c_retype K 𝔅' Hn.
     have Hw : pctx_swf K by apply pctx_swf_c.
     have Ht : pctx_tpmok K by apply pctx_tpmok_c.
-    iDestruct (pctx_obgown_self with "Fr") as %Hself.
-    iDestruct (pctx_obgown_mself with "Fr") as %Hmself.
+    iDestruct (pctx_obgown_self with "[//] Fr") as %Hself.
+    iDestruct (pctx_obgown_mself with "[//] Fr") as %Hmself.
     have Hlt : ∀ π, length (bt_bytes (tπ π)) = length bs by intros π; rewrite Hpin prfn_breg_length.
     iDestruct (pctx_obgown_slot with "Fr") as %Hsf; [done|done|done|done|done| |exact Hlt|].
     { rewrite pctx_rpmeta_get //. by apply oroot_ok_m. }
@@ -3371,7 +3405,7 @@ Section vroot.
     all: try (by apply Hkm).
     all: try (by rewrite Hpm).
     iExists tπ'. iSplit; [done|]. iSplit; [done|]. rewrite lty_pat_plug.
-    iApply ltype_obown_gplug_close; [done|].
+    iApply ltype_obown_gplug_close; [done|by rewrite pctx_get_xset pctx_get_reset|].
     have Hloc : pctx_thin_ptr (pctx_retype K 𝔅') (lty_size lt')
         (pctx_xset (pctx_retype K 𝔅') (pctx_reset K x y) ob) l = pctx_thin_ptr K (lty_size lt') x l.
     { destruct ob; [|by apply pctx_thin_ptr_reset]. rewrite /pctx_xset pctx_thin_ptr_bset;
@@ -3409,9 +3443,9 @@ Section vroot.
     WP pctx_expr K e @ E {{ v, ⌜v = #(pctx_thin_ptr K n x l)⌝ ∗ R ∗ G ∗
       vroot_bframe K n pm x ζm r tπh Xh bkh bs d g tid l }}.
   Proof.
-    iIntros (HE Hmok) "WP (%tπ & %H1 & %H2 & %H3 & Own)". iApply wp_pe_addr.
+    iIntros (HE Hmok) "WP (%tπ & %H1 & %H2 & %H3 & %H4 & Own)". iApply wp_pe_addr.
     iApply (pctx_obgown_pe_wp _ K _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (R ∗ G)%I with "[] [WP] Own");
-      [done|done|done|by iApply bk_wf_nil|..].
+      [done|done|done|done|by iApply bk_wf_nil|..].
     - iApply (wp_wand with "WP"). iIntros (v) "(-> & R & G)". iExists l, PMThin.
       iSplit; [done|]. by iFrame.
     - iIntros (pm') "[R G] Own". iFrame. iPureIntro. by split_and!.
@@ -3421,16 +3455,16 @@ Section vroot.
       its value [x], at [l] with the alignment and the vtables of [vptr_ok]). *)
   Lemma wp_vroot_bframe_gptr {𝔅 𝔄} (b: bool) E (K: pctx 𝔅 𝔄) n pm x ζm r tπh Xh bkh bs d g tid (l: thin_ptr)
       (e: expr) (G R: iProp Σ) :
-    ↑naN ⊆ E → pctx_mok K true → pm_valid (syn_pmeta x) → lm_tvalid (syn_meta 𝔄) →
-    vptr_ok l x -∗
+    ↑naN ⊆ E → pctx_mok K true → pm_valid (syn_pmeta x) → ptr_valid_range l (syn_vbsize x) →
+    lm_tvalid (syn_meta 𝔄) → vptr_ok l x -∗
     WP e @ E {{ v, ⌜v = MLitV (ptr_value l (syn_pmeta x))⌝ ∗ R ∗ G }} -∗
     vroot_bframe K n pm x ζm r tπh Xh bkh bs d g tid l -∗
     WP pe_addr (pctx_place K (PEDeref (syn_kind 𝔄) (if b then None else Some (lm_strategy (syn_meta 𝔄))) (PEVal e))) @ E {{ v, ⌜v = #(pctx_thin_ptr K n x l)⌝ ∗ R ∗ G ∗
       vroot_bframe K n pm x ζm r tπh Xh bkh bs d g tid l }}.
   Proof.
-    iIntros (HE Hmok Hpv Htv) "#Vp WP (%tπ & %H1 & %H2 & %H3 & Own)". iApply wp_pe_addr.
-    iApply (pctx_obgown_pe_wp_gen _ K _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ true (R ∗ G)%I with "[] [WP] Own");
-      [done|done|done|by iApply bk_wf_nil|..].
+    iIntros (HE Hmok Hpv Hvb Htv) "#Vp WP (%tπ & %H1 & %H2 & %H3 & %H4 & Own)". iApply wp_pe_addr.
+    iApply (pctx_obgown_pe_wp_gen _ K _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ true (R ∗ G)%I with "[] [] [WP] Own");
+      [done|done|done|done|by iApply bk_wf_nil|by iApply (tail_vfacts_intro with "Vp")|..].
     - cbn [pe_wp]. iApply (wp_wand with "WP"). iIntros (v) "(-> & R & G)". iExists l, (syn_pmeta x).
       iSplit; [iPureIntro; split; [done|apply syn_kind_pmeta]|].
       iApply (pe_dokm_intro with "[]"); [iApply pe_dokm_own; by iApply (vptr_ok_dok with "Vp")|]. iFrame. by iPureIntro.
@@ -3581,7 +3615,8 @@ Section vroot.
       + iApply (wp_wand with "WP"). iIntros (v) "(-> & R & G)". iExists x.1.1, (syn_pmeta x.2).
         iSplit; [iPureIntro; split; [done|apply syn_kind_pmeta]|].
         (iSplitR; [iApply (vptr_ok_dok with "Vp"); by eapply syn_vbsize_tvalid, (proj1 Hv)|]) || (iApply (pe_dokm_intro with "[]"); [iApply pe_dokm_own; iApply (vptr_ok_dok with "Vp"); by eapply syn_vbsize_tvalid, (proj1 Hv)|]).
-        iSplit; [iPureIntro; split; [done|intros _; split; [done|intros _; clear -Hv; naive_solver]]|]. iFrame.
+        iSplit; [iPureIntro; split; [done|intros _; split; [done|intros _; clear -Hv; naive_solver]]|].
+        iSplitR; [iApply (tail_vfacts_intro with "Vp"); exact (proj1 Hv)|]. iFrame.
       + iIntros (pm Hpm) "[R G] P". by iFrame "∗#%".
     - iIntros "WP (%Hv & #Vp & P)".
       iApply (pctx_bptrs_pe_wp _ K n (uniq_bor_current x) (uniq_bor_thin_ptr x) bss _ b true (R ∗ G)%I
@@ -3590,7 +3625,8 @@ Section vroot.
         iExists (uniq_bor_thin_ptr x), (syn_pmeta (uniq_bor_current x)).
         iSplit; [iPureIntro; split; [done|apply syn_kind_pmeta]|].
         (iSplitR; [iApply (vptr_ok_dok with "Vp"); by eapply syn_vbsize_tvalid, (proj1 Hv)|]) || (iApply (pe_dokm_intro with "[]"); [iApply pe_dokm_own; iApply (vptr_ok_dok with "Vp"); by eapply syn_vbsize_tvalid, (proj1 Hv)|]).
-        iSplit; [iPureIntro; split; [done|intros _; split; [done|intros _; clear -Hv; naive_solver]]|]. iFrame.
+        iSplit; [iPureIntro; split; [done|intros _; split; [done|intros _; clear -Hv; naive_solver]]|].
+        iSplitR; [iApply (tail_vfacts_intro with "Vp"); exact (proj1 Hv)|]. iFrame.
       + iIntros (pm Hpm) "[R G] P". by iFrame "∗#%".
   Qed.
 
@@ -3743,9 +3779,9 @@ Section vroot.
       iDestruct (ltype_obown_gplug_open with "Own") as (tπh bkh) "(H & Fr & %Hlh)"; [done|done|done|].
       iDestruct (pctx_obgownb_in with "Fr") as %Hin.
       iDestruct (pctx_obgown_bptrs _ _ _ (lty_size lt) with "Fr") as %Hptrs.
-      iDestruct (pctx_obgown_self with "Fr") as %Hself.
-      iDestruct (pctx_obgown_mself with "Fr") as %Hmself.
-      iDestruct (pctx_obgown_hole_agree with "Fr") as %Hag; [done|].
+      iDestruct (pctx_obgown_self with "[//] Fr") as %Hself.
+      iDestruct (pctx_obgown_mself with "[//] Fr") as %Hmself.
+      iDestruct (pctx_obgown_hole_agree with "Fr") as %Hag; [done|done|].
       iDestruct (pctx_obgownb_umsep with "Fr") as %Hums.
       iDestruct (pctx_obgownb_bkwf with "Fr") as "#Wf".
       iDestruct (pctx_obgownb_hfat with "Fr") as %Hfk.
@@ -3768,9 +3804,7 @@ Section vroot.
         iSplit; [iPureIntro; exact Hxb|]. destruct Hbk' as [->| ->]; [done|by iApply "Wf"]. }
       rewrite /pctx_vloc /=. iFrame "H". iSplitR.
       { iSplit; [|iSplit; [done|by iApply Hptrs; rewrite Hreg]]. iPureIntro. split; [done|].
-        have Hv' := oroot_ok_pm_valid _ _ Hvr.
-        try change (syn_pmeta (prfn_wit ?r)) with (prfn_pmeta r) in Hv'.
-        try rewrite Hpm0 in Hv'. exact Hv'. }
+        rewrite -Hpm0. by eapply oroot_ok_pm_valid. }
       iSplitR; [iApply pctx_uincl_none; cbn [pctx_uend]; apply pctx_in_region_uend; by rewrite Hreg|].
       iIntros (lt' r' dh' gh' D' ζl' qq R ob tπh' Hs Hf Hsz Hr Hpm' Hrok Hlsh' (? & ? & ?) [Hc Hcu] Hx)
         "#Hsm Oks #⧖ G [_ P] toks VS".
@@ -3779,7 +3813,7 @@ Section vroot.
         [iExact "H"|].
       iDestruct (pctx_gclose_frame K [] false true lt lt' 1 (lty_pat lt') r r' y ζm [] tπh tπh' Xh' bkh tπ
         d g dh' gh' (pred D') D' tid l' ob with "Fr [H]") as (tπ'') "[%Hrb Own]";
-        [done|done|done|done|done|done|simpl in *; lia|simpl in *; lia| |simpl in *; lia|..].
+        [done|done|done|done|done|done|done|simpl in *; lia|simpl in *; lia| |simpl in *; lia|..].
       { rewrite pctx_in_region_depth; [|by rewrite Hreg]. simpl in *. lia. }
       { iExact "H". }
       destruct (bpins_hole_cond K y ζm [] (prfn_pmeta r) bs
@@ -3808,9 +3842,7 @@ Section vroot.
       iSplitR; [iPureIntro; by apply hole_agree_own_noreg|]. iSplitR; [iExact "Wf"|].
       rewrite /pctx_vloc /=. iFrame "H P Vpy". iSplit.
       { iPureIntro. split; [done|].
-        have Hv' := oroot_ok_pm_valid _ _ Hvr.
-        try change (syn_pmeta (prfn_wit ?r)) with (prfn_pmeta r) in Hv'.
-        try rewrite Hpm0 in Hv'. exact Hv'. }
+        rewrite -Hpm0. by eapply oroot_ok_pm_valid. }
       iSplitR; [iExact "UI"|].
       iIntros (lt' r' dh' gh' D' ζl' qq R ob tπh' Hs Hf Hsz Hr Hpm' Hrok Hlsh' (? & ? & ?) Hc Hx)
         "#Hsm Oks #⧖ G' (_ & _ & P) toks VS".

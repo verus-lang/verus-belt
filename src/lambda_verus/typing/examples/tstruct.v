@@ -44,7 +44,7 @@ Section tstruct_example.
   Definition S_len_offset : nat := tstruct_offset S_head [intₛ usize] 0.
   Definition S_data_offset : nat := tstruct_toffset S_head [intₛ usize] (syn_align (intₛ i32)).
 
-  Lemma S_goffsets_len : tstruct_goffsets S_head [intₛ usize; sliceₛ (intₛ i32)] !! 0%nat = Some S_len_offset.
+  Lemma S_goffsets_len : tstruct_goffsets S_head [intₛ usize; sliceₛ (intₛ i32)] PMThin !! 0%nat = Some S_len_offset.
   Proof.
     change [intₛ usize; sliceₛ (intₛ i32)] with ([intₛ usize] ++ [sliceₛ (intₛ i32)]).
     rewrite tstruct_goffsets_snoc lookup_app_l; [|rewrite length_tstruct_offsets /=; lia].
@@ -52,7 +52,7 @@ Section tstruct_example.
       [rewrite length_tstruct_offsets /=; lia|].
     by rewrite /S_len_offset /tstruct_offset Ho.
   Qed.
-  Lemma S_goffsets_data : tstruct_goffsets S_head [intₛ usize; sliceₛ (intₛ i32)] !! 1%nat = Some S_data_offset.
+  Lemma S_goffsets_data : tstruct_goffsets S_head [intₛ usize; sliceₛ (intₛ i32)] PMThin !! 1%nat = Some S_data_offset.
   Proof.
     change [intₛ usize; sliceₛ (intₛ i32)] with ([intₛ usize] ++ [sliceₛ (intₛ i32)]).
     rewrite tstruct_goffsets_snoc lookup_app_r length_tstruct_offsets //.

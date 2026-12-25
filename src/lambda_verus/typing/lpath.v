@@ -1207,13 +1207,15 @@ Section pctx.
       intros H j. exact (HForall_hlookup _ _ j IHs _ (H j)).
   Qed.
 
-  (** [K] has no split at [EndLength] above its first pointer step: the static offsets of the
-      region of its root ([pctx_hoffset], [lty_excl]) are then those of its values. *)
+  (** [K] has no split at [EndLength] and no tail of a trait-object kind ([syn_kind] [MKVtable])
+      above its first pointer step: the static offsets of the region of its root ([pctx_hoffset],
+      [lty_excl]) are then those of its values. *)
   Fixpoint pctx_nend {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
     match K with
     | PHole | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => True
     | PConcatL K _ px | PConcatR _ K px => px_end px = false ∧ pctx_nend K
-    | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K | PAsSlice _ _ K
+    | @GPField _ _ 𝔄 _ _ u _ K la => ¬ (u && hnilb la && bool_decide (syn_kind 𝔄 = MKVtable)) ∧ pctx_nend K
+    | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K | PAsSlice _ _ K
     | POpened _ _ _ K | PAsArray _ _ _ K => pctx_nend K
     end.
 
@@ -1259,7 +1261,7 @@ Section pctx.
     match K in pctx 𝔅 𝔄 return ~~𝔄 → thin_ptr → thin_ptr with
     | PHole => λ _ l, l
     | @GPField _ 𝔄lb 𝔄 𝔄la L u _ K _ => λ x l,
-        pctx_thin_ptr K n (phd (psepr x)) (l +ₗ struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
+        pctx_thin_ptr K n (phd (psepr x)) (l +ₗ struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (syn_pmeta x) (length 𝔄lb))
     | GPOwn _ _ K => λ x _, pctx_thin_ptr K n x.2 x.1.1
     | @PSum _ 𝔄l EL _ i w K => λ x l,
         pctx_thin_ptr K n (psum_proj_or i x w) (l +ₗ enum_offset EL 𝔄l i)
@@ -1384,7 +1386,7 @@ Section pctx.
     match K in pctx 𝔅 𝔄 return ~~𝔄 → nat with
     | PHole => λ _, 0%nat
     | @GPField _ 𝔄lb 𝔄 𝔄la L u _ K _ => λ x,
-        (struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) + pctx_hole_offset K (phd (psepr x)))%nat
+        (struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (syn_pmeta x) (length 𝔄lb) + pctx_hole_offset K (phd (psepr x)))%nat
     | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => λ _, 0%nat
     | @PSum _ 𝔄l EL _ i w K => λ x, (enum_offset EL 𝔄l i + pctx_hole_offset K (psum_proj_or i x w))%nat
     | @PUnionF _ 𝔄l UL _ _ i w K => λ x, (union_offset UL 𝔄l i + pctx_hole_offset K (union_get i x w))%nat
@@ -1573,8 +1575,9 @@ Section pctx.
     - destruct u; [|iPureIntro; by rewrite lty_rfn_struct prfn_pmeta_gstruct].
       rewrite lty_rfn_struct prfn_pmeta_gstruct /=. iDestruct "H" as "[H _]".
       change (syn_pmeta x) with (default PMThin (last (fields_pmeta x))).
-      iStopProof. generalize (tstruct_goffsets L 𝔄l) (pat_struct p) 0%nat.
-      induction IH as [|𝔅 𝔅l lt lts Hlt _ IH']; intros offsets ps j; [by destruct v; iIntros|].
+      iStopProof. match goal with |- context [tstruct_goffsets L 𝔄l ?pm] =>
+        generalize (tstruct_goffsets L 𝔄l pm) end. generalize (pat_struct p) 0%nat.
+      induction IH as [|𝔅 𝔅l lt lts Hlt _ IH']; intros ps j offsets; [by destruct v; iIntros|].
       destruct x as [y x]. destruct offsets as [|o offsets]; [by destruct v; iIntros "[]"|].
       destruct lts as [|lt' lts'].
       + destruct x. destruct v; iIntros "[H1 H2]";
@@ -2705,7 +2708,7 @@ Section pctx.
     match K with
     | PHole => Xh
     | @GPField _ 𝔄lb 𝔄 𝔄la L u lb K la =>
-        concat (zip_with (λ o ks, (λ k, o + k)%nat <$> ks) (struct_goffsets L u (𝔄lb ++ 𝔄 :: 𝔄la))
+        concat (zip_with (λ o ks, (λ k, o + k)%nat <$> ks) (struct_goffsets L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin)
           (hcmap (λ _ lt, lty_excl lt) lb ++ pctx_excl K Xh :: hcmap (λ _ lt, lty_excl lt) la))
     | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => []
     | @PSum _ 𝔄l EL _ i _ K => (λ k, enum_offset EL 𝔄l i + k)%nat <$> pctx_excl K Xh
@@ -2742,15 +2745,15 @@ Section pctx.
     | PHole => λ _ _ _ _ tπh _ bkh tπ _ _ _ _, ⌜tπ = tπh ∧ bkh = bk⌝
     | @GPField _ 𝔄lb 𝔄 𝔄la L u lb K la => λ x ζm q r tπh Xh bkh tπ d g tid l,
         ∃ tπsb tπk tπsa bs,
-          ⌜∀ π, tπ π = struct_tree (struct_goffsets L u (𝔄lb ++ 𝔄 :: 𝔄la)) (tπsb ++ tπk :: tπsa) bs π⌝ ∗
-          ⌜∀ π, struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) + length (bt_bytes (tπk π)) ≤ length bs ∧
-            bt_before_disj (struct_goffsets L u (𝔄lb ++ 𝔄 :: 𝔄la)) ((λ tπ, tπ π) <$> tπsb)
-              (struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)) (tπk π)⌝ ∗
-          fields_obownb bk o iv m (take (length 𝔄lb) (struct_goffsets L u (𝔄lb ++ 𝔄 :: 𝔄la))) lb
+          ⌜∀ π, tπ π = struct_tree (struct_goffsets L u (𝔄lb ++ 𝔄 :: 𝔄la) (pctx_rpmeta (GPField L u lb K la) x pm)) (tπsb ++ tπk :: tπsa) bs π⌝ ∗
+          ⌜∀ π, struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (pctx_rpmeta (GPField L u lb K la) x pm) (length 𝔄lb) + length (bt_bytes (tπk π)) ≤ length bs ∧
+            bt_before_disj (struct_goffsets L u (𝔄lb ++ 𝔄 :: 𝔄la) (pctx_rpmeta (GPField L u lb K la) x pm)) ((λ tπ, tπ π) <$> tπsb)
+              (struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (pctx_rpmeta (GPField L u lb K la) x pm) (length 𝔄lb)) (tπk π)⌝ ∗
+          fields_obownb bk o iv m (take (length 𝔄lb) (struct_goffsets L u (𝔄lb ++ 𝔄 :: 𝔄la) (pctx_rpmeta (GPField L u lb K la) x pm))) lb
             (fields_rfn ζm q lb 0 (psepl x)) tπsb d g tid l ∗
           pctx_obgownb bk o (v && u && hnilb la) iv K n pm m (phd (psepr x)) ζm (fcode (length 𝔄lb) ++ q)
-            r tπh Xh bkh tπk d g tid (l +ₗ struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)) ∗
-          fields_ogbownb bk o (v && u) iv m (drop (S (length 𝔄lb)) (struct_goffsets L u (𝔄lb ++ 𝔄 :: 𝔄la))) la
+            r tπh Xh bkh tπk d g tid (l +ₗ struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (pctx_rpmeta (GPField L u lb K la) x pm) (length 𝔄lb)) ∗
+          fields_ogbownb bk o (v && u) iv m (drop (S (length 𝔄lb)) (struct_goffsets L u (𝔄lb ++ 𝔄 :: 𝔄la) (pctx_rpmeta (GPField L u lb K la) x pm))) la
             (fields_rfn ζm q la (S (length 𝔄lb)) (ptl (psepr x))) tπsa d g tid l ∗
           struct_vpad_atb bk L u (𝔄lb ++ 𝔄 :: 𝔄la) (pctx_rpmeta (GPField L u lb K la) x pm) l bs
     (* The node of an owned pointer ([own_bnodeb]) at the metadata of its pointee (that of the
@@ -2955,21 +2958,20 @@ Section pctx.
   (** The fields of a value of a struct with an unsized tail lie within its value-dependent
       bytes ([syn_vmty_tstruct]). *)
   Lemma tstruct_fields_vbound L 𝔄l 𝔗 (x: ~~(gstructₛ L true (𝔄l ++ [𝔗]))) :
-    lm_hasdyn (syn_meta 𝔗) = false →
     Forall (λ f, f.1 + mty_size f.2 ≤ syn_vbsize x)%nat
-      (zip (tstruct_goffsets L (𝔄l ++ [𝔗])) ((syn_mty <$> 𝔄l) ++ [syn_vmty (plast x)])).
+      (zip (tstruct_goffsets L (𝔄l ++ [𝔗]) (syn_pmeta x)) ((syn_mty <$> 𝔄l) ++ [syn_vmty (plast x)])).
   Proof.
-    intros Hd. have Hwf := syn_vmty_wf x. rewrite syn_vmty_tstruct // in Hwf.
-    rewrite /syn_vbsize syn_vmty_tstruct // tstruct_goffsets_snoc -(syn_vmty_align (plast x)) //.
+    have Hwf := syn_vmty_wf x. rewrite syn_vmty_tstruct in Hwf.
+    rewrite /syn_vbsize syn_vmty_tstruct tstruct_goffsets_snoc (syn_pmeta_tstruct x) tail_align_vmty.
     by apply mty_wf_tuple_inv in Hwf as (_ & ? & _).
   Qed.
 
   Lemma tstruct_tail_vbound L 𝔄l 𝔗 (x: ~~(gstructₛ L true (𝔄l ++ [𝔗]))) l :
     ptr_valid_range l (syn_vbsize x) →
-    ptr_valid_range (l +ₗ struct_goffset L true (𝔄l ++ [𝔗]) (length 𝔄l)) (syn_vbsize (plast x)).
+    ptr_valid_range (l +ₗ struct_goffset L true (𝔄l ++ [𝔗]) (syn_pmeta x) (length 𝔄l)) (syn_vbsize (plast x)).
   Proof.
     intros Hl. apply vmty_valid_vbsize. eapply ptr_valid_range_shift; [done|].
-    have Hb := tstruct_fields_vbound L 𝔄l 𝔗 x (tstruct_valid_nodyn x l Hl).
+    have Hb := tstruct_fields_vbound L 𝔄l 𝔗 x.
     have Hlen : length (struct_hlay L (syn_mty <$> 𝔄l)).(sl_offsets) = length 𝔄l.
     { destruct (struct_hlay_wf L (syn_mty <$> 𝔄l) (syn_mty_wf_list _)) as [Hl' _].
       by rewrite Hl' length_fmap. }
@@ -2980,13 +2982,13 @@ Section pctx.
 
   Lemma tstruct_head_vbound L 𝔄lb 𝔄 𝔄la (x: ~~(gstructₛ L true (𝔄lb ++ 𝔄 :: 𝔄la))) l :
     𝔄la ≠ [] → ptr_valid_range l (syn_vbsize x) →
-    ptr_valid_range (l +ₗ struct_goffset L true (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)) (syn_bsize 𝔄).
+    ptr_valid_range (l +ₗ struct_goffset L true (𝔄lb ++ 𝔄 :: 𝔄la) (syn_pmeta x) (length 𝔄lb)) (syn_bsize 𝔄).
   Proof.
     intros Hne Hl. destruct (exists_last Hne) as (𝔄m & 𝔗 & Heq).
     have E : 𝔄lb ++ 𝔄 :: 𝔄la = (𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗] by rewrite Heq -app_assoc.
     revert x Hl. rewrite E. intros x Hl.
     eapply ptr_valid_range_shift; [done|].
-    have Hb := tstruct_fields_vbound L (𝔄lb ++ 𝔄 :: 𝔄m) 𝔗 x (tstruct_valid_nodyn x l Hl).
+    have Hb := tstruct_fields_vbound L (𝔄lb ++ 𝔄 :: 𝔄m) 𝔗 x.
     have Hlen : length (struct_hlay L (syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m)).(sl_offsets) =
       length (𝔄lb ++ 𝔄 :: 𝔄m).
     { destruct (struct_hlay_wf L (syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m) (syn_mty_wf_list _)) as [Hl' _].
@@ -2995,7 +2997,7 @@ Section pctx.
     { apply lookup_lt_is_Some. rewrite Hlen length_app /=. lia. }
     rewrite /struct_goffset tstruct_goffsets_snoc lookup_app_l; [|rewrite Hlen length_app /=; lia].
     rewrite Ho /=.
-    have Hf : zip (tstruct_goffsets L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]))
+    have Hf : zip (tstruct_goffsets L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]) (syn_pmeta x))
         ((syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m) ++ [syn_vmty (plast x)]) !! length 𝔄lb =
       Some (o, syn_mty 𝔄).
     { rewrite tstruct_goffsets_snoc lookup_zip_with !lookup_app_l;
@@ -3007,7 +3009,7 @@ Section pctx.
   (** A field of a value at a valid range lies at a valid range. *)
   Lemma struct_field_vbound L u 𝔄lb 𝔄 𝔄la (x: ~~(gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))) l :
     ptr_valid_range l (syn_vbsize x) →
-    ptr_valid_range (l +ₗ struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
+    ptr_valid_range (l +ₗ struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (syn_pmeta x) (length 𝔄lb))
       (syn_vbsize (phd (psepr x))).
   Proof.
     destruct u.
@@ -3021,6 +3023,26 @@ Section pctx.
       by rewrite syn_vbsize_sized; [|eapply ptr_valid_range_sized].
   Qed.
 
+  (** The offset of a field other than a tail of a trait-object kind does not depend on the
+      metadata of the struct. *)
+  Lemma struct_goffset_field_static L u 𝔄lb 𝔄 𝔄la (la: hlist lty 𝔄la) pm pm' :
+    u && hnilb la && bool_decide (syn_kind 𝔄 = MKVtable) = false →
+    struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) pm (length 𝔄lb) =
+      struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) pm' (length 𝔄lb).
+  Proof.
+    destruct u; [|done]. destruct la as [|𝔅 𝔅l lt la']; cbn [andb hnilb]; intros Hk.
+    - apply struct_goffset_nodyn. cbn [syn_kind]. rewrite fmap_app /= last_snoc /=.
+      by apply bool_decide_eq_false in Hk.
+    - have Hne : 𝔅 :: 𝔅l ≠ [] by done. destruct (exists_last Hne) as (𝔄m & 𝔗 & Heq).
+      rewrite Heq (_: 𝔄lb ++ 𝔄 :: 𝔄m ++ [𝔗] = (𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]);
+        [|by rewrite -app_assoc].
+      have Hlen : length (struct_hlay L (syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m)).(sl_offsets) =
+        length (𝔄lb ++ 𝔄 :: 𝔄m).
+      { destruct (struct_hlay_wf L (syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m) (syn_mty_wf_list _)) as [Hl' _].
+        by rewrite Hl' length_fmap. }
+      rewrite /struct_goffset !tstruct_goffsets_snoc !lookup_app_l //; rewrite Hlen length_app /=; lia.
+  Qed.
+
   Lemma pctx_rpmeta_get {𝔅 𝔄} (K: pctx 𝔅 𝔄) x pm :
     pm = syn_pmeta (pctx_get K x) → pctx_rpmeta K x pm = syn_pmeta x.
   Proof.
@@ -3032,6 +3054,11 @@ Section pctx.
     have E := fields_pmeta_app (𝔅l:=𝔄 :: 𝔄la) xb (y -:: xa). rewrite /fields_pmeta in E |- *.
     rewrite E last_app /= IHK // last_cons. by destruct (last _).
   Qed.
+
+  Lemma pctx_rfn_pmeta_get {𝔅 𝔄} (K: pctx 𝔅 𝔄) x ζm q r :
+    pctx_swf K → pctx_tpmok K → prfn_pmeta r = syn_pmeta (pctx_get K x) →
+    prfn_pmeta (pctx_rfn K x ζm q r) = syn_pmeta x.
+  Proof. intros. rewrite pctx_rfn_rpmeta //. by apply pctx_rpmeta_get. Qed.
 
   Lemma le_add_sub_le (a b: nat) : a ≤ b → a + (b - a) ≤ b.
   Proof. lia. Qed.
@@ -3130,8 +3157,10 @@ Section pctx.
     match K with
     | PHole => r
     | @GPField _ 𝔄lb 𝔄 𝔄la L u _ K la =>
-        pctx_place K (PEField (struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
-          (if u && hnilb la then syn_kind 𝔄 else MKThin) r)
+        pctx_place K (if u && hnilb la && bool_decide (syn_kind 𝔄 = MKVtable)
+          then PETail (sl_size (struct_hlay L (syn_mty <$> 𝔄lb))) (lm_strategy (syn_meta 𝔄)) r
+          else PEField (struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb))
+            (if u && hnilb la then syn_kind 𝔄 else MKThin) r)
     | @PSum _ 𝔄l EL _ i _ K => pctx_place K (PEField (enum_offset EL 𝔄l i) MKThin (PEDowncast i r))
     | @PUnionF _ 𝔄l UL _ _ i _ K => pctx_place K (PEField (union_offset UL 𝔄l i) MKThin r)
     | POpened _ _ _ K => pctx_place K r
@@ -3147,7 +3176,7 @@ Section pctx.
 
   Lemma pctx_place_nonval {𝔅 𝔄} (K: pctx 𝔅 𝔄) r :
     pe_nonval r → pe_nonval (pctx_place K r).
-  Proof. induction K in r |- *; simpl; try done; intros; by apply IHK. Qed.
+  Proof. induction K in r |- *; simpl; try done; intros; apply IHK; by try case_match. Qed.
 
   (** The paths of the slice steps of [K] are closed ([px_closed]; from the well-formedness of
       the place type, [pctx_pclosed_of_wf]). *)
@@ -3162,19 +3191,21 @@ Section pctx.
 
   Lemma pctx_place_closed {𝔅 𝔄} (K: pctx 𝔅 𝔄) X r :
     pe_closed X (pctx_place K r) ↔ pctx_pclosed K ∧ pe_closed X r.
-  Proof. induction K in r |- *; simpl; rewrite ?IHK /=; naive_solver. Qed.
+  Proof. induction K in r |- *; simpl; rewrite ?IHK /=; try case_match; naive_solver. Qed.
 
   (** [pctx_mflag K b]: the flag of [pe_wp] at the root of [pctx_place K] for the flag [b] at
       the hole, i.e. whether the programs of the hole need the pointer of the root (with its
       metadata) and not only its address: [b] along the steps that keep the metadata (a
       struct tail of a wide kind, the right part of a slice, an opened node), [false] below
       the others; a split at [EndLength] needs the metadata of the split slice (for the left
-      part, if its own metadata is needed). *)
+      part, if its own metadata is needed), and so does the tail of a trait-object kind of a
+      struct (its offset, [PETail]). *)
   Fixpoint pctx_mflag {𝔅 𝔄} (K: pctx 𝔅 𝔄) (b: bool) : bool :=
     match K with
     | PHole => b
     | @GPField _ _ 𝔄 _ _ u _ K la =>
-        pctx_mflag K b && bool_decide ((if u && hnilb la then syn_kind 𝔄 else MKThin) ≠ MKThin)
+        if u && hnilb la && bool_decide (syn_kind 𝔄 = MKVtable) then true
+        else pctx_mflag K b && bool_decide ((if u && hnilb la then syn_kind 𝔄 else MKThin) ≠ MKThin)
     | POpened _ _ _ K => pctx_mflag K b
     | PConcatL K _ px => pctx_mflag K b && px_end px
     | PConcatR _ K px => pctx_mflag K b || px_end px
@@ -3184,7 +3215,8 @@ Section pctx.
   (** [pctx_mok K c]: every split at [EndLength] of [K] whose evaluation needs the metadata
       of the split slice is at a node whose metadata the program has ([c]: the root has it;
       the pointer steps and the slice place of an array give it, the struct tails, the slice
-      parts and the opened nodes keep it, the other steps lose it). A right part at
+      parts and the opened nodes keep it, the other steps lose it); so is every tail of a
+      trait-object kind, whose offset is computed from the metadata ([PETail]). A right part at
       [EndLength] always needs it, a left part at [EndLength] only if the pointer of the hole
       needs the metadata of the part. The paths of the splits are closed ([px_closed]), so that
       the programs of the steps can be evaluated. It follows from the well-formedness of the place
@@ -3194,7 +3226,8 @@ Section pctx.
   Fixpoint pctx_mokb {𝔅 𝔄} (K: pctx 𝔅 𝔄) (c b: bool) : Prop :=
     match K with
     | PHole => True
-    | GPField _ u _ K la => pctx_mokb K (u && hnilb la && c) b
+    | @GPField _ _ 𝔄 _ _ u _ K la =>
+        (u && hnilb la && bool_decide (syn_kind 𝔄 = MKVtable) → c = true) ∧ pctx_mokb K (u && hnilb la && c) b
     | POpened _ _ _ K => pctx_mokb K c b
     | GPOwn _ _ K | PUniq _ K | PShr _ K | PResUniq _ K | PAsSlice _ _ K => pctx_mokb K true b
     | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K | PAsArray _ _ _ K => pctx_mokb K false b
@@ -3208,7 +3241,8 @@ Section pctx.
     (c = true → c' = true) → pctx_mokb K c b → pctx_mokb K c' b.
   Proof.
     induction K in c, c' |- *; simpl; intros Hc; try done; try by apply IHK.
-    - apply IHK. destruct u, (hnilb _), c, c'; naive_solver.
+    - intros [Hd HK]. split; [naive_solver|]. revert HK. apply IHK.
+      destruct u, (hnilb _), c, c'; naive_solver.
     - intros [He [Hx HK]]. split; [naive_solver|]. split; [done|]. by apply (IHK c).
     - intros [He [Hx HK]]. split; [naive_solver|]. split; [done|]. by apply (IHK c).
   Qed.
@@ -3218,8 +3252,10 @@ Section pctx.
 
   Lemma pctx_mflag_mono {𝔅 𝔄} (K: pctx 𝔅 𝔄) b : pctx_mflag K b = true → pctx_mflag K true = true.
   Proof.
-    induction K; cbn [pctx_mflag]; intros H; try done; try by apply IHK.
-    all: try (apply andb_prop in H as [H1 H2]; by rewrite (IHK H1) H2).
+    induction K; cbn [pctx_mflag]; try (intros H; done); try (intros H; by apply IHK).
+    { destruct (u && hnilb la && bool_decide _); [done|].
+      intros [H1 H2]%andb_prop. by rewrite (IHK H1) H2. }
+    all: intros H; try (apply andb_prop in H as [H1 H2]; by rewrite (IHK H1) H2).
     all: apply orb_prop in H as [H|H]; [by rewrite (IHK H)|by rewrite H orb_true_r].
   Qed.
 
@@ -3227,6 +3263,7 @@ Section pctx.
   Lemma pctx_mokb_flag {𝔅 𝔄} (K: pctx 𝔅 𝔄) c b : pctx_mok K c → pctx_mokb K c b.
   Proof.
     induction K in c |- *; simpl; try done; try by apply IHK.
+    - intros [Hd HK]. split; [done|by apply IHK].
     - intros [He [Hc HK]]. split; [|split; [done|by apply IHK]]. intros [Hm Hx]%andb_prop. apply He.
       by rewrite (pctx_mflag_mono K b Hm) Hx.
     - intros [He [Hc HK]]. split; [done|split; [done|by apply IHK]].
@@ -3237,7 +3274,8 @@ Section pctx.
     pctx_mflag K false = true → pctx_mokb K c false → c = true.
   Proof.
     induction K in c |- *; cbn [pctx_mflag pctx_mokb]; try done; try by apply IHK.
-    - intros [Hm _]%andb_prop H. have := IHK _ Hm H. by destruct u, (hnilb _), c.
+    - destruct (u && hnilb la && bool_decide _) eqn:E; [intros _ [Hd _]; by apply Hd|].
+      intros [Hm _]%andb_prop [_ H]. have := IHK _ Hm H. by destruct u, (hnilb _), c.
     - intros Hm [He _]. by apply He.
     - intros Hm [He [_ HK]]. apply orb_true_iff in Hm as [Hm|Hm]; [by apply (IHK c)|by apply He].
   Qed.
@@ -3256,8 +3294,9 @@ Section pctx.
     syn_kind 𝔄 = MKThin.
   Proof.
     induction K; cbn [pctx_mflag]; intros Hm Hf Hk; try done.
-    - apply andb_prop in Hm as [Hm Hd]. apply bool_decide_eq_true in Hd.
-      exfalso. apply Hd. destruct (_ && _) eqn:Hu; [|done]. apply IHK; [done| |done].
+    - revert Hm Hf. destruct (u && hnilb la && bool_decide _) eqn:E; [intros _ [=]|intros Hm Hf].
+      apply andb_prop in Hm as [Hm Hd]. apply bool_decide_eq_true in Hd.
+      exfalso. apply Hd. destruct (u && hnilb la) eqn:Hu; [|done]. apply IHK; [done| |done].
       apply andb_false_iff in Hf as [Hf|Hf]; [done|]. apply bool_decide_eq_false in Hf.
       exfalso. by apply Hf.
     - apply andb_prop in Hm as [Hm Hx]. rewrite Hx andb_true_r in Hf. by apply IHK.
@@ -3270,8 +3309,10 @@ Section pctx.
   Lemma pctx_mok_sized {𝔅 𝔄} (K: pctx 𝔅 𝔄) c b : syn_sized 𝔄 → pctx_mokb K c b → pctx_mokb K false b.
   Proof.
     induction K in c |- *; cbn [pctx_mokb]; intros Hs H; try done.
-    - destruct u; [|done]. destruct la; [|done]. cbn [hnilb andb] in *.
-      apply (IHK c); [|done]. by rewrite syn_sized_tstruct in Hs.
+    - destruct H as [_ H]. destruct u; [|split; [by intros []|done]].
+      destruct la; [|split; [by intros []|done]]. cbn [hnilb andb] in *.
+      rewrite syn_sized_tstruct in Hs. split; [|by apply (IHK c)].
+      by rewrite syn_kind_sized.
     - exfalso. by apply (syn_sized_slice _ Hs).
     - exfalso. by apply (syn_sized_slice _ Hs).
     - by apply (IHK c).
@@ -3284,6 +3325,7 @@ Section pctx.
     - destruct u, la; cbn [hnilb andb] in *;
         try (rewrite bool_decide_false; [by rewrite andb_false_r|tauto]).
       rewrite syn_sized_tstruct in Hs. rewrite syn_kind_sized //.
+      rewrite (bool_decide_false (MKThin = MKVtable)) //.
       rewrite bool_decide_false; [by rewrite andb_false_r|tauto].
     - exfalso. by apply (syn_sized_slice _ Hs).
     - exfalso. by apply (syn_sized_slice _ Hs).
@@ -3298,7 +3340,10 @@ Section pctx.
     pe_place_p (pctx_place K r1) = pe_place_p (pctx_place K r2).
   Proof.
     induction K in r1, r2 |- *; simpl; intros H1 H2 Ha Hp; try (by split);
-      apply IHK; try done; simpl; rewrite ?Ha ?Hp //; try (by case_match; rewrite ?Ha ?Hp).
+      apply IHK; try done;
+      try (match goal with |- context [if ?c && bool_decide (syn_kind ?A = MKVtable) then _ else _] =>
+        destruct (c && bool_decide (syn_kind A = MKVtable)) end);
+      simpl; rewrite ?Ha ?Hp //; try (by case_match; rewrite ?Ha ?Hp).
     all: by rewrite (pe_load_nl _ _ r1) // (pe_load_nl _ _ r2) // ?Ha.
   Qed.
 
@@ -3345,7 +3390,8 @@ Section pctx.
       |𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' K IH r' px|𝔅 𝔄' l' K IH px|𝔅 𝔄' w K IH
       |𝔅 𝔄' n ? ty K IH|𝔅 𝔄l UL tyl os i w K IH|𝔅 𝔄' ty κo κl K IH|Ba Aa ka Hka tya wa K IH] in r |- *;
       simpl; intros Hr; try done; apply IH; simpl; try done; try discriminate.
-    intros ?. by destruct (u && hnilb la).
+    intros Hk. destruct (u && hnilb la); simpl; [|done].
+    rewrite bool_decide_false /=; [done|by rewrite Hk].
   Qed.
 
   (** ** The metadata along the place of the hole ([design_docs/place-expressions.md], §5.2)
@@ -3503,17 +3549,15 @@ Section pctx.
       intros ?? [= <- <-]. split; [done|]. exists ps. by rewrite decide_True.
   Qed.
 
-  (** MiniRust's [ComputeAlign] of a valid layout [lm] at the metadata of the pointer value
-      [ptr_value l pm] (its [GetMetadata]), the vtable of a trait object read from
-      [pm_vtable_own pm]: the alignment of the value-dependent MiniRust type. *)
-  Lemma wp_align_of_meta E lm (l: thin_ptr) pm :
+  (** MiniRust's [ComputeAlign] of a valid layout [lm] at the metadata value of [pm], the
+      vtable of a trait object read from [pm_vtable_own pm]: the alignment of the value-dependent
+      MiniRust type. *)
+  Lemma wp_align_of_mval E lm pm :
     lm_kind lm = pm_kind pm → lm_valid lm → pm_vtable_own pm -∗
-    WP UnOp (AlignOfOp (lm_strategy lm)) (UnOp MetaOp (MLit (ptr_value l pm))) @ E
+    WP UnOp (AlignOfOp (lm_strategy lm)) (MLit (pm_mval pm)) @ E
       {{ v, ⌜v = #(mty_align (lm_vmty lm pm))⌝ }}.
   Proof.
-    iIntros (Hk Hv) "#Vtable". wp_bind (UnOp MetaOp _).
-    eapply (tac_wp_pure []); [apply (pure_un_op _ _ (pm_mval pm)); by destruct pm|done|tc_solve|].
-    simpl. iApply wp_value. destruct (lm_hasdyn lm) eqn:Hd.
+    iIntros (Hk Hv) "#Vtable". destruct (lm_hasdyn lm) eqn:Hd.
     - have Hvtable := lm_hasdyn_kind lm Hd. destruct pm as [| |vtable m]; [by rewrite Hvtable in Hk..|].
       rewrite /pm_vtable_own /=. iDestruct "Vtable" as "[[%Hwf [%ps Hvtable]] _]".
       iApply (wp_vtable_op with "Hvtable"); [|by iIntros "!> _"].
@@ -3524,6 +3568,18 @@ Section pctx.
       { rewrite /= (ls_size_align_lm_vtable no_vtables lm pm) //. intros vtable m ->. exfalso.
         by apply (lm_kind_vtable_invalid lm); [rewrite Hk|..]. }
       simpl. by iApply wp_value.
+  Qed.
+
+  (** [ComputeAlign] at the metadata of the pointer value [ptr_value l pm] (its
+      [GetMetadata]). *)
+  Lemma wp_align_of_meta E lm (l: thin_ptr) pm :
+    lm_kind lm = pm_kind pm → lm_valid lm → pm_vtable_own pm -∗
+    WP UnOp (AlignOfOp (lm_strategy lm)) (UnOp MetaOp (MLit (ptr_value l pm))) @ E
+      {{ v, ⌜v = #(mty_align (lm_vmty lm pm))⌝ }}.
+  Proof.
+    iIntros (Hk Hv) "#Vtable". wp_bind (UnOp MetaOp _).
+    eapply (tac_wp_pure []); [apply (pure_un_op _ _ (pm_mval pm)); by destruct pm|done|tc_solve|].
+    simpl. iApply wp_value. by iApply wp_align_of_mval.
   Qed.
 
   (** The struct tails of a layout are valid ([ComputeAlign] of a struct with an unsized tail
@@ -3583,6 +3639,158 @@ Section pctx.
     lm_tvalid (syn_meta 𝔄) →
     vptr_ok l x -∗ pe_dok E (syn_kind 𝔄) (lm_strategy (syn_meta 𝔄)) l (syn_pmeta x).
   Proof. intros. apply vptr_okm_dok; [apply syn_kind_pmeta|done]. Qed.
+
+  (** The facts of a place of type [𝔄] at [l] of a trait-object kind, at the metadata [pm]:
+      its valid range, a valid metadata, and its alignment at that metadata (those of the
+      pointee of an owned pointer, [oroot_okm]). *)
+  Definition tail_mfacts (𝔄: syn_type) (l: thin_ptr) (pm: ptr_meta) : Prop :=
+    syn_kind 𝔄 = MKVtable → ptr_valid_range l (syn_msize 𝔄 pm) ∧ pm_valid pm ∧
+      thin_ptr_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm)).
+
+  Lemma tail_mfacts_nvt 𝔄 l pm : syn_kind 𝔄 ≠ MKVtable → tail_mfacts 𝔄 l pm.
+  Proof. by intros ??. Qed.
+
+  (** The size of a type of a trait-object kind at a metadata is that of its value-dependent
+      MiniRust type. *)
+  Lemma syn_msize_vtable 𝔄 pm :
+    syn_kind 𝔄 = MKVtable → syn_msize 𝔄 pm = mty_size (lm_vmty (syn_meta 𝔄) pm).
+  Proof.
+    intros Hk. destruct (decide (syn_sized 𝔄)) as [Hs|Hs].
+    { by rewrite syn_kind_sized in Hk. }
+    destruct 𝔄; try done; try (exfalso; by apply Hs).
+    match goal with b: bool |- _ => destruct b end; [done|]. exfalso. by apply Hs.
+  Qed.
+
+  (** The tail of a struct at [l] with a tail of a trait-object kind, at a metadata [pm] at
+      which the struct is at a valid range and aligned: the tail has a valid layout, its
+      alignment [a] at [pm] is positive, the end of the head plus [a] is in the range of
+      [usize], the tail is at its offset [struct_goffset] (the end of the head rounded up to [a]),
+      at a valid range of its size and aligned to [a]. *)
+  Lemma tail_mstep_core L 𝔄lb 𝔄 (l: thin_ptr) pm :
+    syn_kind 𝔄 = MKVtable →
+    ptr_valid_range l (syn_msize (gstructₛ L true (𝔄lb ++ [𝔄])) pm) →
+    thin_ptr_aligned l (mty_align (lm_vmty (syn_meta (gstructₛ L true (𝔄lb ++ [𝔄]))) pm)) →
+    lm_valid (syn_meta 𝔄) ∧ ∃ a: nat, mty_align (lm_vmty (syn_meta 𝔄) pm) = a ∧ (0 < a)%nat ∧
+      int_in_range usize (sl_size (struct_hlay L (syn_mty <$> 𝔄lb)) + a)%nat ∧
+      align_up (sl_size (struct_hlay L (syn_mty <$> 𝔄lb))) a =
+        struct_goffset L true (𝔄lb ++ [𝔄]) pm (length 𝔄lb) ∧
+      ptr_valid_range (l +ₗ align_up (sl_size (struct_hlay L (syn_mty <$> 𝔄lb))) a)
+        (syn_msize 𝔄 pm) ∧
+      thin_ptr_aligned (l +ₗ align_up (sl_size (struct_hlay L (syn_mty <$> 𝔄lb))) a) a.
+  Proof.
+    intros Hk Hr Hal.
+    have Hs : syn_sized 𝔄 = false.
+    { destruct (syn_sized 𝔄) eqn:Hsz; [|done]. rewrite syn_kind_sized in Hk; [done|by rewrite Hsz]. }
+    cbn [syn_msize] in Hr.
+    have Hv := lm_vmty_invalid_size l _ pm Hr.
+    rewrite (syn_meta_tstruct L 𝔄lb 𝔄) Hs in Hv Hr Hal.
+    cbn [lm_valid lm_vmty] in Hv, Hr, Hal.
+    set H := struct_hlay L (syn_mty <$> 𝔄lb) in Hr Hal *.
+    set mt := lm_vmty (syn_meta 𝔄) pm in Hr Hal *.
+    have Hpos : (0 < mty_align mt)%nat by apply mty_align_pos, lm_wf_vmty, syn_meta_wf.
+    rewrite mty_align_tail_sized in Hal.
+    have Hdl : Nat.divide (mty_align mt) (hl_full_align H (mty_align mt)) by apply Nat.divide_lcm_r.
+    have Hal' : thin_ptr_aligned l (mty_align mt) by eapply thin_ptr_aligned_divide.
+    have Hsz : (align_up (sl_size H) (mty_align mt) + mty_size mt ≤
+      mty_size (sl_mty (tail_sized_layout H mt) ((syn_mty <$> 𝔄lb) ++ [mt])))%nat.
+    { rewrite /sl_mty /tail_sized_layout /=. apply align_up_ge. }
+    have Hge := align_up_ge (sl_size H) (mty_align mt).
+    split; [exact Hv|]. exists (mty_align mt). split_and!; [done|done| | | |].
+    - destruct Hr as [Hl0 Hlt].
+      have Hle : (Z.of_nat (mty_align mt) ≤ l.2)%Z.
+      { apply Z.divide_pos_le; [lia|exact Hal']. }
+      rewrite /int_in_range /=. lia.
+    - rewrite /struct_goffset tstruct_goffsets_snoc lookup_app_r; [|by rewrite length_tstruct_offsets].
+      rewrite length_tstruct_offsets Nat.sub_diag /= tail_align_lm. done.
+    - rewrite syn_msize_vtable //. eapply ptr_valid_range_shift; [exact Hr|exact Hsz].
+    - apply (thin_ptr_aligned_field _ _ _ _ Hal); [by apply align_up_divide|done].
+  Qed.
+
+  (** The tail of a struct at [l] with a tail of a trait-object kind, at a metadata [pm] with
+      [tail_mfacts]: the alignment [a] of the tail at [pm] (of a valid layout), the tail at
+      its offset [struct_goffset], and the facts of the tail there. *)
+  Lemma tail_mstep L 𝔄lb 𝔄 (l: thin_ptr) pm :
+    syn_kind 𝔄 = MKVtable → tail_mfacts (gstructₛ L true (𝔄lb ++ [𝔄])) l pm →
+    lm_valid (syn_meta 𝔄) ∧ ∃ a: nat, mty_align (lm_vmty (syn_meta 𝔄) pm) = a ∧ (0 < a)%nat ∧
+      int_in_range usize (sl_size (struct_hlay L (syn_mty <$> 𝔄lb)) + a)%nat ∧
+      align_up (sl_size (struct_hlay L (syn_mty <$> 𝔄lb))) a =
+        struct_goffset L true (𝔄lb ++ [𝔄]) pm (length 𝔄lb) ∧
+      tail_mfacts 𝔄 (l +ₗ align_up (sl_size (struct_hlay L (syn_mty <$> 𝔄lb))) a) pm.
+  Proof.
+    intros Hk Hf.
+    have Hks : syn_kind (gstructₛ L true (𝔄lb ++ [𝔄])) = MKVtable.
+    { cbn [syn_kind]. by rewrite fmap_app /= last_snoc. }
+    destruct (Hf Hks) as (Hr & Hpv & Hal).
+    destruct (tail_mstep_core L 𝔄lb 𝔄 l pm Hk Hr Hal) as (Hv & a & Ha & Hpos & Hin & Hoffset & Hr' & Hal').
+    split; [done|]. exists a. split_and!; [done..|]. intros _. rewrite Ha. done.
+  Qed.
+
+  (** The obligations of the tail step ([PETail], the [pe_wp] case) of a struct at [l] with a
+      tail of a trait-object kind, at the metadata of its value: the alignment [a] of the tail
+      read from the metadata ([pe_tok]), and the tail at its offset [struct_goffset]. *)
+  Lemma tail_step_tok E L 𝔄lb 𝔄 (x: ~~(gstructₛ L true (𝔄lb ++ [𝔄]))) (l: thin_ptr) :
+    syn_kind 𝔄 = MKVtable → ptr_valid_range l (syn_vbsize x) → vptr_ok l x -∗
+    ⌜pm_kind (syn_pmeta x) = MKVtable⌝ ∗ ∃ a: nat,
+      ⌜(0 < a)%nat ∧ int_in_range usize (sl_size (struct_hlay L (syn_mty <$> 𝔄lb)) + a)%nat ∧
+        align_up (sl_size (struct_hlay L (syn_mty <$> 𝔄lb))) a =
+          struct_goffset L true (𝔄lb ++ [𝔄]) (syn_pmeta x) (length 𝔄lb)⌝ ∗
+      pe_tok E (lm_strategy (syn_meta 𝔄)) l (syn_pmeta x) a.
+  Proof.
+    iIntros (Hk Hvr) "[%Hal #Vtable]". rewrite syn_vbsize_msize in Hvr.
+    destruct (tail_mstep_core L 𝔄lb 𝔄 l (syn_pmeta x) Hk Hvr Hal)
+      as (Hv & a & Ha & Hpos & Hin & Hoffset & _ & _).
+    have Hpk : pm_kind (syn_pmeta x) = MKVtable.
+    { rewrite syn_kind_pmeta. cbn [syn_kind]. by rewrite fmap_app /= last_snoc. }
+    have Hkm : lm_kind (syn_meta 𝔄) = pm_kind (syn_pmeta x) by rewrite Hpk -syn_kind_meta.
+    iSplit; [done|]. iExists a. iSplit; [done|]. rewrite /pe_tok -Ha.
+    destruct (syn_meta 𝔄) as [| |H hms tm| |u] eqn:Em; cbn [lm_kind lm_valid] in Hkm, Hv;
+      [by rewrite Hpk in Hkm|by rewrite Hpk in Hkm| |done|].
+    - cbn [pe_align lm_strategy]. by iApply (wp_align_of_meta _ (LMTail H hms tm)).
+    - cbn [pe_align lm_strategy]. by iApply (wp_align_of_meta _ (LMDyn u)).
+  Qed.
+
+  (** The facts of the root [x] at [l] of the rest of a place that the tail steps of a
+      trait-object kind need ([tail_step_tok]): if the evaluation has the metadata of the root
+      ([c]) and the root has a trait-object kind, its alignment and vtables ([vptr_ok]) and its
+      valid range. *)
+  Definition tail_vfacts {𝔄} (c: bool) (x: ~~𝔄) (l: thin_ptr) : iProp Σ :=
+    if c && bool_decide (syn_kind 𝔄 = MKVtable) then (vptr_ok l x ∗ ⌜ptr_valid_range l (syn_vbsize x)⌝)%I
+    else True%I.
+
+  Global Instance tail_vfacts_persistent {𝔄} c (x: ~~𝔄) l : Persistent (tail_vfacts c x l).
+  Proof. rewrite /tail_vfacts. case_match; apply _. Qed.
+
+  Lemma tail_vfacts_intro {𝔄} c (x: ~~𝔄) l :
+    ptr_valid_range l (syn_vbsize x) → vptr_ok l x -∗ tail_vfacts c x l.
+  Proof. iIntros (Hv) "#V". rewrite /tail_vfacts. case_match; [by iFrame "V"|done]. Qed.
+
+  Lemma tail_vfacts_vtable {𝔄} (x: ~~𝔄) l :
+    syn_kind 𝔄 = MKVtable → tail_vfacts true x l -∗ vptr_ok l x ∗ ⌜ptr_valid_range l (syn_vbsize x)⌝.
+  Proof. intros Hk. rewrite /tail_vfacts bool_decide_true //=. by iIntros "H". Qed.
+
+  Lemma tail_vfacts_false {𝔄} (x: ~~𝔄) l : ⊢ tail_vfacts false x l.
+  Proof. done. Qed.
+
+  Lemma tail_vfacts_nvt {𝔄} c (x: ~~𝔄) l : syn_kind 𝔄 ≠ MKVtable → ⊢ tail_vfacts c x l.
+  Proof. intros Hk. rewrite /tail_vfacts bool_decide_false // andb_false_r. done. Qed.
+
+  (** The facts of a field of the root at its offset: vacuous for a field off a tail path. *)
+  Lemma tail_vfacts_field L u 𝔄lb 𝔄 𝔄la (la: hlist lty 𝔄la)
+      (x: ~~(gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))) c l :
+    tail_vfacts c x l -∗
+    tail_vfacts (u && hnilb la && c) (phd (psepr x))
+      (l +ₗ struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (syn_pmeta x) (length 𝔄lb)).
+  Proof.
+    rewrite /tail_vfacts. destruct u, la as [|? ? ? ?], c; cbn [andb hnilb]; try by iIntros.
+    destruct (bool_decide (syn_kind 𝔄 = MKVtable)) eqn:Hk; [|by iIntros].
+    apply bool_decide_eq_true in Hk.
+    rewrite bool_decide_true; [|cbn [syn_kind]; by rewrite fmap_app /= last_snoc].
+    iIntros "[[%Hal #Vtable] %Hv]". rewrite syn_vbsize_msize in Hv.
+    destruct (tail_mstep_core L 𝔄lb 𝔄 l (syn_pmeta x) Hk Hv Hal)
+      as (Hlv & a & Ha & Hpos & _ & Hoffset & Hr' & Hal').
+    rewrite -Hoffset psepr_last. cbn [phd]. rewrite /vptr_ok /vptr_okm syn_vbsize_msize -syn_pmeta_tstruct Ha.
+    by iFrame "Vtable".
+  Qed.
 
   (** The obligation of the dereference of the step [GPOwn b]: none for a local ([b = true]). *)
   Lemma pe_dokm_own E (b: bool) 𝔄 l pm :
@@ -3677,9 +3885,21 @@ Section pctx.
   Definition deref_ctx (k: meta_kind) (ols: option lay_strategy) (b: bool) : list ectx_item :=
     [pe_check_ctx; LoadCtx Na1Ord (ptr_mty k);
      LetCtx (BNamed "d") (MkTuple [if b then "d" else ptr_addr k "d"; pe_aligned k ols "d"])].
+  Local Instance tail_then_closed_p hend ls :
+    Closed (BAnon :b: [BNamed "a"] +b+ [])
+      (MkTuple [widen MKVtable (Proj 0 "a") (tail_offset hend ls "f"); Proj 1 "a"]).
+  Proof. rewrite /Closed /widen /= !andb_True. split_and!; try done; first [by apply tail_offset_closed|by apply pe_align_closed]. Qed.
+  Local Instance tail_then_closed_a hend ls :
+    Closed (BAnon :b: [BNamed "a"] +b+ [])
+      (MkTuple [let: "f" := Proj 0 "a" in UnOp ThinPtrOp "f" +ₗ tail_offset hend ls "f"; Proj 1 "a"]).
+  Proof. rewrite /Closed /= !andb_True. split_and!; try done; first [by apply tail_offset_closed|by apply pe_align_closed]. Qed.
+
   Definition field_ctx (b: bool) (offset: nat) (k: meta_kind) : ectx_item :=
     if b then (if k is MKThin then pe_then_ctx (Proj 0 "a" +ₗ #offset) else pe_then_ctx (widen k (Proj 0 "a") #offset))
     else pe_then_ctx (Proj 0 "a" +ₗ #offset).
+  Definition tail_ctx (b: bool) (hend: nat) (ls: lay_strategy) : ectx_item :=
+    if b then pe_then_ctx (widen MKVtable (Proj 0 "a") (tail_offset hend ls "f"))
+    else pe_then_ctx (let: "f" := Proj 0 "a" in UnOp ThinPtrOp "f" +ₗ tail_offset hend ls "f").
   Definition concatl_ctx (px: plen) : ectx_item :=
     match px with
     | ConstLength n => pe_then_ctx (BinOp (ConstructWideOp (PTRaw MKLen)) (Proj 0 "a") (px_cnt (ConstLength n)))
@@ -3711,8 +3931,10 @@ Section pctx.
     match K with
     | PHole => []
     | @GPField _ 𝔄lb 𝔄 𝔄la L u _ K la =>
-        field_ctx (pctx_mflag K b) (struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
-          (if u && hnilb la then syn_kind 𝔄 else MKThin) :: pctx_ctx K b
+        (if u && hnilb la && bool_decide (syn_kind 𝔄 = MKVtable)
+         then tail_ctx (pctx_mflag K b) (sl_size (struct_hlay L (syn_mty <$> 𝔄lb))) (lm_strategy (syn_meta 𝔄))
+         else field_ctx (pctx_mflag K b) (struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb))
+          (if u && hnilb la then syn_kind 𝔄 else MKThin)) :: pctx_ctx K b
     | @PSum _ 𝔄l EL _ i _ K => pe_then_ctx (Proj 0 "a" +ₗ #(enum_offset EL 𝔄l i)) :: pctx_ctx K b
     | @PUnionF _ 𝔄l UL _ _ i _ K => pe_then_ctx (Proj 0 "a" +ₗ #(union_offset UL 𝔄l i)) :: pctx_ctx K b
     | POpened _ _ _ K | PElem _ K | PAsArray _ _ _ K => pctx_ctx K b
@@ -3736,12 +3958,15 @@ Section pctx.
       fill (pctx_ctx K b) ((if pctx_mflag K b then pe_place_p else pe_place_a) r).
   Proof.
     induction K in r |- *; intros Hc Hr; cbn [pctx_place pctx_ctx pctx_mflag pctx_pclosed] in *;
-      [by destruct b|..]; try destruct Hc as [Hpx Hc];
-      rewrite IHK; try done; rewrite ?fill_app /field_ctx /concatl_ctx /concatr_ctx;
+      [by destruct b|..]; try destruct Hc as [Hpx Hc].
+    { rewrite IHK; [|done|by destruct (u && hnilb la && bool_decide _)].
+      rewrite /tail_ctx /field_ctx.
+      destruct (u && hnilb la && bool_decide _) eqn:E, (pctx_mflag K b); simpl; try done.
+      all: destruct (u && hnilb la); [destruct (syn_kind _)|]; done. }
+    all: rewrite IHK; try done; rewrite ?fill_app /concatl_ctx /concatr_ctx;
       destruct (pctx_mflag K b); simpl; try done;
       try (rewrite (pe_load_nl _ _ _ Hr); by destruct (syn_kind _));
       try (by destruct px; cbn [px_closed] in Hpx; repeat case_decide; try done; contradiction).
-    destruct (u && hnilb la); [destruct (syn_kind _)|]; done.
   Qed.
 
   Lemma pctx_actx_eq_gen {𝔅 𝔄} (K: pctx 𝔅 𝔄) r :
@@ -4643,7 +4868,9 @@ Section pctx.
     pctx_mokb (pctx_app K1 K2) c b → pctx_mokb K1 c (pctx_mflag K2 b).
   Proof.
     induction K1 in K2, c |- *; cbn [pctx_app pctx_mokb]; try done; try (by apply IHK1).
-    all: rewrite ?pctx_mflag_app; intros [He [Hx H]]; split; [done|split; [done|by apply IHK1]].
+    all: rewrite ?pctx_mflag_app; first
+      [intros [Hd H]; split; [done|by apply IHK1]
+      |intros [He [Hx H]]; split; [done|split; [done|by apply IHK1]]].
   Qed.
 
   Lemma pctx_mok_app_r {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) c b :

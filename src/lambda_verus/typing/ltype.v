@@ -1634,14 +1634,12 @@ Section ltype_own.
      from a context. *)
   Global Typeclasses Opaque oroot_fr.
 
-  (** The value-dependent alignment gives the static one (1 for a trait object). *)
+  (** The value-dependent alignment gives the static one, which divides it. *)
   Lemma lm_vmty_aligned 𝔄 l pm :
     thin_ptr_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm)) → thin_ptr_aligned l (syn_align 𝔄).
   Proof.
-    destruct (lm_hasdyn (syn_meta 𝔄)) eqn:Hd.
-    - intros _. destruct (syn_meta_hasdyn 𝔄 Hd) as [u Hu].
-      rewrite /syn_align /syn_mty Hu /=. apply thin_ptr_aligned_1.
-    - by rewrite lm_vmty_align // /syn_align /syn_mty lm_align_mty.
+    apply thin_ptr_aligned_divide. rewrite /syn_align /syn_mty -lm_align_mty.
+    apply lm_align_divide_vmty.
   Qed.
 
   (** Without a trait object, the value-dependent alignment is the static one. *)
@@ -1812,7 +1810,7 @@ Section ltype_own.
       (ps: list lpat) (r: prfn (gstructₛ L u 𝔅l)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
-    | inr rs => fields_node (struct_goffsets L u 𝔅l) cs ps rs d g tid l ∗
+    | inr rs => fields_node (struct_goffsets L u 𝔅l (prfn_pmeta r)) cs ps rs d g tid l ∗
         struct_vpad L u 𝔅l (prfn_pmeta r) l
     end%I.
 
@@ -2042,8 +2040,8 @@ Section ltype_own.
       (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
-    | inr rs => ∃ tπs bs, ⌜∀ π, tπ π = struct_tree (struct_goffsets L u 𝔅l) tπs bs π⌝ ∗
-        fields_bnode (struct_goffsets L u 𝔅l) cs ps rs tπs d g tid l ∗
+    | inr rs => ∃ tπs bs, ⌜∀ π, tπ π = struct_tree (struct_goffsets L u 𝔅l (prfn_pmeta r)) tπs bs π⌝ ∗
+        fields_bnode (struct_goffsets L u 𝔅l (prfn_pmeta r)) cs ps rs tπs d g tid l ∗
         struct_vpad_atb bk L u 𝔅l (prfn_pmeta r) l bs
     end%I.
   Notation struct_bnode := (struct_bnodeb []).
@@ -2111,7 +2109,7 @@ Section ltype_own.
     | AsSliceLty _ _ lt' => lty_excl lt'
     | AsArrayLty _ _ _ lt' => lty_excl lt'
     | @GStructLty _ _ 𝔅l L u lts =>
-        concat (zip_with (λ o ks, (λ k, o + k)%nat <$> ks) (struct_goffsets L u 𝔅l)
+        concat (zip_with (λ o ks, (λ k, o + k)%nat <$> ks) (struct_goffsets L u 𝔅l PMThin)
           (hcmap (λ _ lt, lty_excl lt) lts))
     | @SumLty _ _ 𝔅l EL _ i lt' => (λ k, enum_offset EL 𝔅l i + k)%nat <$> lty_excl lt'
     | @ArrayLty _ _ 𝔅 n lt' =>
@@ -2669,7 +2667,7 @@ Section ltype_own.
       (ps: list lpat) (r: prfn (gstructₛ L u 𝔅l)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
-    | inr rs => fields_node (struct_goffsets L u 𝔅l) cs ps rs d g tid l ∗
+    | inr rs => fields_node (struct_goffsets L u 𝔅l (prfn_pmeta r)) cs ps rs d g tid l ∗
         ∃ bs, @[κ] &&{↑NllftG; g+1}&&> struct_vpad_at L u 𝔅l (prfn_pmeta r) l bs
     end%I.
 
@@ -2803,7 +2801,7 @@ Section ltype_own.
       match r with
       | inl _ => True
       | inr rs => ⌜∀ k fb, F !! k = Some fb → ¬ in_field (struct_fields L 𝔅l) k → is_plain fb⌝ ∗
-          fields_bfacts (struct_goffsets L false 𝔅l) fs rs F
+          fields_bfacts (struct_goffsets L false 𝔅l PMThin) fs rs F
       end%I
     else True%I.
 
@@ -3862,7 +3860,7 @@ Section ltype_bytes.
     intros Hall. destruct r as [|rs]; [iSplit; [done|by iIntros "[% []]"]|].
     rewrite /struct_node /struct_bnodeb (fields_node_bown f bf) // struct_vpad_ex. iSplit.
     - iIntros "[[%bπs F] [%bs P]]".
-      iExists (struct_tree (struct_goffsets L u 𝔅l) bπs bs), bπs, bs. by iFrame.
+      iExists (struct_tree (struct_goffsets L u 𝔅l (prfn_pmeta (inr rs))) bπs bs), bπs, bs. by iFrame.
     - iIntros "(%bπ & %bπs & %bs & _ & F & P)". iSplitL "F"; [by iExists bπs|by iExists bs].
   Qed.
 
@@ -6103,8 +6101,8 @@ Section cpd.
   Proof. rewrite /fields_fval /=. by intros -> ->. Qed.
 
   Lemma ty_fval_struct {𝔄l} L (ty: type (structₛ L 𝔄l)) xs fvs :
-    fields_fval xs = Some fvs → ty.(ty_fval) xs = Some (FVTuple fvs).
-  Proof. rewrite -!ty_fval_eq /fields_fval /=. by intros ->. Qed.
+    fields_fval xs = Some fvs → fv_top <$> fvs = fvs → ty.(ty_fval) xs = Some (FVTuple fvs).
+  Proof. rewrite -!ty_fval_eq /fields_fval /=. intros -> Ht. by rewrite /= Ht. Qed.
 
   Lemma ty_fval_pinj {EL 𝔄l} (ty: type (enumₛ EL 𝔄l)) i (tyi: type (𝔄l !!ₗ i)) y fv :
     tyi.(ty_fval) y = Some fv →
@@ -6830,8 +6828,8 @@ Section cpd.
     { by iDestruct "Pad" as "[[% _] _]". }
     destruct (papp_ex (Xl:=𝔄lb) (Yl:=[sliceₛ 𝔅]) rs) as (rh & [e []] & ->).
     rewrite hmap_lastb_app_last fields_bnode_app_gen.
-    change (struct_goffsets L true (𝔄lb ++ [sliceₛ 𝔅])) with (tstruct_goffsets L (𝔄lb ++ [sliceₛ 𝔅])).
-    rewrite tstruct_goffsets_snoc take_app_length' ?length_tstruct_offsets // drop_app_length' ?length_tstruct_offsets //.
+    change (struct_goffsets L true (𝔄lb ++ [sliceₛ 𝔅]) ?pm) with (tstruct_goffsets L (𝔄lb ++ [sliceₛ 𝔅]) pm).
+    rewrite tstruct_goffsets_snoc ?tail_align_slice take_app_length' ?length_tstruct_offsets // drop_app_length' ?length_tstruct_offsets //.
     iDestruct "N" as "[NH NT]".
     destruct (drop (length 𝔄lb) bπs) as [|bπt [|]] eqn:Hdr;
       [by iDestruct "NT" as "[]"| |by iDestruct "NT" as "[_ %]"].
@@ -6865,6 +6863,7 @@ Section cpd.
     change (syn_pmeta (prfn_wit e)) with (prfn_pmeta e).
     iEval (rewrite syn_align_slice -/(tstruct_toffset L 𝔄lb (syn_align 𝔅))) in "BT".
     iDestruct "BH" as (xs Hxs) "BH". iDestruct "BT" as (xt Hxt Hpmt) "BT".
+    iDestruct (fields_bytes_frz_top with "BH") as "[%Htop BH]"; [exact Hxs|].
     iDestruct (fields_bytes_frz_lengths with "BH") as %Hfl.
     iDestruct (fields_bytes_frz_sized with "BH") as %Hhs.
     iDestruct (vbytes_frz_pbrel with "BT") as %Hpt.
@@ -6872,9 +6871,10 @@ Section cpd.
     { move: Hpmt. rewrite /=. by intros [= ->]. }
     have Hfv : ∀ (ys: plist (~~) 𝔄lb) yt, fields_fval ys = Some fvs → tyT.(ty_fval) yt = Some fvt →
       (tstruct_ty L (tyl h++ +[tyT])).(ty_fval) (psnoc (X:=sliceₛ 𝔅) ys yt) = Some (FVTuple (fvs ++ [fvt])).
-    { intros ys yt Hys Hyt. rewrite -ty_fval_eq syn_fval_tstruct_eq psepl_psnoc plast_psnoc.
-      rewrite /fields_fval in Hys. rewrite Hys. by rewrite (ty_fval_eq tyT) Hyt. }
-    set fbs := fill_fields (zip (tstruct_goffsets L (𝔄lb ++ [sliceₛ 𝔅])) (fbss ++ [fbt])) (inr <$> bs).
+    { intros ys yt Hys Hyt. have Hyt' : syn_fval yt = Some fvt by rewrite (ty_fval_eq tyT).
+      rewrite -ty_fval_eq syn_fval_tstruct_eq psepl_psnoc plast_psnoc.
+      rewrite /fields_fval in Hys. rewrite Hys Hyt' /= Htop (syn_fval_top yt fvt) //. }
+    set fbs := fill_fields (zip (tstruct_goffsets L (𝔄lb ++ [sliceₛ 𝔅]) PMThin) (fbss ++ [fbt])) (inr <$> bs).
     iModIntro. iExists (FVTuple (fvs ++ [fvt])), fbs. iSplitL "BH BT Pad".
     { iExists (psnoc (X:=sliceₛ 𝔅) xs xt). iSplit; [iPureIntro; by apply Hfv|].
       iSplit; [iPureIntro; by rewrite !syn_pmeta_tstruct_slice plast_psnoc Hlt|].
@@ -6900,9 +6900,9 @@ Section cpd.
         (λ q, (psepl q, plast q)) with "E").
       { intros π. by rewrite /= !pmap_psnoc psepl_psnoc plast_psnoc. }
       intros π [= Hu1 Hu2] [= Hb1 Hb2].
-      have Hbπ' : bπ π = bt_fill (tstruct_goffsets L (𝔄lb ++ [sliceₛ 𝔅]))
+      have Hbπ' : bπ π = bt_fill (tstruct_goffsets L (𝔄lb ++ [sliceₛ 𝔅]) PMThin)
           (((λ tπ, tπ π) <$> take (length 𝔄lb) bπs) ++ [bπt π]) (inr <$> bs).
-      { by rewrite Hbπ /struct_tree {1}Hbπs fmap_app. }
+      { by rewrite Hbπ /struct_tree {1}Hbπs fmap_app (struct_goffsets_slice L true _ _ _ PMThin). }
       split; [|by rewrite Hbπ' /fbs -Hb1 -Hb2 /= fmap_app -list_fmap_compose].
       cbn [prfn_den]. rewrite pmap_psnoc.
       etrans; [|symmetry; exact (pmap_psnoc _ ys yt)]. f_equal; [exact Hu1|exact Hu2]. }
@@ -7761,8 +7761,10 @@ Section cpd.
       rewrite (hmap_lastb_const (λ _ lt, ltype_obownb bk true false false iv lt m)).
       iDestruct (pat_ok_pat_struct with "Ok") as "Ok'".
       iMod (fields_bytes_unblock with "LFT PROPH UNIQ BK Ok' †κ ⧖ N") as (fvs fbss) "(Bs & B & U)"; [done|].
+      iDestruct "B" as (xs0 Hxs0) "B".
+      iDestruct (fields_bytes_frz_g_top with "B") as "[%Htop B]"; [exact Hxs0|].
       iAssert ⌜Forall2 (λ 𝔄 fbs, length fbs = syn_bsize 𝔄) 𝔄l fbss⌝%I as %Hfl.
-      { iDestruct "B" as (xs _) "B". by iApply fields_bytes_frz_g_lengths. }
+      { by iApply fields_bytes_frz_g_lengths. }
       iDestruct (struct_vpad_atb_pad with "Pad") as "(%Hbsl & %Hal & Pad)".
       iModIntro. iExists (FVTuple fvs), (fill_fields (zip (struct_offsets L 𝔄l) fbss) (inr <$> bs)).
       iSplitL "Bs Pad".
@@ -7776,7 +7778,7 @@ Section cpd.
             rewrite -(Forall2_length _ _ _ Hfl). lia. }
           by rewrite Hfst. }
       iSplitL "B".
-      { iDestruct "B" as (xs Hxs) "B". iExists xs.
+      { iExists xs0.
         iSplit; [iPureIntro; by apply ty_fval_struct|].
         by iApply (bytes_frz_g_struct L _ (hmap (λ _ lt, lty_fold lt) lts) with "B"). }
       iDestruct (guarded_upd_weaken _ _ @[ty_lft (lty_fold (StructLty L lts))] with "[] U")

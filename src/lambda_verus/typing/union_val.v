@@ -52,8 +52,8 @@ Section union_mk.
     rewrite -ty_fval_eq in Hfv. rewrite -ty_mty_eq.
     iDestruct (val_cells_wf with "Hc") as %Hw.
     iAssert (⌜fv_cells fv = [] → ∃ v, fv = fv_lift v ∧ val_wf (syn_mty (𝔄l !!ₗ i)) v⌝)%I as %Hlift.
-    { iIntros (Hnc). iDestruct (val_cells_nodyn with "Hc") as %Hnd.
-      destruct (syn_fval_nocells_lift a fv Hfv Hnc Hnd) as [v ->].
+    { iIntros (Hnc). iDestruct (val_cells_nocells with "Hc") as %Hlc.
+      destruct (Hlc Hnc) as [v ->].
       iDestruct (val_cells_plain with "Hc") as %->. iPureIntro. by exists v. }
     rewrite /union_mty /ul_mty. wp_pure _.
     { split; [apply union_fields_lookup|done]. }

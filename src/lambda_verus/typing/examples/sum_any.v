@@ -94,10 +94,10 @@ Section sum_any_examples.
     lty_wf_to (pctx_pos (POwn n (PHole (𝔅:=enumₛ EL El)))) (SumLty EL tyl i (lts +!! i))
       (SumAnyLty EL lts).
   Proof.
-    apply lty_wf_to_sum_sumany; [done|done| |].
+    apply lty_wf_to_sum_sumany; [done|done|intros j; apply _| |].
     - intros j p. inv_fin j; [done|]. intros j. inv_fin j; [done|]. intros j. inv_fin j.
     - intros j _. inv_fin j; [|intros j; inv_fin j; [|intros j; inv_fin j]];
-        simpl; split_and!; done.
+        simpl; split_and!; try done; first [apply _|apply TCForall_Forall; apply _].
   Qed.
 
   Lemma move_join_drop_type ϝ n (kn ku vx: val) :
@@ -194,10 +194,10 @@ Section sum_any_examples.
     lty_wf_to (pctx_pos (POwn n (PHole (𝔅:=enumₛ EL El)))) (SumLty EL tyl i (ltsb κ +!! i))
       (SumAnyLty EL (ltsb κ)).
   Proof.
-    apply lty_wf_to_sum_sumany; [done|done| |].
+    apply lty_wf_to_sum_sumany; [done|done|intros j; apply _| |].
     - intros j p. inv_fin j; [done|]. intros j. inv_fin j; [done|]. intros j. inv_fin j.
     - intros j _. inv_fin j; [|intros j; inv_fin j; [|intros j; inv_fin j]];
-        simpl; split_and!; done.
+        simpl; split_and!; try done; first [apply _|apply TCForall_Forall; apply _].
   Qed.
 
   Lemma borrow_join_unblock_type ϝ n (kn vx: val) :
@@ -228,7 +228,7 @@ Section sum_any_examples.
           - apply lty_wf_to_sumany.
             + intros j p. inv_fin j; [done|]. intros j. inv_fin j; [done|]. intros j. inv_fin j.
             + intros j. inv_fin j; [|intros j; inv_fin j; [|intros j; inv_fin j]];
-                simpl; split_and!; done.
+                simpl; split_and!; try done; first [apply _|apply TCForall_Forall; apply _].
           - intros j e mm. inv_fin j; [simpl; lia|]. intros j. inv_fin j; [simpl; lia|].
             intros j. inv_fin j.
           - intros j. inv_fin j; [|intros j; inv_fin j; [|intros j; inv_fin j]].
@@ -323,10 +323,10 @@ Section sum_any_examples.
     lty_wf_to (pctx_pos (POwn n (PHole (𝔅:=enumₛ EL El)))) (SumLty EL tyl i (ltsa κ +!! i))
       (SumAnyLty EL (ltsa κ)).
   Proof.
-    apply lty_wf_to_sum_sumany; [done|done| |].
+    apply lty_wf_to_sum_sumany; [done|done|intros j; apply _| |].
     - intros j p. inv_fin j; [done|]. intros j. inv_fin j; [done|]. intros j. inv_fin j.
     - intros j _. inv_fin j; [|intros j; inv_fin j; [|intros j; inv_fin j]];
-        simpl; split_and!; done.
+        simpl; split_and!; try done; first [apply _|apply TCForall_Forall; apply _].
   Qed.
 
   (** An asymmetric join: the path that borrows [Left.0] holds the receipt of the blocked leaf,
@@ -356,7 +356,7 @@ Section sum_any_examples.
           - apply lty_wf_to_sumany.
             + intros j p. inv_fin j; [done|]. intros j. inv_fin j; [done|]. intros j. inv_fin j.
             + intros j. inv_fin j; [|intros j; inv_fin j; [|intros j; inv_fin j]];
-                simpl; split_and!; done.
+                simpl; split_and!; try done; first [apply _|apply TCForall_Forall; apply _].
           - intros j e mm. inv_fin j; [simpl; lia|]. intros j. inv_fin j; [simpl; lia|].
             intros j. inv_fin j.
           - intros j. inv_fin j; [|intros j; inv_fin j; [|intros j; inv_fin j]].

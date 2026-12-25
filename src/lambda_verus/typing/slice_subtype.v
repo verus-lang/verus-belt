@@ -74,11 +74,12 @@ Proof.
   rewrite /= !parray_to_list_cons /=. f_equal. apply IH.
 Qed.
 
-Lemma syn_bincl_array_map {𝔄 𝔅} n (f: 𝔄 →ₛ 𝔅) : syn_bincl f → syn_bincl (array_mapₛ n f).
+Lemma syn_bincl_array_map {𝔄 𝔅} n (f: 𝔄 →ₛ 𝔅) :
+  syn_sized 𝔄 → syn_sized 𝔅 → syn_bincl f → syn_bincl (array_mapₛ n f).
 Proof.
-  intros Hb. have Ha := syn_bincl_align f Hb. have Hs := proj1 Hb.
+  intros HsA HsB Hb. have Ha := syn_bincl_align f Hb. have Hs := proj1 Hb.
   apply syn_bincl_compose.
-  - apply syn_bincl_struct_map. intros i.
+  - apply syn_bincl_struct_map; [by apply Forall_replicate..|]. intros i.
     induction n as [|n IH]; [by inv_fin i|]. inv_fin i; [done|]. intros i. apply IH.
   - apply syn_bincl_struct_relay. by rewrite Hs Ha.
 Qed.

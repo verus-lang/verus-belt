@@ -297,6 +297,11 @@ Fixpoint prfn_wit {𝔄} : prfn 𝔄 → ~~𝔄 :=
   | _ => λ r, match r with inl lr => place_rfn_wit lr | inr e => match e with end end
   end.
 
+(** The pointer metadata of a refinement: that of its witness (for a slice, its length: the
+    number of the refinements of its elements, or the length of the value of a leaf; [PMThin]
+    for a sized type). *)
+Definition prfn_pmeta {𝔄} (r: prfn 𝔄) : ptr_meta := syn_pmeta (prfn_wit r).
+
 (** * Layouts of the nodes of a region
 
   The offsets of the payloads of an enum and of the fields of a struct ([typing/bytes_layout.v]
@@ -308,17 +313,25 @@ Definition enum_offsets (EL: enum_layout) (𝔄l: syn_typel) : list nat :=
   fst <$> (enum_ly EL 𝔄l).(el_vars).
 Definition struct_offsets (L: struct_layout) (𝔄l: syn_typel) : list nat :=
   (struct_lay L (syn_mty <$> 𝔄l)).(sl_offsets).
-(** The offsets of the fields of [gstructₛ L u 𝔄l]: for [u = false] those of [struct_offsets]; for
-    [u = true] the head fields at the head layout [struct_hlay L] and the last field at the tail
-    offset of its (static) alignment (MiniRust's [Tuple] with an [unsized_field]). *)
-Definition tstruct_goffsets (L: struct_layout) (𝔄l: syn_typel) : list nat :=
+(** The alignment of a tail [𝔗] of metadata [pm] (MiniRust's [compute_align] of the tail):
+    the alignment of the value-dependent MiniRust type for a tail whose pointers carry a
+    vtable (a trait object, or a struct with a trait-object tail), the static alignment
+    otherwise. *)
+Definition tail_align (𝔗: syn_type) (pm: ptr_meta) : nat :=
+  if syn_kind 𝔗 is MKVtable then mty_align (lm_vmty (syn_meta 𝔗) pm) else syn_align 𝔗.
+
+(** The offsets of the fields of [gstructₛ L u 𝔄l] for the metadata [pm] of the struct: for
+    [u = false] those of [struct_offsets]; for [u = true] the head fields at the head layout
+    [struct_hlay L] and the last field at the tail offset of its alignment [tail_align]
+    (MiniRust's [Tuple] with an [unsized_field]). *)
+Definition tstruct_goffsets (L: struct_layout) (𝔄l: syn_typel) (pm: ptr_meta) : list nat :=
   match last 𝔄l with
   | None => []
   | Some 𝔗 => let H := struct_hlay L (syn_mty <$> removelast 𝔄l) in
-      H.(sl_offsets) ++ [hl_tail_offset H (syn_align 𝔗)]
+      H.(sl_offsets) ++ [hl_tail_offset H (tail_align 𝔗 pm)]
   end.
-Definition struct_goffsets (L: struct_layout) (u: bool) (𝔄l: syn_typel) : list nat :=
-  if u then tstruct_goffsets L 𝔄l else struct_offsets L 𝔄l.
+Definition struct_goffsets (L: struct_layout) (u: bool) (𝔄l: syn_typel) (pm: ptr_meta) : list nat :=
+  if u then tstruct_goffsets L 𝔄l pm else struct_offsets L 𝔄l.
 Global Arguments tstruct_goffsets : simpl never.
 
 Section offset_folds.
@@ -387,7 +400,7 @@ End offset_folds.
   the chunks of the union, [prfn_den]). [prfn_bmask r n π]: for a region of [n] bytes of
   refinement [r], [Some b] at the positions of its prophetic leaves (whose bytes are fitted to
   their size, [fit]), [None] elsewhere. The children of a node are at the offsets of its layout
-  (the tail of a struct with an unsized tail at the size of its value, [fslot]); a pointer ends
+  at the metadata of its refinement (the tail of a struct with an unsized tail at the size of its value, [fslot]); a pointer ends
   the region. *)
 
 (** The size of the slot of a field [r] of a struct ([u]: the struct has an unsized tail). *)
@@ -428,7 +441,7 @@ Fixpoint prfn_bmask {𝔄} : prfn 𝔄 → nat → proph (list (option fbyte)) :
       end
   | gstructₛ L u 𝔅l => λ r n π, match r with
       | inl lr => place_rfn_bmask lr n π
-      | inr rs => fill_fields (zip (struct_goffsets L u 𝔅l)
+      | inr rs => fill_fields (zip (struct_goffsets L u 𝔅l (prfn_pmeta r))
           (plist_to_list (pmap (G:=λ _, list (option fbyte))
             (λ X r', prfn_bmask (𝔄:=X) r' (fslot u r') π) rs))) (replicate n None)
       end
@@ -577,11 +590,6 @@ Proof. by destruct 𝔄. Qed.
 
 Lemma prfn_wit_in {𝔄} (x: ~~𝔄) : prfn_wit (inl (PlaceIn x)) = x.
 Proof. by destruct 𝔄. Qed.
-
-(** The pointer metadata of a refinement: that of its witness (for a slice, its length: the
-    number of the refinements of its elements, or the length of the value of a leaf; [PMThin]
-    for a sized type). *)
-Definition prfn_pmeta {𝔄} (r: prfn 𝔄) : ptr_meta := syn_pmeta (prfn_wit r).
 
 Lemma prfn_pmeta_inl {𝔄} (lr: place_rfn 𝔄) : prfn_pmeta (inl lr) = syn_pmeta (place_rfn_wit lr).
 Proof. by rewrite /prfn_pmeta prfn_wit_inl. Qed.

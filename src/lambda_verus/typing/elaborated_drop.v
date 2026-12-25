@@ -146,7 +146,7 @@ Fixpoint edrop {𝔄} (t: edt 𝔄) (r: place_expr) (kn: expr) (ku: option expr)
         match ts with
         | +[] => enorm (ejump kn)
         | @hcons _ _ 𝔅 𝔄la' t' ts' =>
-            edrop t' (PEField (struct_goffset L false (𝔄lb ++ 𝔅 :: 𝔄la') (length 𝔄lb)) MKThin r)
+            edrop t' (PEField (struct_goffset L false (𝔄lb ++ 𝔅 :: 𝔄la') PMThin (length 𝔄lb)) MKThin r)
               (ekont (go (lsnoc 𝔄lb 𝔅) ts' kn ku))
               ((λ u, ekont (go (lsnoc 𝔄lb 𝔅) ts' u None)) <$> ku)
         end) [] _ ts kn ku
@@ -178,7 +178,7 @@ Fixpoint edrop_fields (L: struct_layout) (r: place_expr) (𝔄lb: syn_typel) {�
   match ts with
   | +[] => enorm (ejump kn)
   | @hcons _ _ 𝔅 𝔄la' t' ts' =>
-      edrop t' (PEField (struct_goffset L false (𝔄lb ++ 𝔅 :: 𝔄la') (length 𝔄lb)) MKThin r)
+      edrop t' (PEField (struct_goffset L false (𝔄lb ++ 𝔅 :: 𝔄la') PMThin (length 𝔄lb)) MKThin r)
         (ekont (edrop_fields L r (lsnoc 𝔄lb 𝔅) ts' kn ku))
         ((λ u, ekont (edrop_fields L r (lsnoc 𝔄lb 𝔅) ts' u None)) <$> ku)
   end.
@@ -904,6 +904,11 @@ Section edrop_typing.
     iApply IH. intros i. iApply H.
   Qed.
 
+  (** A tree that lines up with a leaf is at a sized type. *)
+  Lemma edt_okk_ofty_sized E L {𝔄} (t: edt 𝔄) (lt: lty 𝔄) :
+    edt_okk E L Fs Fk t lt → (if lt is OfTy _ then True else False) → Sized 𝔄.
+  Proof. destruct 1; done. Qed.
+
   (** An opened enum: a switch on the variant; each branch drops the payload of its variant,
       as an enum of a known variant ([edrop_variant_stmt]). *)
   Lemma edrop_enum_stmt E L {EL 𝔄l} (ts: hlist edt 𝔄l) (tyl: typel 𝔄l) (ws: plist (~~) 𝔄l) :
@@ -914,6 +919,8 @@ Section edrop_typing.
     intros Hok IH 𝔄r 𝔄l' ℭ ? K ? Hxs n p T Il ϝ' C kn ku trn tru I T' Hp HL HI Hkn Hku HFs.
     have ? : PctxUExcl K := pctx_xseen_uexcl K Hxs.
     have ? : PctxMoveNoCell (PLocal n K) by rewrite /PctxMoveNoCell /= Hxs.
+    have ? : TCForall Sized 𝔄l.
+    { apply TCForall_Forall, Forall_llookup_2=> i. by apply (edt_okk_ofty_sized E L _ _ (Hok i)). }
     apply typed_body_oplace_pclosed=> HcK.
     set r := pctx_place (PLocal n K) (PEVal p).
     rewrite edrop_enum_eq.
@@ -1137,7 +1144,7 @@ Section edrop_typing.
       - intros u Hu Hun. rewrite -E2. apply Hku; [done|]. by apply edts_unwinds_cons_r.
       - done. }
     cbn [edrop_fields].
-    rewrite (_: PEField (struct_goffset Lay false (𝔄lb ++ 𝔅 :: 𝔄la) (length 𝔄lb)) MKThin r =
+    rewrite (_: PEField (struct_goffset Lay false (𝔄lb ++ 𝔅 :: 𝔄la) PMThin (length 𝔄lb)) MKThin r =
       pctx_place (PLocal n Kf) (PEVal p)); [|by rewrite /r /Kf -/(pctx_app (PLocal n K) _) pctx_place_app].
     rewrite (_: pctx_plug K (StructLty Lay (hmap (λ _ ty, Moved ty) tyb h++ lt +:: lts)) =
       pctx_plug Kf lt); [|by rewrite /Kf pctx_plug_app].

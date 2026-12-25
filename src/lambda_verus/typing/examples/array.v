@@ -364,7 +364,7 @@ Section array.
   Lemma drop_box_array E L I p :
     let lt := StructLty (array_lay 2 bxₛ) +[OfTy boxt; OfTy boxt] in
     typed_instr E L I +[p ◁ₗown{syn_bsize Bₛ} lt]
-      (drop_boxes lt p;; delete [ #(Z.of_nat (syn_bsize Bₛ)); #(Z.of_nat PTR_ALIGN); p])%E
+      (drop_boxes lt p #☠;; delete [ #(Z.of_nat (syn_bsize Bₛ)); #(Z.of_nat PTR_ALIGN); p])%E
       (λ _, +[]) (λ post '-[x], λ mask π, True → post -[] mask π).
   Proof.
     intros lt. apply (type_drop_oplace_instr _ _ _ p _ _ lt (const (const True)));

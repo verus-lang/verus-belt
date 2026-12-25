@@ -26,8 +26,8 @@ Set Default Proof Using "Type".
 
 Implicit Type 𝔄 𝔅: syn_type.
 
-(** A position: at the root of the place, in the view of a shared reference, at a part of a
-    slice place (a slice place type), at the referent of a resolved unique borrow (sized or a
+(** A position: at the root of the place (or in the contents of a shared-blocked or an
+    opened node there), in the view of a shared reference, at a part of a slice place (a slice place type), at the referent of a resolved unique borrow (sized or a
     leaf), its kind below unique borrows, and whether it is in the contents of an opened node
     below the innermost unique borrow ([wp_op]: there the nodes need only their byte
     observation, [lty_bknode], not their fold for the lenders), and whether the program of
@@ -57,10 +57,10 @@ Definition wpos_res (s: wpos) : wpos :=
 Definition wpos_uniq (s: wpos) : wpos :=
   WPos false (wp_view s) false false (uk_uniq (wp_view s)) false true.
 Definition wpos_open (s: wpos) : wpos :=
-  WPos false (wp_view s) false false (wp_uk s) true (wp_meta s).
+  WPos (wp_root s) (wp_view s) false false (wp_uk s) true (wp_meta s).
 (** The contents of a shared-blocked node (at the position of the node, of kind [k]). *)
 Definition wpos_blk (s: wpos) (k: ukind) : wpos :=
-  WPos false (wp_view s) false false k (wp_op s) (wp_meta s).
+  WPos (wp_root s) (wp_view s) false false k (wp_op s) (wp_meta s).
 (** The pointee of a box, and a field of a struct ([u]: with an unsized tail; [b]: the last
     field). *)
 Definition wpos_own (s: wpos) : wpos :=
@@ -77,6 +77,31 @@ Section lty_wf.
   Lemma foldr_and_hlist_set_at {F: syn_type → Type} (Φ: ∀ 𝔄, F 𝔄 → Prop) {𝔄l} (xl: hlist F 𝔄l) i y :
     foldr and True (hcmap Φ (hlist_set xl i y)) → Φ _ y.
   Proof. rewrite foldr_and_hcmap HForall_hlookup_iff=> H. move: (H i). by rewrite hlookup_hlist_set. Qed.
+
+  Lemma Forall_llookup {A} (P: A → Prop) (xl: list A) (i: fin (length xl)) :
+    Forall P xl → P (xl !!ₗ i).
+  Proof.
+    induction xl as [|x xl IH]; inv_fin i; [|intros i]; intros H; inversion_clear H; [done|].
+    by apply IH.
+  Qed.
+
+  Lemma Forall_llookup_2 {A} (P: A → Prop) (xl: list A) : (∀ i, P (xl !!ₗ i)) → Forall P xl.
+  Proof.
+    induction xl as [|x xl IH]; intros H; constructor; [apply (H 0%fin)|].
+    apply IH. intros i. apply (H (FS i)).
+  Qed.
+
+  Global Instance sized_llookup 𝔄l `{!TCForall Sized 𝔄l} i : Sized (𝔄l !!ₗ i).
+  Proof. apply Forall_llookup. by apply TCForall_Forall. Qed.
+
+  Global Instance sized_replicate n 𝔄 `{!Sized 𝔄} : TCForall Sized (replicate n 𝔄).
+  Proof. induction n; by constructor. Qed.
+
+  Lemma Forall_sized_forallb (𝔄l: syn_typel) : forallb syn_sized 𝔄l → Forall Sized 𝔄l.
+  Proof.
+    induction 𝔄l as [|𝔄 𝔄l IH]; [by constructor|]. cbn [forallb]. intros [? ?]%andb_True.
+    constructor; [done|by apply IH].
+  Qed.
 
   (** The nodes of slice place types. *)
   Definition lty_snode {𝔄} (lt: lty 𝔄) : Prop :=
@@ -321,15 +346,18 @@ Section lty_wf.
     | UniqLty lt' _ => lty_wfg (wpos_uniq s) lt'
     (* The pointee of a box is at a fat position ([own_node]): it may be unsized. *)
     | OwnPtrLty _ lt' => lty_wfg (wpos_own s) lt'
-    | GStructLty _ u lts => (fix go {𝔅l} (lts: hlist lty 𝔅l) : Prop :=
+    (* The fields of a struct are sized but the unsized tail; a struct at the root is sized. *)
+    | @GStructLty _ _ 𝔄l L u lts => (fix go {𝔅l} (lts: hlist lty 𝔅l) : Prop :=
         match lts with
         | +[] => True
         | lt' +:: lts' => lty_wfg (wpos_field s u (hnilb lts')) lt' ∧ go lts'
-        end) _ lts
-    | SumLty _ _ _ lt' => lty_wfg (wpos_child s (uk_in (wp_uk s))) lt'
+        end) _ lts ∧ Forall Sized (if u then removelast 𝔄l else 𝔄l) ∧
+        (wp_root s = true → Sized (gstructₛ L u 𝔄l))
+    (* The payloads of enums and the fields of unions are sized. *)
+    | @SumLty _ _ 𝔅l _ _ i lt' => Sized (𝔅l !!ₗ i) ∧ lty_wfg (wpos_child s (uk_in (wp_uk s))) lt'
     | UnionLty _ _ lts =>
-        foldr and True (hcmap (λ _ ol, match ol with
-        | Some lt' => lty_wfg (wpos_child s (uk_in (wp_uk s))) lt' | None => True end) lts)
+        foldr and True (hcmap (λ 𝔅 ol, match ol with
+        | Some lt' => Sized 𝔅 ∧ lty_wfg (wpos_child s (uk_in (wp_uk s))) lt' | None => True end) lts)
     | ShrLty lt' _ => lty_wfg wpos_shr lt'
     | ResUniqLty lt' _ => lty_wfg (wpos_res s) lt'
     | @SliceLty _ _ 𝔄' _ => Sized 𝔄'
@@ -344,9 +372,9 @@ Section lty_wf.
     | OpenedLty lt' _ _ _ => wp_uk s ≠ UNone ∧ wp_view s = false ∧ wp_op s = false ∧
         lty_wfg (wpos_open s) lt'
     (* An enum at any variant: only at owned positions ([lty_wknode]) outside views; its
-       components are at the position of a payload and have no opened nodes. *)
+       components are sized, at the position of a payload, and have no opened nodes. *)
     | SumAnyLty _ lts => wp_view s = false ∧
-        foldr and True (hcmap (λ _ lt, lty_wfg (wpos_child s (uk_in (wp_uk s))) lt ∧ lty_no_open lt) lts)
+        foldr and True (hcmap (λ 𝔅 lt, Sized 𝔅 ∧ lty_wfg (wpos_child s (uk_in (wp_uk s))) lt ∧ lty_no_open lt) lts)
     (* A maybe-moved leaf: of a sized type, only at owned positions ([lty_wknode]) outside
        views. *)
     | @MaybeMoved _ _ 𝔄' _ _ => Sized 𝔄' ∧ wp_view s = false
@@ -401,7 +429,9 @@ Section lty_wf.
     lty_wfg s (GStructLty L u lts) ↔
       (if wp_part s then False else True) ∧
       (if wp_res s then Sized (gstructₛ L u 𝔄l) else True) ∧
-      lty_uknode (wp_uk s) (GStructLty L u lts) ∧ ltys_wfg s u lts.
+      lty_uknode (wp_uk s) (GStructLty L u lts) ∧
+      Forall Sized (if u then removelast 𝔄l else 𝔄l) ∧ (wp_root s = true → Sized (gstructₛ L u 𝔄l)) ∧
+      ltys_wfg s u lts.
   Proof.
     cbn [lty_wfg]. rewrite ltys_wfg_fix. destruct (wp_part s), (wp_res s); naive_solver.
   Qed.
@@ -425,56 +455,109 @@ Section lty_wf.
     lty_wfg s (pctx_plug K lt) → lty_wfg (pctx_gpos K s) lt.
   Proof.
     induction K in s, lt |- *; cbn [pctx_plug pctx_gpos]; [done|..];
-      first [rewrite lty_wfg_struct ltys_wfg_app; intros (_ & _ & _ & _ & ? & _); by apply IHK
+      first [rewrite lty_wfg_struct ltys_wfg_app; intros (_ & _ & _ & _ & _ & _ & ? & _); by apply IHK
             |intros (_ & _ & _ & H); by apply IHK
             |intros (_ & _ & _ & _ & H); by apply IHK
             |intros (_ & _ & _ & _ & H & _); by apply IHK
             |intros (_ & _ & _ & _ & _ & H); by apply IHK
             |intros (_ & _ & _ & _ & _ & _ & H); by apply IHK
-            |intros (_ & _ & _ & H); apply foldr_and_hlist_set_at in H; by apply IHK].
+            |intros (_ & _ & _ & H); apply foldr_and_hlist_set_at in H; destruct H as [_ H]; by apply IHK].
   Qed.
 
-  (** The splits at [EndLength] of a well-formed place are at positions where the program has
-      the metadata of the split slice. *)
-  Lemma pctx_mok_of_wfg {𝔅 𝔄} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) (c: bool) b :
-    lty_wfg s (pctx_plug K lt) → (wp_meta s = true → c = true) → pctx_mokb K c b.
+  (** The fields of a well-formed struct that are not its unsized tail are sized. *)
+  Lemma struct_fields_sized (u: bool) {𝔄lb 𝔄la: syn_typel} {𝔄: syn_type} :
+    Forall Sized (if u then removelast (𝔄lb ++ 𝔄 :: 𝔄la) else 𝔄lb ++ 𝔄 :: 𝔄la) →
+    u = false ∨ 𝔄la ≠ [] → Sized 𝔄.
   Proof.
-    induction K in s, c, lt |- *; cbn [pctx_plug pctx_mokb]; intros Hw Hc; [done|..];
+    intros Hz Hu. destruct u.
+    - destruct 𝔄la as [|𝔄' 𝔄la]; [by destruct Hu|].
+      rewrite removelast_app // /= Forall_app Forall_cons in Hz. by destruct Hz as (_ & ? & _).
+    - rewrite Forall_app Forall_cons in Hz. by destruct Hz as (_ & ? & _).
+  Qed.
+
+  Lemma syn_kind_tstruct L 𝔄l 𝔗 : syn_kind (tstructₛ L (𝔄l ++ [𝔗])) = syn_kind 𝔗.
+  Proof. by rewrite /= fmap_app /= last_snoc. Qed.
+
+  (** The field step of a well-formed struct: a tail of a trait-object kind is at a position
+      where the program has the metadata of the struct, and the invariant of
+      [pctx_kind_meta_of_wfg] (below the root, a position without metadata has no node of a
+      trait-object kind) passes from the struct to the field. *)
+  Lemma struct_field_kind_meta (s: wpos) (L: struct_layout) (u: bool) {𝔄lb 𝔄la: syn_typel} (𝔄: syn_type)
+      (la: hlist lty 𝔄la) :
+    Forall Sized (if u then removelast (𝔄lb ++ 𝔄 :: 𝔄la) else 𝔄lb ++ 𝔄 :: 𝔄la) →
+    (wp_root s = true → Sized (gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))) →
+    (wp_meta s = false → wp_root s = false → syn_kind (gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la)) ≠ MKVtable) →
+    (u && hnilb la && bool_decide (syn_kind 𝔄 = MKVtable) → wp_meta s = true) ∧
+    (wp_meta (wpos_field s u (hnilb la)) = false → wp_root (wpos_field s u (hnilb la)) = false →
+      syn_kind 𝔄 ≠ MKVtable).
+  Proof.
+    have Hsz : ∀ ℭ, Sized ℭ → syn_kind ℭ ≠ MKVtable by intros ℭ Hz; rewrite syn_kind_sized.
+    intros Hz Hrt Hm. destruct u; [destruct la as [|𝔄' 𝔄la' lt' la']|].
+    - have Hrs : wp_root s = true → syn_kind 𝔄 ≠ MKVtable.
+      { intros Er. apply Hsz. move: (Hrt Er). by rewrite /Sized syn_sized_tstruct. }
+      have Hns : wp_meta s = false → wp_root s = false → syn_kind 𝔄 ≠ MKVtable.
+      { intros Em Er. rewrite -(syn_kind_tstruct L 𝔄lb). by apply Hm. }
+      cbn [hnilb andb wpos_field wp_meta wp_root]. split.
+      + intros Hd%bool_decide_unpack. destruct (wp_meta s) eqn:Em; [done|]. exfalso.
+        destruct (wp_root s) eqn:Er; [by apply Hrs|by apply Hns].
+      + intros Em _. destruct (wp_root s) eqn:Er; [by apply Hrs|by apply Hns].
+    - split; [by intros []|intros _ _]. apply Hsz. apply (struct_fields_sized true Hz). by right.
+    - split; [by intros []|intros _ _]. apply Hsz. apply (struct_fields_sized false Hz). by left.
+  Qed.
+
+  (** The splits at [EndLength] and the tails of a trait-object kind of a well-formed place are
+      at positions where the program has the metadata of the split slice or of the struct
+      (below the root, from the invariant of [pctx_kind_meta_of_wfg]). *)
+  Lemma pctx_mok_of_wfg {𝔅 𝔄} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) (c: bool) b :
+    lty_wfg s (pctx_plug K lt) → (wp_meta s = false → wp_root s = false → syn_kind 𝔄 ≠ MKVtable) →
+    (wp_meta s = true → c = true) → pctx_mokb K c b.
+  Proof.
+    have Hsz : ∀ ℭ, Sized ℭ → syn_kind ℭ ≠ MKVtable by intros ℭ Hz; rewrite syn_kind_sized.
+    induction K in s, c, lt |- *; cbn [pctx_plug pctx_mokb]; intros Hw Hm Hc; [done|..];
       first
-      [ rewrite lty_wfg_struct ltys_wfg_app in Hw; destruct Hw as (_ & _ & _ & _ & H & _);
-        apply (IHK _ _ _ H); cbn; destruct u, (hnilb _), (wp_meta s), c; naive_solver
+      [ rewrite lty_wfg_struct ltys_wfg_app in Hw; destruct Hw as (_ & _ & _ & Hz & Hrt & _ & H & _);
+        destruct (struct_field_kind_meta s L u _ la Hz Hrt Hm) as [Hd Hm'];
+        split; [intros ?; by apply Hc, Hd|];
+        apply (IHK _ _ _ H Hm'); cbn; destruct u, (hnilb _), (wp_meta s), c; naive_solver
       | destruct Hw as (_ & _ & (_ & He & Hx) & _ & H & _); split; [try (intros [_ ?]%andb_prop); naive_solver|];
-        split; [done|]; apply (IHK _ _ _ H); simpl; naive_solver
+        split; [done|]; apply (IHK _ _ _ H); [done|simpl; naive_solver]
       | destruct Hw as (_ & _ & (_ & He & Hx) & _ & _ & H); split; [try (intros [_ ?]%andb_prop); naive_solver|];
-        split; [done|]; apply (IHK _ _ _ H); simpl; naive_solver
-      | destruct Hw as (_ & _ & _ & H); apply foldr_and_hlist_set_at in H;
-        apply (IHK _ _ _ H); simpl; naive_solver
-      | destruct Hw as (_ & _ & _ & H); apply (IHK _ _ _ H); simpl; naive_solver
-      | destruct Hw as (_ & _ & _ & _ & H); apply (IHK _ _ _ H); simpl; naive_solver
-      | destruct Hw as (_ & _ & _ & _ & _ & H); apply (IHK _ _ _ H); simpl; naive_solver
-      | destruct Hw as (_ & _ & _ & _ & _ & _ & H); apply (IHK _ _ _ H); simpl; naive_solver ].
+        split; [done|]; apply (IHK _ _ _ H); [done|simpl; naive_solver]
+      | destruct Hw as (_ & _ & _ & H); apply foldr_and_hlist_set_at in H; destruct H as [Hz H];
+        apply (IHK _ _ _ H); [intros _ _; by apply Hsz|simpl; naive_solver]
+      | destruct Hw as (_ & _ & _ & H); apply (IHK _ _ _ H); [by cbn|simpl; naive_solver]
+      | destruct Hw as (_ & _ & _ & Hz & H); apply (IHK _ _ _ H);
+        [first [done|intros _ _; by apply Hsz]|simpl; naive_solver]
+      | destruct Hw as (_ & _ & _ & _ & _ & H); apply (IHK _ _ _ H); [done|simpl; naive_solver]
+      | destruct Hw as (_ & _ & _ & _ & _ & _ & H); apply (IHK _ _ _ H); [exact Hm|simpl; naive_solver] ].
   Qed.
 
   Lemma pctx_mok_of_wf {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt: lty 𝔅) c :
     lty_wf (pctx_plug K lt) → pctx_mok K c.
   Proof. intros Hw. by apply (pctx_mok_of_wfg K wpos_top lt). Qed.
 
-  (** Where the program has no metadata, a well-formed place has no split at [EndLength] down
-      to the next pointer step. *)
+  (** Where the program has no metadata, a well-formed place has no split at [EndLength] and
+      no tail of a trait-object kind down to the next pointer step (below the root, from the
+      invariant of [pctx_kind_meta_of_wfg]). *)
   Lemma pctx_nend_of_wfg {𝔅 𝔄} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) :
-    lty_wfg s (pctx_plug K lt) → wp_meta s = false → pctx_nend K.
+    lty_wfg s (pctx_plug K lt) → (wp_meta s = false → wp_root s = false → syn_kind 𝔄 ≠ MKVtable) →
+    wp_meta s = false → pctx_nend K.
   Proof.
-    induction K in s, lt |- *; cbn [pctx_plug pctx_nend]; intros Hw Hm; try done;
+    have Hsz : ∀ ℭ, Sized ℭ → syn_kind ℭ ≠ MKVtable by intros ℭ Hz; rewrite syn_kind_sized.
+    induction K in s, lt |- *; cbn [pctx_plug pctx_nend]; intros Hw Hk Hm; try done;
       first
-      [ rewrite lty_wfg_struct ltys_wfg_app in Hw; destruct Hw as (_ & _ & _ & _ & H & _);
-        apply (IHK _ _ H); by rewrite /= Hm andb_false_r
+      [ rewrite lty_wfg_struct ltys_wfg_app in Hw; destruct Hw as (_ & _ & _ & Hz & Hrt & _ & H & _);
+        destruct (struct_field_kind_meta s L u _ la Hz Hrt Hk) as [Hd Hk'];
+        split; [intros ?; by rewrite Hd in Hm|];
+        apply (IHK _ _ H Hk'); by rewrite /= Hm andb_false_r
       | destruct Hw as (_ & _ & (_ & He & _) & _ & H & _); split;
         [destruct (px_end px); [by rewrite He in Hm|done]|by apply (IHK _ _ H)]
       | destruct Hw as (_ & _ & (_ & He & _) & _ & _ & H); split;
         [destruct (px_end px); [by rewrite He in Hm|done]|by apply (IHK _ _ H)]
-      | destruct Hw as (_ & _ & _ & H); apply foldr_and_hlist_set_at in H; by apply (IHK _ _ H)
+      | destruct Hw as (_ & _ & _ & H); apply foldr_and_hlist_set_at in H; destruct H as [Hz H];
+        apply (IHK _ _ H); [intros _ _; by apply Hsz|done]
       | destruct Hw as (_ & _ & _ & H); by apply (IHK _ _ H)
-      | destruct Hw as (_ & _ & _ & _ & H); by apply (IHK _ _ H)
+      | destruct Hw as (_ & _ & _ & Hz & H); apply (IHK _ _ H); [first [done|intros _ _; by apply Hsz]|done]
       | destruct Hw as (_ & _ & _ & _ & _ & H); by apply (IHK _ _ H)
       | destruct Hw as (_ & _ & _ & _ & _ & _ & H); by apply (IHK _ _ H) ].
   Qed.
@@ -485,11 +568,11 @@ Section lty_wf.
   Proof.
     induction K in s, lt |- *; cbn [pctx_plug pctx_pclosed]; intros Hw; try done;
       first
-      [ rewrite lty_wfg_struct ltys_wfg_app in Hw; destruct Hw as (_ & _ & _ & _ & H & _);
+      [ rewrite lty_wfg_struct ltys_wfg_app in Hw; destruct Hw as (_ & _ & _ & _ & _ & _ & H & _);
         by apply (IHK _ _ H)
       | destruct Hw as (_ & _ & (_ & _ & Hc) & _ & H & _); split; [done|by apply (IHK _ _ H)]
       | destruct Hw as (_ & _ & (_ & _ & Hc) & _ & _ & H); split; [done|by apply (IHK _ _ H)]
-      | destruct Hw as (_ & _ & _ & H); apply foldr_and_hlist_set_at in H; by apply (IHK _ _ H)
+      | destruct Hw as (_ & _ & _ & H); apply foldr_and_hlist_set_at in H; destruct H as [_ H]; by apply (IHK _ _ H)
       | destruct Hw as (_ & _ & _ & H); by apply (IHK _ _ H)
       | destruct Hw as (_ & _ & _ & _ & H); by apply (IHK _ _ H)
       | destruct Hw as (_ & _ & _ & _ & _ & H); by apply (IHK _ _ H)
@@ -507,10 +590,10 @@ Section lty_wf.
   Proof.
     intros Hf. induction K in s, lt, lt', Hf |- *; cbn [pctx_plug pctx_gpos]; [done|..].
     - rewrite !lty_wfg_struct !ltys_wfg_app.
-      intros (? & ? & Hu & Hb & ? & ?) ?. split_and!; [done|done| |done|by eapply IHK|done].
+      intros (? & ? & Hu & ? & ? & Hb & ? & ?) ?. split_and!; [done|done| |done|done|done|by eapply IHK|done].
       try unfold lty_wknode in *; destruct (wp_uk s); simpl in *; try done; destruct u; try done; by rewrite hnilb_app_cons.
     - intros (? & ? & ? & ?) ?. split_and!; [done..|by eapply IHK].
-    - intros (? & ? & ? & ?) ?. split_and!; [done..|by eapply IHK].
+    - intros (? & ? & ? & ? & ?) ?. split_and!; [done..|by eapply IHK].
     - intros (? & ? & ? & ?) ?. split_and!; [done..|by eapply IHK].
     - intros (? & ? & ? & ?) ?. split_and!; [done..|by eapply IHK].
     - intros (? & ? & ? & ?) ?. split_and!; [done..|by eapply IHK].
@@ -525,7 +608,7 @@ Section lty_wf.
       intros (? & ? & Hu & ? & ?) ?. split_and!; [done|done| |done|by eapply IHK].
       try unfold lty_wknode in *; destruct (wp_uk s); simpl in *; try done; by rewrite Hf'.
     - intros (? & ? & ? & H) ?. split_and!; [done..|].
-      eapply foldr_and_hlist_set; [|exact H]. intros ?. by eapply IHK.
+      eapply foldr_and_hlist_set; [|exact H]. intros [? ?]. split; [done|by eapply IHK].
     - intros (? & ? & ? & ? & ? & ? & ?) ?. split_and!; [done..|by eapply IHK].
     - have Hf' := lty_fold_plug_eq' K lt' lt Hf.
       intros (? & ? & Hu & ? & ? & ?) ?. split_and!; [done|done| |done|done|by eapply IHK].
@@ -571,14 +654,14 @@ Section lty_wf.
     (* OwnPtrLty *)
     1,2: apply IH in H; [|done]; by rewrite /lty_gok /= Ho in H.
     (* GStructLty *)
-    1,2: rewrite ltys_wfg_fix in H; first [rewrite ltys_uok_fix|rewrite ltys_bok_fix]; clear Hu; revert H;
+    1,2: destruct H as [H _]; rewrite ltys_wfg_fix in H; first [rewrite ltys_uok_fix|rewrite ltys_bok_fix]; clear Hu; revert H;
       induction IH as [|𝔄 𝔄l lt lts Hlt _ IHl]; [done|]; intros [H1 H2];
       (split; [|by apply IHl]);
       apply Hlt in H1; [|done]; by rewrite /lty_gok /= Ho in H1.
     (* ShrBlocked *)
     1,2: destruct H as [_ H]; apply IHc in H; [|done]; by rewrite /lty_gok /= Ho in H.
     (* SumLty *)
-    1,2: apply IH in H; [|done]; by rewrite /lty_gok /= Ho in H.
+    1,2: destruct H as [_ H]; apply IH in H; [|done]; by rewrite /lty_gok /= Ho in H.
     (* ArrayLty *)
     1,2: destruct H as [_ H]; apply IH in H; [|done]; by rewrite /lty_gok /= Ho in H.
     (* ConcatLty *)
@@ -589,7 +672,7 @@ Section lty_wf.
     (* UnionLty *)
     1,2: revert H; rewrite !foldr_and_hcmap !HForall_hlookup_iff; intros H j;
       have Hl := HForall_hlookup _ _ j IH; specialize (H j); cbn beta in H |- *;
-      destruct (lts +!! j) as [lt|]; [|done];
+      destruct (lts +!! j) as [lt|]; [|done]; destruct H as [_ H];
       apply (Hl lt eq_refl) in H; [|done]; by rewrite /lty_gok /= Ho in H.
     (* OpenedLty *)
     1,2: destruct H as (_ & _ & _ & H); apply IHo in H; [|done]; by rewrite /lty_gok /= in H.
@@ -597,7 +680,7 @@ Section lty_wf.
     1,2: destruct H as (_ & _ & H); apply IHa in H; [|done]; by rewrite /lty_gok /= Ho in H.
     (* SumAnyLty *)
     1,2: destruct H as [_ H]; revert H; rewrite !foldr_and_hcmap !HForall_hlookup_iff; intros H j;
-      destruct (H j) as [H1 _]; apply (HForall_hlookup _ _ j IHs) in H1; [|done];
+      destruct (H j) as (_ & H1 & _); apply (HForall_hlookup _ _ j IHs) in H1; [|done];
       by rewrite /lty_gok /= Ho in H1.
   Qed.
 
@@ -627,7 +710,7 @@ Section lty_wf.
       using lty_ind'; intros s Hv; try done;
       try (match goal with |- lty_wfg _ (ShrBlocked _ _) → _ =>
         intros (_ & _ & _ & _ & H); simpl; eapply IHc; [|exact H]; done end).
-    - rewrite lty_wfg_struct lty_pmok_struct. intros (_ & _ & _ & H). destruct u; [|done].
+    - rewrite lty_wfg_struct lty_pmok_struct. intros (_ & _ & _ & _ & _ & H). destruct u; [|done].
       clear -IH H Hv. induction IH as [|𝔄 𝔄l lt lts Hlt _ IHl]; [done|].
       destruct H as [H1 H2]. destruct lts; [|simpl; by apply IHl].
       exact (Hlt (wpos_field _ _ _) Hv H1).
@@ -765,9 +848,9 @@ Section pctx_struct.
     wp_view s = false → lty_wfg s (pctx_plug K lt) → pctx_uok K lt.
   Proof.
     induction K in s, lt |- *; cbn [pctx_plug pctx_uok]; intros Hv; try (intros; exact I).
-    - rewrite lty_wfg_struct ltys_wfg_app. intros (_ & _ & _ & _ & H & _). (eapply IHK; [|exact H]; done).
+    - rewrite lty_wfg_struct ltys_wfg_app. intros (_ & _ & _ & _ & _ & _ & H & _). (eapply IHK; [|exact H]; done).
     - intros (_ & _ & _ & H). (eapply IHK; [|exact H]; done).
-    - intros (_ & _ & _ & H). (eapply IHK; [|exact H]; done).
+    - intros (_ & _ & _ & _ & H). (eapply IHK; [|exact H]; done).
     - intros (_ & _ & _ & H). split; [|(eapply IHK; [|exact H]; done)]. apply lty_wfg_uok in H; [|done|done].
       by rewrite /= Hv in H.
     - intros (_ & _ & _ & H). (eapply IHK; [|exact H]; done).
@@ -775,7 +858,7 @@ Section pctx_struct.
     - intros (_ & _ & _ & _ & _ & H). (eapply IHK; [|exact H]; done).
     - intros (_ & _ & _ & _ & H). (eapply IHK; [|exact H]; done).
     - intros (_ & _ & _ & _ & H). (eapply IHK; [|exact H]; done).
-    - intros (_ & _ & _ & H). apply foldr_and_hlist_set_at in H. (eapply IHK; [|exact H]; done).
+    - intros (_ & _ & _ & H). apply foldr_and_hlist_set_at in H. destruct H as [_ H]. (eapply IHK; [|exact H]; done).
     - intros (_ & _ & _ & _ & _ & _ & H). (eapply IHK; [|exact H]; done).
     - intros (_ & _ & _ & _ & _ & H). (eapply IHK; [|exact H]; done).
   Qed.
@@ -800,6 +883,10 @@ Section lty_wf_change.
     pctx_owned K → wp_uk s = UNone → wp_res s = false →
     wp_uk (pctx_gpos K s) = UNone ∧ wp_res (pctx_gpos K s) = false.
   Proof. induction K in s |- *; simpl; try done; intros ? Hk ?; apply IHK; rewrite /= ?Hk //. Qed.
+
+  Lemma pctx_gpos_root {𝔅 𝔄} (K: pctx 𝔅 𝔄) s :
+    wp_root s = false → wp_root (pctx_gpos K s) = false.
+  Proof. induction K in s |- *; simpl; try done; intros Hr; apply IHK; by rewrite /= ?Hr. Qed.
 
 End lty_wf_change.
 
@@ -836,10 +923,10 @@ Section pctx_wf.
   Proof.
     rewrite /PctxSwf.
     induction K in s, lt |- *; cbn [pctx_no_shr pctx_hnsl pctx_plug pctx_swf pctx_tpmok]; try done.
-    - rewrite lty_wfg_struct ltys_wfg_app. intros (_ & _ & _ & _ & H & Ha) Hv HS Hh.
+    - rewrite lty_wfg_struct ltys_wfg_app. intros (_ & _ & _ & _ & _ & _ & H & Ha) Hv HS Hh.
       destruct (IHK _ _ H Hv HS Hh). split_and!; [done|exact (ltys_wfg_tpmok s u la Hv Ha)|done].
     - intros (_ & _ & _ & H) Hv HS Hh. exact (IHK _ _ H Hv HS Hh).
-    - intros (_ & _ & _ & H) Hv HS Hh. exact (IHK _ _ H Hv HS Hh).
+    - intros (_ & _ & _ & _ & H) Hv HS Hh. exact (IHK _ _ H Hv HS Hh).
     - intros (_ & _ & _ & H) Hv HS Hh. exact (IHK _ _ H Hv HS Hh).
     - intros (_ & _ & _ & _ & H & Hr) Hv HS [Hst Hh].
       destruct (IHK _ _ H Hv HS Hh). split_and!; [done| |done|done].
@@ -850,9 +937,9 @@ Section pctx_wf.
     - intros (_ & _ & _ & _ & H) Hv HS Hh. exact (IHK _ _ H Hv HS Hh).
     - intros (_ & _ & _ & _ & H) Hv HS [Hst Hh].
       destruct (IHK _ _ H Hv HS Hh). split_and!; done.
-    - intros (_ & _ & _ & H) Hv HS Hh. apply foldr_and_hlist_set_at in H.
+    - intros (_ & _ & _ & H) Hv HS Hh. apply foldr_and_hlist_set_at in H. destruct H as [Hz H].
       destruct (IHK _ _ H Hv HS Hh). split_and!; [done| |done].
-      by apply (pctx_nend_of_wfg K _ lt H).
+      apply (pctx_nend_of_wfg K _ lt H); [intros _ _; by rewrite syn_kind_sized|done].
     - intros (_ & _ & _ & _ & _ & _ & H) Hv HS Hh. exact (IHK _ _ H Hv HS Hh).
     - intros (_ & _ & _ & _ & _ & H) Hv HS Hh. exact (IHK _ _ H Hv HS Hh).
   Qed.
@@ -866,9 +953,9 @@ Section pctx_wf.
     syn_sized 𝔅 → lty_wfg s (pctx_plug K lt) → pctx_sized K.
   Proof.
     induction K in s, lt |- *; cbn [pctx_plug pctx_sized]; try done; intros HS.
-    - rewrite lty_wfg_struct ltys_wfg_app. intros (_ & _ & _ & _ & H & _). exact (IHK _ _ HS H).
+    - rewrite lty_wfg_struct ltys_wfg_app. intros (_ & _ & _ & _ & _ & _ & H & _). exact (IHK _ _ HS H).
     - intros (_ & _ & _ & H). exact (IHK _ _ HS H).
-    - intros (_ & _ & _ & H). exact (IHK _ _ HS H).
+    - intros (_ & _ & _ & _ & H). exact (IHK _ _ HS H).
     - intros (_ & _ & _ & H). exact (IHK _ _ HS H).
     - intros (_ & _ & _ & H). exact (IHK _ _ HS H).
     - intros (_ & _ & _ & H). split; [|exact (IHK _ _ HS H)].
@@ -878,11 +965,57 @@ Section pctx_wf.
     - intros (_ & _ & _ & _ & _ & H). exact (IHK _ _ HS H).
     - intros (_ & _ & _ & Hz & H). split; [done|exact (IHK _ _ HS H)].
     - intros (_ & _ & _ & _ & H). exact (IHK _ _ HS H).
-    - intros (_ & _ & _ & H). apply foldr_and_hlist_set_at in H. exact (IHK _ _ HS H).
+    - intros (_ & _ & _ & H). apply foldr_and_hlist_set_at in H. destruct H as [_ H]. exact (IHK _ _ HS H).
     - intros (_ & _ & _ & _ & _ & _ & H). exact (IHK _ _ HS H).
     - intros (_ & _ & _ & _ & Hz & H). split; [done|exact (IHK _ _ HS H)].
   Qed.
 
+  (** Below the root, at a position where the program has no metadata ([wp_meta s = false]),
+      no node is of a trait-object kind ([syn_kind] [MKVtable]): such a position is the root, a
+      field that is not the unsized tail of a struct, a payload of an enum, a field of a
+      union, an element, or the tail or the contents of a node at such a position; their
+      types are sized, but the tails and the contents, whose kind is that of their node. *)
+  Lemma pctx_kind_meta_of_wfg {𝔅 𝔄} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) :
+    lty_wfg s (pctx_plug K lt) → (wp_meta s = false → wp_root s = false → syn_kind 𝔄 ≠ MKVtable) →
+    wp_meta (pctx_gpos K s) = false → wp_root (pctx_gpos K s) = false → syn_kind 𝔅 ≠ MKVtable.
+  Proof.
+    have Hsz : ∀ ℭ, Sized ℭ → syn_kind ℭ ≠ MKVtable by intros ℭ Hz; rewrite syn_kind_sized.
+    induction K in s, lt |- *; cbn [pctx_plug pctx_gpos]; intros Hw Hm; [done|..].
+    - rewrite lty_wfg_struct ltys_wfg_app in Hw. destruct Hw as (_ & _ & _ & Hz & Hrt & _ & H & _).
+      apply (IHK _ _ H). exact (proj2 (struct_field_kind_meta s L u _ la Hz Hrt Hm)).
+    - destruct Hw as (_ & _ & _ & H). apply (IHK _ _ H). by cbn.
+    - destruct Hw as (_ & _ & _ & Hz & H). apply (IHK _ _ H). intros _ _. by apply Hsz.
+    - destruct Hw as (_ & _ & _ & H). apply (IHK _ _ H). by cbn.
+    - destruct Hw as (_ & _ & _ & H). apply (IHK _ _ H). by cbn.
+    - destruct Hw as (_ & _ & _ & H). apply (IHK _ _ H). by cbn.
+    - destruct Hw as (_ & _ & _ & _ & H & _). apply (IHK _ _ H). done.
+    - destruct Hw as (_ & _ & _ & _ & _ & H). apply (IHK _ _ H). done.
+    - destruct Hw as (_ & _ & _ & Hz & H). apply (IHK _ _ H). intros _ _. by apply Hsz.
+    - destruct Hw as (_ & _ & _ & _ & H). apply (IHK _ _ H). done.
+    - destruct Hw as (_ & _ & _ & H). apply foldr_and_hlist_set_at in H. destruct H as [Hz H].
+      apply (IHK _ _ H). intros _ _. by apply Hsz.
+    - destruct Hw as (_ & _ & _ & _ & _ & _ & H). apply (IHK _ _ H). exact Hm.
+    - destruct Hw as (_ & _ & _ & _ & _ & H). apply (IHK _ _ H). done.
+  Qed.
+
+  (** A struct whose tail is of a trait-object kind is at a position where the program has
+      the metadata of the struct. *)
+  Lemma lty_wfg_tstruct_vtable_meta {𝔄l 𝔄} L (K: pctx (tstructₛ L 𝔄l) 𝔄) s (lts: hlist lty 𝔄l) :
+    lty_wfg s (pctx_plug K (GStructLty L true lts)) →
+    (wp_meta s = false → wp_root s = false → syn_kind 𝔄 ≠ MKVtable) →
+    syn_kind (tstructₛ L 𝔄l) = MKVtable → wp_meta (pctx_gpos K s) = true.
+  Proof.
+    intros Hw Hm Hk. destruct (wp_meta (pctx_gpos K s)) eqn:Em; [done|]. exfalso.
+    destruct (wp_root (pctx_gpos K s)) eqn:Er.
+    - apply lty_wfg_plug in Hw. rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & _ & _ & Hrt & _).
+      by rewrite syn_kind_sized in Hk; [|by apply Hrt].
+    - by apply (pctx_kind_meta_of_wfg K s _ Hw Hm Em Er).
+  Qed.
+
+  Lemma lty_wf_tstruct_vtable_meta {𝔄l 𝔄} L (K: pctx (tstructₛ L 𝔄l) 𝔄) (lts: hlist lty 𝔄l) :
+    lty_wf (pctx_plug K (GStructLty L true lts)) → syn_kind (tstructₛ L 𝔄l) = MKVtable →
+    wp_meta (pctx_pos K) = true.
+  Proof. intros Hw. by apply (lty_wfg_tstruct_vtable_meta L K wpos_top lts Hw). Qed.
 End pctx_wf.
 
 (** Solves [lty_wf lt] and [lty_wf_at s lt] for concrete place types and positions. *)
@@ -893,6 +1026,8 @@ Ltac solve_lty_wf :=
   | |- True => exact I
   | |- _ = _ => reflexivity
   | |- Sized _ => apply _
+  | |- Forall _ _ => constructor
+  | |- _ = true → _ => intros ?
   | |- Is_true _ => exact I
   | |- true = true ∨ _ => left; reflexivity
   | |- _ ∨ true = true => right; reflexivity
@@ -994,23 +1129,25 @@ Section lty_wf_conv.
   Proof. induction tyl; constructor; done. Qed.
 
   (** A leaf unfolded into a compound place of leaves (struct, sum, unique borrow, shared
-      reference, owned pointer). *)
+      reference, owned pointer), whose components are sized. *)
   Lemma lty_wfg_unfold_struct s {𝔄l} L (T: type (structₛ L 𝔄l)) (lts: hlist lty 𝔄l) :
-    HForall (λ _ lt, lty_ileafb lt = true) lts →
+    Forall Sized 𝔄l → HForall (λ _ lt, lty_ileafb lt = true) lts →
     lty_wfg s (OfTy T) → lty_wfg s (StructLty L lts).
   Proof.
-    intros Hl (Hp & Hr & Hu & _). rewrite lty_wfg_struct. split_and!.
+    intros Hz Hl (Hp & Hr & Hu & _). rewrite lty_wfg_struct. split_and!.
     - by destruct (wp_part s).
     - destruct (wp_res s); [|done]. exact I.
     - by unfold_wk; destruct (wp_uk s).
+    - done.
+    - intros _. exact I.
     - clear -Hl. induction Hl as [|𝔄 𝔄l lt lts Hlt _ IH]; [done|]. split; [|done].
       apply lty_wfg_leaf_any; [done..|]. by unfold_wk; simpl; destruct (wp_uk s); [left|right; left..].
   Qed.
 
   Lemma lty_wfg_unfold_sum s {EL 𝔄l} (T: type (enumₛ EL 𝔄l)) (tyl: typel 𝔄l) i (lt: lty (𝔄l !!ₗ i)) :
-    lty_ileafb lt = true → lty_wfg s (OfTy T) → lty_wfg s (SumLty EL tyl i lt).
+    Sized (𝔄l !!ₗ i) → lty_ileafb lt = true → lty_wfg s (OfTy T) → lty_wfg s (SumLty EL tyl i lt).
   Proof.
-    intros Hl (Hp & Hr & Hu & _). split_and!; [by destruct (wp_part s)| |by unfold_wk; destruct (wp_uk s)|].
+    intros Hz Hl (Hp & Hr & Hu & _). split_and!; [by destruct (wp_part s)| |by unfold_wk; destruct (wp_uk s)|done|].
     - destruct (wp_res s); [|done]. left. exact I.
     - apply lty_wfg_leaf_any; [done..|]. by unfold_wk; simpl; destruct (wp_uk s); [left|right; left..].
   Qed.
@@ -1018,14 +1155,16 @@ Section lty_wf_conv.
   (** A union unfolded into leaves (foldable for a lender, [lty_uknode]). *)
   Lemma lty_wfg_unfold_union s {UL 𝔄l} (T: type (unionₛ UL 𝔄l)) (tyl: typel 𝔄l)
       (lts: hlist (λ 𝔄, option (lty 𝔄)) 𝔄l) :
-    HForall (λ _ ol, ∀ lt, ol = Some lt → lty_ileafb lt = true) lts → lty_wfg s (OfTy T) →
-    lty_wfg s (UnionLty UL tyl lts).
+    Forall Sized 𝔄l → HForall (λ _ ol, ∀ lt, ol = Some lt → lty_ileafb lt = true) lts →
+    lty_wfg s (OfTy T) → lty_wfg s (UnionLty UL tyl lts).
   Proof.
-    intros Hl (Hp & Hr & Hu & _). split_and!; [by destruct (wp_part s)| | |].
+    intros Hz Hl (Hp & Hr & Hu & _). split_and!; [by destruct (wp_part s)| | |].
     - destruct (wp_res s); [|done]. left. exact I.
     - unfold_wk; destruct (wp_uk s); simpl in Hu |- *; done.
-    - apply foldr_and_hcmap. eapply HForall_impl; [|exact Hl]. intros ? [lt|] H; [|done].
-      apply lty_wfg_leaf_any; [by apply H|done..|].
+    - apply foldr_and_hcmap. apply HForall_hlookup_iff=> j.
+      have Hj := HForall_hlookup _ _ j Hl. cbn beta in Hj |- *.
+      destruct (lts +!! j) as [lt|] eqn:E; [|done]. split; [by apply Forall_llookup|].
+      apply lty_wfg_leaf_any; [by apply Hj|done..|].
       by unfold_wk; simpl; destruct (wp_uk s); [left|right; left..].
   Qed.
 
@@ -1075,9 +1214,9 @@ Section lty_wf_more.
     ¬ lty_snode lt → lty_wfg s (pctx_plug K lt) → wp_view s = false → pctx_hnsl K.
   Proof.
     revert lt. induction K in s |- *; intros lt Hn; cbn [pctx_plug pctx_hnsl]; try done.
-    - rewrite lty_wfg_struct ltys_wfg_app. intros (_ & _ & _ & _ & H & _) Hv. by eapply IHK.
+    - rewrite lty_wfg_struct ltys_wfg_app. intros (_ & _ & _ & _ & _ & _ & H & _) Hv. by eapply IHK.
     - intros (_ & _ & _ & H) Hv. by eapply IHK.
-    - intros (_ & _ & _ & H) Hv. by eapply IHK.
+    - intros (_ & _ & _ & _ & H) Hv. by eapply IHK.
     - intros (_ & _ & _ & H) Hv. by eapply IHK.
     - intros (_ & _ & _ & H) Hv. by eapply IHK.
     - intros (_ & _ & _ & _ & H & _) Hv. split; [|by eapply IHK].
@@ -1090,7 +1229,7 @@ Section lty_wf_more.
     - intros (_ & _ & _ & _ & H) Hv. split; [|by eapply IHK].
       destruct (lty_wfg_node _ _ H) as [Hp _]. rewrite /= Hv in Hp.
       exact (sstep_of_nsnode_gen K lt Hn Hp).
-    - intros (_ & _ & _ & H) Hv. apply foldr_and_hlist_set_at in H. by eapply IHK.
+    - intros (_ & _ & _ & H) Hv. apply foldr_and_hlist_set_at in H. destruct H as [_ H]. by eapply IHK.
     - intros (_ & _ & _ & _ & _ & _ & H) Hv. by eapply IHK.
     - intros (_ & _ & _ & _ & _ & H) Hv. by eapply IHK.
   Qed.
@@ -1164,11 +1303,11 @@ Section lty_wf_owned.
   Proof.
     induction K in s, lt, lt' |- *; cbn [pctx_plug pctx_gpos pctx_owned]; intros HK Hk; try done.
     - rewrite !lty_wfg_struct !ltys_wfg_app.
-      intros (? & ? & Hu & Hb & ? & ?) ?. split_and!; [done|done| |done|eapply IHK; [done| |done..]|done].
+      intros (? & ? & Hu & ? & ? & Hb & ? & ?) ?. split_and!; [done|done| |done|done|done|eapply IHK; [done| |done..]|done].
       + rewrite Hk. done.
       + by rewrite /= Hk.
     - intros (? & ? & ? & ?) ?. split_and!; [done..|eapply IHK; [done| |done..]]. by rewrite /= Hk.
-    - intros (? & ? & ? & ?) ?. split_and!; [done..|eapply IHK; [done| |done..]]. by rewrite /= Hk.
+    - intros (? & ? & ? & ? & ?) ?. split_and!; [done..|eapply IHK; [done| |done..]]. by rewrite /= Hk.
     - intros (? & ? & Hu & ? & ? & ?) ?. split_and!; [done|done|split; [by rewrite /= Hk|exact (proj2 Hu)]|done|eapply IHK; [done| |done..]|done].
       by rewrite /= Hk.
     - intros (? & ? & Hu & ? & ? & ?) ?. split_and!; [done|done|split; [by rewrite /= Hk|exact (proj2 Hu)]|done|done|eapply IHK; [done| |done..]].
@@ -1177,7 +1316,7 @@ Section lty_wf_owned.
     - intros (? & ? & Hu & ? & ?) ?. split_and!; [done|done|by rewrite /= Hk|done|eapply IHK; [done| |done..]].
       by rewrite /= Hk.
     - intros (? & ? & ? & H) ?. split_and!; [done..|].
-      eapply foldr_and_hlist_set; [|exact H]. intros Hc. eapply (IHK _ lt); [done| |exact Hc|done]. by rewrite /= Hk.
+      eapply foldr_and_hlist_set; [|exact H]. intros [? Hc]. split; [done|]. eapply (IHK _ lt); [done| |exact Hc|done]. by rewrite /= Hk.
     - intros (? & ? & Hu & ? & ? & ?) ?.
       split_and!; [done|done|by rewrite /= Hk|done|done|eapply IHK; [done| |done..]].
       by rewrite /= Hk.
@@ -1186,6 +1325,10 @@ Section lty_wf_owned.
   Lemma lty_wf_plug_change_owned {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxOwnedPath K} (lt lt': lty 𝔅) :
     lty_wf (pctx_plug K lt) → lty_wf_at (pctx_pos K) lt' → lty_wf (pctx_plug K lt').
   Proof. intros ??. by eapply lty_wfg_plug_change_unone. Qed.
+
+  Lemma pctx_root_retype_sized {𝔅 𝔄} (K: pctx 𝔅 𝔄) 𝔅' :
+    pctx_no_sum K → pctx_owned K → syn_sized 𝔅' → Sized (pctx_root K 𝔅').
+  Proof. destruct K; simpl; try done. by destruct u. Qed.
 
   (** A strong write, retyping the context ([pctx_retype]). *)
   Lemma lty_wfg_plug_retype {𝔅 𝔄 𝔅'} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) (ty': type 𝔅') :
@@ -1196,8 +1339,10 @@ Section lty_wf_owned.
     induction K in s, lt |- *; cbn [pctx_plug pctx_retype pctx_no_sum pctx_owned]; try done.
     - intros _ _ Hk Hr Hp _ _. split_and!; [by rewrite Hp|by rewrite Hr|by rewrite /= Hk|done].
     - destruct u; [done|]. intros Hns Hnu Hk Hr Hp Hs. rewrite !lty_wfg_struct !ltys_wfg_app.
-      intros (? & _ & _ & Hb & H & ?). split_and!; [done|by rewrite Hr|by rewrite /= Hk|done| |done].
-      eapply IHK; [done..| | | |done|exact H]; by rewrite /= ?Hk.
+      intros (? & _ & _ & Hz & _ & Hb & H & ?). split_and!; [done|by rewrite Hr|by rewrite /= Hk| |intros _; exact I|done| |done].
+      + revert Hz. rewrite /= !Forall_app !Forall_cons. intros (? & _ & ?). split_and!; [done| |done].
+        by apply pctx_root_retype_sized.
+      + eapply IHK; [done..| | | |done|exact H]; by rewrite /= ?Hk.
     - intros Hns Hnu Hk Hr Hp Hs (? & _ & _ & H). split_and!; [done|by rewrite Hr|by rewrite /= Hk|].
       eapply IHK; [done..| | | |done|exact H]; by rewrite /= ?Hk.
   Qed.

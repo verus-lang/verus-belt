@@ -61,7 +61,7 @@ Lemma pbrel_gstruct_fill_sized L u 𝔄l (v: gstructₛ L u 𝔄l) fbss bs :
   length bs = (if u then mty_size (lm_vmty (syn_meta (gstructₛ L u 𝔄l)) (sem_pmeta v))
     else struct_size L 𝔄l) →
   pbrels v fbss →
-  pbrel v (fill_fields (zip (struct_goffsets L u 𝔄l) fbss) (inr <$> bs)).
+  pbrel v (fill_fields (zip (struct_goffsets L u 𝔄l (sem_pmeta v)) fbss) (inr <$> bs)).
 Proof.
   destruct u; last first.
   { intros Hs _ Hbs Hr. by apply pbrel_struct_fill. }
@@ -73,24 +73,24 @@ Proof.
   - rewrite removelast_last in Hs.
     have Hlen := pbrels_length v fbss Hr. rewrite length_app /= in Hlen.
     destruct (exists_last (l:=fbss)) as (fbss' & fbst & ->); [by intros ->; simpl in Hlen; lia|].
-    have [Hd Hl] := Ht I 𝔗 (last_snoc _ _).
-    apply (pbrel_tstruct_fill L 𝔄l 𝔗 v fbss' fbst bs); [done|done|done| |done].
+    have Hl := Ht I 𝔗 (last_snoc _ _).
+    apply (pbrel_tstruct_fill L 𝔄l 𝔗 v fbss' fbst bs); [done|done| |done].
     have [_ Hpt] := pbrels_snoc v fbss' fbst Hs Hr. by apply Hl.
 Qed.
 
-(** A struct with a tail, at a metadata of its value that is that of its refinement: its
+(** A struct with a tail, at a metadata [pm] of its value that is that of its refinement: its
     denotation is related to the bytes of its fields at their offsets as by
     [pbrel_gstruct_fill_sized]. *)
-Lemma pbrel_tstruct_fill_den L 𝔄l (rs: plist (λ 𝔅, prfn 𝔅) 𝔄l) (ts: list btree) bs π :
+Lemma pbrel_tstruct_fill_den L 𝔄l (rs: plist (λ 𝔅, prfn 𝔅) 𝔄l) (ts: list btree) bs π pm :
   Forall (λ 𝔄, Sized 𝔄) (removelast 𝔄l) →
   (∀ 𝔗, last 𝔄l = Some 𝔗 → pbrel_vlen_ok 𝔗) →
-  length bs = mty_size (lm_vmty (syn_meta (tstructₛ L 𝔄l))
-    (sem_pmeta (prfn_den (𝔄:=tstructₛ L 𝔄l) (inr rs) π))) →
+  sem_pmeta (prfn_den (𝔄:=tstructₛ L 𝔄l) (inr rs) π) = pm →
+  length bs = mty_size (lm_vmty (syn_meta (tstructₛ L 𝔄l)) pm) →
   pbrels (pmap (G:=proph_interp_of_syn_type) (λ X r, prfn_den (𝔄:=X) r π) rs) (bt_bytes <$> ts) →
   pbrel (prfn_den (𝔄:=tstructₛ L 𝔄l) (inr rs) π)
-    (fill_fields (zip (tstruct_goffsets L 𝔄l) (bt_bytes <$> ts)) (inr <$> bs)).
+    (fill_fields (zip (tstruct_goffsets L 𝔄l pm) (bt_bytes <$> ts)) (inr <$> bs)).
 Proof.
-  intros Hs Ht Hbs Hr. apply (pbrel_gstruct_fill_sized L true); [done|done|exact Hbs|exact Hr].
+  intros Hs Ht <- Hbs Hr. apply (pbrel_gstruct_fill_sized L true); [done|done|exact Hbs|exact Hr].
 Qed.
 
 Lemma pfields_parray_lookup {𝔄} n (P: ∀ 𝔄: syn_type, 𝔄 → list fbyte → Prop) fs fbs
@@ -813,7 +813,7 @@ Section bown_obs.
       by iApply (IHo with "H"). }
     destruct u; [|iModIntro; by iApply prfn_mobs_sized].
     destruct r as [lr|rs]; [by iDestruct "H" as "[]"|].
-    iAssert (fields_node (struct_goffsets L true 𝔄l)
+    iAssert (fields_node (struct_goffsets L true 𝔄l (prfn_pmeta (inr rs)))
       (hmap_lastb (λ _ b lt, ltype_own_ogcp o false b iv lt (Owned m)) true lts) (pat_struct p) rs
       d g tid l) with "[H]" as "H"; [by iDestruct "H" as "[$ _]"|].
     apply (lty_rok_struct _ _) in Hr.
@@ -940,8 +940,9 @@ Section bown_obs.
       { rewrite -list_fmap_compose. exact HF. }
       change (bt_bytes (bt_fill ?o ?ts ?b)) with (fill_fields (zip o (bt_bytes <$> ts)) b).
       destruct u.
-      + apply pbrel_tstruct_fill_den; [done|by apply Ht| |exact HF'].
-        rewrite Hbs. first [by rewrite Hm|by rewrite -Hm].
+      + apply (pbrel_tstruct_fill_den _ _ _ _ _ _ (prfn_pmeta (𝔄:=tstructₛ L 𝔄l) (inr rs)));
+          [done|by apply Ht| |exact Hbs|exact HF'].
+        first [exact Hm|exact (eq_sym Hm)|by rewrite Hm|by rewrite -Hm].
       + by apply pbrel_gstruct_fill_sized.
     - (* SumLty *)
       destruct r as [lr|s]; [by iDestruct "H" as "[]"|].
@@ -1212,9 +1213,9 @@ Section bown_dep.
       destruct r as [lr|rs]; [by iDestruct "H" as "[]"|].
       iDestruct "H" as (tπs bs Htπ) "[F _]".
       iDestruct (fields_bown_dep with "F") as %HF; [done|]. iPureIntro. intros ζl Hr.
-      apply prfn_rsv_struct in Hr. apply (proph_dep_eq_ext (struct_tree (struct_goffsets L u 𝔄l) tπs bs));
+      apply prfn_rsv_struct in Hr. apply (proph_dep_eq_ext (struct_tree (struct_goffsets L u 𝔄l (prfn_pmeta (𝔄:=gstructₛ L u 𝔄l) (inr rs))) tπs bs));
         [|by intros π; rewrite Htπ].
-      apply (proph_dep_constr (λ tl, bt_fill (struct_goffsets L u 𝔄l) tl (inr <$> bs))
+      apply (proph_dep_constr (λ tl, bt_fill (struct_goffsets L u 𝔄l (prfn_pmeta (𝔄:=gstructₛ L u 𝔄l) (inr rs))) tl (inr <$> bs))
         (λ π, (λ tπ, tπ π) <$> tπs)), proph_dep_fmap_list. by apply HF.
     - (* SumLty *)
       destruct r as [lr|s]; [by iDestruct "H" as "[]"|].

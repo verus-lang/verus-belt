@@ -967,6 +967,8 @@ folded back for the lender at the root of its referent (`lty_uok`, at `URoot`/`U
 @print impl_fn_ptrs -- the function pointers of the methods of an impl
 @check vtable_ptr_ty -- a vtable pointer of an impl (`Copy`), owning `vtable_impl`
 @print markers -- the marker traits of a trait object (`Send`, `Sync`)
+@decl vtable_impl -- the vtable of an impl `ty`, `vw` at `vt`: its size and alignment, the functions of the methods (`impl_fn`), the pin of the impl (persistent)
+@print dyn_impl -- the impl of a trait object: the vtable, the lifetime bound and the implied bounds of the concrete type, the markers, a prophecy-injective view for an `&mut self` method
 @check dyn_ty -- `dyn Tr + 'α` with the markers `mk`
 @print dyn_mty -- the concrete MiniRust type in the metadata of a trait object
 @print dyn_model -- the model of a trait object
@@ -981,6 +983,17 @@ folded back for the lender at the root of its referent (`lty_uok`, at `URoot`/`U
 @check type_letcall_dyn_uniq -- a method call through `&mut dyn Tr`: the borrow of the trait object becomes one of the concrete value; the specification of the method at the current model and at the final model of the trait object
 @check dyn_subtype -- `dyn Tr + 'α ≤ dyn Tr + 'β` for `β ⊑ α`, dropping markers
 @check dyn_resolve -- resolving a trait object (nothing to resolve)
+@print UnsizeDyn -- `UnsizeDyn Tr α mk tyc vw ty ty' f`: a value `x` of the sized `ty` is laid out as the value `f vtable dd x` of `ty'`, whose pointers have the metadata of the trait object of the impl `tyc`, `vw` at the vtable `vtable` (`PMVtable vtable (ty_mty tyc)`); its fancy value is that of `x` tagged with the metadata
+@check unsize_dyn_base -- `T` unsizes to `dyn Tr + 'α` (`dyn_of`)
+@check unsize_dyn_tail -- `S<T>` unsizes to `S<U>` if the last field `T` unsizes to `U` with a trait-object tail (`plast_map`)
+@check type_unsize_dyn_gen_shr_instr -- `&'κ T → &'κ U` along `UnsizeDyn` (e.g. `&S<T> → &S<dyn Tr>`, at a live `κ`)
+@minirust lang/step/operators.md:458-474
+@check type_unsize_dyn_gen_own_instr -- `Box<T> → Box<U>` along `UnsizeDyn` (e.g. `Box<S<T>> → Box<S<dyn Tr>>`)
+@minirust lang/step/operators.md:458-474
+@check type_size_of_val_shr_instr -- `size_of_val` of the unsized referent of a shared reference (MiniRust's `ComputeSize` at its metadata: a slice, a trait object, a struct with an unsized tail)
+@minirust lang/machine.md:383-387 lang/types.md:255-277
+@check type_align_of_val_shr_instr -- `align_of_val` of the unsized referent of a shared reference (MiniRust's `ComputeAlign` at its metadata)
+@minirust lang/machine.md:389-393 lang/types.md:255-277
 
 ## PCell and its permissions
 
@@ -1620,7 +1633,14 @@ Giving back a shared-blocked or drop-blocked place after its lifetime.
 @print own_freeb -- the pointee of a box node is freed with the place: its memory is owned and, for a sized pointee, the block has its size
 @print size_expr -- the size of the pointee of a pointer in memory: static, or `SizeOfOp` (`lm_strategy`) of the loaded metadata (the length of a slice, or the vtable of a trait object)
 @print align_expr -- the alignment of the pointee of a pointer in memory: static, or `AlignOfOp` (`lm_strategy`) of the loaded metadata (the vtable of a trait object)
-@print drop_boxes -- the program freeing the pointees of the box nodes of a place
+@print meta_expr -- the metadata of a pointer in memory (`MetaOp` of the loaded pointer)
+@print tail_offset -- the offset of an unsized tail of a trait-object kind: `tail_offset_of_align` at the alignment computed from the metadata of the place (`pe_align`)
+@minirust lang/step/expressions.md:271-299
+@print tail_offset_of_align -- MiniRust's `tail_offset`: the end of the head rounded up to an alignment computed at run time, by integer operations on `usize`
+@minirust lang/types.md:209-214
+@libspecr size.rs:72-76
+@print field_addr_expr -- the address of a field of a struct in `drop_boxes`: its static offset, but a tail of a trait-object kind at the tail offset at the metadata of the struct (`tail_offset_of_align`, as `PETail`)
+@print drop_boxes -- the program freeing the pointees of the box nodes of a place, at the address computed by `e`, with the metadata computed by `em` (used only at the tails of a trait-object kind)
 @check ls_size_align_msize -- MiniRust's `ComputeSize` of the layout of a type at the metadata of a valid pointee is its size `syn_msize`
 @check tctx_drop_vplace_shr -- drop a shared-reference place
 
@@ -1683,6 +1703,7 @@ does not change, the contents are converted under the inheritance.
 @check type_unfold_vplace_tstruct_instr -- the whole referent `OfTy S` of a unique borrow unfolded into the place of its head fields and of its tail as a leaf at a fat position (`tstruct_fplace`, stepwise)
 @check type_fold_vplace_tstruct_instr -- and back
 @check tctx_unfold_oplace_tstruct -- the leaf `OfTy S` of a struct with a slice tail at a fat position of an owned place unfolded into its head fields and its tail as a leaf (`tstruct_fplace`; a box of `S` with `tctx_own_to_oplace_gen`)
+@check tctx_unfold_oplace_tstruct_vtable -- the leaf `OfTy S` of a struct with an unsized tail (e.g. a trait-object tail, `S<dyn Tr>`) at a fat position of an owned place unfolded into its fields as leaves (`tstruct_lplace`; the tail at the offset of its value-dependent alignment)
 @check tctx_fold_oplace_tstruct -- and back
 @check tctx_oplace_tstruct_tail_to_slice -- in place at a fat position of an owned place, the tail leaf `OfTy (slice_ty ty)` of a struct as the slice place of its elements (any, also blocked, head fields; the alignment from the struct's padding)
 @check tctx_oplace_tstruct_slice_to_tail -- and back
@@ -2042,7 +2063,8 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print psum_all -- A property of the payload of a sum
 @print px_end -- The split point is computed from the metadata of the split slice
 @print struct_goffsets -- the offsets of the fields of a struct (generalized: `u` for a fat tail)
-@print tstruct_goffsets -- The offsets of the fields of `gstructₛ L u 𝔄l`: for `u = false` those of `struct_offsets`; for `u = true` the head fields at the head layout `struct_hlay L` …
+@print tstruct_goffsets -- The offsets of the fields of `gstructₛ L u 𝔄l` for the metadata `pm` of the struct: for `u = false` those of `struct_offsets`; for `u = true` the head fields at the head layout `struct_hlay L` …
+@print tail_align -- the alignment of a tail at the metadata `pm` (MiniRust's `compute_align` of the tail): that of its value-dependent MiniRust type for a tail with a vtable, its static alignment otherwise
 @print uk_uniq -- The referent of a unique borrow is at the root of a referent (`URoot`), unless it is in a view
 @print unosibs -- No sibling of `os` but `i` is valid (decided by computation)
 @print vplaceₛ -- The value of a place element rooted at a value
@@ -2084,6 +2106,7 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print StructLty -- the place type of a struct without an unsized tail
 @print ArrayFieldsLty -- the place type of an unfolded array
 @print tstruct_fplace -- the place of a struct with a slice tail at a fat position: its head fields and its tail as a leaf
+@print tstruct_lplace -- the place of a struct with an unsized tail: its fields, the tail included, as leaves
 @print lty_fold -- the type of a place type, once folded
 @print lty_pat -- the pattern of a place type (its blocked lifetimes)
 @print pat_blk_lfts -- the blocked lifetimes of a pattern

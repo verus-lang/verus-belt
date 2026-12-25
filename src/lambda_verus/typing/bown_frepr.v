@@ -42,13 +42,14 @@ Proof.
   destruct 𝔄; simpl; try (destruct r; fail); try done.
   - destruct r as [[l' r'] ξi]. destruct y as [[[[[l y0] ξ] d'] g'] idx].
     intros (-> & Hs & ->). simpl. by rewrite (prfn_sval_pmeta r' y0 Hs).
-  - revert r y. elim: l=> [|𝔅 𝔅l IH] rs ys /=; [done|].
-    destruct rs as [r' rs], ys as [y ys]. intros [Hs Hss]. simpl.
-    rewrite (FIX _ r' y Hs). specialize (IH rs ys Hss).
-    destruct (syn_fval (prfn_wit r')); [|done]. simpl.
-    destruct (mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) ys))) eqn:E1;
-      destruct (mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) (pmap (λ _ r', prfn_wit r') rs)))) eqn:E2;
-      simpl in IH |- *; try done; by injection IH as ->.
+  - intros Hs. have Hpm := prfn_sval_pmeta (𝔄:=gstructₛ _ _ l) (inr r) y Hs.
+    rewrite /prfn_pmeta in Hpm. simpl in Hpm.
+    assert (mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) y)) =
+      mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) (pmap (λ _ r', prfn_wit r') r)))) as Heq.
+    { clear Hpm. revert r y Hs. elim: l=> [|𝔅 𝔅l IH] rs ys /=; [done|].
+      destruct rs as [r' rs], ys as [y ys]. intros [Hs Hss]. simpl.
+      by rewrite (FIX _ r' y Hs) (IH rs ys Hss). }
+    clear FIX. by rewrite Heq Hpm.
   - revert r y. elim: l=> [|𝔅 𝔅l IH] s y /=; [by destruct s|].
     destruct s as [r'|s], y as [y'|y']; try done; intros Hs; simpl.
     + by rewrite (FIX _ r' y' Hs).
@@ -281,7 +282,7 @@ Section bown_bfacts.
     (∀ k 𝔅 tπk, 𝔄l !! k = Some 𝔅 → tπs !! k = Some tπk → length (bt_bytes (tπk π)) = syn_bsize 𝔅) →
     length tπs = length 𝔄l →
     struct_offsets L 𝔄l !! k = Some o → 𝔄l !! k = Some 𝔅 → tπs !! k = Some tπk →
-    list_slice o (syn_bsize 𝔅) (bt_bytes (struct_tree (struct_goffsets L false 𝔄l) tπs bs π)) =
+    list_slice o (syn_bsize 𝔅) (bt_bytes (struct_tree (struct_goffsets L false 𝔄l PMThin) tπs bs π)) =
       bt_bytes (tπk π).
   Proof.
     intros Hbs Hlen Hl Ho H𝔅 Ht. rewrite /struct_tree.
@@ -309,7 +310,7 @@ Section bown_bfacts.
   Lemma struct_tree_pad L 𝔄l tπs bs π :
     (∀ k 𝔅 tπk, 𝔄l !! k = Some 𝔅 → tπs !! k = Some tπk → length (bt_bytes (tπk π)) = syn_bsize 𝔅) →
     length tπs = length 𝔄l →
-    ∀ k fb, bt_bytes (struct_tree (struct_goffsets L false 𝔄l) tπs bs π) !! k = Some fb →
+    ∀ k fb, bt_bytes (struct_tree (struct_goffsets L false 𝔄l PMThin) tπs bs π) !! k = Some fb →
       ¬ in_field (struct_fields L 𝔄l) k → is_plain fb.
   Proof.
     intros Hlen Hl. rewrite /struct_tree.
@@ -462,14 +463,14 @@ Section bown_bfacts.
       cbn [ltype_obownb lty_pat pat_struct]. iIntros "(%tπs & %bs & %Htπ & F & P)".
       iDestruct (struct_vpad_atb_ok with "P") as %[Hbs _].
       have Hlo := length_struct_offsets L 𝔄l.
-      have Hvf : ∀ k (o': nat) 𝔅, struct_goffsets L false 𝔄l !! k = Some o' → 𝔄l !! k = Some 𝔅 →
+      have Hvf : ∀ k (o': nat) 𝔅, struct_goffsets L false 𝔄l PMThin !! k = Some o' → 𝔄l !! k = Some 𝔅 →
           ptr_valid_range (l +ₗ o') (syn_bsize 𝔅).
       { intros k o' 𝔅 Ho H𝔅. apply (ptr_valid_range_shift _ _ _ _ Hl).
         have Hf : struct_fields L 𝔄l !! k = Some (o', syn_mty 𝔅).
         { by rewrite /struct_fields lookup_zip_with Ho list_lookup_fmap H𝔅. }
         rewrite syn_vbsize_sized //. exact (Forall_lookup_1 _ _ _ _ (struct_fields_bounds L 𝔄l) Hf). }
       have Hsz' : forallb syn_sized 𝔄l by rewrite Hsz.
-      have Hlo' : length (struct_goffsets L false 𝔄l) = length 𝔄l by rewrite /struct_goffsets Hlo.
+      have Hlo' : length (struct_goffsets L false 𝔄l PMThin) = length 𝔄l by rewrite /struct_goffsets Hlo.
       iDestruct (fields_bown_blen with "F") as "[F [%Hlt %Hlen]]"; [done|done|done|].
       iDestruct (fields_bown_bfacts _ _ _ _ _ _ _ _ _ _ _ _ (bt_bytes (tπ inhabitant)) with "F") as "#G"; [done|done|done| |].
       { intros k o' 𝔅 tπk Ho H𝔅 Ht. split; [|by apply (Hvf k o' 𝔅)].
@@ -688,10 +689,17 @@ Section bfacts_frepr.
     { rewrite /struct_fields length_zip_with length_fmap. lia. }
     have Hlv : length fvs = length 𝔄l.
     { apply mapM_Some in Hfvs. rewrite -(Forall2_length _ _ _ Hfvs) length_plist_to_list. done. }
+    have Htop : fv_top <$> fvs = fvs.
+    { apply list_eq. intros k. rewrite list_lookup_fmap. destruct (fvs !! k) as [fv|] eqn:Hk; [|done].
+      simpl. f_equal. have Hk' := lookup_lt_Some _ _ _ Hk.
+      destruct (lookup_lt_is_Some_2 (struct_offsets L 𝔄l) k) as [o Ho]; [lia|].
+      destruct (lookup_lt_is_Some_2 (syn_mty <$> 𝔄l) k) as [m Hm']; [rewrite length_fmap; lia|].
+      have Hnd := frepr_nodyn _ _ _ _ (Hrep k o m fv Ho Hm' Hk). by destruct fv. }
     split_and!; [done| | |by intros n π; apply struct_bmask_none].
     - change (syn_fval (𝔄:=structₛ L 𝔄l) (prfn_wit (𝔄:=structₛ L 𝔄l) (inr rs))) with
-        (FVTuple <$> mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) (pmap (λ _ r', prfn_wit r') rs)))).
-      by rewrite plist_pmap_fval_wit Hfvs.
+        ((λ fvs, FVTuple (fv_top <$> fvs)) <$>
+          mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) (pmap (λ _ r', prfn_wit r') rs)))).
+      by rewrite plist_pmap_fval_wit Hfvs /= Htop.
     - rewrite syn_vmty_sized // syn_mty_struct. apply frepr_tuple_iff. split_and!.
       + done.
       + by rewrite Hlv Hlf.
@@ -897,7 +905,7 @@ Section bfacts_frepr.
     have Hlv : length fvs = n.
     { apply mapM_Some in Hfvs. by rewrite -(Forall2_length _ _ _ Hfvs) length_parray_to_list. }
     split_and!; [done| | |].
-    - rewrite -syn_fval_array_to_list.
+    - have ? : Sized 𝔅 := Hs. rewrite -syn_fval_array_to_list.
       change (prfn_wit (𝔄:=arrayₛ n 𝔅) (inr ?rs)) with (pmap (λ _ r', prfn_wit r') rs).
       rewrite array_to_list_parray parray_to_list_pmap /=.
       rewrite (_: mapM syn_fval (prfn_wit <$> parray_to_list rs) =

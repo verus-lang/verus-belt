@@ -222,7 +222,7 @@ Section box_conv.
           (OfTy S_ty) (tstruct_fplace S_head (+[usizet]: typel [intₛ usize]) i32t));
           [solve_typing|done|apply fhole_conv_tstruct_unfold|by rewrite lty_fold_tstruct_fplace|
            by rewrite lty_num_receipts_ofty_tstruct_fplace|apply tstruct_fplace_pat|].
-        intros _. apply lty_wfg_tstruct_fplace; (done || by right). }
+        intros _. apply lty_wfg_tstruct_fplace; (done || apply _ || by right). }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
       { apply (type_change_vplace_own_fat_instr _ _ _ vv (Kvb κ nb vk) nb PHole

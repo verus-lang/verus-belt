@@ -1,5 +1,5 @@
 From iris.proofmode Require Import proofmode.
-From lrust.typing Require Import type programs cont int unit value_ctx minirust_ops function fn_ptr own shr_bor place_read place_pshr vplace dyn dyn_rules.
+From lrust.typing Require Import type programs cont int unit value_ctx minirust_ops function fn_ptr own shr_bor place_read place_pshr vplace dyn dyn_rules unsize_dyn.
 From lrust.typing Require Import place_own place_fat place_share place_share_comp place_puniq place_write uniq_bor.
 From lrust.typing Require Import slice_ty array slice place_proj_rules tyapply.
 From lrust.lang Require Import lang notation new_delete.

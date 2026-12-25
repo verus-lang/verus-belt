@@ -284,20 +284,16 @@ Proof.
 Qed.
 
 (** The value-dependent MiniRust type of a struct: a tuple of the value-dependent types of its
-    fields, unless its tail is a trait object (an invalid type, [never_mty]). *)
+    fields (or [never_mty] for an unsized field). *)
 Lemma gstruct_vmty L u 𝔄l (x: ~~(gstructₛ L u 𝔄l)) :
-  (∃ a, syn_vmty x = never_mty a) ∨
   ∃ offsets ms sz al, syn_vmty x = MTuple (zip offsets ms) sz al ∧ fields_vmty_ok ms x.
 Proof.
   destruct u.
   - revert x. induction 𝔄l as [|𝔗 𝔄l _] using rev_ind; intros x.
-    + right. do 4 eexists. split; [|done]. rewrite /syn_vmty /= /struct_mty /sl_mty. done.
-    + destruct (lm_hasdyn (syn_meta 𝔗)) eqn:Hd.
-      * left. exists 1%nat. rewrite /syn_vmty /= /gtail_meta fmap_app /= last_snoc.
-        destruct (syn_meta 𝔗); simpl in Hd |- *; try done; by rewrite Hd.
-      * right. rewrite syn_vmty_tstruct // /sl_mty. do 4 eexists. split; [done|].
-        apply fields_vmty_ok_snoc.
-  - right. rewrite /syn_vmty /= /struct_mty /sl_mty. do 4 eexists. split; [done|].
+    + do 4 eexists. split; [|done]. rewrite /syn_vmty /= /struct_mty /sl_mty. done.
+    + rewrite syn_vmty_tstruct /sl_mty. do 4 eexists. split; [done|].
+      apply fields_vmty_ok_snoc.
+  - rewrite /syn_vmty /= /struct_mty /sl_mty. do 4 eexists. split; [done|].
     apply fields_vmty_ok_syn.
 Qed.
 
@@ -397,11 +393,10 @@ Proof.
       apply (IH x' (S k) i'); [done|by rewrite Nat.add_succ_comm|by rewrite Nat.add_succ_comm|by rewrite Nat.add_succ_comm|by rewrite Nat.add_succ_comm|].
       intros j m o2 tg2 Hj. apply (Hms (S j) m o2 tg2). by rewrite Nat.add_succ_r. }
   29: { (* structs *)
-    cbn [syn_fval] in Hx. apply fmap_Some in Hx as (fvs & Hfvs & ->). cbn [fv_top] in Hr.
-    apply pbrel_gstruct. rewrite sem_pmeta_vπ.
+    cbn [syn_fval] in Hx. apply fmap_Some in Hx as (fvs & Hfvs & ->). cbv beta in Hr.
+    rewrite fv_top_tag_tuple in Hr. apply pbrel_gstruct. rewrite sem_pmeta_vπ.
     change (lm_vmty (syn_meta (gstructₛ s b l)) (syn_pmeta x)) with (syn_vmty x).
-    destruct (gstruct_vmty _ _ _ x) as [[a Hm]|(offsets & ms & sz & al & Hm & Hok)].
-    { exfalso. rewrite Hm in Hr. by eapply frepr_never_false. }
+    destruct (gstruct_vmty _ _ _ x) as (offsets & ms & sz & al & Hm & Hok).
     rewrite Hm. rewrite Hm in Hr.
     destruct (frepr_tuple_inv _ _ _ _ _ _ Hr) as (Hlen & Hlf & Hpad). split; [done|]. split; [done|].
     have Hf := frepr_field _ _ _ _ _ _ _ _ _ Hr. clear Hm Hr Hlen Hpad. cbn [vπ].
@@ -412,10 +407,10 @@ Proof.
       simpl in Hfvs. destruct (syn_fval y) as [fv0|] eqn:Hy; [|done]. simpl in Hfvs.
       destruct (mapM id _) as [fvs'|] eqn:Hfvs'; [|done]. simpl in Hfvs. injection Hfvs as <-.
       destruct offsets as [|o offsets]; [done|]. simpl. split.
-      + have Hr := Hf 0%nat (o, m) fv0 eq_refl eq_refl. simpl in Hr.
-        destruct Hm as [->|[a ->]]; [apply (FIX _ y fv0); [done|by apply frepr_top_intro]|].
+      + have Hr := Hf 0%nat (o, m) (fv_top fv0) eq_refl eq_refl. simpl in Hr.
+        destruct Hm as [->|[a ->]]; [apply (FIX _ y fv0); [done|exact Hr]|].
         exfalso. by eapply frepr_never_false.
-      + apply (IH x offsets ms fvs'); [done|done|simpl in Hlf; lia|].
+      + apply (IH x offsets ms fvs'); [done|done|rewrite /= ?length_fmap in Hlf |- *; lia|].
         intros k f fv Hk Hfk. by apply (Hf (S k)). }
   30: { (* unions, with cells: [union_frepr_chunks], [union_frepr_plain],
           [union_frepr_field] *)

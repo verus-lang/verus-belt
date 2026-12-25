@@ -654,17 +654,19 @@ Section gcells_api.
   [v] that the move loaded: bytes [bs'] at any location [l'] that decode to [v] give back the
   exact contents at [l']: the cells at their new locations, at the canonical labels of [fv],
   with the plain bytes of [bs'] ([fb_mix (fv_fbytes m fv) bs']). For a value without cells,
-  [v] is its MiniRust value ([gtransit_lift_inv]). The fancy value has no trait-object tags
+  [v] is its MiniRust value ([gtransit_lift_inv]), and a fancy value without cells is that of
+  a MiniRust value ([gtransit_nocells]). The fancy value has no trait-object tags
   ([fv_nodyn]): it is represented. *)
   Definition gtransit m fv (v : Value) : iProp Σ :=
-    ⌜val_wf m v ∧ ∀ w0, fv = fv_lift w0 → v = w0⌝ ∗ ⌜fv_nodyn fv⌝ ∗
+    ⌜val_wf m v ∧ ∀ w0, fv = fv_lift w0 → v = w0⌝ ∗
+    ⌜fv_nodyn fv ∧ (fv_cells fv = [] → ∃ w0, fv = fv_lift w0)⌝ ∗
     ∀ l' bs', ⌜decode_value m bs' = Some v⌝ -∗ l' ↦b bs' ={lazyE}=∗
       gcont_c m l' fv (fb_mix (fv_fbytes m fv) bs').
 
   Lemma gtransit_lift m w : val_wf m w → ⊢ gtransit m (fv_lift w) w.
   Proof.
     iIntros (Hw). iSplit. { iPureIntro. split; [done|]. by intros w0 ?%fv_lift_inj. }
-    iSplit; [iPureIntro; apply fv_nodyn_lift|].
+    iSplit; [iPureIntro; split; [apply fv_nodyn_lift|by eexists]|].
     iIntros (l' bs' Hd) "Hbs !>". rewrite fv_fbytes_lift fb_mix_plain.
     - by iApply gcont_c_of_bytes.
     - by rewrite length_encode_value (decode_value_length _ _ _ Hd).
@@ -677,7 +679,10 @@ Section gcells_api.
   Proof. by iIntros "[[% _] _]". Qed.
 
   Lemma gtransit_nodyn m fv w : gtransit m fv w -∗ ⌜fv_nodyn fv⌝.
-  Proof. by iIntros "[_ [% _]]". Qed.
+  Proof. by iIntros "[_ [[% _] _]]". Qed.
+
+  Lemma gtransit_nocells m fv w : gtransit m fv w -∗ ⌜fv_cells fv = [] → ∃ w0, fv = fv_lift w0⌝.
+  Proof. by iIntros "[_ [[_ %] _]]". Qed.
 
   (** The deep opening, with the registry: it moves all the cells of [fv] (and the cells
       nested in them); the location [l] then holds plain bytes that decode at [m], to a value
@@ -709,7 +714,7 @@ Section gcells_api.
     iModIntro. iExists bs, v. iFrame "Hbs". iSplit; [done|].
     iSplit; [iPureIntro; by eapply frepr_fv_agree|]. iSplit.
     { iPureIntro. split; [by eapply decode_value_wf|]. intros w0 ->. by rewrite fv_cells_lift in Hc. }
-    iSplit; [iPureIntro; by eapply frepr_nodyn|].
+    iSplit; [iPureIntro; split; [by eapply frepr_nodyn|done]|].
     iIntros (l' bs' Hd') "Hbs'". iMod ("Cl" with "[//] Hbs'") as "(Hfb & Hc & %Hrep')".
     iModIntro. iApply (gcont_c_canon _ _ _ (fb_mix fbs bs')); [done| |by apply fb_mix_lookup_inr|].
     { rewrite fb_mix_length // (decode_value_length _ _ _ Hd') (frepr_length _ _ _ _ HR Hrep) //. }
@@ -812,6 +817,17 @@ Section gcells_api.
   Proof.
     iIntros "(%R & %fbs & _ & [%Hrep %HR] & _)". iPureIntro. intros a ->.
     by eapply frepr_never_false.
+  Qed.
+
+  (** The contents of a value at its MiniRust type are those of its untagged fancy value: a
+      value tagged as a trait object has an unsized type, which has no contents. *)
+  Lemma gcont_syn_top {𝔄} l (x: ~~𝔄) fv :
+    syn_fval x = Some fv → gcont l (syn_mty 𝔄) (fv_top fv) ⊣⊢ gcont l (syn_mty 𝔄) fv.
+  Proof.
+    intros Hx. destruct (syn_fval_top_or x fv Hx) as [->|Hk]; [done|].
+    rewrite syn_kind_pmeta in Hk. destruct (syn_mty_unsized 𝔄) as [a Ha].
+    { intros Hs. by rewrite syn_kind_sized in Hk. }
+    rewrite Ha. iSplit; iIntros "C"; iDestruct (gcont_never with "C") as %H; by destruct (H a).
   Qed.
 
   (** Zero-sized contents give a value of no bytes (by a deep opening, which is closed at

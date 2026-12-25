@@ -8,7 +8,7 @@ From iris.proofmode Require Import proofmode.
 From lrust.lang Require Import proofmode.
 From lrust.typing Require Export place_proj place_res_view place_res_rslv place_resolve place_fat.
 From lrust.typing Require Import type_context programs lft_contexts uniq_util uniq_bor own shr_bor
-  value_ctx int bytes_comb.
+  value_ctx int bytes_comb bown_frepr.
 From lrust.lifetime Require Import lifetime_full.
 Set Default Proof Using "Type".
 
@@ -393,7 +393,8 @@ Section proj_whole.
         iApply (pe_wp_local_tup _ (pctx_mflag K' true) _ l pm (uniq_bor_thin_ptr x)
           (syn_pmeta (uniq_bor_current x)) with "[G]"); [by f_equal|by apply pctx_mflag_mono|..].
         { intros Hm Hm'. apply pm_kind_thin. rewrite Hpm. apply (pctx_mflag_thin K' Hm Hm'), syn_kind_sized, sized. }
-        iFrame "G". iPureIntro. split; [done|]. intros _. split; [done|]. intros _. by destruct Hv as (_ & _ & ?).
+        iFrame "G". iSplit; [iPureIntro; split; [done|]; intros _; split; [done|]; intros _; by destruct Hv as (_ & _ & ?)|].
+        iApply (tail_vfacts_intro with "Vp"). exact (proj1 Hv).
       + iIntros (pm' _) "G P". iSplit; [iPureIntro; by rewrite (syn_pmeta_sized _ sized)|]. by iFrame "∗#%".
     - have Ht : pctx_ptail (PUniq α K') false.
       { apply pctx_uniq_bor_ok_spec in Hok. destruct Hok as [Hok|[[κ Hu]|[_ Ht]]];
@@ -404,7 +405,8 @@ Section proj_whole.
       + rewrite andb_true_r.
         iApply (pe_wp_local_tup _ (pctx_mflag K' true) _ l pm (uniq_bor_thin_ptr x)
           (syn_pmeta (uniq_bor_current x)) with "[G]"); [by f_equal|done|intros ??; congruence|].
-        iFrame "G". iPureIntro. split; [done|]. intros _. split; [done|]. intros _. by destruct Hv as (_ & _ & ?).
+        iFrame "G". iSplit; [iPureIntro; split; [done|]; intros _; split; [done|]; intros _; by destruct Hv as (_ & _ & ?)|].
+        iApply (tail_vfacts_intro with "Vp"). exact (proj1 Hv).
       + iIntros (pm' Hpm') "G P". rewrite (Hpm' I). iSplit; [done|]. by iFrame "∗#%".
   Qed.
 
@@ -572,8 +574,8 @@ Section proj_whole.
   (** The second share of [type_share_proj_instr]: the place below the new shared reference
       [ptr_value l pm], rooted at the evaluation of the place of the hole of the first part
       ([PELocal]: the pair of its pointer, if [K'] keeps the metadata of its root, or of its
-      address [l], and its flag [aligned]): sized, the whole pointee of a box, or a hole with a
-      length on a tail path ([pctx_shr_bor_ok (PShr α K')]). *)
+      address [l], and its flag [aligned]): sized, the whole pointee of a box, or an unsized hole
+      on a tail path ([pctx_shr_bor_ok (PShr α K')]). *)
   Lemma type_share_shr_root_ctx_instr {ℭ 𝔅} E L I α (K': pctx 𝔅 ℭ) (ty: type 𝔅) l pm :
     pm_kind pm = syn_kind ℭ → pctx_shr_bor_ok (PShr α K') →
     lctx_lft_incl E L α (pctx_blft (PShr α K')) →
@@ -596,12 +598,14 @@ Section proj_whole.
       apply (type_share_vplace_pshr_root_local_instr E L I l pm α K' (OfTy ty) α _ Incl Alv).
       - apply pctx_mflag_mono.
       - intros Hm Hm'. apply pm_kind_thin. rewrite Hpm. apply (pctx_mflag_thin K' Hm Hm'), syn_kind_sized, sized. }
-    (* Below a fat referent: a hole with a length on a tail path. *)
+    (* Below a fat referent: an unsized hole on a tail path. *)
     move: HS. rewrite /pctx_shr_bor_ok /= Hlo Hs !andb_false_r !orb_false_r.
-    destruct (syn_kind 𝔅) eqn:Hk𝔅; [done| |done]. simpl. intros Hf.
-    apply Is_true_true_1, orb_true_iff in Hf as [Hf|Hf].
-    - exact (type_share_vplace_shr_tail_root_local_instr E L I l pm α K' (OfTy ty) α Hf Hk𝔅 Incl).
-    - exact (type_share_vplace_shr_rtail_root_local_instr E L I l pm α K' (OfTy ty) α Hf Incl).
+    destruct (syn_kind 𝔅) eqn:Hk𝔅; [done|..]; simpl; intros Hf;
+      apply Is_true_true_1, orb_true_iff in Hf as [Hf|Hf];
+      [exact (type_share_vplace_shr_tail_root_local_instr E L I l pm α K' (OfTy ty) α Hf Incl)|
+       exact (type_share_vplace_shr_rtail_root_local_instr E L I l pm α K' (OfTy ty) α Hf Incl)|
+       exact (type_share_vplace_shr_tail_root_local_instr E L I l pm α K' (OfTy ty) α Hf Incl)|
+       exact (type_share_vplace_shr_rtail_root_local_instr E L I l pm α K' (OfTy ty) α Hf Incl)].
   Qed.
 
   (** The read of [read_proj_shr_instr] below the new shared reference [ptr_value l pm], rooted
@@ -638,8 +642,8 @@ Section proj_whole.
       unsized at the whole referent of a unique borrow or at a fat tail, [pctx_shr_bor_ok]), the new
       reference is viewed ([ShrLty (OfTy T) α]), the view is changed along [pjs] at once
       (consuming and giving back the index elements, [tctx_vplace_shr_change_gen]), the place
-      reached is shared at the root of the view ([type_share_shr_root_ctx_instr]: sized, of a
-      type with a length on a tail path of the view, or the whole pointee of a box,
+      reached is shared at the root of the view ([type_share_shr_root_ctx_instr]: sized,
+      unsized on a tail path of the view, or the whole pointee of a box,
       [pctx_shr_bor_ok (PShr α K')]), and the view is dropped. *)
   Lemma type_share_proj_instr {𝔄 ℭ 𝔅} E L I p (K: pctx ℭ 𝔄) `{!PctxVRoot K} α (lt lt': lty ℭ)
       pjs (T: type ℭ) (K': pctx 𝔅 ℭ) (ty: type 𝔅) g s o e :
@@ -916,15 +920,205 @@ Section proj_whole.
   Lemma pctx_agree_refl {𝔅 𝔄} (K: pctx 𝔅 𝔄) x : pctx_agree K x x.
   Proof. induction K; simpl; auto. Qed.
 
-  Lemma pctx_agree_thin_ptr {𝔅 𝔄} (K: pctx 𝔅 𝔄) n y x l :
-    pctx_agree K y x → pctx_thin_ptr K n y l = pctx_thin_ptr K n x l.
+  (** [vmagree y x]: the values [y] and [x] have the same metadata at their structs (on which
+      the offsets of the fields depend, [struct_goffset]), through the fields of their structs,
+      the elements of their slices and the referents of their pointers. *)
+  Fixpoint vmagree {𝔄} : ~~𝔄 → ~~𝔄 → Prop :=
+    match 𝔄 return ~~𝔄 → ~~𝔄 → Prop with
+    | uniq_borₛ 𝔅 => λ y x,
+        match y, x with (_, y0, _, _, _, _), (_, x0, _, _, _, _) => vmagree y0 x0 end
+    | boxₛ 𝔅 => λ y x, vmagree y.2 x.2
+    | at_thin_ptrₛ 𝔅 => λ y x, vmagree y.2 x.2
+    | gstructₛ L u 𝔅l => λ y x, syn_pmeta (𝔄:=gstructₛ L u 𝔅l) y = syn_pmeta x ∧
+        (fix go (𝔅l: list syn_type) : plist (~~) 𝔅l → plist (~~) 𝔅l → Prop :=
+           match 𝔅l return plist (~~) 𝔅l → plist (~~) 𝔅l → Prop with
+           | [] => λ _ _, True
+           | 𝔅 :: 𝔅l' => λ ys xs, vmagree (phd ys) (phd xs) ∧ go 𝔅l' (ptl ys) (ptl xs)
+           end) 𝔅l y x
+    | sliceₛ 𝔅 => λ ys xs, Forall2 (λ y x, vmagree y x) ys xs
+    | _ => λ _ _, True
+    end.
+
+  Fixpoint vmagrees {𝔅l} : plist (~~) 𝔅l → plist (~~) 𝔅l → Prop :=
+    match 𝔅l return plist (~~) 𝔅l → plist (~~) 𝔅l → Prop with
+    | [] => λ _ _, True
+    | 𝔅 :: 𝔅l' => λ ys xs, vmagree (phd ys) (phd xs) ∧ vmagrees (ptl ys) (ptl xs)
+    end.
+
+  Lemma vmagree_struct {𝔅l} L u (y x: ~~(gstructₛ L u 𝔅l)) :
+    vmagree y x ↔ syn_pmeta y = syn_pmeta x ∧ vmagrees y x.
   Proof.
-    revert l. induction K; simpl; try (intros ? ->; done).
-    - intros l H. by apply IHK.
-    - intros l [-> H]. by apply IHK.
-    - intros l [-> H]. by apply IHK.
-    - intros l [-> H]. by apply IHK.
-    - intros l [-> H]. by apply IHK.
+    cbn [vmagree]. f_equiv. revert y x. induction 𝔅l as [|𝔅 𝔅l IH]; intros y x; [done|].
+    simpl. f_equiv. apply IH.
+  Qed.
+
+  Lemma vmagrees_sepr {𝔄lb 𝔅l} (y x: plist (~~) (𝔄lb ++ 𝔅l)) :
+    vmagrees y x → vmagrees (psepr y) (psepr x).
+  Proof.
+    induction 𝔄lb as [|𝔄 𝔄lb IH]; [done|]. destruct y as [y0 y], x as [x0 x].
+    intros [_ H]. by apply IH.
+  Qed.
+
+  Lemma vmagree_refl {𝔄} (x: ~~𝔄) : vmagree x x.
+  Proof.
+    move: 𝔄 x. fix FIX 1. move=> 𝔄 x. destruct 𝔄; cbn [vmagree]; try done; try apply FIX.
+    - by destruct x as [[[[[??]?]?]?]?].
+    - split; [done|]. revert x. induction l as [|𝔅 𝔅l IH]; intros x; [done|].
+      split; [apply FIX|apply IH].
+    - induction x as [|x0 x IH]; constructor; [apply FIX|apply IH].
+  Qed.
+
+  Lemma vmagree_trans {𝔄} (z y x: ~~𝔄) : vmagree z y → vmagree y x → vmagree z x.
+  Proof.
+    move: 𝔄 z y x. fix FIX 1. move=> 𝔄 z y x. destruct 𝔄; cbn [vmagree]; try done; try apply FIX.
+    - destruct z as [[[[[??]?]?]?]?], y as [[[[[??]?]?]?]?], x as [[[[[??]?]?]?]?]. apply FIX.
+    - intros [Hp1 H1] [Hp2 H2]. split; [by rewrite Hp1 Hp2|]. clear Hp1 Hp2. revert z y x H1 H2.
+      induction l as [|𝔅 𝔅l IH]; intros z y x; [done|].
+      intros [Ha1 Hb1] [Ha2 Hb2]. split; [by eapply FIX|by eapply IH].
+    - intros H1 H2. revert x H2. induction H1 as [|z0 y0 z y Hzy _ IH]; intros x H2;
+        inversion H2; subst; constructor; [by eapply FIX|by apply IH].
+  Qed.
+
+  (** A shared value of a refinement agrees with its witness. *)
+  Lemma prfn_sval_vmagree {𝔄} (r: prfn 𝔄) y : prfn_sval r y → vmagree y (prfn_wit r).
+  Proof.
+    move: 𝔄 r y. fix FIX 1. move=> 𝔄 r y.
+    destruct r as [lr|r]; [rewrite prfn_sval_inl prfn_wit_inl; intros ->; apply vmagree_refl|].
+    destruct 𝔄; cbn [prfn_sval prfn_wit vmagree]; try (destruct r; fail); try done.
+    - destruct r as [[l' r'] ξi], y as [[[[[l y0] ξ] ?] ?] ?]. intros (_ & H & _). by apply FIX.
+    - intros Hs. split.
+      { have := prfn_sval_pmeta (𝔄:=gstructₛ s b l) (inr r) y Hs. by rewrite /prfn_pmeta. }
+      revert r y Hs. induction l as [|𝔅 𝔅l IH]; intros rs ys; [done|].
+      destruct rs as [r rs], ys as [y ys]. intros [H1 H2]. split; [by apply FIX|by apply IH].
+    - intros Hs. induction Hs as [|r0 y0 rs ys H _ IH]; constructor; [by apply FIX|done].
+    - destruct r as [[l' bs] r']. intros [_ H]. by apply FIX.
+  Qed.
+
+  (** The elements of a part seen as an array. *)
+  Lemma arr_split_wit {𝔄 k} (r: prfn (arrayₛ k 𝔄)) :
+    prfn_wit <$> arr_split r = array_to_list (prfn_wit r).
+  Proof.
+    destruct r as [[x|x₀ f fb]|rs]; cbn [arr_split prfn_wit].
+    - rewrite -list_fmap_compose (list_fmap_ext _ id); [apply list_fmap_id|].
+      intros ??. by rewrite /= prfn_wit_in.
+    - apply list_eq=> j. rewrite list_lookup_fmap list_lookup_imap /=.
+      destruct (array_to_list x₀ !! j); simpl; [by rewrite prfn_wit_inl|done].
+    - rewrite array_to_list_parray /= parray_to_list_pmap //.
+  Qed.
+
+  Lemma pmap_wit_in {𝔅l} (x: plist (~~) 𝔅l) :
+    pmap (λ _ r', prfn_wit r') (pmap (G:=λ 𝔅, prfn 𝔅) (λ _ y, inl (PlaceIn y)) x) = x.
+  Proof.
+    induction 𝔅l as [|𝔅 𝔅l IH]; [by destruct x|]. destruct x as [y x]. simpl.
+    by rewrite prfn_wit_in IH.
+  Qed.
+
+  Lemma vmagrees_parray_set {𝔄} n (xs: plist (~~) (replicate n 𝔄)) ws :
+    Forall2 (λ w x, vmagree w x) ws (parray_to_list xs) → vmagrees (parray_set n xs ws) xs.
+  Proof.
+    revert xs ws. induction n as [|n IH]; intros xs ws; [done|]. destruct xs as [x xs].
+    rewrite parray_to_list_cons. intros H. inversion H as [|w x' ws' xs' Hw Hws]; subst.
+    split; [done|]. by apply IH.
+  Qed.
+
+  Lemma vmagrees_parray {𝔄} n (ys xs: plist (~~) (replicate n 𝔄)) :
+    vmagrees ys xs → Forall2 (λ y x, vmagree y x) (parray_to_list ys) (parray_to_list xs).
+  Proof.
+    revert ys xs. induction n as [|n IH]; intros ys xs; [constructor|].
+    destruct ys as [y ys], xs as [x xs]. rewrite !parray_to_list_cons. intros [H1 H2].
+    constructor; [done|by apply IH].
+  Qed.
+
+  (** The witness of the refinement of a well-formed place outside views agrees with its
+      value (the refinements have the metadata of the values, [lty_wfg_pmok]; the parts of
+      split slices are structured, [lty_wfg_sshape]). *)
+  Lemma lty_rfn_wit_vmagree {𝔄} (lt: lty 𝔄) s :
+    wp_view s = false → lty_wfg s lt → ∀ x ζm q, vmagree (prfn_wit (lty_rfn lt x ζm q)) x.
+  Proof.
+    revert s.
+    induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|
+      𝔄 lt κ IH| |𝔄 lt κ IH| | |𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|
+      𝔄 lto tyo κo κlo IHo| |Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      intros s Hv Hw x ζm q;
+      try (cbn [lty_rfn]; rewrite ?prfn_wit_in; apply vmagree_refl); try (cbn [lty_rfn]; done).
+    - (* UniqBlocked *) cbn [lty_rfn]. rewrite prfn_wit_inl. apply vmagree_refl.
+    - (* UniqLty *)
+      destruct Hw as (_ & _ & _ & Hw). destruct x as [[[[[l x0] ξ] ?] ?] ?].
+      cbn [lty_rfn prfn_wit vmagree]. eapply IH; [|exact Hw]. by rewrite /= Hv.
+    - (* OwnPtrLty *)
+      destruct Hw as (_ & _ & _ & Hw). cbn [lty_rfn prfn_wit vmagree]. eapply IH; [|exact Hw]. by rewrite /= Hv.
+    - (* GStructLty *)
+      have Hpm := lty_rfn_pmeta (GStructLty L u lts) x ζm q (lty_wfg_pmok _ _ Hv Hw).
+      apply vmagree_struct. split; [exact Hpm|]. rewrite lty_rfn_struct. cbn [prfn_wit].
+      rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & _ & _ & _ & Hw).
+      clear Hpm. generalize 0%nat as j. revert x.
+      induction IH as [|𝔅 𝔅l lt lts Hlt _ IH']; intros x j; [done|].
+      destruct x as [y x]. destruct Hw as [Hw1 Hw2]. rewrite fields_rfn_cons /=.
+      split; [eapply Hlt; [|exact Hw1]; by rewrite /= Hv|by apply IH'].
+    - (* ShrBlocked *)
+      destruct Hw as (_ & _ & _ & _ & Hw). eapply IHc; [|exact Hw]. by rewrite /= Hv.
+    - (* ResUniqLty *)
+      destruct Hw as (_ & _ & _ & Hw). destruct x as [[[[[l x0] ξ] ?] ?] ?].
+      cbn [lty_rfn prfn_wit vmagree]. eapply IH; [|exact Hw]. by rewrite /= Hv.
+    - (* SliceLty *)
+      cbn [lty_rfn prfn_wit vmagree]. rewrite -list_fmap_compose (list_fmap_ext _ id);
+        [rewrite list_fmap_id|intros ??; by rewrite /= prfn_wit_in].
+      apply (vmagree_refl (𝔄:=sliceₛ _)).
+    - (* ArrayLty *)
+      destruct Hw as (_ & _ & _ & _ & Hw). cbn [lty_rfn prfn_wit vmagree].
+      rewrite fmap_app -{3}(take_drop n x). apply Forall2_app.
+      + apply Forall2_lookup=> j. rewrite list_lookup_fmap list_lookup_imap.
+        destruct (take n x !! j) as [i|] eqn:Ej; rewrite Ej /=; constructor.
+        eapply IH; [|exact Hw]. by rewrite /= Hv.
+      + rewrite -list_fmap_compose (list_fmap_ext _ id);
+        [rewrite list_fmap_id|intros ??; by rewrite /= prfn_wit_in]. apply (vmagree_refl (𝔄:=sliceₛ _)).
+    - (* ConcatLty *)
+      destruct Hw as (_ & _ & _ & _ & Hw1 & Hw2).
+      have Hs1 : lty_sshape lt1 by eapply lty_wfg_sshape; [| |exact Hw1]; rewrite /= ?Hv.
+      have Hs2 : lty_sshape lt2 by eapply lty_wfg_sshape; [| |exact Hw2]; rewrite /= ?Hv.
+      have W1 := IH1 (wpos_slice s) ltac:(by rewrite /= Hv) Hw1 (take (px_len px (length x)) x) ζm (fcode 0 ++ q).
+      have W2 := IH2 (wpos_slice s) ltac:(by rewrite /= Hv) Hw2 (drop (px_len px (length x)) x) ζm (fcode 1 ++ q).
+      rewrite (lty_rfn_sshape lt1) // in W1. rewrite (lty_rfn_sshape lt2) // in W2.
+      cbn [lty_rfn prfn_wit vmagree] in W1, W2 |- *. rewrite fmap_app.
+      have W := Forall2_app W1 W2. by rewrite take_drop in W.
+    - (* AsSliceLty *)
+      destruct Hw as (_ & _ & _ & _ & Hw).
+      have Hs : lty_sshape lt by eapply lty_wfg_sshape; [| |exact Hw]; rewrite /= ?Hv.
+      have Hl := length_lty_rfn_sshape lt (array_to_list x) ζm (fcode 0 ++ q) Hs.
+      rewrite length_array_to_list in Hl.
+      have W := IH (wpos_slice s) ltac:(by rewrite /= Hv) Hw (array_to_list x) ζm (fcode 0 ++ q).
+      rewrite (lty_rfn_sshape lt) // in W. cbn [prfn_wit vmagree] in W.
+      apply vmagree_struct. split; [done|]. cbn [lty_rfn prfn_wit].
+      rewrite pmap_parray_set //.
+      rewrite pmap_wit_in.
+      apply vmagrees_parray_set. by rewrite -array_to_list_parray.
+    - (* OpenedLty *)
+      destruct Hw as (_ & _ & _ & _ & _ & _ & Hw). eapply IHo; [|exact Hw]. by rewrite /= Hv.
+    - (* AsArrayLty *)
+      destruct Hw as (_ & _ & _ & Hk & _ & Hw). cbn [lty_rfn prfn_wit vmagree]. rewrite /arr_rfn.
+      case_decide as Hl; last first.
+      { rewrite -list_fmap_compose (list_fmap_ext _ id);
+        [rewrite list_fmap_id|intros ??; by rewrite /= prfn_wit_in]. apply (vmagree_refl (𝔄:=sliceₛ _)). }
+      rewrite arr_split_wit.
+      have W := IHa (wpos_child s (uk_in (wp_uk s))) ltac:(by rewrite /= Hv) Hw (parray_set ka wa x) ζm (fcode 0 ++ q).
+      apply vmagree_struct in W as [_ W]. apply vmagrees_parray in W.
+      rewrite parray_to_list_set in W; [|done]. by rewrite array_to_list_parray.
+  Qed.
+
+  (** Values that agree along [K] ([pctx_agree]), with the same metadata at their structs
+      ([vmagree]), have the same location of the hole. *)
+  Lemma pctx_agree_thin_ptr {𝔅 𝔄} (K: pctx 𝔅 𝔄) n y x l :
+    pctx_agree K y x → vmagree y x → pctx_thin_ptr K n y l = pctx_thin_ptr K n x l.
+  Proof.
+    revert l. induction K; with_strategy opaque [syn_pmeta] simpl; try (intros ? -> _; done).
+    - intros l H Hm. apply vmagree_struct in Hm as [Hpm Hm]. rewrite Hpm. apply IHK; [done|].
+      by apply vmagrees_sepr in Hm as [? _].
+    - intros l [-> H] Hm. by apply IHK.
+    - intros l [-> H] Hm. apply IHK; [done|]. move: Hm.
+      destruct y as [[[[[??]?]?]?]?], x as [[[[[??]?]?]?]?]. done.
+    - intros l [-> H] Hm. by apply IHK.
+    - intros l [-> H] Hm. apply IHK; [done|]. move: Hm.
+      destruct y as [[[[[??]?]?]?]?], x as [[[[[??]?]?]?]?]. done.
   Qed.
 
   (** The projection functions of [proj_ctx] at values that agree along its context. *)
@@ -998,11 +1192,20 @@ Section proj_whole.
                 (pctx_vloc K (lty_size (ShrBlocked lt β)) x.1, pctx_get K x.1),
               g (idx_vals zs) (pctx_get K x.1)) -:: x -:: zs) mask π).
   Proof.
-    intros Hc Ha HS Hn Inclα Alv Hincl' Alv' He. eapply typed_instr_tr_eq.
+    intros Hc Ha HS Hn Inclα Alv Hincl' Alv' He.
+    apply typed_instr_vplace_closed=> _ Hwf0 _.
+    (* The contents of the shared-blocked node are well-formed outside views. *)
+    have Hw := lty_wf_plug K _ Hwf0. destruct Hw as (_ & _ & _ & _ & Hw).
+    have Hv : wp_view (pctx_pos K) = false.
+    { apply pctx_gpos_view; [done|done]. }
+    eapply typed_instr_tr_eq.
     { by eapply (type_share_proj_ushrblk_instr E L I p K lt β α pjs K' ty g s o e). }
     intros post [x zs] mask π [Ho Hp] y Hy. have Hag := Ha _ _ _ _ Hy.
+    have Hm : vmagree y (pctx_get K x.1).
+    { eapply vmagree_trans; [by apply prfn_sval_vmagree|].
+      eapply lty_rfn_wit_vmagree; [|exact Hw]. by rewrite /= Hv. }
     destruct (proj_ctx_agree _ _ _ _ _ _ _ Hc _ _ Hag (idx_vals zs)) as [-> Hoe].
-    rewrite /pctx_vloc /= (pctx_agree_thin_ptr _ _ _ _ _ Hag). by rewrite Hoe.
+    rewrite /pctx_vloc /= (pctx_agree_thin_ptr _ _ _ _ _ Hag Hm). by rewrite Hoe.
   Qed.
 
 End proj_whole.
@@ -1089,8 +1292,8 @@ Ltac proj_hsplit i tyl k :=
     end
   end.
 
-(** The premise of [pj_field]: the field is sized or the unsized tail. *)
-Ltac solve_field_sized := first [left; first [done | apply _] | right; done].
+(** The premise of [pj_field]: the fields are sized but the unsized tail. *)
+Ltac solve_field_sized := first [done | simpl; apply TCForall_Forall; apply _].
 
 Ltac solve_proj_side :=
   first [done | apply _ | solve_typing].

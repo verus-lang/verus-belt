@@ -1921,20 +1921,9 @@ Section share_comp.
     pctx_vbptrs K n x bss -∗ ⌜thin_ptr_aligned (pctx_vloc K n x) (syn_align 𝔅)⌝.
   Proof. iIntros (??) "P". iApply pctx_vptrs_ltail_aligned; [done..|]. by iApply pctx_vbptrs_vptrs. Qed.
 
-  (** A struct with a tail of trait objects has an invalid layout. *)
-  Lemma tstruct_vtable_invalid L 𝔄lb 𝔄 :
-    syn_kind 𝔄 = MKVtable → ¬ lm_valid (syn_meta (tstructₛ L (𝔄lb ++ [𝔄]))).
-  Proof.
-    rewrite syn_kind_meta /= /gtail_meta fmap_app /= last_snoc. intros Hk.
-    destruct (lm_hasdyn (syn_meta 𝔄)) eqn:Hd.
-    { destruct (syn_meta_hasdyn 𝔄 Hd) as [u ->]. simpl. by intros []. }
-    destruct (syn_meta 𝔄) eqn:E; simpl in Hk, Hd |- *; try done; try (by intros []);
-      rewrite ?Hd; by apply lm_kind_vtable_invalid.
-  Qed.
-
   (** On a tail path from an aligned root at a valid range, the hole has the alignment fact of
-      the root (a trait-object hole is the root: a struct with a trait-object tail is
-      invalid). *)
+      the root (for a trait-object hole, the tail of a struct is aligned at its offset at the
+      metadata of the struct, [tail_vfacts_field]). *)
   Lemma vptr_ok_fat {𝔅 𝔄} (K: pctx 𝔅 𝔄) b n x l :
     pctx_fat K b = true → ptr_valid_range l (syn_vbsize x) →
     vptr_ok l x -∗ vptr_ok (pctx_thin_ptr K n x l) (pctx_get K x).
@@ -1946,9 +1935,13 @@ Section share_comp.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | |? ? tyo κo κlo K IH|]
       in x, l, Hf, Hl, Hk |- *; simpl in Hf |- *; try done.
     - by iIntros "$".
-    - exfalso. destruct u; [|done]. destruct la; [|by rewrite andb_false_r in Hf].
+    - destruct u; [|done]. destruct la; [|by rewrite andb_false_r in Hf].
       simpl in Hf. destruct (pctx_fat_true K b Hf) as [Hk' _]. rewrite Hk in Hk'.
-      apply (tstruct_vtable_invalid L 𝔄lb 𝔄f); [done|]. by eapply gstruct_vbsize_lm_valid.
+      iIntros "#Vp".
+      iDestruct (tail_vfacts_field L true 𝔄lb 𝔄f [] +[] x true l with "[]") as "#T".
+      { by iApply tail_vfacts_intro. }
+      iDestruct (tail_vfacts_vtable with "T") as "[Vp' %Hl']"; [done|].
+      by iApply IH.
     - by apply IH.
   Qed.
 
@@ -2141,7 +2134,7 @@ Section share_comp.
     iEval (cbn [ltype_obownb lty_pat pat_struct]) in "Own".
     iDestruct "Own" as (tπs bs Htπ) "[Fs Pd]".
     rewrite (hmap_lastb_const (λ _ lt, ltype_obown true false false iv lt m)) hmap_app hcmap_app fields_bnode_app_gen.
-    change (struct_goffsets L true ?A) with (tstruct_goffsets L A). rewrite tstruct_goffsets_snoc.
+    change (struct_goffsets L true ?A ?pm) with (tstruct_goffsets L A pm). rewrite tstruct_goffsets_snoc ?tail_align_slice.
     rewrite !take_app_length' ?length_tstruct_offsets ?length_hcmap //.
     rewrite !drop_app_length' ?length_tstruct_offsets ?length_hcmap //.
     iDestruct "Fs" as "[Fh Ft]".
@@ -2156,9 +2149,9 @@ Section share_comp.
     iAssert ⌜thin_ptr_aligned l (syn_align (tstructₛ L (𝔄lb ++ [sliceₛ 𝔅])))⌝%I as %Hal.
     { by iDestruct "Pd" as "[_ $]". }
     have Halt : thin_ptr_aligned (l +ₗ lt0) (syn_align 𝔅).
-    { have := thin_ptr_aligned_tstruct_tail L 𝔄lb (sliceₛ 𝔅) l Hal.
+    { have := thin_ptr_aligned_tstruct_tail L 𝔄lb (sliceₛ 𝔅) l PMThin Hal.
       rewrite /struct_goffset tstruct_goffsets_snoc lookup_app_r; [|by rewrite Hlh].
-      by rewrite Hlh Nat.sub_diag /= syn_align_slice. }
+      by rewrite Hlh Nat.sub_diag /= tail_align_slice syn_align_slice. }
     set n0 := length (plast y).
     have ? : ArrayLen n0.
     { apply array_len_of_range. move: Hpv. by rewrite syn_pmeta_tstruct_slice /pm_valid. }
@@ -2198,7 +2191,7 @@ Section share_comp.
       cbn [ltype_obownb lty_pat pat_struct]. iExists tπs, bs. iSplit; [done|]. iFrame "Pd".
       rewrite (hmap_lastb_const (λ _ lt, ltype_obown true false false iv lt m)) hmap_app hcmap_app
         fields_bnode_app_gen.
-      change (struct_goffsets L true ?A) with (tstruct_goffsets L A). rewrite tstruct_goffsets_snoc.
+      change (struct_goffsets L true ?A ?pm) with (tstruct_goffsets L A pm). rewrite tstruct_goffsets_snoc ?tail_align_slice.
       rewrite !take_app_length' ?length_tstruct_offsets ?length_hcmap //.
       rewrite !drop_app_length' ?length_tstruct_offsets ?length_hcmap //.
       rewrite Hdr. cbn [head default fields_rfn hmap phd psepr fields_bnode].
@@ -3027,7 +3020,7 @@ Section cunblk.
       + by apply (lty_wfg_shrblk_elim _ _ α).
     - done.
     - intros 𝔄l Ly lts lts' Hs IH s. rewrite !lty_wfg_struct.
-      intros (Hp & Hr & Hk & Hf). split_and!; [done|done| |by apply IH].
+      intros (Hp & Hr & Hk & Hz & Hrt & Hf). split_and!; [done|done| |done|done|by apply IH].
       move: Hk. destruct (wp_uk s); simpl; try done.
     - intros 𝔄 n ? ty lt lt' Hs IH s. have Hf := proj2 (proj2 (cunblk_fold_gen α)) _ _ _ Hs.
       intros (Hp & Hr & Hk & Hz & Hw). split_and!; [done|done| |done|by apply IH].

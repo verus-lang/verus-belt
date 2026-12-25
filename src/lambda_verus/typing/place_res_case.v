@@ -219,9 +219,10 @@ Section view_case.
       iApply (wp_pctx_sexpr E (PShr κ' K2) (lty_size lt0) (gh + 1) G y lh (pctx_place K1 r));
         [done|apply pctx_place_nonval, Hr|exact (pctx_mokb_flag _ _ _ (pctx_mok_app_r _ _ _ _ Hmk))|].
       iApply (pctx_sguards_pe_wp E K1 (lty_size sl0) (g + 1) G z l r false);
-        [done|done|by intros []|exact (pctx_mok_app_l _ _ _ _ Hmk)|].
+        [done|done|exact (pctx_mok_app_l _ _ _ _ Hmk)|].
       rewrite andb_false_r. iApply (pe_wp_mono with "[-WPe] WPe"). iIntros (l0 pm0) "[-> R]".
-      iSplit; [iPureIntro; split; [done|by intros []]|]. iSplitR; [iExact "Gp"|]. iSplitL "£s"; [iExact "£s"|].
+      iSplit; [iPureIntro; split; [done|by intros []]|]. iSplitR; [iApply tail_vfacts_false|].
+      iSplitR; [iExact "Gp"|]. iSplitL "£s"; [iExact "£s"|].
       iSplitL "G"; [iExact "G"|]. iIntros "G".
       iSplit; [done|]. iSplitR; [iExact "Gp2"|].
       iSplitL "£s2"; [iApply (lc_weaken with "£s2"); simpl in *; nia|].
@@ -716,7 +717,7 @@ Section rules.
       cbn [pe_wp]. wp_bind (pctx_vexpr _ _). rewrite /pctx_vexpr; cbn [pctx_place].
       iApply (wp_wand with "[Rest]").
       { iApply (wp_vroot_bframe_gptr true _ K1 (lty_size lr) _ x₁ ζm _ tπh _ bkh bs0 d g tid l _ True True with "Vp [] Rest");
-          [solve_ndisj|exact (pctx_mok_of_wf (PLocal n K1) _ false Hwf1)|by eapply oroot_ok_pm_valid|
+          [solve_ndisj|exact (pctx_mok_of_wf (PLocal n K1) _ false Hwf1)|by eapply oroot_ok_pm_valid|exact (proj1 Hvr)|
            by eapply syn_vbsize_tvalid, (proj1 Hvr)|].
         iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->".
         rewrite (pctx_rfn_pmeta_sized K1); [by iFrame|by apply pctx_swf_c|solve_tpmok|exact sized]. }
@@ -787,7 +788,7 @@ Section public.
       [i] of the value gets the sum place [SumLty EL tyl i (OfTy (tyl +!! i))] at the hole. The
       discriminant is read through the guards of the view; the first step (the address) gives
       the credits. *)
-  Lemma type_case_vplace_res_view {EL 𝔄l 𝔅 𝔅l 𝔇} E L I (C: cctx 𝔇) p κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
+  Lemma type_case_vplace_res_view {EL 𝔄l 𝔅 𝔅l 𝔇} `{!TCForall Sized 𝔄l} E L I (C: cctx 𝔇) p κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
       (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
     IntoPlistc el el' →
     lctx_lft_alive E L (pctx_lft (PResUniq κ K2)) →
@@ -804,7 +805,7 @@ Section public.
       (λ j, SumLty EL tyl j (OfTy (tyl +!! j))));
       [done|by apply view_case_ofty|apply hole_res_ok_ofty|
        intros j; apply lty_fold_sum_ofty|intros j e mm; simpl; lia|
-       intros j; apply lty_wf_to_all=> s; by apply lty_wfg_unfold_sum|done].
+       intros j; apply lty_wf_to_all=> s; apply lty_wfg_unfold_sum; [apply _|done..]|done].
   Qed.
 
   (** A runtime case on an enum at any variant ([SumAnyLty EL lts]) at the hole of [K2] in the
@@ -834,7 +835,7 @@ Section public.
 
   (** [type_case_vplace_res_view] at an owned root: the resolved unique borrow at the hole of
       the owned path [K1]. *)
-  Lemma type_case_oplace_res_view {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) p n
+  Lemma type_case_oplace_res_view {EL 𝔄l 𝔅 𝔄 𝔅l 𝔇} `{!TCForall Sized 𝔄l} E L I (C: cctx 𝔇) p n
       (K1: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxOwnedPath K1} κ (K2: pctx (enumₛ EL 𝔄l) 𝔅)
       (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
     IntoPlistc el el' →
@@ -855,7 +856,7 @@ Section public.
       (λ j, SumLty EL tyl j (OfTy (tyl +!! j))));
       [done|by apply view_case_ofty|apply hole_res_ok_ofty|
        intros j; apply lty_fold_sum_ofty|intros j e mm; simpl; lia|
-       intros j; apply lty_wf_to_all=> s; by apply lty_wfg_unfold_sum|done].
+       intros j; apply lty_wf_to_all=> s; apply lty_wfg_unfold_sum; [apply _|done..]|done].
   Qed.
 
   (** [type_case_vplace_res_view_sumany] at an owned root. *)

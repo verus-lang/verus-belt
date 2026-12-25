@@ -874,7 +874,7 @@ Section union_rules.
   (** (U): the leaf of a union is unfolded into the union of the leaves of its valid entries
       (those of [vm], a spec precondition); the valid fields of [vm] that may embed cells are
       apart from the other valid fields of [vm] ([uapart]). *)
-  Lemma type_unfold_vplace_union_instr {UL 𝔄l 𝔄} E L I p (K: pctx (unionₛ UL 𝔄l) 𝔄)
+  Lemma type_unfold_vplace_union_instr {UL 𝔄l 𝔄} `{!TCForall Sized 𝔄l} E L I p (K: pctx (unionₛ UL 𝔄l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) (vm: list bool) :
     uapart UL 𝔄l vm →
     lctx_lft_alive E L (pctx_lft K) →
@@ -892,13 +892,13 @@ Section union_rules.
     - apply lty_num_receipts_le_of_eq, lty_num_receipts_union_uofty.
     - apply lty_blk_ok_nil, pat_blk_union_uofty.
     - by apply pctx_hnsl_nslice.
-    - intros H. apply (lty_wfg_unfold_union _ (union_ty UL tyl)); [apply uofty_ileaf|done].
+    - intros H. apply (lty_wfg_unfold_union _ (union_ty UL tyl)); [by apply TCForall_Forall|apply uofty_ileaf|done].
     - by iIntros.
     - by apply vplace_conv_union_unfold.
     - by iIntros.
   Qed.
 
-  Lemma type_unfold_oplace_union_instr {UL 𝔄l 𝔄} E L I p n (K: pctx (unionₛ UL 𝔄l) 𝔄)
+  Lemma type_unfold_oplace_union_instr {UL 𝔄l 𝔄} `{!TCForall Sized 𝔄l} E L I p n (K: pctx (unionₛ UL 𝔄l) 𝔄)
       `{!PctxNoShr K} (tyl: typel 𝔄l) (vm: list bool) :
     uapart UL 𝔄l vm →
     lctx_lft_alive E L (pctx_lft K) →
@@ -1017,7 +1017,7 @@ Section union_rules.
   (** (I): the valid field [j] of a union of leaves is invalidated, if it has no cells; its
       entry becomes [None] (the bytes stay, its ghost ownership is leaked; in [Uniq] mode the
       body of the borrow is switched to the new value). *)
-  Lemma type_union_invalidate_vplace_instr {UL 𝔄l 𝔄} E L I p (K: pctx (unionₛ UL 𝔄l) 𝔄)
+  Lemma type_union_invalidate_vplace_instr {UL 𝔄l 𝔄} `{!TCForall Sized 𝔄l} E L I p (K: pctx (unionₛ UL 𝔄l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) (vm: list bool) (j: fin (length 𝔄l)) :
     NoCell (𝔄l !!ₗ j) →
     lctx_lft_alive E L (pctx_lft K) →
@@ -1035,13 +1035,13 @@ Section union_rules.
     - by rewrite !(lty_num_receipts_union_uofty _ _ (union_ty UL tyl)).
     - apply lty_blk_ok_nil, pat_blk_union_uofty.
     - by apply pctx_hnsl_nslice.
-    - intros H. apply (lty_wfg_unfold_union _ (union_ty UL tyl)); [apply uofty_ileaf|].
+    - intros H. apply (lty_wfg_unfold_union _ (union_ty UL tyl)); [by apply TCForall_Forall|apply uofty_ileaf|].
       apply (lty_wfg_fold_ofty _ (UnionLty UL tyl (uleaves tyl vm))); [by intros []|done|exact H].
     - intros ?? ->. apply syn_pmeta_eq_sized.
     - by apply vplace_conv_union_drop.
   Qed.
 
-  Lemma type_union_invalidate_oplace_instr {UL 𝔄l 𝔄} E L I p n (K: pctx (unionₛ UL 𝔄l) 𝔄)
+  Lemma type_union_invalidate_oplace_instr {UL 𝔄l 𝔄} `{!TCForall Sized 𝔄l} E L I p n (K: pctx (unionₛ UL 𝔄l) 𝔄)
       `{!PctxNoShr K} (tyl: typel 𝔄l) (vm: list bool) (j: fin (length 𝔄l)) :
     NoCell (𝔄l !!ₗ j) →
     lctx_lft_alive E L (pctx_lft K) →
@@ -1953,7 +1953,7 @@ Section union_write.
       siblings): a typed store of the field at its offset; the union becomes the leaf of field
       [i] only, at the value of the write ([type_write_union_field_instr]; the old entries are
       leaked). *)
-  Lemma type_write_union_empty_instr {UL 𝔄l 𝔄} E L I p pb (K: pctx (unionₛ UL 𝔄l) 𝔄)
+  Lemma type_write_union_empty_instr {UL 𝔄l 𝔄} `{!TCForall Sized 𝔄l} E L I p pb (K: pctx (unionₛ UL 𝔄l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} `{!PctxUExcl K} (tyl: typel 𝔄l) vm i :
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (UnionLty UL tyl (uleaves tyl vm)); pb ◁ᵥ (tyl +!! i)]
@@ -2068,7 +2068,7 @@ Section union_write.
       with "LFT PROPH UNIQ Hu H1 £u [] Own") as "[Own H1]";
       [solve_ndisj|by rewrite lty_fold_union_leaves|done|apply lty_num_receipts_le_of_eq, lty_num_receipts_union_uofty|
        apply pat_blk_union_uofty| |intros _; by rewrite /lt' /uleaves lty_excl_union_uofty| | |].
-    { intros H. apply (lty_wfg_unfold_union _ T); [apply uofty_ileaf|done]. }
+    { intros H. apply (lty_wfg_unfold_union _ T); [by apply TCForall_Forall|apply uofty_ileaf|done]. }
     { intros ζl _. rewrite /lt' /uleaves (lty_rfn_union_uofty _ _ _ _ _ Hp'). apply prfn_rsv_uin. }
     { iIntros (G' tπh bkh dh' gh' ?) "#Wf #UI #G'G G' H".
       iMod (hole_union_unfold K tyl vm' x' ζm with "LFT PROPH UNIQ Wf [] G' H") as (Hok) "[H G']";
@@ -2090,7 +2090,7 @@ Section union_write.
       ([type_union_invalidate_leaf_cell_vplace_instr]); the union becomes the union of the
       leaves at [<[j:=false]> vm]. It folds the union, invalidates the field of the leaf and
       unfolds it, in one instruction. *)
-  Lemma type_union_invalidate_cell_vplace_instr {UL 𝔄l 𝔄} E L I p (K: pctx (unionₛ UL 𝔄l) 𝔄)
+  Lemma type_union_invalidate_cell_vplace_instr {UL 𝔄l 𝔄} `{!TCForall Sized 𝔄l} E L I p (K: pctx (unionₛ UL 𝔄l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} `{!PctxUExcl K} (tyl: typel 𝔄l) (vm: list bool)
       (j: fin (length 𝔄l)) :
     lctx_lft_alive E L (pctx_lft K) →
@@ -2166,7 +2166,7 @@ Section union_write.
       with "LFT PROPH UNIQ Hu H1 £u [] Own") as "[Own H1]";
       [solve_ndisj|by rewrite lty_fold_union_leaves|done|apply lty_num_receipts_le_of_eq, lty_num_receipts_union_uofty|
        apply pat_blk_union_uofty| |intros _; by rewrite /lt' /uleaves lty_excl_union_uofty| | |].
-    { intros Hw. apply (lty_wfg_unfold_union _ T); [apply uofty_ileaf|done]. }
+    { intros Hw. apply (lty_wfg_unfold_union _ T); [by apply TCForall_Forall|apply uofty_ileaf|done]. }
     { intros ζl _. rewrite /lt' /uleaves (lty_rfn_union_uofty _ _ _ _ _ Hp'). apply prfn_rsv_uin. }
     { iIntros (G'' tπh bkh dh' gh' ?) "#Wf #UI #G'G G' H".
       iMod (hole_union_unfold K tyl vm' x' ζm with "LFT PROPH UNIQ Wf [] G' H") as (Hok) "[H G']";
@@ -2180,7 +2180,7 @@ Section union_write.
     iApply (proph_obs_impl with "Obs")=> π Hπ. by apply Hπ.
   Qed.
 
-  Lemma type_union_invalidate_cell_oplace_instr {UL 𝔄l 𝔄} E L I p n (K: pctx (unionₛ UL 𝔄l) 𝔄)
+  Lemma type_union_invalidate_cell_oplace_instr {UL 𝔄l 𝔄} `{!TCForall Sized 𝔄l} E L I p n (K: pctx (unionₛ UL 𝔄l) 𝔄)
       `{!PctxNoShr K} `{!PctxUExcl K} (tyl: typel 𝔄l) (vm: list bool) (j: fin (length 𝔄l)) :
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (UnionLty UL tyl (uleaves tyl vm))] (Seq Skip Skip)
@@ -2222,7 +2222,7 @@ Section union_shr.
   (** At the root (a shared reference value): the view of the referent is unfolded at fields
       [vm] that are valid (a spec precondition; the fields not in [vm] may be valid or not; the
       referent does not change). *)
-  Lemma tctx_unfold_vplace_shr_union {UL 𝔄l 𝔅} E L p κ (K: pctx (unionₛ UL 𝔄l) 𝔅)
+  Lemma tctx_unfold_vplace_shr_union {UL 𝔄l 𝔅} `{!TCForall Sized 𝔄l} E L p κ (K: pctx (unionₛ UL 𝔄l) 𝔅)
       (tyl: typel 𝔄l) (vm: list bool) :
     tctx_incl E L +[p ◁ₗ ShrLty (pctx_plug K (OfTy (union_ty UL tyl))) κ]
       +[p ◁ₗ ShrLty (pctx_plug K (UnionLty UL tyl (uleaves tyl vm))) κ]
@@ -2234,7 +2234,7 @@ Section union_shr.
       True)| |].
     - apply lty_fold_union_leaves.
     - apply lty_num_receipts_le_of_eq, lty_num_receipts_union_uofty.
-    - intros _ _ Hw. apply (lty_wfg_unfold_union _ (union_ty UL tyl)); [apply uofty_ileaf|done].
+    - intros _ _ Hw. apply (lty_wfg_unfold_union _ (union_ty UL tyl)); [by apply TCForall_Forall|apply uofty_ileaf|done].
     - by iIntros.
     - intros _ y _ Hvm _. split; [done|]. by apply lty_vin_union_leaves.
     - by iIntros.
@@ -2243,7 +2243,7 @@ Section union_shr.
   Qed.
 
   (** Below a root pointer, at the hole of [K]. *)
-  Lemma type_unfold_vplace_shr_union_instr {UL 𝔄l 𝔅 𝔄} E L I p (K: pctx (at_thin_ptrₛ 𝔅) 𝔄)
+  Lemma type_unfold_vplace_shr_union_instr {UL 𝔄l 𝔅 𝔄} `{!TCForall Sized 𝔄l} E L I p (K: pctx (at_thin_ptrₛ 𝔅) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} κ (K2: pctx (unionₛ UL 𝔄l) 𝔅) (tyl: typel 𝔄l) (vm: list bool) :
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (ShrLty (pctx_plug K2 (OfTy (union_ty UL tyl))) κ)]
@@ -2254,7 +2254,7 @@ Section union_shr.
   Proof.
     intros Alv. apply (type_change_vplace_shr_gen_instr E L I p K κ K2 _ _
       (λ y, ∀ j: fin (length 𝔄l), vm !! fin_to_nat j = Some true → is_Some (y.2 -!! j))); [done|apply lty_fold_union_leaves|apply lty_num_receipts_le_of_eq, lty_num_receipts_union_uofty| |].
-    - intros H. apply (lty_wfg_unfold_union _ (union_ty UL tyl)); [apply uofty_ileaf|done].
+    - intros H. apply (lty_wfg_unfold_union _ (union_ty UL tyl)); [by apply TCForall_Forall|apply uofty_ileaf|done].
     - intros y _ Hvm. by apply lty_vin_union_leaves.
   Qed.
 

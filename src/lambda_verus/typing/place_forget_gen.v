@@ -4,6 +4,7 @@ From lrust.prophecy Require Import pbrel.
 From lrust.typing Require Export type ltype lpath lty_wf pctx_acc vplace place_own place_ghost.
 From lrust.typing Require Import type_context programs lft_contexts uniq_util own bytes_layout
   uninit uninit_lm gmb_cells place_resolve place_puniq place_write place_forget pctx_tree pctx_retype.
+From lrust.typing Require Import bmask_plug.
 From lrust.lifetime Require Import lifetime_full.
 From guarding Require Import guard tactics.
 Set Default Proof Using "Type".
@@ -34,15 +35,15 @@ Section forget_gen.
       lty_omemb m lt pm l ⊢ mem_bytes l (lty_msize lt pm)) lts →
     fields_mfreeb u lts = true →
     (u = true → match last 𝔅l with Some 𝔗 => syn_vsized 𝔗 ∧ pm_kind pm = syn_kind 𝔗 | None => True end) →
-    fields_omem mem_bytes m l u pm (drop j (struct_goffsets Lay u 𝔄l)) lts ⊢
-    [∗ list] f ∈ zip (drop j (struct_goffsets Lay u 𝔄l)) (fmtys u pm 𝔅l),
+    fields_omem mem_bytes m l u pm (drop j (struct_goffsets Lay u 𝔄l pm)) lts ⊢
+    [∗ list] f ∈ zip (drop j (struct_goffsets Lay u 𝔄l pm)) (fmtys u pm 𝔅l),
       mem_bytes (l +ₗ Z.of_nat f.1) (mty_size f.2).
   Proof.
     intros Hj Hall. induction Hall as [|𝔄 𝔅l lt lts Hlt _ IH] in j, Hj |- *; intros Hf Hu.
-    - iIntros "_". by destruct (drop j (struct_goffsets Lay u 𝔄l)).
-    - rewrite (drop_S _ (struct_goffset Lay u 𝔄l j)); last first.
+    - iIntros "_". by destruct (drop j (struct_goffsets Lay u 𝔄l pm)).
+    - rewrite (drop_S _ (struct_goffset Lay u 𝔄l pm j)); last first.
       { apply struct_goffset_lookup. simpl in Hj. lia. }
-      set o := struct_goffset Lay u 𝔄l j. cbn [fields_mfreeb] in Hf.
+      set o := struct_goffset Lay u 𝔄l pm j. cbn [fields_mfreeb] in Hf.
       apply andb_true_iff in Hf as [Hf1 Hf2]. iIntros "[M1 M2]". simpl.
       iSplitL "M1".
       + rewrite hnilb_nil in Hf1 |- *. destruct u, 𝔅l; simpl in Hf1 |- *.
@@ -263,16 +264,25 @@ Section forget_gen.
     by iApply pctx_own_hfat_okm_root.
   Qed.
 
+  Lemma pctx_root_sized_retype {𝔅 𝔄} (K: pctx 𝔅 𝔄) 𝔅' :
+    pctx_no_sum K → pctx_owned K → (syn_sized 𝔅 → syn_sized 𝔅') → Sized 𝔄 →
+    Sized (pctx_root K 𝔅').
+  Proof. destruct K; simpl; try done; first [intros _ _ H; exact H | by destruct u]. Qed.
+
   Local Lemma lty_wfg_plug_retype_any {𝔅 𝔄 𝔅'} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) (ty': type 𝔅') :
-    pctx_no_sum K → pctx_owned K → wp_uk s = UNone → wp_res s = false → wp_part s = false →
+    pctx_no_sum K → pctx_owned K → (syn_sized 𝔅 → syn_sized 𝔅') → wp_uk s = UNone →
+    wp_res s = false → wp_part s = false →
     lty_wfg s (pctx_plug K lt) → lty_wfg s (pctx_plug (pctx_retype K 𝔅') (OfTy ty')).
   Proof.
     induction K in s, lt |- *; cbn [pctx_plug pctx_retype pctx_no_sum pctx_owned]; try done.
-    - intros _ _ Hk Hr Hp _. split_and!; [by rewrite Hp|by rewrite Hr|by rewrite /= Hk|done].
-    - destruct u; [done|]. intros Hns Hnu Hk Hr Hp. rewrite !lty_wfg_struct !ltys_wfg_app.
-      intros (? & _ & _ & Hb & H & ?). split_and!; [done|by rewrite Hr|by rewrite /= Hk|done| |done].
-      eapply IHK; [done..| | | |exact H]; by rewrite /= ?Hk.
-    - intros Hns Hnu Hk Hr Hp (? & _ & _ & H). split_and!; [done|by rewrite Hr|by rewrite /= Hk|].
+    - intros _ _ _ Hk Hr Hp _. split_and!; [by rewrite Hp|by rewrite Hr|by rewrite /= Hk|done].
+    - destruct u; [done|]. intros Hns Hnu Hs Hk Hr Hp. rewrite !lty_wfg_struct !ltys_wfg_app.
+      intros (? & _ & _ & Hz & _ & Hb & H & ?).
+      split_and!; [done|by rewrite Hr|by rewrite /= Hk| |intros _; exact I|done| |done].
+      + revert Hz. rewrite /= !Forall_app !Forall_cons. intros (? & ? & ?). split_and!; [done| |done].
+        by apply (pctx_root_sized_retype K).
+      + eapply IHK; [done..| | | |exact H]; by rewrite /= ?Hk.
+    - intros Hns Hnu Hs Hk Hr Hp (? & _ & _ & H). split_and!; [done|by rewrite Hr|by rewrite /= Hk|].
       eapply IHK; [done..| | | |exact H]; by rewrite /= ?Hk.
   Qed.
 
@@ -307,7 +317,7 @@ Section forget_gen.
     lty_wf (pctx_plug (POwn n (pctx_retype K (ulmₛ 𝔅))) (OfTy (uninit (syn_ulm 𝔅)))).
   Proof.
     rename select (PctxOwnedPath K) into HK. intros Hn H.
-    by eapply (lty_wfg_plug_retype_any (POwn n K)).
+    eapply (lty_wfg_plug_retype_any (POwn n K)); [done|done| |done..]. by rewrite syn_sized_ulm.
   Qed.
 
   (** * The rule *)
@@ -342,7 +352,7 @@ Section forget_gen.
     iDestruct (vroot_bown_gplug_open with "Own") as (tπh bkh) "(H & Rest & %Hlh)";
       [solve_lshape|done|by destruct Hvr|].
     iAssert ⌜bkh = []⌝%I as %->.
-    { iDestruct "Rest" as (?) "(_ & _ & _ & Fr0)".
+    { iDestruct "Rest" as (?) "(_ & _ & _ & _ & Fr0)".
       by iDestruct (pctx_obgownb_nosum_bk with "Fr0") as %[-> | ->]. }
     iDestruct (ltype_bown_own with "H") as "H".
     set y := pctx_get K x₀. set lK := pctx_thin_ptr K (lty_size lt) x₀ l.
@@ -426,7 +436,7 @@ Section forget_gen.
     { iApply (cumulative_time_receipt_mono with "⧗").
       rewrite !lty_num_receipts_plug pctx_nrc_retype //=. lia. }
     have Hpb : syn_pmeta (pctx_bset (pctx_retype K (ulmₛ 𝔅)) (pctx_reset K x₀ y') 0 (inr <$> fbs)) =
-      syn_pmeta (pctx_reset K x₀ y') by apply syn_pmeta_bset_nosum, pctx_no_sum_retype.
+      syn_pmeta (pctx_reset K x₀ y') by apply syn_pmeta_bset.
     iSplit; [iPureIntro; by rewrite Hpb syn_pmeta_reset_ulm|].
     iSplit; [iPureIntro; by rewrite oroot_ok_m Hpb -oroot_ok_m|].
     have Hulm : ∀ l0 pm0, oroot_okm 𝔅 l0 pm0 →
@@ -443,15 +453,16 @@ Section forget_gen.
       rewrite /vptr_ok Hpb syn_pmeta_reset_ulm //. by iApply (vptr_okm_malign_eq _ _ _ _ Halr with "Vp"). }
     iSplit; [done|].
     iSplitL "Fr".
-    { rewrite (oroot_fr_m n (pctx_bset _ _ _ _)) syn_pmeta_bset_nosum; [|by apply pctx_no_sum_retype].
+    { rewrite (oroot_fr_m n (pctx_bset _ _ _ _)) syn_pmeta_bset.
       by rewrite -oroot_fr_m Hfr'. }
     rewrite lty_rfn_plug pctx_get_bset pctx_get_reset.
     iEval (rewrite -Hsz -{1}Hpm) in "Rest".
     iApply (vroot_bown_gplug_close_retype K _ _ _ _ _ _ _ tπh' _ _ _ _ _ _ _ (Some (inr <$> fbs))
-      with "[H] Rest"); [done|apply syn_layout_ulm|apply syn_kind_ulm| |solve_lshape| | | | | |].
+      with "[H] Rest"); [done|apply syn_layout_ulm|apply syn_kind_ulm| |solve_lshape| | | | | | |].
     { exact Hulm. }
     { rewrite prfn_pmeta_inl /= Hpm. exact (syn_pmeta_uninit_of y). }
     { done. }
+    { first [by rewrite !prfn_pmeta_sized // syn_pmeta_sized|by rewrite prfn_pmeta_inl|done]. }
     { exact Hvr. }
     { exact Hlh. }
     { split; [|by apply hole_rpin_nomarks]. intros π. rewrite Hfbs prfn_breg_in length_fmap Hlh Hlfbs' //. }

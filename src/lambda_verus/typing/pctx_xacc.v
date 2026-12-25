@@ -529,7 +529,7 @@ Section xframe.
   Fixpoint pctx_hoffset {𝔅 𝔄} (K: pctx 𝔅 𝔄) : nat :=
     match K with
     | PHole => 0
-    | @GPField _ _ _ 𝔄lb 𝔄 𝔄la L u _ K _ => struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) + pctx_hoffset K
+    | @GPField _ _ _ 𝔄lb 𝔄 𝔄la L u _ K _ => struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb) + pctx_hoffset K
     | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => 0
     | @PSum _ _ _ 𝔄l EL _ i _ K => enum_offset EL 𝔄l i + pctx_hoffset K
     | @PUnionF _ _ _ 𝔄l UL _ _ i _ K => union_offset UL 𝔄l i + pctx_hoffset K
@@ -540,7 +540,12 @@ Section xframe.
   Lemma pctx_hole_offset_hoffset {𝔅 𝔄} (K: pctx 𝔅 𝔄) x :
     pctx_nend K → pctx_hole_offset K x = pctx_hoffset K.
   Proof.
-    induction K; simpl; intros HK; try done;
+    induction K; intros HK;
+      [done|cbn [pctx_hole_offset pctx_hoffset pctx_nend] in *; destruct HK as [Hd HK];
+        rewrite IHK //;
+        rewrite (struct_goffset_field_static L u 𝔄lb 𝔄 𝔄la la PMThin (syn_pmeta x)); [done|];
+        by destruct (u && hnilb la && bool_decide _)|..];
+      simpl in *; try done;
       try (destruct HK as [He HK]; rewrite ?(px_len_nend px _ 0 He)); by rewrite IHK.
   Qed.
 
@@ -660,11 +665,11 @@ Section xframe.
   Proof. induction xl as [|x xl IH]; inv_fin j; [done|]. intros j. apply IH. Qed.
 
   Local Lemma struct_goffsets_lookup L u (𝔄l: syn_typel) j :
-    j < length 𝔄l → struct_goffsets L u 𝔄l !! j = Some (struct_goffset L u 𝔄l j).
+    j < length 𝔄l → struct_goffsets L u 𝔄l PMThin !! j = Some (struct_goffset L u 𝔄l PMThin j).
   Proof.
-    intros Hj. rewrite (_ : struct_goffset L u 𝔄l j = default 0%nat (struct_goffsets L u 𝔄l !! j));
+    intros Hj. rewrite (_ : struct_goffset L u 𝔄l PMThin j = default 0%nat (struct_goffsets L u 𝔄l PMThin !! j));
       [|rewrite /struct_goffset /struct_goffsets /struct_offset; by destruct u].
-    destruct (struct_goffsets L u 𝔄l !! j) eqn:E; [done|].
+    destruct (struct_goffsets L u 𝔄l PMThin !! j) eqn:E; [done|].
     apply lookup_ge_None in E. rewrite length_struct_goffsets in E. lia.
   Qed.
 
@@ -835,7 +840,11 @@ Section xframe.
   Lemma pctx_thin_ptr_hoffset {𝔅 𝔄} (K: pctx 𝔅 𝔄) n x l :
     pctx_in_region K → pctx_nend K → pctx_thin_ptr K n x l = l +ₗ pctx_hoffset K.
   Proof.
-    induction K in x, l |- *; simpl; intros Hr HK; try done;
+    induction K in x, l |- *; intros Hr HK;
+      [by rewrite /= shift_thin_ptr_0_nat|cbn [pctx_thin_ptr pctx_hoffset pctx_nend pctx_in_region] in *; destruct HK as [Hd HK];
+        rewrite IHK // (struct_goffset_field_static L u 𝔄lb 𝔄 𝔄la la (syn_pmeta x) PMThin);
+        [by rewrite shift_thin_ptr_assoc_nat|by destruct (u && hnilb la && bool_decide _)]|..];
+      simpl in *; try done;
       try (destruct HK as [He HK]; rewrite ?(px_len_nend px _ 0 He));
       rewrite ?IHK //; by rewrite ?shift_thin_ptr_assoc_nat ?shift_thin_ptr_0_nat.
   Qed.
@@ -875,7 +884,7 @@ Section xframe.
       backend of the root, and the frame at the whole range of the hole as exclusive bytes. *)
   Lemma pctx_obgownb_xexch {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) E bk n pm m x ζm q r tπh bkh
       tπ d g tid l n0 fbs :
-    ↑bkN ⊆ E → pctx_in_region K → PctxUExcl K → pctx_tpmok K →
+    ↑bkN ⊆ E → pctx_in_region K → PctxUExcl K → pctx_tpmok K → pm = syn_pmeta (pctx_get K x) →
     (∀ π, length (bt_bytes (tπh π)) = length fbs) →
     bk_wf bk -∗
     pctx_obgownb bk o v iv K n pm m x ζm q r tπh [] bkh tπ d g tid l -∗
@@ -888,14 +897,15 @@ Section xframe.
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]
       in bk, v, iv, m, x, q, r, tπh, tπ, d, l |- *;
-      intros Hreg HK Htm Hlh; iIntros "#BK Fr B"; cbn [pctx_in_region pctx_tpmok] in Hreg, Htm; try done;
+      intros Hreg HK Htm Hpg Hlh; iIntros "#BK Fr B"; cbn [pctx_in_region pctx_tpmok] in Hreg, Htm; try done;
       try (have HK' : PctxUExcl K by revert HK; uexcl_step);
       try (have Htm' : pctx_tpmok K by first [exact Htm|exact (proj2 Htm)]).
     - iDestruct "Fr" as %[-> ->]. by iFrame.
-    - iDestruct "Fr" as (tπsb tπk tπsa bs) "(H1 & H2 & Fb & Fr & Fa & Pad)".
+    - cbn [pctx_obgownb]. rewrite (pctx_rpmeta_get (GPField L u lb K la) x pm) //.
+      iDestruct "Fr" as (tπsb tπk tπsa bs) "(H1 & H2 & Fb & Fr & Fa & Pad)".
       iMod (IH with "BK Fr B") as "($ & Fr & $)"; [done..|]. iModIntro.
       iExists tπsb, tπk, tπsa, bs. iFrame.
-    - cbn [pctx_obgownb pctx_thin_ptr] in *. rewrite /psum_proj_or.
+    - cbn [pctx_obgownb pctx_thin_ptr pctx_get] in *. rewrite /psum_proj_or in Hpg |- *.
       destruct (psum_proj i x) as [y|]; [|done].
       iDestruct "Fr" as (b1 b2 tπ') "(H & R & Fr)".
       iMod (IH with "BK Fr B") as "($ & Fr & $)"; [done..|]. iModIntro.
@@ -917,11 +927,11 @@ Section xframe.
       { have Hhp : pctx_hasptr K = false.
         { rewrite pctx_in_region_hasptr in Hreg. by destruct (pctx_hasptr K). }
         move: HK. rewrite /PctxUExcl /= Hhp /=. by intros [? _]%andb_True. }
-      cbn [pctx_obgownb pctx_thin_ptr pctx_xfree pctx_hoffset] in *. rewrite /union_get.
+      cbn [pctx_obgownb pctx_thin_ptr pctx_xfree pctx_hoffset pctx_get] in *. rewrite /union_get in Hpg |- *.
       destruct (x.2 -!! i) as [y|] eqn:Hy; [|done]. simpl.
       iDestruct "Fr" as (Hpat Hap γ fbsU tπs Hpure) "(%Hγ & #Sto & Sl & Sibs & Fr)".
       have Hpure' := Hpure. destruct Hpure' as (HlU & _ & Htpin & _).
-      iDestruct (pctx_obgown_self with "Fr") as %Hself.
+      iDestruct (pctx_obgown_self with "[//] Fr") as %Hself.
       have Hvi : uf_pat os i !! fin_to_nat i = Some true.
       { rewrite /uf_pat list_lookup_insert //. rewrite length_hcmap. apply fin_to_nat_lt. }
       have Hfit : (pctx_hoffset K + length fbs ≤ syn_bsize (𝔄l !!ₗ i))%nat.
@@ -1038,6 +1048,7 @@ Section xframe.
   Lemma pctx_obgownb_xret {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) E bk n pm m x ζm q r tπh bkh
       tπ d g tid l n0 fbs :
     ↑bkN ⊆ E → pctx_in_region K → PctxUExcl K → pctx_tpmok K → pctx_xfree K (length fbs) →
+    pm = syn_pmeta (pctx_get K x) →
     bk_wf bk -∗
     pctx_obgownb bk o v iv K n pm m x ζm q r tπh (seq 0 (length fbs)) bkh tπ d g tid l -∗
     bkfbytes bk (pctx_thin_ptr K n0 x l) fbs ={E}=∗
@@ -1048,15 +1059,16 @@ Section xframe.
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]
       in bk, v, iv, m, x, q, r, tπh, tπ, d, l |- *;
-      intros Hreg HK Htm Hxf; iIntros "#BK Fr B";
+      intros Hreg HK Htm Hxf Hpg; iIntros "#BK Fr B";
       cbn [pctx_in_region pctx_xfree pctx_tpmok] in Hreg, Hxf, Htm; try done;
       try (have HK' : PctxUExcl K by revert HK; uexcl_step);
       try (have Htm' : pctx_tpmok K by first [exact Htm|exact (proj2 Htm)]).
     - iDestruct "Fr" as %[-> ->]. by iFrame.
-    - iDestruct "Fr" as (tπsb tπk tπsa bs) "(H1 & H2 & Fb & Fr & Fa & Pad)".
+    - cbn [pctx_obgownb]. rewrite (pctx_rpmeta_get (GPField L u lb K la) x pm) //.
+      iDestruct "Fr" as (tπsb tπk tπsa bs) "(H1 & H2 & Fb & Fr & Fa & Pad)".
       iMod (IH with "BK Fr B") as "(Fr & $)"; [done..|]. iModIntro.
       iExists tπsb, tπk, tπsa, bs. iFrame.
-    - cbn [pctx_obgownb pctx_thin_ptr] in *. rewrite /psum_proj_or.
+    - cbn [pctx_obgownb pctx_thin_ptr pctx_get] in *. rewrite /psum_proj_or in Hpg |- *.
       destruct (psum_proj i x) as [y|]; [|done].
       iDestruct "Fr" as (b1 b2 tπ') "(H & R & Fr)".
       iMod (IH with "BK Fr B") as "(Fr & $)"; [done..|]. iModIntro.
@@ -1076,7 +1088,7 @@ Section xframe.
       { have Hhp : pctx_hasptr K = false.
         { rewrite pctx_in_region_hasptr in Hreg. by destruct (pctx_hasptr K). }
         move: HK. rewrite /PctxUExcl /= Hhp /=. by intros [? _]%andb_True. }
-      cbn [pctx_obgownb pctx_thin_ptr pctx_hoffset] in *. rewrite /union_get.
+      cbn [pctx_obgownb pctx_thin_ptr pctx_hoffset pctx_get] in *. rewrite /union_get in Hpg |- *.
       destruct (x.2 -!! i) as [y|] eqn:Hy; [|done]. simpl.
       iDestruct "Fr" as (Hpat Hap γ fbsU tπs Hpure) "(%Hγ & #Sto & Sl & Sibs & Fr)".
       destruct Hpure as (HlU & Hal & Htpin & Hfrest & Hcp & Htd & Hms & Hmp & Hxn).
@@ -1147,17 +1159,18 @@ Section xframe.
       [uxnd]). *)
   Lemma pctx_obgownb_xfree {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) bk n pm m x ζm q r tπh bkh
       tπ d g tid l n0 :
-    pctx_in_region K → pctx_tpmok K → (∀ π, length (bt_bytes (tπh π)) = n0) →
+    pctx_in_region K → pctx_tpmok K → pm = syn_pmeta (pctx_get K x) →
+    (∀ π, length (bt_bytes (tπh π)) = n0) →
     pctx_obgownb bk o v iv K n pm m x ζm q r tπh (seq 0 n0) bkh tπ d g tid l -∗ ⌜pctx_xfree K n0⌝.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]
       in bk, v, iv, m, x, q, r, tπh, tπ, d, l |- *;
-      intros Hreg Htm Hlh; iIntros "Fr"; cbn [pctx_in_region pctx_xfree pctx_tpmok] in Hreg, Htm |- *; try done;
+      intros Hreg Htm Hpg Hlh; iIntros "Fr"; cbn [pctx_in_region pctx_xfree pctx_tpmok] in Hreg, Htm |- *; try done;
       try (have Htm' : pctx_tpmok K by first [exact Htm|exact (proj2 Htm)]).
     - iDestruct "Fr" as (tπsb tπk tπsa bs) "(H1 & H2 & Fb & Fr & Fa & Pad)". by iApply (IH with "Fr").
-    - cbn [pctx_obgownb]. rewrite /psum_proj_or.
+    - cbn [pctx_obgownb pctx_get] in Hpg |- *. rewrite /psum_proj_or in Hpg |- *.
       destruct (psum_proj i x) as [y|]; [|done].
       iDestruct "Fr" as (b1 b2 tπ') "(H & R & Fr)". by iApply (IH with "Fr").
     - iDestruct "Fr" as "(H & %tπ1 & %tπ2 & H' & Fr & R)". by iApply (IH with "Fr").
@@ -1166,11 +1179,11 @@ Section xframe.
     - iDestruct "Fr" as "(H & Fr & P)". by iApply (IH with "Fr").
     - (* the field [i] of an unfolded union *)
       have Hnend : pctx_nend K := proj1 Htm.
-      cbn [pctx_obgownb pctx_hoffset] in *. rewrite /union_get.
+      cbn [pctx_obgownb pctx_hoffset pctx_get] in *. rewrite /union_get in Hpg |- *.
       destruct (x.2 -!! i) as [y|] eqn:Hy; [|done]. simpl.
       iDestruct "Fr" as (Hpat Hap γ fbsU tπs Hpure) "(%Hγ & #Sto & Sl & Sibs & Fr)".
       destruct Hpure as (HlU & _ & Htpin & _ & _ & _ & _ & _ & Hxn).
-      iDestruct (pctx_obgown_self with "Fr") as %Hself.
+      iDestruct (pctx_obgown_self K _ _ pm _ y with "[//] Fr") as %Hself.
       iDestruct (IH with "Fr") as %Hxf; [done..|].
       have Hvi : uf_pat os i !! fin_to_nat i = Some true.
       { rewrite /uf_pat list_lookup_insert //. rewrite length_hcmap. apply fin_to_nat_lt. }
@@ -1208,7 +1221,7 @@ Section xacc.
 
   Lemma hole_xhook_excl : hole_xhook true.
   Proof.
-    iIntros (iv o v 𝔅 𝔄 K E lt m p r x ζm q tπh bkh tπ d g dh gh tid l HE Hreg HW Hxp Hlh) "Fr H".
+    iIntros (iv o v 𝔅 𝔄 K E lt m p r x ζm q tπh bkh tπ d g dh gh tid l HE Hreg HW Hxp Hlh Hpg) "Fr H".
     have HbkE : ↑bkN ⊆ E.
     { trans (↑NllftG : coPset); [rewrite /bkN; solve_ndisj|]. trans lazyE; [apply lazyE_NllftG|done]. }
     have HKn : PctxNoRef K by apply pctx_in_region_noref.

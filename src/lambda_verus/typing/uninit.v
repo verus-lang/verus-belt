@@ -141,7 +141,9 @@ Section typing.
         intros [|o1 [|o2 [|o3 os]]]; simpl; repeat case_decide; done. }
     intros x R fbs. cbn [syn_type_morphism_fn uninit_split_structₛ].
     rewrite syn_fbytes_struct syn_fbytes_uninit /struct_size /struct_fields /struct_offsets
-      uninit_pair_lay //= !syn_fbytes_uninit /list_slice !length_take !length_drop.
+      uninit_pair_lay //=.
+    rewrite !syn_tfbytes_iff; [|by right..].
+    rewrite !syn_fbytes_uninit /list_slice !length_take !length_drop.
     change (syn_bsize (uninitₛ m a)) with m. change (syn_bsize (uninitₛ n a)) with n.
     rewrite drop_0 Nat.sub_0_r. split.
     - intros [Hl [bs ->]]. rewrite length_fmap in Hl. split_and!.

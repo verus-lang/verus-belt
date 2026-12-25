@@ -116,14 +116,12 @@ Section unsize.
     - intros x. by rewrite syn_pmeta_tstruct /plast_map plast_psnoc unsize_pmeta.
     - rewrite syn_kind_meta /= /gtail_meta fmap_app /= last_snoc.
       have Hk := unsize_kind (Unsize:=Hu). rewrite syn_kind_meta in Hk.
-      have Hd : lm_hasdyn (syn_meta 𝔄') = false by apply syn_kind_nodyn; rewrite syn_kind_meta Hk.
-      destruct (syn_meta 𝔄'); simpl in *; rewrite ?Hd; done.
-    - intros x. rewrite syn_vmty_tstruct; [|apply syn_kind_nodyn; by rewrite (unsize_kind (Unsize:=Hu))].
+      destruct (syn_meta 𝔄'); simpl in *; done.
+    - intros x. rewrite syn_vmty_tstruct.
       rewrite /plast_map plast_psnoc unsize_vmty. by rewrite syn_mty_tstruct_sized.
-    - intros x. rewrite !syn_fval_tstruct_eq /plast_map psepl_psnoc plast_psnoc unsize_fval //.
-    - have Hk := unsize_kind (Unsize:=Hu).
-      rewrite !syn_align_tstruct ?unsize_align //;
-        first [by apply syn_sized_nodyn|by apply syn_kind_nodyn; rewrite Hk].
+    - intros x. rewrite !syn_fval_tstruct_eq /plast_map psepl_psnoc plast_psnoc unsize_fval
+        (unsize_pmeta (Unsize:=Hu)) syn_pmeta_sized; [done|apply (unsize_sized Hu)].
+    - rewrite !syn_align_tstruct unsize_align //.
     - intros. rewrite /= !fields_ty_gho_own_app /plast_map psepl_psnoc /psnoc papp_sepr !psepr_last /=.
       by rewrite unsize_gho_own.
     - intros. rewrite /= !fields_ty_shr_app /plast_map psepl_psnoc /psnoc papp_sepr !psepr_last /=.

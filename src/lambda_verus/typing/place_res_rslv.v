@@ -263,7 +263,7 @@ Section lty_res.
     { by fun_ext=> e; fun_ext=> mm; apply (fields_res_nrc E L _ _ k Φl). }
     { cbn [lty_excl]. by rewrite (fields_res_excl E L lts lts' k Φl). }
     iIntros (bk v iv G m x ζm q tπ d g D tid l s _ Hv Hw ? Hd Hg) "#LFT #LCNT #PROPH #UNIQ #TIME #E #L G #⧖ Own".
-    rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & _ & Hw).
+    rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & _ & _ & _ & Hw).
     cbn [ltype_obownb lty_pat]. rewrite !lty_rfn_struct /struct_bnodeb.
     have -> : (λ (X: syn_type) (b: bool) (lt: lty X), ltype_obownb bk false false (v && (false && b)) iv lt m)
       = (λ X _ lt, ltype_obownb bk false false false iv lt m).
@@ -275,7 +275,7 @@ Section lty_res.
     iDestruct "Own" as (tπs bs Htπ) "[Own Pad]".
     iDestruct (fields_res_upd with "LFT LCNT PROPH UNIQ TIME E L G ⧖ Own") as "T"; [done..|].
     iApply (ctask_mono with "[Pad] T"). iIntros "($ & $ & %tπs' & %Hb & %Hm & Own) !>".
-    iExists (struct_tree (struct_goffsets Lay false 𝔄l) tπs' bs).
+    iExists (struct_tree (struct_goffsets Lay false 𝔄l PMThin) tπs' bs).
     iSplit; [iPureIntro; intros π; rewrite Htπ /struct_tree /bt_fill; cbn [bt_bytes]; by rewrite Hb|].
     iSplit; [iPureIntro; intros π; by rewrite Htπ /struct_tree !bt_marks_fill Hm|].
     iExists tπs', bs. iFrame "Own Pad". done.

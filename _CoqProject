@@ -398,6 +398,7 @@ src/lambda_verus/typing/uniq_drop.v
 src/lambda_verus/typing/place_forget_gen.v
 src/lambda_verus/typing/drop_box.v
 src/lambda_verus/typing/dyn_rules.v
+src/lambda_verus/typing/unsize_dyn.v
 src/lambda_verus/typing/elaborated_drop.v
 src/lambda_verus/typing/slice_subtype.v
 src/lambda_verus/typing/pcell.v
@@ -471,6 +472,7 @@ src/lambda_verus/typing/examples/write_compound.v
 src/lambda_verus/typing/examples/function.v
 src/lambda_verus/typing/examples/fn_ptr.v
 src/lambda_verus/typing/examples/dyn.v
+src/lambda_verus/typing/examples/dyn_tail.v
 src/lambda_verus/typing/examples/drop_box.v
 src/lambda_verus/typing/examples/elaborated_drop.v
 src/lambda_verus/typing/examples/elaborated_drop_cell.v

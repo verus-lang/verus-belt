@@ -23,7 +23,7 @@ Section storage_typing.
       its storage is freed at the layout of the place. *)
   Lemma type_storage_dead_instr {𝔄} E L I p n a (lt: lty 𝔄) Φ :
     lty_freeb lt = true → n = lty_size lt → a = lty_align lt → lty_resolve E L lt Φ →
-    typed_instr E L I +[p ◁ₗown{n} lt] (drop_boxes lt p;; storage_dead n a p)
+    typed_instr E L I +[p ◁ₗown{n} lt] (drop_boxes lt p #☠;; storage_dead n a p)
       (λ _, +[]) (λ post '-[x], λ mask π, Φ x.1.2 π → post -[] mask π).
   Proof. intros ?? -> ?. by apply type_drop_oplace_instr. Qed.
 End storage_typing.

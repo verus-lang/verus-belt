@@ -30,7 +30,7 @@ Section array.
 
   (** Unfolding and folding an array place: an owned place, a place below a unique borrow,
       a resolved place. *)
-  Lemma tctx_unfold_oplace_array {𝔄 𝔅} E L p m n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxOwnedPath K}
+  Lemma tctx_unfold_oplace_array {𝔄 𝔅} `{!Sized 𝔄} E L p m n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxOwnedPath K}
       (ty: type 𝔄) :
     tctx_incl E L +[p ◁ₗown{m} pctx_plug K (OfTy (array_ty n ty))]
       +[p ◁ₗown{m} pctx_plug K (ArrayFieldsLty n 𝔄 (hmap (λ _ ty, OfTy ty) (hreplicate n ty)))]
@@ -44,7 +44,7 @@ Section array.
       (λ post '-[x], post -[x]).
   Proof. apply (tctx_fold_oplace_struct E L p m (array_lay n 𝔄) K). Qed.
 
-  Lemma type_unfold_vplace_array_instr {𝔄 𝔅} E L I p n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅)
+  Lemma type_unfold_vplace_array_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) :
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (array_ty n ty))] (Seq Skip Skip)
