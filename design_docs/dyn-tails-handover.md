@@ -23,6 +23,7 @@ trait objects). Removing the stage-2 "no dyn tails" restriction of `lm_wf` is a 
 | 3 place layer | done for the owned roots and the program side (`PETail` in `pctx_place`, T3 (a) `drop_boxes lt e em`, `lty_omem` at its metadata, T7 (a′) extended), `vos` + `vok` green with the restriction of `lm_wf` (facts at trait-object tails by contradiction: `tail_step_tok`, `tail_vfacts_field`, `tail_mstep`); see "State on 2026-12-25, evening". Next: 2b, then the other roots |
 | 3′ the other roots | checked (2026-12-26): the pointer steps `PUniq`, `PShr`, `PResUniq` go through the same `pctx_bptrs` / `pctx_sguards` / `tail_vfacts` facts as `POwn`; no static tail offset left below them (the remaining `PMThin` offsets are those of sized structs, `lty_excl` / `pctx_excl` below unions (T4), `pctx_hoffset` of `pctx_nend` contexts, and slice tails); the shared tail `&s.y` of `s: &S<dyn Tr>` needed `pctx_shr_bor_ok` for every unsized kind (a pure weakening), see "Stage 4" |
 | 4 rules and examples | done on `dyn-tails` (see "Stage 4: what it contains") |
+| 5 rename, merge of `origin/main`, closing | done (2026-12-26): rename as on `main` (see the rename notes below), `origin/main` 11f10baf merged (the conflicts were the renames of `main` on lines changed here; resolved with this branch's text, checked hunk by hunk to be renames only), closing checks green, see "Closing (2026-12-26)" |
 
 ## Stage 4: what it contains
 
@@ -615,6 +616,43 @@ Build state of the commit: `make -j16 vos` green; `make -k -j16 vok` has exactly
 decision T8); every other file checks. No printed statement changed beyond the approved
 weakening (`lm_wf`, `lm_wfb`, `lm_wfb_nc`, `gtail_meta`).
 
+## Closing (2026-12-26)
+
+On `dyn-tails` (after the merge of `origin/main` 11f10baf): `make clean`, `make -j16 vos`,
+`make -j16 vok`, `make -j16`: no errors, no "Solve Obligations tactic returned error"; no
+`Admitted` / `admit`; `make interface-axioms` (with `MINIRUST_SRC`, `LIBSPECR_SRC`): the axioms
+are `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic`;
+`tools/interface/closure_check.py`: 0 missing (new entries `@print tail_offset`,
+`@print dyn_impl`, `@decl vtable_impl`). `~/vb-scratch/interface-diff.sh` against `origin/main`
+(names mapped back by the inverse rename): 16 new items, no removed item, 49 changed items.
+
+Printed changes against `origin/main`, classified:
+
+| item | change | class |
+|---|---|---|
+| `place_expr`, `pe_kind`, `pe_place_a`, `pe_place_p`, `pctx_place` | `PETail` (T1 (a)) | approved (T1 (a)) |
+| `struct_goff`, `struct_goffsets`, `tstruct_goffsets`, `pctx_hole_offset` | metadata argument | approved (metadata-argument list) |
+| `drop_boxes`, `type_storage_dead_instr`, `type_drop_oplace_instr`, `type_uninit_oplace_instr`, `type_drop_oplace_res_instr`, `type_drop_oplace_fat_instr`, `type_drop_oplace_fat_deep_instr` | metadata expression argument `em` | approved (T3 (a); metadata-argument list) |
+| `pctx_thin_ptr`, `lty_excl`, `edrop` | a metadata passed to `struct_goff(sets)` | approved (T4) |
+| `lm_wfb`, `lm_wfb_nc`, `gtail_meta` | trait-object tails allowed (restriction removed) | pure weakening |
+| `pctx_shr_bor_ok` | `MKLen` replaced by "not `MKThin`" in the shared-tail disjunct | pure weakening |
+| `lty_wfg`, `wpos_blk`, `wpos_open` | the `Sized` conjuncts; `wp_root` kept | approved (T7 (a′) extended) |
+| `type_unfold_vplace_struct_instr`, `type_unfold_vplace_tstruct_instr`, `tctx_unfold_oplace_tstruct`, `type_unfold_vplace_union_instr`, `type_union_invalidate_vplace_instr`, `type_union_invalidate_cell_vplace_instr`, `type_write_union_empty_instr`, `tctx_unfold_vplace_shr_union`, `type_unfold_vplace_shr_union_instr`, `type_case_vplace_deep`, `type_case_vplace_pshr`, `type_case_vplace_res_view`, `type_case_oplace_res_view`, `type_case_oplace_res` | `TCForall Sized` of payloads / fields | approved (T7 (a′) extended) |
+| `tctx_oplace_ofty_sumany`, `lty_wf_to_sum_sumany`, `lty_wf_to_sum_sumany_uk`, `proj_ctx`, `proj_unf` | `Sized` premises | approved (T7 (i), items 1–3, `pu_field`) |
+| `type_unfold_vplace_array_instr` | `Sized 𝔄` | approved (T7 (i), 2026-12-25) |
+| `syn_fval` | `gstructₛ` case: untagged fields, tagged with the metadata | approved (T8 (a)) |
+| `struct_subtype`, `array_subtype` | `Sized` of the fields / elements | approved (Sized auto-approval) |
+| `tail_align`, `meta_expr`, `field_addr_expr`, `tail_offset`, `tail_offset_of_align` | new definitions (closures of the above) | new items |
+| `UnsizeDyn`, `unsize_dyn_base`, `unsize_dyn_tail`, `type_unsize_dyn_gen_shr_instr`, `type_unsize_dyn_gen_own_instr`, `type_size_of_val_shr_instr`, `type_align_of_val_shr_instr`, `tctx_unfold_oplace_tstruct_vt`, `tstruct_lplace` | new (stage 4) | new items |
+| `dyn_impl` (`@print`), `vtable_impl` (`@decl`) | existing definitions, now printed (closure of `UnsizeDyn`) | new items |
+| `type_unsize_dyn_own_instr`, `type_unsize_dyn_shr_instr` | moved from `dyn_rules.v` to `unsize_dyn.v`, statements unchanged | unchanged |
+
+None needs approval. Not printed (internal or examples): `struct_eqtype`, `examples/list.v`
+`list_subtype` / `list_eqtype` (Sized auto-approval), `lm_wf`, `wf_lm`, `mk_wf_lm` (pure
+weakening), `val_cells` / `gtransit` (internal).
+
+Status: **complete** (stages 0–5). The branch is not merged into `main`.
+
 ## Decision T8: the fancy value of a struct with a trait-object tail
 
 Found in 2b at `vbytes_grd_tstruct_tfield` (`tstruct_fields.v`; used by `shr_view_fat` and
@@ -698,7 +736,7 @@ the array elements), `place_memcpy.v` (the new `gtransit` conjunct), `ltype.v` (
 the unblocking of owned bytes and the struct with a slice tail: `fields_bytes_frz_g_top`,
 `fields_bytes_frz_top`).
 
-Next (as the task list): the other roots (check that nothing below `PUniq` / `PShr` / `PResUniq`
+Done since (see "Stage 4" and "Closing"): the other roots (check that nothing below `PUniq` / `PShr` / `PResUniq`
 still assumes a static tail offset), stage 4 (T5 (a) unsizing class and rules to `S<dyn Tr>`, whose
 fancy value is `FVDyn vtable m (syn_fval x)` of the sized struct, `size_of_val` / `align_of_val`, the
 method call on the tail, the free of `Box<S<dyn Tr>>`, `examples/dyn_tail.v`, `minirust-ops.md`
@@ -991,39 +1029,14 @@ junk.
   static offset elsewhere; the locations of a dyn tail without metadata would not be those of
   the program, so `pctx_bptrs_pe_wp` and `pctx_hole_offset_hoffset` fail (not an option).
 
-## Next steps (stage 3 onward)
+## Next steps
 
-0. T7: decided (a′) extended with option (i) (2026-12-25); repairs done on `t7-wip` (green), the
-   two further printed items approved (2026-12-25), on `dyn-tails`; the standing `Sized`
-   auto-approval holds for the rest of the work, see "Decision T7 (i): implementation and second
-   stop". T6 (b) (decided): steps 1 and 3 below are one step (continue from branch
-   `dyn-tails-wip`, see "Stage 3a: state of the work"), then step 2.
-1. Stage 3a, the metadata at the place-layer sites (restriction still in place, every step
-   built clean). Find the sites with `git grep -n "PMThin" -- src | grep goffset`. Definitions:
-   `prfn_bmask` (`lstate.v`: `syn_pmeta (prfn_wit r)`), `struct_node`, `struct_bnodeb`,
-   `view_struct` (`ltype.v`: `prfn_pmeta r`; `struct_vpad` already uses it), `lty_omem_gen`
-   (`place_resolve.v`: its `pm`, with `lm_vmty_tstruct` and `mem_bytes_gstruct` at `pm`),
-   `pctx_thin_ptr`, `pctx_hole_offset`, `pctx_obgownb` (`lpath.v`), `pctx_ptrs`, `pctx_bptrs`
-   (`pctx_acc.v`), `pctx_sguards` (`place_pshr.v`): `syn_pmeta x`; `pctx_hfits`
-   (`bmask_plug.v`): `syn_pmeta x` (or `pctx_rpmeta`, to decide with the proofs); `pctx_hoffset`
-   (`pctx_xacc.v`) has no value: keep it for `pctx_nend` contexts without a trait-object tail
-   or give it the value. Value-level lemmas (`tstruct_fields.v`, `lpath.v` `tstruct_*_vbound`,
-   `bmask_plug.v` `tstruct_fields_disj`, `gstruct_hole_disj`, `pctx_tree.v`
-   `gstruct_before_valid`): `syn_pmeta x` (`tail_align_vmty`, `syn_pmeta_tstruct`). Keep
-   `PMThin` where `u = false` (`edrop`, `lty_excl`, `pctx_excl`, the sized `struct_goffset`s of
-   `pctx_retype.v`, `bown_frepr.v`) and in the slice examples. The bridge while the
-   restriction holds: `struct_goffsets_nodyn` / `struct_goffset_nodyn` (premise `syn_kind
-   (gstructₛ L u 𝔄l) ≠ MKVtable`) and `tail_align_hasdyn`; the lasting facts: the refinement
-   metadata equals the value's (`pctx_rfn_rpmeta`, `lty_rfn_pmeta`), and `pctx_set` keeps the
-   metadata of the root when the hole keeps its own.
-2. Stage 2b, undo the restriction (list in "Stage 2: what it contains"), repair.
-3. Stage 3b: `pctx_place` / `pctx_ctx` use `PETail` for a dyn tail; `wp_align_of_meta` for
-   `pe_tok`; `POwn` first, then `PUniq`, `PShr`, `PResUniq`; `drop_boxes` with `em` (T3 (a))
-   and the 6 printed rules; T4.
-4. Stage 4 as in "Updated plan" and the task list (T5 (a) unsizing, `size_of_val` /
-   `align_of_val`, the method call on the tail, free of `Box<S<dyn Tr>>`,
-   `typing/examples/dyn_tail.v` with `S { x: u32, y: dyn Shape }` and `T { b: Box<i32>, z: dyn
-   Tr }`, `minirust-ops.md` rows, manifest entries).
+All stages are done (see "Status", "Stage 4: what it contains" and "Closing (2026-12-26)"); the
+merge of `dyn-tails` into `main` is left to the user. Known limits: a struct with a trait-object
+tail at the whole referent of a unique borrow cannot be unfolded into its fields (`lty_uknode` at
+`UTail` admits only slice tails; `&mut s.y` for `s: &mut S<dyn Tr>` needs a unique-borrow version of
+`tctx_unfold_oplace_tstruct_vt`); the drop of the trait-object leaf itself leaks its concrete value
+(no drop glue in vtables, as for `Box<dyn Tr>`).
 
 The abbreviation rename (as on `main`: `off` → `offset`, `ovf` → `overflow`, `vt` → `vtable`,
 `MKVt` → `MKVtable`, `PMVt` → `PMVtable`, …) was applied on this branch (2026-12-26) with
