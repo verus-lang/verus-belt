@@ -464,47 +464,100 @@ Section lty_wf.
             |intros (_ & _ & _ & H); apply foldr_and_hlist_set_at in H; destruct H as [_ H]; by apply IHK].
   Qed.
 
-  (** The splits at [EndLength] of a well-formed place are at positions where the program has
-      the metadata of the split slice. *)
-  Lemma pctx_mok_of_wfg {𝔅 𝔄} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) (c: bool) b :
-    lty_wfg s (pctx_plug K lt) → (wp_meta s = true → c = true) → pctx_mokb K c b.
+  (** The fields of a well-formed struct that are not its unsized tail are sized. *)
+  Lemma struct_fields_sized (u: bool) {𝔄lb 𝔄la: syn_typel} {𝔄: syn_type} :
+    Forall Sized (if u then removelast (𝔄lb ++ 𝔄 :: 𝔄la) else 𝔄lb ++ 𝔄 :: 𝔄la) →
+    u = false ∨ 𝔄la ≠ [] → Sized 𝔄.
   Proof.
-    induction K in s, c, lt |- *; cbn [pctx_plug pctx_mokb]; intros Hw Hc; [done|..];
+    intros Hz Hu. destruct u.
+    - destruct 𝔄la as [|𝔄' 𝔄la]; [by destruct Hu|].
+      rewrite removelast_app // /= Forall_app Forall_cons in Hz. by destruct Hz as (_ & ? & _).
+    - rewrite Forall_app Forall_cons in Hz. by destruct Hz as (_ & ? & _).
+  Qed.
+
+  Lemma syn_kind_tstruct L 𝔄l 𝔗 : syn_kind (tstructₛ L (𝔄l ++ [𝔗])) = syn_kind 𝔗.
+  Proof. by rewrite /= fmap_app /= last_snoc. Qed.
+
+  (** The field step of a well-formed struct: a tail of a trait-object kind is at a position
+      where the program has the metadata of the struct, and the invariant of
+      [pctx_kind_meta_of_wfg] (below the root, a position without metadata has no node of a
+      trait-object kind) passes from the struct to the field. *)
+  Lemma struct_field_kind_meta (s: wpos) (L: struct_layout) (u: bool) {𝔄lb 𝔄la: syn_typel} (𝔄: syn_type)
+      (la: hlist lty 𝔄la) :
+    Forall Sized (if u then removelast (𝔄lb ++ 𝔄 :: 𝔄la) else 𝔄lb ++ 𝔄 :: 𝔄la) →
+    (wp_root s = true → Sized (gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))) →
+    (wp_meta s = false → wp_root s = false → syn_kind (gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la)) ≠ MKVt) →
+    (u && hnilb la && bool_decide (syn_kind 𝔄 = MKVt) → wp_meta s = true) ∧
+    (wp_meta (wpos_field s u (hnilb la)) = false → wp_root (wpos_field s u (hnilb la)) = false →
+      syn_kind 𝔄 ≠ MKVt).
+  Proof.
+    have Hsz : ∀ ℭ, Sized ℭ → syn_kind ℭ ≠ MKVt by intros ℭ Hz; rewrite syn_kind_sized.
+    intros Hz Hrt Hm. destruct u; [destruct la as [|𝔄' 𝔄la' lt' la']|].
+    - have Hrs : wp_root s = true → syn_kind 𝔄 ≠ MKVt.
+      { intros Er. apply Hsz. move: (Hrt Er). by rewrite /Sized syn_sized_tstruct. }
+      have Hns : wp_meta s = false → wp_root s = false → syn_kind 𝔄 ≠ MKVt.
+      { intros Em Er. rewrite -(syn_kind_tstruct L 𝔄lb). by apply Hm. }
+      cbn [hnilb andb wpos_field wp_meta wp_root]. split.
+      + intros Hd%bool_decide_unpack. destruct (wp_meta s) eqn:Em; [done|]. exfalso.
+        destruct (wp_root s) eqn:Er; [by apply Hrs|by apply Hns].
+      + intros Em _. destruct (wp_root s) eqn:Er; [by apply Hrs|by apply Hns].
+    - split; [by intros []|intros _ _]. apply Hsz. apply (struct_fields_sized true Hz). by right.
+    - split; [by intros []|intros _ _]. apply Hsz. apply (struct_fields_sized false Hz). by left.
+  Qed.
+
+  (** The splits at [EndLength] and the tails of a trait-object kind of a well-formed place are
+      at positions where the program has the metadata of the split slice or of the struct
+      (below the root, from the invariant of [pctx_kind_meta_of_wfg]). *)
+  Lemma pctx_mok_of_wfg {𝔅 𝔄} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) (c: bool) b :
+    lty_wfg s (pctx_plug K lt) → (wp_meta s = false → wp_root s = false → syn_kind 𝔄 ≠ MKVt) →
+    (wp_meta s = true → c = true) → pctx_mokb K c b.
+  Proof.
+    have Hsz : ∀ ℭ, Sized ℭ → syn_kind ℭ ≠ MKVt by intros ℭ Hz; rewrite syn_kind_sized.
+    induction K in s, c, lt |- *; cbn [pctx_plug pctx_mokb]; intros Hw Hm Hc; [done|..];
       first
-      [ rewrite lty_wfg_struct ltys_wfg_app in Hw; destruct Hw as (_ & _ & _ & _ & _ & _ & H & _);
-        apply (IHK _ _ _ H); cbn; destruct u, (hnilb _), (wp_meta s), c; naive_solver
+      [ rewrite lty_wfg_struct ltys_wfg_app in Hw; destruct Hw as (_ & _ & _ & Hz & Hrt & _ & H & _);
+        destruct (struct_field_kind_meta s L u _ la Hz Hrt Hm) as [Hd Hm'];
+        split; [intros ?; by apply Hc, Hd|];
+        apply (IHK _ _ _ H Hm'); cbn; destruct u, (hnilb _), (wp_meta s), c; naive_solver
       | destruct Hw as (_ & _ & (_ & He & Hx) & _ & H & _); split; [try (intros [_ ?]%andb_prop); naive_solver|];
-        split; [done|]; apply (IHK _ _ _ H); simpl; naive_solver
+        split; [done|]; apply (IHK _ _ _ H); [done|simpl; naive_solver]
       | destruct Hw as (_ & _ & (_ & He & Hx) & _ & _ & H); split; [try (intros [_ ?]%andb_prop); naive_solver|];
-        split; [done|]; apply (IHK _ _ _ H); simpl; naive_solver
-      | destruct Hw as (_ & _ & _ & H); apply foldr_and_hlist_set_at in H; destruct H as [_ H];
-        apply (IHK _ _ _ H); simpl; naive_solver
-      | destruct Hw as (_ & _ & _ & H); apply (IHK _ _ _ H); simpl; naive_solver
-      | destruct Hw as (_ & _ & _ & _ & H); apply (IHK _ _ _ H); simpl; naive_solver
-      | destruct Hw as (_ & _ & _ & _ & _ & H); apply (IHK _ _ _ H); simpl; naive_solver
-      | destruct Hw as (_ & _ & _ & _ & _ & _ & H); apply (IHK _ _ _ H); simpl; naive_solver ].
+        split; [done|]; apply (IHK _ _ _ H); [done|simpl; naive_solver]
+      | destruct Hw as (_ & _ & _ & H); apply foldr_and_hlist_set_at in H; destruct H as [Hz H];
+        apply (IHK _ _ _ H); [intros _ _; by apply Hsz|simpl; naive_solver]
+      | destruct Hw as (_ & _ & _ & H); apply (IHK _ _ _ H); [by cbn|simpl; naive_solver]
+      | destruct Hw as (_ & _ & _ & Hz & H); apply (IHK _ _ _ H);
+        [first [done|intros _ _; by apply Hsz]|simpl; naive_solver]
+      | destruct Hw as (_ & _ & _ & _ & _ & H); apply (IHK _ _ _ H); [done|simpl; naive_solver]
+      | destruct Hw as (_ & _ & _ & _ & _ & _ & H); apply (IHK _ _ _ H); [exact Hm|simpl; naive_solver] ].
   Qed.
 
   Lemma pctx_mok_of_wf {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt: lty 𝔅) c :
     lty_wf (pctx_plug K lt) → pctx_mok K c.
   Proof. intros Hw. by apply (pctx_mok_of_wfg K wpos_top lt). Qed.
 
-  (** Where the program has no metadata, a well-formed place has no split at [EndLength] down
-      to the next pointer step. *)
+  (** Where the program has no metadata, a well-formed place has no split at [EndLength] and
+      no tail of a trait-object kind down to the next pointer step (below the root, from the
+      invariant of [pctx_kind_meta_of_wfg]). *)
   Lemma pctx_nend_of_wfg {𝔅 𝔄} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) :
-    lty_wfg s (pctx_plug K lt) → wp_meta s = false → pctx_nend K.
+    lty_wfg s (pctx_plug K lt) → (wp_meta s = false → wp_root s = false → syn_kind 𝔄 ≠ MKVt) →
+    wp_meta s = false → pctx_nend K.
   Proof.
-    induction K in s, lt |- *; cbn [pctx_plug pctx_nend]; intros Hw Hm; try done;
+    have Hsz : ∀ ℭ, Sized ℭ → syn_kind ℭ ≠ MKVt by intros ℭ Hz; rewrite syn_kind_sized.
+    induction K in s, lt |- *; cbn [pctx_plug pctx_nend]; intros Hw Hk Hm; try done;
       first
-      [ rewrite lty_wfg_struct ltys_wfg_app in Hw; destruct Hw as (_ & _ & _ & _ & _ & _ & H & _);
-        apply (IHK _ _ H); by rewrite /= Hm andb_false_r
+      [ rewrite lty_wfg_struct ltys_wfg_app in Hw; destruct Hw as (_ & _ & _ & Hz & Hrt & _ & H & _);
+        destruct (struct_field_kind_meta s L u _ la Hz Hrt Hk) as [Hd Hk'];
+        split; [intros ?; by rewrite Hd in Hm|];
+        apply (IHK _ _ H Hk'); by rewrite /= Hm andb_false_r
       | destruct Hw as (_ & _ & (_ & He & _) & _ & H & _); split;
         [destruct (px_end px); [by rewrite He in Hm|done]|by apply (IHK _ _ H)]
       | destruct Hw as (_ & _ & (_ & He & _) & _ & _ & H); split;
         [destruct (px_end px); [by rewrite He in Hm|done]|by apply (IHK _ _ H)]
-      | destruct Hw as (_ & _ & _ & H); apply foldr_and_hlist_set_at in H; destruct H as [_ H]; by apply (IHK _ _ H)
+      | destruct Hw as (_ & _ & _ & H); apply foldr_and_hlist_set_at in H; destruct H as [Hz H];
+        apply (IHK _ _ H); [intros _ _; by apply Hsz|done]
       | destruct Hw as (_ & _ & _ & H); by apply (IHK _ _ H)
-      | destruct Hw as (_ & _ & _ & _ & H); by apply (IHK _ _ H)
+      | destruct Hw as (_ & _ & _ & Hz & H); apply (IHK _ _ H); [first [done|intros _ _; by apply Hsz]|done]
       | destruct Hw as (_ & _ & _ & _ & _ & H); by apply (IHK _ _ H)
       | destruct Hw as (_ & _ & _ & _ & _ & _ & H); by apply (IHK _ _ H) ].
   Qed.
@@ -884,9 +937,9 @@ Section pctx_wf.
     - intros (_ & _ & _ & _ & H) Hv HS Hh. exact (IHK _ _ H Hv HS Hh).
     - intros (_ & _ & _ & _ & H) Hv HS [Hst Hh].
       destruct (IHK _ _ H Hv HS Hh). split_and!; done.
-    - intros (_ & _ & _ & H) Hv HS Hh. apply foldr_and_hlist_set_at in H. destruct H as [_ H].
+    - intros (_ & _ & _ & H) Hv HS Hh. apply foldr_and_hlist_set_at in H. destruct H as [Hz H].
       destruct (IHK _ _ H Hv HS Hh). split_and!; [done| |done].
-      by apply (pctx_nend_of_wfg K _ lt H).
+      apply (pctx_nend_of_wfg K _ lt H); [intros _ _; by rewrite syn_kind_sized|done].
     - intros (_ & _ & _ & _ & _ & _ & H) Hv HS Hh. exact (IHK _ _ H Hv HS Hh).
     - intros (_ & _ & _ & _ & _ & H) Hv HS Hh. exact (IHK _ _ H Hv HS Hh).
   Qed.
@@ -917,20 +970,6 @@ Section pctx_wf.
     - intros (_ & _ & _ & _ & Hz & H). split; [done|exact (IHK _ _ HS H)].
   Qed.
 
-  (** The fields of a well-formed struct that are not its unsized tail are sized. *)
-  Lemma struct_fields_sized (u: bool) {𝔄lb 𝔄la: syn_typel} {𝔄: syn_type} :
-    Forall Sized (if u then removelast (𝔄lb ++ 𝔄 :: 𝔄la) else 𝔄lb ++ 𝔄 :: 𝔄la) →
-    u = false ∨ 𝔄la ≠ [] → Sized 𝔄.
-  Proof.
-    intros Hz Hu. destruct u.
-    - destruct 𝔄la as [|𝔄' 𝔄la]; [by destruct Hu|].
-      rewrite removelast_app // /= Forall_app Forall_cons in Hz. by destruct Hz as (_ & ? & _).
-    - rewrite Forall_app Forall_cons in Hz. by destruct Hz as (_ & ? & _).
-  Qed.
-
-  Lemma syn_kind_tstruct L 𝔄l 𝔗 : syn_kind (tstructₛ L (𝔄l ++ [𝔗])) = syn_kind 𝔗.
-  Proof. by rewrite /= fmap_app /= last_snoc. Qed.
-
   (** Below the root, at a position where the program has no metadata ([wp_meta s = false]),
       no node is of a trait-object kind ([syn_kind] [MKVt]): such a position is the root, a
       field that is not the unsized tail of a struct, a payload of an enum, a field of a
@@ -943,13 +982,7 @@ Section pctx_wf.
     have Hsz : ∀ ℭ, Sized ℭ → syn_kind ℭ ≠ MKVt by intros ℭ Hz; rewrite syn_kind_sized.
     induction K in s, lt |- *; cbn [pctx_plug pctx_gpos]; intros Hw Hm; [done|..].
     - rewrite lty_wfg_struct ltys_wfg_app in Hw. destruct Hw as (_ & _ & _ & Hz & Hrt & _ & H & _).
-      apply (IHK _ _ H). cbn [wpos_field wp_meta wp_root]. intros Hm' _.
-      destruct u; [destruct la as [|𝔄' 𝔄la' lt' la']|].
-      + simpl in Hm'. destruct (wp_root s) eqn:Er.
-        * apply Hsz. move: (Hrt eq_refl). by rewrite /Sized syn_sized_tstruct.
-        * rewrite -(syn_kind_tstruct L 𝔄lb). by apply Hm.
-      + apply Hsz. apply (struct_fields_sized true Hz). by right.
-      + apply Hsz. apply (struct_fields_sized false Hz). by left.
+      apply (IHK _ _ H). exact (proj2 (struct_field_kind_meta s L u _ la Hz Hrt Hm)).
     - destruct Hw as (_ & _ & _ & H). apply (IHK _ _ H). by cbn.
     - destruct Hw as (_ & _ & _ & Hz & H). apply (IHK _ _ H). intros _ _. by apply Hsz.
     - destruct Hw as (_ & _ & _ & H). apply (IHK _ _ H). by cbn.

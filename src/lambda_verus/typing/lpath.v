@@ -1207,13 +1207,15 @@ Section pctx.
       intros H j. exact (HForall_hlookup _ _ j IHs _ (H j)).
   Qed.
 
-  (** [K] has no split at [EndLength] above its first pointer step: the static offsets of the
-      region of its root ([pctx_hoff], [lty_excl]) are then those of its values. *)
+  (** [K] has no split at [EndLength] and no tail of a trait-object kind ([syn_kind] [MKVt])
+      above its first pointer step: the static offsets of the region of its root ([pctx_hoff],
+      [lty_excl]) are then those of its values. *)
   Fixpoint pctx_nend {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
     match K with
     | PHole | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => True
     | PConcatL K _ px | PConcatR _ K px => px_end px = false ∧ pctx_nend K
-    | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K | PAsSlice _ _ K
+    | @GPField _ _ 𝔄 _ _ u _ K la => ¬ (u && hnilb la && bool_decide (syn_kind 𝔄 = MKVt)) ∧ pctx_nend K
+    | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K | PAsSlice _ _ K
     | POpened _ _ _ K | PAsArray _ _ _ K => pctx_nend K
     end.
 
@@ -3136,8 +3138,10 @@ Section pctx.
     match K with
     | PHole => r
     | @GPField _ 𝔄lb 𝔄 𝔄la L u _ K la =>
-        pctx_place K (PEField (struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb))
-          (if u && hnilb la then syn_kind 𝔄 else MKThin) r)
+        pctx_place K (if u && hnilb la && bool_decide (syn_kind 𝔄 = MKVt)
+          then PETail (sl_size (struct_hlay L (syn_mty <$> 𝔄lb))) (lm_strategy (syn_meta 𝔄)) r
+          else PEField (struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb))
+            (if u && hnilb la then syn_kind 𝔄 else MKThin) r)
     | @PSum _ 𝔄l EL _ i _ K => pctx_place K (PEField (enum_off EL 𝔄l i) MKThin (PEDowncast i r))
     | @PUnionF _ 𝔄l UL _ _ i _ K => pctx_place K (PEField (union_off UL 𝔄l i) MKThin r)
     | POpened _ _ _ K => pctx_place K r
@@ -3153,7 +3157,7 @@ Section pctx.
 
   Lemma pctx_place_nonval {𝔅 𝔄} (K: pctx 𝔅 𝔄) r :
     pe_nonval r → pe_nonval (pctx_place K r).
-  Proof. induction K in r |- *; simpl; try done; intros; by apply IHK. Qed.
+  Proof. induction K in r |- *; simpl; try done; intros; apply IHK; by try case_match. Qed.
 
   (** The paths of the slice steps of [K] are closed ([px_closed]; from the well-formedness of
       the place type, [pctx_pclosed_of_wf]). *)
@@ -3168,19 +3172,21 @@ Section pctx.
 
   Lemma pctx_place_closed {𝔅 𝔄} (K: pctx 𝔅 𝔄) X r :
     pe_closed X (pctx_place K r) ↔ pctx_pclosed K ∧ pe_closed X r.
-  Proof. induction K in r |- *; simpl; rewrite ?IHK /=; naive_solver. Qed.
+  Proof. induction K in r |- *; simpl; rewrite ?IHK /=; try case_match; naive_solver. Qed.
 
   (** [pctx_mflag K b]: the flag of [pe_wp] at the root of [pctx_place K] for the flag [b] at
       the hole, i.e. whether the programs of the hole need the pointer of the root (with its
       metadata) and not only its address: [b] along the steps that keep the metadata (a
       struct tail of a wide kind, the right part of a slice, an opened node), [false] below
       the others; a split at [EndLength] needs the metadata of the split slice (for the left
-      part, if its own metadata is needed). *)
+      part, if its own metadata is needed), and so does the tail of a trait-object kind of a
+      struct (its offset, [PETail]). *)
   Fixpoint pctx_mflag {𝔅 𝔄} (K: pctx 𝔅 𝔄) (b: bool) : bool :=
     match K with
     | PHole => b
     | @GPField _ _ 𝔄 _ _ u _ K la =>
-        pctx_mflag K b && bool_decide ((if u && hnilb la then syn_kind 𝔄 else MKThin) ≠ MKThin)
+        if u && hnilb la && bool_decide (syn_kind 𝔄 = MKVt) then true
+        else pctx_mflag K b && bool_decide ((if u && hnilb la then syn_kind 𝔄 else MKThin) ≠ MKThin)
     | POpened _ _ _ K => pctx_mflag K b
     | PConcatL K _ px => pctx_mflag K b && px_end px
     | PConcatR _ K px => pctx_mflag K b || px_end px
@@ -3190,7 +3196,8 @@ Section pctx.
   (** [pctx_mok K c]: every split at [EndLength] of [K] whose evaluation needs the metadata
       of the split slice is at a node whose metadata the program has ([c]: the root has it;
       the pointer steps and the slice place of an array give it, the struct tails, the slice
-      parts and the opened nodes keep it, the other steps lose it). A right part at
+      parts and the opened nodes keep it, the other steps lose it); so is every tail of a
+      trait-object kind, whose offset is computed from the metadata ([PETail]). A right part at
       [EndLength] always needs it, a left part at [EndLength] only if the pointer of the hole
       needs the metadata of the part. The paths of the splits are closed ([px_closed]), so that
       the programs of the steps can be evaluated. It follows from the well-formedness of the place
@@ -3200,7 +3207,8 @@ Section pctx.
   Fixpoint pctx_mokb {𝔅 𝔄} (K: pctx 𝔅 𝔄) (c b: bool) : Prop :=
     match K with
     | PHole => True
-    | GPField _ u _ K la => pctx_mokb K (u && hnilb la && c) b
+    | @GPField _ _ 𝔄 _ _ u _ K la =>
+        (u && hnilb la && bool_decide (syn_kind 𝔄 = MKVt) → c = true) ∧ pctx_mokb K (u && hnilb la && c) b
     | POpened _ _ _ K => pctx_mokb K c b
     | GPOwn _ _ K | PUniq _ K | PShr _ K | PResUniq _ K | PAsSlice _ _ K => pctx_mokb K true b
     | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K | PAsArray _ _ _ K => pctx_mokb K false b
@@ -3214,7 +3222,8 @@ Section pctx.
     (c = true → c' = true) → pctx_mokb K c b → pctx_mokb K c' b.
   Proof.
     induction K in c, c' |- *; simpl; intros Hc; try done; try by apply IHK.
-    - apply IHK. destruct u, (hnilb _), c, c'; naive_solver.
+    - intros [Hd HK]. split; [naive_solver|]. revert HK. apply IHK.
+      destruct u, (hnilb _), c, c'; naive_solver.
     - intros [He [Hx HK]]. split; [naive_solver|]. split; [done|]. by apply (IHK c).
     - intros [He [Hx HK]]. split; [naive_solver|]. split; [done|]. by apply (IHK c).
   Qed.
@@ -3224,8 +3233,10 @@ Section pctx.
 
   Lemma pctx_mflag_mono {𝔅 𝔄} (K: pctx 𝔅 𝔄) b : pctx_mflag K b = true → pctx_mflag K true = true.
   Proof.
-    induction K; cbn [pctx_mflag]; intros H; try done; try by apply IHK.
-    all: try (apply andb_prop in H as [H1 H2]; by rewrite (IHK H1) H2).
+    induction K; cbn [pctx_mflag]; try (intros H; done); try (intros H; by apply IHK).
+    { destruct (u && hnilb la && bool_decide _); [done|].
+      intros [H1 H2]%andb_prop. by rewrite (IHK H1) H2. }
+    all: intros H; try (apply andb_prop in H as [H1 H2]; by rewrite (IHK H1) H2).
     all: apply orb_prop in H as [H|H]; [by rewrite (IHK H)|by rewrite H orb_true_r].
   Qed.
 
@@ -3233,6 +3244,7 @@ Section pctx.
   Lemma pctx_mokb_flag {𝔅 𝔄} (K: pctx 𝔅 𝔄) c b : pctx_mok K c → pctx_mokb K c b.
   Proof.
     induction K in c |- *; simpl; try done; try by apply IHK.
+    - intros [Hd HK]. split; [done|by apply IHK].
     - intros [He [Hc HK]]. split; [|split; [done|by apply IHK]]. intros [Hm Hx]%andb_prop. apply He.
       by rewrite (pctx_mflag_mono K b Hm) Hx.
     - intros [He [Hc HK]]. split; [done|split; [done|by apply IHK]].
@@ -3243,7 +3255,8 @@ Section pctx.
     pctx_mflag K false = true → pctx_mokb K c false → c = true.
   Proof.
     induction K in c |- *; cbn [pctx_mflag pctx_mokb]; try done; try by apply IHK.
-    - intros [Hm _]%andb_prop H. have := IHK _ Hm H. by destruct u, (hnilb _), c.
+    - destruct (u && hnilb la && bool_decide _) eqn:E; [intros _ [Hd _]; by apply Hd|].
+      intros [Hm _]%andb_prop [_ H]. have := IHK _ Hm H. by destruct u, (hnilb _), c.
     - intros Hm [He _]. by apply He.
     - intros Hm [He [_ HK]]. apply orb_true_iff in Hm as [Hm|Hm]; [by apply (IHK c)|by apply He].
   Qed.
@@ -3262,8 +3275,9 @@ Section pctx.
     syn_kind 𝔄 = MKThin.
   Proof.
     induction K; cbn [pctx_mflag]; intros Hm Hf Hk; try done.
-    - apply andb_prop in Hm as [Hm Hd]. apply bool_decide_eq_true in Hd.
-      exfalso. apply Hd. destruct (_ && _) eqn:Hu; [|done]. apply IHK; [done| |done].
+    - revert Hm Hf. destruct (u && hnilb la && bool_decide _) eqn:E; [intros _ [=]|intros Hm Hf].
+      apply andb_prop in Hm as [Hm Hd]. apply bool_decide_eq_true in Hd.
+      exfalso. apply Hd. destruct (u && hnilb la) eqn:Hu; [|done]. apply IHK; [done| |done].
       apply andb_false_iff in Hf as [Hf|Hf]; [done|]. apply bool_decide_eq_false in Hf.
       exfalso. by apply Hf.
     - apply andb_prop in Hm as [Hm Hx]. rewrite Hx andb_true_r in Hf. by apply IHK.
@@ -3276,8 +3290,10 @@ Section pctx.
   Lemma pctx_mok_sized {𝔅 𝔄} (K: pctx 𝔅 𝔄) c b : syn_sized 𝔄 → pctx_mokb K c b → pctx_mokb K false b.
   Proof.
     induction K in c |- *; cbn [pctx_mokb]; intros Hs H; try done.
-    - destruct u; [|done]. destruct la; [|done]. cbn [hnilb andb] in *.
-      apply (IHK c); [|done]. by rewrite syn_sized_tstruct in Hs.
+    - destruct H as [_ H]. destruct u; [|split; [by intros []|done]].
+      destruct la; [|split; [by intros []|done]]. cbn [hnilb andb] in *.
+      rewrite syn_sized_tstruct in Hs. split; [|by apply (IHK c)].
+      by rewrite syn_kind_sized.
     - exfalso. by apply (syn_sized_slice _ Hs).
     - exfalso. by apply (syn_sized_slice _ Hs).
     - by apply (IHK c).
@@ -3290,6 +3306,7 @@ Section pctx.
     - destruct u, la; cbn [hnilb andb] in *;
         try (rewrite bool_decide_false; [by rewrite andb_false_r|tauto]).
       rewrite syn_sized_tstruct in Hs. rewrite syn_kind_sized //.
+      rewrite (bool_decide_false (MKThin = MKVt)) //.
       rewrite bool_decide_false; [by rewrite andb_false_r|tauto].
     - exfalso. by apply (syn_sized_slice _ Hs).
     - exfalso. by apply (syn_sized_slice _ Hs).
@@ -3304,7 +3321,10 @@ Section pctx.
     pe_place_p (pctx_place K r1) = pe_place_p (pctx_place K r2).
   Proof.
     induction K in r1, r2 |- *; simpl; intros H1 H2 Ha Hp; try (by split);
-      apply IHK; try done; simpl; rewrite ?Ha ?Hp //; try (by case_match; rewrite ?Ha ?Hp).
+      apply IHK; try done;
+      try (match goal with |- context [if ?c && bool_decide (syn_kind ?A = MKVt) then _ else _] =>
+        destruct (c && bool_decide (syn_kind A = MKVt)) end);
+      simpl; rewrite ?Ha ?Hp //; try (by case_match; rewrite ?Ha ?Hp).
     all: by rewrite (pe_load_nl _ _ r1) // (pe_load_nl _ _ r2) // ?Ha.
   Qed.
 
@@ -3351,7 +3371,8 @@ Section pctx.
       |𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' K IH r' px|𝔅 𝔄' l' K IH px|𝔅 𝔄' w K IH
       |𝔅 𝔄' n ? ty K IH|𝔅 𝔄l UL tyl os i w K IH|𝔅 𝔄' ty κo κl K IH|Ba Aa ka Hka tya wa K IH] in r |- *;
       simpl; intros Hr; try done; apply IH; simpl; try done; try discriminate.
-    intros ?. by destruct (u && hnilb la).
+    intros Hk. destruct (u && hnilb la); simpl; [|done].
+    rewrite bool_decide_false /=; [done|by rewrite Hk].
   Qed.
 
   (** ** The metadata along the place of the hole ([design_docs/place-expressions.md], §5.2)
@@ -3683,9 +3704,21 @@ Section pctx.
   Definition deref_ctx (k: meta_kind) (ols: option lay_strategy) (b: bool) : list ectx_item :=
     [pe_check_ctx; LoadCtx Na1Ord (ptr_mty k);
      LetCtx (BNamed "d") (MkTuple [if b then "d" else ptr_addr k "d"; pe_aligned k ols "d"])].
+  Local Instance tail_then_closed_p hend ls :
+    Closed (BAnon :b: [BNamed "a"] +b+ [])
+      (MkTuple [widen MKVt (Proj 0 "a") (tail_off hend ls "f"); Proj 1 "a"]).
+  Proof. rewrite /Closed /widen /= !andb_True. split_and!; try done; first [by apply tail_off_closed|by apply pe_align_closed]. Qed.
+  Local Instance tail_then_closed_a hend ls :
+    Closed (BAnon :b: [BNamed "a"] +b+ [])
+      (MkTuple [let: "f" := Proj 0 "a" in UnOp ThinPtrOp "f" +ₗ tail_off hend ls "f"; Proj 1 "a"]).
+  Proof. rewrite /Closed /= !andb_True. split_and!; try done; first [by apply tail_off_closed|by apply pe_align_closed]. Qed.
+
   Definition field_ctx (b: bool) (off: nat) (k: meta_kind) : ectx_item :=
     if b then (if k is MKThin then pe_then_ctx (Proj 0 "a" +ₗ #off) else pe_then_ctx (widen k (Proj 0 "a") #off))
     else pe_then_ctx (Proj 0 "a" +ₗ #off).
+  Definition tail_ctx (b: bool) (hend: nat) (ls: lay_strategy) : ectx_item :=
+    if b then pe_then_ctx (widen MKVt (Proj 0 "a") (tail_off hend ls "f"))
+    else pe_then_ctx (let: "f" := Proj 0 "a" in UnOp ThinPtrOp "f" +ₗ tail_off hend ls "f").
   Definition concatl_ctx (px: plen) : ectx_item :=
     match px with
     | ConstLength n => pe_then_ctx (BinOp (ConstructWideOp (PTRaw MKLen)) (Proj 0 "a") (px_cnt (ConstLength n)))
@@ -3717,8 +3750,10 @@ Section pctx.
     match K with
     | PHole => []
     | @GPField _ 𝔄lb 𝔄 𝔄la L u _ K la =>
-        field_ctx (pctx_mflag K b) (struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb))
-          (if u && hnilb la then syn_kind 𝔄 else MKThin) :: pctx_ctx K b
+        (if u && hnilb la && bool_decide (syn_kind 𝔄 = MKVt)
+         then tail_ctx (pctx_mflag K b) (sl_size (struct_hlay L (syn_mty <$> 𝔄lb))) (lm_strategy (syn_meta 𝔄))
+         else field_ctx (pctx_mflag K b) (struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb))
+          (if u && hnilb la then syn_kind 𝔄 else MKThin)) :: pctx_ctx K b
     | @PSum _ 𝔄l EL _ i _ K => pe_then_ctx (Proj 0 "a" +ₗ #(enum_off EL 𝔄l i)) :: pctx_ctx K b
     | @PUnionF _ 𝔄l UL _ _ i _ K => pe_then_ctx (Proj 0 "a" +ₗ #(union_off UL 𝔄l i)) :: pctx_ctx K b
     | POpened _ _ _ K | PElem _ K | PAsArray _ _ _ K => pctx_ctx K b
@@ -3742,12 +3777,15 @@ Section pctx.
       fill (pctx_ctx K b) ((if pctx_mflag K b then pe_place_p else pe_place_a) r).
   Proof.
     induction K in r |- *; intros Hc Hr; cbn [pctx_place pctx_ctx pctx_mflag pctx_pclosed] in *;
-      [by destruct b|..]; try destruct Hc as [Hpx Hc];
-      rewrite IHK; try done; rewrite ?fill_app /field_ctx /concatl_ctx /concatr_ctx;
+      [by destruct b|..]; try destruct Hc as [Hpx Hc].
+    { rewrite IHK; [|done|by destruct (u && hnilb la && bool_decide _)].
+      rewrite /tail_ctx /field_ctx.
+      destruct (u && hnilb la && bool_decide _) eqn:E, (pctx_mflag K b); simpl; try done.
+      all: destruct (u && hnilb la); [destruct (syn_kind _)|]; done. }
+    all: rewrite IHK; try done; rewrite ?fill_app /concatl_ctx /concatr_ctx;
       destruct (pctx_mflag K b); simpl; try done;
       try (rewrite (pe_load_nl _ _ _ Hr); by destruct (syn_kind _));
       try (by destruct px; cbn [px_closed] in Hpx; repeat case_decide; try done; contradiction).
-    destruct (u && hnilb la); [destruct (syn_kind _)|]; done.
   Qed.
 
   Lemma pctx_actx_eq_gen {𝔅 𝔄} (K: pctx 𝔅 𝔄) r :
@@ -4649,7 +4687,9 @@ Section pctx.
     pctx_mokb (pctx_app K1 K2) c b → pctx_mokb K1 c (pctx_mflag K2 b).
   Proof.
     induction K1 in K2, c |- *; cbn [pctx_app pctx_mokb]; try done; try (by apply IHK1).
-    all: rewrite ?pctx_mflag_app; intros [He [Hx H]]; split; [done|split; [done|by apply IHK1]].
+    all: rewrite ?pctx_mflag_app; first
+      [intros [Hd H]; split; [done|by apply IHK1]
+      |intros [He [Hx H]]; split; [done|split; [done|by apply IHK1]]].
   Qed.
 
   Lemma pctx_mok_app_r {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) c b :
