@@ -109,7 +109,7 @@ Section sum_any_deep.
     lty_wf_at (pctx_pos K) (SumAnyLty EL lts) →
     vplace_conv_bmix K κx (SumLty EL tyl i (lts +!! i)) (SumAnyLty EL lts) (λ _, True) (=).
   Proof.
-    intros Hf Hx Hwf. destruct (lty_wfg_sumany_inv _ _ Hwf) as (_ & _ & _ & Hc).
+    intros Hf Hx Hwf. destruct (lty_wfg_sumany_inv _ _ Hwf) as (_ & _ & _ & _ & Hc).
     apply (vplace_conv_node_same_bmix K); [done|done|by rewrite /= Hf|done|done| | |done].
     - intros Hs. cbn [lty_excl]. by rewrite Hx.
     - intros bk v iv m y ζm q tπ d g tid l _. rewrite lty_rfn_sum. case_match eqn:Ha; last first.

@@ -280,6 +280,16 @@ Notation Kss n ty from k := (PAsSlice n ty (Ksub ty from k (sub_wit k) PHole)).
 
 Section proj_ctx.
   Context `{!typeG Σ}.
+
+  (** A field of a struct whose fields are sized but the unsized tail is sized or the tail. *)
+  Lemma struct_field_sized_or_tail (u: bool) {𝔄lb 𝔄la: syn_typel} {𝔄: syn_type} :
+    Forall Sized (if u then removelast (𝔄lb ++ 𝔄 :: 𝔄la) else 𝔄lb ++ 𝔄 :: 𝔄la) →
+    syn_sized 𝔄 = true ∨ (u = true ∧ 𝔄la = []).
+  Proof.
+    intros Hz. destruct u; [destruct 𝔄la as [|𝔄' 𝔄la]; [by right|]|]; left; apply Is_true_true_1.
+    - rewrite removelast_app // /= Forall_app Forall_cons in Hz. by destruct Hz as (_ & ? & _).
+    - rewrite Forall_app Forall_cons in Hz. by destruct Hz as (_ & ? & _).
+  Qed.
   Local Arguments px_len : simpl never.
 
   (** [proj_ctx pjs T K' ty g s o]: the projections [pjs] of a place of type [T] reach the
@@ -294,11 +304,11 @@ Section proj_ctx.
   | pj_nil {𝔄} (ty: type 𝔄) :
       proj_ctx [] ty PHole ty (λ _ x, x) (λ _ _ y, y) (λ _ _, True)
   (* A field of a struct, or of a struct with an unsized tail ([u = true]; its last field is
-     the tail). The field is sized or the unsized tail. *)
-  | pj_field {𝔄lb 𝔄 𝔄la 𝔅} L u (tyb: typel 𝔄lb) (ty: type 𝔄) (tya: typel 𝔄la) pjs
+     the tail). The fields are sized but the unsized tail. *)
+  | pj_field {𝔄lb 𝔄 𝔄la 𝔅} L (u: bool) (tyb: typel 𝔄lb) (ty: type 𝔄) (tya: typel 𝔄la) pjs
       (K: pctx 𝔅 𝔄) tyh g s o :
       proj_ctx pjs ty K tyh g s o →
-      syn_sized 𝔄 = true ∨ (u = true ∧ 𝔄la = []) →
+      Forall Sized (if u then removelast (𝔄lb ++ 𝔄 :: 𝔄la) else 𝔄lb ++ 𝔄 :: 𝔄la) →
       let Kf := GPField L u (hmap (λ _, OfTy) tyb) PHole (hmap (λ _, OfTy) tya) in
       proj_ctx (PjField (length 𝔄lb) :: pjs) (gstruct_ty L u (tyb h++ ty +:: tya))
         (GPField L u (hmap (λ _, OfTy) tyb) K (hmap (λ _, OfTy) tya)) tyh

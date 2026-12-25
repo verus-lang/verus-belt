@@ -3027,7 +3027,7 @@ Section cunblk.
       + by apply (lty_wfg_shrblk_elim _ _ α).
     - done.
     - intros 𝔄l Ly lts lts' Hs IH s. rewrite !lty_wfg_struct.
-      intros (Hp & Hr & Hk & Hf). split_and!; [done|done| |by apply IH].
+      intros (Hp & Hr & Hk & Hz & Hrt & Hf). split_and!; [done|done| |done|done|by apply IH].
       move: Hk. destruct (wp_uk s); simpl; try done.
     - intros 𝔄 n ? ty lt lt' Hs IH s. have Hf := proj2 (proj2 (cunblk_fold_gen α)) _ _ _ Hs.
       intros (Hp & Hr & Hk & Hz & Hw). split_and!; [done|done| |done|by apply IH].

@@ -652,14 +652,14 @@ Section pctx_fun.
     wp_view s = true → lty_wfg s (pctx_plug K lt) → pctx_no_opened K.
   Proof.
     induction K in s, lt |- *; cbn [pctx_plug pctx_no_opened]; intros Hv; [done|..];
-      first [rewrite lty_wfg_struct ltys_wfg_app; intros (_ & _ & _ & _ & H & _); by eapply IHK; [|exact H]
+      first [rewrite lty_wfg_struct ltys_wfg_app; intros (_ & _ & _ & _ & _ & _ & H & _); by eapply IHK; [|exact H]
             |intros (_ & _ & _ & _ & Hv' & _); by rewrite Hv in Hv'
             |intros (_ & _ & _ & H); by eapply IHK; [|exact H]
             |intros (_ & _ & _ & _ & H); by eapply IHK; [|exact H]
             |intros (_ & _ & _ & _ & H & _); by eapply IHK; [|exact H]
             |intros (_ & _ & _ & _ & _ & H); by eapply IHK; [|exact H]
             |intros (_ & _ & _ & _ & _ & _ & H); by eapply IHK; [|exact H]
-            |intros (_ & _ & _ & H); apply foldr_and_hlist_set_at in H; by eapply IHK; [|exact H]].
+            |intros (_ & _ & _ & H); apply foldr_and_hlist_set_at in H; destruct H as [_ H]; by eapply IHK; [|exact H]].
   Qed.
 
   (** No opened node below a shared reference of a well-formed place. *)

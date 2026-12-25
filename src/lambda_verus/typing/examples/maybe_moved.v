@@ -200,10 +200,10 @@ Section maybe_moved_examples.
     lty_wf_to (pctx_pos (POwn n (PHole (𝔅:=enumₛ EL El)))) (SumLty EL tyl i (lts φ +!! i))
       (SumAnyLty EL (lts φ)).
   Proof.
-    apply lty_wf_to_sum_sumany; [done|done| |].
+    apply lty_wf_to_sum_sumany; [done|done|intros j; apply _| |].
     - intros j p. inv_fin j; [done|]. intros j. inv_fin j; [done|]. intros j. inv_fin j.
     - intros j _. inv_fin j; [|intros j; inv_fin j; [|intros j; inv_fin j]];
-        simpl; split_and!; try done; apply _.
+        simpl; split_and!; try done; first [apply _|apply TCForall_Forall; apply _].
   Qed.
 
   Local Lemma lts_nrc φ i : ∀ j e mm, (lty_num_receipts (lts φ +!! j) e mm ≤ lty_num_receipts (lts φ +!! i) e mm)%nat.

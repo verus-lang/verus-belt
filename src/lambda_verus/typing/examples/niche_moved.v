@@ -66,10 +66,10 @@ Section niche_moved.
     lty_wf_to (pctx_pos (POwn n (PHole (𝔅:=enumₛ NL El)))) (SumLty NL tyl i (lts +!! i))
       (SumAnyLty NL lts).
   Proof.
-    apply lty_wf_to_sum_sumany; [done|done| |].
+    apply lty_wf_to_sum_sumany; [done|done|intros j; apply _| |].
     - intros j p. inv_fin j; [done|]. intros j. inv_fin j; [done|]. intros j. inv_fin j.
     - intros j _. inv_fin j; [|intros j; inv_fin j; [|intros j; inv_fin j]];
-        simpl; split_and!; done.
+        simpl; split_and!; try done; first [apply _|apply TCForall_Forall; apply _].
   Qed.
 
   Lemma niche_move_drop_type ϝ n (kn ku vx: val) :

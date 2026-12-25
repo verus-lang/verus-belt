@@ -19,7 +19,7 @@ trait objects). Removing the stage-2 "no dyn tails" restriction of `lm_wf` is a 
 | 0 re-check of the plan against `main` b61c1700 | done (this file); decisions T1–T5 taken (user, 2026-12-24) |
 | 1 language (`PETail`) | done: `PETail hend ls p`, `tail_off` (the `align_up` by `IntOp` on `usize`), `pe_tok`, the `pe_wp` case, closedness, substitution, `wp_tail_off`, `wp_pe_place` (`typing/place_expr.v`); `vos` + `vok` green |
 | 2 bytes layer, struct types, undo the restriction | 2a done: the metadata argument on `tstruct_goffs`, `struct_goffs`, `struct_goff` (last argument), `tail_align`, its laws; every use site passes `PMThin` (the restriction keeps every offset at its static value), `vos` + `vok` green. 2b (undo the restriction) moved to the end of stage 3, see "Stage 2: what it contains" |
-| 3 place layer | T6 decided (b): 3a together with the program side of 3b. 3a in progress (not committed): `~/vb-scratch/dyn-tails-3a-wip2.patch` (applies to HEAD), see "Stage 3a: state of the work" |
+| 3 place layer | T6 decided (b): 3a together with the program side of 3b. 3a in progress on branch `dyn-tails-wip` (does not build), see "Stage 3a: state of the work". T7 decided (user, 2026-12-25): (a′) extended. Its implementation (branch `dyn-tails-wip`, commit "T7 (a′) extended …") option (i) approved (2026-12-25); the repairs are done on branch `t7-wip` (green), **stopped again**: `type_unfold_vplace_array_instr` and the constructor `pu_field` need the `Sized` premise too, see "Decision T7 (i): implementation and second stop" |
 | 4 rules and examples | not started |
 
 ## MiniRust semantics
@@ -352,35 +352,38 @@ which these lemmas do not have at the root of a context.
 
 ## Stage 3a: state of the work
 
-`~/vb-scratch/dyn-tails-3a-wip2.patch` (applies to HEAD; the branch itself is unchanged and
-green) is the trial patch plus:
+Branch `dyn-tails-wip` (on top of `dyn-tails`; does not build; `dyn-tails` itself is unchanged
+and green) holds the trial patch plus:
 - `pctx_rfn_pmeta_get` moved from `pctx_acc.v` to `lpath.v` (after `pctx_rpmeta_get`), for
   `bmask_plug.v`.
-- `pctx_tree.v` up to line ~1550: `ltype_obown_gplug_close` (sum and union cases: `have Hpmy :
-  prfn_pmeta r = syn_pmeta (pctx_get K y) by rewrite /= /psum_proj_or Hy in Hpmx`, resp.
-  `/union_get`); `gstruct_before_valid` at `syn_pmeta x`; the open lemma after it (offsets at
-  `syn_pmeta x`, `rewrite (pctx_rpmeta_get (GPField L u lb K la) x (prfn_pmeta r)) //` after
-  `pctx_rfn_rpmeta`, and again as `cbn [pctx_obgownb]. rewrite (pctx_rpmeta_get …) //` before
-  `iExists tπh, bkh`); `pctx_obgown_self`, `pctx_obgown_mself` get the premise
-  `⌜pm = syn_pmeta (pctx_get K x)⌝ -∗` (wand form; inner calls `(pctx_obgown_self K with "[//]
-  Fr")`, `(IH with "[//] Fr")`; the sum / union cases first derive `Hpm'` as above);
-  `prfn_bmask_noreg` (field case: the equality of `prfn_pmeta (pctx_rfn (GPField …) x ζm q r')`
-  and `… r` from `pctx_rfn_rpmeta` twice and `Hpm`, `cbn [pctx_rfn] in E`, `rewrite E` after
-  `cbn [pctx_rfn prfn_bmask]`); `pctx_obgown_agree` gets `prfn_pmeta r = syn_pmeta (pctx_get K
-  x)` (after `prfn_pmeta r = pm`), its calls of `pctx_obgown_self` are `(pctx_obgown_self K with
-  "[%] Fr") as %Hself; [rewrite -Hpm; first [exact Hpx|exact Hpy]|]`. Its caller
-  (`pctx_acc.v` line ~1912) must pass the new premise.
-- Not yet checked: `bmask_plug.v` (its only error in the trial was the missing
-  `pctx_rfn_pmeta_get`), `pctx_acc.v`, and everything downstream of `pctx_tree.v`.
+- `bmask_plug.v` (`vok` checked with `cgk`): `prfn_bmask_plug` (`with_strategy opaque
+  [syn_pmeta] simpl` in the hypotheses, `set s := (if u then mty_size _ else _)`, the premise
+  `Hpmx` passed to the slice cases, `Hpy` in the sum and union cases); new `syn_pmeta_bset`
+  (setting the recorded bytes keeps the metadata of a value, for every context), used by
+  `pctx_hole_offset_bset` and `place_forget_gen.v` instead of `syn_pmeta_bset_nosum`
+  (deleted from `pctx_retype.v`); `pctx_rfn_bset` (field case: the metadata of the node).
+- `pctx_tree.v` (`vok` checked with `cgk` up to `pctx_obgown_pe_wp_gen`, line ~2497, whose
+  program side needs `PETail` in `pctx_place` and T7):
+  `pctx_obgown_ochange`, `pctx_obgown_change_same`, `pctx_obgown_change` get the premise `pm =
+  syn_pmeta (pctx_get K x)` (after `prfn_pmeta r' = pm`), with the pattern of
+  `pctx_obgown_self` (`cbn [pctx_obgownb]. rewrite (pctx_rpmeta_get (GPField …) x pm) //`
+  before the field frame is destructed, offsets at `syn_pmeta x`, `Hpy` in the sum and union
+  cases, `(pctx_obgown_self K with "[//] Kf")`); `ltype_obownb_rfn_pmeta` (the offsets of the
+  goal by `match goal`); `ltype_obown_plug_hole` now gives the hole at some location (`∃ tπh
+  bkh lh`; its only caller, `ltype_own_gplug_pmeta`, does not use the location, which is
+  `pctx_thin_ptr` only at the metadata of the value).
+- `pctx_retype.v` (`vok` checked with `cgk`): the calls of `pctx_obgown_self` / `mself` with
+  `"[//] Kf"`, `change (struct_goff(s) L false ?l ?pm …)` for the sized offsets.
 
-Remaining calls of `pctx_obgown_self` / `pctx_obgown_mself` without the new premise (each
-needs `"[%] Kf"` / `"[%] Fr"` and the fact `pm = syn_pmeta (pctx_get K x)` from its lemma, so
-the enclosing lemma may need it as a premise too): `pctx_tree.v` `pctx_obgown_ochange`
-(line ~1527: calls at ~1550, 1608, 1609, 1622, 1655, 1684, 1746; it also sets the hole,
-`pctx_xset K x ob`, so it needs `pctx_rpmeta K (pctx_xset K x ob) pm = pctx_rpmeta K x pm`, to
-prove like `pctx_rpmeta_bset`), `pctx_obgown_change_same` (~1895: calls at ~1914, 1945, 1946,
-1978, 1998, 2013), the lemma at ~2135; `pctx_acc.v` lines ~2192, 3304, 3305, 3356, 3357, 3741,
-3742; `pctx_retype.v` lines ~346, 412, 413.
+Remaining: the callers of `pctx_obgown_change` (`pctx_acc.v` lines ~2078, 3306: pass `pm =
+syn_pmeta (pctx_get K x)`), `pctx_obgown_agree` (`pctx_acc.v` ~1912), the calls of
+`pctx_obgown_self` / `mself` in `pctx_acc.v` (~2192, 3304, 3305, 3356, 3357, 3741, 3742); the
+first errors of a `make -k vok` with this state (before the `bmask_plug.v` / `pctx_tree.v` /
+`pctx_retype.v` repairs): `pctx_xacc.v` 544 (`pctx_hole_offset_hoff`, blocked on T7),
+`pctx_acc.v` 1270, `place_pshr.v` 743, `place_res_ops.v` 647, `place_fat.v` 187
+(`vbytes_shr` at `struct_goff … PMThin`), `place_res_view.v` 2205, `place_proj_rules.v` 923,
+`place_share_comp.v` 2159, `place_write.v` 214 (`pctx_vrfn_set`), `place_resolve.v` 580
+(`fields_omem` at the offsets of `lty_omem`).
 
 Proof patterns found:
 - Rewriting `pctx_rpmeta (GPField …) x pm` fails after `iExists` / `iIntros` have unfolded a
@@ -411,10 +414,281 @@ The program side of 3b (T6 (b)), designed but not started:
   the tail layout for `wp_align_of_meta`.
 - `drop_boxes lt e em` (T3 (a)) and the 6 printed rules, then T4.
 
+## Decision T7: a trait-object tail at a position without metadata
+
+**Decided (user, 2026-12-24): option (a′)**, to be implemented only after two checks:
+put Rust's `Sized` rule into the printed `lty_wfg` (`typing/lty_wf.v`): the children of
+`SumLty` and `UnionLty`, the array elements (and the slice elements, if not already required),
+and the non-last fields of a struct are `syn_sized`; then prove that a well-formed
+`GStructLty` whose last field has `syn_kind` `MKVt` is at a position with `wp_meta s = true`,
+and derive the `GPField` conjuncts of `pctx_mokb` / `pctx_nend` with it. Checks:
+1. no existing printed rule or example builds an enum / union place with an unsized payload /
+   field, a slice / array place of unsized elements, or a struct place with an unsized
+   non-last field;
+2. every root position without metadata (`wp_meta = false`) already holds a sized type.
+
+**Result of the checks (2026-12-24): (a′) needs more than stated; stopped before any edit of
+`lty_wf.v`.**
+
+- Check 1, concrete types: holds. No example or rule has a concrete enum, union, array or
+  struct type with an unsized payload, field or element (every `slice_ty` / `dyn_ty` is a
+  struct tail or behind a pointer; `git grep` of `enum_ty|union_ty|array_ty|struct_ty|
+  tstruct_ty` with `slice_ty|dyn_ty|sliceₛ|dynₛ`). Slice, array, split and `AsArray` places
+  already require `Sized` of their elements.
+- Check 1, generic rules: fails. The rules that unfold a leaf of a generic enum, union or
+  struct type into a compound place build exactly these places for any payload / field types,
+  and `enum_ty`, `union_ty`, `gstruct_ty` put no `Sized` condition on their components. Under
+  (a′) the well-formedness of their output needs `syn_sized` of the payloads / fields, which
+  they cannot prove without a new premise. Through `lty_wfg_unfold_sum`,
+  `lty_wfg_unfold_union`, `lty_wfg_unfold_struct`, `lty_wfg_ofres_sum_unfold`,
+  `lty_wfg_tstruct_fplace` (the head fields of a struct with a slice tail):
+  printed: `type_case_vplace_deep`, `type_case_oplace_res`, `type_case_oplace_res_view`,
+  `type_case_vplace_res_view`, `type_shrblk_unfold_struct_instr`,
+  `tctx_unfold_vplace_shr_union`, `type_unfold_vplace_shr_union_instr`,
+  `type_unfold_vplace_union_instr`, `type_union_invalidate_cell_vplace_instr`,
+  `type_union_invalidate_vplace_instr`, `type_write_union_empty_instr`,
+  `tctx_unfold_oplace_tstruct`; and through internal lemmas (`type_case_vplace_pshr_gen`,
+  `ghost_unfold_vplace_struct`, `tctx_unfold_oplace_struct`, `ghost_unfold_oplace_tstruct`,
+  `ghost_unfold_vplace_tstruct`) the rules `type_case_oplace_pshr`, `type_case_vplace_pshr`,
+  `type_unfold_vplace_struct_instr`, `proj_field_unfold`, `type_unfold_vplace_tstruct_instr`,
+  `proj_hfield_{own,uniq}_unfold`, `proj_t(c)index_{own,uniq}_unfold`, `tctx_unfold_oplace_array`
+  and the examples that use `tctx_unfold_oplace_struct` directly (about 30). These would get a
+  premise `Forall Sized` / `HForall Sized` of the components (concrete uses discharge it by
+  `apply _`): a strengthening of about 20 printed rules, not in the approved list.
+- The rule as stated is also too narrow in two places, where a struct with a trait-object
+  tail can sit at a position without metadata:
+  - the last field of a struct without an unsized tail (`GStructLty L false`, position
+    `wpos_field s false true`, `wp_meta = false`): `gstructₛ L false 𝔄l` is `syn_sized` for any
+    fields (`struct_meta`), so all its fields (not only the non-last ones) must be sized;
+  - the payloads of an enum at any variant (`SumAnyLty`, `wpos_child`): enum payloads like
+    those of `SumLty`.
+- Check 2: fails. `lty_wf` starts at `wpos_top` (`wp_meta = false`) and does not require the
+  root type to be sized. The roots of places in practice: owned locations (`PLocal` /
+  `POwn`, the place type `OwnPtrLty`, a pointer) and values (`vplace_own0` of any other place
+  type, e.g. `tctx_ty_to_vplace` gives `p ◁ₗ OfTy ty` for every `ty`). A value root of a struct
+  type with a trait-object tail is excluded by nothing syntactic (only semantically: an unsized
+  type has `never_mty`). Under (a′), `pctx_mok_of_wf` (arbitrary `c` at the root) would need
+  either a root conjunct in `lty_wf` (`syn_sized` of the root, or of the root when it is a
+  compound node; one more printed strengthening, and `tctx_ty_to_vplace` and the other rules
+  that create value roots of generic types would need `Sized` unless the conjunct exempts
+  leaves) or an internal premise (the first step of the context is a pointer, `PctxVRoot`, or
+  the root is sized), to check at its ~35 calls.
+
+Options:
+- **(a) Recommended (the earlier recommendation).** The node condition in `lty_wknode`: a
+  `GStructLty _ true lts` whose last field has `syn_kind` `MKVt` only at a position with
+  `wp_meta s = true`. It is local to the struct node, so it covers the root, the last field
+  of a sized struct, `SumAnyLty` payloads and union fields at once, and it constrains no
+  leaf: the generic unfold rules above are unaffected (the structs with an unsized tail that
+  they build have a slice tail, kind `MKLen`, where the condition is vacuous by computation;
+  a rule that changes a hole into such a struct proves `lty_wf_to` at the hole's position as
+  today). One printed strengthening (`lty_wknode`, part of `lty_wfg` / `lty_wf`); only places
+  Rust rejects are excluded; the `pctx_mokb` / `pctx_nend` conjuncts follow by the existing
+  induction of `pctx_mok_of_wfg` / `pctx_nend_of_wfg`.
+- (a′) extended: the `Sized` rule of the decision plus all fields of `GStructLty L false`,
+  the `SumAnyLty` payloads and the root (a conjunct of `lty_wf` or an internal premise), and
+  `Sized` premises on the ~20 printed unfold / case rules listed above.
+- (a′) restricted to compound children: `syn_sized` only of the children that are not leaves
+  (`lty_ileafb lt = false`); the unfold rules (which build leaves) are then unaffected, but
+  every rule that unfolds a leaf at a child position into a compound node needs `syn_sized`
+  of it (for a struct with a slice tail below an enum payload or a union field, e.g.
+  `tctx_unfold_oplace_tstruct` in a context through `PSum`), and the root and the
+  `GStructLty L false` / `SumAnyLty` cases remain as in (a′) extended.
+
+## Decision T7: implementation and stop
+
+**Decided (user, 2026-12-25): (a′) extended**, as an approved printed strengthening of
+`lty_wfg` / `lty_wf`: `syn_sized` of the payloads of `SumLty` and `SumAnyLty`, of the fields of
+`UnionLty`, of the array / slice / split / `AsArray` elements (already required), of all
+fields of `GStructLty L false`, of the non-last fields of `GStructLty L true`, and of the root;
+`Sized` premises on the printed generic unfold / case rules that need them (the ~20 rules
+listed above, through the internal lemmas listed there, the `proj_*` unfold rules included);
+then the lemma that a well-formed `GStructLty` with a trait-object tail is at a position with
+`wp_meta s = true`, and the `pctx_mokb` / `pctx_nend` conjuncts from it. Stop conditions: the
+root condition forces `Sized` premises on rules beyond the list (e.g. value-root rules such as
+`tctx_ty_to_vplace` at unsized types used by examples), other printed rules beyond the list
+need the premise, or an existing example stops typing.
+
+What is implemented (commit "WIP (does not build): T7 (a′) extended …" on `dyn-tails-wip`; the
+same change was first made on a checkout of `dyn-tails` and built with `make -k vos` / `make
+-k vok` to list the failures):
+- `lty_wfg` (`typing/lty_wf.v`): the struct arm `… ∧ Forall Sized (if u then removelast 𝔄l
+  else 𝔄l) ∧ (wp_root s = true → Sized (gstructₛ L u 𝔄l))`; the sum arm `Sized (𝔅l !!ₗ i) ∧
+  …`; the union arm `Sized 𝔅 ∧ …` for each valid field; the `SumAnyLty` arm `Sized 𝔅 ∧ …` for
+  each component. The root condition is the conjunct of the struct arm: a struct at the root
+  is sized. This is weaker than "the root is sized" (a leaf at the root may be unsized, as
+  `tctx_ty_to_vplace` creates it at any type, and so may a slice place), and it is all that the
+  lemma below needs (every other compound node at the root has a type of kind `MKThin` or
+  `MKLen`). For it, `wpos_blk` and `wpos_open` keep `wp_root` of their node (the contents of a
+  shared-blocked or opened node at the root count as the root): otherwise a shared-blocked
+  unsized struct at the root would give an unsized struct at the root by
+  `lty_wfg_shrblk_elim`. `wp_root` had no other use.
+- New lemmas (`lty_wf.v`): `Forall_llookup`, the instance `sized_llookup` (`TCForall Sized
+  𝔄l` gives `Sized (𝔄l !!ₗ i)`), `struct_fields_sized`, `syn_kind_tstruct`, `pctx_root_sized`,
+  `pctx_kind_meta_of_wfg` (below the root, at a position without metadata, no node has kind
+  `MKVt`: the types there are sized, but the tails and contents, whose kind is that of their
+  node), `lty_wfg_tstruct_vt_meta`, `lty_wf_tstruct_vt_meta` (a struct whose tail has kind
+  `MKVt` is at a position with `wp_meta = true`). `solve_lty_wf` handles `Forall` and the
+  implication of the struct arm. The `pctx_mokb` / `pctx_nend` conjuncts are not added yet
+  (they come with `PETail` in `pctx_place`).
+- `lty_wf.v` is checked (`cgk`); repaired: `place_resolve.v`, `place_read.v`,
+  `place_res_rslv.v`, `place_deep.v`, `place_own.v` (the internal lemmas `lty_wfg_unfold_struct`
+  / `_sum` / `_union`, `lty_wfg_ofres_sum_unfold` take the premises; `type_case_vplace_deep`,
+  `type_case_oplace_res`, `tctx_unfold_oplace_struct` take `TCForall Sized 𝔄l`).
+- Not yet repaired (first errors of `make -k vok` on `dyn-tails` + this change): `pctx_acc.v`
+  654 (pattern, fixed, not rechecked), `place_res.v` 142 (`pctx_root_sized` needs its context
+  explicitly), `place_res_view.v` 688, `place_sum_any.v` 390 (below), `place_fat.v` 1769
+  (`lty_wfg_tstruct_fplace`: head fields), `place_forget_gen.v` 273 (`lty_wfg_plug_retype_any`:
+  `syn_sized (ulmₛ 𝔅)` of a sized hole), `place_proj.v` 578 (below), `place_pshr.v` 1866,
+  `place_puniq.v` 626, `place_res_case.v` 807, `place_share_comp.v` 3030, `place_shrblk_conv.v`
+  258 (its rule already has `forallb syn_sized 𝔄l`), `place_union.v` 895, and the examples
+  `maybe_moved.v` 206, `sum_any.v` 100, `sum_any_uniq.v` 94 (hand-written `lty_wf_to` proofs of
+  concrete components: they need `Sized` of the concrete payloads, e.g. `repeat constructor`;
+  they still type). All of these are in the approved list or internal, except the items below.
+
+**Stop: printed items beyond the approved list need the premise.**
+1. `tctx_oplace_ofty_sumany` (printed, `@check`): it unfolds a leaf `OfTy (enum_ty EL tyl)`
+   into `SumAnyLty EL (hmap OfTy tyl)` for any payload types. With `Sized` of the `SumAnyLty`
+   components it needs `TCForall Sized 𝔄l` (no semantic way out: the value of the enum only
+   tells the variant of the value).
+2. `lty_wf_to_sum_sumany` and `lty_wf_to_sum_sumany_uk` (printed, `@check`: the side condition
+   of the joins `tctx_oplace_sum_sumany`, `type_sum_sumany_*`): from a `SumLty` at variant `i`
+   (which gives `Sized` of payload `i` only) to the `SumAnyLty`, they need `Sized` of every
+   payload (implemented as a premise `∀ j, Sized (𝔄l !!ₗ j)`). The join rules themselves are
+   unchanged (they take `lty_wf_to` as a premise, computed in the examples).
+3. `proj_ctx` and `proj_unf` (printed inductives, `@print`): their constructors carry the side
+   conditions of the `proj_*` unfold rules. `pj_field` has `syn_sized 𝔄 = true ∨ (u = true ∧
+   𝔄la = [])` for the projected field only; the struct it unfolds needs `Sized` of all fields
+   but the tail (`lty_wfg_proj_view_gen`, `place_proj.v` 578), so `pj_field` (and the
+   constructors of `proj_unf` that unfold structs with a slice tail, `pu_hfield_own` /
+   `pu_hfield_uniq`, `pu_t(c)index_*`) need the premise, e.g. `Forall Sized (if u then
+   removelast (𝔄lb ++ 𝔄 :: 𝔄la) else 𝔄lb ++ 𝔄 :: 𝔄la)` replacing the present one (it implies
+   it), discharged by `solve_field_sized` / `solve_proj_side`. This is the premise of "the
+   `proj_*` unfold rules" of the approved list, but placed in printed inductives.
+
+Not affected: the root (value roots of unsized leaves such as `tctx_ty_to_vplace` keep no
+premise, by the struct-only root condition); no example stops typing so far (the three
+example proofs above only need the concrete `Sized` facts). The join rules
+`tctx_oplace_sum_sumany`, `type_sum_sumany_oplace_instr`, `type_sum_sumany_vplace(_skips)_instr`
+keep their statements.
+
+Options for the user:
+- (i) Approve items 1–3 as part of (a′) extended (then: finish the repairs above, then 3a / 3b).
+- (ii) Drop `SumAnyLty` from the `Sized` rule (items 1 and 2 disappear): its components are not
+  reached by a context step, so `pctx_kind_meta_of_wfg` does not need them; but the case on an
+  enum at any variant (`lty_wf_to_sumany_sum`, `SumAnyLty` → `SumLty` at `j`) then needs `Sized`
+  of component `j` as a premise of the printed `type_case_vplace_sumany_deep` /
+  `tctx_oplace_sumany_sum` / `type_sumany_sum_vplace_instr` instead (to check).
+- (iii) Option (a) of T7 (the node condition in `lty_wknode`), which needs none of these
+  premises.
+
+**Decided (user, 2026-12-25): option (i).** Items 1–3 are approved as part of (a′) extended:
+`tctx_oplace_ofty_sumany` gets `TCForall Sized 𝔄l`; `lty_wf_to_sum_sumany` and
+`lty_wf_to_sum_sumany_uk` get `∀ j, Sized (𝔄l !!ₗ j)`; the constructors of `proj_ctx` /
+`proj_unf` (`pj_field`, `pu_hfield_own` / `pu_hfield_uniq`, `pu_t(c)index_*`) require the
+non-tail fields sized (e.g. `Forall Sized (if u then removelast … else …)`), replacing the
+weaker present condition. Also reported and not objected to: the root condition only for a
+struct at the root, and `wpos_blk` / `wpos_open` keeping `wp_root`. Any further printed item
+that needs the premise is a stop condition.
+
+## Decision T7 (i): implementation and second stop (2026-12-25)
+
+Branch `t7-wip` (from `dyn-tails` 06e3b47a, without the stage-3a changes; merged into
+`dyn-tails-wip`): the T7 change of commit d9432fd7 applied to `dyn-tails`, plus the repairs. With
+it, `make -j16 vos && make -j16 vok` is green (see the commit). It is **not** on `dyn-tails`,
+because the repairs need the `Sized` premise on printed items outside the approved list (below).
+
+Printed changes (all strengthenings by `Sized` premises; approved by T7 (a′) extended / (i)
+unless marked):
+- `lty_wfg` / `lty_wf`: the `Sized` conjuncts of "Decision T7: implementation and stop"; `wpos_blk`,
+  `wpos_open` keep `wp_root`.
+- `TCForall Sized 𝔄l` (the payloads / fields): `type_case_vplace_deep`, `type_case_oplace_res`,
+  `type_case_oplace_res_view`, `type_case_vplace_res_view`, `type_case_vplace_pshr`,
+  `tctx_oplace_ofty_sumany` (item 1), `type_unfold_vplace_union_instr`,
+  `type_union_invalidate_vplace_instr`, `type_union_invalidate_cell_vplace_instr`,
+  `type_write_union_empty_instr`, `tctx_unfold_vplace_shr_union`,
+  `type_unfold_vplace_shr_union_instr`, `type_unfold_vplace_struct_instr`,
+  `tctx_unfold_oplace_tstruct`, `type_unfold_vplace_tstruct_instr` (the head fields);
+  `type_shrblk_unfold_struct_instr` keeps its `forallb syn_sized 𝔄l` (unchanged statement).
+- `lty_wf_to_sum_sumany`, `lty_wf_to_sum_sumany_uk`: `∀ j, Sized (𝔄l !!ₗ j)` (item 2).
+- `proj_ctx`: `pj_field` has `Forall Sized (if u then removelast (𝔄lb ++ 𝔄 :: 𝔄la) else 𝔄lb ++ 𝔄
+  :: 𝔄la)` instead of `syn_sized 𝔄 = true ∨ (u = true ∧ 𝔄la = [])` (item 3; the old condition
+  follows, `struct_field_sized_or_tail`); `proj_unf`: `pu_tindex_own`, `pu_tindex_uniq`,
+  `pu_tcindex_own`, `pu_tcindex_uniq` get `TCForall Sized 𝔄l`, `pu_hfield_own`, `pu_hfield_uniq`
+  get `TCForall Sized (𝔄lb ++ 𝔄h :: 𝔄la)` (item 3). `solve_field_sized` solves the new premise of
+  `pj_field` for concrete fields.
+- **Not approved (stop):** `type_unfold_vplace_array_instr` (printed, `@check`) gets `Sized 𝔄`
+  (the elements of the array; it is `type_unfold_vplace_struct_instr` at the array layout, whose
+  fields are `replicate n 𝔄`).
+- **Not approved (stop):** the constructor `pu_field` of the printed `proj_unf` gets `TCForall
+  Sized (𝔄lb ++ ℭ :: 𝔄la)` (the fields of the sized struct it unfolds, through
+  `proj_field_unfold`); not in the parenthesized list of item 3.
+- **Example (to confirm):** `examples/union_generic.v` (`union U<T> { a: T, b: u32 }` for a generic
+  `T`) now assumes `Sized 𝔄` in its section (Rust's implicit bound `T: Sized`), for
+  `type_write_union_empty_instr`. The other examples only needed concrete `Sized` facts
+  (`sum_any.v`, `sum_any_uniq.v`, `niche_moved.v`, `maybe_moved.v`, `box_conv.v`: proof scripts).
+
+Internal lemmas changed: `lty_wfg_unfold_struct` / `_sum` / `_union`, `lty_wfg_ofres_sum_unfold`,
+`lty_wfg_tstruct_fplace` (also `wp_root s = false`), `lty_wf_to_unone` (its premise gets `wp_root s
+= false`), `lty_wfg_proj_view(_gen)` (`wp_root s0 = false`), `tctx_unfold_oplace_struct`,
+`tctx_unfold_oplace_array`, `ghost_unfold_vplace_struct`, `ghost_unfold_vplace_tstruct`,
+`ghost_unfold_oplace_tstruct`, `type_case_vplace_pshr_gen`, `type_case_vplace_pshr_root`,
+`type_case_oplace_pshr`, `type_unfold_oplace_struct_instr`, `type_unfold_oplace_union_instr`,
+`type_union_invalidate_oplace_instr`, `type_union_invalidate_cell_oplace_instr`, the
+`proj_*_unfold` lemmas of `place_proj.v`. New: `Forall_llookup(_2)`, `sized_llookup`,
+`sized_replicate`, `Forall_sized_forallb`, `pctx_gpos_root`, `pctx_gpos_uend_root`,
+`pctx_root_retype_sized` (renamed from the clashing `pctx_root_sized` of `lty_wf.v`),
+`pctx_root_sized_retype` (`place_forget_gen.v`), `struct_field_sized_or_tail`,
+`edt_okk_ofty_sized` (`elaborated_drop.v`: a tree at a leaf is at a sized type, so the printed
+`edt_okk` needs no premise).
+
+Options for the user:
+- (i) Approve `type_unfold_vplace_array_instr` (`Sized 𝔄`) and `pu_field` (`TCForall Sized …`),
+  and the `Sized 𝔄` assumption of `union_generic.v`; then the `t7-wip` state goes onto
+  `dyn-tails`, and the work continues with the `pctx_mokb` / `pctx_nend` conjuncts and 3a / 3b.
+- (ii) Avoid the premise of `type_unfold_vplace_array_instr` by requiring `Sized 𝔄` in `array_ty`
+  (or `ArrayLen`): a different printed change (of a type), not recommended.
+
+## The options of T7 as first presented
+
+Found while repairing `pctx_xacc.v` (`pctx_hole_offset_hoff`) and checking the design of
+`pctx_bptrs_pe_wp` ("`c = true` at a dyn tail, to require in `pctx_mok`, from the
+well-formedness"). Two places need that a field step into the tail of a struct whose tail has a
+trait object (`syn_kind 𝔄 = MKVt`, where `struct_goff` depends on the metadata) happens only
+where the program has the metadata of the struct (`wp_meta s = true`: on a tail path below a
+dereference):
+- the program: `PETail` computes `AlignOfOp ls` of the metadata of its operand (`pe_wp true`),
+  so `pctx_bptrs_pe_wp` needs `c = true` there (`pctx_mok`);
+- the regions of unfolded unions: the exclusive bytes (`pctx_excl`, the printed `lty_excl`, at
+  static offsets: `lty_excl_plug`) must be at the locations of the hole (`pctx_hole_offset`, at
+  the metadata of the value): `pctx_hole_offset_hoff` (`pctx_xacc.v`; used by the writes into
+  union fields, `pctx_xacc.v` ~929, ~1179, and `place_res_ops.v` ~422, ~1803, ~1870). Below a
+  union, `wp_meta = false` at every position down to the next pointer step.
+
+`lty_wfg` (printed) has no such condition: a `GStructLty` with a trait-object tail is
+well-formed at any position (a union field, an enum payload, an array element), so neither
+`pctx_mok_of_wfg` nor `pctx_nend_of_wfg` can give it. Rust rejects such types (union fields,
+enum payloads and array elements are sized); the value of a union field of such a type would be
+junk.
+- **(a) Recommended.** A node condition in `lty_wknode` like the one of the splits at
+  `EndLength` (`px_end px = true → wp_meta s = true`): a struct place type whose tail type has
+  kind `MKVt` only where the program has the metadata (`GStructLty _ u lts`: `u = true →
+  syn_kind (last field) = MKVt → wp_meta s = true`). A strengthening of the printed
+  `lty_wfg` / `lty_wf` that excludes only places Rust rejects; no existing rule or example is
+  affected (they have no trait-object tails). Then `pctx_mokb` gets `u && hnilb la &&
+  bool_decide (syn_kind 𝔄 = MKVt) → c = true` at `GPField` and `pctx_nend` the same with
+  `False` (both internal), from `pctx_mok_of_wfg` / `pctx_nend_of_wfg`.
+- (b) The same condition as a separate premise of the rules that use `PETail` or unions (many
+  printed rules change instead of one definition).
+- (c) No condition: `pctx_place` uses `PETail` only where the flag `c` holds and `PEField` at the
+  static offset elsewhere; the locations of a dyn tail without metadata would not be those of
+  the program, so `pctx_bptrs_pe_wp` and `pctx_hole_offset_hoff` fail (not an option).
+
 ## Next steps (stage 3 onward)
 
-0. T6 (b) (decided): steps 1 and 3 below are one step (start from
-   `~/vb-scratch/dyn-tails-3a-wip2.patch`, see "Stage 3a: state of the work"), then step 2.
+0. T7: decided (a′) extended with option (i) (2026-12-25); repairs done on `t7-wip` (green),
+   stopped on two further printed items, see "Decision T7 (i): implementation and second stop". T6 (b) (decided): steps 1 and 3 below are one step (continue from branch
+   `dyn-tails-wip`, see "Stage 3a: state of the work"), then step 2.
 1. Stage 3a, the metadata at the place-layer sites (restriction still in place, every step
    built clean). Find the sites with `git grep -n "PMThin" -- src | grep goff`. Definitions:
    `prfn_bmask` (`lstate.v`: `syn_pmeta (prfn_wit r)`), `struct_node`, `struct_bnodeb`,
@@ -441,6 +715,13 @@ The program side of 3b (T6 (b)), designed but not started:
    `align_of_val`, the method call on the tail, free of `Box<S<dyn Tr>>`,
    `typing/examples/dyn_tail.v` with `S { x: u32, y: dyn Shape }` and `T { b: Box<i32>, z: dyn
    Tr }`, `minirust-ops.md` rows, manifest entries).
+
+Merge of `origin/main` (at the end): `main` has the abbreviation rename (`off`→`offset`,
+`ovf`→`overflow`, `vt`→`vtable`, `MKVt`→`MKVtable`, `PMVt`→`PMVtable`, …; merged c0da28d1 /
+47da6efc). First run `python3 ~/vb-scratch/rename-abbrevs.py REPO_ROOT --dry-run --check-clashes`
+on this branch (check clashes with the new names `tail_off`, `PETail`, `tail_align`, …), then
+without `--dry-run`, build, commit, then merge; `~/vb-scratch/interface-diff.sh REPO` checks that
+the interface changes are renames only.
 
 Each step built clean (`make -j16 vos && make -j16 vok`) and committed; closing checks as in
 `vtables-handover.md`.

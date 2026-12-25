@@ -117,10 +117,10 @@ Section res_conv.
   Qed.
 
   Lemma lty_wfg_ofres_sum_unfold s {EL 𝔄l} (T: type (enumₛ EL 𝔄l)) (tyl: typel 𝔄l) i :
-    lty_wfg s (OfRes T) → lty_wfg s (SumLty EL tyl i (OfRes (tyl +!! i))).
+    Sized (𝔄l !!ₗ i) → lty_wfg s (OfRes T) → lty_wfg s (SumLty EL tyl i (OfRes (tyl +!! i))).
   Proof.
-    intros H. destruct (lty_wfg_ofres_inv _ _ H) as (Hp & Hr & Hk).
-    split_and!; [by rewrite Hp|destruct (wp_res s); [by left|done]|simpl; by destruct Hk as [->|[_ [-> | ->]]]|].
+    intros Hz H. destruct (lty_wfg_ofres_inv _ _ H) as (Hp & Hr & Hk).
+    split_and!; [by rewrite Hp|destruct (wp_res s); [by left|done]|simpl; by destruct Hk as [->|[_ [-> | ->]]]|done|].
     apply lty_wfg_ofres_intro; [done|done|]. apply wp_resok_child; [done| |by destruct (wp_uk s)|by destruct (wp_uk s)].
     rewrite /uk_in. by destruct (wp_uk s).
   Qed.
@@ -137,8 +137,10 @@ Section res_conv.
       try done; intros Hns Hnu.
     - intros _. by apply Hlt'.
     - destruct u; [done|]. rewrite !lty_wfg_struct !ltys_wfg_app.
-      intros (? & _ & _ & Hb & H & ?). split_and!; [done|by rewrite Hr|by rewrite /= Hk|done| |done].
-      eapply IHK; [| | |done|done|exact H]; by rewrite /= ?Hk.
+      intros (? & _ & _ & Hz & _ & Hb & H & ?). split_and!; [done|by rewrite Hr|by rewrite /= Hk| |intros _; exact I|done| |done].
+      + revert Hz. rewrite /= !Forall_app !Forall_cons. intros (? & _ & ?). split_and!; [done| |done].
+        by apply (pctx_root_retype_sized K).
+      + eapply IHK; [| | |done|done|exact H]; by rewrite /= ?Hk.
     - intros (? & _ & _ & H). split_and!; [done|by rewrite Hr|by rewrite /= Hk|].
       eapply IHK; [| | |done|done|exact H]; by rewrite /= ?Hk.
   Qed.
@@ -299,7 +301,7 @@ Section res_sum.
       the discriminant is read from the bytes of the resolved leaf ([GetDiscr]), the leaf is
       unfolded into a sum place at the variant [i] of its value, with a resolved payload,
       and the program continues with branch [i]. *)
-  Lemma type_case_oplace_res {EL 𝔄l 𝔄 𝔅l 𝔇} `{!Sized 𝔄} E L I (C: cctx 𝔇) p n (K: pctx (enumₛ EL 𝔄l) 𝔄)
+  Lemma type_case_oplace_res {EL 𝔄l 𝔄 𝔅l 𝔇} `{!Sized 𝔄, !TCForall Sized 𝔄l} E L I (C: cctx 𝔇) p n (K: pctx (enumₛ EL 𝔄l) 𝔄)
       `{!PctxOwnedPath K} (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
     IntoPlistc el el' →
     ([∗ nat] i < length 𝔄l, typed_body E L I C
@@ -348,7 +350,7 @@ Section res_sum.
     { iApply proph_obs_impl; [|done]=>/= ?. by rewrite -?Hy to_xsum_pinj. }
     iFrame "T". iExists (MLitV (VPtr l)). iSplit; [done|].
     iSplit; [iPureIntro; apply (lty_wf_plug_change_owned (POwn n K) (OfRes (enum_ty EL tyl))); [done|];
-      apply (lty_wfg_ofres_sum_unfold _ (enum_ty EL tyl)), (lty_wf_plug (POwn n K)), Hwf|].
+      apply (lty_wfg_ofres_sum_unfold _ (enum_ty EL tyl)); [apply _|apply (lty_wf_plug (POwn n K)), Hwf]|].
     iExists D, d, g. iFrame "⧖".
     rewrite oroot_val_sized.
     rewrite (lty_num_receipts_plug_eq K (OfRes (enum_ty EL tyl)) (SumLty EL tyl j (OfRes (tyl +!! j)))) //.

@@ -205,7 +205,7 @@ Section steps.
 
   (** *** A field *)
 
-  Lemma proj_field_unfold {𝔄lb 𝔄 𝔄la ℭ} E L p Lay (K: pctx (structₛ Lay (𝔄lb ++ 𝔄 :: 𝔄la)) ℭ)
+  Lemma proj_field_unfold {𝔄lb 𝔄 𝔄la ℭ} `{!TCForall Sized (𝔄lb ++ 𝔄 :: 𝔄la)} E L p Lay (K: pctx (structₛ Lay (𝔄lb ++ 𝔄 :: 𝔄la)) ℭ)
       `{!PctxNoShr K} `{!PctxVRoot K} (tyb: typel 𝔄lb) (ty: type 𝔄) (tya: typel 𝔄la) :
     lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (OfTy (struct_ty Lay (tyb h++ ty +:: tya)))) +[]
@@ -569,17 +569,18 @@ Section steps.
   Lemma lty_wfg_proj_view_gen {𝔄 𝔅} pjs (T: type 𝔄) (K: pctx 𝔅 𝔄) ty g s o s0 :
     proj_ctx pjs T K ty g s o → Forall (λ pi, Closed [] pi) (proj_paths pjs) →
     wp_view s0 = true → wp_res s0 = false → wp_part s0 = false → wp_uk s0 = UNone →
-    syn_sized 𝔄 = true ∨ wp_meta s0 = true →
+    syn_sized 𝔄 = true ∨ wp_meta s0 = true → wp_root s0 = false →
     lty_wfg s0 (pctx_plug K (OfTy ty)).
   Proof.
-    intros Hc. revert s0. induction Hc; intros s0 Hcl Hv Hr Hp Hk Hm; cbn [pctx_plug];
+    intros Hc. revert s0. induction Hc; intros s0 Hcl Hv Hr Hp Hk Hm Hrt; cbn [pctx_plug];
       try pose proof (Forall_inv Hcl) as Hpi.
     - split_and!; by rewrite /= ?Hp ?Hr ?Hk.
-    - rewrite lty_wfg_struct ltys_wfg_app. split_and!; [by rewrite Hp|by rewrite Hr|by rewrite /= Hk| | |].
+    - rewrite lty_wfg_struct ltys_wfg_app.
+      split_and!; [by rewrite Hp|by rewrite Hr|by rewrite /= Hk|done|by rewrite Hrt| | |].
       + clear -Hk. induction tyb; constructor; [|done]. apply lty_wfg_leaf_any; [done..|]. rewrite /= Hk. by left.
       + apply IHHc; [done|..]; try by rewrite /= ?Hv ?Hk ?andb_false_r.
-        match goal with Hs: syn_sized _ = true ∨ (_ = true ∧ _ = []) |- _ =>
-          destruct Hs as [?|[-> ->]]; [by left|] end.
+        match goal with Hs: Forall Sized _ |- _ =>
+          destruct (struct_field_sized_or_tail _ Hs) as [?|[-> ->]]; [by left|] end.
         inv_hlist tya. destruct (syn_sized 𝔄) eqn:Hs; [by left|right].
         rewrite syn_sized_tstruct Hs in Hm. destruct Hm as [?|Hm]; [done|]. by rewrite /= Hm.
       + clear -Hk. induction tya; split; [|done]. apply lty_wfg_leaf_any; [done..|]. rewrite /= Hk. by left.
@@ -616,9 +617,9 @@ Section steps.
   Lemma lty_wfg_proj_view {𝔄 𝔅} pjs (T: type 𝔄) (K: pctx 𝔅 𝔄) ty g s o s0 :
     proj_ctx pjs T K ty g s o → Forall (λ pi, Closed [] pi) (proj_paths pjs) →
     wp_view s0 = true → wp_res s0 = false → wp_part s0 = false → wp_uk s0 = UNone →
-    wp_meta s0 = true →
+    wp_meta s0 = true → wp_root s0 = false →
     lty_wfg s0 (pctx_plug K (OfTy ty)).
-  Proof. intros. eapply lty_wfg_proj_view_gen; [done..|by right]. Qed.
+  Proof. intros. eapply lty_wfg_proj_view_gen; [done..|by right|done]. Qed.
 
   (** *** The referent of a shared reference: a view, changed at once along the rest *)
 
@@ -715,7 +716,7 @@ Section steps.
     rewrite /PctxOwnedPath in H1. rewrite /PctxNoShr. induction K1; simpl in *; try done; auto.
   Qed.
 
-  Lemma proj_tindex_own_unfold {𝔄l 𝔄 𝔅} `{!Sized 𝔄} E L p m SL
+  Lemma proj_tindex_own_unfold {𝔄l 𝔄 𝔅} `{!TCForall Sized 𝔄l} `{!Sized 𝔄} E L p m SL
       (K0: pctx (tstructₛ SL (𝔄l ++ [sliceₛ 𝔄])) 𝔅) `{!PctxOwnedPath K0} (tyl: typel 𝔄l) (ty: type 𝔄)
       pi (w: ~~𝔄) :
     pctx_fat K0 true = true →
@@ -797,7 +798,7 @@ Section steps.
   Qed.
 
   (** The same at a constant index [k] (the tail split at [k] and [1]). *)
-  Lemma proj_tcindex_own_unfold {𝔄l 𝔄 𝔅} `{!Sized 𝔄} E L p m SL
+  Lemma proj_tcindex_own_unfold {𝔄l 𝔄 𝔅} `{!TCForall Sized 𝔄l} `{!Sized 𝔄} E L p m SL
       (K0: pctx (tstructₛ SL (𝔄l ++ [sliceₛ 𝔄])) 𝔅) `{!PctxOwnedPath K0} (tyl: typel 𝔄l) (ty: type 𝔄)
       k (w: ~~𝔄) :
     pctx_fat K0 true = true →
@@ -1093,7 +1094,7 @@ Section steps.
     apply pctx_lft'_subseteq.
   Qed.
 
-  Lemma proj_tindex_uniq_unfold {𝔄l 𝔄 𝔅} `{!Sized 𝔄} E L p SL
+  Lemma proj_tindex_uniq_unfold {𝔄l 𝔄 𝔅} `{!TCForall Sized 𝔄l} `{!Sized 𝔄} E L p SL
       (K: pctx (tstructₛ SL (𝔄l ++ [sliceₛ 𝔄])) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (tyl: typel 𝔄l) (ty: type 𝔄) pi (w: ~~𝔄) :
     is_Some (pctx_uend K) →
@@ -1176,7 +1177,7 @@ Section steps.
   Qed.
 
   (** The same at a constant index [k]. *)
-  Lemma proj_tcindex_uniq_unfold {𝔄l 𝔄 𝔅} `{!Sized 𝔄} E L p SL
+  Lemma proj_tcindex_uniq_unfold {𝔄l 𝔄 𝔅} `{!TCForall Sized 𝔄l} `{!Sized 𝔄} E L p SL
       (K: pctx (tstructₛ SL (𝔄l ++ [sliceₛ 𝔄])) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (tyl: typel 𝔄l) (ty: type 𝔄) k (w: ~~𝔄) :
     is_Some (pctx_uend K) →
@@ -1276,7 +1277,7 @@ Section steps.
       hmap (λ _ ty, OfTy ty) tyb h++ OfTy ty +:: (hmap (λ _ ty, OfTy ty) tya h++ +[OfTy (slice_ty te)]).
   Proof. rewrite hmap_app /= hmap_app. done. Qed.
 
-  Lemma proj_hfield_own_unfold {𝔄lb 𝔄 𝔄la ℭ 𝔅} `{!Sized ℭ} E L p m SL
+  Lemma proj_hfield_own_unfold {𝔄lb 𝔄 𝔄la ℭ 𝔅} `{!TCForall Sized (𝔄lb ++ 𝔄 :: 𝔄la)} `{!Sized ℭ} E L p m SL
       (K0: pctx (tstructₛ SL (𝔄lb ++ 𝔄 :: (𝔄la ++ [sliceₛ ℭ]))) 𝔅) `{!PctxOwnedPath K0}
       (tyb: typel 𝔄lb) (ty: type 𝔄) (tya: typel 𝔄la) (te: type ℭ) :
     pctx_fat K0 true = true →
@@ -1314,7 +1315,7 @@ Section steps.
     by apply ghost_fold_oplace_tstruct, pctx_fat_hfat.
   Qed.
 
-  Lemma proj_hfield_uniq_unfold {𝔄lb 𝔄 𝔄la ℭ 𝔅} `{!Sized ℭ} E L p SL
+  Lemma proj_hfield_uniq_unfold {𝔄lb 𝔄 𝔄la ℭ 𝔅} `{!TCForall Sized (𝔄lb ++ 𝔄 :: 𝔄la)} `{!Sized ℭ} E L p SL
       (K: pctx (tstructₛ SL (𝔄lb ++ 𝔄 :: (𝔄la ++ [sliceₛ ℭ]))) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (tyb: typel 𝔄lb) (ty: type 𝔄) (tya: typel 𝔄la) (te: type ℭ) :
     is_Some (pctx_uend K) →
@@ -1408,7 +1409,8 @@ Section proj_unf.
       owned fat position ([pu_tindex_own]) and at the whole referent of a unique borrow, at any
       depth ([pu_tindex_uniq]) ([b.data[i]], [s.data[i]], [( *p).data[i]]), and at a
       constant index likewise ([pu_tcindex_own], [pu_tcindex_uniq]: [b.data[2]], [s.data[2]]); a head
-      field of such a struct likewise ([pu_hfield_own], [pu_hfield_uniq]: [b.len], [s.len]). An
+      field of such a struct likewise ([pu_hfield_own], [pu_hfield_uniq]: [b.len], [s.len]); the
+      head fields of such a struct are sized. An
       element of the slice pointee of a root box, at a runtime or a constant index
       ([pu_index_oslice], [pu_cindex_oslice]: [( *b)[i]] for [b: Box<[T]>]). *)
   Inductive proj_unf (E: elctx) (L: llctx) : ∀ {𝔄 ℭ}, pctx ℭ 𝔄 → list proj → type ℭ →
@@ -1417,7 +1419,7 @@ Section proj_unf.
       nat → Prop :=
   | pu_nil {𝔄 ℭ} (K: pctx ℭ 𝔄) (T: type ℭ) :
       proj_unf E L K [] T PHole T (λ _ x, x) (λ _ _ y, y) (λ _ _, True) 0
-  | pu_field {𝔄 𝔄lb ℭ 𝔄la 𝔅} Lay (K: pctx (structₛ Lay (𝔄lb ++ ℭ :: 𝔄la)) 𝔄)
+  | pu_field {𝔄 𝔄lb ℭ 𝔄la 𝔅} `{!TCForall Sized (𝔄lb ++ ℭ :: 𝔄la)} Lay (K: pctx (structₛ Lay (𝔄lb ++ ℭ :: 𝔄la)) 𝔄)
       (tyb: typel 𝔄lb) (ty: type ℭ) (tya: typel 𝔄la) pjs (K': pctx 𝔅 ℭ) tyh g s o c :
       PctxNoShr K →
       lctx_lft_alive E L (pctx_lft K) →
@@ -1515,7 +1517,7 @@ Section proj_unf.
         (λ ks xs, k < length xs ∧ o ks (xs !!! k))
         (8 + c)
   (* The tail of a struct with a slice tail at an owned fat position, at a runtime index. *)
-  | pu_tindex_own {𝔄 𝔄l ℭ 𝔅} `{!Sized ℭ} `{!Inhabited (~~ℭ)} m SL
+  | pu_tindex_own {𝔄 𝔄l ℭ 𝔅} `{!TCForall Sized 𝔄l} `{!Sized ℭ} `{!Inhabited (~~ℭ)} m SL
       (K0: pctx (tstructₛ SL (𝔄l ++ [sliceₛ ℭ])) 𝔄) (tyl: typel 𝔄l) (ty: type ℭ) pi pjs
       (K': pctx 𝔅 ℭ) tyh g s o c :
       PctxOwnedPath K0 → pctx_fat K0 true = true →
@@ -1532,7 +1534,7 @@ Section proj_unf.
           o (tail ks) (pctx_get (Ktail SL tyl) x !!! hd 0 ks))
         (6 + c)
   (* The same at the whole referent of a unique borrow (at any depth). *)
-  | pu_tindex_uniq {𝔄 𝔄l ℭ 𝔅} `{!Sized ℭ} `{!Inhabited (~~ℭ)} SL
+  | pu_tindex_uniq {𝔄 𝔄l ℭ 𝔅} `{!TCForall Sized 𝔄l} `{!Sized ℭ} `{!Inhabited (~~ℭ)} SL
       (K: pctx (tstructₛ SL (𝔄l ++ [sliceₛ ℭ])) 𝔄) (tyl: typel 𝔄l) (ty: type ℭ) pi pjs
       (K': pctx 𝔅 ℭ) tyh g s o c :
       PctxNoShr K → is_Some (pctx_uend K) →
@@ -1550,7 +1552,7 @@ Section proj_unf.
           o (tail ks) (pctx_get (Ktail SL tyl) x !!! hd 0 ks))
         (10 + c)
   (* The tail at an owned fat position, at a constant index. *)
-  | pu_tcindex_own {𝔄 𝔄l ℭ 𝔅} `{!Sized ℭ} `{!Inhabited (~~ℭ)} m SL
+  | pu_tcindex_own {𝔄 𝔄l ℭ 𝔅} `{!TCForall Sized 𝔄l} `{!Sized ℭ} `{!Inhabited (~~ℭ)} m SL
       (K0: pctx (tstructₛ SL (𝔄l ++ [sliceₛ ℭ])) 𝔄) (tyl: typel 𝔄l) (ty: type ℭ) k pjs
       (K': pctx 𝔅 ℭ) tyh g s o c :
       PctxOwnedPath K0 → pctx_fat K0 true = true →
@@ -1566,7 +1568,7 @@ Section proj_unf.
         (λ ks x, k < length (pctx_get (Ktail SL tyl) x) ∧ o ks (pctx_get (Ktail SL tyl) x !!! k))
         (6 + c)
   (* The same at the whole referent of a unique borrow (at any depth). *)
-  | pu_tcindex_uniq {𝔄 𝔄l ℭ 𝔅} `{!Sized ℭ} `{!Inhabited (~~ℭ)} SL
+  | pu_tcindex_uniq {𝔄 𝔄l ℭ 𝔅} `{!TCForall Sized 𝔄l} `{!Sized ℭ} `{!Inhabited (~~ℭ)} SL
       (K: pctx (tstructₛ SL (𝔄l ++ [sliceₛ ℭ])) 𝔄) (tyl: typel 𝔄l) (ty: type ℭ) k pjs
       (K': pctx 𝔅 ℭ) tyh g s o c :
       PctxNoShr K → is_Some (pctx_uend K) →
@@ -1583,7 +1585,7 @@ Section proj_unf.
         (λ ks x, k < length (pctx_get (Ktail SL tyl) x) ∧ o ks (pctx_get (Ktail SL tyl) x !!! k))
         (10 + c)
   (* A head field of a struct with a slice tail at an owned fat position. *)
-  | pu_hfield_own {𝔄 𝔄lb 𝔄h 𝔄la ℭ 𝔅} `{!Sized ℭ} m SL
+  | pu_hfield_own {𝔄 𝔄lb 𝔄h 𝔄la ℭ 𝔅} `{!TCForall Sized (𝔄lb ++ 𝔄h :: 𝔄la)} `{!Sized ℭ} m SL
       (K0: pctx (tstructₛ SL (𝔄lb ++ 𝔄h :: (𝔄la ++ [sliceₛ ℭ]))) 𝔄) (tyb: typel 𝔄lb) (ty: type 𝔄h)
       (tya: typel 𝔄la) (te: type ℭ) pjs (K': pctx 𝔅 𝔄h) tyh g s o c :
       PctxOwnedPath K0 → pctx_fat K0 true = true →
@@ -1597,7 +1599,7 @@ Section proj_unf.
         (λ ks x, o ks (pctx_get (Khead SL tyb tya te) x))
         (0 + c)
   (* The same at the whole referent of a unique borrow (at any depth). *)
-  | pu_hfield_uniq {𝔄 𝔄lb 𝔄h 𝔄la ℭ 𝔅} `{!Sized ℭ} SL
+  | pu_hfield_uniq {𝔄 𝔄lb 𝔄h 𝔄la ℭ 𝔅} `{!TCForall Sized (𝔄lb ++ 𝔄h :: 𝔄la)} `{!Sized ℭ} SL
       (K: pctx (tstructₛ SL (𝔄lb ++ 𝔄h :: (𝔄la ++ [sliceₛ ℭ]))) 𝔄) (tyb: typel 𝔄lb) (ty: type 𝔄h)
       (tya: typel 𝔄la) (te: type ℭ) pjs (K': pctx 𝔅 𝔄h) tyh g s o c :
       PctxNoShr K → is_Some (pctx_uend K) →

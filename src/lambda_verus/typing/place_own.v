@@ -626,13 +626,13 @@ Section typing.
   (** ** Structs *)
 
   Lemma tctx_unfold_oplace_struct {𝔅l 𝔄} E L p n Lay (K: pctx (structₛ Lay 𝔅l) 𝔄)
-      `{!PctxOwnedPath K} (tyl: typel 𝔅l) :
+      `{!PctxOwnedPath K} `{!TCForall Sized 𝔅l} (tyl: typel 𝔅l) :
     tctx_incl E L +[p ◁ₗown{n} pctx_plug K (OfTy (struct_ty Lay tyl))]
       +[p ◁ₗown{n} pctx_plug K (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl))]
       (λ post '-[x], post -[x]).
   Proof.
     apply (tctx_oplace_change_bhole _ _ _ _ K);
-      [intros; by apply pctx_hnsl_nslice|apply lty_wf_to_all=> s; apply lty_wfg_unfold_struct, lty_ileafb_hmap_ofty|
+      [intros; by apply pctx_hnsl_nslice|apply lty_wf_to_all=> s; apply lty_wfg_unfold_struct; [by apply TCForall_Forall|apply lty_ileafb_hmap_ofty]|
        by rewrite /= lty_fold_ofty_fields|done|by rewrite lty_num_receipts_struct_ofty|
        by rewrite lty_excl_struct_ofty|].
     apply struct_ofty_bconv.

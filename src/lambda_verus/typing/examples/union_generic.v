@@ -8,8 +8,9 @@ Set Default Proof Using "Type".
 
 (** * A union with a field of a generic type ([typing/place_union.v])
 
-The union [union U<T> { a: ManuallyDrop<T>, b: u32 }] for a type [T] that may have cells (the
-field [a] has the type [ty] of [T]; [ManuallyDrop] has no counterpart here), in a box [u]:
+The union [union U<T> { a: ManuallyDrop<T>, b: u32 }] for a sized type [T] (Rust's implicit
+bound [T: Sized]) that may have cells (the field [a] has the type [ty] of [T]; [ManuallyDrop]
+has no counterpart here), in a box [u]:
 
 - [gen_write]: [u.a = t; u.b = 5]: the write of [a] (a field write of the union leaf), then
   (IL-c) at [a] (its cells are forgotten, [type_union_invalidate_leaf_cell_oplace_instr]), so
@@ -20,7 +21,7 @@ field [a] has the type [ty] of [T]; [ManuallyDrop] has no counterpart here), in 
   is not valid has no place, so [b] is written before it is borrowed. *)
 
 Section union_generic.
-  Context `{!typeG Σ} {𝔄} (ty: type 𝔄).
+  Context `{!typeG Σ} {𝔄} `{HS: !Sized 𝔄} (ty: type 𝔄).
 
   Notation u32t := (int_ty u32).
   Local Definition Ul : syn_typel := [𝔄; intₛ u32].
@@ -131,7 +132,7 @@ Section union_generic.
         +[vu ◁ᵥ own_ty 4 Ut; vt ◁ᵥ ty]
         (subst "return" k (subst "t" vt (subst "u" vu gen_borrow)))
         (λ post '-[u; t], λ mask π, ∀ u', post u' mask π)%type.
-  Proof.
+  Proof using HS.
     rewrite /gen_borrow. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl.

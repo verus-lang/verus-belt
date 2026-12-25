@@ -660,7 +660,7 @@ Section view_laws.
       iApply view_pgrd_dep. intros ζl. apply prfn_bmask_dep.
     - simpl. rewrite /view_struct. iDestruct "V" as "[F #Gp]".
       iEval (rewrite fields_ty_lfts) in "Incl".
-      rewrite lty_wfg_struct in Hv. destruct Hv as (_ & _ & _ & Hv).
+      rewrite lty_wfg_struct in Hv. destruct Hv as (_ & _ & _ & _ & _ & Hv).
       iDestruct (fields_view_guard_proph with "LFT Incl F") as "[F #T]";
         [done|exact Hs|exact Hv|].
       iFrame "F Gp". iApply (view_pgrd_map _ _ _ id with "T"); [|done].
@@ -684,7 +684,7 @@ Section view_laws.
       iDestruct "V" as "(#G1 & V)".
       iAssert (κ ⊑ ty_lft (lty_fold lt))%I as "#Incl'".
       { iApply (llftl_incl_trans with "Incl"). iApply lty_lft_sum. }
-      destruct Hv as (_ & _ & _ & Hv).
+      destruct Hv as (_ & _ & _ & _ & Hv).
       iDestruct (IH with "LFT Incl' V") as "[V #T]"; [by apply wpos_in_in|exact Hv|].
       iSplitL "V". { rewrite /view_sum /prfn_sum psum_proj_pinj. by iFrame "G1 V". }
       iApply (view_pgrd_map _ _ (prfn_rsv (prfn_sum (EL:=EL) i (lty_rfn lt y ζm (false :: q))))
@@ -802,7 +802,7 @@ Section view_laws.
         have Hpj : pat_nth (pat_sum (lty_pat (UnionLty UL tyl lts))) j = lty_pat lt.
         { by rewrite /pat_nth /= hcmap_lookup Hj. }
         rewrite Hpj. have IHj := HForall_hlookup _ _ j IH lt Hj.
-        have Hvj := Hv j. rewrite Hj in Hvj.
+        have Hvj := Hv j. rewrite Hj in Hvj. destruct Hvj as [_ Hvj].
         iAssert (κ ⊑ ty_lft (lty_fold lt))%I as "#Inclj".
         { iApply (llftl_incl_trans with "Incl"). by iApply lty_lft_union. }
         iDestruct (IHj with "LFT Inclj V") as "[$ #T]"; [by apply wpos_in_in|exact Hvj|].
@@ -848,7 +848,7 @@ Section view_laws.
           hmap (λ _ lt, lty_fold lt) ltss by rewrite -hmap_hlookup hlist_set_hlookup.
         iEval (rewrite Hs') in "H". iApply "H". }
       destruct Hv as (_ & _ & _ & _ & Hv). rewrite foldr_and_hcmap HForall_hlookup_iff in Hv.
-      destruct (Hv j) as [Hvj _].
+      destruct (Hv j) as (_ & Hvj & _).
       iDestruct (HForall_hlookup _ _ j IHs with "LFT Incl' V") as "[V #T]";
         [by apply wpos_in_in|exact Hvj|].
       iFrame "G1 V".
@@ -3569,7 +3569,7 @@ Section lty_share_view4.
     lty_no_opened (GStructLty Lay true lts) = true →
     share_view_fstmt (GStructLty Lay true lts).
   Proof.
-    intros Hall Hw Hn. rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & Hu & Hf).
+    intros Hall Hw Hn. rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & Hu & _ & _ & Hf).
     cbn in Hu. apply no_opened_fields in Hn.
     destruct (hlist_snoc_inv lts Hu) as (𝔄lb & 𝔗 & lb & lt & Heq).
     have E := f_equal (@projT1 _ _) Heq. simpl in E. subst.
@@ -3666,7 +3666,7 @@ Section lty_share_view4.
       destruct u; last first.
       { have Hst : ∀ s, wpos_in s → lty_wfg s (StructLty Lay lts) →
           lty_no_opened (StructLty Lay lts) = true → share_view_bstmt (StructLty Lay lts).
-        { intros s Hs Hw Hn. rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & _ & Hw).
+        { intros s Hs Hw Hn. rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & _ & _ & _ & Hw).
           apply no_opened_fields in Hn. apply share_view_struct. clear Lay.
           induction IH as [|𝔅 𝔅l lt lts Hlt _ IH']; [constructor|].
           destruct Hw as [Hw1 Hw2]. apply HForall_cons_inv in Hn as [Hn1 Hn2].
@@ -3688,7 +3688,7 @@ Section lty_share_view4.
     - (* A sum. *)
       have Hst : ∀ s, wpos_in s → lty_wfg s (SumLty EL tyl i lt) →
         lty_no_opened (SumLty EL tyl i lt) = true → share_view_stmt (SumLty EL tyl i lt).
-      { intros s Hs (_ & _ & _ & Hw) Hn. destruct (wpos_in_in_nroot s Hs).
+      { intros s Hs (_ & _ & _ & _ & Hw) Hn. destruct (wpos_in_in_nroot s Hs).
         apply share_view_sum, share_view_bstmt_stmt, (proj1 IH (wpos_child s (uk_in (wp_uk s)))); done. }
       split; [intros s Hs _ ? ?; apply share_view_stmt_bstmt; [by left|by apply (Hst s)]|].
       intros Hc Hw Hn. apply share_view_fstmt_nonleaf; [done|done|]. by apply (Hst wpos_uref).
@@ -3734,7 +3734,7 @@ Section lty_share_view4.
         cbn [lty_no_opened] in Hn.
         apply share_view_union. rewrite foldr_and_hcmap HForall_hlookup_iff in Hw.
         apply HForall_hlookup_iff=> j lt Hj.
-        move: (Hw j) (proj1 (foldr_andb_hcmap_true _ _) Hn j). rewrite Hj=> Hwj Hnj.
+        move: (Hw j) (proj1 (foldr_andb_hcmap_true _ _) Hn j). rewrite Hj. intros [_ Hwj] Hnj.
         by apply (proj1 (HForall_hlookup _ _ j IH lt Hj) (wpos_child s (uk_in (wp_uk s)))). }
       split; [intros s Hs _; by apply Hst|].
       intros Hc Hw Hn. apply share_view_fstmt_nonleaf; [done|done|].
@@ -3754,7 +3754,7 @@ Section lty_share_view4.
         lty_no_opened (SumAnyLty ELs ltss) = true → share_view_stmt (SumAnyLty ELs ltss).
       { intros s Hs (_ & _ & _ & _ & Hw) Hn. destruct (wpos_in_in_nroot s Hs).
         apply share_view_sumany=> j.
-        rewrite foldr_and_hcmap HForall_hlookup_iff in Hw. destruct (Hw j) as [Hwj _].
+        rewrite foldr_and_hcmap HForall_hlookup_iff in Hw. destruct (Hw j) as (_ & Hwj & _).
         have Hnj : lty_no_opened (ltss +!! j) = true.
         { revert Hn. cbn [lty_no_opened]. rewrite foldr_andb_hcmap_true. intros Hn. apply Hn. }
         apply share_view_bstmt_stmt, (proj1 (HForall_hlookup _ _ j IHs) (wpos_child s (uk_in (wp_uk s)))); done. }
