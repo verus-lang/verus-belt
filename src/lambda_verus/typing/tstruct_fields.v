@@ -79,32 +79,32 @@ Section tstruct_fields.
       field ([𝔄la ≠ []]) and the tail ([𝔄la = []]), for a struct at a valid range. *)
   Lemma tstruct_vmty_hfield {𝔄lb 𝔄 𝔄la} L (x: ~~(gstructₛ L true (𝔄lb ++ 𝔄 :: 𝔄la))) l :
     𝔄la ≠ [] → ptr_valid_range l (mty_size (syn_vmty x)) → ∃ fs sz al, syn_vmty x = MTuple fs sz al ∧
-      fs !! length 𝔄lb = Some (struct_goff L true (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb), syn_mty 𝔄).
+      fs !! length 𝔄lb = Some (struct_goffset L true (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb), syn_mty 𝔄).
   Proof.
     intros Hne Hv. destruct (exists_last Hne) as (𝔄m & 𝔗 & Heq).
     have E : 𝔄lb ++ 𝔄 :: 𝔄la = (𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗] by rewrite Heq -app_assoc.
     revert x Hv. rewrite E. intros x Hv. rewrite syn_vmty_tstruct; [|by eapply tstruct_valid_nodyn].
     eexists _, _, _. split; [done|].
-    have Hlen : length (struct_hlay L (syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m)).(sl_offs) = length (𝔄lb ++ 𝔄 :: 𝔄m).
+    have Hlen : length (struct_hlay L (syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m)).(sl_offsets) = length (𝔄lb ++ 𝔄 :: 𝔄m).
     { destruct (struct_hlay_wf L (syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m) (syn_mty_wf_list _)) as [Hl _].
       by rewrite Hl length_fmap. }
-    have [o Ho] : is_Some ((struct_hlay L (syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m)).(sl_offs) !! length 𝔄lb).
+    have [o Ho] : is_Some ((struct_hlay L (syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m)).(sl_offsets) !! length 𝔄lb).
     { apply lookup_lt_is_Some. rewrite Hlen length_app /=. lia. }
-    rewrite /struct_goff tstruct_goffs_snoc lookup_app_l; [|rewrite Hlen length_app /=; lia].
+    rewrite /struct_goffset tstruct_goffsets_snoc lookup_app_l; [|rewrite Hlen length_app /=; lia].
     rewrite Ho /= lookup_zip_with !lookup_app_l; [|rewrite ?length_fmap ?Hlen length_app /=; lia..].
     by rewrite Ho /= list_lookup_fmap list_lookup_middle.
   Qed.
 
   Lemma tstruct_vmty_tfield {𝔄lb 𝔄} L (x: ~~(gstructₛ L true (𝔄lb ++ [𝔄]))) l :
     ptr_valid_range l (mty_size (syn_vmty x)) → ∃ fs sz al, syn_vmty x = MTuple fs sz al ∧
-      fs !! length 𝔄lb = Some (struct_goff L true (𝔄lb ++ [𝔄]) (length 𝔄lb), syn_vmty (plast x)).
+      fs !! length 𝔄lb = Some (struct_goffset L true (𝔄lb ++ [𝔄]) (length 𝔄lb), syn_vmty (plast x)).
   Proof.
     intros Hv. have Hd := tstruct_valid_nodyn x l Hv.
     rewrite syn_vmty_tstruct //. eexists _, _, _. split; [done|].
-    have Hlen : length (struct_hlay L (syn_mty <$> 𝔄lb)).(sl_offs) = length 𝔄lb.
+    have Hlen : length (struct_hlay L (syn_mty <$> 𝔄lb)).(sl_offsets) = length 𝔄lb.
     { destruct (struct_hlay_wf L (syn_mty <$> 𝔄lb) (syn_mty_wf_list _)) as [Hl _].
       by rewrite Hl length_fmap. }
-    rewrite /struct_goff tstruct_goffs_snoc lookup_zip_with !lookup_app_r;
+    rewrite /struct_goffset tstruct_goffsets_snoc lookup_zip_with !lookup_app_r;
       [|by rewrite ?length_fmap ?Hlen..].
     rewrite ?length_fmap Hlen !Nat.sub_diag /=. by rewrite syn_vmty_align.
   Qed.
@@ -132,14 +132,14 @@ Section tstruct_fields.
     destruct (tstruct_vmty_hfield L x l Hne Hv) as (fs & sz & al & Hm & Hf).
     have Hwf := syn_vmty_wf x. rewrite Hm in Hwf. apply mty_wf_tuple_inv in Hwf as (_ & Hb & _).
     have Hle := Forall_lookup_1 _ _ _ _ Hb Hf. rewrite Hm in Hv.
-    apply (ptr_valid_range_Sized (l +ₗ struct_goff L true (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))).
+    apply (ptr_valid_range_Sized (l +ₗ struct_goffset L true (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))).
     eapply ptr_valid_range_shift; [exact Hv|]. exact Hle.
   Qed.
 
   Lemma vbytes_grd_tstruct_hfield {𝔄lb 𝔄 𝔄la} `{!Sized 𝔄} G E n L
       (ty: type (gstructₛ L true (𝔄lb ++ 𝔄 :: 𝔄la))) (tyf: type 𝔄) l x :
     𝔄la ≠ [] → vbytes_grd G E n ty l x -∗
-    bytes_grd G E n tyf (l +ₗ struct_goff L true (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)) (phd (psepr x)).
+    bytes_grd G E n tyf (l +ₗ struct_goffset L true (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)) (phd (psepr x)).
   Proof.
     iIntros (Hne) "B". rewrite -vbytes_grd_sized.
     iDestruct (vbytes_grd_valid with "B") as %Hv0%ty_vvalid_range.
@@ -153,21 +153,21 @@ Section tstruct_fields.
       destruct (gstruct_fval_field L true x fv Hfv) as (fvs & fv' & -> & Hfvs & Hfv').
       exists fv'. rewrite -!ty_fval_eq -!ty_vmty_eq Hm syn_vmty_sized //. split; [done|].
       rewrite (syn_fval_top _ fv' _ Hfv'); [|by rewrite syn_kind_sized].
-      rewrite -(Nat.add_0_r (struct_goff _ _ _ _)).
+      rewrite -(Nat.add_0_r (struct_goffset _ _ _ _)).
       by apply (fv_sub_field _ _ _ _ (length 𝔄lb) _ (syn_mty 𝔄) fv'); [| |constructor].
   Qed.
 
   Lemma vbytes_grd_tstruct_tfield {𝔄lb 𝔄} G E n L
       (ty: type (gstructₛ L true (𝔄lb ++ [𝔄]))) (tyt: type 𝔄) l x :
     vbytes_grd G E n ty l x -∗
-    vbytes_grd G E n tyt (l +ₗ struct_goff L true (𝔄lb ++ [𝔄]) (length 𝔄lb)) (plast x).
+    vbytes_grd G E n tyt (l +ₗ struct_goffset L true (𝔄lb ++ [𝔄]) (length 𝔄lb)) (plast x).
   Proof.
     iIntros "B". iDestruct (vbytes_grd_valid with "B") as %Hv0%ty_vvalid_range.
     rewrite /ty_vsize -ty_vmty_eq in Hv0.
     destruct (tstruct_vmty_tfield L x l Hv0) as (fs & sz & al & Hm & Hf).
     iApply (vbytes_grd_sub with "B").
     - intros Hv. have Hr := ty_vvalid_range _ _ _ Hv.
-      have Hb' : ptr_valid_range (l +ₗ struct_goff L true (𝔄lb ++ [𝔄]) (length 𝔄lb))
+      have Hb' : ptr_valid_range (l +ₗ struct_goffset L true (𝔄lb ++ [𝔄]) (length 𝔄lb))
           (ty_vsize tyt (plast x)).
       { eapply ptr_valid_range_shift; [done|].
         have Hwf := syn_vmty_wf x. rewrite Hm in Hwf. apply mty_wf_tuple_inv in Hwf as (_ & Hb & _).
@@ -179,7 +179,7 @@ Section tstruct_fields.
       destruct (gstruct_fval_field L true x fv Hfv) as (fvs & fv' & -> & Hfvs & Hfv').
       exists fv'. rewrite -!ty_fval_eq -!ty_vmty_eq Hm. split; [done|].
       rewrite (syn_fval_top_valid _ fv' (tstruct_valid_nodyn x l Hv0) (tstruct_valid_tail x l Hv0) Hfv').
-      rewrite -(Nat.add_0_r (struct_goff _ _ _ _)).
+      rewrite -(Nat.add_0_r (struct_goffset _ _ _ _)).
       by apply (fv_sub_field _ _ _ _ (length 𝔄lb) _ (syn_vmty (plast x)) fv'); [| |constructor].
   Qed.
 End tstruct_fields.

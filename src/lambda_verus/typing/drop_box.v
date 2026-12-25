@@ -62,7 +62,7 @@ Section uninit_box.
     rewrite -ty_val_eq in Hw. apply syn_val_box_gen in Hw as (-> & Hl & Hn).
     cbn [fst snd] in Hn, Hp |- *.
     destruct d as [|d]; [done|]. iEval (rewrite /=) in "Own".
-    iDestruct "Own" as "(Bytes & [Free [%Hvv _]] & >#Vt)".
+    iDestruct "Own" as "(Bytes & [Free [%Hvv _]] & >#Vtable)".
     iDestruct (vbytes_frz_own with "Bytes") as "Bytes".
     iDestruct (vbytes_own_uninit_bytes with "Bytes") as (bs) "(Hbs & %Hlen & %Hal)".
     have Hvr : ptr_valid_range l (mty_size (lm_vmty (`lm) (syn_pmeta m))).
@@ -87,12 +87,12 @@ Section uninit_box.
         + (* a struct with a tail: its tail is not a trait object *)
           exfalso. cbn [lm_wf lm_hasdyn] in Hwf, Hnd. destruct Hwf as (_ & Hf & _).
           by rewrite Hnd orb_true_r in Hf.
-        + destruct m as [vt mt]. cbn [lm_strategy].
-          rewrite /syn_vt_own /= /vt_own /=. iDestruct "Vt" as "[(%Hwfm & %ps & Hvt) _]".
-          rewrite /= /vt_mty (_ : mty_wfb mt = true); [|by apply Is_true_true_1, mty_wfb_correct].
+        + destruct m as [vtable mt]. cbn [lm_strategy].
+          rewrite /syn_vtable_own /= /vtable_own /=. iDestruct "Vtable" as "[(%Hwfm & %ps & Hvtable) _]".
+          rewrite /= /vtable_mty (_ : mty_wfb mt = true); [|by apply Is_true_true_1, mty_wfb_correct].
           destruct Hop as [[-> ->]|[-> ->]].
-          * iApply (wp_vt_size with "Hvt"). iIntros "!> _". iPureIntro. by destruct u.
-          * iApply (wp_vt_align with "Hvt"). iIntros "!> _". iPureIntro. by destruct u.
+          * iApply (wp_vtable_size with "Hvtable"). iIntros "!> _". iPureIntro. by destruct u.
+          * iApply (wp_vtable_align with "Hvtable"). iIntros "!> _". iPureIntro. by destruct u.
       - have Hsz := ls_size_align_lm no_vtables _ _ Hk Hnd Hv.
         destruct Hop as [[-> ->]|[-> ->]].
         + eapply (tac_wp_pure []); [apply pure_un_op; [by rewrite /un_op_eval Hsz|done]|done|tc_solve|].

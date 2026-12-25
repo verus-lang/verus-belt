@@ -87,7 +87,7 @@ Section place_proj.
   (** [x.f[i]] for [x: Box<S>], [S { a: i32, f: [i32; 3] }]: a read at [[PjField 1; PjIndex i]]. *)
   Lemma read_field_index ϝ I (vx vi: val) :
     typed_instr [] [ϝ ⊑ₗ []] I +[vx ◁ₗown{16} OfTy St; vi ◁ᵥ int_ty usize]
-      (skips 48 (!ᶜ{MInt i32} (pe_addr (aidx ((PEVal vx) .*{structₛ SL Sl} .[struct_off SL Sl 1]) vi)))%E)
+      (skips 48 (!ᶜ{MInt i32} (pe_addr (aidx ((PEVal vx) .*{structₛ SL Sl} .[struct_offset SL Sl 1]) vi)))%E)
       (λ v, +[v ◁ᵥ i32t; vx ◁ₗown{16} OfTy St; vi ◁ᵥ int_ty usize])
       (λ post '-[x; i], λ mask π, Z.to_nat i < 3 ∧
         post -[array_to_list (phd (ptl x.1.2)) !!! Z.to_nat i; x; i] mask π).

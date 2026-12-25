@@ -14,8 +14,8 @@ move are the bytes of a valid value.
 
 ## 2. Approved plan (summary)
 
-- `pb_reads_ok p bs := ∀ off it lo hi, pb_read p off it = Some (lo, hi) →
-  ∃ z, bytes_reader bs off it = Some z ∧ lo ≤ z < hi`. It is what `enum_reads_def` /
+- `pb_reads_ok p bs := ∀ offset it lo hi, pb_read p offset it = Some (lo, hi) →
+  ∃ z, bytes_reader bs offset it = Some z ∧ lo ≤ z < hi`. It is what `enum_reads_def` /
   `enum_rest_discr` (bytes_layout.v) consume; it follows from decoding
   (`mty_pbytes_sound`, `pb_read_sound`, `syn_pbytes_le_mty`), composes through `PBTuple`, and is
   trivial for descriptions without reads (`PBAny`, `PBEnum`).

@@ -27,7 +27,7 @@ statements mention these functions: 151 in `typing/*.v` (54 typing rules, 42 `wp
 in 27 example files (§2).
 
 **Proposal** (§4):
-- A `place_expr` syntax: `PELocal e | PEDeref k p | PEField off k p | PEDowncast i p` (MiniRust's
+- A `place_expr` syntax: `PELocal e | PEDeref k p | PEField offset k p | PEDowncast i p` (MiniRust's
   `Local`, `Deref` of the load of a place, `Field`, `Downcast`). It also has four VerusBelt slice
   steps: `PESubL px p | PESubR px sz p | PEElem p | PEUnsize n p`.
 - One translation `pctx_place : pctx 𝔅 𝔄 → place_expr → place_expr`, with an accumulator. All
@@ -86,9 +86,9 @@ PMThin = VPtr l` and `ptr_value l (PMLen n) = VTuple [VPtr l; VInt n]` (`:813`).
 
 ```coq
 | PHole => e
-| GPField .. K .. => pctx_expr K (e +ₗ #(struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)))
-| PSum   .. K     => pctx_expr K (e +ₗ #(enum_off EL 𝔄l i))
-| PUnion .. K     => pctx_expr K (e +ₗ #(union_off UL 𝔄l i))
+| GPField .. K .. => pctx_expr K (e +ₗ #(struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)))
+| PSum   .. K     => pctx_expr K (e +ₗ #(enum_offset EL 𝔄l i))
+| PUnion .. K     => pctx_expr K (e +ₗ #(union_offset UL 𝔄l i))
 | POpened _ _ _ K => pctx_expr K e
 | POwn/PUniq/PShr/PResUniq (pointee 𝔄') K => pctx_expr K (ptr_load_expr 𝔄' e)
 | PConcatL K _ _ | PElem _ K | PAsSlice _ _ K => pctx_expr K e
@@ -317,7 +317,7 @@ Inductive place_expr : Type :=
 | PEDeref (k: meta_kind) (p: place_expr)   (* [Deref {operand: Load {source: p}}]: the referent, of
                                               kind [k], of the pointer stored at [p] (of [e] itself
                                               for [p = PELocal e]) *)
-| PEField (off: nat) (k: meta_kind) (p: place_expr)   (* [Field]: at offset [off]; [k = MKLen]: an
+| PEField (offset: nat) (k: meta_kind) (p: place_expr)   (* [Field]: at offset [offset]; [k = MKLen]: an
                                               unsized tail, which keeps the metadata of [p] *)
 | PEDowncast (i: nat) (p: place_expr)      (* [Downcast]: the variant [i] (the same pointer) *)
 (* VerusBelt's slice places (layout-meta-and-slices.md §8; no MiniRust counterpart): *)
@@ -363,7 +363,7 @@ Fixpoint pe_addr (p: place_expr) : expr :=
   | PELocal e => e                                   (* junk: a value is not in memory *)
   | PEDeref k q =>
       ptr_addr k (match q with PELocal e => e | _ => Load Na1Ord (ptr_mty k) (pe_addr q) end)
-  | PEField off _ q => (pe_addr q +ₗ #off)%E
+  | PEField offset _ q => (pe_addr q +ₗ #offset)%E
   | PEDowncast _ q | PESubL _ q | PEElem q | PEUnsize _ q => pe_addr q
   | PESubR px sz q => (pe_addr q +ₗ px_expr px sz)%E
   end.
@@ -372,18 +372,18 @@ Fixpoint pe_addr (p: place_expr) : expr :=
 Definition pe_load (k: meta_kind) (q: place_expr) : expr :=
   match q with PELocal e => e | _ => Load Na1Ord (ptr_mty k) (pe_addr q) end.
 
-(** MiniRust's [ptr.widen(root.ptr.metadata)] after the offset [off] of a field: the pointer
+(** MiniRust's [ptr.widen(root.ptr.metadata)] after the offset [offset] of a field: the pointer
     [v] evaluated once. *)
-Definition widen (v off: expr) : expr :=
-  (let: "f" := v in MkTuple [Proj 0 "f" +ₗ off; Proj 1 "f"])%E.
+Definition widen (v offset: expr) : expr :=
+  (let: "f" := v in MkTuple [Proj 0 "f" +ₗ offset; Proj 1 "f"])%E.
 
 (** MiniRust's [place.ptr] ([AddrOf]): thin or wide by the kind of the place. *)
 Fixpoint pe_ptr (p: place_expr) : expr :=
   match p with
   | PELocal e => e
   | PEDeref k q => pe_load k q
-  | PEField off MKLen q => widen (pe_ptr q) #off
-  | PEField off MKThin q => (pe_addr q +ₗ #off)%E
+  | PEField offset MKLen q => widen (pe_ptr q) #offset
+  | PEField offset MKThin q => (pe_addr q +ₗ #offset)%E
   | PEDowncast _ q | PEElem q => pe_addr q
   | PESubL px q => MkTuple [pe_addr q; px_cnt px]
   | PESubR px sz q =>
@@ -409,10 +409,10 @@ Fixpoint pctx_place {𝔅 𝔄} (K: pctx 𝔅 𝔄) (p: place_expr) : place_expr
   match K with
   | PHole => p
   | @GPField _ 𝔄lb 𝔄 𝔄la L u _ K la =>
-      pctx_place K (PEField (struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
+      pctx_place K (PEField (struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
         (if u && hnilb la then syn_kind 𝔄 else MKThin) p)
-  | @PSum _ 𝔄l EL _ i _ K => pctx_place K (PEField (enum_off EL 𝔄l i) MKThin (PEDowncast i p))
-  | @PUnion _ 𝔄l UL _ i _ K => pctx_place K (PEField (union_off UL 𝔄l i) MKThin p)
+  | @PSum _ 𝔄l EL _ i _ K => pctx_place K (PEField (enum_offset EL 𝔄l i) MKThin (PEDowncast i p))
+  | @PUnion _ 𝔄l UL _ i _ K => pctx_place K (PEField (union_offset UL 𝔄l i) MKThin p)
   | POpened _ _ _ K => pctx_place K p
   | @POwn _ 𝔄' _ K | @PUniq _ 𝔄' _ K | @PShr _ 𝔄' _ K | @PResUniq _ 𝔄' _ K =>
       pctx_place K (PEDeref (syn_kind 𝔄') p)
@@ -427,10 +427,10 @@ Fixpoint pctx_place {𝔅 𝔄} (K: pctx 𝔅 𝔄) (p: place_expr) : place_expr
 
 | `pctx` step | `place_expr` | kind of the new place | MiniRust |
 |---|---|---|---|
-| `GPField L u lb K la`, the tail (`u && hnilb la`) | `PEField off (syn_kind 𝔄)` | the kind of the tail type, which is the struct's (`syn_kind (gstructₛ L true (… ++ [𝔄])) = syn_kind 𝔄`, syn_type.v:760) | `Field`, unsized tail keeps the metadata |
-| `GPField`, another field | `PEField off MKThin` | thin (non-tail fields are sized, MiniRust WF) | `Field`, `widen(None)` |
-| `PSum EL tyl i w K` | `PEField (enum_off EL 𝔄l i) MKThin (PEDowncast i _)` | thin (variants are sized) | `Downcast`, then the payload `Field` |
-| `PUnion UL tyl i w K` | `PEField (union_off UL 𝔄l i) MKThin` | thin (union fields are sized) | `Field` of a union |
+| `GPField L u lb K la`, the tail (`u && hnilb la`) | `PEField offset (syn_kind 𝔄)` | the kind of the tail type, which is the struct's (`syn_kind (gstructₛ L true (… ++ [𝔄])) = syn_kind 𝔄`, syn_type.v:760) | `Field`, unsized tail keeps the metadata |
+| `GPField`, another field | `PEField offset MKThin` | thin (non-tail fields are sized, MiniRust WF) | `Field`, `widen(None)` |
+| `PSum EL tyl i w K` | `PEField (enum_offset EL 𝔄l i) MKThin (PEDowncast i _)` | thin (variants are sized) | `Downcast`, then the payload `Field` |
+| `PUnion UL tyl i w K` | `PEField (union_offset UL 𝔄l i) MKThin` | thin (union fields are sized) | `Field` of a union |
 | `POwn n`, `PUniq κ`, `PShr κ`, `PResUniq κ` (pointee `𝔄'`) | `PEDeref (syn_kind 𝔄')` | the kind of the pointee; the pointer is loaded at `ptr_mty` of that kind | `Deref {Load}` |
 | `PConcatL K r px` | `PESubL px` | `MKLen` (a slice) | (subslice) |
 | `PConcatR l K px` | `PESubR px (syn_bsize 𝔄')` | `MKLen` | (subslice) |
@@ -522,9 +522,9 @@ Fixpoint pe_wp (m: bool) (E: coPset) (p: place_expr) (Φ: thin_ptr → ptr_meta 
       | PELocal e => WP e @ E {{ Ψ }}
       | _ => pe_wp false E q (λ l _, WP Load Na1Ord (ptr_mty k) #l @ E {{ Ψ }})
       end
-  | PEField off k q =>
+  | PEField offset k q =>
       pe_wp (m && bool_decide (k = MKLen)) E q (λ l pm,
-        ⌜m → k = MKLen → pm_kind pm = MKLen⌝ ∗ Φ (l +ₗ off) (if k is MKLen then pm else PMThin))
+        ⌜m → k = MKLen → pm_kind pm = MKLen⌝ ∗ Φ (l +ₗ offset) (if k is MKLen then pm else PMThin))
   | PEDowncast _ q | PEElem q => pe_wp false E q (λ l _, Φ l PMThin)
   | PESubL px q => pe_wp false E q (λ l _, ⌜m → px_ok px⌝ ∗ Φ l (PMLen (px_len px)))
   | PESubR px sz q =>
@@ -684,7 +684,7 @@ occurrences, 52 + 62 + 34 + 21 including `ptr_tail_expr`. Stage 4 deletes the no
   - `tstruct_fat.v:73`, `:207` and `:302`;
   - `tstruct_uniq_fat.v:75` and `:217`.
 
-  Each becomes `let: "f" := "b" in MkTuple [Proj 0 "f" +ₗ #S_data_off; Proj 1 "f"]` (and likewise
+  Each becomes `let: "f" := "b" in MkTuple [Proj 0 "f" +ₗ #S_data_offset; Proj 1 "f"]` (and likewise
   for `"s"` and `vs`), plus the doc comments at `tstruct_fat.v:17` and `tstruct_uniq_fat.v:18`.
   Under P1 (b) none change.
 - **Unchanged literal programs**:
@@ -703,7 +703,7 @@ occurrences, 52 + 62 + 34 + 21 including `ptr_tail_expr`. Stage 4 deletes the no
 
 1. **Programs computed by reflexivity.** For every hole except tails below a root value and
    multi-step tails, the new functions compute exactly today's terms (§4.5). Each non-pointer step
-   is the same `BinOp OffsetOp e (MLit (VInt (Z.of_nat off)))`, and each pointer step is
+   is the same `BinOp OffsetOp e (MLit (VInt (Z.of_nat offset)))`, and each pointer step is
    `ptr_addr k (Load (ptr_mty k) a)`, which reduces when `syn_kind` of a concrete type reduces (it
    does today through `shr_root_expr`). The changed sites are listed in §7.3. Skip counts are
    unaffected: no `Skip` is added. The `let`s add beta steps, and step counts do not matter.
@@ -741,7 +741,7 @@ occurrences, 52 + 62 + 34 + 21 including `ptr_tail_expr`. Stage 4 deletes the no
 - (a) `widen` everywhere: a `let` per tail step, MiniRust's single evaluation. This changes 5
   literal programs and 2 helper statements in 2 files. Nested tails nest `let`s.
 - (b) As (a), but without the `let` when the widened pointer is a root value (`PEDeref _ (PELocal
-  e)`): `MkTuple [Proj 0 e +ₗ off; Proj 1 e]`. Zero example changes. `pe_ptr` gets a special
+  e)`): `MkTuple [Proj 0 e +ₗ offset; Proj 1 e]`. Zero example changes. `pe_ptr` gets a special
   case, and `pe_wp`/`wp_pe` need a persistent (pure) root premise for it, since `e` is evaluated
   twice.
 - (c) A symbolic pair (address, metadata) with no `let`, evaluating the base pointer twice. Loaded
@@ -769,7 +769,7 @@ root is evaluated twice). The example changes are small and mechanical.
 **Recommendation: (a).** It is total, costs one `ISub` case, and changes no program.
 
 **P4. Sum payloads.**
-- (a) `PEField off MKThin (PEDowncast i p)`: MiniRust's `Downcast` then the payload `Field`; the
+- (a) `PEField offset MKThin (PEDowncast i p)`: MiniRust's `Downcast` then the payload `Field`; the
   same program as today.
 - (b) `PEField` only.
 
@@ -906,7 +906,7 @@ What was done, and where it deviates from §4–§8.
   `pctx_vexpr_res_sized` (or `pctx_expr_res` + `ptr_load_expr_sized` below an owned path);
   `wp_pctx_vptrs` needs no change since `PctxNoShr` excludes a `PResUniq` root.
 - **Examples** (§7.3): the five literal programs, the two doc comments, `tail_shr_expr`,
-  `Kdat_bexpr` changed as planned (`let: "f" := … in MkTuple [Proj 0 "f" +ₗ #S_data_off;
+  `Kdat_bexpr` changed as planned (`let: "f" := … in MkTuple [Proj 0 "f" +ₗ #S_data_offset;
   Proj 1 "f"]`); `tstruct_fat.v`'s `Kdat_vexpr` is replaced by `Kdat_vptr` (its two borrow and
   share steps rewrite the program with it); the `rewrite /pctx_bexpr /= /ptr_tail_expr …` lines
   became `rewrite /= /widen …`. `rewrite /pctx_bexpr` still works through the notation

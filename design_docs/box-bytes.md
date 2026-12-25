@@ -292,7 +292,7 @@ Program Definition own_ty {𝔄} (n: nat) (ty: type 𝔄) : type (boxₛ 𝔄) :
 - **(a) (rec)** Stale bytes, refreshed at the fold by `∀ fb` (this section). Only the folds and
   the value rules change.
 - (b) **Exact bytes tracked by the rules.** Each write below a box updates the bytes of the
-  innermost enclosing box (`pctx_bset K x off fb`), and each write rule states
+  innermost enclosing box (`pctx_bset K x offset fb`), and each write rule states
   `∀ fb, … → post (pctx_bset …)`. This needs three things:
   - closers that close at a *new* context refinement, which is what made (d1) cost 4–6 days
     (`union-cells-and-byte-prophecies.md` §2.3);

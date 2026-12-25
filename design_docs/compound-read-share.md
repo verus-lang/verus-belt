@@ -226,7 +226,7 @@ separating conjunction are **equivalent**:
 `vbytes_shr` and all the coercions stay as they are. Add the lemma
 
     shr_view_struct : shr_view α (struct) y d g tid l ⊣⊢
-        (∗ᵢ shr_view α tyᵢ yᵢ d g tid (l +ₗ offᵢ)) ∗ ∃ bs, @[α] &&{g+1}&&> struct_vpad_at … l bs
+        (∗ᵢ shr_view α tyᵢ yᵢ d g tid (l +ₗ offsetᵢ)) ∗ ∃ bs, @[α] &&{g+1}&&> struct_vpad_at … l bs
 
 The right-to-left direction holds for values without cells (`NoCell`). With it, the shared view
 of a struct *is* the separating conjunction of its fields, but as a theorem. The share rule

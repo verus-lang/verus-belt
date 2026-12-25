@@ -83,7 +83,7 @@ Section local_invariants.
     iExists κ, i, γ. iFrame "Bi Inv GA".
     iApply (lguards_weaken_later _ _ _ 0); [lia|]. iApply guards_refl.
   Qed.
-  Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_vtable_nil. Qed.
   Next Obligation. solve_ty_check_triv. Qed.
 
   (** The closer of an open local invariant: the closer of the borrow, which gives back the
@@ -113,7 +113,7 @@ Section local_invariants.
   Solve All Obligations with try solve_default_shr.
   Next Obligation. intros. iIntros "$". Qed.
   Next Obligation. by iIntros. Qed.
-  Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_vtable_nil. Qed.
   Next Obligation. solve_ty_check_triv. Qed.
 
   (** A local invariant is [Send] if its contents are: its ownership is its contents. *)

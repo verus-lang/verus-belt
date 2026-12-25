@@ -34,19 +34,19 @@ Section union_copy_read.
   Local Definition Vl : syn_typel := [Xₛ; intₛ u32].
   Local Definition VL := c_union_layout (syn_mty <$> Vl).
   Local Definition Vₛ := unionₛ VL Vl.
-  Local Definition Vt := union_ty VL +[Xt; u32t].
+  Local Definition Vtable := union_ty VL +[Xt; u32t].
   Local Definition Ul : syn_typel := [Vₛ; intₛ u32].
   Local Definition UL := c_union_layout (syn_mty <$> Ul).
   Local Definition Uₛ := unionₛ UL Ul.
-  Local Definition Ut := union_ty UL +[Vt; u32t].
+  Local Definition Ut := union_ty UL +[Vtable; u32t].
 
   (** The outer field [a] (index 0) with the sibling [b] valid. *)
-  Local Notation Fa K := (PUnionF UL +[Vt; u32t]
+  Local Notation Fa K := (PUnionF UL +[Vtable; u32t]
     (+[None; Some (OfTy u32t)] : hlist (λ 𝔄, option (lty 𝔄)) Ul)
     0%fin (([], -[None; None]) : ~~ Vₛ) K).
   Local Notation Px lt0 lt1 := (StructLty XL +[lt0; lt1]).
   Local Notation NV lx ly := (UnionLty VL +[Xt; u32t] (+[lx; ly] : hlist (λ 𝔄, option (lty 𝔄)) Vl)).
-  Local Notation NU la lb := (UnionLty UL +[Vt; u32t] (+[la; lb] : hlist (λ 𝔄, option (lty 𝔄)) Ul)).
+  Local Notation NU la lb := (UnionLty UL +[Vtable; u32t] (+[la; lb] : hlist (λ 𝔄, option (lty 𝔄)) Ul)).
   (** The inner union with [x.0] shared at [α]; the outer union containing it. *)
   Local Notation NVα α := (NV (Some (Px (ShrBlocked (OfTy u16t) α) (OfTy u16t))) (Some (OfTy u32t))).
   Local Notation NUα α := (NU (Some (NVα α)) (Some (OfTy u32t))).
@@ -86,11 +86,11 @@ Section union_copy_read.
   (** [let c = u.a]. *)
   Lemma read_ua_own α I p :
     let K := POwn 4 (Fa (PHole (𝔅:=Vₛ))) in
-    typed_instr [] [α ⊑ₗ []] I +[p ◁ₗ pctx_plug K (NVα α)] (!ᶜ{ty_mty Vt} (pctx_vexpr K p))
-      (λ v, +[v ◁ᵥ Vt; p ◁ₗ pctx_plug K (NVα α)])
+    typed_instr [] [α ⊑ₗ []] I +[p ◁ₗ pctx_plug K (NVα α)] (!ᶜ{ty_mty Vtable} (pctx_vexpr K p))
+      (λ v, +[v ◁ᵥ Vtable; p ◁ₗ pctx_plug K (NVα α)])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
-    intros K. apply (type_read_place_instr _ _ _ p K (NVα α) Vt (lty_rlft (NVα α))); [|apply _|solve_typing|].
+    intros K. apply (type_read_place_instr _ _ _ p K (NVα α) Vtable (lty_rlft (NVα α))); [|apply _|solve_typing|].
     - apply (lty_rleaf_comp (NVα α)); [done|apply crleaf_NVα].
     - simpl. solve_typing.
   Qed.
@@ -112,11 +112,11 @@ Section union_copy_read.
   (** [let c = ( *p).a] for [p: &mut U]. *)
   Lemma read_ua_uniq α κ I p :
     let K := PUniq κ (Fa (PHole (𝔅:=Vₛ))) in
-    typed_instr [] [α ⊑ₗ []; κ ⊑ₗ []] I +[p ◁ₗ pctx_plug K (NVα α)] (!ᶜ{ty_mty Vt} (pctx_vexpr K p))
-      (λ v, +[v ◁ᵥ Vt; p ◁ₗ pctx_plug K (NVα α)])
+    typed_instr [] [α ⊑ₗ []; κ ⊑ₗ []] I +[p ◁ₗ pctx_plug K (NVα α)] (!ᶜ{ty_mty Vtable} (pctx_vexpr K p))
+      (λ v, +[v ◁ᵥ Vtable; p ◁ₗ pctx_plug K (NVα α)])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
-    intros K. apply (type_read_place_instr _ _ _ p K (NVα α) Vt (lty_rlft (NVα α))); [|apply _|solve_typing|].
+    intros K. apply (type_read_place_instr _ _ _ p K (NVα α) Vtable (lty_rlft (NVα α))); [|apply _|solve_typing|].
     - apply (lty_rleaf_comp (NVα α)); [done|apply crleaf_NVα].
     - simpl. solve_typing.
   Qed.
@@ -124,11 +124,11 @@ Section union_copy_read.
   (** [let c = ( **p).a] for [p: &mut Box<U>]. *)
   Lemma read_ua_uniq_box α κ I p :
     let K := PUniq κ (POwn 4 (Fa (PHole (𝔅:=Vₛ)))) in
-    typed_instr [] [α ⊑ₗ []; κ ⊑ₗ []] I +[p ◁ₗ pctx_plug K (NVα α)] (!ᶜ{ty_mty Vt} (pctx_vexpr K p))
-      (λ v, +[v ◁ᵥ Vt; p ◁ₗ pctx_plug K (NVα α)])
+    typed_instr [] [α ⊑ₗ []; κ ⊑ₗ []] I +[p ◁ₗ pctx_plug K (NVα α)] (!ᶜ{ty_mty Vtable} (pctx_vexpr K p))
+      (λ v, +[v ◁ᵥ Vtable; p ◁ₗ pctx_plug K (NVα α)])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
-    intros K. apply (type_read_place_instr _ _ _ p K (NVα α) Vt (lty_rlft (NVα α))); [|apply _|solve_typing|].
+    intros K. apply (type_read_place_instr _ _ _ p K (NVα α) Vtable (lty_rlft (NVα α))); [|apply _|solve_typing|].
     - apply (lty_rleaf_comp (NVα α)); [done|apply crleaf_NVα].
     - simpl. solve_typing.
   Qed.
@@ -177,10 +177,10 @@ Section union_copy_read.
     let K := PResUniq κ (Fa (PHole (𝔅:=Vₛ))) in
     typed_instr [] [β ⊑ₗ [α; κ]; α ⊑ₗ []; κ ⊑ₗ []] I +[p ◁ₗ pctx_plug K (NVα α)]
       (skips (lty_num_skips (NVα α)) (&ˢ (pctx_vptr K p))%E)
-      (λ v, +[v ◁ᵥ &shr{β} Vt; p ◁ₗ pctx_plug K (NVα α)])
+      (λ v, +[v ◁ᵥ &shr{β} Vtable; p ◁ₗ pctx_plug K (NVα α)])
       (λ post '-[x], post -[(pctx_vloc K (lty_size (NVα α)) x.1, pctx_get K x.1); x]).
   Proof.
-    intros K. apply (type_share_place_instr _ _ _ p K β (NVα α) Vt (NVα α));
+    intros K. apply (type_share_place_instr _ _ _ p K β (NVα α) Vtable (NVα α));
       [done| |simpl; solve_typing..].
     split; [|done]. right. split_and!; [done|apply vcleaf_NVα|simpl; solve_typing|done].
   Qed.
@@ -188,11 +188,11 @@ Section union_copy_read.
   (** [let c = ( *p).a]. *)
   Lemma read_ua_view α κ I p :
     let K := PResUniq κ (Fa (PHole (𝔅:=Vₛ))) in
-    typed_instr [] [α ⊑ₗ []; κ ⊑ₗ []] I +[p ◁ₗ pctx_plug K (NVα α)] (!ᶜ{ty_mty Vt} (pctx_vexpr K p))
-      (λ v, +[v ◁ᵥ Vt; p ◁ₗ pctx_plug K (NVα α)])
+    typed_instr [] [α ⊑ₗ []; κ ⊑ₗ []] I +[p ◁ₗ pctx_plug K (NVα α)] (!ᶜ{ty_mty Vtable} (pctx_vexpr K p))
+      (λ v, +[v ◁ᵥ Vtable; p ◁ₗ pctx_plug K (NVα α)])
       (λ post '-[x], post -[pctx_get K x.1; x]).
   Proof.
-    intros K. apply (type_read_place_instr _ _ _ p K (NVα α) Vt (lty_rlft (NVα α))); [|apply _|solve_typing|].
+    intros K. apply (type_read_place_instr _ _ _ p K (NVα α) Vtable (lty_rlft (NVα α))); [|apply _|solve_typing|].
     - apply (lty_rleaf_comp (NVα α)); [done|apply crleaf_NVα].
     - simpl. solve_typing.
   Qed.

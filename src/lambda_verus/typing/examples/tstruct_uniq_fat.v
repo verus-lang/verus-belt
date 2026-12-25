@@ -39,15 +39,15 @@ Section tstruct_uniq_fat_example.
   Notation Klen κ ld := (PUniq κ (GPField S_head true +[] (PHole (𝔅:=intₛ usize)) +[ld])).
 
   (** Their places: the tail [( *s).data] (keeping the metadata of [s]) and [( *s).len]. *)
-  Notation dat_pl s := ((PEVal s) .*{Sₛ} .[S_data_off; MKLen]).
-  Notation len_pl s := ((PEVal s) .*{Sₛ} .[S_len_off]).
+  Notation dat_pl s := ((PEVal s) .*{Sₛ} .[S_data_offset; MKLen]).
+  Notation len_pl s := ((PEVal s) .*{Sₛ} .[S_len_offset]).
 
   Lemma Kdat_bexpr κ (lh: lty (intₛ usize)) (vs: val) :
     pctx_vptr (Kdat κ lh) vs = pe_ptr (dat_pl vs).
-  Proof. by rewrite /pctx_vptr /= S_goffs_data. Qed.
+  Proof. by rewrite /pctx_vptr /= S_goffsets_data. Qed.
   Lemma Klen_vexpr κ (ld: lty (sliceₛ i32ₛ)) (vs: val) :
     pctx_vexpr (Klen κ ld) vs = pe_addr (len_pl vs).
-  Proof. by rewrite /pctx_vexpr /= S_goffs_len. Qed.
+  Proof. by rewrite /pctx_vexpr /= S_goffsets_len. Qed.
 
   (** The element [r[i]] of the slice borrow [r] at [β]. *)
   Notation Ks1 vi := (PConcatR (SliceLty i32t) PHole (VariableLength (of_val vi))).

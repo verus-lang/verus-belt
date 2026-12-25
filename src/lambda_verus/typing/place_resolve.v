@@ -381,21 +381,21 @@ Section lty_mem.
           ⌜oroot_okm 𝔄' l' pm'⌝ ∗ ▷^m oroot_frm 𝔄' n pm' l' ∗ lty_omem_gen M (m + 1) lt' pm' l'
         else True
     | @GStructLty _ _ 𝔄l Lay u lts => λ pm l,
-        (fix go {𝔅l} (offs: list nat) (lts: hlist lty 𝔅l) {struct lts} : iProp Σ :=
+        (fix go {𝔅l} (offsets: list nat) (lts: hlist lty 𝔅l) {struct lts} : iProp Σ :=
           match lts with
           | +[] => True
-          | lt +:: lts' => match offs with
+          | lt +:: lts' => match offsets with
               | [] => False
-              | o :: offs' =>
+              | o :: offsets' =>
                   (if u && hnilb lts' then lty_omem_gen M m lt pm (l +ₗ o)
                    else if lty_sized lt then lty_omem_gen M m lt PMThin (l +ₗ o) else True) ∗
-                  go offs' lts'
+                  go offsets' lts'
               end
-          end) _ (struct_goffs Lay u 𝔄l) lts ∗
+          end) _ (struct_goffsets Lay u 𝔄l) lts ∗
         struct_vpad Lay u 𝔄l pm l
     | @SumLty _ _ 𝔄l EL tyl i lt' => λ _ l,
         enum_rest EL 𝔄l i l ∗
-        if lty_sized lt' then lty_omem_gen M m lt' PMThin (l +ₗ enum_off EL 𝔄l i) else True
+        if lty_sized lt' then lty_omem_gen M m lt' PMThin (l +ₗ enum_offset EL 𝔄l i) else True
     (* The elements of a slice place, at the stride of an array. *)
     | @SliceLty _ _ 𝔅 _ => λ pm l,
         [∗ list] j ↦ _ ∈ seq 0 (pm_slen pm), M (l +ₗ (j * syn_bsize 𝔅)%nat) (syn_bsize 𝔅)
@@ -412,25 +412,25 @@ Section lty_mem.
     | UnionLty _ _ _ | OpenedLty _ _ _ _ | AsArrayLty _ _ _ _ | SumAnyLty _ _ => λ _ _, True
     end%I.
 
-  (** The memory of the fields [lts] of a struct (at [l], at the offsets [offs]; the tail at
+  (** The memory of the fields [lts] of a struct (at [l], at the offsets [offsets]; the tail at
       [pm] if [u]). *)
   Definition fields_omem (M: thin_ptr → nat → iProp Σ) (m: nat) (l: thin_ptr) (u: bool) (pm: ptr_meta) :
       ∀ {𝔅l}, list nat → hlist lty 𝔅l → iProp Σ :=
-    fix go {𝔅l} (offs: list nat) (lts: hlist lty 𝔅l) {struct lts} : iProp Σ :=
+    fix go {𝔅l} (offsets: list nat) (lts: hlist lty 𝔅l) {struct lts} : iProp Σ :=
       match lts with
       | +[] => True
-      | lt +:: lts' => match offs with
+      | lt +:: lts' => match offsets with
           | [] => False
-          | o :: offs' =>
+          | o :: offsets' =>
               (if u && hnilb lts' then lty_omem_gen M m lt pm (l +ₗ o)
                else if lty_sized lt then lty_omem_gen M m lt PMThin (l +ₗ o) else True) ∗
-              go offs' lts'
+              go offsets' lts'
           end
       end%I.
 
   Lemma lty_omem_struct M m {𝔄l} Lay u (lts: hlist lty 𝔄l) pm l :
     lty_omem_gen M m (GStructLty Lay u lts) pm l =
-      (fields_omem M m l u pm (struct_goffs Lay u 𝔄l) lts ∗ struct_vpad Lay u 𝔄l pm l)%I.
+      (fields_omem M m l u pm (struct_goffsets Lay u 𝔄l) lts ∗ struct_vpad Lay u 𝔄l pm l)%I.
   Proof. done. Qed.
 
   (** The memory, with leaves that may embed cells ([lty_omem]), or with plain bytes
@@ -499,31 +499,31 @@ Section lty_mem.
   Lemma hnilb_nil {𝔅l} (lts: hlist lty 𝔅l) : hnilb lts = if 𝔅l is [] then true else false.
   Proof. by destruct lts. Qed.
 
-  Lemma fields_omem_cons M m l u pm o offs {𝔄 𝔅l} (lt: lty 𝔄) (lts: hlist lty 𝔅l) :
-    fields_omem M m l u pm (o :: offs) (lt +:: lts) =
+  Lemma fields_omem_cons M m l u pm o offsets {𝔄 𝔅l} (lt: lty 𝔄) (lts: hlist lty 𝔅l) :
+    fields_omem M m l u pm (o :: offsets) (lt +:: lts) =
       ((if u && hnilb lts then lty_omem_gen M m lt pm (l +ₗ o)
         else if lty_sized lt then lty_omem_gen M m lt PMThin (l +ₗ o) else True) ∗
-       fields_omem M m l u pm offs lts)%I.
+       fields_omem M m l u pm offsets lts)%I.
   Proof. done. Qed.
 
-  Lemma fields_omem_false_pm M m l pm pm' offs {𝔅l} (lts: hlist lty 𝔅l) :
-    fields_omem M m l false pm offs lts = fields_omem M m l false pm' offs lts.
+  Lemma fields_omem_false_pm M m l pm pm' offsets {𝔅l} (lts: hlist lty 𝔅l) :
+    fields_omem M m l false pm offsets lts = fields_omem M m l false pm' offsets lts.
   Proof.
-    induction lts as [|𝔅 𝔅l lt lts IH] in offs |- *; [done|]. destruct offs; [done|].
+    induction lts as [|𝔅 𝔅l lt lts IH] in offsets |- *; [done|]. destruct offsets; [done|].
     rewrite !fields_omem_cons IH. done.
   Qed.
 
-  Local Lemma fields_owned_omem {iv: bool} {𝔄l} (lts: hlist lty 𝔄l) (f: bool → bool) u m pm offs rs d g tid l :
+  Local Lemma fields_owned_omem {iv: bool} {𝔄l} (lts: hlist lty 𝔄l) (f: bool → bool) u m pm offsets rs d g tid l :
     HForall (λ 𝔄 lt, ∀ v m r d g l,
       ltype_own_gcp false v iv lt (Owned m) (lty_pat lt) r d g tid l ⊢ lty_omem m lt (prfn_pmeta r) l) lts →
     pm = default PMThin (last (prfns_pmeta rs)) ∨ hnilb lts = true →
-    fields_node offs (hmap_lastb (λ _ b lt, ltype_own_gcp false (f b) iv lt (Owned m)) true lts)
+    fields_node offsets (hmap_lastb (λ _ b lt, ltype_own_gcp false (f b) iv lt (Owned m)) true lts)
       (hcmap (λ _ lt, lty_pat lt) lts) rs d g tid l ⊢
-    fields_omem mem_cell m l u pm offs lts.
+    fields_omem mem_cell m l u pm offsets lts.
   Proof.
-    intros Hall. induction Hall as [|𝔅 𝔅l lt lts Hlt _ IH] in offs, rs |- *; intros Hpm;
+    intros Hall. induction Hall as [|𝔅 𝔅l lt lts Hlt _ IH] in offsets, rs |- *; intros Hpm;
       [by iIntros|].
-    destruct offs as [|o offs]; [by iIntros "[]"|]. destruct rs as [r rs].
+    destruct offsets as [|o offsets]; [by iIntros "[]"|]. destruct rs as [r rs].
     rewrite fields_omem_cons. cbn [fields_node hmap_lastb]. iIntros "[F1 F2]".
     have Hl : length (prfns_pmeta rs) = length 𝔅l by rewrite /prfns_pmeta length_plist_to_list.
     change (match lts with +[] => true | _ => false end) with (hnilb lts).
@@ -575,7 +575,7 @@ Section lty_mem.
       iIntros "[F Pad]". rewrite prfn_pmeta_gstruct. iSplitR "Pad"; last first.
       { destruct u; [done|]. iExact "Pad". }
       iAssert (fields_omem mem_cell m l u (default PMThin (last (prfns_pmeta rs)))
-        (struct_goffs Lay u 𝔄l) lts) with "[F]" as "F".
+        (struct_goffsets Lay u 𝔄l) lts) with "[F]" as "F".
       { destruct v.
         - iApply (fields_owned_omem _ (λ b, u && b) with "F");
             [exact (HForall_impl _ _ _ (λ _ _ H, H iv) IH)|by left].
@@ -857,9 +857,9 @@ Section drop_boxes.
         (fix go {𝔅l} (j: nat) (lts: hlist lty 𝔅l) {struct lts} : expr :=
           match lts with
           | +[] => #☠%E
-          | lt +:: lts' => (drop_boxes lt (e +ₗ #(struct_goff Lay u 𝔄l j));; go (S j) lts')%E
+          | lt +:: lts' => (drop_boxes lt (e +ₗ #(struct_goffset Lay u 𝔄l j));; go (S j) lts')%E
           end) _ 0%nat lts
-    | @SumLty _ _ 𝔄l EL _ i lt' => drop_boxes lt' (e +ₗ #(enum_off EL 𝔄l i))%E
+    | @SumLty _ _ 𝔄l EL _ i lt' => drop_boxes lt' (e +ₗ #(enum_offset EL 𝔄l i))%E
     | @ArrayLty _ _ 𝔅 n lt' =>
         (fix go (j k: nat) {struct k} : expr :=
           match k with
@@ -879,7 +879,7 @@ Section drop_boxes.
     fix go {𝔅l} (j: nat) (lts: hlist lty 𝔅l) {struct lts} : expr :=
       match lts with
       | +[] => #☠%E
-      | lt +:: lts' => (drop_boxes lt (e +ₗ #(struct_goff Lay u 𝔄l j));; go (S j) lts')%E
+      | lt +:: lts' => (drop_boxes lt (e +ₗ #(struct_goffset Lay u 𝔄l j));; go (S j) lts')%E
       end.
 
   (** The program freeing the pointees of the elements [j], …, [j + k - 1] of place [lt] of a
@@ -893,7 +893,7 @@ Section drop_boxes.
 
   Lemma fields_drop_cons {𝔄 𝔅l} e Lay u 𝔄l j (lt: lty 𝔄) (lts: hlist lty 𝔅l) :
     fields_drop e Lay u 𝔄l j (lt +:: lts) =
-      (drop_boxes lt (e +ₗ #(struct_goff Lay u 𝔄l j));; fields_drop e Lay u 𝔄l (S j) lts)%E.
+      (drop_boxes lt (e +ₗ #(struct_goffset Lay u 𝔄l j));; fields_drop e Lay u 𝔄l (S j) lts)%E.
   Proof. done. Qed.
 
   Lemma elems_drop_S {𝔅} e (lt: lty 𝔅) j n :
@@ -914,7 +914,7 @@ Section drop_boxes.
   Proof.
     intros Hall ?. induction Hall as [|𝔅 𝔅l lt lts Hlt _ IH] in j |- *; [simpl; apply _|].
     rewrite fields_drop_cons.
-    have ?: Closed [] (drop_boxes lt (e +ₗ #(struct_goff Lay u 𝔄l j))%E) by apply Hlt; apply _.
+    have ?: Closed [] (drop_boxes lt (e +ₗ #(struct_goffset Lay u 𝔄l j))%E) by apply Hlt; apply _.
     have ?: Closed [] (fields_drop e Lay u 𝔄l (S j) lts) by apply IH.
     apply _.
   Qed.
@@ -967,7 +967,7 @@ Section drop_boxes.
     intros Hd ?. induction lts as [|𝔅 𝔅l lt lts IH] in j, Hd |- *; [simpl; apply _|].
     destruct Hd as [Hd1 Hd2]. rewrite fields_drop_cons.
     have ?: Closed [] (fields_drop e Lay u 𝔄l (S j) lts) by apply IH.
-    have ?: Closed [] (drop_boxes lt (e +ₗ #(struct_goff Lay u 𝔄l j))%E)
+    have ?: Closed [] (drop_boxes lt (e +ₗ #(struct_goffset Lay u 𝔄l j))%E)
       by apply drop_boxes_closed; [done|apply _].
     apply _.
   Qed.
@@ -1034,15 +1034,15 @@ Section drop_boxes.
     iMod (HPQ with "O P") as "[O $]". iApply (IH with "O Ps"). intros j. apply HPQ.
   Qed.
 
-  Local Lemma fields_omem_forget Reg {𝔅l} m (lts: hlist lty 𝔅l) u pm offs l :
+  Local Lemma fields_omem_forget Reg {𝔅l} m (lts: hlist lty 𝔅l) u pm offsets l :
     HForall (λ 𝔄 lt, ∀ m pm l,
       greg_open Reg -∗ lty_omem m lt pm l ={lazyE}=∗ greg_open Reg ∗ lty_omemb m lt pm l) lts →
-    greg_open Reg -∗ fields_omem mem_cell m l u pm offs lts ={lazyE}=∗
-      greg_open Reg ∗ fields_omem mem_bytes m l u pm offs lts.
+    greg_open Reg -∗ fields_omem mem_cell m l u pm offsets lts ={lazyE}=∗
+      greg_open Reg ∗ fields_omem mem_bytes m l u pm offsets lts.
   Proof.
-    intros Hall. induction Hall as [|𝔄 𝔅l lt lts Hlt _ IH] in offs |- *; iIntros "O M";
+    intros Hall. induction Hall as [|𝔄 𝔅l lt lts Hlt _ IH] in offsets |- *; iIntros "O M";
       [by iFrame|].
-    destruct offs as [|o offs]; [done|]. iDestruct "M" as "[M1 M2]". cbn.
+    destruct offsets as [|o offsets]; [done|]. iDestruct "M" as "[M1 M2]". cbn.
     iAssert (|={lazyE}=> greg_open Reg ∗ (if u && hnilb lts then lty_omemb m lt pm (l +ₗ o)
       else if lty_sized lt then lty_omemb m lt PMThin (l +ₗ o) else True))%I
       with "[O M1]" as ">[O $]".
@@ -1136,28 +1136,28 @@ Section drop_boxes.
   Lemma lm_vmty_tstruct L 𝔄l pm :
     (∃ a, lm_vmty (syn_meta (tstructₛ L 𝔄l)) pm = never_mty a) ∨
     ∃ sz al, lm_vmty (syn_meta (tstructₛ L 𝔄l)) pm =
-      MTuple (zip (tstruct_goffs L 𝔄l) (fmtys true pm 𝔄l)) sz al.
+      MTuple (zip (tstruct_goffsets L 𝔄l) (fmtys true pm 𝔄l)) sz al.
   Proof.
     destruct (last 𝔄l) as [𝔗|] eqn:E; last first.
-    { right. apply last_None in E as ->. rewrite /tstruct_goffs /=. eexists _, _.
+    { right. apply last_None in E as ->. rewrite /tstruct_goffsets /=. eexists _, _.
       rewrite /struct_mty /sl_mty /=. by rewrite zip_with_nil_r. }
     apply last_Some in E as [𝔄l' ->].
     destruct (lm_hasdyn (syn_meta 𝔗)) eqn:Hd.
     { left. exists 1%nat. rewrite /= /gtail_meta fmap_app /= last_snoc.
       destruct (syn_meta 𝔗); simpl in Hd |- *; try done; by rewrite Hd. }
-    right. rewrite syn_meta_tstruct // tstruct_goffs_snoc fmtys_snoc.
+    right. rewrite syn_meta_tstruct // tstruct_goffsets_snoc fmtys_snoc.
     destruct (syn_sized 𝔗) eqn:Hs.
     - have Hs' : syn_sized 𝔗 by rewrite Hs.
       have Hs'' : syn_sized (structₛ (tail_sized_layout (tstruct_lay L 𝔄l') (syn_mty 𝔗)) (𝔄l' ++ [𝔗])).
       { done. }
       rewrite (lm_vmty_sized 𝔗) // lm_vmty_sized //.
-      rewrite syn_mty_struct /struct_fields struct_offs_tail_sized fmap_app /=. by eexists _, _.
+      rewrite syn_mty_struct /struct_fields struct_offsets_tail_sized fmap_app /=. by eexists _, _.
     - cbn [lm_vmty]. eexists _, _. rewrite /sl_mty /tail_sized_layout /=.
       by rewrite lm_vmty_align // /syn_align /syn_mty lm_align_mty.
   Qed.
 
   Lemma mem_bytes_gstruct l L u 𝔄l pm :
-    ([∗ list] f ∈ zip (struct_goffs L u 𝔄l) (fmtys u pm 𝔄l),
+    ([∗ list] f ∈ zip (struct_goffsets L u 𝔄l) (fmtys u pm 𝔄l),
       mem_bytes (l +ₗ Z.of_nat f.1) (mty_size f.2)) ∗ struct_vpad L u 𝔄l pm l ⊢
     mem_bytes l (syn_msize (gstructₛ L u 𝔄l) pm).
   Proof.
@@ -1233,18 +1233,18 @@ Section drop_boxes.
     ltys_dclosed lts → fields_mfreeb u lts = true →
     (u = true → match last 𝔅l with Some 𝔗 => syn_vsized 𝔗 ∧ pm_kind pm = syn_kind 𝔗 | None => True end) →
     Closed [] e → m ≤ k + 1 → (⊢ drop_ev E e k l R) →
-    R -∗ fields_omem mem_bytes m l u pm (drop j (struct_goffs Lay u 𝔄l)) lts -∗
-    (R -∗ ([∗ list] f ∈ zip (drop j (struct_goffs Lay u 𝔄l)) (fmtys u pm 𝔅l),
+    R -∗ fields_omem mem_bytes m l u pm (drop j (struct_goffsets Lay u 𝔄l)) lts -∗
+    (R -∗ ([∗ list] f ∈ zip (drop j (struct_goffsets Lay u 𝔄l)) (fmtys u pm 𝔅l),
         mem_bytes (l +ₗ Z.of_nat f.1) (mty_size f.2)) -∗ Ψ #☠) -∗
     WP fields_drop e Lay u 𝔄l j lts @ E {{ Ψ }}.
   Proof.
     intros ? Hj Hall. induction Hall as [|𝔄 𝔅l lt lts Hlt _ IH] in j, Hj, Ψ |- *;
       intros Hd Hf Hu ? Hm Hev; iIntros "R M HΨ".
     - rewrite /fields_drop. iApply wp_value. iApply ("HΨ" with "R").
-      by destruct (drop j (struct_goffs Lay u 𝔄l)).
-    - rewrite (drop_S _ (struct_goff Lay u 𝔄l j)); last first.
-      { apply struct_goff_lookup. simpl in Hj. lia. }
-      set o := struct_goff Lay u 𝔄l j. cbn [fields_mfreeb] in Hf.
+      by destruct (drop j (struct_goffsets Lay u 𝔄l)).
+    - rewrite (drop_S _ (struct_goffset Lay u 𝔄l j)); last first.
+      { apply struct_goffset_lookup. simpl in Hj. lia. }
+      set o := struct_goffset Lay u 𝔄l j. cbn [fields_mfreeb] in Hf.
       apply andb_true_iff in Hf as [Hf1 Hf2]. iDestruct "M" as "[M1 M2]". destruct Hd as [Hd1 Hd2].
       rewrite fields_drop_cons. have ? := fields_drop_closed e Lay u 𝔄l (S j) lts Hd2 _.
       have Hev' := drop_ev_offset E e k l R o Hev.
@@ -1362,7 +1362,7 @@ Section drop_boxes.
            trait object, in the facts of the pointee) *)
         rewrite /lty_sized in Hs. destruct Hok as (Hr & [Hs'|(HK & Hpv & Hal' & Hv)] & _);
           [by rewrite Hs in Hs'|].
-        iEval (rewrite /oroot_frm) in "Fr". iDestruct "Fr" as "[Fr #Vt]".
+        iEval (rewrite /oroot_frm) in "Fr". iDestruct "Fr" as "[Fr #Vtable]".
         wp_bind (drop_boxes lt (ptr_load_expr 𝔄 e)).
         iApply (IH (m + 1) (k + 1) pm' l' (ptr_load_expr 𝔄 e) (R ∗ ptr_vcell l l' pm')%I
           _ Hdc Hf' Hk' _ ltac:(lia) Hev' with "[$R $Pt] M").
@@ -1374,12 +1374,12 @@ Section drop_boxes.
         { iApply (wp_size_of_pm (𝔄:=𝔄) _ _ l' l' pm' (R ∗ ptr_vcell l l' pm')%I with "[R Pt]");
             [done|done|done|done|].
           iApply (wp_wand with "[R Pt]").
-          { iApply (wp_ptr_vload_pm (𝔄:=𝔄) _ _ _ _ _ R (▷ pm_vt_own pm')%I Hk' with "[R] Pt").
-            iApply (Hev $! _ (▷ ▷ pm_vt_own pm')%I with "R [Vt]").
-            { iDestruct (bi.laterN_le m (k + 2) with "Vt") as "Vt2"; [lia|].
+          { iApply (wp_ptr_vload_pm (𝔄:=𝔄) _ _ _ _ _ R (▷ pm_vtable_own pm')%I Hk' with "[R] Pt").
+            iApply (Hev $! _ (▷ ▷ pm_vtable_own pm')%I with "R [Vtable]").
+            { iDestruct (bi.laterN_le m (k + 2) with "Vtable") as "Vtable2"; [lia|].
               by rewrite bi.laterN_add. }
-            iIntros "R Vt'". by iFrame. }
-          iIntros (?) "(-> & R & Pt & Vt')". by iFrame. }
+            iIntros "R Vtable'". by iFrame. }
+          iIntros (?) "(-> & R & Pt & Vtable')". by iFrame. }
         iIntros (?) "[-> [R Pt]]".
         (* [ComputeAlign] *)
         wp_bind (UnOp _ _).
@@ -1387,12 +1387,12 @@ Section drop_boxes.
         { iApply (wp_align_of_pm (𝔄:=𝔄) _ _ l' l' pm' (R ∗ ptr_vcell l l' pm')%I with "[R Pt]");
             [done|done|done|done|].
           iApply (wp_wand with "[R Pt]").
-          { iApply (wp_ptr_vload_pm (𝔄:=𝔄) _ _ _ _ _ R (▷ pm_vt_own pm')%I Hk' with "[R] Pt").
-            iApply (Hev $! _ (▷ ▷ pm_vt_own pm')%I with "R [Vt]").
-            { iDestruct (bi.laterN_le m (k + 2) with "Vt") as "Vt2"; [lia|].
+          { iApply (wp_ptr_vload_pm (𝔄:=𝔄) _ _ _ _ _ R (▷ pm_vtable_own pm')%I Hk' with "[R] Pt").
+            iApply (Hev $! _ (▷ ▷ pm_vtable_own pm')%I with "R [Vtable]").
+            { iDestruct (bi.laterN_le m (k + 2) with "Vtable") as "Vtable2"; [lia|].
               by rewrite bi.laterN_add. }
-            iIntros "R Vt'". by iFrame. }
-          iIntros (?) "(-> & R & Pt & Vt')". by iFrame. }
+            iIntros "R Vtable'". by iFrame. }
+          iIntros (?) "(-> & R & Pt & Vtable')". by iFrame. }
         iIntros (?) "[-> [R Pt]]".
         wp_bind (ptr_load_expr _ _). iApply (Hev' with "[$R $Pt] [Fr]").
         { iApply (bi.laterN_le with "Fr"). lia. }
@@ -1411,16 +1411,16 @@ Section drop_boxes.
       iIntros "R Bs". iApply ("HΦ" with "R"). iApply mem_bytes_gstruct. by iFrame.
     - (* SumLty *)
       apply andb_true_iff in Hf as [Hs Hf].
-      have Hb := enum_off_bound EL 𝔄l i.
-      have Hsz: lty_msize (SumLty EL tyl i lt) pm = (enum_off EL 𝔄l i + (lty_size lt +
-          (enum_size EL 𝔄l - (enum_off EL 𝔄l i + lty_size lt))))%nat.
+      have Hb := enum_offset_bound EL 𝔄l i.
+      have Hsz: lty_msize (SumLty EL tyl i lt) pm = (enum_offset EL 𝔄l i + (lty_size lt +
+          (enum_size EL 𝔄l - (enum_offset EL 𝔄l i + lty_size lt))))%nat.
       { rewrite /lty_msize (_: syn_msize (enumₛ EL 𝔄l) pm = syn_bsize (enumₛ EL 𝔄l)); [|done].
         rewrite syn_bsize_enum /lty_size. lia. }
       rewrite Hsz. cbn [lty_omem_gen]. rewrite Hs.
       iDestruct "M" as "(Rest & M)".
-      have Hev2 := drop_ev_offset E e k l R (enum_off EL 𝔄l i) Hev.
+      have Hev2 := drop_ev_offset E e k l R (enum_offset EL 𝔄l i) Hev.
       have Hs0 := lty_sized_sized _ Hs.
-      iApply (IH m (k + 1) PMThin (l +ₗ enum_off EL 𝔄l i) (e +ₗ #(enum_off EL 𝔄l i))%E R _ Hdc Hf
+      iApply (IH m (k + 1) PMThin (l +ₗ enum_offset EL 𝔄l i) (e +ₗ #(enum_offset EL 𝔄l i))%E R _ Hdc Hf
         (eq_sym (syn_kind_sized _ Hs0)) _ ltac:(lia) Hev2 with "R M [-]").
       iIntros "R Pt". iApply ("HΦ" with "R [-]"). rewrite /lty_msize (syn_msize_sized _ _ Hs0).
       iDestruct "Rest" as (b1 b2) "(B1 & B2 & %Hr & _)". destruct Hr as (H1 & H2 & _).
@@ -1523,7 +1523,7 @@ Section oplace.
     have Hok : lty_pmok lt by apply (lty_pmok_of_wf (POwn n PHole) lt Hwf).
     rewrite oroot_ok_m in Hvr. rewrite oroot_fr_m.
     have Hns : ¬ syn_sized 𝔄 by intros ?%syn_kind_sized; congruence.
-    iEval (rewrite /oroot_frm) in "Fr". iDestruct "Fr" as "[Fr #Vt]".
+    iEval (rewrite /oroot_frm) in "Fr". iDestruct "Fr" as "[Fr #Vtable]".
     destruct Hvr as (Hr & [?|(_ & Hpv & Hal & Hv)] & Hk); [done|].
     set pm := syn_pmeta x₀ in Hr Hpv Hal Hk Hp |- *.
     have Hpm : prfn_pmeta (lty_rfn lt x₀ ζm []) = pm by apply lty_rfn_pmeta.
@@ -1643,7 +1643,7 @@ Section oplace.
       PatLeaf (inl (PlaceIn (() : ~~ 𝔅'))) d g tid l)%I with "[Pt]" as "H".
     { rewrite (ltype_own_gcp_sized (𝔄:=𝔅')). cbn [ltype_own_ogcp].
       rewrite /leaf_own /leaf_owned_s /leaf_owned /ofty_owned.
-      iExists (). iSplit; [done|]. iSplitL; [|iNext; by rewrite /= /syn_vt_own /=].
+      iExists (). iSplit; [done|]. iSplitL; [|iNext; by rewrite /= /syn_vtable_own /=].
       iApply (bytes_own_of_bytes with "Pt").
       { rewrite /ty_align /= /uninit_align. destruct (_ && _); [done|apply thin_ptr_aligned_1]. }
       exists (VTuple []). split; [done|].
@@ -1733,7 +1733,7 @@ Section lty_rslv.
   (** The fields of a struct (field [j] at the path [fcode j ++ q]), the last one at the flag
       [f true] of a fat position and the others at [f false]. The tail of a struct with an
       unsized tail ([u]) gives its memory at the metadata [pm] of its refinement. *)
-  Local Lemma fields_rslv {𝔄l} E L (lts: hlist lty 𝔄l) Φl (f: bool → bool) u pm G F m offs xs
+  Local Lemma fields_rslv {𝔄l} E L (lts: hlist lty 𝔄l) Φl (f: bool → bool) u pm G F m offsets xs
       ζm q j d g tid l :
     HForall_1 (λ _ lt Φ, lty_rslv E L lt Φ) lts Φl → Timeless G →
     ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ F →
@@ -1741,16 +1741,16 @@ Section lty_rslv.
       hnilb lts = true →
     ⊢ llft_ctx -∗ lcnt_ctx -∗ proph_ctx -∗ uniq_ctx -∗ time_ctx -∗ elctx_interp E -∗
       (G &&{↑NllftG}&&> llctx_interp L) -∗ G -∗
-      fields_node offs (hmap_lastb (λ _ b lt, ltype_own_gcp false (f b) false lt (Owned m)) true lts)
+      fields_node offsets (hmap_lastb (λ _ b lt, ltype_own_gcp false (f b) false lt (Owned m)) true lts)
         (hcmap (λ _ lt, lty_pat lt) lts) (fields_rfn ζm q lts j xs) d g tid l ={F}=∗
-      fields_omem mem_cell m l u pm offs lts ∗
+      fields_omem mem_cell m l u pm offsets lts ∗
         |={F}▷=>^(m + d*(g+1)) |={F}=> ⟨π, fields_rslv_pred' Φl xs ζm q j π⟩ ∗ G.
   Proof.
-    intros Hall. induction Hall as [|𝔅 𝔅l lt Φ lts Φl Hlt _ IH] in offs, xs, j, G |- *;
+    intros Hall. induction Hall as [|𝔅 𝔅l lt Φ lts Φl Hlt _ IH] in offsets, xs, j, G |- *;
       intros ?? Hpm.
     - iIntros "_ _ _ _ _ _ _ G _ !>". iSplit; [done|]. iApply step_fupdN_full_intro.
       iFrame "G". by iApply proph_obs_true.
-    - destruct offs as [|o offs]; [by iIntros "_ _ _ _ _ _ _ _ []"|]. destruct xs as [x xs].
+    - destruct offsets as [|o offsets]; [by iIntros "_ _ _ _ _ _ _ _ []"|]. destruct xs as [x xs].
       iIntros "#LFT #LCNT #PROPH #UNIQ #TIME #E #L G [Own1 Own2]".
       change (match lts with +[] => true | _ => false end) with (hnilb lts).
       iMod (fractional.frac_split_guard_in_half with "G L") as (γ) "[H1 [H2 [#Gh #Back]]]";

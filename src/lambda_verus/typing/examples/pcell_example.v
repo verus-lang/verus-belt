@@ -42,8 +42,8 @@ Section pcell_example.
     let: "pair" := PCellFromOwn ["p"] in                    (* (PCell, PointsTo) *)
     Newlft;;
     let: "r" := &ˢ (pe_ptr (PEAt "pair")) in         (* &pair *)
-    let: "pcell_ref" := ("r" +ₗ #(struct_off PPL PPl 0)) in   (* &pair.0 *)
-    let: "perm_ref" := ("r" +ₗ #(struct_off PPL PPl 1)) in    (* &pair.1 *)
+    let: "pcell_ref" := ("r" +ₗ #(struct_offset PPL PPl 0)) in   (* &pair.0 *)
+    let: "perm_ref" := ("r" +ₗ #(struct_offset PPL PPl 1)) in    (* &pair.1 *)
     let: "intref" := PCellBorrow ["pcell_ref"; "perm_ref"] in
     let: "x" := Load Na1Ord (MInt i32) "intref" in   (* *intref *)
     Endlft;;

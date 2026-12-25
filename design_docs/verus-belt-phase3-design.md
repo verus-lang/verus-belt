@@ -115,7 +115,7 @@ reborrowing a field of an already-blocked place; automation hints for the new ru
   `PHole`, `PFst K lt2` (hole in field 0, sibling `lt2`), `PSnd lt1 K`, `POwn n K` (hole in
   the pointee of an `own_ptr n`). `pctx_plug K lt` plugs a place type. The hole has a value
   (`pctx_get`/`pctx_set` on the root value), a path (`pctx_path`, a list of field
-  selectors, innermost first), an offset (`pctx_off`, below no owned pointer), a location
+  selectors, innermost first), an offset (`pctx_offset`, below no owned pointer), a location
   (`pctx_thin_ptr`; below an owned pointer it depends on the root value), a mode (`pctx_mode`:
   one later per owned pointer above) and a depth (`pctx_depth`: one less per owned pointer).
 - Refinements: `lty_rfn lt x ζm q` (root value `x`, path `q`) with a *blocking map*
@@ -136,7 +136,7 @@ reborrowing a field of an already-blocked place; automation hints for the new ru
 ### Rules (`typing/place.v`)
 
 - `type_reborrow_place_instr` (`ReBor`, hole below no owned pointer, path output
-  `p +ₗ #(pctx_off K)`) and `type_reborrow_place_deref_instr` (any hole; the program
+  `p +ₗ #(pctx_offset K)`) and `type_reborrow_place_deref_instr` (any hole; the program
   computes the address `ReBor;; pctx_expr K p`, one load per owned pointer, with the borrow
   of the place open; `wp_pctx_expr`). Both block the leaf at `κ ⊓ α`, add
   `(pctx_path K [], ζi)` to the blocking map and extend the outer reservation by `[ζ]`.
@@ -303,7 +303,7 @@ folding back (the new inner index is only known after running the outer node).
   `p ◁ₗ{κ} OfTy (&uniq{κ'} (lty_fold lt))` ⇔ `p ◁ₗ{κ} UniqLty lt κ'` (lt compound, simple,
   unblocked), e.g. `lt = ProdLty (OfTy ty1) (OfTy ty2)`.
 - `type_reborrow_place_nested_instr`: reborrow the leaf at `(K1, K2)` at `κ ⊓ α`; the program
-  loads the inner pointer (`!(p +ₗ #off1) +ₗ #off2`).
+  loads the inner pointer (`!(p +ₗ #offset1) +ₗ #offset2`).
 - `unblock_tctx_place_nested`: after `κ ⊓ α` ends.
 - `tctx_drop_place_cpd`: drop any compound place all of whose leaves (also through `UniqLty`)
   are blocked.
@@ -463,7 +463,7 @@ places below shared references.
 - Places below shared references: no place element and no `Shared` borrow kind. The
   ownership of `&shr{κ} ty` is persistent, so the place type of the referent never changes
   (nothing is blocked). `tctx_shr_place` (any noderef `K`, i.e. nested fields):
-  `p ◁ &shr{κ} (lty_fold K[OfTy ty])` ⇒ `p +ₗ #(pctx_off K) ◁ &shr{κ} ty` (keeping `p`),
+  `p ◁ &shr{κ} (lty_fold K[OfTy ty])` ⇒ `p +ₗ #(pctx_offset K) ◁ &shr{κ} ty` (keeping `p`),
   from the structural sharing predicate of products (`shr_pctx_split`). Reads are reads
   through such references (`read_shr`); owned pointers and unique borrows below a shared
   reference are traversed by `type_deref_shr_own_instr`/`type_deref_shr_uniq_instr`
@@ -1022,7 +1022,7 @@ referent of a unique borrow at `κ` whose referent has the place type `pctx_plug
   (false :: q) r, uniq_bor_ξi x)`, so `lty_rfn_plug` holds for all contexts;
 - `pctx_pat (PUniq κ K) p = PatUniq (pctx_pat K p)`, `pctx_size = 1`, `pctx_core`,
   `pctx_nblk`, `pctx_retype`/`pctx_root`/`pctx_reset` pointwise;
-- `pctx_off (PUniq κ K) = 0` and `pctx_noderef (PUniq κ K) = False` (as `POwn`: the
+- `pctx_offset (PUniq κ K) = 0` and `pctx_noderef (PUniq κ K) = False` (as `POwn`: the
   location of the referent comes from the value); `pctx_thin_ptr (PUniq κ K) n x _ =
   pctx_thin_ptr K n (uniq_bor_current x) (uniq_bor_thin_ptr x)` (the referent's location is a `cloc`,
   possibly with ghost cells, unlike the pointee of an owned pointer);
@@ -1234,7 +1234,7 @@ reference nothing changes, so the places below `PShr` are a read-only *view*.
   `ty_shr` of the folded type.
 - `PShr κ K : pctx 𝔅 (at_clocₛ 𝔄')`, `pctx_plug (PShr κ K) lt = ShrLty (pctx_plug K lt) κ`;
   `pctx_get = pctx_get K x.2`, `pctx_set` pointwise on `x.2` (only for the laws; no rule
-  writes below `PShr`); `pctx_path K (false :: q)`; `pctx_size = 1`; `pctx_off = 0`,
+  writes below `PShr`); `pctx_path K (false :: q)`; `pctx_size = 1`; `pctx_offset = 0`,
   `pctx_noderef = False`, `pctx_fields = False`, `pctx_owned = False` (so every legacy rule,
   `PctxOwnedPath K`, excludes it); `pctx_thin_ptr (PShr κ K) n x _ = pctx_thin_ptr K n x.2 x.1`;
   `pctx_expr (PShr κ K) e = pctx_expr K (!e)` (one load); `pctx_in = pctx_in K x.2`;

@@ -43,11 +43,11 @@ Section pcell_compound.
     pe_addr ((PEVal "p") .*{uninitₛ 4 4}) <-{MInt i32} "seventeen";;
     let: "pair" := PCellFromOwn ["p"] in
     Newlft;;                                                      (* β *)
-    let: "pp" := &ˢ (pe_ptr ((PEAt "pair") .[struct_off PPL PPl 1])) in (* &pair.1, at β *)
+    let: "pp" := &ˢ (pe_ptr ((PEAt "pair") .[struct_offset PPL PPl 1])) in (* &pair.1, at β *)
     Newlft;;                                                      (* α *)
     let: "r" := (Skip;; Skip;; &ˢ (pe_ptr (PEAt "pair"))) in      (* &pair, at α *)
-    let: "pcell_ref" := ("r" +ₗ #(struct_off PPL PPl 0)) in      (* &r.0 *)
-    let: "perm_ref" := ("r" +ₗ #(struct_off PPL PPl 1)) in       (* &r.1 *)
+    let: "pcell_ref" := ("r" +ₗ #(struct_offset PPL PPl 0)) in      (* &r.0 *)
+    let: "perm_ref" := ("r" +ₗ #(struct_offset PPL PPl 1)) in       (* &r.1 *)
     let: "intref" := PCellBorrow ["pcell_ref"; "perm_ref"] in
     let: "x" := Load Na1Ord (MInt i32) "intref" in               (* *intref *)
     Endlft;;                                                      (* end α *)

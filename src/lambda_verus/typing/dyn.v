@@ -14,7 +14,7 @@ Implicit Type 𝔄 𝔅 ℭ 𝔐: syn_type.
 (See [design_docs/vtables.md].) A trait [Tr : trait_spec 𝔐] is a list of method signatures
 whose specifications are stated on the _model_ [𝔐] of the implementing types
 ([method_sig]). An impl of [Tr] is a sized type [ty : type ℭ] with a view [vw : ℭ →ₛ 𝔐];
-its vtable [vt_impl] is a vtable of the function heap, of the size and alignment of [ty],
+its vtable [vtable_impl] is a vtable of the function heap, of the size and alignment of [ty],
 whose methods are function pointers to functions of the types [impl_fn ms ty vw].
 
 The trait object [dyn_ty Tr α mk] ([dyn Tr + 'α], with the marker traits [mk]) has the
@@ -27,26 +27,26 @@ vtable is an impl of [Tr] at [ty] and [vw] ([dyn_impl]), the value matches [xc]
 (under a later) at the depth recorded in the value. (Recording the depth in the value makes
 the depth monotonicity of the ownership hold whatever the witness of the existential.)
 
-A vtable pins its impl ([vt_pin], allocated by [type_vt_alloc_instr]): the syntactic type and
+A vtable pins its impl ([vtable_pin], allocated by [type_vtable_alloc_instr]): the syntactic type and
 the view exactly, and the predicates of the semantic type through a saved predicate, which
-agrees under a later ([vt_pin_agree]). So two witnesses of the same vtable have the same
+agrees under a later ([vtable_pin_agree]). So two witnesses of the same vtable have the same
 syntactic type and view, and the ownership of one gives the ownership of the other under a
-later ([vt_pin_own]). *)
+later ([vtable_pin_own]). *)
 
 (** ** The values of a trait object *)
 Section dyn_val.
   Context {𝔐: syn_type}.
   Implicit Type x: ~~(dynₛ 𝔐).
 
-  Definition dyn_vt x : thin_ptr := x.1.1.1.1.
+  Definition dyn_vtable x : thin_ptr := x.1.1.1.1.
   Definition dyn_mty x : mty := x.1.1.1.2.
   Definition dyn_fv x : FValue := x.1.1.2.
   Definition dyn_depth x : nat * nat := x.1.2.
   Definition dyn_model x : ~~𝔐 := x.2.
 
-  Lemma dyn_pmeta x : syn_pmeta x = PMVt (dyn_vt x) (dyn_mty x).
+  Lemma dyn_pmeta x : syn_pmeta x = PMVtable (dyn_vtable x) (dyn_mty x).
   Proof. done. Qed.
-  Lemma dyn_vπ x π : vπ x π = ((dyn_vt x, dyn_mty x), vπ (dyn_model x) π).
+  Lemma dyn_vπ x π : vπ x π = ((dyn_vtable x, dyn_mty x), vπ (dyn_model x) π).
   Proof. by destruct x as [[[[??]?]?]?]. Qed.
 End dyn_val.
 
@@ -164,28 +164,28 @@ Section traits.
     - iIntros "H". by iExists eq_refl.
   Qed.
 
-  (** The pin of the vtable [vt] to the impl [ty], [vw]: the entry of the registry
-      ([vtpin_name]) at the block of [vt], with the syntactic type, the model and the view,
+  (** The pin of the vtable [vtable] to the impl [ty], [vw]: the entry of the registry
+      ([vtpin_name]) at the block of [vtable], with the syntactic type, the model and the view,
       and the saved predicate of [ty_preds ty]. *)
-  Definition vt_pin {𝔐 ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐) (vt: thin_ptr) : iProp Σ :=
-    ∃ γ, vt.1 ↪[vtpin_name]□ (existT (P:=λ p: syn_type * syn_type, p.1 →ₛ p.2) (ℭ, 𝔐) vw, γ) ∗
+  Definition vtable_pin {𝔐 ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐) (vtable: thin_ptr) : iProp Σ :=
+    ∃ γ, vtable.1 ↪[vtpin_name]□ (existT (P:=λ p: syn_type * syn_type, p.1 →ₛ p.2) (ℭ, 𝔐) vw, γ) ∗
       saved_pred_own γ DfracDiscarded (ty_preds ty).
 
-  Global Instance vt_pin_persistent {𝔐 ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐) vt :
-    Persistent (vt_pin ty vw vt).
+  Global Instance vtable_pin_persistent {𝔐 ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐) vtable :
+    Persistent (vtable_pin ty vw vtable).
   Proof. apply _. Qed.
 
   (** Two pins of the same vtable have the same syntactic type, ... *)
-  Lemma vt_pin_synty {𝔐 ℭ ℭ'} (ty: type ℭ) (ty': type ℭ') (vw: ℭ →ₛ 𝔐) (vw': ℭ' →ₛ 𝔐) vt :
-    vt_pin ty vw vt -∗ vt_pin ty' vw' vt -∗ ⌜ℭ' = ℭ⌝.
+  Lemma vtable_pin_synty {𝔐 ℭ ℭ'} (ty: type ℭ) (ty': type ℭ') (vw: ℭ →ₛ 𝔐) (vw': ℭ' →ₛ 𝔐) vtable :
+    vtable_pin ty vw vtable -∗ vtable_pin ty' vw' vtable -∗ ⌜ℭ' = ℭ⌝.
   Proof.
     iIntros "(%γ & K & _) (%γ' & K' & _)". iDestruct (ghost_map_elem_agree with "K K'") as %Heq.
     apply (f_equal (λ p: vtpin_key * gname, (projT1 p.1).1)) in Heq. done.
   Qed.
 
   (** ... the same view, and predicates that agree under a later. *)
-  Lemma vt_pin_agree {𝔐 ℭ} (ty ty': type ℭ) (vw vw': ℭ →ₛ 𝔐) vt :
-    vt_pin ty vw vt -∗ vt_pin ty' vw' vt -∗ ⌜vw' = vw⌝ ∗
+  Lemma vtable_pin_agree {𝔐 ℭ} (ty ty': type ℭ) (vw vw': ℭ →ₛ 𝔐) vtable :
+    vtable_pin ty vw vtable -∗ vtable_pin ty' vw' vtable -∗ ⌜vw' = vw⌝ ∗
       □ (∀ k κ xc d g tid,
         ▷ (ty_preds ty' (k, κ, existT ℭ xc, d, g, tid) ≡ ty_preds ty (k, κ, existT ℭ xc, d, g, tid))).
   Proof.
@@ -195,35 +195,35 @@ Section traits.
     subst. iSplit; [done|]. iIntros "!>" (k κ xc d g tid). iApply (saved_pred_agree with "S' S").
   Qed.
 
-  Lemma vt_pin_own {𝔐 ℭ} (ty ty': type ℭ) (vw vw': ℭ →ₛ 𝔐) vt xc d g tid :
-    vt_pin ty vw vt -∗ vt_pin ty' vw' vt -∗
+  Lemma vtable_pin_own {𝔐 ℭ} (ty ty': type ℭ) (vw vw': ℭ →ₛ 𝔐) vtable xc d g tid :
+    vtable_pin ty vw vtable -∗ vtable_pin ty' vw' vtable -∗
     ▷ ty'.(ty_gho_own) xc d g tid -∗ ▷ ty.(ty_gho_own) xc d g tid.
   Proof.
-    iIntros "P P' O". iDestruct (vt_pin_agree with "P P'") as "[_ #Eq]".
+    iIntros "P P' O". iDestruct (vtable_pin_agree with "P P'") as "[_ #Eq]".
     iDestruct ("Eq" $! 0%nat static xc d g tid) as "E". rewrite !ty_preds_eq /=.
     iNext. by iRewrite -"E".
   Qed.
 
-  (** The vtable [vt] is an impl of [Tr] at [ty] and [vw]: a vtable of the size and the
+  (** The vtable [vtable] is an impl of [Tr] at [ty] and [vw]: a vtable of the size and the
       alignment of [ty], whose methods are function pointers to functions of the types
       [impl_fn], and that pins [ty] and [vw]. It is persistent. *)
-  Definition vt_impl {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐) (vt: thin_ptr)
+  Definition vtable_impl {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐) (vtable: thin_ptr)
       (tid: thread_id) : iProp Σ :=
-    (∃ ps, vt ↦ᵛᵗ VTable (ty_bsize ty) (ty_align ty) ps ∗
+    (∃ ps, vtable ↦ᵛᵗ VTable (ty_bsize ty) (ty_align ty) ps ∗
       [∗ list] p; ms ∈ ps; Tr.(tr_methods),
         ∃ f, p ↦ᶠ f ∗ □ fun_own (impl_fn ms ty vw) (f, ()) tid f) ∗
-    vt_pin ty vw vt.
+    vtable_pin ty vw vtable.
 
-  Global Instance vt_impl_persistent {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) vw vt tid :
-    Persistent (vt_impl Tr ty vw vt tid).
+  Global Instance vtable_impl_persistent {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) vw vtable tid :
+    Persistent (vtable_impl Tr ty vw vtable tid).
   Proof. apply _. Qed.
 
   Global Instance impl_fn_send {𝔐} (ms: method_sig 𝔐) {ℭ} (ty: type ℭ) vw :
     Send (impl_fn ms ty vw).
   Proof. apply fn_send. Qed.
 
-  Lemma vt_impl_tid {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) vw vt tid tid' :
-    vt_impl Tr ty vw vt tid ⊢ vt_impl Tr ty vw vt tid'.
+  Lemma vtable_impl_tid {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) vw vtable tid tid' :
+    vtable_impl Tr ty vw vtable tid ⊢ vtable_impl Tr ty vw vtable tid'.
   Proof.
     iIntros "[(%ps & V & #M) $]". iExists ps. iFrame "V".
     iApply (big_sepL2_impl with "M"). iIntros "!>" (k p ms _ _) "(%f & P & #F)".
@@ -233,35 +233,35 @@ Section traits.
 
   (** A vtable pointer of an impl of [Tr] at [ty] and [vw] (MiniRust's
       [Constant::VTablePointer]): a plain, [Copy] pointer value whose ownership is
-      [vt_impl]. *)
-  Program Definition vt_ptr_ty {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐)
-      : type vt_ptrₛ :=
-    {| pt_gho (x: ~~ vt_ptrₛ) tid := vt_impl Tr ty vw x.1 tid |}%I.
+      [vtable_impl]. *)
+  Program Definition vtable_ptr_ty {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐)
+      : type vtable_ptrₛ :=
+    {| pt_gho (x: ~~ vtable_ptrₛ) tid := vtable_impl Tr ty vw x.1 tid |}%I.
   Next Obligation. done. Qed.
   Next Obligation. done. Qed.
   Next Obligation. done. Qed.
   (* The vtable pointer points to the vtable it owns. *)
   Next Obligation.
-    intros 𝔐 Tr ℭ ty vw [l []] tid σ fv v' Hfv Hag. iIntros "[(%ps & Hvt & _) _] σ".
+    intros 𝔐 Tr ℭ ty vw [l []] tid σ fv v' Hfv Hag. iIntros "[(%ps & Hvtable & _) _] σ".
     destruct (syn_fval_agree_nocell _ _ _ Hfv Hag ltac:(done)) as (v & Hv & Hcv).
-    apply syn_val_vt_ptr in Hv as [-> _].
-    iDestruct (heap_vt_lookup with "σ Hvt") as %Hl. iPureIntro. apply Hcv. simpl. by rewrite Hl.
+    apply syn_val_vtable_ptr in Hv as [-> _].
+    iDestruct (heap_vtable_lookup with "σ Hvtable") as %Hl. iPureIntro. apply Hcv. simpl. by rewrite Hl.
   Qed.
 
-  Global Instance vt_ptr_copy {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) vw : Copy (vt_ptr_ty Tr ty vw).
+  Global Instance vtable_ptr_copy {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) vw : Copy (vtable_ptr_ty Tr ty vw).
   Proof.
     split. - apply _. - typeclasses eauto.
     - intros. by apply copy_shr_st.
   Qed.
 
-  Global Instance vt_ptr_send {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) vw : Send (vt_ptr_ty Tr ty vw).
-  Proof. intros tid tid' x d g. simpl. iSplit; iIntros "#V"; by iApply vt_impl_tid. Qed.
+  Global Instance vtable_ptr_send {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) vw : Send (vtable_ptr_ty Tr ty vw).
+  Proof. intros tid tid' x d g. simpl. iSplit; iIntros "#V"; by iApply vtable_impl_tid. Qed.
 
-  Global Instance vt_ptr_sync {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) vw : Sync (vt_ptr_ty Tr ty vw).
-  Proof. apply sync_st. intros tid tid' x d g. apply (vt_ptr_send Tr ty vw). Qed.
+  Global Instance vtable_ptr_sync {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) vw : Sync (vtable_ptr_ty Tr ty vw).
+  Proof. apply sync_st. intros tid tid' x d g. apply (vtable_ptr_send Tr ty vw). Qed.
 
-  Lemma vt_ptr_resolve {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) vw E L :
-    resolve E L (vt_ptr_ty Tr ty vw) (const (const True)).
+  Lemma vtable_ptr_resolve {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) vw E L :
+    resolve E L (vtable_ptr_ty Tr ty vw) (const (const True)).
   Proof. apply resolve_just. Qed.
 
   (** The function pointers of the methods [msl] at the impl [ty], [vw]. *)
@@ -273,7 +273,7 @@ Section traits.
     end.
 End traits.
 
-Global Hint Resolve vt_ptr_resolve : lrust_typing.
+Global Hint Resolve vtable_ptr_resolve : lrust_typing.
 
 (** ** The trait object *)
 
@@ -293,19 +293,19 @@ Section dyn_ty.
       method, a prophecy-injective view ([view_proph_inj]: the end of a unique borrow of the
       concrete value gives back the trait object). It is persistent. *)
   Definition dyn_impl {𝔐} (Tr: trait_spec 𝔐) (α: lft) (mk: markers) {ℭ} (ty: type ℭ)
-      (vw: ℭ →ₛ 𝔐) (vt: thin_ptr) (tid: thread_id) : iProp Σ :=
-    vt_impl Tr ty vw vt tid ∗ α ⊑ ty_lft ty ∗ elctx_interp ty.(ty_E) ∗
+      (vw: ℭ →ₛ 𝔐) (vtable: thin_ptr) (tid: thread_id) : iProp Σ :=
+    vtable_impl Tr ty vw vtable tid ∗ α ⊑ ty_lft ty ∗ elctx_interp ty.(ty_E) ∗
     ⌜mk_send mk → Send ty⌝ ∗ ⌜mk_sync mk → Sync ty⌝ ∗ ⌜tr_uniq Tr → view_proph_inj vw⌝.
 
-  Global Instance dyn_impl_persistent {𝔐} (Tr: trait_spec 𝔐) α mk {ℭ} (ty: type ℭ) vw vt tid :
-    Persistent (dyn_impl Tr α mk ty vw vt tid).
+  Global Instance dyn_impl_persistent {𝔐} (Tr: trait_spec 𝔐) α mk {ℭ} (ty: type ℭ) vw vtable tid :
+    Persistent (dyn_impl Tr α mk ty vw vtable tid).
   Proof. apply _. Qed.
 
   (** The witness of a trait object, with a predicate [P] of the concrete type and value. *)
   Definition dyn_wit {𝔐} (Tr: trait_spec 𝔐) (α: lft) (mk: markers) (x: ~~(dynₛ 𝔐)) tid
       (P: ∀ ℭ, type ℭ → ~~ℭ → iProp Σ) : iProp Σ :=
     ∃ ℭ (ty: type ℭ) (vw: ℭ →ₛ 𝔐) (xc: ~~ℭ),
-      dyn_impl Tr α mk ty vw (dyn_vt x) tid ∗ ⌜dyn_match ty vw x xc⌝ ∗ P ℭ ty xc.
+      dyn_impl Tr α mk ty vw (dyn_vtable x) tid ∗ ⌜dyn_match ty vw x xc⌝ ∗ P ℭ ty xc.
 
   Lemma dyn_wit_mono {𝔐} (Tr: trait_spec 𝔐) α mk x tid P Q :
     (∀ ℭ ty xc, P ℭ ty xc -∗ Q ℭ ty xc) -∗ dyn_wit Tr α mk x tid P -∗ dyn_wit Tr α mk x tid Q.
@@ -367,14 +367,14 @@ Section dyn_ty.
     { iFrame "O". iIntros "!> O !> !>". iSplit; [done|]. iExists ℭ, ty, vw, xc.
       iFrame "I". iSplit; [done|]. by iNext. }
     iMod "Cl" as "_".
-    iDestruct "I" as "(#Vt & #Hα & #E & #Ms)".
+    iDestruct "I" as "(#Vtable & #Hα & #E & #Ms)".
     iAssert (κ ⊑ lft_intersect_list ty.(ty_lfts))%I as "#Incl'".
     { iApply (llftl_incl_trans with "[] Hα"). iApply (llftl_incl_trans with "Incl").
       iApply llftl_intersect_incl_l. }
     iMod (ty_share with "LFT Incl' Pers Gκ G Bor") as "Shr"; [done..|].
     iModIntro. iApply (step_fupdN_le D d'); [lia|done|].
     iApply (step_fupdN_wand with "Shr"). iIntros ">[$ Shr] !>".
-    iExists ℭ, ty, vw, xc. iFrame "Vt Hα E Ms". iSplit; [done|].
+    iExists ℭ, ty, vw, xc. iFrame "Vtable Hα E Ms". iSplit; [done|].
     iExists D, Gd. iFrame "Shr". iPureIntro. lia.
   Qed.
   Next Obligation.
@@ -385,7 +385,7 @@ Section dyn_ty.
       iApply llftl_intersect_incl_l. }
     iDestruct (ty_shr_guard_proph ty κ xc n d0 g0 tid R with "LFT Incl' Shr") as "GP".
     destruct M as (_ & _ & _ & Hm).
-    iDestruct (proph_grd_laterN_map _ _ _ _ (λ a, ((dyn_vt x, dyn_mty x), vw $ₛ a)) _ (vπ x)
+    iDestruct (proph_grd_laterN_map _ _ _ _ (λ a, ((dyn_vtable x, dyn_mty x), vw $ₛ a)) _ (vπ x)
       with "GP") as "GP2".
     { intros π. rewrite dyn_vπ Hm. f_equal. symmetry. apply syn_type_morphism_commutes. }
     iApply (bi.laterN_le (d0 * (g0 + 2))); [nia|]. iNext. iIntros "G".
@@ -403,7 +403,7 @@ Section dyn_ty.
   Next Obligation.
     intros 𝔐 Tr α mk E κ x d g tid G ??. iIntros "#LFT #Incl #Gκ G [%Hd (%ℭ & %ty & %vw & %xc & #I & %M & R)]".
     set D := (dyn_depth x).1. set Gd := (dyn_depth x).2.
-    iDestruct "I" as "(#Vt & #Hα & #E & #Ms)".
+    iDestruct "I" as "(#Vtable & #Hα & #E & #Ms)".
     iAssert (κ ⊑ lft_intersect_list ty.(ty_lfts))%I as "#Incl'".
     { iApply (llftl_incl_trans with "[] Hα"). iApply (llftl_incl_trans with "Incl").
       iApply llftl_intersect_incl_l. }
@@ -412,15 +412,15 @@ Section dyn_ty.
     iModIntro. iApply (step_fupdN_le D d'); [lia|done|].
     iApply (step_fupdN_wand with "Shr"). iIntros ">($ & Shr & Inh) !>".
     iSplitL "Shr".
-    { iExists ℭ, ty, vw, xc. iFrame "Vt Hα E Ms". iSplit; [done|].
+    { iExists ℭ, ty, vw, xc. iFrame "Vtable Hα E Ms". iSplit; [done|].
       iExists D, Gd. iFrame "Shr". iPureIntro. lia. }
     iIntros "#†". iMod ("Inh" with "†") as "R". iModIntro. iNext. iSplit; [done|].
-    iExists ℭ, ty, vw, xc. iFrame "Vt Hα E Ms". iSplit; [done|]. by iNext.
+    iExists ℭ, ty, vw, xc. iFrame "Vtable Hα E Ms". iSplit; [done|]. by iNext.
   Qed.
   Next Obligation.
-    intros. iIntros "(%ℭ & %ty & %vw & %xc & (((%ps & #Hvt & _) & _) & _) & %M & _)".
+    intros. iIntros "(%ℭ & %ty & %vw & %xc & (((%ps & #Hvtable & _) & _) & _) & %M & _)".
     destruct M as (_ & Hm & _). rewrite /dyn_mty in Hm.
-    rewrite /syn_vt_own /= /vt_own /= Hm. iSplit; [|done]. iSplit; [iPureIntro; apply ty_mty_wf|by iExists ps].
+    rewrite /syn_vtable_own /= /vtable_own /= Hm. iSplit; [|done]. iSplit; [iPureIntro; apply ty_mty_wf|by iExists ps].
   Qed.
   Next Obligation. solve_ty_check_triv. Qed.
 
@@ -431,7 +431,7 @@ Section dyn_ty.
   Proof.
     iIntros (HP) "(%ℭ & %ty & %vw & %xc & (#V & #Hα & #E & %Hsd & %Hsy & %HA) & %M & P)".
     iExists ℭ, ty, vw, xc. iSplitR "P".
-    { iSplit; [by iApply vt_impl_tid|]. by iFrame "Hα E". }
+    { iSplit; [by iApply vtable_impl_tid|]. by iFrame "Hα E". }
     iSplit; [done|]. by iApply HP.
   Qed.
 
@@ -467,16 +467,16 @@ Section dyn_ty.
       ([dyn Tr + Send + 'α] is a subtype of [dyn Tr + 'β] for [β ⊑ α]). The conversion back
       (the second part of the ownership of [type_incl]) is at the original witness: the
       witness of the converted ownership has the same vtable, which pins the impl
-      ([vt_pin_synty], [vt_pin_agree], [vt_pin_own]). *)
+      ([vtable_pin_synty], [vtable_pin_agree], [vtable_pin_own]). *)
   Lemma dyn_subtype {𝔐} (Tr: trait_spec 𝔐) α β mk mk' E L :
     lctx_lft_incl E L β α → (mk_send mk' → mk_send mk) → (mk_sync mk' → mk_sync mk) →
     subtype E L (dyn_ty Tr α mk) (dyn_ty Tr β mk') idₛ.
   Proof.
     intros Hβ Hs Hy. iIntros "L". iDestruct (Hβ with "L") as "#Hβ". iIntros "!> #E".
     iDestruct ("Hβ" with "E") as "#Hβα".
-    iAssert (□ ∀ ℭ (ty: type ℭ) vw vt tid, dyn_impl Tr α mk ty vw vt tid -∗ dyn_impl Tr β mk' ty vw vt tid)%I
+    iAssert (□ ∀ ℭ (ty: type ℭ) vw vtable tid, dyn_impl Tr α mk ty vw vtable tid -∗ dyn_impl Tr β mk' ty vw vtable tid)%I
       as "#Imp".
-    { iIntros "!>" (ℭ ty vw vt tid) "($ & Hα & $ & %Hs' & %Hy' & %HA)". iSplit.
+    { iIntros "!>" (ℭ ty vw vtable tid) "($ & Hα & $ & %Hs' & %Hy' & %HA)". iSplit.
       - by iApply (llftl_incl_trans with "Hβα").
       - iPureIntro. split_and!; [intros ?; apply Hs'; auto|intros ?; apply Hy'; auto|done]. }
     iSplit; [done|]. iSplit.
@@ -488,13 +488,13 @@ Section dyn_ty.
       { iSplit; [done|]. iExists ℭ, ty, vw, xc. iSplit; [by iApply "Imp"|]. by iFrame. }
       iIntros "[_ (%ℭ' & %ty' & %vw' & %xc' & #I' & %M' & O')]". iSplit; [done|].
       iDestruct "I" as "#[[V P] I]". iDestruct "I'" as "#[[V' P'] I']".
-      iDestruct (vt_pin_synty with "P P'") as %->.
-      iDestruct (vt_pin_agree with "P P'") as "[-> _]".
+      iDestruct (vtable_pin_synty with "P P'") as %->.
+      iDestruct (vtable_pin_agree with "P P'") as "[-> _]".
       iExists ℭ, ty, vw, xc'. iFrame "V P I". iSplit.
       { iPureIntro. destruct M' as (Hsz & Hm & Hf & Hmod). split_and!; [done| | |done].
         - by rewrite Hm -!ty_mty_eq.
         - by rewrite -(ty_fval_eq ty) (ty_fval_eq ty'). }
-      iApply (vt_pin_own with "P P' O'").
+      iApply (vtable_pin_own with "P P' O'").
     - iIntros "!>" (x d g tid) "(%ℭ & %ty & %vw & %xc & #I & %M & O)". simpl.
       iExists ℭ, ty, vw, xc. iSplit; [by iApply "Imp"|]. by iFrame.
     - iIntros "!>" (κ x d g tid) "(%ℭ & %ty & %vw & %xc & #I & %M & O)". simpl.

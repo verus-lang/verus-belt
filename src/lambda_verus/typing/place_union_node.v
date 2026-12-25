@@ -115,10 +115,10 @@ Section union_split.
         thin_ptr_aligned l (syn_align (unionₛ UL 𝔄l)) ∧
         ∀ k fb, fbs !! k = Some fb →
           (∀ j: fin (length 𝔄l), is_Some (x.2 -!! j) →
-            ¬ (union_off UL 𝔄l j ≤ k < union_off UL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat) →
+            ¬ (union_offset UL 𝔄l j ≤ k < union_offset UL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat) →
           is_plain fb⌝ ∗
       [∗ list] j ∈ fin_enum (length 𝔄l), oprop (λ y, bytes_frz_g (tyl +!! j)
-        (l +ₗ union_off UL 𝔄l j) y (fslice (union_off UL 𝔄l j) (𝔄l !!ₗ j) fbs)) (x.2 -!! j).
+        (l +ₗ union_offset UL 𝔄l j) y (fslice (union_offset UL 𝔄l j) (𝔄l !!ₗ j) fbs)) (x.2 -!! j).
   Proof.
     iIntros "[%Hal (%R & %fv & ((%Hlen & %fv1 & %Hfv1 & %Hrep) & %HR & %Hfv) & C)]".
     rewrite -ty_fval_eq in Hfv Hfv1. rewrite Hfv in Hfv1. injection Hfv1 as <-.
@@ -149,7 +149,7 @@ Section union_split.
     rewrite /ce. destruct (x.2 -!! j) as [y|] eqn:Hy; [|done]. simpl.
     destruct (union_frepr_field _ _ _ _ _ _ j y Hfv Hrep Hy) as (fvy & Hfy & Hry & _).
     rewrite Hfy /=.
-    iAssert (gcells (l +ₗ union_off UL 𝔄l j) (syn_mty (𝔄l !!ₗ j)) fvy) with "[C]" as "C".
+    iAssert (gcells (l +ₗ union_offset UL 𝔄l j) (syn_mty (𝔄l !!ₗ j)) fvy) with "[C]" as "C".
     { case_decide as Hc0.
       - destruct (fv_nocells_lift _ _ _ _ Hry Hc0) as [v ->]. iApply gcells_lift.
       - simpl. by rewrite union_fields_lookup. }
@@ -157,7 +157,7 @@ Section union_split.
     iExists R, fvy. rewrite -ty_mty_eq -ty_fval_eq. iFrame "C". iPureIntro.
     split_and!; [|done|done]. split.
     - rewrite ty_bsize_eq /fslice /list_slice length_take length_drop.
-      have := union_off_bound UL 𝔄l j. rewrite /union_size in Hl |- *. lia.
+      have := union_offset_bound UL 𝔄l j. rewrite /union_size in Hl |- *. lia.
     - exists fvy. rewrite -ty_fval_eq -ty_mty_eq. done.
   Qed.
 End union_split.
@@ -365,14 +365,14 @@ Section union_node.
     rewrite (bkslots_ext γ l fbs _ (λ _, Some 0%nat)); last first.
     { intros i Hi. rewrite /bytes_backend.in_range bool_decide_true //. lia. }
     rewrite (bkslots_issue_all γ bk l fbs (λ _, 0%nat) (fin_enum (length 𝔄l)) (λ j, is_Some (os +!! j))
-      (union_off UL 𝔄l) (λ j, syn_bsize (𝔄l !!ₗ j))); last first.
-    { intros j _ _. have := union_off_bound UL 𝔄l j. lia. }
+      (union_offset UL 𝔄l) (λ j, syn_bsize (𝔄l !!ₗ j))); last first.
+    { intros j _ _. have := union_offset_bound UL 𝔄l j. lia. }
     iDestruct "Sl" as "[Sl Toks]".
     cbn [ltype_obownb]. rewrite /union_cnode.
     change (hmap _ (uofty os)) with (ults_bcs o false m (uofty os)).
     rewrite ults_bcs_vm hcmap_uofty -/vm.
     iModIntro. iSplit; [iPureIntro; by rewrite upat_p_uin|]. iSplit; [done|].
-    iExists γ, fbs, (λ (j: fin (length 𝔄l)) (_: proph_asn), bt_leaf (fslice (union_off UL 𝔄l j) (𝔄l !!ₗ j) fbs)).
+    iExists γ, fbs, (λ (j: fin (length 𝔄l)) (_: proph_asn), bt_leaf (fslice (union_offset UL 𝔄l j) (𝔄l !!ₗ j) fbs)).
     iSplit.
     { iPureIntro. split_and!.
       - done.
@@ -399,7 +399,7 @@ Section union_node.
     - rewrite pat_nth_uofty. cbn [ltype_obownb leaf_bownb].
       iEval (rewrite uftys_hlookup Ej /=) in "F G".
       case_decide as Hd; [|exfalso; apply Hd; by eexists]. rewrite Eyj /=.
-      iExists (λ _, fslice (union_off UL 𝔄l j) (𝔄l !!ₗ j) fbs). iSplit; [done|].
+      iExists (λ _, fslice (union_offset UL 𝔄l j) (𝔄l !!ₗ j) fbs). iSplit; [done|].
       iExists yj, _. iSplit; [done|]. iSplit; [done|].
       rewrite /ofty_owned_atb bkfrz_b bytes_frz_b_g /fslice. iFrame.
     - exfalso. by destruct (proj2 Hj (mk_is_Some _ _ eq_refl)).
@@ -448,15 +448,15 @@ Section union_node.
       %Hγ & #Sto & Sl & F)".
     rewrite union_excl_nil; [|apply ults_excl_uofty].
     set P := (λ j: fin (length 𝔄l), is_Some (os +!! j)).
-    set rc0 := rcount P (union_off UL 𝔄l) (λ j, syn_bsize (𝔄l !!ₗ j)) (fin_enum (length 𝔄l)).
+    set rc0 := rcount P (union_offset UL 𝔄l) (λ j, syn_bsize (𝔄l !!ₗ j)) (fin_enum (length 𝔄l)).
     rewrite (bkslots_ext γ l fbs _ (λ i, Some (0 + rc0 i)%nat)); last first.
     { intros i _. rewrite /uslots. case_decide as Hin; [by apply not_elem_of_nil in Hin|]. f_equal.
       rewrite /rc0 /rcount /ucover /=. f_equal. apply list_filter_iff. intros j. by rewrite Hvm. }
     (* The fields: their bytes, frozen bytes and ghost parts. *)
     set Φ := (λ (j: fin (length 𝔄l)) (fb: list fbyte), oprop (λ yj,
       ⌜(∀ π, tπs j π = bt_leaf fb) ∧ length fb = syn_bsize (𝔄l !!ₗ j) ∧ is_Some (syn_fval yj)⌝ ∗
-      bkfbytes (γ :: bk) (l +ₗ union_off UL 𝔄l j) fb ∗
-      bytes_frz_g (uftys tyl os +!! j) (l +ₗ union_off UL 𝔄l j) yj fb ∗
+      bkfbytes (γ :: bk) (l +ₗ union_offset UL 𝔄l j) fb ∗
+      bytes_frz_g (uftys tyl os +!! j) (l +ₗ union_offset UL 𝔄l j) yj fb ∗
       ▷^m (uftys tyl os +!! j).(ty_gho_own) yj d g tid)%I (ys -!! j)).
     iAssert ([∗ list] j ∈ fin_enum (length 𝔄l), ∃ fb, Φ j fb)%I with "[F]" as "F".
     { iApply (big_sepL_impl with "F"). iIntros "!>" (k j _) "C".
@@ -474,17 +474,17 @@ Section union_node.
     iAssert (⌜∀ j yj, ys -!! j = Some yj → (∀ π, tπs j π = bt_leaf (fbf j)) ∧
         length (fbf j) = syn_bsize (𝔄l !!ₗ j) ∧ is_Some (syn_fval yj)⌝ ∗
       ([∗ list] j ∈ fin_enum (length 𝔄l), if decide (P j) then
-        bkfbytes (γ :: bk) (l +ₗ union_off UL 𝔄l j) (fbf j) else emp) ∗
+        bkfbytes (γ :: bk) (l +ₗ union_offset UL 𝔄l j) (fbf j) else emp) ∗
       ([∗ list] j ∈ fin_enum (length 𝔄l), oprop (λ yj,
-        bytes_frz_g (uftys tyl os +!! j) (l +ₗ union_off UL 𝔄l j) yj (fbf j)) (ys -!! j)) ∗
+        bytes_frz_g (uftys tyl os +!! j) (l +ₗ union_offset UL 𝔄l j) yj (fbf j)) (ys -!! j)) ∗
       ([∗ list] j ∈ fin_enum (length 𝔄l),
         ▷^m oprop (λ yj, (uftys tyl os +!! j).(ty_gho_own) yj d g tid) (ys -!! j)))%I
       with "[F]" as "(%Hf & T & Fz & G)".
     { iAssert ([∗ list] j ∈ fin_enum (length 𝔄l), ⌜match ys -!! j with Some yj =>
           (∀ π, tπs j π = bt_leaf (fbf j)) ∧ length (fbf j) = syn_bsize (𝔄l !!ₗ j) ∧
           is_Some (syn_fval yj) | None => True end⌝ ∗
-        (if decide (P j) then bkfbytes (γ :: bk) (l +ₗ union_off UL 𝔄l j) (fbf j) else emp) ∗
-        oprop (λ yj, bytes_frz_g (uftys tyl os +!! j) (l +ₗ union_off UL 𝔄l j) yj (fbf j)) (ys -!! j) ∗
+        (if decide (P j) then bkfbytes (γ :: bk) (l +ₗ union_offset UL 𝔄l j) (fbf j) else emp) ∗
+        oprop (λ yj, bytes_frz_g (uftys tyl os +!! j) (l +ₗ union_offset UL 𝔄l j) yj (fbf j)) (ys -!! j) ∗
         ▷^m oprop (λ yj, (uftys tyl os +!! j).(ty_gho_own) yj d g tid) (ys -!! j))%I
         with "[F]" as "F".
       { iApply (big_sepL_impl with "F"). iIntros "!>" (k j _) "C". rewrite /Φ /fbf /P.
@@ -497,23 +497,23 @@ Section union_node.
       iDestruct (big_sepL_sep with "F") as "[$ F]". iDestruct (big_sepL_sep with "F") as "[$ $]".
       iPureIntro. intros j yj Hyj. have := HP j. by rewrite Hyj. }
     have Hrange : ∀ j, j ∈ fin_enum (length 𝔄l) → P j →
-        (union_off UL 𝔄l j + syn_bsize (𝔄l !!ₗ j) ≤ length fbs)%nat ∧
+        (union_offset UL 𝔄l j + syn_bsize (𝔄l !!ₗ j) ≤ length fbs)%nat ∧
         length (fbf j) = syn_bsize (𝔄l !!ₗ j).
-    { intros j _ Hj. split; [have := union_off_bound UL 𝔄l j; lia|].
+    { intros j _ Hj. split; [have := union_offset_bound UL 𝔄l j; lia|].
       apply Hys in Hj as [yj Hyj]. by destruct (Hf j yj Hyj) as (_ & ? & _). }
-    iDestruct (bkslots_agree_all γ bk l fbs _ (fin_enum (length 𝔄l)) P (union_off UL 𝔄l)
+    iDestruct (bkslots_agree_all γ bk l fbs _ (fin_enum (length 𝔄l)) P (union_offset UL 𝔄l)
       (λ j, syn_bsize (𝔄l !!ₗ j)) fbf Hrange with "Sl T") as %Hag.
-    have Hfj : ∀ j, P j → fbf j = fslice (union_off UL 𝔄l j) (𝔄l !!ₗ j) fbs.
+    have Hfj : ∀ j, P j → fbf j = fslice (union_offset UL 𝔄l j) (𝔄l !!ₗ j) fbs.
     { intros j Hj. apply Hag; [apply elem_of_fin_enum|done]. }
     (* The tokens are retired and the bytes withdrawn. *)
     iAssert ([∗ list] j ∈ fin_enum (length 𝔄l), if decide (P j) then bkfbytes (γ :: bk)
-      (l +ₗ union_off UL 𝔄l j) (list_slice (union_off UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)) fbs)
+      (l +ₗ union_offset UL 𝔄l j) (list_slice (union_offset UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)) fbs)
       else emp)%I with "[T]" as "T".
     { iApply (big_sepL_impl with "T"). iIntros "!>" (k j _) "T".
       case_decide as Hj; [|done]. by rewrite (Hfj j Hj). }
     iCombine "Sl T" as "Sl".
     rewrite -(bkslots_issue_all γ bk l fbs (λ _, 0%nat) (fin_enum (length 𝔄l)) P
-      (union_off UL 𝔄l) (λ j, syn_bsize (𝔄l !!ₗ j))); last first.
+      (union_offset UL 𝔄l) (λ j, syn_bsize (𝔄l !!ₗ j))); last first.
     { intros j Hj HPj. by apply Hrange. }
     iMod (fupd_mask_subseteq {[γ]}) as "Cl"; [apply singleton_subseteq_l; by apply HE|].
     iMod (bkslots_withdraw γ bk l fbs _ 0 (length fbs) with "Sto Sl") as "[_ Bs]"; [lia|done|].
@@ -522,9 +522,9 @@ Section union_node.
     have Hbt : ∀ π, bt_bytes (tπ π) = fbs.
     { intros π. destruct (Htp π) as (Hlt & Hsl & Hfr'). apply list_eq=> k.
       destruct (decide (∃ j: fin (length 𝔄l), vm !! fin_to_nat j = Some true ∧
-        (union_off UL 𝔄l j ≤ k < union_off UL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat))
+        (union_offset UL 𝔄l j ≤ k < union_offset UL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat))
         as [(j & Hv & Hr)|Hnf].
-      - apply (list_slice_eq_lookup' (union_off UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j))); [|done].
+      - apply (list_slice_eq_lookup' (union_offset UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j))); [|done].
         have := Hsl j Hv. rewrite /fslice. intros ->. apply Hvm in Hv as Hj.
         destruct (proj2 (Hys j) Hj) as [yj Hyj]. destruct (Hf j yj Hyj) as (Ht & _).
         rewrite Ht /=. rewrite (Hfj j Hj) /fslice //.

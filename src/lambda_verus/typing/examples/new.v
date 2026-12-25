@@ -36,8 +36,8 @@ Section new_examples.
     ReBor;; ReBor;; ReBor;;                         (* unfold *x, **x, **x as a pair *)
     let: "c" := (Alloc #8 #4) in                 (* a new box *)
     pe_addr (PEAt "c") <-ᵇ{syn_mty Pₛ}
-      pe_addr ((PEAt "x") .*{uniq_borₛ tri} .*{tri} .[struct_off TL Tl 1]);;  (* c = ( **x).1 *)
-    pe_addr ((PEAt "x") .*{uniq_borₛ tri} .*{tri} .[struct_off TL Tl 1]) <-ᵇ{syn_mty Pₛ}
+      pe_addr ((PEAt "x") .*{uniq_borₛ tri} .*{tri} .[struct_offset TL Tl 1]);;  (* c = ( **x).1 *)
+    pe_addr ((PEAt "x") .*{uniq_borₛ tri} .*{tri} .[struct_offset TL Tl 1]) <-ᵇ{syn_mty Pₛ}
       pe_addr (PEAt "y");;                    (* ( **x).1 = y *)
     ReBor;; ReBor;; ReBor;;                         (* fold back *)
     (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "x"]);;  (* drop x, resolving it *)

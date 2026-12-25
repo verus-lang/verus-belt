@@ -11,7 +11,7 @@ Set Default Proof Using "Type".
 [tyl], laid out by the explicit layout [EL] (see [design_docs/minirust-layout.md], §7.5).
 Its value is the [psum] of the values of the variants; the ghost parts are those of the
 variant, and the bytes are those of [syn_mty (enumₛ EL 𝔄l)] ([enum_mty]): the payload at
-[enum_off EL 𝔄l i] and the rest of the bytes ([enum_rest_ok], [typing/bytes_layout.v]). *)
+[enum_offset EL 𝔄l i] and the rest of the bytes ([enum_rest_ok], [typing/bytes_layout.v]). *)
 
 Implicit Type (𝔄 𝔅: syn_type) (𝔄l 𝔅l: syn_typel).
 
@@ -148,7 +148,7 @@ Section sum.
     iApply (guards_transitive with "Incl []").
     iApply lft_intersect_tyl_lfts_lookup_incl.
   Qed.
-  Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_vtable_nil. Qed.
   Next Obligation.
     intros 𝔄l EL tyl E x d g tid G σ fv v ? Hfv Hag. iIntros "#LFT #Gκ G σ Own".
     destruct (to_xsum x) as [i x0] eqn:Hx.
@@ -380,7 +380,7 @@ Section typing.
         apply syn_pbytes_sizes|apply syn_pbytes_sizes|apply syn_pbytes_le_mtys|
         apply syn_pbytes_le_mtys|].
       eapply Forall2_impl; [exact (pbytes_plist2_bincl fl Hb)|]. by intros ?? []. }
-    have Hoff : ∀ j, enum_off EL 𝔄l j = enum_off EL 𝔅l j by intros; rewrite /enum_off Hly.
+    have Hoffset : ∀ j, enum_offset EL 𝔄l j = enum_offset EL 𝔅l j by intros; rewrite /enum_offset Hly.
     have Hsize : enum_size EL 𝔄l = enum_size EL 𝔅l by rewrite /enum_size Hly.
     have Hdiscr : enum_discr EL 𝔄l = enum_discr EL 𝔅l by rewrite /enum_discr Hly.
     split; [by rewrite !syn_bsize_enum|].
@@ -390,7 +390,7 @@ Section typing.
       destruct (to_xsum x) as [i y]. simpl.
       rewrite psum_map_p2lookup_pinj !syn_fbytes_enum //.
       destruct (Hb i) as (Hs & Hf & _ & _ & Hv).
-      rewrite /enum_rest_ok /enum_reads_valid fin_to_nat_fin_renew -Hoff -Hsize -Hdiscr -Hs.
+      rewrite /enum_rest_ok /enum_reads_valid fin_to_nat_fin_renew -Hoffset -Hsize -Hdiscr -Hs.
       rewrite /pb_read_eq in Hv. setoid_rewrite <-Hv. by setoid_rewrite (Hf y).
     - intros x.
       replace x with (@of_xsum _ (~~) (𝔄l) (to_xsum x)); last by rewrite semi_iso'.
@@ -402,7 +402,7 @@ Section typing.
       destruct (mcells_enum_pinj i y fv Hx) as (fy & Hfy & ->).
       destruct (mcells_enum_pinj (fin_renew_by_plist2 fl i) ((fl -2!! i) ~~$ₛ y) fv' Hx'')
         as (fy' & Hfy' & ->).
-      destruct (Hb i) as (_ & _ & Hc & _). rewrite fin_to_nat_fin_renew -Hoff (Hc y R fp fy fy') //.
+      destruct (Hb i) as (_ & _ & Hc & _). rewrite fin_to_nat_fin_renew -Hoffset (Hc y R fp fy fy') //.
   Qed.
 
   (** An enum at another, equal, layout parameter. *)

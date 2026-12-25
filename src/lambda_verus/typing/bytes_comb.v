@@ -588,13 +588,13 @@ Section footprints.
     iIntros "_ !%". by intros k [?|[]].
   Qed.
 
-  Lemma mfp_fields_bytes_frz {𝔄l} l offs (tyl: typel 𝔄l) xs fbss :
-    mfp (fields_bytes_frz l offs tyl xs fbss)
-      (λ k, ∃ j (o: nat) 𝔅, offs !! j = Some o ∧ 𝔄l !! j = Some 𝔅 ∧ lrange (l +ₗ o) (syn_bsize 𝔅) k).
+  Lemma mfp_fields_bytes_frz {𝔄l} l offsets (tyl: typel 𝔄l) xs fbss :
+    mfp (fields_bytes_frz l offsets tyl xs fbss)
+      (λ k, ∃ j (o: nat) 𝔅, offsets !! j = Some o ∧ 𝔄l !! j = Some 𝔅 ∧ lrange (l +ₗ o) (syn_bsize 𝔅) k).
   Proof.
-    revert offs fbss. induction tyl as [|𝔄 𝔄l ty tyl IH]; intros offs fbss; simpl.
+    revert offsets fbss. induction tyl as [|𝔄 𝔄l ty tyl IH]; intros offsets fbss; simpl.
     { apply mfp_pers; apply _. }
-    destruct offs as [|o offs], fbss as [|fb fbss]; try (apply mfp_pers; apply _).
+    destruct offsets as [|o offsets], fbss as [|fb fbss]; try (apply mfp_pers; apply _).
     eapply mfp_mono; [|apply mfp_sep; [by apply mfp_bytes_frz_syn|by apply IH]].
     iIntros "_ !%". intros k [Hk|(j & o' & 𝔅 & Hj & H𝔅 & Hk)].
     - by exists 0%nat, o, 𝔄.
@@ -607,71 +607,71 @@ End footprints.
 Section struct_grd.
   Context `{!typeG Σ}.
 
-  (** Guards of the frozen bytes of the fields of a struct, at the offsets [offs]. *)
-  Fixpoint fields_frz_grd (G: iProp Σ) (F: coPset) (n: nat) {𝔄l} (l: thin_ptr) (offs: list nat)
+  (** Guards of the frozen bytes of the fields of a struct, at the offsets [offsets]. *)
+  Fixpoint fields_frz_grd (G: iProp Σ) (F: coPset) (n: nat) {𝔄l} (l: thin_ptr) (offsets: list nat)
       (tyl: typel 𝔄l) {struct tyl} : plist (~~) 𝔄l → iProp Σ :=
     match tyl in hlist _ 𝔄l return plist (~~) 𝔄l → iProp Σ with
     | +[] => λ _, True
     | ty +:: tyl' => λ xs,
-        match offs with
-        | o :: offs' => bytes_grd G F n ty (l +ₗ o) (phd xs) ∗
-            fields_frz_grd G F n l offs' tyl' (ptl xs)
+        match offsets with
+        | o :: offsets' => bytes_grd G F n ty (l +ₗ o) (phd xs) ∗
+            fields_frz_grd G F n l offsets' tyl' (ptl xs)
         | [] => False
         end
     end%I.
 
-  Global Instance fields_frz_grd_persistent G F n {𝔄l} l offs (tyl: typel 𝔄l) xs :
-    Persistent (fields_frz_grd G F n l offs tyl xs).
-  Proof. revert offs xs. induction tyl; intros [|??] ?; apply _. Qed.
+  Global Instance fields_frz_grd_persistent G F n {𝔄l} l offsets (tyl: typel 𝔄l) xs :
+    Persistent (fields_frz_grd G F n l offsets tyl xs).
+  Proof. revert offsets xs. induction tyl; intros [|??] ?; apply _. Qed.
 
   (** Guards of the frozen bytes [fbss] of the fields (at given fancy bytes). *)
-  Fixpoint fields_frz_xgrd (G: iProp Σ) (F: coPset) (n: nat) {𝔄l} (l: thin_ptr) (offs: list nat)
+  Fixpoint fields_frz_xgrd (G: iProp Σ) (F: coPset) (n: nat) {𝔄l} (l: thin_ptr) (offsets: list nat)
       (tyl: typel 𝔄l) {struct tyl} : plist (~~) 𝔄l → list (list fbyte) → iProp Σ :=
     match tyl in hlist _ 𝔄l return plist (~~) 𝔄l → list (list fbyte) → iProp Σ with
     | +[] => λ _ fbss, ⌜fbss = []⌝
     | ty +:: tyl' => λ xs fbss,
-        match offs, fbss with
-        | o :: offs', fb :: fbss' => bytes_xgrd G F n ty (l +ₗ o) (phd xs) fb ∗
-            fields_frz_xgrd G F n l offs' tyl' (ptl xs) fbss'
+        match offsets, fbss with
+        | o :: offsets', fb :: fbss' => bytes_xgrd G F n ty (l +ₗ o) (phd xs) fb ∗
+            fields_frz_xgrd G F n l offsets' tyl' (ptl xs) fbss'
         | _, _ => False
         end
     end%I.
 
-  Global Instance fields_frz_xgrd_persistent G F n {𝔄l} l offs (tyl: typel 𝔄l) xs fbss :
-    Persistent (fields_frz_xgrd G F n l offs tyl xs fbss).
-  Proof. revert offs xs fbss. induction tyl; intros [|??] ? [|??]; apply _. Qed.
+  Global Instance fields_frz_xgrd_persistent G F n {𝔄l} l offsets (tyl: typel 𝔄l) xs fbss :
+    Persistent (fields_frz_xgrd G F n l offsets tyl xs fbss).
+  Proof. revert offsets xs fbss. induction tyl; intros [|??] ? [|??]; apply _. Qed.
 
-  Lemma fields_frz_grd_xgrd G F n {𝔄l} l offs (tyl: typel 𝔄l) xs :
-    fields_frz_grd G F n l offs tyl xs ⊢ ∃ fbss, fields_frz_xgrd G F n l offs tyl xs fbss.
+  Lemma fields_frz_grd_xgrd G F n {𝔄l} l offsets (tyl: typel 𝔄l) xs :
+    fields_frz_grd G F n l offsets tyl xs ⊢ ∃ fbss, fields_frz_xgrd G F n l offsets tyl xs fbss.
   Proof.
-    revert offs. induction tyl as [|𝔄 𝔄l ty tyl IH]; intros offs; simpl; [iIntros "_"; by iExists []|].
-    destruct offs as [|o offs]; [by iIntros "[]"|].
+    revert offsets. induction tyl as [|𝔄 𝔄l ty tyl IH]; intros offsets; simpl; [iIntros "_"; by iExists []|].
+    destruct offsets as [|o offsets]; [by iIntros "[]"|].
     iIntros "[[% (%fb & G)] Fs]". iDestruct (IH with "Fs") as (fbss) "Fs".
     iExists (fb :: fbss). by iFrame.
   Qed.
 
-  Lemma fields_frz_xgrd_grd G F n {𝔄l} l offs (tyl: typel 𝔄l) xs fbss :
-    fields_frz_xgrd G F n l offs tyl xs fbss ⊢ fields_frz_grd G F n l offs tyl xs.
+  Lemma fields_frz_xgrd_grd G F n {𝔄l} l offsets (tyl: typel 𝔄l) xs fbss :
+    fields_frz_xgrd G F n l offsets tyl xs fbss ⊢ fields_frz_grd G F n l offsets tyl xs.
   Proof.
-    revert offs fbss. induction tyl as [|𝔄 𝔄l ty tyl IH]; intros offs fbss; simpl; [by iIntros|].
-    destruct offs as [|o offs], fbss as [|fb fbss]; try by iIntros "[]".
+    revert offsets fbss. induction tyl as [|𝔄 𝔄l ty tyl IH]; intros offsets fbss; simpl; [by iIntros|].
+    destruct offsets as [|o offsets], fbss as [|fb fbss]; try by iIntros "[]".
     iIntros "[G Fs]". iSplitL "G"; [by iApply bytes_xgrd_grd|]. by iApply IH.
   Qed.
 
   (** Combining the exact guards of the fields. *)
-  Lemma guards_fields_xfrz {𝔄l} G F n l offs (tyl: typel 𝔄l) xs fbss :
-    fields_disjoint (zip offs (syn_mty <$> 𝔄l)) →
-    fields_frz_xgrd G F n l offs tyl xs fbss ⊢ G &&{F; n}&&> fields_bytes_frz l offs tyl xs fbss.
+  Lemma guards_fields_xfrz {𝔄l} G F n l offsets (tyl: typel 𝔄l) xs fbss :
+    fields_disjoint (zip offsets (syn_mty <$> 𝔄l)) →
+    fields_frz_xgrd G F n l offsets tyl xs fbss ⊢ G &&{F; n}&&> fields_bytes_frz l offsets tyl xs fbss.
   Proof.
-    revert offs fbss. induction tyl as [|𝔄 𝔄l ty tyl IH]; intros offs fbss Hd; simpl.
+    revert offsets fbss. induction tyl as [|𝔄 𝔄l ty tyl IH]; intros offsets fbss Hd; simpl.
     { iIntros "->". iApply (guards_weaken_rhs_wand with "[]"); [iApply (guards_true _ G)|].
       iIntros "!> _". iSplit; [done|]. by iIntros. }
-    destruct offs as [|o offs], fbss as [|fb fbss]; try by iIntros "[]".
+    destruct offsets as [|o offsets], fbss as [|fb fbss]; try by iIntros "[]".
     simpl in Hd. apply fields_disjoint_cons in Hd as [Hd0 Hd].
     iIntros "[[_ #G0] Fs]". iDestruct (IH with "Fs") as "#Gs"; [done|].
     iApply (guards_mfp_sep with "G0 Gs"); [by apply mfp_bytes_frz_syn|by apply mfp_fields_bytes_frz|].
     intros k Hk (j & o' & 𝔅 & Hj & H𝔅 & Hk').
-    have Hz : zip offs (syn_mty <$> 𝔄l) !! j = Some (o', syn_mty 𝔅).
+    have Hz : zip offsets (syn_mty <$> 𝔄l) !! j = Some (o', syn_mty 𝔅).
     { by rewrite lookup_zip_with Hj list_lookup_fmap H𝔅. }
     have Ho := Forall_lookup_1 _ _ _ _ Hd0 Hz. simpl in Ho.
     rewrite -(shift_thin_ptr_0 l) in Hk Hk'. rewrite !shift_thin_ptr_assoc in Hk Hk'.
@@ -684,30 +684,30 @@ Section struct_grd.
   Proof. iIntros "G". iApply (guards_weaken_rhs_wand with "G"). by iIntros "!> []". Qed.
 
   (** Splitting a guard of the frozen bytes of the fields. *)
-  Lemma guards_fields_frz_split {𝔄l} G F n l offs (tyl: typel 𝔄l) xs fbss :
-    length offs = length 𝔄l →
-    (∀ j (o: nat) 𝔅, offs !! j = Some o → 𝔄l !! j = Some 𝔅 → ptr_valid_range (l +ₗ o) (syn_bsize 𝔅)) →
-    (G &&{F; n}&&> fields_bytes_frz l offs tyl xs fbss) ⊢ fields_frz_grd G F n l offs tyl xs.
+  Lemma guards_fields_frz_split {𝔄l} G F n l offsets (tyl: typel 𝔄l) xs fbss :
+    length offsets = length 𝔄l →
+    (∀ j (o: nat) 𝔅, offsets !! j = Some o → 𝔄l !! j = Some 𝔅 → ptr_valid_range (l +ₗ o) (syn_bsize 𝔅)) →
+    (G &&{F; n}&&> fields_bytes_frz l offsets tyl xs fbss) ⊢ fields_frz_grd G F n l offsets tyl xs.
   Proof.
-    revert offs fbss. induction tyl as [|𝔄 𝔄l ty tyl IH]; intros offs fbss Hlen Hv; simpl; [by iIntros|].
-    destruct offs as [|o offs]; [done|]. simpl in Hlen.
+    revert offsets fbss. induction tyl as [|𝔄 𝔄l ty tyl IH]; intros offsets fbss Hlen Hv; simpl; [by iIntros|].
+    destruct offsets as [|o offsets]; [done|]. simpl in Hlen.
     iIntros "#G". iSplit.
     - iSplit; [iPureIntro; rewrite ty_bsize_eq; by apply (Hv 0%nat)|].
       destruct fbss as [|fb fbss]; [iExists []; by iApply guards_False_elim|].
       iExists fb. iApply (guards_weaken_rhs_sep_l with "G").
     - destruct fbss as [|fb fbss].
-      + iApply (IH _ offs []); [lia|intros j o' 𝔅 ??; by apply (Hv (S j))|]. by iApply guards_False_elim.
-      + iApply (IH _ offs fbss); [lia|intros j o' 𝔅 ??; by apply (Hv (S j))|].
+      + iApply (IH _ offsets []); [lia|intros j o' 𝔅 ??; by apply (Hv (S j))|]. by iApply guards_False_elim.
+      + iApply (IH _ offsets fbss); [lia|intros j o' 𝔅 ??; by apply (Hv (S j))|].
         iApply (guards_weaken_rhs_sep_r with "G").
   Qed.
 
   (** The fancy bytes of a struct, filled from those of its fields. *)
   Lemma struct_fill_out L 𝔄l (fbss: list (list fbyte)) (base: list fbyte) i :
     Forall2 (λ 𝔄 fbs, length fbs = syn_bsize 𝔄) 𝔄l fbss → ¬ in_field (struct_fields L 𝔄l) i →
-    fill_fields (zip (struct_offs L 𝔄l) fbss) base !! i = base !! i.
+    fill_fields (zip (struct_offsets L 𝔄l) fbss) base !! i = base !! i.
   Proof.
     intros Hls Hi. apply lookup_fill_fields_out. intros k o e Hk.
-    rewrite lookup_zip_with in Hk. destruct (struct_offs L 𝔄l !! k) as [o'|] eqn:Ho; [|done].
+    rewrite lookup_zip_with in Hk. destruct (struct_offsets L 𝔄l !! k) as [o'|] eqn:Ho; [|done].
     destruct (fbss !! k) as [e'|] eqn:He; [|done]. simpl in Hk. injection Hk as <- <-.
     destruct (Forall2_lookup_r _ _ _ _ _ Hls He) as (𝔅 & H𝔅 & Hle).
     destruct (decide (o' ≤ i < o' + length e')%nat) as [Hin|]; [|lia]. exfalso. apply Hi.
@@ -717,8 +717,8 @@ Section struct_grd.
 
   Lemma struct_fill_slice L 𝔄l (fbss: list (list fbyte)) (base: list fbyte) k o fb :
     Forall2 (λ 𝔄 fbs, length fbs = syn_bsize 𝔄) 𝔄l fbss → length base = struct_size L 𝔄l →
-    struct_offs L 𝔄l !! k = Some o → fbss !! k = Some fb →
-    list_slice o (length fb) (fill_fields (zip (struct_offs L 𝔄l) fbss) base) = fb.
+    struct_offsets L 𝔄l !! k = Some o → fbss !! k = Some fb →
+    list_slice o (length fb) (fill_fields (zip (struct_offsets L 𝔄l) fbss) base) = fb.
   Proof.
     intros Hls Hb Ho Hfb.
     destruct (Forall2_lookup_r _ _ _ _ _ Hls Hfb) as (𝔅 & H𝔅 & Hle).
@@ -727,7 +727,7 @@ Section struct_grd.
     apply (list_slice_fill_fields _ _ k).
     - by rewrite lookup_zip_with Ho Hfb.
     - intros k' o' e' Hk' He'. rewrite lookup_zip_with in He'.
-      destruct (struct_offs L 𝔄l !! k') as [o2|] eqn:Ho2; [|done].
+      destruct (struct_offsets L 𝔄l !! k') as [o2|] eqn:Ho2; [|done].
       destruct (fbss !! k') as [e2|] eqn:He2; [|done]. simpl in He'. injection He' as <- <-.
       destruct (Forall2_lookup_r _ _ _ _ _ Hls He2) as (𝔅' & H𝔅' & Hle').
       have Hf' : struct_fields L 𝔄l !! k' = Some (o2, syn_mty 𝔅').
@@ -743,19 +743,19 @@ Section struct_grd.
 
   Lemma struct_fbss_fill L 𝔄l (fbss: list (list fbyte)) (base: list fbyte) :
     Forall2 (λ 𝔄 fbs, length fbs = syn_bsize 𝔄) 𝔄l fbss → length base = struct_size L 𝔄l →
-    struct_fbss L 𝔄l (fill_fields (zip (struct_offs L 𝔄l) fbss) base) = fbss.
+    struct_fbss L 𝔄l (fill_fields (zip (struct_offsets L 𝔄l) fbss) base) = fbss.
   Proof.
     intros Hls Hb. apply list_eq=> k. rewrite /struct_fbss list_lookup_fmap.
     destruct (fbss !! k) as [fb|] eqn:Hfb.
     - destruct (Forall2_lookup_r _ _ _ _ _ Hls Hfb) as (𝔅 & H𝔅 & Hle).
       have Hk : (k < length 𝔄l)%nat by eapply lookup_lt_Some.
-      rewrite /struct_fields lookup_zip_with struct_off_lookup // list_lookup_fmap H𝔅 /=.
-      f_equal. rewrite -(struct_fill_slice L 𝔄l fbss base k (struct_off L 𝔄l k) fb) //;
-        [|by apply struct_off_lookup]. rewrite Hle. done.
+      rewrite /struct_fields lookup_zip_with struct_offset_lookup // list_lookup_fmap H𝔅 /=.
+      f_equal. rewrite -(struct_fill_slice L 𝔄l fbss base k (struct_offset L 𝔄l k) fb) //;
+        [|by apply struct_offset_lookup]. rewrite Hle. done.
     - have Hk : (length 𝔄l ≤ k)%nat.
       { apply lookup_ge_None in Hfb. by rewrite (Forall2_length _ _ _ Hls). }
       rewrite lookup_ge_None_2 //. rewrite /struct_fields length_zip_with length_fmap
-        length_struct_offs. lia.
+        length_struct_offsets. lia.
   Qed.
 
   Lemma big_sepL_ext_lookup {A} (Φ Ψ: nat → A → iProp Σ) (l1 l2: list A) :
@@ -787,13 +787,13 @@ Section struct_grd.
       padding, ... *)
   Lemma bytes_grd_struct_l {𝔄l} G F n L (ty: type (structₛ L 𝔄l)) (tyl: typel 𝔄l) l xs :
     bytes_grd G F n ty l xs ⊢
-      fields_frz_grd G F n l (struct_offs L 𝔄l) tyl xs ∗ ⌜ptr_valid_range l (struct_size L 𝔄l)⌝ ∗
+      fields_frz_grd G F n l (struct_offsets L 𝔄l) tyl xs ∗ ⌜ptr_valid_range l (struct_size L 𝔄l)⌝ ∗
       ∃ bs, G &&{F; n}&&> struct_vpad_at L false 𝔄l (syn_pmeta xs) l bs.
   Proof.
     iIntros "(%Hv & %fbs & #Gd)". rewrite ty_bsize_eq syn_bsize_struct in Hv.
     iSplitL.
     { iApply (guards_fields_frz_split _ _ _ _ _ _ _ (struct_fbss L 𝔄l fbs));
-        [apply length_struct_offs| |].
+        [apply length_struct_offsets| |].
       { intros j o 𝔅 Ho H𝔅. apply (ptr_valid_range_shift _ _ _ _ Hv).
         have Hf : struct_fields L 𝔄l !! j = Some (o, syn_mty 𝔅).
         { by rewrite /struct_fields lookup_zip_with Ho list_lookup_fmap H𝔅. }
@@ -810,7 +810,7 @@ Section struct_grd.
     iDestruct (fields_bytes_frz_lengths with "Fs") as %Hls.
     iDestruct (struct_vpad_at_length with "Pd") as %Hlb.
     have Hag : struct_vpad_at L false 𝔄l (syn_pmeta xs) l bs ⊣⊢ struct_vpad_at L false 𝔄l
-      (syn_pmeta xs) l (fb_erase <$> fill_fields (zip (struct_offs L 𝔄l) fbss) (inr <$> bs)).
+      (syn_pmeta xs) l (fb_erase <$> fill_fields (zip (struct_offsets L 𝔄l) fbss) (inr <$> bs)).
     { apply struct_vpad_at_agree.
       - by rewrite !length_fmap length_fill_fields length_fmap.
       - intros i Hi. rewrite list_lookup_fmap struct_fill_out // list_lookup_fmap.
@@ -822,9 +822,9 @@ Section struct_grd.
   (** ... and back, at the frozen bytes of the fields and of the padding, ... *)
   Lemma bytes_xgrd_struct_r {𝔄l} G F n L (ty: type (structₛ L 𝔄l)) (tyl: typel 𝔄l) l
       (xs: ~~(structₛ L 𝔄l)) fbss bs :
-    fields_frz_xgrd G F n l (struct_offs L 𝔄l) tyl xs fbss -∗ ⌜ptr_valid_range l (struct_size L 𝔄l)⌝ -∗
+    fields_frz_xgrd G F n l (struct_offsets L 𝔄l) tyl xs fbss -∗ ⌜ptr_valid_range l (struct_size L 𝔄l)⌝ -∗
       (G &&{F; n}&&> struct_vpad_at L false 𝔄l (syn_pmeta xs) l bs) -∗
-      bytes_xgrd G F n ty l xs (fill_fields (zip (struct_offs L 𝔄l) fbss) (inr <$> bs)).
+      bytes_xgrd G F n ty l xs (fill_fields (zip (struct_offsets L 𝔄l) fbss) (inr <$> bs)).
   Proof.
     iIntros "Fg %Hv #Pg".
     iDestruct (guards_fields_xfrz with "Fg") as "#Gf"; [apply struct_fields_disjoint|].
@@ -851,8 +851,8 @@ Section struct_grd.
     subst fbss'. iFrame "Fs'".
     rewrite (struct_vpad_at_agree _ _ _ _ bs' bs); [done|lia|].
     intros i Hi.
-    have : fill_fields (zip (struct_offs L 𝔄l) fbss) (inr <$> bs) !! i =
-      fill_fields (zip (struct_offs L 𝔄l) fbss) (inr <$> bs') !! i by rewrite Heq.
+    have : fill_fields (zip (struct_offsets L 𝔄l) fbss) (inr <$> bs) !! i =
+      fill_fields (zip (struct_offsets L 𝔄l) fbss) (inr <$> bs') !! i by rewrite Heq.
     rewrite !struct_fill_out // !list_lookup_fmap.
     destruct (bs !! i), (bs' !! i); simpl; congruence.
   Qed.
@@ -860,7 +860,7 @@ Section struct_grd.
   (** ... and at some frozen bytes, ... *)
   Lemma bytes_grd_struct_r {𝔄l} G F n L (ty: type (structₛ L 𝔄l)) (tyl: typel 𝔄l) l
       (xs: ~~(structₛ L 𝔄l)) :
-    fields_frz_grd G F n l (struct_offs L 𝔄l) tyl xs -∗ ⌜ptr_valid_range l (struct_size L 𝔄l)⌝ -∗
+    fields_frz_grd G F n l (struct_offsets L 𝔄l) tyl xs -∗ ⌜ptr_valid_range l (struct_size L 𝔄l)⌝ -∗
       (∃ bs, G &&{F; n}&&> struct_vpad_at L false 𝔄l (syn_pmeta xs) l bs) -∗
       bytes_grd G F n ty l xs.
   Proof.
@@ -871,7 +871,7 @@ Section struct_grd.
   Lemma bytes_grd_struct {𝔄l} G F n L (ty: type (structₛ L 𝔄l)) (tyl: typel 𝔄l) l
       (xs: ~~(structₛ L 𝔄l)) :
     bytes_grd G F n ty l xs ⊣⊢
-      fields_frz_grd G F n l (struct_offs L 𝔄l) tyl xs ∗ ⌜ptr_valid_range l (struct_size L 𝔄l)⌝ ∗
+      fields_frz_grd G F n l (struct_offsets L 𝔄l) tyl xs ∗ ⌜ptr_valid_range l (struct_size L 𝔄l)⌝ ∗
       ∃ bs, G &&{F; n}&&> struct_vpad_at L false 𝔄l (syn_pmeta xs) l bs.
   Proof.
     iSplit; [iApply bytes_grd_struct_l|].

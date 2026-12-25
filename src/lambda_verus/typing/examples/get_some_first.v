@@ -45,8 +45,8 @@ Section get_some_first.
       let: "r" := MkVariant 0 "u" in
       jump: "return" ["r"];
       ReBor;;                                       (* Some(p): unfold p *)
-      let: "r0" := &ᵘ (pe_ptr ((PEVal "b") .*{opt_pairₛ} .as[1] .[enum_off OL Ol 1] .[struct_off SL Sl 0])) in  (* &mut p.0 *)
-      let: "r1" := &ᵘ (pe_ptr ((PEVal "b") .*{opt_pairₛ} .as[1] .[enum_off OL Ol 1] .[struct_off SL Sl 1])) in  (* &mut p.1 *)
+      let: "r0" := &ᵘ (pe_ptr ((PEVal "b") .*{opt_pairₛ} .as[1] .[enum_offset OL Ol 1] .[struct_offset SL Sl 0])) in  (* &mut p.0 *)
+      let: "r1" := &ᵘ (pe_ptr ((PEVal "b") .*{opt_pairₛ} .as[1] .[enum_offset OL Ol 1] .[struct_offset SL Sl 1])) in  (* &mut p.1 *)
       Skip;;                                        (* resolve r1 *)
       let: "r" := MkVariant 1 "r0" in
       jump: "return" ["r"]])%E.

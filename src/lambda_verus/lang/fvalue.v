@@ -33,18 +33,18 @@ Inductive FValue : Set :=
     value embeds cells ([design_docs/union-cells-and-byte-prophecies.md], §3.1). *)
 | FVUnion (fcs : list (list (positive + AbstractByte))) (ces : list (nat * FValue))
 (** A trait object ([design_docs/vtables.md], §4): the fancy value [fv] of its concrete value,
-    tagged with the metadata of its pointers (the vtable pointer [vt] and the MiniRust type [m]
+    tagged with the metadata of its pointers (the vtable pointer [vtable] and the MiniRust type [m]
     of the concrete value), so that the fancy value of a trait object determines its metadata.
     It has no representation as such ([frepr]): the bytes of a trait object are those of [fv],
     and the pointers to it relate their bytes to [fv] ([fv_top]). *)
-| FVDyn (vt : thin_ptr) (m : mty) (fv : FValue).
+| FVDyn (vtable : thin_ptr) (m : mty) (fv : FValue).
 
 Lemma FValue_ind' (P : FValue → Prop) :
   (∀ z, P (FVInt z)) → (∀ b, P (FVBool b)) → (∀ l, P (FVPtr l)) → (∀ l m, P (FVWPtr l m)) →
   (∀ fvs, Forall P fvs → P (FVTuple fvs)) →
   (∀ t d, P d → P (FVVariant t d)) → (∀ g, P (FVCell g)) →
   (∀ cs ces, Forall (λ e, P e.2) ces → P (FVUnion cs ces)) →
-  (∀ vt m fv, P fv → P (FVDyn vt m fv)) →
+  (∀ vtable m fv, P fv → P (FVDyn vtable m fv)) →
   ∀ fv, P fv.
 Proof.
   intros Hi Hb Hp Hw Ht Hv Hc Hu Hd.
@@ -56,7 +56,7 @@ Proof.
     | FVCell g => Hc g
     | FVUnion cs ces => Hu cs ces ((fix go ces := match ces return Forall (λ e, P e.2) ces with
         | [] => @List.Forall_nil _ _ | e :: ces => @List.Forall_cons _ (λ e, P e.2) e ces (FIX e.2) (go ces) end) ces)
-    | FVDyn vt m fv => Hd vt m fv (FIX fv)
+    | FVDyn vtable m fv => Hd vtable m fv (FIX fv)
     end).
 Qed.
 
@@ -126,7 +126,7 @@ Definition fv_top (fv : FValue) : FValue := if fv is FVDyn _ _ fv' then fv' else
 (** The fancy value [fv] of a pointee whose pointers have the metadata [pm]: tagged with the
     metadata if it is that of a trait object. *)
 Definition fv_tag (pm : ptr_meta) (fv : FValue) : FValue :=
-  if pm is PMVt vt m then FVDyn vt m fv else fv.
+  if pm is PMVtable vtable m then FVDyn vtable m fv else fv.
 
 Lemma fv_top_lift v : fv_top (fv_lift v) = fv_lift v.
 Proof. by destruct v. Qed.
@@ -149,7 +149,7 @@ Qed.
 
 Lemma fv_unlift_Some fv v : fv_unlift fv = Some v → fv = fv_lift v.
 Proof.
-  revert v. induction fv as [z|b|l|l pm|fvs IH|t d IH|g|cs ces IH|vt m fv IH] using FValue_ind'; intros v; simpl;
+  revert v. induction fv as [z|b|l|l pm|fvs IH|t d IH|g|cs ces IH|vtable m fv IH] using FValue_ind'; intros v; simpl;
     try (by intros [= <-]); try done.
   - intros (vs & Hvs & ->)%fmap_Some_1. simpl. f_equal. apply mapM_Some in Hvs.
     induction Hvs as [|fv w fvs ws Hw _ IH']; [done|]. inversion IH; subst. simpl.
@@ -280,7 +280,7 @@ Section frepr.
   (** The reads of a discriminator are on plain bytes (the discriminator of an enum reads no
       cell, [enum_ly_valid] in [typing/bytes_layout.v]). *)
   Definition reads_plain (d : discr) (fbs : list (positive + AbstractByte)) : Prop :=
-    ∀ off it j fb, (off, it) ∈ discr_reads d → (off ≤ j < off + int_size it)%nat →
+    ∀ offset it j fb, (offset, it) ∈ discr_reads d → (offset ≤ j < offset + int_size it)%nat →
       fbs !! j = Some fb → is_plain fb.
 
   Inductive frepr R : mty → list (positive + AbstractByte) → FValue → Prop :=
@@ -342,29 +342,29 @@ payload (of the current variant) or the whole value, at a byte offset [o] and wi
 MiniRust type [m'] (alignment requirement A). *)
 Inductive fv_sub : mty → FValue → nat → mty → FValue → Prop :=
 | fv_sub_here m fv : fv_sub m fv 0 m fv
-| fv_sub_field fs sz al fvs k off fm fvk o m' fv' :
-    fs !! k = Some (off, fm) → fvs !! k = Some fvk → fv_sub fm fvk o m' fv' →
-    fv_sub (MTuple fs sz al) (FVTuple fvs) (off + o) m' fv'
-| fv_sub_payload vars d sz al t w vm off tg o m' fv' :
-    vars !! Z.to_nat t = Some (vm, off, tg) → fv_sub vm w o m' fv' →
-    fv_sub (MEnum vars d sz al) (FVVariant t w) (off + o) m' fv'.
+| fv_sub_field fs sz al fvs k offset fm fvk o m' fv' :
+    fs !! k = Some (offset, fm) → fvs !! k = Some fvk → fv_sub fm fvk o m' fv' →
+    fv_sub (MTuple fs sz al) (FVTuple fvs) (offset + o) m' fv'
+| fv_sub_payload vars d sz al t w vm offset tg o m' fv' :
+    vars !! Z.to_nat t = Some (vm, offset, tg) → fv_sub vm w o m' fv' →
+    fv_sub (MEnum vars d sz al) (FVVariant t w) (offset + o) m' fv'.
 
 (** [fv_upd m fv o m' fv' fvn]: [fvn] is [fv] with the sub-value at [o] (of type [m'])
     replaced by [fv']. *)
 Inductive fv_upd : mty → FValue → nat → mty → FValue → FValue → Prop :=
 | fv_upd_here m fv fv' : fv_upd m fv 0 m fv' fv'
-| fv_upd_field fs sz al fvs k off fm fvk o m' fv' fvk' :
-    fs !! k = Some (off, fm) → fvs !! k = Some fvk → fv_upd fm fvk o m' fv' fvk' →
-    fv_upd (MTuple fs sz al) (FVTuple fvs) (off + o) m' fv' (FVTuple (<[k := fvk']> fvs))
-| fv_upd_payload vars d sz al t w vm off tg o m' fv' w' :
-    vars !! Z.to_nat t = Some (vm, off, tg) → fv_upd vm w o m' fv' w' →
-    fv_upd (MEnum vars d sz al) (FVVariant t w) (off + o) m' fv' (FVVariant t w').
+| fv_upd_field fs sz al fvs k offset fm fvk o m' fv' fvk' :
+    fs !! k = Some (offset, fm) → fvs !! k = Some fvk → fv_upd fm fvk o m' fv' fvk' →
+    fv_upd (MTuple fs sz al) (FVTuple fvs) (offset + o) m' fv' (FVTuple (<[k := fvk']> fvs))
+| fv_upd_payload vars d sz al t w vm offset tg o m' fv' w' :
+    vars !! Z.to_nat t = Some (vm, offset, tg) → fv_upd vm w o m' fv' w' →
+    fv_upd (MEnum vars d sz al) (FVVariant t w) (offset + o) m' fv' (FVVariant t w').
 
 Lemma fv_sub_bound m fv o m' fv' :
   fv_sub m fv o m' fv' → mty_wf m → (o + mty_size m' ≤ mty_size m)%nat.
 Proof.
-  induction 1 as [|fs sz al fvs k off fm fvk o m' fv' Hk Hfvk Hsub IH
-    |vars d sz al t w vm off tg o m' fv' Hvm Hsub IH]; intros Hwf; [lia| |].
+  induction 1 as [|fs sz al fvs k offset fm fvk o m' fv' Hk Hfvk Hsub IH
+    |vars d sz al t w vm offset tg o m' fv' Hvm Hsub IH]; intros Hwf; [lia| |].
   - inversion Hwf as [| | |? ? ? Hdisj Hin Hwfs| |]; simplify_eq.
     have := Forall_lookup_1 _ _ _ _ Hin Hk. have := IH (Forall_lookup_1 _ _ _ _ Hwfs Hk).
     simpl. lia.
@@ -397,8 +397,8 @@ Proof.
   - rewrite lookup_take_ge //. lia.
 Qed.
 
-Lemma list_slice_slice {A} o n off N (l : list A) :
-  (o + n ≤ N)%nat → list_slice o n (list_slice off N l) = list_slice (off + o) n l.
+Lemma list_slice_slice {A} o n offset N (l : list A) :
+  (o + n ≤ N)%nat → list_slice o n (list_slice offset N l) = list_slice (offset + o) n l.
 Proof.
   intros Hn. apply list_eq. intros i. rewrite !lookup_list_slice.
   repeat case_decide; try done; try lia. f_equal. lia.
@@ -704,8 +704,8 @@ Section frepr_ops.
     frepr R m' (list_slice o (mty_size m') fbs) fv'.
   Proof.
     intros HR Hrep Hsub. revert fbs Hrep.
-    induction Hsub as [m fv|fs sz al fvs k off fm fvk o m' fv' Hk Hfvk Hsub IH
-      |vars d sz al t w vm off tg o m' fv' Hvm Hsub IH]; intros fbs Hrep Hwf.
+    induction Hsub as [m fv|fs sz al fvs k offset fm fvk o m' fv' Hk Hfvk Hsub IH
+      |vars d sz al t w vm offset tg o m' fv' Hvm Hsub IH]; intros fbs Hrep Hwf.
     - rewrite /list_slice drop_0 take_ge //. by erewrite frepr_length.
     - inversion Hwf as [| | |? ? ? Hdisj Hin Hwfs| |]; simplify_eq.
       have Hf := frepr_field _ _ _ _ _ _ k _ _ Hrep Hk Hfvk.
@@ -785,24 +785,24 @@ Section frepr_ops.
 
   (** The soundness of the valid reads, for fancy bytes: the plain bytes of a value at a
       valid read give an integer in its range. *)
-  Lemma frepr_vread R m fbs fv off it lo hi :
-    mty_wf m → frepr R m fbs fv → mty_vread m off it = Some (lo, hi) →
-    (∀ j, (off ≤ j < off + int_size it)%nat → ∃ b, fbs !! j = Some (inr b)) →
-    ∃ z, bytes_reader (fb_erase <$> fbs) off it = Some z ∧ (lo ≤ z < hi)%Z.
+  Lemma frepr_vread R m fbs fv offset it lo hi :
+    mty_wf m → frepr R m fbs fv → mty_vread m offset it = Some (lo, hi) →
+    (∀ j, (offset ≤ j < offset + int_size it)%nat → ∃ b, fbs !! j = Some (inr b)) →
+    ∃ z, bytes_reader (fb_erase <$> fbs) offset it = Some z ∧ (lo ≤ z < hi)%Z.
   Proof.
-    intros Hwf Hrep. revert off Hwf.
+    intros Hwf Hrep. revert offset Hwf.
     induction Hrep as [m g cs Hg|m bs v Hdec|fs sz al fbs fvs Hlen Hlenf Hfs IH Hpad
-      |vars d sz al fbs t vm o tg w Hlen Hd Ht0 Hvm Hw IH Hpad Hrp|]; intros off Hwf Hr Hpl.
+      |vars d sz al fbs t vm o tg w Hlen Hd Ht0 Hvm Hw IH Hpad Hrp|]; intros offset Hwf Hr Hpl.
     - exfalso. have Hp := mty_vread_pos _ _ _ _ Hr.
-      destruct (Hpl off) as [b Hb]; [lia|]. rewrite list_lookup_fmap in Hb.
-      by destruct (cs !! off).
+      destruct (Hpl offset) as [b Hb]; [lia|]. rewrite list_lookup_fmap in Hb.
+      by destruct (cs !! offset).
     - rewrite fb_erase_plain. by eapply decode_vread.
     - apply mty_vread_tuple in Hr as (k & o & f & Hk & Hin & Hr).
       apply mty_wf_tuple_inv in Hwf as (_ & Hbd & Hwfs & _).
       have Hb := Forall_lookup_1 _ _ _ _ Hbd Hk. simpl in Hb.
       destruct (lookup_lt_is_Some_2 fvs k) as [fvk Hfvk];
         [rewrite Hlenf; by eapply lookup_lt_Some|].
-      destruct (IH k (o, f) fvk Hk Hfvk (off - o)%nat (Forall_lookup_1 _ _ _ _ Hwfs Hk) Hr)
+      destruct (IH k (o, f) fvk Hk Hfvk (offset - o)%nat (Forall_lookup_1 _ _ _ _ Hwfs Hk) Hr)
         as (z & Hz & Hlo).
       { intros j Hj. rewrite lookup_list_slice decide_True /=; [|lia].
         apply Hpl. lia. }
@@ -815,18 +815,18 @@ Section frepr_ops.
   Qed.
 
   (** A read that succeeds reads plain bytes. *)
-  Lemma bytes_reader_erase_plain fbs off it z :
-    bytes_reader (fb_erase <$> fbs) off it = Some z →
-    ∀ j, (off ≤ j < off + int_size it)%nat → ∃ b, fbs !! j = Some (inr b).
+  Lemma bytes_reader_erase_plain fbs offset it z :
+    bytes_reader (fb_erase <$> fbs) offset it = Some z →
+    ∀ j, (offset ≤ j < offset + int_size it)%nat → ∃ b, fbs !! j = Some (inr b).
   Proof.
     rewrite /bytes_reader. intros Hz j Hj.
-    have Hlen : length (list_slice off (int_size it) (fb_erase <$> fbs)) = int_size it.
+    have Hlen : length (list_slice offset (int_size it) (fb_erase <$> fbs)) = int_size it.
     { move: Hz. rewrite /decode_int. by case_decide. }
     have Hdef := decode_int_defined _ _ _ Hz.
-    destruct (lookup_lt_is_Some_2 (list_slice off (int_size it) (fb_erase <$> fbs)) (j - off))
+    destruct (lookup_lt_is_Some_2 (list_slice offset (int_size it) (fb_erase <$> fbs)) (j - offset))
       as [ab Hab]; [lia|].
     have Hab' := Hab. rewrite lookup_list_slice decide_True in Hab'; [|lia].
-    rewrite list_lookup_fmap (_ : (off + (j - off) = j)%nat) in Hab'; [|lia].
+    rewrite list_lookup_fmap (_ : (offset + (j - offset) = j)%nat) in Hab'; [|lia].
     destruct (fbs !! j) as [[c|b]|] eqn:Hfb; simpl in Hab'; injection Hab' as <- || done.
     - exfalso. apply (Forall_lookup_1 _ _ _ _ Hdef Hab). done.
     - by exists b.
@@ -839,16 +839,16 @@ Section frepr_ops.
     (∀ j b, fbs !! j = Some (inr b) → bs !! j = Some b) →
     decode_discr d (fb_erase <$> fbs) = decode_discr d bs.
   Proof.
-    intros Hrp Hlen Hag. apply discr_eval_agree. intros off it Hr. rewrite /bytes_reader. f_equal.
+    intros Hrp Hlen Hag. apply discr_eval_agree. intros offset it Hr. rewrite /bytes_reader. f_equal.
     apply list_eq. intros i. rewrite !lookup_list_slice. case_decide; [|done].
-    rewrite list_lookup_fmap. destruct (fbs !! (off + i)%nat) as [fb|] eqn:Hfb; simpl.
-    - destruct (Hrp off it (off + i)%nat fb Hr) as [b ->]; [lia|done|]. simpl. by rewrite (Hag _ b).
+    rewrite list_lookup_fmap. destruct (fbs !! (offset + i)%nat) as [fb|] eqn:Hfb; simpl.
+    - destruct (Hrp offset it (offset + i)%nat fb Hr) as [b ->]; [lia|done|]. simpl. by rewrite (Hag _ b).
     - symmetry. apply lookup_ge_None. apply lookup_ge_None in Hfb. lia.
   Qed.
 
   (** The reads of the discriminator of a well-formed enum are within its size. *)
-  Lemma discr_reads_bound vars d sz al off it :
-    mty_wf (MEnum vars d sz al) → (off, it) ∈ discr_reads d → (off + int_size it ≤ sz)%nat.
+  Lemma discr_reads_bound vars d sz al offset it :
+    mty_wf (MEnum vars d sz al) → (offset, it) ∈ discr_reads d → (offset + int_size it ≤ sz)%nat.
   Proof. intros Hwf. apply mty_wf_enum_inv in Hwf as [(_ & Hu & _) _]. by eapply discr_uniform_pb_reads. Qed.
 
   (** The discriminant of fancy bytes does not depend on the payload of a variant, if the new
@@ -868,7 +868,7 @@ Section frepr_ops.
       exact (Forall_lookup_1 _ _ _ _ Hwfs Hk). }
     eapply decode_discr_payload; [done|done| |].
     { intros i Hi. rewrite !list_lookup_fmap Hrest //. }
-    intros off it lo hi z Hr Ho Hv Hz. have Hb := mty_vread_bound _ _ _ _ Hwfvm Hv.
+    intros offset it lo hi z Hr Ho Hv Hz. have Hb := mty_vread_bound _ _ _ _ Hwfvm Hv.
     have Hrb := discr_reads_bound _ _ _ _ _ _ Hwf Hr.
     have Hpl := bytes_reader_erase_plain _ _ _ _ Hz.
     destruct (frepr_vread _ _ _ _ _ _ _ _ Hwfvm Hw Hv) as (z0 & Hz0 & Hlo0).
@@ -876,7 +876,7 @@ Section frepr_ops.
     destruct (frepr_vread _ _ _ _ _ _ _ _ Hwfvm Hw' Hv) as (z1 & Hz1 & Hlo1).
     { intros j Hj. rewrite lookup_list_slice decide_True; [|lia].
       destruct (lookup_lt_is_Some_2 fbs' (o + j)%nat) as [fb Hfb]; [lia|].
-      destruct (Hrp' off it (o + j)%nat fb Hr) as [b ->]; [lia|done|]. by exists b. }
+      destruct (Hrp' offset it (o + j)%nat fb Hr) as [b ->]; [lia|done|]. by exists b. }
     rewrite /list_slice fmap_take fmap_drop -/(list_slice o (mty_size vm) _)
       bytes_reader_slice // in Hz0.
     rewrite /list_slice fmap_take fmap_drop -/(list_slice o (mty_size vm) _)
@@ -898,7 +898,7 @@ Section frepr_ops.
     { have Hwf' := Hwf. apply mty_wf_enum_inv in Hwf' as [_ [Hwfs _]].
       exact (Forall_lookup_1 _ _ _ _ Hwfs Hk). }
     eapply decode_discr_payload; [done|done|done|].
-    intros off it lo hi z Hr Ho Hvr Hz. have Hb := mty_vread_bound _ _ _ _ Hwfvm Hvr.
+    intros offset it lo hi z Hr Ho Hvr Hz. have Hb := mty_vread_bound _ _ _ _ Hwfvm Hvr.
     have Hpl := bytes_reader_erase_plain _ _ _ _ Hz.
     destruct (frepr_vread _ _ _ _ _ _ _ _ Hwfvm Hw Hvr) as (z0 & Hz0 & Hlo0).
     { intros j Hj. rewrite lookup_list_slice decide_True; [|lia]. apply Hpl. lia. }
@@ -916,8 +916,8 @@ Section frepr_ops.
     frepr R m (list_inserts o (inr <$> bs) fbs) fvn.
   Proof.
     intros HR Hrep Hupd. remember (fv_lift v) as fl eqn:Hfl. revert fbs Hrep.
-    induction Hupd as [m fv fv'|fs sz al fvs k off fm fvk o m' fv' fvk' Hk Hfvk Hupd IH
-      |vars d sz al t w vm off tg o m' fv' w' Hvm Hupd IH]; intros fbs Hrep Hwf Hdec.
+    induction Hupd as [m fv fv'|fs sz al fvs k offset fm fvk o m' fv' fvk' Hk Hfvk Hupd IH
+      |vars d sz al t w vm offset tg o m' fv' w' Hvm Hupd IH]; intros fbs Hrep Hwf Hdec.
     - subst. rewrite list_inserts_all; [by apply frepr_plain|].
       rewrite length_fmap (decode_value_length _ _ _ Hdec). by erewrite frepr_length.
     - inversion Hwf as [| | |? ? ? Hdisj Hin Hwfs| |]; simplify_eq.
@@ -933,13 +933,13 @@ Section frepr_ops.
       + intros j f fvj Hf Hfvj. destruct (decide (j = k)) as [->|Hne].
         * rewrite Hk in Hf. simplify_eq. rewrite list_lookup_insert in Hfvj; [|by eapply lookup_lt_Some].
           simplify_eq/=. rewrite list_slice_inserts_in; [|lia|lia].
-          apply IH; [done| |done|done]. by eapply (frepr_field _ _ _ _ _ _ k (off, fm)).
+          apply IH; [done| |done|done]. by eapply (frepr_field _ _ _ _ _ _ k (offset, fm)).
         * rewrite list_lookup_insert_ne in Hfvj; [|done].
           rewrite list_slice_inserts_out; [by eapply frepr_field|].
-          destruct (Hdisj j k f.1 f.2 off fm) as [?|?]; [done|by destruct f|done|lia|lia].
+          destruct (Hdisj j k f.1 f.2 offset fm) as [?|?]; [done|by destruct f|done|lia|lia].
       + intros i fb Hi Hnf. rewrite list_lookup_inserts_Some in Hi.
         destruct Hi as [[_ Hi]|(Hr & _ & _)]; [by eapply Hpad|].
-        exfalso. apply Hnf. exists (off, fm). split; [by eapply elem_of_list_lookup_2|]. simpl. lia.
+        exfalso. apply Hnf. exists (offset, fm). split; [by eapply elem_of_list_lookup_2|]. simpl. lia.
     - have Hwf' := Hwf. apply mty_wf_enum_inv in Hwf' as ([Hvars _] & Hwfs & _).
       have Hwfvm := Forall_lookup_1 _ _ _ _ Hwfs Hvm.
       have [Hsz _] := Forall_lookup_1 _ _ _ _ Hvars Hvm. simpl in Hsz.
@@ -953,7 +953,7 @@ Section frepr_ops.
       have Hp' : frepr R vm' (list_slice o' (mty_size vm') (list_inserts (o' + o) (inr <$> bs) fbs)) w'.
       { rewrite list_slice_inserts_in; [|lia|lia]. by apply IH. }
       have Hrp' : reads_plain d (list_inserts (o' + o) (inr <$> bs) fbs).
-      { intros off it j fb Hr Hj Hfb. rewrite list_lookup_inserts_Some in Hfb.
+      { intros offset it j fb Hr Hj Hfb. rewrite list_lookup_inserts_Some in Hfb.
         destruct Hfb as [[_ Hfb]|(_ & _ & Hfb)]; [by eapply Hrp|].
         rewrite list_lookup_fmap in Hfb. destruct (bs !! _); simplify_eq/=. by eexists. }
       eapply (frepr_enum R vars d _ al _ t vm' o' tg'); try done.
@@ -1026,8 +1026,8 @@ End frepr_ops.
 (** ** More on sub-values *)
 Lemma fv_sub_wf m fv o m' fv' : fv_sub m fv o m' fv' → mty_wf m → mty_wf m'.
 Proof.
-  induction 1 as [|fs sz al fvs k off fm fvk o m' fv' Hk Hfvk Hsub IH
-    |vars d sz al t w vm off tg o m' fv' Hvm Hsub IH]; intros Hwf; [done| |].
+  induction 1 as [|fs sz al fvs k offset fm fvk o m' fv' Hk Hfvk Hsub IH
+    |vars d sz al t w vm offset tg o m' fv' Hvm Hsub IH]; intros Hwf; [done| |].
   - inversion Hwf as [| | |? ? ? Hdisj Hin Hwfs| |]; simplify_eq. apply IH.
     exact (Forall_lookup_1 _ _ _ _ Hwfs Hk).
   - apply mty_wf_enum_inv in Hwf as (_ & Hwfs & _). apply IH.
@@ -1040,8 +1040,8 @@ Lemma fv_sub_aligned m fv o m' fv' :
   fv_sub m fv o m' fv' → mty_wf m →
   Nat.divide (mty_align m') o ∧ Nat.divide (mty_align m') (mty_align m).
 Proof.
-  induction 1 as [m fv|fs sz al fvs k off fm fvk o m' fv' Hk Hfvk Hsub IH
-    |vars d sz al t w vm off tg o m' fv' Hvm Hsub IH]; intros Hwf.
+  induction 1 as [m fv|fs sz al fvs k offset fm fvk o m' fv' Hk Hfvk Hsub IH
+    |vars d sz al t w vm offset tg o m' fv' Hvm Hsub IH]; intros Hwf.
   - split; [apply Nat.divide_0_r|apply Nat.divide_refl].
   - apply mty_wf_tuple_inv in Hwf as (_ & _ & Hwfs & _ & _ & Hfa).
     destruct (Forall_lookup_1 _ _ _ _ Hfa Hk) as [Ho Ha]. simpl in Ho, Ha.
@@ -1206,7 +1206,7 @@ Section fv_fbytes.
     | FVCell g, _ => replicate (mty_size m) (inl g)
     | FVTuple fvs, MTuple fs sz _ =>
         (fix go fs fvs {struct fvs} := match fs, fvs with
-          | (off, fm) :: fs, fv :: fvs => list_inserts off (fv_fbytes fm fv) (go fs fvs)
+          | (offset, fm) :: fs, fv :: fvs => list_inserts offset (fv_fbytes fm fv) (go fs fvs)
           | _, _ => replicate sz (inr Uninit) end) fs fvs
     | FVVariant t d, MEnum vars _ sz _ =>
         (fix pick vars n := match vars, n with
@@ -1274,7 +1274,7 @@ Section fv_fbytes.
 
   Lemma length_fv_fbytes m fv : length (fv_fbytes m fv) = mty_size m.
   Proof.
-    destruct fv as [z|b|l|l pm|fvs|t d|g|fcs ces|vt m' fv'];
+    destruct fv as [z|b|l|l pm|fvs|t d|g|fcs ces|vtable m' fv'];
       try (by rewrite fv_fbytes_cell length_replicate);
       destruct m as [it| |pt|fs sz al|vars dc sz al|fs chs sz al];
       try (rewrite fv_fbytes_other; [by rewrite length_fmap length_encode_value|done]).

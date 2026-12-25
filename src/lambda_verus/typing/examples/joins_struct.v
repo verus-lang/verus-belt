@@ -51,11 +51,11 @@ Section joins_struct.
     Newlft;;
     letcont: "k" ["r"] := Skip;; Endlft;; jump: kn [] in
     if: vc then
-      let: "x" := &ᵘ (pe_ptr ((PEVal va) .*{Sₛ} .[struct_off SL Sl 0])) in
+      let: "x" := &ᵘ (pe_ptr ((PEVal va) .*{Sₛ} .[struct_offset SL Sl 0])) in
       let: "v" := MLit (VInt 5) in
       Skip;; pe_addr ((PEVal "x") .*{i32ₛ}) <-{MInt i32} "v";; jump: "k" ["x"]
     else
-      let: "y" := &ˢ (pe_ptr ((PEVal va) .*{Sₛ} .[struct_off SL Sl 1])) in jump: "k" ["y"])%E.
+      let: "y" := &ˢ (pe_ptr ((PEVal va) .*{Sₛ} .[struct_offset SL Sl 1])) in jump: "k" ["y"])%E.
 
   Lemma mut_or_shr_fields_type ϝ n (vc va kn: val) :
     let I := InvCtx [] ϝ AtomicClosed in
@@ -145,11 +145,11 @@ Section joins_struct.
     if: vc then
       let: "x" := &ᵘ (pe_ptr ((PEVal va) .*{Sₛ})) in
       let: "v" := MLit (VInt 5) in
-      Skip;; (Skip;; Skip);; pe_addr ((PEVal "x") .*{Sₛ} .[struct_off SL Sl 0]) <-{MInt i32} "v";;
+      Skip;; (Skip;; Skip);; pe_addr ((PEVal "x") .*{Sₛ} .[struct_offset SL Sl 0]) <-{MInt i32} "v";;
       (Skip;; Skip);;
       jump: "k" ["x"]
     else
-      let: "y" := &ˢ (pe_ptr ((PEVal va) .*{Sₛ} .[struct_off SL Sl 0])) in jump: "k" ["y"])%E.
+      let: "y" := &ˢ (pe_ptr ((PEVal va) .*{Sₛ} .[struct_offset SL Sl 0])) in jump: "k" ["y"])%E.
 
   Lemma mut_whole_or_shr_field_type ϝ n (vc va kn: val) :
     let I := InvCtx [] ϝ AtomicClosed in

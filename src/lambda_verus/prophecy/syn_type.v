@@ -39,15 +39,15 @@ Inductive syn_type := intₛ (_: IntType) | boolₛ | unitₛ | Propₛ | positi
 | boxₛ (_: syn_type)
 | fbytesₛ
 | dynₛ (_: syn_type)
-| vt_ptrₛ
+| vtable_ptrₛ
 | uniq_dropₛ (_: syn_type)
 | proph_ghostₛ (_: syn_type)
 .
 
 (** [uniq_dropₛ 𝔄] is the syntactic type of a droppable unique borrow ([typing/uniq_drop.v]):
     its value is that of a shared reference ([at_thin_ptrₛ 𝔄]: the address and the current value
-    of the referent), its MiniRust type is that of a mutable reference. [vt_ptrₛ] is the
-    syntactic type of a stand-alone vtable pointer ([vt_ptr_ty], [typing/dyn.v]): its value
+    of the referent), its MiniRust type is that of a mutable reference. [vtable_ptrₛ] is the
+    syntactic type of a stand-alone vtable pointer ([vtable_ptr_ty], [typing/dyn.v]): its value
     is that of [at_thin_ptrₛ unitₛ] (the address and a unit), its MiniRust type is
     [MPtr PTVTablePtr]. [proph_ghostₛ 𝔄] is the syntactic type of a prophecy variable of a
     ghost value of [𝔄] ([proph_ghost_ty], [typing/proph_ghost.v]; vstd's [ProphecyGhost]): its
@@ -65,11 +65,11 @@ Inductive syn_type := intₛ (_: IntType) | boolₛ | unitₛ | Propₛ | positi
 Notation uninitₛ n a := (uninit_lmₛ (ulm_sz n a)).
 
 Definition ulm_car (k: meta_kind) : Type :=
-  match k with MKThin => unit | MKLen => nat | MKVt => thin_ptr * mty end.
+  match k with MKThin => unit | MKLen => nat | MKVtable => thin_ptr * mty end.
 Definition ulm_pmeta (k: meta_kind) : ulm_car k → ptr_meta :=
   match k with
   | MKLen => λ n, PMLen n
-  | MKVt => λ x, PMVt x.1 x.2
+  | MKVtable => λ x, PMVtable x.1 x.2
   | MKThin => λ _, PMThin
   end.
 Definition ulm_fval (lm: layout_meta) (pm: ptr_meta) : FValue := fv_tag pm (fv_lift (ulm_val lm pm)).
@@ -78,13 +78,13 @@ Lemma ulm_pmeta_inj lm k (x x': ulm_car k) :
 Proof.
   intros Hk. rewrite /ulm_fval. destruct k; [by destruct x, x'| |].
   - intros Heq%fv_lift_inj. by eapply ulm_val_len_inj.
-  - destruct x as [vt m], x' as [vt' m']. simpl. by intros [= -> ->].
+  - destruct x as [vtable m], x' as [vtable' m']. simpl. by intros [= -> ->].
 Qed.
 Lemma ulm_fval_top lm k (x: ulm_car k) :
-  k ≠ MKVt → fv_top (ulm_fval lm (ulm_pmeta k x)) = ulm_fval lm (ulm_pmeta k x).
+  k ≠ MKVtable → fv_top (ulm_fval lm (ulm_pmeta k x)) = ulm_fval lm (ulm_pmeta k x).
 Proof. rewrite /ulm_fval. destruct k; [intros; apply fv_top_lift..|done]. Qed.
 Lemma ulm_fval_lift lm k (x: ulm_car k) :
-  k ≠ MKVt → ulm_fval lm (ulm_pmeta k x) = fv_lift (ulm_val lm (ulm_pmeta k x)).
+  k ≠ MKVtable → ulm_fval lm (ulm_pmeta k x) = fv_lift (ulm_val lm (ulm_pmeta k x)).
 Proof. rewrite /ulm_fval. by destruct k. Qed.
 Global Instance ulm_car_inhabited k : Inhabited (ulm_car k).
 Proof. destruct k; [exact (populate ())|exact (populate 0%nat)|exact (populate inhabitant)]. Defined.
@@ -174,7 +174,7 @@ Fixpoint indep_interp_of_syn_type (𝔄: syn_type) : Type :=
   | exec_funₛ 𝔄₀ => val * indep_interp_of_syn_type 𝔄₀
   | join_handleₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀
   | maskₛ => Mask
-  | vt_ptrₛ => thin_ptr * ()
+  | vtable_ptrₛ => thin_ptr * ()
   | gstructₛ _ _ 𝔄l => plist indep_interp_of_syn_type 𝔄l
   | enumₛ _ 𝔄l => psum indep_interp_of_syn_type 𝔄l
   | sliceₛ 𝔄₀ => list (indep_interp_of_syn_type 𝔄₀)
@@ -215,7 +215,7 @@ Fixpoint proph_interp_of_syn_type (𝔄: syn_type) : Type :=
   | exec_funₛ 𝔄₀ => val * indep_interp_of_syn_type 𝔄₀
   | join_handleₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀
   | maskₛ => Mask
-  | vt_ptrₛ => thin_ptr * ()
+  | vtable_ptrₛ => thin_ptr * ()
   | gstructₛ _ _ 𝔄l => plist proph_interp_of_syn_type 𝔄l
   | enumₛ _ 𝔄l => psum proph_interp_of_syn_type 𝔄l
   | sliceₛ 𝔄₀ => list (proph_interp_of_syn_type 𝔄₀)
@@ -258,7 +258,7 @@ Fixpoint abstracted_syn_type (𝔄: syn_type) : Type :=
   | exec_funₛ 𝔄₀ => val * abstracted_syn_type 𝔄₀
   | join_handleₛ 𝔄₀ => abstracted_syn_type 𝔄₀
   | maskₛ => Mask
-  | vt_ptrₛ => thin_ptr * ()
+  | vtable_ptrₛ => thin_ptr * ()
   | gstructₛ _ _ 𝔄l => plist abstracted_syn_type 𝔄l
   | enumₛ _ 𝔄l => psum abstracted_syn_type 𝔄l
   | sliceₛ 𝔄₀ => list (abstracted_syn_type 𝔄₀)
@@ -275,7 +275,7 @@ Fixpoint abstracted_syn_type (𝔄: syn_type) : Type :=
 Fixpoint syn_type_beq 𝔄 𝔅 : bool :=
   match 𝔄, 𝔅 with
   | boolₛ, boolₛ | (), () | Propₛ, Propₛ | positiveₛ, positiveₛ
-  | thin_ptrₛ, thin_ptrₛ | namespaceₛ, namespaceₛ | maskₛ, maskₛ | fbytesₛ, fbytesₛ | vt_ptrₛ, vt_ptrₛ
+  | thin_ptrₛ, thin_ptrₛ | namespaceₛ, namespaceₛ | maskₛ, maskₛ | fbytesₛ, fbytesₛ | vtable_ptrₛ, vtable_ptrₛ
     => true
   | intₛ it, intₛ it' => bool_decide (it = it')
   | uninit_lmₛ lm, uninit_lmₛ lm' => bool_decide (lm = lm')
@@ -594,7 +594,7 @@ Fixpoint vπ {𝔄} : ~~𝔄 → proph_asn → 𝔄 :=
   | join_handleₛ 𝔄₀  => λ x π , x
   | exec_funₛ 𝔄₀  => λ x π , x
   | maskₛ => λ x π, x
-  | vt_ptrₛ => λ x π, x
+  | vtable_ptrₛ => λ x π, x
   | namespaceₛ => λ x π, x
   | gstructₛ _ _ 𝔄l => λ x π , pmap (λ _ x0 , vπ x0 π) x
   | enumₛ _ 𝔄l => λ x π , psum_map1 (λ _ x0, vπ x0 π) x
@@ -691,7 +691,7 @@ Fixpoint ξl {𝔄} : ~~𝔄 → list proph_var :=
   | join_handleₛ 𝔄₀  => λ x , []
   | exec_funₛ 𝔄₀  => λ x , []
   | maskₛ => λ x , []
-  | vt_ptrₛ => λ x , []
+  | vtable_ptrₛ => λ x , []
   | namespaceₛ => λ x , []
   | gstructₛ _ _ 𝔄l => λ x , List.concat (plist_to_list (pmap (λ _ x0 , ξl x0) x))
   | enumₛ _ 𝔄l => λ x ,
@@ -771,7 +771,7 @@ Fixpoint syn_abstract {𝔄} : ~~𝔄 → abstracted_syn_type 𝔄 :=
   | join_handleₛ 𝔄₀  => λ x , @syn_abstract 𝔄₀ x
   | exec_funₛ 𝔄₀  => λ x  , (fst x, @syn_abstract 𝔄₀ (snd x))
   | maskₛ => λ x , x
-  | vt_ptrₛ => λ x , x
+  | vtable_ptrₛ => λ x , x
   | namespaceₛ => λ x , x
   | gstructₛ _ _ 𝔄l => λ x , pmap (λ _ x0 , syn_abstract x0) x
   | enumₛ _ 𝔄l => λ x , psum_map1 (λ _ x0, syn_abstract x0) x
@@ -826,7 +826,7 @@ pointer depend only on the metadata kind of its type ([decode_value_ptr]).
 
 Layouts (sizes are abstract):
 - [intₛ it] is [MInt it], [boolₛ] is [MBool], and the pointer-like types ([thin_ptrₛ],
-  [at_thin_ptrₛ], [uniq_dropₛ], [boxₛ], [uniq_borₛ], [exec_funₛ], [rptrₛ], [vt_ptrₛ]) are [MPtr];
+  [at_thin_ptrₛ], [uniq_dropₛ], [boxₛ], [uniq_borₛ], [exec_funₛ], [rptrₛ], [vtable_ptrₛ]) are [MPtr];
 - a struct [structₛ L 𝔄l] is laid out by its explicit layout [L] ([struct_mty]);
 - an enum [enumₛ EL 𝔄l] is laid out by its explicit layout [EL] ([enum_mty]): the payload
   of each variant at its offset, its tagger, and the discriminator of [EL] (or of
@@ -907,7 +907,7 @@ slice. The runtime value of a fat pointer is the pair of its address and its len
 Fixpoint syn_kind (𝔄 : syn_type) : meta_kind :=
   match 𝔄 with
   | sliceₛ _ => MKLen | pcellₛ lm => lm_kind (`lm) | uninit_lmₛ lm => lm_kind (`lm)
-  | dynₛ _ => MKVt
+  | dynₛ _ => MKVtable
   | gstructₛ _ u 𝔄l => if u then default MKThin (last ((λ 𝔅, syn_kind 𝔅) <$> 𝔄l)) else MKThin
   | _ => MKThin
   end.
@@ -915,7 +915,7 @@ Fixpoint syn_kind (𝔄 : syn_type) : meta_kind :=
 (** The metadata of a cell of unsized contents ([pcellₛ lm] with [lm] unsized,
     [typing/pcell.v]) is encoded in its id [g] (a key of the registry of the cells,
     [typing/gcont.v]), its key [pcell_key g]: the length of a slice ([pcell_slice_len]) or the
-    metadata of a trait object ([pcell_vt]). Its fancy value [FVCell g] then determines its
+    metadata of a trait object ([pcell_vtable]). Its fancy value [FVCell g] then determines its
     metadata, as for every type ([syn_fval_pmeta]). A new cell gets a fresh id of the key of
     its contents ([pcell_key_fresh], [cell_key]): a sized cell an id whose length is the number
     of fields of its MiniRust type ([pcell_ty]), so that the id of a cell of an array [[T; n]]
@@ -924,7 +924,7 @@ Definition pcell_key (g : positive) : nat * (thin_ptr * mty) :=
   match decode (A:=positive * (nat * (thin_ptr * mty))) g with
   | Some (_, k) => k | None => (0%nat, ((1%positive, 0%Z), MBool)) end.
 Definition pcell_slice_len (g : positive) : nat := (pcell_key g).1.
-Definition pcell_vt (g : positive) : thin_ptr * mty := (pcell_key g).2.
+Definition pcell_vtable (g : positive) : thin_ptr * mty := (pcell_key g).2.
 
 Lemma pcell_key_fresh (X : gset positive) k : ∃ g, g ∉ X ∧ pcell_key g = k.
 Proof.
@@ -939,7 +939,7 @@ Qed.
 Definition pcell_pmeta (k : meta_kind) (g : positive) : ptr_meta :=
   match k with
   | MKLen => PMLen (pcell_slice_len g)
-  | MKVt => PMVt (pcell_vt g).1 (pcell_vt g).2
+  | MKVtable => PMVtable (pcell_vtable g).1 (pcell_vtable g).2
   | MKThin => PMThin
   end.
 
@@ -955,7 +955,7 @@ Fixpoint syn_pmeta {𝔄} : ~~𝔄 → ptr_meta :=
   | sliceₛ _ => λ xs, PMLen (length xs)
   | pcellₛ lm => λ g, pcell_pmeta (lm_kind (`lm)) g
   | uninit_lmₛ lm => ulm_pmeta (lm_kind (`lm))
-  | dynₛ _ => λ x, PMVt x.1.1.1.1 x.1.1.1.2
+  | dynₛ _ => λ x, PMVtable x.1.1.1.1 x.1.1.1.2
   | gstructₛ _ u 𝔄l => λ x,
       if u then default PMThin (last (plist_to_list (pmap (λ 𝔅 x0, @syn_pmeta 𝔅 x0) x)))
       else PMThin
@@ -965,16 +965,16 @@ Fixpoint syn_pmeta {𝔄} : ~~𝔄 → ptr_meta :=
 (** The trait-object metadata of a value at the positions that are not behind a pointer
     ([design_docs/vtables.md], §11): the metadata of a trait object, of uninitialized memory
     or of a cell of the layout of a trait object, and those of the fields of a struct. The
-    ownership of a value owns their vtables ([ty_gho_pers_vt], [typing/type.v]). *)
-Definition pm_vts (pm : ptr_meta) : list (thin_ptr * mty) := if pm is PMVt vt m then [(vt, m)] else [].
+    ownership of a value owns their vtables ([ty_gho_pers_vtable], [typing/type.v]). *)
+Definition pm_vtables (pm : ptr_meta) : list (thin_ptr * mty) := if pm is PMVtable vtable m then [(vtable, m)] else [].
 
-Fixpoint syn_vts {𝔄} : ~~𝔄 → list (thin_ptr * mty) :=
+Fixpoint syn_vtables {𝔄} : ~~𝔄 → list (thin_ptr * mty) :=
   match 𝔄 return ~~𝔄 → list (thin_ptr * mty) with
-  | pcellₛ lm => λ g, pm_vts (pcell_pmeta (lm_kind (`lm)) g)
-  | uninit_lmₛ lm => λ x, pm_vts (ulm_pmeta (lm_kind (`lm)) x)
+  | pcellₛ lm => λ g, pm_vtables (pcell_pmeta (lm_kind (`lm)) g)
+  | uninit_lmₛ lm => λ x, pm_vtables (ulm_pmeta (lm_kind (`lm)) x)
   | dynₛ _ => λ x, [(x.1.1.1.1, x.1.1.1.2)]
-  | xprodₛ 𝔄l => λ x, concat (plist_to_list (pmap (λ 𝔅 x0, @syn_vts 𝔅 x0) x))
-  | gstructₛ _ _ 𝔄l => λ x, concat (plist_to_list (pmap (λ 𝔅 x0, @syn_vts 𝔅 x0) x))
+  | xprodₛ 𝔄l => λ x, concat (plist_to_list (pmap (λ 𝔅 x0, @syn_vtables 𝔅 x0) x))
+  | gstructₛ _ _ 𝔄l => λ x, concat (plist_to_list (pmap (λ 𝔅 x0, @syn_vtables 𝔅 x0) x))
   | _ => λ _, []
   end.
 
@@ -988,7 +988,7 @@ Definition ptr_value (l : thin_ptr) (pm : ptr_meta) : Value :=
   match pm with
   | PMThin => VPtr l
   | PMLen n => VWPtr l (VMLen (Z.of_nat n))
-  | PMVt vt _ => VWPtr l (VMVt vt)
+  | PMVtable vtable _ => VWPtr l (VMVtable vtable)
   end.
 
 (** The MiniRust value of a pointer: its address is valid, and so is its length or its vtable
@@ -998,7 +998,7 @@ Definition ptr_val (l : thin_ptr) (pm : ptr_meta) : option Value :=
     match pm with
     | PMThin => Some (VPtr l)
     | PMLen n => if decide (int_in_range usize (Z.of_nat n)) then Some (ptr_value l pm) else None
-    | PMVt vt _ => if decide (ptr_valid vt) then Some (ptr_value l pm) else None
+    | PMVtable vtable _ => if decide (ptr_valid vtable) then Some (ptr_value l pm) else None
     end
   else None.
 
@@ -1013,7 +1013,7 @@ Definition struct_meta (L : struct_layout) (ms : list mty) (cs : list cell_regio
     (pbs : list pbytes) : layout_meta :=
   let L' := struct_lay L ms in
   LMSized (SM (struct_mty L ms) (tuple_cells (struct_mty L ms) cs)
-    (PBTuple (zip L'.(sl_offs) pbs) L'.(sl_size))).
+    (PBTuple (zip L'.(sl_offsets) pbs) L'.(sl_size))).
 
 (** The metadata of a struct with a tail ([tstructₛ L 𝔄l], §11, §13) whose fields have the
     metadata [lms]: the tail is the last field, the others are the head, laid out by the
@@ -1021,7 +1021,7 @@ Definition struct_meta (L : struct_layout) (ms : list mty) (cs : list cell_regio
     nested struct with an unsized tail, or an invalid type [LMInvalid _], which gives a
     struct without values) gives [LMTail] of the effective head layout, the MiniRust types
     of the head fields and the metadata of the tail; a tail whose values are trait objects or
-    have a trait-object tail ([lm_hasdyn]) gives an invalid struct ([LMInvalid MKVt]: there
+    have a trait-object tail ([lm_hasdyn]) gives an invalid struct ([LMInvalid MKVtable]: there
     are no trait-object tails, [design_docs/vtables.md]). A sized tail gives the sized struct
     whose last field is at the tail offset ([tail_sized_layout]; this is Rust's
     layout of a [?Sized] generic struct at a sized instance, e.g. [S<[T; n]>] for the
@@ -1032,7 +1032,7 @@ Definition gtail_meta (L : struct_layout) (lms : list layout_meta) : layout_meta
   | Some (LMSized sm) =>
       struct_meta (tail_sized_layout (struct_hlay L hms) sm.(sm_mty)) (lm_mty <$> lms)
         (lm_cells <$> lms) (lm_pbytes <$> lms)
-  | Some tm => if lm_hasdyn tm then LMInvalid MKVt else LMTail (struct_hlay L hms) hms tm
+  | Some tm => if lm_hasdyn tm then LMInvalid MKVtable else LMTail (struct_hlay L hms) hms tm
   | None => struct_meta L [] [] []
   end.
 
@@ -1048,7 +1048,7 @@ Definition enum_meta (EL : enum_layout) (ms : list mty) (cs : list cell_region)
     [design_docs/union-cells-and-byte-prophecies.md]), and any bytes (no validity). *)
 Definition union_meta (UL : union_layout) (ms : list mty) (cs : list cell_region) : layout_meta :=
   LMSized (SM (union_mty UL ms)
-    (concat (zip_with cells_shift (union_lay UL ms).(ul_offs) cs))
+    (concat (zip_with cells_shift (union_lay UL ms).(ul_offsets) cs))
     (PBAny (mty_size (union_mty UL ms)))).
 
 (** MiniRust's [PointeeInfo.inhabited] of a syntactic type: [false] for an enum without
@@ -1101,7 +1101,7 @@ Fixpoint syn_meta (𝔄: syn_type) : layout_meta :=
       plain_meta (MPtr (PTRef Mutable (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄))))
   | boxₛ 𝔄 => plain_meta (MPtr (PTBox (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄))))
   | rptrₛ k => plain_meta (ptr_mty k)
-  | vt_ptrₛ => plain_meta (MPtr PTVTablePtr)
+  | vtable_ptrₛ => plain_meta (MPtr PTVTablePtr)
   | gstructₛ L u 𝔄l => if u then gtail_meta L ((λ 𝔄, syn_meta 𝔄) <$> 𝔄l) else
       struct_meta L ((λ 𝔄, lm_mty (syn_meta 𝔄)) <$> 𝔄l)
       ((λ 𝔄, lm_cells (syn_meta 𝔄)) <$> 𝔄l) ((λ 𝔄, lm_pbytes (syn_meta 𝔄)) <$> 𝔄l)
@@ -1149,7 +1149,7 @@ Definition union_val (UL : union_layout) (ms : list mty) (cs : list (list Abstra
   let L := union_lay UL ms in
   let bs := encode_value (union_mty UL ms) (VUnion cs) in
   if bool_decide (Forall2 (λ c ch, length c = ch.2) cs L.(ul_chunks)) &&
-     forallb (λ e, ufield_okb bs e.1.1 e.1.2 e.2) (zip (zip L.(ul_offs) ms) ovs)
+     forallb (λ e, ufield_okb bs e.1.1 e.1.2 e.2) (zip (zip L.(ul_offsets) ms) ovs)
   then Some (VUnion cs) else None.
 
 (** The fancy value of a union ([design_docs/union-cells-and-byte-prophecies.md], §3.4): the
@@ -1194,9 +1194,9 @@ Definition union_fok (UL : union_layout) (ms : list mty) (cs : list (list fbyte)
     (ovs : list (option (option FValue))) (ces : list (nat * FValue)) : bool :=
   let L := union_lay UL ms in
   let ebs := encode_value (union_mty UL ms) (VUnion (map (map fb_erase) cs)) in
-  let ufs := omap (λ e, zip L.(ul_offs) ms !! e.1) ces in
+  let ufs := omap (λ e, zip L.(ul_offsets) ms !! e.1) ces in
   bool_decide (Forall2 (λ c ch, length c = ch.2) cs L.(ul_chunks)) &&
-  forallb (λ e, uentry_okb ebs ufs e.1 e.2) (zip (zip L.(ul_offs) ms) ovs) &&
+  forallb (λ e, uentry_okb ebs ufs e.1 e.2) (zip (zip L.(ul_offsets) ms) ovs) &&
   ulabels_okb L.(ul_chunks) cs ufs && bool_decide (fields_disjoint ufs).
 
 Definition union_fval (UL : union_layout) (ms : list mty) (cs : list (list fbyte))
@@ -1210,7 +1210,7 @@ Fixpoint syn_val {𝔄} : ~~𝔄 → option Value :=
   | boolₛ => λ b, Some (VBool b)
   | thin_ptrₛ => λ l, if decide (ptr_valid l) then Some (VPtr l) else None
   | at_thin_ptrₛ _ | uniq_dropₛ _ => λ x, ptr_val x.1 (syn_pmeta x.2)
-  | vt_ptrₛ => λ x, ptr_val x.1 PMThin
+  | vtable_ptrₛ => λ x, ptr_val x.1 PMThin
   | boxₛ _ => λ x, ptr_val x.1.1 (syn_pmeta x.2)
   | uniq_borₛ _ => λ x, match x with (l, x0, _, _, _, _) => ptr_val l (syn_pmeta x0) end
   | exec_funₛ _ => λ _, None
@@ -1273,12 +1273,12 @@ Proof.
     f_equal; [exact (FIX _ y y' fv0 Hy Hy')|exact (IH x x' fvs0 H1 H2)].
   - clear FIX. simpl. intros (fvs & H1 & ->)%fmap_Some (fvs' & H2 & [= <-])%fmap_Some.
     apply mapM_Some in H1, H2. f_equal. by rewrite (Forall2_length _ _ _ H1) (Forall2_length _ _ _ H2).
-  - clear FIX. destruct x as [[[vt m] f] xm], x' as [[[vt' m'] f'] xm']. simpl.
+  - clear FIX. destruct x as [[[vtable m] f] xm], x' as [[[vtable' m'] f'] xm']. simpl.
     by intros [= <-] [= -> -> _].
 Qed.
 
 (** The fancy value of a value is not tagged ([fv_top]), except for a trait object. *)
-Lemma syn_fval_top {𝔄} (x: ~~𝔄) fv : syn_kind 𝔄 ≠ MKVt → syn_fval x = Some fv → fv_top fv = fv.
+Lemma syn_fval_top {𝔄} (x: ~~𝔄) fv : syn_kind 𝔄 ≠ MKVtable → syn_fval x = Some fv → fv_top fv = fv.
 Proof.
   intros Hk Hx. destruct 𝔄; cbn [syn_fval] in Hx;
     try (apply fmap_Some in Hx as (? & _ & ->); first [apply fv_top_lift|done]).
@@ -1315,8 +1315,8 @@ Definition syn_layout (𝔄: syn_type) : nat * nat := (syn_bsize 𝔄, syn_align
     The offsets of the fields and the chunks of the effective layout of [unionₛ UL 𝔄l]
     ([union_lay] applies the layout [UL] to the MiniRust types of the fields, and falls back
     to a canonical layout if [UL] does not fit them). *)
-Definition union_offs (UL: union_layout) (𝔄l: list syn_type) : list nat :=
-  (union_lay UL (syn_mty <$> 𝔄l)).(ul_offs).
+Definition union_offsets (UL: union_layout) (𝔄l: list syn_type) : list nat :=
+  (union_lay UL (syn_mty <$> 𝔄l)).(ul_offsets).
 Definition union_chs (UL: union_layout) (𝔄l: list syn_type) : list (nat * nat) :=
   (union_lay UL (syn_mty <$> 𝔄l)).(ul_chunks).
 
@@ -1353,7 +1353,7 @@ Proof. rewrite /syn_sized /syn_mty. destruct (syn_meta 𝔄); intros Hs; [done|b
 Lemma gtail_meta_sized L lms : lm_sized (gtail_meta L lms) = default true (lm_sized <$> last lms).
 Proof. rewrite /gtail_meta. destruct (last lms) as [[]|]; simpl; try done; by case_match. Qed.
 
-Lemma lm_hasdyn_kind lm : lm_hasdyn lm = true → lm_kind lm = MKVt.
+Lemma lm_hasdyn_kind lm : lm_hasdyn lm = true → lm_kind lm = MKVtable.
 Proof. induction lm; simpl; done. Qed.
 
 Lemma gtail_meta_kind L lms : lm_kind (gtail_meta L lms) = default MKThin (lm_kind <$> last lms).
@@ -1453,7 +1453,7 @@ Proof.
 Qed.
 
 (** A type whose pointers are not of the kind of a trait object has no trait-object tail. *)
-Lemma syn_kind_nodyn 𝔄 : syn_kind 𝔄 ≠ MKVt → lm_hasdyn (syn_meta 𝔄) = false.
+Lemma syn_kind_nodyn 𝔄 : syn_kind 𝔄 ≠ MKVtable → lm_hasdyn (syn_meta 𝔄) = false.
 Proof.
   intros Hk. destruct (lm_hasdyn (syn_meta 𝔄)) eqn:E; [|done]. exfalso. apply Hk.
   rewrite syn_kind_meta. by apply lm_hasdyn_kind.
@@ -1464,7 +1464,7 @@ Proof. rewrite /syn_sized. by destruct (syn_meta 𝔄). Qed.
 
 (** A metadata of the kind of a trait object without a trait object is not valid (an invalid
     tail). *)
-Lemma lm_kind_vt_invalid lm : lm_kind lm = MKVt → lm_hasdyn lm = false → ¬ lm_valid lm.
+Lemma lm_kind_vtable_invalid lm : lm_kind lm = MKVtable → lm_hasdyn lm = false → ¬ lm_valid lm.
 Proof. induction lm as [| |H hms tm IH|k|]; simpl; try done. by intros -> _ []. Qed.
 
 (** The fancy value of a value of a valid type other than a trait object has no tag. *)
@@ -1472,7 +1472,7 @@ Lemma syn_fval_top_valid {𝔄} (x: ~~𝔄) fv :
   lm_hasdyn (syn_meta 𝔄) = false → lm_valid (syn_meta 𝔄) → syn_fval x = Some fv → fv_top fv = fv.
 Proof.
   intros Hd Hv. apply syn_fval_top. rewrite syn_kind_meta. intros Hk.
-  exact (lm_kind_vt_invalid _ Hk Hd Hv).
+  exact (lm_kind_vtable_invalid _ Hk Hd Hv).
 Qed.
 
 Lemma lm_kind_sized lm : lm_sized lm → lm_kind lm = MKThin.
@@ -1566,7 +1566,7 @@ Fixpoint sem_pmeta {𝔄} : 𝔄 → ptr_meta :=
   | sliceₛ _ => λ xs, PMLen (length xs)
   | pcellₛ lm => λ g, pcell_pmeta (lm_kind (`lm)) g
   | uninit_lmₛ lm => ulm_pmeta (lm_kind (`lm))
-  | dynₛ _ => λ x, PMVt x.1.1 x.1.2
+  | dynₛ _ => λ x, PMVtable x.1.1 x.1.2
   | gstructₛ _ u 𝔄l => λ x,
       if u then default PMThin (last (plist_to_list (pmap (λ 𝔅 x0, @sem_pmeta 𝔅 x0) x)))
       else PMThin
@@ -2088,15 +2088,15 @@ Lemma forallb_zip_fmap_r {A B C} (f : A * C → bool) (g : B → C) (xs : list A
 Proof. revert ys. induction xs as [|x xs IH]; intros [|y ys]; simpl; try done. by rewrite IH. Qed.
 
 Lemma union_fval_lift UL ms cs (ovs : list (option (option Value))) :
-  length (union_lay UL ms).(ul_offs) = length ovs → length ms = length ovs →
+  length (union_lay UL ms).(ul_offsets) = length ovs → length ms = length ovs →
   union_fval UL ms cs (ulift_entry <$> ovs) =
   fv_lift <$> (cs' ← mapM (mapM fb_plain) cs; union_val UL ms cs' ovs).
 Proof.
   intros Hlo Hlm. rewrite /union_fval ucell_entries_lift.
   set L := union_lay UL ms.
   have Hentries : ∀ bs, forallb (λ e, uentry_okb bs [] e.1 e.2)
-      (zip (zip L.(ul_offs) ms) (ulift_entry <$> ovs)) =
-    forallb (λ e, ufield_okb bs e.1.1 e.1.2 e.2) (zip (zip L.(ul_offs) ms) ovs).
+      (zip (zip L.(ul_offsets) ms) (ulift_entry <$> ovs)) =
+    forallb (λ e, ufield_okb bs e.1.1 e.1.2 e.2) (zip (zip L.(ul_offsets) ms) ovs).
   { intros bs. rewrite forallb_zip_fmap_r. apply forallb_zip_pointwise.
     intros i0 [o m] [[v|]|] _ _; rewrite /ulift_entry /=; try done.
     rewrite fv_cells_lift fv_unlift_lift bool_decide_false; [|naive_solver]. simpl. by rewrite andb_true_r. }
@@ -2129,10 +2129,10 @@ Proof.
     apply not_true_iff_false in Hall. apply Hall.
     apply forallb_forall. intros o Ho. apply elem_of_list_In, elem_of_list_lookup in Ho as [k Hk].
     destruct o as [[v|]|]; [done| |done]. exfalso.
-    have Hk' : (k < length (zip L.(ul_offs) ms))%nat.
+    have Hk' : (k < length (zip L.(ul_offsets) ms))%nat.
     { rewrite length_zip_with. apply lookup_lt_Some in Hk. rewrite /L. lia. }
     destruct (lookup_lt_is_Some_2 _ _ Hk') as [om Hom].
-    have Hin : (om, Some None) ∈ zip (zip L.(ul_offs) ms) ovs.
+    have Hin : (om, Some None) ∈ zip (zip L.(ul_offsets) ms) ovs.
     { apply elem_of_list_lookup. exists k. by rewrite lookup_zip_with Hom /= Hk. }
     apply elem_of_list_In in Hin. have := proj1 (forallb_forall _ _) Hf _ Hin. done.
 Qed.
@@ -2193,12 +2193,12 @@ Lemma union_fok_spec UL ms cs ovs ces :
   union_fok UL ms cs ovs ces →
   let L := union_lay UL ms in
   let ebs := encode_value (union_mty UL ms) (VUnion (map (map fb_erase) cs)) in
-  let ufs := omap (λ e, zip L.(ul_offs) ms !! e.1) ces in
+  let ufs := omap (λ e, zip L.(ul_offsets) ms !! e.1) ces in
   Forall2 (λ c ch, length c = ch.2) cs L.(ul_chunks) ∧
-  (∀ j f fv, zip L.(ul_offs) ms !! j = Some f → ovs !! j = Some (Some (Some fv)) →
+  (∀ j f fv, zip L.(ul_offsets) ms !! j = Some f → ovs !! j = Some (Some (Some fv)) →
      fv_cells fv = [] → ∃ v, fv = fv_lift v ∧
        decode_value f.2 (list_slice f.1 (mty_size f.2) ebs) = Some v ∧ fields_apart f ufs) ∧
-  (∀ j f, zip L.(ul_offs) ms !! j = Some f → ovs !! j = Some (Some None) → False) ∧
+  (∀ j f, zip L.(ul_offsets) ms !! j = Some f → ovs !! j = Some (Some None) → False) ∧
   (∀ k c ch p g, cs !! k = Some c → L.(ul_chunks) !! k = Some ch → c !! p = Some (inl g) →
      in_field ufs (ch.1 + p)) ∧
   fields_disjoint ufs.
@@ -2206,7 +2206,7 @@ Proof.
   intros Hok. intro L. intro ebs. intro ufs. unfold union_fok in Hok. fold L ebs ufs in Hok.
   apply andb_True in Hok as [Hok Hdisj]. apply andb_True in Hok as [Hok Hlab].
   apply andb_True in Hok as [Hsh Hent]. apply bool_decide_unpack in Hsh, Hdisj.
-  have Hent' : ∀ j f oe, zip L.(ul_offs) ms !! j = Some f → ovs !! j = Some oe →
+  have Hent' : ∀ j f oe, zip L.(ul_offsets) ms !! j = Some f → ovs !! j = Some oe →
     uentry_okb ebs ufs f oe.
   { intros j f oe Hf Ho. apply Is_true_true_1 in Hent. apply forallb_forall with (x := (f, oe)) in Hent;
       [by apply Is_true_true_2|]. apply elem_of_list_In, elem_of_list_lookup. exists j.
@@ -2863,8 +2863,8 @@ Qed.
 
 (** ** The effective layout of a union: offsets and fields *)
 (** The offset of field [i] in the effective layout. *)
-Definition union_off (UL: union_layout) (𝔄l: syn_typel) (i: nat) : nat :=
-  nth i (union_lay UL (syn_mty <$> 𝔄l)).(ul_offs) 0%nat.
+Definition union_offset (UL: union_layout) (𝔄l: syn_typel) (i: nat) : nat :=
+  nth i (union_lay UL (syn_mty <$> 𝔄l)).(ul_offsets) 0%nat.
 
 (** The chunks of the union value of field [i] with value [a] (MiniRust's [ValueExpr::Union]:
     the encoding of the value at the offset of the field over [Uninit], at the union type),
@@ -2873,31 +2873,31 @@ Definition ucanon (UL: union_layout) (𝔄l: syn_typel) (i: fin (length 𝔄l)) 
     : list (list fbyte) :=
   match syn_val a with
   | Some v => map (map inr) (union_chunks (union_lay UL (syn_mty <$> 𝔄l)).(ul_chunks)
-      (list_inserts (union_off UL 𝔄l i) (encode_value (syn_mty (𝔄l !!ₗ i)) v)
+      (list_inserts (union_offset UL 𝔄l i) (encode_value (syn_mty (𝔄l !!ₗ i)) v)
         (replicate (union_lay UL (syn_mty <$> 𝔄l)).(ul_size) Uninit)))
   | None => []
   end.
 
 Lemma syn_mty_union UL 𝔄l :
-  syn_mty (unionₛ UL 𝔄l) = MUnion (zip (union_lay UL (syn_mty <$> 𝔄l)).(ul_offs) (syn_mty <$> 𝔄l))
+  syn_mty (unionₛ UL 𝔄l) = MUnion (zip (union_lay UL (syn_mty <$> 𝔄l)).(ul_offsets) (syn_mty <$> 𝔄l))
     (union_lay UL (syn_mty <$> 𝔄l)).(ul_chunks) (union_lay UL (syn_mty <$> 𝔄l)).(ul_size)
     (union_lay UL (syn_mty <$> 𝔄l)).(ul_align).
 Proof. done. Qed.
 
-Lemma union_lay_offs_lookup UL 𝔄l (i: fin (length 𝔄l)) :
-  (union_lay UL (syn_mty <$> 𝔄l)).(ul_offs) !! fin_to_nat i = Some (union_off UL 𝔄l i).
+Lemma union_lay_offsets_lookup UL 𝔄l (i: fin (length 𝔄l)) :
+  (union_lay UL (syn_mty <$> 𝔄l)).(ul_offsets) !! fin_to_nat i = Some (union_offset UL 𝔄l i).
 Proof.
-  rewrite /union_off.
-  destruct (lookup_lt_is_Some_2 (union_lay UL (syn_mty <$> 𝔄l)).(ul_offs) i) as [o Ho].
+  rewrite /union_offset.
+  destruct (lookup_lt_is_Some_2 (union_lay UL (syn_mty <$> 𝔄l)).(ul_offsets) i) as [o Ho].
   { rewrite length_union_lay; [|apply syn_mty_wf_list]. rewrite length_fmap. apply fin_to_nat_lt. }
   rewrite Ho. by erewrite nth_lookup_Some.
 Qed.
 
 Lemma union_fields_lookup UL 𝔄l (i: fin (length 𝔄l)) :
-  zip (union_lay UL (syn_mty <$> 𝔄l)).(ul_offs) (syn_mty <$> 𝔄l) !! fin_to_nat i =
-    Some (union_off UL 𝔄l i, syn_mty (𝔄l !!ₗ i)).
+  zip (union_lay UL (syn_mty <$> 𝔄l)).(ul_offsets) (syn_mty <$> 𝔄l) !! fin_to_nat i =
+    Some (union_offset UL 𝔄l i, syn_mty (𝔄l !!ₗ i)).
 Proof.
-  rewrite lookup_zip_with union_lay_offs_lookup /= list_lookup_fmap llookup_lookup //.
+  rewrite lookup_zip_with union_lay_offsets_lookup /= list_lookup_fmap llookup_lookup //.
 Qed.
 
 Section syn_cells_plain.
@@ -2909,7 +2909,7 @@ Section syn_cells_plain.
     ∀ fbs i fb, length fbs = syn_bsize 𝔄 → frepr R (syn_mty 𝔄) fbs fv → fbs !! i = Some fb →
       ¬ in_cells (syn_cells 𝔄) i → is_plain fb.
 
-  Lemma cells_plain_dyn R 𝔄 vt m fv : cells_plain R 𝔄 (FVDyn vt m fv).
+  Lemma cells_plain_dyn R 𝔄 vtable m fv : cells_plain R 𝔄 (FVDyn vtable m fv).
   Proof. intros fbs i fb _ Hrep. by apply frepr_nodyn in Hrep. Qed.
 
   Lemma cells_plain_lift R 𝔄 v : cells_plain R 𝔄 (fv_lift v).
@@ -2989,14 +2989,14 @@ Section syn_cells_plain.
       destruct (Hall j e He) as (i0 & Hi0 & Hc).
       rewrite Hi0 union_fields_lookup in Hef. injection Hef as <-. simpl in Hfi.
       have Hb := Forall_lookup_1 _ _ _ _ Hbd (union_fields_lookup UL 𝔄l i0). simpl in Hb.
-      apply (Hc (list_slice (union_off UL 𝔄l i0) (syn_bsize (𝔄l !!ₗ i0)) fbs)
-        (i - union_off UL 𝔄l i0)%nat).
+      apply (Hc (list_slice (union_offset UL 𝔄l i0) (syn_bsize (𝔄l !!ₗ i0)) fbs)
+        (i - union_offset UL 𝔄l i0)%nat).
       + rewrite length_list_slice_le; [done|]. rewrite /syn_bsize. lia.
-      + by apply (Hfs j e (union_off UL 𝔄l i0, syn_mty (𝔄l !!ₗ i0))).
+      + by apply (Hfs j e (union_offset UL 𝔄l i0, syn_mty (𝔄l !!ₗ i0))).
       + rewrite lookup_list_slice decide_True; [|rewrite /syn_bsize; lia]. rewrite -Hi. f_equal. lia.
       + intros Hin. apply Hnc. rewrite /syn_cells /=. fold_syn_meta.
         eapply (in_cells_zip_with _ _ _ i0);
-          [apply union_lay_offs_lookup|by rewrite list_lookup_fmap llookup_lookup|].
+          [apply union_lay_offsets_lookup|by rewrite list_lookup_fmap llookup_lookup|].
         apply in_cells_shift. split; [lia|done].
   Qed.
 
@@ -3150,7 +3150,7 @@ Class Isoₛ {𝔄 𝔅 : syn_type} (f : 𝔄 →ₛ 𝔅) (g : 𝔅 →ₛ 𝔄
     syn_iso_bytes : syn_bytes_pres f ;
     syn_iso_bincl : syn_bincl f ;
     (* An isomorphism keeps the trait-object metadata of a value. *)
-    syn_iso_vts x : syn_vts (f ~~$ₛ x) = syn_vts x ;
+    syn_iso_vtables x : syn_vtables (f ~~$ₛ x) = syn_vtables x ;
     syn_iso_check σ x fv' w :
       syn_fval (f ~~$ₛ x) = Some fv' → fv_agree (syn_mty 𝔅) fv' w →
       ∃ fv v, syn_fval x = Some fv ∧ fv_agree (syn_mty 𝔄) fv v ∧
@@ -3176,7 +3176,7 @@ Proof.
     - typeclasses eauto. - typeclasses eauto.
     - intros x bs. simpl. by rewrite syn_iso_bytes0 syn_iso_bytes1.
     - by apply syn_bincl_compose.
-    - intros x. simpl. by rewrite syn_iso_vts1 syn_iso_vts0.
+    - intros x. simpl. by rewrite syn_iso_vtables1 syn_iso_vtables0.
     - intros σ x fv'' w Hx Hw.
       destruct (syn_iso_check1 σ (f ~~$ₛ x) fv'' w Hx Hw) as (fv' & v' & Hx' & Hv' & Hc').
       destruct (syn_iso_check0 σ x fv' v' Hx' Hv') as (fv & v & ? & ? & Hc).
@@ -3184,8 +3184,8 @@ Proof.
     - by etrans.
 Qed.
 
-Lemma syn_iso_vts_inv {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) g `{!Isoₛ f g} y : syn_vts (g ~~$ₛ y) = syn_vts y.
-Proof. rewrite -{2}(semi_iso' (syn_type_morphism_fn g) (syn_type_morphism_fn f) y). by rewrite syn_iso_vts. Qed.
+Lemma syn_iso_vtables_inv {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) g `{!Isoₛ f g} y : syn_vtables (g ~~$ₛ y) = syn_vtables y.
+Proof. rewrite -{2}(semi_iso' (syn_type_morphism_fn g) (syn_type_morphism_fn f) y). by rewrite syn_iso_vtables. Qed.
 
 (** A value with a MiniRust value has no cells: its fancy value is the MiniRust value. *)
 Lemma syn_fval_val {𝔄} (x: ~~𝔄) v : syn_val x = Some v → syn_fval x = Some (fv_lift v).
@@ -3223,8 +3223,8 @@ Proof.
     have Hsome : ∀ (i : fin (length l)) y, ovs -!! i = Some y → is_Some (syn_val y).
     { intros i y Hy. move: Hu. rewrite /union_val. destruct (_ && _) eqn:Hb; [|done]. intros _.
       apply andb_prop in Hb as [_ Hb].
-      have Hin : (((union_off u l i, syn_mty (l !!ₗ i)), Some (syn_val y)) ∈
-        zip (zip (union_lay u (syn_mty <$> l)).(ul_offs) (syn_mty <$> l))
+      have Hin : (((union_offset u l i, syn_mty (l !!ₗ i)), Some (syn_val y)) ∈
+        zip (zip (union_lay u (syn_mty <$> l)).(ul_offsets) (syn_mty <$> l))
           (plist_to_list (pmap (λ _ o, match o with Some y => Some (syn_val y) | None => None end) ovs))).
       { apply elem_of_list_lookup. exists (fin_to_nat i).
         rewrite lookup_zip_with union_fields_lookup /= plist_to_list_pmap_lookup Hy //. }
@@ -3324,7 +3324,7 @@ Lemma syn_val_ucanon UL 𝔄l (i: fin (length 𝔄l)) (a: ~~(𝔄l !!ₗ i)) v :
   syn_val a = Some v →
   syn_val (𝔄:=unionₛ UL 𝔄l) (ucanon UL 𝔄l i a, ponly i (Some a)) =
     Some (VUnion (union_chunks (union_lay UL (syn_mty <$> 𝔄l)).(ul_chunks)
-      (list_inserts (union_off UL 𝔄l i) (encode_value (syn_mty (𝔄l !!ₗ i)) v)
+      (list_inserts (union_offset UL 𝔄l i) (encode_value (syn_mty (𝔄l !!ₗ i)) v)
         (replicate (union_lay UL (syn_mty <$> 𝔄l)).(ul_size) Uninit)))).
 Proof.
   intros Hv. rewrite /= /ucanon Hv mapM_mapM_fb_plain_inr /=.
@@ -3339,19 +3339,19 @@ Proof.
     rewrite /union_chunks. apply Forall2_fmap_l, Forall_Forall2_diag, Forall_lookup.
     intros k [o n] Hk. have := Forall_lookup_1 _ _ _ _ Hin Hk. simpl.
     rewrite /list_slice length_take length_drop. lia. }
-  have Hzl : length (zip L.(ul_offs) (syn_mty <$> 𝔄l)) = length 𝔄l.
+  have Hzl : length (zip L.(ul_offsets) (syn_mty <$> 𝔄l)) = length 𝔄l.
   { rewrite length_zip_with Hlen length_fmap. lia. }
   rewrite (forallb_zip_insert_replicate (λ e o, ufield_okb _ e.1 e.2 o) _ (length 𝔄l)); [|done|done].
   rewrite union_fields_lookup /= bool_decide_true //.
-  rewrite (ul_covered_decode L (syn_mty <$> 𝔄l) i (union_off UL 𝔄l i) (syn_mty (𝔄l !!ₗ i)) _ bs0);
-    [| done | apply union_lay_offs_lookup | by rewrite list_lookup_fmap llookup_lookup
+  rewrite (ul_covered_decode L (syn_mty <$> 𝔄l) i (union_offset UL 𝔄l i) (syn_mty (𝔄l !!ₗ i)) _ bs0);
+    [| done | apply union_lay_offsets_lookup | by rewrite list_lookup_fmap llookup_lookup
      | by rewrite length_fill_fields length_replicate Hlen0 | ].
   - rewrite /bs0 -(length_encode_value (syn_mty (𝔄l !!ₗ i)) v) list_slice_inserts.
     + apply decode_encode_value; [apply syn_mty_wf|by eapply syn_val_wf].
     + rewrite length_replicate length_encode_value.
       apply mty_wf_union_inv in Hwf as ((Hb & _) & _ & _).
       have := Forall_lookup_1 _ _ _ _ Hb (union_fields_lookup UL 𝔄l i). simpl. lia.
-  - intros j Hj. apply (encode_union_chunks (zip L.(ul_offs) (syn_mty <$> 𝔄l)) _ _ L.(ul_align)); [done|done|done].
+  - intros j Hj. apply (encode_union_chunks (zip L.(ul_offsets) (syn_mty <$> 𝔄l)) _ _ L.(ul_align)); [done|done|done].
 Qed.
 
 (** ** The bytes of a union and of its fields (for the place layer, [design_docs/unions.md],
@@ -3368,16 +3368,16 @@ Proof. done. Qed.
 Definition ubytes (UL: union_layout) (𝔄l: syn_typel) (bs: list AbstractByte) : list (list fbyte) :=
   map (map inr) (union_chunks (union_lay UL (syn_mty <$> 𝔄l)).(ul_chunks) bs).
 
-Lemma union_off_bound UL 𝔄l (i: fin (length 𝔄l)) :
-  (union_off UL 𝔄l i + syn_bsize (𝔄l !!ₗ i) ≤ union_size UL 𝔄l)%nat.
+Lemma union_offset_bound UL 𝔄l (i: fin (length 𝔄l)) :
+  (union_offset UL 𝔄l i + syn_bsize (𝔄l !!ₗ i) ≤ union_size UL 𝔄l)%nat.
 Proof.
   have Hwf := syn_mty_wf (unionₛ UL 𝔄l). rewrite syn_mty_union in Hwf.
   apply mty_wf_union_inv in Hwf as ((Hb & _) & _ & _).
   exact (Forall_lookup_1 _ _ _ _ Hb (union_fields_lookup UL 𝔄l i)).
 Qed.
 
-Lemma union_off_aligned UL 𝔄l (i: fin (length 𝔄l)) :
-  Nat.divide (syn_align (𝔄l !!ₗ i)) (union_off UL 𝔄l i) ∧
+Lemma union_offset_aligned UL 𝔄l (i: fin (length 𝔄l)) :
+  Nat.divide (syn_align (𝔄l !!ₗ i)) (union_offset UL 𝔄l i) ∧
   Nat.divide (syn_align (𝔄l !!ₗ i)) (syn_align (unionₛ UL 𝔄l)).
 Proof.
   have Hwf := syn_mty_wf (unionₛ UL 𝔄l). rewrite syn_mty_union in Hwf.
@@ -3387,8 +3387,8 @@ Qed.
 
 Lemma thin_ptr_aligned_union_field UL 𝔄l (i: fin (length 𝔄l)) l :
   thin_ptr_aligned l (syn_align (unionₛ UL 𝔄l)) →
-  thin_ptr_aligned (l +ₗ union_off UL 𝔄l i) (syn_align (𝔄l !!ₗ i)).
-Proof. intros. destruct (union_off_aligned UL 𝔄l i). by eapply thin_ptr_aligned_field. Qed.
+  thin_ptr_aligned (l +ₗ union_offset UL 𝔄l i) (syn_align (𝔄l !!ₗ i)).
+Proof. intros. destruct (union_offset_aligned UL 𝔄l i). by eapply thin_ptr_aligned_field. Qed.
 
 Lemma decode_value_union UL 𝔄l bs :
   decode_value (syn_mty (unionₛ UL 𝔄l)) bs =
@@ -3430,7 +3430,7 @@ Qed.
 Lemma union_frepr_field R UL 𝔄l (x: ~~(unionₛ UL 𝔄l)) fv fbs (i: fin (length 𝔄l)) y :
   syn_fval x = Some fv → frepr R (syn_mty (unionₛ UL 𝔄l)) fbs fv → x.2 -!! i = Some y →
   ∃ fvy, syn_fval y = Some fvy ∧
-    frepr R (syn_mty (𝔄l !!ₗ i)) (list_slice (union_off UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)) fbs) fvy ∧
+    frepr R (syn_mty (𝔄l !!ₗ i)) (list_slice (union_offset UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)) fbs) fvy ∧
     ∃ ces, fv = FVUnion x.1 ces ∧ (fv_cells fvy = [] ∨ (fin_to_nat i, fvy) ∈ ces).
 Proof.
   destruct x as [cs ovs]. intros Hx Hr Hy. cbn [syn_fval fst snd] in Hx, Hy.
@@ -3444,7 +3444,7 @@ Proof.
   destruct (H3 _ _ Hov) as [fvy Hfvy]. exists fvy. split; [done|].
   rewrite Hfvy in Hov.
   cut (frepr R (syn_mty (𝔄l !!ₗ i))
-    (list_slice (union_off UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)) fbs) fvy).
+    (list_slice (union_offset UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)) fbs) fvy).
   { intros ?. split; [done|]. exists ces. split; [done|].
     destruct (decide (fv_cells fvy = [])) as [|Hc]; [by left|right]. by apply (H2 _ _ Hov Hc). }
   set L := union_lay UL (syn_mty <$> 𝔄l).
@@ -3454,19 +3454,19 @@ Proof.
   - destruct (union_fok_spec _ _ _ _ _ Hok) as (Hsh & Hent & _ & _ & _).
     destruct (Hent _ _ _ (union_fields_lookup UL 𝔄l i) Hov Hnc) as (v & -> & Hdec & Hap).
     rewrite (omap_Forall2 _ _ _ Hufs) in Hap.
-    have Hb := union_off_bound UL 𝔄l i. rewrite /union_size in Hb.
-    destruct (plain_inr (list_slice (union_off UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)) fbs)) as [bsi Hbsi].
+    have Hb := union_offset_bound UL 𝔄l i. rewrite /union_size in Hb.
+    destruct (plain_inr (list_slice (union_offset UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)) fbs)) as [bsi Hbsi].
     { intros fb (p & Hp)%elem_of_list_lookup. rewrite lookup_list_slice in Hp. case_decide; [|done].
       apply (Hpad _ _ Hp). intros (f & Hf & Hpf). apply elem_of_list_lookup in Hf as [j Hj].
       have Hapf := Forall_lookup_1 _ _ _ _ Hap Hj. rewrite /syn_bsize in H. simpl in Hapf. lia. }
     rewrite Hbsi. apply frepr_plain. rewrite -Hdec.
-    have -> : bsi = list_slice (union_off UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)) (fb_erase <$> fbs).
+    have -> : bsi = list_slice (union_offset UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)) (fb_erase <$> fbs).
     { rewrite /list_slice -fmap_drop -fmap_take -/(list_slice _ _ fbs) Hbsi fb_erase_plain //. }
-    apply (ul_covered_decode L (syn_mty <$> 𝔄l) i); [done|apply union_lay_offs_lookup|
+    apply (ul_covered_decode L (syn_mty <$> 𝔄l) i); [done|apply union_lay_offsets_lookup|
       by rewrite list_lookup_fmap llookup_lookup| |].
     + by rewrite length_fmap length_fill_fields length_replicate Hlen.
     + intros j Hj. rewrite Hfc /union_chs fchunks_erase.
-      symmetry. apply (encode_union_chunks (zip L.(ul_offs) (syn_mty <$> 𝔄l)) _ _ L.(ul_align));
+      symmetry. apply (encode_union_chunks (zip L.(ul_offsets) (syn_mty <$> 𝔄l)) _ _ L.(ul_align));
         [done|by rewrite length_fmap|done].
   - have Hin := H2 _ _ Hov Hc. apply elem_of_list_lookup in Hin as [j Hj].
     destruct (Forall2_lookup_l _ _ _ _ _ Hufs Hj) as (f & Hf & Hef).
@@ -3479,7 +3479,7 @@ Qed.
 Lemma union_frepr_plain R UL 𝔄l (x: ~~(unionₛ UL 𝔄l)) fv fbs p fb :
   syn_fval x = Some fv → frepr R (syn_mty (unionₛ UL 𝔄l)) fbs fv → fbs !! p = Some fb →
   is_plain fb ∨ ∃ (i: fin (length 𝔄l)) y fvy, x.2 -!! i = Some y ∧ syn_fval y = Some fvy ∧
-    fv_cells fvy ≠ [] ∧ (union_off UL 𝔄l i ≤ p < union_off UL 𝔄l i + syn_bsize (𝔄l !!ₗ i))%nat.
+    fv_cells fvy ≠ [] ∧ (union_offset UL 𝔄l i ≤ p < union_offset UL 𝔄l i + syn_bsize (𝔄l !!ₗ i))%nat.
 Proof.
   destruct x as [cs ovs]. intros Hx Hr Hp. cbn [syn_fval fst snd] in Hx |- *.
   apply union_fval_spec in Hx as (ces & -> & Hces & Hok). rewrite syn_mty_union in Hr.
@@ -3632,9 +3632,9 @@ Lemma union_frepr_unfold R UL 𝔄l (x: ~~(unionₛ UL 𝔄l)) fv fbs (i: fin (l
   syn_fval x = Some fv → frepr R (syn_mty (unionₛ UL 𝔄l)) fbs fv → x.2 -!! i = Some y →
   uothers_nocell i x →
   ∃ fvy, syn_fval y = Some fvy ∧
-    frepr R (syn_mty (𝔄l !!ₗ i)) (list_slice (union_off UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)) fbs) fvy ∧
+    frepr R (syn_mty (𝔄l !!ₗ i)) (list_slice (union_offset UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)) fbs) fvy ∧
     (∀ p fb, fbs !! p = Some fb →
-       ¬ (union_off UL 𝔄l i ≤ p < union_off UL 𝔄l i + syn_bsize (𝔄l !!ₗ i))%nat → is_plain fb) ∧
+       ¬ (union_offset UL 𝔄l i ≤ p < union_offset UL 𝔄l i + syn_bsize (𝔄l !!ₗ i))%nat → is_plain fb) ∧
     (fv = FVUnion x.1 [] ∧ fv_cells fvy = [] ∨ fv = FVUnion x.1 [(fin_to_nat i, fvy)]).
 Proof.
   intros Hx Hr Hy Hoth.
@@ -3702,7 +3702,7 @@ Qed.
 (** The fancy value of the union of field [i] with the value [y] at the fancy bytes [fbi] and a
     plain rest: its only valid entry is [y], and its cell entries are [ucell_of i fvy]. *)
 Lemma union_fval_ponly UL 𝔄l (i: fin (length 𝔄l)) y fvy b1 fbi b2 :
-  length b1 = union_off UL 𝔄l i → length fbi = syn_bsize (𝔄l !!ₗ i) →
+  length b1 = union_offset UL 𝔄l i → length fbi = syn_bsize (𝔄l !!ₗ i) →
   (length b1 + syn_bsize (𝔄l !!ₗ i) + length b2 = union_size UL 𝔄l)%nat →
   syn_fval y = Some fvy →
   (fv_cells fvy = [] → ∃ v bsi, fvy = fv_lift v ∧ fbi = inr <$> bsi ∧
@@ -3717,7 +3717,7 @@ Proof.
   destruct HL as (HlenL & Hwf & Hcov).
   have Hwf' := Hwf. apply mty_wf_union_inv in Hwf' as ((Hbd & _ & Hchb) & _ & _).
   have Hfl := union_fields_lookup UL 𝔄l i. fold L in Hfl.
-  set f := (union_off UL 𝔄l i, syn_mty (𝔄l !!ₗ i)).
+  set f := (union_offset UL 𝔄l i, syn_mty (𝔄l !!ₗ i)).
   set ces : list (nat * FValue) := if decide (fv_cells fvy = []) then [] else [(fin_to_nat i, fvy)].
   set ufs : list (nat * mty) := if decide (fv_cells fvy = []) then [] else [f].
   have Hlen : length fbs = L.(ul_size).
@@ -3737,7 +3737,7 @@ Proof.
     { rewrite -Hsl lookup_list_slice decide_True; [|lia]. by rewrite (_ : (f.1 + (p - f.1) = p)%nat); [|lia]. }
     destruct (Hlift Hnc) as (v & bsi & _ & -> & _). apply list_lookup_fmap_Some in Hp' as (b & _ & ->).
     by eexists. }
-  have Hufs : Forall2 (λ e f, zip L.(ul_offs) (syn_mty <$> 𝔄l) !! e.1 = Some f) ces ufs.
+  have Hufs : Forall2 (λ e f, zip L.(ul_offsets) (syn_mty <$> 𝔄l) !! e.1 = Some f) ces ufs.
   { rewrite /ces /ufs. case_decide; repeat constructor. done. }
   cbn [syn_fval fst snd]. rewrite (plist_to_list_pmap_ponly (λ X (y0 : ~~X), syn_fval y0)) Hfy.
   rewrite /union_fval /ucell_entries ucell_go_insert_replicate; [|apply fin_to_nat_lt].
@@ -3767,11 +3767,11 @@ Proof.
     rewrite -Hd. simpl. symmetry.
     have -> : bsi = list_slice f.1 (mty_size f.2) (fb_erase <$> fbs).
     { rewrite /list_slice -fmap_drop -fmap_take -/(list_slice _ _ fbs) Hsl fb_erase_plain //. }
-    apply (ul_covered_decode L (syn_mty <$> 𝔄l) i); [done|apply union_lay_offs_lookup|
+    apply (ul_covered_decode L (syn_mty <$> 𝔄l) i); [done|apply union_lay_offsets_lookup|
       by rewrite list_lookup_fmap llookup_lookup| |].
     * by rewrite length_fmap length_fill_fields length_replicate Hlen.
     * intros j Hj. rewrite /union_fchunks /union_chs fchunks_erase.
-      symmetry. apply (encode_union_chunks (zip L.(ul_offs) (syn_mty <$> 𝔄l)) _ _ L.(ul_align));
+      symmetry. apply (encode_union_chunks (zip L.(ul_offsets) (syn_mty <$> 𝔄l)) _ _ L.(ul_align));
         [done|by rewrite length_fmap|done].
   + rewrite bool_decide_true //.
 Qed.
@@ -3779,7 +3779,7 @@ Qed.
 (** Folding a field with any value [y] (that the bytes [fbi] represent) and a plain rest:
     the union value whose only valid entry is [y], at the chunks of the bytes. *)
 Lemma union_frepr_ponly R UL 𝔄l (i: fin (length 𝔄l)) y fvy b1 fbi b2 :
-  length b1 = union_off UL 𝔄l i → length fbi = syn_bsize (𝔄l !!ₗ i) →
+  length b1 = union_offset UL 𝔄l i → length fbi = syn_bsize (𝔄l !!ₗ i) →
   (length b1 + syn_bsize (𝔄l !!ₗ i) + length b2 = union_size UL 𝔄l)%nat →
   syn_fval y = Some fvy → frepr R (syn_mty (𝔄l !!ₗ i)) fbi fvy →
   let fbs := (inr <$> b1) ++ fbi ++ (inr <$> b2) in
@@ -3794,7 +3794,7 @@ Proof.
   destruct HL as (HlenL & Hwf & Hcov).
   have Hwf' := Hwf. apply mty_wf_union_inv in Hwf' as ((Hbd & _ & Hchb) & _ & _).
   have Hfl := union_fields_lookup UL 𝔄l i. fold L in Hfl.
-  set f := (union_off UL 𝔄l i, syn_mty (𝔄l !!ₗ i)).
+  set f := (union_offset UL 𝔄l i, syn_mty (𝔄l !!ₗ i)).
   set ces : list (nat * FValue) := if decide (fv_cells fvy = []) then [] else [(fin_to_nat i, fvy)].
   set ufs : list (nat * mty) := if decide (fv_cells fvy = []) then [] else [f].
   have Hlen : length fbs = L.(ul_size).
@@ -3813,7 +3813,7 @@ Proof.
     have Hp' : fbi !! (p - f.1)%nat = Some fb.
     { rewrite -Hsl lookup_list_slice decide_True; [|lia]. by rewrite (_ : (f.1 + (p - f.1) = p)%nat); [|lia]. }
     apply (frepr_plain_of_nocells _ _ _ _ Hr Hnc). by eapply elem_of_list_lookup_2. }
-  have Hufs : Forall2 (λ e f, zip L.(ul_offs) (syn_mty <$> 𝔄l) !! e.1 = Some f) ces ufs.
+  have Hufs : Forall2 (λ e f, zip L.(ul_offsets) (syn_mty <$> 𝔄l) !! e.1 = Some f) ces ufs.
   { rewrite /ces /ufs. case_decide; repeat constructor. done. }
   exists ces. split.
   - apply union_fval_ponly; [done..|]. intros Hnc.
@@ -3827,7 +3827,7 @@ Proof.
     + apply fields_disjoint_le1. rewrite /ufs. case_decide; simpl; lia.
     + rewrite /ces /ufs. intros j e f' He Hf'. case_decide; [done|].
       destruct j as [|]; simplify_eq/=. split; [done|].
-      exact (Forall2_lookup_lr _ _ _ _ _ _ Hcov (union_lay_offs_lookup UL 𝔄l i)
+      exact (Forall2_lookup_lr _ _ _ _ _ _ Hcov (union_lay_offsets_lookup UL 𝔄l i)
         (proj2 (list_lookup_fmap_Some _ _ _ _) (ex_intro _ _ (conj (llookup_lookup _ _) eq_refl)))).
     + rewrite /ces /ufs. intros j e f' He Hf'. case_decide; [done|].
       destruct j as [|]; simplify_eq/=. by rewrite Hsl.
@@ -3869,7 +3869,7 @@ Proof. rewrite /syn_cfbytes. destruct (syn_fval x); [apply length_fv_fbytes|appl
 Definition ucanon_f (UL: union_layout) (𝔄l: syn_typel) (i: fin (length 𝔄l)) (a: ~~(𝔄l !!ₗ i))
     : list (list fbyte) :=
   union_fchunks UL 𝔄l
-    (list_inserts (union_off UL 𝔄l i) (syn_cfbytes a) (replicate (union_size UL 𝔄l) (inr Uninit))).
+    (list_inserts (union_offset UL 𝔄l i) (syn_cfbytes a) (replicate (union_size UL 𝔄l) (inr Uninit))).
 
 Lemma ucanon_f_val UL 𝔄l (i: fin (length 𝔄l)) (a: ~~(𝔄l !!ₗ i)) v :
   syn_val a = Some v → ucanon_f UL 𝔄l i a = ucanon UL 𝔄l i a.
@@ -3884,14 +3884,14 @@ Lemma syn_fval_union_mk UL 𝔄l (i: fin (length 𝔄l)) (a: ~~(𝔄l !!ₗ i)) 
   syn_fval (𝔄:=unionₛ UL 𝔄l) (ucanon_f UL 𝔄l i a, ponly i (Some a)) =
     Some (FVUnion (ucanon_f UL 𝔄l i a) (ucell_of (fin_to_nat i) fv)).
 Proof.
-  intros Hfv Hlift. have Hb := union_off_bound UL 𝔄l i.
-  set rest := (union_size UL 𝔄l - union_off UL 𝔄l i - syn_bsize (𝔄l !!ₗ i))%nat.
-  have Hl : list_inserts (union_off UL 𝔄l i) (syn_cfbytes a)
+  intros Hfv Hlift. have Hb := union_offset_bound UL 𝔄l i.
+  set rest := (union_size UL 𝔄l - union_offset UL 𝔄l i - syn_bsize (𝔄l !!ₗ i))%nat.
+  have Hl : list_inserts (union_offset UL 𝔄l i) (syn_cfbytes a)
       (replicate (union_size UL 𝔄l) (inr Uninit)) =
-    (inr <$> replicate (union_off UL 𝔄l i) Uninit) ++ syn_cfbytes a ++ (inr <$> replicate rest Uninit).
+    (inr <$> replicate (union_offset UL 𝔄l i) Uninit) ++ syn_cfbytes a ++ (inr <$> replicate rest Uninit).
   { rewrite !fmap_replicate.
-    rewrite (_ : union_size UL 𝔄l = union_off UL 𝔄l i + (syn_bsize (𝔄l !!ₗ i) + rest))%nat; [|lia].
-    rewrite !replicate_add -{1}(length_replicate (union_off UL 𝔄l i) (inr Uninit : fbyte)).
+    rewrite (_ : union_size UL 𝔄l = union_offset UL 𝔄l i + (syn_bsize (𝔄l !!ₗ i) + rest))%nat; [|lia].
+    rewrite !replicate_add -{1}(length_replicate (union_offset UL 𝔄l i) (inr Uninit : fbyte)).
     apply list_inserts_mid. by rewrite length_syn_cfbytes length_replicate. }
   rewrite /ucanon_f Hl. apply union_fval_ponly.
   - by rewrite length_replicate.

@@ -28,17 +28,17 @@ Implicit Type 𝔄 𝔅 𝔗: syn_type.
 (** The effective head layout of [tstructₛ L (𝔄l ++ [𝔗])], the offset of head field [k], and
     the offset of a tail of alignment [a]. *)
 Notation tstruct_lay L 𝔄l := (struct_hlay L (syn_mty <$> 𝔄l)).
-Definition tstruct_off (L: struct_layout) (𝔄l: syn_typel) (k: nat) : nat :=
-  default 0%nat ((tstruct_lay L 𝔄l).(sl_offs) !! k).
-Definition tstruct_toff (L: struct_layout) (𝔄l: syn_typel) (a: nat) : nat :=
-  hl_tail_off (tstruct_lay L 𝔄l) a.
-Global Arguments tstruct_off : simpl never.
-Global Arguments tstruct_toff : simpl never.
+Definition tstruct_offset (L: struct_layout) (𝔄l: syn_typel) (k: nat) : nat :=
+  default 0%nat ((tstruct_lay L 𝔄l).(sl_offsets) !! k).
+Definition tstruct_toffset (L: struct_layout) (𝔄l: syn_typel) (a: nat) : nat :=
+  hl_tail_offset (tstruct_lay L 𝔄l) a.
+Global Arguments tstruct_offset : simpl never.
+Global Arguments tstruct_toffset : simpl never.
 
 Lemma tstruct_lay_wf L 𝔄l : sl_hwf (tstruct_lay L 𝔄l) (syn_mty <$> 𝔄l).
 Proof. apply struct_hlay_wf, syn_mty_wf_list. Qed.
 
-Lemma length_tstruct_offs L 𝔄l : length (tstruct_lay L 𝔄l).(sl_offs) = length 𝔄l.
+Lemma length_tstruct_offsets L 𝔄l : length (tstruct_lay L 𝔄l).(sl_offsets) = length 𝔄l.
 Proof. destruct (tstruct_lay_wf L 𝔄l) as [Hl _]. by rewrite Hl length_fmap. Qed.
 
 Lemma syn_unsized_tstruct L 𝔄l 𝔗 : ¬ syn_sized 𝔗 → ¬ syn_sized (tstructₛ L (𝔄l ++ [𝔗])).
@@ -183,7 +183,7 @@ Section tstruct_bytes.
     vbytes_frz (tstruct_ty H (tyl h++ +[slice_ty ty])) l (tstruct_of_inst xs) fbs ⊣⊢
       bytes_frz (tstruct_ty H (tyl h++ +[array_ty n ty])) l xs fbs.
   Proof.
-    have Hk : syn_kind (tstructₛ H (𝔄l ++ [sliceₛ 𝔅])) ≠ MKVt by rewrite /= fmap_app last_snoc.
+    have Hk : syn_kind (tstructₛ H (𝔄l ++ [sliceₛ 𝔅])) ≠ MKVtable by rewrite /= fmap_app last_snoc.
     rewrite vbytes_frz_nodyn // /bytes_frz. setoid_rewrite ty_vfbytes_nodyn; [|done].
     rewrite /ty_fbytes /ty_vsize /ty_bsize tstruct_ty_vmty_inst -!ty_fval_eq
       syn_fval_tstruct_of_inst //.
@@ -213,10 +213,10 @@ Section tstruct_sized.
 
 End tstruct_sized.
 
-Lemma struct_offs_tail_sized L 𝔄l 𝔗 :
-  struct_offs (tail_sized_layout (tstruct_lay L 𝔄l) (syn_mty 𝔗)) (𝔄l ++ [𝔗]) =
-    (tstruct_lay L 𝔄l).(sl_offs) ++ [tstruct_toff L 𝔄l (syn_align 𝔗)].
-Proof. rewrite /struct_offs fmap_app struct_lay_tail //; [apply tstruct_lay_wf|apply syn_mty_wf]. Qed.
+Lemma struct_offsets_tail_sized L 𝔄l 𝔗 :
+  struct_offsets (tail_sized_layout (tstruct_lay L 𝔄l) (syn_mty 𝔗)) (𝔄l ++ [𝔗]) =
+    (tstruct_lay L 𝔄l).(sl_offsets) ++ [tstruct_toffset L 𝔄l (syn_align 𝔗)].
+Proof. rewrite /struct_offsets fmap_app struct_lay_tail //; [apply tstruct_lay_wf|apply syn_mty_wf]. Qed.
 
 (** The bytes of a struct with a slice tail of length [n] outside the tail: its head fields
     and its padding (and its alignment). *)
@@ -230,12 +230,12 @@ Section tstruct_split.
   Lemma tstruct_tail_aligned L 𝔄l 𝔅 n l :
     thin_ptr_aligned l (syn_align (structₛ (tail_sized_layout (tstruct_lay L 𝔄l) (syn_mty (arrayₛ n 𝔅)))
       (𝔄l ++ [arrayₛ n 𝔅]))) →
-    thin_ptr_aligned (l +ₗ tstruct_toff L 𝔄l (syn_align 𝔅)) (syn_align 𝔅).
+    thin_ptr_aligned (l +ₗ tstruct_toffset L 𝔄l (syn_align 𝔅)) (syn_align 𝔅).
   Proof.
     intros Hal.
     have := thin_ptr_aligned_struct_field _ (𝔄l ++ [arrayₛ n 𝔅]) (length 𝔄l) (arrayₛ n 𝔅) l
       ltac:(by rewrite list_lookup_middle) Hal.
-    rewrite /struct_off struct_offs_tail_sized lookup_app_r length_tstruct_offs ?Nat.sub_diag //=.
+    rewrite /struct_offset struct_offsets_tail_sized lookup_app_r length_tstruct_offsets ?Nat.sub_diag //=.
     by rewrite syn_align_array.
   Qed.
 

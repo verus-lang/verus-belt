@@ -1245,7 +1245,7 @@ section above).
 ### Audit of the update form
 
 The update form of `Send` (`send_change_tid` at `typing/type.v`) takes `d` steps, may
-change the value (to an `x'` of the same `syn_abstract`) and the depth (`d + off`), and gets
+change the value (to an `x'` of the same `syn_abstract`) and the depth (`d + offset`), and gets
 the thread's `cna_lifetimes` (through a guard at `SendN`) and the guards of its lifetimes.
 
 Instances, and what their proof uses:

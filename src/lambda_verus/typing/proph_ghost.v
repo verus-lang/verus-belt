@@ -77,7 +77,7 @@ Section proph_ghost.
     iModIntro. iApply step_fupdN_intro; [done|]. iIntros "!> !>". iFrame "G Inh".
     iApply (lguards_weaken_later _ _ _ 1); [lia|]. iApply (guards_weaken_rhs_sep_l with "Gb").
   Qed.
-  Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_vtable_nil. Qed.
   Next Obligation. solve_ty_check_triv. Qed.
 
   Global Instance proph_ghost_send {𝔄} : Send (@proph_ghost_ty 𝔄).

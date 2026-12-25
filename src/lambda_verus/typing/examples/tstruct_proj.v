@@ -45,18 +45,18 @@ Section tstruct_proj.
     (Kidx i32t (VariableLength (of_val vi)) inhabitant PHole) +[]).
 
   (** The places [len] and [data[px]] of the struct [S] at the place [r]. *)
-  Notation len_pl r := (r .[S_len_off]).
+  Notation len_pl r := (r .[S_len_offset]).
   Notation data_pl r px := (PEElem (PESubL (ConstLength 1)
-    (PESubR px (syn_bsize i32ₛ) (r .[S_data_off; MKLen])))).
+    (PESubR px (syn_bsize i32ₛ) (r .[S_data_offset; MKLen])))).
 
   Lemma Kdi_own_vexpr (vb vi: val) :
     pctx_vexpr (pctx_app (POwn 0 PHole) (Kdi vi)) vb =
       pe_addr (data_pl ((PEVal vb) .*{Sₛ}) (VariableLength vi)).
-  Proof. by rewrite /pctx_vexpr /= S_goffs_data. Qed.
+  Proof. by rewrite /pctx_vexpr /= S_goffsets_data. Qed.
   Lemma Kdi_own_vptr (vb vi: val) :
     pctx_vptr (pctx_app (POwn 0 PHole) (Kdi vi)) vb =
       pe_ptr (data_pl ((PEVal vb) .*{Sₛ}) (VariableLength vi)).
-  Proof. by rewrite /pctx_vptr /= S_goffs_data. Qed.
+  Proof. by rewrite /pctx_vptr /= S_goffsets_data. Qed.
 
   (** [b.data[i]] for [b: Box<S>]: a read. *)
   Lemma read_box_tail_index ϝ I (vb vi: val) :
@@ -91,7 +91,7 @@ Section tstruct_proj.
   Lemma Kdi_uniq_vexpr α (vs vi: val) :
     pctx_vexpr (pctx_app (PUniq α PHole) (Kdi vi)) vs =
       pe_addr (data_pl ((PEVal vs) .*{Sₛ}) (VariableLength vi)).
-  Proof. by rewrite /pctx_vexpr /= S_goffs_data. Qed.
+  Proof. by rewrite /pctx_vexpr /= S_goffsets_data. Qed.
 
   (** [s.data[i]] for a root [s: &mut S]: a read below the borrow. *)
   Lemma read_uniq_tail_index ϝ α I (vs vi: val) :
@@ -151,7 +151,7 @@ Section tstruct_proj.
         [solve_proj_unf|done|done|solve_proj_side|
          solve_typing|solve_typing|solve_typing|cbn [pctx_app]; solve_proj_side|solve_typing|
          solve_typing|solve_typing|
-         solve_proj_skips; by rewrite /proj_place /= S_goffs_data|
+         solve_proj_skips; by rewrite /proj_place /= S_goffsets_data|
          simpl; lia]. }
     intros post [[[l0 [[[[[l [n [xs []]]] ξ] d] g'] idx]] ζm] [i []]] mask π [Hi Hp].
     rewrite /plast /= in Hi Hp |- *. split; [split; [lia|done]|].
@@ -258,7 +258,7 @@ Section tstruct_proj.
       [|eapply (type_read_proj_instr _ _ _ vb (POwn 16 PHole) _ [PjDeref; PjField 1; PjIndex vi]
           (&uniq{α} S_ty));
         [solve_proj_rd|apply _|solve_typing|
-         solve_proj_skips; by rewrite /proj_place /= S_goffs_data|simpl; lia]].
+         solve_proj_skips; by rewrite /proj_place /= S_goffsets_data|simpl; lia]].
     intros post [x [i []]] mask π [Hi Hp]. simpl. split; [split; [|done]|].
     - move: Hi. destruct x as [[l0 [[[[[l [n [xs []]]] ξ] d] g'] idx]] ζm]. rewrite /plast /=. lia.
     - intros. apply Hp.
@@ -281,7 +281,7 @@ Section tstruct_proj.
       [|eapply (type_write_proj_instr _ _ _ vw vv (PUniq α PHole) [PjDeref; PjField 1; PjIndex vi]
           (&uniq{β} S_ty));
         [solve_proj_unf|cbn [pctx_app]; apply _|apply resolve_just|solve_typing|
-         solve_proj_skips; by rewrite /proj_place /= S_goffs_data|simpl; lia]].
+         solve_proj_skips; by rewrite /proj_place /= S_goffsets_data|simpl; lia]].
     intros post [x [v [i []]]] mask π [Hi Hp]. simpl. split; [split; [|done]|].
     - move: Hi. destruct x as [[[[[[l [[[[[l' [n [xs []]]] ξ'] d'] g''] idx']] ξ] d] g'] idx] ζm].
       rewrite /plast /=. lia.
@@ -295,16 +295,16 @@ Section tstruct_proj.
 
   Lemma Kl_own_vexpr (vb: val) :
     pctx_vexpr (pctx_app (POwn 0 PHole) Kl) vb = pe_addr (len_pl ((PEVal vb) .*{Sₛ})).
-  Proof. by rewrite /pctx_vexpr /= S_goffs_len. Qed.
+  Proof. by rewrite /pctx_vexpr /= S_goffsets_len. Qed.
   Lemma Kl_own_vptr (vb: val) :
     pctx_vptr (pctx_app (POwn 0 PHole) Kl) vb = pe_ptr (len_pl ((PEVal vb) .*{Sₛ})).
-  Proof. by rewrite /pctx_vptr /= S_goffs_len. Qed.
+  Proof. by rewrite /pctx_vptr /= S_goffsets_len. Qed.
   Lemma Kl_uniq_vexpr α (vs: val) :
     pctx_vexpr (pctx_app (PUniq α PHole) Kl) vs = pe_addr (len_pl ((PEVal vs) .*{Sₛ})).
-  Proof. by rewrite /pctx_vexpr /= S_goffs_len. Qed.
+  Proof. by rewrite /pctx_vexpr /= S_goffsets_len. Qed.
   Lemma Kl_uniq_vptr α (vs: val) :
     pctx_vptr (pctx_app (PUniq α PHole) Kl) vs = pe_ptr (len_pl ((PEVal vs) .*{Sₛ})).
-  Proof. by rewrite /pctx_vptr /= S_goffs_len. Qed.
+  Proof. by rewrite /pctx_vptr /= S_goffsets_len. Qed.
 
   (** [b.len] for [b: Box<S>]. *)
   Lemma read_box_len ϝ I (vb: val) :
@@ -326,13 +326,13 @@ Section tstruct_proj.
       (skips 160 (pe_addr (len_pl ((PEVal vb) .*{Sₛ})) <-{MInt usize} vv)%E)
       (λ _, +[vb ◁ₗown{0} OfTy S_ty])
       (λ post '-[x; v], λ mask π, ∀ fb,
-        post -[((x.1.1.1, list_inserts S_len_off fb x.1.1.2), -[v; phd (ptl x.1.2)], x.2)] mask π).
+        post -[((x.1.1.1, list_inserts S_len_offset fb x.1.1.2), -[v; phd (ptl x.1.2)], x.2)] mask π).
   Proof.
     eapply typed_instr_tr_eq.
     { eapply (type_write_proj_instr _ _ _ vb vv (POwn 0 PHole) [PjField 0] S_ty);
         [rewrite /S_ty; solve_proj_unf|apply _|apply resolve_just|solve_typing|solve_proj_skips; by rewrite -Kl_own_vexpr|simpl; lia]. }
     intros post [[[l [n [xs []]]] ζm] [v []]] mask π Hp. simpl in *.
-    split; [done|]. intros _ fb _ x1 ->. rewrite S_goffs_len /= !Nat.add_0_r. apply Hp.
+    split; [done|]. intros _ fb _ x1 ->. rewrite S_goffsets_len /= !Nat.add_0_r. apply Hp.
   Qed.
 
   (** [&mut b.len] for [b: Box<S>], the box left unfolded ([type_borrow_proj_unfolded_instr]). *)
@@ -409,11 +409,11 @@ Section tstruct_proj.
 
   Lemma Kd2_own_vexpr (vb: val) :
     pctx_vexpr (pctx_app (POwn 0 PHole) Kd2) vb = pe_addr (data_pl ((PEVal vb) .*{Sₛ}) (ConstLength 2)).
-  Proof. by rewrite /pctx_vexpr /= S_goffs_data. Qed.
+  Proof. by rewrite /pctx_vexpr /= S_goffsets_data. Qed.
 
   Lemma Kd2_uniq_vexpr α (vs: val) :
     pctx_vexpr (pctx_app (PUniq α PHole) Kd2) vs = pe_addr (data_pl ((PEVal vs) .*{Sₛ}) (ConstLength 2)).
-  Proof. by rewrite /pctx_vexpr /= S_goffs_data. Qed.
+  Proof. by rewrite /pctx_vexpr /= S_goffsets_data. Qed.
 
   (** [b.data[2]] for [b: Box<S>]: a read. *)
   Lemma read_box_tail_cindex ϝ I (vb: val) :
@@ -436,7 +436,7 @@ Section tstruct_proj.
       (skips 160 (pe_addr (data_pl ((PEVal vb) .*{Sₛ}) (ConstLength 2)) <-{MInt i32} vv)%E)
       (λ _, +[vb ◁ₗown{0} OfTy S_ty])
       (λ post '-[x; v], λ mask π, 2 < length (phd (ptl x.1.2)) ∧
-        ∀ fb, post -[((x.1.1.1, list_inserts (S_data_off + 2 * syn_bsize i32ₛ) fb x.1.1.2),
+        ∀ fb, post -[((x.1.1.1, list_inserts (S_data_offset + 2 * syn_bsize i32ₛ) fb x.1.1.2),
           -[phd x.1.2; <[2%nat := v]> (phd (ptl x.1.2))], x.2)] mask π).
   Proof.
     eapply typed_instr_tr_eq.
@@ -444,7 +444,7 @@ Section tstruct_proj.
         [solve_proj_unf|apply _|apply resolve_just|solve_typing|solve_proj_skips; by rewrite -Kd2_own_vexpr|simpl; lia]. }
     intros post [[[l [n [xs []]]] ζm] [v []]] mask π [Hi Hp]. simpl in *.
     split; [split; [lia|done]|]. intros _ fb _ x1 ->.
-    rewrite S_goffs_data /= Nat.add_0_r !list_match_id !take_drop. apply Hp.
+    rewrite S_goffsets_data /= Nat.add_0_r !list_match_id !take_drop. apply Hp.
   Qed.
 
   (** [s.data[2]] for a root [s: &mut S]: a read below the borrow. *)
@@ -504,7 +504,7 @@ Section tstruct_proj.
         [solve_proj_unf|done|done|solve_proj_side|
          solve_typing|solve_typing|solve_typing|cbn [pctx_app]; solve_proj_side|solve_typing|
          solve_typing|solve_typing|
-         solve_proj_skips; by rewrite /proj_place /= S_goffs_data|simpl; lia]. }
+         solve_proj_skips; by rewrite /proj_place /= S_goffsets_data|simpl; lia]. }
     intros post [[[l0 [[[[[l [n [xs []]]] ξ] d] g'] idx]] ζm] []] mask π [Hi Hp].
     rewrite /plast /= in Hi Hp |- *. split; [split; [lia|done]|].
     intros mw me H1 H2 H3. apply Hp; [done|done|]. by rewrite H3.
@@ -524,7 +524,7 @@ Section tstruct_proj.
     eapply typed_instr_tr_eq.
     { eapply (type_read_proj_instr _ _ _ vs (PShr β PHole) _ [PjField 1; PjConstIndex 2] S_ty);
         [rewrite /S_ty /=; solve_proj_rd|apply _|solve_typing|
-         solve_proj_skips; by rewrite /proj_place /= S_goffs_data|rewrite /lty_num_skips /=; lia]. }
+         solve_proj_skips; by rewrite /proj_place /= S_goffsets_data|rewrite /lty_num_skips /=; lia]. }
     intros post [[[l [n [xs []]]] ζm] []] mask π [Hi Hp]. simpl in *. rewrite /plast /= in Hi Hp |- *.
     split; [split; [lia|done]|]. intros x1 ->. done.
   Qed.
@@ -543,7 +543,7 @@ Section tstruct_proj.
     { eapply (type_read_proj_instr _ _ _ vp (PLocal 16 PHole) _ [PjDeref; PjField 1; PjConstIndex 2]
         (&shr{β} S_ty));
         [rewrite /S_ty /=; solve_proj_rd|apply _|solve_typing|
-         solve_proj_skips; by rewrite /proj_place /= S_goffs_data|simpl; lia]. }
+         solve_proj_skips; by rewrite /proj_place /= S_goffsets_data|simpl; lia]. }
     intros post [[[l [l' [n [xs []]]]] ζm] []] mask π [Hi Hp]. simpl in *. rewrite /plast /= in Hi Hp |- *.
     split; [split; [lia|done]|]. intros x1 ->. done.
   Qed.

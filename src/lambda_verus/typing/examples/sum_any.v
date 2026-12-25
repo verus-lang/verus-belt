@@ -83,10 +83,10 @@ Section sum_any_examples.
   Definition move_join_drop (m: mty) (n: nat) (kn ku vx: val) : expr := (
     letcont: "k" [] := elaborated_drop tree vx kn ku in
     case: GetDiscr m (pe_addr ((PEVal vx) .*{enumₛ EL El})) of
-      [ let: "x" := !ᵐ{ty_mty i32t} (pe_addr ((PEVal vx) .*{enumₛ EL El} .as[0] .[enum_off EL El 0]
-          .[struct_off TL Tl 0])) in jump: "k" [];
-        let: "y" := !ᵐ{ty_mty i32t} (pe_addr ((PEVal vx) .*{enumₛ EL El} .as[1] .[enum_off EL El 1]
-          .[struct_off UL Ul 1])) in jump: "k" [] ])%E.
+      [ let: "x" := !ᵐ{ty_mty i32t} (pe_addr ((PEVal vx) .*{enumₛ EL El} .as[0] .[enum_offset EL El 0]
+          .[struct_offset TL Tl 0])) in jump: "k" [];
+        let: "y" := !ᵐ{ty_mty i32t} (pe_addr ((PEVal vx) .*{enumₛ EL El} .as[1] .[enum_offset EL El 1]
+          .[struct_offset UL Ul 1])) in jump: "k" [] ])%E.
 
   (** The join: the components of the variants have no opened nodes, and the other one is
       well-formed at the payload. *)
@@ -185,10 +185,10 @@ Section sum_any_examples.
     Newlft;;
     letcont: "k" ["x"] := Skip;; Endlft;; jump: kn [] in
     case: GetDiscr m (pe_addr ((PEVal vx) .*{enumₛ EL El})) of
-      [ let: "x" := &ᵘ (pe_ptr ((PEVal vx) .*{enumₛ EL El} .as[0] .[enum_off EL El 0]
-          .[struct_off TL Tl 0])) in jump: "k" ["x"];
-        let: "x" := &ᵘ (pe_ptr ((PEVal vx) .*{enumₛ EL El} .as[1] .[enum_off EL El 1]
-          .[struct_off UL Ul 1])) in jump: "k" ["x"] ])%E.
+      [ let: "x" := &ᵘ (pe_ptr ((PEVal vx) .*{enumₛ EL El} .as[0] .[enum_offset EL El 0]
+          .[struct_offset TL Tl 0])) in jump: "k" ["x"];
+        let: "x" := &ᵘ (pe_ptr ((PEVal vx) .*{enumₛ EL El} .as[1] .[enum_offset EL El 1]
+          .[struct_offset UL Ul 1])) in jump: "k" ["x"] ])%E.
 
   Lemma ltsb_wf_to κ n (i: fin 2) :
     lty_wf_to (pctx_pos (POwn n (PHole (𝔅:=enumₛ EL El)))) (SumLty EL tyl i (ltsb κ +!! i))
@@ -315,8 +315,8 @@ Section sum_any_examples.
     Newlft;;
     letcont: "k" [] := Endlft;; jump: kn [] in
     case: GetDiscr m (pe_addr ((PEVal vx) .*{enumₛ EL El})) of
-      [ let: "x" := &ᵘ (pe_ptr ((PEVal vx) .*{enumₛ EL El} .as[0] .[enum_off EL El 0]
-          .[struct_off TL Tl 0])) in jump: "k" [];
+      [ let: "x" := &ᵘ (pe_ptr ((PEVal vx) .*{enumₛ EL El} .as[0] .[enum_offset EL El 0]
+          .[struct_offset TL Tl 0])) in jump: "k" [];
         skips 1 Skip;; jump: "k" [] ])%E.
 
   Lemma ltsa_wf_to κ n (i: fin 2) :

@@ -34,17 +34,17 @@ Section union_counting_nested.
   Local Definition Vl : syn_typel := [Xₛ; intₛ u32].
   Local Definition VL := c_union_layout (syn_mty <$> Vl).
   Local Definition Vₛ := unionₛ VL Vl.
-  Local Definition Vt := union_ty VL +[Xt; u32t].
+  Local Definition Vtable := union_ty VL +[Xt; u32t].
   Local Definition Ul : syn_typel := [Vₛ; intₛ u32].
   Local Definition UL := c_union_layout (syn_mty <$> Ul).
   Local Definition Uₛ := unionₛ UL Ul.
-  Local Definition Ut := union_ty UL +[Vt; u32t].
+  Local Definition Ut := union_ty UL +[Vtable; u32t].
 
   (** The outer field [a] (index 0) of [u] with the sibling [o] (the place of [b]), and the
       outer field [b] (index 1) with the sibling [o] (the place of [a]). *)
-  Local Notation Fa o K := (PUnionF UL +[Vt; u32t] (+[None; o] : hlist (λ 𝔄, option (lty 𝔄)) Ul)
+  Local Notation Fa o K := (PUnionF UL +[Vtable; u32t] (+[None; o] : hlist (λ 𝔄, option (lty 𝔄)) Ul)
     0%fin (([], -[None; None]) : ~~ Vₛ) K).
-  Local Notation Fb o := (PUnionF UL +[Vt; u32t] (+[o; None] : hlist (λ 𝔄, option (lty 𝔄)) Ul)
+  Local Notation Fb o := (PUnionF UL +[Vtable; u32t] (+[o; None] : hlist (λ 𝔄, option (lty 𝔄)) Ul)
     1%fin (0%Z : ~~ (intₛ u32)) PHole).
   (** The inner fields [a.x] and [a.y], with the sibling [o]. *)
   Local Notation Vx o K := (PUnionF VL +[Xt; u32t] (+[None; o] : hlist (λ 𝔄, option (lty 𝔄)) Vl)
@@ -83,20 +83,20 @@ Section union_counting_nested.
     (Skip;; Skip);;                                              (* u.a.x at its fields *)
     Newlft;;                                                     (* γ *)
     Newlft;;                                                     (* α *)
-    let: "x0" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0] .[union_off VL Vl 0]
-      .[struct_off XL Xl 0])) in
+    let: "x0" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_offset UL Ul 0] .[union_offset VL Vl 0]
+      .[struct_offset XL Xl 0])) in
                                                                  (* &u.a.x.0 at α *)
     Newlft;;                                                     (* δ *)
     Newlft;;                                                     (* β *)
-    let: "y" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 1])) in            (* &u.b at β *)
-    let: "w" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0] .[union_off VL Vl 1])) in
+    let: "y" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_offset UL Ul 1])) in            (* &u.b at β *)
+    let: "w" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_offset UL Ul 0] .[union_offset VL Vl 1])) in
                                                                  (* &u.a.y at δ *)
     Endlft;;                                                     (* end β *)
     Endlft;;                                                     (* end δ *)
     (Skip;; Skip);;                                              (* invalidate u.b *)
     (Skip;; Skip);;                                              (* invalidate u.a.y *)
-    let: "z" := &ᵘ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0] .[union_off VL Vl 0]
-      .[struct_off XL Xl 1])) in
+    let: "z" := &ᵘ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_offset UL Ul 0] .[union_offset VL Vl 0]
+      .[struct_offset XL Xl 1])) in
                                                                  (* &mut u.a.x.1 at γ *)
     Skip;;                                                       (* resolve z *)
     Endlft;;                                                     (* end α *)
@@ -119,7 +119,7 @@ Section union_counting_nested.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       (* (U) at a, b *)
-      tyseq (apply (type_unfold_oplace_union_instr (UL:=UL) _ _ _ vu 4 PHole +[Vt; u32t] [true; true]);
+      tyseq (apply (type_unfold_oplace_union_instr (UL:=UL) _ _ _ vu 4 PHole +[Vtable; u32t] [true; true]);
           [apply uapart_ab|solve_typing]).
       (* (U) at u.a: x, y *)
       tyseq (apply (type_unfold_oplace_union_instr (UL:=VL) _ _ _ vu 4 (Fa (Some (OfTy u32t)) PHole)
@@ -180,7 +180,7 @@ Section union_counting_nested.
           apply unblock_tctx_cons_just. apply unblock_tctx_cons_just. apply unblock_tctx_nil. }
         intros π xl xl' H. exact H. }
       (* (I) at u.b *)
-      tyseq (apply (type_union_invalidate_node_oplace_instr (UL:=UL) _ _ _ vu 4 PHole +[Vt; u32t]
+      tyseq (apply (type_union_invalidate_node_oplace_instr (UL:=UL) _ _ _ vu 4 PHole +[Vtable; u32t]
           (+[Some (NV (Some (Px (ShrBlocked (OfTy u16t) α) (OfTy u16t))) (Some (OfTy u32t)));
              Some (OfTy u32t)]) 1%fin);
           [done|done|apply _|solve_typing]).
@@ -230,8 +230,8 @@ Section union_counting_nested.
           (+[Some Xt; None] : hlist (λ 𝔄, option (type 𝔄)) Vl)). solve_typing. }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
-      { apply (type_fold_oplace_union_instr (UL:=UL) _ _ _ vu 4 PHole +[Vt; u32t]
-          (+[Some Vt; None] : hlist (λ 𝔄, option (type 𝔄)) Ul)). solve_typing. }
+      { apply (type_fold_oplace_union_instr (UL:=UL) _ _ _ vu 4 PHole +[Vtable; u32t]
+          (+[Some Vtable; None] : hlist (λ 𝔄, option (type 𝔄)) Ul)). solve_typing. }
       { solve_typing. } { reflexivity. }
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_oplace_to_own. }
@@ -243,7 +243,7 @@ Section union_counting_nested.
     }
     intros post [[lb u] []] mask π.
     rewrite /trans_upper /trans_tail /trans_lower /ret_u.
-    cbn - [union_merge syn_val syn_fval syn_fbytes_ok union_off struct_off].
+    cbn - [union_merge syn_val syn_fval syn_fbytes_ok union_offset struct_offset].
     intros [(a & b & Hu & Ha) Hp]. destruct u as [rc us]. simpl in Hu. subst us.
     split; [done|]. split; [exact Ha|].
     repeat (intros ? || case_match); apply Hp.
@@ -260,7 +260,7 @@ Section union_counting_nested.
   Definition write_inner : expr := (
     (Skip;; Skip);;                                              (* u at a, b *)
     (Skip;; Skip);;                                              (* invalidate u.b *)
-    (pe_addr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0]) +ₗ #(union_off VL Vl 1)) <-{MInt u32} "v";;
+    (pe_addr ((PEVal "u") .*{Uₛ} .[union_offset UL Ul 0]) +ₗ #(union_offset VL Vl 1)) <-{MInt u32} "v";;
                                                                  (* u.a.y = v *)
     (Skip;; Skip);;                                              (* fold u *)
     jump: "return" ["u"])%E.
@@ -278,10 +278,10 @@ Section union_counting_nested.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
       (* (U) at a, b *)
-      tyseq (apply (type_unfold_oplace_union_instr (UL:=UL) _ _ _ vu 4 PHole +[Vt; u32t] [true; true]);
+      tyseq (apply (type_unfold_oplace_union_instr (UL:=UL) _ _ _ vu 4 PHole +[Vtable; u32t] [true; true]);
           [apply uapart_ab|solve_typing]).
       (* (I) at u.b *)
-      tyseq (apply (type_union_invalidate_oplace_instr (UL:=UL) _ _ _ vu 4 PHole +[Vt; u32t] [true; true] 1%fin);
+      tyseq (apply (type_union_invalidate_oplace_instr (UL:=UL) _ _ _ vu 4 PHole +[Vtable; u32t] [true; true] 1%fin);
           [apply _|solve_typing]).
       (* u.a.y = v: a field write of the inner union leaf, through the outer field a *)
       tyapply type_seq.
@@ -290,15 +290,15 @@ Section union_counting_nested.
       { solve_typing. } { reflexivity. }
       (* fold u *)
       tyapply type_seq.
-      { apply (type_fold_oplace_union_instr (UL:=UL) _ _ _ vu 4 PHole +[Vt; u32t]
-          (+[Some Vt; None] : hlist (λ 𝔄, option (type 𝔄)) Ul)). solve_typing. }
+      { apply (type_fold_oplace_union_instr (UL:=UL) _ _ _ vu 4 PHole +[Vtable; u32t]
+          (+[Some Vtable; None] : hlist (λ 𝔄, option (type 𝔄)) Ul)). solve_typing. }
       { solve_typing. } { reflexivity. }
       tyapply typed_body_tctx_incl. { apply tctx_oplace_to_own. }
       ty_jump_ret.
     }
     intros post [[lb u] [v []]] mask π.
     rewrite /trans_upper /trans_tail /trans_lower /ret_u.
-    cbn - [union_merge syn_val syn_fval syn_fbytes_ok union_off struct_off].
+    cbn - [union_merge syn_val syn_fval syn_fbytes_ok union_offset struct_offset].
     intros [Hpat Hp]. split; [done|]. split; [by apply uothers_nocell_of_l|].
     repeat (intros ? || case_match); apply Hp.
   Qed.

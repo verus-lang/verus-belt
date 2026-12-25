@@ -66,8 +66,8 @@ Section union_counting_cells.
   Definition cell_next : expr := (
     (Skip;; Skip);;                                              (* u at c, k *)
     Newlft;;                                                     (* α *)
-    let: "x" := &ˢ (pe_ptr ((PEVal "u") .*{CKₛ} .[union_off CKL CKl 0])) in          (* &u.c at α *)
-    let: "r" := !ᶜ{MInt u32} (pe_addr ((PEVal "u") .*{CKₛ} .[union_off CKL CKl 1])) in (* u.k *)
+    let: "x" := &ˢ (pe_ptr ((PEVal "u") .*{CKₛ} .[union_offset CKL CKl 0])) in          (* &u.c at α *)
+    let: "r" := !ᶜ{MInt u32} (pe_addr ((PEVal "u") .*{CKₛ} .[union_offset CKL CKl 1])) in (* u.k *)
     Endlft;;                                                     (* end α *)
     (Skip;; Skip);;                                              (* fold u *)
     jump: "return" ["u"])%E.
@@ -171,13 +171,13 @@ Section union_counting_cells.
     (Skip;; Skip);;                                              (* u.s at its fields *)
     Newlft;;                                                     (* γ *)
     Newlft;;                                                     (* α *)
-    let: "x" := &ˢ (pe_ptr ((PEVal "u") .*{SBₛ} .[union_off SBL SBl 0] .[struct_off SL Sl 0])) in
+    let: "x" := &ˢ (pe_ptr ((PEVal "u") .*{SBₛ} .[union_offset SBL SBl 0] .[struct_offset SL Sl 0])) in
                                                                  (* &u.s.c at α *)
     Newlft;;                                                     (* β *)
-    let: "y" := &ˢ (pe_ptr ((PEVal "u") .*{SBₛ} .[union_off SBL SBl 1])) in          (* &u.b at β *)
+    let: "y" := &ˢ (pe_ptr ((PEVal "u") .*{SBₛ} .[union_offset SBL SBl 1])) in          (* &u.b at β *)
     Endlft;;                                                     (* end β *)
     (Skip;; Skip);;                                              (* invalidate u.b *)
-    let: "z" := &ᵘ (pe_ptr ((PEVal "u") .*{SBₛ} .[union_off SBL SBl 0] .[struct_off SL Sl 1])) in
+    let: "z" := &ᵘ (pe_ptr ((PEVal "u") .*{SBₛ} .[union_offset SBL SBl 0] .[struct_offset SL Sl 1])) in
                                                                  (* &mut u.s.k at γ *)
     Skip;;                                                       (* resolve z *)
     Endlft;;                                                     (* end α *)

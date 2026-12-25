@@ -13,7 +13,7 @@ the precondition that its result is in the range of [i32] ([type_add_unchecked_i
 [type_if_val]. [abs] keeps a copy of [x] ([copy_val_tctx_incl]) for the branches after the
 comparison [x < 0]. [safe_div] assumes ([type_assume_instr]) a non-zero divisor before a
 division ([type_div_instr]). [checked_add] is Rust's checked addition: an overflowing addition
-([type_int_ovf_res_instr], [type_int_ovf_flag_instr]) and an abort on overflow
+([type_int_overflow_res_instr], [type_int_overflow_flag_instr]) and an abort on overflow
 ([type_abort]). [byte_sum] is a wrapping addition of bytes cast to [i8] ([type_add_instr],
 [type_int_cast_instr]). The typed bodies at the end use the rules of the other operators
 ([design_docs/minirust-ops.md]): the three-way comparison of Booleans, the tuple of
@@ -269,9 +269,9 @@ Section minirust_ops_examples.
       (* copies of x and y for the two components *)
       tyapply typed_body_tctx_incl. { eapply tctx_incl_tail. apply (copy_val_tctx_incl i32t). }
       tyapply typed_body_tctx_incl. { apply (copy_val_tctx_incl i32t). }
-      tylet (apply (type_int_ovf_res_instr OAdd i32 vx vy)).
+      tylet (apply (type_int_overflow_res_instr OAdd i32 vx vy)).
       iIntros (vr). simpl_subst.
-      tylet (apply (type_int_ovf_flag_instr OAdd i32 vx vy)).
+      tylet (apply (type_int_overflow_flag_instr OAdd i32 vx vy)).
       iIntros (vo). simpl_subst.
       iApply (type_if_val _ _ +[_]). { solve_typing. }
       - iApply type_abort.
@@ -360,27 +360,27 @@ Section minirust_ops_examples.
 
   (*
   ```
-  fn ovf_pair(x: i32, y: i32) -> (i32, bool) { x.overflowing_add(y) }
+  fn overflow_pair(x: i32, y: i32) -> (i32, bool) { x.overflowing_add(y) }
   ```
   *)
-  Local Definition Ot := struct_ty (int_ovf_layout i32) +[i32t; bool_ty].
+  Local Definition Ot := struct_ty (int_overflow_layout i32) +[i32t; bool_ty].
 
-  Definition ovf_pair : expr := (
+  Definition overflow_pair : expr := (
     let: "r" := BinOp (IntOvfOp OAdd i32) "x" "y" in
     jump: "return" ["r"])%E.
 
-  Lemma ovf_pair_type ϝ (k vx vy: val) :
+  Lemma overflow_pair_type ϝ (k vx vy: val) :
     ⊢ typed_body [] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
         [k ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed,
           λ v: vec val 1, +[vhd v ◁ᵥ Ot] } ret1]
         +[vx ◁ᵥ i32t; vy ◁ᵥ i32t]
-        (subst "return" k (subst "x" vx (subst "y" vy ovf_pair)))
+        (subst "return" k (subst "x" vx (subst "y" vy overflow_pair)))
         (λ post '-[x; y], λ mask π,
           post -[-[int_wrap i32 (x + y); bool_decide (¬ int_in_range i32 (x + y))]] mask π).
   Proof.
-    rewrite /ovf_pair. simpl_subst.
+    rewrite /overflow_pair. simpl_subst.
     tyapply typed_body_impl; last first. {
-      tylet (apply (type_int_ovf_instr OAdd i32 vx vy)).
+      tylet (apply (type_int_overflow_instr OAdd i32 vx vy)).
       iIntros (r). simpl_subst.
       ty_jump_ret.
     }

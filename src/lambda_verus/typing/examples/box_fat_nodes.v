@@ -46,7 +46,7 @@ Section box_fat_nodes.
 
   (** The places [ *s.b] (the pointee of the box [s.b], for [s: Box<S2>]) and [s.b[i]] (the
       element at the index [i] of it, the first element of [s.b[i..]]). *)
-  Notation bs_pl s := ((PEVal s) .*{structₛ SL Sl} .[struct_off SL Sl 1] .*{Sₛ}).
+  Notation bs_pl s := ((PEVal s) .*{structₛ SL Sl} .[struct_offset SL Sl 1] .*{Sₛ}).
   Notation b_elem s i := (PEElem (PESubL (ConstLength 1)
     (PESubR (VariableLength i) (syn_bsize i32ₛ) (bs_pl s)))).
 
@@ -279,11 +279,11 @@ Section box_fat_nodes.
   Notation elem3 v k i := (PEElem (PESubL (ConstLength 1)
     (PESubR (VariableLength i) (syn_bsize i32ₛ)
       ((PEElem (PESubL (ConstLength 1) (PESubR (VariableLength k) (syn_bsize BTₛ)
-        ((PEVal v) .*{sliceₛ BTₛ})))) .*{Tₛ} .[S_data_off; MKLen])))).
+        ((PEVal v) .*{sliceₛ BTₛ})))) .*{Tₛ} .[S_data_offset; MKLen])))).
 
   Lemma Kel3_vexpr n0 nb (vv vk vi: val) :
     pctx_vexpr (Kel3 n0 nb vk vi) vv = pe_addr (elem3 vv vk vi).
-  Proof. by rewrite /pctx_vexpr /= S_goffs_data. Qed.
+  Proof. by rewrite /pctx_vexpr /= S_goffsets_data. Qed.
 
   Definition ret_vr : predl_trans' [boxₛ (sliceₛ BTₛ); i32ₛ] (Π! [boxₛ (sliceₛ BTₛ); i32ₛ]) :=
     λ post '-[v; r], post -[v; r].
@@ -432,11 +432,11 @@ Section box_fat_nodes.
     (POwn nb (GPField S_head true +[OfTy usizet] (PHole (𝔅:=Sₛ)) +[])) +[])).
 
   (** The place [s.b.data]: the tail of the pointee of the box [s.b]. *)
-  Notation tl_pl s := ((PEVal s) .*{structₛ SL Tfl} .[struct_off SL Tfl 1] .*{Tₛ} .[S_data_off; MKLen]).
+  Notation tl_pl s := ((PEVal s) .*{structₛ SL Tfl} .[struct_offset SL Tfl 1] .*{Tₛ} .[S_data_offset; MKLen]).
 
   Lemma Kt_bexpr n0 nb (vs: val) :
     pctx_vptr (Ktl n0 nb) vs = pe_ptr (tl_pl vs).
-  Proof. by rewrite /pctx_vptr /= S_goffs_data. Qed.
+  Proof. by rewrite /pctx_vptr /= S_goffsets_data. Qed.
 
   Lemma borrow_nested_tail ϝ β I n0 nb (vs: val) :
     typed_instr [] [ϝ ⊑ₗ []; β ⊑ₗ [ϝ]] I +[vs ◁ₗ pctx_plug (Ktl n0 nb) (OfTy (slice_ty i32t))]

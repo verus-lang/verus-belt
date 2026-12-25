@@ -40,7 +40,7 @@ depend on the details.
   - decoding: `decode_prod_cons`, `decode_assoc_l/r`, `decode_prod_unit_l/r`,
     `decode_pad_pair`;
   - sizes: `lty_size_prod` (`size (A*B) = size A + size B`);
-  - place contexts: `pctx_off`, `pctx_thin_ptr` and `pctx_expr` use `PSnd ↦ +ₗ lty_size lt1`
+  - place contexts: `pctx_offset`, `pctx_thin_ptr` and `pctx_expr` use `PSnd ↦ +ₗ lty_size lt1`
     and `PSum ↦ +ₗ tag_size 𝔄l`; `prod_node` puts the second child at `l +ₗ sz1`;
     `sum_node`/`view_sum` have the tag at `l`, the payload at `l +ₗ tag_size`, and the
     padding after it;
@@ -120,7 +120,7 @@ laws.
 Inductive discr : Set :=
 | DKnown (t : Z)
 | DInvalid
-| DBranch (off : nat) (it : IntType) (fallback : discr) (children : list ((Z * Z) * discr)).
+| DBranch (offset : nat) (it : IntType) (fallback : discr) (children : list ((Z * Z) * discr)).
 
 Inductive mty : Set :=
 | MInt (it : IntType) | MBool | MPtr
@@ -131,10 +131,10 @@ Inductive mty : Set :=
 Definition mty_align : mty → nat := (* int_align it | 1 | PTR_ALIGN | align | align *).
 ```
 
-- **Variants.** A variant is `(vdata, voff, vtagger)`: its data (payload) at offset
-  `voff`, and the tagger.
+- **Variants.** A variant is `(vdata, voffset, vtagger)`: its data (payload) at offset
+  `voffset`, and the tagger.
   - This is MiniRust's `Variant { ty, tagger }` with the one-field tuple `ty =
-    Tuple [(voff, vdata)]` elided. With `voff = 0` and `vdata` the full-size tuple, it is
+    Tuple [(voffset, vdata)]` elided. With `voffset = 0` and `vdata` the full-size tuple, it is
     MiniRust exactly.
   - The elision keeps `VVariant t d` with `d` the payload value, so `syn_val`,
     `type_mk_variant_val_instr`, `VariantData` and the examples do not change.
@@ -145,7 +145,7 @@ Definition mty_align : mty → nat := (* int_align it | 1 | PTR_ALIGN | align | 
   `PTR_SIZE`. Exported laws: they are powers of two, `int_align it ∣ int_size it`, and
   `PTR_ALIGN ∣ PTR_SIZE`.
 - **Decoding the discriminator.** `decode_discr d bs : option Z` follows the tree.
-  - At a `DBranch`, it reads `slice off (int_size it) bs` with `read_disc_int it`:
+  - At a `DBranch`, it reads `slice offset (int_size it) bs` with `read_disc_int it`:
     `Some (inl z)` when the bytes decode as an integer, and `Some (inr l)` when they decode
     as a whole pointer.
   - An integer goes to the child whose range contains it, or to the fallback if none does.
@@ -153,7 +153,7 @@ Definition mty_align : mty → nat := (* int_align it | 1 | PTR_ALIGN | align | 
     address).
   - Anything else is `None`: uninit or partially overwritten bytes are UB, as in MiniRust.
 - **Encode, decode.**
-  - `encode (MEnum vars d sz al) (VVariant t v)`: insert `encode vdata v` at `voff` into
+  - `encode (MEnum vars d sz al) (VVariant t v)`: insert `encode vdata v` at `voffset` into
     `replicate sz Uninit`, then write each tagger entry `encode_int it z` at its offset.
   - `decode`: `t ← decode_discr d bs; (vm, o, _) ← vars !! t;
     VVariant t <$> decode vm (slice o (size vm) bs)`.
@@ -219,21 +219,21 @@ All of these stay axiom-free. Only the enum case changes.
   - every byte outside the payload range is plain.
 
   `frepr_mono`, `frepr_restrict/union` and `fv_sub/fv_upd` (`fvalue.v`) keep their
-  statements, with `int_size tag` replaced by `voff`.
-- **Cells.** `mcells (MEnum …) (FVVariant t d) = mshift voff (mcells vm d)`.
+  statements, with `int_size tag` replaced by `voffset`.
+- **Cells.** `mcells (MEnum …) (FVVariant t d) = mshift voffset (mcells vm d)`.
   `gcells_enum` (`gcont.v`) and the enum `val_cells` (`value_ctx.v`) change the same way.
 
 ### 2.4 Valid ranges (stage L4)
 
-`mty_valid_range m off it : option (Z * Z)`: an interval that contains the integer read as
-`it` at `[off, off + int_size it)` from the encoding of *any* valid value of `m`.
+`mty_valid_range m offset it : option (Z * Z)`: an interval that contains the integer read as
+`it` at `[offset, offset + int_size it)` from the encoding of *any* valid value of `m`.
 
 - `MBool` at 0, read as `u8`: `[0, 2)`.
 - An `MPtr` read whole: the pointer marker (it always goes to the fallback, D7).
 - The direct tag of a nested `MEnum`: the tag values.
 - Inside a field of an `MTuple`: that field's range. Elsewhere: `None` (unknown).
 
-The soundness lemma `val_wf m v → read_disc_int it (slice off _ (encode m v)) ∈ range` is
+The soundness lemma `val_wf m v → read_disc_int it (slice offset _ (encode m v)) ∈ range` is
 what `discr_ok` uses for the branches that read the payload. Cells have no niche:
 `pcellₛ`'s position yields `None`, so a discriminator can never read cell bytes (this is
 rustc's "`UnsafeCell` hides niches"; the `erase` formulation above also enforces it).
@@ -273,7 +273,7 @@ Definition struct_layout (ls : list mlayout) : list nat * nat * nat.   (* offset
 Definition enum_layout (ls : list mlayout) : list (nat * list (nat * IntType * Z)) * discr * nat * nat.
 
 Definition struct_mty (ms : list mty) : mty :=
-  let '(offs, sz, al) := struct_layout (mty_layout <$> ms) in MTuple (zip offs ms) sz al.
+  let '(offsets, sz, al) := struct_layout (mty_layout <$> ms) in MTuple (zip offsets ms) sz al.
 Definition enum_mty (ms : list mty) : mty := (* similarly, with enum_layout *).
 ```
 
@@ -281,7 +281,7 @@ Definition enum_mty (ms : list mty) : mty := (* similarly, with enum_layout *).
 - `struct_mty ms` and `enum_mty ms` are well formed (offsets aligned, disjoint and in
   bounds; `align ∣ size`; each field align divides `align`; `discr_ok`);
 - `struct_layout [] = ([], 0, 1)` (the unit is a ZST);
-- `length offs = length ms`.
+- `length offsets = length ms`.
 
 Today's facts that are *not* laws (Rust does not promise them): field order, the absence
 of padding, `size (A*B) = size A + size B`, the tag being at 0, and the payload being
@@ -336,8 +336,8 @@ defer it.
 ### 3.4 The payloads of enum variants
 
 With `Σ! 𝔄l`, the payload of variant `i` is a value of the *type* `𝔄_i`. It is laid out
-as a standalone `𝔄_i` (its own `syn_mty`), contiguously at `voff_i`. A `PSum` hole is
-then a place of type `𝔄_i` at `l +ₗ voff_i`, so every leaf rule applies to it unchanged.
+as a standalone `𝔄_i` (its own `syn_mty`), contiguously at `voffset_i`. A `PSum` hole is
+then a place of type `𝔄_i` at `l +ₗ voffset_i`, so every leaf rule applies to it unchanged.
 
 - Consequence: the tagger may not live in the payload's padding (a typed `Store` of the
   whole payload clobbers it). So rustc's layout of `enum E { A(u8, u32), B }` (tag at 0,
@@ -346,7 +346,7 @@ then a place of type `𝔄_i` at `l +ₗ voff_i`, so every leaf rule applies to 
   interleave. Matching that would need variant places that go to the *fields* of a variant
   directly (`PSumField tyl i j`), whose offsets are enum-relative: MiniRust's full-size
   `Variant.ty`.
-- The `mty` of §2.1 already allows this (`voff = 0`, a full-size tuple). Only the
+- The `mty` of §2.1 already allows this (`voffset = 0`, a full-size tuple). Only the
   syntactic level and the sum places would change, so it is deferred (L6).
 - Proofs about programs that do not depend on layout (all safe code) transfer anyway. The
   restriction matters only for claims about exact sizes.
@@ -357,22 +357,22 @@ then a place of type `𝔄_i` at `l +ₗ voff_i`, so every leaf rule applies to 
 
 New definitions (in `bytes_layout.v`), each defined from `syn_mty`, so they are
 oracle-sealed values:
-- `prod_off1 𝔄 𝔅`, `prod_off2 𝔄 𝔅`: the two offsets of a pair;
-- `xprod_off 𝔄l j`: the offset of field `j`;
-- `sum_off 𝔄l i`: the payload offset of variant `i`;
+- `prod_offset1 𝔄 𝔅`, `prod_offset2 𝔄 𝔅`: the two offsets of a pair;
+- `xprod_offset 𝔄l j`: the offset of field `j`;
+- `sum_offset 𝔄l i`: the payload offset of variant `i`;
 - `sum_tagger 𝔄l i`: the tagger of variant `i`;
 - `pads m`: the padding ranges of a tuple or of a variant, i.e. the complement of the
   payload and tagger ranges.
 
-`lty_size_prod` (an additive size) is replaced by the bounds lemmas `prod_off1 + size 𝔄 ≤
-size (𝔄*𝔅)`, the same for `off2`, and the disjointness of the two fields.
+`lty_size_prod` (an additive size) is replaced by the bounds lemmas `prod_offset1 + size 𝔄 ≤
+size (𝔄*𝔅)`, the same for `offset2`, and the disjointness of the two fields.
 
-**`pctx_off`, `pctx_thin_ptr`, `pctx_expr`** (`lpath.v`):
-- `PFst` becomes `+ₗ prod_off1` (it is 0 today, and the code relies on that);
-- `PSnd` becomes `+ₗ prod_off2` (today `lty_size lt1`);
-- `PSum tyl i` becomes `+ₗ sum_off 𝔄l i`, which now depends on `i` (today `tag_size`).
+**`pctx_offset`, `pctx_thin_ptr`, `pctx_expr`** (`lpath.v`):
+- `PFst` becomes `+ₗ prod_offset1` (it is 0 today, and the code relies on that);
+- `PSnd` becomes `+ₗ prod_offset2` (today `lty_size lt1`);
+- `PSum tyl i` becomes `+ₗ sum_offset 𝔄l i`, which now depends on `i` (today `tag_size`).
 
-The proofs about `pctx_thin_ptr` (`pctx_thin_ptr_plug`, `pctx_off` vs `pctx_thin_ptr`, `wp_pctx_expr`)
+The proofs about `pctx_thin_ptr` (`pctx_thin_ptr_plug`, `pctx_offset` vs `pctx_thin_ptr`, `wp_pctx_expr`)
 change only in the arithmetic.
 
 ### 4.2 Splitting lemmas: one generic lemma per constructor
@@ -384,9 +384,9 @@ layout changes (stage L1/L2a), and then the sequential versions become corollari
 - **Plain bytes.**
   - `syn_bytes_tuple`: the bytes of a tuple are, field by field, the slices at the
     offsets, with any padding.
-  - `syn_bytes_pair`: `∃ bs1 bs2, slice off1 bs = bs1 ∧ slice off2 bs = bs2 ∧ length bs =
+  - `syn_bytes_pair`: `∃ bs1 bs2, slice offset1 bs = bs1 ∧ slice offset2 bs = bs2 ∧ length bs =
     size`.
-  - `syn_bytes_sum`: the tagger bytes, the payload slice at `voff`, and arbitrary padding.
+  - `syn_bytes_sum`: the tagger bytes, the payload slice at `voffset`, and arbitrary padding.
 - **Fancy bytes.** `frepr_tuple_iff` already is the generic form; `frepr_seq_tuple_cons`
   is replaced by it. `frepr_enum_iff` gets the discriminator form of §2.3.
 - **Ownership.**
@@ -394,10 +394,10 @@ layout changes (stage L1/L2a), and then the sequential versions become corollari
     fvs, gcont (l +ₗ o) m fv) ∗ pad_own l (pads fs sz)`, where `pad_own l rs := [∗ list]
     (o, n) ∈ rs, pad_cell (l +ₗ o) n`. It is proved once, from `gfbytes` over disjoint
     ranges. It replaces `gcont_seq_tuple_cons`/`nil`.
-  - `bytes_own_pair` and `cbytes_pair`: the two fields at `l +ₗ off1`, `l +ₗ off2`, and
+  - `bytes_own_pair` and `cbytes_pair`: the two fields at `l +ₗ offset1`, `l +ₗ offset2`, and
     `pad_own`.
   - `cbytes_sum`: `tagger_own l (sum_tagger 𝔄l i)` (a `tag_cell` per entry) ∗
-    `cbytes tyi y (l +ₗ sum_off 𝔄l i)` ∗ `pad_own`. In L1 this is literally today's
+    `cbytes tyi y (l +ₗ sum_offset 𝔄l i)` ∗ `pad_own`. In L1 this is literally today's
     statement.
 - **Nodes.**
   - `prod_node` gets the offsets and a padding conjunct: `c1 r1 … (l +ₗ o1) ∗ c2 r2 …
@@ -423,13 +423,13 @@ They stay available as value-level conversions: load, rebuild with
 Consequences:
 - **`xprod_ty`** must be defined directly as an n-ary product type, like `xsum_ty`
   already is, instead of `mod_ty` of the cons pair. Its ownership is the `[∗]` of the
-  field ownerships, and its sharing is at `xprod_off`.
+  field ownerships, and its sharing is at `xprod_offset`.
 - **`place_xprod.v`**: `tctx_unfold/fold_oplace_xprod` split `Π! (ty :: tyl)` by the cons
   iso, which is now false (the tail `Π! tyl` laid out standalone is not the tail of the
   struct). Structs need **n-ary product places**:
   - a place type `XProdLty (lts : ltyl 𝔄l)`, with a mutual list inductive `ltyl` or an
     `hlist`;
-  - a context step `PXField (lts_before) j (lts_after) K`, at `xprod_off 𝔄l j`.
+  - a context step `PXField (lts_before) j (lts_after) K`, at `xprod_offset 𝔄l j`.
 
   This is the "ConsLty / 6.5 Products" item of the phase 3 design. It is the largest
   single item here (every `Fixpoint` over `lty`/`pctx` in `ltype.v`, `lpath.v` and
@@ -485,7 +485,7 @@ Consequences:
 
 ### 4.6 Examples
 
-- `+ₗ #4` becomes `+ₗ #(prod_off2 i32ₛ i32ₛ)` (a closed literal; the program is
+- `+ₗ #4` becomes `+ₗ #(prod_offset2 i32ₛ i32ₛ)` (a closed literal; the program is
   parametric in the sealed layout, as compiled code is in rustc's choice).
 - `Alloc #8`/`own_bytes 8` become `Alloc #(syn_bsize …)`/`own_bytes (syn_bsize …)`.
 - `pair_ty_mty` and the hard-coded `MTuple` tests move to `repr(C)` types (L6), or are
@@ -540,8 +540,8 @@ alignment, so (a) buys little.
 **D5. The shape of enum variants in `mty`.**
 - (a) Keep tag-at-0.
 - (b) MiniRust-exact (full-size `ty`, `VVariant t (VTuple [v])`).
-- (c) MiniRust with the payload offset (`vdata, voff, tagger`), which contains (b) at
-  `voff = 0`.
+- (c) MiniRust with the payload offset (`vdata, voffset, tagger`), which contains (b) at
+  `voffset = 0`.
 
 **Recommendation: (c)**: `syn_val` and the variant instructions do not change.
 
@@ -582,7 +582,7 @@ allowed until L4.
 layout stages invisible to the case rules.
 
 **D10. Field offsets in programs.**
-- (a) Literal offsets `#(prod_off2 …)`.
+- (a) Literal offsets `#(prod_offset2 …)`.
 - (b) A `Field m j e` expression.
 
 **Recommendation: (a)**: `pctx_expr` already builds `+ₗ #n`.
@@ -610,7 +610,7 @@ laws, the last step is free.
 - *Language:*
   - `minirust.v`: `discr`, the new `MEnum` and `MTuple` (with `align`, set to 1
     everywhere), `decode_discr`, `discr_ok` (tag-only, decidable), and the three laws;
-  - `fvalue.v`: the `frepr_enum` of §2.3, and `fv_sub`/`fv_upd` with `voff`;
+  - `fvalue.v`: the `frepr_enum` of §2.3, and `fv_sub`/`fv_upd` with `voffset`;
   - `minirust_tests.v`;
   - `lang.v` and `lifting.v`: `GetDiscr` (head step, `wp_get_discr`, races).
 - *Syntactic layer:*
@@ -631,9 +631,9 @@ sequential).**
 - *Definitions:*
   - `mlayout`, `int_align`/`PTR_ALIGN` (sealed), `struct_layout` (sealed, computing
     `seq_tuple` with align 1), `struct_mty`;
-  - `prod_off1/2`, `xprod_off`, `pads`, and the bounds lemmas.
+  - `prod_offset1/2`, `xprod_offset`, `pads`, and the bounds lemmas.
 - *Users switched to the laws:*
-  - `pctx_off/thin_ptr/expr`, `prod_node`, the views, `bytes_own_pair`/`cbytes_pair`,
+  - `pctx_offset/thin_ptr/expr`, `prod_node`, the views, `bytes_own_pair`/`cbytes_pair`,
     `lty_size_prod` users, `syn_bincl` (+ `mty_layout`);
   - the examples, to symbolic offsets and sizes.
 - *Removed:* the assoc/unit/cons `Isoₛ` instances and the `decode_assoc`/`decode_prod_*`
@@ -647,7 +647,7 @@ sequential).**
 - *Size:* 8–12 files, large edits in `ltype.v`/`lpath.v`/`pctx_acc.v`. *Risk:* high
   (nested inductive in the place types, many fixpoints).
 - *Work:*
-  - `XProdLty`/`PXField` with `xprod_off`;
+  - `XProdLty`/`PXField` with `xprod_offset`;
   - the ports of the leaf, unfold, fold and reborrow rules;
   - `place_struct.v` (`set_mid_b_type`) ported;
   - `Π!` below unique borrows comes for free.
@@ -664,7 +664,7 @@ sequential).**
 - *Size:* about 10 files. *Risk:* medium.
 - *Work:*
   - `enum_layout` (sealed, computing today's layout at first);
-  - `sum_off 𝔄l i`, `sum_tagger 𝔄l i`;
+  - `sum_offset 𝔄l i`, `sum_tagger 𝔄l i`;
   - `PSum` offsets, `sum_node`, `view_sum`, `cbytes_sum`, `tagger_own`;
   - then switch the implementation to "tag after the largest payload, aligned".
 
@@ -716,7 +716,7 @@ As §2.1, with these details:
 ```coq
 Inductive discr : Set :=
 | DKnown (t : Z) | DInvalid
-| DBranch (off : nat) (it : IntType) (fallback : discr) (children : list ((Z * Z) * discr)).
+| DBranch (offset : nat) (it : IntType) (fallback : discr) (children : list ((Z * Z) * discr)).
 Definition tagger : Set := list (nat * IntType * Z).          (* offset, type, value *)
 
 Inductive mty : Set :=
@@ -733,9 +733,9 @@ Inductive mty : Set :=
   conditions (offsets aligned, field alignments divide `align`, `align ∣ size`) and L3 the
   enum ones, when the sequential layouts are gone.
 - **Discriminators** are evaluated by `discr_eval (rd : nat → IntType → option Z) d`: a
-  branch reads `rd off it`, goes to the first child whose range `[lo, hi)` contains the
+  branch reads `rd offset it`, goes to the first child whose range `[lo, hi)` contains the
   integer, else to the fallback; `None` is UB. `decode_discr d bs` is `discr_eval` with the
-  reader `decode_int it (list_slice off (int_size it) bs)`. Only integers are read: pointer
+  reader `decode_int it (list_slice offset (int_size it) bs)`. Only integers are read: pointer
   bytes are UB for now (D7a, pointers go to the fallback, comes with niches in L4).
 - **Well-formedness of an enum** (decidable, `mty_wfb`). For each variant `(vm, o, tg)`:
   `o + size vm ≤ size`, `mty_wf vm`; the tagger entries are in bounds, pairwise disjoint,
@@ -760,7 +760,7 @@ Inductive mty : Set :=
   by `↦b`) and race with interior mutability. As in MiniRust, it reads only the bytes of the
   branches on the path: once `e` is a location `l`, a pure head step unfolds it (for
   `m = MEnum _ d _ _`) into `discr_expr d l`: per branch, `let: "z" := Load Na1Ord (MInt it)
-  #(l +ₗ off)` and comparisons on `"z"`; `DKnown t` is `#t`; `DInvalid` is stuck. So the
+  #(l +ₗ offset)` and comparisons on `"z"`; `DKnown t` is `#t`; `DInvalid` is stuck. So the
   races and the adequacy are those of `Load` (the new head step is pure).
   - `wp_get_discr`: for chunks `cs : list (nat * list abyte)` with
     `discr_eval (chunks_reader cs) d = Some t`,
@@ -771,12 +771,12 @@ Inductive mty : Set :=
 ### 7.2 Layouts
 
 ```coq
-Record struct_layout := SL { sl_offs : list nat; sl_size : nat; sl_align : nat }.
+Record struct_layout := SL { sl_offsets : list nat; sl_size : nat; sl_align : nat }.
 Record enum_layout := EL { el_vars : list (nat * tagger);    (* payload offset, tagger *)
                            el_discr : discr; el_size : nat; el_align : nat }.
 
-Definition sl_mty L ms := MTuple (zip L.(sl_offs) ms) L.(sl_size) L.(sl_align).
-Definition sl_wf L ms : Prop := length L.(sl_offs) = length ms ∧ mty_wf (sl_mty L ms).
+Definition sl_mty L ms := MTuple (zip L.(sl_offsets) ms) L.(sl_size) L.(sl_align).
+Definition sl_wf L ms : Prop := length L.(sl_offsets) = length ms ∧ mty_wf (sl_mty L ms).
 Definition struct_mty L ms := if decide (sl_wf L ms) then sl_mty L ms else sl_mty (c_layout ms) ms.
 
 Definition el_mty EL ms := MEnum (zip_with (λ m '(o, tg), (m, o, tg)) ms EL.(el_vars))
@@ -798,9 +798,9 @@ Definition enum_mty EL ms := if decide (el_wf EL ms) then el_mty EL ms else el_m
 - **Ill-formed layouts fall back to the computed layout.** So `syn_mty` stays total and
   always well formed, and `ty_mty_wf` stays unconditional. The typing rules never need
   `sl_wf`: every offset they use is read off the actual `mty`
-  (`struct_off L 𝔄l j`, `enum_off EL 𝔄l i`), so they are correct for every `L`; `sl_wf`
-  only tells that those numbers are `L`'s (`struct_off_wf : sl_wf L ms → struct_off L 𝔄l j
-  = sl_offs L !!! j`). For `c_layout` both branches coincide, so `struct_mty (c_layout ms)
+  (`struct_offset L 𝔄l j`, `enum_offset EL 𝔄l i`), so they are correct for every `L`; `sl_wf`
+  only tells that those numbers are `L`'s (`struct_offset_wf : sl_wf L ms → struct_offset L 𝔄l j
+  = sl_offsets L !!! j`). For `c_layout` both branches coincide, so `struct_mty (c_layout ms)
   ms = sl_mty (c_layout ms) ms` without any wf proof (generic code, e.g. `List<T>`).
   (Rejected alternative: `struct_ty` takes a wf proof and `syn_mty_wf` becomes conditional,
   which changes the type record and every use of `ty_mty_wf`.)
@@ -832,7 +832,7 @@ Definition enum_mty EL ms := if decide (el_wf EL ms) then el_mty EL ms else el_m
 - **Helpers for examples**: `cstructₛ 𝔄l := structₛ (c_layout (syn_mty <$> 𝔄l)) 𝔄l`,
   `cenumₛ 𝔄l := enumₛ (tagged_layout (syn_mty <$> 𝔄l)) 𝔄l`, and the corresponding types
   (`cstruct_ty tyl`, `cenum_ty tyl`). An explicit layout is written `SL [0; 4] 8 4`.
-  Programs use `#(struct_off L 𝔄l j)`, `Alloc #(syn_bsize …)`; for integer fields these
+  Programs use `#(struct_offset L 𝔄l j)`, `Alloc #(syn_bsize …)`; for integer fields these
   compute to numbers.
 
 ### 7.4 Struct places (L2)
@@ -844,10 +844,10 @@ Definition enum_mty EL ms := if decide (el_wf EL ms) then el_mty EL ms else el_m
 - Refinements: `prfn_struct (structₛ L 𝔄l) := plist (λ 𝔅, prfn 𝔅) 𝔄l` (by a nested
   recursion on the list); patterns: `PatStruct (ps: list lpat)`; paths: `list nat` (field
   `j`; `0` below pointers and sums).
-- `struct_node L children r l := ([∗ hlist] child_j r_j (l +ₗ struct_off L 𝔄l j)) ∗
+- `struct_node L children r l := ([∗ hlist] child_j r_j (l +ₗ struct_offset L 𝔄l j)) ∗
   pad_own l (struct_fields L 𝔄l) (struct_size L 𝔄l)`. Mode-independent, as `prod_node`.
 - Context step `PField L (lts: hlist lty 𝔄l) (j: fin (length 𝔄l)) K`, at offset
-  `struct_off L 𝔄l j`; `pctx_plug (PField L lts j K) lt = StructLty L (hlist_set lts j
+  `struct_offset L 𝔄l j`; `pctx_plug (PField L lts j K) lt = StructLty L (hlist_set lts j
   (pctx_plug K lt))` (the entry `j` of `lts` is ignored, as for `SumLty`).
 - Unfolding: `OfTy (struct_ty L tyl)` is `ltype_eq` to `StructLty L (hmap OfTy tyl)`
   (owned), and behind a unique borrow by the compound body (as `prod_ofty_unfold_uniq`).
@@ -865,8 +865,8 @@ Definition enum_mty EL ms := if decide (el_wf EL ms) then el_mty EL ms else el_m
 
 - `SumLty` is restated over `enumₛ EL 𝔄l` (`SumLty EL tyl i lt`, folded type
   `enum_ty EL (hlist_set tyl i (lty_fold lt))`).
-- `PSum EL tyl i w K` at `enum_off EL 𝔄l i` (read off the actual `mty`).
-- `sum_node`/`view_sum`: the payload at `l +ₗ enum_off`, and `enum_rest l m i`: the bytes
+- `PSum EL tyl i w K` at `enum_offset EL 𝔄l i` (read off the actual `mty`).
+- `sum_node`/`view_sum`: the payload at `l +ₗ enum_offset`, and `enum_rest l m i`: the bytes
   outside the payload (tagger and padding), whose `decode_discr` (with the payload range
   erased) is `i`. It replaces `tag_cell`/`pad_cell`, and is what `GetDiscr` reads.
 - `MkVariant` + typed `Store` of a whole variant are unchanged.
@@ -883,7 +883,7 @@ Definition enum_mty EL ms := if decide (el_wf EL ms) then el_mty EL ms else el_m
   tuple lemmas deleted; `prodₛ`/`xprodₛ` logical. Possibly in several merges (layouts and
   types; places; deletion).
 - **L3 — Enums.** `enum_layout`, `tagged_layout`, `enumₛ`, `enum_ty`, `SumLty` over
-  `enumₛ`, `enum_off`, `enum_rest`; enum alignment in `mty_wf`; `xsum_ty`, `seq_enum` and
+  `enumₛ`, `enum_offset`, `enum_rest`; enum alignment in `mty_wf`; `xsum_ty`, `seq_enum` and
   the sequential sum lemmas deleted; `xsumₛ` logical; examples ported.
 - **L4 — Niches** and **L5 — alignment UB**: as §6.
 
@@ -911,7 +911,7 @@ Definition enum_mty EL ms := if decide (el_wf EL ms) then el_mty EL ms else el_m
   before and after the payload, from which the discriminator reads the variant);
   `gopen_rec` (`gmb_cells.v`) likewise.
 - **`GetDiscr m e`** (`lang/lang.v`): head step `GetDiscrS` to `discr_expr d l` (pure;
-  per branch `let: "z" := Load Na1Ord (MInt it) #(l +ₗ off)` and range tests;
+  per branch `let: "z" := Load Na1Ord (MInt it) #(l +ₗ offset)` and range tests;
   `DInvalid` is stuck), so no new race or adequacy case (noted in `races.v`). WP rules
   (`lang/proofmode.v`): `wp_get_discr_gen` (a reader and a resource for each load),
   `wp_get_discr` (owned chunks, `chunks_own`/`chunks_reader`), `wp_get_discr_guarded`
@@ -929,7 +929,7 @@ Definition enum_mty EL ms := if decide (el_wf EL ms) then el_mty EL ms else el_m
 
 ## Outcome: L2a (structs: layouts and types; branch `proto/layout-l2`)
 
-- **Layouts** (`lang/minirust.v`): `struct_layout` (`SL offs size align`), `sl_mty`,
+- **Layouts** (`lang/minirust.v`): `struct_layout` (`SL offsets size align`), `sl_mty`,
   `sl_wf` (decidable), `c_layout` (`repr(C)`, aligned offsets, `lcm` alignment, size rounded
   up; `c_layout_wf`), `packed_layout` (`repr(packed)`), `struct_lay L ms` (the effective
   layout: `L` if `sl_wf L ms`, else `packed_layout ms`), `struct_mty`. The fallback is the
@@ -940,7 +940,7 @@ Definition enum_mty EL ms := if decide (el_wf EL ms) then el_mty EL ms else el_m
   4`, and the well-formedness of `c_layout` and of a reordering layout, by computation.
 - **Syntactic type** `structₛ L 𝔄l` (`prophecy/syn_type.v`, last constructor): `plist`
   interpretation, `syn_mty = struct_mty L (syn_mty <$> 𝔄l)`, structural `syn_val`/`syn_fval`;
-  `struct_consₛ`/`struct_mapₛ`. `bytes_layout.v`: `struct_offs`, `struct_size`,
+  `struct_consₛ`/`struct_mapₛ`. `bytes_layout.v`: `struct_offsets`, `struct_size`,
   `struct_fields`, `syn_fbytes_struct` (plain padding, `fields_fbytes` at the offsets),
   `syn_bincl_struct_map`.
 - **Contents** (`own.v`): `pad_own`, `gconts_union`, `gcont_tuple` (the contents of a tuple
@@ -962,7 +962,7 @@ Definition enum_mty EL ms := if decide (el_wf EL ms) then el_mty EL ms else el_m
   principle `lty_ind'` with an `HForall` hypothesis). Refinements `prfn_struct (structₛ L 𝔄l) =
   plist prfn 𝔄l` (`prfn_fields_in`), patterns `PatStruct (list lpat)`. The node of a struct
   (`struct_node`, `fields_node`): the fields at the offsets of the effective layout
-  (`struct_offs`) and the padding (`pad_own`); its view (`view_struct`) guards the padding.
+  (`struct_offsets`) and the padding (`pad_own`); its view (`view_struct`) guards the padding.
   Folded type `struct_ty L (hmap lty_fold lts)`.
 - **Unfolding**: `struct_ofty_unfold_own`/`_core` (`ltype_eq` of `OfTy (struct_ty L tyl)` and
   `StructLty L (hmap OfTy tyl)`), `struct_ofty_unfold_uniq`/`struct_ofty_fold_uniq` (behind a
@@ -972,7 +972,7 @@ Definition enum_mty EL ms := if decide (el_wf EL ms) then el_mty EL ms else el_m
   `tctx_unfold_oplace_res_struct` (`place_res.v`).
 - **Contexts** (`typing/lpath.v`): a zipper step `PField {𝔅 𝔄lb 𝔄 𝔄la} L (lb: hlist lty 𝔄lb)
   (K: pctx 𝔅 𝔄) (la: hlist lty 𝔄la) : pctx 𝔅 (structₛ L (𝔄lb ++ 𝔄 :: 𝔄la))`, whose hole is
-  field `length 𝔄lb` at offset `struct_off L (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)`; the siblings
+  field `length 𝔄lb` at offset `struct_offset L (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)`; the siblings
   `lb`, `la` are kept literally, so `pctx_own` of a field is the ownership of the siblings
   (`fields_own`), of the hole's context and of the padding (`ltype_own_struct_field`). This
   deviates from the `hlist_set`/`fin` form proposed in §7.4: the zipper needs no lookups and
@@ -993,7 +993,7 @@ Definition enum_mty EL ms := if decide (el_wf EL ms) then el_mty EL ms else el_m
 - **Examples** ported to structs at explicit `c_layout`s (`get_first`, `get_some_first`,
   `place_deep`, `new`, `function`, `place_pshr`, `place_res`, `place_rules`, `place_own`,
   `place_moved`, `pcell_parts`, `pcell_borrows`, `pcell_move`, `place_struct`). Programs
-  address fields with `+ₗ #(struct_off L 𝔄l j)` (also field `0`); layouts are written as
+  address fields with `+ₗ #(struct_offset L 𝔄l j)` (also field `0`); layouts are written as
   `c_layout [MInt i32; …]` (with literal `mty`s: a layout computed with `syn_mty <$> _`
   leaves a type class evar during `apply`, whose unification hangs). Layouts with pointers
   are symbolic (`PTR_ALIGN` is sealed), so box sizes are written `struct_size L 𝔄l`.
@@ -1057,10 +1057,10 @@ Definition enum_mty EL ms := if decide (el_wf EL ms) then el_mty EL ms else el_m
   `syn_mty (enumₛ EL 𝔄l) = enum_mty EL (syn_mty <$> 𝔄l)`; `xsumₛ` (`Σ!`) is logical (its
   memory cases are deleted). `enum_mapₛ EL fl` (variant-wise) and `enum_relayₛ EL EL'`.
 - **Bytes** (`typing/bytes_layout.v`): `enum_ly EL 𝔄l`, `enum_vars`, `enum_size`,
-  `enum_discr`, `enum_off EL 𝔄l i` (`simpl never`, read off the actual `mty`), the bounds
-  `enum_off_bound` and `enum_reads` (tag-only: the discriminator reads outside every
+  `enum_discr`, `enum_offset EL 𝔄l i` (`simpl never`, read off the actual `mty`), the bounds
+  `enum_offset_bound` and `enum_reads` (tag-only: the discriminator reads outside every
   payload). The **rest** of the bytes of variant `i` is
-  `enum_rest_ok EL 𝔄l i b1 b2`: `b1` before the payload (`length b1 = enum_off`), `b2` after
+  `enum_rest_ok EL 𝔄l i b1 b2`: `b1` before the payload (`length b1 = enum_offset`), `b2` after
   it, and `decode_discr (enum_discr EL 𝔄l) (b1 ++ replicate n Uninit ++ b2) = Some i`
   (`decode_discr_enum_payload`: the payload does not matter). `syn_bytes_enum`,
   `syn_fbytes_enum` (the rest is plain), `mcells_enum_pinj`, `syn_bincl_enum_map`,
@@ -1070,12 +1070,12 @@ Definition enum_mty EL ms := if decide (el_wf EL ms) then el_mty EL ms else el_m
   for structs), `enum_subtype`/`enum_eqtype` (same layout, `enum_mapₛ`), and
   `enum_relay_eqtype`.
 - **Places**: `SumLty EL tyl i lt : lty (enumₛ EL 𝔄l)` and the context step
-  `PSum EL tyl i w K` at offset `enum_off EL 𝔄l i`; `enum_rest EL 𝔅l i l := ∃ b1 b2, l ↦b
-  b1 ∗ (l +ₗ (enum_off + size)) ↦b b2 ∗ ⌜enum_rest_ok …⌝` replaces `tag_cell`/`pad_cell` (the
-  latter stays for `Moved`); `sum_node EL tyl i child := enum_rest ∗ child (l +ₗ enum_off)`
+  `PSum EL tyl i w K` at offset `enum_offset EL 𝔄l i`; `enum_rest EL 𝔅l i l := ∃ b1 b2, l ↦b
+  b1 ∗ (l +ₗ (enum_offset + size)) ↦b b2 ∗ ⌜enum_rest_ok …⌝` replaces `tag_cell`/`pad_cell` (the
+  latter stays for `Moved`); `sum_node EL tyl i child := enum_rest ∗ child (l +ₗ enum_offset)`
   (no size argument any more), `view_sum κ EL tyl i child` (one guard of the rest),
   `cbytes_sum : cbytes ty (pinj i y) l ⊣⊢ enum_rest EL 𝔄l i l ∗ cbytes tyi y (l +ₗ
-  enum_off EL 𝔄l i)`, `lty_lft_sum` stated without the layout.
+  enum_offset EL 𝔄l i)`, `lty_lft_sum` stated without the layout.
 - **GetDiscr.** The case rules (`type_case_oplace`, `type_case_vplace_deep`,
   `type_case_oplace_res`, `type_case_*_pshr`) use `case: GetDiscr (syn_mty (enumₛ EL 𝔄l))
   (pctx_expr K p) of …`. Owned bytes: `wp_get_discr_enum` (chunks `[(0, b1); (o + n, b2)]`,
@@ -1098,7 +1098,7 @@ Definition enum_mty EL ms := if decide (el_wf EL ms) then el_mty EL ms else el_m
   (`Option<S>`, `Option<&mut i32>`; `type_mk_variant_val_instr (EL:=RL)`), `pcell_parts`,
   `list` (`list_enum_layout n := tagged_layout [zst_mty; MTuple [] (n + mty_size MPtr) 1]`,
   depending only on the size of the element, with `enum_relay_eqtype` in `list_subtype`).
-  Payload offsets in programs are `+ₗ #(enum_off EL 𝔄l i)`.
+  Payload offsets in programs are `+ₗ #(enum_offset EL 𝔄l i)`.
 - **Decisions for the user**: (1) multi-read discriminators below shared references
   (frozen bytes in shared views, i.e. `∃ b1 b2` outside the guard, or a single-step
   `GetDiscr`); (2) whether the fallback tagged layout should round the payload offset up
@@ -1195,14 +1195,14 @@ User decision (2026-11-04): stage L5, with the fallback tagged layout aligning i
 - **Layouts**: `c_layout` is well formed (`c_layout_wf`: aligned offsets, `lcm` of powers of
   two, size rounded up) and is now the **fallback of `struct_lay`** (the packed layout,
   which is not aligned, is deleted). `tagged_layout ms` puts every payload at the tag size
-  rounded up to `c_align ms` (`tagged_off`), with alignment `lcm (tag) (c_align ms)`
+  rounded up to `c_align ms` (`tagged_offset`), with alignment `lcm (tag) (c_align ms)`
   (`tagged_align`) and the size rounded up; e.g. `Option<i32>` is now 8 bytes, payload at 4.
   The fallbacks depend on the sizes **and the alignments** of the fields
   (`struct_lay_layouts`, `enum_lay_layouts`, `c_layout_layouts`, `tagged_layout_layouts`).
 - **`syn_bincl`** gets the conjunct `syn_align 𝔄 = syn_align 𝔅` (last), with `syn_layout 𝔄 :=
   (syn_bsize 𝔄, syn_align 𝔄)`; the struct/enum lemmas of `bytes_layout.v` and the retyping
   lemmas of `lpath.v` take `syn_layout <$> 𝔄l = syn_layout <$> 𝔅l`
-  (`struct_lay_layout`, `struct_offs_layout`, …, `pctx_root_layout`, `struct_pad_retype`).
+  (`struct_lay_layout`, `struct_offsets_layout`, …, `pctx_root_layout`, `struct_pad_retype`).
   The relay lemmas and `list_subtype` are unchanged (the layouts of the list nodes depend
   only on sizes and alignments).
 - **Uninitialized bytes carry an alignment**: `uninitₛ n a` (`↯{a} n`, and `↯ n` for
@@ -1254,7 +1254,7 @@ User decision (2026-11-04): stage L5, with the fallback tagged layout aligning i
     `lty_omem` use `struct_pad`; a moved-out leaf (`moved_leaf`, `lty_wold`) keeps the
     alignment of its type, so that it can be re-initialized.
   - The alignments of fields and payloads are derived from the wf conditions
-    (`struct_off_aligned`, `thin_ptr_aligned_struct_mid`, `enum_off_aligned`,
+    (`struct_offset_aligned`, `thin_ptr_aligned_struct_mid`, `enum_offset_aligned`,
     `thin_ptr_aligned_enum_payload`). Pointer arithmetic outside layouts gives no fact.
 - **Rules**: `type_new_bytes(_instr) n a`: `Alloc #n #a` gives `own_bytes n (↯{a} n)`;
   `wp_own_bytes_new` allocates at `ty_align ty`; strong writes keep the alignment; the place
@@ -1341,25 +1341,25 @@ A zero-sized payload at 0 is disjoint from every tagger entry (`o + n ≤ e.1.1`
 
 ```coq
 Inductive vread := VRInt (lo hi : Z).                   (* an integer in [lo, hi) *)
-Fixpoint mty_vread (m : mty) (off : nat) (it : IntType) : option vread.
+Fixpoint mty_vread (m : mty) (offset : nat) (it : IntType) : option vread.
 ```
 (N1: a read of a discriminator branch is always an integer read `it`; there is no `DRNull`.)
-`mty_vread m off k = Some vr`: in the encoding of *every* valid value of `m` (`val_wf`), the
-read `k` at `off` gives a value in `vr`. An over-approximation (`None` = unknown):
+`mty_vread m offset k = Some vr`: in the encoding of *every* valid value of `m` (`val_wf`), the
+read `k` at `offset` gives a value in `vr`. An over-approximation (`None` = unknown):
 - `MInt it` at 0, `DRInt it`: the range of `it` (no niche, but a known range);
 - `MBool` at 0, `DRInt it` with `int_size it = 1`: `VRInt 0 2` (signed or not);
 - `MPtr` at 0, `DRInt usize`: `VRInt 1 (int_modulus usize)` (the address of a valid
   pointer, N1: integer decoding ignores the provenance);
-- `MTuple fs`: the read inside a field `f` (entirely): `mty_vread f.2 (off - f.1) k`;
+- `MTuple fs`: the read inside a field `f` (entirely): `mty_vread f.2 (offset - f.1) k`;
   padding or straddling: `None`;
-- `MEnum vars d`: the hull over the variants of what each gives at `off` (its tagger entry
+- `MEnum vars d`: the hull over the variants of what each gives at `offset` (its tagger entry
   there, or its payload's valid read), if every variant gives an integer range; `None`
   otherwise. E.g. the tag of `Option<Option<bool>>`'s inner enum gives `[0, 3)`, so the outer
   can use 3. (`Option<&T>` gives the hull `[0, modulus)`: `Option<Option<&T>>` has no niche,
   as in rustc.)
 
-Soundness (plain values): `val_wf m v → mty_vread m off k = Some vr →
-read_ok k (list_slice off _ (encode_value m v)) vr`, and the same for `decode_value m bs =
+Soundness (plain values): `val_wf m v → mty_vread m offset k = Some vr →
+read_ok k (list_slice offset _ (encode_value m v)) vr`, and the same for `decode_value m bs =
 Some v` (`bs` need not be the canonical encoding: a decoded tuple ignores its padding, but
 `mty_vread` is `None` there). `read_ok it bs (VRInt lo hi) := ∃ z, decode_int it bs =
 Some z ∧ lo ≤ z < hi`.
@@ -1373,7 +1373,7 @@ Some z ∧ lo ≤ z < hi`.
   `None`.
 - `discr_uniform vars d sz`: every read of every branch of `d` (`discr_reads`) is in bounds,
   and for every variant `(vm, o, _)` whose payload range `[o, o + size vm)` it meets, it is
-  inside the payload, `mty_vread vm (off - o) k = Some vr`, and `vr_pick` of *that branch*
+  inside the payload, `mty_vread vm (offset - o) k = Some vr`, and `vr_pick` of *that branch*
   on `vr` is `Some _`. (A recursive check over the tree, decidable.) Tag-only
   discriminators are uniform (no read meets a payload).
 - `discr_ok` (symbolic evaluation per variant `t`) reads the tagger of `t` exactly, and a
@@ -1389,8 +1389,8 @@ payload as long as the payload is valid: reads outside the payload see the rest,
 inside see a value in `vr`, and `vr_pick` does not depend on which. Hence:
 
 - `decode_discr_payload_valid`: if the payload bytes `pb` of variant `i` are valid at the
-  reads of `d` inside the payload (`payload_valid d o vm pb`: each such read `k` at `off`
-  sees `read_ok k (pb at off - o) vr` for `mty_vread vm (off - o) k = Some vr`; vacuous for
+  reads of `d` inside the payload (`payload_valid d o vm pb`: each such read `k` at `offset`
+  sees `read_ok k (pb at offset - o) vr` for `mty_vread vm (offset - o) k = Some vr`; vacuous for
   a payload that no read meets), then `decode_discr d (b1 ++ pb ++ b2) = discr_eval_rest d
   b1 b2 i`, an abstract evaluation that reads `b1`, `b2` and picks by `vr_pick` inside the
   payload. It replaces `decode_discr_agree_payload` / `decode_discr_enum_payload`.
@@ -1399,7 +1399,7 @@ inside see a value in `vr`, and `vr_pick` does not depend on which. Hence:
 
 With N1 (pointers are a provenance and a non-null integer address, and integer decoding
 ignores the provenance), the bytes of a pointer read at `usize` give its address, which is
-in `[1, int_modulus usize)`. So the null test is an ordinary `DBranch off usize` with a child
+in `[1, int_modulus usize)`. So the null test is an ordinary `DBranch offset usize` with a child
 `[0, 1)`: no `DNull`, no second reader, no `MRaw`, and `GetDiscr` stays the pure step to
 `discr_expr` of L1. This is MiniRust's semantics exactly (it reads the address too). A
 `DBranch` at another integer type over a pointer slot (straddling, or a part of it) has
@@ -1444,7 +1444,7 @@ typing layer knows that the bytes of a value outside its cell region are plain
   abstract evaluation of L4.3; for a tag-only layout it is today's `decode_discr (b1 ++
   replicate n Uninit ++ b2)`). `enum_rest`, `enum_rest_at`, `enum_rest_grd`, `sum_node`,
   `view_sum` keep their shapes.
-- `cbytes_sum : cbytes ty (pinj i y) l ⊣⊢ enum_rest … ∗ cbytes tyi y (l +ₗ enum_off …)`:
+- `cbytes_sum : cbytes ty (pinj i y) l ⊣⊢ enum_rest … ∗ cbytes tyi y (l +ₗ enum_offset …)`:
   `→` by `decode_discr_payload_valid` (the payload of a value is valid); `←` the same with
   the payload's validity from `cbytes tyi y` (plain at the niche reads, N2).
 - `GetDiscr` in the case rules reads the payload's bytes at the niche reads, as chunks
@@ -1542,7 +1542,7 @@ interpret the bytes as little-endian and return a `thin_ptr (block * Z)`."
   `at_thin_ptrₛ 𝔄`, `uniq_borₛ 𝔄` is `Some (VPtr l)` only for a valid `l` (`ptr_valid`), so
   `syn_val_wf` holds. `bytes_layout.v`: `syn_val_at_thin_ptr(_valid)`, `syn_val_uniq_bor(_valid)`,
   `syn_val_thin_ptr(_valid)` (the `_valid` lemmas take any valid range), tactic `inv_ptr_val H`,
-  `ptr_bytes_valid`, `ptr_valid_range_shift`, `struct_off_bound`.
+  `ptr_bytes_valid`, `ptr_valid_range_shift`, `struct_offset_bound`.
 - **The typing layer records the valid ranges of the referents** of pointers (needed for the
   pointers to fields and payloads, whose validity does not follow from that of the base
   address): the ownership, persistent and sharing predicates of `own_bytes` (with the
@@ -1602,7 +1602,7 @@ and enums, and a constraint `DiscrNoCells` on `enum_ty`.
 
 The design of §L4 (revised for N1/N2), with these choices.
 
-- **Valid reads** (`lang/minirust.v`): `mty_vread m off it : option (Z * Z)` (§L4.2; a read is
+- **Valid reads** (`lang/minirust.v`): `mty_vread m offset it : option (Z * Z)` (§L4.2; a read is
   always an integer read, N1): `MInt it` at 0 (`0 < int_size it`): its range
   (`int_lo`, `int_hi`); `MBool` at 0 with a one-byte read: `[0, 2)`; `MPtr` at 0 at `usize`:
   `[1, int_modulus usize)` (the address of a valid pointer); a tuple: the field that
@@ -1688,8 +1688,8 @@ tuple of `count` copies of `elem` at the offsets `i * stride`. So **no new `mty`
 constructor**:
 
 ```coq
-Definition array_offs (n sz : nat) : list nat := (λ i, i * sz) <$> seq 0 n.
-Definition array_layout (n sz al : nat) : struct_layout := SL (array_offs n sz) (n * sz) al.
+Definition array_offsets (n sz : nat) : list nat := (λ i, i * sz) <$> seq 0 n.
+Definition array_layout (n sz al : nat) : struct_layout := SL (array_offsets n sz) (n * sz) al.
 Definition array_mty (m : mty) (n : nat) : mty :=
   sl_mty (array_layout n (mty_size m) (mty_align m)) (replicate n m).
 Lemma array_layout_wf m n : mty_wf m → sl_wf (array_layout n (mty_size m) (mty_align m)) (replicate n m).
@@ -1707,7 +1707,7 @@ Lemma array_layout_wf m n : mty_wf m → sl_wf (array_layout n (mty_size m) (mty
 - `array_layout_wf`: disjoint (`i ≠ j` ⇒ the strides do not overlap), in bounds
   (`i < n` ⇒ `i * sz + sz ≤ n * sz`), aligned (`al ∣ sz` ⇒ `al ∣ i * sz`, `al ∣ n * sz`).
   Hence `struct_lay` keeps it (`struct_lay_array`): the effective layout of an array is
-  the array layout, and `struct_off … i = i * stride`.
+  the array layout, and `struct_offset … i = i * stride`.
 - Zero-sized arrays (`n = 0`) have the alignment of the element (MiniRust), unlike
   `c_layout []` (alignment 1); this is why `array_layout` is not `c_layout (replicate n m)`
   (which coincides for `n > 0`).
@@ -1750,12 +1750,12 @@ Definition array_ty {𝔄} n (ty : type 𝔄) : type (arrayₛ n 𝔄) := struct
   index is `i = length lb`, so the side condition `i < n` holds by construction, and the
   siblings are kept literally (one may be borrowed or moved out while another is accessed).
   For a literal `n`, `replicate i 𝔄 ++ 𝔄 :: replicate j 𝔄` and `replicate n 𝔄` are
-  convertible, so no cast is needed. Offset: `struct_off (array_lay n 𝔄) _ i`, which is
-  `array_off n 𝔄 i = i * syn_bsize 𝔄` (`array_off_eq`).
+  convertible, so no cast is needed. Offset: `struct_offset (array_lay n 𝔄) _ i`, which is
+  `array_offset n 𝔄 i = i * syn_bsize 𝔄` (`array_offset_eq`).
 - Every unified place rule (read, move, write, memcpy, share, borrow, resolve, drop,
   unblock) is generic in the context, hence works through `PFieldIndex`.
-- Programs index with `+ₗ #(array_off n 𝔄 i)` (convertible to the offset that the rules
-  compute; `array_off_eq` turns it into `i * stride`).
+- Programs index with `+ₗ #(array_offset n 𝔄 i)` (convertible to the offset that the rules
+  compute; `array_offset_eq` turns it into `i * stride`).
 
 ### A4. Later: variable indices
 
@@ -1770,12 +1770,12 @@ on the struct) may pay off.
 As designed in "Arrays (constant indices)" above: an array is a struct of replicated fields
 at a computed layout; no new `mty`, `syn_type` or place constructor.
 
-- **`mty`** (`lang/minirust.v`, section "Arrays"): `array_offs n sz` (`i * sz` for `i < n`),
-  `array_layout n sz al := SL (array_offs n sz) (n * sz) al`, `array_mty m n := sl_mty
+- **`mty`** (`lang/minirust.v`, section "Arrays"): `array_offsets n sz` (`i * sz` for `i < n`),
+  `array_layout n sz al := SL (array_offsets n sz) (n * sz) al`, `array_mty m n := sl_mty
   (array_layout n (mty_size m) (mty_align m)) (replicate n m)` (MiniRust's `Array { elem,
   count }`), `array_layout_wf` (for every well-formed element, using `mty_align_divide`),
   `struct_lay_array` (the effective layout is the array layout), `array_mty_struct`,
-  `array_mty_wf`, `mty_size_array`, `mty_align_array`, `lookup_array_offs`,
+  `array_mty_wf`, `mty_size_array`, `mty_align_array`, `lookup_array_offsets`,
   `lookup_array_fields`. Encoding, decoding, valid reads (`mty_vread`) and cells are those
   of tuples. Tests (`lang/minirust_tests.v`): `[i32; 3]` is `MTuple [(0, i32); (4, i32);
   (8, i32)] 12 4`, its encoding is the concatenation, it decodes back, `[i32; 0]` has
@@ -1784,11 +1784,11 @@ at a computed layout; no new `mty`, `syn_type` or place constructor.
   (`optab_wf`) and decodes `None`.
 - **Syntactic level** (`typing/bytes_layout.v`, section "Arrays"): notations `array_lay n 𝔄
   := array_layout n (syn_bsize 𝔄) (syn_align 𝔄)` and `arrayₛ n 𝔄 := structₛ (array_lay n 𝔄)
-  (replicate n 𝔄)` (value `plist ~~ (replicate n 𝔄)`); `array_off n 𝔄 i` (`simpl never`, an
-  alias of `struct_off` at the array layout, so it is convertible to the offset that the
-  place rules compute for literal `n`, `i`); `array_off_eq : i < n → array_off n 𝔄 i = i *
-  syn_bsize 𝔄`, `array_off_mid` (the zipper form), `syn_mty_array`, `syn_bsize_array`,
-  `syn_align_array`, `struct_lay_array_syn`, `struct_offs_array`. `util/fancy_lists.v`:
+  (replicate n 𝔄)` (value `plist ~~ (replicate n 𝔄)`); `array_offset n 𝔄 i` (`simpl never`, an
+  alias of `struct_offset` at the array layout, so it is convertible to the offset that the
+  place rules compute for literal `n`, `i`); `array_offset_eq : i < n → array_offset n 𝔄 i = i *
+  syn_bsize 𝔄`, `array_offset_mid` (the zipper form), `syn_mty_array`, `syn_bsize_array`,
+  `syn_align_array`, `struct_lay_array_syn`, `struct_offsets_array`. `util/fancy_lists.v`:
   `hreplicate`, `preplicate`, `p2replicate`.
 - **Type** (`typing/array.v`): `array_ty n ty := struct_ty (array_lay n 𝔄) (hreplicate n ty)`;
   `array_ty_ne`, `array_type_ne`/`array_type_contractive` (recursive types through arrays);
@@ -1812,8 +1812,8 @@ at a computed layout; no new `mty`, `syn_type` or place constructor.
     with `y`, drop the old box;
   - `set_inner_type`: `struct S { a: i32, b: [i32; 2] }` (`repr(C)`, the layout
     `c_layout [MInt i32; array_mty (MInt i32) 2]`): `s.b[1] = 3; s.b[0] = s.a` through the
-    nested steps `PField SL _ (PFieldIndex 2 _ _ PHole _) _`, offsets `struct_off SL Sl 1 +
-    array_off 2 i32ₛ i`;
+    nested steps `PField SL _ (PFieldIndex 2 _ _ PHole _) _`, offsets `struct_offset SL Sl 1 +
+    array_offset 2 i32ₛ i`;
   - `set_mid_type`: `&mut [i32; 3]`, unfolded and folded behind the unique borrow, `( *b)[1]
     = 4`;
   - `memcpy_elem` (`MemCopy` between elements of two arrays), `drop_box_array` (dropping a

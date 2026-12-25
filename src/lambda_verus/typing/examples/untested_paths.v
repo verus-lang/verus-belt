@@ -39,7 +39,7 @@ Section untested_paths.
   *)
   Definition read_res_leaf : expr := (
     (Skip;; Skip;; Skip;; #☠);;                                         (* resolve *x *)
-    let: "a" := !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{Pₛ} .[struct_off PL Pl 0])) in   (* ( *x).0 *)
+    let: "a" := !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{Pₛ} .[struct_offset PL Pl 0])) in   (* ( *x).0 *)
     jump: "return" ["a"])%E.
 
   Definition read_res_leaf_spec : predl_trans' [boxₛ Pₛ] (intₛ i32) :=
@@ -156,9 +156,9 @@ Section untested_paths.
   Definition share_res_box_partial : expr := (
     ReBor;; ReBor;;                                              (* unfold *b, **b as a pair *)
     Newlft;;
-    let: "r" := &ᵘ (pe_ptr ((PEVal "b") .*{uniq_borₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 0])) in  (* &mut ( **b).0 *)
+    let: "r" := &ᵘ (pe_ptr ((PEVal "b") .*{uniq_borₛ Pₛ} .*{Pₛ} .[struct_offset PL Pl 0])) in  (* &mut ( **b).0 *)
     (Skip;; Skip;; #☠);;                                                (* resolve *b *)
-    let: "s" := &ˢ (pe_ptr ((PEVal "b") .*{uniq_borₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 1])) in  (* &( **b).1 *)
+    let: "s" := &ˢ (pe_ptr ((PEVal "b") .*{uniq_borₛ Pₛ} .*{Pₛ} .[struct_offset PL Pl 1])) in  (* &( **b).1 *)
     Endlft;;
     jump: "return" ["s"])%E.
 
@@ -246,7 +246,7 @@ Section untested_paths.
     ReBor;; ReBor;; ReBor;;                   (* unfold *x, **x, ***x *)
     (Skip;; Skip;; #☠);;                                                (* resolve *x *)
     let: "a" := !ᶜ{MInt i32}
-      (pe_addr ((PEVal "x") .*{uniq_borₛ (at_thin_ptrₛ Pₛ)} .*{at_thin_ptrₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 0])) in
+      (pe_addr ((PEVal "x") .*{uniq_borₛ (at_thin_ptrₛ Pₛ)} .*{at_thin_ptrₛ Pₛ} .*{Pₛ} .[struct_offset PL Pl 0])) in
                                                                        (* ( ***x).0 *)
     jump: "return" ["a"])%E.
 
@@ -317,7 +317,7 @@ Section untested_paths.
     ReBor;; ReBor;;                          (* unfold *p, **p *)
     (Skip;; #☠);;                            (* resolve p *)
     let: "a" := !ᶜ{MInt i32}
-      (pe_addr ((PEVal "p") .*{at_thin_ptrₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 0])) in  (* ( **p).0 *)
+      (pe_addr ((PEVal "p") .*{at_thin_ptrₛ Pₛ} .*{Pₛ} .[struct_offset PL Pl 0])) in  (* ( **p).0 *)
     jump: "return" ["a"])%E.
 
   Definition read_res_uniq_shr_spec :

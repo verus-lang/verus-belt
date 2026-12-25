@@ -37,15 +37,15 @@ Section place_own.
   *)
   Definition set_snd : expr := (
     Newlft;;
-    let: "r" := &ᵘ (pe_ptr ((PEAt "x") .[struct_off PL Pl 1])) in   (* &mut x.1 *)
+    let: "r" := &ᵘ (pe_ptr ((PEAt "x") .[struct_offset PL Pl 1])) in   (* &mut x.1 *)
     let: "five" := MLit (VInt 5) in
     Skip;;                                                (* r as a place *)
     pe_addr ((PEVal "r") .*{intₛ i32}) <-{MInt i32} "five";;                        (* *r = 5 *)
     Skip;;                                                (* resolve r *)
     Endlft;;                                              (* unblock x.1 *)
     let: "three" := MLit (VInt 3) in
-    pe_addr ((PEAt "x") .[struct_off PL Pl 0]) <-{MInt i32} "three";;  (* x.0 = 3 *)
-    let: "v" := !ᶜ{MInt i32} (pe_addr ((PEAt "x") .[struct_off PL Pl 1])) in  (* x.1 *)
+    pe_addr ((PEAt "x") .[struct_offset PL Pl 0]) <-{MInt i32} "three";;  (* x.0 = 3 *)
+    let: "v" := !ᶜ{MInt i32} (pe_addr ((PEAt "x") .[struct_offset PL Pl 1])) in  (* x.1 *)
     ((#☠;; (#☠;; #☠));; delete [ #8; #4; "x"]);;        (* drop x *)
     jump: "return" ["v"])%E.
 
@@ -131,14 +131,14 @@ Section place_own.
   ([pctx_wty_moved]). *)
   Definition box_pair : expr := (
     Newlft;;
-    let: "r" := &ᵘ (pe_ptr ((PEVal "b") .*{structₛ BL Bl} .[struct_off BL Bl 0] .*{intₛ i32})) in  (* &mut *( *b).0 *)
+    let: "r" := &ᵘ (pe_ptr ((PEVal "b") .*{structₛ BL Bl} .[struct_offset BL Bl 0] .*{intₛ i32})) in  (* &mut *( *b).0 *)
     let: "seven" := MLit (VInt 7) in
     Skip;;                                                (* r as a place *)
     pe_addr ((PEVal "r") .*{intₛ i32}) <-{MInt i32} "seven";;                       (* *r = 7 *)
     Skip;;                                                (* resolve r *)
     Endlft;;                                              (* unblock *( *b).0 *)
-    let: "c" := !ᵐ{syn_mty (boxₛ (intₛ i32))} (pe_addr ((PEVal "b") .*{structₛ BL Bl} .[struct_off BL Bl 0])) in  (* move ( *b).0 out *)
-    pe_addr ((PEVal "b") .*{structₛ BL Bl} .[struct_off BL Bl 0]) <-{syn_mty (boxₛ (intₛ i32))} "c";;         (* re-assign ( *b).0 *)
+    let: "c" := !ᵐ{syn_mty (boxₛ (intₛ i32))} (pe_addr ((PEVal "b") .*{structₛ BL Bl} .[struct_offset BL Bl 0])) in  (* move ( *b).0 out *)
+    pe_addr ((PEVal "b") .*{structₛ BL Bl} .[struct_offset BL Bl 0]) <-{syn_mty (boxₛ (intₛ i32))} "c";;         (* re-assign ( *b).0 *)
     jump: "return" ["b"])%E.
 
   Local Definition box_pairₛ := (boxₛ (structₛ BL Bl))%ST.

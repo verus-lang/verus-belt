@@ -219,7 +219,7 @@ types; `remember (syn_mty (enumₛ EL El))`).
     field (`type_read_place_instr`), the give-up of `r` at the `SumLty` referent, and `(x, y)`
     returned. Deviation from §4 (3): the elimination is ghost, so the code after it is the same
     at both variants; the read is of a field at the same address in both (`Left.1`/`Right.1`,
-    the payloads of the tagged layout are at the same offset, `enum_off_eq`), not
+    the payloads of the tagged layout are at the same offset, `enum_offset_eq`), not
     `Left.1`/`Right.0` (different addresses, which would need a runtime case on the deep
     `SumAnyLty`, not planned, §2.3).
   - Manifest: `!assumptions` lines for both. No rule changed.

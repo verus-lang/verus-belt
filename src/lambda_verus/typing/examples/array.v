@@ -7,10 +7,10 @@ Set Default Proof Using "Type".
 (** * Arrays (constant indices)
 
 An array [[T; n]] is [array_ty n ty] ([typing/array.v]): a struct of [n] elements at the
-offsets [i * stride] ([array_off n 𝔄 i], [array_off_eq]). An owned array is unfolded into an
+offsets [i * stride] ([array_offset n 𝔄 i], [array_offset_eq]). An owned array is unfolded into an
 array place ([tctx_unfold_oplace_array]), whose element [i] is reached by the zipper step
 [PFieldIndex n 𝔄 lb PHole la] with [i] elements in [lb]; programs address it with
-[+ₗ #(array_off n 𝔄 i)]. The unified place rules work through it unchanged. *)
+[+ₗ #(array_offset n 𝔄 i)]. The unified place rules work through it unchanged. *)
 
 Section array.
   Context `{!typeG Σ}.
@@ -24,8 +24,8 @@ Section array.
   Lemma At_size : syn_bsize Aₛ = 12%nat.
   Proof. done. Qed.
 
-  Lemma At_off i : (i < 3)%nat → array_off 3 i32ₛ i = (i * 4)%nat.
-  Proof. apply array_off_eq. Qed.
+  Lemma At_offset i : (i < 3)%nat → array_offset 3 i32ₛ i = (i * 4)%nat.
+  Proof. apply array_offset_eq. Qed.
 
   (*
   ```
@@ -41,19 +41,19 @@ Section array.
   *)
   Definition arr_ops : expr := (
     let: "five" := MLit (VInt 5) in
-    pe_addr ((PEVal "x") .*{Aₛ} .[array_off 3 i32ₛ 1]) <-{MInt i32} "five";;  (* x[1] = 5 *)
-    let: "v" := !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{Aₛ} .[array_off 3 i32ₛ 1])) in  (* let v = x[1] *)
+    pe_addr ((PEVal "x") .*{Aₛ} .[array_offset 3 i32ₛ 1]) <-{MInt i32} "five";;  (* x[1] = 5 *)
+    let: "v" := !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{Aₛ} .[array_offset 3 i32ₛ 1])) in  (* let v = x[1] *)
     Newlft;;
-    let: "r" := &ᵘ (pe_ptr ((PEVal "x") .*{Aₛ} .[array_off 3 i32ₛ 2])) in  (* &mut x[2] *)
+    let: "r" := &ᵘ (pe_ptr ((PEVal "x") .*{Aₛ} .[array_offset 3 i32ₛ 2])) in  (* &mut x[2] *)
     Skip;;                                                          (* r as a place *)
     pe_addr ((PEVal "r") .*{i32ₛ}) <-{MInt i32} "v";;               (* *r = v *)
     Skip;;                                                          (* resolve r *)
     Endlft;;                                                        (* unblock x[2] *)
     Newlft;;
-    let: "s" := &ˢ (pe_ptr ((PEVal "x") .*{Aₛ} .[array_off 3 i32ₛ 0])) in  (* &x[0] *)
+    let: "s" := &ˢ (pe_ptr ((PEVal "x") .*{Aₛ} .[array_offset 3 i32ₛ 0])) in  (* &x[0] *)
     let: "w" := Load Na1Ord (MInt i32) "s" in                       (* *s *)
     Endlft;;                                                        (* unblock x[0] *)
-    pe_addr ((PEVal "x") .*{Aₛ} .[array_off 3 i32ₛ 1]) <-{MInt i32} "w";;  (* x[1] = w *)
+    pe_addr ((PEVal "x") .*{Aₛ} .[array_offset 3 i32ₛ 1]) <-{MInt i32} "w";;  (* x[1] = w *)
     jump: "return" ["x"])%E.
 
   Definition ret_arr : predl_trans' [boxₛ Aₛ] (boxₛ Aₛ) := λ post '-[r], post r.
@@ -155,8 +155,8 @@ Section array.
   ```
   *)
   Definition replace_first : expr := (
-    let: "z" := !ᵐ{syn_mty bxₛ} (pe_addr ((PEVal "x") .*{Bₛ} .[array_off 2 bxₛ 0])) in  (* move x[0] out *)
-    pe_addr ((PEVal "x") .*{Bₛ} .[array_off 2 bxₛ 0]) <-{syn_mty bxₛ} "y";;             (* x[0] = y *)
+    let: "z" := !ᵐ{syn_mty bxₛ} (pe_addr ((PEVal "x") .*{Bₛ} .[array_offset 2 bxₛ 0])) in  (* move x[0] out *)
+    pe_addr ((PEVal "x") .*{Bₛ} .[array_offset 2 bxₛ 0]) <-{syn_mty bxₛ} "y";;             (* x[0] = y *)
     (#☠;; delete [ #4; #4; "z"]);;                              (* drop z: a box of i32 *)
     jump: "return" ["x"])%E.
 
@@ -217,10 +217,10 @@ Section array.
   *)
   Definition set_inner : expr := (
     let: "three" := MLit (VInt 3) in
-    pe_addr ((PEVal "s") .*{Sₛ} .[struct_off SL Sl 1] .[array_off 2 i32ₛ 1]) <-{MInt i32} "three";;
+    pe_addr ((PEVal "s") .*{Sₛ} .[struct_offset SL Sl 1] .[array_offset 2 i32ₛ 1]) <-{MInt i32} "three";;
                                                                    (* s.b[1] = 3 *)
-    let: "a" := !ᶜ{MInt i32} (pe_addr ((PEVal "s") .*{Sₛ} .[struct_off SL Sl 0])) in  (* s.a *)
-    pe_addr ((PEVal "s") .*{Sₛ} .[struct_off SL Sl 1] .[array_off 2 i32ₛ 0]) <-{MInt i32} "a";;
+    let: "a" := !ᶜ{MInt i32} (pe_addr ((PEVal "s") .*{Sₛ} .[struct_offset SL Sl 0])) in  (* s.a *)
+    pe_addr ((PEVal "s") .*{Sₛ} .[struct_offset SL Sl 1] .[array_offset 2 i32ₛ 0]) <-{MInt i32} "a";;
                                                                    (* s.b[0] = s.a *)
     jump: "return" ["s"])%E.
 
@@ -278,7 +278,7 @@ Section array.
     Skip;;                                                      (* b as a place *)
     Seq Skip Skip;;                                             (* unfold *b *)
     let: "four" := MLit (VInt 4) in
-    pe_addr ((PEVal "b") .*{Aₛ} .[array_off 3 i32ₛ 1]) <-{MInt i32} "four";;  (* ( *b)[1] = 4 *)
+    pe_addr ((PEVal "b") .*{Aₛ} .[array_offset 3 i32ₛ 1]) <-{MInt i32} "four";;  (* ( *b)[1] = 4 *)
     Seq Skip Skip;;                                             (* fold *b *)
     jump: "return" ["b"])%E.
 

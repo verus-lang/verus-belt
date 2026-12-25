@@ -169,7 +169,7 @@ Section uniq_drop.
     iIntros "#†". iMod ("Inh" with "†") as "Own". iModIntro. iNext.
     iSplitR; [by iSplit|]. by iFrame.
   Qed.
-  Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_vtable_nil. Qed.
   (* The check of a mutable reference does not read its referent ([check_ptr]). *)
   Next Obligation.
     intros 𝔄 κ ty E [l x] [|d] g tid G σ fv v' ? Hfv Hag; iIntros "_ _ $ σ Own";
@@ -524,7 +524,7 @@ Section uniq_drop_borrow.
       iNext. destruct D as [|D']; [lia|]. simpl. iFrame "Bu".
       have Hu' : ty_vsize (uninit lm) u = syn_bsize 𝔅.
       { by rewrite (ty_vsize_uninit_of t) ty_vsize_sized ty_bsize_eq. }
-      iSplitL "Fr'"; [|iNext; rewrite uninit_vt_own_nodyn // /lm syn_ulm_kind syn_kind_sized //; apply sized]. rewrite Hu'. iSplitL "Fr'".
+      iSplitL "Fr'"; [|iNext; rewrite uninit_vtable_own_nodyn // /lm syn_ulm_kind syn_kind_sized //; apply sized]. rewrite Hu'. iSplitL "Fr'".
       - rewrite /prfn_wit oroot_fr_sized.
         rewrite own_blk_sized own_al_sized.
         rewrite (_: mty_size (lm_mty (uninit_meta (syn_meta 𝔅))) = syn_bsize 𝔅);

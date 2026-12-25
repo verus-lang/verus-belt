@@ -213,11 +213,11 @@ fallback when it is ill formed.
 
 ```coq
 Record union_layout := UnionL {
-  ul_offs : list nat; ul_chunks : list (nat * nat); ul_size : nat; ul_align : nat }.
+  ul_offsets : list nat; ul_chunks : list (nat * nat); ul_size : nat; ul_align : nat }.
 Definition ul_mty (UL : union_layout) (ms : list mty) : mty :=
-  MUnion (zip UL.(ul_offs) ms) UL.(ul_chunks) UL.(ul_size) UL.(ul_align).
+  MUnion (zip UL.(ul_offsets) ms) UL.(ul_chunks) UL.(ul_size) UL.(ul_align).
 Definition ul_wf (UL : union_layout) (ms : list mty) : Prop :=
-  length UL.(ul_offs) = length ms ∧ mty_wf (ul_mty UL ms) ∧ ul_covered UL ms.
+  length UL.(ul_offsets) = length ms ∧ mty_wf (ul_mty UL ms) ∧ ul_covered UL ms.
 Definition union_lay (UL : union_layout) (ms : list mty) : union_layout :=
   if decide (ul_wf UL ms) then UL else c_union_layout ms.
 Definition union_mty UL ms := ul_mty (union_lay UL ms) ms.
@@ -303,7 +303,7 @@ Definition union_bytes UL 𝔄l (cs : list (list abyte)) : list abyte :=
 Definition ufield_ok UL 𝔄l i (cs : list (list abyte)) (y : ~~(𝔄l !!ₗ i)) : Prop :=
   ∃ v, syn_val y = Some v ∧
     decode_value (syn_mty (𝔄l !!ₗ i))
-      (list_slice (union_off UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)) (union_bytes UL 𝔄l cs)) = Some v.
+      (list_slice (union_offset UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)) (union_bytes UL 𝔄l cs)) = Some v.
 
 syn_val (x : ~~(unionₛ UL 𝔄l)) :=
   match mapM (mapM fb_plain) x.1 with            (* fb_plain (inr b) = Some b, (inl _) = None *)
@@ -404,8 +404,8 @@ field place is selected by the index.
   `lrust_typing`, with a `Hint Extern` closing the `list mty` equation by `reflexivity`.
 - **Bytes** (`typing/bytes_layout.v`): `syn_pbytes_sound` (`PBAny`), `ty_fbytes_plain`,
   `syn_cells = []`, and the offset and size lemmas
-  (`union_off UL 𝔄l i := nth i (union_lay UL (syn_mty <$> 𝔄l)).(ul_offs) 0`, bounds, alignment),
-  as for `enum_off`.
+  (`union_offset UL 𝔄l i := nth i (union_lay UL (syn_mty <$> 𝔄l)).(ul_offsets) 0`, bounds, alignment),
+  as for `enum_offset`.
 
 ## 5. Values, expressions and places
 
@@ -468,7 +468,7 @@ definition:
   None => prfn_dummy x end`.
 - **`union_node UL tyl i child r d g tid l`**:
   `match r with inr s => match psum_proj i s with Some r' => union_rest UL 𝔄l i l ∗ child r' d g
-  tid (l +ₗ union_off UL 𝔄l i) | None => False end | inl _ => False end`.
+  tid (l +ₗ union_offset UL 𝔄l i) | None => False end | inl _ => False end`.
   - `union_rest UL 𝔄l i l := ∃ b1 b2, l ↦b b1 ∗ (l +ₗ (o_i + s_i)) ↦b b2 ∗ ⌜length b1 = o_i ∧
     length b2 = size − o_i − s_i⌝ ∗ ⌜thin_ptr_aligned l (syn_align (unionₛ UL 𝔄l))⌝`.
   - These are any bytes: a union has no validity, so the rest has no ghost part and does not
@@ -490,8 +490,8 @@ definition:
     the other entries to `None`.**
   - `pctx_in`: `∃ y, x.2 -!! i = Some y ∧ pctx_in K y`;
   - `pctx_path`: `false :: q`;
-  - `pctx_off`: `union_off UL 𝔄l i + pctx_off K`;
-  - `pctx_expr`, `pctx_fexpr`: `e +ₗ #(union_off UL 𝔄l i)`.
+  - `pctx_offset`: `union_offset UL 𝔄l i + pctx_offset K`;
+  - `pctx_expr`, `pctx_fexpr`: `e +ₗ #(union_offset UL 𝔄l i)`.
   - `pctx_mode`, `pctx_depth`, `pctx_pat`, `pctx_rfn`, `pctx_core`, `pctx_reset`, and the
     structural predicates (`pctx_noshrw`, `pctx_ownedw`, `pctx_nblk`, `pctx_sized`,
     `pctx_hfat`, `pctx_gukpos` at `uk_in k`, …): as `PSum`.
@@ -505,7 +505,7 @@ definition:
 
 There are about 150 `SumLty`/`PSum` cases in 17 files (lpath.v 47, ltype.v 23, pctx_acc.v 15,
 place_pshr.v 13, place_deep.v 10, place_res.v 9, lty_wf.v 8, place_sum.v 8, and others); each gets
-a `UnionFieldLty`/`PUnion` sibling. Most are copies with `enum_off` replaced by `union_off`. The
+a `UnionFieldLty`/`PUnion` sibling. Most are copies with `enum_offset` replaced by `union_offset`. The
 semantic lemmas that differ are §5.3 and §5.5.
 
 ### 5.3 The four rules
@@ -635,7 +635,7 @@ The values match the user's specification:
   - Making another field active through `&mut U` (`(*p).b = v` when `a` is valid) needs the leaf
     rule **`type_write_union_field_instr`** (U-6). It writes field `i` of an `OfTy (union_ty UL
     tyl)` leaf at any hole, including below `&uniq`:
-    - program `pctx_vexpr K p +ₗ #(union_off UL 𝔄l i) <-{syn_mty 𝔄i} pb`;
+    - program `pctx_vexpr K p +ₗ #(union_offset UL 𝔄l i) <-{syn_mty 𝔄i} pb`;
     - spec `∀ cs', ufield_ok … → post (pctx_set K x (cs', ponly i (Some b)))`;
     - the leaf stays `OfTy (union_ty UL tyl)`, which is the borrow's type.
 
@@ -898,7 +898,7 @@ Implemented as in §3.1, §3.2, §4 and §5.1 (`MkUnion`), with these deviations
 New definitions: `unionₛ`, `fbyte`, `pnone`, `ponly`, `union_meta`, `fb_plain`,
 `ufield_okb`, `union_val` and the `unionₛ` cases of every fixpoint (`syn_type.v`);
 `encode_union_chunks` (`minirust.v`); `typing/union.v`: `oprop`, `unil_ty`, `ucons_ty`,
-`union_ty`, `union_ty_lfts`, `union_ty_E`, the instances, `union_off`, `ucanon`,
+`union_ty`, `union_ty_lfts`, `union_ty_E`, the instances, `union_offset`, `ucanon`,
 `syn_mty_union`, `syn_val_ucanon`, `union_ty_own_pnone`/`_ponly`, `type_mk_union_instr`,
 `ucons_resolve`, `union_resolve`; example `typing/examples/union.v` (`mk_type`:
 `fn mk(x: u32) -> U { U { a: x } }` for `U { a: u32, b: [u8; 4] }` at the `repr(C)` layout).
@@ -921,7 +921,7 @@ Implemented as in §3.3, §5.2 and §5.5, with the deviations below.
   (which imports `programs`/`value_ctx`); `union.v` imports only `lft_contexts` and
   `bytes_layout`, and `ltype.v` exports it.
 - **Bytes** (`union.v`): `union_size`, `ubytes` (the chunks of memory bytes, as fancy
-  bytes), `union_off_bound`, `union_off_aligned`, `thin_ptr_aligned_union_field`,
+  bytes), `union_offset_bound`, `union_offset_aligned`, `thin_ptr_aligned_union_field`,
   `decode_value_union`, `union_bytes_field` (a valid union with entry `i` = `Some y`: the
   bytes of field `i` represent `y`, by coverage), `union_bytes_ponly`, `union_bytes_pnone`
   (the converse: bytes whose field `i` represents `y` / any bytes give a valid union with
@@ -995,7 +995,7 @@ also in the owned-root form `p ◁ₗown{n} …`, the instances at `POwn n K`):
   closing view shift of the borrow allows any new value); the fold converts the node into the
   payload of some value in a predicate (the chunks are only known once the contents are
   forced). The pinned state changes as a write does (§5.5).
-- **(U-6)** `type_write_union_field_instr`: `(pctx_vexpr K p +ₗ #(union_off UL 𝔄l i))
+- **(U-6)** `type_write_union_field_instr`: `(pctx_vexpr K p +ₗ #(union_offset UL 𝔄l i))
   <-{ty_mty (tyl +!! i)} pb` for `p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl))` and
   `pb ◁ᵥ tyl +!! i`, at any `K` (also below `&uniq`), leaf unchanged, spec `∀ cs, is_Some
   (syn_val (cs, ponly i (Some b))) → post (pctx_set K x (cs, ponly i (Some b)))`; side

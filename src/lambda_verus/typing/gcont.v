@@ -375,7 +375,7 @@ Section gcells_defs.
 
   Global Instance gcells_timeless l m fv : Timeless (gcells l m fv).
   Proof.
-    revert l m. induction fv as [z|b|lp|lp pm|fvs IH|t d IH|g|cs ces IH|vt mv fv IH] using FValue_ind'; intros l m; simpl;
+    revert l m. induction fv as [z|b|lp|lp pm|fvs IH|t d IH|g|cs ces IH|vtable mv fv IH] using FValue_ind'; intros l m; simpl;
       try apply _.
     - destruct m as [| | |fs sz al| |]; try apply _. generalize 0%nat.
       induction IH as [|fv fvs Hfv _ IH']; intros k; [apply _|].
@@ -423,7 +423,7 @@ Section gcells_defs.
 
   Lemma gcells_mcells l m fv : gcells l m fv ⊣⊢ [∗ list] c ∈ mcells m fv, gcell_at l c.
   Proof.
-    revert l m. induction fv as [z|b|lp|lp pm|fvs IH|t d IH|g|cs ces IH|vt mv fv IH] using FValue_ind'; intros l m.
+    revert l m. induction fv as [z|b|lp|lp pm|fvs IH|t d IH|g|cs ces IH|vtable mv fv IH] using FValue_ind'; intros l m.
     1-4: simpl; rewrite ?big_sepL_nil; iSplit; by iIntros.
     - destruct m as [| | |fs sz al| |]; try (simpl; rewrite ?big_sepL_nil; iSplit; by iIntros).
       rewrite gcells_tuple mcells_tuple big_sepL_concat_imap.
@@ -451,7 +451,7 @@ Section gcells_defs.
 
   Lemma gcells_erase l m fv : gcells l (mty_erase m) fv ⊣⊢ gcells l m fv.
   Proof.
-    revert l m. induction fv as [z|b|lp|lp pm|fvs IH|t d IH|g|cs ces IH|vt mv fv IH] using FValue_ind'; intros l m.
+    revert l m. induction fv as [z|b|lp|lp pm|fvs IH|t d IH|g|cs ces IH|vtable mv fv IH] using FValue_ind'; intros l m.
     1-4: by destruct m.
     - destruct m as [| |pt|fs sz al| |]; try done.
       rewrite mty_erase_tuple !gcells_tuple. apply big_sepL_proper=> k fvk Hk.
@@ -540,8 +540,8 @@ Section gcells_defs.
     gcells l m fv -∗ gcells (l +ₗ o) m' fv' ∗ (gcells (l +ₗ o) m' fv' -∗ gcells l m fv).
   Proof.
     intros Hsub. revert l.
-    induction Hsub as [m fv|fs sz al fvs k off fm fvk o m' fv' Hk Hfvk Hsub IH
-      |vars d sz al t w vm off tg o m' fv' Hvm Hsub IH]; intros l.
+    induction Hsub as [m fv|fs sz al fvs k offset fm fvk o m' fv' Hk Hfvk Hsub IH
+      |vars d sz al t w vm offset tg o m' fv' Hvm Hsub IH]; intros l.
     - rewrite shift_thin_ptr_0_nat. iIntros "$". by iIntros "$".
     - rewrite gcells_tuple. iIntros "H".
       iDestruct (big_sepL_lookup_acc with "H") as "[Hk Cl]"; [done|].

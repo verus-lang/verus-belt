@@ -30,27 +30,27 @@ Section pcell_tail_example.
   Definition S3_ty : type (tstructₛ S_head ([intₛ i32] ++ [arrayₛ 3 (intₛ i32)])) :=
     tstruct_ty S_head (+[i32t] h++ +[array_ty 3 i32t]).
 
-  Definition S_head_off : nat := tstruct_off S_head [intₛ i32] 0.
+  Definition S_head_offset : nat := tstruct_offset S_head [intₛ i32] 0.
 
   (** The struct place of [S]: the field [head] and the slice place of [data]; [Khead]: the
       field [head] of the view of a shared reference to [S]. *)
   Notation Sp := (GStructLty S_head true +[OfTy i32t; SliceLty i32t]).
   Notation Khead α := (PShr α (GPField S_head true +[] (PHole (𝔅:=intₛ i32)) +[SliceLty i32t])).
 
-  Lemma S_goffs_head : tstruct_goffs S_head [intₛ i32; sliceₛ (intₛ i32)] !! 0%nat = Some S_head_off.
+  Lemma S_goffsets_head : tstruct_goffsets S_head [intₛ i32; sliceₛ (intₛ i32)] !! 0%nat = Some S_head_offset.
   Proof.
     change [intₛ i32; sliceₛ (intₛ i32)] with ([intₛ i32] ++ [sliceₛ (intₛ i32)]).
-    rewrite tstruct_goffs_snoc lookup_app_l; [|rewrite length_tstruct_offs /=; lia].
-    destruct (lookup_lt_is_Some_2 (tstruct_lay S_head [intₛ i32]).(sl_offs) 0) as [o Ho];
-      [rewrite length_tstruct_offs /=; lia|].
-    by rewrite /S_head_off /tstruct_off Ho.
+    rewrite tstruct_goffsets_snoc lookup_app_l; [|rewrite length_tstruct_offsets /=; lia].
+    destruct (lookup_lt_is_Some_2 (tstruct_lay S_head [intₛ i32]).(sl_offsets) 0) as [o Ho];
+      [rewrite length_tstruct_offsets /=; lia|].
+    by rewrite /S_head_offset /tstruct_offset Ho.
   Qed.
 
   (** The place [s.head] of the referent of the pointer [s] to an [S]. *)
-  Notation head_pl s := ((PEVal s) .*{Sₛ} .[S_head_off]).
+  Notation head_pl s := ((PEVal s) .*{Sₛ} .[S_head_offset]).
 
   Lemma Khead_vptr α (vs: val) : pctx_vptr (Khead α) vs = pe_ptr (head_pl vs).
-  Proof. by rewrite /pctx_vptr /= /S_head_off /tstruct_off /=. Qed.
+  Proof. by rewrite /pctx_vptr /= /S_head_offset /tstruct_offset /=. Qed.
 
   Definition ret_box : predl_trans' [boxₛ Sₛ] (Π! [boxₛ Sₛ]) := λ post '-[b], post -[b].
 

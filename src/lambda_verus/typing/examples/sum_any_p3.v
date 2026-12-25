@@ -65,8 +65,8 @@ Section sum_any_joins.
     PLocal n (PSum EL tyl 1%fin w1 (PField UL +[OfTy boxt] PHole +[])).
   Local Definition T0l : syn_typel := [intₛ i32; boxₛ (intₛ i32)].
   Local Definition T1l : syn_typel := [boxₛ (intₛ i32); intₛ i32].
-  Local Notation e_l0 vx := ((PEAt vx) .as[0] .[enum_off EL El 0] .[struct_off TL T0l 0]).
-  Local Notation e_r1 vx := ((PEAt vx) .as[1] .[enum_off EL El 1] .[struct_off UL T1l 1]).
+  Local Notation e_l0 vx := ((PEAt vx) .as[0] .[enum_offset EL El 0] .[struct_offset TL T0l 0]).
+  Local Notation e_r1 vx := ((PEAt vx) .as[1] .[enum_offset EL El 1] .[struct_offset UL T1l 1]).
 
   (** The states of [e] after the arms: [Left.0] moved out at variant [Left], [Right.1] at
       [Right]. *)

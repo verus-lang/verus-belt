@@ -175,7 +175,7 @@ gtransit m fv v :=
     (fvalue.v:397).
   - `gtransit_lift`: `lp := inr <$> replicate (mty_size m) Uninit`. Then `fb_mix lp bs' =
     inr <$> bs'`, and `gcont_of_bytes` (gcont.v:386) is exact.
-  - `val_cells_tuple`: `lp := fill_fields (zip offs lps) (inr <$> replicate sz Uninit)`. It
+  - `val_cells_tuple`: `lp := fill_fields (zip offsets lps) (inr <$> replicate sz Uninit)`. It
     needs an exact form of `gcont_tuple` (`gcont_c_tuple`, about 40 lines). The registry merge
     after closing is unchanged.
   - `val_cells_enum`: `lp := inr Uninit … ++ lp_payload ++ inr Uninit …`. `gcont_enum_intro`
@@ -214,7 +214,7 @@ Lemma val_cells_union fs chs sz al i o fm fv w :
 - `uinit_chunks UL 𝔄l := union_fchunks UL 𝔄l (replicate (union_size UL 𝔄l) (inr Uninit))`
   (typing/bytes_layout.v).
 - By `union_merge_at_fchunks` (bytes_layout.v:1412), `union_merge UL 𝔄l (uinit_chunks UL 𝔄l) i
-  fb = union_fchunks UL 𝔄l (list_inserts (union_off UL 𝔄l i) fb (replicate … (inr Uninit)))`.
+  fb = union_fchunks UL 𝔄l (list_inserts (union_offset UL 𝔄l i) fb (replicate … (inr Uninit)))`.
   That is the fancy chunks of D2 at the syn level.
 - New `ucanon_merge`: `syn_val a = Some v → ucanon UL 𝔄l i a = union_merge UL 𝔄l (uinit_chunks
   UL 𝔄l) i (inr <$> encode_value _ v)` (about 15 lines).
@@ -349,7 +349,7 @@ Implemented with **M-1 (b)** (canonical labels), M-2 (a). Differences from §1.3
 - D2: `val_cells_union` (typing/value_ctx.v) with `ucell_of i fv` (lang/fvalue.v), via
   `gcont_c_union_one`, `union_field_decode`, `fchunks_mk_union`.
 - D3/D4: `syn_cfbytes a` (the canonical fancy bytes of a value), `ucanon_f UL 𝔄l i a :=
-  union_fchunks (list_inserts off (syn_cfbytes a) (replicate size (inr Uninit)))`, with
+  union_fchunks (list_inserts offset (syn_cfbytes a) (replicate size (inr Uninit)))`, with
   `ucanon_f_val` (= `ucanon` for a value with a MiniRust value) and `syn_fval_union_mk`; the
   pure part of `union_frepr_ponly` became `union_fval_ponly`. `syn_fval_nocells_lift` gives
   the lift of a cell-free fancy value. The rule:
@@ -505,7 +505,7 @@ Definition bt_kid (t: btree) : btree := default (bt_leaf []) (snd <$> head (filt
 of every `*_bnode` becomes `tπ : proph btree`. Each node equation is the old one on `bt_bytes`,
 plus its kids:
 - leaves, `ptr_bcell` without a pointee, moved leaves, shared-blocked leaves: `kids = []`;
-- `struct_bnode`: the kids of the fields, shifted by `struct_goffs` (`struct_tree`, which
+- `struct_bnode`: the kids of the fields, shifted by `struct_goffsets` (`struct_tree`, which
   extends `struct_bytes`, ltype.v:1151);
 - `sum_bnode`, `union_bnode`: the payload's kids shifted by `length b1`;
 - slices and arrays: the elements' kids shifted by `j * size`; `ConcatLty`: by `px_len px * size`;

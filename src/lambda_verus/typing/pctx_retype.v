@@ -19,7 +19,7 @@ Section pctx_retype.
     pctx_hole_offset (pctx_retype K 𝔅') (pctx_reset K x y) = pctx_hole_offset K x.
   Proof.
     induction K in x |- *; simpl; try destr_tail; intros Hn Hs Hk; try done.
-    rewrite papp_sepr /= IHK //. f_equal. rewrite /struct_goff. by rewrite struct_off_retype.
+    rewrite papp_sepr /= IHK //. f_equal. rewrite /struct_goffset. by rewrite struct_offset_retype.
   Qed.
 
   Lemma pctx_in_region_retype {𝔅 𝔄} (K: pctx 𝔅 𝔄) 𝔅' :
@@ -54,24 +54,24 @@ Section pctx_retype.
       cbn [pctx_retype pctx_reset pctx_rfn pctx_in_region pctx_hole_offset pctx_hslot prfn_bmask].
       rewrite papp_sepl papp_sepr /=.
       rewrite !pmap_app /= !plist_to_list_app_cons.
-      rewrite /fslot /= struct_offs_retype // syn_bsize_root_retype //.
+      rewrite /fslot /= struct_offsets_retype // syn_bsize_root_retype //.
       have IH' := IH (phd (psepr x)) ζm _ r r' (syn_bsize 𝔄f) Hs Hk Hn Hf'. simpl in IH'.
       rewrite IH'.
       set ma := plist_to_list (pmap _ (fields_rfn ζm q lb 0 (psepl x))).
       have Hma : length ma = length 𝔄lb by rewrite /ma length_plist_to_list.
-      have Ho : struct_offs L (𝔄lb ++ 𝔄f :: 𝔄la) !! length ma =
-          Some (struct_off L (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb)).
-      { rewrite Hma. apply struct_off_lookup. rewrite length_app /=. lia. }
+      have Ho : struct_offsets L (𝔄lb ++ 𝔄f :: 𝔄la) !! length ma =
+          Some (struct_offset L (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb)).
+      { rewrite Hma. apply struct_offset_lookup. rewrite length_app /=. lia. }
       set mk := prfn_bmask (pctx_rfn K (phd (psepr x)) ζm (false :: replicate (length 𝔄lb) true ++ q) r) (syn_bsize 𝔄f) π.
       destruct (pctx_in_region K) eqn:Hreg; [|done].
       destruct (Hf (Is_true_eq_left _ Hreg)) as (Hfit & Hd & _).
-      have Hdm : ∀ j o' m'', j < length ma → zip (struct_offs L (𝔄lb ++ 𝔄f :: 𝔄la)) ma !! j = Some (o', m'') →
-          o' + length m'' ≤ struct_off L (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb) ∨
-          struct_off L (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb) + length mk ≤ o'.
+      have Hdm : ∀ j o' m'', j < length ma → zip (struct_offsets L (𝔄lb ++ 𝔄f :: 𝔄la)) ma !! j = Some (o', m'') →
+          o' + length m'' ≤ struct_offset L (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb) ∨
+          struct_offset L (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb) + length mk ≤ o'.
       { intros j o' m'' Hj Hz. rewrite /mk length_prfn_bmask. apply (Hd j); [lia|].
         rewrite lookup_zip_with in Hz. rewrite lookup_zip_with -(length_pmap_bmask false _ π).
-        change (struct_goffs L false (𝔄lb ++ 𝔄f :: 𝔄la)) with (struct_offs L (𝔄lb ++ 𝔄f :: 𝔄la)).
-        destruct (struct_offs L (𝔄lb ++ 𝔄f :: 𝔄la) !! j); [|done]. simpl in Hz |- *.
+        change (struct_goffsets L false (𝔄lb ++ 𝔄f :: 𝔄la)) with (struct_offsets L (𝔄lb ++ 𝔄f :: 𝔄la)).
+        destruct (struct_offsets L (𝔄lb ++ 𝔄f :: 𝔄la) !! j); [|done]. simpl in Hz |- *.
         rewrite list_lookup_fmap -/ma. destruct (ma !! j); [|done]. simpl in Hz |- *.
         by injection Hz as -> ->. }
       rewrite (fill_fields_replace_mid _ ma _ mk _ _ _ Ho); [|by rewrite length_inserts|done].
@@ -83,12 +83,12 @@ Section pctx_retype.
   Lemma pctx_rmk_no_sum {𝔅 𝔄} (K: pctx 𝔅 𝔄) mk : pctx_no_sum K → pctx_rmk K mk = mk.
   Proof. induction K; simpl; try destruct u; try done. Qed.
 
-  Lemma pad_own_at_sizes l offs ms ms' sz bs :
-    mty_size <$> ms = mty_size <$> ms' → pad_own_at l (zip offs ms) sz bs = pad_own_at l (zip offs ms') sz bs.
+  Lemma pad_own_at_sizes l offsets ms ms' sz bs :
+    mty_size <$> ms = mty_size <$> ms' → pad_own_at l (zip offsets ms) sz bs = pad_own_at l (zip offsets ms') sz bs.
   Proof.
-    intros Hs. have Hin : ∀ i, in_field (zip offs ms) i ↔ in_field (zip offs ms') i.
+    intros Hs. have Hin : ∀ i, in_field (zip offsets ms) i ↔ in_field (zip offsets ms') i.
     { intros i. rewrite /in_field. revert ms ms' Hs.
-      induction offs as [|o offs IH]; intros [|m ms] [|m' ms'] Hs; simplify_eq/=;
+      induction offsets as [|o offsets IH]; intros [|m ms] [|m' ms'] Hs; simplify_eq/=;
         try (split; intros (? & Hf & _); by apply elem_of_nil in Hf).
       split; intros (f & [->|Hf]%elem_of_cons & Hi); simpl in *.
       - exists (o, m'). split; [by left|]. simpl. by rewrite -H.
@@ -98,7 +98,7 @@ Section pctx_retype.
       - destruct (proj2 (IH ms ms' H0) (ex_intro _ f (conj Hf Hi))) as (f' & ? & ?).
         exists f'. split; [by right|done]. }
     rewrite /pad_own_at. f_equal. f_equal. fun_ext=> i. fun_ext=> b.
-    destruct (decide (in_field (zip offs ms) i)), (decide (in_field (zip offs ms') i)); naive_solver.
+    destruct (decide (in_field (zip offsets ms) i)), (decide (in_field (zip offsets ms') i)); naive_solver.
   Qed.
 
   Lemma struct_vpad_at_retype {𝔅 𝔄lb 𝔄 𝔄la} (K: pctx 𝔅 𝔄) 𝔅' L pm pm' l bs :
@@ -107,7 +107,7 @@ Section pctx_retype.
       struct_vpad_at L false (𝔄lb ++ 𝔄 :: 𝔄la) pm l bs.
   Proof.
     intros Hn Hs Hk. have Hl := pctx_layout_fields (𝔄lb:=𝔄lb) (𝔄la:=𝔄la) K 𝔅' Hn Hs Hk.
-    rewrite /struct_vpad_at /struct_fields (struct_offs_layout L _ _ Hl) (struct_size_layout L _ _ Hl).
+    rewrite /struct_vpad_at /struct_fields (struct_offsets_layout L _ _ Hl) (struct_size_layout L _ _ Hl).
     rewrite (pad_own_at_sizes _ _ _ (syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄la)); [|by apply syn_layouts_eq in Hl as [-> _]].
     by destruct (proj1 (syn_layout_eq _ _) (syn_layout_struct L _ _ Hl)) as [_ ->].
   Qed.
@@ -139,10 +139,10 @@ Section pctx_retype.
       the facts of the new hole follow from those of the old one. *)
   (** The alignment of [vptr_okm] is that of the block of an owned pointee ([syn_malign]). *)
   Lemma vptr_okm_malign 𝔄 l pm :
-    vptr_okm 𝔄 l pm ⊣⊢ ⌜thin_ptr_aligned l (syn_malign 𝔄 pm)⌝ ∗ pm_vt_own pm.
+    vptr_okm 𝔄 l pm ⊣⊢ ⌜thin_ptr_aligned l (syn_malign 𝔄 pm)⌝ ∗ pm_vtable_own pm.
   Proof.
     rewrite /vptr_okm /syn_malign. destruct (syn_sized 𝔄) eqn:Hs; [|done].
-    have Hk : syn_kind 𝔄 ≠ MKVt. { rewrite syn_kind_sized; [done|by rewrite Hs]. }
+    have Hk : syn_kind 𝔄 ≠ MKVtable. { rewrite syn_kind_sized; [done|by rewrite Hs]. }
     by rewrite (lm_vmty_aligned_nodyn 𝔄 l pm Hk).
   Qed.
 
@@ -348,14 +348,14 @@ Section pctx_retype.
       iDestruct (IH with "Kf") as (tπk') "(Kf & %Hkk & %Hkm)"; [done..|].
       have Hlk : ∀ π, length (bt_bytes (tπk' π)) = length (bt_bytes (tπk π)).
       { intros π. rewrite Hkk. destruct (pctx_in_region K); [by rewrite length_inserts|done]. }
-      iExists (struct_tree (struct_goffs L false (𝔄lb ++ 𝔄f :: 𝔄la)) (tπsb ++ tπk' :: tπsa) bs).
-      have Ho := struct_offs_retype (𝔄lb:=𝔄lb) (𝔄la:=𝔄la) K 𝔅' L Hn Hs Hk.
-      have Ho1 := struct_off_retype (𝔄lb:=𝔄lb) (𝔄la:=𝔄la) K 𝔅' L (length 𝔄lb) Hn Hs Hk.
+      iExists (struct_tree (struct_goffsets L false (𝔄lb ++ 𝔄f :: 𝔄la)) (tπsb ++ tπk' :: tπsa) bs).
+      have Ho := struct_offsets_retype (𝔄lb:=𝔄lb) (𝔄la:=𝔄la) K 𝔅' L Hn Hs Hk.
+      have Ho1 := struct_offset_retype (𝔄lb:=𝔄lb) (𝔄la:=𝔄la) K 𝔅' L (length 𝔄lb) Hn Hs Hk.
       iSplitL.
       { rewrite Ex. cbn [pctx_retype pctx_obgownb]. rewrite papp_sepl papp_sepr.
         iExists tπsb, tπk', tπsa, bs.
-        change (struct_goffs L false ?l) with (struct_offs L l).
-        change (struct_goff L false ?l ?j) with (struct_off L l j).
+        change (struct_goffsets L false ?l) with (struct_offsets L l).
+        change (struct_goffset L false ?l ?j) with (struct_offset L l j).
         rewrite Ho Ho1. cbn [phd ptl]. iFrame "Fb Fa Kf".
         iSplit; [done|]. iSplitR; last first.
         { cbn [struct_vpad_atb]. rewrite (struct_vpad_at_retype K 𝔅' L (pctx_rpmeta (PField L lb K la) x pm)) //. }
@@ -364,14 +364,14 @@ Section pctx_retype.
         intros j o' t Hj Hoj Ht. rewrite Hlk. by apply (Hd j o' t). }
       iSplit; last first.
       { iPureIntro. intros π. destruct (Hf π) as [Hf1 Hd].
-        have Ho2 : struct_goffs L false (𝔄lb ++ 𝔄f :: 𝔄la) !! length ((λ tπ, tπ π) <$> tπsb) =
-            Some (struct_goff L false (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb)).
-        { rewrite length_fmap Hnb. apply struct_goff_lookup. rewrite length_app /=. lia. }
-        set T := bt_marks (struct_tree (struct_goffs L false (𝔄lb ++ 𝔄f :: 𝔄la)) (tπsb ++ tπk :: tπsa) bs π).
-        have Hrep : bt_marks (struct_tree (struct_goffs L false (𝔄lb ++ 𝔄f :: 𝔄la)) (tπsb ++ tπk' :: tπsa) bs π) =
-            list_inserts (struct_goff L false (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb)) (bt_marks (tπk' π)) T.
+        have Ho2 : struct_goffsets L false (𝔄lb ++ 𝔄f :: 𝔄la) !! length ((λ tπ, tπ π) <$> tπsb) =
+            Some (struct_goffset L false (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb)).
+        { rewrite length_fmap Hnb. apply struct_goffset_lookup. rewrite length_app /=. lia. }
+        set T := bt_marks (struct_tree (struct_goffsets L false (𝔄lb ++ 𝔄f :: 𝔄la)) (tπsb ++ tπk :: tπsa) bs π).
+        have Hrep : bt_marks (struct_tree (struct_goffsets L false (𝔄lb ++ 𝔄f :: 𝔄la)) (tπsb ++ tπk' :: tπsa) bs π) =
+            list_inserts (struct_goffset L false (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb)) (bt_marks (tπk' π)) T.
         { rewrite /T /struct_tree !fmap_app !fmap_cons. by apply bt_fill_mreplace. }
-        have Hid : T = list_inserts (struct_goff L false (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb)) (bt_marks (tπk π)) T.
+        have Hid : T = list_inserts (struct_goffset L false (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb)) (bt_marks (tπk π)) T.
         { rewrite /T /struct_tree !fmap_app !fmap_cons. by apply bt_fill_mreplace. }
         have HT : bt_marks (tπ π) = T by rewrite Htπ.
         have HlT : length T = length bs by rewrite /T length_bt_marks /struct_tree bt_bytes_fill length_fmap.
@@ -381,14 +381,14 @@ Section pctx_retype.
           apply ins_change_step; [rewrite length_bt_marks HlT; lia|by rewrite -Hid|rewrite length_pctx_rmk !length_bt_marks Hl; lia].
         + by rewrite -Hid. }
       iPureIntro. intros π. destruct (Hf π) as [Hf1 Hd].
-      set T := bt_bytes (struct_tree (struct_goffs L false (𝔄lb ++ 𝔄f :: 𝔄la)) (tπsb ++ tπk :: tπsa) bs π).
-      have Hrep : bt_bytes (struct_tree (struct_goffs L false (𝔄lb ++ 𝔄f :: 𝔄la)) (tπsb ++ tπk' :: tπsa) bs π) =
-          list_inserts (struct_goff L false (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb)) (bt_bytes (tπk' π)) T.
+      set T := bt_bytes (struct_tree (struct_goffsets L false (𝔄lb ++ 𝔄f :: 𝔄la)) (tπsb ++ tπk :: tπsa) bs π).
+      have Hrep : bt_bytes (struct_tree (struct_goffsets L false (𝔄lb ++ 𝔄f :: 𝔄la)) (tπsb ++ tπk' :: tπsa) bs π) =
+          list_inserts (struct_goffset L false (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb)) (bt_bytes (tπk' π)) T.
       { rewrite /T /struct_tree !fmap_app !fmap_cons. apply bt_fill_replace; [|done|done].
-        rewrite length_fmap Hnb. apply struct_goff_lookup. rewrite length_app /=. lia. }
-      have Hid : T = list_inserts (struct_goff L false (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb)) (bt_bytes (tπk π)) T.
+        rewrite length_fmap Hnb. apply struct_goffset_lookup. rewrite length_app /=. lia. }
+      have Hid : T = list_inserts (struct_goffset L false (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb)) (bt_bytes (tπk π)) T.
       { rewrite /T /struct_tree !fmap_app !fmap_cons. apply bt_fill_replace; [|done|done].
-        rewrite length_fmap Hnb. apply struct_goff_lookup. rewrite length_app /=. lia. }
+        rewrite length_fmap Hnb. apply struct_goffset_lookup. rewrite length_app /=. lia. }
       have HT : bt_bytes (tπ π) = T by rewrite Htπ.
       rewrite Hrep HT (Hkk π).
       cbn [pctx_in_region pctx_hole_offset]. destruct (pctx_in_region K) eqn:Hreg.

@@ -464,7 +464,7 @@ Section array_grd.
   Proof.
     iIntros (Hal Hv) "#Gs".
     iApply (bytes_grd_struct_r _ _ _ (array_lay n 𝔄) _ (hreplicate n ty) with "[] [%] []").
-    - rewrite struct_offs_array /array_offs fields_frz_grd_array. done.
+    - rewrite struct_offsets_array /array_offsets fields_frz_grd_array. done.
     - by rewrite /struct_size struct_lay_array_syn.
     - iExists (replicate (struct_size (array_lay n 𝔄) (replicate n 𝔄)) inhabitant).
       iApply (guards_weaken_rhs_wand with "[]"); [iApply (guards_true _ G)|].
@@ -483,13 +483,13 @@ Section array_grd.
     set bs : list abyte := replicate (struct_size (array_lay n 𝔄) (replicate n 𝔄)) inhabitant.
     have Hsz : struct_size (array_lay n 𝔄) (replicate n 𝔄) = (n * syn_bsize 𝔄)%nat.
     { by rewrite /struct_size struct_lay_array_syn. }
-    have Hfill : fill_fields (zip (struct_offs (array_lay n 𝔄) (replicate n 𝔄)) fbss) (inr <$> bs) =
+    have Hfill : fill_fields (zip (struct_offsets (array_lay n 𝔄) (replicate n 𝔄)) fbss) (inr <$> bs) =
       concat fbss.
-    { rewrite struct_offs_array /array_offs Hlen fill_fields_stride //.
+    { rewrite struct_offsets_array /array_offsets Hlen fill_fields_stride //.
       by rewrite length_fmap length_replicate Hsz Hlen. }
     rewrite -Hfill.
     iApply (bytes_xgrd_struct_r _ _ _ (array_lay n 𝔄) _ (hreplicate n ty) with "[] [%] []").
-    - rewrite struct_offs_array /array_offs fields_frz_xgrd_array. done.
+    - rewrite struct_offsets_array /array_offsets fields_frz_xgrd_array. done.
     - by rewrite Hsz.
     - iApply (guards_weaken_rhs_wand with "[]"); [iApply (guards_true _ G)|].
       iIntros "!> _". iSplitR; [by iApply struct_vpad_at_array|by iIntros].
@@ -542,7 +542,7 @@ Section array_grd.
     have Hv : ptr_valid_range l (n * syn_bsize 𝔄).
     { revert Hv0 Hv1. rewrite /ptr_valid_range /shift_thin_ptr /=. nia. }
     iApply (bytes_grd_struct_r _ _ _ (array_lay n 𝔄) _ (hreplicate n ty) with "[] [%] []").
-    - rewrite struct_offs_array /array_offs fields_frz_grd_array. done.
+    - rewrite struct_offsets_array /array_offsets fields_frz_grd_array. done.
     - by rewrite /struct_size struct_lay_array_syn.
     - iExists (replicate (struct_size (array_lay n 𝔄) (replicate n 𝔄)) inhabitant).
       iDestruct "G0" as "[_ (%fbs & G0)]". rewrite Nat.mul_0_l shift_thin_ptr_0_nat.
@@ -596,7 +596,7 @@ Section pctx_shr.
     match K in pctx 𝔅 𝔄 return ~~𝔄 → thin_ptr → iProp Σ with
     | PHole => λ _ _, True
     | @GPField _ _ _ 𝔄lb 𝔄 𝔄la Lay u _ K _ => λ y l,
-        pctx_sguards K n k G (phd (psepr y)) (l +ₗ struct_goff Lay u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
+        pctx_sguards K n k G (phd (psepr y)) (l +ₗ struct_goffset Lay u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
     (* An owned pointer, a unique borrow, a shared reference or a resolved unique borrow: a
        pointer of the metadata of its pointee or referent (an owned pointer below a shared
        reference is fat for a slice pointee, [own_ty]). *)
@@ -604,10 +604,10 @@ Section pctx_shr.
         ptr_sgrd (pctx_fat K true) G k l y.1.1 y.2 ∗ pctx_sguards K n k G y.2 y.1.1
     | @PSum _ _ _ 𝔄l EL _ i w K => λ y l,
         pctx_sguards K n k G (psum_proj_or i y w)
-          (l +ₗ enum_off EL 𝔄l i)
+          (l +ₗ enum_offset EL 𝔄l i)
     | @PUnionF _ _ _ 𝔄l UL _ _ i w K => λ y l,
         pctx_sguards K n k G (union_get i y w)
-          (l +ₗ union_off UL 𝔄l i)
+          (l +ₗ union_offset UL 𝔄l i)
     | PUniq _ K => λ y l,
         ptr_sgrd (pctx_fat K true) G k l (uniq_bor_thin_ptr y) (uniq_bor_current y) ∗
         pctx_sguards K n k G (uniq_bor_current y) (uniq_bor_thin_ptr y)
@@ -650,8 +650,8 @@ Section pctx_shr.
     - iIntros "[(%pm & _ & %Hr & [%Ha _] & _) S]". apply lm_vmty_aligned in Ha.
       iDestruct (IH _ _ HS with "S") as %IH'. iPureIntro. intros _ _. by apply IH'.
     - iIntros "S". iDestruct (IH _ _ HS with "S") as %IH'. iPureIntro. intros Hl Hal.
-      have Hl' : ptr_valid_range (l +ₗ enum_off EL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)).
-      { eapply ptr_valid_range_shift; [done|]. apply enum_off_bound. }
+      have Hl' : ptr_valid_range (l +ₗ enum_offset EL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)).
+      { eapply ptr_valid_range_shift; [done|]. apply enum_offset_bound. }
       apply IH'; [|by apply thin_ptr_aligned_enum_payload].
       rewrite syn_vbsize_sized; [done|]. eapply ptr_valid_range_sized.
       rewrite /psum_proj_or. exact Hl'.
@@ -681,8 +681,8 @@ Section pctx_shr.
       destruct (syn_align_slice_or 𝔄s) as [Hs| ->]; [|apply thin_ptr_aligned_1].
       have ? : Sized 𝔄s := Hs. by rewrite syn_align_slice.
     - iIntros "S". iDestruct (IH _ _ HS with "S") as %IH'. iPureIntro. intros Hl Hal.
-      have Hl' : ptr_valid_range (l +ₗ union_off UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)).
-      { eapply ptr_valid_range_shift; [done|]. apply union_off_bound. }
+      have Hl' : ptr_valid_range (l +ₗ union_offset UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)).
+      { eapply ptr_valid_range_shift; [done|]. apply union_offset_bound. }
       apply IH'; [|by apply thin_ptr_aligned_union_field].
       rewrite syn_vbsize_sized; [done|]. eapply ptr_valid_range_sized.
       rewrite /union_get. exact Hl'.

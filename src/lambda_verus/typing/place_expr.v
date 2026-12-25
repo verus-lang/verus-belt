@@ -40,9 +40,9 @@ Inductive place_expr : Type :=
     referent (MiniRust's [ty.layout], for the flag [aligned]); [None]: the root of a place at
     an address ([PEAt]). *)
 | PEDeref (k: meta_kind) (ols: option lay_strategy) (p: place_expr)
-(** [Field]: at the offset [off]; [k ≠ MKThin]: an unsized tail, which keeps the metadata of
+(** [Field]: at the offset [offset]; [k ≠ MKThin]: an unsized tail, which keeps the metadata of
     [p]. *)
-| PEField (off: nat) (k: meta_kind) (p: place_expr)
+| PEField (offset: nat) (k: meta_kind) (p: place_expr)
 (** [Downcast]: the variant [i] (the same pointer). *)
 | PEDowncast (i: nat) (p: place_expr)
 (* VerusBelt's slice places ([design_docs/layout-meta-and-slices.md], §8; no MiniRust
@@ -80,7 +80,7 @@ Definition pe_kind (p: place_expr) : meta_kind :=
     [thin_pointer]): the value itself, or the thin pointer of a wide pointer
     ([GetThinPointer]). *)
 Definition ptr_addr (k: meta_kind) (v: expr) : expr :=
-  match k with MKThin => v | MKLen | MKVt => UnOp ThinPtrOp v end.
+  match k with MKThin => v | MKLen | MKVtable => UnOp ThinPtrOp v end.
 
 (** The number of elements [px]: a constant, its path (a closed expression, [px_closed],
     which evaluates to the length: a path whose length is owned has a value, [px_ok]), or, for
@@ -107,11 +107,11 @@ Definition px_expr (px: plen) (sz: nat) : expr :=
 Definition pe_load (k: meta_kind) (pa: expr) (q: place_expr) : expr :=
   match q with PEVal e => e | _ => Load Na1Ord (ptr_mty k) pa end.
 
-(** MiniRust's [ptr.widen(root.ptr.metadata)] after the offset [off] of a field, for a
+(** MiniRust's [ptr.widen(root.ptr.metadata)] after the offset [offset] of a field, for a
     metadata of kind [k]: the pointer [v] is evaluated once; the wide pointer is raw. *)
-Definition widen (k: meta_kind) (v off: expr) : expr :=
+Definition widen (k: meta_kind) (v offset: expr) : expr :=
   (let: "f" := v in
-   BinOp (ConstructWideOp (PTRaw k)) (UnOp ThinPtrOp "f" +ₗ off) (UnOp MetaOp "f"))%E.
+   BinOp (ConstructWideOp (PTRaw k)) (UnOp ThinPtrOp "f" +ₗ offset) (UnOp MetaOp "f"))%E.
 
 (** The pointer [v] to a slice, without its first [px] elements of size [sz]. *)
 Definition sub_ptr (v: expr) (px: plen) (sz: nat) : expr :=
@@ -167,7 +167,7 @@ Fixpoint pe_place_a (p: place_expr) : expr :=
   | PELocal e => e
   | PEVal e => MkTuple [e; #true]  (* junk: a value root is not in memory *)
   | PEDeref k ols q => pe_deref_a k ols (pe_load k (pe_check (pe_place_a q)) q)
-  | PEField off _ q => pe_then (pe_place_a q) (Proj 0 "a" +ₗ #off)
+  | PEField offset _ q => pe_then (pe_place_a q) (Proj 0 "a" +ₗ #offset)
   | PEDowncast _ q | PESubL _ q | PEElem q | PEUnsize _ q | PEAsArray q => pe_place_a q
   | PESubR px sz q =>
       if px_end px then
@@ -179,8 +179,8 @@ with pe_place_p (p: place_expr) : expr :=
   | PELocal e => e
   | PEVal e => MkTuple [e; #true]
   | PEDeref k ols q => pe_deref_p k ols (pe_load k (pe_check (pe_place_a q)) q)
-  | PEField off MKThin q => pe_then (pe_place_a q) (Proj 0 "a" +ₗ #off)
-  | PEField off ((MKLen | MKVt) as k) q => pe_then (pe_place_p q) (widen k (Proj 0 "a") #off)
+  | PEField offset MKThin q => pe_then (pe_place_a q) (Proj 0 "a" +ₗ #offset)
+  | PEField offset ((MKLen | MKVtable) as k) q => pe_then (pe_place_p q) (widen k (Proj 0 "a") #offset)
   | PEDowncast _ q | PEElem q | PEAsArray q => pe_place_a q
   | PESubL px q =>
       if px_end px then
@@ -304,7 +304,7 @@ Lemma pe_places_closed X p :
   pe_closed X p → is_closed X (pe_place_a p) ∧ is_closed X (pe_place_p p).
 Proof.
   have Ha : is_closed ("a" :: X) (Proj 0 "a") by simpl; set_solver.
-  induction p as [e|e|k ols q IH|off k q IH|i q IH|px q IH|px sz q IH|q IH|n q IH|q IH];
+  induction p as [e|e|k ols q IH|offset k q IH|i q IH|px q IH|px sz q IH|q IH|n q IH|q IH];
     cbn [pe_closed pe_place_a pe_place_p];
     intros Hc; [done|rewrite /= !andb_True; done|..];
     try (destruct Hc as [Hpx Hc]; have Hf := λ sz, px_closed_f ("a" :: X) px sz Hpx);
@@ -339,7 +339,7 @@ Fixpoint pe_subst (x: string) (es: expr) (p: place_expr) : place_expr :=
   | PELocal e => PELocal (subst x es e)
   | PEVal e => PEVal (subst x es e)
   | PEDeref k ols q => PEDeref k ols (pe_subst x es q)
-  | PEField off k q => PEField off k (pe_subst x es q)
+  | PEField offset k q => PEField offset k (pe_subst x es q)
   | PEDowncast i q => PEDowncast i (pe_subst x es q)
   | PESubL px q => PESubL (px_subst x es px) (pe_subst x es q)
   | PESubR px sz q => PESubR (px_subst x es px) sz (pe_subst x es q)
@@ -414,7 +414,7 @@ Lemma pe_place_subst x es p :
   subst x es (pe_place_p p) = pe_place_p (pe_subst x es p).
 Proof.
   rewrite /pe_subst_ok.
-  induction p as [e|e|k ols q IH|off k q IH|i q IH|px q IH|px sz q IH|q IH|n q IH|q IH];
+  induction p as [e|e|k ols q IH|offset k q IH|i q IH|px q IH|px sz q IH|q IH|n q IH|q IH];
     cbn [pe_subst pe_place_a pe_place_p pe_pclosed]; intros Hx; [done|done|..];
     (destruct IH as [IHa IHp]; [naive_solver|]).
   - have Hl : subst x es (pe_load k (pe_check (pe_place_a q)) q) =
@@ -455,13 +455,13 @@ Proof.
 Qed.
 
 (** Short notations for places (in example programs): [p .*{𝔄}] the referent, of type [𝔄], of
-    the pointer at the place [p] (or of the value root [p = PEVal e]; [PEPtr]); [p .[off]] the
-    field at the offset [off] of a thin place; [p .[off; k]] a field of metadata kind [k];
+    the pointer at the place [p] (or of the value root [p = PEVal e]; [PEPtr]); [p .[offset]] the
+    field at the offset [offset] of a thin place; [p .[offset; k]] a field of metadata kind [k];
     [p .as[i]] the variant [i] ([PEDowncast]). *)
 Notation "p .*{ 𝔄 }" := (PEPtr 𝔄 p) (at level 1, left associativity, format "p .*{ 𝔄 }").
-Notation "p .[ off ]" := (PEField off MKThin p) (at level 1, left associativity, format "p .[ off ]").
-Notation "p .[ off ; k ]" := (PEField off k p)
-  (at level 1, left associativity, format "p .[ off ;  k ]").
+Notation "p .[ offset ]" := (PEField offset MKThin p) (at level 1, left associativity, format "p .[ offset ]").
+Notation "p .[ offset ; k ]" := (PEField offset k p)
+  (at level 1, left associativity, format "p .[ offset ;  k ]").
 Notation "p .as[ i ]" := (PEDowncast i p) (at level 1, left associativity, format "p .as[ i ]").
 
 (** The address of a place is not a value. *)
@@ -510,10 +510,10 @@ Section pe_wp.
         | PEVal e => WP e @ E {{ Ψ }}
         | _ => pe_wp false E q (λ l _, WP Load Na1Ord (ptr_mty k) #l @ E {{ Ψ }})
         end
-    | PEField off k q =>
+    | PEField offset k q =>
         pe_wp (m && bool_decide (k ≠ MKThin)) E q (λ l pm,
           ⌜m → k ≠ MKThin → pm_kind pm = k⌝ ∗
-          Φ (l +ₗ off) (if k is MKThin then PMThin else pm))
+          Φ (l +ₗ offset) (if k is MKThin then PMThin else pm))
     | PEDowncast _ q | PEElem q | PEAsArray q => pe_wp false E q (λ l _, Φ l PMThin)
     | PESubL px q => ⌜px_closed px⌝ ∗ pe_wp (m && px_end px) E q (λ l pm, ⌜m → px_ok px⌝ ∗
         ⌜m && px_end px → ∃ n', pm = PMLen n' ∧ px_len px n' ≤ n' ∧ int_in_range usize n'⌝ ∗
@@ -529,7 +529,7 @@ Section pe_wp.
   Lemma pe_wp_mono m E p Φ Ψ :
     (∀ l pm, Φ l pm -∗ Ψ l pm) -∗ pe_wp m E p Φ -∗ pe_wp m E p Ψ.
   Proof.
-    iIntros "HΦ". iInduction p as [e|e|k ols q|off k q|i q|px q|px sz q|q|n q|q] "IH" forall (m Φ Ψ);
+    iIntros "HΦ". iInduction p as [e|e|k ols q|offset k q|i q|px q|px sz q|q|n q|q] "IH" forall (m Φ Ψ);
       simpl.
     - iIntros "WP". iApply (wp_wand with "WP"). iIntros (v) "(%l & %pm & -> & H)".
       iExists l, pm. iSplit; [done|]. by iApply "HΦ".
@@ -557,7 +557,7 @@ Section pe_wp.
   Lemma pe_wp_fupd m E p Φ :
     pe_wp m E p (λ l pm, |={E}=> Φ l pm) -∗ pe_wp m E p Φ.
   Proof.
-    iInduction p as [e|e|k ols q|off k q|i q|px q|px sz q|q|n q|q] "IH" forall (m Φ); simpl.
+    iInduction p as [e|e|k ols q|offset k q|i q|px q|px sz q|q|n q|q] "IH" forall (m Φ); simpl.
     - iIntros "WP". iApply wp_fupd. iApply (wp_wand with "WP").
       iIntros (v) "(%l & %pm & -> & >H) !>". iExists l, pm. by iFrame.
     - iIntros "WP". iApply wp_fupd. iApply (wp_wand with "WP").
@@ -589,7 +589,7 @@ Section pe_wp.
     pe_kind p = MKThin → (∀ e, p ≠ PELocal e) →
     pe_wp m1 E p Φ -∗ pe_wp m2 E p (λ l pm, ⌜pm = PMThin⌝ ∗ Φ l pm).
   Proof.
-    destruct p as [e|e|k ols q|off k q|i q|px q|px sz q|q|n q|q]; cbn [pe_kind pe_wp];
+    destruct p as [e|e|k ols q|offset k q|i q|px q|px sz q|q|n q|q]; cbn [pe_kind pe_wp];
       intros Hk Hl; try done; try (exfalso; by apply (Hl e)); iIntros "H".
     - iApply (wp_wand with "H"). iIntros (v) "(%l & -> & H)". iExists l. by iFrame.
     - subst k. iAssert (∀ v, (∃ l pm, ⌜v = MLitV (ptr_value l pm) ∧ pm_kind pm = MKThin⌝ ∗
@@ -652,7 +652,7 @@ Section pe_wp.
     - wp_bind e. iApply (wp_wand with "WP"). iIntros (v) "(%l & %pm & [-> %Hk] & H)".
       destruct pm as [|n|]; [done| |done]. eapply (tac_wp_pure []); [apply pure_thin_wptr|done|tc_solve|]. simpl. by iApply wp_value.
     - wp_bind e. iApply (wp_wand with "WP"). iIntros (v) "(%l & %pm & [-> %Hk] & H)".
-      destruct pm as [| |vt m]; [done|done|]. eapply (tac_wp_pure []); [apply pure_thin_wptr|done|tc_solve|]. simpl. by iApply wp_value.
+      destruct pm as [| |vtable m]; [done|done|]. eapply (tac_wp_pure []); [apply pure_thin_wptr|done|tc_solve|]. simpl. by iApply wp_value.
   Qed.
 
   Lemma wp_px_expr E px n sz (Φ: val → iProp Σ) (l: thin_ptr) :
@@ -761,7 +761,7 @@ Section pe_wp.
     (∀ Φ, pe_wp false E p (λ l _, Φ (pe_tupv (VPtr l))) -∗ WP pe_place_a p @ E {{ Φ }}) ∧
     (∀ Φ, pe_wp true E p (λ l pm, Φ (pe_tupv (ptr_value l pm))) -∗ WP pe_place_p p @ E {{ Φ }}).
   Proof.
-    induction p as [e|e|k ols q IH|off k q IH|i q IH|px q IH|px sz q IH|q IH|n q IH|q IH];
+    induction p as [e|e|k ols q IH|offset k q IH|i q IH|px q IH|px sz q IH|q IH|n q IH|q IH];
       [| |destruct IH as [IHa IHp]..]; split; iIntros (Φ) "H";
       [cbn [pe_wp pe_place_a]|cbn [pe_wp pe_place_p]|cbn [pe_wp pe_place_a]|cbn [pe_wp pe_place_p]
       |destruct (pe_val_dec q) as [[e ->]|Hq]|destruct (pe_val_dec q) as [[e ->]|Hq]
@@ -790,12 +790,12 @@ Section pe_wp.
     - iApply wp_pe_then; try done. iApply IHa. iApply (pe_wp_mono with "[] H").
       iIntros (l pm) "[_ H]". iExists (VPtr l). iSplit; [done|]. simpl_subst.
       wp_bind (Proj 0 _). iApply (wp_proj_val _ 0 [VPtr l; VBool true]); [done|]. wp_op.
-      rewrite ?bool_decide_true //. iExists (VPtr (l +ₗ off)). by iFrame.
+      rewrite ?bool_decide_true //. iExists (VPtr (l +ₗ offset)). by iFrame.
     - destruct k.
       + iApply wp_pe_then; try done. iApply IHa. iApply (pe_wp_mono with "[] H").
         iIntros (l pm) "[_ H]". iExists (VPtr l). iSplit; [done|]. simpl_subst.
         wp_bind (Proj 0 _). iApply (wp_proj_val _ 0 [VPtr l; VBool true]); [done|]. wp_op.
-        rewrite ?bool_decide_true //. iExists (VPtr (l +ₗ off)). by iFrame.
+        rewrite ?bool_decide_true //. iExists (VPtr (l +ₗ offset)). by iFrame.
       + iApply wp_pe_then; try done. iApply IHp. iApply (pe_wp_mono with "[] H").
         iIntros (l pm) "[%Hk H]". have {}Hk := Hk I ltac:(done).
         destruct pm as [|len|]; [done| |done]. iExists _. iSplit; [done|]. rewrite /widen. simpl_subst.
@@ -804,16 +804,16 @@ Section pe_wp.
         wp_pure (UnOp ThinPtrOp _).
         wp_op. wp_pure (UnOp MetaOp _).
         wp_pure (BinOp (ConstructWideOp _) _ _).
-        rewrite ?bool_decide_true //. iExists (VWPtr (l +ₗ off) (VMLen (Z.of_nat len))). by iFrame.
+        rewrite ?bool_decide_true //. iExists (VWPtr (l +ₗ offset) (VMLen (Z.of_nat len))). by iFrame.
       + iApply wp_pe_then; try done. iApply IHp. iApply (pe_wp_mono with "[] H").
         iIntros (l pm) "[%Hk H]". have {}Hk := Hk I ltac:(done).
-        destruct pm as [| |vt mv]; [done|done|]. iExists _. iSplit; [done|]. rewrite /widen. simpl_subst.
+        destruct pm as [| |vtable mv]; [done|done|]. iExists _. iSplit; [done|]. rewrite /widen. simpl_subst.
         wp_bind (Proj 0 _). iApply (wp_proj_val _ 0 [_; VBool true]); [done|].
         iApply wp_let_val. simpl_subst.
         wp_pure (UnOp ThinPtrOp _).
         wp_op. wp_pure (UnOp MetaOp _).
         wp_pure (BinOp (ConstructWideOp _) _ _).
-        rewrite ?bool_decide_true //. iExists (VWPtr (l +ₗ off) (VMVt vt)). by iFrame.
+        rewrite ?bool_decide_true //. iExists (VWPtr (l +ₗ offset) (VMVtable vtable)). by iFrame.
     - iApply IHa. iApply (pe_wp_mono with "[] H"). by iIntros (l pm) "H".
     - iApply IHa. iApply (pe_wp_mono with "[] H"). by iIntros (l pm) "H".
     - iApply IHa. iApply (pe_wp_mono with "[] H"). by iIntros (l pm) "(_ & _ & H)".

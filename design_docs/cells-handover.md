@@ -292,7 +292,7 @@ represented union value and replacing the bytes of field `j` by plain bytes keep
 entries, which are apart from field `j`), `gcells_forget_agree` (the deep opening `gopen_rec`
 without the closer: plain bytes that keep the plain bytes, `fb_agree`), and
 `bytes_frz_union_forget_field`: the frozen bytes of a union at `x` become those of
-`(union_merge UL 𝔄l x.1 j fb, pset x.2 j None)` at `list_inserts (union_off j) fb B`, with
+`(union_merge UL 𝔄l x.1 j fb, pset x.2 j None)` at `list_inserts (union_offset j) fb B`, with
 `ufield_forget j x fb` (new public definition):
 
 ```coq
@@ -317,7 +317,7 @@ New rules (no existing statement changed):
   access `vplace_leaf_acc`, no program step needed), spec
   `λ post '-[x], λ mask π, ∀ fb, ufield_forget j (pctx_get K x.1) fb → post -[(pctx_bset K
   (pctx_set K x.1 (union_merge UL 𝔄l (pctx_get K x.1).1 j fb, pset (pctx_get K x.1).2 j None))
-  (union_off UL 𝔄l j) fb, x.2)] mask π`.
+  (union_offset UL 𝔄l j) fb, x.2)] mask π`.
 - (I-c) `type_union_invalidate_cell_vplace_instr` (and `_oplace_`): the same premises and spec on
   `UnionLty UL tyl (uleaves tyl vm)`, which becomes `uleaves tyl (<[j:=false]> vm)` (fold, (IL-c)
   core, unfold in one instruction, as (W0)).
@@ -492,7 +492,7 @@ decision:
    to an unfolded union): **blocked on a design decision** (found 2026-12-12, before any code
    change). The union case of `vcleaf_view_gen` must give the shared view of the union at its
    value `(rc, ys)`, i.e. frozen bytes `fbs` with `union_fchunks fbs = rc` (`Hrc`) and
-   `frepr` of each valid field `j` at `list_slice (union_off j) _ fbs`
+   `frepr` of each valid field `j` at `list_slice (union_offset j) _ fbs`
    (`bytes_frz_g_union_fold_all`, which already accepts fields with cells and their
    `gcells`, given the apartness of the cell fields). The field gives its frozen bytes `fbj`
    (its node view). The plain bytes of `fbj` and `fbs` agree through the guards
@@ -507,7 +507,7 @@ decision:
    (evaluated, does not close the gap: labels own no location-exclusive resource).
    Decision (user, 2026-12-12): row 32 via (a2): a pure fact `B j` in `view_union`, for each
    valid known field `j` that may have cells: `∃ R fv, syn_fval (prfn_wit rj) = Some fv ∧
-   frepr R (syn_mty (𝔅l !!ₗ j)) (list_slice (union_off j) (size j) fbs) fv ∧ reg_wf R` (at the
+   frepr R (syn_mty (𝔅l !!ₗ j)) (list_slice (union_offset j) (size j) fbs) fv ∧ reg_wf R` (at the
    witness of the field's refinement, the field value in `vcleaf_view_gen`; a per-field known
    flag from `lty_vknown` in `lty_view` if needed).
    Implementation status (2026-12-12): not started, stopped on the estimate. The creation of
@@ -574,7 +574,7 @@ Steps (in order):
 2. `B j` in `view_union` (ltype.v:2725): for each valid field `j` with refinement `rj` that is
    known (a per-field flag from `lty_vknown` of the child in `lty_view`, ltype.v:2779, if the
    global `nu` is not enough) and may have cells: `∃ R fv, syn_fval (prfn_wit rj) = Some fv ∧
-   frepr R (syn_mty (𝔅l !!ₗ j)) (list_slice (union_off j) (size j) fbs) fv ∧ reg_wf R`.
+   frepr R (syn_mty (𝔅l !!ₗ j)) (list_slice (union_offset j) (size j) fbs) fv ∧ reg_wf R`.
 3. Creation in `share_view_union` (place_res_view.v:2497): take the extraction fact out of
    each field's borrow before the parallel share (`llftl_bor_guarded_pers`, as for `Hf`), with
    `FB` = the node's byte state (`Hsl`: the slice of `bt_bytes (bπ π)` at `j` is the field's
@@ -695,7 +695,7 @@ Ways out:
    `hcmap (λ _ ol, match ol with Some lt => ... lty_fknown lt ...)`, or a predicate on fields)
    and the conjunct `@[κ ⊓ β] &&{↑NllftG; g+1}&&> ⌜∀ j rj, rs -!! j = Some rj → (flag j) →
    ∃ R fv, reg_wf R ∧ syn_fval (prfn_wit rj) = Some fv ∧ frepr R (syn_mty (𝔅l !!ₗ j))
-   (list_slice (union_off j) (syn_bsize (𝔅l !!ₗ j)) fbs) fv⌝` (a separate conjunct, so that the
+   (list_slice (union_offset j) (syn_bsize (𝔅l !!ₗ j)) fbs) fv⌝` (a separate conjunct, so that the
    destructs of `view_union` only gain a pattern). Uses of `view_union`: ltype.v (2),
    place_res_ops.v (12), place_res_view.v (4), place_share_comp.v (2).
 3. `share_view_union`: before `bor_big_sepL_share`, open the borrow of the fields
@@ -761,7 +761,7 @@ Ways out:
 1. ltype.v: `lty_bfacts` becomes a `Fixpoint` (the tree): `lbfrepr` at `OfTy`, `ShrBlocked`,
    `OwnPtrLty` (the pointer bytes); at `GStructLty L false lts` the plain padding
    (`¬ in_field` bytes of `fb` plain, as in `frepr_tuple_iff`) and the facts of the fields at
-   their slices (`struct_goffs`); at `UnionLty` the facts needed by `union_frepr_fold`
+   their slices (`struct_goffsets`); at `UnionLty` the facts needed by `union_frepr_fold`
    (`union_fchunks UL 𝔅l fb = rc` when the masks are `None`, plain bytes outside the valid
    fields, `uapart`) and the nested `ubfacts`; at `ArrayLty`/`ConcatLty`/`AsSliceLty` the facts
    of the elements; `True` elsewhere (`SumLty`, `UniqLty`, blocked leaves, …). Keep
@@ -796,7 +796,7 @@ Ways out:
   `ShrBlocked lt' _` (sized): `pbfrepr` if `lty_ofty lt'`, else `lbfrepr`; `OwnPtrLty`: `lbfrepr`.
   `lbfrepr r F` now also says that the masks of `r` are `None`.
 - `GStructLty L false lts` (sized fields): `struct_bfacts`: plain padding (`¬ in_field`) and
-  `fields_bfacts` (the facts of each field at its slice, offsets `struct_goffs L false`).
+  `fields_bfacts` (the facts of each field at its slice, offsets `struct_goffsets L false`).
 - `UnionLty`: `False` at a constant refinement (`inl`, where the node is not owned); at
   `inr (rc, rs)`: `⌜ubpure UL rc rs F⌝ ∗ ufields_bfacts` — `ubpure`: the shape of the chunks
   (`length rc`, the length of each chunk is that of its slice of `F`), the chunks are the bytes

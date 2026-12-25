@@ -52,7 +52,7 @@ Section slice_own_place.
       freeable_sz (own_blk n (slice_ty ty) xs) (ty_vsize (slice_ty ty) xs) (own_al (slice_ty ty) xs) l.
   Proof.
     rewrite (oroot_fr_own_blk n (slice_ty ty)); [|apply slice_ty_vsize_vbsize].
-    by rewrite /pm_vt_own /= bi.later_emp bi.sep_emp.
+    by rewrite /pm_vtable_own /= bi.later_emp bi.sep_emp.
   Qed.
 
   (** * Conversions at a fat hole and at the node of a box

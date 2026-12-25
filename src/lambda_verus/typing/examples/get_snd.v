@@ -31,7 +31,7 @@ Section get_snd.
   Definition get_snd : expr := (
     let: "x1" := Load Na1Ord (syn_mty (at_thin_ptrₛ (at_thin_ptrₛ Pₛ))) "x" in             (* *x *)
     let: "x2" := Load Na1Ord (syn_mty (at_thin_ptrₛ Pₛ)) "x1" in            (* **x *)
-    let: "x3" := ("x2" +ₗ #(struct_off PL Pl 1)) in   (* &( **x).1 *)
+    let: "x3" := ("x2" +ₗ #(struct_offset PL Pl 1)) in   (* &( **x).1 *)
     let: "v" := Load Na1Ord (MInt i32) "x3" in       (* ( **x).1 *)
     Skip;; Skip;;                                            (* drop x1, x3 *)
     (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "x"]);;        (* drop x *)

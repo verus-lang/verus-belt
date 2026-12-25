@@ -246,7 +246,7 @@ Section sum_deep.
       iMod (fupd_mask_mono with "(Back2 A B)") as "G'"; [solve_ndisj|].
       iMod (cpd_unfold_uniq lt' κ (pctx_hξi K x₀) (pinj j a) r' dh gh tid lK
         with "LFT PROPH UNIQ G'κ G' [Body]") as "[Own G']";
-        [done|done|done|by eexists| |intros t π; rewrite /r' /prfn_sum /= psum_all_off_pinj; apply prfn_bpins_t_in| |done|done| |solve_ndisj| |].
+        [done|done|done|by eexists| |intros t π; rewrite /r' /prfn_sum /= psum_all_offset_pinj; apply prfn_bpins_t_in| |done|done| |solve_ndisj| |].
       { rewrite /r' prfn_rsv_sum. apply prfn_rsv_in. }
       { intros π. rewrite /r' prfn_den_sum /= prfn_den_in. by rewrite psum_map1_pinj. }
       { iIntros (d0 g0 fbs0) "[Gho Pt] !>". rewrite vbytes_frz_sized lty_fold_sum_ofty.
@@ -297,7 +297,7 @@ Section sum_deep.
       { lia. }
       { apply hole_keep_ok, hole_keep_bytes; [intros π; by rewrite Hb' Htπ Hb| |by apply pctx_tree.hole_rpin_nomarks].
         intros n' π. rewrite /r' /prfn_sum. cbn [prfn_bmask].
-        by rewrite psum_at_off_pinj /bmask_at !prfn_bmask_inl list_inserts_replicate_none. }
+        by rewrite psum_at_offset_pinj /bmask_at !prfn_bmask_inl list_inserts_replicate_none. }
       { by intros _. }
       { iRight. iApply pat_mix_of_ok. by iApply big_sepL_pat_ok_nil. }
       { done. }
@@ -351,7 +351,7 @@ Section sum_deep.
       iSplit; [iPureIntro; intros ??; apply prfn_rsv_in|]. iSplit.
       { iPureIntro. apply hole_keep_ok, hole_keep_bytes; [intros π; by rewrite Hb| |apply hole_rpin_leaf].
         intros n' π. rewrite prfn_bmask_inl lty_rfn_sum Hy psum_proj_pinj /prfn_sum. cbn [prfn_bmask].
-        by rewrite psum_at_off_pinj /bmask_at prfn_bmask_inl list_inserts_replicate_none. }
+        by rewrite psum_at_offset_pinj /bmask_at prfn_bmask_inl list_inserts_replicate_none. }
       iSplitR; [done|]. iIntros "_ !>". by iFrame.
   Qed.
 

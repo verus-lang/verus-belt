@@ -582,20 +582,20 @@ Section peek.
       bk_wf bk -∗ ltype_obownb bk o false false iv lt m p r tπ d g tid l ={E}=∗
       bk_xrd iv 𝔄 E (λ bk', ltype_obownb bk' o false false iv lt m p r tπ d g tid l) l bk.
 
-  Local Lemma fields_xrd E bk o iv m {𝔄l} (lts: hlist lty 𝔄l) offs ps rs tπs d g tid l :
+  Local Lemma fields_xrd E bk o iv m {𝔄l} (lts: hlist lty 𝔄l) offsets ps rs tπs d g tid l :
     ↑bkN ⊆ E → HForall (λ _ lt, peek_stmt lt) lts → ltys_forget lts →
-    Forall (λ p, pat_tok p) ps → length offs = length 𝔄l →
-    bk_wf bk -∗ fields_bnode offs (hmap (λ _ lt, ltype_obownb bk o false false iv lt m) lts) ps rs tπs d g tid l
+    Forall (λ p, pat_tok p) ps → length offsets = length 𝔄l →
+    bk_wf bk -∗ fields_bnode offsets (hmap (λ _ lt, ltype_obownb bk o false false iv lt m) lts) ps rs tπs d g tid l
     ={E}=∗ ∃ fbss, ⌜Forall2 (λ 𝔅 fb, length fb = syn_bsize 𝔅 ∧ moved_rd iv 𝔅 (fb_erase <$> fb)) 𝔄l fbss⌝ ∗
-      ([∗ list] o; fb ∈ offs; fbss, bkfbytes bk (l +ₗ Z.of_nat o) fb) ∗
-      ∀ bk', bk_wf bk' -∗ ([∗ list] o; fb ∈ offs; fbss, bkfbytes bk' (l +ₗ Z.of_nat o) fb) ={E}=∗
-        fields_bnode offs (hmap (λ _ lt, ltype_obownb bk' o false false iv lt m) lts) ps rs tπs d g tid l.
+      ([∗ list] o; fb ∈ offsets; fbss, bkfbytes bk (l +ₗ Z.of_nat o) fb) ∗
+      ∀ bk', bk_wf bk' -∗ ([∗ list] o; fb ∈ offsets; fbss, bkfbytes bk' (l +ₗ Z.of_nat o) fb) ={E}=∗
+        fields_bnode offsets (hmap (λ _ lt, ltype_obownb bk' o false false iv lt m) lts) ps rs tπs d g tid l.
   Proof.
-    intros HE IH. revert offs ps rs tπs. induction IH as [|𝔅 𝔅l lt lts IHh IHt IH'];
-      intros offs ps rs tπs Hf Hps Hlo; iIntros "#BK H".
-    - destruct offs; [|done]. iModIntro. iExists []. iSplit; [done|]. iSplit; [done|].
+    intros HE IH. revert offsets ps rs tπs. induction IH as [|𝔅 𝔅l lt lts IHh IHt IH'];
+      intros offsets ps rs tπs Hf Hps Hlo; iIntros "#BK H".
+    - destruct offsets; [|done]. iModIntro. iExists []. iSplit; [done|]. iSplit; [done|].
       iIntros (bk') "_ _ !>". done.
-    - destruct offs as [|o0 offs]; [done|]. destruct tπs as [|tπ tπs]; [done|].
+    - destruct offsets as [|o0 offsets]; [done|]. destruct tπs as [|tπ tπs]; [done|].
       destruct Hf as (_ & Hfl & Hf). cbn [fields_bnode hmap].
       iDestruct "H" as "[H Hs]".
       have Hp : pat_tok (default PatLeaf (head ps)) by destruct ps; [done|by apply Forall_cons in Hps as [? _]].
@@ -633,22 +633,22 @@ Section peek.
   Local Lemma struct_moved_rd iv L {𝔄l} (fbss: list (list fbyte)) bs :
     Forall2 (λ 𝔅 fb, length fb = syn_bsize 𝔅 ∧ moved_rd iv 𝔅 (fb_erase <$> fb)) 𝔄l fbss →
     length bs = struct_size L 𝔄l →
-    moved_rd iv (structₛ L 𝔄l) (fb_erase <$> fill_fields (zip (struct_offs L 𝔄l) fbss) (inr <$> bs)).
+    moved_rd iv (structₛ L 𝔄l) (fb_erase <$> fill_fields (zip (struct_offsets L 𝔄l) fbss) (inr <$> bs)).
   Proof.
     intros Hfbss Hbs. destruct iv; [|done]. rewrite /moved_rd.
-    have Hfst : (struct_fields L 𝔄l).*1 = struct_offs L 𝔄l.
-    { rewrite /struct_fields fst_zip // length_fmap length_struct_offs. lia. }
+    have Hfst : (struct_fields L 𝔄l).*1 = struct_offsets L 𝔄l.
+    { rewrite /struct_fields fst_zip // length_fmap length_struct_offsets. lia. }
     have Hl : Forall2 (λ f fb, length fb = mty_size f.2) (struct_fields L 𝔄l) fbss.
-    { rewrite /struct_fields. have Ho := length_struct_offs L 𝔄l.
-      clear -Hfbss Ho. revert Ho. generalize (struct_offs L 𝔄l) as offs.
-      induction Hfbss as [|𝔅 fb 𝔅l fbss [Hl _] _ IH]; intros [|o offs] Ho; simpl in *;
+    { rewrite /struct_fields. have Ho := length_struct_offsets L 𝔄l.
+      clear -Hfbss Ho. revert Ho. generalize (struct_offsets L 𝔄l) as offsets.
+      induction Hfbss as [|𝔅 fb 𝔅l fbss [Hl _] _ IH]; intros [|o offsets] Ho; simpl in *;
         try done; try lia. constructor; [done|]. apply IH. lia. }
     have Hdisj := struct_fields_disjoint L 𝔄l. have Hin := struct_fields_bounds L 𝔄l.
     rewrite -Hbs in Hin.
     change (syn_pbytes (structₛ L 𝔄l)) with
-      (PBTuple (zip (struct_offs L 𝔄l) (syn_pbytes <$> 𝔄l)) (struct_size L 𝔄l)).
+      (PBTuple (zip (struct_offsets L 𝔄l) (syn_pbytes <$> 𝔄l)) (struct_size L 𝔄l)).
     apply pb_reads_ok_tuple. apply Forall_lookup. intros k [o0 pb] Hk. cbn [fst snd].
-    rewrite lookup_zip_with in Hk. destruct (struct_offs L 𝔄l !! k) as [o'|] eqn:Ho;
+    rewrite lookup_zip_with in Hk. destruct (struct_offsets L 𝔄l !! k) as [o'|] eqn:Ho;
       [|by simpl in Hk].
     simpl in Hk. rewrite list_lookup_fmap in Hk. destruct (𝔄l !! k) as [𝔅|] eqn:H𝔅;
       [|by simpl in Hk].
@@ -683,7 +683,7 @@ Section peek.
       destruct r as [?|rs]; [done|]. iDestruct "H" as (tπs bs Htπ) "[N Pad]".
       rewrite (hmap_lastb_const (λ _ lt, ltype_obownb bk o false false iv lt m)).
       iMod (fields_xrd with "BK N") as (fbss Hfbss) "[Bs W]";
-        [done|done|done|by apply pat_tok_pat_struct|by rewrite length_struct_offs|].
+        [done|done|done|by apply pat_tok_pat_struct|by rewrite length_struct_offsets|].
       have Hfl : Forall2 (λ 𝔅 fb, length fb = syn_bsize 𝔅) 𝔄l fbss.
       { eapply Forall2_impl; [exact Hfbss|]. by intros ?? [? _]. }
       rewrite struct_vpad_atb_eq. iDestruct "Pad" as "[[%Hbs Pad] %Ha]".
@@ -754,8 +754,8 @@ End peek.
     layout): the discriminant is read from the rest of the bytes of the variant alone
     ([wp_get_discr_rest]). *)
 Definition discr_rest (EL: enum_layout) (𝔄l: syn_typel) (j: fin (length 𝔄l)) : Prop :=
-  ∀ off it, (off, it) ∈ discr_reads (enum_discr EL 𝔄l) →
-    (off + int_size it ≤ enum_off EL 𝔄l j ∨ enum_off EL 𝔄l j + syn_bsize (𝔄l !!ₗ j) ≤ off)%nat.
+  ∀ offset it, (offset, it) ∈ discr_reads (enum_discr EL 𝔄l) →
+    (offset + int_size it ≤ enum_offset EL 𝔄l j ∨ enum_offset EL 𝔄l j + syn_bsize (𝔄l !!ₗ j) ≤ offset)%nat.
 
 (** The discriminant of an enum at any variant can be read: at every variant, no read of the
     discriminator overlaps the payload, or the payload owns its bytes ([lty_forget]): they are
@@ -779,7 +779,7 @@ Section discr.
     have Hr : discr_reads (seq_discr (length ms)) = [(0%nat, enum_tag (length ms))].
     { rewrite /seq_discr /=. f_equal. generalize (seq 0 (length ms)) as ns.
       intros ns. induction ns as [|k ns IH]; [done|]. by rewrite /= IH. }
-    intros off it. rewrite /enum_discr /enum_off Hly /tagged_layout. cbn [el_discr el_vars].
+    intros offset it. rewrite /enum_discr /enum_offset Hly /tagged_layout. cbn [el_discr el_vars].
     rewrite Hr. intros Hin. apply elem_of_list_singleton in Hin. injection Hin as -> ->. left.
     rewrite list_lookup_imap.
     have [m Hm] : is_Some (ms !! fin_to_nat j).
@@ -797,7 +797,7 @@ Section discr.
   Lemma wp_get_discr_rest E EL 𝔄l (j: fin (length 𝔄l)) l b1 b2 (G: iProp Σ) Φ :
     ↑naN ⊆ E → discr_rest EL 𝔄l j → enum_rest_ok EL 𝔄l j b1 b2 →
     thin_ptr_aligned l (syn_align (enumₛ EL 𝔄l)) → enum_wit EL 𝔄l l -∗
-    (G &&{↑naN}&&> l ↦b b1 ∗ (l +ₗ (enum_off EL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat) ↦b b2) -∗
+    (G &&{↑naN}&&> l ↦b b1 ∗ (l +ₗ (enum_offset EL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat) ↦b b2) -∗
     G -∗ (G -∗ Φ (MLitV (VInt (Z.of_nat (fin_to_nat j))))) -∗
     WP GetDiscr (syn_mty (enumₛ EL 𝔄l)) (MLit (VPtr l)) @ E {{ Φ }}.
   Proof.
@@ -805,16 +805,16 @@ Section discr.
     pose proof Hok as (Hl1 & Hl2 & pb & Hlp & _ & Hd).
     have Hwf := syn_mty_wf (enumₛ EL 𝔄l). rewrite syn_mty_enum in Hwf |- *.
     have Hal' := Hal. rewrite syn_align_enum in Hal'.
-    set l2 := l +ₗ (enum_off EL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat.
+    set l2 := l +ₗ (enum_offset EL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat.
     iApply (wp_get_discr_gen _ _ _ _ _ _ (bytes_reader (b1 ++ pb ++ b2))
-      (λ off it, thin_ptr_aligned (l +ₗ off) (mty_align (MInt it)) ∧ (0 < int_size it)%nat ∧
-        ((off + int_size it ≤ length b1)%nat ∨ (length b1 + syn_bsize (𝔄l !!ₗ j) ≤ off)%nat))
+      (λ offset it, thin_ptr_aligned (l +ₗ offset) (mty_align (MInt it)) ∧ (0 < int_size it)%nat ∧
+        ((offset + int_size it ≤ length b1)%nat ∨ (length b1 + syn_bsize (𝔄l !!ₗ j) ≤ offset)%nat))
       (λ _, G) _ (discr_depth _) with "[] G [HΦ]");
       [done|exact Hd|done| | |by iIntros (k) "G"; iApply "HΦ"].
-    { intros off it Hin. split_and!; [by apply (discr_aligned_enum _ _ _ _ _ Hwf Hal')| |].
+    { intros offset it Hin. split_and!; [by apply (discr_aligned_enum _ _ _ _ _ Hwf Hal')| |].
       - by eapply discr_reads_pos_enum.
       - rewrite Hl1. by apply Hr. }
-    iIntros "!>" (off it z k) "%Hok' %Hz G". destruct Hok' as (Hao & Hpos & Hlg). iMod lc_zero as "£0".
+    iIntros "!>" (offset it z k) "%Hok' %Hz G". destruct Hok' as (Hao & Hpos & Hlg). iMod lc_zero as "£0".
     iDestruct (enum_wit_read with "Wt") as "#Hw"; [done|done|done|done|].
     iApply (wp_load_na_inb_guarded _ _ _ _ (VInt z) G (l ↦b b1 ∗ l2 ↦b b2)
       (λ bs, decode_value (MInt it) bs = Some (VInt z)) 0 with "[$G $£0 $Gd]");
@@ -822,17 +822,17 @@ Section discr.
     { intros bs Hbs ->. apply decode_value_length in Hbs. simpl in Hbs. lia. }
     { iIntros "!> [H1 H2]". destruct Hlg as [Hle|Hge].
       - iAssert (gfbytes l (inr <$> b1)) with "[H1]" as "H1"; [by rewrite gfbytes_bytes|].
-        iDestruct (gfbytes_read_acc l (inr <$> b1) off it z with "H1") as (bs) "(%Hbs & Hbs & Cl)".
+        iDestruct (gfbytes_read_acc l (inr <$> b1) offset it z with "H1") as (bs) "(%Hbs & Hbs & Cl)".
         { rewrite fb_erase_inr -Hz /bytes_reader list_slice_app_le //. }
         iExists bs. iFrame "Hbs Hw". iSplit; [done|]. iIntros "Hbs". iFrame "H2".
         iDestruct ("Cl" with "Hbs") as "H1". by rewrite gfbytes_bytes.
       - iAssert (gfbytes l2 (inr <$> b2)) with "[H2]" as "H2"; [by rewrite gfbytes_bytes|].
-        set off' := (off - (length b1 + syn_bsize (𝔄l !!ₗ j)))%nat.
-        iDestruct (gfbytes_read_acc l2 (inr <$> b2) off' it z with "H2") as (bs) "(%Hbs & Hbs & Cl)".
+        set offset' := (offset - (length b1 + syn_bsize (𝔄l !!ₗ j)))%nat.
+        iDestruct (gfbytes_read_acc l2 (inr <$> b2) offset' it z with "H2") as (bs) "(%Hbs & Hbs & Cl)".
         { rewrite fb_erase_inr -Hz /bytes_reader list_slice_app_ge; [|lia].
-          rewrite list_slice_app_ge; [|lia]. rewrite /off' Hlp. do 2 f_equal. lia. }
-        have Hl : l2 +ₗ off' = l +ₗ off.
-        { rewrite /l2 /off' shift_thin_ptr_assoc_nat. f_equal. f_equal. lia. }
+          rewrite list_slice_app_ge; [|lia]. rewrite /offset' Hlp. do 2 f_equal. lia. }
+        have Hl : l2 +ₗ offset' = l +ₗ offset.
+        { rewrite /l2 /offset' shift_thin_ptr_assoc_nat. f_equal. f_equal. lia. }
         rewrite Hl. iExists bs. iFrame "Hbs Hw". iSplit; [done|]. iIntros "Hbs". iFrame "H1".
         rewrite -Hl. iDestruct ("Cl" with "Hbs") as "H2". by rewrite gfbytes_bytes. }
     iIntros "!> G". iSplit; [done|]. iFrame.

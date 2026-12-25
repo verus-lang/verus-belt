@@ -28,7 +28,7 @@ Section place_deep.
   Local Definition Tt := struct_ty TL +[i32t; Pt].
 
   (** The place [( **x).1] of the local [x]. *)
-  Local Notation x_snd x := ((PEAt x) .*{uniq_borₛ tri} .*{tri} .[struct_off TL Tl 1]).
+  Local Notation x_snd x := ((PEAt x) .*{uniq_borₛ tri} .*{tri} .[struct_offset TL Tl 1]).
 
   (*
   ```

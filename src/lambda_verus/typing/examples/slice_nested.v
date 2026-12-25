@@ -175,7 +175,7 @@ Section slice_nested.
 
   (** The place [s.b[i]] of the box [s]. *)
   Notation sbi s i := (PEElem (PESubL (ConstLength 1) (PESubR (VariableLength i) (syn_bsize i32ₛ)
-    (PEUnsize 3 ((PEVal s) .*{Sₛ} .[struct_off SL Sl 1]))))).
+    (PEUnsize 3 ((PEVal s) .*{Sₛ} .[struct_offset SL Sl 1]))))).
 
   Lemma Kbi_vexpr (vs vi: val) : pctx_vexpr (Kbi vi) vs = pe_addr (sbi vs vi).
   Proof. done. Qed.
@@ -187,7 +187,7 @@ Section slice_nested.
   ```
   *)
   Definition set_at : expr := (
-    let: "a" := !ᶜ{MInt i32} (pe_addr ((PEVal "s") .*{Sₛ} .[struct_off SL Sl 0])) in                    (* s.a *)
+    let: "a" := !ᶜ{MInt i32} (pe_addr ((PEVal "s") .*{Sₛ} .[struct_offset SL Sl 0])) in                    (* s.a *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;               (* s.b as a slice; s.b[i] *)
     pe_addr (sbi "s" "i") <-{MInt i32} "a";;   (* s.b[i] = a *)
     Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;               (* fold s.b back *)

@@ -45,7 +45,7 @@ Section spawn.
   Solve All Obligations with try solve_default_shr.
   Next Obligation. intros. iIntros "H". iExact "H". Qed.
   Next Obligation. by iIntros. Qed.
-  Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_vtable_nil. Qed.
   Next Obligation.
     intros. iIntros "_ _ $ $ $ !>". iApply laterN_except_0_pure_intro. rewrite /syn_mty /= ?/ptr_mty. by destruct v. Qed.
 
@@ -176,7 +176,7 @@ Section spawn.
       iApply fupd_wp.
       pose x' := a.
       have Hfv' : fty.(ty_fval) x' = fty.(ty_fval) a by done.
-      iDestruct (persistent_time_receipt_mono (S d2) with "Hsd") as "#⧖off"; [lia|].
+      iDestruct (persistent_time_receipt_mono (S d2) with "Hsd") as "#⧖offset"; [lia|].
 
       iModIntro. wp_bind (lib.spawn.spawn _ _).
       iApply (spawn_spec spawnN (syn_mty 𝔅) _ (join_future retty (Φ c')) with "[- L I1 I2 cna_lifetimes]"); [solve_ndisj|apply syn_mty_wf|done|..]; last first.
@@ -218,7 +218,7 @@ Section spawn.
           all:lia. }
         done.
       + rewrite/=. iSplit => //. iExists _. iSplit; [done|].
-        iExists wx, _, fv. iFrame "Hc ⧖off". iSplit; [by rewrite Hfv'|].
+        iExists wx, _, fv. iFrame "Hc ⧖offset". iSplit; [by rewrite Hfv'|].
         iDestruct (ty_gho_own_depth_mono with "Hgho2") as "[H _]"; last iFrame.
         all:lia.
       + iApply (proph_obs_impl with "Obs"). intros π Hpost.
@@ -245,13 +245,13 @@ Section spawn.
           iEval (rewrite (send_change_tid tid' tid'' w d d)) in "ret".
           pose x2 := w.
           have Habs2 : syn_abstract x2 = syn_abstract w by done.
-          iAssert (⧖(S d))%I as "#⧖off2"; [done|].
+          iAssert (⧖(S d))%I as "#⧖offset2"; [done|].
 
           iModIntro. iFrame. iExists w, mask'.
           iSplitL "Hc".
            - iExists w', fvr. rewrite -ty_mty_eq. iFrame "Hc". iPureIntro. split; [done|].
              rewrite -Hw' -ty_fval_eq. by apply syn_abstract_fval_eq.
-           - iDestruct (persistent_time_receipt_mono with "⧖off2") as "$"; first lia.
+           - iDestruct (persistent_time_receipt_mono with "⧖offset2") as "$"; first lia.
              iSplit. { iPureIntro. done. }
              iSplit; last by done.
              iApply (proph_obs_impl with "Obs"). intros π Ha. apply Ha.

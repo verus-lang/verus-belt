@@ -69,7 +69,7 @@ Section union.
     intros. simpl. iIntros "_ _ _ G _ !>". iApply step_fupdN_intro; [done|]. iApply bi.laterN_intro.
     iModIntro. iFrame "G". iSplit; [done|]. by iIntros "_ !> !>".
   Qed.
-  Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_vtable_nil. Qed.
   Next Obligation. solve_ty_check_triv. Qed.
 
   Program Definition ucons_ty {𝔄 𝔄l} (UL: union_layout) (ty: type 𝔄) (ty': type (unionₛ UL 𝔄l))
@@ -176,7 +176,7 @@ Section union.
       iIntros "#†". iMod ("I1" with "†") as "R1". iMod ("I2" with "†") as "R2".
       iModIntro. iNext. iFrame.
   Qed.
-  Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_vtable_nil. Qed.
   Next Obligation. solve_ty_check_triv. Qed.
 
   Global Instance ucons_ty_ne {𝔄 𝔄l} UL : NonExpansive2 (@ucons_ty 𝔄 𝔄l UL).
@@ -472,7 +472,7 @@ Proof. apply length_plist_to_list. Qed.
 (** The erased chunks of fancy bytes decode at a field as the erased bytes do. *)
 Lemma union_fchunks_decode UL 𝔄l fbs j f :
   length fbs = union_size UL 𝔄l →
-  zip (union_lay UL (syn_mty <$> 𝔄l)).(ul_offs) (syn_mty <$> 𝔄l) !! j = Some f →
+  zip (union_lay UL (syn_mty <$> 𝔄l)).(ul_offsets) (syn_mty <$> 𝔄l) !! j = Some f →
   decode_value f.2 (list_slice f.1 (mty_size f.2) (fb_erase <$> fbs)) =
   decode_value f.2 (list_slice f.1 (mty_size f.2)
     (encode_value (union_mty UL (syn_mty <$> 𝔄l)) (VUnion (map (map fb_erase)
@@ -485,7 +485,7 @@ Proof.
   apply (ul_covered_decode L (syn_mty <$> 𝔄l) j); [done|done|done| |].
   - by rewrite length_fmap length_fill_fields length_replicate Hlen.
   - intros k Hk. rewrite fchunks_erase.
-    symmetry. apply (encode_union_chunks (zip L.(ul_offs) (syn_mty <$> 𝔄l)) _ _ L.(ul_align));
+    symmetry. apply (encode_union_chunks (zip L.(ul_offsets) (syn_mty <$> 𝔄l)) _ _ L.(ul_align));
       [done|by rewrite length_fmap|done].
 Qed.
 
@@ -503,11 +503,11 @@ Lemma union_fval_frepr_map R UL 𝔄l (x: ~~(unionₛ UL 𝔄l)) ovs' fbs fv :
 Proof.
   intros Hlen' Hrel Hx Hr.
   set L := union_lay UL (syn_mty <$> 𝔄l).
-  have HlenL : length L.(ul_offs) = length 𝔄l.
+  have HlenL : length L.(ul_offsets) = length 𝔄l.
   { rewrite length_union_lay; [by rewrite length_fmap|apply syn_mty_wf_list]. }
   destruct (union_frepr_chunks _ _ _ _ _ _ Hx Hr) as (_ & Hlen & _).
   (* Each [Some] entry of [x] is represented at its field, and so is its image. *)
-  have Hent : ∀ j f fva, zip L.(ul_offs) (syn_mty <$> 𝔄l) !! j = Some f →
+  have Hent : ∀ j f fva, zip L.(ul_offsets) (syn_mty <$> 𝔄l) !! j = Some f →
       uentries x !! j = Some (Some (Some fva)) →
       ∃ fvb, ovs' !! j = Some (Some (Some fvb)) ∧
         frepr R f.2 (list_slice f.1 (mty_size f.2) fbs) fva ∧
@@ -522,9 +522,9 @@ Proof.
     have Hm : (syn_mty <$> 𝔄l) !! fin_to_nat i = Some (syn_mty (𝔄l !!ₗ i)).
     { by rewrite list_lookup_fmap llookup_lookup. }
     destruct (Hrel _ _ _ _ Hm Hov Hob) as [_ Hr'].
-    have Hl : length (list_slice (union_off UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)) fbs) =
+    have Hl : length (list_slice (union_offset UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)) fbs) =
       mty_size (syn_mty (𝔄l !!ₗ i)).
-    { have := union_off_bound UL 𝔄l i. rewrite /list_slice length_take length_drop Hlen /syn_bsize.
+    { have := union_offset_bound UL 𝔄l i. rewrite /list_slice length_take length_drop Hlen /syn_bsize.
       lia. }
     destruct (Hr' R _ fva eq_refl Hl Hry) as (fvb & -> & Hrb & Hmc). by exists fvb. }
   destruct x as [cs os]. rewrite syn_fval_union in Hx. cbn [fst] in Hx |- *.
@@ -537,7 +537,7 @@ Proof.
   destruct (ucell_entries_spec _ _ Hces) as (H1 & H2 & H3 & H4).
   destruct (union_fok_spec _ _ _ _ _ Hok) as (_ & HentX & _ & _ & _).
   rewrite (omap_Forall2 _ _ _ Hufs) in HentX.
-  have Hzip : ∀ j, (j < length 𝔄l)%nat → ∃ f, zip L.(ul_offs) (syn_mty <$> 𝔄l) !! j = Some f.
+  have Hzip : ∀ j, (j < length 𝔄l)%nat → ∃ f, zip L.(ul_offsets) (syn_mty <$> 𝔄l) !! j = Some f.
   { intros j Hj. apply lookup_lt_is_Some_2. rewrite length_zip_with HlenL length_fmap. lia. }
   (* The entries have the same shapes. *)
   have Hshape : ushape <$> ovs = ushape <$> ovs'.
@@ -561,13 +561,13 @@ Proof.
   destruct (ucell_entries_spec _ _ Hces') as (H1' & H2' & H3' & H4').
   have Hlenc : length ces' = length ces.
   { by rewrite -(length_fmap fst ces') Hfst length_fmap. }
-  have Hufs' : Forall2 (λ e f, zip L.(ul_offs) (syn_mty <$> 𝔄l) !! e.1 = Some f) ces' ufs.
+  have Hufs' : Forall2 (λ e f, zip L.(ul_offsets) (syn_mty <$> 𝔄l) !! e.1 = Some f) ces' ufs.
   { have H := proj2 (Forall2_fmap_l fst
-      (λ k f, zip L.(ul_offs) (syn_mty <$> 𝔄l) !! k = Some f) ces ufs) Hufs.
+      (λ k f, zip L.(ul_offsets) (syn_mty <$> 𝔄l) !! k = Some f) ces ufs) Hufs.
     rewrite -Hfst in H. by apply Forall2_fmap_l in H. }
   (* The cell entries at the same position are at the same field, with the same cells. *)
   have Hpair : ∀ k e e', ces !! k = Some e → ces' !! k = Some e' →
-      e.1 = e'.1 ∧ ∃ f, zip L.(ul_offs) (syn_mty <$> 𝔄l) !! e.1 = Some f ∧
+      e.1 = e'.1 ∧ ∃ f, zip L.(ul_offsets) (syn_mty <$> 𝔄l) !! e.1 = Some f ∧
         frepr R f.2 (list_slice f.1 (mty_size f.2) fbs) e'.2 ∧ mcells f.2 e.2 = mcells f.2 e'.2.
   { intros k e e' Hk Hk'.
     have He1 : e.1 = e'.1.

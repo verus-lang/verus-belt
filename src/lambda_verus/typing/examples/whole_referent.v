@@ -144,9 +144,9 @@ Section whole_referent.
       { solve_typing. } { reflexivity. }
       tylet (apply (type_reserve_place_instr _ _ _ vs (PUniq κ PHole) (OfTy i32t));
           [done|by intros []|solve_typing]).
-      iIntros (vt). pe_simpl_subst.
+      iIntros (vtable). pe_simpl_subst.
       tyapply (type_newlft [ϝ]). iIntros (β).
-      tylet (apply (type_activate_place_instr _ _ _ vs vt (PUniq κ PHole) β i32t);
+      tylet (apply (type_activate_place_instr _ _ _ vs vtable (PUniq κ PHole) β i32t);
           [done|solve_typing|solve_typing|simpl; solve_typing]).
       iIntros (vr). pe_simpl_subst.
       (* give up s while the borrow lives *)
@@ -220,7 +220,7 @@ Section whole_referent.
     Skip;;                                          (* x as a place *)
     Seq Skip Skip;;                                 (* *x unfolded *)
     Seq Skip Skip;;                                 (* *x.0 unfolded *)
-    let: "r" := &ᵘ (pe_ptr ((PEVal "x") .*{Fₛ} .[struct_off FL [uniq_borₛ i32ₛ; i32ₛ] 0] .*{i32ₛ})) in
+    let: "r" := &ᵘ (pe_ptr ((PEVal "x") .*{Fₛ} .[struct_offset FL [uniq_borₛ i32ₛ; i32ₛ] 0] .*{i32ₛ})) in
                                                     (* &mut *x.0 *)
     (Skip;; #☠);;                                   (* x given up *)
     jump: "return" ["r"])%E.

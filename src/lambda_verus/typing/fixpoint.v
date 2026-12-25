@@ -131,7 +131,7 @@ Section S.
     move=> n *. iIntros "#LFT #?". iApply (ty_share_res with "LFT"); [done..|].
     iApply llftl_incl_trans; [done|]. iDestruct (Tn_ty_lft_const n 0) as "[_ $]".
   Qed.
-  Next Obligation. move=> >. apply ty_gho_pers_vt. Qed.
+  Next Obligation. move=> >. apply ty_gho_pers_vtable. Qed.
   Next Obligation.
     move=> n E x d g tid G σ fv v ? Hfv Hag. iIntros "#LFT #Gκ G σ Own".
     iApply (ty_check (Tn n) with "LFT [] G σ Own"); [done|done|done|].
@@ -204,7 +204,7 @@ Section S.
     iModIntro. iApply (step_fupdN_wand with "Upd"). iIntros ">[$ $] !>". iExact "Inh".
   Qed.
   Next Obligation.
-    move=> *. apply @limit_preserving; [|move=> ?; by apply (ty_gho_pers_vt (Tn' _))].
+    move=> *. apply @limit_preserving; [|move=> ?; by apply (ty_gho_pers_vtable (Tn' _))].
     apply limit_preserving_entails; [done|]=> ??? Eq. f_equiv; apply Eq.
   Qed.
   Next Obligation.

@@ -263,7 +263,7 @@ Definition bytes_le : list (AbstractByte) → list (AbstractByte) → Prop :=
     a slice, or the vtable pointer of a trait object. *)
 Inductive ptr_vmeta : Set :=
 | VMLen (n : Z)
-| VMVt (vt : thin_ptr).
+| VMVtable (vtable : thin_ptr).
 
 Global Instance ptr_vmeta_eq_dec : EqDecision ptr_vmeta.
 Proof. solve_decision. Defined.
@@ -330,23 +330,23 @@ Global Instance Value_inhabited : Inhabited Value := populate (VTuple []).
 (** ** MiniRust types *)
 
 (** A discriminator (MiniRust's [Discriminator]): a decision tree that computes the
-    discriminant of an enum from its bytes. [DBranch off it fallback children] reads an
-    integer of type [it] at offset [off], and goes to the first child whose range [[lo, hi)]
+    discriminant of an enum from its bytes. [DBranch offset it fallback children] reads an
+    integer of type [it] at offset [offset], and goes to the first child whose range [[lo, hi)]
     contains it, or else to [fallback]. *)
 Inductive discr : Set :=
 | DKnown (t : Z)
 | DInvalid
-| DBranch (off : nat) (it : IntType) (fallback : discr) (children : list ((Z * Z) * discr)).
+| DBranch (offset : nat) (it : IntType) (fallback : discr) (children : list ((Z * Z) * discr)).
 
 Lemma discr_ind' (P : discr → Prop) :
   (∀ t, P (DKnown t)) → P DInvalid →
-  (∀ off it fb ch, P fb → Forall (λ c, P c.2) ch → P (DBranch off it fb ch)) →
+  (∀ offset it fb ch, P fb → Forall (λ c, P c.2) ch → P (DBranch offset it fb ch)) →
   ∀ d, P d.
 Proof.
   intros Hk Hi Hb.
   refine (fix FIX d := match d with
     | DKnown t => Hk t | DInvalid => Hi
-    | DBranch off it fb ch => Hb off it fb ch (FIX fb)
+    | DBranch offset it fb ch => Hb offset it fb ch (FIX fb)
         ((fix go ch := match ch return Forall (λ c, P c.2) ch with
           | [] => @List.Forall_nil _ _
           | (r, c) :: ch => @List.Forall_cons _ (λ c, P c.2) (r, c) ch (FIX c) (go ch) end) ch)
@@ -393,14 +393,14 @@ Definition tagger : Set := list (nat * IntType * Z).
 The kind of the metadata of a pointer (MiniRust's [PointerMetaKind]): none (a thin pointer),
 the length of a slice, or a vtable pointer (MiniRust's [VTablePointer(trait_name)] without
 the trait name: vtables record no trait, [design_docs/vtables.md]). *)
-Inductive meta_kind := MKThin | MKLen | MKVt.
+Inductive meta_kind := MKThin | MKLen | MKVtable.
 
 Global Instance meta_kind_eq_dec : EqDecision meta_kind.
 Proof. solve_decision. Defined.
 
 (** The layout of a struct (see [sl_mty] below): the offsets of its fields, its size and its
     alignment. *)
-Record struct_layout := SL { sl_offs : list nat; sl_size : nat; sl_align : nat }.
+Record struct_layout := SL { sl_offsets : list nat; sl_size : nat; sl_align : nat }.
 
 Global Instance struct_layout_eq_dec : EqDecision struct_layout.
 Proof. solve_decision. Defined.
@@ -424,7 +424,7 @@ Fixpoint ls_kind (ls : lay_strategy) : meta_kind :=
   match ls with
   | LSSized _ _ => MKThin
   | LSSlice _ _ => MKLen
-  | LSDyn => MKVt
+  | LSDyn => MKVtable
   | LSTail _ t => ls_kind t
   end.
 
@@ -574,14 +574,14 @@ Qed.
 
 Global Instance meta_kind_countable : Countable meta_kind.
 Proof.
-  refine (inj_countable' (λ k, match k with MKThin => 0 | MKLen => 1 | MKVt => 2 end)%nat
-    (λ n, match n with 0 => MKThin | 1 => MKLen | _ => MKVt end)%nat _).
+  refine (inj_countable' (λ k, match k with MKThin => 0 | MKLen => 1 | MKVtable => 2 end)%nat
+    (λ n, match n with 0 => MKThin | 1 => MKLen | _ => MKVtable end)%nat _).
   by intros [].
 Qed.
 
 Global Instance struct_layout_countable : Countable struct_layout.
 Proof.
-  refine (inj_countable' (λ L, (L.(sl_offs), L.(sl_size), L.(sl_align)))
+  refine (inj_countable' (λ L, (L.(sl_offsets), L.(sl_size), L.(sl_align)))
     (λ p, SL p.1.1 p.1.2 p.2) _).
   by intros [].
 Qed.
@@ -634,7 +634,7 @@ Fixpoint discr_to_tree (d : discr) : gen_tree (Z + nat + IntType) :=
   match d with
   | DKnown t => GenNode 0 [GenLeaf (inl (inl t))]
   | DInvalid => GenNode 1 []
-  | DBranch off it fb ch => GenNode 2 (GenLeaf (inl (inr off)) :: GenLeaf (inr it) :: discr_to_tree fb ::
+  | DBranch offset it fb ch => GenNode 2 (GenLeaf (inl (inr offset)) :: GenLeaf (inr it) :: discr_to_tree fb ::
       (fix go ch := match ch with
         | [] => [] | (r, c) :: ch => GenNode 0 [GenLeaf (inl (inl r.1)); GenLeaf (inl (inl r.2)); discr_to_tree c] :: go ch
         end) ch)
@@ -643,8 +643,8 @@ Fixpoint discr_to_tree (d : discr) : gen_tree (Z + nat + IntType) :=
 Fixpoint tree_to_discr (t : gen_tree (Z + nat + IntType)) : discr :=
   match t with
   | GenNode 0 [GenLeaf (inl (inl z))] => DKnown z
-  | GenNode 2 (GenLeaf (inl (inr off)) :: GenLeaf (inr it) :: fb :: ch) =>
-      DBranch off it (tree_to_discr fb) ((fix go ch := match ch with
+  | GenNode 2 (GenLeaf (inl (inr offset)) :: GenLeaf (inr it) :: fb :: ch) =>
+      DBranch offset it (tree_to_discr fb) ((fix go ch := match ch with
         | GenNode _ [GenLeaf (inl (inl lo)); GenLeaf (inl (inl hi)); c] :: ch => ((lo, hi), tree_to_discr c) :: go ch
         | _ => [] end) ch)
   | _ => DInvalid
@@ -653,7 +653,7 @@ Fixpoint tree_to_discr (t : gen_tree (Z + nat + IntType)) : discr :=
 Global Instance discr_countable : Countable discr.
 Proof.
   refine (inj_countable' discr_to_tree tree_to_discr _).
-  induction x as [| |off it fb ch IHfb IH] using discr_ind'; [done|done|]. simpl. rewrite IHfb. f_equal.
+  induction x as [| |offset it fb ch IHfb IH] using discr_ind'; [done|done|]. simpl. rewrite IHfb. f_equal.
   induction IH as [|[[lo hi] c] ch Hc _ IH]; [done|]. simpl. by rewrite Hc IH.
 Qed.
 
@@ -742,8 +742,8 @@ Fixpoint discr_eval (rd : nat → IntType → option Z) (d : discr) : option Z :
   match d with
   | DKnown t => Some t
   | DInvalid => None
-  | DBranch off it fb ch =>
-      z ← rd off it;
+  | DBranch offset it fb ch =>
+      z ← rd offset it;
       (fix go ch := match ch with
         | [] => discr_eval rd fb
         | ((lo, hi), c) :: ch => if decide (lo ≤ z < hi) then discr_eval rd c else go ch
@@ -753,8 +753,8 @@ Fixpoint discr_eval (rd : nat → IntType → option Z) (d : discr) : option Z :
 (** The reads of all the branches of a discriminator (on any path). *)
 Fixpoint discr_reads (d : discr) : list (nat * IntType) :=
   match d with
-  | DBranch off it fb ch =>
-      (off, it) :: discr_reads fb ++
+  | DBranch offset it fb ch =>
+      (offset, it) :: discr_reads fb ++
       (fix go ch := match ch with [] => [] | (_, c) :: ch => discr_reads c ++ go ch end) ch
   | _ => []
   end.
@@ -768,20 +768,20 @@ Fixpoint discr_depth (d : discr) : nat :=
   | _ => 0%nat
   end.
 
-Lemma discr_eval_branch rd off it fb ch :
-  discr_eval rd (DBranch off it fb ch) =
-    z ← rd off it;
+Lemma discr_eval_branch rd offset it fb ch :
+  discr_eval rd (DBranch offset it fb ch) =
+    z ← rd offset it;
     match list_find (λ c, c.1.1 ≤ z < c.1.2) ch with
     | Some (_, (_, c)) => discr_eval rd c | None => discr_eval rd fb end.
 Proof.
-  simpl. destruct (rd off it) as [z|]; simpl; [|done].
+  simpl. destruct (rd offset it) as [z|]; simpl; [|done].
   induction ch as [|[[lo hi] c] ch IH]; simpl; [done|]. case_decide; [done|].
   rewrite IH. by destruct (list_find _ ch) as [[??]|].
 Qed.
 
-Lemma elem_of_discr_reads_branch off it fb ch r :
-  r ∈ discr_reads (DBranch off it fb ch) ↔
-    r = (off, it) ∨ r ∈ discr_reads fb ∨ ∃ c, c ∈ ch ∧ r ∈ discr_reads c.2.
+Lemma elem_of_discr_reads_branch offset it fb ch r :
+  r ∈ discr_reads (DBranch offset it fb ch) ↔
+    r = (offset, it) ∨ r ∈ discr_reads fb ∨ ∃ c, c ∈ ch ∧ r ∈ discr_reads c.2.
 Proof.
   simpl. rewrite elem_of_cons elem_of_app. f_equiv. f_equiv.
   induction ch as [|[rc c] ch IH]; simpl.
@@ -792,54 +792,54 @@ Proof.
     + intros (c' & [->|Hc']%elem_of_cons & Hr); [by left|]. right. by exists c'.
 Qed.
 
-Lemma discr_eval_branch_child rd off it fb ch :
-  discr_eval rd (DBranch off it fb ch) =
-    z ← rd off it;
+Lemma discr_eval_branch_child rd offset it fb ch :
+  discr_eval rd (DBranch offset it fb ch) =
+    z ← rd offset it;
     discr_eval rd (match list_find (λ c, c.1.1 ≤ z < c.1.2) ch with
       | Some (_, (_, c)) => c | None => fb end).
 Proof.
-  rewrite discr_eval_branch. destruct (rd off it); simpl; [|done].
+  rewrite discr_eval_branch. destruct (rd offset it); simpl; [|done].
   by destruct (list_find _ ch) as [[?[??]]|].
 Qed.
 
 (** Two readers that agree on the reads of a discriminator give the same result. *)
 Lemma discr_eval_agree rd rd' d :
-  (∀ off it, (off, it) ∈ discr_reads d → rd off it = rd' off it) →
+  (∀ offset it, (offset, it) ∈ discr_reads d → rd offset it = rd' offset it) →
   discr_eval rd d = discr_eval rd' d.
 Proof.
-  induction d as [t| |off it fb ch IHfb IH] using discr_ind'; intros Hag; [done|done|].
+  induction d as [t| |offset it fb ch IHfb IH] using discr_ind'; intros Hag; [done|done|].
   rewrite !discr_eval_branch Hag; [|apply elem_of_discr_reads_branch; by left].
-  destruct (rd' off it) as [z|]; simpl; [|done].
+  destruct (rd' offset it) as [z|]; simpl; [|done].
   destruct (list_find _ ch) as [[k [r c]]|] eqn:Hf.
   - apply list_find_Some in Hf as (Hk & _ & _).
-    apply (Forall_lookup_1 _ _ _ _ IH Hk). intros off' it' Hr. apply Hag.
+    apply (Forall_lookup_1 _ _ _ _ IH Hk). intros offset' it' Hr. apply Hag.
     apply elem_of_discr_reads_branch. right. right. exists (r, c).
     split; [by eapply elem_of_list_lookup_2|done].
-  - apply IHfb. intros off' it' Hr. apply Hag, elem_of_discr_reads_branch. by right; left.
+  - apply IHfb. intros offset' it' Hr. apply Hag, elem_of_discr_reads_branch. by right; left.
 Qed.
 
 (** A reader that extends [rd] (on the reads where [rd] succeeds) gives the same result
     when [rd] gives one. *)
 Lemma discr_eval_ext rd rd' d t :
-  (∀ off it z, rd off it = Some z → rd' off it = Some z) →
+  (∀ offset it z, rd offset it = Some z → rd' offset it = Some z) →
   discr_eval rd d = Some t → discr_eval rd' d = Some t.
 Proof.
-  intros Hext. induction d as [t'| |off it fb ch IHfb IH] using discr_ind'; [done|done|].
-  rewrite !discr_eval_branch. destruct (rd off it) as [z|] eqn:Hz; simpl; [|done].
+  intros Hext. induction d as [t'| |offset it fb ch IHfb IH] using discr_ind'; [done|done|].
+  rewrite !discr_eval_branch. destruct (rd offset it) as [z|] eqn:Hz; simpl; [|done].
   rewrite (Hext _ _ _ Hz) /=.
   destruct (list_find _ ch) as [[k [r c]]|] eqn:Hf; [|apply IHfb].
   apply list_find_Some in Hf as (Hk & _ & _). apply (Forall_lookup_1 _ _ _ _ IH Hk).
 Qed.
 
 (** The reader of the integers written by a tagger. *)
-Fixpoint tagger_reader (tg : tagger) (off : nat) (it : IntType) : option Z :=
+Fixpoint tagger_reader (tg : tagger) (offset : nat) (it : IntType) : option Z :=
   match tg with
   | [] => None
-  | (o, it', z) :: tg => if decide (o = off ∧ it' = it) then Some z else tagger_reader tg off it
+  | (o, it', z) :: tg => if decide (o = offset ∧ it' = it) then Some z else tagger_reader tg offset it
   end.
 
-Lemma tagger_reader_Some tg off it z :
-  tagger_reader tg off it = Some z → (off, it, z) ∈ tg.
+Lemma tagger_reader_Some tg offset it z :
+  tagger_reader tg offset it = Some z → (offset, it, z) ∈ tg.
 Proof.
   induction tg as [|[[o it'] z'] tg IH]; simpl; [done|].
   case_decide as Heq; [destruct Heq as [-> ->]; intros [= ->]; by left|].
@@ -858,8 +858,8 @@ offset. The syntactic types have descriptions ([syn_pbytes] in [prophecy/syn_typ
 so do the MiniRust types ([mty_pbytes]). The descriptions are data, so the checks on them
 (the niche checks of the discriminators of enums) are decidable.
 
-[pb_read p off it = Some (lo, hi)]: in every byte list of [p], the integer of type [it] at
-the offset [off] is in [[lo, hi)] ([pb_read_sound]; an over-approximation: [None] is
+[pb_read p offset it = Some (lo, hi)]: in every byte list of [p], the integer of type [it] at
+the offset [offset] is in [[lo, hi)] ([pb_read_sound]; an over-approximation: [None] is
 unknown). The niches of a payload are the integers outside these ranges: the null address
 of a pointer, the integers [2..] at a Boolean. The bytes of an enum, of padding and of a
 cell have no valid reads (no niche of a niche, no niche in a cell). The valid reads of a
@@ -903,32 +903,32 @@ Definition pb_size (p : pbytes) : nat :=
   | PBTuple _ sz | PBEnum _ _ sz => sz
   end.
 
-Fixpoint pb_read (p : pbytes) (off : nat) (it : IntType) : option (Z * Z) :=
+Fixpoint pb_read (p : pbytes) (offset : nat) (it : IntType) : option (Z * Z) :=
   match p with
   | PBInt it' lo hi =>
-      if decide (off = 0%nat ∧ it' = it ∧ (0 < int_size it)%nat) then Some (lo, hi) else None
-  | PBBool => if decide (off = 0%nat ∧ int_size it = 1%nat) then Some (0, 2) else None
-  | PBPtr => if decide (off = 0%nat ∧ it = usize) then Some (1, int_modulus usize) else None
+      if decide (offset = 0%nat ∧ it' = it ∧ (0 < int_size it)%nat) then Some (lo, hi) else None
+  | PBBool => if decide (offset = 0%nat ∧ int_size it = 1%nat) then Some (0, 2) else None
+  | PBPtr => if decide (offset = 0%nat ∧ it = usize) then Some (1, int_modulus usize) else None
   | PBTuple fs _ =>
       (fix go fs := match fs with
         | [] => None
         | (o, f) :: fs =>
-            if decide (o ≤ off ∧ off + int_size it ≤ o + pb_size f)%nat
-            then pb_read f (off - o) it else go fs
+            if decide (o ≤ offset ∧ offset + int_size it ≤ o + pb_size f)%nat
+            then pb_read f (offset - o) it else go fs
         end) fs
   | PBAny _ | PBEnum _ _ _ => None
   end.
 
 (** Two descriptions with the same valid reads. *)
-Definition pb_read_eq (p p' : pbytes) : Prop := ∀ off it, pb_read p off it = pb_read p' off it.
+Definition pb_read_eq (p p' : pbytes) : Prop := ∀ offset it, pb_read p offset it = pb_read p' offset it.
 (** The valid reads of [p] are valid reads of [p']. *)
 Definition pb_read_le (p p' : pbytes) : Prop :=
-  ∀ off it r, pb_read p off it = Some r → pb_read p' off it = Some r.
+  ∀ offset it r, pb_read p offset it = Some r → pb_read p' offset it = Some r.
 
-Lemma pb_read_tuple fs sz off it r :
-  pb_read (PBTuple fs sz) off it = Some r →
-  ∃ k o f, fs !! k = Some (o, f) ∧ (o ≤ off ∧ off + int_size it ≤ o + pb_size f)%nat ∧
-    pb_read f (off - o) it = Some r.
+Lemma pb_read_tuple fs sz offset it r :
+  pb_read (PBTuple fs sz) offset it = Some r →
+  ∃ k o f, fs !! k = Some (o, f) ∧ (o ≤ offset ∧ offset + int_size it ≤ o + pb_size f)%nat ∧
+    pb_read f (offset - o) it = Some r.
 Proof.
   simpl. induction fs as [|[o f] fs IH]; [done|]. case_decide.
   - intros Hr. by exists 0%nat, o, f.
@@ -936,9 +936,9 @@ Proof.
 Qed.
 
 (** A valid read reads some bytes. *)
-Lemma pb_read_pos p off it r : pb_read p off it = Some r → (0 < int_size it)%nat.
+Lemma pb_read_pos p offset it r : pb_read p offset it = Some r → (0 < int_size it)%nat.
 Proof.
-  revert off. induction p as [n|it' lo hi| | |fs sz IH|d vs sz IH] using pbytes_ind'; intros off.
+  revert offset. induction p as [n|it' lo hi| | |fs sz IH|d vs sz IH] using pbytes_ind'; intros offset.
   - done.
   - simpl. case_decide as H; [|done]. lia.
   - simpl. case_decide as H; [|done]. lia.
@@ -952,21 +952,21 @@ Lemma pb_read_le_refl p : pb_read_le p p.
 Proof. by intros ???. Qed.
 
 (** The valid reads of a tuple are those of its fields. *)
-Lemma pb_read_le_tuple offs ps ps' sz sz' :
+Lemma pb_read_le_tuple offsets ps ps' sz sz' :
   Forall2 (λ p p', pb_size p = pb_size p' ∧ pb_read_le p p') ps ps' →
-  pb_read_le (PBTuple (zip offs ps) sz) (PBTuple (zip offs ps') sz').
+  pb_read_le (PBTuple (zip offsets ps) sz) (PBTuple (zip offsets ps') sz').
 Proof.
-  intros Hps off it r. simpl. revert offs.
-  induction Hps as [|p p' ps ps' [Hs Hr] _ IH]; intros [|o offs]; [done..|]. simpl.
+  intros Hps offset it r. simpl. revert offsets.
+  induction Hps as [|p p' ps ps' [Hs Hr] _ IH]; intros [|o offsets]; [done..|]. simpl.
   rewrite Hs. case_decide; [apply Hr|apply IH].
 Qed.
 
-Lemma pb_read_eq_tuple offs ps ps' sz sz' :
+Lemma pb_read_eq_tuple offsets ps ps' sz sz' :
   Forall2 (λ p p', pb_size p = pb_size p' ∧ pb_read_eq p p') ps ps' →
-  pb_read_eq (PBTuple (zip offs ps) sz) (PBTuple (zip offs ps') sz').
+  pb_read_eq (PBTuple (zip offsets ps) sz) (PBTuple (zip offsets ps') sz').
 Proof.
-  intros Hps off it. simpl. revert offs.
-  induction Hps as [|p p' ps ps' [Hs Hr] _ IH]; intros [|o offs]; [done..|]. simpl.
+  intros Hps offset it. simpl. revert offsets.
+  induction Hps as [|p p' ps ps' [Hs Hr] _ IH]; intros [|o offsets]; [done..|]. simpl.
   rewrite Hs. case_decide; [apply Hr|apply IH].
 Qed.
 
@@ -976,7 +976,7 @@ Definition pt_pbytes (pt : ptr_type) : pbytes :=
   match pt_kind pt with
   | MKThin => PBPtr
   | MKLen => PBTuple [(0%nat, PBPtr); (PTR_SIZE, PBInt usize (int_lo usize) (int_hi usize))] (2 * PTR_SIZE)
-  | MKVt => PBTuple [(0%nat, PBPtr); (PTR_SIZE, PBPtr)] (2 * PTR_SIZE)
+  | MKVtable => PBTuple [(0%nat, PBPtr); (PTR_SIZE, PBPtr)] (2 * PTR_SIZE)
   end.
 Arguments pt_pbytes !_ /.
 
@@ -1003,10 +1003,10 @@ Lemma mty_pbytes_enum vars d sz al :
   mty_pbytes (MEnum vars d sz al) = PBEnum d ((λ v, (v.1.2, mty_pbytes v.1.1)) <$> vars) sz.
 Proof. simpl. f_equal. induction vars as [|[[vm o] tg] vars IH]; [done|]. by rewrite /= IH. Qed.
 
-Lemma mty_pbytes_zip offs ms sz al :
-  mty_pbytes (MTuple (zip offs ms) sz al) = PBTuple (zip offs (mty_pbytes <$> ms)) sz.
+Lemma mty_pbytes_zip offsets ms sz al :
+  mty_pbytes (MTuple (zip offsets ms) sz al) = PBTuple (zip offsets (mty_pbytes <$> ms)) sz.
 Proof.
-  rewrite mty_pbytes_tuple. f_equal. revert ms. induction offs as [|o offs IH]; intros [|m ms];
+  rewrite mty_pbytes_tuple. f_equal. revert ms. induction offsets as [|o offsets IH]; intros [|m ms];
     [done..|]. simpl. f_equal. apply IH.
 Qed.
 
@@ -1017,8 +1017,8 @@ Lemma pb_size_mty m : pb_size (mty_pbytes m) = mty_size m.
 Proof. destruct m; try done. apply pb_size_pt. Qed.
 
 (** The valid reads of a MiniRust type. *)
-Definition mty_vread (m : mty) (off : nat) (it : IntType) : option (Z * Z) :=
-  pb_read (mty_pbytes m) off it.
+Definition mty_vread (m : mty) (offset : nat) (it : IntType) : option (Z * Z) :=
+  pb_read (mty_pbytes m) offset it.
 
 (** The child of a branch for the integers in [[lo, hi)]: the first child whose range meets
     [[lo, hi)], if it contains it, or the fallback if no child meets it; [None] if the
@@ -1037,19 +1037,19 @@ Fixpoint vr_pick (fb : discr) (ch : list ((Z * Z) * discr)) (lo hi : Z) : option
     their payloads ([vars_pb]); those of the syntactic types are against their possible
     bytes ([discr_valid]). *)
 
-(** The read [(off, it)] of a branch (with fallback [fb] and children [ch]) is _uniform_
+(** The read [(offset, it)] of a branch (with fallback [fb] and children [ch]) is _uniform_
     for the variant [v]: it is disjoint from its payload, or it is at a valid read of the
     payload whose child does not depend on the payload. *)
-Definition read_uniform_pb (off : nat) (it : IntType) (fb : discr) (ch : list ((Z * Z) * discr))
+Definition read_uniform_pb (offset : nat) (it : IntType) (fb : discr) (ch : list ((Z * Z) * discr))
     (v : pbytes * nat * tagger) : Prop :=
-  (off + int_size it ≤ v.1.2 ∨ v.1.2 + pb_size v.1.1 ≤ off)%nat ∨
-  (v.1.2 ≤ off)%nat ∧
-  match pb_read v.1.1 (off - v.1.2) it with
+  (offset + int_size it ≤ v.1.2 ∨ v.1.2 + pb_size v.1.1 ≤ offset)%nat ∨
+  (v.1.2 ≤ offset)%nat ∧
+  match pb_read v.1.1 (offset - v.1.2) it with
   | Some (lo, hi) => is_Some (vr_pick fb ch lo hi)
   | None => False
   end.
 
-Global Instance read_uniform_pb_dec off it fb ch v : Decision (read_uniform_pb off it fb ch v).
+Global Instance read_uniform_pb_dec offset it fb ch v : Decision (read_uniform_pb offset it fb ch v).
 Proof. rewrite /read_uniform_pb. destruct (pb_read _ _ _) as [[lo hi]|]; apply _. Defined.
 
 (** Every read of every branch of the discriminator is of a positive size (as MiniRust's
@@ -1057,9 +1057,9 @@ Proof. rewrite /read_uniform_pb. destruct (pb_read _ _ _) as [[lo hi]|]; apply _
     uniform for every variant. *)
 Fixpoint discr_uniform_pbb (vars : list (pbytes * nat * tagger)) (sz : nat) (d : discr) : bool :=
   match d with
-  | DBranch off it fb ch =>
-      bool_decide (0 < int_size it)%nat && bool_decide (off + int_size it ≤ sz)%nat &&
-      bool_decide (Forall (read_uniform_pb off it fb ch) vars) && discr_uniform_pbb vars sz fb &&
+  | DBranch offset it fb ch =>
+      bool_decide (0 < int_size it)%nat && bool_decide (offset + int_size it ≤ sz)%nat &&
+      bool_decide (Forall (read_uniform_pb offset it fb ch) vars) && discr_uniform_pbb vars sz fb &&
       (fix go ch := match ch with [] => true | (_, c) :: ch => discr_uniform_pbb vars sz c && go ch end) ch
   | _ => true
   end.
@@ -1068,9 +1068,9 @@ Definition discr_uniform_pb (vars : list (pbytes * nat * tagger)) (sz : nat) (d 
 Global Instance discr_uniform_pb_dec vars sz d : Decision (discr_uniform_pb vars sz d).
 Proof. rewrite /discr_uniform_pb. apply _. Defined.
 
-Lemma discr_uniform_pb_branch vars sz off it fb ch :
-  discr_uniform_pb vars sz (DBranch off it fb ch) ↔
-    (0 < int_size it)%nat ∧ (off + int_size it ≤ sz)%nat ∧ Forall (read_uniform_pb off it fb ch) vars ∧
+Lemma discr_uniform_pb_branch vars sz offset it fb ch :
+  discr_uniform_pb vars sz (DBranch offset it fb ch) ↔
+    (0 < int_size it)%nat ∧ (offset + int_size it ≤ sz)%nat ∧ Forall (read_uniform_pb offset it fb ch) vars ∧
     discr_uniform_pb vars sz fb ∧ Forall (λ c, discr_uniform_pb vars sz c.2) ch.
 Proof.
   rewrite /discr_uniform_pb /= !andb_True !bool_decide_spec.
@@ -1082,10 +1082,10 @@ Proof.
 Qed.
 
 (** The reads of a uniform discriminator are within the size. *)
-Lemma discr_uniform_pb_reads vars sz d off it :
-  discr_uniform_pb vars sz d → (off, it) ∈ discr_reads d → (off + int_size it ≤ sz)%nat.
+Lemma discr_uniform_pb_reads vars sz d offset it :
+  discr_uniform_pb vars sz d → (offset, it) ∈ discr_reads d → (offset + int_size it ≤ sz)%nat.
 Proof.
-  induction d as [t| |off' it' fb ch IHfb IH] using discr_ind'; simpl;
+  induction d as [t| |offset' it' fb ch IHfb IH] using discr_ind'; simpl;
     [by intros _ ?%elem_of_nil|by intros _ ?%elem_of_nil|].
   rewrite discr_uniform_pb_branch. intros (_ & Hb & _ & Hufb & Huch).
   intros [[= -> ->]|[Hr|(c & Hc & Hr)]]%elem_of_discr_reads_branch; [done|by apply IHfb|].
@@ -1094,10 +1094,10 @@ Proof.
 Qed.
 
 (** The reads of a uniform discriminator are of a positive size. *)
-Lemma discr_uniform_pb_reads_pos vars sz d off it :
-  discr_uniform_pb vars sz d → (off, it) ∈ discr_reads d → (0 < int_size it)%nat.
+Lemma discr_uniform_pb_reads_pos vars sz d offset it :
+  discr_uniform_pb vars sz d → (offset, it) ∈ discr_reads d → (0 < int_size it)%nat.
 Proof.
-  induction d as [t| |off' it' fb ch IHfb IH] using discr_ind'; simpl;
+  induction d as [t| |offset' it' fb ch IHfb IH] using discr_ind'; simpl;
     [by intros _ ?%elem_of_nil|by intros _ ?%elem_of_nil|].
   rewrite discr_uniform_pb_branch. intros (Hb & _ & _ & Hufb & Huch).
   intros [[= -> ->]|[Hr|(c & Hc & Hr)]]%elem_of_discr_reads_branch; [done|by apply IHfb|].
@@ -1107,12 +1107,12 @@ Qed.
 
 (** A read of a uniform discriminator is disjoint from each payload, or at a valid read of
     it. *)
-Lemma discr_uniform_pb_read vars sz d off it v :
-  discr_uniform_pb vars sz d → (off, it) ∈ discr_reads d → v ∈ vars →
-  (off + int_size it ≤ v.1.2 ∨ v.1.2 + pb_size v.1.1 ≤ off)%nat ∨
-  (v.1.2 ≤ off)%nat ∧ is_Some (pb_read v.1.1 (off - v.1.2) it).
+Lemma discr_uniform_pb_read vars sz d offset it v :
+  discr_uniform_pb vars sz d → (offset, it) ∈ discr_reads d → v ∈ vars →
+  (offset + int_size it ≤ v.1.2 ∨ v.1.2 + pb_size v.1.1 ≤ offset)%nat ∨
+  (v.1.2 ≤ offset)%nat ∧ is_Some (pb_read v.1.1 (offset - v.1.2) it).
 Proof.
-  intros Hu Hr Hv. induction d as [t| |off' it' fb ch IHfb IH] using discr_ind';
+  intros Hu Hr Hv. induction d as [t| |offset' it' fb ch IHfb IH] using discr_ind';
     [by apply elem_of_nil in Hr|by apply elem_of_nil in Hr|].
   apply discr_uniform_pb_branch in Hu as (_ & _ & Hru & Hufb & Huch).
   apply elem_of_discr_reads_branch in Hr as [[= -> ->]|[Hr|(c & Hc & Hr)]].
@@ -1125,11 +1125,11 @@ Qed.
 
 (** The abstract reader of a variant: its tagger gives exact integers, and its payload its
     valid reads. *)
-Definition variant_reader_pb (v : pbytes * nat * tagger) (off : nat) (it : IntType) :
+Definition variant_reader_pb (v : pbytes * nat * tagger) (offset : nat) (it : IntType) :
     option (Z * Z) :=
-  match tagger_reader v.2 off it with
+  match tagger_reader v.2 offset it with
   | Some z => Some (z, z + 1)
-  | None => if decide (v.1.2 ≤ off)%nat then pb_read v.1.1 (off - v.1.2) it else None
+  | None => if decide (v.1.2 ≤ offset)%nat then pb_read v.1.1 (offset - v.1.2) it else None
   end.
 
 (** Running a discriminator with a reader of ranges of integers: a branch goes to the child
@@ -1138,8 +1138,8 @@ Fixpoint discr_eval_r (rd : nat → IntType → option (Z * Z)) (d : discr) : op
   match d with
   | DKnown t => Some t
   | DInvalid => None
-  | DBranch off it fb ch =>
-      '(lo, hi) ← rd off it;
+  | DBranch offset it fb ch =>
+      '(lo, hi) ← rd offset it;
       (fix go ch := match ch with
         | [] => discr_eval_r rd fb
         | ((clo, chi), c) :: ch =>
@@ -1148,11 +1148,11 @@ Fixpoint discr_eval_r (rd : nat → IntType → option (Z * Z)) (d : discr) : op
         end) ch
   end.
 
-Lemma discr_eval_r_branch rd off it fb ch :
-  discr_eval_r rd (DBranch off it fb ch) =
-    '(lo, hi) ← rd off it; c ← vr_pick fb ch lo hi; discr_eval_r rd c.
+Lemma discr_eval_r_branch rd offset it fb ch :
+  discr_eval_r rd (DBranch offset it fb ch) =
+    '(lo, hi) ← rd offset it; c ← vr_pick fb ch lo hi; discr_eval_r rd c.
 Proof.
-  simpl. destruct (rd off it) as [[lo hi]|]; simpl; [|done].
+  simpl. destruct (rd offset it) as [[lo hi]|]; simpl; [|done].
   induction ch as [|[[clo chi] c] ch IH]; simpl; [done|].
   case_decide; [done|]. by case_decide.
 Qed.
@@ -1182,12 +1182,12 @@ Qed.
 (** A reader that gives an integer in each range of an abstract reader gives the
     discriminant of the abstract run. *)
 Lemma discr_eval_r_sound rd rd' d t :
-  (∀ off it lo hi, rd off it = Some (lo, hi) → ∃ z, rd' off it = Some z ∧ lo ≤ z < hi) →
+  (∀ offset it lo hi, rd offset it = Some (lo, hi) → ∃ z, rd' offset it = Some z ∧ lo ≤ z < hi) →
   discr_eval_r rd d = Some t → discr_eval rd' d = Some t.
 Proof.
-  intros Hrd. induction d as [t'| |off it fb ch IHfb IH] using discr_ind'; [done|done|].
+  intros Hrd. induction d as [t'| |offset it fb ch IHfb IH] using discr_ind'; [done|done|].
   rewrite discr_eval_r_branch discr_eval_branch.
-  destruct (rd off it) as [[lo hi]|] eqn:Hr; simpl; [|done].
+  destruct (rd offset it) as [[lo hi]|] eqn:Hr; simpl; [|done].
   destruct (vr_pick fb ch lo hi) as [c|] eqn:Hp; simpl; [|done].
   destruct (Hrd _ _ _ _ Hr) as (z & -> & Hz). simpl. intros Hc.
   have Hs := vr_pick_sound _ _ _ _ _ _ Hp Hz.
@@ -1592,8 +1592,8 @@ Inductive val_wf : mty → Value → Prop :=
 | VPtr_wf pt l : pt_kind pt = MKThin → ptr_valid l → val_wf (MPtr pt) (VPtr l)
 | VWPtr_len_wf pt l n :
     pt_kind pt = MKLen → ptr_valid l → int_in_range usize n → val_wf (MPtr pt) (VWPtr l (VMLen n))
-| VWPtr_vt_wf pt l vt :
-    pt_kind pt = MKVt → ptr_valid l → ptr_valid vt → val_wf (MPtr pt) (VWPtr l (VMVt vt))
+| VWPtr_vtable_wf pt l vtable :
+    pt_kind pt = MKVtable → ptr_valid l → ptr_valid vtable → val_wf (MPtr pt) (VWPtr l (VMVtable vtable))
 | VTuple_wf fs sz al vs :
     Forall2 (λ f v, val_wf f.2 v) fs vs → val_wf (MTuple fs sz al) (VTuple vs)
 | VVariant_wf vars d sz al t vm o tg v :
@@ -1642,8 +1642,8 @@ Proof.
   - induction cs; constructor; [apply bytes_le_refl|done].
 Qed.
 
-(** The slice of [len] elements starting at [off]. *)
-Definition list_slice {A} (off len : nat) (l : list A) : list A := take len (drop off l).
+(** The slice of [len] elements starting at [offset]. *)
+Definition list_slice {A} (offset len : nat) (l : list A) : list A := take len (drop offset l).
 
 Section repr.
   Implicit Types bs : list (AbstractByte).
@@ -1725,7 +1725,7 @@ Section repr.
     match pt_kind pt, v with
     | MKThin, VPtr l => encode_ptr l
     | MKLen, VWPtr l (VMLen n) => encode_ptr l ++ encode_int usize n
-    | MKVt, VWPtr l (VMVt vt) => encode_ptr l ++ encode_ptr vt
+    | MKVtable, VWPtr l (VMVtable vtable) => encode_ptr l ++ encode_ptr vtable
     | _, _ => replicate (pt_size pt) Uninit
     end.
 
@@ -1738,11 +1738,11 @@ Section repr.
           n ← decode_int usize (list_slice PTR_SIZE PTR_SIZE bs);
           Some (VWPtr l (VMLen n))
         else None
-    | MKVt =>
+    | MKVtable =>
         if decide (length bs = 2 * PTR_SIZE)%nat then
           l ← decode_ptr (list_slice 0 PTR_SIZE bs);
-          vt ← decode_ptr (list_slice PTR_SIZE PTR_SIZE bs);
-          Some (VWPtr l (VMVt vt))
+          vtable ← decode_ptr (list_slice PTR_SIZE PTR_SIZE bs);
+          Some (VWPtr l (VMVtable vtable))
         else None
     end.
 
@@ -1758,8 +1758,8 @@ Section repr.
 
   (** The reader of the integers of the bytes [bs], and the discriminant that the
       discriminator [d] reads from [bs]. *)
-  Definition bytes_reader bs (off : nat) (it : IntType) : option Z :=
-    decode_int it (list_slice off (int_size it) bs).
+  Definition bytes_reader bs (offset : nat) (it : IntType) : option Z :=
+    decode_int it (list_slice offset (int_size it) bs).
   Definition decode_discr (d : discr) bs : option Z := discr_eval (bytes_reader bs) d.
 
   (** The chunks of the bytes of a union (MiniRust's union [decode]). *)
@@ -1773,7 +1773,7 @@ Section repr.
     | MPtr pt, v => encode_pval pt v
     | MTuple fs sz _, VTuple vs =>
         (fix go fs vs := match fs, vs with
-          | (off, fm) :: fs, fv :: vs => list_inserts off (encode_value fm fv) (go fs vs)
+          | (offset, fm) :: fs, fv :: vs => list_inserts offset (encode_value fm fv) (go fs vs)
           | _, _ => replicate sz Uninit end) fs vs
     | MEnum vars _ sz _, VVariant t d =>
         (fix pick vars n := match vars, n with
@@ -1794,8 +1794,8 @@ Section repr.
         if decide (length bs = sz) then
           VTuple <$> (fix go fs := match fs with
             | [] => Some []
-            | (off, fm) :: fs =>
-                v ← decode_value fm (list_slice off (mty_size fm) bs);
+            | (offset, fm) :: fs =>
+                v ← decode_value fm (list_slice offset (mty_size fm) bs);
                 vs ← go fs; Some (v :: vs) end) fs
         else None
     | MEnum vars d sz _ =>
@@ -1877,7 +1877,7 @@ Section repr.
   Lemma length_encode_pval pt v : length (encode_pval pt v) = pt_size pt.
   Proof.
     rewrite /encode_pval /pt_size.
-    destruct (pt_kind pt), v as [| | | l [n|vt]| | |]; rewrite ?length_app ?length_replicate
+    destruct (pt_kind pt), v as [| | | l [n|vtable]| | |]; rewrite ?length_app ?length_replicate
       ?length_encode_ptr ?length_encode_int //=; lia.
   Qed.
 
@@ -2073,11 +2073,11 @@ Section repr.
   Qed.
 
   (** The bytes of an entry of a tagger. *)
-  Lemma list_slice_write_tagger tg base off it z :
+  Lemma list_slice_write_tagger tg base offset it z :
     ranges_disjoint (tagger_ranges tg) →
     Forall (λ e, e.1.1 + int_size e.1.2 ≤ length base)%nat tg →
-    (off, it, z) ∈ tg →
-    list_slice off (int_size it) (write_tagger tg base) = encode_int it z.
+    (offset, it, z) ∈ tg →
+    list_slice offset (int_size it) (write_tagger tg base) = encode_int it z.
   Proof.
     intros Hdisj Hin (k & Hk)%elem_of_list_lookup.
     rewrite -{1}(length_encode_int it z). apply (list_slice_fill_fields _ _ k).
@@ -2085,7 +2085,7 @@ Section repr.
     - intros k' o' e' Hk' He'. rewrite list_lookup_fmap in He'.
       apply fmap_Some in He' as ([[o'' it'] z'] & Hk'' & [= -> ->]).
       rewrite !length_encode_int.
-      apply (Hdisj k' k o'' (int_size it') off (int_size it)); [done| |];
+      apply (Hdisj k' k o'' (int_size it') offset (int_size it)); [done| |];
         by rewrite /tagger_ranges list_lookup_fmap ?Hk ?Hk''.
     - rewrite length_encode_int. apply (Forall_lookup_1 _ _ _ _ Hin Hk).
   Qed.
@@ -2224,9 +2224,9 @@ Section repr.
       + move: Hd2. rewrite /list_slice take_ge //. rewrite length_drop. lia.
     - case_decide as Hlen; [|done].
       destruct (decode_ptr (list_slice 0 _ _)) as [l|] eqn:Hl; [|done]. simpl.
-      destruct (decode_ptr (list_slice PTR_SIZE _ _)) as [vt|] eqn:Hvt; [|done]. simpl.
+      destruct (decode_ptr (list_slice PTR_SIZE _ _)) as [vtable|] eqn:Hvtable; [|done]. simpl.
       intros [= <-].
-      apply decode_ptr_Some in Hl as (Hl1 & Hd1 & Hv). apply decode_ptr_Some in Hvt as (_ & Hd2 & Hvt).
+      apply decode_ptr_Some in Hl as (Hl1 & Hd1 & Hv). apply decode_ptr_Some in Hvtable as (_ & Hd2 & Hvtable).
       split_and!; [done| |by constructor].
       rewrite -(take_drop PTR_SIZE bs). apply Forall_app. split.
       + move: Hd1. by rewrite /list_slice drop_0.
@@ -2235,7 +2235,7 @@ Section repr.
 
   Lemma decode_encode_pval pt v : val_wf (MPtr pt) v → decode_pval pt (encode_pval pt v) = Some v.
   Proof.
-    inversion 1 as [| |? ? Hk Hl|? ? n Hk Hl Hn|? ? vt Hk Hl Hvt| | |]; simplify_eq;
+    inversion 1 as [| |? ? Hk Hl|? ? n Hk Hl Hn|? ? vtable Hk Hl Hvtable| | |]; simplify_eq;
       rewrite /decode_pval /encode_pval Hk.
     - by rewrite decode_encode_ptr.
     - rewrite length_app length_encode_ptr length_encode_int decide_True; [|simpl; lia].
@@ -2278,7 +2278,7 @@ Section repr.
   Lemma decode_discr_mono d bs1 bs2 t :
     bytes_le bs1 bs2 → decode_discr d bs1 = Some t → decode_discr d bs2 = Some t.
   Proof.
-    intros Hle. apply discr_eval_ext. intros off it z. rewrite /bytes_reader.
+    intros Hle. apply discr_eval_ext. intros offset it z. rewrite /bytes_reader.
     apply decode_int_mono. by apply Forall2_take, Forall2_drop.
   Qed.
 
@@ -2324,10 +2324,10 @@ Section repr.
   (** *** Valid reads *)
 
 
-  Lemma mty_vread_tuple fs sz al off it r :
-    mty_vread (MTuple fs sz al) off it = Some r →
-    ∃ k o f, fs !! k = Some (o, f) ∧ (o ≤ off ∧ off + int_size it ≤ o + mty_size f)%nat ∧
-      mty_vread f (off - o) it = Some r.
+  Lemma mty_vread_tuple fs sz al offset it r :
+    mty_vread (MTuple fs sz al) offset it = Some r →
+    ∃ k o f, fs !! k = Some (o, f) ∧ (o ≤ offset ∧ offset + int_size it ≤ o + mty_size f)%nat ∧
+      mty_vread f (offset - o) it = Some r.
   Proof.
     rewrite /mty_vread mty_pbytes_tuple. intros (k & o & p & Hk & Hin & Hr)%pb_read_tuple.
     rewrite list_lookup_fmap in Hk. destruct (fs !! k) as [[o' f]|] eqn:Hf; simplify_eq/=.
@@ -2335,15 +2335,15 @@ Section repr.
   Qed.
 
   (** A valid read reads some bytes. *)
-  Lemma mty_vread_pos m off it r : mty_vread m off it = Some r → (0 < int_size it)%nat.
+  Lemma mty_vread_pos m offset it r : mty_vread m offset it = Some r → (0 < int_size it)%nat.
   Proof. apply pb_read_pos. Qed.
 
   (** A valid read is a non-empty range. *)
-  Lemma mty_vread_nonempty m off it lo hi : mty_vread m off it = Some (lo, hi) → lo < hi.
+  Lemma mty_vread_nonempty m offset it lo hi : mty_vread m offset it = Some (lo, hi) → lo < hi.
   Proof.
     have Hm : ∀ it', (0 < int_size it')%nat → 256 ≤ int_modulus it'.
     { intros it' ?. rewrite /int_modulus -{1}(Z.pow_1_r 256). apply Z.pow_le_mono_r; lia. }
-    revert off. induction m as [it'| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind'; intros off.
+    revert offset. induction m as [it'| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind'; intros offset.
     - rewrite /mty_vread /=. case_decide as H; [|done]. destruct H as (_ & -> & Hp). intros [= <- <-].
       have := Hm it Hp. rewrite /int_lo /int_hi. destruct (int_signed it).
       + have := Z.div_le_mono 256 (int_modulus it) 2. have : 256 `div` 2 = 128 by done. lia.
@@ -2359,10 +2359,10 @@ Section repr.
   Qed.
 
   (** A valid read is within the size. *)
-  Lemma mty_vread_bound m off it r :
-    mty_wf m → mty_vread m off it = Some r → (off + int_size it ≤ mty_size m)%nat.
+  Lemma mty_vread_bound m offset it r :
+    mty_wf m → mty_vread m offset it = Some r → (offset + int_size it ≤ mty_size m)%nat.
   Proof.
-    revert off. induction m as [it'| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind'; intros off Hm.
+    revert offset. induction m as [it'| |pt|fs sz al IH|vars d sz al IH|fs chs sz al IH] using mty_ind'; intros offset Hm.
     - rewrite /mty_vread /=. case_decide as H; [|done]. destruct H as [-> [-> _]]. simpl. lia.
     - rewrite /mty_vread /=. case_decide as H; [|done]. destruct H as [-> H]. simpl. lia.
     - rewrite /mty_vread /= /pt_pbytes /pt_size.
@@ -2375,8 +2375,8 @@ Section repr.
     - done.
   Qed.
 
-  Lemma list_slice_slice' {A} o n off k (l : list A) :
-    (off + k ≤ n)%nat → list_slice off k (list_slice o n l) = list_slice (o + off) k l.
+  Lemma list_slice_slice' {A} o n offset k (l : list A) :
+    (offset + k ≤ n)%nat → list_slice offset k (list_slice o n l) = list_slice (o + offset) k l.
   Proof.
     intros Hk. apply list_eq. intros i. rewrite /list_slice. destruct (decide (i < k)%nat).
     - rewrite lookup_take // lookup_drop lookup_take; [|lia].
@@ -2425,12 +2425,12 @@ Section repr.
 
   (** The soundness of the valid reads: the possible bytes give an integer in the range of
       a valid read. *)
-  Lemma pb_read_sound p bs off it lo hi :
-    pb_sem p bs → pb_read p off it = Some (lo, hi) →
-    ∃ z, bytes_reader bs off it = Some z ∧ lo ≤ z < hi.
+  Lemma pb_read_sound p bs offset it lo hi :
+    pb_sem p bs → pb_read p offset it = Some (lo, hi) →
+    ∃ z, bytes_reader bs offset it = Some z ∧ lo ≤ z < hi.
   Proof.
-    revert bs off. induction p as [n|it' lo' hi'| | |fs sz IH|d vs sz IH] using pbytes_ind';
-      intros bs off Hs Hr.
+    revert bs offset. induction p as [n|it' lo' hi'| | |fs sz IH|d vs sz IH] using pbytes_ind';
+      intros bs offset Hs Hr.
     - done.
     - simpl in Hr. case_decide as H; [|done]. destruct H as [-> [-> _]]. injection Hr as <- <-.
       destruct Hs as (z & Hz & Hlo). exists z.
@@ -2464,7 +2464,7 @@ Section repr.
       destruct (Forall_lookup_1 _ _ _ _ IH Hk _ _ (Forall_lookup_1 _ _ _ _ Hfs Hk) Hr)
         as (z & Hz & Hlo). simpl in Hz.
       exists z. split; [|done]. rewrite /bytes_reader list_slice_slice' in Hz; [|lia].
-      by rewrite /bytes_reader (_ : (o + (off - o) = off)%nat) in Hz; [|lia].
+      by rewrite /bytes_reader (_ : (o + (offset - o) = offset)%nat) in Hz; [|lia].
     - done.
   Qed.
 
@@ -2481,10 +2481,10 @@ Section repr.
       + exists n. split; [done|]. apply int_in_range_lo_hi. by eapply decode_int_in_range.
     - case_decide as Hlen; [|done].
       destruct (decode_ptr (list_slice 0 _ _)) as [l|] eqn:Hl; [|done]. simpl.
-      destruct (decode_ptr (list_slice PTR_SIZE _ _)) as [vt|] eqn:Hvt; [|done]. intros _.
+      destruct (decode_ptr (list_slice PTR_SIZE _ _)) as [vtable|] eqn:Hvtable; [|done]. intros _.
       split; [done|]. split; [|split; [|done]].
       + exists l. split; [done|]. by apply decode_ptr_Some in Hl as (_ & _ & ?).
-      + exists vt. split; [done|]. by apply decode_ptr_Some in Hvt as (_ & _ & ?).
+      + exists vtable. split; [done|]. by apply decode_ptr_Some in Hvtable as (_ & _ & ?).
   Qed.
 
   (** The bytes of a value of a MiniRust type are possible for its description. *)
@@ -2515,16 +2515,16 @@ Section repr.
   Qed.
 
   (** The soundness of the valid reads of MiniRust types. *)
-  Lemma decode_vread m bs v off it lo hi :
-    mty_wf m → decode_value m bs = Some v → mty_vread m off it = Some (lo, hi) →
-    ∃ z, bytes_reader bs off it = Some z ∧ lo ≤ z < hi.
+  Lemma decode_vread m bs v offset it lo hi :
+    mty_wf m → decode_value m bs = Some v → mty_vread m offset it = Some (lo, hi) →
+    ∃ z, bytes_reader bs offset it = Some z ∧ lo ≤ z < hi.
   Proof. intros _ Hd. apply pb_read_sound. by eapply mty_pbytes_sound. Qed.
 
   (** *** The discriminant does not depend on a valid payload *)
 
-  Lemma bytes_reader_slice bs o n off it :
-    (o ≤ off)%nat → (off - o + int_size it ≤ n)%nat →
-    bytes_reader (list_slice o n bs) (off - o) it = bytes_reader bs off it.
+  Lemma bytes_reader_slice bs o n offset it :
+    (o ≤ offset)%nat → (offset - o + int_size it ≤ n)%nat →
+    bytes_reader (list_slice o n bs) (offset - o) it = bytes_reader bs offset it.
   Proof.
     intros ??. rewrite /bytes_reader list_slice_slice'; [|lia]. do 2 f_equal. lia.
   Qed.
@@ -2536,9 +2536,9 @@ Section repr.
   Lemma decode_discr_payload_pb vars d sz k p o tg bs bs' t :
     discr_uniform_pb vars sz d → vars !! k = Some (p, o, tg) →
     (∀ i, ¬ (o ≤ i < o + pb_size p)%nat → bs !! i = bs' !! i) →
-    (∀ off it lo hi z, (off, it) ∈ discr_reads d → (o ≤ off)%nat →
-       pb_read p (off - o) it = Some (lo, hi) → bytes_reader bs off it = Some z →
-       lo ≤ z < hi ∧ ∃ z', bytes_reader bs' off it = Some z' ∧ lo ≤ z' < hi) →
+    (∀ offset it lo hi z, (offset, it) ∈ discr_reads d → (o ≤ offset)%nat →
+       pb_read p (offset - o) it = Some (lo, hi) → bytes_reader bs offset it = Some z →
+       lo ≤ z < hi ∧ ∃ z', bytes_reader bs' offset it = Some z' ∧ lo ≤ z' < hi) →
     decode_discr d bs = Some t → decode_discr d bs' = Some t.
   Proof.
     intros Hu Hk Hrest Hrd. rewrite /decode_discr.
@@ -2546,12 +2546,12 @@ Section repr.
       discr_eval (bytes_reader bs) d' = Some t → discr_eval (bytes_reader bs') d' = Some t)
       as Hgen; [|by apply Hgen].
     intros d' Hsub. clear Hu.
-    induction d' as [t'| |off it fb ch IHfb IH] using discr_ind'; [done|done|].
+    induction d' as [t'| |offset it fb ch IHfb IH] using discr_ind'; [done|done|].
     rewrite discr_uniform_pb_branch. intros (_ & Hb & Hru & Hufb & Huch). rewrite !discr_eval_branch_child.
-    have Hin : (off, it) ∈ discr_reads d by apply Hsub, elem_of_discr_reads_branch; left.
-    destruct (bytes_reader bs off it) as [z|] eqn:Hz; simpl; [|done].
+    have Hin : (offset, it) ∈ discr_reads d by apply Hsub, elem_of_discr_reads_branch; left.
+    destruct (bytes_reader bs offset it) as [z|] eqn:Hz; simpl; [|done].
     have Hrk := Forall_lookup_1 _ _ _ _ Hru Hk. rewrite /read_uniform_pb /= in Hrk.
-    assert (∃ z', bytes_reader bs' off it = Some z' ∧
+    assert (∃ z', bytes_reader bs' offset it = Some z' ∧
       (match list_find (λ c, c.1.1 ≤ z < c.1.2) ch with Some (_, (_, c)) => c | None => fb end) =
       (match list_find (λ c, c.1.1 ≤ z' < c.1.2) ch with Some (_, (_, c)) => c | None => fb end))
       as (z' & Hz' & Hc).
@@ -2560,9 +2560,9 @@ Section repr.
         rewrite /list_slice. destruct (decide (i < int_size it)%nat).
         + rewrite !lookup_take // !lookup_drop. symmetry. apply Hrest. lia.
         + rewrite !lookup_take_ge //; lia.
-      - destruct (pb_read p (off - o) it) as [[lo hi]|] eqn:Hv; [|done].
+      - destruct (pb_read p (offset - o) it) as [[lo hi]|] eqn:Hv; [|done].
         destruct Hvr as [c Hp].
-        destruct (Hrd off it lo hi z Hin Ho Hv Hz) as (Hlo & z' & Hz' & Hlo').
+        destruct (Hrd offset it lo hi z Hin Ho Hv Hz) as (Hlo & z' & Hz' & Hlo').
         exists z'. split; [done|].
         by rewrite (vr_pick_sound _ _ _ _ _ _ Hp Hlo) (vr_pick_sound _ _ _ _ _ _ Hp Hlo'). }
     rewrite Hz' /= -Hc.
@@ -2577,9 +2577,9 @@ Section repr.
   Lemma decode_discr_payload vars d sz al k vm o tg bs bs' t :
     mty_wf (MEnum vars d sz al) → vars !! k = Some (vm, o, tg) →
     (∀ i, ¬ (o ≤ i < o + mty_size vm)%nat → bs !! i = bs' !! i) →
-    (∀ off it lo hi z, (off, it) ∈ discr_reads d → (o ≤ off)%nat →
-       mty_vread vm (off - o) it = Some (lo, hi) → bytes_reader bs off it = Some z →
-       lo ≤ z < hi ∧ ∃ z', bytes_reader bs' off it = Some z' ∧ lo ≤ z' < hi) →
+    (∀ offset it lo hi z, (offset, it) ∈ discr_reads d → (o ≤ offset)%nat →
+       mty_vread vm (offset - o) it = Some (lo, hi) → bytes_reader bs offset it = Some z →
+       lo ≤ z < hi ∧ ∃ z', bytes_reader bs' offset it = Some z' ∧ lo ≤ z' < hi) →
     decode_discr d bs = Some t → decode_discr d bs' = Some t.
   Proof.
     intros Hwf Hk Hrest. apply mty_wf_enum_inv in Hwf as [(_ & Hu & _) _].
@@ -2597,7 +2597,7 @@ Section repr.
   Proof.
     intros Hwf Hk Hrest Hw Hw'. eapply decode_discr_payload; [done|done|done|].
     apply mty_wf_enum_inv in Hwf as [_ [Hwfs _]]. have Hwfvm := Forall_lookup_1 _ _ _ _ Hwfs Hk.
-    simpl in Hwfvm. intros off it lo hi z _ Ho Hv Hz.
+    simpl in Hwfvm. intros offset it lo hi z _ Ho Hv Hz.
     have Hb := mty_vread_bound _ _ _ _ Hwfvm Hv.
     destruct (decode_vread _ _ _ _ _ _ _ Hwfvm Hw Hv) as (z0 & Hz0 & Hlo0).
     destruct (decode_vread _ _ _ _ _ _ _ Hwfvm Hw' Hv) as (z1 & Hz1 & Hlo1).
@@ -2618,8 +2618,8 @@ Section repr.
     have Hwfvm := Forall_lookup_1 _ _ _ _ Hwfs Hvm. simpl in Hwfvm.
     have Hlen : length (list_inserts o (encode_value vm v) (replicate sz Uninit)) = sz.
     { by rewrite length_inserts length_replicate. }
-    eapply discr_eval_r_sound; [|exact Hd]. intros off it lo hi.
-    rewrite /variant_reader_pb /=. destruct (tagger_reader tg off it) as [z|] eqn:Hz.
+    eapply discr_eval_r_sound; [|exact Hd]. intros offset it lo hi.
+    rewrite /variant_reader_pb /=. destruct (tagger_reader tg offset it) as [z|] eqn:Hz.
     - intros [= <- <-]. apply tagger_reader_Some in Hz. exists z. split; [|lia].
       rewrite /bytes_reader (list_slice_write_tagger _ _ _ _ z) //.
       + apply decode_encode_int. rewrite Forall_forall in Htg. by apply (Htg _ Hz).
@@ -2632,7 +2632,7 @@ Section repr.
       + rewrite -Hz' /bytes_reader. f_equal.
         have HE := list_slice_inserts (replicate sz Uninit) (encode_value vm v) o.
         rewrite length_replicate length_encode_value in HE.
-        transitivity (list_slice (off - o) (int_size it) (list_slice o (mty_size vm)
+        transitivity (list_slice (offset - o) (int_size it) (list_slice o (mty_size vm)
           (list_inserts o (encode_value vm v) (replicate sz Uninit))));
           [rewrite list_slice_slice'; [f_equal; lia|lia]|].
         by rewrite HE.
@@ -2770,9 +2770,9 @@ layouts are replaced by the [repr(C)] layout [c_layout ms] ([struct_lay]), so th
 [struct_mty L ms] is always well formed when the [ms] are ([struct_mty_wf]); the choice
 depends only on the sizes and the alignments of the fields ([struct_lay_layouts]). *)
 Definition sl_mty (L : struct_layout) (ms : list mty) : mty :=
-  MTuple (zip L.(sl_offs) ms) L.(sl_size) L.(sl_align).
+  MTuple (zip L.(sl_offsets) ms) L.(sl_size) L.(sl_align).
 Definition sl_wf (L : struct_layout) (ms : list mty) : Prop :=
-  length L.(sl_offs) = length ms ∧ mty_wf (sl_mty L ms).
+  length L.(sl_offsets) = length ms ∧ mty_wf (sl_mty L ms).
 Global Instance sl_wf_dec L ms : Decision (sl_wf L ms).
 Proof. rewrite /sl_wf. apply _. Defined.
 
@@ -2795,10 +2795,10 @@ Qed.
 (** The [repr(C)] layout: the fields in order, each at the next offset that is a multiple
     of its alignment; the alignment is the least common multiple of those of the fields
     (their maximum, for powers of two); the size is rounded up to the alignment. *)
-Fixpoint c_offs (o : nat) (ms : list mty) : list nat :=
+Fixpoint c_offsets (o : nat) (ms : list mty) : list nat :=
   match ms with
   | [] => []
-  | m :: ms => align_up o (mty_align m) :: c_offs (align_up o (mty_align m) + mty_size m) ms
+  | m :: ms => align_up o (mty_align m) :: c_offsets (align_up o (mty_align m) + mty_size m) ms
   end.
 Fixpoint c_end (o : nat) (ms : list mty) : nat :=
   match ms with
@@ -2807,9 +2807,9 @@ Fixpoint c_end (o : nat) (ms : list mty) : nat :=
   end.
 Definition c_align (ms : list mty) : nat := foldr (λ m a, Nat.lcm (mty_align m) a) 1%nat ms.
 Definition c_layout (ms : list mty) : struct_layout :=
-  SL (c_offs 0 ms) (align_up (c_end 0 ms) (c_align ms)) (c_align ms).
+  SL (c_offsets 0 ms) (align_up (c_end 0 ms) (c_align ms)) (c_align ms).
 
-Lemma length_c_offs o ms : length (c_offs o ms) = length ms.
+Lemma length_c_offsets o ms : length (c_offsets o ms) = length ms.
 Proof. revert o. induction ms as [|m ms IH]; intros o; simpl; [done|]. by rewrite IH. Qed.
 
 Lemma c_end_ge o ms : (o ≤ c_end o ms)%nat.
@@ -2818,8 +2818,8 @@ Proof.
   have := IH (align_up o (mty_align m) + mty_size m)%nat. have := align_up_ge o (mty_align m). lia.
 Qed.
 
-Lemma c_offs_bounds o ms :
-  Forall (λ f, o ≤ f.1 ∧ f.1 + mty_size f.2 ≤ c_end o ms)%nat (zip (c_offs o ms) ms).
+Lemma c_offsets_bounds o ms :
+  Forall (λ f, o ≤ f.1 ∧ f.1 + mty_size f.2 ≤ c_end o ms)%nat (zip (c_offsets o ms) ms).
 Proof.
   revert o. induction ms as [|m ms IH]; intros o; simpl; constructor.
   - simpl. have := align_up_ge o (mty_align m).
@@ -2827,12 +2827,12 @@ Proof.
   - eapply Forall_impl; [apply IH|]. simpl. intros f Hf. have := align_up_ge o (mty_align m). lia.
 Qed.
 
-Lemma c_offs_disjoint o ms : fields_disjoint (zip (c_offs o ms) ms).
+Lemma c_offsets_disjoint o ms : fields_disjoint (zip (c_offsets o ms) ms).
 Proof.
   revert o. induction ms as [|m ms IH]; intros o; simpl.
   - intros ?????? _ Hi. by rewrite lookup_nil in Hi.
   - apply fields_disjoint_cons. split; [|apply IH].
-    eapply Forall_impl; [apply c_offs_bounds|]. simpl. lia.
+    eapply Forall_impl; [apply c_offsets_bounds|]. simpl. lia.
 Qed.
 
 Lemma Forall_zip_snd {A B} (P : B → Prop) (xs : list A) (ys : list B) :
@@ -2856,8 +2856,8 @@ Proof.
   etrans; [apply Hm'|apply Nat.divide_lcm_r].
 Qed.
 
-Lemma c_offs_aligned o ms : Forall mty_wf ms →
-  Forall (λ f, Nat.divide (mty_align f.2) f.1) (zip (c_offs o ms) ms).
+Lemma c_offsets_aligned o ms : Forall mty_wf ms →
+  Forall (λ f, Nat.divide (mty_align f.2) f.1) (zip (c_offsets o ms) ms).
 Proof.
   intros Hms. revert o. induction Hms as [|m ms Hm _ IH]; intros o; simpl; constructor; [|done].
   apply align_up_divide, mty_align_pos, Hm.
@@ -2872,13 +2872,13 @@ Qed.
 
 Lemma c_layout_wf ms : Forall mty_wf ms → sl_wf (c_layout ms) ms.
 Proof.
-  intros Hms. split; [by rewrite /= length_c_offs|]. constructor.
-  - apply c_offs_disjoint.
-  - eapply Forall_impl; [apply c_offs_bounds|]. simpl. intros f Hf.
+  intros Hms. split; [by rewrite /= length_c_offsets|]. constructor.
+  - apply c_offsets_disjoint.
+  - eapply Forall_impl; [apply c_offsets_bounds|]. simpl. intros f Hf.
     have := align_up_ge (c_end 0 ms) (c_align ms). lia.
   - by apply Forall_zip_snd.
   - rewrite /tuple_align_ok. have Hp := c_align_pow2 ms Hms. split_and!; [done|by apply align_up_divide, is_pow2_pos|].
-    apply Forall_and. split; [by apply c_offs_aligned|].
+    apply Forall_and. split; [by apply c_offsets_aligned|].
     apply (Forall_zip_snd (λ m, Nat.divide (mty_align m) (c_align ms))), c_align_divide.
 Qed.
 
@@ -2891,7 +2891,7 @@ Proof.
   { clear Hs. revert ms' Ha. induction ms as [|m ms IH]; intros [|m' ms'] Ha;
       [done|discriminate|discriminate|].
     simpl in Ha. injection Ha as Ha1 Ha2. simpl. by rewrite Ha1 (IH ms'). }
-  have Hoe : ∀ o, c_offs o ms = c_offs o ms' ∧ c_end o ms = c_end o ms'.
+  have Hoe : ∀ o, c_offsets o ms = c_offsets o ms' ∧ c_end o ms = c_end o ms'.
   { clear Hal. revert ms' Hs Ha. induction ms as [|m ms IH]; intros [|m' ms'] Hs Ha o;
       [done|discriminate|discriminate|].
     simpl in Hs, Ha. injection Hs as Hs1 Hs2. injection Ha as Ha1 Ha2. simpl. rewrite Hs1 Ha1.
@@ -2910,7 +2910,7 @@ Proof. intros. rewrite /struct_lay. case_decide; [done|by apply c_layout_wf]. Qe
 Lemma struct_mty_wf L ms : Forall mty_wf ms → mty_wf (struct_mty L ms).
 Proof. intros. by apply struct_lay_wf. Qed.
 
-Lemma length_struct_lay L ms : Forall mty_wf ms → length (struct_lay L ms).(sl_offs) = length ms.
+Lemma length_struct_lay L ms : Forall mty_wf ms → length (struct_lay L ms).(sl_offsets) = length ms.
 Proof. intros. by apply struct_lay_wf. Qed.
 
 (** For a well-formed layout, the effective layout is the layout itself. *)
@@ -2925,9 +2925,9 @@ Proof. intros. by apply struct_lay_wf_eq, c_layout_wf. Qed.
 Definition field_ranges (fs : list (nat * mty)) : list (nat * nat) :=
   (λ f, (f.1, mty_size f.2)) <$> fs.
 
-Lemma field_ranges_zip offs ms : field_ranges (zip offs ms) = zip offs (mty_size <$> ms).
+Lemma field_ranges_zip offsets ms : field_ranges (zip offsets ms) = zip offsets (mty_size <$> ms).
 Proof.
-  revert ms. induction offs as [|o offs IH]; intros [|m ms]; simpl; [done..|]. by rewrite IH.
+  revert ms. induction offsets as [|o offsets IH]; intros [|m ms]; simpl; [done..|]. by rewrite IH.
 Qed.
 
 Lemma fields_disjoint_ranges fs fs' :
@@ -2953,13 +2953,13 @@ Proof.
   simpl. lia.
 Qed.
 
-Lemma fields_aligned_zip offs ms ms' al :
+Lemma fields_aligned_zip offsets ms ms' al :
   mty_align <$> ms = mty_align <$> ms' →
-  fields_aligned (zip offs ms) al → fields_aligned (zip offs ms') al.
+  fields_aligned (zip offsets ms) al → fields_aligned (zip offsets ms') al.
 Proof.
   intros Ha. rewrite /fields_aligned.
-  rewrite (Forall_zip_fmap (λ o a, Nat.divide a o ∧ Nat.divide a al) mty_align offs ms).
-  by rewrite (Forall_zip_fmap (λ o a, Nat.divide a o ∧ Nat.divide a al) mty_align offs ms') Ha.
+  rewrite (Forall_zip_fmap (λ o a, Nat.divide a o ∧ Nat.divide a al) mty_align offsets ms).
+  by rewrite (Forall_zip_fmap (λ o a, Nat.divide a o ∧ Nat.divide a al) mty_align offsets ms') Ha.
 Qed.
 
 Lemma sl_wf_layouts L ms ms' :
@@ -2968,7 +2968,7 @@ Lemma sl_wf_layouts L ms ms' :
 Proof.
   intros Hw' Hs Ha [Hlen Hwf]. have Hl : length ms = length ms'.
   { by rewrite -(length_fmap mty_size ms) Hs length_fmap. }
-  have Hr : field_ranges (zip L.(sl_offs) ms) = field_ranges (zip L.(sl_offs) ms').
+  have Hr : field_ranges (zip L.(sl_offsets) ms) = field_ranges (zip L.(sl_offsets) ms').
   { by rewrite !field_ranges_zip Hs. }
   apply mty_wf_tuple_inv in Hwf as (Hd & Hb & _ & Hal & Hdv & Hfa). split; [lia|]. constructor.
   - by eapply fields_disjoint_ranges.
@@ -2999,30 +2999,30 @@ copies of the element at these offsets, laid out by [array_layout]: so arrays ne
 [mty] constructor, and their encoding, decoding, valid reads ([mty_vread]) and cells are
 those of tuples. [array_layout] is well formed for every well-formed element
 ([array_layout_wf]), so it is the effective layout of the struct ([struct_lay]). *)
-Definition array_offs (n sz : nat) : list nat := (λ i, i * sz)%nat <$> seq 0 n.
-Definition array_layout (n sz al : nat) : struct_layout := SL (array_offs n sz) (n * sz) al.
+Definition array_offsets (n sz : nat) : list nat := (λ i, i * sz)%nat <$> seq 0 n.
+Definition array_layout (n sz al : nat) : struct_layout := SL (array_offsets n sz) (n * sz) al.
 (** The array type [[m; n]]. *)
 Definition array_mty (m : mty) (n : nat) : mty :=
   sl_mty (array_layout n (mty_size m) (mty_align m)) (replicate n m).
 
-Lemma length_array_offs n sz : length (array_offs n sz) = n.
-Proof. by rewrite /array_offs length_fmap length_seq. Qed.
+Lemma length_array_offsets n sz : length (array_offsets n sz) = n.
+Proof. by rewrite /array_offsets length_fmap length_seq. Qed.
 
-Lemma lookup_array_offs n sz i : (i < n)%nat → array_offs n sz !! i = Some (i * sz)%nat.
-Proof. intros. rewrite /array_offs list_lookup_fmap lookup_seq_lt //. Qed.
+Lemma lookup_array_offsets n sz i : (i < n)%nat → array_offsets n sz !! i = Some (i * sz)%nat.
+Proof. intros. rewrite /array_offsets list_lookup_fmap lookup_seq_lt //. Qed.
 
 Lemma lookup_array_fields n sz (m : mty) i (o : nat) (m' : mty) :
-  zip (array_offs n sz) (replicate n m) !! i = Some (o, m') ↔ (i < n)%nat ∧ o = (i * sz)%nat ∧ m' = m.
+  zip (array_offsets n sz) (replicate n m) !! i = Some (o, m') ↔ (i < n)%nat ∧ o = (i * sz)%nat ∧ m' = m.
 Proof.
   rewrite lookup_zip_with. destruct (decide (i < n)%nat) as [Hi|Hi].
-  - rewrite lookup_array_offs // /= lookup_replicate_2 //=. naive_solver.
-  - rewrite (proj2 (lookup_ge_None (array_offs n sz) i)); [|rewrite length_array_offs; lia]. simpl. naive_solver lia.
+  - rewrite lookup_array_offsets // /= lookup_replicate_2 //=. naive_solver.
+  - rewrite (proj2 (lookup_ge_None (array_offsets n sz) i)); [|rewrite length_array_offsets; lia]. simpl. naive_solver lia.
 Qed.
 
 Lemma array_layout_wf m n : mty_wf m → sl_wf (array_layout n (mty_size m) (mty_align m)) (replicate n m).
 Proof.
   intros Hm. have Hd := mty_align_divide m Hm.
-  split; [by rewrite /= length_array_offs length_replicate|]. constructor.
+  split; [by rewrite /= length_array_offsets length_replicate|]. constructor.
   - intros i j o1 m1 o2 m2 Hij (Hi & -> & ->)%lookup_array_fields (Hj & -> & ->)%lookup_array_fields.
     destruct (decide (i < j)%nat); [left|right]; nia.
   - apply Forall_lookup. intros i [o m'] (Hi & -> & ->)%lookup_array_fields. simpl. nia.
@@ -3054,7 +3054,7 @@ Proof. done. Qed.
 Definition mty_nfields (m : mty) : nat := if m is MTuple fs _ _ then length fs else 0.
 
 Lemma mty_nfields_array m n : mty_nfields (array_mty m n) = n.
-Proof. by rewrite /mty_nfields /array_mty /sl_mty /= length_zip_with length_array_offs length_replicate Nat.min_id. Qed.
+Proof. by rewrite /mty_nfields /array_mty /sl_mty /= length_zip_with length_array_offsets length_replicate Nat.min_id. Qed.
 
 (** ** Head layouts (structs with an unsized tail)
 
@@ -3063,7 +3063,7 @@ MiniRust's [TupleHeadLayout] (without [packed_align]; see
 head: the offsets of the sized fields of a struct whose last field is unsized (its head),
 the end of the head ([sl_size], MiniRust's [end]), and the alignment of the head.
 The tail is at the end of the head rounded up to the alignment of the tail
-([hl_tail_off]); the alignment of the struct is that of the head and of the tail
+([hl_tail_offset]); the alignment of the struct is that of the head and of the tail
 ([hl_full_align]: their [Nat.lcm], which is MiniRust's maximum for powers of two); its size is
 the end of the tail rounded up to that alignment ([tail_sized_layout], MiniRust's
 [full_size_and_align]). The end of a head need not be a multiple of its alignment. A head
@@ -3071,26 +3071,26 @@ layout is well formed for the head field types [ms] ([sl_hwf]) if it has an offs
 the fields are disjoint, well formed, aligned and end before [sl_size], and its alignment is a
 power of two. Ill-formed head layouts are replaced by the [repr(C)] head ([c_hlayout],
 [struct_hlay]), as for structs. *)
-Definition hl_tail_off (H : struct_layout) (ta : nat) : nat := align_up H.(sl_size) ta.
+Definition hl_tail_offset (H : struct_layout) (ta : nat) : nat := align_up H.(sl_size) ta.
 Definition hl_full_align (H : struct_layout) (ta : nat) : nat := Nat.lcm H.(sl_align) ta.
 
 (** The layout of the struct of head [H] and a (sized) tail of MiniRust type [mt]: the head
-    fields at their offsets and the tail at [hl_tail_off]. It is the layout of the struct
+    fields at their offsets and the tail at [hl_tail_offset]. It is the layout of the struct
     with a sized tail ([S<[T; n]>]), and, at the value-dependent MiniRust type of an unsized
     tail, the layout of a value of the unsized struct. *)
 Definition tail_sized_layout (H : struct_layout) (mt : mty) : struct_layout :=
-  SL (H.(sl_offs) ++ [hl_tail_off H (mty_align mt)])
-     (align_up (hl_tail_off H (mty_align mt) + mty_size mt) (hl_full_align H (mty_align mt)))
+  SL (H.(sl_offsets) ++ [hl_tail_offset H (mty_align mt)])
+     (align_up (hl_tail_offset H (mty_align mt) + mty_size mt) (hl_full_align H (mty_align mt)))
      (hl_full_align H (mty_align mt)).
 
 Definition sl_hwf (H : struct_layout) (ms : list mty) : Prop :=
-  length H.(sl_offs) = length ms ∧
-  mty_wf (MTuple (zip H.(sl_offs) ms) (align_up H.(sl_size) H.(sl_align)) H.(sl_align)) ∧
-  Forall (λ f, f.1 + mty_size f.2 ≤ H.(sl_size))%nat (zip H.(sl_offs) ms).
+  length H.(sl_offsets) = length ms ∧
+  mty_wf (MTuple (zip H.(sl_offsets) ms) (align_up H.(sl_size) H.(sl_align)) H.(sl_align)) ∧
+  Forall (λ f, f.1 + mty_size f.2 ≤ H.(sl_size))%nat (zip H.(sl_offsets) ms).
 Global Instance sl_hwf_dec H ms : Decision (sl_hwf H ms).
 Proof. rewrite /sl_hwf. apply _. Defined.
 
-Definition c_hlayout (ms : list mty) : struct_layout := SL (c_offs 0 ms) (c_end 0 ms) (c_align ms).
+Definition c_hlayout (ms : list mty) : struct_layout := SL (c_offsets 0 ms) (c_end 0 ms) (c_align ms).
 
 Definition struct_hlay (H : struct_layout) (ms : list mty) : struct_layout :=
   if decide (sl_hwf H ms) then H else c_hlayout ms.
@@ -3098,7 +3098,7 @@ Definition struct_hlay (H : struct_layout) (ms : list mty) : struct_layout :=
 Lemma c_hlayout_wf ms : Forall mty_wf ms → sl_hwf (c_hlayout ms) ms.
 Proof.
   intros Hms. have [Hl Hw] := c_layout_wf ms Hms. split_and!; [done|done|].
-  eapply Forall_impl; [apply c_offs_bounds|]. simpl. lia.
+  eapply Forall_impl; [apply c_offsets_bounds|]. simpl. lia.
 Qed.
 
 Lemma struct_hlay_wf H ms : Forall mty_wf ms → sl_hwf (struct_hlay H ms) ms.
@@ -3119,14 +3119,14 @@ Proof.
   intros [Hlen [Hw Hb]] Hmt. apply mty_wf_tuple_inv in Hw as (Hd & _ & Hfw & Hp & _ & Hfa).
   have Hta := mty_align_pow2 _ Hmt. have Hpa := is_pow2_lcm _ _ Hp Hta.
   have Hpos := is_pow2_pos _ Hpa. have Htpos := is_pow2_pos _ Hta.
-  set o := hl_tail_off H (mty_align mt).
+  set o := hl_tail_offset H (mty_align mt).
   have Ho : (H.(sl_size) ≤ o)%nat by apply align_up_ge.
-  have Hz : zip (H.(sl_offs) ++ [o]) (ms ++ [mt]) = zip H.(sl_offs) ms ++ [(o, mt)].
-  { clear -Hlen. revert ms Hlen. induction H.(sl_offs) as [|o' os IH]; intros [|m' ms'] Hl;
+  have Hz : zip (H.(sl_offsets) ++ [o]) (ms ++ [mt]) = zip H.(sl_offsets) ms ++ [(o, mt)].
+  { clear -Hlen. revert ms Hlen. induction H.(sl_offsets) as [|o' os IH]; intros [|m' ms'] Hl;
       simpl in *; try lia; [done|]. f_equal. apply IH. lia. }
   split; [rewrite /= !length_app /=; lia|]. rewrite /sl_mty /= Hz. constructor.
   - intros i j o1 m1 o2 m2 Hij Hi Hj.
-    have Hlz : length (zip H.(sl_offs) ms) = length ms by rewrite /zip length_zip_with; lia.
+    have Hlz : length (zip H.(sl_offsets) ms) = length ms by rewrite /zip length_zip_with; lia.
     apply lookup_app_Some in Hi as [Hi|[Hi1 Hi]], Hj as [Hj|[Hj1 Hj]].
     + by apply (Hd i j o1 m1 o2 m2).
     + apply list_lookup_singleton_Some in Hj as [_ [= <- <-]].
@@ -3188,17 +3188,17 @@ Definition seq_discr (n : nat) : discr :=
     ((λ i, ((Z.of_nat i, (Z.of_nat i + 1)%Z), DKnown (Z.of_nat i))) <$> seq 0 n).
 
 (** The tagged layout ([repr(C, u8)]-like): the tag at offset 0, the payloads after it,
-    at the tag size rounded up to the alignment of every payload ([tagged_off], with the
+    at the tag size rounded up to the alignment of every payload ([tagged_offset], with the
     [repr(C)] alignment [c_align] of the payloads); the alignment is that of the tag and of
     the payloads, and the size is rounded up to it. *)
-Definition tagged_off (ms : list mty) : nat :=
+Definition tagged_offset (ms : list mty) : nat :=
   align_up (int_size (enum_tag (length ms))) (c_align ms).
 Definition tagged_align (ms : list mty) : nat :=
   Nat.lcm (int_align (enum_tag (length ms))) (c_align ms).
 Definition tagged_layout (ms : list mty) : enum_layout :=
-  EnumL (imap (λ i _, (tagged_off ms, [(0%nat, enum_tag (length ms), Z.of_nat i)])) ms)
+  EnumL (imap (λ i _, (tagged_offset ms, [(0%nat, enum_tag (length ms), Z.of_nat i)])) ms)
     (seq_discr (length ms))
-    (align_up (tagged_off ms + list_max (mty_size <$> ms)) (tagged_align ms))%nat
+    (align_up (tagged_offset ms + list_max (mty_size <$> ms)) (tagged_align ms))%nat
     (tagged_align ms).
 
 Lemma list_max_lookup (ns : list nat) i n : ns !! i = Some n → (n ≤ list_max ns)%nat.
@@ -3276,9 +3276,9 @@ Proof. rewrite /seq_discr /=. induction (seq 0 n) as [|i l IH]; simpl in *; [don
 
 Lemma el_mty_tagged ms :
   el_mty (tagged_layout ms) ms =
-  MEnum (imap (λ i m, (m, tagged_off ms, [(0%nat, enum_tag (length ms), Z.of_nat i)])) ms)
+  MEnum (imap (λ i m, (m, tagged_offset ms, [(0%nat, enum_tag (length ms), Z.of_nat i)])) ms)
     (seq_discr (length ms))
-    (align_up (tagged_off ms + list_max (mty_size <$> ms)) (tagged_align ms))%nat
+    (align_up (tagged_offset ms + list_max (mty_size <$> ms)) (tagged_align ms))%nat
     (tagged_align ms).
 Proof.
   rewrite /el_mty /tagged_layout /=. f_equal. apply list_eq=> k.
@@ -3291,13 +3291,13 @@ Proof.
   have Hmax : ∀ i m, ms !! i = Some m → (mty_size m ≤ list_max (mty_size <$> ms))%nat.
   { intros i m Hi. apply (list_max_lookup _ i). by rewrite list_lookup_fmap Hi. }
   have Hcp := c_align_pow2 ms Hms.
-  have Hts : (int_size (enum_tag (length ms)) ≤ tagged_off ms)%nat by apply align_up_ge.
-  have Hsz : (tagged_off ms + list_max (mty_size <$> ms) ≤
-    align_up (tagged_off ms + list_max (mty_size <$> ms)) (tagged_align ms))%nat
+  have Hts : (int_size (enum_tag (length ms)) ≤ tagged_offset ms)%nat by apply align_up_ge.
+  have Hsz : (tagged_offset ms + list_max (mty_size <$> ms) ≤
+    align_up (tagged_offset ms + list_max (mty_size <$> ms)) (tagged_align ms))%nat
     by apply align_up_ge.
   have Hts' := Hts. simpl in Hts'.
   have Hap : is_pow2 (tagged_align ms) by apply is_pow2_lcm; [apply int_align_pow2|].
-  have Hoff : Nat.divide (c_align ms) (tagged_off ms) by apply align_up_divide, is_pow2_pos.
+  have Hoffset : Nat.divide (c_align ms) (tagged_offset ms) by apply align_up_divide, is_pow2_pos.
   have Hcal : Nat.divide (c_align ms) (tagged_align ms) by apply Nat.divide_lcm_r.
   have Htal : int_aligned 0 (enum_tag (length ms)) (tagged_align ms).
   { split; [apply Nat.divide_0_r|apply Nat.divide_lcm_l]. }
@@ -3336,11 +3336,11 @@ Proof.
 Qed.
 
 Lemma discr_eval_r_mono rd rd' d t :
-  (∀ off it r, rd off it = Some r → rd' off it = Some r) →
+  (∀ offset it r, rd offset it = Some r → rd' offset it = Some r) →
   discr_eval_r rd d = Some t → discr_eval_r rd' d = Some t.
 Proof.
-  intros Hrd. induction d as [t'| |off it fb ch IHfb IH] using discr_ind'; [done|done|].
-  rewrite !discr_eval_r_branch. destruct (rd off it) as [[lo hi]|] eqn:Hr; simpl; [|done].
+  intros Hrd. induction d as [t'| |offset it fb ch IHfb IH] using discr_ind'; [done|done|].
+  rewrite !discr_eval_r_branch. destruct (rd offset it) as [[lo hi]|] eqn:Hr; simpl; [|done].
   rewrite (Hrd _ _ _ Hr) /=. destruct (vr_pick fb ch lo hi) as [c|] eqn:Hp; simpl; [|done].
   destruct (vr_pick_elem _ _ _ _ _ Hp) as [->|[r Hr']]; [done|].
   apply elem_of_list_lookup in Hr' as [k Hk]. apply (Forall_lookup_1 _ _ _ _ IH Hk).
@@ -3355,7 +3355,7 @@ Definition vars_le (vars vars' : list (pbytes * nat * tagger)) : Prop :=
 Lemma discr_uniform_pb_le vars vars' sz d :
   vars_le vars vars' → discr_uniform_pb vars sz d → discr_uniform_pb vars' sz d.
 Proof.
-  intros Hv. induction d as [t| |off it fb ch IHfb IH] using discr_ind'; [done|done|].
+  intros Hv. induction d as [t| |offset it fb ch IHfb IH] using discr_ind'; [done|done|].
   rewrite !discr_uniform_pb_branch. intros (Hp & Hb & Hr & Hfb & Hch).
   split_and!; [done|done| |by apply IHfb|].
   - apply Forall_lookup. intros k v' Hk'.
@@ -3376,7 +3376,7 @@ Proof.
     destruct (lookup_lt_is_Some_2 vars' k) as [v' Hk']; [lia|]. rewrite Hk'. constructor.
     destruct (Forall2_lookup_r _ _ _ _ _ Hv Hk') as (v & Hkv & Ho & Htg & _ & Hle).
     have := Forall2_lookup_lr _ _ _ _ _ _ Hok Hk Hkv. apply discr_eval_r_mono.
-    intros off it r. rewrite /variant_reader_pb Ho Htg.
+    intros offset it r. rewrite /variant_reader_pb Ho Htg.
     destruct (tagger_reader _ _ _); [done|]. case_decide; [apply Hle|done].
   - rewrite lookup_ge_None_2; [constructor|]. apply lookup_ge_None in Hk.
     rewrite length_seq in Hk. lia.
@@ -3427,8 +3427,8 @@ Qed.
 Lemma discr_valid_tagged ms pbs : length pbs = length ms → discr_valid (tagged_layout ms) pbs.
 Proof.
   intros Hl.
-  have Hts : (int_size (enum_tag (length ms)) ≤ tagged_off ms)%nat by apply align_up_ge.
-  have Hsz : (tagged_off ms ≤ (tagged_layout ms).(el_size))%nat.
+  have Hts : (int_size (enum_tag (length ms)) ≤ tagged_offset ms)%nat by apply align_up_ge.
+  have Hsz : (tagged_offset ms ≤ (tagged_layout ms).(el_size))%nat.
   { rewrite /=. etrans; [|apply align_up_ge]. lia. }
   have Hv : ∀ i v, el_vars_pb (tagged_layout ms) pbs !! i = Some v →
     (int_size (enum_tag (length ms)) ≤ v.1.2)%nat ∧
@@ -3571,7 +3571,7 @@ Lemma tagged_layout_layouts ms ms' :
 Proof.
   intros Hs Ha. have Hl : length ms = length ms'.
   { by rewrite -(length_fmap mty_size ms) Hs length_fmap. }
-  rewrite /tagged_layout /tagged_off /tagged_align Hl Hs (c_align_aligns ms ms' Ha). f_equal. apply list_eq. intros k. rewrite !list_lookup_imap.
+  rewrite /tagged_layout /tagged_offset /tagged_align Hl Hs (c_align_aligns ms ms' Ha). f_equal. apply list_eq. intros k. rewrite !list_lookup_imap.
   destruct (ms !! k) eqn:Hk, (ms' !! k) eqn:Hk'; try done.
   - apply lookup_lt_Some in Hk. apply lookup_ge_None in Hk'. lia.
   - apply lookup_lt_Some in Hk'. apply lookup_ge_None in Hk. lia.
@@ -3606,10 +3606,10 @@ Proof.
     - by apply Forall2_fmap_r. }
   have Hpp : Forall2 (λ p p', pb_size p = pb_size p' ∧ pb_read_le p p') pbs pbs'.
   { apply Forall2_pb_read_le; [by rewrite Hps Hps' Hs|].
-    eapply Forall2_impl; [exact Heq|]. intros p p' He off it r. by rewrite He. }
+    eapply Forall2_impl; [exact Heq|]. intros p p' He offset it r. by rewrite He. }
   have Hpp' : Forall2 (λ p p', pb_size p = pb_size p' ∧ pb_read_le p p') pbs' pbs.
   { apply Forall2_pb_read_le; [by rewrite Hps Hps' Hs|].
-    apply Forall2_flip. eapply Forall2_impl; [exact Heq|]. intros p p' He off it r. by rewrite He. }
+    apply Forall2_flip. eapply Forall2_impl; [exact Heq|]. intros p p' He offset it r. by rewrite He. }
   rewrite /enum_lay.
   destruct (decide (el_wf EL ms ∧ discr_valid EL pbs)) as [[H1 H2]|H],
     (decide (el_wf EL ms' ∧ discr_valid EL pbs')) as [H'|H']; try done.
@@ -3748,9 +3748,9 @@ Proof.
   - rewrite !decode_value_enum -Hlen. case_decide; [|done].
     rewrite mty_used_enum in Hag.
     have -> : decode_discr d bs = decode_discr d bs'.
-    { apply discr_eval_agree. intros off it Hr. rewrite /bytes_reader. f_equal.
+    { apply discr_eval_agree. intros offset it Hr. rewrite /bytes_reader. f_equal.
       apply list_slice_agree. intros j Hj. apply Hag. rewrite /in_ranges Exists_app. left.
-      rewrite Exists_fmap Exists_exists. exists (off, it). split; [done|].
+      rewrite Exists_fmap Exists_exists. exists (offset, it). split; [done|].
       rewrite /in_range /=. lia. }
     destruct (decode_discr d bs') as [t|]; simpl; [|done]. case_decide; [|done].
     destruct (vars !! Z.to_nat t) as [[[vm o] tg]|] eqn:Hvm; simpl; [|done]. f_equal.
@@ -3779,7 +3779,7 @@ Proof.
     have := Forall_lookup_1 _ _ _ _ IH Hk j' (Forall_lookup_1 _ _ _ _ Hwf Hk) Hj'. simpl. lia.
   - apply mty_wf_enum_inv in Hm as ((Hb & Hu & _) & Hwf & _).
     rewrite mty_used_enum /in_ranges Exists_app in Hj. destruct Hj as [Hj|Hj].
-    + rewrite Exists_fmap Exists_exists in Hj. destruct Hj as ([off it] & Hr & Hj).
+    + rewrite Exists_fmap Exists_exists in Hj. destruct Hj as ([offset it] & Hr & Hj).
       have := discr_uniform_pb_reads _ _ _ _ _ Hu Hr. rewrite /in_range /= in Hj. simpl. lia.
     + apply in_ranges_foldr in Hj as (k & [[vm o] tg] & Hk & Hj).
       apply in_ranges_shift in Hj as (j' & -> & Hj'). simpl.
@@ -3791,7 +3791,7 @@ Proof.
 Qed.
 
 Record union_layout := UnionL {
-  ul_offs : list nat;              (* the offsets of the fields *)
+  ul_offsets : list nat;              (* the offsets of the fields *)
   ul_chunks : list (nat * nat);    (* the chunks: offset and length *)
   ul_size : nat;
   ul_align : nat }.
@@ -3800,12 +3800,12 @@ Global Instance union_layout_eq_dec : EqDecision union_layout.
 Proof. solve_decision. Defined.
 
 Definition ul_mty (UL : union_layout) (ms : list mty) : mty :=
-  MUnion (zip UL.(ul_offs) ms) UL.(ul_chunks) UL.(ul_size) UL.(ul_align).
+  MUnion (zip UL.(ul_offsets) ms) UL.(ul_chunks) UL.(ul_size) UL.(ul_align).
 (** The bytes that the decoding of each field reads lie in the chunks. *)
 Definition ul_covered (UL : union_layout) (ms : list mty) : Prop :=
-  Forall2 (λ o m, ranges_sub (shift_ranges o (mty_used m)) UL.(ul_chunks)) UL.(ul_offs) ms.
+  Forall2 (λ o m, ranges_sub (shift_ranges o (mty_used m)) UL.(ul_chunks)) UL.(ul_offsets) ms.
 Definition ul_wf (UL : union_layout) (ms : list mty) : Prop :=
-  length UL.(ul_offs) = length ms ∧ mty_wf (ul_mty UL ms) ∧ ul_covered UL ms.
+  length UL.(ul_offsets) = length ms ∧ mty_wf (ul_mty UL ms) ∧ ul_covered UL ms.
 
 Global Instance ul_wf_dec UL ms : Decision (ul_wf UL ms).
 Proof. rewrite /ul_wf /ul_covered. apply _. Defined.
@@ -3865,7 +3865,7 @@ Proof. intros. rewrite /union_lay. case_decide; [done|]. by apply c_union_layout
 Lemma union_mty_wf UL ms : Forall mty_wf ms → mty_wf (union_mty UL ms).
 Proof. intros. by apply union_lay_wf. Qed.
 
-Lemma length_union_lay UL ms : Forall mty_wf ms → length (union_lay UL ms).(ul_offs) = length ms.
+Lemma length_union_lay UL ms : Forall mty_wf ms → length (union_lay UL ms).(ul_offsets) = length ms.
 Proof. intros. by apply union_lay_wf. Qed.
 
 Lemma union_lay_wf_eq UL ms : ul_wf UL ms → union_lay UL ms = UL.
@@ -3874,7 +3874,7 @@ Proof. intros. rewrite /union_lay. by case_decide. Qed.
 (** With a covering layout, bytes that agree on the chunks give the same decoding of each
     field. *)
 Lemma ul_covered_decode UL ms k o m bs bs' :
-  ul_covered UL ms → UL.(ul_offs) !! k = Some o → ms !! k = Some m →
+  ul_covered UL ms → UL.(ul_offsets) !! k = Some o → ms !! k = Some m →
   length bs = length bs' → (∀ j, in_ranges UL.(ul_chunks) j → bs !! j = bs' !! j) →
   decode_value m (list_slice o (mty_size m) bs) = decode_value m (list_slice o (mty_size m) bs').
 Proof.
@@ -3952,17 +3952,17 @@ types, since the type of a cell [pcellₛ lm] is indexed by a well-formed layout
 ([wf_lm], §15).
 
 The metadata of a pointer (§4.1): none (a thin pointer), the length of a slice, or the
-vtable pointer [vt] of a trait object ([design_docs/vtables.md], §4), with the MiniRust type
+vtable pointer [vtable] of a trait object ([design_docs/vtables.md], §4), with the MiniRust type
 [m] of its concrete value (a ghost component: it is not part of the MiniRust value of the
 pointer, [ptr_value] of [prophecy/syn_type.v]); and its kind (the kind of the pointers to a
 type, [syn_kind], and that of a raw pointer [rptrₛ k]). *)
-Inductive ptr_meta := PMThin | PMLen (n : nat) | PMVt (vt : thin_ptr) (m : mty).
+Inductive ptr_meta := PMThin | PMLen (n : nat) | PMVtable (vtable : thin_ptr) (m : mty).
 
 Global Instance ptr_meta_eq_dec : EqDecision ptr_meta.
 Proof. solve_decision. Defined.
 Global Instance ptr_meta_inhabited : Inhabited ptr_meta := populate PMThin.
 Definition pm_kind (pm : ptr_meta) : meta_kind :=
-  match pm with PMThin => MKThin | PMLen _ => MKLen | PMVt _ _ => MKVt end.
+  match pm with PMThin => MKThin | PMLen _ => MKLen | PMVtable _ _ => MKVtable end.
 
 (** The cell region of a type: the byte ranges [(offset, length)] of its cells. *)
 Definition cell_region := list (nat * nat).
@@ -3974,7 +3974,7 @@ elements of metadata [em] (§3); [LMTail H hms tm] is that of a struct with an u
 (§11): its effective head layout, the MiniRust types of its head fields and the metadata of
 its tail; [LMInvalid k] is that of a type that is not a valid pointee: a slice
 of unsized elements ([k = MKLen]), a struct with a sized "tail" ([k = MKThin]), a struct with
-a trait-object tail ([k = MKVt]); [k] is the kind of the pointers
+a trait-object tail ([k = MKVtable]); [k] is the kind of the pointers
 to it, so that the metadata determines the kind of every type ([lm_kind], [syn_kind_meta]).
 [LMDyn u] is the metadata of a trait object ([design_docs/vtables.md], §5): its MiniRust type
 is that of its concrete value, given by the metadata of its pointers ([lm_vmty]); if [u] is
@@ -4069,7 +4069,7 @@ Definition lm_sized (lm : layout_meta) : bool := if lm is LMSized _ then true el
 Fixpoint lm_kind (lm : layout_meta) : meta_kind :=
   match lm with
   | LMSized _ => MKThin | LMSlice _ => MKLen | LMTail _ _ tm => lm_kind tm | LMInvalid k => k
-  | LMDyn _ => MKVt
+  | LMDyn _ => MKVtable
   end.
 
 (** ** Value-dependent MiniRust types
@@ -4078,10 +4078,10 @@ The bytes of a value of an unsized type are determined by its value: a slice of 
 elements is laid out as the array [[T; n]] (§4.2); a struct with an unsized tail as the
 struct with the value-dependent MiniRust type of its tail, at the tail offset (MiniRust's
 [compute_size_and_align] of [LayoutStrategy::Tuple]); a trait object as its concrete
-MiniRust type, recorded in the metadata of its pointers ([vt_mty]: a well-formed one), and
+MiniRust type, recorded in the metadata of its pointers ([vtable_mty]: a well-formed one), and
 uninitialized memory of the layout of a trait object as its padding. *)
 Definition pad_mty (m : mty) : mty := MTuple [] (mty_size m) (mty_align m).
-Definition vt_mty (m : mty) : mty := if mty_wfb m then m else never_mty 1.
+Definition vtable_mty (m : mty) : mty := if mty_wfb m then m else never_mty 1.
 
 Fixpoint lm_vmty (lm : layout_meta) (pm : ptr_meta) : mty :=
   match lm with
@@ -4090,7 +4090,7 @@ Fixpoint lm_vmty (lm : layout_meta) (pm : ptr_meta) : mty :=
   | LMTail H hms tm =>
       sl_mty (tail_sized_layout H (lm_vmty tm pm)) (hms ++ [lm_vmty tm pm])
   | LMInvalid _ => lm_mty lm
-  | LMDyn u => if pm is PMVt _ m then (if u then pad_mty (vt_mty m) else vt_mty m) else lm_mty lm
+  | LMDyn u => if pm is PMVtable _ m then (if u then pad_mty (vtable_mty m) else vtable_mty m) else lm_mty lm
   end.
 
 (** A metadata whose values are trait objects or structs with a trait-object tail. *)
@@ -4139,10 +4139,10 @@ Proof.
     apply list_fmap_ext=> k [o f] Hk /=. by rewrite (Forall_lookup_1 _ _ _ _ IH Hk).
 Qed.
 
-Lemma zip_fmap_erase (offs : list nat) (ms : list mty) :
-  zip offs (mty_erase <$> ms) = fields_erase (zip offs ms).
+Lemma zip_fmap_erase (offsets : list nat) (ms : list mty) :
+  zip offsets (mty_erase <$> ms) = fields_erase (zip offsets ms).
 Proof.
-  revert ms. induction offs as [|o offs IH]; intros [|m ms]; [done..|].
+  revert ms. induction offsets as [|o offsets IH]; intros [|m ms]; [done..|].
   by rewrite /fields_erase /= IH.
 Qed.
 
@@ -4258,9 +4258,9 @@ Proof.
   by apply (lm_wf_align (LMTail H hms tm)).
 Qed.
 
-Lemma vt_mty_wf m : mty_wf (vt_mty m).
+Lemma vtable_mty_wf m : mty_wf (vtable_mty m).
 Proof.
-  rewrite /vt_mty. destruct (mty_wfb m) eqn:Hm; [by apply mty_wfb_correct; rewrite Hm|].
+  rewrite /vtable_mty. destruct (mty_wfb m) eqn:Hm; [by apply mty_wfb_correct; rewrite Hm|].
   apply never_mty_wf, is_pow2_1.
 Qed.
 
@@ -4275,7 +4275,7 @@ Proof.
       by apply never_mty_wf, mty_align_pow2].
   - destruct Hw as (Hh & _ & Ht). by apply tail_sized_mty_wf, IH.
   - apply never_mty_wf, is_pow2_1.
-  - destruct pm; [apply never_mty_wf, is_pow2_1..|]. destruct u; [apply pad_mty_wf|]; apply vt_mty_wf.
+  - destruct pm; [apply never_mty_wf, is_pow2_1..|]. destruct u; [apply pad_mty_wf|]; apply vtable_mty_wf.
 Qed.
 
 (** A well-formed cell metadata, packed as [wf_mty] (the index of the type of a cell,

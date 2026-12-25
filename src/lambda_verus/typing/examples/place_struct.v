@@ -9,7 +9,7 @@ Set Default Proof Using "Type".
 three [i32] fields ([struct_ty] at the layout [c_layout]), in a box of bytes ([own_ty 12]);
 the struct is unfolded into a struct place with a leaf per field ([tctx_unfold_oplace_struct]),
 then a field is written with a typed [Store] and another one read with a typed [Load], at the
-offsets of the layout ([struct_off]). *)
+offsets of the layout ([struct_offset]). *)
 
 Section place_struct.
   Context `{!typeG Σ}.
@@ -27,8 +27,8 @@ Section place_struct.
   *)
   Definition set_mid : expr := (
     let: "seven" := MLit (VInt 7) in
-    pe_addr ((PEAt "x") .[struct_off SL Sl 1]) <-{MInt i32} "seven";;          (* x.b = 7 *)
-    let: "v" := !ᶜ{MInt i32} (pe_addr ((PEAt "x") .[struct_off SL Sl 2])) in  (* x.c *)
+    pe_addr ((PEAt "x") .[struct_offset SL Sl 1]) <-{MInt i32} "seven";;          (* x.b = 7 *)
+    let: "v" := !ᶜ{MInt i32} (pe_addr ((PEAt "x") .[struct_offset SL Sl 2])) in  (* x.c *)
     ((#☠;; (#☠;; (#☠;; #☠)));; delete [ #12; #4; "x"]);;            (* drop x *)
     jump: "return" ["v"])%E.
 

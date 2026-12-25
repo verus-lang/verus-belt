@@ -132,7 +132,7 @@ Definition subst_step (x : string) (es : expr) (e : expr) : expr :=
   | UnOp op e => UnOp op (subst x es e)
   | FnAlloc e => FnAlloc (subst x es e)
   | FnLoad e => FnLoad (subst x es e)
-  | VtAlloc sz al e => VtAlloc sz al (subst x es e)
+  | VtableAlloc sz al e => VtableAlloc sz al (subst x es e)
   | Abort => Abort
   end.
 

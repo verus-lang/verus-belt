@@ -28,7 +28,7 @@ Section bfn_examples.
   *)
   Definition get_snd_f : val :=
     fn: ["x"] :=
-      let: "v" := !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{at_thin_ptrₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 1])) in
+      let: "v" := !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{at_thin_ptrₛ Pₛ} .*{Pₛ} .[struct_offset PL Pl 1])) in
       return: ["v"].
 
   Definition get_snd_f_spec :
@@ -77,7 +77,7 @@ Section bfn_examples.
       Skip;;                                                     (* x as a place *)
       ReBor;;                                                    (* unfold **x *)
       ReBor;;                                                    (* view ***x as a pair *)
-      let: "r" := &ˢ (pe_ptr ((PEVal "x") .*{at_thin_ptrₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 0])) in (* &( **x).0 *)
+      let: "r" := &ˢ (pe_ptr ((PEVal "x") .*{at_thin_ptrₛ Pₛ} .*{Pₛ} .[struct_offset PL Pl 0])) in (* &( **x).0 *)
       ReBor;; ReBor;;                                            (* fold back *)
       Skip;;                                                     (* resolve x *)
       return: ["r"].

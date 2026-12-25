@@ -67,7 +67,7 @@ Section union_mk.
       iApply (val_cells_union with "Hc").
       + exact Hwf.
       + apply union_fields_lookup.
-      + exact (Forall2_lookup_lr _ _ _ _ _ _ Hcov (union_lay_offs_lookup UL 𝔄l i)
+      + exact (Forall2_lookup_lr _ _ _ _ _ _ Hcov (union_lay_offsets_lookup UL 𝔄l i)
           (proj2 (list_lookup_fmap_Some _ _ _ _) (ex_intro _ _ (conj (llookup_lookup _ _) eq_refl)))).
       + intros Hnc. destruct (Hlift Hnc) as (v & -> & _). by exists v.
     - iApply proph_obs_impl; [|done]=> π. by apply.
