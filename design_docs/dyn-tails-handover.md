@@ -19,7 +19,7 @@ trait objects). Removing the stage-2 "no dyn tails" restriction of `lm_wf` is a 
 | 0 re-check of the plan against `main` b61c1700 | done (this file); decisions T1–T5 taken (user, 2026-12-24) |
 | 1 language (`PETail`) | done: `PETail hend ls p`, `tail_off` (the `align_up` by `IntOp` on `usize`), `pe_tok`, the `pe_wp` case, closedness, substitution, `wp_tail_off`, `wp_pe_place` (`typing/place_expr.v`); `vos` + `vok` green |
 | 2 bytes layer, struct types, undo the restriction | 2a done: the metadata argument on `tstruct_goffs`, `struct_goffs`, `struct_goff` (last argument), `tail_align`, its laws; every use site passes `PMThin` (the restriction keeps every offset at its static value), `vos` + `vok` green. 2b (undo the restriction) moved to the end of stage 3, see "Stage 2: what it contains" |
-| 3 place layer | T6 decided (b): 3a together with the program side of 3b. 3a in progress on branch `dyn-tails-wip` (does not build), see "Stage 3a: state of the work". T7 decided (user, 2026-12-25): (a′) extended. Its implementation (branch `dyn-tails-wip`, commit "T7 (a′) extended …") option (i) approved (2026-12-25); the repairs are done on branch `t7-wip` (green); the two further `Sized` premises (`type_unfold_vplace_array_instr`, `pu_field`) and `union_generic.v` approved (user, 2026-12-25), so the T7 state is on `dyn-tails`; next: the `pctx_mokb` / `pctx_nend` conjuncts, then 3a / 3b on `dyn-tails-wip` |
+| 3 place layer | T6 decided (b): 3a together with the program side of 3b. 3a in progress on branch `dyn-tails-wip` (does not build), see "Stage 3a: state of the work". T7 decided (user, 2026-12-25): (a′) extended. Its implementation (branch `dyn-tails-wip`, commit "T7 (a′) extended …") option (i) approved (2026-12-25); the repairs are done on branch `t7-wip` (green); the two further `Sized` premises (`type_unfold_vplace_array_instr`, `pu_field`) and `union_generic.v` approved (user, 2026-12-25), so the T7 state is on `dyn-tails`; on `dyn-tails-wip` (does not build): the `pctx_mokb` / `pctx_nend` conjuncts and `PETail` in `pctx_place` / `pctx_ctx` done; next `pctx_bptrs_pe_wp`, and an open design point at `pctx_sguards_pe_wp` (shared steps over a dyn tail), see "Stage 3a: state of the work", "State on 2026-12-25" |
 | 4 rules and examples | not started |
 
 ## MiniRust semantics
@@ -396,6 +396,59 @@ Proof patterns found:
   context explicitly when the pure premise would otherwise fix it by unification.
 - Goal inspection against the `.vos` files of a `make vos` build (no `.vo` needed):
   `~/vb-scratch/cgk FILE LINE` (the `coq-goals` script with `coqc -vok`; on a /tmp copy).
+
+**State on 2026-12-25 (branch `dyn-tails-wip`, after the merge of the T7 state).** Done and
+checked with `cgk` (whole file):
+- `lpath.v`: the `GPField` conjuncts. `pctx_mokb`: `u && hnilb la && bool_decide (syn_kind 𝔄 =
+  MKVt) → c = true` (a tail of a trait-object kind only where the program has the metadata of the
+  struct); `pctx_nend`: `¬ (u && hnilb la && bool_decide (syn_kind 𝔄 = MKVt))`. The program side
+  of `pctx_place`: `PETail (sl_size (struct_hlay L (syn_mty <$> 𝔄lb))) (lm_strategy (syn_meta 𝔄))
+  r` at such a tail, `PEField` as before otherwise; `pctx_mflag` is `true` there (`PETail`
+  evaluates its operand at `pe_wp true`); `pctx_ctx` gets `tail_ctx` (with the `Local Instance`s
+  `tail_then_closed_p` / `_a`). Repaired: `pctx_mok_mono`, `pctx_mflag_mono`, `pctx_mokb_flag`,
+  `pctx_mflag_mok`, `pctx_mflag_thin`, `pctx_mok_sized`, `pctx_mflag_sized`,
+  `pctx_place_nonval`, `pctx_place_closed`, `pctx_place_cong`, `pctx_place_kind_thin`,
+  `pctx_ctx_eq`, `pctx_mok_app_l`.
+- `lty_wf.v`: `pctx_mok_of_wfg` and `pctx_nend_of_wfg` take the invariant of
+  `pctx_kind_meta_of_wfg` (`wp_meta s = false → wp_root s = false → syn_kind 𝔄 ≠ MKVt`; trivial at
+  `wpos_top` and below a pointer step); the new `struct_field_kind_meta` (the field step: the
+  conjunct, and the invariant passed to the field) is shared with `pctx_kind_meta_of_wfg`;
+  `struct_fields_sized`, `syn_kind_tstruct` moved above. Callers repaired: `pctx_swf_of_wfg`,
+  `place_read.v` (`pctx_read` of a union field), `pctx_mok_shr_of_wf` (`place_pshr.v`).
+- `pctx_acc.v`: `pctx_fat_mok` is now `pctx_fat K true = true → pctx_mokb K true b` (the old
+  statement, for every `c`, is false at a tail of a trait-object kind).
+
+First errors of `make -k vok` at commit "WIP … PETail in pctx_place …" (before the three repairs
+just listed): `pctx_acc.v` (now at 1262, `pctx_bptrs_pe_wp`, below), `pctx_xacc.v` 544,
+`place_write.v` 214, `place_resolve.v` 580, `place_pshr.v` 708 (`pctx_fat_mflag_false`, below),
+`place_res_ops.v` 150, `place_fat.v` 187, `place_res_view.v` 2205, `place_proj_rules.v` 923,
+`place_forget_gen.v` 438, `place_share_comp.v` 2159, `pctx_tree.v` 2451.
+
+Findings for the next steps:
+- `pctx_bptrs_pe_wp` (`pctx_acc.v`), the `PETail` case: the struct is at `c = true` (the new
+  conjunct), so `H` gives `pe_wp true r` with `pm0 = syn_pmeta x`. Planned: a persistent premise
+  `if c && bool_decide (syn_kind 𝔄 = MKVt) then pm_vt_own (syn_pmeta x) ∗ ⌜ptr_valid_range l
+  (syn_vbsize x)⌝ else True` (vacuous for slices and sized roots; given by `vptr_ok` and the
+  validity at each pointer step of `pctx_bptrs`, kept by the field step through
+  `struct_field_vbound` and `pctx_field_pm`); the obligations of `PETail`: `pm_kind = MKVt`
+  (`syn_kind_pmeta`), `pe_tok` by `wp_align_of_meta` at `lm := syn_meta 𝔄f` with `a := mty_align
+  (lm_vmty (syn_meta 𝔄f) (syn_pmeta x))` (needs `lm_valid (syn_meta 𝔄f)`: a new lemma from the
+  validity of the struct, `tstruct_valid_nodyn` + `syn_meta_tstruct` + `lm_vmty_invalid_size`;
+  and `pe_align (lm_strategy lm) = UnOp (AlignOfOp …) (UnOp MetaOp …)` for `lm_kind lm = MKVt`),
+  `0 < a` (`mty_align_pos`), `int_in_range usize (hend + a)` (from the validity of the struct and
+  a bound of alignments; to find), and the offset `align_up hend a = struct_goff L true (𝔄lb ++
+  [𝔄f]) (syn_pmeta x) (length 𝔄lb)` (`tstruct_goffs_snoc`, `tail_align` at kind `MKVt`). The 4
+  callers with `c = true` (`pctx_vbptrs_pe_wp` ×2, `place_proj_rules.v` ×2, `place_pshr.v` 1331)
+  have `vptr_ok` and the validity of their pointer step.
+- **Open (design, `place_pshr.v`):** `pctx_sguards_pe_wp` evaluates the address (flag `false`)
+  below a shared step with `c := negb (pctx_fat K true)`: on a tail path the loaded metadata is
+  not tied to the value (`Hpm` only off tail paths), and `pctx_fat_mflag_false` (a tail path needs
+  no metadata for its address) is false at a tail of a trait-object kind (`pctx_mflag` is `true`
+  there). A dyn tail below a shared step (e.g. `&S<dyn Tr>`, `s.y`) needs the metadata of the
+  loaded pointer to equal `syn_pmeta` of the value at a tail path, i.e. the guards of the shared
+  views (`pctx_sguards`) must give `pm = syn_pmeta y` also on tail paths, or the flag `c` must be
+  `true` below a shared step whose tail path has a trait-object tail. To check whether the
+  shared views already know it (the reason for the exclusion is not recorded) before choosing.
 
 The program side of 3b (T6 (b)), designed but not started:
 - `pctx_place`, `GPField` case: `PETail (sl_size (struct_hlay L (syn_mty <$> 𝔄lb)))

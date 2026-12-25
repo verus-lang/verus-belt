@@ -815,11 +815,12 @@ Section wp_pctx.
     destruct K; try done; by apply IHK.
   Qed.
 
-  (** A tail path has no split ([pctx_mok]). *)
-  Lemma pctx_fat_mok {𝔅 𝔄} (K: pctx 𝔅 𝔄) c b : pctx_fat K true = true → pctx_mokb K c b.
+  (** A tail path has no split, and its tails of a trait-object kind have the metadata of the
+      root ([pctx_mok]). *)
+  Lemma pctx_fat_mok {𝔅 𝔄} (K: pctx 𝔅 𝔄) b : pctx_fat K true = true → pctx_mokb K true b.
   Proof.
-    induction K in c |- *; simpl; try done; [|by apply IHK].
-    intros [_ ?]%andb_prop. by apply IHK.
+    induction K; simpl; try done; try by apply IHK.
+    intros [Hu ?]%andb_prop. split; [done|]. rewrite Hu. by apply IHK.
   Qed.
 
   (** The referent of the last pointer step is at a valid range of the size of its value. *)

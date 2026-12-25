@@ -1151,7 +1151,7 @@ Section pshr_addr.
   (** The referent of a shared reference has the metadata of its value. *)
   Lemma pctx_mok_shr_of_wf {𝔅 𝔄 ℭ} (K: pctx (at_thin_ptrₛ 𝔅) 𝔄) κ (K2: pctx ℭ 𝔅) (lt: lty ℭ) :
     lty_wf (pctx_plug K (ShrLty (pctx_plug K2 lt) κ)) → pctx_mok K2 true.
-  Proof. intros H. eapply pctx_mok_of_wfg; [exact (lty_wf_shr_inner K κ K2 lt H)|done]. Qed.
+  Proof. intros H. eapply pctx_mok_of_wfg; [exact (lty_wf_shr_inner K κ K2 lt H)|done|done]. Qed.
 
   (** Phase 2: the address of the hole of [K2] below a shared reference whose referent is
       at [y.1], the referent of the evaluation of the root place [r] ([c]: with the metadata

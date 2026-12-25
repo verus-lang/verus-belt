@@ -144,8 +144,9 @@ Section pctx_read.
       eapply lty_wfg_pshape; [| |exact Hl]; by rewrite /= ?Hv.
     - intros (_ & _ & _ & _ & H) Hv Hh. exact (IHK _ _ H Hv Hh).
     - intros (_ & _ & _ & _ & H) Hv [Hst Hh]. split; [done|exact (IHK _ _ H Hv Hh)].
-    - intros (_ & _ & _ & H) Hv Hh. apply foldr_and_hlist_set_at in H. destruct H as [_ H].
-      split; [by eapply pctx_nend_of_wfg|exact (IHK _ _ H Hv Hh)].
+    - intros (_ & _ & _ & H) Hv Hh. apply foldr_and_hlist_set_at in H. destruct H as [Hz H].
+      split; [|exact (IHK _ _ H Hv Hh)].
+      eapply pctx_nend_of_wfg; [exact H|intros _ _; by rewrite syn_kind_sized|done].
     - intros (_ & _ & _ & Hk & _ & _ & H) Hv Hh. split; [|exact (IHK _ _ H Hv Hh)].
       eapply pctx_no_res_of_wfg; [| |exact H]; by rewrite /= ?Hv.
     - intros (_ & _ & _ & _ & _ & H) Hv Hh. exact (IHK _ _ H Hv Hh).
