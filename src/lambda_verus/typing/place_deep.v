@@ -171,7 +171,7 @@ Section sum_deep.
       switched to the node of the sum place, [cpd_unfold_uniq]), and the program continues
       with branch [i]. The first step (the address) gives the credits. *)
   Lemma type_case_vplace_deep {EL 𝔄l 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) p (K: pctx (enumₛ EL 𝔄l) 𝔄)
-      `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
+      `{!PctxNoShr K} `{!PctxVRoot K} `{!TCForall Sized 𝔄l} (tyl: typel 𝔄l) (T: tctx 𝔅l) el el' trl :
     IntoPlistc el el' → lctx_lft_alive E L (pctx_lft K) →
     ([∗ nat] i < length 𝔄l, typed_body E L I C
       (p ◁ₗ pctx_plug K (SumLty EL tyl i (OfTy (tyl +!! i))) +:: T) (el' -!! i) (trl -!! i)) -∗
@@ -278,7 +278,7 @@ Section sum_deep.
       iFrame "T". iExists _. iSplit; [done|].
       iApply (vplace_own_close with "⧖ [⧗p]");
         [apply (lty_wf_plug_to K (OfTy (enum_ty EL tyl))); [|by rewrite lty_fold_sum_ofty|done];
-         apply lty_wf_to_all=> s; by apply lty_wfg_unfold_sum|
+         apply lty_wf_to_all=> s; apply lty_wfg_unfold_sum; [apply _|done..]|
          by rewrite (lty_vnrc_plug_eq K lt' (OfTy (enum_ty EL tyl)))|].
       rewrite ?Hy lty_rfn_sum_in. iExact "Own".
     - (* [Owned] mode. *)
@@ -311,7 +311,7 @@ Section sum_deep.
       iFrame "T". iExists _. iSplit; [done|].
       iApply (vplace_own_close with "⧖ [⧗p]");
         [apply (lty_wf_plug_to K (OfTy (enum_ty EL tyl))); [|by rewrite lty_fold_sum_ofty|done];
-         apply lty_wf_to_all=> s; by apply lty_wfg_unfold_sum|
+         apply lty_wf_to_all=> s; apply lty_wfg_unfold_sum; [apply _|done..]|
          by rewrite (lty_vnrc_plug_eq K lt' (OfTy (enum_ty EL tyl)))|].
       rewrite ?Hy lty_rfn_sum_in. iExact "Own".
   Qed.

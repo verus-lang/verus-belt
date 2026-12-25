@@ -1863,7 +1863,7 @@ Section case.
     have ? : PctxSized K2 := pctx_sized_shr_of_wf PHole κ K2 _ Hwf.
     have Hwf' : ∀ j, lty_wf (ShrLty (pctx_plug K2 (SumLty EL tyl j (OfTy (tyl +!! j)))) κ).
     { intros j. apply (lty_wf_plug_shr_change PHole κ K2 (OfTy (enum_ty EL tyl))); [|by rewrite lty_fold_sum_ofty|done].
-      apply lty_wf_to_all=> s. by apply lty_wfg_unfold_sum. }
+      apply lty_wf_to_all=> s. apply lty_wfg_unfold_sum; [apply _|done..]. }
     iDestruct (Alv with "LCNT L E") as "#Alv".
     destruct (to_xsum (pctx_get K2 x.2)) as [j a] eqn:Hj.
     have Hz: pinj j a = pctx_get K2 x.2.
@@ -1968,7 +1968,7 @@ Section case.
     iFrame "T". iExists _. iSplit; [done|].
     iApply (vplace_own_close with "⧖ [⧗p]");
       [apply (lty_wf_plug_shr_change K κ K2 (OfTy (enum_ty EL tyl))); [|by rewrite lty_fold_sum_ofty|done];
-       apply lty_wf_to_all=> s; by apply lty_wfg_unfold_sum| |done].
+       apply lty_wf_to_all=> s; apply lty_wfg_unfold_sum; [apply _|done..]| |done].
     rewrite (lty_vnrc_plug_eq K (ShrLty lt'' κ) (ShrLty (pctx_plug K2 (OfTy (enum_ty EL tyl))) κ)) //.
     by rewrite /= /lt'' (lty_num_receipts_plug_eq K2 (SumLty EL tyl j (OfTy (tyl +!! j))) (OfTy (enum_ty EL tyl))).
   Qed.

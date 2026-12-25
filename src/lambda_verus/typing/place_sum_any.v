@@ -89,10 +89,11 @@ Section sum_any.
   Lemma lty_wfg_sumany_inv s {EL 𝔄l} (lts: hlist lty 𝔄l) :
     lty_wfg s (SumAnyLty EL lts) →
       wp_part s = false ∧ (wp_uk s = UNone ∨ wp_uk s = UIn ∨ wp_uk s = URoot) ∧ wp_view s = false ∧
+      (∀ j, Sized (𝔄l !!ₗ j)) ∧
       ∀ j, lty_wfg (wpos_child s (uk_in (wp_uk s))) (lts +!! j) ∧ lty_no_open (lts +!! j).
   Proof.
     cbn [lty_wfg]. rewrite foldr_and_hcmap HForall_hlookup_iff.
-    intros (Hp & _ & Hk & Hv & H). split_and!; [by destruct (wp_part s)| |done|done].
+    intros (Hp & _ & Hk & Hv & H). split_and!; [by destruct (wp_part s)| |done|apply H|apply H].
     revert Hk. rewrite /lty_wknode /lty_uknode. destruct (wp_uk s); naive_solver.
   Qed.
 
@@ -100,9 +101,9 @@ Section sum_any.
     lty_wf_to s (SumAnyLty EL lts) (SumLty EL tyl j (lts +!! j)).
   Proof.
     rewrite /lty_wf_to /lty_wf_at. intros Hw.
-    destruct (lty_wfg_sumany_inv _ _ Hw) as (Hp & Hk & Hv & H).
+    destruct (lty_wfg_sumany_inv _ _ Hw) as (Hp & Hk & Hv & Hz & H).
     revert Hw. cbn [lty_wfg]. intros (_ & Hr & _).
-    rewrite Hp /lty_wknode. split_and!; [done| |by destruct Hk as [->|[->| ->]]|apply (H j)].
+    rewrite Hp /lty_wknode. split_and!; [done| |by destruct Hk as [->|[->| ->]]|apply Hz|apply (H j)].
     destruct (wp_res s); [|done]. destruct Hr as [?|[=]]. by left.
   Qed.
 
@@ -112,20 +113,20 @@ Section sum_any.
       nodes. *)
   Lemma lty_wf_to_sum_sumany_uk s {EL 𝔄l} (lts: hlist lty 𝔄l) (tyl: typel 𝔄l) i :
     wp_view s = false → (wp_uk s = UNone ∨ wp_uk s = UIn ∨ wp_uk s = URoot) →
-    (∀ j, lty_no_open (lts +!! j)) →
+    (∀ j, Sized (𝔄l !!ₗ j)) → (∀ j, lty_no_open (lts +!! j)) →
     (∀ j, j ≠ i → lty_wfg (wpos_child s (uk_in (wp_uk s))) (lts +!! j)) →
     lty_wf_to s (SumLty EL tyl i (lts +!! i)) (SumAnyLty EL lts).
   Proof.
-    intros Hv Hk Ho Hj. rewrite /lty_wf_to /lty_wf_at. cbn [lty_wfg].
+    intros Hv Hk Hz Ho Hj. rewrite /lty_wf_to /lty_wf_at. cbn [lty_wfg].
     rewrite foldr_and_hcmap HForall_hlookup_iff /lty_wknode.
-    intros (Hp & Hr & _ & H). split_and!; [|done| |done|].
+    intros (Hp & Hr & _ & _ & H). split_and!; [|done| |done|].
     - destruct (wp_part s); simpl in *; done.
     - by destruct Hk as [->|[->| ->]].
-    - intros j. split; [|done]. destruct (decide (j = i)) as [->|]; [done|by apply Hj].
+    - intros j. split_and!; [done| |done]. destruct (decide (j = i)) as [->|]; [done|by apply Hj].
   Qed.
 
   Lemma lty_wf_to_sum_sumany s {EL 𝔄l} (lts: hlist lty 𝔄l) (tyl: typel 𝔄l) i :
-    wp_view s = false → wp_uk s = UNone → (∀ j, lty_no_open (lts +!! j)) →
+    wp_view s = false → wp_uk s = UNone → (∀ j, Sized (𝔄l !!ₗ j)) → (∀ j, lty_no_open (lts +!! j)) →
     (∀ j, j ≠ i → lty_wfg (wpos_child s (uk_in (wp_uk s))) (lts +!! j)) →
     lty_wf_to s (SumLty EL tyl i (lts +!! i)) (SumAnyLty EL lts).
   Proof. intros Hv Hk. apply lty_wf_to_sum_sumany_uk; [done|by left]. Qed.
@@ -138,8 +139,8 @@ Section sum_any.
     lty_wf_to s (SumAnyLty EL lts) (SumAnyLty EL lts').
   Proof.
     intros Ho Hj. rewrite /lty_wf_to /lty_wf_at. cbn [lty_wfg].
-    rewrite !foldr_and_hcmap !HForall_hlookup_iff. intros (Hp & Hr & Hk & Hv & _).
-    split_and!; [exact Hp|exact Hr|exact Hk|exact Hv|]. intros j. split; [apply Hj|apply Ho].
+    rewrite !foldr_and_hcmap !HForall_hlookup_iff. intros (Hp & Hr & Hk & Hv & Hz).
+    split_and!; [exact Hp|exact Hr|exact Hk|exact Hv|]. intros j. split_and!; [apply Hz|apply Hj|apply Ho].
   Qed.
 
   (** A refinement of an enum at the variant [j] of its value. *)
@@ -246,7 +247,7 @@ Section sum_any.
     iModIntro. iExists tπ. iSplit.
     { iPureIntro. apply hole_keep_bytes; [done|done|by apply hole_rpin_same_marks]. }
     rewrite (sumany_sum_obown _ _ _ _ _ tyl) (pat_nth_sumany (EL:=EL)). iFrame "H". iPureIntro.
-    apply lty_wfg_sumany_inv in Hwf as (_ & _ & _ & Hc). apply Hc.
+    apply lty_wfg_sumany_inv in Hwf as (_ & _ & _ & _ & Hc). apply Hc.
   Qed.
 
   Lemma oplace_elt_sum_sumany {EL 𝔄l 𝔄} tid p n (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxOwnedPath K}

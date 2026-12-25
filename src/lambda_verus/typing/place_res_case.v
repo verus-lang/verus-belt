@@ -804,7 +804,7 @@ Section public.
       (λ j, SumLty EL tyl j (OfTy (tyl +!! j))));
       [done|by apply view_case_ofty|apply hole_res_ok_ofty|
        intros j; apply lty_fold_sum_ofty|intros j e mm; simpl; lia|
-       intros j; apply lty_wf_to_all=> s; by apply lty_wfg_unfold_sum|done].
+       intros j; apply lty_wf_to_all=> s; apply lty_wfg_unfold_sum; [apply _|done..]|done].
   Qed.
 
   (** A runtime case on an enum at any variant ([SumAnyLty EL lts]) at the hole of [K2] in the
@@ -855,7 +855,7 @@ Section public.
       (λ j, SumLty EL tyl j (OfTy (tyl +!! j))));
       [done|by apply view_case_ofty|apply hole_res_ok_ofty|
        intros j; apply lty_fold_sum_ofty|intros j e mm; simpl; lia|
-       intros j; apply lty_wf_to_all=> s; by apply lty_wfg_unfold_sum|done].
+       intros j; apply lty_wf_to_all=> s; apply lty_wfg_unfold_sum; [apply _|done..]|done].
   Qed.
 
   (** [type_case_vplace_res_view_sumany] at an owned root. *)

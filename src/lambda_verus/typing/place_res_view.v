@@ -660,7 +660,7 @@ Section view_laws.
       iApply view_pgrd_dep. intros ζl. apply prfn_bmask_dep.
     - simpl. rewrite /view_struct. iDestruct "V" as "[F #Gp]".
       iEval (rewrite fields_ty_lfts) in "Incl".
-      rewrite lty_wfg_struct in Hv. destruct Hv as (_ & _ & _ & Hv).
+      rewrite lty_wfg_struct in Hv. destruct Hv as (_ & _ & _ & _ & _ & Hv).
       iDestruct (fields_view_guard_proph with "LFT Incl F") as "[F #T]";
         [done|exact Hs|exact Hv|].
       iFrame "F Gp". iApply (view_pgrd_map _ _ _ id with "T"); [|done].
@@ -3569,7 +3569,7 @@ Section lty_share_view4.
     lty_no_opened (GStructLty Lay true lts) = true →
     share_view_fstmt (GStructLty Lay true lts).
   Proof.
-    intros Hall Hw Hn. rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & Hu & Hf).
+    intros Hall Hw Hn. rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & Hu & _ & _ & Hf).
     cbn in Hu. apply no_opened_fields in Hn.
     destruct (hlist_snoc_inv lts Hu) as (𝔄lb & 𝔗 & lb & lt & Heq).
     have E := f_equal (@projT1 _ _) Heq. simpl in E. subst.
@@ -3666,7 +3666,7 @@ Section lty_share_view4.
       destruct u; last first.
       { have Hst : ∀ s, wpos_in s → lty_wfg s (StructLty Lay lts) →
           lty_no_opened (StructLty Lay lts) = true → share_view_bstmt (StructLty Lay lts).
-        { intros s Hs Hw Hn. rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & _ & Hw).
+        { intros s Hs Hw Hn. rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & _ & _ & _ & Hw).
           apply no_opened_fields in Hn. apply share_view_struct. clear Lay.
           induction IH as [|𝔅 𝔅l lt lts Hlt _ IH']; [constructor|].
           destruct Hw as [Hw1 Hw2]. apply HForall_cons_inv in Hn as [Hn1 Hn2].

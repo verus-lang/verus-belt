@@ -832,10 +832,10 @@ Section drop_boxes.
     induction 𝔄, lt as [| | | 𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH| | | | | |𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros s Hw; try done.
     - destruct Hw as (_ & _ & _ & H). by eapply IH.
-    - rewrite lty_dclosed_struct. rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & _ & Hw).
+    - rewrite lty_dclosed_struct. rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & _ & _ & _ & Hw).
       clear -IH Hw. induction IH as [|𝔅 𝔅l lt lts Hl _ IHl]; [done|].
       destruct Hw as [H1 H2]. split; [by eapply Hl|by apply IHl].
-    - destruct Hw as (_ & _ & _ & H). by eapply IH.
+    - destruct Hw as (_ & _ & _ & _ & H). by eapply IH.
     - destruct Hw as (_ & _ & _ & _ & H). by eapply IH.
     - destruct Hw as (_ & _ & (_ & _ & Hc) & _ & H1 & H2). split_and!; [done|by eapply IH1|by eapply IH2].
     - destruct Hw as (_ & _ & _ & _ & H). by eapply IH.

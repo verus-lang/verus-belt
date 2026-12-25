@@ -93,17 +93,17 @@ Section pctx_read.
     wp_view s = false → wp_uk s ≠ UNone → lty_wfg s (pctx_plug K lt) → pctx_no_res K.
   Proof.
     revert lt. induction K in s |- *; intros lt Hv Hk; cbn [pctx_plug pctx_no_res]; try done.
-    - rewrite lty_wfg_struct ltys_wfg_app. intros (_ & _ & _ & _ & H & _).
+    - rewrite lty_wfg_struct ltys_wfg_app. intros (_ & _ & _ & _ & _ & _ & H & _).
       eapply IHK; [| |exact H]; [done|]. simpl. try unfold lty_wknode in *; destruct (wp_uk s), u, (hnilb la); done.
     - intros (_ & _ & _ & H). eapply IHK; [| |exact H]; [done|]. simpl. by try unfold lty_wknode in *; destruct (wp_uk s).
-    - intros (_ & _ & _ & H). eapply IHK; [| |exact H]; [done|]. simpl. by try unfold lty_wknode in *; destruct (wp_uk s).
+    - intros (_ & _ & _ & _ & H). eapply IHK; [| |exact H]; [done|]. simpl. by try unfold lty_wknode in *; destruct (wp_uk s).
     - intros (_ & _ & _ & H). eapply IHK; [| |exact H]; [done|]. by rewrite /= Hv.
     - intros (_ & _ & Hu & _). by try unfold lty_wknode in *; destruct (wp_uk s).
     - intros (_ & _ & _ & _ & H & _). eapply IHK; [| |exact H]; [done|]. simpl. by try unfold lty_wknode in *; destruct (wp_uk s).
     - intros (_ & _ & _ & _ & _ & H). eapply IHK; [| |exact H]; [done|]. simpl. by try unfold lty_wknode in *; destruct (wp_uk s).
     - intros (_ & _ & _ & _ & H). eapply IHK; [| |exact H]; [done|]. simpl. by try unfold lty_wknode in *; destruct (wp_uk s).
     - intros (_ & _ & _ & _ & H). eapply IHK; [| |exact H]; [done|]. simpl. by try unfold lty_wknode in *; destruct (wp_uk s).
-    - intros (_ & _ & _ & H). apply foldr_and_hlist_set_at in H. eapply IHK; [| |exact H]; [done|]. simpl. by try unfold lty_wknode in *; destruct (wp_uk s).
+    - intros (_ & _ & _ & H). apply foldr_and_hlist_set_at in H. destruct H as [_ H]. eapply IHK; [| |exact H]; [done|]. simpl. by try unfold lty_wknode in *; destruct (wp_uk s).
     - intros (_ & _ & _ & _ & _ & _ & H). eapply IHK; [| |exact H]; done.
     - intros (_ & _ & _ & _ & _ & H). eapply IHK; [| |exact H]; [done|]. simpl. by try unfold lty_wknode in *; destruct (wp_uk s).
   Qed.
@@ -129,10 +129,10 @@ Section pctx_read.
     lty_wfg s (pctx_plug K lt) → wp_view s = false → pctx_hnsl K → pctx_read K.
   Proof.
     revert lt. induction K in s |- *; intros lt; cbn [pctx_hnsl pctx_plug pctx_read]; try done.
-    - rewrite lty_wfg_struct ltys_wfg_app. intros (_ & _ & _ & _ & H & Ha) Hv Hh.
+    - rewrite lty_wfg_struct ltys_wfg_app. intros (_ & _ & _ & _ & _ & _ & H & Ha) Hv Hh.
       split; [exact (ltys_wfg_tpmok s u la Hv Ha)|exact (IHK _ _ H Hv Hh)].
     - intros (_ & _ & _ & H) Hv Hh. exact (IHK _ _ H Hv Hh).
-    - intros (_ & _ & _ & H) Hv Hh. exact (IHK _ _ H Hv Hh).
+    - intros (_ & _ & _ & _ & H) Hv Hh. exact (IHK _ _ H Hv Hh).
     - intros (_ & _ & _ & H) Hv Hh. split; [|exact (IHK _ _ H Hv Hh)].
       eapply pctx_no_res_of_wfg; [| |exact H]; [done|]. by rewrite /= Hv.
     - intros (_ & _ & _ & H) Hv Hh. exact (IHK _ _ H Hv Hh).
@@ -144,7 +144,7 @@ Section pctx_read.
       eapply lty_wfg_pshape; [| |exact Hl]; by rewrite /= ?Hv.
     - intros (_ & _ & _ & _ & H) Hv Hh. exact (IHK _ _ H Hv Hh).
     - intros (_ & _ & _ & _ & H) Hv [Hst Hh]. split; [done|exact (IHK _ _ H Hv Hh)].
-    - intros (_ & _ & _ & H) Hv Hh. apply foldr_and_hlist_set_at in H.
+    - intros (_ & _ & _ & H) Hv Hh. apply foldr_and_hlist_set_at in H. destruct H as [_ H].
       split; [by eapply pctx_nend_of_wfg|exact (IHK _ _ H Hv Hh)].
     - intros (_ & _ & _ & Hk & _ & _ & H) Hv Hh. split; [|exact (IHK _ _ H Hv Hh)].
       eapply pctx_no_res_of_wfg; [| |exact H]; by rewrite /= ?Hv.
