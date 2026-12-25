@@ -19,7 +19,7 @@ trait objects). Removing the stage-2 "no dyn tails" restriction of `lm_wf` is a 
 | 0 re-check of the plan against `main` b61c1700 | done (this file); decisions T1–T5 taken (user, 2026-12-24) |
 | 1 language (`PETail`) | done: `PETail hend ls p`, `tail_off` (the `align_up` by `IntOp` on `usize`), `pe_tok`, the `pe_wp` case, closedness, substitution, `wp_tail_off`, `wp_pe_place` (`typing/place_expr.v`); `vos` + `vok` green |
 | 2 bytes layer, struct types, undo the restriction | 2a done: the metadata argument on `tstruct_goffs`, `struct_goffs`, `struct_goff` (last argument), `tail_align`, its laws; every use site passes `PMThin` (the restriction keeps every offset at its static value), `vos` + `vok` green. 2b (undo the restriction) moved to the end of stage 3, see "Stage 2: what it contains" |
-| 3 place layer | T6 decided (b): 3a together with the program side of 3b. 3a in progress on branch `dyn-tails-wip` (does not build), see "Stage 3a: state of the work". T7 decided (user, 2026-12-25): (a′) extended. Its implementation (branch `dyn-tails-wip`, commit "T7 (a′) extended …") option (i) approved (2026-12-25); the repairs are done on branch `t7-wip` (green), **stopped again**: `type_unfold_vplace_array_instr` and the constructor `pu_field` need the `Sized` premise too, see "Decision T7 (i): implementation and second stop" |
+| 3 place layer | T6 decided (b): 3a together with the program side of 3b. 3a in progress on branch `dyn-tails-wip` (does not build), see "Stage 3a: state of the work". T7 decided (user, 2026-12-25): (a′) extended. Its implementation (branch `dyn-tails-wip`, commit "T7 (a′) extended …") option (i) approved (2026-12-25); the repairs are done on branch `t7-wip` (green); the two further `Sized` premises (`type_unfold_vplace_array_instr`, `pu_field`) and `union_generic.v` approved (user, 2026-12-25), so the T7 state is on `dyn-tails`; next: the `pctx_mokb` / `pctx_nend` conjuncts, then 3a / 3b on `dyn-tails-wip` |
 | 4 rules and examples | not started |
 
 ## MiniRust semantics
@@ -595,8 +595,8 @@ that needs the premise is a stop condition.
 
 Branch `t7-wip` (from `dyn-tails` 06e3b47a, without the stage-3a changes; merged into
 `dyn-tails-wip`): the T7 change of commit d9432fd7 applied to `dyn-tails`, plus the repairs. With
-it, `make -j16 vos && make -j16 vok` is green (see the commit). It is **not** on `dyn-tails`,
-because the repairs need the `Sized` premise on printed items outside the approved list (below).
+it, `make -j16 vos && make -j16 vok` is green (see the commit). The repairs needed the `Sized` premise on two printed items outside the approved list
+(below), approved on 2026-12-25; the state is on `dyn-tails`.
 
 Printed changes (all strengthenings by `Sized` premises; approved by T7 (a′) extended / (i)
 unless marked):
@@ -617,13 +617,13 @@ unless marked):
   `pu_tcindex_own`, `pu_tcindex_uniq` get `TCForall Sized 𝔄l`, `pu_hfield_own`, `pu_hfield_uniq`
   get `TCForall Sized (𝔄lb ++ 𝔄h :: 𝔄la)` (item 3). `solve_field_sized` solves the new premise of
   `pj_field` for concrete fields.
-- **Not approved (stop):** `type_unfold_vplace_array_instr` (printed, `@check`) gets `Sized 𝔄`
+- **Approved (user, 2026-12-25):** `type_unfold_vplace_array_instr` (printed, `@check`) gets `Sized 𝔄`
   (the elements of the array; it is `type_unfold_vplace_struct_instr` at the array layout, whose
   fields are `replicate n 𝔄`).
-- **Not approved (stop):** the constructor `pu_field` of the printed `proj_unf` gets `TCForall
+- **Approved (user, 2026-12-25):** the constructor `pu_field` of the printed `proj_unf` gets `TCForall
   Sized (𝔄lb ++ ℭ :: 𝔄la)` (the fields of the sized struct it unfolds, through
   `proj_field_unfold`); not in the parenthesized list of item 3.
-- **Example (to confirm):** `examples/union_generic.v` (`union U<T> { a: T, b: u32 }` for a generic
+- **Example (approved, user, 2026-12-25):** `examples/union_generic.v` (`union U<T> { a: T, b: u32 }` for a generic
   `T`) now assumes `Sized 𝔄` in its section (Rust's implicit bound `T: Sized`), for
   `type_write_union_empty_instr`. The other examples only needed concrete `Sized` facts
   (`sum_any.v`, `sum_any_uniq.v`, `niche_moved.v`, `maybe_moved.v`, `box_conv.v`: proof scripts).
@@ -648,6 +648,18 @@ Options for the user:
   `dyn-tails`, and the work continues with the `pctx_mokb` / `pctx_nend` conjuncts and 3a / 3b.
 - (ii) Avoid the premise of `type_unfold_vplace_array_instr` by requiring `Sized 𝔄` in `array_ty`
   (or `ArrayLen`): a different printed change (of a type), not recommended.
+
+**Decided (user, 2026-12-25): option (i).** Approved: `Sized 𝔄` on
+`type_unfold_vplace_array_instr`; `TCForall Sized (𝔄lb ++ ℭ :: 𝔄la)` on the constructor `pu_field`
+of `proj_unf`; `examples/union_generic.v` assuming `Sized 𝔄` in its section. The `t7-wip` state
+is on `dyn-tails`.
+
+**Standing approval (user, 2026-12-25): the `Sized` auto-approval.** A `Sized` premise on any
+printed item is approved wherever Rust would also require `Sized` (enum payloads, union fields,
+array / slice elements, non-tail struct fields, implicitly-`Sized` generic parameters, …); no stop
+is needed for these, and each is listed in the closing classification as "approved (Sized
+auto-approval)". A `Sized` premise where Rust would not require it (behind a pointer, a struct
+tail, a `?Sized` position) is still a stop condition.
 
 ## The options of T7 as first presented
 
@@ -686,8 +698,10 @@ junk.
 
 ## Next steps (stage 3 onward)
 
-0. T7: decided (a′) extended with option (i) (2026-12-25); repairs done on `t7-wip` (green),
-   stopped on two further printed items, see "Decision T7 (i): implementation and second stop". T6 (b) (decided): steps 1 and 3 below are one step (continue from branch
+0. T7: decided (a′) extended with option (i) (2026-12-25); repairs done on `t7-wip` (green), the
+   two further printed items approved (2026-12-25), on `dyn-tails`; the standing `Sized`
+   auto-approval holds for the rest of the work, see "Decision T7 (i): implementation and second
+   stop". T6 (b) (decided): steps 1 and 3 below are one step (continue from branch
    `dyn-tails-wip`, see "Stage 3a: state of the work"), then step 2.
 1. Stage 3a, the metadata at the place-layer sites (restriction still in place, every step
    built clean). Find the sites with `git grep -n "PMThin" -- src | grep goff`. Definitions:
