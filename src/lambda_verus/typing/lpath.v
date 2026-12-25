@@ -3024,6 +3024,26 @@ Section pctx.
       by rewrite syn_vbsize_sized; [|eapply ptr_valid_range_sized].
   Qed.
 
+  (** The offset of a field other than a tail of a trait-object kind does not depend on the
+      metadata of the struct. *)
+  Lemma struct_goff_field_static L u 𝔄lb 𝔄 𝔄la (la: hlist lty 𝔄la) pm pm' :
+    u && hnilb la && bool_decide (syn_kind 𝔄 = MKVt) = false →
+    struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) pm (length 𝔄lb) =
+      struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) pm' (length 𝔄lb).
+  Proof.
+    destruct u; [|done]. destruct la as [|𝔅 𝔅l lt la']; cbn [andb hnilb]; intros Hk.
+    - apply struct_goff_nodyn. cbn [syn_kind]. rewrite fmap_app /= last_snoc /=.
+      by apply bool_decide_eq_false in Hk.
+    - have Hne : 𝔅 :: 𝔅l ≠ [] by done. destruct (exists_last Hne) as (𝔄m & 𝔗 & Heq).
+      rewrite Heq (_: 𝔄lb ++ 𝔄 :: 𝔄m ++ [𝔗] = (𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]);
+        [|by rewrite -app_assoc].
+      have Hlen : length (struct_hlay L (syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m)).(sl_offs) =
+        length (𝔄lb ++ 𝔄 :: 𝔄m).
+      { destruct (struct_hlay_wf L (syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m) (syn_mty_wf_list _)) as [Hl' _].
+        by rewrite Hl' length_fmap. }
+      rewrite /struct_goff !tstruct_goffs_snoc !lookup_app_l //; rewrite Hlen length_app /=; lia.
+  Qed.
+
   Lemma pctx_rpmeta_get {𝔅 𝔄} (K: pctx 𝔅 𝔄) x pm :
     pm = syn_pmeta (pctx_get K x) → pctx_rpmeta K x pm = syn_pmeta x.
   Proof.
@@ -3610,6 +3630,70 @@ Section pctx.
     lm_tvalid (syn_meta 𝔄) →
     vptr_ok l x -∗ pe_dok E (syn_kind 𝔄) (lm_strategy (syn_meta 𝔄)) l (syn_pmeta x).
   Proof. intros. apply vptr_okm_dok; [apply syn_kind_pmeta|done]. Qed.
+
+  (** The obligations of the tail step ([PETail], the [pe_wp] case) of a struct at [l] with a
+      tail of a trait-object kind, at the metadata of its value: the alignment [a] of the tail
+      read from the metadata ([pe_tok]), and the tail at its offset [struct_goff]. *)
+  Lemma tail_step_tok E L 𝔄lb 𝔄 (x: ~~(gstructₛ L true (𝔄lb ++ [𝔄]))) (l: thin_ptr) :
+    syn_kind 𝔄 = MKVt → ptr_valid_range l (syn_vbsize x) → vptr_ok l x -∗
+    ⌜pm_kind (syn_pmeta x) = MKVt⌝ ∗ ∃ a: nat,
+      ⌜(0 < a)%nat ∧ int_in_range usize (sl_size (struct_hlay L (syn_mty <$> 𝔄lb)) + a)%nat ∧
+        align_up (sl_size (struct_hlay L (syn_mty <$> 𝔄lb))) a =
+          struct_goff L true (𝔄lb ++ [𝔄]) (syn_pmeta x) (length 𝔄lb)⌝ ∗
+      pe_tok E (lm_strategy (syn_meta 𝔄)) l (syn_pmeta x) a.
+  Proof.
+    intros Hk Hv. have Hd := tstruct_valid_nodyn x l Hv.
+    have Hlm : lm_valid (syn_meta (gstructₛ L true (𝔄lb ++ [𝔄]))).
+    { by apply (lm_vmty_invalid_size l _ (syn_pmeta x)). }
+    rewrite syn_meta_tstruct // in Hlm.
+    have Hs : syn_sized 𝔄 = false.
+    { destruct (syn_sized 𝔄) eqn:Hsz; [|done]. rewrite syn_kind_sized in Hk; [done|by rewrite Hsz]. }
+    rewrite Hs in Hlm. cbn [lm_valid] in Hlm.
+    exfalso. eapply lm_kind_vt_invalid; [|exact Hd|exact Hlm]. by rewrite -syn_kind_meta.
+  Qed.
+
+  (** The facts of the root [x] at [l] of the rest of a place that the tail steps of a
+      trait-object kind need ([tail_step_tok]): if the evaluation has the metadata of the root
+      ([c]) and the root has a trait-object kind, its alignment and vtables ([vptr_ok]) and its
+      valid range. *)
+  Definition tail_vfacts {𝔄} (c: bool) (x: ~~𝔄) (l: thin_ptr) : iProp Σ :=
+    if c && bool_decide (syn_kind 𝔄 = MKVt) then (vptr_ok l x ∗ ⌜ptr_valid_range l (syn_vbsize x)⌝)%I
+    else True%I.
+
+  Global Instance tail_vfacts_persistent {𝔄} c (x: ~~𝔄) l : Persistent (tail_vfacts c x l).
+  Proof. rewrite /tail_vfacts. case_match; apply _. Qed.
+
+  Lemma tail_vfacts_intro {𝔄} c (x: ~~𝔄) l :
+    ptr_valid_range l (syn_vbsize x) → vptr_ok l x -∗ tail_vfacts c x l.
+  Proof. iIntros (Hv) "#V". rewrite /tail_vfacts. case_match; [by iFrame "V"|done]. Qed.
+
+  Lemma tail_vfacts_false {𝔄} (x: ~~𝔄) l : ⊢ tail_vfacts false x l.
+  Proof. done. Qed.
+
+  Lemma tail_vfacts_nvt {𝔄} c (x: ~~𝔄) l : syn_kind 𝔄 ≠ MKVt → ⊢ tail_vfacts c x l.
+  Proof. intros Hk. rewrite /tail_vfacts bool_decide_false // andb_false_r. done. Qed.
+
+  (** The facts of a field of the root at its offset: vacuous for a field off a tail path. *)
+  Lemma tail_vfacts_field L u 𝔄lb 𝔄 𝔄la (la: hlist lty 𝔄la)
+      (x: ~~(gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))) c l :
+    tail_vfacts c x l -∗
+    tail_vfacts (u && hnilb la && c) (phd (psepr x))
+      (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (syn_pmeta x) (length 𝔄lb)).
+  Proof.
+    rewrite /tail_vfacts. destruct u, la as [|? ? ? ?], c; cbn [andb hnilb]; try by iIntros.
+    destruct (bool_decide (syn_kind 𝔄 = MKVt)) eqn:Hk; [|by iIntros].
+    apply bool_decide_eq_true in Hk.
+    rewrite bool_decide_true; [|cbn [syn_kind]; by rewrite fmap_app /= last_snoc].
+    iIntros "[_ %Hv]". exfalso.
+    have Hd := tstruct_valid_nodyn x l Hv.
+    have Hlm : lm_valid (syn_meta (gstructₛ L true (𝔄lb ++ [𝔄]))).
+    { by apply (lm_vmty_invalid_size l _ (syn_pmeta x)). }
+    rewrite syn_meta_tstruct // in Hlm.
+    have Hs : syn_sized 𝔄 = false.
+    { destruct (syn_sized 𝔄) eqn:Hsz; [|done]. rewrite syn_kind_sized in Hk; [done|by rewrite Hsz]. }
+    rewrite Hs in Hlm. cbn [lm_valid] in Hlm.
+    eapply lm_kind_vt_invalid; [|exact Hd|exact Hlm]. by rewrite -syn_kind_meta.
+  Qed.
 
   (** The obligation of the dereference of the step [GPOwn b]: none for a local ([b = true]). *)
   Lemma pe_dokm_own E (b: bool) 𝔄 l pm :

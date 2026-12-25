@@ -716,7 +716,7 @@ Section rules.
       cbn [pe_wp]. wp_bind (pctx_vexpr _ _). rewrite /pctx_vexpr; cbn [pctx_place].
       iApply (wp_wand with "[Rest]").
       { iApply (wp_vroot_bframe_gptr true _ K1 (lty_size lr) _ x₁ ζm _ tπh _ bkh bs0 d g tid l _ True True with "Vp [] Rest");
-          [solve_ndisj|exact (pctx_mok_of_wf (PLocal n K1) _ false Hwf1)|by eapply oroot_ok_pm_valid|
+          [solve_ndisj|exact (pctx_mok_of_wf (PLocal n K1) _ false Hwf1)|by eapply oroot_ok_pm_valid|exact (proj1 Hvr)|
            by eapply syn_vbsize_tvalid, (proj1 Hvr)|].
         iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->".
         rewrite (pctx_rfn_pmeta_sized K1); [by iFrame|by apply pctx_swf_c|solve_tpmok|exact sized]. }

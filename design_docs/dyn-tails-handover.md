@@ -440,15 +440,39 @@ Findings for the next steps:
   [𝔄f]) (syn_pmeta x) (length 𝔄lb)` (`tstruct_goffs_snoc`, `tail_align` at kind `MKVt`). The 4
   callers with `c = true` (`pctx_vbptrs_pe_wp` ×2, `place_proj_rules.v` ×2, `place_pshr.v` 1331)
   have `vptr_ok` and the validity of their pointer step.
-- **Open (design, `place_pshr.v`):** `pctx_sguards_pe_wp` evaluates the address (flag `false`)
-  below a shared step with `c := negb (pctx_fat K true)`: on a tail path the loaded metadata is
-  not tied to the value (`Hpm` only off tail paths), and `pctx_fat_mflag_false` (a tail path needs
-  no metadata for its address) is false at a tail of a trait-object kind (`pctx_mflag` is `true`
-  there). A dyn tail below a shared step (e.g. `&S<dyn Tr>`, `s.y`) needs the metadata of the
-  loaded pointer to equal `syn_pmeta` of the value at a tail path, i.e. the guards of the shared
-  views (`pctx_sguards`) must give `pm = syn_pmeta y` also on tail paths, or the flag `c` must be
-  `true` below a shared step whose tail path has a trait-object tail. To check whether the
-  shared views already know it (the reason for the exclusion is not recorded) before choosing.
+- **The point at `pctx_sguards_pe_wp` (`place_pshr.v`): a dyn tail below a shared step (e.g.
+  `&S<dyn Tr>`, then `s.y`) needs the loaded metadata to be `syn_pmeta` of the value also on tail
+  paths. Resolved (2026-12-25): option (A), internal only.** Investigation: `ptr_sgrd b` (the guard of
+  a pointer on the path in `pctx_sguards`) gave `pm = syn_pmeta z ∧ pm_valid pm` only for `b =
+  pctx_fat K true = false`; the reason is not recorded (`ptr_sgrd`, `pctx_sguards` and
+  `pctx_rpmeta_nfat` come from the squash commit cced8f7f). All six producers prove the equation
+  for every `b`: the four of `shr_pctx_view` (`place_pshr.v`, by `intros _`), and the two of
+  `view_pctx_acc_gen` (`place_res_ops.v`), where the metadata of the pointer is that of the
+  refinement, `pctx_rpmeta K x (prfn_pmeta r)`: the value's off tail paths (`pctx_rpmeta_nfat`)
+  and, by the premise `prfn_pmeta r = syn_pmeta (pctx_get K x)` of `view_pctx_acc_gen` (already
+  on `main`), also on tail paths (`pctx_rfn_pmeta_get`). So the shared views know the metadata,
+  and (B) is not needed. Implemented: `ptr_sgrd` without the flag (`pm = syn_pmeta z ∧ pm_valid pm`
+  always); `pctx_sguards_pe_wp` without the premise `c → pctx_fat K true = false`, at `c = true`
+  below every pointer step (as `pctx_bptrs_pe_wp`); its callers pass `c = true` where they passed
+  `negb (pctx_fat K2 true)`; `pctx_mok_nfat` (false since `pctx_fat_mok` holds only at `c =
+  true`) and `pctx_fat_mflag_false` deleted. No printed statement changes.
+- The facts of the struct for `PETail` (`lpath.v`): `tail_vfacts c x l` (if `c` and `x` has a
+  trait-object kind: `vptr_ok l x` and the valid range of `x`), a persistent premise of
+  `pctx_bptrs_pe_wp` / `pctx_ptrs_pe_wp` and a conjunct of the post of the root in
+  `pctx_sguards_pe_wp`; given at the pointer steps by `tail_vfacts_intro`, passed to a field by
+  `tail_vfacts_field`, vacuous elsewhere (`tail_vfacts_false`, `tail_vfacts_nvt`). The
+  obligations of the `PETail` case of `pe_wp`: `tail_step_tok` (`pm_kind`, `pe_tok`, `0 < a`,
+  `int_in_range usize (hend + a)`, `align_up hend a = struct_goff …`). With the restriction of
+  `lm_wf` still in place, `tail_step_tok` and the tail case of `tail_vfacts_field` hold by
+  contradiction (a valid struct has no trait-object tail: `tstruct_valid_nodyn`,
+  `lm_kind_vt_invalid`); **2b must reprove them**: `lm_valid` of the tail from that of the struct
+  (`lm_vmty_invalid_size`, `gtail_meta` = `LMTail`), `pe_tok` by `wp_align_of_meta`, `0 < a` by
+  `mty_align_pos`, the offset by `tstruct_goffs_snoc` and `tail_align` at kind `MKVt`, the range
+  `hend + a < 2^64` from `hend ≤` the size of the struct, `a ≤` its alignment `≤ l.2` (the struct
+  is aligned, `vptr_ok`, at `0 < l.2`) and the valid range; for `tail_vfacts_field`, the tail is
+  aligned to `a` (its offset is a multiple of `a`, which divides the alignment of the struct) and
+  has the vtables of the struct's metadata. `struct_goff_field_static`: a field other than a tail
+  of a trait-object kind has the same offset at every metadata (the static `PEField` offset).
 
 The program side of 3b (T6 (b)), designed but not started:
 - `pctx_place`, `GPField` case: `PETail (sl_size (struct_hlay L (syn_mty <$> 𝔄lb)))

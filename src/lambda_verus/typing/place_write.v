@@ -505,7 +505,7 @@ Section write_acc.
     iApply wp_fupd. iApply (wp_wand with "[Rest]").
     { iApply (wp_vroot_bframe_gptr b E K (lty_size lt) _ x₀ ζm _ tπh _ [] bs0 d g tid l _
         True True with "Vp [] Rest");
-        [done|exact (pctx_mok_of_wf (GPOwn b n K) lt false Hwf)|by eapply oroot_ok_pm_valid|
+        [done|exact (pctx_mok_of_wf (GPOwn b n K) lt false Hwf)|by eapply oroot_ok_pm_valid|exact (proj1 Hvr)|
          by eapply syn_vbsize_tvalid, (proj1 Hvr)|].
       iApply wp_wand; [by iApply wp_eval_path|].
       iIntros (?) "->". iFrame; by iPureIntro. }

@@ -1196,7 +1196,7 @@ Section share.
     { have ? : Sized 𝔅 by done. cbn [pe_wp]. wp_bind (pctx_vexpr _ _). rewrite /pctx_vexpr; cbn [pctx_place].
       iApply (wp_wand with "[Rest]").
       { iApply (wp_vroot_bframe_gptr ob _ K1 (lty_size lt1) _ x₀ ζm _ tπh _ bkh bs0 d g tid l _ True True with "Vp [] Rest");
-          [solve_ndisj|exact (pctx_mok_of_wf (GPOwn ob n K1) _ false Hwf)|by eapply oroot_ok_pm_valid|
+          [solve_ndisj|exact (pctx_mok_of_wf (GPOwn ob n K1) _ false Hwf)|by eapply oroot_ok_pm_valid|exact (proj1 Hvr)|
            by eapply syn_vbsize_tvalid, (proj1 Hvr)|].
         iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->".
         rewrite (pctx_rfn_pmeta_sized K1); [by iFrame|first [done|solve_tpmok]..]. }
