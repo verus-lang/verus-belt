@@ -1,6 +1,6 @@
 # Fold and unfold rules at any position, including below shared references
 
-Status: **design only, not implemented.** Written against `main` at `9fe47f8e`. No `.v` file
+Status: **design only, not implemented; decisions 1–12 decided as recommended.** Written against `main` at `9fe47f8e`. No `.v` file
 was changed and nothing was built.
 
 The user's request (2026-12-25), about `type_change_vplace_shr_ctx_instr`
@@ -576,7 +576,9 @@ which the `is_Some (pctx_uend K)` disjunct covers.
 
 ---
 
-## 7. Open decisions
+## 7. Decisions
+
+Decided (user, 2026-12-25): 1–12 as recommended below.
 
 1. **Resolved unique borrows (`PResUniq`).** `PctxNoShr` also excludes the referent of a
    resolved `&uniq` (a read-only view, `ResUniqLty`). There is no view-change lemma below
