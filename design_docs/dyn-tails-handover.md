@@ -19,7 +19,7 @@ trait objects). Removing the stage-2 "no dyn tails" restriction of `lm_wf` is a 
 | 0 re-check of the plan against `main` b61c1700 | done (this file); decisions T1–T5 taken (user, 2026-12-24) |
 | 1 language (`PETail`) | done: `PETail hend ls p`, `tail_off` (the `align_up` by `IntOp` on `usize`), `pe_tok`, the `pe_wp` case, closedness, substitution, `wp_tail_off`, `wp_pe_place` (`typing/place_expr.v`); `vos` + `vok` green |
 | 2 bytes layer, struct types, undo the restriction | 2a done: the metadata argument on `tstruct_goffs`, `struct_goffs`, `struct_goff` (last argument), `tail_align`, its laws; every use site passes `PMThin` (the restriction keeps every offset at its static value), `vos` + `vok` green. 2b (undo the restriction) moved to the end of stage 3, see "Stage 2: what it contains" |
-| 3 place layer | T6 decided (b): 3a together with the program side of 3b. 3a in progress on branch `dyn-tails-wip` (does not build), see "Stage 3a: state of the work". **Blocked on T7**: the user decided (a′) (2026-12-24); its pre-check found that (a′) needs more printed changes than stated, see "Decision T7" (options for the user) |
+| 3 place layer | T6 decided (b): 3a together with the program side of 3b. 3a in progress on branch `dyn-tails-wip` (does not build), see "Stage 3a: state of the work". T7 decided (user, 2026-12-25): (a′) extended. Its implementation (branch `dyn-tails-wip`, commit "T7 (a′) extended …") **stopped on a stop condition of the decision**: printed items outside the approved list need the `Sized` premise (`tctx_oplace_ofty_sumany`, `lty_wf_to_sum_sumany`, `lty_wf_to_sum_sumany_uk`, the constructors of `proj_ctx` / `proj_unf`), see "Decision T7: implementation and stop" |
 | 4 rules and examples | not started |
 
 ## MiniRust semantics
@@ -495,6 +495,93 @@ Options:
   `tctx_unfold_oplace_tstruct` in a context through `PSum`), and the root and the
   `GStructLty L false` / `SumAnyLty` cases remain as in (a′) extended.
 
+## Decision T7: implementation and stop
+
+**Decided (user, 2026-12-25): (a′) extended**, as an approved printed strengthening of
+`lty_wfg` / `lty_wf`: `syn_sized` of the payloads of `SumLty` and `SumAnyLty`, of the fields of
+`UnionLty`, of the array / slice / split / `AsArray` elements (already required), of all
+fields of `GStructLty L false`, of the non-last fields of `GStructLty L true`, and of the root;
+`Sized` premises on the printed generic unfold / case rules that need them (the ~20 rules
+listed above, through the internal lemmas listed there, the `proj_*` unfold rules included);
+then the lemma that a well-formed `GStructLty` with a trait-object tail is at a position with
+`wp_meta s = true`, and the `pctx_mokb` / `pctx_nend` conjuncts from it. Stop conditions: the
+root condition forces `Sized` premises on rules beyond the list (e.g. value-root rules such as
+`tctx_ty_to_vplace` at unsized types used by examples), other printed rules beyond the list
+need the premise, or an existing example stops typing.
+
+What is implemented (commit "WIP (does not build): T7 (a′) extended …" on `dyn-tails-wip`; the
+same change was first made on a checkout of `dyn-tails` and built with `make -k vos` / `make
+-k vok` to list the failures):
+- `lty_wfg` (`typing/lty_wf.v`): the struct arm `… ∧ Forall Sized (if u then removelast 𝔄l
+  else 𝔄l) ∧ (wp_root s = true → Sized (gstructₛ L u 𝔄l))`; the sum arm `Sized (𝔅l !!ₗ i) ∧
+  …`; the union arm `Sized 𝔅 ∧ …` for each valid field; the `SumAnyLty` arm `Sized 𝔅 ∧ …` for
+  each component. The root condition is the conjunct of the struct arm: a struct at the root
+  is sized. This is weaker than "the root is sized" (a leaf at the root may be unsized, as
+  `tctx_ty_to_vplace` creates it at any type, and so may a slice place), and it is all that the
+  lemma below needs (every other compound node at the root has a type of kind `MKThin` or
+  `MKLen`). For it, `wpos_blk` and `wpos_open` keep `wp_root` of their node (the contents of a
+  shared-blocked or opened node at the root count as the root): otherwise a shared-blocked
+  unsized struct at the root would give an unsized struct at the root by
+  `lty_wfg_shrblk_elim`. `wp_root` had no other use.
+- New lemmas (`lty_wf.v`): `Forall_llookup`, the instance `sized_llookup` (`TCForall Sized
+  𝔄l` gives `Sized (𝔄l !!ₗ i)`), `struct_fields_sized`, `syn_kind_tstruct`, `pctx_root_sized`,
+  `pctx_kind_meta_of_wfg` (below the root, at a position without metadata, no node has kind
+  `MKVt`: the types there are sized, but the tails and contents, whose kind is that of their
+  node), `lty_wfg_tstruct_vt_meta`, `lty_wf_tstruct_vt_meta` (a struct whose tail has kind
+  `MKVt` is at a position with `wp_meta = true`). `solve_lty_wf` handles `Forall` and the
+  implication of the struct arm. The `pctx_mokb` / `pctx_nend` conjuncts are not added yet
+  (they come with `PETail` in `pctx_place`).
+- `lty_wf.v` is checked (`cgk`); repaired: `place_resolve.v`, `place_read.v`,
+  `place_res_rslv.v`, `place_deep.v`, `place_own.v` (the internal lemmas `lty_wfg_unfold_struct`
+  / `_sum` / `_union`, `lty_wfg_ofres_sum_unfold` take the premises; `type_case_vplace_deep`,
+  `type_case_oplace_res`, `tctx_unfold_oplace_struct` take `TCForall Sized 𝔄l`).
+- Not yet repaired (first errors of `make -k vok` on `dyn-tails` + this change): `pctx_acc.v`
+  654 (pattern, fixed, not rechecked), `place_res.v` 142 (`pctx_root_sized` needs its context
+  explicitly), `place_res_view.v` 688, `place_sum_any.v` 390 (below), `place_fat.v` 1769
+  (`lty_wfg_tstruct_fplace`: head fields), `place_forget_gen.v` 273 (`lty_wfg_plug_retype_any`:
+  `syn_sized (ulmₛ 𝔅)` of a sized hole), `place_proj.v` 578 (below), `place_pshr.v` 1866,
+  `place_puniq.v` 626, `place_res_case.v` 807, `place_share_comp.v` 3030, `place_shrblk_conv.v`
+  258 (its rule already has `forallb syn_sized 𝔄l`), `place_union.v` 895, and the examples
+  `maybe_moved.v` 206, `sum_any.v` 100, `sum_any_uniq.v` 94 (hand-written `lty_wf_to` proofs of
+  concrete components: they need `Sized` of the concrete payloads, e.g. `repeat constructor`;
+  they still type). All of these are in the approved list or internal, except the items below.
+
+**Stop: printed items beyond the approved list need the premise.**
+1. `tctx_oplace_ofty_sumany` (printed, `@check`): it unfolds a leaf `OfTy (enum_ty EL tyl)`
+   into `SumAnyLty EL (hmap OfTy tyl)` for any payload types. With `Sized` of the `SumAnyLty`
+   components it needs `TCForall Sized 𝔄l` (no semantic way out: the value of the enum only
+   tells the variant of the value).
+2. `lty_wf_to_sum_sumany` and `lty_wf_to_sum_sumany_uk` (printed, `@check`: the side condition
+   of the joins `tctx_oplace_sum_sumany`, `type_sum_sumany_*`): from a `SumLty` at variant `i`
+   (which gives `Sized` of payload `i` only) to the `SumAnyLty`, they need `Sized` of every
+   payload (implemented as a premise `∀ j, Sized (𝔄l !!ₗ j)`). The join rules themselves are
+   unchanged (they take `lty_wf_to` as a premise, computed in the examples).
+3. `proj_ctx` and `proj_unf` (printed inductives, `@print`): their constructors carry the side
+   conditions of the `proj_*` unfold rules. `pj_field` has `syn_sized 𝔄 = true ∨ (u = true ∧
+   𝔄la = [])` for the projected field only; the struct it unfolds needs `Sized` of all fields
+   but the tail (`lty_wfg_proj_view_gen`, `place_proj.v` 578), so `pj_field` (and the
+   constructors of `proj_unf` that unfold structs with a slice tail, `pu_hfield_own` /
+   `pu_hfield_uniq`, `pu_t(c)index_*`) need the premise, e.g. `Forall Sized (if u then
+   removelast (𝔄lb ++ 𝔄 :: 𝔄la) else 𝔄lb ++ 𝔄 :: 𝔄la)` replacing the present one (it implies
+   it), discharged by `solve_field_sized` / `solve_proj_side`. This is the premise of "the
+   `proj_*` unfold rules" of the approved list, but placed in printed inductives.
+
+Not affected: the root (value roots of unsized leaves such as `tctx_ty_to_vplace` keep no
+premise, by the struct-only root condition); no example stops typing so far (the three
+example proofs above only need the concrete `Sized` facts). The join rules
+`tctx_oplace_sum_sumany`, `type_sum_sumany_oplace_instr`, `type_sum_sumany_vplace(_skips)_instr`
+keep their statements.
+
+Options for the user:
+- (i) Approve items 1–3 as part of (a′) extended (then: finish the repairs above, then 3a / 3b).
+- (ii) Drop `SumAnyLty` from the `Sized` rule (items 1 and 2 disappear): its components are not
+  reached by a context step, so `pctx_kind_meta_of_wfg` does not need them; but the case on an
+  enum at any variant (`lty_wf_to_sumany_sum`, `SumAnyLty` → `SumLty` at `j`) then needs `Sized`
+  of component `j` as a premise of the printed `type_case_vplace_sumany_deep` /
+  `tctx_oplace_sumany_sum` / `type_sumany_sum_vplace_instr` instead (to check).
+- (iii) Option (a) of T7 (the node condition in `lty_wknode`), which needs none of these
+  premises.
+
 ## The options of T7 as first presented
 
 Found while repairing `pctx_xacc.v` (`pctx_hole_offset_hoff`) and checking the design of
@@ -532,8 +619,8 @@ junk.
 
 ## Next steps (stage 3 onward)
 
-0. T7: the user chooses between (a), (a′) extended and (a′) restricted ("Decision T7": the
-   checks of (a′) failed). T6 (b) (decided): steps 1 and 3 below are one step (continue from branch
+0. T7: decided (a′) extended (2026-12-25); implementation stopped, the user chooses between
+   (i)–(iii) of "Decision T7: implementation and stop". T6 (b) (decided): steps 1 and 3 below are one step (continue from branch
    `dyn-tails-wip`, see "Stage 3a: state of the work"), then step 2.
 1. Stage 3a, the metadata at the place-layer sites (restriction still in place, every step
    built clean). Find the sites with `git grep -n "PMThin" -- src | grep goff`. Definitions:
