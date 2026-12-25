@@ -869,7 +869,12 @@ Merge of `origin/main` (at the end): `main` has the abbreviation rename (`off`�
 47da6efc). First run `python3 ~/vb-scratch/rename-abbrevs.py REPO_ROOT --dry-run --check-clashes`
 on this branch (check clashes with the new names `tail_off`, `PETail`, `tail_align`, …), then
 without `--dry-run`, build, commit, then merge; `~/vb-scratch/interface-diff.sh REPO` checks that
-the interface changes are renames only.
+the interface changes are renames only. A dry run with `--check-clashes` on 9b06cb39 reports
+`GLOBAL CLASH: tail_offset already exists` (the name `tail_offset` occurs only in comments, as
+MiniRust's `tail_offset`, `place_expr.v` 62 and 138: `tail_off` → `tail_offset` is then the Coq
+name of that function; `tail_offa` needs a name by hand, e.g. `tail_offset_of`) and local
+clashes `vt`/`vtable` (`lang/heap.v` 1504, `lang/lang.v` 182 and 399, `lang/minirust_ops.v` 281
+and 389) and `off`/`offset` (`lang/minirust.v` 840, `lang/proofmode.v` 434), to check one by one.
 
 Each step built clean (`make -j16 vos && make -j16 vok`) and committed; closing checks as in
 `vtables-handover.md`.
