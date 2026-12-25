@@ -38,7 +38,8 @@ line in the wrong file is an error.
                                          on (`Print Assumptions`): the script fails if one is
                                          outside ACCEPTED_AXIOMS; the Status section
                                          summarizes them. Ignored without --axioms
-  manifest.txt (one heading, item or `@minirust` per line; any other line is prose):
+  manifest.txt (one heading, item, `@minirust` or `@libspecr` per line; any other line is
+  prose):
     # TITLE                              section (## in the report, under its # title)
     ## TITLE                             subsection (###)
     ### TITLE                            sub-subsection (####)
@@ -58,6 +59,14 @@ line in the wrong file is an error.
                                          MINIRUST_COMMIT. With --minirust-src DIR (or
                                          MINIRUST_SRC), the files and lines are checked
                                          against a local clone
+    @libspecr PATH:LINE[-LINE] ...       the same for the definitions of libspecr, MiniRust's
+                                         support library (`Int`, `List`, `Align`, ...):
+                                         PATH relative to `libspecr/src/` of
+                                         https://github.com/minirust/specr (e.g.
+                                         `int/func.rs:116`), links "(libspecr link, FILE)" to
+                                         LIBSPECR_COMMIT, checked with --libspecr-src DIR
+                                         (or LIBSPECR_SRC). An item's MiniRust links come
+                                         before its libspecr links
 
 Modes. By default (source mode) every item is quoted from its .v file, located with Coq's
 `Locate`: lemmas and instances without their proof; definitions, fixpoints, inductives,
@@ -144,7 +153,8 @@ class Item:
         self.error = None
         self.subs = []       # for "group" items: the member items
         self.qualid = None   # the qualified name (Locate)
-        self.minirust = []   # MiniRust references (path under spec/, first line, last line)
+        self.refs = []       # `@minirust`/`@libspecr` references (source, path, first line,
+                             # last line or None); source a key of REF_SOURCES
 
 
 def read_lines(path):
@@ -203,15 +213,17 @@ def parse_manifest(path):
         if s.startswith("!"):
             sys.exit(f"{path}:{lineno}: `!` directives belong in the setup file "
                      "(tools/interface/setup.txt), not in the manifest")
-        elif s.startswith("@minirust"):
+        elif s.startswith("@") and s.split()[0][1:] in REF_SOURCES:
+            src = s.split()[0][1:]
+            label, _, _, _, ext = REF_SOURCES[src]
             if not body or body[-1][0] != "item" or body[-1][1].mode in ("group", "sigs"):
-                sys.exit(f"{path}:{lineno}: @minirust must follow a single item")
+                sys.exit(f"{path}:{lineno}: @{src} must follow a single item")
             for ref in s.split()[1:]:
-                m = re.fullmatch(r"([\w./-]+\.md):(\d+)(?:-(\d+))?", ref)
+                m = re.fullmatch(r"([\w./-]+\." + ext + r"):(\d+)(?:-(\d+))?", ref)
                 if not m or (m.group(3) and int(m.group(3)) <= int(m.group(2))):
-                    sys.exit(f"{path}:{lineno}: bad MiniRust reference {ref}")
-                body[-1][1].minirust.append(
-                    (m.group(1), int(m.group(2)), int(m.group(3)) if m.group(3) else None))
+                    sys.exit(f"{path}:{lineno}: bad {label} reference {ref}")
+                body[-1][1].refs.append(
+                    (src, m.group(1), int(m.group(2)), int(m.group(3)) if m.group(3) else None))
         elif re.match(r"#{1,3} ", s):
             level, _, title = s.partition(" ")
             body.append((f"h{len(level) + 1}", title.strip()))
@@ -1218,36 +1230,49 @@ def accepted_axiom(x):
 
 AMB_TITLE = "Ambiguous names"
 
-# The MiniRust specification that the `@minirust` references of the manifest point into: a
-# commit of https://github.com/minirust/minirust (paths relative to its `spec/` directory).
-MINIRUST_REPO = "https://github.com/minirust/minirust"
+# The sources that the `@minirust` and `@libspecr` references of the manifest point into:
+# the MiniRust specification (https://github.com/minirust/minirust, paths relative to its
+# `spec/` directory) and libspecr, its support library (https://github.com/minirust/specr,
+# paths relative to `libspecr/src/`). LIBSPECR_COMMIT is the commit of the libspecr version
+# that MiniRust's `tooling/Cargo.lock` pins at MINIRUST_COMMIT (0.1.41, tag v0.1.41).
 MINIRUST_COMMIT = "063d784186d3252bee242217f218223205c0b568"
+LIBSPECR_COMMIT = "15200eb5e676e2ee91f43bd79e674f8fc32e5348"
+REF_SOURCES = {       # manifest keyword: (link label, repository, commit, directory, extension)
+    "minirust": ("MiniRust", "https://github.com/minirust/minirust", MINIRUST_COMMIT,
+                 "spec", "md"),
+    "libspecr": ("libspecr", "https://github.com/minirust/specr", LIBSPECR_COMMIT,
+                 "libspecr/src", "rs"),
+}
 
 
-def minirust_links(refs):
-    """The (text, url) pairs of MiniRust references (path, first line, last line or None)."""
+def ref_links(refs):
+    """The (text, url) pairs of an item's references, MiniRust ones first (see Item.refs)."""
     out = []
-    for p, a, b in refs:
+    for src, p, a, b in sorted(refs, key=lambda r: list(REF_SOURCES).index(r[0])):
+        label, repo, commit, d, _ = REF_SOURCES[src]
         frag = f"#L{a}" + (f"-L{b}" if b else "")
-        out.append((f"(MiniRust link, {os.path.basename(p)})",
-                    f"{MINIRUST_REPO}/blob/{MINIRUST_COMMIT}/spec/{p}?plain=1{frag}"))
+        out.append((f"({label} link, {os.path.basename(p)})",
+                    f"{repo}/blob/{commit}/{d}/{p}?plain=1{frag}"))
     return out
 
 
-def check_minirust_refs(items, src):
-    """With a local MiniRust clone at `src` (at MINIRUST_COMMIT), the problems of the
-    references: missing files, lines beyond the end of the file."""
+def check_refs(items, src, clone):
+    """With a local clone at `clone` of the source `src` (at its commit), the problems of the
+    references into it: missing files, lines beyond the end of the file."""
+    label, _, _, d, _ = REF_SOURCES[src]
     problems = []
     for it in items:
-        for p, a, b in it.minirust:
-            fn = os.path.join(src, "spec", p)
+        for s, p, a, b in it.refs:
+            if s != src:
+                continue
+            fn = os.path.join(clone, d, p)
             if not os.path.isfile(fn):
-                problems.append(f"{it.name}: MiniRust file spec/{p} not found")
+                problems.append(f"{it.name}: {label} file {d}/{p} not found")
                 continue
             with open(fn, encoding="utf-8") as f:
                 n = sum(1 for _ in f)
             if max(a, b or a) > n:
-                problems.append(f"{it.name}: spec/{p}:{max(a, b or a)} is beyond its {n} lines")
+                problems.append(f"{it.name}: {d}/{p}:{max(a, b or a)} is beyond its {n} lines")
     return problems
 
 
@@ -1403,7 +1428,7 @@ def render(doc, fmt, lk, globals_, amb_slug):
                 loc = f' <span class="loc">{html_escape(x["loc"])}</span>' if x["loc"] else ""
                 ida = f' id="{attr_escape(x["anchor"])}"' if x["anchor"] else ""
                 mr = "".join(f' <a href="{attr_escape(u)}">{html_escape(t)}</a>'
-                             for t, u in x["minirust"])
+                             for t, u in x["refs"])
                 out.append(f'<p class="item"{ida}><strong>{title}</strong>{desc}{loc}{mr}</p>')
                 if x["error"]:
                     out.append(f"<blockquote><p><strong>missing:</strong> "
@@ -1419,7 +1444,7 @@ def render(doc, fmt, lk, globals_, amb_slug):
             else:
                 loc = f" *({x['loc']})*" if x["loc"] else ""
                 anchor = ""
-            mr = "".join(f" [{t}]({u})" for t, u in x["minirust"])
+            mr = "".join(f" [{t}]({u})" for t, u in x["refs"])
             out.append(f"{anchor}**{title}**{desc}{loc}{mr}")
             if x["error"]:
                 out.append(f"\n> **missing:** {x['error']}\n")
@@ -1504,6 +1529,9 @@ def main():
                     help="a local clone of MiniRust (at MINIRUST_COMMIT): check that the "
                          "files and lines of the `@minirust` references exist (also "
                          "MINIRUST_SRC)")
+    ap.add_argument("--libspecr-src", metavar="DIR", default=os.environ.get("LIBSPECR_SRC"),
+                    help="a local clone of specr (at LIBSPECR_COMMIT): the same for the "
+                         "`@libspecr` references (also LIBSPECR_SRC)")
     ap.add_argument("--debug", action="store_true", help="dump the raw Coq output per query")
     ap.add_argument("--coq", action="store_true",
                     help="print statements with Coq's printer (default: source text; "
@@ -1543,8 +1571,9 @@ def main():
 
     files = project_files()
     problems, notes = [], []
-    if a.minirust_src:
-        problems += check_minirust_refs(items, a.minirust_src)
+    for src, clone in (("minirust", a.minirust_src), ("libspecr", a.libspecr_src)):
+        if clone:
+            problems += check_refs(items, src, clone)
     for k, it in enumerate(leaves + assumptions):
         loc_out, out = outs[2 * k], outs[2 * k + 1]
         it.qualid = locate_qualid(loc_out) if it.mode != "notation" else None
@@ -1738,7 +1767,7 @@ def main():
                                self_anchors={e.anchor} if e else ()) if it.desc else None,
                 "loc": short_file(it.loc) if it.loc else None,
                 "error": it.error,
-                "minirust": minirust_links(it.minirust),
+                "refs": ref_links(it.refs),
                 "part": None if it.error else stmt_part(it)}))
     doc.append(("status", "status", [intro] + [Inline(x, link=False) for x in status]))
     amb_slug = gh_slug(AMB_TITLE, seen)

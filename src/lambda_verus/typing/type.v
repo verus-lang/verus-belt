@@ -1442,7 +1442,7 @@ Qed.
 Next Obligation. move=> >. intros. iIntros "#A". by iApply st_gho_depth_mono. Qed.
 Next Obligation. move=> >. iIntros. iFrame "#". Qed.
 Solve All Obligations with
-  intros; cbn beta; first
+  try (intros; cbn beta; first
     [ apply _
     | iIntros "#Incl [S #G]"; iSplitL "S"; [by iApply (default_shr_lft_mono with "Incl S")|];
       iNext; iApply (st_gho_depth_mono with "G"); lia
@@ -1453,7 +1453,7 @@ Solve All Obligations with
       iModIntro; iApply (step_fupdN_wand with "U"); iIntros ">[$ $] !>"; by iNext
     | iIntros "#LFT _ _ G #P";
       iMod (default_shr_share_res with "LFT G P") as "U"; [solve_ndisj|];
-      iModIntro; iApply (step_fupdN_wand with "U"); iIntros ">($ & $ & $) !>"; by iNext ].
+      iModIntro; iApply (step_fupdN_wand with "U"); iIntros ">($ & $ & $) !>"; by iNext ]).
 Next Obligation.
   intros Σ ? 𝔄 st κ x n d g tid R. iIntros "#LFT #Incl [Shr Gho]".
   iApply (default_shr_guard_proph with "LFT Incl Gho Shr").
@@ -1540,7 +1540,7 @@ Program Definition ty_of_gt `{!typeG Σ} {𝔄} (gt: ghost_type 𝔄) : type �
 Next Obligation. iIntros "**". iFrame. iIntros. done. Qed.
 Next Obligation. iIntros "**". iFrame. iIntros. done. Qed.
 Next Obligation. iIntros. done. Qed.
-Solve All Obligations with solve_default_shr.
+Solve All Obligations with try solve_default_shr.
 Next Obligation.
   intros. iIntros "_ _ _". iApply bi.laterN_intro. iIntros "_".
   iApply proph_grd_nil. apply syn_indep_nil. apply (gt_non_prophetic _ gt).

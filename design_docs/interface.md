@@ -149,7 +149,7 @@ Inductive Value : Set :=
 ```coq
 Inductive ptr_vmeta : Set :=
 | VMLen (n : Z)
-| VMVt (vt : thin_ptr).
+| VMVtable (vtable : thin_ptr).
 ```
 
 **`IntType`** — integer types (size and signedness) *(lang/minirust.v:162)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md?plain=1#L94)
@@ -178,7 +178,7 @@ Inductive ptr_type :=
 | PTVTablePtr.
 ```
 
-**`mutability`** — the mutability of a reference *(lang/minirust.v:432)*
+**`mutability`** — the mutability of a reference *(lang/minirust.v:432)* [(libspecr link, mutability.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/mutability.rs?plain=1#L7-L12)
 ```coq
 Inductive mutability := Immutable | Mutable.
 ```
@@ -205,7 +205,7 @@ Fixpoint ls_kind (ls : lay_strategy) : meta_kind :=
   match ls with
   | LSSized _ _ => MKThin
   | LSSlice _ _ => MKLen
-  | LSDyn => MKVt
+  | LSDyn => MKVtable
   | LSTail _ t => ls_kind t
   end.
 ```
@@ -215,7 +215,7 @@ Fixpoint ls_kind (ls : lay_strategy) : meta_kind :=
 Inductive discr : Set :=
 | DKnown (t : Z)
 | DInvalid
-| DBranch (off : nat) (it : IntType) (fallback : discr) (children : list ((Z * Z) * discr)).
+| DBranch (offset : nat) (it : IntType) (fallback : discr) (children : list ((Z * Z) * discr)).
 ```
 
 **`mty_size`** — size in bytes *(lang/minirust.v:721)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md?plain=1#L150)
@@ -277,8 +277,8 @@ Inductive val_wf : mty → Value → Prop :=
 | VPtr_wf pt l : pt_kind pt = MKThin → ptr_valid l → val_wf (MPtr pt) (VPtr l)
 | VWPtr_len_wf pt l n :
     pt_kind pt = MKLen → ptr_valid l → int_in_range usize n → val_wf (MPtr pt) (VWPtr l (VMLen n))
-| VWPtr_vt_wf pt l vt :
-    pt_kind pt = MKVt → ptr_valid l → ptr_valid vt → val_wf (MPtr pt) (VWPtr l (VMVt vt))
+| VWPtr_vtable_wf pt l vtable :
+    pt_kind pt = MKVtable → ptr_valid l → ptr_valid vtable → val_wf (MPtr pt) (VWPtr l (VMVtable vtable))
 | VTuple_wf fs sz al vs :
     Forall2 (λ f v, val_wf f.2 v) fs vs → val_wf (MTuple fs sz al) (VTuple vs)
 | VVariant_wf vars d sz al t vm o tg v :
@@ -288,7 +288,7 @@ Inductive val_wf : mty → Value → Prop :=
     Forall2 (λ c ch, length c = ch.2) cs chs → val_wf (MUnion fs chs sz al) (VUnion cs).
 ```
 
-**`thin_ptr_aligned`** — the address of `l` is a multiple of `a` (MiniRust has no separate predicate: the linked alignment check is part of `load`) *(lang/lang.v:348)* [(MiniRust link, basic.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/basic.md?plain=1#L260-L262)
+**`thin_ptr_aligned`** — the address of `l` is a multiple of `a` (MiniRust has no separate predicate: the linked alignment check is part of `load`) *(lang/lang.v:348)* [(MiniRust link, basic.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/basic.md?plain=1#L260-L262) [(libspecr link, align.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/align.rs?plain=1#L78-L81)
 ```coq
 Definition thin_ptr_aligned (l : thin_ptr) (a : nat) : Prop := (Z.of_nat a | l.2).
 ```
@@ -304,7 +304,7 @@ Fixpoint encode_value (m : mty) (v : Value) : list (AbstractByte) :=
   | MPtr pt, v => encode_pval pt v
   | MTuple fs sz _, VTuple vs =>
       (fix go fs vs := match fs, vs with
-        | (off, fm) :: fs, fv :: vs => list_inserts off (encode_value fm fv) (go fs vs)
+        | (offset, fm) :: fs, fv :: vs => list_inserts offset (encode_value fm fv) (go fs vs)
         | _, _ => replicate sz Uninit end) fs vs
   | MEnum vars _ sz _, VVariant t d =>
       (fix pick vars n := match vars, n with
@@ -323,7 +323,7 @@ Definition encode_pval (pt : ptr_type) (v : Value) : list (AbstractByte) :=
   match pt_kind pt, v with
   | MKThin, VPtr l => encode_ptr l
   | MKLen, VWPtr l (VMLen n) => encode_ptr l ++ encode_int usize n
-  | MKVt, VWPtr l (VMVt vt) => encode_ptr l ++ encode_ptr vt
+  | MKVtable, VWPtr l (VMVtable vtable) => encode_ptr l ++ encode_ptr vtable
   | _, _ => replicate (pt_size pt) Uninit
   end.
 ```
@@ -339,8 +339,8 @@ Fixpoint decode_value (m : mty) bs : option Value :=
       if decide (length bs = sz) then
         VTuple <$> (fix go fs := match fs with
           | [] => Some []
-          | (off, fm) :: fs =>
-              v ← decode_value fm (list_slice off (mty_size fm) bs);
+          | (offset, fm) :: fs =>
+              v ← decode_value fm (list_slice offset (mty_size fm) bs);
               vs ← go fs; Some (v :: vs) end) fs
       else None
   | MEnum vars d sz _ =>
@@ -370,11 +370,11 @@ Definition decode_pval (pt : ptr_type) bs : option Value :=
         n ← decode_int usize (list_slice PTR_SIZE PTR_SIZE bs);
         Some (VWPtr l (VMLen n))
       else None
-  | MKVt =>
+  | MKVtable =>
       if decide (length bs = 2 * PTR_SIZE)%nat then
         l ← decode_ptr (list_slice 0 PTR_SIZE bs);
-        vt ← decode_ptr (list_slice PTR_SIZE PTR_SIZE bs);
-        Some (VWPtr l (VMVt vt))
+        vtable ← decode_ptr (list_slice PTR_SIZE PTR_SIZE bs);
+        Some (VWPtr l (VMVtable vtable))
       else None
   end.
 ```
@@ -451,13 +451,13 @@ Definition decode_ptr bs : option thin_ptr :=
 
 **`struct_layout`** — field offsets, size and alignment of a struct (MiniRust computes no layout: a tuple type lists its field offsets, `Type::Tuple`, and its head layout, `TupleHeadLayout`) *(lang/minirust.v:403)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md?plain=1#L31-L41) [(MiniRust link, pointer.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/pointer.md?plain=1#L78)
 ```coq
-Record struct_layout := SL { sl_offs : list nat; sl_size : nat; sl_align : nat }.
+Record struct_layout := SL { sl_offsets : list nat; sl_size : nat; sl_align : nat }.
 ```
 
 **`sl_wf`** — the layout fits the field `mty`s *(lang/minirust.v:2774)* [(MiniRust link, well-formed.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/well-formed.md?plain=1#L150)
 ```coq
 Definition sl_wf (L : struct_layout) (ms : list mty) : Prop :=
-  length L.(sl_offs) = length ms ∧ mty_wf (sl_mty L ms).
+  length L.(sl_offsets) = length ms ∧ mty_wf (sl_mty L ms).
 ```
 
 **`struct_mty`** — the `mty` of a struct with layout `L` (normalized by `struct_lay`) *(lang/minirust.v:2905)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md?plain=1#L31)
@@ -468,7 +468,7 @@ Definition struct_mty (L : struct_layout) (ms : list mty) : mty := sl_mty (struc
 **`c_layout`** — the C (repr(C)) layout *(lang/minirust.v:2809)*
 ```coq
 Definition c_layout (ms : list mty) : struct_layout :=
-  SL (c_offs 0 ms) (align_up (c_end 0 ms) (c_align ms)) (c_align ms).
+  SL (c_offsets 0 ms) (align_up (c_end 0 ms) (c_align ms)) (c_align ms).
 ```
 
 **`c_layout_wf`** — the C layout is well formed *(lang/minirust.v:2873)*
@@ -505,9 +505,9 @@ Definition enum_mty (EL : enum_layout) (ms : list mty) (pbs : list pbytes) : mty
 **`tagged_layout`** — the default tagged layout (tag at offset 0) *(lang/minirust.v:3198)*
 ```coq
 Definition tagged_layout (ms : list mty) : enum_layout :=
-  EnumL (imap (λ i _, (tagged_off ms, [(0%nat, enum_tag (length ms), Z.of_nat i)])) ms)
+  EnumL (imap (λ i _, (tagged_offset ms, [(0%nat, enum_tag (length ms), Z.of_nat i)])) ms)
     (seq_discr (length ms))
-    (align_up (tagged_off ms + list_max (mty_size <$> ms)) (tagged_align ms))%nat
+    (align_up (tagged_offset ms + list_max (mty_size <$> ms)) (tagged_align ms))%nat
     (tagged_align ms).
 ```
 
@@ -595,7 +595,7 @@ Fixpoint mty_used (m : mty) : list (nat * nat) :=
 **`union_layout`** — field offsets, chunks, size and alignment of a union *(lang/minirust.v:3793)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md?plain=1#L54)
 ```coq
 Record union_layout := UnionL {
-  ul_offs : list nat;              (* the offsets of the fields *)
+  ul_offsets : list nat;              (* the offsets of the fields *)
   ul_chunks : list (nat * nat);    (* the chunks: offset and length *)
   ul_size : nat;
   ul_align : nat }.
@@ -604,13 +604,13 @@ Record union_layout := UnionL {
 **`ul_wf`** — the union layout fits the fields and covers them (the bytes each field's decoding reads lie in the chunks) (MiniRust's check is the `Union` case of `check_wf`; it checks that the fields fit, and the covering condition is only a FIXME there) *(lang/minirust.v:3807)* [(MiniRust link, well-formed.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/well-formed.md?plain=1#L186)
 ```coq
 Definition ul_wf (UL : union_layout) (ms : list mty) : Prop :=
-  length UL.(ul_offs) = length ms ∧ mty_wf (ul_mty UL ms) ∧ ul_covered UL ms.
+  length UL.(ul_offsets) = length ms ∧ mty_wf (ul_mty UL ms) ∧ ul_covered UL ms.
 ```
 
 **`ul_covered`** — coverage: the used bytes of each field lie in the chunks *(lang/minirust.v:3805)*
 ```coq
 Definition ul_covered (UL : union_layout) (ms : list mty) : Prop :=
-  Forall2 (λ o m, ranges_sub (shift_ranges o (mty_used m)) UL.(ul_chunks)) UL.(ul_offs) ms.
+  Forall2 (λ o m, ranges_sub (shift_ranges o (mty_used m)) UL.(ul_chunks)) UL.(ul_offsets) ms.
 ```
 
 **`c_union_layout`** — the repr(C) union layout: every field at 0, one chunk *(lang/minirust.v:3816)*
@@ -671,18 +671,18 @@ Fixpoint pb_sem (p : pbytes) bs : Prop :=
 
 **`pb_read`** — the valid reads of a description: integer ranges at offsets *(lang/minirust.v:906)*
 ```coq
-Fixpoint pb_read (p : pbytes) (off : nat) (it : IntType) : option (Z * Z) :=
+Fixpoint pb_read (p : pbytes) (offset : nat) (it : IntType) : option (Z * Z) :=
   match p with
   | PBInt it' lo hi =>
-      if decide (off = 0%nat ∧ it' = it ∧ (0 < int_size it)%nat) then Some (lo, hi) else None
-  | PBBool => if decide (off = 0%nat ∧ int_size it = 1%nat) then Some (0, 2) else None
-  | PBPtr => if decide (off = 0%nat ∧ it = usize) then Some (1, int_modulus usize) else None
+      if decide (offset = 0%nat ∧ it' = it ∧ (0 < int_size it)%nat) then Some (lo, hi) else None
+  | PBBool => if decide (offset = 0%nat ∧ int_size it = 1%nat) then Some (0, 2) else None
+  | PBPtr => if decide (offset = 0%nat ∧ it = usize) then Some (1, int_modulus usize) else None
   | PBTuple fs _ =>
       (fix go fs := match fs with
         | [] => None
         | (o, f) :: fs =>
-            if decide (o ≤ off ∧ off + int_size it ≤ o + pb_size f)%nat
-            then pb_read f (off - o) it else go fs
+            if decide (o ≤ offset ∧ offset + int_size it ≤ o + pb_size f)%nat
+            then pb_read f (offset - o) it else go fs
         end) fs
   | PBAny _ | PBEnum _ _ _ => None
   end.
@@ -731,9 +731,9 @@ Inductive expr :=
     the function pointer [e]. *)
 | FnAlloc (e : expr)
 | FnLoad (e : expr)
-(** Vtables ([design_docs/vtables.md]): [VtAlloc sz al e] is a pointer to a new vtable of
+(** Vtables ([design_docs/vtables.md]): [VtableAlloc sz al e] is a pointer to a new vtable of
     the size [sz], the alignment [al] and the method pointers of the tuple [e]. *)
-| VtAlloc (sz al : nat) (e : expr)
+| VtableAlloc (sz al : nat) (e : expr)
 (** MiniRust's [Abort] intrinsic: the machine stops, without UB ([AbortS], [aborted_cfg] and
     [machine_step] of [adequacy.v]). *)
 | Abort.
@@ -831,9 +831,9 @@ Inductive place_expr : Type :=
     referent (MiniRust's [ty.layout], for the flag [aligned]); [None]: the root of a place at
     an address ([PEAt]). *)
 | PEDeref (k: meta_kind) (ols: option lay_strategy) (p: place_expr)
-(** [Field]: at the offset [off]; [k ≠ MKThin]: an unsized tail, which keeps the metadata of
+(** [Field]: at the offset [offset]; [k ≠ MKThin]: an unsized tail, which keeps the metadata of
     [p]. *)
-| PEField (off: nat) (k: meta_kind) (p: place_expr)
+| PEField (offset: nat) (k: meta_kind) (p: place_expr)
 (** [Downcast]: the variant [i] (the same pointer). *)
 | PEDowncast (i: nat) (p: place_expr)
 (* VerusBelt's slice places ([design_docs/layout-meta-and-slices.md], §8; no MiniRust
@@ -885,7 +885,7 @@ Fixpoint pe_place_a (p: place_expr) : expr :=
   | PELocal e => e
   | PEVal e => MkTuple [e; #true]  (* junk: a value root is not in memory *)
   | PEDeref k ols q => pe_deref_a k ols (pe_load k (pe_check (pe_place_a q)) q)
-  | PEField off _ q => pe_then (pe_place_a q) (Proj 0 "a" +ₗ #off)
+  | PEField offset _ q => pe_then (pe_place_a q) (Proj 0 "a" +ₗ #offset)
   | PEDowncast _ q | PESubL _ q | PEElem q | PEUnsize _ q | PEAsArray q => pe_place_a q
   | PESubR px sz q =>
       if px_end px then
@@ -901,8 +901,8 @@ with pe_place_p (p: place_expr) : expr :=
   | PELocal e => e
   | PEVal e => MkTuple [e; #true]
   | PEDeref k ols q => pe_deref_p k ols (pe_load k (pe_check (pe_place_a q)) q)
-  | PEField off MKThin q => pe_then (pe_place_a q) (Proj 0 "a" +ₗ #off)
-  | PEField off ((MKLen | MKVt) as k) q => pe_then (pe_place_p q) (widen k (Proj 0 "a") #off)
+  | PEField offset MKThin q => pe_then (pe_place_a q) (Proj 0 "a" +ₗ #offset)
+  | PEField offset ((MKLen | MKVtable) as k) q => pe_then (pe_place_p q) (widen k (Proj 0 "a") #offset)
   | PEDowncast _ q | PEElem q | PEAsArray q => pe_place_a q
   | PESubL px q =>
       if px_end px then
@@ -958,7 +958,7 @@ Definition pe_ptr (p: place_expr) : expr := Proj 0 (pe_place_p p).
 **`ptr_addr`** — the address of the referent of a pointer value of kind `k` (MiniRust's `thin_pointer`): the value itself, or the address `Proj 0 v` of a fat pointer *(typing/place_expr.v:82)* [(MiniRust link, pointer.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/pointer.md?plain=1#L48)
 ```coq
 Definition ptr_addr (k: meta_kind) (v: expr) : expr :=
-  match k with MKThin => v | MKLen | MKVt => UnOp ThinPtrOp v end.
+  match k with MKThin => v | MKLen | MKVtable => UnOp ThinPtrOp v end.
 ```
 
 **`pe_load`** — MiniRust's `Load {source: q}` of a pointer of kind `k`; a value root (`PEVal`) is not loaded *(typing/place_expr.v:107)* [(MiniRust link, expressions.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/expressions.md?plain=1#L147)
@@ -969,9 +969,9 @@ Definition pe_load (k: meta_kind) (pa: expr) (q: place_expr) : expr :=
 
 **`widen`** — MiniRust's `ptr.widen(root.ptr.metadata)` for a tail field: the pointer evaluated once *(typing/place_expr.v:112)* [(MiniRust link, pointer.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/pointer.md?plain=1#L61)
 ```coq
-Definition widen (k: meta_kind) (v off: expr) : expr :=
+Definition widen (k: meta_kind) (v offset: expr) : expr :=
   (let: "f" := v in
-   BinOp (ConstructWideOp (PTRaw k)) (UnOp ThinPtrOp "f" +ₗ off) (UnOp MetaOp "f"))%E.
+   BinOp (ConstructWideOp (PTRaw k)) (UnOp ThinPtrOp "f" +ₗ offset) (UnOp MetaOp "f"))%E.
 ```
 
 **`sub_ptr`** — the pointer to a slice without its first `px` elements (`PESubR`) *(typing/place_expr.v:117)*
@@ -1204,23 +1204,23 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
 | FnLoadS l f σ :
     σ.(st_fns) !! l.1 = Some (l.2, FEFn f) →
     head_step (FnLoad (MLit (VPtr l))) σ [] (of_val f) σ []
-(** [VtAlloc sz al (MkTuple ms)] makes a new vtable of the size [sz], the alignment [al] and
+(** [VtableAlloc sz al (MkTuple ms)] makes a new vtable of the size [sz], the alignment [al] and
     the method pointers [ms] (MiniRust's vtables of a well-formed program: the alignment is a
     power of two that divides the size), as [FnAlloc]: in an unused block, at an address
     available for functions (MiniRust's zero-sized allocations of [AllocationKind::VTable]). *)
-| VtAllocS sz al ms b a σ :
+| VtableAllocS sz al ms b a σ :
     is_pow2 al → Nat.divide al sz → block_unused σ b → fn_addr_ok σ a →
-    head_step (VtAlloc sz al (MLit (VTuple (VPtr <$> ms)))) σ [] (MLit (VPtr (b, a)))
-      (State σ.(st_mem) σ.(st_lock) (<[b := (a, FEVt (VTable sz al ms))]> σ.(st_fns)) σ.(st_align)) []
-(** If there is no address for a vtable ("out of memory"), [VtAlloc] does not return. *)
-| VtAllocOomS sz al ms σ :
+    head_step (VtableAlloc sz al (MLit (VTuple (VPtr <$> ms)))) σ [] (MLit (VPtr (b, a)))
+      (State σ.(st_mem) σ.(st_lock) (<[b := (a, FEVtable (VTable sz al ms))]> σ.(st_fns)) σ.(st_align)) []
+(** If there is no address for a vtable ("out of memory"), [VtableAlloc] does not return. *)
+| VtableAllocOomS sz al ms σ :
     is_pow2 al → Nat.divide al sz → (¬ ∃ a, fn_addr_ok σ a) →
-    head_step (VtAlloc sz al (MLit (VTuple (VPtr <$> ms)))) σ []
-      (VtAlloc sz al (MLit (VTuple (VPtr <$> ms)))) σ []
-(** The unary operators that read a vtable ([vt_op_eval]): the vtable at the exact pointer
+    head_step (VtableAlloc sz al (MLit (VTuple (VPtr <$> ms)))) σ []
+      (VtableAlloc sz al (MLit (VTuple (VPtr <$> ms)))) σ []
+(** The unary operators that read a vtable ([vtable_op_eval]): the vtable at the exact pointer
     (block and address, MiniRust's [vtable_from_ptr]); otherwise they are stuck (UB). *)
-| UnOpVtS op v v' σ :
-    vt_op_eval (vt_lookup σ) op v = Some v' →
+| UnOpVtableS op v v' σ :
+    vtable_op_eval (vtable_lookup σ) op v = Some v' →
     head_step (UnOp op (MLit v)) σ [] (MLit v') σ []
 (** [Abort] (MiniRust's [Abort] intrinsic) stops the machine. A thread at [Abort] steps to
     itself without changing the state, so that it is never stuck (it is not UB); the machine
@@ -1238,7 +1238,7 @@ Helpers used directly by `head_step`:
 Inductive bin_op : Set :=
 | MultOp | LtOp | LeOp | GtOp | GeOp | EqOp | NeOp | CmpOp | OffsetOp
 | IntOp (op : int_bin_op) (it : IntType)
-| IntOvfOp (op : int_ovf_op) (it : IntType)
+| IntOvfOp (op : int_overflow_op) (it : IntType)
 | OffsetInbOp
 | OffsetFromOp (inb nonneg : bool)
 | AlignedOp
@@ -1256,7 +1256,7 @@ Inductive un_op : Set :=
 | SizeOfOp (ls : lay_strategy)
 | AlignOfOp (ls : lay_strategy)
 | ExposeOp
-| VtMethodOp (i : nat).
+| VtableMethodOp (i : nat).
 ```
 
 **`int_bin_op`** — MiniRust's integer operations (`IntBinOp`) *(lang/minirust_ops.v:96)* [(MiniRust link, syntax.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/syntax.md?plain=1#L136)
@@ -1268,7 +1268,7 @@ Inductive int_bin_op : Set :=
 | IBitAnd | IBitOr | IBitXor.
 ```
 
-**`int_wrap`** — MiniRust's `bring_in_bounds`: the two's complement wrapping into an integer type *(lang/minirust_ops.v:43)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md?plain=1#L307)
+**`int_wrap`** — MiniRust's `bring_in_bounds`: the two's complement wrapping into an integer type *(lang/minirust_ops.v:43)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md?plain=1#L307) [(libspecr link, func.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/int/func.rs?plain=1#L110-L137)
 ```coq
 Definition int_wrap (it : IntType) (z : Z) : Z :=
   let u := z `mod` int_modulus it in
@@ -1300,16 +1300,16 @@ Definition int_bin_op_eval (op : int_bin_op) (it : IntType) (z1 z2 : Z) : option
   end.
 ```
 
-**`int_ovf_result`** — MiniRust's `IntWithOverflow`: the wrapped result and the overflow flag *(lang/minirust_ops.v:141)* [(MiniRust link, operators.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/operators.md?plain=1#L290)
+**`int_overflow_result`** — MiniRust's `IntWithOverflow`: the wrapped result and the overflow flag *(lang/minirust_ops.v:141)* [(MiniRust link, operators.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/operators.md?plain=1#L290)
 ```coq
-Definition int_ovf_result (op : int_ovf_op) (it : IntType) (z1 z2 : Z) : Value :=
-  let r := int_ovf_op_eval op z1 z2 in
+Definition int_overflow_result (op : int_overflow_op) (it : IntType) (z1 z2 : Z) : Value :=
+  let r := int_overflow_op_eval op z1 z2 in
   VTuple [VInt (int_wrap it r); VBool (bool_decide (¬ int_in_range it r))].
 ```
 
-**`int_ovf_layout`** — MiniRust's `IntType::with_overflow`: the layout of the result of `IntWithOverflow` *(lang/minirust_ops.v:148)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md?plain=1#L312)
+**`int_overflow_layout`** — MiniRust's `IntType::with_overflow`: the layout of the result of `IntWithOverflow` *(lang/minirust_ops.v:148)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md?plain=1#L312)
 ```coq
-Definition int_ovf_layout (it : IntType) : struct_layout :=
+Definition int_overflow_layout (it : IntType) : struct_layout :=
   SL [0%nat; int_size it] (int_size it + int_align it) (int_align it).
 ```
 
@@ -1325,7 +1325,7 @@ Definition addr_cmp (l1 l2 : thin_ptr) : option comparison :=
 Definition meta_cmp (m1 m2 : ptr_vmeta) : option comparison :=
   match m1, m2 with
   | VMLen n1, VMLen n2 => Some (Z.compare n1 n2)
-  | VMVt l1, VMVt l2 => addr_cmp l1 l2
+  | VMVtable l1, VMVtable l2 => addr_cmp l1 l2
   | _, _ => None
   end.
 ```
@@ -1410,29 +1410,29 @@ Definition un_op_eval (op : un_op) (v : Value) : option Value :=
 **`vmeta_val`** — the metadata of a wide pointer as a value (`MetaOp`) *(lang/minirust_ops.v:321)*
 ```coq
 Definition vmeta_val (m : ptr_vmeta) : Value :=
-  match m with VMLen n => VInt n | VMVt vt => VPtr vt end.
+  match m with VMLen n => VInt n | VMVtable vtable => VPtr vtable end.
 ```
 
 **`val_vmeta`** — a value as the metadata of a wide pointer (`ConstructWideOp`) *(lang/minirust_ops.v:323)*
 ```coq
 Definition val_vmeta (v : Value) : option ptr_vmeta :=
-  match v with VInt n => Some (VMLen n) | VPtr vt => Some (VMVt vt) | _ => None end.
+  match v with VInt n => Some (VMLen n) | VPtr vtable => Some (VMVtable vtable) | _ => None end.
 ```
 
 **`vtable`** — a vtable: the size and the alignment of the concrete type and the function pointers of its methods *(lang/minirust_ops.v:272)*
 ```coq
-Record vtable := VTable { vt_size : nat; vt_align : nat; vt_methods : list thin_ptr }.
+Record vtable := VTable { vtable_size : nat; vtable_align : nat; vtable_methods : list thin_ptr }.
 ```
 
-**`vt_op_eval`** — the evaluation of the unary operators that read a vtable (`SizeOfOp`, `AlignOfOp` of a layout with a trait object, `VtMethodOp i`), given the vtable lookup of the state *(lang/minirust_ops.v:389)*
+**`vtable_op_eval`** — the evaluation of the unary operators that read a vtable (`SizeOfOp`, `AlignOfOp` of a layout with a trait object, `VtableMethodOp i`), given the vtable lookup of the state *(lang/minirust_ops.v:389)*
 ```coq
-Definition vt_op_eval (vtl : thin_ptr → option vtable) (op : un_op) (v : Value) : option Value :=
+Definition vtable_op_eval (vtl : thin_ptr → option vtable) (op : un_op) (v : Value) : option Value :=
   match op, v with
   | SizeOfOp ls, m =>
       if ls_dyn ls then (λ p, VInt (Z.of_nat p.1)) <$> ls_size_align vtl ls m else None
   | AlignOfOp ls, m =>
       if ls_dyn ls then (λ p, VInt (Z.of_nat p.2)) <$> ls_size_align vtl ls m else None
-  | VtMethodOp i, VPtr l => vt ← vtl l; VPtr <$> vt.(vt_methods) !! i
+  | VtableMethodOp i, VPtr l => vtable ← vtl l; VPtr <$> vtable.(vtable_methods) !! i
   | _, _ => None
   end.
 ```
@@ -1448,11 +1448,11 @@ Fixpoint ls_size_align (vtl : thin_ptr → option vtable) (ls : lay_strategy) (m
       | VInt n => if decide (0 ≤ n) then Some (Z.to_nat n * esz, al)%nat else None
       | _ => None
       end
-  | LSDyn => if meta is VPtr l then (λ vt, (vt.(vt_size), vt.(vt_align))) <$> vtl l else None
+  | LSDyn => if meta is VPtr l then (λ vtable, (vtable.(vtable_size), vtable.(vtable_align))) <$> vtl l else None
   | LSTail H t =>
       '(tsz, tal) ← ls_size_align vtl t meta;
       let al := hl_full_align H tal in
-      Some (align_up (hl_tail_off H tal + tsz) al, al)
+      Some (align_up (hl_tail_offset H tal + tsz) al, al)
   end.
 ```
 
@@ -1490,7 +1490,7 @@ Record state := State {
 
 **`fn_entry`** — an entry of the function heap: a function (its closure) or a vtable *(lang/lang.v:184)*
 ```coq
-Inductive fn_entry := FEFn (f : val) | FEVt (vt : vtable).
+Inductive fn_entry := FEFn (f : val) | FEVtable (vtable : vtable).
 ```
 
 **`σ_map`** — apply a memory update to a state (`f $σ σ`) *(lang/lang.v:203)*
@@ -1552,11 +1552,11 @@ Definition block_unused (σ : state) (b : block) : Prop :=
   b ≠ no_provenance ∧ (∀ i, σ.(st_mem) !! (b, i) = None) ∧ σ.(st_fns) !! b = None.
 ```
 
-**`vt_lookup`** — the vtable at a pointer (its block and its address) *(lang/lang.v:399)*
+**`vtable_lookup`** — the vtable at a pointer (its block and its address) *(lang/lang.v:399)*
 ```coq
-Definition vt_lookup (σ : state) (l : thin_ptr) : option vtable :=
+Definition vtable_lookup (σ : state) (l : thin_ptr) : option vtable :=
   match σ.(st_fns) !! l.1 with
-  | Some (a, FEVt vt) => if decide (a = l.2) then Some vt else None
+  | Some (a, FEVtable vtable) => if decide (a = l.2) then Some vtable else None
   | _ => None
   end.
 ```
@@ -1570,7 +1570,7 @@ Inductive bin_op_eval (σ : state) : bin_op → Value → Value → Value → Pr
     int_bin_op_eval op it z1 z2 = Some r →
     bin_op_eval σ (IntOp op it) (VInt z1) (VInt z2) (VInt (int_wrap it r))
 | BinOpIntOvf op it z1 z2 :
-    bin_op_eval σ (IntOvfOp op it) (VInt z1) (VInt z2) (int_ovf_result op it z1 z2)
+    bin_op_eval σ (IntOvfOp op it) (VInt z1) (VInt z2) (int_overflow_result op it z1 z2)
 | BinOpOrd op o v1 v2 c :
     bin_op_ord op = Some o → val_cmp v1 v2 = Some c →
     bin_op_eval σ op v1 v2 (ord_result o c)
@@ -1606,7 +1606,7 @@ Definition dereferenceable (σ : state) (l : thin_ptr) (n : nat) : Prop :=
 ```coq
 Definition check_safe_ptr (σ : state) (full : bool) (pi : pointee_info) (l : thin_ptr)
     (meta : Value) : Prop :=
-  ∃ sz al, ls_size_align (vt_lookup σ) pi.(pi_layout) meta = Some (sz, al) ∧
+  ∃ sz al, ls_size_align (vtable_lookup σ) pi.(pi_layout) meta = Some (sz, al) ∧
     l.2 ≠ 0 ∧ thin_ptr_aligned l al ∧ pi.(pi_inhabited) = true ∧
     (full = true → int_in_range isize (Z.of_nat sz) ∧ dereferenceable σ l sz).
 ```
@@ -1618,7 +1618,7 @@ Definition check_ptr (σ : state) (pt : ptr_type) (l : thin_ptr) (meta : Value) 
   | PTBox pi => check_safe_ptr σ true pi l meta
   | PTRef Immutable pi => check_safe_ptr σ pi.(pi_freeze) pi l meta
   | PTRef Mutable pi => check_safe_ptr σ false pi l meta
-  | PTVTablePtr => is_Some (vt_lookup σ l)
+  | PTVTablePtr => is_Some (vtable_lookup σ l)
   | PTRaw _ | PTFnPtr => True
   end.
 ```
@@ -1724,13 +1724,13 @@ Fixpoint discr_expr (d : discr) (l : thin_ptr) : expr :=
   match d with
   | DKnown t => MLit (VInt t)
   | DInvalid => Case (MLit (VInt (-1))) []
-  | DBranch off it fb ch =>
+  | DBranch offset it fb ch =>
       App (Rec BAnon [BNamed "z"]
         ((fix go ch := match ch with
           | [] => discr_expr fb l
           | ((lo, hi), c) :: ch => Case (discr_test lo hi) [go ch; discr_expr c l]
           end) ch))
-        [Load Na1Ord (MInt it) (BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt (Z.of_nat off))))]
+        [Load Na1Ord (MInt it) (BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt (Z.of_nat offset))))]
   end.
 ```
 
@@ -1787,11 +1787,11 @@ Inductive FValue : Set :=
     value embeds cells ([design_docs/union-cells-and-byte-prophecies.md], §3.1). *)
 | FVUnion (fcs : list (list (positive + AbstractByte))) (ces : list (nat * FValue))
 (** A trait object ([design_docs/vtables.md], §4): the fancy value [fv] of its concrete value,
-    tagged with the metadata of its pointers (the vtable pointer [vt] and the MiniRust type [m]
+    tagged with the metadata of its pointers (the vtable pointer [vtable] and the MiniRust type [m]
     of the concrete value), so that the fancy value of a trait object determines its metadata.
     It has no representation as such ([frepr]): the bytes of a trait object are those of [fv],
     and the pointers to it relate their bytes to [fv] ([fv_top]). *)
-| FVDyn (vt : thin_ptr) (m : mty) (fv : FValue).
+| FVDyn (vtable : thin_ptr) (m : mty) (fv : FValue).
 ```
 
 **`If`** — the conditional expression: a `Case` on a boolean *(lang/lang.v:1425)*
@@ -1818,7 +1818,7 @@ Inductive TCHForall (Φ: ∀X, F X → Prop) : ∀{Xl}, hlist F Xl → Prop :=
     Φ _ x → TCHForall Φ xl → TCHForall Φ (x +:: xl).
 ```
 
-**`align_up`** — `n` rounded up to a multiple of `a` (if `a ≠ 0`) *(lang/minirust.v:2780)*
+**`align_up`** — `n` rounded up to a multiple of `a` (if `a ≠ 0`; libspecr's `Size::align_to`, by `Int::next_multiple_of`) *(lang/minirust.v:2780)* [(libspecr link, size.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/size.rs?plain=1#L72-L76) [(libspecr link, func.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/int/func.rs?plain=1#L41-L47)
 ```coq
 Definition align_up (n a : nat) : nat :=
   if decide (a = 0%nat) then n else (n + (a - n `mod` a) `mod` a)%nat.
@@ -1867,15 +1867,15 @@ Fixpoint c_end (o : nat) (ms : list mty) : nat :=
 
 **`c_hlayout`** — the `repr(C)` struct layout of a list of field types *(lang/minirust.v:3093)*
 ```coq
-Definition c_hlayout (ms : list mty) : struct_layout := SL (c_offs 0 ms) (c_end 0 ms) (c_align ms).
+Definition c_hlayout (ms : list mty) : struct_layout := SL (c_offsets 0 ms) (c_end 0 ms) (c_align ms).
 ```
 
-**`c_offs`** — The `repr(C)` layout: the fields in order, each at the next offset that is a multiple of its alignment; the alignment is the least common multiple of those … *(lang/minirust.v:2798)*
+**`c_offsets`** — The `repr(C)` layout: the fields in order, each at the next offset that is a multiple of its alignment; the alignment is the least common multiple of those … *(lang/minirust.v:2798)*
 ```coq
-Fixpoint c_offs (o : nat) (ms : list mty) : list nat :=
+Fixpoint c_offsets (o : nat) (ms : list mty) : list nat :=
   match ms with
   | [] => []
-  | m :: ms => align_up o (mty_align m) :: c_offs (align_up o (mty_align m) + mty_size m) ms
+  | m :: ms => align_up o (mty_align m) :: c_offsets (align_up o (mty_align m) + mty_size m) ms
   end.
 ```
 
@@ -1906,7 +1906,7 @@ Definition decode_bool bs : option bool :=
 Definition decode_discr (d : discr) bs : option Z := discr_eval (bytes_reader bs) d.
 ```
 
-**`decode_int`** — the decoding of an integer of type `it` from bytes *(lang/minirust.v:1664)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md?plain=1#L75)
+**`decode_int`** — the decoding of an integer of type `it` from bytes *(lang/minirust.v:1664)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md?plain=1#L75) [(libspecr link, endianness.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/endianness.rs?plain=1#L14-L31)
 ```coq
 Definition decode_int (it : IntType) bs : option Z :=
   if decide (length bs = int_size it) then
@@ -1929,8 +1929,8 @@ Definition discr_ok_pb (vars : list (pbytes * nat * tagger)) (d : discr) : Prop 
 ```coq
 Fixpoint discr_reads (d : discr) : list (nat * IntType) :=
   match d with
-  | DBranch off it fb ch =>
-      (off, it) :: discr_reads fb ++
+  | DBranch offset it fb ch =>
+      (offset, it) :: discr_reads fb ++
       (fix go ch := match ch with [] => [] | (_, c) :: ch => discr_reads c ++ go ch end) ch
   | _ => []
   end.
@@ -1960,7 +1960,7 @@ Definition el_vars_pb (EL : enum_layout) (pbs : list pbytes) : list (pbytes * na
 Definition encode_bool (b : bool) : list (AbstractByte) := [Init (if b then 1 else 0) None].
 ```
 
-**`encode_int`** — the encoding of an integer of type `it` as bytes (little endian) *(lang/minirust.v:1661)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md?plain=1#L81)
+**`encode_int`** — the encoding of an integer of type `it` as bytes (little endian) *(lang/minirust.v:1661)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md?plain=1#L81) [(libspecr link, endianness.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/endianness.rs?plain=1#L33-L74)
 ```coq
 Definition encode_int (it : IntType) (z : Z) : list (AbstractByte) :=
   (λ d, Init d None) <$> le_digits (int_size it) (z `mod` int_modulus it).
@@ -2035,13 +2035,13 @@ Definition int_modulus (it : IntType) : Z := 256 ^ (Z.of_nat (int_size it)).
 Inductive int_un_op : Set := INeg | IBitNot | ICountOnes.
 ```
 
-**`le_digits`** — Integers (MiniRust only fixes the endianness, `Target::ENDIANNESS`; the integer encoding itself is in libspecr) *(lang/minirust.v:1652)* [(MiniRust link, target.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/prelude/target.md?plain=1#L18-L19)
+**`le_digits`** — Integers (MiniRust only fixes the endianness, `Target::ENDIANNESS`; the encoding is libspecr's `Endianness::encode`) *(lang/minirust.v:1652)* [(MiniRust link, target.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/prelude/target.md?plain=1#L18-L19) [(libspecr link, endianness.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/endianness.rs?plain=1#L33-L74)
 ```coq
 Fixpoint le_digits (n : nat) (u : Z) : list Z :=
   match n with O => [] | S n => u `mod` 256 :: le_digits n (u `div` 256) end.
 ```
 
-**`le_value`** — the value of a list of little-endian digits (MiniRust only fixes the endianness, `Target::ENDIANNESS`; the integer encoding itself is in libspecr) *(lang/minirust.v:1654)* [(MiniRust link, target.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/prelude/target.md?plain=1#L18-L19)
+**`le_value`** — the value of a list of little-endian digits (MiniRust only fixes the endianness, `Target::ENDIANNESS`; the decoding is libspecr's `Endianness::decode`) *(lang/minirust.v:1654)* [(MiniRust link, target.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/prelude/target.md?plain=1#L18-L19) [(libspecr link, endianness.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/endianness.rs?plain=1#L14-L31)
 ```coq
 Fixpoint le_value (ds : list Z) : Z :=
   match ds with [] => 0 | d :: ds => d + 256 * le_value ds end.
@@ -2234,9 +2234,9 @@ Definition shift_ranges (o : nat) (rs : list (nat * nat)) : list (nat * nat) :=
 **`sl_hwf`** — the well-formedness of a struct layout for its field types *(lang/minirust.v:3086)* [(MiniRust link, well-formed.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/well-formed.md?plain=1#L150)
 ```coq
 Definition sl_hwf (H : struct_layout) (ms : list mty) : Prop :=
-  length H.(sl_offs) = length ms ∧
-  mty_wf (MTuple (zip H.(sl_offs) ms) (align_up H.(sl_size) H.(sl_align)) H.(sl_align)) ∧
-  Forall (λ f, f.1 + mty_size f.2 ≤ H.(sl_size))%nat (zip H.(sl_offs) ms).
+  length H.(sl_offsets) = length ms ∧
+  mty_wf (MTuple (zip H.(sl_offsets) ms) (align_up H.(sl_size) H.(sl_align)) H.(sl_align)) ∧
+  Forall (λ f, f.1 + mty_size f.2 ≤ H.(sl_size))%nat (zip H.(sl_offsets) ms).
 ```
 
 **`struct_lay`** — The effective layout of a struct: `L` if it is well formed, else `c_layout ms` *(lang/minirust.v:2903)*
@@ -2273,9 +2273,9 @@ Definition tagged_align (ms : list mty) : nat :=
   Nat.lcm (int_align (enum_tag (length ms))) (c_align ms).
 ```
 
-**`tagged_off`** — The tagged layout (`repr(C, u8)`-like): the tag at offset 0, the payloads after it, at the tag size rounded up to the alignment of every payload … *(lang/minirust.v:3194)*
+**`tagged_offset`** — The tagged layout (`repr(C, u8)`-like): the tag at offset 0, the payloads after it, at the tag size rounded up to the alignment of every payload … *(lang/minirust.v:3194)*
 ```coq
-Definition tagged_off (ms : list mty) : nat :=
+Definition tagged_offset (ms : list mty) : nat :=
   align_up (int_size (enum_tag (length ms))) (c_align ms).
 ```
 
@@ -2293,7 +2293,7 @@ Definition tuple_align_ok (fs : list (nat * mty)) (sz al : nat) : Prop :=
 **`ul_mty`** — the MiniRust type of a union of a given layout and field types *(lang/minirust.v:3802)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md?plain=1#L54)
 ```coq
 Definition ul_mty (UL : union_layout) (ms : list mty) : mty :=
-  MUnion (zip UL.(ul_offs) ms) UL.(ul_chunks) UL.(ul_size) UL.(ul_align).
+  MUnion (zip UL.(ul_offsets) ms) UL.(ul_chunks) UL.(ul_size) UL.(ul_align).
 ```
 
 **`ulm_sz`** — The metadata of `n` uninitialized bytes aligned to `a` (`uninit_align`) *(lang/minirust.v:4463)*
@@ -2329,8 +2329,8 @@ Fixpoint discr_eval (rd : nat → IntType → option Z) (d : discr) : option Z :
   match d with
   | DKnown t => Some t
   | DInvalid => None
-  | DBranch off it fb ch =>
-      z ← rd off it;
+  | DBranch offset it fb ch =>
+      z ← rd offset it;
       (fix go ch := match ch with
         | [] => discr_eval rd fb
         | ((lo, hi), c) :: ch => if decide (lo ≤ z < hi) then discr_eval rd c else go ch
@@ -2344,8 +2344,8 @@ Fixpoint discr_eval_r (rd : nat → IntType → option (Z * Z)) (d : discr) : op
   match d with
   | DKnown t => Some t
   | DInvalid => None
-  | DBranch off it fb ch =>
-      '(lo, hi) ← rd off it;
+  | DBranch offset it fb ch =>
+      '(lo, hi) ← rd offset it;
       (fix go ch := match ch with
         | [] => discr_eval_r rd fb
         | ((clo, chi), c) :: ch =>
@@ -2371,9 +2371,9 @@ Definition discr_uniform (vars : list (mty * nat * tagger)) (sz : nat) (d : disc
 ```coq
 Fixpoint discr_uniform_pbb (vars : list (pbytes * nat * tagger)) (sz : nat) (d : discr) : bool :=
   match d with
-  | DBranch off it fb ch =>
-      bool_decide (0 < int_size it)%nat && bool_decide (off + int_size it ≤ sz)%nat &&
-      bool_decide (Forall (read_uniform_pb off it fb ch) vars) && discr_uniform_pbb vars sz fb &&
+  | DBranch offset it fb ch =>
+      bool_decide (0 < int_size it)%nat && bool_decide (offset + int_size it ≤ sz)%nat &&
+      bool_decide (Forall (read_uniform_pb offset it fb ch) vars) && discr_uniform_pbb vars sz fb &&
       (fix go ch := match ch with [] => true | (_, c) :: ch => discr_uniform_pbb vars sz c && go ch end) ch
   | _ => true
   end.
@@ -2447,7 +2447,7 @@ Fixpoint fv_fbytes (m : mty) (fv : FValue) {struct fv} : list (positive + Abstra
   | FVCell g, _ => replicate (mty_size m) (inl g)
   | FVTuple fvs, MTuple fs sz _ =>
       (fix go fs fvs {struct fvs} := match fs, fvs with
-        | (off, fm) :: fs, fv :: fvs => list_inserts off (fv_fbytes fm fv) (go fs fvs)
+        | (offset, fm) :: fs, fv :: fvs => list_inserts offset (fv_fbytes fm fv) (go fs fvs)
         | _, _ => replicate sz (inr Uninit) end) fs fvs
   | FVVariant t d, MEnum vars _ sz _ =>
       (fix pick vars n := match vars, n with
@@ -2482,7 +2482,7 @@ Definition int_aligned (o : nat) (it : IntType) (al : nat) : Prop :=
   Nat.divide (int_align it) o ∧ Nat.divide (int_align it) al.
 ```
 
-**`is_pow2b`** — the boolean test of a power of two *(lang/minirust.v:90)*
+**`is_pow2b`** — the boolean test of a power of two *(lang/minirust.v:90)* [(libspecr link, func.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/int/func.rs?plain=1#L4-L10)
 ```coq
 Definition is_pow2b (n : nat) : bool := Nat.eqb (2 ^ Nat.log2 n) n.
 ```
@@ -2513,11 +2513,11 @@ Definition uninit_align (n a : nat) : nat :=
 
 **`variant_reader_pb`** — The abstract reader of a variant: its tagger gives exact integers, and its payload its valid reads *(lang/minirust.v:1128)*
 ```coq
-Definition variant_reader_pb (v : pbytes * nat * tagger) (off : nat) (it : IntType) :
+Definition variant_reader_pb (v : pbytes * nat * tagger) (offset : nat) (it : IntType) :
     option (Z * Z) :=
-  match tagger_reader v.2 off it with
+  match tagger_reader v.2 offset it with
   | Some z => Some (z, z + 1)
-  | None => if decide (v.1.2 ≤ off)%nat then pb_read v.1.1 (off - v.1.2) it else None
+  | None => if decide (v.1.2 ≤ offset)%nat then pb_read v.1.1 (offset - v.1.2) it else None
   end.
 ```
 
@@ -2602,7 +2602,7 @@ Definition fv_top (fv : FValue) : FValue := if fv is FVDyn _ _ fv' then fv' else
 **`fv_tag`** — The fancy value tagged with the metadata of a trait object (`FVDyn`), unchanged for other metadata *(lang/fvalue.v:128)*
 ```coq
 Definition fv_tag (pm : ptr_meta) (fv : FValue) : FValue :=
-  if pm is PMVt vt m then FVDyn vt m fv else fv.
+  if pm is PMVtable vtable m then FVDyn vtable m fv else fv.
 ```
 
 **`fwrite_tagger`** — The writes of a tagger, as fancy bytes *(lang/fvalue.v:1201)*
@@ -2659,13 +2659,13 @@ Fixpoint vr_pick (fb : discr) (ch : list ((Z * Z) * discr)) (lo hi : Z) : option
   end.
 ```
 
-**`read_uniform_pb`** — The read `(off, it)` of a branch (with fallback `fb` and children `ch`) is _uniform_ for the variant `v`: it is disjoint from its payload, or it is at a … *(lang/minirust.v:1043)*
+**`read_uniform_pb`** — The read `(offset, it)` of a branch (with fallback `fb` and children `ch`) is _uniform_ for the variant `v`: it is disjoint from its payload, or it is at a … *(lang/minirust.v:1043)*
 ```coq
-Definition read_uniform_pb (off : nat) (it : IntType) (fb : discr) (ch : list ((Z * Z) * discr))
+Definition read_uniform_pb (offset : nat) (it : IntType) (fb : discr) (ch : list ((Z * Z) * discr))
     (v : pbytes * nat * tagger) : Prop :=
-  (off + int_size it ≤ v.1.2 ∨ v.1.2 + pb_size v.1.1 ≤ off)%nat ∨
-  (v.1.2 ≤ off)%nat ∧
-  match pb_read v.1.1 (off - v.1.2) it with
+  (offset + int_size it ≤ v.1.2 ∨ v.1.2 + pb_size v.1.1 ≤ offset)%nat ∨
+  (v.1.2 ≤ offset)%nat ∧
+  match pb_read v.1.1 (offset - v.1.2) it with
   | Some (lo, hi) => is_Some (vr_pick fb ch lo hi)
   | None => False
   end.
@@ -2674,7 +2674,7 @@ Definition read_uniform_pb (off : nat) (it : IntType) (fb : discr) (ch : list ((
 **`reads_plain`** — The reads of a discriminator are on plain bytes (the discriminator of an enum reads no cell, `enum_ly_valid` in `typing/bytes_layout.v`) *(lang/fvalue.v:282)*
 ```coq
 Definition reads_plain (d : discr) (fbs : list (positive + AbstractByte)) : Prop :=
-  ∀ off it j fb, (off, it) ∈ discr_reads d → (off ≤ j < off + int_size it)%nat →
+  ∀ offset it j fb, (offset, it) ∈ discr_reads d → (offset ≤ j < offset + int_size it)%nat →
     fbs !! j = Some fb → is_plain fb.
 ```
 
@@ -2685,10 +2685,10 @@ Definition tagger_ranges (tg : tagger) : list (nat * nat) := (λ e, (e.1.1, int_
 
 **`tagger_reader`** — The reader of the integers written by a tagger *(lang/minirust.v:835)*
 ```coq
-Fixpoint tagger_reader (tg : tagger) (off : nat) (it : IntType) : option Z :=
+Fixpoint tagger_reader (tg : tagger) (offset : nat) (it : IntType) : option Z :=
   match tg with
   | [] => None
-  | (o, it', z) :: tg => if decide (o = off ∧ it' = it) then Some z else tagger_reader tg off it
+  | (o, it', z) :: tg => if decide (o = offset ∧ it' = it) then Some z else tagger_reader tg offset it
   end.
 ```
 
@@ -2698,9 +2698,9 @@ Definition vars_pb (vars : list (mty * nat * tagger)) : list (pbytes * nat * tag
   (λ v, (mty_pbytes v.1.1, v.1.2, v.2)) <$> vars.
 ```
 
-**`array_offs`** — the offsets of the elements of an array (MiniRust computes the element offsets inline, in the linked `Array` decode) *(lang/minirust.v:3002)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md?plain=1#L287)
+**`array_offsets`** — the offsets of the elements of an array (MiniRust computes the element offsets inline, in the linked `Array` decode) *(lang/minirust.v:3002)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md?plain=1#L287)
 ```coq
-Definition array_offs (n sz : nat) : list nat := (λ i, i * sz)%nat <$> seq 0 n.
+Definition array_offsets (n sz : nat) : list nat := (λ i, i * sz)%nat <$> seq 0 n.
 ```
 
 **`byte_le`** — the less-defined order on bytes: `Uninit` is below everything *(lang/minirust.v:256)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md?plain=1#L652)
@@ -2738,7 +2738,7 @@ Fixpoint is_closed (X : list string) (e : expr) : bool :=
   | MkTuple el => forallb (is_closed X) el
   | Fork e | Load _ _ e | Proj _ e | MkVariant _ e
   | VariantTag e | VariantData e | GetDiscr _ e | MkUnion _ _ e | UnOp _ e
-  | FnAlloc e | FnLoad e | VtAlloc _ _ e => is_closed X e
+  | FnAlloc e | FnLoad e | VtableAlloc _ _ e => is_closed X e
   | MCAS _ e0 e1 e2 => is_closed X e0 && is_closed X e1 && is_closed X e2
   end.
 ```
@@ -2779,22 +2779,22 @@ Definition u32 : IntType := IntTy false 4.
 Definition PTR_SIZE : nat := PTR_SIZE_aux.(unseal).
 ```
 
-**`int_in_range`** — the integer is in the range of the integer type *(lang/minirust.v:200)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md?plain=1#L303)
+**`int_in_range`** — the integer is in the range of the integer type *(lang/minirust.v:200)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md?plain=1#L303) [(libspecr link, func.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/int/func.rs?plain=1#L139-L142)
 ```coq
 Definition int_in_range (it : IntType) (z : Z) : Prop :=
   if int_signed it then - (int_modulus it / 2) ≤ z < int_modulus it / 2
   else 0 ≤ z < int_modulus it.
 ```
 
-**`int_bits`** — the number of bits of an integer type *(lang/minirust_ops.v:39)*
+**`int_bits`** — the number of bits of an integer type *(lang/minirust_ops.v:39)* [(libspecr link, size.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/size.rs?plain=1#L64-L65)
 ```coq
 Definition int_bits (it : IntType) : Z := 8 * Z.of_nat (int_size it).
 ```
 
 **`bytes_reader`** — the integer that the bytes decode to at an integer type, read at an offset *(lang/minirust.v:1761)*
 ```coq
-Definition bytes_reader bs (off : nat) (it : IntType) : option Z :=
-  decode_int it (list_slice off (int_size it) bs).
+Definition bytes_reader bs (offset : nat) (it : IntType) : option Z :=
+  decode_int it (list_slice offset (int_size it) bs).
 ```
 
 **`bytes_le`** — bytes are less defined than others (byte-wise: `Uninit` below anything) *(lang/minirust.v:257)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md?plain=1#L705)
@@ -2803,12 +2803,12 @@ Definition bytes_le : list (AbstractByte) → list (AbstractByte) → Prop :=
   Forall2 byte_le.
 ```
 
-**`list_slice`** — the slice of `len` elements of a list starting at `off` *(lang/minirust.v:1646)*
+**`list_slice`** — the slice of `len` elements of a list starting at `offset` *(lang/minirust.v:1646)* [(libspecr link, func.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/list/func.rs?plain=1#L102-L113)
 ```coq
-Definition list_slice {A} (off len : nat) (l : list A) : list A := take len (drop off l).
+Definition list_slice {A} (offset len : nat) (l : list A) : list A := take len (drop offset l).
 ```
 
-**`is_pow2`** — the number is a power of two *(lang/minirust.v:89)*
+**`is_pow2`** — the number is a power of two *(lang/minirust.v:89)* [(libspecr link, func.rs)](https://github.com/minirust/specr/blob/15200eb5e676e2ee91f43bd79e674f8fc32e5348/libspecr/src/int/func.rs?plain=1#L4-L10)
 ```coq
 Definition is_pow2 (n : nat) : Prop := ∃ k, n = (2 ^ k)%nat.
 ```
@@ -2843,14 +2843,14 @@ Definition count_ones (it : IntType) (z : Z) : Z :=
     (seq 0 (8 * int_size it)).
 ```
 
-**`int_ovf_op`** — MiniRust's `IntBinOpWithOverflow` operators *(lang/minirust_ops.v:132)* [(MiniRust link, syntax.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/syntax.md?plain=1#L178)
+**`int_overflow_op`** — MiniRust's `IntBinOpWithOverflow` operators *(lang/minirust_ops.v:132)* [(MiniRust link, syntax.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/syntax.md?plain=1#L178)
 ```coq
-Inductive int_ovf_op : Set := OAdd | OSub | OMul.
+Inductive int_overflow_op : Set := OAdd | OSub | OMul.
 ```
 
-**`int_ovf_op_eval`** — the mathematical result of an operator with overflow (before wrapping) *(lang/minirust_ops.v:137)* [(MiniRust link, operators.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/operators.md?plain=1#L301-L305)
+**`int_overflow_op_eval`** — the mathematical result of an operator with overflow (before wrapping) *(lang/minirust_ops.v:137)* [(MiniRust link, operators.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/operators.md?plain=1#L301-L305)
 ```coq
-Definition int_ovf_op_eval (op : int_ovf_op) (z1 z2 : Z) : Z :=
+Definition int_overflow_op_eval (op : int_overflow_op) (z1 z2 : Z) : Z :=
   match op with OAdd => z1 + z2 | OSub => z1 - z2 | OMul => z1 * z2 end.
 ```
 
@@ -2889,19 +2889,19 @@ Definition in_ranges (rs : list (nat * nat)) (j : nat) : Prop := Exists (λ r, i
 
 **`meta_kind`** — the kind of pointer metadata: thin, or a length *(lang/minirust.v:396)* [(MiniRust link, pointer.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/pointer.md?plain=1#L147)
 ```coq
-Inductive meta_kind := MKThin | MKLen | MKVt.
+Inductive meta_kind := MKThin | MKLen | MKVtable.
 ```
 
 **`pm_kind`** — the kind of a pointer metadata *(lang/minirust.v:3964)*
 ```coq
 Definition pm_kind (pm : ptr_meta) : meta_kind :=
-  match pm with PMThin => MKThin | PMLen _ => MKLen | PMVt _ _ => MKVt end.
+  match pm with PMThin => MKThin | PMLen _ => MKLen | PMVtable _ _ => MKVtable end.
 ```
 
 **`pm_mval`** — the MiniRust value of a pointer metadata *(lang/minirust_ops.v:444)* [(MiniRust link, representation.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/representation.md?plain=1#L193)
 ```coq
 Definition pm_mval (pm : ptr_meta) : Value :=
-  match pm with PMThin => VTuple [] | PMLen n => VInt (Z.of_nat n) | PMVt vt _ => VPtr vt end.
+  match pm with PMThin => VTuple [] | PMLen n => VInt (Z.of_nat n) | PMVtable vtable _ => VPtr vtable end.
 ```
 
 **`cell_region`** — the byte ranges `(offset, length)` of the cells of a type *(lang/minirust.v:3968)* [(MiniRust link, pointer.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/pointer.md?plain=1#L113)
@@ -2911,13 +2911,13 @@ Definition cell_region := list (nat * nat).
 
 **`array_layout`** — the struct layout of an array of `n` elements of size `sz` and alignment `al` *(lang/minirust.v:3003)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md?plain=1#L169-L172)
 ```coq
-Definition array_layout (n sz al : nat) : struct_layout := SL (array_offs n sz) (n * sz) al.
+Definition array_layout (n sz al : nat) : struct_layout := SL (array_offsets n sz) (n * sz) al.
 ```
 
 **`sl_mty`** — the MiniRust tuple type of fields laid out by a struct layout *(lang/minirust.v:2772)* [(MiniRust link, types.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md?plain=1#L31)
 ```coq
 Definition sl_mty (L : struct_layout) (ms : list mty) : mty :=
-  MTuple (zip L.(sl_offs) ms) L.(sl_size) L.(sl_align).
+  MTuple (zip L.(sl_offsets) ms) L.(sl_size) L.(sl_align).
 ```
 
 **`lay_strategy`** — MiniRust's `LayoutStrategy`: sized, a slice, a trait object, or a struct with a tail *(lang/minirust.v:412)* [(MiniRust link, pointer.md)](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/mem/pointer.md?plain=1#L92)
@@ -2954,7 +2954,7 @@ Fixpoint lm_pointee_ls (lm : layout_meta) : lay_strategy :=
 **`kind_ls`** — the empty layout strategy of a metadata kind *(lang/minirust_ops.v:454)*
 ```coq
 Definition kind_ls (k : meta_kind) : lay_strategy :=
-  match k with MKThin => LSSized 0 1 | MKLen => LSSlice 0 1 | MKVt => LSDyn end.
+  match k with MKThin => LSSized 0 1 | MKLen => LSSlice 0 1 | MKVtable => LSDyn end.
 ```
 
 **`mty_pbytes`** — the payloads of the enums of a MiniRust type, at their offsets *(lang/minirust.v:984)*
@@ -2980,7 +2980,7 @@ Definition pt_pbytes (pt : ptr_type) : pbytes :=
   match pt_kind pt with
   | MKThin => PBPtr
   | MKLen => PBTuple [(0%nat, PBPtr); (PTR_SIZE, PBInt usize (int_lo usize) (int_hi usize))] (2 * PTR_SIZE)
-  | MKVt => PBTuple [(0%nat, PBPtr); (PTR_SIZE, PBPtr)] (2 * PTR_SIZE)
+  | MKVtable => PBTuple [(0%nat, PBPtr); (PTR_SIZE, PBPtr)] (2 * PTR_SIZE)
   end.
 ```
 
@@ -3067,7 +3067,7 @@ Fixpoint subst (x : string) (es : expr) (e : expr)  : expr :=
   | UnOp op e => UnOp op (subst x es e)
   | FnAlloc e => FnAlloc (subst x es e)
   | FnLoad e => FnLoad (subst x es e)
-  | VtAlloc sz al e => VtAlloc sz al (subst x es e)
+  | VtableAlloc sz al e => VtableAlloc sz al (subst x es e)
   | Abort => Abort
   end.
 ```
@@ -3525,25 +3525,25 @@ Lemma type_bitand_instr it p1 p2 E L I :
     (λ post '-[z1; z2], post -[int_wrap it (Z.land z1 z2)]).
 ```
 
-**`type_int_ovf_instr`** — `IntWithOverflow`: the tuple of the wrapped result and the overflow flag, as a struct at MiniRust's layout *(typing/minirust_ops.v:747)*
+**`type_int_overflow_instr`** — `IntWithOverflow`: the tuple of the wrapped result and the overflow flag, as a struct at MiniRust's layout *(typing/minirust_ops.v:747)*
 ```coq
-Lemma type_int_ovf_instr op it p1 p2 E L I :
+Lemma type_int_overflow_instr op it p1 p2 E L I :
   typed_instr E L I
     +[p1 ◁ᵥ int_ty it; p2 ◁ᵥ int_ty it]
     (BinOp (IntOvfOp op it) p1 p2)
-    (λ v, +[v ◁ᵥ struct_ty (int_ovf_layout it) +[int_ty it; bool_ty]])
-    (λ post '-[z1; z2], post -[-[int_wrap it (int_ovf_op_eval op z1 z2);
-      bool_decide (¬ int_in_range it (int_ovf_op_eval op z1 z2))]]).
+    (λ v, +[v ◁ᵥ struct_ty (int_overflow_layout it) +[int_ty it; bool_ty]])
+    (λ post '-[z1; z2], post -[-[int_wrap it (int_overflow_op_eval op z1 z2);
+      bool_decide (¬ int_in_range it (int_overflow_op_eval op z1 z2))]]).
 ```
 
-**`type_int_ovf_res_instr`** — the result of `IntWithOverflow`; also `type_int_ovf_flag_instr` (the overflow flag) *(typing/minirust_ops.v:374)*
+**`type_int_overflow_res_instr`** — the result of `IntWithOverflow`; also `type_int_overflow_flag_instr` (the overflow flag) *(typing/minirust_ops.v:374)*
 ```coq
-Lemma type_int_ovf_res_instr op it p1 p2 E L I :
+Lemma type_int_overflow_res_instr op it p1 p2 E L I :
   typed_instr E L I
     +[p1 ◁ᵥ int_ty it; p2 ◁ᵥ int_ty it]
     (Proj 0 (BinOp (IntOvfOp op it) p1 p2))
     (λ v, +[v ◁ᵥ int_ty it])
-    (λ post '-[z1; z2], post -[int_wrap it (int_ovf_op_eval op z1 z2)]).
+    (λ post '-[z1; z2], post -[int_wrap it (int_overflow_op_eval op z1 z2)]).
 ```
 
 **`type_cmp_instr`** — the three-way comparison of integers (an `i8`) *(typing/minirust_ops.v:419)*
@@ -3906,7 +3906,7 @@ Fixpoint uninit_meta (lm : layout_meta) : layout_meta :=
 **`ulm_car`** — the values of `uninit_lmₛ lm`: nothing when sized, the length when the pointers to it are fat *(prophecy/syn_type.v:67)*
 ```coq
 Definition ulm_car (k: meta_kind) : Type :=
-  match k with MKThin => unit | MKLen => nat | MKVt => thin_ptr * mty end.
+  match k with MKThin => unit | MKLen => nat | MKVtable => thin_ptr * mty end.
 ```
 
 **`ulm_fval`** — the fancy value of uninitialized memory: the value its bytes decode to, tagged with the metadata of a trait object (`fv_tag`) *(prophecy/syn_type.v:75)*
@@ -3930,7 +3930,7 @@ Definition syn_ulm (𝔅: syn_type) : wf_ulm :=
 Definition uninit_of {𝔅} (y: ~~𝔅) : ~~ (uninit_lmₛ (syn_ulm 𝔅)) :=
   match lm_kind (uninit_meta (syn_meta 𝔅)) as k return ulm_car k with
   | MKLen => match syn_pmeta y with PMLen n => n | _ => 0%nat end
-  | MKVt => match syn_pmeta y with PMVt vt m => (vt, m) | _ => inhabitant end
+  | MKVtable => match syn_pmeta y with PMVtable vtable m => (vtable, m) | _ => inhabitant end
   | MKThin => ()
   end.
 ```
@@ -4173,7 +4173,7 @@ Lemma enum_resolve {EL 𝔄l} E L (tyl: typel 𝔄l) Φl :
 ```coq
 Definition union_meta (UL : union_layout) (ms : list mty) (cs : list cell_region) : layout_meta :=
   LMSized (SM (union_mty UL ms)
-    (concat (zip_with cells_shift (union_lay UL ms).(ul_offs) cs))
+    (concat (zip_with cells_shift (union_lay UL ms).(ul_offsets) cs))
     (PBAny (mty_size (union_mty UL ms)))).
 ```
 
@@ -4184,7 +4184,7 @@ Definition union_val (UL : union_layout) (ms : list mty) (cs : list (list Abstra
   let L := union_lay UL ms in
   let bs := encode_value (union_mty UL ms) (VUnion cs) in
   if bool_decide (Forall2 (λ c ch, length c = ch.2) cs L.(ul_chunks)) &&
-     forallb (λ e, ufield_okb bs e.1.1 e.1.2 e.2) (zip (zip L.(ul_offs) ms) ovs)
+     forallb (λ e, ufield_okb bs e.1.1 e.1.2 e.2) (zip (zip L.(ul_offsets) ms) ovs)
   then Some (VUnion cs) else None.
 ```
 
@@ -4266,7 +4266,7 @@ Definition ucanon (UL: union_layout) (𝔄l: syn_typel) (i: fin (length 𝔄l)) 
     : list (list fbyte) :=
   match syn_val a with
   | Some v => map (map inr) (union_chunks (union_lay UL (syn_mty <$> 𝔄l)).(ul_chunks)
-      (list_inserts (union_off UL 𝔄l i) (encode_value (syn_mty (𝔄l !!ₗ i)) v)
+      (list_inserts (union_offset UL 𝔄l i) (encode_value (syn_mty (𝔄l !!ₗ i)) v)
         (replicate (union_lay UL (syn_mty <$> 𝔄l)).(ul_size) Uninit)))
   | None => []
   end.
@@ -4278,7 +4278,7 @@ Lemma syn_val_ucanon UL 𝔄l (i: fin (length 𝔄l)) (a: ~~(𝔄l !!ₗ i)) v :
   syn_val a = Some v →
   syn_val (𝔄:=unionₛ UL 𝔄l) (ucanon UL 𝔄l i a, ponly i (Some a)) =
     Some (VUnion (union_chunks (union_lay UL (syn_mty <$> 𝔄l)).(ul_chunks)
-      (list_inserts (union_off UL 𝔄l i) (encode_value (syn_mty (𝔄l !!ₗ i)) v)
+      (list_inserts (union_offset UL 𝔄l i) (encode_value (syn_mty (𝔄l !!ₗ i)) v)
         (replicate (union_lay UL (syn_mty <$> 𝔄l)).(ul_size) Uninit)))).
 ```
 
@@ -4298,7 +4298,7 @@ Lemma type_mk_union_instr {𝔄l} UL (tyl: typel 𝔄l) (i: fin (length 𝔄l)) 
 Definition ucanon_f (UL: union_layout) (𝔄l: syn_typel) (i: fin (length 𝔄l)) (a: ~~(𝔄l !!ₗ i))
     : list (list fbyte) :=
   union_fchunks UL 𝔄l
-    (list_inserts (union_off UL 𝔄l i) (syn_cfbytes a) (replicate (union_size UL 𝔄l) (inr Uninit))).
+    (list_inserts (union_offset UL 𝔄l i) (syn_cfbytes a) (replicate (union_size UL 𝔄l) (inr Uninit))).
 ```
 
 **`union_mapₛ`** — the field-wise map of a union: the chunks are kept, each `Some` entry is mapped by its field's map *(prophecy/syn_type.v:2605)*
@@ -4531,7 +4531,7 @@ Pointers to unsized types (slices, structs with an unsized tail) are fat: the ad
 
 **`ptr_meta`** — the metadata of a pointer: thin, or the length of a slice *(lang/minirust.v:3959)*
 ```coq
-Inductive ptr_meta := PMThin | PMLen (n : nat) | PMVt (vt : thin_ptr) (m : mty).
+Inductive ptr_meta := PMThin | PMLen (n : nat) | PMVtable (vtable : thin_ptr) (m : mty).
 ```
 
 **`syn_kind`** — the pointers to a slice, or to a struct with an unsized tail (inherited from the tail), are fat *(prophecy/syn_type.v:907)*
@@ -4539,7 +4539,7 @@ Inductive ptr_meta := PMThin | PMLen (n : nat) | PMVt (vt : thin_ptr) (m : mty).
 Fixpoint syn_kind (𝔄 : syn_type) : meta_kind :=
   match 𝔄 with
   | sliceₛ _ => MKLen | pcellₛ lm => lm_kind (`lm) | uninit_lmₛ lm => lm_kind (`lm)
-  | dynₛ _ => MKVt
+  | dynₛ _ => MKVtable
   | gstructₛ _ u 𝔄l => if u then default MKThin (last ((λ 𝔅, syn_kind 𝔅) <$> 𝔄l)) else MKThin
   | _ => MKThin
   end.
@@ -4552,7 +4552,7 @@ Fixpoint syn_pmeta {𝔄} : ~~𝔄 → ptr_meta :=
   | sliceₛ _ => λ xs, PMLen (length xs)
   | pcellₛ lm => λ g, pcell_pmeta (lm_kind (`lm)) g
   | uninit_lmₛ lm => ulm_pmeta (lm_kind (`lm))
-  | dynₛ _ => λ x, PMVt x.1.1.1.1 x.1.1.1.2
+  | dynₛ _ => λ x, PMVtable x.1.1.1.1 x.1.1.1.2
   | gstructₛ _ u 𝔄l => λ x,
       if u then default PMThin (last (plist_to_list (pmap (λ 𝔅 x0, @syn_pmeta 𝔅 x0) x)))
       else PMThin
@@ -4565,14 +4565,14 @@ Fixpoint syn_pmeta {𝔄} : ~~𝔄 → ptr_meta :=
 Definition ptr_mty (k : meta_kind) : mty := MPtr (PTRaw k).
 ```
 
-**`ptr_val`** — the MiniRust value of a pointer (thin `VPtr l`, wide `VWPtr l (VMLen n)` or `VWPtr l (VMVt vt)`) *(prophecy/syn_type.v:996)*
+**`ptr_val`** — the MiniRust value of a pointer (thin `VPtr l`, wide `VWPtr l (VMLen n)` or `VWPtr l (VMVtable vtable)`) *(prophecy/syn_type.v:996)*
 ```coq
 Definition ptr_val (l : thin_ptr) (pm : ptr_meta) : option Value :=
   if decide (ptr_valid l) then
     match pm with
     | PMThin => Some (VPtr l)
     | PMLen n => if decide (int_in_range usize (Z.of_nat n)) then Some (ptr_value l pm) else None
-    | PMVt vt _ => if decide (ptr_valid vt) then Some (ptr_value l pm) else None
+    | PMVtable vtable _ => if decide (ptr_valid vtable) then Some (ptr_value l pm) else None
     end
   else None.
 ```
@@ -4583,7 +4583,7 @@ Definition pm_valid (pm: ptr_meta) : Prop :=
   match pm with
   | PMThin => True
   | PMLen n => int_in_range usize (Z.of_nat n)
-  | PMVt vt _ => ptr_valid vt
+  | PMVtable vtable _ => ptr_valid vtable
   end.
 ```
 
@@ -4923,16 +4923,16 @@ Lemma tctx_rptr_to_ptr p E L :
 
 `struct S { .., data: [T] }` (`design_docs/layout-meta-and-slices.md`, §11): MiniRust's `Type::Tuple` with an `unsized_field`. Its head is laid out by a head layout, its tail at the end of the head rounded up to the tail's alignment; a pointer to it has the metadata of its tail. It is `tstructₛ L 𝔄l = gstructₛ L true 𝔄l` (§13): the tail is the last field, the value is the `plist` of the fields, `L` is the head layout (a `struct_layout`); a sized last field gives the sized instance `S<T>`. Its owned and shared places use the generic place rules (§13.4): the field step `GPField L true lb K la` (the tail is `GPField L true lb K +[]`), below `Box<S>` (stepwise: `tctx_unfold_oplace_tstruct`, `tctx_oplace_tstruct_tail_to_slice`) and `&S` (the shared views); its unique places too: `&mut S` is the place of its referent (`type_unfold_vplace_tstruct_instr`, `type_uniq_tstruct_tail_to_slice_instr`), whose head fields and tail elements are siblings folded back for the lender at the root of its referent (`lty_uok`, at `URoot`/`UTail`).
 
-**`hl_tail_off`** — the offset of the tail: the end of the head rounded up to the tail's alignment *(lang/minirust.v:3074)*
+**`hl_tail_offset`** — the offset of the tail: the end of the head rounded up to the tail's alignment *(lang/minirust.v:3074)*
 ```coq
-Definition hl_tail_off (H : struct_layout) (ta : nat) : nat := align_up H.(sl_size) ta.
+Definition hl_tail_offset (H : struct_layout) (ta : nat) : nat := align_up H.(sl_size) ta.
 ```
 
 **`tail_sized_layout`** — the layout of the struct with a sized tail (MiniRust's `full_size_and_align`) *(lang/minirust.v:3081)*
 ```coq
 Definition tail_sized_layout (H : struct_layout) (mt : mty) : struct_layout :=
-  SL (H.(sl_offs) ++ [hl_tail_off H (mty_align mt)])
-     (align_up (hl_tail_off H (mty_align mt) + mty_size mt) (hl_full_align H (mty_align mt)))
+  SL (H.(sl_offsets) ++ [hl_tail_offset H (mty_align mt)])
+     (align_up (hl_tail_offset H (mty_align mt) + mty_size mt) (hl_full_align H (mty_align mt)))
      (hl_full_align H (mty_align mt)).
 ```
 
@@ -4957,7 +4957,7 @@ Inductive layout_meta :=
 Fixpoint lm_kind (lm : layout_meta) : meta_kind :=
   match lm with
   | LMSized _ => MKThin | LMSlice _ => MKLen | LMTail _ _ tm => lm_kind tm | LMInvalid k => k
-  | LMDyn _ => MKVt
+  | LMDyn _ => MKVtable
   end.
 ```
 
@@ -4969,7 +4969,7 @@ Definition gtail_meta (L : struct_layout) (lms : list layout_meta) : layout_meta
   | Some (LMSized sm) =>
       struct_meta (tail_sized_layout (struct_hlay L hms) sm.(sm_mty)) (lm_mty <$> lms)
         (lm_cells <$> lms) (lm_pbytes <$> lms)
-  | Some tm => if lm_hasdyn tm then LMInvalid MKVt else LMTail (struct_hlay L hms) hms tm
+  | Some tm => if lm_hasdyn tm then LMInvalid MKVtable else LMTail (struct_hlay L hms) hms tm
   | None => struct_meta L [] [] []
   end.
 ```
@@ -4983,13 +4983,13 @@ Fixpoint lm_vmty (lm : layout_meta) (pm : ptr_meta) : mty :=
   | LMTail H hms tm =>
       sl_mty (tail_sized_layout H (lm_vmty tm pm)) (hms ++ [lm_vmty tm pm])
   | LMInvalid _ => lm_mty lm
-  | LMDyn u => if pm is PMVt _ m then (if u then pad_mty (vt_mty m) else vt_mty m) else lm_mty lm
+  | LMDyn u => if pm is PMVtable _ m then (if u then pad_mty (vtable_mty m) else vtable_mty m) else lm_mty lm
   end.
 ```
 
-**`vt_mty`** — the MiniRust type of the concrete value of a trait object: its ghost MiniRust type if well formed *(lang/minirust.v:4084)*
+**`vtable_mty`** — the MiniRust type of the concrete value of a trait object: its ghost MiniRust type if well formed *(lang/minirust.v:4084)*
 ```coq
-Definition vt_mty (m : mty) : mty := if mty_wfb m then m else never_mty 1.
+Definition vtable_mty (m : mty) : mty := if mty_wfb m then m else never_mty 1.
 ```
 
 **`tstruct_of_inst`** — the value of `S<[T]>` of a value of `S<[T; n]>` (the last component converted) *(typing/tstruct_ty.v:83)*
@@ -5333,35 +5333,35 @@ Lemma tctx_fn_ptr_subtype {ℭ ℭ' 𝔄l} (fty: type (exec_funₛ ℭ)) (fty': 
 
 ### Trait objects
 
-`dyn Tr + 'α` (`design_docs/vtables.md`): a trait is a list of method signatures over a model type `𝔐` (`trait_spec`); an impl is a sized type `ty : type ℭ` with a view `vw : ℭ →ₛ 𝔐`. The value of a trait object is its metadata (the vtable pointer and the concrete MiniRust type), the fancy value and the depth of the concrete value, and its model (`dyn_model`); specifications see the model only. A vtable (`VtAlloc`, MiniRust's `Constant::VTablePointer`) holds the size, the alignment and the method pointers of an impl and pins the impl (`vt_pin`). A value whose metadata (outside pointers) is that of a trait object owns its vtable (`syn_vts`, `syn_vt_own`, the law `ty_gho_pers_vt` of `type`).
+`dyn Tr + 'α` (`design_docs/vtables.md`): a trait is a list of method signatures over a model type `𝔐` (`trait_spec`); an impl is a sized type `ty : type ℭ` with a view `vw : ℭ →ₛ 𝔐`. The value of a trait object is its metadata (the vtable pointer and the concrete MiniRust type), the fancy value and the depth of the concrete value, and its model (`dyn_model`); specifications see the model only. A vtable (`VtableAlloc`, MiniRust's `Constant::VTablePointer`) holds the size, the alignment and the method pointers of an impl and pins the impl (`vtable_pin`). A value whose metadata (outside pointers) is that of a trait object owns its vtable (`syn_vtables`, `syn_vtable_own`, the law `ty_gho_pers_vtable` of `type`).
 
-**`pm_vts`** — the trait-object metadata of a pointer metadata *(prophecy/syn_type.v:969)*
+**`pm_vtables`** — the trait-object metadata of a pointer metadata *(prophecy/syn_type.v:969)*
 ```coq
-Definition pm_vts (pm : ptr_meta) : list (thin_ptr * mty) := if pm is PMVt vt m then [(vt, m)] else [].
+Definition pm_vtables (pm : ptr_meta) : list (thin_ptr * mty) := if pm is PMVtable vtable m then [(vtable, m)] else [].
 ```
 
-**`syn_vts`** — the trait-object metadata of a value outside pointers: trait objects, uninitialized memory and cells of the layout of a trait object, the fields of structs *(prophecy/syn_type.v:971)*
+**`syn_vtables`** — the trait-object metadata of a value outside pointers: trait objects, uninitialized memory and cells of the layout of a trait object, the fields of structs *(prophecy/syn_type.v:971)*
 ```coq
-Fixpoint syn_vts {𝔄} : ~~𝔄 → list (thin_ptr * mty) :=
+Fixpoint syn_vtables {𝔄} : ~~𝔄 → list (thin_ptr * mty) :=
   match 𝔄 return ~~𝔄 → list (thin_ptr * mty) with
-  | pcellₛ lm => λ g, pm_vts (pcell_pmeta (lm_kind (`lm)) g)
-  | uninit_lmₛ lm => λ x, pm_vts (ulm_pmeta (lm_kind (`lm)) x)
+  | pcellₛ lm => λ g, pm_vtables (pcell_pmeta (lm_kind (`lm)) g)
+  | uninit_lmₛ lm => λ x, pm_vtables (ulm_pmeta (lm_kind (`lm)) x)
   | dynₛ _ => λ x, [(x.1.1.1.1, x.1.1.1.2)]
-  | xprodₛ 𝔄l => λ x, concat (plist_to_list (pmap (λ 𝔅 x0, @syn_vts 𝔅 x0) x))
-  | gstructₛ _ _ 𝔄l => λ x, concat (plist_to_list (pmap (λ 𝔅 x0, @syn_vts 𝔅 x0) x))
+  | xprodₛ 𝔄l => λ x, concat (plist_to_list (pmap (λ 𝔅 x0, @syn_vtables 𝔅 x0) x))
+  | gstructₛ _ _ 𝔄l => λ x, concat (plist_to_list (pmap (λ 𝔅 x0, @syn_vtables 𝔅 x0) x))
   | _ => λ _, []
   end.
 ```
 
-**`vt_own`** — the vtable of a trait-object metadata `(vt, m)`: `m` well formed, a vtable of its size and alignment at `vt` *(typing/type.v:601)*
+**`vtable_own`** — the vtable of a trait-object metadata `(vtable, m)`: `m` well formed, a vtable of its size and alignment at `vtable` *(typing/type.v:601)*
 ```coq
-Definition vt_own `{!typeG Σ} (vm: thin_ptr * mty) : iProp Σ :=
+Definition vtable_own `{!typeG Σ} (vm: thin_ptr * mty) : iProp Σ :=
   ⌜mty_wf vm.2⌝ ∗ ∃ ps, vm.1 ↦ᵛᵗ VTable (mty_size vm.2) (mty_align vm.2) ps.
 ```
 
-**`syn_vt_own`** — the vtables of the trait-object metadata of a value (the persistent predicate of every type owns them, `ty_gho_pers_vt`) *(typing/type.v:603)*
+**`syn_vtable_own`** — the vtables of the trait-object metadata of a value (the persistent predicate of every type owns them, `ty_gho_pers_vtable`) *(typing/type.v:603)*
 ```coq
-Definition syn_vt_own `{!typeG Σ} {𝔄} (x: ~~𝔄) : iProp Σ := [∗ list] vm ∈ syn_vts x, vt_own vm.
+Definition syn_vtable_own `{!typeG Σ} {𝔄} (x: ~~𝔄) : iProp Σ := [∗ list] vm ∈ syn_vtables x, vtable_own vm.
 ```
 
 **`recv`** — the receiver of a method: `&self` or `&mut self` *(typing/dyn.v:56)*
@@ -5456,10 +5456,10 @@ Fixpoint impl_fn_ptrs {𝔐} (msl: list (method_sig 𝔐)) {ℭ} (ty: type ℭ) 
   end.
 ```
 
-**`vt_ptr_ty`** — a vtable pointer of an impl (`Copy`), owning `vt_impl` *(typing/dyn.v:237)*
+**`vtable_ptr_ty`** — a vtable pointer of an impl (`Copy`), owning `vtable_impl` *(typing/dyn.v:237)*
 ```coq
-Program Definition vt_ptr_ty {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐)
-    : type vt_ptrₛ := …
+Program Definition vtable_ptr_ty {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐)
+    : type vtable_ptrₛ := …
 ```
 
 **`markers`** — the marker traits of a trait object (`Send`, `Sync`) *(typing/dyn.v:281)*
@@ -5482,22 +5482,22 @@ Definition dyn_mty x : mty := x.1.1.1.2.
 Definition dyn_model x : ~~𝔐 := x.2.
 ```
 
-**`dyn_of`** — the value of the trait object of an impl at the vtable `vt` and a concrete value *(typing/dyn_rules.v:40)*
+**`dyn_of`** — the value of the trait object of an impl at the vtable `vtable` and a concrete value *(typing/dyn_rules.v:40)*
 ```coq
-Definition dyn_of {𝔐 ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐) (vt: thin_ptr) (dd: nat * nat) (xc: ~~ℭ)
+Definition dyn_of {𝔐 ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐) (vtable: thin_ptr) (dd: nat * nat) (xc: ~~ℭ)
     : ~~(dynₛ 𝔐) :=
-  ((vt, ty_mty ty), default (FVTuple []) (ty.(ty_fval) xc), dd, vw ~~$ₛ xc).
+  ((vtable, ty_mty ty), default (FVTuple []) (ty.(ty_fval) xc), dd, vw ~~$ₛ xc).
 ```
 
-**`type_vt_alloc_instr`** — `VtAlloc`: a new vtable of an impl from the function pointers of its methods; it pins the impl *(typing/dyn_rules.v:218)*
+**`type_vtable_alloc_instr`** — `VtableAlloc`: a new vtable of an impl from the function pointers of its methods; it pins the impl *(typing/dyn_rules.v:218)*
 ```coq
-Lemma type_vt_alloc_instr {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐)
+Lemma type_vtable_alloc_instr {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) (vw: ℭ →ₛ 𝔐)
     (ql: list expr) (pl: plistc path _) E L I :
   IntoPlistc ql pl →
   typed_instr E L I
     (hzip_with (λ _ ty q, q ◁ᵥ ty) (impl_fn_ptrs Tr.(tr_methods) ty vw) pl)
-    (VtAlloc (ty_bsize ty) (ty_align ty) (MkTuple ql))
-    (λ v, +[v ◁ᵥ vt_ptr_ty Tr ty vw])
+    (VtableAlloc (ty_bsize ty) (ty_align ty) (MkTuple ql))
+    (λ v, +[v ◁ᵥ vtable_ptr_ty Tr ty vw])
     (λ post _, λ mask π, ∀ l, post -[(l, ())] mask π).
 ```
 
@@ -5512,7 +5512,7 @@ Lemma type_unsize_dyn_own_instr {𝔐} (Tr: trait_spec 𝔐) α mk {ℭ} `{!Size
   (mk_sync mk → Sync ty) →
   (tr_uniq Tr → view_proph_inj vw) →
   typed_instr E L I
-    +[p ◁ᵥ own_ty n ty; q ◁ᵥ vt_ptr_ty Tr ty vw]
+    +[p ◁ᵥ own_ty n ty; q ◁ᵥ vtable_ptr_ty Tr ty vw]
     (BinOp (ConstructWideOp (syn_ptr_type (boxₛ (dynₛ 𝔐)))) p q)
     (λ v, +[v ◁ᵥ own_ty 0 (dyn_ty Tr α mk)])
     (λ post '-[a; v], λ mask π, ∀ dd, post -[(a.1, dyn_of ty vw v.1 dd a.2)] mask π).
@@ -5529,7 +5529,7 @@ Lemma type_unsize_dyn_shr_instr {𝔐} (Tr: trait_spec 𝔐) α mk {ℭ} `{!Size
   (mk_sync mk → Sync ty) →
   (tr_uniq Tr → view_proph_inj vw) →
   typed_instr E L I
-    +[p ◁ᵥ &shr{κ} ty; q ◁ᵥ vt_ptr_ty Tr ty vw]
+    +[p ◁ᵥ &shr{κ} ty; q ◁ᵥ vtable_ptr_ty Tr ty vw]
     (BinOp (ConstructWideOp (syn_ptr_type (at_thin_ptrₛ (dynₛ 𝔐)))) p q)
     (λ v, +[v ◁ᵥ &shr{κ} (dyn_ty Tr α mk)])
     (λ post '-[a; v], post -[(a.1, dyn_of ty vw v.1 (0, 0) a.2)]).
@@ -5673,14 +5673,14 @@ Definition syn_wlm 𝔄 : wf_lm :=
 Definition pcell_pmeta (k : meta_kind) (g : positive) : ptr_meta :=
   match k with
   | MKLen => PMLen (pcell_slice_len g)
-  | MKVt => PMVt (pcell_vt g).1 (pcell_vt g).2
+  | MKVtable => PMVtable (pcell_vtable g).1 (pcell_vtable g).2
   | MKThin => PMThin
   end.
 ```
 
-**`pcell_vt`** — the metadata of a trait object encoded in the id of a cell (chosen at creation, `gcell_create`) *(prophecy/syn_type.v:927)*
+**`pcell_vtable`** — the metadata of a trait object encoded in the id of a cell (chosen at creation, `gcell_create`) *(prophecy/syn_type.v:927)*
 ```coq
-Definition pcell_vt (g : positive) : thin_ptr * mty := (pcell_key g).2.
+Definition pcell_vtable (g : positive) : thin_ptr * mty := (pcell_key g).2.
 ```
 
 **`pcell_key`** — the key encoded in the id of a cell: a length and the metadata of a trait object *(prophecy/syn_type.v:923)*
@@ -6918,9 +6918,9 @@ Definition enum_meta (EL : enum_layout) (ms : list mty) (cs : list cell_region)
     (PBEnum EL'.(el_discr) (zip EL'.(el_vars).*1 pbs) EL'.(el_size))).
 ```
 
-**`enum_off`** — The offset of the payload of variant `i` *(typing/bytes_layout.v:200)*
+**`enum_offset`** — The offset of the payload of variant `i` *(typing/bytes_layout.v:200)*
 ```coq
-Definition enum_off (EL: enum_layout) (𝔄l: syn_typel) (i: nat) : nat :=
+Definition enum_offset (EL: enum_layout) (𝔄l: syn_typel) (i: nat) : nat :=
   default 0%nat (fst <$> (enum_ly EL 𝔄l).(el_vars) !! i).
 ```
 
@@ -7031,7 +7031,7 @@ Definition ptr_value (l : thin_ptr) (pm : ptr_meta) : Value :=
   match pm with
   | PMThin => VPtr l
   | PMLen n => VWPtr l (VMLen (Z.of_nat n))
-  | PMVt vt _ => VWPtr l (VMVt vt)
+  | PMVtable vtable _ => VWPtr l (VMVtable vtable)
   end.
 ```
 
@@ -7045,10 +7045,10 @@ Definition resolve_keep `{!typeG Σ} {𝔄} (E: elctx) (L: llctx) (ty: type 𝔄
       ⟨π, Φ x π⟩ ∗ G ∗ ty.(ty_gho_res) x d g tid.
 ```
 
-**`struct_goff`** — The offset of field `j` (`struct_off` for `u = false`) *(typing/bytes_layout.v:808)*
+**`struct_goffset`** — The offset of field `j` (`struct_offset` for `u = false`) *(typing/bytes_layout.v:808)*
 ```coq
-Definition struct_goff (L: struct_layout) (u: bool) (𝔄l: syn_typel) (j: nat) : nat :=
-  if u then default 0%nat (tstruct_goffs L 𝔄l !! j) else struct_off L 𝔄l j.
+Definition struct_goffset (L: struct_layout) (u: bool) (𝔄l: syn_typel) (j: nat) : nat :=
+  if u then default 0%nat (tstruct_goffsets L 𝔄l !! j) else struct_offset L 𝔄l j.
 ```
 
 **`struct_meta`** — the layout metadata of a struct *(prophecy/syn_type.v:1012)*
@@ -7057,7 +7057,7 @@ Definition struct_meta (L : struct_layout) (ms : list mty) (cs : list cell_regio
     (pbs : list pbytes) : layout_meta :=
   let L' := struct_lay L ms in
   LMSized (SM (struct_mty L ms) (tuple_cells (struct_mty L ms) cs)
-    (PBTuple (zip L'.(sl_offs) pbs) L'.(sl_size))).
+    (PBTuple (zip L'.(sl_offsets) pbs) L'.(sl_size))).
 ```
 
 **`subst_plv`** — the substitution of a list of values for a list of binders *(typing/function.v:30)*
@@ -7140,7 +7140,7 @@ Definition typel_idx `{!typeG Σ} {𝔄l} (tyl: typel 𝔄l) : syn_typel := 𝔄
 Definition ulm_pmeta (k: meta_kind) : ulm_car k → ptr_meta :=
   match k with
   | MKLen => λ n, PMLen n
-  | MKVt => λ x, PMVt x.1 x.2
+  | MKVtable => λ x, PMVtable x.1 x.2
   | MKThin => λ _, PMThin
   end.
 ```
@@ -7230,10 +7230,10 @@ Class llft_logicGS Σ := …
 Definition proph_ctx: iProp Σ := …
 ```
 
-**`struct_off`** — The offset of field `j` *(typing/bytes_layout.v:703)*
+**`struct_offset`** — The offset of field `j` *(typing/bytes_layout.v:703)*
 ```coq
-Definition struct_off (L: struct_layout) (𝔄l: syn_typel) (j: nat) : nat :=
-  default 0%nat (struct_offs L 𝔄l !! j).
+Definition struct_offset (L: struct_layout) (𝔄l: syn_typel) (j: nat) : nat :=
+  default 0%nat (struct_offsets L 𝔄l !! j).
 ```
 
 **`syn_typei`** — the inhabited syntactic types *(prophecy/syn_type.v:515)*
@@ -7456,7 +7456,7 @@ Fixpoint proph_interp_of_syn_type (𝔄: syn_type) : Type :=
   | exec_funₛ 𝔄₀ => val * indep_interp_of_syn_type 𝔄₀
   | join_handleₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀
   | maskₛ => Mask
-  | vt_ptrₛ => thin_ptr * ()
+  | vtable_ptrₛ => thin_ptr * ()
   | gstructₛ _ _ 𝔄l => plist proph_interp_of_syn_type 𝔄l
   | enumₛ _ 𝔄l => psum proph_interp_of_syn_type 𝔄l
   | sliceₛ 𝔄₀ => list (proph_interp_of_syn_type 𝔄₀)
@@ -7536,10 +7536,10 @@ Definition union_fval (UL : union_layout) (ms : list mty) (cs : list (list fbyte
     (ovs : list (option (option FValue))) : option FValue := …
 ```
 
-**`union_offs`** — the offsets of the fields of the effective layout of a union *(prophecy/syn_type.v:1318)*
+**`union_offsets`** — the offsets of the fields of the effective layout of a union *(prophecy/syn_type.v:1318)*
 ```coq
-Definition union_offs (UL: union_layout) (𝔄l: list syn_type) : list nat :=
-  (union_lay UL (syn_mty <$> 𝔄l)).(ul_offs).
+Definition union_offsets (UL: union_layout) (𝔄l: list syn_type) : list nat :=
+  (union_lay UL (syn_mty <$> 𝔄l)).(ul_offsets).
 ```
 
 **`ξl`** — the prophecy variables of a value *(prophecy/syn_type.v:656)*
@@ -7582,7 +7582,7 @@ Fixpoint ξl {𝔄} : ~~𝔄 → list proph_var :=
   | join_handleₛ 𝔄₀  => λ x , []
   | exec_funₛ 𝔄₀  => λ x , []
   | maskₛ => λ x , []
-  | vt_ptrₛ => λ x , []
+  | vtable_ptrₛ => λ x , []
   | namespaceₛ => λ x , []
   | gstructₛ _ _ 𝔄l => λ x , List.concat (plist_to_list (pmap (λ _ x0 , ξl x0) x))
   | enumₛ _ 𝔄l => λ x ,
@@ -7832,7 +7832,7 @@ Inductive syn_type := intₛ (_: IntType) | boolₛ | unitₛ | Propₛ | positi
 | boxₛ (_: syn_type)
 | fbytesₛ
 | dynₛ (_: syn_type)
-| vt_ptrₛ
+| vtable_ptrₛ
 | uniq_dropₛ (_: syn_type)
 | proph_ghostₛ (_: syn_type)
 .
@@ -7870,7 +7870,7 @@ Fixpoint abstracted_syn_type (𝔄: syn_type) : Type :=
   | exec_funₛ 𝔄₀ => val * abstracted_syn_type 𝔄₀
   | join_handleₛ 𝔄₀ => abstracted_syn_type 𝔄₀
   | maskₛ => Mask
-  | vt_ptrₛ => thin_ptr * ()
+  | vtable_ptrₛ => thin_ptr * ()
   | gstructₛ _ _ 𝔄l => plist abstracted_syn_type 𝔄l
   | enumₛ _ 𝔄l => psum abstracted_syn_type 𝔄l
   | sliceₛ 𝔄₀ => list (abstracted_syn_type 𝔄₀)
@@ -7910,7 +7910,7 @@ Fixpoint indep_interp_of_syn_type (𝔄: syn_type) : Type :=
   | exec_funₛ 𝔄₀ => val * indep_interp_of_syn_type 𝔄₀
   | join_handleₛ 𝔄₀ => indep_interp_of_syn_type 𝔄₀
   | maskₛ => Mask
-  | vt_ptrₛ => thin_ptr * ()
+  | vtable_ptrₛ => thin_ptr * ()
   | gstructₛ _ _ 𝔄l => plist indep_interp_of_syn_type 𝔄l
   | enumₛ _ 𝔄l => psum indep_interp_of_syn_type 𝔄l
   | sliceₛ 𝔄₀ => list (indep_interp_of_syn_type 𝔄₀)
@@ -7957,7 +7957,7 @@ Fixpoint syn_abstract {𝔄} : ~~𝔄 → abstracted_syn_type 𝔄 :=
   | join_handleₛ 𝔄₀  => λ x , @syn_abstract 𝔄₀ x
   | exec_funₛ 𝔄₀  => λ x  , (fst x, @syn_abstract 𝔄₀ (snd x))
   | maskₛ => λ x , x
-  | vt_ptrₛ => λ x , x
+  | vtable_ptrₛ => λ x , x
   | namespaceₛ => λ x , x
   | gstructₛ _ _ 𝔄l => λ x , pmap (λ _ x0 , syn_abstract x0) x
   | enumₛ _ 𝔄l => λ x , psum_map1 (λ _ x0, syn_abstract x0) x
@@ -8009,7 +8009,7 @@ Fixpoint vπ {𝔄} : ~~𝔄 → proph_asn → 𝔄 :=
   | join_handleₛ 𝔄₀  => λ x π , x
   | exec_funₛ 𝔄₀  => λ x π , x
   | maskₛ => λ x π, x
-  | vt_ptrₛ => λ x π, x
+  | vtable_ptrₛ => λ x π, x
   | namespaceₛ => λ x π, x
   | gstructₛ _ _ 𝔄l => λ x π , pmap (λ _ x0 , vπ x0 π) x
   | enumₛ _ 𝔄l => λ x π , psum_map1 (λ _ x0, vπ x0 π) x
@@ -8067,7 +8067,7 @@ Fixpoint syn_val {𝔄} : ~~𝔄 → option Value :=
   | boolₛ => λ b, Some (VBool b)
   | thin_ptrₛ => λ l, if decide (ptr_valid l) then Some (VPtr l) else None
   | at_thin_ptrₛ _ | uniq_dropₛ _ => λ x, ptr_val x.1 (syn_pmeta x.2)
-  | vt_ptrₛ => λ x, ptr_val x.1 PMThin
+  | vtable_ptrₛ => λ x, ptr_val x.1 PMThin
   | boxₛ _ => λ x, ptr_val x.1.1 (syn_pmeta x.2)
   | uniq_borₛ _ => λ x, match x with (l, x0, _, _, _, _) => ptr_val l (syn_pmeta x0) end
   | exec_funₛ _ => λ _, None
@@ -8123,7 +8123,7 @@ Fixpoint sem_pmeta {𝔄} : 𝔄 → ptr_meta :=
   | sliceₛ _ => λ xs, PMLen (length xs)
   | pcellₛ lm => λ g, pcell_pmeta (lm_kind (`lm)) g
   | uninit_lmₛ lm => ulm_pmeta (lm_kind (`lm))
-  | dynₛ _ => λ x, PMVt x.1.1 x.1.2
+  | dynₛ _ => λ x, PMVtable x.1.1 x.1.2
   | gstructₛ _ u 𝔄l => λ x,
       if u then default PMThin (last (plist_to_list (pmap (λ 𝔅 x0, @sem_pmeta 𝔅 x0) x)))
       else PMThin
@@ -8143,7 +8143,7 @@ Fixpoint pbrel {𝔄} : 𝔄 → list fbyte → Prop :=
   | boxₛ 𝔅 => λ v fbs, fbs_decode (ptr_mty (syn_kind 𝔅)) fbs (ptr_value v.1.1 (sem_pmeta v.2))
   | uniq_borₛ 𝔅 => λ v fbs, ∃ l, fbs_decode (ptr_mty (syn_kind 𝔅)) fbs (ptr_value l (sem_pmeta v.1))
   | rptrₛ k => λ v fbs, fbs_decode (ptr_mty k) fbs (ptr_value v.1 v.2)
-  | vt_ptrₛ => λ v fbs, fbs_decode (MPtr PTVTablePtr) fbs (ptr_value v.1 PMThin)
+  | vtable_ptrₛ => λ v fbs, fbs_decode (MPtr PTVTablePtr) fbs (ptr_value v.1 PMThin)
   | uninit_lmₛ lm => λ x fbs, ∃ bs, fbs = inr <$> bs ∧
       length bs = mty_size (lm_vmty (`lm) (ulm_pmeta (lm_kind (`lm)) x))
   | pcellₛ lm => λ g fbs, ∃ cs, fbs = inl <$> cs ∧
@@ -8178,7 +8178,7 @@ Fixpoint pbrel {𝔄} : 𝔄 → list fbyte → Prop :=
       end
   | unionₛ UL 𝔄l => λ v fbs,
       length fbs = syn_bsize (unionₛ UL 𝔄l) ∧
-      (∀ i fb, fbs !! i = Some fb → ¬ in_field (ucfields 𝔄l (union_offs UL 𝔄l) v.2) i → is_plain fb) ∧
+      (∀ i fb, fbs !! i = Some fb → ¬ in_field (ucfields 𝔄l (union_offsets UL 𝔄l) v.2) i → is_plain fb) ∧
       v.1 = union_fchunks UL 𝔄l fbs ∧
       (fix go (𝔅l: list syn_type) (os: list nat) {struct 𝔅l}
            : plist (λ 𝔅, option (proph_interp_of_syn_type 𝔅)) 𝔅l → Prop :=
@@ -8187,24 +8187,24 @@ Fixpoint pbrel {𝔄} : 𝔄 → list fbyte → Prop :=
          | 𝔅 :: 𝔅l' => λ v,
              (∀ y, phd v = Some y → pbrel y (list_slice (nth 0 os 0%nat) (syn_bsize 𝔅) fbs)) ∧
              go 𝔅l' (tail os) (ptl v)
-         end) 𝔄l (union_offs UL 𝔄l) v.2
+         end) 𝔄l (union_offsets UL 𝔄l) v.2
   (* A trait object: the bytes of its concrete value, of which the model only fixes the
      number. *)
-  | dynₛ _ => λ v fbs, length fbs = mty_size (vt_mty v.1.2)
+  | dynₛ _ => λ v fbs, length fbs = mty_size (vtable_mty v.1.2)
   | _ => λ _ fbs, fbs = []
   end.
 ```
 
-**`union_off`** — the offset of field `i` of a union in its effective layout *(prophecy/syn_type.v:2866)*
+**`union_offset`** — the offset of field `i` of a union in its effective layout *(prophecy/syn_type.v:2866)*
 ```coq
-Definition union_off (UL: union_layout) (𝔄l: syn_typel) (i: nat) : nat :=
-  nth i (union_lay UL (syn_mty <$> 𝔄l)).(ul_offs) 0%nat.
+Definition union_offset (UL: union_layout) (𝔄l: syn_typel) (i: nat) : nat :=
+  nth i (union_lay UL (syn_mty <$> 𝔄l)).(ul_offsets) 0%nat.
 ```
 
-**`struct_offs`** — the offsets of the fields of a struct *(typing/lstate.v:309)*
+**`struct_offsets`** — the offsets of the fields of a struct *(typing/lstate.v:309)*
 ```coq
-Definition struct_offs (L: struct_layout) (𝔄l: syn_typel) : list nat :=
-  (struct_lay L (syn_mty <$> 𝔄l)).(sl_offs).
+Definition struct_offsets (L: struct_layout) (𝔄l: syn_typel) : list nat :=
+  (struct_lay L (syn_mty <$> 𝔄l)).(sl_offsets).
 ```
 
 **`struct_size`** — the size of a struct *(typing/bytes_layout.v:696)*
@@ -8234,7 +8234,7 @@ Class Isoₛ {𝔄 𝔅 : syn_type} (f : 𝔄 →ₛ 𝔅) (g : 𝔅 →ₛ 𝔄
     syn_iso_bytes : syn_bytes_pres f ;
     syn_iso_bincl : syn_bincl f ;
     (* An isomorphism keeps the trait-object metadata of a value. *)
-    syn_iso_vts x : syn_vts (f ~~$ₛ x) = syn_vts x ;
+    syn_iso_vtables x : syn_vtables (f ~~$ₛ x) = syn_vtables x ;
     syn_iso_check σ x fv' w :
       syn_fval (f ~~$ₛ x) = Some fv' → fv_agree (syn_mty 𝔅) fv' w →
       ∃ fv v, syn_fval x = Some fv ∧ fv_agree (syn_mty 𝔄) fv v ∧
@@ -8408,7 +8408,7 @@ Record ghost_type `{!typeG Σ} 𝔄 := {
   gt_const : ∀ (x : ~~𝔄) π1 π2 , @vπ 𝔄 x π1 = @vπ 𝔄 x π2;
   gt_non_prophetic (x: ~~𝔄) : @ξl 𝔄 x = [];
   (* A ghost value has no trait-object metadata. *)
-  gt_novts (x: ~~𝔄) : syn_vts x = [];
+  gt_novts (x: ~~𝔄) : syn_vtables x = [];
   (* As [ty_check]: a MiniRust value that agrees with the fancy value of a ghost value is
      valid. *)
   gt_check σ (x: ~~𝔄) fv v :
@@ -8866,10 +8866,10 @@ Fixpoint pctx_hole_offset {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → nat :=
   match K in pctx 𝔅 𝔄 return ~~𝔄 → nat with
   | PHole => λ _, 0%nat
   | @GPField _ 𝔄lb 𝔄 𝔄la L u _ K _ => λ x,
-      (struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) + pctx_hole_offset K (phd (psepr x)))%nat
+      (struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) + pctx_hole_offset K (phd (psepr x)))%nat
   | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => λ _, 0%nat
-  | @PSum _ 𝔄l EL _ i w K => λ x, (enum_off EL 𝔄l i + pctx_hole_offset K (psum_proj_or i x w))%nat
-  | @PUnionF _ 𝔄l UL _ _ i w K => λ x, (union_off UL 𝔄l i + pctx_hole_offset K (union_get i x w))%nat
+  | @PSum _ 𝔄l EL _ i w K => λ x, (enum_offset EL 𝔄l i + pctx_hole_offset K (psum_proj_or i x w))%nat
+  | @PUnionF _ 𝔄l UL _ _ i w K => λ x, (union_offset UL 𝔄l i + pctx_hole_offset K (union_get i x w))%nat
   | POpened _ _ _ K => pctx_hole_offset K
   | PConcatL K _ px => λ xs, pctx_hole_offset K (take (px_len px (length xs)) xs)
   | @PConcatR _ 𝔄' _ K px => λ xs,
@@ -8896,7 +8896,7 @@ Fixpoint pctx_bset {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → nat → list fby
       match x.2 -!! i with
       | Some y =>
           (if pctx_in_region K then
-             union_merge_at (union_chs UL 𝔄l) x.1 (union_off UL 𝔄l i + pctx_hole_offset K y + o) fb
+             union_merge_at (union_chs UL 𝔄l) x.1 (union_offset UL 𝔄l i + pctx_hole_offset K y + o) fb
            else x.1, pset x.2 i (Some (pctx_bset K y o fb)))
       | None => x
       end
@@ -8978,10 +8978,10 @@ Fixpoint pctx_place {𝔅 𝔄} (K: pctx 𝔅 𝔄) (r: place_expr) : place_expr
   match K with
   | PHole => r
   | @GPField _ 𝔄lb 𝔄 𝔄la L u _ K la =>
-      pctx_place K (PEField (struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
+      pctx_place K (PEField (struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
         (if u && hnilb la then syn_kind 𝔄 else MKThin) r)
-  | @PSum _ 𝔄l EL _ i _ K => pctx_place K (PEField (enum_off EL 𝔄l i) MKThin (PEDowncast i r))
-  | @PUnionF _ 𝔄l UL _ _ i _ K => pctx_place K (PEField (union_off UL 𝔄l i) MKThin r)
+  | @PSum _ 𝔄l EL _ i _ K => pctx_place K (PEField (enum_offset EL 𝔄l i) MKThin (PEDowncast i r))
+  | @PUnionF _ 𝔄l UL _ _ i _ K => pctx_place K (PEField (union_offset UL 𝔄l i) MKThin r)
   | POpened _ _ _ K => pctx_place K r
   | @GPOwn _ 𝔄' b _ K =>
       pctx_place K (PEDeref (syn_kind 𝔄') (if b then None else Some (lm_strategy (syn_meta 𝔄'))) r)
@@ -9390,9 +9390,9 @@ Fixpoint lty_excl {𝔄} (lt: lty 𝔄) : list nat :=
   | AsSliceLty _ _ lt' => lty_excl lt'
   | AsArrayLty _ _ _ lt' => lty_excl lt'
   | @GStructLty _ _ 𝔅l L u lts =>
-      concat (zip_with (λ o ks, (λ k, o + k)%nat <$> ks) (struct_goffs L u 𝔅l)
+      concat (zip_with (λ o ks, (λ k, o + k)%nat <$> ks) (struct_goffsets L u 𝔅l)
         (hcmap (λ _ lt, lty_excl lt) lts))
-  | @SumLty _ _ 𝔅l EL _ i lt' => (λ k, enum_off EL 𝔅l i + k)%nat <$> lty_excl lt'
+  | @SumLty _ _ 𝔅l EL _ i lt' => (λ k, enum_offset EL 𝔅l i + k)%nat <$> lty_excl lt'
   | @ArrayLty _ _ 𝔅 n lt' =>
       concat ((λ j, (λ k, j * syn_bsize 𝔅 + k)%nat <$> lty_excl lt') <$> seq 0 n)
   | @ConcatLty _ _ 𝔅 l r px => lty_excl l ++ ((λ k, px_len px 0 * syn_bsize 𝔅 + k)%nat <$> lty_excl r)
@@ -9405,7 +9405,7 @@ Fixpoint lty_excl {𝔄} (lt: lty 𝔄) : list nat :=
 **`union_excl`** — the exclusive bytes of the fields of a union at their offsets (those in the range of the field) *(typing/ltype.v:2101)*
 ```coq
 Definition union_excl (UL: union_layout) (𝔅l: syn_typel) (Xs: list (list nat)) : list nat :=
-  concat (imap (λ j ks, (λ k, union_off UL 𝔅l j + k)%nat <$>
+  concat (imap (λ j ks, (λ k, union_offset UL 𝔅l j + k)%nat <$>
     filter (λ k, k < default 0%nat ((syn_bsize <$> 𝔅l) !! j))%nat ks) Xs).
 ```
 
@@ -9870,7 +9870,7 @@ Fixpoint syn_meta (𝔄: syn_type) : layout_meta :=
       plain_meta (MPtr (PTRef Mutable (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄))))
   | boxₛ 𝔄 => plain_meta (MPtr (PTBox (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄))))
   | rptrₛ k => plain_meta (ptr_mty k)
-  | vt_ptrₛ => plain_meta (MPtr PTVTablePtr)
+  | vtable_ptrₛ => plain_meta (MPtr PTVTablePtr)
   | gstructₛ L u 𝔄l => if u then gtail_meta L ((λ 𝔄, syn_meta 𝔄) <$> 𝔄l) else
       struct_meta L ((λ 𝔄, lm_mty (syn_meta 𝔄)) <$> 𝔄l)
       ((λ 𝔄, lm_cells (syn_meta 𝔄)) <$> 𝔄l) ((λ 𝔄, lm_pbytes (syn_meta 𝔄)) <$> 𝔄l)
@@ -10985,9 +10985,9 @@ Fixpoint drop_boxes {𝔄} (lt: lty 𝔄) (e: expr) : expr :=
       (fix go {𝔅l} (j: nat) (lts: hlist lty 𝔅l) {struct lts} : expr :=
         match lts with
         | +[] => #☠%E
-        | lt +:: lts' => (drop_boxes lt (e +ₗ #(struct_goff Lay u 𝔄l j));; go (S j) lts')%E
+        | lt +:: lts' => (drop_boxes lt (e +ₗ #(struct_goffset Lay u 𝔄l j));; go (S j) lts')%E
         end) _ 0%nat lts
-  | @SumLty _ _ 𝔄l EL _ i lt' => drop_boxes lt' (e +ₗ #(enum_off EL 𝔄l i))%E
+  | @SumLty _ _ 𝔄l EL _ i lt' => drop_boxes lt' (e +ₗ #(enum_offset EL 𝔄l i))%E
   | @ArrayLty _ _ 𝔅 n lt' =>
       (fix go (j k: nat) {struct k} : expr :=
         match k with
@@ -11006,7 +11006,7 @@ Fixpoint drop_boxes {𝔄} (lt: lty 𝔄) (e: expr) : expr :=
 Lemma ls_size_align_msize vtl 𝔄 pm l :
   syn_vsized 𝔄 →
   pm_kind pm = syn_kind 𝔄 →
-  syn_kind 𝔄 ≠ MKVt →
+  syn_kind 𝔄 ≠ MKVtable →
   ptr_valid_range l (syn_msize 𝔄 pm) →
   ls_size_align vtl (lm_strategy (syn_meta 𝔄)) (pm_mval pm) = Some (syn_msize 𝔄 pm, syn_align 𝔄).
 ```
@@ -11549,7 +11549,7 @@ An unfolded union is `UnionLty UL tyl lts`, with one optional child per field (`
 ```coq
 Definition union_merge (UL: union_layout) (𝔄l: syn_typel) (rc: list (list fbyte))
     (i: fin (length 𝔄l)) (fb: list fbyte) : list (list fbyte) :=
-  union_merge_at (union_chs UL 𝔄l) rc (union_off UL 𝔄l i) fb.
+  union_merge_at (union_chs UL 𝔄l) rc (union_offset UL 𝔄l i) fb.
 ```
 
 **`syn_fbytes_ok`** — some fancy bytes of a value (at some well-formed registry) *(typing/bytes_layout.v:1291)*
@@ -11585,8 +11585,8 @@ Definition uleaves {𝔄l} (tyl: typel 𝔄l) (vm: list bool) : hlist (λ 𝔄, 
 Definition uapart (UL: union_layout) (𝔅l: syn_typel) (vm: list bool) : Prop :=
   ∀ i j: fin (length 𝔅l), i ≠ j → vm !! fin_to_nat i = Some true →
     vm !! fin_to_nat j = Some true → ¬ syn_nocell (𝔅l !!ₗ i) →
-    (union_off UL 𝔅l i + syn_bsize (𝔅l !!ₗ i) ≤ union_off UL 𝔅l j ∨
-     union_off UL 𝔅l j + syn_bsize (𝔅l !!ₗ j) ≤ union_off UL 𝔅l i)%nat.
+    (union_offset UL 𝔅l i + syn_bsize (𝔅l !!ₗ i) ≤ union_offset UL 𝔅l j ∨
+     union_offset UL 𝔅l j + syn_bsize (𝔅l !!ₗ j) ≤ union_offset UL 𝔅l i)%nat.
 ```
 
 **`type_unfold_vplace_union_instr`** — (U) unfold a union into the leaves of its fields valid in `vm` (at any hole below no shared reference), if the valid entries of the value are those of `vm`; the fields of `vm` that may embed cells are apart from the others (`uapart`; value unchanged) *(typing/place_union.v:877)*
@@ -11694,7 +11694,7 @@ Lemma type_union_invalidate_cell_vplace_instr {UL 𝔄l 𝔄} E L I p (K: pctx (
     (const +[p ◁ₗ pctx_plug K (UnionLty UL tyl (uleaves tyl (<[fin_to_nat j:=false]> vm)))])
     (λ post '-[x], λ mask π, ∀ fb, ufield_forget j (pctx_get K x.1) fb →
       post -[(pctx_bset K (pctx_set K x.1 (union_merge UL 𝔄l (pctx_get K x.1).1 j fb,
-        pset (pctx_get K x.1).2 j None)) (union_off UL 𝔄l j) fb, x.2)] mask π).
+        pset (pctx_get K x.1).2 j None)) (union_offset UL 𝔄l j) fb, x.2)] mask π).
 ```
 
 **`type_union_invalidate_leaf_cell_vplace_instr`** — (IL-c) the same on the union leaf `OfTy (union_ty UL tyl)` *(typing/place_union.v:1128)*
@@ -11709,7 +11709,7 @@ Lemma type_union_invalidate_leaf_cell_vplace_instr {UL 𝔄l 𝔄} E L I p
     (const +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl))])
     (λ post '-[x], λ mask π, ∀ fb, ufield_forget j (pctx_get K x.1) fb →
       post -[(pctx_bset K (pctx_set K x.1 (union_merge UL 𝔄l (pctx_get K x.1).1 j fb,
-        pset (pctx_get K x.1).2 j None)) (union_off UL 𝔄l j) fb, x.2)] mask π).
+        pset (pctx_get K x.1).2 j None)) (union_offset UL 𝔄l j) fb, x.2)] mask π).
 ```
 
 **`ufield_forget`** — the bytes of field `j` after its cells are forgotten: plain bytes of its size that keep the plain bytes of the chunks if entry `j` is valid, bytes that leave the chunks unchanged otherwise *(typing/place_union.v:496)*
@@ -11731,7 +11731,7 @@ Lemma type_write_union_field_instr {UL 𝔄l 𝔄} E L I p pb (K: pctx (unionₛ
   lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I
     +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl)); pb ◁ᵥ (tyl +!! i)]
-    ((pctx_vexpr K p +ₗ #(union_off UL 𝔄l i))%E <-{(ty_mty (tyl +!! i))} pb)
+    ((pctx_vexpr K p +ₗ #(union_offset UL 𝔄l i))%E <-{(ty_mty (tyl +!! i))} pb)
     (λ _, +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl))])
     (λ post '-[x; b], λ mask π, uothers_nocell (UL:=UL) i (pctx_get K x.1) ∧ ∀ fb,
       syn_fbytes_ok b fb →
@@ -11742,7 +11742,7 @@ Lemma type_write_union_field_instr {UL 𝔄l 𝔄} E L I p pb (K: pctx (unionₛ
       post
         -[(pctx_bset K
         (pctx_set K x.1 (union_merge UL 𝔄l (pctx_get K x.1).1 i fb, ponly i (Some b)))
-        (union_off UL 𝔄l i) fb, x.2)] mask π).
+        (union_offset UL 𝔄l i) fb, x.2)] mask π).
 ```
 
 **`type_write_union_empty_instr`** — (W0) write field `i` of an unfolded union of leaves (e.g. with no valid field), as `type_write_union_field_instr`; the union becomes the leaf of field `i` only *(typing/place_union.v:1956)*
@@ -11752,7 +11752,7 @@ Lemma type_write_union_empty_instr {UL 𝔄l 𝔄} E L I p pb (K: pctx (unionₛ
   lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I
     +[p ◁ₗ pctx_plug K (UnionLty UL tyl (uleaves tyl vm)); pb ◁ᵥ (tyl +!! i)]
-    ((pctx_vexpr K p +ₗ #(union_off UL 𝔄l i))%E <-{(ty_mty (tyl +!! i))} pb)
+    ((pctx_vexpr K p +ₗ #(union_offset UL 𝔄l i))%E <-{(ty_mty (tyl +!! i))} pb)
     (λ _, +[p ◁ₗ pctx_plug K (UnionLty UL tyl
       (uleaves tyl (<[fin_to_nat i:=true]> (replicate (length 𝔄l) false))))])
     (λ post '-[x; b], λ mask π, uothers_nocell (UL:=UL) i (pctx_get K x.1) ∧ ∀ fb,
@@ -11764,7 +11764,7 @@ Lemma type_write_union_empty_instr {UL 𝔄l 𝔄} E L I p pb (K: pctx (unionₛ
       post
         -[(pctx_bset K
         (pctx_set K x.1 (union_merge UL 𝔄l (pctx_get K x.1).1 i fb, ponly i (Some b)))
-        (union_off UL 𝔄l i) fb, x.2)] mask π).
+        (union_offset UL 𝔄l i) fb, x.2)] mask π).
 ```
 
 **`tctx_unfold_vplace_shr_union`** — unfold the shared view of a union at some of its valid fields (the others may be valid or not; root form) *(typing/place_union.v:2225)*
@@ -12520,8 +12520,8 @@ Lemma type_case_vplace_sum_deep {EL 𝔄l 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) 
 **`discr_rest`** — no read of the discriminator overlaps the payload of variant `j` (tagged layouts, `discr_rest_tagged`) *(typing/place_sum_any.v:756)*
 ```coq
 Definition discr_rest (EL: enum_layout) (𝔄l: syn_typel) (j: fin (length 𝔄l)) : Prop :=
-  ∀ off it, (off, it) ∈ discr_reads (enum_discr EL 𝔄l) →
-    (off + int_size it ≤ enum_off EL 𝔄l j ∨ enum_off EL 𝔄l j + syn_bsize (𝔄l !!ₗ j) ≤ off)%nat.
+  ∀ offset it, (offset, it) ∈ discr_reads (enum_discr EL 𝔄l) →
+    (offset + int_size it ≤ enum_offset EL 𝔄l j ∨ enum_offset EL 𝔄l j + syn_bsize (𝔄l !!ₗ j) ≤ offset)%nat.
 ```
 
 **`sumany_discr`** — the discriminant of an enum at any variant can be read: at each variant, `discr_rest` or the payload owns its bytes (`lty_forget`: moved-out leaves in the payload of an enum keep the bytes of the moved value; a blocked leaf owns none) *(typing/place_sum_any.v:765)*
@@ -13668,7 +13668,7 @@ Fixpoint edrop {𝔄} (t: edt 𝔄) (r: place_expr) (kn: expr) (ku: option expr)
         match ts with
         | +[] => enorm (ejump kn)
         | @hcons _ _ 𝔅 𝔄la' t' ts' =>
-            edrop t' (PEField (struct_goff L false (𝔄lb ++ 𝔅 :: 𝔄la') (length 𝔄lb)) MKThin r)
+            edrop t' (PEField (struct_goffset L false (𝔄lb ++ 𝔅 :: 𝔄la') (length 𝔄lb)) MKThin r)
               (ekont (go (lsnoc 𝔄lb 𝔅) ts' kn ku))
               ((λ u, ekont (go (lsnoc 𝔄lb 𝔅) ts' u None)) <$> ku)
         end) [] _ ts kn ku
@@ -13679,11 +13679,11 @@ Fixpoint edrop {𝔄} (t: edt 𝔄) (r: place_expr) (kn: expr) (ku: option expr)
             match ts with
             | +[] => -[]
             | t' +:: ts' =>
-                edrop t' (PEField (enum_off EL 𝔄l j) MKThin (PEDowncast j r))
+                edrop t' (PEField (enum_offset EL 𝔄l j) MKThin (PEDowncast j r))
                   (ekont (enorm (ejump kn))) ((λ u, ekont (enorm (ejump u))) <$> ku) -:: go (S j) ts'
             end) 0%nat _ ts)))%E
   | @EVariant EL 𝔄l i t' =>
-      edrop t' (PEField (enum_off EL 𝔄l i) MKThin (PEDowncast i r))
+      edrop t' (PEField (enum_offset EL 𝔄l i) MKThin (PEDowncast i r))
         (ekont (enorm (ejump kn))) ((λ u, ekont (enorm (ejump u))) <$> ku)
   | @EOpenBox 𝔅 fb t' =>
       edrop t' (PEPtr 𝔅 r) (ekont (edrop_call fb r kn ku))
@@ -14557,19 +14557,19 @@ Fixpoint psum_all {A} {F: A → Type} (P: ∀ X, F X → Prop) {Xl} : psum F Xl 
 Definition px_end (px: plen) : bool := match px with EndLength _ => true | _ => false end.
 ```
 
-**`struct_goffs`** — the offsets of the fields of a struct (generalized: `u` for a fat tail) *(typing/lstate.v:320)*
+**`struct_goffsets`** — the offsets of the fields of a struct (generalized: `u` for a fat tail) *(typing/lstate.v:320)*
 ```coq
-Definition struct_goffs (L: struct_layout) (u: bool) (𝔄l: syn_typel) : list nat :=
-  if u then tstruct_goffs L 𝔄l else struct_offs L 𝔄l.
+Definition struct_goffsets (L: struct_layout) (u: bool) (𝔄l: syn_typel) : list nat :=
+  if u then tstruct_goffsets L 𝔄l else struct_offsets L 𝔄l.
 ```
 
-**`tstruct_goffs`** — The offsets of the fields of `gstructₛ L u 𝔄l`: for `u = false` those of `struct_offs`; for `u = true` the head fields at the head layout `struct_hlay L` … *(typing/lstate.v:314)*
+**`tstruct_goffsets`** — The offsets of the fields of `gstructₛ L u 𝔄l`: for `u = false` those of `struct_offsets`; for `u = true` the head fields at the head layout `struct_hlay L` … *(typing/lstate.v:314)*
 ```coq
-Definition tstruct_goffs (L: struct_layout) (𝔄l: syn_typel) : list nat :=
+Definition tstruct_goffsets (L: struct_layout) (𝔄l: syn_typel) : list nat :=
   match last 𝔄l with
   | None => []
   | Some 𝔗 => let H := struct_hlay L (syn_mty <$> removelast 𝔄l) in
-      H.(sl_offs) ++ [hl_tail_off H (syn_align 𝔗)]
+      H.(sl_offsets) ++ [hl_tail_offset H (syn_align 𝔗)]
   end.
 ```
 
@@ -14720,12 +14720,12 @@ Fixpoint pctx_thin_ptr {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) : ~~𝔄 → thi
   match K in pctx 𝔅 𝔄 return ~~𝔄 → thin_ptr → thin_ptr with
   | PHole => λ _ l, l
   | @GPField _ 𝔄lb 𝔄 𝔄la L u _ K _ => λ x l,
-      pctx_thin_ptr K n (phd (psepr x)) (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
+      pctx_thin_ptr K n (phd (psepr x)) (l +ₗ struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
   | GPOwn _ _ K => λ x _, pctx_thin_ptr K n x.2 x.1.1
   | @PSum _ 𝔄l EL _ i w K => λ x l,
-      pctx_thin_ptr K n (psum_proj_or i x w) (l +ₗ enum_off EL 𝔄l i)
+      pctx_thin_ptr K n (psum_proj_or i x w) (l +ₗ enum_offset EL 𝔄l i)
   | @PUnionF _ 𝔄l UL _ _ i w K => λ x l,
-      pctx_thin_ptr K n (union_get i x w) (l +ₗ union_off UL 𝔄l i)
+      pctx_thin_ptr K n (union_get i x w) (l +ₗ union_offset UL 𝔄l i)
   | POpened _ _ _ K => pctx_thin_ptr K n
   | PUniq _ K => λ x _, pctx_thin_ptr K n (uniq_bor_current x) (uniq_bor_thin_ptr x)
   | PShr _ K => λ x _, pctx_thin_ptr K n x.2 x.1
@@ -14790,7 +14790,7 @@ Definition shr_num_receipts (e: nat) : nat := match e with O => 0 | S _ => 1 end
 **`struct_fields`** — the fields of the MiniRust type of a struct, with their offsets *(typing/bytes_layout.v:699)*
 ```coq
 Definition struct_fields (L: struct_layout) (𝔄l: syn_typel) : list (nat * mty) :=
-  zip (struct_offs L 𝔄l) (syn_mty <$> 𝔄l).
+  zip (struct_offsets L 𝔄l) (syn_mty <$> 𝔄l).
 ```
 
 **`uf_pat`** — the valid entries of a union whose valid fields are the siblings and the field `i` *(typing/lpath.v:714)*
@@ -15392,14 +15392,14 @@ Definition struct_vpad_at (L: struct_layout) (u: bool) (𝔄l: syn_typel) (pm: p
 
 **`fields_shr_view`** — the shared views of the fields of a struct at their offsets *(typing/place_res_ops.v:2124)*
 ```coq
-Fixpoint fields_shr_view (κ: lft) {𝔄l} (tyl: typel 𝔄l) (offs: list nat) (d g: nat)
+Fixpoint fields_shr_view (κ: lft) {𝔄l} (tyl: typel 𝔄l) (offsets: list nat) (d g: nat)
     (tid: thread_id) (l: thin_ptr) {struct tyl} : plist (~~) 𝔄l → iProp Σ :=
   match tyl in hlist _ 𝔄l return plist (~~) 𝔄l → iProp Σ with
   | +[] => λ _, True
   | ty +:: tyl' => λ xs,
-      match offs with
-      | o :: offs' => shr_view κ ty (phd xs) d g tid (l +ₗ o) ∗
-          fields_shr_view κ tyl' offs' d g tid l (ptl xs)
+      match offsets with
+      | o :: offsets' => shr_view κ ty (phd xs) d g tid (l +ₗ o) ∗
+          fields_shr_view κ tyl' offsets' d g tid l (ptl xs)
       | [] => False
       end
   end%I.
@@ -15517,7 +15517,7 @@ Global Instance fix_copy `{!NoCell 𝔄} :
 Global Instance ptr_copy: Copy ptr_ty.
 Global Instance rptr_copy k : Copy (rptr_ty k).
 Global Instance fn_ptr_copy {ℭ} (fty: type (exec_funₛ ℭ)) : Copy (fn_ptr_ty fty).
-Global Instance vt_ptr_copy {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) vw : Copy (vt_ptr_ty Tr ty vw).
+Global Instance vtable_ptr_copy {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) vw : Copy (vtable_ptr_ty Tr ty vw).
 ```
 
 **Send**
@@ -15581,7 +15581,7 @@ Global Instance local_inv_ty_send {𝔄 ℭ} (ty: type 𝔄) (pred: abstracted_s
   Send ty →
   Send (local_inv_ty ty pred).
 Global Instance join_handle_send {𝔄 ℭ} (spec: (~~ℭ) → pred' (~~𝔄)) (ty: type 𝔄) : Send (join_handle spec ty).
-Global Instance vt_ptr_send {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) vw : Send (vt_ptr_ty Tr ty vw).
+Global Instance vtable_ptr_send {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) vw : Send (vtable_ptr_ty Tr ty vw).
 Global Instance dyn_send {𝔐} (Tr: trait_spec 𝔐) α mk :
   mk_send mk →
   Send (dyn_ty Tr α mk).
@@ -15644,7 +15644,7 @@ Lemma atomic_inv_ty_sync {𝔄 ℭ} (ty: type 𝔄) (pred: (abstracted_syn_type 
   Send ty →
   Sync (atomic_inv_ty ty pred).
 Global Instance join_handle_sync {𝔄 ℭ} (spec: (~~ℭ) → pred' (~~𝔄)) (ty: type 𝔄) : Sync (join_handle spec ty).
-Global Instance vt_ptr_sync {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) vw : Sync (vt_ptr_ty Tr ty vw).
+Global Instance vtable_ptr_sync {𝔐} (Tr: trait_spec 𝔐) {ℭ} (ty: type ℭ) vw : Sync (vtable_ptr_ty Tr ty vw).
 Global Instance dyn_sync {𝔐} (Tr: trait_spec 𝔐) α mk :
   mk_sync mk →
   Sync (dyn_ty Tr α mk).
@@ -15752,7 +15752,7 @@ Notation tctx_interp tid :=
 ## Status
 
 - Generated by `tools/interface/gen_interface.py` from `tools/interface/setup.txt` and `tools/interface/manifest.txt`; regenerate with `make interface` after a full build. Do not edit by hand. Statements and definitions are quoted from the sources (lemmas without their proofs; type definitions by their header only), so the `Context` of the enclosing section (`Σ`, `typeG Σ`, …) is not shown; locations come from Coq's `Locate`, the axioms from `Print Assumptions`. Locations are relative to `src/lambda_verus/`. This version has no links; `design_docs/interface.html` is the same report with the names linked to their entries.
-- Generated: 2026-12-24; branch `renames`, HEAD `0a983c7a Rename loc to thin_ptr and the prov abbreviation to provenance (2026-12-24)`.
+- Generated: 2026-12-25; branch `rename-offset`, HEAD `9fe47f8e Merge branch 'obligation-warnings': Solve All Obligations tactics wrapped in try (no more solve_obligation_error warnings) (2026-12-24)`.
 - VerusBelt sources (`src/lambda_verus`): 301 files (114 examples), 182330 lines, 7363 lemmas/theorems, 0 `Admitted`.
 - This report: 1491 items in 5 sections.
 - Axioms (`Print Assumptions` of the 295 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.

@@ -62,7 +62,7 @@ Section atomic_invariants.
   Next Obligation. iIntros. iFrame. iIntros. done. Qed.
   Next Obligation. iIntros. done. Qed.
   Next Obligation. iIntros. done. Qed.
-  Solve All Obligations with solve_default_shr.
+  Solve All Obligations with try solve_default_shr.
   Next Obligation. intros. iIntros "H". iExact "H". Qed.
   Next Obligation. by iIntros. Qed.
   Next Obligation. solve_vtable_nil. Qed.
@@ -96,7 +96,7 @@ Section atomic_invariants.
   Next Obligation. iIntros. iFrame. iIntros. done. Qed.
   Next Obligation. iIntros. done. Qed.
   Next Obligation. iIntros. done. Qed.
-  Solve All Obligations with solve_default_shr.
+  Solve All Obligations with try solve_default_shr.
   Next Obligation. intros. iIntros "H". iExact "H". Qed.
   Next Obligation. by iIntros. Qed.
   Next Obligation. solve_vtable_nil. Qed.
