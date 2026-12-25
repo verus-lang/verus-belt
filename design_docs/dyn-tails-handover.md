@@ -582,6 +582,15 @@ Options for the user:
 - (iii) Option (a) of T7 (the node condition in `lty_wknode`), which needs none of these
   premises.
 
+**Decided (user, 2026-12-25): option (i).** Items 1–3 are approved as part of (a′) extended:
+`tctx_oplace_ofty_sumany` gets `TCForall Sized 𝔄l`; `lty_wf_to_sum_sumany` and
+`lty_wf_to_sum_sumany_uk` get `∀ j, Sized (𝔄l !!ₗ j)`; the constructors of `proj_ctx` /
+`proj_unf` (`pj_field`, `pu_hfield_own` / `pu_hfield_uniq`, `pu_t(c)index_*`) require the
+non-tail fields sized (e.g. `Forall Sized (if u then removelast … else …)`), replacing the
+weaker present condition. Also reported and not objected to: the root condition only for a
+struct at the root, and `wpos_blk` / `wpos_open` keeping `wp_root`. Any further printed item
+that needs the premise is a stop condition.
+
 ## The options of T7 as first presented
 
 Found while repairing `pctx_xacc.v` (`pctx_hole_offset_hoff`) and checking the design of
@@ -619,8 +628,8 @@ junk.
 
 ## Next steps (stage 3 onward)
 
-0. T7: decided (a′) extended (2026-12-25); implementation stopped, the user chooses between
-   (i)–(iii) of "Decision T7: implementation and stop". T6 (b) (decided): steps 1 and 3 below are one step (continue from branch
+0. T7: decided (a′) extended with option (i) of "Decision T7: implementation and stop"
+   (2026-12-25): finish the repairs listed there. T6 (b) (decided): steps 1 and 3 below are one step (continue from branch
    `dyn-tails-wip`, see "Stage 3a: state of the work"), then step 2.
 1. Stage 3a, the metadata at the place-layer sites (restriction still in place, every step
    built clean). Find the sites with `git grep -n "PMThin" -- src | grep goff`. Definitions:
