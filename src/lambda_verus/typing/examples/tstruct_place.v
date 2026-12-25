@@ -61,22 +61,22 @@ Section tstruct_place_example.
     (ConcatLty (ArrayLty 1 (OfTy i32t)) (SliceLty i32t) (ConstLength 1)) (VariableLength (of_val vi))).
 
   (** The places [b.len] and [b.data[px]] of the referent of the box [b]. *)
-  Notation len_pl b := ((PEVal b) .*{Sₛ} .[S_len_off]).
+  Notation len_pl b := ((PEVal b) .*{Sₛ} .[S_len_offset]).
   Notation elem_pl b px := (PEElem (PESubL (ConstLength 1)
-    (PESubR px (syn_bsize i32ₛ) ((PEVal b) .*{Sₛ} .[S_data_off; MKLen])))).
+    (PESubR px (syn_bsize i32ₛ) ((PEVal b) .*{Sₛ} .[S_data_offset; MKLen])))).
 
   Lemma Klen_vexpr (ld: lty (sliceₛ i32ₛ)) (vb: val) :
     pctx_vexpr (Klen ld) vb = pe_addr (len_pl vb).
-  Proof. by rewrite /pctx_vexpr /= S_goffs_len. Qed.
+  Proof. by rewrite /pctx_vexpr /= S_goffsets_len. Qed.
   Lemma Klen_vptr (ld: lty (sliceₛ i32ₛ)) (vb: val) :
     pctx_vptr (Klen ld) vb = pe_ptr (len_pl vb).
-  Proof. by rewrite /pctx_vptr /= S_goffs_len. Qed.
+  Proof. by rewrite /pctx_vptr /= S_goffsets_len. Qed.
   Lemma Kel_vexpr (lh: lty (intₛ usize)) (vb vi: val) :
     pctx_vexpr (Kel lh vi) vb = pe_addr (elem_pl vb (VariableLength vi)).
-  Proof. by rewrite /pctx_vexpr /= S_goffs_data. Qed.
+  Proof. by rewrite /pctx_vexpr /= S_goffsets_data. Qed.
   Lemma Kel_vptr (lh: lty (intₛ usize)) (vb vi: val) :
     pctx_vptr (Kel lh vi) vb = pe_ptr (elem_pl vb (VariableLength vi)).
-  Proof. by rewrite /pctx_vptr /= S_goffs_data. Qed.
+  Proof. by rewrite /pctx_vptr /= S_goffsets_data. Qed.
 
   Definition ret_bnz : predl_trans' [boxₛ Sₛ; intₛ usize; i32ₛ] (Π! [boxₛ Sₛ; intₛ usize; i32ₛ]) :=
     λ post '-[b; n; z], post -[b; n; z].

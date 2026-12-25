@@ -238,7 +238,7 @@ unwind continuation, fn may_unwind flag, two-postcondition specs") added it; the
 - **`pctx_nosum`** (l.628) is false at `PSum`, `PUnion`, `PElem`, `PConcat*`, `PAsSlice`,
   `POpened`, and at a struct with an unsized tail.
 - **Address expressions:** `pctx_vptr K e := pe_ptr (pctx_place K (PELocal e))` (l.3279).
-  `pctx_place` (l.2274) depends only on layouts: `PEField off`, `PEDeref`, `PEDowncast`.
+  `pctx_place` (l.2274) depends only on layouts: `PEField offset`, `PEDeref`, `PEDowncast`.
 - **Moved-out leaves.** `Moved ty` (`ltype.v:188`; `moved_leaf`, l.2159) owns the bytes of
   `ty`, with a ghost byte witness (`moved_wit`, l.1128). `lty_fold (Moved ty) = ty`
   (l.359ff.). Relevant rules:

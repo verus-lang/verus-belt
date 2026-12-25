@@ -247,11 +247,11 @@ Section gsp_arena.
       (* *m = 7, through m as a place; resolve m *)
       tyapply type_let. { apply (tracked_gint_new _ _ _ 7). }
       { solve_typing. } { reflexivity. }
-      iIntros (vt7). pe_simpl_subst.
+      iIntros (vtable7). pe_simpl_subst.
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vm κ trk). }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
-      { eapply (type_write_place_instr _ _ _ vm vt7 (PUniq κ PHole) (OfTy trk) trk);
+      { eapply (type_write_place_instr _ _ _ vm vtable7 (PUniq κ PHole) (OfTy trk) trk);
           [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       tyapply typed_body_tctx_incl.

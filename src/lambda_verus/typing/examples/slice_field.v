@@ -50,7 +50,7 @@ Section slice_field.
 
   (** The place [s.f[i]]: the element [i] of the referent of the fat pointer [( *s).f]. *)
   Notation f_elem s i := (PEElem (PESubL (ConstLength 1) (PESubR (VariableLength i)
-    (syn_bsize i32ₛ) ((PEVal s) .*{structₛ SL Sl} .[struct_off SL Sl 0] .*{Sₛ})))).
+    (syn_bsize i32ₛ) ((PEVal s) .*{structₛ SL Sl} .[struct_offset SL Sl 0] .*{Sₛ})))).
 
   Lemma Kel_vexpr α β (vs vi: val) : pctx_vexpr (Kel α β vi) vs = pe_addr (f_elem vs vi).
   Proof. done. Qed.
@@ -152,7 +152,7 @@ Section slice_field.
 
   (** The place [s.g[1]]: the element [1] of the referent of the shared reference [( *s).g]. *)
   Notation g_elem s := (PEElem (PESubL (ConstLength 1) (PESubR (ConstLength 1)
-    (syn_bsize i32ₛ) ((PEVal s) .*{structₛ SL Sl} .[struct_off SL Sl 1] .*{Sₛ})))).
+    (syn_bsize i32ₛ) ((PEVal s) .*{structₛ SL Sl} .[struct_offset SL Sl 1] .*{Sₛ})))).
 
   Lemma Kr_vexpr α β (vs: val) : pctx_vexpr (Kr α β) vs = pe_addr (g_elem vs).
   Proof. done. Qed.

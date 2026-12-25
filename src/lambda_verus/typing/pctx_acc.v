@@ -117,9 +117,9 @@ Section lty_forget.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind'; intros Hf; try done.
     - apply lty_forget_struct in Hf as [-> Hf]. cbn [lty_excl].
-      apply concat_nil_Forall. revert Hf. generalize (struct_goffs L false 𝔄l).
-      induction IH as [|𝔅 𝔅l lt lts IHh IHt IH']; intros offs Hf; [by destruct offs|].
-      destruct Hf as (_ & Hl & Hf). destruct offs as [|o offs]; [constructor|]. cbn [zip_with hcmap]. constructor.
+      apply concat_nil_Forall. revert Hf. generalize (struct_goffsets L false 𝔄l).
+      induction IH as [|𝔅 𝔅l lt lts IHh IHt IH']; intros offsets Hf; [by destruct offsets|].
+      destruct Hf as (_ & Hl & Hf). destruct offsets as [|o offsets]; [constructor|]. cbn [zip_with hcmap]. constructor.
       + by rewrite IHh.
       + by apply IH'.
     - destruct Hf as [_ Hf]. cbn [lty_excl]. by rewrite IH.
@@ -436,7 +436,7 @@ Section pctx_fun.
     match K in pctx 𝔅 𝔄 return ~~𝔄 → thin_ptr → iProp Σ with
     | PHole => λ _ _, True
     | @GPField _ _ _ 𝔄lb 𝔄 𝔄la L u _ K _ => λ x l,
-        pctx_ptrs K n (phd (psepr x)) (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
+        pctx_ptrs K n (phd (psepr x)) (l +ₗ struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
     (* The cell of an owned pointer, a unique borrow, a shared reference or a resolved unique
        borrow is a pointer of the metadata of its referent ([own_node], [uniq_node]), whose
        addresses are valid at the size of the value of the referent; the referent has the
@@ -445,9 +445,9 @@ Section pctx_fun.
         ⌜ptr_valid_range x.1.1 (syn_vbsize x.2)⌝ ∗ vptr_ok x.1.1 x.2 ∗
         pctx_ptrs K n x.2 x.1.1
     | @PSum _ _ _ 𝔄l EL _ i w K => λ x l,
-        pctx_ptrs K n (psum_proj_or i x w) (l +ₗ enum_off EL 𝔄l i)
+        pctx_ptrs K n (psum_proj_or i x w) (l +ₗ enum_offset EL 𝔄l i)
     | @PUnionF _ _ _ 𝔄l UL _ _ i w K => λ x l,
-        pctx_ptrs K n (union_get i x w) (l +ₗ union_off UL 𝔄l i)
+        pctx_ptrs K n (union_get i x w) (l +ₗ union_offset UL 𝔄l i)
     | PUniq _ K => λ x l, ptr_bkcell l (uniq_bor_thin_ptr x) (syn_pmeta (uniq_bor_current x)) ∗
         ⌜ptr_valid_range (uniq_bor_thin_ptr x) (syn_vbsize (uniq_bor_current x)) ∧
           syn_vsized_of (uniq_bor_current x)⌝ ∗ vptr_ok (uniq_bor_thin_ptr x) (uniq_bor_current x) ∗
@@ -477,10 +477,10 @@ Section pctx_fun.
 
   (** Without a trait object, the alignment fact is the static alignment. *)
   Lemma vptr_ok_nodyn {𝔄} l (x: ~~𝔄) :
-    syn_kind 𝔄 ≠ MKVt → vptr_ok l x ⊣⊢ ⌜thin_ptr_aligned l (syn_align 𝔄)⌝.
+    syn_kind 𝔄 ≠ MKVtable → vptr_ok l x ⊣⊢ ⌜thin_ptr_aligned l (syn_align 𝔄)⌝.
   Proof.
     intros Hk. rewrite /vptr_ok /vptr_okm lm_vmty_aligned_nodyn //.
-    have Hpk := syn_kind_pmeta x. rewrite /pm_vt_own.
+    have Hpk := syn_kind_pmeta x. rewrite /pm_vtable_own.
     destruct (syn_pmeta x); simpl in Hpk; [by rewrite /= right_id..|by rewrite -Hpk in Hk].
   Qed.
 
@@ -859,8 +859,8 @@ Section wp_pctx.
     - iIntros "(_ & %Hv & _ & Ptrs)". iDestruct (IHK with "Ptrs") as %IH. iPureIntro.
       intros ? _. by apply IH.
     - iIntros "Ptrs". iDestruct (IHK with "Ptrs") as %IH. iPureIntro. intros ? Hl.
-      have Hl' : ptr_valid_range (l +ₗ enum_off EL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)).
-      { eapply ptr_valid_range_shift; [done|]. apply enum_off_bound. }
+      have Hl' : ptr_valid_range (l +ₗ enum_offset EL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)).
+      { eapply ptr_valid_range_shift; [done|]. apply enum_offset_bound. }
       apply IH; [done|]. rewrite syn_vbsize_sized; [done|]. eapply ptr_valid_range_sized.
       rewrite /psum_proj_or. exact Hl'.
     - iIntros "(_ & [%Hv _] & _ & Ptrs)". iDestruct (IHK with "Ptrs") as %IH. iPureIntro.
@@ -882,8 +882,8 @@ Section wp_pctx.
     - iIntros "Ptrs". iDestruct (IHK with "Ptrs") as %IH. iPureIntro. intros ? Hl.
       apply IH; [done|]. simpl. by rewrite length_array_to_list -syn_bsize_array.
     - iIntros "Ptrs". iDestruct (IHK with "Ptrs") as %IH. iPureIntro. intros ? Hl.
-      have Hl' : ptr_valid_range (l +ₗ union_off UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)).
-      { eapply ptr_valid_range_shift; [done|]. apply union_off_bound. }
+      have Hl' : ptr_valid_range (l +ₗ union_offset UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)).
+      { eapply ptr_valid_range_shift; [done|]. apply union_offset_bound. }
       apply IH; [done|]. rewrite syn_vbsize_sized; [done|]. eapply ptr_valid_range_sized.
       rewrite /union_get. exact Hl'.
 
@@ -917,14 +917,14 @@ Section wp_pctx.
       of its alignment, which divides that of the struct. *)
   Lemma thin_ptr_aligned_tstruct_tail L 𝔄lb 𝔄 l :
     thin_ptr_aligned l (syn_align (tstructₛ L (𝔄lb ++ [𝔄]))) →
-    thin_ptr_aligned (l +ₗ struct_goff L true (𝔄lb ++ [𝔄]) (length 𝔄lb)) (syn_align 𝔄).
+    thin_ptr_aligned (l +ₗ struct_goffset L true (𝔄lb ++ [𝔄]) (length 𝔄lb)) (syn_align 𝔄).
   Proof.
     destruct (lm_hasdyn (syn_meta 𝔄)) eqn:Hd.
     { (* a trait-object tail: its static alignment is 1 *)
       intros _. destruct (syn_meta_hasdyn 𝔄 Hd) as [u Hu].
       rewrite /syn_align /syn_mty Hu. apply thin_ptr_aligned_1. }
-    rewrite syn_align_tstruct // /struct_goff tstruct_goffs_snoc lookup_app_r;
-      [|by rewrite length_tstruct_offs]. rewrite length_tstruct_offs Nat.sub_diag /=.
+    rewrite syn_align_tstruct // /struct_goffset tstruct_goffsets_snoc lookup_app_r;
+      [|by rewrite length_tstruct_offsets]. rewrite length_tstruct_offsets Nat.sub_diag /=.
     have Ha : 0 < syn_align 𝔄 by apply mty_align_pos, syn_mty_wf.
     intros Hal. apply (thin_ptr_aligned_field _ _ _ _ Hal); [by apply align_up_divide|].
     apply Nat.divide_lcm_r.
@@ -935,10 +935,10 @@ Section wp_pctx.
   Lemma thin_ptr_aligned_gfield L u 𝔄lb 𝔄 𝔄la l :
     lm_valid (syn_meta (gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))) →
     thin_ptr_aligned l (syn_align (gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))) →
-    thin_ptr_aligned (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)) (syn_align 𝔄).
+    thin_ptr_aligned (l +ₗ struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)) (syn_align 𝔄).
   Proof.
     intros Hv Hal. destruct u.
-    2: { rewrite /struct_goff. apply (thin_ptr_aligned_struct_field _ _ _ 𝔄); [|done].
+    2: { rewrite /struct_goffset. apply (thin_ptr_aligned_struct_field _ _ _ 𝔄); [|done].
       rewrite lookup_app_r // Nat.sub_diag //. }
     destruct 𝔄la as [|𝔄' 𝔄la _] using rev_ind.
     { by apply thin_ptr_aligned_tstruct_tail. }
@@ -950,14 +950,14 @@ Section wp_pctx.
     rewrite syn_align_tstruct // in Hal.
     have [_ [Hwf _]] := tstruct_lay_wf L hs.
     apply mty_wf_tuple_inv in Hwf as (_ & _ & _ & _ & _ & Hfa).
-    have Hj : (length 𝔄lb < length (tstruct_lay L hs).(sl_offs))%nat.
-    { rewrite length_tstruct_offs /hs length_app /=. lia. }
+    have Hj : (length 𝔄lb < length (tstruct_lay L hs).(sl_offsets))%nat.
+    { rewrite length_tstruct_offsets /hs length_app /=. lia. }
     destruct (lookup_lt_is_Some_2 _ _ Hj) as [o Ho].
-    have Hf : zip (tstruct_lay L hs).(sl_offs) (syn_mty <$> hs) !! length 𝔄lb = Some (o, syn_mty 𝔄).
+    have Hf : zip (tstruct_lay L hs).(sl_offsets) (syn_mty <$> hs) !! length 𝔄lb = Some (o, syn_mty 𝔄).
     { rewrite lookup_zip_with Ho /= list_lookup_fmap /hs lookup_app_r // Nat.sub_diag //. }
     destruct (Forall_lookup_1 _ _ _ _ Hfa Hf) as [Ho' Ha'].
-    have -> : struct_goff L true (hs ++ [𝔄']) (length 𝔄lb) = o.
-    { rewrite /struct_goff tstruct_goffs_snoc lookup_app_l // Ho //. }
+    have -> : struct_goffset L true (hs ++ [𝔄']) (length 𝔄lb) = o.
+    { rewrite /struct_goffset tstruct_goffsets_snoc lookup_app_l // Ho //. }
     apply (thin_ptr_aligned_field _ _ _ _ Hal); [done|].
     rewrite /hl_full_align. etrans; [exact Ha'|apply Nat.divide_lcm_l].
   Qed.
@@ -1004,8 +1004,8 @@ Section wp_pctx.
     - iIntros "(_ & %Hv & #Vp & Ptrs)". iDestruct (vptr_ok_salign with "Vp") as %Ha.
       iDestruct (IH _ _ HS with "Ptrs") as %IH'. iPureIntro. intros _ _. by apply IH'.
     - iIntros "Ptrs". iDestruct (IH _ _ HS with "Ptrs") as %IH'. iPureIntro. intros Hl Hal.
-      have Hl' : ptr_valid_range (l +ₗ enum_off EL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)).
-      { eapply ptr_valid_range_shift; [done|]. apply enum_off_bound. }
+      have Hl' : ptr_valid_range (l +ₗ enum_offset EL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)).
+      { eapply ptr_valid_range_shift; [done|]. apply enum_offset_bound. }
       apply IH'; [|by apply thin_ptr_aligned_enum_payload].
       rewrite syn_vbsize_sized; [done|]. eapply ptr_valid_range_sized.
       rewrite /psum_proj_or. exact Hl'.
@@ -1035,8 +1035,8 @@ Section wp_pctx.
       destruct (syn_align_slice_or 𝔄s) as [Hs| ->]; [|apply thin_ptr_aligned_1].
       have ? : Sized 𝔄s := Hs. by rewrite syn_align_slice.
     - iIntros "Ptrs". iDestruct (IH _ _ HS with "Ptrs") as %IH'. iPureIntro. intros Hl Hal.
-      have Hl' : ptr_valid_range (l +ₗ union_off UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)).
-      { eapply ptr_valid_range_shift; [done|]. apply union_off_bound. }
+      have Hl' : ptr_valid_range (l +ₗ union_offset UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)).
+      { eapply ptr_valid_range_shift; [done|]. apply union_offset_bound. }
       apply IH'; [|by apply thin_ptr_aligned_union_field].
       rewrite syn_vbsize_sized; [done|]. eapply ptr_valid_range_sized.
       rewrite /union_get. exact Hl'.
@@ -1187,7 +1187,7 @@ Section pctx_acc.
     match K in pctx 𝔅 𝔄 return ~~𝔄 → thin_ptr → list (bkend * list abyte) → iProp Σ with
     | PHole => λ _ _ _, True
     | @GPField _ _ _ 𝔄lb 𝔄 𝔄la L u _ K _ => λ x l,
-        pctx_bptrs K n (phd (psepr x)) (l +ₗ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
+        pctx_bptrs K n (phd (psepr x)) (l +ₗ struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb))
     | GPOwn _ _ K => λ x l bss,
         match bss with
         | (bkp, bs) :: bss' => bk_wf bkp ∗ ptr_vcell_atb bkp l x.1.1 (syn_pmeta x.2) bs ∗
@@ -1196,9 +1196,9 @@ Section pctx_acc.
         | [] => False
         end
     | @PSum _ _ _ 𝔄l EL _ i w K => λ x l,
-        pctx_bptrs K n (psum_proj_or i x w) (l +ₗ enum_off EL 𝔄l i)
+        pctx_bptrs K n (psum_proj_or i x w) (l +ₗ enum_offset EL 𝔄l i)
     | @PUnionF _ _ _ 𝔄l UL _ _ i w K => λ x l,
-        pctx_bptrs K n (union_get i x w) (l +ₗ union_off UL 𝔄l i)
+        pctx_bptrs K n (union_get i x w) (l +ₗ union_offset UL 𝔄l i)
     | PUniq _ K => λ x l bss,
         match bss with
         | (bkp, bs) :: bss' => bk_wf bkp ∗ ptr_vcell_atb bkp l (uniq_bor_thin_ptr x) (syn_pmeta (uniq_bor_current x)) bs ∗
@@ -2644,7 +2644,7 @@ Section pctx_acc.
       as (tπk') "(%Hb & Own & $ & $)"; [by eapply lty_hok_field|done|].
     rewrite (pctx_rbytes_noreg _ _ _ _ _ Hreg) in Hb. destruct Hb as [Hb Hbm].
     iModIntro.
-    iExists (struct_tree (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la)) (tπsb ++ tπk' :: tπsa) bs). iSplit.
+    iExists (struct_tree (struct_goffsets L u (𝔄lb ++ 𝔄 :: 𝔄la)) (tπsb ++ tπk' :: tπsa) bs). iSplit.
     { iPureIntro. rewrite /pctx_rbytes /pctx_rmarks /= Hreg. split; intros π.
       - rewrite Htπ /struct_tree /bt_fill /= !fmap_app !fmap_cons /= Hb. done.
       - rewrite Htπ /struct_tree !bt_marks_fill !fmap_app !fmap_cons /= Hbm. done. }
@@ -3175,16 +3175,16 @@ Section vroot.
 
   Lemma fields_bnode_hmap_lastb {𝔅l}
       (f: ∀ 𝔅, bool → lty 𝔅 → lpat → prfn 𝔅 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
-      (lts: hlist lty 𝔅l) offs ps rs tπs d g tid l :
+      (lts: hlist lty 𝔅l) offsets ps rs tπs d g tid l :
     hlast_prop (λ 𝔅 lt, ∀ p r tπ d g tid l, f 𝔅 true lt p r tπ d g tid l ⊣⊢ f 𝔅 false lt p r tπ d g tid l) lts →
-    fields_bnode offs (hmap_lastb f true lts) ps rs tπs d g tid l ⊣⊢
-      fields_bnode offs (hmap (λ 𝔅, f 𝔅 false) lts) ps rs tπs d g tid l.
+    fields_bnode offsets (hmap_lastb f true lts) ps rs tπs d g tid l ⊣⊢
+      fields_bnode offsets (hmap (λ 𝔅, f 𝔅 false) lts) ps rs tπs d g tid l.
   Proof.
-    induction lts as [|𝔅 𝔅l lt lts IH] in offs, ps, rs, tπs |- *; [done|]. intros H.
-    destruct offs as [|o offs], tπs as [|tπ tπs]; [done|done|done|]. destruct lts as [|𝔅' 𝔅l' lt' lts'].
+    induction lts as [|𝔅 𝔅l lt lts IH] in offsets, ps, rs, tπs |- *; [done|]. intros H.
+    destruct offsets as [|o offsets], tπs as [|tπ tπs]; [done|done|done|]. destruct lts as [|𝔅' 𝔅l' lt' lts'].
     - simpl in *. by rewrite H.
-    - change (fields_bnode (o :: offs) (f 𝔅 false lt +:: hmap_lastb f true (lt' +:: lts')) ps rs
-        (tπ :: tπs) d g tid l ⊣⊢ fields_bnode (o :: offs) (f 𝔅 false lt +:: hmap (λ 𝔅, f 𝔅 false) (lt' +:: lts'))
+    - change (fields_bnode (o :: offsets) (f 𝔅 false lt +:: hmap_lastb f true (lt' +:: lts')) ps rs
+        (tπ :: tπs) d g tid l ⊣⊢ fields_bnode (o :: offsets) (f 𝔅 false lt +:: hmap (λ 𝔅, f 𝔅 false) (lt' +:: lts'))
         ps rs (tπ :: tπs) d g tid l).
       cbn [fields_bnode]. rewrite IH //.
   Qed.

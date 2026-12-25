@@ -304,80 +304,80 @@ Fixpoint prfn_wit {𝔄} : prfn 𝔄 → ~~𝔄 :=
 Definition enum_ly (EL: enum_layout) (𝔄l: syn_typel) : enum_layout :=
   enum_lay EL (syn_mty <$> 𝔄l) (syn_pbytes <$> 𝔄l).
 (** The offsets of the payloads of an enum. *)
-Definition enum_offs (EL: enum_layout) (𝔄l: syn_typel) : list nat :=
+Definition enum_offsets (EL: enum_layout) (𝔄l: syn_typel) : list nat :=
   fst <$> (enum_ly EL 𝔄l).(el_vars).
-Definition struct_offs (L: struct_layout) (𝔄l: syn_typel) : list nat :=
-  (struct_lay L (syn_mty <$> 𝔄l)).(sl_offs).
-(** The offsets of the fields of [gstructₛ L u 𝔄l]: for [u = false] those of [struct_offs]; for
+Definition struct_offsets (L: struct_layout) (𝔄l: syn_typel) : list nat :=
+  (struct_lay L (syn_mty <$> 𝔄l)).(sl_offsets).
+(** The offsets of the fields of [gstructₛ L u 𝔄l]: for [u = false] those of [struct_offsets]; for
     [u = true] the head fields at the head layout [struct_hlay L] and the last field at the tail
     offset of its (static) alignment (MiniRust's [Tuple] with an [unsized_field]). *)
-Definition tstruct_goffs (L: struct_layout) (𝔄l: syn_typel) : list nat :=
+Definition tstruct_goffsets (L: struct_layout) (𝔄l: syn_typel) : list nat :=
   match last 𝔄l with
   | None => []
   | Some 𝔗 => let H := struct_hlay L (syn_mty <$> removelast 𝔄l) in
-      H.(sl_offs) ++ [hl_tail_off H (syn_align 𝔗)]
+      H.(sl_offsets) ++ [hl_tail_offset H (syn_align 𝔗)]
   end.
-Definition struct_goffs (L: struct_layout) (u: bool) (𝔄l: syn_typel) : list nat :=
-  if u then tstruct_goffs L 𝔄l else struct_offs L 𝔄l.
-Global Arguments tstruct_goffs : simpl never.
+Definition struct_goffsets (L: struct_layout) (u: bool) (𝔄l: syn_typel) : list nat :=
+  if u then tstruct_goffsets L 𝔄l else struct_offsets L 𝔄l.
+Global Arguments tstruct_goffsets : simpl never.
 
-Section off_folds.
+Section offset_folds.
   Context {A B: Type} {F: A → Type}.
 
   (** [f] at the position of a [psum], with the offset of that position. *)
-  Fixpoint psum_at_off (f: ∀ X, nat → F X → B) {Xl} (offs: list nat) : psum F Xl → B :=
+  Fixpoint psum_at_offset (f: ∀ X, nat → F X → B) {Xl} (offsets: list nat) : psum F Xl → B :=
     match Xl with
     | [] => absurd
     | _ :: _ => λ s, match s with
-        | inl a => f _ (default 0%nat (head offs)) a
-        | inr s' => psum_at_off f (tail offs) s'
+        | inl a => f _ (default 0%nat (head offsets)) a
+        | inr s' => psum_at_offset f (tail offsets) s'
         end
     end.
-  Lemma psum_at_off_pinj (f: ∀ X, nat → F X → B) {Xl: list A} offs i x :
-    psum_at_off f offs (@pinj _ F Xl i x) = f _ (nth (fin_to_nat i) offs 0%nat) x.
+  Lemma psum_at_offset_pinj (f: ∀ X, nat → F X → B) {Xl: list A} offsets i x :
+    psum_at_offset f offsets (@pinj _ F Xl i x) = f _ (nth (fin_to_nat i) offsets 0%nat) x.
   Proof.
-    revert offs. induction Xl as [|X Xl IH]; intros offs; [inv_fin i|].
-    revert x. inv_fin i; [by destruct offs|]. intros j x. simpl.
-    rewrite IH. destruct offs; [|done].
+    revert offsets. induction Xl as [|X Xl IH]; intros offsets; [inv_fin i|].
+    revert x. inv_fin i; [by destruct offsets|]. intros j x. simpl.
+    rewrite IH. destruct offsets; [|done].
     have Hn: ∀ n, nth n (@nil nat) 0%nat = 0%nat by intros [].
     change (tail (@nil nat)) with (@nil nat). by rewrite Hn.
   Qed.
 
   (** [f] at each [Some] position of a [plist] of options, with the offset of that position,
       folded from the last position to the first. *)
-  Fixpoint popt_fold_off (f: ∀ X, nat → F X → B → B) {Xl} (offs: list nat) :
+  Fixpoint popt_fold_offset (f: ∀ X, nat → F X → B → B) {Xl} (offsets: list nat) :
       plist (λ X, option (F X)) Xl → B → B :=
     match Xl with
     | [] => λ _ b, b
     | _ :: _ => λ '(o -:: xl') b,
-        let b' := popt_fold_off f (tail offs) xl' b in
-        match o with Some a => f _ (default 0%nat (head offs)) a b' | None => b' end
+        let b' := popt_fold_offset f (tail offsets) xl' b in
+        match o with Some a => f _ (default 0%nat (head offsets)) a b' | None => b' end
     end.
 
-  Lemma popt_fold_off_pnone (f: ∀ X, nat → F X → B → B) Xl offs b :
-    popt_fold_off f (Xl:=Xl) offs (pnone Xl) b = b.
-  Proof. revert offs. induction Xl as [|X Xl IH]; intros offs; [done|]. apply IH. Qed.
+  Lemma popt_fold_offset_pnone (f: ∀ X, nat → F X → B → B) Xl offsets b :
+    popt_fold_offset f (Xl:=Xl) offsets (pnone Xl) b = b.
+  Proof. revert offsets. induction Xl as [|X Xl IH]; intros offsets; [done|]. apply IH. Qed.
 
-  Lemma popt_fold_off_ponly (f: ∀ X, nat → F X → B → B) {Xl: list A} offs i x b :
-    popt_fold_off f offs (@ponly _ F Xl i (Some x)) b = f _ (nth (fin_to_nat i) offs 0%nat) x b.
+  Lemma popt_fold_offset_ponly (f: ∀ X, nat → F X → B → B) {Xl: list A} offsets i x b :
+    popt_fold_offset f offsets (@ponly _ F Xl i (Some x)) b = f _ (nth (fin_to_nat i) offsets 0%nat) x b.
   Proof.
-    revert offs. induction Xl as [|X Xl IH]; intros offs; [inv_fin i|].
+    revert offsets. induction Xl as [|X Xl IH]; intros offsets; [inv_fin i|].
     revert x. inv_fin i.
-    - intros x. simpl. rewrite popt_fold_off_pnone. by destruct offs.
-    - intros j x. simpl. rewrite IH. destruct offs; [|done].
+    - intros x. simpl. rewrite popt_fold_offset_pnone. by destruct offsets.
+    - intros j x. simpl. rewrite IH. destruct offsets; [|done].
       have Hn: ∀ n, nth n (@nil nat) 0%nat = 0%nat by intros [].
       change (tail (@nil nat)) with (@nil nat). by rewrite Hn.
   Qed.
 
   (** An invariant of the accumulator. *)
-  Lemma popt_fold_off_ind (P: B → Prop) (f: ∀ X, nat → F X → B → B) {Xl} offs
+  Lemma popt_fold_offset_ind (P: B → Prop) (f: ∀ X, nat → F X → B → B) {Xl} offsets
       (xl: plist (λ X, option (F X)) Xl) b :
-    P b → (∀ X o a b', P b' → P (f X o a b')) → P (popt_fold_off f offs xl b).
+    P b → (∀ X o a b', P b' → P (f X o a b')) → P (popt_fold_offset f offsets xl b).
   Proof.
-    intros Hb Hf. revert offs xl. induction Xl as [|X Xl IH]; intros offs xl; [done|].
+    intros Hb Hf. revert offsets xl. induction Xl as [|X Xl IH]; intros offsets xl; [done|].
     destruct xl as [[a|] xl]; simpl; [apply Hf|]; apply IH.
   Qed.
-End off_folds.
+End offset_folds.
 
 (** * The bytes of the prophetic leaves of a region
 
@@ -414,21 +414,21 @@ Fixpoint prfn_bmask {𝔄} : prfn 𝔄 → nat → proph (list (option fbyte)) :
   match 𝔄 return prfn 𝔄 → nat → proph (list (option fbyte)) with
   | enumₛ EL 𝔅l => λ r n π, match r with
       | inl lr => place_rfn_bmask lr n π
-      | inr s => psum_at_off (λ X o r',
+      | inr s => psum_at_offset (λ X o r',
           bmask_at o (prfn_bmask (𝔄:=X) r' (syn_bsize X) π) (replicate n None))
-          (enum_offs EL 𝔅l) s
+          (enum_offsets EL 𝔅l) s
       end
   (* The masks of the valid fields of a union may overlap: merged, [Some] wins
      ([bmask_merge]). *)
   | unionₛ UL 𝔅l => λ r n π, match r with
       | inl lr => place_rfn_bmask lr n π
-      | inr s => popt_fold_off (λ X o r' acc,
+      | inr s => popt_fold_offset (λ X o r' acc,
           bmask_merge o (prfn_bmask (𝔄:=X) r' (syn_bsize X) π) acc)
-          (union_offs UL 𝔅l) s.2 (replicate n None)
+          (union_offsets UL 𝔅l) s.2 (replicate n None)
       end
   | gstructₛ L u 𝔅l => λ r n π, match r with
       | inl lr => place_rfn_bmask lr n π
-      | inr rs => fill_fields (zip (struct_goffs L u 𝔅l)
+      | inr rs => fill_fields (zip (struct_goffsets L u 𝔅l)
           (plist_to_list (pmap (G:=λ _, list (option fbyte))
             (λ X r', prfn_bmask (𝔄:=X) r' (fslot u r') π) rs))) (replicate n None)
       end
@@ -462,8 +462,8 @@ Definition uover (chs: list (nat * nat)) (rc: list (list fbyte)) (o: nat)
     with the masks of the valid fields. *)
 Definition prfn_uchunks {UL 𝔅l} (rc: list (list fbyte))
     (rs: plist (λ 𝔅, option (prfn 𝔅)) 𝔅l) : proph (list (list fbyte)) :=
-  λ π, popt_fold_off (λ X o r' acc, uover (union_chs UL 𝔅l) acc o (prfn_bmask (𝔄:=X) r' (syn_bsize X) π))
-    (union_offs UL 𝔅l) rs rc.
+  λ π, popt_fold_offset (λ X o r' acc, uover (union_chs UL 𝔅l) acc o (prfn_bmask (𝔄:=X) r' (syn_bsize X) π))
+    (union_offsets UL 𝔅l) rs rc.
 
 (** The denotation of a refinement. *)
 Fixpoint prfn_den {𝔄} : prfn 𝔄 → proph 𝔄 :=
@@ -503,11 +503,11 @@ Fixpoint prfn_den {𝔄} : prfn 𝔄 → proph 𝔄 :=
 
 (** ** Laws of the masks of regions *)
 
-Lemma psum_at_off_ind {A B} {F: A → Type} (P: B → Prop) (f: ∀ X, nat → F X → B) {Xl} offs
+Lemma psum_at_offset_ind {A B} {F: A → Type} (P: B → Prop) (f: ∀ X, nat → F X → B) {Xl} offsets
     (s: psum F Xl) :
-  (∀ X o a, P (f X o a)) → P (psum_at_off f offs s).
+  (∀ X o a, P (f X o a)) → P (psum_at_offset f offsets s).
 Proof.
-  intros Hf. revert offs s. induction Xl as [|X Xl IH]; intros offs s; [destruct s|].
+  intros Hf. revert offsets s. induction Xl as [|X Xl IH]; intros offsets s; [destruct s|].
   destruct s as [a|s]; [apply Hf|apply IH].
 Qed.
 
@@ -525,9 +525,9 @@ Proof.
   destruct 𝔄; destruct r as [lr|rr]; try apply length_place_rfn_bmask; simpl;
     try apply length_replicate.
   - by rewrite length_fill_fields length_replicate.
-  - apply (psum_at_off_ind (λ acc, length acc = n)). intros. by rewrite length_bmask_at length_replicate.
+  - apply (psum_at_offset_ind (λ acc, length acc = n)). intros. by rewrite length_bmask_at length_replicate.
   - by rewrite length_fill_fields length_replicate.
-  - apply (popt_fold_off_ind (λ acc, length acc = n)); [apply length_replicate|].
+  - apply (popt_fold_offset_ind (λ acc, length acc = n)); [apply length_replicate|].
     intros ????. by rewrite length_bmask_merge.
 Qed.
 
@@ -730,10 +730,10 @@ Global Arguments prfn_union : simpl never.
 
 Lemma prfn_den_union {UL 𝔄l} i rc (r: prfn (𝔄l !!ₗ i)) :
   prfn_den (prfn_union (UL:=UL) i rc r) = λ π,
-    (uover (union_chs UL 𝔄l) rc (union_off UL 𝔄l i) (prfn_bmask r (syn_bsize (𝔄l !!ₗ i)) π),
+    (uover (union_chs UL 𝔄l) rc (union_offset UL 𝔄l i) (prfn_bmask r (syn_bsize (𝔄l !!ₗ i)) π),
      ponly i (Some (prfn_den r π))).
 Proof.
-  rewrite /prfn_union /=. fun_ext=> π. rewrite /prfn_uchunks popt_fold_off_ponly.
+  rewrite /prfn_union /=. fun_ext=> π. rewrite /prfn_uchunks popt_fold_offset_ponly.
   by rewrite (pmap_opt_ponly (λ _ r', prfn_den r' π)).
 Qed.
 
@@ -833,15 +833,15 @@ Proof.
   - (* gstruct *) f_equal. f_equal. f_equal. rewrite prfn_rsv_struct in Hr.
     induction l as [|X Xl IH]; [done|]. destruct rr as [r rs], Hr as [Hr Hrs]. simpl.
     f_equal; [by apply (FIX _ r _ Hr)|by apply IH].
-  - (* enum *) generalize (enum_offs e l). induction l as [|X Xl IH]; [by destruct rr|].
-    intros offs. destruct rr as [r|rs]; simpl in Hr |- *.
+  - (* enum *) generalize (enum_offsets e l). induction l as [|X Xl IH]; [by destruct rr|].
+    intros offsets. destruct rr as [r|rs]; simpl in Hr |- *.
     + by rewrite (FIX _ r _ Hr π π' Hπ).
     + by apply IH.
   - (* slice *) f_equal. apply imap_ext=> j e Hj. f_equal. apply (FIX _ e _); [|done].
     by apply (Forall_lookup_1 _ _ _ _ Hr Hj).
-  - (* union *) destruct rr as [rc s]. simpl in Hr |- *. generalize (union_offs u l).
+  - (* union *) destruct rr as [rc s]. simpl in Hr |- *. generalize (union_offsets u l).
     generalize (replicate n (@None fbyte)). induction l as [|X Xl IH]; [done|].
-    intros acc offs. destruct s as [[r|] s], Hr as [Hr Hrs]; simpl.
+    intros acc offsets. destruct s as [[r|] s], Hr as [Hr Hrs]; simpl.
     + by rewrite (FIX _ r _ Hr π π' Hπ) (IH s Hrs).
     + by apply IH.
 Qed.

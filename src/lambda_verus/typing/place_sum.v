@@ -5,7 +5,7 @@
   variant [i] of its value and, in branch [i], unfolds the leaf into a _sum place_ at
   variant [i], [SumLty EL tyl i (OfTy (tyl +!! i))] (whose payload is the leaf of the
   variant; the specification of the branch knows the variant). The payload is reached
-  by the context step [PSum EL tyl i w K] (at [enum_off EL 𝔄l i], [lpath.v]), so that the general rules
+  by the context step [PSum EL tyl i w K] (at [enum_offset EL 𝔄l i], [lpath.v]), so that the general rules
   for unfolding, reborrowing, shared borrows, reading, writing and unblocking leaves,
   and for dropping a place while its leaves are blocked, apply to the payload and its
   subplaces. A sum place is folded back unconditionally ([tctx_fold_oplace_sum]). A leaf
@@ -35,14 +35,14 @@ Section place_sum.
   Lemma bytes_frz_g_sum_split {EL 𝔄l} (ty: type (enumₛ EL 𝔄l)) i (tyi: type (𝔄l !!ₗ i)) y l fbs :
     bytes_frz_g ty l (pinj i y) fbs ⊢
     ∃ b1 b2 fp, ⌜fbs = (inr <$> b1) ++ fp ++ (inr <$> b2) ∧ enum_rest_ok EL 𝔄l i b1 b2 ∧
-      thin_ptr_aligned l (syn_align (enumₛ EL 𝔄l))⌝ ∗ bytes_frz_g tyi (l +ₗ enum_off EL 𝔄l i) y fp.
+      thin_ptr_aligned l (syn_align (enumₛ EL 𝔄l))⌝ ∗ bytes_frz_g tyi (l +ₗ enum_offset EL 𝔄l i) y fp.
   Proof.
     iIntros "[%Hal (%R & %fv & (%Hfb & %HR & %Hfv) & C)]".
     rewrite ty_align_eq in Hal. have Hal' := thin_ptr_aligned_enum_payload EL 𝔄l i l Hal.
     have Hfb' := Hfb. rewrite ty_fbytes_syn syn_fbytes_enum in Hfb'.
     destruct Hfb' as (b1 & fp & b2 & -> & Hr & Hp).
     have [fv' [Hfv' Hc]] : ∃ fv', tyi.(ty_fval) y = Some fv' ∧
-        ∀ l, gcells l (ty_mty ty) fv ⊣⊢ gcells (l +ₗ enum_off EL 𝔄l i) (ty_mty tyi) fv'.
+        ∀ l, gcells l (ty_mty ty) fv ⊣⊢ gcells (l +ₗ enum_offset EL 𝔄l i) (ty_mty tyi) fv'.
     { move: Hfv. rewrite -!ty_fval_eq -!ty_mty_eq syn_fval_pinj.
       destruct (syn_fval y) as [fv'|]; [|done]. intros [= <-]. exists fv'. split; [done|].
       intros l0. destruct (enum_vars_lookup EL 𝔄l i) as [tg Hv].
@@ -56,7 +56,7 @@ Section place_sum.
   Lemma bkfrz_sum {EL 𝔄l} bk (ty: type (enumₛ EL 𝔄l)) i (tyi: type (𝔄l !!ₗ i)) y l fbs :
     bkfrz bk ty l (pinj i y) fbs ⊣⊢
       ∃ b1 b2 fp, ⌜fbs = (inr <$> b1) ++ fp ++ (inr <$> b2)⌝ ∗
-        enum_rest_atb bk EL 𝔄l i l b1 b2 ∗ bkfrz bk tyi (l +ₗ enum_off EL 𝔄l i) y fp.
+        enum_rest_atb bk EL 𝔄l i l b1 b2 ∗ bkfrz bk tyi (l +ₗ enum_offset EL 𝔄l i) y fp.
   Proof.
     setoid_rewrite bkfrz_g. setoid_rewrite enum_rest_atb_eq. iSplit.
     - iIntros "[B G]".
@@ -64,13 +64,13 @@ Section place_sum.
       iDestruct (bytes_frz_g_length with "G") as %Hfp.
       iDestruct (enum_wit_bkfbytes EL 𝔄l with "B") as "[B #W]".
       { rewrite !length_app !length_fmap Hfp. destruct Hr as (_ & ? & _). lia. }
-      have Hb1 : length b1 = enum_off EL 𝔄l i by destruct Hr as (? & _).
+      have Hb1 : length b1 = enum_offset EL 𝔄l i by destruct Hr as (? & _).
       rewrite !bkfbytes_app !length_fmap Hb1 Hfp shift_thin_ptr_assoc_nat.
       iDestruct "B" as "(B1 & Bp & B2)". iExists b1, b2, fp. iSplit; [done|].
       rewrite !bkmt_b. by iFrame "∗ #".
     - iIntros "(%b1 & %b2 & %fp & -> & (B1 & B2 & %Hr & %Hal & _) & Bp & G)".
       iDestruct (bytes_frz_g_length with "G") as %Hfp.
-      have Hb1 : length b1 = enum_off EL 𝔄l i by destruct Hr as (? & _).
+      have Hb1 : length b1 = enum_offset EL 𝔄l i by destruct Hr as (? & _).
       rewrite !bkfbytes_app !length_fmap Hb1 Hfp shift_thin_ptr_assoc_nat !bkmt_b. iFrame "B1 Bp B2".
       by iApply (bytes_frz_g_sum _ i tyi with "G").
   Qed.
@@ -123,7 +123,7 @@ Section place_sum.
     prfn_bmask (lty_rfn (SumLty EL tyl i (OfTy (tyl +!! i))) (pinj i a) ζm q) n π = replicate n None.
   Proof.
     rewrite lty_rfn_sum psum_proj_pinj /prfn_sum. cbn [prfn_bmask].
-    by rewrite psum_at_off_pinj /bmask_at prfn_bmask_inl list_inserts_replicate_none.
+    by rewrite psum_at_offset_pinj /bmask_at prfn_bmask_inl list_inserts_replicate_none.
   Qed.
 
   (** Reading the discriminant of an enum from its bytes at a backend [bk], through the guard of
@@ -139,15 +139,15 @@ Section place_sum.
     iAssert (bkfbytes bk l fbs &&{↑naN}&&> gfbytes l fbs)%I as "#Gd".
     { iApply bkfbytes_guard; [|done]. trans (↑NllftG : coPset); [rewrite /bkN; solve_ndisj|done]. }
     iApply (wp_get_discr_gen _ _ _ _ _ _ (bytes_reader (fb_erase <$> fbs))
-      (λ off it, thin_ptr_aligned (l +ₗ off) (mty_align (MInt it)) ∧ (0 < int_size it)%nat)
+      (λ offset it, thin_ptr_aligned (l +ₗ offset) (mty_align (MInt it)) ∧ (0 < int_size it)%nat)
       (λ _, bkfbytes bk l fbs) _ (discr_depth _) with "[] H [HΦ]");
       [done|exact Hd|done| | |by iIntros (k)].
-    { intros off it Hr. split; [by apply (discr_aligned_enum _ _ _ _ _ Hwf Hal)|].
+    { intros offset it Hr. split; [by apply (discr_aligned_enum _ _ _ _ _ Hwf Hal)|].
       by eapply discr_reads_pos_enum. }
-    iIntros "!>" (off it z k [Hoff Hpos] Hz) "H". iMod lc_zero as "£0".
+    iIntros "!>" (offset it z k [Hoffset Hpos] Hz) "H". iMod lc_zero as "£0".
     iApply (wp_load_na_inb_guarded _ _ _ _ (VInt z) (bkfbytes bk l fbs) (gfbytes l fbs)
       (λ bs, decode_value (MInt it) bs = Some (VInt z)) 0 with "[$H $£0 $Gd]");
-      [done|intros ??; exact Hoff|done| |solve_check_value_triv| |].
+      [done|intros ??; exact Hoffset|done| |solve_check_value_triv| |].
     { intros bs Hbs ->. apply decode_value_length in Hbs. simpl in Hbs. lia. }
     { iIntros "!> HP". iDestruct (gfbytes_read_wit with "HP") as "[HP #Hw]"; [done|done|].
       iDestruct (gfbytes_read_acc with "HP") as (bs) "(%Hbs & Hbs & Cl)"; [done|].
@@ -200,7 +200,7 @@ Section typing.
     iDestruct (sum_ofty_bown_rfn with "H") as (fbs Hb [y0 ->]) "H". iExists _, (λ _, bt_leaf fbs).
     rewrite ltype_obownb_unfat //. iFrame "H". iPureIntro. split; [done|]. apply hole_keep_bytes; [intros π; by rewrite Hb| |apply hole_rpin_leaf].
     intros n' π. rewrite prfn_bmask_inl lty_rfn_sum psum_proj_pinj /prfn_sum. cbn [prfn_bmask].
-    by rewrite psum_at_off_pinj /bmask_at prfn_bmask_inl list_inserts_replicate_none.
+    by rewrite psum_at_offset_pinj /bmask_at prfn_bmask_inl list_inserts_replicate_none.
   Qed.
 
   (* Assigning a variant: on bytes, a variant is a MiniRust value

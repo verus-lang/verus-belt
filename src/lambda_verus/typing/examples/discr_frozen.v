@@ -58,7 +58,7 @@ Section discr_frozen.
       let: "z" := MLit (VInt 0) in
       jump: "return" ["z"];
       let: "v" := !ᶜ{MInt i32}
-        (pe_addr ((PEVal "b") .*{at_thin_ptrₛ opt2_i32ₛ} .*{opt2_i32ₛ} .as[1] .[enum_off OL2 Ol 1])) in
+        (pe_addr ((PEVal "b") .*{at_thin_ptrₛ opt2_i32ₛ} .*{opt2_i32ₛ} .as[1] .[enum_offset OL2 Ol 1])) in
       (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "b"]);;       (* Some(v): drop b *)
       jump: "return" ["v"]])%E.
 
@@ -130,7 +130,7 @@ Section discr_frozen.
     case: (GetDiscr (syn_mty opt2_i32ₛ) (pe_addr ((PEVal "r") .*{opt2_i32ₛ}))) of
     [ let: "z" := MLit (VInt 0) in
       jump: "return" ["z"];
-      let: "v" := !ᶜ{MInt i32} (pe_addr ((PEVal "r") .*{opt2_i32ₛ} .as[1] .[enum_off OL2 Ol 1])) in
+      let: "v" := !ᶜ{MInt i32} (pe_addr ((PEVal "r") .*{opt2_i32ₛ} .as[1] .[enum_offset OL2 Ol 1])) in
       jump: "return" ["v"]])%E.
 
   Definition pcell_goz2_spec : predl_trans'

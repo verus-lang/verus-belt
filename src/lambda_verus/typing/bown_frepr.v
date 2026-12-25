@@ -240,8 +240,8 @@ Section bown_bfacts.
     - intros j. cbn. apply IH.
   Qed.
 
-  Global Instance fields_bfacts_lty_persistent {𝔅l} offs (lts: hlist lty 𝔅l) rs F :
-    Persistent (fields_bfacts offs (hmap (λ _ lt, lty_bfacts lt) lts) rs F).
+  Global Instance fields_bfacts_lty_persistent {𝔅l} offsets (lts: hlist lty 𝔅l) rs F :
+    Persistent (fields_bfacts offsets (hmap (λ _ lt, lty_bfacts lt) lts) rs F).
   Proof.
     apply fields_bfacts_persistent. clear rs. induction lts as [|? ? lt lts IH]; cbn [hmap]; [constructor|].
     constructor; [intros ??; apply _|done].
@@ -280,24 +280,24 @@ Section bown_bfacts.
     length bs = struct_size L 𝔄l →
     (∀ k 𝔅 tπk, 𝔄l !! k = Some 𝔅 → tπs !! k = Some tπk → length (bt_bytes (tπk π)) = syn_bsize 𝔅) →
     length tπs = length 𝔄l →
-    struct_offs L 𝔄l !! k = Some o → 𝔄l !! k = Some 𝔅 → tπs !! k = Some tπk →
-    list_slice o (syn_bsize 𝔅) (bt_bytes (struct_tree (struct_goffs L false 𝔄l) tπs bs π)) =
+    struct_offsets L 𝔄l !! k = Some o → 𝔄l !! k = Some 𝔅 → tπs !! k = Some tπk →
+    list_slice o (syn_bsize 𝔅) (bt_bytes (struct_tree (struct_goffsets L false 𝔄l) tπs bs π)) =
       bt_bytes (tπk π).
   Proof.
     intros Hbs Hlen Hl Ho H𝔅 Ht. rewrite /struct_tree.
     change (bt_bytes (bt_fill ?o ?ts ?b)) with (fill_fields (zip o (bt_bytes <$> ts)) b).
-    rewrite /struct_goffs.
-    have Hlo := length_struct_offs L 𝔄l.
+    rewrite /struct_goffsets.
+    have Hlo := length_struct_offsets L 𝔄l.
     apply (list_slice_fill_zip (struct_fields L 𝔄l) _ _ _ k o (syn_mty 𝔅)).
     - rewrite /struct_fields fst_zip; [done|]. rewrite length_fmap. lia.
     - apply struct_fields_disjoint.
     - rewrite length_fmap Hbs. apply struct_fields_bounds.
     - apply Forall2_lookup=> k'. rewrite !list_lookup_fmap /struct_fields lookup_zip_with list_lookup_fmap.
       destruct (𝔄l !! k') as [𝔅'|] eqn:Ha; last first.
-      { have Ho' : struct_offs L 𝔄l !! k' = None by apply lookup_ge_None; apply lookup_ge_None in Ha; lia.
+      { have Ho' : struct_offsets L 𝔄l !! k' = None by apply lookup_ge_None; apply lookup_ge_None in Ha; lia.
         have Ht' : tπs !! k' = None by apply lookup_ge_None; apply lookup_ge_None in Ha; lia.
         rewrite Ho' Ht'. constructor. }
-      have [o' Ho'] : is_Some (struct_offs L 𝔄l !! k').
+      have [o' Ho'] : is_Some (struct_offsets L 𝔄l !! k').
       { apply lookup_lt_is_Some_2. apply lookup_lt_Some in Ha. lia. }
       have [tπk' Ht'] : is_Some (tπs !! k').
       { apply lookup_lt_is_Some_2. apply lookup_lt_Some in Ha. lia. }
@@ -309,20 +309,20 @@ Section bown_bfacts.
   Lemma struct_tree_pad L 𝔄l tπs bs π :
     (∀ k 𝔅 tπk, 𝔄l !! k = Some 𝔅 → tπs !! k = Some tπk → length (bt_bytes (tπk π)) = syn_bsize 𝔅) →
     length tπs = length 𝔄l →
-    ∀ k fb, bt_bytes (struct_tree (struct_goffs L false 𝔄l) tπs bs π) !! k = Some fb →
+    ∀ k fb, bt_bytes (struct_tree (struct_goffsets L false 𝔄l) tπs bs π) !! k = Some fb →
       ¬ in_field (struct_fields L 𝔄l) k → is_plain fb.
   Proof.
     intros Hlen Hl. rewrite /struct_tree.
     change (bt_bytes (bt_fill ?o ?ts ?b)) with (fill_fields (zip o (bt_bytes <$> ts)) b).
-    have Hlo := length_struct_offs L 𝔄l.
+    have Hlo := length_struct_offsets L 𝔄l.
     apply (pad_plain_fill _ _ _ bs).
     - rewrite /struct_fields fst_zip; [done|]. rewrite length_fmap. lia.
     - apply Forall2_lookup=> k'. rewrite !list_lookup_fmap /struct_fields lookup_zip_with list_lookup_fmap.
       destruct (𝔄l !! k') as [𝔅'|] eqn:Ha; last first.
-      { have Ho' : struct_offs L 𝔄l !! k' = None by apply lookup_ge_None; apply lookup_ge_None in Ha; lia.
+      { have Ho' : struct_offsets L 𝔄l !! k' = None by apply lookup_ge_None; apply lookup_ge_None in Ha; lia.
         have Ht' : tπs !! k' = None by apply lookup_ge_None; apply lookup_ge_None in Ha; lia.
         rewrite Ho' Ht'. constructor. }
-      have [o' Ho'] : is_Some (struct_offs L 𝔄l !! k').
+      have [o' Ho'] : is_Some (struct_offsets L 𝔄l !! k').
       { apply lookup_lt_is_Some_2. apply lookup_lt_Some in Ha. lia. }
       have [tπk' Ht'] : is_Some (tπs !! k').
       { apply lookup_lt_is_Some_2. apply lookup_lt_Some in Ha. lia. }
@@ -330,20 +330,20 @@ Section bown_bfacts.
   Qed.
 
   (** The lengths of the byte trees of the sized fields of a struct at valid ranges. *)
-  Lemma fields_bown_blen {𝔄l} bk o iv m (lts: hlist lty 𝔄l) offs ps rs tπs d g tid l :
-    forallb syn_sized 𝔄l → length offs = length 𝔄l →
-    (∀ k (o': nat) 𝔅, offs !! k = Some o' → 𝔄l !! k = Some 𝔅 → ptr_valid_range (l +ₗ o') (syn_bsize 𝔅)) →
-    fields_bnode offs (hmap_lastb (λ _ b lt, ltype_obownb bk o false (false && (false && b)) iv lt m) true lts)
+  Lemma fields_bown_blen {𝔄l} bk o iv m (lts: hlist lty 𝔄l) offsets ps rs tπs d g tid l :
+    forallb syn_sized 𝔄l → length offsets = length 𝔄l →
+    (∀ k (o': nat) 𝔅, offsets !! k = Some o' → 𝔄l !! k = Some 𝔅 → ptr_valid_range (l +ₗ o') (syn_bsize 𝔅)) →
+    fields_bnode offsets (hmap_lastb (λ _ b lt, ltype_obownb bk o false (false && (false && b)) iv lt m) true lts)
       ps rs tπs d g tid l ⊢
-    fields_bnode offs (hmap_lastb (λ _ b lt, ltype_obownb bk o false (false && (false && b)) iv lt m) true lts)
+    fields_bnode offsets (hmap_lastb (λ _ b lt, ltype_obownb bk o false (false && (false && b)) iv lt m) true lts)
       ps rs tπs d g tid l ∗
     ⌜length tπs = length 𝔄l ∧
       ∀ k 𝔅 tπk, 𝔄l !! k = Some 𝔅 → tπs !! k = Some tπk → ∀ π, length (bt_bytes (tπk π)) = syn_bsize 𝔅⌝.
   Proof.
-    revert offs ps tπs. induction lts as [|𝔅 𝔅l lt lts IH]; intros offs ps tπs Hs Hlo Hv.
+    revert offsets ps tπs. induction lts as [|𝔅 𝔅l lt lts IH]; intros offsets ps tπs Hs Hlo Hv.
     { iIntros "%H". subst. iSplit; [done|]. iPureIntro. split; [done|].
       intros k ? ? Hk. by rewrite lookup_nil in Hk. }
-    destruct offs as [|o0 offs]; [done|]. destruct tπs as [|tπ0 tπs]; [by iIntros "[]"|].
+    destruct offsets as [|o0 offsets]; [done|]. destruct tπs as [|tπ0 tπs]; [by iIntros "[]"|].
     move: Hs => /andb_True [Hs0 Hs]. simpl in Hlo.
     cbn [fields_bnode hmap_lastb]. iIntros "[H0 H]".
     have Hv0 : ptr_valid_range (l +ₗ o0) (syn_vbsize (prfn_wit (phd rs))).
@@ -356,20 +356,20 @@ Section bown_bfacts.
     - apply Hr.
   Qed.
 
-  Lemma fields_bown_bfacts {𝔄l} bk o iv m (lts: hlist lty 𝔄l) offs rs tπs d g tid l F :
-    HForall (λ _ lt, bown_bfacts_stmt lt) lts → forallb syn_sized 𝔄l → length offs = length 𝔄l →
-    (∀ k (o': nat) 𝔅 tπk, offs !! k = Some o' → 𝔄l !! k = Some 𝔅 → tπs !! k = Some tπk →
+  Lemma fields_bown_bfacts {𝔄l} bk o iv m (lts: hlist lty 𝔄l) offsets rs tπs d g tid l F :
+    HForall (λ _ lt, bown_bfacts_stmt lt) lts → forallb syn_sized 𝔄l → length offsets = length 𝔄l →
+    (∀ k (o': nat) 𝔅 tπk, offsets !! k = Some o' → 𝔄l !! k = Some 𝔅 → tπs !! k = Some tπk →
       list_slice o' (syn_bsize 𝔅) F = bt_bytes (tπk inhabitant) ∧
       ptr_valid_range (l +ₗ o') (syn_bsize 𝔅)) →
-    fields_bnode offs (hmap_lastb (λ _ b lt, ltype_obownb bk o false (false && (false && b)) iv lt m) true lts)
+    fields_bnode offsets (hmap_lastb (λ _ b lt, ltype_obownb bk o false (false && (false && b)) iv lt m) true lts)
       (hcmap (λ _ lt, lty_pat lt) lts) rs tπs d g tid l ⊢
     @[foldr (λ κ κ', κ ⊓ κ') static (hcmap (λ _ lt, lty_blft lt) lts)] &&{↑NllftG; 1}&&>
-      fields_bfacts offs (hmap (λ _ lt, lty_bfacts lt) lts) rs F.
+      fields_bfacts offsets (hmap (λ _ lt, lty_bfacts lt) lts) rs F.
   Proof.
-    intros IH. revert offs rs tπs. induction IH as [|𝔅 𝔅l lt lts Hlt _ IH'];
-      intros offs rs tπs Hs Hlo Hsl.
+    intros IH. revert offsets rs tπs. induction IH as [|𝔅 𝔅l lt lts Hlt _ IH'];
+      intros offsets rs tπs Hs Hlo Hsl.
     { iIntros "_". by iApply guards_pers_intro. }
-    destruct offs as [|o0 offs]; [done|]. destruct tπs as [|tπ0 tπs]; [by iIntros "[]"|].
+    destruct offsets as [|o0 offsets]; [done|]. destruct tπs as [|tπ0 tπs]; [by iIntros "[]"|].
     move: Hs => /andb_True [Hs0 Hs]. simpl in Hlo.
     cbn [fields_bnode hmap_lastb hmap fields_bfacts head tail default]. iIntros "[H0 H]".
     destruct (Hsl 0%nat o0 𝔅 tπ0) as [Hsl0 Hv0]; [done..|].
@@ -380,7 +380,7 @@ Section bown_bfacts.
       &&{↑NllftG; 1}&&> lty_bfacts lt (phd rs) (bt_bytes (tπ0 inhabitant)))%I as "#G0'".
     { iApply (guards_transitive_right with "[] G0"). iApply llftl_intersect_incl_l. }
     iAssert (@[lty_blft lt ⊓ foldr (λ κ κ', κ ⊓ κ') static (hcmap (λ _ lt, lty_blft lt) lts)]
-      &&{↑NllftG; 1}&&> fields_bfacts offs (hmap (λ _ lt, lty_bfacts lt) lts) (ptl rs) F)%I as "#G1'".
+      &&{↑NllftG; 1}&&> fields_bfacts offsets (hmap (λ _ lt, lty_bfacts lt) lts) (ptl rs) F)%I as "#G1'".
     { iApply (guards_transitive_right with "[] G1"). iApply llftl_intersect_incl_r. }
     iApply (guards_pers_and_wand with "G0' G1'"). by iIntros "!> $ $".
   Qed.
@@ -461,15 +461,15 @@ Section bown_bfacts.
       destruct v; [exfalso; by move: (Hv I)|].
       cbn [ltype_obownb lty_pat pat_struct]. iIntros "(%tπs & %bs & %Htπ & F & P)".
       iDestruct (struct_vpad_atb_ok with "P") as %[Hbs _].
-      have Hlo := length_struct_offs L 𝔄l.
-      have Hvf : ∀ k (o': nat) 𝔅, struct_goffs L false 𝔄l !! k = Some o' → 𝔄l !! k = Some 𝔅 →
+      have Hlo := length_struct_offsets L 𝔄l.
+      have Hvf : ∀ k (o': nat) 𝔅, struct_goffsets L false 𝔄l !! k = Some o' → 𝔄l !! k = Some 𝔅 →
           ptr_valid_range (l +ₗ o') (syn_bsize 𝔅).
       { intros k o' 𝔅 Ho H𝔅. apply (ptr_valid_range_shift _ _ _ _ Hl).
         have Hf : struct_fields L 𝔄l !! k = Some (o', syn_mty 𝔅).
         { by rewrite /struct_fields lookup_zip_with Ho list_lookup_fmap H𝔅. }
         rewrite syn_vbsize_sized //. exact (Forall_lookup_1 _ _ _ _ (struct_fields_bounds L 𝔄l) Hf). }
       have Hsz' : forallb syn_sized 𝔄l by rewrite Hsz.
-      have Hlo' : length (struct_goffs L false 𝔄l) = length 𝔄l by rewrite /struct_goffs Hlo.
+      have Hlo' : length (struct_goffsets L false 𝔄l) = length 𝔄l by rewrite /struct_goffsets Hlo.
       iDestruct (fields_bown_blen with "F") as "[F [%Hlt %Hlen]]"; [done|done|done|].
       iDestruct (fields_bown_bfacts _ _ _ _ _ _ _ _ _ _ _ _ (bt_bytes (tπ inhabitant)) with "F") as "#G"; [done|done|done| |].
       { intros k o' 𝔅 tπk Ho H𝔅 Ht. split; [|by apply (Hvf k o' 𝔅)].
@@ -574,7 +574,7 @@ exact Hlt. }
       set F := bt_bytes (tπ inhabitant).
       have HlF : length F = union_size UL 𝔅l by rewrite /F; destruct (Htp inhabitant) as [-> _].
       have Hsl : ∀ j: fin (length 𝔅l), is_Some (rs -!! j) →
-          list_slice (union_off UL 𝔅l j) (syn_bsize (𝔅l !!ₗ j)) F = bt_bytes (tπs j inhabitant).
+          list_slice (union_offset UL 𝔅l j) (syn_bsize (𝔅l !!ₗ j)) F = bt_bytes (tπs j inhabitant).
       { intros j Hj. destruct (Htp inhabitant) as (_ & Hs & _). apply Hs.
         rewrite -Hpat. by apply upat_p_lookup_true. }
       have Hpure : ubpure UL rc rs F.
@@ -591,7 +591,7 @@ exact Hlt. }
           match hmap (λ _ ol, match ol with Some lt => Some (lty_bfacts lt) | None => None end) ults +!! j,
             rs -!! j with
           | Some f, Some rj => if syn_sized (𝔅l !!ₗ j)
-              then f rj (list_slice (union_off UL 𝔅l j) (syn_bsize (𝔅l !!ₗ j)) F) else True
+              then f rj (list_slice (union_offset UL 𝔅l j) (syn_bsize (𝔅l !!ₗ j)) F) else True
           | _, _ => True
           end)%I with "[Cs]" as "Gs".
       { iApply (big_sepL_impl with "Cs"). iIntros "!>" (k j _) "C".
@@ -606,7 +606,7 @@ exact Hlt. }
         rewrite (Hsl j); [|by rewrite Er].
         iDestruct (IH j lt Ej with "C") as "#G"; [by intros []| |].
         { rewrite syn_vbsize_sized; [|by rewrite Hsj]. apply (ptr_valid_range_shift _ _ _ _ Hl).
-          rewrite syn_vbsize_union syn_bsize_union. apply union_off_bound. }
+          rewrite syn_vbsize_union syn_bsize_union. apply union_offset_bound. }
         iApply (guards_transitive_right with "[] G"). rewrite /ults_blft.
         iApply (lft_foldr_incl _ (fin_to_nat j)). by rewrite hcmap_lookup Ej. }
       iDestruct (guards_pers_list with "Gs") as "G".
@@ -630,25 +630,25 @@ End bown_bfacts.
 Section bfacts_frepr.
   Context `{!typeG Σ}.
 
-  (** The fields [rs] of a struct at their offsets [offs] in the bytes [F] represent the fancy
+  (** The fields [rs] of a struct at their offsets [offsets] in the bytes [F] represent the fancy
       values of their witnesses in a common registry. *)
-  Definition ffrepr_at {𝔄l} (offs: list nat) (rs: plist (λ 𝔅, prfn 𝔅) 𝔄l) (F: list fbyte)
+  Definition ffrepr_at {𝔄l} (offsets: list nat) (rs: plist (λ 𝔅, prfn 𝔅) 𝔄l) (F: list fbyte)
       : iProp Σ :=
     ∃ R fvs, ⌜reg_wf R ∧ mapM id (plist_to_list (pmap (λ _ r, syn_fval (prfn_wit r)) rs)) = Some fvs ∧
-      (∀ k o m fv, offs !! k = Some o → (syn_mty <$> 𝔄l) !! k = Some m → fvs !! k = Some fv →
+      (∀ k o m fv, offsets !! k = Some o → (syn_mty <$> 𝔄l) !! k = Some m → fvs !! k = Some fv →
         frepr R m (list_slice o (mty_size m) F) fv) ∧
       pforall (λ _ r, ∀ n π, prfn_bmask r n π = replicate n None) rs⌝ ∗ greg R (FVTuple fvs).
 
-  Lemma ffrepr_at_nil offs F : ⊢ ffrepr_at (𝔄l:=[]) offs -[] F.
+  Lemma ffrepr_at_nil offsets F : ⊢ ffrepr_at (𝔄l:=[]) offsets -[] F.
   Proof.
     iExists ∅, []. iSplit; [|by iApply greg_nocells]. iPureIntro.
     split_and!; [intros ???; by rewrite lookup_empty|done| |done]. intros ?????. by rewrite lookup_nil.
   Qed.
 
-  Lemma lbfrepr_ffrepr_at_cons {𝔅 𝔄l} o offs (r: prfn 𝔅) (rs: plist (λ 𝔅, prfn 𝔅) 𝔄l) F :
+  Lemma lbfrepr_ffrepr_at_cons {𝔅 𝔄l} o offsets (r: prfn 𝔅) (rs: plist (λ 𝔅, prfn 𝔅) 𝔄l) F :
     syn_sized 𝔅 →
-    lbfrepr r (list_slice o (syn_bsize 𝔅) F) ∗ ffrepr_at offs rs F ⊢
-    ffrepr_at (𝔄l:=𝔅 :: 𝔄l) (o :: offs) (r -:: rs) F.
+    lbfrepr r (list_slice o (syn_bsize 𝔅) F) ∗ ffrepr_at offsets rs F ⊢
+    ffrepr_at (𝔄l:=𝔅 :: 𝔄l) (o :: offsets) (r -:: rs) F.
   Proof.
     iIntros (Hs) "[(%R0 & %fv0 & (%HR0 & %Hfv0 & %Hrep0 & %Hm0) & #G0)
       (%R1 & %fvs & (%HR1 & %Hfvs & %Hrep1 & %Hm1) & #G1)]".
@@ -679,11 +679,11 @@ Section bfacts_frepr.
   Lemma ffrepr_at_struct L {𝔄l} (rs: plist (λ 𝔅, prfn 𝔅) 𝔄l) F :
     length F = struct_size L 𝔄l →
     (∀ k fb, F !! k = Some fb → ¬ in_field (struct_fields L 𝔄l) k → is_plain fb) →
-    ffrepr_at (struct_offs L 𝔄l) rs F ⊢ lbfrepr (𝔄:=structₛ L 𝔄l) (inr rs) F.
+    ffrepr_at (struct_offsets L 𝔄l) rs F ⊢ lbfrepr (𝔄:=structₛ L 𝔄l) (inr rs) F.
   Proof.
     iIntros (HlF Hpad) "(%R & %fvs & (%HR & %Hfvs & %Hrep & %Hm) & #G)".
     iExists R, (FVTuple fvs). iFrame "G". iPureIntro.
-    have Hlo := length_struct_offs L 𝔄l.
+    have Hlo := length_struct_offsets L 𝔄l.
     have Hlf : length (struct_fields L 𝔄l) = length 𝔄l.
     { rewrite /struct_fields length_zip_with length_fmap. lia. }
     have Hlv : length fvs = length 𝔄l.
@@ -696,7 +696,7 @@ Section bfacts_frepr.
       + done.
       + by rewrite Hlv Hlf.
       + intros k [o' m'] fv Hf Hfv. rewrite /struct_fields lookup_zip_with list_lookup_fmap in Hf.
-        destruct (struct_offs L 𝔄l !! k) as [o''|] eqn:Ho; [|done].
+        destruct (struct_offsets L 𝔄l !! k) as [o''|] eqn:Ho; [|done].
         destruct (𝔄l !! k) as [𝔅|] eqn:Ha; [|done]. simpl in Hf. injection Hf as <- <-.
         apply (Hrep k o'' (syn_mty 𝔅) fv); [done|by rewrite list_lookup_fmap Ha|done].
       + exact Hpad.
@@ -711,7 +711,7 @@ Section bfacts_frepr.
   Definition uentry_lbfrepr UL {𝔅l} (rs: plist (λ 𝔅, option (prfn 𝔅)) 𝔅l) (F: list fbyte)
       (j: fin (length 𝔅l)) : iProp Σ :=
     match rs -!! j with
-    | Some rj => lbfrepr rj (list_slice (union_off UL 𝔅l j) (syn_bsize (𝔅l !!ₗ j)) F)
+    | Some rj => lbfrepr rj (list_slice (union_offset UL 𝔅l j) (syn_bsize (𝔅l !!ₗ j)) F)
     | None => True
     end.
 
@@ -724,7 +724,7 @@ Section bfacts_frepr.
       (js: list (fin (length 𝔅l))) :
     ([∗ list] j ∈ js, uentry_lbfrepr UL rs F j) ⊢
     ∃ R, ⌜reg_wf R ∧ ∀ j rj, j ∈ js → rs -!! j = Some rj → ∃ fv, syn_fval (prfn_wit rj) = Some fv ∧
-        frepr R (syn_vmty (prfn_wit rj)) (list_slice (union_off UL 𝔅l j) (syn_bsize (𝔅l !!ₗ j)) F) fv ∧
+        frepr R (syn_vmty (prfn_wit rj)) (list_slice (union_offset UL 𝔅l j) (syn_bsize (𝔅l !!ₗ j)) F) fv ∧
         ∀ n π, prfn_bmask rj n π = replicate n None⌝ ∗
       [∗ list] j ∈ js, match rs -!! j with
         | Some rj => ∃ fv, ⌜syn_fval (prfn_wit rj) = Some fv⌝ ∗ greg R fv | None => True end.
@@ -812,7 +812,7 @@ Section bfacts_frepr.
       exists fv. split; [done|]. by rewrite syn_vmty_sized in Hrep; [|apply (Hsm j rj Ej)].
     - rewrite Hrc in Hfv Hrep. iExists R, (FVUnion rc ces). iSplit.
       + iPureIntro. split_and!; [done|done|by rewrite syn_vmty_sized|].
-        intros n π. cbn [prfn_bmask]. apply popt_fold_off_id. intros j a acc Ha.
+        intros n π. cbn [prfn_bmask]. apply popt_fold_offset_id. intros j a acc Ha.
         rewrite (Hmk j a Ha). apply bmask_merge_nones.
       + iIntros (g Hg). apply fv_cells_union_inv in Hg as (k & e & Hk & Hg).
         destruct (Hce e (elem_of_list_lookup_2 _ _ _ Hk)) as (j & _ & y & Hy & Hfy).
@@ -905,16 +905,16 @@ Section bfacts_frepr.
       clear. induction (parray_to_list rs) as [|e L IH]; [done|]. by rewrite /= IH.
     - rewrite syn_vmty_sized // syn_mty_array /array_mty /sl_mty /=. apply frepr_tuple_iff. split_and!.
       + rewrite HF. done.
-      + by rewrite length_zip_with length_replicate /array_offs length_fmap length_seq Hlv Nat.min_id.
+      + by rewrite length_zip_with length_replicate /array_offsets length_fmap length_seq Hlv Nat.min_id.
       + intros k [o m] fv Hf Hfv. apply lookup_zip_with_Some in Hf as (o' & m' & [= <- <-] & Ho & Hm').
-        apply lookup_replicate in Hm' as [-> Hk]. rewrite /array_offs list_lookup_fmap lookup_seq_lt // in Ho.
+        apply lookup_replicate in Hm' as [-> Hk]. rewrite /array_offsets list_lookup_fmap lookup_seq_lt // in Ho.
         injection Ho as <-. by apply Hrep.
       + intros i fb Hi Hn. exfalso. apply Hn. have Hi' := lookup_lt_Some _ _ _ Hi. rewrite HF in Hi'.
         have Hsz : syn_bsize 𝔅 ≠ 0%nat by intros E; rewrite E Nat.mul_0_r in Hi'; lia.
         have Hj : (i `div` syn_bsize 𝔅 < n)%nat by apply Nat.Div0.div_lt_upper_bound; lia.
         exists ((i `div` syn_bsize 𝔅) * syn_bsize 𝔅, syn_mty 𝔅)%nat. split.
         * apply (elem_of_list_lookup_2 _ (i `div` syn_bsize 𝔅)).
-          rewrite lookup_zip_with /array_offs list_lookup_fmap lookup_seq_lt // lookup_replicate_2 //.
+          rewrite lookup_zip_with /array_offsets list_lookup_fmap lookup_seq_lt // lookup_replicate_2 //.
         * simpl. rewrite (_: mty_size (syn_mty 𝔅) = syn_bsize 𝔅) //.
           have := Nat.div_mod_eq i (syn_bsize 𝔅). have := Nat.mod_upper_bound i (syn_bsize 𝔅) Hsz. nia.
     - intros n' π. apply struct_bmask_none. apply pforall_parray_to_list. done.

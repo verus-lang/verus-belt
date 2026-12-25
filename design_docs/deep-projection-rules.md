@@ -912,7 +912,7 @@ contents, is lent), no resolution of a prophecy.
   `n = length xs`.
 - `share_tail_uniq` (`typing/examples/tstruct_uniq_fat.v`): `&s.data` keeping `s` for
   `s: &mut S` (G5 item 5), `type_share_place_fat_instr` at the tail hole, program the fat pointer
-  `MkTuple [Proj 0 s +ₗ #S_data_off; Proj 1 s]`.
+  `MkTuple [Proj 0 s +ₗ #S_data_offset; Proj 1 s]`.
 - `share_slice_whole_index`: the user's literal slice example in the shared whole-blocking form,
   `&( *p)[i]` from `p ◁ₗown{16} UniqLty (OfTy (slice_ty i32t)) α` (`type_share_proj_instr`, program
   `let: "w" := &ˢ (Load Na1Ord (ptr_mty MKLen) p) in &ˢ (…[i] of "w")`), leaving

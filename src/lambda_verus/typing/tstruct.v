@@ -47,7 +47,7 @@ Section tstruct_own.
       slice tail, the end of the tail (at its offset) rounded up to the full alignment. *)
   Lemma tstruct_inst_bsize {𝔄l 𝔅} `{!Sized 𝔅} H n `{!ArrayLen n} (tyl: typel 𝔄l) (ty: type 𝔅) :
     ty_bsize (tstruct_ty H (tyl h++ +[array_ty n ty])) =
-      align_up (hl_tail_off (tstruct_lay H 𝔄l) (ty_align ty) + n * ty_bsize ty)
+      align_up (hl_tail_offset (tstruct_lay H 𝔄l) (ty_align ty) + n * ty_bsize ty)
         (hl_full_align (tstruct_lay H 𝔄l) (ty_align ty)).
   Proof.
     rewrite !ty_bsize_eq ty_align_eq /syn_bsize syn_mty_tstruct_sized; [|done].

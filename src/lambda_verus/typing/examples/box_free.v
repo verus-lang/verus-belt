@@ -48,9 +48,9 @@ Section box_free.
   Lemma drop_s2_prog nb e :
     drop_boxes (lt_s2 nb) e =
       (#☠;; ((#☠;; delete [UnOp (SizeOfOp (LSSlice 4 4))
-                (UnOp MetaOp (Load Na1Ord (ptr_mty MKLen) (e +ₗ #(struct_off SL Sl 1))));
-              UnOp (AlignOfOp (LSSlice 4 4)) (UnOp MetaOp (Load Na1Ord (ptr_mty MKLen) (e +ₗ #(struct_off SL Sl 1))));
-              UnOp ThinPtrOp (Load Na1Ord (ptr_mty MKLen) (e +ₗ #(struct_off SL Sl 1)))]);; #☠))%E.
+                (UnOp MetaOp (Load Na1Ord (ptr_mty MKLen) (e +ₗ #(struct_offset SL Sl 1))));
+              UnOp (AlignOfOp (LSSlice 4 4)) (UnOp MetaOp (Load Na1Ord (ptr_mty MKLen) (e +ₗ #(struct_offset SL Sl 1))));
+              UnOp ThinPtrOp (Load Na1Ord (ptr_mty MKLen) (e +ₗ #(struct_offset SL Sl 1)))]);; #☠))%E.
   Proof. reflexivity. Qed.
 
   Lemma drop_s2 E L I p nb :
@@ -93,8 +93,8 @@ Section box_free.
   (** The place [( *s).b[i]]: the element at the index [i] of the referent of [s.b] (the first
       element of [( *s).b[i..]]). *)
   Notation s5_elem s i := (PEElem (PESubL (ConstLength 1) (PESubR (VariableLength i)
-    (syn_bsize Biₛ) ((PEVal s) .*{structₛ SL Sl5} .[struct_off SL Sl5 1] .*{S5ₛ})))).
-  Notation s5_b s := (s +ₗ #(struct_off SL Sl5 1))%E.
+    (syn_bsize Biₛ) ((PEVal s) .*{structₛ SL Sl5} .[struct_offset SL Sl5 1] .*{S5ₛ})))).
+  Notation s5_b s := (s +ₗ #(struct_offset SL Sl5 1))%E.
   (* The program dropping [s]: the boxes of the elements other than [i] are leaked (they are
      folded leaves), the block of [s.b] is freed at the size of its value, then [s]. *)
   Notation s5_drop s i :=
@@ -159,7 +159,7 @@ Section box_free.
       { rewrite -(K5e_vexpr n0 nb nm).
         apply (type_move_place_instr _ _ _ vs (K5e n0 nb nm vi) (Bi nm)); solve_typing. }
       { solve_typing. } { reflexivity. }
-      iIntros (vt). pe_simpl_subst.
+      iIntros (vtable). pe_simpl_subst.
       (* drop s: the box s.b is freed with its moved-out element *)
       tyapply type_seq.
       { rewrite -(s5_drop_eq nb nm vs vi).

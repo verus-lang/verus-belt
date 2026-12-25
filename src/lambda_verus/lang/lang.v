@@ -33,7 +33,7 @@ Open Scope thin_ptr_scope.
       into [it]; the unchecked operations, division and remainder are UB, stuck, on overflow
       or a zero divisor: [int_bin_op_eval]);
     - [IntOvfOp op it]: [BinOp::IntWithOverflow(op)] (the pair of the wrapped result and the
-      overflow flag, [int_ovf_result]);
+      overflow flag, [int_overflow_result]);
     - the comparisons of MiniRust's [RelOp]: [LtOp], [LeOp], [GtOp], [GeOp], [CmpOp],
       [EqOp], [NeOp] on integers, Booleans, and thin and wide pointers ([val_cmp]: pointers
       are compared by their addresses, deterministically, as MiniRust's [compare_ptr]);
@@ -56,7 +56,7 @@ Open Scope thin_ptr_scope.
 Inductive bin_op : Set :=
 | MultOp | LtOp | LeOp | GtOp | GeOp | EqOp | NeOp | CmpOp | OffsetOp
 | IntOp (op : int_bin_op) (it : IntType)
-| IntOvfOp (op : int_ovf_op) (it : IntType)
+| IntOvfOp (op : int_overflow_op) (it : IntType)
 | OffsetInbOp
 | OffsetFromOp (inb nonneg : bool)
 | AlignedOp
@@ -104,9 +104,9 @@ Inductive expr :=
     the function pointer [e]. *)
 | FnAlloc (e : expr)
 | FnLoad (e : expr)
-(** Vtables ([design_docs/vtables.md]): [VtAlloc sz al e] is a pointer to a new vtable of
+(** Vtables ([design_docs/vtables.md]): [VtableAlloc sz al e] is a pointer to a new vtable of
     the size [sz], the alignment [al] and the method pointers of the tuple [e]. *)
-| VtAlloc (sz al : nat) (e : expr)
+| VtableAlloc (sz al : nat) (e : expr)
 (** MiniRust's [Abort] intrinsic: the machine stops, without UB ([AbortS], [aborted_cfg] and
     [machine_step] of [adequacy.v]). *)
 | Abort.
@@ -143,7 +143,7 @@ Fixpoint is_closed (X : list string) (e : expr) : bool :=
   | MkTuple el => forallb (is_closed X) el
   | Fork e | Load _ _ e | Proj _ e | MkVariant _ e
   | VariantTag e | VariantData e | GetDiscr _ e | MkUnion _ _ e | UnOp _ e
-  | FnAlloc e | FnLoad e | VtAlloc _ _ e => is_closed X e
+  | FnAlloc e | FnLoad e | VtableAlloc _ _ e => is_closed X e
   | MCAS _ e0 e1 e2 => is_closed X e0 && is_closed X e1 && is_closed X e2
   end.
 
@@ -181,13 +181,13 @@ Inductive lock_state :=
 Definition state' : Type := gmap thin_ptr (lock_state * abyte).
 
 (** An entry of the function heap: a function (its closure) or a vtable. *)
-Inductive fn_entry := FEFn (f : val) | FEVt (vt : vtable).
+Inductive fn_entry := FEFn (f : val) | FEVtable (vtable : vtable).
 
 (** The machine state: the byte heap, the global lock, the function heap and the alignments
     of the allocations. An entry
     [st_fns !! b = Some (a, FEFn f)] of the function heap is a function allocation with block
     (provenance) [b] at the address [a], with the closure [f] (MiniRust's zero-sized
-    allocations of [AllocationKind::Function]); [st_fns !! b = Some (a, FEVt vt)] is a vtable
+    allocations of [AllocationKind::Function]); [st_fns !! b = Some (a, FEVtable vtable)] is a vtable
     ([AllocationKind::VTable]); its entries are never changed or removed. An entry
     [st_align !! b = Some a] records that the allocation of the block [b] was made with the
     alignment [a] (MiniRust's [Allocation::align], checked by [Free]); its entries are never
@@ -234,7 +234,7 @@ Inductive ectx_item :=
 | UnOpCtx (op : un_op)
 | FnAllocCtx
 | FnLoadCtx
-| VtAllocCtx (sz al : nat).
+| VtableAllocCtx (sz al : nat).
 
 Definition fill_item (Ki : ectx_item) (e : expr) : expr :=
   match Ki with
@@ -266,7 +266,7 @@ Definition fill_item (Ki : ectx_item) (e : expr) : expr :=
   | UnOpCtx op => UnOp op e
   | FnAllocCtx => FnAlloc e
   | FnLoadCtx => FnLoad e
-  | VtAllocCtx sz al => VtAlloc sz al e
+  | VtableAllocCtx sz al => VtableAlloc sz al e
   end.
 
 (** Substitution *)
@@ -299,7 +299,7 @@ Fixpoint subst (x : string) (es : expr) (e : expr)  : expr :=
   | UnOp op e => UnOp op (subst x es e)
   | FnAlloc e => FnAlloc (subst x es e)
   | FnLoad e => FnLoad (subst x es e)
-  | VtAlloc sz al e => VtAlloc sz al (subst x es e)
+  | VtableAlloc sz al e => VtableAlloc sz al (subst x es e)
   | Abort => Abort
   end.
 
@@ -396,9 +396,9 @@ Definition fn_addr_ok (σ : state) (a : Z) : Prop :=
   (∀ b a' f, σ.(st_fns) !! b = Some (a', f) → a' ≠ a).
 
 (** The vtable at the location [l] (its block and its address). *)
-Definition vt_lookup (σ : state) (l : thin_ptr) : option vtable :=
+Definition vtable_lookup (σ : state) (l : thin_ptr) : option vtable :=
   match σ.(st_fns) !! l.1 with
-  | Some (a, FEVt vt) => if decide (a = l.2) then Some vt else None
+  | Some (a, FEVtable vtable) => if decide (a = l.2) then Some vtable else None
   | _ => None
   end.
 
@@ -442,7 +442,7 @@ Definition dereferenceable (σ : state) (l : thin_ptr) (n : nat) : Prop :=
     is at most [isize::MAX] and the [size] bytes at [l] are dereferenceable. *)
 Definition check_safe_ptr (σ : state) (full : bool) (pi : pointee_info) (l : thin_ptr)
     (meta : Value) : Prop :=
-  ∃ sz al, ls_size_align (vt_lookup σ) pi.(pi_layout) meta = Some (sz, al) ∧
+  ∃ sz al, ls_size_align (vtable_lookup σ) pi.(pi_layout) meta = Some (sz, al) ∧
     l.2 ≠ 0 ∧ thin_ptr_aligned l al ∧ pi.(pi_inhabited) = true ∧
     (full = true → int_in_range isize (Z.of_nat sz) ∧ dereferenceable σ l sz).
 
@@ -457,7 +457,7 @@ Definition check_ptr (σ : state) (pt : ptr_type) (l : thin_ptr) (meta : Value) 
   | PTBox pi => check_safe_ptr σ true pi l meta
   | PTRef Immutable pi => check_safe_ptr σ pi.(pi_freeze) pi l meta
   | PTRef Mutable pi => check_safe_ptr σ false pi l meta
-  | PTVTablePtr => is_Some (vt_lookup σ l)
+  | PTVTablePtr => is_Some (vtable_lookup σ l)
   | PTRaw _ | PTFnPtr => True
   end.
 
@@ -609,7 +609,7 @@ Inductive bin_op_eval (σ : state) : bin_op → Value → Value → Value → Pr
     int_bin_op_eval op it z1 z2 = Some r →
     bin_op_eval σ (IntOp op it) (VInt z1) (VInt z2) (VInt (int_wrap it r))
 | BinOpIntOvf op it z1 z2 :
-    bin_op_eval σ (IntOvfOp op it) (VInt z1) (VInt z2) (int_ovf_result op it z1 z2)
+    bin_op_eval σ (IntOvfOp op it) (VInt z1) (VInt z2) (int_overflow_result op it z1 z2)
 | BinOpOrd op o v1 v2 c :
     bin_op_ord op = Some o → val_cmp v1 v2 = Some c →
     bin_op_eval σ op v1 v2 (ord_result o c)
@@ -682,13 +682,13 @@ Fixpoint discr_expr (d : discr) (l : thin_ptr) : expr :=
   match d with
   | DKnown t => MLit (VInt t)
   | DInvalid => Case (MLit (VInt (-1))) []
-  | DBranch off it fb ch =>
+  | DBranch offset it fb ch =>
       App (Rec BAnon [BNamed "z"]
         ((fix go ch := match ch with
           | [] => discr_expr fb l
           | ((lo, hi), c) :: ch => Case (discr_test lo hi) [go ch; discr_expr c l]
           end) ch))
-        [Load Na1Ord (MInt it) (BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt (Z.of_nat off))))]
+        [Load Na1Ord (MInt it) (BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt (Z.of_nat offset))))]
   end.
 
 Inductive head_step : expr → state → list Empty_set → expr → state → list expr → Prop :=
@@ -887,23 +887,23 @@ Inductive head_step : expr → state → list Empty_set → expr → state → l
 | FnLoadS l f σ :
     σ.(st_fns) !! l.1 = Some (l.2, FEFn f) →
     head_step (FnLoad (MLit (VPtr l))) σ [] (of_val f) σ []
-(** [VtAlloc sz al (MkTuple ms)] makes a new vtable of the size [sz], the alignment [al] and
+(** [VtableAlloc sz al (MkTuple ms)] makes a new vtable of the size [sz], the alignment [al] and
     the method pointers [ms] (MiniRust's vtables of a well-formed program: the alignment is a
     power of two that divides the size), as [FnAlloc]: in an unused block, at an address
     available for functions (MiniRust's zero-sized allocations of [AllocationKind::VTable]). *)
-| VtAllocS sz al ms b a σ :
+| VtableAllocS sz al ms b a σ :
     is_pow2 al → Nat.divide al sz → block_unused σ b → fn_addr_ok σ a →
-    head_step (VtAlloc sz al (MLit (VTuple (VPtr <$> ms)))) σ [] (MLit (VPtr (b, a)))
-      (State σ.(st_mem) σ.(st_lock) (<[b := (a, FEVt (VTable sz al ms))]> σ.(st_fns)) σ.(st_align)) []
-(** If there is no address for a vtable ("out of memory"), [VtAlloc] does not return. *)
-| VtAllocOomS sz al ms σ :
+    head_step (VtableAlloc sz al (MLit (VTuple (VPtr <$> ms)))) σ [] (MLit (VPtr (b, a)))
+      (State σ.(st_mem) σ.(st_lock) (<[b := (a, FEVtable (VTable sz al ms))]> σ.(st_fns)) σ.(st_align)) []
+(** If there is no address for a vtable ("out of memory"), [VtableAlloc] does not return. *)
+| VtableAllocOomS sz al ms σ :
     is_pow2 al → Nat.divide al sz → (¬ ∃ a, fn_addr_ok σ a) →
-    head_step (VtAlloc sz al (MLit (VTuple (VPtr <$> ms)))) σ []
-      (VtAlloc sz al (MLit (VTuple (VPtr <$> ms)))) σ []
-(** The unary operators that read a vtable ([vt_op_eval]): the vtable at the exact pointer
+    head_step (VtableAlloc sz al (MLit (VTuple (VPtr <$> ms)))) σ []
+      (VtableAlloc sz al (MLit (VTuple (VPtr <$> ms)))) σ []
+(** The unary operators that read a vtable ([vtable_op_eval]): the vtable at the exact pointer
     (block and address, MiniRust's [vtable_from_ptr]); otherwise they are stuck (UB). *)
-| UnOpVtS op v v' σ :
-    vt_op_eval (vt_lookup σ) op v = Some v' →
+| UnOpVtableS op v v' σ :
+    vtable_op_eval (vtable_lookup σ) op v = Some v' →
     head_step (UnOp op (MLit v)) σ [] (MLit v') σ []
 (** [Abort] (MiniRust's [Abort] intrinsic) stops the machine. A thread at [Abort] steps to
     itself without changing the state, so that it is never stuck (it is not UB); the machine
@@ -1352,7 +1352,7 @@ Fixpoint expr_beq (e : expr) (e' : expr) : bool :=
   | MkUnion m i e, MkUnion m' i' e' => bool_decide (m = m') && bool_decide (i = i') && expr_beq e e'
   | UnOp op e, UnOp op' e' => bool_decide (op = op') && expr_beq e e'
   | FnAlloc e, FnAlloc e' | FnLoad e, FnLoad e' => expr_beq e e'
-  | VtAlloc sz al e, VtAlloc sz' al' e' =>
+  | VtableAlloc sz al e, VtableAlloc sz' al' e' =>
     bool_decide (sz = sz') && bool_decide (al = al') && expr_beq e e'
   | Abort, Abort => true
   | _, _ => false

@@ -23,7 +23,7 @@ Status: audit; the fixes are queued (user, 2026-12-16): B1–B5; GetDiscr in-bou
 | 3 | `Allocate` size limit (`valid_size`, `≤ isize::MAX`) | `AllocS` `lang/lang.v:505`, `alloc_ok` `:365`: no bound; `type_new_bytes_instr` `typing/subtype.v:44`: any `n > 0` | `mem/basic.md:100-103`; `prelude/target.md` (`valid_size`) | **B** | low–med | A verified `Alloc #n #a` with `n > isize::MAX` is UB in MiniRust. |
 | 4 | Results on out-of-range addresses (no wrapping) | `BinOpOffset` `lang/lang.v:423`; `val_cmp` `lang/minirust_ops.v:185`; `ExposeOp` in `un_op_eval` `:345` | `mem/pointer.md:55-59`; `lang/step/operators.md:342-352`; `lang/step/intrinsics.md:52-53` | **B** | low | `OffsetOp` is documented, but comparisons and `Expose` then give results that differ from MiniRust's. |
 | 5 | Place alignment (`Place.aligned`, decided at `Deref`) | Each access checks `mty_align` of the accessed type (`LoadNa1S` `lang/lang.v:555`, etc.); `pe_addr` `typing/place_expr.v:107` | `lang/values.md:35-38`; `lang/step/expressions.md:139-145`, `:257-262`; `statements.md:23-30` | **B**/D-new | low | VB allows a field access through a root pointer that is misaligned for the root type. VB is stricter for packed types. |
-| 6 | `GetDiscriminant` in-bounds offsets | `GetDiscrS` `lang/lang.v:616`, `discr_expr` `:481` (`l +ₗ off`) | `lang/step/expressions.md:118-122` (`ptr_offset_inbounds`) | D-new | low | Same family as the documented `+ₗ` for fields. |
+| 6 | `GetDiscriminant` in-bounds offsets | `GetDiscrS` `lang/lang.v:616`, `discr_expr` `:481` (`l +ₗ offset`) | `lang/step/expressions.md:118-122` (`ptr_offset_inbounds`) | D-new | low | Same family as the documented `+ₗ` for fields. |
 | 7 | Field and index projections: `ptr_offset_inbounds` | `+ₗ` (`pe_addr`) | `lang/step/expressions.md:291`, `:327` | D-doc | — | `design_docs/minirust-ops.md` (PtrOffset inbounds row). |
 | 8 | `Index` place, bounds UB | no `Index`; slice steps `PESubL/PESubR/PEElem` and `MultOp` | `lang/step/expressions.md:301-329` | D-doc / M | — | `minirust-ops.md` decision 4; `interface.md` place_expr ("no MiniRust counterpart"). |
 | 9 | Locals: stack allocations, `StorageLive/Dead`, dead-local UB, `Local` place | Locals are values (`PELocal e`, "junk: a value root is not in memory", `typing/place_expr.v:109`); addressable data lives in `Alloc` boxes | `lang/step/statements.md:165-200`; `lang/step/expressions.md:228-236`; `terminators.md:197-200` | D-new / M | low | Architectural. The MiniRust image of a VB program must be stated. |
@@ -55,16 +55,16 @@ Status: audit; the fixes are queued (user, 2026-12-16): B1–B5; GetDiscr in-bou
 | 35 | `Deinit`, `PlaceMention`, `Validate` | none | `statements.md:50-54`, `:95-158` | M | — | `Validate` is also the validity assertion (#1). |
 | 36 | `Assign` (typed copy) vs `MemCopy` | `MemCopy` verbatim, stuck on overlap | no byte copy; Assign is load-then-store (overlap is fine) | D-doc | — | `minirust-layout.md:1225-1227`. |
 | 37 | Integer binops | `int_bin_op_eval` `minirust_ops.v:109` | `operators.md:187-288` | S | — | `÷`/`Z.rem` truncate; shifts are arithmetic; `mod` = `rem_euclid`. |
-| 38 | `IntWithOverflow` | `int_ovf_result` | `operators.md:290-313` | S (value) / D-new (type) | trivial | MiniRust fixes the result type `with_overflow` (`types.md:351-368`). VB's rule types it at any struct layout. |
+| 38 | `IntWithOverflow` | `int_overflow_result` | `operators.md:290-313` | S (value) / D-new (type) | trivial | MiniRust fixes the result type `with_overflow` (`types.md:351-368`). VB's rule types it at any struct layout. |
 | 39 | Unary int ops, `CountOnes`, `IntToInt` | `un_op_eval` | `operators.md:20-83` | S | — | |
 | 40 | `Transmute` | `TransmuteOp` | `operators.md:85-93`; `representation.md:790-803` | S (+#1) / D-new | low | No `val_wf m1 v` premise (values are untyped). |
 | 41 | `GetThinPointer`, `GetMetadata` | `ThinPtrOp`, `MetaOp` | `operators.md:106-123` | S | — | |
-| 42 | `ComputeSize/Align`, `VTableMethodLookup` | `SizeOfOp`, `AlignOfOp`, `VtMethodOp`, `vt_op_eval` | `operators.md:131-164` | S / D-doc | — | Methods indexed by position (D-doc). |
+| 42 | `ComputeSize/Align`, `VTableMethodLookup` | `SizeOfOp`, `AlignOfOp`, `VtableMethodOp`, `vtable_op_eval` | `operators.md:131-164` | S / D-doc | — | Methods indexed by position (D-doc). |
 | 43 | `Rel` ops, `compare_ptr` | `val_cmp`, `meta_cmp`, `ord_result` | `operators.md:322-374` | S (+#4) | — | |
 | 44 | `PtrOffset { inbounds }` | `OffsetOp` (no wrap, D-doc); `OffsetInbOp` + `signed_deref` | `operators.md:383-418` | D-doc / S | — | |
 | 45 | `PtrOffsetFrom` | `BinOpOffsetFrom`, `ptr_distance` | `operators.md:420-452` | S | — | The extra explicit `isize` premise is implied in MiniRust. |
 | 46 | `ConstructWidePointer` | `MkTuple` + check in the typing | `operators.md:459-474` | D-doc | — | |
-| 47 | Constants | `MLit`, `&ᶠ`, `VtAlloc`, `addr_ptr` | `expressions.md:34-57` | D-doc / M | — | No globals (M). |
+| 47 | Constants | `MLit`, `&ᶠ`, `VtableAlloc`, `addr_ptr` | `expressions.md:34-57` | D-doc / M | — | No globals (M). |
 | 48 | `Switch`, `Goto`, `Unreachable` | `Case` (stuck outside `[0, len)`), `If`, `stuck_term` | `terminators.md:38-57` | D-new | trivial | `Case` has no fallback. A translation must use comparisons. |
 | 49 | Intrinsics `Assume`, `Abort`, `Allocate`, `Deallocate`, `Expose` | `assume`, `Abort`, `Alloc`, `Free`, `ExposeOp` | `intrinsics.md` | S / D-doc (+#2, #3) | — | |
 | 50 | `RawEq`, `PrintStd*`, `PointerWithExposedProvenance`, `GetUnwindPayload`, unwind terminators | none / unwind continuation | `intrinsics.md`, `terminators.md:384-456` | M / D-doc | — | `minirust-ops.md`, `unwinding.md`. |
@@ -225,8 +225,8 @@ the documented `+ₗ` instead of `ptr_offset_inbounds`), or add a root-alignment
 ## D-new items
 
 - **#6 `GetDiscriminant` offsets.** MiniRust reads each discriminator branch through
-  `ptr_offset_inbounds(place, offset)` (`expressions.md:118-122`), so `[l, l+off)` must be
-  dereferenceable too. VB's `discr_expr` (`lang/lang.v:481-492`) loads at `l +ₗ off` and needs only
+  `ptr_offset_inbounds(place, offset)` (`expressions.md:118-122`), so `[l, l+offset)` must be
+  dereferenceable too. VB's `discr_expr` (`lang/lang.v:481-492`) loads at `l +ₗ offset` and needs only
   the read bytes. This is more defined when `l` is before its allocation. It is the same family as
   the documented `+ₗ` for fields: extend that note to `GetDiscr`.
 - **#9 Locals are values.** MiniRust locals are `Stack` allocations: `StorageLive` allocates (and
@@ -245,7 +245,7 @@ the documented `+ₗ` instead of `ptr_offset_inbounds`), or add a root-alignment
 - **#31 `INT_MAX_ALIGN`.** `int_align` (`minirust.v:177`) is not capped. Same as x86_64; document
   the target assumption next to `PTR_SIZE`/`PTR_ALIGN`.
 - **#38 `IntWithOverflow` type.** MiniRust's result type is fixed (`types.md:351-368`: fields at
-  0 and `size`, size `size + align`). `type_int_ovf_instr` accepts any struct layout `Ls`. This is
+  0 and `size`, size `size + align`). `type_int_overflow_instr` accepts any struct layout `Ls`. This is
   only observable if the bytes are stored and reinterpreted. Suggest fixing `Ls` to MiniRust's
   layout in the rule, or noting it.
 - **#40/#51 Untyped values.** `TransmuteOp` (`minirust_ops.v:345`) has no `val_wf m1 v` premise.

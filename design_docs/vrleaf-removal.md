@@ -127,7 +127,7 @@ persistent (it holds the borrows of blocked leaves), which is why the lemma retu
 validity is stated under `pctx_in K x`, which `view_pctx_acc` gives afterwards. Cases:
 - `PHole`, `GPField`, `PSum`, `PUnionF`, `PConcatL/R`, `PElem`, `PAsSlice`: the pure arguments
   of `pctx_no_ptr_valid`. The union case covers both forms of `view_union` (leaf form and focus
-  form); only `pctx_in` (`uf_pat_lookup`, `union_off_bound`) is used.
+  form); only `pctx_in` (`uf_pat_lookup`, `union_offset_bound`) is used.
 - `POwn`: `view_own` gives `oroot_ok l' (prfn_wit r')`. With
   `prfn_pmeta (pctx_rfn K x.2 …) = syn_pmeta x.2` (`pctx_rfn_pmeta_change` / `prfn_pmeta_*`, as
   in the box case of `vcleaf_view_gen`) and `oroot_ok_pmeta`, this is
@@ -225,7 +225,7 @@ These are as in the handover, "Stage R" / "Next steps 1":
 - `lty_crleaf` with a mutual `ultys_crleaf`, and `lty_vcleaf` with `ultys_vcleaf`;
 - the union cases of `crleaf_vcleaf_gen`, `vcleaf_view_gen` (leaf form: `view_leaf` of the
   folded union gives `shr_view`; focus form: `union_rest_grd`, the children's shared views
-  (the IH at `l +ₗ union_off`, with validity from `union_off_bound`) and the multi-entry fold
+  (the IH at `l +ₗ union_offset`, with validity from `union_offset_bound`) and the multi-entry fold
   `bytes_frz_g_union_fold_all` with footprints / `guards_mfp_sep`, as in the union case of
   `shrin_share`), `crleaf_bread_gen` (on `union_cnode`) and `crleaf_copy_gen`.
 

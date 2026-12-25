@@ -349,11 +349,11 @@ Section minirust_ops.
   (** *** Arithmetic with overflow ([IntWithOverflow]): the two components of its result
       (the wrapped result and the overflow flag), as Rust's MIR uses them
       ([CheckedAdd]: the flag is asserted to be false). *)
-  Local Lemma type_int_ovf_proj_instr {𝔅} `{!NoCell 𝔅} (ty: type 𝔅) op it i
+  Local Lemma type_int_overflow_proj_instr {𝔅} `{!NoCell 𝔅} (ty: type 𝔅) op it i
       (f: Z → Z → ~~𝔅) p1 p2 E L I :
     (∀ z1 z2, int_in_range it z1 → int_in_range it z2 →
-      ∃ w, [VInt (int_wrap it (int_ovf_op_eval op z1 z2));
-            VBool (bool_decide (¬ int_in_range it (int_ovf_op_eval op z1 z2)))] !! i = Some w ∧
+      ∃ w, [VInt (int_wrap it (int_overflow_op_eval op z1 z2));
+            VBool (bool_decide (¬ int_in_range it (int_overflow_op_eval op z1 z2)))] !! i = Some w ∧
         ty.(ty_val) (f z1 z2) = Some w) →
     (∀ x d tid, ⊢ ty.(ty_gho_own) x d d tid) →
     typed_instr E L I +[p1 ◁ᵥ int_ty it; p2 ◁ᵥ int_ty it]
@@ -365,31 +365,31 @@ Section minirust_ops.
     wp_bind p2. iApply (wp_val with "p2"). iIntros (w2 d2 _ [-> ?]%int_ty_val_inv) "_ _". simpl.
     destruct (Hf z1 z2) as (w & Hi & Hw); [done..|].
     iMod persistent_time_receipt_0 as "⧖".
-    eapply (tac_wp_pure [ProjCtx i]); [apply pure_int_ovf|done|tc_solve|simpl].
+    eapply (tac_wp_pure [ProjCtx i]); [apply pure_int_overflow|done|tc_solve|simpl].
     eapply (tac_wp_pure []); [by apply pure_proj|done|tc_solve|simpl; iApply wp_value].
     iExists -[f z1 z2]. iFrame "Obs". iSplit; [|done]. rewrite tctx_val_val. iExists 0%nat.
     iFrame "⧖". iSplit; [done|]. iApply Hgho.
   Qed.
 
-  Lemma type_int_ovf_res_instr op it p1 p2 E L I :
+  Lemma type_int_overflow_res_instr op it p1 p2 E L I :
     typed_instr E L I +[p1 ◁ᵥ int_ty it; p2 ◁ᵥ int_ty it]
       (Proj 0 (BinOp (IntOvfOp op it) p1 p2))
-      (λ v, +[v ◁ᵥ int_ty it]) (λ post '-[z1; z2], post -[int_wrap it (int_ovf_op_eval op z1 z2)]).
+      (λ v, +[v ◁ᵥ int_ty it]) (λ post '-[z1; z2], post -[int_wrap it (int_overflow_op_eval op z1 z2)]).
   Proof.
-    apply (type_int_ovf_proj_instr (int_ty it) op it 0
-      (λ z1 z2, int_wrap it (int_ovf_op_eval op z1 z2))); [|done].
+    apply (type_int_overflow_proj_instr (int_ty it) op it 0
+      (λ z1 z2, int_wrap it (int_overflow_op_eval op z1 z2))); [|done].
     intros z1 z2 ? _. eexists. split; [done|].
     apply int_ty_val. by eapply int_wrap_in_range_of.
   Qed.
 
-  Lemma type_int_ovf_flag_instr op it p1 p2 E L I :
+  Lemma type_int_overflow_flag_instr op it p1 p2 E L I :
     typed_instr E L I +[p1 ◁ᵥ int_ty it; p2 ◁ᵥ int_ty it]
       (Proj 1 (BinOp (IntOvfOp op it) p1 p2))
       (λ v, +[v ◁ᵥ bool_ty])
-      (λ post '-[z1; z2], post -[bool_decide (¬ int_in_range it (int_ovf_op_eval op z1 z2))]).
+      (λ post '-[z1; z2], post -[bool_decide (¬ int_in_range it (int_overflow_op_eval op z1 z2))]).
   Proof.
-    apply (type_int_ovf_proj_instr bool_ty op it 1
-      (λ z1 z2, bool_decide (¬ int_in_range it (int_ovf_op_eval op z1 z2)))); [|done].
+    apply (type_int_overflow_proj_instr bool_ty op it 1
+      (λ z1 z2, bool_decide (¬ int_in_range it (int_overflow_op_eval op z1 z2)))); [|done].
     intros z1 z2 _ _. eexists. split; [done|]. apply bool_ty_val.
   Qed.
 
@@ -742,19 +742,19 @@ Section minirust_ops.
   Qed.
 
   (** ** Arithmetic with overflow: the tuple itself, as a struct of the result and the flag
-      at MiniRust's layout [int_ovf_layout it] (the value of a struct is the tuple of its
+      at MiniRust's layout [int_overflow_layout it] (the value of a struct is the tuple of its
       fields). *)
-  Lemma type_int_ovf_instr op it p1 p2 E L I :
+  Lemma type_int_overflow_instr op it p1 p2 E L I :
     typed_instr E L I +[p1 ◁ᵥ int_ty it; p2 ◁ᵥ int_ty it] (BinOp (IntOvfOp op it) p1 p2)
-      (λ v, +[v ◁ᵥ struct_ty (int_ovf_layout it) +[int_ty it; bool_ty]])
-      (λ post '-[z1; z2], post -[-[int_wrap it (int_ovf_op_eval op z1 z2);
-        bool_decide (¬ int_in_range it (int_ovf_op_eval op z1 z2))]]).
+      (λ v, +[v ◁ᵥ struct_ty (int_overflow_layout it) +[int_ty it; bool_ty]])
+      (λ post '-[z1; z2], post -[-[int_wrap it (int_overflow_op_eval op z1 z2);
+        bool_decide (¬ int_in_range it (int_overflow_op_eval op z1 z2))]]).
   Proof.
-    eapply (type_bin_op_instr (int_ty it) (int_ty it) (struct_ty (int_ovf_layout it) +[int_ty it; bool_ty]) _
-      (λ z1 z2, -[int_wrap it (int_ovf_op_eval op z1 z2);
-        bool_decide (¬ int_in_range it (int_ovf_op_eval op z1 z2))]) (λ _ _, True)).
+    eapply (type_bin_op_instr (int_ty it) (int_ty it) (struct_ty (int_overflow_layout it) +[int_ty it; bool_ty]) _
+      (λ z1 z2, -[int_wrap it (int_overflow_op_eval op z1 z2);
+        bool_decide (¬ int_in_range it (int_overflow_op_eval op z1 z2))]) (λ _ _, True)).
     - intros z1 z2 w1 w2 [-> ?]%int_ty_val_inv [-> _]%int_ty_val_inv _. eexists.
-      split; [apply pure_int_ovf|]. rewrite -ty_val_eq /= decide_True //.
+      split; [apply pure_int_overflow|]. rewrite -ty_val_eq /= decide_True //.
       by eapply int_wrap_in_range_of.
     - intros. simpl. iSplit; [done|iSplit; done].
     - done.

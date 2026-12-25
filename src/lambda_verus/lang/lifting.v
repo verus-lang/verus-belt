@@ -380,9 +380,9 @@ Proof.
     done.
 Qed.
 
-Global Instance pure_int_ovf op it z1 z2 :
+Global Instance pure_int_overflow op it z1 z2 :
   PureExec True 1 (BinOp (IntOvfOp op it) (MLit (VInt z1)) (MLit (VInt z2)))
-    (MLit (int_ovf_result op it z1 z2)).
+    (MLit (int_overflow_result op it z1 z2)).
 Proof.
   intros _. apply nsteps_once, pure_base_step_pure_step. constructor.
   - intros σ. do 3 eexists. econstructor. by econstructor.
@@ -426,7 +426,7 @@ Proof.
   intros Hv Hc _. apply nsteps_once, pure_base_step_pure_step. constructor.
   - intros σ. do 3 eexists. econstructor; [done|apply Hc].
   - intros σ κ e' σ' efs Hstep. inv_head_step; [done|].
-    match goal with H : vt_op_eval _ _ _ = Some _ |- _ => apply vt_op_eval_un_op in H end.
+    match goal with H : vtable_op_eval _ _ _ = Some _ |- _ => apply vtable_op_eval_un_op in H end.
     by simplify_eq.
 Qed.
 
@@ -504,9 +504,9 @@ Proof.
   - solve_exec_puredet.
 Qed.
 
-Global Instance pure_wide_vt k l vt :
-  PureExec True 1 (BinOp (ConstructWideOp (PTRaw k)) (MLit (VPtr l)) (MLit (VPtr vt)))
-    (MLit (VWPtr l (VMVt vt))).
+Global Instance pure_wide_vtable k l vtable :
+  PureExec True 1 (BinOp (ConstructWideOp (PTRaw k)) (MLit (VPtr l)) (MLit (VPtr vtable)))
+    (MLit (VWPtr l (VMVtable vtable))).
 Proof.
   intros _. apply nsteps_once, pure_base_step_pure_step. constructor.
   - intros σ. do 3 eexists. econstructor. by econstructor.
@@ -524,8 +524,8 @@ Proof. by apply pure_un_op. Qed.
 Global Instance pure_meta_len l n :
   PureExec True 1 (UnOp MetaOp (MLit (VWPtr l (VMLen n)))) (MLit (VInt n)).
 Proof. by apply pure_un_op. Qed.
-Global Instance pure_meta_vt l vt :
-  PureExec True 1 (UnOp MetaOp (MLit (VWPtr l (VMVt vt)))) (MLit (VPtr vt)).
+Global Instance pure_meta_vtable l vtable :
+  PureExec True 1 (UnOp MetaOp (MLit (VWPtr l (VMVtable vtable)))) (MLit (VPtr vtable)).
 Proof. by apply pure_un_op. Qed.
 
 Global Instance pure_mult z1 z2 :
@@ -894,38 +894,38 @@ Qed.
 Local Instance VPtr_inj : Inj (=) (=) VPtr.
 Proof. by intros ?? [=]. Qed.
 
-(** [VtAlloc sz al (ms)]: a new vtable, at a valid address. A vtable for which there is no
-    address does not return ([VtAllocOomS]). *)
-Lemma wp_vt_alloc E sz al ms :
+(** [VtableAlloc sz al (ms)]: a new vtable, at a valid address. A vtable for which there is no
+    address does not return ([VtableAllocOomS]). *)
+Lemma wp_vtable_alloc E sz al ms :
   is_pow2 al → Nat.divide al sz →
-  {{{ True }}} VtAlloc sz al (MLit (VTuple (VPtr <$> ms))) @ E
+  {{{ True }}} VtableAlloc sz al (MLit (VTuple (VPtr <$> ms))) @ E
   {{{ l, RET MLitV (VPtr l); ⌜ptr_valid l⌝ ∗ l ↦ᵛᵗ VTable sz al ms }}}.
 Proof.
   iIntros (Hal Hsz Φ) "_ HΦ". iLöb as "IH". iApply wp_lift_base_step; [done|].
   iIntros (σ1 stepcnt κ κs n') "[Hσ Ht]". iApply fupd_mask_intro; [set_solver|].
   iIntros "Hclose". iSplit.
   { iPureIntro. destruct (decide (∃ a, fn_addr_ok σ1 a)) as [[a Ha]|].
-    - eexists _, _, _, _. apply (VtAllocS _ _ _ (fresh_block σ1) a); [done|done| |done].
+    - eexists _, _, _, _. apply (VtableAllocS _ _ _ (fresh_block σ1) a); [done|done| |done].
       apply fresh_block_unused.
-    - eexists _, _, _, _. by apply VtAllocOomS. }
+    - eexists _, _, _, _. by apply VtableAllocOomS. }
   iNext; iIntros (e2 σ2 efs Hstep) "credit". iMod "Hclose" as "_". inv_head_step.
   - match goal with Ha : fn_addr_ok _ ?a |- _ => have [Hv _] := Ha end.
-    iMod (heap_vt_alloc with "Hσ") as "[$ Hf]"; [done..|].
+    iMod (heap_vtable_alloc with "Hσ") as "[$ Hf]"; [done..|].
     iMod (time_interp_step with "Ht") as "$". iModIntro. iSplit; [|done].
     iApply wp_value. iApply "HΦ". iFrame. iPureIntro. move: Hv. by rewrite /ptr_valid /ptr_valid_range.
   - iMod (time_interp_step with "Ht") as "Ht". iModIntro. iFrame "Hσ Ht".
     iSplitL; [|done]. iApply "IH". by iNext.
 Qed.
 
-(** [wp_vt_alloc] with a registry keyed by blocks of the function heap: the invariant [N]
+(** [wp_vtable_alloc] with a registry keyed by blocks of the function heap: the invariant [N]
     holds a set [X] of such blocks (each with a persistent points-to of the function heap) and
     [R X]; at the step of the allocation the new block is not in [X], and the persistent
     update adds it to the registry, giving [Q l]. *)
-Lemma wp_vt_alloc_inv E N (R : gset minirust.block → iProp Σ) (Q : thin_ptr → iProp Σ) sz al ms :
+Lemma wp_vtable_alloc_inv E N (R : gset minirust.block → iProp Σ) (Q : thin_ptr → iProp Σ) sz al ms :
   ↑N ⊆ E → is_pow2 al → Nat.divide al sz →
   {{{ inv N (∃ X, R X ∗ [∗ set] b ∈ X, ∃ e : Z * fn_entry, b ↪[heap_fns_name]□ e) ∗
       □ (∀ X l, R X -∗ ⌜l.1 ∉ X⌝ -∗ l ↦ᵛᵗ VTable sz al ms ==∗ R ({[l.1]} ∪ X) ∗ Q l) }}}
-    VtAlloc sz al (MLit (VTuple (VPtr <$> ms))) @ E
+    VtableAlloc sz al (MLit (VTuple (VPtr <$> ms))) @ E
   {{{ l, RET MLitV (VPtr l); ⌜ptr_valid l⌝ ∗ l ↦ᵛᵗ VTable sz al ms ∗ Q l }}}.
 Proof.
   iIntros (HN Hal Hsz Φ) "#[Inv Upd] HΦ". iLöb as "IH". iApply wp_lift_base_step; [done|].
@@ -936,13 +936,13 @@ Proof.
     iDestruct (heap_fe_lookup with "Hσ He") as %He. iPureIntro. congruence. }
   iApply fupd_mask_intro; [set_solver|]. iIntros "Hclose". iSplit.
   { iPureIntro. destruct (decide (∃ a, fn_addr_ok σ1 a)) as [[a Ha]|].
-    - eexists _, _, _, _. apply (VtAllocS _ _ _ (fresh_block σ1) a); [done|done| |done].
+    - eexists _, _, _, _. apply (VtableAllocS _ _ _ (fresh_block σ1) a); [done|done| |done].
       apply fresh_block_unused.
-    - eexists _, _, _, _. by apply VtAllocOomS. }
+    - eexists _, _, _, _. by apply VtableAllocOomS. }
   iNext; iIntros (e2 σ2 efs Hstep) "credit". iMod "Hclose" as "_". inv_head_step.
   - match goal with Ha : fn_addr_ok _ ?a |- _ => have [Hv _] := Ha end.
     match goal with Hu : block_unused _ ?b |- _ => have Hb' := HX b (proj2 (proj2 Hu)) end.
-    iMod (heap_vt_alloc with "Hσ") as "[$ #Hf]"; [done..|].
+    iMod (heap_vtable_alloc with "Hσ") as "[$ #Hf]"; [done..|].
     iMod ("Upd" with "R [] Hf") as "[R Q]"; [by iPureIntro|].
     iMod ("Hcl" with "[R]") as "_".
     { iNext. iExists _. iFrame "R". rewrite big_sepS_insert; [|done]. iFrame "Hb".
@@ -955,37 +955,37 @@ Proof.
 Qed.
 
 (** The operators that read the vtable at [l] ([SizeOfOp], [AlignOfOp] of a layout with a
-    trait object, [VtMethodOp i]). *)
-Lemma wp_vt_op E l vt op v v' :
-  vt_op_eval (λ l', if decide (l' = l) then Some vt else None) op v = Some v' →
-  {{{ l ↦ᵛᵗ vt }}} UnOp op (MLit v) @ E {{{ RET MLitV v'; True }}}.
+    trait object, [VtableMethodOp i]). *)
+Lemma wp_vtable_op E l vtable op v v' :
+  vtable_op_eval (λ l', if decide (l' = l) then Some vtable else None) op v = Some v' →
+  {{{ l ↦ᵛᵗ vtable }}} UnOp op (MLit v) @ E {{{ RET MLitV v'; True }}}.
 Proof.
   iIntros (Hop Φ) "Hv HΦ". iApply wp_lift_atomic_base_step_no_fork; auto.
   iIntros (σ1 stepcnt κ κs n') "[Hσ Ht] !>".
-  iDestruct (heap_vt_lookup with "Hσ Hv") as %Hl.
-  have Hop' : vt_op_eval (vt_lookup σ1) op v = Some v'.
-  { revert Hop. apply vt_op_eval_mono. intros l' t. case_decide; [|done]. intros [= <-]. by subst. }
-  iSplit. { iPureIntro. eexists _, _, _, _. by apply UnOpVtS. }
+  iDestruct (heap_vtable_lookup with "Hσ Hv") as %Hl.
+  have Hop' : vtable_op_eval (vtable_lookup σ1) op v = Some v'.
+  { revert Hop. apply vtable_op_eval_mono. intros l' t. case_decide; [|done]. intros [= <-]. by subst. }
+  iSplit. { iPureIntro. eexists _, _, _, _. by apply UnOpVtableS. }
   iNext; iIntros (e2 σ2 efs Hstep) "credit"; inv_head_step.
-  - exfalso. have := vt_op_eval_un_op _ _ _ _ Hop'. intros; congruence.
+  - exfalso. have := vtable_op_eval_un_op _ _ _ _ Hop'. intros; congruence.
   - iMod (time_interp_step with "Ht") as "$". iModIntro. iSplit; [done|].
     iFrame "Hσ". by iApply "HΦ".
 Qed.
 
-Lemma wp_vt_size E l vt :
-  {{{ l ↦ᵛᵗ vt }}} UnOp (SizeOfOp LSDyn) (MLit (VPtr l)) @ E
-  {{{ RET MLitV (VInt (Z.of_nat vt.(vt_size))); True }}}.
-Proof. apply wp_vt_op. by rewrite /= decide_True. Qed.
+Lemma wp_vtable_size E l vtable :
+  {{{ l ↦ᵛᵗ vtable }}} UnOp (SizeOfOp LSDyn) (MLit (VPtr l)) @ E
+  {{{ RET MLitV (VInt (Z.of_nat vtable.(vtable_size))); True }}}.
+Proof. apply wp_vtable_op. by rewrite /= decide_True. Qed.
 
-Lemma wp_vt_align E l vt :
-  {{{ l ↦ᵛᵗ vt }}} UnOp (AlignOfOp LSDyn) (MLit (VPtr l)) @ E
-  {{{ RET MLitV (VInt (Z.of_nat vt.(vt_align))); True }}}.
-Proof. apply wp_vt_op. by rewrite /= decide_True. Qed.
+Lemma wp_vtable_align E l vtable :
+  {{{ l ↦ᵛᵗ vtable }}} UnOp (AlignOfOp LSDyn) (MLit (VPtr l)) @ E
+  {{{ RET MLitV (VInt (Z.of_nat vtable.(vtable_align))); True }}}.
+Proof. apply wp_vtable_op. by rewrite /= decide_True. Qed.
 
-Lemma wp_vt_method E l vt i m :
-  vt.(vt_methods) !! i = Some m →
-  {{{ l ↦ᵛᵗ vt }}} UnOp (VtMethodOp i) (MLit (VPtr l)) @ E {{{ RET MLitV (VPtr m); True }}}.
-Proof. intros Hm. apply wp_vt_op. by rewrite /= decide_True /= ?Hm. Qed.
+Lemma wp_vtable_method E l vtable i m :
+  vtable.(vtable_methods) !! i = Some m →
+  {{{ l ↦ᵛᵗ vtable }}} UnOp (VtableMethodOp i) (MLit (VPtr l)) @ E {{{ RET MLitV (VPtr m); True }}}.
+Proof. intros Hm. apply wp_vtable_op. by rewrite /= decide_True /= ?Hm. Qed.
 
 (** ** Typed loads *)
 (** The check of a value [v] loaded at [m] ([check_value]) in the heap of the step that reads
@@ -1353,40 +1353,40 @@ Proof.
   iIntros "!> Pt". iExists bs. iFrame. iSplit; [done|]. by iIntros "$".
 Qed.
 
-(** The in-bounds offset [off ≥ 0] of [l] (the loads of [discr_expr]): the allocation witness
-    of [l] and the non-empty bytes at [l +ₗ off] show that the range is live. *)
-Lemma heap_ctx_offset_inb σ l (off : Z) bs :
-  0 ≤ off → bs ≠ [] →
-  heap_ctx σ -∗ thin_ptr_in_alloc l -∗ (l +ₗ off) ↦b bs -∗ ⌜signed_deref (thin_ptr_alive σ) l off⌝.
+(** The in-bounds offset [offset ≥ 0] of [l] (the loads of [discr_expr]): the allocation witness
+    of [l] and the non-empty bytes at [l +ₗ offset] show that the range is live. *)
+Lemma heap_ctx_offset_inb σ l (offset : Z) bs :
+  0 ≤ offset → bs ≠ [] →
+  heap_ctx σ -∗ thin_ptr_in_alloc l -∗ (l +ₗ offset) ↦b bs -∗ ⌜signed_deref (thin_ptr_alive σ) l offset⌝.
 Proof.
   iIntros (? Hne) "Hσ #Hw Hbs". destruct bs as [|b bs]; [done|].
   rewrite heap_mapsto_bytes_cons. iDestruct "Hbs" as "[Hb _]".
   iDestruct (heap_ctx_offset_alive with "Hσ Hw Hb") as %Hal; [done|].
   iPureIntro. intros i Hi. rewrite /thin_ptr_alive.
-  rewrite (_ : (l.1, l.2 + Z.min off 0 + i) = l +ₗ i); [apply Hal; lia|].
+  rewrite (_ : (l.1, l.2 + Z.min offset 0 + i) = l +ₗ i); [apply Hal; lia|].
   rewrite /shift_thin_ptr /=. f_equal. lia.
 Qed.
 
-Lemma wp_offset_inb_bytes E l (off : Z) bs :
-  0 ≤ off → bs ≠ [] →
-  {{{ thin_ptr_in_alloc l ∗ (l +ₗ off) ↦b bs }}} BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt off)) @ E
-  {{{ RET MLitV (VPtr (l +ₗ off)); (l +ₗ off) ↦b bs }}}.
+Lemma wp_offset_inb_bytes E l (offset : Z) bs :
+  0 ≤ offset → bs ≠ [] →
+  {{{ thin_ptr_in_alloc l ∗ (l +ₗ offset) ↦b bs }}} BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt offset)) @ E
+  {{{ RET MLitV (VPtr (l +ₗ offset)); (l +ₗ offset) ↦b bs }}}.
 Proof.
   iIntros (?? Φ) "H HΦ".
-  iApply (wp_offset_inb _ (thin_ptr_in_alloc l ∗ (l +ₗ off) ↦b bs)%I with "H").
+  iApply (wp_offset_inb _ (thin_ptr_in_alloc l ∗ (l +ₗ offset) ↦b bs)%I with "H").
   { iIntros (σ) "Hσ [Hw Hbs]". by iApply (heap_ctx_offset_inb with "Hσ Hw Hbs"). }
   iIntros "!> [_ Hbs]". by iApply "HΦ".
 Qed.
 
 (** The in-bounds offset through a guard: the opening of the guard around the step gives the
-    allocation witness of [l] and non-empty bytes at [l +ₗ off]. *)
-Lemma wp_offset_inb_guarded E l (off : Z) G P (Ψ : list abyte → Prop) d :
-  ↑naN ⊆ E → 0 ≤ off → (∀ bs, Ψ bs → bs ≠ []) →
+    allocation witness of [l] and non-empty bytes at [l +ₗ offset]. *)
+Lemma wp_offset_inb_guarded E l (offset : Z) G P (Ψ : list abyte → Prop) d :
+  ↑naN ⊆ E → 0 ≤ offset → (∀ bs, Ψ bs → bs ≠ []) →
   {{{ (G &&{↑naN; d}&&> P) ∗
-      □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ thin_ptr_in_alloc l ∗ (l +ₗ off) ↦b bs ∗ ((l +ₗ off) ↦b bs -∗ P)) ∗
+      □ (P -∗ ∃ bs, ⌜Ψ bs⌝ ∗ thin_ptr_in_alloc l ∗ (l +ₗ offset) ↦b bs ∗ ((l +ₗ offset) ↦b bs -∗ P)) ∗
       G ∗ £d }}}
-    BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt off)) @ E
-  {{{ RET MLitV (VPtr (l +ₗ off)); G }}}.
+    BinOp OffsetInbOp (MLit (VPtr l)) (MLit (VInt offset)) @ E
+  {{{ RET MLitV (VPtr (l +ₗ offset)); G }}}.
 Proof.
   iIntros (? ? HΨ Φ) "(#Guard & #HP & G & £) HΦ".
   iApply wp_lift_atomic_base_step_no_fork; auto.

@@ -11,7 +11,7 @@ a value whose prophetic value is [v : 𝔄]. It is defined by structural recursi
 syntactic type, along the value-dependent MiniRust type of [v] ([lm_vmty (syn_meta 𝔄)
 (sem_pmeta v)]):
 - an integer, a boolean, a location, a raw pointer, a shared reference ([at_thin_ptrₛ]), a
-  droppable unique borrow ([uniq_dropₛ]), a stand-alone vtable pointer ([vt_ptrₛ]) or a box
+  droppable unique borrow ([uniq_dropₛ]), a stand-alone vtable pointer ([vtable_ptrₛ]) or a box
   ([boxₛ]): plain bytes that decode to the MiniRust value of [v] (the pointer bytes of a
   box or a shared reference are determined by [v], since its location is part of it; the
   provenance of the bytes of an integer is free); the relation of a box is shallow: the
@@ -132,7 +132,7 @@ Fixpoint pbrel {𝔄} : 𝔄 → list fbyte → Prop :=
   | boxₛ 𝔅 => λ v fbs, fbs_decode (ptr_mty (syn_kind 𝔅)) fbs (ptr_value v.1.1 (sem_pmeta v.2))
   | uniq_borₛ 𝔅 => λ v fbs, ∃ l, fbs_decode (ptr_mty (syn_kind 𝔅)) fbs (ptr_value l (sem_pmeta v.1))
   | rptrₛ k => λ v fbs, fbs_decode (ptr_mty k) fbs (ptr_value v.1 v.2)
-  | vt_ptrₛ => λ v fbs, fbs_decode (MPtr PTVTablePtr) fbs (ptr_value v.1 PMThin)
+  | vtable_ptrₛ => λ v fbs, fbs_decode (MPtr PTVTablePtr) fbs (ptr_value v.1 PMThin)
   | uninit_lmₛ lm => λ x fbs, ∃ bs, fbs = inr <$> bs ∧
       length bs = mty_size (lm_vmty (`lm) (ulm_pmeta (lm_kind (`lm)) x))
   | pcellₛ lm => λ g fbs, ∃ cs, fbs = inl <$> cs ∧
@@ -167,7 +167,7 @@ Fixpoint pbrel {𝔄} : 𝔄 → list fbyte → Prop :=
       end
   | unionₛ UL 𝔄l => λ v fbs,
       length fbs = syn_bsize (unionₛ UL 𝔄l) ∧
-      (∀ i fb, fbs !! i = Some fb → ¬ in_field (ucfields 𝔄l (union_offs UL 𝔄l) v.2) i → is_plain fb) ∧
+      (∀ i fb, fbs !! i = Some fb → ¬ in_field (ucfields 𝔄l (union_offsets UL 𝔄l) v.2) i → is_plain fb) ∧
       v.1 = union_fchunks UL 𝔄l fbs ∧
       (fix go (𝔅l: list syn_type) (os: list nat) {struct 𝔅l}
            : plist (λ 𝔅, option (proph_interp_of_syn_type 𝔅)) 𝔅l → Prop :=
@@ -176,10 +176,10 @@ Fixpoint pbrel {𝔄} : 𝔄 → list fbyte → Prop :=
          | 𝔅 :: 𝔅l' => λ v,
              (∀ y, phd v = Some y → pbrel y (list_slice (nth 0 os 0%nat) (syn_bsize 𝔅) fbs)) ∧
              go 𝔅l' (tail os) (ptl v)
-         end) 𝔄l (union_offs UL 𝔄l) v.2
+         end) 𝔄l (union_offsets UL 𝔄l) v.2
   (* A trait object: the bytes of its concrete value, of which the model only fixes the
      number. *)
-  | dynₛ _ => λ v fbs, length fbs = mty_size (vt_mty v.1.2)
+  | dynₛ _ => λ v fbs, length fbs = mty_size (vtable_mty v.1.2)
   | _ => λ _ fbs, fbs = []
   end.
 
@@ -204,11 +204,11 @@ Qed.
 
 Lemma pbrel_union UL 𝔄l (v: unionₛ UL 𝔄l) fbs :
   pbrel v fbs ↔ length fbs = syn_bsize (unionₛ UL 𝔄l) ∧
-    (∀ i fb, fbs !! i = Some fb → ¬ in_field (ucfields 𝔄l (union_offs UL 𝔄l) v.2) i → is_plain fb) ∧
-    v.1 = union_fchunks UL 𝔄l fbs ∧ uentries (@pbrel) (union_offs UL 𝔄l) fbs v.2.
+    (∀ i fb, fbs !! i = Some fb → ¬ in_field (ucfields 𝔄l (union_offsets UL 𝔄l) v.2) i → is_plain fb) ∧
+    v.1 = union_fchunks UL 𝔄l fbs ∧ uentries (@pbrel) (union_offsets UL 𝔄l) fbs v.2.
 Proof.
   cbn [pbrel]. do 3 apply and_iff_compat_l.
-  generalize v.2. generalize (union_offs UL 𝔄l). clear.
+  generalize v.2. generalize (union_offsets UL 𝔄l). clear.
   induction 𝔄l as [|𝔄 𝔄l IH]; intros os v; [done|]. simpl. by rewrite IH.
 Qed.
 
@@ -287,7 +287,7 @@ Qed.
     fields, unless its tail is a trait object (an invalid type, [never_mty]). *)
 Lemma gstruct_vmty L u 𝔄l (x: ~~(gstructₛ L u 𝔄l)) :
   (∃ a, syn_vmty x = never_mty a) ∨
-  ∃ offs ms sz al, syn_vmty x = MTuple (zip offs ms) sz al ∧ fields_vmty_ok ms x.
+  ∃ offsets ms sz al, syn_vmty x = MTuple (zip offsets ms) sz al ∧ fields_vmty_ok ms x.
 Proof.
   destruct u.
   - revert x. induction 𝔄l as [|𝔗 𝔄l _] using rev_ind; intros x.
@@ -400,22 +400,22 @@ Proof.
     cbn [syn_fval] in Hx. apply fmap_Some in Hx as (fvs & Hfvs & ->). cbn [fv_top] in Hr.
     apply pbrel_gstruct. rewrite sem_pmeta_vπ.
     change (lm_vmty (syn_meta (gstructₛ s b l)) (syn_pmeta x)) with (syn_vmty x).
-    destruct (gstruct_vmty _ _ _ x) as [[a Hm]|(offs & ms & sz & al & Hm & Hok)].
+    destruct (gstruct_vmty _ _ _ x) as [[a Hm]|(offsets & ms & sz & al & Hm & Hok)].
     { exfalso. rewrite Hm in Hr. by eapply frepr_never_false. }
     rewrite Hm. rewrite Hm in Hr.
     destruct (frepr_tuple_inv _ _ _ _ _ _ Hr) as (Hlen & Hlf & Hpad). split; [done|]. split; [done|].
     have Hf := frepr_field _ _ _ _ _ _ _ _ _ Hr. clear Hm Hr Hlen Hpad. cbn [vπ].
-    revert x offs ms fvs Hok Hfvs Hlf Hf.
-    induction l as [|𝔄 l IH]; intros x offs ms fvs Hok Hfvs Hlf Hf.
-    - simpl in Hok. subst ms. by destruct offs.
+    revert x offsets ms fvs Hok Hfvs Hlf Hf.
+    induction l as [|𝔄 l IH]; intros x offsets ms fvs Hok Hfvs Hlf Hf.
+    - simpl in Hok. subst ms. by destruct offsets.
     - destruct x as [y x], ms as [|m ms]; [done|]. destruct Hok as [Hm Hok].
       simpl in Hfvs. destruct (syn_fval y) as [fv0|] eqn:Hy; [|done]. simpl in Hfvs.
       destruct (mapM id _) as [fvs'|] eqn:Hfvs'; [|done]. simpl in Hfvs. injection Hfvs as <-.
-      destruct offs as [|o offs]; [done|]. simpl. split.
+      destruct offsets as [|o offsets]; [done|]. simpl. split.
       + have Hr := Hf 0%nat (o, m) fv0 eq_refl eq_refl. simpl in Hr.
         destruct Hm as [->|[a ->]]; [apply (FIX _ y fv0); [done|by apply frepr_top_intro]|].
         exfalso. by eapply frepr_never_false.
-      + apply (IH x offs ms fvs'); [done|done|simpl in Hlf; lia|].
+      + apply (IH x offsets ms fvs'); [done|done|simpl in Hlf; lia|].
         intros k f fv Hk Hfk. by apply (Hf (S k)). }
   30: { (* unions, with cells: [union_frepr_chunks], [union_frepr_plain],
           [union_frepr_field] *)
@@ -429,7 +429,7 @@ Proof.
     - by rewrite Hlen.
     - intros p fb Hp Hnin.
       destruct (union_frepr_plain _ _ _ _ _ _ _ _ Hx Hr Hp) as [?|(i & y & fvy & Hy & Hfy & Hc & Hpi)];
-        [done|]. exfalso. apply Hnin. exists (union_off u l i, syn_mty (l !!ₗ i)). split; [|done].
+        [done|]. exfalso. apply Hnin. exists (union_offset u l i, syn_mty (l !!ₗ i)). split; [|done].
       apply (ucfields_in _ _ _ i (vπ y π)).
       + cbn [vπ snd]. by rewrite plookup_pmap Hy.
       + destruct (syn_nocell (l !!ₗ i)) eqn:Hn; [|done]. exfalso. apply Hc.
@@ -467,7 +467,7 @@ Proof.
     | (* rptr *) revert Hw; case_decide; [|done]; intros ->%ptr_val_Some; by exists bs
     | (* box *) apply ptr_val_Some in Hw as ->; exists bs; split; [done|];
         by rewrite -syn_decode_box /= sem_pmeta_vπ
-    | pbrel_zst Hw Hd bs | (* vt_ptr *) apply ptr_val_Some in Hw as ->; by exists bs
+    | pbrel_zst Hw Hd bs | (* vtable_ptr *) apply ptr_val_Some in Hw as ->; by exists bs
     | (* uniq_drop *) apply ptr_val_Some in Hw as ->; exists bs; split; [done|];
         by rewrite -syn_decode_uniq_drop /= sem_pmeta_vπ
     | pbrel_zst Hw Hd bs].

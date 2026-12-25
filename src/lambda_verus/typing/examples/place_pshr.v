@@ -41,7 +41,7 @@ Section place_pshr.
   reference, a field offset, and a guarded typed load of [i32].
   *)
   Definition get_snd_pb : expr := (
-    let: "v" := !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{at_thin_ptrₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 1])) in
+    let: "v" := !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{at_thin_ptrₛ Pₛ} .*{Pₛ} .[struct_offset PL Pl 1])) in
     jump: "return" ["v"])%E.
 
   Lemma get_snd_pb_type ϝ α β (k vx: val) :
@@ -84,7 +84,7 @@ Section place_pshr.
     ReBor;;                                                    (* unfold *b *)
     ReBor;;                                                    (* view **b as a pair *)
     let: "v" := !ᶜ{MInt i32}
-      (pe_addr ((PEVal "b") .*{at_thin_ptrₛ (structₛ BL Bl)} .*{structₛ BL Bl} .[struct_off BL Bl 1]
+      (pe_addr ((PEVal "b") .*{at_thin_ptrₛ (structₛ BL Bl)} .*{structₛ BL Bl} .[struct_offset BL Bl 1]
         .*{intₛ i32})) in                                                    (* *( **b).1 *)
     (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "b"]);;         (* drop b *)
     jump: "return" ["v"])%E.
@@ -133,7 +133,7 @@ Section place_pshr.
   The discriminant of `**b` is read through the shared reference with a guarded typed load
   ([type_case_oplace_pshr], [K = PHole], [K2 = PHole]); in the branch of `Some`, the view
   of the referent is the enum place [SumLty OL _ 1 (OfTy i32)] and its payload is read
-  ([K2 = PSum OL _ 1 _ PHole], at the offset [enum_off OL Ol 1] of the payload). The
+  ([K2 = PSum OL _ 1 _ PHole], at the offset [enum_offset OL Ol 1] of the payload). The
   layout is the tagged one ([tagged_layout]), whose discriminator reads once.
   *)
   Local Definition Ol : syn_typel := [unitₛ; intₛ i32].
@@ -149,7 +149,7 @@ Section place_pshr.
       let: "z" := MLit (VInt 0) in
       jump: "return" ["z"];
       let: "v" := !ᶜ{MInt i32}
-        (pe_addr ((PEVal "b") .*{at_thin_ptrₛ opt_i32ₛ} .*{opt_i32ₛ} .as[1] .[enum_off OL Ol 1])) in
+        (pe_addr ((PEVal "b") .*{at_thin_ptrₛ opt_i32ₛ} .*{opt_i32ₛ} .as[1] .[enum_offset OL Ol 1])) in
       (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "b"]);;       (* Some(v): drop b *)
       jump: "return" ["v"]])%E.
 
@@ -220,7 +220,7 @@ Section place_pshr.
     Skip;;                                                     (* x as a place *)
     ReBor;;                                                    (* unfold **x *)
     ReBor;;                                                    (* view ***x as a pair *)
-    let: "r" := &ˢ (pe_ptr ((PEVal "x") .*{at_thin_ptrₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 0])) in (* &( **x).0 *)
+    let: "r" := &ˢ (pe_ptr ((PEVal "x") .*{at_thin_ptrₛ Pₛ} .*{Pₛ} .[struct_offset PL Pl 0])) in (* &( **x).0 *)
     ReBor;; ReBor;;                                            (* fold back *)
     Skip;;                                                     (* resolve x *)
     jump: "return" ["r"])%E.

@@ -16,33 +16,33 @@ Background: `function-pointers.md` (the function heap, `fn_ptr_ty`, `type_letcal
 ## 0. Summary
 
 - **Machine.** Vtables are zero-sized allocations in the existing function heap. Its entries
-  become a sum, `FEFn f | FEVt vt`, so functions and vtables share one disjointness invariant
+  become a sum, `FEFn f | FEVtable vtable`, so functions and vtables share one disjointness invariant
   (`fns_ok`, MiniRust's `overlaps`). A vtable is `VTable size align methods`, where the methods
   are function pointers. Three things are added:
-  - a new instruction `VtAlloc sz al e`, made like `&ᶠ`;
-  - three state-reading unary operators, `VtSizeOp`, `VtAlignOp` and `VtMethodOp i`
+  - a new instruction `VtableAlloc sz al e`, made like `&ᶠ`;
+  - three state-reading unary operators, `VtableSizeOp`, `VtableAlignOp` and `VtableMethodOp i`
     (MiniRust's `ComputeSize` / `ComputeAlign` on a trait object, and `VTableMethodLookup`);
-  - a persistent points-to `l ↦ᵛᵗ vt`.
+  - a persistent points-to `l ↦ᵛᵗ vtable`.
 - **Metadata and values.** These are new constructors:
-  - `meta_kind MKVt`, with the wide pointer `(MPtr, MPtr)` as its MiniRust type;
-  - `ptr_meta PMVt vt m`: the vtable pointer, plus a *ghost* MiniRust type `m` of the concrete
+  - `meta_kind MKVtable`, with the wide pointer `(MPtr, MPtr)` as its MiniRust type;
+  - `ptr_meta PMVtable vtable m`: the vtable pointer, plus a *ghost* MiniRust type `m` of the concrete
     pointee, which is not part of the runtime value;
   - `layout_meta LMDyn`, whose value-dependent type is `m`;
-  - `FValue FVDyn vt m fv`: the fancy value of a trait object, the concrete one tagged with
+  - `FValue FVDyn vtable m fv`: the fancy value of a trait object, the concrete one tagged with
     its metadata, so that, as for every type, the fancy value determines the metadata.
 - **The syntactic type** is `dynₛ 𝔐`, where `𝔐` is the **model type** of the trait (D1 (b),
-  Verus-style). Its independent value is `((vt, m), fv, model)`; its prophetic value is
-  `((vt, m), model)`. A trait is a Coq record of method signatures whose specifications are
+  Verus-style). Its independent value is `((vtable, m), fv, model)`; its prophetic value is
+  `((vtable, m), model)`. A trait is a Coq record of method signatures whose specifications are
   stated on the model (D2). An impl is a type `ty : type ℭ` with a view morphism `ℭ →ₛ 𝔐`.
 - **The semantic type** `dyn_ty Tr α mk` (`dyn Tr + 'α`, plus the marker traits `mk`) owns its
   value as follows:
 
-      ∃ ℭ (ty: type ℭ) (vw: ℭ →ₛ 𝔐) xc, vt_impl Tr ty vw vt ∗ impl facts ∗ ⌜x matches xc⌝ ∗ ty_gho_own ty xc
+      ∃ ℭ (ty: type ℭ) (vw: ℭ →ₛ 𝔐) xc, vtable_impl Tr ty vw vtable ∗ impl facts ∗ ⌜x matches xc⌝ ∗ ty_gho_own ty xc
 
   This is an Iris existential over Iris types; no ghost state is needed.
 - **Rules.** The rules are:
-  - vtable creation `type_vt_alloc_instr`;
-  - unsizing `&T → &dyn`, `Box<T> → Box<dyn>` (`MkTuple [p; vt]`);
+  - vtable creation `type_vtable_alloc_instr`;
+  - unsizing `&T → &dyn`, `Box<T> → Box<dyn>` (`MkTuple [p; vtable]`);
   - method calls through `&dyn` with a hidden `Self` (`type_letcall_dyn_shr`): the rule opens
     the existential inside its proof and calls the concrete method through `fn_ptr_ty`;
   - `size_of_val` / `align_of_val`, the free of a `Box<dyn>`, `Send` / `Sync`, and the
@@ -195,7 +195,7 @@ Background: `function-pointers.md` (the function heap, `fn_ptr_ty`, `type_letcal
   - `oroot_ok` (`typing/ltype.v:1633`) and `oroot_okm` (`:5219`) use the static `syn_align 𝔄`.
   - There are about 70 tests of a kind (`= MKLen`, `is MKLen`, …) in the development
     (`grep -rn -E "= MKLen|is MKLen"`). Those written `if k is MKLen then … else …` would treat
-    `MKVt` as thin without a type error (`ptr_mty`, `ulm_car`, `pm_kind`, the place expressions
+    `MKVtable` as thin without a type error (`ptr_mty`, `ulm_car`, `pm_kind`, the place expressions
     of `lpath.v:3591-3593`, `place_fat.v:782`, `place_puniq.v:2068`); they are audited in stage 1.
 - **No `bor_exists`.** There is no `bor_exists` lemma. `llftl_bor_acc_guarded`
   (`lifetime/lifetime_full.v:2113-2121`) opens a borrow and closes it at another proposition,
@@ -221,17 +221,17 @@ What is missing:
 - **Fancy values.** `FVDyn` needs explicit pass-through cases in every function on fancy
   values that ends in a wildcard (`fv_cells`, `gcells`, `mcells`, the cell lemmas of
   `typing/gcont.v` and `typing/bytes_*.v`), not only in `frepr`.
-- **Raw pointers.** `rptrₛ MKVt` exists as soon as `MKVt` does (the carrier `thin_ptr * ptr_meta` is
+- **Raw pointers.** `rptrₛ MKVtable` exists as soon as `MKVtable` does (the carrier `thin_ptr * ptr_meta` is
   kind-independent). It gets no typing rules (raw dyn pointers stay out of scope, D5), but the
   generic lemmas of `typing/rptr.v` must hold for it.
 - **Uninitialized layouts and cells** (superseded in stage 2 by the decisions of §11: the
   uninitialized layout of a trait object keeps its metadata, and `PCell<dyn>` is supported).
-  `uninit_meta LMDyn = cell_meta LMDyn = LMInvalid MKVt`:
+  `uninit_meta LMDyn = cell_meta LMDyn = LMInvalid MKVtable`:
   the uninitialized memory of the layout of a trait object and a cell of a trait object are
-  invalid types (no values). Their pointers have the kind `MKVt` with a dummy metadata
-  (`ulm_pmeta MKVt`, `pcell_pmeta MKVt`), so the kind laws (`syn_kind_pmeta`) hold. As a
+  invalid types (no values). Their pointers have the kind `MKVtable` with a dummy metadata
+  (`ulm_pmeta MKVtable`, `pcell_pmeta MKVtable`), so the kind laws (`syn_kind_pmeta`) hold. As a
   consequence the lemmas relating a metadata to its uninitialized or cell metadata
-  (`lm_vmty_size_uninit_meta`, `lm_vmty_cell_meta`) get the premise `lm_kind lm ≠ MKVt`, and
+  (`lm_vmty_size_uninit_meta`, `lm_vmty_cell_meta`) get the premise `lm_kind lm ≠ MKVtable`, and
   forgetting the contents of a `Box<dyn>` place into uninitialized memory of its layout
   (`type_forget_oplace_uninit_gen_instr`, `syn_pmeta_uninit_of`) is not available for a trait
   object; this is revisited when trait objects become owned places (stage 4, §7.5).
@@ -246,8 +246,8 @@ What is missing:
 
 ### 3.1 Vtables in the function heap (D3)
 
-    Record vtable := VTable { vt_size : nat; vt_align : nat; vt_methods : list thin_ptr }.
-    Inductive fn_entry := FEFn (f : val) | FEVt (vt : vtable).
+    Record vtable := VTable { vtable_size : nat; vtable_align : nat; vtable_methods : list thin_ptr }.
+    Inductive fn_entry := FEFn (f : val) | FEVtable (vtable : vtable).
     (* st_fns : gmap block (Z * fn_entry) *)
 
 - `FnAllocS` inserts `FEFn`. `FnLoadS` requires `Some (l.2, FEFn f)`.
@@ -260,37 +260,37 @@ What is missing:
 
 ### 3.2 Expressions and steps
 
-    | VtAlloc (sz al : nat) (e : expr)                       (* context VtAllocCtx sz al *)
+    | VtableAlloc (sz al : nat) (e : expr)                       (* context VtableAllocCtx sz al *)
 
-    | VtAllocS sz al ms b a σ :
+    | VtableAllocS sz al ms b a σ :
         is_pow2 al → (al | sz) → block_unused σ b → fn_addr_ok σ a →
-        head_step (VtAlloc sz al (MLit (VTuple (VPtr <$> ms)))) σ [] (MLit (VPtr (b, a)))
-          (State σ.(st_mem) σ.(st_lock) (<[b := (a, FEVt (VTable sz al ms))]> σ.(st_fns))) []
-    | VtAllocOomS sz al ms σ :
+        head_step (VtableAlloc sz al (MLit (VTuple (VPtr <$> ms)))) σ [] (MLit (VPtr (b, a)))
+          (State σ.(st_mem) σ.(st_lock) (<[b := (a, FEVtable (VTable sz al ms))]> σ.(st_fns))) []
+    | VtableAllocOomS sz al ms σ :
         is_pow2 al → (al | sz) → (¬ ∃ a, fn_addr_ok σ a) →
-        head_step (VtAlloc sz al (MLit (VTuple (VPtr <$> ms)))) σ [] (VtAlloc …) σ []
+        head_step (VtableAlloc sz al (MLit (VTuple (VPtr <$> ms)))) σ [] (VtableAlloc …) σ []
 
-    Definition vt_lookup (σ : state) (l : thin_ptr) : option vtable :=
-      match σ.(st_fns) !! l.1 with Some (a, FEVt vt) => if decide (a = l.2) then Some vt else None
+    Definition vtable_lookup (σ : state) (l : thin_ptr) : option vtable :=
+      match σ.(st_fns) !! l.1 with Some (a, FEVtable vtable) => if decide (a = l.2) then Some vtable else None
                                   | _ => None end.
 
-    (* un_op gets VtSizeOp | VtAlignOp | VtMethodOp (i : nat); un_op_eval is None on them *)
-    Definition vt_op_eval (vtl : thin_ptr → option vtable) (op : un_op) (v : Value) : option Value :=
+    (* un_op gets VtableSizeOp | VtableAlignOp | VtableMethodOp (i : nat); un_op_eval is None on them *)
+    Definition vtable_op_eval (vtl : thin_ptr → option vtable) (op : un_op) (v : Value) : option Value :=
       match op, v with
-      | VtSizeOp, VPtr l => (λ vt, VInt (vt_size vt)) <$> vtl l
-      | VtAlignOp, VPtr l => (λ vt, VInt (vt_align vt)) <$> vtl l
-      | VtMethodOp i, VPtr l => vt ← vtl l; VPtr <$> vt_methods vt !! i
+      | VtableSizeOp, VPtr l => (λ vtable, VInt (vtable_size vtable)) <$> vtl l
+      | VtableAlignOp, VPtr l => (λ vtable, VInt (vtable_align vtable)) <$> vtl l
+      | VtableMethodOp i, VPtr l => vtable ← vtl l; VPtr <$> vtable_methods vtable !! i
       | _, _ => None end.
-    | UnOpVtS op v v' σ : vt_op_eval (vt_lookup σ) op v = Some v' →
+    | UnOpVtableS op v v' σ : vtable_op_eval (vtable_lookup σ) op v = Some v' →
         head_step (UnOp op (MLit v)) σ [] (MLit v') σ []
 
 - The vtable operand is a single `MkTuple` of method pointers, so it needs one evaluation
   context.
 - The `is_pow2` and `(al | sz)` premises are MiniRust's program well-formedness. Without
-  them `VtAlloc` is stuck (it is not created by an ill-formed program).
+  them `VtableAlloc` is stuck (it is not created by an ill-formed program).
 - A vtable lookup needs the exact thin pointer (block and address), as `vtable_from_ptr`
   compares the whole `ThinPointer`.
-- `VtMethodOp` does not check that the method pointer is a function. A non-function there
+- `VtableMethodOp` does not check that the method pointer is a function. A non-function there
   only makes the later `FnLoad` stuck. MiniRust cannot express such a vtable.
 - `meta_cmp` gets `VPtr a, VPtr b => Some (Z.compare a.2 b.2)` (`operators.md:347`).
 - `pure_un_op` (`lang/lifting.v:406`) keeps its statement. Its `inv_head_step` gets one more
@@ -298,40 +298,40 @@ What is missing:
 
 ### 3.3 Heap and WP
 
-- `l ↦ᵛᵗ vt := l.1 ↪[heap_fns_name]□ (l.2, FEVt vt)`. It is persistent and timeless.
+- `l ↦ᵛᵗ vtable := l.1 ↪[heap_fns_name]□ (l.2, FEVtable vtable)`. It is persistent and timeless.
   `l ↦ᶠ f` becomes `… (l.2, FEFn f)`.
-- New heap lemmas: `heap_vt_alloc`, `heap_vt_lookup` (`⌜vt_lookup σ l = Some vt⌝`), and
-  `heap_vt_valid`. `heap_fn_addr_ne` / `heap_fn_data_ne` are generalized to any entry.
-- New WP lemmas: `wp_vt_alloc` (Löb for the OOM step, as `wp_fn_alloc`, `lang/lifting.v:734`),
-  `wp_vt_size`, `wp_vt_align`, `wp_vt_method` (`{{{ l ↦ᵛᵗ vt ∗ ⌜vt_methods vt !! i = Some m⌝ }}}`).
+- New heap lemmas: `heap_vtable_alloc`, `heap_vtable_lookup` (`⌜vtable_lookup σ l = Some vtable⌝`), and
+  `heap_vtable_valid`. `heap_fn_addr_ne` / `heap_fn_data_ne` are generalized to any entry.
+- New WP lemmas: `wp_vtable_alloc` (Löb for the OOM step, as `wp_fn_alloc`, `lang/lifting.v:734`),
+  `wp_vtable_size`, `wp_vtable_align`, `wp_vtable_method` (`{{{ l ↦ᵛᵗ vtable ∗ ⌜vtable_methods vtable !! i = Some m⌝ }}}`).
 - `lang/races.v`: there are no new accesses, so nothing changes.
 
 ### 3.4 D4: where size and alignment come from
 
 | option | runtime | model |
 |---|---|---|
-| **(a) recommended**: state-reading operators `VtSizeOp`/`VtAlignOp` on the metadata | the vtable, as `compute_size_and_align(…, vtables)` | the ghost `m` of `PMVt vt m`, linked to the vtable by the dyn ownership |
-| (b) `ls_size_align` parameterized by the lookup, used by `UnOpS` with `vt_lookup σ` | the same, more literal | the same; every `un_op_eval` use changes (26 sites) |
+| **(a) recommended**: state-reading operators `VtableSizeOp`/`VtableAlignOp` on the metadata | the vtable, as `compute_size_and_align(…, vtables)` | the ghost `m` of `PMVtable vtable m`, linked to the vtable by the dyn ownership |
+| (b) `ls_size_align` parameterized by the lookup, used by `UnOpS` with `vtable_lookup σ` | the same, more literal | the same; every `un_op_eval` use changes (26 sites) |
 | (c) size and alignment in the wide pointer (three words) | no state read | deviation in the value of wide pointers |
 
-Implemented first: (a) with `VtSizeOp` / `VtAlignOp`. **Switched to (b)** (user, 2026-12-14,
+Implemented first: (a) with `VtableSizeOp` / `VtableAlignOp`. **Switched to (b)** (user, 2026-12-14,
 §11) when dyn tails became supported: `ComputeSize` of a struct with a dyn tail recurses into
 the trait object, so one operator must handle both. As implemented: `lay_strategy` has
 `LSDyn`; `ls_size_align vtl ls meta` takes the vtable lookup (`LSDyn` at `VPtr l`: the size
 and alignment of `vtl l`); `un_op_eval` evaluates `SizeOfOp` / `AlignOfOp` with `no_vtables`
 (so it is `None` for a layout with a trait object, `ls_dyn`), and the state-reading step
-`UnOpVtS` evaluates them with `vt_lookup σ` for such a layout (`vt_op_eval`). A layout without
-trait objects keeps its pure step (`ls_size_align_nodyn`). `VtMethodOp i` stays.
+`UnOpVtableS` evaluates them with `vtable_lookup σ` for such a layout (`vtable_op_eval`). A layout without
+trait objects keeps its pure step (`ls_size_align_nodyn`). `VtableMethodOp i` stays.
 
 ## 4. Layer 2: values, bytes, metadata
 
-    Inductive ptr_meta := PMThin | PMLen (n : nat) | PMVt (vt : thin_ptr) (m : mty).
-    Inductive meta_kind := MKThin | MKLen | MKVt.
-    Definition vt_fat_mty : mty := MTuple [(0, MPtr); (PTR_SIZE, MPtr)] (2 * PTR_SIZE) PTR_ALIGN.
-    ptr_mty MKVt = vt_fat_mty
-    ptr_value l (PMVt vt _) = VTuple [VPtr l; VPtr vt]
-    ptr_val l (PMVt vt m) = Some (ptr_value …)  iff ptr_valid l ∧ ptr_valid vt
-    pm_valid (PMVt vt m) := ptr_valid vt;   pm_mval (PMVt vt _) := VPtr vt
+    Inductive ptr_meta := PMThin | PMLen (n : nat) | PMVtable (vtable : thin_ptr) (m : mty).
+    Inductive meta_kind := MKThin | MKLen | MKVtable.
+    Definition vtable_fat_mty : mty := MTuple [(0, MPtr); (PTR_SIZE, MPtr)] (2 * PTR_SIZE) PTR_ALIGN.
+    ptr_mty MKVtable = vtable_fat_mty
+    ptr_value l (PMVtable vtable _) = VTuple [VPtr l; VPtr vtable]
+    ptr_val l (PMVtable vtable m) = Some (ptr_value …)  iff ptr_valid l ∧ ptr_valid vtable
+    pm_valid (PMVtable vtable m) := ptr_valid vtable;   pm_mval (PMVtable vtable _) := VPtr vtable
 
 - **The ghost `m`.** `m` is the MiniRust type of the concrete pointee. The model needs it for
   the value-dependent MiniRust type (`lm_vmty`, hence the bytes that the pointer owns). It is
@@ -340,9 +340,9 @@ trait objects keeps its pure step (`ls_size_align_nodyn`). `VtMethodOp i` stays.
   goes from `pm` to the value.
 - **Null niche.** The vtable component is `MPtr`, which is non-null. `Option<&dyn Tr>` keeps
   the null niche at offset 0.
-- **Raw pointers.** `*const dyn Tr` (`rptrₛ MKVt`) is out of scope. Its value would need an
+- **Raw pointers.** `*const dyn Tr` (`rptrₛ MKVtable`) is out of scope. Its value would need an
   `m` that bytes cannot determine.
-- **The fancy value of a trait object (D6).** `FValue` gets `FVDyn (vt : thin_ptr) (m : mty)
+- **The fancy value of a trait object (D6).** `FValue` gets `FVDyn (vtable : thin_ptr) (m : mty)
   (fv : FValue)`, with `fv_cells` passing through and `fv_unlift (FVDyn …) = None`. The tag
   is *not* represented by bytes: `frepr` has no case for it, so the byte-level lemmas of
   `lang/fvalue.v` (which are by induction on `frepr`) are unchanged. Instead the pointee-level
@@ -360,19 +360,19 @@ trait objects keeps its pure step (`ls_size_align_nodyn`). `VtMethodOp i` stays.
 ## 5. Layer 3: layout
 
     | LMDyn                                   (* layout_meta *)
-    lm_kind LMDyn = MKVt;  lm_sized LMDyn = false;  lm_mty LMDyn = never_mty 1;  lm_align LMDyn = 1
-    lm_vmty LMDyn (PMVt _ m) = vt_mty m;  lm_vmty LMDyn _ = never_mty 1   (* vt_mty m: m if well formed *)
+    lm_kind LMDyn = MKVtable;  lm_sized LMDyn = false;  lm_mty LMDyn = never_mty 1;  lm_align LMDyn = 1
+    lm_vmty LMDyn (PMVtable _ m) = vtable_mty m;  lm_vmty LMDyn _ = never_mty 1   (* vtable_mty m: m if well formed *)
     lm_cells LMDyn = [];  lm_pbytes LMDyn = PBAny 0
     (as implemented: LMDyn u, u set for uninitialized memory of the layout of a trait object)
     cell_meta (LMDyn u) = LMDyn u;  uninit_meta (LMDyn _) = LMDyn true   (* PCell<dyn>, §11 *)
-    lm_vmty (LMDyn true) (PMVt _ m) = pad_mty (vt_mty m)
+    lm_vmty (LMDyn true) (PMVtable _ m) = pad_mty (vtable_mty m)
     lm_wf (LMDyn _) = True;  lm_wfb (LMDyn _) = true
-    gtail_meta: a dyn tail gives LMInvalid MKVt      (* T5: a struct with a dyn tail has no values *)
+    gtail_meta: a dyn tail gives LMInvalid MKVtable      (* T5: a struct with a dyn tail has no values *)
     slice_meta LMDyn = LMInvalid MKLen               (* [dyn Tr] is invalid, unchanged code *)
 
 - **Alignment is value-dependent (D7).** `lm_vmty_align` (`lang/minirust.v:3521`) becomes
-  `lm_kind lm ≠ MKVt → …` (which also excludes `LMTail` with a trait-object tail), and `syn_vmty_align` (`prophecy/syn_type.v:1374`) gets
-  `syn_kind 𝔄 ≠ MKVt`.
+  `lm_kind lm ≠ MKVtable → …` (which also excludes `LMTail` with a trait-object tail), and `syn_vmty_align` (`prophecy/syn_type.v:1374`) gets
+  `syn_kind 𝔄 ≠ MKVtable`.
   - The alignment conjunct of `vbytes_own` / `vbytes_frz` (`typing/own.v:842-849`) becomes
     `thin_ptr_aligned l (mty_align (ty_vmty ty x))`. For every existing type it is `ty_align ty`
     (lemma); for dyn it is the concrete alignment.
@@ -381,7 +381,7 @@ trait objects keeps its pure step (`ls_size_align_nodyn`). `VtMethodOp i` stays.
     `vbytes_own_aligned` 3. `ty_align` has about 130 uses outside the examples,
     almost all at sized types, which are unchanged.
 - **`lm_valid LMDyn = True`.** Dyn objects have values. So `ls_size_align_lm`
-  (`lang/minirust_ops.v:344`) gets the premise `lm_kind lm ≠ MKVt`. `lm_strategy LMDyn` is a
+  (`lang/minirust_ops.v:344`) gets the premise `lm_kind lm ≠ MKVtable`. `lm_strategy LMDyn` is a
   dummy, never used.
 - **Cells.** As for slices, the static cell region is `[]`, and the cells are in the fancy
   value. There is no `UnsafeCellStrategy::TraitObject` table (no aliasing model, D5).
@@ -394,8 +394,8 @@ trait objects keeps its pure step (`ls_size_align_nodyn`). `VtMethodOp i` stays.
     ~~(dynₛ 𝔐)        = (thin_ptr * mty) * FValue * (nat * nat) * ~~𝔐   (* metadata, concrete fval, depth, model (§11) *)
     proph (dynₛ 𝔐)    = (thin_ptr * mty) * 𝔐
     vπ (dm, fv, xm) π = (dm, vπ xm π);   ξl (_, xm) = ξl xm
-    syn_kind = MKVt;  syn_pmeta ((vt, m), _, _) = PMVt vt m;  sem_pmeta ((vt, m), _) = PMVt vt m
-    syn_meta = LMDyn;  syn_val = None;  syn_fval ((vt, m), fv, _) = Some (FVDyn vt m fv)
+    syn_kind = MKVtable;  syn_pmeta ((vtable, m), _, _) = PMVtable vtable m;  sem_pmeta ((vtable, m), _) = PMVtable vtable m
+    syn_meta = LMDyn;  syn_val = None;  syn_fval ((vtable, m), fv, _) = Some (FVDyn vtable m fv)
     syn_nocell = false;  inh_syn_type (dynₛ 𝔐) = inh_syn_type 𝔐
     pbrel (dm, _) fbs := length fbs = mty_size dm.2
 
@@ -405,7 +405,7 @@ trait objects keeps its pure step (`ls_size_align_nodyn`). `VtMethodOp i` stays.
   `fix FIX; destruct 𝔄` proof gets a case.
 - **`pbrel` is weak.** It only fixes the length. This is sound: `pbrel_repr` only needs the
   relation to contain the represented bytes. It is enough for the byte prophecy of a `&mut dyn`
-  (`cbrel_inh` at `PMVt`, `typing/uniq_cmra.v:83`). The concrete bytes are invisible to the
+  (`cbrel_inh` at `PMVtable`, `typing/uniq_cmra.v:83`). The concrete bytes are invisible to the
   model, as intended.
 - `sem_pmeta_vπ` and `syn_fval_pmeta` hold by computation.
 
@@ -427,15 +427,15 @@ trait objects keeps its pure step (`ls_size_align_nodyn`). `VtMethodOp i` stays.
       (* recv_ty RShr κ ty = &shr{κ} ty, recv_view vw (l, x) = vw $ₛ x;
          recv_ty RUniq κ ty = &uniq{κ} ty, recv_view vw (x, x') = (vw $ₛ x, vw $ₛ x') *)
 
-    Definition vt_impl Tr ty vw vt tid : iProp Σ :=
-      ∃ ps, vt ↦ᵛᵗ VTable (ty_bsize ty) (ty_align ty) ps ∗
+    Definition vtable_impl Tr ty vw vtable tid : iProp Σ :=
+      ∃ ps, vtable ↦ᵛᵗ VTable (ty_bsize ty) (ty_align ty) ps ∗
         [∗ list] p; ms ∈ ps; Tr.(tr_methods), ∃ f, p ↦ᶠ f ∗ □ fun_own (impl_fn ms ty vw) ((f, ())) tid f.
 
 - **Object safety.** The method arguments and the result do not mention `Self` (Rust's object
   safety): only the receiver does. That is why `ms_ityl` / `ms_oty` are fixed by the trait.
 - **Specifications are on the model.** The impl is proven once against `impl_fn` (`typed_val`
   of each method, as `inc_type` in `typing/examples/fn_ptr.v`).
-- **No ghost state.** `vt_impl` is persistent, since the function ownership is.
+- **No ghost state.** `vtable_impl` is persistent, since the function ownership is.
   `fun_own (fn …)` does not depend on `tid` (`fn_ptr_send`, `typing/fn_ptr.v:50`).
 - **Impredicativity** (survey D2). `dyn_ty` quantifies over `type ℭ`, which contains `iProp Σ`,
   inside an `iProp Σ`. This is the usual Iris impredicative existential (as `∃ P : iProp Σ`); it
@@ -447,8 +447,8 @@ trait objects keeps its pure step (`ls_size_align_nodyn`). `VtMethodOp i` stays.
     Record markers := { mk_send: bool; mk_sync: bool }.
     Definition dyn_match {ℭ} (ty: type ℭ) vw (x: ~~(dynₛ 𝔐)) (xc: ~~ℭ) : Prop :=
       syn_sized ℭ ∧ x.1.1.2 = ty_mty ty ∧ ty.(ty_fval) xc = Some x.1.2 ∧ x.2 = vw ~~$ₛ xc.
-    Definition dyn_impl Tr α mk ty vw vt tid : iProp Σ :=
-      vt_impl Tr ty vw vt tid ∗ α ⊑ ty_lft ty ∗ elctx_interp ty.(ty_E) ∗
+    Definition dyn_impl Tr α mk ty vw vtable tid : iProp Σ :=
+      vtable_impl Tr ty vw vtable tid ∗ α ⊑ ty_lft ty ∗ elctx_interp ty.(ty_E) ∗
       ⌜mk_send mk → Send ty⌝ ∗ ⌜mk_sync mk → Sync ty⌝.
 
     Program Definition dyn_ty {𝔐} (Tr: trait_spec 𝔐) (α: lft) (mk: markers) : type (dynₛ 𝔐) := {|
@@ -478,7 +478,7 @@ Laws (*expected*):
 - **`ty_shr_guard_proph`.** `ξl x = ξl x.2 = ξl xc` (morphism, `syn_type_morphism_ξl`). The
   concrete law applies with the `pers` and `shr` of the *same* witness, both in `ty_shr`.
 - **Send / Sync.** `dyn_send : mk_send mk → Send (dyn_ty Tr α mk)`, and `dyn_sync` likewise.
-  Rewrite under the existential with `⌜Send ty⌝`; `vt_impl` is tid-independent.
+  Rewrite under the existential with `⌜Send ty⌝`; `vtable_impl` is tid-independent.
 - **Subtyping.** `dyn_subtype : lctx_lft_incl E L β α → mk' ≤ mk →
   subtype E L (dyn_ty Tr α mk) (dyn_ty Tr β mk') idₛ`. This gives the covariance of
   `dyn Tr + 'a` and the coercion `dyn Tr + Send → dyn Tr` (the same vtable).
@@ -494,38 +494,38 @@ Laws (*expected*):
 
 ### 7.1 Vtables
 
-    vt_ptr_ty Tr ty vw : type thin_ptrₛ   (plain: pt_gho l tid := vt_impl Tr ty vw l tid; Copy, Send, Sync)
+    vtable_ptr_ty Tr ty vw : type thin_ptrₛ   (plain: pt_gho l tid := vtable_impl Tr ty vw l tid; Copy, Send, Sync)
 
-    Lemma type_vt_alloc_instr Tr {ℭ} `{!Sized ℭ} (ty: type ℭ) vw ql E L I :
+    Lemma type_vtable_alloc_instr Tr {ℭ} `{!Sized ℭ} (ty: type ℭ) vw ql E L I :
       typed_instr E L I (hzip_with (λ ms q, q ◁ᵥ fn_ptr_ty (impl_fn ms ty vw)) Tr.(tr_methods) ql)
-        (VtAlloc (ty_bsize ty) (ty_align ty) (MkTuple ql))
-        (λ v, +[v ◁ᵥ vt_ptr_ty Tr ty vw]) (λ post _, λ mask π, ∀ l, post -[l] mask π).
+        (VtableAlloc (ty_bsize ty) (ty_align ty) (MkTuple ql))
+        (λ v, +[v ◁ᵥ vtable_ptr_ty Tr ty vw]) (λ post _, λ mask π, ∀ l, post -[l] mask π).
 
 - `is_pow2` comes from `mty_align_pow2` (`ty_mty_wf`). `(al | sz)` is `mty_align_divide`
   (`lang/minirust.v:1160`).
 - The method pointers come from `&ᶠ` (`type_fn_alloc_instr`). Copy them first to keep them.
-- `Constant::VTablePointer(name)` translates to the pointer allocated once by `VtAlloc` at the
+- `Constant::VTablePointer(name)` translates to the pointer allocated once by `VtableAlloc` at the
   start of `main`, as `FnPointer` does (`minirust-ops.md`).
 
-### 7.2 Unsizing (`ConstructWidePointer` as `MkTuple [p; vt]`)
+### 7.2 Unsizing (`ConstructWidePointer` as `MkTuple [p; vtable]`)
 
-    dyn_of vt ty vw x := ((vt, ty_mty ty), default (FVTuple []) (ty.(ty_fval) x), vw ~~$ₛ x)
+    dyn_of vtable ty vw x := ((vtable, ty_mty ty), default (FVTuple []) (ty.(ty_fval) x), vw ~~$ₛ x)
 
     Lemma type_unsize_dyn_shr_instr Tr α mk κ ty vw p q E L I :
       lctx_lft_incl E L α (ty_lft ty) → elctx_sat E L ty.(ty_E) →
       (mk_send mk → Send ty) → (mk_sync mk → Sync ty) →
-      typed_instr E L I +[p ◁ᵥ &shr{κ} ty; q ◁ᵥ vt_ptr_ty Tr ty vw] (MkTuple [p; q])
-        (λ v, +[v ◁ᵥ &shr{κ} (dyn_ty Tr α mk)]) (λ post '-[a; vt], post -[(a.1, dyn_of vt ty vw a.2)]).
+      typed_instr E L I +[p ◁ᵥ &shr{κ} ty; q ◁ᵥ vtable_ptr_ty Tr ty vw] (MkTuple [p; q])
+        (λ v, +[v ◁ᵥ &shr{κ} (dyn_ty Tr α mk)]) (λ post '-[a; vtable], post -[(a.1, dyn_of vtable ty vw a.2)]).
 
     Lemma type_unsize_dyn_own_instr … n : n = ty_bsize ty →
-      typed_instr E L I +[p ◁ᵥ own_ty n ty; q ◁ᵥ vt_ptr_ty Tr ty vw] (MkTuple [p; q])
+      typed_instr E L I +[p ◁ᵥ own_ty n ty; q ◁ᵥ vtable_ptr_ty Tr ty vw] (MkTuple [p; q])
         (λ v, +[v ◁ᵥ own_ty 0 (dyn_ty Tr α mk)])
-        (λ post '-[a; vt], post -[((bx_thin_ptr a, bx_fbs a), dyn_of vt ty vw (bx_val a))]).
+        (λ post '-[a; vtable], post -[((bx_thin_ptr a, bx_fbs a), dyn_of vtable ty vw (bx_val a))]).
 
 - The pointee bytes are unchanged. `vbytes_frz (dyn_ty …) l (dyn_of …) fbs ⊣⊢ bytes_frz ty l x fbs`
   holds by `frepr_dyn`, `mcells`, `lm_vmty LMDyn` and the new alignment conjunct. This is the
   analogue of `unsize_vbytes_frz` (`typing/unsize.v:63-67`).
-- The ownership is only `⊢` (existential introduction, plus `vt_impl` from `q`), so these are
+- The ownership is only `⊢` (existential introduction, plus `vtable_impl` from `q`), so these are
   not `Unsize` instances (`typing/unsize.v:24`, which is `⊣⊢` and `PMLen`).
 - As in MiniRust's `ConstructWidePointer`, the validity of the metadata is checked by the rule,
   not by a step (as for slices, `minirust-ops.md`).
@@ -534,7 +534,7 @@ Laws (*expected*):
 ### 7.3 Method calls with a hidden `Self`
 
     Notation "letcalldyn: b := p .{ i } ql 'in' e" :=
-      (let: "_vt" := UnOp MetaOp p in let: "_m" := UnOp (VtMethodOp i) "_vt" in
+      (let: "_vtable" := UnOp MetaOp p in let: "_m" := UnOp (VtableMethodOp i) "_vtable" in
        letcallptr: b := "_m" (UnOp ThinPtrOp p :: ql) in e).    (* p a path, evaluated 3 times *)
 
     Lemma type_letcall_dyn_shr Tr α mk i ms κ p ql ql' b e T T' trx tr E L Il ϝ' C :
@@ -552,10 +552,10 @@ Laws (*expected*):
 - **The proof cannot compose existing rules.** The concrete `Self` is existential, and a typing
   context is indexed by Coq-level syntactic types. So the proof works at the Iris level, from
   the semantics of `typed_body`:
-  1. evaluate `p` to `VTuple [VPtr l; VPtr vt]`;
+  1. evaluate `p` to `VTuple [VPtr l; VPtr vtable]`;
   2. destruct the `&shr` ownership into the `dyn_ty` sharing predicate, which gives `ℭ`, `ty`,
-     `vw`, `xc` and `vt_impl` (so `vt ↦ᵛᵗ`, `p_i ↦ᶠ f_i` and `□ fun_own (impl_fn ms ty vw)`);
-  3. step `MetaOp`, `wp_vt_method`, `FnLoad` and `ThinPtrOp`;
+     `vw`, `xc` and `vtable_impl` (so `vtable ↦ᵛᵗ`, `p_i ↦ᶠ f_i` and `□ fun_own (impl_fn ms ty vw)`);
+  3. step `MetaOp`, `wp_vtable_method`, `FnLoad` and `ThinPtrOp`;
   4. rebuild `VPtr l ◁ᵥ &shr{κ} ty`: the bytes guard at `xc` equals the one at the dyn value
      (§7.2);
   5. apply the method's `typed_body` as `type_call_iris'` (`typing/function.v:250`) does (or
@@ -564,7 +564,7 @@ Laws (*expected*):
   `vw $ₛ vπ xc π = (vπ x π).2` (`syn_type_morphism_commutes`).
 - **`&mut self` (`type_letcall_dyn_uniq`, stage 5).** The proof has to turn `&uniq{κ} dyn` (a)
   into `&uniq{κ} ty` (b), resolving
-  `uniq_bor_future a π = ((vt, m), vw $ₛ uniq_bor_future b π)`, which is a function.
+  `uniq_bor_future a π = ((vtable, m), vw $ₛ uniq_bor_future b π)`, which is a function.
   - This is `uniq_body_transform_bdep` (`typing/uniq_util.v:1857`; `uniq_body_transform_dep`,
     `:1926`, is its instance) with an *unsized* old type (it requires `Sized 𝔄`).
   - The new type `ty` is only known after opening the old payload (a dependent variant: the
@@ -599,8 +599,8 @@ Laws (*expected*):
         (λ _, +[]) (λ post _, post -[]).
 
 - The result is in range: `ty_vvalid` bounds the size by the address space.
-- **Free.** The block is `own_blk n dyn x = ty_vsize = mty_size m = vt_size` (`own_blk`, `typing/own.v:1034`).
-  The alignment is `vt_align = ty_align ty`, the alignment of the bytes. `delete` skips size 0
+- **Free.** The block is `own_blk n dyn x = ty_vsize = mty_size m = vtable_size` (`own_blk`, `typing/own.v:1034`).
+  The alignment is `vtable_align = ty_align ty`, the alignment of the bytes. `delete` skips size 0
   (`lang/lib/new_delete.v:14-17`), as for `Box<[T]>` (`type_delete_own_slice_instr`,
   `typing/slice.v:145`). The concrete value is dropped unresolved (`resolve_just`): this is
   sound, but the prophecies inside are lost. MiniRust has no drop in vtables (§1); a destructor
@@ -610,11 +610,11 @@ Laws (*expected*):
 
 - **`Box<dyn>` as an owned place.** `p ◁ₗown{n} OfTy (dyn_ty …)` through
   `tctx_own_to_oplace_gen` (`typing/place_own.v:347`), whose condition becomes
-  `syn_sized 𝔄 ∨ syn_kind 𝔄 = MKLen ∨ syn_kind 𝔄 = MKVt` (a weaker premise of a printed rule).
+  `syn_sized 𝔄 ∨ syn_kind 𝔄 = MKLen ∨ syn_kind 𝔄 = MKVtable` (a weaker premise of a printed rule).
   Better: a predicate `fat_root 𝔄`, used at the sites listed in §2 that concern fat *roots*
   and whole-leaf sharing and borrowing (`place_own.v`, `place_proj_cases.v`, `place_puniq.v`
   and the invariants of `lpath.v`, `pctx_tree.v`, `pctx_acc.v`), not slice indexing.
-  `oroot_ok` / `oroot_okm` (`typing/ltype.v:1633,5219`) get a disjunct for `MKVt` with the
+  `oroot_ok` / `oroot_okm` (`typing/ltype.v:1633,5219`) get a disjunct for `MKVtable` with the
   value-dependent alignment (D7).
 - **The leaf is opaque.** The dyn leaf at the root is shared or borrowed whole by the generic
   rules (`&*b`, `&mut *b`; `rofty_owned_share_at`, `typing/place_share.v:615`). There are no projections
@@ -627,8 +627,8 @@ Laws (*expected*):
 | D1 option | final value of `&mut dyn` | `&mut T → &mut dyn` (lender `T`) | calls through `&mut dyn` |
 |---|---|---|---|
 | (a) `{𝔄 & ~~𝔄}` | not definable: `indep_interp_of_syn_type` / `proph_interp_of_syn_type` (`prophecy/syn_type.v:118` and the next fixpoint) are structural fixpoints, and `{𝔄 & ~~𝔄}` recurses on a non-subterm; a `{T: Type & T}` package fails the universe constraint (a semantic value lives in the universe of the package) and has no `vπ` | — | — |
-| **(b) model `𝔐`** | `((vt, m), model')`. The metadata is constant (`uniq_own_future_pmeta`, `typing/uniq_bor.v:416`; `uniq_bor_future_pmeta`, `typing/slice_uniq.v:72`), and the variable is constrained at `PMVt` (`cbrel_inh`) | the old variable must be resolved to a *function* of the new one. `view` loses information, and a leaked borrow is never resolved (`constrained-prophecies.md` §1). The decision (§11, D8) relates the old variable *relationally*, `view (fut a) = (fut b).2` (a constrained prophecy, no retraction), and needs a vtable that pins the impl | resolve `ξ_dyn := ((vt, m), view (π ξ_c))`, a function; needs the dependent transform (§7.3) |
-| (c) closed world `dynₛ 𝔐 𝔄l` (a sum over the program's impls, as MiniRust's finite `vtables`) | `((vt, m), inj_i c')`: the concrete final value | projection, as `UnsizeUniq` (`typing/unsize_uniq.v:26`) | a projection |
+| **(b) model `𝔐`** | `((vtable, m), model')`. The metadata is constant (`uniq_own_future_pmeta`, `typing/uniq_bor.v:416`; `uniq_bor_future_pmeta`, `typing/slice_uniq.v:72`), and the variable is constrained at `PMVtable` (`cbrel_inh`) | the old variable must be resolved to a *function* of the new one. `view` loses information, and a leaked borrow is never resolved (`constrained-prophecies.md` §1). The decision (§11, D8) relates the old variable *relationally*, `view (fut a) = (fut b).2` (a constrained prophecy, no retraction), and needs a vtable that pins the impl | resolve `ξ_dyn := ((vtable, m), view (π ξ_c))`, a function; needs the dependent transform (§7.3) |
+| (c) closed world `dynₛ 𝔐 𝔄l` (a sum over the program's impls, as MiniRust's finite `vtables`) | `((vtable, m), inj_i c')`: the concrete final value | projection, as `UnsizeUniq` (`typing/unsize_uniq.v:26`) | a projection |
 
 With (b), specifications only see `model'`. A method `scale(&mut self, k)` states
 `fut = (k*w, k*h)` on the model, and the caller of `r.scale(2)` on `r: &mut dyn Shape` learns
@@ -678,7 +678,7 @@ fn main() {
     Lemma total_type : typed_val total_f ((fn(∀ κ, ∅; &shr{κ} (dyn_ty shape_tr α mk0),
         &shr{κ} (dyn_ty shape_tr α mk0)) → int_ty u32) total_spec) (total_f, ()).
       (* two type_letcall_dyn_shr, type_add_unchecked_instr; spec: a.2.2 areas summed *)
-    (* main: &ᶠ of the four methods; VtAlloc 8 4 (MkTuple [ra; rs]), VtAlloc 4 4 (…);
+    (* main: &ᶠ of the four methods; VtableAlloc 8 4 (MkTuple [ra; rs]), VtableAlloc 4 4 (…);
        type_unsize_dyn_shr_instr twice; letcall total; result 22 *)
 
 - `sum2` uses `array_ty 2 (own_ty 0 (dyn_ty …))`: places into the array, then `&*xs[i]` at the
@@ -687,9 +687,9 @@ fn main() {
 - A linked list of boxed shapes needs a recursive type and is left out. `sum2` already shows a
   heterogeneous collection.
 - Language tests (`lang/minirust_tests.v`):
-  - `VtAlloc` then `VtSizeOp` / `VtMethodOp`;
+  - `VtableAlloc` then `VtableSizeOp` / `VtableMethodOp`;
   - a lookup through `addr_ptr a` or an offset pointer is stuck;
-  - `FnLoad` of a vtable pointer is stuck, and `VtSizeOp` of a function pointer is stuck.
+  - `FnLoad` of a vtable pointer is stuck, and `VtableSizeOp` of a function pointer is stuck.
 
 ## 11. Decisions
 
@@ -710,8 +710,8 @@ fn main() {
   This is only needed for D8 (b).
 
 **D3. Allocation.**
-- **(a) Recommended.** A per-instruction `VtAlloc` into the function heap, with entries as a sum.
-- (a') A separate `st_vts` map: duplicates `fns_ok`, `fn_addr_ok` and the `alloc_ok`
+- **(a) Recommended.** A per-instruction `VtableAlloc` into the function heap, with entries as a sum.
+- (a') A separate `st_vtables` map: duplicates `fns_ok`, `fn_addr_ok` and the `alloc_ok`
   conjuncts.
 - (b) A static program table: with `function-pointers.md` stage 4, both together.
 
@@ -723,7 +723,7 @@ supertraits, no `dyn Any` / downcasting, no raw `*const dyn`. Only sized impls a
 methods (`&self`, `&mut self`; `self: Box<Self>` can be added). Recommended as listed.
 
 **D6. The fancy value of a trait object.**
-- **(a) Recommended.** `FVDyn vt m fv`, which keeps `syn_fval_pmeta` and the unique-borrow layer
+- **(a) Recommended.** `FVDyn vtable m fv`, which keeps `syn_fval_pmeta` and the unique-borrow layer
   unchanged.
 - (b) Carry the metadata separately in the `uniq` bodies (`rfbytes_pmeta`): refactor
   `uniq_util.v` instead.
@@ -759,36 +759,36 @@ methods (`&self`, `&mut self`; `self: Box<Self>` can be added). Recommended as l
   settled when D8 is implemented.
 - The implementation is queued at the end of the queue.
 - Forget of a `Box<dyn>` place: (a). Uninitialized trait-object memory keeps its metadata as a
-  value: `ulm_car MKVt = thin_ptr * mty`, `ulm_pmeta MKVt (vt, m) = PMVt vt m`, and `uninit_of` of
-  a trait object is `(vt, m)`, so that `syn_pmeta_uninit_of` holds for every type and
+  value: `ulm_car MKVtable = thin_ptr * mty`, `ulm_pmeta MKVtable (vtable, m) = PMVtable vtable m`, and `uninit_of` of
+  a trait object is `(vtable, m)`, so that `syn_pmeta_uninit_of` holds for every type and
   `type_forget_oplace_uninit_gen_instr` is unchanged (the size of the uninitialized memory is
-  `mty_size m`). `uninit_meta` of a trait object is then a valid layout of kind `MKVt` (§5).
+  `mty_size m`). `uninit_meta` of a trait object is then a valid layout of kind `MKVtable` (§5).
 - PCell<dyn>: supported (B) (user, 2026-12-14), as Rust's `UnsafeCell<dyn Tr>`. The metadata
   of a trait object is its own cell metadata (`cell_meta (LMDyn u) = LMDyn u`, `lm_wfb` true):
   its MiniRust type is that of the concrete value, its static cell region is empty and its
   cells are in its fancy value. The id of a cell encodes a key `pcell_key g : nat * (thin_ptr * mty)`
   (the length of a slice and the metadata of a trait object; `Countable mty`), so that
-  `pcell_pmeta MKVt g = PMVt` of the encoded metadata; a new cell gets a fresh id of the key of
-  its contents (`cell_key`, `cell_id`). The cell is registered at `ty_vmty ty x = vt_mty m`.
+  `pcell_pmeta MKVtable g = PMVtable` of the encoded metadata; a new cell gets a fresh id of the key of
+  its contents (`cell_key`, `cell_id`). The cell is registered at `ty_vmty ty x = vtable_mty m`.
   The contents of a cell instance are the fancy value without the tag of a trait object
   (`fv_top`: the bytes of the concrete value; `cell_own`, `gmb_lend_uniq`). The printed PCell
   rules keep their statements (no premise on the kind).
 - General principle (user, 2026-12-14): generic code must keep working for trait objects, so
-  printed typing rules get no premise that excludes `dyn` (`syn_kind 𝔄 ≠ MKVt`); the model
+  printed typing rules get no premise that excludes `dyn` (`syn_kind 𝔄 ≠ MKVtable`); the model
   is extended instead. Restrictions on internal lemmas are fine.
-- D8 (user, 2026-12-14): option (a). `type_vt_alloc_instr` allocates, at the location of the
+- D8 (user, 2026-12-14): option (a). `type_vtable_alloc_instr` allocates, at the location of the
   new vtable, a persistent ghost agreement (the *pin*): the syntactic type `ℭ` and the view
   `vw` exactly, and the semantic type through a saved predicate (its ownership, resolved
-  ownership, persistent and sharing predicates) that agrees under a later. `vt_impl`
+  ownership, persistent and sharing predicates) that agrees under a later. `vtable_impl`
   includes the pin; the ownership of a trait object holds the concrete ownership under a
   later. This gives `&mut T → &mut dyn` (with the relational specification
   `view (fut a) = (fut b).2`, no `unview`) and `dyn_subtype`.
 - `box_size_expr` (user, 2026-12-14): for the layout of a trait object the size is the
-  state-reading `VtSizeOp` on the metadata of the box (not `#0`), so that a box of
+  state-reading `VtableSizeOp` on the metadata of the box (not `#0`), so that a box of
   uninitialized trait-object memory is freed with the size of its vtable, as Rust's drop of a
   `Box<dyn>`.
-- `ls_size_align_msize` (user, 2026-12-14): keeps the premise `syn_kind 𝔄 ≠ MKVt` (the pure
-  size function has no trait-object case); a stateful companion for `VtSizeOp` is optional.
+- `ls_size_align_msize` (user, 2026-12-14): keeps the premise `syn_kind 𝔄 ≠ MKVtable` (the pure
+  size function has no trait-object case); a stateful companion for `VtableSizeOp` is optional.
 - Dyn tails (user, 2026-12-14): supported. This changes D5: structs whose unsized tail is a
   trait object (`struct S { x: u32, y: dyn Tr }`, `Box<S>`, `&S`, `&mut S`, unsizing from a
   sized struct whose last field is unsized to `dyn`). The stage-2 restriction (no well-formed
@@ -803,9 +803,9 @@ methods (`&self`, `&mut self`; `self: Box<Self>` can be added). Recommended as l
   `AlignOfOp ls`, as MiniRust's `ComputeSize` / `ComputeAlign`: `ls_size_align` takes the
   vtable lookup (as `compute_size_and_align(…, vtables)`), with a layout strategy of a trait
   object and the tail recursion into it, evaluated by a state-reading step (with
-  `vt_lookup σ`). `VtSizeOp` / `VtAlignOp` are removed (`VtMethodOp` stays). `box_size_expr`
+  `vtable_lookup σ`). `VtableSizeOp` / `VtableAlignOp` are removed (`VtableMethodOp` stays). `box_size_expr`
   needs no case for trait objects. `ls_size_align_msize` is restated for every type (at a
-  valid vtable, through the lookup), without the premise `syn_kind 𝔄 ≠ MKVt` if possible.
+  valid vtable, through the lookup), without the premise `syn_kind 𝔄 ≠ MKVtable` if possible.
 - `&T → &dyn` (user, 2026-12-14, second batch): the third option of the stage-4 findings. The
   rule `type_unsize_dyn_shr_instr` takes `lctx_lft_alive E L κ`; at the `MkTuple` step it
   opens the guard of the pointee's bytes (with the credits of `wp_persistent_time_receipt`)
@@ -813,24 +813,24 @@ methods (`&self`, `&mut self`; `self: Box<Self>` can be added). Recommended as l
   `dyn_match` unchanged, the depth component of the value fixed (`(0, 0)`).
 - `box_size_expr` without the dyn branch (user, 2026-12-14, second batch): option (a) of the
   stage-4 findings. A new law of the `type` record: the ownership of a value whose metadata
-  is a trait-object metadata `PMVt vt m` owns (persistently) the vtable points-to
-  `vt ↦ᵛᵗ VTable (mty_size m) (mty_align m) _`. For a type whose kind is not `MKVt` the
+  is a trait-object metadata `PMVtable vtable m` owns (persistently) the vtable points-to
+  `vtable ↦ᵛᵗ VTable (mty_size m) (mty_align m) _`. For a type whose kind is not `MKVtable` the
   obligation is vacuous (`syn_kind` computes); real proofs only for `dyn_ty` and the types over
   trait-object layouts (`uninit`, `PCell`, structs with a dyn tail). Uninitialized
   trait-object memory then carries its vtable, and `box_size_expr` is the plain `SizeOfOp` of
   the layout (no `lm_isvt`, no leak).
 - `ls_size_align_msize` (user, 2026-12-14, second batch): keeps its premise.
-- The vtable law (user, 2026-12-14, third batch): the formulation through `syn_vts` is
-  confirmed. `syn_vts x` lists the trait-object metadata of a value outside pointers (trait
+- The vtable law (user, 2026-12-14, third batch): the formulation through `syn_vtables` is
+  confirmed. `syn_vtables x` lists the trait-object metadata of a value outside pointers (trait
   objects, uninitialized memory and cells of a trait-object layout, the fields of `Π!` /
-  `gstructₛ` values); the law of the `type` record is `ty_gho_pers_vt : ty_gho_pers x d g tid
-  -∗ syn_vt_own x`. `syn_vts`, `pm_vts`, `vt_own` and `syn_vt_own` are printed definitions.
-  The new fields of existing records and classes are confirmed: `st_gho_vt` (`simple_type`),
-  `pt_novts` (`plain_type`), `gt_novts` (`ghost_type`) and `syn_iso_vts` (`Isoₛ`).
+  `gstructₛ` values); the law of the `type` record is `ty_gho_pers_vtable : ty_gho_pers x d g tid
+  -∗ syn_vtable_own x`. `syn_vtables`, `pm_vtables`, `vtable_own` and `syn_vtable_own` are printed definitions.
+  The new fields of existing records and classes are confirmed: `st_gho_vtable` (`simple_type`),
+  `pt_novts` (`plain_type`), `gt_novts` (`ghost_type`) and `syn_iso_vtables` (`Isoₛ`).
 - Nested `Box<dyn>` places (user, 2026-12-14): option (b). The vtable of a trait-object root
   is carried in the facts of the own node (e.g. inside `oroot_fr`); `size_expr` gets a
   trait-object case (the state-reading `SizeOfOp` of D4 (b)); `lty_mfreeb` is not restricted
-  for pointees of kind `MKVt`; `oroot_ok` carries the value-dependent alignment for trait
+  for pointees of kind `MKVtable`; `oroot_ok` carries the value-dependent alignment for trait
   objects. Standing principle: no conditions that prohibit `dyn` on printed typing rules or
   definitions.
 - Dyn tails (user, 2026-12-15): not part of the branch `vtables`. The stage-2 restriction stays
@@ -868,7 +868,7 @@ Findings of stage 3 (implementation, `typing/dyn.v`):
 Findings of stage 2 (implementation):
 - `type_delete_own_uninit_instr` (free a box of uninitialized memory of any layout) frees with
   MiniRust's `ComputeSize` of the layout (`SizeOfOp (lm_strategy lm)`), which is stuck at a
-  vtable pointer. For the layout of a trait object (kind `MKVt`, also a struct with a
+  vtable pointer. For the layout of a trait object (kind `MKVtable`, also a struct with a
   trait-object tail) the size expression `box_size_expr` is `#0`: uninitialized memory does
   not own its vtable, so the box is leaked (sound; a `Box<dyn>` is freed with its vtable by
   `type_delete_own_dyn_instr`, §7.4).
@@ -887,14 +887,14 @@ Further options, not needed for the first stages:
 
 ## 12. Deviations from MiniRust (for `minirust-ops.md`)
 
-- Vtables are allocated by an instruction (`VtAlloc`), not at machine start; each `VtAlloc` has
+- Vtables are allocated by an instruction (`VtableAlloc`), not at machine start; each `VtableAlloc` has
   a fresh address. `Constant::VTablePointer` translates as `FnPointer`.
 - Methods are indexed by position. The vtable records no trait name, so there is no trait check
   on wide pointers. VerusBelt's `decode_value` is state-independent, so loads of wide dyn
   pointers do not check the vtable (`check_ptr`'s state-dependent part). The typing
   establishes it, as for the dereferenceability of safe pointers.
 - There are no cells in vtables (no aliasing model).
-- `ConstructWidePointer` is `MkTuple [p; vt]`, with the check in the typing rule (as for
+- `ConstructWidePointer` is `MkTuple [p; vtable]`, with the check in the typing rule (as for
   slices).
 - `ComputeSize` / `ComputeAlign` of a trait object are `SizeOfOp LSDyn` / `AlignOfOp LSDyn` (D4 (b)) on the
   metadata (and through the tail of a struct with a dyn tail).
@@ -905,10 +905,10 @@ Further options, not needed for the first stages:
 
 | stage | content | lines | risk |
 |---|---|---|---|
-| 1 language | `fn_entry`, `vtable`, `VtAlloc` (+ OOM), `VtSizeOp` / `VtAlignOp` / `VtMethodOp`, `UnOpVtS`, `vt_lookup`, `meta_cmp`; `PMVt`, `MKVt`, `vt_fat_mty`, `LMDyn` (+ `lm_*`, `cell_meta`, `lm_wfb_nc`, `ulm_wfb` cases); `FVDyn` (+ `frepr`, `fv_cells`, `fv_unlift`, `fv_sub`, `mcells`, `gcells` and the other wildcard functions); `↦ᵛᵗ`, heap lemmas, WP lemmas, tests; the audit of the `if k is MKLen` tests (§2). Full rebuild | 900–1200 | medium: every `destruct` on `ptr_meta`, `meta_kind`, `layout_meta` and `FValue` gains a case; `rptrₛ MKVt` appears |
+| 1 language | `fn_entry`, `vtable`, `VtableAlloc` (+ OOM), `VtableSizeOp` / `VtableAlignOp` / `VtableMethodOp`, `UnOpVtableS`, `vtable_lookup`, `meta_cmp`; `PMVtable`, `MKVtable`, `vtable_fat_mty`, `LMDyn` (+ `lm_*`, `cell_meta`, `lm_wfb_nc`, `ulm_wfb` cases); `FVDyn` (+ `frepr`, `fv_cells`, `fv_unlift`, `fv_sub`, `mcells`, `gcells` and the other wildcard functions); `↦ᵛᵗ`, heap lemmas, WP lemmas, tests; the audit of the `if k is MKLen` tests (§2). Full rebuild | 900–1200 | medium: every `destruct` on `ptr_meta`, `meta_kind`, `layout_meta` and `FValue` gains a case; `rptrₛ MKVtable` appears |
 | 2 syntactic type | `dynₛ` in every fixpoint and `FIX` proof of `syn_type.v` and `pbrel.v` (and the fixpoints on syntactic types of `typing/lstate.v`, `bytes_layout.v`), `syn_unsized`, `gtail_meta` (T5), `lm_wfb`; value-dependent alignment in `vbytes_*`, `oroot_ok` / `oroot_okm`, with `lm_vmty_align` and others restricted to non-dyn; `ls_size_align_lm` premise | 900–1200 | medium–high: the alignment refactor and `Qed` times |
-| 3 semantic type | `typing/dyn.v`: `method_sig`, `trait_spec`, `impl_fn`, `vt_impl`, `vt_ptr_ty`, `dyn_ty` and its laws (derived `bor_exists`, `ty_share_res`), `Send` / `Sync`, subtyping, resolve | 600–800 | medium: `ty_share` through the existential; universes |
-| 4 `&shr` / `Box` rules | `type_vt_alloc_instr`, the two unsizing rules, `type_letcall_dyn_shr`, size/align, `type_delete_own_dyn_instr`; `fat_root` at the fat-root sites (§2, §7.5) | 900–1200 | medium–high: the hidden-`Self` proof (an Iris-level replay of `type_call_iris'`) and the place sites |
+| 3 semantic type | `typing/dyn.v`: `method_sig`, `trait_spec`, `impl_fn`, `vtable_impl`, `vtable_ptr_ty`, `dyn_ty` and its laws (derived `bor_exists`, `ty_share_res`), `Send` / `Sync`, subtyping, resolve | 600–800 | medium: `ty_share` through the existential; universes |
+| 4 `&shr` / `Box` rules | `type_vtable_alloc_instr`, the two unsizing rules, `type_letcall_dyn_shr`, size/align, `type_delete_own_dyn_instr`; `fat_root` at the fat-root sites (§2, §7.5) | 900–1200 | medium–high: the hidden-`Self` proof (an Iris-level replay of `type_call_iris'`) and the place sites |
 | 6 examples, docs | `typing/examples/dyn.v` (§10), `minirust-ops.md` rows (`VTablePointer`, `VTableMethodLookup`, `ComputeSize`), deviations, manifest (`!assumptions` lines) and `interface.md` | 400–600 | low |
 | 5 `&mut dyn` calls | the dependent, unsized-old variant of `uniq_body_transform_bdep`; `type_letcall_dyn_uniq`; `grow` example | 700–1000 | **high**: `uniq_util.v` |
 | D8 `&mut T → &mut dyn` | the impl pinned by the vtable (ghost agreement on `(ℭ, ty, view)`, §11), the unsizing rule of a unique borrow with the final value related by `view (fut a) = (fut b).2` (a constrained prophecy) | 600–1000 | **high**: impredicative ghost state, the constrained prophecy at the end of the borrow |

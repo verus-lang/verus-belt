@@ -28,7 +28,7 @@ Section tracked.
   Next Obligation. intros. apply (ty_gho_res_of_own ty). Qed.
   Next Obligation. intros. apply (ty_gho_pers_of_res ty). Qed.
   Next Obligation. intros. by apply (ty_share_res ty). Qed.
-  Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_vtable_nil. Qed.
   Next Obligation. solve_ty_check_triv. Qed.
   
   Global Instance tracked_ne {𝔄} : NonExpansive (@tracked_ty 𝔄).

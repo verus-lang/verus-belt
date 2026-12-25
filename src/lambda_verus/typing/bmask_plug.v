@@ -127,22 +127,22 @@ Proof.
 Qed.
 
 (** The fill with the entry [k] replaced. *)
-Lemma fill_fields_replace_mid {A} (offs: list nat) (ma mb: list (list A)) m m' o base :
-  offs !! length ma = Some o → length m' = length m →
-  (∀ j o' m'', j < length ma → zip offs ma !! j = Some (o', m'') →
+Lemma fill_fields_replace_mid {A} (offsets: list nat) (ma mb: list (list A)) m m' o base :
+  offsets !! length ma = Some o → length m' = length m →
+  (∀ j o' m'', j < length ma → zip offsets ma !! j = Some (o', m'') →
     o' + length m'' ≤ o ∨ o + length m ≤ o') →
-  fill_fields (zip offs (ma ++ m' :: mb)) base =
-    list_inserts o m' (fill_fields (zip offs (ma ++ m :: mb)) base).
+  fill_fields (zip offsets (ma ++ m' :: mb)) base =
+    list_inserts o m' (fill_fields (zip offsets (ma ++ m :: mb)) base).
 Proof.
   intros Ho Hl Hd.
-  have E : zip offs (ma ++ m' :: mb) = <[length ma := (o, m')]> (zip offs (ma ++ m :: mb)).
+  have E : zip offsets (ma ++ m' :: mb) = <[length ma := (o, m')]> (zip offsets (ma ++ m :: mb)).
   { apply list_eq=> j. rewrite !lookup_zip_with.
     destruct (decide (j = length ma)) as [->|Hj].
     - rewrite list_lookup_insert; last first.
       { rewrite length_zip_with length_app /=. apply lookup_lt_Some in Ho. lia. }
       rewrite Ho /= list_lookup_middle //.
     - rewrite list_lookup_insert_ne // lookup_zip_with.
-      destruct (offs !! j); [|done]. simpl.
+      destruct (offsets !! j); [|done]. simpl.
       destruct (decide (j < length ma)).
       + rewrite !lookup_app_l //.
       + rewrite !lookup_app_r; [|lia..]. destruct (j - length ma) as [|j'] eqn:Ej; [lia|done]. }
@@ -153,12 +153,12 @@ Proof.
     rewrite lookup_zip_with in Hjo. rewrite lookup_zip_with. rewrite lookup_app_l in Hjo; [exact Hjo|lia].
 Qed.
 
-Lemma fill_fields_self_mid {A} (offs: list nat) (ma mb: list (list A)) m o base :
-  offs !! length ma = Some o →
-  (∀ j o' m'', j < length ma → zip offs ma !! j = Some (o', m'') →
+Lemma fill_fields_self_mid {A} (offsets: list nat) (ma mb: list (list A)) m o base :
+  offsets !! length ma = Some o →
+  (∀ j o' m'', j < length ma → zip offsets ma !! j = Some (o', m'') →
     o' + length m'' ≤ o ∨ o + length m ≤ o') →
-  list_inserts o m (fill_fields (zip offs (ma ++ m :: mb)) base) =
-    fill_fields (zip offs (ma ++ m :: mb)) base.
+  list_inserts o m (fill_fields (zip offsets (ma ++ m :: mb)) base) =
+    fill_fields (zip offsets (ma ++ m :: mb)) base.
 Proof. intros. symmetry. by apply fill_fields_replace_mid. Qed.
 
 (** * The masks of slices *)
@@ -252,10 +252,10 @@ Qed.
 
 Lemma prfn_bmask_sum {EL 𝔄l} (i: fin (length 𝔄l)) (r: prfn (𝔄l !!ₗ i)) n π :
   prfn_bmask (prfn_sum (EL:=EL) i r) n π =
-    list_inserts (enum_off EL 𝔄l i) (prfn_bmask r (syn_bsize (𝔄l !!ₗ i)) π) (replicate n None).
+    list_inserts (enum_offset EL 𝔄l i) (prfn_bmask r (syn_bsize (𝔄l !!ₗ i)) π) (replicate n None).
 Proof.
-  rewrite /prfn_sum /= psum_at_off_pinj /bmask_at. f_equal.
-  rewrite /enum_offs /enum_off. destruct ((enum_ly EL 𝔄l).(el_vars) !! fin_to_nat i) eqn:E.
+  rewrite /prfn_sum /= psum_at_offset_pinj /bmask_at. f_equal.
+  rewrite /enum_offsets /enum_offset. destruct ((enum_ly EL 𝔄l).(el_vars) !! fin_to_nat i) eqn:E.
   - simpl. apply nth_lookup_Some. by rewrite list_lookup_fmap E.
   - rewrite /=. apply nth_overflow. rewrite length_fmap.
     by apply lookup_ge_None_1.
@@ -301,8 +301,8 @@ Lemma prfn_bmask_array {𝔄'} na (ps: plist (λ 𝔅, prfn 𝔅) (replicate na 
   length es = na →
   prfn_bmask (𝔄:=arrayₛ na 𝔄') (inr (parray_set na ps es)) n π = smask es n π.
 Proof.
-  intros Hl. cbn [prfn_bmask]. rewrite /struct_goffs struct_offs_array plist_to_list_pmap_parray.
-  rewrite parray_to_list_set //. rewrite /fslot /smask /array_offs -Hl zip_seq_imap //.
+  intros Hl. cbn [prfn_bmask]. rewrite /struct_goffsets struct_offsets_array plist_to_list_pmap_parray.
+  rewrite parray_to_list_set //. rewrite /fslot /smask /array_offsets -Hl zip_seq_imap //.
 Qed.
 
 (** The mask of a slice of elements of size [sz] is the concatenation of their masks. *)
@@ -375,32 +375,32 @@ Proof.
 Qed.
 
 (** A fold over the entries of a union in which only the entry [i] acts. *)
-Lemma popt_fold_off_id {A B} {F: A → Type} (f: ∀ X, nat → F X → B → B) {Xl: list A} offs
+Lemma popt_fold_offset_id {A B} {F: A → Type} (f: ∀ X, nat → F X → B → B) {Xl: list A} offsets
     (xl: plist (λ X, option (F X)) Xl) b :
-  (∀ (j: fin (length Xl)) a acc, xl -!! j = Some a → f _ (nth (fin_to_nat j) offs 0%nat) a acc = acc) →
-  popt_fold_off f offs xl b = b.
+  (∀ (j: fin (length Xl)) a acc, xl -!! j = Some a → f _ (nth (fin_to_nat j) offsets 0%nat) a acc = acc) →
+  popt_fold_offset f offsets xl b = b.
 Proof.
-  induction Xl as [|X Xl IH] in offs, xl |- *; [done|]. destruct xl as [o xl]. intros H.
-  cbn [popt_fold_off]. rewrite IH.
-  - destruct o as [a|]; [|done]. have := H 0%fin a b eq_refl. by destruct offs.
-  - intros j a acc Ha. have := H (FS j) a acc Ha. simpl. by destruct offs; [destruct (fin_to_nat j)|].
+  induction Xl as [|X Xl IH] in offsets, xl |- *; [done|]. destruct xl as [o xl]. intros H.
+  cbn [popt_fold_offset]. rewrite IH.
+  - destruct o as [a|]; [|done]. have := H 0%fin a b eq_refl. by destruct offsets.
+  - intros j a acc Ha. have := H (FS j) a acc Ha. simpl. by destruct offsets; [destruct (fin_to_nat j)|].
 Qed.
 
-Lemma popt_fold_off_only {A B} {F: A → Type} (f: ∀ X, nat → F X → B → B) {Xl: list A} offs
+Lemma popt_fold_offset_only {A B} {F: A → Type} (f: ∀ X, nat → F X → B → B) {Xl: list A} offsets
     (xl: plist (λ X, option (F X)) Xl) (i: fin (length Xl)) b :
   (∀ (j: fin (length Xl)) a acc, j ≠ i → xl -!! j = Some a →
-     f _ (nth (fin_to_nat j) offs 0%nat) a acc = acc) →
-  popt_fold_off f offs xl b = popt_fold_off f offs (ponly i (xl -!! i)) b.
+     f _ (nth (fin_to_nat j) offsets 0%nat) a acc = acc) →
+  popt_fold_offset f offsets xl b = popt_fold_offset f offsets (ponly i (xl -!! i)) b.
 Proof.
-  induction Xl as [|X Xl IH] in offs, xl, i |- *; [inv_fin i|]. destruct xl as [o xl].
+  induction Xl as [|X Xl IH] in offsets, xl, i |- *; [inv_fin i|]. destruct xl as [o xl].
   inv_fin i.
-  - intros H. simpl. rewrite popt_fold_off_pnone popt_fold_off_id //.
+  - intros H. simpl. rewrite popt_fold_offset_pnone popt_fold_offset_id //.
     intros j a acc Ha. have := H (FS j) a acc ltac:(done) Ha. simpl.
-    by destruct offs; [destruct (fin_to_nat j)|].
+    by destruct offsets; [destruct (fin_to_nat j)|].
   - intros i H. simpl. rewrite (IH _ _ i).
-    + destruct o as [a|]; [|done]. have := H 0%fin a _ ltac:(done) eq_refl. by destruct offs.
+    + destruct o as [a|]; [|done]. have := H 0%fin a _ ltac:(done) eq_refl. by destruct offsets.
     + intros j a acc Hne Ha. have := H (FS j) a acc (λ E, Hne (Fin.FS_inj _ _ E)) Ha.
-      simpl. by destruct offs; [destruct (fin_to_nat j)|].
+      simpl. by destruct offsets; [destruct (fin_to_nat j)|].
 Qed.
 
 Lemma bmask_merge_nones o m acc : bmask_merge o (replicate m None) acc = acc.
@@ -411,17 +411,17 @@ Proof.
 Qed.
 
 (** A fold over the entries of two unions whose entries act in the same way. *)
-Lemma popt_fold_off_ext_l {A B} {F: A → Type} (f: ∀ X, nat → F X → B → B) {Xl: list A} offs
+Lemma popt_fold_offset_ext_l {A B} {F: A → Type} (f: ∀ X, nat → F X → B → B) {Xl: list A} offsets
     (xl xl': plist (λ X, option (F X)) Xl) b :
   (∀ j, match xl -!! j, xl' -!! j with
         | Some a, Some a' => ∀ o b', f _ o a b' = f _ o a' b'
         | None, None => True
         | _, _ => False
         end) →
-  popt_fold_off f offs xl b = popt_fold_off f offs xl' b.
+  popt_fold_offset f offsets xl b = popt_fold_offset f offsets xl' b.
 Proof.
-  induction Xl as [|X Xl IH] in offs, xl, xl' |- *; intros H; [done|].
-  destruct xl as [o xl], xl' as [o' xl']. cbn [popt_fold_off].
+  induction Xl as [|X Xl IH] in offsets, xl, xl' |- *; intros H; [done|].
+  destruct xl as [o xl], xl' as [o' xl']. cbn [popt_fold_offset].
   rewrite (IH _ xl xl' (λ j, H (FS j))).
   have := H 0%fin. simpl. destruct o, o'; [intros Ha; by rewrite Ha|done..].
 Qed.
@@ -477,57 +477,57 @@ Qed.
 
 (** The masks merged over the entries [xl] are [None] on a range where every entry and the
     accumulator are. *)
-Lemma popt_fold_off_bmask_none {A} {F: A → Type} (mf: ∀ X, F X → list (option fbyte)) {Xl: list A}
-    offs (xl: plist (λ X, option (F X)) Xl) acc o' n :
+Lemma popt_fold_offset_bmask_none {A} {F: A → Type} (mf: ∀ X, F X → list (option fbyte)) {Xl: list A}
+    offsets (xl: plist (λ X, option (F X)) Xl) acc o' n :
   (∀ (j: fin (length Xl)) a, xl -!! j = Some a → ∀ k,
-     o' ≤ nth (fin_to_nat j) offs 0%nat + k < o' + n → mjoin (mf _ a !! k) = None) →
+     o' ≤ nth (fin_to_nat j) offsets 0%nat + k < o' + n → mjoin (mf _ a !! k) = None) →
   (∀ k, o' ≤ k < o' + n → mjoin (acc !! k) = None) →
   ∀ k, o' ≤ k < o' + n →
-    mjoin (popt_fold_off (λ X o a acc, bmask_merge o (mf X a) acc) offs xl acc !! k) = None.
+    mjoin (popt_fold_offset (λ X o a acc, bmask_merge o (mf X a) acc) offsets xl acc !! k) = None.
 Proof.
-  induction Xl as [|X Xl IH] in offs, xl |- *; [done|]. destruct xl as [ox xl]. intros Hx Ha.
+  induction Xl as [|X Xl IH] in offsets, xl |- *; [done|]. destruct xl as [ox xl]. intros Hx Ha.
   have IH' : ∀ k, o' ≤ k < o' + n →
-      mjoin (popt_fold_off (λ X o a acc, bmask_merge o (mf X a) acc) (tail offs) xl acc !! k) = None.
+      mjoin (popt_fold_offset (λ X o a acc, bmask_merge o (mf X a) acc) (tail offsets) xl acc !! k) = None.
   { apply IH; [|done]. intros j a Hj k Hk. apply (Hx (FS j) a Hj k).
-    destruct offs; [destruct (fin_to_nat j)|]; simpl in *; lia. }
-  cbn [popt_fold_off]. destruct ox as [a|]; [|done].
+    destruct offsets; [destruct (fin_to_nat j)|]; simpl in *; lia. }
+  cbn [popt_fold_offset]. destruct ox as [a|]; [|done].
   apply bmask_merge_none_in; [|done]. intros k Hk. apply (Hx 0%fin a eq_refl k).
-  destruct offs; simpl in *; lia.
+  destruct offsets; simpl in *; lia.
 Qed.
 
 (** The masks merged over the entries [xl], with the entry [i] replaced, if the masks of the
     other entries are [None] on its range. *)
-Lemma popt_fold_off_bmask_replace {A} {F: A → Type} (mf: ∀ X, F X → list (option fbyte)) {Xl: list A}
-    offs (xl: plist (λ X, option (F X)) Xl) (i: fin (length Xl)) (a1 a2: F (Xl !!ₗ i)) s acc :
+Lemma popt_fold_offset_bmask_replace {A} {F: A → Type} (mf: ∀ X, F X → list (option fbyte)) {Xl: list A}
+    offsets (xl: plist (λ X, option (F X)) Xl) (i: fin (length Xl)) (a1 a2: F (Xl !!ₗ i)) s acc :
   length (mf _ a1) = s → length (mf _ a2) = s →
   (∀ (j: fin (length Xl)) a, j ≠ i → xl -!! j = Some a → ∀ k,
-     nth (fin_to_nat i) offs 0%nat ≤ nth (fin_to_nat j) offs 0%nat + k < nth (fin_to_nat i) offs 0%nat + s →
+     nth (fin_to_nat i) offsets 0%nat ≤ nth (fin_to_nat j) offsets 0%nat + k < nth (fin_to_nat i) offsets 0%nat + s →
      mjoin (mf _ a !! k) = None) →
-  (∀ k, nth (fin_to_nat i) offs 0%nat ≤ k < nth (fin_to_nat i) offs 0%nat + s → mjoin (acc !! k) = None) →
-  popt_fold_off (λ X o a acc, bmask_merge o (mf X a) acc) offs (pset xl i (Some a2)) acc =
-    list_inserts (nth (fin_to_nat i) offs 0%nat) (mf _ a2)
-      (popt_fold_off (λ X o a acc, bmask_merge o (mf X a) acc) offs (pset xl i (Some a1)) acc).
+  (∀ k, nth (fin_to_nat i) offsets 0%nat ≤ k < nth (fin_to_nat i) offsets 0%nat + s → mjoin (acc !! k) = None) →
+  popt_fold_offset (λ X o a acc, bmask_merge o (mf X a) acc) offsets (pset xl i (Some a2)) acc =
+    list_inserts (nth (fin_to_nat i) offsets 0%nat) (mf _ a2)
+      (popt_fold_offset (λ X o a acc, bmask_merge o (mf X a) acc) offsets (pset xl i (Some a1)) acc).
 Proof.
-  induction Xl as [|X Xl IH] in offs, xl, i, a1, a2 |- *; [inv_fin i|]. destruct xl as [ox xl].
+  induction Xl as [|X Xl IH] in offsets, xl, i, a1, a2 |- *; [inv_fin i|]. destruct xl as [ox xl].
   revert a1 a2. inv_fin i.
   - intros a1 a2 H1 H2 Hs Hacc.
-    have Hrest : ∀ k, nth 0 offs 0%nat ≤ k < nth 0 offs 0%nat + s →
-        mjoin (popt_fold_off (λ X o a acc, bmask_merge o (mf X a) acc) (tail offs) xl acc !! k) = None.
-    { apply popt_fold_off_bmask_none; [|done]. intros j a Hj k Hk.
-      apply (Hs (FS j) a ltac:(intros E; inversion E) Hj k). destruct offs; [destruct (fin_to_nat j)|]; simpl in *; lia. }
-    simpl. destruct offs as [|o0 offs]; simpl in *;
+    have Hrest : ∀ k, nth 0 offsets 0%nat ≤ k < nth 0 offsets 0%nat + s →
+        mjoin (popt_fold_offset (λ X o a acc, bmask_merge o (mf X a) acc) (tail offsets) xl acc !! k) = None.
+    { apply popt_fold_offset_bmask_none; [|done]. intros j a Hj k Hk.
+      apply (Hs (FS j) a ltac:(intros E; inversion E) Hj k). destruct offsets; [destruct (fin_to_nat j)|]; simpl in *; lia. }
+    simpl. destruct offsets as [|o0 offsets]; simpl in *;
       (apply bmask_merge_replace; [exact (eq_trans H1 (eq_sym H2))|]); rewrite H2; apply Hrest.
   - intros i a1 a2 H1 H2 Hs Hacc.
-    have Hnth : nth (fin_to_nat (FS i)) offs 0%nat = nth (fin_to_nat i) (tail offs) 0%nat.
-    { destruct offs; [destruct (fin_to_nat i)|]; done. }
-    have IH' := IH (tail offs) xl i a1 a2 H1 H2.
+    have Hnth : nth (fin_to_nat (FS i)) offsets 0%nat = nth (fin_to_nat i) (tail offsets) 0%nat.
+    { destruct offsets; [destruct (fin_to_nat i)|]; done. }
+    have IH' := IH (tail offsets) xl i a1 a2 H1 H2.
     simpl. rewrite IH'; last first.
     { rewrite -Hnth. intros k Hk. by apply Hacc. }
     { rewrite -Hnth. intros j a Hne Hj k Hk. apply (Hs (FS j) a (λ E, Hne (Fin.FS_inj _ _ E)) Hj k).
-      destruct offs; [destruct (fin_to_nat j)|]; simpl in *; lia. }
+      destruct offsets; [destruct (fin_to_nat j)|]; simpl in *; lia. }
     rewrite -Hnth. destruct ox as [a|]; [|done].
     apply bmask_merge_inserts_comm. intros k Hk. apply (Hs 0%fin a ltac:(intros E; inversion E) eq_refl k).
-    destruct offs; simpl in *; lia.
+    destruct offsets; simpl in *; lia.
 Qed.
 
 (** The mask of an unfolded union with the field [i] replaced, if the masks of the other
@@ -535,15 +535,15 @@ Qed.
 Lemma prfn_bmask_union_replace {UL 𝔄l} rc (rs: plist (λ 𝔅, option (prfn 𝔅)) 𝔄l)
     (i: fin (length 𝔄l)) (r1 r2: prfn (𝔄l !!ₗ i)) n π :
   (∀ (j: fin (length 𝔄l)) rj, j ≠ i → rs -!! j = Some rj → ∀ k,
-     (union_off UL 𝔄l i ≤ union_off UL 𝔄l j + k < union_off UL 𝔄l i + syn_bsize (𝔄l !!ₗ i))%nat →
+     (union_offset UL 𝔄l i ≤ union_offset UL 𝔄l j + k < union_offset UL 𝔄l i + syn_bsize (𝔄l !!ₗ i))%nat →
      mjoin (prfn_bmask rj (syn_bsize (𝔄l !!ₗ j)) π !! k) = None) →
   prfn_bmask (𝔄:=unionₛ UL 𝔄l) (inr (rc, pset rs i (Some r2))) n π =
-    list_inserts (union_off UL 𝔄l i) (prfn_bmask r2 (syn_bsize (𝔄l !!ₗ i)) π)
+    list_inserts (union_offset UL 𝔄l i) (prfn_bmask r2 (syn_bsize (𝔄l !!ₗ i)) π)
       (prfn_bmask (𝔄:=unionₛ UL 𝔄l) (inr (rc, pset rs i (Some r1))) n π).
 Proof.
   intros Hs. cbn [prfn_bmask snd].
-  apply (popt_fold_off_bmask_replace (λ X r', prfn_bmask (𝔄:=X) r' (syn_bsize X) π)
-    (union_offs UL 𝔄l) rs i r1 r2 (syn_bsize (𝔄l !!ₗ i)) (replicate n None)).
+  apply (popt_fold_offset_bmask_replace (λ X r', prfn_bmask (𝔄:=X) r' (syn_bsize X) π)
+    (union_offsets UL 𝔄l) rs i r1 r2 (syn_bsize (𝔄l !!ₗ i)) (replicate n None)).
   - apply length_prfn_bmask.
   - apply length_prfn_bmask.
   - exact Hs.
@@ -594,11 +594,11 @@ Section bmask_plug.
          (if u then mty_size (lm_vmty (syn_meta 𝔄) (pctx_rpmeta K (phd (psepr x)) pm))
           else syn_bsize 𝔄))%nat ∧
         (∀ j o' s', j < length 𝔄lb →
-          zip (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la))
+          zip (struct_goffsets L u (𝔄lb ++ 𝔄 :: 𝔄la))
             (plist_to_list (pmap (G:=λ _, nat) (λ X r, fslot u r) (fields_rfn ζm q lb 0 (psepl x))))
             !! j = Some (o', s') →
-          o' + s' ≤ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) ∨
-          struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) +
+          o' + s' ≤ struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) ∨
+          struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) +
             (if u then mty_size (lm_vmty (syn_meta 𝔄) (pctx_rpmeta K (phd (psepr x)) pm))
              else syn_bsize 𝔄) ≤ o')%nat ∧
         pctx_hfits K (phd (psepr x)) ζm (fcode (length 𝔄lb) ++ q) pm
@@ -645,7 +645,7 @@ Section bmask_plug.
     | @PSum _ _ _ 𝔄l _ _ i w K => λ x ζm q, pctx_umsep K (psum_proj_or i x w) ζm (false :: q)
     | @PUnionF _ _ _ 𝔄l UL _ os i w K => λ x ζm q,
         (∀ (j: fin (length 𝔄l)) rj, j ≠ i → uentries_rfn os ζm q x.2 -!! j = Some rj → ∀ π k,
-          (union_off UL 𝔄l i ≤ union_off UL 𝔄l j + k < union_off UL 𝔄l i + syn_bsize (𝔄l !!ₗ i))%nat →
+          (union_offset UL 𝔄l i ≤ union_offset UL 𝔄l j + k < union_offset UL 𝔄l i + syn_bsize (𝔄l !!ₗ i))%nat →
           mjoin (prfn_bmask rj (syn_bsize (𝔄l !!ₗ j)) π !! k) = None) ∧
         pctx_umsep K (union_get i x w) ζm (fcode i ++ q)
     | POpened _ _ _ K => pctx_umsep K
@@ -698,16 +698,16 @@ Section bmask_plug.
       set s := (if u then _ else _).
       set ma := plist_to_list (pmap _ (fields_rfn ζm q lb 0 (psepl x))).
       have Hma : length ma = length 𝔄lb by rewrite /ma length_plist_to_list.
-      have Ho : struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) !! length ma =
-          Some (struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb)).
-      { rewrite Hma. apply struct_goff_lookup. rewrite length_app /=. lia. }
-      have Hdm : ∀ j o' m'', j < length ma → zip (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la)) ma !! j = Some (o', m'') →
-          o' + length m'' ≤ struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb) ∨
-          struct_goff L u (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb) +
+      have Ho : struct_goffsets L u (𝔄lb ++ 𝔄f :: 𝔄la) !! length ma =
+          Some (struct_goffset L u (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb)).
+      { rewrite Hma. apply struct_goffset_lookup. rewrite length_app /=. lia. }
+      have Hdm : ∀ j o' m'', j < length ma → zip (struct_goffsets L u (𝔄lb ++ 𝔄f :: 𝔄la)) ma !! j = Some (o', m'') →
+          o' + length m'' ≤ struct_goffset L u (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb) ∨
+          struct_goffset L u (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb) +
             length (prfn_bmask (pctx_rfn K (phd (psepr x)) ζm (fcode (length 𝔄lb) ++ q) r) s π) ≤ o'.
       { intros j o' m'' Hj Hz. rewrite length_prfn_bmask. apply (Hd j); [lia|].
         rewrite lookup_zip_with in Hz. rewrite lookup_zip_with -(length_pmap_bmask u _ π).
-        destruct (struct_goffs L u (𝔄lb ++ 𝔄f :: 𝔄la) !! j); [|done]. simpl in Hz |- *.
+        destruct (struct_goffsets L u (𝔄lb ++ 𝔄f :: 𝔄la) !! j); [|done]. simpl in Hz |- *.
         rewrite list_lookup_fmap -/ma. destruct (ma !! j); [|done]. simpl in Hz |- *.
         by injection Hz as -> ->. }
       rewrite (fill_fields_replace_mid _ ma _
@@ -963,7 +963,7 @@ Section bmask_bset.
       rewrite /union_get (pset_lookup (F:=λ 𝔄, option (~~𝔄))) Hy. cbn [default fst snd].
       destruct (IH y ζm (fcode i ++ q) r Hsw) as [IHa IHb].
       case_decide; [|by split]. split.
-      + intros n π. rewrite uentries_rfn_pset. cbn [prfn_bmask snd]. apply popt_fold_off_ext_l=> j.
+      + intros n π. rewrite uentries_rfn_pset. cbn [prfn_bmask snd]. apply popt_fold_offset_ext_l=> j.
         destruct (decide (j = i)) as [->|Hj].
         * rewrite !(pset_lookup (F:=λ 𝔅, option (prfn 𝔅))). intros o' acc. by rewrite IHa.
         * rewrite !(pset_lookup_ne (F:=λ 𝔅, option (prfn 𝔅))) //.
@@ -1168,10 +1168,10 @@ Qed.
 
 Lemma tstruct_fields_disj L 𝔄l 𝔗 (x: ~~(gstructₛ L true (𝔄l ++ [𝔗]))) :
   lm_hasdyn (syn_meta 𝔗) = false →
-  fields_disjoint (zip (tstruct_goffs L (𝔄l ++ [𝔗])) ((syn_mty <$> 𝔄l) ++ [syn_vmty (plast x)])).
+  fields_disjoint (zip (tstruct_goffsets L (𝔄l ++ [𝔗])) ((syn_mty <$> 𝔄l) ++ [syn_vmty (plast x)])).
 Proof.
   intros Hd. have Hwf := syn_vmty_wf x. rewrite syn_vmty_tstruct // in Hwf.
-  rewrite tstruct_goffs_snoc -(syn_vmty_align (plast x)) //.
+  rewrite tstruct_goffsets_snoc -(syn_vmty_align (plast x)) //.
   by apply mty_wf_tuple_inv in Hwf as (? & _ & _).
 Qed.
 
@@ -1205,11 +1205,11 @@ Section hfits_valid.
   Lemma gstruct_hole_disj L u 𝔄lb 𝔄 𝔄la (x: ~~(gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))) l :
     ptr_valid_range l (syn_vbsize x) →
     Forall (λ X, syn_sized X) 𝔄lb ∧
-    struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) +
+    struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) +
       (if u then mty_size (syn_vmty (phd (psepr x))) else syn_bsize 𝔄) ≤ syn_vbsize x ∧
-    ∀ j o' s', j < length 𝔄lb → zip (struct_goffs L u (𝔄lb ++ 𝔄 :: 𝔄la)) (syn_bsize <$> 𝔄lb) !! j = Some (o', s') →
-      o' + s' ≤ struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) ∨
-      struct_goff L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) +
+    ∀ j o' s', j < length 𝔄lb → zip (struct_goffsets L u (𝔄lb ++ 𝔄 :: 𝔄la)) (syn_bsize <$> 𝔄lb) !! j = Some (o', s') →
+      o' + s' ≤ struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) ∨
+      struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb) +
         (if u then mty_size (syn_vmty (phd (psepr x))) else syn_bsize 𝔄) ≤ o'.
   Proof.
     intros Hl. destruct u; last first.
@@ -1217,12 +1217,12 @@ Section hfits_valid.
       have Hd := struct_fields_disjoint L (𝔄lb ++ 𝔄 :: 𝔄la).
       have Hb := struct_fields_bounds L (𝔄lb ++ 𝔄 :: 𝔄la).
       have Hj : ∀ j X, (𝔄lb ++ 𝔄 :: 𝔄la) !! j = Some X →
-          struct_fields L (𝔄lb ++ 𝔄 :: 𝔄la) !! j = Some (struct_off L (𝔄lb ++ 𝔄 :: 𝔄la) j, syn_mty X).
-      { intros j X HX. rewrite /struct_fields lookup_zip_with struct_off_lookup;
+          struct_fields L (𝔄lb ++ 𝔄 :: 𝔄la) !! j = Some (struct_offset L (𝔄lb ++ 𝔄 :: 𝔄la) j, syn_mty X).
+      { intros j X HX. rewrite /struct_fields lookup_zip_with struct_offset_lookup;
           [|by eapply lookup_lt_Some]. by rewrite /= list_lookup_fmap HX. }
       split; [|split].
       - apply Forall_lookup=> j X HX.
-        apply (ptr_valid_range_sized (l +ₗ struct_off L (𝔄lb ++ 𝔄 :: 𝔄la) j)).
+        apply (ptr_valid_range_sized (l +ₗ struct_offset L (𝔄lb ++ 𝔄 :: 𝔄la) j)).
         eapply ptr_valid_range_shift; [exact Hl|].
         have := Forall_lookup_1 _ _ _ _ Hb (Hj j X ltac:(by rewrite lookup_app_l; [|eapply lookup_lt_Some])).
         done.
@@ -1230,27 +1230,27 @@ Section hfits_valid.
         by intros H.
       - intros j o' s' Hjl Hz. rewrite lookup_zip_with list_lookup_fmap in Hz.
         destruct (𝔄lb !! j) as [X|] eqn:HX; [|apply lookup_ge_None_1 in HX; lia].
-        rewrite /struct_goffs struct_off_lookup in Hz; [|rewrite length_app /=; lia].
+        rewrite /struct_goffsets struct_offset_lookup in Hz; [|rewrite length_app /=; lia].
         simpl in Hz. injection Hz as <- <-.
         have := Hd j (length 𝔄lb) _ _ _ _ ltac:(lia)
           (Hj j X ltac:(by rewrite lookup_app_l)) (Hj (length 𝔄lb) 𝔄 ltac:(by rewrite list_lookup_middle)).
-        rewrite /struct_goff. done. }
+        rewrite /struct_goffset. done. }
     destruct 𝔄la as [|𝔅 𝔄la'].
     - (* the tail *)
       have Hnd := tstruct_valid_nodyn x l Hl.
       have Hb := tstruct_fields_vbound L 𝔄lb 𝔄 x Hnd. have Hd := tstruct_fields_disj L 𝔄lb 𝔄 x Hnd.
-      have Hlen : length (tstruct_goffs L (𝔄lb ++ [𝔄])) = S (length 𝔄lb).
-      { have := length_struct_goffs L true (𝔄lb ++ [𝔄]). rewrite length_app /=. lia. }
-      have Hj : ∀ j X, 𝔄lb !! j = Some X → ∃ o, tstruct_goffs L (𝔄lb ++ [𝔄]) !! j = Some o ∧
-          zip (tstruct_goffs L (𝔄lb ++ [𝔄])) ((syn_mty <$> 𝔄lb) ++ [syn_vmty (plast x)]) !! j =
+      have Hlen : length (tstruct_goffsets L (𝔄lb ++ [𝔄])) = S (length 𝔄lb).
+      { have := length_struct_goffsets L true (𝔄lb ++ [𝔄]). rewrite length_app /=. lia. }
+      have Hj : ∀ j X, 𝔄lb !! j = Some X → ∃ o, tstruct_goffsets L (𝔄lb ++ [𝔄]) !! j = Some o ∧
+          zip (tstruct_goffsets L (𝔄lb ++ [𝔄])) ((syn_mty <$> 𝔄lb) ++ [syn_vmty (plast x)]) !! j =
             Some (o, syn_mty X).
-      { intros j X HX. have [o Ho] : is_Some (tstruct_goffs L (𝔄lb ++ [𝔄]) !! j).
+      { intros j X HX. have [o Ho] : is_Some (tstruct_goffsets L (𝔄lb ++ [𝔄]) !! j).
         { apply lookup_lt_is_Some. apply lookup_lt_Some in HX. lia. }
         exists o. split; [done|]. rewrite lookup_zip_with Ho /= lookup_app_l;
           [|rewrite length_fmap; by eapply lookup_lt_Some]. by rewrite list_lookup_fmap HX. }
-      have [ok Hok] : is_Some (tstruct_goffs L (𝔄lb ++ [𝔄]) !! length 𝔄lb).
+      have [ok Hok] : is_Some (tstruct_goffsets L (𝔄lb ++ [𝔄]) !! length 𝔄lb).
       { apply lookup_lt_is_Some. lia. }
-      have Hk : zip (tstruct_goffs L (𝔄lb ++ [𝔄])) ((syn_mty <$> 𝔄lb) ++ [syn_vmty (plast x)]) !!
+      have Hk : zip (tstruct_goffsets L (𝔄lb ++ [𝔄])) ((syn_mty <$> 𝔄lb) ++ [syn_vmty (plast x)]) !!
           length 𝔄lb = Some (ok, syn_vmty (plast x)).
       { rewrite lookup_zip_with Hok /= lookup_app_r; [|by rewrite length_fmap].
         by rewrite length_fmap Nat.sub_diag. }
@@ -1258,13 +1258,13 @@ Section hfits_valid.
       + apply Forall_lookup=> j X HX. destruct (Hj j X HX) as (o & Ho & Hz).
         apply (ptr_valid_range_sized (l +ₗ o)). eapply ptr_valid_range_shift; [exact Hl|].
         have := Forall_lookup_1 _ _ _ _ Hb Hz. done.
-      + have := Forall_lookup_1 _ _ _ _ Hb Hk. rewrite /struct_goff /= Hok. done.
+      + have := Forall_lookup_1 _ _ _ _ Hb Hk. rewrite /struct_goffset /= Hok. done.
       + intros j o' s' Hjl Hz. rewrite lookup_zip_with list_lookup_fmap in Hz.
         destruct (𝔄lb !! j) as [X|] eqn:HX; [|apply lookup_ge_None_1 in HX; lia].
         destruct (Hj j X HX) as (o & Ho & Hzj).
-        rewrite /struct_goffs Ho /= in Hz. injection Hz as <- <-.
+        rewrite /struct_goffsets Ho /= in Hz. injection Hz as <- <-.
         have := Hd j (length 𝔄lb) _ _ _ _ ltac:(lia) Hzj Hk.
-        rewrite /struct_goff /= Hok /=. done.
+        rewrite /struct_goffset /= Hok /=. done.
     - (* a head field: sized, at the static layout of the head *)
       have Hs : syn_sized 𝔄.
       { eapply ptr_valid_range_sized. by apply (tstruct_head_vbound L 𝔄lb 𝔄 (𝔅 :: 𝔄la') x l). }
@@ -1276,13 +1276,13 @@ Section hfits_valid.
       have Hnd := tstruct_valid_nodyn x l Hl.
       have Hb := tstruct_fields_vbound L (𝔄lb ++ 𝔄 :: 𝔄m) 𝔗 x Hnd.
       have Hd := tstruct_fields_disj L (𝔄lb ++ 𝔄 :: 𝔄m) 𝔗 x Hnd.
-      have Hlen : length (tstruct_goffs L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗])) = S (length (𝔄lb ++ 𝔄 :: 𝔄m)).
-      { have := length_struct_goffs L true ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]). rewrite !length_app /=. lia. }
+      have Hlen : length (tstruct_goffsets L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗])) = S (length (𝔄lb ++ 𝔄 :: 𝔄m)).
+      { have := length_struct_goffsets L true ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]). rewrite !length_app /=. lia. }
       have Hj : ∀ j X, (𝔄lb ++ 𝔄 :: 𝔄m) !! j = Some X →
-          ∃ o, tstruct_goffs L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]) !! j = Some o ∧
-          zip (tstruct_goffs L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]))
+          ∃ o, tstruct_goffsets L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]) !! j = Some o ∧
+          zip (tstruct_goffsets L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]))
             ((syn_mty <$> 𝔄lb ++ 𝔄 :: 𝔄m) ++ [syn_vmty (plast x)]) !! j = Some (o, syn_mty X).
-      { intros j X HX. have [o Ho] : is_Some (tstruct_goffs L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]) !! j).
+      { intros j X HX. have [o Ho] : is_Some (tstruct_goffsets L ((𝔄lb ++ 𝔄 :: 𝔄m) ++ [𝔗]) !! j).
         { apply lookup_lt_is_Some. apply lookup_lt_Some in HX. rewrite Hlen. lia. }
         exists o. split; [done|]. rewrite lookup_zip_with Ho /= lookup_app_l;
           [|rewrite length_fmap; by eapply lookup_lt_Some]. by rewrite list_lookup_fmap HX. }
@@ -1292,13 +1292,13 @@ Section hfits_valid.
         destruct (Hj j X ltac:(by rewrite lookup_app_l; [|eapply lookup_lt_Some])) as (o & Ho & Hz).
         apply (ptr_valid_range_sized (l +ₗ o)). eapply ptr_valid_range_shift; [exact Hl|].
         have := Forall_lookup_1 _ _ _ _ Hb Hz. done.
-      + have := Forall_lookup_1 _ _ _ _ Hb Hk. rewrite /struct_goff /= Hok. done.
+      + have := Forall_lookup_1 _ _ _ _ Hb Hk. rewrite /struct_goffset /= Hok. done.
       + intros j o' s' Hjl Hz. rewrite lookup_zip_with list_lookup_fmap in Hz.
         destruct (𝔄lb !! j) as [X|] eqn:HX; [|apply lookup_ge_None_1 in HX; lia].
         destruct (Hj j X ltac:(by rewrite lookup_app_l; [|eapply lookup_lt_Some])) as (o & Ho & Hzj).
-        rewrite /struct_goffs Ho /= in Hz. injection Hz as <- <-.
+        rewrite /struct_goffsets Ho /= in Hz. injection Hz as <- <-.
         have := Hd j (length 𝔄lb) _ _ _ _ ltac:(lia) Hzj Hk.
-        rewrite /struct_goff /= Hok /=. done.
+        rewrite /struct_goffset /= Hok /=. done.
   Qed.
 
   (** In a region at a valid range, the slot of the hole fits at every node, the hole lies in the
@@ -1322,7 +1322,7 @@ Section hfits_valid.
       have Hsl : (if u then mty_size (lm_vmty (syn_meta 𝔄f) (pctx_rpmeta K y (syn_pmeta (pctx_get K y))))
           else syn_bsize 𝔄f) = syn_vbsize y.
       { rewrite Hrp. destruct u.
-        - apply (vmty_valid_size _ (l +ₗ struct_goff L true (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb))).
+        - apply (vmty_valid_size _ (l +ₗ struct_goffset L true (𝔄lb ++ 𝔄f :: 𝔄la) (length 𝔄lb))).
           eapply ptr_valid_range_shift; [exact Hl|]. exact Hbd.
         - rewrite syn_vbsize_sized //. eapply ptr_valid_range_sized, ptr_valid_range_shift; [exact Hl|].
           exact Hbd. }
@@ -1335,17 +1335,17 @@ Section hfits_valid.
       + rewrite Hsl' in Hbd. lia.
     - (* a sum *)
       destruct (psum_proj i x) as [y|] eqn:Hy; [|done].
-      have Hly : ptr_valid_range (l +ₗ enum_off EL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)).
-      { eapply ptr_valid_range_shift; [exact Hl|]. apply enum_off_bound. }
+      have Hly : ptr_valid_range (l +ₗ enum_offset EL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)).
+      { eapply ptr_valid_range_shift; [exact Hl|]. apply enum_offset_bound. }
       have Hs0 : syn_sized (𝔄l !!ₗ i) by eapply ptr_valid_range_sized.
-      have Hly' : ptr_valid_range (l +ₗ enum_off EL 𝔄l i) (syn_vbsize y) by rewrite syn_vbsize_sized.
+      have Hly' : ptr_valid_range (l +ₗ enum_offset EL 𝔄l i) (syn_vbsize y) by rewrite syn_vbsize_sized.
       destruct (IH y ζm (false :: q) _ Hreg Hin Hsw Htp Hly') as (Hf & Hb & Hs).
       cbn [pctx_hfits pctx_hole_offset pctx_hslot pctx_get]. rewrite /psum_proj_or Hy.
       rewrite -(syn_vbsize_sized y) // Hs. split; [split; [lia|done]|split; [|done]].
       have Hb' : pctx_hole_offset K y + syn_vbsize (pctx_get K y) ≤ syn_bsize (𝔄l !!ₗ i)
         by rewrite -(syn_vbsize_sized y).
       change (syn_vbsize x) with (syn_bsize (enumₛ EL 𝔄l)). rewrite syn_bsize_enum.
-      have := enum_off_bound EL 𝔄l i. lia.
+      have := enum_offset_bound EL 𝔄l i. lia.
     - (* left part of a slice *)
       destruct Hin as (_ & Hk & Hs & Hsh & Hin). destruct Hsw as (_ & _ & Hsw).
       set y := take (px_len px (length x)) x.
@@ -1400,18 +1400,18 @@ Section hfits_valid.
     - (* a union field *)
       destruct Hin as (_ & Hin).
       destruct (x.2 -!! i) as [y|] eqn:Hy; try rewrite Hy in Hin; [|done].
-      have Hly : ptr_valid_range (l +ₗ union_off UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)).
+      have Hly : ptr_valid_range (l +ₗ union_offset UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)).
       { eapply ptr_valid_range_shift; [exact Hl|]. rewrite syn_vbsize_sized // syn_bsize_union.
-        apply union_off_bound. }
+        apply union_offset_bound. }
       have Hs0 : syn_sized (𝔄l !!ₗ i) by eapply ptr_valid_range_sized.
-      have Hly' : ptr_valid_range (l +ₗ union_off UL 𝔄l i) (syn_vbsize y) by rewrite syn_vbsize_sized.
+      have Hly' : ptr_valid_range (l +ₗ union_offset UL 𝔄l i) (syn_vbsize y) by rewrite syn_vbsize_sized.
       destruct (IH y ζm (fcode i ++ q) _ Hreg Hin Hsw (proj2 Htp) Hly') as (Hf & Hb & Hs).
       cbn [pctx_hfits pctx_hole_offset pctx_hslot pctx_get]. rewrite /union_get Hy.
       cbn [default id]. rewrite -(syn_vbsize_sized y) // Hs. rewrite /id. split; [split; [lia|done]|split; [|done]].
       have Hb' : pctx_hole_offset K y + syn_vbsize (pctx_get K y) ≤ syn_bsize (𝔄l !!ₗ i)
         by rewrite -(syn_vbsize_sized y).
       change (syn_vbsize x) with (syn_bsize (unionₛ UL 𝔄l)). rewrite syn_bsize_union.
-      have := union_off_bound UL 𝔄l i. lia.
+      have := union_offset_bound UL 𝔄l i. lia.
     - by apply (IH x ζm q l).
     - (* a part seen as an array *)
       destruct Hin as [Hlen Hin].
@@ -1430,17 +1430,17 @@ End hfits_valid.
     same length overlays the bytes of the node at the offset of the child (the trees of the
     earlier fields of a struct, applied last by [fill_fields], disjoint from the child). *)
 
-Lemma bt_fill_replace (offs: list nat) (ta tb: list btree) t t' o base :
-  offs !! length ta = Some o → length (bt_bytes t') = length (bt_bytes t) →
-  (∀ j o' t'', j < length ta → offs !! j = Some o' → ta !! j = Some t'' →
+Lemma bt_fill_replace (offsets: list nat) (ta tb: list btree) t t' o base :
+  offsets !! length ta = Some o → length (bt_bytes t') = length (bt_bytes t) →
+  (∀ j o' t'', j < length ta → offsets !! j = Some o' → ta !! j = Some t'' →
     o' + length (bt_bytes t'') ≤ o ∨ o + length (bt_bytes t) ≤ o') →
-  bt_bytes (bt_fill offs (ta ++ t' :: tb) base) =
-    list_inserts o (bt_bytes t') (bt_bytes (bt_fill offs (ta ++ t :: tb) base)).
+  bt_bytes (bt_fill offsets (ta ++ t' :: tb) base) =
+    list_inserts o (bt_bytes t') (bt_bytes (bt_fill offsets (ta ++ t :: tb) base)).
 Proof.
   intros Ho Hl Hd. rewrite /bt_fill /= !fmap_app /=.
   apply fill_fields_replace_mid; [by rewrite length_fmap|done|].
   intros j o' m'' Hj Hz. rewrite lookup_zip_with in Hz.
-  destruct (offs !! j) as [o0|] eqn:Hoj; [|done]. simpl in Hz.
+  destruct (offsets !! j) as [o0|] eqn:Hoj; [|done]. simpl in Hz.
   rewrite list_lookup_fmap in Hz. destruct (ta !! j) as [t0|] eqn:Htj; [|done].
   simpl in Hz. injection Hz as <- <-. apply (Hd j); [by rewrite length_fmap in Hj|done|done].
 Qed.
@@ -1485,17 +1485,17 @@ Proof.
 Qed.
 
 (** The same for the marks ([bt_marks]: positional, as the bytes). *)
-Lemma bt_fill_mreplace (offs: list nat) (ta tb: list btree) t t' o base :
-  offs !! length ta = Some o → length (bt_bytes t') = length (bt_bytes t) →
-  (∀ j o' t'', j < length ta → offs !! j = Some o' → ta !! j = Some t'' →
+Lemma bt_fill_mreplace (offsets: list nat) (ta tb: list btree) t t' o base :
+  offsets !! length ta = Some o → length (bt_bytes t') = length (bt_bytes t) →
+  (∀ j o' t'', j < length ta → offsets !! j = Some o' → ta !! j = Some t'' →
     o' + length (bt_bytes t'') ≤ o ∨ o + length (bt_bytes t) ≤ o') →
-  bt_marks (bt_fill offs (ta ++ t' :: tb) base) =
-    list_inserts o (bt_marks t') (bt_marks (bt_fill offs (ta ++ t :: tb) base)).
+  bt_marks (bt_fill offsets (ta ++ t' :: tb) base) =
+    list_inserts o (bt_marks t') (bt_marks (bt_fill offsets (ta ++ t :: tb) base)).
 Proof.
   intros Ho Hl Hd. rewrite !bt_marks_fill !fmap_app /=.
   apply fill_fields_replace_mid; [by rewrite length_fmap|by rewrite !length_bt_marks|].
   intros j o' m'' Hj Hz. rewrite lookup_zip_with in Hz.
-  destruct (offs !! j) as [o0|] eqn:Hoj; [|done]. simpl in Hz.
+  destruct (offsets !! j) as [o0|] eqn:Hoj; [|done]. simpl in Hz.
   rewrite list_lookup_fmap in Hz. destruct (ta !! j) as [t0|] eqn:Htj; [|done].
   simpl in Hz. injection Hz as <- <-. rewrite !length_bt_marks.
   apply (Hd j); [by rewrite length_fmap in Hj|done|done].

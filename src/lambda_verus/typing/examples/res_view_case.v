@@ -42,7 +42,7 @@ Section res_view_case.
   Definition ret_z : predl_trans' [intₛ i32] (intₛ i32) := λ post '-[z], post z.
 
   (** The payload of the variant [i] of the enum at the place [p]. *)
-  Notation pay p i := (p .as[i] .[enum_off EL El i]).
+  Notation pay p i := (p .as[i] .[enum_offset EL El i]).
 
   (** The case on the enum at the place [p], reading the payload of the variant [0] or [1]. *)
   Definition res_case (m: mty) (p: place_expr) (kr: val) : expr := (
@@ -235,7 +235,7 @@ Section res_view_case.
     ⊢ typed_body [] [κ ⊑ₗ []] I
         [kr ◁cont{[κ ⊑ₗ []], I, λ v: vec val 1, +[vhd v ◁ᵥ i32t] } ret_z]
         +[vr ◁ₗ pctx_plug (PResUniq κ (Fa PHole)) (OfTy et)]
-        (res_case (syn_mty etₛ) ((PEVal vr) .*{unionₛ UL Ul} .[union_off UL Ul 0]) kr)
+        (res_case (syn_mty etₛ) ((PEVal vr) .*{unionₛ UL Ul} .[union_offset UL Ul 0]) kr)
         (λ post '-[_], λ mask π, ∀ y, post y mask π)%type.
   Proof.
     rewrite /res_case.
@@ -277,7 +277,7 @@ Section res_view_case.
   Definition res_niche_case (m: mty) (p: place_expr) (kn ks: val) : expr := (
     case: GetDiscr m (pe_addr p) of
       [ jump: kn [];
-        let: "y" := !ᶜ{ty_mty bool_ty} (pe_addr (p .as[1] .[enum_off optb_layout Ol 1])) in
+        let: "y" := !ᶜ{ty_mty bool_ty} (pe_addr (p .as[1] .[enum_offset optb_layout Ol 1])) in
         jump: ks ["y"] ])%E.
 
   (** [match *r { None => false, Some(b) => b }] for the resolved [r: &mut Option<bool>] whose

@@ -161,26 +161,26 @@ Section bkfrz.
       iDestruct "C" as "(B & %Hpv & %Hal)". iFrame "B". by iApply bytes_frz_g_box_gen.
   Qed.
 
-  (** The frozen bytes [fbss] of the fields of a struct at the offsets [offs], at [bk]. *)
-  Fixpoint fields_bkfrz {𝔄l} (bk: bkend) (l: thin_ptr) (offs: list nat) (tyl: typel 𝔄l) {struct tyl} :
+  (** The frozen bytes [fbss] of the fields of a struct at the offsets [offsets], at [bk]. *)
+  Fixpoint fields_bkfrz {𝔄l} (bk: bkend) (l: thin_ptr) (offsets: list nat) (tyl: typel 𝔄l) {struct tyl} :
       plist (~~) 𝔄l → list (list fbyte) → iProp Σ :=
     match tyl in hlist _ 𝔄l return plist (~~) 𝔄l → list (list fbyte) → iProp Σ with
     | +[] => λ _ fbss, ⌜fbss = []⌝
     | ty +:: tyl' => λ xs fbss,
-        match offs, fbss with
-        | o :: offs', fb :: fbss' => bkfrz bk ty (l +ₗ o) (phd xs) fb ∗
-            fields_bkfrz bk l offs' tyl' (ptl xs) fbss'
+        match offsets, fbss with
+        | o :: offsets', fb :: fbss' => bkfrz bk ty (l +ₗ o) (phd xs) fb ∗
+            fields_bkfrz bk l offsets' tyl' (ptl xs) fbss'
         | _, _ => False
         end
     end%I.
 
-  Lemma fields_bkfrz_g {𝔄l} bk l offs (tyl: typel 𝔄l) xs fbss :
-    length offs = length 𝔄l →
-    fields_bkfrz bk l offs tyl xs fbss ⊣⊢
-      ([∗ list] o; fb ∈ offs; fbss, bkfbytes bk (l +ₗ Z.of_nat o) fb) ∗
-      fields_bytes_frz_g l offs tyl xs fbss.
+  Lemma fields_bkfrz_g {𝔄l} bk l offsets (tyl: typel 𝔄l) xs fbss :
+    length offsets = length 𝔄l →
+    fields_bkfrz bk l offsets tyl xs fbss ⊣⊢
+      ([∗ list] o; fb ∈ offsets; fbss, bkfbytes bk (l +ₗ Z.of_nat o) fb) ∗
+      fields_bytes_frz_g l offsets tyl xs fbss.
   Proof.
-    revert offs fbss. induction tyl as [|𝔄 𝔄l ty tyl IH]; intros [|o offs] fbss Hlen;
+    revert offsets fbss. induction tyl as [|𝔄 𝔄l ty tyl IH]; intros [|o offsets] fbss Hlen;
       simpl in *; try lia.
     - destruct fbss; simpl; iSplit; [by iIntros|by iIntros "[_ $]"|by iIntros "%"|by iIntros "[[] _]"].
     - destruct fbss as [|fb fbss]; simpl; [iSplit; [by iIntros "[]"|by iIntros "[[] _]"]|].
@@ -190,8 +190,8 @@ Section bkfrz.
   (** A struct: its fields at their offsets, over the plain bytes [bs] of its padding. *)
   Lemma bkfrz_struct {𝔄l} bk L (ty: type (structₛ L 𝔄l)) (tyl: typel 𝔄l) l xs fbs :
     bkfrz bk ty l xs fbs ⊣⊢
-      ∃ fbss bs, ⌜fbs = fill_fields (zip (struct_offs L 𝔄l) fbss) (inr <$> bs)⌝ ∗
-        fields_bkfrz bk l (struct_offs L 𝔄l) tyl xs fbss ∗
+      ∃ fbss bs, ⌜fbs = fill_fields (zip (struct_offsets L 𝔄l) fbss) (inr <$> bs)⌝ ∗
+        fields_bkfrz bk l (struct_offsets L 𝔄l) tyl xs fbss ∗
         struct_vpad_atb bk L false 𝔄l (syn_pmeta xs) l bs.
   Proof.
     setoid_rewrite struct_vpad_atb_eq. rewrite bkfrz_g. iSplit.
@@ -199,28 +199,28 @@ Section bkfrz.
       iDestruct (bytes_frz_g_struct_split _ _ tyl with "G") as (fbss bs (-> & Hlbs & Hal)) "Fs".
       iDestruct (fields_bytes_frz_g_lengths with "Fs") as %Hfl.
       rewrite -(struct_bytes_xr bk L fbss l bs) //. iDestruct "B" as "[Bf Bp]".
-      iExists fbss, bs. iSplit; [done|]. rewrite fields_bkfrz_g; [|apply length_struct_offs].
+      iExists fbss, bs. iSplit; [done|]. rewrite fields_bkfrz_g; [|apply length_struct_offsets].
       by iFrame.
     - iIntros "(%fbss & %bs & -> & Fs & [%Hlbs Bp] & %Hal)".
-      rewrite fields_bkfrz_g; [|apply length_struct_offs]. iDestruct "Fs" as "[Bf Fs]".
+      rewrite fields_bkfrz_g; [|apply length_struct_offsets]. iDestruct "Fs" as "[Bf Fs]".
       iDestruct (fields_bytes_frz_g_lengths with "Fs") as %Hfl.
       rewrite -(struct_bytes_xr bk L fbss l bs) //. iFrame "Bf Bp".
       by iApply (bytes_frz_g_struct with "Fs").
   Qed.
 
   (** The fields [OfTy] of a struct at constant byte states, at [bk]: their frozen bytes. *)
-  Lemma fields_ofty_bownb {iv: bool} {ob} bk c m {𝔄l} offs (tyl: typel 𝔄l) (xs: plist (~~) 𝔄l)
+  Lemma fields_ofty_bownb {iv: bool} {ob} bk c m {𝔄l} offsets (tyl: typel 𝔄l) (xs: plist (~~) 𝔄l)
       fbss d g tid l :
-    fields_bnode offs (hmap (λ _ lt, ltype_obownb bk ob c false iv lt m) (hmap (λ _ ty, OfTy ty) tyl))
+    fields_bnode offsets (hmap (λ _ lt, ltype_obownb bk ob c false iv lt m) (hmap (λ _ ty, OfTy ty) tyl))
       (hcmap (λ _ lt, lty_pat lt) (hmap (λ _ ty, OfTy ty) tyl))
       (pmap (G:=λ 𝔅, (place_rfn 𝔅 + prfn_struct 𝔅)%type) (λ _ x, inl (PlaceIn x)) xs)
       ((λ fb, λ _: proph_asn, bt_leaf fb) <$> fbss) d g tid l ⊣⊢
-    fields_bkfrz bk l offs tyl xs fbss ∗ ▷^m ty_gho_own (fields_ty tyl) xs d g tid.
+    fields_bkfrz bk l offsets tyl xs fbss ∗ ▷^m ty_gho_own (fields_ty tyl) xs d g tid.
   Proof.
-    revert offs fbss. induction tyl as [|𝔄 𝔄l ty tyl IH]; intros offs fbss; simpl.
+    revert offsets fbss. induction tyl as [|𝔄 𝔄l ty tyl IH]; intros offsets fbss; simpl.
     - destruct fbss; simpl; iSplit; try (iIntros "%H"; done);
         try (iIntros "_"; iSplit; [done|by iApply bi.laterN_intro]); by iIntros "[% _]".
-    - destruct offs as [|o offs], fbss as [|fb fbss]; simpl;
+    - destruct offsets as [|o offsets], fbss as [|fb fbss]; simpl;
         try (iSplit; [by iIntros "[]"|by iIntros "[[] _]"]).
       destruct xs as [x xs]. rewrite IH bi.laterN_sep /bleaf /ofty_rel_bb /ofty_owned_atb /=. iSplit.
       + iIntros "[(%bπ & %Ht & %y & %fb' & -> & %Hb & B & G) [Bs Gs]]".
@@ -230,16 +230,16 @@ Section bkfrz.
         iSplit; [done|]. iPureIntro. by intros.
   Qed.
 
-  Lemma fields_ofty_bownb_const {iv: bool} {ob} bk c m {𝔄l} offs (tyl: typel 𝔄l) (xs: plist (~~) 𝔄l)
+  Lemma fields_ofty_bownb_const {iv: bool} {ob} bk c m {𝔄l} offsets (tyl: typel 𝔄l) (xs: plist (~~) 𝔄l)
       bπs d g tid l :
-    fields_bnode offs (hmap (λ _ lt, ltype_obownb bk ob c false iv lt m) (hmap (λ _ ty, OfTy ty) tyl))
+    fields_bnode offsets (hmap (λ _ lt, ltype_obownb bk ob c false iv lt m) (hmap (λ _ ty, OfTy ty) tyl))
       (hcmap (λ _ lt, lty_pat lt) (hmap (λ _ ty, OfTy ty) tyl))
       (pmap (G:=λ 𝔅, (place_rfn 𝔅 + prfn_struct 𝔅)%type) (λ _ x, inl (PlaceIn x)) xs)
       bπs d g tid l -∗ ⌜∃ fbss, bπs = (λ fb, λ _: proph_asn, bt_leaf fb) <$> fbss⌝.
   Proof.
-    revert offs bπs. induction tyl as [|𝔄 𝔄l ty tyl IH]; intros offs bπs; simpl.
+    revert offsets bπs. induction tyl as [|𝔄 𝔄l ty tyl IH]; intros offsets bπs; simpl.
     - iIntros "->". by iExists [].
-    - destruct offs as [|o offs], bπs as [|bπ bπs]; simpl; try by iIntros "[]".
+    - destruct offsets as [|o offsets], bπs as [|bπ bπs]; simpl; try by iIntros "[]".
       destruct xs as [x xs]. iIntros "[(%bπ' & %Ht & %y & %fb & _ & %Hb & _) F]".
       iDestruct (IH with "F") as %[fbss ->]. iPureIntro. exists (fb :: fbss). simpl. f_equal.
       fun_ext=> π. by rewrite Ht Hb.
@@ -357,8 +357,8 @@ Section typing.
     rewrite -ty_val_eq in Hw. apply syn_val_box_gen in Hw as (-> & _ & _).
     destruct D as [|d]; [done|]. iEval (rewrite /=) in "Own".
     iDestruct "Own" as "(Pt & (Fr & %Hv & Vp) & Gho)".
-    iAssert (▷ pm_vt_own (syn_pmeta x))%I as "#Vt". { iNext. by iApply ty_gho_own_pm_vt. }
-    iDestruct (oroot_own_ty_frz_inv n ty with "Pt Fr [//] Vt") as "(Pt & %Hvr & Fr)"; [done|].
+    iAssert (▷ pm_vtable_own (syn_pmeta x))%I as "#Vtable". { iNext. by iApply ty_gho_own_pm_vtable. }
+    iDestruct (oroot_own_ty_frz_inv n ty with "Pt Fr [//] Vtable") as "(Pt & %Hvr & Fr)"; [done|].
     iMod cumulative_time_receipt_0 as "⧗".
     iModIntro. iExists -[(((l, bs), x), [])]. iFrame "Obs". iSplit; [|done].
     rewrite /tctx_elt_interp. iExists _. iSplit; [done|]. iSplit; [iPureIntro; solve_lty_wf|].
@@ -568,7 +568,7 @@ Section typing.
     rewrite (hmap_lastb_const (λ _ lt, ltype_obownb bk o false false iv lt m)).
     iDestruct (fields_ofty_bownb_const with "F") as %[fbss ->].
     rewrite fields_ofty_bownb. iDestruct "F" as "[Pt Gho]".
-    iExists (fill_fields (zip (struct_offs L 𝔄l) fbss) (inr <$> bs)). iSplit.
+    iExists (fill_fields (zip (struct_offsets L 𝔄l) fbss) (inr <$> bs)). iSplit.
     { iPureIntro. intros π. by rewrite Htπ /struct_tree -list_fmap_compose bt_fill_leaves. }
     iFrame "Gho". rewrite (bkfrz_struct bk L _ tyl). iExists fbss, bs. by iFrame.
   Qed.
@@ -577,10 +577,10 @@ Section typing.
     pforall (λ _ r, ∀ n π, prfn_bmask r n π = replicate n None) rs →
     prfn_bmask (𝔄:=gstructₛ L u 𝔄l) (inr rs) n π = replicate n None.
   Proof.
-    intros H. cbn [prfn_bmask]. apply fill_fields_none. generalize (struct_goffs L u 𝔄l) as offs.
-    induction 𝔄l as [|𝔅 𝔄l IH]; intros offs; [by destruct offs; constructor|].
+    intros H. cbn [prfn_bmask]. apply fill_fields_none. generalize (struct_goffsets L u 𝔄l) as offsets.
+    induction 𝔄l as [|𝔅 𝔄l IH]; intros offsets; [by destruct offsets; constructor|].
     destruct rs as [r rs], H as [Hr H].
-    destruct offs as [|o offs]; [constructor|]. simpl. constructor; [simpl; by rewrite Hr length_replicate|].
+    destruct offsets as [|o offsets]; [constructor|]. simpl. constructor; [simpl; by rewrite Hr length_replicate|].
     by apply IH.
   Qed.
 
@@ -595,8 +595,8 @@ Section typing.
   Lemma lty_excl_struct_ofty {𝔄l} L u (tyl: typel 𝔄l) :
     lty_excl (GStructLty L u (hmap (λ _ ty, OfTy ty) tyl)) = [].
   Proof.
-    cbn [lty_excl]. generalize (struct_goffs L u 𝔄l).
-    induction tyl as [|𝔄 𝔄l ty tyl IH]; intros [|o offs]; simpl; try done.
+    cbn [lty_excl]. generalize (struct_goffsets L u 𝔄l).
+    induction tyl as [|𝔄 𝔄l ty tyl IH]; intros [|o offsets]; simpl; try done.
   Qed.
 
   Lemma struct_ofty_bconv v m {𝔄l} L (tyl: typel 𝔄l) :
@@ -667,10 +667,10 @@ Section typing.
     intros Hk. iIntros "(%bπ & %Ht & %y & %fbs & -> & %Hb & B & H)".
     destruct d as [|d]; simpl; [by iMod "H"|].
     iDestruct "H" as "(Bp & (Fr & >%Hv & >#Vp) & Gho)".
-    iAssert (▷ ▷ pm_vt_own (syn_pmeta x))%I as "#Vt". { do 2 iNext. by iApply ty_gho_own_pm_vt. }
+    iAssert (▷ ▷ pm_vtable_own (syn_pmeta x))%I as "#Vtable". { do 2 iNext. by iApply ty_gho_own_pm_vtable. }
     iAssert (▷ (vbytes_frz ty l' x bs ∗ ⌜oroot_ok l' x⌝ ∗ oroot_fr n x l'))%I with "[Bp Fr]"
       as "(>Bp & >%Hok & Fr)".
-    { iNext. iApply (oroot_own_ty_frz_inv with "Bp Fr [//] Vt"). done. }
+    { iNext. iApply (oroot_own_ty_frz_inv with "Bp Fr [//] Vtable"). done. }
     rewrite bkfrz_box_gen. iDestruct "B" as (bp ->) "Pt".
     iModIntro.
     rewrite /= /own_bnodeb /ptr_bcellb /bleaf /rofty_rel_b /rofty_owned_at /prfn_pmeta !prfn_wit_in.

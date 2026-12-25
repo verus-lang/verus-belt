@@ -113,7 +113,7 @@ Section shr_ty.
       as "GP"; [done|].
     iNext. iIntros "#Rκ _". iApply proph_grd_mono; [|by iApply "GP"]. lia.
   Qed.
-  Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_vtable_nil. Qed.
   (* The check of the pointer: for a [Freeze] referent, the guard of its bytes is opened
      twice simultaneously (closed at once, without laters), and its bytes are live under the
      [g+1] laters of the guard. *)

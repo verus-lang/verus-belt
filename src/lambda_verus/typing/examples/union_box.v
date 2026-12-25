@@ -63,7 +63,7 @@ Section union_box_example.
     (Skip;; Skip);;                                              (* invalidate ( **s).b *)
     (Skip;; Skip);;                                              (* ( **s) at a *)
     Newlft;;                                                     (* β *)
-    let: "r" := &ᵘ (pe_ptr ((PEVal "s") .*{boxₛ Uₛ} .*{Uₛ} .[union_off UL Ul 0])) in
+    let: "r" := &ᵘ (pe_ptr ((PEVal "s") .*{boxₛ Uₛ} .*{Uₛ} .[union_offset UL Ul 0])) in
                                                                  (* &mut ( **s).a, at β *)
     let: "five" := MLit (VInt 5) in
     Skip;;                                                       (* r as a place *)
@@ -180,7 +180,7 @@ Section union_box_example.
     (Skip;; Skip);;                                              (* invalidate ( *( *s).bx).b *)
     (Skip;; Skip);;                                              (* *( *s).bx at a *)
     let: "five" := MLit (VInt 5) in
-    pe_addr ((PEVal "s") .*{Sₛ} .[struct_off SL Sl 1] .*{Uₛ} .[union_off UL Ul 0])
+    pe_addr ((PEVal "s") .*{Sₛ} .[struct_offset SL Sl 1] .*{Uₛ} .[union_offset UL Ul 0])
       <-{MInt u32} "five";;                                      (* ( *s.bx).a = 5 *)
     (Skip;; Skip);;                                              (* fold *( *s).bx *)
     (Skip;; Skip);;                                              (* fold the box *)
@@ -233,12 +233,12 @@ Section union_box_example.
     intros post [m []] mask π H.
     rewrite /trans_upper /trans_tail /trans_lower /ret_unit.
     destruct m as [[[[[l [n0 [[lb [cs [o0 [o1 []]]]] []]]] ξi] d0] g0] idx0].
-    cbn - [union_merge union_merge_at union_off list_inserts syn_val syn_fval syn_fbytes_ok] in H |- *.
+    cbn - [union_merge union_merge_at union_offset list_inserts syn_val syn_fval syn_fbytes_ok] in H |- *.
     destruct H as [[a Ha] Hp]. simpl in Ha. subst o0. split; [done|].
     intros _ fb Hfb Hf. eapply (Hp fb); [apply syn_vfbytes_ok_sized; [done|apply Hfb]|].
     etrans; [|etrans; [exact Hf|]].
     - match goal with |- (π (PrVar (_ ↾ ?p) _)).1 = (π (PrVar (_ ↾ ?q) _)).1 => by rewrite (proof_irrel p q) end.
-    - rewrite /union_put. cbn - [union_merge_at union_off list_inserts]. rewrite !Nat.add_0_r. reflexivity.
+    - rewrite /union_put. cbn - [union_merge_at union_offset list_inserts]. rewrite !Nat.add_0_r. reflexivity.
   Qed.
 
 End union_box_example.

@@ -65,7 +65,7 @@ Section atomic_invariants.
   Solve All Obligations with try solve_default_shr.
   Next Obligation. intros. iIntros "H". iExact "H". Qed.
   Next Obligation. by iIntros. Qed.
-  Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_vtable_nil. Qed.
   Next Obligation. solve_ty_check_triv. Qed.
   
   Definition atomic_closer γ N P : iProp Σ :=
@@ -99,7 +99,7 @@ Section atomic_invariants.
   Solve All Obligations with try solve_default_shr.
   Next Obligation. intros. iIntros "H". iExact "H". Qed.
   Next Obligation. by iIntros. Qed.
-  Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_vtable_nil. Qed.
   Next Obligation. solve_ty_check_triv. Qed.
 
   Lemma atomic_inv_ty_resolve E L {𝔄 ℭ} (ty: type 𝔄) (pred: (abstracted_syn_type 𝔄) → ~~ℭ → proph_asn → Prop)

@@ -218,8 +218,8 @@ Section maybe_moved_examples.
     PSum EL tyl 0%fin w0 (PField TL +[] PHole +[OfTy i32t]).
 
   (** Its place in the local [e] (at [x]): [e.Left.0]. *)
-  Local Notation pl_L x := ((PEAt x) .as[0] .[enum_off EL El 0]
-    .[struct_off TL [boxₛ (intₛ i32); intₛ i32] 0]).
+  Local Notation pl_L x := ((PEAt x) .as[0] .[enum_offset EL El 0]
+    .[struct_offset TL [boxₛ (intₛ i32); intₛ i32] 0]).
 
   Local Lemma wf_to_KL φ n (lt: lty (boxₛ (intₛ i32))) :
     lty_wf_to (pctx_pos (POwn n KL)) lt (MaybeMoved φ boxt).

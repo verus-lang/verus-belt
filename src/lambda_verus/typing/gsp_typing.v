@@ -136,7 +136,7 @@ Section gsp_sty.
     - iIntros "#†". iMod ("Inh" with "†") as "RA". iModIntro. iNext.
       iDestruct "RA" as "[Reg α]". iRight. iExists i, α. by iFrame.
   Qed.
-  Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_vtable_nil. Qed.
   Next Obligation. solve_ty_check_triv. Qed.
 
   Lemma gsp_sty_gho γ p d g tid : ty_gho_own gsp_sty (γ, p) d g tid ⊣⊢ gsp_sgho γ p tid.

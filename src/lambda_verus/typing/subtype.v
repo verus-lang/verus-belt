@@ -67,7 +67,7 @@ Section bnew.
         have Hb' := Hb. destruct Hb' as (v & Hv & _).
         iApply (bytes_frz_plain _ _ _ v); [done|]. rewrite !fmap_replicate /=. iFrame "Hbs".
         iPureIntro. split_and!; [by rewrite ?fmap_replicate|done|by apply uninit_aligned].
-      + iSplitL "Fr"; [|iNext; by rewrite /syn_vt_own /=].
+      + iSplitL "Fr"; [|iNext; by rewrite /syn_vtable_own /=].
         rewrite freeable_sz_full. iSplitL "Fr".
         { iLeft. iFrame "Fr". rewrite ty_align_eq /syn_align /= uninit_align_divide // Nat2Z.id //. }
         iSplit; [done|]. rewrite vptr_ok_sized // /syn_align /= uninit_align_divide //.

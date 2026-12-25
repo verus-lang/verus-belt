@@ -50,22 +50,22 @@ Section tstruct_uniq_example.
 
   (** The places [s.len] and [s.data[px]] of the referent of the pointer [s] to an [S]. *)
   Local Notation Sₛ := (tstructₛ S_head ([intₛ usize] ++ [sliceₛ (intₛ i32)])).
-  Notation len_pl s := ((PEVal s) .*{Sₛ} .[S_len_off]).
+  Notation len_pl s := ((PEVal s) .*{Sₛ} .[S_len_offset]).
   Notation elem_pl s px := (PEElem (PESubL (ConstLength 1)
-    (PESubR px (syn_bsize i32ₛ) ((PEVal s) .*{Sₛ} .[S_data_off; MKLen])))).
+    (PESubR px (syn_bsize i32ₛ) ((PEVal s) .*{Sₛ} .[S_data_offset; MKLen])))).
 
   Lemma Klen_vexpr α (ld: lty (sliceₛ i32ₛ)) (vs: val) :
     pctx_vexpr (Klen α ld) vs = pe_addr (len_pl vs).
-  Proof. by rewrite /pctx_vexpr /= S_goffs_len. Qed.
+  Proof. by rewrite /pctx_vexpr /= S_goffsets_len. Qed.
   Lemma Klen_vptr α (ld: lty (sliceₛ i32ₛ)) (vs: val) :
     pctx_vptr (Klen α ld) vs = pe_ptr (len_pl vs).
-  Proof. by rewrite /pctx_vptr /= S_goffs_len. Qed.
+  Proof. by rewrite /pctx_vptr /= S_goffsets_len. Qed.
   Lemma Kel_vexpr α (lh: lty (intₛ usize)) (vs vi: val) :
     pctx_vexpr (Kel α lh vi) vs = pe_addr (elem_pl vs (VariableLength vi)).
-  Proof. by rewrite /pctx_vexpr /= S_goffs_data. Qed.
+  Proof. by rewrite /pctx_vexpr /= S_goffsets_data. Qed.
   Lemma Kel_vptr α (lh: lty (intₛ usize)) (vs vi: val) :
     pctx_vptr (Kel α lh vi) vs = pe_ptr (elem_pl vs (VariableLength vi)).
-  Proof. by rewrite /pctx_vptr /= S_goffs_data. Qed.
+  Proof. by rewrite /pctx_vptr /= S_goffsets_data. Qed.
 
   (*
   ```

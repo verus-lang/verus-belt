@@ -527,9 +527,9 @@ Section gcells_open.
         { rewrite Hlen'. rewrite -Hlen. by eapply lookup_lt_Some. }
         rewrite (fb_mix_lookup _ _ _ _ _ Hfb0 Hb') in Hi. injection Hi as <-. by eexists. }
       have Hrpm : reads_plain dc (fb_mix fbs bs').
-      { intros off it j fb Hr Hj Hfb. destruct (lookup_lt_is_Some_2 fbs j) as [fb0 Hfb0].
+      { intros offset it j fb Hr Hj Hfb. destruct (lookup_lt_is_Some_2 fbs j) as [fb0 Hfb0].
         { rewrite -(fb_mix_length fbs bs'); [|lia]. by eapply lookup_lt_Some. }
-        destruct (Hrp off it j fb0 Hr Hj Hfb0) as [b0 ->].
+        destruct (Hrp offset it j fb0 Hr Hj Hfb0) as [b0 ->].
         destruct (lookup_lt_is_Some_2 bs' j) as [b' Hb'].
         { rewrite Hlen'. rewrite -Hlen. by eapply lookup_lt_Some. }
         rewrite (fb_mix_lookup _ _ _ _ _ Hfb0 Hb') in Hfb. injection Hfb as <-. by eexists. }
@@ -624,12 +624,12 @@ End gcells_open.
     [m']) replaced by [fv'] (as [fv_upd], remembering the old sub-value). *)
 Inductive fv_repl : mty → FValue → nat → mty → FValue → FValue → FValue → Prop :=
 | fv_repl_here m fvo fv' : fv_repl m fvo 0 m fvo fv' fv'
-| fv_repl_field fs sz al fvs k off fm fvk o m' fvo fv' fvk' :
-    fs !! k = Some (off, fm) → fvs !! k = Some fvk → fv_repl fm fvk o m' fvo fv' fvk' →
-    fv_repl (MTuple fs sz al) (FVTuple fvs) (off + o) m' fvo fv' (FVTuple (<[k := fvk']> fvs))
-| fv_repl_payload vars dc sz al t d vm off tg o m' fvo fv' d' :
-    vars !! Z.to_nat t = Some (vm, off, tg) → fv_repl vm d o m' fvo fv' d' →
-    fv_repl (MEnum vars dc sz al) (FVVariant t d) (off + o) m' fvo fv' (FVVariant t d').
+| fv_repl_field fs sz al fvs k offset fm fvk o m' fvo fv' fvk' :
+    fs !! k = Some (offset, fm) → fvs !! k = Some fvk → fv_repl fm fvk o m' fvo fv' fvk' →
+    fv_repl (MTuple fs sz al) (FVTuple fvs) (offset + o) m' fvo fv' (FVTuple (<[k := fvk']> fvs))
+| fv_repl_payload vars dc sz al t d vm offset tg o m' fvo fv' d' :
+    vars !! Z.to_nat t = Some (vm, offset, tg) → fv_repl vm d o m' fvo fv' d' →
+    fv_repl (MEnum vars dc sz al) (FVVariant t d) (offset + o) m' fvo fv' (FVVariant t d').
 
 Lemma fv_repl_upd m fv o m' fvo fv' fvn : fv_repl m fv o m' fvo fv' fvn → fv_upd m fv o m' fv' fvn.
 Proof. induction 1; econstructor; eauto. Qed.
@@ -639,7 +639,7 @@ Lemma fv_sub_repl m fv o m' fvo fv' : fv_sub m fv o m' fvo → ∃ fvn, fv_repl 
 Proof. induction 1; naive_solver eauto using fv_repl. Qed.
 Lemma fv_sub_repl_refl m fv o m' fvo : fv_sub m fv o m' fvo → fv_repl m fv o m' fvo fvo fv.
 Proof.
-  induction 1 as [|fs sz al fvs k off fm fvk o m' fv' Hk Hfvk Hsub IH|]; [constructor| |by econstructor].
+  induction 1 as [|fs sz al fvs k offset fm fvk o m' fv' Hk Hfvk Hsub IH|]; [constructor| |by econstructor].
   rewrite -{2}(list_insert_id fvs k fvk) //. by econstructor.
 Qed.
 
@@ -1021,8 +1021,8 @@ Section gcells_sub.
     fv_repl m fv o m' (fv_lift vo) (fv_lift vn) fvn → gcells l m fvn ⊣⊢ gcells l m fv.
   Proof.
     intros Hr. remember (fv_lift vo) as fo eqn:Hfo. remember (fv_lift vn) as fnew eqn:Hfn.
-    revert l. induction Hr as [m fvo fv'|fs sz al fvs k off fm fvk o m' fvo fv' fvk' Hk Hfvk Hr IH
-      |vars dc sz al t d vm off tg o m' fvo fv' d' Hvm Hr IH]; intros l; subst.
+    revert l. induction Hr as [m fvo fv'|fs sz al fvs k offset fm fvk o m' fvo fv' fvk' Hk Hfvk Hr IH
+      |vars dc sz al t d vm offset tg o m' fvo fv' d' Hvm Hr IH]; intros l; subst.
     - by rewrite !gcells_lift_iff.
     - rewrite !gcells_tuple. apply big_sepL_same_length; [by rewrite length_insert|].
       intros j fvj fvj' Hj Hj'. destruct (decide (j = k)) as [->|Hne].

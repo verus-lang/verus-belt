@@ -61,9 +61,9 @@ Section union_pool_example.
   Definition share_xy : expr := (
     (Skip;; Skip);;                                              (* u at x, y *)
     Newlft;;                                                     (* α *)
-    let: "a" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0])) in  (* &u.x at α *)
+    let: "a" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_offset UL Ul 0])) in  (* &u.x at α *)
     Newlft;;                                                     (* β *)
-    let: "b" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 1])) in  (* &u.y at β *)
+    let: "b" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_offset UL Ul 1])) in  (* &u.y at β *)
     Endlft;;                                                     (* end β: unblock u.y *)
     Endlft;;                                                     (* end α: unblock u.x *)
     (Skip;; Skip);;                                              (* fold u *)
@@ -146,8 +146,8 @@ Section union_pool_example.
     (Skip;; Skip);;                                              (* u at x, y *)
     Newlft;;                                                     (* β *)
     Newlft;;                                                     (* α *)
-    let: "a" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0])) in  (* &u.x at α *)
-    let: "b" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 1])) in  (* &u.y at β *)
+    let: "a" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_offset UL Ul 0])) in  (* &u.x at α *)
+    let: "b" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_offset UL Ul 1])) in  (* &u.y at β *)
     Endlft;;                                                     (* end α: unblock u.x *)
     Endlft;;                                                     (* end β: unblock u.y *)
     (Skip;; Skip);;                                              (* fold u *)
@@ -228,8 +228,8 @@ Section union_pool_example.
   Definition read_y_shared_x : expr := (
     (Skip;; Skip);;                                              (* u at x, y *)
     Newlft;;                                                     (* α *)
-    let: "a" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0])) in  (* &u.x at α *)
-    let: "v" := !ᶜ{MInt u32} (pe_addr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 1])) in  (* u.y *)
+    let: "a" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_offset UL Ul 0])) in  (* &u.x at α *)
+    let: "v" := !ᶜ{MInt u32} (pe_addr ((PEVal "u") .*{Uₛ} .[union_offset UL Ul 1])) in  (* u.y *)
     Endlft;;                                                     (* end α: unblock u.x *)
     (Skip;; Skip);;                                              (* fold u *)
     (#☠;; delete [ #4; #4; "u"]);;                               (* drop u *)
@@ -301,7 +301,7 @@ Section union_pool_example.
     (Skip;; Skip);;                                              (* invalidate u.x *)
     (Skip;; Skip);;                                              (* invalidate u.y *)
     (Skip;; Skip);;                                              (* u with no valid field *)
-    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_off UL Ul 0)) <-{MInt u32} "n";;            (* u.x = n *)
+    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_offset UL Ul 0)) <-{MInt u32} "n";;            (* u.x = n *)
     (Skip;; Skip);;                                              (* fold u *)
     jump: "return" ["u"])%E.
 

@@ -53,13 +53,13 @@ Section place_res.
   *)
   Definition res_pair : expr := (
     (Skip;; Skip;; Skip;; #☠);;                                         (* resolve x *)
-    let: "a" := !ᶜ{MInt i32} (pe_addr ((PEAt "x") .[struct_off XL Xl 0] .*{intₛ i32})) in  (* *x.0 *)
+    let: "a" := !ᶜ{MInt i32} (pe_addr ((PEAt "x") .[struct_offset XL Xl 0] .*{intₛ i32})) in  (* *x.0 *)
     (Skip;; #☠);;                                                (* *x.1 as a shared reference *)
     ReBor;;                                                      (* view *x.1 as a pair *)
     let: "b" := !ᶜ{MInt i32}
-      (pe_addr ((PEAt "x") .[struct_off XL Xl 1] .*{Pₛ} .[struct_off PL Pl 0])) in
+      (pe_addr ((PEAt "x") .[struct_offset XL Xl 1] .*{Pₛ} .[struct_offset PL Pl 0])) in
                                                        (* ( *x.1).0 *)
-    (((#☠;; delete [ #4; #4; (Load Na1Ord (ptr_mty MKThin) ("x" +ₗ #(struct_off XL Xl 0)))]);; (#☠;; #☠));;
+    (((#☠;; delete [ #4; #4; (Load Na1Ord (ptr_mty MKThin) ("x" +ₗ #(struct_offset XL Xl 0)))]);; (#☠;; #☠));;
       delete [ #(Z.of_nat (struct_size XL Xl)); #(Z.of_nat (syn_align (structₛ XL Xl))); "x"]);;   (* drop x *)
     jump: "return" ["a"; "b"])%E.
 
@@ -112,7 +112,7 @@ Section place_res.
       (* the struct with the shared reference has the layout of [Xl] *)
       have HXl : syn_layout <$> Xl = syn_layout <$> [boxₛ (intₛ i32); at_thin_ptrₛ Pₛ].
       { by rewrite /Xl /= syn_layout_at_thin_ptr_uniq_bor. }
-      rewrite !(struct_off_layout XL Xl _ _ HXl).
+      rewrite !(struct_offset_layout XL Xl _ _ HXl).
       tylet (apply (type_read_place_instr _ _ _ vx
           (PLocal (struct_size XL Xl) (PField XL +[OwnPtrLty 4 (OfTy i32t)] (PShr α (PField PL +[] PHole +[OfTy i32t])) +[]))
           (OfTy i32t) i32t static); [by split|apply _|solve_typing|solve_typing]).
@@ -158,18 +158,18 @@ Section place_res.
     ReBor;; ReBor;; ReBor;;                                      (* unfold *x, **x, **x as a pair *)
     Newlft;;
     let: "r" :=
-      &ᵘ (pe_ptr ((PEAt "x") .*{uniq_borₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 0])) in
+      &ᵘ (pe_ptr ((PEAt "x") .*{uniq_borₛ Pₛ} .*{Pₛ} .[struct_offset PL Pl 0])) in
                                                                  (* &mut ( **x).0 *)
     (Skip;; Skip;; #☠);;                                                (* resolve x *)
     let: "b" := !ᶜ{MInt i32}
-      (pe_addr ((PEAt "x") .*{uniq_borₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 1])) in  (* ( **x).1 *)
+      (pe_addr ((PEAt "x") .*{uniq_borₛ Pₛ} .*{Pₛ} .[struct_offset PL Pl 1])) in  (* ( **x).1 *)
     let: "three" := MLit (VInt 3) in
     Skip;;                                                       (* r as a place *)
     pe_addr ((PEVal "r") .*{intₛ i32}) <-{MInt i32} "three";;                             (* *r = 3 *)
     Skip;;                                                       (* resolve r *)
     Endlft;;                                                     (* unblock ( **x).0 *)
     let: "a" := !ᶜ{MInt i32}
-      (pe_addr ((PEAt "x") .*{uniq_borₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 0])) in  (* ( **x).0 *)
+      (pe_addr ((PEAt "x") .*{uniq_borₛ Pₛ} .*{Pₛ} .[struct_offset PL Pl 0])) in  (* ( **x).0 *)
     (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "x"]);;           (* drop x *)
     jump: "return" ["a"; "b"])%E.
 

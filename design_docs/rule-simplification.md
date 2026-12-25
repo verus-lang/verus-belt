@@ -1892,7 +1892,7 @@ shared reference the only unsized holes off a tail path below a pointer step are
 slice places, the sub-slices), lifetimes semantic. Nothing to remove.
 
 Users ported: tstruct_fat.v `tail_shr` (`&s.data` for `s: &S`: back to the program
-`&ˢ (MkTuple [Proj 0 "s" +ₗ #S_data_off; Proj 1 "s"])`, the `let` of item 7 is gone, by
+`&ˢ (MkTuple [Proj 0 "s" +ₗ #S_data_offset; Proj 1 "s"])`, the `let` of item 7 is gone, by
 `type_share_place_instr`), shr_fat.v `box_shr_tail` (`type_share_place_instr`, same program),
 place_proj.v, tstruct_proj.v, uniq_shr_blocked.v (`type_share_proj_instr`: the `Sized` argument
 becomes `done`). New examples (shr_fat.v): `box_shr_whole` (`&**q` for `q: Box<&[i32]>`:
@@ -1905,7 +1905,7 @@ Examples only (shr_fat.v), no new rule: `box_shr_tail_split` changes the view of
 view change with the index in the context (`type_change_vplace_gen_instr` at `POwn 16 PHole`,
 `T = +[i ◁ᵥ usize]` consumed, conversion `vplace_conv_gen_shr_ctx`, under `i < len`);
 `box_shr_tail_rindex` reads `( *q).data[i]` (`type_read_place_instr`, address
-`Proj 0 (Load (ptr_mty MKLen) q) +ₗ #S_data_off +ₗ i * #4`), `box_shr_tail_rindex_share` shares it
+`Proj 0 (Load (ptr_mty MKLen) q) +ₗ #S_data_offset +ₗ i * #4`), `box_shr_tail_rindex_share` shares it
 (`type_share_place_instr`).
 
 ### Not done (recorded)
@@ -2081,7 +2081,7 @@ new axioms.
 | `pctx_swf`, `pctx_tpmok` | the refinement laws of lpath.v (`pctx_rfn_sem` (public), `pctx_rfn_rpmeta`, `pctx_rfn_rsv_mono`, `length_pctx_rfn`, …), bown_obs.v, `pctx_acc_*` steps | **kept**: these lemmas are about a context alone (no place type), and these are exactly the facts they use. Bundled as the class `PctxSwf K` (= `pctx_swf K ∧ pctx_tpmok K`) for the semantic lemmas `ltype_own_gplug`/`ltype_own_plug` (a `⊣⊢` used in both directions, for any hole), `view_pctx_acc` (public), `pctx_gacc`, `vroot_acc_own/_uniq`; every place-level caller derives it from `lty_wf` (`pctx_swf_of_wf`, `_sized`, `_ns`; `pctx_swf_c_retype` for a retyped context). |
 | `pctx_hnsl` | public conversions (`type_vplace_slice_*`, `vplace_conv_gen`, …), now also `vroot_acc_gen`, `vroot_own_vrmeta_valid` | **kept, not derivable**: whether the hole is a whole part of a slice place is a property of the position the rule acts on, not of well-formedness (`lty_wf` admits both). Solved by `solve_hnsl` (a hypothesis, a sized hole, or a hole that is not a slice place type, `pctx_hnsl_of_wf`). |
 | `pctx_nores` | part of `pctx_read` | kept with `pctx_read`. |
-| `pctx_noderef`, `pctx_off` | `pctx_thin_ptr_fst`, `pctx_mode_noderef`, `pctx_depth_noderef`, `pctx_noderef_tpmok` (`solve_tpmok`) | dead (no user). **Deleted.** |
+| `pctx_noderef`, `pctx_offset` | `pctx_thin_ptr_fst`, `pctx_mode_noderef`, `pctx_depth_noderef`, `pctx_noderef_tpmok` (`solve_tpmok`) | dead (no user). **Deleted.** |
 | `PctxVSized`, `PctxOSized`, `pctx_rsized`, the old `PctxSwf` (class of `pctx_swf` alone), `pctx_osub` | — | already deleted by the earlier stages (the new `PctxSwf` bundles `pctx_swf` and `pctx_tpmok`). |
 
 ### Statement changes
@@ -2118,7 +2118,7 @@ its instances (`pctx_owned_pathw_*`), `pctx_noshrw_swf/_tpmok`, `pctx_ownedw_swf
 `pctx_noshrw_of_wf(g/_sized/_ns)`, `pctx_ownedw_of_wf(g/_sized/_ns)`, `pctx_noshrw_res_of_wf`
 (→ `pctx_swf_res_of_wf`), `pctx_ownedw_of_ofres` (→ `pctx_owned_of_ofres`), `PctxUok` and its
 hint, `pctx_acc`, `pctx_acc_hole`, `pctx_kind_owned`, `pctx_ulfts_owned`, `pctx_read_app_noshr`,
-`pctx_noderef`, `pctx_off`, `pctx_thin_ptr_fst`, `pctx_mode_noderef`, `pctx_depth_noderef`,
+`pctx_noderef`, `pctx_offset`, `pctx_thin_ptr_fst`, `pctx_mode_noderef`, `pctx_depth_noderef`,
 `pctx_noderef_tpmok`, `pctx_sized_fat`, `pctx_sized_split`, `pctx_hnsl_bok`, `pctx_hnsl_ltail`, the
 core lemmas used only by the deleted instances (`pctx_sstep_core`, `lty_sshape_core`,
 `lty_pmok_core`, `ltys_tpmok_core`). `pctx_noshr`/`pctx_owned` and their classes moved from

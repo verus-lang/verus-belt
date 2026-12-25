@@ -276,7 +276,7 @@ Section uniq_ty.
       + iIntros "_ !> !>". iFrame "In". iSplit; [done|]. iSplit; [done|]. iSplit; [done|]. iRight.
         by iFrame "Pt Shr Obs BP".
   Qed.
-  Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_vtable_nil. Qed.
   (* The check of a mutable reference does not read its referent ([check_ptr]). *)
   Next Obligation.
     intros 𝔄 κ ty E [[[[[l x0] ξi] d'] g'] idx] d g tid G σ fv v' ? Hfv Hag.

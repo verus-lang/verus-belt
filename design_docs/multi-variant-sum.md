@@ -37,11 +37,11 @@ user asks for a new sum place type that, instead of one variant index, holds a p
   if `psum_proj i x = Some y`, and `prfn_dummy x` otherwise (lpath.v:153, lemma :245). The payload
   is always at the path `false :: q`, whatever the variant.
 - Interpretations. All of them are `False` unless `psum_proj i s = Some r'`:
-  - owned: `sum_node` = `enum_rest EL 𝔅l i l ∗ child r' … (l +ₗ enum_off EL 𝔅l i)` (ltype.v:1662;
+  - owned: `sum_node` = `enum_rest EL 𝔅l i l ∗ child r' … (l +ₗ enum_offset EL 𝔅l i)` (ltype.v:1662;
     `enum_rest` :1367, with `enum_rest_ok` from bytes_layout.v:278);
   - byte trees: `sum_bnode`, tree `bt_mid (inr <$> b1) tπ' (inr <$> b2)` (ltype.v:1903). This is
     the exact-bytes pin of the node. The masks `prfn_bmask` of an `enumₛ` refinement are computed
-    from the refinement with `psum_at_off` (lstate.v:338), so they follow the live variant;
+    from the refinement with `psum_at_offset` (lstate.v:338), so they follow the live variant;
   - views: `view_sum` with `enum_rest_grd` (ltype.v:2255), used by `lty_view` (:2316);
   - `ltype_own_ogcp`: in `Owned m` mode a `sum_node`; in `Uniq κ ξi` mode `cpd_own κ ξi (enum_ty …)
     p (λ p', sum_bnode …) ∗ utok …` (ltype.v:2633-2640). `ltype_obown` is at :2778.
@@ -154,7 +154,7 @@ Definition sum_any_node (EL: enum_layout) {𝔅l}
   match r with
   | inl _ => False
   | inr s => let 'xinj j r' := to_xsum s in
-      enum_rest EL 𝔅l j l ∗ (cs +!! j) r' d g tid (l +ₗ enum_off EL 𝔅l j)
+      enum_rest EL 𝔅l j l ∗ (cs +!! j) r' d g tid (l +ₗ enum_offset EL 𝔅l j)
   end.
 ```
 
@@ -256,8 +256,8 @@ bytes_layout.v:269). A `Moved` leaf owns arbitrary bytes (`moved_leaf`, ltype.v:
 
 ```coq
 Definition discr_rest EL 𝔄l (j: fin (length 𝔄l)) : Prop :=   (* no reader overlaps payload j *)
-  ∀ off it, (off, it) ∈ discr_reads (enum_discr EL 𝔄l) →
-    off + it_size it ≤ enum_off EL 𝔄l j ∨ enum_off EL 𝔄l j + syn_bsize (𝔄l !!ₗ j) ≤ off.
+  ∀ offset it, (offset, it) ∈ discr_reads (enum_discr EL 𝔄l) →
+    offset + it_size it ≤ enum_offset EL 𝔄l j ∨ enum_offset EL 𝔄l j + syn_bsize (𝔄l !!ₗ j) ≤ offset.
 Definition sumany_discr EL {𝔄l} (lts: hlist lty 𝔄l) : Prop :=
   ∀ j, discr_rest EL 𝔄l j ∨ lty_ofty (lts +!! j) = true.
 ```
@@ -332,7 +332,7 @@ variant. That is the expected verification condition.
 - **Resolve** (`lty_resolve`, place_resolve.v:634, semantic):
   `(∀ j, lty_resolve E L (lts +!! j) (Φs j)) → lty_resolve E L (SumAnyLty EL lts) (λ x π, let 'xinj j y := to_xsum x in Φs j y π)`.
   `lty_omem_gen` (place_resolve.v:367) is static in `lt`. For `SumAnyLty` it is
-  `∃ j, enum_rest EL 𝔄l j l ∗ (if lty_sized (lts +!! j) then lty_omem_gen M m (lts +!! j) PMThin (l +ₗ enum_off EL 𝔄l j) else True)`.
+  `∃ j, enum_rest EL 𝔄l j l ∗ (if lty_sized (lts +!! j) then lty_omem_gen M m (lts +!! j) PMThin (l +ₗ enum_offset EL 𝔄l j) else True)`.
   The `mem_cell` of the whole enum follows as for `SumLty`.
 - **Forget** (`lty_forget`, lty_forget.v:39; `type_forget_place_instr`, place_forget.v:69):
   `SumAnyLty` is forgettable if every component is sized and forgettable. It becomes

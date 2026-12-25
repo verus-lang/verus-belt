@@ -146,7 +146,7 @@ Fixpoint edrop {𝔄} (t: edt 𝔄) (r: place_expr) (kn: expr) (ku: option expr)
         match ts with
         | +[] => enorm (ejump kn)
         | @hcons _ _ 𝔅 𝔄la' t' ts' =>
-            edrop t' (PEField (struct_goff L false (𝔄lb ++ 𝔅 :: 𝔄la') (length 𝔄lb)) MKThin r)
+            edrop t' (PEField (struct_goffset L false (𝔄lb ++ 𝔅 :: 𝔄la') (length 𝔄lb)) MKThin r)
               (ekont (go (lsnoc 𝔄lb 𝔅) ts' kn ku))
               ((λ u, ekont (go (lsnoc 𝔄lb 𝔅) ts' u None)) <$> ku)
         end) [] _ ts kn ku
@@ -157,11 +157,11 @@ Fixpoint edrop {𝔄} (t: edt 𝔄) (r: place_expr) (kn: expr) (ku: option expr)
             match ts with
             | +[] => -[]
             | t' +:: ts' =>
-                edrop t' (PEField (enum_off EL 𝔄l j) MKThin (PEDowncast j r))
+                edrop t' (PEField (enum_offset EL 𝔄l j) MKThin (PEDowncast j r))
                   (ekont (enorm (ejump kn))) ((λ u, ekont (enorm (ejump u))) <$> ku) -:: go (S j) ts'
             end) 0%nat _ ts)))%E
   | @EVariant EL 𝔄l i t' =>
-      edrop t' (PEField (enum_off EL 𝔄l i) MKThin (PEDowncast i r))
+      edrop t' (PEField (enum_offset EL 𝔄l i) MKThin (PEDowncast i r))
         (ekont (enorm (ejump kn))) ((λ u, ekont (enorm (ejump u))) <$> ku)
   | @EOpenBox 𝔅 fb t' =>
       edrop t' (PEPtr 𝔅 r) (ekont (edrop_call fb r kn ku))
@@ -178,7 +178,7 @@ Fixpoint edrop_fields (L: struct_layout) (r: place_expr) (𝔄lb: syn_typel) {�
   match ts with
   | +[] => enorm (ejump kn)
   | @hcons _ _ 𝔅 𝔄la' t' ts' =>
-      edrop t' (PEField (struct_goff L false (𝔄lb ++ 𝔅 :: 𝔄la') (length 𝔄lb)) MKThin r)
+      edrop t' (PEField (struct_goffset L false (𝔄lb ++ 𝔅 :: 𝔄la') (length 𝔄lb)) MKThin r)
         (ekont (edrop_fields L r (lsnoc 𝔄lb 𝔅) ts' kn ku))
         ((λ u, ekont (edrop_fields L r (lsnoc 𝔄lb 𝔅) ts' u None)) <$> ku)
   end.
@@ -189,7 +189,7 @@ Fixpoint edrop_branches (EL: enum_layout) (𝔄l: syn_typel) (r: place_expr) (kn
   match ts with
   | +[] => -[]
   | t' +:: ts' =>
-      edrop t' (PEField (enum_off EL 𝔄l j) MKThin (PEDowncast j r))
+      edrop t' (PEField (enum_offset EL 𝔄l j) MKThin (PEDowncast j r))
         (ekont (enorm (ejump kn))) ((λ u, ekont (enorm (ejump u))) <$> ku) -::
         edrop_branches EL 𝔄l r kn ku (S j) ts'
   end.
@@ -207,7 +207,7 @@ Local Lemma edrop_branches_fix EL 𝔄l r kn ku {𝔄la} (ts: hlist edt 𝔄la) 
     match ts with
     | +[] => -[]
     | t' +:: ts' =>
-        edrop t' (PEField (enum_off EL 𝔄l j) MKThin (PEDowncast j r))
+        edrop t' (PEField (enum_offset EL 𝔄l j) MKThin (PEDowncast j r))
           (ekont (enorm (ejump kn))) ((λ u, ekont (enorm (ejump u))) <$> ku) -:: go (S j) ts'
     end) j _ ts = edrop_branches EL 𝔄l r kn ku j ts.
 Proof.
@@ -224,7 +224,7 @@ Qed.
 
 Lemma edrop_branches_lookup EL 𝔄l r kn ku j {𝔄la} (ts: hlist edt 𝔄la) (i: fin (length 𝔄la)) :
   edrop_branches EL 𝔄l r kn ku j ts -!! i =
-    edrop (ts +!! i) (PEField (enum_off EL 𝔄l (j + i)) MKThin (PEDowncast (j + i) r))
+    edrop (ts +!! i) (PEField (enum_offset EL 𝔄l (j + i)) MKThin (PEDowncast (j + i) r))
       (ekont (enorm (ejump kn))) ((λ u, ekont (enorm (ejump u))) <$> ku).
 Proof.
   induction ts as [|𝔅 𝔄la t ts IH] in j, i |- *; [by inv_fin i|].
@@ -858,7 +858,7 @@ Section edrop_typing.
     have ? : pctx_xseen K' = false by apply pctx_xseen_app.
     set T'' := λ _: vec val 0, p ◁ₗown{n} pctx_plug K' (Moved (lty_fold lt)) +:: T.
     have HK' : pctx_plug K (SumLty EL tyl i lt) = pctx_plug K' lt by rewrite /K' pctx_plug_app.
-    have Hr' : PEField (enum_off EL 𝔄l i) MKThin (PEDowncast i r) = pctx_place (PLocal n K') (PEVal p).
+    have Hr' : PEField (enum_offset EL 𝔄l i) MKThin (PEDowncast i r) = pctx_place (PLocal n K') (PEVal p).
     { by rewrite /r /K' -/(pctx_app (PLocal n K) _) pctx_place_app. }
     have Hcn : Closed [] (enorm (ejump kn)) by apply enorm_jump_closed, is_closed_of_val.
     iApply (type_cont_val [] (enorm (ejump kn)) T''
@@ -1137,7 +1137,7 @@ Section edrop_typing.
       - intros u Hu Hun. rewrite -E2. apply Hku; [done|]. by apply edts_unwinds_cons_r.
       - done. }
     cbn [edrop_fields].
-    rewrite (_: PEField (struct_goff Lay false (𝔄lb ++ 𝔅 :: 𝔄la) (length 𝔄lb)) MKThin r =
+    rewrite (_: PEField (struct_goffset Lay false (𝔄lb ++ 𝔅 :: 𝔄la) (length 𝔄lb)) MKThin r =
       pctx_place (PLocal n Kf) (PEVal p)); [|by rewrite /r /Kf -/(pctx_app (PLocal n K) _) pctx_place_app].
     rewrite (_: pctx_plug K (StructLty Lay (hmap (λ _ ty, Moved ty) tyb h++ lt +:: lts)) =
       pctx_plug Kf lt); [|by rewrite /Kf pctx_plug_app].

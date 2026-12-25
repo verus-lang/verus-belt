@@ -257,7 +257,7 @@ forgetting their cells.
 
 - **B-a (recommended): companion rules (I-c), (IL-c), node (I-c) for any field, with
   `PctxUExcl K`** and the U-6 spec shape
-  `∀ fb, ufield_forget UL 𝔄l j rc fb → post (pctx_bset K (pctx_set K x.1 (union_merge UL 𝔄l rc j fb, pset os j None)) (union_off UL 𝔄l j) fb, x.2)`.
+  `∀ fb, ufield_forget UL 𝔄l j rc fb → post (pctx_bset K (pctx_set K x.1 (union_merge UL 𝔄l rc j fb, pset os j None)) (union_offset UL 𝔄l j) fb, x.2)`.
   The existing (I)/(IL) rules stay as they are (cell-free fields, any `K`, today's spec). No
   statement changes. 1–2 days.
 - **B-w: drop `uothers_nocell` from U-6/(W0).** The write forgets the cells of the other valid
@@ -267,7 +267,7 @@ forgetting their cells.
   `b: u32` at `[0,4)`. The labels of `j` inside field `i` are overwritten by `fb`. The labels
   outside it become forgotten plain bytes, which the spec quantifies over. The record update
   (`pctx_bset`) then covers the ranges of `i` and of the forgotten entries, not only
-  `(union_off i, fb)`. This is a public spec change, a weakening of the precondition with a
+  `(union_offset i, fb)`. This is a public spec change, a weakening of the precondition with a
   more general postcondition.
   2–3 days on top of B-a. Without B-w, the workaround is (I-c) of every cell-bearing sibling
   before the write, which B-a provides, so B-w is a convenience. Decision B2.

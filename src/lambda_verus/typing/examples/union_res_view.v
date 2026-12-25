@@ -78,7 +78,7 @@ Section union_res_view.
     (Skip;; Skip);;                                              (* *x at a *)
     (Skip;; Skip);;                                              (* ( *x).a at its fields *)
     Newlft;;                                                     (* γ *)
-    let: "r" := &ᵘ (pe_ptr ((PEVal "x") .*{uniq_borₛ Uₛ} .*{Uₛ} .[union_off UL Ul 0] .[struct_off AL Al 0])) in
+    let: "r" := &ᵘ (pe_ptr ((PEVal "x") .*{uniq_borₛ Uₛ} .*{Uₛ} .[union_offset UL Ul 0] .[struct_offset AL Al 0])) in
                                                                  (* &mut ( *x).a.0 at γ *)
     (Skip;; Skip;; #☠);;                                         (* resolve x *)
     let: "five" := MLit (VInt 5) in
@@ -160,7 +160,7 @@ Section union_res_view.
     }
     intros post [[lx m] []] mask π.
     rewrite /trans_upper /trans_tail /trans_lower /ret_c.
-    cbn - [union_merge syn_val syn_fval syn_fbytes_ok union_off struct_off pctx_bset uniq_bor_set_current].
+    cbn - [union_merge syn_val syn_fval syn_fbytes_ok union_offset struct_offset pctx_bset uniq_bor_set_current].
     intros [Ha Hp]. destruct m as [[[[[l [cs [o0 [o1 []]]]] ξi] d] g] idx].
     destruct Ha as [a Ha]. cbn in Ha. subst o0. rewrite !uniq_bor_current_set.
     split; [done|]. intros m1 Hm1.
@@ -209,10 +209,10 @@ Section union_res_view.
     (Skip;; Skip);;                                              (* ( *w).a at its fields *)
     (Skip;; Skip);;                                              (* ( *w).b at its fields *)
     Newlft;;                                                     (* β *)
-    let: "x" := &ˢ (pe_ptr ((PEVal "w") .*{Wₛ} .[union_off WL Wl 0] .[struct_off AL Al 0])) in
+    let: "x" := &ˢ (pe_ptr ((PEVal "w") .*{Wₛ} .[union_offset WL Wl 0] .[struct_offset AL Al 0])) in
                                                                  (* &( *w).a.0 at β *)
     Newlft;;                                                     (* δ *)
-    let: "y" := &ˢ (pe_ptr ((PEVal "w") .*{Wₛ} .[union_off WL Wl 1] .[struct_off BL Bl 0])) in
+    let: "y" := &ˢ (pe_ptr ((PEVal "w") .*{Wₛ} .[union_offset WL Wl 1] .[struct_offset BL Bl 0])) in
                                                                  (* &( *w).b.0 at δ *)
     (Skip;; #☠);;                                                (* w given up *)
     Endlft;;                                                     (* end δ *)

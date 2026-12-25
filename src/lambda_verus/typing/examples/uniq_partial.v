@@ -41,7 +41,7 @@ Section uniq_partial.
   Definition first_then_end : expr := (
     Skip;;                                          (* b as a place *)
     ReBor;;                                         (* unfold *b *)
-    let: "r0" := &ᵘ (pe_ptr ((PEVal "b") .*{Sₛ} .[struct_off SL Sl 0])) in    (* &mut ( *b).0 *)
+    let: "r0" := &ᵘ (pe_ptr ((PEVal "b") .*{Sₛ} .[struct_offset SL Sl 0])) in    (* &mut ( *b).0 *)
     Skip;;                                          (* resolve r0 *)
     jump: "return" [])%E.
 
@@ -103,7 +103,7 @@ Section uniq_partial.
   Definition snd_of_mut_pair : expr := (
     Skip;;                                          (* b as a place *)
     ReBor;;                                         (* unfold *b *)
-    let: "r1" := &ᵘ (pe_ptr ((PEVal "b") .*{Xₛ} .[struct_off XL Xl 1])) in    (* &mut ( *b).1 *)
+    let: "r1" := &ᵘ (pe_ptr ((PEVal "b") .*{Xₛ} .[struct_offset XL Xl 1])) in    (* &mut ( *b).1 *)
     (Skip;; #☠);;                                   (* give up b *)
     jump: "return" ["r1"])%E.
 

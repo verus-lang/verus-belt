@@ -39,7 +39,7 @@ proposal from its alternatives and says which one is recommended.
   `ty_mty`, `ty_cells`, `ty_val` and `ty_fval` each come with an `_eq` field set to
   `eq_refl` in all 42 type definitions. `syn_bsize`, `syn_align` and `syn_layout` are
   derived from `syn_mty`, and so are `ty_bsize` and `ty_align` from `ty_mty`.
-- **Niches today.** The valid reads come from the `mty`: `mty_vread m off it : option (Z *
+- **Niches today.** The valid reads come from the `mty`: `mty_vread m offset it : option (Z *
   Z)` in `lang/minirust.v`. They give an integer range for `MInt`, for `MBool`, for `MPtr`
   at `usize`, and for the tuple field that contains the read. They give `None` for
   `MEnum`. The language's own well-formedness `mty_wf (MEnum …)` requires
@@ -130,14 +130,14 @@ computation. A bare `list AbstractByte → Prop` cannot be computed with. Option
     end.
 
   (* The valid reads: the generalisation of [mty_vread]. *)
-  Fixpoint pb_read (p : pbytes) (off : nat) (it : IntType) : option (Z * Z).
+  Fixpoint pb_read (p : pbytes) (offset : nat) (it : IntType) : option (Z * Z).
     (* PBInt it' lo hi at 0 with it' = it: Some (lo, hi); PBBool at 0, one byte: (0, 2);
        PBPtr at 0 at usize: (1, int_modulus usize); PBTuple: the field containing the
        read; PBAny: None; PBEnum: None (§1.6) *)
 
-  Lemma pb_read_sound p bs off it lo hi :
-    pb_sem p bs → pb_read p off it = Some (lo, hi) →
-    ∃ z, decode_int it (list_slice off (int_size it) bs) = Some z ∧ lo ≤ z < hi.
+  Lemma pb_read_sound p bs offset it lo hi :
+    pb_sem p bs → pb_read p offset it = Some (lo, hi) →
+    ∃ z, decode_int it (list_slice offset (int_size it) bs) = Some z ∧ lo ≤ z < hi.
   ```
 
   `pb_sem` is the user's "describes all possible byte-lists". `pb_read` is computable, so
@@ -181,7 +181,7 @@ The clauses of `syn_pbytes`:
 | fat `at_thin_ptrₛ`/`uniq_borₛ` (§4) | `PBTuple [(0, PBPtr); (PTR_SIZE, PBInt usize 0 (int_modulus usize))] (2*PTR_SIZE)` |
 | `uninitₛ n a` | `PBAny n` |
 | `pcellₛ m` | `PBAny (mty_size m)`: **cells hide niches** |
-| `structₛ L 𝔄l` | `PBTuple (zip (struct_offs L 𝔄l) (syn_pbytes <$> 𝔄l)) (struct_size L 𝔄l)` |
+| `structₛ L 𝔄l` | `PBTuple (zip (struct_offsets L 𝔄l) (syn_pbytes <$> 𝔄l)) (struct_size L 𝔄l)` |
 | `enumₛ EL 𝔄l` | `PBEnum (enum_discr EL 𝔄l) (zip (payload offsets) (syn_pbytes <$> 𝔄l)) (enum_size EL 𝔄l)` |
 | zero-sized ghost types, `unitₛ`, … | `PBTuple [] 0` |
 
@@ -194,11 +194,11 @@ unchanged. Two lemmas relate the syntactic level to the `mty` level:
 
 ```coq
 (* The syntactic description refines the mty one, except where it is coarser (cells). *)
-Lemma syn_pbytes_read 𝔄 off it r :
-  pb_read (syn_pbytes 𝔄) off it = Some r → mty_vread (syn_mty 𝔄) off it = Some r.
+Lemma syn_pbytes_read 𝔄 offset it r :
+  pb_read (syn_pbytes 𝔄) offset it = Some r → mty_vread (syn_mty 𝔄) offset it = Some r.
 (* A valid read meets no cell (this replaces discr_no_cells_payload). *)
-Lemma syn_pbytes_read_nocell 𝔄 off it r j :
-  pb_read (syn_pbytes 𝔄) off it = Some r → off ≤ j < off + int_size it →
+Lemma syn_pbytes_read_nocell 𝔄 offset it r j :
+  pb_read (syn_pbytes 𝔄) offset it = Some r → offset ≤ j < offset + int_size it →
   ¬ in_cells (syn_cells 𝔄) j.
 ```
 
@@ -212,7 +212,7 @@ same recursions as `discr_uniformb`, `discr_ok` and `variant_reader`, with `pb_r
 place of `mty_vread`:
 
 ```coq
-Definition read_uniform_pb off it fb ch (v : nat * pbytes * tagger) : Prop := …
+Definition read_uniform_pb offset it fb ch (v : nat * pbytes * tagger) : Prop := …
 Fixpoint discr_uniform_pbb (vs : list (nat * pbytes * tagger)) (sz : nat) (d : discr) : bool.
 Definition discr_ok_pb (vs : list (nat * pbytes * tagger)) (d : discr) : Prop := …
 Definition discr_valid (EL : enum_layout) (pbs : list pbytes) : Prop :=   (* decidable *)
@@ -799,7 +799,7 @@ Lemma type_slice_len_instr {𝔄} `{!Sized 𝔄} κ (ty: type 𝔄) p E L I :
   lender closes the outer body. The outer prophecy is resolved to
   `λ π, <[i := π ξ']> (vπ cur π)`. The pieces are the ones of `uniq_util.v` that
   `type_borrow_place_instr` uses at `PUniq κ (PField …)`; the element offset `i * stride`
-  is `array_off`. Risk: this is the first `&uniq` rule whose split point is dynamic, so it
+  is `array_offset`. Risk: this is the first `&uniq` rule whose split point is dynamic, so it
   cannot simply instantiate the generic zipper rule; it does a meta-level case analysis on
   `i`, with the list split `take i ++ x :: drop (S i)`.
 - `uniq_resolve` (final = current) holds for slices unchanged.
@@ -1054,7 +1054,7 @@ array conversions):
 | `pctx_get` | `get K (take k xs)` | `get K (drop k xs)` | `get K (xs !!! 0)` | `get K (array_to_list xs)` |
 | `pctx_set` | `set` on `take k xs`, `++ drop k xs` | `take k xs ++` `set` on `drop k xs` | `[set K (xs !!! 0) y]` | `list_to_plist (set …)` |
 | `pctx_in` | `px_ok px ∧ k ≤ length xs ∧ in K (take k xs)` | `px_ok px ∧ k ≤ length xs ∧ in K (drop k xs)` | `length xs = 1 ∧ …` | `in K (array_to_list xs)` |
-| `pctx_thin_ptr`/`pctx_off` | `+0` | `+ k * sz` | `+0` | `+0` |
+| `pctx_thin_ptr`/`pctx_offset` | `+0` | `+ k * sz` | `+0` | `+0` |
 | `pctx_expr K e` | `e` | `e +ₗ (p * #sz)` (`#(n*sz)` for a constant) | `e` | `e` |
 | `pctx_path` | `fcode 0 ++ q` | `fcode 1 ++ q` | `fcode 0 ++ q` | `fcode 0 ++ q` |
 | `pctx_own` | `r` at `drop k`, at `ℓ + k*sz`, and the pure conjuncts | `l` at `take k`, at `ℓ` | `⌜length = 1⌝` | the fold equation |
@@ -1392,7 +1392,7 @@ the tail offset is static.
 
   ```coq
   (* lang/minirust.v *)
-  Record head_layout := HL { hl_offs : list nat; hl_end : nat; hl_align : nat }.
+  Record head_layout := HL { hl_offsets : list nat; hl_end : nat; hl_align : nat }.
   (* prophecy/syn_type.v *)
   | tstructₛ (H: head_layout) (𝔄l: list syn_type) (𝔗: syn_type)
   (* ~~(tstructₛ H 𝔄l 𝔗) = plist ~~𝔄l * ~~𝔗; the proph/indep/abstracted interpretations, vπ, ξl,
@@ -1421,20 +1421,20 @@ dynamically sized struct is always written `tstructₛ`.
 
 ```coq
 (* lang/minirust.v: MiniRust's TupleHeadLayout without packed_align *)
-Definition hl_tail_off (H : head_layout) (ta : nat) : nat := align_up H.(hl_end) ta.
+Definition hl_tail_offset (H : head_layout) (ta : nat) : nat := align_up H.(hl_end) ta.
 Definition hl_full_align (H : head_layout) (ta : nat) : nat := Nat.max H.(hl_align) ta.
 Definition hl_full_size (H : head_layout) (ta tsz : nat) : nat :=
-  align_up (hl_tail_off H ta + tsz) (hl_full_align H ta).
+  align_up (hl_tail_offset H ta + tsz) (hl_full_align H ta).
 (* The value-dependent tuple: the head fields, and the tail at its offset. *)
 Definition hl_mty (H : head_layout) (ms : list mty) (mt : mty) : mty :=
-  MTuple (zip H.(hl_offs) ms ++ [(hl_tail_off H (mty_align mt), mt)])
+  MTuple (zip H.(hl_offsets) ms ++ [(hl_tail_offset H (mty_align mt), mt)])
     (hl_full_size H (mty_align mt) (mty_size mt)) (hl_full_align H (mty_align mt)).
 (* Well formed: one offset per field; the fields are disjoint, well formed, aligned, and end
    before [hl_end]; the alignment is a power of two. hl_end need not be a multiple of hl_align
    (struct { a: u32, b: u8, data: [u8] }: end 5, alignment 4, tail at 5). *)
 Definition hl_wf (H : head_layout) (ms : list mty) : Prop.     (* decidable *)
-(* The repr(C) head (c_offs, c_end, c_align) is the fallback, as for structs. *)
-Definition c_head_layout (ms : list mty) : head_layout := HL (c_offs 0 ms) (c_end 0 ms) (c_align ms).
+(* The repr(C) head (c_offsets, c_end, c_align) is the fallback, as for structs. *)
+Definition c_head_layout (ms : list mty) : head_layout := HL (c_offsets 0 ms) (c_end 0 ms) (c_align ms).
 Definition head_lay (H : head_layout) (ms : list mty) : head_layout :=
   if decide (hl_wf H ms) then H else c_head_layout ms.
 Lemma hl_mty_wf H ms mt : hl_wf H ms → mty_wf mt → mty_wf (hl_mty H ms mt).
@@ -1512,8 +1512,8 @@ fat, at `fat_mty`, with the length of `data`. `syn_abstract_pmeta`, `syn_kind_si
   Lemma vbytes_own_tstruct {𝔄l 𝔗} H (tyl: typel 𝔄l) (tyt: type 𝔗) l x :
     let H' := head_lay H (syn_mty <$> 𝔄l) in
     vbytes_own (tstruct_ty H tyl tyt) l x ⊣⊢
-      fields_bytes_own l H'.(hl_offs) tyl x.1 ∗
-      vbytes_own tyt (l +ₗ hl_tail_off H' (syn_align 𝔗)) x.2 ∗
+      fields_bytes_own l H'.(hl_offsets) tyl x.1 ∗
+      vbytes_own tyt (l +ₗ hl_tail_offset H' (syn_align 𝔗)) x.2 ∗
       tstruct_pad H' 𝔄l (ty_vsize tyt x.2) l.
       (* the padding of the head, between the head and the tail, and after the tail, and the
          alignment; the trailing padding depends on the length *)
@@ -1534,7 +1534,7 @@ fat, at `fat_mty`, with the length of `data`. `syn_abstract_pmeta`, `syn_kind_si
 
   ```coq
   Definition tail_sized_layout (H : head_layout) (mt : mty) : struct_layout :=
-    SL (H.(hl_offs) ++ [hl_tail_off H (mty_align mt)])
+    SL (H.(hl_offsets) ++ [hl_tail_offset H (mty_align mt)])
        (hl_full_size H (mty_align mt) (mty_size mt)) (hl_full_align H (mty_align mt)).
   Notation tstruct_inst H 𝔄l 𝔗' :=   (* S<T'> for a sized T' *)
     (structₛ (tail_sized_layout (head_lay H (syn_mty <$> 𝔄l)) (syn_mty 𝔗')) (𝔄l ++ [𝔗'])).
@@ -1559,17 +1559,17 @@ root: `POwn` requires `PctxSized`.
 
 - **(a) Value-level rules (recommended for this request).** File `typing/tstruct.v`:
   - **Projections through `&shr`** (the borrow is kept: `&shr` is `Copy`):
-    - `type_tstruct_field_shr_instr i`: `Proj 0 p +ₗ #off_i` gives `&shr{κ} ty_i` at the
+    - `type_tstruct_field_shr_instr i`: `Proj 0 p +ₗ #offset_i` gives `&shr{κ} ty_i` at the
       address of field `i`.
-    - `type_tstruct_tail_shr_instr`: `MkTuple [Proj 0 p +ₗ #toff; Proj 1 p]` gives `&shr{κ}
-      tyt` at `(l +ₗ toff, x.2)`. The tail pointer *keeps the metadata* (`Proj 1 p`), as in
+    - `type_tstruct_tail_shr_instr`: `MkTuple [Proj 0 p +ₗ #toffset; Proj 1 p]` gives `&shr{κ}
+      tyt` at `(l +ₗ toffset, x.2)`. The tail pointer *keeps the metadata* (`Proj 1 p`), as in
       MiniRust's `widen`.
 
     Then the existing rules apply: the `&shr` copy load for `len`, and `type_slice_borrow_instr`
     and `type_slice_len_instr` for `data`.
   - **`Box<S>`** (an owned box cannot be split into field boxes; S5 has the same restriction):
     - `type_tstruct_load_own_copy_field_instr i`: a `Copy` read of a head field.
-    - `type_tstruct_load_own_copy_elem_instr`: a `Copy` read of `data[q]` at `Proj 0 p +ₗ #toff
+    - `type_tstruct_load_own_copy_elem_instr`: a `Copy` read of `data[q]` at `Proj 0 p +ₗ #toffset
       +ₗ q * #sz`, with the precondition `∃ x, xs !! i = Some x`.
     - `type_tstruct_store_own_elem_instr`: write `data[q]`. The old element is resolved (`resolve
       E L ty Φ`, as in `type_delete_own_slice_instr`), and the model becomes `(x.1, <[i := v]>
@@ -1579,7 +1579,7 @@ root: `POwn` requires `PctxSized`.
   - **`&uniq S`:**
     - `type_tstruct_field_uniq_copy_instr i`: a `Copy` read of a head field. The borrow is kept
       (`uniq_body_acc`, closed at the same value).
-    - `type_tstruct_tail_uniq_instr`: `MkTuple [Proj 0 p +ₗ #toff; Proj 1 p]` gives `&uniq{κ}
+    - `type_tstruct_tail_uniq_instr`: `MkTuple [Proj 0 p +ₗ #toffset; Proj 1 p]` gives `&uniq{κ}
       tyt`. It consumes the borrow of `S`, whose prophecy resolves to `(current head, final
       tail)`: `uniq_body_transform_gen` with `fp b := (vπ (cur a).1 π, b)`, which is injective.
 
@@ -1633,7 +1633,7 @@ through the tail reborrow, which gives a `&uniq [T]` *value*, and then the place
 | T1 | Syntactic representation | (a) new `tstructₛ H 𝔄l 𝔗` (MiniRust's `unsized_field: Some`), model `plist 𝔄l * ~~𝔗`; (b) `structₛ L (𝔄l ++ [𝔗])` with `layout_meta` as a record of static projections plus an unsized part | **(a)**: no churn in `structₛ`/`StructLty`/`PField`, convertibility kept |
 | T2 | How fields are reached | (a) value rules (projections through `&shr`, copy reads and element stores in a `Box`, copy reads and a consuming tail reborrow through `&uniq`); (b) places (`TStructLty`, `PTField`/`PTTail`, fat roots for `&shr`, `&uniq` and a new fat `Box` root) | **(a)** now (~1500 lines), (b) later if wanted (~3000–5000) |
 | T3 | Nested DST tails (`struct T { a: u8, s: S }`) | (a) in the layout (`LMTail` is recursive, `syn_pmeta` inherits through any depth), and the projection rules work at any depth (the tail of a tail is again `MkTuple [Proj 0 p +ₗ #o; Proj 1 p]`), but unsizing only at depth 1; (b) also a recursive unsizing relation (`unsize_tail 𝔗' 𝔗`: array to slice, or `tstruct_inst` to `tstructₛ`, at the tail); (c) forbid nesting (`tail_meta` accepts only `LMSlice`) | **(a)**: nesting costs nothing in the layout; nested unsizing when a use appears |
-| T4 | Freeing a `Box<S>` | (a) not now (no `delete` rule: the size `align_up (toff + n * sz) al` needs a division, which the language lacks); (b) add `DivOp`/`RemOp` (MiniRust's `IntBinOp::Div/Rem`) and a `delete` rule that computes the size; (c) a `delete` rule only when `al` divides `toff` and `sz` (the size is then `toff + n * sz`) | **(a)**; (b) with the integer-division follow-up. `S` itself (`usize` head, `i32` elements) is not covered by (c) |
+| T4 | Freeing a `Box<S>` | (a) not now (no `delete` rule: the size `align_up (toffset + n * sz) al` needs a division, which the language lacks); (b) add `DivOp`/`RemOp` (MiniRust's `IntBinOp::Div/Rem`) and a `delete` rule that computes the size; (c) a `delete` rule only when `al` divides `toffset` and `sz` (the size is then `toffset + n * sz`) | **(a)**; (b) with the integer-division follow-up. `S` itself (`usize` head, `i32` elements) is not covered by (c) |
 | T5 | Packed heads and trait-object tails | not modelled (no `repr(packed)`, no `dyn`) | accept |
 
 ---
@@ -1750,7 +1750,7 @@ is what MiniRust does too: `unsized_field: Option<Type>` is a syntactic part of 
 a property of the field types.
 
 Today's counts (`src/lambda_verus`, whole words): `structₛ` 124 uses in 34 files, `struct_ty`
-115/38, `StructLty` 105/24, `PField` 147/24, `struct_off` 100/26, `struct_size` 40/10,
+115/38, `StructLty` 105/24, `PField` 147/24, `struct_offset` 100/26, `struct_size` 40/10,
 `struct_pad` 41/10, `SL [` literals 5; `tstructₛ` 58/7, `tstruct_ty` 62/4, `tstruct_instₛ` 24/4,
 `head_layout`/`HL`/`c_head_layout` 46. The pattern-match arms on the constructors number 18
 (`structₛ`), 24 (`StructLty`) and 56 (`PField`). The `tstruct` files are `tstruct_ty.v` (605
@@ -1765,7 +1765,7 @@ MiniRust's `unsized_field`:
 ```coq
 (* prophecy/syn_type.v *)
 | gstructₛ (L: struct_layout) (u: bool) (𝔄l: list syn_type)
-(* MiniRust: Tuple { sized_fields := (offs of L) zipped with (if u then removelast 𝔄l else 𝔄l),
+(* MiniRust: Tuple { sized_fields := (offsets of L) zipped with (if u then removelast 𝔄l else 𝔄l),
                      sized_head_layout := L,  unsized_field := if u then last 𝔄l else None } *)
 Notation structₛ L 𝔄l := (gstructₛ L false 𝔄l).    (* every existing use, unchanged *)
 Notation tstructₛ L 𝔄l := (gstructₛ L true 𝔄l).    (* replaces the old tstructₛ H 𝔄l 𝔗 *)
@@ -1807,12 +1807,12 @@ Definition gtail_meta (L: struct_layout) (hms: list mty) (tm: layout_meta) : lay
 ```
 
 **Layout record (U2 (a)).** `head_layout` is merged into `struct_layout`. For `u = true`, `SL
-offs end align` *is* MiniRust's `TupleHeadLayout { end, align }`: `sl_offs` holds the head
+offsets end align` *is* MiniRust's `TupleHeadLayout { end, align }`: `sl_offsets` holds the head
 offsets only, and `sl_size` is the head's `end`. For `u = false` it is read as today, and
 MiniRust's `head_size_and_align` (`end.align_to(align)`) is `sl_size` for a well-formed layout.
-`HL`, `hl_offs/hl_end/hl_align`, `head_lay` and `c_head_layout` become `SL`, `sl_*`,
+`HL`, `hl_offsets/hl_end/hl_align`, `head_lay` and `c_head_layout` become `SL`, `sl_*`,
 `struct_hlay` and `c_hlayout`; `hl_wf` becomes `sl_hwf` (46 uses, all in the `tstruct` files,
-`minirust.v` and `syn_type.v`). `hl_tail_off`, `hl_full_align` and `tail_sized_layout` keep their
+`minirust.v` and `syn_type.v`). `hl_tail_offset`, `hl_full_align` and `tail_sized_layout` keep their
 definitions. `LMTail` keeps its fields, with the head stored as a `struct_layout`.
 
 **A sized last field with `u = true` (U3 (a)).** This is Rust's layout of a `?Sized` generic
@@ -1840,21 +1840,21 @@ lemma:
 **Offsets and padding.** These are the only struct lemmas that change:
 
 ```coq
-Definition struct_offs (L: struct_layout) (u: bool) (𝔄l: syn_typel) : list nat :=
+Definition struct_offsets (L: struct_layout) (u: bool) (𝔄l: syn_typel) : list nat :=
   if u then let H := struct_hlay L (syn_mty <$> removelast 𝔄l) in
-            H.(sl_offs) ++ [hl_tail_off H (syn_align (default unitₛ (last 𝔄l)))]
-  else (struct_lay L (syn_mty <$> 𝔄l)).(sl_offs).
+            H.(sl_offsets) ++ [hl_tail_offset H (syn_align (default unitₛ (last 𝔄l)))]
+  else (struct_lay L (syn_mty <$> 𝔄l)).(sl_offsets).
 (* static: the alignment of a tail is static (lm_align); MiniRust computes it from the metadata
    (compute_align), which only matters for dyn tails (T5). *)
 Definition struct_vpad (L: struct_layout) (u: bool) (𝔄l: syn_typel) (pm: ptr_meta) (l: thin_ptr) :=
-  if u then pad_own l (zip (struct_offs L true 𝔄l) (vmtys pm)) (vsize pm) ∗ ⌜thin_ptr_aligned l (…)⌝
+  if u then pad_own l (zip (struct_offsets L true 𝔄l) (vmtys pm)) (vsize pm) ∗ ⌜thin_ptr_aligned l (…)⌝
   else struct_pad L 𝔄l l.
 ```
 
 Here `vmtys pm` is the list of field `mty`s with the tail's `mty` taken at `pm`. The trailing
 padding depends on the tail's length, so it depends on `pm`; the head padding and the padding
-before the tail are static. `struct_off L j` keeps its notation for `u = false`. The general
-form is `struct_goff L u 𝔄l j`.
+before the tail are static. `struct_offset L j` keeps its notation for `u = false`. The general
+form is `struct_goffset L u 𝔄l j`.
 
 ### 13.3 The unified semantic type
 
@@ -1878,7 +1878,7 @@ The split lemma generalizes `bytes_own_struct_pad` and replaces `vbytes_own_tstr
 ```coq
 Lemma vbytes_own_gstruct {𝔄l} L u (tyl: typel 𝔄l) l x :
   vbytes_own (gstruct_ty L u tyl) l x ⊣⊢
-    fields_vbytes_own l (struct_offs L u 𝔄l) tyl x ∗ struct_vpad L u 𝔄l (syn_pmeta x) l.
+    fields_vbytes_own l (struct_offsets L u 𝔄l) tyl x ∗ struct_vpad L u 𝔄l (syn_pmeta x) l.
 (* fields_vbytes_own: vbytes_own of each field at its offset; for a sized field it is bytes_own
    (vbytes_own_sized). u = false: bytes_own_struct_pad. And the vbytes_frz / vbytes_grd forms. *)
 ```
@@ -1905,7 +1905,7 @@ lemmas that must reach a tail are restated at `u` (see the stages for estimates)
 - `lty_rfn`, `lty_core`, `lty_pat`, `lty_lfts`, `lty_nblk`, `lty_nrc`, `lty_blk_all` and
   `lty_blk_plain` do not depend on `u`.
 - `lty_fold (GStructLty L u lts) = gstruct_ty L u (hmap lty_fold lts)`.
-- `struct_node L u` puts the fields at `struct_offs L u` and the padding at `struct_vpad L u 𝔄l
+- `struct_node L u` puts the fields at `struct_offsets L u` and the padding at `struct_vpad L u 𝔄l
   (prfn_pmeta (plast rs))`. The metadata comes from the refinement of the tail, which `lty_pmok`
   ties to the value: `lty_pmok (GStructLty L true lts)` is `lty_pmok` of the last place.
 - In `Uniq` mode the node is `cpd_own κ ξi (tstruct_ty L (hmap lty_fold lts))`. `cpd_gbody`
@@ -1926,7 +1926,7 @@ slice root (`pctx_vexpr … (shr_root_expr 𝔄 e)`, `pctx_vrmeta`, `pctx_vptrs`
   `GPField _ true _ K +[]` with `pctx_tpath K`). On a tail path the root's metadata is the
   hole's, as at `PHole` today. So `pctx_set_pmeta`, the closer premise `prfn_pmeta r' =
   prfn_pmeta r` and `solve_pmeta` extend unchanged.
-- **Head fields** are sized, at static offsets: `pctx_expr (GPField …) e = e +ₗ #(struct_goff
+- **Head fields** are sized, at static offsets: `pctx_expr (GPField …) e = e +ₗ #(struct_goffset
   …)`, below `Proj 0 p` for a fat root. This is MiniRust's `Field` with `widen(None)`.
 - **The tail** is at its static offset. When a *pointer to the whole tail* is produced (a share
   or a borrow of the tail, §13.5), the program is `MkTuple [pctx_vexpr K p; Proj 1 p]`: it keeps
@@ -2072,7 +2072,7 @@ What remains:
 
 | Stage | Content | Size (lines changed, estimate) |
 |---|---|---|
-| **G1** syntax and type | `gstructₛ` and the notations; `head_layout` merged into `struct_layout` (U2); `syn_meta`/`syn_kind`/`syn_pmeta`/`syn_vbsize` with `if u`; `gtail_meta` with the U3 case; the derived facts by `destruct u`; `struct_of L u`, `gstruct_ty`, the notations; `vbytes_own_gstruct` and the `frz`/`grd` forms; `struct_offs L u`, `struct_vpad`. The `tstruct` files and examples are ported to the `plist` model (`x.1`/`x.2` become `psepl`/`plast`) so that everything builds, and `tstruct_instₛ` is deleted in favour of U3 (a). Behaviour unchanged. | 900–1300 changed; net about −300 |
+| **G1** syntax and type | `gstructₛ` and the notations; `head_layout` merged into `struct_layout` (U2); `syn_meta`/`syn_kind`/`syn_pmeta`/`syn_vbsize` with `if u`; `gtail_meta` with the U3 case; the derived facts by `destruct u`; `struct_of L u`, `gstruct_ty`, the notations; `vbytes_own_gstruct` and the `frz`/`grd` forms; `struct_offsets L u`, `struct_vpad`. The `tstruct` files and examples are ported to the `plist` model (`x.1`/`x.2` become `psepl`/`plast`) so that everything builds, and `tstruct_instₛ` is deleted in favour of U3 (a). Behaviour unchanged. | 900–1300 changed; net about −300 |
 | **G2** unsizing | the `Unsize` class and its two instances; the three general rules and the `_path` forms; the slice rules as instances; the `type_unsize_tstruct_*` rules deleted (U6) | 400–700; net about −300 |
 | **G3** owned and shared places | `GStructLty`/`GPField` in every `lty`/`pctx` fixpoint (98 arms); `struct_node` with `struct_vpad`; `lty_pmok`, `pctx_tpath`, `pctx_rfn_pmeta`; the tail case of `pctx_sized` (hence `PctxVSized`/`PctxOSized`/`pctx_osub`); `node_view` and `shr_pctx_view` tail cases; the `Box` root conversions; examples: `&S` and `Box<S>` (read `len`, read and write `data[i]`, move out of an element, share an element); the value rules of `tstruct.v` deleted (U7) | 1500–2200 |
 | **G4** unique places | `lty_troot`, `pctx_usimple` tail path, `ltys_simple`/`lty_vok` with a tail sibling, `cpd_contents_eager` struct case, `uniq_res_cpd`; `type_uniq_tstruct_to_vplace_instr` and back; examples: `&mut S` with `len` read, `data[i]` borrowed, and the head read again *after* the element borrow, without `proph_indep`; giveup with the element borrowed; `tstruct_uniq.v` deleted | 1000–1500 |
@@ -2098,7 +2098,7 @@ but no rule statement. The rule classes `PctxVSized`/`PctxOSized`/`PctxSized` be
 | U6 | Unsizing | (a) value-level rules over an `Unsize` class (array to slice, and the tail of a `tstructₛ`, recursively), with the slice rules as instances; (b) also place-level unsizing; (c) keep the separate slice and tstruct rules | **(a)**: three rules instead of six; nested unsizing (T3 (b)) for free; (b) has no use |
 | U7 | The tstruct value rules | (a) delete them and port the examples to places; (b) keep them as derived conveniences | **(a)** (delete superseded code eagerly; their programs are those of the place route) |
 | U8 | `Box<S>`/`Box<[T]>` inside a place (a field, an element) | (a) stays a value (thin pointer nodes, §12 deviation 2); (b) fat pointer nodes (`ptr_cell` of two words) | **(a)**. *Superseded: reversed by item 4 (`rule-simplification.md`, "Outcome: fat box nodes"); see `nested-box-slice-places.md`* |
-| U9 | Freeing a `Box<S>` | (a) no `delete` (T4 (a)); (b) `DivOp`/`RemOp` and a `delete` that computes `align_up (toff + n * sz) al` | **(a)** unless the integer-division follow-up is wanted |
+| U9 | Freeing a `Box<S>` | (a) no `delete` (T4 (a)); (b) `DivOp`/`RemOp` and a `delete` that computes `align_up (toffset + n * sz) al` | **(a)** unless the integer-division follow-up is wanted |
 
 ---
 
@@ -2123,7 +2123,7 @@ at `6196b05`:
   of B1 (b) is the one G5 uses for the tail of a fat position (`pctx_fat (GPField L true lb K
   +[]) v = pctx_fat K v` instead of `false`).
 - **U9 (the user's choice, `delete` of a `Box<S>`).** No division is needed: `lang/minirust_ops.v`
-  has MiniRust's `ComputeSize` (`SizeOfOp (LSTail H (LSSlice sz al))`, computing `align_up (toff
+  has MiniRust's `ComputeSize` (`SizeOfOp (LSTail H (LSSlice sz al))`, computing `align_up (toffset
   + n * sz) al` from the metadata), so the rule is `delete [UnOp (SizeOfOp ls) (Proj 1 p);
   #(ty_align S); Proj 0 p]`, as `type_delete_own_slice_instr` with `BinOp MultOp`.
 - **The refinement types (`typing/lstate.v`).** `prfn_struct`/`prfn_den`/`prfn_wit` already
@@ -3528,9 +3528,9 @@ Designed 2026-11-07, deferred 2026-11-08 (item 1 stays (c)); see
 Implemented on branch `tstruct-t1` (from `memory-model` at `9e419d2`), as designed in §11 with
 the decisions of §11.8.
 
-- `lang/minirust.v`: `head_layout` (`HL offs end align`), `hl_tail_off`, `hl_full_align` (the
+- `lang/minirust.v`: `head_layout` (`HL offsets end align`), `hl_tail_offset`, `hl_full_align` (the
   `Nat.lcm`, MiniRust's maximum for powers of two), `tail_sized_layout H mt` (the head fields
-  and the tail at `hl_tail_off`, the size rounded up to the alignment: MiniRust's
+  and the tail at `hl_tail_offset`, the size rounded up to the alignment: MiniRust's
   `full_size_and_align`), `hl_wf` (decidable), `c_head_layout`, `head_lay` (the `repr(C)`
   fallback), `tail_sized_layout_wf`, `struct_lay_tail`.
 - `prophecy/syn_type.v`: the constructor `tstructₛ H 𝔄l 𝔗` (model `plist 𝔄l * ~~𝔗`; all
@@ -3545,8 +3545,8 @@ the decisions of §11.8.
 - Generic code that matched on `sliceₛ` for the metadata now goes through `syn_kind_pmeta`
   (`wp_pctx_vptrs`, `wp_shr_root_expr`, `ptr_val_wf`, `ty_vmty_fval`, `ty_pmeta_fval`);
   `syn_vbsize` has a `tstructₛ` case.
-- `typing/tstruct_ty.v` (new): `tstruct_ty H tyl tyt`; `tstruct_lay`, `tstruct_off`,
-  `tstruct_toff`; the sized instance `tstruct_instₛ H 𝔄l 𝔗'` (layout `tstruct_inst_lay`), the
+- `typing/tstruct_ty.v` (new): `tstruct_ty H tyl tyt`; `tstruct_lay`, `tstruct_offset`,
+  `tstruct_toffset`; the sized instance `tstruct_instₛ H 𝔄l 𝔗'` (layout `tstruct_inst_lay`), the
   conversions `tstruct_of_inst`/`tstruct_to_inst`, and `vbytes_own_tstruct_inst`,
   `vbytes_frz_tstruct_inst`, `vbytes_grd_tstruct_inst` (the bytes of `S<[T]>` are those of
   `S<[T; n]>`); `vbytes_frz_sub`/`vbytes_grd_sub` (sub-values at the value-dependent types);
@@ -4300,9 +4300,9 @@ U1 (a), U2, U3 (a), U4 (a) of 2026-11-09.
   `tstructₛ L (𝔄l ++ [𝔗])` by `syn_sized 𝔗`), `syn_meta_tstruct_sized`,
   `syn_fbytes_meta_eq`, `fields_pmeta`, `fields_pmeta_last`.
 - `lang/minirust.v` (U2): `head_layout`/`HL` deleted; a head layout is a `struct_layout`
-  (`sl_size` is MiniRust's `end`). Renamed: `hl_offs/hl_end/hl_align` → `sl_offs/sl_size/
+  (`sl_size` is MiniRust's `end`). Renamed: `hl_offsets/hl_end/hl_align` → `sl_offsets/sl_size/
   sl_align`, `hl_wf` → `sl_hwf`, `c_head_layout` → `c_hlayout`, `head_lay` → `struct_hlay`
-  (and `_wf`, `_wf_eq`, `sl_hwf_align_pow2`); `hl_tail_off`, `hl_full_align`,
+  (and `_wf`, `_wf_eq`, `sl_hwf_align_pow2`); `hl_tail_offset`, `hl_full_align`,
   `tail_sized_layout` keep their names. `LSTail` (`minirust_ops.v`) takes a `struct_layout`.
 
 **The type** (`typing/struct.v`). `gstruct_of L u ty` (the former `struct_of`, whose proofs did
@@ -4321,7 +4321,7 @@ deleted; `tstruct_of_inst xs = psnoc (psepl xs) (array_to_list (plast xs))`), va
 → `psepl x`/`plast x`, `(h, t)` → `psnoc h t`. New helpers: `tstruct_lay` (a notation),
 `syn_unsized_tstruct(_slice)`, the instance `tstruct_sized` (`Sized 𝔗 → Sized (tstructₛ L (𝔄l
 ++ [𝔗]))`), `syn_mty_tstruct_sized`, `syn_align_tstruct`, `syn_fval_tstruct_eq`,
-`bytes_own_meta_eq`, `bytes_own_tstruct_sized`, `struct_offs_tail_sized`, `psnoc_inj_r`,
+`bytes_own_meta_eq`, `bytes_own_tstruct_sized`, `struct_offsets_tail_sized`, `psnoc_inj_r`,
 `tyl_lfts_app`. The example programs and their specifications are the same up to this change of
 the model.
 
@@ -4418,16 +4418,16 @@ U9 (b) (a `delete` rule for `Box<S>`, by MiniRust's `ComputeSize`).
 (global notations after the sections). The tail is the last field: `GPField L true lb K +[]`.
 All the `lty`/`pctx` fixpoints match on the general constructors.
 
-**Offsets and padding.** `tstruct_goffs L 𝔄l` (the head offsets of `struct_hlay` and the tail
-offset `hl_tail_off` at the static alignment of the last field), `struct_goffs L u`,
-`struct_goff L u` (`struct_offs`/`struct_off` for `u = false`), `tstruct_goffs_snoc`,
-`length_struct_goffs`, `struct_goff_lookup` (`bytes_layout.v`); `struct_vpad L u 𝔄l pm l`
+**Offsets and padding.** `tstruct_goffsets L 𝔄l` (the head offsets of `struct_hlay` and the tail
+offset `hl_tail_offset` at the static alignment of the last field), `struct_goffsets L u`,
+`struct_goffset L u` (`struct_offsets`/`struct_offset` for `u = false`), `tstruct_goffsets_snoc`,
+`length_struct_goffsets`, `struct_goffset_lookup` (`bytes_layout.v`); `struct_vpad L u 𝔄l pm l`
 (`own.v`): `struct_pad` for `u = false`, else the bytes outside the fields of the
 value-dependent MiniRust type `lm_vmty (syn_meta …) pm` and the alignment.
 `struct_vpad_tstruct_slice` (`tstruct_ty.v`): for a slice tail it is the padding of the sized
 instance `S<[T; n]>`.
 
-**Interpretation.** `struct_node L u` puts the fields at `struct_goffs L u` and the padding at
+**Interpretation.** `struct_node L u` puts the fields at `struct_goffsets L u` and the padding at
 `struct_vpad L u 𝔅l (prfn_pmeta r)` (the metadata of the refinement, i.e. of its last field);
 `lty_fold (GStructLty L u lts) = gstruct_ty L u …`; in `Uniq` mode `cpd_own … (gstruct_ty L u
 …)`. The rest of a place, `pctx_own K n pm m …`, takes the metadata `pm` of the refinement of the
@@ -4485,7 +4485,7 @@ rule). `lty_vsize (GStructLty _ true _) = syn_vbsize`.
 
 **Examples.**
 - `typing/examples/tstruct.v` (ported, U7 (a); the definitions `S_head`, `S_ty`, `S3_ty`,
-  `S_len_off`, `S_data_off` are kept for `tstruct_uniq.v`): `get_type` (`&S<[i32; 3]>` unsized
+  `S_len_offset`, `S_data_offset` are kept for `tstruct_uniq.v`): `get_type` (`&S<[i32; 3]>` unsized
   to `&S`, the referent viewed as `GStructLty S_head true +[OfTy usize; SliceLty i32]`
   (`tctx_change_vplace_shr`), `s.len` read below `PShr` (`type_read_place_instr`), the tail split
   at constants (`tctx_vplace_shr_split_const`) and `s.data[1]` read) and `bx_type` (`Box<S>` made
@@ -4677,7 +4677,7 @@ slice tail) is given up with unblocked prophetic leaves by `type_giveup_vplace_u
 statement change): its prophecy is resolved to the denotation of the place, the unblocked leaves
 shared into their views.
 - `lty_view (GStructLty L u lts)` is `view_struct κ L u …` at every `u` (was `False` at `u =
-  true`): the fields at `struct_goffs L u`, and a guard of `struct_vpad L u 𝔅l (prfn_pmeta r)`,
+  true`): the fields at `struct_goffsets L u`, and a guard of `struct_vpad L u 𝔅l (prfn_pmeta r)`,
   the trailing padding at the metadata of the refinement.
 - `lty_vok (GStructLty _ true lts)` (`place_res_view.v`) is `ltys_tvok lts` (`lty_vok_tstruct`):
   the head fields as the fields of a struct (`lty_nslice ∧ lty_vok`), the tail a slice place type
@@ -4963,7 +4963,7 @@ the hole at that flag (`pctx_vacc_fres`; `pctx_vacc_res_fres` is replaced by
 set_tail_uniq(s: &mut S, i, v) -> (&mut S, usize) { let n = { let r = &mut s.data; let n = s.len;
 r[i] = v; n }; (s, n) }`: `s` made a place (`type_uniq_to_vplace_instr`) and its referent unfolded
 (`type_unfold_vplace_tstruct_instr`), `&mut s.data` by `type_borrow_place_fat_instr` (program
-`MkTuple [Proj 0 s +ₗ #S_data_off; Proj 1 s]`), `s.len` read while the tail is borrowed, `r[i]`
+`MkTuple [Proj 0 s +ₗ #S_data_offset; Proj 1 s]`), `s.len` read while the tail is borrowed, `r[i]`
 written, `r` dropped, the tail unblocked (`unblock_tctx_vplace_deep`), the referent folded and the
 place made a borrow again (`tctx_vplace_to_uniq`). Specification: `i < length data`, the returned
 borrow has the current value `(len, data[i := v])` and the future of `s`, and `n = len`.
@@ -5082,8 +5082,8 @@ rule:
 - `type_share_vplace_pshr_tail E L I p κ H K2 lb lt α : pctx_fat K2 true = true → syn_kind 𝔅 = MKLen →
   lctx_lft_incl E L α (pctx_slft K2 κ) → lctx_lft_alive E L (pctx_alv (PShr κ K2) (GStructLty H true
   (lb h++ +[lt]))) → typed_instr E L I +[p ◁ₗ pctx_plug (PShr κ K2) (GStructLty H true (lb h++ +[lt]))]
-  (&ˢ (MkTuple [pctx_vexpr (PShr κ K2) p +ₗ #(struct_goff H true (𝔄lb ++ [𝔅]) (length 𝔄lb)); Proj 1
-  p])) (λ v, +[v ◁ᵥ &shr{α} (lty_fold lt); p ◁ₗ …]) (λ post '-[x], post -[(… +ₗ off, plast (pctx_get
+  (&ˢ (MkTuple [pctx_vexpr (PShr κ K2) p +ₗ #(struct_goffset H true (𝔄lb ++ [𝔅]) (length 𝔄lb)); Proj 1
+  p])) (λ v, +[v ◁ᵥ &shr{α} (lty_fold lt); p ◁ₗ …]) (λ post '-[x], post -[(… +ₗ offset, plast (pctx_get
   (PShr κ K2) x.1)); x])` (class premises `PctxSized K2`, `PctxSwf K2`): the struct with an unsized
   tail at a tail path `K2` of the view of a root shared reference; its view (`node_view` of a
   struct is its `shr_view`) is narrowed to the tail: the guard of its root bytes by

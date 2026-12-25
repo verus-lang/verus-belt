@@ -284,8 +284,8 @@ Section place_fat.
     iMod (lc_fupd_elim_laterN with "£ V0") as "#V".
     iDestruct (shr_view_fat K2 κ lt _ _ _ _ _ (lty_size lt) with "V") as "#Vh"; [done|].
     iDestruct "Vh" as "(VPt & _)".
-    iDestruct (vbytes_grd_valid with "VPt") as %Hvt.
-    iPoseProof "V" as "[VPt0 _]". iDestruct (vbytes_grd_valid with "VPt0") as %Hvt0.
+    iDestruct (vbytes_grd_valid with "VPt") as %Hvtable.
+    iPoseProof "V" as "[VPt0 _]". iDestruct (vbytes_grd_valid with "VPt0") as %Hvtable0.
     iAssert ⌜lm_tvalid (syn_meta 𝔄')⌝%I as %Htv.
     { iPureIntro. by eapply lm_valid_tvalid, ty_vvalid_lm_valid. }
     iApply (wp_wand with "[WPa]").
@@ -294,7 +294,7 @@ Section place_fat.
     iIntros (w) "[-> _]". iModIntro. iSplit; [done|]. iFrame "L". iSplitR "⧗p".
     { iExists _. iSplit; [done|].
       rewrite -(val_own_intro_sep _ _ _ _ _ D); [|done|].
-      2: { rewrite -ty_val_eq /=. exact (ptr_val_vvalid (lty_fold lt) lh z Hvt). }
+      2: { rewrite -ty_val_eq /=. exact (ptr_val_vvalid (lty_fold lt) lh z Hvtable). }
       iFrame "⧖". destruct D as [|D']; [lia|].
       iDestruct (shr_view_fat K2 κ lt _ _ _ _ _ (lty_size lt) with "V") as "#Vh'"; [done|].
       iDestruct (shr_view_depth_mono _ _ _ _ _ D' (S D') with "Vh'") as "#V'"; [lia|lia|].
@@ -384,18 +384,18 @@ Section place_fat.
         [solve_ndisj|done|done|done|..].
       { iApply wp_wand; [by iApply wp_eval_path|]. by iIntros (?) "->". }
       iIntros (dh Hdh [Hin1 Hvin]) "#Vp H1 Own _ #V". iSplit; [done|].
-      iPoseProof "V" as "[VPt0 _]". iDestruct (vbytes_grd_valid with "VPt0") as %Hvt0.
+      iPoseProof "V" as "[VPt0 _]". iDestruct (vbytes_grd_valid with "VPt0") as %Hvtable0.
       (iSplitR; [iApply (vptr_ok_dok with "Vp"); by eapply lm_valid_tvalid, ty_vvalid_lm_valid|]) || (iApply (pe_dokm_intro with "[]"); [iApply pe_dokm_own; iApply (vptr_ok_dok with "Vp"); by eapply lm_valid_tvalid, ty_vvalid_lm_valid|]).
       iExists dh. by iFrame "H1 Own V Vp". }
     iIntros (w) "(-> & %dh & %Hdh & #Vp & H1 & Own & #V)".
     iDestruct (shr_view_fat K2 κ lt _ _ _ _ _ (lty_size lt) with "V") as "#Vh"; [done|].
     iDestruct "Vh" as "(VPt & _)".
-    iDestruct (vbytes_grd_valid with "VPt") as %Hvt.
+    iDestruct (vbytes_grd_valid with "VPt") as %Hvtable.
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
     iModIntro. iSplit; [done|]. iFrame "L". iSplitR "Own ⧗p".
     { iExists _. iSplit; [done|].
       rewrite -(val_own_intro_sep _ _ _ _ _ D); [|done|].
-      2: { rewrite -ty_val_eq /=. exact (ptr_val_vvalid (lty_fold lt) lh z Hvt). }
+      2: { rewrite -ty_val_eq /=. exact (ptr_val_vvalid (lty_fold lt) lh z Hvtable). }
       iFrame "⧖". destruct D as [|D']; [lia|].
       iDestruct (shr_view_fat K2 κ lt _ _ _ _ _ (lty_size lt) with "V") as "#Vh'"; [done|].
       iDestruct (shr_view_depth_mono _ _ _ _ _ D' (S D') with "Vh'") as "#V'"; [lia|lia|].
@@ -696,7 +696,7 @@ Section place_fat.
     iMod (lc_fupd_elim_laterN with "£ V0") as "#V".
     iDestruct (shr_view_rtail K2 κ lt _ _ _ _ _ (lty_size lt) with "V") as "#Vh"; [done|done|].
     iDestruct "Vh" as "(VPt & _)".
-    iDestruct (vbytes_grd_valid with "VPt") as %Hvt.
+    iDestruct (vbytes_grd_valid with "VPt") as %Hvtable.
     iAssert ⌜ty_vvalid (lty_fold (pctx_plug K2 lt)) x.1 x.2⌝%I as %Hv0.
     { iDestruct "V" as "((%Hv0 & _) & _)". done. }
     have Hpv := ty_vvalid_pm_valid _ _ _ Hv0.
@@ -709,7 +709,7 @@ Section place_fat.
     iIntros (w) "[-> _]". iModIntro. iSplit; [done|]. iFrame "L". iSplitR "⧗p".
     { iExists _. iSplit; [done|].
       rewrite -(val_own_intro_sep _ _ _ _ _ D); [|done|].
-      2: { rewrite -ty_val_eq /=. exact (ptr_val_vvalid (lty_fold lt) lh z Hvt). }
+      2: { rewrite -ty_val_eq /=. exact (ptr_val_vvalid (lty_fold lt) lh z Hvtable). }
       iFrame "⧖". destruct D as [|D']; [lia|].
       iDestruct (shr_view_rtail K2 κ lt _ _ _ _ _ (lty_size lt) with "V") as "#Vh'"; [done|done|].
       iDestruct (shr_view_depth_mono _ _ _ _ _ D' (S D') with "Vh'") as "#V'"; [lia|lia|].
@@ -808,12 +808,12 @@ Section place_fat.
     iIntros (w) "(-> & %dh & %Hdh & #Vp & H1 & Own & #V & %Hvin)".
     iDestruct (shr_view_rtail K2 κ lt _ _ _ _ _ (lty_size lt) with "V") as "#Vh"; [done|done|].
     iDestruct "Vh" as "(VPt & _)".
-    iDestruct (vbytes_grd_valid with "VPt") as %Hvt.
+    iDestruct (vbytes_grd_valid with "VPt") as %Hvtable.
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
     iModIntro. iSplit; [done|]. iFrame "L". iSplitR "Own ⧗p".
     { iExists _. iSplit; [done|].
       rewrite -(val_own_intro_sep _ _ _ _ _ D); [|done|].
-      2: { rewrite -ty_val_eq /=. exact (ptr_val_vvalid (lty_fold lt) lh z Hvt). }
+      2: { rewrite -ty_val_eq /=. exact (ptr_val_vvalid (lty_fold lt) lh z Hvtable). }
       iFrame "⧖". destruct D as [|D']; [lia|].
       iDestruct (shr_view_rtail K2 κ lt _ _ _ _ _ (lty_size lt) with "V") as "#Vh'"; [done|done|].
       iDestruct (shr_view_depth_mono _ _ _ _ _ D' (S D') with "Vh'") as "#V'"; [lia|lia|].
@@ -991,12 +991,12 @@ Section place_fat.
     iEval (rewrite node_view_sized) in "V". iPoseProof "V" as "[_ (_ & #Vpo & _)]".
     iSplit; [done|]. iExists dh. iFrame "H1 £b V".
     iIntros (d' Hd') "H1 #Vp".
-    iPoseProof "Vp" as "[VPt _]". iDestruct (vbytes_grd_valid with "VPt") as %Hvt.
+    iPoseProof "Vp" as "[VPt _]". iDestruct (vbytes_grd_valid with "VPt") as %Hvtable.
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
     iModIntro. iSplit; [done|]. iFrame "L ⧗p Own".
     iExists _. iSplit; [done|].
     rewrite -(val_own_intro_sep _ _ _ _ _ D); [|done|].
-    2: { rewrite -ty_val_eq /=. exact (ptr_val_vvalid (lty_fold lt) _ _ Hvt). }
+    2: { rewrite -ty_val_eq /=. exact (ptr_val_vvalid (lty_fold lt) _ _ Hvtable). }
     iFrame "⧖". destruct D as [|D']; [lia|].
     iDestruct (shr_view_depth_mono _ _ _ _ _ D' (S D') with "Vp") as "#V'"; [lia|lia|].
     iApply (shr_bor_gho_of_view with "Vpo"). by iApply (shr_view_lft_mono with "Inclα V'").
@@ -1121,12 +1121,12 @@ Section place_fat.
     iEval (rewrite node_view_sized) in "V". iPoseProof "V" as "[_ (_ & #Vpo & _)]".
     iSplit; [done|]. iExists dh. iFrame "H1 £b V".
     iIntros (d' Hd') "H1 #Vp".
-    iPoseProof "Vp" as "[VPt _]". iDestruct (vbytes_grd_valid with "VPt") as %Hvt.
+    iPoseProof "Vp" as "[VPt _]". iDestruct (vbytes_grd_valid with "VPt") as %Hvtable.
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
     iModIntro. iSplit; [done|]. iFrame "L". iSplitR "Own ⧗p".
     { iExists _. iSplit; [done|].
       rewrite -(val_own_intro_sep _ _ _ _ _ D); [|done|].
-      2: { rewrite -ty_val_eq /=. exact (ptr_val_vvalid (lty_fold lt) _ _ Hvt). }
+      2: { rewrite -ty_val_eq /=. exact (ptr_val_vvalid (lty_fold lt) _ _ Hvtable). }
       iFrame "⧖". destruct D as [|D']; [lia|].
       iDestruct (shr_view_depth_mono _ _ _ _ _ D' (S D') with "Vp") as "#V'"; [lia|lia|].
       iApply (shr_bor_gho_of_view with "Vpo"). by iApply (shr_view_lft_mono with "Inclα V'"). }
@@ -1609,13 +1609,13 @@ Section place_fat.
     { iPureIntro. intros π.
       by rewrite /struct_tree -list_fmap_compose (list_fmap_ext _ bt_leaf) // bt_fill_leaves. }
     rewrite fields_rfn_app fields_rfn_ofty hmap_lastb_app_last hcmap_app fields_bnode_app_gen.
-    change (struct_goffs L true ?A) with (tstruct_goffs L A). rewrite tstruct_goffs_snoc fmap_app.
-    rewrite !take_app_length' ?length_tstruct_offs ?length_hcmap ?length_fmap //.
-    rewrite !drop_app_length' ?length_tstruct_offs ?length_hcmap ?length_fmap //.
+    change (struct_goffsets L true ?A) with (tstruct_goffsets L A). rewrite tstruct_goffsets_snoc fmap_app.
+    rewrite !take_app_length' ?length_tstruct_offsets ?length_hcmap ?length_fmap //.
+    rewrite !drop_app_length' ?length_tstruct_offsets ?length_hcmap ?length_fmap //.
     rewrite fields_ofty_bown. iEval (rewrite /= fields_ty_gho_own_app /= !bi.laterN_sep) in "Gho".
     iDestruct "Gho" as "[Gs [Gt _]]".
     iFrame "Fs Gs". iSplitL; [|done].
-    rewrite /bleaf /rofty_rel_b /rofty_owned_at /tstruct_toff syn_align_slice.
+    rewrite /bleaf /rofty_rel_b /rofty_owned_at /tstruct_toffset syn_align_slice.
     iExists (λ _, fbt). iSplit; [done|].
     iExists _, fbt. iSplit; [done|]. iSplit; [done|]. iSplit; [done|]. iFrame "T Gt".
   Qed.
@@ -1633,15 +1633,15 @@ Section place_fat.
     cbn [ltype_bown lty_pat pat_struct]. rewrite {1}lty_rfn_struct /struct_bnodeb -(lty_rfn_struct _ _) Hpm.
     iIntros "(%bπs & %bs & %Htπ & F & Pad)".
     rewrite fields_rfn_app fields_rfn_ofty hmap_lastb_app_last hcmap_app fields_bnode_app_gen.
-    change (struct_goffs L true ?A) with (tstruct_goffs L A). rewrite tstruct_goffs_snoc.
-    rewrite !take_app_length' ?length_tstruct_offs ?length_hcmap //.
-    rewrite !drop_app_length' ?length_tstruct_offs ?length_hcmap //.
+    change (struct_goffsets L true ?A) with (tstruct_goffsets L A). rewrite tstruct_goffsets_snoc.
+    rewrite !take_app_length' ?length_tstruct_offsets ?length_hcmap //.
+    rewrite !drop_app_length' ?length_tstruct_offsets ?length_hcmap //.
     iDestruct "F" as "[Fh Ft]".
     iDestruct (fields_ofty_bown_const with "Fh") as %[fbss Hfbss]. rewrite Hfbss.
     rewrite fields_ofty_bown. iDestruct "Fh" as "[Fs Gs]".
     destruct (drop (length 𝔄l) bπs) as [|bπt rest] eqn:Hdr; [by iDestruct "Ft" as "[]"|].
     iDestruct "Ft" as "[(%bπl & %Ht & %x' & %fbt & -> & _ & %Hbt & T & Gt) %Hrest]".
-    iExists (fill_fields (zip (tstruct_goffs L (𝔄l ++ [sliceₛ 𝔅])) (fbss ++ [fbt])) (inr <$> bs)).
+    iExists (fill_fields (zip (tstruct_goffsets L (𝔄l ++ [sliceₛ 𝔅])) (fbss ++ [fbt])) (inr <$> bs)).
     iSplit.
     { iPureIntro. intros π. rewrite Htπ.
       have -> : bπs = ((λ fb, λ _: proph_asn, bt_leaf fb) <$> fbss) ++ [bπt].
@@ -1650,7 +1650,7 @@ Section place_fat.
       do 3 f_equal. by rewrite (list_fmap_ext _ id) // list_fmap_id. }
     rewrite vbytes_frz_tstruct_slice. iEval (rewrite /= fields_ty_gho_own_app /= !bi.laterN_sep).
     iSplitR "Gs Gt"; [|by iFrame].
-    iExists fbss, fbt, bs. rewrite /tstruct_toff. iEval (rewrite syn_align_slice) in "T". by iFrame.
+    iExists fbss, fbt, bs. rewrite /tstruct_toffset. iEval (rewrite syn_align_slice) in "T". by iFrame.
   Qed.
 
   Lemma lty_num_receipts_tstruct_fplace {𝔄l 𝔅} L (tyl: typel 𝔄l) (ty: type 𝔅) e mm :
@@ -2253,19 +2253,19 @@ Section place_fat.
     rewrite {1}lty_rfn_struct /struct_bnodeb -(lty_rfn_struct _ _) Hpm1.
     rewrite Hpm2 lty_rfn_struct. cbv beta iota.
     rewrite !fields_rfn_app !hmap_lastb_app_last !hcmap_app.
-    change (struct_goffs L true ?A) with (tstruct_goffs L A). rewrite tstruct_goffs_snoc.
+    change (struct_goffsets L true ?A) with (tstruct_goffsets L A). rewrite tstruct_goffsets_snoc.
     iIntros "(%tπs & %bs & %Htπ & F & Pad)".
     iEval (rewrite fields_bnode_app_gen) in "F".
-    rewrite !take_app_length' ?length_tstruct_offs ?length_hcmap //.
-    rewrite !drop_app_length' ?length_tstruct_offs ?length_hcmap //.
+    rewrite !take_app_length' ?length_tstruct_offsets ?length_hcmap //.
+    rewrite !drop_app_length' ?length_tstruct_offsets ?length_hcmap //.
     iDestruct "F" as "[Fh Ft]".
     destruct (drop (length 𝔄lb) tπs) as [|tπt rest] eqn:Hdr; [by iDestruct "Ft" as "[]"|].
     iDestruct "Ft" as "[T %Hrest]".
     have Hlen : length 𝔄lb < length tπs.
     { apply (f_equal length) in Hdr. rewrite length_drop /= in Hdr. lia. }
     iEval (cbn) in "T". iDestruct "T" as (bπ Ht xt fbs -> _ Hb) "[B Gt]".
-    iExists (struct_tree (sl_offs (tstruct_lay L 𝔄lb) ++
-      [hl_tail_off (tstruct_lay L 𝔄lb) (syn_align (sliceₛ 𝔅))]) (take (length 𝔄lb) tπs ++ [λ _, bt_leaf fbs]) bs).
+    iExists (struct_tree (sl_offsets (tstruct_lay L 𝔄lb) ++
+      [hl_tail_offset (tstruct_lay L 𝔄lb) (syn_align (sliceₛ 𝔅))]) (take (length 𝔄lb) tπs ++ [λ _, bt_leaf fbs]) bs).
     iSplit.
     { iPureIntro. intros π. rewrite Htπ -{2}(take_drop (length 𝔄lb) tπs) Hdr Hrest /struct_tree /bt_fill /=
         !fmap_app /= Ht Hb. done. }
@@ -2274,8 +2274,8 @@ Section place_fat.
         !fmap_app /= Ht Hb. done. }
     iExists (take (length 𝔄lb) tπs ++ [λ _, bt_leaf fbs]), bs. iSplit; [done|]. iFrame "Pad".
     iApply fields_bnode_app_gen.
-    rewrite !take_app_length' ?length_tstruct_offs ?length_hcmap ?length_take_le //; [|lia].
-    rewrite !drop_app_length' ?length_tstruct_offs ?length_hcmap ?length_take_le //; [|lia].
+    rewrite !take_app_length' ?length_tstruct_offsets ?length_hcmap ?length_take_le //; [|lia].
+    rewrite !drop_app_length' ?length_tstruct_offsets ?length_hcmap ?length_take_le //; [|lia].
     iFrame "Fh". iSplitL; [|done]. cbn [andb].
     rewrite (ltype_bown_nonleaf false (SliceLty ty)) //.
     have ? : ArrayLen (length (phd (psepr x))) by exact H.
@@ -2303,11 +2303,11 @@ Section place_fat.
     rewrite {1}lty_rfn_struct /struct_bnodeb -(lty_rfn_struct _ _) Hpm2.
     rewrite Hpm1 lty_rfn_struct. cbv beta iota.
     rewrite !fields_rfn_app !hmap_lastb_app_last !hcmap_app.
-    change (struct_goffs L true ?A) with (tstruct_goffs L A). rewrite tstruct_goffs_snoc.
+    change (struct_goffsets L true ?A) with (tstruct_goffsets L A). rewrite tstruct_goffsets_snoc.
     iIntros "(%tπs & %bs & %Htπ & F & Pad)".
     iEval (rewrite fields_bnode_app_gen) in "F".
-    rewrite !take_app_length' ?length_tstruct_offs ?length_hcmap //.
-    rewrite !drop_app_length' ?length_tstruct_offs ?length_hcmap //.
+    rewrite !take_app_length' ?length_tstruct_offsets ?length_hcmap //.
+    rewrite !drop_app_length' ?length_tstruct_offsets ?length_hcmap //.
     iDestruct "F" as "[Fh Ft]".
     destruct (drop (length 𝔄lb) tπs) as [|tπt rest] eqn:Hdr; [by iDestruct "Ft" as "[]"|].
     iDestruct "Ft" as "[T %Hrest]".
@@ -2322,9 +2322,9 @@ Section place_fat.
     iDestruct (slice_bown_nomarks with "T") as %Hnm.
     iDestruct (slice_bown_ofty_gen m ty (phd (psepr x)) ζm (fcode (0 + length 𝔄lb) ++ q) with "T")
       as (fbs Hb) "[Gt B]".
-    { rewrite /tstruct_toff in Hal'. by rewrite syn_align_slice. }
-    iExists (struct_tree (sl_offs (tstruct_lay L 𝔄lb) ++
-      [hl_tail_off (tstruct_lay L 𝔄lb) (syn_align (sliceₛ 𝔅))]) (take (length 𝔄lb) tπs ++ [λ _, bt_leaf fbs]) bs).
+    { rewrite /tstruct_toffset in Hal'. by rewrite syn_align_slice. }
+    iExists (struct_tree (sl_offsets (tstruct_lay L 𝔄lb) ++
+      [hl_tail_offset (tstruct_lay L 𝔄lb) (syn_align (sliceₛ 𝔅))]) (take (length 𝔄lb) tπs ++ [λ _, bt_leaf fbs]) bs).
     iSplit.
     { iPureIntro. intros π. rewrite Htπ -{2}(take_drop (length 𝔄lb) tπs) Hdr Hrest /struct_tree /bt_fill /=
         !fmap_app /= Hb. done. }
@@ -2333,8 +2333,8 @@ Section place_fat.
         !fmap_app /= bt_marks_leaf Hnm Hb. done. }
     iExists (take (length 𝔄lb) tπs ++ [λ _, bt_leaf fbs]), bs. iSplit; [done|]. iFrame "Pad".
     iApply fields_bnode_app_gen.
-    rewrite !take_app_length' ?length_tstruct_offs ?length_hcmap ?length_take_le //; [|lia].
-    rewrite !drop_app_length' ?length_tstruct_offs ?length_hcmap ?length_take_le //; [|lia].
+    rewrite !take_app_length' ?length_tstruct_offsets ?length_hcmap ?length_take_le //; [|lia].
+    rewrite !drop_app_length' ?length_tstruct_offsets ?length_hcmap ?length_take_le //; [|lia].
     iFrame "Fh". iSplitL; [|done]. cbn.
     iExists (λ _, fbs). iSplit; [done|]. iExists (phd (psepr x)), fbs. iFrame. iSplit; [done|].
     iSplit; [done|]. by iPureIntro.

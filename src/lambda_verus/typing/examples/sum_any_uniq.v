@@ -77,11 +77,11 @@ Section sum_any_uniq.
       jump: kr [vb] in
     case: GetDiscr m (pe_addr ((PEVal vb) .*{etₛ})) of
       [ Seq Skip Skip;;                             (* unfold the payload *)
-        let: "x" := &ᵘ (pe_ptr ((PEVal vb) .*{etₛ} .as[0] .[enum_off EL El 0] .[struct_off PL Pl 0])) in
+        let: "x" := &ᵘ (pe_ptr ((PEVal vb) .*{etₛ} .as[0] .[enum_offset EL El 0] .[struct_offset PL Pl 0])) in
         Seq Skip Skip;;                             (* join *)
         jump: "k" ["x"];
         Seq Skip Skip;;
-        let: "x" := &ᵘ (pe_ptr ((PEVal vb) .*{etₛ} .as[1] .[enum_off EL El 1] .[struct_off PL Pl 1])) in
+        let: "x" := &ᵘ (pe_ptr ((PEVal vb) .*{etₛ} .as[1] .[enum_offset EL El 1] .[struct_offset PL Pl 1])) in
         Seq Skip Skip;;
         jump: "k" ["x"] ])%E.
 
@@ -223,11 +223,11 @@ Section sum_any_uniq.
       jump: kr ["x"] in
     case: GetDiscr m (pe_addr ((PEVal vb) .*{etₛ})) of
       [ Seq Skip Skip;;                             (* unfold the payload *)
-        let: "x" := &ᵘ (pe_ptr ((PEVal vb) .*{etₛ} .as[0] .[enum_off EL El 0] .[struct_off PL Pl 0])) in
+        let: "x" := &ᵘ (pe_ptr ((PEVal vb) .*{etₛ} .as[0] .[enum_offset EL El 0] .[struct_offset PL Pl 0])) in
         Seq Skip Skip;;                             (* join *)
         jump: "k" ["x"];
         Seq Skip Skip;;
-        let: "x" := &ᵘ (pe_ptr ((PEVal vb) .*{etₛ} .as[1] .[enum_off EL El 1] .[struct_off PL Pl 1])) in
+        let: "x" := &ᵘ (pe_ptr ((PEVal vb) .*{etₛ} .as[1] .[enum_offset EL El 1] .[struct_offset PL Pl 1])) in
         Seq Skip Skip;;
         jump: "k" ["x"] ])%E.
 
@@ -332,11 +332,11 @@ Section sum_any_uniq.
 
   (** The place [( *r).1] of the payload at [Left] is at the address of the one at [Right]. *)
   Lemma Kr1_vexpr α (vb: val) :
-    pe_addr ((PEVal vb) .*{etₛ} .as[0] .[enum_off EL El 0] .[struct_off PL Pl 1]) = pctx_vexpr (Kr α 1%fin) vb.
+    pe_addr ((PEVal vb) .*{etₛ} .as[0] .[enum_offset EL El 0] .[struct_offset PL Pl 1]) = pctx_vexpr (Kr α 1%fin) vb.
   Proof.
-    have Hoff : enum_off EL El 1 = enum_off EL El 0 by vm_compute.
-    rewrite /pctx_vexpr. cbn [pctx_place andb]. rewrite Hoff.
-    cbn [struct_goff app length]. apply pe_addr_downcast.
+    have Hoffset : enum_offset EL El 1 = enum_offset EL El 0 by vm_compute.
+    rewrite /pctx_vexpr. cbn [pctx_place andb]. rewrite Hoffset.
+    cbn [struct_goffset app length]. apply pe_addr_downcast.
   Qed.
 
   (*
@@ -352,16 +352,16 @@ Section sum_any_uniq.
     Skip;;                                          (* r as a place *)
     letcont: "k" ["x"] :=
       Seq Skip Skip;;                               (* the variant of *r *)
-      let: "y" := !ᶜ{ty_mty i32t} (pe_addr ((PEVal vb) .*{etₛ} .as[0] .[enum_off EL El 0] .[struct_off PL Pl 1])) in
+      let: "y" := !ᶜ{ty_mty i32t} (pe_addr ((PEVal vb) .*{etₛ} .as[0] .[enum_offset EL El 0] .[struct_offset PL Pl 1])) in
       (Skip;; #☠);;                                 (* give up r *)
       jump: kr ["x"; "y"] in
     case: GetDiscr m (pe_addr ((PEVal vb) .*{etₛ})) of
       [ Seq Skip Skip;;                             (* unfold the payload *)
-        let: "x" := &ᵘ (pe_ptr ((PEVal vb) .*{etₛ} .as[0] .[enum_off EL El 0] .[struct_off PL Pl 0])) in
+        let: "x" := &ᵘ (pe_ptr ((PEVal vb) .*{etₛ} .as[0] .[enum_offset EL El 0] .[struct_offset PL Pl 0])) in
         Seq Skip Skip;;                             (* join *)
         jump: "k" ["x"];
         Seq Skip Skip;;
-        let: "x" := &ᵘ (pe_ptr ((PEVal vb) .*{etₛ} .as[1] .[enum_off EL El 1] .[struct_off PL Pl 0])) in
+        let: "x" := &ᵘ (pe_ptr ((PEVal vb) .*{etₛ} .as[1] .[enum_offset EL El 1] .[struct_offset PL Pl 0])) in
         Seq Skip Skip;;
         jump: "k" ["x"] ])%E.
 
@@ -487,19 +487,19 @@ Section sum_any_uniq.
     Skip;;                                          (* r as a place *)
     letcont: "k" ["x"] :=
       case: GetDiscr m (pe_addr ((PEVal vb) .*{etₛ})) of
-        [ let: "y" := !ᶜ{ty_mty i32t} (pe_addr ((PEVal vb) .*{etₛ} .as[0] .[enum_off EL El 0] .[struct_off PL Pl 1])) in
+        [ let: "y" := !ᶜ{ty_mty i32t} (pe_addr ((PEVal vb) .*{etₛ} .as[0] .[enum_offset EL El 0] .[struct_offset PL Pl 1])) in
           (Skip;; #☠);;                             (* give up r *)
           jump: kr ["x"; "y"];
-          let: "y" := !ᶜ{ty_mty i32t} (pe_addr ((PEVal vb) .*{etₛ} .as[1] .[enum_off EL El 1] .[struct_off PL Pl 0])) in
+          let: "y" := !ᶜ{ty_mty i32t} (pe_addr ((PEVal vb) .*{etₛ} .as[1] .[enum_offset EL El 1] .[struct_offset PL Pl 0])) in
           (Skip;; #☠);;
           jump: kr ["x"; "y"] ] in
     case: GetDiscr m (pe_addr ((PEVal vb) .*{etₛ})) of
       [ Seq Skip Skip;;                             (* unfold the payload *)
-        let: "x" := &ᵘ (pe_ptr ((PEVal vb) .*{etₛ} .as[0] .[enum_off EL El 0] .[struct_off PL Pl 0])) in
+        let: "x" := &ᵘ (pe_ptr ((PEVal vb) .*{etₛ} .as[0] .[enum_offset EL El 0] .[struct_offset PL Pl 0])) in
         Seq Skip Skip;;                             (* join *)
         jump: "k" ["x"];
         Seq Skip Skip;;
-        let: "x" := &ᵘ (pe_ptr ((PEVal vb) .*{etₛ} .as[1] .[enum_off EL El 1] .[struct_off PL Pl 1])) in
+        let: "x" := &ᵘ (pe_ptr ((PEVal vb) .*{etₛ} .as[1] .[enum_offset EL El 1] .[struct_offset PL Pl 1])) in
         Seq Skip Skip;;
         jump: "k" ["x"] ])%E.
 
@@ -639,13 +639,13 @@ Section sum_any_uniq.
   Definition own_other (m: mty) (n: nat) (α: lft) (kn vx: val) : expr := (
     letcont: "k" ["x"] :=
       case: GetDiscr m (pe_addr ((PEVal vx) .*{etₛ})) of
-        [ let: "y" := !ᶜ{ty_mty i32t} (pe_addr ((PEVal vx) .*{etₛ} .as[0] .[enum_off EL El 0] .[struct_off PL Pl 1])) in
+        [ let: "y" := !ᶜ{ty_mty i32t} (pe_addr ((PEVal vx) .*{etₛ} .as[0] .[enum_offset EL El 0] .[struct_offset PL Pl 1])) in
           jump: kn ["x"; "y"];
-          let: "y" := !ᶜ{ty_mty i32t} (pe_addr ((PEVal vx) .*{etₛ} .as[1] .[enum_off EL El 1] .[struct_off PL Pl 0])) in
+          let: "y" := !ᶜ{ty_mty i32t} (pe_addr ((PEVal vx) .*{etₛ} .as[1] .[enum_offset EL El 1] .[struct_offset PL Pl 0])) in
           jump: kn ["x"; "y"] ] in
     case: GetDiscr m (pe_addr ((PEVal vx) .*{etₛ})) of
-      [ let: "x" := &ᵘ (pe_ptr ((PEVal vx) .*{etₛ} .as[0] .[enum_off EL El 0] .[struct_off PL Pl 0])) in jump: "k" ["x"];
-        let: "x" := &ᵘ (pe_ptr ((PEVal vx) .*{etₛ} .as[1] .[enum_off EL El 1] .[struct_off PL Pl 1])) in jump: "k" ["x"] ])%E.
+      [ let: "x" := &ᵘ (pe_ptr ((PEVal vx) .*{etₛ} .as[0] .[enum_offset EL El 0] .[struct_offset PL Pl 0])) in jump: "k" ["x"];
+        let: "x" := &ᵘ (pe_ptr ((PEVal vx) .*{etₛ} .as[1] .[enum_offset EL El 1] .[struct_offset PL Pl 1])) in jump: "k" ["x"] ])%E.
 
   Local Definition ret_xye :
     predl_trans' [uniq_borₛ (intₛ i32); intₛ i32; oplaceₛ etₛ]
@@ -790,7 +790,7 @@ Section sum_any_uniq.
           jump: kr [vb] ] in
     case: GetDiscr m (pe_addr ((PEVal vb) .*{etₛ})) of
       [ Seq Skip Skip;;                             (* unfold the payload *)
-        let: "x" := &ᵘ (pe_ptr ((PEVal vb) .*{etₛ} .as[0] .[enum_off EL El 0] .[struct_off PL Pl 0])) in
+        let: "x" := &ᵘ (pe_ptr ((PEVal vb) .*{etₛ} .as[0] .[enum_offset EL El 0] .[struct_offset PL Pl 0])) in
         Skip;;                                      (* resolve x *)
         Seq Skip Skip;;                             (* join *)
         jump: "k" [];

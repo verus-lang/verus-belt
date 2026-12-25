@@ -311,11 +311,11 @@ Section joins_lft.
   Local Ltac incr_own vx n :=
     tylet (apply (type_read_place_instr _ _ _ vx (Ka n) (OfTy i32t) i32t static);
       [by constructor|apply _|solve_typing|solve_typing]);
-    let vt := fresh "vt" in let v1 := fresh "v1" in let vu := fresh "vu" in
-    iIntros (vt); pe_simpl_subst;
+    let vtable := fresh "vtable" in let v1 := fresh "v1" in let vu := fresh "vu" in
+    iIntros (vtable); pe_simpl_subst;
     tylet (apply (type_val_int_instr i32); apply (bool_decide_unpack _); by vm_compute);
     iIntros (v1); pe_simpl_subst;
-    tylet (apply (type_add_instr i32 vt v1));
+    tylet (apply (type_add_instr i32 vtable v1));
     iIntros (vu); pe_simpl_subst;
     tyseq (eapply (type_write_place_instr _ _ _ vx vu (Ka n) (OfTy i32t) i32t);
       [by apply pctx_wty_same|apply resolve_just|solve_typing]).

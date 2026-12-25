@@ -237,7 +237,7 @@ Section slice.
     intros 𝔄 ty E κ xs d g tid G ??. iIntros "#LFT #Incl #Gκ G R".
     by iApply (big_sepL_share_res with "LFT Incl Gκ G R").
   Qed.
-  Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_vtable_nil. Qed.
   Next Obligation.
     intros. iIntros "_ _ $ $ $ !>". iApply laterN_except_0_pure_intro.
     rewrite /syn_mty /=. destruct (syn_meta _); by destruct v.
@@ -319,7 +319,7 @@ Lemma vptr_ok_slice `{!typeG Σ} {𝔄} `{!Sized 𝔄} l (xs: ~~(sliceₛ 𝔄))
   vptr_ok l xs ⊣⊢ ⌜thin_ptr_aligned l (syn_align 𝔄)⌝.
 Proof.
   rewrite /vptr_ok /vptr_okm -/(syn_vmty xs) syn_vmty_slice; [|apply sized].
-  rewrite mty_align_array /pm_vt_own /= right_id. done.
+  rewrite mty_align_array /pm_vtable_own /= right_id. done.
 Qed.
 
 Section slice_bytes.

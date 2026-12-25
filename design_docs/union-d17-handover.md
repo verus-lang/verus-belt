@@ -251,7 +251,7 @@ Definition uplain_out (UL: union_layout) (𝔅l: syn_typel) (vm: list bool) (X: 
     (fbs: list fbyte) : Prop :=
   ∀ k fb, fbs !! k = Some fb → k ∉ X →
     (∀ j: fin (length 𝔅l), vm !! fin_to_nat j = Some true → ¬ syn_nocell (𝔅l !!ₗ j) →
-      ¬ (union_off UL 𝔅l j ≤ k < union_off UL 𝔅l j + syn_bsize (𝔅l !!ₗ j))%nat) →
+      ¬ (union_offset UL 𝔅l j ≤ k < union_offset UL 𝔅l j + syn_bsize (𝔅l !!ₗ j))%nat) →
     is_plain fb.
 ```
 
@@ -357,7 +357,7 @@ Definition sv_bytes (κ: lft) (X: list nat) (nc: Prop) (tπ: proph btree) (n g: 
   `share_view_fstmt_nonleaf` drops the extra conclusion.
 - The union case: `fbs' := bt_bytes (bπ inhabitant)` (constant outside `X` by `union_tpin`:
   free bytes are the storage bytes, bytes in a valid field `j` are field `j`'s, and
-  `k ∉ X → k - off j ∉ lty_excl lt_j` by `elem_of_union_excl`); `union_vpin` with
+  `k ∉ X → k - offset j ∉ lty_excl lt_j` by `elem_of_union_excl`); `union_vpin` with
   `bπ := λ π, bt_bytes (tπ π)` from `union_cpins`; `uplain_out` from `union_frest` (free bytes)
   and the fields' `nc` facts; the guard per byte from the first covering valid field, or from
   the slots (`bkslots_grd_gfbytes` at `k = 1`) at free bytes; the union's own `sv_bytes`
@@ -612,7 +612,7 @@ union case of `crleaf_bread_gen` (Owned reads, blocker 2) in the same step; it m
      children `lty_crleaf`), likewise `lty_vcleaf`/`ultys_vcleaf`; update the `Scheme`s and
      `crleaf_vcleaf_gen`; the union case of `vcleaf_view_gen` (leaf form: `view_leaf` of the
      folded union gives `shr_view`; focus form: `union_rest_grd`, the IH at
-     `l +ₗ union_off` with validity from `union_off_bound`, and the multi-entry fold
+     `l +ₗ union_offset` with validity from `union_offset_bound`, and the multi-entry fold
      `bytes_frz_g_union_fold_all` with footprints / `guards_big_sepL_mfp`, as in the union
      case of `shrin_share`, place_share_comp.v:1462–1676). `lty_no_reserved` (internal) is
      `False` at unions after the `lty_compb` change; check `lty_rleaf_rfn`/`lty_rleaf_shared`.

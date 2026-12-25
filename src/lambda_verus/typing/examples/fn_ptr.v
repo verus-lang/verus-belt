@@ -253,7 +253,7 @@ Section fn_ptr_examples.
     [ (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "o"]);;
       let: "z" := MLit (VInt 0) in
       jump: "return" ["z"];
-      let: "f" := !ᶜ{syn_mty (at_thin_ptrₛ (exec_funₛ fzₛ))} (pe_addr ((PEVal "o") .*{optfₛ} .as[1] .[enum_off null_niche_layout Ofz 1])) in
+      let: "f" := !ᶜ{syn_mty (at_thin_ptrₛ (exec_funₛ fzₛ))} (pe_addr ((PEVal "o") .*{optfₛ} .as[1] .[enum_offset null_niche_layout Ofz 1])) in
       (#☠;; delete [ #(Z.of_nat PTR_SIZE); #(Z.of_nat PTR_ALIGN); "o"]);;
       letcallptr: "r" := "f" ["x"] in
       jump: "return" ["r"]])%E.

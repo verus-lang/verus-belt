@@ -122,7 +122,7 @@ Contents:
     union.v:285–291);
   - `pctx_in`: entry `i` is `Some` (lpath.v:949);
   - `pctx_rfn`: `prfn_union i x.1 (…)` (lpath.v:1034);
-  - `pctx_hole_offset`: `union_off + …` (lpath.v:1091);
+  - `pctx_hole_offset`: `union_offset + …` (lpath.v:1091);
   - `pctx_bset`: merges the bytes into the chunks (`union_merge_at`) and sets entry `i`
     (lpath.v:1114);
   - frame `pctx_ogown`: `union_rest UL 𝔄l i x.1 l ∗ (frame below)` (lpath.v:2325);
@@ -132,7 +132,7 @@ Contents:
     ltype.v:1440–1460);
   - `union_node` (ltype.v:1775): the rest, a byte tree `tπ'` with the pins `ufield_ok`
     (ltype.v:1747: the field's bytes merged into the chunks equal `prfn_uchunks`) and `umark_ok`
-    (ltype.v:1759), and the child at `l +ₗ union_off`;
+    (ltype.v:1759), and the child at `l +ₗ union_offset`;
   - `union_bnode` (ltype.v:1996): the byte-tree form, `tπ = bt_mid b1 tπ' b2`;
   - interpretations at ltype.v:2739 (`Owned m`; `Uniq` as a `cpd_own` body) and ltype.v:2894
     (`ltype_obown`);
@@ -223,7 +223,7 @@ pctx_plug (PUnionF UL tyl os i w K) lt :=
     `SumAnyLty` (ltype.v:437).
   - `pctx_path` at `PUnionF i`: the field-index path of a struct field, so that the children
     have distinct prophecy paths (D11).
-  - `pctx_off`, `pctx_hole_offset`, `pctx_expr`, `pctx_thin_ptr`: as `PUnion`, with `union_off i`.
+  - `pctx_offset`, `pctx_hole_offset`, `pctx_expr`, `pctx_thin_ptr`: as `PUnion`, with `union_offset i`.
   - `pctx_hinv`: `false` (D10).
   - `pctx_in_region`, `pctx_no_sum` (`False`), `pctx_owned`, `pctx_sized`, …: as `PUnion`.
 
@@ -279,7 +279,7 @@ union_lnode UL tyl (cs: hlist (λ 𝔅, option child) 𝔅l) (pas: hlist (option
     | Some i => ∃ b1 b2 tπ', ⌜tπ = bt_mid (inr <$> b1) tπ' (inr <$> b2)⌝ ∗ ⌜urest_ok i rc b1 b2⌝ ∗
                 ⌜ufield_ok i (rc, rs) (bt_bytes ∘ tπ')⌝ ∗ ⌜umark_ok i rc tπ'⌝ ∗
                 ⌜passives ≠ ∅ → ∀ π, prfn_bmask (rs -!! i) _ π = replicate _ None⌝ ∗
-                union_rest_at i l b1 b2 ∗ child_i (rs -!! i) tπ' d g tid (l +ₗ union_off i)
+                union_rest_at i l b1 b2 ∗ child_i (rs -!! i) tπ' d g tid (l +ₗ union_offset i)
     | None   => ∃ bs, ⌜tπ = λ _, bt_leaf bs ∧ union_fchunks bs = rc⌝ ∗ union_whole_at l bs
                 (* all the bytes: plain bytes, or gfbytes with gcells for cell entries *)
     end
@@ -313,7 +313,7 @@ union_lnode UL tyl (cs: hlist (λ 𝔅, option child) 𝔅l) (pas: hlist (option
 pctx_ogown … (PUnionF UL tyl os i w K) x ζm q d g tid l :=
   ⌜pattern of x = that of os[i := Some]⌝ ∗
   [∗ j ≠ i | os +!! j = Some u_j] upassive j x.1 u_j (inl (PlaceIn (x.2 -!! j))) ∗
-  union_rest UL 𝔄l i x.1 l ∗ pctx_ogown … K (union_get i x w) … (l +ₗ union_off i)
+  union_rest UL 𝔄l i x.1 l ∗ pctx_ogown … K (union_get i x w) … (l +ₗ union_offset i)
 ```
 
 **Split law** (the plug law at `PUnionF`, *(expected)*): frame ∗ hole ⊣⊢ node.
@@ -376,15 +376,15 @@ Pu UL l fbs := ⌜thin_ptr_aligned …⌝ ∗ gfbytes l fbs ∗ gcells l (union_
                   are the pure uent_ok of the children *)
 
 upooled γ q α j rc ty r d g tid l :=                 (* a shared field of a pooled union *)
-  ∃ y fbsj, ⌜r = inl (PlaceIn y) ∧ uent_ok rc j y ∧ fbsj = list_slice (union_off j) (ty_bsize ty) fbs⌝ ∗
-    bytes_xgrd (llft_alive α) (↑NllftG) 1 ty (l +ₗ union_off j) y fbsj ∗   (* derived, below *)
+  ∃ y fbsj, ⌜r = inl (PlaceIn y) ∧ uent_ok rc j y ∧ fbsj = list_slice (union_offset j) (ty_bsize ty) fbs⌝ ∗
+    bytes_xgrd (llft_alive α) (↑NllftG) 1 ty (l +ₗ union_offset j) y fbsj ∗   (* derived, below *)
     ty.(ty_shr) α y d g tid ∗
     ([†α] ={lazyB}=∗ own_frac γ q ∗ ty.(ty_gho_own) y d g tid)
 ```
 
 - **The guard of a pooled child.** It is built at the share, once:
   `@[α] &&> own_frac γ q` (the lent fraction, turned into a guard as the shared-blocked leaves
-  do), then `&&> ▷Pu` (the pool's guard), then `&&> bytes_frz ty_j (l +ₗ off_j) y fbsj`
+  do), then `&&> ▷Pu` (the pool's guard), then `&&> bytes_frz ty_j (l +ₗ offset_j) y fbsj`
   (`union_frz_field_grd`: `Pu` contains the field's bytes and cells, and `uent_ok` gives
   `ty_fbytes`), all by `guards_transitive`. It is exactly the guard of `shr_blocked_owned_b`
   (ltype.v:1047). So the **shared view** of a pooled child is that of a shared-blocked leaf, and
@@ -530,9 +530,9 @@ This is the region of `pctx_in_region`/`pctx_bset` (D4).
   R3/R4):
   `K[UnionLty UL tyl (hnone)]; pb ◁ᵥ tyl +!! i ⇝ K[UnionLty UL tyl (hsingle i (OfTy (tyl +!! i)))]`.
   - It works in any mode, also below `&uniq`, because no `Moved` leaf appears. Program
-    `pctx_vexpr K p +ₗ #(union_off i) <-{…} pb`.
+    `pctx_vexpr K p +ₗ #(union_offset i) <-{…} pb`.
   - Spec `∀ fb, syn_fbytes_ok b fb → is_Some (syn_val (union_merge rc i fb, ponly i (Some b)))
-    → post (pctx_bset K (pctx_set K x (union_merge rc i fb, ponly i (Some b))) (union_off i)
+    → post (pctx_bset K (pctx_set K x (union_merge rc i fb, ponly i (Some b))) (union_offset i)
     fb)`. This is U-6's spec.
   - No junk value. Hence no `MovedF`/`inv = false` producer under unions (D5).
 - **(V) Validate by transmute** `type_union_validate_instr` (optional, D6): `None → Some (OfTy
@@ -565,7 +565,7 @@ This is the region of `pctx_in_region`/`pctx_bset` (D4).
     `lts +!! i = Some (OfTy ty_i)` and no focus (all `Some` children are leaves, or `b = true`),
     produce `v ◁ᵥ &shr{α} ty_i` and `K[UnionLty UL tyl true (lts[i := Some (ShrBlocked (OfTy
     ty_i) α)])]`.
-    - Program: `&ˢ (pctx_vexpr K p +ₗ #(union_off i))`. The value is unchanged, and the
+    - Program: `&ˢ (pctx_vexpr K p +ₗ #(union_offset i))`. The value is unchanged, and the
       reference is at `(location, os i)` (exact).
     - If `b = false`, the rule first deposits `Pu` (`frac_alloc2`).
     - It then halves the node's fraction, lends one half to `α`, and shares the field's ghost
