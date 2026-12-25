@@ -613,6 +613,79 @@ Section bytes_exact.
       destruct xs as [x xs]. by rewrite /= IH assoc.
   Qed.
 
+  (** The frozen bytes of a struct with an unsized tail (e.g. of a trait-object kind) whose head
+      fields are sized: the bytes of its head fields at their offsets, those of its tail at the
+      tail offset of its value-dependent alignment, over the bytes [bs] outside the fields (at
+      the offsets [tstruct_goffs] at the metadata of the value). *)
+  Lemma vbytes_frz_tstruct_vt {𝔄l 𝔗} `{!TCForall Sized 𝔄l} L (tyl: typel 𝔄l) (ty: type 𝔗)
+      l (x: ~~(tstructₛ L (𝔄l ++ [𝔗]))) fbs :
+    vbytes_frz (tstruct_ty L (tyl h++ +[ty])) l x fbs ⊢
+      ∃ fbss fbt bs,
+        ⌜fbs = fill_fields (zip (tstruct_goffs L (𝔄l ++ [𝔗]) (syn_pmeta x)) (fbss ++ [fbt]))
+          (inr <$> bs)⌝ ∗
+        fields_bytes_frz l (tstruct_lay L 𝔄l).(sl_offs) tyl (psepl x) fbss ∗
+        vbytes_frz ty (l +ₗ tstruct_toff L 𝔄l (mty_align (syn_vmty (plast x)))) (plast x) fbt ∗
+        struct_vpad_at L true (𝔄l ++ [𝔗]) (syn_pmeta x) l bs.
+  Proof.
+    set Hh := tstruct_lay L 𝔄l. set vt := syn_vmty (plast x).
+    set ot := hl_tail_off Hh (mty_align vt).
+    have Hlh : length Hh.(sl_offs) = length 𝔄l := length_tstruct_offs L 𝔄l.
+    have Hvm : syn_vmty x = MTuple (zip (Hh.(sl_offs) ++ [ot]) ((syn_mty <$> 𝔄l) ++ [vt]))
+      (tail_sized_layout Hh vt).(sl_size) (tail_sized_layout Hh vt).(sl_align).
+    { by rewrite syn_vmty_tstruct /sl_mty. }
+    have Hwf := syn_vmty_wf x. rewrite Hvm in Hwf.
+    have Hgo : tstruct_goffs L (𝔄l ++ [𝔗]) (syn_pmeta x) = Hh.(sl_offs) ++ [ot].
+    { by rewrite tstruct_goffs_snoc (syn_pmeta_tstruct x) tail_align_vmty. }
+    rewrite /vbytes_frz /ty_vfbytes -!ty_vmty_eq -!ty_fval_eq.
+    iIntros "[%Hal (%R & %fv & Fb & %H & C)]". destruct H as ([_ (fv' & Hfv' & Hr)] & HR & Hfv).
+    rewrite Hfv in Hfv'. injection Hfv' as <-.
+    move: Hfv. rewrite syn_fval_tstruct_eq.
+    destruct (mapM id _) as [fvs|] eqn:Hfvs; [|done].
+    destruct (syn_fval (plast x)) as [fvt|] eqn:Hfvt; [|done]. intros [= <-].
+    rewrite fv_top_tag_tuple in Hr |- *.
+    have Hsz : Forall (λ 𝔄, syn_sized 𝔄) 𝔄l by apply (TCForall_Forall _ _).
+    rewrite (fields_fval_top (psepl x) fvs Hsz Hfvs) in Hr |- *.
+    have Hlf : length fvs = length 𝔄l.
+    { apply mapM_Some, Forall2_length in Hfvs. by rewrite -Hfvs length_plist_to_list. }
+    iAssert (gcont_c (syn_vmty x) l (FVTuple (fvs ++ [fv_top fvt])) fbs) with "[Fb C]" as "Cg".
+    { iExists R. by iFrame. }
+    rewrite Hvm gcont_c_tuple //; last first.
+    { rewrite length_zip_with !length_app length_fmap /=. lia. }
+    iDestruct "Cg" as (fbss0 bs [-> Hlb]) "[Cs Pad]".
+    rewrite zip_with_app; last first. { rewrite length_fmap. lia. }
+    rewrite zip_with_app; last first. { rewrite length_zip_with length_fmap. lia. }
+    iDestruct (big_sepL2_app_inv_l with "Cs") as (fbss fbts ->) "[Ch Ct]".
+    iDestruct (big_sepL2_cons_inv_l with "Ct") as (fbt fbn ->) "[Ct Cn]".
+    iDestruct (big_sepL2_nil_inv_l with "Cn") as %->.
+    destruct (mty_wf_tuple_inv _ _ _ Hwf) as (_ & _ & Hwfs & Hfa).
+    have Hfal : Forall (λ p, thin_ptr_aligned (l +ₗ Z.of_nat p.1) (mty_align p.2))
+      (zip (Hh.(sl_offs) ++ [ot]) ((syn_mty <$> 𝔄l) ++ [vt])).
+    { have Hal' : thin_ptr_aligned l (sl_align (tail_sized_layout Hh vt)) by rewrite Hvm in Hal.
+      destruct Hfa as (_ & _ & Hfa). eapply Forall_impl; [exact Hfa|]. intros f [Ho Ha].
+      by eapply thin_ptr_aligned_field. }
+    rewrite zip_with_app in Hfal; last first. { rewrite length_fmap. lia. }
+    apply Forall_app in Hfal as [Hfalh Hfalt].
+    have Hat : thin_ptr_aligned (l +ₗ ot) (mty_align vt).
+    { move: Hfalt. cbn. rewrite !Forall_singleton. done. }
+    iExists fbss, fbt, bs. iSplit.
+    { iPureIntro. rewrite Hgo fmap_app fst_zip //. rewrite length_fmap. lia. }
+    iSplitL "Ch".
+    { rewrite fields_bytes_frz_gcont_c //. iExists fvs. iSplit.
+      { iPureIntro. by rewrite /psepl. }
+      iSplit; [done|]. done. }
+    iSplitL "Ct".
+    { iDestruct "Ct" as (Rt) "(Fbt & [%Hrt %HRt] & Ct)". simpl.
+      rewrite /tstruct_toff -/Hh -/ot -/vt. iSplit; [done|]. iExists Rt, fvt. iFrame "Fbt Ct".
+      iPureIntro. split_and!; [|by exists fvt|done|done].
+      rewrite /ty_vsize -ty_vmty_eq. by eapply frepr_length. }
+    rewrite /struct_vpad_at.
+    change (lm_vmty (syn_meta (gstructₛ L true (𝔄l ++ [𝔗]))) (syn_pmeta x)) with (syn_vmty x).
+    rewrite Hvm. cbn [mty_tfields mty_size]. iSplitL "Pad".
+    { rewrite -zip_with_app; [iExact "Pad"|rewrite length_fmap; lia]. }
+    iPureIntro.
+    eapply thin_ptr_aligned_divide; [|exact Hal].
+    rewrite /syn_align /syn_mty -lm_align_mty. apply lm_align_divide_vmty.
+  Qed.
   (** The padding of a struct with a slice tail, at bytes [bs]. *)
   Lemma struct_vpad_at_tstruct_slice {𝔄l 𝔅} `{!Sized 𝔅} L
       (x: ~~(tstructₛ L (𝔄l ++ [sliceₛ 𝔅]))) pm l bs :

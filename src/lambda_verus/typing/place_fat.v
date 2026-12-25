@@ -42,6 +42,9 @@ Implicit Type 𝔄 𝔅: syn_type.
 Notation tstruct_fplace L tyl ty :=
   (GStructLty L true (hmap (λ _ ty', OfTy ty') tyl h++ +[OfTy (slice_ty ty)])).
 
+(** The place of a struct with an unsized tail: its fields, the tail included, as leaves. *)
+Notation tstruct_lplace L tyl ty := (GStructLty L true (hmap (λ _ ty', OfTy ty') (tyl h++ +[ty]))).
+
 Section place_fat.
   Context `{!typeG Σ}.
 
@@ -2752,4 +2755,109 @@ Section place_fat.
     - intros e mm. simpl. by apply lty_num_receipts_plug_le.
   Qed.
 
+  (** ** Boxes of structs with a trait-object tail as places with a tail leaf *)
+
+  Lemma tstruct_lplace_pmok {𝔄l 𝔗} L (tyl: typel 𝔄l) (ty: type 𝔗) :
+    lty_pmok (tstruct_lplace L tyl ty).
+  Proof.
+    rewrite lty_pmok_struct. induction tyl as [|?? t tyl IH]; [done|].
+    destruct tyl; [done|]. exact IH.
+  Qed.
+
+  Lemma lty_rfn_tstruct_lplace {𝔄l 𝔗} L (tyl: typel 𝔄l) (ty: type 𝔗) x ζm q :
+    lty_rfn (tstruct_lplace L tyl ty) x ζm q =
+      inr (pmap (G:=λ 𝔅, prfn 𝔅) (λ _ x, inl (PlaceIn x)) x).
+  Proof. by rewrite lty_rfn_struct fields_rfn_ofty. Qed.
+
+  Lemma prfn_bmask_tstruct_lplace {𝔄l 𝔗} L (tyl: typel 𝔄l) (ty: type 𝔗) x ζm q n π :
+    prfn_bmask (lty_rfn (tstruct_lplace L tyl ty) x ζm q) n π = replicate n None.
+  Proof.
+    rewrite lty_rfn_tstruct_lplace. apply struct_bmask_none.
+    generalize (𝔄l ++ [𝔗]) x. clear. intros 𝔄l x.
+    induction 𝔄l as [|𝔅 𝔄l IH]; [done|]. destruct x as [x xs].
+    split; [|apply IH]. intros ??. by rewrite prfn_bmask_inl.
+  Qed.
+
+  Lemma tstruct_lplace_rsv {𝔄l 𝔗} L (tyl: typel 𝔄l) (ty: type 𝔗) x ζm q ζl :
+    prfn_rsv (lty_rfn (tstruct_lplace L tyl ty) x ζm q) ζl.
+  Proof.
+    rewrite lty_rfn_tstruct_lplace. have := prfn_rsv_fields_in (𝔄l:=𝔄l ++ [𝔗]) L x ζl.
+    by rewrite /prfn_fields_in /=.
+  Qed.
+
+  (** The leaf of a struct with a trait-object tail as the place of its fields at a fat hole, at
+      exact bytes: the head fields at their offsets, the tail at the tail offset of its
+      value-dependent alignment. *)
+  Lemma tstruct_vt_bown_l {iv: bool} {o 𝔄l 𝔗} `{!TCForall Sized 𝔄l} m L (tyl: typel 𝔄l)
+      (ty: type 𝔗) (x: ~~(tstructₛ L (𝔄l ++ [𝔗]))) ζm q fbs d g tid l :
+    vbytes_frz (tstruct_ty L (tyl h++ +[ty])) l x fbs ∗
+      ▷^m ty_gho_own (tstruct_ty L (tyl h++ +[ty])) x d g tid ⊢
+    ltype_obown o false true iv (tstruct_lplace L tyl ty) m (lty_pat (tstruct_lplace L tyl ty))
+      (lty_rfn (tstruct_lplace L tyl ty) x ζm q) (λ _, bt_leaf fbs) d g tid l.
+  Proof.
+    have Hpm := lty_rfn_pmeta (tstruct_lplace L tyl ty) x ζm q (tstruct_lplace_pmok L tyl ty).
+    iIntros "[B Gho]". iDestruct (vbytes_frz_tstruct_vt with "B") as (fbss fbt bs ->) "(Fs & T & Pad)".
+    iDestruct (fields_bytes_frz_length with "Fs") as %Hlen.
+    cbn [ltype_bown lty_pat pat_struct]. rewrite {1}lty_rfn_struct /struct_bnodeb -(lty_rfn_struct _ _) Hpm.
+    iExists ((λ fb, λ _: proph_asn, bt_leaf fb) <$> (fbss ++ [fbt])), bs. iFrame "Pad".
+    iSplit.
+    { iPureIntro. intros π.
+      by rewrite /struct_tree -list_fmap_compose (list_fmap_ext _ bt_leaf) // bt_fill_leaves. }
+    rewrite hmap_app fields_rfn_app fields_rfn_ofty hmap_lastb_app_last hcmap_app fields_bnode_app_gen.
+    change (struct_goffs L true ?A ?pm) with (tstruct_goffs L A pm). rewrite tstruct_goffs_snoc fmap_app.
+    rewrite !take_app_length' ?length_tstruct_offs ?length_hcmap ?length_fmap //.
+    rewrite !drop_app_length' ?length_tstruct_offs ?length_hcmap ?length_fmap //.
+    rewrite fields_ofty_bown. iEval (rewrite /= fields_ty_gho_own_app /= !bi.laterN_sep) in "Gho".
+    iDestruct "Gho" as "[Gs [Gt _]]".
+    iFrame "Fs Gs". iSplitL; [|done].
+    rewrite /bleaf /rofty_rel_b /rofty_owned_at /tstruct_toff (syn_pmeta_tstruct x) tail_align_vmty.
+    iExists (λ _, fbt). iSplit; [done|].
+    iExists _, fbt. iSplit; [done|]. iSplit; [done|]. iSplit; [done|]. iFrame "T Gt".
+  Qed.
+
+  Lemma fhole_conv_tstruct_vt_unfold {𝔄l 𝔗} `{!TCForall Sized 𝔄l} al L (tyl: typel 𝔄l) (ty: type 𝔗) :
+    fhole_conv al (OfTy (tstruct_ty L (tyl h++ +[ty]))) (tstruct_lplace L tyl ty).
+  Proof.
+    split; [intros; apply tstruct_lplace_rsv|].
+    iIntros (iv m y ζm q tπ d g tid l _) "H".
+    iDestruct "H" as (bπ Ht x fbs -> _ Hb) "[B Gho]".
+    iExists (λ _, bt_leaf fbs). iSplit.
+    { iPureIntro. apply hole_keep_bytes; [intros π; by rewrite Ht Hb| |apply hole_rpin_leaf].
+      intros n' π. by rewrite prfn_bmask_tstruct_lplace prfn_bmask_inl. }
+    iApply tstruct_vt_bown_l. iFrame. Unshelve. apply _.
+  Qed.
+
+  Lemma lty_wfg_tstruct_lplace s {𝔄l 𝔗} `{!TCForall Sized 𝔄l} L (tyl: typel 𝔄l) (ty: type 𝔗) :
+    wp_part s = false → wp_res s = false → wp_uk s = UNone → wp_root s = false →
+    lty_wfg s (tstruct_lplace L tyl ty).
+  Proof.
+    intros Hp Hr Hk Hrt. rewrite hmap_app lty_wfg_struct ltys_wfg_app. split_and!.
+    - by rewrite Hp.
+    - by rewrite Hr.
+    - by rewrite Hk.
+    - rewrite /= removelast_last. by apply TCForall_Forall.
+    - by rewrite Hrt.
+    - clear. induction tyl; constructor; [|done]. apply lty_wfg_leaf_any; [done..|].
+      try unfold lty_wknode in *; cbn [wpos_field wpos_child wp_uk]; destruct (wp_uk s); simpl; naive_solver.
+    - cbn. rewrite Hk. done.
+    - done.
+  Qed.
+
+  (** The stepwise unfolding of [OfTy S] at a fat position of an owned place, for a struct whose
+      tail has a trait-object kind: the place of its fields with the tail as a leaf. *)
+  Lemma tctx_unfold_oplace_tstruct_vt {𝔄l 𝔗 𝔄} `{!TCForall Sized 𝔄l} E L p n H
+      (K: pctx (tstructₛ H (𝔄l ++ [𝔗])) 𝔄) `{!PctxOwnedPath K} (tyl: typel 𝔄l) (ty: type 𝔗) :
+    pctx_hfat K true = true →
+    tctx_incl E L +[p ◁ₗown{n} pctx_plug K (OfTy (tstruct_ty H (tyl h++ +[ty])))]
+      +[p ◁ₗown{n} pctx_plug K (tstruct_lplace H tyl ty)] (λ post '-[x], post -[x]).
+  Proof.
+    intros Hf. apply (tctx_oplace_change_fhole _ _ _ _ K);
+      [done|by eapply pctx_hfat_xseen|apply (lty_wf_to_unone n K)=> s Hk Hr Hrt Hw; apply (lty_wfg_tstruct_lplace s H tyl ty); [|done|done|done];
+        destruct (lty_wfg_node _ _ Hw) as [Hp _]; by destruct (wp_part s)|
+       done| |].
+    { intros e mm. apply Nat.eq_le_incl. rewrite /=. clear.
+      induction tyl as [|?? t tyl IH]; [done|]. by rewrite /= IH. }
+    iIntros (y ζm q tπ d g tid l Hpv) "H !>". rewrite Hf in Hpv |- *.
+    iApply (proj2 (fhole_conv_tstruct_vt_unfold false H tyl ty) with "H"). split; [by apply Hpv|done].
+  Qed.
 End place_fat.

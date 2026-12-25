@@ -21,7 +21,38 @@ trait objects). Removing the stage-2 "no dyn tails" restriction of `lm_wf` is a 
 | 2 bytes layer, struct types, undo the restriction | 2a done: the metadata argument on `tstruct_goffs`, `struct_goffs`, `struct_goff` (last argument), `tail_align`, its laws; every use site passes `PMThin` (the restriction keeps every offset at its static value), `vos` + `vok` green. 2b (undo the restriction) moved to the end of stage 3, see "Stage 2: what it contains" |
 | 2b undo the restriction | on `dyn-tails-wip`: the restriction is removed and the facts that held by contradiction are reproved; decision T8 (user, 2026-12-26: option (a)) implemented and repaired, `make -j16 vos && make -j16 vok` green (2026-12-26), see "Decision T8 (a): state of the repair" |
 | 3 place layer | done for the owned roots and the program side (`PETail` in `pctx_place`, T3 (a) `drop_boxes lt e em`, `lty_omem` at its metadata, T7 (a′) extended), `vos` + `vok` green with the restriction of `lm_wf` (facts at trait-object tails by contradiction: `tail_step_tok`, `tail_vfacts_field`, `tail_mstep`); see "State on 2026-12-25, evening". Next: 2b, then the other roots |
-| 4 rules and examples | not started |
+| 3′ the other roots | checked (2026-12-26): the pointer steps `PUniq`, `PShr`, `PResUniq` go through the same `pctx_bptrs` / `pctx_sguards` / `tail_vfacts` facts as `POwn`; no static tail offset left below them (the remaining `PMThin` offsets are those of sized structs, `lty_excl` / `pctx_excl` below unions (T4), `pctx_hoff` of `pctx_nend` contexts, and slice tails); the shared tail `&s.y` of `s: &S<dyn Tr>` needed `pctx_shr_bor_ok` for every unsized kind (a pure weakening), see "Stage 4" |
+| 4 rules and examples | done on `dyn-tails` (see "Stage 4: what it contains") |
+
+## Stage 4: what it contains
+
+- `typing/unsize_dyn.v` (new, T5 (a)): the class `UnsizeDyn Tr α mk tyc vw ty ty' f` (a value `x`
+  of the sized `ty` is the value `f vt dd x` of `ty'`, of metadata `PMVt vt (ty_mty tyc)`; its fancy
+  value is that of `x` tagged with the metadata, as T8 (a); its ownership and sharing from those
+  of `x` and the impl, `dyn_impl`), its instances `unsize_dyn_base` (`T` as `dyn Tr`, `dyn_of`)
+  and `unsize_dyn_tail` (`S<T>` as `S<U>`, `plast_map`), the rules
+  `type_unsize_dyn_gen_shr_instr` and `type_unsize_dyn_gen_own_instr`; the trait-object rules
+  `type_unsize_dyn_shr_instr` / `type_unsize_dyn_own_instr` moved there from `dyn_rules.v` as their
+  `unsize_dyn_base` instances (statements unchanged; `vbytes_grd_fval` moved with them);
+  `type_size_of_val_shr_instr`, `type_align_of_val_shr_instr` (`size_of_val` / `align_of_val` of
+  any unsized referent of a shared reference, by `wp_size_of_pm` / `wp_align_of_pm`).
+- `typing/place_fat.v`: the shared tail below a shared reference for every unsized kind
+  (`pctx_shr_bor_ok`: `MKLen` replaced by "not `MKThin`" in the `pctx_stail` disjunct; the
+  shared-tail lemmas lose their `syn_kind 𝔅 = MKLen` premise and get the vtable of the hole from
+  `vptr_ok_fat`); `tstruct_lplace` (notation: the place of a struct with an unsized tail, its fields
+  as leaves), `tstruct_vt_bown_l`, `fhole_conv_tstruct_vt_unfold`, `lty_wfg_tstruct_lplace`,
+  `tctx_unfold_oplace_tstruct_vt` (the owned leaf of such a struct at a fat position unfolded into
+  its fields; the tail at the offset of its value-dependent alignment).
+- `typing/bytes_exact.v`: `vbytes_frz_tstruct_vt` (the frozen bytes of a struct with an unsized
+  tail and sized head fields: the head fields, the tail at `tstruct_toff … (mty_align (syn_vmty
+  tail))`, the padding at the metadata of the value).
+- `typing/examples/dyn_tail.v`: `s_area` (`s.y.area()` for `s: &S<dyn Shape>`), `s_size_type`,
+  `S_vsize_unsize`, `make` (`&S<u32> → &S<dyn Shape>`), `boxed` (`Box<S<u32>> → Box<S<dyn
+  Shape>>` and its free), `boxed2` (nested tail `S2 { x: u32, y: T }`, `T { b: Box<i32>, z: dyn
+  Shape }`), `drop2_type` (the drop of `Box<S2<dyn Shape>>` frees `d.y.b` at the offset of `y`
+  from the vtable, then the block).
+- `minirust-ops.md` rows (`ComputeSize` / `ComputeAlign`, `ConstructWidePointer`), manifest
+  entries and `!assumptions` lines.
 
 ## MiniRust semantics
 

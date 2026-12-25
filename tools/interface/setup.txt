@@ -88,7 +88,8 @@
 !assumptions lrust.typing.examples.dyn_tail.s_area_type -- a struct with a trait-object tail: `s.y.area()` for `s: &S<dyn Shape>` (the tail shared at the offset from the vtable)
 !assumptions lrust.typing.examples.dyn_tail.make_type -- `&S<u32> → &S<dyn Shape>` (unsizing to a trait-object tail) and the call of `s_area`
 !assumptions lrust.typing.examples.dyn_tail.boxed_type -- `Box<S<u32>> → Box<S<dyn Shape>>` and the free of the box (size and alignment from the metadata)
-!assumptions lrust.typing.examples.dyn_tail.boxed2_type -- a nested trait-object tail: `Box<S2<u32>> → Box<S2<dyn Shape>>` and the free of the box
+!assumptions lrust.typing.examples.dyn_tail.boxed2_type -- a nested trait-object tail: `Box<S2<u32>> → Box<S2<dyn Shape>>`
+!assumptions lrust.typing.examples.dyn_tail.drop2_type -- the drop of `Box<S2<dyn Shape>>`: the inner box `d.y.b` freed at the offset of `y` from the vtable, then the block
 !assumptions lrust.typing.examples.unwind.catch_type -- catching unwinding, resolving a borrow on the unwind path
 !assumptions lrust.typing.examples.get_some_first.get_some_first_type -- `&uniq` into an enum
 !assumptions lrust.typing.examples.discr_frozen.get_or_zero2_pb_type -- frozen discriminant

@@ -1684,6 +1684,7 @@ does not change, the contents are converted under the inheritance.
 @check type_unfold_vplace_tstruct_instr -- the whole referent `OfTy S` of a unique borrow unfolded into the place of its head fields and of its tail as a leaf at a fat position (`tstruct_fplace`, stepwise)
 @check type_fold_vplace_tstruct_instr -- and back
 @check tctx_unfold_oplace_tstruct -- the leaf `OfTy S` of a struct with a slice tail at a fat position of an owned place unfolded into its head fields and its tail as a leaf (`tstruct_fplace`; a box of `S` with `tctx_own_to_oplace_gen`)
+@check tctx_unfold_oplace_tstruct_vt -- the leaf `OfTy S` of a struct with an unsized tail (e.g. a trait-object tail, `S<dyn Tr>`) at a fat position of an owned place unfolded into its fields as leaves (`tstruct_lplace`; the tail at the offset of its value-dependent alignment)
 @check tctx_fold_oplace_tstruct -- and back
 @check tctx_oplace_tstruct_tail_to_slice -- in place at a fat position of an owned place, the tail leaf `OfTy (slice_ty ty)` of a struct as the slice place of its elements (any, also blocked, head fields; the alignment from the struct's padding)
 @check tctx_oplace_tstruct_slice_to_tail -- and back
@@ -2086,6 +2087,7 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print StructLty -- the place type of a struct without an unsized tail
 @print ArrayFieldsLty -- the place type of an unfolded array
 @print tstruct_fplace -- the place of a struct with a slice tail at a fat position: its head fields and its tail as a leaf
+@print tstruct_lplace -- the place of a struct with an unsized tail: its fields, the tail included, as leaves
 @print lty_fold -- the type of a place type, once folded
 @print lty_pat -- the pattern of a place type (its blocked lifetimes)
 @print pat_blk_lfts -- the blocked lifetimes of a pattern

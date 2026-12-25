@@ -1,7 +1,7 @@
 From iris.proofmode Require Import proofmode.
 From lrust.typing Require Import type programs cont int unit value_ctx minirust_ops function fn_ptr
   own shr_bor place_read place_pshr vplace dyn dyn_rules unsize_dyn.
-From lrust.typing Require Import place_own place_fat place_share place_share_comp place_resolve
+From lrust.typing Require Import place_own place_fat place_share place_share_comp place_resolve place_puniq place_proj_base
   tstruct tyapply.
 From lrust.typing.examples Require Import dyn.
 From lrust.lang Require Import lang notation new_delete.
@@ -18,7 +18,8 @@ fn make(s: &S<u32>) -> u32 { let d: &S<dyn Shape> = s; s_area(d) }
 fn boxed(b: Box<S<u32>>) { let d: Box<S<dyn Shape>> = b; drop(d) }
 struct T<U: ?Sized> { b: Box<i32>, z: U }
 struct S2<U: ?Sized> { x: u32, y: T<U> }
-fn boxed2(b: Box<S2<u32>>) { let d: Box<S2<dyn Shape>> = b; drop(d) }
+fn boxed2(b: Box<S2<u32>>) -> Box<S2<dyn Shape>> { b }
+fn drop2(d: Box<S2<dyn Shape>>) { drop(d) }
 ```
 The tail [y] of [S<dyn Shape>] is at the offset of the end of the head rounded up to the
 alignment in the vtable ([PETail], MiniRust's [tail_offset] of [compute_align] of the metadata).
@@ -31,8 +32,9 @@ size of the struct at the concrete type of its tail ([S_vsize_unsize]: 8 for [S<
 at [unsize_dyn_tail] of [unsize_dyn_base]); the result is [y * y]. [boxed] unsizes a box
 ([type_unsize_dyn_gen_own_instr]) and frees it as an owned place of an unsized type
 ([type_drop_oplace_fat_instr]: the size and the alignment of the block from the metadata).
-[boxed2]: a nested trait-object tail ([unsize_dyn_tail] twice), the box freed with its value as a
-leaf. *)
+[boxed2]: a nested trait-object tail ([unsize_dyn_tail] twice); [drop2_type]: its drop frees the
+inner box [d.y.b] ([tctx_unfold_oplace_tstruct_vt], [field_addr_expr] at the offset of [y]
+from the vtable) and then the block of [d]. *)
 
 Section dyn_tail.
   Context `{!typeG Σ}.
@@ -68,8 +70,6 @@ Section dyn_tail.
   Arguments S_box_pt : simpl never.
   Definition S2u_size : nat := ty_bsize S2u_ty.
   Arguments S2u_size : simpl never.
-  Definition S2_ls : lay_strategy := lm_strategy (syn_meta S2ₛ).
-  Arguments S2_ls : simpl never.
   Definition S2_box_pt : ptr_type := syn_ptr_type (boxₛ S2ₛ).
   Arguments S2_box_pt : simpl never.
 
@@ -275,12 +275,12 @@ Section dyn_tail.
   ```
   struct T<U: ?Sized> { b: Box<i32>, z: U }
   struct S2<U: ?Sized> { x: u32, y: T<U> }
-  fn boxed2(b: Box<S2<u32>>) { let d: Box<S2<dyn Shape>> = b; drop(d) }
+  fn boxed2(b: Box<S2<u32>>) -> Box<S2<dyn Shape>> { b }
+  fn drop2(d: Box<S2<dyn Shape>>) { drop(d) }
   ```
   A nested trait-object tail: [S2<u32>] unsizes to [S2<dyn Shape>] through the tail [T<u32>]
   ([unsize_dyn_tail] twice, then [unsize_dyn_base]); the offset of [y] depends on the alignment
-  in the vtable. The box is freed as an owned place of an unsized type
-  ([type_drop_oplace_fat_instr]), with its value as a leaf.
+  in the vtable. [drop2_type]: the drop of [d] frees the box [d.y.b] and then the block of [d].
   *)
   Definition boxed2_f : val :=
     fn: ["b"] :=
@@ -288,22 +288,18 @@ Section dyn_tail.
       let: "ps" := &ᶠ "fs" in
       let: "vs" := VtAlloc (ty_bsize u32t) (ty_align u32t) (MkTuple ["ps"]) in
       let: "d" := BinOp (ConstructWideOp S2_box_pt) "b" "vs" in
-      (#☠;;
-       delete [UnOp (SizeOfOp S2_ls) (UnOp MetaOp "d"); UnOp (AlignOfOp S2_ls) (UnOp MetaOp "d");
-         UnOp ThinPtrOp "d"]);;
-      let: "r" := MkTuple [] in
-      return: ["r"].
+      return: ["d"].
 
   Definition boxed2_spec : fn_spec [boxₛ (tstructₛ S_head ([u32ₛ] ++ [tstructₛ T_head ([boxₛ i32ₛ] ++ [u32ₛ])]))]
-    unitₛ () := λ _ post _ _, λ mask π, post () mask π.
+    (boxₛ S2ₛ) () := λ _ post _ _, λ mask π, ∀ d, post d mask π.
 
   Lemma boxed2_type :
-    typed_val boxed2_f ((fn(∅; own_ty S2u_size S2u_ty) → unit_ty) boxed2_spec) (boxed2_f, ()).
+    typed_val boxed2_f ((fn(∅; own_ty S2u_size S2u_ty) → own_ty 0 S2_ty) boxed2_spec) (boxed2_f, ()).
   Proof.
     unfold boxed2_f. unlock.
     opose proof (@type_fn _ _ _ [boxₛ (tstructₛ S_head ([u32ₛ] ++ [tstructₛ T_head ([boxₛ i32ₛ] ++ [u32ₛ])]))]
-      unitₛ () false () (λ _: (), FP ∅ +[own_ty S2u_size S2u_ty]%T unit_ty%T AtomicClosed) boxed2_spec _
-      [BNamed "b"] _ _ _) as H.
+      (boxₛ S2ₛ) () false () (λ _: (), FP ∅ +[own_ty S2u_size S2u_ty]%T (own_ty 0 S2_ty)%T AtomicClosed)
+      boxed2_spec _ [BNamed "b"] _ _ _) as H.
     unlock in H. apply H. clear H.
     intros [] ϝ k ku wl. destruct wl as [vb []]. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
@@ -317,25 +313,8 @@ Section dyn_tail.
       tylet (apply (type_unsize_dyn_gen_own_instr shape_tr static mk0 u32t sq_vw S2u_ty S2_ty
         (λ vt dd, plast_map (F:=~~) (Xl:=[u32ₛ]) (X:=tstructₛ T_head ([boxₛ i32ₛ] ++ [u32ₛ])) (Y:=Tₛ)
           (plast_map (F:=~~) (Xl:=[boxₛ i32ₛ]) (X:=u32ₛ) (Y:=dynₛ u32ₛ) (dyn_of u32t sq_vw vt dd))) S2u_size vb vvs);
-        [done|solve_typing|solve_typing|done|done|
-         intros _; by apply view_proph_inj_noproph]).
+        [done|solve_typing|solve_typing|done|done|intros _; by apply view_proph_inj_noproph]).
       iIntros (vd). pe_simpl_subst.
-      tyapply typed_body_tctx_incl.
-      { eapply (tctx_incl_frame_r +[_] +[_] +[_]).
-        apply (tctx_own_to_oplace_gen _ _ vd 0 S2_ty). right. cbn [syn_kind]. by rewrite !fmap_app. }
-      (* The program of the drop of the place, in the form of the rule. *)
-      rewrite (_ : UnOp ThinPtrOp vd = shr_root_expr S2ₛ vd); [|done].
-      rewrite (_ : UnOp (SizeOfOp S2_ls) (UnOp MetaOp vd) = root_size_expr S2ₛ vd); [|done].
-      rewrite (_ : UnOp (AlignOfOp S2_ls) (UnOp MetaOp vd) = root_align_expr S2ₛ vd); [|done].
-      rewrite (_ : (#☠ ;; delete [root_size_expr S2ₛ vd; root_align_expr S2ₛ vd; shr_root_expr S2ₛ vd])%E =
-        (drop_boxes (OfTy S2_ty) (shr_root_expr S2ₛ vd) (UnOp MetaOp vd) ;;
-          delete [root_size_expr S2ₛ vd; root_align_expr S2ₛ vd; shr_root_expr S2ₛ vd])%E); [|done].
-      tyapply type_seq.
-      { apply (type_drop_oplace_fat_instr _ _ _ vd 0 (OfTy S2_ty) (const (const True)));
-          [cbn [syn_kind]; by rewrite !fmap_app|done|apply lty_resolve_ofty, resolve_just]. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_let. { apply type_val_unit_instr. } { apply tctx_extract_ctx_nil. } { reflexivity. }
-      iIntros (vr). pe_simpl_subst.
       tyexact type_jump.
       { apply fn_cctx_ret. }
       { solve_typing. }
@@ -344,5 +323,45 @@ Section dyn_tail.
     }
     intros post [b []] mask π. simpl.
     rewrite /fn_spec_opt /trans_upper /trans_tail /tr_ret /boxed2_spec /=. auto.
+  Qed.
+
+  (** The place of [S2<dyn Shape>] with its fields unfolded: the tail [y] as the place of its
+      fields, with the box [y.b] unfolded. *)
+  Notation lt2 := (GStructLty S_head true +[OfTy u32t;
+    GStructLty T_head true +[OwnPtrLty 4 (OfTy i32t); OfTy shape_ty]]).
+
+  (** The resolution of the fields of [lt2]: nothing to resolve. *)
+  Local Definition rs_T : plist (λ 𝔄, ~~𝔄 → proph_asn → Prop) [boxₛ i32ₛ; dynₛ u32ₛ] :=
+    (λ _ _, True) -:: (λ _ _, True) -:: -[].
+  Local Definition rs_S2 : plist (λ 𝔄, ~~𝔄 → proph_asn → Prop) [u32ₛ; tstructₛ T_head [boxₛ i32ₛ; dynₛ u32ₛ]] :=
+    (λ _ _, True) -:: fields_rslv_pred rs_T -:: -[].
+
+  (** [drop(d)] for [d: Box<S2<dyn Shape>>]: [d] is viewed as the place of its fields, [d.y] as
+      the place of its fields ([tctx_unfold_oplace_tstruct_vt], twice) and [d.y.b] unfolded
+      ([tctx_unfold_oplace_own]); the place is dropped ([type_drop_oplace_fat_instr]): the box
+      [d.y.b] is freed, at the address of [y] computed from the alignment in the vtable
+      ([field_addr_expr]), then the block of [d], of the size and the alignment of its value. *)
+  Lemma drop2_type E L I (vd: val) :
+    typed_instr E L I +[vd ◁ᵥ own_ty 0 S2_ty]
+      (drop_boxes lt2 (shr_root_expr S2ₛ vd) (UnOp MetaOp vd);;
+        delete [root_size_expr S2ₛ vd; root_align_expr S2ₛ vd; shr_root_expr S2ₛ vd])%E
+      (λ _, +[]) (λ post _, post -[]).
+  Proof.
+    eapply typed_instr_tr_impl; last first.
+    { eapply typed_instr_incl_l.
+      { eapply tctx_incl_trans.
+        { apply (tctx_own_to_oplace_gen _ _ vd 0 S2_ty). right. cbn [syn_kind]. by rewrite !fmap_app. }
+        eapply tctx_incl_trans; [by apply (tctx_unfold_oplace_tstruct_vt _ _ _ _ S_head PHole +[u32t] T_ty)|].
+        eapply tctx_incl_trans; [by apply (tctx_unfold_oplace_tstruct_vt _ _ _ _ T_head
+          (GPField S_head true +[OfTy u32t] PHole +[]) +[own_ty 4 i32t] shape_ty)|].
+        apply (tctx_unfold_oplace_own _ _ _ _ (GPField S_head true +[OfTy u32t]
+          (GPField T_head true +[] PHole +[OfTy shape_ty]) +[]) 4 i32t); [by left|done]. }
+      apply (type_drop_oplace_fat_instr _ _ _ vd 0 lt2 (fields_rslv_pred rs_S2)); [by cbn|done|].
+      apply lty_resolve_struct. constructor; [|constructor; [|constructor]].
+      - apply lty_resolve_ofty, resolve_just.
+      - apply lty_resolve_struct. constructor; [|constructor; [|constructor]].
+        + refine (lty_resolve_own _ _ _ _ (λ _ _, True) _). apply lty_resolve_ofty, resolve_just.
+        + apply lty_resolve_ofty, resolve_just. }
+    intros post [b []] mask π Hp _. done.
   Qed.
 End dyn_tail.
