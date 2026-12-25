@@ -2360,7 +2360,9 @@ Section place_fat.
       prfn_bmask (lty_rfn (GStructLty L true (lb h++ +[X])) y ζm q) n π.
   Proof.
     intros Hw Hm y ζm q n π. rewrite !lty_rfn_struct !fields_rfn_app. cbn [prfn_bmask].
-    rewrite !pmap_app. do 4 f_equal. cbn [pmap fields_rfn phd]. f_equal. by rewrite /fslot Hw Hm.
+    rewrite !pmap_app.
+    do 2 rewrite (struct_goffs_slice L true 𝔄lb 𝔅 (prfn_pmeta _) PMThin).
+    do 4 f_equal. cbn [pmap fields_rfn phd]. f_equal. by rewrite /fslot Hw Hm.
   Qed.
 
   (** The conversions between the slice tail leaf of a struct and the slice place of the tail at

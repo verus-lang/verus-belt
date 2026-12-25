@@ -135,14 +135,19 @@ Definition pe_align (ls: lay_strategy) (d: expr) : expr :=
   | LSDyn | LSTail _ _ => UnOp (AlignOfOp ls) (UnOp MetaOp d)
   end.
 
-(** MiniRust's [tail_offset] of a head of end [hend] for a tail of layout [ls], from the pointer
-    [d] to the struct: [hend] rounded up to [compute_align] of the tail ([pe_align]), as
-    [align_up], by integer operations on [usize]. *)
-Definition tail_off (hend: nat) (ls: lay_strategy) (d: expr) : expr :=
-  (let: "t" := pe_align ls d in
+(** MiniRust's [tail_offset] of a head of end [hend] for a tail of the alignment computed by
+    [ea]: [hend] rounded up to it, as [align_up], by integer operations on [usize]. *)
+Definition tail_offa (hend: nat) (ea: expr) : expr :=
+  (let: "t" := ea in
    BinOp (IntOp IAdd usize) #hend
      (BinOp (IntOp IRem usize)
         (BinOp (IntOp ISub usize) "t" (BinOp (IntOp IRem usize) #hend "t")) "t"))%E.
+Global Arguments tail_offa : simpl never.
+
+(** The tail offset of a tail of layout [ls], from the pointer [d] to the struct: at
+    [compute_align] of the tail ([pe_align]). *)
+Definition tail_off (hend: nat) (ls: lay_strategy) (d: expr) : expr :=
+  tail_offa hend (pe_align ls d).
 Global Arguments tail_off : simpl never.
 
 (** MiniRust's flag [aligned] of the place of the referent of the pointer [d] of kind [k]
@@ -293,8 +298,11 @@ Qed.
 Lemma pe_align_closed X ls d : is_closed X d → is_closed X (pe_align ls d).
 Proof. by destruct ls. Qed.
 
+Lemma tail_offa_closed X hend ea : is_closed X ea → is_closed X (tail_offa hend ea).
+Proof. intros Hd. rewrite /tail_offa /= !andb_True. by split. Qed.
+
 Lemma tail_off_closed X hend ls d : is_closed X d → is_closed X (tail_off hend ls d).
-Proof. intros Hd. rewrite /tail_off /= !andb_True. split; [|done]. by apply pe_align_closed. Qed.
+Proof. intros Hd. apply tail_offa_closed. by apply pe_align_closed. Qed.
 
 Lemma pe_deref_body_closed X k ols (b: bool) :
   is_closed ("d" :: X) (MkTuple [if b then "d" else ptr_addr k "d"; pe_aligned k ols "d"]).
@@ -729,14 +737,14 @@ Section pe_wp.
     simpl. rewrite int_wrap_id //. by iApply wp_value.
   Qed.
 
-  (** The tail offset ([tail_off]) at an alignment [a] computed by [pe_align]: [align_up]. *)
-  Lemma wp_tail_off E hend ls (v: Value) (a: nat) (Φ: val → iProp Σ) :
+  (** The tail offset ([tail_offa]) at an alignment [a] computed by [ea]: [align_up]. *)
+  Lemma wp_tail_offa E hend ea (a: nat) (Q: iProp Σ) (Φ: val → iProp Σ) :
     (0 < a)%nat → int_in_range usize (hend + a)%nat →
-    WP pe_align ls (MLit v) @ E {{ w, ⌜w = #a⌝ }} -∗ Φ #(align_up hend a) -∗
-    WP tail_off hend ls (MLit v) @ E {{ Φ }}.
+    WP ea @ E {{ w, ⌜w = #a⌝ ∗ Q }} -∗ (Q -∗ Φ #(align_up hend a)) -∗
+    WP tail_offa hend ea @ E {{ Φ }}.
   Proof.
-    iIntros (Ha Hr) "WPa H". rewrite /tail_off.
-    wp_bind (pe_align ls (MLit v)). iApply (wp_wand with "WPa"). iIntros (?) "->".
+    iIntros (Ha Hr) "WPa H". rewrite /tail_offa.
+    wp_bind ea. iApply (wp_wand with "WPa"). iIntros (?) "[-> Q]". iSpecialize ("H" with "Q").
     iApply wp_let_val; try done. simpl_subst.
     rewrite /int_in_range /= in Hr.
     have Hm := Nat.mod_upper_bound hend a ltac:(lia).
@@ -761,6 +769,16 @@ Section pe_wp.
     { have := Nat.mod_upper_bound (a - hend `mod` a) a ltac:(lia).
       rewrite /align_up decide_False; [|lia]. rewrite /int_in_range /=. lia. }
     done.
+  Qed.
+
+  (** The tail offset ([tail_off]) at an alignment [a] computed by [pe_align]: [align_up]. *)
+  Lemma wp_tail_off E hend ls (v: Value) (a: nat) (Φ: val → iProp Σ) :
+    (0 < a)%nat → int_in_range usize (hend + a)%nat →
+    WP pe_align ls (MLit v) @ E {{ w, ⌜w = #a⌝ }} -∗ Φ #(align_up hend a) -∗
+    WP tail_off hend ls (MLit v) @ E {{ Φ }}.
+  Proof.
+    iIntros (Ha Hr) "WPa H". iApply (wp_tail_offa _ _ _ a True%I with "[WPa] [H]"); [done|done| |by iIntros].
+    iApply (wp_wand with "WPa"). by iIntros (?) "->".
   Qed.
 
   Lemma wp_pe_check E e (Φ: val → iProp Σ) :

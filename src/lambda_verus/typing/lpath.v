@@ -3550,17 +3550,15 @@ Section pctx.
       intros ?? [= <- <-]. split; [done|]. exists ps. by rewrite decide_True.
   Qed.
 
-  (** MiniRust's [ComputeAlign] of a valid layout [lm] at the metadata of the pointer value
-      [ptr_value l pm] (its [GetMetadata]), the vtable of a trait object read from
-      [pm_vt_own pm]: the alignment of the value-dependent MiniRust type. *)
-  Lemma wp_align_of_meta E lm (l: thin_ptr) pm :
+  (** MiniRust's [ComputeAlign] of a valid layout [lm] at the metadata value of [pm], the
+      vtable of a trait object read from [pm_vt_own pm]: the alignment of the value-dependent
+      MiniRust type. *)
+  Lemma wp_align_of_mval E lm pm :
     lm_kind lm = pm_kind pm → lm_valid lm → pm_vt_own pm -∗
-    WP UnOp (AlignOfOp (lm_strategy lm)) (UnOp MetaOp (MLit (ptr_value l pm))) @ E
+    WP UnOp (AlignOfOp (lm_strategy lm)) (MLit (pm_mval pm)) @ E
       {{ v, ⌜v = #(mty_align (lm_vmty lm pm))⌝ }}.
   Proof.
-    iIntros (Hk Hv) "#Vt". wp_bind (UnOp MetaOp _).
-    eapply (tac_wp_pure []); [apply (pure_un_op _ _ (pm_mval pm)); by destruct pm|done|tc_solve|].
-    simpl. iApply wp_value. destruct (lm_hasdyn lm) eqn:Hd.
+    iIntros (Hk Hv) "#Vt". destruct (lm_hasdyn lm) eqn:Hd.
     - have Hvt := lm_hasdyn_kind lm Hd. destruct pm as [| |vt m]; [by rewrite Hvt in Hk..|].
       rewrite /pm_vt_own /=. iDestruct "Vt" as "[[%Hwf [%ps Hvt]] _]".
       iApply (wp_vt_op with "Hvt"); [|by iIntros "!> _"].
@@ -3571,6 +3569,18 @@ Section pctx.
       { rewrite /= (ls_size_align_lm_vt no_vtables lm pm) //. intros vt m ->. exfalso.
         by apply (lm_kind_vt_invalid lm); [rewrite Hk|..]. }
       simpl. by iApply wp_value.
+  Qed.
+
+  (** [ComputeAlign] at the metadata of the pointer value [ptr_value l pm] (its
+      [GetMetadata]). *)
+  Lemma wp_align_of_meta E lm (l: thin_ptr) pm :
+    lm_kind lm = pm_kind pm → lm_valid lm → pm_vt_own pm -∗
+    WP UnOp (AlignOfOp (lm_strategy lm)) (UnOp MetaOp (MLit (ptr_value l pm))) @ E
+      {{ v, ⌜v = #(mty_align (lm_vmty lm pm))⌝ }}.
+  Proof.
+    iIntros (Hk Hv) "#Vt". wp_bind (UnOp MetaOp _).
+    eapply (tac_wp_pure []); [apply (pure_un_op _ _ (pm_mval pm)); by destruct pm|done|tc_solve|].
+    simpl. iApply wp_value. by iApply wp_align_of_mval.
   Qed.
 
   (** The struct tails of a layout are valid ([ComputeAlign] of a struct with an unsized tail
@@ -3630,6 +3640,45 @@ Section pctx.
     lm_tvalid (syn_meta 𝔄) →
     vptr_ok l x -∗ pe_dok E (syn_kind 𝔄) (lm_strategy (syn_meta 𝔄)) l (syn_pmeta x).
   Proof. intros. apply vptr_okm_dok; [apply syn_kind_pmeta|done]. Qed.
+
+  (** A struct with a tail of trait objects has an invalid layout. *)
+  Lemma tstruct_vt_invalid L 𝔄lb 𝔄 :
+    syn_kind 𝔄 = MKVt → ¬ lm_valid (syn_meta (tstructₛ L (𝔄lb ++ [𝔄]))).
+  Proof.
+    rewrite syn_kind_meta /= /gtail_meta fmap_app /= last_snoc. intros Hk.
+    destruct (lm_hasdyn (syn_meta 𝔄)) eqn:Hd.
+    { destruct (syn_meta_hasdyn 𝔄 Hd) as [u ->]. simpl. by intros []. }
+    destruct (syn_meta 𝔄) eqn:E; simpl in Hk, Hd |- *; try done; try (by intros []);
+      rewrite ?Hd; by apply lm_kind_vt_invalid.
+  Qed.
+
+  (** The facts of a place of type [𝔄] at [l] of a trait-object kind, at the metadata [pm]:
+      its valid range, a valid metadata, and its alignment at that metadata (those of the
+      pointee of an owned pointer, [oroot_okm]). *)
+  Definition tail_mfacts (𝔄: syn_type) (l: thin_ptr) (pm: ptr_meta) : Prop :=
+    syn_kind 𝔄 = MKVt → ptr_valid_range l (syn_msize 𝔄 pm) ∧ pm_valid pm ∧
+      thin_ptr_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm)).
+
+  Lemma tail_mfacts_nvt 𝔄 l pm : syn_kind 𝔄 ≠ MKVt → tail_mfacts 𝔄 l pm.
+  Proof. by intros ??. Qed.
+
+  (** The tail of a struct at [l] with a tail of a trait-object kind, at a metadata [pm] with
+      [tail_mfacts]: the alignment [a] of the tail at [pm] (of a valid layout), the tail at
+      its offset [struct_goff], and the facts of the tail there. *)
+  Lemma tail_mstep L 𝔄lb 𝔄 (l: thin_ptr) pm :
+    syn_kind 𝔄 = MKVt → tail_mfacts (gstructₛ L true (𝔄lb ++ [𝔄])) l pm →
+    lm_valid (syn_meta 𝔄) ∧ ∃ a: nat, mty_align (lm_vmty (syn_meta 𝔄) pm) = a ∧ (0 < a)%nat ∧
+      int_in_range usize (sl_size (struct_hlay L (syn_mty <$> 𝔄lb)) + a)%nat ∧
+      align_up (sl_size (struct_hlay L (syn_mty <$> 𝔄lb))) a =
+        struct_goff L true (𝔄lb ++ [𝔄]) pm (length 𝔄lb) ∧
+      tail_mfacts 𝔄 (l +ₗ align_up (sl_size (struct_hlay L (syn_mty <$> 𝔄lb))) a) pm.
+  Proof.
+    intros Hk Hf. exfalso.
+    have Hks : syn_kind (gstructₛ L true (𝔄lb ++ [𝔄])) = MKVt.
+    { cbn [syn_kind]. by rewrite fmap_app /= last_snoc. }
+    destruct (Hf Hks) as (Hr & _ & _).
+    apply (tstruct_vt_invalid L 𝔄lb 𝔄 Hk). by apply (lm_vmty_invalid_size l _ pm).
+  Qed.
 
   (** The obligations of the tail step ([PETail], the [pe_wp] case) of a struct at [l] with a
       tail of a trait-object kind, at the metadata of its value: the alignment [a] of the tail

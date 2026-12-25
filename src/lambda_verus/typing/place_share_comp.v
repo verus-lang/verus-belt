@@ -1921,17 +1921,6 @@ Section share_comp.
     pctx_vbptrs K n x bss -∗ ⌜thin_ptr_aligned (pctx_vloc K n x) (syn_align 𝔅)⌝.
   Proof. iIntros (??) "P". iApply pctx_vptrs_ltail_aligned; [done..|]. by iApply pctx_vbptrs_vptrs. Qed.
 
-  (** A struct with a tail of trait objects has an invalid layout. *)
-  Lemma tstruct_vt_invalid L 𝔄lb 𝔄 :
-    syn_kind 𝔄 = MKVt → ¬ lm_valid (syn_meta (tstructₛ L (𝔄lb ++ [𝔄]))).
-  Proof.
-    rewrite syn_kind_meta /= /gtail_meta fmap_app /= last_snoc. intros Hk.
-    destruct (lm_hasdyn (syn_meta 𝔄)) eqn:Hd.
-    { destruct (syn_meta_hasdyn 𝔄 Hd) as [u ->]. simpl. by intros []. }
-    destruct (syn_meta 𝔄) eqn:E; simpl in Hk, Hd |- *; try done; try (by intros []);
-      rewrite ?Hd; by apply lm_kind_vt_invalid.
-  Qed.
-
   (** On a tail path from an aligned root at a valid range, the hole has the alignment fact of
       the root (a trait-object hole is the root: a struct with a trait-object tail is
       invalid). *)

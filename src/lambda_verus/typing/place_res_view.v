@@ -2261,8 +2261,10 @@ Section lty_share_view2.
       [trans lazyE; [apply lazyE_NllftG|done]|..].
     { iIntros (Hh ?) "#Hκ Hh".
       iApply (fields_share_view [] with "LFT PROPH UNIQ [] Hκ Incl1 Hh B1"); [done..| |by iNext].
-      by apply tstruct_head_vvalid. }
-    { iIntros (Hh ?) "#Hκ Hh". iApply (IH with "LFT PROPH UNIQ Hκ Incl2 Hh B2"); done. }
+      change (tstruct_goffs Lay (𝔄lb ++ [sliceₛ 𝔅]) ?pm) with (struct_goffs Lay true (𝔄lb ++ [sliceₛ 𝔅]) pm).
+      rewrite (struct_goffs_slice _ _ _ _ _ PMThin). by apply tstruct_head_vvalid. }
+    { iIntros (Hh ?) "#Hκ Hh". iApply (IH with "LFT PROPH UNIQ Hκ Incl2 Hh B2"); [done..|].
+      by rewrite (struct_goff_slice _ _ _ _ _ PMThin). }
     iModIntro. iApply (step_fupdN_wand with "Upd"). iIntros ">[$ [V1 V2]] !>".
     rewrite /= /view_struct.
     iSplitL; [|iExists bs; iApply (lguards_weaken_later with "Pad"); lia].

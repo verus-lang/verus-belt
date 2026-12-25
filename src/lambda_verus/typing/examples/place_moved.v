@@ -109,7 +109,7 @@ Section place_moved.
       (at the alignment of the pair). *)
   Lemma uninit_moved_pair L I p :
     typed_instr E L I +[p ◁ₗown{8} StructLty PL +[Moved i32t; Moved i32t]]
-      (drop_boxes (StructLty PL +[Moved i32t; Moved i32t]) p;; Skip)%E
+      (drop_boxes (StructLty PL +[Moved i32t; Moved i32t]) p #☠;; Skip)%E
       (λ _, +[p ◁ₗown{8} OfTy (↯{4} 8)])
       (λ post '-[x], λ mask π, True →
         ∀ bs, length bs = 8%nat → post -[(((x.1.1.1, inr <$> bs), ()), [])] mask π).

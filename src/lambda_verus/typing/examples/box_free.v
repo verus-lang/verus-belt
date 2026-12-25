@@ -46,7 +46,7 @@ Section box_free.
       of its layout ([ComputeSize] and [ComputeAlign] of a slice of [i32]), then the block of
       [s]. *)
   Lemma drop_s2_prog nb e :
-    drop_boxes (lt_s2 nb) e =
+    drop_boxes (lt_s2 nb) e (#☠)%E =
       (#☠;; ((#☠;; delete [UnOp (SizeOfOp (LSSlice 4 4))
                 (UnOp MetaOp (Load Na1Ord (ptr_mty MKLen) (e +ₗ #(struct_off SL Sl 1))));
               UnOp (AlignOfOp (LSSlice 4 4)) (UnOp MetaOp (Load Na1Ord (ptr_mty MKLen) (e +ₗ #(struct_off SL Sl 1))));
@@ -55,7 +55,7 @@ Section box_free.
 
   Lemma drop_s2 E L I p nb :
     typed_instr E L I +[p ◁ₗown{syn_bsize (structₛ SL Sl)} lt_s2 nb]
-      (drop_boxes (lt_s2 nb) p;;
+      (drop_boxes (lt_s2 nb) p #☠;;
         delete [ #(Z.of_nat (syn_bsize (structₛ SL Sl))); #(Z.of_nat (syn_align (structₛ SL Sl))); p])%E
       (λ _, +[]) (λ post '-[x], λ mask π,
         fields_rslv_pred s2_rslv x.1.2 π → post -[] mask π).
@@ -109,7 +109,7 @@ Section box_free.
   Proof. done. Qed.
 
   Lemma s5_drop_eq nb nm (vs vi: val) :
-    (drop_boxes (lt5 nb nm vi) (of_val vs);;
+    (drop_boxes (lt5 nb nm vi) (of_val vs) #☠;;
       delete [ #(Z.of_nat (syn_bsize (structₛ SL Sl5))); #(Z.of_nat (syn_align (structₛ SL Sl5)));
         of_val vs])%E = s5_drop (of_val vs) (of_val vi).
   Proof. reflexivity. Qed.
@@ -205,7 +205,7 @@ Section box_free.
       slice of [i32]), then the block of the slice. *)
   Lemma drop_vk E L I p n ns k :
     typed_instr E L I +[p ◁ₗown{n} lt_vk ns k]
-      (drop_boxes (lt_vk ns k) (shr_root_expr (sliceₛ (boxₛ Tₛ)) p);;
+      (drop_boxes (lt_vk ns k) (shr_root_expr (sliceₛ (boxₛ Tₛ)) p) (UnOp MetaOp p);;
         delete [root_size_expr (sliceₛ (boxₛ Tₛ)) p; root_align_expr (sliceₛ (boxₛ Tₛ)) p;
           shr_root_expr (sliceₛ (boxₛ Tₛ)) p])%E
       (λ _, +[]) (λ post '-[x], λ mask π, vk_rslv k x.1.2 π → post -[] mask π).
@@ -237,7 +237,7 @@ Section box_free.
   (** The program: no box to free in the slice place (the element boxes are leaked as folded
       leaves), then the block at the size of [2 + 1 + (n - 3)] pointers. *)
   Lemma drop_moved_root_prog nm (e: expr) :
-    (drop_boxes (lt_mv nm) (shr_root_expr (sliceₛ Biₛ) e);;
+    (drop_boxes (lt_mv nm) (shr_root_expr (sliceₛ Biₛ) e) (UnOp MetaOp e);;
       delete [root_size_expr (sliceₛ Biₛ) e; root_align_expr (sliceₛ Biₛ) e; shr_root_expr (sliceₛ Biₛ) e])%E =
     ((#☠;; ((#☠;; #☠);; #☠));;
       delete [UnOp (SizeOfOp (LSSlice PTR_SIZE PTR_ALIGN)) (UnOp MetaOp e);
@@ -246,7 +246,7 @@ Section box_free.
 
   Lemma drop_moved_root E L I p n nm :
     typed_instr E L I +[p ◁ₗown{n} lt_mv nm]
-      (drop_boxes (lt_mv nm) (shr_root_expr (sliceₛ Biₛ) p);;
+      (drop_boxes (lt_mv nm) (shr_root_expr (sliceₛ Biₛ) p) (UnOp MetaOp p);;
         delete [root_size_expr (sliceₛ Biₛ) p; root_align_expr (sliceₛ Biₛ) p; shr_root_expr (sliceₛ Biₛ) p])%E
       (λ _, +[]) (λ post '-[x], λ mask π,
         Forall (λ _, True) (take 2 x.1.2) ∧ (Forall (λ _, True) (take 1 (drop 2 x.1.2)) ∧
@@ -265,7 +265,7 @@ Section box_free.
   (** ** [v: Box<[i32]>] as a slice place (an unsized root), its elements resolved *)
   Lemma drop_slice_root E L I p n :
     typed_instr E L I +[p ◁ₗown{n} SliceLty i32t]
-      (drop_boxes (SliceLty i32t) (shr_root_expr Sₛ p);;
+      (drop_boxes (SliceLty i32t) (shr_root_expr Sₛ p) (UnOp MetaOp p);;
         delete [root_size_expr Sₛ p; root_align_expr Sₛ p; shr_root_expr Sₛ p])%E
       (λ _, +[]) (λ post '-[x], λ mask π, Forall (λ _, True) x.1.2 → post -[] mask π).
   Proof.
