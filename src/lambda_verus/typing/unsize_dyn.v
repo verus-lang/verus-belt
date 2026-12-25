@@ -12,12 +12,12 @@ Implicit Type 𝔄 𝔅 ℭ 𝔐: syn_type.
 (** * Unsizing to a trait-object tail
 
 [UnsizeDyn Tr α mk tyc vw ty ty' f] ([design_docs/dyn-tails-handover.md], decision T5 (a)): a
-value [x] of the sized type [ty] is laid out as the value [f vt dd x] of the unsized type [ty'],
+value [x] of the sized type [ty] is laid out as the value [f vtable dd x] of the unsized type [ty'],
 whose pointers have the metadata of the trait object of the impl [tyc], [vw] of [Tr] at the
-vtable [vt] ([PMVt vt (ty_mty tyc)]); [dd] is the depth at which the trait object owns its
+vtable [vtable] ([PMVtable vtable (ty_mty tyc)]); [dd] is the depth at which the trait object owns its
 concrete value. The instances are a sized type as the trait object of its impl
 ([unsize_dyn_base]: [T] as [dyn Tr]) and, recursively, the last field of a struct with a tail
-([unsize_dyn_tail]: [S<T>] as [S<U>] if [T] unsizes to [U]). The fancy value of [f vt dd x] is
+([unsize_dyn_tail]: [S<T>] as [S<U>] if [T] unsizes to [U]). The fancy value of [f vtable dd x] is
 that of [x] tagged with the metadata ([unsize_dyn_fval]), as the fancy value of a struct with a
 trait-object tail is its tuple tagged with its metadata ([syn_fval]).
 
@@ -35,17 +35,17 @@ Class UnsizeDyn `{!typeG Σ} {𝔐 ℭ 𝔄 𝔄'} (Tr: trait_spec 𝔐) (α: lf
     (tyc: type ℭ) (vw: ℭ →ₛ 𝔐) (ty: type 𝔄) (ty': type 𝔄')
     (f: thin_ptr → nat * nat → ~~𝔄 → ~~𝔄') : Prop := {
   unsize_dyn_sized : syn_sized 𝔄;
-  unsize_dyn_kind : syn_kind 𝔄' = MKVt;
+  unsize_dyn_kind : syn_kind 𝔄' = MKVtable;
   unsize_dyn_freeze : syn_freeze 𝔄' = false;
-  unsize_dyn_pmeta vt dd x : syn_pmeta (f vt dd x) = PMVt vt (ty_mty tyc);
-  unsize_dyn_vmty vt dd x : syn_vmty (f vt dd x) = syn_mty 𝔄;
-  unsize_dyn_fval vt dd x fv :
-    syn_fval x = Some fv → syn_fval (f vt dd x) = Some (FVDyn vt (ty_mty tyc) fv);
-  unsize_dyn_own vt x d g tid : is_Some (syn_fval x) →
-    dyn_impl Tr α mk tyc vw vt tid ∗ ty_gho_own ty x d g tid ⊢
-      ty_gho_own ty' (f vt (d, g) x) (S (S d)) g tid;
-  unsize_dyn_shr vt dd κ x d g tid : is_Some (syn_fval x) →
-    dyn_impl Tr α mk tyc vw vt tid ∗ ty_shr ty κ x d g tid ⊢ ty_shr ty' κ (f vt dd x) d g tid;
+  unsize_dyn_pmeta vtable dd x : syn_pmeta (f vtable dd x) = PMVtable vtable (ty_mty tyc);
+  unsize_dyn_vmty vtable dd x : syn_vmty (f vtable dd x) = syn_mty 𝔄;
+  unsize_dyn_fval vtable dd x fv :
+    syn_fval x = Some fv → syn_fval (f vtable dd x) = Some (FVDyn vtable (ty_mty tyc) fv);
+  unsize_dyn_own vtable x d g tid : is_Some (syn_fval x) →
+    dyn_impl Tr α mk tyc vw vtable tid ∗ ty_gho_own ty x d g tid ⊢
+      ty_gho_own ty' (f vtable (d, g) x) (S (S d)) g tid;
+  unsize_dyn_shr vtable dd κ x d g tid : is_Some (syn_fval x) →
+    dyn_impl Tr α mk tyc vw vtable tid ∗ ty_shr ty κ x d g tid ⊢ ty_shr ty' κ (f vtable dd x) d g tid;
 }.
 Global Arguments unsize_dyn_sized {_ _ _ _ _ _ _ _ _ _ _ _ _ _} _.
 Global Arguments unsize_dyn_kind {_ _ _ _ _ _ _ _ _ _ _ _ _ _ _}.
@@ -60,15 +60,15 @@ Section unsize_dyn.
   Context `{!typeG Σ}.
 
   (** The metadata of a trait object of the impl [tyc] owns the vtable of the impl. *)
-  Lemma vt_impl_pm_vt_own {𝔐} (Tr: trait_spec 𝔐) {ℭ} (tyc: type ℭ) vw vt tid :
-    vt_impl Tr tyc vw vt tid -∗ pm_vt_own (PMVt vt (ty_mty tyc)).
+  Lemma vtable_impl_pm_vtable_own {𝔐} (Tr: trait_spec 𝔐) {ℭ} (tyc: type ℭ) vw vtable tid :
+    vtable_impl Tr tyc vw vtable tid -∗ pm_vtable_own (PMVtable vtable (ty_mty tyc)).
   Proof.
-    iIntros "[(%ps & Hvt & _) _]". rewrite /pm_vt_own /= right_id /vt_own /=.
+    iIntros "[(%ps & Hvtable & _) _]". rewrite /pm_vtable_own /= right_id /vtable_own /=.
     iSplit; [iPureIntro; apply ty_mty_wf|]. iExists ps. by rewrite /ty_bsize /ty_align.
   Qed.
 
   (** The pointer type of a reference to a value of a trait-object kind. *)
-  Lemma at_thin_ptr_pt_vt 𝔄 pi : syn_kind 𝔄 = MKVt → at_thin_ptr_pt 𝔄 pi = PTRef Immutable pi.
+  Lemma at_thin_ptr_pt_vtable 𝔄 pi : syn_kind 𝔄 = MKVtable → at_thin_ptr_pt 𝔄 pi = PTRef Immutable pi.
   Proof. by destruct 𝔄. Qed.
 
   Set Default Proof Using "All".
@@ -82,74 +82,74 @@ Section unsize_dyn.
     Local Lemma unsize_dyn_unsized : ¬ syn_sized 𝔄'.
     Proof. intros Hs. have := syn_kind_sized _ Hs. by rewrite unsize_dyn_kind. Qed.
 
-    Lemma unsize_dyn_vmty_ty vt dd x : ty_vmty ty' (f vt dd x) = ty_mty ty.
+    Lemma unsize_dyn_vmty_ty vtable dd x : ty_vmty ty' (f vtable dd x) = ty_mty ty.
     Proof. by rewrite -ty_vmty_eq -ty_mty_eq unsize_dyn_vmty. Qed.
 
-    Lemma unsize_dyn_vsize vt dd x : ty_vsize ty' (f vt dd x) = ty_bsize ty.
+    Lemma unsize_dyn_vsize vtable dd x : ty_vsize ty' (f vtable dd x) = ty_bsize ty.
     Proof. by rewrite /ty_vsize unsize_dyn_vmty_ty. Qed.
 
-    Lemma unsize_dyn_vvalid vt dd l x :
-      ty_vvalid ty' l (f vt dd x) ↔ ptr_valid_range l (ty_bsize ty) ∧ ptr_valid vt.
+    Lemma unsize_dyn_vvalid vtable dd l x :
+      ty_vvalid ty' l (f vtable dd x) ↔ ptr_valid_range l (ty_bsize ty) ∧ ptr_valid vtable.
     Proof.
       rewrite ty_vvalid_unsized; [|apply unsize_dyn_unsized].
       by rewrite unsize_dyn_vsize unsize_dyn_pmeta.
     Qed.
 
-    Lemma unsize_dyn_vptr_ok vt dd l x tid :
-      vt_impl Tr tyc vw vt tid -∗ vptr_ok l x -∗ vptr_ok l (f vt dd x).
+    Lemma unsize_dyn_vptr_ok vtable dd l x tid :
+      vtable_impl Tr tyc vw vtable tid -∗ vptr_ok l x -∗ vptr_ok l (f vtable dd x).
     Proof.
       have ? := unsize_dyn_Sized.
       iIntros "Im Vp". iDestruct (vptr_ok_aligned ty with "Vp") as %Hal.
       rewrite ty_vmty_sized in Hal. iApply (vptr_ok_intro ty'); [by rewrite unsize_dyn_vmty_ty|].
-      rewrite unsize_dyn_pmeta. by iApply vt_impl_pm_vt_own.
+      rewrite unsize_dyn_pmeta. by iApply vtable_impl_pm_vtable_own.
     Qed.
 
-    Lemma unsize_dyn_vbytes_frz vt dd l x fbs :
-      is_Some (syn_fval x) → vbytes_frz ty' l (f vt dd x) fbs ⊣⊢ bytes_frz ty l x fbs.
+    Lemma unsize_dyn_vbytes_frz vtable dd l x fbs :
+      is_Some (syn_fval x) → vbytes_frz ty' l (f vtable dd x) fbs ⊣⊢ bytes_frz ty l x fbs.
     Proof.
       have ? := unsize_dyn_Sized. intros [fv Hfv].
-      have Hfv' : syn_fval (f vt dd x) = Some (FVDyn vt (ty_mty tyc) fv) by apply unsize_dyn_fval.
+      have Hfv' : syn_fval (f vtable dd x) = Some (FVDyn vtable (ty_mty tyc) fv) by apply unsize_dyn_fval.
       have Htop : fv_top fv = fv by apply (syn_fval_top_sized x); [apply sized|].
       rewrite -vbytes_frz_sized /vbytes_frz /ty_vfbytes unsize_dyn_vmty_ty
-        (unsize_dyn_vsize vt dd x) ty_vmty_sized ty_vsize_sized -!ty_fval_eq Hfv Hfv' /=.
+        (unsize_dyn_vsize vtable dd x) ty_vmty_sized ty_vsize_sized -!ty_fval_eq Hfv Hfv' /=.
       cbn [fv_top]. iSplit.
       - iIntros "[$ (%R & %fv0 & Fb & %H & C)]". destruct H as ([Hl (fv1 & [= <-] & Hr)] & HR & [= <-]).
         iExists R, fv. rewrite Htop. iFrame "Fb C". iPureIntro. split_and!; [done| |done|done].
         exists fv. by rewrite Htop.
       - iIntros "[$ (%R & %fv0 & Fb & %H & C)]". destruct H as ([Hl (fv1 & [= <-] & Hr)] & HR & [= <-]).
-        iExists R, (FVDyn vt (ty_mty tyc) fv). rewrite Htop. iFrame "Fb C". iPureIntro.
-        split_and!; [done| |done|done]. exists (FVDyn vt (ty_mty tyc) fv).
+        iExists R, (FVDyn vtable (ty_mty tyc) fv). rewrite Htop. iFrame "Fb C". iPureIntro.
+        split_and!; [done| |done|done]. exists (FVDyn vtable (ty_mty tyc) fv).
         split; [done|]. cbn [fv_top]. by rewrite Htop in Hr.
     Qed.
 
-    Lemma unsize_dyn_vbytes_grd G E k vt dd l x :
-      is_Some (syn_fval x) → ptr_valid vt →
-      vbytes_grd G E k ty' l (f vt dd x) ⊣⊢ bytes_grd G E k ty l x.
+    Lemma unsize_dyn_vbytes_grd G E k vtable dd l x :
+      is_Some (syn_fval x) → ptr_valid vtable →
+      vbytes_grd G E k ty' l (f vtable dd x) ⊣⊢ bytes_grd G E k ty l x.
     Proof.
-      intros Hfv Hvt. rewrite /vbytes_grd /bytes_grd unsize_dyn_vvalid.
-      setoid_rewrite (unsize_dyn_vbytes_frz vt dd l x); [|done]. iSplit.
+      intros Hfv Hvtable. rewrite /vbytes_grd /bytes_grd unsize_dyn_vvalid.
+      setoid_rewrite (unsize_dyn_vbytes_frz vtable dd l x); [|done]. iSplit.
       - iIntros "[[% _] $]". done.
       - iIntros "[% $]". done.
     Qed.
 
-    Lemma unsize_dyn_ptr_val vt dd l x :
-      ptr_valid l → ptr_valid vt →
-      syn_val (𝔄:=at_thin_ptrₛ 𝔄') (l, f vt dd x) = Some (VWPtr l (VMVt vt)).
+    Lemma unsize_dyn_ptr_val vtable dd l x :
+      ptr_valid l → ptr_valid vtable →
+      syn_val (𝔄:=at_thin_ptrₛ 𝔄') (l, f vtable dd x) = Some (VWPtr l (VMVtable vtable)).
     Proof.
-      intros Hl Hvt. apply syn_val_at_thin_ptr_gen. rewrite /= unsize_dyn_pmeta. by split_and!.
+      intros Hl Hvtable. apply syn_val_at_thin_ptr_gen. rewrite /= unsize_dyn_pmeta. by split_and!.
     Qed.
 
-    Lemma unsize_dyn_box_val vt dd l bs x :
-      ptr_valid l → ptr_valid vt →
-      syn_val (𝔄:=boxₛ 𝔄') ((l, bs), f vt dd x) = Some (VWPtr l (VMVt vt)).
+    Lemma unsize_dyn_box_val vtable dd l bs x :
+      ptr_valid l → ptr_valid vtable →
+      syn_val (𝔄:=boxₛ 𝔄') ((l, bs), f vtable dd x) = Some (VWPtr l (VMVtable vtable)).
     Proof.
-      intros Hl Hvt. apply syn_val_box_gen. rewrite /= unsize_dyn_pmeta. by split_and!.
+      intros Hl Hvtable. apply syn_val_box_gen. rewrite /= unsize_dyn_pmeta. by split_and!.
     Qed.
 
     (** A reference to a value of [ty'] is not checked for its referent ([syn_freeze]). *)
     Lemma unsize_dyn_nsafe κ : mty_nsafe (ty_mty (shr_ty κ ty')) = 0%nat.
     Proof.
-      rewrite -ty_mty_eq /syn_mty /= at_thin_ptr_pt_vt; [|apply unsize_dyn_kind].
+      rewrite -ty_mty_eq /syn_mty /= at_thin_ptr_pt_vtable; [|apply unsize_dyn_kind].
       by rewrite /= unsize_dyn_freeze.
     Qed.
   End laws.
@@ -157,21 +157,21 @@ Section unsize_dyn.
 
   (** The instances. *)
   Global Instance unsize_dyn_base {𝔐} (Tr: trait_spec 𝔐) α mk {ℭ} `{!Sized ℭ} (tyc: type ℭ) vw :
-    UnsizeDyn Tr α mk tyc vw tyc (dyn_ty Tr α mk) (λ vt dd xc, dyn_of tyc vw vt dd xc).
+    UnsizeDyn Tr α mk tyc vw tyc (dyn_ty Tr α mk) (λ vtable dd xc, dyn_of tyc vw vtable dd xc).
   Proof.
     split.
     - apply sized.
     - done.
     - done.
     - done.
-    - intros vt dd xc. rewrite /syn_vmty /= /vt_mty.
+    - intros vtable dd xc. rewrite /syn_vmty /= /vtable_mty.
       rewrite (_ : mty_wfb (ty_mty tyc) = true); [by rewrite (ty_mty_eq tyc)|].
       apply Is_true_true_1, mty_wfb_correct, ty_mty_wf.
-    - intros vt dd xc fv Hfv. rewrite /= /dyn_of /= -ty_fval_eq Hfv. done.
-    - intros vt xc d g tid [fv Hfv]. iIntros "[#Im Own]". iSplit; [iPureIntro; simpl; lia|].
+    - intros vtable dd xc fv Hfv. rewrite /= /dyn_of /= -ty_fval_eq Hfv. done.
+    - intros vtable xc d g tid [fv Hfv]. iIntros "[#Im Own]". iSplit; [iPureIntro; simpl; lia|].
       iExists ℭ, tyc, vw, xc. iFrame "Im Own". iPureIntro.
       apply dyn_of_match. rewrite -ty_fval_eq Hfv. by eexists.
-    - intros vt dd κ xc d g tid [fv Hfv]. iIntros "[#Im Shr]".
+    - intros vtable dd κ xc d g tid [fv Hfv]. iIntros "[#Im Shr]".
       iExists ℭ, tyc, vw, xc. iFrame "Im". iSplit.
       + iPureIntro. apply dyn_of_match. rewrite -ty_fval_eq Hfv. by eexists.
       + iExists d, g. by iFrame "Shr".
@@ -181,7 +181,7 @@ Section unsize_dyn.
       {𝔄l 𝔄 𝔄'} L (tyl: typel 𝔄l) (ty: type 𝔄) (ty': type 𝔄') f :
     UnsizeDyn Tr α mk tyc vw ty ty' f →
     UnsizeDyn Tr α mk tyc vw (tstruct_ty L (tyl h++ +[ty])) (tstruct_ty L (tyl h++ +[ty']))
-      (λ vt dd, plast_map (f vt dd)).
+      (λ vtable dd, plast_map (f vtable dd)).
   Proof.
     intros Hu. have Hs : Sized 𝔄 := unsize_dyn_sized Hu. split.
     - by apply tstruct_sized.
@@ -189,22 +189,22 @@ Section unsize_dyn.
       have Hk := unsize_dyn_kind (UnsizeDyn:=Hu). rewrite syn_kind_meta in Hk.
       destruct (syn_meta 𝔄'); simpl in *; done.
     - rewrite /= forallb_app /= unsize_dyn_freeze. by rewrite !andb_false_r.
-    - intros vt dd x. by rewrite syn_pmeta_tstruct /plast_map plast_psnoc unsize_dyn_pmeta.
-    - intros vt dd x. rewrite syn_vmty_tstruct.
+    - intros vtable dd x. by rewrite syn_pmeta_tstruct /plast_map plast_psnoc unsize_dyn_pmeta.
+    - intros vtable dd x. rewrite syn_vmty_tstruct.
       rewrite /plast_map plast_psnoc unsize_dyn_vmty. by rewrite syn_mty_tstruct_sized.
-    - intros vt dd x fv Hfv. move: Hfv. rewrite !syn_fval_tstruct_eq /plast_map psepl_psnoc plast_psnoc.
+    - intros vtable dd x fv Hfv. move: Hfv. rewrite !syn_fval_tstruct_eq /plast_map psepl_psnoc plast_psnoc.
       rewrite (syn_pmeta_sized (plast x)); [|done].
       destruct (mapM _ _) as [fvs|]; [|done]. destruct (syn_fval (plast x)) as [fvt|] eqn:Ht; [|done].
-      intros [= <-]. rewrite (unsize_dyn_fval (UnsizeDyn:=Hu) vt dd _ fvt Ht) unsize_dyn_pmeta /=.
+      intros [= <-]. rewrite (unsize_dyn_fval (UnsizeDyn:=Hu) vtable dd _ fvt Ht) unsize_dyn_pmeta /=.
       by rewrite (syn_fval_top_sized (plast x) fvt).
-    - intros vt x d g tid Hfv. iIntros "[#Im Own]".
+    - intros vtable x d g tid Hfv. iIntros "[#Im Own]".
       rewrite /= !fields_ty_gho_own_app /plast_map psepl_psnoc /psnoc papp_sepr !psepr_last /=.
       iDestruct "Own" as "[H [T $]]".
       iDestruct (ty_gho_own_depth_mono _ d g (S (S d)) g with "H") as "[$ _]"; [lia|lia|].
       iApply (unsize_dyn_own with "[$Im $T]"). move: Hfv.
       rewrite syn_fval_tstruct_eq. destruct (mapM _ _); [|by intros []].
       destruct (syn_fval (plast x)); [by eexists|by intros []].
-    - intros vt dd κ x d g tid Hfv. iIntros "[#Im Shr]".
+    - intros vtable dd κ x d g tid Hfv. iIntros "[#Im Shr]".
       rewrite /= !fields_ty_shr_app /plast_map psepl_psnoc /psnoc papp_sepr !psepr_last /=.
       iDestruct "Shr" as "[$ [T $]]".
       iApply (unsize_dyn_shr with "[$Im $T]"). move: Hfv.
@@ -234,26 +234,26 @@ Section unsize_dyn.
       (ty: type 𝔄) (ty': type 𝔄') f `{!UnsizeDyn Tr α mk tyc vw ty ty' f} κ p q E L I :
     lctx_lft_alive E L κ → lctx_lft_incl E L α (ty_lft tyc) → elctx_sat E L tyc.(ty_E) →
     (mk_send mk → Send tyc) → (mk_sync mk → Sync tyc) → (tr_uniq Tr → view_proph_inj vw) →
-    typed_instr E L I +[p ◁ᵥ &shr{κ} ty; q ◁ᵥ vt_ptr_ty Tr tyc vw]
+    typed_instr E L I +[p ◁ᵥ &shr{κ} ty; q ◁ᵥ vtable_ptr_ty Tr tyc vw]
       (BinOp (ConstructWideOp (syn_ptr_type (at_thin_ptrₛ 𝔄'))) p q)
       (λ v, +[v ◁ᵥ &shr{κ} ty'])
       (λ post '-[a; v], post -[(a.1, f v.1 (0, 0)%nat a.2)]).
   Proof.
     have ? : Sized 𝔄 by eapply unsize_dyn_sized; apply _.
     intros Alv Hα HE Hs Hy HA.
-    iIntros (tid post mask iκs [[l x] [[vt []] []]]) "#LFT #LCNT #TIME _ _ #E L $ (p & q & _) Obs".
+    iIntros (tid post mask iκs [[l x] [[vtable []] []]]) "#LFT #LCNT #TIME _ _ #E L $ (p & q & _) Obs".
     iDestruct (Hα with "L") as "#Hα". iDestruct (HE with "L") as "#HE".
     iDestruct (Alv with "LCNT L E") as "#Alv".
     iDestruct ("Hα" with "E") as "#Hα'". iDestruct ("HE" with "E") as "#HE'".
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ #Own".
     have [-> Hl] : w = VPtr l ∧ ptr_valid l.
     { rewrite -ty_val_eq in Hw. by apply syn_val_at_thin_ptr in Hw. }
-    wp_bind q. iApply (wp_val with "q"). iIntros (wq dq Hq Hwq) "_ #Vt".
-    have [-> Hvt] : wq = VPtr vt ∧ ptr_valid vt.
-    { rewrite -ty_val_eq in Hwq. by apply syn_val_vt_ptr in Hwq. }
+    wp_bind q. iApply (wp_val with "q"). iIntros (wq dq Hq Hwq) "_ #Vtable".
+    have [-> Hvtable] : wq = VPtr vtable ∧ ptr_valid vtable.
+    { rewrite -ty_val_eq in Hwq. by apply syn_val_vtable_ptr in Hwq. }
     destruct d as [|d]; [done|].
-    iAssert (dyn_impl Tr α mk tyc vw vt tid) as "#Im".
-    { iFrame "Vt Hα' HE'". iPureIntro. done. }
+    iAssert (dyn_impl Tr α mk tyc vw vtable tid) as "#Im".
+    { iFrame "Vtable Hα' HE'". iPureIntro. done. }
     iDestruct "Own" as "(%Hv & #Vp & #Bytes & #Shr)".
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [solve_ndisj|]. iIntros "£ _".
     iDestruct (lc_weaken ((S d + 1) + S (S d)) with "£") as "[£ £c]";
@@ -261,14 +261,14 @@ Section unsize_dyn.
     iDestruct (vbytes_grd_trans_r with "Alv Bytes") as "BytesL".
     iMod (vbytes_grd_fval with "BytesL L £") as "[$ %Hfv]"; [solve_ndisj|].
     rewrite -ty_fval_eq in Hfv.
-    set y := f vt (0, 0)%nat x.
-    have Hval : (shr_ty κ ty').(ty_val) (l, y) = Some (VWPtr l (VMVt vt)).
+    set y := f vtable (0, 0)%nat x.
+    have Hval : (shr_ty κ ty').(ty_val) (l, y) = Some (VWPtr l (VMVtable vtable)).
     { rewrite -ty_val_eq. by apply (unsize_dyn_ptr_val Tr α mk tyc vw ty ty' f). }
     rewrite ty_vvalid_sized in Hv.
     have Hv' : ty_vvalid ty' l y by apply (unsize_dyn_vvalid Tr α mk tyc vw ty ty' f).
     iAssert ((shr_ty κ ty').(ty_gho_own) (l, y) (S d) (S d) tid)%I as "#Own'".
     { rewrite /= /by_succ. iSplit; [done|].
-      iSplit; [by iApply (unsize_dyn_vptr_ok Tr α mk tyc vw ty ty' f with "Vt Vp")|].
+      iSplit; [by iApply (unsize_dyn_vptr_ok Tr α mk tyc vw ty ty' f with "Vtable Vp")|].
       iSplit.
       - rewrite /shr_ty_own (unsize_dyn_vbytes_grd Tr α mk tyc vw ty ty' f) //.
         by rewrite -vbytes_grd_sized.
@@ -295,7 +295,7 @@ Section unsize_dyn.
       (ty: type 𝔄) (ty': type 𝔄') f `{!UnsizeDyn Tr α mk tyc vw ty ty' f} n p q E L I :
     n = ty_bsize ty → lctx_lft_incl E L α (ty_lft tyc) → elctx_sat E L tyc.(ty_E) →
     (mk_send mk → Send tyc) → (mk_sync mk → Sync tyc) → (tr_uniq Tr → view_proph_inj vw) →
-    typed_instr E L I +[p ◁ᵥ own_ty n ty; q ◁ᵥ vt_ptr_ty Tr tyc vw]
+    typed_instr E L I +[p ◁ᵥ own_ty n ty; q ◁ᵥ vtable_ptr_ty Tr tyc vw]
       (BinOp (ConstructWideOp (syn_ptr_type (boxₛ 𝔄'))) p q)
       (λ v, +[v ◁ᵥ own_ty 0 ty'])
       (λ post '-[a; v], λ mask π, ∀ dd, post -[(a.1, f v.1 dd a.2)] mask π).
@@ -304,17 +304,17 @@ Section unsize_dyn.
     have Hus : ¬ syn_sized 𝔄'.
     { intros Hs'. have := syn_kind_sized _ Hs'. by rewrite (unsize_dyn_kind (f:=f)). }
     intros -> Hα HE Hs Hy HA.
-    iIntros (tid post mask iκs [[[l bs] x] [[vt []] []]]) "#LFT _ #TIME _ _ #E L $ (p & q & _) Obs".
+    iIntros (tid post mask iκs [[[l bs] x] [[vtable []] []]]) "#LFT _ #TIME _ _ #E L $ (p & q & _) Obs".
     iDestruct (Hα with "L") as "#Hα". iDestruct (HE with "L") as "#HE". iFrame "L".
     iDestruct ("Hα" with "E") as "#Hα'". iDestruct ("HE" with "E") as "#HE'".
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ Own".
     inv_ptr_val Hw. cbn [of_val].
-    wp_bind q. iApply (wp_val with "q"). iIntros (wq dq Hq Hwq) "_ #Vt".
-    have [-> Hvt] : wq = VPtr vt ∧ ptr_valid vt.
-    { rewrite -ty_val_eq in Hwq. by apply syn_val_vt_ptr in Hwq. }
+    wp_bind q. iApply (wp_val with "q"). iIntros (wq dq Hq Hwq) "_ #Vtable".
+    have [-> Hvtable] : wq = VPtr vtable ∧ ptr_valid vtable.
+    { rewrite -ty_val_eq in Hwq. by apply syn_val_vtable_ptr in Hwq. }
     destruct d as [|d]; [done|].
-    iAssert (dyn_impl Tr α mk tyc vw vt tid) as "#Im".
-    { iFrame "Vt Hα' HE'". iPureIntro. done. }
+    iAssert (dyn_impl Tr α mk tyc vw vtable tid) as "#Im".
+    { iFrame "Vtable Hα' HE'". iPureIntro. done. }
     iApply (wp_cumulative_time_receipt_linear with "TIME ⧖"); [solve_ndisj|]. iIntros "⧗".
     iDestruct (cumulative_time_receipt_sep 1 (S (S d)) with "⧗") as "[⧗c ⧗]".
     iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗c ⧖") as "[_ £]";
@@ -326,8 +326,8 @@ Section unsize_dyn.
     iAssert ⌜is_Some (syn_fval x)⌝%I as %Hfv.
     { iDestruct "Bytes" as "[_ (%R & %fv & _ & %HB & _)]". destruct HB as (_ & _ & ?).
       iPureIntro. rewrite (ty_fval_eq ty). by eexists. }
-    set y := f vt (d, S d) x.
-    have Hval : (own_ty 0 ty').(ty_val) ((l, bs), y) = Some (VWPtr l (VMVt vt)).
+    set y := f vtable (d, S d) x.
+    have Hval : (own_ty 0 ty').(ty_val) ((l, bs), y) = Some (VWPtr l (VMVtable vtable)).
     { rewrite -ty_val_eq. by apply (unsize_dyn_box_val Tr α mk tyc vw ty ty' f). }
     iAssert ((own_ty 0 ty').(ty_gho_own) ((l, bs), y) (S (S (S d))) (S (S (S d))) tid)%I
       with "[Bytes Free Gho]" as "Own'".
@@ -336,7 +336,7 @@ Section unsize_dyn.
         (unsize_dyn_vsize Tr α mk tyc vw ty ty' f).
       iFrame "Bytes Free".
       iSplitR; [iSplit; [iPureIntro; by apply (unsize_dyn_vvalid Tr α mk tyc vw ty ty' f)|]|].
-      { by iApply (unsize_dyn_vptr_ok Tr α mk tyc vw ty ty' f with "Vt Vp"). }
+      { by iApply (unsize_dyn_vptr_ok Tr α mk tyc vw ty ty' f with "Vtable Vp"). }
       iNext. iDestruct (unsize_dyn_own with "[$Im $Gho]") as "Gho"; [done|].
       iDestruct (ty_gho_own_depth_mono _ _ _ (S (S d)) (S (S (S d))) with "Gho") as "[$ _]"; lia. }
     (* The check of the constructed pointer, from the law of the box. *)
@@ -361,11 +361,11 @@ Section unsize_dyn.
       (vw: ℭ →ₛ 𝔐) n p q E L I :
     n = ty_bsize ty → lctx_lft_incl E L α (ty_lft ty) → elctx_sat E L ty.(ty_E) →
     (mk_send mk → Send ty) → (mk_sync mk → Sync ty) → (tr_uniq Tr → view_proph_inj vw) →
-    typed_instr E L I +[p ◁ᵥ own_ty n ty; q ◁ᵥ vt_ptr_ty Tr ty vw]
+    typed_instr E L I +[p ◁ᵥ own_ty n ty; q ◁ᵥ vtable_ptr_ty Tr ty vw]
       (BinOp (ConstructWideOp (syn_ptr_type (boxₛ (dynₛ 𝔐)))) p q)
       (λ v, +[v ◁ᵥ own_ty 0 (dyn_ty Tr α mk)])
       (λ post '-[a; v], λ mask π, ∀ dd, post -[(a.1, dyn_of ty vw v.1 dd a.2)] mask π).
-  Proof. apply (type_unsize_dyn_gen_own_instr Tr α mk ty vw ty (dyn_ty Tr α mk) (λ vt dd xc, dyn_of ty vw vt dd xc)). Qed.
+  Proof. apply (type_unsize_dyn_gen_own_instr Tr α mk ty vw ty (dyn_ty Tr α mk) (λ vtable dd xc, dyn_of ty vw vtable dd xc)). Qed.
 
   (** [&T] to [&dyn Tr + α] ([ConstructWidePointer], [ConstructWideOp], with the vtable
       pointer [q] of an impl [ty], [vw] of [Tr]): the reference keeps its location and its
@@ -377,11 +377,11 @@ Section unsize_dyn.
       (vw: ℭ →ₛ 𝔐) κ p q E L I :
     lctx_lft_alive E L κ → lctx_lft_incl E L α (ty_lft ty) → elctx_sat E L ty.(ty_E) →
     (mk_send mk → Send ty) → (mk_sync mk → Sync ty) → (tr_uniq Tr → view_proph_inj vw) →
-    typed_instr E L I +[p ◁ᵥ &shr{κ} ty; q ◁ᵥ vt_ptr_ty Tr ty vw]
+    typed_instr E L I +[p ◁ᵥ &shr{κ} ty; q ◁ᵥ vtable_ptr_ty Tr ty vw]
       (BinOp (ConstructWideOp (syn_ptr_type (at_thin_ptrₛ (dynₛ 𝔐)))) p q)
       (λ v, +[v ◁ᵥ &shr{κ} (dyn_ty Tr α mk)])
       (λ post '-[a; v], post -[(a.1, dyn_of ty vw v.1 (0, 0) a.2)]).
-  Proof. apply (type_unsize_dyn_gen_shr_instr Tr α mk ty vw ty (dyn_ty Tr α mk) (λ vt dd xc, dyn_of ty vw vt dd xc)). Qed.
+  Proof. apply (type_unsize_dyn_gen_shr_instr Tr α mk ty vw ty (dyn_ty Tr α mk) (λ vtable dd xc, dyn_of ty vw vtable dd xc)). Qed.
 
   (** The size and the alignment of the referent of a shared reference [p] to a value of an
       unsized type, from the metadata of [p]: MiniRust's [ComputeSize] or [ComputeAlign] of the
@@ -409,8 +409,8 @@ Section unsize_dyn.
     iAssert (WP UnOp ((if sz_of then SizeOfOp else AlignOfOp) (lm_strategy (syn_meta 𝔄)))
       (UnOp MetaOp (MLit (ptr_value l (syn_pmeta x)))) {{ v, ⌜v = #n⌝ }})%I as "WP".
     { iAssert (WP MLit (ptr_value l (syn_pmeta x)) {{ w, ⌜w = MLitV (ptr_value l (syn_pmeta x))⌝ ∗
-          True ∗ ▷ pm_vt_own (syn_pmeta x) }})%I as "HWP".
-      { iApply wp_value. iSplit; [done|]. iSplit; [done|]. iNext. by iApply vptr_ok_vt. }
+          True ∗ ▷ pm_vtable_own (syn_pmeta x) }})%I as "HWP".
+      { iApply wp_value. iSplit; [done|]. iSplit; [done|]. iNext. by iApply vptr_ok_vtable. }
       destruct sz_of.
       - iApply (wp_wand with "[HWP]"); [iApply (wp_size_of_pm _ _ l l); [done..|iApply "HWP"]|].
         iIntros (v) "[-> _]". iPureIntro. rewrite /n syn_msize_vmty // -/(syn_vmty x) (ty_vmty_eq ty) //.

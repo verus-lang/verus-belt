@@ -50,16 +50,16 @@ Section pcell_move.
     let: "perm" := PCellNew ["c"] in                            (* c: a cell *)
     let: "q" := (Alloc #8 #4) in
     let: "five" := MLit (VInt 5) in
-    pe_addr ((PEVal "q") .*{structₛ UL Ul0} .[struct_off UL Ul0 0]) <-{MInt i32} "five";;  (* q.0 = 5 *)
+    pe_addr ((PEVal "q") .*{structₛ UL Ul0} .[struct_offset UL Ul0 0]) <-{MInt i32} "five";;  (* q.0 = 5 *)
     let: "v" := !ᵐ{MInt i32} (pe_addr ((PEVal "c") .*{cellₛ})) in                     (* move *c out *)
-    pe_addr ((PEVal "q") .*{structₛ UL Ul1} .[struct_off UL Ul1 1]) <-{MInt i32} "v";;  (* q.1 = v *)
+    pe_addr ((PEVal "q") .*{structₛ UL Ul1} .[struct_offset UL Ul1 1]) <-{MInt i32} "v";;  (* q.1 = v *)
     (#☠;; delete [ #4; #4; "c"]);;                            (* drop c (moved out) *)
     let: "r" := (Alloc #8 #4) in
     let: "pair" := !ᵐ{syn_mty pairₛ} (pe_addr ((PEVal "q") .*{pairₛ})) in             (* move *q out *)
     pe_addr ((PEVal "r") .*{uninitₛ 8 4}) <-{syn_mty pairₛ} "pair";;                        (* *r = pair *)
     (#☠;; delete [ #8; #4; "q"]);;                            (* drop q (moved out) *)
     let: "s" := (Alloc #4 #4) in
-    let: "w" := !ᵐ{MInt i32} (pe_addr ((PEVal "r") .*{pairₛ} .[struct_off UL Ul2 1])) in
+    let: "w" := !ᵐ{MInt i32} (pe_addr ((PEVal "r") .*{pairₛ} .[struct_offset UL Ul2 1])) in
                                                           (* move r.1 out *)
     pe_addr ((PEVal "s") .*{uninitₛ 4 4}) <-{MInt i32} "w";;                                (* *s = w *)
     ((#☠;; (#☠;; #☠));; delete [ #8; #4; "r"]);;               (* drop r *)

@@ -76,14 +76,14 @@ design doc.
     for now: `lty_cpdb (UnionLty _ _ b _) = negb b`, `lty_is_cpd … = (b = false)` (otherwise
     `ltype_own_uniq_cpd` fails, `False` vs a `cpd_own` body); revisit in S5a.
 11. **Byte layer (S1 item 2).** Offset maps on `plist`s of options in `bytes_layout.v`:
-    `popt_map_off` (`Some a ↦ Some (f o a)`), `popt_all_off` (conjunction over the `Some`
-    entries), `popt_zip_off` (`Some a, v ↦ f o a <$> v`; `None, v ↦ v`). The chunks of
+    `popt_map_offset` (`Some a ↦ Some (f o a)`), `popt_all_offset` (conjunction over the `Some`
+    entries), `popt_zip_offset` (`Some a, v ↦ f o a <$> v`; `None, v ↦ v`). The chunks of
     `prfn_den_bt`/`prfn_bt_val`/`prfn_bexact` at an unfolded union are
-    `union_bchunks UL rc rs bs` (`popt_fold_off` of `union_merge_at` of each valid field's slice
+    `union_bchunks UL rc rs bs` (`popt_fold_offset` of `union_merge_at` of each valid field's slice
     of `bs`, from `rc`; `union_bchunks_ponly`). `prfn_sval` at a union: same chunks, every
     entry both `None` or both `Some` and related. `prfn_bexact_union_fill`'s statement now has
     `ponly i (Some r)` for `pinj i r`; the other `prfn_union` lemmas kept their statements.
-    Deleted: `psum_ponly_off`, `psum_osz`, `psum_ponly_zip_off` (+ lemmas), `prfn_rsv_union'`
+    Deleted: `psum_ponly_offset`, `psum_osz`, `psum_ponly_zip_offset` (+ lemmas), `prfn_rsv_union'`
     (union.v; its only user, lpath.v, should use `prfn_rsv_union`, now an `↔`).
 12. **ltype.v syntax.** `UnionLty UL tyl ushr lts` at the position of `UnionFieldLty` (the case
     numbers of `lty_ind'` are unchanged; the case is `HForall (λ _ ol, ∀ lt, ol = Some lt → P _ lt)
@@ -128,7 +128,7 @@ design doc.
     `usibs rs i → syn_nocell (𝔅l !!ₗ i) ∧ ∀ π, prfn_bmask r' … π = replicate … None`
     (producers have `NoCellL 𝔄l` from `pctx_swf`, decision 7). New lemmas in `ltype.v` (before
     `ltype_owned_bytes_unblock_gen`): `plist_eq_lookup`, `pset_lookup_ne`,
-    `popt_map_off_lookup`, `popt_fold_off_fin_ind'`, `ucell_go_nocell`,
+    `popt_map_offset_lookup`, `popt_fold_offset_fin_ind'`, `ucell_go_nocell`,
     `union_fval_nocell_entries`, `syn_fval_union_nocell`, `union_ty_own_laterN_all`,
     `union_ty_own_laterN_pset`, `oprop_laterN_mono`, `prfn_in_val`, `lty_pgho_Some`,
     `prfn_den_bt_union_inr`.
@@ -143,7 +143,7 @@ design doc.
     = None) ∨ NoCellL 𝔄l`. Generic: `hcmap_hlist_set`, `hmap_hlist_set`,
     `hlookup_hlist_set_ne`, `uftys_hlist_set`, `foldr_and_hlist_set`, `uchildren_impl`,
     `upat_p_ext`, `upat_p_union_put`, `pset_pset`, `uin_entries_lookup`, `uin_entries_pset`,
-    `prfn_rsv_union_all` (↔ over the `Some` entries), `popt_fold_off_ext`,
+    `prfn_rsv_union_all` (↔ over the `Some` entries), `popt_fold_offset_ext`,
     `prfn_den_union_dep`.
     - `lty_rfn (UnionLty _ _ _ lts) x ζm q = if decide (upat_p x.2 = hcmap (λ _ ol, bool_decide
       (is_Some ol)) lts) then inr (x.1, uentries_rfn lts ζm q x.2) else prfn_dummy x`
@@ -165,7 +165,7 @@ design doc.
     - Frame: `pctx_ogown … (PUnionF UL tyl os i w K) x ζm q d g tid l = ⌜upat_p x.2 = uf_pat
       os i ∧ uf_swf os i⌝ ∗ ([∗ list] j ∈ fin_enum (length 𝔄l), ufpassive UL os i m x d g tid
       j) ∗ union_rest UL 𝔄l i x.1 l ∗ pctx_ogown o false false K n pm m (union_get i x w) ζm
-      (fcode i ++ q) d g tid (l +ₗ union_off UL 𝔄l i)`, with `ufpassive … j := if decide (j =
+      (fcode i ++ q) d g tid (l +ₗ union_offset UL 𝔄l i)`, with `ufpassive … j := if decide (j =
       i) then True else match os +!! j with Some u => ∃ y, ⌜x.2 -!! j = Some y⌝ ∗ ⌜uent_ok UL
       𝔄l x.1 j y⌝ ∗ ▷^m ty_gho_own u y d g tid | None => True end` (mirrors `upassive` with
       `lty_pgho m (OfTy u)`, `rs -!! j = Some (inl (PlaceIn y))` ↔ `x.2 -!! j = Some y` under
@@ -215,11 +215,11 @@ design doc.
     union_fchunks bs` by `urest_ok`; a passive entry is related to its field's bytes by
     `uent_ok_pbrel` (plain bytes: `frepr` of `FVUnion _ []`, then `pbrel_repr`). Without
     siblings `rs = ponly i (Some r')` and the old proofs apply. Helpers: `prfn_uchunks_uin`,
-    `prfn_den_bt_union_uin`, `fbs_plain_mid`, `popt_all_off_intro`.
+    `prfn_den_bt_union_uin`, `fbs_plain_mid`, `popt_all_offset_intro`.
 18. **Masks** (bmask_plug.v): `prfn_bmask_union` keeps its statement (`bmask_merge_none`:
     merging into an all-`None` mask is inserting); `prfn_bmask_unionp` is the mask of
     `inr (rc, pset (uin_entries xs) i (Some r))` (the refinement of `pctx_rfn (PUnionF …)`),
-    by `popt_fold_off_only`/`popt_fold_off_id` (passive entries merge all-`None` masks,
+    by `popt_fold_offset_only`/`popt_fold_offset_id` (passive entries merge all-`None` masks,
     `bmask_merge_nones`). `pctx_hfits` at `PUnionF` uses the path `fcode i ++ q`.
 
 19. **Frame at byte trees** (`pctx_obgown`, pctx_tree.v) at `PUnionF UL tyl os i w K`:
@@ -693,10 +693,10 @@ design doc.
         `(b || ults_ofty lts) = true` (in focus mode the children must be leaves; solved by
         computation), `pctx_ukpos K = UNone` (below no unique borrow; solved by computation),
         `elctx_sat E L (ty_outlives_E ty α)`, `lctx_lft_alive E L (pctx_alv K (UnionLty UL tyl b
-        lts) ⊓ α)`; program `&ˢ (pctx_vexpr K p +ₗ #(union_off UL 𝔄l i))`; result `v ◁ᵥ &shr{α}
+        lts) ⊓ α)`; program `&ˢ (pctx_vexpr K p +ₗ #(union_offset UL 𝔄l i))`; result `v ◁ᵥ &shr{α}
         ty; p ◁ₗ pctx_plug K (UnionLty UL tyl true (hlist_set lts i (Some (ShrBlocked (OfTy ty)
         α))))`; spec `∀ y, (pctx_get K x.1).2 -!! i = Some y → post -[(pctx_vloc K (syn_bsize
-        (unionₛ UL 𝔄l)) x.1 +ₗ union_off UL 𝔄l i, y); x]`. **No `α ⊑ pctx_blft K` premise** (it is
+        (unionₛ UL 𝔄l)) x.1 +ₗ union_offset UL 𝔄l i, y); x]`. **No `α ⊑ pctx_blft K` premise** (it is
         vacuous below no unique borrow) and no premise relating `α` to other shares.
       - `type_reshare_union_field_instr K tyl lts i ty β α`: `lts +!! i = Some (ShrBlocked (OfTy
         ty) β)`, `lctx_lft_incl E L α β`, the alive condition; same program and spec; place
@@ -709,7 +709,7 @@ design doc.
         UnionLty UL tyl false (uofty os)`, alive condition with `ty_lft (union_ty UL (uftys tyl
         os))`, spec `post -[x]` (by `type_change_vplace_instr`).
       - `type_read_union_field_pool_instr K tyl lts j ty`: `lts +!! j = Some (OfTy ty)`, `Copy ty`,
-        the alive condition; program `!ᶜ{ty_mty ty} (pctx_vexpr K p +ₗ #(union_off UL 𝔄l j))`;
+        the alive condition; program `!ᶜ{ty_mty ty} (pctx_vexpr K p +ₗ #(union_offset UL 𝔄l j))`;
         spec `∀ y, (pctx_get K x.1).2 -!! j = Some y → post -[y; x]`; place unchanged (guarded
         load `wp_load_na_guarded_gen` by `own_frac γ q₀`).
     - **D14 not done (needs a user decision).** Excluding the generic share at a direct union
@@ -882,14 +882,14 @@ design doc.
 
 ## Work plan for S1+S2 (in dependency order)
 
-1. `lstate.v`: union refinement `rc * plist (option prfn)`; `popt_fold_off` (offset fold over
-   the `Some` entries, in `off_folds`); `bmask_merge`; `prfn_bmask`/`prfn_uchunks`/`prfn_den`/
+1. `lstate.v`: union refinement `rc * plist (option prfn)`; `popt_fold_offset` (offset fold over
+   the `Some` entries, in `offset_folds`); `bmask_merge`; `prfn_bmask`/`prfn_uchunks`/`prfn_den`/
    `prfn_rsv`/`prfn_wit` union cases; `prfn_union i rc r := inr (rc, ponly i (Some r))` (the
    one-field refinement; its lemmas keep their statements, `prfn_rsv_union` is now an `↔`);
    `psum_ponly` deleted. (done, in the worktree)
 2. Byte layer before `ltype.v` (`bytes_layout.v`, `pbrel_nodes.v`, `bytes_exact.v`, `union.v`):
-   `popt_map_off`/`popt_all_off`/`popt_zip_off`; the union cases of `prfn_den_bt` (chunks:
-   `popt_fold_off` of `union_merge_at` of each valid field's slice of the tree, from `rc`),
+   `popt_map_offset`/`popt_all_offset`/`popt_zip_offset`; the union cases of `prfn_den_bt` (chunks:
+   `popt_fold_offset` of `union_merge_at` of each valid field's slice of the tree, from `rc`),
    `prfn_bexact`, `prfn_bt_val`, `prfn_bpins_t`, `prfn_sval` (every entry: both `None`, or
    both `Some` and related); the `prfn_union` lemmas keep their statements; lemmas for the
    focus refinement with passive entries (`prfn_unionp i rc ys r := inr (rc, pset (pmap

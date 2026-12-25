@@ -69,22 +69,22 @@ Section shr_ty_fields.
   Lemma type_shr_ty_field_instr {𝔄lb 𝔄 𝔄la} κ Lay (tb: typel 𝔄lb) (ty: type 𝔄)
       (ta: typel 𝔄la) p E L I :
     typed_instr E L I +[p ◁ᵥ &shr{κ} (struct_ty Lay (tb h++ ty +:: ta))]
-      (p +ₗ #(struct_off Lay (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)))%E
+      (p +ₗ #(struct_offset Lay (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)))%E
       (λ v, +[v ◁ᵥ &shr{κ} ty])
-      (λ post '-[a], post -[((a.1 +ₗ struct_off Lay (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)),
+      (λ post '-[a], post -[((a.1 +ₗ struct_offset Lay (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)),
         phd (psepr (Xl:=𝔄lb) a.2))]).
   Proof.
     iIntros (tid post mask iκs [[l x] []]) "_ _ _ _ _ _ $ $ [p _] Obs".
     wp_bind p. iApply (wp_val with "p"). iIntros (w d Hp Hw) "#⧖ #Own".
     inv_ptr_val Hw. wp_op.
-    set o := struct_off Lay (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb).
+    set o := struct_offset Lay (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb).
     iExists -[((l +ₗ o), phd (psepr x))]. iFrame "Obs". iSplit; [|done].
     destruct d as [|d]; [done|]. rewrite /= /by_succ.
     iDestruct "Own" as "(%Hv & #Vp & #Pt & Shr)".
     iDestruct "Vp" as "[%Hal _]". apply lm_vmty_aligned in Hal.
     rewrite ty_vvalid_sized in Hv. iEval (rewrite shr_ty_own_sized) in "Pt".
     have Hvo : ptr_valid_range (l +ₗ o) (ty_bsize ty).
-    { eapply ptr_valid_range_shift; [done|]. rewrite !ty_bsize_eq. apply struct_off_bound. }
+    { eapply ptr_valid_range_shift; [done|]. rewrite !ty_bsize_eq. apply struct_offset_bound. }
     have ? : Sized 𝔄 by apply (ptr_valid_range_Sized (l +ₗ o)); rewrite -(ty_bsize_eq ty).
     rewrite tctx_val_val. iExists (S d). iFrame "⧖". iSplit; [iPureIntro; by eapply syn_val_at_thin_ptr_valid|].
     rewrite /= /by_succ ty_vvalid_sized shr_ty_own_sized. iSplit; [done|].

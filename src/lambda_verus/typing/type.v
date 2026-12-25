@@ -594,30 +594,30 @@ Ltac solve_default_shr :=
     | iIntros "_ _ _"; iApply bi.laterN_intro; iIntros "_";
       iApply proph_grd_nil; apply syn_indep_nil; by simpl ].
 
-(** The vtable of a trait-object metadata [(vt, m)]: [m] is well-formed, and the (persistent)
-    points-to of a vtable at [vt] of the size and the alignment of [m]. [syn_vt_own x] owns
-    the vtables of the trait-object metadata of [x] ([syn_vts]), [pm_vt_own pm] those of the
+(** The vtable of a trait-object metadata [(vtable, m)]: [m] is well-formed, and the (persistent)
+    points-to of a vtable at [vtable] of the size and the alignment of [m]. [syn_vtable_own x] owns
+    the vtables of the trait-object metadata of [x] ([syn_vtables]), [pm_vtable_own pm] those of the
     metadata [pm]. *)
-Definition vt_own `{!typeG Σ} (vm: thin_ptr * mty) : iProp Σ :=
+Definition vtable_own `{!typeG Σ} (vm: thin_ptr * mty) : iProp Σ :=
   ⌜mty_wf vm.2⌝ ∗ ∃ ps, vm.1 ↦ᵛᵗ VTable (mty_size vm.2) (mty_align vm.2) ps.
-Definition syn_vt_own `{!typeG Σ} {𝔄} (x: ~~𝔄) : iProp Σ := [∗ list] vm ∈ syn_vts x, vt_own vm.
-Definition pm_vt_own `{!typeG Σ} (pm: ptr_meta) : iProp Σ := [∗ list] vm ∈ pm_vts pm, vt_own vm.
-Global Instance vt_own_persistent `{!typeG Σ} vm : Persistent (vt_own vm).
+Definition syn_vtable_own `{!typeG Σ} {𝔄} (x: ~~𝔄) : iProp Σ := [∗ list] vm ∈ syn_vtables x, vtable_own vm.
+Definition pm_vtable_own `{!typeG Σ} (pm: ptr_meta) : iProp Σ := [∗ list] vm ∈ pm_vtables pm, vtable_own vm.
+Global Instance vtable_own_persistent `{!typeG Σ} vm : Persistent (vtable_own vm).
 Proof. apply _. Qed.
-Global Instance vt_own_timeless `{!typeG Σ} vm : Timeless (vt_own vm).
+Global Instance vtable_own_timeless `{!typeG Σ} vm : Timeless (vtable_own vm).
 Proof. apply _. Qed.
-Global Instance syn_vt_own_persistent `{!typeG Σ} {𝔄} (x: ~~𝔄) : Persistent (syn_vt_own x).
+Global Instance syn_vtable_own_persistent `{!typeG Σ} {𝔄} (x: ~~𝔄) : Persistent (syn_vtable_own x).
 Proof. apply _. Qed.
-Global Instance syn_vt_own_timeless `{!typeG Σ} {𝔄} (x: ~~𝔄) : Timeless (syn_vt_own x).
+Global Instance syn_vtable_own_timeless `{!typeG Σ} {𝔄} (x: ~~𝔄) : Timeless (syn_vtable_own x).
 Proof. apply _. Qed.
-Global Instance pm_vt_own_persistent `{!typeG Σ} pm : Persistent (pm_vt_own pm).
+Global Instance pm_vtable_own_persistent `{!typeG Σ} pm : Persistent (pm_vtable_own pm).
 Proof. apply _. Qed.
-Global Instance pm_vt_own_timeless `{!typeG Σ} pm : Timeless (pm_vt_own pm).
+Global Instance pm_vtable_own_timeless `{!typeG Σ} pm : Timeless (pm_vtable_own pm).
 Proof. apply _. Qed.
 
 (** The trait-object metadata of the metadata of a value are among its trait-object
     metadata. *)
-Lemma syn_vts_pmeta {𝔄} (x: ~~𝔄) : pm_vts (syn_pmeta x) ⊆ syn_vts x.
+Lemma syn_vtables_pmeta {𝔄} (x: ~~𝔄) : pm_vtables (syn_pmeta x) ⊆ syn_vtables x.
 Proof.
   move: 𝔄 x. fix FIX 1. intros 𝔄; destruct 𝔄; intros x;
     try (clear FIX; first [done|apply list_subseteq_nil]).
@@ -629,15 +629,15 @@ Proof.
   - simpl. etrans; [apply IH|]. apply list_subseteq_app_r, reflexivity.
 Qed.
 
-Lemma syn_vt_own_pmeta `{!typeG Σ} {𝔄} (x: ~~𝔄) : syn_vt_own x -∗ pm_vt_own (syn_pmeta x).
+Lemma syn_vtable_own_pmeta `{!typeG Σ} {𝔄} (x: ~~𝔄) : syn_vtable_own x -∗ pm_vtable_own (syn_pmeta x).
 Proof.
-  rewrite /syn_vt_own /pm_vt_own !big_sepL_forall. iIntros "#H" (k vm Hk).
-  apply elem_of_list_lookup_2, syn_vts_pmeta, elem_of_list_lookup in Hk as [k' Hk'].
+  rewrite /syn_vtable_own /pm_vtable_own !big_sepL_forall. iIntros "#H" (k vm Hk).
+  apply elem_of_list_lookup_2, syn_vtables_pmeta, elem_of_list_lookup in Hk as [k' Hk'].
   by iApply "H".
 Qed.
 
-(** Discharges [ty_gho_pers_vt] for a type without trait-object metadata. *)
-Ltac solve_vt_nil := intros; iIntros "_"; rewrite /syn_vt_own /=; done.
+(** Discharges [ty_gho_pers_vtable] for a type without trait-object metadata. *)
+Ltac solve_vtable_nil := intros; iIntros "_"; rewrite /syn_vtable_own /=; done.
 
 (** A value that agrees with the fancy value of a MiniRust value [w] passes the check if [w]
     does (outside unions, it is [w]). *)
@@ -813,10 +813,10 @@ Record type `{!typeG Σ} 𝔄 := {
         |={E}▷=>^d |={E}=> G ∗ ty_shr κ x d g tid ∗
           ([†κ] ={↑Nllft}=∗ ▷ ty_gho_res x d g tid);
   (* The persistent predicate owns the vtables of the trait-object metadata of the value
-     ([syn_vt_own]): a trait object owns its vtable, and so do uninitialized memory and a cell
+     ([syn_vtable_own]): a trait object owns its vtable, and so do uninitialized memory and a cell
      of the layout of a trait object, and a struct with a trait-object tail; a value without
      trait-object metadata (outside pointers) has nothing to own. *)
-  ty_gho_pers_vt x d g tid : ty_gho_pers x d g tid -∗ syn_vt_own x;
+  ty_gho_pers_vtable x d g tid : ty_gho_pers x d g tid -∗ syn_vtable_own x;
   (* The validity ([check_value], MiniRust's [check_value] at a typed load) of a MiniRust
      value [v] that agrees with the fancy value of [x] outside its cells ([fv_agree]; e.g.
      the MiniRust value of [x], or the value of a typed move of [x]), in any heap [σ], from
@@ -877,24 +877,24 @@ Arguments ty_shr_guard_proph {_ _ _}.
 Arguments ty_gho_res_of_own {_ _ _}.
 Arguments ty_gho_pers_of_res {_ _ _}.
 Arguments ty_share_res {_ _ _}.
-Arguments ty_gho_pers_vt {_ _ _}.
+Arguments ty_gho_pers_vtable {_ _ _}.
 Arguments ty_check {_ _ _}.
 
 Notation ty_lft ty := (lft_intersect_list ty.(ty_lfts)).
 
 (** The ownership and the resolved ownership own the vtables of the value. *)
-Lemma ty_gho_own_vt `{!typeG Σ} {𝔄} (ty: type 𝔄) x d g tid :
-  ty.(ty_gho_own) x d g tid -∗ syn_vt_own x.
-Proof. iIntros "O". iApply ty_gho_pers_vt. by iApply ty_gho_pers_impl. Qed.
+Lemma ty_gho_own_vtable `{!typeG Σ} {𝔄} (ty: type 𝔄) x d g tid :
+  ty.(ty_gho_own) x d g tid -∗ syn_vtable_own x.
+Proof. iIntros "O". iApply ty_gho_pers_vtable. by iApply ty_gho_pers_impl. Qed.
 
-Lemma ty_gho_res_vt `{!typeG Σ} {𝔄} (ty: type 𝔄) x d g tid :
-  ty.(ty_gho_res) x d g tid -∗ syn_vt_own x.
-Proof. iIntros "O". iApply ty_gho_pers_vt. by iApply ty_gho_pers_of_res. Qed.
+Lemma ty_gho_res_vtable `{!typeG Σ} {𝔄} (ty: type 𝔄) x d g tid :
+  ty.(ty_gho_res) x d g tid -∗ syn_vtable_own x.
+Proof. iIntros "O". iApply ty_gho_pers_vtable. by iApply ty_gho_pers_of_res. Qed.
 
 (** The ownership owns the vtable of the metadata of the value. *)
-Lemma ty_gho_own_pm_vt `{!typeG Σ} {𝔄} (ty: type 𝔄) x d g tid :
-  ty.(ty_gho_own) x d g tid -∗ pm_vt_own (syn_pmeta x).
-Proof. iIntros "O". iApply syn_vt_own_pmeta. by iApply ty_gho_own_vt. Qed.
+Lemma ty_gho_own_pm_vtable `{!typeG Σ} {𝔄} (ty: type 𝔄) x d g tid :
+  ty.(ty_gho_own) x d g tid -∗ pm_vtable_own (syn_pmeta x).
+Proof. iIntros "O". iApply syn_vtable_own_pmeta. by iApply ty_gho_own_vtable. Qed.
 
 
 (** The projections of the layout metadata, with their laws. *)
@@ -991,7 +991,7 @@ Definition pm_valid (pm: ptr_meta) : Prop :=
   match pm with
   | PMThin => True
   | PMLen n => int_in_range usize (Z.of_nat n)
-  | PMVt vt _ => ptr_valid vt
+  | PMVtable vtable _ => ptr_valid vtable
   end.
 
 (** The validity of a pointer to [x] at [l]: the addresses of the bytes of [x] are valid
@@ -1022,7 +1022,7 @@ Proof.
   rewrite /ty_vvalid /ptr_val. destruct (syn_sized 𝔄) eqn:Hs.
   - intros [??]. rewrite decide_True; [|split; lia]. rewrite syn_pmeta_sized //. by rewrite Hs.
   - intros [[??] Hm]. rewrite decide_True; [|split; lia].
-    destruct (syn_pmeta x) as [|n|vt m]; [done|by rewrite decide_True..].
+    destruct (syn_pmeta x) as [|n|vtable m]; [done|by rewrite decide_True..].
 Qed.
 
 (** [ty_bytes ty x bs]: the bytes [bs] represent the value [x] of [ty], i.e. [x] has a
@@ -1097,12 +1097,12 @@ Proof. intros H. by rewrite /ty_vvalid (ty_vsize_pmeta ty x x') // H. Qed.
 
 (** The alignment and the vtables of a pointer of the metadata [pm] to a referent of type [𝔄]
     at [l]: [l] is aligned to the value-dependent alignment of the referent (that of the
-    vtable of [pm] for a trait object), and the vtables of [pm] are owned ([pm_vt_own]).
+    vtable of [pm] for a trait object), and the vtables of [pm] are owned ([pm_vtable_own]).
     [vptr_ok l x] is that of a pointer to [x]. References, boxes and the pointer steps of
     places keep it next to [ty_vvalid]: a dereference computes the alignment of its referent
     from the metadata. For a sized type it is the static alignment ([vptr_ok_sized]). *)
 Definition vptr_okm `{!typeG Σ} (𝔄: syn_type) (l: thin_ptr) (pm: ptr_meta) : iProp Σ :=
-  ⌜thin_ptr_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm))⌝ ∗ pm_vt_own pm.
+  ⌜thin_ptr_aligned l (mty_align (lm_vmty (syn_meta 𝔄) pm))⌝ ∗ pm_vtable_own pm.
 Definition vptr_ok `{!typeG Σ} {𝔄} (l: thin_ptr) (x: ~~𝔄) : iProp Σ := vptr_okm 𝔄 l (syn_pmeta x).
 Global Instance: Params (@vptr_okm) 4 := {}.
 Global Instance: Params (@vptr_ok) 4 := {}.
@@ -1127,17 +1127,17 @@ Lemma vptr_ok_aligned `{!typeG Σ} {𝔄} (ty: type 𝔄) l x :
   vptr_ok l x -∗ ⌜thin_ptr_aligned l (mty_align (ty_vmty ty x))⌝.
 Proof. rewrite -ty_vmty_eq. by iIntros "[$ _]". Qed.
 
-Lemma vptr_ok_vt `{!typeG Σ} {𝔄} l (x: ~~𝔄) : vptr_ok l x -∗ pm_vt_own (syn_pmeta x).
+Lemma vptr_ok_vtable `{!typeG Σ} {𝔄} l (x: ~~𝔄) : vptr_ok l x -∗ pm_vtable_own (syn_pmeta x).
 Proof. by iIntros "[_ $]". Qed.
 
 Lemma vptr_ok_intro `{!typeG Σ} {𝔄} (ty: type 𝔄) l x :
-  thin_ptr_aligned l (mty_align (ty_vmty ty x)) → pm_vt_own (syn_pmeta x) -∗ vptr_ok l x.
+  thin_ptr_aligned l (mty_align (ty_vmty ty x)) → pm_vtable_own (syn_pmeta x) -∗ vptr_ok l x.
 Proof. rewrite -ty_vmty_eq. by iIntros (?) "$". Qed.
 
 Lemma vptr_ok_sized `{!typeG Σ} {𝔄} l (x: ~~𝔄) :
   syn_sized 𝔄 → vptr_ok l x ⊣⊢ ⌜thin_ptr_aligned l (syn_align 𝔄)⌝.
 Proof.
-  intros Hs. rewrite /vptr_ok /vptr_okm syn_pmeta_sized // /pm_vt_own /=.
+  intros Hs. rewrite /vptr_ok /vptr_okm syn_pmeta_sized // /pm_vtable_own /=.
   rewrite bi.sep_emp. have H := syn_vmty_sized x Hs. rewrite /syn_vmty syn_pmeta_sized // in H.
   by rewrite H.
 Qed.
@@ -1163,14 +1163,14 @@ Lemma check_safe_ptr_intro `{!typeG Σ} {𝔄} (ty: type 𝔄) σ (full: bool) l
   ⌜check_safe_ptr σ full (syn_pointee (syn_meta 𝔄) (syn_inhabited 𝔄) (syn_freeze 𝔄)) l
     (pm_mval (syn_pmeta x))⌝.
 Proof.
-  iIntros (Hvv Hfull) "σ [%Hal Vt]".
+  iIntros (Hvv Hfull) "σ [%Hal Vtable]".
   have Hval : lm_valid (syn_meta 𝔄).
   { apply (lm_vmty_invalid_size l _ (syn_pmeta x)). apply ty_vvalid_range in Hvv.
     by rewrite /ty_vsize -ty_vmty_eq in Hvv. }
-  iAssert ⌜∀ vt m, syn_pmeta x = PMVt vt m →
-    mty_wf m ∧ ∃ ps, vt_lookup σ vt = Some (VTable (mty_size m) (mty_align m) ps)⌝%I as %Hvt.
-  { iIntros (vt m Hpm). rewrite /pm_vt_own Hpm /=. iDestruct "Vt" as "[[%Hwf [%ps Hv]] _]".
-    iDestruct (heap_vt_lookup with "σ Hv") as %Hl. iPureIntro. split; [done|]. by exists ps. }
+  iAssert ⌜∀ vtable m, syn_pmeta x = PMVtable vtable m →
+    mty_wf m ∧ ∃ ps, vtable_lookup σ vtable = Some (VTable (mty_size m) (mty_align m) ps)⌝%I as %Hvtable.
+  { iIntros (vtable m Hpm). rewrite /pm_vtable_own Hpm /=. iDestruct "Vtable" as "[[%Hwf [%ps Hv]] _]".
+    iDestruct (heap_vtable_lookup with "σ Hv") as %Hl. iPureIntro. split; [done|]. by exists ps. }
   iAssert ⌜full = true → int_in_range isize (Z.of_nat (ty_vsize ty x)) ∧
     dereferenceable σ l (ty_vsize ty x)⌝%I as %Hd.
   { destruct full; [|by iIntros (?)]. iDestruct (heap_ctx_deref with "σ") as %?; [by apply Hfull|].
@@ -1178,7 +1178,7 @@ Proof.
   iPureIntro. exists (ty_vsize ty x), (mty_align (lm_vmty (syn_meta 𝔄) (syn_pmeta x))).
   split_and!; [|apply ty_vvalid_range in Hvv; destruct Hvv; lia|done|apply (syn_inhabited_of _ x)|].
   - rewrite /syn_pointee /= lm_pointee_ls_valid //.
-    rewrite (ls_size_align_lm_vt _ _ _ _ Hval Hvt); [|by rewrite syn_kind_pmeta syn_kind_meta].
+    rewrite (ls_size_align_lm_vtable _ _ _ _ Hval Hvtable); [|by rewrite syn_kind_pmeta syn_kind_meta].
     by rewrite /ty_vsize -ty_vmty_eq.
   - done.
 Qed.
@@ -1406,8 +1406,8 @@ Record simple_type `{!typeG Σ} 𝔄 := {
           (R &&{↑NllftG; n}&&> st_gho x d g tid) -∗
           proph_grd R (n + d*(g+1)) (vπ x)
       );
-  (* As [ty_gho_pers_vt]. *)
-  st_gho_vt x d g tid : st_gho x d g tid -∗ syn_vt_own x;
+  (* As [ty_gho_pers_vtable]. *)
+  st_gho_vtable x d g tid : st_gho x d g tid -∗ syn_vtable_own x;
   (* As [ty_check]. *)
   st_check E x d g tid G σ fv v :
       ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E →
@@ -1462,7 +1462,7 @@ Next Obligation.
 Qed.
 Next Obligation. by iIntros. Qed.
 Next Obligation. by iIntros. Qed.
-Next Obligation. intros. apply st_gho_vt. Qed.
+Next Obligation. intros. apply st_gho_vtable. Qed.
 Next Obligation.
   intros. iIntros "LFT Gκ G σ #Own".
   iMod (st_check with "LFT Gκ G σ Own") as "($ & $ & $)"; [done..|]. by iFrame "Own".
@@ -1478,7 +1478,7 @@ Record plain_type `{!typeG Σ} 𝔄 := {
   pt_const : ∀ (x : ~~𝔄) π1 π2 , @vπ 𝔄 x π1 = @vπ 𝔄 x π2;
   pt_non_prophetic (x: ~~𝔄) : ξl x = [];
   (* A plain value has no trait-object metadata. *)
-  pt_novts (x: ~~𝔄) : syn_vts x = [];
+  pt_novts (x: ~~𝔄) : syn_vtables x = [];
   (* As [ty_check]: the ownership gives the validity of the value (e.g. a vtable pointer
      owns its vtable). *)
   pt_check x tid σ fv v : syn_fval x = Some fv → fv_agree (syn_mty 𝔄) fv v →
@@ -1499,7 +1499,7 @@ Next Obligation.
   intros. iIntros "_ _ _". iApply bi.laterN_intro. iIntros "_ _".
   iApply proph_grd_nil. apply syn_indep_nil. apply (pt_non_prophetic _ pt).
 Qed.
-Next Obligation. intros. iIntros "_". by rewrite /syn_vt_own pt_novts. Qed.
+Next Obligation. intros. iIntros "_". by rewrite /syn_vtable_own pt_novts. Qed.
 Next Obligation.
   intros. iIntros "_ _ $ σ Own". iDestruct (pt_check with "Own σ") as %?; [done..|].
   iFrame. by iApply laterN_except_0_pure_intro.
@@ -1518,7 +1518,7 @@ Record ghost_type `{!typeG Σ} 𝔄 := {
   gt_const : ∀ (x : ~~𝔄) π1 π2 , @vπ 𝔄 x π1 = @vπ 𝔄 x π2;
   gt_non_prophetic (x: ~~𝔄) : @ξl 𝔄 x = [];
   (* A ghost value has no trait-object metadata. *)
-  gt_novts (x: ~~𝔄) : syn_vts x = [];
+  gt_novts (x: ~~𝔄) : syn_vtables x = [];
   (* As [ty_check]: a MiniRust value that agrees with the fancy value of a ghost value is
      valid. *)
   gt_check σ (x: ~~𝔄) fv v :
@@ -1547,7 +1547,7 @@ Next Obligation.
 Qed.
 Next Obligation. by iIntros. Qed.
 Next Obligation. by iIntros. Qed.
-Next Obligation. intros. iIntros "_". by rewrite /syn_vt_own gt_novts. Qed.
+Next Obligation. intros. iIntros "_". by rewrite /syn_vtable_own gt_novts. Qed.
 Next Obligation.
   intros. iIntros "_ _ $ $ $ !>". iApply laterN_except_0_pure_intro. by eapply gt_check.
 Qed.

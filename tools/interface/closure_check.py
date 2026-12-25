@@ -27,7 +27,7 @@ WITH_RE = re.compile(rf"^\s*with\s+({IDENT})")
 NOTATION_RE = re.compile(rf"^\s*(?:Local |Global )?Notation\s+({IDENT})\s")
 # Binder names of printed statements that coincide with the name of a definition elsewhere
 # (`alive` in `signed_deref`, `base` in `fill_fields`, `tg` in `val_wf`, `go` in
-# `encode_value`, `vtl` in `vt_op_eval`), and a section-local notation (`PPtrFromOwn`).
+# `encode_value`, `vtl` in `vtable_op_eval`), and a section-local notation (`PPtrFromOwn`).
 IGNORE = {"alive", "base", "tg", "go", "PPtrFromOwn", "vtl"}
 
 

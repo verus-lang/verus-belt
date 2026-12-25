@@ -33,7 +33,7 @@ at [unsize_dyn_tail] of [unsize_dyn_base]); the result is [y * y]. [boxed] unsiz
 ([type_unsize_dyn_gen_own_instr]) and frees it as an owned place of an unsized type
 ([type_drop_oplace_fat_instr]: the size and the alignment of the block from the metadata).
 [boxed2]: a nested trait-object tail ([unsize_dyn_tail] twice); [drop2_type]: its drop frees the
-inner box [d.y.b] ([tctx_unfold_oplace_tstruct_vt], [field_addr_expr] at the offset of [y]
+inner box [d.y.b] ([tctx_unfold_oplace_tstruct_vtable], [field_addr_expr] at the offset of [y]
 from the vtable) and then the block of [d]. *)
 
 Section dyn_tail.
@@ -103,8 +103,8 @@ Section dyn_tail.
       { rewrite -(Ky_vptr κ). eapply (type_share_place_instr _ _ _ vs (Ky κ) κ (OfTy shape_ty) shape_ty);
           [done|by split|solve_typing..]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vt). pe_simpl_subst.
-      iApply (type_letcall_dyn_shr shape_tr static mk0 0 [] u32ₛ (λ _, +[]) (λ _, u32t) area_spec κ vt []);
+      iIntros (vtable). pe_simpl_subst.
+      iApply (type_letcall_dyn_shr shape_tr static mk0 0 [] u32ₛ (λ _, +[]) (λ _, u32t) area_spec κ vtable []);
         [done|solve_typing|apply lctx_ictx_alive_nil; solve_typing|intros; solve_typing|solve_typing|].
       iIntros (vr). pe_simpl_subst.
       tyapply typed_body_tctx_incl. { eapply tctx_incl_tail. apply tctx_drop_vplace_shr. }
@@ -127,10 +127,10 @@ Section dyn_tail.
   Proof. apply (type_size_of_val_shr_instr S_ty). cbn [syn_kind]. by rewrite fmap_app /=. Qed.
 
   (** The value of [S<u32>] unsized to [S<dyn Shape>] has the size of [S<u32>]. *)
-  Lemma S_vsize_unsize vt dd (x: ~~(tstructₛ S_head ([u32ₛ] ++ [u32ₛ]))) :
-    ty_vsize S_ty (plast_map (dyn_of u32t sq_vw vt dd) x) = 8%nat.
+  Lemma S_vsize_unsize vtable dd (x: ~~(tstructₛ S_head ([u32ₛ] ++ [u32ₛ]))) :
+    ty_vsize S_ty (plast_map (dyn_of u32t sq_vw vtable dd) x) = 8%nat.
   Proof.
-    rewrite (unsize_dyn_vsize shape_tr static mk0 u32t sq_vw Su_ty S_ty (λ vt dd, plast_map (dyn_of u32t sq_vw vt dd))).
+    rewrite (unsize_dyn_vsize shape_tr static mk0 u32t sq_vw Su_ty S_ty (λ vtable dd, plast_map (dyn_of u32t sq_vw vtable dd))).
     rewrite /ty_bsize -ty_mty_eq. by vm_compute.
   Qed.
 
@@ -145,14 +145,14 @@ Section dyn_tail.
   ```
   fn make(s: &S<u32>) -> u32 { let d: &S<dyn Shape> = s; s_area(d) }   // impl Shape for u32 (a square)
   ```
-  The vtable of the impl is allocated ([type_vt_alloc_instr]); the reference is unsized to
+  The vtable of the impl is allocated ([type_vtable_alloc_instr]); the reference is unsized to
   [&S<dyn Shape>] ([type_unsize_dyn_gen_shr_instr] at [unsize_dyn_tail] of [unsize_dyn_base]).
   *)
   Definition make_f : val :=
     fn: ["s"] :=
       let: "fs" := sq_area_f in
       let: "ps" := &ᶠ "fs" in
-      let: "vs" := VtAlloc (ty_bsize u32t) (ty_align u32t) (MkTuple ["ps"]) in
+      let: "vs" := VtableAlloc (ty_bsize u32t) (ty_align u32t) (MkTuple ["ps"]) in
       let: "d" := BinOp (ConstructWideOp (syn_ptr_type (at_thin_ptrₛ Sₛ))) "s" "vs" in
       let: "a" := s_area_f in
       letcall: "r" := "a" ["d"] in
@@ -175,11 +175,11 @@ Section dyn_tail.
       iIntros (vfs). pe_simpl_subst.
       tylet (apply (type_impl_fn_alloc_instr area_sig u32t sq_vw vfs)).
       iIntros (vps). pe_simpl_subst.
-      tyapply type_let. { apply (type_vt_alloc_instr shape_tr u32t sq_vw [vps: expr]); apply _. }
+      tyapply type_let. { apply (type_vtable_alloc_instr shape_tr u32t sq_vw [vps: expr]); apply _. }
       { solve_typing. } { reflexivity. }
       iIntros (vvs). pe_simpl_subst.
       tylet (apply (type_unsize_dyn_gen_shr_instr shape_tr static mk0 u32t sq_vw Su_ty S_ty
-        (λ vt dd, plast_map (dyn_of u32t sq_vw vt dd)) κ vs vvs);
+        (λ vtable dd, plast_map (dyn_of u32t sq_vw vtable dd)) κ vs vvs);
         [solve_typing|solve_typing|solve_typing|done|done|intros _; by apply view_proph_inj_noproph]).
       iIntros (vd). pe_simpl_subst.
       tyapply type_let. { apply s_area_type. } { solve_typing. } { reflexivity. }
@@ -213,7 +213,7 @@ Section dyn_tail.
     fn: ["b"] :=
       let: "fs" := sq_area_f in
       let: "ps" := &ᶠ "fs" in
-      let: "vs" := VtAlloc (ty_bsize u32t) (ty_align u32t) (MkTuple ["ps"]) in
+      let: "vs" := VtableAlloc (ty_bsize u32t) (ty_align u32t) (MkTuple ["ps"]) in
       let: "d" := BinOp (ConstructWideOp S_box_pt) "b" "vs" in
       (#☠;;
        delete [UnOp (SizeOfOp S_ls) (UnOp MetaOp "d"); UnOp (AlignOfOp S_ls) (UnOp MetaOp "d");
@@ -238,11 +238,11 @@ Section dyn_tail.
       iIntros (vfs). pe_simpl_subst.
       tylet (apply (type_impl_fn_alloc_instr area_sig u32t sq_vw vfs)).
       iIntros (vps). pe_simpl_subst.
-      tyapply type_let. { apply (type_vt_alloc_instr shape_tr u32t sq_vw [vps: expr]); apply _. }
+      tyapply type_let. { apply (type_vtable_alloc_instr shape_tr u32t sq_vw [vps: expr]); apply _. }
       { solve_typing. } { reflexivity. }
       iIntros (vvs). pe_simpl_subst.
       tylet (apply (type_unsize_dyn_gen_own_instr shape_tr static mk0 u32t sq_vw Su_ty S_ty
-        (λ vt dd, plast_map (dyn_of u32t sq_vw vt dd)) 8 vb vvs);
+        (λ vtable dd, plast_map (dyn_of u32t sq_vw vtable dd)) 8 vb vvs);
         [rewrite /ty_bsize -ty_mty_eq; by vm_compute|solve_typing|solve_typing|done|done|intros _; by apply view_proph_inj_noproph]).
       iIntros (vd). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
@@ -286,7 +286,7 @@ Section dyn_tail.
     fn: ["b"] :=
       let: "fs" := sq_area_f in
       let: "ps" := &ᶠ "fs" in
-      let: "vs" := VtAlloc (ty_bsize u32t) (ty_align u32t) (MkTuple ["ps"]) in
+      let: "vs" := VtableAlloc (ty_bsize u32t) (ty_align u32t) (MkTuple ["ps"]) in
       let: "d" := BinOp (ConstructWideOp S2_box_pt) "b" "vs" in
       return: ["d"].
 
@@ -307,12 +307,12 @@ Section dyn_tail.
       iIntros (vfs). pe_simpl_subst.
       tylet (apply (type_impl_fn_alloc_instr area_sig u32t sq_vw vfs)).
       iIntros (vps). pe_simpl_subst.
-      tyapply type_let. { apply (type_vt_alloc_instr shape_tr u32t sq_vw [vps: expr]); apply _. }
+      tyapply type_let. { apply (type_vtable_alloc_instr shape_tr u32t sq_vw [vps: expr]); apply _. }
       { solve_typing. } { reflexivity. }
       iIntros (vvs). pe_simpl_subst.
       tylet (apply (type_unsize_dyn_gen_own_instr shape_tr static mk0 u32t sq_vw S2u_ty S2_ty
-        (λ vt dd, plast_map (F:=~~) (Xl:=[u32ₛ]) (X:=tstructₛ T_head ([boxₛ i32ₛ] ++ [u32ₛ])) (Y:=Tₛ)
-          (plast_map (F:=~~) (Xl:=[boxₛ i32ₛ]) (X:=u32ₛ) (Y:=dynₛ u32ₛ) (dyn_of u32t sq_vw vt dd))) S2u_size vb vvs);
+        (λ vtable dd, plast_map (F:=~~) (Xl:=[u32ₛ]) (X:=tstructₛ T_head ([boxₛ i32ₛ] ++ [u32ₛ])) (Y:=Tₛ)
+          (plast_map (F:=~~) (Xl:=[boxₛ i32ₛ]) (X:=u32ₛ) (Y:=dynₛ u32ₛ) (dyn_of u32t sq_vw vtable dd))) S2u_size vb vvs);
         [done|solve_typing|solve_typing|done|done|intros _; by apply view_proph_inj_noproph]).
       iIntros (vd). pe_simpl_subst.
       tyexact type_jump.
@@ -337,7 +337,7 @@ Section dyn_tail.
     (λ _ _, True) -:: fields_rslv_pred rs_T -:: -[].
 
   (** [drop(d)] for [d: Box<S2<dyn Shape>>]: [d] is viewed as the place of its fields, [d.y] as
-      the place of its fields ([tctx_unfold_oplace_tstruct_vt], twice) and [d.y.b] unfolded
+      the place of its fields ([tctx_unfold_oplace_tstruct_vtable], twice) and [d.y.b] unfolded
       ([tctx_unfold_oplace_own]); the place is dropped ([type_drop_oplace_fat_instr]): the box
       [d.y.b] is freed, at the address of [y] computed from the alignment in the vtable
       ([field_addr_expr]), then the block of [d], of the size and the alignment of its value. *)
@@ -351,8 +351,8 @@ Section dyn_tail.
     { eapply typed_instr_incl_l.
       { eapply tctx_incl_trans.
         { apply (tctx_own_to_oplace_gen _ _ vd 0 S2_ty). right. cbn [syn_kind]. by rewrite !fmap_app. }
-        eapply tctx_incl_trans; [by apply (tctx_unfold_oplace_tstruct_vt _ _ _ _ S_head PHole +[u32t] T_ty)|].
-        eapply tctx_incl_trans; [by apply (tctx_unfold_oplace_tstruct_vt _ _ _ _ T_head
+        eapply tctx_incl_trans; [by apply (tctx_unfold_oplace_tstruct_vtable _ _ _ _ S_head PHole +[u32t] T_ty)|].
+        eapply tctx_incl_trans; [by apply (tctx_unfold_oplace_tstruct_vtable _ _ _ _ T_head
           (GPField S_head true +[OfTy u32t] PHole +[]) +[own_ty 4 i32t] shape_ty)|].
         apply (tctx_unfold_oplace_own _ _ _ _ (GPField S_head true +[OfTy u32t]
           (GPField T_head true +[] PHole +[OfTy shape_ty]) +[]) 4 i32t); [by left|done]. }

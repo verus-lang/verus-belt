@@ -915,8 +915,8 @@ Section proj_cases.
     intros Hk. rewrite bytes_frz_box_gen.
     iIntros "[H (%bp & -> & Pt)]". destruct d as [|d]; [done|]. simpl.
     iDestruct "H" as "(B & (Fr & %Hv & Vp) & Gho)".
-    iAssert (▷ pm_vt_own (syn_pmeta x))%I as "#Vt". { iNext. by iApply ty_gho_own_pm_vt. }
-    iDestruct (oroot_own_ty_frz_inv with "B Fr [//] Vt") as "(B & %Hok & Fr)"; [done|].
+    iAssert (▷ pm_vtable_own (syn_pmeta x))%I as "#Vtable". { iNext. by iApply ty_gho_own_pm_vtable. }
+    iDestruct (oroot_own_ty_frz_inv with "B Fr [//] Vtable") as "(B & %Hok & Fr)"; [done|].
     rewrite /= /own_bnodeb /ptr_bcellb /bleaf /rofty_rel_b /rofty_owned_at /prfn_pmeta !prfn_wit_in.
     iExists (λ _, bt_leaf bs). iSplitL "Pt"; [iExists bp; by iFrame|].
     iFrame "Fr Vp". iSplit; [done|]. iSplit; [done|].

@@ -55,7 +55,7 @@ Section struct.
     intros. simpl. iIntros "_ _ _ G _ !>". iApply step_fupdN_intro; [done|]. iApply bi.laterN_intro.
     iModIntro. iFrame "G". iSplit; [done|]. by iIntros "_ !> !>".
   Qed.
-  Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_vtable_nil. Qed.
   Next Obligation. solve_ty_check_triv. Qed.
 
   Program Definition fields_cons_ty {𝔄 𝔄l} (ty: type 𝔄) (ty': type (Π! 𝔄l))
@@ -141,8 +141,8 @@ Section struct.
   Qed.
   Next Obligation.
     intros 𝔄 𝔄l ty ty' [x xs] d g tid. iIntros "[A B]".
-    iDestruct (ty_gho_pers_vt with "A") as "A". iDestruct (ty_gho_pers_vt with "B") as "B".
-    rewrite /syn_vt_own /= big_sepL_app. iFrame.
+    iDestruct (ty_gho_pers_vtable with "A") as "A". iDestruct (ty_gho_pers_vtable with "B") as "B".
+    rewrite /syn_vtable_own /= big_sepL_app. iFrame.
   Qed.
   Next Obligation. solve_ty_check_triv. Qed.
 
@@ -290,7 +290,7 @@ Section struct.
     apply (proj1 (fv_agree_tuple _ _ _ _ _)) in Hag as [Hlv Hag].
     exists vs. split; [done|]. apply Forall3_lookup_intro; [lia|lia|].
     intros i m fv w Hm Hfv Hw.
-    destruct (lookup_lt_is_Some_2 (sl_offs (struct_lay L ms)) i) as [o Ho].
+    destruct (lookup_lt_is_Some_2 (sl_offsets (struct_lay L ms)) i) as [o Ho].
     { rewrite Hlo. by eapply lookup_lt_Some. }
     eapply Hag; [|done|done]. by rewrite lookup_zip_with Ho Hm.
   Qed.
@@ -300,8 +300,8 @@ Section struct.
   Proof.
     intros Hwf. rewrite /struct_mty /sl_mty mty_nsafe_tuple.
     have [Hlen _] := struct_lay_wf L ms Hwf. revert Hlen.
-    generalize (sl_offs (struct_lay L ms)) as offs. clear Hwf.
-    induction ms as [|m ms IH]; intros [|o offs] Hlen; simplify_eq/=; [done|]. by rewrite IH.
+    generalize (sl_offsets (struct_lay L ms)) as offsets. clear Hwf.
+    induction ms as [|m ms IH]; intros [|o offsets] Hlen; simplify_eq/=; [done|]. by rewrite IH.
   Qed.
 
   (** The fields of types [tyl] as a struct of layout [L]: the predicates are those of
@@ -330,7 +330,7 @@ Section struct.
   Next Obligation. intros. apply ty_gho_res_of_own. Qed.
   Next Obligation. intros. apply ty_gho_pers_of_res. Qed.
   Next Obligation. intros. by apply ty_share_res. Qed.
-  Next Obligation. intros. iIntros "P". iApply (ty_gho_pers_vt with "P"). Qed.
+  Next Obligation. intros. iIntros "P". iApply (ty_gho_pers_vtable with "P"). Qed.
   Next Obligation.
     intros 𝔄l L u tyl E x d g tid G σ fv v ? Hfv Hag. iIntros "LFT Gκ G σ Own".
     cbn [syn_fval] in Hfv. destruct (mapM id _) as [fvs|] eqn:Hfvs; [|done]. simpl in Hfv.

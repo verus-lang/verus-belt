@@ -52,7 +52,7 @@ Section sum_any_uniq_p3.
   (** The places of the programs: the referent [*b] of the borrow [b], and the field [j] of the
       payload of the variant [i] of the enum at the place [r]. *)
   Local Notation Pb vb := ((PEVal vb) .*{etₛ}).
-  Local Notation Pf r i j := (r .as[i] .[enum_off EL El i] .[struct_off PL [intₛ i32; intₛ i32] j]).
+  Local Notation Pf r i j := (r .as[i] .[enum_offset EL El i] .[struct_offset PL [intₛ i32; intₛ i32] j]).
 
   Local Tactic Notation "tyseq'" tactic3(t) :=
     tyapply type_seq; [t|solve_typing|simpl; reflexivity|].
@@ -252,13 +252,13 @@ Section sum_any_uniq_p3.
   Local Notation K10 α := (PUniq α (PSum EL tyl 1%fin w0 (PField PL +[] PHole +[OfTy i32t]))).
   Local Notation Kr α j := (PUniq α (PSum EL tyl j w0 (PField PL +[UniqBlocked i32t α] PHole +[]))).
 
-  Lemma enum_off_eq : enum_off EL El 1 = enum_off EL El 0.
+  Lemma enum_offset_eq : enum_offset EL El 1 = enum_offset EL El 0.
   Proof. vm_compute. reflexivity. Qed.
 
   (** The field [1] of the payload is at the same address at both variants: the address of a
       place does not depend on the variant of a downcast. *)
   Lemma Pf_1_eq r : pe_addr (Pf r 0 1) = pe_addr (Pf r 1 1).
-  Proof. rewrite enum_off_eq. reflexivity. Qed.
+  Proof. rewrite enum_offset_eq. reflexivity. Qed.
 
   (*
   ```

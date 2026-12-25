@@ -418,7 +418,7 @@ already implements.
     `l +ₗ px_len px * sz`. `px_len` is a function of the place type (ltype.v:152), so the
     offsets are static.
   - `AsSliceLty n _ lt'`: `lt'` at `PMThin`.
-  - `GStructLty L u lts`: the fields at `struct_goffs L u`, the last one at `pm` when `u`, and
+  - `GStructLty L u lts`: the fields at `struct_goffsets L u`, the last one at `pm` when `u`, and
     the padding `struct_vpad L u 𝔄l pm` (as `struct_node`).
   - `OwnPtrLty n lt'`: `∃ l' pm', ptr_vcell l l' pm' ∗ ⌜pm_kind pm' = syn_kind 𝔄'⌝ ∗ if own_freeb n
     lt' then ⌜oroot_okm 𝔄' l' pm'⌝ ∗ ▷^m oroot_frm 𝔄' n pm' l' ∗ lty_omem_gen M (m+1) lt' pm' l'
@@ -670,7 +670,7 @@ else `SizeOfOp (lm_strategy (syn_meta 𝔄))` of the metadata of the wide pointe
   `SliceLty` its elements; `ArrayLty n` at `PMLen n`, elements at `PMThin`; `ConcatLty` with
   `⌜px_ok px ∧ px_len px ≤ pm_slen pm⌝` and its parts at their lengths; `AsSliceLty n` its slice
   place at `PMLen n` (*the doc said `PMThin`: wrong, the child is a slice of `n` elements*);
-  `GStructLty L u` the fields at `struct_goffs`, the tail at `pm` if `u`, and `struct_vpad L u
+  `GStructLty L u` the fields at `struct_goffsets`, the tail at `pm` if `u`, and `struct_vpad L u
   𝔄l pm`; an owned pointer: its cell, and for a freed pointee `oroot_okm`, `▷^m oroot_frm` and the
   memory at the metadata of the cell. A child at a static position whose type is not sized owns
   nothing (`if lty_sized … else True`), and so does an `OfTy` leaf of a type without valid
@@ -697,8 +697,8 @@ else `SizeOfOp (lm_strategy (syn_meta 𝔄))` of the metadata of the wide pointe
 **F4**.
 - `drop_boxes`: an `OwnPtrLty n lt'` freed pointee is `drop_boxes lt' (ptr_load_expr 𝔄' e);;
   delete [size_expr 𝔄' e; #(lty_align lt'); ptr_load_expr 𝔄' e]` (for a sized pointee this is
-  convertible to the old program); `GStructLty L u` at `struct_goff L u` (convertible to
-  `struct_off` for `u = false`); `ArrayLty` its elements at the stride (`elems_drop`);
+  convertible to the old program); `GStructLty L u` at `struct_goffset L u` (convertible to
+  `struct_offset` for `u = false`); `ArrayLty` its elements at the stride (`elems_drop`);
   `ConcatLty l r px` the parts at `e` and `e +ₗ px_expr px sz`; `AsSliceLty` its slice place.
   *Deviation:* the right part at `px_expr` (as `pctx_expr`), not at a static offset: the length
   of a `VariableLength p` is the value of the path.

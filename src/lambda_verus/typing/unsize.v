@@ -64,12 +64,12 @@ Section unsize.
     Proof.
       have ? : Sized 𝔄 by eapply unsize_sized.
       rewrite vptr_ok_Sized /vptr_ok /vptr_okm -/(syn_vmty (f x)) unsize_vmty unsize_pmeta.
-      rewrite /pm_vt_own /= right_id. done.
+      rewrite /pm_vtable_own /= right_id. done.
     Qed.
 
     Lemma unsize_vbytes_frz l x fbs : vbytes_frz ty' l (f x) fbs ⊣⊢ bytes_frz ty l x fbs.
     Proof.
-      have Hk : syn_kind 𝔄' ≠ MKVt by rewrite unsize_kind.
+      have Hk : syn_kind 𝔄' ≠ MKVtable by rewrite unsize_kind.
       rewrite vbytes_frz_nodyn // /bytes_frz. setoid_rewrite ty_vfbytes_nodyn; [|done].
       rewrite /ty_fbytes /ty_vsize /ty_bsize unsize_vmty_ty -!ty_fval_eq unsize_fval //.
     Qed.

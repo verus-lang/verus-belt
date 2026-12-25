@@ -18,7 +18,7 @@ Section gmb_uniq_tests.
   Context `{!typeG Σ}.
   Context `{!gmbG Σ thin_ptr FValue unit}.
   Context {𝔄p 𝔄} `{!Sized 𝔄p} (pty: type 𝔄p) (ty: type 𝔄) (fv: ~~𝔄 → ~~𝔄p) (fp: 𝔄 → 𝔄p) (fvp: FValue).
-  Context (l lp: thin_ptr) (tid: thread_id) (Hk: syn_kind 𝔄 ≠ MKVt).
+  Context (l lp: thin_ptr) (tid: thread_id) (Hk: syn_kind 𝔄 ≠ MKVtable).
 
   Local Definition cbe (l0: thin_ptr) (fv0: FValue) (_: unit) : iProp Σ := ∃ pm, rfbytes ty pm l0 fv0.
   Local Instance cbe_timeless l0 fv0 w : Timeless (cbe l0 fv0 w).

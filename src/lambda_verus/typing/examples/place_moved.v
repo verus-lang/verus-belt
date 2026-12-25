@@ -61,11 +61,11 @@ Section place_moved.
   }
   ```
 
-  The payload is at offset [enum_off OL Ol 1] (after the tag, aligned to pointers) of the pointee of
+  The payload is at offset [enum_offset OL Ol 1] (after the tag, aligned to pointers) of the pointee of
   [x]. *)
   Definition replace_payload : expr := (
-    let: "z" := !ᵐ{syn_mty (boxₛ (intₛ i32))} (pe_addr ((PEVal "x") .*{optₛ} .as[1] .[enum_off OL Ol 1])) in    (* move ( *x).0 out *)
-    pe_addr ((PEVal "x") .*{optₛ} .as[1] .[enum_off OL Ol 1]) <-{syn_mty (boxₛ (intₛ i32))} "y";;               (* ( *x).0 = y *)
+    let: "z" := !ᵐ{syn_mty (boxₛ (intₛ i32))} (pe_addr ((PEVal "x") .*{optₛ} .as[1] .[enum_offset OL Ol 1])) in    (* move ( *x).0 out *)
+    pe_addr ((PEVal "x") .*{optₛ} .as[1] .[enum_offset OL Ol 1]) <-{syn_mty (boxₛ (intₛ i32))} "y";;               (* ( *x).0 = y *)
     (#☠;; delete [ #4; #4; "z"]);;                            (* drop z: a box of i32 *)
     jump: "return" ["x"])%E.
 

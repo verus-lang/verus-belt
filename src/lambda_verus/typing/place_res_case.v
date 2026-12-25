@@ -287,33 +287,33 @@ Section view_case.
     have Hwf := syn_mty_wf (enumₛ EL 𝔄l). rewrite syn_mty_enum in Hwf.
     have Hal' := Hal. rewrite syn_align_enum in Hal'.
     set bs := b1 ++ pb ++ b2.
-    set l2 := l +ₗ (enum_off EL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat.
-    set rd := λ off it, if decide ((off + int_size it ≤ length b1)%nat ∨
-      (length b1 + syn_bsize (𝔄l !!ₗ j) ≤ off)%nat) then bytes_reader bs off it else None.
+    set l2 := l +ₗ (enum_offset EL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat.
+    set rd := λ offset it, if decide ((offset + int_size it ≤ length b1)%nat ∨
+      (length b1 + syn_bsize (𝔄l !!ₗ j) ≤ offset)%nat) then bytes_reader bs offset it else None.
     iApply (wp_discr_expr_frozen _ _ l G (enum_rest_at EL 𝔄l j l b1 b2) rd True k n
       with "TIME ⧖ Guard [] G HΦ"); [done|solve_ndisj|done| | | | |].
     { intros _. by eapply discr_aligned_enum. }
     { by eapply discr_reads_pos_enum. }
     { by exists (bytes_reader bs). }
-    { intros _. rewrite -Hd /decode_discr. apply discr_eval_agree. intros off it Hin.
+    { intros _. rewrite -Hd /decode_discr. apply discr_eval_agree. intros offset it Hin.
       rewrite /rd decide_True //. rewrite Hl1. by apply Hr. }
     iIntros "!> R". iDestruct (enum_rest_at_wit with "R") as "#Wt".
-    iDestruct "R" as "(H1 & H2 & %Hok0 & %Hal0 & _)". iSplit; [done|]. iIntros (off it z Hp Hz).
+    iDestruct "R" as "(H1 & H2 & %Hok0 & %Hal0 & _)". iSplit; [done|]. iIntros (offset it z Hp Hz).
     rewrite /rd in Hz. case_decide as Hlg; [|done].
     iSplit; [by iApply (enum_wit_read with "Wt")|].
     destruct Hlg as [Hle|Hge].
     - iAssert (gfbytes l (inr <$> b1)) with "[H1]" as "H1"; [by rewrite gfbytes_bytes|].
-      iDestruct (gfbytes_read_acc l (inr <$> b1) off it z with "H1") as (bs') "(%Hbs & Hbs & Cl)".
+      iDestruct (gfbytes_read_acc l (inr <$> b1) offset it z with "H1") as (bs') "(%Hbs & Hbs & Cl)".
       { rewrite fb_erase_inr -Hz /bytes_reader /bs list_slice_app_le //. }
       iExists bs'. iFrame "Hbs". iSplit; [done|]. iIntros "Hbs". iFrame "H2".
       iDestruct ("Cl" with "Hbs") as "H1". rewrite gfbytes_bytes. by iFrame "∗ #".
     - iAssert (gfbytes l2 (inr <$> b2)) with "[H2]" as "H2"; [by rewrite gfbytes_bytes|].
-      set off' := (off - (length b1 + syn_bsize (𝔄l !!ₗ j)))%nat.
-      iDestruct (gfbytes_read_acc l2 (inr <$> b2) off' it z with "H2") as (bs') "(%Hbs & Hbs & Cl)".
+      set offset' := (offset - (length b1 + syn_bsize (𝔄l !!ₗ j)))%nat.
+      iDestruct (gfbytes_read_acc l2 (inr <$> b2) offset' it z with "H2") as (bs') "(%Hbs & Hbs & Cl)".
       { rewrite fb_erase_inr -Hz /bytes_reader /bs list_slice_app_ge; [|lia].
-        rewrite list_slice_app_ge; [|lia]. rewrite /off' Hlp. do 2 f_equal. lia. }
-      have Hl : l2 +ₗ off' = l +ₗ off.
-      { rewrite /l2 /off' shift_thin_ptr_assoc_nat. f_equal. f_equal. lia. }
+        rewrite list_slice_app_ge; [|lia]. rewrite /offset' Hlp. do 2 f_equal. lia. }
+      have Hl : l2 +ₗ offset' = l +ₗ offset.
+      { rewrite /l2 /offset' shift_thin_ptr_assoc_nat. f_equal. f_equal. lia. }
       rewrite Hl. iExists bs'. iFrame "Hbs". iSplit; [done|]. iIntros "Hbs". iFrame "H1".
       rewrite -Hl. iDestruct ("Cl" with "Hbs") as "H2". rewrite gfbytes_bytes. by iFrame "∗ #".
   Qed.
@@ -359,7 +359,7 @@ Section view_case.
     iMod (enum_rest_grd_ok E with "Gsl G £d Gr") as "[G (%b1 & %b2 & [%Hok %Hal] & #Gr')]";
       [done|].
     iAssert (⌜discr_rest EL 𝔄l j⌝ ∨ view_rd G (gh + 1) (syn_pbytes (𝔄l !!ₗ j)) (syn_bsize (𝔄l !!ₗ j))
-      (pctx_thin_ptr K (lty_size lt0) z l +ₗ enum_off EL 𝔄l j))%I as "#Pay".
+      (pctx_thin_ptr K (lty_size lt0) z l +ₗ enum_offset EL 𝔄l j))%I as "#Pay".
     { destruct Hr as [Hr|Hf]; [by iLeft|iRight]. iApply (view_rdd_trans with "Gsl").
       by iApply (view_sum_rd with "Vh"). }
     iApply (wp_pctx_sexpr E K (lty_size lt0) (g + 1) G z l r); [done|done|by apply pctx_mokb_flag|].

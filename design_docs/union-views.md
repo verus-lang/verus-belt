@@ -86,7 +86,7 @@ Definition view_union (κ: lft) (UL: union_layout) {𝔅l} (Xs: list (list nat))
                uplain_out UL 𝔅l (upat_p rs) (union_excl UL 𝔅l Xs) fbs⌝ ∗
         (@[κ] &&{↑NllftG; g+1}&&> ubytes_out l (union_excl UL 𝔅l Xs) fbs) ∗
         [∗ list] j ∈ fin_enum (length 𝔅l),
-          uvchild (cs +!! j) (pat_nth p j) (rs -!! j) d g tid (l +ₗ union_off UL 𝔅l j)
+          uvchild (cs +!! j) (pat_nth p j) (rs -!! j) d g tid (l +ₗ union_offset UL 𝔅l j)
   end%I.
 
 (* lty_view, UnionLty case *)
@@ -133,7 +133,7 @@ Notes.
 | place_res_view.v `share_view_union` (:1913) | one case, no second premise | §2.1 | 1 d |
 | place_res_view.v :3241 (`lty_no_opened` → `share_view_stmt`) | drop the `Hmx` argument | — | trivial |
 | place_res_ops.v `view_pctx_acc` (union case, :288–388) | one branch; the closer keeps `fbs`, the guard and the pin; delete the `pctx_uhole` premise | §2.2 | 0.5 d |
-| place_res_ops.v `view_pctx_valid_pure`/`view_pctx_valid` (union case) | one branch (only `pctx_in`, `union_off_bound`) | — | small |
+| place_res_ops.v `view_pctx_valid_pure`/`view_pctx_valid` (union case) | one branch (only `pctx_in`, `union_offset_bound`) | — | small |
 | place_res_ops.v new bytes-updating closer, `unblock_tctx_oplace_res` | §3 | §3 | 1.5 d |
 | place_res_ops.v `lty_vcleaf`/`lty_crleaf` union constructors, `vcleaf_view_gen` union case | §2.4 | §2.4 | 1.5–2 d |
 | bytes_comb.v `gfbytes_and_agree` (new) | §2.4 | `and_own_discrete_ucmra` + `own_valid` | 0.25 d |
@@ -210,9 +210,9 @@ Proof of the union case, at `lty_rfn (UnionLty …) y ζm q` (so `rc = y.1`, and
 2. `rc = union_fchunks fbs`. With no prophetic leaf (`prfn_bmask (lty_rfn lt y' …) = None` for
    a vcleaf `lt`, a new lemma by induction), `prfn_uchunks rc rs π = rc`. From `union_vpin` with
    `X = []`, `bπ π = fbs`.
-3. The fields. The IH (`vcleaf_view_gen` at `l +ₗ union_off j`, valid range from the node's
-   validity and `union_off_bound`) gives `□ shr_view (κ ⊓ lty_rlft lt_j) ty_j y_j`, hence
-   `∃ fbs_j`, a guard of `bytes_frz ty_j (l +ₗ off_j) y_j fbs_j`, and `ty_shr`.
+3. The fields. The IH (`vcleaf_view_gen` at `l +ₗ union_offset j`, valid range from the node's
+   validity and `union_offset_bound`) gives `□ shr_view (κ ⊓ lty_rlft lt_j) ty_j y_j`, hence
+   `∃ fbs_j`, a guard of `bytes_frz ty_j (l +ₗ offset_j) y_j fbs_j`, and `ty_shr`.
 4. The guard. All guards are weakened to `G := @[κ ⊓ lty_rlft U]` (with
    `lty_rlft U = ⊓` of the valid children). Then the target `S_n := bytes_frz (lty_fold U) l y fbs`
    is built by iterating `guards_and_point` with point targets
@@ -222,7 +222,7 @@ Proof of the union case, at `lty_rfn (UnionLty …) y ζm q` (so `rc = y.1`, and
      ⌜∀ k, plain positions agree⌝`, proved with `and_own_discrete_ucmra` and `own_valid` (the
      heap byte elements agree at a location);
    - `fbs_k` is plain (cell-free field), and `fbs` is plain in field `k`'s range (`uplain_out`),
-     so `fbs_k = list_slice off_k size_k fbs`;
+     so `fbs_k = list_slice offset_k size_k fbs`;
    - the pure facts of field `k` (`ty_fbytes`, fancy value) transfer to the slice.
    
    Finally `S_n ⊢ bytes_frz` by the pure fold `union_frepr_fold` (the pure part of

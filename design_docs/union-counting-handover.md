@@ -90,14 +90,14 @@ make -j16` before it).
    `hole_ok K _ None`, allows only the same tree bytes, `hole_same`, or the prophecy overlay
    `hole_ocond None`), so the place at that value is false as soon as `fb` differs from the old
    labels: e.g. the requested example (a local `u`, `K = POwn n PHole`). Changing the record is
-   the closer at `ob = Some fb`, whose value is `pctx_bset K … (union_off j) fb` and whose
+   the closer at `ob = Some fb`, whose value is `pctx_bset K … (union_offset j) fb` and whose
    condition `hole_ucond K (Some fb)` requires `PctxUExcl K` (as U-6/(W0)). In `Uniq` mode
    (`pctx_uend K = Some κ`, the hole is the whole referent) the approved shape is fine
    (`cpd_fold_uniq_gen` takes new frozen bytes). Options:
    (a) **recommended:** keep (I)/(IL) as they are (cell-free fields, any `K`, today's spec) and
    add companion rules for any field, with `PctxUExcl K`, spec
    `∀ fb, ufield_forget UL 𝔄l j rc fb → post (pctx_bset K (pctx_set K x.1 (union_merge UL 𝔄l rc
-   j fb, pset os j None)) (union_off UL 𝔄l j) fb, x.2)` (the shape of U-6); no existing statement
+   j fb, pset os j None)) (union_offset UL 𝔄l j) fb, x.2)` (the shape of U-6); no existing statement
    changes; (b) one rule per form with `PctxUExcl K` and that spec (all current uses satisfy
    `PctxUExcl`, but their specs see `pctx_bset … (old slice)`, and (I) below a union field with
    valid siblings, e.g. inner fields of nested unions, is lost); (c) one rule with the premise
@@ -134,7 +134,7 @@ make -j16` before it).
      so the accepted hypothesis `syn_nocell (𝔄l !!ₗ i) → is_Some (syn_val …)` is false; with an
      orphan partly overlapping `i` (`c: u32` at `[2,6)`), the write must forget the whole cell,
      which changes bytes outside field `i` (`[6,8)`), so the value `union_merge rc i fb` and the
-     record update `pctx_bset … (union_off i) fb` are wrong, and `uothers_nocell i` (about
+     record update `pctx_bset … (union_offset i) fb` are wrong, and `uothers_nocell i` (about
      entries) does not exclude it. U-6/(W0) would need a new spec precondition (the chunks
      outside field `i` are plain, or no orphan meets `i`) and a weaker hypothesis.
    - Other effects: a union with orphans has no MiniRust value (`syn_val` maps chunks with
@@ -196,7 +196,7 @@ make -j16` before it).
    - a node lemma (`union_node_drop_ofty_b`: child `j = OfTy (tyl +!! j)`, cell-free; its
      tokens are retired by `bkslots_issue` backwards with `ucover_insert_false`; the tree, the
      storage bytes and the chunks stay; `union_frest` is re-established with
-     `list_inserts (union_off j) fbj B` and `fchunks_ext`, the chunk bytes in field `j` from
+     `list_inserts (union_offset j) fbj B` and `fchunks_ext`, the chunk bytes in field `j` from
      `union_cpins` + `union_msep` + `popt_fold_uf_at_none`), its `vplace_conv`
      (`pctx_uend K = None`, `hole_keep_bytes`, `prfn_bmask_union_pset_none`), and the rules
      `type_union_invalidate_node_{v,o}place_instr` (premises `pctx_uend K = None`,
@@ -356,13 +356,13 @@ make -j16` before it).
      `X = union_excl UL 𝔅l Xs` (at the field offsets): `⌜upat_p rs = vm⌝ ∗ ⌜uapart UL 𝔅l vm⌝ ∗
      ∃ γ fbs tπs, ⌜length fbs = union_size ∧ tπ = union_ctree UL 𝔅l fbs Xs vm tπs ∧ union_cpins UL
      rc rs tπ⌝ ∗ ⌜γ ∈ ↑bkN⌝ ∗ vc_sto γ (bkb bk) ∗ bkslots γ l fbs (uslots UL 𝔅l vm X) ∗ [∗ j]
-     uchild (cs +!! j) (γ :: bk) (pat_nth p j) (rs -!! j) (tπs j) d g tid (l +ₗ union_off j)`;
+     uchild (cs +!! j) (γ :: bk) (pat_nth p j) (rs -!! j) (tπs j) d g tid (l +ₗ union_offset j)`;
      `uslots … k = if k ∈ X then None else Some (ucover UL 𝔅l vm k)`; `uchild` is `False` at a
      mismatch of child and entry. `union_onode := ∃ tπ, union_cnode …` (Owned mode of
      `ltype_own_ogcp`, at `[]`); `Uniq κ ξi`: `cpd_own … (λ p', union_cnode UL [] (fields at
      Owned 0) (ults_excl lts) (pat_sum p'))`.
      - `union_ctree UL 𝔅l fbs Xs vm tπs π` = `bt_leaf fbs` overlaid, for each valid field `j`
-       (`foldr` over `fin_enum`), at the bytes `union_off j + k` with `k ∈ Xs !! j` by the tree of
+       (`foldr` over `fin_enum`), at the bytes `union_offset j + k` with `k ∈ Xs !! j` by the tree of
        field `j` (`ucmerge`: bytes and marks there; the in-kids of the field shifted, appended).
      - `union_cpins UL rc rs tπ := (∀ π, union_fchunks UL 𝔅l (bt_bytes (tπ π)) = prfn_uchunks rc rs π)
        ∧ (∀ π, uover (union_chs UL 𝔅l) rc 0 (bt_marks (tπ π)) = rc)` (the analogue of
@@ -468,7 +468,7 @@ make -j16` before it).
    `union_cnode`, internal): **(P1)** the node's bytes outside the valid fields are plain
    (`pbrel_union`/`frepr_union` require it; true at (U), kept by writes, by D8 at (I)); and
    **(P2) a relational tree pin instead of `union_ctree`**: `∀ π j, valid j →
-   bt_norm (tslice (union_off j) (𝔅l !!ₗ j) (tπ π)) = bt_norm (tπs j π)` and the bytes of
+   bt_norm (tslice (union_offset j) (𝔅l !!ₗ j) (tπ π)) = bt_norm (tπs j π)` and the bytes of
    `tπ π` outside the valid fields are the node's bytes. With `union_ctree` as defined in C1
    (bytes of the node at non-exclusive positions, the fields' trees only at `X`), the slice of
    a field differs from the field's tree at its labels (the node's byte there is not pinned:
@@ -529,7 +529,7 @@ make -j16` before it).
      each field (`filter (λ k, k < syn_bsize (𝔅l !! j))`). `union_ctree`/`ucmerge` are
      deleted; the node records instead (with `vm` = the valid fields):
      `union_tpin UL 𝔅l fbs vm tπs tπ` (P2: `∀ π`, the length of the tree bytes is that of
-     `fbs`; for each valid field `j`, `bt_norm (tslice (union_off j) (𝔅l !!ₗ j) (tπ π)) =
+     `fbs`; for each valid field `j`, `bt_norm (tslice (union_offset j) (𝔅l !!ₗ j) (tπ π)) =
      bt_norm (tπs j π)`; at each byte `k` covered by no valid field (`ufree UL 𝔅l vm k`),
      `bt_bytes (tπ π) !! k = fbs !! k`) and `union_frest UL rc rs vm fbs` (P1: the bytes of
      `fbs` covered by no valid field are plain, and `union_bchunks UL rc rs fbs =
@@ -727,13 +727,13 @@ make -j16` before it).
    confirms that no rule loses generality, and reports if one does).
 26. **(A) as implemented (ltype.v, lpath.v, bown_obs.v, bmask_plug.v).**
    - `union_msep UL rs` (ltype.v): `∀ i j rj, i ≠ j → is_Some (rs -!! i) → rs -!! j = Some rj →
-     ∀ π k, union_off i ≤ union_off j + k < union_off i + syn_bsize (𝔅l !!ₗ i) → mjoin
+     ∀ π k, union_offset i ≤ union_offset j + k < union_offset i + syn_bsize (𝔅l !!ₗ i) → mjoin
      (prfn_bmask rj (syn_bsize (𝔅l !!ₗ j)) π !! k) = None` (stated on the entries, not on the
      pattern). It is the last conjunct of the pure part of `union_cnode` and of the `PUnionF`
      frame (lpath.v, at the plugged refinement `pset (uentries_rfn os ζm q x.2) i (Some
      (pctx_rfn K y …))`); `union_cnode_cases` (bown_obs.v) gives it.
-   - bmask_plug.v: `popt_fold_off_ext_l`, `bmask_merge_inserts_comm`, `bmask_merge_replace`,
-     `bmask_merge_none_in`, `popt_fold_off_bmask_none`, `popt_fold_off_bmask_replace` (generic
+   - bmask_plug.v: `popt_fold_offset_ext_l`, `bmask_merge_inserts_comm`, `bmask_merge_replace`,
+     `bmask_merge_none_in`, `popt_fold_offset_bmask_none`, `popt_fold_offset_bmask_replace` (generic
      in the family), `prfn_bmask_union_replace` (the mask of a union with the field `i`
      replaced, if the other entries' masks are `None` on its range; no pointwise "first `Some`"
      lemma was needed); `pctx_umsep K x ζm q` (fixpoint along the region; at `PUnionF`: the
@@ -745,7 +745,7 @@ make -j16` before it).
 
 27. **The kids of the field trees at a change of the hole with valid siblings (open, stopped
    before pctx_tree.v; needs a decision).** `union_tpin` pins, for every valid field `j`,
-   `bt_norm (tslice (union_off j) _ (tπ π)) = bt_norm (tπs j π)`, which includes the in-kids
+   `bt_norm (tslice (union_offset j) _ (tπ π)) = bt_norm (tπs j π)`, which includes the in-kids
    (pointee trees at pointer offsets). Overlapping valid fields therefore must have the same kids
    on their overlap. The union cases of the change lemmas (`pctx_obgown_ochange`,
    `_change_same`, `pctx_obgown_change`) must rebuild the union tree after the field `i`'s tree
@@ -802,9 +802,9 @@ make -j16` before it).
      ∀ π, bt_bytes (tπ' π) = bt_bytes (tπ π)` (no refinement argument); `prfn_place_b r` (no
      byte-state argument).
    - pbrel_nodes.v: the `prfn_den_bt_*` and `prfn_bexact_*` node laws deleted, with the helpers
-     used only by them (`pmap_list(_fmap/_snoc)`, `pmap_off_list/_snoc`, `fslice_mid`,
-     `tslice_tstruct_fill(_tail)`, `pall_list_impl/_vblen/_snoc`, `pall_off_snoc`,
-     `mty_tuple_field_valid`, `struct_field_valid`, `tstruct_field_valid`, `pall_off_valid_sized`).
+     used only by them (`pmap_list(_fmap/_snoc)`, `pmap_offset_list/_snoc`, `fslice_mid`,
+     `tslice_tstruct_fill(_tail)`, `pall_list_impl/_vblen/_snoc`, `pall_offset_snoc`,
+     `mty_tuple_field_valid`, `struct_field_valid`, `tstruct_field_valid`, `pall_offset_valid_sized`).
      The `prfn_bpins_t_*` laws stay.
    - uniq_util.v: `uniq_gbody` at `prfn_den_ok r (λ π, (wπ π).1)`; `cpd_contents` at `prfn_den r`;
      `cpd_body` states `(wπ π).1 = prfn_den r π`; `uniq_pc_upd_rfn` at `prfn_den`.
@@ -815,15 +815,15 @@ make -j16` before it).
      the exactness conjunct; `cpd_state γ p r tπ := ghost_var … ∗ ⌜prfn_bdep r tπ⌝`
      (`cpd_own_t_exact`, `ltype_uown_t_exact` deleted, `cpd_state_const` has no premise);
      `prfn_beqz r tπ x fbs := (λ π, (prfn_den r π, bt_bytes (tπ π))) :== …`;
-     **`union_tpin`'s field clause is `fslice (union_off j) (𝔅l !!ₗ j) (bt_bytes (tπ π)) =
+     **`union_tpin`'s field clause is `fslice (union_offset j) (𝔅l !!ₗ j) (bt_bytes (tπ π)) =
      bt_bytes (tπs j π)`** (bytes only); the equalizers of structs, sums, slices, arrays,
      as-slice, tail structs, boxes and nested `&uniq` are at `prfn_den` (`fields_bytes_unblock`'s
      equalizer is `pmap (λ _ r, prfn_den r π) rs`; `elems_bytes_list`'s is `(λ e, prfn_den e π)
      <$> es`); the union equalizer's chunks come from `union_cpins`' first clause (no
      `union_frest`/`union_bchunks_fchunks` needed there); the box equalizer uses `own_bnode`'s
      `prfn_breg` pin. New: `prfn_den_arr_split` (replaces `prfn_den_bt_arr_split`). Deleted:
-     `prfn_den_bt_union_inr`, `popt_map_off_uin`, `union_bchunks_fchunks`, `union_bchunks_self`,
-     `popt_fold_off_fin_ind`. `cpd_unfold_uniq(_gen)` lost the exactness premise and state the
+     `prfn_den_bt_union_inr`, `popt_map_offset_uin`, `union_bchunks_fchunks`, `union_bchunks_self`,
+     `popt_fold_offset_fin_ind`. `cpd_unfold_uniq(_gen)` lost the exactness premise and state the
      denotation premise at `prfn_den r`; `prfn_mobs_vπ_b`, `uniq_pc_upd_rfn_upd`,
      `ptr_vcell_bown` lost their byte-state arguments.
    - lpath.v: the `POwn` frame at `ptr_bcellb bk l x.1.1 _ tπ` (the pointee keeps its own `tπ'`).
@@ -844,7 +844,7 @@ make -j16` before it).
    `prfn_den_b`/`prfn_den_bt*` (about 60 sites), `bt_ptr`/`bt_marks_ptr` (pctx_tree.v,
    pctx_acc.v, pctx_retype.v, place_own.v, place_res_rslv.v), `bt_kid_ptr` (place_proj_cases.v),
    `prfn_bexact_*` (place_fat.v, place_slice_uniq.v, place_shrblk_conv.v, place_puniq.v),
-   `prfn_den_bt_union_uin`/`popt_all_off_intro`/`union_bchunks_self` (place_union.v),
+   `prfn_den_bt_union_uin`/`popt_all_offset_intro`/`union_bchunks_self` (place_union.v),
    `bt_agree r …` with three arguments, `prfn_den_ok … bπ` with three, `ptr_vcell_bown _ _ _ tπ'`
    (pctx_tree.v:2307), and the destruct patterns of `uniq_bnode` (two fewer pure conjuncts) and
    `shrblk_facts` (one fewer).
@@ -1072,11 +1072,11 @@ make -j16` before it).
    - **Slot exchange** `bkslots_xexch` (the generalization of `bkslots_exchange` planned in the
      notes: any references `fbs'` of a range whose slots are `Some 1` or `None`; it returns that
      they are the stored slice and that every slot of the range was `Some 1`).
-   - **Frame exchange and return.** `pctx_hoff K` (the static offset of the hole;
-     `pctx_hole_offset_hoff`, `pctx_thin_ptr_hoff` in a region); `pctx_xfree K n` (at each union step of
+   - **Frame exchange and return.** `pctx_hoffset K` (the static offset of the hole;
+     `pctx_hole_offset_hoffset`, `pctx_thin_ptr_hoffset` in a region); `pctx_xfree K n` (at each union step of
      the region: the hole's `n` bytes fit in the field and are not exclusive bytes of the context
      of the field, `pctx_excl K' []`), `pctx_ufit` (the fits); `elem_of_pctx_excl` (`k ∈ pctx_excl K
-     X ↔ k ∈ pctx_excl K [] ∨ ∃ j ∈ X, k = pctx_hoff K + j`, given the fits). `pctx_obgownb_xexch`:
+     X ↔ k ∈ pctx_excl K [] ∨ ∃ j ∈ X, k = pctx_hoffset K + j`, given the fits). `pctx_obgownb_xexch`:
      in a region with `PctxUExcl K`, frame at `Xh = []` ∗ hole bytes at `bkh` ={E}=∗ `⌜pctx_xfree K
      n⌝` ∗ frame at `Xh = seq 0 n` ∗ bytes at the root's backend (level by level from the hole;
      the disjointness of `pctx_xfree` is learnt from the slots: a reference at an empty counter is
@@ -1154,7 +1154,7 @@ make -j16` before it).
 
 38. **X1 with decision 36 does not work as stated (open, stopped before any `.v` change; needs a
    decision).** The `PUnionF` frame is created only by `ltype_obown_gplug_open` (the split law
-   `ltype_obown_union_field` from `union_cnode`), for any hole. To record `∀ j < n, pctx_hoff K' + j
+   `ltype_obown_union_field` from `union_cnode`), for any hole. To record `∀ j < n, pctx_hoffset K' + j
    ∉ pctx_excl K' []` (or the weaker `∀ j ∈ Xh, …`) there, the opening must prove it, and nothing
    in `union_cnode` or in the resources gives it: `union_excl` is a set (two exclusive leaves of
    the field over the same byte give one `None` slot), exclusive leaves hold no per-byte resource
@@ -1196,7 +1196,7 @@ make -j16` before it).
      (pctx_tree.v) has it at `lty_excl C`; the change lemmas keep `Xh`, so they keep it.
      bown_obs.v (`union_cnode_cases`), pctx_tree.v: destruct patterns only.
    - pctx_xacc.v: `pctx_excl_perm` (in a region, with the fits `pctx_ufit K n` and `X ⊆ [0, n)`:
-     `pctx_excl K X ≡ₚ pctx_excl K [] ++ ((pctx_hoff K +) <$> X)`), `pctx_excl_nodup` (NoDup of
+     `pctx_excl K X ≡ₚ pctx_excl K [] ++ ((pctx_hoffset K +) <$> X)`), `pctx_excl_nodup` (NoDup of
      `pctx_excl K X` ⟺ NoDup of `pctx_excl K []`, of `X`, and `X` at the hole's offset apart from
      `pctx_excl K []`), `uxnd_insert`; local list helpers (`imap_insert'`, `concat_insert_perm`,
      `concat_zip_mid_perm`, `filter_all_id`, `fmap_add_add`, `fmap_add_0`,
@@ -1681,7 +1681,7 @@ make -j16` before it).
    manifest) opens the frame at `Xh = lty_excl lt` and must close it at `lty_excl lt'`
    (`vroot_bown_gplug_close`), and its conversion must hold at the hole's backend `bkh`
    (`vroot_bown_gplug_open_rfn` gives `bkh`). `lty_excl (SumAnyLty EL lts) = []` (the `_` case of
-   `lty_excl`, ltype.v), while `lty_excl (SumLty EL tyl i lt) = (enum_off … i +) <$> lty_excl lt`. So
+   `lty_excl`, ltype.v), while `lty_excl (SumLty EL tyl i lt) = (enum_offset … i +) <$> lty_excl lt`. So
    when the frame sees the hole (`pctx_xseen K`: the enum is in the region of a union field step)
    and the payload has exclusive bytes (a blocked, reserved-blocked or drop-blocked leaf inside),
    the join changes the exclusive bytes of the hole; the frame would have to take the payload's
@@ -1938,7 +1938,7 @@ make -j16` before it).
      `ults_nsome_ext` (lpath.v), `ults_nsome_pos/unique` (ltype.v). No statement other than these
      definitions changed (the manifest prints `lty_uok`; `lty_wfg` is internal).
    - **Dead code deleted** (only the old union proofs used it): `uent_ok`, `syn_fval_union_nocell`,
-     `union_fval_nocell_entries`, `ucell_go_nocell`, `ponly_of_nosibs`, `popt_map_off_lookup`,
+     `union_fval_nocell_entries`, `ucell_go_nocell`, `ponly_of_nosibs`, `popt_map_offset_lookup`,
      `union_ty_own_laterN_pset` (ltype.v), `union_fval_nocell_single`,
      `syn_fval_union_nocell_uent` (pctx_tree.v), `bytes_frz_g_union_fold` (bytes_exact.v).
    - **New file `typing/place_union_node.v`** (before place_union.v): `bkslots_issue_all` and
@@ -2227,7 +2227,7 @@ make -j16` before it).
     and `δ`, node (I) of the outer `b` and of the inner `y`, `z = &mut u.a.x.1` at `γ`, ends of
     `α` and `γ`, folds; creation order `γ, α, δ, β`), `write_inner` (N9.4: (U), leaf (I) of `b`,
     U-6 at `POwn 4 (PUnionF a … PHole)` of the inner union leaf, (F)). The final spec proofs
-    need `cbn - [… union_off struct_off]`: without them `cbn` computes the layouts of the two
+    need `cbn - [… union_offset struct_offset]`: without them `cbn` computes the layouts of the two
     levels for more than 15 minutes.
   - examples/union_counting_cells.v (20 s): `cell_next` (`UnionL [0; 4] [(0, 8)] 8 4`: (U) at
     both fields, the cell field shared, `u.k` read next to it, (F)), `cell_nested`
@@ -2245,9 +2245,9 @@ make -j16` before it).
   `bytes_frz_slength`; bytes_backend.v `bkfbytes_bytes`, `bkfbytes_cells`, `bkfbytes_shift`,
   `bkfbytes_slice`, `bytes_frz_b_iff`, `bytes_frz_b_same`, `bytes_frz_b_plain`,
   `bytes_frz_b_sub`, `bkfbytes_x_cells`, `bkfbytes_x_range`, `bkcnts`, `bkfbytes_exchange`,
-  `bkfbytes_return`, `bkslots_const`; bytes_layout.v `psum_map_off`, `popt_map_off`,
-  `pmap_off`, `psum_map_off_pinj`, `popt_all_off_pnone`, `popt_all_off_ponly`,
-  `popt_map_off_pnone`, `popt_map_off_ponly`, `psum_zip_off`, `popt_zip_off`, `pzip_off`,
+  `bkfbytes_return`, `bkslots_const`; bytes_layout.v `psum_map_offset`, `popt_map_offset`,
+  `pmap_offset`, `psum_map_offset_pinj`, `popt_all_offset_pnone`, `popt_all_offset_ponly`,
+  `popt_map_offset_pnone`, `popt_map_offset_ponly`, `psum_zip_offset`, `popt_zip_offset`, `pzip_offset`,
   `list_inserts_slice_id`, `union_merge_fchunks_self`, `bt_slice_norm`, `tslice_norm`,
   `bt_app_assoc`, `union_merge_unfold`; lpath.v `hlist_set_some_is_Some`, `uin_entries_pset`,
   `wp_ptr_cell_load`, `uf_pat_nosibs`; lstate.v `usibs`; ltype.v `ultys_otoks_only`,

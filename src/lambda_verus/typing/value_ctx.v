@@ -280,8 +280,8 @@ Section value_parts.
   (** The fancy bytes of [fv] at [vm] are plain at the reads of the discriminator [d], for a
       payload at [o] ([enum_ly_valid] gives it for the payloads of [enum_ty]). *)
   Definition payload_plain (d: discr) (o: nat) (vm: mty) (fv: FValue) : Prop :=
-    ∀ R fbs off it j, frepr R vm fbs fv → length fbs = mty_size vm →
-      (off, it) ∈ discr_reads d → (off ≤ j < off + int_size it)%nat →
+    ∀ R fbs offset it j, frepr R vm fbs fv → length fbs = mty_size vm →
+      (offset, it) ∈ discr_reads d → (offset ≤ j < offset + int_size it)%nat →
       (o ≤ j < o + mty_size vm)%nat → ∃ b, fbs !! (j - o)%nat = Some (inr b).
 
   (** The contents of a variant: the bytes before its payload, the contents of its
@@ -314,13 +314,13 @@ Section value_parts.
              rewrite (lookup_app_r bs1 ((fb_erase <$> fbs) ++ bs2)); [|lia].
              rewrite (lookup_app_r pb); [|lia]. rewrite lookup_app_r; rewrite length_fmap; [|lia].
              by rewrite Hlp Hlf.
-        * intros off it lo hi z Hr Ho Hv Hz. have Hb := mty_vread_bound _ _ _ _ Hwfvm Hv.
+        * intros offset it lo hi z Hr Ho Hv Hz. have Hb := mty_vread_bound _ _ _ _ Hwfvm Hv.
           destruct (decode_vread _ _ _ _ _ _ _ Hwfvm Hpb Hv) as (z0 & Hz0 & Hlo0).
           rewrite bytes_reader_payload in Hz; [|lia|lia]. rewrite Hl1 Hz0 in Hz.
           injection Hz as <-. split; [done|].
           destruct (frepr_vread _ _ _ _ _ _ _ _ Hwfvm Hrep Hv) as (z1 & Hz1 & Hlo1).
           { intros j Hj. rewrite (_ : j = (o + j) - o)%nat; [|lia].
-            apply (Hpp R fbs off it); [done|lia|done|lia|lia]. }
+            apply (Hpp R fbs offset it); [done|lia|done|lia|lia]. }
           exists z1. rewrite bytes_reader_payload; [|lia|rewrite length_fmap; lia].
           by rewrite Hl1.
       + rewrite /list_slice drop_app_length' ?length_fmap // take_app_length' //.
@@ -330,13 +330,13 @@ Section value_parts.
         * rewrite lookup_app_r in Hi; [|rewrite length_fmap; lia].
           rewrite lookup_app_r in Hi; [|rewrite length_fmap; lia].
           rewrite list_lookup_fmap in Hi. destruct (bs2 !! _); simplify_eq/=. by eexists.
-      + intros off it j fb Hr Hj Hfb. destruct (decide (j < o)%nat).
+      + intros offset it j fb Hr Hj Hfb. destruct (decide (j < o)%nat).
         * rewrite lookup_app_l in Hfb; [|rewrite length_fmap; lia].
           rewrite list_lookup_fmap in Hfb. destruct (bs1 !! _); simplify_eq/=. by eexists.
         * rewrite lookup_app_r in Hfb; [|rewrite length_fmap; lia].
           rewrite length_fmap Hl1 in Hfb. destruct (decide (j < o + mty_size vm)%nat).
           -- rewrite lookup_app_l in Hfb; [|lia].
-             destruct (Hpp R fbs off it j) as [b Hb]; [done|lia|done|lia|lia|].
+             destruct (Hpp R fbs offset it j) as [b Hb]; [done|lia|done|lia|lia|].
              rewrite Hb in Hfb. injection Hfb as <-. by eexists.
           -- rewrite lookup_app_r in Hfb; [|lia]. rewrite list_lookup_fmap in Hfb.
              destruct (bs2 !! _); simplify_eq/=. by eexists.
@@ -480,8 +480,8 @@ Section value_parts.
     - rewrite -!ty_mty_eq. destruct (enum_vars_lookup EL 𝔄l i) as [tg Hvl].
       have Hwf := syn_mty_wf (enumₛ EL 𝔄l). rewrite syn_mty_enum in Hwf |- *.
       iApply (val_cells_enum with "Hc"); [exact Hwf|lia|rewrite Nat2Z.id Hvl //|].
-      intros R fbs off it j Hrep Hlen Hr Hj Hjp.
-      apply (discr_valid_payload (EL:=EL) R i a fbs off it j); [|done|done|done].
+      intros R fbs offset it j Hrep Hlen Hr Hj Hjp.
+      apply (discr_valid_payload (EL:=EL) R i a fbs offset it j); [|done|done|done].
       split; [done|]. exists fv. split; [|done]. rewrite (ty_fval_eq (tyl +!! i)) //.
     - rewrite [ty_gho_own (enum_ty EL tyl)]/ty_gho_own /enum_ty /= to_xsum_pinj. done.
   Qed.
@@ -498,21 +498,21 @@ Section value_parts.
         end
     end%I.
 
-  Local Lemma fields_val_own_parts {𝔄l} L (tyl: typel 𝔄l) tid xs ws offs :
-    length offs = length 𝔄l →
+  Local Lemma fields_val_own_parts {𝔄l} L (tyl: typel 𝔄l) tid xs ws offsets :
+    length offsets = length 𝔄l →
     fields_val_own tyl tid xs ws ==∗ ∃ fvs d,
       ⌜mapM id (plist_to_list (pmap (λ _ x, syn_fval x) xs)) = Some fvs ∧
        length fvs = length 𝔄l ∧ length ws = length 𝔄l⌝ ∗
-      ([∗ list] p ∈ zip (zip offs (syn_mty <$> 𝔄l)) (zip fvs ws),
+      ([∗ list] p ∈ zip (zip offsets (syn_mty <$> 𝔄l)) (zip fvs ws),
         val_cells (p : (nat * mty) * (FValue * Value)).1.2 p.2.1 p.2.2) ∗
       ⧖d ∗ (struct_ty L tyl).(ty_gho_own) xs d d tid.
   Proof.
-    revert ws offs. induction tyl as [|𝔄 𝔄l ty tyl IH]; intros ws [|o offs] Hlen; simpl in *;
+    revert ws offsets. induction tyl as [|𝔄 𝔄l ty tyl IH]; intros ws [|o offsets] Hlen; simpl in *;
       try lia.
     - iIntros (->). iMod persistent_time_receipt_0 as "⧖". iModIntro. iExists [], 0%nat. by iFrame.
     - destruct ws as [|w ws]; [by iIntros|]. destruct xs as [x xs].
       iIntros "[(%w' & %d1 & %fv1 & [%Hv1 %Hfv1] & Hc1 & ⧖1 & Gho1) Hs]". injection Hv1 as <-.
-      iMod (IH xs ws offs with "Hs") as (fvs d2) "([%Hfvs [%Hlf %Hlw]] & Hcs & ⧖2 & Gho2)"; [lia|].
+      iMod (IH xs ws offsets with "Hs") as (fvs d2) "([%Hfvs [%Hlf %Hlw]] & Hcs & ⧖2 & Gho2)"; [lia|].
       rewrite -!ty_fval_eq in Hfv1. rewrite -ty_mty_eq.
       iModIntro. iExists (fv1 :: fvs), (d1 `max` d2)%nat. rewrite /= Hfv1 Hfvs /=.
       iSplit; [iPureIntro; split_and!; [done|simpl; lia|simpl; lia]|].
@@ -524,10 +524,10 @@ Section value_parts.
   Lemma val_own_struct {𝔄l} L (tyl: typel 𝔄l) xs tid ws :
     fields_val_own tyl tid xs ws ==∗ val_own (struct_ty L tyl) xs tid (MLitV (VTuple ws)).
   Proof.
-    iIntros "Hs". iMod (fields_val_own_parts L _ _ _ _ (struct_offs L 𝔄l) with "Hs")
-      as (fvs d) "([%Hfvs [%Hlf %Hlw]] & Hcs & ⧖ & Gho)"; [apply length_struct_offs|].
+    iIntros "Hs". iMod (fields_val_own_parts L _ _ _ _ (struct_offsets L 𝔄l) with "Hs")
+      as (fvs d) "([%Hfvs [%Hlf %Hlw]] & Hcs & ⧖ & Gho)"; [apply length_struct_offsets|].
     iAssert (val_cells (syn_mty (structₛ L 𝔄l)) (FVTuple fvs) (VTuple ws)) with "[Hcs]" as "Hc".
-    { rewrite syn_mty_struct. have Hlo := length_struct_offs L 𝔄l.
+    { rewrite syn_mty_struct. have Hlo := length_struct_offsets L 𝔄l.
       iApply (val_cells_tuple with "Hcs").
       - have := syn_mty_wf (structₛ L 𝔄l). by rewrite syn_mty_struct.
       - rewrite length_zip_with length_fmap. lia.

@@ -163,11 +163,11 @@ Section box_conv.
   (** The place [( *v)[k].data[i]]. *)
   Notation velem v k i :=
     (elem_at ((elem_at ((PEVal v) .*{sliceₛ BTₛ}) (VariableLength k) (syn_bsize BTₛ))
-      .*{Tₛ} .[S_data_off; MKLen]) (VariableLength i) (syn_bsize i32ₛ)).
+      .*{Tₛ} .[S_data_offset; MKLen]) (VariableLength i) (syn_bsize i32ₛ)).
 
   Lemma Kve_vexpr κ nb (vv vk vi: val) :
     pctx_vexpr (Kve κ nb vk vi) vv = pe_addr (velem vv vk vi).
-  Proof. by rewrite /pctx_vexpr /= S_goffs_data. Qed.
+  Proof. by rewrite /pctx_vexpr /= S_goffsets_data. Qed.
 
   Definition ret_vr : predl_trans' [uniq_borₛ (sliceₛ BTₛ); i32ₛ] (Π! [uniq_borₛ (sliceₛ BTₛ); i32ₛ]) :=
     λ post '-[v; r], post -[v; r].
@@ -307,7 +307,7 @@ Section box_conv.
     (VariableLength (of_val vi)))) +[])).
 
   (** The place [( *s).b[i]]. *)
-  Notation sb_elem s i := (elem_at ((PEVal s) .*{structₛ SL Sl} .[struct_off SL Sl 1] .*{Sₛ})
+  Notation sb_elem s i := (elem_at ((PEVal s) .*{structₛ SL Sl} .[struct_offset SL Sl 1] .*{Sₛ})
     (VariableLength i) (syn_bsize i32ₛ)).
 
   Lemma Kbe_vexpr κ nb (vs vi: val) : pctx_vexpr (Kbe κ nb vi) vs = pe_addr (sb_elem vs vi).
@@ -428,7 +428,7 @@ Section box_conv.
     (VariableLength (of_val vi)))) +[])).
 
   (** The place [( *s).b[i]]. *)
-  Notation s5_elem s i := (elem_at ((PEVal s) .*{structₛ SL Sl5} .[struct_off SL Sl5 1] .*{S5ₛ})
+  Notation s5_elem s i := (elem_at ((PEVal s) .*{structₛ SL Sl5} .[struct_offset SL Sl5 1] .*{S5ₛ})
     (VariableLength i) (syn_bsize Biₛ)).
 
   Lemma K5e_vexpr n0 nb nm (vs vi: val) :
@@ -484,7 +484,7 @@ Section box_conv.
       { rewrite -(K5e_vexpr n0 nb nm).
         apply (type_move_place_instr _ _ _ vs (K5e n0 nb nm vi) (Bi nm)); solve_typing. }
       { solve_typing. } { reflexivity. }
-      iIntros (vt). pe_simpl_subst.
+      iIntros (vtable). pe_simpl_subst.
       (* s.b[i] = w *)
       tyapply type_seq.
       { rewrite -(K5e_vexpr n0 nb nm).

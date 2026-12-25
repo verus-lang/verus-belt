@@ -35,15 +35,15 @@ Section forget_gen.
       lty_omemb m lt pm l ⊢ mem_bytes l (lty_msize lt pm)) lts →
     fields_mfreeb u lts = true →
     (u = true → match last 𝔅l with Some 𝔗 => syn_vsized 𝔗 ∧ pm_kind pm = syn_kind 𝔗 | None => True end) →
-    fields_omem mem_bytes m l u pm (drop j (struct_goffs Lay u 𝔄l pm)) lts ⊢
-    [∗ list] f ∈ zip (drop j (struct_goffs Lay u 𝔄l pm)) (fmtys u pm 𝔅l),
+    fields_omem mem_bytes m l u pm (drop j (struct_goffsets Lay u 𝔄l pm)) lts ⊢
+    [∗ list] f ∈ zip (drop j (struct_goffsets Lay u 𝔄l pm)) (fmtys u pm 𝔅l),
       mem_bytes (l +ₗ Z.of_nat f.1) (mty_size f.2).
   Proof.
     intros Hj Hall. induction Hall as [|𝔄 𝔅l lt lts Hlt _ IH] in j, Hj |- *; intros Hf Hu.
-    - iIntros "_". by destruct (drop j (struct_goffs Lay u 𝔄l pm)).
-    - rewrite (drop_S _ (struct_goff Lay u 𝔄l pm j)); last first.
-      { apply struct_goff_lookup. simpl in Hj. lia. }
-      set o := struct_goff Lay u 𝔄l pm j. cbn [fields_mfreeb] in Hf.
+    - iIntros "_". by destruct (drop j (struct_goffsets Lay u 𝔄l pm)).
+    - rewrite (drop_S _ (struct_goffset Lay u 𝔄l pm j)); last first.
+      { apply struct_goffset_lookup. simpl in Hj. lia. }
+      set o := struct_goffset Lay u 𝔄l pm j. cbn [fields_mfreeb] in Hf.
       apply andb_true_iff in Hf as [Hf1 Hf2]. iIntros "[M1 M2]". simpl.
       iSplitL "M1".
       + rewrite hnilb_nil in Hf1 |- *. destruct u, 𝔅l; simpl in Hf1 |- *.
@@ -89,9 +89,9 @@ Section forget_gen.
       split; [by rewrite Hu|]. rewrite Hk /= fmap_last Elast. done.
     - (* SumLty *)
       apply andb_true_iff in Hf as [Hs Hf].
-      have Hb := enum_off_bound EL 𝔄l i.
-      have Hsz: lty_msize (SumLty EL tyl i lt) pm = (enum_off EL 𝔄l i + (lty_size lt +
-          (enum_size EL 𝔄l - (enum_off EL 𝔄l i + lty_size lt))))%nat.
+      have Hb := enum_offset_bound EL 𝔄l i.
+      have Hsz: lty_msize (SumLty EL tyl i lt) pm = (enum_offset EL 𝔄l i + (lty_size lt +
+          (enum_size EL 𝔄l - (enum_offset EL 𝔄l i + lty_size lt))))%nat.
       { rewrite /lty_msize (_: syn_msize (enumₛ EL 𝔄l) pm = syn_bsize (enumₛ EL 𝔄l)); [|done].
         rewrite syn_bsize_enum /lty_size. lia. }
       rewrite Hsz. rewrite Hs. iDestruct "M" as "(Rest & M)".
@@ -213,11 +213,11 @@ Section forget_gen.
   (** The vtable of the metadata of the hole at a fat position below an owned pointer of an
       owned path without sums: in the facts of the node of the innermost owned pointer, at the
       laters of the hole. *)
-  Lemma pctx_own_hfat_vt {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) bk n pm m x ζm q r tπh Xh bkh
+  Lemma pctx_own_hfat_vtable {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) bk n pm m x ζm q r tπh Xh bkh
       tπ d g tid l :
     pctx_no_sum K → pctx_fat K v = false → pctx_hfat K v = true →
     pctx_obgownb bk o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l -∗
-    ▷^(pctx_mode K m) pm_vt_own pm.
+    ▷^(pctx_mode K m) pm_vtable_own pm.
   Proof.
     induction K in bk, iv, v, m, x, q, r, tπh, tπ, d, l |- *; simpl; intros Hn Hf Hh;
       try done; try (by iIntros "[]").
@@ -227,20 +227,20 @@ Section forget_gen.
     - iIntros "(% & _ & _ & _ & Fr & _ & _ & _ & _ & A)".
       destruct (pctx_fat K true) eqn:Hf'; [|by iApply (IHK with "A")].
       have Hh' := pctx_no_sum_fat_holeb K true Hn Hf'. destruct K; try done. simpl.
-      iEval (rewrite /oroot_frm) in "Fr". iDestruct "Fr" as "[_ Vt]". by rewrite Nat.add_1_r bi.laterN_later.
+      iEval (rewrite /oroot_frm) in "Fr". iDestruct "Fr" as "[_ Vtable]". by rewrite Nat.add_1_r bi.laterN_later.
   Qed.
 
   (** The same at the root: the vtable of the metadata of the hole at a fat position, from the
       facts of the root (for the root itself) or of the innermost owned pointer. *)
-  Lemma vroot_bframe_hfat_vt_root {𝔅 𝔄} (K: pctx 𝔅 𝔄) n' n pm (x: ~~𝔄) ζm r tπh Xh bkh bs d g tid l :
+  Lemma vroot_bframe_hfat_vtable_root {𝔅 𝔄} (K: pctx 𝔅 𝔄) n' n pm (x: ~~𝔄) ζm r tπh Xh bkh bs d g tid l :
     pctx_no_sum K → pctx_hfat K true = true → pm = syn_pmeta (pctx_get K x) →
     oroot_fr n' x l -∗ vroot_bframe K n pm x ζm r tπh Xh bkh bs d g tid l -∗
-    ▷^(pctx_mode K 1) pm_vt_own pm.
+    ▷^(pctx_mode K 1) pm_vtable_own pm.
   Proof.
     iIntros (Hn Hh ->) "Fr F". iDestruct (vroot_bframe_x with "F") as (tπ) "F".
-    destruct (pctx_fat K true) eqn:Hf; [|by iApply (pctx_own_hfat_vt with "F")].
+    destruct (pctx_fat K true) eqn:Hf; [|by iApply (pctx_own_hfat_vtable with "F")].
     have Hh' := pctx_no_sum_fat_holeb K true Hn Hf. destruct K; try done. simpl.
-    iEval (rewrite /oroot_fr) in "Fr". by iDestruct "Fr" as "[_ Vt]".
+    iEval (rewrite /oroot_fr) in "Fr". by iDestruct "Fr" as "[_ Vtable]".
   Qed.
 
   (** The facts of the hole at a fat position of an owned path without sums ([pctx_hfat]), from
@@ -381,10 +381,10 @@ Section forget_gen.
         apply (lm_vmty_invalid_size lK _ (syn_pmeta y)).
         rewrite /lm syn_ulm_meta lm_vmty_size_uninit_meta.
         rewrite -syn_msize_vmty //. }
-    iAssert (▷^(pctx_mode K 1) pm_vt_own (syn_pmeta y))%I as "#Vt".
+    iAssert (▷^(pctx_mode K 1) pm_vtable_own (syn_pmeta y))%I as "#Vtable".
     { destruct Hpos' as [Hs|Hh].
-      - rewrite syn_pmeta_sized //. iApply bi.laterN_intro. by rewrite /pm_vt_own /=.
-      - by iApply (vroot_bframe_hfat_vt_root K with "Fr Rest"). }
+      - rewrite syn_pmeta_sized //. iApply bi.laterN_intro. by rewrite /pm_vtable_own /=.
+      - by iApply (vroot_bframe_hfat_vtable_root K with "Fr Rest"). }
     (* The plain bytes of the place. *)
     iMod (lty_omem_forget_gc with "GC £1 M") as "M"; [solve_ndisj|].
     iDestruct (lty_omemb_bytes with "M") as (bs) "[Hbs %Hlen]"; [done|by rewrite syn_kind_pmeta|..].
@@ -399,13 +399,13 @@ Section forget_gen.
     { destruct (pctx_hfat K true) eqn:Hh; cbn [ltype_own_ogcp].
       - rewrite /gleaf_own /rleaf_owned_s /rofty_rel /rofty_owned. iExists y'.
         iSplit; [done|]. iSplit; [done|]. iFrame "B". iNext.
-        rewrite /= /syn_vt_own. change (syn_vts y') with (pm_vts (syn_pmeta y')).
+        rewrite /= /syn_vtable_own. change (syn_vtables y') with (pm_vtables (syn_pmeta y')).
         by rewrite syn_pmeta_uninit_of.
       - destruct Hpos' as [Hs|]; [|done].
         have ? : Sized (ulmₛ 𝔅) by rewrite /Sized syn_sized_ulm.
         rewrite /leaf_own /leaf_owned_s /leaf_owned /ofty_owned /cbytes. iExists y'.
         iSplit; [done|]. iSplitL "B"; [by rewrite -vbytes_own_sized|].
-        iNext. rewrite /= /syn_vt_own. change (syn_vts y') with (pm_vts (syn_pmeta y')).
+        iNext. rewrite /= /syn_vtable_own. change (syn_vtables y') with (pm_vtables (syn_pmeta y')).
         by rewrite syn_pmeta_uninit_of. }
     (* The retyped place. *)
     have Hsz : lty_size (OfTy (uninit lm)) = lty_size lt.

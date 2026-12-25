@@ -231,9 +231,9 @@ Helpers used directly by `head_step`:
 @minirust lang/types.md:307
 @print int_bin_op_eval -- MiniRust's `eval_int_bin_op` (`None` is UB), before the wrapping
 @minirust lang/step/operators.md:187
-@print int_ovf_result -- MiniRust's `IntWithOverflow`: the wrapped result and the overflow flag
+@print int_overflow_result -- MiniRust's `IntWithOverflow`: the wrapped result and the overflow flag
 @minirust lang/step/operators.md:290
-@print int_ovf_layout -- MiniRust's `IntType::with_overflow`: the layout of the result of `IntWithOverflow`
+@print int_overflow_layout -- MiniRust's `IntType::with_overflow`: the layout of the result of `IntWithOverflow`
 @minirust lang/types.md:312
 @print addr_cmp -- the comparison of two addresses; stuck (`None`) if one of them is outside the range of `usize` (the offsets do not wrap)
 @print meta_cmp -- the comparison of the metadata of wide pointers (lengths)
@@ -254,7 +254,7 @@ Helpers used directly by `head_step`:
 @print vmeta_val -- the metadata of a wide pointer as a value (`MetaOp`)
 @print val_vmeta -- a value as the metadata of a wide pointer (`ConstructWideOp`)
 @print vtable -- a vtable: the size and the alignment of the concrete type and the function pointers of its methods
-@print vt_op_eval -- the evaluation of the unary operators that read a vtable (`SizeOfOp`, `AlignOfOp` of a layout with a trait object, `VtMethodOp i`), given the vtable lookup of the state
+@print vtable_op_eval -- the evaluation of the unary operators that read a vtable (`SizeOfOp`, `AlignOfOp` of a layout with a trait object, `VtableMethodOp i`), given the vtable lookup of the state
 @print ls_size_align -- MiniRust's `compute_size_and_align`, with the vtable lookup
 @minirust lang/types.md:259
 @print no_vtables -- the lookup without vtables: the pure evaluation of `ComputeSize` (`un_op_eval`)
@@ -279,7 +279,7 @@ Helpers used directly by `head_step`:
 @print fn_addr_ok -- an address for a function allocation: valid, not that of an allocated byte nor of another function (MiniRust's `overlaps` for zero-sized allocations)
 @minirust mem/basic.md:113-124
 @print block_unused -- a block used by neither heap (and not `no_provenance`)
-@print vt_lookup -- the vtable at a pointer (its block and its address)
+@print vtable_lookup -- the vtable at a pointer (its block and its address)
 @print bin_op_eval
 @minirust lang/step/operators.md:173
 @print dereferenceable -- MiniRust's `dereferenceable`: the bytes of a range are live
@@ -395,7 +395,7 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print c_align -- the `repr(C)` alignment: the least common multiple of the field alignments
 @print c_end -- the `repr(C)` size of the fields from offset `o` (before the final rounding)
 @print c_hlayout -- the `repr(C)` struct layout of a list of field types
-@print c_offs -- The `repr(C)` layout: the fields in order, each at the next offset that is a multiple of its alignment; the alignment is the least common multiple of those …
+@print c_offsets -- The `repr(C)` layout: the fields in order, each at the next offset that is a multiple of its alignment; the alignment is the least common multiple of those …
 @print c_union_size -- The `repr(C)` union layout: every field at offset 0, the alignment of `c_layout`, the size of the largest field rounded up to it, and a single chunk …
 @print cell_sm -- The metadata of a cell  A cell (`PCell<T>`, MiniRust's `UnsafeCell<T>`, `#`repr(transparent)``) has the layout of its contents, but every byte of it is a …
 @print decode_bool -- the decoding of a boolean from bytes
@@ -469,7 +469,7 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print subst_l -- the substitution of a list of expressions for a list of binders
 @print subst_v -- the substitution of a vector of values for a list of binders
 @print tagged_align -- the alignment of the tagged variants of an enum
-@print tagged_off -- The tagged layout (`repr(C, u8)`-like): the tag at offset 0, the payloads after it, at the tag size rounded up to the alignment of every payload …
+@print tagged_offset -- The tagged layout (`repr(C, u8)`-like): the tag at offset 0, the payloads after it, at the tag size rounded up to the alignment of every payload …
 @print tagger -- The integers that a tagger writes to mark a variant (MiniRust's `Variant.tagger`): offset, type and value
 @minirust lang/types.md:108
 @print tuple_align_ok -- the alignment conditions of a tuple of fields at offsets (MiniRust's `check_aligned` only checks that the size is a multiple of the alignment; it does not check the alignment of fields)
@@ -518,12 +518,12 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print lm_hasdyn -- A metadata of a trait object or of a struct with a trait-object tail
 @print psum_map1 -- the map of a function at one variant of a sum value
 @print vr_pick -- the child of a branch of a discriminator that the integers of `[lo, hi)` go to (the fallback if none), `None` if they do not all go to the same child
-@print read_uniform_pb -- The read `(off, it)` of a branch (with fallback `fb` and children `ch`) is _uniform_ for the variant `v`: it is disjoint from its payload, or it is at a …
+@print read_uniform_pb -- The read `(offset, it)` of a branch (with fallback `fb` and children `ch`) is _uniform_ for the variant `v`: it is disjoint from its payload, or it is at a …
 @print reads_plain -- The reads of a discriminator are on plain bytes (the discriminator of an enum reads no cell, `enum_ly_valid` in `typing/bytes_layout.v`)
 @print tagger_ranges -- The ranges of the entries of a tagger
 @print tagger_reader -- The reader of the integers written by a tagger
 @print vars_pb -- The checks of a MiniRust enum are those of the descriptions of its payloads
-@print array_offs -- the offsets of the elements of an array (MiniRust computes the element offsets inline, in the linked `Array` decode)
+@print array_offsets -- the offsets of the elements of an array (MiniRust computes the element offsets inline, in the linked `Array` decode)
 @minirust lang/representation.md:287
 @print byte_le -- the less-defined order on bytes: `Uninit` is below everything
 @minirust lang/representation.md:652
@@ -551,7 +551,7 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print bytes_reader -- the integer that the bytes decode to at an integer type, read at an offset
 @print bytes_le -- bytes are less defined than others (byte-wise: `Uninit` below anything)
 @minirust lang/representation.md:705
-@print list_slice -- the slice of `len` elements of a list starting at `off`
+@print list_slice -- the slice of `len` elements of a list starting at `offset`
 @print is_pow2 -- the number is a power of two
 @print abyte -- MiniRust's abstract bytes
 @minirust mem/interface.md:28
@@ -564,9 +564,9 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print minirust_ops.bool_to_Z -- a boolean as an integer (`1` or `0`)
 @print count_ones -- MiniRust's `count_ones`: the number of one bits of the two's complement of an integer, at an integer type
 @minirust lang/step/operators.md:59
-@print int_ovf_op -- MiniRust's `IntBinOpWithOverflow` operators
+@print int_overflow_op -- MiniRust's `IntBinOpWithOverflow` operators
 @minirust lang/syntax.md:178
-@print int_ovf_op_eval -- the mathematical result of an operator with overflow (before wrapping)
+@print int_overflow_op_eval -- the mathematical result of an operator with overflow (before wrapping)
 @minirust lang/step/operators.md:301-305
 @print ord_op -- the comparison operators of MiniRust's `RelOp`
 @minirust lang/syntax.md:191
@@ -686,8 +686,8 @@ specification; the wrapping operations give `int_wrap`.
 @check type_shl_instr -- wrapping `<<` (the amount modulo the bit width); also `type_shr_instr`
 @check type_shr_unchecked_instr -- unchecked `>>`: the amount in `[0, int_bits it)`; also `type_shl_unchecked_instr`
 @check type_bitand_instr -- `&`; also `type_bitor_instr`, `type_bitxor_instr`
-@check type_int_ovf_instr -- `IntWithOverflow`: the tuple of the wrapped result and the overflow flag, as a struct at MiniRust's layout
-@check type_int_ovf_res_instr -- the result of `IntWithOverflow`; also `type_int_ovf_flag_instr` (the overflow flag)
+@check type_int_overflow_instr -- `IntWithOverflow`: the tuple of the wrapped result and the overflow flag, as a struct at MiniRust's layout
+@check type_int_overflow_res_instr -- the result of `IntWithOverflow`; also `type_int_overflow_flag_instr` (the overflow flag)
 @check type_cmp_instr -- the three-way comparison of integers (an `i8`)
 @check type_bool_eq_instr -- the equality of Booleans; also `type_bool_ne_instr`, `type_bool_lt_instr`, `type_bool_le_instr`, `type_bool_gt_instr`, `type_bool_ge_instr`
 @check type_bool_cmp_instr -- the three-way comparison of Booleans (an `i8`)
@@ -840,7 +840,7 @@ Pointers to unsized types (slices, structs with an unsized tail) are fat: the ad
 @check syn_kind -- the pointers to a slice, or to a struct with an unsized tail (inherited from the tail), are fat
 @check syn_pmeta -- the metadata of a pointer to `x`, from the value `x`
 @check ptr_mty -- the MiniRust type of the raw pointers of a kind (`MPtr (PTRaw k)`)
-@print ptr_val -- the MiniRust value of a pointer (thin `VPtr l`, wide `VWPtr l (VMLen n)` or `VWPtr l (VMVt vt)`)
+@print ptr_val -- the MiniRust value of a pointer (thin `VPtr l`, wide `VWPtr l (VMLen n)` or `VWPtr l (VMVtable vtable)`)
 @check pm_valid -- the metadata of a fat pointer is in the range of `usize`
 @check ty_vvalid -- the validity of a pointer to `x`: the range of its bytes and, for a slice, its metadata
 @check ty_vvalid_vsized -- a type with a valid pointer is not a slice of unsized elements (`syn_vsized`; so the whole referent of a unique borrow can be reborrowed or shared whatever its type, `pctx_uniq_bor_ok`)
@@ -889,14 +889,14 @@ too: `&mut S` is the place of its referent (`type_unfold_vplace_tstruct_instr`,
 `type_uniq_tstruct_tail_to_slice_instr`), whose head fields and tail elements are siblings
 folded back for the lender at the root of its referent (`lty_uok`, at `URoot`/`UTail`).
 
-@check hl_tail_off -- the offset of the tail: the end of the head rounded up to the tail's alignment
+@check hl_tail_offset -- the offset of the tail: the end of the head rounded up to the tail's alignment
 @check tail_sized_layout -- the layout of the struct with a sized tail (MiniRust's `full_size_and_align`)
 @check struct_hlay -- the effective head layout (the `repr(C)` head `c_hlayout` if ill formed, `sl_hwf`)
 @print layout_meta -- the layout metadata: sized, slice, struct with an unsized tail (`LMTail`), invalid (with the kind of its pointers)
 @check lm_kind -- the kind of the pointers to a type of a metadata
 @check gtail_meta -- the metadata of `tstructₛ L 𝔄l`: `LMTail` for an unsized last field, the sized struct at `tail_sized_layout` for a sized one
 @check lm_vmty -- the value-dependent MiniRust type of a metadata (recursive through `LMTail`)
-@check vt_mty -- the MiniRust type of the concrete value of a trait object: its ghost MiniRust type if well formed
+@check vtable_mty -- the MiniRust type of the concrete value of a trait object: its ghost MiniRust type if well formed
 @check tstruct_of_inst -- the value of `S<[T]>` of a value of `S<[T; n]>` (the last component converted)
 @check type_delete_own_tstruct_instr -- freeing a box of a struct with a slice tail, at MiniRust's `ComputeSize` (`SizeOfOp (LSTail ..)`) of its metadata
 
@@ -934,12 +934,12 @@ folded back for the lender at the root of its referent (`lty_uok`, at `URoot`/`U
 
 ## Trait objects
 
-`dyn Tr + 'α` (`design_docs/vtables.md`): a trait is a list of method signatures over a model type `𝔐` (`trait_spec`); an impl is a sized type `ty : type ℭ` with a view `vw : ℭ →ₛ 𝔐`. The value of a trait object is its metadata (the vtable pointer and the concrete MiniRust type), the fancy value and the depth of the concrete value, and its model (`dyn_model`); specifications see the model only. A vtable (`VtAlloc`, MiniRust's `Constant::VTablePointer`) holds the size, the alignment and the method pointers of an impl and pins the impl (`vt_pin`). A value whose metadata (outside pointers) is that of a trait object owns its vtable (`syn_vts`, `syn_vt_own`, the law `ty_gho_pers_vt` of `type`).
+`dyn Tr + 'α` (`design_docs/vtables.md`): a trait is a list of method signatures over a model type `𝔐` (`trait_spec`); an impl is a sized type `ty : type ℭ` with a view `vw : ℭ →ₛ 𝔐`. The value of a trait object is its metadata (the vtable pointer and the concrete MiniRust type), the fancy value and the depth of the concrete value, and its model (`dyn_model`); specifications see the model only. A vtable (`VtableAlloc`, MiniRust's `Constant::VTablePointer`) holds the size, the alignment and the method pointers of an impl and pins the impl (`vtable_pin`). A value whose metadata (outside pointers) is that of a trait object owns its vtable (`syn_vtables`, `syn_vtable_own`, the law `ty_gho_pers_vtable` of `type`).
 
-@print pm_vts -- the trait-object metadata of a pointer metadata
-@print syn_vts -- the trait-object metadata of a value outside pointers: trait objects, uninitialized memory and cells of the layout of a trait object, the fields of structs
-@print vt_own -- the vtable of a trait-object metadata `(vt, m)`: `m` well formed, a vtable of its size and alignment at `vt`
-@print syn_vt_own -- the vtables of the trait-object metadata of a value (the persistent predicate of every type owns them, `ty_gho_pers_vt`)
+@print pm_vtables -- the trait-object metadata of a pointer metadata
+@print syn_vtables -- the trait-object metadata of a value outside pointers: trait objects, uninitialized memory and cells of the layout of a trait object, the fields of structs
+@print vtable_own -- the vtable of a trait-object metadata `(vtable, m)`: `m` well formed, a vtable of its size and alignment at `vtable`
+@print syn_vtable_own -- the vtables of the trait-object metadata of a value (the persistent predicate of every type owns them, `ty_gho_pers_vtable`)
 @print recv -- the receiver of a method: `&self` or `&mut self`
 @print recv_arg -- the receiver as seen by a specification: the model, and for `&mut self` also the final model
 @print recv_synty -- the syntactic type of the receiver of a method
@@ -952,13 +952,13 @@ folded back for the lender at the root of its referent (`lty_uok`, at `URoot`/`U
 @check view_proph_inj_noproph -- every view of a type whose values carry no prophecy variable is prophecy-injective
 @check impl_fn -- the function type of a method at the impl `ty`, `vw`
 @print impl_fn_ptrs -- the function pointers of the methods of an impl
-@check vt_ptr_ty -- a vtable pointer of an impl (`Copy`), owning `vt_impl`
+@check vtable_ptr_ty -- a vtable pointer of an impl (`Copy`), owning `vtable_impl`
 @print markers -- the marker traits of a trait object (`Send`, `Sync`)
 @check dyn_ty -- `dyn Tr + 'α` with the markers `mk`
 @print dyn_mty -- the concrete MiniRust type in the metadata of a trait object
 @print dyn_model -- the model of a trait object
-@print dyn_of -- the value of the trait object of an impl at the vtable `vt` and a concrete value
-@check type_vt_alloc_instr -- `VtAlloc`: a new vtable of an impl from the function pointers of its methods; it pins the impl
+@print dyn_of -- the value of the trait object of an impl at the vtable `vtable` and a concrete value
+@check type_vtable_alloc_instr -- `VtableAlloc`: a new vtable of an impl from the function pointers of its methods; it pins the impl
 @check type_unsize_dyn_own_instr -- `Box<T> → Box<dyn Tr + 'α>` (`ConstructWideOp`, MiniRust's `ConstructWidePointer`)
 @check type_unsize_dyn_shr_instr -- `&'κ T → &'κ (dyn Tr + 'α)` (at a live `κ`)
 @check type_size_of_val_dyn_instr -- `size_of_val` of a trait object: the size in its vtable (`SizeOfOp LSDyn`)
@@ -968,7 +968,7 @@ folded back for the lender at the root of its referent (`lty_uok`, at `URoot`/`U
 @check type_letcall_dyn_uniq -- a method call through `&mut dyn Tr`: the borrow of the trait object becomes one of the concrete value; the specification of the method at the current model and at the final model of the trait object
 @check dyn_subtype -- `dyn Tr + 'α ≤ dyn Tr + 'β` for `β ⊑ α`, dropping markers
 @check dyn_resolve -- resolving a trait object (nothing to resolve)
-@print UnsizeDyn -- `UnsizeDyn Tr α mk tyc vw ty ty' f`: a value `x` of the sized `ty` is laid out as the value `f vt dd x` of `ty'`, whose pointers have the metadata of the trait object of the impl `tyc`, `vw` at the vtable `vt` (`PMVt vt (ty_mty tyc)`); its fancy value is that of `x` tagged with the metadata
+@print UnsizeDyn -- `UnsizeDyn Tr α mk tyc vw ty ty' f`: a value `x` of the sized `ty` is laid out as the value `f vtable dd x` of `ty'`, whose pointers have the metadata of the trait object of the impl `tyc`, `vw` at the vtable `vtable` (`PMVtable vtable (ty_mty tyc)`); its fancy value is that of `x` tagged with the metadata
 @check unsize_dyn_base -- `T` unsizes to `dyn Tr + 'α` (`dyn_of`)
 @check unsize_dyn_tail -- `S<T>` unsizes to `S<U>` if the last field `T` unsizes to `U` with a trait-object tail (`plast_map`)
 @check type_unsize_dyn_gen_shr_instr -- `&'κ T → &'κ U` along `UnsizeDyn` (e.g. `&S<T> → &S<dyn Tr>`, at a live `κ`)
@@ -987,7 +987,7 @@ folded back for the lender at the root of its referent (`lty_uok`, at `URoot`/`U
 @print wf_lm -- the index of the cell type: a well-formed cell metadata
 @check syn_wlm -- the index of the cell of contents of type `𝔄`: `cell_meta (syn_meta 𝔄)`
 @check pcell_pmeta -- the metadata of a cell of id `g`: the length (a slice) or the metadata of a trait object encoded in `g`
-@check pcell_vt -- the metadata of a trait object encoded in the id of a cell (chosen at creation, `gcell_create`)
+@check pcell_vtable -- the metadata of a trait object encoded in the id of a cell (chosen at creation, `gcell_create`)
 @print pcell_key -- the key encoded in the id of a cell: a length and the metadata of a trait object
 @print lm_cell_len -- the length encoded in the id of a cell: the metadata of an unsized value, the number of fields of a sized one
 @check pcell_ty -- `PCell<T>` for any `T` (`pcellₛ lm`): the id of the cell, registered at the value-dependent MiniRust type of its contents; a sized cell's id encodes its number of fields
@@ -1156,7 +1156,7 @@ Definitions that the statements above refer to, in full (the interface closure,
 @decl elctx_elt_interp -- An element of the local lifetime context: the lifetime, its parents and its count of outstanding open tokens (see `lft_count.v`)
 @print enum_discr -- the discriminant of an enum layout
 @print enum_meta -- the layout metadata of an enum
-@print enum_off -- The offset of the payload of variant `i`
+@print enum_offset -- The offset of the payload of variant `i`
 @print eval_path -- the value of a path (`None` if it is not a closed value expression)
 @print fields_ty -- the type of a list of fields (as a product)
 @decl fun_own -- A function value: the closure `v` of the value `x` of a function type (`exec_funₛ`, whose values carry their closure)
@@ -1175,7 +1175,7 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print pset -- Replacing the entry `i` of a `plist`
 @print ptr_value -- the MiniRust pointer value of a location and a metadata
 @print resolve_keep -- Resolution that keeps the resolved ownership `ty_gho_res` (see the place type `OfRes` of `typing/ltype.v`): as `resolve`, and in addition the resolved …
-@print struct_goff -- The offset of field `j` (`struct_off` for `u = false`)
+@print struct_goffset -- The offset of field `j` (`struct_offset` for `u = false`)
 @print struct_meta -- the layout metadata of a struct
 @print subst_plv -- the substitution of a list of values for a list of binders
 @print syn_cfbytes -- The canonical fancy bytes of a value (`fv_fbytes` of its fancy value): the bytes that a typed store writes, with the canonical labels of its cells
@@ -1204,7 +1204,7 @@ Definitions that the statements above refer to, in full (the interface closure,
 @decl llft_ctx -- the invariant of the local lifetime logic
 @decl llft_logicGS -- the ghost state of the local lifetime logic
 @decl proph_ctx -- The prophecy context is a Leaf guard, so that it can be combined with other guards
-@print struct_off -- The offset of field `j`
+@print struct_offset -- The offset of field `j`
 @print syn_typei -- the inhabited syntactic types
 @print tuple_cells -- The regions of the fields of a tuple type, at their offsets
 @print ty_vmty -- The value-dependent MiniRust type of a value (`syn_vmty`): the type's, for a sized type; the array of its elements, for a slice (see …
@@ -1241,7 +1241,7 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print ucfields -- the fields of the valid entries of a union whose types may have cells
 @print ulm_val -- the value every byte list of the right length decodes to at the type of an uninitialized block
 @decl union_fval -- the fancy value of a union from its chunks
-@print union_offs -- the offsets of the fields of the effective layout of a union
+@print union_offsets -- the offsets of the fields of the effective layout of a union
 @print ξl -- the prophecy variables of a value
 
 ### Lifetimes and lifetime contexts
@@ -1302,8 +1302,8 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print syn_fbytes -- the fancy bytes represent the value, with the cells of the regions `R`
 @print sem_pmeta -- the pointer metadata of a prophetic value
 @print pbrel -- the prophetic value is represented by the fancy bytes
-@print union_off -- the offset of field `i` of a union in its effective layout
-@print struct_offs -- the offsets of the fields of a struct
+@print union_offset -- the offset of field `i` of a union in its effective layout
+@print struct_offsets -- the offsets of the fields of a struct
 @print struct_size -- the size of a struct
 @print enum_ly -- the effective layout of an enum
 @print tstruct_lay -- the effective head layout of a struct with an unsized tail
@@ -1619,8 +1619,8 @@ Giving back a shared-blocked or drop-blocked place after its lifetime.
 @print size_expr -- the size of the pointee of a pointer in memory: static, or `SizeOfOp` (`lm_strategy`) of the loaded metadata (the length of a slice, or the vtable of a trait object)
 @print align_expr -- the alignment of the pointee of a pointer in memory: static, or `AlignOfOp` (`lm_strategy`) of the loaded metadata (the vtable of a trait object)
 @print meta_expr -- the metadata of a pointer in memory (`MetaOp` of the loaded pointer)
-@print tail_offa -- MiniRust's `tail_offset`: the end of the head rounded up to an alignment computed at run time, by integer operations on `usize`
-@print field_addr_expr -- the address of a field of a struct in `drop_boxes`: its static offset, but a tail of a trait-object kind at the tail offset at the metadata of the struct (`tail_offa`, as `PETail`)
+@print tail_offset_of_align -- MiniRust's `tail_offset`: the end of the head rounded up to an alignment computed at run time, by integer operations on `usize`
+@print field_addr_expr -- the address of a field of a struct in `drop_boxes`: its static offset, but a tail of a trait-object kind at the tail offset at the metadata of the struct (`tail_offset_of_align`, as `PETail`)
 @print drop_boxes -- the program freeing the pointees of the box nodes of a place, at the address computed by `e`, with the metadata computed by `em` (used only at the tails of a trait-object kind)
 @check ls_size_align_msize -- MiniRust's `ComputeSize` of the layout of a type at the metadata of a valid pointee is its size `syn_msize`
 @check tctx_drop_vplace_shr -- drop a shared-reference place
@@ -1684,7 +1684,7 @@ does not change, the contents are converted under the inheritance.
 @check type_unfold_vplace_tstruct_instr -- the whole referent `OfTy S` of a unique borrow unfolded into the place of its head fields and of its tail as a leaf at a fat position (`tstruct_fplace`, stepwise)
 @check type_fold_vplace_tstruct_instr -- and back
 @check tctx_unfold_oplace_tstruct -- the leaf `OfTy S` of a struct with a slice tail at a fat position of an owned place unfolded into its head fields and its tail as a leaf (`tstruct_fplace`; a box of `S` with `tctx_own_to_oplace_gen`)
-@check tctx_unfold_oplace_tstruct_vt -- the leaf `OfTy S` of a struct with an unsized tail (e.g. a trait-object tail, `S<dyn Tr>`) at a fat position of an owned place unfolded into its fields as leaves (`tstruct_lplace`; the tail at the offset of its value-dependent alignment)
+@check tctx_unfold_oplace_tstruct_vtable -- the leaf `OfTy S` of a struct with an unsized tail (e.g. a trait-object tail, `S<dyn Tr>`) at a fat position of an owned place unfolded into its fields as leaves (`tstruct_lplace`; the tail at the offset of its value-dependent alignment)
 @check tctx_fold_oplace_tstruct -- and back
 @check tctx_oplace_tstruct_tail_to_slice -- in place at a fat position of an owned place, the tail leaf `OfTy (slice_ty ty)` of a struct as the slice place of its elements (any, also blocked, head fields; the alignment from the struct's padding)
 @check tctx_oplace_tstruct_slice_to_tail -- and back
@@ -2043,8 +2043,8 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print prfn_wit -- A witness value (only used for inhabitation of prophecy variables)
 @print psum_all -- A property of the payload of a sum
 @print px_end -- The split point is computed from the metadata of the split slice
-@print struct_goffs -- the offsets of the fields of a struct (generalized: `u` for a fat tail)
-@print tstruct_goffs -- The offsets of the fields of `gstructₛ L u 𝔄l` for the metadata `pm` of the struct: for `u = false` those of `struct_offs`; for `u = true` the head fields at the head layout `struct_hlay L` …
+@print struct_goffsets -- the offsets of the fields of a struct (generalized: `u` for a fat tail)
+@print tstruct_goffsets -- The offsets of the fields of `gstructₛ L u 𝔄l` for the metadata `pm` of the struct: for `u = false` those of `struct_offsets`; for `u = true` the head fields at the head layout `struct_hlay L` …
 @print tail_align -- the alignment of a tail at the metadata `pm` (MiniRust's `compute_align` of the tail): that of its value-dependent MiniRust type for a tail with a vtable, its static alignment otherwise
 @print uk_uniq -- The referent of a unique borrow is at the root of a referent (`URoot`), unless it is in a view
 @print unosibs -- No sibling of `os` but `i` is valid (decided by computation)
@@ -2166,9 +2166,9 @@ The class definitions are not shown; their meaning:
 
 ## Instances
 
-@group int_copy bool_copy unit_copy uninit_copy shr_ty_copy struct_copy enum_copy array_copy ghost_copy tracked_copy mod_ty_copy fix_copy ptr_copy rptr_copy fn_ptr_copy vt_ptr_copy -- Copy
-@group int_send bool_send unit_send uninit_send own_ty_send shr_send uniq_send struct_send enum_send array_send slice_send fn_send pcell_send cell_points_to_send points_to_send ptr_send rptr_send fn_ptr_send ghost_send tracked_send proph_ghost_send ra_send mod_ty_send fix_send atomic_inv_ty_send local_inv_ty_send join_handle_send vt_ptr_send dyn_send -- Send
-@group int_sync bool_sync unit_sync uninit_sync own_ty_sync shr_sync uniq_sync struct_sync enum_sync array_sync slice_sync fn_sync pcell_sync cell_points_to_sync points_to_sync rptr_sync fn_ptr_sync ghost_sync tracked_sync proph_ghost_sync ra_sync mod_ty_sync fix_sync atomic_inv_ty_sync join_handle_sync vt_ptr_sync dyn_sync -- Sync
+@group int_copy bool_copy unit_copy uninit_copy shr_ty_copy struct_copy enum_copy array_copy ghost_copy tracked_copy mod_ty_copy fix_copy ptr_copy rptr_copy fn_ptr_copy vtable_ptr_copy -- Copy
+@group int_send bool_send unit_send uninit_send own_ty_send shr_send uniq_send struct_send enum_send array_send slice_send fn_send pcell_send cell_points_to_send points_to_send ptr_send rptr_send fn_ptr_send ghost_send tracked_send proph_ghost_send ra_send mod_ty_send fix_send atomic_inv_ty_send local_inv_ty_send join_handle_send vtable_ptr_send dyn_send -- Send
+@group int_sync bool_sync unit_sync uninit_sync own_ty_sync shr_sync uniq_sync struct_sync enum_sync array_sync slice_sync fn_sync pcell_sync cell_points_to_sync points_to_sync rptr_sync fn_ptr_sync ghost_sync tracked_sync proph_ghost_sync ra_sync mod_ty_sync fix_sync atomic_inv_ty_sync join_handle_sync vtable_ptr_sync dyn_sync -- Sync
 
 <!-- =========================================================================== 5. Soundness -->
 # Soundness

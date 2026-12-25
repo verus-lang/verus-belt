@@ -9,7 +9,7 @@ Set Default Proof Using "Type".
 [array_ty n ty : type (arrayₛ n 𝔄)] is the array [[T; n]] (see
 [design_docs/minirust-layout.md], "Arrays (constant indices)"): the struct of [n] fields of
 type [ty] ([hreplicate n ty]) at the array layout [array_lay n 𝔄] (element [i] at offset
-[array_off n 𝔄 i = i * syn_bsize 𝔄], [array_off_eq]). Its value is the [plist] of the
+[array_offset n 𝔄 i = i * syn_bsize 𝔄], [array_offset_eq]). Its value is the [plist] of the
 elements.
 
 The place type of an unfolded array is the struct place [StructLty (array_lay n 𝔄) lts]

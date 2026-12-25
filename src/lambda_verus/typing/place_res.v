@@ -365,7 +365,7 @@ Section res_sum.
     1,2: (apply hole_keep_cond || apply hole_keep_ucond);
       apply hole_keep_bytes; [intros π; by rewrite Hb' Ht| |by apply pctx_tree.hole_rpin_nomarks];
       intros n' π; rewrite prfn_bmask_inl /prfn_sum; cbn [prfn_bmask];
-      by rewrite psum_at_off_pinj /bmask_at prfn_bmask_inl list_inserts_replicate_none.
+      by rewrite psum_at_offset_pinj /bmask_at prfn_bmask_inl list_inserts_replicate_none.
     rewrite vroot_xbytes_none.
     iApply (vroot_bown_gplug_close with "[H] [Rest]"); [solve_lshape| |by rewrite prfn_pmeta_sized].
     iExact "H".

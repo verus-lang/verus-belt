@@ -282,7 +282,7 @@ patterns, never a statement.
 | `typing/place_forget.v` | `syn_layout_uninit`, `tctx_oplace_moved_uninit`, `type_forget_oplace_uninit_instr` | statements unchanged (they mention `uninitₛ (syn_bsize 𝔅) (syn_align 𝔅)`, now the abbreviation); the general rule is new (§3) |
 | `typing/place_resolve.v` (l.1497, 1538) | `type_uninit_oplace_instr` (`↯{lty_align lt} n`) | unchanged; proof line 1538 unfolds `uninit_align` via `ulm_sz` |
 | `typing/freeable_util.v`, `pcell.v`, `place_deep.v`, `place_memcpy.v`, `place_own.v`, `place_sum.v`, `place_write.v` | imports of `uninit`, comments | none |
-| examples: `pcell_move.v` (`struct_off UL [uninitₛ 4 4; …]`), `place_deep.v` (`boxₛ (uninitₛ 8 4)`), and 13 files using `↯` | the abbreviation and the notation | none, if the abbreviation keeps the name `uninitₛ` (D2) |
+| examples: `pcell_move.v` (`struct_offset UL [uninitₛ 4 4; …]`), `place_deep.v` (`boxₛ (uninitₛ 8 4)`), and 13 files using `↯` | the abbreviation and the notation | none, if the abbreviation keeps the name `uninitₛ` (D2) |
 
 Expected cost: mechanical but wide (300–700 changed lines). The 4th unsized case is the main
 cost. `Qed` times could change wherever `cbn` now has to unfold `ulm_sz` and its well-formedness

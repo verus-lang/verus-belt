@@ -26,7 +26,7 @@ fn sum2(xs: &[Box<dyn Shape>; 2]) -> u32 { xs[0].area() + xs[1].area() }
 The model of a shape is its area ([shape_tr] over [u32ₛ]); the impls are [u32t] with the
 views [sq_vw] ([s ↦ s * s]) and [idₛ] ([Len] is represented by its field). [total] calls the
 method through the vtables ([type_letcall_dyn_shr]); its specification sees the models only.
-[two] allocates the vtables ([type_vt_alloc_instr]) and unsizes the references
+[two] allocates the vtables ([type_vtable_alloc_instr]) and unsizes the references
 ([type_unsize_dyn_shr_instr]); the result is [x * x + y]. [boxed] unsizes a box
 ([type_unsize_dyn_own_instr]) and frees it with the size of its vtable
 ([type_delete_own_dyn_instr]). [boxed_area] calls the method through a [Box<dyn Shape>]
@@ -180,7 +180,7 @@ Section dyn_examples.
   ```
   fn two(x: &u32, y: &Len) -> u32 { total(x, y) }   // impl Shape for u32 (a square), for Len
   ```
-  The vtables of the two impls are allocated ([type_vt_alloc_instr], from the function
+  The vtables of the two impls are allocated ([type_vtable_alloc_instr], from the function
   pointers of their methods); the references are unsized to [&dyn Shape]
   ([type_unsize_dyn_shr_instr]).
   *)
@@ -188,10 +188,10 @@ Section dyn_examples.
     fn: ["x"; "y"] :=
       let: "fs" := sq_area_f in
       let: "ps" := &ᶠ "fs" in
-      let: "vs" := VtAlloc (ty_bsize u32t) (ty_align u32t) (MkTuple ["ps"]) in
+      let: "vs" := VtableAlloc (ty_bsize u32t) (ty_align u32t) (MkTuple ["ps"]) in
       let: "fl" := len_area_f in
       let: "pl" := &ᶠ "fl" in
-      let: "vl" := VtAlloc (ty_bsize u32t) (ty_align u32t) (MkTuple ["pl"]) in
+      let: "vl" := VtableAlloc (ty_bsize u32t) (ty_align u32t) (MkTuple ["pl"]) in
       let: "dx" := BinOp (ConstructWideOp (syn_ptr_type (at_thin_ptrₛ (dynₛ u32ₛ)))) "x" "vs" in
       let: "dy" := BinOp (ConstructWideOp (syn_ptr_type (at_thin_ptrₛ (dynₛ u32ₛ)))) "y" "vl" in
       let: "t" := total_f in
@@ -217,14 +217,14 @@ Section dyn_examples.
       iIntros (vfs). pe_simpl_subst.
       tylet (apply (type_impl_fn_alloc_instr area_sig u32t sq_vw vfs)).
       iIntros (vps). pe_simpl_subst.
-      tyapply type_let. { apply (type_vt_alloc_instr shape_tr u32t sq_vw [vps: expr]); apply _. }
+      tyapply type_let. { apply (type_vtable_alloc_instr shape_tr u32t sq_vw [vps: expr]); apply _. }
       { solve_typing. } { reflexivity. }
       iIntros (vvs). pe_simpl_subst.
       tyapply type_let. { apply len_area_type. } { solve_typing. } { reflexivity. }
       iIntros (vfl). pe_simpl_subst.
       tylet (apply (type_impl_fn_alloc_instr area_sig u32t idₛ vfl)).
       iIntros (vpl). pe_simpl_subst.
-      tyapply type_let. { apply (type_vt_alloc_instr shape_tr u32t idₛ [vpl: expr]); apply _. }
+      tyapply type_let. { apply (type_vtable_alloc_instr shape_tr u32t idₛ [vpl: expr]); apply _. }
       { solve_typing. } { reflexivity. }
       iIntros (vvl). pe_simpl_subst.
       tylet (apply (type_unsize_dyn_shr_instr shape_tr static mk0 u32t sq_vw κ vx vvs);
@@ -234,9 +234,9 @@ Section dyn_examples.
         [solve_typing|solve_typing|solve_typing|done|done|intros _; by apply view_proph_inj_noproph]).
       iIntros (vdy). pe_simpl_subst.
       tyapply type_let. { apply total_type. } { solve_typing. } { reflexivity. }
-      iIntros (vt). pe_simpl_subst.
+      iIntros (vtable). pe_simpl_subst.
       iApply (type_letcall κ (λ κ, FP ∅ +[&shr{κ} shape_ty; &shr{κ} shape_ty]%T u32t%T AtomicClosed)
-        total_spec vt [vdx: expr; vdy: expr]).
+        total_spec vtable [vdx: expr; vdy: expr]).
       { solve_typing. } { apply lctx_ictx_alive_nil. solve_typing. }
       { solve_typing. } { solve_typing. }
       iIntros (vr). pe_simpl_subst.
@@ -261,7 +261,7 @@ Section dyn_examples.
     fn: ["b"] :=
       let: "fs" := sq_area_f in
       let: "ps" := &ᶠ "fs" in
-      let: "vs" := VtAlloc (ty_bsize u32t) (ty_align u32t) (MkTuple ["ps"]) in
+      let: "vs" := VtableAlloc (ty_bsize u32t) (ty_align u32t) (MkTuple ["ps"]) in
       let: "d" := BinOp (ConstructWideOp (syn_ptr_type (boxₛ (dynₛ u32ₛ)))) "b" "vs" in
       delete [UnOp (SizeOfOp LSDyn) (UnOp MetaOp "d"); UnOp (AlignOfOp LSDyn) (UnOp MetaOp "d");
         UnOp ThinPtrOp "d"];;
@@ -284,7 +284,7 @@ Section dyn_examples.
       iIntros (vfs). pe_simpl_subst.
       tylet (apply (type_impl_fn_alloc_instr area_sig u32t sq_vw vfs)).
       iIntros (vps). pe_simpl_subst.
-      tyapply type_let. { apply (type_vt_alloc_instr shape_tr u32t sq_vw [vps: expr]); apply _. }
+      tyapply type_let. { apply (type_vtable_alloc_instr shape_tr u32t sq_vw [vps: expr]); apply _. }
       { solve_typing. } { reflexivity. }
       iIntros (vvs). pe_simpl_subst.
       tylet (apply (type_unsize_dyn_own_instr shape_tr static mk0 u32t sq_vw (ty_bsize u32t) vb vvs);
@@ -571,7 +571,7 @@ Section dyn_examples.
     fn: ["b"] :=
       let: "fs" := sq_scale_f in
       let: "ps" := &ᶠ "fs" in
-      let: "vs" := VtAlloc (ty_bsize u32t) (ty_align u32t) (MkTuple ["ps"]) in
+      let: "vs" := VtableAlloc (ty_bsize u32t) (ty_align u32t) (MkTuple ["ps"]) in
       let: "d" := BinOp (ConstructWideOp (syn_ptr_type (boxₛ (dynₛ pairₛ)))) "b" "vs" in
       Newlft;;
       let: "s" := &ᵘ (pe_ptr ((PEVal "d") .*{dynₛ pairₛ})) in
@@ -600,7 +600,7 @@ Section dyn_examples.
       iIntros (vfs). pe_simpl_subst.
       tylet (apply (type_impl_fn_alloc_instr scale_sig u32t sq2_vw vfs)).
       iIntros (vps). pe_simpl_subst.
-      tyapply type_let. { apply (type_vt_alloc_instr scale_tr u32t sq2_vw [vps: expr]); apply _. }
+      tyapply type_let. { apply (type_vtable_alloc_instr scale_tr u32t sq2_vw [vps: expr]); apply _. }
       { solve_typing. } { reflexivity. }
       iIntros (vvs). pe_simpl_subst.
       tylet (apply (type_unsize_dyn_own_instr scale_tr static mk0 u32t sq2_vw (ty_bsize u32t) vb vvs);

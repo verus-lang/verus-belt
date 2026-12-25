@@ -32,14 +32,14 @@ Section union_exact_share.
   Local Definition Vl : syn_typel := [Xₛ; intₛ u32].
   Local Definition VL := c_union_layout (syn_mty <$> Vl).
   Local Definition Vₛ := unionₛ VL Vl.
-  Local Definition Vt := union_ty VL +[Xt; u32t].
+  Local Definition Vtable := union_ty VL +[Xt; u32t].
   Local Definition Ul : syn_typel := [Vₛ; intₛ u32].
   Local Definition UL := c_union_layout (syn_mty <$> Ul).
   Local Definition Uₛ := unionₛ UL Ul.
-  Local Definition Ut := union_ty UL +[Vt; u32t].
+  Local Definition Ut := union_ty UL +[Vtable; u32t].
 
   (** The outer field [a] (index 0) with the sibling [o] (the place of [b]). *)
-  Local Notation Fa o K := (PUnionF UL +[Vt; u32t] (+[None; o] : hlist (λ 𝔄, option (lty 𝔄)) Ul)
+  Local Notation Fa o K := (PUnionF UL +[Vtable; u32t] (+[None; o] : hlist (λ 𝔄, option (lty 𝔄)) Ul)
     0%fin (([], -[None; None]) : ~~ Vₛ) K).
   (** The inner field [x] (index 0) with the sibling [o] (the place of [y]). *)
   Local Notation Vx o K := (PUnionF VL +[Xt; u32t] (+[None; o] : hlist (λ 𝔄, option (lty 𝔄)) Vl)
@@ -47,7 +47,7 @@ Section union_exact_share.
   Local Notation F0 o := (PField XL +[] PHole +[o]).
   Local Notation Px lt0 lt1 := (StructLty XL +[lt0; lt1]).
   Local Notation NV lx ly := (UnionLty VL +[Xt; u32t] (+[lx; ly] : hlist (λ 𝔄, option (lty 𝔄)) Vl)).
-  Local Notation NU la lb := (UnionLty UL +[Vt; u32t] (+[la; lb] : hlist (λ 𝔄, option (lty 𝔄)) Ul)).
+  Local Notation NU la lb := (UnionLty UL +[Vtable; u32t] (+[la; lb] : hlist (λ 𝔄, option (lty 𝔄)) Ul)).
   (** The inner union with [x.0] shared at [α]. *)
   Local Notation NVα α := (NV (Some (Px (ShrBlocked (OfTy u16t) α) (OfTy u16t))) (Some (OfTy u32t))).
 
@@ -73,7 +73,7 @@ Section union_exact_share.
     (Skip;; Skip);;                                              (* v at x, y *)
     (Skip;; Skip);;                                              (* v.x at its fields *)
     Newlft;;                                                     (* α *)
-    let: "x0" := &ˢ (pe_ptr ((PEVal "v") .*{Vₛ} .[union_off VL Vl 0] .[struct_off XL Xl 0])) in (* &v.x.0 at α *)
+    let: "x0" := &ˢ (pe_ptr ((PEVal "v") .*{Vₛ} .[union_offset VL Vl 0] .[struct_offset XL Xl 0])) in (* &v.x.0 at α *)
     Newlft;;                                                     (* β *)
     let: "r" := skips 4 (&ˢ (pe_ptr ((PEVal "v") .*{Vₛ}))) in                              (* &*v at β *)
     Endlft;;                                                     (* end β *)
@@ -85,8 +85,8 @@ Section union_exact_share.
   Lemma share_v_type ϝ (k vv: val) :
     ⊢ typed_body [] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
         [k ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed,
-          λ v: vec val 1, +[vhd v ◁ᵥ own_ty 4 Vt] } ret_v]
-        +[vv ◁ᵥ own_ty 4 Vt]
+          λ v: vec val 1, +[vhd v ◁ᵥ own_ty 4 Vtable] } ret_v]
+        +[vv ◁ᵥ own_ty 4 Vtable]
         (subst "return" k (subst "v" vv share_v))
         (λ post '-[v], λ mask π, upat_p v.2.2 = [true; true] ∧ ∀ v', post v' mask π)%type.
   Proof.
@@ -111,7 +111,7 @@ Section union_exact_share.
       tyapply type_let.
       { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [at_thin_ptrₛ Vₛ; oplaceₛ Vₛ])
           '(-[x]: plist (~~) [oplaceₛ Vₛ]), post -[(pctx_vloc (POwn 4 (PHole (𝔅:=Vₛ)))
-          (lty_size (OfTy Vt)) x.1, pctx_get (POwn 4 (PHole (𝔅:=Vₛ))) x.1); x])); last first.
+          (lty_size (OfTy Vtable)) x.1, pctx_get (POwn 4 (PHole (𝔅:=Vₛ))) x.1); x])); last first.
         { apply (type_share_place_instr _ _ _ vv (POwn 4 PHole) β (NVα α) (lty_fold (NVα α))
             (ShrBlocked (NVα α) β)); [done| |simpl; solve_typing..].
           cbn [pctx_sleaf]. apply lty_sleaf_comp; [done|done|done|solve_typing|split].
@@ -154,7 +154,7 @@ Section union_exact_share.
     }
     intros post [[lb v] []] mask π.
     rewrite /trans_upper /trans_tail /trans_lower /ret_v.
-    cbn - [union_merge syn_val syn_fval syn_fbytes_ok union_off struct_off].
+    cbn - [union_merge syn_val syn_fval syn_fbytes_ok union_offset struct_offset].
     intros [Hpat Hp]. split; [exact Hpat|].
     repeat (intros ? || case_match); apply Hp.
   Qed.
@@ -175,10 +175,10 @@ Section union_exact_share.
     (Skip;; Skip);;                                              (* u.a at x, y *)
     (Skip;; Skip);;                                              (* u.a.x at its fields *)
     Newlft;;                                                     (* α *)
-    let: "x0" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0] .[union_off VL Vl 0] .[struct_off XL Xl 0])) in
+    let: "x0" := &ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_offset UL Ul 0] .[union_offset VL Vl 0] .[struct_offset XL Xl 0])) in
                                                                  (* &u.a.x.0 at α *)
     Newlft;;                                                     (* β *)
-    let: "r" := skips 4 (&ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0]))) in   (* &u.a at β *)
+    let: "r" := skips 4 (&ˢ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_offset UL Ul 0]))) in   (* &u.a at β *)
     Endlft;;                                                     (* end β *)
     Newlft;;                                                     (* δ *)
     let: "r2" := skips 6 (&ˢ (pe_ptr ((PEVal "u") .*{Uₛ}))) in                             (* &*u at δ *)
@@ -202,7 +202,7 @@ Section union_exact_share.
     tyapply typed_body_impl; last first. {
       tyapply typed_body_tctx_incl; [apply tctx_own_to_oplace|].
       (* (U) at a, b *)
-      tyseq (apply (type_unfold_oplace_union_instr (UL:=UL) _ _ _ vu 4 PHole +[Vt; u32t] [true; true]);
+      tyseq (apply (type_unfold_oplace_union_instr (UL:=UL) _ _ _ vu 4 PHole +[Vtable; u32t] [true; true]);
           [apply uapart_ab|solve_typing]).
       (* (U) at u.a: x, y *)
       tyseq (apply (type_unfold_oplace_union_instr (UL:=VL) _ _ _ vu 4 (Fa (Some (OfTy u32t)) PHole)
@@ -224,7 +224,7 @@ Section union_exact_share.
       tyapply type_let.
       { eapply (typed_instr_tr_impl _ _ _ _ _ _ _ (λ (post: predl [at_thin_ptrₛ Vₛ; oplaceₛ Uₛ])
           '(-[x]: plist (~~) [oplaceₛ Uₛ]), post -[(pctx_vloc (POwn 4 (Fa None PHole))
-          (lty_size (OfTy Vt)) x.1, pctx_get (POwn 4 (Fa None PHole)) x.1); x])); last first.
+          (lty_size (OfTy Vtable)) x.1, pctx_get (POwn 4 (Fa None PHole)) x.1); x])); last first.
         { apply (type_share_place_instr _ _ _ vu (POwn 4 (Fa (Some (OfTy u32t)) PHole)) β (NVα α)
             (lty_fold (NVα α)) (ShrBlocked (NVα α) β)); [done| |simpl; solve_typing..].
           cbn [pctx_sleaf]. apply lty_sleaf_comp; [done|done|done|solve_typing|split].
@@ -283,8 +283,8 @@ Section union_exact_share.
           (+[Some Xt; Some u32t] : hlist (λ 𝔄, option (type 𝔄)) Vl)). solve_typing. }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
-      { apply (type_fold_oplace_union_instr (UL:=UL) _ _ _ vu 4 PHole +[Vt; u32t]
-          (+[Some Vt; Some u32t] : hlist (λ 𝔄, option (type 𝔄)) Ul)). solve_typing. }
+      { apply (type_fold_oplace_union_instr (UL:=UL) _ _ _ vu 4 PHole +[Vtable; u32t]
+          (+[Some Vtable; Some u32t] : hlist (λ 𝔄, option (type 𝔄)) Ul)). solve_typing. }
       { solve_typing. } { reflexivity. }
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_oplace_to_own. }
@@ -296,7 +296,7 @@ Section union_exact_share.
     }
     intros post [[lb u] []] mask π.
     rewrite /trans_upper /trans_tail /trans_lower /ret_u.
-    cbn - [union_merge syn_val syn_fval syn_fbytes_ok union_off struct_off].
+    cbn - [union_merge syn_val syn_fval syn_fbytes_ok union_offset struct_offset].
     intros [(a & b & Hu & Ha) Hp]. destruct u as [rc us]. simpl in Hu. subst us.
     split; [done|]. split; [exact Ha|].
     repeat (intros ? || case_match); apply Hp.

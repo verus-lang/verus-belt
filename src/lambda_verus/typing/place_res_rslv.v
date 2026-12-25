@@ -212,26 +212,26 @@ Section lty_res.
     hcmap (λ _ lt, lty_excl lt) lts' = hcmap (λ _ lt, lty_excl lt) lts.
   Proof. induction 1 as [|?????????? [_ _ _ _ Hx _] _ IH]; [done|]. by rewrite /= Hx IH. Qed.
 
-  Local Lemma fields_res_upd {iv: bool} E L {𝔄l} (lts lts': hlist lty 𝔄l) k Φl bk G m xs ζm q j offs tπs
+  Local Lemma fields_res_upd {iv: bool} E L {𝔄l} (lts lts': hlist lty 𝔄l) k Φl bk G m xs ζm q j offsets tπs
       d g D tid l s u :
     fields_res E L lts lts' k Φl → wp_view s = false → ltys_wfg s u lts →
     Timeless G → m + d ≤ D → g ≤ D →
     ⊢ llft_ctx -∗ lcnt_ctx -∗ proph_ctx -∗ uniq_ctx -∗ time_ctx -∗ elctx_interp E -∗
       (G &&{↑NllftG}&&> llctx_interp L) -∗ G -∗ ⧖D -∗
-      fields_bnode offs (hmap (λ _ lt, ltype_obownb bk false false false iv lt m) lts)
+      fields_bnode offsets (hmap (λ _ lt, ltype_obownb bk false false false iv lt m) lts)
         (hcmap (λ _ lt, lty_pat lt) lts) (fields_rfn ζm q lts j xs) tπs d g tid l -∗
       ctask (advance_credits D) k
         (⟨π, fields_res_pred Φl xs ζm q j π⟩ ∗ G ∗ ∃ tπs',
          ⌜∀ π, bt_bytes <$> ((λ t, t π) <$> tπs') = bt_bytes <$> ((λ t, t π) <$> tπs)⌝ ∗
          ⌜∀ π, bt_marks <$> ((λ t, t π) <$> tπs') = bt_marks <$> ((λ t, t π) <$> tπs)⌝ ∗
-         fields_bnode offs (hmap (λ _ lt, ltype_obownb bk false false false iv lt m) lts')
+         fields_bnode offsets (hmap (λ _ lt, ltype_obownb bk false false false iv lt m) lts')
            (hcmap (λ _ lt, lty_pat lt) lts') (fields_rfn ζm q lts' j xs) tπs' d g tid l).
   Proof.
     intros Hall Hv. induction Hall as [|𝔄 𝔄l lt lt' lts lts' k ks Φ Φl [_ _ _ Hn _ Rslv] _ IH]
-      in iv, G, xs, j, offs, tπs |- *; intros Hw ???.
+      in iv, G, xs, j, offsets, tπs |- *; intros Hw ???.
     - iIntros "_ _ _ _ _ _ _ $ _ %Ht /=". iModIntro. iSplit; [by iApply proph_obs_true|].
       iExists []. subst. by iPureIntro.
-    - destruct offs as [|o offs]; [by iIntros "_ _ _ _ _ _ _ _ _ []"|].
+    - destruct offsets as [|o offsets]; [by iIntros "_ _ _ _ _ _ _ _ _ []"|].
       destruct tπs as [|tπ tπs]; [by iIntros "_ _ _ _ _ _ _ _ _ []"|]. destruct xs as [x xs].
       iIntros "#LFT #LCNT #PROPH #UNIQ #TIME #E #L G #⧖ [Own1 Own2]".
       iApply ctask_fupd.
@@ -275,7 +275,7 @@ Section lty_res.
     iDestruct "Own" as (tπs bs Htπ) "[Own Pad]".
     iDestruct (fields_res_upd with "LFT LCNT PROPH UNIQ TIME E L G ⧖ Own") as "T"; [done..|].
     iApply (ctask_mono with "[Pad] T"). iIntros "($ & $ & %tπs' & %Hb & %Hm & Own) !>".
-    iExists (struct_tree (struct_goffs Lay false 𝔄l PMThin) tπs' bs).
+    iExists (struct_tree (struct_goffsets Lay false 𝔄l PMThin) tπs' bs).
     iSplit; [iPureIntro; intros π; rewrite Htπ /struct_tree /bt_fill; cbn [bt_bytes]; by rewrite Hb|].
     iSplit; [iPureIntro; intros π; by rewrite Htπ /struct_tree !bt_marks_fill Hm|].
     iExists tπs', bs. iFrame "Own Pad". done.

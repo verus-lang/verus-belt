@@ -11,16 +11,16 @@ Section uninit.
   (** Uninitialized memory of the layout metadata [lm] ([MaybeUninit<T>] for a [T] of
       metadata [lm], [uninit_meta]; for an unsized [T], its value is the length of the
       slice or the metadata of the trait object). It owns the vtable of the metadata of a
-      trait object ([syn_vt_own]), and nothing else. *)
+      trait object ([syn_vtable_own]), and nothing else. *)
   Program Definition uninit (lm: wf_ulm) : type (uninit_lmₛ lm) := {|
     ty_lfts := [];
     ty_E := [];
-    ty_gho_own x _ _ _ := syn_vt_own x;
-    ty_gho_res x _ _ _ := syn_vt_own x;
-    ty_gho_pers x _ _ _ := syn_vt_own x;
+    ty_gho_own x _ _ _ := syn_vtable_own x;
+    ty_gho_res x _ _ _ := syn_vtable_own x;
+    ty_gho_pers x _ _ _ := syn_vtable_own x;
     ty_meta := syn_meta _; ty_val := syn_val; ty_meta_eq := eq_refl; ty_val_eq _ := eq_refl;
     ty_fval := syn_fval; ty_fval_eq _ := eq_refl;
-    ty_shr := default_shr (λ x _ _ _, syn_vt_own x);
+    ty_shr := default_shr (λ x _ _ _, syn_vtable_own x);
   |}%I.
   Next Obligation. intros. iIntros "#$". by iIntros. Qed.
   Next Obligation. intros. by iIntros "$". Qed.
@@ -38,19 +38,19 @@ Section uninit.
 
   (** The ownership of uninitialized memory of a layout that is not the one of a trait object
       is trivial. *)
-  Lemma uninit_vt_own_nodyn (lm: wf_ulm) (x: ~~(uninit_lmₛ lm)) :
-    lm_kind (`lm) ≠ MKVt → syn_vt_own x ⊣⊢ True.
+  Lemma uninit_vtable_own_nodyn (lm: wf_ulm) (x: ~~(uninit_lmₛ lm)) :
+    lm_kind (`lm) ≠ MKVtable → syn_vtable_own x ⊣⊢ True.
   Proof.
-    intros Hk. rewrite /syn_vt_own. change (syn_vts x) with (pm_vts (syn_pmeta x)).
-    have : pm_kind (syn_pmeta x) ≠ MKVt by rewrite syn_kind_pmeta.
+    intros Hk. rewrite /syn_vtable_own. change (syn_vtables x) with (pm_vtables (syn_pmeta x)).
+    have : pm_kind (syn_pmeta x) ≠ MKVtable by rewrite syn_kind_pmeta.
     destruct (syn_pmeta x); [done|done|done].
   Qed.
 
   Lemma uninit_shr_nodyn (lm: wf_ulm) κ x d g tid :
-    lm_kind (`lm) ≠ MKVt → ⊢ (uninit lm).(ty_shr) κ x d g tid.
+    lm_kind (`lm) ≠ MKVtable → ⊢ (uninit lm).(ty_shr) κ x d g tid.
   Proof.
     intros Hk. rewrite /= /default_shr. iExists d, g. iSplit; [done|].
-    rewrite uninit_vt_own_nodyn //. iApply guards_true.
+    rewrite uninit_vtable_own_nodyn //. iApply guards_true.
   Qed.
 End uninit.
 
@@ -137,10 +137,10 @@ Section typing.
       - intros x R fbs fv fv' _ Hx Hx'. simpl in Hx. simplify_eq.
         rewrite uninit_pair_mty //. simpl in Hx'. by simplify_eq.
       - rewrite /syn_align syn_mty_struct uninit_pair_lay //= uninit_align_eq //.
-      - intros off it. simpl. match goal with |- context [zip ?os _] => generalize os end.
+      - intros offset it. simpl. match goal with |- context [zip ?os _] => generalize os end.
         intros [|o1 [|o2 [|o3 os]]]; simpl; repeat case_decide; done. }
     intros x R fbs. cbn [syn_type_morphism_fn uninit_split_structₛ].
-    rewrite syn_fbytes_struct syn_fbytes_uninit /struct_size /struct_fields /struct_offs
+    rewrite syn_fbytes_struct syn_fbytes_uninit /struct_size /struct_fields /struct_offsets
       uninit_pair_lay //=.
     rewrite !syn_tfbytes_iff; [|by right..].
     rewrite !syn_fbytes_uninit /list_slice !length_take !length_drop.
@@ -190,9 +190,9 @@ Section typing.
       - by rewrite uninit_pair_mty. }
     iIntros "_!>_". iSplit; [iApply lft_equiv_refl|].
     iSplit; first iModIntro=>/=.
-    - iIntros (????). iSplit; iIntros "_"; rewrite /syn_vt_own /=; done.
+    - iIntros (????). iSplit; iIntros "_"; rewrite /syn_vtable_own /=; done.
     - iSplit.
-      + iIntros "!>" ([] ???). rewrite /= /syn_vt_own /=. iSplit; iIntros; done.
+      + iIntros "!>" ([] ???). rewrite /= /syn_vtable_own /=. iSplit; iIntros; done.
       + iIntros "!>" (?????). iSplit; iIntros; [|by iApply uninit_shr_nodyn].
         iSplit; [by iApply uninit_shr_nodyn|]. iSplit; [by iApply uninit_shr_nodyn|done].
   Qed.

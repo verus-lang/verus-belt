@@ -45,11 +45,11 @@ Section union_cells.
   *)
   Definition cell_union : expr := (
     let: "w" := !ᵐ{MInt i32} (pe_addr ((PEVal "c") .*{cellₛ})) in (* move *c out *)
-    (pe_addr ((PEVal "u") .*{CUₛ}) +ₗ #(union_off CUL CUl 0)) <-{MInt i32} "w";;          (* u.a = w *)
+    (pe_addr ((PEVal "u") .*{CUₛ}) +ₗ #(union_offset CUL CUl 0)) <-{MInt i32} "w";;          (* u.a = w *)
     let: "x" := !ᵐ{syn_mty CUₛ} (pe_addr ((PEVal "u") .*{CUₛ})) in                          (* move *u out *)
     pe_addr ((PEVal "v") .*{uninitₛ 4 4}) <-{syn_mty CUₛ} "x";;                                    (* *v = x *)
     (Skip;; Skip);;                                              (* v at a *)
-    let: "y" := !ᵐ{MInt i32} (pe_addr ((PEVal "v") .*{CUₛ} .[union_off CUL CUl 0])) in (* move v.a out *)
+    let: "y" := !ᵐ{MInt i32} (pe_addr ((PEVal "v") .*{CUₛ} .[union_offset CUL CUl 0])) in (* move v.a out *)
     pe_addr ((PEVal "s") .*{uninitₛ 4 4}) <-{MInt i32} "y";;                                       (* *s = y *)
     (Skip;; Skip);;                                              (* forget v *)
     (#☠;; delete [ #4; #4; "c"]);;                               (* drop c (moved out) *)
@@ -155,7 +155,7 @@ Section union_cells.
     let: "u" := MkUnion (syn_mty CUₛ) 0 "w" in                  (* CU { a: w } *)
     pe_addr ((PEVal "v") .*{uninitₛ 4 4}) <-{syn_mty CUₛ} "u";;                                    (* *v = u *)
     (Skip;; Skip);;                                              (* v at a *)
-    let: "y" := !ᵐ{MInt i32} (pe_addr ((PEVal "v") .*{CUₛ} .[union_off CUL CUl 0])) in (* move v.a out *)
+    let: "y" := !ᵐ{MInt i32} (pe_addr ((PEVal "v") .*{CUₛ} .[union_offset CUL CUl 0])) in (* move v.a out *)
     pe_addr ((PEVal "s") .*{uninitₛ 4 4}) <-{MInt i32} "y";;                                       (* *s = y *)
     (Skip;; Skip);;                                              (* forget v *)
     (#☠;; delete [ #4; #4; "c"]);;                               (* drop c (moved out) *)
@@ -231,7 +231,7 @@ Section union_cells.
   ```
   *)
   Definition shr_cell : expr := (
-    let: "c" := &ˢ (pe_ptr ((PEVal "r") .*{CUₛ} .[union_off CUL CUl 0])) in           (* &r.a *)
+    let: "c" := &ˢ (pe_ptr ((PEVal "r") .*{CUₛ} .[union_offset CUL CUl 0])) in           (* &r.a *)
     let: "b" := PCellBorrow ["c"; "perm"] in                     (* PCell::borrow *)
     jump: "return" ["b"])%E.
 
@@ -245,7 +245,7 @@ Section union_cells.
         +[vr ◁ᵥ &shr{α} CUt; vq ◁ᵥ &shr{α} permt]
         (subst "return" k (subst "r" vr (subst "perm" vq shr_cell)))
         (λ post '-[(l, u); (_, (g', z))], λ mask π,
-          u.2 -!! 0%fin = Some g' ∧ post (l +ₗ union_off CUL CUl 0, z) mask π)%type.
+          u.2 -!! 0%fin = Some g' ∧ post (l +ₗ union_offset CUL CUl 0, z) mask π)%type.
   Proof.
     rewrite /shr_cell. pe_simpl_subst.
     tyapply typed_body_impl; last first. {
@@ -294,9 +294,9 @@ Section union_cells.
   *)
   Definition maybe_uninit : expr := (
     let: "w" := !ᵐ{MInt i32} (pe_addr ((PEVal "c") .*{cellₛ})) in (* move *c out *)
-    (pe_addr ((PEVal "m") .*{MUₛ}) +ₗ #(union_off MUL MUl 1)) <-{MInt i32} "w";;          (* m.value = w *)
+    (pe_addr ((PEVal "m") .*{MUₛ}) +ₗ #(union_offset MUL MUl 1)) <-{MInt i32} "w";;          (* m.value = w *)
     (Skip;; Skip);;                                              (* m at value *)
-    let: "y" := !ᵐ{MInt i32} (pe_addr ((PEVal "m") .*{MUₛ} .[union_off MUL MUl 1])) in (* move m.value out *)
+    let: "y" := !ᵐ{MInt i32} (pe_addr ((PEVal "m") .*{MUₛ} .[union_offset MUL MUl 1])) in (* move m.value out *)
     pe_addr ((PEVal "s") .*{uninitₛ 4 4}) <-{MInt i32} "y";;                                       (* *s = y *)
     (Skip;; Skip);;                                              (* forget m *)
     (#☠;; delete [ #4; #4; "c"]);;                               (* drop c (moved out) *)

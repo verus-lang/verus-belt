@@ -25,12 +25,12 @@ Section tail_box.
   Notation bi32t := (own_ty 4 i32t).
   Local Definition Bₛ := tstructₛ S_head ([intₛ usize] ++ [sliceₛ (boxₛ i32ₛ)]).
   Local Definition B_ty : type Bₛ := tstruct_ty S_head (+[usizet] h++ +[slice_ty bi32t]).
-  Local Definition B_data_off : nat := tstruct_toff S_head [intₛ usize] (syn_align (boxₛ i32ₛ)).
+  Local Definition B_data_offset : nat := tstruct_toffset S_head [intₛ usize] (syn_align (boxₛ i32ₛ)).
 
-  Lemma B_goffs_data : tstruct_goffs S_head [intₛ usize; sliceₛ (boxₛ i32ₛ)] PMThin !! 1%nat = Some B_data_off.
+  Lemma B_goffsets_data : tstruct_goffsets S_head [intₛ usize; sliceₛ (boxₛ i32ₛ)] PMThin !! 1%nat = Some B_data_offset.
   Proof.
     change [intₛ usize; sliceₛ (boxₛ i32ₛ)] with ([intₛ usize] ++ [sliceₛ (boxₛ i32ₛ)]).
-    rewrite tstruct_goffs_snoc lookup_app_r length_tstruct_offs //.
+    rewrite tstruct_goffsets_snoc lookup_app_r length_tstruct_offsets //.
   Qed.
 
   (** [( *s).data[2]] and its pointee. *)
@@ -40,11 +40,11 @@ Section tail_box.
   (** The place [( *s).data[2]]: the pointee of the box at the index [2] of the tail of the
       referent of [s] (the first element of [( *s).data[2..]]). *)
   Notation d2 s := ((PEElem (PESubL (ConstLength 1) (PESubR (ConstLength 2) (syn_bsize (boxₛ i32ₛ))
-    ((PEVal s) .*{Bₛ} .[B_data_off; MKLen])))) .*{i32ₛ}).
+    ((PEVal s) .*{Bₛ} .[B_data_offset; MKLen])))) .*{i32ₛ}).
 
   Lemma Kd2_vexpr α (vs: val) :
     pctx_vexpr (pctx_app (PUniq α PHole) Kd2) vs = pe_addr (d2 vs).
-  Proof. by rewrite /pctx_vexpr /= B_goffs_data. Qed.
+  Proof. by rewrite /pctx_vexpr /= B_goffsets_data. Qed.
 
   Lemma write_uniq_tail_box ϝ α I (vs vv: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vs ◁ₗ{α} OfTy B_ty; vv ◁ᵥ i32t]

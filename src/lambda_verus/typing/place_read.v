@@ -500,17 +500,17 @@ Section crleaf.
       bytes ([fields_frz_xgrd]), the slice nodes those of their elements ([slice_rgrd]). *)
   Lemma crleaf_bread_gen :
     (∀ 𝔄 lt, lty_crleaf 𝔄 lt → crleaf_bstmt lt) ∧
-    (∀ 𝔄l lts, ltys_crleaf 𝔄l lts → ∀ bk (iv: bool) m ζm q j ys offs tπs d g tid l,
-      forallb syn_sized 𝔄l → length offs = length 𝔄l →
-      (∀ k (o: nat) 𝔅, offs !! k = Some o → 𝔄l !! k = Some 𝔅 → ptr_valid_range (l +ₗ o) (syn_bsize 𝔅)) →
-      ⊢ bk_wf bk -∗ fields_bnode offs (hmap (lbown bk iv m) lts) (hcmap (λ _ lt, lty_pat lt) lts)
+    (∀ 𝔄l lts, ltys_crleaf 𝔄l lts → ∀ bk (iv: bool) m ζm q j ys offsets tπs d g tid l,
+      forallb syn_sized 𝔄l → length offsets = length 𝔄l →
+      (∀ k (o: nat) 𝔅, offsets !! k = Some o → 𝔄l !! k = Some 𝔅 → ptr_valid_range (l +ₗ o) (syn_bsize 𝔅)) →
+      ⊢ bk_wf bk -∗ fields_bnode offsets (hmap (lbown bk iv m) lts) (hcmap (λ _ lt, lty_pat lt) lts)
           (fields_rfn ζm q lts j ys) tπs d g tid l -∗
       ⌜pforall (λ _ r, ∀ n π, prfn_bmask r n π = replicate n None) (fields_rfn ζm q lts j ys)⌝ ∗
-      ∃ R, ⌜Timeless R⌝ ∗ R ∗ (R -∗ fields_bnode offs (hmap (lbown bk iv m) lts)
+      ∃ R, ⌜Timeless R⌝ ∗ R ∗ (R -∗ fields_bnode offsets (hmap (lbown bk iv m) lts)
           (hcmap (λ _ lt, lty_pat lt) lts) (fields_rfn ζm q lts j ys) tπs d g tid l) ∗
         □ ∀ G2, (G2 &&{↑NllftG}&&> @[foldr (λ κ κ', κ ⊓ κ') static (hcmap (λ _ lt, lty_rlft lt) lts)]) -∗
           (G2 &&{↑NllftG}&&> R) -∗
-          fields_frz_xgrd G2 (↑NllftG) (g+1) l offs (hmap (λ _ lt, lty_fold lt) lts) ys
+          fields_frz_xgrd G2 (↑NllftG) (g+1) l offsets (hmap (λ _ lt, lty_fold lt) lts) ys
             ((λ tπ, bt_bytes (tπ inhabitant)) <$> tπs) ∗
           (G2 &&{↑NllftG; g+1+m}&&>
             (fields_ty (hmap (λ _ lt, lty_fold lt) lts)).(ty_gho_own) ys d g tid)) ∧
@@ -575,7 +575,7 @@ Section crleaf.
       iIntros "#Wf (%tπs & %bs & %Htπ & Fs & Pd)".
       have Hb := struct_fields_bounds Ly 𝔄l.
       iDestruct (IH with "Wf Fs") as (Hm Rf ?) "(Rf & Clf & #Gf)";
-        [done|apply length_struct_offs| |].
+        [done|apply length_struct_offsets| |].
       { intros k o 𝔅 Ho H𝔅. apply (ptr_valid_range_shift _ _ _ _ Hv).
         have Hf : struct_fields Ly 𝔄l !! k = Some (o, syn_mty 𝔅).
         { by rewrite /struct_fields lookup_zip_with Ho list_lookup_fmap H𝔅. }
@@ -663,7 +663,7 @@ Section crleaf.
       (* The valid fields, read in parallel. *)
       iDestruct (big_sepL_cread _ (λ G2 _ j, match lts +!! j, ys -!! j with
           | Some lt, Some z => (G2 &&{↑NllftG}&&> @[lty_rlft lt]) -∗
-              bytes_xgrd G2 (↑NllftG) (g+1) (lty_fold lt) (l +ₗ union_off UL 𝔄l j) z
+              bytes_xgrd G2 (↑NllftG) (g+1) (lty_fold lt) (l +ₗ union_offset UL 𝔄l j) z
                 (bt_bytes (tπs j inhabitant)) ∗
               (G2 &&{↑NllftG; g+1+m}&&> (lty_fold lt).(ty_gho_own) z d g tid)
           | _, _ => True end)%I
@@ -677,9 +677,9 @@ Section crleaf.
         destruct (ys -!! j) as [z|] eqn:Ez; [|by destruct (proj2 Hsomej (mk_is_Some _ _ eq_refl))].
         destruct (IH j lt Ej) as (Hnz & _ & IHj). have Hzj := Hnz.
         rewrite /uchild (Hp _ _ Ej). iIntros "C".
-        iDestruct (IHj (γ :: bk) false m z ζm (fcode j ++ q) (tπs j) d g tid (l +ₗ union_off UL 𝔄l j)
+        iDestruct (IHj (γ :: bk) false m z ζm (fcode j ++ q) (tπs j) d g tid (l +ₗ union_offset UL 𝔄l j)
           with "W' C") as (Hm R ?) "(R & Cl & #G)"; [done| |].
-        { apply (ptr_valid_range_shift _ _ _ _ Hv). rewrite syn_bsize_union. apply union_off_bound. }
+        { apply (ptr_valid_range_shift _ _ _ _ Hv). rewrite syn_bsize_union. apply union_offset_bound. }
         iSplit; [iPureIntro; by intros r [= <-]|].
         iExists R. iSplit; [done|]. iFrame "R Cl". iIntros "!>" (G2) "GR Gl".
         iApply ("G" with "Gl GR"). }
@@ -701,7 +701,7 @@ Section crleaf.
       { iApply (guards_transitive with "GR"). iApply guards_weaken_sep_r. }
       (* The guards of the valid fields. *)
       iAssert ([∗ list] j ∈ fin_enum (length 𝔄l), match ys -!! j with
-          | Some z => bytes_xgrd G2 (↑NllftG) (g+1) (Tl +!! j) (l +ₗ union_off UL 𝔄l j) z
+          | Some z => bytes_xgrd G2 (↑NllftG) (g+1) (Tl +!! j) (l +ₗ union_offset UL 𝔄l j) z
                 (bt_bytes (tπs j inhabitant)) ∗
               (G2 &&{↑NllftG; g+1+m}&&> (Tl +!! j).(ty_gho_own) z d g tid)
           | None => True end)%I as "#Ws".
@@ -715,12 +715,12 @@ Section crleaf.
       (* The bytes of the union. *)
       set FB := bt_bytes (tπ inhabitant).
       have Hsl : ∀ j: fin (length 𝔄l), is_Some (lts +!! j) →
-          list_slice (union_off UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)) FB = bt_bytes (tπs j inhabitant).
+          list_slice (union_offset UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)) FB = bt_bytes (tπs j inhabitant).
       { intros j Hj. destruct (Htp inhabitant) as (_ & Hs' & _). apply (Hs' j). by apply Hvm. }
       have HlFB : length FB = union_size UL 𝔄l.
       { destruct (Htp inhabitant) as (HlT & _ & _). by rewrite /FB HlT Hlen. }
       have Hrc : rc = union_fchunks UL 𝔄l FB.
-      { rewrite /FB (proj1 Hcp inhabitant) /prfn_uchunks. symmetry. apply popt_fold_off_id.
+      { rewrite /FB (proj1 Hcp inhabitant) /prfn_uchunks. symmetry. apply popt_fold_offset_id.
         intros j a acc Ha. rewrite (Hmk j a Ha). apply uover_none. }
       (* The guard of the plain bytes, byte by byte. *)
       iAssert ([∗ list] k ↦ fb ∈ FB, G2 &&{↑NllftG; g+1}&&> gfb (l +ₗ k) fb)%I as "#GB".
@@ -734,11 +734,11 @@ Section crleaf.
           iDestruct "Wj" as "[[_ Gj] _]".
           iApply (guards_weaken_rhs_wand with "Gj"). iIntros "!> B".
           rewrite bytes_frz_g_split. iDestruct "B" as "[Bs Bg]".
-          have Hk' : bt_bytes (tπs j inhabitant) !! (k - union_off UL 𝔄l j)%nat = Some fb.
+          have Hk' : bt_bytes (tπs j inhabitant) !! (k - union_offset UL 𝔄l j)%nat = Some fb.
           { rewrite -(Hsl j Hlj) lookup_list_slice decide_True; [|lia].
-            by rewrite (_: (union_off UL 𝔄l j + (k - union_off UL 𝔄l j) = k)%nat); [|lia]. }
+            by rewrite (_: (union_offset UL 𝔄l j + (k - union_offset UL 𝔄l j) = k)%nat); [|lia]. }
           iDestruct (big_sepL_lookup_acc with "Bs") as "[B Bs]"; [exact Hk'|].
-          rewrite shift_thin_ptr_assoc_nat (_: (union_off UL 𝔄l j + (k - union_off UL 𝔄l j) = k)%nat); [|lia].
+          rewrite shift_thin_ptr_assoc_nat (_: (union_offset UL 𝔄l j + (k - union_offset UL 𝔄l j) = k)%nat); [|lia].
           iFrame "B". iIntros "B". iFrame "Bg". by iApply "Bs".
         - have Hk1 : (k + 1 ≤ length fbs)%nat.
           { apply lookup_lt_Some in Hk. rewrite HlFB -Hlen in Hk. lia. }
@@ -755,7 +755,7 @@ Section crleaf.
       { intros i j _ _ k Hij _ _ -> Heq. apply shift_thin_ptr_inj in Heq. lia. }
       (* The guard of the move rights of the cells of the fields. *)
       pose (Ψg := (λ j: fin (length 𝔄l), match ys -!! j with
-        | Some z => bytes_frz_g (Tl +!! j) (l +ₗ union_off UL 𝔄l j) z (bt_bytes (tπs j inhabitant))
+        | Some z => bytes_frz_g (Tl +!! j) (l +ₗ union_offset UL 𝔄l j) z (bt_bytes (tπs j inhabitant))
         | None => True end%I) : fin (length 𝔄l) → iProp Σ).
       iAssert ([∗ list] j ∈ fin_enum (length 𝔄l), G2 &&{↑NllftG; g+1}&&> Ψg j)%I as "#GC".
       { iApply (big_sepL_impl with "Ws"). iIntros "!>" (k j _) "Wj". rewrite /Ψg.
@@ -764,7 +764,7 @@ Section crleaf.
         iApply (guards_weaken_rhs_sep_r with "Gj"). }
       iDestruct (guards_big_sepL_mfp _ _ _ (λ _ j, Ψg j)
         (λ _ j k, is_Some (ys -!! j) ∧ ¬ syn_nocell (𝔄l !!ₗ j) ∧
-          lrange (l +ₗ union_off UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)) k) with "GC") as "GC'".
+          lrange (l +ₗ union_offset UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)) k) with "GC") as "GC'".
       { intros i j _. rewrite /Ψg. destruct (ys -!! j) as [z|] eqn:Ez; [|apply mfp_pers; apply _].
         have Hlj := proj1 (Hsome j) (mk_is_Some _ _ Ez). destruct Hlj as [lt Ej].
         destruct (IH j lt Ej) as (Hnz & _ & _).
@@ -809,13 +809,13 @@ Section crleaf.
         iApply (big_sepL_impl with "Ws"). iIntros "!>" (k j _) "Wj".
         iAssert (G2 &&{↑NllftG; g+1+m}&&> oprop (λ y, ty_gho_own (Tl +!! j) y d g tid) (ys -!! j))%I with "[Wj]" as "H"; [|iExact "H"]. destruct (ys -!! j) as [z|]; [by iDestruct "Wj" as "[_ $]"|iApply guards_true].
     - (* No fields. *)
-      intros bk iv m ζm q j ys offs tπs d g tid l _ _ _. iIntros "_ %H". subst tπs.
+      intros bk iv m ζm q j ys offsets tπs d g tid l _ _ _. iIntros "_ %H". subst tπs.
       iSplit; [done|]. iExists True%I.
       iSplit; [iPureIntro; apply _|]. iSplitR; [done|]. iSplitR; [by iIntros "_"|].
       iIntros "!>" (G2) "_ _". iSplit; [done|]. iApply guards_true.
     - (* A field. *)
-      intros 𝔄 𝔄l lt lts Hl IH Hls IHs bk iv m ζm q j ys offs tπs d g tid l Hs Hlen Hv.
-      move: Hs => /andb_True [Hs1 Hs2]. destruct offs as [|o offs]; [done|]. simpl in Hlen.
+      intros 𝔄 𝔄l lt lts Hl IH Hls IHs bk iv m ζm q j ys offsets tπs d g tid l Hs Hlen Hv.
+      move: Hs => /andb_True [Hs1 Hs2]. destruct offsets as [|o offsets]; [done|]. simpl in Hlen.
       destruct tπs as [|tπ tπs]; [by iIntros "_ []"|].
       iIntros "#Wf [F Fs]".
       iDestruct (IH with "Wf F") as (Hm1 R1 ?) "(R1 & Cl1 & #G1)"; [done|by apply (Hv 0%nat)|].

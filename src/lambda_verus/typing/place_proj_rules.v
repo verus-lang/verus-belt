@@ -921,7 +921,7 @@ Section proj_whole.
   Proof. induction K; simpl; auto. Qed.
 
   (** [vmagree y x]: the values [y] and [x] have the same metadata at their structs (on which
-      the offsets of the fields depend, [struct_goff]), through the fields of their structs,
+      the offsets of the fields depend, [struct_goffset]), through the fields of their structs,
       the elements of their slices and the referents of their pointers. *)
   Fixpoint vmagree {𝔄} : ~~𝔄 → ~~𝔄 → Prop :=
     match 𝔄 return ~~𝔄 → ~~𝔄 → Prop with

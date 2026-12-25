@@ -728,7 +728,7 @@ out and it is strictly worse:
 | `pctx_plug` | `OpenedLty (pctx_plug K lt) ty κo κl` |
 | `pctx_get`/`pctx_set` | through (identity on the value) |
 | `pctx_path` | `q` (transparent, so open and close do not move `blk_map` entries) |
-| `pctx_off`/`pctx_thin_ptr`/`pctx_mode`/`pctx_vexpr`/`pctx_ptrs`/`pctx_dlev` | through (no pointer, offset 0) |
+| `pctx_offset`/`pctx_thin_ptr`/`pctx_mode`/`pctx_vexpr`/`pctx_ptrs`/`pctx_dlev` | through (no pointer, offset 0) |
 | `pctx_kind` (pctx_acc.v:53) | `pctx_kind K (Owned (kind_laters k)) x`, as `GPField`; at a `Uniq` node (whole referent) the child is `Owned 0` |
 | `pctx_gukpos` (lpath.v:694) | `UNone`: the contents are never folded by a lender |
 | `pctx_ulft`, `pctx_ulfts`, `pctx_alv`, `pctx_blft`, `pctx_slft`, `pctx_salv`, `pctx_vlft` | through |

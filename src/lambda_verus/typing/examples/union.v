@@ -121,9 +121,9 @@ Section union_example.
   ```
   *)
   Definition write_read : expr := (
-    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_off UL Ul 0)) <-{MInt u32} "x";;            (* u.a = x *)
+    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_offset UL Ul 0)) <-{MInt u32} "x";;            (* u.a = x *)
     (Skip;; Skip);;                                              (* u at a *)
-    let: "v" := !ᶜ{MInt u32} (pe_addr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0])) in  (* let v = u.a *)
+    let: "v" := !ᶜ{MInt u32} (pe_addr ((PEVal "u") .*{Uₛ} .[union_offset UL Ul 0])) in  (* let v = u.a *)
     (Skip;; Skip);;                                              (* fold u *)
     (#☠;; delete [ #4; #4; "u"]);;                               (* drop u *)
     jump: "return" ["v"])%E.
@@ -178,10 +178,10 @@ Section union_example.
   precondition: MiniRust's read is undefined if the bytes do not decode).
   *)
   Definition transmute : expr := (
-    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_off UL Ul 0)) <-{MInt u32} "x";;            (* u.a = x *)
+    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_offset UL Ul 0)) <-{MInt u32} "x";;            (* u.a = x *)
     (Skip;; Skip);;                                              (* validate u.b *)
     (Skip;; Skip);;                                              (* u at a, b *)
-    let: "v" := !ᶜ{ty_mty Bt} (pe_addr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 1])) in  (* let v = u.b *)
+    let: "v" := !ᶜ{ty_mty Bt} (pe_addr ((PEVal "u") .*{Uₛ} .[union_offset UL Ul 1])) in  (* let v = u.b *)
     (Skip;; Skip);;                                              (* fold u *)
     (#☠;; delete [ #4; #4; "u"]);;                               (* drop u *)
     jump: "return" ["v"])%E.
@@ -236,7 +236,7 @@ Section union_example.
   Field [b] becomes the valid field, whatever was valid before.
   *)
   Definition set_b : expr := (
-    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_off UL Ul 1)) <-{(ty_mty Bt)} "y";;         (* u.b = y *)
+    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_offset UL Ul 1)) <-{(ty_mty Bt)} "y";;         (* u.b = y *)
     jump: "return" ["u"])%E.
 
   Lemma set_b_type ϝ (k vu vy: val) :
@@ -274,7 +274,7 @@ Section union_example.
   Definition take_a : expr := (
     (Skip;; Skip);;                                              (* invalidate u.b *)
     (Skip;; Skip);;                                              (* u at a *)
-    let: "v" := !ᵐ{MInt u32} (pe_addr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0])) in  (* move u.a out *)
+    let: "v" := !ᵐ{MInt u32} (pe_addr ((PEVal "u") .*{Uₛ} .[union_offset UL Ul 0])) in  (* move u.a out *)
     (Skip;; Skip);;                                              (* forget u *)
     (#☠;; delete [ #4; #4; "u"]);;                               (* drop u *)
     jump: "return" ["v"])%E.
@@ -326,7 +326,7 @@ Section union_example.
     (Skip;; Skip);;                                              (* invalidate u.b *)
     (Skip;; Skip);;                                              (* u at a *)
     Newlft;;
-    let: "r" := &ᵘ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0])) in            (* r = &mut u.a *)
+    let: "r" := &ᵘ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_offset UL Ul 0])) in            (* r = &mut u.a *)
     Skip;;                                                       (* resolve r *)
     Endlft;;
     (Skip;; Skip);;                                              (* fold u *)
@@ -383,7 +383,7 @@ Section union_example.
     Skip;;                                                       (* u as a place *)
     (Skip;; Skip);;                                              (* invalidate ( *u).b *)
     (Skip;; Skip);;                                              (* *u at a *)
-    pe_addr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0]) <-{MInt u32} "x";;            (* u.a = x *)
+    pe_addr ((PEVal "u") .*{Uₛ} .[union_offset UL Ul 0]) <-{MInt u32} "x";;            (* u.a = x *)
     (Skip;; Skip);;                                              (* fold *u *)
     jump: "return" [])%E.
 
@@ -419,7 +419,7 @@ Section union_example.
     destruct m as [[[[[l [cs [o0 [o1 []]]]] ξi] d] g] idx].
     intros [[a Ha] Hp]. simpl in Ha. subst o0. rewrite !uniq_bor_current_set.
     split; [done|]. intros _ fb Hfb Hf. rewrite !uniq_bor_future_set_current in Hf.
-    rewrite !uniq_bor_current_set /union_put in Hf. cbn - [union_merge_at union_off list_inserts] in Hf.
+    rewrite !uniq_bor_current_set /union_put in Hf. cbn - [union_merge_at union_offset list_inserts] in Hf.
     rewrite !Nat.add_0_r in Hf. apply (Hp fb); [apply syn_vfbytes_ok_sized; [done|apply Hfb]|]. etrans; [|etrans; [exact Hf|reflexivity]]. rewrite !uniq_bor_future_eq /uniq_prvar /uniq_cell_tyi.
     match goal with |- (π (PrVar (_ ↾ ?p) _)).1 = (π (PrVar (_ ↾ ?q) _)).1 => by rewrite (proof_irrel p q) end.
   Qed.
@@ -447,7 +447,7 @@ Section union_example.
     (Skip;; Skip);;                                              (* *s *)
     (Skip;; Skip);;                                              (* invalidate ( *s).u.b *)
     (Skip;; Skip);;                                              (* ( *s).u at a *)
-    pe_addr ((PEVal "s") .*{Sₛ} .[struct_off SL Sl 1] .[union_off UL Ul 0]) <-{MInt u32} "x";; (* s.u.a = x *)
+    pe_addr ((PEVal "s") .*{Sₛ} .[struct_offset SL Sl 1] .[union_offset UL Ul 0]) <-{MInt u32} "x";; (* s.u.a = x *)
     (Skip;; Skip);;                                              (* fold ( *s).u *)
     jump: "return" [])%E.
 
@@ -488,12 +488,12 @@ Section union_example.
     intros post [m [x []]] mask π.
     destruct m as [[[[[l [x1 [[cs [o0 [o1 []]]] []]]] ξi] d] g] idx].
     rewrite /trans_upper /trans_tail /trans_lower /ret_unit.
-    cbn - [union_merge union_merge_at union_off list_inserts syn_val syn_fval syn_fbytes_ok].
+    cbn - [union_merge union_merge_at union_offset list_inserts syn_val syn_fval syn_fbytes_ok].
     intros [[a Ha] Hp]. simpl in Ha. subst o0.
     split; [done|]. intros _ fb Hfb Hf. eapply (Hp fb); [apply syn_vfbytes_ok_sized; [done|apply Hfb]|].
     etrans; [|etrans; [exact Hf|]].
     - match goal with |- (π (PrVar (_ ↾ ?p) _)).1 = (π (PrVar (_ ↾ ?q) _)).1 => by rewrite (proof_irrel p q) end.
-    - rewrite /union_put. cbn - [union_merge_at union_off list_inserts]. rewrite !Nat.add_0_r. reflexivity.
+    - rewrite /union_put. cbn - [union_merge_at union_offset list_inserts]. rewrite !Nat.add_0_r. reflexivity.
   Qed.
 
   (*
@@ -510,7 +510,7 @@ Section union_example.
     Skip;;                                                       (* u as a place *)
     (Skip;; Skip);;                                              (* invalidate ( *u).b *)
     (Skip;; Skip);;                                              (* *u at a *)
-    let: "r" := &ᵘ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0])) in            (* &mut ( *u).a *)
+    let: "r" := &ᵘ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_offset UL Ul 0])) in            (* &mut ( *u).a *)
     jump: "return" ["r"])%E.
 
   Definition ret_uniq_u32 : predl_trans' [uniq_borₛ (intₛ u32)] (uniq_borₛ (intₛ u32)) :=
@@ -521,7 +521,7 @@ Section union_example.
       ∀ r: ~~ (uniq_borₛ (intₛ u32)),
       (uniq_bor_current m).2 -!! 0%fin = Some (uniq_bor_current r) →
       uniq_bor_future (𝔄:=Uₛ) m π =
-        (uover (union_chs UL Ul) (uniq_bor_current m).1 (union_off UL Ul 0)
+        (uover (union_chs UL Ul) (uniq_bor_current m).1 (union_offset UL Ul 0)
            (Some <$> bfit (intₛ u32) (uniq_bor_fbytes r π)),
          ponly (Xl:=Ul) 0%fin (Some (uniq_bor_future r π))) →
       post r mask π.
@@ -582,7 +582,7 @@ Section union_example.
     (Skip;; Skip);;                                              (* *s *)
     (Skip;; Skip);;                                              (* invalidate ( *s).u.b *)
     (Skip;; Skip);;                                              (* ( *s).u at a *)
-    let: "r" := &ᵘ (pe_ptr ((PEVal "s") .*{Sₛ} .[struct_off SL Sl 1] .[union_off UL Ul 0])) in (* &mut s.u.a *)
+    let: "r" := &ᵘ (pe_ptr ((PEVal "s") .*{Sₛ} .[struct_offset SL Sl 1] .[union_offset UL Ul 0])) in (* &mut s.u.a *)
     jump: "return" ["r"])%E.
 
   Definition get_su_a_mut_spec : predl_trans' [uniq_borₛ Sₛ] (uniq_borₛ (intₛ u32)) :=
@@ -592,7 +592,7 @@ Section union_example.
       uniq_bor_future (𝔄:=Sₛ) m π =
         -[phd (uniq_bor_current (𝔄:=Sₛ) m);
           (uover (union_chs UL Ul) (phd (ptl (uniq_bor_current (𝔄:=Sₛ) m))).1
-             (union_off UL Ul 0) (Some <$> bfit (intₛ u32) (uniq_bor_fbytes r π)),
+             (union_offset UL Ul 0) (Some <$> bfit (intₛ u32) (uniq_bor_fbytes r π)),
            ponly (Xl:=Ul) 0%fin (Some (uniq_bor_future r π)))] →
       post r mask π.
 
@@ -651,7 +651,7 @@ Section union_example.
   *)
   Definition set_b_mut : expr := (
     Skip;;                                                       (* u as a place *)
-    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_off UL Ul 1)) <-{(ty_mty Bt)} "y";;         (* u.b = y *)
+    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_offset UL Ul 1)) <-{(ty_mty Bt)} "y";;         (* u.b = y *)
     jump: "return" [])%E.
 
   Lemma set_b_mut_type ϝ α (k vu vy: val) :
@@ -690,7 +690,7 @@ Section union_example.
   pattern of the valid fields), and [a] read by a guarded typed load.
   *)
   Definition get_a : expr := (
-    let: "v" := !ᶜ{MInt u32} (pe_addr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 0])) in  (* u.a *)
+    let: "v" := !ᶜ{MInt u32} (pe_addr ((PEVal "u") .*{Uₛ} .[union_offset UL Ul 0])) in  (* u.a *)
     jump: "return" ["v"])%E.
 
   Lemma get_a_type ϝ α (k vu: val) :

@@ -186,7 +186,7 @@ Section sum_any_deep.
       iSplit; [iPureIntro; intros ??; apply prfn_rsv_in|]. iSplit.
       { iPureIntro. apply hole_keep_ok, hole_keep_bytes; [intros π; by rewrite Hb| |apply hole_rpin_leaf].
         intros n' π. rewrite prfn_bmask_inl lty_rfn_sum psum_proj_pinj /prfn_sum. cbn [prfn_bmask].
-        by rewrite psum_at_off_pinj /bmask_at prfn_bmask_inl list_inserts_replicate_none. }
+        by rewrite psum_at_offset_pinj /bmask_at prfn_bmask_inl list_inserts_replicate_none. }
       iSplitR; [done|]. iIntros "_ !>". by iFrame.
   Qed.
 
@@ -210,7 +210,7 @@ Section sum_any_deep.
     have HN : ↑bkN ⊆ (↑naN : coPset) by trans (↑NllftG : coPset); [rewrite /bkN; solve_ndisj|done].
     destruct Hd as [Hrest|Hfg].
     - iAssert (enum_rest_atb bk EL 𝔄l j l b1 b2 &&{↑naN}&&>
-        l ↦b b1 ∗ (l +ₗ (enum_off EL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat) ↦b b2)%I as "#Gd".
+        l ↦b b1 ∗ (l +ₗ (enum_offset EL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat) ↦b b2)%I as "#Gd".
       { iApply (guards_weaken_rhs_wand with "[]").
         - iApply (enum_rest_atb_grd with "BK"); [done|by destruct Hr as (? & _)|iApply guards_refl].
         - iIntros "!> (H1 & H2 & %Hr1 & %Ha1 & #Wt)". iFrame "H1 H2". iIntros "[H1 H2]". by iFrame "∗ #". }

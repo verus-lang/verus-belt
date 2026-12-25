@@ -8,8 +8,8 @@ tails: blocked on a design choice" and "Dyn tails, option (a): plan and estimate
 
 Approved (user): option (a), value-dependent tail offsets (the metadata through the bytes
 layer, the struct types and the place layer; `AlignOfOp` at run time), owned roots first, then
-the other place kinds. Approved printed change: a metadata argument on `struct_goff`,
-`struct_goffs`, `tstruct_goffs`, `pctx_hole_offset`, `drop_boxes` (values unchanged without
+the other place kinds. Approved printed change: a metadata argument on `struct_goffset`,
+`struct_goffsets`, `tstruct_goffsets`, `pctx_hole_offset`, `drop_boxes` (values unchanged without
 trait objects). Removing the stage-2 "no dyn tails" restriction of `lm_wf` is a weakening.
 
 ## Status
@@ -17,17 +17,17 @@ trait objects). Removing the stage-2 "no dyn tails" restriction of `lm_wf` is a 
 | stage | status |
 |---|---|
 | 0 re-check of the plan against `main` b61c1700 | done (this file); decisions T1–T5 taken (user, 2026-12-24) |
-| 1 language (`PETail`) | done: `PETail hend ls p`, `tail_off` (the `align_up` by `IntOp` on `usize`), `pe_tok`, the `pe_wp` case, closedness, substitution, `wp_tail_off`, `wp_pe_place` (`typing/place_expr.v`); `vos` + `vok` green |
-| 2 bytes layer, struct types, undo the restriction | 2a done: the metadata argument on `tstruct_goffs`, `struct_goffs`, `struct_goff` (last argument), `tail_align`, its laws; every use site passes `PMThin` (the restriction keeps every offset at its static value), `vos` + `vok` green. 2b (undo the restriction) moved to the end of stage 3, see "Stage 2: what it contains" |
+| 1 language (`PETail`) | done: `PETail hend ls p`, `tail_offset` (the `align_up` by `IntOp` on `usize`), `pe_tok`, the `pe_wp` case, closedness, substitution, `wp_tail_offset`, `wp_pe_place` (`typing/place_expr.v`); `vos` + `vok` green |
+| 2 bytes layer, struct types, undo the restriction | 2a done: the metadata argument on `tstruct_goffsets`, `struct_goffsets`, `struct_goffset` (last argument), `tail_align`, its laws; every use site passes `PMThin` (the restriction keeps every offset at its static value), `vos` + `vok` green. 2b (undo the restriction) moved to the end of stage 3, see "Stage 2: what it contains" |
 | 2b undo the restriction | on `dyn-tails-wip`: the restriction is removed and the facts that held by contradiction are reproved; decision T8 (user, 2026-12-26: option (a)) implemented and repaired, `make -j16 vos && make -j16 vok` green (2026-12-26), see "Decision T8 (a): state of the repair" |
 | 3 place layer | done for the owned roots and the program side (`PETail` in `pctx_place`, T3 (a) `drop_boxes lt e em`, `lty_omem` at its metadata, T7 (a′) extended), `vos` + `vok` green with the restriction of `lm_wf` (facts at trait-object tails by contradiction: `tail_step_tok`, `tail_vfacts_field`, `tail_mstep`); see "State on 2026-12-25, evening". Next: 2b, then the other roots |
-| 3′ the other roots | checked (2026-12-26): the pointer steps `PUniq`, `PShr`, `PResUniq` go through the same `pctx_bptrs` / `pctx_sguards` / `tail_vfacts` facts as `POwn`; no static tail offset left below them (the remaining `PMThin` offsets are those of sized structs, `lty_excl` / `pctx_excl` below unions (T4), `pctx_hoff` of `pctx_nend` contexts, and slice tails); the shared tail `&s.y` of `s: &S<dyn Tr>` needed `pctx_shr_bor_ok` for every unsized kind (a pure weakening), see "Stage 4" |
+| 3′ the other roots | checked (2026-12-26): the pointer steps `PUniq`, `PShr`, `PResUniq` go through the same `pctx_bptrs` / `pctx_sguards` / `tail_vfacts` facts as `POwn`; no static tail offset left below them (the remaining `PMThin` offsets are those of sized structs, `lty_excl` / `pctx_excl` below unions (T4), `pctx_hoffset` of `pctx_nend` contexts, and slice tails); the shared tail `&s.y` of `s: &S<dyn Tr>` needed `pctx_shr_bor_ok` for every unsized kind (a pure weakening), see "Stage 4" |
 | 4 rules and examples | done on `dyn-tails` (see "Stage 4: what it contains") |
 
 ## Stage 4: what it contains
 
 - `typing/unsize_dyn.v` (new, T5 (a)): the class `UnsizeDyn Tr α mk tyc vw ty ty' f` (a value `x`
-  of the sized `ty` is the value `f vt dd x` of `ty'`, of metadata `PMVt vt (ty_mty tyc)`; its fancy
+  of the sized `ty` is the value `f vtable dd x` of `ty'`, of metadata `PMVtable vtable (ty_mty tyc)`; its fancy
   value is that of `x` tagged with the metadata, as T8 (a); its ownership and sharing from those
   of `x` and the impl, `dyn_impl`), its instances `unsize_dyn_base` (`T` as `dyn Tr`, `dyn_of`)
   and `unsize_dyn_tail` (`S<T>` as `S<U>`, `plast_map`), the rules
@@ -40,11 +40,11 @@ trait objects). Removing the stage-2 "no dyn tails" restriction of `lm_wf` is a 
   (`pctx_shr_bor_ok`: `MKLen` replaced by "not `MKThin`" in the `pctx_stail` disjunct; the
   shared-tail lemmas lose their `syn_kind 𝔅 = MKLen` premise and get the vtable of the hole from
   `vptr_ok_fat`); `tstruct_lplace` (notation: the place of a struct with an unsized tail, its fields
-  as leaves), `tstruct_vt_bown_l`, `fhole_conv_tstruct_vt_unfold`, `lty_wfg_tstruct_lplace`,
-  `tctx_unfold_oplace_tstruct_vt` (the owned leaf of such a struct at a fat position unfolded into
+  as leaves), `tstruct_vtable_bown_l`, `fhole_conv_tstruct_vtable_unfold`, `lty_wfg_tstruct_lplace`,
+  `tctx_unfold_oplace_tstruct_vtable` (the owned leaf of such a struct at a fat position unfolded into
   its fields; the tail at the offset of its value-dependent alignment).
-- `typing/bytes_exact.v`: `vbytes_frz_tstruct_vt` (the frozen bytes of a struct with an unsized
-  tail and sized head fields: the head fields, the tail at `tstruct_toff … (mty_align (syn_vmty
+- `typing/bytes_exact.v`: `vbytes_frz_tstruct_vtable` (the frozen bytes of a struct with an unsized
+  tail and sized head fields: the head fields, the tail at `tstruct_toffset … (mty_align (syn_vmty
   tail))`, the padding at the metadata of the value).
 - `typing/examples/dyn_tail.v`: `s_area` (`s.y.area()` for `s: &S<dyn Shape>`), `s_size_type`,
   `S_vsize_unsize`, `make` (`&S<u32> → &S<dyn Shape>`), `boxed` (`Box<S<u32>> → Box<S<dyn
@@ -71,12 +71,12 @@ and `compute_align` is `compute_size_and_align`, which reads the vtable of a tra
 recurses into the tail of a nested `Tuple`
 ([MiniRust link, types.md](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/types.md#L255-L277),
 [MiniRust link, machine.md](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/machine.md#L389-L393)).
-VerusBelt has all the pieces: `hl_tail_off H ta = align_up (sl_size H) ta` (`sl_size` is
+VerusBelt has all the pieces: `hl_tail_offset H ta = align_up (sl_size H) ta` (`sl_size` is
 MiniRust's `end`), `AlignOfOp ls` (MiniRust's `ComputeAlign`, state-reading, with the
 `LSTail` recursion into `LSDyn`), `lm_vmty` of `LMTail` (the value-dependent MiniRust type,
-already at the dynamic alignment), and `PMVt vt m` carries the MiniRust type `m` of the
+already at the dynamic alignment), and `PMVtable vtable m` carries the MiniRust type `m` of the
 concrete value, so the tail offset is a pure function of the metadata
-(`hl_tail_off H (mty_align (lm_vmty tm pm))`).
+(`hl_tail_offset H (mty_align (lm_vmty tm pm))`).
 
 ## Re-check of the 2026-12-15 plan against `main` b61c1700
 
@@ -85,57 +85,57 @@ What changed since the plan, and its effect:
 - **Places are MiniRust place expressions** (`typing/place_expr.v`): `pe_place_a` /
   `pe_place_p` evaluate to `[ptr; aligned]`, each dereference checks the alignment of its
   referent at run time (`pe_align`: `AlignOfOp ls` of the metadata for `LSDyn` / `LSTail`),
-  and `pe_wp` has the obligation `pe_dok` of each dereference. `PEField off k p` already
-  keeps a wide metadata of kind `MKVt` (`widen`); only its offset is static. Effect: the
+  and `pe_wp` has the obligation `pe_dok` of each dereference. `PEField offset k p` already
+  keeps a wide metadata of kind `MKVtable` (`widen`); only its offset is static. Effect: the
   largest risk of the old plan is gone. The old plan expected the vtable to be missing at the
   evaluation of a place below unique borrows and shared references; today every dereference
-  already owns `pm_vt_own pm` of its referent (`vptr_okm`, discharged by `vptr_okm_dok` from
+  already owns `pm_vtable_own pm` of its referent (`vptr_okm`, discharged by `vptr_okm_dok` from
   `wp_align_of_meta`), and along a tail path the metadata of the tail is that of the nearest
   dereference above it (`PEField` of a wide kind keeps it). The run-time tail offset reuses
-  `wp_align_of_meta` with the same persistent `pm_vt_own`. No change to the nodes of
+  `wp_align_of_meta` with the same persistent `pm_vtable_own`. No change to the nodes of
   `PUniq` / `PShr` (`uniq_node`, `shr` views) is needed.
 - **`PLocal` / `POwn`**: locals are sized, so a dyn tail is only below a checked dereference
   (`POwn`, `PUniq`, `PShr`, `PResUniq`).
 - **`MPtr (pt : ptr_type)`, `VWPtr`, `ConstructWideOp pt`**: `widen` already builds the wide
-  pointer of kind `MKVt` of a tail.
+  pointer of kind `MKVtable` of a tail.
 - **`check_value` at loads, the `ty_check` law, liveness premises**: no effect (an unsized
   value is never loaded; the tail offset adds no memory access).
 - **P3 joins, the known-variant rules, ProphecyGhost, untyped `MemCopy`**: no effect (no
   offsets of struct tails).
 - **New files that use the offsets**: `bmask_plug.v` (63 uses) and `pctx_retype.v` (31) are not
-  in the old file list. Current counts (uses of `struct_goff`, `struct_goffs`,
-  `tstruct_goffs`, `tstruct_toff`, `pctx_hole_offset`, `drop_boxes`, `PEField`): 40 files, the
+  in the old file list. Current counts (uses of `struct_goffset`, `struct_goffsets`,
+  `tstruct_goffsets`, `tstruct_toffset`, `pctx_hole_offset`, `drop_boxes`, `PEField`): 40 files, the
   largest `pctx_tree.v` 96, `bmask_plug.v` 63, `place_resolve.v` 62, `lpath.v` 35,
   `pctx_retype.v` 31, `place_res_ops.v` 28, `pctx_acc.v` 23.
 - **`pctx_hole_offset K x` and `pctx_thin_ptr K n x l` already take the value `x` of the
   root**: the metadata of a struct is `syn_pmeta` of its value, so these two need no new
-  argument; only their bodies pass the metadata to `struct_goff`.
+  argument; only their bodies pass the metadata to `struct_goffset`.
 
 ## Updated plan
 
 The tail offset with metadata (stage 2):
-`tstruct_goffs L 𝔄l pm` ends with `hl_tail_off H (tail_align 𝔗 pm)`, where
+`tstruct_goffsets L 𝔄l pm` ends with `hl_tail_offset H (tail_align 𝔗 pm)`, where
 `tail_align 𝔗 pm := if lm_hasdyn (syn_meta 𝔗) then mty_align (lm_vmty (syn_meta 𝔗) pm) else
 syn_align 𝔗`. For a tail without a trait object this is the present offset by computation
 (no rewriting in the existing proofs of slice tails), and at a valid metadata both branches
-agree with MiniRust (`compute_align` of a slice is its static alignment). `struct_goffs L u
-𝔄l pm`, `struct_goff L u 𝔄l pm j`, `tstruct_toff` follow.
+agree with MiniRust (`compute_align` of a slice is its static alignment). `struct_goffsets L u
+𝔄l pm`, `struct_goffset L u 𝔄l pm j`, `tstruct_toffset` follow.
 
 1. **Language** (1 day; `typing/place_expr.v`, `lpath.v` for the WP lemmas). A new place step
    for the tail of a struct whose tail layout has a trait object (decision T1), its programs
    (the pointer of the struct is evaluated, its metadata gives the alignment by `pe_align`, the
    offset is `align_up` of the end of the head, the metadata is kept), its `pe_wp` case (an
-   obligation as `pe_dok`: the offset program evaluates to `hl_tail_off H (mty_align
-   (lm_vmty tm pm))`, discharged from `pm_vt_own pm` by `wp_align_of_meta`), `pe_closed`,
+   obligation as `pe_dok`: the offset program evaluates to `hl_tail_offset H (mty_align
+   (lm_vmty tm pm))`, discharged from `pm_vtable_own pm` by `wp_align_of_meta`), `pe_closed`,
    `pe_pclosed`, `pe_subst`, `wp_pe_place`.
 2. **Bytes layer and struct types** (3–5 days; `lstate.v`, `bytes_layout.v`, `bytes_exact.v`,
    `pbrel_nodes.v`, `tstruct_ty.v`, `tstruct_fields.v`, `tstruct.v`, `uninit_lm.v`,
    `syn_type.v`, `minirust.v`). The metadata argument above (approved). Undo the stage-2
    restriction: `lm_wf`, `lm_wfb`, `lm_wfb_nc` (the `lm_hasdyn tm` conjunct), `gtail_meta`
-   (`LMTail` for a tail with a trait object, not `LMInvalid MKVt`). Then repair
+   (`LMTail` for a tail with a trait object, not `LMInvalid MKVtable`). Then repair
    `syn_meta_tstruct`, `syn_vmty_tstruct`, `tstruct_valid_nodyn`, `ls_size_align_lm`, the
-   ownership of `gstructₛ` values with a dyn tail (the tail at `tstruct_toff L 𝔄l (mty_align
-   m)` of the value's metadata), `ty_gho_pers_vt` of the struct type (its `syn_vts` already
+   ownership of `gstructₛ` values with a dyn tail (the tail at `tstruct_toffset L 𝔄l (mty_align
+   m)` of the value's metadata), `ty_gho_pers_vtable` of the struct type (its `syn_vtables` already
    lists the tail's).
 3. **Place layer** (2–3 weeks; `lpath.v`, `ltype.v`, `pctx_acc.v`, `pctx_tree.v`,
    `pctx_xacc.v`, `pctx_retype.v`, `bmask_plug.v`, `bown_obs.v`, `bown_frepr.v`,
@@ -144,7 +144,7 @@ agree with MiniRust (`compute_align` of a slice is its static alignment). `struc
    `elaborated_drop.v`). `pctx_place` uses the new step for a dyn tail (T1); `pctx_thin_ptr`,
    `pctx_hole_offset`, `lty_omem`, `GPField` frames take the metadata of the struct value
    (`pctx_rpmeta` / `syn_pmeta`); the WP lemma of the place of a context (the evaluation of
-   `pctx_place K r` to `pctx_thin_ptr K n x l`) keeps the `pm_vt_own` of the nearest
+   `pctx_place K r` to `pctx_thin_ptr K n x l`) keeps the `pm_vtable_own` of the nearest
    dereference along a tail path for the new step; `drop_boxes` (T3); `lty_excl` (T4). Owned
    roots first (`POwn`), then `PUniq`, `PShr`, `PResUniq` (same mechanism, no new node facts).
 4. **Rules and examples** (3–5 days). `size_of_val` / `align_of_val` of a struct with a dyn
@@ -178,9 +178,9 @@ a static offset cannot express MiniRust's tail offset; `pctx_place` has no value
   `pctx_place` uses it for the last field of `GPField L true` when `lm_hasdyn (syn_meta 𝔄)`,
   and `PEField` as today otherwise. The existing cases of the five definitions are unchanged
   (new language only), and every existing place keeps its program.
-- (b) Generalize the offset of `PEField` (`PEField (off: field_off) k p`, `field_off := FOConst
+- (b) Generalize the offset of `PEField` (`PEField (offset: field_offset) k p`, `field_offset := FOConst
   n | FOTail hend ls`): one constructor, but every printed `PEField (…)` (`pctx_place`, `edrop`)
-  changes, and every proof that computes `PEField off`.
+  changes, and every proof that computes `PEField offset`.
 - (c) Every unsized tail (slices too) through the run-time form, as MiniRust literally does:
   changes the programs of all slice-tail places and their proofs, for no difference in value.
 
@@ -215,11 +215,11 @@ builds a program, so its metadata must be a run-time value. A head field of a ne
 **T4. Printed definitions whose bodies change as a consequence** (signatures unchanged;
 values unchanged without trait objects; not literally in the approved list):
 - `pctx_thin_ptr`, `pctx_hole_offset` (approved): the metadata of the struct value
-  (`syn_pmeta`) passed to `struct_goff`;
-- `lty_excl` (no value): `struct_goffs L u 𝔅l PMThin`; its value for a struct with a dyn tail
+  (`syn_pmeta`) passed to `struct_goffset`;
+- `lty_excl` (no value): `struct_goffsets L u 𝔅l PMThin`; its value for a struct with a dyn tail
   is junk, which is harmless since `lty_excl` is only used below unions, whose fields are
   sized;
-- `edrop` (sized structs only, `struct_goff L false …`): the argument `PMThin` (any metadata
+- `edrop` (sized structs only, `struct_goffset L false …`): the argument `PMThin` (any metadata
   gives the same value);
 - `pctx_place` (T1).
 Recommended: accept as consequences of the approved change (classified "approved" at the
@@ -227,12 +227,12 @@ closing).
 
 **T5. Unsizing to a struct with a dyn tail** (stage 4). `Unsize` has `unsize_kind : syn_kind
 𝔄' = MKLen` and the metadata `PMLen n`.
-- **(a) Recommended.** A new class for the unsizing to a dyn tail (metadata `PMVt vt m`, the
+- **(a) Recommended.** A new class for the unsizing to a dyn tail (metadata `PMVtable vtable m`, the
   pin of the impl as `type_unsize_dyn_shr_instr`) and new rules for boxes and shared
   references: new items only.
 - (b) Generalize `Unsize` to a metadata: a change of the printed class and of its rules.
 
-Unchanged printed definitions (checked): `ls_size_align`, `hl_tail_off`, `tail_sized_layout`,
+Unchanged printed definitions (checked): `ls_size_align`, `hl_tail_offset`, `tail_sized_layout`,
 `struct_hlay`, `syn_meta` (its body; `gtail_meta` changes), `lm_hasdyn`, `pe_addr`, `pe_ptr`,
 `pe_align`, `pctx_vexpr`, `pctx_vptr`, `proj_place`, `pctx_bset`, `pctx_bget`, the statements
 of the struct place rules (stated through `pctx_plug` / `pctx_vexpr`).
@@ -241,11 +241,11 @@ of the struct place rules (stated through `pctx_plug` / `pctx_vexpr`).
 
 | item | change | class |
 |---|---|---|
-| `struct_goff`, `struct_goffs`, `tstruct_goffs` | metadata argument | approved |
-| `tail_align` | new definition (printed by the closure of `tstruct_goffs`; T2) | new item |
+| `struct_goffset`, `struct_goffsets`, `tstruct_goffsets` | metadata argument | approved |
+| `tail_align` | new definition (printed by the closure of `tstruct_goffsets`; T2) | new item |
 | `pctx_hole_offset` | body passes the metadata of `x` (no new argument needed) | approved |
 | `drop_boxes` and the 6 rules that use it | metadata expression argument (T3 (a)) | approved (T3 (a), 2026-12-24) |
-| `meta_expr`, `field_addr_expr`, `tail_offa` | new definitions (printed by the closure of `drop_boxes`; `tail_off` is `tail_offa` of `pe_align`, same program) | new items |
+| `meta_expr`, `field_addr_expr`, `tail_offset_of_align` | new definitions (printed by the closure of `drop_boxes`; `tail_offset` is `tail_offset_of_align` of `pe_align`, same program) | new items |
 | `lm_wf`, `lm_wfb`, `lm_wfb_nc`, `gtail_meta`, `wf_lm`, `mk_wf_lm` | dyn tails allowed | pure weakening (the restriction removed) |
 | `place_expr`, `pe_kind`, `pe_place_a`, `pe_place_p` | new constructor (T1 (a)) | approved (T1 (a), 2026-12-24) |
 | `pctx_place` | new case for a dyn tail (T1 (a)) | approved (T1 (a), 2026-12-24) |
@@ -260,38 +260,38 @@ of the struct place rules (stated through `pctx_plug` / `pctx_vexpr`).
 
 ## Stage 1: what it contains
 
-`typing/place_expr.v`: the constructor `PETail hend ls p` (kind `MKVt`); `tail_off hend ls d`,
+`typing/place_expr.v`: the constructor `PETail hend ls p` (kind `MKVtable`); `tail_offset hend ls d`,
 the program `hend + (a - hend mod a) mod a` (`IntOp IAdd/ISub/IRem` on `usize`) for the
 alignment `a` computed by `pe_align ls d` (bound to `"t"`), which is `align_up hend a`; the
 programs of `pe_place_a` (the pointer of `p` is evaluated, the address is its thin pointer
-offset by `tail_off`) and `pe_place_p` (`widen MKVt` with the offset `tail_off`); the `pe_wp`
-case (`pe_wp true` of `p`: the metadata has kind `MKVt`, and some `a` with `0 < a`,
+offset by `tail_offset`) and `pe_place_p` (`widen MKVtable` with the offset `tail_offset`); the `pe_wp`
+case (`pe_wp true` of `p`: the metadata has kind `MKVtable`, and some `a` with `0 < a`,
 `hend + a` in the range of `usize` and `pe_tok E ls l pm a`, the WP of `pe_align` evaluating to
 `#a`; the place is at `l +ₗ align_up hend a` with the metadata `pm`); `pe_closed`,
-`pe_pclosed`, `pe_subst`, `pe_place_subst`, `pe_wp_mono`, `pe_wp_fupd`, `wp_tail_off`,
-`wp_pe_place`. `pe_tok` is discharged from `pm_vt_own pm` by `wp_align_of_meta` (`lpath.v`);
+`pe_pclosed`, `pe_subst`, `pe_place_subst`, `pe_wp_mono`, `pe_wp_fupd`, `wp_tail_offset`,
+`wp_pe_place`. `pe_tok` is discharged from `pm_vtable_own pm` by `wp_align_of_meta` (`lpath.v`);
 that lemma belongs to stage 3, with the use of `PETail` in `pctx_place`.
 
 ## Stage 2: what it contains
 
-`typing/lstate.v`: `tail_align 𝔗 pm := if syn_kind 𝔗 is MKVt then mty_align (lm_vmty (syn_meta
-𝔗) pm) else syn_align 𝔗` (T2 with `syn_kind`); `tstruct_goffs L 𝔄l pm`, `struct_goffs L u 𝔄l
-pm`. `typing/bytes_layout.v`: `struct_goff L u 𝔄l pm j`; `tail_align_nodyn` (`syn_kind 𝔗 ≠
-MKVt`), `tail_align_hasdyn` (`lm_hasdyn (syn_meta 𝔗) = false`), `tail_align_slice`,
+`typing/lstate.v`: `tail_align 𝔗 pm := if syn_kind 𝔗 is MKVtable then mty_align (lm_vmty (syn_meta
+𝔗) pm) else syn_align 𝔗` (T2 with `syn_kind`); `tstruct_goffsets L 𝔄l pm`, `struct_goffsets L u 𝔄l
+pm`. `typing/bytes_layout.v`: `struct_goffset L u 𝔄l pm j`; `tail_align_nodyn` (`syn_kind 𝔗 ≠
+MKVtable`), `tail_align_hasdyn` (`lm_hasdyn (syn_meta 𝔗) = false`), `tail_align_slice`,
 `tail_align_lm` (`tail_align 𝔗 pm = mty_align (lm_vmty (syn_meta 𝔗) pm)` for every `pm`),
-`tail_align_vmty` (at `syn_pmeta y` it is `mty_align (syn_vmty y)`), `tstruct_goffs_snoc`
-(with `tail_align 𝔗 pm`), `struct_goffs_sized` / `struct_goff_sized` (`u = false`: any
-metadata), `tstruct_goffs_nodyn`, `struct_goffs_nodyn`, `struct_goff_nodyn` (a tail without a
-vtable: any metadata), `length_struct_goffs`, `struct_goff_lookup` (with `pm`).
-`tstruct_toff L 𝔄l a` already takes the alignment and is unchanged. Manifest: `@print
-tail_align` (closure of `tstruct_goffs`).
+`tail_align_vmty` (at `syn_pmeta y` it is `mty_align (syn_vmty y)`), `tstruct_goffsets_snoc`
+(with `tail_align 𝔗 pm`), `struct_goffsets_sized` / `struct_goffset_sized` (`u = false`: any
+metadata), `tstruct_goffsets_nodyn`, `struct_goffsets_nodyn`, `struct_goffset_nodyn` (a tail without a
+vtable: any metadata), `length_struct_goffsets`, `struct_goffset_lookup` (with `pm`).
+`tstruct_toffset L 𝔄l a` already takes the alignment and is unchanged. Manifest: `@print
+tail_align` (closure of `tstruct_goffsets`).
 
 Every use site (about 210, 29 files) passes `PMThin` for now: with the restriction of `lm_wf`
 every struct tail has no vtable, so these are the static offsets (`tail_align_hasdyn` /
 `tail_align_slice` where a proof needs `syn_align`). The proof repairs were local
 (`tail_align_hasdyn //` from the `lm_hasdyn` premise or `tstruct_valid_nodyn`,
-`?tail_align_slice` after `tstruct_goffs_snoc` for slice tails, `PMThin` in
-`length_struct_goffs` uses). `lm_vmty_tstruct` (`place_resolve.v`) and `mem_bytes_gstruct`
+`?tail_align_slice` after `tstruct_goffsets_snoc` for slice tails, `PMThin` in
+`length_struct_goffsets` uses). `lm_vmty_tstruct` (`place_resolve.v`) and `mem_bytes_gstruct`
 state the offsets at `PMThin` (they are used with `lty_omem`, whose offsets are `PMThin`).
 
 Why 2b (undo the restriction) is not in this checkpoint: a trial with the value metadata at
@@ -299,7 +299,7 @@ the definition sites (`prfn_bmask` at `syn_pmeta (prfn_wit r)`, `struct_node` /
 `struct_bnodeb` / `view_struct` at `prfn_pmeta r`, `pctx_thin_ptr`, `pctx_hole_offset`,
 `pctx_ptrs`, `pctx_bptrs`, `pctx_obgownb`, `pctx_sguards` at `syn_pmeta x`, `lty_omem` at its
 `pm`) broke proofs that relate the offsets of a refinement to those of a value
-(`bmask_plug.v`, `pctx_tree.v`, `pctx_retype.v`, `pctx_xacc.v` `pctx_hole_offset_hoff`,
+(`bmask_plug.v`, `pctx_tree.v`, `pctx_retype.v`, `pctx_xacc.v` `pctx_hole_offset_hoffset`,
 `place_own.v` `pctx_hole_offset_set`, `place_resolve.v`): these need the metadata facts of
 stage 3 (the refinement metadata is that of the value, `pctx_rpmeta` / `lty_rfn_pmeta`; setting
 the hole keeps the metadata). Once the restriction is removed, the users of
@@ -308,13 +308,13 @@ the hole keeps the metadata). Once the restriction is removed, the users of
 `pctx_acc.v` `thin_ptr_aligned_tstruct_tail`, `place_share_comp.v`, `type.v`
 `ty_align_vmty_aligned`: replace "a trait object has static alignment 1" by "the static
 alignment divides the value-dependent one", a new lemma on `lm_align` / `lm_vmty`) and
-`tstruct_vt_invalid` (`place_share_comp.v` `vptr_ok_fat`: a trait-object hole can be the tail
+`tstruct_vtable_invalid` (`place_share_comp.v` `vptr_ok_fat`: a trait-object hole can be the tail
 of a struct) only hold with the value metadata at those place-layer sites. So the order is:
 stage 3 first replaces `PMThin` at the place-layer sites by the metadata of the value / the
 refinement (with the bridging lemmas, valid while the restriction holds), then the restriction
 is removed (2b: `lm_wf`, `lm_wfb`, `lm_wfb_nc` to `lm_sized tm = false`, `gtail_meta` to
 `LMTail` for every unsized tail, drop the premise of `syn_meta_tstruct` / `syn_vmty_tstruct`,
-delete `tstruct_valid_nodyn` and generalize `syn_meta_hasdyn`, `tstruct_vt_invalid`). This is
+delete `tstruct_valid_nodyn` and generalize `syn_meta_hasdyn`, `tstruct_vtable_invalid`). This is
 a change of order only; the printed changes are the approved ones.
 
 ## Stage 3a: trial and decision T6
@@ -338,8 +338,8 @@ What the trial did (reusable as is):
   `sem_pmeta (prfn_den (inr rs) π) = pm`), `tstruct_fields_vbound`, `tstruct_tail_vbound`,
   `tstruct_head_vbound`, `struct_field_vbound` (`lpath.v`), `tstruct_fields_disj`,
   `gstruct_hole_disj` (`bmask_plug.v`); `thin_ptr_aligned_tstruct_tail`,
-  `thin_ptr_aligned_gfield` (`pctx_acc.v`) for every metadata; `tstruct_tail_goffs`
-  (`place_res_view.v`) for every metadata; new `struct_goffs_slice`, `struct_goff_slice`
+  `thin_ptr_aligned_gfield` (`pctx_acc.v`) for every metadata; `tstruct_tail_goffsets`
+  (`place_res_view.v`) for every metadata; new `struct_goffsets_slice`, `struct_goffset_slice`
   (`bytes_layout.v`: a slice tail is at the same offset at every metadata).
 - The lasting metadata facts, as premises of internal lemmas: `ltype_obown_gplug_close`
   gets `prfn_pmeta r = syn_pmeta (pctx_get K x)` (the open lemma already has it); in the field
@@ -350,9 +350,9 @@ What the trial did (reusable as is):
   `pctx_rpmeta_get`) for `bmask_plug.v`. `pctx_hole_offset_set` and `pctx_bset_set`
   (`place_own.v`) get `syn_pmeta y = syn_pmeta (pctx_get K x)` (setting the hole keeps the
   metadata; `pctx_set_pmeta`); their callers write sized holes (`syn_pmeta_sized`).
-- Proof hygiene: local `have Ho/Hd` about `struct_goffs … PMThin` become `∀ pm, …` (or are
-  specialized to the metadata of the goal when `u` is destructed later); `change (struct_goffs
-  L true ?A PMThin) with …` becomes `?pm`; `generalize (struct_goffs … PMThin)` becomes a
+- Proof hygiene: local `have Ho/Hd` about `struct_goffsets … PMThin` become `∀ pm, …` (or are
+  specialized to the metadata of the goal when `u` is destructed later); `change (struct_goffsets
+  L true ?A PMThin) with …` becomes `?pm`; `generalize (struct_goffsets … PMThin)` becomes a
   `match goal` on the offsets of the goal. `simpl` unfolds `syn_pmeta x` of a struct value into
   `if u then default PMThin (last …) else PMThin`, after which lemmas stated at `syn_pmeta x`
   no longer match by `apply` / `rewrite`: use `cbn [...]` on the definitions instead of
@@ -368,7 +368,7 @@ locations agree by the lasting premise above. Locations and programs agree only 
 `pctx_bptrs_pe_wp` (`pctx_acc.v`: the program of `pctx_place K r` evaluates to
 `pctx_thin_ptr K n x l`) and `wp_drop_boxes` / `wp_fields_drop` (`place_resolve.v`:
 `lty_omem` at the metadata of its position against the static offsets of `fields_drop`) need
-`struct_goff … PMThin = struct_goff … (syn_pmeta x)` at every struct on a tail path, which
+`struct_goffset … PMThin = struct_goffset … (syn_pmeta x)` at every struct on a tail path, which
 holds only through the restriction and the validity of the referent (`tstruct_valid_nodyn`),
 which these lemmas do not have at the root of a context.
 - (a) Keep the order 3a → 2b → 3b: give `pctx_bptrs_pe_wp`, `pctx_sguards_pe_wp`,
@@ -378,9 +378,9 @@ which these lemmas do not have at the root of a context.
   that does not last.
 - (b) **Recommended.** Do 3a and the program side of 3b in one step: the node / location
   changes of the trial, together with `PETail` in `pctx_place` / `pctx_ctx` for a tail with a
-  trait object (T1 (a)), `pe_tok` from the `pm_vt_own` of the nearest dereference
+  trait object (T1 (a)), `pe_tok` from the `pm_vtable_own` of the nearest dereference
   (`pctx_ptrs` / `pctx_bptrs` already hold `vptr_ok` of each referent; `wp_align_of_meta`),
-  and `drop_boxes lt e em` (T3 (a), `pm_vt_own` from `oroot_frm` of the box); then 2b. No
+  and `drop_boxes lt e em` (T3 (a), `pm_vtable_own` from `oroot_frm` of the box); then 2b. No
   interim work; the printed changes are the approved ones (T1, T3, T4). The step is large
   (most of stage 3), so it is built and checked file by file before one commit, or committed
   per file group with the restriction still giving the static offsets where a group is not
@@ -411,15 +411,15 @@ and green) holds the trial patch plus:
   bkh lh`; its only caller, `ltype_own_gplug_pmeta`, does not use the location, which is
   `pctx_thin_ptr` only at the metadata of the value).
 - `pctx_retype.v` (`vok` checked with `cgk`): the calls of `pctx_obgown_self` / `mself` with
-  `"[//] Kf"`, `change (struct_goff(s) L false ?l ?pm …)` for the sized offsets.
+  `"[//] Kf"`, `change (struct_goffset(s) L false ?l ?pm …)` for the sized offsets.
 
 Remaining: the callers of `pctx_obgown_change` (`pctx_acc.v` lines ~2078, 3306: pass `pm =
 syn_pmeta (pctx_get K x)`), `pctx_obgown_agree` (`pctx_acc.v` ~1912), the calls of
 `pctx_obgown_self` / `mself` in `pctx_acc.v` (~2192, 3304, 3305, 3356, 3357, 3741, 3742); the
 first errors of a `make -k vok` with this state (before the `bmask_plug.v` / `pctx_tree.v` /
-`pctx_retype.v` repairs): `pctx_xacc.v` 544 (`pctx_hole_offset_hoff`, blocked on T7),
+`pctx_retype.v` repairs): `pctx_xacc.v` 544 (`pctx_hole_offset_hoffset`, blocked on T7),
 `pctx_acc.v` 1270, `place_pshr.v` 743, `place_res_ops.v` 647, `place_fat.v` 187
-(`vbytes_shr` at `struct_goff … PMThin`), `place_res_view.v` 2205, `place_proj_rules.v` 923,
+(`vbytes_shr` at `struct_goffset … PMThin`), `place_res_view.v` 2205, `place_proj_rules.v` 923,
 `place_share_comp.v` 2159, `place_write.v` 214 (`pctx_vrfn_set`), `place_resolve.v` 580
 (`fields_omem` at the offsets of `lty_omem`).
 
@@ -438,8 +438,8 @@ Proof patterns found:
 **State on 2026-12-25 (branch `dyn-tails-wip`, after the merge of the T7 state).** Done and
 checked with `cgk` (whole file):
 - `lpath.v`: the `GPField` conjuncts. `pctx_mokb`: `u && hnilb la && bool_decide (syn_kind 𝔄 =
-  MKVt) → c = true` (a tail of a trait-object kind only where the program has the metadata of the
-  struct); `pctx_nend`: `¬ (u && hnilb la && bool_decide (syn_kind 𝔄 = MKVt))`. The program side
+  MKVtable) → c = true` (a tail of a trait-object kind only where the program has the metadata of the
+  struct); `pctx_nend`: `¬ (u && hnilb la && bool_decide (syn_kind 𝔄 = MKVtable))`. The program side
   of `pctx_place`: `PETail (sl_size (struct_hlay L (syn_mty <$> 𝔄lb))) (lm_strategy (syn_meta 𝔄))
   r` at such a tail, `PEField` as before otherwise; `pctx_mflag` is `true` there (`PETail`
   evaluates its operand at `pe_wp true`); `pctx_ctx` gets `tail_ctx` (with the `Local Instance`s
@@ -448,7 +448,7 @@ checked with `cgk` (whole file):
   `pctx_place_nonval`, `pctx_place_closed`, `pctx_place_cong`, `pctx_place_kind_thin`,
   `pctx_ctx_eq`, `pctx_mok_app_l`.
 - `lty_wf.v`: `pctx_mok_of_wfg` and `pctx_nend_of_wfg` take the invariant of
-  `pctx_kind_meta_of_wfg` (`wp_meta s = false → wp_root s = false → syn_kind 𝔄 ≠ MKVt`; trivial at
+  `pctx_kind_meta_of_wfg` (`wp_meta s = false → wp_root s = false → syn_kind 𝔄 ≠ MKVtable`; trivial at
   `wpos_top` and below a pointer step); the new `struct_field_kind_meta` (the field step: the
   conjunct, and the invariant passed to the field) is shared with `pctx_kind_meta_of_wfg`;
   `struct_fields_sized`, `syn_kind_tstruct` moved above. Callers repaired: `pctx_swf_of_wfg`,
@@ -465,17 +465,17 @@ just listed): `pctx_acc.v` (now at 1262, `pctx_bptrs_pe_wp`, below), `pctx_xacc.
 Findings for the next steps:
 - `pctx_bptrs_pe_wp` (`pctx_acc.v`), the `PETail` case: the struct is at `c = true` (the new
   conjunct), so `H` gives `pe_wp true r` with `pm0 = syn_pmeta x`. Planned: a persistent premise
-  `if c && bool_decide (syn_kind 𝔄 = MKVt) then pm_vt_own (syn_pmeta x) ∗ ⌜ptr_valid_range l
+  `if c && bool_decide (syn_kind 𝔄 = MKVtable) then pm_vtable_own (syn_pmeta x) ∗ ⌜ptr_valid_range l
   (syn_vbsize x)⌝ else True` (vacuous for slices and sized roots; given by `vptr_ok` and the
   validity at each pointer step of `pctx_bptrs`, kept by the field step through
-  `struct_field_vbound` and `pctx_field_pm`); the obligations of `PETail`: `pm_kind = MKVt`
+  `struct_field_vbound` and `pctx_field_pm`); the obligations of `PETail`: `pm_kind = MKVtable`
   (`syn_kind_pmeta`), `pe_tok` by `wp_align_of_meta` at `lm := syn_meta 𝔄f` with `a := mty_align
   (lm_vmty (syn_meta 𝔄f) (syn_pmeta x))` (needs `lm_valid (syn_meta 𝔄f)`: a new lemma from the
   validity of the struct, `tstruct_valid_nodyn` + `syn_meta_tstruct` + `lm_vmty_invalid_size`;
-  and `pe_align (lm_strategy lm) = UnOp (AlignOfOp …) (UnOp MetaOp …)` for `lm_kind lm = MKVt`),
+  and `pe_align (lm_strategy lm) = UnOp (AlignOfOp …) (UnOp MetaOp …)` for `lm_kind lm = MKVtable`),
   `0 < a` (`mty_align_pos`), `int_in_range usize (hend + a)` (from the validity of the struct and
-  a bound of alignments; to find), and the offset `align_up hend a = struct_goff L true (𝔄lb ++
-  [𝔄f]) (syn_pmeta x) (length 𝔄lb)` (`tstruct_goffs_snoc`, `tail_align` at kind `MKVt`). The 4
+  a bound of alignments; to find), and the offset `align_up hend a = struct_goffset L true (𝔄lb ++
+  [𝔄f]) (syn_pmeta x) (length 𝔄lb)` (`tstruct_goffsets_snoc`, `tail_align` at kind `MKVtable`). The 4
   callers with `c = true` (`pctx_vbptrs_pe_wp` ×2, `place_proj_rules.v` ×2, `place_pshr.v` 1331)
   have `vptr_ok` and the validity of their pointer step.
 - **The point at `pctx_sguards_pe_wp` (`place_pshr.v`): a dyn tail below a shared step (e.g.
@@ -500,24 +500,24 @@ Findings for the next steps:
   `pctx_sguards_pe_wp`; given at the pointer steps by `tail_vfacts_intro`, passed to a field by
   `tail_vfacts_field`, vacuous elsewhere (`tail_vfacts_false`, `tail_vfacts_nvt`). The
   obligations of the `PETail` case of `pe_wp`: `tail_step_tok` (`pm_kind`, `pe_tok`, `0 < a`,
-  `int_in_range usize (hend + a)`, `align_up hend a = struct_goff …`). With the restriction of
+  `int_in_range usize (hend + a)`, `align_up hend a = struct_goffset …`). With the restriction of
   `lm_wf` still in place, `tail_step_tok` and the tail case of `tail_vfacts_field` hold by
   contradiction (a valid struct has no trait-object tail: `tstruct_valid_nodyn`,
-  `lm_kind_vt_invalid`); **2b must reprove them**: `lm_valid` of the tail from that of the struct
+  `lm_kind_vtable_invalid`); **2b must reprove them**: `lm_valid` of the tail from that of the struct
   (`lm_vmty_invalid_size`, `gtail_meta` = `LMTail`), `pe_tok` by `wp_align_of_meta`, `0 < a` by
-  `mty_align_pos`, the offset by `tstruct_goffs_snoc` and `tail_align` at kind `MKVt`, the range
+  `mty_align_pos`, the offset by `tstruct_goffsets_snoc` and `tail_align` at kind `MKVtable`, the range
   `hend + a < 2^64` from `hend ≤` the size of the struct, `a ≤` its alignment `≤ l.2` (the struct
   is aligned, `vptr_ok`, at `0 < l.2`) and the valid range; for `tail_vfacts_field`, the tail is
   aligned to `a` (its offset is a multiple of `a`, which divides the alignment of the struct) and
-  has the vtables of the struct's metadata. `struct_goff_field_static`: a field other than a tail
+  has the vtables of the struct's metadata. `struct_goffset_field_static`: a field other than a tail
   of a trait-object kind has the same offset at every metadata (the static `PEField` offset).
 
 **State on 2026-12-25, later (branch `dyn-tails-wip`).** Done (checked with `cgk`; `make vos`
 green): `pctx_bptrs_pe_wp`, `pctx_ptrs_pe_wp` (the facts `tail_vfacts c x l` in the post of the
 root, with `R`), `pctx_sguards_pe_wp` (the same; option (A) above), `pctx_obgown_pe_wp(_gen)`
 (`pctx_tree.v`; premise `pm = syn_pmeta (pctx_get K x)`, the facts as a premise), the callers in
-`pctx_acc.v`, `place_pshr.v`, `pctx_xacc.v` (`pctx_hole_offset_hoff`, `pctx_thin_ptr_hoff` by
-`struct_goff_field_static`; `pctx_obgownb_xexch` / `_xret` / `_xfree` get `pm = syn_pmeta
+`pctx_acc.v`, `place_pshr.v`, `pctx_xacc.v` (`pctx_hole_offset_hoffset`, `pctx_thin_ptr_hoffset` by
+`struct_goffset_field_static`; `pctx_obgownb_xexch` / `_xret` / `_xfree` get `pm = syn_pmeta
 (pctx_get K x)`), `tstruct_fields.v` (`tstruct_vmty_hfield` / `_tfield`, `vbytes_grd_tstruct_*` at
 `syn_pmeta x`). The same metadata fact, now part of `vroot_bframe` (a conjunct) and a premise of
 `hole_xhook`, `pctx_gclose_frame`, `pctx_obgown_hole_agree`, `vroot_bown_gplug_close_retype` (also
@@ -529,40 +529,40 @@ FILE:CUT …` (four at a time, results in `/tmp/dt/res-FILE.txt`).
 
 **State on 2026-12-25, evening: stage 3 (the program side, T3 (a), the place layer) done,
 `make -j16 vos && make -j16 vok` green with the restriction of `lm_wf` still in place.**
-- `place_expr.v`: `tail_off hend ls d := tail_offa hend (pe_align ls d)` (same program);
-  `tail_offa hend ea` takes the alignment as an expression; `wp_tail_offa` (with a frame `Q`
-  for the resources of the evaluation of `ea`), `wp_tail_off` its instance.
+- `place_expr.v`: `tail_offset hend ls d := tail_offset_of_align hend (pe_align ls d)` (same program);
+  `tail_offset_of_align hend ea` takes the alignment as an expression; `wp_tail_offset_of_align` (with a frame `Q`
+  for the resources of the evaluation of `ea`), `wp_tail_offset` its instance.
 - `lpath.v`: `wp_align_of_mval` (`AlignOfOp` on `MLit (pm_mval pm)`), `wp_align_of_meta` is
-  the `MetaOp` step and it; `tstruct_vt_invalid` moved here from `place_share_comp.v`;
-  `tail_mfacts 𝔄 l pm` (at kind `MKVt`: the valid range at `syn_msize 𝔄 pm`, `pm_valid pm`, the
+  the `MetaOp` step and it; `tstruct_vtable_invalid` moved here from `place_share_comp.v`;
+  `tail_mfacts 𝔄 l pm` (at kind `MKVtable`: the valid range at `syn_msize 𝔄 pm`, `pm_valid pm`, the
   alignment at the value-dependent type; those of `oroot_okm`), `tail_mfacts_nvt`, and
   **`tail_mstep` (by contradiction with the restriction; 2b must reprove it)**: for a struct
-  `gstructₛ L true (𝔄lb ++ [𝔄])` with `syn_kind 𝔄 = MKVt` and `tail_mfacts` at `pm`:
+  `gstructₛ L true (𝔄lb ++ [𝔄])` with `syn_kind 𝔄 = MKVtable` and `tail_mfacts` at `pm`:
   `lm_valid (syn_meta 𝔄)`, the alignment `a` of the tail at `pm` with `0 < a`, `hend + a` in
-  the range of `usize`, `align_up hend a = struct_goff L true (𝔄lb ++ [𝔄]) pm (length 𝔄lb)`,
+  the range of `usize`, `align_up hend a = struct_goffset L true (𝔄lb ++ [𝔄]) pm (length 𝔄lb)`,
   and `tail_mfacts 𝔄` of the tail at its offset. The proof in 2b is that of `tail_step_tok`
   (same facts, at a metadata instead of a value).
-- `place_resolve.v`: `lty_omem_gen` at its own metadata (`struct_goffs Lay u 𝔄l pm`),
+- `place_resolve.v`: `lty_omem_gen` at its own metadata (`struct_goffsets Lay u 𝔄l pm`),
   `lm_vmty_tstruct` and `mem_bytes_gstruct` at `pm`. T3 (a): `drop_boxes lt e em`;
   `meta_expr 𝔄 e` (the metadata of the pointer at `e`, for the pointee of a box);
   `field_addr_expr e em Lay u 𝔄l j 𝔅 b` (the address of field `j` of type `𝔅`, the last
-  one if `b`: `e +ₗ tail_offa (sl_size (struct_hlay Lay (syn_mty <$> take j 𝔄l)))
+  one if `b`: `e +ₗ tail_offset_of_align (sl_size (struct_hlay Lay (syn_mty <$> take j 𝔄l)))
   (UnOp (AlignOfOp (lm_strategy (syn_meta 𝔅))) em)` at a tail of a trait-object kind,
-  `e +ₗ #(struct_goff Lay u 𝔄l PMThin j)` otherwise); every field gets `em`, the children of
+  `e +ₗ #(struct_goffset Lay u 𝔄l PMThin j)` otherwise); every field gets `em`, the children of
   sums, arrays and slices `#☠`. `wp_drop_boxes lt m k km pm l e em R` gets `Closed [] em`,
-  `syn_kind 𝔄 = MKVt → ⊢ drop_mev E em km pm R` (`em` evaluates to `pm_mval pm` with
-  `pm_vt_own pm`, in at least `km` steps) and `tail_mfacts 𝔄 l pm`; at a box the resource is
-  `R ∗ ptr_vcell l l' pm' ∗ ▷^(k + 2) pm_vt_own pm'` (`drop_mev_meta`, the vtables of the
+  `syn_kind 𝔄 = MKVtable → ⊢ drop_mev E em km pm R` (`em` evaluates to `pm_mval pm` with
+  `pm_vtable_own pm`, in at least `km` steps) and `tail_mfacts 𝔄 l pm`; at a box the resource is
+  `R ∗ ptr_vcell l l' pm' ∗ ▷^(k + 2) pm_vtable_own pm'` (`drop_mev_meta`, the vtables of the
   pointee from `oroot_frm`), the facts from `oroot_okm` (`tail_mfacts_okm`); the tail case of
   `wp_fields_drop` uses `tail_mstep_drop` and `drop_ev_tail` (the run-time offset by
-  `wp_align_of_mval`), the static cases `struct_goff_drop` (from
-  `struct_goff_field_static`). The printed rules: `type_storage_dead_instr`,
+  `wp_align_of_mval`), the static cases `struct_goffset_drop` (from
+  `struct_goffset_field_static`). The printed rules: `type_storage_dead_instr`,
   `type_drop_oplace_instr`, `type_uninit_oplace_instr`, `type_drop_oplace_res_instr`,
   `type_drop_oplace_deep_instr` with `drop_boxes lt p #☠`; `type_drop_oplace_fat_instr`,
   `type_drop_oplace_fat_deep_instr` (through `type_drop_oplace_fat_gen`, whose root may be a
   struct with a trait-object tail) with `drop_boxes lt (shr_root_expr 𝔄 p) (UnOp MetaOp p)`
-  (the resource of the evaluations: `▷ pm_vt_own pm` of the root). Examples `array.v`,
-  `box_free.v`, `place_moved.v` repaired. Manifest: `@print meta_expr`, `tail_offa`,
+  (the resource of the evaluations: `▷ pm_vtable_own pm` of the root). Examples `array.v`,
+  `box_free.v`, `place_moved.v` repaired. Manifest: `@print meta_expr`, `tail_offset_of_align`,
   `field_addr_expr` (closure of `drop_boxes`).
 - `pctx_agree_thin_ptr` (`place_proj_rules.v`), as decided (internal premise; the printed
   `pctx_agree` / `lty_sagree` unchanged): a premise `vmagree y x` (the values have the same
@@ -575,10 +575,10 @@ FILE:CUT …` (four at a time, results in `/tmp/dt/res-FILE.txt`).
   rule now starts with `typed_instr_vplace_closed` to have the well-formedness of the
   contents of the shared-blocked node.
 - Repairs: `place_forget_gen.v` (`fields_omemb_bytes` at `pm`), `place_fat.v`
-  (`tstruct_tail_bmask`: `struct_goffs_slice`), `place_res_ops.v` (`pctx_rfn_ext`: the node
+  (`tstruct_tail_bmask`: `struct_goffsets_slice`), `place_res_ops.v` (`pctx_rfn_ext`: the node
   offsets of the two refinements, `view_pctx_acc_gen` field case and the `ptr_sgrd`
   producers by `pctx_rfn_pmeta_get`, `view_pctx_valid_pure`, a call of `prfn_bmask_plug`),
-  `place_res_view.v` (the slice-tail case: `struct_goffs_slice` / `struct_goff_slice`).
+  `place_res_view.v` (the slice-tail case: `struct_goffsets_slice` / `struct_goffset_slice`).
 
 Next: 2b (undo the restriction; reprove `tail_step_tok`, `tail_vfacts_field`, `tail_mstep`,
 and `lm_vmty_tstruct` / `mem_bytes_gstruct` of `place_resolve.v`, which still go through
@@ -593,7 +593,7 @@ Done:
   (`lm_sized tm = false`), trait objects allowed; `gtail_meta` (`prophecy/syn_type.v`): `LMTail`
   for every unsized tail. The comments of `layout_meta` and `gtail_meta` say so.
 - New: `lm_align_divide_vmty` (the static alignment divides the value-dependent one, every
-  metadata), `tail_align_divide`, `tail_align_pos` (`bytes_layout.v`), `syn_msize_vt`,
+  metadata), `tail_align_divide`, `tail_align_pos` (`bytes_layout.v`), `syn_msize_vtable`,
   `tail_mstep_core` (`lpath.v`: the facts of the tail of a struct with a trait-object tail at a
   metadata at which the struct is at a valid range and aligned: valid tail layout, `0 < a`,
   `hend + a` in `usize`, the offset, the range and the alignment of the tail).
@@ -602,13 +602,13 @@ Done:
   (`place_share_comp.v`, the tail step by `tail_vfacts_field`), `lm_vmty_tstruct` /
   `mem_bytes_gstruct` (`place_resolve.v`, offsets by `tail_align_lm`), the free of a box of
   uninitialized memory (`drop_box.v`, `LMTail` with a trait-object tail through
-  `ls_size_align_lm_vt` and the vtable), `thin_ptr_aligned_tstruct_tail` / `_gfield`
+  `ls_size_align_lm_vtable` and the vtable), `thin_ptr_aligned_tstruct_tail` / `_gfield`
   (`pctx_acc.v`), `lm_vmty_aligned` (`ltype.v`), `ty_align_vmty_aligned` (`type.v`).
 - Premises `lm_hasdyn … = false` dropped (internal lemmas): `syn_meta_tstruct`,
   `syn_vmty_tstruct`, `syn_align_tstruct`, `lm_vmty_tstruct` (`pbrel_nodes.v`),
   `pbrel_tstruct_fill`, `pbrel_tstruct_tail`, `tstruct_fields_vbound`, `tstruct_fields_disj`;
   the conjunct of `pbrel_vlen_ok`; `gstruct_vmty` (`pbrel.v`) without the `never_mty` case.
-- Deleted (false now): `tstruct_valid_nodyn`, `syn_meta_hasdyn`, `tstruct_vt_invalid`.
+- Deleted (false now): `tstruct_valid_nodyn`, `syn_meta_hasdyn`, `tstruct_vtable_invalid`.
 
 Build state of the commit: `make -j16 vos` green; `make -k -j16 vok` has exactly one error,
 `vbytes_grd_tstruct_tfield` (`tstruct_fields.v` line 180, the tail at a trait-object kind:
@@ -619,10 +619,10 @@ weakening (`lm_wf`, `lm_wfb`, `lm_wfb_nc`, `gtail_meta`).
 
 Found in 2b at `vbytes_grd_tstruct_tfield` (`tstruct_fields.v`; used by `shr_view_fat` and
 `shr_pctx_view`, i.e. `&S<dyn Tr>` then `&s.y`). `syn_fval` (printed) of a struct is
-`FVTuple` of the fancy values of its fields, and that of a trait object is tagged, `FVDyn vt m
+`FVTuple` of the fancy values of its fields, and that of a trait object is tagged, `FVDyn vtable m
 fv`; `frepr` (printed) has no case for `FVDyn` ("the bytes of a trait object are those of
 `fv`, and the pointers to it relate their bytes to `fv_top fv`"). So a struct whose tail is a
-trait object (or a nested struct with one) has a fancy value `FVTuple [...; FVDyn vt m fv]`
+trait object (or a nested struct with one) has a fancy value `FVTuple [...; FVDyn vtable m fv]`
 that no bytes represent: with the restriction removed, the values of `S<dyn Tr>` exist but
 cannot be owned, shared or borrowed (every bytes predicate is false), so stage 4 (unsizing to
 `S<dyn Tr>`, the example) cannot be proved, and the tail lemma above cannot relate the struct's
@@ -636,7 +636,7 @@ unchanged):
   tail then behaves as a trait object (its fancy value determines its metadata,
   `syn_fval_pmeta`; `fv_top` gives the tuple of the represented field values), a nested tail is
   untagged inside. For every other struct `fv_tag` and `fv_top` are the identity (the fields
-  are not of kind `MKVt` except a trait-object tail, `syn_fval_top`). Printed change: the
+  are not of kind `MKVtable` except a trait-object tail, `syn_fval_top`). Printed change: the
   `gstructₛ` case of `syn_fval`.
 - (b) `frepr` gets a case for `FVDyn` (its bytes are those of the contents): `syn_fval`
   unchanged, but `frepr_top` (a represented value is untagged) becomes false, and the tag is
@@ -700,7 +700,7 @@ the unblocking of owned bytes and the struct with a slice tail: `fields_bytes_fr
 
 Next (as the task list): the other roots (check that nothing below `PUniq` / `PShr` / `PResUniq`
 still assumes a static tail offset), stage 4 (T5 (a) unsizing class and rules to `S<dyn Tr>`, whose
-fancy value is `FVDyn vt m (syn_fval x)` of the sized struct, `size_of_val` / `align_of_val`, the
+fancy value is `FVDyn vtable m (syn_fval x)` of the sized struct, `size_of_val` / `align_of_val`, the
 method call on the tail, the free of `Box<S<dyn Tr>>`, `examples/dyn_tail.v`, `minirust-ops.md`
 rows, manifest entries), the rename, the merge of `origin/main`, the closing.
 
@@ -715,7 +715,7 @@ are sized (`fields_fval_top`).
 put Rust's `Sized` rule into the printed `lty_wfg` (`typing/lty_wf.v`): the children of
 `SumLty` and `UnionLty`, the array elements (and the slice elements, if not already required),
 and the non-last fields of a struct are `syn_sized`; then prove that a well-formed
-`GStructLty` whose last field has `syn_kind` `MKVt` is at a position with `wp_meta s = true`,
+`GStructLty` whose last field has `syn_kind` `MKVtable` is at a position with `wp_meta s = true`,
 and derive the `GPField` conjuncts of `pctx_mokb` / `pctx_nend` with it. Checks:
 1. no existing printed rule or example builds an enum / union place with an unsized payload /
    field, a slice / array place of unsized elements, or a struct place with an unsized
@@ -771,7 +771,7 @@ and derive the `GPField` conjuncts of `pctx_mokb` / `pctx_nend` with it. Checks:
 
 Options:
 - **(a) Recommended (the earlier recommendation).** The node condition in `lty_wknode`: a
-  `GStructLty _ true lts` whose last field has `syn_kind` `MKVt` only at a position with
+  `GStructLty _ true lts` whose last field has `syn_kind` `MKVtable` only at a position with
   `wp_meta s = true`. It is local to the struct node, so it covers the root, the last field
   of a sized struct, `SumAnyLty` payloads and union fields at once, and it constrains no
   leaf: the generic unfold rules above are unaffected (the structs with an unsized tail that
@@ -821,9 +821,9 @@ same change was first made on a checkout of `dyn-tails` and built with `make -k 
 - New lemmas (`lty_wf.v`): `Forall_llookup`, the instance `sized_llookup` (`TCForall Sized
   𝔄l` gives `Sized (𝔄l !!ₗ i)`), `struct_fields_sized`, `syn_kind_tstruct`, `pctx_root_sized`,
   `pctx_kind_meta_of_wfg` (below the root, at a position without metadata, no node has kind
-  `MKVt`: the types there are sized, but the tails and contents, whose kind is that of their
-  node), `lty_wfg_tstruct_vt_meta`, `lty_wf_tstruct_vt_meta` (a struct whose tail has kind
-  `MKVt` is at a position with `wp_meta = true`). `solve_lty_wf` handles `Forall` and the
+  `MKVtable`: the types there are sized, but the tails and contents, whose kind is that of their
+  node), `lty_wfg_tstruct_vtable_meta`, `lty_wf_tstruct_vtable_meta` (a struct whose tail has kind
+  `MKVtable` is at a position with `wp_meta = true`). `solve_lty_wf` handles `Forall` and the
   implication of the struct arm. The `pctx_mokb` / `pctx_nend` conjuncts are not added yet
   (they come with `PETail` in `pctx_place`).
 - `lty_wf.v` is checked (`cgk`); repaired: `place_resolve.v`, `place_read.v`,
@@ -958,17 +958,17 @@ tail, a `?Sized` position) is still a stop condition.
 
 ## The options of T7 as first presented
 
-Found while repairing `pctx_xacc.v` (`pctx_hole_offset_hoff`) and checking the design of
+Found while repairing `pctx_xacc.v` (`pctx_hole_offset_hoffset`) and checking the design of
 `pctx_bptrs_pe_wp` ("`c = true` at a dyn tail, to require in `pctx_mok`, from the
 well-formedness"). Two places need that a field step into the tail of a struct whose tail has a
-trait object (`syn_kind 𝔄 = MKVt`, where `struct_goff` depends on the metadata) happens only
+trait object (`syn_kind 𝔄 = MKVtable`, where `struct_goffset` depends on the metadata) happens only
 where the program has the metadata of the struct (`wp_meta s = true`: on a tail path below a
 dereference):
 - the program: `PETail` computes `AlignOfOp ls` of the metadata of its operand (`pe_wp true`),
   so `pctx_bptrs_pe_wp` needs `c = true` there (`pctx_mok`);
 - the regions of unfolded unions: the exclusive bytes (`pctx_excl`, the printed `lty_excl`, at
   static offsets: `lty_excl_plug`) must be at the locations of the hole (`pctx_hole_offset`, at
-  the metadata of the value): `pctx_hole_offset_hoff` (`pctx_xacc.v`; used by the writes into
+  the metadata of the value): `pctx_hole_offset_hoffset` (`pctx_xacc.v`; used by the writes into
   union fields, `pctx_xacc.v` ~929, ~1179, and `place_res_ops.v` ~422, ~1803, ~1870). Below a
   union, `wp_meta = false` at every position down to the next pointer step.
 
@@ -979,17 +979,17 @@ enum payloads and array elements are sized); the value of a union field of such 
 junk.
 - **(a) Recommended.** A node condition in `lty_wknode` like the one of the splits at
   `EndLength` (`px_end px = true → wp_meta s = true`): a struct place type whose tail type has
-  kind `MKVt` only where the program has the metadata (`GStructLty _ u lts`: `u = true →
-  syn_kind (last field) = MKVt → wp_meta s = true`). A strengthening of the printed
+  kind `MKVtable` only where the program has the metadata (`GStructLty _ u lts`: `u = true →
+  syn_kind (last field) = MKVtable → wp_meta s = true`). A strengthening of the printed
   `lty_wfg` / `lty_wf` that excludes only places Rust rejects; no existing rule or example is
   affected (they have no trait-object tails). Then `pctx_mokb` gets `u && hnilb la &&
-  bool_decide (syn_kind 𝔄 = MKVt) → c = true` at `GPField` and `pctx_nend` the same with
+  bool_decide (syn_kind 𝔄 = MKVtable) → c = true` at `GPField` and `pctx_nend` the same with
   `False` (both internal), from `pctx_mok_of_wfg` / `pctx_nend_of_wfg`.
 - (b) The same condition as a separate premise of the rules that use `PETail` or unions (many
   printed rules change instead of one definition).
 - (c) No condition: `pctx_place` uses `PETail` only where the flag `c` holds and `PEField` at the
   static offset elsewhere; the locations of a dyn tail without metadata would not be those of
-  the program, so `pctx_bptrs_pe_wp` and `pctx_hole_offset_hoff` fail (not an option).
+  the program, so `pctx_bptrs_pe_wp` and `pctx_hole_offset_hoffset` fail (not an option).
 
 ## Next steps (stage 3 onward)
 
@@ -999,21 +999,21 @@ junk.
    stop". T6 (b) (decided): steps 1 and 3 below are one step (continue from branch
    `dyn-tails-wip`, see "Stage 3a: state of the work"), then step 2.
 1. Stage 3a, the metadata at the place-layer sites (restriction still in place, every step
-   built clean). Find the sites with `git grep -n "PMThin" -- src | grep goff`. Definitions:
+   built clean). Find the sites with `git grep -n "PMThin" -- src | grep goffset`. Definitions:
    `prfn_bmask` (`lstate.v`: `syn_pmeta (prfn_wit r)`), `struct_node`, `struct_bnodeb`,
    `view_struct` (`ltype.v`: `prfn_pmeta r`; `struct_vpad` already uses it), `lty_omem_gen`
    (`place_resolve.v`: its `pm`, with `lm_vmty_tstruct` and `mem_bytes_gstruct` at `pm`),
    `pctx_thin_ptr`, `pctx_hole_offset`, `pctx_obgownb` (`lpath.v`), `pctx_ptrs`, `pctx_bptrs`
    (`pctx_acc.v`), `pctx_sguards` (`place_pshr.v`): `syn_pmeta x`; `pctx_hfits`
-   (`bmask_plug.v`): `syn_pmeta x` (or `pctx_rpmeta`, to decide with the proofs); `pctx_hoff`
+   (`bmask_plug.v`): `syn_pmeta x` (or `pctx_rpmeta`, to decide with the proofs); `pctx_hoffset`
    (`pctx_xacc.v`) has no value: keep it for `pctx_nend` contexts without a trait-object tail
    or give it the value. Value-level lemmas (`tstruct_fields.v`, `lpath.v` `tstruct_*_vbound`,
    `bmask_plug.v` `tstruct_fields_disj`, `gstruct_hole_disj`, `pctx_tree.v`
    `gstruct_before_valid`): `syn_pmeta x` (`tail_align_vmty`, `syn_pmeta_tstruct`). Keep
-   `PMThin` where `u = false` (`edrop`, `lty_excl`, `pctx_excl`, the sized `struct_goff`s of
+   `PMThin` where `u = false` (`edrop`, `lty_excl`, `pctx_excl`, the sized `struct_goffset`s of
    `pctx_retype.v`, `bown_frepr.v`) and in the slice examples. The bridge while the
-   restriction holds: `struct_goffs_nodyn` / `struct_goff_nodyn` (premise `syn_kind
-   (gstructₛ L u 𝔄l) ≠ MKVt`) and `tail_align_hasdyn`; the lasting facts: the refinement
+   restriction holds: `struct_goffsets_nodyn` / `struct_goffset_nodyn` (premise `syn_kind
+   (gstructₛ L u 𝔄l) ≠ MKVtable`) and `tail_align_hasdyn`; the lasting facts: the refinement
    metadata equals the value's (`pctx_rfn_rpmeta`, `lty_rfn_pmeta`), and `pctx_set` keeps the
    metadata of the root when the hole keeps its own.
 2. Stage 2b, undo the restriction (list in "Stage 2: what it contains"), repair.
@@ -1025,17 +1025,16 @@ junk.
    `typing/examples/dyn_tail.v` with `S { x: u32, y: dyn Shape }` and `T { b: Box<i32>, z: dyn
    Tr }`, `minirust-ops.md` rows, manifest entries).
 
-Merge of `origin/main` (at the end): `main` has the abbreviation rename (`off`→`offset`,
-`ovf`→`overflow`, `vt`→`vtable`, `MKVt`→`MKVtable`, `PMVt`→`PMVtable`, …; merged c0da28d1 /
-47da6efc). First run `python3 ~/vb-scratch/rename-abbrevs.py REPO_ROOT --dry-run --check-clashes`
-on this branch (check clashes with the new names `tail_off`, `PETail`, `tail_align`, …), then
-without `--dry-run`, build, commit, then merge; `~/vb-scratch/interface-diff.sh REPO` checks that
-the interface changes are renames only. A dry run with `--check-clashes` on 9b06cb39 reports
-`GLOBAL CLASH: tail_offset already exists` (the name `tail_offset` occurs only in comments, as
-MiniRust's `tail_offset`, `place_expr.v` 62 and 138: `tail_off` → `tail_offset` is then the Coq
-name of that function; `tail_offa` needs a name by hand, e.g. `tail_offset_of`) and local
-clashes `vt`/`vtable` (`lang/heap.v` 1504, `lang/lang.v` 182 and 399, `lang/minirust_ops.v` 281
-and 389) and `off`/`offset` (`lang/minirust.v` 840, `lang/proofmode.v` 434), to check one by one.
+The abbreviation rename (as on `main`: `off` → `offset`, `ovf` → `overflow`, `vt` → `vtable`,
+`MKVt` → `MKVtable`, `PMVt` → `PMVtable`, …) was applied on this branch (2026-12-26) with
+`rename-abbrevs.py` before the merge of `origin/main`. By hand first: `tail_offa` →
+`tail_offset_of_align` (with `wp_tail_offset_of_align`, `tail_offset_of_align_closed`); the script
+then renamed `tail_off` → `tail_offset` (the `GLOBAL CLASH` it reports is the name `tail_offset` in
+comments, MiniRust's `TupleHeadLayout::tail_offset`, of which the Coq `tail_offset` is the
+translation). The reported local clashes are harmless and are resolved as on `main`: a binder
+named like its type (`(vtable : vtable)` in `lang/heap.v` 1504, `lang/lang.v` 182 and 399,
+`lang/minirust_ops.v` 281 and 389) and the word "offset" in a comment next to the renamed
+variable `off` (`lang/minirust.v` 840, `lang/proofmode.v` 434).
 
 Each step built clean (`make -j16 vos && make -j16 vok`) and committed; closing checks as in
 `vtables-handover.md`.

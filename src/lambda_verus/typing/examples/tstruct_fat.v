@@ -40,15 +40,15 @@ Section tstruct_fat_example.
 
   (** The places [p.data] (the tail, of the metadata kind of a slice) and [p.len] of a place [p]
       of type [S]. *)
-  Notation dat_pl p := (p .[S_data_off; MKLen]).
-  Notation len_pl p := (p .[S_len_off]).
+  Notation dat_pl p := (p .[S_data_offset; MKLen]).
+  Notation len_pl p := (p .[S_len_offset]).
 
   Lemma Kdat_vptr (lh: lty (intₛ usize)) (vb: val) :
     pctx_vptr (POwn 0 (Kdat lh)) vb = pe_ptr (dat_pl ((PEVal vb) .*{Sₛ})).
-  Proof. by rewrite /pctx_vptr /= S_goffs_data. Qed.
+  Proof. by rewrite /pctx_vptr /= S_goffsets_data. Qed.
   Lemma Klen_vexpr (ld: lty (sliceₛ i32ₛ)) (vb: val) :
     pctx_vexpr (Klen ld) vb = pe_addr (len_pl ((PEVal vb) .*{Sₛ})).
-  Proof. by rewrite /pctx_vexpr /= S_goffs_len. Qed.
+  Proof. by rewrite /pctx_vexpr /= S_goffsets_len. Qed.
 
   (** The element [r[i]] of the slice borrow [r] at [β]. *)
   Notation Ks1 vi := (PConcatR (SliceLty i32t) PHole (VariableLength (of_val vi))).
@@ -282,10 +282,10 @@ Section tstruct_fat_example.
 
   Lemma KlenS_vexpr α (vs: val) :
     pctx_vexpr (KlenS α) vs = pe_addr (len_pl ((PEVal vs) .*{Sₛ})).
-  Proof. by rewrite /pctx_vexpr /= S_goffs_len. Qed.
+  Proof. by rewrite /pctx_vexpr /= S_goffsets_len. Qed.
   Lemma tail_shr_expr α (vs: val) :
     pctx_vptr (PShr α (Kdat (OfTy usizet))) vs = pe_ptr (dat_pl ((PEVal vs) .*{Sₛ})).
-  Proof. by rewrite /pctx_vptr /= S_goffs_data. Qed.
+  Proof. by rewrite /pctx_vptr /= S_goffsets_data. Qed.
 
   Definition ret_nk : predl_trans' [intₛ usize; intₛ usize] (Π! [intₛ usize; intₛ usize]) :=
     λ post '-[n; k], post -[n; k].
@@ -326,7 +326,7 @@ Section tstruct_fat_example.
         apply (type_share_place_instr _ _ _ vs (PShr α (Kdat (OfTy usizet))) α
           (OfTy (slice_ty i32t)) (slice_ty i32t)); [done|by split|solve_typing|solve_typing]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vt). pe_simpl_subst.
+      iIntros (vtable). pe_simpl_subst.
       (* s.len *)
       tyapply type_let.
       { rewrite -(KlenS_vexpr α).
@@ -335,11 +335,11 @@ Section tstruct_fat_example.
       { solve_typing. } { reflexivity. }
       iIntros (vn). pe_simpl_subst.
       (* t.len() *)
-      tylet (apply (type_slice_len_instr α i32t vt)).
+      tylet (apply (type_slice_len_instr α i32t vtable)).
       iIntros (vk). pe_simpl_subst.
       (* drop t, and s *)
       tyapply type_seq.
-      { apply (type_resolve_val_instr vt (&shr{α} (slice_ty i32t))). apply resolve_just. }
+      { apply (type_resolve_val_instr vtable (&shr{α} (slice_ty i32t))). apply resolve_just. }
       { solve_typing. } { reflexivity. }
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_l _ _ +[_; _]). apply tctx_drop_vplace_shr. }

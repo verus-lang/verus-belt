@@ -202,10 +202,10 @@ definition there covers the listed cases and stubs the rest.
 | `at_thin_ptrₛ 𝔅` (`Box`, and `&shr`: `shr_ty : type (at_thin_ptrₛ 𝔄)`, typing/shr_bor.v:72) | exact pointer bytes of `ptr_value v.1 (sem_pmeta v.2)` (the location **is** in the prophetic value, syn_type.v:134) |
 | `uniq_borₛ 𝔅` | `∃ l, bs = inr <$> encode_value (ptr_mty (syn_kind 𝔅)) (ptr_value l (sem_pmeta v.1))`: the address is existential (no location in the prophecy), the metadata is fixed (a fat pointer for `&uniq [T]`) |
 | `gstructₛ L u 𝔄l` | each field at its offset in `lm_mty (syn_meta _)` (for `u = true`, at `syn_vmty`, the tail at its offset); padding free |
-| `enumₛ EL 𝔄l` | `decode_discr d (fb_erase <$> bs) = Some i` (as `frepr_enum`) and the payload at `enum_off`; the rest free |
+| `enumₛ EL 𝔄l` | `decode_discr d (fb_erase <$> bs) = Some i` (as `frepr_enum`) and the payload at `enum_offset`; the rest free |
 | `sliceₛ 𝔅` | `length bs = length v * syn_bsize 𝔅` and each element at `j * syn_bsize 𝔅` |
 | `pcellₛ lm` | `∃ cs, bs = inl <$> cs` (length from `lm`/`pcell_pmeta`; the names are local, see B8) |
-| `unionₛ UL 𝔄l`, U-1 (a) | each `Some` entry: `pbrel` of the field on `list_slice (union_off i) _ (union_fbytes UL chs bs)` (Uninit outside the chunks, as `ufield_okb`, syn_type.v:871) |
+| `unionₛ UL 𝔄l`, U-1 (a) | each `Some` entry: `pbrel` of the field on `list_slice (union_offset i) _ (union_fbytes UL chs bs)` (Uninit outside the chunks, as `ufield_okb`, syn_type.v:871) |
 | `unionₛ UL 𝔄l`, U-1 (b) | in addition: the chunk ranges of `bs` are `v.1` |
 | ZSTs (`unitₛ`, `ghostₛ`, `Propₛ`, `blockedₛ`, `funₛ`, …: `plain_meta zst_mty`, syn_type.v:851) | `bs = []` |
 | `exec_funₛ` (MPtr, no value) | `length bs = PTR_SIZE` |
@@ -309,7 +309,7 @@ in terms of `bπ`:
 - `OfTy`, `ShrBlocked` (frozen bytes: `vbytes_frz` has them, own.v:870), `OfRes`, `Moved`
   (junk bytes): exact bytes `= bπ` (constant);
 - `Blocked`: as in §5.2;
-- `GStructLty`: `bπ π = fill (pad) (bπ_j π at struct_goffs)`, with the padding exact and the
+- `GStructLty`: `bπ π = fill (pad) (bπ_j π at struct_goffsets)`, with the padding exact and the
   fields at `bπ_j`;
 - `SumLty`: `enum_rest_at b1 b2` exact, the payload at `bπ_p`;
 - `UnionFieldLty`: `union_rest_at b1 b2` exact, the field at `bπ_f` (B6 ties `b1 b2` to `x.1`);
@@ -404,7 +404,7 @@ Lemmas:
   `vπ (cs, os) π := (cs, pmap … os)` (syn_type.v:156, 480).
 - `prfn_den_b`: an unfolded union node at offset `o` in the region (`inr s`) denotes
   `(union_chunks chs (list_slice o size (bπ π)), psum_ponly (prfn_den_b …) s)`. The offset is
-  computed along the refinement, by `struct_goffs`, `enum_off`, `union_off` and `j * size`.
+  computed along the refinement, by `struct_goffsets`, `enum_offset`, `union_offset` and `j * size`.
   Other nodes are as in `prfn_den`.
 - Lemma `prfn_den_b_nounion`: `prfn_nounion r → prfn_den_b r bπ = prfn_den r`. Most generic
   lemmas then keep `prfn_den`. Only those that can meet an unfolded union below `&uniq` use
@@ -695,7 +695,7 @@ lemmas only; no existing statement changed.
     `shr_blocked_owned_b`, `rshr_blocked_owned_b` (the frozen bytes, guarded by
     `bytes_grd_at`/`vbytes_grd_at`, and an inheritance that returns the same bytes);
   - the nodes with a byte state: `ptr_bcell` (pointer bytes) in `uniq_bnode`, `own_bnode`,
-    `res_bnode`; `struct_bnode`/`fields_bnode` (`struct_bytes offs bπs pbs`: the fields'
+    `res_bnode`; `struct_bnode`/`fields_bnode` (`struct_bytes offsets bπs pbs`: the fields'
     bytes written over the padding, `fill_fields`), with `pad_own_at`/`struct_vpad_at`;
     `sum_bnode`/`union_bnode` (`b1 ++ payload ++ b2`); `slice_bnode`, `array_bnode`
     (`elems_bytes`: the concatenation), `concat_bnode`, `asslice_bnode` (an array has no
@@ -743,7 +743,7 @@ Not done in P1′ (left to P2′, see §10.4 for what they need): `ltype_bown_ob
    equalizer.
 4. **`ltype_bown_obs` at nodes needs more than §4.3 says.**
    - Pure lemmas: `pbrel_length` (the length of related bytes), the fields of
-     `lm_vmty (syn_meta (gstructₛ L u 𝔄l)) pm` against `struct_goffs` (for `struct_bytes`,
+     `lm_vmty (syn_meta (gstructₛ L u 𝔄l)) pm` against `struct_goffsets` (for `struct_bytes`,
      with `list_slice_fill_fields` and `struct_fields_disjoint`), the discriminant of an enum
      from `enum_rest_ok` and a related payload (`enum_rest_discr` needs `enum_reads_def`), the
      plainness of related union fields, and arrays (`AsSliceLty`: the tuple of an array

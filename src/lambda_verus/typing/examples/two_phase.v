@@ -199,8 +199,8 @@ Section two_phase.
   Local Notation Pₛ := (structₛ PL Pl).
 
   Definition rsv_set_snd : expr := (
-    let: "r" := &ᵘ (pe_ptr ((PEVal "x") .*{Pₛ} .[struct_off PL Pl 1])) in             (* two-phase &mut x.1: reservation *)
-    let: "a" := !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{Pₛ} .[struct_off PL Pl 1])) in   (* x.1, in the first phase *)
+    let: "r" := &ᵘ (pe_ptr ((PEVal "x") .*{Pₛ} .[struct_offset PL Pl 1])) in             (* two-phase &mut x.1: reservation *)
+    let: "a" := !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{Pₛ} .[struct_offset PL Pl 1])) in   (* x.1, in the first phase *)
     Skip;;                                                       (* drop a *)
     Newlft;;                                                     (* β *)
     let: "r'" := &ᵘ "r" in                                       (* activation *)
@@ -209,7 +209,7 @@ Section two_phase.
     pe_addr ((PEVal "r'") .*{i32ₛ}) <-{MInt i32} "five";;                                   (* *r' = 5 *)
     Skip;;                                                       (* resolve r' *)
     Endlft;;                                                     (* end β: unblock x.1 *)
-    let: "v" := !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{Pₛ} .[struct_off PL Pl 1])) in   (* x.1 *)
+    let: "v" := !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{Pₛ} .[struct_offset PL Pl 1])) in   (* x.1 *)
     ((#☠;; (#☠;; #☠));; delete [ #8; #4; "x"]);;                (* drop x *)
     jump: "return" ["v"])%E.
 
@@ -306,7 +306,7 @@ Section two_phase.
       (* the reservation, while *x is shared *)
       tylet (apply (type_reserve_place_instr _ _ _ vx (POwn 4 PHole) (ShrBlocked (OfTy i32t) β));
           [done|by intros []|solve_typing]).
-      iIntros (vt). pe_simpl_subst.
+      iIntros (vtable). pe_simpl_subst.
       tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing|solve_typing]).
       iIntros (vn). pe_simpl_subst.
       tyapply type_seq. { apply (type_resolve_val_instr vr (&shr{β} i32t)). apply resolve_just. }
@@ -317,18 +317,18 @@ Section two_phase.
         apply (unblock_tctx_oplace_shr _ _ _ PHole i32t). apply unblock_tctx_nil. }
       tyapply (type_newlft []). iIntros (α).
       (* the activation *)
-      tylet (apply (type_activate_place_instr _ _ _ vx vt (POwn 4 PHole) α i32t);
+      tylet (apply (type_activate_place_instr _ _ _ vx vtable (POwn 4 PHole) α i32t);
           [done|solve_typing..]).
-      iIntros (vt'). pe_simpl_subst.
-      tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vt' α i32t). }
+      iIntros (vtable'). pe_simpl_subst.
+      tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vtable' α i32t). }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
-      { eapply (type_write_place_instr _ _ _ vt' vn (PUniq α PHole) (OfTy i32t) i32t);
+      { eapply (type_write_place_instr _ _ _ vtable' vn (PUniq α PHole) (OfTy i32t) i32t);
           [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_vplace_to_uniq. }
-      tyapply type_seq. { apply (type_resolve_val_instr vt' (&uniq{α} i32t)). apply uniq_bor.uniq_resolve. solve_typing. }
+      tyapply type_seq. { apply (type_resolve_val_instr vtable' (&uniq{α} i32t)). apply uniq_bor.uniq_resolve. solve_typing. }
       { solve_typing. } { reflexivity. }
       tyapply (type_endlft _ _ _ _ α).
       { solve_typing. }
@@ -350,10 +350,10 @@ Section two_phase.
   Qed.
   Definition rsv_struct : expr := (
     Newlft;;                                                     (* β *)
-    let: "r" := &ˢ (pe_ptr ((PEVal "x") .*{Pₛ} .[struct_off PL Pl 0])) in             (* let r = &x.0 *)
+    let: "r" := &ˢ (pe_ptr ((PEVal "x") .*{Pₛ} .[struct_offset PL Pl 0])) in             (* let r = &x.0 *)
     let: "t" := &ᵘ (pe_ptr ((PEVal "x") .*{Pₛ})) in                                        (* two-phase &mut *x: reservation *)
     let: "three" := MLit (VInt 3) in
-    pe_addr ((PEVal "x") .*{Pₛ} .[struct_off PL Pl 1]) <-{MInt i32} "three";;        (* x.1 = 3, a sibling of r *)
+    pe_addr ((PEVal "x") .*{Pₛ} .[struct_offset PL Pl 1]) <-{MInt i32} "three";;        (* x.1 = 3, a sibling of r *)
     let: "n" := Load Na1Ord (MInt i32) "r" in                    (* *r *)
     Skip;;                                                       (* drop r *)
     Endlft;;                                                     (* end β *)
@@ -384,7 +384,7 @@ Section two_phase.
       (* the reservation of *x, while x.0 is shared *)
       tylet (apply (type_reserve_place_instr _ _ _ vx (POwn 8 PHole)
           (StructLty PL +[ShrBlocked (OfTy i32t) β; OfTy i32t])); [done|by intros []|solve_typing]).
-      iIntros (vt). pe_simpl_subst.
+      iIntros (vtable). pe_simpl_subst.
       tyapply type_let.
       { apply (type_val_int_instr i32). apply (bool_decide_unpack _); by vm_compute. }
       { solve_typing. } { reflexivity. }
@@ -408,10 +408,10 @@ Section two_phase.
         apply (tctx_fold_oplace_struct _ _ _ _ PL PHole +[i32t; i32t]). }
       tyapply (type_newlft []). iIntros (α).
       (* the activation *)
-      tylet (apply (type_activate_place_instr _ _ _ vx vt (POwn 8 PHole) α Pt);
+      tylet (apply (type_activate_place_instr _ _ _ vx vtable (POwn 8 PHole) α Pt);
           [done|solve_typing..]).
-      iIntros (vt'). pe_simpl_subst.
-      tyapply type_seq. { apply (type_resolve_val_instr vt' (&uniq{α} Pt)). apply uniq_bor.uniq_resolve. solve_typing. }
+      iIntros (vtable'). pe_simpl_subst.
+      tyapply type_seq. { apply (type_resolve_val_instr vtable' (&uniq{α} Pt)). apply uniq_bor.uniq_resolve. solve_typing. }
       { solve_typing. } { reflexivity. }
       tyapply (type_endlft _ _ _ _ α).
       { solve_typing. }
@@ -467,7 +467,7 @@ Section two_phase.
       { apply (type_reserve_place_instr _ _ _ vs (PUniq κ PHole) (ShrBlocked (OfTy i32t) β));
           [done|by intros []|solve_typing]. }
       { solve_typing. } { reflexivity. }
-      iIntros (vt). pe_simpl_subst.
+      iIntros (vtable). pe_simpl_subst.
       tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing|solve_typing]).
       iIntros (vn). pe_simpl_subst.
       tylet (apply (type_load_shr_ty_copy_instr β i32t); [apply _|solve_typing|solve_typing]).
@@ -480,19 +480,19 @@ Section two_phase.
         apply (unblock_tctx_vplace_shr_deep_ofty _ β (PUniq κ PHole) i32t); [solve_typing|].
         apply unblock_tctx_nil. }
       tyapply (type_newlft [ϝ]). iIntros (α).
-      tylet (apply (type_activate_place_instr _ _ _ vs vt (PUniq κ PHole) α i32t);
+      tylet (apply (type_activate_place_instr _ _ _ vs vtable (PUniq κ PHole) α i32t);
           [done|solve_typing|solve_typing|simpl; solve_typing]).
-      iIntros (vt'). pe_simpl_subst.
-      tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vt' α i32t). }
+      iIntros (vtable'). pe_simpl_subst.
+      tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vtable' α i32t). }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
-      { eapply (type_write_place_instr _ _ _ vt' vn (PUniq α PHole) (OfTy i32t) i32t);
+      { eapply (type_write_place_instr _ _ _ vtable' vn (PUniq α PHole) (OfTy i32t) i32t);
           [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       tyapply typed_body_tctx_incl.
       { eapply tctx_incl_frame_r. apply tctx_vplace_to_uniq. }
       tyapply type_seq.
-      { apply (type_resolve_val_instr vt' (&uniq{α} i32t)). apply uniq_bor.uniq_resolve. solve_typing. }
+      { apply (type_resolve_val_instr vtable' (&uniq{α} i32t)). apply uniq_bor.uniq_resolve. solve_typing. }
       { solve_typing. } { reflexivity. }
       tyapply (type_endlft _ _ _ _ α).
       { solve_typing. }
@@ -516,8 +516,8 @@ Section two_phase.
   Definition rsv_in_shared : expr := (
     Newlft;;                                                     (* β *)
     let: "r" := &ˢ (pe_ptr ((PEVal "x") .*{Pₛ})) in                                        (* let r = &*x *)
-    let: "t" := Skip;; &ˢ (pe_ptr ((PEVal "x") .*{Pₛ} .[struct_off PL Pl 0])) in      (* two-phase &mut x.0: reservation *)
-    let: "n" := Skip;; Skip;; Skip;; Skip;; Skip;; !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{Pₛ} .[struct_off PL Pl 1])) in  (* r.1 *)
+    let: "t" := Skip;; &ˢ (pe_ptr ((PEVal "x") .*{Pₛ} .[struct_offset PL Pl 0])) in      (* two-phase &mut x.0: reservation *)
+    let: "n" := Skip;; Skip;; Skip;; Skip;; Skip;; !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{Pₛ} .[struct_offset PL Pl 1])) in  (* r.1 *)
     Skip;;                                                       (* drop r *)
     Endlft;;                                                     (* end β *)
     Newlft;;                                                     (* α *)
@@ -526,7 +526,7 @@ Section two_phase.
     pe_addr ((PEVal "t'") .*{i32ₛ}) <-{MInt i32} "n";;                                      (* *t' = n *)
     Skip;;                                                       (* drop t' *)
     Endlft;;                                                     (* end α: unblock x.0 *)
-    let: "v" := !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{Pₛ} .[struct_off PL Pl 0])) in   (* x.0 *)
+    let: "v" := !ᶜ{MInt i32} (pe_addr ((PEVal "x") .*{Pₛ} .[struct_offset PL Pl 0])) in   (* x.0 *)
     ((#☠;; (#☠;; #☠));; delete [ #8; #4; "x"]);;                (* drop x *)
     jump: "return" ["v"])%E.
 
@@ -551,14 +551,14 @@ Section two_phase.
           (λ (post: predl (at_thin_ptrₛ i32ₛ :: oplaceₛ (structₛ PL Pl) :: replicate 0 (intₛ usize)))
              (xl: plist (~~) (oplaceₛ (structₛ PL Pl) :: replicate 0 (intₛ usize))),
              let '(x -:: zs) := xl in λ mask π,
-             post ((x.1.1.1 +ₗ struct_goff PL false Pl PMThin 0, phd x.1.2) -:: x -:: zs) mask π)).
+             post ((x.1.1.1 +ₗ struct_goffset PL false Pl PMThin 0, phd x.1.2) -:: x -:: zs) mask π)).
         { eapply (type_share_proj_instr _ _ _ vx (POwn 8 PHole) β (ShrBlocked (OfTy Pt) β)
             (ShrBlocked (OfTy Pt) β) [PjField 0] Pt).
           { rewrite /Pt. solve_proj_ctx. } all: try done.
           { apply lty_sleaf_shrblk_ofty. solve_typing. } all: simpl; solve_typing. }
         intros post [x []] mask π H. split; [done|]. rewrite /pctx_vloc /=. exact H. }
       { solve_typing. } { reflexivity. }
-      iIntros (vt). pe_simpl_subst.
+      iIntros (vtable). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] _ +[_; _]). apply tctx_shr_to_rptr. }
       (* r.1 *)
@@ -579,18 +579,18 @@ Section two_phase.
         apply (tctx_unfold_oplace_struct _ _ _ _ PL PHole +[i32t; i32t]). }
       tyapply (type_newlft []). iIntros (α).
       (* the activation *)
-      tylet (eapply (type_activate_place_instr _ _ _ vx vt (POwn _ (PField PL +[] PHole +[OfTy i32t]))
+      tylet (eapply (type_activate_place_instr _ _ _ vx vtable (POwn _ (PField PL +[] PHole +[OfTy i32t]))
           α i32t); [done|solve_typing..]).
-      iIntros (vt'). pe_simpl_subst.
-      tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vt' α i32t). }
+      iIntros (vtable'). pe_simpl_subst.
+      tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vtable' α i32t). }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
-      { eapply (type_write_place_instr _ _ _ vt' vn (PUniq α PHole) (OfTy i32t) i32t);
+      { eapply (type_write_place_instr _ _ _ vtable' vn (PUniq α PHole) (OfTy i32t) i32t);
           [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_vplace_to_uniq. }
-      tyapply type_seq. { apply (type_resolve_val_instr vt' (&uniq{α} i32t)). apply uniq_bor.uniq_resolve. solve_typing. }
+      tyapply type_seq. { apply (type_resolve_val_instr vtable' (&uniq{α} i32t)). apply uniq_bor.uniq_resolve. solve_typing. }
       { solve_typing. } { reflexivity. }
       tyapply (type_endlft _ _ _ _ α).
       { solve_typing. }
@@ -662,7 +662,7 @@ Section two_phase.
           { apply lty_sleaf_shrblk_ofty. solve_typing. } all: simpl; solve_typing. }
         intros post [x []] mask π H. split; [done|]. rewrite /pctx_vloc /=. exact H. }
       { solve_typing. } { reflexivity. }
-      iIntros (vt). pe_simpl_subst.
+      iIntros (vtable). pe_simpl_subst.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] _ +[_; _]). apply tctx_shr_to_rptr. }
       (* **r *)
@@ -684,18 +684,18 @@ Section two_phase.
       { solve_typing. } { reflexivity. }
       tyapply (type_newlft [ϝ]). iIntros (α).
       (* the activation at *m *)
-      tylet (eapply (type_activate_place_instr _ _ _ vm vt (POwn PTR_SIZE (PUniq κ PHole)) α i32t);
+      tylet (eapply (type_activate_place_instr _ _ _ vm vtable (POwn PTR_SIZE (PUniq κ PHole)) α i32t);
           [done|solve_typing..]).
-      iIntros (vt'). pe_simpl_subst.
-      tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vt' α i32t). }
+      iIntros (vtable'). pe_simpl_subst.
+      tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vtable' α i32t). }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
-      { eapply (type_write_place_instr _ _ _ vt' vn (PUniq α PHole) (OfTy i32t) i32t);
+      { eapply (type_write_place_instr _ _ _ vtable' vn (PUniq α PHole) (OfTy i32t) i32t);
           [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
       { solve_typing. } { simpl. reflexivity. }
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_vplace_to_uniq. }
-      tyapply type_seq. { apply (type_resolve_val_instr vt' (&uniq{α} i32t)). apply uniq_bor.uniq_resolve. solve_typing. }
+      tyapply type_seq. { apply (type_resolve_val_instr vtable' (&uniq{α} i32t)). apply uniq_bor.uniq_resolve. solve_typing. }
       { solve_typing. } { reflexivity. }
       tyapply (type_endlft _ _ _ _ α).
       { solve_typing. }
@@ -756,7 +756,7 @@ Section two_phase.
       (* the reservation: the fat pointer to *s *)
       tylet (apply (type_reserve_place_instr _ _ _ vs (PUniq κ PHole) (OfTy St));
           [done|by intros []|solve_typing]).
-      iIntros (vt). pe_simpl_subst.
+      iIntros (vtable). pe_simpl_subst.
       tyapply (type_newlft [ϝ]). iIntros (α).
       tylet (apply (type_share_place_instr _ _ _ vs (PUniq κ PHole) α (OfTy St) St);
           [done|apply lty_sleaf_ofty; solve_typing|solve_typing|solve_typing]).
@@ -772,11 +772,11 @@ Section two_phase.
         apply unblock_tctx_cons_just. apply unblock_tctx_nil. }
       tyapply (type_newlft [ϝ]). iIntros (β).
       (* the activation *)
-      tylet (apply (type_activate_place_instr _ _ _ vs vt (PUniq κ PHole) β St);
+      tylet (apply (type_activate_place_instr _ _ _ vs vtable (PUniq κ PHole) β St);
           [done|solve_typing|solve_typing|simpl; solve_typing]).
-      iIntros (vt'). pe_simpl_subst.
+      iIntros (vtable'). pe_simpl_subst.
       tyapply type_seq.
-      { apply (type_resolve_val_instr vt' (&uniq{β} St)). apply uniq_bor.uniq_resolve. solve_typing. }
+      { apply (type_resolve_val_instr vtable' (&uniq{β} St)). apply uniq_bor.uniq_resolve. solve_typing. }
       { solve_typing. } { reflexivity. }
       tyapply (type_endlft _ _ _ _ β).
       { solve_typing. }

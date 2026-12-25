@@ -41,21 +41,21 @@ Section tstruct_example.
   Definition S3_ty : type (tstructₛ S_head ([intₛ usize] ++ [arrayₛ 3 (intₛ i32)])) :=
     tstruct_ty S_head (+[usizet] h++ +[array_ty 3 i32t]).
 
-  Definition S_len_off : nat := tstruct_off S_head [intₛ usize] 0.
-  Definition S_data_off : nat := tstruct_toff S_head [intₛ usize] (syn_align (intₛ i32)).
+  Definition S_len_offset : nat := tstruct_offset S_head [intₛ usize] 0.
+  Definition S_data_offset : nat := tstruct_toffset S_head [intₛ usize] (syn_align (intₛ i32)).
 
-  Lemma S_goffs_len : tstruct_goffs S_head [intₛ usize; sliceₛ (intₛ i32)] PMThin !! 0%nat = Some S_len_off.
+  Lemma S_goffsets_len : tstruct_goffsets S_head [intₛ usize; sliceₛ (intₛ i32)] PMThin !! 0%nat = Some S_len_offset.
   Proof.
     change [intₛ usize; sliceₛ (intₛ i32)] with ([intₛ usize] ++ [sliceₛ (intₛ i32)]).
-    rewrite tstruct_goffs_snoc lookup_app_l; [|rewrite length_tstruct_offs /=; lia].
-    destruct (lookup_lt_is_Some_2 (tstruct_lay S_head [intₛ usize]).(sl_offs) 0) as [o Ho];
-      [rewrite length_tstruct_offs /=; lia|].
-    by rewrite /S_len_off /tstruct_off Ho.
+    rewrite tstruct_goffsets_snoc lookup_app_l; [|rewrite length_tstruct_offsets /=; lia].
+    destruct (lookup_lt_is_Some_2 (tstruct_lay S_head [intₛ usize]).(sl_offsets) 0) as [o Ho];
+      [rewrite length_tstruct_offsets /=; lia|].
+    by rewrite /S_len_offset /tstruct_offset Ho.
   Qed.
-  Lemma S_goffs_data : tstruct_goffs S_head [intₛ usize; sliceₛ (intₛ i32)] PMThin !! 1%nat = Some S_data_off.
+  Lemma S_goffsets_data : tstruct_goffsets S_head [intₛ usize; sliceₛ (intₛ i32)] PMThin !! 1%nat = Some S_data_offset.
   Proof.
     change [intₛ usize; sliceₛ (intₛ i32)] with ([intₛ usize] ++ [sliceₛ (intₛ i32)]).
-    rewrite tstruct_goffs_snoc lookup_app_r length_tstruct_offs //.
+    rewrite tstruct_goffsets_snoc lookup_app_r length_tstruct_offsets //.
   Qed.
 
 
@@ -69,14 +69,14 @@ Section tstruct_example.
     (PConcatL (PElem (𝔄:=intₛ i32) 0%Z PHole) (SliceLty i32t) (ConstLength 1)) (ConstLength 1)))).
 
   (** The places [s.len] and [s.data[px]] of the referent of the pointer [s] to an [S]. *)
-  Notation len_pl s := ((PEVal s) .*{Sₛ} .[S_len_off]).
+  Notation len_pl s := ((PEVal s) .*{Sₛ} .[S_len_offset]).
   Notation elem_pl s px := (PEElem (PESubL (ConstLength 1)
-    (PESubR px (syn_bsize (intₛ i32)) ((PEVal s) .*{Sₛ} .[S_data_off; MKLen])))).
+    (PESubR px (syn_bsize (intₛ i32)) ((PEVal s) .*{Sₛ} .[S_data_offset; MKLen])))).
 
   Lemma KlenS_vexpr α (vs: val) : pctx_vexpr (KlenS α) vs = pe_addr (len_pl vs).
-  Proof. by rewrite /pctx_vexpr /= S_goffs_len. Qed.
+  Proof. by rewrite /pctx_vexpr /= S_goffsets_len. Qed.
   Lemma Kd1S_vexpr α (vs: val) : pctx_vexpr (Kd1S α) vs = pe_addr (elem_pl vs (ConstLength 1)).
-  Proof. by rewrite /pctx_vexpr /= S_goffs_data. Qed.
+  Proof. by rewrite /pctx_vexpr /= S_goffsets_data. Qed.
 
   (*
   ```
@@ -156,9 +156,9 @@ Section tstruct_example.
   Notation Klen := (POwn 0 (GPField S_head true +[] (PHole (𝔅:=intₛ usize)) +[SliceLty i32t])).
 
   Lemma Klen_vexpr (vs: val) : pctx_vexpr Klen vs = pe_addr (len_pl vs).
-  Proof. by rewrite /pctx_vexpr /= S_goffs_len. Qed.
+  Proof. by rewrite /pctx_vexpr /= S_goffsets_len. Qed.
   Lemma Kel_vexpr (vs vi: val) : pctx_vexpr (Kel vi) vs = pe_addr (elem_pl vs (VariableLength vi)).
-  Proof. by rewrite /pctx_vexpr /= S_goffs_data. Qed.
+  Proof. by rewrite /pctx_vexpr /= S_goffsets_data. Qed.
 
 
   (*

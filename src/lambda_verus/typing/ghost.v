@@ -73,7 +73,7 @@ Section ghost.
     intros. iIntros "_ _ _". iApply bi.laterN_intro. iIntros "_ _".
     iApply proph_grd_nil. by apply syn_indep_nil.
   Qed.
-  Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_vtable_nil. Qed.
   Next Obligation. solve_ty_check_triv. Qed.
   
   Global Instance tracked_ne {𝔄} : NonExpansive (@ghost_ty 𝔄).

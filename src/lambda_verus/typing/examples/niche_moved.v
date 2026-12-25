@@ -60,7 +60,7 @@ Section niche_moved.
     letcont: "k" [] := elaborated_drop tree vx kn ku in
     case: GetDiscr m (pe_addr (PEAt vx)) of
       [ jump: "k" [];
-        let: "x" := !ᵐ{ty_mty boxt} (pe_addr ((PEAt vx) .as[1] .[enum_off NL El 1])) in jump: "k" [] ])%E.
+        let: "x" := !ᵐ{ty_mty boxt} (pe_addr ((PEAt vx) .as[1] .[enum_offset NL El 1])) in jump: "k" [] ])%E.
 
   Lemma lts_wf_to n (i: fin 2) :
     lty_wf_to (pctx_pos (POwn n (PHole (𝔅:=enumₛ NL El)))) (SumLty NL tyl i (lts +!! i))

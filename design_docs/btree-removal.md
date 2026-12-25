@@ -204,7 +204,7 @@ With the marks added this is (D).
 - `pctx_obgownb`'s `POwn` case: `ptr_bcellb bk l x.1.1 pm tπ`, with the pointee's frame at its own
   `tπ'`. The root tree no longer contains the hole across pointers.
 - `union_tpin`: the slice of the bytes at each valid field is the field's bytes,
-  `list_slice (union_off j) (size j) (bt_bytes (tπ π)) = bt_bytes (tπs j π)`. There is no kid or
+  `list_slice (union_offset j) (size j) (bt_bytes (tπ π)) = bt_bytes (tπs j π)`. There is no kid or
   `bt_norm` part.
 
 **Lemma families:**
@@ -212,7 +212,7 @@ With the marks added this is (D).
   - pbrel_nodes.v: `prfn_den_bt_sum(_fill)`, `_union_fill`, `_slice_concat`, `_slice_app`,
     `_struct_fill`, `_tstruct_fill`, `_asslice`, `tslice_struct_fill`, `tslice_tstruct_fill(_tail)`,
     all `prfn_bexact_*_fill`, and the layout lemmas used only by them (`mty_tuple_field_valid`,
-    `struct_field_valid`, `tstruct_field_valid`, `pall_off_valid_sized`; check them first);
+    `struct_field_valid`, `tstruct_field_valid`, `pall_offset_valid_sized`; check them first);
     about 450 lines.
   - bown_obs.v: `ltype_bown_exact` and `bown_exact_stmt` with its case lemmas (about 330 lines).
   - bytes_layout.v: the denotation, exactness and `bt_val` block and the kid laws (about 400
@@ -343,7 +343,7 @@ Option (D) as in §3.4, with these differences (all internal):
   `uniq_bnodeb` (`prfn_bdep r' tπ'` and the exactness), so that `uniq_node_bown` still holds.
 - `prfn_den_ok r vπ := ∀ π, vπ π = prfn_den r π` loses its bytes argument, `bt_agree` loses its
   refinement argument, and `prfn_place_b` its byte-state argument.
-- `union_tpin`'s field clause is `fslice (union_off j) (𝔅l !!ₗ j) (bt_bytes (tπ π)) =
+- `union_tpin`'s field clause is `fslice (union_offset j) (𝔅l !!ₗ j) (bt_bytes (tπ π)) =
   bt_bytes (tπs j π)`.
 - No `prfn_den` law for `slice_join`/`take`/`drop` was needed: after `cbn [prfn_den]` the
   slice cases are `fmap`/`fmap_app`. The only new law is `prfn_den_arr_split`.

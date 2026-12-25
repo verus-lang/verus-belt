@@ -438,7 +438,7 @@ syn_fval (x : ~~(unionₛ UL 𝔄l)) :=
    sized `lt`, by induction (+150). Then the node equations give the child states as pure
    slices: `list_slice_fill_fields` for structs, and `app` for sums and unions.
 4. **`prfn_den_b` as a structural fixpoint.**
-   - It slices the region's byte state at `struct_goffs`, `enum_off`, `union_off` and
+   - It slices the region's byte state at `struct_goffsets`, `enum_offset`, `union_offset` and
      `j * size`.
    - At an unfolded union it reads `union_fchunks UL 𝔅l (slice)`; with B6 (§6) it reads
      `union_merge rc i (field slice)`.
@@ -689,7 +689,7 @@ Nothing is merged; `byteproph-p3b` itself holds only this write-up.
 - **`prfn_den_b`** (typing/bytes_layout.v) is a structural fixpoint `prfn_den_bs r bs π` over
   the syntactic type, with `prfn_den_b r bπ := λ π, prfn_den_bs r (bπ π) π`. A child is read
   at its offset and static size (`fslice o 𝔅 bs := list_slice o (syn_bsize 𝔅) bs`): struct
-  fields at `struct_goffs`, enum payloads at `enum_offs`, union fields at `union_offs`, slice
+  fields at `struct_goffsets`, enum payloads at `enum_offsets`, union fields at `union_offsets`, slice
   elements at `j * size`; an unfolded union reads `union_fchunks` of its slice; pointer nodes
   and leaves are `prfn_den`. Laws: `prfn_den_b_inl/_in/_ext`, `prfn_den_b_nounion` (deep
   `prfn_nounion`: no unfolded union outside the pointees), `sem_pmeta_prfn_den_b`,
@@ -812,7 +812,7 @@ an unsized type, which is not its size) must have no unfolded union.
   lty_wf.v), and so is `pctx_gnu` (`u && hnilb la && uk_inr k`, lpath.v). So R2 (`PctxUnionOk`)
   accepts a union in a head field.
 - The node law: `prfn_den_bs_tstruct_fill` (pbrel_nodes.v): at the bytes of the fields of a
-  struct with a tail (`fill_fields` at `tstruct_goffs`, the padding of the size of the
+  struct with a tail (`fill_fields` at `tstruct_goffsets`, the padding of the size of the
   value-dependent MiniRust type), its denotation is that of the head fields at their bytes
   (`fslice_tstruct_fill`, from the disjointness and bounds of `lm_vmty_tstruct`) and of the tail
   at its denotation, when the tail has no unfolded union (`prfns_lnounion`). Used by
@@ -898,8 +898,8 @@ come from `rc`, not from the byte state.)
 2. The pin is over the *place type*, not the refinement (an unblocked `OfTy` leaf may carry a
    `PlaceProph` refinement whose bytes are not its `fb`): `lty_bpins lt r bs π` (bown_obs.v), a
    fixpoint on `lt` — `Blocked`/`RsvBlocked`: the leaf pin on `bs`; `GStructLty`: the fields at
-   `fslice (struct_goffs …)`; `SumLty`: the payload at `enum_off`; `UnionFieldLty`: the field at
-   `union_off`; `OpenedLty`: transparent; pointer nodes and slice-place nodes: `True`.
+   `fslice (struct_goffsets …)`; `SumLty`: the payload at `enum_offset`; `UnionFieldLty`: the field at
+   `union_offset`; `OpenedLty`: transparent; pointer nodes and slice-place nodes: `True`.
 3. Deriving it from `ltype_bown` needs the children's lengths: a node writes each child's bytes at
    its offset (`fill_fields`), so an over-long sibling could cover a blocked leaf's range.
    Either the pure `ltype_bown_len` of §5 item 3 (sized children, by induction, +150) giving a
@@ -933,7 +933,7 @@ type):
 - **The pins of a byte state** (deviation). `prfn_bpins r bs π` (typing/bytes_layout.v) is a
   fixpoint over the syntactic type, like `prfn_den_bs`: at each prophetic leaf (`PlaceProph x₀ f fb`)
   of `r` outside the pointees, the slice of `bs` at the leaf is `fb π`; children at the offsets of
-  `prfn_den_bs` (`psum_all_off`, `pall_off`); slices of sized elements elementwise; a struct with
+  `prfn_den_bs` (`psum_all_offset`, `pall_offset`); slices of sized elements elementwise; a struct with
   an unsized tail and the pointer nodes have no pins. It needs no place type: in a node, the
   unblocked leaves are at their current values (`lty_rok`, a premise of every closer), so the
   prophetic leaves *are* the blocked leaves. A pin over `(lty_pat lt, r)` was considered and

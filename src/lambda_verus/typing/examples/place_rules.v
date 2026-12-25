@@ -60,7 +60,7 @@ Section place_rules.
       at [α], the lifetime of the view. *)
   Lemma share_res_own α β κ I p :
     let K := POwn PTR_SIZE (PResUniq α (PField PL +[] (PHole (𝔅:=intₛ i32)) +[OfTy i32t])) in
-    typed_instr E (L α β κ) I +[p ◁ₗ pctx_plug K (OfTy i32t)] (&ˢ (pe_ptr ((PEVal p) .*{uniq_borₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 0])))
+    typed_instr E (L α β κ) I +[p ◁ₗ pctx_plug K (OfTy i32t)] (&ˢ (pe_ptr ((PEVal p) .*{uniq_borₛ Pₛ} .*{Pₛ} .[struct_offset PL Pl 0])))
       (λ v, +[v ◁ᵥ &shr{α} i32t; p ◁ₗ pctx_plug K (OfTy i32t)])
       (λ post '-[x], post -[(pctx_vloc K (lty_size (OfTy i32t)) x.1, pctx_get K x.1); x]).
   Proof.
@@ -84,7 +84,7 @@ Section place_rules.
       field is shared-blocked at [β]. *)
   Lemma reshare_uniq α β κ I p :
     let K := PUniq α (PField PL +[] (PHole (𝔅:=intₛ i32)) +[OfTy i32t]) in
-    typed_instr E (L α β κ) I +[p ◁ₗ pctx_plug K (ShrBlocked (OfTy i32t) β)] (&ˢ (pe_ptr ((PEVal p) .*{Pₛ} .[struct_off PL Pl 0])))
+    typed_instr E (L α β κ) I +[p ◁ₗ pctx_plug K (ShrBlocked (OfTy i32t) β)] (&ˢ (pe_ptr ((PEVal p) .*{Pₛ} .[struct_offset PL Pl 0])))
       (λ v, +[v ◁ᵥ &shr{κ} i32t; p ◁ₗ pctx_plug K (ShrBlocked (OfTy i32t) β)])
       (λ post '-[x], post -[(pctx_vloc K (lty_size (ShrBlocked (OfTy i32t) β)) x.1,
         pctx_get K x.1); x]).
@@ -97,7 +97,7 @@ Section place_rules.
       the field was shared-blocked at [β]: shared at [κ ⊑ α, β]. *)
   Lemma reshare_res α β κ I p :
     let K := POwn PTR_SIZE (PResUniq α (PField PL +[] (PHole (𝔅:=intₛ i32)) +[OfTy i32t])) in
-    typed_instr E (L α β κ) I +[p ◁ₗ pctx_plug K (ShrBlocked (OfTy i32t) β)] (&ˢ (pe_ptr ((PEVal p) .*{uniq_borₛ Pₛ} .*{Pₛ} .[struct_off PL Pl 0])))
+    typed_instr E (L α β κ) I +[p ◁ₗ pctx_plug K (ShrBlocked (OfTy i32t) β)] (&ˢ (pe_ptr ((PEVal p) .*{uniq_borₛ Pₛ} .*{Pₛ} .[struct_offset PL Pl 0])))
       (λ v, +[v ◁ᵥ &shr{κ} i32t; p ◁ₗ pctx_plug K (ShrBlocked (OfTy i32t) β)])
       (λ post '-[x], post -[(pctx_vloc K (lty_size (ShrBlocked (OfTy i32t) β)) x.1,
         pctx_get K x.1); x]).

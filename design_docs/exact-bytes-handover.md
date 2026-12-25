@@ -33,13 +33,13 @@ You continue an implementation in progress. Read these first, completely:
 - `/tmp/eb/coqt.sh FILE` compiles a scratch file against the worktree's built .vo files.
 
 ## What is already done (S1, committed as 4f3587d on exact-bytes, pushed)
-In `typing/lstate.v` (read it): layout offsets moved there (`enum_ly`, `enum_offs`,
-`struct_offs`, `tstruct_goffs`, `struct_goffs`); `psum_at_off`; and the masks:
+In `typing/lstate.v` (read it): layout offsets moved there (`enum_ly`, `enum_offsets`,
+`struct_offsets`, `tstruct_goffsets`, `struct_goffsets`); `psum_at_offset`; and the masks:
 - `prfn_bmask r n π : list (option fbyte)` — for a region of `n` bytes of refinement `r`,
   `Some b` at the positions of its prophetic leaves (`PlaceProph _ _ fb`, fitted: `fit n (fb π)`),
   `None` elsewhere; children at their layout offsets (struct fields at `fslot u r'`, i.e. the
   tail of an unsized struct at the size of its value); pointers (box, uniq) end the region.
-  Struct/slice nodes are `fill_fields (zip offs masks) (replicate n None)`, enum/union
+  Struct/slice nodes are `fill_fields (zip offsets masks) (replicate n None)`, enum/union
   `bmask_at o mask (replicate n None)` (= `list_inserts`).
 - `bover mk bs`, `prfn_breg r bs π := bover (prfn_bmask r (length bs) π) bs`,
   `uover chs rc o mk`, `prfn_uchunks rc s π`.
@@ -119,7 +119,7 @@ remaining work. If you run low on context, commit+push WIP and write a precise h
   (`type_unfold_{v,o}place_union_moved_instr`) keeps its premises and program (`Seq Skip Skip`);
   its post additionally records a byte witness of the junk value:
   `∀ fb, (∀ π, pbrel (vπ w π) fb) → post -[(<x with union_put i … w, with fb merged into the union's
-  chunks at union_off i, and the union's new bytes written into the enclosing boxes up to the nearest
+  chunks at union_offset i, and the union's new bytes written into the enclosing boxes up to the nearest
   pointer via pctx_bset>, x.2)]`. Helper names are yours. Record it in the doc's §8.
 - **Closers:** the "keep"/"write" modes of §8.2 (keep closes at x itself with the new hole's tree bytes
   = old tree bytes overlaid with the new mask and old prophetic positions still prophetic; write closes at
@@ -581,16 +581,16 @@ to the prophecized value until the reservation phase ends."
 - Examples: not updated (place_moved.v also needs the new `type_uninit_oplace_instr` post).
 - Next, in order:
   (1) R1 (approved post, shape as U-6: `∀ fb, (∀ π, pbrel (vπ w π) fb) → post -[(pctx_bset K
-      (pctx_set K x.1 (union_merge UL 𝔄l (pctx_get K x.1).1 i fb, (union_put i _ w).2)) (union_off UL 𝔄l i)
+      (pctx_set K x.1 (union_merge UL 𝔄l (pctx_get K x.1).1 i fb, (union_put i _ w).2)) (union_offset UL 𝔄l i)
       fb, x.2)]`). Recipe: R1 is on owned paths, so prove it like case 2 of
       `type_resolve_place_instr` (place_res_rslv.v): open the root with `vroot_bown_gplug_open_rfn`,
       get `B` (the frozen bytes of the `OfTy` union leaf, `ltype_obown_sized` + `bleaf`/`ofty_rel_b`)
       and the agreement from `vroot_bframe_agree` (mask of `inl (PlaceIn _)` is `None`:
       `prfn_bmask_inl`), convert the hole at trees (new lemma: from `bytes_frz union l x B` with
       `uall_nocell x`, split as `cbytes_union_moved_unfold` does into the rest `b1`, `b2` and plain
-      field bytes; the new tree `bt_mid (inr <$> b1) (bt_leaf fb) (inr <$> b2)` = `list_inserts off fb B`;
+      field bytes; the new tree `bt_mid (inr <$> b1) (bt_leaf fb) (inr <$> b2)` = `list_inserts offset fb B`;
       the field pin `union_merge (union_merge rc i fb) i fb = uover … None`; `moved_bleaf` with the
-      memory of the field), close with `vroot_bframe_change … (Some (list_inserts off fb B))`
+      memory of the field), close with `vroot_bframe_change … (Some (list_inserts offset fb B))`
       (`hole_ocond (Some _)`: mask `None`, `prfn_breg`; `hole_rpin` by `bmark_ok_none`) and
       `vroot_bown_gplug_close`, and rewrite the value with the second conjunct of
       `vroot_bframe_agree` and `pctx_bset_set` (place_own.v). The vplace rule needs `K = POwn n K'`
@@ -621,7 +621,7 @@ to the prophecized value until the reservation phase ends."
 - **No `Admitted`/`admit` left in any non-example file** (`grep -n "Admitted\|admit\." src/lambda_verus/typing/*.v`).
   All 124 non-example typing targets build. Examples: not updated (25 files; also R1/R4 posts changed).
 - Statement changes this round (all in the approved list): R1 post (approved shape); R4 post with
-  `pctx_bset … (union_off UL 𝔄l i) (inr <$> bs)` instead of the doc's undefined
+  `pctx_bset … (union_offset UL 𝔄l i) (inr <$> bs)` instead of the doc's undefined
   `pctx_bset … 0 (union_fbytes u'.1)` (deviation of form, §8.21 — FLAG for the coordinator).
   Internal: `vplace_leaf_acc`, `wp_vplace_wacc_same` give `∃ B, ⌜…pctx_bagree K x₀ B⌝ ∗ bytes_frz …`
   instead of `cbytes`.

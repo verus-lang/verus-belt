@@ -486,16 +486,16 @@ Section lty_wf.
       (la: hlist lty 𝔄la) :
     Forall Sized (if u then removelast (𝔄lb ++ 𝔄 :: 𝔄la) else 𝔄lb ++ 𝔄 :: 𝔄la) →
     (wp_root s = true → Sized (gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))) →
-    (wp_meta s = false → wp_root s = false → syn_kind (gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la)) ≠ MKVt) →
-    (u && hnilb la && bool_decide (syn_kind 𝔄 = MKVt) → wp_meta s = true) ∧
+    (wp_meta s = false → wp_root s = false → syn_kind (gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la)) ≠ MKVtable) →
+    (u && hnilb la && bool_decide (syn_kind 𝔄 = MKVtable) → wp_meta s = true) ∧
     (wp_meta (wpos_field s u (hnilb la)) = false → wp_root (wpos_field s u (hnilb la)) = false →
-      syn_kind 𝔄 ≠ MKVt).
+      syn_kind 𝔄 ≠ MKVtable).
   Proof.
-    have Hsz : ∀ ℭ, Sized ℭ → syn_kind ℭ ≠ MKVt by intros ℭ Hz; rewrite syn_kind_sized.
+    have Hsz : ∀ ℭ, Sized ℭ → syn_kind ℭ ≠ MKVtable by intros ℭ Hz; rewrite syn_kind_sized.
     intros Hz Hrt Hm. destruct u; [destruct la as [|𝔄' 𝔄la' lt' la']|].
-    - have Hrs : wp_root s = true → syn_kind 𝔄 ≠ MKVt.
+    - have Hrs : wp_root s = true → syn_kind 𝔄 ≠ MKVtable.
       { intros Er. apply Hsz. move: (Hrt Er). by rewrite /Sized syn_sized_tstruct. }
-      have Hns : wp_meta s = false → wp_root s = false → syn_kind 𝔄 ≠ MKVt.
+      have Hns : wp_meta s = false → wp_root s = false → syn_kind 𝔄 ≠ MKVtable.
       { intros Em Er. rewrite -(syn_kind_tstruct L 𝔄lb). by apply Hm. }
       cbn [hnilb andb wpos_field wp_meta wp_root]. split.
       + intros Hd%bool_decide_unpack. destruct (wp_meta s) eqn:Em; [done|]. exfalso.
@@ -509,10 +509,10 @@ Section lty_wf.
       at positions where the program has the metadata of the split slice or of the struct
       (below the root, from the invariant of [pctx_kind_meta_of_wfg]). *)
   Lemma pctx_mok_of_wfg {𝔅 𝔄} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) (c: bool) b :
-    lty_wfg s (pctx_plug K lt) → (wp_meta s = false → wp_root s = false → syn_kind 𝔄 ≠ MKVt) →
+    lty_wfg s (pctx_plug K lt) → (wp_meta s = false → wp_root s = false → syn_kind 𝔄 ≠ MKVtable) →
     (wp_meta s = true → c = true) → pctx_mokb K c b.
   Proof.
-    have Hsz : ∀ ℭ, Sized ℭ → syn_kind ℭ ≠ MKVt by intros ℭ Hz; rewrite syn_kind_sized.
+    have Hsz : ∀ ℭ, Sized ℭ → syn_kind ℭ ≠ MKVtable by intros ℭ Hz; rewrite syn_kind_sized.
     induction K in s, c, lt |- *; cbn [pctx_plug pctx_mokb]; intros Hw Hm Hc; [done|..];
       first
       [ rewrite lty_wfg_struct ltys_wfg_app in Hw; destruct Hw as (_ & _ & _ & Hz & Hrt & _ & H & _);
@@ -540,10 +540,10 @@ Section lty_wf.
       no tail of a trait-object kind down to the next pointer step (below the root, from the
       invariant of [pctx_kind_meta_of_wfg]). *)
   Lemma pctx_nend_of_wfg {𝔅 𝔄} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) :
-    lty_wfg s (pctx_plug K lt) → (wp_meta s = false → wp_root s = false → syn_kind 𝔄 ≠ MKVt) →
+    lty_wfg s (pctx_plug K lt) → (wp_meta s = false → wp_root s = false → syn_kind 𝔄 ≠ MKVtable) →
     wp_meta s = false → pctx_nend K.
   Proof.
-    have Hsz : ∀ ℭ, Sized ℭ → syn_kind ℭ ≠ MKVt by intros ℭ Hz; rewrite syn_kind_sized.
+    have Hsz : ∀ ℭ, Sized ℭ → syn_kind ℭ ≠ MKVtable by intros ℭ Hz; rewrite syn_kind_sized.
     induction K in s, lt |- *; cbn [pctx_plug pctx_nend]; intros Hw Hk Hm; try done;
       first
       [ rewrite lty_wfg_struct ltys_wfg_app in Hw; destruct Hw as (_ & _ & _ & Hz & Hrt & _ & H & _);
@@ -971,15 +971,15 @@ Section pctx_wf.
   Qed.
 
   (** Below the root, at a position where the program has no metadata ([wp_meta s = false]),
-      no node is of a trait-object kind ([syn_kind] [MKVt]): such a position is the root, a
+      no node is of a trait-object kind ([syn_kind] [MKVtable]): such a position is the root, a
       field that is not the unsized tail of a struct, a payload of an enum, a field of a
       union, an element, or the tail or the contents of a node at such a position; their
       types are sized, but the tails and the contents, whose kind is that of their node. *)
   Lemma pctx_kind_meta_of_wfg {𝔅 𝔄} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) :
-    lty_wfg s (pctx_plug K lt) → (wp_meta s = false → wp_root s = false → syn_kind 𝔄 ≠ MKVt) →
-    wp_meta (pctx_gpos K s) = false → wp_root (pctx_gpos K s) = false → syn_kind 𝔅 ≠ MKVt.
+    lty_wfg s (pctx_plug K lt) → (wp_meta s = false → wp_root s = false → syn_kind 𝔄 ≠ MKVtable) →
+    wp_meta (pctx_gpos K s) = false → wp_root (pctx_gpos K s) = false → syn_kind 𝔅 ≠ MKVtable.
   Proof.
-    have Hsz : ∀ ℭ, Sized ℭ → syn_kind ℭ ≠ MKVt by intros ℭ Hz; rewrite syn_kind_sized.
+    have Hsz : ∀ ℭ, Sized ℭ → syn_kind ℭ ≠ MKVtable by intros ℭ Hz; rewrite syn_kind_sized.
     induction K in s, lt |- *; cbn [pctx_plug pctx_gpos]; intros Hw Hm; [done|..].
     - rewrite lty_wfg_struct ltys_wfg_app in Hw. destruct Hw as (_ & _ & _ & Hz & Hrt & _ & H & _).
       apply (IHK _ _ H). exact (proj2 (struct_field_kind_meta s L u _ la Hz Hrt Hm)).
@@ -1000,10 +1000,10 @@ Section pctx_wf.
 
   (** A struct whose tail is of a trait-object kind is at a position where the program has
       the metadata of the struct. *)
-  Lemma lty_wfg_tstruct_vt_meta {𝔄l 𝔄} L (K: pctx (tstructₛ L 𝔄l) 𝔄) s (lts: hlist lty 𝔄l) :
+  Lemma lty_wfg_tstruct_vtable_meta {𝔄l 𝔄} L (K: pctx (tstructₛ L 𝔄l) 𝔄) s (lts: hlist lty 𝔄l) :
     lty_wfg s (pctx_plug K (GStructLty L true lts)) →
-    (wp_meta s = false → wp_root s = false → syn_kind 𝔄 ≠ MKVt) →
-    syn_kind (tstructₛ L 𝔄l) = MKVt → wp_meta (pctx_gpos K s) = true.
+    (wp_meta s = false → wp_root s = false → syn_kind 𝔄 ≠ MKVtable) →
+    syn_kind (tstructₛ L 𝔄l) = MKVtable → wp_meta (pctx_gpos K s) = true.
   Proof.
     intros Hw Hm Hk. destruct (wp_meta (pctx_gpos K s)) eqn:Em; [done|]. exfalso.
     destruct (wp_root (pctx_gpos K s)) eqn:Er.
@@ -1012,10 +1012,10 @@ Section pctx_wf.
     - by apply (pctx_kind_meta_of_wfg K s _ Hw Hm Em Er).
   Qed.
 
-  Lemma lty_wf_tstruct_vt_meta {𝔄l 𝔄} L (K: pctx (tstructₛ L 𝔄l) 𝔄) (lts: hlist lty 𝔄l) :
-    lty_wf (pctx_plug K (GStructLty L true lts)) → syn_kind (tstructₛ L 𝔄l) = MKVt →
+  Lemma lty_wf_tstruct_vtable_meta {𝔄l 𝔄} L (K: pctx (tstructₛ L 𝔄l) 𝔄) (lts: hlist lty 𝔄l) :
+    lty_wf (pctx_plug K (GStructLty L true lts)) → syn_kind (tstructₛ L 𝔄l) = MKVtable →
     wp_meta (pctx_pos K) = true.
-  Proof. intros Hw. by apply (lty_wfg_tstruct_vt_meta L K wpos_top lts Hw). Qed.
+  Proof. intros Hw. by apply (lty_wfg_tstruct_vtable_meta L K wpos_top lts Hw). Qed.
 End pctx_wf.
 
 (** Solves [lty_wf lt] and [lty_wf_at s lt] for concrete place types and positions. *)

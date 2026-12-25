@@ -412,15 +412,15 @@ Section own_ty.
     iApply (gcont_forget with "GC Lc C"); [done|apply ty_mty_wf].
   Qed.
 
-  (** The bytes of the fields of a struct, at the offsets [offs]. *)
-  Fixpoint fields_bytes_own {𝔄l} (l: thin_ptr) (offs: list nat) (tyl: typel 𝔄l) {struct tyl} :
+  (** The bytes of the fields of a struct, at the offsets [offsets]. *)
+  Fixpoint fields_bytes_own {𝔄l} (l: thin_ptr) (offsets: list nat) (tyl: typel 𝔄l) {struct tyl} :
       plist (~~) 𝔄l → iProp Σ :=
     match tyl in hlist _ 𝔄l return plist (~~) 𝔄l → iProp Σ with
     | +[] => λ _, True
     | ty +:: tyl' => λ xs,
-        match offs with
+        match offsets with
         | [] => False
-        | o :: offs' => bytes_own ty (l +ₗ o) (phd xs) ∗ fields_bytes_own l offs' tyl' (ptl xs)
+        | o :: offsets' => bytes_own ty (l +ₗ o) (phd xs) ∗ fields_bytes_own l offsets' tyl' (ptl xs)
         end
     end%I.
 
@@ -430,15 +430,15 @@ Section own_ty.
     revert k. induction l as [|a l IH]; intros [|b k]; [done..|]. simpl. by rewrite IH.
   Qed.
 
-  Lemma fields_bytes_own_gcont {𝔄l} l offs (tyl: typel 𝔄l) (xs: plist (~~) 𝔄l) :
-    length offs = length 𝔄l →
-    fields_bytes_own l offs tyl xs ⊣⊢
+  Lemma fields_bytes_own_gcont {𝔄l} l offsets (tyl: typel 𝔄l) (xs: plist (~~) 𝔄l) :
+    length offsets = length 𝔄l →
+    fields_bytes_own l offsets tyl xs ⊣⊢
       ∃ fvs, ⌜mapM id (plist_to_list (pmap (λ _ x, syn_fval x) xs)) = Some fvs⌝ ∗
         ⌜Forall (λ p, thin_ptr_aligned (l +ₗ Z.of_nat p.1) (mty_align p.2))
-          (zip offs (syn_mty <$> 𝔄l))⌝ ∗
-        [∗ list] p ∈ zip (zip offs (syn_mty <$> 𝔄l)) fvs, gcont (l +ₗ Z.of_nat p.1.1) p.1.2 (fv_top p.2).
+          (zip offsets (syn_mty <$> 𝔄l))⌝ ∗
+        [∗ list] p ∈ zip (zip offsets (syn_mty <$> 𝔄l)) fvs, gcont (l +ₗ Z.of_nat p.1.1) p.1.2 (fv_top p.2).
   Proof.
-    revert offs. induction tyl as [|𝔄 𝔄l ty tyl IH]; intros [|o offs] Hlen; simpl in *; try lia.
+    revert offsets. induction tyl as [|𝔄 𝔄l ty tyl IH]; intros [|o offsets] Hlen; simpl in *; try lia.
     - iSplit; [iIntros "_"; iExists []; by iSplit|by iIntros].
     - destruct xs as [x xs]. simpl. rewrite IH; [|lia]. iSplit.
       + iIntros "[B (%fvs & %Hfvs & %Hal & Hs)]". rewrite bytes_own_unseal.
@@ -460,10 +460,10 @@ Section own_ty.
   Lemma bytes_own_struct {𝔄l} L (ty: type (structₛ L 𝔄l)) (tyl: typel 𝔄l) l xs :
     thin_ptr_aligned l (syn_align (structₛ L 𝔄l)) →
     bytes_own ty l xs ⊣⊢
-      fields_bytes_own l (struct_offs L 𝔄l) tyl xs ∗
+      fields_bytes_own l (struct_offsets L 𝔄l) tyl xs ∗
       pad_own l (struct_fields L 𝔄l) (struct_size L 𝔄l).
   Proof.
-    intros Hal. rewrite fields_bytes_own_gcont; [|apply length_struct_offs].
+    intros Hal. rewrite fields_bytes_own_gcont; [|apply length_struct_offsets].
     rewrite bytes_own_unseal /bytes_own_def /ty_align -!ty_fval_eq -!ty_mty_eq syn_mty_struct.
     change (syn_fval (𝔄:=structₛ L 𝔄l) xs) with
       ((λ fvs, FVTuple (fv_top <$> fvs)) <$> mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) xs))).
@@ -472,7 +472,7 @@ Section own_ty.
     { apply mty_wf_tuple_inv in Hwf as (_ & _ & _ & _ & _ & Hfa).
       eapply Forall_impl; [exact Hfa|]. intros f [Ho Ha]. by eapply thin_ptr_aligned_field. }
     have Hlf : length (struct_fields L 𝔄l) = length 𝔄l.
-    { rewrite /struct_fields length_zip_with length_fmap length_struct_offs. lia. }
+    { rewrite /struct_fields length_zip_with length_fmap length_struct_offsets. lia. }
     iSplit.
     - iIntros "(%fv & %Hfv & _ & C)". apply fmap_Some in Hfv as (fvs & Hfvs & ->).
       rewrite gcont_tuple //; last first.
@@ -512,7 +512,7 @@ Section own_ty.
   Proof. destruct u; apply _. Qed.
 
   Lemma bytes_own_struct_pad {𝔄l} L (ty: type (structₛ L 𝔄l)) (tyl: typel 𝔄l) l xs :
-    bytes_own ty l xs ⊣⊢ fields_bytes_own l (struct_offs L 𝔄l) tyl xs ∗ struct_pad L 𝔄l l.
+    bytes_own ty l xs ⊣⊢ fields_bytes_own l (struct_offsets L 𝔄l) tyl xs ∗ struct_pad L 𝔄l l.
   Proof.
     iSplit.
     - iIntros "B". iDestruct (bytes_own_aligned with "B") as %Hal.
@@ -805,7 +805,7 @@ Section bytes_frz.
   Lemma syn_fval_struct_field {𝔄lb 𝔄 𝔄la} L (xs: ~~(structₛ L (𝔄lb ++ 𝔄 :: 𝔄la))) fv :
     syn_fval xs = Some fv → ∃ fv', syn_fval (phd (psepr xs)) = Some fv' ∧
       fv_sub (syn_mty (structₛ L (𝔄lb ++ 𝔄 :: 𝔄la))) fv
-        (struct_off L (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)) (syn_mty 𝔄) (fv_top fv').
+        (struct_offset L (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)) (syn_mty 𝔄) (fv_top fv').
   Proof.
     change (syn_fval (𝔄:=structₛ L (𝔄lb ++ 𝔄 :: 𝔄la)) xs) with
       ((λ fvs, FVTuple (fv_top <$> fvs)) <$> mapM id (plist_to_list (pmap (λ _ x0, syn_fval x0) xs))).
@@ -813,10 +813,10 @@ Section bytes_frz.
     have Hk := plist_to_list_pmap_mid (λ _ x0, syn_fval x0) xs.
     destruct (Forall2_lookup_l _ _ _ _ _ Hfvs Hk) as (fv' & Hfv' & Hx). simpl in Hx.
     exists fv'. split; [done|].
-    rewrite -(Nat.add_0_r (struct_off _ _ _)) syn_mty_struct.
+    rewrite -(Nat.add_0_r (struct_offset _ _ _)) syn_mty_struct.
     apply (fv_sub_field _ _ _ _ (length 𝔄lb) _ (syn_mty 𝔄) (fv_top fv'));
       [|by rewrite list_lookup_fmap Hfv'|constructor].
-    rewrite /struct_fields lookup_zip_with struct_off_lookup; [|rewrite length_app /=; lia].
+    rewrite /struct_fields lookup_zip_with struct_offset_lookup; [|rewrite length_app /=; lia].
     rewrite list_lookup_fmap lookup_app_r // Nat.sub_diag /=. done.
   Qed.
 
@@ -836,10 +836,10 @@ Section bytes_frz.
   Lemma bytes_grd_struct_field {𝔄lb 𝔄 𝔄la} G E n L
       (ty: type (structₛ L (𝔄lb ++ 𝔄 :: 𝔄la))) (tyf: type 𝔄) l xs :
     bytes_grd G E n ty l xs -∗
-    bytes_grd G E n tyf (l +ₗ struct_off L (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)) (phd (psepr xs)).
+    bytes_grd G E n tyf (l +ₗ struct_offset L (𝔄lb ++ 𝔄 :: 𝔄la) (length 𝔄lb)) (phd (psepr xs)).
   Proof.
     destruct (decide (syn_sized 𝔄)) as [Hs|Hs].
-    - apply bytes_grd_sub; [rewrite !ty_bsize_eq; apply struct_off_bound|].
+    - apply bytes_grd_sub; [rewrite !ty_bsize_eq; apply struct_offset_bound|].
       intros fv Hfv. rewrite -ty_fval_eq in Hfv.
       destruct (syn_fval_struct_field _ _ _ Hfv) as (fv' & Hfv' & Hsub).
       rewrite (syn_fval_top_sized (phd (psepr xs)) fv') in Hsub; [|done|done].
@@ -847,7 +847,7 @@ Section bytes_frz.
     - (* an unsized field: the struct has no bytes *)
       iIntros "(%Hv & %fbs & #G)". iSplit.
       { iPureIntro. eapply ptr_valid_range_shift; [done|]. rewrite !ty_bsize_eq.
-        apply struct_off_bound. }
+        apply struct_offset_bound. }
       iExists []. iApply (guards_weaken_rhs_wand with "G"). iIntros "!> Fz".
       by iDestruct (bytes_frz_struct_unsized_field with "Fz") as "[]".
   Qed.
@@ -910,7 +910,7 @@ Section vbytes.
 
   (** The fancy value of a type other than a trait object has no tag ([fv_top]). *)
   Lemma ty_fval_top {𝔄} (ty: type 𝔄) x fv :
-    syn_kind 𝔄 ≠ MKVt → ty.(ty_fval) x = Some fv → fv_top fv = fv.
+    syn_kind 𝔄 ≠ MKVtable → ty.(ty_fval) x = Some fv → fv_top fv = fv.
   Proof. rewrite -ty_fval_eq. apply syn_fval_top. Qed.
 
   Lemma ty_fval_top_sized {𝔄} `{!Sized 𝔄} (ty: type 𝔄) x fv :
@@ -919,7 +919,7 @@ Section vbytes.
 
   (** For a type other than a trait object, the bytes of a pointee represent its fancy value. *)
   Lemma ty_vfbytes_nodyn {𝔄} R (ty: type 𝔄) x fbs :
-    syn_kind 𝔄 ≠ MKVt →
+    syn_kind 𝔄 ≠ MKVtable →
     ty_vfbytes R ty x fbs ↔
       length fbs = ty_vsize ty x ∧ ∃ fv, ty.(ty_fval) x = Some fv ∧ frepr R (ty_vmty ty x) fbs fv.
   Proof.
@@ -929,7 +929,7 @@ Section vbytes.
   Qed.
 
   Lemma vbytes_frz_nodyn {𝔄} (ty: type 𝔄) l x fbs :
-    syn_kind 𝔄 ≠ MKVt →
+    syn_kind 𝔄 ≠ MKVtable →
     vbytes_frz ty l x fbs ⊣⊢ ⌜thin_ptr_aligned l (mty_align (ty_vmty ty x))⌝ ∗
       ∃ R fv, gfbytes l fbs ∗ ⌜ty_vfbytes R ty x fbs ∧ reg_wf R ∧ ty.(ty_fval) x = Some fv⌝ ∗
         gcells l (ty_vmty ty x) fv.
@@ -1163,7 +1163,7 @@ Section own_ty_def.
   Proof. intros H. by rewrite !own_al_vmty /ty_vmty H. Qed.
 
   (** Without trait objects, the alignment of a value is the static alignment. *)
-  Lemma own_al_nodyn {𝔄} (ty: type 𝔄) x : syn_kind 𝔄 ≠ MKVt → own_al ty x = ty_align ty.
+  Lemma own_al_nodyn {𝔄} (ty: type 𝔄) x : syn_kind 𝔄 ≠ MKVtable → own_al ty x = ty_align ty.
   Proof.
     intros Hk. rewrite own_al_vmty -ty_vmty_eq /syn_vmty lm_vmty_align ?syn_kind_nodyn //.
     by rewrite ty_align_eq /syn_align /syn_mty lm_align_mty.
@@ -1275,7 +1275,7 @@ Section own_ty_def.
     iIntros "#†". iMod ("InhPt" with "†") as "PtO". iMod ("Inh" with "†") as "R".
     iModIntro. iNext. by iFrame "∗#".
   Qed.
-  Next Obligation. solve_vt_nil. Qed.
+  Next Obligation. solve_vtable_nil. Qed.
   Next Obligation.
     intros 𝔄 n ty E [[l fbs] x] [|d] g tid G σ fv v' ? Hfv Hag; iIntros "_ _ $ σ Own"; [done|].
     destruct (syn_fval_agree_nocell _ _ _ Hfv Hag ltac:(done)) as (v & Hv & Hcv).

@@ -36,7 +36,7 @@ Section uniq_deep_proj.
       at the place [p] (the first element of [p[i..]]); [p.f[i]] for a place [p] of type [S]. *)
   Notation idx 𝔄 n p i := (PEElem (PESubL (ConstLength 1)
     (PESubR (VariableLength i) (syn_bsize 𝔄) (PEUnsize n p)))).
-  Notation fidx p i := (idx i32ₛ 3 (p .[struct_off SL Sl 1]) i).
+  Notation fidx p i := (idx i32ₛ 3 (p .[struct_offset SL Sl 1]) i).
 
   (** [( *w).f[i]] for a root [w: &mut S], [S { a: i32, f: [i32; 3] }] (the slice step is
       below a field of the referent). *)

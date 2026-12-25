@@ -47,18 +47,18 @@ Section union_generic.
   ```
   *)
   Definition gen_write : expr := (
-    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_off UL Ul 0)) <-{ty_mty ty} "t";;           (* u.a = t *)
+    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_offset UL Ul 0)) <-{ty_mty ty} "t";;           (* u.a = t *)
     (Skip;; Skip);;                                              (* invalidate u.a *)
     let: "five" := MLit (VInt 5) in
-    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_off UL Ul 1)) <-{MInt u32} "five";;         (* u.b = 5 *)
+    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_offset UL Ul 1)) <-{MInt u32} "five";;         (* u.b = 5 *)
     jump: "return" ["u"])%E.
 
-  Lemma gen_write_type ϝ (k vu vt: val) :
+  Lemma gen_write_type ϝ (k vu vtable: val) :
     ⊢ typed_body [] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
         [k ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed,
           λ v: vec val 1, +[vhd v ◁ᵥ own_ty 4 Ut] } ret_ubox]
-        +[vu ◁ᵥ own_ty 4 Ut; vt ◁ᵥ ty]
-        (subst "return" k (subst "t" vt (subst "u" vu gen_write)))
+        +[vu ◁ᵥ own_ty 4 Ut; vtable ◁ᵥ ty]
+        (subst "return" k (subst "t" vtable (subst "u" vu gen_write)))
         (λ post '-[u; t], λ mask π, ∀ u', post u' mask π)%type.
   Proof.
     rewrite /gen_write. pe_simpl_subst.
@@ -67,7 +67,7 @@ Section union_generic.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
       (* u.a = t *)
       tyapply type_seq.
-      { apply (type_write_union_field_instr (UL:=UL) _ _ _ vu vt (POwn 4 PHole) +[ty; u32t] 0%fin).
+      { apply (type_write_union_field_instr (UL:=UL) _ _ _ vu vtable (POwn 4 PHole) +[ty; u32t] 0%fin).
         solve_typing. }
       { solve_typing. } { reflexivity. }
       (* (IL-c) at u.a *)
@@ -113,24 +113,24 @@ Section union_generic.
   ```
   *)
   Definition gen_borrow : expr := (
-    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_off UL Ul 0)) <-{ty_mty ty} "t";;           (* u.a = t *)
+    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_offset UL Ul 0)) <-{ty_mty ty} "t";;           (* u.a = t *)
     (Skip;; Skip);;                                              (* (U) u at a *)
     (Skip;; Skip);;                                              (* (I-c) u.a *)
     let: "five" := MLit (VInt 5) in
-    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_off UL Ul 1)) <-{MInt u32} "five";;         (* u.b = 5 (W0) *)
+    (pe_addr ((PEVal "u") .*{Uₛ}) +ₗ #(union_offset UL Ul 1)) <-{MInt u32} "five";;         (* u.b = 5 (W0) *)
     Newlft;;                                                     (* γ *)
-    let: "z" := &ᵘ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_off UL Ul 1])) in            (* &mut u.b at γ *)
+    let: "z" := &ᵘ (pe_ptr ((PEVal "u") .*{Uₛ} .[union_offset UL Ul 1])) in            (* &mut u.b at γ *)
     Skip;;                                                       (* resolve z *)
     Endlft;;                                                     (* end γ *)
     (Skip;; Skip);;                                              (* fold u *)
     jump: "return" ["u"])%E.
 
-  Lemma gen_borrow_type ϝ (k vu vt: val) :
+  Lemma gen_borrow_type ϝ (k vu vtable: val) :
     ⊢ typed_body [] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
         [k ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed,
           λ v: vec val 1, +[vhd v ◁ᵥ own_ty 4 Ut] } ret_ubox]
-        +[vu ◁ᵥ own_ty 4 Ut; vt ◁ᵥ ty]
-        (subst "return" k (subst "t" vt (subst "u" vu gen_borrow)))
+        +[vu ◁ᵥ own_ty 4 Ut; vtable ◁ᵥ ty]
+        (subst "return" k (subst "t" vtable (subst "u" vu gen_borrow)))
         (λ post '-[u; t], λ mask π, ∀ u', post u' mask π)%type.
   Proof using HS.
     rewrite /gen_borrow. pe_simpl_subst.
@@ -139,7 +139,7 @@ Section union_generic.
       { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_own_to_oplace. }
       (* u.a = t *)
       tyapply type_seq.
-      { apply (type_write_union_field_instr (UL:=UL) _ _ _ vu vt (POwn 4 PHole) +[ty; u32t] 0%fin).
+      { apply (type_write_union_field_instr (UL:=UL) _ _ _ vu vtable (POwn 4 PHole) +[ty; u32t] 0%fin).
         solve_typing. }
       { solve_typing. } { reflexivity. }
       (* (U) at a *)

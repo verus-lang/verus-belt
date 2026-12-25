@@ -62,7 +62,7 @@ Section uninit_box.
     rewrite -ty_val_eq in Hw. apply syn_val_box_gen in Hw as (-> & Hl & Hn).
     cbn [fst snd] in Hn, Hp |- *.
     destruct d as [|d]; [done|]. iEval (rewrite /=) in "Own".
-    iDestruct "Own" as "(Bytes & [Free [%Hvv _]] & >#Vt)".
+    iDestruct "Own" as "(Bytes & [Free [%Hvv _]] & >#Vtable)".
     iDestruct (vbytes_frz_own with "Bytes") as "Bytes".
     iDestruct (vbytes_own_uninit_bytes with "Bytes") as (bs) "(Hbs & %Hlen & %Hal)".
     have Hvr : ptr_valid_range l (mty_size (lm_vmty (`lm) (syn_pmeta m))).
@@ -82,12 +82,12 @@ Section uninit_box.
       {{ v, ⌜v = MLitV (VInt (Z.of_nat (f (mty_size (lm_vmty (`lm) (syn_pmeta m)),
         mty_align (lm_vmty (`lm) (syn_pmeta m))))))⌝ }})%I as "#Wop".
     { iIntros "!>" (op f Hop). destruct (lm_hasdyn (`lm)) eqn:Hnd.
-      - have Hvk := lm_hasdyn_kind _ Hnd. iDestruct (syn_vt_own_pmeta with "Vt") as "Vtm".
-        destruct (syn_pmeta m) as [| |vt mt] eqn:Hpm; [by rewrite Hvk in Hk..|].
-        rewrite /pm_vt_own /=. iDestruct "Vtm" as "[(%Hwfm & %ps & Hvt) _]".
-        iApply (wp_vt_op with "Hvt"); [|by iIntros "!> _"].
-        destruct Hop as [[-> ->]|[-> ->]]; rewrite /vt_op_eval ls_dyn_strategy Hnd;
-          (rewrite (ls_size_align_lm_vt _ _ (PMVt vt mt)) //;
+      - have Hvk := lm_hasdyn_kind _ Hnd. iDestruct (syn_vtable_own_pmeta with "Vtable") as "Vtm".
+        destruct (syn_pmeta m) as [| |vtable mt] eqn:Hpm; [by rewrite Hvk in Hk..|].
+        rewrite /pm_vtable_own /=. iDestruct "Vtm" as "[(%Hwfm & %ps & Hvtable) _]".
+        iApply (wp_vtable_op with "Hvtable"); [|by iIntros "!> _"].
+        destruct Hop as [[-> ->]|[-> ->]]; rewrite /vtable_op_eval ls_dyn_strategy Hnd;
+          (rewrite (ls_size_align_lm_vtable _ _ (PMVtable vtable mt)) //;
            [intros ?? [= <- <-]; split; [done|]; exists ps; by rewrite decide_True]).
       - have Hsz := ls_size_align_lm no_vtables _ _ Hk Hnd Hv.
         destruct Hop as [[-> ->]|[-> ->]].

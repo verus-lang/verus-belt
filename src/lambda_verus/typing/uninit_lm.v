@@ -32,7 +32,7 @@ Proof. by rewrite syn_ulm_meta lm_kind_uninit_meta -syn_kind_meta. Qed.
 Definition uninit_of {𝔅} (y: ~~𝔅) : ~~ (uninit_lmₛ (syn_ulm 𝔅)) :=
   match lm_kind (uninit_meta (syn_meta 𝔅)) as k return ulm_car k with
   | MKLen => match syn_pmeta y with PMLen n => n | _ => 0%nat end
-  | MKVt => match syn_pmeta y with PMVt vt m => (vt, m) | _ => inhabitant end
+  | MKVtable => match syn_pmeta y with PMVtable vtable m => (vtable, m) | _ => inhabitant end
   | MKThin => ()
   end.
 
@@ -69,29 +69,29 @@ Proof.
     rewrite /array_mty /sl_mty decode_value_tuple decide_True //.
     apply fmap_Some. exists (replicate n (VTuple [])). split; [|done].
     apply mapM_Some.
-    set fs := zip (array_offs n _) (replicate n _).
+    set fs := zip (array_offsets n _) (replicate n _).
     have Hlz : length fs = n.
-    { by rewrite /fs length_zip_with length_array_offs length_replicate Nat.min_id. }
+    { by rewrite /fs length_zip_with length_array_offsets length_replicate Nat.min_id. }
     rewrite -Hlz. apply pad_fields_decode. apply Forall_lookup.
     intros i [o m] (Hi & -> & ->)%lookup_array_fields.
     split; [by eexists|]. rewrite Hl mty_size_array /=. nia.
   - destruct Hw as (Hh & _ & Ht). cbn [uninit_meta lm_vmty ulm_val lm_kind] in Hl, Hk |- *.
-    have Hlh : length (sl_offs H) = length (pad_mty <$> hms) by rewrite length_fmap; apply Hh.
+    have Hlh : length (sl_offsets H) = length (pad_mty <$> hms) by rewrite length_fmap; apply Hh.
     rewrite /sl_mty decode_value_tuple decide_True //.
     apply fmap_Some. eexists. split; [|done]. apply mapM_Some.
     rewrite /tail_sized_layout /= zip_with_app //. apply Forall2_app.
-    + have Hlz : length (zip (sl_offs H) (pad_mty <$> hms)) = length (pad_mty <$> hms).
+    + have Hlz : length (zip (sl_offsets H) (pad_mty <$> hms)) = length (pad_mty <$> hms).
       { by rewrite length_zip_with Hlh Nat.min_id. }
       rewrite -Hlz. apply pad_fields_decode. apply Forall_lookup. intros i [o m] Hi.
       apply lookup_zip_pad in Hi as (m0 & Hi & ->). split; [by eexists|].
       destruct Hh as (_ & _ & Hb). rewrite Forall_lookup in Hb. specialize (Hb i (o, m0) Hi).
       simpl in Hb |- *. rewrite Hl /=. etrans; [|apply align_up_ge].
       have := align_up_ge (sl_size H) (mty_align (lm_vmty (uninit_meta tm) pm)).
-      rewrite /hl_tail_off. lia.
+      rewrite /hl_tail_offset. lia.
     + constructor; [|constructor]. simpl. apply IH; [done|done|done|].
       rewrite length_list_slice_le // Hl /=. apply align_up_ge.
   - done.
-  - destruct pm as [| |vt m]; [by inversion Hk..|]. by apply decode_pad.
+  - destruct pm as [| |vtable m]; [by inversion Hk..|]. by apply decode_pad.
 Qed.
 
 Lemma lm_valid_uninit_meta lm : lm_valid (uninit_meta lm) ↔ lm_valid lm.

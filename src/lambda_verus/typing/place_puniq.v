@@ -146,8 +146,8 @@ Section puniq.
     - iIntros "(_ & %Hv & _ & Ptrs)". iDestruct (IHK with "Ptrs") as %IH. iPureIntro.
       intros _. by apply IH.
     - iIntros "Ptrs". iDestruct (IHK with "Ptrs") as %IH. iPureIntro. intros Hl.
-      have Hl' : ptr_valid_range (l +ₗ enum_off EL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)).
-      { eapply ptr_valid_range_shift; [done|]. apply enum_off_bound. }
+      have Hl' : ptr_valid_range (l +ₗ enum_offset EL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)).
+      { eapply ptr_valid_range_shift; [done|]. apply enum_offset_bound. }
       apply IH. rewrite syn_vbsize_sized; [done|]. eapply ptr_valid_range_sized.
       rewrite /psum_proj_or. exact Hl'.
     - iIntros "(_ & [%Hv _] & _ & Ptrs)". iDestruct (IHK with "Ptrs") as %IH. iPureIntro.
@@ -170,8 +170,8 @@ Section puniq.
     - iIntros "Ptrs". iDestruct (IHK with "Ptrs") as %IH. iPureIntro. intros Hl.
       apply IH. simpl. by rewrite length_array_to_list -syn_bsize_array.
     - iIntros "Ptrs". iDestruct (IHK with "Ptrs") as %IH. iPureIntro. intros Hl.
-      have Hl' : ptr_valid_range (l +ₗ union_off UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)).
-      { eapply ptr_valid_range_shift; [done|]. apply union_off_bound. }
+      have Hl' : ptr_valid_range (l +ₗ union_offset UL 𝔄l i) (syn_bsize (𝔄l !!ₗ i)).
+      { eapply ptr_valid_range_shift; [done|]. apply union_offset_bound. }
       apply IH. rewrite syn_vbsize_sized; [done|]. eapply ptr_valid_range_sized.
       rewrite /union_get. exact Hl'.
     - iIntros "Ptrs". iDestruct (IHK with "Ptrs") as %IH. iPureIntro. done.
@@ -1027,8 +1027,8 @@ Section puniq.
     iMod (lc_fupd_elim_laterN with "£ Gho") as "Gho".
     destruct dh as [|dh']; [done|].
     iDestruct "Gho" as "(Pt' & (Fr' & %Hvr' & #Vp) & Gho)".
-    iAssert (▷ pm_vt_own (syn_pmeta y))%I as "#Vt". { iNext. by iApply ty_gho_own_pm_vt. }
-    iDestruct (oroot_own_ty_frz_inv with "Pt' Fr' [//] Vt") as "(Pt' & %Hok & Fr')"; [exact Hsk|].
+    iAssert (▷ pm_vtable_own (syn_pmeta y))%I as "#Vtable". { iNext. by iApply ty_gho_own_pm_vtable. }
+    iDestruct (oroot_own_ty_frz_inv with "Pt' Fr' [//] Vtable") as "(Pt' & %Hok & Fr')"; [exact Hsk|].
     rewrite bkfrz_box_gen. iDestruct "Pt" as (bp ->) "Pt".
     iModIntro. iExists ((l', bs), y), [], 1%Qp, tπh.
     iSplit; [done|]. iSplit; [iPureIntro; intros ??; apply prfn_rsv_in|].
@@ -1935,8 +1935,8 @@ Section puniq.
     (* The new borrow. *)
     iDestruct (lc_weaken mh with "£k") as "£k"; [lia|].
     iMod (lc_fupd_elim_laterN with "£k Gho1") as "Gho1".
-    iDestruct (bi.persistent_entails_r _ _ (bi.wand_entails _ _ (ty_gho_own_pm_vt ty y _ _ _)) with "Gho1") as "[Gho1 #Vt1]".
-    iDestruct (vptr_ok_intro ty lK y Hal1 with "Vt1") as "#Vpk".
+    iDestruct (bi.persistent_entails_r _ _ (bi.wand_entails _ _ (ty_gho_own_pm_vtable ty y _ _ _)) with "Gho1") as "[Gho1 #Vtable1]".
+    iDestruct (vptr_ok_intro ty lK y Hal1 with "Vtable1") as "#Vpk".
     (* The bytes of the referent: a witness of the constraint of the new variable. *)
     iDestruct (vbytes_frz_pbrel with "Pt1") as %Hpb.
     have Hinh := cbrel_inh_pbrel y fbs Hpb.

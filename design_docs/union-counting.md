@@ -256,7 +256,7 @@ an exclusive access only needs count 1 *at the hole's bytes*. With `U { a: (u8, 
 (repr(C), `a.1` at `[4,8)`, `b` at `[0,1)`) a write to `u.a.1` while `b` is valid is sound. The
 typing condition would be a layout-computed `PctxUExclB K` (every valid sibling of every
 `PUnionF` step of the region is disjoint from the hole's byte range; offsets and sizes are
-computable: `union_off`, `pctx_hole_offset`, `syn_bsize`). This is **more permissive than Rust**
+computable: `union_offset`, `pctx_hole_offset`, `syn_bsize`). This is **more permissive than Rust**
 (rustc treats all fields of a union as overlapping), which is fine for soundness. Recommendation:
 keep the field-level `PctxUExcl` now (no new premise, existing instances), add `PctxUExclB` as a
 disjunct later if an example needs it (D6). In the example's layout, `b = [0,4)` does not overlap
@@ -299,9 +299,9 @@ any `bk` (§3.4). Every generalized lemma also takes `bk_wf bk` (persistent).
 (* the relative offsets of the exclusive bytes of a place type (computed) *)
 Fixpoint lty_excl {𝔄} (lt: lty 𝔄) : list nat :=
   UniqBlocked/RsvBlocked/DropBlocked: seq 0 (syn_bsize 𝔄); struct: fields at their offsets;
-  sum: payload at its offset; array: elements; union: children at union_off; opened: contents;
+  sum: payload at its offset; array: elements; union: children at union_offset; opened: contents;
   pointers, OfTy, ShrBlocked, Moved, …: [].
-ucover lts k := #{ j | lts +!! j = Some lt_j ∧ union_off j ≤ k < union_off j + size j }
+ucover lts k := #{ j | lts +!! j = Some lt_j ∧ union_offset j ≤ k < union_offset j + size j }
 
 union_cnode UL U bk (cs: hlist (λ 𝔅, option (child 𝔅)) 𝔅l) p r tπ d g tid l :=
   match r with inl _ => False | inr (rc, rs) =>
@@ -311,7 +311,7 @@ union_cnode UL U bk (cs: hlist (λ 𝔅, option (child 𝔅)) 𝔅l) p r tπ d g
     ⌜union_cpins UL rc fbs X rs tπs⌝ ∗                     (* chunks = fbs overlaid by the masks *)
     vc_sto γ (bkb bk) ∗
     ([∗ list] k ↦ fb ∈ fbs, if k ∈ X then vc_empty γ (l +ₗ k) else ucnt γ (l +ₗ k) fb (ucover cs k)) ∗
-    [∗ j | cs +!! j = Some c] c (γ :: bk) (pat_nth p j) (rs -!! j) (tπs j) d g tid (l +ₗ union_off j)
+    [∗ j | cs +!! j = Some c] c (γ :: bk) (pat_nth p j) (rs -!! j) (tπs j) d g tid (l +ₗ union_offset j)
   end
 (* ucnt γ ℓ (inr b) n := vc_counter γ ℓ b n; ucnt γ ℓ (inl _) n := vc_empty γ ℓ (labels)
    (as implemented: bkcnt, typing/bytes_backend.v; §2.1 "As implemented") *)
@@ -587,7 +587,7 @@ Options, with the exact (I):
 What decides everything is the value-level validity of unions (prophecy/syn_type.v:1006–1031):
 `ucell_entries` are the valid entries whose fancy value **embeds** a cell anywhere
 (`fv_cells fv ≠ []`, so nested cells count); `fields_apart` and `fields_disjoint` compare **whole
-field ranges** `[off, off + mty_size)`; labels must lie in the fields of cell entries
+field ranges** `[offset, offset + mty_size)`; labels must lie in the fields of cell entries
 (`ulabels_okb`). Below, a *cell-carrying field* is a field whose current value embeds a cell.
 
 - **N1 — a cell nested in a field** (`a: struct { x: PCell<i32>, y: u32 }`). (U) splits the union's

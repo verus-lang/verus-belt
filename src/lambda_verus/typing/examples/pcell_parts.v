@@ -52,7 +52,7 @@ Section pcell_parts.
     let: "r" := (Alloc #8 #4) in
     pe_addr ((PEVal "r") .*{uninitₛ 8 4}) <-{syn_mty pairₛ} "pair";;                        (* *r = pair *)
     let: "s" := (Alloc #4 #4) in
-    let: "w" := !ᵐ{MInt i32} (pe_addr ((PEVal "r") .*{pairₛ} .[struct_off CL Cl 1])) in  (* move r.1 out *)
+    let: "w" := !ᵐ{MInt i32} (pe_addr ((PEVal "r") .*{pairₛ} .[struct_offset CL Cl 1])) in  (* move r.1 out *)
     pe_addr ((PEVal "s") .*{uninitₛ 4 4}) <-{MInt i32} "w";;                                (* *s = w *)
     ((#☠;; (#☠;; #☠));; delete [ #8; #4; "r"]);;               (* drop r *)
     let: "b" := PCellIntoInner ["s"; "perm"] in                 (* s.into_inner(perm) *)
@@ -195,9 +195,9 @@ Section pcell_parts.
     case: (GetDiscr (syn_mty optₛ) (pe_addr ((PEVal "o") .*{optₛ}))) of
     [ jump: "return" ["o"];                                     (* None: unreachable *)
       Newlft;;                                                  (* Some(r) *)
-      let: "r" := &ˢ (pe_ptr ((PEVal "o") .*{optₛ} .as[1] .[enum_off OL Ol 1])) in      (* r: &(PCell, PointsTo) *)
-      let: "pcell_ref" := ("r" +ₗ #(struct_off DL Dl 0)) in   (* &r.0 *)
-      let: "perm_ref" := ("r" +ₗ #(struct_off DL Dl 1)) in    (* &r.1 *)
+      let: "r" := &ˢ (pe_ptr ((PEVal "o") .*{optₛ} .as[1] .[enum_offset OL Ol 1])) in      (* r: &(PCell, PointsTo) *)
+      let: "pcell_ref" := ("r" +ₗ #(struct_offset DL Dl 0)) in   (* &r.0 *)
+      let: "perm_ref" := ("r" +ₗ #(struct_offset DL Dl 1)) in    (* &r.1 *)
       let: "intref" := PCellBorrow ["pcell_ref"; "perm_ref"] in
       let: "x" := Load Na1Ord (MInt i32) "intref" in     (* *intref *)
       Endlft;;

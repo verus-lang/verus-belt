@@ -152,11 +152,11 @@ Section shr_fat.
 
   (** The tail [( *q).data] of the referent of the shared reference in the box [q], and its
       element at [px]. *)
-  Notation dat_q q := ((PEVal q) .*{at_thin_ptrₛ Sₛ} .*{Sₛ} .[S_data_off; MKLen]).
+  Notation dat_q q := ((PEVal q) .*{at_thin_ptrₛ Sₛ} .*{Sₛ} .[S_data_offset; MKLen]).
   Notation elem_q q px := (elem_at (dat_q q) px).
 
   Lemma box_shr_tail_expr α (vq: val) : pctx_vptr (Kqd α) vq = pe_ptr (dat_q vq).
-  Proof. by rewrite /pctx_vptr /= S_goffs_data. Qed.
+  Proof. by rewrite /pctx_vptr /= S_goffsets_data. Qed.
 
   (** [let t = &( *q).data;] for [q: Box<&S>]: [*q] viewed ([type_unfold_vplace_shr_instr]) as
       the struct with its tail a leaf ([type_change_vplace_shr_instr]), the tail shared. *)
@@ -165,7 +165,7 @@ Section shr_fat.
       (Seq Skip Skip;; Seq Skip Skip;;
         &ˢ (pe_ptr (dat_q vq)))
       (λ v, +[v ◁ᵥ &shr{α} (slice_ty i32t); vq ◁ₗown{16} ShrLty SpS α])
-      (λ post '-[x], post -[(x.1.2.1 +ₗ S_data_off, plast x.1.2.2); x]).
+      (λ post '-[x], post -[(x.1.2.1 +ₗ S_data_offset, plast x.1.2.2); x]).
   Proof.
     eapply typed_instr_tr_impl; last first.
     { eapply typed_instr_seq; [apply _|
@@ -176,7 +176,7 @@ Section shr_fat.
       rewrite -(box_shr_tail_expr α).
       apply (type_share_place_instr _ _ _ vq (Kqd α) α (OfTy (slice_ty i32t)) (slice_ty i32t));
         [done|by split|solve_typing|solve_typing]. }
-    intros post [x []] mask π Hp. rewrite /pctx_vloc /= /struct_goff S_goffs_data. exact Hp.
+    intros post [x []] mask π Hp. rewrite /pctx_vloc /= /struct_goffset S_goffsets_data. exact Hp.
   Qed.
 
   (** The view of the referent of [q] with its tail split at [1] and [1], and [( *q).data[1]]. *)
@@ -186,7 +186,7 @@ Section shr_fat.
     (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty i32t) (ConstLength 1)) (ConstLength 1)) +[]))).
 
   Lemma Kq1_vexpr α (vq: val) : pctx_vexpr (Kq1 α) vq = pe_addr (elem_q vq (ConstLength 1)).
-  Proof. by rewrite /pctx_vexpr /= S_goffs_data. Qed.
+  Proof. by rewrite /pctx_vexpr /= S_goffsets_data. Qed.
 
   Lemma box_shr_tail_index ϝ α I (vq: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vq ◁ₗown{16} OfTy (&shr{α} S_ty)]
@@ -259,10 +259,10 @@ Section shr_fat.
 
   Lemma Kqi_vexpr α (vq vi: val) :
     pctx_vexpr (Kqi α vi) vq = pe_addr (elem_q vq (VariableLength vi)).
-  Proof. by rewrite /pctx_vexpr /= S_goffs_data. Qed.
+  Proof. by rewrite /pctx_vexpr /= S_goffsets_data. Qed.
   Lemma Kqi_vptr α (vq vi: val) :
     pctx_vptr (Kqi α vi) vq = pe_ptr (elem_q vq (VariableLength vi)).
-  Proof. by rewrite /pctx_vptr /= S_goffs_data. Qed.
+  Proof. by rewrite /pctx_vptr /= S_goffsets_data. Qed.
 
   (** The view of [*q] split at the runtime index [vi] (consumed). *)
   Lemma box_shr_tail_split ϝ α I (vq vi: val) :

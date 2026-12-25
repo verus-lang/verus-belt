@@ -219,7 +219,7 @@ Section forget.
     { rewrite Hsz1 (ltype_own_gcp_sized (𝔄:=𝔅')). cbn [ltype_own_ogcp lty_pat lty_rfn].
       rewrite /moved_leaf /leaf_own /leaf_owned_s /leaf_owned /ofty_owned.
       iDestruct "H" as "((%bs & Pt & %Hlen & _) & %Hal & _)". iExists (). iSplit; [done|].
-      iSplitL; [|iApply bi.laterN_intro; by rewrite /= /syn_vt_own /=].
+      iSplitL; [|iApply bi.laterN_intro; by rewrite /= /syn_vtable_own /=].
       iApply (bytes_own_of_bytes with "Pt").
       { rewrite /ty_align /= /uninit_align. destruct (_ && _); [|apply thin_ptr_aligned_1].
         by rewrite -(ty_align_eq ty). }

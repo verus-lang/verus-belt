@@ -84,7 +84,7 @@ Section union_leaves.
     bytes_frz ty l x B ⊢
       ∃ b1 bs b2, ⌜B = inr <$> (b1 ++ bs ++ b2)⌝ ∗ ⌜length bs = syn_bsize (𝔄l !!ₗ i)⌝ ∗
         ⌜x.1 = union_fchunks UL 𝔄l B⌝ ∗
-        union_rest_at UL 𝔄l i l b1 b2 ∗ (l +ₗ union_off UL 𝔄l i) ↦b bs.
+        union_rest_at UL 𝔄l i l b1 b2 ∗ (l +ₗ union_offset UL 𝔄l i) ↦b bs.
   Proof.
     iIntros (Hall) "Fz". iDestruct (bytes_frz_union_chunks with "Fz") as %Hc.
     iDestruct "Fz" as (Hal R fv) "(Hfb & [(%Hl & %fv1 & %Hfv1 & %Hrep) [%HR %Hfv]] & _)".
@@ -93,8 +93,8 @@ Section union_leaves.
     have Hnc := union_frepr_nocells _ _ _ _ _ _ Hfv1 Hrep Hall. subst fv1.
     destruct (plain_inr B) as [BS ->]; [by apply (frepr_plain_of_nocells _ _ _ _ Hrep)|].
     rewrite gfbytes_bytes. rewrite length_fmap in Hlen.
-    have Hb := union_off_bound UL 𝔄l i.
-    set o := union_off UL 𝔄l i. set k := syn_bsize (𝔄l !!ₗ i).
+    have Hb := union_offset_bound UL 𝔄l i.
+    set o := union_offset UL 𝔄l i. set k := syn_bsize (𝔄l !!ₗ i).
     have L1 : length (take o BS) = o by rewrite length_take; lia.
     have L2 : length (take k (drop o BS)) = k by rewrite length_take length_drop; lia.
     have HBS : BS = take o BS ++ take k (drop o BS) ++ drop (o + k) BS.
@@ -118,7 +118,7 @@ Section union_leaves.
       ∃ b1 fp b2 bs, ⌜B = (inr <$> b1) ++ fp ++ (inr <$> b2)⌝ ∗
         ⌜length fp = syn_bsize (𝔄l !!ₗ i)⌝ ∗ ⌜length bs = syn_bsize (𝔄l !!ₗ i)⌝ ∗
         ⌜x.1 = union_fchunks UL 𝔄l B⌝ ∗
-        union_rest_at UL 𝔄l i l b1 b2 ∗ (l +ₗ union_off UL 𝔄l i) ↦b bs.
+        union_rest_at UL 𝔄l i l b1 b2 ∗ (l +ₗ union_offset UL 𝔄l i) ↦b bs.
   Proof.
     iIntros (HE Hoth) "#GC £ Fz". destruct (x.2 -!! i) as [y|] eqn:Hy.
     - iDestruct (bytes_frz_union_split_exact' ty i tyi x y l B Hy Hoth with "Fz")
@@ -139,7 +139,7 @@ Section union_leaves.
   Lemma prfn_bpins_t_uin {UL 𝔄l} rc (xs: plist (λ 𝔅, option (~~𝔅)) 𝔄l) t π :
     prfn_bpins_t (𝔄:=unionₛ UL 𝔄l) (inr (rc, uin_entries xs)) t π.
   Proof.
-    cbn [prfn_bpins_t]. apply popt_all_off_intro=> j a. rewrite uin_entries_lookup.
+    cbn [prfn_bpins_t]. apply popt_all_offset_intro=> j a. rewrite uin_entries_lookup.
     destruct (xs -!! j); [|done]. intros [= <-]. apply prfn_bpins_t_in.
   Qed.
 
@@ -318,28 +318,28 @@ Section union_leaves.
     frepr R (syn_mty (unionₛ UL 𝔄l)) fbs (FVUnion x.1 ces) →
     (fin_to_nat j, fvy) ∈ ces → length bs = syn_bsize (𝔄l !!ₗ j) →
     syn_fval (𝔄:=unionₛ UL 𝔄l)
-      (union_fchunks UL 𝔄l (list_inserts (union_off UL 𝔄l j) (inr <$> bs) fbs), pset x.2 j None) =
-      Some (FVUnion (union_fchunks UL 𝔄l (list_inserts (union_off UL 𝔄l j) (inr <$> bs) fbs))
+      (union_fchunks UL 𝔄l (list_inserts (union_offset UL 𝔄l j) (inr <$> bs) fbs), pset x.2 j None) =
+      Some (FVUnion (union_fchunks UL 𝔄l (list_inserts (union_offset UL 𝔄l j) (inr <$> bs) fbs))
         (filter (λ e: nat * FValue, e.1 ≠ fin_to_nat j) ces)) ∧
-    frepr R (syn_mty (unionₛ UL 𝔄l)) (list_inserts (union_off UL 𝔄l j) (inr <$> bs) fbs)
-      (FVUnion (union_fchunks UL 𝔄l (list_inserts (union_off UL 𝔄l j) (inr <$> bs) fbs))
+    frepr R (syn_mty (unionₛ UL 𝔄l)) (list_inserts (union_offset UL 𝔄l j) (inr <$> bs) fbs)
+      (FVUnion (union_fchunks UL 𝔄l (list_inserts (union_offset UL 𝔄l j) (inr <$> bs) fbs))
         (filter (λ e: nat * FValue, e.1 ≠ fin_to_nat j) ces)).
   Proof.
     intros Hx Hr Hin Hlbs.
-    remember (list_inserts (union_off UL 𝔄l j) (inr <$> bs) fbs) as fbs' eqn:Efbs'.
+    remember (list_inserts (union_offset UL 𝔄l j) (inr <$> bs) fbs) as fbs' eqn:Efbs'.
     remember (filter (λ e: nat * FValue, e.1 ≠ fin_to_nat j) ces) as ces' eqn:Eces'.
     have HL := union_lay_wf UL _ (syn_mty_wf_list 𝔄l).
     destruct HL as (HlenL & Hwf & Hcov).
     have Hwf' := Hwf. apply mty_wf_union_inv in Hwf' as ((Hbd & _ & Hchb) & _ & _).
     destruct (union_frepr_chunks _ _ _ _ _ _ Hx Hr) as (Hx1 & Hlen & _).
-    have Hb := union_off_bound UL 𝔄l j.
+    have Hb := union_offset_bound UL 𝔄l j.
     have Hn : syn_bsize (𝔄l !!ₗ j) = mty_size (syn_mty (𝔄l !!ₗ j)) by done.
     have Hlen' : length fbs' = length fbs by rewrite Efbs' length_inserts.
     have Hfj := union_fields_lookup UL 𝔄l j.
-    have Hout : ∀ p, ¬ (union_off UL 𝔄l j ≤ p < union_off UL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat →
+    have Hout : ∀ p, ¬ (union_offset UL 𝔄l j ≤ p < union_offset UL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat →
         fbs' !! p = fbs !! p.
     { intros p Hp. rewrite Efbs'. apply list_lookup_inserts_out. rewrite length_fmap Hlbs. lia. }
-    have Hinj : ∀ p fb, (union_off UL 𝔄l j ≤ p < union_off UL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat →
+    have Hinj : ∀ p fb, (union_offset UL 𝔄l j ≤ p < union_offset UL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat →
         fbs' !! p = Some fb → is_plain fb.
     { intros p fb Hp. rewrite Efbs' list_lookup_inserts; [|rewrite length_fmap; lia|].
       - intros (b & _ & ->)%list_lookup_fmap_Some. by eexists.
@@ -362,31 +362,31 @@ Section union_leaves.
     (* The fields of the other cell entries and of the cell-free entries are apart from
        field [j]. *)
     have Hapc : ∀ k e f, ces !! k = Some e → ufs !! k = Some f → e.1 ≠ fin_to_nat j →
-        (f.1 + mty_size f.2 ≤ union_off UL 𝔄l j ∨
-         union_off UL 𝔄l j + syn_bsize (𝔄l !!ₗ j) ≤ f.1)%nat.
+        (f.1 + mty_size f.2 ≤ union_offset UL 𝔄l j ∨
+         union_offset UL 𝔄l j + syn_bsize (𝔄l !!ₗ j) ≤ f.1)%nat.
     { intros k e [o2 m2] Hk Hf Hne.
       have Hkk : k ≠ kj. { intros ->. rewrite Hkj in Hk. injection Hk as <-. by apply Hne. }
       have := Hdisj k kj o2 m2 _ _ Hkk Hf Hufj. simpl. lia. }
-    have Hapf : ∀ k f fv, zip (union_lay UL (syn_mty <$> 𝔄l)).(ul_offs) (syn_mty <$> 𝔄l) !! k = Some f →
+    have Hapf : ∀ k f fv, zip (union_lay UL (syn_mty <$> 𝔄l)).(ul_offsets) (syn_mty <$> 𝔄l) !! k = Some f →
         ovs !! k = Some (Some (Some fv)) → fv_cells fv = [] →
-        (f.1 + mty_size f.2 ≤ union_off UL 𝔄l j ∨
-         union_off UL 𝔄l j + syn_bsize (𝔄l !!ₗ j) ≤ f.1)%nat.
+        (f.1 + mty_size f.2 ≤ union_offset UL 𝔄l j ∨
+         union_offset UL 𝔄l j + syn_bsize (𝔄l !!ₗ j) ≤ f.1)%nat.
     { intros k f fv Hf Hov Hc. destruct (HentX k f fv Hf Hov Hc) as (_ & _ & _ & Hap).
       have Hm := Forall_lookup_1 _ _ _ _ Hap Hufj. simpl in Hm. lia. }
     have Hces'_in : ∀ e, e ∈ ces' ↔ e ∈ ces ∧ e.1 ≠ fin_to_nat j.
     { intros e. rewrite Eces' elem_of_list_filter. naive_solver. }
     set ufs' := omap (λ e: nat * FValue,
-      zip (union_lay UL (syn_mty <$> 𝔄l)).(ul_offs) (syn_mty <$> 𝔄l) !! e.1) ces'.
+      zip (union_lay UL (syn_mty <$> 𝔄l)).(ul_offsets) (syn_mty <$> 𝔄l) !! e.1) ces'.
     have Hufs' : Forall2 (λ e f,
-        zip (union_lay UL (syn_mty <$> 𝔄l)).(ul_offs) (syn_mty <$> 𝔄l) !! e.1 = Some f) ces' ufs'.
+        zip (union_lay UL (syn_mty <$> 𝔄l)).(ul_offsets) (syn_mty <$> 𝔄l) !! e.1 = Some f) ces' ufs'.
     { apply omap_Forall2_is_Some. intros e (He & _)%Hces'_in.
       apply elem_of_list_lookup in He as [k Hk]. destruct (Forall2_lookup_l _ _ _ _ _ Hufs Hk) as (f & _ & Hf).
       rewrite Hf. by eexists. }
     have Hufs'_in : ∀ f, f ∈ ufs' ↔ ∃ e, (e ∈ ces ∧ e.1 ≠ fin_to_nat j) ∧
-        zip (union_lay UL (syn_mty <$> 𝔄l)).(ul_offs) (syn_mty <$> 𝔄l) !! e.1 = Some f.
+        zip (union_lay UL (syn_mty <$> 𝔄l)).(ul_offsets) (syn_mty <$> 𝔄l) !! e.1 = Some f.
     { intros f. rewrite /ufs' elem_of_list_omap. setoid_rewrite Hces'_in. done. }
     have Hufs_in : ∀ f, f ∈ ufs → ∃ e, e ∈ ces ∧
-        zip (union_lay UL (syn_mty <$> 𝔄l)).(ul_offs) (syn_mty <$> 𝔄l) !! e.1 = Some f.
+        zip (union_lay UL (syn_mty <$> 𝔄l)).(ul_offsets) (syn_mty <$> 𝔄l) !! e.1 = Some f.
     { intros f. rewrite -Hufs_eq elem_of_list_omap. done. }
     have Hsub : ∀ f, f ∈ ufs' → f ∈ ufs.
     { intros f (e & [He _] & Hef)%Hufs'_in. rewrite -Hufs_eq elem_of_list_omap. by exists e. }
@@ -395,7 +395,7 @@ Section union_leaves.
     (* The fields of the other cell entries, at the new bytes. *)
     have Hpl' : ∀ p fb, fbs' !! p = Some fb → ¬ in_field ufs' p → is_plain fb.
     { intros p fb Hp Hnin.
-      destruct (decide (union_off UL 𝔄l j ≤ p < union_off UL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat)
+      destruct (decide (union_offset UL 𝔄l j ≤ p < union_offset UL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat)
         as [Hr'|Hr']; [by apply (Hinj p)|].
       rewrite Hout // in Hp. apply (Hpad p fb Hp). intros (f & Hf & Hpf). apply Hnin.
       destruct (Hufs_in f Hf) as (e & He & Hef). exists f. split; [|done]. apply Hufs'_in.
@@ -439,7 +439,7 @@ Section union_leaves.
       - apply Is_true_true_2, ulabels_okb_intro. intros kk c ch p g Hc Hch Hp.
         rewrite /union_fchunks /union_chs /fchunks list_lookup_fmap Hch in Hc. injection Hc as <-.
         rewrite lookup_list_slice in Hp. case_decide as Hpl; [|done].
-        have Hnj : ¬ (union_off UL 𝔄l j ≤ ch.1 + p < union_off UL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat.
+        have Hnj : ¬ (union_offset UL 𝔄l j ≤ ch.1 + p < union_offset UL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat.
         { intros Hr'. destruct (Hinj _ _ Hr' Hp) as [? [=]]. }
         rewrite Hout // in Hp.
         destruct (decide (in_field ufs (ch.1 + p))) as [(f & Hf & Hpf)|Hnin]; last first.
@@ -511,36 +511,36 @@ Section union_leaves.
     lazyE ∪ ↑gcellsN ⊆ E →
     gcells_ctx -∗ £ 1 -∗ bytes_frz T l x B ={E}=∗ ∃ fb, ⌜ufield_forget j x fb⌝ ∗
       bytes_frz T l (union_merge UL 𝔄l x.1 j fb, pset x.2 j None)
-        (list_inserts (union_off UL 𝔄l j) fb B).
+        (list_inserts (union_offset UL 𝔄l j) fb B).
   Proof.
     iIntros (HE) "#GC £ Fz". iDestruct (bytes_frz_union_chunks with "Fz") as %Hc.
     iDestruct (bytes_frz_length with "Fz") as %HlB. rewrite syn_bsize_union in HlB.
     destruct x as [rc os]. cbn [fst snd] in Hc |- *.
-    have Hb := union_off_bound UL 𝔄l j.
+    have Hb := union_offset_bound UL 𝔄l j.
     have Hmerge : ∀ fb, length fb = syn_bsize (𝔄l !!ₗ j) →
-        union_merge UL 𝔄l rc j fb = union_fchunks UL 𝔄l (list_inserts (union_off UL 𝔄l j) fb B).
+        union_merge UL 𝔄l rc j fb = union_fchunks UL 𝔄l (list_inserts (union_offset UL 𝔄l j) fb B).
     { intros fb Hl.
-      have HB : B = take (union_off UL 𝔄l j) B ++
-          list_slice (union_off UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)) B ++
-          drop (union_off UL 𝔄l j + syn_bsize (𝔄l !!ₗ j)) B.
+      have HB : B = take (union_offset UL 𝔄l j) B ++
+          list_slice (union_offset UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)) B ++
+          drop (union_offset UL 𝔄l j + syn_bsize (𝔄l !!ₗ j)) B.
       { by rewrite /list_slice -drop_drop !take_drop. }
       rewrite Hc (list_inserts_split B fb); [|lia]. rewrite Hl {1}HB.
       apply union_merge_fchunks; [rewrite length_take; lia|].
       rewrite Hl /list_slice length_take length_drop. lia. }
-    have Hslen : length (list_slice (union_off UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)) B) =
+    have Hslen : length (list_slice (union_offset UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)) B) =
         syn_bsize (𝔄l !!ₗ j).
     { rewrite /list_slice length_take length_drop. lia. }
-    have Hins : list_inserts (union_off UL 𝔄l j)
-        (list_slice (union_off UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)) B) B = B.
+    have Hins : list_inserts (union_offset UL 𝔄l j)
+        (list_slice (union_offset UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)) B) B = B.
     { apply list_eq=> p.
-      destruct (decide (union_off UL 𝔄l j ≤ p < union_off UL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat)
+      destruct (decide (union_offset UL 𝔄l j ≤ p < union_offset UL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat)
         as [Hp|Hp].
       - rewrite list_lookup_inserts; [|rewrite Hslen; lia|lia].
         rewrite lookup_list_slice decide_True; [|lia]. f_equal. lia.
       - apply list_lookup_inserts_out. rewrite Hslen. lia. }
     destruct (os -!! j) as [y|] eqn:Hy; last first.
     { (* An invalid entry: nothing changes. *)
-      iModIntro. iExists (list_slice (union_off UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)) B). iSplit.
+      iModIntro. iExists (list_slice (union_offset UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)) B). iSplit.
       - iPureIntro. rewrite /ufield_forget /= Hy. split; [exact Hslen|].
         rewrite Hmerge // Hins. done.
       - rewrite Hmerge // Hins -Hc -Hy pset_lookup_id. done. }
@@ -551,9 +551,9 @@ Section union_leaves.
       as (fvy & Hfy & Hry & ces & -> & Hor). cbn [fst] in *.
     destruct (decide (fv_cells fvy = [])) as [Hnc|Hnc].
     { (* No cells in entry [j]: the bytes do not change. *)
-      destruct (plain_inr (list_slice (union_off UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)) B)) as [bs Hbs].
+      destruct (plain_inr (list_slice (union_offset UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)) B)) as [bs Hbs].
       { apply (frepr_plain_of_nocells _ _ _ _ Hry Hnc). }
-      iModIntro. iExists (list_slice (union_off UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)) B). iSplit.
+      iModIntro. iExists (list_slice (union_offset UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)) B). iSplit.
       - iPureIntro. rewrite /ufield_forget /= Hy. split; [exact Hslen|]. split; [by exists bs|].
         rewrite Hmerge // Hins -Hc. done.
       - rewrite Hmerge // Hins -Hc.
@@ -573,7 +573,7 @@ Section union_leaves.
     iDestruct (big_sepL_elem_of _ _ (fin_to_nat j, fvy) with "Cj") as "Cj".
     { apply elem_of_list_filter. split; [simpl; intros Hne; by apply Hne|exact Hin]. }
     iEval (cbn [fst snd]; rewrite Hfl) in "Cj".
-    iEval (rewrite (gfbytes_slice l B (union_off UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j))); [|lia]) in "Hfb".
+    iEval (rewrite (gfbytes_slice l B (union_offset UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j))); [|lia]) in "Hfb".
     iDestruct "Hfb" as "(F1 & Fj & F2)".
     iMod (gcells_forget_agree with "GC £ Fj Cj") as (bs) "[Hbs [%Hlbs %Hag]]";
       [done|apply syn_mty_wf|done|exact Hry|].
@@ -585,17 +585,17 @@ Section union_leaves.
     { iPureIntro. rewrite /ufield_forget /= Hy. split; [by rewrite length_fmap|].
       split; [by exists bs|].
       rewrite Hmerge ?length_fmap // Hc. apply fchunks_keep_plain=> q b Hq.
-      destruct (decide (union_off UL 𝔄l j ≤ q < union_off UL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat)
+      destruct (decide (union_offset UL 𝔄l j ≤ q < union_offset UL 𝔄l j + syn_bsize (𝔄l !!ₗ j))%nat)
         as [Hr|Hr].
       - rewrite list_lookup_inserts; [|rewrite length_fmap; lia|lia].
-        rewrite list_lookup_fmap (Hag (q - union_off UL 𝔄l j)%nat b); [done|].
+        rewrite list_lookup_fmap (Hag (q - union_offset UL 𝔄l j)%nat b); [done|].
         rewrite lookup_list_slice decide_True; [|lia].
-        by rewrite (_ : (union_off UL 𝔄l j + (q - union_off UL 𝔄l j) = q)%nat); [|lia].
+        by rewrite (_ : (union_offset UL 𝔄l j + (q - union_offset UL 𝔄l j) = q)%nat); [|lia].
       - rewrite list_lookup_inserts_out //. rewrite length_fmap Hlbs. lia. }
     rewrite Hmerge ?length_fmap //.
     iSplit; [done|]. iExists R, _.
     iSplitL "F1 Hbs F2".
-    { rewrite (gfbytes_slice l (list_inserts _ _ B) (union_off UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)));
+    { rewrite (gfbytes_slice l (list_inserts _ _ B) (union_offset UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)));
         [|rewrite length_inserts; lia].
       rewrite (list_inserts_split B (inr <$> bs)); [|rewrite length_fmap; lia].
       rewrite length_fmap Hlbs.
@@ -1133,7 +1133,7 @@ Section union_rules.
       (const +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl))])
       (λ post '-[x], λ mask π, ∀ fb, ufield_forget j (pctx_get K x.1) fb →
         post -[(pctx_bset K (pctx_set K x.1 (union_merge UL 𝔄l (pctx_get K x.1).1 j fb,
-          pset (pctx_get K x.1).2 j None)) (union_off UL 𝔄l j) fb, x.2)] mask π).
+          pset (pctx_get K x.1).2 j None)) (union_offset UL 𝔄l j) fb, x.2)] mask π).
   Proof.
     iIntros (Alv tid post mask iκs [x []]) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [Tp _] Obs".
     destruct x as [x₀ ζm].
@@ -1158,17 +1158,17 @@ Section union_rules.
     iMod ("Cl" $! y' _ dh gh D with "[%] ⧖ G' P Pt Gho") as "[Own H1]"; [lia|].
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
     (* The records above the leaf agree with its old bytes. *)
-    have Hx' : pctx_bset K (pctx_set K x₀ y') 0 (list_inserts (union_off UL 𝔄l j) fb B) =
-        pctx_bset K (pctx_set K x₀ y') (union_off UL 𝔄l j) fb.
-    { rewrite !pctx_bset_set //. destruct Hag as (_ & Hag & _). rewrite (Hag (union_off UL 𝔄l j) fb) //.
-      destruct Hfb as [Hlfb _]. have := union_off_bound UL 𝔄l j. rewrite Hlfb HlB. lia. }
+    have Hx' : pctx_bset K (pctx_set K x₀ y') 0 (list_inserts (union_offset UL 𝔄l j) fb B) =
+        pctx_bset K (pctx_set K x₀ y') (union_offset UL 𝔄l j) fb.
+    { rewrite !pctx_bset_set //. destruct Hag as (_ & Hag & _). rewrite (Hag (union_offset UL 𝔄l j) fb) //.
+      destruct Hfb as [Hlfb _]. have := union_offset_bound UL 𝔄l j. rewrite Hlfb HlB. lia. }
     iDestruct (vplace_at_close K _ (pctx_bset K (pctx_set K x₀ y') 0
-      (list_inserts (union_off UL 𝔄l j) fb B)) _ D with "⧖ ⧗p [Own]") as "Own"; [done| |].
+      (list_inserts (union_offset UL 𝔄l j) fb B)) _ D with "⧖ ⧗p [Own]") as "Own"; [done| |].
     { rewrite pctx_get_bset pctx_get_set // pctx_bset_set // pctx_vrfn_set //. by apply pctx_in_bset. }
     rewrite Hx'.
     iDestruct (vplace_at_own_intro with "Own") as "Own".
     wp_seq. wp_seq. wp_seq.
-    iExists -[(pctx_bset K (pctx_set K x₀ y') (union_off UL 𝔄l j) fb, ζm)].
+    iExists -[(pctx_bset K (pctx_set K x₀ y') (union_offset UL 𝔄l j) fb, ζm)].
     iFrame "L I". iSplitR "Obs". { iSplit; [|done]. iExists _. by iFrame. }
     iApply (proph_obs_impl with "Obs")=> π Hπ. by apply Hπ.
   Qed.
@@ -1182,7 +1182,7 @@ Section union_rules.
       (λ post '-[x], λ mask π, ∀ fb, ufield_forget j (pctx_get (POwn n K) x.1) fb →
         post -[(pctx_bset (POwn n K) (pctx_set (POwn n K) x.1
           (union_merge UL 𝔄l (pctx_get (POwn n K) x.1).1 j fb, pset (pctx_get (POwn n K) x.1).2 j None))
-          (union_off UL 𝔄l j) fb, x.2)] mask π).
+          (union_offset UL 𝔄l j) fb, x.2)] mask π).
   Proof.
     intros. have ? : PctxUExcl (POwn n K) by exact PctxUExcl0.
     by apply (type_union_invalidate_leaf_cell_vplace_instr _ _ _ _ (POwn n K)).
@@ -1340,18 +1340,18 @@ Section union_rules.
   Proof. intros. by apply (type_union_validate_leaf_vplace_instr _ _ _ _ (POwn n K)). Qed.
 
   (** A fold over the entries of a union that ignores entry [i] is the fold without it. *)
-  Lemma popt_fold_off_pset_none {A B} {F: A → Type} (f: ∀ X, nat → F X → B → B) {Xl: list A}
-      offs (xl: plist (λ X, option (F X)) Xl) (i: fin (length Xl)) b :
-    (∀ a acc, xl -!! i = Some a → f _ (nth (fin_to_nat i) offs 0%nat) a acc = acc) →
-    popt_fold_off f offs (pset xl i None) b = popt_fold_off f offs xl b.
+  Lemma popt_fold_offset_pset_none {A B} {F: A → Type} (f: ∀ X, nat → F X → B → B) {Xl: list A}
+      offsets (xl: plist (λ X, option (F X)) Xl) (i: fin (length Xl)) b :
+    (∀ a acc, xl -!! i = Some a → f _ (nth (fin_to_nat i) offsets 0%nat) a acc = acc) →
+    popt_fold_offset f offsets (pset xl i None) b = popt_fold_offset f offsets xl b.
   Proof.
-    induction Xl as [|X Xl IH] in offs, xl, i |- *; [inv_fin i|]. destruct xl as [o xl].
+    induction Xl as [|X Xl IH] in offsets, xl, i |- *; [inv_fin i|]. destruct xl as [o xl].
     inv_fin i.
     - intros H. simpl. destruct o as [a|]; [|done].
-      have := H a (popt_fold_off f (tail offs) xl b) eq_refl. by destruct offs.
+      have := H a (popt_fold_offset f (tail offsets) xl b) eq_refl. by destruct offsets.
     - intros i H. simpl. rewrite (IH _ _ i); [done|].
       intros a acc Ha. have Hf := H a acc Ha. have E : ∀ k, nth k (@nil nat) 0%nat = 0%nat by intros [|k].
-      destruct offs as [|o' offs]; [cbn [tail] in *; rewrite E; rewrite E in Hf; exact Hf|exact Hf].
+      destruct offsets as [|o' offsets]; [cbn [tail] in *; rewrite E; rewrite E in Hf; exact Hf|exact Hf].
   Qed.
 
   (** The number of elements of [l] that satisfy [Q] or are [j], for [j ∈ l], [¬ Q j]. *)
@@ -1382,16 +1382,16 @@ Section union_rules.
   (** A field that covers the byte [k] is not valid any more: one field less covers it. *)
   Lemma ucover_insert_false UL 𝔄l (vm: list bool) (j: fin (length 𝔄l)) k :
     vm !! fin_to_nat j = Some true →
-    ucover UL 𝔄l vm k = ((if bytes_backend.in_range (union_off UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)) k
+    ucover UL 𝔄l vm k = ((if bytes_backend.in_range (union_offset UL 𝔄l j) (syn_bsize (𝔄l !!ₗ j)) k
       then 1 else 0) + ucover UL 𝔄l (<[fin_to_nat j:=false]> vm) k)%nat.
   Proof.
     intros Hj. rewrite /ucover /bytes_backend.in_range.
     set Q := (λ i: fin (length 𝔄l), <[fin_to_nat j:=false]> vm !! fin_to_nat i = Some true ∧
-      union_off UL 𝔄l i ≤ k < union_off UL 𝔄l i + syn_bsize (𝔄l !!ₗ i))%nat.
+      union_offset UL 𝔄l i ≤ k < union_offset UL 𝔄l i + syn_bsize (𝔄l !!ₗ i))%nat.
     have HQj : ¬ Q j by rewrite /Q list_lookup_insert; [intros [[=] _]|apply lookup_lt_Some in Hj].
     have HQ : ∀ i: fin (length 𝔄l), i ≠ j →
       (vm !! fin_to_nat i = Some true ∧
-        union_off UL 𝔄l i ≤ k < union_off UL 𝔄l i + syn_bsize (𝔄l !!ₗ i))%nat ↔ Q i.
+        union_offset UL 𝔄l i ≤ k < union_offset UL 𝔄l i + syn_bsize (𝔄l !!ₗ i))%nat ↔ Q i.
     { intros i Hne. rewrite /Q list_lookup_insert_ne //. intros ?%fin_to_nat_inj. done. }
     case_bool_decide as Hr.
     - rewrite (list_filter_iff _ (λ i, Q i ∨ i = j)); last first.
@@ -1425,7 +1425,7 @@ Section union_rules.
     prfn_bmask (𝔄:=unionₛ UL 𝔄l) (inr (rc, pset rs j None)) n π =
       prfn_bmask (𝔄:=unionₛ UL 𝔄l) (inr (rc, rs)) n π.
   Proof.
-    intros H. cbn [prfn_bmask snd]. apply popt_fold_off_pset_none. intros a acc Ha.
+    intros H. cbn [prfn_bmask snd]. apply popt_fold_offset_pset_none. intros a acc Ha.
     rewrite H //. apply bmask_merge_none.
   Qed.
 
@@ -1434,7 +1434,7 @@ Section union_rules.
       replicate (syn_bsize (𝔄l !!ₗ j)) None) →
     prfn_uchunks (UL:=UL) rc (pset rs j None) π = prfn_uchunks (UL:=UL) rc rs π.
   Proof.
-    intros H. rewrite /prfn_uchunks. apply popt_fold_off_pset_none. intros a acc Ha.
+    intros H. rewrite /prfn_uchunks. apply popt_fold_offset_pset_none. intros a acc Ha.
     rewrite H //. apply uover_none.
   Qed.
 
@@ -1449,13 +1449,13 @@ Section union_rules.
     union_msep UL rs →
     (∀ a π, rs -!! j = Some a → prfn_bmask a (syn_bsize (𝔄l !!ₗ j)) π =
       replicate (syn_bsize (𝔄l !!ₗ j)) None) →
-    (∀ π, tπs j π = bt_leaf fbj) → fbj = fslice (union_off UL 𝔄l j) (𝔄l !!ₗ j) fbs →
+    (∀ π, tπs j π = bt_leaf fbj) → fbj = fslice (union_offset UL 𝔄l j) (𝔄l !!ₗ j) fbs →
     Forall is_plain fbj →
     union_frest UL 𝔄l rc (<[fin_to_nat j:=false]> vm) fbs.
   Proof.
     intros Hvj Hsj Hlen Htp [Hpl (B & HB & Hrc & HBk)] [Hcp _] Hms Hmj Htj Hfj Hpj.
-    set o := union_off UL 𝔄l j. set n := syn_bsize (𝔄l !!ₗ j).
-    have Hbnd : (o + n ≤ length fbs)%nat by rewrite Hlen; apply union_off_bound.
+    set o := union_offset UL 𝔄l j. set n := syn_bsize (𝔄l !!ₗ j).
+    have Hbnd : (o + n ≤ length fbs)%nat by rewrite Hlen; apply union_offset_bound.
     have Hlj : length fbj = n by rewrite Hfj /fslice length_list_slice_le.
     have Hfree : ∀ k, ufree UL 𝔄l (<[fin_to_nat j:=false]> vm) k →
         ufree UL 𝔄l vm k ∨ (o ≤ k < o + n)%nat.
@@ -1477,8 +1477,8 @@ Section union_rules.
       have HT := fchunks_lookup_map _ _ _ _ Hcp kk (co, cn) _ (k - co)%nat b Hkk Hc Hcb.
       cbn [fst] in HT. replace (co + (k - co))%nat with k in HT by lia.
       rewrite popt_fold_uf_at_none in HT; last first.
-      { intros i a Ha Hoi. change (nth (fin_to_nat i) (union_offs UL 𝔄l) 0%nat)
-          with (union_off UL 𝔄l i) in *.
+      { intros i a Ha Hoi. change (nth (fin_to_nat i) (union_offsets UL 𝔄l) 0%nat)
+          with (union_offset UL 𝔄l i) in *.
         destruct (decide (i = j)) as [->|Hne].
         - rewrite (Hmj a π Ha) lookup_replicate_2 //. lia.
         - apply (Hms j i a); [done|done|done|]. lia. }
@@ -1564,8 +1564,8 @@ Section union_rules.
     rewrite /ofty_owned_atb bkfrz_b bytes_frz_b_g. iDestruct "B" as "[T Fz]".
     iDestruct (bytes_frz_g_nocell_plain with "Fz") as %Hpj; [done|].
     iDestruct (bytes_frz_g_length with "Fz") as %Hlj.
-    set o' := union_off UL 𝔄l j. set n := syn_bsize (𝔄l !!ₗ j).
-    have Hbnd : (o' + n ≤ length fbs)%nat by rewrite Hlen; apply union_off_bound.
+    set o' := union_offset UL 𝔄l j. set n := syn_bsize (𝔄l !!ₗ j).
+    have Hbnd : (o' + n ≤ length fbs)%nat by rewrite Hlen; apply union_offset_bound.
     have Hlj' : length fbj = n by rewrite Hlj.
     iDestruct (bkslots_agree with "Sl T") as %Hag; [lia|].
     have Hfj : fbj = fslice o' (𝔄l !!ₗ j) fbs.
@@ -1762,13 +1762,13 @@ Section union_write.
       `{!PctxNoShr K} `{!PctxVRoot K} `{!PctxUExcl K} (tyl: typel 𝔄l) i :
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl)); pb ◁ᵥ (tyl +!! i)]
-      ((pctx_vexpr K p +ₗ #(union_off UL 𝔄l i))%E <-{(ty_mty (tyl +!! i))} pb)
+      ((pctx_vexpr K p +ₗ #(union_offset UL 𝔄l i))%E <-{(ty_mty (tyl +!! i))} pb)
       (λ _, +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl))])
       (λ post '-[x; b], λ mask π, uothers_nocell (UL:=UL) i (pctx_get K x.1) ∧ ∀ fb, syn_fbytes_ok b fb →
         (syn_nocell (𝔄l !!ₗ i) →
           is_Some (syn_val ((union_merge UL 𝔄l (pctx_get K x.1).1 i fb, ponly i (Some b)) : ~~(unionₛ UL 𝔄l)))) →
         post -[(pctx_bset K (pctx_set K x.1 (union_merge UL 𝔄l (pctx_get K x.1).1 i fb, ponly i (Some b)))
-          (union_off UL 𝔄l i) fb, x.2)] mask π).
+          (union_offset UL 𝔄l i) fb, x.2)] mask π).
   Proof.
     iIntros (Alv tid post mask iκs [x [b []]])
       "#LFT #LCNT #TIME #PROPH #UNIQ #E L I (Tp & Tb & _) Obs".
@@ -1802,7 +1802,7 @@ Section union_write.
        out); the old entries are leaked. *)
     iMod (bytes_frz_union_forget_split _ i (tyl +!! i) with "GC £g Pt")
       as (b1 fp b2 bs -> Hlfp Hlen Hc) "[Rest Hbs]"; [solve_ndisj|done|].
-    iAssert ⌜length b1 = union_off UL 𝔄l i⌝%I as %Hb1.
+    iAssert ⌜length b1 = union_offset UL 𝔄l i⌝%I as %Hb1.
     { iDestruct "Rest" as "(_ & _ & [%H1 _] & _)". done. }
     iApply wp_fupd.
     iApply (wp_val_cells_store_frz with "[$Hbs $Hcb]");
@@ -1833,14 +1833,14 @@ Section union_write.
     { iApply (persistent_time_receipt_mono with "⧖D"). rewrite /Dn. lia. }
     (* The records above the leaf agree with its old bytes. *)
     have -> : pctx_bset K (pctx_set K x₀ (cs, ponly i (Some b))) 0 ((inr <$> b1) ++ fb ++ (inr <$> b2)) =
-        pctx_bset K (pctx_set K x₀ (cs, ponly i (Some b))) (union_off UL 𝔄l i) fb.
-    { rewrite !pctx_bset_set //. destruct Hag as (_ & Hag & _). rewrite (Hag (union_off UL 𝔄l i) fb).
+        pctx_bset K (pctx_set K x₀ (cs, ponly i (Some b))) (union_offset UL 𝔄l i) fb.
+    { rewrite !pctx_bset_set //. destruct Hag as (_ & Hag & _). rewrite (Hag (union_offset UL 𝔄l i) fb).
       - rewrite -Hb1 -(length_fmap (inr : abyte → fbyte) b1) list_inserts_mid //.
         by rewrite Hlfp Hlfb.
       - rewrite !length_app !length_fmap. lia. }
     iDestruct (vplace_at_own_intro with "Own") as "Own".
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
-    iModIntro. iExists -[(pctx_bset K (pctx_set K x₀ (cs, ponly i (Some b))) (union_off UL 𝔄l i) fb, ζm)].
+    iModIntro. iExists -[(pctx_bset K (pctx_set K x₀ (cs, ponly i (Some b))) (union_offset UL 𝔄l i) fb, ζm)].
     iFrame "L I".
     iSplitR "Obs". { iSplit; [|done]. iExists _. by iFrame. }
     iApply (proph_obs_impl with "Obs")=> π Hπ. apply (proj2 Hπ); [done|].
@@ -1957,14 +1957,14 @@ Section union_write.
       `{!PctxNoShr K} `{!PctxVRoot K} `{!PctxUExcl K} (tyl: typel 𝔄l) vm i :
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (UnionLty UL tyl (uleaves tyl vm)); pb ◁ᵥ (tyl +!! i)]
-      ((pctx_vexpr K p +ₗ #(union_off UL 𝔄l i))%E <-{(ty_mty (tyl +!! i))} pb)
+      ((pctx_vexpr K p +ₗ #(union_offset UL 𝔄l i))%E <-{(ty_mty (tyl +!! i))} pb)
       (λ _, +[p ◁ₗ pctx_plug K (UnionLty UL tyl
         (uleaves tyl (<[fin_to_nat i:=true]> (replicate (length 𝔄l) false))))])
       (λ post '-[x; b], λ mask π, uothers_nocell (UL:=UL) i (pctx_get K x.1) ∧ ∀ fb, syn_fbytes_ok b fb →
         (syn_nocell (𝔄l !!ₗ i) →
           is_Some (syn_val ((union_merge UL 𝔄l (pctx_get K x.1).1 i fb, ponly i (Some b)) : ~~(unionₛ UL 𝔄l)))) →
         post -[(pctx_bset K (pctx_set K x.1 (union_merge UL 𝔄l (pctx_get K x.1).1 i fb, ponly i (Some b)))
-          (union_off UL 𝔄l i) fb, x.2)] mask π).
+          (union_offset UL 𝔄l i) fb, x.2)] mask π).
   Proof.
     iIntros (Alv tid post mask iκs [x [b []]])
       "#LFT #LCNT #TIME #PROPH #UNIQ #E L I (Tp & Tb & _) Obs".
@@ -2022,7 +2022,7 @@ Section union_write.
        out); the old entries are leaked. *)
     iMod (bytes_frz_union_forget_split _ i (tyl +!! i) with "GC £g Pt")
       as (b1 fp b2 bs -> Hlfp Hlen Hc) "[Rest Hbs]"; [solve_ndisj|done|].
-    iAssert ⌜length b1 = union_off UL 𝔄l i⌝%I as %Hb1.
+    iAssert ⌜length b1 = union_offset UL 𝔄l i⌝%I as %Hb1.
     { iDestruct "Rest" as "(_ & _ & [%H1 _] & _)". done. }
     iApply wp_fupd.
     iApply (wp_val_cells_store_frz with "[$Hbs $Hcb]");
@@ -2052,12 +2052,12 @@ Section union_write.
     { iApply (persistent_time_receipt_mono with "⧖D"). rewrite /Dn. lia. }
     (* The records above the leaf agree with its old bytes. *)
     have -> : pctx_bset K (pctx_set K x₀ (cs, ponly i (Some b))) 0 ((inr <$> b1) ++ fb ++ (inr <$> b2)) =
-        pctx_bset K (pctx_set K x₀ (cs, ponly i (Some b))) (union_off UL 𝔄l i) fb.
-    { rewrite !pctx_bset_set //. destruct Hag as (_ & Hag & _). rewrite (Hag (union_off UL 𝔄l i) fb).
+        pctx_bset K (pctx_set K x₀ (cs, ponly i (Some b))) (union_offset UL 𝔄l i) fb.
+    { rewrite !pctx_bset_set //. destruct Hag as (_ & Hag & _). rewrite (Hag (union_offset UL 𝔄l i) fb).
       - rewrite -Hb1 -(length_fmap (inr : abyte → fbyte) b1) list_inserts_mid //.
         by rewrite Hlfp Hlfb.
       - rewrite !length_app !length_fmap. lia. }
-    set x' := pctx_bset K (pctx_set K x₀ (cs, ponly i (Some b))) (union_off UL 𝔄l i) fb.
+    set x' := pctx_bset K (pctx_set K x₀ (cs, ponly i (Some b))) (union_offset UL 𝔄l i) fb.
     (* The leaf is unfolded into the union of the leaf of field [i]. *)
     have Hy' : pctx_get K x' = (cs, ponly i (Some b)) by rewrite /x' pctx_get_bset pctx_get_set.
     have Hp' : upat_p (pctx_get K x').2 = hcmap (λ _ o, bool_decide (is_Some o)) (usel tyl vm').
@@ -2098,7 +2098,7 @@ Section union_write.
       (const +[p ◁ₗ pctx_plug K (UnionLty UL tyl (uleaves tyl (<[fin_to_nat j:=false]> vm)))])
       (λ post '-[x], λ mask π, ∀ fb, ufield_forget j (pctx_get K x.1) fb →
         post -[(pctx_bset K (pctx_set K x.1 (union_merge UL 𝔄l (pctx_get K x.1).1 j fb,
-          pset (pctx_get K x.1).2 j None)) (union_off UL 𝔄l j) fb, x.2)] mask π).
+          pset (pctx_get K x.1).2 j None)) (union_offset UL 𝔄l j) fb, x.2)] mask π).
   Proof.
     iIntros (Alv tid post mask iκs [x []]) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [Tp _] Obs".
     destruct x as [x₀ ζm].
@@ -2149,15 +2149,15 @@ Section union_write.
     iDestruct (union_ty_own_laterN_drop_at _ _ 0 j (union_merge UL 𝔄l (pctx_get K x₀).1 j fb)
       with "Gho") as "Gho".
     iMod ("Cl" $! y' _ dh gh D with "[%] ⧖ G' P Pt Gho") as "[Own H1]"; [lia|].
-    have Hx' : pctx_bset K (pctx_set K x₀ y') 0 (list_inserts (union_off UL 𝔄l j) fb B) =
-        pctx_bset K (pctx_set K x₀ y') (union_off UL 𝔄l j) fb.
-    { rewrite !pctx_bset_set //. destruct Hag as (_ & Hag & _). rewrite (Hag (union_off UL 𝔄l j) fb) //.
-      destruct Hfb as [Hlfb _]. have := union_off_bound UL 𝔄l j. rewrite Hlfb HlB. lia. }
+    have Hx' : pctx_bset K (pctx_set K x₀ y') 0 (list_inserts (union_offset UL 𝔄l j) fb B) =
+        pctx_bset K (pctx_set K x₀ y') (union_offset UL 𝔄l j) fb.
+    { rewrite !pctx_bset_set //. destruct Hag as (_ & Hag & _). rewrite (Hag (union_offset UL 𝔄l j) fb) //.
+      destruct Hfb as [Hlfb _]. have := union_offset_bound UL 𝔄l j. rewrite Hlfb HlB. lia. }
     iDestruct (vplace_at_close K _ (pctx_bset K (pctx_set K x₀ y') 0
-      (list_inserts (union_off UL 𝔄l j) fb B)) _ D with "⧖ ⧗p [Own]") as "Own"; [done| |].
+      (list_inserts (union_offset UL 𝔄l j) fb B)) _ D with "⧖ ⧗p [Own]") as "Own"; [done| |].
     { rewrite pctx_get_bset pctx_get_set // pctx_bset_set // pctx_vrfn_set //. by apply pctx_in_bset. }
     rewrite Hx'.
-    set x' := pctx_bset K (pctx_set K x₀ y') (union_off UL 𝔄l j) fb.
+    set x' := pctx_bset K (pctx_set K x₀ y') (union_offset UL 𝔄l j) fb.
     (* The leaf is unfolded into the union of the leaves at [vm']. *)
     have Hy' : pctx_get K x' = y' by rewrite /x' pctx_get_bset pctx_get_set.
     have Hp' : upat_p (pctx_get K x').2 = hcmap (λ _ o, bool_decide (is_Some o)) (usel tyl vm').
@@ -2188,7 +2188,7 @@ Section union_write.
       (λ post '-[x], λ mask π, ∀ fb, ufield_forget j (pctx_get (POwn n K) x.1) fb →
         post -[(pctx_bset (POwn n K) (pctx_set (POwn n K) x.1
           (union_merge UL 𝔄l (pctx_get (POwn n K) x.1).1 j fb, pset (pctx_get (POwn n K) x.1).2 j None))
-          (union_off UL 𝔄l j) fb, x.2)] mask π).
+          (union_offset UL 𝔄l j) fb, x.2)] mask π).
   Proof.
     intros. have ? : PctxUExcl (POwn n K) by exact PctxUExcl0.
     by apply (type_union_invalidate_cell_vplace_instr _ _ _ _ (POwn n K)).

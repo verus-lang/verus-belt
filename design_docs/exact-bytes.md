@@ -201,12 +201,12 @@ Fixpoint prfn_breg {𝔄} : prfn 𝔄 → list fbyte → proph (list fbyte) :=
   match 𝔄 return prfn 𝔄 → list fbyte → proph (list fbyte) with
   | gstructₛ L u 𝔅l => λ r bs π, match r with
       | inl lr => place_rfn_breg lr bs π
-      | inr rs => pfold_off (λ X o r' acc,
+      | inr rs => pfold_offset (λ X o r' acc,
           list_inserts o (prfn_breg (𝔄:=X) r' (list_slice o (rsize r') bs) π) acc)
-          (struct_goffs L u 𝔅l) rs bs
+          (struct_goffsets L u 𝔅l) rs bs
       end
-  | enumₛ EL 𝔅l => (* the payload at [enum_off] *) …
-  | unionₛ UL 𝔅l => (* the field at [union_off] *) …
+  | enumₛ EL 𝔅l => (* the payload at [enum_offset] *) …
+  | unionₛ UL 𝔅l => (* the field at [union_offset] *) …
   | sliceₛ 𝔅 => (* element [j] at [j * syn_bsize 𝔅] *) …
   | _ => λ r bs π, match r with inl lr => place_rfn_breg lr bs π | inr _ => bs end
   end.
@@ -219,7 +219,7 @@ cases of `prfn_den`:
 ```coq
 | boxₛ 𝔅 => … | inr (l', bs, r') => λ π, ((l', prfn_breg r' bs π), prfn_den r' π)
 | unionₛ UL 𝔅l => … | inr (rc, s) => λ π,
-    (union_merge_at (union_chs UL 𝔅l) rc (ufield_off s)
+    (union_merge_at (union_chs UL 𝔅l) rc (ufield_offset s)
        (prfn_breg (ufield_rfn s) (ufield_bytes UL 𝔅l rc s) π),
      psum_ponly (λ _ r', prfn_den r' π) s)
 ```
@@ -338,7 +338,7 @@ Fixpoint pctx_bset {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → nat → list fby
   | PSum _ _ i w K => λ x o fb, pinj i (pctx_bset K (psum_proj_or i x w) o fb)
   | @PUnion _ 𝔄l UL _ i w K => λ x o fb,
       (if pctx_in_region K
-       then union_bsplice UL 𝔄l (union_off UL 𝔄l i + pctx_hole_offset K (union_get i x w) + o) fb x.1
+       then union_bsplice UL 𝔄l (union_offset UL 𝔄l i + pctx_hole_offset K (union_get i x w) + o) fb x.1
        else x.1,
        (union_put i x (pctx_bset K (union_get i x w) o fb)).2)
   | PUniq _ K | PResUniq _ K => λ x o fb,
@@ -395,7 +395,7 @@ b)`: the fancy bytes a typed store of `b` writes (canonical if `b` has no cells)
    copy is unchanged; that of the move becomes `Moved` with its bytes (§2.4).
 4. **The union field write U-6** (`type_write_union_field_instr`, place_union.v:481): the hole
    is the union leaf; the field bytes go to the union's chunks (already in the post) and to
-   the box/unions above: `post -[(pctx_bset K (pctx_set K x.1 u') (union_off UL 𝔄l i) fb,
+   the box/unions above: `post -[(pctx_bset K (pctx_set K x.1 u') (union_offset UL 𝔄l i) fb,
    x.2)]` with `u' = (union_merge … i fb, ponly i (Some b))`. With E-4 the `∀ fb` becomes
    `syn_sbytes b fb` (the field is `NoCell`, so `fb = syn_cfbytes b`).
 5. **Moves** (`type_move_place_instr`, `type_memcpy_move_place_instr`'s source,
@@ -849,8 +849,8 @@ are unchanged at `47da7d8` unless listed here.
   `length bs`, and a refinement without prophetic leaf gives the empty mask, so
   `prfn_den` is the value without any well-formedness condition (`bover_none`, `uover_none`,
   `prfn_sval_bmask`).
-- The layout offsets the masks need (`enum_ly`, `enum_offs`, `struct_offs`, `tstruct_goffs`,
-  `struct_goffs`) moved from bytes_layout.v to lstate.v, before `prfn_den`.
+- The layout offsets the masks need (`enum_ly`, `enum_offsets`, `struct_offsets`, `tstruct_goffsets`,
+  `struct_goffsets`) moved from bytes_layout.v to lstate.v, before `prfn_den`.
 - `pctx_bset K x o fb` (lpath.v) is the identity at a sum of another variant and at an absent
   union entry (rather than resetting them as `pctx_set` does); `pctx_bget K n x` takes the size
   of the hole and returns only bytes recorded by a box (the bytes of a union field are not all
@@ -873,7 +873,7 @@ are unchanged at `47da7d8` unless listed here.
   witness in the body. Options (decision pending):
   - (a) (rec) R1 records the bytes of its junk value: its post writes a witness `fb` of `w`
     (`∀ π, pbrel (vπ w π) fb`, from its premise) into the union's chunks and the boxes/unions
-    above (`pctx_bset … (union_off i) fb`), as U-6 and R4 do. Then `moved_bleaf` keeps
+    above (`pctx_bset … (union_offset i) fb`), as U-6 and R4 do. Then `moved_bleaf` keeps
     `moved_wit` unconditionally and every moved-out leaf's witness is its recorded bytes.
     Public change: the posts of `type_unfold_{v,o}place_union_moved_instr`.
   - (b) A separate "inside a body" flag of the interpretations (no public change; changes the
@@ -896,7 +896,7 @@ are unchanged at `47da7d8` unless listed here.
 - **F1 (decided).** `moved_wit` stays unconditional in `moved_bleaf`/`moved_leaf`; R1
   (`type_unfold_{v,o}place_union_moved_instr`) keeps its premises and program and its post
   will record a byte witness `fb` of the junk value (`∀ π, pbrel (vπ w π) fb`), merged into the
-  union's chunks at `union_off i` and written into the enclosing boxes by `pctx_bset` (S5).
+  union's chunks at `union_offset i` and written into the enclosing boxes by `pctx_bset` (S5).
 - **F2 (done).** `PlaceGhostB x₀ ζi := λ π, fit (syn_vbsize x₀) (…)` (lstate.v): the byte
   prophecy of a blocked leaf has the size of its value for every type (`length_place_ghostb_v`),
   so that the pin of a box whose pointee is a blocked unsized place is a pure equation.
@@ -959,7 +959,7 @@ are unchanged at `47da7d8` unless listed here.
     `pctx_hfits K x ζm q (prfn_pmeta r)`. `pctx_hslot K x pm n` is the size of the slot of the hole as
     the masks compute it (the box pointee: `n`; a struct field: `fslot`; enum/union payloads and slice
     elements: their static size); `pctx_hfits` says that at every node on the path the slot of the hole
-    fits in the slot of the child (`hoff + hslot ≤ slot`), and, at a struct, that the slots of the
+    fits in the slot of the child (`hoffset + hslot ≤ slot`), and, at a struct, that the slots of the
     fields before the hole are disjoint from the hole's (`fill_fields` applies the earlier fields last).
     Both are pure; `pctx_hfits` is to be derived from layout bounds (next item).
   - `pctx_rfn_bset`, `pctx_hole_offset_bset`: masks, metadata and offsets do not read the recorded bytes, so
@@ -1403,10 +1403,10 @@ are unchanged at `47da7d8` unless listed here.
   bytes at its slot unconstrained, while the copied bytes are the memory bytes. Open decision
   (reported): restrict E-9 to sources without byte prophecies, or drop it.
 - **U-6** (`type_write_union_field_instr`): post `… ∀ fb, syn_fbytes_ok b fb → is_Some … →
-  post -[(pctx_bset K (pctx_set K x.1 u') (union_off UL 𝔄l i) fb, x.2)]` (the approved shape;
+  post -[(pctx_bset K (pctx_set K x.1 u') (union_offset UL 𝔄l i) fb, x.2)]` (the approved shape;
   `syn_fbytes_ok` is kept, `syn_sbytes` would be more precise). One admitted step (WIP-S5): the
   closer writes the whole frozen bytes `FB` of the new union at offset 0, and
-  `pctx_bset K X 0 FB = pctx_bset K X (union_off i) fb` needs (a) a frozen-bytes form of
+  `pctx_bset K X 0 FB = pctx_bset K X (union_offset i) fb` needs (a) a frozen-bytes form of
   `cbytes_union_fold` (`FB` = old bytes with `fb` at the field) and (b) the agreement of the
   records above the hole with the old bytes of a hole without byte prophecies
   (`pctx_bset K x 0 fbh = x` for such a hole; a property of the tree frame, by induction on K).
@@ -1511,7 +1511,7 @@ are unchanged at `47da7d8` unless listed here.
   are deleted. Denotations (`prfn_den_bt`, slices) ignore the marks.
 - **Second pins.** Box: `∀ π, bmark_ok (bt_marks (tπ' π)) bs` (`own_node`, `own_bnode`, POwn
   step of the frame). Union (handover UPDATE 18): `umark_ok UL 𝔅l i rc tπ' := ∀ π, uover
-  (union_chs UL 𝔅l) rc (union_off UL 𝔅l i) (bt_marks (tπ' π)) = rc` (`union_node`,
+  (union_chs UL 𝔅l) rc (union_offset UL 𝔅l i) (bt_marks (tπ' π)) = rc` (`union_node`,
   `union_bnode`, PUnion step of the frame): the chunks keep the current bytes of the reserved
   leaves of the field.
 - **Maintenance.** The hole conditions get a marks conjunct `hole_rpin ob r tπh tπh'`
@@ -1616,7 +1616,7 @@ are unchanged at `47da7d8` unless listed here.
 - **R1** (`type_unfold_{v,o}place_union_moved_instr`, place_union.v) has the approved post
   `uall_nocell (pctx_get K x.1) ∧ ∀ fb, (∀ π, pbrel (vπ w π) fb) → post -[(pctx_bset K
   (pctx_set K x.1 (union_merge UL 𝔄l (pctx_get K x.1).1 i fb, (union_put i (pctx_get K x.1) w).2))
-  (union_off UL 𝔄l i) fb, x.2)]` (premises and program unchanged). Proof: a writing conversion
+  (union_offset UL 𝔄l i) fb, x.2)]` (premises and program unchanged). Proof: a writing conversion
   at the hole of an owned path (`hole_wconv`, `tctx_oplace_change_whole`,
   `tctx_vplace_change_whole`): a hole without byte prophecies at the bytes `B` becomes a leaf
   tree at `list_inserts o fb B`, the root box is closed in write mode
@@ -1628,7 +1628,7 @@ are unchanged at `47da7d8` unless listed here.
   "pctx_bset added": the doc's `pctx_bset … 0 (union_fbytes u'.1)` is not expressible (the
   chunks do not record the padding); the post writes the plain bytes `bs` of the field at its
   offset, as U-6 and R1: `∀ bs, length bs = … → is_Some (syn_val u') → post -[(pctx_bset K
-  (pctx_set K x.1 u') (union_off UL 𝔄l i) (inr <$> bs), x.2)]` with
+  (pctx_set K x.1 u') (union_offset UL 𝔄l i) (inr <$> bs), x.2)]` with
   `u' = (union_merge UL 𝔄l (pctx_get K x.1).1 i (inr <$> bs), pnone 𝔄l)`. Tree-level lemma
   `union_moved_fold_bown`.
 - **Deleted**: the old `ltype_own`-level `vplace_conv_pre`, `vplace_ghost_change(_pre)`,
@@ -1716,13 +1716,13 @@ are unchanged at `47da7d8` unless listed here.
     x.2); i] mask π`; new `∀ fb, post -[((x.1.1.1, fb), -[phd x.1.2; <[Z.to_nat i := v]> (phd (ptl
     x.1.2))], x.2); i] mask π` (the offset depends on `eval_path vi`, not on `i`);
   - `write_box_len`: old `(λ post '-[x; v], post -[(x.1.1, -[v; phd (ptl x.1.2)], x.2)])`; new
-    `(λ post '-[x; v], λ mask π, ∀ fb, post -[((x.1.1.1, list_inserts S_len_off fb x.1.1.2), -[v;
+    `(λ post '-[x; v], λ mask π, ∀ fb, post -[((x.1.1.1, list_inserts S_len_offset fb x.1.1.2), -[v;
     phd (ptl x.1.2)], x.2)] mask π)`;
   - `write_box_tail_cindex`: old `post -[(x.1.1, -[phd x.1.2; <[2%nat := v]> (phd (ptl x.1.2))],
-    x.2)] mask π`; new `∀ fb, post -[((x.1.1.1, list_inserts (S_data_off + 2 * syn_bsize i32ₛ) fb
+    x.2)] mask π`; new `∀ fb, post -[((x.1.1.1, list_inserts (S_data_offset + 2 * syn_bsize i32ₛ) fb
     x.1.1.2), -[phd x.1.2; <[2%nat := v]> (phd (ptl x.1.2))], x.2)] mask π`.
 - **Proof notes for examples**: `simpl`/`/=` on final goals with `pctx_bset`/`union_merge_at`/
-  `PlaceGhostB` terms can take minutes (use `cbn - [union_merge union_merge_at union_off
+  `PlaceGhostB` terms can take minutes (use `cbn - [union_merge union_merge_at union_offset
   list_inserts PlaceGhostB …]`); `pctx_bset` through index/slice contexts rebuilds the list as
   `take n l ++ match take 1 (drop n l) with … end ++ drop 1 (drop n l)` even without a box above,
   which examples normalize by hand (a lemma `pctx_bset K x o fb = x` for holes outside box regions,
@@ -1843,9 +1843,9 @@ Implemented as the doc plans it (§2.6, §8.23's "Plan"), with these pieces.
   (pbrel_nodes.v) the node laws `prfn_bexact_struct_fill`, `prfn_bexact_tstruct_fill`,
   `prfn_bexact_sum_fill`, `prfn_bexact_union_fill` (its chunk conjunct is `ufield_ok`),
   `prfn_bexact_slice_concat`, `prfn_bexact_slice_app`, `prfn_bexact_asslice`, with the
-  plist helpers `pall_off_snoc`, `pall_list_snoc`, `pall_list_impl`, `pall_list_vblen`, and the
+  plist helpers `pall_offset_snoc`, `pall_list_snoc`, `pall_list_impl`, `pall_list_vblen`, and the
   layout lemmas `mty_tuple_field_valid`, `struct_field_valid`, `tstruct_field_valid`,
-  `pall_off_valid_sized` (a field of a struct at a valid range of the struct's value size is at
+  `pall_offset_valid_sized` (a field of a struct at a valid range of the struct's value size is at
   a valid range of the size of its own value, from `mty_wf` of the struct's MiniRust type).
 - **`prfn_bok`** gets the third conjunct `∀ π, prfn_bexact r (tπ π) π` (so `prfn_bok_const`
   takes it as a hypothesis).
@@ -2017,11 +2017,11 @@ instead of merged by `union_merge`). The two specs differ only in the final chun
 - `get_a_mut_spec` (lemma `get_a_mut_type`), old:
   `uniq_bor_future (𝔄:=Uₛ) m π = (union_merge UL Ul (uniq_bor_current m).1 0%fin (bfit (intₛ u32) (uniq_bor_fbytes r π)), ponly (Xl:=Ul) 0%fin (Some (uniq_bor_future r π))) → post r mask π`;
   new:
-  `uniq_bor_future (𝔄:=Uₛ) m π = (uover (union_chs UL Ul) (uniq_bor_current m).1 (union_off UL Ul 0) (Some <$> bfit (intₛ u32) (uniq_bor_fbytes r π)), ponly (Xl:=Ul) 0%fin (Some (uniq_bor_future r π))) → post r mask π`.
+  `uniq_bor_future (𝔄:=Uₛ) m π = (uover (union_chs UL Ul) (uniq_bor_current m).1 (union_offset UL Ul 0) (Some <$> bfit (intₛ u32) (uniq_bor_fbytes r π)), ponly (Xl:=Ul) 0%fin (Some (uniq_bor_future r π))) → post r mask π`.
 - `get_su_a_mut_spec` (lemma `get_su_a_mut_type`), old second component:
   `(union_merge UL Ul (phd (ptl (uniq_bor_current (𝔄:=Sₛ) m))).1 0%fin (bfit (intₛ u32) (uniq_bor_fbytes r π)), ponly (Xl:=Ul) 0%fin (Some (uniq_bor_future r π)))`;
   new:
-  `(uover (union_chs UL Ul) (phd (ptl (uniq_bor_current (𝔄:=Sₛ) m))).1 (union_off UL Ul 0) (Some <$> bfit (intₛ u32) (uniq_bor_fbytes r π)), ponly (Xl:=Ul) 0%fin (Some (uniq_bor_future r π)))`.
+  `(uover (union_chs UL Ul) (phd (ptl (uniq_bor_current (𝔄:=Sₛ) m))).1 (union_offset UL Ul 0) (Some <$> bfit (intₛ u32) (uniq_bor_fbytes r π)), ponly (Xl:=Ul) 0%fin (Some (uniq_bor_future r π)))`.
 - The two specs agree whenever the chunk list is no longer than the union's chunk layout (an
   overlay with a full mask is the merge), e.g. for every chunk list of a valid union value.
   The `!assumptions` descriptions of both lemmas in the manifest are updated.
@@ -2029,7 +2029,7 @@ instead of merged by `union_merge`). The two specs differ only in the final chun
   type are `bfit` of its final bytes). Two corrections to the draft patch
   (design_docs/exact-bytes-drafts/eb30/p_unionex.py, updated): the proof of
   `fit_place_ghostb` used a lemma `fit_fit` that does not exist (now `fit_length` with
-  `length_fit`), and the offset is the natural number `union_off UL Ul 0` (with `0%fin` the
+  `length_fit`), and the offset is the natural number `union_offset UL Ul 0` (with `0%fin` the
   length index of the coerced `fin` stays an unresolved evar, and Coq raises an anomaly).
 - Other example adaptations (proof scripts only, no spec change), from the S6 premises that
   had not been rebuilt: the tactic lists of `tctx_drop_vplace_uniq`,
@@ -2053,7 +2053,7 @@ instead of merged by `union_merge`). The two specs differ only in the final chun
   - ltype.v (44): `shrblk_bnode_false_b`, `shrblk_node_false_b`, `shrblk_node_depth_mono`, `struct_node_hmap_mono`, `sum_node_mono`, `asslice_node_mono`, `sum_node_sum`, `union_node_mono`, `ltype_own_cp_union_owned`, `union_node_union`, `leaf_owned_depth_mono`, `rleaf_owned_depth_mono`, `fields_node_hmap_lastb_mono`, `ltype_own_gcp_owned_depth_mono`, `ltype_own_cp_owned_depth_mono`, `rblk_owned_fire`, `leaf_owned_s_rleaf`, `ltype_own_gcp_intro`, `ltype_vown_intro_nshr`, `gofty_owned`, `gofty_owned_split`, `gleaf_ofty_eq`, `uniq_node_otoks`, `uniq_node_split`, `fields_node_split`, `unblock_shr_blocked_vown`, `fields_ofty_own`, `struct_ofty_unfold_own`, `urest_ok_ubytes`, `ofty_owned_enum`, `union_bytes_split`, `union_bytes_join`, `cbytes_union_unfold`, `cbytes_union_fold`, `cbytes_union_moved_unfold`, `cbytes_union_moved_fold`, `sum_ofty_unfold_own`, `oroot_own_ty_inv`, `uniq_ofty_unfold_own`, `uniq_ofty_fold_own`, `fields_array_bytes`, `rbytes_slice_elems_array`, `rbytes_slice_elems`, `ltype_own_gcp_leafb`
   - own.v (5): `pad_own_sizes`, `pad_own_struct_layout`, `bytes_own_iff`, `fields_bytes_own_app`, `struct_pad_layout`
   - pctx_acc.v (11): `wp_pctx_ptrs`, `wp_pctx_ptr`, `pctx_ptrs_bptrs`, `pctx_in_region_cred`, `hole_bown_own`, `vroot_xbytes_xset`, `pctx_vptrs_pe_wp`, `wp_pctx_vptrs`, `wp_pctx_vptr`, `wp_pctx_vfptrs`, `wp_pctx_vb`
-  - pctx_retype.v (2): `struct_goffs_retype`, `pctx_obgown_retype`
+  - pctx_retype.v (2): `struct_goffsets_retype`, `pctx_obgown_retype`
   - pctx_tree.v (6): `xset_length`, `hole_cond_len`, `ltype_own_gplug_open`, `ltype_own_gplug_close`, `pctx_obgownx_change`, `pctx_obgownx_depth_mono`
   - place_fat.v (3): `tstruct_fat_own_gen`, `tstruct_ofty_fat_own`, `tstruct_tail_slice_own`
   - place_forget_gen.v (2): `pctx_own_reset_gen0`, `pctx_own_reset_ulm`
@@ -2515,7 +2515,7 @@ choices:
 - **Exact guards** (own.v): `bytes_xgrd G E n ty l x fbs := ⌜ptr_valid_range l (ty_bsize ty)⌝ ∗
   (G &&{E; n}&&> bytes_frz ty l x fbs)` and `vbytes_xgrd` (value-dependent); `bytes_grd` is
   their existential (`bytes_xgrd_grd`). Exact compositions at the concrete bytes the old
-  `_r` lemmas already built inside: `bytes_xgrd_struct_r` (at `fill_fields (zip offs fbss) (inr
+  `_r` lemmas already built inside: `bytes_xgrd_struct_r` (at `fill_fields (zip offsets fbss) (inr
   <$> bs)`, from `fields_frz_xgrd`, `guards_fields_xfrz`), `bytes_xgrd_sum_r` and
   `bytes_xgrd_union_r` (at `(inr <$> b1) ++ fp ++ (inr <$> b2)`), `bytes_xgrd_array_r` (at
   `concat fbss`, given the element lengths). The old `bytes_grd_struct_r`, `bytes_grd_sum_r`

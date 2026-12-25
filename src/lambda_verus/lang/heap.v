@@ -1489,8 +1489,8 @@ End bytes_ctx.
 (** * The function heap
 
 The function heap [st_fns] maps the block of a function allocation to its address and its
-closure ([FnAllocS]), and the block of a vtable to its address and the vtable ([VtAllocS]). Its
-entries never change, so the points-to [l ↦ᶠ f] and [l ↦ᵛᵗ vt] are persistent: discarded
+closure ([FnAllocS]), and the block of a vtable to its address and the vtable ([VtableAllocS]). Its
+entries never change, so the points-to [l ↦ᶠ f] and [l ↦ᵛᵗ vtable] are persistent: discarded
 fragments of the ghost map [heap_fns_name]. *)
 Section fn_heap.
   Context `{!heapGS Σ}.
@@ -1500,21 +1500,21 @@ Section fn_heap.
 
   (** The function allocation at [l] (its block and its address) has the closure [f]. *)
   Definition fn_mapsto (l : thin_ptr) (f : val) : iProp Σ := l.1 ↪[heap_fns_name]□ (l.2, FEFn f).
-  (** The vtable at [l] (its block and its address) is [vt]. *)
-  Definition vt_mapsto (l : thin_ptr) (vt : vtable) : iProp Σ := l.1 ↪[heap_fns_name]□ (l.2, FEVt vt).
+  (** The vtable at [l] (its block and its address) is [vtable]. *)
+  Definition vtable_mapsto (l : thin_ptr) (vtable : vtable) : iProp Σ := l.1 ↪[heap_fns_name]□ (l.2, FEVtable vtable).
 
   Global Instance fn_mapsto_persistent l f : Persistent (fn_mapsto l f).
   Proof. apply _. Qed.
   Global Instance fn_mapsto_timeless l f : Timeless (fn_mapsto l f).
   Proof. apply _. Qed.
-  Global Instance vt_mapsto_persistent l vt : Persistent (vt_mapsto l vt).
+  Global Instance vtable_mapsto_persistent l vtable : Persistent (vtable_mapsto l vtable).
   Proof. apply _. Qed.
-  Global Instance vt_mapsto_timeless l vt : Timeless (vt_mapsto l vt).
+  Global Instance vtable_mapsto_timeless l vtable : Timeless (vtable_mapsto l vtable).
   Proof. apply _. Qed.
 End fn_heap.
 
 Notation "l ↦ᶠ f" := (fn_mapsto l f) (at level 20) : bi_scope.
-Notation "l ↦ᵛᵗ vt" := (vt_mapsto l vt) (at level 20) : bi_scope.
+Notation "l ↦ᵛᵗ vtable" := (vtable_mapsto l vtable) (at level 20) : bi_scope.
 
 Section fn_heap_lemmas.
   Context `{!heapGS Σ}.
@@ -1553,11 +1553,11 @@ Section fn_heap_lemmas.
       heap_ctx (State σ.(st_mem) σ.(st_lock) (<[b := (a, FEFn f)]> σ.(st_fns)) σ.(st_align)) ∗ (b, a) ↦ᶠ f.
   Proof. apply heap_fe_alloc. Qed.
 
-  (** A new vtable [vt], in an unused block, at an address available for functions. *)
-  Lemma heap_vt_alloc σ b a vt :
+  (** A new vtable [vtable], in an unused block, at an address available for functions. *)
+  Lemma heap_vtable_alloc σ b a vtable :
     block_unused σ b → fn_addr_ok σ a →
     heap_ctx σ ==∗
-      heap_ctx (State σ.(st_mem) σ.(st_lock) (<[b := (a, FEVt vt)]> σ.(st_fns)) σ.(st_align)) ∗ (b, a) ↦ᵛᵗ vt.
+      heap_ctx (State σ.(st_mem) σ.(st_lock) (<[b := (a, FEVtable vtable)]> σ.(st_fns)) σ.(st_align)) ∗ (b, a) ↦ᵛᵗ vtable.
   Proof. apply heap_fe_alloc. Qed.
 
   Lemma heap_fe_lookup σ b e :
@@ -1571,11 +1571,11 @@ Section fn_heap_lemmas.
     heap_ctx σ -∗ l ↦ᶠ f -∗ ⌜σ.(st_fns) !! l.1 = Some (l.2, FEFn f)⌝.
   Proof. apply heap_fe_lookup. Qed.
 
-  Lemma heap_vt_lookup σ l vt :
-    heap_ctx σ -∗ l ↦ᵛᵗ vt -∗ ⌜vt_lookup σ l = Some vt⌝.
+  Lemma heap_vtable_lookup σ l vtable :
+    heap_ctx σ -∗ l ↦ᵛᵗ vtable -∗ ⌜vtable_lookup σ l = Some vtable⌝.
   Proof.
     iIntros "Hσ Hv". iDestruct (heap_fe_lookup with "Hσ Hv") as %Hl. iPureIntro.
-    by rewrite /vt_lookup Hl decide_True.
+    by rewrite /vtable_lookup Hl decide_True.
   Qed.
 
   (** The address of an entry of the function heap is valid. *)
@@ -1592,7 +1592,7 @@ Section fn_heap_lemmas.
   Proof. destruct l. apply heap_fe_valid. Qed.
 
   (** A vtable address is valid. *)
-  Lemma heap_vt_valid σ l vt : heap_ctx σ -∗ l ↦ᵛᵗ vt -∗ ⌜ptr_valid l⌝.
+  Lemma heap_vtable_valid σ l vtable : heap_ctx σ -∗ l ↦ᵛᵗ vtable -∗ ⌜ptr_valid l⌝.
   Proof. destruct l. apply heap_fe_valid. Qed.
 
   (** Two entries of the function heap at the same address are the same allocation. *)

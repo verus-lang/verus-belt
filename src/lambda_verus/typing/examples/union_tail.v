@@ -35,15 +35,15 @@ Section union_tail_example.
   Local Definition T_head : struct_layout := c_hlayout [syn_mty Uₛ].
   Local Definition Tₛ := tstructₛ T_head ([Uₛ] ++ [sliceₛ u32ₛ]).
   Local Definition T_ty : type Tₛ := tstruct_ty T_head (+[Ut] h++ +[slice_ty u32t]).
-  Local Definition T_u_off : nat := tstruct_off T_head [Uₛ] 0.
+  Local Definition T_u_offset : nat := tstruct_offset T_head [Uₛ] 0.
 
-  Local Lemma T_goffs_u : tstruct_goffs T_head [Uₛ; sliceₛ u32ₛ] PMThin !! 0%nat = Some T_u_off.
+  Local Lemma T_goffsets_u : tstruct_goffsets T_head [Uₛ; sliceₛ u32ₛ] PMThin !! 0%nat = Some T_u_offset.
   Proof.
     change [Uₛ; sliceₛ u32ₛ] with ([Uₛ] ++ [sliceₛ u32ₛ]).
-    rewrite tstruct_goffs_snoc lookup_app_l; [|rewrite length_tstruct_offs /=; lia].
-    destruct (lookup_lt_is_Some_2 (tstruct_lay T_head [Uₛ]).(sl_offs) 0) as [o Ho];
-      [rewrite length_tstruct_offs /=; lia|].
-    by rewrite /T_u_off /tstruct_off Ho.
+    rewrite tstruct_goffsets_snoc lookup_app_l; [|rewrite length_tstruct_offsets /=; lia].
+    destruct (lookup_lt_is_Some_2 (tstruct_lay T_head [Uₛ]).(sl_offsets) 0) as [o Ho];
+      [rewrite length_tstruct_offsets /=; lia|].
+    by rewrite /T_u_offset /tstruct_offset Ho.
   Qed.
 
   (** [( *s).u] and [( *s).u.a]. *)
@@ -54,14 +54,14 @@ Section union_tail_example.
   Local Notation Ua := (+[Some u32t; None] : hlist (λ 𝔄, option (type 𝔄)) Ul).
 
   (** The place [( *s).u.a]: the field [a] of the field [u] of the referent of [s]. *)
-  Local Notation ua s := ((PEVal s) .*{Tₛ} .[T_u_off] .[union_off UL Ul 0]).
+  Local Notation ua s := ((PEVal s) .*{Tₛ} .[T_u_offset] .[union_offset UL Ul 0]).
 
   Local Lemma Kua_vexpr α (vs: val) : pctx_vexpr (Kua α) vs = pe_addr (ua vs).
   Proof.
-    rewrite /pctx_vexpr. cbn [pctx_place]. rewrite /struct_goff.
-    change (tstruct_goffs T_head ([] ++ [unionₛ UL [u32ₛ; u32ₛ]; sliceₛ u32ₛ]) PMThin)
-      with (tstruct_goffs T_head [Uₛ; sliceₛ u32ₛ] PMThin).
-    by rewrite T_goffs_u.
+    rewrite /pctx_vexpr. cbn [pctx_place]. rewrite /struct_goffset.
+    change (tstruct_goffsets T_head ([] ++ [unionₛ UL [u32ₛ; u32ₛ]; sliceₛ u32ₛ]) PMThin)
+      with (tstruct_goffsets T_head [Uₛ; sliceₛ u32ₛ] PMThin).
+    by rewrite T_goffsets_u.
   Qed.
 
   Definition ret_unit : predl_trans' [] ()%ST := λ post '-[], post ().
