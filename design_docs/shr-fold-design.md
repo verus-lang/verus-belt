@@ -548,7 +548,7 @@ which the `is_Some (pctx_uend K)` disjunct covers.
   `type_unfold_vplace_union_instr` and `type_unfold_vplace_shr_union_instr`. These are the
   same rules that are restated here, so the two restatements must be combined, and the view
   lemmas of Stage 1 need the same `Sized` facts. Under (a) only `lty_wknode` changes (a
-  `GStructLty _ true` with an `MKVt` last field only at `wp_meta s = true`). The view
+  `GStructLty _ true` with an `MKVtable` last field only at `wp_meta s = true`). The view
   positions of `pctx_fhole` satisfy it for the slice tails used here (kind `MKLen`, the
   condition is vacuous). A tstruct with a trait-object tail below `&shr` (`&S<dyn Tr>`)
   is not unfolded by these rules: their tail is `slice_ty ty`. An unfold of dyn tails in
