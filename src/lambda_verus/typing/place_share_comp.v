@@ -2156,7 +2156,7 @@ Section share_comp.
     iAssert ⌜thin_ptr_aligned l (syn_align (tstructₛ L (𝔄lb ++ [sliceₛ 𝔅])))⌝%I as %Hal.
     { by iDestruct "Pd" as "[_ $]". }
     have Halt : thin_ptr_aligned (l +ₗ lt0) (syn_align 𝔅).
-    { have := thin_ptr_aligned_tstruct_tail L 𝔄lb (sliceₛ 𝔅) l Hal.
+    { have := thin_ptr_aligned_tstruct_tail L 𝔄lb (sliceₛ 𝔅) l PMThin Hal.
       rewrite /struct_goff tstruct_goffs_snoc lookup_app_r; [|by rewrite Hlh].
       by rewrite Hlh Nat.sub_diag /= tail_align_slice syn_align_slice. }
     set n0 := length (plast y).

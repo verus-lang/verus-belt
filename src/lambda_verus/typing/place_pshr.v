@@ -1335,14 +1335,13 @@ Section pshr_addr.
   Proof.
     iIntros (E n G x bss R HE Hmok) "WP (%Hv & #Vp & P)". cbn [pctx_mokb] in Hmok.
     rewrite /pctx_vloc /=. iApply wp_pe_addr.
-    iApply (pctx_bptrs_pe_wp _ K n x.2 x.1.1 bss _ false true (R ∗ G)%I with "[] [WP] P");
+    iApply (pctx_bptrs_pe_wp _ K n x.2 x.1.1 bss _ false true (R ∗ G)%I with "[WP] P");
       [done|by intros []|done|done|..].
-    - iApply (tail_vfacts_intro with "Vp"). exact (proj1 Hv).
     - cbn [pe_wp]. iApply (wp_wand with "WP"). iIntros (v) "(-> & R & G)".
       iExists x.1.1, (syn_pmeta x.2).
       iSplit; [iPureIntro; split; [done|rewrite syn_kind_pmeta; apply syn_kind_sized, sized]|].
       iSplit; [iPureIntro; split; [done|intros _; split; [done|intros _; clear -Hv; naive_solver]]|].
-      iFrame.
+      iSplitR; [iApply (tail_vfacts_intro with "Vp"); exact (proj1 Hv)|]. iFrame.
     - iIntros (pm _) "[R G] P". by iFrame "∗#%".
   Qed.
 

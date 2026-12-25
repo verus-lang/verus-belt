@@ -393,7 +393,8 @@ Section proj_whole.
         iApply (pe_wp_local_tup _ (pctx_mflag K' true) _ l pm (uniq_bor_thin_ptr x)
           (syn_pmeta (uniq_bor_current x)) with "[G]"); [by f_equal|by apply pctx_mflag_mono|..].
         { intros Hm Hm'. apply pm_kind_thin. rewrite Hpm. apply (pctx_mflag_thin K' Hm Hm'), syn_kind_sized, sized. }
-        iFrame "G". iPureIntro. split; [done|]. intros _. split; [done|]. intros _. by destruct Hv as (_ & _ & ?).
+        iFrame "G". iSplit; [iPureIntro; split; [done|]; intros _; split; [done|]; intros _; by destruct Hv as (_ & _ & ?)|].
+        iApply (tail_vfacts_intro with "Vp"). exact (proj1 Hv).
       + iIntros (pm' _) "G P". iSplit; [iPureIntro; by rewrite (syn_pmeta_sized _ sized)|]. by iFrame "∗#%".
     - have Ht : pctx_ptail (PUniq α K') false.
       { apply pctx_uniq_bor_ok_spec in Hok. destruct Hok as [Hok|[[κ Hu]|[_ Ht]]];
@@ -404,7 +405,8 @@ Section proj_whole.
       + rewrite andb_true_r.
         iApply (pe_wp_local_tup _ (pctx_mflag K' true) _ l pm (uniq_bor_thin_ptr x)
           (syn_pmeta (uniq_bor_current x)) with "[G]"); [by f_equal|done|intros ??; congruence|].
-        iFrame "G". iPureIntro. split; [done|]. intros _. split; [done|]. intros _. by destruct Hv as (_ & _ & ?).
+        iFrame "G". iSplit; [iPureIntro; split; [done|]; intros _; split; [done|]; intros _; by destruct Hv as (_ & _ & ?)|].
+        iApply (tail_vfacts_intro with "Vp"). exact (proj1 Hv).
       + iIntros (pm' Hpm') "G P". rewrite (Hpm' I). iSplit; [done|]. by iFrame "∗#%".
   Qed.
 

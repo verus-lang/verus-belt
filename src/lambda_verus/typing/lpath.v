@@ -3667,6 +3667,10 @@ Section pctx.
     ptr_valid_range l (syn_vbsize x) → vptr_ok l x -∗ tail_vfacts c x l.
   Proof. iIntros (Hv) "#V". rewrite /tail_vfacts. case_match; [by iFrame "V"|done]. Qed.
 
+  Lemma tail_vfacts_vt {𝔄} (x: ~~𝔄) l :
+    syn_kind 𝔄 = MKVt → tail_vfacts true x l -∗ vptr_ok l x ∗ ⌜ptr_valid_range l (syn_vbsize x)⌝.
+  Proof. intros Hk. rewrite /tail_vfacts bool_decide_true //. Qed.
+
   Lemma tail_vfacts_false {𝔄} (x: ~~𝔄) l : ⊢ tail_vfacts false x l.
   Proof. done. Qed.
 

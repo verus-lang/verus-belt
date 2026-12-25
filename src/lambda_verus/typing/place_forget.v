@@ -207,7 +207,7 @@ Section forget.
     iDestruct (vroot_bown_gplug_open with "Own") as (tπh bkh) "(H & Rest & %Hlh)";
       [solve_lshape|by rewrite prfn_pmeta_inl|by rewrite syn_vbsize_sized // -Hsz|].
     iAssert ⌜bkh = []⌝%I as %->.
-    { iDestruct "Rest" as (?) "(_ & _ & _ & Fr0)".
+    { iDestruct "Rest" as (?) "(_ & _ & _ & _ & Fr0)".
       by iDestruct (pctx_obgownb_nosum_bk with "Fr0") as %[-> | ->]. }
     iDestruct (ltype_bown_own with "H") as "H".
     have Hsz1 : lty_size (OfTy (↯{syn_align 𝔅} (syn_bsize 𝔅))) = lty_size (Moved ty)
@@ -248,10 +248,11 @@ Section forget.
     rewrite lty_rfn_plug pctx_get_bset pctx_get_reset.
     iEval (rewrite -Hsz1) in "Rest".
     iApply (vroot_bown_gplug_close_retype K _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (Some (inr <$> bs))
-      with "H Rest"); [done|done|done| |solve_lshape| | | | |].
+      with "H Rest"); [done|done|done| |solve_lshape| | | | | |].
     { by apply oroot_okm_retype_sized. }
     { by rewrite !prfn_pmeta_sized. }
     { by rewrite prfn_pmeta_inl. }
+    { first [by rewrite !prfn_pmeta_sized // syn_pmeta_sized|by rewrite prfn_pmeta_inl|done]. }
     { exact Hvr0. }
     { exact Hlh. }
     { split; [|by apply hole_rpin_nomarks]. intros π. rewrite Hbs prfn_breg_in length_fmap Hlh Hlbs' syn_vbsize_sized //. }

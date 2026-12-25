@@ -293,7 +293,7 @@ Section bkfrz.
   Lemma vroot_bframe_hole_bk {𝔅 𝔄} (K: pctx 𝔅 𝔄) n pm x ζm r tπh Xh bkh bs d g tid l :
     vroot_bframe K n pm x ζm r tπh Xh bkh bs d g tid l ⊢ ⌜pctx_hfat K true → bkh = []⌝ ∗ bk_wf bkh.
   Proof.
-    iIntros "(%tπ & _ & _ & _ & Fr)". iDestruct (pctx_obgownb_hfat with "Fr") as %Hf.
+    iIntros "(%tπ & _ & _ & _ & _ & Fr)". iDestruct (pctx_obgownb_hfat with "Fr") as %Hf.
     iDestruct (pctx_obgownb_bkwf with "Fr") as "#W". iSplit.
     - iPureIntro. intros H. by destruct (Hf H) as [?|[? _]].
     - iApply "W". iApply bk_wf_nil.

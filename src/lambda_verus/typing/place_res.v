@@ -255,10 +255,11 @@ Section res_conv_uniq.
       [|by rewrite /lty_size syn_bsize_uniq_bor syn_bsize_at_thin_ptr].
     iEval (rewrite -(ltype_obownb_unfat bkh _ (pctx_hfat K true)); [|exact Hbv]) in "H".
     iDestruct (vroot_bown_gplug_close_retype _ _ _ _ _ _ _ tπh tπh _ _ _ _ _ _ _ None with "H Rest")
-      as "H"; [done|apply syn_layout_at_thin_ptr_uniq_bor|done| |solve_lshape| | | | | |].
+      as "H"; [done|apply syn_layout_at_thin_ptr_uniq_bor|done| |solve_lshape| | | | | | |].
     { by apply oroot_okm_retype_sized; [apply syn_layout_at_thin_ptr_uniq_bor|..]. }
     { by rewrite !prfn_pmeta_sized. }
     { by rewrite prfn_pmeta_sized // syn_pmeta_sized. }
+    { first [by rewrite !prfn_pmeta_sized // syn_pmeta_sized|by rewrite prfn_pmeta_inl|done]. }
     { exact Hvr0. }
     { exact Hlh. }
     { split; [|apply hole_rpin_same]. intros π. split.

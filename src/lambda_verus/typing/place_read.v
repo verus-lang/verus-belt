@@ -1548,9 +1548,10 @@ Section read_acc.
       iApply (wp_pctx_sexpr E (PShr κ' K2) (lty_size lt) (gh + 1) G y lh (pctx_place K1 r));
         [done|apply pctx_place_nonval, Hr|exact (pctx_mokb_flag _ _ _ (pctx_mok_app_r _ _ _ _ Hmk))|].
       iApply (pctx_sguards_pe_wp E K1 (lty_size (ShrLty (pctx_plug K2 lt) κ')) (g + 1) G z l r false);
-        [done|done|by intros []|exact (pctx_mok_app_l _ _ _ _ Hmk)|].
+        [done|done|exact (pctx_mok_app_l _ _ _ _ Hmk)|].
       rewrite andb_false_r. iApply (pe_wp_mono with "[-WPe] WPe"). iIntros (l0 pm0) "[-> R]".
-      iSplit; [iPureIntro; split; [done|by intros []]|]. iSplitR; [iExact "Gp"|]. iSplitL "£s"; [iExact "£s"|].
+      iSplit; [iPureIntro; split; [done|by intros []]|]. iSplitR; [iApply tail_vfacts_false|].
+      iSplitR; [iExact "Gp"|]. iSplitL "£s"; [iExact "£s"|].
       iSplitL "G"; [iExact "G"|]. iIntros "G".
       iSplit; [done|]. iSplitR; [iExact "Gp2"|].
       iSplitL "£s2"; [iApply (lc_weaken with "£s2"); simpl in *; nia|].
@@ -1713,7 +1714,7 @@ Section read_acc.
   Lemma wp_vplace_racc_pshr_root_at {ℭ 𝔅} E κ (K2: pctx ℭ 𝔅) (lt: lty ℭ) (ty: type ℭ) κs
       `{!Copy ty} x ζm D tid (r: place_expr) (c: bool) v (G: iProp Σ) Φ :
     pctx_rleaf (PShr κ K2) lt ty κs → Timeless G → ↑NllftG ⊆ E → pe_nonval r →
-    lty_wf (pctx_plug (PShr κ K2) lt) → (c → pctx_fat K2 true = false) → pctx_mok K2 c →
+    lty_wf (pctx_plug (PShr κ K2) lt) → pctx_mok K2 c →
     (⌜v = MLitV (ptr_value x.1 (syn_pmeta x.2))⌝ -∗ ⌜lm_tvalid (syn_meta 𝔅)⌝ -∗
       vptr_ok x.1 x.2 -∗ pe_wp (pctx_mflag K2 false && c) E r (λ l0 pm0,
         ⌜l0 = x.1 ∧ (c → pm0 = syn_pmeta x.2)⌝)) -∗
@@ -1725,7 +1726,7 @@ Section read_acc.
     vplace_rcont (PShr κ K2) lt ty x ζm D tid v E G Φ -∗
     WP pe_addr (pctx_place K2 r) @ E {{ Φ }}.
   Proof.
-    intros [-> ->] ? HE Hr Hwf Hcf Hm. iIntros "WPa #Alv G £ #⧖ ⧗p Own HΦ". rewrite /vplace_rcont /=.
+    intros [-> ->] ? HE Hr Hwf Hm. iIntros "WPa #Alv G £ #⧖ ⧗p Own HΦ". rewrite /vplace_rcont /=.
     have ? : Sized ℭ by apply nocell_sized; exact (copy_nocell _).
     have ? : PctxSized K2 by apply (pctx_sized_shr_of_wf PHole κ K2 lt Hwf).
     iAssert (G &&{↑NllftG}&&> @[pctx_lft' K2 κ])%I as "#Hs".
@@ -1764,9 +1765,9 @@ Section read_acc.
     WP pctx_vexpr (PShr κ K2) p @ E {{ Φ }}.
   Proof.
     intros Hl ? HE Hp Hwf. iIntros "Alv G £ ⧖ ⧗p Own HΦ".
-    iApply (wp_vplace_racc_pshr_root_at _ κ K2 lt ty κs x ζm D tid _ (negb (pctx_fat K2 true))
+    iApply (wp_vplace_racc_pshr_root_at _ κ K2 lt ty κs x ζm D tid _ true
       with "[] Alv G £ ⧖ ⧗p Own HΦ");
-      [done|done|done|done|by destruct (pctx_fat K2 true)|apply pctx_mok_nfat; by eapply (pctx_mok_shr_of_wf PHole)|].
+      [done|done|done|done|by eapply (pctx_mok_shr_of_wf PHole)|].
     iIntros (-> Htv) "#Vp". cbn [pe_wp]. iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->".
     iExists x.1, (syn_pmeta x.2). iSplit; [iPureIntro; split; [done|apply syn_kind_pmeta]|].
     iSplit; [by iApply (vptr_ok_dok with "Vp")|done].
@@ -2000,8 +2001,8 @@ Section read.
     destruct x as [x₀ ζm]. rewrite /read_copy.
     iDestruct "Tp" as (v Hp) "Tp". iEval (rewrite vplace_own_open) in "Tp".
     iDestruct "Tp" as (Hwf D) "(#⧖ & ⧗p & Own)".
-    have Hm : pctx_mok K2 (negb (pctx_fat K2 true)).
-    { apply pctx_mok_nfat. by eapply (pctx_mok_shr_of_wf PHole). }
+    have Hm : pctx_mok K2 true.
+    { by eapply (pctx_mok_shr_of_wf PHole). }
     have Hp' := Hp. rewrite eval_path_of_val in Hp'. injection Hp' as <-.
     have ?: Closed [] (pe_addr (pctx_place K2 (PELocal (pe_tres true m la pm)))).
     { apply pe_addr_closed, pctx_place_closed.
@@ -2016,8 +2017,8 @@ Section read.
     iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
       "(H1 & H2 & #Ghalf & #Hg & #Halfback)"; [solve_ndisj|].
     wp_bind (pe_addr _).
-    iApply (wp_vplace_racc_pshr_root_at _ κ K2 lt ty κs x₀ ζm D tid _ (negb (pctx_fat K2 true)) _ (fractional.half γh)
-      with "[] Hg H1 £ ⧖ ⧗p Own"); [done|solve_ndisj|done|done|by destruct (pctx_fat K2 true)|done|..].
+    iApply (wp_vplace_racc_pshr_root_at _ κ K2 lt ty κs x₀ ζm D tid _ true _ (fractional.half γh)
+      with "[] Hg H1 £ ⧖ ⧗p Own"); [done|solve_ndisj|done|done|done|..].
     { iIntros (Hv _) "_". rewrite pctx_mflag_andc //.
       iApply (pe_wp_local_tup _ m _ la pm x₀.1 (syn_pmeta x₀.2)); [done|done|done|].
       iPureIntro. split; [done|by intros _]. }

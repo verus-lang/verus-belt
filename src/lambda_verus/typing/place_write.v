@@ -211,7 +211,8 @@ Section write_acc.
     iIntros (y' fb dh' gh' D' HD) "#⧖' Pt Gho".
     iMod ("Cl" $! y' fb dh' gh' D' with "[//] ⧖' G' P Pt Gho") as "[Own $]".
     iModIntro. iApply (vplace_at_close K _ _ _ D' with "⧖' ⧗p"); [done|].
-    rewrite pctx_get_bset pctx_get_set // pctx_bset_set // pctx_vrfn_set //. by apply pctx_in_bset.
+    rewrite pctx_get_bset pctx_get_set //. rewrite pctx_bset_set //; [|by rewrite !syn_pmeta_sized].
+    rewrite pctx_vrfn_set //. by apply pctx_in_bset.
   Qed.
 
   (** A place that owns its bytes is well-formed where the leaf of its folded type is. *)
@@ -288,7 +289,8 @@ Section write_acc.
     iModIntro. iFrame "G". iApply (vplace_at_close K _ _ _ D' with "⧖' [⧗p]"); [done| |].
     - iApply (cumulative_time_receipt_mono with "⧗p"). rewrite !lty_vnrc_plug /=. lia.
     - have Hin' := pctx_in_bset K x₀ 0 fb Hin.
-      rewrite pctx_get_bset pctx_get_set // pctx_bset_set // pctx_vrfn_set //.
+      rewrite pctx_get_bset pctx_get_set //. rewrite pctx_bset_set //; [|by rewrite !syn_pmeta_sized].
+      rewrite pctx_vrfn_set //.
   Qed.
 
   (** The access to a place that owns its bytes ([lty_forget]) and is not a leaf [OfTy], at
@@ -481,7 +483,7 @@ Section write_acc.
     iDestruct (vroot_bown_gplug_open with "Own") as (tπh bkh) "(L1 & Rest & %Hlh)";
       [solve_lshape|exact Hpmh|by destruct Hvr|].
     iAssert ⌜bkh = []⌝%I as %->.
-    { iDestruct "Rest" as (?) "(_ & _ & _ & Fr0)".
+    { iDestruct "Rest" as (?) "(_ & _ & _ & _ & Fr0)".
       by iDestruct (pctx_obgownb_nosum_bk with "Fr0") as %[-> | ->]. }
     iDestruct (ltype_bown_own with "L1") as "L1".
     iDestruct (ltype_own_forget_sized with "L1") as %Hs𝔅; [done|].
@@ -559,10 +561,11 @@ Section write_acc.
     iEval (rewrite -Hsz') in "Rest".
     change (pctx_bset (pctx_retype K 𝔅') (pctx_reset K x₀ y') 0 fb) with
       (pctx_xset (pctx_retype K 𝔅') (pctx_reset K x₀ y') (Some fb)).
-    iApply (vroot_bown_gplug_close_retype _ _ _ _ _ _ _ _ (λ _, bt_leaf fb) with "[H] Rest"); [done|done|done| |solve_lshape| | | | | |].
+    iApply (vroot_bown_gplug_close_retype _ _ _ _ _ _ _ _ (λ _, bt_leaf fb) with "[H] Rest"); [done|done|done| |solve_lshape| | | | | | |].
     { by apply oroot_okm_retype_sized. }
     { by rewrite !prfn_pmeta_sized. }
     { by rewrite prfn_pmeta_sized // syn_pmeta_sized. }
+    { first [by rewrite !prfn_pmeta_sized // syn_pmeta_sized|by rewrite prfn_pmeta_inl|done]. }
     { by rewrite oroot_ok_sized. }
     { intros π. by rewrite Hlh. }
     { split; [|apply hole_rpin_leaf]. intros π. rewrite prfn_breg_in. split; [done|]. apply Hlfb'. }

@@ -4,6 +4,7 @@ From lrust.prophecy Require Import pbrel.
 From lrust.typing Require Export type ltype lpath lty_wf pctx_acc vplace place_own place_ghost.
 From lrust.typing Require Import type_context programs lft_contexts uniq_util own bytes_layout
   uninit uninit_lm gmb_cells place_resolve place_puniq place_write place_forget pctx_tree pctx_retype.
+From lrust.typing Require Import bmask_plug.
 From lrust.lifetime Require Import lifetime_full.
 From guarding Require Import guard tactics.
 Set Default Proof Using "Type".
@@ -351,7 +352,7 @@ Section forget_gen.
     iDestruct (vroot_bown_gplug_open with "Own") as (tπh bkh) "(H & Rest & %Hlh)";
       [solve_lshape|done|by destruct Hvr|].
     iAssert ⌜bkh = []⌝%I as %->.
-    { iDestruct "Rest" as (?) "(_ & _ & _ & Fr0)".
+    { iDestruct "Rest" as (?) "(_ & _ & _ & _ & Fr0)".
       by iDestruct (pctx_obgownb_nosum_bk with "Fr0") as %[-> | ->]. }
     iDestruct (ltype_bown_own with "H") as "H".
     set y := pctx_get K x₀. set lK := pctx_thin_ptr K (lty_size lt) x₀ l.
@@ -457,10 +458,11 @@ Section forget_gen.
     rewrite lty_rfn_plug pctx_get_bset pctx_get_reset.
     iEval (rewrite -Hsz -{1}Hpm) in "Rest".
     iApply (vroot_bown_gplug_close_retype K _ _ _ _ _ _ _ tπh' _ _ _ _ _ _ _ (Some (inr <$> fbs))
-      with "[H] Rest"); [done|apply syn_layout_ulm|apply syn_kind_ulm| |solve_lshape| | | | | |].
+      with "[H] Rest"); [done|apply syn_layout_ulm|apply syn_kind_ulm| |solve_lshape| | | | | | |].
     { exact Hulm. }
     { rewrite prfn_pmeta_inl /= Hpm. exact (syn_pmeta_uninit_of y). }
     { done. }
+    { first [by rewrite !prfn_pmeta_sized // syn_pmeta_sized|by rewrite prfn_pmeta_inl|done]. }
     { exact Hvr. }
     { exact Hlh. }
     { split; [|by apply hole_rpin_nomarks]. intros π. rewrite Hfbs prfn_breg_in length_fmap Hlh Hlfbs' //. }

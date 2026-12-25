@@ -145,7 +145,9 @@ Section view_acc.
     lty_vknown (pctx_plug K lt') = lty_vknown (pctx_plug K lt).
   Proof.
     intros Hn H. induction K; cbn [pctx_nend] in Hn; simpl;
-      try (match type of Hn with _ = false ∧ _ => destruct Hn as [He Hn]; rewrite He /= end);
+      try (match type of Hn with
+           | _ = false ∧ _ => destruct Hn as [He Hn]; rewrite He /=
+           | ¬ _ ∧ _ => destruct Hn as [_ Hn] end);
       rewrite ?hcmap_app ?hcmap_hlist_set /= ?(IHK lt lt' Hn H) //.
   Qed.
 
@@ -180,7 +182,9 @@ Section view_acc.
     lty_vknown (pctx_plug K lt') → lty_vknown (pctx_plug K lt).
   Proof.
     intros Hn H. induction K; cbn [pctx_nend] in Hn; simpl;
-      try (match type of Hn with _ = false ∧ _ => destruct Hn as [He Hn]; rewrite He /= end);
+      try (match type of Hn with
+           | _ = false ∧ _ => destruct Hn as [He Hn]; rewrite He /=
+           | ¬ _ ∧ _ => destruct Hn as [_ Hn] end);
       rewrite ?hcmap_app ?hcmap_hlist_set /=; try done.
     all: try (by apply foldr_andb_insert_imp, (IHK lt lt' Hn H)).
     all: try (by apply (IHK lt lt' Hn H)).

@@ -2202,7 +2202,8 @@ Section lty_share_view2.
     { destruct (struct_hlay_wf Lay (syn_mty <$> 𝔄lb) (syn_mty_wf_list _)) as [Hl' _].
       by rewrite Hl' length_fmap. }
     change (struct_goffs Lay true (𝔄lb ++ [sliceₛ 𝔅]) PMThin) with (tstruct_goffs Lay (𝔄lb ++ [sliceₛ 𝔅]) PMThin).
-    rewrite tstruct_goffs_snoc ?tail_align_slice in Hb |- *. rewrite take_app_length' //. apply fields_valid_vvalid.
+    rewrite tstruct_goffs_snoc ?tail_align_slice in Hb. rewrite tstruct_goffs_snoc ?tail_align_slice.
+    rewrite take_app_length' //. apply fields_valid_vvalid.
     eapply fields_valid_bounds; [exact Hl|].
     move: Hb. rewrite zip_with_app; [|by rewrite length_fmap]. rewrite Forall_app. by intros [? _].
   Qed.
@@ -2232,7 +2233,8 @@ Section lty_share_view2.
     have Hl := ty_vvalid_vbsize _ _ _ Hv.
     have Hvt : ty_vvalid (lty_fold lt) (l +ₗ struct_goff Lay true (𝔄lb ++ [sliceₛ 𝔅]) PMThin (length 𝔄lb))
       (plast x).
-    { apply ty_vvalid_intro_vbsize; [done|by apply tstruct_tail_vbound|].
+    { apply ty_vvalid_intro_vbsize;
+        [done|rewrite (struct_goff_slice _ _ _ _ PMThin (syn_pmeta x)); by apply tstruct_tail_vbound|].
       rewrite -(syn_pmeta_tstruct x). by eapply ty_vvalid_pm_valid. }
     rewrite lty_rfn_struct /= /struct_bnodeb.
     iMod (llftl_bor_freeze with "LFT Bor") as (bπs) "Bor"; [done|].

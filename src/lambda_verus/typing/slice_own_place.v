@@ -179,7 +179,7 @@ Section slice_own_place.
     iDestruct (pctx_gclose_frame (POwn n K2) bk false false lt lt' m (lty_pat lt') r
       (lty_rfn lt' (pctx_get K2 x) ζm (pctx_path (POwn n K2) q)) (l', bs, x) ζm q
       tπh tπh' (lty_excl lt) [] tπ d g (pctx_depth K2 (pred d)) g d g tid l None with "Fr [H]") as (tπ'') "[%Hb Own]";
-      [solve_lshape|by rewrite Hpm' Hpm|done|exact (hole_keep_cond _ _ _ _ Hcd)|
+      [solve_lshape|by rewrite Hpm' Hpm|first [done|by rewrite -Hpm]|done|exact (hole_keep_cond _ _ _ _ Hcd)|
        exact (hole_keep_ucond _ _ _ _ _ Hcd)| |done|done|done|done| |].
     { intros Hx. exfalso. have := pctx_xseen_hfat_gen K2 true Hx. by rewrite (pctx_fat_hfat K2 true Hf). }
     { cbn [pctx_hfat pctx_mode pctx_depth pctx_thin_ptr fst snd]. rewrite ?(pctx_fat_hfat K2 true Hf). iExact "H". }

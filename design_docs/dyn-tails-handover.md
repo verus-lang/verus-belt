@@ -474,6 +474,21 @@ Findings for the next steps:
   has the vtables of the struct's metadata. `struct_goff_field_static`: a field other than a tail
   of a trait-object kind has the same offset at every metadata (the static `PEField` offset).
 
+**State on 2026-12-25, later (branch `dyn-tails-wip`).** Done (checked with `cgk`; `make vos`
+green): `pctx_bptrs_pe_wp`, `pctx_ptrs_pe_wp` (the facts `tail_vfacts c x l` in the post of the
+root, with `R`), `pctx_sguards_pe_wp` (the same; option (A) above), `pctx_obgown_pe_wp(_gen)`
+(`pctx_tree.v`; premise `pm = syn_pmeta (pctx_get K x)`, the facts as a premise), the callers in
+`pctx_acc.v`, `place_pshr.v`, `pctx_xacc.v` (`pctx_hole_offset_hoff`, `pctx_thin_ptr_hoff` by
+`struct_goff_field_static`; `pctx_obgownb_xexch` / `_xret` / `_xfree` get `pm = syn_pmeta
+(pctx_get K x)`), `tstruct_fields.v` (`tstruct_vmty_hfield` / `_tfield`, `vbytes_grd_tstruct_*` at
+`syn_pmeta x`). The same metadata fact, now part of `vroot_bframe` (a conjunct) and a premise of
+`hole_xhook`, `pctx_gclose_frame`, `pctx_obgown_hole_agree`, `vroot_bown_gplug_close_retype` (also
+`prfn_pmeta r' = syn_pmeta y` of the new hole), `wp_vroot_bframe_gptr` (the valid range of the
+root). `pctx_gacc_field` takes `ltys_tpmok u la`. Deleted (false with `PETail`): `pctx_mflag_nfat`,
+`pctx_mok_nfat`, `pctx_fat_mflag_false`. Tools: `~/vb-scratch/dt/fg FILE LINE CUT` (as `cgk`, the
+proofs ending before line `CUT` admitted on the /tmp copy: fast), `~/vb-scratch/dt/batch.sh
+FILE:CUT …` (four at a time, results in `/tmp/dt/res-FILE.txt`).
+
 The program side of 3b (T6 (b)), designed but not started:
 - `pctx_place`, `GPField` case: `PETail (sl_size (struct_hlay L (syn_mty <$> 𝔄lb)))
   (lm_strategy (syn_meta 𝔄)) r` when `u && hnilb la` and `syn_kind 𝔄 = MKVt` (the kind that
