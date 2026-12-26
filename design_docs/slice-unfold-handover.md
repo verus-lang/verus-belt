@@ -220,9 +220,7 @@ Remaining for stage 1 (last `make -j16 -k vok`, on the WIP head; every `.vos` bu
    `share_view_sshape_nil_gen`) each check in a few minutes on a `/tmp` copy (`fg`), so the
    slow or looping proof is elsewhere in the file: find it with `allerr.py` (it reports the
    proofs that fail) or by timing `fg` at the `Qed` of each lemma with a `SliceLty` case.
-3. `place_slice.v` l.605 and `place_fat.v` l.2877: `split_and!` gets more goals (the
-   `lty_wfg (SliceLty (OfTy ty))` parts): look at the goals (`goals.sh`) and add
-   `|slice_ofty_wf..` (or a `done`) at the right slot.
+3. (Fixed after that run, checked with `fg`: `place_slice.v` l.605, `place_fat.v` l.2877.)
 4. Examples: `slice.v` l.341 and `slice_borrow.v` l.112 (`list_fmap_compose` after the patched
    `rewrite /= ?imap_place_in`: the `imap` comes from a later step; inspect the goal),
    `shr_fat.v` l.89 (`No applicable tactic` in a `[...]` list: probably a `lty_vin` or

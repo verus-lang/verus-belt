@@ -602,6 +602,6 @@ Section shr_rules.
     intros Hr. apply tctx_change_vplace_shr; [done|by apply lty_num_receipts_le_of_eq; fun_ext=> e; fun_ext=> mm|by intros|].
     move: Hr. rewrite /lty_wf_to /lty_wf_at /pctx_pos /=.
     destruct (pctx_gpos_view_nopart K wpos_shr) as (_ & Hp & Hk); [done..|]. intros Hr _.
-    split_and!; [by rewrite Hp|by rewrite Hr|by rewrite /lty_wknode Hk|done].
+    split_and!; [by rewrite Hp|by rewrite Hr|by rewrite /lty_wknode Hk|done|slice_ofty_wf..].
   Qed.
 End shr_rules.

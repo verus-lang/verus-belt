@@ -2874,7 +2874,7 @@ Section place_fat.
       destruct (pctx_pos_view_facts K Hns pctx_no_res_holds) as (_ & Hp & Hk & _).
       split_and!; [done|done|by apply lty_num_receipts_le_of_eq; fun_ext=> e; fun_ext=> mm| |done|
         intros post x mask π Hπ; split; [done|intros _; exact Hπ]].
-      intros _. rewrite /lty_wf_at. split_and!; [by rewrite Hp|by rewrite Hr|by rewrite /lty_wknode Hk|done].
+      intros _. rewrite /lty_wf_at. split_and!; [by rewrite Hp|by rewrite Hr|by rewrite /lty_wknode Hk|done|slice_ofty_wf..].
   Qed.
 
   Lemma type_vplace_slice_to_ofty_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p (K: pctx (sliceₛ 𝔄) 𝔅)
