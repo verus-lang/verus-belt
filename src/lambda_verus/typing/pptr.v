@@ -35,6 +35,9 @@ Section ptr.
   Next Obligation. done. Qed.
   Next Obligation. intros. iIntros "_ _ !%". rewrite /syn_mty /= ?/ptr_mty. by destruct v. Qed.
 
+  Global Instance ptr_ghost_trivial: GhostTrivial ptr_ty.
+  Proof. intros ????. done. Qed.
+
   Global Instance ptr_copy: Copy ptr_ty.
   Proof.
     split. - apply _. - typeclasses eauto.

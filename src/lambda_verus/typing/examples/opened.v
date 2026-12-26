@@ -316,10 +316,7 @@ Section opened.
       (const +[p ◁ₗ pctx_plug (K0 κ) (OpenedLty (Moved (base: type (intₛ i32))) i32t κ (κl κ))])
       (λ post '-[x], post -[x]).
   Proof.
-    apply (type_change_opened_vplace_instr _ _ _ p (K0 κ) (Moved i32t) (Moved base) i32t κ (κl κ));
-      [done|done|apply opened_conv_moved|done|done| | |].
-    - by apply lty_blk_ok_same.
-    - solve_typing.
-    - solve_lty_wf_to.
+    apply (type_opened_retype_moved_instr _ _ _ p (K0 κ) i32t base i32t κ (κl κ));
+      [done|done|solve_typing|solve_lty_wf_to].
   Qed.
 End opened.

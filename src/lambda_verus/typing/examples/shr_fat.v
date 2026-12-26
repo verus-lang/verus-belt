@@ -23,13 +23,16 @@ Set Default Proof Using "Type".
 - [box_shr_whole], [shr_whole]: [&**q] (= [&( **q)[..]]) for [q: Box<&[i32]>] (the stored fat
   pointer loaded) and [&*r] for [r: &[i32]] (the root reference itself): the whole referent of
   a shared reference shared again ([type_share_place_instr], [pctx_stail]).
-- [box_shr_tail_index]: [( *q).data[1]] for [q: Box<&S>]: the view below the shared reference
-  stored in the box is changed to the struct with its tail split at [1] and [1]
-  ([type_change_vplace_shr_gen_instr], under [2 ≤ len]); the element is read with the generic
-  place read rule (at the place [elem_q q (ConstLength 1)]).
+- [box_shr_tail_index]: [( *q).data[1]] for [q: Box<&S>]: below the shared reference stored in
+  the box, the struct is unfolded ([type_unfold_vplace_tstruct_instr]), its tail leaf becomes a
+  slice place ([type_tstruct_tail_to_slice_instr]), split at [1] and [1]
+  ([type_vplace_slice_split_const_instr], [type_vplace_slice_subslice_to_array_instr]; the
+  preconditions give [2 ≤ len]); the element is read with the generic place read rule (at the
+  place [elem_q q (ConstLength 1)]).
 - [box_shr_tail_rindex], [box_shr_tail_rindex_share]: [( *q).data[i]] and [&( *q).data[i]] at a
-  runtime index [i]: the view split at [i] by the general view change
-  with the index in the context ([box_shr_tail_split]: [type_change_vplace_shr_ctx_instr]), then the generic read and share rules (no dedicated rule). *)
+  runtime index [i]: the same steps, the tail split at [i] by
+  [type_vplace_slice_split_path_instr], which consumes the index ([box_shr_tail_split]), then the
+  generic read and share rules (no dedicated rule). *)
 
 Section shr_fat.
   Context `{!typeG Σ}.
@@ -159,7 +162,7 @@ Section shr_fat.
   Proof. by rewrite /pctx_vptr /= S_goffsets_data. Qed.
 
   (** [let t = &( *q).data;] for [q: Box<&S>]: [*q] viewed ([type_unfold_vplace_shr_instr]) as
-      the struct with its tail a leaf ([type_change_vplace_shr_instr]), the tail shared. *)
+      the struct with its tail a leaf ([type_unfold_vplace_tstruct_instr]), the tail shared. *)
   Lemma box_shr_tail ϝ α I (vq: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vq ◁ₗown{16} OfTy (&shr{α} S_ty)]
       (Seq Skip Skip;; Seq Skip Skip;;
@@ -171,8 +174,8 @@ Section shr_fat.
     { eapply typed_instr_seq; [apply _|
         apply (type_unfold_vplace_shr_instr _ _ _ vq (POwn 16 PHole) α S_ty); solve_typing|].
       eapply typed_instr_seq; [apply _|
-        apply (type_change_vplace_shr_instr _ _ _ vq (POwn 16 PHole) α PHole (OfTy S_ty) SpS);
-          [solve_typing|done|done|by intros|solve_lty_wf_to]|].
+        apply (type_unfold_vplace_tstruct_instr _ _ _ vq S_head (POwn 16 (PShr α PHole))
+          +[usizet] i32t); [done|solve_typing]|].
       rewrite -(box_shr_tail_expr α).
       apply (type_share_place_instr _ _ _ vq (Kqd α) α (OfTy (slice_ty i32t)) (slice_ty i32t));
         [done|by split|solve_typing|solve_typing]. }
@@ -190,8 +193,8 @@ Section shr_fat.
 
   Lemma box_shr_tail_index ϝ α I (vq: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vq ◁ₗown{16} OfTy (&shr{α} S_ty)]
-      (Seq Skip Skip;; Seq Skip Skip;;
-        !ᶜ{MInt i32} (pe_addr (elem_q vq (ConstLength 1))))
+      (Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;
+        Seq Skip Skip;; !ᶜ{MInt i32} (pe_addr (elem_q vq (ConstLength 1))))
       (λ v, +[v ◁ᵥ i32t; vq ◁ₗown{16} ShrLty Sp1 α])
       (λ post '-[x], λ mask π, (2 ≤ length (plast x.1.2.2))%nat ∧
         post -[plast x.1.2.2 !!! 1%nat; x] mask π).
@@ -200,18 +203,26 @@ Section shr_fat.
     { eapply typed_instr_seq; [apply _|
         apply (type_unfold_vplace_shr_instr _ _ _ vq (POwn 16 PHole) α S_ty); solve_typing|].
       eapply typed_instr_seq; [apply _|
-        apply (type_change_vplace_shr_gen_instr _ _ _ vq (POwn 16 PHole) α PHole (OfTy S_ty) Sp1
-          (λ y, (2 ≤ length (plast y))%nat));
-          [solve_typing|done|done|solve_lty_wf_to|]|].
-      { intros [n [ys []]] _ Hy. simpl in *.
-        destruct ys as [|y0 [|y1 ys]]; simpl in *; [lia|lia|].
-        split_and!; try done; try lia. by apply Forall_singleton. }
+        apply (type_unfold_vplace_tstruct_instr _ _ _ vq S_head (POwn 16 (PShr α PHole))
+          +[usizet] i32t); [done|solve_typing]|].
+      eapply typed_instr_seq; [apply _|
+        apply (type_tstruct_tail_to_slice_instr _ _ _ vq S_head (POwn 16 (PShr α PHole))
+          +[OfTy usizet] i32t); [done|done|solve_typing]|].
+      eapply typed_instr_seq; [apply _|
+        apply (type_vplace_slice_split_const_instr _ _ _ vq (Kqd α) PHole i32t 1);
+          [done|done|solve_typing]|].
+      eapply typed_instr_seq; [apply _|
+        apply (type_vplace_slice_split_const_instr _ _ _ vq (Kqd α)
+          (PConcatR (SliceLty i32t) PHole (ConstLength 1)) i32t 1); [done|done|solve_typing]|].
+      eapply typed_instr_seq; [apply _|
+        apply (type_vplace_slice_subslice_to_array_instr _ _ _ vq (Kqd α)
+          (PConcatR (SliceLty i32t) (PConcatL PHole (SliceLty i32t) (ConstLength 1))
+            (ConstLength 1)) i32t 1); [done|done|solve_typing]|].
       rewrite -(Kq1_vexpr α).
       apply (type_read_place_instr _ _ _ vq (Kq1 α) (OfTy i32t) i32t static);
         [by split|apply _|solve_typing|solve_typing]. }
-    intros post [x []] mask π [Hl Hp]. split; [done|].
-    destruct x as [[l [l' [n [ys []]]]] ζ]. simpl in *.
-    destruct ys as [|y0 [|y1 ys]]; simpl in *; [lia|lia|done].
+    intros post [[[[l bs] [l' [n [ys []]]]] ζ] []] mask π [Hl Hp]. simpl in *.
+    destruct ys as [|y0 [|y1 ys]]; simpl in *; [lia|lia|]. split_and!; [lia|lia|done|done].
   Qed.
 
 
@@ -244,12 +255,10 @@ Section shr_fat.
   Qed.
 
 
-  (** [( *q).data[i]] and [&( *q).data[i]] for [q: Box<&S>] at a runtime
-      index [i]: the view below the stored shared reference is changed to the struct with its
-      tail split at [i] and [1] by the general view change with the index in the context
-      ([type_change_vplace_shr_ctx_instr]; the index is consumed, its
-      value is the length of the left part); the element is read or shared by the generic
-      rules (no dedicated rule). *)
+  (** [( *q).data[i]] and [&( *q).data[i]] for [q: Box<&S>] at a runtime index [i]: the view
+      below the stored shared reference is changed to the struct with its tail split at [i] and
+      [1] ([box_shr_tail_split]; the index is consumed, its value is the length of the left
+      part); the element is read or shared by the generic rules (no dedicated rule). *)
   Notation Spi vi := (GStructLty S_head true +[OfTy usizet; ConcatLty (SliceLty i32t)
     (ConcatLty (ArrayLty 1 (OfTy i32t)) (SliceLty i32t) (ConstLength 1))
     (VariableLength (of_val vi))]).
@@ -264,36 +273,51 @@ Section shr_fat.
     pctx_vptr (Kqi α vi) vq = pe_ptr (elem_q vq (VariableLength vi)).
   Proof. by rewrite /pctx_vptr /= S_goffsets_data. Qed.
 
-  (** The view of [*q] split at the runtime index [vi] (consumed). *)
+  (** The view of [*q] split at the runtime index [vi] (consumed), in five ghost steps: the
+      struct unfolded ([type_unfold_vplace_tstruct_instr]), its tail leaf as a slice place
+      ([type_tstruct_tail_to_slice_instr]), the slice split at [vi]
+      ([type_vplace_slice_split_path_instr]) and its right part at [1]
+      ([type_vplace_slice_split_const_instr]), the subslice of length [1] as an array
+      ([type_vplace_slice_subslice_to_array_instr]). *)
+  Notation SpL := (GStructLty S_head true +[OfTy usizet; SliceLty i32t]).
+
   Lemma box_shr_tail_split ϝ α I (vq vi: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vq ◁ₗown{16} ShrLty (OfTy S_ty) α; vi ◁ᵥ usizet]
-      (Seq Skip Skip) (const +[vq ◁ₗown{16} ShrLty (Spi vi) α])
+      (Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip)
+      (const +[vq ◁ₗown{16} ShrLty (Spi vi) α])
       (λ post '-[x; i], λ mask π, (Z.to_nat i < length (plast x.1.2.2))%nat ∧
         (px_len (VariableLength vi) 0 = Z.to_nat i → post -[x] mask π)).
   Proof.
     eapply typed_instr_tr_impl; last first.
-    { apply (type_change_vplace_shr_ctx_instr _ _ _ vq (POwn 16 PHole) α PHole (OfTy S_ty) (Spi vi)
-        +[vi ◁ᵥ usizet] +[] -[]
-        (λ xl, px_ok (VariableLength vi) ∧ px_len (VariableLength vi) 0 = Z.to_nat (phd xl))
-        (λ (y: ~~Sₛ) (xl: plist (~~) [intₛ usize]), (Z.to_nat (phd xl) < length (plast y))%nat) True).
-      - solve_typing.
-      - done.
-      - done.
-      - solve_lty_wf_to; try apply is_closed_of_val.
-      - iIntros (tid [i []]) "[Ti _]". iDestruct (tctx_val_elim with "Ti") as (v Hp w d [-> Hw]) "_".
-        apply int_ty_val_inv in Hw as [-> Hr]. iPureIntro. split; [by exists i|].
-        by rewrite /px_len Hp.
-      - intros [i []] [n [ys []]] [Hok Hl] Hi _. split; [done|]. simpl in *.
-        rewrite /plast /= in Hi. rewrite Hl.
-        split_and!; try done; rewrite ?length_take ?length_drop; try lia; by apply Forall_true.
-      - by iIntros. }
-    intros post [x [i []]] mask π [Hi Hp]. simpl in *. split; [done|]. intros [_ Hl]. by apply Hp.
+    { eapply typed_instr_seq; [apply _|
+        apply (typed_instr_frame_const _ _ _ +[vq ◁ₗown{16} ShrLty (OfTy S_ty) α]
+          +[vq ◁ₗown{16} ShrLty SpS α] +[vi ◁ᵥ usizet]);
+        apply (type_unfold_vplace_tstruct_instr _ _ _ vq S_head (POwn 16 (PShr α PHole))
+          +[usizet] i32t); [done|solve_typing]|].
+      eapply typed_instr_seq; [apply _|
+        apply (typed_instr_frame_const _ _ _ +[vq ◁ₗown{16} ShrLty SpS α]
+          +[vq ◁ₗown{16} ShrLty SpL α] +[vi ◁ᵥ usizet]);
+        apply (type_tstruct_tail_to_slice_instr _ _ _ vq S_head (POwn 16 (PShr α PHole))
+          +[OfTy usizet] i32t); [done|done|solve_typing]|].
+      eapply typed_instr_seq; [apply _|
+        apply (type_vplace_slice_split_path_instr _ _ _ vq (Kqd α) PHole i32t vi);
+          [done|done|solve_typing]|].
+      eapply typed_instr_seq; [apply _|
+        apply (type_vplace_slice_split_const_instr _ _ _ vq (Kqd α)
+          (PConcatR (SliceLty i32t) PHole (VariableLength vi)) i32t 1);
+          [done|done|solve_typing]|].
+      apply (type_vplace_slice_subslice_to_array_instr _ _ _ vq (Kqd α)
+        (PConcatR (SliceLty i32t) (PConcatL PHole (SliceLty i32t) (ConstLength 1))
+          (VariableLength vi)) i32t 1); [done|done|solve_typing]. }
+    intros post [[[[l bs] [l' [n [ys []]]]] ζ] [i []]] mask π [Hi Hp].
+    rewrite /trans_upper /plast /= in Hi |- *. split; [lia|]. intros Hl. rewrite Hl.
+    rewrite length_take !length_drop. split_and!; [lia|lia|by apply Hp].
   Qed.
 
   Lemma box_shr_tail_rindex ϝ α I (vq vi: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vq ◁ₗown{16} OfTy (&shr{α} S_ty); vi ◁ᵥ usizet]
-      (Seq Skip Skip;; Seq Skip Skip;;
-        !ᶜ{MInt i32} (pe_addr (elem_q vq (VariableLength vi))))
+      (Seq Skip Skip;; (Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;
+        Seq Skip Skip);; !ᶜ{MInt i32} (pe_addr (elem_q vq (VariableLength vi))))
       (λ v, +[v ◁ᵥ i32t; vq ◁ₗown{16} ShrLty (Spi vi) α])
       (λ post '-[x; i], λ mask π, (Z.to_nat i < length (plast x.1.2.2))%nat ∧
         post -[plast x.1.2.2 !!! Z.to_nat i; x] mask π).
@@ -313,8 +337,8 @@ Section shr_fat.
 
   Lemma box_shr_tail_rindex_share ϝ α I (vq vi: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vq ◁ₗown{16} OfTy (&shr{α} S_ty); vi ◁ᵥ usizet]
-      (Seq Skip Skip;; Seq Skip Skip;;
-        &ˢ (pe_ptr (elem_q vq (VariableLength vi))))
+      (Seq Skip Skip;; (Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;; Seq Skip Skip;;
+        Seq Skip Skip);; &ˢ (pe_ptr (elem_q vq (VariableLength vi))))
       (λ v, +[v ◁ᵥ &shr{α} i32t; vq ◁ₗown{16} ShrLty (Spi vi) α])
       (λ post '-[x; i], λ mask π, (Z.to_nat i < length (plast x.1.2.2))%nat ∧
         ∀ l, post -[(l, plast x.1.2.2 !!! Z.to_nat i); x] mask π).

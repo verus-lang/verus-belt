@@ -554,6 +554,18 @@ Section typing.
     TCHForall (λ 𝔄, @ResOwn _ _ 𝔄) tyl → ResOwn (fields_ty tyl).
   Proof. elim; apply _. Qed.
 
+  Global Instance fields_nil_ghost_trivial : GhostTrivial (fields_nil_ty).
+  Proof. intros ????. done. Qed.
+  Global Instance fields_cons_ghost_trivial {𝔄 𝔄l} (ty: type 𝔄) (ty': type (Π! 𝔄l)) :
+    GhostTrivial ty → GhostTrivial ty' → GhostTrivial (fields_cons_ty ty ty').
+  Proof.
+    intros ?? x d g tid. rewrite /=.
+    iSplitL; [iApply (ghost_trivial (ty:=ty))|iApply (ghost_trivial (ty:=ty'))].
+  Qed.
+  Global Instance fields_ghost_trivial {𝔄l} (tyl: typel 𝔄l) :
+    TCHForall (λ 𝔄, @GhostTrivial _ _ 𝔄) tyl → GhostTrivial (fields_ty tyl).
+  Proof. elim; apply _. Qed.
+
   (** The struct instances, from those of the fields. *)
   Global Instance struct_copy {𝔄l} L {u} (tyl: typel 𝔄l) : ListCopy tyl → Copy (gstruct_ty L u tyl).
   Proof.
@@ -569,6 +581,10 @@ Section typing.
   Global Instance struct_res_own {𝔄l} L {u} (tyl: typel 𝔄l) :
     TCHForall (λ 𝔄, @ResOwn _ _ 𝔄) tyl → ResOwn (gstruct_ty L u tyl).
   Proof. intros ? x d g tid. by apply fields_res_own. Qed.
+
+  Global Instance struct_ghost_trivial {𝔄l} L {u} (tyl: typel 𝔄l) :
+    TCHForall (λ 𝔄, @GhostTrivial _ _ 𝔄) tyl → GhostTrivial (gstruct_ty L u tyl).
+  Proof. intros ? x d g tid. by apply fields_ghost_trivial. Qed.
 
   Lemma struct_resolve {𝔄l} L {u} (tyl: typel 𝔄l) Φl E L' :
     resolvel E L' tyl Φl →

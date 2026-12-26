@@ -1035,18 +1035,18 @@ Section minirust_ops.
   (** ** Transmutes ([CastOp::Transmute]) *)
 
   (** A transmute from [ty1] to [ty2] (of the same size): the bytes of the value of [x] must
-      represent [f x] at [ty2] (if [P x]); UB otherwise. The values of [ty2] pass the check of
-      [ty_mty ty2] in every state (e.g. [ty_mty ty2] has no safe pointers). *)
+      represent [f x] at [ty2] (if [P x]); UB otherwise. The values of [ty2] own nothing
+      ([GhostTrivial]) and pass the check of [ty_mty ty2] in every state (e.g. [ty_mty ty2] has
+      no safe pointers). *)
   Lemma type_transmute_instr {𝔄 𝔅} `{!NoCell 𝔄, !NoCell 𝔅} (ty1: type 𝔄) (ty2: type 𝔅)
-      (f: ~~𝔄 → ~~𝔅) (P: ~~𝔄 → Prop) p E L I :
+      `{!GhostTrivial ty2} (f: ~~𝔄 → ~~𝔅) (P: ~~𝔄 → Prop) p E L I :
     ty_bsize ty1 = ty_bsize ty2 →
     (∀ x w, ty1.(ty_val) x = Some w → P x → ty_bytes ty2 (f x) (encode_value (ty_mty ty1) w)) →
-    (∀ y d tid, ⊢ ty2.(ty_gho_own) y d d tid) →
     (∀ σ y w, ty2.(ty_val) y = Some w → check_value σ (ty_mty ty2) w) →
     typed_instr E L I +[p ◁ᵥ ty1] (UnOp (TransmuteOp (ty_mty ty1) (ty_mty ty2)) p)
       (λ v, +[v ◁ᵥ ty2]) (λ post '-[x], λ mask π, P x ∧ post -[f x] mask π).
   Proof.
-    intros Hsz Hb Hgho Hck. eapply (type_un_op_instr ty1 ty2 _ f P); [|done|done|exact Hck].
+    intros Hsz Hb Hck. eapply (type_un_op_instr ty1 ty2 _ f P); [|intros; apply ghost_trivial|done|exact Hck].
     intros x w Hw HP. destruct (Hb x w Hw HP) as (w' & Hw' & Hd). exists w'.
     split; [|done]. rewrite transmute_eval; [done|apply ty_mty_wf|by eapply ty_val_wf|exact Hsz].
   Qed.
@@ -1058,7 +1058,7 @@ Section minirust_ops.
       (λ v, +[v ◁ᵥ bool_ty])
       (λ post '-[z], λ mask π, (z = 0 ∨ z = 1) ∧ post -[bool_decide (z = 1)] mask π).
   Proof.
-    intros Hs. apply (type_transmute_instr (int_ty it) bool_ty); [by rewrite /ty_bsize /= Hs| |done|done].
+    intros Hs. apply (type_transmute_instr (int_ty it) bool_ty); [by rewrite /ty_bsize /= Hs| |done].
     intros z w [-> _]%int_ty_val_inv Hz. exists (VBool (bool_decide (z = 1))).
     split; [apply bool_ty_val|]. rewrite int_ty_mty /= /encode_int /int_modulus Hs.
     by destruct Hz as [->| ->].
@@ -1072,7 +1072,7 @@ Section minirust_ops.
   Proof.
     intros Hs. eapply typed_instr_wkn;
       [|apply (type_transmute_instr bool_ty (int_ty it) bool_to_Z (λ _, True));
-        [by rewrite /ty_bsize /= Hs| |done|done]].
+        [by rewrite /ty_bsize /= Hs| |done]].
     { by intros post [b []] mask π. }
     intros b w Hw _. rewrite bool_ty_val in Hw. simplify_eq.
     have Hr : int_in_range it (bool_to_Z b).
@@ -1123,7 +1123,7 @@ Section minirust_ops.
         post -[addr_ptr (int_wrap usize z)] mask π).
   Proof.
     intros Hs. apply (type_transmute_instr (int_ty it) ptr_ty (λ z, addr_ptr (int_wrap usize z))
-      (λ z, int_wrap usize z ≠ 0)); [by rewrite /ty_bsize /= Hs| |done|intros ????; apply check_value_raw].
+      (λ z, int_wrap usize z ≠ 0)); [by rewrite /ty_bsize /= Hs| |intros ????; apply check_value_raw].
     intros z w [-> _]%int_ty_val_inv Hz. exists (VPtr (addr_ptr (int_wrap usize z))).
     split.
     - apply ptr_ty_val. have := int_wrap_in_range usize z PTR_SIZE_pos.
@@ -1152,7 +1152,7 @@ Section minirust_ops.
   Proof.
     intros Hs. eapply typed_instr_wkn;
       [|apply (type_transmute_instr ptr_ty (int_ty it) (λ l, int_wrap it l.2) (λ _, True));
-        [by rewrite /ty_bsize /= Hs| |done|done]].
+        [by rewrite /ty_bsize /= Hs| |done]].
     { by intros post [l []] mask π. }
     intros l w [-> Hl]%ptr_ty_val_inv _. exists (VInt (int_wrap it l.2)).
     split. { apply int_ty_val, int_wrap_in_range. rewrite Hs. apply PTR_SIZE_pos. }

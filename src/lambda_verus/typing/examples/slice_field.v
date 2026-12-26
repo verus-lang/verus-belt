@@ -18,9 +18,11 @@ reference ([ShrLty … β]).
   at the nested borrow ([type_vplace_slice_*_instr]); the element is written with the
   generic [type_write_place_instr] at the place [( *( *s).f)[i]] (through the fat pointer
   [( *s).f]); everything is folded back;
-- [get_g]: [s.g[1]], a constant index below the shared reference in the place: the view of its
-  referent is changed for a split one ([type_change_vplace_shr_gen_instr], under [2 ≤ len]),
-  the element read with the generic [type_read_place_instr], the view changed back;
+- [get_g]: [s.g[1]], a constant index below the shared reference in the place: in the view of
+  its referent, the leaf becomes the slice place ([type_vplace_ofty_to_slice_instr]), split at
+  [1] and [1] ([type_vplace_slice_split_const_instr],
+  [type_vplace_slice_subslice_to_array_instr]; the preconditions give [2 ≤ len]), the element
+  read with the generic [type_read_place_instr], the view changed back by the converse rules;
 - [local_rw]: [x = b[i]; b[i] = v] for [b: Box<&mut [i32]>] (a local of type [&mut [i32]]): the
   place [b ◁ₗown{16} UniqLty (OfTy (slice_ty i32t)) α] (the fat pointer node directly below the
   box), its slice place, the element read and written;
@@ -145,6 +147,10 @@ Section slice_field.
   Qed.
   (** The field [g] (below [s]), the element [1] of its referent, below the shared reference. *)
   Notation Kg α := (PField SL +[OfTy (&uniq{α} St)%T] PHole +[]).
+  (** The referent of [( *s).g] in the view, and the part [[1..2]] of its slice place. *)
+  Notation Kgv α β := (POwn 32 (PField SL +[OfTy (&uniq{α} St)%T] (PShr β PHole) +[])).
+  Notation Kg1 := (PConcatR (SliceLty i32t) (PConcatL PHole (SliceLty i32t) (ConstLength 1))
+    (ConstLength 1)).
   Notation Lg := (ConcatLty (SliceLty i32t)
     (ConcatLty (ArrayLty 1 (OfTy i32t)) (SliceLty i32t) (ConstLength 1)) (ConstLength 1)).
   Notation Kr α β := (POwn 32 (PField SL +[OfTy (&uniq{α} St)%T] (PShr β (PConcatR (SliceLty i32t)
@@ -167,9 +173,11 @@ Section slice_field.
   *)
   Definition get_g : expr := (
     (Skip;; Skip);;                                              (* *s.g as a view *)
-    (Skip;; Skip);;                                              (* its element 1 *)
+    (Skip;; Skip);;                                              (* its slice place *)
+    (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* its element 1 *)
     let: "x" := !ᶜ{MInt i32} (pe_addr (g_elem "s")) in                     (* s.g[1] *)
-    (Skip;; Skip);;                                              (* the view back *)
+    (Skip;; Skip);; (Skip;; Skip);; (Skip;; Skip);;              (* the view back *)
+    (Skip;; Skip);;                                              (* the leaf back *)
     (Skip;; Skip);;                                              (* fold s.g *)
     jump: "return" ["s"; "x"])%E.
 
@@ -191,14 +199,22 @@ Section slice_field.
       tyapply type_seq.
       { apply (type_unfold_oplace_shr_instr _ _ _ vs 32 (Kg α) β St). solve_typing. }
       { solve_typing. } { reflexivity. }
-      (* its element 1, for 2 ≤ len *)
+      (* its slice place *)
       tyapply type_seq.
-      { apply (type_change_vplace_shr_gen_instr _ _ _ vs (POwn 32 (Kg α)) β PHole (OfTy St) Lg
-          (λ ys, 2 ≤ length ys)); [solve_typing|done| | |].
-        - apply lty_num_receipts_le_of_eq; fun_ext=> e. fun_ext=> mm. by rewrite /= ?Nat.mul_0_r.
-        - solve_lty_wf_to.
-        - intros ys _ Hl. simpl. rewrite !length_take !length_drop.
-          split_and!; try done; try lia. apply Forall_true. by intros. }
+      { apply (type_vplace_ofty_to_slice_instr _ _ _ vs (Kgv α β) i32t); [done|solve_typing]. }
+      { solve_typing. } { reflexivity. }
+      (* its element 1: split at 1 and 1, for 2 ≤ len *)
+      tyapply type_seq.
+      { apply (type_vplace_slice_split_const_instr _ _ _ vs (Kgv α β) PHole i32t 1);
+          [done|done|solve_typing]. }
+      { solve_typing. } { reflexivity. }
+      tyapply type_seq.
+      { apply (type_vplace_slice_split_const_instr _ _ _ vs (Kgv α β)
+          (PConcatR (SliceLty i32t) PHole (ConstLength 1)) i32t 1); [done|done|solve_typing]. }
+      { solve_typing. } { reflexivity. }
+      tyapply type_seq.
+      { apply (type_vplace_slice_subslice_to_array_instr _ _ _ vs (Kgv α β) Kg1 i32t 1);
+          [done|done|solve_typing]. }
       { solve_typing. } { reflexivity. }
       (* s.g[1] *)
       tyapply type_let.
@@ -209,9 +225,20 @@ Section slice_field.
       iIntros (vx). pe_simpl_subst.
       (* the view back *)
       tyapply type_seq.
-      { apply (type_change_vplace_shr_instr _ _ _ vs (POwn 32 (Kg α)) β PHole Lg (OfTy St));
-          [solve_typing|done| |done|solve_lty_wf_to].
-        apply lty_num_receipts_le_of_eq; fun_ext=> e. fun_ext=> mm. by rewrite /= ?Nat.mul_0_r. }
+      { apply (type_vplace_slice_array_to_subslice_instr _ _ _ vs (Kgv α β) Kg1 i32t 1);
+          [done|done|solve_typing]. }
+      { solve_typing. } { reflexivity. }
+      tyapply type_seq.
+      { apply (type_vplace_slice_join_const_instr _ _ _ vs (Kgv α β)
+          (PConcatR (SliceLty i32t) PHole (ConstLength 1)) i32t 1); [done|done|solve_typing]. }
+      { solve_typing. } { reflexivity. }
+      tyapply type_seq.
+      { apply (type_vplace_slice_join_const_instr _ _ _ vs (Kgv α β) PHole i32t 1);
+          [done|done|solve_typing]. }
+      { solve_typing. } { reflexivity. }
+      (* the leaf back *)
+      tyapply type_seq.
+      { apply (type_vplace_slice_to_ofty_instr _ _ _ vs (Kgv α β) i32t); [done|solve_typing]. }
       { solve_typing. } { reflexivity. }
       (* fold s.g *)
       tyapply type_seq.
@@ -225,8 +252,8 @@ Section slice_field.
     }
     intros post [[[l bs] [u [r []]]] []] mask π. simpl.
     rewrite /trans_upper /trans_tail /trans_lower /ret_sx /=.
-    intros [Hl Hpost]. split; [done|].
-    destruct r as [lr [|y0 [|y1 ys]]]; simpl in *; [lia|lia|done].
+    intros [Hl Hpost].
+    destruct r as [lr [|y0 [|y1 ys]]]; simpl in *; [lia|lia|]. split_and!; [lia|lia|done|apply Hpost].
   Qed.
   (** A slice borrow in a box (or a local): [b ◁ₗown{16} UniqLty (OfTy St) α] after the unfolding
       of [*b], the place of §14 ([design_docs/layout-meta-and-slices.md]). *)

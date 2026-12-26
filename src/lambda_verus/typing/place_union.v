@@ -1336,12 +1336,12 @@ Section union_rules.
   (** (V): validate the cell-free field [j] of the leaf of a union at the bytes of its chunks
       (a transmute, as MiniRust's read of a union field other than the one written): entry [j]
       becomes [Some z] for a value [z] of field [j] valid at the chunks ([uvalid_at]; a spec
-      precondition: there is one), if the field type has no ghost ownership (e.g. integers and
+      precondition: there is one), if the field type has no ghost ownership ([GhostTrivial], e.g. integers and
       structs of integers); the bytes stay (in [Uniq] mode the body of the borrow is switched
       to the new value). The field is then read by (U) and the generic read. *)
   Lemma type_union_validate_leaf_vplace_instr {UL 𝔄l 𝔄} E L I p (K: pctx (unionₛ UL 𝔄l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) (j: fin (length 𝔄l)) :
-    NoCell (𝔄l !!ₗ j) → (∀ z d g tid, ⊢ (tyl +!! j).(ty_gho_own) z d g tid) →
+    NoCell (𝔄l !!ₗ j) → GhostTrivial (tyl +!! j) →
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl))] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl))])
@@ -1349,7 +1349,8 @@ Section union_rules.
         ∀ z, uvalid_at (pctx_get K x.1) j z →
           post -[(pctx_set K x.1 ((pctx_get K x.1).1, pset (pctx_get K x.1).2 j (Some z)), x.2)] mask π).
   Proof.
-    intros Hn Hz Alv. eapply typed_instr_tr_impl; [|apply (type_change_vplace_instr _ _ _ _ K static _ _
+    intros Hn Hgt Alv. have Hz : ∀ z d g tid, ⊢ (tyl +!! j).(ty_gho_own) z d g tid by apply Hgt.
+    eapply typed_instr_tr_impl; [|apply (type_change_vplace_instr _ _ _ _ K static _ _
       (uvalid_rel j))]; [|by apply lctx_lft_alive_static_r|done..| |by intros ? |
       intros ?? [(? & _ & ->)|[_ ->]]; apply syn_pmeta_eq_sized|by apply vplace_conv_union_leaf_validate].
     - intros post [[x₀ ζm] []] mask π [Hex Hπ] [x₀' ζm'] Hζ Hin (y' & [(z & Hv & ->)|[Hnv _]] & Hx).
@@ -1360,7 +1361,7 @@ Section union_rules.
 
   Lemma type_union_validate_leaf_oplace_instr {UL 𝔄l 𝔄} E L I p n (K: pctx (unionₛ UL 𝔄l) 𝔄)
       `{!PctxNoShr K} (tyl: typel 𝔄l) (j: fin (length 𝔄l)) :
-    NoCell (𝔄l !!ₗ j) → (∀ z d g tid, ⊢ (tyl +!! j).(ty_gho_own) z d g tid) →
+    NoCell (𝔄l !!ₗ j) → GhostTrivial (tyl +!! j) →
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (OfTy (union_ty UL tyl))] (Seq Skip Skip)
       (const +[p ◁ₗown{n} pctx_plug K (OfTy (union_ty UL tyl))])

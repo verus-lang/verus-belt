@@ -15,6 +15,9 @@ Section bool.
   Next Obligation. done. Qed.
   Next Obligation. solve_pt_check_triv. Qed.
   
+  Global Instance bool_ghost_trivial: GhostTrivial bool_ty.
+  Proof. intros ????. done. Qed.
+
   Global Instance bool_copy: Copy bool_ty.
   Proof.
     split. - apply _. - typeclasses eauto.
