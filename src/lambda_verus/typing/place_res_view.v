@@ -43,6 +43,14 @@ Section view_laws.
     [∗ list] j ↦ x ∈ xs, C (inl (PlaceIn x)) d g tid (l +ₗ (j * syn_bsize 𝔄)%nat).
   Proof. by rewrite lty_rfn_slice_ofty /= /slice_node /elems_node big_sepL_fmap. Qed.
 
+  Lemma slice_node_rfn_gen {𝔄} (lt: lty 𝔄)
+      (C: lpat → prfn 𝔄 → nat → nat → thread_id → thin_ptr → iProp Σ) xs ζm q d g tid l :
+    slice_node (λ _, C (pat_nth (lty_pat (SliceLty lt)) 0)) (lty_rfn (SliceLty lt) xs ζm q)
+      d g tid l ⊣⊢
+    [∗ list] j ↦ x ∈ xs, C (lty_pat lt) (lty_rfn lt x ζm (fcode j ++ q)) d g tid
+      (l +ₗ (j * syn_bsize 𝔄)%nat).
+  Proof. by rewrite /slice_node /elems_node /= big_sepL_imap'. Qed.
+
   Lemma array_node_rfn {𝔄} n (lt: lty 𝔄)
       (C: lpat → prfn 𝔄 → nat → nat → thread_id → thin_ptr → iProp Σ) xs ζm q d g tid l :
     array_node n (λ j, C (pat_nth (lty_pat (ArrayLty n lt)) j)) (lty_rfn (ArrayLty n lt) xs ζm q)
@@ -254,7 +262,7 @@ Section view_laws.
   Proof.
     revert κ m p r d g d' g' tid l.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH|𝔄 ty α|
-      𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros κ m p r d g d' g' tid l Hd Hg; simpl;
       try (shrblk_case; [by apply view_leaf_depth_mono|]; rewrite /view_shrblk; destruct p; try done;
         iIntros "H"; by iApply (shr_sview_depth_mono with "H"));
@@ -281,7 +289,7 @@ Section view_laws.
     - done.
     - done.
     - done.
-    - apply slice_node_mono=> j e tid' l'. by apply view_leaf_depth_mono.
+    - apply slice_node_mono=> j e tid' l'. by apply IHe.
     - apply array_node_mono=> j e tid' l'. by apply IH.
     - apply concat_node_mono=> r' tid' l'; [by apply IH1|by apply IH2].
     - destruct r as [|rs]; [done|]. rewrite /view_asslice.
@@ -623,7 +631,7 @@ Section view_laws.
   Proof.
     revert s κ m x q d g tid l.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH|𝔄 ty α|
-      𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros s κ m x q d g tid l Hs Hv; iIntros "#LFT #Incl V".
     - simpl. iDestruct "V" as "#V".
       iDestruct (view_leaf_unblocked_pgrd κ m ty x d g tid l with "LFT Incl V") as "#T".
@@ -700,20 +708,18 @@ Section view_laws.
     - done.
     - done.
     - done.
-    - (* A slice of unblocked leaves. *)
-      cbn [lty_view]. rewrite (slice_node_rfn ty0 _ x ζm q).
+    - (* The elements of a slice place. *)
+      destruct Hv as (_ & _ & _ & _ & Hv & _). cbn [lty_view].
+      rewrite (slice_node_rfn_gen lte (lty_view lte κ m) x ζm q).
       iEval (rewrite slice_ty_lfts) in "Incl".
-      iDestruct (elems_view_guard_proph x (λ _ y, inl (PlaceIn y))
-        (λ j y, view_leaf κ m ty0 PatLeaf (inl (PlaceIn y)) d g tid (l +ₗ (j * syn_bsize 𝔄)%nat))
-        (κ ⊓ static) d g with "[] V") as "[$ #T]".
-      { iIntros "!>" (j y _) "#V". iFrame "V".
-        iApply (view_pgrd_mono κ (κ ⊓ static) _ _ d g d g with "[]");
-          [lia|lia|iApply llftl_intersect_incl_l|].
-        iDestruct (view_leaf_unblocked_pgrd with "LFT Incl V") as "T".
-        iApply (view_pgrd_map _ _ _ id with "T"); [done|]. intros π. by rewrite prfn_den_in. }
-      have E : lty_rfn (SliceLty (OfTy ty0)) x ζm q = inr (imap (λ _ y, inl (PlaceIn y)) x).
-      { rewrite /=. f_equal. symmetry. apply (imap_const (λ y, inl (PlaceIn y))). }
-      rewrite E. iApply (view_pgrd_map _ _ _ id with "T"); done.
+      iDestruct (elems_view_guard_proph x (λ j y, lty_rfn lte y ζm (fcode j ++ q))
+        (λ j y, lty_view lte κ m (lty_pat lte) (lty_rfn lte y ζm (fcode j ++ q)) d g tid
+          (l +ₗ (j * syn_bsize 𝔄)%nat))
+        (κ ⊓ lty_sbl lte) d g with "[] V") as "[V #T]".
+      { iIntros "!>" (j y _) "V". iApply (IHe with "LFT Incl V"); [by apply wpos_in_in|exact Hv]. }
+      iSplitL "V"; [by iFrame|].
+      cbn [lty_rfn prfn_rsv prfn_den].
+      iApply (view_pgrd_map _ _ _ id with "T"); done.
     - (* The elements of an array. *)
       destruct Hv as (_ & _ & _ & _ & Hv). cbn [lty_view]. rewrite (array_node_rfn n lt _ x ζm q).
       iDestruct "V" as "[%Hn V]". subst n.
@@ -3414,10 +3420,10 @@ Section lty_share_view4.
     | _ => λ _, True
     end lt.
   Proof.
-    induction 𝔄, lt as [| | | | | | | | | | |𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2| |𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    induction 𝔄, lt as [| | | | | | | | | | |𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2| |𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind'; try done; try (destruct 𝔄; (done || (intros H; exfalso; exact H))).
     - intros _ xs κ m ζm q bπ d g g' tid l G E Hxs ??. iIntros "_ _ G _". iFrame "G". iModIntro.
-      cbn [lty_view]. rewrite (slice_node_rfn ty _ xs ζm q). by destruct xs.
+      cbn [lty_view]. rewrite (slice_node_rfn_gen lte (lty_view lte κ m) xs ζm q). by destruct xs.
     - intros _ xs κ m ζm q bπ d g g' tid l G E Hxs ??. iIntros "#LFT #Gκ G Bor".
       cbn [ltype_obownb].
       iDestruct (llftl_bor_equiv _ _ _

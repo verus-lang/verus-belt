@@ -11,7 +11,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | stage | content | status |
 |---|---|---|
 | 0 | audit, re-check of both designs against d7f05d15, this handover | done |
-| 1 | D1 (a): `SliceLty (lt: lty 𝔄)`; every fixpoint and lemma case; `lty_colok`, `lty_ncol` | in progress, on `slice-unfold-wip` (see "Stage 1: state") |
+| 1 | D1 (a): `SliceLty (lt: lty 𝔄)`; every fixpoint and lemma case; `lty_colok`, `lty_ncol` | in progress, on `slice-unfold-wip`: all `.vos` build, a few proofs left (see "Stage 1: state") |
 | 2 | element-wise conversions; `ArrayLty n lt ⇄ SliceLty lt`; `AsSliceLty n ty (SliceLty lt)`; general split/join without `UniqBlocked` | not started |
 | 3 | `SliceAtLty`, `PSliceAt`, `PEIndex`; focus, unfocus | not started |
 | 4 | D3 (a), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10) | not started |
@@ -149,6 +149,8 @@ Total about 11800–19900 lines, 14–17 agent-days, as E§10.
 | `lty_rshape (UniqBlocked)` | new shape (`PlaceIn` or prophetic) | approved (D3 (a)) |
 | `lty_excl (AsSliceLty n ty (SliceLty lt))` | `slty_excl n lt` (stage 9) | approved (M§4.4, E§6.4) |
 | existing `SliceLty ty` split/join rules | kept, as instances at `OfTy` | approved (D10) |
+| `lty_shr_bor_ok`, `lty_cfacts`, `lty_scnt`, `lty_rlft` (`SliceLty` case) | the element's (`lty_scnt (SliceLty lt) = lty_scnt lt`, 1 at `OfTy`) | approved (D1 (a)); same values at `OfTy` |
+| `lty_shrinb (SliceLty lt)` | `lty_ofty lt = true` in stage 1 (same meaning as today); general elements in stage 5 | approved (D1 (a), D7 (a)) |
 | examples | new | new items |
 
 ## Stage 1: state
@@ -182,10 +184,10 @@ Done:
   inr ((λ x, inl (PlaceIn x)) <$> xs)`), the rewriting facts for the old proofs. All proofs pass.
 - `lty_wf.v`: `lty_has_ublk`, `lty_colok b lt` (E§2.1), `lty_wfg (SliceLty lt) = Sized 𝔄' ∧
   lty_wfg (wpos_child …) lt ∧ lty_colok false lt = true`, `lty_nouq`, `lty_shrinb`. All proofs
-  pass. Helpers for the old proofs: `lty_wfg_slice_ofty`, the tactic `slice_ofty_wf` (the
+  pass. Helpers for the old proofs: `lty_wfg_slice_elem_ofty`, the tactic `slice_ofty_wf` (the
   extra goals of `split_and!` on `lty_wfg (SliceLty (OfTy ty))`: patched sites end in
   `exact sized|slice_ofty_wf..]`), and a global `Hint Extern` so that `done` proves
-  `Forall (λ _, True) xs` (`lty_vin (SliceLty (OfTy ty))`).
+  `Forall (λ _, True) xs` and `lty_vin (SliceLty (OfTy ty)) xs`.
   **Staging choice:** `lty_shrinb (SliceLty lt) = (lty_ofty lt = true)`: as today, only a slice
   of folded elements is shared as a whole (`place_share_comp.v` `shrin_share`: the parallel share
   of general elements needs the credits of every element, `£ (lty_scnt lt)` each, while the
@@ -207,17 +209,36 @@ Done:
 - The restatement `SliceLty ty → SliceLty (OfTy ty)` in all files (about 590 occurrences,
   script: wrap every non-place argument of `SliceLty` in `OfTy`).
 
-Remaining for stage 1: the proofs of the files that failed the last `make -k vok` (each: re-run
-`~/vb-scratch/dt/allerr.py FILE`): `place_resolve.v` (the drop bullet above),
-`place_res_view.v`, `place_slice.v`, `place_slice_uniq.v`, `place_view.v`, `slice_own_place.v`,
-`slice_uniq_place.v`, `place_proj_cases.v`, `place_forget_gen.v`, `place_share_comp.v`,
-`place_proj.v`, `place_fat.v`, `place_proj_rules.v`, and the examples `slice_borrow.v`,
-`slice_index.v`, `pcell_tail.v`, `slice.v`, `tstruct.v`, `shr_fat.v` (some already patched,
-not re-checked). Typical fixes: `rewrite lty_rfn_slice_ofty` (or `?imap_place_in` after a
-`/=`) where a proof computed `lty_rfn (SliceLty _)` to a `fmap`; the element at `pat_nth
-(PatStruct [PatLeaf]) 0` (`rewrite /pat_nth /=`); `lty_wfg (SliceLty (OfTy ty))` gives five
-more goals to `split_and!` (`slice_ofty_wf`); in inductions name the 12th case `𝔄 lte IHe` and
-copy the `ArrayLty` bullet without the length. Then the interface diff (stage-1 closing).
+Remaining for stage 1 (last `make -j16 -k vok`, on the WIP head; every `.vos` builds):
+
+1. `place_resolve.v`, `wp_drop_boxes`, the `SliceLty` bullet (≈l.1625): add `cbn [lty_mfreeb]
+   in Hf. cbn [lty_omem_gen]. rewrite Hf.` before `iApply wp_value`, and name the 12th case of
+   its intro pattern `𝔄 lte IHe`. (This edit was refused by the permission system; see the
+   report of the session.)
+2. `place_res_view.vok` exceeded the 2700 s `coqc-timeout` (killed). The three lemmas changed
+   here (`lty_view_depth_mono`, `lty_view_guard_proph` with the new `slice_node_rfn_gen`,
+   `share_view_sshape_nil_gen`) each check in a few minutes on a `/tmp` copy (`fg`), so the
+   slow or looping proof is elsewhere in the file: find it with `allerr.py` (it reports the
+   proofs that fail) or by timing `fg` at the `Qed` of each lemma with a `SliceLty` case.
+3. `place_slice.v` l.605 and `place_fat.v` l.2877: `split_and!` gets more goals (the
+   `lty_wfg (SliceLty (OfTy ty))` parts): look at the goals (`goals.sh`) and add
+   `|slice_ofty_wf..` (or a `done`) at the right slot.
+4. Examples: `slice.v` l.341 and `slice_borrow.v` l.112 (`list_fmap_compose` after the patched
+   `rewrite /= ?imap_place_in`: the `imap` comes from a later step; inspect the goal),
+   `shr_fat.v` l.89 (`No applicable tactic` in a `[...]` list: probably a `lty_vin` or
+   `lty_wfg` slot).
+5. Patched after that run, not yet re-checked: `lty_wf.v` l.1525, `place_resolve.v`
+   (`lty_resolve_slice`), `slice_uniq_place.v` l.130/l.320.
+6. Then the interface diff against `origin/main` and the stage-1 closing (clean `vos` + `vok`,
+   fast-forward `slice-unfold`).
+
+Typical fixes: `rewrite lty_rfn_slice_ofty` (or `?imap_place_in` after a `/=`) where a proof
+computed `lty_rfn (SliceLty _)` to a `fmap`; the element at `pat_nth (PatStruct [PatLeaf]) 0`
+(`rewrite /pat_nth /=`); `lty_wfg (SliceLty (OfTy ty))` gives more goals to `split_and!`
+(`slice_ofty_wf`; inside a `first [...]` list the `..` form does not parse, wrap the
+alternative in parentheses); in inductions name the 12th case `𝔄 lte IHe` and copy the
+`ArrayLty` bullet without the length; a lemma at a fixed `o` whose `SliceLty` case uses the
+induction hypothesis needs `revert o` (elements at `o = true`).
 
 ## Next steps
 

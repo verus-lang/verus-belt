@@ -109,7 +109,7 @@ Section slice_borrow.
     { rewrite Hm1. symmetry. by apply list_lookup_total_correct. }
     rewrite Hfin insert_take_drop //.
     destruct m1 as [[[[[l1 y1] ζ1] d1] g1] idx1]. simpl in Hm1. subst y1.
-    rewrite !fmap_app -!list_fmap_compose /= drop_0.
+    rewrite /= ?imap_place_in !fmap_app -!list_fmap_compose /= drop_0.
     erewrite !(list_fmap_ext _ id); [rewrite !list_fmap_id|done..]. f_equal. f_equal.
     generalize (drop (S (Z.to_nat i)) xs). intros ys. induction ys as [|y ys IH]; [done|]. by rewrite /= IH.
   Qed.
@@ -393,7 +393,7 @@ Section slice_borrow.
     rewrite Hfin.
     destruct m1 as [[[[[l1 y1] ζ1] d1] g1] idx1]. simpl in Hm1. subst y1.
     rewrite insert_take_drop; [|rewrite length_fmap; lia].
-    rewrite !fmap_app /= drop_0.
+    rewrite /= ?imap_place_in !fmap_app /= drop_0.
     rewrite -!fmap_take -!fmap_drop -!list_fmap_compose.
     apply (f_equal2 app); [|apply (f_equal2 cons)].
     - apply list_fmap_ext=> j y _. by destruct y as [[[[[??]?]?]?]?].

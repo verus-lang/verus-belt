@@ -338,7 +338,7 @@ Section slice_example.
     have Hfb : uniq_bor_future (𝔄:=sliceₛ (intₛ i32)) (lb, xs, ξb, db, gb, idxb) π =
       <[Z.to_nat i := uniq_bor_future (𝔄:=intₛ i32) (l1, x, ζ1, d1, g1, idx1) π]> xs.
     { rewrite Hfin insert_take_drop //.
-      rewrite !fmap_app -!list_fmap_compose /= drop_0.
+      rewrite /= ?imap_place_in !fmap_app -!list_fmap_compose /= drop_0.
       erewrite !(list_fmap_ext _ id); [rewrite !list_fmap_id|done..]. f_equal. f_equal.
       generalize (drop (S (Z.to_nat i)) xs). intros ys. induction ys as [|y ys IH]; [done|].
       by rewrite /= IH. }

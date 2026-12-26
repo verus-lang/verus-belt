@@ -127,7 +127,7 @@ Section slice_uniq_place.
     set r := lty_rfn (SliceLty (OfTy ty)) xs [] [].
     iMod (cpd_unfold_uniq (SliceLty (OfTy ty)) κ ξi xs r d' g' tid l' ⊤ (fractional.half γ)
       with "LFT PROPH UNIQ [] H1 [Body]") as "[Own H1]";
-      [done|done|done|by eexists|apply lty_rfn_slice_rsv|intros t π _ j e He; rewrite /r /= list_lookup_fmap in He; apply fmap_Some in He as [? [_ ->]]; apply prfn_bpins_t_in|apply lty_rfn_slice_den|
+      [done|done|done|by eexists|apply lty_rfn_slice_rsv|intros t π _ j e He; rewrite /r /= ?imap_place_in list_lookup_fmap in He; apply fmap_Some in He as [? [_ ->]]; apply prfn_bpins_t_in|apply lty_rfn_slice_den|
        by rewrite /prfn_pmeta lty_rfn_slice_wit|done| |solve_ndisj| | |].
     { iIntros (dd gg fbs) "H !>". rewrite (ltype_bown_nonleaf false (SliceLty (OfTy ty))) //.
       iExists _. iSplit; [iPureIntro; apply bt_agree_refl|]. by iApply slice_ofty_bown_l. }
@@ -317,7 +317,7 @@ Section slice_uniq_place.
     set r := lty_rfn (SliceLty (OfTy ty)) xs ζm (pctx_vpath K).
     iMod (cpd_unfold_uniq (SliceLty (OfTy ty)) κ (pctx_hξi K x) xs r dh gh tid lh E G
       with "LFT PROPH UNIQ [] G [H]") as "[Own G]";
-      [done|done|done|by eexists|apply lty_rfn_slice_rsv|intros t π _ j e He; rewrite /r /= list_lookup_fmap in He; apply fmap_Some in He as [? [_ ->]]; apply prfn_bpins_t_in|apply lty_rfn_slice_den|
+      [done|done|done|by eexists|apply lty_rfn_slice_rsv|intros t π _ j e He; rewrite /r /= ?imap_place_in list_lookup_fmap in He; apply fmap_Some in He as [? [_ ->]]; apply prfn_bpins_t_in|apply lty_rfn_slice_den|
        by rewrite /prfn_pmeta lty_rfn_slice_wit|done| |trans lazyE; [rewrite /lazyE; solve_ndisj|set_solver]| | |].
     { iIntros (dd gg fbs) "H !>". rewrite (ltype_bown_nonleaf false (SliceLty (OfTy ty))) //.
       iExists _. iSplit; [iPureIntro; apply bt_agree_refl|]. by iApply slice_ofty_bown_l. }

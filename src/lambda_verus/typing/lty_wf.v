@@ -29,6 +29,8 @@ Implicit Type 𝔄 𝔅: syn_type.
 (** The value condition of a slice place of folded elements ([lty_vin (SliceLty (OfTy ty))]):
     [done] proves it. *)
 Global Hint Extern 0 (Forall _ _) => apply Forall_true; intros; exact I : core.
+Global Hint Extern 0 (lty_vin (SliceLty (OfTy _)) _) =>
+  cbn [lty_vin]; apply Forall_true; intros; exact I : core.
 
 (** A position: at the root of the place (or in the contents of a shared-blocked or an
     opened node there), in the view of a shared reference, at a part of a slice place (a slice place type), at the referent of a resolved unique borrow (sized or a
@@ -74,10 +76,6 @@ Definition wpos_field (s: wpos) (u b: bool) : wpos :=
 Global Arguments wpos_own _ /.
 Global Arguments wpos_field _ _ _ /.
 Global Arguments wpos_blk _ _ /.
-
-(** The well-formedness facts of the folded elements of a slice place at its position. *)
-Ltac slice_ofty_wf :=
-  first [done | lazymatch goal with |- context [wp_uk ?s] => by destruct (wp_uk s) end].
 
 Section lty_wf.
   Context `{!typeG Σ}.
@@ -677,11 +675,10 @@ Section lty_wf.
 
   (** Leaves (interpreted as leaves, [lty_ileafb]) are well-formed at any position at which a
       leaf of their type is. *)
-  (** The elements of a slice place of folded elements, when they are sized. *)
-  Lemma lty_wfg_slice_ofty s {𝔄} (ty: type 𝔄) :
-    Sized 𝔄 → Sized 𝔄 ∧ lty_wfg (wpos_child s (uk_in (wp_uk s))) (OfTy ty) ∧
-      lty_colok false (OfTy ty) = true.
-  Proof. intros ?. split_and!; try done. by destruct (wp_uk s). Qed.
+  (** The elements of a slice place of folded elements. *)
+  Lemma lty_wfg_slice_elem_ofty s {𝔄} (ty: type 𝔄) :
+    lty_wfg (wpos_child s (uk_in (wp_uk s))) (OfTy ty).
+  Proof. split_and!; try done. by destruct (wp_uk s). Qed.
 
   Lemma lty_wfg_leaf {𝔄} s (lt lt': lty 𝔄) :
     lty_leafb lt = true → lty_ileafb lt' = true → lty_wfg s lt → lty_wfg s lt'.
@@ -787,6 +784,11 @@ Section lty_wf.
     exact (lty_wfg_pmok _ (wpos_field _ _ _) Hv H1).
   Qed.
 End lty_wf.
+
+(** The well-formedness facts of the folded elements of a slice place at its position. *)
+Ltac slice_ofty_wf :=
+  first [done | by apply lty_wfg_slice_elem_ofty
+        | lazymatch goal with |- context [wp_uk ?s] => by destruct (wp_uk s) end].
 
 Notation lty_shrin := (lty_shrinb false).
 Notation lty_ushrin := (lty_shrinb true).
@@ -1520,7 +1522,7 @@ Section lty_shrin.
     - simpl. by apply (IH u), Hs.
     - destruct Hs as (_ & _ & [Hl|(_ & _ & Hs)]); [destruct lt0; simpl in *; done|].
       simpl. by apply (IH0 false).
-    - destruct (lty_ofty_case lte) as [[? ->]|Hn]; [|by rewrite Hn in Hs]. cbn [lty_pat]. by rewrite pat_okeys_struct /= (IHe false I).
+    - destruct (lty_ofty_case lte) as [[? ->]|Hn]; [|by rewrite Hn in Hs]. cbn [lty_pat]. by rewrite pat_okeys_struct.
     - cbn [lty_pat]. rewrite pat_okeys_struct fmap_replicate (IH false Hs). by induction n.
     - destruct Hs as (_ & ? & ?). cbn [lty_pat]. by rewrite pat_okeys_struct /= (IH1 false) // (IH2 false).
     - destruct Hs as (_ & _ & _ & ?). cbn [lty_pat]. by rewrite pat_okeys_struct /= (IH false).

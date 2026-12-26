@@ -782,13 +782,13 @@ Section lty_resolve.
   Proof.
     intros Rslv. apply lty_resolve_intro; [by left|].
     iIntros (G F m xs ζm q d g tid l ??) "LFT LCNT PROPH UNIQ TIME E L G Own".
-    rewrite /ltype_own /= /slice_node /elems_node big_sepL_imap.
+    rewrite /ltype_own lty_rfn_slice_ofty /= /slice_node /elems_node big_sepL_fmap.
     iMod (elems_resolve E L ty Φ G F m xs ζm q d g tid l Rslv with
       "LFT LCNT PROPH UNIQ TIME E L G Own") as "[M $]"; [done..|].
-    iModIntro. rewrite length_imap.
+    iModIntro. rewrite length_fmap.
     iDestruct (big_sepL_pos_irrel xs (seq 0 (length xs))
       (λ j, mem_cell (l +ₗ (j * syn_bsize 𝔅)%nat) (syn_bsize 𝔅)) with "M") as "M";
-      [by rewrite length_seq|]. by rewrite length_imap.
+      [by rewrite length_seq|]. by rewrite length_fmap.
   Qed.
 
 End lty_resolve.

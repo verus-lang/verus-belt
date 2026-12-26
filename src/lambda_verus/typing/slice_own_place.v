@@ -320,7 +320,7 @@ Section slice_own_place.
   Lemma prfn_bmask_slice_in {𝔄} (ty: type 𝔄) xs ζm q n π :
     prfn_bmask (lty_rfn (SliceLty (OfTy ty)) xs ζm q) n π = replicate n None.
   Proof.
-    cbn. apply fill_fields_none. apply Forall_lookup=> j e. rewrite list_lookup_imap.
+    rewrite lty_rfn_slice_ofty. cbn. apply fill_fields_none. apply Forall_lookup=> j e. rewrite list_lookup_imap.
     rewrite list_lookup_fmap.
     intros (r & Hr & ->)%fmap_Some. apply fmap_Some in Hr as (x & _ & ->). simpl. by rewrite prfn_bmask_inl /= length_replicate.
   Qed.
