@@ -11,7 +11,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | stage | content | status |
 |---|---|---|
 | 0 | audit, re-check of both designs against d7f05d15, this handover | done |
-| 1 | D1 (a): `SliceLty (lt: lty 𝔄)`; every fixpoint and lemma case; `lty_colok`, `lty_ncol` | not started |
+| 1 | D1 (a): `SliceLty (lt: lty 𝔄)`; every fixpoint and lemma case; `lty_colok`, `lty_ncol` | in progress, on `slice-unfold-wip` (see "Stage 1: state") |
 | 2 | element-wise conversions; `ArrayLty n lt ⇄ SliceLty lt`; `AsSliceLty n ty (SliceLty lt)`; general split/join without `UniqBlocked` | not started |
 | 3 | `SliceAtLty`, `PSliceAt`, `PEIndex`; focus, unfocus | not started |
 | 4 | D3 (a), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10) | not started |
@@ -151,9 +151,65 @@ Total about 11800–19900 lines, 14–17 agent-days, as E§10.
 | existing `SliceLty ty` split/join rules | kept, as instances at `OfTy` | approved (D10) |
 | examples | new | new items |
 
+## Stage 1: state
+
+On `slice-unfold-wip` (does not build). Done:
+
+- `ltype.v`: the constructor `SliceLty (lt: lty 𝔄)`; `lty_core`, `lty_pat` (`PatStruct [lty_pat
+  lt]`), `lty_fold` (`slice_ty (lty_fold lt)`), `lty_ind'` (the `SliceLty` case has an induction
+  hypothesis), `lty_feq`/`lty_ufeq` (as `ArrayLty`), `lty_vin` (`Forall (lty_vin lt)`),
+  `lty_blft`, `lty_view` (`slice_node (λ _, lty_view lt κ m (pat_nth p 0))`), `ltype_own_ogcp`
+  and `ltype_obownb` (`slice_node`/`slice_bnode` of the element interpretation at `pat_nth p
+  0`; in `Uniq` mode `⌜lty_feq⌝ ∗` as `ArrayLty`), `lty_no_opened`, `lty_uok`,
+  `lty_uniq_bor_ok`. `lty_otoks`, `lty_excl`, `lty_vknown`, `lty_bfacts` keep their default
+  cases (`[]`, `[]`, `false`, `True`).
+  **Implementation choice (internal):** the elements are interpreted at `o = true` whatever the
+  flag `o` of the node: they have no opened nodes (`lty_colok`), so no outer tokens, and
+  `lty_otoks (SliceLty _) _ = []` stays consistent with `ltype_obownb_otoks_split` without a pure
+  `⌜lty_otoks … = []⌝` per element (the `SumAnyLty` way), which would break the convertibility of
+  `SliceLty (OfTy ty)` with today's node. At `OfTy` the `Owned` nodes are convertible to the old
+  ones. `ltype_own_bown` and `ltype_bown_owned_depth_mono` now revert `o`.
+  All proofs of `ltype.v` pass (checked with `allerr.py` against the `.vos` of its dependencies).
+- `lpath.v`: `lty_rfn` (`imap (λ j x, lty_rfn lt x ζm (fcode j ++ q)) xs`), `lty_blk_plain`
+  (`lty_blk_plain lt`), the new `lty_ncol` and `lty_num_receipts (SliceLty lt) = lty_ncol lt`
+  (E7 (a)). Fixed proofs: `lty_rfn` blocking-map independence (≈l.357), the two `length`
+  lemmas (`length_imap`), the three `lty_uok`/`lty_uniq_bor_ok` lemmas (≈l.1195–1240),
+  `lty_uok_feq`. Still failing at the last check: the `lty_blk_plain` dependence lemma (≈l.2287:
+  the `SliceLty` bullet must follow the `ArrayLty` one, with `imap`) — re-run `allerr.py`.
+- `lty_wf.v`: `lty_has_ublk`, `lty_colok b lt` (E§2.1: slice places and tails only below a box,
+  `b = true`; E6 (a) through `lty_has_ublk`), `lty_wfg (SliceLty lt) = Sized 𝔄' ∧ lty_wfg
+  (wpos_child …) lt ∧ lty_colok false lt = true`, `lty_nouq`, `lty_shrinb` (`lty_shrinb false
+  lt`). Proofs not yet checked.
+- `bown_obs.v`: `lty_rok` (`∀ j e, es !! j = Some e → lty_rok lt (pat_nth p 0) e`). Proofs not
+  checked.
+- `place_res_view.v`: `lty_sbl`. `place_resolve.v`: `lty_mfreeb (SliceLty lt) = lty_ofty lt`
+  (E9 (a): fold first), `lty_dclosed`, `lty_resolve_slice` at `SliceLty (OfTy ty)`.
+  `lty_omem_gen (SliceLty _)` is unchanged (the cells of the elements at the stride); the
+  `SliceLty` case of `ltype_own_gcp_omem` needs, for a non-`OfTy` element, either the
+  `ArrayLty`-style recursive definition (`if lty_sized lt then lty_omem_gen M m lt PMThin … else
+  True` per element, with a rewriting lemma at `OfTy`) or the `lty_ofty` restriction in the
+  lemma; to decide when the proof is done (internal either way).
+
+Remaining for stage 1, in dependency order (from `.Makefile.coq.d`): the proofs of `lpath.v`
+(≈l.2287), `lty_wf.v`, `bown_obs.v`, `place_resolve.v`, then `place_slice.v`,
+`place_slice_uniq.v`, `place_view.v`, `place_res_view.v`, `place_res_ops.v`,
+`place_proj_base.v`, `place_forget_gen.v`, `slice_uniq_place.v`, `place_proj_cases.v`,
+`place_share.v`, `slice_own_place.v`, `place_root.v`, `place_share_comp.v`, `tstruct_place.v`,
+`place_fat.v`, `place_proj.v`, `place_shrblk_conv.v`, `place_proj_rules.v`, the 29 examples with
+`SliceLty`, and the files with `lty_ind'` inductions but no `SliceLty` (`lty_forget.v`,
+`pctx_acc.v`, `pctx_tree.v`, `pctx_xacc.v`, `bown_frepr.v`, `view_discr.v`,
+`place_sum_any.v`). Method that worked for `ltype.v`/`lpath.v`: `make -j16 vos` (stops at the
+first statement error, builds every `.vos` before it), then `~/vb-scratch/dt/allerr.py FILE` on
+each file in order; in each failing induction, name the 12th case of the intro pattern (`𝔄 lte
+IHe`) and copy the `ArrayLty` bullet without the length (`take`/`drop`, `⌜length _ = n⌝`,
+`replicate`, `pat_nth p j` → `pat_nth p 0`); statements `SliceLty ty` → `SliceLty (OfTy ty)`;
+at `OfTy` the rewriting facts `lty_rfn (SliceLty (OfTy ty)) xs ζm q = inr ((λ x, inl (PlaceIn
+x)) <$> xs)` (`imap` vs `fmap`), `lty_vin (SliceLty (OfTy ty)) xs` (`Forall_true`), and the
+`Uniq`-mode `⌜True⌝ ∗`.
+
 ## Next steps
 
-Stage 1. Recommended order: ltype.v (constructor, `lty_core`, `lty_pat`, `lty_otoks`,
+Finish stage 1 (above). Original recommended order: ltype.v (constructor, `lty_core`, `lty_pat`, `lty_otoks`,
 `lty_fold`, `lty_ind'`, `lty_feq`, `lty_ufeq`, `lty_vin`, `lty_excl`, `lty_view`,
 `ltype_own_ogcp`, `ltype_obownb` and their lemmas by induction, copying the `ArrayLty` cases);
 then lpath.v (`lty_rfn`, `lty_num_receipts` → `lty_ncol`, the `pctx` functions are unchanged);
