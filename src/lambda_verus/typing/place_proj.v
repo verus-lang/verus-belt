@@ -262,8 +262,8 @@ Section steps.
 
   (** *** The sub-slice contexts of an element at an index *)
 
-  Notation Ks1 ty px := (PConcatR (SliceLty ty) PHole px).
-  Notation Ks2 ty px := (PConcatR (SliceLty ty) (PConcatL PHole (SliceLty ty) (ConstLength 1)) px).
+  Notation Ks1 ty px := (PConcatR (SliceLty (OfTy ty)) PHole px).
+  Notation Ks2 ty px := (PConcatR (SliceLty (OfTy ty)) (PConcatL PHole (SliceLty (OfTy ty)) (ConstLength 1)) px).
 
   (** *** An element of an array or a slice, at the whole referent of a unique borrow *)
 
@@ -685,7 +685,7 @@ Section steps.
       split at the index as for a slice ([Kidx]). *)
 
   Lemma tstruct_place_pat {𝔄l 𝔅} SL (tyl: typel 𝔄l) (ty: type 𝔅) :
-    pat_blk_lfts (lty_pat (GStructLty SL true (hmap (λ _ ty, OfTy ty) tyl h++ +[SliceLty ty]))) = [].
+    pat_blk_lfts (lty_pat (GStructLty SL true (hmap (λ _ ty, OfTy ty) tyl h++ +[SliceLty (OfTy ty)]))) = [].
   Proof. rewrite /=. induction tyl as [|??? tyl IH]; [done|]. exact IH. Qed.
 
 
@@ -981,7 +981,7 @@ Section steps.
       The array is the slice place of its elements, split at [from] and at [from + k]; the
       part of [k > 0] elements is seen as the array of its elements, folded into a leaf. *)
   Notation Ks2k ty from k :=
-    (PConcatR (SliceLty ty) (PConcatL PHole (SliceLty ty) (ConstLength k)) (ConstLength from)).
+    (PConcatR (SliceLty (OfTy ty)) (PConcatL PHole (SliceLty (OfTy ty)) (ConstLength k)) (ConstLength from)).
 
   Lemma proj_subslice_uarr_unfold {𝔄 𝔅} `{!Sized 𝔄} E L p n `{!ArrayLen n}
       (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) from k `{!ArrayLen k}

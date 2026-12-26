@@ -105,8 +105,8 @@ Section slice_example.
   Qed.
   (** The element [s[1]] of the slice place at the root of a box: [s[1..]], in it [s[1..2]], its
       only element; its place. *)
-  Notation Kc1 := (POwn 0 (PConcatR (SliceLty i32t)
-    (PConcatL (PElem (0%Z: ~~ (intₛ i32)) PHole) (SliceLty i32t) (ConstLength 1)) (ConstLength 1))).
+  Notation Kc1 := (POwn 0 (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL (PElem (0%Z: ~~ (intₛ i32)) PHole) (SliceLty (OfTy i32t)) (ConstLength 1)) (ConstLength 1))).
 
   Notation elem1 s := (PEElem (PESubL (ConstLength 1)
     (PESubR (ConstLength 1) (syn_bsize (intₛ i32)) ((PEVal s) .*{sliceₛ (intₛ i32)})))).
@@ -153,10 +153,10 @@ Section slice_example.
       tyseq (apply (type_vplace_slice_split_const_instr _ _ _ s (POwn 0 PHole) PHole i32t 1);
           [done|done|solve_typing]).
       tyseq (apply (type_vplace_slice_split_const_instr _ _ _ s (POwn 0 PHole)
-          (PConcatR (SliceLty i32t) PHole (ConstLength 1)) i32t 1);
+          (PConcatR (SliceLty (OfTy i32t)) PHole (ConstLength 1)) i32t 1);
           [done|done|solve_typing]).
       tyseq (apply (type_vplace_slice_subslice_to_array_instr _ _ _ s (POwn 0 PHole)
-          (PConcatR (SliceLty i32t) (PConcatL PHole (SliceLty i32t) (ConstLength 1))
+          (PConcatR (SliceLty (OfTy i32t)) (PConcatL PHole (SliceLty (OfTy i32t)) (ConstLength 1))
             (ConstLength 1)) i32t 1);
           [done|done|solve_typing]).
       cbn [pctx_plug happ].
@@ -168,11 +168,11 @@ Section slice_example.
       iIntros (vv). pe_simpl_subst.
       (* fold s back *)
       tyseq (apply (type_vplace_slice_array_to_subslice_instr _ _ _ s (POwn 0 PHole)
-          (PConcatR (SliceLty i32t) (PConcatL PHole (SliceLty i32t) (ConstLength 1))
+          (PConcatR (SliceLty (OfTy i32t)) (PConcatL PHole (SliceLty (OfTy i32t)) (ConstLength 1))
             (ConstLength 1)) i32t 1);
           [done|done|solve_typing]).
       tyseq (apply (type_vplace_slice_join_const_instr _ _ _ s (POwn 0 PHole)
-          (PConcatR (SliceLty i32t) PHole (ConstLength 1)) i32t 1);
+          (PConcatR (SliceLty (OfTy i32t)) PHole (ConstLength 1)) i32t 1);
           [done|done|solve_typing]).
       tyseq (apply (type_vplace_slice_join_const_instr _ _ _ s (POwn 0 PHole) PHole i32t 1);
           [done|done|solve_typing]).
@@ -266,11 +266,11 @@ Section slice_example.
     λ post '-[n; e], post -[n; e].
 
   (** The element of the slice place of [s] (see [examples/slice_borrow.v]). *)
-  Notation Ks1 vi := (PConcatR (SliceLty i32t) PHole (VariableLength (of_val vi))).
-  Notation Ks2 vi := (PConcatR (SliceLty i32t)
-    (PConcatL PHole (SliceLty i32t) (ConstLength 1)) (VariableLength (of_val vi))).
-  Notation Kel κ vi := (PUniq κ (PConcatR (SliceLty i32t)
-    (PConcatL (PElem (𝔄:=intₛ i32) 0%Z PHole) (SliceLty i32t) (ConstLength 1))
+  Notation Ks1 vi := (PConcatR (SliceLty (OfTy i32t)) PHole (VariableLength (of_val vi))).
+  Notation Ks2 vi := (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL PHole (SliceLty (OfTy i32t)) (ConstLength 1)) (VariableLength (of_val vi))).
+  Notation Kel κ vi := (PUniq κ (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL (PElem (𝔄:=intₛ i32) 0%Z PHole) (SliceLty (OfTy i32t)) (ConstLength 1))
     (VariableLength (of_val vi)))).
 
   Lemma Kel_vptr κ (vs vi: val) : pctx_vptr (Kel κ vi) vs = pe_ptr (elem vs vi).

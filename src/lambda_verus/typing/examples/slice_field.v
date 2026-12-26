@@ -43,11 +43,11 @@ Section slice_field.
   (** The field [f] (below [s]), the element [i] of its referent. *)
   Notation Kf α β := (PField SL +[] PHole +[OfTy (&shr{β} St)%T]).
   Notation Kfu α β := (POwn 32 (PField SL +[] (PUniq α PHole) +[OfTy (&shr{β} St)%T])).
-  Notation Ks1 vi := (PConcatR (SliceLty i32t) PHole (VariableLength (of_val vi))).
-  Notation Ks2 vi := (PConcatR (SliceLty i32t)
-    (PConcatL PHole (SliceLty i32t) (ConstLength 1)) (VariableLength (of_val vi))).
-  Notation Kel α β vi := (POwn 32 (PField SL +[] (PUniq α (PConcatR (SliceLty i32t)
-    (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t) (ConstLength 1))
+  Notation Ks1 vi := (PConcatR (SliceLty (OfTy i32t)) PHole (VariableLength (of_val vi))).
+  Notation Ks2 vi := (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL PHole (SliceLty (OfTy i32t)) (ConstLength 1)) (VariableLength (of_val vi))).
+  Notation Kel α β vi := (POwn 32 (PField SL +[] (PUniq α (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty (OfTy i32t)) (ConstLength 1))
     (VariableLength (of_val vi)))) +[OfTy (&shr{β} St)%T])).
 
   (** The place [s.f[i]]: the element [i] of the referent of the fat pointer [( *s).f]. *)
@@ -149,12 +149,12 @@ Section slice_field.
   Notation Kg α := (PField SL +[OfTy (&uniq{α} St)%T] PHole +[]).
   (** The referent of [( *s).g] in the view, and the part [[1..2]] of its slice place. *)
   Notation Kgv α β := (POwn 32 (PField SL +[OfTy (&uniq{α} St)%T] (PShr β PHole) +[])).
-  Notation Kg1 := (PConcatR (SliceLty i32t) (PConcatL PHole (SliceLty i32t) (ConstLength 1))
+  Notation Kg1 := (PConcatR (SliceLty (OfTy i32t)) (PConcatL PHole (SliceLty (OfTy i32t)) (ConstLength 1))
     (ConstLength 1)).
-  Notation Lg := (ConcatLty (SliceLty i32t)
-    (ConcatLty (ArrayLty 1 (OfTy i32t)) (SliceLty i32t) (ConstLength 1)) (ConstLength 1)).
-  Notation Kr α β := (POwn 32 (PField SL +[OfTy (&uniq{α} St)%T] (PShr β (PConcatR (SliceLty i32t)
-    (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t) (ConstLength 1)) (ConstLength 1))) +[])).
+  Notation Lg := (ConcatLty (SliceLty (OfTy i32t))
+    (ConcatLty (ArrayLty 1 (OfTy i32t)) (SliceLty (OfTy i32t)) (ConstLength 1)) (ConstLength 1)).
+  Notation Kr α β := (POwn 32 (PField SL +[OfTy (&uniq{α} St)%T] (PShr β (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty (OfTy i32t)) (ConstLength 1)) (ConstLength 1))) +[])).
 
   (** The place [s.g[1]]: the element [1] of the referent of the shared reference [( *s).g]. *)
   Notation g_elem s := (PEElem (PESubL (ConstLength 1) (PESubR (ConstLength 1)
@@ -210,7 +210,7 @@ Section slice_field.
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
       { apply (type_vplace_slice_split_const_instr _ _ _ vs (Kgv α β)
-          (PConcatR (SliceLty i32t) PHole (ConstLength 1)) i32t 1); [done|done|solve_typing]. }
+          (PConcatR (SliceLty (OfTy i32t)) PHole (ConstLength 1)) i32t 1); [done|done|solve_typing]. }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
       { apply (type_vplace_slice_subslice_to_array_instr _ _ _ vs (Kgv α β) Kg1 i32t 1);
@@ -230,7 +230,7 @@ Section slice_field.
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
       { apply (type_vplace_slice_join_const_instr _ _ _ vs (Kgv α β)
-          (PConcatR (SliceLty i32t) PHole (ConstLength 1)) i32t 1); [done|done|solve_typing]. }
+          (PConcatR (SliceLty (OfTy i32t)) PHole (ConstLength 1)) i32t 1); [done|done|solve_typing]. }
       { solve_typing. } { reflexivity. }
       tyapply type_seq.
       { apply (type_vplace_slice_join_const_instr _ _ _ vs (Kgv α β) PHole i32t 1);
@@ -258,8 +258,8 @@ Section slice_field.
   (** A slice borrow in a box (or a local): [b ◁ₗown{16} UniqLty (OfTy St) α] after the unfolding
       of [*b], the place of §14 ([design_docs/layout-meta-and-slices.md]). *)
   Notation Kb α := (POwn 16 (PUniq α PHole)).
-  Notation Kbe α vi := (POwn 16 (PUniq α (PConcatR (SliceLty i32t)
-    (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t) (ConstLength 1))
+  Notation Kbe α vi := (POwn 16 (PUniq α (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty (OfTy i32t)) (ConstLength 1))
     (VariableLength (of_val vi))))).
 
   (** The place [b[i]]: the element [i] of the referent of the borrow [*b]. *)
@@ -426,8 +426,8 @@ Section slice_field.
       tyapply (type_endlft _ _ _ _ β).
       { solve_typing. }
       { simpl. eapply unblock_tctx_impl; last first.
-        { apply (unblock_tctx_oplace_deep _ _ _ (PUniq α (PConcatR (SliceLty i32t)
-            (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t) (ConstLength 1))
+        { apply (unblock_tctx_oplace_deep _ _ _ (PUniq α (PConcatR (SliceLty (OfTy i32t))
+            (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty (OfTy i32t)) (ConstLength 1))
             (VariableLength (of_val vi)))) i32t);
             [done|solve_typing|]. apply unblock_tctx_nil. }
         intros π xl xl' H. exact H. }

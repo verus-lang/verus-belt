@@ -596,7 +596,7 @@ Section rules.
       `{!PctxNoRes K} `{!PctxVRoot K} (ty: type 𝔄) :
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (array_ty n ty))] (Seq Skip Skip)
-      (const +[p ◁ₗ pctx_plug K (AsSliceLty n ty (SliceLty ty))])
+      (const +[p ◁ₗ pctx_plug K (AsSliceLty n ty (SliceLty (OfTy ty)))])
       (λ post '-[x], post -[x]).
   Proof.
     intros Alv. apply (type_change_vplace_view _ _ _ _ K _ _ (λ _, True)).
@@ -607,7 +607,7 @@ Section rules.
   Lemma type_fold_vplace_asslice_instr {𝔄 𝔅} E L I p n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅)
       `{!PctxNoRes K} `{!PctxVRoot K} (ty: type 𝔄) :
     lctx_lft_alive E L (pctx_lft K) →
-    typed_instr E L I +[p ◁ₗ pctx_plug K (AsSliceLty n ty (SliceLty ty))] (Seq Skip Skip)
+    typed_instr E L I +[p ◁ₗ pctx_plug K (AsSliceLty n ty (SliceLty (OfTy ty)))] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (OfTy (array_ty n ty))])
       (λ post '-[x], post -[x]).
   Proof.

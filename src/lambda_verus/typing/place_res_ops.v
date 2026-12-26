@@ -2354,7 +2354,7 @@ Section read.
     match lt with
     | ShrBlocked _ β => β
     | GStructLty _ _ lts => foldr (λ κ κ', κ ⊓ κ') static (hcmap (λ _ lt, lty_rlft lt) lts)
-    | OwnPtrLty _ lt | SumLty _ _ _ lt | ArrayLty _ lt | AsSliceLty _ _ lt => lty_rlft lt
+    | OwnPtrLty _ lt | SumLty _ _ _ lt | SliceLty lt | ArrayLty _ lt | AsSliceLty _ _ lt => lty_rlft lt
     | ConcatLty l r _ => lty_rlft l ⊓ lty_rlft r
     | UnionLty _ _ lts => foldr (λ κ κ', κ ⊓ κ') static
         (hcmap (λ _ ol, match ol with Some lt => lty_rlft lt | None => static end) lts)

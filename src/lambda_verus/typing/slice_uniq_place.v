@@ -1,6 +1,6 @@
 (** * Places rooted at a unique borrow of a slice
 
-A unique borrow of a slice [&uniq{κ} (slice_ty ty)] is a place [p ◁ₗ{κ} SliceLty ty] rooted at
+A unique borrow of a slice [&uniq{κ} (slice_ty ty)] is a place [p ◁ₗ{κ} SliceLty (OfTy ty)] rooted at
 its value, a fat pointer ([type_uniq_slice_to_vplace_instr], [type_vplace_slice_to_uniq_instr]):
 the referent is the compound place of the slice node, in the body of the borrow, at the fixed
 length of the borrow (the metadata of the body, [cpd_meta]). The slice place is split and its
@@ -25,25 +25,25 @@ Section slice_uniq_place.
   (** ** The referent of a slice borrow and the slice place of its elements *)
 
   Lemma lty_rfn_slice_rsv {𝔄} (ty: type 𝔄) xs ζm q ζl :
-    prfn_rsv (lty_rfn (SliceLty ty) xs ζm q) ζl.
+    prfn_rsv (lty_rfn (SliceLty (OfTy ty)) xs ζm q) ζl.
   Proof. apply Forall_fmap, Forall_forall=> x _ /=. apply prfn_rsv_in. Qed.
 
   Lemma lty_rfn_slice_wit {𝔄} (ty: type 𝔄) xs ζm q :
-    prfn_wit (lty_rfn (SliceLty ty) xs ζm q) = xs.
+    prfn_wit (lty_rfn (SliceLty (OfTy ty)) xs ζm q) = xs.
   Proof.
     rewrite /= -list_fmap_compose. etrans; [|apply list_fmap_id].
     apply list_fmap_ext=> ???. apply prfn_wit_in.
   Qed.
 
   Lemma lty_rfn_slice_den {𝔄} (ty: type 𝔄) xs ζm q π :
-    prfn_den (lty_rfn (SliceLty ty) xs ζm q) π = vπ xs π.
+    prfn_den (lty_rfn (SliceLty (OfTy ty)) xs ζm q) π = vπ xs π.
   Proof.
     rewrite /= -list_fmap_compose. apply list_fmap_ext=> ???. by rewrite /= prfn_den_in.
   Qed.
 
   (** The same at the byte-indexed interpretation, at exact bytes. *)
   Lemma ltype_bown_slice {iv: bool} {o 𝔄} (ty: type 𝔄) m xs ζm q bπ d g tid l :
-    ltype_obown o false false iv (SliceLty ty) m (lty_pat (SliceLty ty)) (lty_rfn (SliceLty ty) xs ζm q)
+    ltype_obown o false false iv (SliceLty (OfTy ty)) m (lty_pat (SliceLty (OfTy ty))) (lty_rfn (SliceLty (OfTy ty)) xs ζm q)
       bπ d g tid l ⊣⊢
     ∃ bπs, ⌜∀ π, bπ π = elems_tree bπs π⌝ ∗
       [∗ list] j ↦ x; bπ' ∈ xs; bπs,
@@ -54,8 +54,8 @@ Section slice_uniq_place.
   Lemma slice_ofty_bown_l {iv: bool} {o 𝔄} `{!Sized 𝔄} (ty: type 𝔄) xs ζm q fbs d g tid l :
     ArrayLen (length xs) →
     ty_gho_own (slice_ty ty) xs d g tid ∗ vbytes_frz (slice_ty ty) l xs fbs ⊢
-    ltype_obown o false false iv (SliceLty ty) 0 (lty_pat (SliceLty ty))
-      (lty_rfn (SliceLty ty) xs ζm q) (λ _, bt_leaf fbs) d g tid l.
+    ltype_obown o false false iv (SliceLty (OfTy ty)) 0 (lty_pat (SliceLty (OfTy ty)))
+      (lty_rfn (SliceLty (OfTy ty)) xs ζm q) (λ _, bt_leaf fbs) d g tid l.
   Proof.
     intros ?. rewrite ltype_bown_slice vbytes_frz_slice_elems.
     iIntros "[Gho (%fbss & -> & Bs & _)]".
@@ -70,8 +70,8 @@ Section slice_uniq_place.
 
   Lemma slice_ofty_bown_r {iv: bool} {o 𝔄} `{!Sized 𝔄} (ty: type 𝔄) xs ζm q bπ d g tid l :
     ArrayLen (length xs) → thin_ptr_aligned l (syn_align 𝔄) →
-    ltype_obown o false false iv (SliceLty ty) 0 (lty_pat (SliceLty ty))
-      (lty_rfn (SliceLty ty) xs ζm q) bπ d g tid l ⊢
+    ltype_obown o false false iv (SliceLty (OfTy ty)) 0 (lty_pat (SliceLty (OfTy ty)))
+      (lty_rfn (SliceLty (OfTy ty)) xs ζm q) bπ d g tid l ⊢
     ∃ fbs, ty_gho_own (slice_ty ty) xs d g tid ∗ vbytes_frz (slice_ty ty) l xs fbs.
   Proof.
     intros ? Hal. rewrite ltype_bown_slice. iIntros "(%bπs & _ & H)".
@@ -113,7 +113,7 @@ Section slice_uniq_place.
   Lemma type_uniq_slice_to_vplace_instr {𝔄} `{!Sized 𝔄} E L I p κ (ty: type 𝔄) :
     lctx_lft_alive E L κ →
     typed_instr E L I +[p ◁ᵥ &uniq{κ} (slice_ty ty)] Skip
-      (λ _, +[p ◁ₗ{κ} SliceLty ty]) (λ post '-[m], post -[(m, [])]).
+      (λ _, +[p ◁ₗ{κ} SliceLty (OfTy ty)]) (λ post '-[m], post -[(m, [])]).
   Proof.
     iIntros (Alv tid post mask iκs [m []]) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [T _] Obs".
     iDestruct (tctx_val_elim with "T") as (v Hp w D [-> Hw]) "(#⧖ & Gho)".
@@ -124,12 +124,12 @@ Section slice_uniq_place.
     iDestruct (Alv with "LCNT L E") as "#Alv".
     iMod (llctx_interp_make_guarded with "L") as (γ) "[H1 [H2 [#Ghalf #Halfback]]]";
       [solve_ndisj|].
-    set r := lty_rfn (SliceLty ty) xs [] [].
-    iMod (cpd_unfold_uniq (SliceLty ty) κ ξi xs r d' g' tid l' ⊤ (fractional.half γ)
+    set r := lty_rfn (SliceLty (OfTy ty)) xs [] [].
+    iMod (cpd_unfold_uniq (SliceLty (OfTy ty)) κ ξi xs r d' g' tid l' ⊤ (fractional.half γ)
       with "LFT PROPH UNIQ [] H1 [Body]") as "[Own H1]";
       [done|done|done|by eexists|apply lty_rfn_slice_rsv|intros t π _ j e He; rewrite /r /= list_lookup_fmap in He; apply fmap_Some in He as [? [_ ->]]; apply prfn_bpins_t_in|apply lty_rfn_slice_den|
        by rewrite /prfn_pmeta lty_rfn_slice_wit|done| |solve_ndisj| | |].
-    { iIntros (dd gg fbs) "H !>". rewrite (ltype_bown_nonleaf false (SliceLty ty)) //.
+    { iIntros (dd gg fbs) "H !>". rewrite (ltype_bown_nonleaf false (SliceLty (OfTy ty))) //.
       iExists _. iSplit; [iPureIntro; apply bt_agree_refl|]. by iApply slice_ofty_bown_l. }
     { iApply (guards_transitive with "Ghalf Alv"). }
     { rewrite /ltype_own /=. iExists xs, idx. iFrame. iPureIntro. by split. }
@@ -151,7 +151,7 @@ Section slice_uniq_place.
       the borrow, [cpd_fold_uniq]), in a step (for the later credit). *)
   Lemma type_vplace_slice_to_uniq_instr {𝔄} `{!Sized 𝔄} E L I p κ (ty: type 𝔄) :
     lctx_lft_alive E L κ →
-    typed_instr E L I +[p ◁ₗ{κ} SliceLty ty] Skip
+    typed_instr E L I +[p ◁ₗ{κ} SliceLty (OfTy ty)] Skip
       (λ _, +[p ◁ᵥ &uniq{κ} (slice_ty ty)])
       (λ post '-[x], λ mask π, ∀ (d g: nat) (idx: Idx), post -[uniq_bor_set_meta (𝔄:=sliceₛ 𝔄) x.1 d g idx] mask π).
   Proof.
@@ -165,13 +165,13 @@ Section slice_uniq_place.
       [solve_ndisj|].
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [solve_ndisj|]. iIntros "£ _".
     iDestruct (lc_weaken 1 with "£") as "£"; [rewrite /advance_credits; nia|].
-    iMod (cpd_fold_uniq (SliceLty ty) κ ξi xs (lty_rfn (SliceLty ty) xs ζm []) d' g' tid l' (⊤∖↑advN)
+    iMod (cpd_fold_uniq (SliceLty (OfTy ty)) κ ξi xs (lty_rfn (SliceLty (OfTy ty)) xs ζm []) d' g' tid l' (⊤∖↑advN)
       (fractional.half γ) with "LFT PROPH UNIQ [] [] H1 £ Own") as "[Own H1]";
       [done|by rewrite /prfn_pmeta lty_rfn_slice_wit| |solve_ndisj| | |].
     { iIntros (x₀ bπ dd gg (Hpm & Hpv & Hal)) "N !>".
       rewrite -Hpm /prfn_pmeta lty_rfn_slice_wit in Hpv.
       have ? : ArrayLen (length xs) by apply array_len_of_range.
-      iEval (rewrite (ltype_bown_nonleaf false (SliceLty ty)) //) in "N".
+      iEval (rewrite (ltype_bown_nonleaf false (SliceLty (OfTy ty))) //) in "N".
       iApply (slice_ofty_bown_r with "N"). move: Hal. by rewrite ty_align_eq syn_align_slice. }
     { iApply (guards_transitive with "Ghalf Alv"). }
     { iApply (guards_transitive with "[] Incl"). iApply (guards_transitive with "Ghalf Alv"). }
@@ -307,19 +307,19 @@ Section slice_uniq_place.
 
   (** The slice of the referent is the slice place of its elements, and back. *)
   Lemma vplace_conv_uniq_slice_unfold {𝔄 𝔅} `{!Sized 𝔄} (K: pctx (sliceₛ 𝔄) 𝔅) κx κ (ty: type 𝔄) :
-    pctx_uend K = Some κ → vplace_uconv K κx (OfTy (slice_ty ty)) (SliceLty ty) (=).
+    pctx_uend K = Some κ → vplace_uconv K κx (OfTy (slice_ty ty)) (SliceLty (OfTy ty)) (=).
   Proof.
     intros Hu. iIntros (x ζm dh gh D tid lh G E ? HE ???) "#LFT #PROPH #UNIQ _ #Gk G _ _ _ H".
     rewrite (pctx_kind_uniq K κ) // !ltype_own_gcp_uniq. set xs := pctx_get K x.
     iAssert ⌜pm_valid (syn_pmeta xs)⌝%I as %Hpv.
     { rewrite /= /leaf_uniq /ofty_uniq. by iDestruct "H" as (x' idx -> [_ ?]) "_". }
     have ? : ArrayLen (length xs) by apply array_len_of_range.
-    set r := lty_rfn (SliceLty ty) xs ζm (pctx_vpath K).
-    iMod (cpd_unfold_uniq (SliceLty ty) κ (pctx_hξi K x) xs r dh gh tid lh E G
+    set r := lty_rfn (SliceLty (OfTy ty)) xs ζm (pctx_vpath K).
+    iMod (cpd_unfold_uniq (SliceLty (OfTy ty)) κ (pctx_hξi K x) xs r dh gh tid lh E G
       with "LFT PROPH UNIQ [] G [H]") as "[Own G]";
       [done|done|done|by eexists|apply lty_rfn_slice_rsv|intros t π _ j e He; rewrite /r /= list_lookup_fmap in He; apply fmap_Some in He as [? [_ ->]]; apply prfn_bpins_t_in|apply lty_rfn_slice_den|
        by rewrite /prfn_pmeta lty_rfn_slice_wit|done| |trans lazyE; [rewrite /lazyE; solve_ndisj|set_solver]| | |].
-    { iIntros (dd gg fbs) "H !>". rewrite (ltype_bown_nonleaf false (SliceLty ty)) //.
+    { iIntros (dd gg fbs) "H !>". rewrite (ltype_bown_nonleaf false (SliceLty (OfTy ty))) //.
       iExists _. iSplit; [iPureIntro; apply bt_agree_refl|]. by iApply slice_ofty_bown_l. }
     { iApply (guards_transitive with "Gk"). iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|].
       by iApply pctx_ulft_uend. }
@@ -332,18 +332,18 @@ Section slice_uniq_place.
   Qed.
 
   Lemma vplace_conv_uniq_slice_fold {𝔄 𝔅} `{!Sized 𝔄} (K: pctx (sliceₛ 𝔄) 𝔅) κx κ (ty: type 𝔄) :
-    pctx_uend K = Some κ → vplace_uconv K κx (SliceLty ty) (OfTy (slice_ty ty)) (=).
+    pctx_uend K = Some κ → vplace_uconv K κx (SliceLty (OfTy ty)) (OfTy (slice_ty ty)) (=).
   Proof.
     intros Hu. iIntros (x ζm dh gh D tid lh G E ? HE ???) "#LFT #PROPH #UNIQ _ #Gk G _ £ _ H".
     rewrite (pctx_kind_uniq K κ) // !ltype_own_gcp_uniq. set xs := pctx_get K x.
     iDestruct (lc_weaken 1 with "£") as "£"; [lia|].
-    iMod (cpd_fold_uniq (SliceLty ty) κ (pctx_hξi K x) xs (lty_rfn (SliceLty ty) xs ζm (pctx_vpath K))
+    iMod (cpd_fold_uniq (SliceLty (OfTy ty)) κ (pctx_hξi K x) xs (lty_rfn (SliceLty (OfTy ty)) xs ζm (pctx_vpath K))
       dh gh tid lh E G with "LFT PROPH UNIQ [] [] G £ H") as "[Own G]";
       [done|by rewrite /prfn_pmeta lty_rfn_slice_wit| |set_solver| | |].
     { iIntros (x₀ bπ dd gg (Hpm & Hpv & Hal)) "N !>".
       rewrite -Hpm /prfn_pmeta lty_rfn_slice_wit in Hpv.
       have ? : ArrayLen (length xs) by apply array_len_of_range.
-      iEval (rewrite (ltype_bown_nonleaf false (SliceLty ty)) //) in "N".
+      iEval (rewrite (ltype_bown_nonleaf false (SliceLty (OfTy ty))) //) in "N".
       iApply (slice_ofty_bown_r with "N"). move: Hal. by rewrite ty_align_eq syn_align_slice. }
     { iApply (guards_transitive with "Gk"). iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|].
       by iApply pctx_ulft_uend. }
@@ -369,7 +369,7 @@ Section slice_uniq_place.
       `{!PctxNoShr K} `{!PctxVRoot K} κ (ty: type 𝔄) :
     pctx_uend K = Some κ →
     lctx_lft_alive E L (pctx_lft K) →
-    vplace_ghost E L p (pctx_plug K (OfTy (slice_ty ty))) +[] (pctx_plug K (SliceLty ty)) +[] 2 (λ post '-[x], post -[x]).
+    vplace_ghost E L p (pctx_plug K (OfTy (slice_ty ty))) +[] (pctx_plug K (SliceLty (OfTy ty))) +[] 2 (λ post '-[x], post -[x]).
   Proof.
     intros Hu Alv. eapply vplace_ghost_tr;
       [|apply (vplace_ghost_change _ _ _ K static _ _ (=)); [by apply lctx_lft_alive_static_r|done|done| |done|
@@ -386,7 +386,7 @@ Section slice_uniq_place.
       `{!PctxNoShr K} `{!PctxVRoot K} κ (ty: type 𝔄) :
     pctx_uend K = Some κ →
     lctx_lft_alive E L (pctx_lft K) →
-    vplace_ghost E L p (pctx_plug K (SliceLty ty)) +[] (pctx_plug K (OfTy (slice_ty ty))) +[] 2 (λ post '-[x], post -[x]).
+    vplace_ghost E L p (pctx_plug K (SliceLty (OfTy ty))) +[] (pctx_plug K (OfTy (slice_ty ty))) +[] 2 (λ post '-[x], post -[x]).
   Proof.
     intros Hu Alv. eapply vplace_ghost_tr;
       [|apply (vplace_ghost_change _ _ _ K static _ _ (=)); [by apply lctx_lft_alive_static_r|done|done| |done|

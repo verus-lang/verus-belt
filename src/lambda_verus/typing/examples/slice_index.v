@@ -26,12 +26,12 @@ Section slice_index.
   Local Definition Aₛ := arrayₛ 3 i32ₛ.
 
   (** The slice steps: [x[..i]] and [x[i..]]; in [x[i..]], [x[i..i+1]] and [x[i+1..]]. *)
-  Notation Ks1 vi := (PConcatR (SliceLty i32t) PHole (VariableLength (of_val vi))).
-  Notation Ks2 vi := (PConcatR (SliceLty i32t)
-    (PConcatL PHole (SliceLty i32t) (ConstLength 1)) (VariableLength (of_val vi))).
+  Notation Ks1 vi := (PConcatR (SliceLty (OfTy i32t)) PHole (VariableLength (of_val vi))).
+  Notation Ks2 vi := (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL PHole (SliceLty (OfTy i32t)) (ConstLength 1)) (VariableLength (of_val vi))).
   (** The element [x[i]]: the only element of [x[i..i+1]]. *)
-  Notation Kel vi := (POwn 12 (PAsSlice 3 i32t (PConcatR (SliceLty i32t)
-    (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty i32t) (ConstLength 1)) (VariableLength (of_val vi))))).
+  Notation Kel vi := (POwn 12 (PAsSlice 3 i32t (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty (OfTy i32t)) (ConstLength 1)) (VariableLength (of_val vi))))).
 
   (** The place [r[i]] of a slice place [r]: the first element of [r[i..]]. *)
   Notation elem_at r i := (PEElem (PESubL (ConstLength 1)
@@ -125,7 +125,7 @@ Section slice_index.
 
   A shared reference to an array [&[i32; 3]] is unsized to a shared slice [&[i32]]
   ([type_unsize_shr_instr]: a fat pointer), whose referent is viewed as the slice place
-  [ShrLty (SliceLty i32t) α] ([tctx_ty_to_vplace], [tctx_vplace_unfold_shr],
+  [ShrLty (SliceLty (OfTy i32t)) α] ([tctx_ty_to_vplace], [tctx_vplace_unfold_shr],
   [tctx_change_vplace_shr]); the view is split at [i] ([tctx_vplace_shr_split_path]), its
   right part at [1], and the left part of that is an array of one element. The element is
   the hole of [Kshr] below the shared reference at the root, at the place
@@ -133,8 +133,8 @@ Section slice_index.
   the view is then folded back and dropped. *)
 
   (** The element [s[i]] of the view of a shared slice [s]. *)
-  Notation Kshr α vi := (PShr α (PConcatR (SliceLty i32t)
-    (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty i32t) (ConstLength 1))
+  Notation Kshr α vi := (PShr α (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty (OfTy i32t)) (ConstLength 1))
     (VariableLength (of_val vi)))).
 
   Notation shr_elem s i := (elem_at ((PEVal s) .*{sliceₛ i32ₛ}) i).
@@ -174,16 +174,16 @@ Section slice_index.
           [eapply (tctx_incl_frame_r +[_] +[_]); apply tctx_vplace_unfold_shr|].
         eapply tctx_incl_trans;
           [eapply (tctx_incl_frame_r +[_] +[_]);
-           apply (tctx_change_vplace_shr _ _ _ _ PHole (OfTy (slice_ty i32t)) (SliceLty i32t));
+           apply (tctx_change_vplace_shr _ _ _ _ PHole (OfTy (slice_ty i32t)) (SliceLty (OfTy i32t)));
            [done| |by intros|solve_lty_wf_to]|].
         { apply lty_num_receipts_le_of_eq; fun_ext=> e. by fun_ext=> mm. }
         eapply tctx_incl_trans;
           [apply (tctx_vplace_shr_split_path _ _ _ _ PHole i32t vi)|].
         eapply tctx_incl_trans;
           [apply (tctx_vplace_shr_split_const _ _ _ _
-            (PConcatR (SliceLty i32t) PHole (VariableLength (of_val vi))) i32t 1)|].
+            (PConcatR (SliceLty (OfTy i32t)) PHole (VariableLength (of_val vi))) i32t 1)|].
         apply (tctx_vplace_shr_subslice_to_array _ _ _ _
-          (PConcatR (SliceLty i32t) (PConcatL PHole (SliceLty i32t) (ConstLength 1))
+          (PConcatR (SliceLty (OfTy i32t)) (PConcatL PHole (SliceLty (OfTy i32t)) (ConstLength 1))
             (VariableLength (of_val vi))) i32t 1). }
       cbn [pctx_plug happ].
       (* s[i] *)
@@ -198,11 +198,11 @@ Section slice_index.
       { eapply (tctx_incl_frame_l _ _ +[_]).
         eapply tctx_incl_trans;
           [apply (tctx_vplace_shr_array_to_subslice _ _ _ _
-            (PConcatR (SliceLty i32t) (PConcatL PHole (SliceLty i32t) (ConstLength 1))
+            (PConcatR (SliceLty (OfTy i32t)) (PConcatL PHole (SliceLty (OfTy i32t)) (ConstLength 1))
               (VariableLength (of_val vi))) i32t 1)|].
         eapply tctx_incl_trans;
           [apply (tctx_vplace_shr_join_const _ _ _ _
-            (PConcatR (SliceLty i32t) PHole (VariableLength (of_val vi))) i32t 1)|].
+            (PConcatR (SliceLty (OfTy i32t)) PHole (VariableLength (of_val vi))) i32t 1)|].
         apply (tctx_vplace_shr_join_path _ _ _ _ PHole i32t vi). }
       ty_jump_ret with (apply resolve_tctx_just).
     }
@@ -225,8 +225,8 @@ Section slice_index.
   written with the generic place rules; the place is folded back, and the borrow is
   returned. *)
 
-  Notation Kuniq κ vi := (PUniq κ (PAsSlice 3 i32t (PConcatR (SliceLty i32t)
-    (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty i32t) (ConstLength 1))
+  Notation Kuniq κ vi := (PUniq κ (PAsSlice 3 i32t (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty (OfTy i32t)) (ConstLength 1))
     (VariableLength (of_val vi))))).
 
   Notation uniq_elem b i := (elem_at (PEUnsize 3 ((PEVal b) .*{Aₛ})) i).

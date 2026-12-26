@@ -237,12 +237,12 @@ Qed.
 (** The context of the element at the index [px] of a slice: the right part of the split at
     [px], whose left part of length 1 is the element. *)
 Notation Kidx ty px w K :=
-  (PConcatR (SliceLty ty) (PConcatL (PElem w K) (SliceLty ty) (ConstLength 1)) px).
+  (PConcatR (SliceLty (OfTy ty)) (PConcatL (PElem w K) (SliceLty (OfTy ty)) (ConstLength 1)) px).
 
 (** The context of the sub-array of [k] elements from [from] of a slice: the left part of
     length [k] of the right part of the split at [from], seen as an array. *)
 Notation Ksub ty from k w K :=
-  (PConcatR (SliceLty ty) (PConcatL (PAsArray k ty w K) (SliceLty ty) (ConstLength k))
+  (PConcatR (SliceLty (OfTy ty)) (PConcatL (PAsArray k ty w K) (SliceLty (OfTy ty)) (ConstLength k))
     (ConstLength from)).
 
 (** The context of the sub-array of [k] elements from [from] of an array of length [n]: the
@@ -344,7 +344,7 @@ Section proj_ctx.
   | pj_subslice_slice {𝔄 𝔅} `{!Sized 𝔄} (ty: type 𝔄) from pjs (K: pctx 𝔅 (sliceₛ 𝔄)) tyh g s o :
       proj_ctx pjs (slice_ty ty) K tyh g s o →
       proj_ctx (PjSubslice from 0 true :: pjs) (slice_ty ty)
-        (PConcatR (SliceLty ty) K (ConstLength from)) tyh
+        (PConcatR (SliceLty (OfTy ty)) K (ConstLength from)) tyh
         (λ ks xs, g ks (drop from xs)) (λ ks xs y, take from xs ++ s ks (drop from xs) y)
         (λ ks xs, from ≤ length xs ∧ o ks (drop from xs))
   (* The element [k] from the end of a slice ([PjConstIndex k] elaborated from the end, as
@@ -365,7 +365,7 @@ Section proj_ctx.
       0 < to →
       proj_ctx pjs (slice_ty ty) K tyh g s o →
       proj_ctx (PjSubslice from to true :: pjs) (slice_ty ty)
-        (PConcatR (SliceLty ty) (PConcatL K (SliceLty ty) (EndLength to)) (ConstLength from)) tyh
+        (PConcatR (SliceLty (OfTy ty)) (PConcatL K (SliceLty (OfTy ty)) (EndLength to)) (ConstLength from)) tyh
         (λ ks xs, g ks (take (length xs - from - to) (drop from xs)))
         (λ ks xs y, take from xs ++ s ks (take (length xs - from - to) (drop from xs)) y ++
           drop (length xs - to) xs)

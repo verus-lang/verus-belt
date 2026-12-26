@@ -59,7 +59,6 @@ Section shrin.
   Fixpoint lty_shr_bor_ok (E: elctx) (L: llctx) (α: lft) {𝔄} (lt: lty 𝔄) : Prop :=
     match lt with
     | OfTy ty | OfRes ty => elctx_sat E L (ty_outlives_E ty α)
-    | SliceLty ty => elctx_sat E L (ty_outlives_E ty α)
     | ShrLty lt' κ => elctx_sat E L (ty_outlives_E (shr_ty κ (lty_fold lt')) α)
     | UniqLty lt' κ => elctx_sat E L (ty_outlives_E (uniq_ty κ (lty_fold lt')) α) ∧ lty_shr_bor_ok E L α lt'
     (* A compound referent is viewed at the lifetimes of its shared-blocked parts. *)
@@ -71,7 +70,8 @@ Section shrin.
         | +[] => True
         | lt' +:: lts' => lty_shr_bor_ok E L α lt' ∧ go lts'
         end) _ lts
-    | SumLty _ _ _ lt' | ArrayLty _ lt' | AsSliceLty _ _ lt' | OwnPtrLty _ lt' => lty_shr_bor_ok E L α lt'
+    | SumLty _ _ _ lt' | SliceLty lt' | ArrayLty _ lt' | AsSliceLty _ _ lt' | OwnPtrLty _ lt' =>
+        lty_shr_bor_ok E L α lt'
     | UnionLty _ _ lts => foldr and True
         (hcmap (λ _ ol, match ol with Some lt' => lty_shr_bor_ok E L α lt' | None => True end) lts)
     | ConcatLty l r _ => lty_shr_bor_ok E L α l ∧ lty_shr_bor_ok E L α r
@@ -87,14 +87,14 @@ Section shrin.
   Fixpoint lty_cfacts (α: lft) {𝔄} (lt: lty 𝔄) : iProp Σ :=
     match lt with
     | OfTy ty | OfRes ty => α ⊑ ty_lft ty
-    | SliceLty ty => α ⊑ ty_lft ty
     | ShrLty lt' κ => α ⊑ ty_lft (shr_ty κ (lty_fold lt'))
     | UniqLty lt' κ => α ⊑ ty_lft (uniq_ty κ (lty_fold lt')) ∗ lty_cfacts α lt'
     | ResUniqLty lt' κ => α ⊑ ty_lft (uniq_ty κ (lty_fold lt')) ∗
         match lty_ruleaf lt' with Some false => α ⊑ lty_rlft lt' | _ => True end
     | ShrBlocked _ β => α ⊑ β
     | GStructLty _ _ lts => foldr bi_sep True (hcmap (λ _ lt, lty_cfacts α lt) lts)
-    | SumLty _ _ _ lt | ArrayLty _ lt | AsSliceLty _ _ lt | OwnPtrLty _ lt => lty_cfacts α lt
+    | SumLty _ _ _ lt | SliceLty lt | ArrayLty _ lt | AsSliceLty _ _ lt | OwnPtrLty _ lt =>
+        lty_cfacts α lt
     | UnionLty _ _ lts => foldr bi_sep True
         (hcmap (λ _ ol, match ol with Some lt => lty_cfacts α lt | None => True end) lts)
     | ConcatLty l r _ => lty_cfacts α l ∗ lty_cfacts α r
@@ -167,12 +167,13 @@ Section pctx_share.
       program [skips (lty_num_skips lt) _]): none for a leaf; for a compound place, one for each
       unblocked leaf, shared reference and unique borrow (each element of an array place [ArrayLty n _]
       counts) and resolved leaf, each struct, enum, union and box node, the slice place of an
-      array, and a slice of folded elements (its elements are shared in parallel, one credit pays
-      for the laters of their inheritances) (the time receipt and the later credit of each leaf,
+      array, and for a slice place the steps of one element (its elements are shared in
+      parallel, one credit pays for the laters of their inheritances) (the time receipt and the later credit of each leaf,
       padding and node it lends, [lty_num_receipts]). *)
   Fixpoint lty_scnt {𝔄} (lt: lty 𝔄) : nat :=
     match lt with
-    | OfTy _ | OfRes _ | ShrLty _ _ | UniqLty _ _ | SliceLty _ => 1
+    | OfTy _ | OfRes _ | ShrLty _ _ | UniqLty _ _ => 1
+    | SliceLty lt => lty_scnt lt
     | GStructLty _ _ lts => S (hsum (λ _ lt, lty_scnt lt) lts)
     | SumLty _ _ _ lt | OwnPtrLty _ lt => S (lty_scnt lt)
     | UnionLty _ _ lts => S (hsum (λ _ ol, match ol with Some lt => lty_scnt lt | None => 0 end) lts)

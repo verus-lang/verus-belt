@@ -51,11 +51,11 @@ Section tstruct_fat_example.
   Proof. by rewrite /pctx_vexpr /= S_goffsets_len. Qed.
 
   (** The element [r[i]] of the slice borrow [r] at [β]. *)
-  Notation Ks1 vi := (PConcatR (SliceLty i32t) PHole (VariableLength (of_val vi))).
-  Notation Ks2 vi := (PConcatR (SliceLty i32t)
-    (PConcatL PHole (SliceLty i32t) (ConstLength 1)) (VariableLength (of_val vi))).
-  Notation Kel β vi := (PUniq β (PConcatR (SliceLty i32t)
-    (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t) (ConstLength 1))
+  Notation Ks1 vi := (PConcatR (SliceLty (OfTy i32t)) PHole (VariableLength (of_val vi))).
+  Notation Ks2 vi := (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL PHole (SliceLty (OfTy i32t)) (ConstLength 1)) (VariableLength (of_val vi))).
+  Notation Kel β vi := (PUniq β (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty (OfTy i32t)) (ConstLength 1))
     (VariableLength (of_val vi)))).
 
   (** The place [r[i]]: the element at the index [i] of the referent of the slice borrow [r]

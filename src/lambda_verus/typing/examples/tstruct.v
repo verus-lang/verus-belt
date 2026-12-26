@@ -12,7 +12,7 @@ Set Default Proof Using "Type".
 
 [struct S { len: usize, data: [i32] }] ([S_ty]; the head is laid out by [repr(C)],
 [S_head]), and its sized instance [S<[i32; 3]>] ([S3_ty]). The struct place of [S] is
-[Sp = GStructLty S_head true +[OfTy usize; SliceLty i32]]: the field [len], and the slice place
+[Sp = GStructLty S_head true +[OfTy usize; SliceLty (OfTy i32)]]: the field [len], and the slice place
 of the tail [data] ([design_docs/layout-meta-and-slices.md] §13.4).
 - [get_type]: a shared reference to [S<[i32; 3]>] is unsized to a shared reference to [S]
   ([type_unsize_shr_gen_instr]: the fat pointer is the pair of the address and the length of
@@ -60,13 +60,13 @@ Section tstruct_example.
 
 
   (** The struct place of [S]; [Kd K]: the context [K] in the tail [data] of [S]. *)
-  Notation Sp := (GStructLty S_head true +[OfTy usizet; SliceLty i32t]).
+  Notation Sp := (GStructLty S_head true +[OfTy usizet; SliceLty (OfTy i32t)]).
   Notation Kd K := (GPField S_head true +[OfTy usizet] K +[]).
 
   (** [s.len] and [s.data[1]] in the view of [s: &S]. *)
-  Notation KlenS α := (PShr α (GPField S_head true +[] (PHole (𝔅:=intₛ usize)) +[SliceLty i32t])).
-  Notation Kd1S α := (PShr α (Kd (PConcatR (SliceLty i32t)
-    (PConcatL (PElem (𝔄:=intₛ i32) 0%Z PHole) (SliceLty i32t) (ConstLength 1)) (ConstLength 1)))).
+  Notation KlenS α := (PShr α (GPField S_head true +[] (PHole (𝔅:=intₛ usize)) +[SliceLty (OfTy i32t)])).
+  Notation Kd1S α := (PShr α (Kd (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL (PElem (𝔄:=intₛ i32) 0%Z PHole) (SliceLty (OfTy i32t)) (ConstLength 1)) (ConstLength 1)))).
 
   (** The places [s.len] and [s.data[px]] of the referent of the pointer [s] to an [S]. *)
   Notation len_pl s := ((PEVal s) .*{Sₛ} .[S_len_offset]).
@@ -123,9 +123,9 @@ Section tstruct_example.
       { eapply (tctx_incl_frame_l _ _ +[_]).
         eapply tctx_incl_trans; [apply (tctx_vplace_shr_split_const _ _ _ _ (Kd PHole) i32t 1)|].
         eapply tctx_incl_trans;
-          [apply (tctx_vplace_shr_split_const _ _ _ _ (Kd (PConcatR (SliceLty i32t) PHole (ConstLength 1))) i32t 1)|].
+          [apply (tctx_vplace_shr_split_const _ _ _ _ (Kd (PConcatR (SliceLty (OfTy i32t)) PHole (ConstLength 1))) i32t 1)|].
         apply (tctx_vplace_shr_subslice_to_array _ _ _ _
-          (Kd (PConcatR (SliceLty i32t) (PConcatL PHole (SliceLty i32t) (ConstLength 1)) (ConstLength 1))) i32t 1). }
+          (Kd (PConcatR (SliceLty (OfTy i32t)) (PConcatL PHole (SliceLty (OfTy i32t)) (ConstLength 1)) (ConstLength 1))) i32t 1). }
       (* s.data[1] *)
       tyapply type_let.
       { rewrite -(Kd1S_vexpr α).
@@ -148,12 +148,12 @@ Section tstruct_example.
   (** The tail [s.data] ([Ktl]), its slice steps, [s.data[i]] and [s.len] in the place of
       [s: Box<S>]. *)
   Notation Ktl := (POwn 0 (Kd (PHole (𝔅:=sliceₛ (intₛ i32))))).
-  Notation Ks1 vi := (PConcatR (SliceLty i32t) PHole (VariableLength (of_val vi))).
-  Notation Ks2 vi := (PConcatR (SliceLty i32t)
-    (PConcatL PHole (SliceLty i32t) (ConstLength 1)) (VariableLength (of_val vi))).
-  Notation Kel vi := (POwn 0 (Kd (PConcatR (SliceLty i32t)
-    (PConcatL (PElem (𝔄:=intₛ i32) 0%Z PHole) (SliceLty i32t) (ConstLength 1)) (VariableLength (of_val vi))))).
-  Notation Klen := (POwn 0 (GPField S_head true +[] (PHole (𝔅:=intₛ usize)) +[SliceLty i32t])).
+  Notation Ks1 vi := (PConcatR (SliceLty (OfTy i32t)) PHole (VariableLength (of_val vi))).
+  Notation Ks2 vi := (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL PHole (SliceLty (OfTy i32t)) (ConstLength 1)) (VariableLength (of_val vi))).
+  Notation Kel vi := (POwn 0 (Kd (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL (PElem (𝔄:=intₛ i32) 0%Z PHole) (SliceLty (OfTy i32t)) (ConstLength 1)) (VariableLength (of_val vi))))).
+  Notation Klen := (POwn 0 (GPField S_head true +[] (PHole (𝔅:=intₛ usize)) +[SliceLty (OfTy i32t)])).
 
   Lemma Klen_vexpr (vs: val) : pctx_vexpr Klen vs = pe_addr (len_pl vs).
   Proof. by rewrite /pctx_vexpr /= S_goffsets_len. Qed.

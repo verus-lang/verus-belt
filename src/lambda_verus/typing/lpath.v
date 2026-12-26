@@ -305,6 +305,15 @@ Section lty_rfn.
     lty_rfn (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl)) y ζm q = prfn_fields_in Lay y.
   Proof. by rewrite lty_rfn_struct fields_rfn_ofty. Qed.
 
+  (** The refinement of a slice place of folded elements: the values of its elements. *)
+  Lemma imap_place_in {𝔄} (xs: list (~~𝔄)) :
+    imap (λ _ x, inl (PlaceIn x) : prfn 𝔄) xs = (λ x, inl (PlaceIn x)) <$> xs.
+  Proof. apply (imap_const (λ x, inl (PlaceIn x) : prfn 𝔄)). Qed.
+
+  Lemma lty_rfn_slice_ofty {𝔄} (ty: type 𝔄) xs ζm q :
+    lty_rfn (SliceLty (OfTy ty)) xs ζm q = inr ((λ x, inl (PlaceIn x)) <$> xs).
+  Proof. by rewrite /= imap_place_in. Qed.
+
   Lemma fields_rfn_app {𝔄lb 𝔄la} (lb: hlist lty 𝔄lb) (la: hlist lty 𝔄la) ζm q j x :
     fields_rfn ζm q (lb h++ la) j x =
       papp (fields_rfn ζm q lb j (psepl x)) (fields_rfn ζm q la (j + length 𝔄lb) (psepr x)).
@@ -2267,7 +2276,7 @@ Section pctx.
   Proof.
     revert x q.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty κ|𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc κ IHc|𝔄l EL tyl i lt IH|
-      | | | |𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+      | | | |𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind'; intros x q Hb Hr; try done; try (by apply IHc).
     - simpl in Hb. rewrite /= prfn_den_in. intros π π' _. apply Hb.
     - simpl in *. rewrite prfn_den_inl. rewrite prfn_rsv_inl in Hr. by destruct Hr.
@@ -2288,8 +2297,11 @@ Section pctx.
         [|intros; apply prfn_dummy_dep].
       rewrite prfn_rsv_sum prfn_den_sum. intros Hr.
       apply (proph_dep_constr (λ a, (pinj i a))). by apply IH.
-    - apply prfn_den_slice_dep, Forall_fmap, Forall_true=> y.
-      rewrite /= prfn_den_in. intros π π' _. apply Hb.
+    - cbn [lty_rfn prfn_rsv] in Hr. apply prfn_den_slice_dep.
+      apply Forall_lookup=> j e Hj. rewrite list_lookup_imap in Hj.
+      destruct (x !! j) as [y|] eqn:Hy; rewrite Hy /= in Hj; [|done].
+      injection Hj as <-.
+      apply IHe; [done|]. apply (Forall_lookup_1 _ _ j _ Hr). by rewrite list_lookup_imap Hy.
     - destruct Hb as [Hb1 Hb2]. cbn [lty_rfn prfn_rsv] in Hr.
       apply Forall_app in Hr as [Hr1 Hr2]. apply prfn_den_slice_dep, Forall_app. split.
       + apply Forall_lookup=> j e Hj. rewrite list_lookup_imap in Hj.

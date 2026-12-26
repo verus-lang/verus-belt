@@ -34,8 +34,8 @@ Section pcell_tail_example.
 
   (** The struct place of [S]: the field [head] and the slice place of [data]; [Khead]: the
       field [head] of the view of a shared reference to [S]. *)
-  Notation Sp := (GStructLty S_head true +[OfTy i32t; SliceLty i32t]).
-  Notation Khead α := (PShr α (GPField S_head true +[] (PHole (𝔅:=intₛ i32)) +[SliceLty i32t])).
+  Notation Sp := (GStructLty S_head true +[OfTy i32t; SliceLty (OfTy i32t)]).
+  Notation Khead α := (PShr α (GPField S_head true +[] (PHole (𝔅:=intₛ i32)) +[SliceLty (OfTy i32t)])).
 
   Lemma S_goffsets_head : tstruct_goffsets S_head [intₛ i32; sliceₛ (intₛ i32)] PMThin !! 0%nat = Some S_head_offset.
   Proof.

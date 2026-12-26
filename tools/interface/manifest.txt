@@ -1492,7 +1492,7 @@ Definitions of the side conditions of the place rules below.
 @print pctx_rsleaf -- the shareable places in the view of a resolved referent: `pctx_vsleaf`, and for a compound node also `pctx_vcsleaf`
 @print pctx_sleaf -- the focus can be shared at `α` (and what remains of the place)
 @print lty_num_skips -- the number of steps of a share: none for a leaf, `lty_scnt` for a compound place
-@print lty_scnt -- one step for each unblocked leaf (each element of an array place), slice of folded elements (one for all its elements) and struct node (a receipt and a credit each)
+@print lty_scnt -- one step for each unblocked leaf (each element of an array place), slice place (the steps of one element, for all its elements) and struct node (a receipt and a credit each)
 @print lty_vslft -- the lifetime of the shared view of a leaf in a view at `κ` (intersected with that of a shared-blocked leaf, or with `lty_rlft` for a compound node)
 @print lty_esized -- a place of a type with a length has sized elements
 @print lty_vcleaf -- a compound place shared as a whole in a view (structs without a tail whose fields are sized, the slice place of an array, unfolded boxes with sized pointees or slice-place pointees of sized elements (`vcleaf_sbox`), enums at a variant whose payload is sized, unfolded unions whose valid fields have known bytes (`ultys_vcleaf`, `lty_vknown`); unblocked and shared-blocked leaves)

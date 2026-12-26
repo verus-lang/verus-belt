@@ -360,7 +360,8 @@ Section lty_wf.
         forallb id (hcmap (λ _ ol, match ol with Some lt => lty_colok false lt | None => true end) lts)
     | SumAnyLty _ lts =>
         forallb id (hcmap (λ _ lt, lty_colok false lt) lts) &&
-          bool_decide (length (filter id (hcmap (λ _ lt, lty_has_ublk lt) lts)) ≤ 1)
+          bool_decide
+            (length (filter (λ b: bool, b = true) (hcmap (λ _ lt, lty_has_ublk lt) lts)) ≤ 1)
     | SliceLty lt' | ArrayLty _ lt' => b && lty_colok false lt'
     | AsSliceLty _ _ lt' | AsArrayLty _ _ _ lt' => b && lty_colok true lt'
     | ConcatLty lt1 lt2 _ => b && lty_colok true lt1 && lty_colok true lt2
@@ -686,7 +687,7 @@ Section lty_wf.
   Proof.
     revert s.
     induction 𝔄, lt as [| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ IH|
-      |𝔄 lt κ IH| | |𝔄 n lt IH|𝔄 l r px IHl IHr|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+      |𝔄 lt κ IH| |𝔄 lte IHe|𝔄 n lt IH|𝔄 l r px IHl IHr|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind'; intros s Hv (_ & _ & Hu & H); apply lty_wknode_gknode in Hu;
       rewrite /lty_gok; revert Hu; rewrite /lty_gknode;
       destruct (wp_op s) eqn:Ho; intros Hu; (split; [exact Hu|]); try done.
@@ -703,6 +704,8 @@ Section lty_wf.
     1,2: destruct H as [_ H]; apply IHc in H; [|done]; by rewrite /lty_gok /= Ho in H.
     (* SumLty *)
     1,2: destruct H as [_ H]; apply IH in H; [|done]; by rewrite /lty_gok /= Ho in H.
+    (* SliceLty *)
+    1,2: destruct H as (_ & H & _); apply IHe in H; [|done]; by rewrite /lty_gok /= Ho in H.
     (* ArrayLty *)
     1,2: destruct H as [_ H]; apply IH in H; [|done]; by rewrite /lty_gok /= Ho in H.
     (* ConcatLty *)
@@ -1485,7 +1488,7 @@ Section lty_shrin.
   (** Nor does its pattern. *)
   Lemma lty_shrin_okeys u {𝔄} (lt: lty 𝔄) : lty_shrinb u lt → pat_okeys (lty_pat lt) = [].
   Proof.
-    revert u. induction 𝔄, lt as [𝔄 ty|𝔄 ty α0|𝔄 lt0 κ0 IH0|𝔄 n0 lt0 IH0|𝔄l L u' lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt0 κ0 IH0|𝔄 ty|𝔄 lt0 κ0 IH0|𝔄 ty|𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    revert u. induction 𝔄, lt as [𝔄 ty|𝔄 ty α0|𝔄 lt0 κ0 IH0|𝔄 n0 lt0 IH0|𝔄l L u' lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt0 κ0 IH0|𝔄 ty|𝔄 lt0 κ0 IH0|𝔄 ty|𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind'; intros u Hs; simpl in Hs; try done.
     all: try (lazymatch goal with |- context [OwnPtrLty _ _] => destruct Hs as (_ & Hs) end;
       cbn [lty_pat]; rewrite ?pat_okeys_struct /=; first [by erewrite IH0|by erewrite IH]).
@@ -1502,6 +1505,7 @@ Section lty_shrin.
     - simpl. by apply (IH u), Hs.
     - destruct Hs as (_ & _ & [Hl|(_ & _ & Hs)]); [destruct lt0; simpl in *; done|].
       simpl. by apply (IH0 false).
+    - cbn [lty_pat]. by rewrite pat_okeys_struct /= (IHe false Hs).
     - cbn [lty_pat]. rewrite pat_okeys_struct fmap_replicate (IH false Hs). by induction n.
     - destruct Hs as (_ & ? & ?). cbn [lty_pat]. by rewrite pat_okeys_struct /= (IH1 false) // (IH2 false).
     - destruct Hs as (_ & _ & _ & ?). cbn [lty_pat]. by rewrite pat_okeys_struct /= (IH false).
@@ -1531,7 +1535,7 @@ Section lty_shrin.
     lty_shrinb u lt → (∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_sized 𝔅) →
     (syn_sized 𝔄 → lty_uniq_bor_ok UIn lt) ∧ (lty_sshape lt → lty_uniq_bor_ok UESl lt).
   Proof.
-    revert u. induction 𝔄, lt as [𝔄 ty|𝔄 ty α0|𝔄 lt0 κ0 IH0|𝔄 n0 lt0 IH0|𝔄l L u' lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt0 κ0 IH0|𝔄 ty|𝔄 lt0 κ0 IH0|𝔄 ty|𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind'; intros u Hs He; simpl in Hs; try done;
+    revert u. induction 𝔄, lt as [𝔄 ty|𝔄 ty α0|𝔄 lt0 κ0 IH0|𝔄 n0 lt0 IH0|𝔄l L u' lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt0 κ0 IH0|𝔄 ty|𝔄 lt0 κ0 IH0|𝔄 ty|𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind'; intros u Hs He; simpl in Hs; try done;
       (split; [intros Hz|intros Hsh]); try done; try (by apply syn_sized_slice in Hz).
     all: try (lazymatch goal with |- lty_uniq_bor_ok _ (OwnPtrLty _ _) => idtac end;
       destruct Hs as (Hzp & Hs); split; [done|];
@@ -1561,6 +1565,8 @@ Section lty_shrin.
     - destruct Hs as [Hnz Hs]. have Hz' := Hnz. split; [done|].
       apply (IH u); [done| |done]. intros ? Heq. rewrite Heq in Hz'. by apply syn_sized_slice in Hz'.
     - destruct Hs as (_ & Hzr & _). by split.
+    - have Hz := (He _ eq_refl). split; [done|]. apply (IHe false); [done| |done].
+      intros ? ->. by apply syn_sized_slice in Hz.
     - have Hz := (He _ eq_refl). split; [done|]. apply (IH false); [done| |done].
       intros ? ->. by apply syn_sized_slice in Hz.
     - destruct Hs as (Hlr & Hs1 & Hs2). destruct Hsh as [Hsh1 Hsh2].
@@ -1657,7 +1663,7 @@ Section lty_shrin.
     ∀ x ζm q, prfn_wit (lty_rfn lt x ζm q) = x.
   Proof.
     induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|
-      𝔄 lt κ IH| |𝔄 lt κ IH| | |𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|
+      𝔄 lt κ IH| |𝔄 lt κ IH| |𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|
       𝔄 lto tyo κo κlo IHo| |Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros Hs Hz He x ζm q; simpl in Hs; try done; try (by destruct Hs as [? _]);
       try (by rewrite /= prfn_wit_in).
@@ -1681,9 +1687,11 @@ Section lty_shrin.
       rewrite /prfn_sum /= psum_map1_pinj (psum_proj_Some _ _ _ Hy). f_equal.
       apply IH; [done|left; done|]. intros ? Heq.
       have Hz' := Hnz. rewrite Heq in Hz'. by apply syn_sized_slice in Hz'.
-    - (* A slice of folded elements. *)
-      rewrite /= -list_fmap_compose (list_fmap_ext _ id); [apply list_fmap_id|].
-      intros ??. by rewrite /= prfn_wit_in.
+    - (* A slice of elements. *)
+      have Hz' := He _ eq_refl.
+      rewrite /=. apply list_eq=> j. rewrite list_lookup_fmap list_lookup_imap.
+      rewrite -option_fmap_compose (option_fmap_ext _ id); [apply option_fmap_id|].
+      intros y. simpl. apply IHe; [done|by left|]. intros ? ->. by apply syn_sized_slice in Hz'.
     - (* An array of elements. *)
       have Hz' := He _ eq_refl. have Hs' := Hz'.
       rewrite /= fmap_app -{3}(take_drop n x). f_equal.
@@ -1725,7 +1733,7 @@ Section lty_shrin.
   Lemma lty_rfn_nu {𝔄} (lt: lty 𝔄) : lty_shrin lt → ∀ x ζm q, prfn_nu (lty_rfn lt x ζm q).
   Proof.
     induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|
-      𝔄 lt κ IH| |𝔄 lt κ IH| | |𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|
+      𝔄 lt κ IH| |𝔄 lt κ IH| |𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|
       𝔄 lto tyo κo κlo IHo| |Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros Hs x ζm q; simpl in Hs; try done; try (by destruct Hs as [? _]);
       try (by apply prfn_nu_inl).
@@ -1741,8 +1749,9 @@ Section lty_shrin.
     - (* An enum. *)
       destruct Hs as [_ Hs]. simpl. destruct (psum_proj i x) as [y|]; [|by rewrite /prfn_dummy].
       apply (prfn_nu_sum (EL:=EL)). by apply IH.
-    - (* A slice of folded elements. *)
-      simpl. apply Forall_fmap, Forall_true. intros ?. by apply prfn_nu_inl.
+    - (* A slice of elements. *)
+      simpl. apply Forall_lookup. intros j r. rewrite list_lookup_imap.
+      intros Hj. apply fmap_Some in Hj as (y & _ & ->). by apply IHe.
     - (* An array of elements. *)
       simpl. apply Forall_app. split.
       + apply Forall_lookup. intros j r. rewrite list_lookup_imap.
@@ -1775,7 +1784,7 @@ Section lty_shrin.
     lty_ushrin lt → lty_nouq lt → ∀ x ζm q ζl, prfn_rsv (lty_rfn lt x ζm q) ζl.
   Proof.
     induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|
-      𝔄 lt κ IH| |𝔄 lt κ IH| | |𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|
+      𝔄 lt κ IH| |𝔄 lt κ IH| |𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|
       𝔄 lto tyo κo κlo IHo| |Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros Hs Hq x ζm q ζl; simpl in Hs, Hq; try done; try (by destruct Hs as [? _]);
       try (by apply prfn_rsv_in).
@@ -1792,8 +1801,9 @@ Section lty_shrin.
       destruct Hs as [_ Hs]. cbn [lty_rfn]. destruct (psum_proj i x) as [y|].
       + rewrite (prfn_rsv_sum (EL:=EL)). by apply IH.
       + rewrite /prfn_dummy prfn_rsv_inl /=. split; by intros ???.
-    - (* A slice of folded elements. *)
-      simpl. apply Forall_fmap, Forall_true. intros ?. by apply prfn_rsv_in.
+    - (* A slice of elements. *)
+      simpl. apply Forall_lookup. intros j r. rewrite list_lookup_imap.
+      intros Hj. apply fmap_Some in Hj as (y & _ & ->). by apply IHe; [apply lty_shrin_ushrin|].
     - (* An array of elements. *)
       simpl. apply Forall_app. split.
       + apply Forall_lookup. intros j r. rewrite list_lookup_imap.

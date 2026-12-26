@@ -397,9 +397,13 @@ Section lty_mem.
     | @SumLty _ _ 𝔄l EL tyl i lt' => λ _ l,
         enum_rest EL 𝔄l i l ∗
         if lty_sized lt' then lty_omem_gen M m lt' PMThin (l +ₗ enum_offset EL 𝔄l i) else True
-    (* The elements of a slice place, at the stride of an array. *)
-    | @SliceLty _ _ 𝔅 _ => λ pm l,
-        [∗ list] j ↦ _ ∈ seq 0 (pm_slen pm), M (l +ₗ (j * syn_bsize 𝔅)%nat) (syn_bsize 𝔅)
+    (* The elements of a slice place, at the stride of an array: the cells of folded elements,
+       otherwise the memory of each element as for [ArrayLty]. *)
+    | @SliceLty _ _ 𝔅 lt' => λ pm l,
+        [∗ list] j ↦ _ ∈ seq 0 (pm_slen pm),
+          if lty_ofty lt' then M (l +ₗ (j * syn_bsize 𝔅)%nat) (syn_bsize 𝔅)
+          else if lty_sized lt' then lty_omem_gen M m lt' PMThin (l +ₗ (j * syn_bsize 𝔅)%nat)
+          else True
     | @ArrayLty _ _ 𝔅 n lt' => λ pm l, ⌜pm = PMLen n⌝ ∗
         [∗ list] j ↦ _ ∈ seq 0 n,
           if lty_sized lt' then lty_omem_gen M m lt' PMThin (l +ₗ (j * syn_bsize 𝔅)%nat) else True
@@ -514,17 +518,17 @@ Section lty_mem.
     rewrite !fields_omem_cons IH. done.
   Qed.
 
-  Local Lemma fields_owned_omem {iv: bool} {𝔄l} (lts: hlist lty 𝔄l) (f: bool → bool) u m pm offsets rs d g tid l :
+  Local Lemma fields_owned_omem {iv: bool} o {𝔄l} (lts: hlist lty 𝔄l) (f: bool → bool) u m pm offsets rs d g tid l :
     HForall (λ 𝔄 lt, ∀ v m r d g l,
-      ltype_own_gcp false v iv lt (Owned m) (lty_pat lt) r d g tid l ⊢ lty_omem m lt (prfn_pmeta r) l) lts →
+      ltype_own_ogcp o false v iv lt (Owned m) (lty_pat lt) r d g tid l ⊢ lty_omem m lt (prfn_pmeta r) l) lts →
     pm = default PMThin (last (prfns_pmeta rs)) ∨ hnilb lts = true →
-    fields_node offsets (hmap_lastb (λ _ b lt, ltype_own_gcp false (f b) iv lt (Owned m)) true lts)
+    fields_node offsets (hmap_lastb (λ _ b lt, ltype_own_ogcp o false (f b) iv lt (Owned m)) true lts)
       (hcmap (λ _ lt, lty_pat lt) lts) rs d g tid l ⊢
     fields_omem mem_cell m l u pm offsets lts.
   Proof.
     intros Hall. induction Hall as [|𝔅 𝔅l lt lts Hlt _ IH] in offsets, rs |- *; intros Hpm;
       [by iIntros|].
-    destruct offsets as [|o offsets]; [by iIntros "[]"|]. destruct rs as [r rs].
+    destruct offsets as [|o0 offsets]; [by iIntros "[]"|]. destruct rs as [r rs].
     rewrite fields_omem_cons. cbn [fields_node hmap_lastb]. iIntros "[F1 F2]".
     have Hl : length (prfns_pmeta rs) = length 𝔅l by rewrite /prfns_pmeta length_plist_to_list.
     change (match lts with +[] => true | _ => false end) with (hnilb lts).
@@ -544,12 +548,12 @@ Section lty_mem.
   Qed.
 
   (** The memory of any place, at a fat position or not, at the metadata of its refinement. *)
-  Lemma ltype_own_gcp_omem {iv: bool} {𝔄} v (lt: lty 𝔄) m r d g tid l :
-    ltype_own_gcp false v iv lt (Owned m) (lty_pat lt) r d g tid l ⊢ lty_omem m lt (prfn_pmeta r) l.
+  Lemma ltype_own_ogcp_omem {iv: bool} o {𝔄} v (lt: lty 𝔄) m r d g tid l :
+    ltype_own_ogcp o false v iv lt (Owned m) (lty_pat lt) r d g tid l ⊢ lty_omem m lt (prfn_pmeta r) l.
   Proof.
-    revert iv v m r d g l.
+    revert o iv v m r d g l.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH|𝔄 ty α|
-      𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind'; intros iv v m r d g l;
+      𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 lt IH|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind'; intros o iv v m r d g l;
       try by (cbn [ltype_own_gcp lty_omem_gen]; iIntros).
     - (* OfTy *)
       cbn [ltype_own_gcp lty_omem_gen lty_pat]. destruct v.
@@ -579,11 +583,11 @@ Section lty_mem.
         (struct_goffsets Lay u 𝔄l (if u then default PMThin (last (prfns_pmeta rs)) else PMThin))
         lts) with "[F]" as "F".
       { destruct v.
-        - iApply (fields_owned_omem _ (λ b, u && b) with "F");
-            [exact (HForall_impl _ _ _ (λ _ _ H, H iv) IH)|by left].
-        - iEval (rewrite -(hmap_lastb_const (λ _ lt, ltype_own_cp false iv lt (Owned m)) true)) in "F".
-          iApply (fields_owned_omem _ (λ _, false) with "F");
-            [exact (HForall_impl _ _ _ (λ _ _ H, H iv) IH)|by left]. }
+        - iApply (fields_owned_omem o _ (λ b, u && b) with "F");
+            [exact (HForall_impl _ _ _ (λ _ _ H, H o iv) IH)|by left].
+        - iEval (rewrite -(hmap_lastb_const (λ _ lt, ltype_own_ogcp o false false iv lt (Owned m)) true)) in "F".
+          iApply (fields_owned_omem o _ (λ _, false) with "F");
+            [exact (HForall_impl _ _ _ (λ _ _ H, H o iv) IH)|by left]. }
       destruct u; [done|]. by rewrite (fields_omem_false_pm _ _ _ _ PMThin).
     - (* SumLty *)
       rewrite /= /sum_node. destruct r as [|s]; [by iIntros "[]"|].
@@ -610,9 +614,12 @@ Section lty_mem.
     - (* SliceLty *)
       rewrite /= /slice_node. destruct r as [|es]; [by iIntros "[]"|].
       rewrite ?prfn_pmeta_slice /elems_node /= ?length_fmap. iApply big_sepL_to_seq.
-      intros j e _. rewrite /leaf_owned_s. destruct e as [lr|]; [|by iIntros "[]"].
-      rewrite /leaf_owned /ofty_owned. iIntros "(%x & _ & B & _)".
-      iDestruct (cbytes_mem_cell with "B") as "[$ _]".
+      intros j e _. destruct (lty_ofty_case lt) as [[ty ->]|Hn].
+      + cbn. rewrite /leaf_owned_s. destruct e as [lr|]; [|by iIntros "[]"].
+        rewrite /leaf_owned /ofty_owned. iIntros "(%x & _ & B & _)".
+        iDestruct (cbytes_mem_cell with "B") as "[$ _]".
+      + rewrite Hn. destruct (lty_sized lt) eqn:Hs; [|by iIntros].
+        rewrite -(prfn_pmeta_sized e (lty_sized_sized _ Hs)) /pat_nth /=. iApply (IH true iv false).
     - (* ArrayLty *)
       rewrite /= /array_node. destruct r as [|es]; [by iIntros "[]"|].
       rewrite ?prfn_pmeta_slice /= ?length_fmap. iIntros "[%Hl E]". subst n. iSplit; [done|].
@@ -634,7 +641,7 @@ Section lty_mem.
       by rewrite prfn_pmeta_slice length_parray_to_list.
     - (* MaybeMoved: the leaf of the value of its flag *)
       rewrite ltype_own_maybe_moved. iIntros "(%b & _ & O)". destruct b.
-      + iApply (IHMo iv v m r d g l with "O").
+      + iApply (IHMo o iv v m r d g l with "O").
       + destruct r as [lr|]; [|by iDestruct "O" as "[]"]. cbn [ltype_own_ogcp lty_omem_gen].
         rewrite /moved_leaf. iDestruct "O" as "(Pt & %Hal & %Hs & _)".
         rewrite prfn_pmeta_inl syn_vsized_sized' // syn_msize_sized //. iSplit.
@@ -642,6 +649,10 @@ Section lty_mem.
           rewrite -(ty_bsize_eq tyM). by iFrame.
         * by rewrite -(ty_align_eq tyM).
   Qed.
+
+  Lemma ltype_own_gcp_omem {iv: bool} {𝔄} v (lt: lty 𝔄) m r d g tid l :
+    ltype_own_gcp false v iv lt (Owned m) (lty_pat lt) r d g tid l ⊢ lty_omem m lt (prfn_pmeta r) l.
+  Proof. apply ltype_own_ogcp_omem. Qed.
 
   Lemma ltype_owned_omem {𝔄} (lt: lty 𝔄) m r d g tid l :
     ltype_own (Owned m) lt r d g tid l ⊢ lty_omem m lt (prfn_pmeta r) l.
@@ -771,13 +782,13 @@ Section lty_resolve.
   Proof.
     intros Rslv. apply lty_resolve_intro; [by left|].
     iIntros (G F m xs ζm q d g tid l ??) "LFT LCNT PROPH UNIQ TIME E L G Own".
-    rewrite /ltype_own /= /slice_node /elems_node big_sepL_fmap.
+    rewrite /ltype_own /= /slice_node /elems_node big_sepL_imap.
     iMod (elems_resolve E L ty Φ G F m xs ζm q d g tid l Rslv with
       "LFT LCNT PROPH UNIQ TIME E L G Own") as "[M $]"; [done..|].
-    iModIntro. rewrite length_fmap.
+    iModIntro. rewrite length_imap.
     iDestruct (big_sepL_pos_irrel xs (seq 0 (length xs))
       (λ j, mem_cell (l +ₗ (j * syn_bsize 𝔅)%nat) (syn_bsize 𝔅)) with "M") as "M";
-      [by rewrite length_seq|]. by rewrite length_fmap.
+      [by rewrite length_seq|]. by rewrite length_imap.
   Qed.
 
 End lty_resolve.
@@ -832,13 +843,14 @@ Section drop_boxes.
   Lemma lty_wfg_dclosed {𝔄} s (lt: lty 𝔄) : lty_wfg s lt → lty_dclosed lt.
   Proof.
     revert s.
-    induction 𝔄, lt as [| | | 𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH| | | | | |𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+    induction 𝔄, lt as [| | | 𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH| | | | |𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros s Hw; try done.
     - destruct Hw as (_ & _ & _ & H). by eapply IH.
     - rewrite lty_dclosed_struct. rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & _ & _ & _ & Hw).
       clear -IH Hw. induction IH as [|𝔅 𝔅l lt lts Hl _ IHl]; [done|].
       destruct Hw as [H1 H2]. split; [by eapply Hl|by apply IHl].
     - destruct Hw as (_ & _ & _ & _ & H). by eapply IH.
+    - destruct Hw as (_ & _ & _ & _ & H & _). by eapply IHe.
     - destruct Hw as (_ & _ & _ & _ & H). by eapply IH.
     - destruct Hw as (_ & _ & (_ & _ & Hc) & _ & H1 & H2). split_and!; [done|by eapply IH1|by eapply IH2].
     - destruct Hw as (_ & _ & _ & _ & H). by eapply IH.
@@ -1099,7 +1111,7 @@ Section drop_boxes.
     greg_open Reg -∗ lty_omem m lt pm l ={lazyE}=∗ greg_open Reg ∗ lty_omemb m lt pm l.
   Proof.
     revert m pm l.
-    induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 lt IH|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind'; intros m pm l; rewrite ?lty_omem_struct; iIntros "O M"; cbn [lty_omem_gen];
       try (iModIntro; by iFrame).
     all: try by (iDestruct "M" as "[M %]"; iMod (mem_cell_forget with "O M") as "[$ $]").
@@ -1112,7 +1124,9 @@ Section drop_boxes.
     - iDestruct "M" as "[M $]". by iApply (fields_omem_forget with "O M").
     - iDestruct "M" as "(Rest & M)". iFrame "Rest".
       destruct (lty_sized lt); [by iApply (IH with "O M")|by iFrame].
-    - iApply (big_sepL_forget with "O M"). intros j. iIntros "O M". by iApply (mem_cell_forget with "O M").
+    - iApply (big_sepL_forget with "O M"). intros j. iIntros "O M".
+      destruct (lty_ofty lt); [by iApply (mem_cell_forget with "O M")|].
+      destruct (lty_sized lt); [by iApply (IH with "O M")|by iFrame].
     - iDestruct "M" as "[$ M]". iApply (big_sepL_forget with "O M"). intros j. iIntros "O M".
       destruct (lty_sized lt); [by iApply (IH with "O M")|by iFrame].
     - iDestruct "M" as "($ & M1 & M2)". iMod (IH1 with "O M1") as "[O $]". by iApply (IH2 with "O M2").

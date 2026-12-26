@@ -42,8 +42,8 @@ Section shr_fat.
   Local Definition Bt := own_ty 0 (slice_ty i32t).
 
   (** The element [( **b)[i]] of the view of the referent of [b: &Box<[i32]>]. *)
-  Notation Kbel α vi := (PShr α (POwn 0 (PConcatR (SliceLty i32t)
-    (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty i32t) (ConstLength 1))
+  Notation Kbel α vi := (PShr α (POwn 0 (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty (OfTy i32t)) (ConstLength 1))
     (VariableLength (of_val vi))))).
 
   (** The place [r[i]] of a slice place [r]: the first element of [r[i..]]. *)
@@ -85,16 +85,16 @@ Section shr_fat.
           [eapply (tctx_incl_frame_r +[_] +[_]); apply tctx_vplace_unfold_shr|].
         eapply tctx_incl_trans;
           [eapply (tctx_incl_frame_r +[_] +[_]);
-           apply (tctx_change_vplace_shr _ _ _ _ PHole (OfTy Bt) (OwnPtrLty 0 (SliceLty i32t)));
+           apply (tctx_change_vplace_shr _ _ _ _ PHole (OfTy Bt) (OwnPtrLty 0 (SliceLty (OfTy i32t))));
            [done| |by intros|solve_lty_wf_to]|].
         { apply lty_num_receipts_le_of_eq; fun_ext=> e. by fun_ext=> mm. }
         eapply tctx_incl_trans;
           [apply (tctx_vplace_shr_split_path _ _ _ _ (POwn 0 PHole) i32t vi)|].
         eapply tctx_incl_trans;
           [apply (tctx_vplace_shr_split_const _ _ _ _
-            (POwn 0 (PConcatR (SliceLty i32t) PHole (VariableLength (of_val vi)))) i32t 1)|].
+            (POwn 0 (PConcatR (SliceLty (OfTy i32t)) PHole (VariableLength (of_val vi)))) i32t 1)|].
         apply (tctx_vplace_shr_subslice_to_array _ _ _ _
-          (POwn 0 (PConcatR (SliceLty i32t) (PConcatL PHole (SliceLty i32t) (ConstLength 1))
+          (POwn 0 (PConcatR (SliceLty (OfTy i32t)) (PConcatL PHole (SliceLty (OfTy i32t)) (ConstLength 1))
             (VariableLength (of_val vi)))) i32t 1). }
       cbn [pctx_plug happ].
       (* b[i] *)
@@ -109,11 +109,11 @@ Section shr_fat.
       { eapply (tctx_incl_frame_l _ _ +[_]).
         eapply tctx_incl_trans;
           [apply (tctx_vplace_shr_array_to_subslice _ _ _ _
-            (POwn 0 (PConcatR (SliceLty i32t) (PConcatL PHole (SliceLty i32t) (ConstLength 1))
+            (POwn 0 (PConcatR (SliceLty (OfTy i32t)) (PConcatL PHole (SliceLty (OfTy i32t)) (ConstLength 1))
               (VariableLength (of_val vi)))) i32t 1)|].
         eapply tctx_incl_trans;
           [apply (tctx_vplace_shr_join_const _ _ _ _
-            (POwn 0 (PConcatR (SliceLty i32t) PHole (VariableLength (of_val vi)))) i32t 1)|].
+            (POwn 0 (PConcatR (SliceLty (OfTy i32t)) PHole (VariableLength (of_val vi)))) i32t 1)|].
         apply (tctx_vplace_shr_join_path _ _ _ _ (POwn 0 PHole) i32t vi). }
       ty_jump_ret with (apply resolve_tctx_just).
     }
@@ -129,8 +129,8 @@ Section shr_fat.
   Qed.
 
   (** The view of the referent of [b: &Box<[i32]>] split at [i] and [1], and [&( **b)[i]]. *)
-  Notation BpS vi := (OwnPtrLty 0 (ConcatLty (SliceLty i32t)
-    (ConcatLty (ArrayLty 1 (OfTy i32t)) (SliceLty i32t) (ConstLength 1))
+  Notation BpS vi := (OwnPtrLty 0 (ConcatLty (SliceLty (OfTy i32t))
+    (ConcatLty (ArrayLty 1 (OfTy i32t)) (SliceLty (OfTy i32t)) (ConstLength 1))
     (VariableLength (of_val vi)))).
 
   Lemma share_box_slice_elem ϝ α I (vb vi: val) :
@@ -183,10 +183,10 @@ Section shr_fat.
   Qed.
 
   (** The view of the referent of [q] with its tail split at [1] and [1], and [( *q).data[1]]. *)
-  Notation Sp1 := (GStructLty S_head true +[OfTy usizet; ConcatLty (SliceLty i32t)
-    (ConcatLty (ArrayLty 1 (OfTy i32t)) (SliceLty i32t) (ConstLength 1)) (ConstLength 1)]).
-  Notation Kq1 α := (POwn 16 (PShr α (GPField S_head true +[OfTy usizet] (PConcatR (SliceLty i32t)
-    (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty i32t) (ConstLength 1)) (ConstLength 1)) +[]))).
+  Notation Sp1 := (GStructLty S_head true +[OfTy usizet; ConcatLty (SliceLty (OfTy i32t))
+    (ConcatLty (ArrayLty 1 (OfTy i32t)) (SliceLty (OfTy i32t)) (ConstLength 1)) (ConstLength 1)]).
+  Notation Kq1 α := (POwn 16 (PShr α (GPField S_head true +[OfTy usizet] (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty (OfTy i32t)) (ConstLength 1)) (ConstLength 1)) +[]))).
 
   Lemma Kq1_vexpr α (vq: val) : pctx_vexpr (Kq1 α) vq = pe_addr (elem_q vq (ConstLength 1)).
   Proof. by rewrite /pctx_vexpr /= S_goffsets_data. Qed.
@@ -213,10 +213,10 @@ Section shr_fat.
           [done|done|solve_typing]|].
       eapply typed_instr_seq; [apply _|
         apply (type_vplace_slice_split_const_instr _ _ _ vq (Kqd α)
-          (PConcatR (SliceLty i32t) PHole (ConstLength 1)) i32t 1); [done|done|solve_typing]|].
+          (PConcatR (SliceLty (OfTy i32t)) PHole (ConstLength 1)) i32t 1); [done|done|solve_typing]|].
       eapply typed_instr_seq; [apply _|
         apply (type_vplace_slice_subslice_to_array_instr _ _ _ vq (Kqd α)
-          (PConcatR (SliceLty i32t) (PConcatL PHole (SliceLty i32t) (ConstLength 1))
+          (PConcatR (SliceLty (OfTy i32t)) (PConcatL PHole (SliceLty (OfTy i32t)) (ConstLength 1))
             (ConstLength 1)) i32t 1); [done|done|solve_typing]|].
       rewrite -(Kq1_vexpr α).
       apply (type_read_place_instr _ _ _ vq (Kq1 α) (OfTy i32t) i32t static);
@@ -259,11 +259,11 @@ Section shr_fat.
       below the stored shared reference is changed to the struct with its tail split at [i] and
       [1] ([box_shr_tail_split]; the index is consumed, its value is the length of the left
       part); the element is read or shared by the generic rules (no dedicated rule). *)
-  Notation Spi vi := (GStructLty S_head true +[OfTy usizet; ConcatLty (SliceLty i32t)
-    (ConcatLty (ArrayLty 1 (OfTy i32t)) (SliceLty i32t) (ConstLength 1))
+  Notation Spi vi := (GStructLty S_head true +[OfTy usizet; ConcatLty (SliceLty (OfTy i32t))
+    (ConcatLty (ArrayLty 1 (OfTy i32t)) (SliceLty (OfTy i32t)) (ConstLength 1))
     (VariableLength (of_val vi))]).
   Notation Kqi α vi := (POwn 16 (PShr α (GPField S_head true +[OfTy usizet]
-    (PConcatR (SliceLty i32t) (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty i32t)
+    (PConcatR (SliceLty (OfTy i32t)) (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty (OfTy i32t))
       (ConstLength 1)) (VariableLength (of_val vi))) +[]))).
 
   Lemma Kqi_vexpr α (vq vi: val) :
@@ -279,7 +279,7 @@ Section shr_fat.
       ([type_vplace_slice_split_path_instr]) and its right part at [1]
       ([type_vplace_slice_split_const_instr]), the subslice of length [1] as an array
       ([type_vplace_slice_subslice_to_array_instr]). *)
-  Notation SpL := (GStructLty S_head true +[OfTy usizet; SliceLty i32t]).
+  Notation SpL := (GStructLty S_head true +[OfTy usizet; SliceLty (OfTy i32t)]).
 
   Lemma box_shr_tail_split ϝ α I (vq vi: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I +[vq ◁ₗown{16} ShrLty (OfTy S_ty) α; vi ◁ᵥ usizet]
@@ -304,10 +304,10 @@ Section shr_fat.
           [done|done|solve_typing]|].
       eapply typed_instr_seq; [apply _|
         apply (type_vplace_slice_split_const_instr _ _ _ vq (Kqd α)
-          (PConcatR (SliceLty i32t) PHole (VariableLength vi)) i32t 1);
+          (PConcatR (SliceLty (OfTy i32t)) PHole (VariableLength vi)) i32t 1);
           [done|done|solve_typing]|].
       apply (type_vplace_slice_subslice_to_array_instr _ _ _ vq (Kqd α)
-        (PConcatR (SliceLty i32t) (PConcatL PHole (SliceLty i32t) (ConstLength 1))
+        (PConcatR (SliceLty (OfTy i32t)) (PConcatL PHole (SliceLty (OfTy i32t)) (ConstLength 1))
           (VariableLength vi)) i32t 1); [done|done|solve_typing]. }
     intros post [[[[l bs] [l' [n [ys []]]]] ζ] [i []]] mask π [Hi Hp].
     rewrite /trans_upper /plast /= in Hi |- *. split; [lia|]. intros Hl. rewrite Hl.

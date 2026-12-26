@@ -39,7 +39,7 @@ Section view_laws.
 
   Lemma slice_node_rfn {𝔄} (ty: type 𝔄) (C: prfn 𝔄 → nat → nat → thread_id → thin_ptr → iProp Σ)
       xs ζm q d g tid l :
-    slice_node (λ _, C) (lty_rfn (SliceLty ty) xs ζm q) d g tid l ⊣⊢
+    slice_node (λ _, C) (lty_rfn (SliceLty (OfTy ty)) xs ζm q) d g tid l ⊣⊢
     [∗ list] j ↦ x ∈ xs, C (inl (PlaceIn x)) d g tid (l +ₗ (j * syn_bsize 𝔄)%nat).
   Proof. by rewrite /= /slice_node /elems_node big_sepL_fmap. Qed.
 
@@ -88,7 +88,7 @@ Section view_laws.
 
   Lemma slice_bnode_rfn {𝔄} (ty: type 𝔄)
       (C: prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ) xs ζm q bπ d g tid l :
-    slice_bnode (λ _, C) (lty_rfn (SliceLty ty) xs ζm q) bπ d g tid l ⊣⊢
+    slice_bnode (λ _, C) (lty_rfn (SliceLty (OfTy ty)) xs ζm q) bπ d g tid l ⊣⊢
     ∃ bπs, ⌜∀ π, bπ π = elems_tree bπs π⌝ ∗
       [∗ list] j ↦ x; bπ' ∈ xs; bπs, C (inl (PlaceIn x)) bπ' d g tid (l +ₗ (j * syn_bsize 𝔄)%nat).
   Proof. rewrite /= /slice_bnode /elems_bnode. by setoid_rewrite big_sepL2_fmap_l. Qed.
@@ -711,7 +711,7 @@ Section view_laws.
           [lia|lia|iApply llftl_intersect_incl_l|].
         iDestruct (view_leaf_unblocked_pgrd with "LFT Incl V") as "T".
         iApply (view_pgrd_map _ _ _ id with "T"); [done|]. intros π. by rewrite prfn_den_in. }
-      have E : lty_rfn (SliceLty ty0) x ζm q = inr (imap (λ _ y, inl (PlaceIn y)) x).
+      have E : lty_rfn (SliceLty (OfTy ty0)) x ζm q = inr (imap (λ _ y, inl (PlaceIn y)) x).
       { rewrite /=. f_equal. symmetry. apply (imap_const (λ y, inl (PlaceIn y))). }
       rewrite E. iApply (view_pgrd_map _ _ _ id with "T"); done.
     - (* The elements of an array. *)
@@ -3240,7 +3240,7 @@ Section lty_share_view4.
     j < n → ptr_valid_range l (n * sz) → ptr_valid_range (l +ₗ (j * sz)%nat) sz.
   Proof. intros ??. eapply ptr_valid_range_shift; [done|nia]. Qed.
 
-  Lemma share_view_slice {𝔄} (ty: type 𝔄) : share_view_stmt (SliceLty ty).
+  Lemma share_view_slice {𝔄} (ty: type 𝔄) : share_view_stmt (SliceLty (OfTy ty)).
   Proof.
     iIntros (bk iv κ m xs ζm q bπ d g g' tid l G E ??? Hl) "#LFT #PROPH #UNIQ #W #Gκ #Incl G Bor".
     have ?: ↑Nllft ⊆ E by (trans lazyE; [rewrite /lazyE; solve_ndisj|done]).

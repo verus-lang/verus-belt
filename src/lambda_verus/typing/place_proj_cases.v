@@ -179,8 +179,8 @@ Section proj_cases.
   Lemma ghost_vplace_asslice_split_path {𝔄 𝔅} E L p n `{!ArrayLen n}
       (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) pi :
-    let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
-    let lt' := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (VariableLength pi))) in
+    let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty (OfTy ty))) in
+    let lt' := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty (OfTy ty)) (SliceLty (OfTy ty)) (VariableLength pi))) in
     pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[pi ◁ᵥ int_ty usize] (pctx_plug K lt') +[] 2
@@ -215,8 +215,8 @@ Section proj_cases.
   Lemma type_vplace_asslice_split_path_instr {𝔄 𝔅} E L I p n `{!ArrayLen n}
       (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) pi :
-    let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
-    let lt' := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (VariableLength pi))) in
+    let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty (OfTy ty))) in
+    let lt' := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty (OfTy ty)) (SliceLty (OfTy ty)) (VariableLength pi))) in
     pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt; pi ◁ᵥ int_ty usize] (Seq Skip Skip)
@@ -245,8 +245,8 @@ Section proj_cases.
   Lemma ghost_vplace_asslice_split_const {𝔄 𝔅} E L p n `{!ArrayLen n}
       (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k :
-    let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
-    let lt' := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (ConstLength k))) in
+    let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty (OfTy ty))) in
+    let lt' := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty (OfTy ty)) (SliceLty (OfTy ty)) (ConstLength k))) in
     pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
@@ -275,8 +275,8 @@ Section proj_cases.
   Lemma type_vplace_asslice_split_const_instr {𝔄 𝔅} E L I p n `{!ArrayLen n}
       (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k :
-    let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
-    let lt' := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (ConstLength k))) in
+    let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty (OfTy ty))) in
+    let lt' := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty (OfTy ty)) (SliceLty (OfTy ty)) (ConstLength k))) in
     pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
@@ -301,8 +301,8 @@ Section proj_cases.
   Lemma ghost_vplace_asslice_join_path {𝔄 𝔅} E L p n `{!ArrayLen n}
       (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) pi :
-    let lt := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (VariableLength pi))) in
-    let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
+    let lt := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty (OfTy ty)) (SliceLty (OfTy ty)) (VariableLength pi))) in
+    let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty (OfTy ty))) in
     pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[pi ◁ᵥ int_ty usize] 2
@@ -332,8 +332,8 @@ Section proj_cases.
   Lemma type_vplace_asslice_join_path_instr {𝔄 𝔅} E L I p n `{!ArrayLen n}
       (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) pi :
-    let lt := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (VariableLength pi))) in
-    let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
+    let lt := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty (OfTy ty)) (SliceLty (OfTy ty)) (VariableLength pi))) in
+    let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty (OfTy ty))) in
     pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip)
@@ -360,8 +360,8 @@ Section proj_cases.
   Lemma ghost_vplace_asslice_join_const {𝔄 𝔅} E L p n `{!ArrayLen n}
       (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k :
-    let lt := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (ConstLength k))) in
-    let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
+    let lt := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty (OfTy ty)) (SliceLty (OfTy ty)) (ConstLength k))) in
+    let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty (OfTy ty))) in
     pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
@@ -390,8 +390,8 @@ Section proj_cases.
   Lemma type_vplace_asslice_join_const_instr {𝔄 𝔅} E L I p n `{!ArrayLen n}
       (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k :
-    let lt := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (ConstLength k))) in
-    let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
+    let lt := AsSliceLty n ty (pctx_plug Ks (ConcatLty (SliceLty (OfTy ty)) (SliceLty (OfTy ty)) (ConstLength k))) in
+    let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty (OfTy ty))) in
     pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
@@ -415,7 +415,7 @@ Section proj_cases.
   Lemma ghost_vplace_asslice_subslice_to_array {𝔄 𝔅} E L p n `{!ArrayLen n}
       (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k :
-    let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
+    let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty (OfTy ty))) in
     let lt' := AsSliceLty n ty (pctx_plug Ks (ArrayLty k (OfTy ty))) in
     pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
@@ -445,7 +445,7 @@ Section proj_cases.
   Lemma type_vplace_asslice_subslice_to_array_instr {𝔄 𝔅} E L I p n `{!ArrayLen n}
       (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k :
-    let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
+    let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty (OfTy ty))) in
     let lt' := AsSliceLty n ty (pctx_plug Ks (ArrayLty k (OfTy ty))) in
     pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
@@ -472,7 +472,7 @@ Section proj_cases.
       (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k :
     let lt := AsSliceLty n ty (pctx_plug Ks (ArrayLty k (OfTy ty))) in
-    let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
+    let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty (OfTy ty))) in
     pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
@@ -501,7 +501,7 @@ Section proj_cases.
       (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k :
     let lt := AsSliceLty n ty (pctx_plug Ks (ArrayLty k (OfTy ty))) in
-    let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
+    let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty (OfTy ty))) in
     pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
@@ -524,8 +524,8 @@ Section proj_cases.
 
   (** ** A nonempty sub-slice seen as an array
 
-      The sub-slice at the hole of [Ks] ([SliceLty ty], of [k > 0] elements) is seen as the
-      array of its elements ([AsArrayLty k ty w (AsSliceLty k ty (SliceLty ty))], whose array
+      The sub-slice at the hole of [Ks] ([SliceLty (OfTy ty)], of [k > 0] elements) is seen as the
+      array of its elements ([AsArrayLty k ty w (AsSliceLty k ty (SliceLty (OfTy ty)))], whose array
       place folds into [OfTy (array_ty k ty)], [type_fold_vplace_asslice_instr]), and back, in
       the slice place of an array. *)
   Lemma pctx_concats_gpos_uk {𝔅 𝔄} (Ks: pctx 𝔅 𝔄) s :
@@ -538,18 +538,18 @@ Section proj_cases.
 
   Lemma lty_wfg_slice_asarray s {𝔄} k `{!ArrayLen k} (ty: type 𝔄) w :
     wp_view s = false → (wp_uk s = UNone ∨ wp_uk s = UESl) → 0 < k →
-    lty_wfg s (SliceLty ty) → lty_wfg s (AsArrayLty k ty w (AsSliceLty k ty (SliceLty ty))).
+    lty_wfg s (SliceLty (OfTy ty)) → lty_wfg s (AsArrayLty k ty w (AsSliceLty k ty (SliceLty (OfTy ty)))).
   Proof.
     destruct s as [r v pt rs kd op mt]; simpl. intros -> Hk Hk0.
     destruct Hk as [->| ->]; destruct pt, rs, op; simpl; naive_solver.
   Qed.
   Lemma lty_wfg_asarray_slice s {𝔄} k `{!ArrayLen k} (ty: type 𝔄) w :
-    lty_wfg s (AsArrayLty k ty w (AsSliceLty k ty (SliceLty ty))) → lty_wfg s (SliceLty ty).
+    lty_wfg s (AsArrayLty k ty w (AsSliceLty k ty (SliceLty (OfTy ty)))) → lty_wfg s (SliceLty (OfTy ty)).
   Proof. destruct s as [r v pt rs kd op mt]; destruct v, pt, rs, kd, op; simpl; naive_solver. Qed.
 
   Lemma lty_wfg_slice_asarray_view s {𝔄} k `{!ArrayLen k} (ty: type 𝔄) w :
     wp_view s = true → 0 < k →
-    lty_wfg s (SliceLty ty) → lty_wfg s (AsArrayLty k ty w (AsSliceLty k ty (SliceLty ty))).
+    lty_wfg s (SliceLty (OfTy ty)) → lty_wfg s (AsArrayLty k ty w (AsSliceLty k ty (SliceLty (OfTy ty)))).
   Proof.
     destruct s as [r v pt rs kd op mt]; simpl. intros -> Hk0.
     destruct pt, rs, op, kd; simpl; naive_solver.
@@ -571,8 +571,8 @@ Section proj_cases.
   Lemma ghost_vplace_asslice_subslice_to_asarray {𝔄 𝔅} E L p n `{!ArrayLen n}
       (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k `{!ArrayLen k} (w: ~~(arrayₛ k 𝔄)) :
-    let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
-    let lt' := AsSliceLty n ty (pctx_plug Ks (AsArrayLty k ty w (AsSliceLty k ty (SliceLty ty)))) in
+    let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty (OfTy ty))) in
+    let lt' := AsSliceLty n ty (pctx_plug Ks (AsArrayLty k ty w (AsSliceLty k ty (SliceLty (OfTy ty))))) in
     0 < k → pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
@@ -588,7 +588,7 @@ Section proj_cases.
     - apply lty_num_receipts_le_of_eq, lty_num_receipts_asslice_concats. by intros.
     - apply (lty_blk_ok_plug_nil _ _ _ (PAsSlice n ty Ks)); [by apply (pctx_concats_noshr Ks)|done].
     - by apply pctx_hnsl_nslice.
-    - intros ? ? Hw. eapply (lty_wfg_plug_change (PAsSlice n ty Ks) _ (SliceLty ty)); [done|exact Hw|].
+    - intros ? ? Hw. eapply (lty_wfg_plug_change (PAsSlice n ty Ks) _ (SliceLty (OfTy ty))); [done|exact Hw|].
       apply lty_wfg_slice_asarray; [| |done|exact (lty_wfg_plug (PAsSlice n ty Ks) _ _ Hw)].
       + apply pctx_gpos_view; [simpl; by apply pctx_concats_noshr|by apply pctx_gpos_view].
       + apply (pctx_concats_gpos_uk Ks (wpos_slice (pctx_pos K))); [done|]. simpl. destruct (wp_uk _); auto.
@@ -604,8 +604,8 @@ Section proj_cases.
   Lemma type_vplace_asslice_subslice_to_asarray_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p n `{!ArrayLen n}
       (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k `{!ArrayLen k} (w: ~~(arrayₛ k 𝔄)) :
-    let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
-    let lt' := AsSliceLty n ty (pctx_plug Ks (AsArrayLty k ty w (AsSliceLty k ty (SliceLty ty)))) in
+    let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty (OfTy ty))) in
+    let lt' := AsSliceLty n ty (pctx_plug Ks (AsArrayLty k ty w (AsSliceLty k ty (SliceLty (OfTy ty))))) in
     0 < k → pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
@@ -620,7 +620,7 @@ Section proj_cases.
       + exact Alv.
       + done.
       + apply lty_num_receipts_le_of_eq, lty_num_receipts_asslice_concats. by intros.
-      + intros _ _ Hw. eapply (lty_wfg_plug_change (PAsSlice n ty Ks) _ (SliceLty ty)); [done|exact Hw|].
+      + intros _ _ Hw. eapply (lty_wfg_plug_change (PAsSlice n ty Ks) _ (SliceLty (OfTy ty))); [done|exact Hw|].
         apply lty_wfg_slice_asarray_view; [|done|exact (lty_wfg_plug (PAsSlice n ty Ks) _ _ Hw)].
         apply pctx_gpos_view_true. exact (pctx_pos_view K Hns pctx_no_res_holds).
       + by iIntros.
@@ -635,8 +635,8 @@ Section proj_cases.
   Lemma ghost_vplace_asslice_asarray_to_subslice {𝔄 𝔅} E L p n `{!ArrayLen n}
       (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k `{!ArrayLen k} (w: ~~(arrayₛ k 𝔄)) :
-    let lt := AsSliceLty n ty (pctx_plug Ks (AsArrayLty k ty w (AsSliceLty k ty (SliceLty ty)))) in
-    let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
+    let lt := AsSliceLty n ty (pctx_plug Ks (AsArrayLty k ty w (AsSliceLty k ty (SliceLty (OfTy ty))))) in
+    let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty (OfTy ty))) in
     0 < k → pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
@@ -665,8 +665,8 @@ Section proj_cases.
   Lemma type_vplace_asslice_asarray_to_subslice_instr {𝔄 𝔅} E L I p n `{!ArrayLen n}
       (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k `{!ArrayLen k} (w: ~~(arrayₛ k 𝔄)) :
-    let lt := AsSliceLty n ty (pctx_plug Ks (AsArrayLty k ty w (AsSliceLty k ty (SliceLty ty)))) in
-    let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty ty)) in
+    let lt := AsSliceLty n ty (pctx_plug Ks (AsArrayLty k ty w (AsSliceLty k ty (SliceLty (OfTy ty))))) in
+    let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty (OfTy ty))) in
     0 < k → pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
@@ -724,8 +724,8 @@ Section proj_cases.
   Lemma ghost_vplace_slice_split_path {𝔄 𝔅} `{!Sized 𝔄} E L p
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) pi :
-    let lt := pctx_plug Ks (SliceLty ty) in
-    let lt' := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (VariableLength pi)) in
+    let lt := pctx_plug Ks (SliceLty (OfTy ty)) in
+    let lt' := pctx_plug Ks (ConcatLty (SliceLty (OfTy ty)) (SliceLty (OfTy ty)) (VariableLength pi)) in
     pctx_hnsl K → pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[pi ◁ᵥ int_ty usize] (pctx_plug K lt') +[] 2
@@ -759,8 +759,8 @@ Section proj_cases.
   Lemma type_vplace_slice_split_path_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) pi :
-    let lt := pctx_plug Ks (SliceLty ty) in
-    let lt' := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (VariableLength pi)) in
+    let lt := pctx_plug Ks (SliceLty (OfTy ty)) in
+    let lt' := pctx_plug Ks (ConcatLty (SliceLty (OfTy ty)) (SliceLty (OfTy ty)) (VariableLength pi)) in
     pctx_hnsl K → pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt; pi ◁ᵥ int_ty usize] (Seq Skip Skip)
@@ -789,8 +789,8 @@ Section proj_cases.
   Lemma ghost_vplace_slice_split_const {𝔄 𝔅} `{!Sized 𝔄} E L p
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k :
-    let lt := pctx_plug Ks (SliceLty ty) in
-    let lt' := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (ConstLength k)) in
+    let lt := pctx_plug Ks (SliceLty (OfTy ty)) in
+    let lt' := pctx_plug Ks (ConcatLty (SliceLty (OfTy ty)) (SliceLty (OfTy ty)) (ConstLength k)) in
     pctx_hnsl K → pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
@@ -819,8 +819,8 @@ Section proj_cases.
   Lemma ghost_vplace_slice_split_end {𝔄 𝔅} `{!Sized 𝔄} E L p
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k :
-    let lt := pctx_plug Ks (SliceLty ty) in
-    let lt' := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (EndLength k)) in
+    let lt := pctx_plug Ks (SliceLty (OfTy ty)) in
+    let lt' := pctx_plug Ks (ConcatLty (SliceLty (OfTy ty)) (SliceLty (OfTy ty)) (EndLength k)) in
     pctx_hnsl K → pctx_concats Ks → wp_meta (pctx_pos K) = true →
     lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
@@ -836,7 +836,7 @@ Section proj_cases.
     - apply (lty_blk_ok_plug_nil _ _ _ Ks); [by apply (pctx_concats_noshr Ks)|done].
     - done.
     - intros ? ?. rewrite /lty_wf_to /lty_wf_at /lt /lt'=> Hw.
-      eapply (lty_wfg_plug_change Ks _ (SliceLty ty)); [done|exact Hw|].
+      eapply (lty_wfg_plug_change Ks _ (SliceLty (OfTy ty))); [done|exact Hw|].
       apply lty_wfg_slice_split_end; [by rewrite pctx_concats_meta|exact (lty_wfg_plug Ks _ _ Hw)].
     - intros. by rewrite /lt /lt' !lty_rfn_plug lty_rfn_concat_slice.
     - by iIntros.
@@ -851,8 +851,8 @@ Section proj_cases.
   Lemma type_vplace_slice_split_const_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k :
-    let lt := pctx_plug Ks (SliceLty ty) in
-    let lt' := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (ConstLength k)) in
+    let lt := pctx_plug Ks (SliceLty (OfTy ty)) in
+    let lt' := pctx_plug Ks (ConcatLty (SliceLty (OfTy ty)) (SliceLty (OfTy ty)) (ConstLength k)) in
     pctx_hnsl K → pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
@@ -876,8 +876,8 @@ Section proj_cases.
   Lemma ghost_vplace_slice_join_path {𝔄 𝔅} `{!Sized 𝔄} E L p
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) pi :
-    let lt := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (VariableLength pi)) in
-    let lt' := pctx_plug Ks (SliceLty ty) in
+    let lt := pctx_plug Ks (ConcatLty (SliceLty (OfTy ty)) (SliceLty (OfTy ty)) (VariableLength pi)) in
+    let lt' := pctx_plug Ks (SliceLty (OfTy ty)) in
     pctx_hnsl K → pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[pi ◁ᵥ int_ty usize] 2
@@ -907,8 +907,8 @@ Section proj_cases.
   Lemma type_vplace_slice_join_path_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) pi :
-    let lt := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (VariableLength pi)) in
-    let lt' := pctx_plug Ks (SliceLty ty) in
+    let lt := pctx_plug Ks (ConcatLty (SliceLty (OfTy ty)) (SliceLty (OfTy ty)) (VariableLength pi)) in
+    let lt' := pctx_plug Ks (SliceLty (OfTy ty)) in
     pctx_hnsl K → pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip)
@@ -936,8 +936,8 @@ Section proj_cases.
   Lemma ghost_vplace_slice_join_len {𝔄 𝔅} `{!Sized 𝔄} E L p
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) px :
-    let lt := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) px) in
-    let lt' := pctx_plug Ks (SliceLty ty) in
+    let lt := pctx_plug Ks (ConcatLty (SliceLty (OfTy ty)) (SliceLty (OfTy ty)) px) in
+    let lt' := pctx_plug Ks (SliceLty (OfTy ty)) in
     pctx_hnsl K → pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
@@ -966,8 +966,8 @@ Section proj_cases.
   Lemma ghost_vplace_slice_join_const {𝔄 𝔅} `{!Sized 𝔄} E L p
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k :
-    let lt := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (ConstLength k)) in
-    let lt' := pctx_plug Ks (SliceLty ty) in
+    let lt := pctx_plug Ks (ConcatLty (SliceLty (OfTy ty)) (SliceLty (OfTy ty)) (ConstLength k)) in
+    let lt' := pctx_plug Ks (SliceLty (OfTy ty)) in
     pctx_hnsl K → pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
@@ -977,8 +977,8 @@ Section proj_cases.
   Lemma type_vplace_slice_join_const_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k :
-    let lt := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (ConstLength k)) in
-    let lt' := pctx_plug Ks (SliceLty ty) in
+    let lt := pctx_plug Ks (ConcatLty (SliceLty (OfTy ty)) (SliceLty (OfTy ty)) (ConstLength k)) in
+    let lt' := pctx_plug Ks (SliceLty (OfTy ty)) in
     pctx_hnsl K → pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
@@ -1004,8 +1004,8 @@ Section proj_cases.
   Lemma type_vplace_slice_split_end_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k :
-    let lt := pctx_plug Ks (SliceLty ty) in
-    let lt' := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (EndLength k)) in
+    let lt := pctx_plug Ks (SliceLty (OfTy ty)) in
+    let lt' := pctx_plug Ks (ConcatLty (SliceLty (OfTy ty)) (SliceLty (OfTy ty)) (EndLength k)) in
     pctx_hnsl K → pctx_concats Ks → wp_meta (pctx_pos K) = true →
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
@@ -1018,7 +1018,7 @@ Section proj_cases.
       + { by apply lty_fold_plug_eq'. }
       + { apply lty_num_receipts_le_of_eq, lty_num_receipts_concats. fun_ext=> e. by fun_ext=> mm. }
       + { intros ? ?. rewrite /lty_wf_to /lty_wf_at /lt /lt'=> Hw.
-          eapply (lty_wfg_plug_change Ks _ (SliceLty ty)); [done|exact Hw|].
+          eapply (lty_wfg_plug_change Ks _ (SliceLty (OfTy ty))); [done|exact Hw|].
           apply lty_wfg_slice_split_end; [by rewrite pctx_concats_meta|exact (lty_wfg_plug Ks _ _ Hw)]. }
       + { by iIntros. }
       + intros xl y Hq HP Hy. subst lt lt'. apply (lty_vin_plug Ks) in Hy as (Hk & Hvh & Hfe).
@@ -1031,8 +1031,8 @@ Section proj_cases.
   Lemma type_vplace_slice_join_end_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k :
-    let lt := pctx_plug Ks (ConcatLty (SliceLty ty) (SliceLty ty) (EndLength k)) in
-    let lt' := pctx_plug Ks (SliceLty ty) in
+    let lt := pctx_plug Ks (ConcatLty (SliceLty (OfTy ty)) (SliceLty (OfTy ty)) (EndLength k)) in
+    let lt' := pctx_plug Ks (SliceLty (OfTy ty)) in
     pctx_hnsl K → pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
@@ -1056,7 +1056,7 @@ Section proj_cases.
   Lemma ghost_vplace_slice_subslice_to_array {𝔄 𝔅} `{!Sized 𝔄} E L p
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k :
-    let lt := pctx_plug Ks (SliceLty ty) in
+    let lt := pctx_plug Ks (SliceLty (OfTy ty)) in
     let lt' := pctx_plug Ks (ArrayLty k (OfTy ty)) in
     pctx_hnsl K → pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
@@ -1085,7 +1085,7 @@ Section proj_cases.
   Lemma type_vplace_slice_subslice_to_array_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k :
-    let lt := pctx_plug Ks (SliceLty ty) in
+    let lt := pctx_plug Ks (SliceLty (OfTy ty)) in
     let lt' := pctx_plug Ks (ArrayLty k (OfTy ty)) in
     pctx_hnsl K → pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
@@ -1111,7 +1111,7 @@ Section proj_cases.
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k :
     let lt := pctx_plug Ks (ArrayLty k (OfTy ty)) in
-    let lt' := pctx_plug Ks (SliceLty ty) in
+    let lt' := pctx_plug Ks (SliceLty (OfTy ty)) in
     pctx_hnsl K → pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
@@ -1140,7 +1140,7 @@ Section proj_cases.
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) k :
     let lt := pctx_plug Ks (ArrayLty k (OfTy ty)) in
-    let lt' := pctx_plug Ks (SliceLty ty) in
+    let lt' := pctx_plug Ks (SliceLty (OfTy ty)) in
     pctx_hnsl K → pctx_concats Ks →
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])

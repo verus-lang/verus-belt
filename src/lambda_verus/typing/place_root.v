@@ -33,7 +33,7 @@ Section place_root.
   (** * The whole slice at the root and the slice place of its elements *)
 
   Lemma tctx_oplace_ofty_to_slice {𝔄} `{!Sized 𝔄} E L p n (ty: type 𝔄) :
-    tctx_incl E L +[p ◁ₗown{n} OfTy (slice_ty ty)] +[p ◁ₗown{n} SliceLty ty]
+    tctx_incl E L +[p ◁ₗown{n} OfTy (slice_ty ty)] +[p ◁ₗown{n} SliceLty (OfTy ty)]
       (λ post '-[x], post -[(x.1, [])]).
   Proof.
     eapply tctx_incl_ext;
@@ -42,7 +42,7 @@ Section place_root.
   Qed.
 
   Lemma tctx_oplace_slice_to_ofty {𝔄} `{!Sized 𝔄} E L p n (ty: type 𝔄) :
-    tctx_incl E L +[p ◁ₗown{n} SliceLty ty] +[p ◁ₗown{n} OfTy (slice_ty ty)]
+    tctx_incl E L +[p ◁ₗown{n} SliceLty (OfTy ty)] +[p ◁ₗown{n} OfTy (slice_ty ty)]
       (λ post '-[x], post -[(x.1, [])]).
   Proof.
     eapply tctx_incl_ext;

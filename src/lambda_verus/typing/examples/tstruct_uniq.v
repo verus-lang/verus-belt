@@ -13,7 +13,7 @@ Set Default Proof Using "Type".
 
 A unique borrow of [S<[i32; 3]>] ([examples/tstruct.v]) is unsized to a unique borrow [s] of [S]
 ([type_unsize_uniq_gen_instr]), which is the place [s ◁ₗ{α} GStructLty S_head true +[OfTy usize;
-SliceLty i32]] of its head field and of the slice place of its tail
+SliceLty (OfTy i32)]] of its head field and of the slice place of its tail
 ([type_uniq_to_vplace_instr], [type_unfold_vplace_tstruct_instr],
 [type_tstruct_tail_to_slice_instr]; [design_docs/layout-meta-and-slices.md] §13). The
 tail is split at a runtime index [i] and at [1] at the root of the borrow
@@ -34,19 +34,19 @@ Section tstruct_uniq_example.
 
   (** [Ks1 vi], [Ks2 vi]: the slice steps of the tail [data]: [data[i..]], and [data[i..i+1]] in
       it. *)
-  Notation Ks1 vi := (PConcatR (SliceLty i32t) PHole (VariableLength (of_val vi))).
-  Notation Ks2 vi := (PConcatR (SliceLty i32t)
-    (PConcatL PHole (SliceLty i32t) (ConstLength 1)) (VariableLength (of_val vi))).
+  Notation Ks1 vi := (PConcatR (SliceLty (OfTy i32t)) PHole (VariableLength (of_val vi))).
+  Notation Ks2 vi := (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL PHole (SliceLty (OfTy i32t)) (ConstLength 1)) (VariableLength (of_val vi))).
   (** The element [s.data[i]] (the field [len] is [lh]), and the field [s.len] (the tail is
       [ld]). *)
-  Notation Kel α lh vi := (PUniq α (GPField S_head true +[lh] (PConcatR (SliceLty i32t)
-    (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t) (ConstLength 1))
+  Notation Kel α lh vi := (PUniq α (GPField S_head true +[lh] (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty (OfTy i32t)) (ConstLength 1))
     (VariableLength (of_val vi))) +[])).
   (** The tail [s.data] at the root of the borrow. *)
   Notation Ktl α := (PUniq α (GPField S_head true +[OfTy usizet] (PHole (𝔅:=sliceₛ i32ₛ)) +[])).
   Notation Klen α ld := (PUniq α (GPField S_head true +[] (PHole (𝔅:=intₛ usize)) +[ld])).
-  Notation Dsplit lel vi := (ConcatLty (SliceLty i32t)
-    (ConcatLty (ArrayLty 1 lel) (SliceLty i32t) (ConstLength 1)) (VariableLength (of_val vi))).
+  Notation Dsplit lel vi := (ConcatLty (SliceLty (OfTy i32t))
+    (ConcatLty (ArrayLty 1 lel) (SliceLty (OfTy i32t)) (ConstLength 1)) (VariableLength (of_val vi))).
 
   (** The places [s.len] and [s.data[px]] of the referent of the pointer [s] to an [S]. *)
   Local Notation Sₛ := (tstructₛ S_head ([intₛ usize] ++ [sliceₛ (intₛ i32)])).

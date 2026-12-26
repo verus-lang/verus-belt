@@ -145,13 +145,13 @@ Section place_forget.
   Qed.
 
   Lemma forget_slice_place_uninit L I p :
-    typed_instr E L I +[p ◁ₗown{0} SliceLty i32t] (Seq Skip Skip)
+    typed_instr E L I +[p ◁ₗown{0} SliceLty (OfTy i32t)] (Seq Skip Skip)
       (const +[p ◁ₗown{0} OfTy (uninit (syn_ulm (sliceₛ (intₛ i32))))])
       (λ post '-[x], λ mask π, ∀ bs, length bs = syn_vbsize (𝔄:=sliceₛ (intₛ i32)) x.1.2 →
         post -[(((x.1.1.1, list_inserts 0 (inr <$> bs) x.1.1.2),
           uninit_of (𝔅:=sliceₛ (intₛ i32)) x.1.2), x.2)] mask π).
   Proof.
-    apply (type_forget_oplace_uninit_gen_instr _ _ _ p 0 PHole (SliceLty i32t));
+    apply (type_forget_oplace_uninit_gen_instr _ _ _ p 0 PHole (SliceLty (OfTy i32t)));
       [done|done|by right].
   Qed.
 End place_forget.

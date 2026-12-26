@@ -30,11 +30,11 @@ Section slice_borrow.
   Notation i32ₛ := (intₛ i32).
 
   (** The slice steps: [s[..i]] and [s[i..]]; in [s[i..]], [s[i..i+1]] and [s[i+1..]]. *)
-  Notation Ks1 ty vi := (PConcatR (SliceLty ty) PHole (VariableLength (of_val vi))).
-  Notation Ks2 ty vi := (PConcatR (SliceLty ty)
-    (PConcatL PHole (SliceLty ty) (ConstLength 1)) (VariableLength (of_val vi))).
-  Notation Kel κ ty w vi := (PUniq κ (PConcatR (SliceLty ty)
-    (PConcatL (PElem w PHole) (SliceLty ty) (ConstLength 1))
+  Notation Ks1 ty vi := (PConcatR (SliceLty (OfTy ty)) PHole (VariableLength (of_val vi))).
+  Notation Ks2 ty vi := (PConcatR (SliceLty (OfTy ty))
+    (PConcatL PHole (SliceLty (OfTy ty)) (ConstLength 1)) (VariableLength (of_val vi))).
+  Notation Kel κ ty w vi := (PUniq κ (PConcatR (SliceLty (OfTy ty))
+    (PConcatL (PElem w PHole) (SliceLty (OfTy ty)) (ConstLength 1))
     (VariableLength (of_val vi)))).
 
   (** The place [( *s)[i]] of a slice of elements of syn type [𝔄]. *)
@@ -375,8 +375,8 @@ Section slice_borrow.
       iIntros (ve). pe_simpl_subst.
       (* give up s with the element borrowed, in a step *)
       tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vs α
-          (ConcatLty (SliceLty (Mt α)) (ConcatLty (ArrayLty 1 (UniqBlocked (Mt α) α))
-            (SliceLty (Mt α)) (ConstLength 1)) (VariableLength (of_val vi))));
+          (ConcatLty (SliceLty (OfTy (Mt α))) (ConcatLty (ArrayLty 1 (UniqBlocked (Mt α) α))
+            (SliceLty (OfTy (Mt α))) (ConstLength 1)) (VariableLength (of_val vi))));
           [solve_typing|solve_typing|done]).
       ty_jump_ret.
     }

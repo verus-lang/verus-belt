@@ -105,24 +105,24 @@ Section subslice.
       slice type ([tctx_vplace_shr_slice_to_ofty], a leaf part, [design_docs/subslice.md] §7.3);
       and back ([tctx_vplace_shr_ofty_to_slice], [tctx_vplace_shr_join_const]). *)
   Lemma view_rest β (vs: val) :
-    tctx_incl [] [] +[vs ◁ₗ ShrLty (SliceLty i32t) β]
-      +[vs ◁ₗ ShrLty (ConcatLty (SliceLty i32t) (OfTy (slice_ty i32t)) (ConstLength 1)) β]
+    tctx_incl [] [] +[vs ◁ₗ ShrLty (SliceLty (OfTy i32t)) β]
+      +[vs ◁ₗ ShrLty (ConcatLty (SliceLty (OfTy i32t)) (OfTy (slice_ty i32t)) (ConstLength 1)) β]
       (λ post '-[a], λ mask π, (1 ≤ length a.1.2)%nat ∧ post -[a] mask π).
   Proof.
     eapply tctx_incl_impl.
     { eapply tctx_incl_trans; [apply (tctx_vplace_shr_split_const _ _ _ _ PHole i32t 1)|].
-      apply (tctx_vplace_shr_slice_to_ofty _ _ _ _ (PConcatR (SliceLty i32t) PHole (ConstLength 1)) i32t). }
+      apply (tctx_vplace_shr_slice_to_ofty _ _ _ _ (PConcatR (SliceLty (OfTy i32t)) PHole (ConstLength 1)) i32t). }
     - intros post [a []] mask π Hp. exact Hp.
     - intros post post' Hpost [a []] mask π. simpl. by rewrite Hpost.
   Qed.
 
   Lemma view_rest_back β (vs: val) :
-    tctx_incl [] [] +[vs ◁ₗ ShrLty (ConcatLty (SliceLty i32t) (OfTy (slice_ty i32t)) (ConstLength 1)) β]
-      +[vs ◁ₗ ShrLty (SliceLty i32t) β] (λ post '-[a], post -[a]).
+    tctx_incl [] [] +[vs ◁ₗ ShrLty (ConcatLty (SliceLty (OfTy i32t)) (OfTy (slice_ty i32t)) (ConstLength 1)) β]
+      +[vs ◁ₗ ShrLty (SliceLty (OfTy i32t)) β] (λ post '-[a], post -[a]).
   Proof.
     eapply tctx_incl_impl.
     { eapply tctx_incl_trans;
-        [apply (tctx_vplace_shr_ofty_to_slice _ _ _ _ (PConcatR (SliceLty i32t) PHole (ConstLength 1)) i32t); done|].
+        [apply (tctx_vplace_shr_ofty_to_slice _ _ _ _ (PConcatR (SliceLty (OfTy i32t)) PHole (ConstLength 1)) i32t); done|].
       apply (tctx_vplace_shr_join_const _ _ _ _ PHole i32t 1). }
     - intros post [a []] mask π Hp. exact Hp.
     - intros post post' Hpost [a []] mask π. simpl. by rewrite Hpost.
@@ -137,7 +137,7 @@ Section subslice.
   Lemma share_rest ϝ β I (vs: val) :
     typed_instr [ϝ ⊑ₑ β] [ϝ ⊑ₗ []] I +[vs ◁ₗ ShrLty (OfTy (slice_ty i32t)) β]
       (Skip;; &ˢ (pe_ptr (proj_place (PShr β PHole)
-        (PConcatR (SliceLty i32t) PHole (ConstLength 1)) vs)))
+        (PConcatR (SliceLty (OfTy i32t)) PHole (ConstLength 1)) vs)))
       (λ v, +[v ◁ᵥ &shr{β} (slice_ty i32t); vs ◁ₗ ShrLty (OfTy (slice_ty i32t)) β])
       (λ post '-[x], λ mask π, (1 ≤ length x.1.2)%nat ∧ ∀ l,
         post -[(l, drop 1 x.1.2); x] mask π).
@@ -156,7 +156,7 @@ Section subslice.
   Lemma share_box_rest ϝ α I (vb: val) :
     typed_instr [ϝ ⊑ₑ α] [ϝ ⊑ₗ []; α ⊑ₗ [ϝ]] I +[vb ◁ₗown{0} OfTy (slice_ty i32t)]
       (Skip;; &ˢ (pe_ptr (proj_place (POwn 0 PHole)
-        (PConcatR (SliceLty i32t) PHole (ConstLength 1)) vb)))
+        (PConcatR (SliceLty (OfTy i32t)) PHole (ConstLength 1)) vb)))
       (λ v, +[v ◁ᵥ &shr{α} (slice_ty i32t); vb ◁ₗown{0} ShrBlocked (OfTy (slice_ty i32t)) α])
       (λ post '-[x], λ mask π, (1 ≤ length x.1.2)%nat ∧ ∀ l,
         post -[(l, drop 1 x.1.2); x] mask π).
@@ -176,7 +176,7 @@ Section subslice.
     typed_instr [ϝ ⊑ₑ κ; κ ⊑ₑ α] [ϝ ⊑ₗ []; α ⊑ₗ [ϝ]] I
       +[vp ◁ₗown{0} UniqLty (OfTy (slice_ty i32t)) κ]
       (Skip;; &ˢ (pe_ptr (proj_place (POwn 0 (PUniq κ PHole))
-        (PConcatR (SliceLty i32t) PHole (ConstLength 1)) vp)))
+        (PConcatR (SliceLty (OfTy i32t)) PHole (ConstLength 1)) vp)))
       (λ v, +[v ◁ᵥ &shr{α} (slice_ty i32t);
         vp ◁ₗown{0} UniqLty (ShrBlocked (OfTy (slice_ty i32t)) α) κ])
       (λ post '-[x], λ mask π, (1 ≤ length (uniq_bor_current (𝔄:=sliceₛ i32ₛ) x.1.2))%nat ∧ ∀ l,
