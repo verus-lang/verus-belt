@@ -296,6 +296,9 @@ Section pctx_vin.
     destruct x as [x0 x]. simpl. rewrite IH. naive_solver.
   Qed.
 
+  Lemma ltys_vin_ofty {𝔄l} (tyl: typel 𝔄l) x : ltys_vin (hmap (λ _ ty, OfTy ty) tyl) x.
+  Proof. induction tyl as [|𝔄 𝔄l ty tyl IH]; [done|]. destruct x. by split. Qed.
+
   (** The variants of an unfolded union: the valid fields are valid entries, at which the value
       is in their place types (the other fields may be valid or not). *)
   Lemma lty_vin_union {𝔄l} UL (tyl: typel 𝔄l) (lts: hlist (λ 𝔅, option (lty 𝔅)) 𝔄l) x :
@@ -352,6 +355,32 @@ Section pctx_vin.
             |destruct H as [_ H]; by eapply IHK
             |destruct (psum_proj _ _); [by eapply IHK|done]
             |destruct H as [_ H]; destruct (_ -!! _); [by eapply IHK|done]].
+  Qed.
+
+  (** In a view the value is in the place: setting the hole to its value keeps the value. *)
+  Lemma pctx_set_get_vin {𝔅 𝔄} (K: pctx 𝔅 𝔄) y : pctx_vin K y → pctx_set K y (pctx_get K y) = y.
+  Proof.
+    induction K in y |- *; simpl; intros Hin.
+    - done.
+    - destruct Hin as (_ & Hin & _). rewrite IHK //.
+      have -> : phd (psepr y) -:: ptl (psepr y) = psepr y by destruct (psepr y).
+      apply psep_app.
+    - by rewrite IHK // -surjective_pairing.
+    - rewrite /psum_proj_or. revert Hin. case_match eqn:Hs; [|done]. intros Hin.
+      rewrite IHK //. by rewrite -(psum_proj_Some _ _ _ Hs).
+    - by rewrite IHK // uniq_bor_set_current_id.
+    - by rewrite IHK // -surjective_pairing.
+    - by rewrite IHK // uniq_bor_set_current_id.
+    - destruct Hin as (_ & _ & Hin & _). by rewrite IHK // take_drop.
+    - destruct Hin as (_ & _ & _ & Hin). by rewrite IHK // take_drop.
+    - destruct Hin as [Hl Hin]. rewrite IHK //. destruct y as [|y0 [|]]; done.
+    - by rewrite IHK // array_to_list_parray parray_set_to_list.
+    - destruct Hin as (_ & Hin). revert Hin. case_match eqn:Hs; [|done]. intros Hin.
+      rewrite (union_get_Some _ _ _ _ Hs) IHK //. rewrite -{1}(union_get_Some i y _ w Hs).
+      by eapply union_put_get.
+    - done.
+    - destruct Hin as (_ & _ & Hl & Hin).
+      rewrite IHK // array_to_list_parray parray_to_list_set // -Hl take_drop //.
   Qed.
 
   (** The equations of the folded types of the slice steps of [K] (part of [lty_vin], see
@@ -1688,21 +1717,13 @@ Section typing.
     simpl in *. subst. by rewrite pctx_set_get.
   Qed.
 
-  Lemma type_unfold_vplace_shr_instr {𝔅 𝔄} E L I p (K: pctx (at_thin_ptrₛ 𝔅) 𝔄) `{!PctxNoShr K}
-      `{!PctxVRoot K} κ (ty: type 𝔅) :
-    lctx_lft_alive E L (pctx_lft K) →
-    typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (&shr{κ} ty)%T)] (Seq Skip Skip)
-      (const +[p ◁ₗ pctx_plug K (ShrLty (OfTy ty) κ)])
-      (λ post '-[x], post -[x]).
-  Proof. intros. apply typed_instr_of_ghost2. by eapply ghost_unfold_vplace_shr. Qed.
-
   Lemma type_unfold_oplace_shr_instr {𝔅 𝔄} E L I p n (K: pctx (at_thin_ptrₛ 𝔅) 𝔄) `{!PctxNoShr K}
       κ (ty: type 𝔅) :
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (OfTy (&shr{κ} ty)%T)] (Seq Skip Skip)
       (const +[p ◁ₗown{n} pctx_plug K (ShrLty (OfTy ty) κ)])
       (λ post '-[x], post -[x]).
-  Proof. intros. by apply (type_unfold_vplace_shr_instr _ _ _ _ (POwn n K)). Qed.
+  Proof. intros. apply typed_instr_of_ghost2. by apply (ghost_unfold_vplace_shr _ _ _ (POwn n K)). Qed.
 
   Lemma ghost_fold_vplace_shr {𝔅 𝔄} E L p (K: pctx (at_thin_ptrₛ 𝔅) 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} κ (ty: type 𝔅) :
@@ -1719,21 +1740,13 @@ Section typing.
     simpl in *. subst. by rewrite pctx_set_get.
   Qed.
 
-  Lemma type_fold_vplace_shr_instr {𝔅 𝔄} E L I p (K: pctx (at_thin_ptrₛ 𝔅) 𝔄) `{!PctxNoShr K}
-      `{!PctxVRoot K} κ (ty: type 𝔅) :
-    lctx_lft_alive E L (pctx_lft K) →
-    typed_instr E L I +[p ◁ₗ pctx_plug K (ShrLty (OfTy ty) κ)] (Seq Skip Skip)
-      (const +[p ◁ₗ pctx_plug K (OfTy (&shr{κ} ty)%T)])
-      (λ post '-[x], post -[x]).
-  Proof. intros. apply typed_instr_of_ghost2. by eapply ghost_fold_vplace_shr. Qed.
-
   Lemma type_fold_oplace_shr_instr {𝔅 𝔄} E L I p n (K: pctx (at_thin_ptrₛ 𝔅) 𝔄) `{!PctxNoShr K}
       κ (ty: type 𝔅) :
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (ShrLty (OfTy ty) κ)] (Seq Skip Skip)
       (const +[p ◁ₗown{n} pctx_plug K (OfTy (&shr{κ} ty)%T)])
       (λ post '-[x], post -[x]).
-  Proof. intros. by apply (type_fold_vplace_shr_instr _ _ _ _ (POwn n K)). Qed.
+  Proof. intros. apply typed_instr_of_ghost2. by apply (ghost_fold_vplace_shr _ _ _ (POwn n K)). Qed.
 
   (** Changing the view of the hole of [K2] below the shared reference at the hole of [K]:
       e.g. unfolding a pair, an owned pointer, a unique borrow or a shared reference

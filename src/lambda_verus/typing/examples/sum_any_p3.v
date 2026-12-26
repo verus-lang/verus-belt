@@ -3,6 +3,7 @@ From lrust.typing Require Export type programs cont int unit uninit value_ctx ow
   place_own place_puniq place_sum place_sum_any drop_box elaborated_drop uniq_bor.
 From lrust.typing Require Import place_deep.
 From lrust.typing Require Import tyapply.
+From lrust.typing Require Import place_view.
 From lrust.lang Require Import lang notation new_delete.
 Set Default Proof Using "Type".
 

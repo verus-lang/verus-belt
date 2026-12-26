@@ -3,6 +3,7 @@ From lrust.typing Require Export type programs cont int unit value_ctx function 
   own shr_bor uniq_bor uniq_util place_own place_puniq place_resolve place_read place_write
   place_pshr place_union place_forget.
 From lrust.typing Require Import tyapply subtype pcell.
+From lrust.typing Require Import place_view.
 From lrust.prophecy Require Import pbrel.
 From lrust.lang Require Import lang notation new_delete.
 Set Default Proof Using "Type".

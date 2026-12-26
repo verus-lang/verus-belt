@@ -2,6 +2,7 @@ From iris.proofmode Require Import proofmode.
 From lrust.typing Require Export type programs cont int unit sum value_ctx own uniq_util uniq_bor
   place_own place_puniq place_resolve place_deep place_sum place_sum_any place_sum_any_deep.
 From lrust.typing Require Import tyapply elaborated_drop place_res_rslv place_read.
+From lrust.typing Require Import place_view.
 From lrust.lang Require Import lang notation new_delete.
 Set Default Proof Using "Type".
 

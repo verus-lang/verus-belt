@@ -625,21 +625,13 @@ Section puniq.
     simpl in *. subst. by rewrite pctx_set_get.
   Qed.
 
-  Lemma type_unfold_vplace_struct_instr {𝔅l 𝔄} `{!TCForall Sized 𝔅l} E L I p Lay (K: pctx (structₛ Lay 𝔅l) 𝔄)
-      `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔅l) :
-    lctx_lft_alive E L (pctx_lft K) →
-    typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (struct_ty Lay tyl))] (Seq Skip Skip)
-      (const +[p ◁ₗ pctx_plug K (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl))])
-      (λ post '-[x], post -[x]).
-  Proof. intros. apply typed_instr_of_ghost2. by eapply ghost_unfold_vplace_struct. Qed.
-
   Lemma type_unfold_oplace_struct_instr {𝔅l 𝔄} `{!TCForall Sized 𝔅l} E L I p n Lay (K: pctx (structₛ Lay 𝔅l) 𝔄)
       `{!PctxNoShr K} (tyl: typel 𝔅l) :
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (OfTy (struct_ty Lay tyl))] (Seq Skip Skip)
       (const +[p ◁ₗown{n} pctx_plug K (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl))])
       (λ post '-[x], post -[x]).
-  Proof. intros. by apply (type_unfold_vplace_struct_instr _ _ _ _ _ (POwn n K)). Qed.
+  Proof. intros. apply typed_instr_of_ghost2. by apply (ghost_unfold_vplace_struct _ _ _ _ (POwn n K)). Qed.
 
   Lemma ghost_fold_vplace_struct {𝔅l 𝔄} E L p Lay (K: pctx (structₛ Lay 𝔅l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔅l) :
@@ -657,21 +649,13 @@ Section puniq.
     simpl in *. subst. by rewrite pctx_set_get.
   Qed.
 
-  Lemma type_fold_vplace_struct_instr {𝔅l 𝔄} E L I p Lay (K: pctx (structₛ Lay 𝔅l) 𝔄)
-      `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔅l) :
-    lctx_lft_alive E L (pctx_lft K) →
-    typed_instr E L I +[p ◁ₗ pctx_plug K (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl))]
-      (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K (OfTy (struct_ty Lay tyl))])
-      (λ post '-[x], post -[x]).
-  Proof. intros. apply typed_instr_of_ghost2. by eapply ghost_fold_vplace_struct. Qed.
-
   Lemma type_fold_oplace_struct_instr {𝔅l 𝔄} E L I p n Lay (K: pctx (structₛ Lay 𝔅l) 𝔄)
       `{!PctxNoShr K} (tyl: typel 𝔅l) :
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl))]
       (Seq Skip Skip) (const +[p ◁ₗown{n} pctx_plug K (OfTy (struct_ty Lay tyl))])
       (λ post '-[x], post -[x]).
-  Proof. intros. by apply (type_fold_vplace_struct_instr _ _ _ _ _ (POwn n K)). Qed.
+  Proof. intros. apply typed_instr_of_ghost2. by apply (ghost_fold_vplace_struct _ _ _ _ (POwn n K)). Qed.
 
   (** ** Unique borrows *)
 
@@ -960,19 +944,12 @@ Section puniq.
     simpl in *. subst. by rewrite pctx_set_get.
   Qed.
 
-  Lemma type_unfold_vplace_uniq_instr {𝔅 𝔄} E L I p (K: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔅) κ' :
-    lctx_lft_alive E L (pctx_lft K ⊓ κ') →
-    typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (&uniq{κ'} ty))] (Seq Skip Skip)
-      (const +[p ◁ₗ pctx_plug K (UniqLty (OfTy ty) κ')])
-      (λ post '-[x], post -[x]).
-  Proof. intros. apply typed_instr_of_ghost2. by eapply ghost_unfold_vplace_uniq. Qed.
-
   Lemma type_unfold_oplace_uniq_instr {𝔅 𝔄} E L I p n (K: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxNoShr K} (ty: type 𝔅) κ' :
     lctx_lft_alive E L (pctx_lft K ⊓ κ') →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (OfTy (&uniq{κ'} ty))] (Seq Skip Skip)
       (const +[p ◁ₗown{n} pctx_plug K (UniqLty (OfTy ty) κ')])
       (λ post '-[x], post -[x]).
-  Proof. intros. by apply (type_unfold_vplace_uniq_instr _ _ _ _ (POwn n K)). Qed.
+  Proof. intros. apply typed_instr_of_ghost2. by apply (ghost_unfold_vplace_uniq _ _ _ (POwn n K)). Qed.
 
   (** Folding it back. *)
   Lemma ghost_fold_vplace_uniq {𝔅 𝔄} E L p (K: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔅) κ' :
@@ -990,15 +967,6 @@ Section puniq.
     simpl in *. subst. apply Hπ.
   Qed.
 
-  Lemma type_fold_vplace_uniq_instr {𝔅 𝔄} E L I p (K: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔅) κ' :
-    lctx_lft_alive E L (pctx_lft K) →
-    typed_instr E L I +[p ◁ₗ pctx_plug K (UniqLty (OfTy ty) κ')] (Seq Skip Skip)
-      (const +[p ◁ₗ pctx_plug K (OfTy (&uniq{κ'} ty))])
-      (λ post '-[x], λ mask π, ∀ d g idx,
-        post -[(pctx_set K x.1 (uniq_bor_set_meta (pctx_get K x.1) d g idx), x.2)]
-          mask π).
-  Proof. intros. apply typed_instr_of_ghost2. by eapply ghost_fold_vplace_uniq. Qed.
-
   Lemma type_fold_oplace_uniq_instr {𝔅 𝔄} E L I p n (K: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxNoShr K} (ty: type 𝔅) κ' :
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (UniqLty (OfTy ty) κ')] (Seq Skip Skip)
@@ -1006,7 +974,7 @@ Section puniq.
       (λ post '-[x], λ mask π, ∀ d g idx,
         post -[((x.1.1, pctx_set K x.1.2 (uniq_bor_set_meta (pctx_get K x.1.2) d g idx)), x.2)]
           mask π).
-  Proof. intros. by apply (type_fold_vplace_uniq_instr _ _ _ _ (POwn n K)). Qed.
+  Proof. intros. apply typed_instr_of_ghost2. by apply (ghost_fold_vplace_uniq _ _ _ (POwn n K)). Qed.
 
   (** ** Owned pointers (in [Owned] mode; the laters in front of the pointee are stripped
       with the credits of the step) *)

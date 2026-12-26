@@ -1749,7 +1749,6 @@ field with valid siblings); a valid field is read through `&U` by unfolding the 
 @check tctx_unfold_vplace_shr_union -- unfold the shared view of a union at some of its valid fields (the others may be valid or not; root form)
 @check type_unfold_vplace_shr_union_instr -- the same below a root pointer
 @check tctx_fold_vplace_shr_union -- fold the shared view of a union of leaves (root form)
-@check type_fold_vplace_shr_union_instr -- the same below a root pointer
 
 Enums at any variant (`typing/place_sum_any.v`): the join of paths that opened different
 variants of an owned enum (below unique borrows: `typing/place_sum_any_deep.v`, below). A

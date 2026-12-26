@@ -355,20 +355,4 @@ Section sum_deep.
       iSplitR; [done|]. iIntros "_ !>". by iFrame.
   Qed.
 
-  Lemma type_fold_vplace_sum_deep_instr {EL 𝔄l 𝔄} E L I p (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
-      (tyl: typel 𝔄l) i :
-    lctx_lft_alive E L (pctx_lft K) →
-    typed_instr E L I +[p ◁ₗ pctx_plug K (SumLty EL tyl i (OfTy (tyl +!! i)))] (Seq Skip Skip)
-      (const +[p ◁ₗ pctx_plug K (OfTy (enum_ty EL tyl))])
-      (λ post '-[x], post -[x]).
-  Proof.
-    intros Alv. eapply typed_instr_tr_impl; [|apply (type_change_vplace_instr _ _ _ _ K static _ _ (=));
-      [by apply lctx_lft_alive_static_r|by rewrite lty_fold_sum_ofty|by rewrite lty_size_sum_ofty|
-       done|done|by apply pctx_hnsl_nslice|
-       apply lty_wf_to_all=> s; apply lty_wfg_fold_ofty; [by intros []|done]|
-       by intros ?? ->|apply vplace_conv_sum_fold]].
-    intros post [[x₀ ζm] []] mask π Hπ [x₀' ζm'] Hζ Hin (y' & <- & Hx).
-    simpl in *. subst. by rewrite pctx_set_get.
-  Qed.
-
 End sum_deep.

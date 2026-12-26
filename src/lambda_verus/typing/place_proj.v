@@ -28,10 +28,6 @@ Implicit Type (𝔄 𝔅 ℭ: syn_type) (𝔄l 𝔅l: syn_typel).
 Section pctx_laws.
   Context `{!typeG Σ}.
 
-  Lemma pctx_set_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) x y :
-    pctx_set (pctx_app K1 K2) x y = pctx_set K1 x (pctx_set K2 (pctx_get K1 x) y).
-  Proof. induction K1 in K2, x, y |- *; simpl; by rewrite ?IHK1. Qed.
-
   Global Instance pctx_vroot_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) `{!PctxVRoot K1} (K2: pctx ℭ 𝔅) :
     PctxVRoot (pctx_app K1 K2).
   Proof. rename select (PctxVRoot K1) into H. by destruct K1. Qed.
@@ -88,9 +84,6 @@ Section proj_view.
     rewrite /px_len Hpz Z2Nat.id; [|by destruct Hr].
     iApply (tctx_val_intro with "⧖ []"); [done|by apply int_ty_val|done].
   Qed.
-
-  Lemma ltys_vin_ofty {𝔄l} (tyl: typel 𝔄l) x : ltys_vin (hmap (λ _ ty, OfTy ty) tyl) x.
-  Proof. induction tyl as [|𝔄 𝔄l ty tyl IH]; [done|]. destruct x. by split. Qed.
 
   Lemma lty_num_receipts_ofty_fields {𝔄l} (tyl: typel 𝔄l) e mm :
     hsum (λ _ lt, lty_num_receipts lt e mm) (hmap (λ _ ty, OfTy ty) tyl) = 0.

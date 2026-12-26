@@ -1,6 +1,6 @@
 From iris.proofmode Require Import proofmode.
 From lrust.typing Require Import lft_contexts bytes_layout type_context programs.
-From lrust.typing Require Export type struct slice_ty place_own place_puniq place_res.
+From lrust.typing Require Export type struct slice_ty place_own place_puniq place_res place_view.
 From lrust.typing Require Import value_ctx.
 Set Default Proof Using "Type".
 
@@ -45,7 +45,7 @@ Section array.
   Proof. apply (tctx_fold_oplace_struct E L p m (array_lay n 𝔄) K). Qed.
 
   Lemma type_unfold_vplace_array_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅)
-      `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) :
+      `{!PctxNoRes K} `{!PctxVRoot K} (ty: type 𝔄) :
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (array_ty n ty))] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (ArrayFieldsLty n 𝔄 (hmap (λ _ ty, OfTy ty) (hreplicate n ty)))])
@@ -53,7 +53,7 @@ Section array.
   Proof. apply (type_unfold_vplace_struct_instr E L I p (array_lay n 𝔄) K). Qed.
 
   Lemma type_fold_vplace_array_instr {𝔄 𝔅} E L I p n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅)
-      `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) :
+      `{!PctxNoRes K} `{!PctxVRoot K} (ty: type 𝔄) :
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (ArrayFieldsLty n 𝔄 (hmap (λ _ ty, OfTy ty) (hreplicate n ty)))]
       (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K (OfTy (array_ty n ty))])
