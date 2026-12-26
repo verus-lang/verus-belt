@@ -2265,6 +2265,12 @@ Class ResOwn `{!typeG Σ} {𝔄} (ty: type 𝔄) :=
   res_own x d g tid : ty.(ty_gho_res) x d g tid ⊣⊢ ty.(ty_gho_own) x d g tid.
 Global Instance: Params (@ResOwn) 3 := {}.
 
+(** The types whose ownership holds of every value at any depths (they own no ghost state and
+    no resources, e.g. integers, booleans, raw pointers and structs of those). *)
+Class GhostTrivial `{!typeG Σ} {𝔄} (ty: type 𝔄) : Prop :=
+  ghost_trivial x d g tid : ⊢ ty.(ty_gho_own) x d g tid.
+Global Instance: Params (@GhostTrivial) 3 := {}.
+
 Section resolve.
   Context `{!typeG Σ}.
 

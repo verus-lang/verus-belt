@@ -3,6 +3,7 @@ From lrust.typing Require Export type programs cont int unit value_ctx function 
   own shr_bor uniq_bor uniq_util place_own place_puniq place_resolve place_read place_write
   place_pshr place_union place_forget.
 From lrust.typing Require Import tyapply subtype pcell.
+From lrust.typing Require Import place_view.
 From lrust.prophecy Require Import pbrel.
 From lrust.lang Require Import lang notation new_delete.
 Set Default Proof Using "Type".
@@ -206,7 +207,7 @@ Section union_example.
           solve_typing).
       (* (V) at b *)
       tyseq (apply (type_union_validate_leaf_oplace_instr (UL:=UL) _ _ _ vu 4 PHole +[u32t; Bt] 1%fin);
-          [apply _|by iIntros|solve_typing]).
+          [apply _|simpl; apply _|solve_typing]).
       (* (U) at a, b *)
       tyseq (apply (type_unfold_oplace_union_instr (UL:=UL) _ _ _ vu 4 PHole +[u32t; Bt] [true; true]);
           [solve_uapart|solve_typing]).

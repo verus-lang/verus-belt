@@ -382,14 +382,6 @@ Section slice_uniq_place.
       rewrite /lty_wf_at /pctx_pos. split_and!; by rewrite /= ?Hp ?Hr ?Hk.
   Qed.
 
-  Lemma type_unfold_vplace_uniq_slice_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p (K: pctx (sliceₛ 𝔄) 𝔅)
-      `{!PctxNoShr K} `{!PctxVRoot K} κ (ty: type 𝔄) :
-    pctx_uend K = Some κ →
-    lctx_lft_alive E L (pctx_lft K) →
-    typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (slice_ty ty))] (Seq Skip Skip)
-      (const +[p ◁ₗ pctx_plug K (SliceLty ty)]) (λ post '-[x], post -[x]).
-  Proof. intros. apply typed_instr_of_ghost2. by eapply ghost_unfold_vplace_uniq_slice. Qed.
-
   Lemma ghost_fold_vplace_uniq_slice {𝔄 𝔅} `{!Sized 𝔄} E L p (K: pctx (sliceₛ 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} κ (ty: type 𝔄) :
     pctx_uend K = Some κ →
@@ -407,14 +399,6 @@ Section slice_uniq_place.
       rewrite /lty_wf_at /pctx_pos. split_and!; [by rewrite ?Hp|by rewrite ?Hr| |done].
       rewrite /=. by destruct Hk as [->|[->| ->]].
   Qed.
-
-  Lemma type_fold_vplace_uniq_slice_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p (K: pctx (sliceₛ 𝔄) 𝔅)
-      `{!PctxNoShr K} `{!PctxVRoot K} κ (ty: type 𝔄) :
-    pctx_uend K = Some κ →
-    lctx_lft_alive E L (pctx_lft K) →
-    typed_instr E L I +[p ◁ₗ pctx_plug K (SliceLty ty)] (Seq Skip Skip)
-      (const +[p ◁ₗ pctx_plug K (OfTy (slice_ty ty))]) (λ post '-[x], post -[x]).
-  Proof. intros. apply typed_instr_of_ghost2. by eapply ghost_fold_vplace_uniq_slice. Qed.
 
   (** ** Views below a shared reference that is not at the root, with a precondition
 

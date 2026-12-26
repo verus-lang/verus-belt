@@ -433,4 +433,20 @@ Section opened.
     intros post [[x₀ ζm] []] mask π Hπ [x₀' ζm'] Hζ Hin (y' & <- & Hx). simpl in *. subst.
     by rewrite pctx_set_get.
   Qed.
+
+  (** A moved-out leaf in an opened node retyped to a moved-out leaf of another type of the same
+      model type ([opened_conv_moved]), which a value of [ty'] can then be written into. *)
+  Lemma type_opened_retype_moved_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
+      `{!PctxVRoot K} (ty ty' ty0: type 𝔅) κo κl :
+    pctx_uend K = None → pctx_hnsl K →
+    lctx_lft_alive E L (pctx_lft K) →
+    lty_wf_to (pctx_pos K) (OpenedLty (Moved ty) ty0 κo κl) (OpenedLty (Moved ty') ty0 κo κl) →
+    typed_ctx_instr E L I +[p ◁ₗ pctx_plug K (OpenedLty (Moved ty) ty0 κo κl)] (Seq Skip Skip) L I
+      (const +[p ◁ₗ pctx_plug K (OpenedLty (Moved ty') ty0 κo κl)]) (λ post '-[x], post -[x]).
+  Proof.
+    intros Hu Hh Alv Hto.
+    apply (type_change_opened_vplace_instr _ _ _ p K (Moved ty) (Moved ty') ty0 κo κl);
+      [done|done|apply opened_conv_moved|done|done| |done|done].
+    by apply lty_blk_ok_same.
+  Qed.
 End opened.

@@ -369,6 +369,7 @@ src/lambda_verus/typing/place_sum_any_deep.v
 src/lambda_verus/typing/view_discr.v
 src/lambda_verus/typing/place_res_case.v
 src/lambda_verus/typing/place_slice_uniq.v
+src/lambda_verus/typing/place_view.v
 src/lambda_verus/typing/slice_uniq_place.v
 src/lambda_verus/typing/place_union_node.v
 src/lambda_verus/typing/place_union.v
@@ -536,6 +537,7 @@ src/lambda_verus/typing/examples/box_slice.v
 src/lambda_verus/typing/examples/box_slice_whole.v
 src/lambda_verus/typing/examples/box_fat_nodes.v
 src/lambda_verus/typing/examples/box_conv.v
+src/lambda_verus/typing/examples/box_conv_tail.v
 src/lambda_verus/typing/examples/box_free.v
 src/lambda_verus/typing/examples/uniq_slice_whole.v
 src/lambda_verus/typing/examples/slice_nested.v

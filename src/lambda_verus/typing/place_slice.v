@@ -356,8 +356,9 @@ Section shr_rules.
 
   (** Changing the view of the hole of [K], consuming [T] (which gives [Q]) and producing
       [T'] (from the pure fact [R] learnt from the view); the change is well-formed under [Q]
-      (e.g. a split at a path, closed by [px_ok]). *)
-  Lemma tctx_vplace_shr_change_q {ℭ 𝔅 𝔇l 𝔇l'} E L p κ (K: pctx ℭ 𝔅) (lt lt': lty ℭ)
+      (e.g. a split at a path, closed by [px_ok]); the view gives the variants of the value
+      ([pctx_vin]). *)
+  Lemma tctx_vplace_shr_change_vin {ℭ 𝔅 𝔇l 𝔇l'} E L p κ (K: pctx ℭ 𝔅) (lt lt': lty ℭ)
       (T: tctx 𝔇l) (T': tctx 𝔇l') (f: plist (~~) 𝔇l') (Q: plist (~~) 𝔇l → Prop)
       (P: ~~ℭ → plist (~~) 𝔇l → Prop) (R: Prop) :
     lty_fold lt' = lty_fold lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
@@ -367,7 +368,8 @@ Section shr_rules.
     (R → ∀ tid D, ⧖D -∗ tctx_interp tid T' f) →
     tctx_incl E L (p ◁ₗ ShrLty (pctx_plug K lt) κ +:: T)
       (p ◁ₗ ShrLty (pctx_plug K lt') κ +:: T')
-      (λ post '(x -:: xl), λ mask π, P (pctx_get K x.1.2) xl ∧ (Q xl → post (x -:: f) mask π)).
+      (λ post '(x -:: xl), λ mask π, P (pctx_get K x.1.2) xl ∧
+        (Q xl → pctx_vin K x.1.2 → post (x -:: f) mask π)).
   Proof.
     intros Hf Hn Ht HQ Hv HT'.
     have Hf': lty_fold (pctx_plug K lt') = lty_fold (pctx_plug K lt) by apply lty_fold_plug_eq'.
@@ -387,6 +389,24 @@ Section shr_rules.
     iSplitL "⧗"; [iApply (cumulative_time_receipt_mono with "⧗"); apply Hn'|].
     iExists d, g. iSplit; [done|]. rewrite Hf'. iFrame "Leaf". iPureIntro.
     simpl. apply lty_vin_plug. split_and!; [done|done|]. by apply (pctx_feq_fold K lt' lt).
+  Qed.
+
+  (** The same without the variants. *)
+  Lemma tctx_vplace_shr_change_q {ℭ 𝔅 𝔇l 𝔇l'} E L p κ (K: pctx ℭ 𝔅) (lt lt': lty ℭ)
+      (T: tctx 𝔇l) (T': tctx 𝔇l') (f: plist (~~) 𝔇l') (Q: plist (~~) 𝔇l → Prop)
+      (P: ~~ℭ → plist (~~) 𝔇l → Prop) (R: Prop) :
+    lty_fold lt' = lty_fold lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
+    (∀ xl, Q xl → lty_wf_to (pctx_pos (PShr κ K)) lt lt') →
+    (∀ tid xl, tctx_interp tid T xl -∗ ⌜Q xl⌝) →
+    (∀ xl y, Q xl → P y xl → lty_vin lt y → R ∧ lty_vin lt' y) →
+    (R → ∀ tid D, ⧖D -∗ tctx_interp tid T' f) →
+    tctx_incl E L (p ◁ₗ ShrLty (pctx_plug K lt) κ +:: T)
+      (p ◁ₗ ShrLty (pctx_plug K lt') κ +:: T')
+      (λ post '(x -:: xl), λ mask π, P (pctx_get K x.1.2) xl ∧ (Q xl → post (x -:: f) mask π)).
+  Proof.
+    intros. eapply tctx_incl_impl; [by apply (tctx_vplace_shr_change_vin E L p κ K lt lt' T T' f Q P R)|..].
+    - intros post [x xl] mask π [HP Hpost]. split; [done|]. intros Hq _. by apply Hpost.
+    - intros post post' Hpost [x xl] mask π. simpl. by rewrite Hpost.
   Qed.
 
   (** The same with a change that is well-formed in any case. *)

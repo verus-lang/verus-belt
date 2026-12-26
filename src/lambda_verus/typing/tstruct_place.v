@@ -7,7 +7,7 @@
   and the tail leaf made the slice place of its elements
   ([tctx_oplace_tstruct_tail_to_slice]); a unique borrow of [S] likewise
   ([type_uniq_to_vplace_instr], [type_unfold_vplace_tstruct_instr],
-  [type_uniq_tstruct_tail_to_slice_instr]).
+  [type_tstruct_tail_to_slice_instr]).
 
   The generic place rules then reach a head field at the hole of [POwn n (GPField L true
   lb PHole (SliceLty ty +:: +[]))] (address [UnOp ThinPtrOp p +ₗ #o]), and the elements of the tail

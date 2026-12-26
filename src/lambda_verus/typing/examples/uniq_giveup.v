@@ -3,7 +3,7 @@ From lrust.typing Require Export type programs cont int value_ctx own uniq_bor s
   place_puniq place_resolve place_read place_write slice_uniq_place.
 From lrust.typing Require Import uniq_util place_res_rslv. From lrust.typing Require Import tyapply.
 From lrust.lang Require Import lang notation.
-From lrust.typing Require Import place_proj_cases.
+From lrust.typing Require Import place_proj_cases place_fat.
 Set Default Proof Using "Type".
 
 (** * Giving up unique borrows with nested unfolded borrows
@@ -113,7 +113,7 @@ Section uniq_giveup.
       tyapply type_seq.
       { apply (type_unfold_vplace_uniq_instr _ _ _ vw (PUniq α PHole) St β). solve_typing. }
       { solve_typing. } { reflexivity. }
-      tyseq (apply (type_unfold_vplace_uniq_slice_instr _ _ _ vw (Kw α β) β i32t); [done|solve_typing]).
+      tyseq (apply (type_vplace_ofty_to_slice_instr _ _ _ vw (Kw α β) i32t); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_split_path_instr _ _ _ vw (Kw α β) PHole i32t vi);
           [done|done|solve_typing]).
       tyseq (apply (type_vplace_slice_split_const_instr _ _ _ vw (Kw α β) (Ks1 vi) i32t 1);

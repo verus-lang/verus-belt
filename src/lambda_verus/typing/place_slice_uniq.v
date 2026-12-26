@@ -339,14 +339,6 @@ Section uniq_slice.
     simpl in *. subst. by rewrite pctx_set_get.
   Qed.
 
-  Lemma type_unfold_vplace_asslice_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅)
-      `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) :
-    lctx_lft_alive E L (pctx_lft K) →
-    typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (array_ty n ty))] (Seq Skip Skip)
-      (const +[p ◁ₗ pctx_plug K (AsSliceLty n ty (SliceLty ty))])
-      (λ post '-[x], post -[x]).
-  Proof. intros. apply typed_instr_of_ghost2. by eapply ghost_unfold_vplace_asslice. Qed.
-
   Lemma ghost_fold_vplace_asslice {𝔄 𝔅} E L p n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) :
     lctx_lft_alive E L (pctx_lft K) →
@@ -361,13 +353,5 @@ Section uniq_slice.
     intros post [[x₀ ζm] []] mask π Hπ [x₀' ζm'] Hζ Hin (y' & <- & Hx).
     simpl in *. subst. by rewrite pctx_set_get.
   Qed.
-
-  Lemma type_fold_vplace_asslice_instr {𝔄 𝔅} E L I p n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅)
-      `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) :
-    lctx_lft_alive E L (pctx_lft K) →
-    typed_instr E L I +[p ◁ₗ pctx_plug K (AsSliceLty n ty (SliceLty ty))] (Seq Skip Skip)
-      (const +[p ◁ₗ pctx_plug K (OfTy (array_ty n ty))])
-      (λ post '-[x], post -[x]).
-  Proof. intros. apply typed_instr_of_ghost2. by eapply ghost_fold_vplace_asslice. Qed.
 
 End uniq_slice.

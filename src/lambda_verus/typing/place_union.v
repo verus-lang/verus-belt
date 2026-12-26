@@ -50,7 +50,8 @@
     reference, the view of a union is unfolded at some of its valid fields (a spec
     precondition; the other fields may be valid or not; the referent does not change); a field
     is then read by the generic read rule ([type_read_place_instr]);
-    [tctx_fold_vplace_shr_union], [type_fold_vplace_shr_union_instr]: back.
+    [tctx_fold_vplace_shr_union] (at the root) and [type_fold_vplace_union_instr] (at any hole):
+    back.
 
   Writes, reads, moves and borrows of a field of an unfolded union are the generic rules at the
   hole of [K ∘ PUnionF]. *)
@@ -63,7 +64,7 @@ From lrust.typing Require Export type ltype lpath pctx_acc vplace place_own unio
 From lrust.typing Require Import type_context programs lft_contexts uniq_util uniq_bor own shr_bor
   bytes_layout value_ctx unit freeable_util place_puniq place_deep place_write place_pshr
   place_slice place_slice_uniq slice_uniq_place pbrel_nodes pctx_tree lty_wf bown_obs lty_forget
-  place_res_view gmb_cells.
+  place_res_view gmb_cells bown_frepr.
 From lrust.util Require Import proph_bor.
 From lrust.lifetime Require Import lifetime_full.
 From lrust.prophecy Require Import pbrel.
@@ -682,6 +683,25 @@ Section union_leaves.
       + rewrite list_insert_ge; [done|lia].
     - by rewrite list_lookup_insert_ne.
   Qed.
+  Lemma usel_hlookup_Some {𝔄l} (tyl: typel 𝔄l) vm (j: fin (length 𝔄l)) :
+    is_Some (usel tyl vm +!! j) → vm !! fin_to_nat j = Some true.
+  Proof.
+    induction tyl as [|𝔄 𝔄l ty0 tyl IH] in vm, j |- *; [inv_fin j|]. inv_fin j.
+    - destruct vm as [|[] vm]; simpl; intros [? Hs]; done.
+    - intros j. destruct vm as [|b vm]; simpl; intros H; [by apply (IH [] j) in H|by apply (IH vm j)].
+  Qed.
+
+  (** The fields valid in [vm] are valid entries of the value (the others may be valid or
+      not). *)
+  Lemma lty_vin_union_leaves {UL 𝔄l} (tyl: typel 𝔄l) vm (y: ~~(unionₛ UL 𝔄l)) :
+    (∀ j: fin (length 𝔄l), vm !! fin_to_nat j = Some true → is_Some (y.2 -!! j)) →
+    lty_vin (UnionLty UL tyl (uleaves tyl vm)) y.
+  Proof.
+    intros Hvm. apply lty_vin_union. intros j lt. rewrite /uleaves uofty_hlookup.
+    destruct (usel tyl vm +!! j) as [ty|] eqn:Hj; [|done]. intros [= <-].
+    destruct (Hvm j) as [z Hz]; [apply (usel_hlookup_Some tyl); by rewrite Hj|]. by exists z.
+  Qed.
+
 End union_leaves.
 
 (** * Unfold (U) and fold (F) *)
@@ -875,14 +895,20 @@ Section union_rules.
       (those of [vm], a spec precondition); the valid fields of [vm] that may embed cells are
       apart from the other valid fields of [vm] ([uapart]). *)
   Lemma type_unfold_vplace_union_instr {UL 𝔄l 𝔄} `{!TCForall Sized 𝔄l} E L I p (K: pctx (unionₛ UL 𝔄l) 𝔄)
-      `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) (vm: list bool) :
+      `{!PctxNoRes K} `{!PctxVRoot K} (tyl: typel 𝔄l) (vm: list bool) :
     uapart UL 𝔄l vm →
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl))] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (UnionLty UL tyl (uleaves tyl vm))])
       (λ post '-[x], λ mask π, upat_p (pctx_get K x.1).2 = vm ∧ post -[x] mask π).
   Proof.
-    intros Hap Alv. eapply typed_instr_tr_impl; [|apply (type_change_vplace_gen_instr E L I p K
+    intros Hap Alv. apply (type_change_vplace_view _ _ _ _ K _ _ (λ y, upat_p y.2 = vm)); last first.
+    { intros _. split_and!; [done|apply lty_fold_union_leaves|
+        apply lty_num_receipts_le_of_eq, lty_num_receipts_union_uofty|
+        intros Hw; apply (lty_wfg_unfold_union _ (union_ty UL tyl)); [by apply TCForall_Forall|apply uofty_ileaf|done]|
+        |intros post x mask π [HP Hp]; split; [done|intros _; exact Hp]].
+      intros y _ Hvm. apply lty_vin_union_leaves. intros j Hj. apply upat_p_lookup_true. by rewrite Hvm. }
+    intros HNS. eapply typed_instr_tr_impl; [|apply (type_change_vplace_gen_instr E L I p K
       (OfTy (union_ty UL tyl)) (UnionLty UL tyl (uleaves tyl vm)) +[] +[] -[] (λ _, True)
       (λ y _, upat_p y.2 = vm) True)].
     - intros post [x []] mask π (HP & Hpost). split; [done|]. by intros _.
@@ -921,13 +947,18 @@ Section union_rules.
   Qed.
 
   Lemma type_fold_vplace_union_instr {UL 𝔄l 𝔄} E L I p (K: pctx (unionₛ UL 𝔄l) 𝔄)
-      `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) (os: hlist (λ 𝔄, option (type 𝔄)) 𝔄l) :
+      `{!PctxNoRes K} `{!PctxVRoot K} (tyl: typel 𝔄l) (os: hlist (λ 𝔄, option (type 𝔄)) 𝔄l) :
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (UnionLty UL tyl (uofty os))] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (OfTy (union_ty UL (uftys tyl os)))])
       (λ post '-[x], post -[x]).
   Proof.
-    intros Alv. eapply typed_instr_tr_impl; [|apply (type_change_vplace_instr _ _ _ _ K static _ _ (=));
+    intros Alv. apply (type_change_vplace_view _ _ _ _ K _ _ (λ _, True)); last first.
+    { intros _. split_and!; [done|by rewrite lty_fold_union_uofty|
+        apply lty_num_receipts_le_of_eq; symmetry; apply lty_num_receipts_union_uofty|
+        apply lty_wf_to_all=> s; apply lty_wfg_fold_ofty; [by intros []|done]|done|
+        intros post x mask π Hp; split; [done|intros _; exact Hp]]. }
+    intros ?. eapply typed_instr_tr_impl; [|apply (type_change_vplace_instr _ _ _ _ K static _ _ (=));
       [by apply lctx_lft_alive_static_r|by rewrite lty_fold_union_uofty|done|
        apply lty_num_receipts_le_of_eq; symmetry; apply lty_num_receipts_union_uofty|done|by apply pctx_hnsl_nslice|
        apply lty_wf_to_all=> s; apply lty_wfg_fold_ofty; [by intros []|done]|
@@ -1305,12 +1336,12 @@ Section union_rules.
   (** (V): validate the cell-free field [j] of the leaf of a union at the bytes of its chunks
       (a transmute, as MiniRust's read of a union field other than the one written): entry [j]
       becomes [Some z] for a value [z] of field [j] valid at the chunks ([uvalid_at]; a spec
-      precondition: there is one), if the field type has no ghost ownership (e.g. integers and
+      precondition: there is one), if the field type has no ghost ownership ([GhostTrivial], e.g. integers and
       structs of integers); the bytes stay (in [Uniq] mode the body of the borrow is switched
       to the new value). The field is then read by (U) and the generic read. *)
   Lemma type_union_validate_leaf_vplace_instr {UL 𝔄l 𝔄} E L I p (K: pctx (unionₛ UL 𝔄l) 𝔄)
       `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) (j: fin (length 𝔄l)) :
-    NoCell (𝔄l !!ₗ j) → (∀ z d g tid, ⊢ (tyl +!! j).(ty_gho_own) z d g tid) →
+    NoCell (𝔄l !!ₗ j) → GhostTrivial (tyl +!! j) →
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl))] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (OfTy (union_ty UL tyl))])
@@ -1318,7 +1349,8 @@ Section union_rules.
         ∀ z, uvalid_at (pctx_get K x.1) j z →
           post -[(pctx_set K x.1 ((pctx_get K x.1).1, pset (pctx_get K x.1).2 j (Some z)), x.2)] mask π).
   Proof.
-    intros Hn Hz Alv. eapply typed_instr_tr_impl; [|apply (type_change_vplace_instr _ _ _ _ K static _ _
+    intros Hn Hgt Alv. have Hz : ∀ z d g tid, ⊢ (tyl +!! j).(ty_gho_own) z d g tid by apply Hgt.
+    eapply typed_instr_tr_impl; [|apply (type_change_vplace_instr _ _ _ _ K static _ _
       (uvalid_rel j))]; [|by apply lctx_lft_alive_static_r|done..| |by intros ? |
       intros ?? [(? & _ & ->)|[_ ->]]; apply syn_pmeta_eq_sized|by apply vplace_conv_union_leaf_validate].
     - intros post [[x₀ ζm] []] mask π [Hex Hπ] [x₀' ζm'] Hζ Hin (y' & [(z & Hv & ->)|[Hnv _]] & Hx).
@@ -1329,7 +1361,7 @@ Section union_rules.
 
   Lemma type_union_validate_leaf_oplace_instr {UL 𝔄l 𝔄} E L I p n (K: pctx (unionₛ UL 𝔄l) 𝔄)
       `{!PctxNoShr K} (tyl: typel 𝔄l) (j: fin (length 𝔄l)) :
-    NoCell (𝔄l !!ₗ j) → (∀ z d g tid, ⊢ (tyl +!! j).(ty_gho_own) z d g tid) →
+    NoCell (𝔄l !!ₗ j) → GhostTrivial (tyl +!! j) →
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗown{n} pctx_plug K (OfTy (union_ty UL tyl))] (Seq Skip Skip)
       (const +[p ◁ₗown{n} pctx_plug K (OfTy (union_ty UL tyl))])
@@ -2200,25 +2232,6 @@ End union_write.
 Section union_shr.
   Context `{!typeG Σ}.
 
-  Lemma usel_hlookup_Some {𝔄l} (tyl: typel 𝔄l) vm (j: fin (length 𝔄l)) :
-    is_Some (usel tyl vm +!! j) → vm !! fin_to_nat j = Some true.
-  Proof.
-    induction tyl as [|𝔄 𝔄l ty0 tyl IH] in vm, j |- *; [inv_fin j|]. inv_fin j.
-    - destruct vm as [|[] vm]; simpl; intros [? Hs]; done.
-    - intros j. destruct vm as [|b vm]; simpl; intros H; [by apply (IH [] j) in H|by apply (IH vm j)].
-  Qed.
-
-  (** The fields valid in [vm] are valid entries of the value (the others may be valid or
-      not). *)
-  Lemma lty_vin_union_leaves {UL 𝔄l} (tyl: typel 𝔄l) vm (y: ~~(unionₛ UL 𝔄l)) :
-    (∀ j: fin (length 𝔄l), vm !! fin_to_nat j = Some true → is_Some (y.2 -!! j)) →
-    lty_vin (UnionLty UL tyl (uleaves tyl vm)) y.
-  Proof.
-    intros Hvm. apply lty_vin_union. intros j lt. rewrite /uleaves uofty_hlookup.
-    destruct (usel tyl vm +!! j) as [ty|] eqn:Hj; [|done]. intros [= <-].
-    destruct (Hvm j) as [z Hz]; [apply (usel_hlookup_Some tyl); by rewrite Hj|]. by exists z.
-  Qed.
-
   (** At the root (a shared reference value): the view of the referent is unfolded at fields
       [vm] that are valid (a spec precondition; the fields not in [vm] may be valid or not; the
       referent does not change). *)
@@ -2275,21 +2288,5 @@ Section union_shr.
     - by iIntros.
     - intros post [x []] mask π Hpost. split; [done|]. by intros _.
     - intros post post' Hpost [x []] mask π. simpl. by rewrite Hpost.
-  Qed.
-
-  Lemma type_fold_vplace_shr_union_instr {UL 𝔄l 𝔅 𝔄} E L I p (K: pctx (at_thin_ptrₛ 𝔅) 𝔄)
-      `{!PctxNoShr K} `{!PctxVRoot K} κ (K2: pctx (unionₛ UL 𝔄l) 𝔅) (tyl: typel 𝔄l)
-      (os: hlist (λ 𝔄, option (type 𝔄)) 𝔄l) :
-    lctx_lft_alive E L (pctx_lft K) →
-    typed_instr E L I +[p ◁ₗ pctx_plug K (ShrLty (pctx_plug K2 (UnionLty UL tyl (uofty os))) κ)]
-      (Seq Skip Skip)
-      (const +[p ◁ₗ pctx_plug K (ShrLty (pctx_plug K2 (OfTy (union_ty UL (uftys tyl os)))) κ)])
-      (λ post '-[x], post -[x]).
-  Proof.
-    intros Alv. eapply typed_instr_tr_impl; [|apply (type_change_vplace_shr_gen_instr E L I p K κ K2 _ _
-      (λ _, True)); [done|by rewrite lty_fold_union_uofty|apply lty_num_receipts_le_of_eq; symmetry; apply lty_num_receipts_union_uofty| |]].
-    - intros post [x []] mask π Hpost. by split.
-    - apply lty_wf_to_all=> s. apply lty_wfg_fold_ofty; [by intros []|done].
-    - done.
   Qed.
 End union_shr.

@@ -325,6 +325,34 @@ Section typing.
       (tru ∘ (λ post xl mask π, ∀ xl', f π xl xl' → tr post xl' mask π)%type).
   Proof. apply type_endlft_gen. Qed.
 
+
+  (** A type context inclusion before an instruction, and after it. *)
+  Lemma typed_instr_incl_l {𝔄l 𝔅l ℭl} E L I (T0: tctx 𝔄l) (T1: tctx 𝔅l) (T2: val → tctx ℭl)
+      e tr0 tr :
+    tctx_incl E L T0 T1 tr0 → typed_instr E L I T1 e T2 tr →
+    typed_instr E L I T0 e T2 (λ post, tr0 (tr post)).
+  Proof.
+    iIntros ([_ In] H tid post mask iκs xl) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I T Obs".
+    iMod (llctx_interp_make_guarded with "L") as (γ) "[H1 [H2 [#Gd #Back]]]"; [solve_ndisj|].
+    iMod (In with "LFT LCNT PROPH UNIQ E Gd H1 T Obs") as (xl') "(H1 & T & Obs)".
+    iMod (fupd_mask_mono with "(Back H1 H2)") as "L"; [solve_ndisj|].
+    iApply (H with "LFT LCNT TIME PROPH UNIQ E L I T Obs").
+  Qed.
+
+  Lemma typed_instr_incl_r {𝔄l 𝔅l ℭl} E L I (T0: tctx 𝔄l) (T1: val → tctx 𝔅l) (T2: val → tctx ℭl)
+      e tr tr1 :
+    typed_instr E L I T0 e T1 tr → (∀ v, tctx_incl E L (T1 v) (T2 v) tr1) →
+    typed_instr E L I T0 e T2 (λ post, tr (tr1 post)).
+  Proof.
+    iIntros (H In tid post mask iκs xl) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I T Obs".
+    iApply wp_fupd. iApply (wp_wand with "[L I T Obs]").
+    { iApply (H with "LFT LCNT TIME PROPH UNIQ E L I T Obs"). }
+    iIntros (v) "(%xl' & L & I & T & Obs)". destruct (In v) as [_ In'].
+    iMod (llctx_interp_make_guarded with "L") as (γ) "[H1 [H2 [#Gd #Back]]]"; [solve_ndisj|].
+    iMod (In' with "LFT LCNT PROPH UNIQ E Gd H1 T Obs") as (xl'') "(H1 & T & Obs)".
+    iMod (fupd_mask_mono with "(Back H1 H2)") as "L"; [solve_ndisj|].
+    iModIntro. iExists xl''. iFrame.
+  Qed.
 End typing.
 
 Ltac via_tr_impl :=

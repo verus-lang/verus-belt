@@ -45,6 +45,9 @@ Notation "()" := unit_ty : lrust_type_scope.
 Section typing.
   Context `{!typeG Σ}.
 
+  Global Instance unit_ghost_trivial : GhostTrivial ().
+  Proof. intros ????. done. Qed.
+
   Global Instance unit_copy : Copy ().
   Proof.
     split. - apply _. - by apply _. - intros. iIntros. iApply guards_true.

@@ -1083,6 +1083,19 @@ Section pctx.
     end.
   Class PctxNoShr {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop := pctx_no_shr_holds : pctx_no_shr K.
 
+  (** The first view step on the path, if any, is a shared reference: no resolved unique
+      borrow is above the first shared reference (the fold and unfold rules hold at such
+      holes; below a shared reference they change the view). *)
+  Fixpoint pctx_no_res {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
+    match K with
+    | PHole | PShr _ _ => true
+    | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K
+    | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | POpened _ _ _ K | PAsArray _ _ _ K => pctx_no_res K
+    | PUniq _ K => pctx_no_res K
+    | PResUniq _ _ => false
+    end.
+  Class PctxNoRes {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop := pctx_no_res_holds : pctx_no_res K.
+
   (** The hole is below no pointer but owned pointers. *)
   Fixpoint pctx_owned {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
     match K with
@@ -2499,6 +2512,8 @@ Section pctx.
       and the struct tails. *)
   Lemma pctx_owned_noshr {𝔅 𝔄} (K: pctx 𝔅 𝔄) : PctxOwnedPath K → PctxNoShr K.
   Proof. rewrite /PctxOwnedPath /PctxNoShr. induction K; simpl; tauto. Qed.
+  Global Instance pctx_no_res_of_no_shr {𝔅 𝔄} (K: pctx 𝔅 𝔄) : PctxNoShr K → PctxNoRes K.
+  Proof. rewrite /PctxNoShr /PctxNoRes. induction K; simpl; tauto. Qed.
   Global Instance pctx_no_shr_hole {𝔅} : PctxNoShr (PHole (𝔅:=𝔅)) := I.
   Global Instance pctx_owned_path_hole {𝔅} : PctxOwnedPath (PHole (𝔅:=𝔅)) := I.
   Global Instance pctx_no_shr_own {𝔅 𝔄'} b n (K: pctx 𝔅 𝔄') : PctxNoShr K → PctxNoShr (GPOwn b n K).
@@ -4900,6 +4915,10 @@ Section pctx.
     pctx_get (pctx_app K1 K2) x = pctx_get K2 (pctx_get K1 x).
   Proof. induction K1 in K2, x |- *; simpl; by rewrite ?IHK1. Qed.
 
+  Lemma pctx_set_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) x y :
+    pctx_set (pctx_app K1 K2) x y = pctx_set K1 x (pctx_set K2 (pctx_get K1 x) y).
+  Proof. induction K1 in K2, x, y |- *; simpl; by rewrite ?IHK1. Qed.
+
   Lemma pctx_place_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) r :
     pctx_place (pctx_app K1 K2) r = pctx_place K2 (pctx_place K1 r).
   Proof. induction K1 in K2, r |- *; simpl; by rewrite ?IHK1. Qed.
@@ -5088,6 +5107,7 @@ Global Hint Extern 0 (PctxOwnedPath (GPField ?L ?u ?lb ?K ?la)) =>
 Global Hint Extern 0 (PctxSwf (GPField ?L ?u ?lb ?K ?la)) =>
   refine (pctx_swf_field L u lb K la _ _) : typeclass_instances.
 Global Hint Extern 5 (PctxNoShr _) => exact I : typeclass_instances.
+Global Hint Extern 5 (PctxNoRes _) => exact I : typeclass_instances.
 Global Hint Extern 5 (PctxOwnedPath _) => exact I : typeclass_instances.
 (* [PctxMovable] is computed. *)
 Global Hint Extern 0 (PctxMovable _) => exact I : typeclass_instances.

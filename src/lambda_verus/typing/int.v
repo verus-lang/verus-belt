@@ -23,6 +23,9 @@ Section int_ty.
     int_in_range it z → (int_ty it).(ty_val) z = Some (VInt z).
   Proof. intros. rewrite -ty_val_eq /=. by case_decide. Qed.
 
+  Global Instance int_ty_ghost_trivial it : GhostTrivial (int_ty it).
+  Proof. intros ????. done. Qed.
+
   Global Instance int_ty_copy it : Copy (int_ty it).
   Proof.
     split. - apply _. - typeclasses eauto.
