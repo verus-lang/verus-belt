@@ -420,10 +420,12 @@ Section lty.
   | OfRes {𝔄} (ty: type 𝔄) : lty 𝔄
   | ResUniqLty {𝔄} (lt: lty 𝔄) (κ: lft) : lty (uniq_borₛ 𝔄)
   | Moved {𝔄} (ty: type 𝔄) : lty 𝔄
-  (* Slice places ([design_docs/layout-meta-and-slices.md], §8): folded elements of any
-     length; exactly [n] elements, each of place type [lt]; a slice split after [px_len px]
-     elements; an array [[ty; n]] viewed as the slice place [lt]. *)
-  | SliceLty {𝔄} (ty: type 𝔄) : lty (sliceₛ 𝔄)
+  (* Slice places ([design_docs/layout-meta-and-slices.md], §8;
+     [design_docs/slice-unfold-design.md]): any number of elements, each of place type [lt]
+     (folded elements: [SliceLty (OfTy ty)]); exactly [n] elements, each of place type [lt]; a
+     slice split after [px_len px] elements; an array [[ty; n]] viewed as the slice place
+     [lt]. *)
+  | SliceLty {𝔄} (lt: lty 𝔄) : lty (sliceₛ 𝔄)
   | ArrayLty {𝔄} (n: nat) (lt: lty 𝔄) : lty (sliceₛ 𝔄)
   | ConcatLty {𝔄} (l r: lty (sliceₛ 𝔄)) (px: plen) : lty (sliceₛ 𝔄)
   | AsSliceLty {𝔄} (n: nat) `{!ArrayLen n} (ty: type 𝔄) (lt: lty (sliceₛ 𝔄)) : lty (arrayₛ n 𝔄)
@@ -475,7 +477,7 @@ Section lty.
     | OfRes ty => OfRes ty
     | ResUniqLty lt κ => ResUniqLty (lty_core lt) κ
     | Moved ty => Moved ty
-    | SliceLty ty => SliceLty ty
+    | SliceLty lt => SliceLty (lty_core lt)
     | ArrayLty n lt => ArrayLty n (lty_core lt)
     | ConcatLty l r px => ConcatLty (lty_core l) (lty_core r) px
     | AsSliceLty n ty lt => AsSliceLty n ty (lty_core lt)
@@ -501,7 +503,7 @@ Section lty.
     | OfRes _ => PatLeaf
     | ResUniqLty lt _ => PatUniq (lty_pat lt)
     | Moved _ => PatLeaf
-    | SliceLty _ => PatLeaf
+    | SliceLty lt => PatStruct [lty_pat lt]
     | ArrayLty n lt => PatStruct (replicate n (lty_pat lt))
     | ConcatLty l r _ => PatStruct [lty_pat l; lty_pat r]
     | AsSliceLty _ _ lt => PatStruct [lty_pat lt]
@@ -667,7 +669,7 @@ Section lty.
     | OfRes ty => ty
     | ResUniqLty lt κ => uniq_ty κ (lty_fold lt)
     | Moved ty => ty
-    | SliceLty ty => slice_ty ty
+    | SliceLty lt => slice_ty (lty_fold lt)
     | ArrayLty _ lt => slice_ty (lty_fold lt)
     | ConcatLty l _ _ => lty_fold l
     | AsSliceLty n ty _ => array_ty n ty
@@ -802,7 +804,7 @@ Section lty.
     (∀ 𝔄 (ty: type 𝔄), P _ (OfRes ty)) →
     (∀ 𝔄 (lt: lty 𝔄) κ, P _ lt → P _ (ResUniqLty lt κ)) →
     (∀ 𝔄 (ty: type 𝔄), P _ (Moved ty)) →
-    (∀ 𝔄 (ty: type 𝔄), P _ (SliceLty ty)) →
+    (∀ 𝔄 (lt: lty 𝔄), P _ lt → P _ (SliceLty lt)) →
     (∀ 𝔄 n (lt: lty 𝔄), P _ lt → P _ (ArrayLty n lt)) →
     (∀ 𝔄 (l r: lty (sliceₛ 𝔄)) px, P _ l → P _ r → P _ (ConcatLty l r px)) →
     (∀ 𝔄 n `{!ArrayLen n} (ty: type 𝔄) (lt: lty (sliceₛ 𝔄)), P _ lt → P _ (AsSliceLty n ty lt)) →
@@ -826,7 +828,7 @@ Section lty.
       | ShrBlocked lt κ => H6 _ lt κ (FIX _ lt) | @SumLty _ EL tyl i lt => H7 _ EL tyl i lt (FIX _ lt)
       | ShrLty lt κ => H8 _ lt κ (FIX _ lt) | OfRes ty => H9 _ ty
       | ResUniqLty lt κ => H10 _ lt κ (FIX _ lt) | Moved ty => H11 _ ty
-      | SliceLty ty => H12 _ ty | ArrayLty n lt => H13 _ n lt (FIX _ lt)
+      | SliceLty lt => H12 _ lt (FIX _ lt) | ArrayLty n lt => H13 _ n lt (FIX _ lt)
       | ConcatLty l r px => H14 _ l r px (FIX _ l) (FIX _ r)
       | AsSliceLty n ty lt => H15 _ n _ ty lt (FIX _ lt)
       | UnionLty UL tyl lts => H16 _ UL tyl lts ((fix go {𝔄l} (lts: hlist (λ 𝔄, option (lty 𝔄)) 𝔄l)
@@ -948,7 +950,7 @@ Section lty.
       places, [lty_uok], for unblocking). *)
   Fixpoint lty_feq {𝔄} (lt: lty 𝔄) : Prop :=
     match lt with
-    | OwnPtrLty _ lt | SumLty _ _ _ lt | ArrayLty _ lt => lty_feq lt
+    | OwnPtrLty _ lt | SumLty _ _ _ lt | SliceLty lt | ArrayLty _ lt => lty_feq lt
     | UnionLty _ _ lts =>
         foldr and True (hcmap (λ _ ol, match ol with Some lt => lty_feq lt | None => True end) lts)
     | GStructLty _ _ lts => (fix go {𝔅l} (lts: hlist lty 𝔅l) : Prop :=
@@ -964,7 +966,7 @@ Section lty.
       with an unsized tail. *)
   Definition lty_ufeq {𝔄} (lt: lty 𝔄) : Prop :=
     match lt with
-    | AsSliceLty _ _ _ | ArrayLty _ _ | ConcatLty _ _ _ | AsArrayLty _ _ _ _ => lty_feq lt
+    | AsSliceLty _ _ _ | SliceLty _ | ArrayLty _ _ | ConcatLty _ _ _ | AsArrayLty _ _ _ _ => lty_feq lt
     | GStructLty _ u _ => if u then lty_feq lt else True
     | _ => True
     end.
@@ -1003,7 +1005,7 @@ Section lty.
     | SumLty _ _ i lt => λ x,
         match psum_proj i x with Some y => lty_vin lt y | None => False end
     | ShrLty lt _ => λ x, lty_vin lt (snd x)
-    | SliceLty _ => λ _, True
+    | SliceLty lt => λ xs, Forall (lty_vin lt) xs
     | ArrayLty n lt => λ xs, length xs = n ∧ Forall (lty_vin lt) xs
     | ConcatLty l r px => λ xs, px_ok px ∧ px_len px (length xs) ≤ length xs ∧ lty_fold l = lty_fold r ∧
         lty_vin l (take (px_len px (length xs)) xs) ∧ lty_vin r (drop (px_len px (length xs)) xs)
@@ -2134,7 +2136,7 @@ Section ltype_own.
     match lt with
     | ShrBlocked _ α => α
     | GStructLty _ _ lts => foldr (λ κ κ', κ ⊓ κ') static (hcmap (λ _ lt, lty_blft lt) lts)
-    | SumLty _ _ _ lt' | ArrayLty _ lt' | AsSliceLty _ _ lt' | AsArrayLty _ _ _ lt' => lty_blft lt'
+    | SumLty _ _ _ lt' | SliceLty lt' | ArrayLty _ lt' | AsSliceLty _ _ lt' | AsArrayLty _ _ _ lt' => lty_blft lt'
     | ConcatLty l r _ => lty_blft l ⊓ lty_blft r
     | UnionLty _ _ lts => foldr (λ κ κ', κ ⊓ κ') static
         (hcmap (λ _ ol, match ol with Some lt => lty_blft lt | None => static end) lts)
@@ -2965,7 +2967,7 @@ Section ltype_own.
           ⌜prfn_vin (λ x: ~~ (at_thin_ptrₛ _), lty_vin lt' x.2) r⌝)%I
     (* Slice places: the views of their elements, at the nodes of the slice places (which have
        no resources of their own but the padding of an array, guarded as for a struct). *)
-    | SliceLty ty => λ m p, slice_node (λ _, view_leaf κ m ty PatLeaf)
+    | SliceLty lt' => λ m p, slice_node (λ _, lty_view lt' κ m (pat_nth p 0))
     | ArrayLty n lt' => λ m p, array_node n (λ j, lty_view lt' κ m (pat_nth p j))
     | ConcatLty lt1 lt2 px => λ m p,
         concat_node px (lty_rshape lt1) (lty_rshape lt2)
@@ -3349,13 +3351,15 @@ Section ltype_own.
         end
     (* Slice places: their nodes, and in [Uniq] mode compound places, as structs. The parts of
        a split slice are at a fat position (a leaf part holds the root bytes of its value). *)
-    | SliceLty ty => λ k p,
+    | SliceLty lt' => λ k p,
         match k with
-        | Owned m => slice_node (λ _, leaf_owned_s c m ty PatLeaf)
+        (* The elements have no opened nodes ([lty_colok]): they are at [o = true]. *)
+        | Owned m => slice_node (λ _, ltype_own_ogcp true c false iv lt' (Owned m) (pat_nth p 0))
+        (* Below a unique borrow, the fold equations, as for [ArrayLty]. *)
         | Uniq κ ξi => λ r d g tid l,
-            (cpd_own κ ξi (slice_ty ty) p
-              (λ p', slice_bnode (λ _, bleaf (leaf_bown false 0 ty PatLeaf))) r d g tid l ∗
-              utok o (SliceLty ty) p)%I
+            (⌜lty_feq (SliceLty lt')⌝ ∗ cpd_own κ ξi (slice_ty (lty_fold lt')) p
+              (λ p', slice_bnode (λ _, ltype_obownb [] true false false false lt' 0 (pat_nth p' 0)))
+              r d g tid l ∗ utok o (SliceLty lt') p)%I
         end
     | ArrayLty n lt' => λ k p,
         match k with
@@ -3486,7 +3490,7 @@ Section ltype_own.
         else lty_view lt' κ' 0 (pat_uniq p) r' d' g' tid l')
     | Moved ty => λ m p r tπ d g tid l, moved_bleafb bk iv ty r tπ l
     | DropBlocked ty α => λ m p r tπ d g tid l, drop_blocked_bleaf ty α r tπ l
-    | SliceLty ty => λ m p, slice_bnode (λ _, bleaf (leaf_bownb bk c m ty PatLeaf))
+    | SliceLty lt' => λ m p, slice_bnode (λ _, ltype_obownb bk true c false iv lt' m (pat_nth p 0))
     | ArrayLty n lt' => λ m p, array_bnode n (λ j, ltype_obownb bk o c false iv lt' m (pat_nth p j))
     | ConcatLty lt1 lt2 px => λ m p,
         concat_bnode px (lty_rshape lt1) (lty_rshape lt2) (ltype_obownb bk o c true iv lt1 m (pat_nth p 0))
@@ -3985,9 +3989,9 @@ Section ltype_bytes.
   Lemma ltype_own_bown {iv: bool} {o} c v {𝔄} (lt: lty 𝔄) m p r d g tid l :
     ltype_own_ogcp o c v iv lt (Owned m) p r d g tid l ⊣⊢ ∃ bπ, ltype_obown o c v iv lt m p r bπ d g tid l.
   Proof.
-    revert iv c v m p r d g tid l.
-    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ IH|𝔄 ty|𝔄 lt κ IH|𝔄 ty|𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
-      using lty_ind'; intros iv c v m p r d g tid l; simpl.
+    revert o iv c v m p r d g tid l.
+    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ IH|𝔄 ty|𝔄 lt κ IH|𝔄 ty|𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+      using lty_ind'; intros o iv c v m p r d g tid l; simpl.
     - rewrite -bleaf_ex. destruct v; [apply rleaf_owned_s_bown|apply leaf_owned_s_bown]; done.
     - rewrite -bleaf_ex. destruct v; [apply rleaf_owned_s_bown|apply leaf_owned_s_bown]; done.
     - destruct c; apply uniq_node_bown.
@@ -4012,7 +4016,7 @@ Section ltype_bytes.
     - apply res_leaf_bown.
     - apply res_node_bown.
     - apply moved_leaf_bown.
-    - apply slice_node_bown=> *. rewrite -bleaf_ex. apply leaf_owned_s_bown.
+    - apply slice_node_bown=> *. apply IHe.
     - apply array_node_bown=> *. apply IH.
     - apply concat_node_bown=> *; [apply IH1|apply IH2].
     - apply asslice_node_bown=> *. apply IH.
@@ -4028,11 +4032,11 @@ Section ltype_bytes.
       iIntros "(%bπ & $ & H)". by iExists bπ.
     - iSplit.
       + iIntros "(%b & T & H)". destruct b.
-        * iDestruct (IHMo iv c v m p r d g tid l with "H") as (bπ) "H". iExists bπ, true. by iFrame.
-        * iDestruct (IHMm iv c v m p r d g tid l with "H") as (bπ) "H". iExists bπ, false. by iFrame.
+        * iDestruct (IHMo o iv c v m p r d g tid l with "H") as (bπ) "H". iExists bπ, true. by iFrame.
+        * iDestruct (IHMm o iv c v m p r d g tid l with "H") as (bπ) "H". iExists bπ, false. by iFrame.
       + iIntros "(%bπ & %b & T & H)". iExists b. iFrame "T". destruct b.
-        * iApply (IHMo iv c v m p r d g tid l). by iExists bπ.
-        * iApply (IHMm iv c v m p r d g tid l). by iExists bπ.
+        * iApply (IHMo o iv c v m p r d g tid l). by iExists bπ.
+        * iApply (IHMm o iv c v m p r d g tid l). by iExists bπ.
   Qed.
 
   (** ** Enums at any variant at the variant of their refinement
@@ -4381,9 +4385,9 @@ Section ltype_lemmas.
     d ≤ d' → g ≤ g' →
     ltype_obownb bk o c v iv lt m p r tπ d g tid l ⊢ ltype_obownb bk o c v iv lt m p r tπ d' g' tid l.
   Proof.
-    revert bk iv c v m p r tπ d g d' g' tid l.
-    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ IH|𝔄 ty|𝔄 lt κ IH|𝔄 ty|𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
-      using lty_ind'; intros bk iv c v m p r tπ d g d' g' tid l Hd Hg; simpl;
+    revert o bk iv c v m p r tπ d g d' g' tid l.
+    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ IH|𝔄 ty|𝔄 lt κ IH|𝔄 ty|𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+      using lty_ind'; intros o bk iv c v m p r tπ d g d' g' tid l Hd Hg; simpl;
       try (shrblk_case; [|destruct c; [apply bi.sep_mono_r; by apply IHc|by apply shrblk_bnode_depth_mono]]);
       try (iIntros "(%bπ & % & H)"; iExists bπ; iSplit; [done|]; destruct v;
         [by iApply (rleaf_bown_depth_mono with "H")|by iApply (leaf_bown_depth_mono with "H")]).
@@ -4422,8 +4426,7 @@ Section ltype_lemmas.
     - (* SliceLty *)
       destruct r as [|es]; [done|]. rewrite /slice_bnode /elems_bnode.
       iIntros "(%tπs & % & E)". iExists tπs. iSplit; [done|].
-      iApply (big_sepL2_mono with "E"). intros j e tπ' _ _.
-      iIntros "(%bπ & % & H)". iExists bπ. iSplit; [done|]. by iApply (leaf_bown_depth_mono with "H").
+      iApply (big_sepL2_mono with "E"). intros j e tπ' _ _. by apply IHe.
     - (* ArrayLty *)
       destruct r as [|es]; [done|]. rewrite /array_bnode /elems_bnode.
       iIntros "($ & %tπs & % & E)". iExists tπs. iSplit; [done|].
@@ -4469,7 +4472,7 @@ Section ltype_lemmas.
     ltype_obownb bk o c v iv lt m p r tπ d g tid l ⊢ ltype_obownb bk o c v false lt m p r tπ d g tid l.
   Proof.
     revert o bk iv c v m p r tπ d g tid l.
-    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ IH|𝔄 ty|𝔄 lt κ IH|𝔄 ty|𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ IH|𝔄 ty|𝔄 lt κ IH|𝔄 ty|𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind'; intros o bk iv c v m p r tπ d g tid l; simpl.
     1-4,7-10,16,18,20: done.
     - (* GStructLty *)
@@ -4484,7 +4487,10 @@ Section ltype_lemmas.
     - (* Moved *)
       destruct r as [lr|]; [|done]. rewrite /moved_bleafb.
       iIntros "(%bs & %fbs & H)". iExists bs, fbs. iDestruct "H" as "($ & $ & $ & $ & $ & _)".
-    - (* SliceLty *) done.
+    - (* SliceLty *)
+      destruct r as [|es]; [done|]. rewrite /slice_bnode /elems_bnode.
+      iIntros "(%tπs & % & E)". iExists tπs. iSplit; [done|].
+      iApply (big_sepL2_mono with "E"). intros j e tπ' _ _. by apply IHe.
     - (* ArrayLty *)
       destruct r as [|es]; [done|]. rewrite /array_bnode /elems_bnode.
       iIntros "($ & %tπs & % & E)". iExists tπs. iSplit; [done|].
@@ -4852,7 +4858,7 @@ Section ltype_lemmas.
       ltype_obownb bk true false v iv lt m p r tπ d g tid l ∗ otoks (lty_otoks lt p).
   Proof.
     revert bk iv v m p r tπ d g tid l.
-    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ IH|𝔄 ty|𝔄 lt κ IH|𝔄 ty|𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ IH|𝔄 ty|𝔄 lt κ IH|𝔄 ty|𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind'; intros bk iv v m p r tπ d g tid l;
       try (by rewrite /= otoks_nil right_id).
     - rewrite /=. apply (uniq_bnode_split _ _ _ lt (pat_uniq p)).
@@ -5660,8 +5666,8 @@ Section cpd.
       node, [uniq_blocked_uniq], [shr_blocked_uniq].) *)
   Fixpoint lty_no_opened {𝔄} (lt: lty 𝔄) : bool :=
     match lt with
-    | UniqLty lt' _ | OwnPtrLty _ lt' | SumLty _ _ _ lt' | ArrayLty _ lt' | AsSliceLty _ _ lt'
-    | ShrBlocked lt' _ | AsArrayLty _ _ _ lt' => lty_no_opened lt'
+    | UniqLty lt' _ | OwnPtrLty _ lt' | SumLty _ _ _ lt' | SliceLty lt' | ArrayLty _ lt'
+    | AsSliceLty _ _ lt' | ShrBlocked lt' _ | AsArrayLty _ _ _ lt' => lty_no_opened lt'
     | UnionLty _ _ lts =>
         foldr andb true
           (hcmap (λ _ ol, match ol with Some lt => lty_no_opened lt | None => true end) lts)
@@ -5786,8 +5792,7 @@ Section cpd.
         | +[] => True
         | lt' +:: lts' => lty_uok (uk_field k u (hnilb lts')) lt' ∧ go lts'
         end) _ lts
-    | SliceLty _ => True
-    | ArrayLty _ lt' => lty_uok (uk_in k) lt'
+    | SliceLty lt' | ArrayLty _ lt' => lty_uok (uk_in k) lt'
     | ConcatLty l r _ => lty_uok (uk_slice k) l ∧ lty_uok (uk_slice k) r
     | AsSliceLty _ _ lt' => lty_uok (uk_slice k) lt'
     | AsArrayLty _ _ _ lt' => lty_uok (uk_in k) lt'
@@ -5815,8 +5820,7 @@ Section cpd.
         | +[] => True
         | lt' +:: lts' => lty_uniq_bor_ok (uk_field k u (hnilb lts')) lt' ∧ go lts'
         end) _ lts
-    | SliceLty _ => True
-    | ArrayLty _ lt' => lty_uniq_bor_ok (uk_in k) lt'
+    | SliceLty lt' | ArrayLty _ lt' => lty_uniq_bor_ok (uk_in k) lt'
     | ConcatLty l r _ => lty_uniq_bor_ok (uk_slice k) l ∧ lty_uniq_bor_ok (uk_slice k) r
     | AsSliceLty _ _ lt' => lty_uniq_bor_ok (uk_slice k) lt'
     | AsArrayLty _ _ _ lt' => lty_uniq_bor_ok (uk_in k) lt'
@@ -5875,7 +5879,7 @@ Section cpd.
 
   Lemma lty_uok_bok k {𝔄} (lt: lty 𝔄) : lty_uok k lt → lty_uniq_bor_ok k lt.
   Proof.
-    revert k. induction 𝔄, lt as [| | |𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH| | | | | |𝔄 n lt IH|𝔄 l r px IHl IHr|𝔄 n ? ty lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    revert k. induction 𝔄, lt as [| | |𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH| | | | |𝔄 lt IH|𝔄 n lt IH|𝔄 l r px IHl IHr|𝔄 n ? ty lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind'; intros k [Hn H]; (split; [by apply lty_uknode_bknode|]); try done;
       try (by apply IH); try (by apply IHc); try (by apply IHa);
       try (destruct H as [H1 H2]; split; [by apply IH|done]).
@@ -6919,9 +6923,9 @@ Section cpd.
     | _ => λ _, True
     end lt.
   Proof.
-    induction 𝔄, lt as [| | | | | | | | | | |𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2| |𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    induction 𝔄, lt as [| | | | | | | | | | |𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2| |𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind'; try done; try (destruct 𝔄; (done || (intros [H _]; exfalso; exact H))).
-    - intros _. by exists ty.
+    - intros _. by exists (lty_fold lte).
     - intros _. by exists (lty_fold lt).
     - simpl in IH1 |- *. intros (_ & H1 & _). by apply IH1.
     - intros _. by exists tya.
@@ -7641,10 +7645,10 @@ Section cpd.
     (lty_uok UESl lt → slice_bytes_unblock lt κ tid) ∧
     (lty_uok URoot lt ∨ lty_uok UTail lt → fat_bytes_unblock lt κ tid).
   Proof.
-    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind';
       try (destruct IH as (IHA & IHB & IHC)); try (destruct IH1 as (IH1A & IH1B & IH1C));
-      try (destruct IH2 as (IH2A & IH2B & IH2C)).
+      try (destruct IH2 as (IH2A & IH2B & IH2C)); try (destruct IHe as (IHeA & IHeB & IHeC)).
     - (* [OfTy] *)
       split_and!; [intros _ bk iv m p r bπ d g l| by intros [[] _]|intros _; by apply fat_bytes_unblock_leaf].
       iIntros "#LFT #PROPH #UNIQ #BK #Ok #†κ #⧖ (%bπl & %Ht & L)"; destruct r as [lr|]; [|done];
@@ -7858,21 +7862,17 @@ Section cpd.
     - split_and!; [by intros [[] _]|by intros [[] _]|by intros [[[] _]|[[] _]]].
     - split_and!; [by intros [[] _]|by intros [[] _]|by intros [[[] _]|[[] _]]].
     - split_and!; [by intros [[] _]|by intros [[] _]|by intros [[[] _]|[[] _]]].
-    - (* Folded elements. *)
-      assert (HB : lty_uok UESl (SliceLty (𝔄:=𝔄) ty0) → slice_bytes_unblock (SliceLty ty0) κ tid).
+    - (* Elements of place type [lte]. *)
+      assert (HB : lty_uok UESl (SliceLty lte) → slice_bytes_unblock (SliceLty lte) κ tid).
       { intros He.
       intros bk iv ty m p r bπ d g l Heq _ _. destruct r as [lr|es]; [by iIntros "_ _ _ _ _ _ _ []"|].
       iIntros "#LFT #PROPH #UNIQ #BK #Ok #†κ #⧖ (%bπs & %Hbπ & N)".
       iAssert (|={lazyB}=> [∗ list] j ↦ e; bπ' ∈ es; bπs,
         elem_bytes_unblock bk m ty e bπ' tid (l +ₗ (j * syn_bsize 𝔄)%nat))%I with "[N]" as ">E".
-      { iApply big_sepL2_fupd. iApply (big_sepL2_impl with "N"). iIntros "!>" (j e bπ' _ _) "(%bπl & %Ht & L)".
-      destruct e as [lr|]; [|done].
-      iMod (leaf_bownb_bytes_unblock with "LFT [] †κ ⧖ L") as (fv fbs) "(Bs & B & Upd)";
-        [iApply pat_ok_leaf|].
-      iModIntro. iApply (elem_bytes_unblock_slice_eq _ _ ty0); [done|].
-      iExists fv, fbs; iSplitL "Bs"; [by iApply bkfbytes_x_b|]; iFrame "B". iApply (guarded_upd_mono with "[] Upd").
-      iIntros "(%d' & %g' & ⧖' & %x & %Hx & Rel & Gho) !>"; iExists x, d', g'; iFrame.
-      iSplit; [done|]; by iApply place_rfn_brel_beqz_leaf. }
+      { iApply big_sepL2_fupd. iApply (big_sepL2_impl with "N"). iIntros "!>" (j e bπ' _ _) "N".
+      iDestruct (pat_ok_nth _ _ 0 with "Ok") as "Ok'".
+      iMod (IHeA (proj2 He) with "LFT PROPH UNIQ BK Ok' †κ ⧖ N") as "E".
+      iModIntro. by iApply (elem_bytes_unblock_slice_eq _ _ (lty_fold lte)). }
       iModIntro. by iApply (slice_elems_unblock_of_elems with "⧖ E"). }
       split_and!; [by intros [[] _]|exact HB|].
       intros Hs. destruct (lty_uok_fat_esl _ Hs I) as [He Hz]. have ? : Sized 𝔄 := Hz.

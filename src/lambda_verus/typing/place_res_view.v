@@ -416,7 +416,7 @@ Section view_laws.
     | GStructLty _ _ lts | SumAnyLty _ lts => lft_intersect_list (hcmap (λ _ lt, lty_sbl lt) lts)
     | UnionLty _ _ lts => lft_intersect_list (hcmap (λ _ ol,
         match ol with Some lt => lty_sbl lt | None => static end) lts)
-    | ArrayLty _ lt' | AsSliceLty _ _ lt' | AsArrayLty _ _ _ lt' => lty_sbl lt'
+    | SliceLty lt' | ArrayLty _ lt' | AsSliceLty _ _ lt' | AsArrayLty _ _ _ lt' => lty_sbl lt'
     | ConcatLty lt1 lt2 _ => lty_sbl lt1 ⊓ lty_sbl lt2
     | _ => static
     end.

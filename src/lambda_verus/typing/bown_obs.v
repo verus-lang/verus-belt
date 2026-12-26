@@ -167,9 +167,9 @@ Section lty_rok.
     | OfRes _ => λ r, ∃ x, r = inl (PlaceIn x)
     | ResUniqLty _ _ => λ _, True
     | Moved _ | DropBlocked _ _ | MaybeMoved _ _ => λ r, ∃ x, r = inl (PlaceIn x)
-    | SliceLty _ => λ r, match r with
+    | SliceLty lt' => λ r, match r with
         | inl _ => True
-        | inr es => Forall (λ e, ∃ x, e = inl (PlaceIn x)) es
+        | inr es => ∀ j e, es !! j = Some e → lty_rok lt' (pat_nth p 0) e
         end
     | ArrayLty n lt' => λ r, match r with
         | inl _ => True

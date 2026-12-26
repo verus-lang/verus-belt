@@ -151,7 +151,7 @@ Section lty_wf.
     match lt with
     | UniqLty _ _ | ResUniqLty _ _ => False
     | ShrBlocked lt' _ | OwnPtrLty _ lt' | SumLty _ _ _ lt'
-    | ArrayLty _ lt' | AsSliceLty _ _ lt' => lty_nouq lt'
+    | SliceLty lt' | ArrayLty _ lt' | AsSliceLty _ _ lt' => lty_nouq lt'
     | UnionLty _ _ lts => foldr and True
         (hcmap (λ _ ol, match ol with Some lt' => lty_nouq lt' | None => True end) lts)
     | GStructLty _ _ lts =>
@@ -240,8 +240,8 @@ Section lty_wf.
        chunks of the refinement and the shared values of the valid fields ([prfn_sval]). *)
     | UnionLty _ _ lts => foldr and True
         (hcmap (λ 𝔅 ol, match ol with Some lt' => syn_sized 𝔅 ∧ lty_shrinb u lt' | None => True end) lts)
-    (* The elements of a slice place of folded elements are unblocked leaves. *)
-    | SliceLty _ => True
+    (* The elements of a slice place are exactly shareable. *)
+    | SliceLty lt' => lty_shrinb false lt'
     (* The contents of the slice nodes are exactly shareable. *)
     | @AsSliceLty _ _ 𝔅 _ _ ty lt' =>
         syn_sized 𝔅 ∧ lty_fold lt' = slice_ty ty ∧ lty_sshape lt' ∧ lty_shrinb false lt'
@@ -328,6 +328,45 @@ Section lty_wf.
     split; [done|]. by apply (Hl lt eq_refl).
   Qed.
 
+  (** The place has unique-blocked leaves (not below a shared reference). *)
+  Fixpoint lty_has_ublk {𝔄} (lt: lty 𝔄) : bool :=
+    match lt with
+    | UniqBlocked _ _ => true
+    | ShrBlocked lt' _ | UniqLty lt' _ | OwnPtrLty _ lt' | SumLty _ _ _ lt' | SliceLty lt'
+    | ArrayLty _ lt' | AsSliceLty _ _ lt' | AsArrayLty _ _ _ lt' | OpenedLty lt' _ _ _ =>
+        lty_has_ublk lt'
+    | ConcatLty lt1 lt2 _ => lty_has_ublk lt1 || lty_has_ublk lt2
+    | GStructLty _ _ lts | SumAnyLty _ lts => existsb id (hcmap (λ _ lt, lty_has_ublk lt) lts)
+    | UnionLty _ _ lts =>
+        existsb id (hcmap (λ _ ol, match ol with Some lt => lty_has_ublk lt | None => false end) lts)
+    | _ => false
+    end.
+
+  (** The place types of the elements of a uniform slice place ([SliceLty lt],
+      [design_docs/slice-unfold-d8-design.md] §2.1): unblocked, blocked and shared-blocked
+      leaves, structs without a tail, boxes, unique borrows, shared references, resolved
+      places, enums at any variant of which at most one component has unique-blocked leaves,
+      and unions; slice places and structs with a tail only below a box ([b = true]); no
+      sums at a variant, moved-out, drop-blocked, maybe-moved or opened nodes. *)
+  Fixpoint lty_colok (b: bool) {𝔄} (lt: lty 𝔄) : bool :=
+    match lt with
+    | OfTy _ | UniqBlocked _ _ | ShrLty _ _ | OfRes _ | ResUniqLty _ _ => true
+    | ShrBlocked lt' _ => lty_colok b lt'
+    | UniqLty lt' _ => lty_colok false lt'
+    | OwnPtrLty _ lt' => lty_colok true lt'
+    | GStructLty _ u lts =>
+        (b || negb u) && forallb id (hcmap (λ _ lt, lty_colok b lt) lts)
+    | UnionLty _ _ lts =>
+        forallb id (hcmap (λ _ ol, match ol with Some lt => lty_colok false lt | None => true end) lts)
+    | SumAnyLty _ lts =>
+        forallb id (hcmap (λ _ lt, lty_colok false lt) lts) &&
+          bool_decide (length (filter id (hcmap (λ _ lt, lty_has_ublk lt) lts)) ≤ 1)
+    | SliceLty lt' | ArrayLty _ lt' => b && lty_colok false lt'
+    | AsSliceLty _ _ lt' | AsArrayLty _ _ _ lt' => b && lty_colok true lt'
+    | ConcatLty lt1 lt2 _ => b && lty_colok true lt1 && lty_colok true lt2
+    | _ => false
+    end.
+
   (** Well-formedness at a position. *)
   Fixpoint lty_wfg (s: wpos) {𝔄} (lt: lty 𝔄) {struct lt} : Prop :=
     (if wp_part s then lty_snode lt else True) ∧
@@ -360,7 +399,9 @@ Section lty_wf.
         | Some lt' => Sized 𝔅 ∧ lty_wfg (wpos_child s (uk_in (wp_uk s))) lt' | None => True end) lts)
     | ShrLty lt' _ => lty_wfg wpos_shr lt'
     | ResUniqLty lt' _ => lty_wfg (wpos_res s) lt'
-    | @SliceLty _ _ 𝔄' _ => Sized 𝔄'
+    (* The elements of a uniform slice place: sized, of the constructors of [lty_colok]. *)
+    | @SliceLty _ _ 𝔄' lt' => Sized 𝔄' ∧ lty_wfg (wpos_child s (uk_in (wp_uk s))) lt' ∧
+        lty_colok false lt' = true
     | @ArrayLty _ _ 𝔄' _ lt' => Sized 𝔄' ∧ lty_wfg (wpos_child s (uk_in (wp_uk s))) lt'
     | @ConcatLty _ _ 𝔄' l r _ => Sized 𝔄' ∧ lty_wfg (wpos_slice s) l ∧ lty_wfg (wpos_slice s) r
     | @AsSliceLty _ _ 𝔄' _ _ _ lt' => Sized 𝔄' ∧ lty_wfg (wpos_slice s) lt'

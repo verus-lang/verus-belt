@@ -305,7 +305,8 @@ Section lty_mem.
           end) _ lts
     | SumLty _ _ _ lt' => lty_sized lt' && lty_mfreeb lt'
     | ArrayLty _ lt' => lty_sized lt' && lty_mfreeb lt'
-    | SliceLty _ => true
+    (* The elements are folded first ([design_docs/slice-unfold-d8-design.md] §7.3, E9). *)
+    | SliceLty lt' => lty_ofty lt'
     (* Not supported: a split at [EndLength] is joined before its memory is freed. *)
     | ConcatLty lt1 lt2 px => negb (px_end px) && lty_mfreeb lt1 && lty_mfreeb lt2
     | AsSliceLty _ _ lt' => lty_mfreeb lt'
@@ -766,7 +767,7 @@ Section lty_resolve.
 
   (** A slice place of folded elements: every element is resolved. *)
   Lemma lty_resolve_slice {𝔅} `{!Sized 𝔅} E L (ty: type 𝔅) Φ :
-    resolve E L ty Φ → lty_resolve E L (SliceLty ty) (λ xs π, Forall (λ x, Φ x π) xs).
+    resolve E L ty Φ → lty_resolve E L (SliceLty (OfTy ty)) (λ xs π, Forall (λ x, Φ x π) xs).
   Proof.
     intros Rslv. apply lty_resolve_intro; [by left|].
     iIntros (G F m xs ζm q d g tid l ??) "LFT LCNT PROPH UNIQ TIME E L G Own".
@@ -812,7 +813,8 @@ Section drop_boxes.
       ([px_closed]; from the well-formedness of the place, [lty_wfg_dclosed]). *)
   Fixpoint lty_dclosed {𝔄} (lt: lty 𝔄) : Prop :=
     match lt with
-    | OwnPtrLty _ lt' | SumLty _ _ _ lt' | ArrayLty _ lt' | AsSliceLty _ _ lt' => lty_dclosed lt'
+    | OwnPtrLty _ lt' | SumLty _ _ _ lt' | SliceLty lt' | ArrayLty _ lt' | AsSliceLty _ _ lt' =>
+        lty_dclosed lt'
     | GStructLty _ _ lts =>
         (fix go {𝔅l} (lts: hlist lty 𝔅l) : Prop :=
           match lts with +[] => True | lt' +:: lts' => lty_dclosed lt' ∧ go lts' end) _ lts

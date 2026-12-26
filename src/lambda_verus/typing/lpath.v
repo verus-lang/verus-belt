@@ -245,7 +245,7 @@ Section lty_rfn.
        [fcode j ++ q], the parts of a split slice below [fcode 0 ++ q] and [fcode 1 ++ q]). The
        elements of [ArrayLty n lt] beyond the [n]-th ones (which it does not own) keep their
        values, so that the refinement has the length of the value. *)
-    | SliceLty _ => λ xs _ _, inr ((λ x, inl (PlaceIn x)) <$> xs)
+    | SliceLty lt => λ xs ζm q, inr (imap (λ j x, lty_rfn lt x ζm (fcode j ++ q)) xs)
     | ArrayLty n lt => λ xs ζm q,
         inr (imap (λ j x, lty_rfn lt x ζm (fcode j ++ q)) (take n xs) ++
           ((λ x, inl (PlaceIn x)) <$> drop n xs))
@@ -353,8 +353,8 @@ Section lty_rfn.
     have Hsh : ∀ (s q: lpath), (∀ r, blk_lookup ζm (r ++ q) = blk_lookup ζm' (r ++ q)) →
       ∀ r, blk_lookup ζm (r ++ s ++ q) = blk_lookup ζm' (r ++ s ++ q).
     { intros s0 q0 Heq r. rewrite app_assoc. apply Heq. }
-    revert x q. induction 𝔄, lt as [| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH| | |𝔄 lt κ IH| | |𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
-      using lty_ind'; intros x q Heq; simpl; [done| | | | |by apply IHc| |done|done| |done|done| | | | |first [done|by apply IHo|by rewrite IHo|idtac]|done| | |done].
+    revert x q. induction 𝔄, lt as [| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH| | |𝔄 lt κ IH| |𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+      using lty_ind'; intros x q Heq; simpl; [done| | | | |by apply IHc| |done|done| |done| | | | | |first [done|by apply IHo|by rewrite IHo|idtac]|done| | |done].
     - by rewrite (Heq []).
     - by rewrite (IH _ (false :: q)); [|apply (Hsh [false])].
     - by rewrite (IH _ (false :: q)); [|apply (Hsh [false])].
@@ -364,6 +364,7 @@ Section lty_rfn.
     - destruct (psum_proj i x); [|done].
       by rewrite (IH _ (false :: q)); [|apply (Hsh [false])].
     - by rewrite (IH _ (false :: q)); [|apply (Hsh [false])].
+    - f_equal. apply imap_ext=> j y _. apply IHe. by apply (Hsh (fcode j)).
     - f_equal. f_equal. apply imap_ext=> j y _. apply IH. by apply (Hsh (fcode j)).
 
     - rewrite (IH1 _ (fcode 0 ++ q)); [|by apply (Hsh (fcode 0))].
@@ -510,7 +511,7 @@ Section lty_rfn.
   Proof.
     induction 𝔄, lt as [| | | | | | | | | | |𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2| |𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind'; try done; try (destruct 𝔄; (done || (intros H; exfalso; exact H))).
-    - intros _ xs ζm q. split; [done|]. by rewrite /= length_fmap.
+    - intros _ xs ζm q. split; [done|]. by rewrite /= length_imap.
     - intros _ xs ζm q. split; [done|].
       rewrite /= length_app length_imap length_fmap -length_app take_drop //.
     - simpl in IH1, IH2 |- *. intros [H1 H2] xs ζm q. split; [done|].
@@ -546,7 +547,7 @@ Section lty_rfn.
       try (destruct 𝔄; try done; intros H xs ζm q;
         rewrite lty_rfn_rshape_in // H /= prfns_in_fmap length_fmap; done);
       try (destruct 𝔄; try done; by intros [=]).
-    - intros _ xs ζm q. split; [done|]. by rewrite /= length_fmap.
+    - intros _ xs ζm q. split; [done|]. by rewrite /= length_imap.
     - intros _ xs ζm q. split; [done|].
       rewrite /= length_app length_imap length_fmap -length_app take_drop //.
     - simpl in IH1, IH2 |- *. intros [H1 H2] xs ζm q. split; [done|].
@@ -612,6 +613,29 @@ Section lty_rfn.
   Definition shr_num_receipts (e: nat) : nat := match e with O => 0 | S _ => 1 end.
   Global Arguments shr_num_receipts _ /.
 
+  (** The receipts of the elements of a uniform slice place ([SliceLty lt]): one batch per
+      position of [lt] (a column), as [lty_num_receipts], but with the receipts of all the
+      variants of an enum at any variant (the elements may be at different variants,
+      [design_docs/slice-unfold-d8-design.md] §2.4). *)
+  Fixpoint lty_ncol {𝔄} (lt: lty 𝔄) (e mm: nat) : nat :=
+    match lt with
+    | UniqBlocked _ _ => S e
+    | ShrBlocked lt _ => shr_num_receipts e + lty_ncol lt e mm
+    | UniqLty lt _ | ResUniqLty lt _ => lty_ncol lt (e + mm + 1) 0
+    | OwnPtrLty _ lt => lty_ncol lt e (S mm)
+    | SumLty _ _ _ lt | OpenedLty lt _ _ _ => lty_ncol lt e mm
+    | UnionLty _ _ lts =>
+        hsum (λ _ ol, match ol with Some lt => lty_ncol lt e mm | None => 0 end) lts
+    | ShrLty lt _ => lty_ncol lt e (S mm)
+    | GStructLty _ _ lts => hsum (λ _ lt, lty_ncol lt e mm) lts
+    | SliceLty lt => lty_ncol lt e mm
+    | ArrayLty n lt => n * lty_ncol lt e mm
+    | ConcatLty lt1 lt2 _ => lty_ncol lt1 e mm + lty_ncol lt2 e mm
+    | AsSliceLty _ _ lt | AsArrayLty _ _ _ lt => lty_ncol lt e mm
+    | SumAnyLty _ lts => hsum (λ _ lt, lty_ncol lt e mm) lts
+    | _ => 0
+    end.
+
   Fixpoint lty_num_receipts {𝔄} (lt: lty 𝔄) (e mm: nat) : nat :=
     match lt with
     | UniqBlocked _ _ => S e
@@ -624,6 +648,8 @@ Section lty_rfn.
         hsum (λ _ ol, match ol with Some lt => lty_num_receipts lt e mm | None => 0 end) lts
     | ShrLty lt _ => lty_num_receipts lt e (S mm)
     | GStructLty _ _ lts => hsum (λ _ lt, lty_num_receipts lt e mm) lts
+    (* One batch per column of the elements of a uniform slice. *)
+    | SliceLty lt => lty_ncol lt e mm
     | ArrayLty n lt => n * lty_num_receipts lt e mm
     | ConcatLty lt1 lt2 _ => lty_num_receipts lt1 e mm + lty_num_receipts lt2 e mm
     | AsSliceLty _ _ lt | AsArrayLty _ _ _ lt => lty_num_receipts lt e mm
@@ -1159,8 +1185,9 @@ Section pctx.
 
   Lemma lty_uniq_bor_ok_unone {𝔄} (lt: lty 𝔄) k : lty_uniq_bor_ok k lt → lty_uniq_bor_ok UNone lt.
   Proof.
-    revert k. induction 𝔄, lt as [| | |𝔄 n lt IH|𝔄l L u lts IH|𝔄 lt α IH|𝔄l EL tyl i lt IH| | | | | |𝔄 n lt IH|𝔄 l r px IHl IHr|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
-      using lty_ind'; intros k; try (intros [_ ?]; split; [exact I|done]).
+    revert k. induction 𝔄, lt as [| | |𝔄 n lt IH|𝔄l L u lts IH|𝔄 lt α IH|𝔄l EL tyl i lt IH| | | | |𝔄 lte IHe|𝔄 n lt IH|𝔄 l r px IHl IHr|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+      using lty_ind'; intros k; try (intros [_ ?]; split; [exact I|done]);
+      try (match goal with |- context [SliceLty _] => intros [_ ?H]; split; [done|by eapply IHe] end).
     - intros [_ H]. split; [done|]. by eapply IH.
     - rewrite !lty_uniq_bor_ok_struct. intros [_ H]. split; [done|]. clear -IH H.
       induction IH as [|𝔄 𝔄l lt lts Hlt _ IHl]; [done|].
@@ -1181,8 +1208,9 @@ Section pctx.
   (** At an owned position, the byte observation is the fold condition. *)
   Lemma lty_uniq_bor_ok_uok_unone {𝔄} (lt: lty 𝔄) : lty_uniq_bor_ok UNone lt → lty_uok UNone lt.
   Proof.
-    induction 𝔄, lt as [| | |𝔄 n lt IH|𝔄l L u lts IH|𝔄 lt α IH|𝔄l EL tyl i lt IH| | | | | |𝔄 n lt IH|𝔄 l r px IHl IHr|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
-      using lty_ind'; try (intros [_ ?]; split; [exact I|done]).
+    induction 𝔄, lt as [| | |𝔄 n lt IH|𝔄l L u lts IH|𝔄 lt α IH|𝔄l EL tyl i lt IH| | | | |𝔄 lte IHe|𝔄 n lt IH|𝔄 l r px IHl IHr|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+      using lty_ind'; try (intros [_ ?]; split; [exact I|done]);
+      try (match goal with |- context [SliceLty _] => intros [_ ?H]; split; [done|by eapply IHe] end).
     - intros [_ H]. split; [done|]. by apply IH.
     - rewrite lty_uniq_bor_ok_struct lty_uok_struct. intros [_ H]. split; [done|]. clear -IH H.
       induction IH as [|𝔄 𝔄l lt lts Hlt _ IHl]; [done|].
@@ -1201,8 +1229,9 @@ Section pctx.
 
   Lemma lty_uok_unone {𝔄} (lt: lty 𝔄) k : lty_uok k lt → lty_uok UNone lt.
   Proof.
-    revert k. induction 𝔄, lt as [| | |𝔄 n lt IH|𝔄l L u lts IH|𝔄 lt α IH|𝔄l EL tyl i lt IH| | | | | |𝔄 n lt IH|𝔄 l r px IHl IHr|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
-      using lty_ind'; intros k; try (intros [_ ?]; split; [exact I|done]).
+    revert k. induction 𝔄, lt as [| | |𝔄 n lt IH|𝔄l L u lts IH|𝔄 lt α IH|𝔄l EL tyl i lt IH| | | | |𝔄 lte IHe|𝔄 n lt IH|𝔄 l r px IHl IHr|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+      using lty_ind'; intros k; try (intros [_ ?]; split; [exact I|done]);
+      try (match goal with |- context [SliceLty _] => intros [_ ?H]; split; [done|by eapply IHe] end).
     - intros [_ H]. split; [done|]. by eapply IH.
     - rewrite !lty_uok_struct. intros [_ H]. split; [done|]. clear -IH H.
       induction IH as [|𝔄 𝔄l lt lts Hlt _ IHl]; [done|].
@@ -2209,7 +2238,7 @@ Section pctx.
     | UnionLty _ _ lts =>
         foldr and True (hcmap (λ _ ol, match ol with Some lt => lty_blk_plain lt | None => True end) lts)
     | GStructLty _ _ lts => foldr and True (hcmap (λ _ lt, lty_blk_plain lt) lts)
-    | @SliceLty _ _ 𝔅 _ => proph_indep 𝔅
+    | SliceLty lt => lty_blk_plain lt
     | @ArrayLty _ _ 𝔅 _ lt => lty_blk_plain lt ∧ proph_indep 𝔅
     | ConcatLty lt1 lt2 _ => lty_blk_plain lt1 ∧ lty_blk_plain lt2
     | AsSliceLty _ _ lt => lty_sshape lt ∧ lty_blk_plain lt
@@ -4460,8 +4489,9 @@ Section pctx.
   (** Below a unique borrow, the fold equations hold. *)
   Lemma lty_uok_feq {𝔄} (lt: lty 𝔄) k : k ≠ UNone → lty_uok k lt → lty_feq lt.
   Proof.
-    revert k. induction 𝔄, lt as [| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 lt α IH|𝔄l EL tyl i lt IH| | | | | |𝔄 n lt IH|𝔄 l r px IHl IHr|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
-      using lty_ind'; intros k Hk; try done.
+    revert k. induction 𝔄, lt as [| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 lt α IH|𝔄l EL tyl i lt IH| | | | |𝔄 lte IHe|𝔄 n lt IH|𝔄 l r px IHl IHr|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+      using lty_ind'; intros k Hk; try done;
+      try (match goal with |- context [SliceLty _] => intros [_ H]; eapply IHe; [|exact H]; by destruct k end).
     - intros [_ H]. eapply IH; [|exact H]. by destruct k.
     - rewrite lty_uok_struct. intros [_ H]. clear -IH H Hk.
       induction IH as [|𝔄 𝔄l lt lts Hlt _ IHl]; [done|].
