@@ -14,7 +14,7 @@ fat pointer node ([UniqLty (OfTy (slice_ty i32t)) α], [uniq_node]) and [g] the 
 reference ([ShrLty … β]).
 - [set_f]: [s.f[i] = v], at a runtime index [i]: the field is unfolded into the node
   ([type_unfold_oplace_uniq_instr], which also covers an unsized referent), the referent into the slice
-  place of its elements ([type_unfold_vplace_uniq_slice_instr]), which is split at [i] and [1]
+  place of its elements ([type_vplace_ofty_to_slice_instr]), which is split at [i] and [1]
   at the nested borrow ([type_vplace_slice_*_instr]); the element is written with the
   generic [type_write_place_instr] at the place [( *( *s).f)[i]] (through the fat pointer
   [( *s).f]); everything is folded back;
@@ -97,7 +97,7 @@ Section slice_field.
       { apply (type_unfold_oplace_uniq_instr _ _ _ vs 32 (Kf α β) St α). solve_typing. }
       { solve_typing. } { reflexivity. }
       (* its slice place *)
-      tyseq (apply (type_unfold_vplace_uniq_slice_instr _ _ _ vs (Kfu α β) α i32t);
+      tyseq (apply (type_vplace_ofty_to_slice_instr _ _ _ vs (Kfu α β) i32t);
           [done|solve_typing]).
       (* its element i *)
       tyseq (apply (type_vplace_slice_split_path_instr _ _ _ vs (Kfu α β) PHole i32t vi);
@@ -120,7 +120,7 @@ Section slice_field.
       tyseq (apply (type_vplace_slice_join_path_instr _ _ _ vs (Kfu α β) PHole i32t vi);
           [done|done|solve_typing]).
       (* fold s.f *)
-      tyseq (apply (type_fold_vplace_uniq_slice_instr _ _ _ vs (Kfu α β) α i32t); [done|solve_typing]).
+      tyseq (apply (type_vplace_slice_to_ofty_instr _ _ _ vs (Kfu α β) i32t); [done|solve_typing]).
       tyapply type_seq.
       { apply (type_fold_oplace_uniq_instr _ _ _ vs 32 (Kf α β) St α). solve_typing. }
       { solve_typing. } { reflexivity. }
@@ -286,7 +286,7 @@ Section slice_field.
       tyapply type_seq.
       { apply (type_unfold_oplace_uniq_instr _ _ _ vb 16 PHole St α). solve_typing. }
       { solve_typing. } { reflexivity. }
-      tyseq (apply (type_unfold_vplace_uniq_slice_instr _ _ _ vb (Kb α) α i32t);
+      tyseq (apply (type_vplace_ofty_to_slice_instr _ _ _ vb (Kb α) i32t);
           [done|solve_typing]).
       tyseq (apply (type_vplace_slice_split_path_instr _ _ _ vb (Kb α) PHole i32t vi);
           [done|done|solve_typing]).
@@ -313,7 +313,7 @@ Section slice_field.
           [done|done|solve_typing]).
       tyseq (apply (type_vplace_slice_join_path_instr _ _ _ vb (Kb α) PHole i32t vi);
           [done|done|solve_typing]).
-      tyseq (apply (type_fold_vplace_uniq_slice_instr _ _ _ vb (Kb α) α i32t); [done|solve_typing]).
+      tyseq (apply (type_vplace_slice_to_ofty_instr _ _ _ vb (Kb α) i32t); [done|solve_typing]).
       tyapply type_seq.
       { apply (type_fold_oplace_uniq_instr _ _ _ vb 16 PHole St α). solve_typing. }
       { solve_typing. } { reflexivity. }
@@ -375,7 +375,7 @@ Section slice_field.
       tyapply type_seq.
       { apply (type_unfold_oplace_uniq_instr _ _ _ vb 16 PHole St α). solve_typing. }
       { solve_typing. } { reflexivity. }
-      tyseq (apply (type_unfold_vplace_uniq_slice_instr _ _ _ vb (Kb α) α i32t);
+      tyseq (apply (type_vplace_ofty_to_slice_instr _ _ _ vb (Kb α) i32t);
           [done|solve_typing]).
       tyseq (apply (type_vplace_slice_split_path_instr _ _ _ vb (Kb α) PHole i32t vi);
           [done|done|solve_typing]).
@@ -410,7 +410,7 @@ Section slice_field.
           [done|done|solve_typing]).
       tyseq (apply (type_vplace_slice_join_path_instr _ _ _ vb (Kb α) PHole i32t vi);
           [done|done|solve_typing]).
-      tyseq (apply (type_fold_vplace_uniq_slice_instr _ _ _ vb (Kb α) α i32t); [done|solve_typing]).
+      tyseq (apply (type_vplace_slice_to_ofty_instr _ _ _ vb (Kb α) i32t); [done|solve_typing]).
       tyapply type_seq.
       { apply (type_fold_oplace_uniq_instr _ _ _ vb 16 PHole St α). solve_typing. }
       { solve_typing. } { reflexivity. }

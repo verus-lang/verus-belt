@@ -113,7 +113,7 @@ Section uniq_giveup.
       tyapply type_seq.
       { apply (type_unfold_vplace_uniq_instr _ _ _ vw (PUniq α PHole) St β). solve_typing. }
       { solve_typing. } { reflexivity. }
-      tyseq (apply (type_unfold_vplace_uniq_slice_instr _ _ _ vw (Kw α β) β i32t); [done|solve_typing]).
+      tyseq (apply (type_vplace_ofty_to_slice_instr _ _ _ vw (Kw α β) i32t); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_split_path_instr _ _ _ vw (Kw α β) PHole i32t vi);
           [done|done|solve_typing]).
       tyseq (apply (type_vplace_slice_split_const_instr _ _ _ vw (Kw α β) (Ks1 vi) i32t 1);

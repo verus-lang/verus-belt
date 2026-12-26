@@ -15,7 +15,7 @@ A unique borrow of [S<[i32; 3]>] ([examples/tstruct.v]) is unsized to a unique b
 ([type_unsize_uniq_gen_instr]), which is the place [s ◁ₗ{α} GStructLty S_head true +[OfTy usize;
 SliceLty i32]] of its head field and of the slice place of its tail
 ([type_uniq_to_vplace_instr], [type_unfold_vplace_tstruct_instr],
-[type_uniq_tstruct_tail_to_slice_instr]; [design_docs/layout-meta-and-slices.md] §13). The
+[type_tstruct_tail_to_slice_instr]; [design_docs/layout-meta-and-slices.md] §13). The
 tail is split at a runtime index [i] and at [1] at the root of the borrow
 ([type_vplace_slice_split_path_instr] and the following rules, at the hole of
 [PUniq α (GPField S_head true +[_] PHole +[])]). The generic place rules then read
@@ -142,7 +142,7 @@ Section tstruct_uniq_example.
       tyseq (apply (type_uniq_to_vplace_instr _ _ _ s α S_ty)).
       tyseq (apply (type_unfold_vplace_tstruct_instr _ _ _ s S_head (PUniq α PHole) +[usizet] i32t);
           [by eexists|solve_typing]).
-      tyseq (apply (type_uniq_tstruct_tail_to_slice_instr _ _ _ s S_head (PUniq α PHole) +[OfTy usizet] i32t);
+      tyseq (apply (type_tstruct_tail_to_slice_instr _ _ _ s S_head (PUniq α PHole) +[OfTy usizet] i32t);
           [by eexists|done|solve_typing]).
       tyseq (apply (type_vplace_slice_split_path_instr _ _ _ s (Ktl α) PHole i32t vi);
           [done|done|solve_typing]).
@@ -256,7 +256,7 @@ Section tstruct_uniq_example.
       tyseq (apply (type_uniq_to_vplace_instr _ _ _ s α S_ty)).
       tyseq (apply (type_unfold_vplace_tstruct_instr _ _ _ s S_head (PUniq α PHole) +[usizet] i32t);
           [by eexists|solve_typing]).
-      tyseq (apply (type_uniq_tstruct_tail_to_slice_instr _ _ _ s S_head (PUniq α PHole) +[OfTy usizet] i32t);
+      tyseq (apply (type_tstruct_tail_to_slice_instr _ _ _ s S_head (PUniq α PHole) +[OfTy usizet] i32t);
           [by eexists|done|solve_typing]).
       tyseq (apply (type_vplace_slice_split_path_instr _ _ _ s (Ktl α) PHole i32t vi);
           [done|done|solve_typing]).

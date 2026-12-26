@@ -333,6 +333,47 @@ Section view.
   Qed.
 End view.
 
+(** ** Unsized holes *)
+
+Section fhole.
+  Context `{!typeG Σ}.
+
+  (** The hole is a whole place of its own metadata, at which an unsized hole may be unfolded or
+      converted: the whole referent of the innermost unique borrow below no shared reference, or
+      any hole of a view that is not below a resolved unique borrow. *)
+  Definition pctx_fhole {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
+    if pctx_no_shr K then (if pctx_uend K is Some _ then true else false)
+    else negb (wp_res (pctx_pos K)).
+
+  Lemma pctx_fhole_uend {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
+    pctx_fhole K → pctx_no_shr K → ∃ κ, pctx_uend K = Some κ.
+  Proof.
+    rewrite /pctx_fhole. intros Hf Hs. destruct (pctx_no_shr K); [|done].
+    destruct (pctx_uend K); [by eexists|done].
+  Qed.
+
+  Lemma pctx_fhole_view {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
+    pctx_fhole K → pctx_no_shr K = false → wp_res (pctx_pos K) = false.
+  Proof. rewrite /pctx_fhole. intros Hf Hs. rewrite Hs in Hf. by destruct (wp_res _). Qed.
+
+  Lemma pctx_gpos_view_root {𝔅 𝔄} (K: pctx 𝔅 𝔄) s :
+    wp_root s = false → wp_root (pctx_gpos K s) = false.
+  Proof. induction K in s |- *; simpl; try done; intros Hr; apply IHK; by rewrite /= ?Hr. Qed.
+
+  (** Below a shared reference (the first view step), the hole is in a view, not a part of a
+      slice place, below no unique borrow of the view, and not at the root. *)
+  Lemma pctx_pos_view_facts {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
+    pctx_no_shr K = false → pctx_no_res K →
+    wp_view (pctx_pos K) = true ∧ wp_part (pctx_pos K) = false ∧ wp_uk (pctx_pos K) = UNone ∧
+      wp_root (pctx_pos K) = false.
+  Proof.
+    rewrite /pctx_pos. generalize wpos_top.
+    induction K; simpl; intros s Hs Hr; try discriminate; try done; try by apply IHK.
+    destruct (pctx_gpos_view_nopart K wpos_shr) as (? & ? & ?); [done..|].
+    split_and!; [done..|by apply pctx_gpos_view_root].
+  Qed.
+End fhole.
+
 (** ** The fold and unfold rules at any hole
 
 Below a shared reference these are changes of the view ([type_change_vplace_view]). *)

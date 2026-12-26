@@ -74,6 +74,29 @@ The design was written against `9fe47f8e`, before the dyn-tails merge. Stale or 
 | 0 dispatch lemmas | done (`place_view.v`); decision 1: option (b), `PctxNoRes` |
 | 1 struct, array, asslice, box, uniq, shr, sum-fold, union fold/unfold | done; `type_fold_vplace_shr_union_instr` dropped (decision 5) |
 | 2 slice splits/joins | done for the 14 `type_vplace_asslice_*` / `type_vplace_slice_*` rules (`Sized 𝔄` added to `type_vplace_asslice_subslice_to_asarray_instr`, Sized auto-approval: the elements of an array); the `EndLength` forms at a context `K` (new rules in the design table) not added |
-| 3 `pctx_fhole`, tstruct, tail↔slice, ofty↔slice; `box_conv.v` | |
+| 3 `pctx_fhole`, tstruct, tail↔slice, ofty↔slice; `box_conv.v` | partly: `pctx_fhole` without the `pctx_nbfat` disjunct (see "Stage 3: the nested-box positions"); the tstruct unfold/fold, `type_tstruct_tail_to_slice_instr` / `type_tstruct_slice_to_tail_instr` (renamed), `type_vplace_ofty_to_slice_instr` / `type_vplace_slice_to_ofty_instr` (renamed) at `pctx_fhole K`; `box_conv.v` unchanged |
 | 4 interface; examples | |
 | 5 `GhostTrivial` | |
+
+## Stage 3: the nested-box positions (open, a decision)
+
+`pctx_fhole` (in `place_view.v`) is implemented as
+
+    if pctx_no_shr K then (if pctx_uend K is Some _ then true else false)
+    else negb (wp_res (pctx_pos K))
+
+that is, the design's definition without the disjunct `pctx_nbfat K` (the whole pointee of a
+box at a tail path below unique borrows). The owned case at those positions would come from
+`type_change_vplace_own_fat_instr` with the `fhole_conv_*` instances, which has the premise
+`pat_blk_lfts (lty_pat (pctx_plug K2 lt')) = []` on the whole tail path `K2` below the box
+(the head fields of the structs on the path may be blocked). The rules
+`type_unfold_vplace_tstruct_instr` and `type_vplace_ofty_to_slice_instr` (and their converses)
+have no such premise, so the disjunct cannot be added without a further condition on `K`.
+Options:
+- (a) Add to `pctx_nbfat K` a computable condition that the siblings on the fat path below the
+  last box have no blocked lifetimes (a new printed definition; a lemma splitting
+  `pat_blk_lfts (lty_pat (pctx_plug K2 lt))` into the siblings and the hole), then the six
+  rules at `pctx_nbfat` positions, `box_conv.v` redone, and `type_change_vplace_own_fat_instr`,
+  `fhole_conv`, `fhole_ok` internal.
+- (b) Keep `type_change_vplace_own_fat_instr` printed (as now) for the nested-box positions.
+Until decided: (b), so `type_change_vplace_own_fat_instr`, `fhole_conv`, `fhole_ok` stay printed.

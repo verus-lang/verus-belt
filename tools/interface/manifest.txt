@@ -1659,7 +1659,7 @@ Giving back a shared-blocked or drop-blocked place after its lifetime.
 @check type_fold_vplace_struct_instr -- fields back into the struct
 @check type_unfold_vplace_uniq_instr -- nested `&uniq` into `UniqLty`
 @check type_fold_vplace_uniq_instr -- … and back
-@check type_unfold_vplace_own_any_instr -- nested box into `OwnPtrLty` (at any hole below no shared reference, also the whole referent of a unique borrow, below nested unique borrows and in the tail of a struct with an unsized tail)
+@check type_unfold_vplace_own_any_instr -- nested box into `OwnPtrLty` (at any hole, also the whole referent of a unique borrow, below nested unique borrows and in the tail of a struct with an unsized tail)
 @check type_fold_vplace_own_any_instr -- fold it back: the box value is unchanged (it records the bytes of its pointee)
 @check type_unfold_vplace_shr_instr -- nested `&shr` into `ShrLty`
 @check type_fold_vplace_shr_instr -- … and back
@@ -1684,7 +1684,8 @@ does not change, the contents are converted under the inheritance.
 
 @check type_uniq_slice_to_vplace_instr -- a unique borrow of a slice as the place of its referent, the slice place of its elements (`p ◁ₗ{κ} SliceLty ty`, rooted at the fat pointer)
 @check type_vplace_slice_to_uniq_instr -- and back (the slice node folded into the root bytes, at the fixed length of the borrow)
-@check type_unfold_vplace_uniq_slice_instr -- the slice referent of a nested unique borrow (`pctx_uend K = Some κ`) as the slice place of its elements; also `type_fold_vplace_uniq_slice_instr`
+@check type_vplace_ofty_to_slice_instr -- the slice leaf at a whole unsized hole (`pctx_fhole K`: the whole referent of the innermost unique borrow, or a hole of a view) as the slice place of its elements; also `type_vplace_slice_to_ofty_instr`
+@print pctx_fhole -- the hole is a whole place of its own metadata: the whole referent of the innermost unique borrow below no shared reference, or a hole of a view not below a resolved unique borrow
 
 ### Boxes and fat positions in owned places
 
@@ -1696,19 +1697,18 @@ does not change, the contents are converted under the inheritance.
 @check tctx_oplace_own_slice_fold -- and back
 @check tctx_oplace_ofty_to_slice -- the whole slice at the root of a box as the slice place of its elements
 @check tctx_oplace_slice_to_ofty -- and back
-@check tctx_oplace_change_fhole -- `tctx_oplace_change_hole` with the validity of the metadata of a hole at a fat position (the root's, `oroot_ok`); the change keeps the bytes and masks of the hole (`hole_keep`); the frame does not see the hole (`pctx_xseen K = false`, true at every fat position: the hole is at the backend `[]`)
 
 ### Structs with an unsized tail
 
-@check type_unfold_vplace_tstruct_instr -- the whole referent `OfTy S` of a unique borrow unfolded into the place of its head fields and of its tail as a leaf at a fat position (`tstruct_fplace`, stepwise)
+@check type_unfold_vplace_tstruct_instr -- the leaf `OfTy S` of a struct with a slice tail at a whole unsized hole (`pctx_fhole K`: the whole referent of a unique borrow, or a hole of a view) unfolded into the place of its head fields and of its tail as a leaf at a fat position (`tstruct_fplace`, stepwise)
 @check type_fold_vplace_tstruct_instr -- and back
 @check tctx_unfold_oplace_tstruct -- the leaf `OfTy S` of a struct with a slice tail at a fat position of an owned place unfolded into its head fields and its tail as a leaf (`tstruct_fplace`; a box of `S` with `tctx_own_to_oplace_gen`)
 @check tctx_unfold_oplace_tstruct_vtable -- the leaf `OfTy S` of a struct with an unsized tail (e.g. a trait-object tail, `S<dyn Tr>`) at a fat position of an owned place unfolded into its fields as leaves (`tstruct_lplace`; the tail at the offset of its value-dependent alignment)
 @check tctx_fold_oplace_tstruct -- and back
 @check tctx_oplace_tstruct_tail_to_slice -- in place at a fat position of an owned place, the tail leaf `OfTy (slice_ty ty)` of a struct as the slice place of its elements (any, also blocked, head fields; the alignment from the struct's padding)
 @check tctx_oplace_tstruct_slice_to_tail -- and back
-@check type_uniq_tstruct_tail_to_slice_instr -- the same at the whole referent of a unique borrow (simple, unblocked head fields)
-@check type_uniq_tstruct_slice_to_tail_instr -- and back
+@check type_tstruct_tail_to_slice_instr -- the same at a whole unsized hole (`pctx_fhole K`; simple, unblocked head fields)
+@check type_tstruct_slice_to_tail_instr -- and back
 
 ### Unions
 
@@ -1734,7 +1734,7 @@ field with valid siblings); a valid field is read through `&U` by unfolding the 
 
 @check uleaves -- the children of an unfolded union whose fields valid in `vm` are the leaves of their types
 @print uapart -- the valid fields of `vm` that may embed cells are apart (field ranges) from the other valid fields of `vm`
-@check type_unfold_vplace_union_instr -- (U) unfold a union into the leaves of its fields valid in `vm` (at any hole below no shared reference), if the valid entries of the value are those of `vm`; the fields of `vm` that may embed cells are apart from the others (`uapart`; value unchanged)
+@check type_unfold_vplace_union_instr -- (U) unfold a union into the leaves of its fields valid in `vm` (at any hole; below a shared reference a change of the view), if the valid entries of the value are those of `vm`; the fields of `vm` that may embed cells are apart from the others (`uapart`; value unchanged)
 @check type_fold_vplace_union_instr -- (F) fold a union whose valid fields are leaves `OfTy u_j` into the leaf of `union_ty UL (uftys tyl os)` (value unchanged)
 @check type_union_invalidate_vplace_instr -- (I) invalidate the cell-free valid field `j` of a union of leaves: its entry becomes `None` (the bytes stay, the ghost ownership of the field is leaked), in any mode of the hole
 @check type_union_invalidate_leaf_vplace_instr -- (IL) the same on the union leaf `OfTy (union_ty UL tyl)`
@@ -1817,7 +1817,7 @@ An array place `OfTy (array_ty n ty)` is viewed as a slice (`AsSliceLty n ty (Sl
 split at a path or a constant (`ConcatLty`), and a part of one element is viewed as an array
 of one element (`ArrayLty 1`), whose element is then a hole for the generic place rules. The
 rules are those below unique borrows (`type_vplace_asslice_*_instr`, `type_vplace_slice_*_instr`,
-section "Indexing below a unique borrow of an array"), at any hole below no shared reference, owned or
+section "Indexing below a unique borrow of an array"), at any hole (below a shared reference a change of the view), owned or
 not (an instruction `Seq Skip Skip` each); the place value does not change.
 
 ## Shared slice places (indexing)
@@ -1857,8 +1857,8 @@ records those of its node (`lty_ufeq`).
 @check lty_ufeq -- the facts recorded by the `Uniq` interpretation of a compound place (the fold equations of `AsSliceLty`)
 @check type_unfold_vplace_asslice_instr -- an array as the slice place of its elements, in any mode (also below a unique borrow)
 @check type_fold_vplace_asslice_instr -- … and back
-@check type_vplace_asslice_split_path_instr -- at the slice place of an array at any hole below no shared reference (below any number of unique borrows, at any depth; in `Uniq` mode at the whole referent of a borrow, in `Owned` mode otherwise, `vhole_conv`): split at a path `p ◁ᵥ usize` (consumed; precondition: in bounds); also `_split_const_`, `_join_path_`, `_join_const_`, `_subslice_to_array_`, `_array_to_subslice_`
-@check type_vplace_asslice_subslice_to_asarray_instr -- at the slice place of an array at any hole below no shared reference: a nonempty sub-slice of `k` elements (at the hole of a path of concatenation steps, `pctx_concats`) as the array of its elements, itself as the slice place of its elements (`AsArrayLty k ty w (AsSliceLty k ty (SliceLty ty))`; precondition: its length is `k`)
+@check type_vplace_asslice_split_path_instr -- at the slice place of an array at any hole (below a shared reference a change of the view; below any number of unique borrows, at any depth; in `Uniq` mode at the whole referent of a borrow, in `Owned` mode otherwise, `vhole_conv`): split at a path `p ◁ᵥ usize` (consumed; precondition: in bounds); also `_split_const_`, `_join_path_`, `_join_const_`, `_subslice_to_array_`, `_array_to_subslice_`
+@check type_vplace_asslice_subslice_to_asarray_instr -- at the slice place of an array at any hole: a nonempty sub-slice of `k` elements (at the hole of a path of concatenation steps, `pctx_concats`) as the array of its elements, itself as the slice place of its elements (`AsArrayLty k ty w (AsSliceLty k ty (SliceLty ty))`; precondition: its length is `k`)
 @check type_vplace_asslice_asarray_to_subslice_instr -- … and back (unconditional)
 @check type_vplace_slice_split_path_instr -- the same at a slice-typed hole that is not a part of a slice place (`pctx_hnsl K`): the referent of a unique borrow of a slice (root `K = PUniq κ PHole` or nested), the pointee of a box of a slice (`POwn n PHole`), the tail of a struct with a slice tail (`vhole_conv_concats`); also `_split_const_`, `_join_path_`, `_join_const_`, `_subslice_to_array_`, `_array_to_subslice_`
 
@@ -2144,6 +2144,8 @@ Definitions that the statements above refer to, in full (the interface closure,
 ### Side conditions and conversions
 
 @print PctxNoShr -- the hole is below no shared reference and no resolved unique borrow
+@print pctx_no_res -- structural: the first view step on the path, if any, is a shared reference (no resolved-`&uniq` step above it)
+@print PctxNoRes -- the first view step of the hole, if any, is a shared reference (`PctxNoRes K := pctx_no_res K`; the fold and unfold rules hold at such holes)
 @print PctxOwnedPath -- the hole is below owned pointers only
 @print PctxMovable -- the hole is a position a sized leaf can be moved out of
 @print lty_wf_at -- the well-formedness of a place type at a position

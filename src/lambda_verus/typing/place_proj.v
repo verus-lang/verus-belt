@@ -681,7 +681,7 @@ Section steps.
       [s: &mut S] (the whole referent of a root unique borrow): the leaf [OfTy S] is unfolded into
       its fields with the tail as a leaf ([tctx_unfold_oplace_tstruct],
       [type_unfold_vplace_tstruct_instr]), the tail leaf becomes the slice place of its elements
-      ([tctx_oplace_tstruct_tail_to_slice], [type_uniq_tstruct_tail_to_slice_instr]), which is
+      ([tctx_oplace_tstruct_tail_to_slice], [type_tstruct_tail_to_slice_instr]), which is
       split at the index as for a slice ([Kidx]). *)
 
   Lemma tstruct_place_pat {𝔄l 𝔅} SL (tyl: typel 𝔄l) (ty: type 𝔅) :
