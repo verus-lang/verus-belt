@@ -899,7 +899,7 @@ generic place rules (§13.4): the field step `GPField L true lb K la` (the tail 
 `GPField L true lb K +[]`), below `Box<S>` (stepwise: `tctx_unfold_oplace_tstruct`,
 `tctx_oplace_tstruct_tail_to_slice`) and `&S` (the shared views); its unique places
 too: `&mut S` is the place of its referent (`type_unfold_vplace_tstruct_instr`,
-`type_uniq_tstruct_tail_to_slice_instr`), whose head fields and tail elements are siblings
+`type_tstruct_tail_to_slice_instr`), whose head fields and tail elements are siblings
 folded back for the lender at the root of its referent (`lty_uok`, at `URoot`/`UTail`).
 
 @check hl_tail_offset -- the offset of the tail: the end of the head rounded up to the tail's alignment
@@ -1536,9 +1536,6 @@ Definitions of the side conditions of the place rules below.
 ## Changing a place type
 
 @check type_opened_retype_moved_instr -- a moved-out leaf in an opened node (below no unique borrow) retyped to a moved-out leaf of another type of the same syntactic type; the opened node keeps its folded type
-@check fhole_ok -- the facts of a hole at a fat position below a box node: valid metadata; at the whole pointee (`al`), the alignment of an unsized pointee
-@check fhole_conv -- a conversion of a hole at a fat position in `Owned` mode under the facts of the hole (`fhole_ok`: valid metadata, and, at the whole pointee of a box, the alignment of an unsized hole); instances `fhole_conv_slice_unfold`/`_fold`, `fhole_conv_tstruct_unfold`/`_fold`, `fhole_conv_tail_to_slice`/`fhole_conv_slice_to_tail` (G-b of nested-box-slice-places.md)
-@check type_change_vplace_own_fat_instr -- the pointee of a nested box below unique borrows converted at the box node (`fhole_conv`): in `Owned` mode, or at the whole referent of a unique borrow (`Uniq` mode); e.g. `OfTy (slice_ty ty)` ⇄ `SliceLty ty`, a struct with a slice tail ⇄ its fields, the tail ⇄ its slice place (G-b)
 
 ## Read, move, write, memcpy
 
@@ -1682,8 +1679,13 @@ does not change, the contents are converted under the inheritance.
 
 @check type_uniq_slice_to_vplace_instr -- a unique borrow of a slice as the place of its referent, the slice place of its elements (`p ◁ₗ{κ} SliceLty ty`, rooted at the fat pointer)
 @check type_vplace_slice_to_uniq_instr -- and back (the slice node folded into the root bytes, at the fixed length of the borrow)
-@check type_vplace_ofty_to_slice_instr -- the slice leaf at a whole unsized hole (`pctx_fhole K`: the whole referent of the innermost unique borrow, or a hole of a view) as the slice place of its elements; also `type_vplace_slice_to_ofty_instr`
-@print pctx_fhole -- the hole is a whole place of its own metadata: the whole referent of the innermost unique borrow below no shared reference, or a hole of a view not below a resolved unique borrow
+@check type_vplace_ofty_to_slice_instr -- the slice leaf at a whole unsized hole (`pctx_fhole K`: the whole referent of the innermost unique borrow, a hole on a tail path of the pointee of a nested box, or a hole of a view) as the slice place of its elements
+@check type_vplace_slice_to_ofty_instr -- and back, at a hole of `pctx_fwhole K` (below no shared reference, only the whole pointee of a nested box: the alignment of the slice)
+@print pctx_fhole -- the hole is a whole place of its own metadata: below no shared reference, the whole referent of the innermost unique borrow or a hole on a tail path of the pointee of a box that is not the root (`pctx_nbfat false`); or a hole of a view not below a resolved unique borrow
+@print pctx_fwhole -- the same, with only the whole pointee of a box that is not the root (`pctx_nbfat true`) below no shared reference
+@print pctx_nbfat -- the hole is on a tail path of the pointee of a box that is not the root of the place (`w`: the whole pointee)
+@print pctx_nbin -- the hole is on a tail path of the pointee of a box of the context: `K = pctx_app K0 (POwn n K2)` with `pctx_btail w K2`
+@print pctx_btail -- the context is a tail path whose head fields block no lifetime (`w`: the empty context only)
 
 ### Boxes and fat positions in owned places
 
@@ -1698,7 +1700,7 @@ does not change, the contents are converted under the inheritance.
 
 ### Structs with an unsized tail
 
-@check type_unfold_vplace_tstruct_instr -- the leaf `OfTy S` of a struct with a slice tail at a whole unsized hole (`pctx_fhole K`: the whole referent of a unique borrow, or a hole of a view) unfolded into the place of its head fields and of its tail as a leaf at a fat position (`tstruct_fplace`, stepwise)
+@check type_unfold_vplace_tstruct_instr -- the leaf `OfTy S` of a struct with a slice tail at a whole unsized hole (`pctx_fhole K`: the whole referent of a unique borrow, a hole on a tail path of the pointee of a nested box, or a hole of a view) unfolded into the place of its head fields and of its tail as a leaf at a fat position (`tstruct_fplace`, stepwise)
 @check type_fold_vplace_tstruct_instr -- and back
 @check tctx_unfold_oplace_tstruct -- the leaf `OfTy S` of a struct with a slice tail at a fat position of an owned place unfolded into its head fields and its tail as a leaf (`tstruct_fplace`; a box of `S` with `tctx_own_to_oplace_gen`)
 @check tctx_unfold_oplace_tstruct_vtable -- the leaf `OfTy S` of a struct with an unsized tail (e.g. a trait-object tail, `S<dyn Tr>`) at a fat position of an owned place unfolded into its fields as leaves (`tstruct_lplace`; the tail at the offset of its value-dependent alignment)

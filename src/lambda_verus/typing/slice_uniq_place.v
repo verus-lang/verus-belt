@@ -382,23 +382,6 @@ Section slice_uniq_place.
       rewrite /lty_wf_at /pctx_pos. split_and!; by rewrite /= ?Hp ?Hr ?Hk.
   Qed.
 
-  Lemma type_vplace_ofty_to_slice_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p (K: pctx (sliceₛ 𝔄) 𝔅)
-      `{!PctxNoRes K} `{!PctxVRoot K} (ty: type 𝔄) :
-    pctx_fhole K →
-    lctx_lft_alive E L (pctx_lft K) →
-    typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (slice_ty ty))] (Seq Skip Skip)
-      (const +[p ◁ₗ pctx_plug K (SliceLty ty)]) (λ post '-[x], post -[x]).
-  Proof.
-    intros Hfh Alv. apply (type_change_vplace_view _ _ _ _ K _ _ (λ _, True)).
-    - intros Hns. destruct (pctx_fhole_uend K Hfh Hns) as [κ Hu].
-      apply typed_instr_of_ghost2. by eapply ghost_unfold_vplace_uniq_slice.
-    - intros Hns. have Hr := pctx_fhole_view K Hfh Hns.
-      destruct (pctx_pos_view_facts K Hns pctx_no_res_holds) as (_ & Hp & Hk & _).
-      split_and!; [done|done|by apply lty_num_receipts_le_of_eq; fun_ext=> e; fun_ext=> mm| |done|
-        intros post x mask π Hπ; split; [done|intros _; exact Hπ]].
-      intros _. rewrite /lty_wf_at. split_and!; [by rewrite Hp|by rewrite Hr|by rewrite /lty_wknode Hk|done].
-  Qed.
-
   Lemma ghost_fold_vplace_uniq_slice {𝔄 𝔅} `{!Sized 𝔄} E L p (K: pctx (sliceₛ 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} κ (ty: type 𝔄) :
     pctx_uend K = Some κ →
@@ -415,23 +398,6 @@ Section slice_uniq_place.
     - intros _. destruct (pctx_gpos_uend_child K κ wpos_top) as (Hp & Hr & Hk); [done|].
       rewrite /lty_wf_at /pctx_pos. split_and!; [by rewrite ?Hp|by rewrite ?Hr| |done].
       rewrite /=. by destruct Hk as [->|[->| ->]].
-  Qed.
-
-  Lemma type_vplace_slice_to_ofty_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p (K: pctx (sliceₛ 𝔄) 𝔅)
-      `{!PctxNoRes K} `{!PctxVRoot K} (ty: type 𝔄) :
-    pctx_fhole K →
-    lctx_lft_alive E L (pctx_lft K) →
-    typed_instr E L I +[p ◁ₗ pctx_plug K (SliceLty ty)] (Seq Skip Skip)
-      (const +[p ◁ₗ pctx_plug K (OfTy (slice_ty ty))]) (λ post '-[x], post -[x]).
-  Proof.
-    intros Hfh Alv. apply (type_change_vplace_view _ _ _ _ K _ _ (λ _, True)).
-    - intros Hns. destruct (pctx_fhole_uend K Hfh Hns) as [κ Hu].
-      apply typed_instr_of_ghost2. by eapply ghost_fold_vplace_uniq_slice.
-    - intros Hns. destruct (pctx_pos_view_facts K Hns pctx_no_res_holds) as (_ & Hp & Hk & _).
-      split_and!; [done|done|by apply lty_num_receipts_le_of_eq; fun_ext=> e; fun_ext=> mm| |done|
-        intros post x mask π Hπ; split; [done|intros _; exact Hπ]].
-      intros _. rewrite /lty_wf_at.
-      split_and!; [by rewrite Hp|by destruct (wp_res _); [right|]|by rewrite /lty_wknode Hk|done].
   Qed.
 
   (** ** Views below a shared reference that is not at the root, with a precondition

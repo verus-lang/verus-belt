@@ -9,11 +9,14 @@ Set Default Proof Using "Type".
 (** * Conversions of nested boxes below unique borrows
     ([design_docs/nested-box-slice-places.md], §3)
 
-The pointee of a box in a place below a unique borrow is converted at the node of the box
-([type_change_vplace_own_fat_instr], with the fat-hole conversions [fhole_conv_slice_unfold],
-[fhole_conv_tstruct_unfold], [fhole_conv_tail_to_slice] and their converses): in [Owned] mode
-below the innermost unique borrow, and in [Uniq] mode when the box is the whole referent of
-the borrow.
+The whole pointee of a box in a place below a unique borrow is a whole unsized hole
+([pctx_fhole], by its disjunct [pctx_nbfat]): there the slice leaf becomes the slice place of its
+elements ([type_vplace_ofty_to_slice_instr], [type_vplace_slice_to_ofty_instr]), a struct with a
+slice tail the place of its fields ([type_unfold_vplace_tstruct_instr],
+[type_fold_vplace_tstruct_instr]) and its tail leaf the slice place of the tail
+([type_tstruct_tail_to_slice_instr], [type_tstruct_slice_to_tail_instr]); the box is converted at
+its node, in [Owned] mode below the innermost unique borrow, and in [Uniq] mode when the box is
+the whole referent of the borrow.
 - [get_bx]: [( **x)[i]] for [x: &mut Box<[i32]>] (the box is the whole referent);
 - [set_sb]: [s.b[i] = v] for [s: &mut S2], [struct S2 { a: i32, b: Box<[i32]> }];
 - [get_vkdata]: [( *v)[k].data[i]] for [v: &mut [Box<S>]], [struct S { len: usize, data: [i32] }]
@@ -87,11 +90,7 @@ Section box_conv.
       (* unfold the box *x, its pointee as the slice place of its elements *)
       tyseq (apply (type_unfold_vplace_own_any_instr _ _ _ vx (PUniq κ PHole) nb (slice_ty i32t));
           [by right|solve_typing]).
-      tyapply type_seq.
-      { apply (type_change_vplace_own_fat_instr _ _ _ vx (PUniq κ PHole) nb PHole
-          (OfTy (slice_ty i32t)) (SliceLty i32t)); [solve_typing|done|apply fhole_conv_slice_unfold|done|done|done|].
-        apply lty_wf_to_slice_unfold; (done || by right). }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_ofty_to_slice_instr _ _ _ vx (Kx κ nb) i32t); [done|solve_typing]).
       (* the element i *)
       tyseq (apply (type_vplace_slice_split_path_instr _ _ _ vx (Kx κ nb) PHole i32t vi);
           [done|done|solve_typing]).
@@ -112,11 +111,7 @@ Section box_conv.
           [done|done|solve_typing]).
       tyseq (apply (type_vplace_slice_join_path_instr _ _ _ vx (Kx κ nb) PHole i32t vi);
           [done|done|solve_typing]).
-      tyapply type_seq.
-      { apply (type_change_vplace_own_fat_instr _ _ _ vx (PUniq κ PHole) nb PHole
-          (SliceLty i32t) (OfTy (slice_ty i32t))); [solve_typing|done|apply fhole_conv_slice_fold|done|done|done|].
-        apply lty_wf_to_slice_fold; (done || by right). }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_slice_to_ofty_instr _ _ _ vx (Kx κ nb) i32t); [done|solve_typing]).
       tyapply type_seq.
       { apply (type_fold_vplace_own_any_instr _ _ _ vx (PUniq κ PHole) nb (slice_ty i32t)).
         solve_typing. }
@@ -151,6 +146,8 @@ Section box_conv.
     (PConcatL PHole (SliceLty (Bs nb)) (ConstLength 1)) (VariableLength (of_val vk))).
   Notation Kvb κ nb vk := (PUniq κ (PConcatR (SliceLty (Bs nb)) (PConcatL (PElem wT PHole)
     (SliceLty (Bs nb)) (ConstLength 1)) (VariableLength (of_val vk)))).
+  Notation Kvp κ nb vk := (PUniq κ (PConcatR (SliceLty (Bs nb)) (PConcatL (PElem wT
+    (POwn nb (PHole (𝔅:=Tₛ)))) (SliceLty (Bs nb)) (ConstLength 1)) (VariableLength (of_val vk)))).
   Notation Kvd κ nb vk := (PUniq κ (PConcatR (SliceLty (Bs nb)) (PConcatL (PElem wT
     (POwn nb (GPField S_head true +[OfTy usizet] (PHole (𝔅:=sliceₛ i32ₛ)) +[])))
     (SliceLty (Bs nb)) (ConstLength 1)) (VariableLength (of_val vk)))).
@@ -214,23 +211,13 @@ Section box_conv.
       tyseq (apply (type_vplace_slice_subslice_to_array_instr _ _ _ vv (PUniq κ PHole) (Kv2 nb vk) (Bs nb) 1);
           [done|done|solve_typing]).
       (* the box ( *v)[k] unfolded into its node; its pointee the place of the fields of S, its
-         tail the slice place of its elements (at the node, in [Owned] mode) *)
+         tail the slice place of its elements (the box converted at its node, in [Owned] mode) *)
       tyseq (apply (type_unfold_vplace_own_any_instr _ _ _ vv (Kvb κ nb vk) nb S_ty);
           [by right|solve_typing]).
-      tyapply type_seq.
-      { apply (type_change_vplace_own_fat_instr _ _ _ vv (Kvb κ nb vk) nb PHole
-          (OfTy S_ty) (tstruct_fplace S_head (+[usizet]: typel [intₛ usize]) i32t));
-          [solve_typing|done|apply fhole_conv_tstruct_unfold|by rewrite lty_fold_tstruct_fplace|
-           by rewrite lty_num_receipts_ofty_tstruct_fplace|apply tstruct_fplace_pat|].
-        intros _. apply lty_wfg_tstruct_fplace; (done || apply _ || by right). }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_change_vplace_own_fat_instr _ _ _ vv (Kvb κ nb vk) nb PHole
-          (GStructLty S_head true (+[OfTy usizet] h++ +[OfTy (slice_ty i32t)]))
-          (GStructLty S_head true (+[OfTy usizet] h++ +[SliceLty i32t])));
-          [solve_typing|done|apply fhole_conv_tail_to_slice|done|done|done|].
-        intros Hw. apply (lty_wfg_tail_change _ S_head +[OfTy usizet] (OfTy (slice_ty i32t)) (SliceLty i32t)); [done| |exact Hw]. split_and!; try done; exact sized. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_unfold_vplace_tstruct_instr _ _ _ vv S_head (Kvp κ nb vk) +[usizet] i32t);
+          [done|solve_typing]).
+      tyseq (apply (type_tstruct_tail_to_slice_instr _ _ _ vv S_head (Kvp κ nb vk) +[OfTy usizet] i32t);
+          [done|done|solve_typing]).
       (* ( *v)[k].data[i] *)
       tyseq (apply (type_vplace_slice_split_path_instr _ _ _ vv (Kvd κ nb vk) PHole i32t vi);
           [done|done|solve_typing]).
@@ -252,21 +239,10 @@ Section box_conv.
       tyseq (apply (type_vplace_slice_join_path_instr _ _ _ vv (Kvd κ nb vk) PHole i32t vi);
           [done|done|solve_typing]).
       (* fold ( *v)[k] *)
-      tyapply type_seq.
-      { apply (type_change_vplace_own_fat_instr _ _ _ vv (Kvb κ nb vk) nb PHole
-          (GStructLty S_head true (+[OfTy usizet] h++ +[SliceLty i32t]))
-          (GStructLty S_head true (+[OfTy usizet] h++ +[OfTy (slice_ty i32t)])));
-          [solve_typing|done|apply fhole_conv_slice_to_tail|done|done|done|].
-        intros Hw. apply (lty_wfg_tail_change _ S_head +[OfTy usizet] (SliceLty i32t) (OfTy (slice_ty i32t)));
-          [done| |exact Hw]. split_and!; done. }
-      { solve_typing. } { reflexivity. }
-      tyapply type_seq.
-      { apply (type_change_vplace_own_fat_instr _ _ _ vv (Kvb κ nb vk) nb PHole
-          (tstruct_fplace S_head (+[usizet]: typel [intₛ usize]) i32t) (OfTy S_ty));
-          [solve_typing|done|apply fhole_conv_tstruct_fold|by rewrite lty_fold_tstruct_fplace|
-           by rewrite lty_num_receipts_ofty_tstruct_fplace|done|].
-        apply lty_wf_to_all=> s'. apply lty_wfg_fold_ofty; [cbn; tauto|done]. }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_tstruct_slice_to_tail_instr _ _ _ vv S_head (Kvp κ nb vk) +[OfTy usizet] i32t);
+          [done|done|solve_typing]).
+      tyseq (apply (type_fold_vplace_tstruct_instr _ _ _ vv S_head (Kvp κ nb vk) +[usizet] i32t);
+          [done|solve_typing]).
       tyapply type_seq.
       { apply (type_fold_vplace_own_any_instr _ _ _ vv (Kvb κ nb vk) nb S_ty). solve_typing. }
       { solve_typing. } { reflexivity. }
@@ -353,11 +329,7 @@ Section box_conv.
       { solve_typing. } { reflexivity. }
       tyseq (apply (type_unfold_vplace_own_any_instr _ _ _ vs (Kb κ) nb (slice_ty i32t));
           [by right|solve_typing]).
-      tyapply type_seq.
-      { apply (type_change_vplace_own_fat_instr _ _ _ vs (Kb κ) nb PHole
-          (OfTy (slice_ty i32t)) (SliceLty i32t)); [solve_typing|done|apply fhole_conv_slice_unfold|done|done|done|].
-        apply lty_wf_to_slice_unfold; (done || by right). }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_ofty_to_slice_instr _ _ _ vs (Kbs κ nb) i32t); [done|solve_typing]).
       (* the element i *)
       tyseq (apply (type_vplace_slice_split_path_instr _ _ _ vs (Kbs κ nb) PHole i32t vi);
           [done|done|solve_typing]).
@@ -378,11 +350,7 @@ Section box_conv.
           [done|done|solve_typing]).
       tyseq (apply (type_vplace_slice_join_path_instr _ _ _ vs (Kbs κ nb) PHole i32t vi);
           [done|done|solve_typing]).
-      tyapply type_seq.
-      { apply (type_change_vplace_own_fat_instr _ _ _ vs (Kb κ) nb PHole
-          (SliceLty i32t) (OfTy (slice_ty i32t))); [solve_typing|done|apply fhole_conv_slice_fold|done|done|done|].
-        apply lty_wf_to_slice_fold; (done || by right). }
-      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_slice_to_ofty_instr _ _ _ vs (Kbs κ nb) i32t); [done|solve_typing]).
       tyapply type_seq.
       { apply (type_fold_vplace_own_any_instr _ _ _ vs (Kb κ) nb (slice_ty i32t)). solve_typing. }
       { solve_typing. } { reflexivity. }

@@ -3377,7 +3377,7 @@ nav ul { margin: 0.1em 0; }
     +[p <a href="#notation-u25c1-u1d65">◁ᵥ</a> <a href="#def-ptr_ty">ptr_ty</a>]
     (λ post '-[x], post -[x.1]).</code></pre>
 <h3 id="structs-with-an-unsized-tail">Structs with an unsized tail</h3>
-<p><code>struct S { .., data: [T] }</code> (<code>design_docs/layout-meta-and-slices.md</code>, §11): MiniRust's <code>Type::Tuple</code> with an <code>unsized_field</code>. Its head is laid out by a head layout, its tail at the end of the head rounded up to the tail's alignment; a pointer to it has the metadata of its tail. It is <code><a href="#def-tstruct-u209b">tstructₛ</a> L 𝔄l = <a href="#def-syn_type">gstructₛ</a> L true 𝔄l</code> (§13): the tail is the last field, the value is the <code><a href="#def-plist">plist</a></code> of the fields, <code>L</code> is the head layout (a <code><a href="#def-struct_layout">struct_layout</a></code>); a sized last field gives the sized instance <code>S&lt;T&gt;</code>. Its owned and shared places use the generic place rules (§13.4): the field step <code><a href="#def-pctx">GPField</a> L true lb K la</code> (the tail is <code><a href="#def-pctx">GPField</a> L true lb K +[]</code>), below <code>Box&lt;S&gt;</code> (stepwise: <code><a href="#def-tctx_unfold_oplace_tstruct">tctx_unfold_oplace_tstruct</a></code>, <code><a href="#def-tctx_oplace_tstruct_tail_to_slice">tctx_oplace_tstruct_tail_to_slice</a></code>) and <code>&amp;S</code> (the shared views); its unique places too: <code>&amp;mut S</code> is the place of its referent (<code><a href="#def-type_unfold_vplace_tstruct_instr">type_unfold_vplace_tstruct_instr</a></code>, <code>type_uniq_tstruct_tail_to_slice_instr</code>), whose head fields and tail elements are siblings folded back for the lender at the root of its referent (<code><a href="#def-lty_uok">lty_uok</a></code>, at <code><a href="#def-ukind">URoot</a></code>/<code><a href="#def-ukind">UTail</a></code>).</p>
+<p><code>struct S { .., data: [T] }</code> (<code>design_docs/layout-meta-and-slices.md</code>, §11): MiniRust's <code>Type::Tuple</code> with an <code>unsized_field</code>. Its head is laid out by a head layout, its tail at the end of the head rounded up to the tail's alignment; a pointer to it has the metadata of its tail. It is <code><a href="#def-tstruct-u209b">tstructₛ</a> L 𝔄l = <a href="#def-syn_type">gstructₛ</a> L true 𝔄l</code> (§13): the tail is the last field, the value is the <code><a href="#def-plist">plist</a></code> of the fields, <code>L</code> is the head layout (a <code><a href="#def-struct_layout">struct_layout</a></code>); a sized last field gives the sized instance <code>S&lt;T&gt;</code>. Its owned and shared places use the generic place rules (§13.4): the field step <code><a href="#def-pctx">GPField</a> L true lb K la</code> (the tail is <code><a href="#def-pctx">GPField</a> L true lb K +[]</code>), below <code>Box&lt;S&gt;</code> (stepwise: <code><a href="#def-tctx_unfold_oplace_tstruct">tctx_unfold_oplace_tstruct</a></code>, <code><a href="#def-tctx_oplace_tstruct_tail_to_slice">tctx_oplace_tstruct_tail_to_slice</a></code>) and <code>&amp;S</code> (the shared views); its unique places too: <code>&amp;mut S</code> is the place of its referent (<code><a href="#def-type_unfold_vplace_tstruct_instr">type_unfold_vplace_tstruct_instr</a></code>, <code><a href="#def-type_tstruct_tail_to_slice_instr">type_tstruct_tail_to_slice_instr</a></code>), whose head fields and tail elements are siblings folded back for the lender at the root of its referent (<code><a href="#def-lty_uok">lty_uok</a></code>, at <code><a href="#def-ukind">URoot</a></code>/<code><a href="#def-ukind">UTail</a></code>).</p>
 <p class="item" id="def-hl_tail_offset"><strong><code>hl_tail_offset</code></strong> — the offset of the tail: the end of the head rounded up to the tail's alignment <span class="loc">lang/minirust.v:3074</span></p>
 <pre><code>Definition hl_tail_offset (H : <a href="#def-struct_layout">struct_layout</a>) (ta : nat) : nat := <a href="#def-align_up">align_up</a> H.(<a href="#def-struct_layout">sl_size</a>) ta.</code></pre>
 <p class="item" id="def-tail_sized_layout"><strong><code>tail_sized_layout</code></strong> — the layout of the struct with a sized tail (MiniRust's <code>full_size_and_align</code>) <span class="loc">lang/minirust.v:3081</span></p>
@@ -7099,31 +7099,6 @@ with ultys_vcleaf : ∀ 𝔄l, <a href="#def-hlist">hlist</a> (λ 𝔅, option (
     I
     (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">OpenedLty</a> (<a href="#def-lty">Moved</a> ty') ty0 κo κl)])
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-fhole_ok"><strong><code>fhole_ok</code></strong> — the facts of a hole at a fat position below a box node: valid metadata; at the whole pointee (<code>al</code>), the alignment of an unsized pointee <span class="loc">typing/slice_own_place.v:68</span></p>
-<pre><code>Definition fhole_ok {𝔅} (al: bool) (y: ~~𝔅) (l: <a href="#def-thin_ptr">thin_ptr</a>) : Prop :=
-  <a href="#def-pm_valid">pm_valid</a> (<a href="#def-syn_pmeta">syn_pmeta</a> y) ∧ (al = true → <a href="#def-syn_sized">syn_sized</a> 𝔅 = false → <a href="#def-thin_ptr_aligned">thin_ptr_aligned</a> l (<a href="#def-syn_align">syn_align</a> 𝔅)).</code></pre>
-<p class="item" id="def-fhole_conv"><strong><code>fhole_conv</code></strong> — a conversion of a hole at a fat position in <code><a href="#def-bor_kind">Owned</a></code> mode under the facts of the hole (<code><a href="#def-fhole_ok">fhole_ok</a></code>: valid metadata, and, at the whole pointee of a box, the alignment of an unsized hole); instances <code>fhole_conv_slice_unfold</code>/<code>_fold</code>, <code>fhole_conv_tstruct_unfold</code>/<code>_fold</code>, <code>fhole_conv_tail_to_slice</code>/<code>fhole_conv_slice_to_tail</code> (G-b of nested-box-slice-places.md) <span class="loc">typing/slice_own_place.v:74</span></p>
-<pre><code>Definition fhole_conv {𝔅} (al: bool) (lt lt': <a href="#def-lty">lty</a> 𝔅) : Prop :=
-  (∀ y ζm q ζl, <a href="#def-prfn_rsv">prfn_rsv</a> (<a href="#def-lty_rfn">lty_rfn</a> lt y ζm q) ζl → <a href="#def-prfn_rsv">prfn_rsv</a> (<a href="#def-lty_rfn">lty_rfn</a> lt' y ζm q) ζl) ∧
-  ∀ iv m y ζm q tπ d g tid l, <a href="#def-fhole_ok">fhole_ok</a> al y l →
-    <a href="#def-ltype_obown">ltype_obown</a> false false true iv lt m (<a href="#def-lty_pat">lty_pat</a> lt) (<a href="#def-lty_rfn">lty_rfn</a> lt y ζm q) tπ d g tid l ⊢
-    ∃ tπ', ⌜hole_keep (<a href="#def-lty_rfn">lty_rfn</a> lt y ζm q) (<a href="#def-lty_rfn">lty_rfn</a> lt' y ζm q) tπ tπ'⌝ ∗
-      <a href="#def-ltype_obown">ltype_obown</a> false false true iv lt' m (<a href="#def-lty_pat">lty_pat</a> lt') (<a href="#def-lty_rfn">lty_rfn</a> lt' y ζm q) tπ' d g tid l.</code></pre>
-<p class="item" id="def-type_change_vplace_own_fat_instr"><strong><code>type_change_vplace_own_fat_instr</code></strong> — the pointee of a nested box below unique borrows converted at the box node (<code><a href="#def-fhole_conv">fhole_conv</a></code>): in <code><a href="#def-bor_kind">Owned</a></code> mode, or at the whole referent of a unique borrow (<code><a href="#def-bor_kind">Uniq</a></code> mode); e.g. <code><a href="#def-lty">OfTy</a> (<a href="#def-slice_ty">slice_ty</a> ty)</code> ⇄ <code><a href="#def-lty">SliceLty</a> ty</code>, a struct with a slice tail ⇄ its fields, the tail ⇄ its slice place (G-b) <span class="loc">typing/place_fat.v:2760</span></p>
-<pre><code>Lemma type_change_vplace_own_fat_instr {𝔄h ℭ 𝔄} E L I p (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">boxₛ</a> ℭ) 𝔄) `{!<a href="#def-PctxNoShr">PctxNoShr</a> K}
-    `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} n (K2: <a href="#def-pctx">pctx</a> 𝔄h ℭ) `{!<a href="#def-PctxOwnedPath">PctxOwnedPath</a> K2} (lt lt': <a href="#def-lty">lty</a> 𝔄h) :
-  <a href="#def-lctx_lft_alive">lctx_lft_alive</a> E L (<a href="#def-pctx_lft">pctx_lft</a> K) →
-  <a href="#def-pctx_fat">pctx_fat</a> K2 true = true →
-  <a href="#def-fhole_conv">fhole_conv</a> (<a href="#def-pctx_holeb">pctx_holeb</a> K2) lt lt' →
-  <a href="#def-lty_fold">lty_fold</a> lt' = <a href="#def-lty_fold">lty_fold</a> lt →
-  (∀ e mm, <a href="#def-lty_num_receipts">lty_num_receipts</a> lt' e mm ≤ <a href="#def-lty_num_receipts">lty_num_receipts</a> lt e mm) →
-  <a href="#def-pat_blk_lfts">pat_blk_lfts</a> (<a href="#def-lty_pat">lty_pat</a> (<a href="#def-pctx_plug">pctx_plug</a> K2 lt')) = [] →
-  <a href="#def-lty_wf_to">lty_wf_to</a> (<a href="#def-pctx_pos">pctx_pos</a> (<a href="#def-pctx_app">pctx_app</a> K (<a href="#def-POwn">POwn</a> n K2))) lt lt' →
-  <a href="#def-typed_instr">typed_instr</a> E L I
-    +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">OwnPtrLty</a> n (<a href="#def-pctx_plug">pctx_plug</a> K2 lt))]
-    (<a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a>)
-    (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">OwnPtrLty</a> n (<a href="#def-pctx_plug">pctx_plug</a> K2 lt'))])
-    (λ post '-[x], post -[x]).</code></pre>
 <h3 id="read-move-write-memcpy">Read, move, write, memcpy</h3>
 <p class="item" id="def-type_read_place_instr"><strong><code>type_read_place_instr</code></strong> — copy out of any readable place (a leaf, or a struct or the slice place of an array as a whole, <code><a href="#def-lty_rleaf">lty_rleaf_comp</a></code>: in <code><a href="#def-bor_kind">Owned</a></code> mode or at the whole referent of a unique borrow, or in a view at any hole, through boxes, nested unique borrows and shared references, <code>lty_not_rsv</code>) <span class="loc">typing/place_read.v:1965</span></p>
 <pre><code>Lemma type_read_place_instr {𝔅 𝔄} E L I p (K: <a href="#def-pctx">pctx</a> 𝔅 𝔄) `{!<a href="#def-PctxVRoot">PctxVRoot</a> K}
@@ -7815,7 +7790,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
   end.</code></pre>
 <h3 id="unfold-and-fold">Unfold and fold</h3>
 <h4 id="boxes-references-structs-arrays-enums">Boxes, references, structs, arrays, enums</h4>
-<p class="item" id="def-type_unfold_vplace_struct_instr"><strong><code>type_unfold_vplace_struct_instr</code></strong> — struct into <code><a href="#def-StructLty">StructLty</a></code> of its fields <span class="loc">typing/place_view.v:383</span></p>
+<p class="item" id="def-type_unfold_vplace_struct_instr"><strong><code>type_unfold_vplace_struct_instr</code></strong> — struct into <code><a href="#def-StructLty">StructLty</a></code> of its fields <span class="loc">typing/place_view.v:523</span></p>
 <pre><code>Lemma type_unfold_vplace_struct_instr {𝔅l 𝔄} `{!TCForall <a href="#def-Sized">Sized</a> 𝔅l} E L I p Lay
     (K: <a href="#def-pctx">pctx</a> (<a href="#def-struct-u209b">structₛ</a> Lay 𝔅l) 𝔄)
     `{!<a href="#def-PctxNoRes">PctxNoRes</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} (tyl: <a href="#def-typel">typel</a> 𝔅l) :
@@ -7825,7 +7800,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (<a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a>)
     (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-StructLty">StructLty</a> Lay (<a href="#def-hmap">hmap</a> (λ _ ty, <a href="#def-lty">OfTy</a> ty) tyl))])
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-type_fold_vplace_struct_instr"><strong><code>type_fold_vplace_struct_instr</code></strong> — fields back into the struct <span class="loc">typing/place_view.v:395</span></p>
+<p class="item" id="def-type_fold_vplace_struct_instr"><strong><code>type_fold_vplace_struct_instr</code></strong> — fields back into the struct <span class="loc">typing/place_view.v:535</span></p>
 <pre><code>Lemma type_fold_vplace_struct_instr {𝔅l 𝔄} E L I p Lay (K: <a href="#def-pctx">pctx</a> (<a href="#def-struct-u209b">structₛ</a> Lay 𝔅l) 𝔄)
     `{!<a href="#def-PctxNoRes">PctxNoRes</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} (tyl: <a href="#def-typel">typel</a> 𝔅l) :
   <a href="#def-lctx_lft_alive">lctx_lft_alive</a> E L (<a href="#def-pctx_lft">pctx_lft</a> K) →
@@ -7834,7 +7809,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (<a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a>)
     (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">OfTy</a> (<a href="#def-struct_ty">struct_ty</a> Lay tyl))])
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-type_unfold_vplace_uniq_instr"><strong><code>type_unfold_vplace_uniq_instr</code></strong> — nested <code>&amp;uniq</code> into <code><a href="#def-lty">UniqLty</a></code> <span class="loc">typing/place_view.v:407</span></p>
+<p class="item" id="def-type_unfold_vplace_uniq_instr"><strong><code>type_unfold_vplace_uniq_instr</code></strong> — nested <code>&amp;uniq</code> into <code><a href="#def-lty">UniqLty</a></code> <span class="loc">typing/place_view.v:547</span></p>
 <pre><code>Lemma type_unfold_vplace_uniq_instr {𝔅 𝔄} E L I p (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">uniq_borₛ</a> 𝔅) 𝔄) `{!<a href="#def-PctxNoRes">PctxNoRes</a> K}
     `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} (ty: <a href="#def-type">type</a> 𝔅) κ' :
   <a href="#def-lctx_lft_alive">lctx_lft_alive</a> E L (<a href="#def-pctx_lft">pctx_lft</a> K ⊓ κ') →
@@ -7843,7 +7818,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (<a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a>)
     (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">UniqLty</a> (<a href="#def-lty">OfTy</a> ty) κ')])
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-type_fold_vplace_uniq_instr"><strong><code>type_fold_vplace_uniq_instr</code></strong> — … and back <span class="loc">typing/place_view.v:418</span></p>
+<p class="item" id="def-type_fold_vplace_uniq_instr"><strong><code>type_fold_vplace_uniq_instr</code></strong> — … and back <span class="loc">typing/place_view.v:558</span></p>
 <pre><code>Lemma type_fold_vplace_uniq_instr {𝔅 𝔄} E L I p (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">uniq_borₛ</a> 𝔅) 𝔄) `{!<a href="#def-PctxNoRes">PctxNoRes</a> K}
     `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} (ty: <a href="#def-type">type</a> 𝔅) κ' :
   <a href="#def-lctx_lft_alive">lctx_lft_alive</a> E L (<a href="#def-pctx_lft">pctx_lft</a> K) →
@@ -7873,7 +7848,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (<a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a>)
     (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">OfTy</a> (<a href="#def-own_ty">own_ty</a> n ty))])
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-type_unfold_vplace_shr_instr"><strong><code>type_unfold_vplace_shr_instr</code></strong> — nested <code>&amp;shr</code> into <code><a href="#def-lty">ShrLty</a></code> <span class="loc">typing/place_view.v:431</span></p>
+<p class="item" id="def-type_unfold_vplace_shr_instr"><strong><code>type_unfold_vplace_shr_instr</code></strong> — nested <code>&amp;shr</code> into <code><a href="#def-lty">ShrLty</a></code> <span class="loc">typing/place_view.v:571</span></p>
 <pre><code>Lemma type_unfold_vplace_shr_instr {𝔅 𝔄} E L I p (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">at_thin_ptrₛ</a> 𝔅) 𝔄) `{!<a href="#def-PctxNoRes">PctxNoRes</a> K}
     `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} κ (ty: <a href="#def-type">type</a> 𝔅) :
   <a href="#def-lctx_lft_alive">lctx_lft_alive</a> E L (<a href="#def-pctx_lft">pctx_lft</a> K) →
@@ -7882,7 +7857,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (<a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a>)
     (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">ShrLty</a> (<a href="#def-lty">OfTy</a> ty) κ)])
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-type_fold_vplace_shr_instr"><strong><code>type_fold_vplace_shr_instr</code></strong> — … and back <span class="loc">typing/place_view.v:443</span></p>
+<p class="item" id="def-type_fold_vplace_shr_instr"><strong><code>type_fold_vplace_shr_instr</code></strong> — … and back <span class="loc">typing/place_view.v:583</span></p>
 <pre><code>Lemma type_fold_vplace_shr_instr {𝔅 𝔄} E L I p (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">at_thin_ptrₛ</a> 𝔅) 𝔄) `{!<a href="#def-PctxNoRes">PctxNoRes</a> K}
     `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} κ (ty: <a href="#def-type">type</a> 𝔅) :
   <a href="#def-lctx_lft_alive">lctx_lft_alive</a> E L (<a href="#def-pctx_lft">pctx_lft</a> K) →
@@ -7910,7 +7885,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (<a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a>)
     (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">OfTy</a> (<a href="#def-array_ty">array_ty</a> n ty))])
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-type_fold_vplace_sum_deep_instr"><strong><code>type_fold_vplace_sum_deep_instr</code></strong> — fold a <code><a href="#def-lty">SumLty</a></code> (variant known) back into the enum type <span class="loc">typing/place_view.v:479</span></p>
+<p class="item" id="def-type_fold_vplace_sum_deep_instr"><strong><code>type_fold_vplace_sum_deep_instr</code></strong> — fold a <code><a href="#def-lty">SumLty</a></code> (variant known) back into the enum type <span class="loc">typing/place_view.v:619</span></p>
 <pre><code>Lemma type_fold_vplace_sum_deep_instr {EL 𝔄l 𝔄} E L I p (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">enumₛ</a> EL 𝔄l) 𝔄) `{!<a href="#def-PctxNoRes">PctxNoRes</a> K}
     `{!<a href="#def-PctxVRoot">PctxVRoot</a> K}
     (tyl: <a href="#def-typel">typel</a> 𝔄l) i :
@@ -7989,7 +7964,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (λ _, +[p <a href="#notation-u25c1-u1d65">◁ᵥ</a> &amp;uniq{κ} (<a href="#def-slice_ty">slice_ty</a> ty)])
     (λ post '-[x], λ mask π, ∀ (d g: nat) (idx: <a href="#def-Idx">Idx</a>),
       post -[<a href="#def-uniq_bor_set_meta">uniq_bor_set_meta</a> (𝔄:=<a href="#def-syn_type">sliceₛ</a> 𝔄) x.1 d g idx] mask π).</code></pre>
-<p class="item" id="def-type_vplace_ofty_to_slice_instr"><strong><code>type_vplace_ofty_to_slice_instr</code></strong> — the slice leaf at a whole unsized hole (<code><a href="#def-pctx_fhole">pctx_fhole</a> K</code>: the whole referent of the innermost unique borrow, or a hole of a view) as the slice place of its elements; also <code>type_vplace_slice_to_ofty_instr</code> <span class="loc">typing/slice_uniq_place.v:385</span></p>
+<p class="item" id="def-type_vplace_ofty_to_slice_instr"><strong><code>type_vplace_ofty_to_slice_instr</code></strong> — the slice leaf at a whole unsized hole (<code><a href="#def-pctx_fhole">pctx_fhole</a> K</code>: the whole referent of the innermost unique borrow, a hole on a tail path of the pointee of a nested box, or a hole of a view) as the slice place of its elements <span class="loc">typing/place_fat.v:2858</span></p>
 <pre><code>Lemma type_vplace_ofty_to_slice_instr {𝔄 𝔅} `{!<a href="#def-Sized">Sized</a> 𝔄} E L I p (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">sliceₛ</a> 𝔄) 𝔅)
     `{!<a href="#def-PctxNoRes">PctxNoRes</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} (ty: <a href="#def-type">type</a> 𝔄) :
   <a href="#def-pctx_fhole">pctx_fhole</a> K →
@@ -7999,10 +7974,45 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (<a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a>)
     (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">SliceLty</a> ty)])
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-pctx_fhole"><strong><code>pctx_fhole</code></strong> — the hole is a whole place of its own metadata: the whole referent of the innermost unique borrow below no shared reference, or a hole of a view not below a resolved unique borrow <span class="loc">typing/place_view.v:344</span></p>
+<p class="item" id="def-type_vplace_slice_to_ofty_instr"><strong><code>type_vplace_slice_to_ofty_instr</code></strong> — and back, at a hole of <code><a href="#def-pctx_fwhole">pctx_fwhole</a> K</code> (below no shared reference, only the whole pointee of a nested box: the alignment of the slice) <span class="loc">typing/place_fat.v:2880</span></p>
+<pre><code>Lemma type_vplace_slice_to_ofty_instr {𝔄 𝔅} `{!<a href="#def-Sized">Sized</a> 𝔄} E L I p (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">sliceₛ</a> 𝔄) 𝔅)
+    `{!<a href="#def-PctxNoRes">PctxNoRes</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} (ty: <a href="#def-type">type</a> 𝔄) :
+  <a href="#def-pctx_fwhole">pctx_fwhole</a> K →
+  <a href="#def-lctx_lft_alive">lctx_lft_alive</a> E L (<a href="#def-pctx_lft">pctx_lft</a> K) →
+  <a href="#def-typed_instr">typed_instr</a> E L I
+    +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">SliceLty</a> ty)]
+    (<a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a>)
+    (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">OfTy</a> (<a href="#def-slice_ty">slice_ty</a> ty))])
+    (λ post '-[x], post -[x]).</code></pre>
+<p class="item" id="def-pctx_fhole"><strong><code>pctx_fhole</code></strong> — the hole is a whole place of its own metadata: below no shared reference, the whole referent of the innermost unique borrow or a hole on a tail path of the pointee of a box that is not the root (<code><a href="#def-pctx_nbfat">pctx_nbfat</a> false</code>); or a hole of a view not below a resolved unique borrow <span class="loc">typing/place_view.v:373</span></p>
 <pre><code>Definition pctx_fhole {𝔅 𝔄} (K: <a href="#def-pctx">pctx</a> 𝔅 𝔄) : bool :=
-  if <a href="#def-pctx_no_shr">pctx_no_shr</a> K then (if <a href="#def-pctx_uend">pctx_uend</a> K is Some _ then true else false)
+  if <a href="#def-pctx_no_shr">pctx_no_shr</a> K then (if <a href="#def-pctx_uend">pctx_uend</a> K is Some _ then true else false) || <a href="#def-pctx_nbfat">pctx_nbfat</a> false K
   else negb (<a href="#def-wpos">wp_res</a> (<a href="#def-pctx_pos">pctx_pos</a> K)).</code></pre>
+<p class="item" id="def-pctx_fwhole"><strong><code>pctx_fwhole</code></strong> — the same, with only the whole pointee of a box that is not the root (<code><a href="#def-pctx_nbfat">pctx_nbfat</a> true</code>) below no shared reference <span class="loc">typing/place_view.v:379</span></p>
+<pre><code>Definition pctx_fwhole {𝔅 𝔄} (K: <a href="#def-pctx">pctx</a> 𝔅 𝔄) : bool :=
+  if <a href="#def-pctx_no_shr">pctx_no_shr</a> K then (if <a href="#def-pctx_uend">pctx_uend</a> K is Some _ then true else false) || <a href="#def-pctx_nbfat">pctx_nbfat</a> true K
+  else negb (<a href="#def-wpos">wp_res</a> (<a href="#def-pctx_pos">pctx_pos</a> K)).</code></pre>
+<p class="item" id="def-pctx_nbfat"><strong><code>pctx_nbfat</code></strong> — the hole is on a tail path of the pointee of a box that is not the root of the place (<code>w</code>: the whole pointee) <span class="loc">typing/place_view.v:366</span></p>
+<pre><code>Definition pctx_nbfat {𝔅 𝔄} (w: bool) (K: <a href="#def-pctx">pctx</a> 𝔅 𝔄) : bool :=
+  match K with <a href="#def-pctx">GPOwn</a> _ _ K | <a href="#def-pctx">PUniq</a> _ K =&gt; <a href="#def-pctx_nbin">pctx_nbin</a> w K | _ =&gt; false end.</code></pre>
+<p class="item" id="def-pctx_nbin"><strong><code>pctx_nbin</code></strong> — the hole is on a tail path of the pointee of a box of the context: <code>K = <a href="#def-pctx_app">pctx_app</a> K0 (<a href="#def-POwn">POwn</a> n K2)</code> with <code><a href="#def-pctx_btail">pctx_btail</a> w K2</code> <span class="loc">typing/place_view.v:355</span></p>
+<pre><code>Fixpoint pctx_nbin {𝔅 𝔄} (w: bool) (K: <a href="#def-pctx">pctx</a> 𝔅 𝔄) : bool :=
+  match K with
+  | <a href="#def-pctx">PHole</a> | <a href="#def-pctx">PShr</a> _ _ | <a href="#def-pctx">PResUniq</a> _ _ =&gt; false
+  | <a href="#def-pctx">GPOwn</a> b _ K =&gt; (negb b &amp;&amp; <a href="#def-pctx_btail">pctx_btail</a> w K) || pctx_nbin w K
+  | <a href="#def-pctx">GPField</a> _ _ _ K _ | <a href="#def-pctx">PSum</a> _ _ _ _ K | <a href="#def-pctx">PUnionF</a> _ _ _ _ _ K | <a href="#def-pctx">PElem</a> _ K | <a href="#def-pctx">PUniq</a> _ K
+  | <a href="#def-pctx">PConcatL</a> K _ _ | <a href="#def-pctx">PConcatR</a> _ K _ | <a href="#def-pctx">PAsSlice</a> _ _ K | <a href="#def-pctx">POpened</a> _ _ _ K
+  | <a href="#def-pctx">PAsArray</a> _ _ _ K =&gt; pctx_nbin w K
+  end.</code></pre>
+<p class="item" id="def-pctx_btail"><strong><code>pctx_btail</code></strong> — the context is a tail path whose head fields block no lifetime (<code>w</code>: the empty context only) <span class="loc">typing/place_view.v:344</span></p>
+<pre><code>Fixpoint pctx_btail {𝔅 𝔄} (w: bool) (K: <a href="#def-pctx">pctx</a> 𝔅 𝔄) : bool :=
+  match K with
+  | <a href="#def-pctx">PHole</a> =&gt; true
+  | <a href="#def-pctx">GPField</a> _ u lb K la =&gt; negb w &amp;&amp; u &amp;&amp; <a href="#def-hnilb">hnilb</a> la &amp;&amp;
+      (if <a href="#def-pat_blk_lfts">pat_blk_lfts</a> (<a href="#def-lpat">PatStruct</a> (<a href="#def-hcmap">hcmap</a> (λ _ lt, <a href="#def-lty_pat">lty_pat</a> lt) lb)) is [] then true else false) &amp;&amp;
+      pctx_btail w K
+  | _ =&gt; false
+  end.</code></pre>
 <h4 id="boxes-and-fat-positions-in-owned-places">Boxes and fat positions in owned places</h4>
 <p class="item" id="def-tctx_own_to_oplace_gen"><strong><code>tctx_own_to_oplace_gen</code></strong> — a box of any pointee that is sized or has a length (e.g. a slice) as an owned place whose leaf at the root is the whole pointee <span class="loc">typing/place_own.v:355</span></p>
 <pre><code>Lemma tctx_own_to_oplace_gen {𝔄} E L p n (ty: <a href="#def-type">type</a> 𝔄) :
@@ -8020,26 +8030,26 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     +[p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n'} <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">OfTy</a> (<a href="#def-own_ty">own_ty</a> n ty))]
     +[p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n'} <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">OwnPtrLty</a> n (<a href="#def-lty">OfTy</a> ty))]
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-tctx_own_slice_to_oplace"><strong><code>tctx_own_slice_to_oplace</code></strong> — a box of a slice as the place of its pointee, the slice place of its elements (<code>p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n} <a href="#def-lty">SliceLty</a> ty</code>, rooted at the fat pointer) <span class="loc">typing/slice_own_place.v:323</span></p>
+<p class="item" id="def-tctx_own_slice_to_oplace"><strong><code>tctx_own_slice_to_oplace</code></strong> — a box of a slice as the place of its pointee, the slice place of its elements (<code>p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n} <a href="#def-lty">SliceLty</a> ty</code>, rooted at the fat pointer) <span class="loc">typing/slice_own_place.v:330</span></p>
 <pre><code>Lemma tctx_own_slice_to_oplace {𝔄} `{!<a href="#def-Sized">Sized</a> 𝔄} E L p n (ty: <a href="#def-type">type</a> 𝔄) :
   <a href="#def-tctx_incl">tctx_incl</a> E L
     +[p <a href="#notation-u25c1-u1d65">◁ᵥ</a> <a href="#def-own_ty">own_ty</a> n (<a href="#def-slice_ty">slice_ty</a> ty)]
     +[p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n} <a href="#def-lty">SliceLty</a> ty]
     (λ post '-[a], post -[(a, [])]).</code></pre>
-<p class="item" id="def-tctx_oplace_slice_to_own"><strong><code>tctx_oplace_slice_to_own</code></strong> — and back <span class="loc">typing/slice_own_place.v:353</span></p>
+<p class="item" id="def-tctx_oplace_slice_to_own"><strong><code>tctx_oplace_slice_to_own</code></strong> — and back <span class="loc">typing/slice_own_place.v:360</span></p>
 <pre><code>Lemma tctx_oplace_slice_to_own {𝔄} `{!<a href="#def-Sized">Sized</a> 𝔄} E L p n (ty: <a href="#def-type">type</a> 𝔄) :
   <a href="#def-tctx_incl">tctx_incl</a> E L
     +[p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n} <a href="#def-lty">SliceLty</a> ty]
     +[p <a href="#notation-u25c1-u1d65">◁ᵥ</a> <a href="#def-own_ty">own_ty</a> n (<a href="#def-slice_ty">slice_ty</a> ty)]
     (λ post '-[x], post -[x.1]).</code></pre>
-<p class="item" id="def-tctx_oplace_own_slice_unfold"><strong><code>tctx_oplace_own_slice_unfold</code></strong> — a box of a slice inside an owned place (a field, an element, at any depth) as the slice place of its elements <span class="loc">typing/slice_own_place.v:469</span></p>
+<p class="item" id="def-tctx_oplace_own_slice_unfold"><strong><code>tctx_oplace_own_slice_unfold</code></strong> — a box of a slice inside an owned place (a field, an element, at any depth) as the slice place of its elements <span class="loc">typing/slice_own_place.v:476</span></p>
 <pre><code>Lemma tctx_oplace_own_slice_unfold {𝔄 ℭ} `{!<a href="#def-Sized">Sized</a> 𝔄} E L p n' (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">boxₛ</a> (<a href="#def-syn_type">sliceₛ</a> 𝔄)) ℭ)
     `{!<a href="#def-PctxOwnedPath">PctxOwnedPath</a> K} n (ty: <a href="#def-type">type</a> 𝔄) :
   <a href="#def-tctx_incl">tctx_incl</a> E L
     +[p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n'} <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">OwnPtrLty</a> n (<a href="#def-lty">OfTy</a> (<a href="#def-slice_ty">slice_ty</a> ty)))]
     +[p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n'} <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">OwnPtrLty</a> n (<a href="#def-lty">SliceLty</a> ty))]
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-tctx_oplace_own_slice_fold"><strong><code>tctx_oplace_own_slice_fold</code></strong> — and back <span class="loc">typing/slice_own_place.v:479</span></p>
+<p class="item" id="def-tctx_oplace_own_slice_fold"><strong><code>tctx_oplace_own_slice_fold</code></strong> — and back <span class="loc">typing/slice_own_place.v:486</span></p>
 <pre><code>Lemma tctx_oplace_own_slice_fold {𝔄 ℭ} `{!<a href="#def-Sized">Sized</a> 𝔄} E L p n' (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">boxₛ</a> (<a href="#def-syn_type">sliceₛ</a> 𝔄)) ℭ)
     `{!<a href="#def-PctxOwnedPath">PctxOwnedPath</a> K} n (ty: <a href="#def-type">type</a> 𝔄) :
   <a href="#def-tctx_incl">tctx_incl</a> E L
@@ -8059,7 +8069,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     +[p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n} <a href="#def-lty">OfTy</a> (<a href="#def-slice_ty">slice_ty</a> ty)]
     (λ post '-[x], post -[(x.1, [])]).</code></pre>
 <h4 id="structs-with-an-unsized-tail-1">Structs with an unsized tail</h4>
-<p class="item" id="def-type_unfold_vplace_tstruct_instr"><strong><code>type_unfold_vplace_tstruct_instr</code></strong> — the leaf <code><a href="#def-lty">OfTy</a> S</code> of a struct with a slice tail at a whole unsized hole (<code><a href="#def-pctx_fhole">pctx_fhole</a> K</code>: the whole referent of a unique borrow, or a hole of a view) unfolded into the place of its head fields and of its tail as a leaf at a fat position (<code><a href="#def-tstruct_fplace">tstruct_fplace</a></code>, stepwise) <span class="loc">typing/place_fat.v:1824</span></p>
+<p class="item" id="def-type_unfold_vplace_tstruct_instr"><strong><code>type_unfold_vplace_tstruct_instr</code></strong> — the leaf <code><a href="#def-lty">OfTy</a> S</code> of a struct with a slice tail at a whole unsized hole (<code><a href="#def-pctx_fhole">pctx_fhole</a> K</code>: the whole referent of a unique borrow, a hole on a tail path of the pointee of a nested box, or a hole of a view) unfolded into the place of its head fields and of its tail as a leaf at a fat position (<code><a href="#def-tstruct_fplace">tstruct_fplace</a></code>, stepwise) <span class="loc">typing/place_fat.v:2757</span></p>
 <pre><code>Lemma type_unfold_vplace_tstruct_instr {𝔄l 𝔅 𝔄} `{!TCForall <a href="#def-Sized">Sized</a> 𝔄l} `{!<a href="#def-Sized">Sized</a> 𝔅} E L I p H
     (K: <a href="#def-pctx">pctx</a> (<a href="#def-tstruct-u209b">tstructₛ</a> H (𝔄l ++ [<a href="#def-syn_type">sliceₛ</a> 𝔅])) 𝔄) `{!<a href="#def-PctxNoRes">PctxNoRes</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K}
     (tyl: <a href="#def-typel">typel</a> 𝔄l) (ty: <a href="#def-type">type</a> 𝔅) :
@@ -8070,7 +8080,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (<a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a>)
     (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-tstruct_fplace">tstruct_fplace</a> H tyl ty)])
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-type_fold_vplace_tstruct_instr"><strong><code>type_fold_vplace_tstruct_instr</code></strong> — and back <span class="loc">typing/place_fat.v:1859</span></p>
+<p class="item" id="def-type_fold_vplace_tstruct_instr"><strong><code>type_fold_vplace_tstruct_instr</code></strong> — and back <span class="loc">typing/place_fat.v:2782</span></p>
 <pre><code>Lemma type_fold_vplace_tstruct_instr {𝔄l 𝔅 𝔄} `{!<a href="#def-Sized">Sized</a> 𝔅} E L I p H
     (K: <a href="#def-pctx">pctx</a> (<a href="#def-tstruct-u209b">tstructₛ</a> H (𝔄l ++ [<a href="#def-syn_type">sliceₛ</a> 𝔅])) 𝔄) `{!<a href="#def-PctxNoRes">PctxNoRes</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K}
     (tyl: <a href="#def-typel">typel</a> 𝔄l) (ty: <a href="#def-type">type</a> 𝔅) :
@@ -8081,7 +8091,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (<a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a>)
     (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">OfTy</a> (<a href="#def-tstruct_ty">tstruct_ty</a> H (tyl h++ +[<a href="#def-slice_ty">slice_ty</a> ty])))])
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-tctx_unfold_oplace_tstruct"><strong><code>tctx_unfold_oplace_tstruct</code></strong> — the leaf <code><a href="#def-lty">OfTy</a> S</code> of a struct with a slice tail at a fat position of an owned place unfolded into its head fields and its tail as a leaf (<code><a href="#def-tstruct_fplace">tstruct_fplace</a></code>; a box of <code>S</code> with <code><a href="#def-tctx_own_to_oplace_gen">tctx_own_to_oplace_gen</a></code>) <span class="loc">typing/place_fat.v:2173</span></p>
+<p class="item" id="def-tctx_unfold_oplace_tstruct"><strong><code>tctx_unfold_oplace_tstruct</code></strong> — the leaf <code><a href="#def-lty">OfTy</a> S</code> of a struct with a slice tail at a fat position of an owned place unfolded into its head fields and its tail as a leaf (<code><a href="#def-tstruct_fplace">tstruct_fplace</a></code>; a box of <code>S</code> with <code><a href="#def-tctx_own_to_oplace_gen">tctx_own_to_oplace_gen</a></code>) <span class="loc">typing/place_fat.v:2139</span></p>
 <pre><code>Lemma tctx_unfold_oplace_tstruct {𝔄l 𝔅 𝔄} `{!TCForall <a href="#def-Sized">Sized</a> 𝔄l} `{!<a href="#def-Sized">Sized</a> 𝔅} E L p n H
     (K: <a href="#def-pctx">pctx</a> (<a href="#def-tstruct-u209b">tstructₛ</a> H (𝔄l ++ [<a href="#def-syn_type">sliceₛ</a> 𝔅])) 𝔄) `{!<a href="#def-PctxOwnedPath">PctxOwnedPath</a> K} (tyl: <a href="#def-typel">typel</a> 𝔄l) (ty: <a href="#def-type">type</a> 𝔅) :
   <a href="#def-pctx_hfat">pctx_hfat</a> K true = true →
@@ -8089,7 +8099,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     +[p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n} <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">OfTy</a> (<a href="#def-tstruct_ty">tstruct_ty</a> H (tyl h++ +[<a href="#def-slice_ty">slice_ty</a> ty])))]
     +[p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n} <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-tstruct_fplace">tstruct_fplace</a> H tyl ty)]
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-tctx_unfold_oplace_tstruct_vtable"><strong><code>tctx_unfold_oplace_tstruct_vtable</code></strong> — the leaf <code><a href="#def-lty">OfTy</a> S</code> of a struct with an unsized tail (e.g. a trait-object tail, <code>S&lt;dyn Tr&gt;</code>) at a fat position of an owned place unfolded into its fields as leaves (<code><a href="#def-tstruct_lplace">tstruct_lplace</a></code>; the tail at the offset of its value-dependent alignment) <span class="loc">typing/place_fat.v:2876</span></p>
+<p class="item" id="def-tctx_unfold_oplace_tstruct_vtable"><strong><code>tctx_unfold_oplace_tstruct_vtable</code></strong> — the leaf <code><a href="#def-lty">OfTy</a> S</code> of a struct with an unsized tail (e.g. a trait-object tail, <code>S&lt;dyn Tr&gt;</code>) at a fat position of an owned place unfolded into its fields as leaves (<code><a href="#def-tstruct_lplace">tstruct_lplace</a></code>; the tail at the offset of its value-dependent alignment) <span class="loc">typing/place_fat.v:2991</span></p>
 <pre><code>Lemma tctx_unfold_oplace_tstruct_vtable {𝔄l 𝔗 𝔄} `{!TCForall <a href="#def-Sized">Sized</a> 𝔄l} E L p n H
     (K: <a href="#def-pctx">pctx</a> (<a href="#def-tstruct-u209b">tstructₛ</a> H (𝔄l ++ [𝔗])) 𝔄) `{!<a href="#def-PctxOwnedPath">PctxOwnedPath</a> K} (tyl: <a href="#def-typel">typel</a> 𝔄l) (ty: <a href="#def-type">type</a> 𝔗) :
   <a href="#def-pctx_hfat">pctx_hfat</a> K true = true →
@@ -8097,7 +8107,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     +[p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n} <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">OfTy</a> (<a href="#def-tstruct_ty">tstruct_ty</a> H (tyl h++ +[ty])))]
     +[p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n} <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-tstruct_lplace">tstruct_lplace</a> H tyl ty)]
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-tctx_fold_oplace_tstruct"><strong><code>tctx_fold_oplace_tstruct</code></strong> — and back <span class="loc">typing/place_fat.v:2201</span></p>
+<p class="item" id="def-tctx_fold_oplace_tstruct"><strong><code>tctx_fold_oplace_tstruct</code></strong> — and back <span class="loc">typing/place_fat.v:2167</span></p>
 <pre><code>Lemma tctx_fold_oplace_tstruct {𝔄l 𝔅 𝔄} `{!<a href="#def-Sized">Sized</a> 𝔅} E L p n H
     (K: <a href="#def-pctx">pctx</a> (<a href="#def-tstruct-u209b">tstructₛ</a> H (𝔄l ++ [<a href="#def-syn_type">sliceₛ</a> 𝔅])) 𝔄) `{!<a href="#def-PctxOwnedPath">PctxOwnedPath</a> K} (tyl: <a href="#def-typel">typel</a> 𝔄l) (ty: <a href="#def-type">type</a> 𝔅) :
   <a href="#def-pctx_hfat">pctx_hfat</a> K true = true →
@@ -8105,7 +8115,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     +[p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n} <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-tstruct_fplace">tstruct_fplace</a> H tyl ty)]
     +[p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n} <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">OfTy</a> (<a href="#def-tstruct_ty">tstruct_ty</a> H (tyl h++ +[<a href="#def-slice_ty">slice_ty</a> ty])))]
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-tctx_oplace_tstruct_tail_to_slice"><strong><code>tctx_oplace_tstruct_tail_to_slice</code></strong> — in place at a fat position of an owned place, the tail leaf <code><a href="#def-lty">OfTy</a> (<a href="#def-slice_ty">slice_ty</a> ty)</code> of a struct as the slice place of its elements (any, also blocked, head fields; the alignment from the struct's padding) <span class="loc">typing/place_fat.v:2416</span></p>
+<p class="item" id="def-tctx_oplace_tstruct_tail_to_slice"><strong><code>tctx_oplace_tstruct_tail_to_slice</code></strong> — in place at a fat position of an owned place, the tail leaf <code><a href="#def-lty">OfTy</a> (<a href="#def-slice_ty">slice_ty</a> ty)</code> of a struct as the slice place of its elements (any, also blocked, head fields; the alignment from the struct's padding) <span class="loc">typing/place_fat.v:2382</span></p>
 <pre><code>Lemma tctx_oplace_tstruct_tail_to_slice {𝔄lb 𝔅 𝔄} `{!<a href="#def-Sized">Sized</a> 𝔅} E L p n H
     (K: <a href="#def-pctx">pctx</a> (<a href="#def-tstruct-u209b">tstructₛ</a> H (𝔄lb ++ [<a href="#def-syn_type">sliceₛ</a> 𝔅])) 𝔄) `{!<a href="#def-PctxOwnedPath">PctxOwnedPath</a> K} (lb: <a href="#def-hlist">hlist</a> <a href="#def-lty">lty</a> 𝔄lb)
     (ty: <a href="#def-type">type</a> 𝔅) :
@@ -8114,7 +8124,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     +[p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n} <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">GStructLty</a> H true (lb h++ +[<a href="#def-lty">OfTy</a> (<a href="#def-slice_ty">slice_ty</a> ty)]))]
     +[p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n} <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">GStructLty</a> H true (lb h++ +[<a href="#def-lty">SliceLty</a> ty]))]
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-tctx_oplace_tstruct_slice_to_tail"><strong><code>tctx_oplace_tstruct_slice_to_tail</code></strong> — and back <span class="loc">typing/place_fat.v:2444</span></p>
+<p class="item" id="def-tctx_oplace_tstruct_slice_to_tail"><strong><code>tctx_oplace_tstruct_slice_to_tail</code></strong> — and back <span class="loc">typing/place_fat.v:2410</span></p>
 <pre><code>Lemma tctx_oplace_tstruct_slice_to_tail {𝔄lb 𝔅 𝔄} `{!<a href="#def-Sized">Sized</a> 𝔅} E L p n H
     (K: <a href="#def-pctx">pctx</a> (<a href="#def-tstruct-u209b">tstructₛ</a> H (𝔄lb ++ [<a href="#def-syn_type">sliceₛ</a> 𝔅])) 𝔄) `{!<a href="#def-PctxOwnedPath">PctxOwnedPath</a> K} (lb: <a href="#def-hlist">hlist</a> <a href="#def-lty">lty</a> 𝔄lb)
     (ty: <a href="#def-type">type</a> 𝔅) :
@@ -8123,7 +8133,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     +[p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n} <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">GStructLty</a> H true (lb h++ +[<a href="#def-lty">SliceLty</a> ty]))]
     +[p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n} <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">GStructLty</a> H true (lb h++ +[<a href="#def-lty">OfTy</a> (<a href="#def-slice_ty">slice_ty</a> ty)]))]
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-type_tstruct_tail_to_slice_instr"><strong><code>type_tstruct_tail_to_slice_instr</code></strong> — the same at a whole unsized hole (<code><a href="#def-pctx_fhole">pctx_fhole</a> K</code>; simple, unblocked head fields) <span class="loc">typing/place_fat.v:2657</span></p>
+<p class="item" id="def-type_tstruct_tail_to_slice_instr"><strong><code>type_tstruct_tail_to_slice_instr</code></strong> — the same at a whole unsized hole (<code><a href="#def-pctx_fhole">pctx_fhole</a> K</code>; simple, unblocked head fields) <span class="loc">typing/place_fat.v:2802</span></p>
 <pre><code>Lemma type_tstruct_tail_to_slice_instr {𝔄lb 𝔅 𝔄} `{!<a href="#def-Sized">Sized</a> 𝔅} E L I p H
     (K: <a href="#def-pctx">pctx</a> (<a href="#def-tstruct-u209b">tstructₛ</a> H (𝔄lb ++ [<a href="#def-syn_type">sliceₛ</a> 𝔅])) 𝔄) `{!<a href="#def-PctxNoRes">PctxNoRes</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K}
     (lb: <a href="#def-hlist">hlist</a> <a href="#def-lty">lty</a> 𝔄lb) (ty: <a href="#def-type">type</a> 𝔅) :
@@ -8135,7 +8145,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (<a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a>)
     (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">GStructLty</a> H true (lb h++ +[<a href="#def-lty">SliceLty</a> ty]))])
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-type_tstruct_slice_to_tail_instr"><strong><code>type_tstruct_slice_to_tail_instr</code></strong> — and back <span class="loc">typing/place_fat.v:2704</span></p>
+<p class="item" id="def-type_tstruct_slice_to_tail_instr"><strong><code>type_tstruct_slice_to_tail_instr</code></strong> — and back <span class="loc">typing/place_fat.v:2830</span></p>
 <pre><code>Lemma type_tstruct_slice_to_tail_instr {𝔄lb 𝔅 𝔄} `{!<a href="#def-Sized">Sized</a> 𝔅} E L I p H
     (K: <a href="#def-pctx">pctx</a> (<a href="#def-tstruct-u209b">tstructₛ</a> H (𝔄lb ++ [<a href="#def-syn_type">sliceₛ</a> 𝔅])) 𝔄) `{!<a href="#def-PctxNoRes">PctxNoRes</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K}
     (lb: <a href="#def-hlist">hlist</a> <a href="#def-lty">lty</a> 𝔄lb) (ty: <a href="#def-type">type</a> 𝔅) :
@@ -8744,7 +8754,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
   | <a href="#def-lty">GStructLty</a> _ u _ =&gt; if u then <a href="#def-lty_feq">lty_feq</a> lt else True
   | _ =&gt; True
   end.</code></pre>
-<p class="item" id="def-type_unfold_vplace_asslice_instr"><strong><code>type_unfold_vplace_asslice_instr</code></strong> — an array as the slice place of its elements, in any mode (also below a unique borrow) <span class="loc">typing/place_view.v:455</span></p>
+<p class="item" id="def-type_unfold_vplace_asslice_instr"><strong><code>type_unfold_vplace_asslice_instr</code></strong> — an array as the slice place of its elements, in any mode (also below a unique borrow) <span class="loc">typing/place_view.v:595</span></p>
 <pre><code>Lemma type_unfold_vplace_asslice_instr {𝔄 𝔅} `{!<a href="#def-Sized">Sized</a> 𝔄} E L I p n `{!<a href="#def-ArrayLen">ArrayLen</a> n}
     (K: <a href="#def-pctx">pctx</a> (<a href="#def-array-u209b">arrayₛ</a> n 𝔄) 𝔅)
     `{!<a href="#def-PctxNoRes">PctxNoRes</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} (ty: <a href="#def-type">type</a> 𝔄) :
@@ -8754,7 +8764,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (<a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a>)
     (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">AsSliceLty</a> n ty (<a href="#def-lty">SliceLty</a> ty))])
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-type_fold_vplace_asslice_instr"><strong><code>type_fold_vplace_asslice_instr</code></strong> — … and back <span class="loc">typing/place_view.v:467</span></p>
+<p class="item" id="def-type_fold_vplace_asslice_instr"><strong><code>type_fold_vplace_asslice_instr</code></strong> — … and back <span class="loc">typing/place_view.v:607</span></p>
 <pre><code>Lemma type_fold_vplace_asslice_instr {𝔄 𝔅} E L I p n `{!<a href="#def-ArrayLen">ArrayLen</a> n} (K: <a href="#def-pctx">pctx</a> (<a href="#def-array-u209b">arrayₛ</a> n 𝔄) 𝔅)
     `{!<a href="#def-PctxNoRes">PctxNoRes</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} (ty: <a href="#def-type">type</a> 𝔄) :
   <a href="#def-lctx_lft_alive">lctx_lft_alive</a> E L (<a href="#def-pctx_lft">pctx_lft</a> K) →
@@ -11306,10 +11316,10 @@ Notation ListSync := (<a href="#def-TCHForall">TCHForall</a> (λ 𝔄, @<a href=
 <h2 id="status">Status</h2>
 <ul>
 <li>Generated by <code>tools/interface/gen_interface.py</code> from <code>tools/interface/setup.txt</code> and <code>tools/interface/manifest.txt</code>; regenerate with <code>make interface</code> after a full build. Do not edit by hand. Statements and definitions are quoted from the sources (lemmas without their proofs; type definitions by their header only), so the <code>Context</code> of the enclosing section (<code>Σ</code>, <code><a href="#def-typeG">typeG</a> Σ</code>, …) is not shown; locations come from Coq's <code>Locate</code>, the axioms from <code>Print Assumptions</code>. Locations are relative to <code>src/lambda_verus/</code>. Names in statements and code spans link to their entries in this report.</li>
-<li>Generated: 2026-12-26; branch <code>shr-fold</code>, HEAD <code>863a1d3c shr-fold stages 2 (EndLength at K), 4 (examples with the generalized rules; view/opened changes internal), 5 (GhostTrivial); vos + vok green (2026-12-26)</code>.</li>
-<li>VerusBelt sources (<code>src/lambda_verus</code>): 304 files (115 examples), 185541 lines, 7508 lemmas/theorems, 0 <code>Admitted</code>.</li>
-<li>This report: 1507 items in 5 sections.</li>
-<li>Axioms (<code>Print Assumptions</code> of the 300 checked theorems together): <code>functional_extensionality_dep</code>, <code>Eqdep.Eq_rect_eq.eq_rect_eq</code> and <code>Classical_Prop.classic</code>.</li>
+<li>Generated: 2026-12-26; branch <code>shr-fold</code>, HEAD <code>b5431f2e shr-fold: closing checks (clean vos/vok/full, interface-axioms, closure check), interface regenerated, handover (nested-box positions: blocked, options) (2026-12-26)</code>.</li>
+<li>VerusBelt sources (<code>src/lambda_verus</code>): 305 files (116 examples), 186062 lines, 7525 lemmas/theorems, 0 <code>Admitted</code>.</li>
+<li>This report: 1509 items in 5 sections.</li>
+<li>Axioms (<code>Print Assumptions</code> of the 307 checked theorems together): <code>functional_extensionality_dep</code>, <code>Eqdep.Eq_rect_eq.eq_rect_eq</code> and <code>Classical_Prop.classic</code>.</li>
 </ul>
 </body>
 </html>

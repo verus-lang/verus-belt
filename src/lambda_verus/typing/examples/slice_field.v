@@ -3,7 +3,7 @@ From lrust.typing Require Export type programs cont int value_ctx own shr_bor un
   place_own place_puniq place_resolve place_read place_write place_pshr slice_uniq_place.
 From lrust.typing Require Import uniq_util. From lrust.typing Require Import tyapply.
 From lrust.lang Require Import lang notation.
-From lrust.typing Require Import place_proj_cases.
+From lrust.typing Require Import place_proj_cases place_fat.
 Set Default Proof Using "Type".
 
 (** * Slice borrows stored in places ([design_docs/layout-meta-and-slices.md], §14)

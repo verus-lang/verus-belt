@@ -1821,23 +1821,6 @@ Section place_fat.
     simpl in *. subst. by rewrite pctx_set_get.
   Qed.
 
-  Lemma type_unfold_vplace_tstruct_instr {𝔄l 𝔅 𝔄} `{!TCForall Sized 𝔄l} `{!Sized 𝔅} E L I p H
-      (K: pctx (tstructₛ H (𝔄l ++ [sliceₛ 𝔅])) 𝔄) `{!PctxNoRes K} `{!PctxVRoot K}
-      (tyl: typel 𝔄l) (ty: type 𝔅) :
-    pctx_fhole K →
-    lctx_lft_alive E L (pctx_lft K) →
-    typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (tstruct_ty H (tyl h++ +[slice_ty ty])))] (Seq Skip Skip)
-      (const +[p ◁ₗ pctx_plug K (tstruct_fplace H tyl ty)])
-      (λ post '-[x], post -[x]).
-  Proof.
-    intros Hfh Alv. apply (type_change_vplace_view _ _ _ _ K _ _ (λ _, True)).
-    - intros Hns. have Hu : is_Some (pctx_uend K) by apply (pctx_fhole_uend K Hfh Hns).
-      apply typed_instr_of_ghost2. by eapply ghost_unfold_vplace_tstruct.
-    - intros Hns. have Hr := pctx_fhole_view K Hfh Hns.
-      destruct (pctx_pos_view_facts K Hns pctx_no_res_holds) as (Hv & Hp & Hk & Hrt).
-      split_and!; [done|by rewrite lty_fold_tstruct_fplace|by apply lty_num_receipts_le_of_eq; fun_ext=> e; fun_ext=> mm; rewrite lty_num_receipts_tstruct_fplace|intros _; apply lty_wfg_tstruct_fplace; auto|intros y _ _; rewrite lty_vin_struct ltys_vin_app; split; [apply ltys_vin_ofty|done]|intros post x mask π Hπ; split; [done|intros _; exact Hπ]].
-  Qed.
-
   Lemma ghost_fold_vplace_tstruct {𝔄l 𝔅 𝔄} `{!Sized 𝔅} E L p H
       (K: pctx (tstructₛ H (𝔄l ++ [sliceₛ 𝔅])) 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
       (tyl: typel 𝔄l) (ty: type 𝔅) :
@@ -1854,23 +1837,6 @@ Section place_fat.
          apply vplace_conv_of_uniq; [done|by apply vplace_conv_tstruct_fold]]].
     intros post [[x₀ ζm] []] mask π Hπ [x₀' ζm'] Hζ Hin (y' & <- & Hx).
     simpl in *. subst. by rewrite pctx_set_get.
-  Qed.
-
-  Lemma type_fold_vplace_tstruct_instr {𝔄l 𝔅 𝔄} `{!Sized 𝔅} E L I p H
-      (K: pctx (tstructₛ H (𝔄l ++ [sliceₛ 𝔅])) 𝔄) `{!PctxNoRes K} `{!PctxVRoot K}
-      (tyl: typel 𝔄l) (ty: type 𝔅) :
-    pctx_fhole K →
-    lctx_lft_alive E L (pctx_lft K) →
-    typed_instr E L I +[p ◁ₗ pctx_plug K (tstruct_fplace H tyl ty)] (Seq Skip Skip)
-      (const +[p ◁ₗ pctx_plug K (OfTy (tstruct_ty H (tyl h++ +[slice_ty ty])))])
-      (λ post '-[x], post -[x]).
-  Proof.
-    intros Hfh Alv. apply (type_change_vplace_view _ _ _ _ K _ _ (λ _, True)).
-    - intros Hns. have Hu : is_Some (pctx_uend K) by apply (pctx_fhole_uend K Hfh Hns).
-      apply typed_instr_of_ghost2. by eapply ghost_fold_vplace_tstruct.
-    - intros Hns. have Hr := pctx_fhole_view K Hfh Hns.
-      destruct (pctx_pos_view_facts K Hns pctx_no_res_holds) as (Hv & Hp & Hk & Hrt).
-      split_and!; [done|by rewrite lty_fold_tstruct_fplace|by apply lty_num_receipts_le_of_eq; fun_ext=> e; fun_ext=> mm; rewrite lty_num_receipts_tstruct_fplace|apply lty_wf_to_all=> s; apply lty_wfg_fold_ofty; [cbn; tauto|done]|done|intros post x mask π Hπ; split; [done|intros _; exact Hπ]].
   Qed.
 
   (** ** Owned stepwise conversions at fat positions
@@ -2654,24 +2620,6 @@ Section place_fat.
     simpl in *. subst. by rewrite pctx_set_get.
   Qed.
 
-  Lemma type_tstruct_tail_to_slice_instr {𝔄lb 𝔅 𝔄} `{!Sized 𝔅} E L I p H
-      (K: pctx (tstructₛ H (𝔄lb ++ [sliceₛ 𝔅])) 𝔄) `{!PctxNoRes K} `{!PctxVRoot K}
-      (lb: hlist lty 𝔄lb) (ty: type 𝔅) :
-    pctx_fhole K →
-    pat_blk_lfts (lty_pat (GStructLty H true (lb h++ +[SliceLty ty]))) = [] →
-    lctx_lft_alive E L (pctx_lft K) →
-    typed_instr E L I +[p ◁ₗ pctx_plug K (GStructLty H true (lb h++ +[OfTy (slice_ty ty)]))]
-      (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K (GStructLty H true (lb h++ +[SliceLty ty]))])
-      (λ post '-[x], post -[x]).
-  Proof.
-    intros Hfh Hp0 Alv. apply (type_change_vplace_view _ _ _ _ K _ _ (λ _, True)).
-    - intros Hns. have Hu : is_Some (pctx_uend K) by apply (pctx_fhole_uend K Hfh Hns).
-      apply typed_instr_of_ghost2. by eapply ghost_uniq_tstruct_tail_to_slice.
-    - intros Hns. have Hr := pctx_fhole_view K Hfh Hns.
-      destruct (pctx_pos_view_facts K Hns pctx_no_res_holds) as (Hv & Hp & Hk & Hrt).
-      split_and!; [done|by rewrite /= !hmap_app|apply lty_num_receipts_le_of_eq; fun_ext=> e; fun_ext=> mm; by rewrite /= !hsum_app|intros Hw; apply (lty_wfg_tail_change _ H lb (OfTy (slice_ty ty)) (SliceLty ty)); [done| |exact Hw]; split_and!; [done|done| |first [exact sized|done]]; by rewrite /lty_wknode /= Hk|intros y Hy _; move: Hy; rewrite !lty_vin_struct !ltys_vin_app; intros [? _]; by split|intros post x mask π Hπ; split; [done|intros _; exact Hπ]].
-  Qed.
-
   Lemma ghost_uniq_tstruct_slice_to_tail {𝔄lb 𝔅 𝔄} `{!Sized 𝔅} E L p H
       (K: pctx (tstructₛ H (𝔄lb ++ [sliceₛ 𝔅])) 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
       (lb: hlist lty 𝔄lb) (ty: type 𝔅) :
@@ -2699,24 +2647,6 @@ Section place_fat.
         by intros ?? ->|apply vplace_conv_of_uniq; [done|by apply vplace_conv_tstruct_slice_to_tail]]].
     intros post [[x₀ ζm] []] mask π Hπ [x₀' ζm'] Hζ Hin (y' & <- & Hx).
     simpl in *. subst. by rewrite pctx_set_get.
-  Qed.
-
-  Lemma type_tstruct_slice_to_tail_instr {𝔄lb 𝔅 𝔄} `{!Sized 𝔅} E L I p H
-      (K: pctx (tstructₛ H (𝔄lb ++ [sliceₛ 𝔅])) 𝔄) `{!PctxNoRes K} `{!PctxVRoot K}
-      (lb: hlist lty 𝔄lb) (ty: type 𝔅) :
-    pctx_fhole K →
-    pat_blk_lfts (lty_pat (GStructLty H true (lb h++ +[OfTy (slice_ty ty)]))) = [] →
-    lctx_lft_alive E L (pctx_lft K) →
-    typed_instr E L I +[p ◁ₗ pctx_plug K (GStructLty H true (lb h++ +[SliceLty ty]))]
-      (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K (GStructLty H true (lb h++ +[OfTy (slice_ty ty)]))])
-      (λ post '-[x], post -[x]).
-  Proof.
-    intros Hfh Hp0 Alv. apply (type_change_vplace_view _ _ _ _ K _ _ (λ _, True)).
-    - intros Hns. have Hu : is_Some (pctx_uend K) by apply (pctx_fhole_uend K Hfh Hns).
-      apply typed_instr_of_ghost2. by eapply ghost_uniq_tstruct_slice_to_tail.
-    - intros Hns. have Hr := pctx_fhole_view K Hfh Hns.
-      destruct (pctx_pos_view_facts K Hns pctx_no_res_holds) as (Hv & Hp & Hk & Hrt).
-      split_and!; [done|by rewrite /= !hmap_app|apply lty_num_receipts_le_of_eq; fun_ext=> e; fun_ext=> mm; by rewrite /= !hsum_app|intros Hw; apply (lty_wfg_tail_change _ H lb (SliceLty ty) (OfTy (slice_ty ty))); [done| |exact Hw]; split_and!; [done|done| |first [exact sized|done]]; by rewrite /lty_wknode /= Hk|intros y Hy _; move: Hy; rewrite !lty_vin_struct !ltys_vin_app; intros [? _]; by split|intros post x mask π Hπ; split; [done|intros _; exact Hπ]].
   Qed.
 
   (** ** Conversions of the pointee of a box below unique borrows
@@ -2781,6 +2711,191 @@ Section place_fat.
       simpl in *. subst. by rewrite pctx_set_get.
     - simpl. f_equal. by apply lty_fold_plug_eq'.
     - intros e mm. simpl. by apply lty_num_receipts_plug_le.
+  Qed.
+
+  (** ** Conversions at a whole unsized hole
+
+      At a hole of [pctx_fhole K]: below no shared reference, the whole referent of the
+      innermost unique borrow ([Uniq] mode, the rules above) or a hole on a tail path of the
+      pointee of a box that is not the root ([pctx_nbfat]: a conversion of the node of the box,
+      [type_change_vplace_own_fat_instr]); below a shared reference, a change of the view. The
+      fold of a slice place into a leaf needs the alignment of the hole, which only the whole
+      pointee of a box has ([pctx_fwhole]). *)
+  Lemma pctx_no_shr_app_l {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) :
+    pctx_no_shr (pctx_app K1 K2) → pctx_no_shr K1.
+  Proof. induction K1; simpl; intros H; try done; by eapply IHK1. Qed.
+
+  Lemma pctx_lft_app_owned {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) :
+    pctx_owned K2 → pctx_lft (pctx_app K1 K2) = pctx_lft K1.
+  Proof.
+    rewrite /pctx_lft pctx_lft'_app. generalize (pctx_lft' K1 static) as κ.
+    clear K1. induction K2; simpl; intros κx Ho; try done; try by destruct Ho. all: auto.
+  Qed.
+
+  Lemma type_change_vplace_nbfat {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxNoShr K} w (lt lt': lty 𝔅) :
+    pctx_nbfat w K = true → lctx_lft_alive E L (pctx_lft K) →
+    fhole_conv w lt lt' → lty_fold lt' = lty_fold lt →
+    (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
+    pat_blk_lfts (lty_pat lt') = [] →
+    (lty_wf (pctx_plug K lt) → lty_wf_to (pctx_pos K) lt lt') →
+    typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
+      (λ post '-[x], post -[x]).
+  Proof.
+    intros Hnb Alv Hc Hfo Hnrc Hp Hto. apply typed_instr_vplace_wf. intros Hwf.
+    specialize (Hto Hwf). rename select (PctxNoShr K) into Hns.
+    destruct (pctx_nbfat_split w K Hnb) as (ℭ & K0 & n & K2 & -> & HR & Hb).
+    destruct (pctx_btail_facts w K2 Hb) as (Ho & Hf & Hw & Hpat).
+    have ? : PctxNoShr K0 by apply (pctx_no_shr_app_l K0 (POwn n K2)).
+    have ? : PctxOwnedPath K2 by exact Ho.
+    rewrite (pctx_lft_app_owned K0 (POwn n K2)) in Alv; [|exact Ho].
+    rewrite !pctx_plug_app. cbn [pctx_plug].
+    apply (type_change_vplace_own_fat_instr _ _ _ _ K0 n K2 lt lt');
+      [done|done| |done|done|by rewrite Hpat|done].
+    destruct w; [by rewrite (Hw eq_refl)|by apply fhole_conv_mono].
+  Qed.
+
+  Lemma type_unfold_vplace_tstruct_instr {𝔄l 𝔅 𝔄} `{!TCForall Sized 𝔄l} `{!Sized 𝔅} E L I p H
+      (K: pctx (tstructₛ H (𝔄l ++ [sliceₛ 𝔅])) 𝔄) `{!PctxNoRes K} `{!PctxVRoot K}
+      (tyl: typel 𝔄l) (ty: type 𝔅) :
+    pctx_fhole K →
+    lctx_lft_alive E L (pctx_lft K) →
+    typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (tstruct_ty H (tyl h++ +[slice_ty ty])))] (Seq Skip Skip)
+      (const +[p ◁ₗ pctx_plug K (tstruct_fplace H tyl ty)])
+      (λ post '-[x], post -[x]).
+  Proof.
+    intros Hfh Alv. apply (type_change_vplace_view _ _ _ _ K _ _ (λ _, True)).
+    - intros Hns. destruct (pctx_fhole_own K Hfh Hns) as [Hu|Hnb].
+      + apply typed_instr_of_ghost2. by eapply ghost_unfold_vplace_tstruct.
+      + apply (type_change_vplace_nbfat _ _ _ _ K false); [done|done|apply fhole_conv_tstruct_unfold|
+          by rewrite lty_fold_tstruct_fplace|by rewrite lty_num_receipts_ofty_tstruct_fplace|
+          apply tstruct_fplace_pat|].
+        intros Hwf Hw. destruct (pctx_nbfat_pos false K _ Hnb Hwf) as (Hp & Hr & Hrt & Hk & _).
+        destruct (lty_wfg_node _ _ Hw) as (_ & _ & Hn).
+        have Hk' : wp_uk (pctx_pos K) = UNone ∨ wp_uk (pctx_pos K) = URoot.
+        { destruct Hk as [Hk|[Hk|Hk]]; [by left|by right|]. rewrite /lty_wknode Hk in Hn. by simpl in Hn. }
+        by apply lty_wfg_tstruct_fplace.
+    - intros Hns. have Hr := pctx_fhole_view K Hfh Hns.
+      destruct (pctx_pos_view_facts K Hns pctx_no_res_holds) as (Hv & Hp & Hk & Hrt).
+      split_and!; [done|by rewrite lty_fold_tstruct_fplace|by apply lty_num_receipts_le_of_eq; fun_ext=> e; fun_ext=> mm; rewrite lty_num_receipts_tstruct_fplace|intros _; apply lty_wfg_tstruct_fplace; auto|intros y _ _; rewrite lty_vin_struct ltys_vin_app; split; [apply ltys_vin_ofty|done]|intros post x mask π Hπ; split; [done|intros _; exact Hπ]].
+  Qed.
+
+  Lemma type_fold_vplace_tstruct_instr {𝔄l 𝔅 𝔄} `{!Sized 𝔅} E L I p H
+      (K: pctx (tstructₛ H (𝔄l ++ [sliceₛ 𝔅])) 𝔄) `{!PctxNoRes K} `{!PctxVRoot K}
+      (tyl: typel 𝔄l) (ty: type 𝔅) :
+    pctx_fhole K →
+    lctx_lft_alive E L (pctx_lft K) →
+    typed_instr E L I +[p ◁ₗ pctx_plug K (tstruct_fplace H tyl ty)] (Seq Skip Skip)
+      (const +[p ◁ₗ pctx_plug K (OfTy (tstruct_ty H (tyl h++ +[slice_ty ty])))])
+      (λ post '-[x], post -[x]).
+  Proof.
+    intros Hfh Alv. apply (type_change_vplace_view _ _ _ _ K _ _ (λ _, True)).
+    - intros Hns. destruct (pctx_fhole_own K Hfh Hns) as [Hu|Hnb].
+      + apply typed_instr_of_ghost2. by eapply ghost_fold_vplace_tstruct.
+      + apply (type_change_vplace_nbfat _ _ _ _ K false); [done|done|apply fhole_conv_tstruct_fold|
+          by rewrite lty_fold_tstruct_fplace|by rewrite lty_num_receipts_ofty_tstruct_fplace|done|].
+        intros _. apply lty_wf_to_all=> s. apply lty_wfg_fold_ofty; [cbn; tauto|done].
+    - intros Hns. have Hr := pctx_fhole_view K Hfh Hns.
+      destruct (pctx_pos_view_facts K Hns pctx_no_res_holds) as (Hv & Hp & Hk & Hrt).
+      split_and!; [done|by rewrite lty_fold_tstruct_fplace|by apply lty_num_receipts_le_of_eq; fun_ext=> e; fun_ext=> mm; rewrite lty_num_receipts_tstruct_fplace|apply lty_wf_to_all=> s; apply lty_wfg_fold_ofty; [cbn; tauto|done]|done|intros post x mask π Hπ; split; [done|intros _; exact Hπ]].
+  Qed.
+
+  Lemma type_tstruct_tail_to_slice_instr {𝔄lb 𝔅 𝔄} `{!Sized 𝔅} E L I p H
+      (K: pctx (tstructₛ H (𝔄lb ++ [sliceₛ 𝔅])) 𝔄) `{!PctxNoRes K} `{!PctxVRoot K}
+      (lb: hlist lty 𝔄lb) (ty: type 𝔅) :
+    pctx_fhole K →
+    pat_blk_lfts (lty_pat (GStructLty H true (lb h++ +[SliceLty ty]))) = [] →
+    lctx_lft_alive E L (pctx_lft K) →
+    typed_instr E L I +[p ◁ₗ pctx_plug K (GStructLty H true (lb h++ +[OfTy (slice_ty ty)]))]
+      (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K (GStructLty H true (lb h++ +[SliceLty ty]))])
+      (λ post '-[x], post -[x]).
+  Proof.
+    intros Hfh Hp0 Alv. apply (type_change_vplace_view _ _ _ _ K _ _ (λ _, True)).
+    - intros Hns. destruct (pctx_fhole_own K Hfh Hns) as [Hu|Hnb].
+      + apply typed_instr_of_ghost2. by eapply ghost_uniq_tstruct_tail_to_slice.
+      + apply (type_change_vplace_nbfat _ _ _ _ K false); [done|done|apply fhole_conv_tail_to_slice|
+          by rewrite /= !hmap_app|apply lty_num_receipts_le_of_eq; fun_ext=> e; fun_ext=> mm; by rewrite /= !hsum_app|
+          done|].
+        intros Hwf Hw. destruct (pctx_nbfat_pos false K _ Hnb Hwf) as (Hp & Hr & Hrt & Hk & _).
+        destruct (lty_wfg_node _ _ Hw) as (_ & _ & Hn).
+        have Hk' : wp_uk (pctx_pos K) = UNone ∨ wp_uk (pctx_pos K) = URoot.
+        { destruct Hk as [Hk|[Hk|Hk]]; [by left|by right|]. rewrite /lty_wknode Hk in Hn. by simpl in Hn. }
+        apply (lty_wfg_tail_change _ H lb (OfTy (slice_ty ty)) (SliceLty ty)); [done| |exact Hw].
+        split_and!; [done|done| |first [exact sized|done]].
+        rewrite /lty_wknode /=. destruct Hk' as [-> | ->]; simpl; first [done|exact sized].
+    - intros Hns. have Hr := pctx_fhole_view K Hfh Hns.
+      destruct (pctx_pos_view_facts K Hns pctx_no_res_holds) as (Hv & Hp & Hk & Hrt).
+      split_and!; [done|by rewrite /= !hmap_app|apply lty_num_receipts_le_of_eq; fun_ext=> e; fun_ext=> mm; by rewrite /= !hsum_app|intros Hw; apply (lty_wfg_tail_change _ H lb (OfTy (slice_ty ty)) (SliceLty ty)); [done| |exact Hw]; split_and!; [done|done| |first [exact sized|done]]; by rewrite /lty_wknode /= Hk|intros y Hy _; move: Hy; rewrite !lty_vin_struct !ltys_vin_app; intros [? _]; by split|intros post x mask π Hπ; split; [done|intros _; exact Hπ]].
+  Qed.
+
+  Lemma type_tstruct_slice_to_tail_instr {𝔄lb 𝔅 𝔄} `{!Sized 𝔅} E L I p H
+      (K: pctx (tstructₛ H (𝔄lb ++ [sliceₛ 𝔅])) 𝔄) `{!PctxNoRes K} `{!PctxVRoot K}
+      (lb: hlist lty 𝔄lb) (ty: type 𝔅) :
+    pctx_fhole K →
+    pat_blk_lfts (lty_pat (GStructLty H true (lb h++ +[OfTy (slice_ty ty)]))) = [] →
+    lctx_lft_alive E L (pctx_lft K) →
+    typed_instr E L I +[p ◁ₗ pctx_plug K (GStructLty H true (lb h++ +[SliceLty ty]))]
+      (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K (GStructLty H true (lb h++ +[OfTy (slice_ty ty)]))])
+      (λ post '-[x], post -[x]).
+  Proof.
+    intros Hfh Hp0 Alv. apply (type_change_vplace_view _ _ _ _ K _ _ (λ _, True)).
+    - intros Hns. destruct (pctx_fhole_own K Hfh Hns) as [Hu|Hnb].
+      + apply typed_instr_of_ghost2. by eapply ghost_uniq_tstruct_slice_to_tail.
+      + apply (type_change_vplace_nbfat _ _ _ _ K false); [done|done|apply fhole_conv_slice_to_tail|
+          by rewrite /= !hmap_app|apply lty_num_receipts_le_of_eq; fun_ext=> e; fun_ext=> mm; by rewrite /= !hsum_app|
+          done|].
+        intros Hwf Hw. destruct (pctx_nbfat_pos false K _ Hnb Hwf) as (Hp & Hr & Hrt & Hk & _).
+        destruct (lty_wfg_node _ _ Hw) as (_ & _ & Hn).
+        have Hk' : wp_uk (pctx_pos K) = UNone ∨ wp_uk (pctx_pos K) = URoot.
+        { destruct Hk as [Hk|[Hk|Hk]]; [by left|by right|]. rewrite /lty_wknode Hk in Hn. by simpl in Hn. }
+        apply (lty_wfg_tail_change _ H lb (SliceLty ty) (OfTy (slice_ty ty))); [done| |exact Hw].
+        split_and!; [done|done| |first [exact sized|done]].
+        rewrite /lty_wknode /=. destruct Hk' as [-> | ->]; simpl; first [done|exact sized].
+    - intros Hns. have Hr := pctx_fhole_view K Hfh Hns.
+      destruct (pctx_pos_view_facts K Hns pctx_no_res_holds) as (Hv & Hp & Hk & Hrt).
+      split_and!; [done|by rewrite /= !hmap_app|apply lty_num_receipts_le_of_eq; fun_ext=> e; fun_ext=> mm; by rewrite /= !hsum_app|intros Hw; apply (lty_wfg_tail_change _ H lb (SliceLty ty) (OfTy (slice_ty ty))); [done| |exact Hw]; split_and!; [done|done| |first [exact sized|done]]; by rewrite /lty_wknode /= Hk|intros y Hy _; move: Hy; rewrite !lty_vin_struct !ltys_vin_app; intros [? _]; by split|intros post x mask π Hπ; split; [done|intros _; exact Hπ]].
+  Qed.
+
+  Lemma type_vplace_ofty_to_slice_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p (K: pctx (sliceₛ 𝔄) 𝔅)
+      `{!PctxNoRes K} `{!PctxVRoot K} (ty: type 𝔄) :
+    pctx_fhole K →
+    lctx_lft_alive E L (pctx_lft K) →
+    typed_instr E L I +[p ◁ₗ pctx_plug K (OfTy (slice_ty ty))] (Seq Skip Skip)
+      (const +[p ◁ₗ pctx_plug K (SliceLty ty)]) (λ post '-[x], post -[x]).
+  Proof.
+    intros Hfh Alv. apply (type_change_vplace_view _ _ _ _ K _ _ (λ _, True)).
+    - intros Hns. destruct (pctx_fhole_own K Hfh Hns) as [[κ Hu]|Hnb].
+      + apply typed_instr_of_ghost2. by eapply ghost_unfold_vplace_uniq_slice.
+      + apply (type_change_vplace_nbfat _ _ _ _ K false); [done|done|apply fhole_conv_slice_unfold|done|
+          by apply lty_num_receipts_le_of_eq; fun_ext=> e; fun_ext=> mm|done|].
+        intros Hwf _. destruct (pctx_nbfat_pos false K _ Hnb Hwf) as (Hp & Hr & Hrt & Hk & _).
+        rewrite /lty_wf_at. split_and!; [by rewrite Hp|by rewrite Hr| |done].
+        rewrite /lty_wknode. destruct Hk as [-> |[-> | ->]]; simpl; first [done|exact sized].
+    - intros Hns. have Hr := pctx_fhole_view K Hfh Hns.
+      destruct (pctx_pos_view_facts K Hns pctx_no_res_holds) as (_ & Hp & Hk & _).
+      split_and!; [done|done|by apply lty_num_receipts_le_of_eq; fun_ext=> e; fun_ext=> mm| |done|
+        intros post x mask π Hπ; split; [done|intros _; exact Hπ]].
+      intros _. rewrite /lty_wf_at. split_and!; [by rewrite Hp|by rewrite Hr|by rewrite /lty_wknode Hk|done].
+  Qed.
+
+  Lemma type_vplace_slice_to_ofty_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p (K: pctx (sliceₛ 𝔄) 𝔅)
+      `{!PctxNoRes K} `{!PctxVRoot K} (ty: type 𝔄) :
+    pctx_fwhole K →
+    lctx_lft_alive E L (pctx_lft K) →
+    typed_instr E L I +[p ◁ₗ pctx_plug K (SliceLty ty)] (Seq Skip Skip)
+      (const +[p ◁ₗ pctx_plug K (OfTy (slice_ty ty))]) (λ post '-[x], post -[x]).
+  Proof.
+    intros Hfh Alv. apply (type_change_vplace_view _ _ _ _ K _ _ (λ _, True)).
+    - intros Hns. destruct (pctx_fwhole_own K Hfh Hns) as [[κ Hu]|Hnb].
+      + apply typed_instr_of_ghost2. by eapply ghost_fold_vplace_uniq_slice.
+      + apply (type_change_vplace_nbfat _ _ _ _ K true); [done|done|apply fhole_conv_slice_fold|done|
+          by apply lty_num_receipts_le_of_eq; fun_ext=> e; fun_ext=> mm|done|].
+        intros Hwf. destruct (pctx_nbfat_pos true K _ Hnb Hwf) as (Hp & _ & _ & _ & Hk).
+        apply lty_wf_to_slice_fold; [done|by apply Hk].
+    - intros Hns. destruct (pctx_pos_view_facts K Hns pctx_no_res_holds) as (_ & Hp & Hk & _).
+      split_and!; [done|done|by apply lty_num_receipts_le_of_eq; fun_ext=> e; fun_ext=> mm| |done|
+        intros post x mask π Hπ; split; [done|intros _; exact Hπ]].
+      intros _. rewrite /lty_wf_at.
+      split_and!; [by rewrite Hp|by destruct (wp_res _); [right|]|by rewrite /lty_wknode Hk|done].
   Qed.
 
   (** ** Boxes of structs with a trait-object tail as places with a tail leaf *)

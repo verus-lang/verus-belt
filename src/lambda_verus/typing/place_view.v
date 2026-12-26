@@ -338,23 +338,163 @@ End view.
 Section fhole.
   Context `{!typeG Σ}.
 
+  (** [K] is a tail path whose other fields block no lifetime: the empty context, or the
+      unsized tail of a struct ([GPField L true lb K +[]]) whose head fields [lb] have no
+      blocked lifetimes, with such a path [K]. [w]: the empty context only. *)
+  Fixpoint pctx_btail {𝔅 𝔄} (w: bool) (K: pctx 𝔅 𝔄) : bool :=
+    match K with
+    | PHole => true
+    | GPField _ u lb K la => negb w && u && hnilb la &&
+        (if pat_blk_lfts (PatStruct (hcmap (λ _ lt, lty_pat lt) lb)) is [] then true else false) &&
+        pctx_btail w K
+    | _ => false
+    end.
+
+  (** The hole is on a tail path ([pctx_btail w]) of the pointee of a box of [K]:
+      [K = pctx_app K0 (POwn n K2)] with [pctx_btail w K2]. *)
+  Fixpoint pctx_nbin {𝔅 𝔄} (w: bool) (K: pctx 𝔅 𝔄) : bool :=
+    match K with
+    | PHole | PShr _ _ | PResUniq _ _ => false
+    | GPOwn b _ K => (negb b && pctx_btail w K) || pctx_nbin w K
+    | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K | PUniq _ K
+    | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | POpened _ _ _ K
+    | PAsArray _ _ _ K => pctx_nbin w K
+    end.
+
+  (** The hole is on a tail path of the pointee of a box that is not the root of the place
+      ([pctx_nbin] below the root pointer of [K]). *)
+  Definition pctx_nbfat {𝔅 𝔄} (w: bool) (K: pctx 𝔅 𝔄) : bool :=
+    match K with GPOwn _ _ K | PUniq _ K => pctx_nbin w K | _ => false end.
+
   (** The hole is a whole place of its own metadata, at which an unsized hole may be unfolded or
-      converted: the whole referent of the innermost unique borrow below no shared reference, or
-      any hole of a view that is not below a resolved unique borrow. *)
+      converted: below no shared reference, the whole referent of the innermost unique borrow or
+      a hole on a tail path of the pointee of a box that is not the root ([pctx_nbfat false]);
+      or any hole of a view that is not below a resolved unique borrow. *)
   Definition pctx_fhole {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
-    if pctx_no_shr K then (if pctx_uend K is Some _ then true else false)
+    if pctx_no_shr K then (if pctx_uend K is Some _ then true else false) || pctx_nbfat false K
     else negb (wp_res (pctx_pos K)).
 
-  Lemma pctx_fhole_uend {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
-    pctx_fhole K → pctx_no_shr K → ∃ κ, pctx_uend K = Some κ.
+  (** The same, with only the whole pointee of a box that is not the root
+      ([pctx_nbfat true]) below no shared reference. *)
+  Definition pctx_fwhole {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
+    if pctx_no_shr K then (if pctx_uend K is Some _ then true else false) || pctx_nbfat true K
+    else negb (wp_res (pctx_pos K)).
+
+  Lemma pctx_fhole_own {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
+    pctx_fhole K → pctx_no_shr K → is_Some (pctx_uend K) ∨ pctx_nbfat false K = true.
   Proof.
     rewrite /pctx_fhole. intros Hf Hs. destruct (pctx_no_shr K); [|done].
-    destruct (pctx_uend K); [by eexists|done].
+    destruct (pctx_uend K); [by left; eexists|right]. by destruct (pctx_nbfat false K).
+  Qed.
+
+  Lemma pctx_fwhole_own {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
+    pctx_fwhole K → pctx_no_shr K → is_Some (pctx_uend K) ∨ pctx_nbfat true K = true.
+  Proof.
+    rewrite /pctx_fwhole. intros Hf Hs. destruct (pctx_no_shr K); [|done].
+    destruct (pctx_uend K); [by left; eexists|right]. by destruct (pctx_nbfat true K).
   Qed.
 
   Lemma pctx_fhole_view {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
     pctx_fhole K → pctx_no_shr K = false → wp_res (pctx_pos K) = false.
   Proof. rewrite /pctx_fhole. intros Hf Hs. rewrite Hs in Hf. by destruct (wp_res _). Qed.
+
+  Lemma pctx_fwhole_view {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
+    pctx_fwhole K → pctx_no_shr K = false → wp_res (pctx_pos K) = false.
+  Proof. rewrite /pctx_fwhole. intros Hf Hs. rewrite Hs in Hf. by destruct (wp_res _). Qed.
+
+  Lemma pctx_nbin_split {𝔅 𝔄} w (K: pctx 𝔅 𝔄) :
+    pctx_nbin w K = true →
+    ∃ ℭ (K0: pctx (boxₛ ℭ) 𝔄) n (K2: pctx 𝔅 ℭ), K = pctx_app K0 (POwn n K2) ∧ pctx_btail w K2 = true.
+  Proof.
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la Lay u lb K IH la|𝔅 𝔄' bo n K IH|𝔅 𝔄l EL tyl i w' K IH|
+      𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r px|𝔅 𝔄s l K IH px|𝔅 𝔄s w' K IH|
+      𝔅 𝔄s n Hn ty K IH|𝔅 𝔄l UL tyl os i w' K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH];
+      simpl; try done.
+    - intros H. destruct (IH H) as (ℭ & K0 & n & K2 & -> & ?).
+      by exists ℭ, (GPField Lay u lb K0 la), n, K2.
+    - intros [H|H]%orb_true_iff.
+      + destruct bo; [done|]. exists 𝔄', PHole, n, K. split; [done|exact H].
+      + destruct (IH H) as (ℭ & K0 & n' & K2 & -> & ?). by exists ℭ, (GPOwn bo n K0), n', K2.
+    - intros H. destruct (IH H) as (ℭ & K0 & n & K2 & -> & ?).
+      by exists ℭ, (PSum EL tyl i w' K0), n, K2.
+    - intros H. destruct (IH H) as (ℭ & K0 & n & K2 & -> & ?). by exists ℭ, (PUniq κ K0), n, K2.
+    - intros H. destruct (IH H) as (ℭ & K0 & n & K2 & -> & ?). by exists ℭ, (PConcatL K0 r px), n, K2.
+    - intros H. destruct (IH H) as (ℭ & K0 & n & K2 & -> & ?). by exists ℭ, (PConcatR l K0 px), n, K2.
+    - intros H. destruct (IH H) as (ℭ & K0 & n & K2 & -> & ?). by exists ℭ, (PElem w' K0), n, K2.
+    - intros H. destruct (IH H) as (ℭ & K0 & n' & K2 & -> & ?). by exists ℭ, (PAsSlice n ty K0), n', K2.
+    - intros H. destruct (IH H) as (ℭ & K0 & n & K2 & -> & ?).
+      by exists ℭ, (PUnionF UL tyl os i w' K0), n, K2.
+    - intros H. destruct (IH H) as (ℭ & K0 & n & K2 & -> & ?). by exists ℭ, (POpened tyo κo κlo K0), n, K2.
+    - intros H. destruct (IH H) as (ℭ & K0 & n & K2 & -> & ?). by exists ℭ, (PAsArray ka tya wa K0), n, K2.
+  Qed.
+
+  Lemma pctx_nbfat_split {𝔅 𝔄} w (K: pctx 𝔅 𝔄) :
+    pctx_nbfat w K = true →
+    ∃ ℭ (K0: pctx (boxₛ ℭ) 𝔄) n (K2: pctx 𝔅 ℭ),
+      K = pctx_app K0 (POwn n K2) ∧ PctxVRoot K0 ∧ pctx_btail w K2 = true.
+  Proof.
+    intros H. destruct K; cbn [pctx_nbfat] in H; try done;
+      destruct (pctx_nbin_split _ _ H) as (ℭ & K0 & n' & K2 & -> & Hb).
+    - eexists ℭ, (GPOwn _ _ K0), n', K2. split_and!; [done|apply _|done].
+    - eexists ℭ, (PUniq _ K0), n', K2. split_and!; [done|apply _|done].
+  Qed.
+
+  Lemma pctx_btail_facts {𝔅 𝔄} w (K: pctx 𝔅 𝔄) :
+    pctx_btail w K = true →
+    pctx_owned K ∧ pctx_fat K true = true ∧ (w = true → pctx_holeb K = true) ∧
+    ∀ lt, pat_blk_lfts (lty_pat (pctx_plug K lt)) = pat_blk_lfts (lty_pat lt).
+  Proof.
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la Lay u lb K IH la| | | | | | | | | | | |]; cbn [pctx_btail]; try done.
+    intros Hb. destruct w; [by simpl in Hb|]. destruct u; [|by simpl in Hb]. destruct la; [|by simpl in Hb].
+    match type of Hb with context [match ?c with [] => _ | _ :: _ => _ end] =>
+      destruct c eqn:Hlb; [|done] end.
+    destruct (IH Hb) as (Ho & Hf & _ & Hp). split_and!; [exact Ho|exact Hf|intros; discriminate|]. intros lt.
+    cbn [pctx_plug lty_pat]. move: Hlb.
+    rewrite !pat_blk_lfts_struct hcmap_app fmap_app concat_app=> ->. by rewrite /= Hp app_nil_r.
+  Qed.
+
+  Lemma pctx_btail_gpos {𝔅 𝔄} w (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) :
+    pctx_btail w K = true → wp_part s = false → wp_res s = false → wp_root s = false →
+    (wp_uk s = UNone ∨ wp_uk s = URoot ∨ wp_uk s = UTail) → lty_wfg s (pctx_plug K lt) →
+    wp_part (pctx_gpos K s) = false ∧ wp_res (pctx_gpos K s) = false ∧
+    wp_root (pctx_gpos K s) = false ∧
+    (wp_uk (pctx_gpos K s) = UNone ∨ wp_uk (pctx_gpos K s) = URoot ∨ wp_uk (pctx_gpos K s) = UTail) ∧
+    (w = true → pctx_gpos K s = s).
+  Proof.
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la Lay u lb K IH la| | | | | | | | | | | |] in s, lt |- *; cbn [pctx_btail];
+      try done.
+    intros Hb Hp Hr Hrt Hk Hw. destruct w; [by simpl in Hb|]. destruct u; [|by simpl in Hb]. destruct la; [|by simpl in Hb].
+    match type of Hb with context [match ?c with [] => _ | _ :: _ => _ end] =>
+      destruct c; [|done] end.
+    have Hw' := lty_wfg_plug (GPField Lay true lb PHole +[]) s (pctx_plug K lt) Hw.
+    destruct (lty_wfg_node _ _ Hw) as (_ & _ & Hn).
+    edestruct (IH (wpos_field s true true) lt Hb) as (Hp' & Hr' & Hrt' & Hk' & _);
+      [done|done|done| |exact Hw'|].
+    { cbn. destruct Hk as [Hk|[Hk|Hk]]; rewrite Hk; [by left|by right; right|].
+      rewrite /lty_wknode Hk in Hn. done. }
+    split_and!; [exact Hp'|exact Hr'|exact Hrt'|exact Hk'|intros; discriminate].
+  Qed.
+
+  (** The position of a hole on a tail path of the pointee of a box that is not the root, in a
+      well-formed place: not a part of a slice place, not below a resolved unique borrow, not the
+      root, of a kind that is not a field ([UIn]) nor a slice part; at the whole pointee ([w]),
+      the kind of the pointee of a box. *)
+  Lemma pctx_nbfat_pos {𝔅 𝔄} w (K: pctx 𝔅 𝔄) (lt: lty 𝔅) :
+    pctx_nbfat w K = true → lty_wf (pctx_plug K lt) →
+    wp_part (pctx_pos K) = false ∧ wp_res (pctx_pos K) = false ∧ wp_root (pctx_pos K) = false ∧
+    (wp_uk (pctx_pos K) = UNone ∨ wp_uk (pctx_pos K) = URoot ∨ wp_uk (pctx_pos K) = UTail) ∧
+    (w = true → wp_uk (pctx_pos K) = UNone ∨ wp_uk (pctx_pos K) = URoot).
+  Proof.
+    intros Hnb. destruct (pctx_nbfat_split w K Hnb) as (ℭ & K0 & n & K2 & -> & _ & Hb).
+    rewrite pctx_plug_app /pctx_pos pctx_gpos_app. cbn [pctx_gpos pctx_plug]. intros Hw.
+    set s0 := wpos_own (pctx_gpos K0 wpos_top).
+    have Hw0 : lty_wfg s0 (pctx_plug K2 lt).
+    { have Hw0 := lty_wfg_plug K0 wpos_top _ Hw. by destruct Hw0 as (_ & _ & _ & Hw0). }
+    have Hk0 : wp_uk s0 = UNone ∨ wp_uk s0 = URoot.
+    { rewrite /s0 /=. destruct (wp_uk _); [by left|by right..]. }
+    destruct (pctx_btail_gpos w K2 s0 lt Hb) as (Hp & Hr & Hrt & Hk & Hs); [done|done|done|naive_solver|done|].
+    split_and!; [done..|]. intros ->. by rewrite (Hs eq_refl).
+  Qed.
 
   Lemma pctx_gpos_view_root {𝔅 𝔄} (K: pctx 𝔅 𝔄) s :
     wp_root s = false → wp_root (pctx_gpos K s) = false.

@@ -3,7 +3,7 @@ From lrust.typing Require Export type programs cont int value_ctx own uniq_bor s
   place_puniq place_resolve place_read place_write slice_uniq_place.
 From lrust.typing Require Import uniq_util place_res_rslv. From lrust.typing Require Import tyapply.
 From lrust.lang Require Import lang notation.
-From lrust.typing Require Import place_proj_cases.
+From lrust.typing Require Import place_proj_cases place_fat.
 Set Default Proof Using "Type".
 
 (** * Giving up unique borrows with nested unfolded borrows

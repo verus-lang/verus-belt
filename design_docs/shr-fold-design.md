@@ -1,7 +1,6 @@
 # Fold and unfold rules at any position, including below shared references
 
-Status: **design only, not implemented; decisions 1–12 decided as recommended.** Written against `main` at `9fe47f8e`. No `.v` file
-was changed and nothing was built.
+Status: **implemented on `shr-fold` (see `design_docs/shr-fold-handover.md`; the nested-box positions by option (a2) there); decisions 1–12 decided as recommended.** Written against `main` at `9fe47f8e`.
 
 The user's request (2026-12-25), about `type_change_vplace_shr_ctx_instr`
 (`typing/place_proj_cases.v`, used by `box_shr_tail_split` in `typing/examples/shr_fat.v`):

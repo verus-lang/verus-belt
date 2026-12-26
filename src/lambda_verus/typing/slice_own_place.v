@@ -78,6 +78,13 @@ Section slice_own_place.
       ∃ tπ', ⌜hole_keep (lty_rfn lt y ζm q) (lty_rfn lt' y ζm q) tπ tπ'⌝ ∗
         ltype_obown false false true iv lt' m (lty_pat lt') (lty_rfn lt' y ζm q) tπ' d g tid l.
 
+  (** A conversion without the alignment of the hole is one with it. *)
+  Lemma fhole_conv_mono {𝔅} al (lt lt': lty 𝔅) : fhole_conv false lt lt' → fhole_conv al lt lt'.
+  Proof.
+    intros [Hr Hc]. split; [done|]. intros iv m y ζm q tπ d g tid l [Hv _].
+    apply Hc. split; [done|]. intros ?. discriminate.
+  Qed.
+
   Lemma pctx_fat_in_region {𝔅 𝔄} (K: pctx 𝔅 𝔄) b : pctx_fat K b = true → pctx_in_region K.
   Proof.
     induction K; simpl; try done; intros H; apply IHK; try done.
@@ -447,7 +454,7 @@ Section slice_own_place.
     split_and!; [done|done| |done]. by try unfold lty_wknode in *; destruct (wp_uk s).
   Qed.
 
-  (** The same at the hole (for [type_change_vplace_own_fat_instr]). *)
+  (** The same at the hole. *)
   Lemma lty_wf_to_slice_unfold s {𝔄} `{!Sized 𝔄} (ty: type 𝔄) (T: type (sliceₛ 𝔄)) :
     wp_res s = false → wp_uk s = UNone ∨ wp_uk s = URoot → lty_wf_to s (OfTy T) (SliceLty ty).
   Proof.

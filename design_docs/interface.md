@@ -4930,7 +4930,7 @@ Lemma tctx_rptr_to_ptr p E L :
 
 ### Structs with an unsized tail
 
-`struct S { .., data: [T] }` (`design_docs/layout-meta-and-slices.md`, §11): MiniRust's `Type::Tuple` with an `unsized_field`. Its head is laid out by a head layout, its tail at the end of the head rounded up to the tail's alignment; a pointer to it has the metadata of its tail. It is `tstructₛ L 𝔄l = gstructₛ L true 𝔄l` (§13): the tail is the last field, the value is the `plist` of the fields, `L` is the head layout (a `struct_layout`); a sized last field gives the sized instance `S<T>`. Its owned and shared places use the generic place rules (§13.4): the field step `GPField L true lb K la` (the tail is `GPField L true lb K +[]`), below `Box<S>` (stepwise: `tctx_unfold_oplace_tstruct`, `tctx_oplace_tstruct_tail_to_slice`) and `&S` (the shared views); its unique places too: `&mut S` is the place of its referent (`type_unfold_vplace_tstruct_instr`, `type_uniq_tstruct_tail_to_slice_instr`), whose head fields and tail elements are siblings folded back for the lender at the root of its referent (`lty_uok`, at `URoot`/`UTail`).
+`struct S { .., data: [T] }` (`design_docs/layout-meta-and-slices.md`, §11): MiniRust's `Type::Tuple` with an `unsized_field`. Its head is laid out by a head layout, its tail at the end of the head rounded up to the tail's alignment; a pointer to it has the metadata of its tail. It is `tstructₛ L 𝔄l = gstructₛ L true 𝔄l` (§13): the tail is the last field, the value is the `plist` of the fields, `L` is the head layout (a `struct_layout`); a sized last field gives the sized instance `S<T>`. Its owned and shared places use the generic place rules (§13.4): the field step `GPField L true lb K la` (the tail is `GPField L true lb K +[]`), below `Box<S>` (stepwise: `tctx_unfold_oplace_tstruct`, `tctx_oplace_tstruct_tail_to_slice`) and `&S` (the shared views); its unique places too: `&mut S` is the place of its referent (`type_unfold_vplace_tstruct_instr`, `type_tstruct_tail_to_slice_instr`), whose head fields and tail elements are siblings folded back for the lender at the root of its referent (`lty_uok`, at `URoot`/`UTail`).
 
 **`hl_tail_offset`** — the offset of the tail: the end of the head rounded up to the tail's alignment *(lang/minirust.v:3074)*
 ```coq
@@ -10248,40 +10248,6 @@ Lemma type_opened_retype_moved_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!
     (λ post '-[x], post -[x]).
 ```
 
-**`fhole_ok`** — the facts of a hole at a fat position below a box node: valid metadata; at the whole pointee (`al`), the alignment of an unsized pointee *(typing/slice_own_place.v:68)*
-```coq
-Definition fhole_ok {𝔅} (al: bool) (y: ~~𝔅) (l: thin_ptr) : Prop :=
-  pm_valid (syn_pmeta y) ∧ (al = true → syn_sized 𝔅 = false → thin_ptr_aligned l (syn_align 𝔅)).
-```
-
-**`fhole_conv`** — a conversion of a hole at a fat position in `Owned` mode under the facts of the hole (`fhole_ok`: valid metadata, and, at the whole pointee of a box, the alignment of an unsized hole); instances `fhole_conv_slice_unfold`/`_fold`, `fhole_conv_tstruct_unfold`/`_fold`, `fhole_conv_tail_to_slice`/`fhole_conv_slice_to_tail` (G-b of nested-box-slice-places.md) *(typing/slice_own_place.v:74)*
-```coq
-Definition fhole_conv {𝔅} (al: bool) (lt lt': lty 𝔅) : Prop :=
-  (∀ y ζm q ζl, prfn_rsv (lty_rfn lt y ζm q) ζl → prfn_rsv (lty_rfn lt' y ζm q) ζl) ∧
-  ∀ iv m y ζm q tπ d g tid l, fhole_ok al y l →
-    ltype_obown false false true iv lt m (lty_pat lt) (lty_rfn lt y ζm q) tπ d g tid l ⊢
-    ∃ tπ', ⌜hole_keep (lty_rfn lt y ζm q) (lty_rfn lt' y ζm q) tπ tπ'⌝ ∗
-      ltype_obown false false true iv lt' m (lty_pat lt') (lty_rfn lt' y ζm q) tπ' d g tid l.
-```
-
-**`type_change_vplace_own_fat_instr`** — the pointee of a nested box below unique borrows converted at the box node (`fhole_conv`): in `Owned` mode, or at the whole referent of a unique borrow (`Uniq` mode); e.g. `OfTy (slice_ty ty)` ⇄ `SliceLty ty`, a struct with a slice tail ⇄ its fields, the tail ⇄ its slice place (G-b) *(typing/place_fat.v:2760)*
-```coq
-Lemma type_change_vplace_own_fat_instr {𝔄h ℭ 𝔄} E L I p (K: pctx (boxₛ ℭ) 𝔄) `{!PctxNoShr K}
-    `{!PctxVRoot K} n (K2: pctx 𝔄h ℭ) `{!PctxOwnedPath K2} (lt lt': lty 𝔄h) :
-  lctx_lft_alive E L (pctx_lft K) →
-  pctx_fat K2 true = true →
-  fhole_conv (pctx_holeb K2) lt lt' →
-  lty_fold lt' = lty_fold lt →
-  (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
-  pat_blk_lfts (lty_pat (pctx_plug K2 lt')) = [] →
-  lty_wf_to (pctx_pos (pctx_app K (POwn n K2))) lt lt' →
-  typed_instr E L I
-    +[p ◁ₗ pctx_plug K (OwnPtrLty n (pctx_plug K2 lt))]
-    (Seq Skip Skip)
-    (const +[p ◁ₗ pctx_plug K (OwnPtrLty n (pctx_plug K2 lt'))])
-    (λ post '-[x], post -[x]).
-```
-
 ### Read, move, write, memcpy
 
 **`type_read_place_instr`** — copy out of any readable place (a leaf, or a struct or the slice place of an array as a whole, `lty_rleaf_comp`: in `Owned` mode or at the whole referent of a unique borrow, or in a view at any hole, through boxes, nested unique borrows and shared references, `lty_not_rsv`) *(typing/place_read.v:1965)*
@@ -11210,7 +11176,7 @@ Fixpoint lty_forget {𝔄} (lt: lty 𝔄) : Prop :=
 
 #### Boxes, references, structs, arrays, enums
 
-**`type_unfold_vplace_struct_instr`** — struct into `StructLty` of its fields *(typing/place_view.v:383)*
+**`type_unfold_vplace_struct_instr`** — struct into `StructLty` of its fields *(typing/place_view.v:523)*
 ```coq
 Lemma type_unfold_vplace_struct_instr {𝔅l 𝔄} `{!TCForall Sized 𝔅l} E L I p Lay
     (K: pctx (structₛ Lay 𝔅l) 𝔄)
@@ -11223,7 +11189,7 @@ Lemma type_unfold_vplace_struct_instr {𝔅l 𝔄} `{!TCForall Sized 𝔅l} E L 
     (λ post '-[x], post -[x]).
 ```
 
-**`type_fold_vplace_struct_instr`** — fields back into the struct *(typing/place_view.v:395)*
+**`type_fold_vplace_struct_instr`** — fields back into the struct *(typing/place_view.v:535)*
 ```coq
 Lemma type_fold_vplace_struct_instr {𝔅l 𝔄} E L I p Lay (K: pctx (structₛ Lay 𝔅l) 𝔄)
     `{!PctxNoRes K} `{!PctxVRoot K} (tyl: typel 𝔅l) :
@@ -11235,7 +11201,7 @@ Lemma type_fold_vplace_struct_instr {𝔅l 𝔄} E L I p Lay (K: pctx (structₛ
     (λ post '-[x], post -[x]).
 ```
 
-**`type_unfold_vplace_uniq_instr`** — nested `&uniq` into `UniqLty` *(typing/place_view.v:407)*
+**`type_unfold_vplace_uniq_instr`** — nested `&uniq` into `UniqLty` *(typing/place_view.v:547)*
 ```coq
 Lemma type_unfold_vplace_uniq_instr {𝔅 𝔄} E L I p (K: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxNoRes K}
     `{!PctxVRoot K} (ty: type 𝔅) κ' :
@@ -11247,7 +11213,7 @@ Lemma type_unfold_vplace_uniq_instr {𝔅 𝔄} E L I p (K: pctx (uniq_borₛ �
     (λ post '-[x], post -[x]).
 ```
 
-**`type_fold_vplace_uniq_instr`** — … and back *(typing/place_view.v:418)*
+**`type_fold_vplace_uniq_instr`** — … and back *(typing/place_view.v:558)*
 ```coq
 Lemma type_fold_vplace_uniq_instr {𝔅 𝔄} E L I p (K: pctx (uniq_borₛ 𝔅) 𝔄) `{!PctxNoRes K}
     `{!PctxVRoot K} (ty: type 𝔅) κ' :
@@ -11286,7 +11252,7 @@ Lemma type_fold_vplace_own_any_instr {𝔅 𝔄} E L I p (K: pctx (boxₛ 𝔅) 
     (λ post '-[x], post -[x]).
 ```
 
-**`type_unfold_vplace_shr_instr`** — nested `&shr` into `ShrLty` *(typing/place_view.v:431)*
+**`type_unfold_vplace_shr_instr`** — nested `&shr` into `ShrLty` *(typing/place_view.v:571)*
 ```coq
 Lemma type_unfold_vplace_shr_instr {𝔅 𝔄} E L I p (K: pctx (at_thin_ptrₛ 𝔅) 𝔄) `{!PctxNoRes K}
     `{!PctxVRoot K} κ (ty: type 𝔅) :
@@ -11298,7 +11264,7 @@ Lemma type_unfold_vplace_shr_instr {𝔅 𝔄} E L I p (K: pctx (at_thin_ptrₛ 
     (λ post '-[x], post -[x]).
 ```
 
-**`type_fold_vplace_shr_instr`** — … and back *(typing/place_view.v:443)*
+**`type_fold_vplace_shr_instr`** — … and back *(typing/place_view.v:583)*
 ```coq
 Lemma type_fold_vplace_shr_instr {𝔅 𝔄} E L I p (K: pctx (at_thin_ptrₛ 𝔅) 𝔄) `{!PctxNoRes K}
     `{!PctxVRoot K} κ (ty: type 𝔅) :
@@ -11335,7 +11301,7 @@ Lemma type_fold_vplace_array_instr {𝔄 𝔅} E L I p n `{!ArrayLen n} (K: pctx
     (λ post '-[x], post -[x]).
 ```
 
-**`type_fold_vplace_sum_deep_instr`** — fold a `SumLty` (variant known) back into the enum type *(typing/place_view.v:479)*
+**`type_fold_vplace_sum_deep_instr`** — fold a `SumLty` (variant known) back into the enum type *(typing/place_view.v:619)*
 ```coq
 Lemma type_fold_vplace_sum_deep_instr {EL 𝔄l 𝔄} E L I p (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxNoRes K}
     `{!PctxVRoot K}
@@ -11438,7 +11404,7 @@ Lemma type_vplace_slice_to_uniq_instr {𝔄} `{!Sized 𝔄} E L I p κ (ty: type
       post -[uniq_bor_set_meta (𝔄:=sliceₛ 𝔄) x.1 d g idx] mask π).
 ```
 
-**`type_vplace_ofty_to_slice_instr`** — the slice leaf at a whole unsized hole (`pctx_fhole K`: the whole referent of the innermost unique borrow, or a hole of a view) as the slice place of its elements; also `type_vplace_slice_to_ofty_instr` *(typing/slice_uniq_place.v:385)*
+**`type_vplace_ofty_to_slice_instr`** — the slice leaf at a whole unsized hole (`pctx_fhole K`: the whole referent of the innermost unique borrow, a hole on a tail path of the pointee of a nested box, or a hole of a view) as the slice place of its elements *(typing/place_fat.v:2858)*
 ```coq
 Lemma type_vplace_ofty_to_slice_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p (K: pctx (sliceₛ 𝔄) 𝔅)
     `{!PctxNoRes K} `{!PctxVRoot K} (ty: type 𝔄) :
@@ -11451,11 +11417,61 @@ Lemma type_vplace_ofty_to_slice_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p (K: pct
     (λ post '-[x], post -[x]).
 ```
 
-**`pctx_fhole`** — the hole is a whole place of its own metadata: the whole referent of the innermost unique borrow below no shared reference, or a hole of a view not below a resolved unique borrow *(typing/place_view.v:344)*
+**`type_vplace_slice_to_ofty_instr`** — and back, at a hole of `pctx_fwhole K` (below no shared reference, only the whole pointee of a nested box: the alignment of the slice) *(typing/place_fat.v:2880)*
+```coq
+Lemma type_vplace_slice_to_ofty_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p (K: pctx (sliceₛ 𝔄) 𝔅)
+    `{!PctxNoRes K} `{!PctxVRoot K} (ty: type 𝔄) :
+  pctx_fwhole K →
+  lctx_lft_alive E L (pctx_lft K) →
+  typed_instr E L I
+    +[p ◁ₗ pctx_plug K (SliceLty ty)]
+    (Seq Skip Skip)
+    (const +[p ◁ₗ pctx_plug K (OfTy (slice_ty ty))])
+    (λ post '-[x], post -[x]).
+```
+
+**`pctx_fhole`** — the hole is a whole place of its own metadata: below no shared reference, the whole referent of the innermost unique borrow or a hole on a tail path of the pointee of a box that is not the root (`pctx_nbfat false`); or a hole of a view not below a resolved unique borrow *(typing/place_view.v:373)*
 ```coq
 Definition pctx_fhole {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
-  if pctx_no_shr K then (if pctx_uend K is Some _ then true else false)
+  if pctx_no_shr K then (if pctx_uend K is Some _ then true else false) || pctx_nbfat false K
   else negb (wp_res (pctx_pos K)).
+```
+
+**`pctx_fwhole`** — the same, with only the whole pointee of a box that is not the root (`pctx_nbfat true`) below no shared reference *(typing/place_view.v:379)*
+```coq
+Definition pctx_fwhole {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
+  if pctx_no_shr K then (if pctx_uend K is Some _ then true else false) || pctx_nbfat true K
+  else negb (wp_res (pctx_pos K)).
+```
+
+**`pctx_nbfat`** — the hole is on a tail path of the pointee of a box that is not the root of the place (`w`: the whole pointee) *(typing/place_view.v:366)*
+```coq
+Definition pctx_nbfat {𝔅 𝔄} (w: bool) (K: pctx 𝔅 𝔄) : bool :=
+  match K with GPOwn _ _ K | PUniq _ K => pctx_nbin w K | _ => false end.
+```
+
+**`pctx_nbin`** — the hole is on a tail path of the pointee of a box of the context: `K = pctx_app K0 (POwn n K2)` with `pctx_btail w K2` *(typing/place_view.v:355)*
+```coq
+Fixpoint pctx_nbin {𝔅 𝔄} (w: bool) (K: pctx 𝔅 𝔄) : bool :=
+  match K with
+  | PHole | PShr _ _ | PResUniq _ _ => false
+  | GPOwn b _ K => (negb b && pctx_btail w K) || pctx_nbin w K
+  | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K | PUniq _ K
+  | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | POpened _ _ _ K
+  | PAsArray _ _ _ K => pctx_nbin w K
+  end.
+```
+
+**`pctx_btail`** — the context is a tail path whose head fields block no lifetime (`w`: the empty context only) *(typing/place_view.v:344)*
+```coq
+Fixpoint pctx_btail {𝔅 𝔄} (w: bool) (K: pctx 𝔅 𝔄) : bool :=
+  match K with
+  | PHole => true
+  | GPField _ u lb K la => negb w && u && hnilb la &&
+      (if pat_blk_lfts (PatStruct (hcmap (λ _ lt, lty_pat lt) lb)) is [] then true else false) &&
+      pctx_btail w K
+  | _ => false
+  end.
 ```
 
 #### Boxes and fat positions in owned places
@@ -11482,7 +11498,7 @@ Lemma tctx_unfold_oplace_own {𝔅 𝔄} E L p n' (K: pctx (boxₛ 𝔅) 𝔄) `
     (λ post '-[x], post -[x]).
 ```
 
-**`tctx_own_slice_to_oplace`** — a box of a slice as the place of its pointee, the slice place of its elements (`p ◁ₗown{n} SliceLty ty`, rooted at the fat pointer) *(typing/slice_own_place.v:323)*
+**`tctx_own_slice_to_oplace`** — a box of a slice as the place of its pointee, the slice place of its elements (`p ◁ₗown{n} SliceLty ty`, rooted at the fat pointer) *(typing/slice_own_place.v:330)*
 ```coq
 Lemma tctx_own_slice_to_oplace {𝔄} `{!Sized 𝔄} E L p n (ty: type 𝔄) :
   tctx_incl E L
@@ -11491,7 +11507,7 @@ Lemma tctx_own_slice_to_oplace {𝔄} `{!Sized 𝔄} E L p n (ty: type 𝔄) :
     (λ post '-[a], post -[(a, [])]).
 ```
 
-**`tctx_oplace_slice_to_own`** — and back *(typing/slice_own_place.v:353)*
+**`tctx_oplace_slice_to_own`** — and back *(typing/slice_own_place.v:360)*
 ```coq
 Lemma tctx_oplace_slice_to_own {𝔄} `{!Sized 𝔄} E L p n (ty: type 𝔄) :
   tctx_incl E L
@@ -11500,7 +11516,7 @@ Lemma tctx_oplace_slice_to_own {𝔄} `{!Sized 𝔄} E L p n (ty: type 𝔄) :
     (λ post '-[x], post -[x.1]).
 ```
 
-**`tctx_oplace_own_slice_unfold`** — a box of a slice inside an owned place (a field, an element, at any depth) as the slice place of its elements *(typing/slice_own_place.v:469)*
+**`tctx_oplace_own_slice_unfold`** — a box of a slice inside an owned place (a field, an element, at any depth) as the slice place of its elements *(typing/slice_own_place.v:476)*
 ```coq
 Lemma tctx_oplace_own_slice_unfold {𝔄 ℭ} `{!Sized 𝔄} E L p n' (K: pctx (boxₛ (sliceₛ 𝔄)) ℭ)
     `{!PctxOwnedPath K} n (ty: type 𝔄) :
@@ -11510,7 +11526,7 @@ Lemma tctx_oplace_own_slice_unfold {𝔄 ℭ} `{!Sized 𝔄} E L p n' (K: pctx (
     (λ post '-[x], post -[x]).
 ```
 
-**`tctx_oplace_own_slice_fold`** — and back *(typing/slice_own_place.v:479)*
+**`tctx_oplace_own_slice_fold`** — and back *(typing/slice_own_place.v:486)*
 ```coq
 Lemma tctx_oplace_own_slice_fold {𝔄 ℭ} `{!Sized 𝔄} E L p n' (K: pctx (boxₛ (sliceₛ 𝔄)) ℭ)
     `{!PctxOwnedPath K} n (ty: type 𝔄) :
@@ -11540,7 +11556,7 @@ Lemma tctx_oplace_slice_to_ofty {𝔄} `{!Sized 𝔄} E L p n (ty: type 𝔄) :
 
 #### Structs with an unsized tail
 
-**`type_unfold_vplace_tstruct_instr`** — the leaf `OfTy S` of a struct with a slice tail at a whole unsized hole (`pctx_fhole K`: the whole referent of a unique borrow, or a hole of a view) unfolded into the place of its head fields and of its tail as a leaf at a fat position (`tstruct_fplace`, stepwise) *(typing/place_fat.v:1824)*
+**`type_unfold_vplace_tstruct_instr`** — the leaf `OfTy S` of a struct with a slice tail at a whole unsized hole (`pctx_fhole K`: the whole referent of a unique borrow, a hole on a tail path of the pointee of a nested box, or a hole of a view) unfolded into the place of its head fields and of its tail as a leaf at a fat position (`tstruct_fplace`, stepwise) *(typing/place_fat.v:2757)*
 ```coq
 Lemma type_unfold_vplace_tstruct_instr {𝔄l 𝔅 𝔄} `{!TCForall Sized 𝔄l} `{!Sized 𝔅} E L I p H
     (K: pctx (tstructₛ H (𝔄l ++ [sliceₛ 𝔅])) 𝔄) `{!PctxNoRes K} `{!PctxVRoot K}
@@ -11554,7 +11570,7 @@ Lemma type_unfold_vplace_tstruct_instr {𝔄l 𝔅 𝔄} `{!TCForall Sized 𝔄l
     (λ post '-[x], post -[x]).
 ```
 
-**`type_fold_vplace_tstruct_instr`** — and back *(typing/place_fat.v:1859)*
+**`type_fold_vplace_tstruct_instr`** — and back *(typing/place_fat.v:2782)*
 ```coq
 Lemma type_fold_vplace_tstruct_instr {𝔄l 𝔅 𝔄} `{!Sized 𝔅} E L I p H
     (K: pctx (tstructₛ H (𝔄l ++ [sliceₛ 𝔅])) 𝔄) `{!PctxNoRes K} `{!PctxVRoot K}
@@ -11568,7 +11584,7 @@ Lemma type_fold_vplace_tstruct_instr {𝔄l 𝔅 𝔄} `{!Sized 𝔅} E L I p H
     (λ post '-[x], post -[x]).
 ```
 
-**`tctx_unfold_oplace_tstruct`** — the leaf `OfTy S` of a struct with a slice tail at a fat position of an owned place unfolded into its head fields and its tail as a leaf (`tstruct_fplace`; a box of `S` with `tctx_own_to_oplace_gen`) *(typing/place_fat.v:2173)*
+**`tctx_unfold_oplace_tstruct`** — the leaf `OfTy S` of a struct with a slice tail at a fat position of an owned place unfolded into its head fields and its tail as a leaf (`tstruct_fplace`; a box of `S` with `tctx_own_to_oplace_gen`) *(typing/place_fat.v:2139)*
 ```coq
 Lemma tctx_unfold_oplace_tstruct {𝔄l 𝔅 𝔄} `{!TCForall Sized 𝔄l} `{!Sized 𝔅} E L p n H
     (K: pctx (tstructₛ H (𝔄l ++ [sliceₛ 𝔅])) 𝔄) `{!PctxOwnedPath K} (tyl: typel 𝔄l) (ty: type 𝔅) :
@@ -11579,7 +11595,7 @@ Lemma tctx_unfold_oplace_tstruct {𝔄l 𝔅 𝔄} `{!TCForall Sized 𝔄l} `{!S
     (λ post '-[x], post -[x]).
 ```
 
-**`tctx_unfold_oplace_tstruct_vtable`** — the leaf `OfTy S` of a struct with an unsized tail (e.g. a trait-object tail, `S<dyn Tr>`) at a fat position of an owned place unfolded into its fields as leaves (`tstruct_lplace`; the tail at the offset of its value-dependent alignment) *(typing/place_fat.v:2876)*
+**`tctx_unfold_oplace_tstruct_vtable`** — the leaf `OfTy S` of a struct with an unsized tail (e.g. a trait-object tail, `S<dyn Tr>`) at a fat position of an owned place unfolded into its fields as leaves (`tstruct_lplace`; the tail at the offset of its value-dependent alignment) *(typing/place_fat.v:2991)*
 ```coq
 Lemma tctx_unfold_oplace_tstruct_vtable {𝔄l 𝔗 𝔄} `{!TCForall Sized 𝔄l} E L p n H
     (K: pctx (tstructₛ H (𝔄l ++ [𝔗])) 𝔄) `{!PctxOwnedPath K} (tyl: typel 𝔄l) (ty: type 𝔗) :
@@ -11590,7 +11606,7 @@ Lemma tctx_unfold_oplace_tstruct_vtable {𝔄l 𝔗 𝔄} `{!TCForall Sized 𝔄
     (λ post '-[x], post -[x]).
 ```
 
-**`tctx_fold_oplace_tstruct`** — and back *(typing/place_fat.v:2201)*
+**`tctx_fold_oplace_tstruct`** — and back *(typing/place_fat.v:2167)*
 ```coq
 Lemma tctx_fold_oplace_tstruct {𝔄l 𝔅 𝔄} `{!Sized 𝔅} E L p n H
     (K: pctx (tstructₛ H (𝔄l ++ [sliceₛ 𝔅])) 𝔄) `{!PctxOwnedPath K} (tyl: typel 𝔄l) (ty: type 𝔅) :
@@ -11601,7 +11617,7 @@ Lemma tctx_fold_oplace_tstruct {𝔄l 𝔅 𝔄} `{!Sized 𝔅} E L p n H
     (λ post '-[x], post -[x]).
 ```
 
-**`tctx_oplace_tstruct_tail_to_slice`** — in place at a fat position of an owned place, the tail leaf `OfTy (slice_ty ty)` of a struct as the slice place of its elements (any, also blocked, head fields; the alignment from the struct's padding) *(typing/place_fat.v:2416)*
+**`tctx_oplace_tstruct_tail_to_slice`** — in place at a fat position of an owned place, the tail leaf `OfTy (slice_ty ty)` of a struct as the slice place of its elements (any, also blocked, head fields; the alignment from the struct's padding) *(typing/place_fat.v:2382)*
 ```coq
 Lemma tctx_oplace_tstruct_tail_to_slice {𝔄lb 𝔅 𝔄} `{!Sized 𝔅} E L p n H
     (K: pctx (tstructₛ H (𝔄lb ++ [sliceₛ 𝔅])) 𝔄) `{!PctxOwnedPath K} (lb: hlist lty 𝔄lb)
@@ -11613,7 +11629,7 @@ Lemma tctx_oplace_tstruct_tail_to_slice {𝔄lb 𝔅 𝔄} `{!Sized 𝔅} E L p 
     (λ post '-[x], post -[x]).
 ```
 
-**`tctx_oplace_tstruct_slice_to_tail`** — and back *(typing/place_fat.v:2444)*
+**`tctx_oplace_tstruct_slice_to_tail`** — and back *(typing/place_fat.v:2410)*
 ```coq
 Lemma tctx_oplace_tstruct_slice_to_tail {𝔄lb 𝔅 𝔄} `{!Sized 𝔅} E L p n H
     (K: pctx (tstructₛ H (𝔄lb ++ [sliceₛ 𝔅])) 𝔄) `{!PctxOwnedPath K} (lb: hlist lty 𝔄lb)
@@ -11625,7 +11641,7 @@ Lemma tctx_oplace_tstruct_slice_to_tail {𝔄lb 𝔅 𝔄} `{!Sized 𝔅} E L p 
     (λ post '-[x], post -[x]).
 ```
 
-**`type_tstruct_tail_to_slice_instr`** — the same at a whole unsized hole (`pctx_fhole K`; simple, unblocked head fields) *(typing/place_fat.v:2657)*
+**`type_tstruct_tail_to_slice_instr`** — the same at a whole unsized hole (`pctx_fhole K`; simple, unblocked head fields) *(typing/place_fat.v:2802)*
 ```coq
 Lemma type_tstruct_tail_to_slice_instr {𝔄lb 𝔅 𝔄} `{!Sized 𝔅} E L I p H
     (K: pctx (tstructₛ H (𝔄lb ++ [sliceₛ 𝔅])) 𝔄) `{!PctxNoRes K} `{!PctxVRoot K}
@@ -11640,7 +11656,7 @@ Lemma type_tstruct_tail_to_slice_instr {𝔄lb 𝔅 𝔄} `{!Sized 𝔅} E L I p
     (λ post '-[x], post -[x]).
 ```
 
-**`type_tstruct_slice_to_tail_instr`** — and back *(typing/place_fat.v:2704)*
+**`type_tstruct_slice_to_tail_instr`** — and back *(typing/place_fat.v:2830)*
 ```coq
 Lemma type_tstruct_slice_to_tail_instr {𝔄lb 𝔅 𝔄} `{!Sized 𝔅} E L I p H
     (K: pctx (tstructₛ H (𝔄lb ++ [sliceₛ 𝔅])) 𝔄) `{!PctxNoRes K} `{!PctxVRoot K}
@@ -12462,7 +12478,7 @@ Definition lty_ufeq {𝔄} (lt: lty 𝔄) : Prop :=
   end.
 ```
 
-**`type_unfold_vplace_asslice_instr`** — an array as the slice place of its elements, in any mode (also below a unique borrow) *(typing/place_view.v:455)*
+**`type_unfold_vplace_asslice_instr`** — an array as the slice place of its elements, in any mode (also below a unique borrow) *(typing/place_view.v:595)*
 ```coq
 Lemma type_unfold_vplace_asslice_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p n `{!ArrayLen n}
     (K: pctx (arrayₛ n 𝔄) 𝔅)
@@ -12475,7 +12491,7 @@ Lemma type_unfold_vplace_asslice_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p n `{!A
     (λ post '-[x], post -[x]).
 ```
 
-**`type_fold_vplace_asslice_instr`** — … and back *(typing/place_view.v:467)*
+**`type_fold_vplace_asslice_instr`** — … and back *(typing/place_view.v:607)*
 ```coq
 Lemma type_fold_vplace_asslice_instr {𝔄 𝔅} E L I p n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅)
     `{!PctxNoRes K} `{!PctxVRoot K} (ty: type 𝔄) :
@@ -15902,7 +15918,7 @@ Notation tctx_interp tid :=
 ## Status
 
 - Generated by `tools/interface/gen_interface.py` from `tools/interface/setup.txt` and `tools/interface/manifest.txt`; regenerate with `make interface` after a full build. Do not edit by hand. Statements and definitions are quoted from the sources (lemmas without their proofs; type definitions by their header only), so the `Context` of the enclosing section (`Σ`, `typeG Σ`, …) is not shown; locations come from Coq's `Locate`, the axioms from `Print Assumptions`. Locations are relative to `src/lambda_verus/`. This version has no links; `design_docs/interface.html` is the same report with the names linked to their entries.
-- Generated: 2026-12-26; branch `shr-fold`, HEAD `863a1d3c shr-fold stages 2 (EndLength at K), 4 (examples with the generalized rules; view/opened changes internal), 5 (GhostTrivial); vos + vok green (2026-12-26)`.
-- VerusBelt sources (`src/lambda_verus`): 304 files (115 examples), 185541 lines, 7508 lemmas/theorems, 0 `Admitted`.
-- This report: 1507 items in 5 sections.
-- Axioms (`Print Assumptions` of the 300 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
+- Generated: 2026-12-26; branch `shr-fold`, HEAD `b5431f2e shr-fold: closing checks (clean vos/vok/full, interface-axioms, closure check), interface regenerated, handover (nested-box positions: blocked, options) (2026-12-26)`.
+- VerusBelt sources (`src/lambda_verus`): 305 files (116 examples), 186062 lines, 7525 lemmas/theorems, 0 `Admitted`.
+- This report: 1509 items in 5 sections.
+- Axioms (`Print Assumptions` of the 307 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.

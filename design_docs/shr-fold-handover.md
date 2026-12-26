@@ -74,7 +74,7 @@ The design was written against `9fe47f8e`, before the dyn-tails merge. Stale or 
 | 0 dispatch lemmas | done (`place_view.v`); decision 1: option (b), `PctxNoRes` |
 | 1 struct, array, asslice, box, uniq, shr, sum-fold, union fold/unfold | done; `type_fold_vplace_shr_union_instr` dropped (decision 5) |
 | 2 slice splits/joins | done for the 14 `type_vplace_asslice_*` / `type_vplace_slice_*` rules (`Sized 𝔄` added to `type_vplace_asslice_subslice_to_asarray_instr`, Sized auto-approval: the elements of an array); the `EndLength` forms at a context `K`: new `type_vplace_slice_split_end_instr`, `type_vplace_slice_join_end_instr` (see "Stage 2: `EndLength`") |
-| 3 `pctx_fhole`, tstruct, tail↔slice, ofty↔slice; `box_conv.v` | partly: `pctx_fhole` without the `pctx_nbfat` disjunct (see "Stage 3: the nested-box positions"); the tstruct unfold/fold, `type_tstruct_tail_to_slice_instr` / `type_tstruct_slice_to_tail_instr` (renamed), `type_vplace_ofty_to_slice_instr` / `type_vplace_slice_to_ofty_instr` (renamed) at `pctx_fhole K`; `box_conv.v` unchanged |
+| 3 `pctx_fhole`, tstruct, tail↔slice, ofty↔slice; `box_conv.v` | done (option (a2), see "Stage 3: the nested-box positions"): `pctx_fhole` with the `pctx_nbfat false` disjunct, `pctx_fwhole` for the slice fold; the tstruct unfold/fold, `type_tstruct_tail_to_slice_instr` / `type_tstruct_slice_to_tail_instr` (renamed), `type_vplace_ofty_to_slice_instr` / `type_vplace_slice_to_ofty_instr` (renamed); `box_conv.v` redone with the syntactic rules; new `examples/box_conv_tail.v` |
 | 4 interface; examples | done: manifest entries restated (the renamed rules, `pctx_fhole`, `pctx_no_res`, `PctxNoRes`; "below no shared reference" texts of the generalized rules), `type_fold_vplace_shr_union_instr` and `tctx_oplace_change_fhole` out of the manifest; the examples of §5 redone (`shr_fat.v`: `box_shr_tail` with `type_unfold_vplace_tstruct_instr`, `box_shr_tail_split` five ghost steps, `box_shr_tail_index` six, the programs of `box_shr_tail_rindex(_share)` accordingly; `slice_field.v` `get_g`: `type_vplace_ofty_to_slice_instr`, two `_split_const_`, `_subslice_to_array_`, and the converses; `opened.v` `retype_moved`: `type_opened_retype_moved_instr`); out of the manifest: `type_change_vplace_shr_gen_instr` (internal, used by `type_unfold_vplace_shr_union_instr`), `tctx_vplace_shr_change_gen` (internal, used by the root view rules), `type_change_opened_vplace_instr` and `opened_conv` (internal, used by `type_opened_retype_moved_instr`); `type_change_vplace_shr_ctx_instr` deleted (no other use) |
 | 5 `GhostTrivial` | done: class `GhostTrivial ty` (`type.v`), instances `int_ty_ghost_trivial`, `bool_ghost_trivial`, `unit_ghost_trivial`, `ptr_ghost_trivial`, `fields_*_ghost_trivial`, `struct_ghost_trivial`; premise of `type_transmute_instr` (`GhostTrivial ty2`), `type_union_validate_leaf_vplace_instr` and `_oplace_instr` (`GhostTrivial (tyl +!! j)`) |
 
@@ -90,43 +90,65 @@ premise of `ghost_vplace_slice_split_end`), not `pctx_fhole K` as the design tab
 case `wp_meta` holds at more positions than the whole referent of a unique borrow
 (`pctx_gpos_uend_meta`). It is computable (`done`).
 
-## Stage 3: the nested-box positions (decided (a); blocked, a design question)
+## Stage 3: the nested-box positions (decided (a2), implemented)
 
-`pctx_fhole` (in `place_view.v`) is still
+Decision (user, 2026-12-26): option (a2) below. Working out option (a) showed that one
+`pctx_fhole` cannot serve all six rules at the nested-box positions:
 
-    if pctx_no_shr K then (if pctx_uend K is Some _ then true else false)
-    else negb (wp_res (pctx_pos K))
+1. `type_vplace_slice_to_ofty_instr`: the owned case comes from `fhole_conv_slice_fold`, which
+   holds only for `fhole_conv true` (the whole pointee, `K2 = PHole`). At a tail `K2 ≠ PHole` the
+   alignment of the slice is not among the facts of the hole (`fhole_ok false`); it comes from the
+   padding of the struct, which only the struct-level conversion (`fhole_conv_slice_to_tail`) uses.
+2. The tstruct rules at a tail below a unique borrow (kind `UTail`) looked unprovable: the unfolded
+   struct is not well formed there.
 
-The user decided option (a) (2026-12-26): a `pctx_nbfat K` disjunct (the hole on an owned tail path
-`K2` of the pointee of a box that is not the root, `K = pctx_app K0 (POwn n K2)`, with a computable
-"no blocked siblings on `K2`" condition and its splitting lemma for
-`pat_blk_lfts (lty_pat (pctx_plug K2 lt))`), `box_conv.v` redone with the six rules, and
-`type_change_vplace_own_fat_instr`, `fhole_conv`, `fhole_ok` internal. Working it out shows that one
-`pctx_fhole` cannot serve all six rules at those positions:
+The options were (a1) the nested-box disjunct only at the whole pointee, and (a2) the general
+disjunct with the computable "no blocked siblings on the fat path" condition, the slice fold only
+at the whole pointee and the tstruct rules only at holes of kind `UNone`/`URoot`, keeping every
+tail case that is provable syntactically. (a2) is implemented:
 
-1. `type_vplace_slice_to_ofty_instr`: the owned case would come from `fhole_conv_slice_fold`, which
-   holds only for `fhole_conv true` (`al = pctx_holeb K2`: the whole pointee, `K2 = PHole`). At a
-   tail `K2 ≠ PHole` the alignment of the slice is not among the facts of the hole (`fhole_ok false`);
-   the alignment comes from the padding of the struct, which only the struct-level conversion
-   (`fhole_conv_slice_to_tail`) uses. So the rule is not provable at the `K2 ≠ PHole` positions of
-   `pctx_nbfat`. Today's `type_change_vplace_own_fat_instr` does not cover them either.
-2. `type_unfold_vplace_tstruct_instr` / `_fold_` (and the tail rules on a struct node): below a unique
-   borrow, the hole at `K2 = GPField L true lb K' +[]` has kind `UTail` (`uk_own` then `uk_field`),
-   where `lty_uknode UTail` allows no `GStructLty`: the unfolded struct is not well formed there, so
-   the unfold at those positions is not provable.
-
-At the whole pointee (`K2 = PHole`) every one of the six rules works (kind `UNone` or `URoot`,
-`al = true`, no siblings), and all eight uses in `box_conv.v` are at `K2 = PHole`. Options:
-- (a1) `pctx_nbfat K`: the hole is the whole pointee of a box that is not the root
-  (`K = pctx_app K0 (POwn n PHole)`, `PctxVRoot K0`). No sibling condition is needed. The
-  conversions at strict tail paths below a nested box (`K2 ≠ PHole`) are then not printed; they are
-  reachable as the tail rules on the struct node at the whole pointee (`type_tstruct_tail_to_slice_instr`).
-- (a2) the general `pctx_nbfat K` with the sibling condition, restricted further per rule: the
-  slice fold to `K2 = PHole` (a second predicate, or a premise on `type_vplace_slice_to_ofty_instr`
-  that only excludes the new positions, a weakening against today), and the tstruct rules to holes
-  of kind `UNone`/`URoot` (`wp_uk (pctx_pos K)`, also a new printed condition).
-Not implemented; `type_change_vplace_own_fat_instr`, `fhole_conv`, `fhole_ok` stay printed and
-`box_conv.v` is unchanged until this is decided.
+- `place_view.v` (printed): `pctx_btail w K` (a tail path, `GPField L true lb K +[]` steps whose
+  head fields `lb` block no lifetime; `w`: only the empty context), `pctx_nbin w K` (`K =
+  pctx_app K0 (POwn n K2)` with `pctx_btail w K2`), `pctx_nbfat w K` (`pctx_nbin` below the root
+  pointer of `K`: the box is not the root), `pctx_fhole K` (below no shared reference
+  `is_Some (pctx_uend K) || pctx_nbfat false K`; in a view `negb (wp_res (pctx_pos K))`) and
+  `pctx_fwhole K` (the same with `pctx_nbfat true K`). Internal: `pctx_fhole_own`,
+  `pctx_fwhole_own`, `pctx_fwhole_view`, the splitting lemmas `pctx_nbin_split`,
+  `pctx_nbfat_split`, `pctx_btail_facts` (owned, tail path, `pat_blk_lfts (lty_pat (pctx_plug K2
+  lt)) = pat_blk_lfts (lty_pat lt)`), and the positions `pctx_btail_gpos`, `pctx_nbfat_pos` (in a
+  well-formed place the hole is not a slice part, not resolved, not the root, of kind
+  `UNone`/`URoot`/`UTail`; at the whole pointee `UNone`/`URoot`).
+- `place_fat.v` (internal): `type_change_vplace_nbfat`, the owned case at `pctx_nbfat w K`:
+  `type_change_vplace_own_fat_instr` at `K0`, `K2` from the splitting lemma (`fhole_conv w` with
+  `fhole_conv_mono` for `w = false`). The six rules are proved by `type_change_vplace_view` with
+  three cases: the whole referent of a unique borrow (the `ghost_*` lemmas), `pctx_nbfat`, and the
+  view. They moved to the end of `place_fat.v` (`type_vplace_ofty_to_slice_instr` /
+  `_slice_to_ofty_` from `slice_uniq_place.v`, which comes before it). `slice_own_place.v`:
+  `fhole_conv_mono` (internal).
+- The slice fold `type_vplace_slice_to_ofty_instr` takes `pctx_fwhole K`, the other five take
+  `pctx_fhole K`.
+- **The kind condition of the tstruct rules is not needed.** In a well-formed place, a hole of kind
+  `UTail` (the tail of the pointee of a box below a unique borrow) holds only slice-typed leaves and
+  slice places (`lty_uknode UTail`): a struct leaf `OfTy (tstruct_ty …)` and a struct node
+  `GStructLty` are not well formed there, so the tstruct unfold and fold and the tail↔slice rules
+  hold vacuously at those holes (their inputs are not well formed), and at the other holes the kind
+  is `UNone` or `URoot` (`pctx_nbfat_pos`). No `wp_uk` premise is printed: this is weaker than the
+  approved condition. (For the same reason a struct whose tail is a struct with a slice tail is
+  never unfolded below a unique borrow: the tail of a tail occurs only in owned places, kind
+  `UNone`, and in views.)
+- `type_change_vplace_own_fat_instr`, `fhole_conv`, `fhole_ok` are out of the manifest (internal;
+  `type_change_vplace_own_fat_instr` is used by `type_change_vplace_nbfat`).
+- `examples/box_conv.v` redone: each `type_change_vplace_own_fat_instr … fhole_conv_X` is the rule
+  X at `pctx_app K0 (POwn nb PHole)` (`Kx`, `Kvp`, `Kbs`); programs and specifications unchanged.
+- `examples/box_conv_tail.v` (new): `get_data` (`( **x).data[i]` for `x: &mut Box<S>`: the tail
+  leaf as a slice place at the tail of the pointee, `UTail`; split, read, joined; folded back at the
+  node of the struct), `get_data_shr` (the same for `x: &Box<S>`, below a shared reference; the
+  slice fold at the tail of the view), `get_sdata` (`b.s.data[i]` for `b: Box<Box<T>>`,
+  `T { a: i32, s: S }`, an owned place: the struct `S` at the tail of the pointee of the inner box
+  unfolded and folded, its tail as a slice place and back, the element read at the tail of the
+  tail; `T` itself is unfolded by `tctx_unfold_oplace_tstruct_vtable`, which has no fold, so `b` is
+  leaked). `!assumptions` lines for the examples of `box_conv.v` and `box_conv_tail.v` in
+  `tools/interface/setup.txt`.
 
 ## Printed changes against `origin/main` 1be074c3, classified
 
@@ -136,9 +158,11 @@ Not implemented; `type_change_vplace_own_fat_instr`, `fhole_conv`, `fhole_ok` st
 | `type_vplace_asslice_subslice_to_asarray_instr` | the same, and `Sized 𝔄` (the elements of the array) | weakening and approved (Sized auto-approval) |
 | `type_unfold_vplace_tstruct_instr`, `type_fold_vplace_tstruct_instr` | the same, and `is_Some (pctx_uend K)` replaced by `pctx_fhole K` (implied by it below no shared reference) | pure weakening |
 | `type_uniq_tstruct_tail_to_slice_instr`, `type_uniq_tstruct_slice_to_tail_instr` | renamed `type_tstruct_tail_to_slice_instr`, `type_tstruct_slice_to_tail_instr`; weakened as the tstruct unfold | approved (decision 6) |
-| `type_unfold_vplace_uniq_slice_instr`, `type_fold_vplace_uniq_slice_instr` | renamed `type_vplace_ofty_to_slice_instr`, `type_vplace_slice_to_ofty_instr`; `pctx_uend K = Some κ` replaced by `pctx_fhole K` (the argument `κ` dropped); `PctxNoRes K` | approved (decision 6) |
+| `type_unfold_vplace_uniq_slice_instr`, `type_fold_vplace_uniq_slice_instr` | renamed `type_vplace_ofty_to_slice_instr`, `type_vplace_slice_to_ofty_instr`; `pctx_uend K = Some κ` replaced by `pctx_fhole K` (the unfold) and `pctx_fwhole K` (the fold), each implied by it below no shared reference (the argument `κ` dropped); `PctxNoRes K` | approved (decision 6; `pctx_fwhole`: (a2)) |
 | `pctx_no_res`, `PctxNoRes` | new | approved (decision 1 (b)) |
-| `pctx_fhole` | new | approved (decision 6; without the `pctx_nbfat` disjunct) |
+| `pctx_fhole` | new (with the `pctx_nbfat false` disjunct) | approved (decision 6; the disjunct: (a2), 2026-12-26) |
+| `pctx_fwhole`, `pctx_nbfat`, `pctx_nbin`, `pctx_btail` | new | approved ((a2): the nested-box disjunct with the sibling condition, and the second predicate for the slice fold) |
+| `type_change_vplace_own_fat_instr`, `fhole_conv`, `fhole_ok` | removed from the manifest (internal) | approved ((a2), design §1.2) |
 | `type_fold_vplace_shr_union_instr` | removed (covered by the generalized `type_fold_vplace_union_instr`) | approved (decision 5) |
 | `tctx_oplace_change_fhole` | removed from the manifest (internal; used only by the printed rules of `place_fat.v`) | approved (the audited rules made internal) |
 | `type_vplace_slice_split_end_instr`, `type_vplace_slice_join_end_instr` | new (`EndLength` at a context `K`; premise `wp_meta (pctx_pos K) = true`) | new items (design stage 2) |
@@ -149,20 +173,23 @@ Not implemented; `type_change_vplace_own_fat_instr`, `fhole_conv`, `fhole_ok` st
 | `GhostTrivial`, its instances (`int_ty_ghost_trivial`, `bool_ghost_trivial`, `unit_ghost_trivial`, `ptr_ghost_trivial`, `struct_ghost_trivial`) | new | approved (decision 8) |
 | `type_transmute_instr` | `∀ y d tid, ⊢ ty_gho_own ty2 y d d tid` replaced by `` `{!GhostTrivial ty2} `` (all depths `d g`, so slightly stronger than the `d = g` premise) | approved (decision 8) |
 | `type_union_validate_leaf_vplace_instr`, `type_union_validate_leaf_oplace_instr` | `∀ z d g tid, ⊢ ty_gho_own (tyl +!! j) z d g tid` replaced by `GhostTrivial (tyl +!! j)` (equivalent) | approved (decision 8) |
+| examples `get_data_type`, `get_data_shr_type`, `get_sdata_type` (`box_conv_tail.v`) | new | new items (requested with (a2)) |
 | examples `box_shr_tail_split`, `box_shr_tail_index`, `box_shr_tail_rindex`, `box_shr_tail_rindex_share` (`shr_fat.v`), `get_g` (`slice_field.v`) | more `Seq Skip Skip` steps in the programs; specifications unchanged | approved (decision 12, §5) |
 
-Not printed (internal): the lemmas of `place_view.v` but the rules; `tctx_vplace_shr_change_vin`;
-`pctx_set_get_vin`; `lty_wfg_slice_asarray_view`, `pctx_gpos_view_true`, `pctx_pos_view`; the
-moves listed under "Implementation notes".
+Not printed (internal): the lemmas of `place_view.v` but the rules (its definitions `pctx_btail`,
+`pctx_nbin`, `pctx_nbfat`, `pctx_fhole`, `pctx_fwhole` are printed); `tctx_vplace_shr_change_vin`;
+`pctx_set_get_vin`; `lty_wfg_slice_asarray_view`, `pctx_gpos_view_true`, `pctx_pos_view`;
+`type_change_vplace_nbfat`, `pctx_no_shr_app_l`, `pctx_lft_app_owned` (`place_fat.v`),
+`fhole_conv_mono` (`slice_own_place.v`); the moves listed under "Implementation notes" and in
+"Stage 3".
 
-## Closing state (2026-12-26)
+## Closing state (2026-12-26, stage 3 with (a2))
 
-On `shr-fold` (stages 0–5; stage 3 without the nested-box positions, see above): `make clean`,
-`make -j16 vos`, `make -j16 vok`, `make -j16`: no errors, no "Solve Obligations tactic returned
-error", no `Admitted`/`admit`. `make interface-axioms`: the axioms are `functional_extensionality_dep`,
+On `shr-fold` (stages 0–5, stage 3 with option (a2)): `make clean`, `make -j16 vos`,
+`make -j16 vok`, `make -j16`: no errors, no "Solve Obligations tactic returned error", no
+`Admitted`/`admit`. `make interface-axioms` (307 checked theorems, the 7 examples of `box_conv.v`
+and `box_conv_tail.v` added): the axioms are `functional_extensionality_dep`,
 `Eqdep.Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic`; `interface.md` / `.html` regenerated.
 `tools/interface/closure_check.py`: 0 missing.
 
-Next steps: the decision on the nested-box positions (options (a1)/(a2) above), then
-`box_conv.v` with the six rules and `type_change_vplace_own_fat_instr`, `fhole_conv`, `fhole_ok`
-internal; then the merge into `main`. Do not merge before.
+Next step: the merge into `main` (not done by this stage).
