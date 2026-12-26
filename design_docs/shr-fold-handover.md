@@ -75,8 +75,8 @@ The design was written against `9fe47f8e`, before the dyn-tails merge. Stale or 
 | 1 struct, array, asslice, box, uniq, shr, sum-fold, union fold/unfold | done; `type_fold_vplace_shr_union_instr` dropped (decision 5) |
 | 2 slice splits/joins | done for the 14 `type_vplace_asslice_*` / `type_vplace_slice_*` rules (`Sized 𝔄` added to `type_vplace_asslice_subslice_to_asarray_instr`, Sized auto-approval: the elements of an array); the `EndLength` forms at a context `K` (new rules in the design table) not added |
 | 3 `pctx_fhole`, tstruct, tail↔slice, ofty↔slice; `box_conv.v` | partly: `pctx_fhole` without the `pctx_nbfat` disjunct (see "Stage 3: the nested-box positions"); the tstruct unfold/fold, `type_tstruct_tail_to_slice_instr` / `type_tstruct_slice_to_tail_instr` (renamed), `type_vplace_ofty_to_slice_instr` / `type_vplace_slice_to_ofty_instr` (renamed) at `pctx_fhole K`; `box_conv.v` unchanged |
-| 4 interface; examples | |
-| 5 `GhostTrivial` | |
+| 4 interface; examples | partly: manifest entries restated (the renamed rules, `pctx_fhole`, `pctx_no_res`, `PctxNoRes`; "below no shared reference" texts of the generalized rules), `type_fold_vplace_shr_union_instr` and `tctx_oplace_change_fhole` out of the manifest. Not done: the examples of §5 (`shr_fat.v`, `slice_field.v` `get_g`), hence `type_change_vplace_shr_ctx_instr`, `type_change_vplace_shr_gen_instr`, `tctx_vplace_shr_change_gen` stay printed (they are still used there); `type_opened_retype_moved_instr` (and `type_change_opened_vplace_instr`, `opened_conv` internal) |
+| 5 `GhostTrivial` | not done |
 
 ## Stage 3: the nested-box positions (open, a decision)
 
@@ -100,3 +100,35 @@ Options:
   `fhole_conv`, `fhole_ok` internal.
 - (b) Keep `type_change_vplace_own_fat_instr` printed (as now) for the nested-box positions.
 Until decided: (b), so `type_change_vplace_own_fat_instr`, `fhole_conv`, `fhole_ok` stay printed.
+
+## Printed changes against `origin/main` 1be074c3, classified
+
+| item | change | class |
+|---|---|---|
+| `type_unfold_vplace_struct_instr`, `type_fold_vplace_struct_instr`, `type_unfold_vplace_uniq_instr`, `type_fold_vplace_uniq_instr`, `type_unfold_vplace_shr_instr`, `type_fold_vplace_shr_instr`, `type_unfold_vplace_array_instr`, `type_fold_vplace_array_instr`, `type_fold_vplace_sum_deep_instr`, `type_unfold_vplace_asslice_instr`, `type_fold_vplace_asslice_instr`, `type_unfold_vplace_own_any_instr`, `type_fold_vplace_own_any_instr`, `type_unfold_vplace_union_instr`, `type_fold_vplace_union_instr`, `type_vplace_asslice_split_path_instr` (and its `_split_const_`, `_join_path_`, `_join_const_`, `_subslice_to_array_`, `_array_to_subslice_`), `type_vplace_asslice_asarray_to_subslice_instr`, `type_vplace_slice_split_path_instr` (and its five variants) | `PctxNoShr K` replaced by `PctxNoRes K` (implied by it) | pure weakening (approved: `PctxNoShr` dropped; decision 1 (b)) |
+| `type_vplace_asslice_subslice_to_asarray_instr` | the same, and `Sized 𝔄` (the elements of the array) | weakening and approved (Sized auto-approval) |
+| `type_unfold_vplace_tstruct_instr`, `type_fold_vplace_tstruct_instr` | the same, and `is_Some (pctx_uend K)` replaced by `pctx_fhole K` (implied by it below no shared reference) | pure weakening |
+| `type_uniq_tstruct_tail_to_slice_instr`, `type_uniq_tstruct_slice_to_tail_instr` | renamed `type_tstruct_tail_to_slice_instr`, `type_tstruct_slice_to_tail_instr`; weakened as the tstruct unfold | approved (decision 6) |
+| `type_unfold_vplace_uniq_slice_instr`, `type_fold_vplace_uniq_slice_instr` | renamed `type_vplace_ofty_to_slice_instr`, `type_vplace_slice_to_ofty_instr`; `pctx_uend K = Some κ` replaced by `pctx_fhole K` (the argument `κ` dropped); `PctxNoRes K` | approved (decision 6) |
+| `pctx_no_res`, `PctxNoRes` | new | approved (decision 1 (b)) |
+| `pctx_fhole` | new | approved (decision 6; without the `pctx_nbfat` disjunct) |
+| `type_fold_vplace_shr_union_instr` | removed (covered by the generalized `type_fold_vplace_union_instr`) | approved (decision 5) |
+| `tctx_oplace_change_fhole` | removed from the manifest (internal; used only by the printed rules of `place_fat.v`) | approved (the audited rules made internal) |
+
+Not printed (internal): the lemmas of `place_view.v` but the rules; `tctx_vplace_shr_change_vin`;
+`pctx_set_get_vin`; `lty_wfg_slice_asarray_view`, `pctx_gpos_view_true`, `pctx_pos_view`; the
+moves listed under "Implementation notes".
+
+## Closing state (2026-12-26)
+
+On `shr-fold` b8f4c9d4 (stages 0–2 and stage 3 without the nested-box positions): `make clean`,
+`make -j16 vos`, `make -j16 vok`: no errors, no `Admitted`. The full `make -j16` was still running
+when this note was written (no error up to then). Not yet run: `make interface` (regenerate
+`interface.md` / `.html`), `make interface-axioms`, `tools/interface/closure_check.py` (the new
+`@print` entries `pctx_fhole`, `pctx_no_res`, `PctxNoRes` close over printed definitions).
+
+Next steps: finish the closing checks; then stage 4 (the examples of design §5 with the
+generalized rules, after which `type_change_vplace_shr_ctx_instr`,
+`type_change_vplace_shr_gen_instr`, `tctx_vplace_shr_change_gen` leave the manifest;
+`type_opened_retype_moved_instr`), stage 5 (`GhostTrivial`), and the decision on the nested-box
+positions of `pctx_fhole` (above). Do not merge into `main` before.
