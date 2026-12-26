@@ -157,14 +157,12 @@ moves listed under "Implementation notes".
 
 ## Closing state (2026-12-26)
 
-On `shr-fold` b8f4c9d4 (stages 0–2 and stage 3 without the nested-box positions): `make clean`,
-`make -j16 vos`, `make -j16 vok`: no errors, no `Admitted`. The full `make -j16` was still running
-when this note was written (no error up to then). Not yet run: `make interface` (regenerate
-`interface.md` / `.html`), `make interface-axioms`, `tools/interface/closure_check.py` (the new
-`@print` entries `pctx_fhole`, `pctx_no_res`, `PctxNoRes` close over printed definitions).
+On `shr-fold` (stages 0–5; stage 3 without the nested-box positions, see above): `make clean`,
+`make -j16 vos`, `make -j16 vok`, `make -j16`: no errors, no "Solve Obligations tactic returned
+error", no `Admitted`/`admit`. `make interface-axioms`: the axioms are `functional_extensionality_dep`,
+`Eqdep.Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic`; `interface.md` / `.html` regenerated.
+`tools/interface/closure_check.py`: 0 missing.
 
-Next steps: finish the closing checks; then stage 4 (the examples of design §5 with the
-generalized rules, after which `type_change_vplace_shr_ctx_instr`,
-`type_change_vplace_shr_gen_instr`, `tctx_vplace_shr_change_gen` leave the manifest;
-`type_opened_retype_moved_instr`), stage 5 (`GhostTrivial`), and the decision on the nested-box
-positions of `pctx_fhole` (above). Do not merge into `main` before.
+Next steps: the decision on the nested-box positions (options (a1)/(a2) above), then
+`box_conv.v` with the six rules and `type_change_vplace_own_fat_instr`, `fhole_conv`, `fhole_ok`
+internal; then the merge into `main`. Do not merge before.
