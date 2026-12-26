@@ -11,7 +11,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | stage | content | status |
 |---|---|---|
 | 0 | audit, re-check of both designs against d7f05d15, this handover | done |
-| 1 | D1 (a): `SliceLty (lt: lty 𝔄)`; every fixpoint and lemma case; `lty_colok`, `lty_ncol` | in progress, on `slice-unfold-wip`: all `.vos` build, a few proofs left (see "Stage 1: state") |
+| 1 | D1 (a): `SliceLty (lt: lty 𝔄)`; every fixpoint and lemma case; `lty_colok`, `lty_ncol` | done (see "Stage 1: state") |
 | 2 | element-wise conversions; `ArrayLty n lt ⇄ SliceLty lt`; `AsSliceLty n ty (SliceLty lt)`; general split/join without `UniqBlocked` | not started |
 | 3 | `SliceAtLty`, `PSliceAt`, `PEIndex`; focus, unfocus | not started |
 | 4 | D3 (a), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10) | not started |
@@ -155,10 +155,18 @@ Total about 11800–19900 lines, 14–17 agent-days, as E§10.
 
 ## Stage 1: state
 
-On `slice-unfold-wip` (does not build). Every `.vos` builds (all statements elaborate); the
-remaining work is proofs (see "Remaining for stage 1").
+Done: clean `make -j16 vos && make -j16 vok`, then a full `make -j16` (the `.vo` files) and
+`make interface`, on `slice-unfold`. Interface diff against `origin/main` d7f05d15: no item
+removed; added `lty_colok`, `lty_has_ublk`, `lty_ncol` (the closure of the printed `lty_wfg` and
+`lty_num_receipts`); 57 items changed, all of the classified kinds: the `SliceLty ty →
+SliceLty (OfTy ty)` restatement (the rules, `Kidx`, `Ksub`, `proj_ctx`, `lty_resolve_slice`),
+and the `SliceLty` cases of the fixpoints generalized as the `ArrayLty` case without the length,
+with the same values at `OfTy` (`lty`, `lty_pat`, `lty_fold`, `lty_rfn`, `lty_vin`, `lty_feq`,
+`lty_ufeq`, `lty_wfg`, `lty_uok`, `lty_uniq_bor_ok`, `lty_no_opened`, `lty_nouq`, `lty_sbl`,
+`lty_rlft`, `lty_blk_plain`, `lty_scnt`, `lty_shr_bor_ok`, `lty_num_receipts`, `lty_mfreeb` (E9
+(a)), `lty_shrinb` (`lty_ofty lt = true`)).
 
-Done:
+In detail:
 
 - `ltype.v`: the constructor `SliceLty (lt: lty 𝔄)`; `lty_core`, `lty_pat` (`PatStruct [lty_pat
   lt]`), `lty_fold` (`slice_ty (lty_fold lt)`), `lty_ind'` (the `SliceLty` case has an induction
@@ -199,36 +207,22 @@ Done:
   `M (l +ₗ j * syn_bsize 𝔅) (syn_bsize 𝔅)` if `lty_ofty lt`, otherwise the `ArrayLty`-style
   `if lty_sized lt then lty_omem_gen M m lt PMThin … else True`. At `OfTy` it is convertible to
   the old definition (no rewriting lemma), and `ltype_own_ogcp_omem` holds for any element.
-  All proofs pass except the `SliceLty` bullet of `wp_drop_boxes` (≈l.1625): the fix is
-  `cbn [lty_mfreeb] in Hf. cbn [lty_omem_gen]. rewrite Hf.` before `iApply wp_value` (and the
-  12th intro-pattern case renamed `𝔄 lte IHe`); this edit was refused by the permission system
-  in the last session and is not applied.
+  All proofs pass.
 - `place_share.v`: `lty_shr_bor_ok`, `lty_cfacts` (the element's), `lty_scnt (SliceLty lt) =
   lty_scnt lt` (1 at `OfTy`); manifest text of `lty_scnt` updated. `place_res_ops.v`:
-  `lty_rlft (SliceLty lt) = lty_rlft lt`. `place_res_view.v`: `lty_sbl`.
+  `lty_rlft (SliceLty lt) = lty_rlft lt`. `place_res_view.v`: `lty_sbl`; the share view of a
+  slice of any elements (`share_view_slice: share_view_bstmt lt → share_view_stmt (SliceLty
+  lt)`, the `ArrayLty` proof without the length and the bytes; it replaces the `OfTy` lemma),
+  `slice_node_rfn`/`slice_bnode_rfn` at any element (the `OfTy` versions are gone).
 - The restatement `SliceLty ty → SliceLty (OfTy ty)` in all files (about 590 occurrences,
   script: wrap every non-place argument of `SliceLty` in `OfTy`).
 
-Remaining for stage 1 (last `make -j16 -k vok`, on the WIP head; every `.vos` builds):
-
-1. `place_resolve.v`, `wp_drop_boxes`, the `SliceLty` bullet (≈l.1625): add `cbn [lty_mfreeb]
-   in Hf. cbn [lty_omem_gen]. rewrite Hf.` before `iApply wp_value`, and name the 12th case of
-   its intro pattern `𝔄 lte IHe`. (This edit was refused by the permission system; see the
-   report of the session.)
-2. `place_res_view.vok` exceeded the 2700 s `coqc-timeout` (killed). The three lemmas changed
-   here (`lty_view_depth_mono`, `lty_view_guard_proph` with the new `slice_node_rfn_gen`,
-   `share_view_sshape_nil_gen`) each check in a few minutes on a `/tmp` copy (`fg`), so the
-   slow or looping proof is elsewhere in the file: find it with `allerr.py` (it reports the
-   proofs that fail) or by timing `fg` at the `Qed` of each lemma with a `SliceLty` case.
-3. (Fixed after that run, checked with `fg`: `place_slice.v` l.605, `place_fat.v` l.2877.)
-4. Examples: `slice.v` l.341 and `slice_borrow.v` l.112 (`list_fmap_compose` after the patched
-   `rewrite /= ?imap_place_in`: the `imap` comes from a later step; inspect the goal),
-   `shr_fat.v` l.89 (`No applicable tactic` in a `[...]` list: probably a `lty_vin` or
-   `lty_wfg` slot).
-5. Patched after that run, not yet re-checked: `lty_wf.v` l.1525, `place_resolve.v`
-   (`lty_resolve_slice`), `slice_uniq_place.v` l.130/l.320.
-6. Then the interface diff against `origin/main` and the stage-1 closing (clean `vos` + `vok`,
-   fast-forward `slice-unfold`).
+Pitfalls met in stage 1 (useful for the later stages):
+- a proof that does `apply X_lemma_at_OfTy` in the `SliceLty lt` case of an induction now tries
+  to unify `OfTy ?ty` with `lt` by unfolding and can loop (`place_res_view.v` took more than the
+  2700 s `coqc-timeout` at `apply share_view_slice`); give the general case its own lemma;
+- `rewrite imap_place_in` needs the element type explicitly (`(imap_place_in (𝔄:=intₛ i32))`):
+  `~~ ?𝔄` does not unify with `Z`.
 
 Typical fixes: `rewrite lty_rfn_slice_ofty` (or `?imap_place_in` after a `/=`) where a proof
 computed `lty_rfn (SliceLty _)` to a `fmap`; the element at `pat_nth (PatStruct [PatLeaf]) 0`
@@ -240,10 +234,18 @@ induction hypothesis needs `revert o` (elements at `o = true`).
 
 ## Next steps
 
-Finish stage 1 (above). Original recommended order: ltype.v (constructor, `lty_core`, `lty_pat`, `lty_otoks`,
-`lty_fold`, `lty_ind'`, `lty_feq`, `lty_ufeq`, `lty_vin`, `lty_excl`, `lty_view`,
-`ltype_own_ogcp`, `ltype_obownb` and their lemmas by induction, copying the `ArrayLty` cases);
-then lpath.v (`lty_rfn`, `lty_num_receipts` → `lty_ncol`, the `pctx` functions are unchanged);
-then lty_wf.v, bown_obs.v, place_resolve.v, place_res_view.v; then the files with `SliceLty ty`
-in statements (`sed 's/SliceLty \([a-z0-9_]*\)/SliceLty (OfTy \1)/'`, then by hand), and the
-examples.
+Stage 2 (not started on `slice-unfold`). Proved on a `/tmp` copy, to be added to `lty_wf.v`:
+`lty_colok_no_open: lty_colok b lt = true → lty_no_open lt` (the elements have no opened
+nodes at any pattern); with `ltype_obown_split` (ltype.v) and `otoks_nil` it gives that the
+interpretation of an element does not depend on `o` (`ltype_obownb bk o false v iv lt ≡
+ltype_obownb bk true false v iv lt`), which `ArrayLty n lt ⇄ SliceLty lt` needs (the array
+elements are at the node's `o`, the slice elements at `o = true`). Then, in this order:
+1. `ArrayLty n lt ⇄ SliceLty lt` at `length = n` (generalize `slice_to_array_bconv`,
+   `array_to_slice_bconv`, `lty_wfg_slice_to_array`, `lty_wfg_array_to_slice`, place_slice.v,
+   and the `_subslice_to_array_`/`_array_to_subslice_` rules of place_proj_cases.v: their
+   `lty_rfn` are equal at that length, so they stay `vhole_conv` rules);
+2. the general split/join of `SliceLty lt` for `lt` without `UniqBlocked` (`lty_has_ublk lt =
+   false`), next to the `OfTy` rules (D10);
+3. `AsSliceLty n ty (SliceLty lt)`;
+4. the element-wise conversions (hole changes of the `tctx_oplace_change_bhole` kind, E§1.8);
+5. the example `Box<[(u64,u64)]>` unfold/fold.

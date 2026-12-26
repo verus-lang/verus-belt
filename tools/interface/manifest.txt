@@ -1458,6 +1458,8 @@ Definitions of the side conditions of the place rules below.
 @print lty_compb
 @print lty_wf -- the well-formedness of a place type, carried by `p ◁ₗ lt` (see `design_docs/rule-simplification.md`)
 @print lty_wfg -- well-formedness at a position: local checks per node (the fold-back shapes `lty_uknode` below `&uniq` and in resolved referents, slice place types at slice parts, sized elements and nested pointees)
+@print lty_colok -- the place types of the elements of a uniform slice place (`SliceLty lt`, `ArrayLty n lt`): no opened, moved-out, drop-blocked or maybe-moved nodes, no sums at a variant; slice places and structs with a tail only below a box
+@print lty_has_ublk -- the place has unique-blocked leaves (at most one variant of an enum at any variant in an element has them, `lty_colok`)
 @print ukind -- the kinds of positions below unique borrows (inside a referent, at the fat root of a referent, at the tail of a struct there, at a part of a slice place)
 @print lty_uknode -- the node shapes at the kinds of positions below unique borrows
 @print lty_uok -- foldable for a lender at a position: the node shapes, the referent of a nested `&uniq` at a fat root, slice places at any depth
@@ -2114,6 +2116,7 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print lty_rfn -- the refinement of a place type, from its value, blocking map and path
 @decl prfn_den -- the denotation of a refinement
 @print lty_num_receipts -- the number of time receipts of a place type
+@print lty_ncol -- the receipts of the elements of a uniform slice place: one batch per column, with those of every variant of an enum at any variant
 @print syn_vsized -- the values are at the size of their MiniRust type (all but slices of unsized elements)
 @print syn_nslice -- not a slice type
 @print syn_msize -- the size of the pointee of a pointer at a metadata
