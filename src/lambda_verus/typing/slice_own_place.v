@@ -265,7 +265,7 @@ Section slice_own_place.
       [∗ list] j ↦ x; bπ' ∈ xs; bπs,
         bleaf (leaf_bown false m ty PatLeaf) (inl (PlaceIn x)) bπ' d g tid
           (l +ₗ (j * syn_bsize 𝔄)%nat).
-  Proof. rewrite /= /slice_bnode /elems_bnode. by setoid_rewrite big_sepL2_fmap_l. Qed.
+  Proof. rewrite lty_rfn_slice_ofty /= /slice_bnode /elems_bnode. by setoid_rewrite big_sepL2_fmap_l. Qed.
 
 
   Lemma slice_ofty_bown_gen {iv: bool} {o 𝔄} `{!Sized 𝔄} m (ty: type 𝔄) xs ζm q fbs d g tid l :
@@ -382,7 +382,7 @@ Section slice_own_place.
   Lemma fhole_conv_slice_unfold {𝔄} `{!Sized 𝔄} al (ty: type 𝔄) :
     fhole_conv al (OfTy (slice_ty ty)) (SliceLty (OfTy ty)).
   Proof.
-    split; [intros; apply Forall_fmap, Forall_forall=> ?? /=; apply prfn_rsv_in|].
+    split; [intros; rewrite ?lty_rfn_slice_ofty; apply Forall_fmap, Forall_forall=> ?? /=; apply prfn_rsv_in|].
     iIntros (iv m xs ζm q tπ d g tid l [Hpv _]) "H".
     have ? : ArrayLen (length xs) by apply array_len_of_range.
     rewrite (ltype_bown_nonleaf false (SliceLty (OfTy ty))) //.
@@ -444,7 +444,7 @@ Section slice_own_place.
     lty_wfg s (OwnPtrLty n (OfTy T)) → lty_wfg s (OwnPtrLty n (SliceLty (OfTy ty))).
   Proof.
     intros (Hp & Hr & Hu & _). split_and!; [done|done|done|]. rewrite /=.
-    split_and!; [done|done| |exact sized]. try unfold lty_wknode in *; destruct (wp_uk s); simpl; try done; exact sized.
+    split_and!; [done|done| |exact sized|slice_ofty_wf..]. try unfold lty_wknode in *; destruct (wp_uk s); simpl; try done; exact sized.
   Qed.
 
   Lemma lty_wfg_own_slice_fold s {𝔄} `{!Sized 𝔄} n (ty: type 𝔄) (T: type (sliceₛ 𝔄)) :
@@ -459,7 +459,7 @@ Section slice_own_place.
     wp_res s = false → wp_uk s = UNone ∨ wp_uk s = URoot → lty_wf_to s (OfTy T) (SliceLty (OfTy ty)).
   Proof.
     rewrite /lty_wf_to /lty_wf_at. intros Hr Hk (Hp & _ & Hu & _).
-    split_and!; [by destruct (wp_part s)|by rewrite Hr| |exact sized].
+    split_and!; [by destruct (wp_part s)|by rewrite Hr| |exact sized|slice_ofty_wf..].
     unfold lty_wknode. destruct Hk as [->| ->]; simpl; [done|exact sized].
   Qed.
 

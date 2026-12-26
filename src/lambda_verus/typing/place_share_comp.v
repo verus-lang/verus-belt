@@ -998,7 +998,7 @@ Section shrin_share.
     have ?: ↑NllftG ⊆ F by trans lazyE; [apply lazyE_NllftG|done].
     intros 𝔄 lt. rewrite /shrin_share_stmt.
     induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc β IHc|𝔄l EL tyl i lt IH|
-      𝔄 lt κ IH|𝔄 ty|𝔄 lt κ IH| |𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|
+      𝔄 lt κ IH|𝔄 ty|𝔄 lt κ IH| |𝔄 lte _|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|
       𝔄 lto tyo κo κlo IHo| |Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros Hs Hz bk iv m y ζm q tπ d g tid l He Hv; simpl in Hs; try done.
     - (* An unblocked leaf. *)
@@ -1183,9 +1183,10 @@ Section shrin_share.
         by iApply (res_bnode_cpd_share with "LFT W Hf Hr Own").
     - (* A slice of folded elements: each is shared, in parallel; one credit pays for the
          later of all their inheritances. *)
+      destruct (lty_ofty_case lte) as [[ty ->]|Hn]; [|by rewrite Hn in Hs].
       have Hz' := He 𝔄 eq_refl. have Hsz : Sized 𝔄 by done.
       iIntros "#LFT #PROPH #UNIQ #W #Hf £ Own".
-      iEval (cbn [ltype_obownb lty_rfn lty_pat]; rewrite /slice_bnode) in "Own".
+      iEval (rewrite lty_rfn_slice_ofty; cbn [ltype_obownb lty_pat]; rewrite /slice_bnode) in "Own".
       iDestruct "Own" as (tπs Htπ) "Own". iEval (rewrite /elems_bnode big_sepL2_fmap_l) in "Own".
       iDestruct (big_sepL2_length with "Own") as %Hl.
       iMod (big_sepL2_shr_proc _ α m d _ (λ j x tπ',
@@ -1215,10 +1216,10 @@ Section shrin_share.
         { iApply (big_sepL2_impl with "I"). iIntros "!>" (j x tπ' _ _) "I". by iApply "I". }
         iMod (big_sepL2_fupd with "I") as "I". iDestruct (big_sepL2_later_2 with "I") as "I".
         iMod (lc_fupd_elim_later with "£ I") as "I". iModIntro.
-        cbn [ltype_obownb lty_rfn lty_pat]. rewrite /slice_bnode. iExists tπs. iSplit; [done|].
+        rewrite lty_rfn_slice_ofty. cbn [ltype_obownb lty_pat]. rewrite /slice_bnode. iExists tπs. iSplit; [done|].
         by rewrite /elems_bnode big_sepL2_fmap_l.
       + iExists y, (concat ((λ tπ', bt_bytes (tπ' inhabitant)) <$> tπs)). iSplit.
-        { iPureIntro. cbn [lty_rfn]. apply Forall2_fmap_l, Forall_Forall2_diag, Forall_forall.
+        { iPureIntro. rewrite lty_rfn_slice_ofty. apply Forall2_fmap_l, Forall_Forall2_diag, Forall_forall.
           intros. by apply prfn_sval_in. }
         iSplit; [iPureIntro; intros π; rewrite Htπ; by apply (elems_tree_bytes_const y tπs (syn_bsize 𝔄))|].
         iSplit.

@@ -1037,7 +1037,7 @@ Section proj_whole.
   Proof.
     revert s.
     induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|
-      𝔄 lt κ IH| |𝔄 lt κ IH| | |𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|
+      𝔄 lt κ IH| |𝔄 lt κ IH| |𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|
       𝔄 lto tyo κo κlo IHo| |Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
       intros s Hv Hw x ζm q;
       try (cbn [lty_rfn]; rewrite ?prfn_wit_in; apply vmagree_refl); try (cbn [lty_rfn]; done).
@@ -1061,9 +1061,10 @@ Section proj_whole.
       destruct Hw as (_ & _ & _ & Hw). destruct x as [[[[[l x0] ξ] ?] ?] ?].
       cbn [lty_rfn prfn_wit vmagree]. eapply IH; [|exact Hw]. by rewrite /= Hv.
     - (* SliceLty *)
-      cbn [lty_rfn prfn_wit vmagree]. rewrite -list_fmap_compose (list_fmap_ext _ id);
-        [rewrite list_fmap_id|intros ??; by rewrite /= prfn_wit_in].
-      apply (vmagree_refl (𝔄:=sliceₛ _)).
+      destruct Hw as (_ & _ & _ & _ & Hw & _). cbn [lty_rfn prfn_wit vmagree].
+      apply Forall2_lookup=> j. rewrite list_lookup_fmap list_lookup_imap.
+      destruct (x !! j) as [i|] eqn:Ej; rewrite Ej /=; constructor.
+      eapply IHe; [|exact Hw]. by rewrite /= Hv.
     - (* ArrayLty *)
       destruct Hw as (_ & _ & _ & _ & Hw). cbn [lty_rfn prfn_wit vmagree].
       rewrite fmap_app -{3}(take_drop n x). apply Forall2_app.

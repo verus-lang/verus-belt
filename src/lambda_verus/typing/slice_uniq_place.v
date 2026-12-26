@@ -26,19 +26,19 @@ Section slice_uniq_place.
 
   Lemma lty_rfn_slice_rsv {𝔄} (ty: type 𝔄) xs ζm q ζl :
     prfn_rsv (lty_rfn (SliceLty (OfTy ty)) xs ζm q) ζl.
-  Proof. apply Forall_fmap, Forall_forall=> x _ /=. apply prfn_rsv_in. Qed.
+  Proof. rewrite lty_rfn_slice_ofty. apply Forall_fmap, Forall_forall=> x _ /=. apply prfn_rsv_in. Qed.
 
   Lemma lty_rfn_slice_wit {𝔄} (ty: type 𝔄) xs ζm q :
     prfn_wit (lty_rfn (SliceLty (OfTy ty)) xs ζm q) = xs.
   Proof.
-    rewrite /= -list_fmap_compose. etrans; [|apply list_fmap_id].
+    rewrite lty_rfn_slice_ofty /= -list_fmap_compose. etrans; [|apply list_fmap_id].
     apply list_fmap_ext=> ???. apply prfn_wit_in.
   Qed.
 
   Lemma lty_rfn_slice_den {𝔄} (ty: type 𝔄) xs ζm q π :
     prfn_den (lty_rfn (SliceLty (OfTy ty)) xs ζm q) π = vπ xs π.
   Proof.
-    rewrite /= -list_fmap_compose. apply list_fmap_ext=> ???. by rewrite /= prfn_den_in.
+    rewrite lty_rfn_slice_ofty /= -list_fmap_compose. apply list_fmap_ext=> ???. by rewrite /= prfn_den_in.
   Qed.
 
   (** The same at the byte-indexed interpretation, at exact bytes. *)
@@ -49,7 +49,7 @@ Section slice_uniq_place.
       [∗ list] j ↦ x; bπ' ∈ xs; bπs,
         bleaf (leaf_bown false m ty PatLeaf) (inl (PlaceIn x)) bπ' d g tid
           (l +ₗ (j * syn_bsize 𝔄)%nat).
-  Proof. rewrite /= /slice_bnode /elems_bnode. by setoid_rewrite big_sepL2_fmap_l. Qed.
+  Proof. rewrite lty_rfn_slice_ofty /= /slice_bnode /elems_bnode. by setoid_rewrite big_sepL2_fmap_l. Qed.
 
   Lemma slice_ofty_bown_l {iv: bool} {o 𝔄} `{!Sized 𝔄} (ty: type 𝔄) xs ζm q fbs d g tid l :
     ArrayLen (length xs) →

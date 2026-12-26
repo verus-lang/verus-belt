@@ -106,7 +106,7 @@ Section forget_gen.
     - (* OfRes *) by iDestruct "M" as "[M _]".
     - (* ResUniqLty *) by iDestruct "M" as "[M _]".
     - (* Moved *) by iDestruct "M" as "[M _]".
-    - (* SliceLty *) destruct pm as [|n|]; [done| |done]. by iApply mem_bytes_elems.
+    - (* SliceLty *) rewrite Hf. destruct pm as [|n|]; [done| |done]. by iApply mem_bytes_elems.
     - (* ArrayLty *)
       apply andb_true_iff in Hf as [Hs Hf]. iDestruct "M" as (->) "M". rewrite Hs.
       have Hs0 := lty_sized_sized _ Hs.

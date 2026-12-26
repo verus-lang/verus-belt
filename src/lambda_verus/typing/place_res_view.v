@@ -41,7 +41,7 @@ Section view_laws.
       xs ζm q d g tid l :
     slice_node (λ _, C) (lty_rfn (SliceLty (OfTy ty)) xs ζm q) d g tid l ⊣⊢
     [∗ list] j ↦ x ∈ xs, C (inl (PlaceIn x)) d g tid (l +ₗ (j * syn_bsize 𝔄)%nat).
-  Proof. by rewrite /= /slice_node /elems_node big_sepL_fmap. Qed.
+  Proof. by rewrite lty_rfn_slice_ofty /= /slice_node /elems_node big_sepL_fmap. Qed.
 
   Lemma array_node_rfn {𝔄} n (lt: lty 𝔄)
       (C: lpat → prfn 𝔄 → nat → nat → thread_id → thin_ptr → iProp Σ) xs ζm q d g tid l :
@@ -91,7 +91,7 @@ Section view_laws.
     slice_bnode (λ _, C) (lty_rfn (SliceLty (OfTy ty)) xs ζm q) bπ d g tid l ⊣⊢
     ∃ bπs, ⌜∀ π, bπ π = elems_tree bπs π⌝ ∗
       [∗ list] j ↦ x; bπ' ∈ xs; bπs, C (inl (PlaceIn x)) bπ' d g tid (l +ₗ (j * syn_bsize 𝔄)%nat).
-  Proof. rewrite /= /slice_bnode /elems_bnode. by setoid_rewrite big_sepL2_fmap_l. Qed.
+  Proof. rewrite lty_rfn_slice_ofty /= /slice_bnode /elems_bnode. by setoid_rewrite big_sepL2_fmap_l. Qed.
 
   Lemma array_bnode_rfn {𝔄} n (lt: lty 𝔄)
       (C: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)

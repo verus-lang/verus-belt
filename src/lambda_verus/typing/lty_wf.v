@@ -26,6 +26,10 @@ Set Default Proof Using "Type".
 
 Implicit Type 𝔄 𝔅: syn_type.
 
+(** The value condition of a slice place of folded elements ([lty_vin (SliceLty (OfTy ty))]):
+    [done] proves it. *)
+Global Hint Extern 0 (Forall _ _) => apply Forall_true; intros; exact I : core.
+
 (** A position: at the root of the place (or in the contents of a shared-blocked or an
     opened node there), in the view of a shared reference, at a part of a slice place (a slice place type), at the referent of a resolved unique borrow (sized or a
     leaf), its kind below unique borrows, and whether it is in the contents of an opened node
@@ -70,6 +74,10 @@ Definition wpos_field (s: wpos) (u b: bool) : wpos :=
 Global Arguments wpos_own _ /.
 Global Arguments wpos_field _ _ _ /.
 Global Arguments wpos_blk _ _ /.
+
+(** The well-formedness facts of the folded elements of a slice place at its position. *)
+Ltac slice_ofty_wf :=
+  first [done | lazymatch goal with |- context [wp_uk ?s] => by destruct (wp_uk s) end].
 
 Section lty_wf.
   Context `{!typeG Σ}.
@@ -240,8 +248,9 @@ Section lty_wf.
        chunks of the refinement and the shared values of the valid fields ([prfn_sval]). *)
     | UnionLty _ _ lts => foldr and True
         (hcmap (λ 𝔅 ol, match ol with Some lt' => syn_sized 𝔅 ∧ lty_shrinb u lt' | None => True end) lts)
-    (* The elements of a slice place are exactly shareable. *)
-    | SliceLty lt' => lty_shrinb false lt'
+    (* The elements of a slice place are folded (the columns of unfolded elements are shared
+       separately). *)
+    | SliceLty lt' => lty_ofty lt' = true
     (* The contents of the slice nodes are exactly shareable. *)
     | @AsSliceLty _ _ 𝔅 _ _ ty lt' =>
         syn_sized 𝔅 ∧ lty_fold lt' = slice_ty ty ∧ lty_sshape lt' ∧ lty_shrinb false lt'
@@ -668,6 +677,12 @@ Section lty_wf.
 
   (** Leaves (interpreted as leaves, [lty_ileafb]) are well-formed at any position at which a
       leaf of their type is. *)
+  (** The elements of a slice place of folded elements, when they are sized. *)
+  Lemma lty_wfg_slice_ofty s {𝔄} (ty: type 𝔄) :
+    Sized 𝔄 → Sized 𝔄 ∧ lty_wfg (wpos_child s (uk_in (wp_uk s))) (OfTy ty) ∧
+      lty_colok false (OfTy ty) = true.
+  Proof. intros ?. split_and!; try done. by destruct (wp_uk s). Qed.
+
   Lemma lty_wfg_leaf {𝔄} s (lt lt': lty 𝔄) :
     lty_leafb lt = true → lty_ileafb lt' = true → lty_wfg s lt → lty_wfg s lt'.
   Proof.
@@ -1505,7 +1520,7 @@ Section lty_shrin.
     - simpl. by apply (IH u), Hs.
     - destruct Hs as (_ & _ & [Hl|(_ & _ & Hs)]); [destruct lt0; simpl in *; done|].
       simpl. by apply (IH0 false).
-    - cbn [lty_pat]. by rewrite pat_okeys_struct /= (IHe false Hs).
+    - destruct (lty_ofty_case lte) as [[? ->]|Hn]; [|by rewrite Hn in Hs]. cbn [lty_pat]. by rewrite pat_okeys_struct /= (IHe false I).
     - cbn [lty_pat]. rewrite pat_okeys_struct fmap_replicate (IH false Hs). by induction n.
     - destruct Hs as (_ & ? & ?). cbn [lty_pat]. by rewrite pat_okeys_struct /= (IH1 false) // (IH2 false).
     - destruct Hs as (_ & _ & _ & ?). cbn [lty_pat]. by rewrite pat_okeys_struct /= (IH false).
@@ -1565,7 +1580,7 @@ Section lty_shrin.
     - destruct Hs as [Hnz Hs]. have Hz' := Hnz. split; [done|].
       apply (IH u); [done| |done]. intros ? Heq. rewrite Heq in Hz'. by apply syn_sized_slice in Hz'.
     - destruct Hs as (_ & Hzr & _). by split.
-    - have Hz := (He _ eq_refl). split; [done|]. apply (IHe false); [done| |done].
+    - destruct (lty_ofty_case lte) as [[? ->]|Hn]; [|by rewrite Hn in Hs]. have Hz := (He _ eq_refl). split; [done|]. apply (IHe false); [done| |done].
       intros ? ->. by apply syn_sized_slice in Hz.
     - have Hz := (He _ eq_refl). split; [done|]. apply (IH false); [done| |done].
       intros ? ->. by apply syn_sized_slice in Hz.
@@ -1688,7 +1703,7 @@ Section lty_shrin.
       apply IH; [done|left; done|]. intros ? Heq.
       have Hz' := Hnz. rewrite Heq in Hz'. by apply syn_sized_slice in Hz'.
     - (* A slice of elements. *)
-      have Hz' := He _ eq_refl.
+      destruct (lty_ofty_case lte) as [[? ->]|Hn]; [|by rewrite Hn in Hs]. have Hz' := He _ eq_refl.
       rewrite /=. apply list_eq=> j. rewrite list_lookup_fmap list_lookup_imap.
       rewrite -option_fmap_compose (option_fmap_ext _ id); [apply option_fmap_id|].
       intros y. simpl. apply IHe; [done|by left|]. intros ? ->. by apply syn_sized_slice in Hz'.
@@ -1750,7 +1765,7 @@ Section lty_shrin.
       destruct Hs as [_ Hs]. simpl. destruct (psum_proj i x) as [y|]; [|by rewrite /prfn_dummy].
       apply (prfn_nu_sum (EL:=EL)). by apply IH.
     - (* A slice of elements. *)
-      simpl. apply Forall_lookup. intros j r. rewrite list_lookup_imap.
+      destruct (lty_ofty_case lte) as [[? ->]|Hn]; [|by rewrite Hn in Hs]. simpl. apply Forall_lookup. intros j r. rewrite list_lookup_imap.
       intros Hj. apply fmap_Some in Hj as (y & _ & ->). by apply IHe.
     - (* An array of elements. *)
       simpl. apply Forall_app. split.
@@ -1802,7 +1817,7 @@ Section lty_shrin.
       + rewrite (prfn_rsv_sum (EL:=EL)). by apply IH.
       + rewrite /prfn_dummy prfn_rsv_inl /=. split; by intros ???.
     - (* A slice of elements. *)
-      simpl. apply Forall_lookup. intros j r. rewrite list_lookup_imap.
+      destruct (lty_ofty_case lte) as [[? ->]|Hn]; [|by rewrite Hn in Hs]. simpl. apply Forall_lookup. intros j r. rewrite list_lookup_imap.
       intros Hj. apply fmap_Some in Hj as (y & _ & ->). by apply IHe; [apply lty_shrin_ushrin|].
     - (* An array of elements. *)
       simpl. apply Forall_app. split.

@@ -130,7 +130,7 @@ Section concats.
     ∃ tπs, ⌜∀ π, tπ π = elems_tree tπs π⌝ ∗
       [∗ list] j ↦ x; tπ' ∈ xs; tπs, bleaf (leaf_bownb bk false m ty PatLeaf) (inl (PlaceIn x)) tπ' d g tid
         (l +ₗ (j * syn_bsize 𝔄)%nat).
-  Proof. rewrite /= /slice_bnode /elems_bnode. by setoid_rewrite big_sepL2_fmap_l. Qed.
+  Proof. rewrite lty_rfn_slice_ofty /= /slice_bnode /elems_bnode. by setoid_rewrite big_sepL2_fmap_l. Qed.
 
   Lemma big_sepL2_take_drop_stride {A B} (Φ: A → B → thin_ptr → iProp Σ) (xs: list A) (ys: list B)
       k sz l :
@@ -247,7 +247,7 @@ Section concats.
   Lemma lty_rfn_asarray_slice {𝔄} k `{!ArrayLen k} (ty: type 𝔄) w ys ζm q :
     lty_rfn (AsArrayLty k ty w (AsSliceLty k ty (SliceLty (OfTy ty)))) ys ζm q = lty_rfn (SliceLty (OfTy ty)) ys ζm q.
   Proof.
-    rewrite /= /arr_rfn. case_decide as Hl; [|done]. f_equal. cbn [arr_split].
+    rewrite /= ?imap_place_in /arr_rfn. case_decide as Hl; [|done]. f_equal. cbn [arr_split].
     rewrite parray_to_list_set; [|by rewrite length_fmap length_array_to_list].
     by rewrite array_to_list_parray parray_to_list_set.
   Qed.

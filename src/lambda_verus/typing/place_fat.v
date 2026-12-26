@@ -2353,7 +2353,7 @@ Section place_fat.
     fhole_conv al (GStructLty L true (lb h++ +[OfTy (slice_ty ty)]))
       (GStructLty L true (lb h++ +[SliceLty (OfTy ty)])).
   Proof.
-    split; [apply tstruct_tail_rsv; intros; apply Forall_fmap, Forall_forall=> ?? /=; apply prfn_rsv_in|].
+    split; [apply tstruct_tail_rsv; intros; rewrite ?lty_rfn_slice_ofty; apply Forall_fmap, Forall_forall=> ?? /=; apply prfn_rsv_in|].
     iIntros (iv m y ζm q tπ d g tid l [Hpv _]) "H".
     have ?: ArrayLen (length (plast y)).
     { move: Hpv. rewrite syn_pmeta_tstruct_slice. apply array_len_of_range. }
@@ -2387,7 +2387,7 @@ Section place_fat.
   Proof.
     intros Hf. apply (tctx_oplace_change_fhole _ _ _ _ K);
       [done|by eapply pctx_hfat_xseen|apply (lty_wf_to_unone n K)=> s Hk Hr _; apply lty_wfg_tail_change; [done|]; rewrite /= Hk;
-        split_and!; [done|done|done|exact sized]|
+        split_and!; [done|done|done|exact sized|slice_ofty_wf..]|
        done|apply lty_num_receipts_le_of_eq; fun_ext=> e; fun_ext=> mm; by rewrite /= !hsum_app|].
     iIntros (y ζm q tπ d g tid l Hpv) "H !>". rewrite Hf in Hpv |- *.
     iApply (proj2 (fhole_conv_tail_to_slice false H lb ty) with "H"). split; [by apply Hpv|done].
@@ -2401,7 +2401,7 @@ Section place_fat.
   Proof.
     intros Hf. apply (vplace_ghost_oplace_fhole _ _ _ _ K);
       [done|by eapply pctx_hfat_xseen|apply (lty_wf_to_unone n K)=> s Hk Hr _; apply lty_wfg_tail_change; [done|]; rewrite /= Hk;
-        split_and!; [done|done|done|exact sized]|
+        split_and!; [done|done|done|exact sized|slice_ofty_wf..]|
        done|apply lty_num_receipts_le_of_eq; fun_ext=> e; fun_ext=> mm; by rewrite /= !hsum_app|].
     iIntros (y ζm q tπ d g tid l Hpv) "H !>". rewrite Hf in Hpv |- *.
     iApply (proj2 (fhole_conv_tail_to_slice false H lb ty) with "H"). split; [by apply Hpv|done].
@@ -2606,7 +2606,7 @@ Section place_fat.
     { intros Hw. apply (lty_wfg_tail_change _ H lb (OfTy (slice_ty ty)) (SliceLty (OfTy ty))); [done| |exact Hw].
       destruct Hu as [κ Hu]. destruct (pctx_gpos_uend_child K κ wpos_top) as (Hp' & Hr' & Hk'); [done|].
       destruct (lty_wfg_node _ _ Hw) as (_ & _ & Hu'). rewrite /pctx_pos in Hu' Hk' Hp' Hr' |- *.
-      split_and!; [done|done| |try done; exact sized].
+      split_and!; [done|done| |try done; exact sized|slice_ofty_wf..].
       simpl in Hu' |- *. destruct Hk' as [Hk'|[Hk'|Hk']]; rewrite Hk'; rewrite Hk' in Hu'; simpl in *; try done; exact sized. }
     have Huok : lty_uok URoot (GStructLty H true (lb h++ +[(SliceLty (OfTy ty))])).
     { destruct Hu as [κ Hu].
@@ -2635,7 +2635,7 @@ Section place_fat.
     { intros Hw. apply (lty_wfg_tail_change _ H lb (SliceLty (OfTy ty)) (OfTy (slice_ty ty))); [done| |exact Hw].
       destruct Hu as [κ Hu]. destruct (pctx_gpos_uend_child K κ wpos_top) as (Hp' & Hr' & Hk'); [done|].
       destruct (lty_wfg_node _ _ Hw) as (_ & _ & Hu'). rewrite /pctx_pos in Hu' Hk' Hp' Hr' |- *.
-      split_and!; [done|done| |try done; exact sized].
+      split_and!; [done|done| |try done; exact sized|slice_ofty_wf..].
       simpl in Hu' |- *. destruct Hk' as [Hk'|[Hk'|Hk']]; rewrite Hk'; rewrite Hk' in Hu'; simpl in *; try done; exact sized. }
     have Huok : lty_uok URoot (GStructLty H true (lb h++ +[(OfTy (slice_ty ty))])).
     { destruct Hu as [κ Hu].
@@ -2820,7 +2820,7 @@ Section place_fat.
         have Hk' : wp_uk (pctx_pos K) = UNone ∨ wp_uk (pctx_pos K) = URoot.
         { destruct Hk as [Hk|[Hk|Hk]]; [by left|by right|]. rewrite /lty_wknode Hk in Hn. by simpl in Hn. }
         apply (lty_wfg_tail_change _ H lb (OfTy (slice_ty ty)) (SliceLty (OfTy ty))); [done| |exact Hw].
-        split_and!; [done|done| |first [exact sized|done]].
+        split_and!; [done|done| |(first [exact sized|done])|slice_ofty_wf..].
         rewrite /lty_wknode /=. destruct Hk' as [-> | ->]; simpl; first [done|exact sized].
     - intros Hns. have Hr := pctx_fhole_view K Hfh Hns.
       destruct (pctx_pos_view_facts K Hns pctx_no_res_holds) as (Hv & Hp & Hk & Hrt).
@@ -2868,7 +2868,7 @@ Section place_fat.
       + apply (type_change_vplace_nbfat _ _ _ _ K false); [done|done|apply fhole_conv_slice_unfold|done|
           by apply lty_num_receipts_le_of_eq; fun_ext=> e; fun_ext=> mm|done|].
         intros Hwf _. destruct (pctx_nbfat_pos false K _ Hnb Hwf) as (Hp & Hr & Hrt & Hk & _).
-        rewrite /lty_wf_at. split_and!; [by rewrite Hp|by rewrite Hr| |done].
+        rewrite /lty_wf_at. split_and!; [by rewrite Hp|by rewrite Hr| |done|slice_ofty_wf..].
         rewrite /lty_wknode. destruct Hk as [-> |[-> | ->]]; simpl; first [done|exact sized].
     - intros Hns. have Hr := pctx_fhole_view K Hfh Hns.
       destruct (pctx_pos_view_facts K Hns pctx_no_res_holds) as (_ & Hp & Hk & _).

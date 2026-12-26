@@ -29,7 +29,7 @@ Section uniq_slice.
   Lemma lty_rfn_asslice_slice {𝔄} n `{!ArrayLen n} (ty: type 𝔄) (y: ~~(arrayₛ n 𝔄)) ζm q :
     lty_rfn (AsSliceLty n ty (SliceLty (OfTy ty))) y ζm q = prfn_fields_in (array_lay n 𝔄) y.
   Proof.
-    rewrite /= /prfn_fields_in. f_equal.
+    rewrite /= ?imap_place_in /prfn_fields_in. f_equal.
     etrans; [|apply (parray_set_to_list n (pmap (λ _ x, inl (PlaceIn x)) y))].
     f_equal. by rewrite parray_to_list_pmap.
   Qed.
@@ -37,12 +37,12 @@ Section uniq_slice.
   (** The slice places of folded elements have the refinement of [SliceLty]. *)
   Lemma lty_rfn_concat_slice {𝔄} (ty: type 𝔄) px ys ζm q :
     lty_rfn (ConcatLty (SliceLty (OfTy ty)) (SliceLty (OfTy ty)) px) ys ζm q = lty_rfn (SliceLty (OfTy ty)) ys ζm q.
-  Proof. rewrite /= -fmap_app take_drop //. Qed.
+  Proof. rewrite /= !imap_place_in -fmap_app take_drop //. Qed.
 
   Lemma lty_rfn_array_ofty {𝔄} (ty: type 𝔄) k ys ζm q :
     lty_rfn (ArrayLty k (OfTy ty)) ys ζm q = lty_rfn (SliceLty (OfTy ty)) ys ζm q.
   Proof.
-    rewrite /= (imap_ext _ (const (λ x, inl (PlaceIn x)))) // imap_const -fmap_app take_drop //.
+    rewrite /= !imap_place_in -fmap_app take_drop //.
   Qed.
 
   Lemma pat_blk_array_ofty {𝔄} (ty: type 𝔄) k : pat_blk_lfts (lty_pat (ArrayLty k (OfTy ty))) = [].
