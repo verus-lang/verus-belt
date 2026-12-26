@@ -86,7 +86,7 @@ Section shr_fat.
         eapply tctx_incl_trans;
           [eapply (tctx_incl_frame_r +[_] +[_]);
            apply (tctx_change_vplace_shr _ _ _ _ PHole (OfTy Bt) (OwnPtrLty 0 (SliceLty (OfTy i32t))));
-           [done| |by intros|solve_lty_wf_to]|].
+           [done| |by intros; simpl|solve_lty_wf_to]|].
         { apply lty_num_receipts_le_of_eq; fun_ext=> e. by fun_ext=> mm. }
         eapply tctx_incl_trans;
           [apply (tctx_vplace_shr_split_path _ _ _ _ (POwn 0 PHole) i32t vi)|].

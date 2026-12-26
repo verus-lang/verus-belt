@@ -144,7 +144,7 @@ Section slice_uniq_place.
     iSplit; [iPureIntro; by rewrite lty_rfn_slice_wit|]. iSplitL "Vp"; [by rewrite lty_rfn_slice_wit|].
     iSplitL "⧗".
     { iApply (cumulative_time_receipt_mono with "⧗"). lia. }
-    iFrame "TIME Incl". iSplitR; [by rewrite oincl_leaf|]. iExists d', g'. iSplit; [done|]. done.
+    iFrame "TIME Incl". iSplitR; [by rewrite /oincl /=|]. iExists d', g'. iSplit; [done|]. done.
   Qed.
 
   (** Back: the slice node is folded into the root bytes of the slice (at the fixed length of

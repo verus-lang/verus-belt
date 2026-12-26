@@ -1491,7 +1491,7 @@ Section drop_boxes.
     WP drop_boxes lt e em @ E {{ Φ }}.
   Proof.
     intros ?. revert m k km pm l e em R Φ.
-    induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
       using lty_ind'; intros m k km pm l e em R Φ Hdc Hf Hk Hce Hcem Hm Hev Hmev Htf;
       cbn [lty_mfreeb] in Hf; try done;
       rewrite ?lty_omem_struct ?drop_boxes_struct ?drop_boxes_array; cbn [drop_boxes];
@@ -1618,6 +1618,7 @@ Section drop_boxes.
     - (* ResUniqLty *) iApply wp_value. iDestruct "M" as "[M _]". by iApply ("HΦ" with "R M").
     - (* Moved *) iApply wp_value. iDestruct "M" as "[M _]". by iApply ("HΦ" with "R M").
     - (* SliceLty *)
+      cbn [lty_mfreeb] in Hf. cbn [lty_omem_gen]. rewrite Hf.
       iApply wp_value. iApply ("HΦ" with "R"). destruct pm as [|n|]; [done| |done].
       by iApply mem_bytes_elems.
     - (* ArrayLty *)

@@ -1705,10 +1705,10 @@ Section lty_shrin.
       apply IH; [done|left; done|]. intros ? Heq.
       have Hz' := Hnz. rewrite Heq in Hz'. by apply syn_sized_slice in Hz'.
     - (* A slice of elements. *)
-      destruct (lty_ofty_case lte) as [[? ->]|Hn]; [|by rewrite Hn in Hs]. have Hz' := He _ eq_refl.
+      destruct (lty_ofty_case lte) as [[? ->]|Hn]; [|by rewrite Hn in Hs].
       rewrite /=. apply list_eq=> j. rewrite list_lookup_fmap list_lookup_imap.
       rewrite -option_fmap_compose (option_fmap_ext _ id); [apply option_fmap_id|].
-      intros y. simpl. apply IHe; [done|by left|]. intros ? ->. by apply syn_sized_slice in Hz'.
+      intros y. by rewrite /= prfn_wit_in.
     - (* An array of elements. *)
       have Hz' := He _ eq_refl. have Hs' := Hz'.
       rewrite /= fmap_app -{3}(take_drop n x). f_equal.
@@ -1768,7 +1768,7 @@ Section lty_shrin.
       apply (prfn_nu_sum (EL:=EL)). by apply IH.
     - (* A slice of elements. *)
       destruct (lty_ofty_case lte) as [[? ->]|Hn]; [|by rewrite Hn in Hs]. simpl. apply Forall_lookup. intros j r. rewrite list_lookup_imap.
-      intros Hj. apply fmap_Some in Hj as (y & _ & ->). by apply IHe.
+      intros Hj. apply fmap_Some in Hj as (y & _ & ->). by refine (IHe _ y [] []).
     - (* An array of elements. *)
       simpl. apply Forall_app. split.
       + apply Forall_lookup. intros j r. rewrite list_lookup_imap.
@@ -1820,7 +1820,7 @@ Section lty_shrin.
       + rewrite /prfn_dummy prfn_rsv_inl /=. split; by intros ???.
     - (* A slice of elements. *)
       destruct (lty_ofty_case lte) as [[? ->]|Hn]; [|by rewrite Hn in Hs]. simpl. apply Forall_lookup. intros j r. rewrite list_lookup_imap.
-      intros Hj. apply fmap_Some in Hj as (y & _ & ->). by apply IHe; [apply lty_shrin_ushrin|].
+      intros Hj. apply fmap_Some in Hj as (y & _ & ->). by refine (IHe _ _ y [] [] ζl); [apply lty_shrin_ushrin|].
     - (* An array of elements. *)
       simpl. apply Forall_app. split.
       + apply Forall_lookup. intros j r. rewrite list_lookup_imap.
