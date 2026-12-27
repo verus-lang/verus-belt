@@ -111,7 +111,10 @@ Section lty_wf.
 
   (** The nodes of slice place types. *)
   Definition lty_snode {𝔄} (lt: lty 𝔄) : Prop :=
-    match lt with SliceLty _ | ArrayLty _ _ | ConcatLty _ _ _ | AsArrayLty _ _ _ _ => True | _ => False end.
+    match lt with
+    | SliceLty _ | ArrayLty _ _ | ConcatLty _ _ _ | AsArrayLty _ _ _ _ | SliceAtLty _ _ _ => True
+    | _ => False
+    end.
 
   (** The node at a position: foldable for the lenders ([lty_uknode]), but a moved-out or a
       resolved leaf in the contents of an opened node, which is only byte-observable
@@ -124,6 +127,8 @@ Section lty_wf.
        split at a path only with a closed path. *)
     | ConcatLty _ _ px =>
         lty_uknode (wp_uk s) lt ∧ (px_end px = true → wp_meta s = true) ∧ px_closed px
+    (* The focused element of a slice place: at a closed path, not at [EndLength]. *)
+    | SliceAtLty _ px _ => lty_uknode (wp_uk s) lt ∧ px_end px = false ∧ px_closed px
     | _ => lty_uknode (wp_uk s) lt
     end.
 
@@ -134,7 +139,7 @@ Section lty_wf.
   Lemma lty_wknode_gknode s {𝔄} (lt: lty 𝔄) : lty_wknode s lt → lty_gknode (wp_op s) (wp_uk s) lt.
   Proof.
     rewrite /lty_wknode /lty_gknode. destruct (wp_op s); [|destruct lt; naive_solver].
-    intros H. destruct lt; try done; try by apply lty_uknode_bknode. by destruct H.
+    intros H. destruct lt; try done; try by apply lty_uknode_bknode. all: by destruct H.
   Qed.
 
   (** The contents of a shared-blocked compound place ([ShrBlocked lt α],
@@ -166,7 +171,7 @@ Section lty_wf.
           | +[] => True
           | lt' +:: lts' => lty_nouq lt' ∧ go lts'
           end) _ lts
-    | ConcatLty l r _ => lty_nouq l ∧ lty_nouq r
+    | ConcatLty l r _ | SliceAtLty l _ r => lty_nouq l ∧ lty_nouq r
     | _ => True
     end.
 
@@ -342,7 +347,7 @@ Section lty_wf.
     | ShrBlocked lt' _ | UniqLty lt' _ | OwnPtrLty _ lt' | SumLty _ _ _ lt' | SliceLty lt'
     | ArrayLty _ lt' | AsSliceLty _ _ lt' | AsArrayLty _ _ _ lt' | OpenedLty lt' _ _ _ =>
         lty_has_ublk lt'
-    | ConcatLty lt1 lt2 _ => lty_has_ublk lt1 || lty_has_ublk lt2
+    | ConcatLty lt1 lt2 _ | SliceAtLty lt1 _ lt2 => lty_has_ublk lt1 || lty_has_ublk lt2
     | GStructLty _ _ lts | SumAnyLty _ lts => existsb id (hcmap (λ _ lt, lty_has_ublk lt) lts)
     | UnionLty _ _ lts =>
         existsb id (hcmap (λ _ ol, match ol with Some lt => lty_has_ublk lt | None => false end) lts)
@@ -454,6 +459,9 @@ Section lty_wf.
     (* The elements of a uniform slice place: sized, of the constructors of [lty_colok]. *)
     | @SliceLty _ _ 𝔄' lt' => Sized 𝔄' ∧ lty_wfg (wpos_child s (uk_in (wp_uk s))) lt' ∧
         lty_colok false lt' = true
+    (* The focused element at the position of an element. *)
+    | @SliceAtLty _ _ 𝔄' lt' _ lt_x => Sized 𝔄' ∧ lty_wfg (wpos_child s (uk_in (wp_uk s))) lt' ∧
+        lty_colok false lt' = true ∧ lty_wfg (wpos_child s (uk_in (wp_uk s))) lt_x
     | @ArrayLty _ _ 𝔄' _ lt' => Sized 𝔄' ∧ lty_wfg (wpos_child s (uk_in (wp_uk s))) lt'
     | @ConcatLty _ _ 𝔄' l r _ => Sized 𝔄' ∧ lty_wfg (wpos_slice s) l ∧ lty_wfg (wpos_slice s) r
     | @AsSliceLty _ _ 𝔄' _ _ _ lt' => Sized 𝔄' ∧ lty_wfg (wpos_slice s) lt'
@@ -486,7 +494,8 @@ Section lty_wf.
     | PHole => s
     | GPField _ u _ K la => pctx_gpos K (wpos_field s u (hnilb la))
     | GPOwn _ _ K => pctx_gpos K (wpos_own s)
-    | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K => pctx_gpos K (wpos_child s (uk_in (wp_uk s)))
+    | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K | PSliceAt _ _ _ K =>
+        pctx_gpos K (wpos_child s (uk_in (wp_uk s)))
     | PUniq _ K => pctx_gpos K (wpos_uniq s)
     | PShr _ K => pctx_gpos K wpos_shr
     | PResUniq _ K => pctx_gpos K (wpos_res s)
@@ -622,7 +631,9 @@ Section lty_wf.
       | destruct Hw as (_ & _ & _ & Hz & H); apply (IHK _ _ _ H);
         [first [done|intros _ _; by apply Hsz]|simpl; naive_solver]
       | destruct Hw as (_ & _ & _ & _ & _ & H); apply (IHK _ _ _ H); [done|simpl; naive_solver]
-      | destruct Hw as (_ & _ & _ & _ & _ & _ & H); apply (IHK _ _ _ H); [exact Hm|simpl; naive_solver] ].
+      | destruct Hw as (_ & _ & _ & _ & _ & _ & H); apply (IHK _ _ _ H); [exact Hm|simpl; naive_solver]
+      | destruct Hw as (_ & _ & (_ & He & Hx) & Hz & _ & _ & H); split; [done|]; split; [done|];
+        apply (IHK _ _ _ H); [first [done|intros _ _; by apply Hsz]|simpl; naive_solver] ].
   Qed.
 
   Lemma pctx_mok_of_wf {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt: lty 𝔅) c :
@@ -652,7 +663,9 @@ Section lty_wf.
       | destruct Hw as (_ & _ & _ & H); by apply (IHK _ _ H)
       | destruct Hw as (_ & _ & _ & Hz & H); apply (IHK _ _ H); [first [done|intros _ _; by apply Hsz]|done]
       | destruct Hw as (_ & _ & _ & _ & _ & H); by apply (IHK _ _ H)
-      | destruct Hw as (_ & _ & _ & _ & _ & _ & H); by apply (IHK _ _ H) ].
+      | destruct Hw as (_ & _ & _ & _ & _ & _ & H); by apply (IHK _ _ H)
+      | destruct Hw as (_ & _ & (_ & He & _) & Hz & _ & _ & H); split; [done|];
+        apply (IHK _ _ H); [first [done|intros _ _; by apply Hsz]|done] ].
   Qed.
 
   (** The paths of the splits of a well-formed place are closed. *)
@@ -669,7 +682,8 @@ Section lty_wf.
       | destruct Hw as (_ & _ & _ & H); by apply (IHK _ _ H)
       | destruct Hw as (_ & _ & _ & _ & H); by apply (IHK _ _ H)
       | destruct Hw as (_ & _ & _ & _ & _ & H); by apply (IHK _ _ H)
-      | destruct Hw as (_ & _ & _ & _ & _ & _ & H); by apply (IHK _ _ H) ].
+      | destruct Hw as (_ & _ & _ & _ & _ & _ & H); by apply (IHK _ _ H)
+      | destruct Hw as (_ & _ & (_ & _ & Hc) & _ & _ & _ & H); split; [done|by apply (IHK _ _ H)] ].
   Qed.
 
   Lemma pctx_pclosed_of_wf {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt: lty 𝔅) :
@@ -706,6 +720,9 @@ Section lty_wf.
     - have Hf' := lty_fold_plug_eq' K lt' lt Hf.
       intros (? & ? & Hu & ? & ? & ?) ?. split_and!; [done|done| |done|done|by eapply IHK].
       try unfold lty_wknode in *; destruct (wp_uk s); simpl in *; try done; by rewrite Hf'.
+    - have Hf' := lty_fold_plug_eq' K lt' lt Hf.
+      intros (? & ? & Hu & ? & ? & ? & ?) ?. split_and!; [done|done| |done|done|done|by eapply IHK].
+      try unfold lty_wknode in *; destruct (wp_uk s); simpl in *; try done; rewrite ?Hf'; naive_solver.
   Qed.
 
   Lemma lty_wf_plug_change {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) :
@@ -782,6 +799,9 @@ Section lty_wf.
     1,2: destruct H as [_ H]; revert H; rewrite !foldr_and_hcmap !HForall_hlookup_iff; intros H j;
       destruct (H j) as (_ & H1 & _); apply (HForall_hlookup _ _ j IHs) in H1; [|done];
       by rewrite /lty_gok /= Ho in H1.
+    (* SliceAtLty *)
+    1,2: destruct H as (_ & HS & _ & HX); apply IHS in HS; [|done]; apply IHX in HX; [|done];
+      rewrite /lty_gok /= Ho in HS HX; by split.
   Qed.
 
   Lemma lty_wfg_uok {𝔄} (lt: lty 𝔄) s :
@@ -856,7 +876,7 @@ Section pctx_struct.
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K | PUniq _ K
     | PResUniq _ K | POpened _ _ _ K => pctx_hnsl K
     | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K => pctx_sstep K ∧ pctx_hnsl K
-    | PAsArray _ _ _ K => pctx_hnsl K
+    | PAsArray _ _ _ K | PSliceAt _ _ _ K => pctx_hnsl K
     end.
 
   Local Lemma sstep_of_sized_gen {𝔅 ℭ} (K: pctx 𝔅 ℭ) :
@@ -966,6 +986,7 @@ Section pctx_struct.
     - intros (_ & _ & _ & H). apply foldr_and_hlist_set_at in H. destruct H as [_ H]. (eapply IHK; [|exact H]; done).
     - intros (_ & _ & _ & _ & _ & _ & H). (eapply IHK; [|exact H]; done).
     - intros (_ & _ & _ & _ & _ & H). (eapply IHK; [|exact H]; done).
+    - intros (_ & _ & _ & _ & _ & _ & H). (eapply IHK; [|exact H]; done).
   Qed.
 
   Lemma pctx_uok_of_wf {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt: lty 𝔅) :
@@ -1047,6 +1068,7 @@ Section pctx_wf.
       apply (pctx_nend_of_wfg K _ lt H); [intros _ _; by rewrite syn_kind_sized|done].
     - intros (_ & _ & _ & _ & _ & _ & H) Hv HS Hh. exact (IHK _ _ H Hv HS Hh).
     - intros (_ & _ & _ & _ & _ & H) Hv HS Hh. exact (IHK _ _ H Hv HS Hh).
+    - intros (_ & _ & _ & _ & _ & _ & H) Hv HS Hh. exact (IHK _ _ H Hv HS Hh).
   Qed.
 
   Lemma pctx_swf_of_wf {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} (lt: lty 𝔅) :
@@ -1073,6 +1095,7 @@ Section pctx_wf.
     - intros (_ & _ & _ & H). apply foldr_and_hlist_set_at in H. destruct H as [_ H]. exact (IHK _ _ HS H).
     - intros (_ & _ & _ & _ & _ & _ & H). exact (IHK _ _ HS H).
     - intros (_ & _ & _ & _ & Hz & H). split; [done|exact (IHK _ _ HS H)].
+    - intros (_ & _ & _ & Hz & _ & _ & H). split; [done|exact (IHK _ _ HS H)].
   Qed.
 
   (** Below the root, at a position where the program has no metadata ([wp_meta s = false]),
@@ -1101,6 +1124,7 @@ Section pctx_wf.
       apply (IHK _ _ H). intros _ _. by apply Hsz.
     - destruct Hw as (_ & _ & _ & _ & _ & _ & H). apply (IHK _ _ H). exact Hm.
     - destruct Hw as (_ & _ & _ & _ & _ & H). apply (IHK _ _ H). done.
+    - destruct Hw as (_ & _ & _ & Hz & _ & _ & H). apply (IHK _ _ H). intros _ _. by apply Hsz.
   Qed.
 
   (** A struct whose tail is of a trait-object kind is at a position where the program has
@@ -1318,7 +1342,7 @@ Section lty_wf_more.
   Lemma pctx_hnsl_nsnode {𝔅 𝔄} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) :
     ¬ lty_snode lt → lty_wfg s (pctx_plug K lt) → wp_view s = false → pctx_hnsl K.
   Proof.
-    revert lt. induction K in s |- *; intros lt Hn; cbn [pctx_plug pctx_hnsl]; try done.
+    revert lt. induction K in s |- *; intros lth Hn; cbn [pctx_plug pctx_hnsl]; try done.
     - rewrite lty_wfg_struct ltys_wfg_app. intros (_ & _ & _ & _ & _ & _ & H & _) Hv. by eapply IHK.
     - intros (_ & _ & _ & H) Hv. by eapply IHK.
     - intros (_ & _ & _ & _ & H) Hv. by eapply IHK.
@@ -1326,17 +1350,18 @@ Section lty_wf_more.
     - intros (_ & _ & _ & H) Hv. by eapply IHK.
     - intros (_ & _ & _ & _ & H & _) Hv. split; [|by eapply IHK].
       destruct (lty_wfg_node _ _ H) as [Hp _]. rewrite /= Hv in Hp.
-      exact (sstep_of_nsnode_gen K lt Hn Hp).
+      exact (sstep_of_nsnode_gen K lth Hn Hp).
     - intros (_ & _ & _ & _ & _ & H) Hv. split; [|by eapply IHK].
       destruct (lty_wfg_node _ _ H) as [Hp _]. rewrite /= Hv in Hp.
-      exact (sstep_of_nsnode_gen K lt Hn Hp).
+      exact (sstep_of_nsnode_gen K lth Hn Hp).
     - intros (_ & _ & _ & _ & H) Hv. by eapply IHK.
     - intros (_ & _ & _ & _ & H) Hv. split; [|by eapply IHK].
       destruct (lty_wfg_node _ _ H) as [Hp _]. rewrite /= Hv in Hp.
-      exact (sstep_of_nsnode_gen K lt Hn Hp).
+      exact (sstep_of_nsnode_gen K lth Hn Hp).
     - intros (_ & _ & _ & H) Hv. apply foldr_and_hlist_set_at in H. destruct H as [_ H]. by eapply IHK.
     - intros (_ & _ & _ & _ & _ & _ & H) Hv. by eapply IHK.
     - intros (_ & _ & _ & _ & _ & H) Hv. by eapply IHK.
+    - intros (_ & _ & _ & _ & _ & _ & H) Hv. by eapply IHK.
   Qed.
 
   Lemma pctx_hnsl_of_wf {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt: lty 𝔅) :
@@ -1424,6 +1449,10 @@ Section lty_wf_owned.
       eapply foldr_and_hlist_set; [|exact H]. intros [? Hc]. split; [done|]. eapply (IHK _ lt); [done| |exact Hc|done]. by rewrite /= Hk.
     - intros (? & ? & Hu & ? & ? & ?) ?.
       split_and!; [done|done|by rewrite /= Hk|done|done|eapply IHK; [done| |done..]].
+      by rewrite /= Hk.
+    - intros (? & ? & Hu & ? & ? & ? & ?) ?.
+      split_and!; [done|done|split; [by rewrite /= Hk|exact (proj2 Hu)]|done|done|done
+        |eapply IHK; [done| |done..]].
       by rewrite /= Hk.
   Qed.
 
