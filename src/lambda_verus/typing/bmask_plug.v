@@ -288,6 +288,49 @@ Proof.
   have := smask_app_l [e] [e'] [] n π eq_refl. rewrite !app_nil_r /= Nat.add_0_r smask_one. done.
 Qed.
 
+(** A change of the element [k] of a slice. *)
+Lemma smask_insert {𝔅} (es: list (prfn 𝔅)) k e e' n π :
+  es !! k = Some e →
+  smask (<[k := e']> es) n π =
+    list_inserts (k * syn_bsize 𝔅) (prfn_bmask e' (syn_bsize 𝔅) π) (smask es n π).
+Proof.
+  intros He. have Hk : k < length es by eapply lookup_lt_Some.
+  rewrite insert_take_drop // -{3}(take_drop_middle es k e He).
+  set A := take k es. set R := drop (S k) es.
+  have HA : length A = k by rewrite /A length_take; lia.
+  rewrite (smask_app_r A (e :: R) (e' :: R)) //.
+  change (e' :: R) with ([e'] ++ R). rewrite (smask_app_l [e] [e'] R) //. change (length [e]) with 1. rewrite Nat.mul_1_l smask_one.
+  rewrite list_inserts_nest; [|rewrite length_smask length_prfn_bmask /=; lia].
+  rewrite Nat.add_0_r. change ([e] ++ R) with (e :: R).
+  rewrite -(smask_app_r A (e :: R) (e :: R)) // HA //.
+Qed.
+
+Lemma smask_insert_self {𝔅} (es: list (prfn 𝔅)) k e n π :
+  es !! k = Some e →
+  list_inserts (k * syn_bsize 𝔅) (prfn_bmask e (syn_bsize 𝔅) π) (smask es n π) = smask es n π.
+Proof. intros He. by rewrite -(smask_insert es k e e) // list_insert_id. Qed.
+
+(** The masks of two element-wise maps that differ only at the element [k]. *)
+Lemma smask_imap_at {𝔅 A} (f g: nat → A → prfn 𝔅) (xs: list A) k w n π :
+  k < length xs → (∀ j x, j ≠ k → g j x = f j x) →
+  smask (imap g xs) n π =
+    list_inserts (k * syn_bsize 𝔅) (prfn_bmask (g k (nth k xs w)) (syn_bsize 𝔅) π) (smask (imap f xs) n π).
+Proof.
+  intros Hk Hfg. rewrite (imap_insert_at f g xs k w) //. eapply smask_insert.
+  rewrite list_lookup_imap (nth_lookup_lt xs k w Hk) //.
+Qed.
+
+Lemma smask_imap_plug {𝔅 A} (f g: nat → A → prfn 𝔅) (xs: list A) k w h Z n π :
+  k < length xs → (∀ j x, j ≠ k → g j x = f j x) → h + length Z ≤ syn_bsize 𝔅 →
+  prfn_bmask (g k (nth k xs w)) (syn_bsize 𝔅) π =
+    list_inserts h Z (prfn_bmask (f k (nth k xs w)) (syn_bsize 𝔅) π) →
+  smask (imap g xs) n π = list_inserts (k * syn_bsize 𝔅 + h) Z (smask (imap f xs) n π).
+Proof.
+  intros Hk Hfg Hl E. rewrite (smask_imap_at f g xs k w) // E.
+  rewrite list_inserts_nest; [|by rewrite length_prfn_bmask].
+  rewrite -(smask_imap_at f f xs k w) //.
+Qed.
+
 Lemma zip_seq_imap {A B C} (f: nat → A) (g: B → C) (l: list B) :
   zip (f <$> seq 0 (length l)) (g <$> l) = imap (λ j e, (f j, g e)) l.
 Proof.
@@ -578,6 +621,8 @@ Section bmask_plug.
         pctx_hslot K (array_to_list xs) pm (n * syn_bsize 𝔄')
     | @PAsArray _ _ _ 𝔄' k _ _ w K => λ xs pm _,
         pctx_hslot K (parray_set k w xs) pm (k * syn_bsize 𝔄')
+    | @PSliceAt _ _ _ 𝔄' _ px w K => λ xs pm _,
+        pctx_hslot K (nth (px_len px 0) xs w) pm (syn_bsize 𝔄')
     | _ => λ _ _ n, n
     end.
 
@@ -632,6 +677,10 @@ Section bmask_plug.
         (pctx_hole_offset K (parray_set k w xs) + pctx_hslot K (parray_set k w xs) pm (k * syn_bsize 𝔄') ≤
          k * syn_bsize 𝔄')%nat ∧
         pctx_hfits K (parray_set k w xs) ζm (fcode 0 ++ q) pm
+    | @PSliceAt _ _ _ 𝔄' _ px w K => λ xs ζm q pm,
+        (pctx_hole_offset K (nth (px_len px 0) xs w) +
+          pctx_hslot K (nth (px_len px 0) xs w) pm (syn_bsize 𝔄') ≤ syn_bsize 𝔄')%nat ∧
+        pctx_hfits K (nth (px_len px 0) xs w) ζm (fcode (px_len px 0) ++ q) pm
     | _ => λ _ _ _ _, True
     end.
 
@@ -654,6 +703,8 @@ Section bmask_plug.
     | @PElem _ _ _ 𝔄' w K => λ xs ζm q, pctx_umsep K (hd w xs) ζm (fcode 0 ++ q)
     | @PAsSlice _ _ _ 𝔄' n _ _ K => λ xs ζm q, pctx_umsep K (array_to_list xs) ζm (fcode 0 ++ q)
     | @PAsArray _ _ _ 𝔄' k _ _ w K => λ xs ζm q, pctx_umsep K (parray_set k w xs) ζm (fcode 0 ++ q)
+    | @PSliceAt _ _ _ 𝔄' _ px w K => λ xs ζm q,
+        pctx_umsep K (nth (px_len px 0) xs w) ζm (fcode (px_len px 0) ++ q)
     | _ => λ _ _ _, True
     end.
 
@@ -687,7 +738,7 @@ Section bmask_plug.
     intros Hreg Hin Hsw Htp Hf Hpm Hpmx Hms.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in r, r', Hpm, Hpmx, x, ζm, q, n, Hreg, Hin, Hsw, Htp, Hf, Hms |- *;
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 px w K IH] in r, r', Hpm, Hpmx, x, ζm, q, n, Hreg, Hin, Hsw, Htp, Hf, Hms |- *;
       with_strategy opaque [syn_pmeta] simpl in Hreg, Hin, Hsw, Htp, Hf, Hms; try done.
     - simpl. rewrite list_inserts_full //. by rewrite !length_prfn_bmask.
     - (* a field *)
@@ -797,6 +848,12 @@ Section bmask_plug.
         (smask_ext (arr_split (pctx_rfn K _ _ _ r))) !length_arr_split !smask_arr_split.
       rewrite (IH _ _ _ r r') //.
       rewrite list_inserts_nest; [|by rewrite !length_prfn_bmask]. done.
+    - (* the focused element of a slice *)
+      destruct Hin as (_ & Hk & Hin). destruct Hf as [Hfit Hf].
+      cbn [pctx_rfn pctx_hole_offset pctx_hslot] in Hfit |- *. rewrite !prfn_bmask_slice.
+      apply (smask_imap_plug _ _ x (px_len px 0) w); [done|intros j ? Hj; by rewrite !decide_False|..].
+      + rewrite length_prfn_bmask. lia.
+      + rewrite !decide_True //. by apply IH.
   Qed.
 
   (** The rest of a place gives the separation of the masks at the union steps of its path. *)
@@ -805,7 +862,7 @@ Section bmask_plug.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 px w K IH]
       in r, bk, v, iv, m, x, ζm, q, tπ, d, l |- *; cbn [pctx_obgownb pctx_umsep]; iIntros "H".
     - done.
     - iDestruct "H" as (tπsb tπk tπsa bs) "(_ & _ & _ & H & _)". by iApply IH.
@@ -828,6 +885,7 @@ Section bmask_plug.
       + by rewrite (pset_lookup_ne (F:=λ 𝔅, option (prfn 𝔅))).
     - iDestruct "H" as "[_ H]". by iApply IH.
     - iDestruct "H" as "(_ & H)". by iApply IH.
+    - iDestruct "H" as "(_ & %tπs & %tπk & _ & _ & _ & H)". by iApply IH.
   Qed.
 End bmask_plug.
 
@@ -881,6 +939,9 @@ Section bmask_bset.
     - rewrite /union_get. destruct (x.2 -!! i) as [y|] eqn:Hy; [|by rewrite Hy].
       rewrite /= (pset_lookup (F:=λ 𝔄, option (~~𝔄))) /=. by rewrite IHK.
     - case_decide; [by rewrite parray_set_array_to_list IHK|done].
+    - destruct (decide (px_len px 0 < length x)) as [Hk|Hk].
+      + by rewrite nth_list_insert // IHK.
+      + rewrite list_insert_ge //. by apply Nat.nlt_ge.
   Qed.
 
   Lemma drop_concat_bset_l {𝔅 𝔄} (K: pctx 𝔅 (sliceₛ 𝔄)) (xs: list (~~𝔄)) k o fb :
@@ -908,7 +969,7 @@ Section bmask_bset.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in r, x, ζm, q |- *; intros Hsw; simpl in Hsw;
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 px w K IH] in r, x, ζm, q |- *; intros Hsw; simpl in Hsw;
       try (by split).
     - (* a field *)
       destruct (IH (phd (psepr x)) ζm (fcode (length 𝔄lb) ++ q) r Hsw) as [IHa IHb].
@@ -999,6 +1060,17 @@ Section bmask_bset.
         rewrite (smask_ext (arr_split R1)) (smask_ext (arr_split R0)) !length_arr_split
           !smask_arr_split /R1 /R0 IHa //.
       + by rewrite !prfn_pmeta_slice !length_arr_split.
+    - (* the focused element of a slice *)
+      cbn [pctx_rfn pctx_bset].
+      destruct (decide (px_len px 0 < length x)) as [Hk|Hk]; last first.
+      { rewrite list_insert_ge; [by split|by apply Nat.nlt_ge]. }
+      destruct (IH (nth (px_len px 0) x w) ζm (fcode (px_len px 0) ++ q) r Hsw) as [IHa IHb].
+      rewrite imap_list_insert. split.
+      + intros n π. rewrite !prfn_bmask_slice. erewrite smask_insert; last first.
+        { rewrite list_lookup_imap (nth_lookup_lt x _ w Hk) /=. done. }
+        cbv beta. rewrite !decide_True // IHa. apply smask_insert_self.
+        rewrite list_lookup_imap (nth_lookup_lt x _ w Hk) /= decide_True //.
+      + by rewrite !prfn_pmeta_slice length_insert.
   Qed.
 End bmask_bset.
 
@@ -1328,7 +1400,7 @@ Section hfits_valid.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in x, ζm, q, l |- *;
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 px w K IH] in x, ζm, q, l |- *;
       intros Hreg Hin Hsw Htp Hl; simpl in Hreg, Hin, Hsw, Htp; try done.
     - (* a field *)
       destruct Htp as [_ Htp]. set y := phd (psepr x).
@@ -1440,6 +1512,22 @@ Section hfits_valid.
       destruct (IH y ζm (fcode 0 ++ q) _ Hreg Hin Hsw Htp Hly) as (Hf & Hb & Hs').
       cbn [pctx_hfits pctx_hole_offset pctx_hslot pctx_get]. fold y. rewrite -Hy Hs'.
       split; [split; [lia|done]|split; [|done]]. rewrite Hx -Hy. lia.
+    - (* the focused element of a slice *)
+      destruct Hin as (_ & Hk & Hin).
+      set k := px_len px 0 in Hk Hin |- *. set y := nth k x w in Hin |- *.
+      have Hvx : syn_vbsize (𝔄:=sliceₛ 𝔄s) x = (length x * syn_bsize 𝔄s)%nat by done.
+      have Hle : k * syn_bsize 𝔄s + syn_bsize 𝔄s ≤ length x * syn_bsize 𝔄s.
+      { rewrite -Nat.mul_succ_l. apply Nat.mul_le_mono_r. lia. }
+      have Hly : ptr_valid_range (l +ₗ (k * syn_bsize 𝔄s)%nat) (syn_bsize 𝔄s).
+      { eapply ptr_valid_range_shift; [exact Hl|]. rewrite Hvx. done. }
+      have Hs0 : syn_sized 𝔄s by eapply ptr_valid_range_sized.
+      have Ey : syn_vbsize y = syn_bsize 𝔄s by apply syn_vbsize_sized.
+      have Hly' : ptr_valid_range (l +ₗ (k * syn_bsize 𝔄s)%nat) (syn_vbsize y) by rewrite Ey.
+      destruct (IH y ζm (fcode k ++ q) _ Hreg Hin Hsw Htp Hly') as (Hf & Hb & Hs').
+      rewrite Ey in Hs' Hb.
+      cbn [pctx_hfits pctx_hole_offset pctx_hslot pctx_get]. fold k y. rewrite Hs'.
+      split; [split; [lia|done]|split; [|done]].
+      rewrite Hvx. lia.
   Qed.
 End hfits_valid.
 

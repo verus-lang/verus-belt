@@ -1855,15 +1855,25 @@ Section pctx.
   Lemma imap_list_insert {A B} (f: nat → A → B) (L: list A) i x :
     imap f (<[i := x]> L) = <[i := f i x]> (imap f L).
   Proof. induction L as [|y L IH] in i, f |- *; destruct i; simpl; rewrite ?IH; done. Qed.
-  Lemma list_insert_nth_id {A} (xs: list A) k w : k < length xs → <[k := nth k xs w]> xs = xs.
-  Proof.
-    intros Hk. destruct (lookup_lt_is_Some_2 xs k Hk) as [x Hx].
-    rewrite (nth_lookup_Some _ _ _ _ Hx). by apply list_insert_id.
-  Qed.
   Lemma nth_lookup_lt {A} (xs: list A) k w : k < length xs → xs !! k = Some (nth k xs w).
   Proof.
     intros Hk. destruct (lookup_lt_is_Some_2 xs k Hk) as [x Hx].
     by rewrite (nth_lookup_Some _ _ _ _ Hx).
+  Qed.
+  (** Two maps that differ only at the index [k]. *)
+  Lemma imap_insert_at {A B} (f g: nat → A → B) (xs: list A) k w :
+    k < length xs → (∀ j x, j ≠ k → g j x = f j x) →
+    imap g xs = <[k := g k (nth k xs w)]> (imap f xs).
+  Proof.
+    intros Hk Hfg. apply list_eq=> j. rewrite list_lookup_imap.
+    destruct (decide (j = k)) as [->|Hj].
+    - rewrite list_lookup_insert; [|by rewrite length_imap]. by rewrite (nth_lookup_lt xs k w Hk).
+    - rewrite list_lookup_insert_ne // list_lookup_imap. destruct (xs !! j); simpl; [by rewrite Hfg|done].
+  Qed.
+  Lemma list_insert_nth_id {A} (xs: list A) k w : k < length xs → <[k := nth k xs w]> xs = xs.
+  Proof.
+    intros Hk. destruct (lookup_lt_is_Some_2 xs k Hk) as [x Hx].
+    rewrite (nth_lookup_Some _ _ _ _ Hx). by apply list_insert_id.
   Qed.
 
   (** Setting the hole of a well-formed slice place keeps its length. *)
