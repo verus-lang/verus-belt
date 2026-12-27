@@ -2616,6 +2616,26 @@ Section ltype_own.
         ▷^m (∃ d' g', ⌜d' ≤ d ∧ g' ≤ g⌝ ∗ ty.(ty_gho_res) x d' g' tid)
     end%I.
 
+  (** The recorded bytes above a place in a view: the locations and the byte states of the
+      unfolded unions above it in its region (between it and the nearest pointer above it,
+      [union_vpin_at]). *)
+  Definition byte_segments : Type := list (thin_ptr * proph (list fbyte)).
+
+  (** The bytes [bs] at [l] are inside every segment of [segs] (at an offset [k]), whose bytes
+      there are [bs], at [π]. *)
+  Definition segs_agree (segs: byte_segments) (l: thin_ptr) (bs: list fbyte) (π: proph_asn) : Prop :=
+    ∀ ls F, (ls, F) ∈ segs → ∃ k: nat, l = ls +ₗ k ∧
+      ∀ i b, bs !! i = Some b → F π !! (k + i)%nat = Some b.
+
+  (** The byte state [bπ] at [l] of a blocked leaf refined by its current value is constant and
+      agrees with the segments [segs]. *)
+  Definition segs_pin {𝔄} (segs: byte_segments) (lr: place_rfn 𝔄) (bπ: proph (list fbyte))
+      (l: thin_ptr) : Prop :=
+    match lr with
+    | PlaceIn _ => (∀ π π', bπ π = bπ π') ∧ ∀ π, segs_agree segs l (bπ π) π
+    | PlaceProph _ _ _ => True
+    end.
+
   (** The view of a leaf of the referent of a resolved unique borrow, at the lifetime [κ]:
       - an unblocked leaf is shared at [κ]: a guard of its cells and its sharing predicate
         at [κ] (the ownership predicate of [&shr{κ} ty] without its later, [shr_view]);
@@ -2631,15 +2651,18 @@ Section ltype_own.
       position ([rleaf_bown]); for a sized type these are [bytes_shr] and
       [uniq_blocked_owned_b]. The borrow of the inheritance is at a byte state, as it comes from
       the byte-indexed interpretation of the referent of a unique borrow ([ltype_obown]), whose
-      bytes the lender reads. *)
-  Definition view_leaf {𝔄} (κ: lft) (m: nat) (ty: type 𝔄) (p: lpat) (r: prfn 𝔄)
-      (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
+      bytes the lender reads. A blocked leaf refined by its current value ([PlaceIn]: nothing
+      was lent from it) keeps that its byte state is constant and agrees with the recorded bytes
+      [segs] of the unfolded unions above it ([segs_pin]). *)
+  Definition view_leaf {𝔄} (κ: lft) (m: nat) (segs: byte_segments) (ty: type 𝔄) (p: lpat)
+      (r: prfn 𝔄) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inr _ => False
     | inl lr =>
         match p with
         | PatUniqBlocked α =>
-            ⌜ty_vvalid ty l (place_rfn_wit lr)⌝ ∗ ∃ bπ, &{κ} (uniq_blocked_fat_owned_b m ty α lr bπ tid l)
+            ⌜ty_vvalid ty l (place_rfn_wit lr)⌝ ∗ ∃ bπ, ⌜segs_pin segs lr bπ l⌝ ∗
+              &{κ} (uniq_blocked_fat_owned_b m ty α lr bπ tid l)
         | PatShrBlocked α _ => ∃ x, place_rfn_rel lr x ∗
             vbytes_shr (κ ⊓ α) (g+1) ty l x ∗
             ty.(ty_shr) (κ ⊓ α) x d g tid
@@ -2745,17 +2768,24 @@ Section ltype_own.
     end%I.
 
   (** The view of an unfolded union: a field is viewed if it is valid. *)
-  Definition uvchild {𝔅} (oc: option (lpat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ))
-      (p: lpat) (or: option (prfn 𝔅)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
-    match oc, or with Some f, Some r' => f p r' d g tid l | _, _ => True end%I.
+  Definition uvchild {𝔅}
+      (oc: option (byte_segments → lpat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ))
+      (segs: byte_segments) (p: lpat) (or: option (prfn 𝔅)) (d g: nat) (tid: thread_id)
+      (l: thin_ptr) : iProp Σ :=
+    match oc, or with Some f, Some r' => f segs p r' d g tid l | _, _ => True end%I.
 
   (** The chunks [rc] of a union, overlaid with the masks of its fields [rs], are the chunks
-      of bytes of the size of the union that agree with [fbs] outside [X]. *)
+      of the bytes [bπ] of the size of the union, which agree with [fbs] outside [X]. *)
+  Definition union_vpin_at (UL: union_layout) {𝔅l} (rc: list (list fbyte))
+      (rs: plist (λ 𝔅, option (prfn 𝔅)) 𝔅l) (X: list nat) (fbs: list fbyte)
+      (bπ: proph (list fbyte)) : Prop :=
+    (∀ π, length (bπ π) = union_size UL 𝔅l) ∧
+    (∀ π, union_fchunks UL 𝔅l (bπ π) = prfn_uchunks (UL:=UL) rc rs π) ∧
+    (∀ π k, k ∉ X → bπ π !! k = fbs !! k).
+
   Definition union_vpin (UL: union_layout) {𝔅l} (rc: list (list fbyte))
       (rs: plist (λ 𝔅, option (prfn 𝔅)) 𝔅l) (X: list nat) (fbs: list fbyte) : Prop :=
-    ∃ bπ: proph (list fbyte), (∀ π, length (bπ π) = union_size UL 𝔅l) ∧
-      (∀ π, union_fchunks UL 𝔅l (bπ π) = prfn_uchunks (UL:=UL) rc rs π) ∧
-      (∀ π k, k ∉ X → bπ π !! k = fbs !! k).
+    ∃ bπ: proph (list fbyte), union_vpin_at UL rc rs X fbs bπ.
 
   (** The bytes [fbs] of a union of valid fields [vm] are plain outside [X], except in the
       range of a valid field that may embed cells. *)
@@ -2951,23 +2981,27 @@ Section ltype_own.
       [X] of bytes, a guard of them there at [κ ⊓ β], the separation of the masks of the
       fields ([union_msep]), the apartness of the valid fields that may embed cells
       ([uapart]), a guard of the byte facts of the valid fields ([ubfacts]), and the views of
-      the valid fields at their offsets. [X] is in the exclusive bytes if the bytes of the
-      fields are known ([nu], [lty_vknown]). *)
+      the valid fields at their offsets, below the segment of the bytes [bπ] of the union
+      ([union_vpin_at]). [X] is in the exclusive bytes if the bytes of the fields are known
+      ([nu], [lty_vknown]). *)
   Definition view_union (κ β: lft) (UL: union_layout) {𝔅l} (Xs: list (list nat)) (nu: bool)
       (bfs: hlist (λ 𝔅, option (prfn 𝔅 → list fbyte → iProp Σ)) 𝔅l)
-      (cs: hlist (λ 𝔅, option (lpat → prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)) 𝔅l)
-      (p: lpat) (r: prfn (unionₛ UL 𝔅l)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
+      (cs: hlist (λ 𝔅, option (byte_segments → lpat → prfn 𝔅 → nat → nat → thread_id →
+        thin_ptr → iProp Σ)) 𝔅l)
+      (segs: byte_segments) (p: lpat) (r: prfn (unionₛ UL 𝔅l)) (d g: nat) (tid: thread_id)
+      (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr (rc, rs) => ⌜upat_p rs = hcmap (λ _ oc, bool_decide (is_Some oc)) cs⌝ ∗
-        ∃ X fbs, ⌜(nu → ∀ k, k ∈ X → k ∈ union_excl UL 𝔅l Xs) ∧
+        ∃ X fbs bπ, ⌜(nu → ∀ k, k ∈ X → k ∈ union_excl UL 𝔅l Xs) ∧
             length fbs = union_size UL 𝔅l ∧ thin_ptr_aligned l (syn_align (unionₛ UL 𝔅l)) ∧
-            union_vpin UL rc rs X fbs ∧ uplain_out UL 𝔅l (upat_p rs) X fbs ∧ union_msep UL rs ∧
-            uapart UL 𝔅l (upat_p rs)⌝ ∗
+            union_vpin_at UL rc rs X fbs bπ ∧ uplain_out UL 𝔅l (upat_p rs) X fbs ∧
+            union_msep UL rs ∧ uapart UL 𝔅l (upat_p rs)⌝ ∗
           (@[κ ⊓ β] &&{↑NllftG; g+1}&&> ubytes_out l X fbs) ∗
           (@[κ ⊓ β] &&{↑NllftG; g+1}&&> ubfacts UL bfs rs fbs) ∗
           [∗ list] j ∈ fin_enum (length 𝔅l),
-            uvchild (cs +!! j) (pat_nth p j) (rs -!! j) d g tid (l +ₗ union_offset UL 𝔅l j)
+            uvchild (cs +!! j) ((l, bπ) :: segs) (pat_nth p j) (rs -!! j) d g tid
+              (l +ₗ union_offset UL 𝔅l j)
     end%I.
 
   (** The view of the slice place of an array: the view of the slice place, and a guard of the
@@ -2984,46 +3018,50 @@ Section ltype_own.
   (** The view of the referent [lt] of a resolved unique borrow, at the lifetime [κ] (the
       lifetime of the resolved borrow, intersected with those of the nested unique
       borrows above), with [m] owned pointers above (for the inheritances of the blocked
-      leaves). Persistent but for the borrows of the blocked leaves. *)
+      leaves), below the recorded bytes [segs] of the unfolded unions above it in its region
+      ([byte_segments]). Persistent but for the borrows of the blocked leaves. *)
   Fixpoint lty_view {𝔄} (lt: lty 𝔄) (κ: lft) {struct lt} :
-      nat → lpat → prfn 𝔄 → nat → nat → thread_id → thin_ptr → iProp Σ :=
-    match lt in lty 𝔄 return nat → lpat → prfn 𝔄 → nat → nat → thread_id → thin_ptr → iProp Σ with
-    | OfTy ty | UniqBlocked ty _ => λ m, view_leaf κ m ty
+      nat → byte_segments → lpat → prfn 𝔄 → nat → nat → thread_id → thin_ptr → iProp Σ :=
+    match lt in lty 𝔄 return
+      nat → byte_segments → lpat → prfn 𝔄 → nat → nat → thread_id → thin_ptr → iProp Σ with
+    | OfTy ty | UniqBlocked ty _ => λ m segs, view_leaf κ m segs ty
     (* A shared-blocked leaf, and a shared-blocked compound place. *)
-    | ShrBlocked lt' _ => λ m,
-        if lty_ofty lt' then view_leaf κ m (lty_fold lt') else view_shrblk κ (lty_fold lt')
-    | UniqLty lt' κ' => λ m p,
-        view_uniq κ κ' (lty_fold lt') (lty_tokleafb lt') (lty_view lt' (κ ⊓ κ') 0 (pat_uniq p))
-    | OwnPtrLty n lt' => λ m p,
-        view_own κ (lty_view lt' κ (m + 1) (pat_own p))
-    | GStructLty L u lts => λ m p,
-        view_struct κ L u (hmap (λ _ lt, lty_view lt κ m) lts) (pat_struct p)
-    | SumLty EL tyl i lt' => λ m p,
-        view_sum κ EL tyl i (lty_view lt' κ m (pat_sum p))
-    | UnionLty UL tyl lts => λ m p,
+    | ShrBlocked lt' _ => λ m segs,
+        if lty_ofty lt' then view_leaf κ m segs (lty_fold lt') else view_shrblk κ (lty_fold lt')
+    (* A pointer starts a region: its referent has no segments. *)
+    | UniqLty lt' κ' => λ m _ p,
+        view_uniq κ κ' (lty_fold lt') (lty_tokleafb lt') (lty_view lt' (κ ⊓ κ') 0 [] (pat_uniq p))
+    | OwnPtrLty n lt' => λ m _ p,
+        view_own κ (lty_view lt' κ (m + 1) [] (pat_own p))
+    | GStructLty L u lts => λ m segs p,
+        view_struct κ L u (hmap (λ _ lt, lty_view lt κ m segs) lts) (pat_struct p)
+    | SumLty EL tyl i lt' => λ m segs p,
+        view_sum κ EL tyl i (lty_view lt' κ m segs (pat_sum p))
+    | UnionLty UL tyl lts => λ m segs p,
         view_union κ (ults_blft lts) UL (ults_excl lts) (ults_vknown lts)
           (hmap (λ _ ol, match ol with Some lt => Some (lty_bfacts lt) | None => None end) lts)
           (hmap (λ _ ol, match ol with Some lt => Some (lty_view lt κ m) | None => None end) lts)
-          (pat_sum p)
-    | ShrLty lt' κ' => λ m p r d g tid l,
-        (view_leaf κ m (shr_ty κ' (lty_fold lt')) p r d g tid l ∗
+          segs (pat_sum p)
+    | ShrLty lt' κ' => λ m segs p r d g tid l,
+        (view_leaf κ m segs (shr_ty κ' (lty_fold lt')) p r d g tid l ∗
           ⌜prfn_vin (λ x: ~~ (at_thin_ptrₛ _), lty_vin lt' x.2) r⌝)%I
     (* Slice places: the views of their elements, at the nodes of the slice places (which have
        no resources of their own but the padding of an array, guarded as for a struct). *)
-    | SliceLty lt' => λ m p, slice_node (λ _, lty_view lt' κ m (pat_nth p 0))
-    | SliceAtLty lt' px lt_x => λ m p,
-        sliceat_node px (lty_view lt' κ m (pat_nth p 0)) (lty_view lt_x κ m (pat_nth p 1))
-    | ArrayLty n lt' => λ m p, array_node n (λ j, lty_view lt' κ m (pat_nth p j))
-    | ConcatLty lt1 lt2 px => λ m p,
+    | SliceLty lt' => λ m segs p, slice_node (λ _, lty_view lt' κ m segs (pat_nth p 0))
+    | SliceAtLty lt' px lt_x => λ m segs p,
+        sliceat_node px (lty_view lt' κ m segs (pat_nth p 0)) (lty_view lt_x κ m segs (pat_nth p 1))
+    | ArrayLty n lt' => λ m segs p, array_node n (λ j, lty_view lt' κ m segs (pat_nth p j))
+    | ConcatLty lt1 lt2 px => λ m segs p,
         concat_node px (lty_rshape lt1) (lty_rshape lt2)
-          (lty_view lt1 κ m (pat_nth p 0)) (lty_view lt2 κ m (pat_nth p 1))
-    | AsSliceLty n ty lt' => λ m p, view_asslice κ n (lty_view lt' κ m (pat_nth p 0))
-    | AsArrayLty k ty w lt' => λ m p, asarray_node k (lty_rshape lt') w (lty_view lt' κ m (pat_nth p 0))
+          (lty_view lt1 κ m segs (pat_nth p 0)) (lty_view lt2 κ m segs (pat_nth p 1))
+    | AsSliceLty n ty lt' => λ m segs p, view_asslice κ n (lty_view lt' κ m segs (pat_nth p 0))
+    | AsArrayLty k ty w lt' => λ m segs p,
+        asarray_node k (lty_rshape lt') w (lty_view lt' κ m segs (pat_nth p 0))
     (* An enum at any variant: the view of the variant of the refinement. *)
-    | SumAnyLty EL lts => λ m p,
-        view_sum_any κ EL (hmap (λ _ lt, lty_view lt κ m) lts) (pat_sum p)
+    | SumAnyLty EL lts => λ m segs p,
+        view_sum_any κ EL (hmap (λ _ lt, lty_view lt κ m segs) lts) (pat_sum p)
     | OfRes _ | ResUniqLty _ _ | Moved _ | DropBlocked _ _ | OpenedLty _ _ _ _
-    | MaybeMoved _ _ => λ _ _ _ _ _ _ _, False%I
+    | MaybeMoved _ _ => λ _ _ _ _ _ _ _ _, False%I
     end.
 
   (** A resolved unique borrow ([ResUniqLty lt κ']): its pointer cell, what it keeps of its
@@ -3378,8 +3416,8 @@ Section ltype_own.
     | ResUniqLty lt' κ' => λ k p,
         match k with
         | Owned m => res_node m κ' (lty_fold lt') (lty_ruleaf lt') (λ r' d' g' tid l',
-            if c then (∃ p', lty_view lt' κ' 0 p' r' d' g' tid l')%I
-            else lty_view lt' κ' 0 (pat_uniq p) r' d' g' tid l')
+            if c then (∃ p', lty_view lt' κ' 0 [] p' r' d' g' tid l')%I
+            else lty_view lt' κ' 0 [] (pat_uniq p) r' d' g' tid l')
         | Uniq _ _ => λ _ _ _ _ _, False%I
         end
     (* A moved-out leaf, only in [Owned] mode. *)
@@ -3543,8 +3581,8 @@ Section ltype_own.
           ⌜prfn_vin (λ x: ~~ (at_thin_ptrₛ _), lty_vin lt' x.2) r⌝)%I
     | OfRes ty => λ m p, res_bleafb bk m ty
     | ResUniqLty lt' κ' => λ m p, res_bnodeb bk m κ' (lty_fold lt') (lty_ruleaf lt') (λ r' d' g' tid l',
-        if c then (∃ p', lty_view lt' κ' 0 p' r' d' g' tid l')%I
-        else lty_view lt' κ' 0 (pat_uniq p) r' d' g' tid l')
+        if c then (∃ p', lty_view lt' κ' 0 [] p' r' d' g' tid l')%I
+        else lty_view lt' κ' 0 [] (pat_uniq p) r' d' g' tid l')
     | Moved ty => λ m p r tπ d g tid l, moved_bleafb bk iv ty r tπ l
     | DropBlocked ty α => λ m p r tπ d g tid l, drop_blocked_bleaf ty α r tπ l
     | SliceLty lt' => λ m p, slice_bnode (λ _, ltype_obownb bk true c false iv lt' m (pat_nth p 0))
@@ -3607,7 +3645,7 @@ Section ltype_own.
     | OfRes ty => vres_leaf ty
     | ResUniqLty lt' κ' => λ r d g tid v,
         ((match r with inr (l', _, _) => ⌜v = MLitV (VPtr l')⌝ | inl _ => False end) ∗
-         res_nval 0 κ' (lty_fold lt') (lty_ruleaf lt') (lty_view lt' κ' 0 (lty_pat lt')) r d g tid)%I
+         res_nval 0 κ' (lty_fold lt') (lty_ruleaf lt') (lty_view lt' κ' 0 [] (lty_pat lt')) r d g tid)%I
     | _ => λ _ _ _ _ _, False%I
     end.
 End ltype_own.
