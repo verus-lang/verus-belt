@@ -14,7 +14,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 1 | D1 (a): `SliceLty (lt: lty 𝔄)`; every fixpoint and lemma case; `lty_colok`, `lty_ncol` | done (see "Stage 1: state") |
 | 2 | element-wise conversions; `ArrayLty n lt ⇄ SliceLty lt`; `AsSliceLty n ty (SliceLty lt)`; general split/join without `UniqBlocked` | done (see "Stage 2: state"); the optional split-part version of the element-wise rules is not done |
 | 3 | `SliceAtLty`, `PSliceAt`, `PEIndex`; focus, unfocus | done (see "Stage 3: state" and "Next steps") |
-| 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun on `slice-unfold-wip`: `vos` builds; `vok` fails in 4 files; open decision on blocked leaves at a current value in views (see "Stage 4: state, second round") |
+| 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun on `slice-unfold-wip`: `vos` builds; `vok` fails only in `place_res_ops.v` (`unblock_tctx_oplace_res`); decision (a) on it needs a larger refactor than planned (see "Stage 4: state, third round") |
 | 4b | `PEIndex` bounds check (user decision (b), 2026-12-27; see "PEIndex: bounds check") | not started; before stage 5 |
 | 5 | shared columns: share-absorb, reads, `scunblk_slice`; receipts of split/slice→array (decision (a)) | not started |
 | 6 | boxes in elements | not started |
@@ -647,6 +647,47 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
   (`lty_blk_plain` only matters below a unique borrow), but the fresh variables are still
   needed (the phantom refinement must be `PlaceGhost` for the type).
 
+### Stage 4: state, third round (2026-12-27; on `slice-unfold-wip`)
+
+`make -j16 vos` builds; `make -k -j16 vok` fails only in `place_res_ops.v`
+(`unblock_tctx_oplace_res`). Fixed (no printed change):
+- `lpath.v`: `blk_rfn_cases` (the refinement of a blocked leaf is `PlaceIn x` or `PlaceGhost x
+  (blk_lookup ζm q)`).
+- `place_own.v` `unblock_tctx_oplace`: the `enough` step closes by conversion
+  (`rewrite Hfb; reflexivity`).
+- `place_puniq.v` `unblock_tctx_vplace_deep` (the whole-referent case): `blk_rfn_cases`; the
+  `PlaceIn` case is `False` (`uniq_blocked_uniq`), the other case is the old proof at `PlaceGhost`.
+- `place_res_view.v` `share_view_uniq_leaf_gen`: for `UniqBlocked`, the borrowed body is turned
+  into `⌜r' is prophetic⌝ ∗ ∃ tπ, cpd_own_t …` (`uniq_blocked_uniq` is `False` at `PlaceIn`), the
+  pure part is dropped.
+
+#### Decision (a) on `unblock_tctx_oplace_res`: analysis of the implementation (open)
+
+Orchestrator decision (a) (2026-12-27): views keep the byte equality between the recorded bytes and
+the memory bytes of blocked leaves at a current value. Findings while implementing it:
+- The first closer of `view_pctx_acc_gen` (no byte write) needs `pctx_unode K2 = false ∨
+  hole_vsame …`; `hole_vsame (UniqBlocked ty α) (OfTy ty)` fails at `lty_excl` (`seq 0 size` vs
+  `[]`) and `lty_bfacts` (`True` vs `pbfrepr`), not at `lty_blft`/`lty_vknown` (equal). With no
+  union on the path, the first closer closes the `PlaceIn` case with the refinement unchanged
+  (the box nodes need no agreement: `view_own` keeps only `length bs`). So the agreement is needed
+  only when a union is on the path (the second closer writes the memory bytes into every box and
+  union node of the path).
+- The agreement cannot be stated in `view_own`/`view_union` alone: the byte state `bπ` of the
+  blocked leaf is existential inside the leaf's view (`view_leaf … (PatUniqBlocked α)`: `∃ bπ,
+  &{κ} (uniq_blocked_fat_owned_b … bπ …)`), and a node of `lty_view` sees only the refinement and
+  the location of its children. Some argument of `lty_view` has to carry the recorded bytes down
+  (or the byte state up). Smallest design found: a list `S` of recorded-byte segments as a new
+  argument of `lty_view` (after `m`): boxes push `(l', λ π, prfn_breg r' bs π)`, unions push
+  `(l, bπu)` (the overlay of `union_vpin`, lifted out of the pure fact), `view_uniq`/`res_node`
+  start with `[]`, the other nodes pass `S` on; the `PatUniqBlocked` leaf at `PlaceIn` keeps the
+  observation that its byte state agrees with `S` at its range; the closers need a lemma moving a
+  view to segments that agree (under an observation) on its range. Every statement and induction on
+  `lty_view` (about 50 lemmas, most of `place_res_view.v` and `place_res_ops.v`, 8000 lines) gains
+  `S`. Estimate: 2–4 agent-days.
+- Cheaper options need approval: (b) the premise `pctx_unode K2 = false` on the internal
+  `unblock_tctx_oplace_res` (excludes the example `union_res_view.v` `unblock_read`; the
+  `place_res.v` example keeps working); (c) revert the `PlaceIn` default of `blk_rfn` (printed).
+
 ### Stage 4: state, second round (2026-12-27; on `slice-unfold-wip`)
 
 `make -j16 vos` builds. `make -k -j16 vok` fails only in `place_own.v`, `place_puniq.v`,
@@ -682,7 +723,7 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
   `llftl_bor_iff` of `uniq_blocked_uniq` at `blk_rfn …` needs a case split, the `PlaceIn` case is a
   borrow of `False`); `place_res_ops.v:4161` (`unblock_tctx_oplace_res`, **open decision below**).
 
-#### Open decision: blocked leaves at a current value in views (`unblock_tctx_oplace_res`)
+#### Blocked leaves at a current value in views (`unblock_tctx_oplace_res`): orchestrator chose (a); its implementation is open, see "Stage 4: state, third round"
 
 `unblock_tctx_oplace_res` (internal; used by the examples `place_res.v` and `union_res_view.v`)
 unblocks a leaf inside the referent of a resolved unique borrow (a view). With D3 (a) its leaf can

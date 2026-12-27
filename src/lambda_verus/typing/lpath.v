@@ -423,6 +423,15 @@ Section lty_rfn.
   Lemma blk_rfn_wit {𝔄} (x: ~~𝔄) ζm q : place_rfn_wit (blk_rfn x ζm q) = x.
   Proof. rewrite /blk_rfn. destruct (blk_lookup_opt ζm q); [done|]. by destruct (syn_pindep 𝔄). Qed.
 
+  (** The refinement of a blocked leaf is its current value or the prophecy of its lookup. *)
+  Lemma blk_rfn_cases {𝔄} (x: ~~𝔄) ζm q :
+    blk_rfn x ζm q = PlaceIn x ∨ blk_rfn x ζm q = PlaceGhost x (blk_lookup ζm q).
+  Proof.
+    rewrite /blk_rfn. destruct (blk_lookup_opt ζm q) eqn:H.
+    - right. by rewrite (blk_lookup_opt_Some _ _ _ H).
+    - destruct (syn_pindep 𝔄); [by left|by right].
+  Qed.
+
   Lemma prfn_pmeta_ublk {𝔄} (ty: type 𝔄) α x ζm q :
     prfn_pmeta (lty_rfn (UniqBlocked ty α) x ζm q) = syn_pmeta x.
   Proof. by rewrite /= prfn_pmeta_inl blk_rfn_wit. Qed.

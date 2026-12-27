@@ -913,7 +913,7 @@ Section typing.
     rewrite /= pctx_get_set //. split; [|split; [done|split; [|done]]].
     - rewrite /pctx_wset pctx_bset_set //.
       enough (Hfb : pctx_bset (POwn n K) x 0 (oplace_blk_finb K (x, ζm) π) =
-        pctx_bset (POwn n K) x 0 fbs) by rewrite Hfb.
+        pctx_bset (POwn n K) x 0 fbs) by (rewrite Hfb; reflexivity).
       rewrite /oplace_blk_finb. cbn [fst snd].
       change (pctx_bget (GPOwn false 0 K)) with (pctx_bget (POwn n K)).
       change (pctx_get K x.2) with y. change (pctx_path K []) with (pctx_vpath (POwn n K)).

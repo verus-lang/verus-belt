@@ -2191,7 +2191,11 @@ Section puniq.
     iEval (rewrite (pctx_kind_uniq K κ) //) in "Hb". iEval (rewrite /hole_bown) in "Hb".
     iEval (rewrite ltype_own_gcp_uniq) in "Hb".
     iEval (rewrite /pctx_vbcloser_gen (pctx_kind_uniq K κ) //) in "Cl". iEval (rewrite /hole_bown) in "Cl".
-    set y := pctx_get K x₀. set ζi := blk_lookup ζm (pctx_vpath K).
+    set y := pctx_get K x₀.
+    (* The leaf is prophetic: [uniq_blocked_uniq] is [False] at a current value. *)
+    destruct (blk_rfn_cases y ζm (pctx_vpath K)) as [Hbr|Hbr]; rewrite Hbr;
+      [by iEval (rewrite /uniq_blocked_uniq) in "Hb"|].
+    set ζi := blk_lookup ζm (pctx_vpath K).
     (* Unblock: fire the inheritance and settle the restored borrow. *)
     iDestruct (uniq_blocked_uniq_unblock with "LFT PROPH UNIQ Hκ Hty †α H2 £u Hb") as "Upd1".
     iMod (fupd_mask_mono with "Upd1")
@@ -2244,7 +2248,8 @@ Section puniq.
       by rewrite pctx_get_set // pctx_vrfn_set. }
     iCombine "Obs1 Obs'" as "Obs". iApply (proph_obs_impl with "Obs")=> π [Heq Hf].
     split; [by rewrite /= pctx_get_set //|]. split; [done|]. split; [|done].
-    rewrite /vplace_blk_fin /= pctx_get_set; [symmetry; exact Heq|done].
+    rewrite /vplace_blk_fin /= pctx_get_set; [|done]. change (pctx_get K x₀) with y. rewrite Hbr.
+    symmetry. exact Heq.
   Qed.
 
   (** * Unblocking a shared leaf below unique borrows *)
@@ -2305,7 +2310,7 @@ Section puniq.
     iAssert (fractional.half γ2 &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu2".
     { iApply (guards_transitive with "Gh2 Hu"). }
     iMod (vroot_bacc_gen K (ShrBlocked (OfTy ty) α) with "LFT PROPH UNIQ Hu2 H1 £a Own")
-      as (G' dh gh tπh bkh bss) "(% & G' & #G'G & -> & %Hdh & %Hagr & _ & Hb & P & #UI & Cl)"; [solve_hnsl|done|solve_ndisj|by rewrite prfn_pmeta_ublk|solve_lshape|].
+      as (G' dh gh tπh bkh bss) "(% & G' & #G'G & -> & %Hdh & %Hagr & _ & Hb & P & #UI & Cl)"; [solve_hnsl|done|solve_ndisj|solve_pmeta|solve_lshape|].
     destruct Hdh as (Hdh & Hgh & Hin).
     iEval (rewrite /pctx_vbcloser_gen) in "Cl".
     iAssert (|={⊤}=> fractional.half γ2 ∗ hole_bown bkh false (pctx_vfat K) (pctx_hinv K false) (OfTy ty)

@@ -3071,9 +3071,20 @@ Section lty_share_view4.
       end;
       have ?: Inhabited (~~𝔄) := populate x0; have ?: Inhabited Idx := populate idx_dummy;
       have ?: Inhabited (proph btree) := populate (λ _, bt_leaf []);
-      iDestruct (llftl_bor_iff _ _ (∃ tπ, cpd_own_t κ' ξi ty pat (leaf_cnode ty) r' tπ
-        d1 g1 tid l') with "[] Bor") as "Bor";
-        [iIntros "!> !>"; rewrite /=; first [rewrite /uniq_blocked_uniq|rewrite /shr_blocked_uniq]; rewrite /= cpd_own_ex; by (iSplit; iIntros "$")|];
+      lazymatch lt with
+      | ShrBlocked _ _ =>
+        iDestruct (llftl_bor_iff _ _ (∃ tπ, cpd_own_t κ' ξi ty pat (leaf_cnode ty) r' tπ
+          d1 g1 tid l') with "[] Bor") as "Bor";
+          [iIntros "!> !>"; rewrite /= /shr_blocked_uniq /= cpd_own_ex; by (iSplit; iIntros "$")|]
+      | _ =>
+        (* The leaf is prophetic ([uniq_blocked_uniq] is [False] at a current value). *)
+        iDestruct (llftl_bor_iff _ _ (⌜match r' with inl (PlaceProph _ _ _) => True | _ => False end⌝ ∗
+          ∃ tπ, cpd_own_t κ' ξi ty pat (leaf_cnode ty) r' tπ d1 g1 tid l') with "[] Bor") as "Bor";
+          [iIntros "!> !>"; rewrite /r' /=; destruct (blk_rfn x0 ζm (false :: q));
+           rewrite /uniq_blocked_uniq /= ?cpd_own_ex;
+           [iSplit; [iIntros "[]"|iIntros "[[] _]"]|by iSplit; [iIntros "$"|iIntros "[_ $]"]]|];
+        iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|]
+      end;
       iMod (llftl_bor_freeze with "LFT Bor") as (tπ) "Bor"; [done|];
       rewrite /cpd_own_t /cpd_state;
       iMod (llftl_bor_freeze with "LFT Bor") as (x₀) "Bor"; [done|];
