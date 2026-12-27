@@ -12,7 +12,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 |---|---|---|
 | 0 | audit, re-check of both designs against d7f05d15, this handover | done |
 | 1 | D1 (a): `SliceLty (lt: lty 𝔄)`; every fixpoint and lemma case; `lty_colok`, `lty_ncol` | done (see "Stage 1: state") |
-| 2 | element-wise conversions; `ArrayLty n lt ⇄ SliceLty lt`; `AsSliceLty n ty (SliceLty lt)`; general split/join without `UniqBlocked` | in progress: `ArrayLty ⇄ SliceLty` and split/join rules at slice holes and at the slice place of an array, element-wise struct unfold/fold at any hole (`Owned`, `Uniq`, view) at slice holes and at the slice place of an array, examples done; the element-wise conversions at nested positions inside an element remain (see "Stage 2: state", "Next steps") |
+| 2 | element-wise conversions; `ArrayLty n lt ⇄ SliceLty lt`; `AsSliceLty n ty (SliceLty lt)`; general split/join without `UniqBlocked` | done (see "Stage 2: state"); the optional split-part version of the element-wise rules is not done |
 | 3 | `SliceAtLty`, `PSliceAt`, `PEIndex`; focus, unfocus | not started |
 | 4 | D3 (a), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10) | not started |
 | 5 | shared columns: share-absorb, reads, `scunblk_slice` | not started |
@@ -321,6 +321,36 @@ Done in the second stage-2 round (each item checked; no existing printed stateme
 - Manifest: `@check` entries for all the new rules of stage 2 (the `_elem` split/join and array
   rules, `tctx_unfold_oplace_slice_struct`, the vplace and asslice unfold/fold rules).
 
+Done in the third stage-2 round (no existing printed statement changed):
+- `slice_elem_place.v`: the generic element conversion `elem_conv lte lte'` (internal: same
+  tree, `rfn_conv` of the refinements at any path, the facts of the slice place: folded type,
+  no blocked leaves before and after, `lty_colok`, `lty_ncol` not larger, `lty_wfg`, `lty_vin`,
+  and the owned element interpretation at `o = true`, any `bk iv m`), its slice lemmas
+  (`rfn_conv_slice_elem`, `lty_wfg_slice_elem_conv`, `slice_elem_conv_obown`,
+  `slice_elem_conv_bconv`) and the generic rules (internal: `elem_conv` is semantic)
+  `tctx_oplace_slice_elem_conv`, `ghost_vplace_slice_elem_conv` /
+  `type_vplace_slice_elem_conv_instr` (these need `Sized` of the element, for
+  `vhole_conv_concats_rfn`: Sized auto-approval) and `ghost_vplace_asslice_elem_conv` /
+  `type_vplace_asslice_elem_conv_instr`. Instances: `elem_conv_struct_unfold`/`_fold` and, at a
+  position inside the element reached by struct fields, `elem_conv_plug` (from
+  `rfn_conv_pctx_fields`, `lty_colok_plug_fields`, `lty_ncol_plug_fields`,
+  `obown_plug_fields`: the field interpretation by `ltype_obown_gstruct_field`, the offsets at
+  `PMThin`).
+- New printed definition `pctx_fields Ke` (the hole is reached by fields of structs without a
+  tail) and new rules (new items) `tctx_unfold_oplace_slice_struct_at` /
+  `tctx_fold_oplace_slice_struct_at`, `type_vplace_slice_unfold_struct_at_instr` /
+  `type_vplace_slice_fold_struct_at_instr`, `type_vplace_asslice_unfold_struct_at_instr` /
+  `type_vplace_asslice_fold_struct_at_instr`: the struct unfold/fold at `pctx_plug Ke _` inside
+  every element, premises `pctx_fields Ke` and `pat_blk_lfts (lty_pat (pctx_plug Ke X)) = []`
+  of the input `X`. The `PHole` rules (`tctx_unfold_oplace_slice_struct`,
+  `type_vplace_slice_unfold_struct_instr`, `type_vplace_asslice_unfold_struct_instr` and the
+  folds) are now their instances with unchanged statements; they moved from
+  `slice_own_place.v` (the tctx rules) to `slice_elem_place.v`; the struct-specific slice
+  lemmas they used are gone.
+- `examples/slice_unfold.v`: `unfold_fold_nested` (`Box<[((u64, u64), u64)]>`: the elements,
+  then the field `.0` of every element, unfolded and folded back); `!assumptions` line; manifest
+  entries (`@print pctx_fields`, `@check` for the `_at` rules).
+
 Pitfalls met in stage 2:
 - write an element place type in the syntactic form the rules produce
   (`StructLty PL (hmap (λ _ ty, OfTy ty) (+[u64t; u64t] : typel Pl))`, not `StructLty PL
@@ -351,19 +381,47 @@ of its parts when both are `SliceLty` of the same element type; a printed change
 Recommendation: (a) if the minting is as cheap as for focus (M§3.4 rule 1 mints the receipts of
 the copy the same way), else (c).
 
+## Stage 3: plan
+
+Constructors and step (M§3.4, E§1.2, E§7.1; D5 (a)):
+- `SliceAtLty (lt: lty 𝔄) (px: plen) (lt_x: lty 𝔄) : lty (sliceₛ 𝔄)`, as the last constructor
+  of `lty` (a 23rd case of `lty_ind'`, so the existing intro patterns only gain a last
+  alternative). Element `k := px_len px 0` has `lt_x`, the others `lt`; absolute element paths
+  (`fcode j ++ q` for every `j`), so `lty_rfn (SliceAtLty lt px lt) = lty_rfn (SliceLty lt)`.
+  `lty_pat = PatStruct [lty_pat lt; lty_pat lt_x]`; the node is `slice_node` with the child
+  `λ j, if j = k then (lt_x at pat_nth p 1, at the flag o) else (lt at pat_nth p 0, at o =
+  true)` and `⌜px_ok px ∧ k < length⌝`; `lty_fold = slice_ty (lty_fold lt)`, `lty_feq`: also
+  `lty_fold lt_x = lty_fold lt`; `lty_otoks = lty_otoks lt_x` (E1); `lty_num_receipts =
+  lty_ncol lt + lty_num_receipts lt_x`, `lty_ncol = lty_ncol lt + lty_ncol lt_x` (E7);
+  `lty_colok` of `lt` only; `lty_wknode`: `px_closed px`, `px_end px = false`; `lty_excl = []`;
+  `lty_vin`: `px_ok`, `k < length`, `lty_vin lt` off `k`, `lty_vin lt_x` at `k`; the other
+  fixpoints as `SliceLty` with the second child at `k`.
+- `PSliceAt (lt: lty 𝔄) (px: plen) (w: ~~𝔄) (K: pctx 𝔅 𝔄) : pctx 𝔅 (sliceₛ 𝔄)` (last
+  constructor of `pctx`): `pctx_plug = SliceAtLty lt px (pctx_plug K _)`, `pctx_get = pctx_get
+  K (nth k xs w)`, `pctx_set = <[k := …]>`, `pctx_path = pctx_path K (fcode k ++ q)`, `pctx_in`:
+  `px_ok px ∧ k < length ∧ pctx_in K`, `pctx_thin_ptr = + k·sz`, `pctx_pat = PatStruct [lty_pat
+  lt; pctx_pat K p]`, `pctx_pclosed`: `px_closed px`, `pctx_nend`: `px_end px = false`; owned
+  step (`PctxOwnedPath`, `PctxUExcl`, `PctxNoShr`, `PctxNoRes`, `PctxVRoot` as `PElem`).
+- `PEIndex (px: plen) (sz: nat) (p: place_expr)`: MiniRust's `Index` (`@minirust`
+  lang/step/expressions.md, `eval_place` of `PlaceExpr::Index`, at 063d7841): the thin place
+  at `+ px_len px · sz`, `pe_kind = MKThin`, `px_closed px`. As `PEElem` (`Index 0`) and
+  `PESubR` today it does not check the index against the length (MiniRust: UB out of bounds):
+  the focus rule has the precondition `i < length`, so a typed program never indexes out of
+  bounds. Recorded as a deviation in the comment of `PEIndex` (E§1.2 decided the form).
+- Rules: focus (path, constant) and unfocus at any `K` with `PctxNoRes K`, `pctx_hnsl K`, with
+  the view case (`type_change_vplace_view`), also at the slice place of an array; the focus
+  mints the receipts of the copy (`lty_ncol lt` more) with its `Skip`s.
+- Examples: `a[k].1 += 1` at a run-time `k` in `Box<[(u64, u64)]>` and `&mut [(u64, u64)]`.
+
+Work list (by file, the order of the build): `ltype.v` (constructor, `lty_ind'`, every
+fixpoint: about 35 cases, the node lemmas), `lpath.v` (pctx step, about 60 fixpoint cases,
+`lty_rfn`, `lty_ncol`), `lty_wf.v`, `bown_obs.v`, `pctx_tree.v`, `pctx_acc.v`, `pctx_xacc.v`,
+`bmask_plug.v`, `place_*.v`; then 88 `lty_ind'` inductions and about 55 `pctx` inductions with
+explicit intro patterns gain a case each.
+
 ## Next steps
 
-Stage 2, remaining:
-1. **Nested positions inside an element** (e.g. `SliceLty (StructLty L +[OfTy (struct_ty L' tyl');
-   OfTy u64])` with the inner struct unfolded in every element). Plan: an element-level
-   conversion `elem_conv lte lte'` (the owned element interpretation at the same tree, at any
-   `bk iv m`, path-free refinements with `rfn_conv`, `lty_colok`, no blocked leaves), a generic
-   slice rule for `SliceLty lte ⇄ SliceLty lte'` from it (the proofs of `slice_elem_place.v` with
-   `slice_struct_unfold_obown` replaced by the element conversion under `ltype_obown_slice_elem`),
-   and the instances: the struct unfold/fold of the element (today's rules), and a field of a
-   struct element (`ltype_obown_gstruct_field`, pctx_tree.v: the child tree is unchanged, so the
-   struct tree is; `rfn_conv` of the struct refinement from that of the field).
-2. Optional: the element-wise rules at the hole of concatenation steps `Ks` (`rfn_conv` through
-   `ConcatLty`, `Forall2` on `prfn_list`).
-
-Then stage 3 onward per the staged plan.
+Stage 3 per the staged plan (`SliceAtLty`, `PSliceAt`, `PEIndex`, focus, unfocus), see
+"Stage 3: plan" below once started. The optional split-part version of the element-wise rules
+(at the hole of concatenation steps `Ks`: `rfn_conv` through `ConcatLty`, `Forall2` on
+`prfn_list`) is not done; a part of a split slice place is converted after the join.

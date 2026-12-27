@@ -1872,6 +1872,10 @@ records those of its node (`lty_ufeq`).
 @check type_vplace_slice_fold_struct_instr -- … and back
 @check type_vplace_asslice_unfold_struct_instr -- the same at the slice place of an array at any hole: `AsSliceLty n (struct_ty L tyl) (SliceLty (OfTy (struct_ty L tyl)))` to `AsSliceLty n (struct_ty L tyl) (SliceLty (StructLty L (hmap OfTy tyl)))`
 @check type_vplace_asslice_fold_struct_instr -- … and back
+@print pctx_fields -- the positions inside an element of a uniform slice place reached by the fields of structs without an unsized tail
+@check tctx_unfold_oplace_slice_struct_at -- the elements' structs unfolded at a position `Ke` inside every element (`pctx_fields Ke`, the element without blocked leaves): `SliceLty (pctx_plug Ke (OfTy (struct_ty L tyl)))` to `SliceLty (pctx_plug Ke (StructLty L (hmap OfTy tyl)))`, at a slice-typed hole of an owned path; also `tctx_fold_oplace_slice_struct_at` (back)
+@check type_vplace_slice_unfold_struct_at_instr -- the same at a slice-typed hole of any context that is not a part of a slice place (`pctx_hnsl K`); also `type_vplace_slice_fold_struct_at_instr` (back)
+@check type_vplace_asslice_unfold_struct_at_instr -- the same at the slice place of an array at any hole; also `type_vplace_asslice_fold_struct_at_instr` (back)
 
 ## Case analysis on enums
 

@@ -22,7 +22,10 @@ structs of their fields ([tctx_unfold_oplace_slice_struct]): the uniform slice p
   box returned.
 - [unfold_fold_uniq]: the elements of the referent of a unique borrow [a: &mut [(u64, u64)]] are
   unfolded and folded back in [Uniq] mode ([type_vplace_slice_unfold_struct_instr],
-  [type_vplace_slice_fold_struct_instr] at [K = PUniq α PHole]). *)
+  [type_vplace_slice_fold_struct_instr] at [K = PUniq α PHole]);
+- [unfold_fold_nested]: in a [Box<[((u64, u64), u64)]>], the elements and the field [.0] of
+  every element are unfolded and folded back ([tctx_unfold_oplace_slice_struct_at],
+  [tctx_fold_oplace_slice_struct_at]). *)
 
 Section slice_unfold.
   Context `{!typeG Σ}.
@@ -197,5 +200,59 @@ Section slice_unfold.
     }
     intros post [a []] mask π Hspec.
     rewrite /trans_upper /trans_tail /trans_lower /ret_a /=. exact Hspec.
+  Qed.
+  (** Nested positions inside the elements: [b: Box<[((u64, u64), u64)]>]. The elements are
+      unfolded into the structs of their fields, then the field [.0] of every element into its
+      fields ([tctx_unfold_oplace_slice_struct_at] at the position [PField QL +[] PHole
+      +[OfTy u64t]] inside the element), and both are folded back. *)
+  Local Definition QL := c_layout [syn_mty Pₛ; MInt u64].
+  Local Definition Ql := [Pₛ; u64ₛ].
+  Local Definition Qt := struct_ty QL +[struct_ty PL +[u64t; u64t]; u64t].
+  Local Definition Qₛ := structₛ QL Ql.
+  (* The element type is written in the form the rules produce (the inner struct as
+     [struct_ty PL +[u64t; u64t]], not [Pt]), and the outer unfold and fold are given their
+     fields: otherwise the unification of the rules with the place does not end in time. *)
+
+  (*
+  ```
+  fn unfold_fold_nested(b: Box<[((u64, u64), u64)]>) -> Box<[((u64, u64), u64)]> {
+      b   // the elements of b and their fields .0 unfolded and folded back (ghost steps)
+  }
+  ```
+  *)
+  Definition unfold_fold_nested : expr := (jump: "return" ["b"])%E.
+
+  Definition ret_bq : predl_trans' [boxₛ (sliceₛ Qₛ)] (boxₛ (sliceₛ Qₛ)) := λ post '-[b], post b.
+
+  Lemma unfold_fold_nested_type ϝ (k vb: val) :
+    ⊢ typed_body [] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
+        [k ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed,
+          λ v: vec val 1, +[vhd v ◁ᵥ own_slice Qt] } ret_bq]
+        +[vb ◁ᵥ own_slice Qt]
+        (subst "return" k (subst "b" vb unfold_fold_nested))
+        (λ post '-[b], post b).
+  Proof.
+    rewrite /unfold_fold_nested. pe_simpl_subst.
+    tyapply typed_body_impl; last first. {
+      (* b as a place; its elements unfolded, then the field .0 of every element *)
+      tyapply typed_body_tctx_incl. { apply tctx_own_slice_to_oplace. }
+      tyapply typed_body_tctx_incl.
+      { by apply (tctx_unfold_oplace_slice_struct _ _ _ _ QL PHole
+          (+[struct_ty PL +[u64t; u64t]; u64t] : typel Ql)). }
+      tyapply typed_body_tctx_incl.
+      { by apply (tctx_unfold_oplace_slice_struct_at _ _ _ _ PL (PField QL +[] PHole +[OfTy u64t]) PHole
+          (+[u64t; u64t] : typel Pl)). }
+      (* folded back *)
+      tyapply typed_body_tctx_incl.
+      { by apply (tctx_fold_oplace_slice_struct_at _ _ _ _ PL (PField QL +[] PHole +[OfTy u64t]) PHole
+          (+[u64t; u64t] : typel Pl)). }
+      tyapply typed_body_tctx_incl.
+      { by apply (tctx_fold_oplace_slice_struct _ _ _ _ QL PHole
+          (+[struct_ty PL +[u64t; u64t]; u64t] : typel Ql)). }
+      tyapply typed_body_tctx_incl. { apply tctx_oplace_slice_to_own. }
+      ty_jump_ret.
+    }
+    intros post [[[l bs] xs] []] mask π Hspec.
+    rewrite /trans_upper /trans_tail /trans_lower /ret_bq /=. exact Hspec.
   Qed.
 End slice_unfold.
