@@ -586,6 +586,43 @@ fact, absorb, column freeze; see the staged plan), which must also revisit the s
 choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_excl` of
 `SliceAtLty` counts only the focused element).
 
+### Stage 4: audit of the change sites (not started)
+
+Order of work (each step to a clean `vos` + `vok` before the next):
+1. **D3 (a)**, `lpath.v`: a lookup with a default, `blk_lookup_opt ζm q : option positive`
+   (`blk_lookup` stays for the existing uses), and `lty_rfn (UniqBlocked _ _) x ζm q =
+   match blk_lookup_opt ζm q with Some ζi => inl (PlaceGhost x ζi) | None => inl (PlaceIn x)
+   end`. `lty_rshape (UniqBlocked _ _)` becomes the new shape (`RSBlk`: `PlaceIn` or a prophetic
+   leaf with fitting bytes); the lemmas on `lty_rshape` (`lty_rfn_rshape_in`, lpath.v:430, the
+   `rshape_ok_fit` users) gain the case. Sites of `blk_lookup`: lpath.v (7), vplace.v (4:
+   `vplace_blk_fin`, `oplace_blk_fin`, `_finb`), place_res_ops.v (4), place_puniq.v (2),
+   place_own.v (1); proofs that compute the refinement of a blocked leaf to `PlaceGhost`
+   (`PlaceGhost ` occurs in place_res_ops.v 18 times, place_puniq.v 8, lstate.v 6, uniq_util.v
+   2, place_own.v 2): with an entry at the path (every existing producer conses one, audit item
+   D3 above) the old computation holds by a rewriting lemma `lty_rfn_ublk_entry` (`blk_lookup_opt
+   ζm q = Some ζi → …`); the borrow rules give that fact from the entry they cons.
+   **Open point (internal, decide in stage 4):** `vplace_blk_finb`/`oplace_blk_finb` at a path
+   without an entry. The final value defaults to the current value (approved), but the final
+   bytes are not a function of the value (padding); the unblock conclusions quantify the bytes
+   (`∀ fb, syn_sbytes … fb → …` in the examples) — check whether the conclusions can keep
+   `PlaceGhostB` at the entry case only and take the memory's bytes otherwise (no printed change
+   beyond the approved vacuous strengthening), else report.
+2. **D4**: the absorb's filter of the blocking map, `ζm' = filter (λ e, ¬ sibling_path e.1)
+   ζm` (M§3.1.2), with `fcode_suffix_ne`.
+3. **Column unblock** (both modes, M§3.4 rule 6), as `unblock_tctx_vplace_deep` for all elements
+   (`ltype_owned_bytes_unblock_gen` does it for `ArrayLty`); `scunblk_slice` for `ShrBlocked`
+   columns is stage 5.
+4. **D6 (a) fact** in the `SliceLty` node (at most one prophetic element per blocked position),
+   checked by absorb.
+5. **Absorb (blocking)**, M§3.4 rule 3: `SliceAtLty lt px lt' → SliceLty lt'` for `lt ⊑ᵇ lt'`;
+   the phantom siblings from `uniq_blocked_root_intro` (uniq_util.v). Then drop the stage-3
+   premise `∀ e mm, lty_ncol lte e mm = 0` of the focus (mint the `lty_ncol lt` receipts of the
+   copy with the `Skip`s) and revisit `lty_excl (SliceAtLty …)` (the blocked columns of the
+   other elements have exclusive bytes).
+6. **Column freeze** (E10).
+7. Examples: the running example of M§3 (`&mut a[i].0`, `a[k].1 += 1`, `&mut a[j].1`, swap),
+   nested `a[i].0.x`/`a[j].0.y`, j1.
+
 ### Stage 3: last round (done)
 
 - `place_res_ops.v`: the `PSliceAt` cases of `pctx_rfn_ext`, `view_pctx_acc_gen`,
