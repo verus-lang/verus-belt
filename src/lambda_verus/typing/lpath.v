@@ -2890,8 +2890,7 @@ Section pctx.
         lty_excl l ++ ((λ k, px_len px 0 * syn_bsize 𝔄' + k)%nat <$> pctx_excl K Xh)
     | @PElem _ 𝔄' _ K =>
         concat ((λ j, (λ k, j * syn_bsize 𝔄' + k)%nat <$> pctx_excl K Xh) <$> seq 0 1)
-    (* As [lty_excl] of [SliceAtLty]: not below a union field. *)
-    | PSliceAt _ _ _ _ => []
+    | @PSliceAt _ 𝔄' _ px _ K => (λ k, px_len px 0 * syn_bsize 𝔄' + k)%nat <$> pctx_excl K Xh
     end.
 
   Lemma lty_excl_plug {𝔅 𝔄} (K: pctx 𝔅 𝔄) lt : lty_excl (pctx_plug K lt) = pctx_excl K (lty_excl lt).

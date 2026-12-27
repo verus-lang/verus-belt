@@ -144,6 +144,7 @@ Total about 11800–19900 lines, 14–17 agent-days, as E§10.
 | `lty_colok` | new | approved (E§2.1, E1, E2, E6) |
 | `lty_num_receipts (SliceLty lt)` = `lty_ncol lt`; `lty_ncol` | new fixpoint | approved (E7 (a), D6 (a)) |
 | `SliceAtLty`, `PSliceAt`, `PEIndex`, the pctx functions' cases | new | approved (D5 (a); E§1.2) |
+| `lty_excl (SliceAtLty lt px lt_x)`, `pctx_excl (PSliceAt …)` | the focused element's exclusive bytes at its offset (as `PConcatR`), not the plan's `[]` | new item (case of a new constructor; orchestrator decision (a), 2026-12-27; revisit in stage 4) |
 | focus, unfocus, absorb, share-absorb, column freeze, column unblock, element-wise conversions, `ArrayLty ⇄ SliceLty`, generalized split/join, column box/enum/uniq/union conversions, column give-up | new rules | new items (M§3.4, E§3–7) |
 | `lty_rfn (UniqBlocked)`, `oplace_blk_fin`, `vplace_blk_fin` (and `_finb`), `blk_lookup` use | a default (current value) at paths without an entry; the unblock conclusions strengthen vacuously | approved (D3 (a)) |
 | `lty_rshape (UniqBlocked)` | new shape (`PlaceIn` or prophetic) | approved (D3 (a)) |
@@ -523,7 +524,16 @@ On `slice-unfold-wip` only (`slice-unfold` is at the end of stage 2):
   `pctx_acc_elem`). `pctx_xacc.v`: `pctx_hoffset` (`k * syn_bsize + …`), `pctx_xfree`,
   `pctx_ufit` cases; its proofs are blocked by the open point below.
 
-### Open point (stage 3): exclusive bytes of `SliceAtLty` (decision needed)
+### Exclusive bytes of `SliceAtLty` (decided: (a))
+
+**Decision (orchestrator, 2026-12-27): option (a).** `lty_excl (SliceAtLty lt px lt_x) =
+(λ k, px_len px 0 * syn_bsize 𝔄 + k) <$> lty_excl lt_x` and `pctx_excl (PSliceAt lt px w K) Xh
+= (λ k, px_len px 0 * syn_bsize 𝔄 + k) <$> pctx_excl K Xh`, as `PConcatR`. It is the case of a
+new constructor (no existing statement changes): a new item of the printed-change table.
+**Stage 4 must revisit it** once columns have blocked leaves (the other elements then have
+exclusive bytes, which a static list at `lt` cannot enumerate per element).
+
+The analysis that led to it:
 
 `lty_excl (SliceAtLty lt px lt_x) = []` and `pctx_excl (PSliceAt …) Xh = []` (the plan's
 value, "as `SliceLty`: not below a union field"). `pctx_xacc.v` needs, at every context in a

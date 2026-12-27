@@ -728,6 +728,8 @@ Section xframe.
         split; [by exists j|]. split; [lia|lia].
     - by apply IH.
     - by apply IH.
+    - rewrite (elem_of_fmap_add _ _ (pctx_excl K []) _ (λ e, ∃ j, j ∈ X ∧ e = (pctx_hoffset K + j)%nat));
+        [|by apply IH]. rewrite ex_regroup. fin_ex.
   Qed.
 
   Local Lemma imap_insert' {A B} (f: nat → A → B) (L: list A) i x :
@@ -810,6 +812,7 @@ Section xframe.
         have := HX j Hj. lia.
     - by apply IH.
     - by apply IH.
+    - by rewrite (IH Hreg Hfit HX) fmap_app fmap_add_add.
   Qed.
 
   (** The exclusive bytes of such a context have no repetitions iff those at no exclusive bytes
@@ -995,6 +998,8 @@ Section xframe.
       iMod (IH with "BK Fr B") as "($ & Fr & $)"; [done..|]. iModIntro. iFrame.
     - iDestruct "Fr" as "(H & Fr)".
       iMod (IH with "BK Fr B") as "($ & Fr & $)"; [done..|]. iModIntro. iFrame.
+    - iDestruct "Fr" as "(H & %tπs & %tπk & H1 & H2 & H3 & Sibs & Fr)".
+      iMod (IH with "BK Fr B") as "($ & Fr & $)"; [done..|]. iModIntro. by iFrame.
   Qed.
 
   Local Lemma lookup_splice {A} (xs ys: list A) (o k: nat) :
@@ -1152,6 +1157,8 @@ Section xframe.
       iMod (IH with "BK Fr B") as "(Fr & $)"; [done..|]. iModIntro. iFrame.
     - iDestruct "Fr" as "(H & Fr)".
       iMod (IH with "BK Fr B") as "(Fr & $)"; [done..|]. iModIntro. iFrame.
+    - iDestruct "Fr" as "(H & %tπs & %tπk & H1 & H2 & H3 & Sibs & Fr)".
+      iMod (IH with "BK Fr B") as "(Fr & $)"; [done..|]. iModIntro. by iFrame.
   Qed.
 
   (** A frame in a region whose hole has the whole range of its [n0] bytes as exclusive bytes:
@@ -1200,6 +1207,7 @@ Section xframe.
       iPureIntro. split_and!; [done| |done]. intros j Hj. apply Hdisj, elem_of_seq. lia.
     - iDestruct "Fr" as "(O & Fr)". by iApply (IH with "Fr").
     - iDestruct "Fr" as "(H & Fr)". by iApply (IH with "Fr").
+    - iDestruct "Fr" as "(H & %tπs & %tπk & H1 & H2 & H3 & Sibs & Fr)". by iApply (IH with "Fr").
   Qed.
 End xframe.
 

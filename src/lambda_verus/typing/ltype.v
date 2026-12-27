@@ -2142,6 +2142,7 @@ Section ltype_own.
     | @ArrayLty _ _ 𝔅 n lt' =>
         concat ((λ j, (λ k, j * syn_bsize 𝔅 + k)%nat <$> lty_excl lt') <$> seq 0 n)
     | @ConcatLty _ _ 𝔅 l r px => lty_excl l ++ ((λ k, px_len px 0 * syn_bsize 𝔅 + k)%nat <$> lty_excl r)
+    | @SliceAtLty _ _ 𝔅 _ px lt_x => (λ k, px_len px 0 * syn_bsize 𝔅 + k)%nat <$> lty_excl lt_x
     | @UnionLty _ _ 𝔅l UL _ lts => union_excl UL 𝔅l
         (hcmap (λ _ ol, match ol with Some lt => lty_excl lt | None => [] end) lts)
     | _ => []
